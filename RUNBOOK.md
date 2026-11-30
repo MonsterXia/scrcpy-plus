@@ -4,6 +4,10 @@
 
 功能基线为 master 的 `0ebfac3`。[开发预发布](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5) 已公开。Windows x64 和 Mac Apple Silicon 的发行包及独立 CLI/MCP 包已验证。12 项附件回读核验和公开后的 8 个更新渠道场景通过。见[本版说明](docs/releases/1.0.5-dev.5.md)。
 
+## 鸿蒙端口映射 MIT 迁移（2026-11-30）
+
+首个组件已通过 macOS 桌面六个 IPC 通道与鸿蒙 USB 真机验收。桌面及 CLI 各完成一次正反向连通验证，分别精确清理两条临时规则，原有映射完整保留。42 项定向测试通过。本批仅替换鸿蒙端口模块，待单组件 PR 审查；其余模块沿用主干实现。复验方法和适用范围见[组件验收记录](docs/maintenance/hdc-port-migration.md)。
+
 ## CLI 和 Agent 文档（2026-11-30）
 
 当前代码提供 44 个 CLI/MCP 协议操作，另有 CLI 本地启动命令。USB iPhone 工作区接入应用、进程、设备日志、WDA 截图与布局、媒体目录、共享文稿及 Web Inspector。Android 和鸿蒙可读目录及前台可检查网页的 HTML。USB Android 增加正向和反向 TCP 映射，USB iOS 增加正向映射。各操作的前提及结果格式见[平台矩阵](docs/scrcpy-plus/automation/capabilities.md)和[完整命令表](.agents/skills/scrcpy-plus-automation/references/commands.md)。独立客户端包同时包含 CLI、MCP 和 Agent skill。

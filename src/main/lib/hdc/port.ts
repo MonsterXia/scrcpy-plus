@@ -53,7 +53,7 @@ async function change(action: Mutation, key: string, source: string, destination
   const remove = action === 'removeForward' || action === 'removeReverse'
   const args = remove ? ['fport', 'rm'] : [action === 'forward' ? 'fport' : 'rport']
   const response = await request(key, context, [...args, source, destination])
-  if (!(remove ? /\bsuccess\b/i : /\bOK\b/).test(response) || /^\s*\[Fail\]/im.test(response)) {
+  if (!(remove ? /\bsuccess\b/i : /\bOK\b/i).test(response) || /^\s*\[Fail\]/im.test(response)) {
     throw Error('Port operation success was not confirmed')
   }
 }
