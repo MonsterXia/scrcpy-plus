@@ -24,6 +24,8 @@ test('built CLI package runs outside repository with no application or native de
   }
   const nested = fs.readFileSync('vendor/cli-notices/mcp-server-2.4.0.txt', 'utf8')
   assert.ok(notices.includes(nested))
+  assert.match(notices, /Copyright \(c\) 2010-2018 Diego Perini/)
+  assert.ok(notices.includes(fs.readFileSync('vendor/cli-notices/zod-4.6.7.txt', 'utf8')))
   assert.match(nested, /fast-uri@3\.1\.8[\s\S]+Gary Court/)
   const pkg = JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'))
   assert.equal(pkg.bin['scrcpy-plus'], 'index.cjs')

@@ -30,7 +30,8 @@
 - 构建从实际输出图定位 npm 包，复制 server/core 2.4.0 和 Zod 4.6.7 的完整 LICENSE。SDK 保留按贡献适用的 Apache-2.0、MIT 与文档说明。两个可执行文件还带有 esbuild 0.21.5 生成的模块辅助代码，声明取自该版本 LICENSE.md。
 - server 的 `src-*.mjs.map` 列出 content-type 1.0.5。`ajvProvider-*.mjs.map` 列出 ajv 8.18.0、ajv-formats 3.0.1、fast-deep-equal 3.1.3、fast-uri 3.1.8、json-schema-traverse 1.0.0。依据上游锁文件的 SHA-512 校验六份 npm tarball，在 `vendor/cli-notices/mcp-server-2.4.0.txt` 保留各自的 package/LICENSE。fast-uri 保留 Gary Court 与 Fastify 的 BSD 三条款声明，其余五包为 MIT。[SDK v2.4.0 锁文件](https://github.com/modelcontextprotocol/typescript-sdk/blob/v2.4.0/pnpm-lock.yaml)
 - ajvProvider 含 draft-07、2019-09、2020-12 的 JSON Schema 元模式。随包保留规范作者的 BSD 选项。SDK 的 `chunk-*.mjs` 含 rolldown:runtime。SDK 使用 tsdown 0.18.4 构建，锁定 Rolldown 1.0.0-beta.57；附上该 tag 的 LICENSE 和 THIRD-PARTY-LICENSE。[元模式版本索引](https://json-schema.org/specification-links) · [规范许可](https://github.com/json-schema-org/json-schema-spec/blob/51326f80900357fe3069beb4f5f575db24c1b9a7/LICENSE) · [Rolldown 原声明](https://github.com/rolldown/rolldown/tree/v1.0.0-beta.57)
-- 更换 SDK 时，从新版本实际写入输出的 chunk、source map、内嵌资源和上游锁文件重做核对。Zod 部分正则的源码注释另引用具体网页；最终发行审查仍须核对这些片段的来源及适用条款。
+- 更换 SDK 时，从新版本实际写入输出的 chunk、source map、内嵌资源和上游锁文件重做核对。ajv-formats 的 URL、byte、快速 URI 和 Ajv 的 ucs2length 所引片段补入 Diego Perini、Miguel Mota、Mathias Buus 和 Mathias Bynens 的原始 MIT 声明。完整 URI 对应 Jeff Roberson 的正则，IPv4 对应《Regular Expressions Cookbook》，快速 email 引用了 HTML 及 Stack Overflow。
+- Zod 的 base64、datetime、emoji、e164 确实保留在 mcp.cjs，随包条目列明作者、原始回答或文章及变动。两个 Stack Overflow 回答的原始版本分别适用 CC BY-SA 3.0 和 2.5。最终发行仍须核对实际改编片段的相同方式共享义务，以及书籍、URI、HTML 与博客引用的适用范围，或替换相关实现。[回答版本的许可规则](https://stackoverflow.com/help/licensing)
 
 ## 复验
 
@@ -46,4 +47,4 @@ tar -tzf dist/cli-audit/scrcpy-plus-cli-*.tgz
 
 macOS 27.2.1 arm64、Node 22.22.3。定向 43/43。tgz 解开后有 7 个文件，包含两个 bin、两份 skill 文档、包元数据、根许可及 notices。离线安装后的 CLI schema、缺少服务的 UNAVAILABLE（退出 4）、MCP stdio 44 项工具、schema 与服务缺失错误通过。SDK 的 legacy 与 2026 协议、二进制结果、取消、身份错误和期限由定向测试覆盖。
 
-从已按发行记录校验 SHA-256 的 macOS dev.4、dev.5 DMG 分别启动桌面，每次使用独立 profile 和自动分配的回环端口。候选 tgz 中两个 bin 的 service.status 均返回相应桌面版本。dev.4 缺少 mirrors.capture，客户端对其预解析错误响应的请求标识校验得到 INTERNAL（CLI 退出 7，MCP isError）；此为基线兼容限制。此次桌面互通仅验证协议，设备操作及 Windows 实机互通待单独验收。未发布附件。
+从已按发行记录校验 SHA-256 的 macOS dev.4、dev.5 DMG 分别启动桌面，每次使用独立 profile 和自动分配的回环端口。候选 tgz 中两个 bin 的 service.status 均返回相应桌面版本。反向用 dev.4 发行 tgz 中的 CLI 和 MCP 调用 dev.5 桌面，亦取得 dev.5 服务版本。dev.4 缺少 mirrors.capture，客户端对其预解析错误响应的请求标识校验得到 INTERNAL（CLI 退出 7，MCP isError）；此为基线兼容限制。此次桌面互通仅验证协议，设备操作及 Windows 实机互通待单独验收。未发布附件。

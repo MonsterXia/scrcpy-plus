@@ -35,9 +35,10 @@ for (const [entry, output] of [['src/cli/index.ts', 'index.cjs'], ['src/mcp/inde
     const base = path.resolve(root, location)
     const dependency = JSON.parse(await fs.readFile(path.join(base, 'package.json'), 'utf8'))
     let notice = name + ' ' + dependency.version + '\n' + await fs.readFile(path.join(base, 'LICENSE'), 'utf8')
-    if (name === '@modelcontextprotocol/server') {
-      // The published SDK already contains third-party modules, invisible as separate esbuild inputs.
-      const nested = 'mcp-server-' + dependency.version + '.txt'
+    if (name !== '@modelcontextprotocol/core') {
+      // These published modules contain code with its own source and attribution.
+      const prefix = name === 'zod' ? 'zod' : 'mcp-server'
+      const nested = prefix + '-' + dependency.version + '.txt'
       notice += '\n' + await fs.readFile(path.join(root, 'vendor', 'cli-notices', nested), 'utf8')
     }
     notices.set(location, notice)
