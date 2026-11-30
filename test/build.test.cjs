@@ -20,15 +20,13 @@ function fixture(t) {
     fs.mkdirSync(path.dirname(destination), { recursive: true })
     fs.copyFileSync(path.resolve(__dirname, '..', file), destination)
   }
-  const platformManifest = {
-    android: { version: '3.3.3' }, airplay: { platform: process.platform, arch: process.arch, napi: 8 },
-  }
-  for (const [name, file] of [['android', 'scrcpy-server'], ['airplay', 'plus_airplay.node']]) {
-    const bytes = Buffer.from(`${name} source-built fixture`)
-    fs.mkdirSync(path.join(root, 'resources', name), { recursive: true })
-    fs.writeFileSync(path.join(root, 'resources', name, file), bytes)
-    Object.assign(platformManifest[name], { size: bytes.length, sha256: require('node:crypto').createHash('sha256').update(bytes).digest('hex') })
-  }
+  const server = Buffer.from('android source-built fixture')
+  fs.mkdirSync(path.join(root, 'resources/android'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'resources/android/scrcpy-server'), server)
+  const platformManifest = { android: {
+    version: '3.3.3', size: server.length,
+    sha256: require('node:crypto').createHash('sha256').update(server).digest('hex'),
+  } }
   fs.writeFileSync(path.join(root, 'resources/platform-backends.json'), JSON.stringify(platformManifest))
   const iosFiles = []
   for (const file of ['ios-sign' + (process.platform === 'win32' ? '.exe' : ''), 'device/ios-device' + (process.platform === 'win32' ? '.exe' : ''), 'WDA.ipa', 'THIRD_PARTY_NOTICES.txt']) {
@@ -93,6 +91,10 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   fs.writeFileSync(path.join(f.root, 'resources/native-video/unused-sdk.jar'), 'do not ship')
   fs.mkdirSync(path.join(f.root, 'dist/resources/native-video'), { recursive: true })
   fs.writeFileSync(path.join(f.root, 'dist/resources/native-video/stale-sdk.jar'), 'old build')
+  for (const dir of ['resources/airplay', 'dist/resources/airplay']) {
+    fs.mkdirSync(path.join(f.root, dir), { recursive: true })
+    fs.writeFileSync(path.join(f.root, dir, 'plus_airplay.node'), 'old addon')
+  }
   const result = f.run()
   assert.equal(result.status, 0, result.stderr)
   const pkg = JSON.parse(fs.readFileSync(path.join(f.root, 'dist/package.json')))
@@ -112,7 +114,7 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
     assert.equal(fs.readFileSync(path.join(f.root, 'dist', dir, 'index.js'), 'utf8'), 'built')
   }
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/android/scrcpy-server'), 'utf8'), 'android source-built fixture')
-  assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/airplay/plus_airplay.node'), 'utf8'), 'airplay source-built fixture')
+  assert.equal(fs.existsSync(path.join(f.root, 'dist/resources/airplay')), false)
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/hdc/fixture.txt'), 'utf8'), 'resources/hdc')
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/uitestkit_sdk/fixture.txt'), 'utf8'), 'resources/uitestkit_sdk')
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/native-video/fixture.so'), 'utf8'), 'native fixture')
@@ -145,6 +147,20 @@ test('distribution excludes WDA source and signing cache, including stale output
   assert.equal(result.status, 0, result.stderr)
   for (const name of excluded) assert.equal(fs.existsSync(path.join(f.root, 'dist/build', name)), false, name)
   assert.equal(fs.readFileSync(path.join(f.root, 'build/ios-wda/signing-fixture'), 'utf8'), 'local signing cache')
+})
+
+test('build refuses a redirected resources directory before cleaning the old receiver', t => {
+  const f = fixture(t)
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'old-receiver-'))
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }))
+  fs.mkdirSync(path.join(other, 'airplay'))
+  fs.writeFileSync(path.join(other, 'airplay/plus_airplay.node'), 'original')
+  fs.mkdirSync(path.join(f.root, 'dist'))
+  fs.symlinkSync(other, path.join(f.root, 'dist/resources'), 'junction')
+  const result = f.run()
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /Staged resources must not be redirected/)
+  assert.equal(fs.readFileSync(path.join(other, 'airplay/plus_airplay.node'), 'utf8'), 'original')
 })
 
 test('a failed build stops before packaging incomplete output', (t) => {

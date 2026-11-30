@@ -58,6 +58,7 @@ npm start
 
 | 命令 | 作用 / 前提 |
 | --- | --- |
+| `npm run build:backends` | 从源码构建 Android 设备端服务，刷新资源哈希。无线 AirPlay 已临时停用。CI 的可选 `verify_dev5_upgrade` 检查旧接收器在 NSIS 同目录升级及 DMG 整包替换后的清理。 |
 | `npm run pack:mit -- --no-publish` | 对 `npm run build` 生成的 dist 检查桌面许可、AirPlay 及已知 USB 助手清单阻断项，通过后才调用封装器。完整验收还须解包同源的两平台成品和 CLI。 |
 | `npm run build:vendor` | 从本仓源码编译 HDC/Licia/Luna；不联网、不运行上游安装脚本；不等于完整类型检查 |
 | `npm test` | 预先编译本地包，执行 `test/*.test.cjs` 应用回归，再运行 Licia 生产和隔离 fallback 两种 Node 测试模式 |

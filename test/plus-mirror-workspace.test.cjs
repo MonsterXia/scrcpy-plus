@@ -76,8 +76,7 @@ test('device selection, partial failure, focus, retry and layout have independen
     failure = false
     await click('[data-action="start-selected"]')
     assert.deepEqual(started, ['a', 'h', 'h']); assert.equal(sessions.length, 2)
-    await click('[data-action="start-receiver"]')
-    assert.equal(sessions.at(-1).state, 'waiting')
+    assert.equal(query('[data-action="start-receiver"]'), null)
     // USB cleanup can finish between a failed stop IPC and the next session read.
     const stop = main.stopMirrorSession
     main.stopMirrorSession = async () => { throw Error('cleanup pending') }
@@ -89,7 +88,7 @@ test('device selection, partial failure, focus, retry and layout have independen
     assert.equal(query('[role="alert"]'), null)
     await click('[data-session-row="h"] [data-action="stop"]')
     assert.equal(query('[role="alert"]').textContent, 'plusStopFailed')
-    assert.equal(sessions.length, 2); assert.ok(query('[data-device-row="a"]'))
+    assert.equal(sessions.length, 1); assert.ok(query('[data-device-row="a"]'))
     await click('[data-device-row="a"] input')
     await act(async () => { runInAction(() => { store.targets = store.targets.filter(t => t.key !== 'a') }); await tick() })
     await act(async () => { runInAction(() => { store.targets.push(targets[0]) }); await tick() })

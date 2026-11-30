@@ -254,15 +254,15 @@ Android 投屏通过独立的 scrcpy 会话 ID 和临时 JAR 路径启动。`And
 
 iPhone 设置的 Apple 登录由 `src/main/lib/ios-provisioning/manager.ts` 维护状态，窗口轮询 `iosSetup(status)`。登录请求持续到认证结束；验证码、重发及切换渠道通过独立 IPC 回复同一个签名进程。`challenge` 等待用户，`verifying` / `sending` 等待服务；`helper.ts` 分别计时。认证失败保留可重试的登录态，只向界面传已知错误码，不传服务端原文。
 
-Android、USB iOS 和 AirPlay 共用的 `native-mirror` 窗口显式启用 Electron 的 `webSecurity`，以便本地页面使用 WebCodecs 解码 H.264。
+Android 和 USB iOS 共用的 `native-mirror` 窗口显式启用 Electron 的 `webSecurity`，以便本地页面使用 WebCodecs 解码 H.264。
 
-USB iOS 的 `ios:<UDID>` 与 `ios:airplay-receiver` 分开。`ios-usbmux.connectIos` 每次用 UDID 查找当前 USB DeviceID，返回暂停且保留尾随数据的 socket。`ios-wda.WdaClient` 用独立 USB socket 发送有界 HTTP 请求，不重试写入；`ios.IosMirror` 管理专用 WDA session、PNG 预览与逻辑点输入；`ios-video.IosVideo` 管理自有 capture ID 和 scrcpy H.264 数据流，不停止全局广播。
+USB iOS 以 `ios:<UDID>` 标识。`ios-usbmux.connectIos` 每次用 UDID 查找当前 USB DeviceID，返回暂停且保留尾随数据的 socket。`ios-wda.WdaClient` 用独立 USB socket 发送有界 HTTP 请求，不重试写入；`ios.IosMirror` 管理专用 WDA session、PNG 预览与逻辑点输入；`ios-video.IosVideo` 管理自有 capture ID 和 scrcpy H.264 数据流，不停止全局广播。
 
 USB iOS 设备助手 `native/ios-device/device.py` 默认通过 lockdown 挂载开发者镜像。若设备要求 RSD（如 iOS 27），助手复用启动 Runner 的 USB 用户态隧道完成挂载，再进入启动阶段。
 
 `NativeMirrors` 新建 USB iOS 会话默认请求视频；首张 PNG 建立几何后通过共享输入队列开启 ReplayKit。同一窗口重连保留用户模式选择，默认视频失败仅在后端确认清理完成且恢复 PNG 后保留截图回退。
 
-`nativeMirrorVideo` 为单一窗口 owner 可调用的布尔 IPC，通过原自动化输入队列互斥；`NativeMirrorFrame.format=png` 与 H.264 共用 FrameGate。USB GUI 输入附 `display`（实际显示的尺寸/方向）；自动化走完整批次 `iosInput`，不模拟 GUI pointer 事件。`AutomationFrameSource` 保留方向用于拒绝过期坐标。AirPlay 不提供输入。源码构建脚本与使用限制见 [USB 文档](../../../../docs/scrcpy-plus/ios-usb-wda.md)。
+`nativeMirrorVideo` 为单一窗口 owner 可调用的布尔 IPC，通过原自动化输入队列互斥；`NativeMirrorFrame.format=png` 与 H.264 共用 FrameGate。USB GUI 输入附 `display`（实际显示的尺寸/方向）；自动化走完整批次 `iosInput`，不模拟 GUI pointer 事件。`AutomationFrameSource` 保留方向用于拒绝过期坐标。源码构建脚本与使用限制见 [USB 文档](../../../../docs/scrcpy-plus/ios-usb-wda.md)。
 
 USB iOS 原生投屏的运行画面与 Android 共用无内边距布局，不常驻设备名/连接状态。`native-mirror/Toolbar.tsx` 与 Harmony 共用 `screencast/components/MirrorToolsPanel.tsx` 的操作区、状态区及样式，以标题栏的双滑杆图标作为常驻入口，提供 Home 和设置图标，在状态区通过下拉框显式选择 ReplayKit 视频或 WDA 截图；展开不改变 Canvas 布局或窗口 fit inset。错误/断连提示仍保留。
 
