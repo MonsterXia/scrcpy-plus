@@ -59,6 +59,7 @@ function load(cleanup = {}) {
   const runtime = { dispatch, iosWorkspace: {}, usbPorts: {} }
   runtime.iosWorkspace.reconcile = reconcile(runtime.iosWorkspace, 'reconcile automation workspace')
   runtime.iosWorkspace.dispose = dispose(runtime.iosWorkspace, 'dispose automation workspace')
+  runtime.usbPorts.reconcileIos = reconcile(runtime.usbPorts, 'reconcile USB ports')
   runtime.usbPorts.dispose = dispose(runtime.usbPorts, 'dispose USB ports')
   const mocks = {
     './automation/profile': () => {
@@ -190,7 +191,7 @@ test('desktop entry forwards the same discovery result to each iOS consumer in o
   desktop.events.length = 0
   desktop.discover()
   assert.deepEqual(desktop.events, [
-    'reconcile GUI workspace', 'reconcile automation workspace', 'reconcile WDA tools',
+    'reconcile GUI workspace', 'reconcile automation workspace', 'reconcile WDA tools', 'reconcile USB ports',
   ])
 })
 

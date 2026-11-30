@@ -58,6 +58,7 @@ app.on('ready', () => {
     void workspace.reconcile(targets)
     runtime.iosWorkspace.reconcile(targets)
     reconcileWda(targets)
+    runtime.usbPorts.reconcileIos(targets)
   })
 
   initAndroidTools(webContents)
