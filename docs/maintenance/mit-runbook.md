@@ -21,7 +21,7 @@
 | 组件与边界 | 支线起点 / 主干状态 | 单独合入所需证据 |
 | --- | --- | --- |
 | 鸿蒙端口映射，`src/main/lib/hdc/port.ts` | [PR #115](https://github.com/MonsterXia/scrcpy-plus/pull/115) 已合入 `8e48309`，桌面 IPC 与 USB 真机已验收 | 桌面和自动化列出、建立、删除正反向映射；两台设备的结果隔离，断连、失败应答和清理行为与主干一致。只切换这一组 IPC。 |
-| 共享 Electron preload | 独立分支 `codex/mit-shared-preload`，基线 `11c9e42`，候选 `4f0c36a`；[接口、回退与 macOS Electron 验收](shared-preload-migration.md)，合入待审查及最终 CI | 从调用方列出完整桥接方法、参数与返回类型，核对事件退订、文件对话框、主题/标题栏和 F12 开发工具；覆盖已有窗口正常启动。 |
+| 共享 Electron preload | [PR #120](https://github.com/MonsterXia/scrcpy-plus/pull/120)，基线 `11c9e42`，候选 `4f0c36a`；[接口、回退与 macOS Electron 验收](shared-preload-migration.md)，待最终 CI 合入 | 从调用方列出完整桥接方法、参数与返回类型，核对事件退订、文件对话框、主题/标题栏和 F12 开发工具；覆盖已有窗口正常启动。 |
 | 语言、日志、设置和主题 | 候选 `d91fa1c`，可按调用关系拆开 | 旧语言设置仍可读，未知键、占位符、系统语言及手动切换可用。运行 i18n 检查和双语 Electron 验收。 |
 | 图标与字体 | 候选 `dd7ed2b` | 检查图标名与 CSS 的调用关系，复跑生成器；验证明暗主题、默认应用图标、Windows 中文回退字体。解包检查移除的 WOFF、TTF 及旧 SVG。 |
 | 共享窗口、组件和样式 | 待开始 | 按窗口拆分管理器、终端、共用弹窗、文件预览等。用其各自调用方验证多窗口生命周期、焦点、取消、事件清理和两种语言。 |

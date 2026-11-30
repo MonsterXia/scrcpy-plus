@@ -11,7 +11,7 @@ function on(channel: string, receive: (...payload: any[]) => void) {
 
 export default {
   on,
-  clearLogs: invoke<() => void>('clearLogs'),
+  clearLogs: invoke<() => number>('clearLogs'),
   debugMainProcess: invoke<() => void>('debugMainProcess'),
   getCpuAndMem: invoke<Contract.IpcGetCpuAndMem>('getCpuAndMem'),
   getFileIcon: invoke<Contract.IpcGetFileIcon>('getFileIcon'),

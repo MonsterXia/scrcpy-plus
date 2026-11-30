@@ -1,6 +1,6 @@
 # 共享 Electron preload 验收记录
 
-基线 `11c9e42`，组件分支 `codex/mit-shared-preload`。从联合试验择取 `4f0c36a` 的四个桥接模块，核对至 `19f5e04`。两个候选的 F12 方法及其回归一致。桌面入口 `src/preload/index.ts` 在每个启用 preload 的文档中向隔离世界暴露三个对象。
+基线 `11c9e42`，组件分支 `codex/mit-shared-preload`。从联合试验择取 `4f0c36a` 的四个桥接模块，核对至 `19f5e04`。两个候选的 F12 方法及其回归一致。桌面入口 `src/preload/index.ts` 在每个启用 preload 的文档中从 preload 隔离世界向 renderer 主世界暴露三个对象。
 
 ## 调用契约
 
@@ -34,4 +34,5 @@
 
 - macOS 27.2.1 arm64，Node 22.22.3，Electron 45.0.0。运行 `node --test test/shared-preload.test.cjs test/plus-merged-renderer.test.cjs`，核对 108 个 main 方法（含 on）、9 个 node 方法和 2 个 preload 方法。Windows 子页菜单规则另用 win32 参数覆盖。
 - 从同一检出用 Vite 编译 main、preload 和开发模式 renderer。隔离用户配置和 HDC 端口，启动主窗口，通过菜单或 IPC 打开、关闭关于、进程和日志窗口。更新、原生投屏和鸿蒙投屏页面在 BrowserWindow 内使用受控更新/设备应答挂载。开发版主窗口发送 F12 两次，读取其 webContents 的 DevTools 状态；切换深浅主题并观察 body 标记。两份同回调订阅依次移除，跨隔离世界只收到一次预期载荷。
-- 在主窗口调用 showOpenDialog / showSaveDialog，使用临时目录和样本名，读取实际系统面板取消结果。Windows 原生面板和实体设备投屏仍待在对应环境复验。本批只验收桌面桥接。
+- 在主窗口调用 showOpenDialog / showSaveDialog，使用临时目录和样本名，在两个原生面板分别执行确认与取消。确认打开返回样本文件的准确路径，确认保存返回指定目标路径；两次取消均返回 canceled。Windows 原生面板和实体设备投屏仍待在对应环境复验。本批只验收桌面桥接。
+- 定向 8/8，完整应用 1,404 通过、2 跳过，Licia 两模式各 606 通过、4 pending，lint/i18n 通过。独立复审后向传输函数注入重复派发，两个 main 方法集和文件对话框回归均检出重复调用。
