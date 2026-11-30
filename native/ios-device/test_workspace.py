@@ -74,6 +74,9 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         request = {'op': op, 'udid': SERIAL, **values}
         workspace.validate_request(request)
         await workspace.operate(request, self.rows.append)
+        if op in ('apps', 'files'):
+            self.connect.assert_not_awaited()
+            return
         self.connect.assert_awaited_with(serial=SERIAL, connection_type='USB', autopair=False)
 
     async def test_uninstall_rechecks_user_classification_for_exact_bundle(self):
@@ -290,15 +293,17 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.rows, [{'pid': 38, 'name': 'Reader'}])
 
     async def test_house_arrest_only_vends_shared_documents_and_omits_links(self):
-        house = self.stack.enter_context(patch('pymobiledevice3.services.house_arrest.HouseArrestService.create'))
+        connection = self.stack.enter_context(patch('workspace.paired_service')).return_value.__aenter__.return_value
+        self.stack.enter_context(patch('workspace.InstallationProxy', return_value=self.proxy))
         service = AsyncMock()
-        house.return_value = service
+        self.stack.enter_context(patch('workspace.AfcFiles', return_value=service))
+        connection.request.return_value = {'Status': 'Complete'}
         for app in [{'ApplicationType': 'System', 'UIFileSharingEnabled': True},
                     {'ApplicationType': 'User', 'UIFileSharingEnabled': False}]:
             self.proxy.lookup.return_value = {BUNDLE: app}
             with self.assertRaisesRegex(ValueError, 'file-access'):
                 await self.run_op('files', path='/', bundleId=BUNDLE)
-        house.assert_not_awaited()
+        connection.request.assert_not_awaited()
         self.proxy.lookup.return_value = {BUNDLE: {'ApplicationType': 'User', 'UIFileSharingEnabled': True}}
         service.listdir.return_value = ['doc', 'photo.png', 'link', '../outside', '/etc']
         service.stat.side_effect = lambda p: {
@@ -308,14 +313,15 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
             '/Documents/child/link': {'st_ifmt': 'S_IFLNK'},
         }[p]
         await self.run_op('files', path='/child', bundleId=BUNDLE)
-        house.assert_awaited_once_with(self.lockdown, BUNDLE, documents_only=True)
+        connection.request.assert_awaited_once_with({'Command': 'VendDocuments', 'Identifier': BUNDLE})
         service.listdir.assert_awaited_once_with('/Documents/child')
         self.assertEqual(self.rows, [{'name':'doc','isDirectory':True},
                                     {'name':'photo.png','isDirectory':False,'size':3}])
 
     async def test_media_directory_rejects_symlink_in_parent_chain(self):
         afc = AsyncMock()
-        self.stack.enter_context(patch(AFC, return_value=afc))
+        self.stack.enter_context(patch('workspace.paired_service'))
+        self.stack.enter_context(patch('workspace.AfcFiles', return_value=afc))
         afc.stat.return_value = {'st_ifmt': 'S_IFLNK'}
         with self.assertRaisesRegex(ValueError, 'file-access'):
             await self.run_op('files', path='/bad/nested')
@@ -351,7 +357,13 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_locked_device_reports_unlock_for_every_service(self):
         for op in workspace.FIELDS:
-            self.assertEqual(workspace.error_code(PasswordRequiredError(), op), 'device-locked')
+            error = PasswordRequiredError()
+            if op in ('apps', 'files'):
+                from usb_services import lockdown_reply
+                with self.assertRaises(workspace.DeviceServiceError) as denied:
+                    lockdown_reply({'Error': 'PasswordProtected'})
+                error = denied.exception
+            self.assertEqual(workspace.error_code(error, op), 'device-locked')
 
     async def test_log_ready_requires_successful_start_ack_even_on_a_quiet_device(self):
         from pymobiledevice3.exceptions import ProtocolError
