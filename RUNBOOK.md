@@ -2,7 +2,7 @@
 
 ## 1.0.5-dev.5 开发预发布
 
-功能基线为 master 的 `0ebfac3`。候选面向 Windows x64、Mac Apple Silicon 和独立 CLI/MCP。发布前核验双平台安装、Mac 签名与公证、附件摘要和更新渠道。见[本版说明](docs/releases/1.0.5-dev.5.md)。
+功能基线为 master 的 `0ebfac3`。[开发预发布](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5) 已公开。Windows x64 和 Mac Apple Silicon 的发行包及独立 CLI/MCP 包已验证。12 项附件回读核验和公开后的 8 个更新渠道场景通过。见[本版说明](docs/releases/1.0.5-dev.5.md)。
 
 ## CLI 和 Agent 文档（2026-11-30）
 

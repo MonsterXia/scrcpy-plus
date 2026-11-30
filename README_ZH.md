@@ -14,9 +14,9 @@ Scrcpy Plus 作为本项目的正式延续，仓库已迁移至 `MonsterXia/scrc
 
 开发版自动化已提供共享本地服务、独立 Node CLI 与 [MCP stdio](docs/scrcpy-plus/automation/mcp.md)，支持会话、截图、输入、投屏窗口布局、Android 与 Harmony 工作区工具，以及 USB iOS 概览。参见[使用指南](docs/scrcpy-plus/automation/README.md)与 [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md)。本机模拟流程通过，真机自动化及 Windows 自动化端到端验收仍待完成。
 
-## 1.0.5-dev.5 候选版
+## 1.0.5-dev.5 开发预发布
 
-下一开发版新增 USB iPhone 工作区和合并窗口整窗 PNG 截图。CLI/MCP 操作从 40 项增至 44 项。独立客户端随包提供 Agent 命令参考。[候选说明](docs/releases/1.0.5-dev.5.md)
+[下载 Scrcpy Plus 1.0.5-dev.5](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5)，支持 Windows x64 和 Mac Apple Silicon。本版新增 USB iPhone 工作区和合并窗口整窗 PNG 截图。CLI/MCP 操作从 40 项增至 44 项。独立客户端随包提供 Agent 命令参考。[发行说明](docs/releases/1.0.5-dev.5.md)
 
 ## 1.0.5-dev.4 开发预发布
 
