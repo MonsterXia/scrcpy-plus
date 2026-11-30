@@ -5,6 +5,7 @@ export async function vendorNotices(root) {
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'vendor/manifest.json'), 'utf8'))
   const sections = ['Scrcpy Harmony — third-party source notices\n\nLocal modifications do not replace upstream authorship or licenses.']
   sections.push('Scrcpy Plus shared locale, logging, platform and appearance preferences\n' +
+    'Scrcpy Plus desktop application menu (src/main/lib/menu.ts)\n' +
     await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'))
   for (const pkg of manifest.packages) {
     const license = await fs.readFile(path.join(root, 'vendor/packages', pkg.name, 'LICENSE'), 'utf8')
