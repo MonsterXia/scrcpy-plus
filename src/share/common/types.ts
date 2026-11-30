@@ -39,7 +39,7 @@ export type IpcOpenWindow = (
     minHeight?: number
   }
 ) => void
-export type IpcGetLogs = () => string[]
+export type IpcGetLogs = (requestId?: string) => string[]
 export type IpcIsCustomTitlebar = () => boolean
 export type IpcGetOpenFile = (ext: string) => string | void
 export type IpcResolveResources = (p: string) => string

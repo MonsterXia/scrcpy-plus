@@ -5,6 +5,11 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
+const rendererPackages = [
+  'react', 'react-dom', 'scheduler', 'mobx', 'mobx-react-lite', 'use-sync-external-store',
+  '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-webgl', '@xterm/addon-canvas',
+]
+
 function fixture(t) {
   // Child process.cwd() resolves symlinks such as macOS /var -> /private/var.
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'scrcpy-harmony build & package ')))
@@ -15,7 +20,13 @@ function fixture(t) {
   }
   const manifestPath = 'build/mac-icon/manifest.json'
   const iconManifest = require('../build/mac-icon/manifest.json')
-  for (const file of ['LICENSES/MIT.txt', 'node_modules/custom-electron-titlebar/LICENSE', manifestPath, ...Object.keys(iconManifest)]) {
+  const licenseFixtures = [
+    'LICENSES/MIT.txt',
+    'node_modules/custom-electron-titlebar/LICENSE',
+    'node_modules/@xterm/xterm/css/xterm.css',
+    ...rendererPackages.map(name => `node_modules/${name}/LICENSE`),
+  ]
+  for (const file of [...licenseFixtures, manifestPath, ...Object.keys(iconManifest)]) {
     const destination = path.join(root, file)
     fs.mkdirSync(path.dirname(destination), { recursive: true })
     fs.copyFileSync(path.resolve(__dirname, '..', file), destination)
@@ -103,9 +114,25 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/LICENSE'), 'utf8'), 'application license fixture')
   assert.match(fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /upstream license fixture/)
   const notices = fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8')
-  assert.ok(notices.includes('src/main/lib/menu.ts'))
-  assert.ok(notices.includes('src/main/index.ts'))
   assert.ok(notices.includes('src/main/lib/hdc/processList.ts'))
+  assert.ok(notices.includes('src/main/lib/menu.ts'))
+  assert.ok(notices.includes('src/renderer/screencast/lib/util.ts'))
+  assert.ok(notices.includes('src/share/renderer/dialog/'))
+  assert.ok(notices.includes('src/share/main/window/terminal.ts'))
+  assert.ok(notices.includes('src/share/renderer/terminal/'))
+  const css = fs.readFileSync(path.join(f.root, 'node_modules/@xterm/xterm/css/xterm.css'), 'utf8')
+  const originalNotice = css.slice(0, css.indexOf('*/') + 2)
+  assert.ok(originalNotice.includes('Fabrice Bellard'))
+  assert.ok(notices.includes(originalNotice))
+  for (const name of rendererPackages) {
+    const license = fs.readFileSync(path.join(f.root, 'node_modules', name, 'LICENSE'), 'utf8')
+    assert.ok(notices.includes(name + '\n' + license), name)
+  }
+  assert.ok(notices.includes('src/main/index.ts'))
+  assert.ok(notices.includes('src/main/lib/store.ts'))
+  for (const entry of ['application', 'layout', 'process', 'panelPreferences']) {
+    assert.ok(notices.includes(`src/renderer/main/store/${entry}.ts`))
+  }
   assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'LICENSES/MIT.txt'), 'utf8')))
   assert.match(notices, /Scrcpy Plus shared Electron preload, window manager/)
   assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8')))

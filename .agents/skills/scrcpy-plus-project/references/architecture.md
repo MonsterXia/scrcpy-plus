@@ -55,6 +55,8 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 
 ## IPC 边界
 
+应用日志使用 `src/share/main/window/terminal.ts` 捕获标准流，并通过 `getLogs`、`clearLogs` 和 `addLog` 读取历史、清空及追加。日志页面为自己的读取或清空附上请求编号，主进程通过 `terminalLogBoundary` 将顺序标记送回该窗口。快照与标记均到达后，页面合并后续日志。详情见[应用日志终端](../../../../docs/maintenance/shared-log-terminal-migration.md)。
+
 ```text
 React 组件 / MobX store
   → 全局 main.someMethod(...)

@@ -5,12 +5,30 @@ export async function vendorNotices(root) {
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'vendor/manifest.json'), 'utf8'))
   const sections = ['Scrcpy Harmony — third-party source notices\n\nLocal modifications do not replace upstream authorship or licenses.']
   sections.push('Scrcpy Plus shared Electron preload, window manager, locale, logging, platform and appearance preferences\n' +
-    'Scrcpy Plus desktop application menu (src/main/lib/menu.ts)\n' +
-    'Scrcpy Plus desktop startup and shutdown wiring (src/main/index.ts)\n' +
+    'Scrcpy Plus shared dialogs (src/share/renderer/dialog/)\n' +
+    'Scrcpy Plus application log terminal (src/share/main/window/terminal.ts and src/share/renderer/terminal/)\n' +
+    'Scrcpy Plus screencast frame image loader (src/renderer/screencast/lib/util.ts)\n' +
     'Scrcpy Plus HarmonyOS process list (src/main/lib/hdc/processList.ts)\n' +
+    'Scrcpy Plus desktop application menu (src/main/lib/menu.ts)\n' +
+    'Scrcpy Plus workspace panel preferences (src/renderer/main/store/application.ts, src/renderer/main/store/layout.ts, src/renderer/main/store/process.ts, src/renderer/main/store/panelPreferences.ts)\n' +
+    'Scrcpy Plus desktop profile store registry (src/main/lib/store.ts)\n' +
+    'Scrcpy Plus desktop startup and shutdown wiring (src/main/index.ts)\n' +
     await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'))
   sections.push('custom-electron-titlebar\n' +
     await fs.readFile(path.join(root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8'))
+  const rendererPackages = [
+    'react', 'react-dom', 'scheduler', 'mobx', 'mobx-react-lite', 'use-sync-external-store',
+    '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-webgl', '@xterm/addon-canvas',
+  ]
+  for (const name of rendererPackages) {
+    const license = await fs.readFile(path.join(root, 'node_modules', name, 'LICENSE'), 'utf8')
+    sections.push(name + '\n' + license)
+  }
+  const stylesheet = '@xterm/xterm/css/xterm.css'
+  const css = await fs.readFile(path.join(root, 'node_modules', stylesheet), 'utf8')
+  const cssNotice = css.match(/^\/\*\*[\s\S]*?\*\//)?.[0]
+  if (!cssNotice?.includes('@license')) throw new Error('Missing xterm stylesheet license header')
+  sections.push(stylesheet + '\n' + cssNotice)
   for (const pkg of manifest.packages) {
     const license = await fs.readFile(path.join(root, 'vendor/packages', pkg.name, 'LICENSE'), 'utf8')
     sections.push(`${pkg.name} ${pkg.version}\n${pkg.repository}\nSource commit: ${pkg.gitHead}\n\n${license}`)
