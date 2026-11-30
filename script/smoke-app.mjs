@@ -8,6 +8,7 @@ import { _electron as electron } from 'playwright-core'
 import { vendorNotices } from './lib/vendor-notices.mjs'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { verifyRendererArchive, verifyWindowsChineseFont } from './lib/ui-asset-check.mjs'
 import { waitForWindowVisible } from './lib/smoke-window.mjs'
 
 assert.ok(['win32', 'darwin'].includes(process.platform), 'Unsupported smoke check platform')
@@ -127,6 +128,8 @@ try {
   const expectedNotices = await vendorNotices(sourceRoot) + '\n' + nativeNotices
   assert.equal(packagedMetadata.notices, createHash('sha256').update(expectedNotices).digest('hex'))
 
+  await verifyRendererArchive(runtime.appPath)
+
   const expectedPage = pathToFileURL(
     path.join(resourcesDir, 'app.asar/renderer/index.html')
   )
@@ -198,6 +201,7 @@ try {
   await settingsPage.waitFor({ state: 'visible' })
   await settingsPage.getByRole('heading', { name: 'HDC', exact: true })
     .waitFor({ state: 'visible' })
+  if (isWindows) await verifyWindowsChineseFont(page)
   // Retained errors cover early page failures before the listener was attached.
   failures.push(...(await page.pageErrors()).map((error) => error.message))
   failures.push(...(await page.consoleMessages())

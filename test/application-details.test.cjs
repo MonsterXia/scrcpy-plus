@@ -16,7 +16,7 @@ async function fixture(t, options = {}) {
     'common/util': { t: key => key },
     'licia/copy': () => {},
     'share/renderer/lib/util': { notify() {} },
-    '../../../assets/default-icon.png': 'default.png',
+    '../../../assets/default-icon.svg': 'default.png',
     'luna-modal/react': ({children}) => React.createElement('div', null, children),
     '../common/Copyable': { Copyable: ({ children }) => React.createElement('span', null, children) },
   }).default

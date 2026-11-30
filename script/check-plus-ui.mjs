@@ -61,6 +61,12 @@ try {
       globalThis.__plusLayouts = []; globalThis.__plusFocused = []; globalThis.__plusOverviewReads = []
       globalThis.__plusDiscoveryReads = 0; globalThis.__plusTargets = targets; globalThis.__plusSessions = sessions
       for (const channel of ['getDevices', 'showScreencast', 'getMirrorSessions', 'stopMirrorSession', 'applyMirrorLayout', 'getMirrorLayout', 'focusMirror', 'getDeviceOverview', 'ios:workspace', 'ios:cancelWorkspace', 'ios:wdaSnapshot']) ipcMain.removeHandler(channel)
+      ipcMain.removeHandler('getBundles')
+      ipcMain.removeHandler('getBundleInfos')
+      ipcMain.handle('getBundles', () => ['org.example.fallback'])
+      ipcMain.handle('getBundleInfos', () => [{
+        bundleName: 'org.example.fallback', label: 'Fallback fixture', icon: '', versionName: '1',
+      }])
       const logs = new Map()
       globalThis.__iosMutations = []
       ipcMain.handle('ios:workspace', (event, key, request, id) => {
@@ -220,6 +226,12 @@ try {
     for (const theme of ['light','dark']) {
       await page.evaluate(theme=>main.setSettingsStore('theme',theme),theme)
       await page.waitForFunction(theme=>document.querySelector('[data-workspace]').dataset.theme===theme,theme)
+      const mask = await page.locator('[data-navigation="shell"] .icon-file').evaluate(node => {
+        const icon = getComputedStyle(node, '::before')
+        return { image: icon.maskImage, color: icon.backgroundColor, text: getComputedStyle(node).color }
+      })
+      assert.match(mask.image, /svg/)
+      assert.equal(mask.color, mask.text)
       await page.screenshot({path:path.join(directory,`${language}-overview-ios-${theme}.png`)})
     }
     const navigate = async id => page.locator('[data-navigation="' + id + '"]').click()
@@ -247,6 +259,23 @@ try {
     await page.waitForFunction(() => document.querySelector('[data-overview-field="name"]')?.textContent === 'HUAWEI Mate 80')
     assert.equal(await page.locator('[data-navigation="shell"]').isDisabled(), false)
     await page.screenshot({ path: path.join(directory, `${language}-overview-harmony.png`) })
+    await navigate('application')
+    const fixtureItem = page.locator('[data-application-item="org.example.fallback"]')
+    async function checkFallback(image) {
+      await image.waitFor()
+      const result = await image.evaluate(async img => {
+        await img.decode()
+        return [new URL(img.currentSrc).pathname.split('/').pop(), img.naturalWidth, img.naturalHeight]
+      })
+      assert.match(result[0], /^default-icon-.*\.svg$/)
+      assert.deepEqual(result.slice(1), [144, 144])
+    }
+    await checkFallback(fixtureItem.locator('img'))
+    await page.locator('[data-action="list-view"]').click()
+    await checkFallback(fixtureItem.locator('img'))
+    await fixtureItem.press('Enter')
+    await checkFallback(page.getByRole('dialog').locator('img'))
+    await page.keyboard.press('Escape')
     assert.equal((await page.evaluate(() => main.getMirrorSessions())).length, 4)
     await page.locator('[data-action="settings"]').click()
     await page.screenshot({ path: path.join(directory, `${language}-settings.png`) })

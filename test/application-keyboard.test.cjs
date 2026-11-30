@@ -50,7 +50,7 @@ async function fixture(t, listView, count = 1, label = '<Notes>', dictionary) {
     'share/renderer/lib/hooks': { useWindowResize() {} },
     'share/renderer/lib/contextMenu': (_event, template) => { menu = template },
     '../../../lib/util': { installBundles() {} },
-    '../../../assets/default-icon.png': 'default.png',
+    '../../../assets/default-icon.svg': 'default.png',
     'luna-data-grid/react': RealGrid,
     'luna-icon-list/react': RealIcons,
     'licia/copy': () => {},

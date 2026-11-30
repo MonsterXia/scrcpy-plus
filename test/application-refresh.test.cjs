@@ -149,7 +149,7 @@ async function fixture(
     './BundleInfoModal': Empty,
     './ApplicationActions': { __esModule: true, default: Empty },
     './Application.module.scss': {},
-    '../../../assets/default-icon.png': 'default-icon.png',
+    '../../../assets/default-icon.svg': 'default-icon.svg',
   }
   function load(relative) {
     const context = vm.createContext({

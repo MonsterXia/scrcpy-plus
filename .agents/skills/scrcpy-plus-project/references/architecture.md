@@ -21,7 +21,7 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 | `src/renderer/lib/` | 跨业务窗口辅助方法，如 HAP 安装、store 序列化 |
 | `src/common/` | 应用类型、国际化和主题 |
 | `src/share/` | 由固定 `electron-share` 快照内置：窗口、IPC、日志、公共页面及组件 |
-| `src/renderer/icon/` | 由固定 `icon-share` 快照内置：图标生成源 |
+| `src/renderer/icon/` | 自有 SVG 图标与组件许可，按文件名生成 CSS 掩模 |
 | `vendor/packages/` | 本地维护的 HDC/Licia/Luna 源码；npm file 依赖，编译入口 `script/build-vendor.mjs` |
 | `script/` | 本地依赖生成、上游测试适配、资源下载、发行构建与验收 |
 | `build/` | 已跟踪的应用图标资源；不是可随意删除的构建产物 |
@@ -201,7 +201,7 @@ Canvas pointer 事件
 - 本地 Luna DataGrid 的可选 `rowHeight` 同步 CSS 与虚拟滚动位置；默认 20px 保持兼容，应用列表显式用 32px，调试列表和独立进程工具用 28px。不能只改行 CSS 高度。
 - 独立进程工具的 store 由窗口组件显式启动/停止轮询，图表忽略卸载后的采样；应用日志卸载时取消 addLog 订阅和 resize 监听，忽略迟到的初始日志。
 - 共享主题源是 `src/common/theme.json`，`npm run gen:theme` 生成 `src/renderer/theme.scss` 与 `src/common/theme.ts`。
-- 图标配置是 `src/renderer/icon.json`，图标源在本仓 `src/renderer/icon`，`npm run gen:icon` 生成 `src/renderer/icon.css`。
+- 图标名来自 `src/renderer/icon/*.svg`；`npm run gen:icon` 用本仓 Node 脚本生成 `src/renderer/icon.css`。界面图标随文字颜色显示，Windows 正文与控件使用系统字体栈。
 - Prettier 配置为无分号、单引号、80 列；避免为局部任务运行全仓库重写格式。
 
 ## 投屏后台准备与退出

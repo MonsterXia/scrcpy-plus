@@ -12,6 +12,7 @@ export async function vendorNotices(root) {
     sections.push(`${source.path}\n${source.repository}\nSource commit: ${source.commit}\n${source.license}`)
   }
   const sourceNotices = [
+    'src/renderer/icon/LICENSE',
     'vendor/scrcpy-server/LICENSE', 'vendor/airplay/uxplay/LICENSE',
     'vendor/airplay/uxplay/lib/playfair/LICENSE.md', 'vendor/airplay/uxplay/lib/llhttp/LICENSE-MIT',
     'vendor/airplay/libplist/COPYING', 'vendor/airplay/libplist/COPYING.LESSER',
