@@ -100,3 +100,51 @@ test('nested confirmation consumes Escape to prevent the native parent dialog cl
   assert.equal(f.closed.length, 0)
   assert.equal(event.defaultPrevented, true)
 })
+
+test('opening a workspace dialog and confirmation together puts focus in the confirmation', async (t) => {
+  const cancelled = []
+  const f = await fixture(
+    t,
+    React.createElement(Confirm, {
+      visible: true,
+      title: 'Remove',
+      message: 'Port mapping',
+      onConfirm() { assert.fail('Escape must cancel') },
+      onCancel() { cancelled.push(true) },
+    }),
+  )
+  const cancel = f.host.querySelector('[data-confirm-cancel]')
+  assert.ok(document.activeElement === cancel, 'Cancel should receive initial focus')
+  await act(async () =>
+    document.activeElement.dispatchEvent(
+      new window.KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+  )
+  assert.equal(cancelled.length, 1)
+  assert.equal(f.closed.length, 0)
+})
+
+test('an editor can consume Escape before the surrounding workspace dialog', async (t) => {
+  let handled = false
+  const f = await fixture(t, React.createElement('input', {
+    onKeyDown(event) {
+      if (event.key === 'Escape') {
+        handled = true
+        event.preventDefault()
+      }
+    },
+  }))
+  const field = f.host.querySelector('input')
+  field.focus()
+  await act(async () => field.dispatchEvent(new window.KeyboardEvent('keydown', {
+    key: 'Escape',
+    bubbles: true,
+    cancelable: true,
+  })))
+  assert.equal(handled, true)
+  assert.deepEqual(f.closed, [])
+})
