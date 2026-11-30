@@ -1080,3 +1080,9 @@ USB 拔插恢复已修复并完成一次用户真机拔插：旧视频 capture 4
 - 2026-11-17：独立审查五项 iOS 生命周期/资源归属问题已修复；设备端 WDA 增加原子会话保护并重新签名部署。应用 1202 pass / 2 skip，Licia 两模式各 606 pass / 4 pending；后续 renderer 状态同步专项 15 pass。真机并发创建隔离通过，长期断线根因与完整故障矩阵待验收。详见[修复记录](docs/maintenance/ios-review-fixes-2026-11-17.md)。
 
 - 2026-11-17：审查修复已整理为 [PR #94](https://github.com/MonsterXia/scrcpy-plus/pull/94)，同步最新 master 后保留 dev.2、四项必需 CI 和双 WDA 补丁。最终代码独立审查无剩余 P0–P2，应用 1211 pass / 2 skip，三部分构建及 WDA 未签名编译、双语 Electron 模拟验收通过；按用户授权待远端 CI/门禁通过后合入，结果以 PR 为准，长期设备矩阵继续待验收。
+
+### 2026-11-30 Sourcery 额度提示链接变体
+
+- Sourcery 在升级链接中新增 `placement=comment`，导致已触发的 [清理运行](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46435526084) 跳过通知。完整模板现接受原链接和带该参数的链接，继续核验机器人身份、PR 归属与删除前的正文。
+- 使用同一匹配和复核逻辑通过 GitHub API 删除了 PR #116 至 #140 中的 18 条积压额度提醒。复扫未发现匹配项，95 条其他 Sourcery PR 顶层评论均仍存在。
+- 专项测试 59/59 通过，新模板在旧规则下复现了失败。默认分支部署和真实事件回归待验证，合入后以工作流运行及评论不存在为准。
