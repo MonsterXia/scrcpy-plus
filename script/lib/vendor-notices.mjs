@@ -7,6 +7,7 @@ export async function vendorNotices(root) {
   sections.push('Scrcpy Plus shared Electron preload, window manager, locale, logging, platform and appearance preferences\n' +
     'Scrcpy Plus shared dialogs (src/share/renderer/dialog/)\n' +
     'Scrcpy Plus desktop application menu (src/main/lib/menu.ts)\n' +
+    'Scrcpy Plus desktop startup and shutdown wiring (src/main/index.ts)\n' +
     await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'))
   sections.push('custom-electron-titlebar\n' +
     await fs.readFile(path.join(root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8'))
