@@ -1,212 +1,142 @@
-import pkg from '../../../package.json'
-import { Menu, MenuItemConstructorOptions, app, shell, webContents } from 'electron'
-import type { BaseWindow, MenuItem } from 'electron'
-import * as window from 'share/main/lib/window'
-import * as terminal from 'share/main/window/terminal'
-import * as process from 'share/main/window/process'
-import * as about from 'share/main/window/about'
+// SPDX-License-Identifier: MIT
+import { app, Menu, shell, webContents, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
 import isMac from 'licia/isMac'
-import { t } from 'common/util'
 import isWindows from 'licia/isWindows'
-import { getUserDataPath, handleEvent } from 'share/main/lib/util'
-import * as updater from 'share/main/lib/updater'
+import { t } from 'common/util'
 import { isDev } from 'share/common/util'
+import { checkUpdate } from 'share/main/lib/updater'
+import { getUserDataPath, handleEvent } from 'share/main/lib/util'
+import { sendTo } from 'share/main/lib/window'
+import * as about from 'share/main/window/about'
+import * as processes from 'share/main/window/process'
+import * as terminal from 'share/main/window/terminal'
+import { bugs } from '../../../package.json'
 import { isCaptureDocument } from '../window/screencast'
 import { editWindow } from './screencastEdit'
 import { getSettingsStore } from './store'
 
-function getTemplate(): MenuItemConstructorOptions[] {
-  const betaUpdate = getSettingsStore().get('betaUpdate') === true
-  const hideMenu = isMac
-    ? [
-        {
-          type: 'separator',
-        },
-        {
-          label: t('hideApp'),
-          role: 'hide',
-        },
-        {
-          label: t('hideOthers'),
-          role: 'hideothers',
-        },
-        {
-          label: t('showAll'),
-          role: 'unhide',
-        },
-      ]
-    : []
+type Entry = MenuItemConstructorOptions
 
-  const application = {
-    label: app.name,
-    submenu: [
-      {
-        label: t('aboutApp'),
-        click() {
-          about.showWin()
-        },
-      },
-      {
-        label: `${t('checkUpdate')}...`,
-        async click(item: MenuItem) {
-          const label = item.label
-          item.enabled = false
-          item.label = t('checkingForUpdates')
-          refreshMenu()
-          try {
-            await updater.checkUpdate()
-          } finally {
-            item.label = label
-            item.enabled = true
-            refreshMenu()
-          }
-        },
-      },
-      {
-        id: 'beta-update',
-        label: t(betaUpdate ? 'betaUpdateOn' : 'betaUpdateOff'),
-        type: 'checkbox' as const,
-        checked: betaUpdate,
-        click(item: MenuItem) {
-          getSettingsStore().set('betaUpdate', item.checked)
-          item.label = t(item.checked ? 'betaUpdateOn' : 'betaUpdateOff')
-          refreshMenu()
-        },
-      },
-      ...hideMenu,
-      {
-        type: 'separator',
-      },
-      {
-        label: t('quitApp'),
-        accelerator: isMac ? 'Command+Q' : 'Ctrl+Q',
-        click() {
-          app.quit()
-        },
-      },
-    ],
+function notifyTitlebar() {
+  if (isWindows) sendTo('main', 'refreshMenu')
+}
+
+function betaLabel(enabled: boolean) {
+  return t(enabled ? 'betaUpdateOn' : 'betaUpdateOff')
+}
+
+function displayBeta(enabled: boolean) {
+  const item = Menu.getApplicationMenu()?.getMenuItemById('beta-update')
+  if (item) {
+    item.checked = enabled
+    item.label = betaLabel(enabled)
+    notifyTitlebar()
   }
+}
 
-  const edit = {
-    label: t('edit'),
-    submenu: [
-      {
-        role: 'cut',
-        label: t('cut'),
+function productCommands(): Entry[] {
+  const settings = getSettingsStore()
+  const checked = settings.get('betaUpdate') === true
+  const commands: Entry[] = [
+    { label: t('aboutApp'), click: () => about.showWin() },
+    {
+      label: t('checkUpdate') + '...',
+      async click(item) {
+        item.enabled = false
+        item.label = t('checkingForUpdates')
+        notifyTitlebar()
+        try {
+          await checkUpdate()
+        } finally {
+          item.enabled = true
+          item.label = t('checkUpdate') + '...'
+          notifyTitlebar()
+        }
       },
-      {
-        role: 'copy',
-        label: t('copy'),
-      },
-      {
-        role: 'paste',
-        label: t('paste'),
-      },
-      {
-        label: t('delete'),
-        click: (_item: MenuItem, focused: BaseWindow | undefined) => editWindow('delete', webContents.getFocusedWebContents() ?? (focused as Electron.BrowserWindow | undefined)?.webContents, isCaptureDocument),
-      },
-      {
-        label: t('selectAll'),
-        accelerator: 'CommandOrControl+A',
-        click: (_item: MenuItem, focused: BaseWindow | undefined) => editWindow('selectAll', webContents.getFocusedWebContents() ?? (focused as Electron.BrowserWindow | undefined)?.webContents, isCaptureDocument),
-      },
-    ],
-  }
-
-  const tools = {
-    label: t('tools'),
-    submenu: [
-      {
-        label: t('terminal'),
-        click() {
-          terminal.showWin()
-        },
-      },
-      {
-        label: t('processManager'),
-        click() {
-          process.showWin()
-        },
-      },
-    ],
-  }
-
-  const help: any = {
-    role: 'help',
-    label: t('help'),
-    submenu: [
-      {
-        label: t('reportIssue'),
-        click() {
-          shell.openExternal(pkg.bugs.url)
-        },
-      },
-      {
-        type: 'separator',
-      },
-      ...(isDev()
-        ? [
-            {
-              label: t('openUserDataDir'),
-              click() {
-                shell.openPath(getUserDataPath(''))
-              },
-            },
-            {
-              label: t('debugMainProcess'),
-              click() {
-                process.debugMainProcess()
-              },
-            },
-          ]
-        : []),
-      {
-        role: 'toggledevtools',
-        label: t('toggleDevtools'),
-      },
-    ],
-  }
-
-  const template = [tools, help]
+    },
+    {
+      id: 'beta-update',
+      type: 'checkbox',
+      checked,
+      label: betaLabel(checked),
+      click: item => settings.set('betaUpdate', item.checked),
+    },
+    { type: 'separator' },
+  ]
   if (isMac) {
-    template.unshift(application, edit)
-  } else {
-    template.unshift(application)
+    commands.push(
+      { role: 'hide', label: t('hideApp') },
+      { role: 'hideothers', label: t('hideOthers') },
+      { role: 'unhide', label: t('showAll') },
+      { type: 'separator' }
+    )
   }
-
-  return template
+  commands.push({
+    label: t('quitApp'),
+    accelerator: isMac ? 'Command+Q' : 'Ctrl+Q',
+    click: () => app.quit(),
+  })
+  return commands
 }
 
-function updateMenu() {
-  Menu.setApplicationMenu(Menu.buildFromTemplate(getTemplate()))
-  refreshMenu()
+function editCommands(): Entry[] {
+  const edit = (command: 'selectAll' | 'delete'): Entry['click'] =>
+    (_item, window) => editWindow(
+      command,
+      webContents.getFocusedWebContents() ?? (window as BrowserWindow | undefined)?.webContents,
+      isCaptureDocument
+    )
+  return [
+    { role: 'cut', label: t('cut') },
+    { role: 'copy', label: t('copy') },
+    { role: 'paste', label: t('paste') },
+    { label: t('delete'), click: edit('delete') },
+    { label: t('selectAll'), accelerator: 'CommandOrControl+A', click: edit('selectAll') },
+  ]
 }
 
-function refreshMenu() {
-  if (isWindows) {
-    window.sendTo('main', 'refreshMenu')
+function helpCommands(): Entry[] {
+  const commands: Entry[] = [
+    { label: t('reportIssue'), click: () => shell.openExternal(bugs.url) },
+    { type: 'separator' },
+  ]
+  if (isDev()) {
+    commands.push(
+      { label: t('openUserDataDir'), click: () => shell.openPath(getUserDataPath('')) },
+      { label: t('debugMainProcess'), click: () => processes.debugMainProcess() }
+    )
   }
+  commands.push({ role: 'toggledevtools', label: t('toggleDevtools') })
+  return commands
 }
 
-let settingsListenerRegistered = false
+function install() {
+  const sections: Entry[] = [{ label: app.name, submenu: productCommands() }]
+  if (isMac) sections.push({ label: t('edit'), submenu: editCommands() })
+  sections.push(
+    {
+      label: t('tools'),
+      submenu: [
+        { label: t('terminal'), click: () => terminal.showWin() },
+        { label: t('processManager'), click: () => processes.showWin() },
+      ],
+    },
+    { role: 'help', label: t('help'), submenu: helpCommands() }
+  )
+  Menu.setApplicationMenu(Menu.buildFromTemplate(sections))
+  notifyTitlebar()
+}
+
+let subscribed = false
+
 export function init() {
-  if (!settingsListenerRegistered) {
-    settingsListenerRegistered = true
-    getSettingsStore().on('change', (name, value) => {
-      if (name === 'language') {
-        updateMenu()
-        return
-      }
-      if (name !== 'betaUpdate') return
-      const item = Menu.getApplicationMenu()?.getMenuItemById('beta-update')
-      if (!item) return
-      item.checked = value === true
-      item.label = t(item.checked ? 'betaUpdateOn' : 'betaUpdateOff')
-      refreshMenu()
+  if (!subscribed) {
+    handleEvent('updateMenu', install)
+    getSettingsStore().on('change', (key: string, value: unknown) => {
+      if (key === 'language') install()
+      if (key === 'betaUpdate') displayBeta(value === true)
     })
+    subscribed = true
   }
-  updateMenu()
-
-  handleEvent('updateMenu', updateMenu)
+  install()
 }
