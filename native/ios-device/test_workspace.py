@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -328,15 +329,21 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         )
         timestamp = datetime.fromtimestamp(1).replace(microsecond=123000)
 
-        async def entries(**kwargs):
-            self.assertFalse(kwargs['stream_flags'] & OsActivityStreamFlag.HISTORICAL)
-            self.assertEqual(kwargs['message_filter'], OS_TRACE_RELAY_MESSAGE_FILTER_ALL)
-            for level in (SyslogLogLevel.NOTICE, SyslogLogLevel.ERROR, SyslogLogLevel.FAULT):
-                yield SimpleNamespace(pid=41, message='a' * 8192, filename='/bin/demo', level=level,
-                                      timestamp=timestamp)
+        from pymobiledevice3.exceptions import ConnectionTerminatedError
+        entries = [SimpleNamespace(pid=41, message='a' * 8192, filename='/bin/demo', level=level,
+                                   timestamp=timestamp) for level in (SyslogLogLevel.NOTICE, SyslogLogLevel.ERROR, SyslogLogLevel.FAULT)]
+        self.stack.enter_context(patch('pymobiledevice3.services.os_trace.parse_syslog_entry', side_effect=entries))
         trace = self.stack.enter_context(patch('pymobiledevice3.services.os_trace.OsTraceService'))
-        trace.return_value.__aenter__.return_value.syslog = entries
-        await self.run_op('logs')
+        connection = trace.return_value.__aenter__.return_value.service
+        ack = plistlib.dumps({'Status': 'RequestSuccessful'})
+        connection.recvall.side_effect = [(2).to_bytes(4, 'little'), len(ack).to_bytes(2, 'little'), ack,
+                                          b'\x02', b'\x02', b'\x02', ConnectionTerminatedError()]
+        with self.assertRaises(ConnectionTerminatedError):
+            await self.run_op('logs')
+        options = connection.send_plist.await_args.args[0]
+        self.assertEqual(options['Request'], 'StartActivity')
+        self.assertFalse(options['StreamFlags'] & OsActivityStreamFlag.HISTORICAL)
+        self.assertEqual(options['MessageFilter'], OS_TRACE_RELAY_MESSAGE_FILTER_ALL)
         self.assertEqual([row['level'] for row in self.rows], ['NOTICE', 'ERROR', 'FAULT'])
         self.assertEqual((self.rows[0]['pid'], self.rows[0]['process']), (41, 'demo'))
         self.assertEqual(len(self.rows[0]['message']), 4096)
@@ -345,6 +352,37 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
     async def test_locked_device_reports_unlock_for_every_service(self):
         for op in workspace.FIELDS:
             self.assertEqual(workspace.error_code(PasswordRequiredError(), op), 'device-locked')
+
+    async def test_log_ready_requires_successful_start_ack_even_on_a_quiet_device(self):
+        from pymobiledevice3.exceptions import ProtocolError
+        trace = self.stack.enter_context(patch('pymobiledevice3.services.os_trace.OsTraceService'))
+        connection = trace.return_value.__aenter__.return_value.service
+        for status in ('Denied', 'RequestSuccessful'):
+            ack = plistlib.dumps({'Status': status})
+            self.assertLess(len(ack), 65536)
+            parts = iter([(2).to_bytes(4, 'little'), len(ack).to_bytes(2, 'little'), ack])
+            ready = asyncio.Event()
+            waiting = asyncio.Event()
+
+            async def read(count):
+                if count == 1:
+                    waiting.set()
+                    await asyncio.Future()
+                return next(parts)
+
+            connection.recvall.side_effect = read
+            task = asyncio.create_task(workspace.operate({'op': 'logs', 'udid': SERIAL}, self.rows.append, ready.set))
+            if status == 'Denied':
+                with self.assertRaises(ProtocolError):
+                    await task
+                self.assertFalse(ready.is_set())
+            else:
+                await asyncio.wait_for(waiting.wait(), 1)
+                self.assertTrue(ready.is_set())
+                self.assertEqual(self.rows, [])
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
 
 
 if __name__ == '__main__':

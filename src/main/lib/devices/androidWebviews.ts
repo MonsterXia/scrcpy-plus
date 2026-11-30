@@ -90,7 +90,7 @@ async function readPages(adb: Adb, pid: number, requestSignal?: AbortSignal): Pr
 
 async function discoverPages(adb: Adb, foregroundPid: number, signal?: AbortSignal) {
   if (!Number.isSafeInteger(foregroundPid) || foregroundPid <= 0) return []
-  const { pids } = await foregroundProcesses(adb, signal)
+  const { name, pids } = await foregroundProcesses(adb, signal)
   if (pids[0] !== foregroundPid) return []
   const sockets = (await readAndroidShellOutput(adb, 'cat /proc/net/unix', 4 * 1024 * 1024, 8000, signal)).toString()
   if (!/^Num\s+RefCount\s+Protocol\s+Flags\s+Type\s+St\s+Inode/m.test(sockets)) {
@@ -104,7 +104,12 @@ async function discoverPages(adb: Adb, foregroundPid: number, signal?: AbortSign
   const pages = await Promise.allSettled(pids.filter(pid => listening.has(pid)).map(pid => readPages(adb, pid, signal)))
   const results = pages.flatMap(result => result.status === 'fulfilled' ? result.value : [])
   if (pages.length && pages.every(result => result.status === 'rejected')) throw pages[0].reason
-  return results
+  if (!results.length) return []
+  // The foreground app or one of its child processes can change while the
+  // debugger sockets answer /json/list. Only expose pages still in scope.
+  const current = await foregroundProcesses(adb, signal)
+  if (current.name !== name || current.pids[0] !== foregroundPid) return []
+  return results.filter(page => current.pids.includes(page.pid))
 }
 
 export function androidGetWebviews(key: string, pid: number, signal?: AbortSignal) {

@@ -190,7 +190,7 @@ test('runtime routes mirror commands to existing windows and USB iOS overview to
     '../window/nativeMirror': { nativeMirrors: { setAutomationHooks() {} } },
     '../window/screencast': { setAutomationHooks() {} },
     '../lib/devices': { getDevices: async () => ({ targets: [usb], errors: [] }) },
-    './adapters/iosTools': { iosTools: { 'overview.get': async (_p, _c, target) => ({ key: target.key }) } },
+    './adapters/iosTools': { createIosTools: () => ({ tools: { 'overview.get': async (_p, _c, target) => ({ key: target.key }) } }) },
     './adapters/webTools': { harmonyWebTools: {} },
     './adapters/usbPorts': { createUsbPorts: () => ({ tools: {} }) },
     './adapters/androidTools': { androidTools: {} },

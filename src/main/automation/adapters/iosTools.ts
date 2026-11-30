@@ -105,7 +105,7 @@ function jsonRows<T>(value: T[]) {
 
 async function write(call: Call, request: IosWorkspaceRequest & { path?: string }) {
   validateIosWorkspaceRequest(request)
-  await runIosWorkspace(call.device, request, call.context.signal, () => {}, call.dispatch)
+  await runIosWorkspace(call.device, request, call.context.signal, () => {}, { onDispatch: call.dispatch })
   return { completed: true }
 }
 
@@ -116,23 +116,34 @@ async function captureLogs(p: Params, call: Call) {
   const stop = Error('capture-complete')
   const signal = AbortSignal.any([call.context.signal, finished.signal])
   const chunks: Buffer[] = []
-  let bytes = 0, started = 0, truncated = false
+  let bytes = 0, durationMs = 0, truncated = false
+  let started: number | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  function finish() {
+    durationMs = Math.round(performance.now() - started!)
+    finished.abort(stop)
+  }
+  function start() {
+    if (started !== undefined || signal.aborted) return
+    started = performance.now()
+    timer = setTimeout(finish, duration)
+  }
   try {
     await runIosWorkspace(call.device, { op: 'logs' }, signal, row => {
       if (signal.aborted) return
+      // Older verified helpers have no ready event. Their first log line
+      // proves the subscription is active. Silent startup uses the deadline.
+      start()
       const line = Buffer.from(`${row.timestamp} ${row.process}[${row.pid}] ${row.level} ${row.message}\n`)
       const chunk = line.subarray(0, limit - bytes)
       chunks.push(chunk)
       bytes += chunk.length
       if (bytes === limit) {
         truncated = true
-        finished.abort(stop)
+        clearTimeout(timer)
+        finish()
       }
-    }, () => {
-      started = Date.now()
-      timer = setTimeout(() => finished.abort(stop), duration)
-    })
+    }, { onLogReady: start })
     if (!finished.signal.aborted) throw Error('iOS log stream ended early')
   } catch (error) {
     if (error !== stop) throw error
@@ -140,7 +151,7 @@ async function captureLogs(p: Params, call: Call) {
     clearTimeout(timer)
   }
   checkContext(call.context)
-  return workspaceArtifact('text/plain', Buffer.concat(chunks, bytes), { truncated, durationMs: Date.now() - started })
+  return workspaceArtifact('text/plain', Buffer.concat(chunks, bytes), { truncated, durationMs })
 }
 
 async function topApp(_p: Params, call: Call) {
@@ -153,7 +164,7 @@ async function topApp(_p: Params, call: Call) {
   return { name: value.bundleId, pid: value.pid }
 }
 
-export const iosTools: TargetTools = {
+const iosTools: TargetTools = {
   'overview.get': operation((_p, call) => getIosOverview(call.target, call.context.signal)),
   'apps.list': operation(async (p, call) => {
     const apps = await rows(call, { op: 'apps' })
@@ -207,4 +218,36 @@ export const iosTools: TargetTools = {
       truncated: chunks.some(chunk => chunk.truncated),
     })
   }),
+}
+
+export function createIosTools() {
+  const active = new Map<Promise<unknown>, { key: string; abort: AbortController }>()
+  const tools: TargetTools = {}
+  let disposed = false
+  for (const [name, handler] of Object.entries(iosTools)) {
+    tools[name] = async (params, context, target) => {
+      if (disposed) throw new AutomationFault('UNAVAILABLE', 'iOS workspace has stopped')
+      const abort = new AbortController()
+      const signal = AbortSignal.any([context.signal, abort.signal])
+      const work = handler(params, { ...context, signal }, target)
+      active.set(work, { key: target.key, abort })
+      try { return await work } finally { active.delete(work) }
+    }
+  }
+  return {
+    tools,
+    reconcile(targets: ITarget[]) {
+      const ready = new Set(targets.filter(target => target.platform === 'ios' && target.transport === 'usb' && target.state === 'ready').map(target => target.key))
+      for (const { key, abort } of active.values()) {
+        if (!ready.has(key)) abort.abort(new AutomationFault('UNAVAILABLE', 'The selected iOS USB device disconnected'))
+      }
+    },
+    async dispose() {
+      disposed = true
+      for (const { abort } of active.values()) abort.abort(new AutomationFault('CANCELLED', 'iOS workspace is stopping'))
+      // The HTTP response can finish as soon as a request is cancelled. Its
+      // helper exit and staged-file removal still belong to the desktop app.
+      await Promise.allSettled([...active.keys()])
+    },
+  }
 }

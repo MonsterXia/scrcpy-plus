@@ -145,6 +145,26 @@ test('Android forward keeps one selected ADB lease and relays binary data until 
   assert.equal(f.releases, 1)
 })
 
+test('iOS forward preserves the host upload after the device half-closes its response', async t => {
+  const upload = Promise.withResolvers()
+  const service = await listener(t, socket => {
+    const chunks = []
+    socket.on('data', chunk => chunks.push(chunk))
+    socket.once('end', () => upload.resolve(Buffer.concat(chunks).toString()))
+    socket.end('ready')
+  })
+  const f = fixture(t, { connectIos: () => connect(service.address().port) })
+  const port = await freePort(t)
+  await f.call('add', ios, 'forward', tcp(port), 'tcp:7000')
+  const client = net.connect({ port, host: '127.0.0.1', allowHalfOpen: true })
+  const response = []
+  client.on('data', chunk => response.push(chunk))
+  await once(client, 'end')
+  assert.equal(Buffer.concat(response).toString(), 'ready')
+  client.end('upload')
+  assert.equal(await upload.promise, 'upload')
+})
+
 for (const shared of [false, true]) test('Android reverse uses loopback and removes its exact normalized listener (' + (shared ? 'shared server' : 'direct USB') + ')', async t => {
   const echo = await listener(t, socket => socket.pipe(socket))
   const local = tcp(echo.address().port), remote = 'tcp:7000'
@@ -210,6 +230,36 @@ test('reverse inventory omits externally replaced mappings and only releases its
   await f.registry.dispose()
   assert.equal(f.table.get(remote), 'another-owner')
   assert.equal(f.releases, 1)
+  assert.ok(!f.calls.some(command => command.includes('killforward')))
+})
+
+test('unrelated reverse endpoints containing spaces do not block inventory or cleanup', async t => {
+  const f = fixture(t, {}, true)
+  const external = ['localfilesystem:/data/local/tmp/a socket', 'localabstract:external socket']
+  f.table.set(...external)
+  const local = 'tcp:8000', remote = 'tcp:7000'
+  await f.call('add', android, 'reverse', local, remote)
+  assert.deepEqual(await f.call('list', android, 'reverse'), [{ local, remote }])
+  await f.call('remove', android, 'reverse', local, remote)
+  assert.deepEqual([...f.table], [external])
+  assert.equal(f.releases, 1)
+})
+
+test('disconnect during reverse removal releases the shared ADB relay and lease', async t => {
+  const entered = Promise.withResolvers(), listing = Promise.withResolvers()
+  const f = fixture(t, { command(command) {
+    if (command === 'reverse:list-forward') { entered.resolve(); return listing.promise }
+  } }, true)
+  const local = 'tcp:8000', remote = 'tcp:7000'
+  await f.call('add', android, 'reverse', local, remote)
+  const relay = Number(f.table.get(remote).slice(4))
+  const removing = f.call('remove', android, 'reverse', local, remote)
+  await entered.promise
+  f.disconnect.resolve()
+  listing.reject(Error('USB disconnected'))
+  await removing
+  assert.equal(f.releases, 1)
+  await assert.rejects(connect(relay), { code: 'ECONNREFUSED' })
   assert.ok(!f.calls.some(command => command.includes('killforward')))
 })
 

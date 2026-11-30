@@ -63,10 +63,12 @@ function responseText(reply: string) {
 
 async function reverseListeners(adb: Adb) {
   const table = responseText(await reverseRequest(adb, 'list-forward'))
-  return table.trim().split('\n').filter(Boolean).map(line => {
+  return table.trim().split('\n').filter(Boolean).flatMap(line => {
     const parts = line.trim().split(/\s+/)
-    if (parts.length !== 3) throw Error('Invalid ADB reverse listener table')
-    return { listener: parts[1], peer: parts[2] }
+    if (parts.length < 3) throw Error('Invalid ADB reverse listener table')
+    // adbd writes endpoint names verbatim. Unix socket names can contain
+    // spaces, while our TCP listeners and private peers never do.
+    return parts.length === 3 ? [{ listener: parts[1], peer: parts[2] }] : []
   })
 }
 
@@ -86,7 +88,7 @@ class UsbPortMapping {
   private clients = new Set<Duplex>()
   private lease?: Awaited<ReturnType<typeof acquireAndroidAdb>>
   private unsubscribe?: () => void
-  private disconnected = false
+  private transportLoss = new AbortController()
   private tunnel?: string
   private openingReverse?: Promise<AdbSocket>
   private reverseDispatched = false
@@ -110,7 +112,7 @@ class UsbPortMapping {
       this.lease = await acquireAndroidAdb(this.target.key, signal)
       const { adb } = this.lease
       this.unsubscribe = onAndroidDisconnect(adb, () => {
-        this.disconnected = true
+        this.transportLoss.abort()
         void this.close().catch(() => {})
       })
     }
@@ -207,6 +209,9 @@ class UsbPortMapping {
       stream.on('error', () => stream.destroy())
       if (signal.aborted) { stream.destroy(); return }
       peer = stream
+      // usbmuxd hands back a regular net.Socket. Each TCP direction
+      // finishes independently, including when the device sends FIN first.
+      stream.allowHalfOpen = true
       stream.once('close', () => client.destroy())
       client.pipe(stream).pipe(client)
     }).catch(() => client.destroy())
@@ -223,14 +228,25 @@ class UsbPortMapping {
   private async cleanup() {
     await this.setup?.catch(() => {})
     const adb = this.lease?.adb
-    if (adb && this.reverseDispatched && !this.disconnected) {
+    const transport = this.transportLoss.signal
+    if (adb && this.reverseDispatched && !transport.aborted) {
       // Another ADB client may have changed this listener since we added it.
       // killforward takes only a listener name; verify our private peer first.
       // A shared ADB server may still be selecting the transport after the
       // caller's timeout. Do not inspect or release the relay ahead of it.
-      await this.openingReverse?.catch(() => {})
-      const owned = this.ownedListener(await reverseListeners(adb))
-      if (owned) checkReverseReply(await reverseRequest(adb, 'killforward:' + owned))
+      try {
+        await waitForAndroidOperation(transport, async () => {
+          await this.openingReverse?.catch(() => {})
+          transport.throwIfAborted()
+          const owned = this.ownedListener(await reverseListeners(adb))
+          transport.throwIfAborted()
+          if (owned) checkReverseReply(await reverseRequest(adb, 'killforward:' + owned))
+        })
+      } catch (error) {
+        // adbd retires this transport's listeners on disconnect. Local
+        // resources still need releasing if that interrupts the lookup.
+        if (!transport.aborted) throw error
+      }
       this.reverseDispatched = false
     }
     if (this.server?.listening) await new Promise<void>(resolve => this.server!.close(() => resolve()))
