@@ -117,6 +117,7 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.ok(notices.includes('src/main/lib/menu.ts'))
   assert.ok(notices.includes('src/renderer/screencast/lib/util.ts'))
   assert.ok(notices.includes('src/share/renderer/dialog/'))
+  assert.ok(notices.includes('src/share/main/window/about.ts'))
   assert.ok(notices.includes('src/share/main/window/video.ts'))
   assert.ok(notices.includes('src/share/renderer/components/FilePreview.tsx'))
   assert.ok(notices.includes('src/share/main/window/terminal.ts'))
