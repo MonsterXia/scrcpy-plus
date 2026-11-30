@@ -1,32 +1,43 @@
+// SPDX-License-Identifier: MIT
+
 export function loadImage(
   url: string,
   signal?: AbortSignal
 ): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
-    const img = new Image()
-    const cleanup = () => {
-      img.onload = null
-      img.onerror = null
-      signal?.removeEventListener('abort', onAbort)
+    const image = new Image()
+
+    function detach() {
+      signal?.removeEventListener('abort', cancel)
+      image.onload = null
+      image.onerror = null
     }
-    const onAbort = () => {
-      cleanup()
-      img.src = ''
-      reject(new Error('Image loading cancelled'))
+
+    function fail(reason: unknown) {
+      detach()
+      reject(reason)
     }
-    img.onload = () => {
-      cleanup()
-      resolve(img)
+
+    function cancel() {
+      fail(new Error('Image loading cancelled'))
+      image.src = ''
     }
-    img.onerror = (error) => {
-      cleanup()
-      reject(error)
-    }
+
     if (signal?.aborted) {
-      onAbort()
+      cancel()
       return
     }
-    signal?.addEventListener('abort', onAbort, { once: true })
-    img.src = url
+
+    image.onload = () => {
+      detach()
+      resolve(image)
+    }
+    image.onerror = fail
+    signal?.addEventListener('abort', cancel)
+    try {
+      image.src = url
+    } catch (error) {
+      fail(error)
+    }
   })
 }
