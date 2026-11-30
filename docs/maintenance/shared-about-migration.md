@@ -8,6 +8,6 @@ macOS 27.2.1 arm64、Electron 45。在隔离的用户配置下，使用实际应
 
 主干基线直接销毁这个窗口后再次触发菜单会报已销毁原生对象。候选可以重开。窗口正在关闭时多次触发菜单只重开一个窗口。分别从原生关闭回调和页面离开事件取消关闭后，继续使用原窗口；随后直接销毁不会额外打开窗口。真实应用在独立进程中运行，设备发现使用测试响应。另以实际具名窗口工厂和隔离设置夹具验证原生焦点切回。
 
-`node --test test/shared-window-lifecycle.test.cjs test/update-menu.test.cjs test/build.test.cjs` 可检查菜单、尺寸、具名窗口竞争和分发声明。完成渲染构建后可运行 `node script/check-app-icon-ui.mjs dist/verify/about-icon-ui` 复验图标。Windows 原生焦点和标题栏仍待平台交互复验。
+`node --test test/shared-window-lifecycle.test.cjs test/update-menu.test.cjs test/build.test.cjs` 可检查菜单、尺寸、具名窗口竞争和分发声明。完成渲染构建后可运行 `node script/check-app-icon-ui.mjs dist/verify/about-icon-ui dist/renderer/index.html about` 复验“关于”窗口。通用图标脚本在本批基线及候选上运行到更新窗口时，均得到 56 像素，旧断言要求 64 像素；该项留给更新窗口单独核对。Windows 原生焦点和标题栏仍待平台交互复验。
 
 回退本 PR 并重建 main 与 renderer 恢复先前实现。持久化的窗口名称及位置格式兼容。
