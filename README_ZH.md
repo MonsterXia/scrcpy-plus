@@ -16,7 +16,7 @@ Scrcpy Plus 作为本项目的正式延续，仓库已迁移至 `MonsterXia/scrc
 
 ## 1.0.5-dev.5 候选版
 
-下一开发版新增 USB iPhone 工作区、合并窗口整窗 PNG 截图和 44 项 CLI/MCP 操作。独立客户端随包提供 Agent 命令参考。[候选说明](docs/releases/1.0.5-dev.5.md)
+下一开发版新增 USB iPhone 工作区和合并窗口整窗 PNG 截图。CLI/MCP 操作从 40 项增至 44 项。独立客户端随包提供 Agent 命令参考。[候选说明](docs/releases/1.0.5-dev.5.md)
 
 ## 1.0.5-dev.4 开发预发布
 

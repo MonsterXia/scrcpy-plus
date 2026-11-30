@@ -16,7 +16,7 @@ Development automation: the shared local service, standalone Node CLI and [MCP s
 
 ## 1.0.5-dev.5 release candidate
 
-The next development release adds USB iPhone workspace tools, merged-window PNG capture and 44 CLI/MCP operations. The standalone client includes the agent command reference. [Candidate notes](docs/releases/1.0.5-dev.5.md)
+The next development release adds USB iPhone workspace tools and merged-window PNG capture. CLI and MCP now expose 44 operations in total. The standalone client includes the agent command reference. [Candidate notes](docs/releases/1.0.5-dev.5.md)
 
 ## 1.0.5-dev.4 development prerelease
 
