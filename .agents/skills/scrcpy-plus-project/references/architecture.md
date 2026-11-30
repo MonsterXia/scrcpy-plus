@@ -20,7 +20,7 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 | `src/renderer/screencast/` | 独立投屏窗口、Canvas 和输入控制 |
 | `src/renderer/lib/` | 跨业务窗口辅助方法，如 HAP 安装、store 序列化 |
 | `src/common/` | 应用类型、国际化和主题 |
-| `src/share/` | 由固定 `electron-share` 快照内置：窗口、IPC、日志、公共页面及组件 |
+| `src/share/` | 共享窗口、IPC、公共页面及组件。历史 electron-share 快照及已迁移模块按 MIT Runbook 逐项记录 |
 | `src/renderer/icon/` | 由固定 `icon-share` 快照内置：图标生成源 |
 | `vendor/packages/` | 本地维护的 HDC/Licia/Luna 源码；npm file 依赖，编译入口 `script/build-vendor.mjs` |
 | `script/` | 本地依赖生成、上游测试适配、资源下载、发行构建与验收 |
@@ -48,6 +48,8 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 2. `src/main/window/main.ts` 创建名为 `main` 的窗口，注册主/设置 store IPC 和投屏窗口入口。
 3. `src/preload/index.ts` 暴露全局 `main`、`preload`、`node`，并声明其 TypeScript 类型。其中 `main` 合并共享模块与本项目接口。
 4. `index.html` 加载 `src/renderer/main.tsx`。该入口按 URL 的 `page` 参数懒加载页面：默认主窗口，`screencast` 是投屏，`terminal`、`process`、`about` 来自共享模块。这里没有 React Router。
+
+共享窗口工厂位于 `src/share/main/lib/window.ts`。主窗口和工具窗使用自身 webContents，可合并镜像使用所属 WebContentsView。通过 `pageContents`、`sendTo` 或 `sendAll` 将事件送达实际文档，按 `mirrorOwner` 找回其独立宿主。旧窗口设置按名称保存在 `data/window.json`。
 
 主窗口关闭时，若投屏窗口可见则隐藏主窗口，否则退出应用。投屏窗口在 `close` 中销毁自身，在 `closed` 中释放单例引用并重新显示主窗口；close/closed 都会先失效捕获 owner、解除本地监听，覆盖 WebContents destroyed 晚于 closed 的真实事件顺序。设备停止仍需异步确认，见 [捕获会话所有权](../../../../docs/maintenance/M2-3-capture-ownership.md)。
 

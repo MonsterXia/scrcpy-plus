@@ -40,7 +40,8 @@ app.on('ready', () => {
 
   initScreencastPreparation()
   showWin()
-  const { webContents } = getWin('main')
+  const webContents = getWin('main')?.webContents
+  if (!webContents) throw new Error('Main window unavailable after startup')
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)
   const reconcileWda = initIosWdaTools(devices.getCurrentDevice)
 

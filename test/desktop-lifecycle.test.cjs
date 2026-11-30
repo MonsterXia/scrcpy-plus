@@ -9,7 +9,7 @@ const { transformSync } = require('esbuild')
 const entry = path.resolve(__dirname, '../src/main/index.ts')
 const code = transformSync(readFileSync(entry, 'utf8'), { loader: 'ts', format: 'cjs' }).code
 
-function load(cleanup = {}) {
+function load(cleanup = {}, windowAvailable = true) {
   const events = []
   const listeners = new Map()
   const contents = {}
@@ -113,7 +113,7 @@ function load(cleanup = {}) {
     './window/main': () => ({ showWin: emit('show window') }),
     'share/main/lib/window': () => ({ getWin(name) {
       assert.equal(name, 'main')
-      return { webContents: contents }
+      return windowAvailable ? { webContents: contents } : undefined
     } }),
     './lib/devices': () => devices,
     './lib/devices/ios-workspace': () => ({ initIosWorkspace(sender, find) {
@@ -183,6 +183,13 @@ test('desktop entry consumes the profile before shared imports and wires startup
   assert.equal(await desktop.start(), desktop.server)
   desktop.report('AUTOMATION_START_FAILED')
   assert.deepEqual(desktop.events.slice(-2), ['start server', ['error', 'AUTOMATION_START_FAILED']])
+})
+
+test('an unavailable main window stops device tool registration', () => {
+  const desktop = load({}, false)
+  assert.throws(() => desktop.ready(), /Main window unavailable after startup/)
+  assert.equal(desktop.events.includes('GUI workspace'), false)
+  assert.equal(desktop.events.includes('Android tools'), false)
 })
 
 test('desktop entry forwards the same discovery result to each iOS consumer in order', async () => {
