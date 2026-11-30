@@ -28,7 +28,7 @@
   }
 }
 
-// About supplies its own padding and spacing on the same element.
+// Low specificity lets each tool window override the shared spacing and controls.
 :where(.frame) {
   padding: 20px;
   gap: 14px;
