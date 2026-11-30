@@ -1,5 +1,13 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## PR 单测与发包预检（2026-11-30）
+
+普通 PR 只运行 `npm test`。同仓库的 `codex/release-<版本>` 发包预备 PR 额外运行 Windows x64 和 macOS arm64 的打包、安装与启动检查。`-evidence` 发布归档 PR 只运行单测。合入 `master` 后继续运行单测和 lint。固定版本的安装包更新验收从 Actions 手动触发。
+
+本地已用 GitHub Actions 的工作流解析器和表达式求值器验证语法、9 种触发场景及 WDA 失败传递。lint 通过。Windows 上 `npm test` 有 1435 项通过、34 项失败、5 项跳过，失败清单与未修改的 `42cdccd8` 基线一致。单独执行 Licia 两种模式，各 606 项通过、4 项待执行。`42cdccd8` 的 [Ubuntu 单元测试](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46439906546/job/141921816236)已通过。
+
+GitHub Actions 实际调度待验证。合入后检查普通 PR 的打包任务显示跳过，并在下一次发包预备 PR 核验两平台实际通过。操作见[构建指南](docs/build-guide.md)。
+
 ## MIT 迁移开发支线（2026-11-30）
 
 主干继续按现行许可开发、构建和测试。独立重写按组件验收、按组件合入；首批候选保存在本地 `codex/mit-component-candidates`，首批鸿蒙端口映射已单独拆至 `codex/mit-hdc-ports`，42 项定向测试通过，桌面 IPC、CLI 与鸿蒙 USB 真机验收完成，已通过 [PR #115](https://github.com/MonsterXia/scrcpy-plus/pull/115) 合入主干（`8e48309`）。无线 AirPlay 的临时下线和升级检查见[组件记录](docs/maintenance/airplay-retirement.md)。USB iOS 助手及日常桌面打包继续工作，MIT 安装包单独验收。
