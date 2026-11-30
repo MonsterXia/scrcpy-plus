@@ -31,11 +31,13 @@ test('desktop handlers route all six channels to the requested hdckit target', a
   ]) {
     const handler = handlers.get(name)
     const result = await handler('connected', ...args)
-    assert.deepEqual(calls.pop(), ['connected', name, ...args])
+    assert.deepEqual(calls, [['connected', name, ...args]])
+    calls.length = 0
     if (args.length) assert.equal(result, undefined)
     else assert.deepEqual(result, [{ local, remote }])
     await assert.rejects(handler('detached', ...args), /Device disconnected/)
-    assert.deepEqual(calls.pop(), ['detached', name, ...args])
+    assert.deepEqual(calls, [['detached', name, ...args]])
+    calls.length = 0
   }
 })
 

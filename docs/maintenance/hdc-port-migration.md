@@ -1,6 +1,6 @@
 # 鸿蒙端口映射组件验收
 
-2026-11-30，以 `cfcebe7` 为主干基线。独立实现位于 `src/main/lib/hdc/port.ts`，保留六个桌面 IPC 名称及参数顺序。桌面请求使用设备对应的 hdckit Target；自动化请求校验其显式设备上下文。MIT 范围见带 SPDX 标记的文件及[许可文本](../../LICENSES/MIT.txt)。仓库与桌面安装包继续沿用现行许可。
+2026-11-30，以 `61af919` 为主干基线（历史署名重写后的提交号）。独立实现位于 `src/main/lib/hdc/port.ts`，保留六个桌面 IPC 名称及参数顺序。桌面请求使用设备对应的 hdckit Target；自动化请求校验其显式设备上下文。MIT 范围见带 SPDX 标记的文件及[许可文本](../../LICENSES/MIT.txt)。仓库与桌面安装包继续沿用现行许可。
 
 ## 桌面 IPC 和真机
 
@@ -28,3 +28,5 @@ node --test test/hdc-port-ipc.test.cjs test/automation-ports.test.cjs test/port-
 42 项定向用例全部通过，包括多设备清单隔离、断连错误传递、方向及端点顺序、应答校验和面板生命周期。真机覆盖单台鸿蒙设备与 macOS 主机；多设备隔离和断连使用测试数据。Windows 主机和物理拔线未在本轮验收。回退本组件可恢复基线端口模块，设备端和用户配置均无需迁移。
 
 同一工作树执行 `npm test`，应用测试 1,397 项通过、2 项跳过；Licia 两种构建各 606 项通过、4 项 pending。`npm run lint`（含国际化检查）和 main、preload、renderer 三项构建通过。
+
+PR 复审时，对测试副本注入了重复的 hdckit 写调用。原断言漏报；修订后逐次核对完整调用记录，能捕获重复派发。正式实现仍通过上述 42 项定向用例，其源文件哈希与真机验收时一致。
