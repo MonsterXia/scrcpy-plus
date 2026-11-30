@@ -1,10 +1,11 @@
+import { listShellDirectory } from './directoryListing'
 import { withAndroidAdb, getAndroidOverview, installAndroidApk } from '../../lib/devices/android'
 import {
   androidGetBundles, androidGetBundleInfos, androidGetProcesses, androidStartBundle, androidStopBundle,
   androidUninstallBundle, androidCleanBundleData, androidCleanBundleCache, AndroidCacheUnsupportedError, packageArgument, isActivity,
 } from '../../lib/devices/androidApps'
 import { androidDumpLayout, androidGetTopBundle, captureAndroidPng } from '../../lib/devices/androidInspection'
-import { androidGetWebviews } from '../../lib/devices/androidWebviews'
+import { androidWebTools } from './webTools'
 import { readAndroidShellOutput } from '../../lib/devices/androidShell'
 import { AutomationFault, checkContext, MAX_IMAGE_BYTES, MAX_REQUEST_BYTES } from '../../../common/automation/protocol'
 import type { AutomationContext } from '../../../common/automation/protocol'
@@ -57,6 +58,9 @@ export const androidTools: TargetTools = {
     return info
   },
   'apps.top': (_p, c, target) => waitForRead(c, () => androidGetTopBundle(target.key)),
+  'files.list': (p,c,target) => listShellDirectory(p, command =>
+    withAndroidAdb(target.key, async adb =>
+      (await readAndroidShellOutput(adb, command, MAX_REQUEST_BYTES, c.deadline - Date.now(), c.signal)).toString('utf8'), c.signal)),
   'processes.list': (_p, c, target) => waitForRead(c, () => androidGetProcesses(target.key)),
   'apps.start': async (p, c, target) => {
     const name = packageName(p.bundle)
@@ -89,8 +93,5 @@ export const androidTools: TargetTools = {
     Buffer.from(await waitForRead(c, () => androidDumpLayout(target.key, MAX_REQUEST_BYTES, c.signal)))),
   'screen.snapshot': async (_p, c, target) => workspaceArtifact('image/png',
     await waitForRead(c, () => captureAndroidPng(target.key, MAX_IMAGE_BYTES, c.signal))),
-  'webviews.list': async (_p, c, target) => {
-    const { pid } = await waitForRead(c, () => androidGetTopBundle(target.key))
-    return pid ? waitForRead(c, () => androidGetWebviews(target.key, pid)) : []
-  },
+  ...androidWebTools,
 }

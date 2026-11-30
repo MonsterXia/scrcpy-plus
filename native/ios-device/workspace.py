@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import plistlib
 import posixpath
 import re
 import signal
@@ -283,13 +284,33 @@ async def control_app(lockdown, request):
                 await service.kill(pid)
 
 
-async def log_rows(lockdown):
+async def log_rows(lockdown, on_ready=None):
+    from pymobiledevice3.exceptions import ProtocolError
     from pymobiledevice3.services.os_trace import (
-        OS_TRACE_RELAY_MESSAGE_FILTER_ALL, OsActivityStreamFlag as Flags, OsTraceService,
+        OS_TRACE_RELAY_MESSAGE_FILTER_ALL, OsActivityStreamFlag as Flags, OsTraceService, parse_syslog_entry,
     )
-    async with OsTraceService(lockdown) as service:
-        async for line in service.syslog(message_filter=OS_TRACE_RELAY_MESSAGE_FILTER_ALL,
-                                         stream_flags=int(Flags.PAYLOAD | Flags.DEBUG | Flags.INFO)):
+    async with OsTraceService(lockdown) as trace:
+        # pymobiledevice3 11.57.1 syslog() combines StartActivity and the
+        # record loop in one generator. Read its handshake separately so a
+        # successful subscription can be reported even on a silent device.
+        service = trace.service
+        await service.send_plist({'Request': 'StartActivity', 'MessageFilter': OS_TRACE_RELAY_MESSAGE_FILTER_ALL,
+                                  'Pid': -1, 'StreamFlags': int(Flags.PAYLOAD | Flags.DEBUG | Flags.INFO)})
+        width = int.from_bytes(await service.recvall(4), 'little')
+        if not 1 <= width <= 8:
+            raise ProtocolError('Invalid log acknowledgement length prefix')
+        length = int.from_bytes(await service.recvall(width), 'little')
+        if not 0 < length <= 1024 * 1024:
+            raise ProtocolError('Invalid log acknowledgement size')
+        response = plistlib.loads(await service.recvall(length))
+        if response.get('Status') != 'RequestSuccessful':
+            raise ProtocolError('Device refused the log subscription')
+        if on_ready:
+            on_ready()
+        while True:
+            if await service.recvall(1) != b'\x02':
+                raise ProtocolError('Invalid log record marker')
+            line = parse_syslog_entry(await service.recv_prefixed(endianity='<'))
             # os_trace already decodes the device timestamp to host-local datetime.
             # Converting it again can fail near the Unix epoch on Windows.
             yield {'timestamp': line.timestamp.isoformat(timespec='milliseconds'),
@@ -347,7 +368,7 @@ async def list_files(lockdown, request, emit_row):
             emit_row(row)
 
 
-async def operate(request, emit_row):
+async def operate(request, emit_row, on_log_ready=None):
     from pymobiledevice3.lockdown import create_using_usbmux
     from pymobiledevice3.services.installation_proxy import InstallationProxyService
     op = request['op']
@@ -360,7 +381,7 @@ async def operate(request, emit_row):
         elif op == 'files':
             await list_files(lockdown, request, emit_row)
         elif op in ('logs', 'processes'):
-            rows = log_rows(lockdown) if op == 'logs' else process_rows(lockdown)
+            rows = log_rows(lockdown, on_log_ready) if op == 'logs' else process_rows(lockdown)
             async for row in rows:
                 emit_row(row)
         else:
@@ -422,7 +443,7 @@ def cancel_on_parent_close(loop, task, fd):
         pass  # The operation already finished and the loop closed.
 
 
-async def run(request, emit_row, cancel_fd=None):
+async def run(request, emit_row, cancel_fd=None, on_log_ready=None):
     loop = asyncio.get_running_loop()
     if cancel_fd is not None:
         threading.Thread(target=cancel_on_parent_close, args=(loop, asyncio.current_task(), cancel_fd),
@@ -431,7 +452,7 @@ async def run(request, emit_row, cancel_fd=None):
         loop.add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
     timeout = {'logs': None, 'install': 600, 'files': 120, 'webPages': 40, 'webDom': 40}.get(request['op'], 45)
     async with asyncio.timeout(timeout):
-        await operate(request, emit_row)
+        await operate(request, emit_row, on_log_ready)
 
 
 def main(cancel_on_eof=False):
@@ -453,7 +474,10 @@ def main(cancel_on_eof=False):
         validate_request(request)
         op = request['op']
         with redirect_stdout(sys.stderr):
-            asyncio.run(run(request, lambda row: emit({'row': row}), sys.stdin.fileno() if cancel_on_eof else None))
+            # Only a client that requested the extension receives a control
+            # record. The request and normal GUI row protocol stay compatible.
+            on_log_ready = (lambda: emit({'ready': True})) if os.environ.get('SCRCPY_PLUS_IOS_LOG_READY') == '1' else None
+            asyncio.run(run(request, lambda row: emit({'row': row}), sys.stdin.fileno() if cancel_on_eof else None, on_log_ready))
         emit({'done': True})
     except asyncio.CancelledError:
         sys.exit(1)

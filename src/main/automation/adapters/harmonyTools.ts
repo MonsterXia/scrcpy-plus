@@ -1,3 +1,4 @@
+import { listShellDirectory } from './directoryListing'
 import { workspaceArtifact } from './workspaceArtifacts'
 import { waitForRead } from './waitForRead'
 import { runOneShotShell } from './oneShotShell'
@@ -29,9 +30,9 @@ export type TargetOperation = (params: Record<string, unknown>, context: Automat
 export type TargetTools = Record<string, TargetOperation>
 
 export function createDeviceToolHandlers(
-  deps: Dependencies, android: TargetTools = {}, iosUsb: TargetTools = {},
+  deps: Dependencies, android: TargetTools = {}, iosUsb: TargetTools = {}, harmonyExtensions: TargetTools = {},
 ): Record<string, OperationHandler> {
-  const harmony = harmonyTools(deps)
+  const harmony = { ...harmonyTools(deps), ...harmonyExtensions }
   const names = new Set([...Object.keys(harmony), ...Object.keys(android), ...Object.keys(iosUsb)])
   return Object.fromEntries([...names].map(name => [name, async (params: Record<string, unknown>, context: AutomationContext) => {
     const discovery = await waitForRead(context, deps.discover)
@@ -96,6 +97,7 @@ function harmonyTools(deps: Dependencies): TargetTools {
     'apps.list': read((p,c)=>deps.appsList(c.deviceKey,p.userOnly !== true,c)),
     'apps.info': read(async(p,c)=>{validateBundleName(p.bundle);const info=await deps.appsInfo(c.deviceKey,[p.bundle],c);if(!info.length)throw new AutomationFault('UNAVAILABLE','Application metadata is unavailable');return info[0]}),
     'apps.top': read((_p,c)=>deps.appsTop(c.deviceKey,c)),
+    'files.list': read((p,c) => listShellDirectory(p, command => c.shell(command), '/data/local/tmp'), false, true),
     'processes.list': read((_p,c)=>deps.processes(c.deviceKey,c)),
   }
   if (deps.writeApp) for (const action of ['start','stop','install','uninstall','clear-data','clear-cache']) {

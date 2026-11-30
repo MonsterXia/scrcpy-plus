@@ -49,3 +49,31 @@ test('standalone Harmony snapshots return native JPEG content and artifact metad
   assert.deepEqual(Buffer.from(image.data, 'base64'), bytes)
   assert.equal(snapshot.structuredContent.data.frame, undefined)
 })
+
+test('merged capture returns the PNG inline without device or session arguments', async t => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aS6kAAAAASUVORK5CYII=', 'base64')
+  const f = await fixture(t, async request => {
+    assert.equal(request.operation, 'mirrors.capture')
+    assert.deepEqual(request.params, {})
+    return ok(request, { artifact: {artifactId: 'window', mimeType: 'image/png', byteLength: png.length, width: 1, height: 1}, bytes: png })
+  })
+  const result = await f.client.callTool({name: 'mirrors_capture', arguments: {}})
+  const image = result.content.find(item => item.type === 'image')
+  assert.equal(image.mimeType, 'image/png')
+  assert.deepEqual(Buffer.from(image.data, 'base64'), png)
+  assert.equal(result.structuredContent.data.artifact.width, 1)
+})
+
+test('WebView DOM returns bounded HTML as an embedded resource with its truncation flag', async t => {
+  const bytes = Buffer.from('<html lang="zh">设备</html>')
+  const f = await fixture(t, async request => {
+    assert.equal(request.operation, 'webviews.dom')
+    assert.deepEqual(request.params, { device: 'selected', targetId: 'page' })
+    return ok(request, { artifact: { artifactId: 'page', mimeType: 'text/html', byteLength: bytes.length, truncated: true }, bytes })
+  })
+  const result = await f.client.callTool({ name: 'webviews_dom', arguments: { device: 'selected', targetId: 'page' } })
+  const { resource } = result.content.find(item => item.type === 'resource')
+  assert.equal(resource.mimeType, 'text/html')
+  assert.deepEqual(Buffer.from(resource.blob, 'base64'), bytes)
+  assert.equal(result.structuredContent.data.artifact.truncated, true)
+})

@@ -25,6 +25,11 @@ try {
     const viaShim=JSON.parse(execFileSync(shim,['schema','--json'],{encoding:'utf8',cwd:directory}));assert.deepEqual(viaShim.data,schema.data)
     await fs.access(path.join(install,'node_modules','.bin','scrcpy-plus-mcp'),fs.constants.X_OK)
   }
+  const skill = path.join(base, 'skills', 'scrcpy-plus-automation')
+  assert.match(await fs.readFile(path.join(skill, 'SKILL.md'), 'utf8'), /references\/commands\.md/)
+  const reference = await fs.readFile(path.join(skill, 'references', 'commands.md'), 'utf8')
+  for (const name of Object.keys(schema.data.operations))
+    assert.ok(reference.includes('`' + name.replace('.', ' ') + '`'), `Missing agent reference for ${name}`)
   assert.match(await fs.readFile(path.join(base,'THIRD_PARTY_LICENSES.txt'),'utf8'),/zod/)
   const client=new Client({name:'installed-package-check',version:'1'},{versionNegotiation:{mode:{pin:'2026-07-28'}}})
   const transport=new StdioClientTransport({command:process.execPath,args:[path.join(base,'mcp.cjs'),'--profile',profile],cwd:directory,stderr:'pipe'})
