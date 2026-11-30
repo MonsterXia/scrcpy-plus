@@ -65,3 +65,13 @@ test('a disconnected IPC request does not replay or consume a concurrent device 
   assert.equal((await f.desktop('test-a'))[0].pid, '7')
   assert.deepEqual(f.calls, [['test-a', top], ['test-b', top], ['test-a', top]])
 })
+
+test('only the exact normalized sampling command is hidden from its own snapshot', async () => {
+  const f = fixture(() => [
+    'PID %CPU TIME+ RES USER NAME ARGS',
+    '10 0 0:01 1M user demo demo --flag',
+    '11 0 0:01 1M shell top ' + top.replace(' -n', '   -n'),
+    '12 0 0:01 1M shell top ' + top + ' --extra',
+  ].join('\n'))
+  assert.deepEqual((await f.desktop('test-a')).map(row => row.pid), ['10', '12'])
+})
