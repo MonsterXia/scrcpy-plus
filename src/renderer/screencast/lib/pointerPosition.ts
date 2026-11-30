@@ -28,9 +28,14 @@ export function pointerPosition(
     !Number.isFinite(box.x) || !Number.isFinite(box.y)
   ) return null
 
-  // Multiplication by each axis ratio preserves device-pixel rounding at ties.
-  const width = Math.min(box.width, box.height * (canvas.width / canvas.height))
-  const height = Math.min(box.height, box.width * (canvas.height / canvas.width))
+  // Keep the fitting axis exact, including the full box width for equal aspects.
+  const frameAspect = canvas.width / canvas.height
+  let { width, height } = box
+  if (frameAspect < box.width / box.height) {
+    width = height * frameAspect
+  } else {
+    height = width * (canvas.height / canvas.width)
+  }
   const left = box.x + (box.width - width) / 2
   const top = box.y + (box.height - height) / 2
 

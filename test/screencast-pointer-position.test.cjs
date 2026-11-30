@@ -59,6 +59,18 @@ test('preserves observed half-pixel tap positions in a width-constrained portrai
     { pointerX: 4, pointerY: 7 })
 })
 
+test('uses the full box width for a matching frame aspect ratio', () => {
+  const frame = canvas(2532, 1170, 0, 0, 1899, 877.5)
+  const display = { width: 2532, height: 1170 }
+  assert.deepEqual(pointerPosition(frame, display, { clientX: 1.125, clientY: 1.125 }),
+    { pointerX: 2, pointerY: 2 })
+  assert.deepEqual(pointerPosition(frame, display, { clientX: 0.375, clientY: 0.375 }),
+    { pointerX: 1, pointerY: 1 })
+  const scaled = canvas(1216, 2688, 0, 0, 2432, 5376)
+  assert.deepEqual(pointerPosition(scaled, { width: 1216, height: 2688 }, { clientX: 51, clientY: 51 }),
+    { pointerX: 26, pointerY: 26 })
+})
+
 test('uses current frame and physical display independently across scale and rotation changes', () => {
   const frame = canvas(120, 240, 0, 0, 240, 240)
   const event = { clientX: 90, clientY: 90 }
