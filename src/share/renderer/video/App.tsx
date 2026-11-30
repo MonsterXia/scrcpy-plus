@@ -1,16 +1,17 @@
-import { observer } from 'mobx-react-lite'
-import LunaVideoPlayer from 'luna-video-player/react'
-import store from './store'
-import Style from './App.module.scss'
+// SPDX-License-Identifier: MIT
+import { useEffect, useSyncExternalStore } from 'react'
+import FilePreview from '../components/FilePreview'
+import { getVideoUrl, subscribeVideo, videoTitle } from './store'
+import styles from './App.module.scss'
 
-export default observer(function App() {
+export default function App() {
+  const url = useSyncExternalStore(subscribeVideo, getVideoUrl)
+  const name = videoTitle(url)
+  useEffect(() => { preload.setTitle(name) }, [name])
+
   return (
-    <LunaVideoPlayer
-      className={Style.videoPlayer}
-      url={store.url}
-      onCreate={(videoPlayer) => {
-        videoPlayer.on('canplay', () => videoPlayer.play())
-      }}
-    />
+    <main className={styles.player}>
+      <FilePreview file={{ name, mime: 'video/*' }} url={url} autoPlay />
+    </main>
   )
-})
+}

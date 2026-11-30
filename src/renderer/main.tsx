@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import log from 'share/common/log'
 import { t } from 'common/util'
 import { initLanguage } from './lib/language'
+import { startVideoSession } from 'share/renderer/video/store'
 import getUrlParam from 'licia/getUrlParam'
 import 'share/renderer/main'
 import 'luna-toolbar/css'
@@ -44,6 +45,10 @@ function renderApp() {
       document.body.classList.add('update-window')
       title = () => t('softwareUpdate')
       break
+    case 'video':
+      App = lazy(() => import('share/renderer/video/App.js') as Promise<any>)
+      title = () => ''
+      break
     case 'terminal':
       App = lazy(() => import('share/renderer/terminal/App.js') as Promise<any>)
       title = () => t('terminal')
@@ -70,6 +75,8 @@ function renderApp() {
 
   createRoot(container).render(<App />)
 }
+
+if (getUrlParam('page') === 'video') startVideoSession()
 
 ;(async function () {
   await initLanguage()
