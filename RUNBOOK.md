@@ -2,9 +2,9 @@
 
 ## PR 单测与发包预检（2026-11-30）
 
-普通 PR 只运行 `npm test`。同仓库的 `codex/release-<版本>` 发包预备 PR 额外运行 Windows x64 和 macOS arm64 的打包、安装与启动检查。`-evidence` 发布归档 PR 只运行单测。合入 `master` 后继续运行单测和 lint。固定版本的安装包更新验收从 Actions 手动触发。
+普通 PR 只运行 `npm test`。同仓库的 `codex/release-<版本>` 发包预备 PR 额外运行 Windows x64 和 macOS arm64 的打包、安装与启动检查。`-evidence` 发布归档和 `-operations` 发布操作 PR 只运行单测。合入 `master` 后继续运行单测和 lint。固定版本的安装包更新验收从 Actions 手动触发。
 
-本地已用 GitHub Actions 的工作流解析器和表达式求值器验证语法、9 种触发场景及 WDA 失败传递。lint 通过。Windows 上 `npm test` 有 1435 项通过、34 项失败、5 项跳过，失败清单与未修改的 `42cdccd8` 基线一致。单独执行 Licia 两种模式，各 606 项通过、4 项待执行。`42cdccd8` 的 [Ubuntu 单元测试](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46439906546/job/141921816236)已通过。
+本地已用 GitHub Actions 的工作流解析器和表达式求值器验证语法、10 种触发场景及 WDA 失败传递。lint 通过。Windows 上 `npm test` 有 1435 项通过、34 项失败、5 项跳过，失败清单与未修改的 `42cdccd8` 基线一致。单独执行 Licia 两种模式，各 606 项通过、4 项待执行。`42cdccd8` 的 [Ubuntu 单元测试](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46439906546/job/141921816236)已通过。
 
 GitHub Actions 实际调度待验证。合入后检查普通 PR 的打包任务显示跳过，并在下一次发包预备 PR 核验两平台实际通过。操作见[构建指南](docs/build-guide.md)。
 

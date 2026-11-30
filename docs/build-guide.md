@@ -122,7 +122,7 @@ React 页面使用 preload 注入的全局 `main`，经 Electron IPC 调用主�
 
 `npm test` 无需真机：应用回归替换设备等外部边界，Licia 测试运行本地生成模块并使用临时目录夹具。lint 检查源码，Vite 成功只表示构建通过，均不能替代真机投屏、输入和连接验收；项目没有独立 `typecheck` script。
 
-普通 PR 只运行 `npm test`。发包前，从同仓库的 `codex/release-<版本>` 分支向 `master` 提预备 PR，确认 Windows x64 和 macOS arm64 打包、安装与启动检查通过。带 `-evidence` 后缀的发布归档 PR 只运行单元测试。合入后的 `master` CI 也运行 `lint`。
+普通 PR 只运行 `npm test`。发包前，从同仓库的 `codex/release-<版本>` 分支向 `master` 提预备 PR，确认 Windows x64 和 macOS arm64 打包、安装与启动检查通过。带 `-evidence` 或 `-operations` 后缀的发布归档和发布操作 PR 只运行单元测试。合入后的 `master` CI 也运行 `lint`。
 
 打包检查在临时 runner 中安装并启动应用。Windows 安装器可能替换已有安装，`script/check-windows-install.ps1` 仅在 GitHub 托管 runner 上运行。macOS 验收会启动设备层并清理 HDC，须在隔离环境运行。正式发行使用手动 **Release Build**，验收后上传产物。签名、公证、互联网下载后的信任提示和真机功能分别验收。更多脚本与 CI 说明见[维护者参考](../.agents/skills/scrcpy-plus-project/references/development.md)。
 
