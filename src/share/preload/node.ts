@@ -1,43 +1,32 @@
-import net from 'node:net'
-import fs from 'node:fs'
-import os from 'node:os'
+// SPDX-License-Identifier: MIT
+import { existsSync } from 'node:fs'
+import { mkdir, readFile, readdir, rmdir, stat, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+
+interface RendererSocket {
+  on(event: string, handler: (...args: any[]) => void): void
+  write(data: Uint8Array | string, done?: (error?: Error | null) => void): boolean
+}
 
 export default {
-  createServer: function (listener: (socket: net.Socket) => void): net.Server {
-    const server = net.createServer((socket) => {
-      listener({
-        on(event: string, listener: (...args: any[]) => void) {
-          socket.on(event, listener)
-        },
-        write(buffer: Uint8Array | string, cb?: (err?: Error | null) => void) {
-          return socket.write(buffer, cb)
-        },
-      } as any)
-    })
-
+  createServer(connected: (client: RendererSocket) => void) {
+    // contextBridge can proxy functions on plain objects across the isolated worlds.
+    const server = createServer(socket => connected({
+      on(event, handler) { socket.on(event, handler) },
+      write(data, done) { return socket.write(data, done) },
+    }))
     return {
-      listen(port: number) {
-        server.listen(port)
-      },
-      close() {
-        server.close()
-      },
-    } as any
+      listen(port: number) { server.listen(port) },
+      close() { server.close() },
+    }
   },
-  writeFile: fs.promises.writeFile,
-  readFile: fs.promises.readFile,
-  existsSync: fs.existsSync,
-  isDir: async function (file: string): Promise<boolean> {
-    const stats = await fs.promises.stat(file)
-    return stats.isDirectory()
-  },
-  isEmptyDir: async function (dir: string): Promise<boolean> {
-    const files = await fs.promises.readdir(dir)
-    return files.length === 0
-  },
-  mkdir: fs.promises.mkdir,
-  rmdir: fs.promises.rmdir,
-  tmpdir: () => {
-    return os.tmpdir()
-  },
+  existsSync,
+  isDir: async (file: string) => (await stat(file)).isDirectory(),
+  isEmptyDir: async (directory: string) => (await readdir(directory)).length === 0,
+  mkdir,
+  readFile,
+  rmdir,
+  tmpdir,
+  writeFile,
 }
