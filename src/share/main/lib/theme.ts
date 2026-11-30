@@ -1,38 +1,25 @@
+// SPDX-License-Identifier: MIT
 import { nativeTheme } from 'electron'
 import { getSettingsStore } from '../../../main/lib/store'
 import { getTheme, handleEvent } from './util'
-import * as window from './window'
-import log from '../../common/log'
-import { IpcGetTheme } from '../../common/types'
+import { sendAll } from './window'
 
-const logger = log('theme')
+export { getTheme as get }
 
-type Theme = 'system' | 'light' | 'dark'
-
-const store = getSettingsStore()
-
-export const get: IpcGetTheme = () => {
-  return getTheme()
-}
-
-function set(theme: Theme) {
-  nativeTheme.themeSource = theme
+function select(value: unknown) {
+  nativeTheme.themeSource = value === 'light' || value === 'dark' ? value : 'system'
 }
 
 export function init() {
-  logger.info('init')
-
-  set(store.get('theme'))
-  handleEvent('getTheme', get)
+  const preferences = getSettingsStore()
+  select(preferences.get('theme'))
+  preferences.on('change', (key: string, value: unknown) => {
+    if (key !== 'theme') return
+    select(value)
+    sendAll('updateTheme')
+  })
   nativeTheme.on('updated', () => {
-    if (nativeTheme.themeSource === 'system') {
-      window.sendAll('updateTheme')
-    }
+    if (nativeTheme.themeSource === 'system') sendAll('updateTheme')
   })
-  store.on('change', (name, val) => {
-    if (name === 'theme') {
-      set(val)
-      window.sendAll('updateTheme')
-    }
-  })
+  handleEvent('getTheme', getTheme)
 }
