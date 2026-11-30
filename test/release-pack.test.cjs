@@ -8,9 +8,10 @@ for (const [argv, publish] of [[[], 'never'], [['--publish'], 'always'], [['--no
     let options
     const source = fs.readFileSync('script/pack.mjs', 'utf8').replace(/^import .*$/gm, '')
     await vm.runInNewContext(`(async () => { ${source} })()`, {
+      checkInstallerLicense: async () => assert.fail('legacy packaging invoked the MIT candidate check'),
       macReleaseConfig: (await import('../script/lib/macos-release.mjs')).macReleaseConfig,
       cd: directory => assert.equal(directory, 'dist'),
-      fs: { readJson: async () => require('../package.json') },
+      fs: { readJson: async () => ({ ...require('../package.json'), license: 'AGPL-3.0' }) },
       path: require('node:path'),
       isMac: true, process: { argv, arch: 'arm64', env: {} },
       builder: { build: async value => { options = value } },
@@ -26,12 +27,13 @@ for (const [argv, publish] of [[[], 'never'], [['--publish'], 'always'], [['--no
   })
 }
 
-async function releasePack(argv, env = {}, platform = 'darwin') {
+async function releasePack(argv, env = {}, platform = 'darwin', license = 'AGPL-3.0', check = async () => {}) {
   let options
   const source = fs.readFileSync('script/pack.mjs', 'utf8').replace(/^import .*$/gm, '')
   await vm.runInNewContext(`(async () => { ${source} })()`, {
+    checkInstallerLicense: check,
     macReleaseConfig: (await import('../script/lib/macos-release.mjs')).macReleaseConfig,
-    cd() {}, fs: { readJson: async () => require('../package.json') },
+    cd() {}, fs: { readJson: async () => ({ ...require('../package.json'), license }) },
     path: require('node:path'), isMac: platform === 'darwin',
     process: { argv, arch: 'arm64', platform, env },
     builder: { build: async value => { options = value } },
@@ -69,4 +71,47 @@ test('release packaging requires Developer ID, notarization and DMG finalization
   assert.equal(typeof config.afterSign, 'function')
   assert.equal(typeof config.artifactBuildCompleted, 'function')
   assert.equal(publish, 'never')
+})
+
+test('MIT candidates and packages declaring MIT run the license check before packaging', async () => {
+  await assert.rejects(releasePack(['--mit-candidate', '--publish']), /cannot be published/)
+  const check = async directory => {
+    assert.equal(directory, require('node:path').resolve('dist'))
+    throw Error('restricted fixture')
+  }
+  for (const [args, license] of [[['--mit-candidate'], 'AGPL-3.0'], [[], 'MIT']]) {
+    await assert.rejects(releasePack(args, {}, 'darwin', license, check), /restricted fixture/)
+  }
+})
+
+test('installer migration checks the staged desktop, backend manifest and frozen USB payload', async t => {
+  const { checkInstallerLicense } = await import('../script/lib/installer-license.mjs')
+  const path = require('node:path')
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'installer-license-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  fs.mkdirSync(path.join(root, 'resources/ios-provisioning'), { recursive: true })
+  const write = (name, value) => fs.writeFileSync(path.join(root, name), JSON.stringify(value))
+  write('package.json', { license: 'MIT' })
+  write('resources/platform-backends.json', { android: {} })
+  const payload = 'resources/ios-provisioning/manifest.json'
+  write(payload, { files: [{ file: 'WDA.ipa' }] })
+  await checkInstallerLicense(root)
+  write(payload, { files: [{ file: 'device/_internal/remotezip2-0.0.3.dist-info/METADATA' }] })
+  await checkInstallerLicense(root)
+  for (const file of ['device/_internal/pmd_net_proto-0.0.3.dist-info/METADATA',
+    'device/_internal/remotezip2-0.0.2.dist-info/METADATA',
+    'device/_internal/pytun_pmd3-3.0.3.dist-info/METADATA',
+    'device/_internal/pymobiledevice3/services', 'device/_internal/av.libs/libx265-123.dll']) {
+    write(payload, { files: [{ file }] })
+    await assert.rejects(checkInstallerLicense(root), /migration pending/)
+  }
+  write(payload, { files: [] })
+  write('resources/platform-backends.json', { airplay: {} })
+  await assert.rejects(checkInstallerLicense(root), /UxPlay/)
+  write('resources/platform-backends.json', { android: {} })
+  fs.mkdirSync(path.join(root, 'resources/airplay'))
+  await assert.rejects(checkInstallerLicense(root), /UxPlay/)
+  fs.rmdirSync(path.join(root, 'resources/airplay'))
+  write('package.json', { license: 'AGPL-3.0' })
+  await assert.rejects(checkInstallerLicense(root), /desktop \(AGPL-3.0\)/)
 })
