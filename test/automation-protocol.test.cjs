@@ -69,3 +69,23 @@ test('USB iOS input capabilities are available only in a running device session'
  assert.equal(deviceCapabilities(target,operations,false)['input.tap'].available,false)
  assert.equal(deviceCapabilities(target,operations,true)['input.tap'].available,true)
 })
+
+test('new workspace commands advertise USB capabilities, port directions and AirPlay boundaries', () => {
+  const {operations,parseRequest} = load('src/common/automation/protocol.ts')
+  const {deviceCapabilities} = load('src/common/automation/capabilities.ts')
+  const enabled = new Set(Object.keys(operations))
+  const cap = (platform,transport) => deviceCapabilities({key: platform === 'ios' && transport === 'receiver' ? 'ios:airplay-receiver' : 'device',platform,transport,state:'ready'},enabled)
+  for (const platform of ['android','harmony','ios']) {
+    const tools = cap(platform,'usb')
+    for (const op of ['webviews.list','webviews.dom','files.list','layout.dump','apps.top','screen.snapshot'])
+      assert.equal(tools[op].available,true,platform+' '+op)
+    assert.deepEqual(tools['ports.add'].directions,platform === 'ios' ? ['forward'] : ['forward','reverse'])
+  }
+  const phone = cap('ios','usb')
+  assert.equal(phone['processes.stop'].available,true)
+  for (const op of ['shell.run','apps.clear-data','apps.clear-cache']) assert.equal(phone[op].supported,false)
+  assert.deepEqual(Object.keys(cap('ios','receiver')).filter(key=>cap('ios','receiver')[key].supported).sort(),['screen.capture','sessions.start'])
+  assert.deepEqual(parseRequest(request({operation:'apps.start',params:{device:'ios:phone',bundle:'com.example.app'}})).params,{device:'ios:phone',bundle:'com.example.app'})
+  for (const [op,params] of [['webviews.dom',{device:'h'}],['processes.stop',{device:'ios:phone',pid:1,bundle:'app'}]])
+    assert.throws(()=>parseRequest(request({operation:op,params})),{code:'INVALID_ARGUMENT'})
+})

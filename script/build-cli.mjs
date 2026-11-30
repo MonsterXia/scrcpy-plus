@@ -13,7 +13,9 @@ for (const [entry,output] of [['src/cli/index.ts','index.cjs'],['src/mcp/index.t
   await fs.chmod(path.join(directory, output), 0o755)
 }
 await fs.copyFile(path.join(root, 'LICENSE'), path.join(directory, 'LICENSE'))
-await fs.writeFile(path.join(directory, 'package.json'), JSON.stringify({ name: 'scrcpy-plus-cli', version: pkg.version, description: 'Local automation client for Scrcpy Plus', license: pkg.license, engines: pkg.engines, bin: { 'scrcpy-plus': 'index.cjs', 'scrcpy-plus-mcp': 'mcp.cjs' }, files: ['index.cjs', 'mcp.cjs', 'LICENSE', 'THIRD_PARTY_LICENSES.txt'] }, null, 2) + '\n')
+const skill = 'skills/scrcpy-plus-automation'
+await fs.cp(path.join(root, '.agents', skill), path.join(directory, skill), { recursive: true })
+await fs.writeFile(path.join(directory, 'package.json'), JSON.stringify({ name: 'scrcpy-plus-cli', version: pkg.version, description: 'Local automation client for Scrcpy Plus', license: pkg.license, engines: pkg.engines, bin: { 'scrcpy-plus': 'index.cjs', 'scrcpy-plus-mcp': 'mcp.cjs' }, files: ['index.cjs', 'mcp.cjs', 'skills/scrcpy-plus-automation', 'LICENSE', 'THIRD_PARTY_LICENSES.txt'] }, null, 2) + '\n')
 const sdkNotices = await Promise.all(['server','core','zod'].map(async name => {
   const base = path.join(root,'node_modules',name==='zod'?'zod':'@modelcontextprotocol/'+name)
   const dependency = JSON.parse(await fs.readFile(path.join(base,'package.json'),'utf8'))

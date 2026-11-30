@@ -7,12 +7,13 @@ type Row = IosWorkspaceRows[keyof IosWorkspaceRows]
 // terminal operations on the selected USB device for the life of this process.
 export async function runIosHelper(
   executable: string, udid: string, request: (IosWorkspaceRequest & { path?: string }) | { op: 'cleanupStaging' },
-  signal: AbortSignal, onRow: (row: Row) => void, stagingRoot?: string,
+  signal: AbortSignal, onRow: (row: Row) => void, stagingRoot?: string, onLogReady?: () => void,
 ) {
   signal.throwIfAborted()
   const child = spawn(executable, ['--workspace', '--cancel-on-eof'], {
     stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
-    env: stagingRoot ? { ...process.env, SCRCPY_PLUS_IOS_STAGING_ROOT: stagingRoot } : process.env,
+    env: { ...process.env, ...(stagingRoot && { SCRCPY_PLUS_IOS_STAGING_ROOT: stagingRoot }),
+      SCRCPY_PLUS_IOS_LOG_READY: onLogReady ? '1' : undefined },
   })
   const exit = new Promise<number | null>((resolve, reject) => {
     child.once('error', reject)
@@ -40,7 +41,8 @@ export async function runIosHelper(
         const record = JSON.parse(pending.slice(0, boundary))
         pending = pending.slice(boundary + 1)
         if (typeof record.error === 'string') throw Error(record.error)
-        if (record.done === true) done = true
+        if (record.ready === true && request.op === 'logs') onLogReady?.()
+        else if (record.done === true) done = true
         else if (record.row && typeof record.row === 'object') onRow(record.row)
         else throw Error('protocol')
       }

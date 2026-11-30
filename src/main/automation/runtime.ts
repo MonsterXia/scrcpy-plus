@@ -5,11 +5,15 @@ import { dumpWindowHierarchy } from '../lib/hdc/uitest'
 import { runHostCommand, captureHostOutput } from '../lib/hdc/hostCommand'
 import { withInstallationSource } from './adapters/installSource'
 import { androidTools } from './adapters/androidTools'
-import { getIosOverview } from '../lib/devices/ios-usbmux'
+import { createIosTools } from './adapters/iosTools'
+import { harmonyWebTools } from './adapters/webTools'
+import { createUsbPorts } from './adapters/usbPorts'
 import { createDeviceToolHandlers } from './adapters/harmonyTools'
 import { automationHostEndpoint, automationShell, captureDeviceJpeg, getOverview } from '../lib/hdc'
 import { getProcesses } from '../lib/hdc/base'
 import { getBundles, getBundleInfos, getTopBundle, startBundle, stopBundle, installBundle, uninstallBundle, cleanBundleData, cleanBundleCache } from '../lib/hdc/bundle'
+import { getMergedMirrorWindow } from '../window/mergedMirrors'
+import { captureMergedWindow } from './mergedCapture'
 import { currentMirrorLayout, focusWorkspaceMirror, setWorkspaceLayout } from '../window/main'
 import type { MirrorLayout } from '../../common/types'
 import { registerSessionOperations } from './sessionOperations'
@@ -74,6 +78,7 @@ export function createAutomationRuntime(instanceId: string, version: string) {
   const service = createAutomationService({ instanceId,version,discover:getDevices,
     running: key => controller.sessions.list().some(session => session.deviceKey === key && session.state === 'running') })
   registerSessionOperations(service, controller)
+  service.register('mirrors.capture', (_params, context) => captureMergedWindow(getMergedMirrorWindow, context))
   service.register('mirrors.layout', async () => ({ layout: currentMirrorLayout() }))
   service.register('mirrors.arrange', async params => {
     if (!controller.sessions.list().some(session => !['stopped', 'stopping'].includes(session.state)))
@@ -88,6 +93,8 @@ export function createAutomationRuntime(instanceId: string, version: string) {
     await focusWorkspaceMirror(device)
     return { completed: true }
   })
+  const usbPorts = createUsbPorts()
+  const iosWorkspace = createIosTools()
   const tools = createDeviceToolHandlers({ snapshot: captureDeviceJpeg, layout: dumpWindowHierarchy, logs: captureHilog, captureHost: (key,args,c,d,m) => captureHostOutput(automationHostEndpoint(),key,args,c,d,m), ports: {
     list: (key,reverse,c) => reverse ? ports.listReverses(key,c) : ports.listForwards(key,c),
     add: (key,local,remote,reverse,c) => reverse ? ports.reverse(key,remote,local,c) : ports.forward(key,local,remote,c),
@@ -102,9 +109,8 @@ export function createAutomationRuntime(instanceId: string, version: string) {
       case 'install': return withInstallationSource(p.path as string,context,file=>installBundle(key,file,context))
       default: throw new AutomationFault('UNSUPPORTED','Unknown application operation')
     }
-  }, overview: getOverview, appsList: getBundles, appsInfo: getBundleInfos, appsTop: getTopBundle, processes: getProcesses }, androidTools, {
-    'overview.get': (_params, context, target) => waitForRead(context, () => getIosOverview(target)),
-  })
+  }, overview: getOverview, appsList: getBundles, appsInfo: getBundleInfos, appsTop: getTopBundle, processes: getProcesses },
+    { ...androidTools, ...usbPorts.tools }, { ...iosWorkspace.tools, ...usbPorts.tools }, harmonyWebTools)
   for (const [name, handler] of Object.entries(tools)) service.register(name, handler)
-  return { ...service, controller }
+  return { ...service, controller, usbPorts, iosWorkspace }
 }

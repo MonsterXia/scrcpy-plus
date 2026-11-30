@@ -168,4 +168,4 @@ Windows AirPlay 模块采用 MinGW 延迟导入库与宿主解析钩子，将 No
 
 `src/renderer/components/MirrorStatus.tsx` 和 `MirrorStatus.module.scss` 定义共享连接卡片及主题，native-mirror（Android/iOS USB/AirPlay）和鸿蒙 Screencast 在加载期间使用。设备授权、AirPlay 连接指导仍由各入口提供；加载完成沿用原有会话/首帧状态。实现及验收范围见[加载态维护记录](../maintenance/mirror-loading.md)。
 
-当前 CLI 和 MCP 还覆盖 Android 工作区、独立设备截图、USB iOS 概览与桌面窗口布局。示例和平台限制见[自动化命令参考](automation/cli.md)。
+当前 CLI 与 MCP 覆盖 Android、Harmony、USB iOS 的设备工作区、目录、独立截图、UI 层级、网页与合并窗口。主机与设备端口映射按平台和方向提供。独立客户端包包含供 Agent 使用的 skill 和命令参考。示例和平台限制见[自动化命令参考](automation/cli.md)。

@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises'
 import { AutomationFault, checkContext } from '../../../common/automation/protocol'
 import type { AutomationContext } from '../../../common/automation/protocol'
 const MAX_PACKAGE_BYTES = 512 * 1024 * 1024
-export async function withInstallationSource<T>(source: string, context: AutomationContext, install: (staged: string) => Promise<T>, extension: '.hap' | '.apk' = '.hap') {
+export async function withInstallationSource<T>(source: string, context: AutomationContext, install: (staged: string) => Promise<T>, extension: '.hap' | '.apk' | '.ipa' = '.hap') {
   checkContext(context)
   if (typeof source !== 'string' || !path.isAbsolute(source) || path.extname(source).toLowerCase() !== extension) throw new AutomationFault('INVALID_ARGUMENT',`Installation requires an absolute ${extension} file path`)
   let file: Awaited<ReturnType<typeof fs.open>>

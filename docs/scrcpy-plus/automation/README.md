@@ -1,6 +1,6 @@
 # Scrcpy Plus 自动化接口
 
-CLI 与 MCP 通过协议 v1 复用桌面应用的设备连接。两个入口均支持会话、截图、输入、应用管理、设备调试及投屏窗口布局。工作区命令使用显式设备 key，可直接查询 Android、Harmony 和 USB iOS 的概览。各平台支持的操作见[能力矩阵](capabilities.md)。
+CLI 与 MCP 通过协议 v1 复用桌面应用的设备连接。两个入口均支持会话、截图、输入、应用管理、设备调试及投屏窗口布局。工作区命令使用显式设备 key，可直接查询 Android、Harmony 和 USB iOS 的概览。USB iPhone 工作区、三端的可检查网页、目录与 USB TCP 映射的支持范围见[能力矩阵](capabilities.md)。
 
 ## 开发运行
 
@@ -24,7 +24,7 @@ node dist/cli/index.cjs devices capabilities --device '<devices list 返回的 k
 
 ## 独立客户端包
 
-`npm run build:cli` 在 `dist/cli` 生成独立包，包含可执行脚本、package.json 和许可证；运行不加载 Electron、USB 或项目 node_modules。它仍需要同机运行对应的 Scrcpy Plus 应用。
+`npm run build:cli` 在 `dist/cli` 生成独立包，包含可执行脚本、package.json、许可证及 `skills/scrcpy-plus-automation/` 下可直接复制给 Agent 的 skill 与完整命令参考；运行不加载 Electron、USB 或项目 node_modules。它仍需要同机运行对应的 Scrcpy Plus 应用。
 
 ```sh
 npm pack ./dist/cli

@@ -1,5 +1,21 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## CLI 和 Agent 文档（2026-11-30）
+
+当前代码提供 44 个 CLI/MCP 协议操作，另有 CLI 本地启动命令。USB iPhone 工作区接入应用、进程、设备日志、WDA 截图与布局、媒体目录、共享文稿及 Web Inspector。Android 和鸿蒙可读目录及前台可检查网页的 HTML。USB Android 增加正向和反向 TCP 映射，USB iOS 增加正向映射。各操作的前提及结果格式见[平台矩阵](docs/scrcpy-plus/automation/capabilities.md)和[完整命令表](.agents/skills/scrcpy-plus-automation/references/commands.md)。独立客户端包同时包含 CLI、MCP 和 Agent skill。
+
+macOS arm64 使用本轮 CLI、独立测试服务和已安装的设备助手连接同一台 USB iPhone，读取 261 个应用、Safari 元数据、前台应用、506 个进程、14 个媒体根目录条目及 1 MiB 有限日志。临时创建回环正向端口后，WDA 状态返回 HTTP 200，随后精确删除并确认映射列表为空。Android 真机通过现有桌面 ADB 通道验证目录读取脚本，根目录有 30 项。另通过已有 ADB 服务，为同一台 Android 创建正反两个临时 TCP 映射，从主机经过手机回到测试服务，收到原样返回的数据，随后核对两条映射均已移除。鸿蒙真机通过本轮处理器和实际 HDC 连接，默认目录 /data/local/tmp 有 246 项。此次 Android 和 iPhone 都返回 0 个可检查页面。
+
+验证包括主进程与 CLI 构建、ESLint、国际化、真实 Electron 模拟设备会话、独立 npm 包安装与 MCP stdio 工具枚举。全量应用测试 1388 项通过、2 项跳过，Licia 的两种构建各 606 项通过、4 项待执行。全仓 TypeScript 与 HEAD 同有 51 条源码诊断。本轮安装、卸载和终止应用使用模拟设备验证。后续用测试 IPA 和已开启调试的页面验收应用写入和三端 DOM，并在 Windows 真机验证 USB 转发。
+
+独立审查后补充了以下回归。USB iPhone 断连时取消在途操作，退出时等待 IPA 暂存清理。Android 在读取 WebView 清单后再次确认前台应用与页面所属进程。USB 反向映射可与其他工具创建的含空格套接字共存，删除期间拔线也会释放本机中继。iPhone 端口映射支持单向结束发送后继续接收另一端的数据。iOS 日志采集从设备确认订阅开始计时，本轮用更新后的助手与实际 CLI 验证，成功达到设定的 64 KiB 输出上限。
+
+## CLI 合并窗口截图（2026-11-28）
+
+`mirrors capture --output comparison.png` 保存当前可见合并窗口的 PNG，`--output -` 输出原始图片。MCP 的 `mirrors_capture` 返回内联 PNG。命令复用已打开的合并窗口，无需选择设备或取得会话 lease。用法见[命令参考](docs/scrcpy-plus/automation/cli.md)。
+
+macOS arm64 使用真实 Electron 合并窗口、三个独立渲染的模拟设备分栏和实际 CLI 二进制传输验证。输出 1220 × 934，包含原生标题栏、三个栏头、两处分隔和按 Android、HarmonyOS、iOS 排列的画面；另一个同名窗口遮挡合并窗口时，截图仍取自合并窗口。改变第三栏后再次采集，标准输出的 PNG 反映了新颜色。关闭合并窗口后命令返回不可用。Windows 整窗像素与真实设备对比待验收。
+
 ## USB iPhone 工作区（2026-11-28）
 
 桌面侧栏已接入以下七项。验证设备为通过 USB 连接、已信任电脑的 iPhone，系统版本为 iOS 27.2.1。

@@ -13,12 +13,12 @@ before(async () => {
   buildSync({ entryPoints: ['src/cli/index.ts'], bundle: true, platform: 'node', format: 'cjs', outfile: cli })
 })
 after(async () => { if (buildRoot) await fs.rm(buildRoot, { recursive: true, force: true }) })
-function run(args, onSpawn) {
+function run(args, onSpawn, binary = false) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [cli, ...args], { stdio: ['ignore', 'pipe', 'pipe'] })
-    let stdout = '', stderr = ''
-    child.stdout.on('data', data => { stdout += data }); child.stderr.on('data', data => { stderr += data })
-    child.on('error', reject); child.on('close', (code, signal) => resolve({ code, signal, stdout, stderr }))
+    const chunks = []; let stderr = ''
+    child.stdout.on('data', data => chunks.push(data)); child.stderr.on('data', data => { stderr += data })
+    child.on('error', reject); child.on('close', (code, signal) => resolve({ code, signal, stdout: binary ? Buffer.concat(chunks) : Buffer.concat(chunks).toString(), stderr }))
     onSpawn?.(child)
   })
 }
@@ -137,4 +137,43 @@ test('device snapshot saves image blobs above the text limit without a session o
   assert.equal(result.code, 0)
   assert.equal(JSON.parse(result.stdout).data.frameId, undefined)
   assert.deepEqual(await fs.readFile(output), bytes)
+})
+
+test('merged capture writes the PNG to a file or directly to stdout without a device or lease', async t => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aS6kAAAAASUVORK5CYII=', 'base64')
+  const f = await service(t, async request => {
+    assert.equal(request.operation, 'mirrors.capture')
+    assert.deepEqual(request.params, {})
+    return { apiVersion: 1, requestId: request.requestId, ok: true,
+      data: { artifact: { artifactId: 'merged', mimeType: 'image/png', byteLength: png.length, width: 1, height: 1 }, bytes: png } }
+  })
+  const args = ['mirrors', 'capture', '--profile', f.profilePath, '--output']
+  const file = path.join(f.profilePath, '窗口.png')
+  const saved = await run([...args, file, '--json'])
+  assert.equal(JSON.parse(saved.stdout).data.width, 1)
+  assert.deepEqual(await fs.readFile(file), png)
+  assert.equal((await run([...args, file])).code, 2)
+  const stream = await run([...args, '-'], undefined, true)
+  assert.equal(stream.code, 0)
+  assert.deepEqual(stream.stdout, png)
+  assert.equal(stream.stderr, '')
+  assert.equal((await run([...args, '-', '--json'])).code, 2)
+})
+
+test('CLI exports an inspected DOM and preserves HTML bytes and truncation metadata', async t => {
+  const bytes = Buffer.from('<html>跨端对比</html>')
+  const f = await service(t, async request => {
+    assert.equal(request.operation, 'webviews.dom')
+    assert.deepEqual(request.params, {device:'ios:phone', targetId:'page-1'})
+    return {apiVersion:1,requestId:request.requestId,ok:true,data:{bytes,artifact:{
+      mimeType:'text/html',byteLength:bytes.length,artifactId:'page',truncated:true,
+    }}}
+  })
+  const file = path.join(f.profilePath,'页面.html')
+  const args = ['webviews','dom','--profile',f.profilePath,'--device','ios:phone','--target-id','page-1','--json']
+  assert.equal((await run(args)).code,2)
+  const result = await run([...args,'--output',file])
+  assert.equal(result.code,0,result.stdout)
+  assert.deepEqual(await fs.readFile(file),bytes)
+  assert.equal(JSON.parse(result.stdout).data.truncated,true)
 })
