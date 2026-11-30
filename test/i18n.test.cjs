@@ -174,3 +174,15 @@ test('renderer subscribes before its initial read and ignores a stale startup re
   assert.equal(document.documentElement.lang, 'en-US')
   assert.equal(common.t('settings'), 'Settings')
 })
+
+test('nested English fallbacks reuse paths and preserve interpolation data', () => {
+  const { init, i18n, t } = load('src/share/common/i18n.ts')
+  const path = ['panel', 'status']
+  init({ 'en-US': { panel: { status: '{{name}} ({{count}})' } } })
+  i18n.locale('zh-CN')
+  assert.equal(t(path, { name: '$&', count: 0 }), '$& (0)')
+  assert.equal(t(path, { name: 'USB', count: 2 }), 'USB (2)')
+  assert.deepEqual(path, ['panel', 'status'])
+  assert.equal(t(['panel', 'absent']), 'panel.absent')
+  assert.equal(t('toString'), 'toString')
+})
