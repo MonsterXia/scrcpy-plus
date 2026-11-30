@@ -23,7 +23,7 @@
 | MCP | package.json | 只输出当前 version 字符串 |
 | tgz 内的使用说明 | .agents/skills/scrcpy-plus-automation/SKILL.md、其 references/commands.md | 587d366、a961d97 |
 
-可用 `git log --follow -- <路径>` 追踪各轮修改。`git blame -w -M -C -C --line-porcelain 2b1439f..11c9e42 -- <路径>` 在上表 TS/JSON 业务源码中未命中 Echo 边界；跨文件匹配包括 Node 导入、定时器类型和错误转抛。两个入口均未编入 electron-share、设备后端或原生 AirPlay 接收器。设备能力仍由所连接桌面返回。初次实现来自 [PR #88](https://github.com/MonsterXia/scrcpy-plus/pull/88)，原 PR 的 CLI、MCP 引入提交分别为 `f1605ce`、`1925a3e`，相应入口的内容与主干引入点一致。提交账号和 blame 提供来源线索，仓库仍待上述贡献的明确 MIT 授权范围，再决定需按公开协议重写哪些实现。AirPlay 批次及其他公共协议改动合入后，须重新审查最终发行单元。
+可用 `git log --follow -- <路径>` 追踪各轮修改。`git blame -w -M -C -C --line-porcelain 2b1439f..11c9e42 -- <路径>` 在上表 TS/JSON 业务源码中未命中 Echo 边界；跨文件匹配包括 Node 导入、定时器类型和错误转抛。两个入口均未编入 electron-share、设备后端或原生 AirPlay 接收器。设备能力仍由所连接桌面返回。初次实现来自 [PR #88](https://github.com/MonsterXia/scrcpy-plus/pull/88)，原 PR 的 CLI、MCP 引入提交分别为 `f1605ce`、`1925a3e`，相应入口的内容与主干引入点一致。提交账号和 blame 提供来源线索，仓库仍待上述贡献的明确 MIT 授权范围，再决定需按公开协议重写哪些实现。AirPlay 批次后的发行单元复核见下文。
 
 ## 第三方材料
 
@@ -48,3 +48,7 @@ tar -tzf dist/cli-audit/scrcpy-plus-cli-*.tgz
 macOS 27.2.1 arm64、Node 22.22.3。定向 43/43。tgz 解开后有 7 个文件，包含两个 bin、两份 skill 文档、包元数据、根许可及 notices。离线安装后的 CLI schema、缺少服务的 UNAVAILABLE（退出 4）、MCP stdio 44 项工具、schema 与服务缺失错误通过。SDK 的 legacy 与 2026 协议、二进制结果、取消、身份错误和期限由定向测试覆盖。
 
 从已按发行记录校验 SHA-256 的 macOS dev.4、dev.5 DMG 分别启动桌面，每次使用独立 profile 和自动分配的回环端口。候选 tgz 中两个 bin 的 service.status 均返回相应桌面版本。反向用 dev.4 发行 tgz 中的 CLI 和 MCP 调用 dev.5 桌面，亦取得 dev.5 服务版本。dev.4 缺少 mirrors.capture，客户端对其预解析错误响应的请求标识校验得到 INTERNAL（CLI 退出 7，MCP isError）；此为基线兼容限制。此次桌面互通仅验证协议，设备操作及 Windows 实机互通待单独验收。未发布附件。
+
+### AirPlay 批次后的发行单元
+
+[PR #126](https://github.com/MonsterXia/scrcpy-plus/pull/126) 合入 `0ed39c7` 后，在该主干上重建本批候选。与 AirPlay 下线前的 tgz 相比，7 个解包文件中仅随包 SKILL.md 的内容变化，已移除无线接收引导并保留 USB iOS 说明。两个 bin、notices、LICENSE、包元数据和命令参考逐字节相同。两个 esbuild 图的输入路径、导入关系与各输入输出字节数一致。离线安装后的 stdio 仍有 44 项工具，CLI/MCP 服务缺失、schema 及更新后的协议测试通过，定向 43/43。此候选 tgz 的 SHA-256 为 `688caaf5a756a8d1b1ff5e84868bcdb7ebfded60d4636c0d86df0d1c4cdbc7b6`。旧版升级和新桌面的无线接收清理证据由 #126 维护。

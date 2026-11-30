@@ -17,11 +17,10 @@ export function deviceCapabilities(target: Pick<ITarget, 'key' | 'platform' | 's
   return Object.fromEntries(Object.entries(platformOperations).map(([operation, platforms]) => {
     const needsFrame = operation.startsWith('input.') || operation === 'screen.capture'
     const sessionReady = running && (needsFrame || operation === 'sessions.start')
-    const receiverStart = operation === 'sessions.start' && target.key === 'ios:airplay-receiver'
-    if (target.platform === 'ios' && target.transport !== 'usb' && !['sessions.start','screen.capture'].includes(operation)) return [operation, { supported: false, available: false, reason: 'platform-unsupported' }]
+    if (target.platform === 'ios' && target.transport !== 'usb') return [operation, { supported: false, available: false, reason: 'platform-unsupported' }]
     if (!target.platform || !platforms.includes(target.platform)) return [operation, { supported: false, available: false, reason: 'platform-unsupported' }]
     if (!enabled.has(operation)) return [operation, { supported: false, available: false, reason: 'not-implemented' }]
-    if (target.state !== 'ready' && !receiverStart && !sessionReady) return [operation, { supported: true, available: false, reason: target.state || 'unavailable' }]
+    if (target.state !== 'ready' && !sessionReady) return [operation, { supported: true, available: false, reason: target.state || 'unavailable' }]
     if (needsFrame && !running) return [operation, { supported: true, available: false, reason: 'session-required' }]
     const directions = operation.startsWith('ports.') ? (target.platform === 'ios' ? ['forward'] : ['forward', 'reverse']) : undefined
     return [operation, { supported: true, available: true, ...(directions && { directions }) }]
