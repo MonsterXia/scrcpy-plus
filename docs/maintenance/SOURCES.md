@@ -1,8 +1,10 @@
 # 维护来源记录
 
+2026-11-30 用户确认 MIT 迁移作为开发支线，逐组件替换，其他功能照常开发。自有代码目标 MIT，目标包排除强 copyleft；Echo 和 electron-share 无改授授权，无线 AirPlay 可单独暂时下线，USB iOS 保留免配置体验。见[长期 Runbook](mit-runbook.md)与[来源及成品核对](mit-migration.md)。
+
 2026-11-30 用户要求发布下一个开发版本。已通过 GitHub 预发布渠道交付 1.0.5-dev.5。见[发行记录](../releases/1.0.5-dev.5.md)。
 
-2026-11-30 用户要求按 MIT 迁移 Runbook 单独验收鸿蒙端口映射，通过后提 PR。桌面 IPC 和 USB 真机数据往返、自动化接口及清理结果见[组件验收记录](hdc-port-migration.md)。
+2026-11-30 用户要求按 MIT 迁移 Runbook 单独验收鸿蒙端口映射，通过后提 PR。独立审查和 CI 通过后，[PR #115](https://github.com/MonsterXia/scrcpy-plus/pull/115) 已合入 `8e48309`。桌面 IPC 和 USB 真机数据往返、自动化接口及清理结果见[组件验收记录](hdc-port-migration.md)。
 
 2026-11-30 用户要求补齐 CLI 及供 Agent 阅读的文档，并纳入桌面尚未提供、平台支持的操作。用户随后要求独立审查、修复，按项目规则提 PR，复审和 CI 通过后合入 master。实现范围、真机和模拟验证见 [RUNBOOK](../../RUNBOOK.md#cli-和-agent-文档2026-11-30)。
 

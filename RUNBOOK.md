@@ -1,12 +1,18 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## MIT 迁移开发支线（2026-11-30）
+
+主干继续按现行许可开发、构建和测试。独立重写按组件验收、按组件合入；首批候选保存在本地 `codex/mit-component-candidates`，首批鸿蒙端口映射已单独拆至 `codex/mit-hdc-ports`，42 项定向测试通过，桌面 IPC、CLI 与鸿蒙 USB 真机验收完成，已通过 [PR #115](https://github.com/MonsterXia/scrcpy-plus/pull/115) 合入主干（`8e48309`）。无线 AirPlay、USB iOS 助手和桌面打包在主干保留当前实现。MIT 安装包单独验收。
+
+按[长期 Runbook](docs/maintenance/mit-runbook.md)选择批次、复核契约、验证与回退；旧版本的来源、哈希及制品内容见[许可与安装包清单](docs/maintenance/mit-migration.md)。
+
 ## 1.0.5-dev.5 开发预发布
 
 功能基线为 master 的 `0ebfac3`。[开发预发布](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5) 已公开。Windows x64 和 Mac Apple Silicon 的发行包及独立 CLI/MCP 包已验证。12 项附件回读核验和公开后的 8 个更新渠道场景通过。见[本版说明](docs/releases/1.0.5-dev.5.md)。
 
 ## 鸿蒙端口映射 MIT 迁移（2026-11-30）
 
-首个组件已通过 macOS 桌面六个 IPC 通道与鸿蒙 USB 真机验收。桌面及 CLI 各完成一次正反向连通验证，分别精确清理两条临时规则，原有映射完整保留。42 项定向测试通过。本批仅替换鸿蒙端口模块，待单组件 PR 审查；其余模块沿用主干实现。复验方法和适用范围见[组件验收记录](docs/maintenance/hdc-port-migration.md)。
+首个组件已通过 macOS 桌面六个 IPC 通道与鸿蒙 USB 真机验收。桌面及 CLI 各完成一次正反向连通验证，分别精确清理两条临时规则，原有映射完整保留。42 项定向测试通过。复审补强了重复派发检测。最终提交 `db9aa9b` 通过独立审查和全部 CI，[PR #115](https://github.com/MonsterXia/scrcpy-plus/pull/115) 已合入主干。复验方法和适用范围见[组件验收记录](docs/maintenance/hdc-port-migration.md)。
 
 ## CLI 和 Agent 文档（2026-11-30）
 
