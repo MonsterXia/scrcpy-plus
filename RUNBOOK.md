@@ -6,7 +6,7 @@
 
 本地已用 GitHub Actions 的工作流解析器和表达式求值器验证语法、10 种触发场景及 WDA 失败传递。lint 通过。Windows 上 `npm test` 有 1435 项通过、34 项失败、5 项跳过，失败清单与未修改的 `42cdccd8` 基线一致。单独执行 Licia 两种模式，各 606 项通过、4 项待执行。`42cdccd8` 的 [Ubuntu 单元测试](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46439906546/job/141921816236)已通过。
 
-GitHub Actions 实际调度待验证。合入后检查普通 PR 的打包任务显示跳过，并在下一次发包预备 PR 核验两平台实际通过。操作见[构建指南](docs/build-guide.md)。
+[PR #143](https://github.com/MonsterXia/scrcpy-plus/pull/143) 已在 Ubuntu 单测通过后合入 `1e6a49a5`。该 [PR CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46442047975) 只为单测分配 runner。合入后的 [master CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46442536922) 只为单测和 lint 分配 runner，WDA 与两项打包检查均跳过。下一次发包预备 PR 按[构建指南](docs/build-guide.md)核验两平台的实际打包、安装和启动。
 
 ## MIT 迁移开发支线（2026-11-30）
 
