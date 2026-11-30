@@ -1,83 +1,57 @@
+// SPDX-License-Identifier: MIT
+import PerformanceMonitor from 'luna-performance-monitor/react'
 import { observer } from 'mobx-react-lite'
-import Style from './Graph.module.scss'
-import LunaPerformanceMonitor from 'luna-performance-monitor/react'
-import store from '../store'
+import { useEffect, useRef, useState } from 'react'
+import { colorPrimary, colorSuccess } from 'common/theme'
 import { t } from '../../../common/i18n'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import store from '../store'
+import style from './Graph.module.scss'
 
 export default observer(function Graph() {
-  const dataRef = useRef({ cpu: 0, mem: 0 })
-  const [error, setError] = useState(false)
-  const [hasData, setHasData] = useState(false)
-  const refreshRef = useRef<() => void>(() => {})
-  const cpuData = useCallback(() => +dataRef.current.cpu.toFixed(1), [])
-  const memData = useCallback(
-    () => +(dataRef.current.mem / 1024 / 1024).toFixed(2),
-    [],
-  )
+  const values = useRef({ cpu: 0, memory: 0 })
+  const [hasSample, setHasSample] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const retry = useRef<() => void>(() => {})
   useEffect(() => {
-    let disposed = false,
-      pending = false
-    let timer: ReturnType<typeof setTimeout> | null = null
-    async function update() {
-      if (disposed || pending) return
-      if (timer) clearTimeout(timer)
-      timer = null
+    let mounted = true
+    let pending = false
+    let timer: ReturnType<typeof setTimeout>
+    async function sample() {
+      if (!mounted || pending) return
       pending = true
+      clearTimeout(timer)
       try {
-        const { cpu, memory } = await main.getCpuAndMem()
-        if (disposed) return
-        dataRef.current = { cpu, mem: memory }
-        setError(false)
-        setHasData(true)
+        const next = await main.getCpuAndMem()
+        if (mounted) {
+          values.current = {
+            cpu: Number(next.cpu.toFixed(1)),
+            memory: Number((next.memory / (1024 * 1024)).toFixed(2)),
+          }
+          setHasSample(true)
+          setFailed(false)
+        }
       } catch {
-        if (!disposed) setError(true)
+        if (mounted) setFailed(true)
       } finally {
         pending = false
-        if (!disposed) timer = setTimeout(update, 2000)
+        if (mounted) timer = setTimeout(sample, 2000)
       }
     }
-    refreshRef.current = () => {
-      void update()
-    }
-    void update()
-    return () => {
-      disposed = true
-      if (timer) clearTimeout(timer)
-    }
+    retry.current = sample
+    void sample()
+    return () => { mounted = false; clearTimeout(timer) }
   }, [])
-  const color = store.theme === 'dark' ? '#79adff' : '#2469db'
-  return (
-    <section className={Style.container} aria-label={t('toolMetrics')}>
-      {error && (
-        <div className={Style.error} role="alert">
-          {t('toolMetricsError')}{' '}
-          <button type="button" onClick={() => refreshRef.current()}>
-            {t('retry')}
-          </button>
-        </div>
-      )}
-      {!hasData && !error && <p role="status">{t('toolLoading')}</p>}
-      {hasData && (
-        <div className={Style.charts}>
-          <LunaPerformanceMonitor
-            title="CPU"
-            data={cpuData}
-            theme={store.theme}
-            color={color}
-            height={56}
-            unit="%"
-          />
-          <LunaPerformanceMonitor
-            title={t('memory')}
-            data={memData}
-            theme={store.theme}
-            color={color}
-            height={56}
-            unit="GB"
-          />
-        </div>
-      )}
-    </section>
-  )
+
+  return <section aria-label={t('toolMetrics')} className={style.graph}>
+    {!hasSample && !failed && <div role="status">{t('toolLoading')}</div>}
+    {hasSample && <>
+      <PerformanceMonitor title="CPU" unit="%" theme={store.theme} height={46} max={100}
+        color={colorPrimary} data={() => values.current.cpu} />
+      <PerformanceMonitor title={t('memory')} unit="GB" theme={store.theme} height={46}
+        color={colorSuccess} data={() => values.current.memory} />
+    </>}
+    {failed && <div role="alert" className={style.error}>
+      {t('toolMetricsError')} <button type="button" onClick={() => retry.current()}>{t('retry')}</button>
+    </div>}
+  </section>
 })
