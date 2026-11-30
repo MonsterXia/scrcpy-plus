@@ -115,6 +115,7 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.match(fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /upstream license fixture/)
   const notices = fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8')
   assert.ok(notices.includes('src/main/lib/menu.ts'))
+  assert.ok(notices.includes('src/renderer/screencast/lib/pointerPosition.ts'))
   assert.ok(notices.includes('src/share/renderer/dialog/'))
   assert.ok(notices.includes('src/share/main/window/terminal.ts'))
   assert.ok(notices.includes('src/share/renderer/terminal/'))
