@@ -15,7 +15,7 @@ function fixture(t) {
   }
   const manifestPath = 'build/mac-icon/manifest.json'
   const iconManifest = require('../build/mac-icon/manifest.json')
-  for (const file of ['LICENSES/MIT.txt', manifestPath, ...Object.keys(iconManifest)]) {
+  for (const file of ['LICENSES/MIT.txt', 'node_modules/custom-electron-titlebar/LICENSE', manifestPath, ...Object.keys(iconManifest)]) {
     const destination = path.join(root, file)
     fs.mkdirSync(path.dirname(destination), { recursive: true })
     fs.copyFileSync(path.resolve(__dirname, '..', file), destination)
@@ -102,6 +102,8 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.match(fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /upstream license fixture/)
   const notices = fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8')
   assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'LICENSES/MIT.txt'), 'utf8')))
+  assert.match(notices, /Scrcpy Plus shared Electron preload/)
+  assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8')))
   assert.deepEqual(pkg.devDependencies, { electron: '45.0.0' })
   assert.deepEqual(pkg.scripts, { start: 'electron main/index.js' })
   for (const dir of ['main', 'preload', 'renderer']) {

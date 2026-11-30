@@ -26,7 +26,7 @@
 
 ## 来源与回退
 
-替换前的四个路径来自历史 electron-share 导入及后续桌面改动，来源固定提交见[逐项清单](mit-migration.md)。候选按应用调用、Electron/Node 接口和黑盒应答编写。本批自行修订 contextBridge 的 TCP 操作与标题栏菜单背景。四个 TypeScript 文件和标有 MIT 的桥接测试使用组件 [MIT 文本](../../src/share/preload/LICENSE)。标题栏依赖 custom-electron-titlebar 4.4.1 保留 2018 Alex Torres 的 MIT 声明。既有共享类型供编译期引用，主题色由现有模块提供。桌面汇总入口、主进程和 renderer 仍沿用各自的来源记录。
+替换前的四个路径来自历史 electron-share 导入及后续桌面改动，来源固定提交见[逐项清单](mit-migration.md)。候选按应用调用、Electron/Node 接口和黑盒应答编写。本批自行修订 contextBridge 的 TCP 操作与标题栏菜单背景。四个 TypeScript 文件和标有 MIT 的桥接测试使用组件 [MIT 文本](../../src/share/preload/LICENSE)。构建时将相同的组件 MIT 文本及 custom-electron-titlebar 4.4.1 所附的 2018 Alex Torres MIT 正文写入桌面 THIRD_PARTY_NOTICES.txt。既有共享类型供编译期引用，主题色由现有模块提供。桌面汇总入口、主进程和 renderer 仍沿用各自的来源记录。
 
 回退本 PR 的组件差异，重新构建 preload 并重启应用。接口名称、磁盘设置及 IPC 数据格式与基线相容，无数据迁移。
 
