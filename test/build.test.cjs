@@ -145,6 +145,20 @@ test('distribution excludes WDA source and signing cache, including stale output
   assert.equal(fs.readFileSync(path.join(f.root, 'build/ios-wda/signing-fixture'), 'utf8'), 'local signing cache')
 })
 
+test('build refuses a redirected resources directory before cleaning the old receiver', t => {
+  const f = fixture(t)
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'old-receiver-'))
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }))
+  fs.mkdirSync(path.join(other, 'airplay'))
+  fs.writeFileSync(path.join(other, 'airplay/plus_airplay.node'), 'original')
+  fs.mkdirSync(path.join(f.root, 'dist'))
+  fs.symlinkSync(other, path.join(f.root, 'dist/resources'), 'junction')
+  const result = f.run()
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /Staged resources must not be redirected/)
+  assert.equal(fs.readFileSync(path.join(other, 'airplay/plus_airplay.node'), 'utf8'), 'original')
+})
+
 test('a failed build stops before packaging incomplete output', (t) => {
   const f = fixture(t)
   const result = f.run('build:preload')

@@ -44,8 +44,6 @@ Android 发现也会查询 `127.0.0.1:5037` 上已经运行的 ADB 服务，补�
 
 USB 库是应用的生产依赖，当前固定 `usb@2.19.1` 的 libusb 后端。安卓读写端点设置一秒超时，读取空闲超时继续等待；清理按成功 claim 的接口记录释放，断连后不再读取配置描述符，并始终尝试关闭原生句柄。已有失败／断连窗口再次启动时会重试后端。2026-11-05 已验证三星实际拔插后无需重启应用即可恢复，鸿蒙继续运行且双端合并出图；见 [恢复证据](evidence/samsung-usb-reconnect-2026-11-05/verification.json)。
 
-AirPlay 原生模块在进程内 Node worker 中加载，原生线程停止不会阻塞 Electron 主线程；mDNS 服务发现也内建于模块，不依赖单独的 Bonjour/GStreamer/UxPlay 程序。OpenSSL、libplist 等静态链接进模块。本机 `otool -L` 显示仅依赖系统 libc++/libSystem。
-
 iOS 的 USB 信息查询使用系统 Apple USB 服务：macOS 的 `/var/run/usbmuxd`，Windows 的本机 27015 端口。Windows 仍需 Apple 设备驱动/服务，安卓需可用的 USB 驱动。这属于操作系统访问条件，应用不安装或替换系统驱动。
 
 ## 从源码开发
