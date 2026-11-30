@@ -7,7 +7,12 @@ import { getUserDataPath } from 'share/main/lib/util'
 import SettingsStore from './SettingsStore'
 
 const dataDirectory = getUserDataPath('data')
-mkdirSync(dataDirectory, { recursive: true })
+try {
+  mkdirSync(dataDirectory, { recursive: true })
+} catch (error) {
+  // An occupied data path still permits reads with the storage defaults.
+  if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+}
 
 let mainStore: FileStore | undefined
 let screencastStore: FileStore | undefined

@@ -176,3 +176,18 @@ test('malformed files fall back to defaults on read', async t => {
     assert.deepEqual(readJson(path.join(data, 'screencast.json')), { scale: 1, alwaysOnTop: false })
   })
 })
+
+test('an occupied data path preserves the file and permits reads with defaults', t => {
+  const profile = profiles(t)
+  const data = path.join(profile, 'data')
+  fs.writeFileSync(data, 'existing profile file')
+  assert.deepEqual(readInFreshProcess(profile), [null, 1, 'system'])
+
+  const settings = openProfile(profile).getSettingsStore()
+  const events = []
+  settings.on('change', (...args) => events.push(args))
+  assert.throws(() => settings.set('theme', 'dark'))
+  assert.equal(settings.get('theme'), 'system')
+  assert.deepEqual(events, [])
+  assert.equal(fs.readFileSync(data, 'utf8'), 'existing profile file')
+})
