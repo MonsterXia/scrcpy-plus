@@ -1,5 +1,11 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Windows 单测与自动化目录权限（2026-11-30）
+
+已复现并修复上一轮记录的 34 项 Windows 失败。Windows PowerShell 子进程从 Node 继承模块搜索路径时，`Set-Acl` 会因权限模块类型数据冲突而无法加载。改为通过 .NET 写入目录 ACL，继续只授权当前用户 SID。Android 工作区测试按平台生成 `file:` URL。CLI 测试为 Windows 权限初始化预留时间，并通过进程 IPC 触发实际 CLI 信号处理器，验证退出码和 HTTP 请求清理。
+
+Windows 本机定向测试 38 项通过、1 项平台跳过。`npm test` 应用测试 1474 项通过、5 项平台跳过、0 项失败，Licia 两种模式各 606 项通过、4 项待执行。lint 与国际化检查通过。回归已读回真实目录和凭据 ACL，并覆盖带空格和 Unicode 的 profile。安装版服务和真实 Windows 控制台 Ctrl+C 仍待验收。范围见[自动化验收记录](docs/scrcpy-plus/automation/acceptance.md)。
+
 ## PR 单测与发包预检（2026-11-30）
 
 普通 PR 只运行 `npm test`。同仓库的 `codex/release-<版本>` 发包预备 PR 额外运行 Windows x64 和 macOS arm64 的打包、安装与启动检查。`-evidence` 发布归档和 `-operations` 发布操作 PR 只运行单测。合入 `master` 后继续运行单测和 lint。固定版本的安装包更新验收从 Actions 手动触发。

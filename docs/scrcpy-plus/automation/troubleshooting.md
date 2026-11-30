@@ -12,7 +12,7 @@
 | not-implemented | 当前阶段未开放此能力；查看能力矩阵，不能靠换参数绕过 | capabilities.ts |
 | TIMEOUT/OUTCOME_UNKNOWN | 先查询状态，不重发可能已执行的写操作；增加超时前确认设备授权与连接 | server.ts、client.ts |
 | 启动超时 | --app 必须是可执行文件；开发 Electron 需 --app-arg 入口；核对资源构建 | cli/start.ts；automation-cli |
-| Windows ACL 失败 | 服务不会降级为开放权限；保存错误码和系统版本，待 Windows 专项复核 | discovery.ts；Windows 验收 pending |
+| Windows ACL 失败 | 核对 profile 所在卷是否支持 Windows ACL，并用当前用户有权管理的目录重试。记录错误码和系统版本 | discovery.ts 与 automation-server 回归 |
 
 当前测试与构建命令：`node --test test/automation-*.test.cjs`、`npm run build:cli`、`npm run build:main`、`npm test`、`npm run lint`。全仓 TypeScript 目前存在继承诊断；不能将 Vite 成功当作严格类型检查全部通过。
 

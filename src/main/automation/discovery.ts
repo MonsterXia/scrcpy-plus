@@ -13,10 +13,19 @@ export async function secureDirectory(directory: string) {
   const stat = await fs.lstat(directory)
   if (!stat.isDirectory() || stat.isSymbolicLink() || (process.getuid && stat.uid !== process.getuid())) throw new AutomationFault('UNAUTHORIZED', 'Unsafe automation directory')
   if (process.platform === 'win32') {
-    // A new ACL, rather than inherited defaults, avoids granting other local users
-    // access to the bearer token on profiles located outside AppData.
-    const script = `$id=[System.Security.Principal.WindowsIdentity]::GetCurrent().User; $acl=New-Object System.Security.AccessControl.DirectorySecurity; $acl.SetOwner($id); $acl.SetAccessRuleProtection($true,$false); $rule=New-Object System.Security.AccessControl.FileSystemAccessRule($id,'FullControl','ContainerInherit,ObjectInherit','None','Allow'); $acl.AddAccessRule($rule); Set-Acl -LiteralPath $env:SCRCPY_AUTOMATION_ACL_PATH -AclObject $acl -ErrorAction Stop`
-    try { await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, SCRCPY_AUTOMATION_ACL_PATH: directory }, timeout: 10000, windowsHide: true }) }
+    // Restrict the directory and new children to the current user. Calling .NET
+    // directly keeps Windows PowerShell independent of inherited module paths.
+    const script = `
+      $ErrorActionPreference = 'Stop'
+      $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+      $acl = [System.Security.AccessControl.DirectorySecurity]::new()
+      $acl.SetOwner($sid)
+      $acl.SetAccessRuleProtection($true, $false)
+      $rule = [System.Security.AccessControl.FileSystemAccessRule]::new($sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+      $acl.AddAccessRule($rule)
+      [System.IO.Directory]::SetAccessControl($env:SCRCPY_AUTOMATION_ACL_PATH, $acl)
+    `
+    try { await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, SCRCPY_AUTOMATION_ACL_PATH: path.resolve(directory) }, timeout: 10000, windowsHide: true }) }
     catch { throw new AutomationFault('UNAUTHORIZED', 'Could not restrict automation directory permissions') }
   } else await fs.chmod(directory, 0o700)
 }
