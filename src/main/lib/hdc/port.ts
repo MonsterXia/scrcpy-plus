@@ -1,107 +1,85 @@
-import { Client } from 'hdckit'
+// SPDX-License-Identifier: MIT
+import type { Client } from 'hdckit'
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
-import map from 'licia/map'
 import { handleEvent } from 'share/main/lib/util'
 
-let client: Client
+type Direction = 'Forward' | 'Reverse'
+type Mapping = { local: string; remote: string }
 
-export const listForwards = async function (connectKey: string, context?: DeviceOperationContext) {
-  if (context) return readMappings(await portHost(connectKey,['fport','ls'],context),connectKey,false)
-  const target = await client.getTarget(connectKey)
-  const forwards = await target.listForwards()
-  return map(forwards, (forward) => {
-    return {
-      local: forward.local,
-      remote: forward.remote,
-    }
-  })
-}
+let desktopClient: Client
 
-export const forward = async function (connectKey: string, local: string, remote: string, context?: DeviceOperationContext) {
-  if (context) {
-    const output = await portHost(connectKey,['fport',local,remote],context)
-    if (!/\bOK\b/i.test(output)) throw new Error('Port operation success was not confirmed')
-    return
-  }
-  const target = await client.getTarget(connectKey)
-  await target.forward(local, remote)
-}
-
-export const removeForward = async function (
-  connectKey: string,
-  local: string,
-  remote: string,
-  context?: DeviceOperationContext
-) {
-  if (context) {
-    const output = await portHost(connectKey,['fport','rm',local,remote],context)
-    if (!/\bsuccess\b/i.test(output)) throw new Error('Port operation success was not confirmed')
-    return
-  }
-  const target = await client.getTarget(connectKey)
-  await target.removeForward(local, remote)
-}
-
-export const listReverses = async function (connectKey: string, context?: DeviceOperationContext) {
-  if (context) return readMappings(await portHost(connectKey,['fport','ls'],context),connectKey,true)
-  const target = await client.getTarget(connectKey)
-  const reverses = await target.listReverses()
-  return map(reverses, (reverse) => {
-    return {
-      local: reverse.local,
-      remote: reverse.remote,
-    }
-  })
-}
-
-export const reverse = async function (connectKey: string, remote: string, local: string, context?: DeviceOperationContext) {
-  if (context) {
-    const output = await portHost(connectKey,['rport',remote,local],context)
-    if (!/\bOK\b/i.test(output)) throw new Error('Port operation success was not confirmed')
-    return
-  }
-  const target = await client.getTarget(connectKey)
-  await target.reverse(remote, local)
-}
-
-export const removeReverse = async function (
-  connectKey: string,
-  remote: string,
-  local: string,
-  context?: DeviceOperationContext
-) {
-  if (context) {
-    const output = await portHost(connectKey,['fport','rm',remote,local],context)
-    if (!/\bsuccess\b/i.test(output)) throw new Error('Port operation success was not confirmed')
-    return
-  }
-  const target = await client.getTarget(connectKey)
-  await target.removeReverse(remote, local)
-}
-
-function portHost(key: string,args: string[],context: DeviceOperationContext) {
-  if (context.deviceKey !== key || !context.host) throw new Error('Device context mismatch')
+function request(key: string, context: DeviceOperationContext, args: string[]) {
+  if (context.deviceKey !== key || typeof context.host !== 'function') throw Error('Device context mismatch')
   return context.host(args)
 }
-function readMappings(output: string,key: string,reverse: boolean) {
-  if (output.trim() === '[Empty]') return []
-  const mappings: {local:string;remote:string}[]=[]
-  for (const line of output.split('\n').filter(line=>line.trim())) {
-    const parts=line.trim().split(/\s+/)
-    if (parts.length!==4 || !/^\[(Forward|Reverse)\]$/.test(parts[3])) throw new Error('Invalid port listing')
-    if (parts[0]!==key || parts[3] !== (reverse?'[Reverse]':'[Forward]')) continue
-    mappings.push({local:parts[reverse?2:1],remote:parts[reverse?1:2]})
+
+async function inventory(key: string, direction: Direction, context?: DeviceOperationContext): Promise<Mapping[]> {
+  if (!context) {
+    const target = desktopClient.getTarget(key)
+    const rows = await (direction === 'Forward' ? target.listForwards() : target.listReverses())
+    return rows.map(({ local, remote }) => ({ local, remote }))
+  }
+  const listing = (await request(key, context, ['fport', 'ls'])).trim()
+  if (!listing || listing === '[Empty]') return []
+
+  const mappings: Mapping[] = []
+  for (const line of listing.split(/\r?\n/)) {
+    if (!line.trim()) continue
+    const match = /^(\S+)\s+(\S+)\s+(\S+)\s+\[(Forward|Reverse)\]$/.exec(line.trim())
+    if (!match) throw Error('Invalid port listing')
+    const [, device, source, destination, kind] = match
+    if (device === key && kind === direction) {
+      mappings.push(kind === 'Forward' ? { local: source, remote: destination } : { remote: source, local: destination })
+    }
   }
   return mappings
 }
 
-export function init(c: Client) {
-  client = c
+export function listForwards(key: string, context?: DeviceOperationContext) {
+  return inventory(key, 'Forward', context)
+}
 
-  handleEvent('listForwards', listForwards)
-  handleEvent('listReverses', listReverses)
-  handleEvent('forward', forward)
-  handleEvent('reverse', reverse)
-  handleEvent('removeForward', removeForward)
-  handleEvent('removeReverse', removeReverse)
+export function listReverses(key: string, context?: DeviceOperationContext) {
+  return inventory(key, 'Reverse', context)
+}
+
+type Mutation = 'forward' | 'reverse' | 'removeForward' | 'removeReverse'
+
+async function change(action: Mutation, key: string, source: string, destination: string, context?: DeviceOperationContext) {
+  if (!context) {
+    await desktopClient.getTarget(key)[action](source, destination)
+    return
+  }
+  const remove = action === 'removeForward' || action === 'removeReverse'
+  const args = remove ? ['fport', 'rm'] : [action === 'forward' ? 'fport' : 'rport']
+  const response = await request(key, context, [...args, source, destination])
+  if (!(remove ? /\bsuccess\b/i : /\bOK\b/).test(response) || /^\s*\[Fail\]/im.test(response)) {
+    throw Error('Port operation success was not confirmed')
+  }
+}
+
+export function forward(key: string, local: string, remote: string, context?: DeviceOperationContext) {
+  return change('forward', key, local, remote, context)
+}
+
+export function reverse(key: string, remote: string, local: string, context?: DeviceOperationContext) {
+  return change('reverse', key, remote, local, context)
+}
+
+export function removeForward(key: string, local: string, remote: string, context?: DeviceOperationContext) {
+  return change('removeForward', key, local, remote, context)
+}
+
+export function removeReverse(key: string, remote: string, local: string, context?: DeviceOperationContext) {
+  return change('removeReverse', key, remote, local, context)
+}
+
+export function init(client: Client) {
+  desktopClient = client
+  for (const [channel, list] of Object.entries({ listForwards, listReverses })) {
+    handleEvent(channel, (key: string) => list(key))
+  }
+  for (const [channel, mutate] of Object.entries({ forward, reverse, removeForward, removeReverse })) {
+    handleEvent(channel, (key: string, source: string, destination: string) => mutate(key, source, destination))
+  }
 }
