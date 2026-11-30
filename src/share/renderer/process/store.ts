@@ -1,85 +1,102 @@
+// SPDX-License-Identifier: MIT
+import { action, computed, makeObservable, observable, runInAction } from 'mobx'
+import type { IProcess } from '../../common/types'
+import fileSize from 'licia/fileSize'
 import BaseStore from '../store/BaseStore'
-import { IProcess } from '../../common/types'
-import { action, makeObservable, observable, runInAction } from 'mobx'
 
-class Store extends BaseStore {
+
+export function formatMemory(bytes: number) {
+  return fileSize(bytes) + 'B'
+}
+
+class ProcessStore extends BaseStore {
   processes: IProcess[] = []
   process: IProcess | null = null
   filter = ''
   error = false
   loading = false
-  private generation = 0
-  private request = 0
-  private running = false
-  private timer: ReturnType<typeof setTimeout> | null = null
+  private session = 0
+  private active = false
+  private pending?: Promise<void>
+  private timer?: ReturnType<typeof setTimeout>
+
   constructor() {
     super()
     makeObservable(this, {
-      processes: observable,
-      process: observable,
-      filter: observable,
-      error: observable,
-      loading: observable,
-      setFilter: action,
-      select: action,
+      processes: observable.ref, process: observable.ref, filter: observable,
+      error: observable, loading: observable, visible: computed,
+      select: action, setFilter: action, stop: action, refresh: action,
     })
   }
-  select(process: IProcess | null) {
-    this.process = process
+
+  get visible() {
+    const query = this.filter.trim().toLowerCase()
+    if (!query) return this.processes
+    return this.processes.filter(row => [row.name, row.type, String(row.pid),
+      row.cpu.toFixed(1), formatMemory(row.memory * 1024)]
+      .some(field => field.toLowerCase().includes(query)))
   }
-  setFilter(filter: string) {
-    this.filter = filter
+
+  select(row: IProcess | number | null) {
+    this.process = this.visible.find(entry => typeof row === 'number' ? entry.pid === row : entry === row) ?? null
   }
+
+  setFilter(value: string) {
+    this.filter = value
+    if (this.process) this.select(this.process)
+  }
+
   start() {
-    this.stop()
-    this.running = true
-    const generation = this.generation
-    const poll = async () => {
-      this.timer = null
-      await this.refresh()
-      if (this.running && this.generation === generation)
-        this.timer = setTimeout(poll, 2000)
+    if (!this.active) {
+      this.active = true
+      void this.refresh()
     }
-    void poll()
-    return () => {
-      if (this.generation === generation) this.stop()
-    }
+    const session = this.session
+    return () => { if (this.session === session) this.stop() }
   }
+
   stop() {
-    this.running = false
-    this.generation++
-    if (this.timer) clearTimeout(this.timer)
-    this.timer = null
+    this.active = false
+    this.session++
+    clearTimeout(this.timer)
+    this.pending = undefined
+    this.loading = false
+    this.process = null
+    this.processes = []
+    this.error = false
   }
-  async refresh() {
-    if (!this.running) return
-    const generation = this.generation,
-      request = ++this.request
-    const current = () =>
-      this.running && this.generation === generation && this.request === request
-    runInAction(() => {
-      this.loading = true
+
+  refresh() {
+    if (!this.active) return Promise.resolve()
+    if (this.pending) return this.pending
+    clearTimeout(this.timer)
+    const session = this.session
+    this.loading = true
+    this.pending = this.read(session).finally(() => {
+      if (this.session !== session) return
+      runInAction(() => { this.loading = false })
+      this.pending = undefined
+      this.timer = setTimeout(() => { void this.refresh() }, 2000)
     })
+    return this.pending
+  }
+
+  private async read(session: number) {
     try {
-      const processes = await main.getProcessData()
-      if (!current()) return
-      runInAction(() => {
-        this.processes = processes
-        this.process =
-          processes.find((process) => process.pid === this.process?.pid) || null
+      const rows = await main.getProcessData()
+      if (this.session === session) runInAction(() => {
+        this.processes = rows
+        const previous = this.process
+        if (previous) this.process = this.visible.find(row => row.pid === previous.pid &&
+          row.creationTime === previous.creationTime && row.type === previous.type && row.managed === previous.managed) ?? null
         this.error = false
       })
     } catch {
-      if (current())
-        runInAction(() => {
-          this.error = true
-        })
-    } finally {
-      if (current())
-        runInAction(() => {
-          this.loading = false
-        })
+      if (this.session === session) runInAction(() => {
+        this.error = true
+      })
     }
   }
 }
-export default new Store()
+
+export default new ProcessStore()

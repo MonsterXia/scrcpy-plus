@@ -1,131 +1,94 @@
+// SPDX-License-Identifier: MIT
+import LunaDataGrid from 'luna-data-grid/react'
+import type { DataGridNode } from 'luna-data-grid'
 import { computed } from 'mobx'
 import { observer } from 'mobx-react-lite'
-import LunaDataGrid from 'luna-data-grid/react'
-import DataGrid from 'luna-data-grid'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { t } from '../../../common/i18n'
-import store from '../store'
-import Style from './ProcessManager.module.scss'
-import { useEffect, useRef } from 'react'
-import { useResizeSensor } from '../../lib/hooks'
-import map from 'licia/map'
-import fileSize from 'licia/fileSize'
+import store, { formatMemory } from '../store'
+import style from './ProcessManager.module.scss'
+
+const numeric = (left: string, right: string) => parseFloat(left) - parseFloat(right)
+const columns = computed(() => [
+  { id: 'name', title: t('processName'), sortable: true, weight: 4 },
+  { id: 'type', title: t('type'), sortable: true, weight: 2 },
+  { id: 'memory', title: t('memory'), sortable: true, weight: 2, comparator: numeric },
+  { id: 'cpu', title: '% CPU', sortable: true, comparator: numeric },
+  { id: 'pid', title: 'PID', sortable: true, comparator: numeric },
+])
+type RowElement = HTMLTableRowElement & { dataGridNode?: DataGridNode }
+
+function navigate(event: KeyboardEvent<HTMLDivElement>) {
+  const element = event.target as HTMLElement
+  const cell = element.closest<HTMLElement>('th[data-id], [data-process-pid]')
+  if (!cell) return
+  if (event.key === ' ' || event.key === 'Enter') {
+    event.preventDefault()
+    cell.click()
+    return
+  }
+  if (!cell.hasAttribute('data-process-pid') || !['ArrowUp', 'ArrowDown'].includes(event.key)) return
+  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-process-pid]')]
+  const next = rows[rows.indexOf(cell) + (event.key === 'ArrowDown' ? 1 : -1)]
+  event.preventDefault()
+  if (next) {
+    next.focus()
+    next.click()
+    next.scrollIntoView({ block: 'nearest' })
+  }
+}
 
 export default observer(function ProcessManager() {
-  const dataGridRef = useRef<DataGrid>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
-
-  useResizeSensor(containerRef, () => dataGridRef.current?.fit())
-
+  const host = useRef<HTMLDivElement>(null)
+  const [height, setHeight] = useState(160)
   useEffect(() => {
-    const surface = containerRef.current
-    if (!surface) return
-    const enhance = () => {
-      surface.querySelector('.luna-data-grid')?.setAttribute('tabindex', '-1')
-      surface
-        .querySelectorAll<HTMLElement>('.luna-data-grid-node')
-        .forEach((row) => {
-          const process = (row as any).dataGridNode?.data
-          if (!process) return
+    const surface = host.current!
+    const annotate = () => {
+      for (const row of surface.querySelectorAll<RowElement>('.luna-data-grid-node')) {
+        const data = row.dataGridNode?.data
+        if (data) {
+          // Luna sorts the numeric byte count. Format the rendered cell without
+          // rounding its sort key, including two sizes with the same label.
+          const cell = row.cells[2]
+          const memory = formatMemory(Number(data.memory))
+          if (cell && cell.textContent !== memory) cell.textContent = memory
           row.tabIndex = 0
-          row.dataset.processPid = process.pid
-          row.setAttribute('aria-label', `${process.name}, PID ${process.pid}`)
-        })
+          row.dataset.processPid = String(data.pid)
+          row.setAttribute('aria-label', String(data.name) + ', PID ' + data.pid)
+        }
+      }
+      for (const header of surface.querySelectorAll<HTMLElement>('th[data-id]')) header.tabIndex = 0
     }
-    enhance()
-    const observer = new window.MutationObserver(enhance)
-    observer.observe(surface, { childList: true, subtree: true })
-    return () => observer.disconnect()
+    const layout = new ResizeObserver(() => setHeight(Math.max(48, surface.clientHeight)))
+    layout.observe(surface)
+    const content = new MutationObserver(annotate)
+    content.observe(surface, { subtree: true, childList: true })
+    annotate()
+    return () => { content.disconnect(); layout.disconnect() }
   }, [])
-
-  const processes = map(store.processes, (process) => {
-    return {
-      name: process.name,
-      pid: process.pid,
-      memory: fileSize(process.memory * 1024),
-      cpu: process.cpu.toFixed(1),
-      type: process.type,
-      webContentsId: process.webContentsId,
-    }
-  })
-
-  return (
-    <div
-      className={Style.container}
-      ref={containerRef}
-      onKeyDown={(event) => {
-        const row = (event.target as HTMLElement).closest<HTMLElement>(
-          '[data-process-pid]',
-        )
-        if (!row) return
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          row.click()
-        }
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          event.preventDefault()
-          const rows = Array.from(
-            containerRef.current?.querySelectorAll<HTMLElement>(
-              '[data-process-pid]',
-            ) || [],
-          )
-          const next =
-            rows[rows.indexOf(row) + (event.key === 'ArrowDown' ? 1 : -1)]
-          next?.focus()
-          next?.click()
-          next?.scrollIntoView?.({ block: 'nearest' })
-        }
-      }}
-    >
-      <LunaDataGrid
-        rowHeight={28}
-        className={Style.processes}
-        onSelect={(node) => store.select(node.data as any)}
-        onDeselect={() => store.select(null)}
-        filter={store.filter}
+  const visible = store.visible
+  const rows = useMemo(() => visible.map((row, index) => ({
+    key: row.managed === false ? 'extra-' + index + '-' + row.pid : row.pid + '-' + row.creationTime,
+    index: String(index),
+    name: row.name, type: row.type, memory: String(row.memory * 1024),
+    cpu: row.cpu.toFixed(1), pid: String(row.pid),
+  })), [visible])
+  return <>
+    {store.error && <div role="alert" className={style.status}>
+      {t('toolProcessLoadError')} <button type="button" onClick={() => void store.refresh()}>{t('retry')}</button>
+    </div>}
+    {!rows.length && <div role="status" className={style.status}>
+      {store.error ? t('toolProcessUnavailable') : store.loading ? t('toolLoading') : t('toolProcessEmpty')}
+    </div>}
+    <div className={style.grid} ref={host} role="region" aria-label={t('processManager')} aria-busy={store.loading} onKeyDown={navigate}>
+      <LunaDataGrid data={rows} uniqueId="key" selectable height={height} rowHeight={28}
+        headerContextMenu={false} theme={store.theme}
         columns={columns.get()}
-        theme={store.theme}
-        selectable={true}
-        data={processes}
-        uniqueId="pid"
-        onCreate={(dataGrid) => {
-          dataGridRef.current = dataGrid
-          dataGrid.fit()
+        onSelect={node => {
+          const selected = Array.isArray(node) ? node[0] : node
+          store.select(selected ? visible[Number(selected.data.index)] : null)
         }}
-      />
+        onDeselect={() => store.select(null)} />
     </div>
-  )
+  </>
 })
-
-const columns = computed(() => [
-  {
-    id: 'name',
-    title: t('processName'),
-    weight: 40,
-    sortable: true,
-  },
-  {
-    id: 'type',
-    title: t('type'),
-    weight: 15,
-    sortable: true,
-  },
-  {
-    id: 'memory',
-    title: t('memory'),
-    comparator: (a: string, b: string) => fileSize(a) - fileSize(b),
-    weight: 15,
-    sortable: true,
-  },
-  {
-    id: 'cpu',
-    title: '% CPU',
-    weight: 15,
-    sortable: true,
-  },
-  {
-    id: 'pid',
-    title: 'PID',
-    weight: 15,
-    sortable: true,
-  },
-])

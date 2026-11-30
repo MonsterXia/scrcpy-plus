@@ -1,18 +1,13 @@
-.container {
+// SPDX-License-Identifier: MIT
+.toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  input {
-    width: 170px;
-    flex: 1 1 140px;
-  }
+  gap: 6px;
+  input { flex: 1 1 100px; }
 }
-.total {
+.count {
   color: var(--workspace-secondary);
-  font-size: 12px;
+  padding-inline: 4px;
 }
-.error {
-  color: var(--workspace-danger);
-}
+.toolbar .stop, .error { color: var(--workspace-danger); }
