@@ -29,7 +29,7 @@ async function installDroppedApk(file: File) {
 function statusLabel(state: string, issue?: MirrorSession['connectionIssue'], wasConnected = false) {
   switch (state) {
     case 'authorizing': return t('plusAuthorizing')
-    case 'waiting': return t('plusAirplayHint')
+    case 'waiting': return t('plusConnectionWaiting')
     case 'running': return t('plusNativeConnected')
     case 'disconnected': return t('plusNativeDisconnected')
     case 'error': return t(issue === 'ios-wda-update' ? 'plusIosWdaUpdateRequired' : issue === 'ios-cleanup-unknown' ? 'plusIosCleanupUnknown' : issue === 'ios-wda' ? wasConnected ? 'plusIosWdaLost' : 'plusIosWdaRequired' : issue === 'usb-access' ? 'plusAndroidUsbAccessError' : 'plusNativeError')

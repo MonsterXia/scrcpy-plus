@@ -10,14 +10,23 @@ $pkg = Get-Content package.json -Raw | ConvertFrom-Json
 $installer = (Resolve-Path "release/$($pkg.version)/$($pkg.productName)-$($pkg.version)-win-x64.exe").Path
 $installDir = Join-Path $env:RUNNER_TEMP ('Scrcpy Harmony Installed ' + [guid]::NewGuid())
 $executable = Join-Path $installDir "$($pkg.productName).exe"
-$installerProcess = Start-Process -FilePath $installer -ArgumentList "/S /currentuser /D=$installDir" -WindowStyle Hidden -PassThru
-if (!$installerProcess.WaitForExit(120000)) {
-  Stop-Process -Id $installerProcess.Id -Force
-  throw 'NSIS installation timed out'
+function Install-AtTestPath([string]$package) {
+  $installerProcess = Start-Process -FilePath $package -ArgumentList "/S /currentuser /D=$installDir" -WindowStyle Hidden -PassThru
+  if (!$installerProcess.WaitForExit(120000)) {
+    Stop-Process -Id $installerProcess.Id -Force
+    throw 'NSIS installation timed out'
+  }
+  if ($installerProcess.ExitCode -ne 0) {
+    throw "NSIS installation failed: $($installerProcess.ExitCode)"
+  }
 }
-if ($installerProcess.ExitCode -ne 0) {
-  throw "NSIS installation failed: $($installerProcess.ExitCode)"
+if ($env:SCRCPY_PLUS_UPGRADE_BASELINE) {
+  Install-AtTestPath $env:SCRCPY_PLUS_UPGRADE_BASELINE
+  if (!(Test-Path -LiteralPath (Join-Path $installDir 'resources/airplay/plus_airplay.node') -PathType Leaf)) {
+    throw 'Verified dev.5 receiver missing before upgrade'
+  }
 }
+Install-AtTestPath $installer
 if (!(Test-Path -LiteralPath $executable -PathType Leaf)) {
   throw "Installed executable is missing: $executable"
 }

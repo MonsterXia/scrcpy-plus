@@ -14,10 +14,7 @@ export async function vendorNotices(root) {
     sections.push(`${source.path}\n${source.repository}\nSource commit: ${source.commit}\n${source.license}`)
   }
   const sourceNotices = [
-    'vendor/scrcpy-server/LICENSE', 'vendor/airplay/uxplay/LICENSE',
-    'vendor/airplay/uxplay/lib/playfair/LICENSE.md', 'vendor/airplay/uxplay/lib/llhttp/LICENSE-MIT',
-    'vendor/airplay/libplist/COPYING', 'vendor/airplay/libplist/COPYING.LESSER',
-    'native/airplay/OPENSSL-LICENSE.txt', 'node_modules/node-addon-api/LICENSE.md',
+    'vendor/scrcpy-server/LICENSE', 'node_modules/node-addon-api/LICENSE.md',
     'node_modules/usb/LICENSE', 'node_modules/usb/libusb/COPYING', 'node_modules/ws/LICENSE',
   ]
   const tango = path.join(root, 'vendor/tango/SOURCE.json')
