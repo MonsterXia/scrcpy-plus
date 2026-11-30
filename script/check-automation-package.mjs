@@ -30,7 +30,9 @@ try {
   const reference = await fs.readFile(path.join(skill, 'references', 'commands.md'), 'utf8')
   for (const name of Object.keys(schema.data.operations))
     assert.ok(reference.includes('`' + name.replace('.', ' ') + '`'), `Missing agent reference for ${name}`)
-  assert.match(await fs.readFile(path.join(base,'THIRD_PARTY_LICENSES.txt'),'utf8'),/zod/)
+  for (const file of ['index.cjs', 'mcp.cjs', 'LICENSE', 'THIRD_PARTY_LICENSES.txt']) {
+    assert.deepEqual(await fs.readFile(path.join(base, file)), await fs.readFile(path.join('dist/cli', file)))
+  }
   const client=new Client({name:'installed-package-check',version:'1'},{versionNegotiation:{mode:{pin:'2026-07-28'}}})
   const transport=new StdioClientTransport({command:process.execPath,args:[path.join(base,'mcp.cjs'),'--profile',profile],cwd:directory,stderr:'pipe'})
   let errors='';transport.stderr?.on('data',chunk=>errors+=chunk)

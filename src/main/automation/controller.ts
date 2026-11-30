@@ -91,8 +91,8 @@ export class AutomationController {
     if (!device) throw new AutomationFault(found.errors.length ? 'UNAVAILABLE' : 'NOT_FOUND', 'Device not found')
     if (device.state === 'offline' || (device.platform === 'harmony' && device.state !== 'ready') ||
       (device.platform === 'android' && device.state && device.state !== 'ready')) throw new AutomationFault('UNAVAILABLE', 'Device is not ready or needs authorization')
-    const target = device.platform === 'ios' && device.transport !== 'usb' ? { ...device, key: 'ios:airplay-receiver', name: 'AirPlay', connectionId: undefined, transport: 'receiver' as const } : device
-    return this.sessions.start(target, context, () => this.options.open(target, false))
+    if (device.platform === 'ios' && device.transport !== 'usb') throw new AutomationFault('UNSUPPORTED', 'iOS requires USB')
+    return this.sessions.start(device, context, () => this.options.open(device, false))
   }
   private source(id: string) {
     const info = this.sessions.get(id), source = this.sources.get(id)
@@ -117,7 +117,6 @@ export class AutomationController {
   }
   async input(id: string, action: InputAction, frameId: string | undefined, context: AutomationContext) {
     const info = this.sessions.requireLease(id, context.clientId)
-    if (info.platform === 'ios' && info.deviceKey === 'ios:airplay-receiver') throw new AutomationFault('UNSUPPORTED', 'iOS reception is view-only')
     const source = this.source(id)
     if (info.state !== 'running') throw new AutomationFault('UNAVAILABLE', 'Session has not presented a frame')
     return this.queue.automatic(info.deviceKey, context, async current => {

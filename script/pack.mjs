@@ -37,7 +37,7 @@ const config = {
   extraResources: {
     from: 'resources',
     to: './',
-    filter: ['**/*'],
+    filter: ['**/*', '!airplay', '!airplay/**', '!**/plus_airplay.node'],
   },
   artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
   nsis: {

@@ -6,7 +6,6 @@ import store from '../../store'
 import Style from './Devices.module.scss'
 import DeviceIcon from './DeviceIcon'
 
-const receiverKey = 'ios:airplay-receiver'
 const retryable = (session: MirrorSession) => ['error', 'disconnected'].includes(session.state)
 const ready = (device: ITarget) => device.transport !== 'receiver' && device.state === 'ready'
 const platformName = (platform?: string) => platform === 'android' ? 'Android' : platform === 'ios' ? 'iOS' : 'HarmonyOS'
@@ -44,8 +43,6 @@ export default observer(function Devices() {
   const selectable = available.filter(ready).map(device => device.key)
   const selection = selected.filter(key => selectable.includes(key))
   const selectionScope = JSON.stringify(selectable)
-  const receiver = sessions.find(session => session.deviceKey === receiverKey)
-  const deviceSessions = sessions.filter(session => session.deviceKey !== receiverKey)
 
   useEffect(() => {
     alive.current = true
@@ -104,7 +101,7 @@ export default observer(function Devices() {
         const existing = current.find(session => session.deviceKey === key)
         if (existing && !retryable(existing)) { succeeded.push(key); return }
         const device = store.targets.find(device => device.key === key)
-        if (!device || (key !== receiverKey && !ready(device))) { failed.push(key); return }
+        if (!device || !ready(device)) { failed.push(key); return }
         try { await main.showScreencast(key); succeeded.push(key) }
         catch { failed.push(key) }
       }))
@@ -163,7 +160,7 @@ export default observer(function Devices() {
     </section>
     <section aria-labelledby="mirror-sessions-heading" className={Style.section}>
       <div className={Style.sectionHeading}>
-        <h2 id="mirror-sessions-heading">{t('plusSessions')}<span className={Style.count}>{deviceSessions.length}</span></h2>
+        <h2 id="mirror-sessions-heading">{t('plusSessions')}<span className={Style.count}>{sessions.length}</span></h2>
         <div className={Style.layoutControls}><span>{t('plusLayoutScope', { count: sessions.length })}</span>
           <div className={Style.segmented} role="group" aria-label={t('plusLayoutMode')}>
             {(['independent', 'merged'] as const).map(value => <button type="button" key={value} data-layout={value}
@@ -173,8 +170,8 @@ export default observer(function Devices() {
           </div>
         </div>
       </div>
-      {!deviceSessions.length && <p className={Style.empty}>{t('plusNoSessions')}</p>}
-      {deviceSessions.map(session => <div className={Style.sessionRow} key={session.id} data-session-row={session.deviceKey}>
+      {!sessions.length && <p className={Style.empty}>{t('plusNoSessions')}</p>}
+      {sessions.map(session => <div className={Style.sessionRow} key={session.id} data-session-row={session.deviceKey}>
         <DeviceIcon device={session} />
         <div className={Style.identity}><strong>{session.name}</strong><small>{platformName(session.platform)}</small>
           {failures.includes(session.deviceKey) && <small className={Style.error} role="alert">{t('plusDeviceStartFailed')}</small>}
@@ -186,18 +183,6 @@ export default observer(function Devices() {
           <button type="button" data-action="stop" className={Style.quiet} disabled={!!busy || session.state === 'stopping'} onClick={() => void stop(session.id)}>{t('stop')}</button>
         </div>
       </div>)}
-    </section>
-    <section className={Style.receiver} aria-labelledby="airplay-heading">
-      <span className={Style.receiverIcon} aria-hidden="true"><span className="icon-screencast" /></span>
-      <div className={Style.receiverTitle}><h2 id="airplay-heading">{t('plusIosWireless')}</h2>{receiver && <small className={Style.status}>{sessionStatus(receiver.state)}</small>}</div>
-      <div className={Style.receiverHint}><p>{t('plusAirplayHint')}</p>{failures.includes(receiverKey) && <small className={Style.error} role="alert">{t('plusDeviceStartFailed')}</small>}</div>
-      <div className={Style.rowActions}>
-        {(!receiver || retryable(receiver)) && <button type="button" data-action="start-receiver" disabled={!!busy} onClick={() => void start([receiverKey])}>{t(receiver ? 'plusRetry' : 'plusStartReceiver')}</button>}
-        {receiver && <>
-          <button type="button" data-action="focus-receiver" disabled={!!busy || receiver.state === 'stopping'} onClick={() => void focus(receiverKey)}>{t('plusOpenWindow')}</button>
-          <button type="button" className={Style.quiet} disabled={!!busy || receiver.state === 'stopping'} onClick={() => void stop(receiver.id)}>{t('stop')}</button>
-        </>}
-      </div>
     </section>
   </div>
 })

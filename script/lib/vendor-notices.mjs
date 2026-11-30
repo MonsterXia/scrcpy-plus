@@ -4,8 +4,9 @@ import path from 'node:path'
 export async function vendorNotices(root) {
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'vendor/manifest.json'), 'utf8'))
   const sections = ['Scrcpy Harmony — third-party source notices\n\nLocal modifications do not replace upstream authorship or licenses.']
-  sections.push('Scrcpy Plus shared Electron preload, locale, logging, platform and appearance preferences\n' +
+  sections.push('Scrcpy Plus shared Electron preload, window manager, locale, logging, platform and appearance preferences\n' +
     'Scrcpy Plus desktop application menu (src/main/lib/menu.ts)\n' +
+    'Scrcpy Plus desktop startup and shutdown wiring (src/main/index.ts)\n' +
     'Scrcpy Plus HarmonyOS process list (src/main/lib/hdc/processList.ts)\n' +
     await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'))
   sections.push('custom-electron-titlebar\n' +
@@ -18,10 +19,7 @@ export async function vendorNotices(root) {
     sections.push(`${source.path}\n${source.repository}\nSource commit: ${source.commit}\n${source.license}`)
   }
   const sourceNotices = [
-    'vendor/scrcpy-server/LICENSE', 'vendor/airplay/uxplay/LICENSE',
-    'vendor/airplay/uxplay/lib/playfair/LICENSE.md', 'vendor/airplay/uxplay/lib/llhttp/LICENSE-MIT',
-    'vendor/airplay/libplist/COPYING', 'vendor/airplay/libplist/COPYING.LESSER',
-    'native/airplay/OPENSSL-LICENSE.txt', 'node_modules/node-addon-api/LICENSE.md',
+    'vendor/scrcpy-server/LICENSE', 'node_modules/node-addon-api/LICENSE.md',
     'node_modules/usb/LICENSE', 'node_modules/usb/libusb/COPYING', 'node_modules/ws/LICENSE',
   ]
   const tango = path.join(root, 'vendor/tango/SOURCE.json')
