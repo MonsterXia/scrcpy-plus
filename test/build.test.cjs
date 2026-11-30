@@ -5,7 +5,10 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
-const dialogPackages = ['react', 'react-dom', 'scheduler', 'mobx', 'mobx-react-lite', 'use-sync-external-store']
+const rendererPackages = [
+  'react', 'react-dom', 'scheduler', 'mobx', 'mobx-react-lite', 'use-sync-external-store',
+  '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-webgl', '@xterm/addon-canvas',
+]
 
 function fixture(t) {
   // Child process.cwd() resolves symlinks such as macOS /var -> /private/var.
@@ -20,7 +23,8 @@ function fixture(t) {
   const licenseFixtures = [
     'LICENSES/MIT.txt',
     'node_modules/custom-electron-titlebar/LICENSE',
-    ...dialogPackages.map(name => `node_modules/${name}/LICENSE`),
+    'node_modules/@xterm/xterm/css/xterm.css',
+    ...rendererPackages.map(name => `node_modules/${name}/LICENSE`),
   ]
   for (const file of [...licenseFixtures, manifestPath, ...Object.keys(iconManifest)]) {
     const destination = path.join(root, file)
@@ -112,7 +116,13 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   const notices = fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8')
   assert.ok(notices.includes('src/main/lib/menu.ts'))
   assert.ok(notices.includes('src/share/renderer/dialog/'))
-  for (const name of dialogPackages) {
+  assert.ok(notices.includes('src/share/main/window/terminal.ts'))
+  assert.ok(notices.includes('src/share/renderer/terminal/'))
+  const css = fs.readFileSync(path.join(f.root, 'node_modules/@xterm/xterm/css/xterm.css'), 'utf8')
+  const originalNotice = css.slice(0, css.indexOf('*/') + 2)
+  assert.ok(originalNotice.includes('Fabrice Bellard'))
+  assert.ok(notices.includes(originalNotice))
+  for (const name of rendererPackages) {
     const license = fs.readFileSync(path.join(f.root, 'node_modules', name, 'LICENSE'), 'utf8')
     assert.ok(notices.includes(name + '\n' + license), name)
   }
