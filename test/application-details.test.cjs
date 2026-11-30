@@ -14,11 +14,10 @@ async function fixture(t, options = {}) {
     versionName: '1.0', apiTargetVersion: 20, vendor: 'Vendor', installTime: 0, releaseType: 'Release', mainAbility: 'EntryAbility', ...options.info }
   const Details = load('src/renderer/main/components/application/BundleInfoModal.tsx', {
     'common/util': { t: key => key },
-    'licia/copy': () => {},
+    'licia/copy': options.copy || (() => {}),
     'share/renderer/lib/util': { notify() {} },
     '../../../assets/default-icon.png': 'default.png',
     'luna-modal/react': ({children}) => React.createElement('div', null, children),
-    '../common/Copyable': { Copyable: ({ children }) => React.createElement('span', null, children) },
   }).default
   let closes = 0
   function Harness() {
@@ -55,4 +54,13 @@ test('Android details use activity terminology and hide unsupported cache mainte
   assert.ok(!labels.includes('mainAbility'))
   assert.ok(!labels.includes('releaseType'))
   assert.ok(!labels.includes('cleanCache'))
+})
+
+test('application details copy the displayed field value with its native button', async t => {
+  const copied = []
+  const { host } = await fixture(t, { info: { vendor: 'Example & Tools' }, copy: value => copied.push(value) })
+  const button = [...host.querySelectorAll('dd button')].find(el => el.textContent === 'Example & Tools')
+  assert.ok(button)
+  await act(async () => button.click())
+  assert.deepEqual(copied, ['Example & Tools'])
 })
