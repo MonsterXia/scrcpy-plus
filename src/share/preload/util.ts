@@ -1,20 +1,16 @@
-/* eslint-disable */
+// SPDX-License-Identifier: MIT
 import { ipcRenderer } from 'electron'
 
-export function invoke<T extends Function>(channel) {
-  return function (...args: any[]) {
-    return ipcRenderer.invoke(channel, ...args)
-  } as Promisify<T>
+// Promise-returning handlers can have overloads or a generic result tied to their input.
+type Request<Handler> = Handler extends (...args: any[]) => Promise<any>
+  ? Handler
+  : Handler extends (...args: infer Args) => infer Result
+    ? (...args: Args) => Promise<Result>
+    : never
+
+/** Bind one main-process channel while keeping its parameter and result types. */
+export function invoke<Handler extends (...args: any[]) => any = (...args: any[]) => void>(
+  channel: string,
+): Request<Handler> {
+  return ((...args: any[]) => ipcRenderer.invoke(channel, ...args)) as Request<Handler>
 }
-
-type Parameters<F extends Function> = F extends (...args: infer L) => any
-  ? L
-  : never
-
-type Return<F extends Function> = F extends (...args: any[]) => infer R
-  ? R
-  : never
-
-type Promisify<F extends Function> = Return<F> extends Promise<any>
-  ? F
-  : (...args: Parameters<F>) => Promise<Return<F>>
