@@ -32,15 +32,16 @@ export function reserveIosWorkspaceMutation(key: string) {
 
 export async function runIosWorkspace<R extends IosWorkspaceRequest>(
   device: () => string, request: R & { path?: string }, signal: AbortSignal,
-  onRow: (row: IosWorkspaceRows[R['op']]) => void, onDispatch?: () => void,
+  onRow: (row: IosWorkspaceRows[R['op']]) => void,
+  hooks: { onDispatch?: () => void; onLogReady?: () => void } = {},
 ) {
   signal.throwIfAborted()
   const executable = await waitForSetup(getIosHelper().deviceExecutable(), signal)
   signal.throwIfAborted()
   const udid = device()
   const staging = request.op === 'install' ? iosStagingRoot() : undefined
-  onDispatch?.()
-  await runIosHelper(executable, udid, request, signal, row => onRow(row as IosWorkspaceRows[R['op']]), staging)
+  hooks.onDispatch?.()
+  await runIosHelper(executable, udid, request, signal, row => onRow(row as IosWorkspaceRows[R['op']]), staging, hooks.onLogReady)
 }
 
 export function iosBundleId(value: unknown): string {

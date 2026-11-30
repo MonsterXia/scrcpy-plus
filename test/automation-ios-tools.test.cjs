@@ -25,7 +25,7 @@ function fixture({ helper = async () => {}, executable = async () => 'verified',
     } },
   }
   const shared = load('src/main/lib/devices/ios-workspace-operations.ts', mocks)
-  const { iosTools } = load('src/main/automation/adapters/iosTools.ts', {
+  const iosModule = load('src/main/automation/adapters/iosTools.ts', {
     '../../lib/devices/ios-workspace-operations': shared,
     '../../lib/devices/ios-usbmux': { getIosOverview: async (selected, signal) => {
       assert.equal(selected, target)
@@ -43,13 +43,15 @@ function fixture({ helper = async () => {}, executable = async () => 'verified',
     } },
     '../../window/nativeMirror': { nativeMirrors: { iosWorkspaceSnapshot: snapshot } },
   })
+  const lifecycle = iosModule.createIosTools()
+  const iosTools = lifecycle.tools
   const { initIosWorkspace } = load('src/main/lib/devices/ios-workspace.ts', {
     ...mocks, './ios-workspace-operations': shared, 'share/common/util': { isDev: () => true }, 'share/main/lib/util': {},
   })
   const sender = Object.assign(new EventEmitter(), { mainFrame: { url: 'http://localhost:8080/' } })
   initIosWorkspace(sender, () => target)
   return {
-    requests, iosTools,
+    requests, iosTools, lifecycle,
     gui: (request, id = 'gui') => handlers.get('ios:workspace')({ sender, senderFrame: sender.mainFrame }, target.key, request, id),
     call: (name, params = {}, abort = new AbortController(), deadline = 5000, selected = target) =>
       iosTools[name]({ device: target.key, ...params }, { clientId: 'test', signal: abort.signal, deadline: Date.now() + deadline }, selected),
@@ -169,7 +171,8 @@ test('stop rechecks a user PID + bundle and no write is replayed after disconnec
 
 test('bounded logs stop the helper on duration, byte cap, cancellation and deadline', async () => {
   let output, ready
-  const f = fixture({ helper: async (_req, signal, row) => {
+  const f = fixture({ helper: async (_req, signal, row, _root, logReady) => {
+    logReady()
     if (output) row({ pid: 17, timestamp: 'now', level: 'info', process: 'demo', message: 'available' })
     ready?.resolve()
     signal.throwIfAborted()
@@ -191,6 +194,54 @@ test('bounded logs stop the helper on duration, byte cap, cancellation and deadl
   await assert.rejects(f.call('logs.capture', {}, undefined, 30), { code: 'TIMEOUT' })
 })
 
+test('iOS log capture waits for device confirmation and distinguishes startup failure from a quiet stream', async () => {
+  const subscribed = Promise.withResolvers(), cleanup = Promise.withResolvers(), stopped = Promise.withResolvers()
+  const opened = Promise.withResolvers()
+  const f = fixture({ helper: async (_req, signal, _row, _root, logReady) => {
+    opened.resolve(signal)
+    await subscribed.promise
+    logReady()
+    await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }))
+    stopped.resolve()
+    await cleanup.promise
+    signal.throwIfAborted()
+  } })
+  const capture = f.call('logs.capture', { durationMs: 5 })
+  const signal = await opened.promise
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.equal(signal.aborted, false)
+  subscribed.resolve()
+  await stopped.promise
+  const drainStarted = Date.now()
+  await new Promise(resolve => setTimeout(resolve, 30))
+  cleanup.resolve()
+  const result = await capture
+  assert.equal(result.bytes.length, 0)
+  assert.ok(result.artifact.durationMs < Date.now() - drainStarted)
+
+  const denied = fixture({ helper: async () => {
+    await new Promise(resolve => setTimeout(resolve, 12))
+    throw Error('trust-computer')
+  } })
+  await assert.rejects(denied.call('logs.capture', { durationMs: 1 }), { code: 'UNAUTHORIZED' })
+})
+
+test('legacy iOS log helpers start at the first row and time out if readiness cannot be established', async () => {
+  const legacy = fixture({ helper: async (_req, signal, row) => {
+    await new Promise(resolve => setTimeout(resolve, 15))
+    signal.throwIfAborted()
+    row({ pid: 1, timestamp: 'now', process: 'app', level: 'info', message: 'live' })
+    await new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+  } })
+  const result = await legacy.call('logs.capture', { durationMs: 5 })
+  assert.match(result.bytes.toString(), /live/)
+  const quiet = fixture({ helper: async (_req, signal) => {
+    await new Promise(resolve => setTimeout(resolve, 40))
+    signal.throwIfAborted()
+  } })
+  await assert.rejects(quiet.call('logs.capture', { durationMs: 1 }, undefined, 20), { code: 'TIMEOUT' })
+})
+
 test('cancelling a slow helper verification prevents dispatch of the waiting write', async () => {
   const later = Promise.withResolvers()
   const f = fixture({ executable: () => later.promise })
@@ -201,4 +252,42 @@ test('cancelling a slow helper verification prevents dispatch of the waiting wri
   later.resolve('verified')
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(f.requests.length, 0)
+})
+
+test('a successful discovery that loses the iPhone cancels an unstarted write across reconnect', async () => {
+  const verification = Promise.withResolvers()
+  const f = fixture({ executable: () => verification.promise })
+  const pending = f.call('apps.uninstall', { bundle: 'me.demo' })
+  f.lifecycle.reconcile([])
+  f.lifecycle.reconcile([target])
+  verification.resolve('verified')
+  await assert.rejects(pending, { code: 'UNAVAILABLE', outcome: 'not-started' })
+  assert.deepEqual(f.requests, [])
+  assert.deepEqual(await f.call('apps.uninstall', { bundle: 'me.demo' }), { completed: true })
+})
+
+test('iOS automation shutdown drains the helper and staged IPA cleanup before completing', async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'ios-shutdown-source-'))
+  t.after(() => fs.rm(directory, { recursive: true, force: true }))
+  const source = path.join(directory, 'App.ipa')
+  await fs.writeFile(source, Buffer.from([0x50, 0x4b, 3, 4]))
+  const started = Promise.withResolvers(), cleaned = Promise.withResolvers()
+  const f = fixture({ helper: async (req, signal) => {
+    started.resolve({ staged: req.path, signal })
+    await cleaned.promise
+    signal.throwIfAborted()
+  } })
+  const pending = f.call('apps.install', { path: source })
+  const { staged, signal } = await started.promise
+  let stopped = false
+  const stopping = f.lifecycle.dispose().then(() => { stopped = true })
+  assert.equal(signal.aborted, true)
+  await assert.rejects(f.call('apps.list'), { code: 'UNAVAILABLE' })
+  await fs.access(staged)
+  assert.equal(stopped, false)
+  const cancelled = assert.rejects(pending, { code: 'CANCELLED', outcome: 'unknown' })
+  cleaned.resolve()
+  await stopping
+  await assert.rejects(fs.access(staged), { code: 'ENOENT' })
+  await cancelled
 })

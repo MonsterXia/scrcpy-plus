@@ -5,7 +5,7 @@ import { dumpWindowHierarchy } from '../lib/hdc/uitest'
 import { runHostCommand, captureHostOutput } from '../lib/hdc/hostCommand'
 import { withInstallationSource } from './adapters/installSource'
 import { androidTools } from './adapters/androidTools'
-import { iosTools } from './adapters/iosTools'
+import { createIosTools } from './adapters/iosTools'
 import { harmonyWebTools } from './adapters/webTools'
 import { createUsbPorts } from './adapters/usbPorts'
 import { createDeviceToolHandlers } from './adapters/harmonyTools'
@@ -94,6 +94,7 @@ export function createAutomationRuntime(instanceId: string, version: string) {
     return { completed: true }
   })
   const usbPorts = createUsbPorts()
+  const iosWorkspace = createIosTools()
   const tools = createDeviceToolHandlers({ snapshot: captureDeviceJpeg, layout: dumpWindowHierarchy, logs: captureHilog, captureHost: (key,args,c,d,m) => captureHostOutput(automationHostEndpoint(),key,args,c,d,m), ports: {
     list: (key,reverse,c) => reverse ? ports.listReverses(key,c) : ports.listForwards(key,c),
     add: (key,local,remote,reverse,c) => reverse ? ports.reverse(key,remote,local,c) : ports.forward(key,local,remote,c),
@@ -109,7 +110,7 @@ export function createAutomationRuntime(instanceId: string, version: string) {
       default: throw new AutomationFault('UNSUPPORTED','Unknown application operation')
     }
   }, overview: getOverview, appsList: getBundles, appsInfo: getBundleInfos, appsTop: getTopBundle, processes: getProcesses },
-    { ...androidTools, ...usbPorts.tools }, { ...iosTools, ...usbPorts.tools }, harmonyWebTools)
+    { ...androidTools, ...usbPorts.tools }, { ...iosWorkspace.tools, ...usbPorts.tools }, harmonyWebTools)
   for (const [name, handler] of Object.entries(tools)) service.register(name, handler)
-  return { ...service, controller, usbPorts }
+  return { ...service, controller, usbPorts, iosWorkspace }
 }

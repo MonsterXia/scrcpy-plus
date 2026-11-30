@@ -8,6 +8,8 @@ macOS arm64 使用本轮 CLI、独立测试服务和已安装的设备助手连�
 
 验证包括主进程与 CLI 构建、ESLint、国际化、真实 Electron 模拟设备会话、独立 npm 包安装与 MCP stdio 工具枚举。全量应用测试 1388 项通过、2 项跳过，Licia 的两种构建各 606 项通过、4 项待执行。全仓 TypeScript 与 HEAD 同有 51 条源码诊断。本轮安装、卸载和终止应用使用模拟设备验证。后续用测试 IPA 和已开启调试的页面验收应用写入和三端 DOM，并在 Windows 真机验证 USB 转发。
 
+独立审查后补充了以下回归。USB iPhone 断连时取消在途操作，退出时等待 IPA 暂存清理。Android 在读取 WebView 清单后再次确认前台应用与页面所属进程。USB 反向映射可与其他工具创建的含空格套接字共存，删除期间拔线也会释放本机中继。iPhone 端口映射支持单向结束发送后继续接收另一端的数据。iOS 日志采集从设备确认订阅开始计时，本轮用更新后的助手与实际 CLI 验证，成功达到设定的 64 KiB 输出上限。
+
 ## CLI 合并窗口截图（2026-11-28）
 
 `mirrors capture --output comparison.png` 保存当前可见合并窗口的 PNG，`--output -` 输出原始图片。MCP 的 `mirrors_capture` 返回内联 PNG。命令复用已打开的合并窗口，无需选择设备或取得会话 lease。用法见[命令参考](docs/scrcpy-plus/automation/cli.md)。

@@ -168,6 +168,7 @@ test('WebView reads bound UTF-8 output and protocol input, reject redirects and 
 test('Android reads the validated page over direct ADB streams and closes each socket', async t => {
   const { state, port } = await fixture(t)
   const opened = [], closed = []
+  let foregroundPids = [12]
   const adb = { createSocket: async name => {
     opened.push(name)
     const socket = net.connect(port, '127.0.0.1')
@@ -179,7 +180,7 @@ test('Android reads the validated page over direct ADB streams and closes each s
     '../../lib/hdc/webviewInspection': {}, electron: {},
     './android': { withAndroidAdb: async (device, run) => { assert.equal(device, key); return run(adb) } },
     '../../lib/devices/androidInspection': { androidGetTopBundle: async () => ({ pid: 12 }) },
-    './androidInspection': { foregroundProcesses: async () => ({ pids: [12] }) },
+    './androidInspection': { foregroundProcesses: async () => ({ pids: foregroundPids }) },
     './androidShell': { readAndroidShellOutput: async (_adb, command) => {
       assert.equal(command, 'cat /proc/net/unix')
       return Buffer.from([header, row(12), row(123)].join('\n'))
@@ -194,6 +195,15 @@ test('Android reads the validated page over direct ADB streams and closes each s
   assert.deepEqual(opened, Array(4).fill('localabstract:webview_devtools_remote_12'))
   assert.deepEqual(opened, closed)
   assert.deepEqual(state.requests, ['/json/list', '/json/list', '/json/list', '/devtools/page/good'])
+  state.onList = () => { foregroundPids = [30] }
+  await assert.rejects(tools['webviews.dom']({ targetId: '12:good' }, context(), { key }), { code: 'NOT_FOUND' })
+  foregroundPids = [12]
+  assert.deepEqual(await tools['webviews.list']({}, context(), { key }), [])
+  foregroundPids = [12, 123]
+  state.onList = () => { foregroundPids = [12] }
+  await assert.rejects(tools['webviews.dom']({ targetId: '123:good' }, context(), { key }), { code: 'NOT_FOUND' })
+  assert.equal(state.requests.filter(path => path.startsWith('/devtools/')).length, 1)
+  assert.deepEqual([...opened].sort(), [...closed].sort())
 })
 
 test('Harmony foreground selection never borrows the previous process PID', async () => {
