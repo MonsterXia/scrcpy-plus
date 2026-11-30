@@ -9,7 +9,6 @@ import { nativeMirrors } from '../../window/nativeMirror'
 import * as screencast from '../../window/screencast'
 
 export const mirrorSessions = nativeMirrors
-const airplayReceiver: ITarget = { key: 'ios:airplay-receiver', name: 'AirPlay', platform: 'ios', transport: 'receiver', state: 'waiting', ohosVersion: '', sdkVersion: '' }
 let current = new Map<string, ITarget>()
 let reconcileTools: ((targets: ITarget[]) => void) | undefined
 let refreshing: Promise<DeviceDiscovery> | undefined
@@ -46,7 +45,7 @@ async function discover(): Promise<DeviceDiscovery> {
       }
       const online = new Set(result.value.filter(target => target.state !== 'offline').map(target => target.key))
       for (const session of [...screencast.listSessions(), ...mirrorSessions.list()]) {
-        if (session.platform === providers[index].name && session.deviceKey !== airplayReceiver.key && !online.has(session.deviceKey)) {
+        if (session.platform === providers[index].name && !online.has(session.deviceKey)) {
           if (session.platform === 'harmony') screencast.closeSession(session.id, true)
           else if (session.platform !== 'ios') void mirrorSessions.stop(session.id).catch(() => console.error('Disconnected session cleanup unconfirmed'))
         }
@@ -54,7 +53,6 @@ async function discover(): Promise<DeviceDiscovery> {
     }
     else errors.push(providers[index].name)
   })
-  targets.push({ ...airplayReceiver })
   current = new Map(targets.map(target => [target.key, target]))
   return { targets, errors }
 }

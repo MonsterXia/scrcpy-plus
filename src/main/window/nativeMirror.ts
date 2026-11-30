@@ -12,7 +12,6 @@ import * as windows from 'share/main/lib/window'
 import { AndroidMirror } from '../lib/devices/android'
 import { IosMirror } from '../lib/devices/ios'
 import type { InputAction } from '../automation/input'
-import { AirplayMirror } from '../lib/devices/airplay'
 import { FrameGate } from '../lib/devices/media'
 
 const manualSetupCancelled = new Error('cancelled')
@@ -22,7 +21,7 @@ interface Session {
   target: MirrorTarget
   window: windows.MirrorWindow
   contents: Electron.WebContents
-  backend?: AndroidMirror | AirplayMirror | IosMirror
+  backend?: AndroidMirror | IosMirror
   ready: boolean
   automation?: AutomationWindowObserver
   gate: FrameGate
@@ -112,8 +111,10 @@ class NativeMirrors {
   }
   async start(target: ITarget, gui = true) {
     if (this.disposed) throw new Error('Mirrors closed')
-    const receiver = target.platform === 'ios' && target.transport !== 'usb'
-    const key = receiver ? 'ios:airplay-receiver' : target.key
+    if (target.platform !== 'android' && !(target.platform === 'ios' && target.transport === 'usb')) {
+      throw new Error('Unsupported mirror transport')
+    }
+    const key = target.key
     const existing = [...this.sessions.values()].find(session => session.info.deviceKey === key)
     if (existing) {
       if (existing.stopping || existing.window.isDestroyed()) { await this.stop(existing.info.id); return this.start(target, gui) }
@@ -137,9 +138,9 @@ class NativeMirrors {
       width: 480, height: 800, minWidth: 320, minHeight: 400,
     })
     const contents = win.mirrorView?.webContents ?? win.webContents
-    const session: Session = { info: { id, deviceKey: key, name: receiver ? 'Scrcpy Plus' : target.name,
+    const session: Session = { info: { id, deviceKey: key, name: target.name,
       brand: target.brand, platform: target.platform!, state: 'starting' },
-      target: createMirrorTarget(receiver ? { ...target, key, name: 'AirPlay', connectionId: undefined, transport: 'receiver' } : target,
+      target: createMirrorTarget(target,
         Array.from(this.sessions.values(), session => session.target.mirrorTitle)),
       window: win, contents, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(), videoRequested: target.platform === 'ios' && target.transport === 'usb' }
     this.sessions.set(id, session)
@@ -203,7 +204,7 @@ class NativeMirrors {
     if (session.starting) return session.starting
     if (session.backend && !['error', 'disconnected'].includes(session.info.state)) return Promise.resolve()
     session.firstOpen.resolve()
-    let backend: AndroidMirror | AirplayMirror | IosMirror | undefined = session.backend
+    let backend: AndroidMirror | IosMirror | undefined = session.backend
     session.starting = (async () => {
       if (session.target.platform === 'ios' && session.target.transport === 'usb') {
         const call = new AbortController(); session.setupCalls.add(call)
@@ -230,7 +231,7 @@ class NativeMirrors {
       } else await session.backend?.close()
       session.gate.reset()
       if (session.stopping || session.usbMissing) throw new Error('Mirror device unavailable')
-      backend = session.target.platform === 'android' ? new AndroidMirror(session.target) : session.target.transport === 'usb' ? new IosMirror(session.target) : new AirplayMirror()
+      backend = session.target.platform === 'android' ? new AndroidMirror(session.target) : new IosMirror(session.target)
       session.videoRetriesLeft = session.hasConnected || session.lastRunnerRecovery ? 3 : 0
       session.backend = backend
       if (backend instanceof IosMirror) session.info.videoMode = session.videoRequested ? 'video-starting' : 'screenshot'
