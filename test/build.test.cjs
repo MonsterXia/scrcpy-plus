@@ -101,6 +101,7 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/LICENSE'), 'utf8'), 'application license fixture')
   assert.match(fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /upstream license fixture/)
   const notices = fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8')
+  assert.ok(notices.includes('src/main/lib/menu.ts'))
   assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'LICENSES/MIT.txt'), 'utf8')))
   assert.match(notices, /Scrcpy Plus shared Electron preload, window manager/)
   assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8')))

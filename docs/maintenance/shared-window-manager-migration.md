@@ -18,3 +18,5 @@
 macOS 27.2.1 arm64、Node 22.22.3、Electron 45。隔离配置的 en-US 浅色和 zh-CN 深色下，进程和应用日志窗口重复打开仍为单例，关闭后可重开。进程确认框默认聚焦取消，按 Escape 后回到发起按钮。主窗口、关于窗口、开发 F12 及跨窗口事件通过实窗验证。运行 `node script/check-display.mjs <输出目录>`，真实 BrowserWindow / WebContentsView 配合模拟显示区域及 HDC 输入完成 8 场景 104 组样本，失败 0。Windows 位置及最大化用模拟参数覆盖；本批没有重新验收 Windows 多屏硬件或物理手机采集。
 
 复审发现开发 URL 的空格编码与 renderer 使用的 Licia getUrlParam 不一致。回归使用实际解码器验证含空格、加号、中文的页面参数；单独核对设置默认值后显式传 undefined 的兼容行为。
+
+两份真实 WebContentsView 镜像文档在同一宿主连续完成两轮合并、聚焦与拆分。每次拆分后原窗口恢复同一个视图，关闭后两份 webContents 均被销毁。输入使用隔离的测试页面。同步桌面菜单 [PR #119](https://github.com/MonsterXia/scrcpy-plus/pull/119) 后保留其 MIT 分发声明。
