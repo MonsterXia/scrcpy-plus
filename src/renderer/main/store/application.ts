@@ -1,33 +1,13 @@
-import { makeObservable, observable, runInAction } from 'mobx'
-import extend from 'licia/extend'
+// SPDX-License-Identifier: MIT
 
-export class Application {
-  itemSize = 48
-  sysBundle = false
-  listView = false
+import { PanelPreferences } from './panelPreferences'
+
+export class Application extends PanelPreferences {
+  declare itemSize: number
+  declare sysBundle: boolean
+  declare listView: boolean
+
   constructor() {
-    makeObservable(this, {
-      itemSize: observable,
-      sysBundle: observable,
-      listView: observable,
-    })
-
-    this.init()
-  }
-  async init() {
-    const application = await main.getMainStore('application')
-    if (application) {
-      extend(this, application)
-    }
-  }
-  async set(key: string, val: any) {
-    runInAction(() => {
-      this[key] = val
-    })
-    await main.setMainStore('application', {
-      itemSize: this.itemSize,
-      sysBundle: this.sysBundle,
-      listView: this.listView,
-    })
+    super('application', { itemSize: 48, sysBundle: false, listView: false })
   }
 }

@@ -106,6 +106,9 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.ok(notices.includes('src/main/lib/menu.ts'))
   assert.ok(notices.includes('src/main/index.ts'))
   assert.ok(notices.includes('src/main/lib/store.ts'))
+  for (const entry of ['application', 'layout', 'process', 'panelPreferences']) {
+    assert.ok(notices.includes(`src/renderer/main/store/${entry}.ts`))
+  }
   assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'LICENSES/MIT.txt'), 'utf8')))
   assert.match(notices, /Scrcpy Plus shared Electron preload, window manager/)
   assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8')))
