@@ -1,3 +1,4 @@
+import { checkInstallerLicense } from './lib/installer-license.mjs'
 import builder from 'electron-builder'
 import isMac from 'licia/isMac.js'
 import path from 'node:path'
@@ -8,9 +9,17 @@ const releaseConfig = macReleaseConfig(process)
 const outputOverride = process.env.SCRCPY_PLUS_PACK_OUTPUT
   ? path.resolve(process.env.SCRCPY_PLUS_PACK_OUTPUT) : undefined
 
+const stagedDirectory = path.resolve('dist')
 cd('dist')
 
 const pkg = await fs.readJson('package.json')
+const candidate = process.argv.includes('--mit-candidate')
+if (candidate && process.argv.includes('--publish')) {
+  throw new Error('MIT candidate packages cannot be published')
+}
+if (candidate || pkg.license === 'MIT') {
+  await checkInstallerLicense(stagedDirectory)
+}
 
 let publishChannel = 'latest'
 if (isMac && process.arch !== 'arm64') {
