@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 1.0.5-dev.5 开发预发布
+
+功能基线为 master 的 `0ebfac3`。候选面向 Windows x64、Mac Apple Silicon 和独立 CLI/MCP。发布前核验双平台安装、Mac 签名与公证、附件摘要和更新渠道。见[本版说明](docs/releases/1.0.5-dev.5.md)。
+
 ## CLI 和 Agent 文档（2026-11-30）
 
 当前代码提供 44 个 CLI/MCP 协议操作，另有 CLI 本地启动命令。USB iPhone 工作区接入应用、进程、设备日志、WDA 截图与布局、媒体目录、共享文稿及 Web Inspector。Android 和鸿蒙可读目录及前台可检查网页的 HTML。USB Android 增加正向和反向 TCP 映射，USB iOS 增加正向映射。各操作的前提及结果格式见[平台矩阵](docs/scrcpy-plus/automation/capabilities.md)和[完整命令表](.agents/skills/scrcpy-plus-automation/references/commands.md)。独立客户端包同时包含 CLI、MCP 和 Agent skill。
