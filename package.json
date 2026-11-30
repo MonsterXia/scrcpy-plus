@@ -19,6 +19,7 @@
     "build:renderer": "vite build",
     "build": "node script/build.mjs",
     "pack": "zx script/pack.mjs",
+    "pack:mit": "zx script/pack.mjs --mit-candidate",
     "start": "electron . --inspect=9229",
     "lint": "eslint \"src/**/*.{ts,tsx}\" && npm run check:i18n",
     "check:i18n": "node script/check-i18n.mjs",
