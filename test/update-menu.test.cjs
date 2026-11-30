@@ -4,7 +4,11 @@ const { transformSync } = require('esbuild')
 const fs = require('node:fs')
 const vm = require('node:vm')
 
-function fixture(saved = {}, translations) {
+function fixture(saved = {}, translations, { mac = false, dev = false } = {}) {
+  const effects = []
+  const handlers = new Map()
+  let focused
+  const captureDocument = () => false
   const snapshots = []
   let menu, finish, fail
   const listeners=[]
@@ -16,7 +20,12 @@ function fixture(saved = {}, translations) {
       if (id.endsWith('package.json')) return require('../package.json')
       if (id === 'electron') return {
         Menu: { getApplicationMenu: () => ({ getMenuItemById: id => menu.flatMap(section => section.submenu).find(item => item.id === id) }), buildFromTemplate: template => template, setApplicationMenu: value => { menu = value } },
-        app: { name: 'Scrcpy Harmony' }, shell: {},
+        app: { name: 'Scrcpy Plus', quit: () => effects.push('quit') },
+        shell: {
+          openPath: path => effects.push(['folder', path]),
+          openExternal: url => effects.push(['url', url]),
+        },
+        webContents: { getFocusedWebContents: () => focused },
       }
       if (id === 'share/main/lib/window') return {
         sendTo: (name, channel) => {
@@ -25,21 +34,33 @@ function fixture(saved = {}, translations) {
           snapshots.push({ label: item.label, enabled: item.enabled !== false })
         },
       }
-      if (id === '../window/screencast') return { isCaptureWindow: () => false }
+      if (id === '../window/screencast') return { isCaptureDocument: captureDocument }
       if (id === './store') return { getSettingsStore: () => ({ get: key => saved[key], on: (_, fn) => listeners.push(fn), set: (key, value) => { saved[key] = value; listeners.forEach(fn=>fn(key,value)) } }) }
       if (id === 'share/main/lib/updater') return { checkUpdate: () => pending }
-      if (id === 'licia/isMac') return false
-      if (id === 'licia/isWindows') return true
+      if (id === 'licia/isMac') return mac
+      if (id === 'licia/isWindows') return !mac
       if (id === 'common/util') return { t: key => translations?.[key] || key }
-      if (id === 'share/common/util') return { isDev: () => false }
-      if (id === 'share/main/lib/util') return { handleEvent() {} }
-      if (id === './screencastEdit' || id.startsWith('share/main/window/')) return {}
+      if (id === 'share/common/util') return { isDev: () => dev }
+      if (id === 'share/main/lib/util') return {
+        handleEvent: (name, fn) => handlers.set(name, fn),
+        getUserDataPath: suffix => 'profile/' + suffix,
+      }
+      if (id === './screencastEdit') return {
+        editWindow(command, contents, isCapture) {
+          assert.equal(isCapture, captureDocument)
+          effects.push([command, contents])
+        },
+      }
+      if (id.startsWith('share/main/window/')) return {
+        showWin: () => effects.push(id.split('/').at(-1)),
+        debugMainProcess: () => effects.push('debug'),
+      }
       throw new Error(`Unexpected import ${id}`)
     },
   })
   module.exports.init()
   snapshots.length = 0
-  return { check: () => menu[0].submenu[1], snapshots, saved, external: (key,value) => { saved[key]=value;listeners.forEach(fn=>fn(key,value)) }, rebuild: () => module.exports.init(), beta: () => menu[0].submenu.find(item => item.id === 'beta-update'), click: () => menu[0].submenu[1].click(menu[0].submenu[1]), finish, fail }
+  return { sections: () => menu, effects, handlers, focus: contents => { focused = contents }, check: () => menu[0].submenu[1], snapshots, saved, external: (key,value) => { saved[key]=value;listeners.forEach(fn=>fn(key,value)) }, rebuild: () => module.exports.init(), beta: () => menu[0].submenu.find(item => item.id === 'beta-update'), click: () => menu[0].submenu[1].click(menu[0].submenu[1]), finish, fail }
 }
 
 for (const rejected of [false, true]) {
@@ -106,4 +127,72 @@ test('release migration enables both update menu entries', () => {
   const f = fixture()
   assert.notEqual(f.check().enabled, false)
   assert.notEqual(f.beta().enabled, false)
+})
+
+
+for (const mac of [false, true]) {
+  for (const dev of [false, true]) {
+    test(`application menu commands and rebuild (mac=${mac}, dev=${dev})`, () => {
+      const f = fixture({}, undefined, { mac, dev })
+      const sections = () => Array.from(f.sections(), section => section.label)
+      const submenu = label => f.sections().find(section => section.label === label).submenu
+      const labels = group => Array.from(submenu(group), item => item.label ?? item.type)
+      const entry = (group, label) => submenu(group).find(item => item.label === label)
+
+      assert.deepEqual(sections(), ['Scrcpy Plus', ...(mac ? ['edit'] : []), 'tools', 'help'])
+      assert.deepEqual(labels('Scrcpy Plus'), [
+        'aboutApp', 'checkUpdate...', 'betaUpdateOff', 'separator',
+        ...(mac ? ['hideApp', 'hideOthers', 'showAll', 'separator'] : []), 'quitApp',
+      ])
+      assert.deepEqual(labels('tools'), ['terminal', 'processManager'])
+      assert.deepEqual(labels('help'), [
+        'reportIssue', 'separator', ...(dev ? ['openUserDataDir', 'debugMainProcess'] : []), 'toggleDevtools',
+      ])
+      assert.equal(entry('help', 'toggleDevtools').role.toLowerCase(), 'toggledevtools')
+      if (mac) assert.equal(entry('Scrcpy Plus', 'hideOthers').role.toLowerCase(), 'hideothers')
+      const quit = entry('Scrcpy Plus', 'quitApp')
+      assert.equal(quit.accelerator, mac ? 'Command+Q' : 'Ctrl+Q')
+      entry('Scrcpy Plus', 'aboutApp').click()
+      for (const item of submenu('tools')) item.click()
+      entry('help', 'reportIssue').click()
+      if (dev) {
+        entry('help', 'openUserDataDir').click()
+        entry('help', 'debugMainProcess').click()
+      }
+      quit.click()
+      assert.deepEqual(f.effects, [
+        'about', 'terminal', 'process', ['url', require('../package.json').bugs.url],
+        ...(dev ? [['folder', 'profile/'], 'debug'] : []), 'quit',
+      ])
+
+      const original = f.sections()
+      f.external('theme', 'dark')
+      assert.equal(f.sections(), original)
+      f.handlers.get('updateMenu')()
+      const rebuilt = f.sections()
+      assert.notEqual(rebuilt, original)
+      f.external('language', 'zh-CN')
+      assert.notEqual(f.sections(), rebuilt)
+      assert.equal(f.snapshots.length, mac ? 0 : 2)
+    })
+  }
+}
+
+test('Mac editing commands use focused contents, then the menu window, and tolerate no window', () => {
+  const f = fixture({}, undefined, { mac: true })
+  const edit = f.sections().find(section => section.label === 'edit').submenu
+  assert.deepEqual(Array.from(edit, item => item.role ?? item.label),
+    ['cut', 'copy', 'paste', 'delete', 'selectAll'])
+  assert.equal(edit[4].accelerator, 'CommandOrControl+A')
+  for (const command of edit.slice(-2)) {
+    f.effects.length = 0
+    f.focus('capture')
+    command.click(command, { webContents: 'owner' })
+    f.focus(null)
+    command.click(command, { webContents: 'owner' })
+    command.click(command, undefined)
+    assert.deepEqual(f.effects, [
+      [command.label, 'capture'], [command.label, 'owner'], [command.label, undefined],
+    ])
+  }
 })
