@@ -5,6 +5,8 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
+const dialogPackages = ['react', 'react-dom', 'scheduler', 'mobx', 'mobx-react-lite', 'use-sync-external-store']
+
 function fixture(t) {
   // Child process.cwd() resolves symlinks such as macOS /var -> /private/var.
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'scrcpy-harmony build & package ')))
@@ -15,7 +17,12 @@ function fixture(t) {
   }
   const manifestPath = 'build/mac-icon/manifest.json'
   const iconManifest = require('../build/mac-icon/manifest.json')
-  for (const file of ['LICENSES/MIT.txt', 'node_modules/custom-electron-titlebar/LICENSE', manifestPath, ...Object.keys(iconManifest)]) {
+  const licenseFixtures = [
+    'LICENSES/MIT.txt',
+    'node_modules/custom-electron-titlebar/LICENSE',
+    ...dialogPackages.map(name => `node_modules/${name}/LICENSE`),
+  ]
+  for (const file of [...licenseFixtures, manifestPath, ...Object.keys(iconManifest)]) {
     const destination = path.join(root, file)
     fs.mkdirSync(path.dirname(destination), { recursive: true })
     fs.copyFileSync(path.resolve(__dirname, '..', file), destination)
@@ -104,6 +111,11 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.match(fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /upstream license fixture/)
   const notices = fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8')
   assert.ok(notices.includes('src/main/lib/menu.ts'))
+  assert.ok(notices.includes('src/share/renderer/dialog/'))
+  for (const name of dialogPackages) {
+    const license = fs.readFileSync(path.join(f.root, 'node_modules', name, 'LICENSE'), 'utf8')
+    assert.ok(notices.includes(name + '\n' + license), name)
+  }
   assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'LICENSES/MIT.txt'), 'utf8')))
   assert.match(notices, /Scrcpy Plus shared Electron preload, window manager/)
   assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8')))
