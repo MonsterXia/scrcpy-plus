@@ -24,13 +24,13 @@
 | 共享 Electron preload | [PR #120](https://github.com/MonsterXia/scrcpy-plus/pull/120)，基线 `11c9e42`，候选 `4f0c36a`；[接口、回退与 macOS Electron 验收](shared-preload-migration.md)，已合入 `60dea04`（必需 CI 四项通过） | 从调用方列出完整桥接方法、参数与返回类型，核对事件退订、文件对话框、主题/标题栏和 F12 开发工具；覆盖已有窗口正常启动。 |
 | 语言、日志、设置和主题 | 从 `11c9e42` 拆出候选 `d91fa1c`。[契约、验收与回退](shared-preferences-migration.md)，最终 CI、审查与合入状态见 [PR #118](https://github.com/MonsterXia/scrcpy-plus/pull/118) | 旧语言设置仍可读，未知键、占位符、系统语言及手动切换可用。运行 i18n 检查和双语 Electron 验收。 |
 | 图标与字体 | 候选 `dd7ed2b` | 检查图标名与 CSS 的调用关系，复跑生成器；验证明暗主题、默认应用图标、Windows 中文回退字体。解包检查移除的 WOFF、TTF 及旧 SVG。 |
-| 共享窗口、组件和样式 | 窗口管理器 [PR #127](https://github.com/MonsterXia/scrcpy-plus/pull/127) 已合入 `6299559`，[macOS 验收与回退](shared-window-manager-migration.md)。公共弹窗分支 `codex/mit-shared-dialog`，基线 `6299559`，[契约与复验](shared-dialog-migration.md)。下一项为应用日志终端。 | 按窗口拆分管理器、终端、共用弹窗、文件预览等。用其各自调用方验证多窗口生命周期、焦点、取消、事件清理和两种语言。 |
+| 共享窗口、组件和样式 | 窗口管理器 [PR #127](https://github.com/MonsterXia/scrcpy-plus/pull/127) 已合入 `6299559`，[macOS 验收与回退](shared-window-manager-migration.md)。公共弹窗 [PR #130](https://github.com/MonsterXia/scrcpy-plus/pull/130)，基线 `6299559`，[契约与复验](shared-dialog-migration.md)。下一项为应用日志终端。 | 按窗口拆分管理器、终端、共用弹窗、文件预览等。用其各自调用方验证多窗口生命周期、焦点、取消、事件清理和两种语言。 |
 | Echo 桌面与鸿蒙工具 | 桌面应用菜单 [PR #119](https://github.com/MonsterXia/scrcpy-plus/pull/119)，基线 `11c9e42`，实现 `6ea4734`。macOS arm64 / Electron 45 双语菜单切换通过；两版 13 项契约用例通过，独立审查覆盖 12 组平台、模式和语言组合。Windows 自绘标题栏待交互实测。回退该 PR 即恢复原菜单，用户设置无需迁移。下一项为 HDC 基础服务。 | 分开处理主进程生命周期/菜单、HDC 服务、工作区面板、投屏和输入。每次记录 IPC、设备上下文、并发/断连、会话释放和相应回归；采集、坐标与输入改动另用真机验证。 |
 | USB iOS 配对与只读服务 | 候选 `c4ed44e` 涵盖多项服务，先拆出设备选择、受信任配对、inspect、应用/文件读取 | 验证设备选择、证书校验、拔插和重连、媒体与共享应用文稿路径。在 Windows、macOS 的实际 USB 服务读取一台已配对设备。 |
 | USB iOS 应用写入与清理 | 同一候选中有安装代理和 AFC 上传 | 使用可删除的专用测试 IPA，验证安装、卸载、拒绝、上传中取消或拔线、再次连接后的暂存清理。保留原恢复记录格式。 |
 | USB iOS 首次配置、启动与工作区余项 | 待开始，旧助手继续随主干工作 | 分开迁移 DDI 镜像、RSD/CoreDevice/DVT 与 WDA 生命周期、进程/日志/Web Inspector、签名助手与续签。保持安装包自包含，覆盖首次信任、已部署 WDA、重新签名、七天续签、实际投屏及重连；两平台从干净环境实测后退出旧依赖。 |
 | 无线 AirPlay | [PR #126](https://github.com/MonsterXia/scrcpy-plus/pull/126) 临时下线无线接收，基线 `d4b4be2`。114 项定向、双语桌面及 USB 基线证据见[组件记录](airplay-retirement.md)。该 PR 记录双平台干净安装及 dev.5 同目录升级结果。 | 独立确认产品入口、设备发现、自动化能力和构建资源一致；验证 USB iOS 仍可用。对干净安装和旧目录升级逐一检查原生接收器。 |
-| 独立 CLI / MCP | 待核两个打包入口的代码来源，沿用现行声明 | 按实际打包输入查明各项贡献的授权或替换实现；测试 CLI/MCP 公共协议、错误及新旧桌面互通，并解开 tgz 核对两个入口和 notices。 |
+| 独立 CLI / MCP | [PR #121](https://github.com/MonsterXia/scrcpy-plus/pull/121) 核对[双入口、内嵌依赖及 tgz](cli-mcp-migration.md)，macOS dev.4/dev.5 互通已测，#126 合入后已重验 tgz。沿用 AGPL，自有授权及部分依赖片段条款待核 | 按实际打包输入查明各项贡献的授权或替换实现；测试 CLI/MCP 公共协议、错误及新旧桌面互通，并解开 tgz 核对两个入口和 notices。 |
 | 原生资源与依赖 | [PR #124](https://github.com/MonsterXia/scrcpy-plus/pull/124) 已合入 `81d0c60`，基线 `ba77896`。已[复核 dev.5 原生材料](dev5-native.md)并记录双平台及 CLI 共 148 项。逐供应商待核条件见该表。 | 查明 HDC、Hypium、HOScrcpy、Android USB/libusb、WDA/签名器、Electron/FFmpeg 和 Windows 安装器插件的版本、构建来源和随包条款。需要替换时按单个后端验收；已明确的第三方许可保留署名及对应材料。 |
 | MIT 安装包 | [PR #117](https://github.com/MonsterXia/scrcpy-plus/pull/117) 已合入 `ba77896`，基线 `11c9e42`。macOS arm64 打包回归 10/10、现有 dist 负向检查、双平台日常封装 CI 和独立复核通过。最终三份同源制品待验。 | 用同一源码版本审查两平台成品和 CLI tgz，核对源码清单、二进制哈希、嵌套依赖、许可证和声明后，才切换对应发行单元。 |
 

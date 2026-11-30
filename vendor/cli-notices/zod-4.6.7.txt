@@ -1,0 +1,21 @@
+Sources referenced by zod/v4/core/regexes.js in this bundle
+
+base64: Anders Tornblad's Base64 pattern (2011); Zod changes the groups and
+handles empty input explicitly.
+https://stackoverflow.com/a/7874175
+Original contribution under CC BY-SA 3.0:
+https://creativecommons.org/licenses/by-sa/3.0/
+
+datetime: Brock Adams's ISO 8601 answer (2010); Zod adapts the expression,
+including its calendar, precision and offset handling.
+https://stackoverflow.com/a/3143231
+Original contribution under CC BY-SA 2.5:
+https://creativecommons.org/licenses/by-sa/2.5/
+
+emoji: Zod cites Kevin Scott, "Emojis in Javascript". The bundled expression
+uses Unicode properties and an additional required-base check.
+https://thekevinscott.com/emojis-in-javascript/#writing-a-regular-expression
+
+e164: Zod references "Regular Expressions Cookbook" by Jan Goyvaerts and
+Steven Levithan (O'Reilly, 2009) for the international phone number pattern.
+https://blog.stevenlevithan.com/archives/validate-phone-number#r4-3
