@@ -11,6 +11,7 @@ function androidHandlers(overrides = {}) {
     '../../lib/devices/androidApps': { packageArgument: value => value },
     '../../lib/devices/androidInspection': {},
     '../../lib/devices/androidWebviews': {},
+    '../../lib/hdc/webviewInspection': {},
     ...overrides,
   })
   return androidTools
@@ -180,6 +181,7 @@ test('runtime routes mirror commands to existing windows and USB iOS overview to
   const usb = { key: 'ios:phone', platform: 'ios', state: 'ready', transport: 'usb' }
   const { createAutomationRuntime } = load('src/main/automation/runtime.ts', {
     electron: { ipcMain: { handle() {} } },
+    '../window/mergedMirrors': { getMergedMirrorWindow: () => undefined },
     '../window/main': {
       currentMirrorLayout: () => layout,
       setWorkspaceLayout: request => { layout = request.layout },
@@ -188,7 +190,9 @@ test('runtime routes mirror commands to existing windows and USB iOS overview to
     '../window/nativeMirror': { nativeMirrors: { setAutomationHooks() {} } },
     '../window/screencast': { setAutomationHooks() {} },
     '../lib/devices': { getDevices: async () => ({ targets: [usb], errors: [] }) },
-    '../lib/devices/ios-usbmux': { getIosOverview: async target => ({ key: target.key }) },
+    './adapters/iosTools': { iosTools: { 'overview.get': async (_p, _c, target) => ({ key: target.key }) } },
+    './adapters/webTools': { harmonyWebTools: {} },
+    './adapters/usbPorts': { createUsbPorts: () => ({ tools: {} }) },
     './adapters/androidTools': { androidTools: {} },
     '../lib/hdc': {}, '../lib/hdc/port': {}, '../lib/hdc/hilog': {}, '../lib/hdc/uitest': {},
     '../lib/hdc/base': {}, '../lib/hdc/bundle': {}, '../lib/hdc/screencastInput': {},
@@ -198,6 +202,7 @@ test('runtime routes mirror commands to existing windows and USB iOS overview to
   const call = (operation, params = {}) => runtime.dispatch({
     apiVersion: 1, requestId: 'workspace-test', clientId: 'test', operation, params,
   }, context())
+  assert.equal((await call('mirrors.capture')).error.code, 'UNAVAILABLE')
   assert.deepEqual((await call('mirrors.layout')).data, { layout: 'independent' })
   assert.equal((await call('mirrors.arrange', { layout: 'merged' })).error.code, 'UNAVAILABLE')
   assert.equal((await call('mirrors.focus', { device: usb.key })).error.code, 'NOT_FOUND')

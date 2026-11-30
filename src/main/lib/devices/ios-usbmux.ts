@@ -84,9 +84,10 @@ async function lockdownValue(stream: net.Socket, key: string, signal?: AbortSign
   const reply = decodePlist(await response(stream, Buffer.concat([prefix, body]), false, signal))
   return typeof reply.Value === 'string' && reply.Value ? reply.Value.slice(0, 256) : undefined
 }
-export async function getIosOverview(target: ITarget): Promise<Record<string, string>> {
+export async function getIosOverview(target: ITarget, caller?: AbortSignal): Promise<Record<string, string>> {
   if (target.platform !== 'ios' || target.transport !== 'usb' || !target.connectionId || target.key !== `ios:${target.connectionId}`) throw new Error('Invalid iOS overview target')
-  const signal = AbortSignal.timeout(8000)
+  const timeout = AbortSignal.timeout(8000)
+  const signal = caller ? AbortSignal.any([caller, timeout]) : timeout
   const stream = await connectIos(target.connectionId, 62078, signal)
   try {
     // Read only the fields shown in Overview, without creating a WDA session or

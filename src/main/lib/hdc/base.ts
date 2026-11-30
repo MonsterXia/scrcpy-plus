@@ -100,22 +100,34 @@ export async function getProcesses(deviceId: string, context?: DeviceOperationCo
   return processes
 }
 
+// GUI inspectors keep their forwards while open. A short-lived CLI read must
+// never lend its own port to an inspector that can outlive the read.
+const temporaryWebviewPorts = new Set<string>()
+
+export async function reserveWebviewPort() {
+  let port: number
+  do { port = await getPort(undefined, '127.0.0.1') } while (temporaryWebviewPorts.has(`tcp:${port}`))
+  const local = `tcp:${port}`
+  temporaryWebviewPorts.add(local)
+  return { port, local, release: () => temporaryWebviewPorts.delete(local) }
+}
+
 export async function forwardTcp(connectKey: string, remote: string) {
   const target = await client.getTarget(connectKey)
   const forwards = await target.listForwards()
 
   for (let i = 0, len = forwards.length; i < len; i++) {
     const forward = forwards[i]
-    if (forward.remote === remote) {
+    if (forward.remote === remote && !temporaryWebviewPorts.has(forward.local)) {
       return toNum(forward.local.replace('tcp:', ''))
     }
   }
 
-  const port = await getPort()
-  const local = `tcp:${port}`
-  await target.forward(local, remote)
-
-  return port
+  const lease = await reserveWebviewPort()
+  try {
+    await target.forward(lease.local, remote)
+    return lease.port
+  } finally { lease.release() }
 }
 
 export async function init(c: Client) {

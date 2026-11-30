@@ -35,9 +35,9 @@ export function androidDumpLayout(key: string, maxBytes = 16 * 1024 * 1024, sign
   })
 }
 
-export async function foregroundProcesses(adb: Adb) {
+export async function foregroundProcesses(adb: Adb, signal?: AbortSignal) {
   const activities = (await readAndroidShellOutput(adb,
-    "dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity|ResumedActivity:'", 1024 * 1024, 8000)).toString()
+    "dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity|ResumedActivity:'", 1024 * 1024, 8000, signal)).toString()
   const records = activities.split('\n')
   const record = records.find(line => /topResumedActivity=ActivityRecord/.test(line))
     ?? records.find(line => /ResumedActivity[:=]\s*ActivityRecord/.test(line))
@@ -48,7 +48,7 @@ export async function foregroundProcesses(adb: Adb) {
   // including custom process names and apps that share a UID. Filter the user
   // separately because this dump spans all profiles.
   const command = `dumpsys activity processes ${name} | grep -E '^[[:space:]]*[*](APP|PERS)[*] UID |^[[:space:]]*- ActivityRecord'`
-  const list = (await readAndroidShellOutput(adb, command, 1024 * 1024, 8000)).toString()
+  const list = (await readAndroidShellOutput(adb, command, 1024 * 1024, 8000, signal)).toString()
   const processes: { pid: number; priority: number }[] = []
   let current: typeof processes[number] | undefined
   for (const line of list.trim().split(/\r?\n/)) {
@@ -70,9 +70,9 @@ export async function foregroundProcesses(adb: Adb) {
   return { name, pids: processes.map(process => process.pid) }
 }
 
-export function androidGetTopBundle(key: string) {
+export function androidGetTopBundle(key: string, signal?: AbortSignal) {
   return withAndroidAdb(key, async adb => {
-    const { name, pids } = await foregroundProcesses(adb)
+    const { name, pids } = await foregroundProcesses(adb, signal)
     return { name, pid: pids[0] ?? 0 }
-  })
+  }, signal)
 }

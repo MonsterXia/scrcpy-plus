@@ -68,7 +68,7 @@ scrcpy-plus sessions stop --session "$SID" --lease "$LEASE" --client agent-a --j
 
 ## 设备工作区查询
 
-以下命令均按显式 `--device <key>` 查询。Android 和 Harmony 支持下表全部命令。USB iPhone 也支持 `overview get`，无需启动 WDA。
+以下命令均按显式 `--device <key>` 查询。Android、Harmony 和 USB iPhone 均支持下表查询。USB iOS 的前台应用查询需启动匹配版本的 WDA。
 
 | 命令 | 额外参数 | 返回 |
 | --- | --- | --- |
@@ -80,26 +80,26 @@ scrcpy-plus sessions stop --session "$SID" --lease "$LEASE" --client agent-a --j
 
 使用 `--json --timeout-ms <期限>`；取消/截止会关闭有界设备查询，不自动重试。平台支持范围见[能力矩阵](capabilities.md)。
 
-## Android 与 Harmony 应用管理
+## Android、Harmony 与 USB iPhone 应用管理
 
-以下命令均要求 `--device <key>`。`--bundle` 仅接受合法应用标识，启动时通过 `--ability` 指定入口。Android 使用 `apps info` 返回的完整 `mainAbility`（如 `com.example.app/.MainActivity`）。不会自动重试。
+以下命令均要求 `--device <key>`。`--bundle` 仅接受合法应用标识，Android 和 Harmony 启动时通过 `--ability` 指定入口，USB iOS 仅传 bundle ID。Android 使用 `apps info` 返回的完整 `mainAbility`（如 `com.example.app/.MainActivity`）。不会自动重试。
 
 | 命令 | 额外参数 | 副作用 |
 | --- | --- | --- |
-| `apps start` | `--bundle <名称> --ability <名称>` | 启动指定 ability |
+| `apps start` | `--bundle <名称>`，Android/Harmony 另需 `--ability <名称>` | 启动指定应用入口 |
 | `apps stop` | `--bundle <名称>` | 强制停止应用 |
 | `apps install` | `--path <绝对包路径>` | 安装或替换应用，默认 120 秒；成功返回 completed 和独立的 cleanupConfirmed |
 | `apps uninstall` | `--bundle <名称>` | 卸载并删除应用数据 |
-| `apps clear-data` | `--bundle <名称>` | 删除应用数据 |
-| `apps clear-cache` | `--bundle <名称>` | 删除应用缓存 |
+| `apps clear-data`（Android/Harmony） | `--bundle <名称>` | 删除应用数据 |
+| `apps clear-cache`（Android/Harmony） | `--bundle <名称>` | 删除应用缓存 |
 
-Android 使用 APK，Harmony 使用 HAP，均须为 4 字节至 512 MiB 的普通文件并具有 ZIP 文件头；这不替代设备安装器对包完整性/签名的校验。服务从已打开的文件描述符创建私有暂存副本。Android 复用桌面端的 ADB 安装队列，Harmony 调用已配置的 HDC 服务器。Android 清缓存需要设备支持 `pm clear --cache-only`，可先查看应用信息中的 `supportsCleanCache`。完成或失败后清理暂存文件。
+Android 使用 APK，Harmony 使用 HAP，USB iOS 使用已签名的 IPA，均须为 4 字节至 512 MiB 的普通文件并具有 ZIP 文件头；这不替代设备安装器对包完整性/签名的校验。服务从已打开的文件描述符创建私有暂存副本。Android 复用桌面端的 ADB 安装队列，Harmony 调用已配置的 HDC 服务器。Android 清缓存需要设备支持 `pm clear --cache-only`，可先查看应用信息中的 `supportsCleanCache`。完成或失败后清理暂存文件。
 
 超时/取消会终止本次创建的 HDC 客户端进程，不停止其他程序或共享 HDC 服务器。设备端可能已经执行，outcome=unknown 时先查询实际状态，不能据此推断回滚。成功结果 `{completed:true}` 表示命令返回已确认的完成标记，不代表安装后的业务流程成功。
 
 ## 日志、布局、端口与 shell
 
-Android 支持同名的 Logcat、UI Automator XML 和单次 shell 命令。端口映射仅在 Harmony 提供。Harmony 的实现和限制见[工具登记](harmony-tools.md)。
+Android 支持 Logcat、UI Automator XML 和单次 shell。USB iOS 支持有限设备日志与 WDA XCTest JSON。Android 和 USB iOS 的正向 TCP 映射绑定主机回环地址，端点形如 `tcp:8080`。Android 的反向 TCP 需要 adbd 支持回环监听及禁止覆盖已有规则。Android 和 iOS 的 USB 映射清单仅列出本服务创建的映射，正常退出或检测到断连时清理。共享 ADB 服务下强制终止桌面进程可能留下反向规则。外部 ADB 客户端应避免在删除期间改写同一监听端口。Harmony 的实现和限制见[工具登记](harmony-tools.md)。
 
 ```sh
 scrcpy-plus logs capture --device DEVICE --duration-ms 5000 --output device.log --json
@@ -114,8 +114,14 @@ scrcpy-plus shell run --device DEVICE --command-file ./read-only-script.sh --jso
 
 | CLI 命令 | MCP 工具 | 行为 |
 | --- | --- | --- |
-| `screen snapshot --device KEY --output FILE` | `screen_snapshot` | 无需投屏会话。Android 输出 PNG，Harmony 输出 JPEG。MCP 直接返回图片，CLI 支持 `--overwrite`。触摸需要的 frameId 来自 `screen capture`。 |
-| `webviews list --device KEY` | `webviews_list` | 列出 Android 前台应用的可调试页面，返回 id、type、title、url。无可用页面时返回空数组。 |
+| `screen snapshot --device KEY --output FILE` | `screen_snapshot` | 无需投屏会话。Android 和 USB iOS 输出 PNG，Harmony 输出 JPEG。USB iOS 需要已签名且正在运行的 WDA。MCP 直接返回图片，CLI 支持 `--overwrite`。触摸需要的 frameId 来自 `screen capture`。 |
+| `webviews list --device KEY` | `webviews_list` | 列出 Android/Harmony 前台应用或 iPhone Safari/WKWebView 可检查的页面。使用返回的 id 继续读取 DOM。无可用页面时返回空数组。 |
+| `webviews dom --device KEY --target-id ID --output page.html` | `webviews_dom` | 读取同一设备刚枚举的页面并导出 HTML，返回 truncated。页面过期时重新列举。 |
+| `files list --device KEY [--path PATH]` | `files_list` | 列出目录条目。鸿蒙默认读取 HDC 可访问的 /data/local/tmp，Android 和 iOS 默认读取各自的根目录。iOS 默认使用媒体目录，加 `--bundle ID` 访问开放文件共享的应用文稿。 |
+| `processes stop --device KEY --pid PID --bundle ID` | `processes_stop` | 针对 USB iOS，在终止前重新核对用户应用 bundle 与 PID。 |
 | `mirrors layout` | `mirrors_layout` | 读取当前桌面投屏布局。 |
 | `mirrors arrange --layout merged` | `mirrors_arrange` | 对所有活动投屏窗口应用 independent、side-by-side 或 merged，包括其他客户端持有的窗口。 |
+| `mirrors capture --output comparison.png` | `mirrors_capture` | 截取当前合并窗口，PNG 包含原生标题栏、可见设备画面、栏头与分隔。无需设备或会话参数。MCP 直接返回图片。 |
 | `mirrors focus --device KEY` | `mirrors_focus` | 显示并聚焦已有设备窗口或合并栏，同时让 GUI 持有该窗口。 |
+
+先在多端投屏中选择「合并」并显示窗口。使用 `scrcpy-plus mirrors capture --output comparison.png --json` 保存 PNG 并取得实际像素尺寸，或用 `scrcpy-plus mirrors capture --output - > comparison.png` 将原始 PNG 送往标准输出。独立窗口模式、合并窗口已关闭或最小化时返回 `UNAVAILABLE`。macOS 若提示屏幕录制权限，按提示授权并重新打开应用。图像记录桌面上同一时刻可见的各栏，各手机的投屏延迟可能不同。

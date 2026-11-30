@@ -264,15 +264,16 @@ export const getTopBundle = async (connectKey: string, context?: DeviceOperation
     if (startWith(line, 'process name')) {
       name = line.slice('process name ['.length, -1)
     } else if (startWith(line, 'pid')) {
-      const pidMatch = line.match(/pid #(\d+)/)
-      if (pidMatch) {
-        pid = parseInt(pidMatch[1], 10)
-      }
+      const pidMatch = line.match(/^pid #(\d+)\b/)
+      pid = pidMatch ? Number(pidMatch[1]) : 0
     } else if (startWith(line, 'state')) {
-      if (line === 'state #FOREGROUND' && !isSystemBundle(name)) {
+      if (line === 'state #FOREGROUND' && name && !isSystemBundle(name)) {
         state = 'foreground'
         break
       }
+      // The next record may omit a PID or put it before the process name.
+      name = ''
+      pid = 0
     }
   }
   if (state !== 'foreground') {

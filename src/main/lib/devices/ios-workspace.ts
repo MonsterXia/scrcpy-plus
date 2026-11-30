@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { createHash } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import path from 'node:path'
@@ -10,40 +10,17 @@ import { resolve } from 'share/main/lib/util'
 import { waitForSetup } from '../ios-provisioning/manager'
 import { getIosHelper } from '../ios-provisioning'
 import { runIosHelper } from './ios-workspace-runner'
-
-function validate(request: IosWorkspaceRequest): IosWorkspaceRequest {
-  const bundle = (value: string) => {
-    if (typeof value !== 'string' || !/^[a-z0-9][a-z0-9.-]{0,254}$/i.test(value)) throw Error('protocol')
-    return value
-  }
-  switch (request?.op) {
-    case 'install': case 'processes': case 'logs': case 'apps': case 'webPages':
-      return { op: request.op }
-    case 'launch': case 'uninstall':
-      return { op: request.op, bundleId: bundle(request.bundleId) }
-    case 'terminate':
-      if (!Number.isSafeInteger(request.pid) || request.pid <= 1 || request.pid > 0x7fffffff) break
-      return { op: 'terminate', pid: request.pid, bundleId: bundle(request.bundleId) }
-    case 'files': {
-      const path = request.path
-      if (typeof path !== 'string' || path.length > 4096 || !path.startsWith('/') ||
-          (path !== '/' && path.slice(1).split('/').some(part =>
-            !part || part.length > 255 || part === '.' || part === '..' || /[\\\p{Cc}]/u.test(part)))) break
-      return { op: 'files', path, ...(request.bundleId === undefined ? {} : { bundleId: bundle(request.bundleId) }) }
-    }
-    case 'webDom':
-      if (typeof request.targetId !== 'string' || !request.targetId.length || request.targetId.length > 256 || /\p{Cc}/u.test(request.targetId)) break
-      return { op: 'webDom', targetId: request.targetId }
-  }
-  throw Error('protocol')
-}
+import {
+  iosStagingRoot, iosWorkspaceDevice, iosWorkspaceMutating, reserveIosWorkspaceMutation,
+  runIosWorkspace, validateIosWorkspaceRequest,
+} from './ios-workspace-operations'
 
 export function initIosWorkspace(contents: WebContents, find: (key: string) => ITarget | undefined) {
-  const calls = new Map<string, { key: string; abort: AbortController; mutation: boolean }>()
+  const calls = new Map<string, { key: string; abort: AbortController }>()
   const running = new Set<Promise<void>>()
   const recovering = new Map<string, AbortController>()
   const retryAfter = new Map<string, number>()
-  const stagingRoot = path.join(app.getPath('userData'), 'ios-ipa-staging')
+  const stagingRoot = iosStagingRoot()
   const marker = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.ipa$/
   let disposed = false
   const url = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
@@ -51,10 +28,7 @@ export function initIosWorkspace(contents: WebContents, find: (key: string) => I
     if (event.sender !== contents || event.senderFrame !== contents.mainFrame || event.senderFrame?.url !== url) throw Error('protocol')
   }
   function device(key: string) {
-    const target = find(key)
-    if (!target || target.platform !== 'ios' || target.transport !== 'usb' || target.state !== 'ready' ||
-        !target.connectionId || key !== 'ios:' + target.connectionId) throw Error('disconnected')
-    return target.connectionId
+    return iosWorkspaceDevice(find(key), key)
   }
   function cancelRequests() {
     for (const { abort } of calls.values()) abort.abort(Error('cancelled'))
@@ -67,7 +41,7 @@ export function initIosWorkspace(contents: WebContents, find: (key: string) => I
   }
   function checkStaging(key: string, udid: string) {
     if (disposed || recovering.has(key) || (retryAfter.get(key) ?? 0) > Date.now()) return
-    if ([...calls.values()].some(call => call.key === key && call.mutation)) return
+    if (iosWorkspaceMutating(key)) return
     const abort = new AbortController()
     recovering.set(key, abort)
     const timer = setTimeout(() => abort.abort(Error('timeout')), 60_000)
@@ -107,13 +81,13 @@ export function initIosWorkspace(contents: WebContents, find: (key: string) => I
   ipcMain.handle('ios:workspace', async (event, key: string, input: IosWorkspaceRequest, id: string) => {
     owner(event)
     if (disposed) throw Error('cancelled')
-    const request = validate(input)
+    const request = validateIosWorkspaceRequest(input)
     device(key)
     if (typeof id !== 'string' || !/^[a-z0-9_-]{1,100}$/i.test(id) || calls.has(id) || calls.size >= 16) throw Error('protocol')
     const mutation = ['install', 'uninstall', 'launch', 'terminate'].includes(request.op)
-    if (mutation && [...calls.values()].some(call => call.key === key && call.mutation)) throw Error('busy')
+    const release = mutation ? reserveIosWorkspaceMutation(key) : undefined
     const abort = new AbortController()
-    calls.set(id, { key, abort, mutation })
+    calls.set(id, { key, abort })
     type Row = IosWorkspaceRows[keyof IosWorkspaceRows]
     let rows: Row[] = [], bytes = 0
     let flushTimer: ReturnType<typeof setTimeout> | undefined
@@ -138,9 +112,7 @@ export function initIosWorkspace(contents: WebContents, find: (key: string) => I
       abort.signal.throwIfAborted()
       const timeout = request.op === 'install' ? 600000 : request.op === 'files' ? 125000 : 60000
       if (request.op !== 'logs') deadline = setTimeout(() => abort.abort(Error('timeout')), timeout)
-      const executable = await getIosHelper().deviceExecutable()
-      abort.signal.throwIfAborted()
-      const work = runIosHelper(executable, device(key), helperInput, abort.signal, row => {
+      const work = runIosWorkspace(() => device(key), helperInput, abort.signal, row => {
         if (request.op === 'logs') {
           rows.push(row)
           if (rows.length > 300) rows.shift()
@@ -150,7 +122,7 @@ export function initIosWorkspace(contents: WebContents, find: (key: string) => I
           if (rows.length >= 10000 || bytes > 16 * 1024 * 1024) throw Error('result-limit')
           rows.push(row)
         }
-      }, request.op === 'install' ? stagingRoot : undefined)
+      })
       running.add(work)
       try { await work } finally { running.delete(work) }
       if (request.op === 'logs') flush()
@@ -162,6 +134,7 @@ export function initIosWorkspace(contents: WebContents, find: (key: string) => I
       clearTimeout(deadline)
       clearTimeout(flushTimer)
       calls.delete(id)
+      release?.()
     }
   })
   return {
