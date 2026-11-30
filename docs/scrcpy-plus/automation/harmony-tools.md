@@ -8,6 +8,8 @@
 | AUTO-06 | `apps list` | hdc/bundle.ts getBundles | 已实现；本机专项通过 |
 | AUTO-06 | `apps info` | hdc/bundle.ts getBundleInfos | 已实现；本机专项通过；自动化仅读设备元数据 |
 | AUTO-06 | `apps top` | hdc/bundle.ts getTopBundle | 已实现；本机专项通过 |
+| AUTO-06 | `files list` | automation/adapters/directoryListing.ts、hdc/finiteShell.ts | 默认读取 /data/local/tmp，已用真机验证 |
+| AUTO-06 | `webviews list/dom` | hdc/webviewInspection.ts、devices/webviewDom.ts | 按前台进程读取页面与 HTML，已用模拟调试端点验证 |
 | AUTO-06 | `processes list` | hdc/base.ts getProcesses | 已实现；本机专项通过 |
 | AUTO-06/07 | `apps start/stop` | hdc/bundle.ts startBundle/stopBundle | 已实现；名称校验、exit marker确认；专用HAP真实启动/前台确认/停止通过 |
 | AUTO-06/07 | `apps install` | hdc/bundle.ts installBundle | 已实现；绝对HAP、512MiB上限、私有暂存/取消专项；既有1.0.1同版本覆盖真机通过（cleanupConfirmed=true） |

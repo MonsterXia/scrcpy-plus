@@ -180,6 +180,7 @@ Canvas pointer 事件
 - 客户端用局部队列合并缩放，主进程提供跨 renderer 的设备顺序；帧须同时匹配 sessionId 与启动 generation。本次启动未出图或创建/start 拒绝后五秒重试，`ready` 只代表首次成功绘制。`destroy(): void` 清除重试、退订帧/指针监听、取消图片加载，并立即发送 session stop 以便主进程本地失效；创建回复迟到时也释放 token。不能撤销已发送的设备请求，永不返回时仍不能确认远端停止。
 - `loadImage(url, signal?)` 清理图片处理器并支持取消；客户端在 finally 中释放 Blob URL。无设备生命周期回归见 `test/screencast-lifecycle.test.cjs`，真实捕获和原应用问题的验收边界见 `docs/maintenance/M2-3-recovery.md`。
 - `src/renderer/screencast/components/Screencast.tsx` 等首帧 ready 后挂载 Canvas，并处理拖入 HAP；`lib/fitWindow.ts` 观察实际帧比例和容器尺寸，首帧/比例变化时通过 preload 的 `fitScreencast` 报告尺寸及实测窗口界面占用。主进程 `window/screencast.ts` 只接受当前投屏主文档，按当前窗口面积、画面比例和显示器可用 DIP 空间调整窗口；最大化/全屏保持不动。相同比例的帧、分辨率档位和普通手动缩放不反复调整窗口。Canvas 的 CSS 尺寸始终按比例计算，低分辨率画面也可填满适配后的窗口，触摸仍使用真实画面矩形。卸载时取消尺寸观察与待执行回调。同目录的 `Toolbar.tsx` 提供缩放、按键、PNG 导出、置顶和全屏；文本输入由画面键盘与粘贴处理。
+- `mirrors.capture` 从 `getMergedMirrorWindow` 取得当前合并窗口，通过系统窗口源 ID 选取含各 WebContentsView 与原生标题栏的整窗 PNG，经二进制 artifact 返回 CLI/MCP。
 - Android、鸿蒙和 USB iPhone 投屏共用双滑杆按钮和工具面板。Android 的返回、主界面、音量加减复用 nativeMirrorInput，仅在已连接时启用。按钮通过 React portal 挂到 body，常驻标题栏。独立窗口在 macOS 靠右、Windows 靠左，距边缘 8 个逻辑像素；合并窗口的按钮靠各自分栏右侧。面板在按钮下方同侧展开，浮层空白处允许画面输入。Tab 可进入面板，Escape 收起并将焦点还给入口。鼠标离开工具区 2 秒后自动收起面板，键盘操作或编辑选择框期间暂停计时。
 - 工具面板使用 160ms opacity 过渡；面板收起时立即设 inert/aria-hidden 并禁用指针，淡出结束后 CSS visibility 隐藏，不用 display:none 截断动画。快速反向切换由 CSS 接续当前透明度，减少动态效果偏好下取消过渡。
 - 画质只提供原画（scale=1）和流畅（scale=0.5），不承诺固定FPS；选择框保留原生语义，使用可样式化picker统一毛玻璃外观。screencast/store.ts在初始化捕获前按原生整数缩放档位兼容旧比例（0.5/0.6→0.5，0.7～1→1），非法值默认原画；切换只保存规范值，同档位不重启。
@@ -217,7 +218,9 @@ Canvas pointer 事件
 
 `src/main/automation/profile.ts` 在主入口最先配置产品名和显式 profile，必须早于 store 和单实例锁。`src/main/index.ts` 在设备初始化后建立 `runtime.ts`/`service.ts`/`server.ts`，`lifecycle.ts` 负责启动中退出和正常关闭。GUI IPC 仍保持既有校验，自动化只通过已注册 schema 调用；已开放状态、发现、会话 lease、截图和输入。`controller.ts`/`sessions.ts` 共享 GUI 与自动化 owner；窗口通过注入的 hooks 保留 sender 检查，GUI 关窗若有 lease 则隐藏；实际销毁才释放。`frameBridge.ts` 仅向已注册当前 mainFrame 请求画布截图，renderer `AutomationFrameSource.ts` 记录真实呈现序号/时间，`frames.ts` 保留已导出引用与动作后屏障。Android/Harmony 输入进入同设备门禁，Harmony trusted API 绑定真实捕获 lease；不伪造 IPC event。`wire.ts` 的有界二进制响应由 CLI 原子落盘。`src/common/automation/` 为机器契约及能力，`src/cli/` 复用鉴权传输但不加载设备库。`script/build-cli.mjs` 生成独立客户端包，`script/build.mjs` 纳入该步骤。当前范围与定位见 [维护记录](../../../../docs/maintenance/agent-automation.md)。
 
-设备工作区命令按发现记录中的平台和 transport 分派。`automation/adapters/androidTools.ts` 复用 Android GUI 后端，USB iOS 概览复用 lockdown 查询。`screen.snapshot` 导出设备原图，`screen.capture` 生成会话 frameId。`mirrors.*` 复用主窗口的布局与聚焦函数。
+设备工作区命令按发现记录中的平台和 transport 分派。`automation/adapters/androidTools.ts` 复用 Android GUI 后端，USB iOS 的 `automation/adapters/iosTools.ts` 通过 `devices/ios-workspace-operations.ts` 复用桌面的设备助手、应用写入锁和 IPA 暂存登记。概览使用 lockdown。WDA 截屏和布局复用 nativeMirrors 的会话协调。`screen.snapshot` 导出设备原图，`screen.capture` 生成会话 frameId。`mirrors.*` 复用主窗口的布局与聚焦函数。
+
+Android/Harmony 的 `automation/adapters/webTools.ts` 通过设备前台进程列出可检查页面，`devices/webviewDom.ts` 读取选定页面并输出有大小上限的 HTML。iOS 使用设备助手的 Web Inspector。`directoryListing.ts` 解析设备 shell 的目录条目，USB iPhone 由 AFC 或共享文稿服务提供目录。`usbPorts.ts` 跟踪每个实例创建的 Android/iOS 回环 TCP 映射，在断连和退出时回收。独立 CLI 包携带[可随包复制的 Agent 文档](../../scrcpy-plus-automation/SKILL.md)，装包测试逐项检查命令表。
 
 自动化 Harmony 工具通过 `DeviceOperationContext` 把目标和有限 shell/host 调用传给原 hdc/bundle/base 业务函数。查询不另写解析器，apps.info 仅读设备元数据；应用写操作核对退出/成功标记，不自动重试。`hdc/hostCommand.ts` 使用参数数组、显式 endpoint/target 和有界子进程清理；`automation/adapters/installSource.ts` 从验证过的文件描述符创建私有 HAP 暂存。GUI 未传 context 时保留原业务路径。
 

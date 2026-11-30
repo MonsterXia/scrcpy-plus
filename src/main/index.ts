@@ -38,10 +38,11 @@ app.on('ready', () => {
   const iosWorkspace = initIosWorkspace(getWin('main').webContents, devices.getCurrentDevice)
   const reconcileWdaTools = initIosWdaTools(devices.getCurrentDevice)
   devices.init(async () => {
-    await Promise.all([iosWorkspace.stopAll(), disposeAndroidTools()])
+    await Promise.all([iosWorkspace.stopAll(), disposeAndroidTools(), service.usbPorts.dispose()])
   }, targets => {
     iosWorkspace.reconcile(targets)
     reconcileWdaTools(targets)
+    service.usbPorts.reconcileIos(targets)
   })
   initAndroidTools(getWin('main').webContents)
   menu.init()

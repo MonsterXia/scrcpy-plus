@@ -16,7 +16,7 @@ export async function vendorNotices(root) {
     'vendor/airplay/uxplay/lib/playfair/LICENSE.md', 'vendor/airplay/uxplay/lib/llhttp/LICENSE-MIT',
     'vendor/airplay/libplist/COPYING', 'vendor/airplay/libplist/COPYING.LESSER',
     'native/airplay/OPENSSL-LICENSE.txt', 'node_modules/node-addon-api/LICENSE.md',
-    'node_modules/usb/LICENSE', 'node_modules/usb/libusb/COPYING',
+    'node_modules/usb/LICENSE', 'node_modules/usb/libusb/COPYING', 'node_modules/ws/LICENSE',
   ]
   const tango = path.join(root, 'vendor/tango/SOURCE.json')
   try {
