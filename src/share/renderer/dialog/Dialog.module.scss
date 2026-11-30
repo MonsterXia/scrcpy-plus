@@ -47,16 +47,26 @@
   }
 }
 
+// A local confirmation can sit several levels inside a scrolling form. Keep
+// every sibling branch along that path, including the parent's header and
+// footer, out of pointer, focus and accessibility navigation until it closes.
+.surface:has([data-shared-dialog]:not([inert])),
+.surface :has([data-shared-dialog]:not([inert])) {
+  > :not([data-shared-dialog]):not(:has([data-shared-dialog]:not([inert]))) {
+    interactivity: inert;
+  }
+}
+
 .overlay {
   position: absolute;
   inset: 0;
-  z-index: 20;
+  z-index: 1000;
   display: flex;
   align-items: center;
   justify-content: center;
   background: rgb(0 0 0 / 32%);
 
-  &[data-placement='end'] { justify-content: flex-end; }
+  &[data-placement='end'] { z-index: 20; justify-content: flex-end; }
 }
 
 .heading {
@@ -102,7 +112,7 @@
   &:focus-visible { outline: 2px solid var(--dialog-accent); outline-offset: -3px; }
 }
 
-.footer {
+footer.footer {
   flex: none;
   box-sizing: border-box;
   display: flex;
@@ -122,16 +132,20 @@
     padding: 6px 12px;
     border: 0;
     border-radius: 999px;
-    background: var(--dialog-hover);
-    color: var(--dialog-text);
+    --action-fill: var(--dialog-hover);
+    --action-text: var(--dialog-text);
     font: inherit;
     text-align: center;
     white-space: normal;
     overflow-wrap: anywhere;
     cursor: pointer;
 
-    &[data-tone='primary'] { background: var(--dialog-accent); color: var(--dialog-on-accent); }
-    &[data-tone='danger'] { background: var(--dialog-danger); color: var(--workspace-primary-text, var(--dialog-surface)); }
+    &[data-tone='primary'] { --action-fill: var(--dialog-accent); --action-text: var(--dialog-on-accent); }
+    &[data-tone='danger'] { --action-fill: var(--dialog-danger); --action-text: var(--workspace-primary-text, var(--dialog-surface)); }
+    &, &:hover:not(:disabled), &:focus-visible {
+      background: var(--action-fill);
+      color: var(--action-text);
+    }
     &:hover:not(:disabled) { filter: brightness(.90); }
     &:disabled { opacity: .5; cursor: default; }
   }

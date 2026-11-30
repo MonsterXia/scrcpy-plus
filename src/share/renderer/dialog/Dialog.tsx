@@ -8,6 +8,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PropsWithChildren,
   type ReactNode,
+  type SyntheticEvent,
 } from 'react'
 import Style from './Dialog.module.scss'
 
@@ -72,6 +73,15 @@ function handleTab(event: Pick<KeyboardEvent, 'shiftKey'>, surface: HTMLElement)
 function isTop(surface: HTMLElement) {
   return topSurface(surface.ownerDocument) === surface &&
     !Array.from(surface.querySelectorAll<HTMLElement>(surfaceSelector)).some(available)
+}
+
+function guardParentAction(event: SyntheticEvent<HTMLElement>) {
+  // The child's backdrop belongs to its layer even though it wraps its panel.
+  const layer = (event.target as Element).closest(`${surfaceSelector}, [data-dialog-backdrop]`)
+  if (layer === event.currentTarget && !isTop(event.currentTarget)) {
+    event.preventDefault()
+    event.stopPropagation()
+  }
 }
 
 function handleKey(event: KeyboardEvent | ReactKeyboardEvent, surface: HTMLElement, dismiss?: () => void) {
@@ -169,8 +179,10 @@ export function Dialog({
     aria-describedby={descriptionId}
     tabIndex={-1}
     onKeyDown={event => handleKey(event, event.currentTarget, onDismiss)}
+    onClickCapture={guardParentAction}
+    onSubmitCapture={guardParentAction}
     onClick={event => {
-      if (!local && event.target === event.currentTarget && topSurface(event.currentTarget.ownerDocument) === event.currentTarget) {
+      if (!local && event.target === event.currentTarget && isTop(event.currentTarget)) {
         const rect = event.currentTarget.getBoundingClientRect()
         if (event.clientX < rect.left || event.clientX > rect.right ||
             event.clientY < rect.top || event.clientY > rect.bottom) onDismiss?.()
@@ -179,7 +191,7 @@ export function Dialog({
   >
     <header className={Style.heading}>
       <h2 id={titleId}>{title}</h2>
-      {closeLabel && onDismiss && <button type="button" data-dialog-close="" aria-label={closeLabel} onClick={onDismiss}>×</button>}
+      {closeLabel && onDismiss && <button type="button" data-dialog-close="" title={closeLabel} aria-label={closeLabel} onClick={onDismiss}>×</button>}
     </header>
     <div className={`${Style.body} ${contentClassName}`} role={alert ? 'region' : undefined}
       tabIndex={alert ? 0 : undefined} aria-labelledby={alert ? titleId : undefined}>
@@ -187,10 +199,10 @@ export function Dialog({
     </div>
     {footer}
   </Surface>
-  const content = local ? <div className={Style.overlay} data-placement={size === 'drawer' ? 'end' : undefined}
+  const content = local ? <div className={Style.overlay} data-dialog-backdrop="" data-placement={size === 'drawer' ? 'end' : undefined}
     onClick={event => {
       if (event.target === event.currentTarget && !suspended &&
-          topSurface(event.currentTarget.ownerDocument) === surfaceRef.current) onDismiss?.()
+          surfaceRef.current && isTop(surfaceRef.current)) onDismiss?.()
     }}>
     {panel}
   </div> : panel
