@@ -179,9 +179,7 @@ try {
     await page.locator('[data-session-row="android:a"] [data-action="stop"]').click()
     await page.locator('[data-device-row="android:a"]').waitFor()
     assert.equal((await page.evaluate(() => main.getMirrorSessions())).length, 3)
-    await page.locator('[data-action="start-receiver"]').click()
-    await page.locator('[data-action="focus-receiver"]').waitFor()
-    assert.equal((await page.evaluate(() => main.getMirrorSessions())).at(-1).state, 'waiting')
+    assert.equal(await page.locator('[data-action="start-receiver"]').count(), 0)
     // One selector now lives inside Overview, including both supported platforms.
     await page.locator('[data-navigation="overview"]').click()
     await page.locator('#workspace-device').selectOption('android:a')
@@ -247,7 +245,7 @@ try {
     await page.waitForFunction(() => document.querySelector('[data-overview-field="name"]')?.textContent === 'HUAWEI Mate 80')
     assert.equal(await page.locator('[data-navigation="shell"]').isDisabled(), false)
     await page.screenshot({ path: path.join(directory, `${language}-overview-harmony.png`) })
-    assert.equal((await page.evaluate(() => main.getMirrorSessions())).length, 4)
+    assert.equal((await page.evaluate(() => main.getMirrorSessions())).length, 3)
     await page.locator('[data-action="settings"]').click()
     await page.screenshot({ path: path.join(directory, `${language}-settings.png`) })
     // Change the real persisted preference while both renderer pages stay mounted.
@@ -286,7 +284,7 @@ try {
     assert.deepEqual(errors, [])
     report.cases.push({ language, liveLanguageCases, sidebarCases,
       batchSelection: true, focusWithoutRestart: true, layoutScopeAllSessions: true, stopIsolation: true,
-      iosReceiverSeparated: true, overviewPlatforms: ['android', 'harmony', 'ios-usb'], iosToolPanels: ['application','process','shell','hilog','webview','screenshot','layout'], repeatedDiscoveryPreservesOverview: true,
+      iosReceiverAbsent: true, overviewPlatforms: ['android', 'harmony', 'ios-usb'], iosToolPanels: ['application','process','shell','hilog','webview','screenshot','layout'], repeatedDiscoveryPreservesOverview: true,
       sameGeometryInBothThemes: true, runtime: await application.evaluate(() => process.versions.electron), passed: true })
     await application.close(); application = undefined
   }
