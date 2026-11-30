@@ -116,6 +116,8 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   const notices = fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8')
   assert.ok(notices.includes('src/main/lib/menu.ts'))
   assert.ok(notices.includes('src/share/renderer/dialog/'))
+  assert.ok(notices.includes('src/share/main/window/video.ts'))
+  assert.ok(notices.includes('src/share/renderer/components/FilePreview.tsx'))
   assert.ok(notices.includes('src/share/main/window/terminal.ts'))
   assert.ok(notices.includes('src/share/renderer/terminal/'))
   const css = fs.readFileSync(path.join(f.root, 'node_modules/@xterm/xterm/css/xterm.css'), 'utf8')
