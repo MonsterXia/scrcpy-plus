@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Trusted USB sessions and read-only device services for Scrcpy Plus."""
+"""Trusted USB sessions, app installation and AFC services for Scrcpy Plus."""
 import asyncio
 import os
 import plistlib
@@ -210,6 +210,21 @@ class InstallationProxy:
             raise DeviceServiceError('app-unavailable')
         return reply.get('LookupResult')
 
+    async def uninstall(self, bundle):
+        await self.complete({'Command': 'Uninstall', 'ApplicationIdentifier': bundle, 'ClientOptions': {}}, 'uninstall-failed')
+
+    async def install(self, path):
+        await self.complete({'Command': 'Install', 'PackagePath': path, 'ClientOptions': {}}, 'install-failed')
+
+    async def complete(self, command, error_code):
+        await self.service.send(command)
+        while True:
+            reply = await self.service.receive()
+            if reply.get('Error') or not isinstance(reply.get('Status'), str):
+                raise DeviceServiceError(error_code)
+            if reply['Status'] == 'Complete':
+                return
+
 
 async def installed_profile_data(session):
     # The CMS payload contains the provisioning plist described in Apple's
@@ -231,20 +246,24 @@ async def installed_profile_data(session):
 
 
 class AfcFiles:
-    """AFC directory operations on an already selected service socket."""
+    """AFC directory and upload operations on an already selected service socket."""
     header = struct.Struct('<8sQQQQ')
 
     def __init__(self, service):
         self.service = service
         self.sequence = 0
+        self.synchronized = True
 
-    async def strings(self, operation, path):
-        arguments = path.encode('utf-8') + b'\0'
+    async def exchange(self, operation, arguments, payload=b'', expected=1):
+        # A cancelled or truncated frame leaves the next reply ambiguous.
+        if not self.synchronized:
+            raise ConnectionError('AFC reply incomplete')
+        self.synchronized = False
         sequence = self.sequence
         self.sequence += 1
         first = self.header.size + len(arguments)
-        packet = self.header.pack(b'CFA6LPAA', first, first, sequence, operation)
-        self.service.writer.write(packet + arguments)
+        packet = self.header.pack(b'CFA6LPAA', first + len(payload), first, sequence, operation)
+        self.service.writer.write(packet + arguments + payload)
         await self.service.writer.drain()
         raw = await self.service.reader.readexactly(self.header.size)
         magic, total, first, tag, opcode = self.header.unpack(raw)
@@ -252,10 +271,20 @@ class AfcFiles:
                 or not self.header.size <= first <= total <= MAX_SERVICE):
             raise DeviceServiceError('file-access')
         data = await self.service.reader.readexactly(total - self.header.size)
-        if opcode == 1 and data == struct.pack('<Q', 8):
-            raise FileNotFoundError()
-        if opcode != 2:
+        self.synchronized = True
+        if opcode == 1:
+            if data == struct.pack('<Q', 8):
+                raise FileNotFoundError()
+            if data == struct.pack('<Q', 16):
+                raise FileExistsError()
+            if data != bytes(8):
+                raise DeviceServiceError('file-access')
+        if opcode != expected:
             raise DeviceServiceError('file-access')
+        return data
+
+    async def strings(self, operation, path):
+        data = await self.exchange(operation, path.encode('utf-8') + b'\0', expected=2)
         return data.rstrip(b'\0').decode('utf-8').split('\0') if data else []
 
     async def listdir(self, path):
@@ -272,3 +301,35 @@ class AfcFiles:
             except (KeyError, ValueError) as error:
                 raise DeviceServiceError('file-access') from error
         return info
+
+    async def makedirs(self, path):
+        directory = ''
+        for part in path.strip('/').split('/'):
+            directory += '/' + part
+            try:
+                await self.exchange(9, directory.encode() + b'\0')
+            except FileExistsError:
+                if (await self.stat(directory)).get('st_ifmt') != 'S_IFDIR':
+                    raise DeviceServiceError('file-access')
+
+    async def open_upload(self, path):
+        raw = await self.exchange(13, struct.pack('<Q', 3) + path.encode() + b'\0', expected=14)
+        if len(raw) != 8:
+            raise DeviceServiceError('file-access')
+        return raw
+
+    async def write_upload(self, handle, data):
+        for offset in range(0, len(data), 64 * 1024):
+            await self.exchange(16, handle, data[offset:offset + 64 * 1024])
+
+    async def close_upload(self, handle):
+        await self.exchange(20, handle)
+
+    async def remove(self, path):
+        await self.exchange(8, path.encode() + b'\0')
+
+
+@asynccontextmanager
+async def media_files(udid):
+    async with paired_service(udid, 'com.apple.afc') as stream:
+        yield AfcFiles(stream)

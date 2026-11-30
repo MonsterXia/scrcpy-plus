@@ -56,7 +56,7 @@ await fs.copyFile(ipa,path.join(output,'WDA.ipa'))
 run(vpy,['native/ios-device/notices.py',path.join(output,'THIRD_PARTY_NOTICES.txt')])
 const metadata=spawnSync('cargo',['metadata','--locked','--format-version','1','--manifest-path','native/ios-sign/Cargo.toml'],{encoding:'utf8',maxBuffer:16*1024*1024})
 if(metadata.status!==0)throw Error('Cannot collect Rust dependency licenses')
-let notices='\nScrcpy Plus paired USB read services (usb_services.py)\n'+await fs.readFile('LICENSES/MIT.txt','utf8')
+let notices='\nScrcpy Plus paired USB services (usb_services.py)\n'+await fs.readFile('LICENSES/MIT.txt','utf8')
 notices+='\nRust signing component dependencies\n'
 for(const pkg of JSON.parse(metadata.stdout).packages) {
  notices+=`\n${pkg.name} ${pkg.version} — ${pkg.license || 'see included license'}\n${pkg.repository || ''}\n`
