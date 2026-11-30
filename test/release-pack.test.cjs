@@ -11,7 +11,7 @@ for (const [argv, publish] of [[[], 'never'], [['--publish'], 'always'], [['--no
       checkInstallerLicense: async () => assert.fail('legacy packaging invoked the MIT candidate check'),
       macReleaseConfig: (await import('../script/lib/macos-release.mjs')).macReleaseConfig,
       cd: directory => assert.equal(directory, 'dist'),
-      fs: { readJson: async () => require('../package.json') },
+      fs: { readJson: async () => ({ ...require('../package.json'), license: 'AGPL-3.0' }) },
       path: require('node:path'),
       isMac: true, process: { argv, arch: 'arm64', env: {} },
       builder: { build: async value => { options = value } },
@@ -96,7 +96,11 @@ test('installer migration checks the staged desktop, backend manifest and frozen
   const payload = 'resources/ios-provisioning/manifest.json'
   write(payload, { files: [{ file: 'WDA.ipa' }] })
   await checkInstallerLicense(root)
+  write(payload, { files: [{ file: 'device/_internal/remotezip2-0.0.3.dist-info/METADATA' }] })
+  await checkInstallerLicense(root)
   for (const file of ['device/_internal/pmd_net_proto-0.0.3.dist-info/METADATA',
+    'device/_internal/remotezip2-0.0.2.dist-info/METADATA',
+    'device/_internal/pytun_pmd3-3.0.3.dist-info/METADATA',
     'device/_internal/pymobiledevice3/services', 'device/_internal/av.libs/libx265-123.dll']) {
     write(payload, { files: [{ file }] })
     await assert.rejects(checkInstallerLicense(root), /migration pending/)
