@@ -1,9 +1,4 @@
+// SPDX-License-Identifier: MIT
 import Terminal from './components/Terminal'
 
-export default function App() {
-  return (
-    <>
-      <Terminal />
-    </>
-  )
-}
+export default Terminal
