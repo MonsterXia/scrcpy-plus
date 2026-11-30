@@ -1,60 +1,71 @@
-import I18n from 'licia/I18n'
-import enUS from './langs/en-US.json'
-import zhCN from './langs/zh-CN.json'
-import types from 'licia/types'
-import keys from 'licia/keys'
-import contain from 'licia/contain'
-import unique from 'licia/unique'
-import concat from 'licia/concat'
-import each from 'licia/each'
+// SPDX-License-Identifier: MIT
+import castPath from 'licia/castPath'
+import strTpl from 'licia/strTpl'
 import { observable, runInAction } from 'mobx'
+import english from './langs/en-US.json'
+import chinese from './langs/zh-CN.json'
 
-const langs = {
-  'en-US': enUS,
-  'zh-CN': zhCN,
+type Dictionary = Record<string, any>
+type Key = string | string[]
+
+const englishLocale = 'en-US'
+const selected = observable.box(englishLocale)
+const catalogs = new Map<string, Dictionary>()
+
+function addEntries(locale: string, entries: Dictionary) {
+  catalogs.set(locale, { ...catalogs.get(locale), ...entries })
 }
 
-let locales = keys(langs)
+export function init(languages: Record<string, Dictionary>) {
+  for (const [locale, entries] of Object.entries(languages)) addEntries(locale, entries)
+}
 
-const locale = observable.box('en-US')
-export const getLocale = () => locale.get()
+init({ [englishLocale]: english, 'zh-CN': chinese })
 
-class ReactiveI18n extends I18n {
-  locale(language: string) {
-    super.locale(language)
-    runInAction(() => locale.set(language))
+export function hasLocale(locale: string) {
+  return catalogs.has(locale)
+}
+
+export function resolveLocale(value: unknown): string | undefined {
+  if (typeof value !== 'string') return
+  const locale = value.trim().replace(/_/g, '-').toLowerCase()
+  for (const registered of catalogs.keys()) {
+    if (registered.toLowerCase() === locale) return registered
+  }
+  switch (locale.split('-')[0]) {
+    case 'zh': return 'zh-CN'
+    case 'en': return englishLocale
   }
 }
 
-export const i18n = new ReactiveI18n('en-US', langs)
-const fallback = new I18n('en-US', { 'en-US': { ...enUS } })
-
-export function init(langs: types.PlainObj<any>) {
-  locales = unique(concat(locales, keys(langs)))
-  each(langs, (lang, locale) => {
-    i18n.set(locale, lang)
-    if (locale === 'en-US') fallback.set(locale, lang)
-  })
+export function getLocale() {
+  return selected.get()
 }
 
-export function hasLocale(locale: string) {
-  return contain(locales, locale)
+function lookup(locale: string, key: Key, data?: Dictionary): string {
+  const catalog = catalogs.get(locale)
+  if (!catalog) return ''
+  let entry: any = catalog
+  for (const part of castPath(key, catalog)) {
+    if (!entry || !Object.hasOwn(entry, part)) return ''
+    entry = entry[part]
+  }
+  if (typeof entry === 'string') return data ? strTpl(entry, data) : entry
+  if (typeof entry === 'function' && data) return entry(data)
+  return ''
 }
 
-export function t(path: string | string[], data?: types.PlainObj<any>) {
-  // Translation reads participate in the surrounding MobX observer/reaction.
-  getLocale()
-  return i18n.t(path, data) || fallback.t(path, data) || (Array.isArray(path) ? path.join('.') : path)
+export const i18n = {
+  locale(language: string) {
+    runInAction(() => selected.set(language))
+  },
+  set: addEntries,
+  t(key: Key, data?: Dictionary) {
+    return lookup(getLocale(), key, data)
+  },
 }
 
-// Only English and Simplified Chinese are translated. Regional Chinese locales
-// use Simplified Chinese; unsupported languages fall back at the caller.
-export function resolveLocale(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const locale = value.trim().replace(/_/g, '-').toLowerCase()
-  const exact = locales.find((item) => item.toLowerCase() === locale)
-  if (exact) return exact
-  const language = locale.split('-')[0]
-  if (language === 'zh') return 'zh-CN'
-  if (language === 'en') return 'en-US'
+export function t(key: Key, data?: Dictionary): string {
+  const translated = i18n.t(key, data) || lookup(englishLocale, key, data)
+  return translated || (typeof key === 'string' ? key : key.join('.'))
 }

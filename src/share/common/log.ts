@@ -1,73 +1,27 @@
-import BaseLogger from 'licia/Logger'
-import toArr from 'licia/toArr'
-import clone from 'licia/clone'
-import each from 'licia/each'
-import dateFormat from 'licia/dateFormat'
+// SPDX-License-Identifier: MIT
+import Logger from 'licia/Logger'
 import { isDev } from './util'
 
-const consoleMethods: any = {}
-each(['trace', 'log', 'info', 'warn', 'error'], (name) => {
-  consoleMethods[name] = console[name].bind(console)
-})
+const instances = new Set<Logger>()
+let threshold: number | string = isDev() ? Logger.level.DEBUG : Logger.level.INFO
+const initials: Record<string, string> = { debug: 'D', info: 'I', warn: 'W', error: 'E' }
 
-class Logger extends BaseLogger {
-  _log(type: string, argList: any[]) {
-    argList = toArr(argList)
-    if (argList.length === 0) return this
-
-    this.emit('all', type, clone(argList))
-
-    if (BaseLogger.level[type.toUpperCase()] < (this as any)._level) return this
-    this.emit(type, clone(argList))
-    const consoleMethod =
-      type === 'debug' ? consoleMethods.log : consoleMethods[type]
-    consoleMethod(...this.formatter(type, argList))
-
-    return this
-  }
+function timestamp() {
+  const now = new Date()
+  return now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0')
 }
 
-const loggers: Logger[] = []
-
-type LogFn = {
-  (name: string): Logger
-  setLevel(level: number | string): void
-}
-
-let level: number | string = 'trace'
-
-const log = ((name: string) => {
+function namedLogger(name: string) {
   const logger = new Logger(name)
-  logger.setLevel(level)
-  logger.formatter = function (type, argList) {
-    argList.unshift(dateFormat('HH:MM:ss.l'), toLetter(type), this.name + ':')
-
-    return argList
-  }
-
-  loggers.push(logger)
-
+  logger.setLevel(threshold)
+  logger.formatter = (type, args) => [timestamp(), initials[type] ?? '?', name + ':', ...args]
+  instances.add(logger)
   return logger
-}) as LogFn
-
-log.setLevel = function (l) {
-  level = l
-  each(loggers, (logger) => logger.setLevel(level))
 }
 
-function toLetter(type: string) {
-  const letters = {
-    info: 'I',
-    warn: 'W',
-    error: 'E',
-    debug: 'D',
-  }
-
-  return letters[type] || '?'
+function setLevel(level: string | number) {
+  threshold = level
+  for (const logger of instances) logger.setLevel(level)
 }
 
-if (!isDev()) {
-  log.setLevel('info')
-}
-
-export default log
+export default Object.assign(namedLogger, { setLevel })
