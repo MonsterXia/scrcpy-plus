@@ -66,7 +66,7 @@ function productCommands(): Entry[] {
   if (isMac) {
     commands.push(
       { role: 'hide', label: t('hideApp') },
-      { role: 'hideothers', label: t('hideOthers') },
+      { role: 'hideOthers', label: t('hideOthers') },
       { role: 'unhide', label: t('showAll') },
       { type: 'separator' }
     )
@@ -106,7 +106,7 @@ function helpCommands(): Entry[] {
       { label: t('debugMainProcess'), click: () => processes.debugMainProcess() }
     )
   }
-  commands.push({ role: 'toggledevtools', label: t('toggleDevtools') })
+  commands.push({ role: 'toggleDevTools', label: t('toggleDevtools') })
   return commands
 }
 

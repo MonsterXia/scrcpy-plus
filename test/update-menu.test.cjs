@@ -148,7 +148,8 @@ for (const mac of [false, true]) {
       assert.deepEqual(labels('help'), [
         'reportIssue', 'separator', ...(dev ? ['openUserDataDir', 'debugMainProcess'] : []), 'toggleDevtools',
       ])
-      assert.equal(entry('help', 'toggleDevtools').role, 'toggledevtools')
+      assert.equal(entry('help', 'toggleDevtools').role.toLowerCase(), 'toggledevtools')
+      if (mac) assert.equal(entry('Scrcpy Plus', 'hideOthers').role.toLowerCase(), 'hideothers')
       const quit = entry('Scrcpy Plus', 'quitApp')
       assert.equal(quit.accelerator, mac ? 'Command+Q' : 'Ctrl+Q')
       entry('Scrcpy Plus', 'aboutApp').click()
