@@ -1,89 +1,74 @@
+// SPDX-License-Identifier: MIT
+import { webUtils } from 'electron'
 import { Titlebar, TitlebarColor } from 'custom-electron-titlebar'
 import { colorBgContainer, colorBgContainerDark } from 'common/theme'
-import getUrlParam from 'licia/getUrlParam'
-import isMac from 'licia/isMac'
-import $ from 'licia/$'
-import type { MirrorHeading } from 'common/types'
-import mainObj from './main'
-import { webUtils } from 'electron'
+import main from './main'
 
-let titleBar: Titlebar
+let titlebar: Titlebar | undefined
 
-window.addEventListener('DOMContentLoaded', async () => {
-  const isCustomTitleBar = await mainObj.isCustomTitlebar()
-  if (isCustomTitleBar) {
-    titleBar = new Titlebar({
-      containerOverflow: 'hidden',
-    })
-    const $body = $('body')
-    $body.addClass('custom-titlebar')
-    if (getUrlParam('page') && !isMac) {
-      $body.addClass('hide-cet-menubar')
-    }
-  }
-
-  updateTheme()
-  mainObj.on('updateTheme', updateTheme)
-})
-
-async function updateTheme() {
-  const theme = await mainObj.getTheme()
-  if (theme === 'dark') {
-    document.body.classList.add('-theme-with-dark-background')
-  } else {
-    document.body.classList.remove('-theme-with-dark-background')
-  }
-  const isCustomTitlebar = await mainObj.isCustomTitlebar()
-  if (isCustomTitlebar) {
-    const backgroundColor = TitlebarColor.fromHex(
-      theme === 'dark' ? colorBgContainerDark : colorBgContainer
-    )
-    ;(titleBar as any).currentOptions.menuBarBackgroundColor = backgroundColor
-    titleBar.updateBackground(backgroundColor)
-  }
+function setTitle(title: string) {
+  document.title = title
+  titlebar?.updateTitle(title)
 }
 
-mainObj.on('mergedMirrorLabel', (label: MirrorHeading | null, toolInset: number, headerHeight: number) => {
+function showMirrorHeading(heading: { name: string; detail?: string } | null, inset: number, height: number) {
+  const label = document.getElementById('merged-mirror-label')
+  if (!label) return
   const root = document.documentElement
-  const heading = document.getElementById('merged-mirror-label')
-  // The host resends the label on did-finish-load when attaching during navigation.
-  if (!heading) return
-  heading.replaceChildren()
-  heading.title = label ? [label.name, label.detail].filter(Boolean).join(' · ') : ''
-  heading.hidden = !label
-  if (label) {
-    const name = document.createElement('span')
-    name.textContent = label.name
-    heading.append(name)
-    if (label.detail) {
-      const detail = document.createElement('small')
-      detail.textContent = label.detail
-      heading.append(detail)
-    }
-    root.dataset.mirrorLabel = heading.title
-    root.style.setProperty('--mirror-header-height', headerHeight + 'px')
-    root.style.setProperty('--mirror-tool-inset', toolInset + 'px')
-  } else {
+  label.replaceChildren()
+  label.hidden = !heading
+  label.title = heading ? [heading.name, heading.detail].filter(Boolean).join(' · ') : ''
+  if (!heading) {
     delete root.dataset.mirrorLabel
     root.style.removeProperty('--mirror-tool-inset')
     root.style.removeProperty('--mirror-header-height')
+    return
   }
-})
 
-mainObj.on('refreshMenu', () => {
-  if (titleBar) {
-    titleBar.refreshMenu()
+  const name = document.createElement('span')
+  name.textContent = heading.name
+  label.append(name)
+  if (heading.detail) {
+    const detail = document.createElement('small')
+    detail.textContent = heading.detail
+    label.append(detail)
   }
-})
+  root.dataset.mirrorLabel = label.title
+  root.style.setProperty('--mirror-header-height', height + 'px')
+  root.style.setProperty('--mirror-tool-inset', inset + 'px')
+}
+
+main.on('mergedMirrorLabel', showMirrorHeading)
+main.on('refreshMenu', () => titlebar?.refreshMenu())
+
+window.addEventListener('DOMContentLoaded', async () => {
+  if (await main.isCustomTitlebar()) {
+    titlebar = new Titlebar({ containerOverflow: 'hidden' })
+    document.body.classList.add('custom-titlebar')
+    if (process.platform !== 'darwin' && new URL(window.location.href).searchParams.get('page')) {
+      document.body.classList.add('hide-cet-menubar')
+    }
+  }
+
+  let revision = 0
+  async function applyTheme() {
+    const current = ++revision
+    const dark = await main.getTheme() === 'dark'
+    if (current !== revision) return
+    document.body.classList.toggle('-theme-with-dark-background', dark)
+    if (titlebar) {
+      const background = TitlebarColor.fromHex(dark ? colorBgContainerDark : colorBgContainer)
+      // 4.4.1 reads the menu color from its options when updateBackground repaints.
+      const options = Reflect.get(titlebar, 'currentOptions')
+      options.menuBarBackgroundColor = background
+      titlebar.updateBackground(background)
+    }
+  }
+  main.on('updateTheme', applyTheme)
+  await applyTheme()
+}, { once: true })
 
 export default {
-  setTitle: (title: string) => {
-    document.title = title
-    if (titleBar) {
-      titleBar.updateTitle(title)
-    }
-  },
-  getPathForFile: (file: File) => {
-    return webUtils.getPathForFile(file)
-  },
+  setTitle,
+  getPathForFile: (file: File) => webUtils.getPathForFile(file),
 }
