@@ -51,8 +51,12 @@ async function readText(response: Response) {
   return text.length > textLimit ? text.slice(0, textLimit - 3) + '...' : text
 }
 
-const Status = observer(function Status({ message }: { message: 'fileNotSelected' | 'noPreview' | 'commonErr' }) {
-  return <div className={styles.status} role="status">{t(message)}</div>
+const Status = observer(function Status({ reason = 'error' }: {
+  reason?: 'empty' | 'unsupported' | 'error'
+}) {
+  const label = reason === 'empty' ? t('fileNotSelected')
+    : reason === 'unsupported' ? t('noPreview') : t('commonErr')
+  return <div className={styles.status} role="status">{label}</div>
 })
 
 function ReadableFile({ kind, url, name }: { kind: 'text' | 'pdf'; url: string; name: string }) {
@@ -83,7 +87,7 @@ function ReadableFile({ kind, url, name }: { kind: 'text' | 'pdf'; url: string; 
       if (pdf) URL.revokeObjectURL(pdf)
     }
   }, [kind, url])
-  if (failed) return <Status message="commonErr" />
+  if (failed) return <Status />
   if (content === undefined) return null
   if (kind === 'text') return <pre className={styles.text}>{content}</pre>
   return <object className={styles.document} type="application/pdf" data={content} aria-label={name} />
@@ -112,7 +116,7 @@ function Picture({ url, name }: { url: string; name: string }) {
       image.removeAttribute('src')
     }
   }, [name, url])
-  if (failed) return <Status message="commonErr" />
+  if (failed) return <Status />
   return <div ref={host} role="img" aria-label={name} className={styles.picture} />
 }
 
@@ -193,7 +197,7 @@ function Media({ kind, url, name, autoPlay }: {
       element.load()
     }
   }, [kind, url, failed])
-  if (failed) return <Status message="commonErr" />
+  if (failed) return <Status />
   const props = {
     ref: (element: HTMLMediaElement | null) => { media.current = element },
     controls: true,
@@ -217,8 +221,8 @@ function Content({ kind, url, name, autoPlay }: { kind: Kind; url: string; name:
 export default function FilePreview({ file, url, autoPlay }: PreviewProps) {
   const kind = !file?.directory && previewKind(file?.mime)
   let content
-  if (!file) content = <Status message="fileNotSelected" />
-  else if (!kind || !url) content = <Status message="noPreview" />
+  if (!file) content = <Status reason="empty" />
+  else if (!kind || !url) content = <Status reason="unsupported" />
   else content = <Content key={kind + ':' + url} kind={kind} url={url} name={file.name} autoPlay={autoPlay} />
   return <div className={styles.preview}>{content}</div>
 }
