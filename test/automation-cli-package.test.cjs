@@ -6,7 +6,27 @@ const os = require('node:os')
 const path = require('node:path')
 test('built CLI package runs outside repository with no application or native dependencies', t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'plus-cli-package-')); t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
-  execFileSync(process.execPath, ['script/build-cli.mjs', '--out', directory], { stdio: 'pipe' })
+  const audit = path.join(directory, 'audit')
+  execFileSync(process.execPath, ['script/build-cli.mjs', '--out', directory, '--metafile-dir', audit], { stdio: 'pipe' })
+  for (const [bin, entry] of [['index.cjs', 'src/cli/index.ts'], ['mcp.cjs', 'src/mcp/index.ts']]) {
+    const graph = JSON.parse(fs.readFileSync(path.join(audit, bin + '.json'), 'utf8'))
+    const [output] = Object.values(graph.outputs)
+    assert.equal(output.entryPoint, entry)
+    assert.ok(output.inputs[entry].bytesInOutput > 0)
+    assert.ok(output.imports.every(item => item.external && require('node:module').isBuiltin(item.path)))
+  }
+  const notices = fs.readFileSync(path.join(directory, 'THIRD_PARTY_LICENSES.txt'), 'utf8')
+  for (const [name, license] of [['@modelcontextprotocol/server', 'LICENSE'], ['@modelcontextprotocol/core', 'LICENSE'],
+    ['zod', 'LICENSE'], ['esbuild', 'LICENSE.md']]) {
+    const base = path.join('node_modules', name)
+    const { version } = JSON.parse(fs.readFileSync(path.join(base, 'package.json'), 'utf8'))
+    assert.ok(notices.includes(name + ' ' + version + '\n' + fs.readFileSync(path.join(base, license), 'utf8')))
+  }
+  const nested = fs.readFileSync('vendor/cli-notices/mcp-server-2.4.0.txt', 'utf8')
+  assert.ok(notices.includes(nested))
+  assert.match(notices, /Copyright \(c\) 2010-2018 Diego Perini/)
+  assert.ok(notices.includes(fs.readFileSync('vendor/cli-notices/zod-4.6.7.txt', 'utf8')))
+  assert.match(nested, /fast-uri@3\.1\.8[\s\S]+Gary Court/)
   const pkg = JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'))
   assert.equal(pkg.bin['scrcpy-plus'], 'index.cjs')
   assert.equal(pkg.dependencies, undefined)
