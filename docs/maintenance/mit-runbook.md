@@ -30,7 +30,7 @@
 | USB iOS 应用写入与清理 | 同一候选中有安装代理和 AFC 上传 | 使用可删除的专用测试 IPA，验证安装、卸载、拒绝、上传中取消或拔线、再次连接后的暂存清理。保留原恢复记录格式。 |
 | USB iOS 首次配置、启动与工作区余项 | 待开始，旧助手继续随主干工作 | 分开迁移 DDI 镜像、RSD/CoreDevice/DVT 与 WDA 生命周期、进程/日志/Web Inspector、签名助手与续签。保持安装包自包含，覆盖首次信任、已部署 WDA、重新签名、七天续签、实际投屏及重连；两平台从干净环境实测后退出旧依赖。 |
 | 无线 AirPlay | [PR #126](https://github.com/MonsterXia/scrcpy-plus/pull/126) 临时下线无线接收，基线 `d4b4be2`。114 项定向、双语桌面及 USB 基线证据见[组件记录](airplay-retirement.md)。该 PR 记录双平台干净安装及 dev.5 同目录升级结果。 | 独立确认产品入口、设备发现、自动化能力和构建资源一致；验证 USB iOS 仍可用。对干净安装和旧目录升级逐一检查原生接收器。 |
-| 独立 CLI / MCP | 待核两个打包入口的代码来源，沿用现行声明 | 按实际打包输入查明各项贡献的授权或替换实现；测试 CLI/MCP 公共协议、错误及新旧桌面互通，并解开 tgz 核对两个入口和 notices。 |
+| 独立 CLI / MCP | [PR #121](https://github.com/MonsterXia/scrcpy-plus/pull/121) 核对[双入口、内嵌依赖及 tgz](cli-mcp-migration.md)，macOS dev.4/dev.5 互通已测，#126 合入后已重验 tgz。沿用 AGPL，自有授权及部分依赖片段条款待核 | 按实际打包输入查明各项贡献的授权或替换实现；测试 CLI/MCP 公共协议、错误及新旧桌面互通，并解开 tgz 核对两个入口和 notices。 |
 | 原生资源与依赖 | [PR #124](https://github.com/MonsterXia/scrcpy-plus/pull/124) 已合入 `81d0c60`，基线 `ba77896`。已[复核 dev.5 原生材料](dev5-native.md)并记录双平台及 CLI 共 148 项。逐供应商待核条件见该表。 | 查明 HDC、Hypium、HOScrcpy、Android USB/libusb、WDA/签名器、Electron/FFmpeg 和 Windows 安装器插件的版本、构建来源和随包条款。需要替换时按单个后端验收；已明确的第三方许可保留署名及对应材料。 |
 | MIT 安装包 | [PR #117](https://github.com/MonsterXia/scrcpy-plus/pull/117) 已合入 `ba77896`，基线 `11c9e42`。macOS arm64 打包回归 10/10、现有 dist 负向检查、双平台日常封装 CI 和独立复核通过。最终三份同源制品待验。 | 用同一源码版本审查两平台成品和 CLI tgz，核对源码清单、二进制哈希、嵌套依赖、许可证和声明后，才切换对应发行单元。 |
 
