@@ -1,14 +1,11 @@
+// SPDX-License-Identifier: MIT
 import detectOs from 'licia/detectOs'
 
-export function isDev() {
-  // @ts-ignore
+export function isDev(): boolean {
   return import.meta.env.MODE === 'development'
 }
 
-export function getPlatform() {
-  const os = detectOs()
-  if (os === 'os x') {
-    return 'mac'
-  }
-  return os
+export function getPlatform(): string {
+  const system = detectOs()
+  return system === 'os x' ? 'mac' : system
 }
