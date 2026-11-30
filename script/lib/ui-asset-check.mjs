@@ -14,11 +14,12 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 
 export async function verifyRendererArchive(archive) {
   const fallback = await readFile(new URL('../../src/renderer/assets/default-icon.svg', import.meta.url))
-  const paths = asar.listPackage(archive).map(name => name.replaceAll('\\', '/').slice(1))
   let foundFallback = false
-  for (const name of paths.filter(name => name.startsWith('renderer/'))) {
-    if (asar.statFile(archive, name).files) continue
-    const bytes = asar.extractFile(archive, name)
+  for (const entry of asar.listPackage(archive)) {
+    const nativePath = entry.slice(1)
+    const name = nativePath.replaceAll('\\', '/')
+    if (!name.startsWith('renderer/') || asar.statFile(archive, nativePath).files) continue
+    const bytes = asar.extractFile(archive, nativePath)
     assert.ok(!retiredAssets.has(hash(bytes)), 'Retired asset in ' + name)
     assert.doesNotMatch(name, /MiSans|default-icon[^/]*\.png$|^renderer\/icon\//i)
     if (name.endsWith('.svg') && bytes.equals(fallback)) foundFallback = true
