@@ -1,33 +1,13 @@
-import { makeObservable, observable, runInAction } from 'mobx'
-import extend from 'licia/extend'
+// SPDX-License-Identifier: MIT
 
-export class Layout {
-  border = true
-  attribute = false
-  weights = [30, 70, 30]
+import { PanelPreferences } from './panelPreferences'
+
+export class Layout extends PanelPreferences {
+  declare border: boolean
+  declare attribute: boolean
+  declare weights: number[]
+
   constructor() {
-    makeObservable(this, {
-      border: observable,
-      attribute: observable,
-      weights: observable,
-    })
-
-    this.init()
-  }
-  async init() {
-    const layout = await main.getMainStore('layout')
-    if (layout) {
-      extend(this, layout)
-    }
-  }
-  async set(key: string, val: any) {
-    runInAction(() => {
-      this[key] = val
-    })
-    await main.setMainStore('layout', {
-      border: this.border,
-      attribute: this.attribute,
-      weights: this.weights,
-    })
+    super('layout', { border: true, attribute: false, weights: [30, 70, 30] })
   }
 }
