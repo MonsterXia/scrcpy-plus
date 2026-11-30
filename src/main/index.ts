@@ -35,7 +35,9 @@ app.on('ready', () => {
   }, code => logger.error(code))
   screencastPreparation.init()
   main.showWin()
-  const iosWorkspace = initIosWorkspace(getWin('main').webContents, devices.getCurrentDevice)
+  const mainWindow = getWin('main')
+  if (!mainWindow) throw new Error('Main window unavailable after startup')
+  const iosWorkspace = initIosWorkspace(mainWindow.webContents, devices.getCurrentDevice)
   const reconcileWdaTools = initIosWdaTools(devices.getCurrentDevice)
   devices.init(async () => {
     const results = await Promise.allSettled([iosWorkspace.stopAll(), disposeAndroidTools(), service.usbPorts.dispose(), service.iosWorkspace.dispose()])
@@ -47,6 +49,6 @@ app.on('ready', () => {
     reconcileWdaTools(targets)
     service.usbPorts.reconcileIos(targets)
   })
-  initAndroidTools(getWin('main').webContents)
+  initAndroidTools(mainWindow.webContents)
   menu.init()
 })

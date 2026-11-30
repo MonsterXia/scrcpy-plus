@@ -1,32 +1,18 @@
-import {
-  BrowserWindow,
-  BrowserWindowConstructorOptions,
-  WebContentsView,
-  screen,
-} from 'electron'
-import types from 'licia/types'
+// SPDX-License-Identifier: MIT
+import { BrowserWindow, screen, WebContentsView } from 'electron'
+import type { BrowserWindowConstructorOptions, Rectangle, WebContents, WebPreferences } from 'electron'
 import defaults from 'licia/defaults'
-import each from 'licia/each'
-import path from 'path'
+import { join } from 'node:path'
+import { platform } from 'node:process'
+import { URLSearchParams } from 'node:url'
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main'
 import { colorBgContainer, colorBgContainerDark } from 'common/theme'
-import { getTheme } from './util'
-import isWindows from 'licia/isWindows'
-import debounce from 'licia/debounce'
 import { isDev } from '../../common/util'
-import isEmpty from 'licia/isEmpty'
-import query from 'licia/query'
-import log from '../../common/log'
-import once from 'licia/once'
 import { getWindowStore } from './store'
-import isUndef from 'licia/isUndef'
-import extend from 'licia/extend'
-
-const logger = log('window')
-
-const store = getWindowStore()
+import { getTheme } from './util'
 
 export interface MirrorWindow extends BrowserWindow {
+  customTitlebar?: boolean
   mirrorView?: WebContentsView
   mirrorHost?: BrowserWindow
   mirrorRatio?: number
@@ -34,267 +20,225 @@ export interface MirrorWindow extends BrowserWindow {
   syncMirrorTitlebar?: () => void
 }
 
-interface IWinOptions {
-  detachable?: boolean
+interface WindowOptions {
   name: string
-  maximized?: boolean
-  titlebar?: boolean
-  acceptFirstMouse?: boolean
-  customTitlebar?: boolean
-  minWidth?: number
-  minHeight?: number
   width?: number
   height?: number
+  minWidth?: number
+  minHeight?: number
+  x?: number
+  y?: number
+  resizable?: boolean
+  maximized?: boolean
+  acceptFirstMouse?: boolean
+  titlebar?: boolean
+  customTitlebar?: boolean
   preload?: boolean
   webSecurity?: boolean
   menu?: boolean
-  x?: number
-  y?: number
-  onSavePos?: types.AnyFn
-  resizable?: boolean
+  detachable?: boolean
+  onSavePos?: () => void
 }
 
-const wins: types.PlainObj<MirrorWindow> = {}
+const namedWindows = new Map<string, MirrorWindow>()
+const owners = new WeakMap<WebContents, MirrorWindow>()
+const defaultOptions: Omit<WindowOptions, 'name'> = {}
 
-const defaultOptions: Partial<IWinOptions> = {
-  titlebar: true,
-  customTitlebar: true,
-  preload: true,
-  maximized: false,
-  minWidth: 1280,
-  minHeight: 850,
-  width: 1280,
-  height: 850,
-  menu: false,
-  resizable: true,
+export function setDefaultOptions(options: Omit<WindowOptions, 'name'>) {
+  Object.assign(defaultOptions, options)
 }
 
-export function create(opts: IWinOptions) {
-  defaults(opts, defaultOptions)
+export function getWin(name: string) {
+  const win = namedWindows.get(name)
+  return win && !win.isDestroyed() ? win : undefined
+}
 
-  if (isUndef(opts.onSavePos)) {
-    opts.onSavePos = function () {
-      const isMaximized = win.isMaximized()
-      const data = store.get(opts.name) || {}
-      if (!isWindows || !isMaximized) {
-        data.bounds = win.getBounds()
-      }
-      if (isWindows) {
-        data.maximized = isMaximized
-      }
-      store.set(opts.name, data)
-    }
-    const data = store.get(opts.name) || {}
-    if (data.bounds) {
-      extend(opts, data.bounds)
-    }
-    if (data.maximized) {
-      opts.maximized = data.maximized
-    }
-  }
+export function pageContents(win: MirrorWindow) {
+  return win.mirrorView?.webContents ?? win.webContents
+}
 
-  const winOptions = opts as Required<IWinOptions>
+export function mirrorOwner(contents: WebContents) {
+  const win = owners.get(contents)
+  return win && !win.isDestroyed() && !contents.isDestroyed() ? win : undefined
+}
 
-  const options: BrowserWindowConstructorOptions = {
-    minWidth: winOptions.minWidth,
-    minHeight: winOptions.minHeight,
-    show: false,
-    acceptFirstMouse: opts.acceptFirstMouse,
-    resizable: winOptions.resizable,
-  }
-  if (!options.resizable) {
-    options.maximizable = false
-    options.minimizable = false
-  }
-  if (winOptions.x && winOptions.y) {
-    const x = winOptions.x
-    const y = winOptions.y
-    const width = winOptions.width
-    const height = winOptions.height
-    const area = screen.getDisplayMatching({
-      x,
-      y,
-      width,
-      height,
-    }).workArea
-    if (
-      x >= area.x &&
-      x + width <= area.x + area.width &&
-      y >= area.y &&
-      y + height <= area.y + area.height
-    ) {
-      options.x = winOptions.x
-      options.y = winOptions.y
-    }
-    if (width <= area.width && height <= area.height) {
-      options.width = winOptions.width
-      options.height = winOptions.height
-    }
+export function sendTo(name: string, channel: string, ...args: unknown[]) {
+  const win = getWin(name)
+  if (!win) return
+  const contents = pageContents(win)
+  if (!contents.isDestroyed()) contents.send(channel, ...args)
+}
+
+export function sendAll(channel: string, ...args: unknown[]) {
+  for (const name of namedWindows.keys()) sendTo(name, channel, ...args)
+}
+
+export function loadPage(win: MirrorWindow, query: Record<string, string> = {}): void {
+  const contents = pageContents(win)
+  if (isDev()) {
+    // Renderer getUrlParam uses decodeURIComponent and expects spaces as %20.
+    const search = new URLSearchParams(query).toString().replace(/\+/g, '%20')
+    void contents.loadURL('http://localhost:8080/' + (search ? '?' + search : ''))
   } else {
-    options.width = winOptions.width
-    options.height = winOptions.height
+    void contents.loadFile(join(__dirname, '../renderer/index.html'), { query })
   }
-
-  options.backgroundColor = getTheme() ? colorBgContainerDark : colorBgContainer
-
-  if (winOptions.preload) {
-    options.webPreferences = {
-      preload: path.join(__dirname, '../preload/index.js'),
-      webSecurity: opts.webSecurity ?? false,
-      sandbox: false,
-    }
-  }
-
-  if (winOptions.titlebar) {
-    if (winOptions.customTitlebar) {
-      options.titleBarStyle = 'hidden'
-      options.titleBarOverlay = true
-    }
-  } else {
-    options.frame = false
-  }
-
-  logger.debug('create', opts.name, options)
-  const preferences = options.webPreferences
-  if (opts.detachable) delete options.webPreferences
-  const win: MirrorWindow = new BrowserWindow(options)
-  if (opts.detachable) {
-    const view = new WebContentsView({ webPreferences: preferences })
-    const contents = view.webContents
-    win.mirrorView = view
-    win.contentView.addChildView(view)
-    const resize = () => {
-      if (!win.mirrorHost) {
-        const [width, height] = win.getContentSize()
-        view.setBounds({ x: 0, y: 0, width, height })
-      }
-    }
-    resize()
-    win.on('resize', resize)
-    contents.on('page-title-updated', (_event, title) => { if (!win.isDestroyed()) win.setTitle(title) })
-    win.once('closed', () => { if (!contents.isDestroyed()) contents.close() })
-  }
-  ;(win as any).customTitlebar =
-    winOptions.titlebar && winOptions.customTitlebar
-  if (!winOptions.menu) {
-    win.setMenu(null)
-  }
-
-  const onSavePos = debounce(() => {
-    if (!win.isDestroyed() && !win.isFullScreen()) {
-      winOptions.onSavePos()
-    }
-  }, 1000)
-
-  const readyAndShow = once(() => {
-    if (win.isDestroyed()) return
-    logger.info(opts.name, 'ready and show')
-    if (winOptions.maximized && isWindows) {
-      win.maximize()
-    }
-    win.show()
-    win.on('resize', onSavePos)
-    win.on('moved', onSavePos)
-  })
-  win.once('ready-to-show', () => {
-    logger.info(opts.name, 'on ready-to-show')
-    readyAndShow()
-  })
-  // Make sure the window is shown even if the ready-to-show event is not emitted
-  setTimeout(() => readyAndShow(), 1000)
-
-  // Only notify the renderer. WebContents.focus() here can reactivate an
-  // earlier native window on macOS when two mirrors are shown in succession.
-  win.on('focus', () => pageContents(win).send('focusWin'))
-  win.on('closed', () => {
-    if (wins[opts.name] === win) delete wins[opts.name]
-  })
-  wins[opts.name] = win
-
-  if (winOptions.titlebar && winOptions.customTitlebar) {
-    if (win.mirrorView) attachMirrorTitlebar(win, win.mirrorView.webContents)
-    else attachTitlebarToWindow(win)
-    win.setMinimumSize(winOptions.minWidth, winOptions.minHeight)
-  }
-
-  return win
 }
 
-function attachMirrorTitlebar(win: MirrorWindow, contents: Electron.WebContents) {
-  // custom-electron-titlebar's standard attachment sends to the empty shell.
-  const send = (channel: string, value: boolean) => {
-    if (!win.mirrorHost && !win.isDestroyed() && !contents.isDestroyed()) contents.send(channel, value)
+interface SavedWindow {
+  bounds?: Rectangle
+  maximized?: boolean
+}
+
+export function savePos(win: BrowserWindow | null, store: { set(key: string, value: Rectangle | boolean): void }, recordMaximized = false) {
+  if (!win || win.isDestroyed()) return
+  const maximized = win.isMaximized()
+  if (platform !== 'win32' || !maximized) store.set('bounds', win.getBounds())
+  if (platform === 'win32' && recordMaximized) store.set('maximized', maximized)
+}
+
+function validPosition(x: number | undefined, y: number | undefined, width: number, height: number) {
+  if (x === undefined || y === undefined || !Number.isInteger(x) || !Number.isInteger(y)) return
+  const area = screen.getDisplayMatching({ x, y, width, height }).workArea
+  if (x >= area.x && x + width <= area.x + area.width && y >= area.y && y + height <= area.y + area.height) {
+    return { x, y }
   }
-  win.on('enter-full-screen', () => send('window-fullscreen', true))
-  win.on('leave-full-screen', () => send('window-fullscreen', false))
-  win.on('maximize', () => send('window-maximize', true))
-  win.on('unmaximize', () => send('window-maximize', false))
-  win.on('focus', () => send('window-focus', true))
-  win.on('blur', () => send('window-focus', false))
+}
+
+function restoredSize(bounds?: Rectangle): Partial<Rectangle> {
+  if (!bounds) return {}
+  const { x, y, width, height } = bounds
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) return {}
+  const display = Number.isInteger(x) && Number.isInteger(y)
+    ? screen.getDisplayMatching(bounds) : screen.getPrimaryDisplay()
+  if (width > display.workArea.width || height > display.workArea.height) return {}
+  return { width, height }
+}
+
+function attachMirror(win: MirrorWindow, webPreferences?: WebPreferences) {
+  const view = new WebContentsView({ webPreferences })
+  const contents = view.webContents
+  win.mirrorView = view
+  owners.set(contents, win)
+  win.contentView.addChildView(view)
+  const independent = () => !win.mirrorHost && !win.isDestroyed() && !contents.isDestroyed()
+  const resize = () => {
+    if (!independent()) return
+    const [width, height] = win.getContentSize()
+    view.setBounds({ x: 0, y: 0, width, height })
+  }
+  resize()
+  win.on('resize', resize)
+  contents.on('page-title-updated', (_event, title) => {
+    if (!win.isDestroyed()) win.setTitle(title)
+  })
+  win.once('closed', () => {
+    owners.delete(contents)
+    if (!contents.isDestroyed()) contents.close()
+  })
+  if (!win.customTitlebar) return
+  const notify = (channel: string, value: boolean) => {
+    if (independent()) contents.send(channel, value)
+  }
+  win.on('enter-full-screen', () => notify('window-fullscreen', true))
+  win.on('leave-full-screen', () => notify('window-fullscreen', false))
+  win.on('maximize', () => notify('window-maximize', true))
+  win.on('unmaximize', () => notify('window-maximize', false))
+  win.on('focus', () => notify('window-focus', true))
+  win.on('blur', () => notify('window-focus', false))
   win.syncMirrorTitlebar = () => {
-    if (win.isDestroyed()) return
-    send('window-fullscreen', win.isFullScreen())
-    send('window-maximize', win.isMaximized())
-    send('window-focus', win.isFocused())
+    if (!independent()) return
+    contents.send('window-fullscreen', win.isFullScreen())
+    contents.send('window-maximize', win.isMaximized())
+    contents.send('window-focus', win.isFocused())
   }
   contents.on('did-finish-load', win.syncMirrorTitlebar)
 }
 
-export function setDefaultOptions(opts: Partial<IWinOptions>) {
-  extend(defaultOptions, opts)
-}
+export function create(options: WindowOptions): MirrorWindow {
+  if (!options.name) throw new Error('Window name is required')
+  const config = defaults({ ...options }, defaultOptions)
+  const {
+    name, onSavePos, detachable, menu, resizable = true, preload = true,
+    titlebar = true, customTitlebar = true, minWidth = 1280, minHeight = 850,
+  } = config
+  const store = onSavePos ? undefined : getWindowStore()
+  const saved: SavedWindow | undefined = store?.get(name)
+  const webPreferences = preload ? {
+    preload: join(__dirname, '../preload/index.js'),
+    sandbox: false,
+    contextIsolation: true,
+    nodeIntegration: false,
+    webSecurity: config.webSecurity ?? false,
+  } : undefined
 
-export function sendAll(channel: string, ...args: any[]) {
-  each(wins, (win) => {
-    pageContents(win).send(channel, ...args)
+  const size = restoredSize(saved?.bounds)
+  const width = size.width ?? config.width ?? 1280
+  const height = size.height ?? config.height ?? 850
+  const nativeOptions: BrowserWindowConstructorOptions = {
+    show: false,
+    width,
+    height,
+    minWidth,
+    minHeight,
+    ...(validPosition(saved?.bounds?.x, saved?.bounds?.y, width, height) ?? validPosition(config.x, config.y, width, height)),
+    resizable,
+    acceptFirstMouse: config.acceptFirstMouse,
+    backgroundColor: getTheme() === 'dark' ? colorBgContainerDark : colorBgContainer,
+  }
+  if (!resizable) {
+    nativeOptions.maximizable = false
+    nativeOptions.minimizable = false
+  }
+  if (!titlebar) nativeOptions.frame = false
+  else if (customTitlebar) {
+    nativeOptions.titleBarStyle = 'hidden'
+    nativeOptions.titleBarOverlay = true
+  }
+  if (!detachable && webPreferences) nativeOptions.webPreferences = webPreferences
+
+  const win: MirrorWindow = new BrowserWindow(nativeOptions)
+  win.customTitlebar = titlebar && customTitlebar
+  if (detachable) attachMirror(win, webPreferences)
+  else if (win.customTitlebar) attachTitlebarToWindow(win)
+  if (win.customTitlebar) win.setMinimumSize(minWidth, minHeight)
+  if (!menu) win.setMenu(null)
+  win.on('focus', () => {
+    if (win.isDestroyed()) return
+    const contents = pageContents(win)
+    if (!contents.isDestroyed()) contents.send('focusWin')
   })
-}
+  namedWindows.set(name, win)
 
-export function sendTo(name: string, channel: string, ...args: any[]) {
-  const win = getWin(name)
-  if (win) {
-    pageContents(win).send(channel, ...args)
+  let pendingSave: ReturnType<typeof setTimeout> | undefined
+  const scheduleSave = () => {
+    clearTimeout(pendingSave)
+    pendingSave = setTimeout(() => {
+      if (win.isDestroyed() || win.isFullScreen()) return
+      if (onSavePos) return onSavePos()
+      if (!store || getWin(name) !== win) return
+      const updated = { ...store.get(name) }
+      if (platform === 'win32') updated.maximized = win.isMaximized()
+      if (platform !== 'win32' || !updated.maximized) updated.bounds = win.getBounds()
+      store.set(name, updated)
+    }, 1000)
   }
-}
-
-export function pageContents(win: MirrorWindow) { return win.mirrorView?.webContents ?? win.webContents }
-
-export function mirrorOwner(contents: Electron.WebContents) {
-  return Object.values(wins).find((win: MirrorWindow) => win.mirrorView?.webContents === contents)
-}
-
-export function loadPage(win: BrowserWindow, q: types.PlainObj<string> = {}) {
-  if (isDev()) {
-    let url = 'http://localhost:8080/'
-    if (!isEmpty(q)) {
-      url += `?${query.stringify(q)}`
-    }
-    pageContents(win).loadURL(url)
-  } else {
-    pageContents(win).loadFile(path.resolve(__dirname, '../renderer/index.html'), {
-      query: q,
-    })
+  let shown = false
+  const show = () => {
+    if (shown || win.isDestroyed()) return
+    shown = true
+    clearTimeout(fallback)
+    if (platform === 'win32' && (saved?.maximized || config.maximized)) win.maximize()
+    win.show()
+    win.on('resize', scheduleSave)
+    win.on('moved', scheduleSave)
+    win.on('move', scheduleSave)
   }
-}
-
-export function getWin(name: string) {
-  return wins[name]
-}
-
-export function savePos(
-  win: BrowserWindow | null,
-  store: any,
-  maximized = false
-) {
-  if (!win) {
-    return
-  }
-
-  const isMaximized = win.isMaximized()
-  if (!isWindows || !isMaximized) {
-    store.set('bounds', win.getBounds())
-  }
-  if (isWindows && maximized) {
-    store.set('maximized', isMaximized)
-  }
+  const fallback = setTimeout(show, 1000)
+  win.once('ready-to-show', show)
+  win.once('closed', () => {
+    clearTimeout(fallback)
+    clearTimeout(pendingSave)
+    if (namedWindows.get(name) === win) namedWindows.delete(name)
+  })
+  return win
 }
