@@ -1,0 +1,8 @@
+<!-- SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
+  <rect x="5" y="5" width="134" height="134" rx="31" fill="#53677b"/>
+  <g fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round">
+    <path d="m72 28 39 22v45l-39 22-39-22V50z"/>
+    <path d="m33 50 39 23 39-23M72 73v44"/>
+  </g>
+</svg>

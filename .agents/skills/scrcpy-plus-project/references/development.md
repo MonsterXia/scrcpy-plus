@@ -19,7 +19,7 @@ Test-Path resources/hdc
 Test-Path resources/uitestkit_sdk
 ```
 
-`src/share` 与 `src/renderer/icon` 已由固定上游快照转为普通跟踪目录；来源见 `vendor/manifest.json`。只有检出 v1.0.3 或更早 tag 才需要按该版本指南初始化子模块。
+`src/share` 来源见 `vendor/manifest.json`。界面图标维护在 `src/renderer/icon`，生成器只依赖 Node。只有检出 v1.0.3 或更早 tag 才需要按该版本指南初始化子模块。
 
 仓库要求 Node >=22.12.0，CI 使用 Node 22。`package-lock.json` 随仓库跟踪，日常安装使用 `npm ci`，postinstall 自动编译本地 HDC/Licia/Luna；更改依赖时使用 `npm install` 并同时提交锁文件。Electron 固定为 45.0.0，标题栏依赖使用兼容它的 4.4.1 系列。
 
@@ -77,7 +77,7 @@ npm start
 
 `build` 通过 Node 直接调用 npm 的 JavaScript 入口，不依赖 Bash；需通过 `npm run build` 启动以提供 `npm_execpath`。Windows 重建前应退出之前启动的应用，并检查其内置 HDC 服务是否仍占用 dist 中的可执行文件；必要时使用对应的 `hdc.exe kill` 停止该服务，避免复制资源时报 EPERM。
 
-`npm run format` 会广泛改写文件，只在确实需要整体格式化时使用。`format` / `gen:*` 调用 `lsla`，当前 `package.json` 没有直接声明该工具；使用前检查工具来源和可用性，不假设 `npm install` 后一定具备。
+`npm run format` 会广泛改写文件，只在确实需要整体格式化时使用。`format` / `gen:theme` 调用 `lsla`，当前 `package.json` 没有直接声明该工具；使用前检查工具来源和可用性，不假设 `npm install` 后一定具备。
 
 没有独立的 `typecheck` script；Vite 构建也不能替代完整 TypeScript 类型检查。需要类型验证时先检查 TypeScript 工具是否可用及现有 tsconfig，再选择检查命令，报告具体结果，不将转译成功称为类型检查通过。
 
@@ -102,6 +102,8 @@ npm start
 拖入专项：`node script/check-hap-drop-live.cjs <基础hap> <升级hap> <证据目录> --disposable [--executable <打包应用二进制>] [--language en-US]`。仅允许 `com.example.testhap` 专用样本，检查两包版本，先移除已有测试包以验证首次安装，最后保留升级版。使用真实 OS 文件支持的 Chromium 拖放、preload/IPC/HDC；覆盖主窗口内容/工具栏/概览、投屏普通/全屏、大小写/特殊路径、多文件部分失败、刷新期间及双窗口并发。无设备/不可读取文件由单测覆盖，物理断连和跨平台另验。仅保存统计与本地通知裁剪图，不保存手机画面；详见[拖入记录](../../../../docs/maintenance/hap-drop.md)。
 
 拖入报告 `evidenceVersion: 2` 要求每次成功后发起并完成新的主窗口应用列表查询，逐条检查成功/失败/不支持通知插入时的显示样式、有效尺寸、窗口边界与全屏归属。刷新重叠场景暂扣一次真实清单响应，安装结束后释放并核对再次查询；不替换 HDC 返回值。`--negative-control-stale-refresh` 在已有升级包后屏蔽安装广播，预期退出非零且报告“no fresh list request”；不能把这轮 `passed: false` 计为业务验收失败。打包哈希从运行应用的 `app.getAppPath()` 读取，不假设 macOS 目录结构。Windows 路径样本避开非法尖括号，转义由 renderer mock 测试补齐。
+
+Windows 中文字体与界面素材验收：手动 CI 勾选 `verify_ui_assets`，从安装后的应用以三个 Electron 缩放比例检查双主题文字，并上传 `windows-chinese-ui` 截图与测量数据。
 
 安装/升级验收：完整 build 后运行 `node script/check-hap-install-live.mjs <hap> <bundleName> <证据目录> --disposable --upgrade-hap <较新hap>`（需要 `unzip`）。仅用于用户授权的可卸载测试包，真实执行双语首次安装、升级、同版本覆盖与卸载，验证成功通知、自动刷新和其他应用集合；默认拒绝已有测试包，显式 `--reset-existing-test-app` 才允许先卸载。文件选择及原生菜单选择由探针代选，设备/IPC 不替换。成功最终卸载测试包，失败可能保留已安装包；时间戳核对不等于数据内容保持验收。见[证据与边界](../../../../docs/maintenance/hap-install.md)。
 

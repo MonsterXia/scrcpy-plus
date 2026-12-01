@@ -48,7 +48,7 @@ HDC、Licia、Luna 的 MIT 原文和作者信息保留在各包 LICENSE。两份
 
 ## 外部依赖边界
 
-这消除了上述 npm 包与两个 Git 子模块的下载需求；Electron、React、Vite、TypeScript、Sass/PostCSS 等通用工具链、execa/micromark 等普通依赖仍按锁文件安装。HDC 原生可执行文件、uitestkit 资源和 Electron/打包工具仍需准备或下载，不宣称全链路离线或逐字节可复现。可选的应用图标/主题重新生成脚本仍调用原来的 lsla，未纳入本次正常构建路径。
+这消除了上述 npm 包与两个 Git 子模块的下载需求；Electron、React、Vite、TypeScript、Sass/PostCSS 等通用工具链、execa/micromark 等普通依赖仍按锁文件安装。HDC 原生可执行文件、uitestkit 资源和 Electron/打包工具仍需准备或下载，不宣称全链路离线或逐字节可复现。界面图标使用本仓 Node 生成器，主题生成仍调用 lsla。
 
 恢复旧版本请用独立目录检出 v1.0.3 并初始化其子模块；或者直接安装该 Release 的已校验安装包。不要强制重置有未保存修改的迁移目录。
 

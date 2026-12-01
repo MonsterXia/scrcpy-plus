@@ -157,7 +157,7 @@ async function verify() {
   const row = panel.locator('.luna-data-grid-data-container tr').filter({ hasText: bundleName })
   await row.waitFor()
   assert.ok((await row.innerText()).includes('哔哩哔哩'))
-  const defaultHash = hash(await readFile('src/renderer/assets/default-icon.png'))
+  const defaultHash = hash(await readFile('src/renderer/assets/default-icon.svg'))
   async function inspectImage(locator) {
     await locator.waitFor()
     await locator.evaluate(img => img.decode())

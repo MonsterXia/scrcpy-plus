@@ -44,6 +44,7 @@ export async function vendorNotices(root) {
     sections.push(`${source.path}\n${source.repository}\nSource commit: ${source.commit}\n${source.license}`)
   }
   const sourceNotices = [
+    'src/renderer/icon/LICENSE',
     'vendor/scrcpy-server/LICENSE', 'node_modules/node-addon-api/LICENSE.md',
     'node_modules/usb/LICENSE', 'node_modules/usb/libusb/COPYING', 'node_modules/ws/LICENSE',
   ]

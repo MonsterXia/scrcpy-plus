@@ -21,6 +21,10 @@ export default defineConfig(async (): Promise<UserConfig> => {
     optimizeDeps: { include: browserVendorImports(__dirname) },
     build: {
       commonjsOptions: { include: commonjsInclude },
+      // Keep the fallback image byte-identical for the device icon diagnostic.
+      assetsInlineLimit: (file) => {
+        if (path.relative(__dirname, file) === path.join('src', 'renderer', 'assets', 'default-icon.svg')) return false
+      },
       outDir: 'dist/renderer',
       rollupOptions: {
         input: {
