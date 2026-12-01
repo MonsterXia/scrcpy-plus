@@ -1,89 +1,79 @@
-import Command from './Command'
+// SPDX-License-Identifier: MIT
+import { StringDecoder } from 'node:string_decoder'
 import Emitter from 'licia/Emitter'
-import each from 'licia/each'
-import toNum from 'licia/toNum'
-import idxOf from 'licia/idxOf'
-import trim from 'licia/trim'
+import type Command from './Command'
+import type Connection from './Connection'
 
-export default class Hilog extends Emitter {
-  private ended = false
-  private data = ''
-  constructor(private readonly command: Command<Hilog>) {
-    super()
-
-    this.read()
-  }
-  end() {
-    this.ended = true
-    this.command.connection.end()
-  }
-  private async read() {
-    if (this.ended) {
-      return
-    }
-    const buf = await this.command.connection.readValue()
-    this.parse(buf)
-    this.read()
-  }
-  private parse(buf: Buffer) {
-    let { data } = this
-    data += buf.toString()
-
-    const rawEntries = []
-    regEntryStart.lastIndex = 0
-    let match = regEntryStart.exec(data)
-    let nextMatch = regEntryStart.exec(data)
-    while (match && nextMatch) {
-      rawEntries.push(data.substring(match.index, nextMatch.index))
-      match = nextMatch
-      nextMatch = regEntryStart.exec(data)
-    }
-
-    each(rawEntries, (rawEntry) => {
-      const entry = this.parseEntry(rawEntry)
-      if (entry) {
-        this.emit('entry', this.parseEntry(rawEntry))
-      }
-    })
-
-    this.data = match ? data.substring(match.index) : ''
-  }
-  private parseEntry(rawEntry: string) {
-    const entry = new Entry()
-    const match = rawEntry.match(regEntry)
-    if (match) {
-      entry.date = new Date(toNum(match[1]) * 1000)
-      entry.pid = toNum(match[2])
-      entry.tid = toNum(match[3])
-      entry.level = toLevel(match[4])
-      entry.type = toType(match[5])
-      entry.domain = match[6]
-      entry.tag = match[7]
-      entry.message = trim(match[8])
-      return entry
-    }
-  }
-}
+const recordStart = /\d{10}\.\d{3}\s+\d+\s+\d+/g
+// Discard preamble noise but save a possible header split before its TID.
+const partialStart = /(?:\d{10}\.\d{3}(?:\s+\d+)?\s*|\d{10}\.\d{0,2}|\d{1,10})$/
 
 class Entry {
-  date: Date = null
-  pid = -1
-  tid = -1
-  level: number = -1
-  type: number = -1
-  domain = ''
-  tag = ''
-  message = ''
+  constructor(
+    public date: Date, public pid: number, public tid: number, public level: number,
+    public type: number, public domain: string, public tag: string, public message: string
+  ) {}
 }
 
-function toLevel(letter: string) {
-  return idxOf(['?', '?', 'V', 'D', 'I', 'W', 'E', 'F'], letter)
+function parseRecord(record: string): Entry | undefined {
+  const header = /^(\d{10}\.\d{3})\s+(\d+)\s+(\d+)\s+(\S)\s+(\S)(.{5})\/([^:]*):(.*)/.exec(record)
+  if (!header) return
+  const [, epoch, pid, tid, severity, kind, domain, tag, text] = header
+  const level = 'DIWEF'.indexOf(severity)
+  const type = 'AICKP'.indexOf(kind)
+  if (level < 0 || type < 0) return
+  return new Entry(new Date(Number(epoch) * 1000), Number(pid), Number(tid), level + 3, type, domain, tag, text.trim())
 }
 
-function toType(typePrefix: string) {
-  return idxOf(['A', 'I', 'C', 'K', 'P'], typePrefix)
-}
+export default class Hilog extends Emitter {
+  readonly #channel: Connection
+  readonly #decoder = new StringDecoder('utf8')
+  #closed = false
+  #tail = ''
 
-const regEntryStart = /\d{10}\.\d{3}\s+\d+\s+\d+/g
-const regEntry =
-  /^(\d{10}\.\d{3})\s+(\d+)\s+(\d+)\s+([DIWEF])\s+([AICKP])(.{5})\/([^:]*):(.*)/
+  constructor(command: Command<Hilog>) {
+    super()
+    this.#channel = command.connection
+    // openHilog's caller must be able to subscribe to already buffered data.
+    setImmediate(() => { void this.#consume() })
+  }
+
+  end(): void { this.#finish() }
+
+  #finish(error?: unknown) {
+    if (this.#closed) return
+    this.#closed = true
+    this.#tail = ''
+    const socket = this.#channel.socket
+    this.#channel.end()
+    // A writable half-close alone leaves a read pending on an idle peer.
+    if (socket && !socket.destroyed) socket.destroy(new Error('HiLog reader closed'))
+    if (error !== undefined) this.emit('error', error)
+    this.emit('end')
+  }
+
+  async #consume() {
+    try {
+      while (!this.#closed) {
+        const bytes = await this.#channel.readValue()
+        if (this.#closed) return
+        this.#consumeText(this.#tail + this.#decoder.write(bytes))
+      }
+    } catch (error) {
+      this.#finish(this.#channel.socket === null ? undefined : error)
+    }
+  }
+
+  #consumeText(text: string) {
+    let start = -1
+    for (const marker of text.matchAll(recordStart)) {
+      if (start >= 0) {
+        const entry = parseRecord(text.slice(start, marker.index))
+        if (entry) this.emit('entry', entry)
+        if (this.#closed) return
+      }
+      start = marker.index
+    }
+    this.#tail = start < 0 ? (partialStart.exec(text)?.[0] || '') : text.slice(start)
+  }
+}

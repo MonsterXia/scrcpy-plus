@@ -9,6 +9,7 @@ import { ForwardPortCommand, RemoveForwardPortCommand } from './command/forward'
 import { ReversePortCommand } from './command/reverse'
 import UiDriver from './UiDriver'
 import { HilogCommand } from './command/HilogCommand'
+import type Hilog from './Hilog'
 
 async function removeMapping(target: Target, source: string, destination: string): Promise<void> {
   const channel = await target.transport()
@@ -90,13 +91,12 @@ export default class Target {
   async createUiDriver(sdkPath?: string, sdkVersion?: string) {
     return new UiDriver(this, sdkPath, sdkVersion)
   }
-  async openHilog(options: { clear?: boolean } = {}) {
-    if (options.clear) {
-      const connection = await this.shell('hilog -r')
-      await connection.readAll()
+  async openHilog({ clear }: { clear?: boolean } = {}): Promise<Hilog> {
+    if (clear) {
+      const clearing = await this.shell('hilog -r')
+      await clearing.readAll()
     }
-    return this.transport().then((transport) =>
-      new HilogCommand(transport).execute()
-    )
+    const stream = await this.transport()
+    return new HilogCommand(stream).execute()
   }
 }

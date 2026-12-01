@@ -105,6 +105,19 @@ test('active HiLog preserves IPC payload, cached PID names and PID zero fallback
   await h.close(id)
 })
 
+test('a remote end removes the subscription and drops a late PID lookup', async () => {
+  const h = await harness(), id = await h.open(), reader = h.readers[0]
+  const query = h.lookup(), pending = reader.entry(entry('in flight'))
+  await query.started
+  reader.emit('end')
+  query.resolve('late.app')
+  await pending
+  await h.close(id)
+  assert.equal(reader.endCalls, 0)
+  assert.equal(h.sent.length, 0)
+  assert.equal(reader._events.entry.length, 0)
+})
+
 test('pause drops a pending PID lookup result and records arriving while paused', async () => {
   const h = await harness(), id = await h.open(), reader = h.readers[0]
   const query = h.lookup(), pending = reader.entry(entry('before pause'))

@@ -43,14 +43,20 @@ export function registerHilogSessions(client: DeviceClient) {
       sendTo('main', 'hilogEntry', id, entry)
     }
 
+    function detach() {
+      active = undefined
+      reader.off('entry', publish)
+      reader.off('end', detach)
+      sessions.delete(id)
+    }
     reader.on('entry', publish)
+    reader.on('end', detach)
     sessions.set(id, {
       setPaused(paused) {
         active = paused ? undefined : active ?? Symbol()
       },
       close() {
-        active = undefined
-        reader.off('entry', publish)
+        detach()
         reader.end()
       },
     })
@@ -60,8 +66,6 @@ export function registerHilogSessions(client: DeviceClient) {
   handleEvent('pauseHilog', async (id: string) => sessions.get(id)?.setPaused(true))
   handleEvent('resumeHilog', async (id: string) => sessions.get(id)?.setPaused(false))
   handleEvent('closeHilog', async (id: string) => {
-    const session = sessions.get(id)
-    sessions.delete(id)
-    session?.close()
+    sessions.get(id)?.close()
   })
 }

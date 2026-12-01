@@ -15,6 +15,8 @@ import Target from 'hdckit/dist/hdc/Target'
 import ExecCommand from 'hdckit/dist/hdc/ExecCommand'
 import { FileSendCommand } from 'hdckit/dist/hdc/command/file'
 import { InstallCommand } from 'hdckit/dist/hdc/command/install'
+import Hilog from 'hdckit/dist/hdc/Hilog'
+import { HilogCommand } from 'hdckit/dist/hdc/command/HilogCommand'
 
 // Type-check against the generated declarations after build:vendor.
 declare const list: ListTargetsCommand, watch: TrackTargetsCommand
@@ -37,6 +39,7 @@ trackers[0].then(tracker => {
 
 declare const channel: Connection, command: Command<string>
 const rawShell: Promise<Connection> = new ShellCommand(channel).execute('echo sample')
+const readers: Promise<Hilog>[] = [target.openHilog({ clear: true }), new HilogCommand(channel).execute()]
 class MockExec extends ExecCommand<void> {
   async run(args: string[]) { return { stdout: args.join(' ') } }
   async execute() {}

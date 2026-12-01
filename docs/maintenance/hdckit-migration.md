@@ -30,8 +30,8 @@
 | 已合入 #177，客户端门面、端点与服务生命周期 | `index`、`Hdc`、`types`、`hdc/Client`、通过 `hdc/util` 转导出的 `serverPid.getLastPid`，以及 `hdc/command/targets.TrackTargetsCommand` 与 `Tracker.start`（保留 `247b793` 的等待写入顺序）。`Hdc.createClient({host,port,bin})` 默认回环/8710/hdc，兼容环境端口。`new Client()` 的旧默认端口为 5037。保留 `ClientOptions`、`Parameters` 深路径、只读 options、同步验证非空键的 `getTarget`、每次新建的 `connection`、全局端口清单及 `kill` 的 PID 文件语义。桌面仅按退出设置和当前端口决定是否停服。以隔离进程验证服务启动/失败，另测 DevEco 既有服务与端点切换。 |
 | 已合入 #179，目标与 shell | `hdc/Target` 的 `client/connectKey/transport/shell/getParameters`、`hdc/command/{ShellCommand,GetParametersCommand}`。首次就绪探测发送 `shell echo ready\n`，同一 Target 合并在途探测，遇 E000004 轮询，就绪后命令各建目标连接。交互终端直接消费 socket，普通 shell 返回连接，库的参数接口解析 `key = value`。应用的 `finiteShell.ts` 实现独立的端点、限时和取消，`parameters.ts` 会拒绝设备错误文本。并发测两台设备、断连恢复及无应答期限。 |
 | 已合入 #182，端口命令 | `hdc/command/{forward,reverse}`、`hdc/util.readPorts` 和 Client/Target 转发方法。两种列表读 `fport ls`，按方向解释端点，再按键过滤，形状为 `{target,local,remote}`。建立为 `forward(local,remote)/reverse(remote,local)`；两种移除均发 `fport rm`。创建检查含 `OK`，移除检查含 `success`，失败传回应答。保留 `IForward` 深路径。桌面应用层先前的 MIT 端口适配仍依赖此层，自动化适配另走 host。 |
-| 第六批候选，文件与安装 | `hdc/ExecCommand`、`hdc/command/{file,install}`、Target 的 `sendFile/recvFile/install/uninstall`。execa 传 argv，使用所选 bin、`-s host:port` 和 `-t key`；文件本地路径绝对化，输出须含 `finish`。安装含 `-r` 并校验成功文本，大写 HAP 先暂存小写副本，两种结局均清理。覆盖 `ef00a63` 的覆盖安装和 `247b793` 的端点选择，另测拒绝和并发暂存。 |
-| 连续 HiLog | `hdc/Hilog`、`hdc/command/HilogCommand` 和 `Target.openHilog({clear})`。可先清日志，命令返回 reader；流按记录起始切分，跨帧缓存尾记录，发 `entry`（date、pid、tid、level、type、domain、tag、message），`end` 关闭连接。桌面另做 PID 补全、暂停与退订，CLI 有限日志使用独立进程。覆盖 EOF、取消在途读取及监听释放。 |
+| 已合入 #183，文件与安装 | `hdc/ExecCommand`、`hdc/command/{file,install}`、Target 的 `sendFile/recvFile/install/uninstall`。execa 传 argv，使用所选 bin、`-s host:port` 和 `-t key`；文件本地路径绝对化，输出须含 `finish`。安装含 `-r` 并校验成功文本，大写 HAP 先暂存小写副本，两种结局均清理。覆盖 `ef00a63` 的覆盖安装和 `247b793` 的端点选择，另测拒绝和并发暂存。 |
+| 第七批候选，连续 HiLog | `hdc/Hilog`、`hdc/command/HilogCommand` 和 `Target.openHilog({clear})`。可先清日志，命令返回 reader；流按记录起始切分，跨帧缓存尾记录，发 `entry`（date、pid、tid、level、type、domain、tag、message），`end` 关闭连接。桌面另做 PID 补全、暂停与退订，CLI 有限日志使用独立进程。覆盖 EOF、取消在途读取及监听释放。 |
 | UITest 主机控制与设备代理 | `hdc/UiDriver`、`Target.createUiDriver(sdkPath?,sdkVersion?)`。保留 `start/stop/startCaptureScreen/stopCaptureScreen/captureLayout/getDisplaySize/touchDown/touchMove/touchUp/inputText`、`message` 事件以及 CaptureUiDriver 的受保护扩展点。先拆 RPC 请求 ID、分帧、并发、关闭与截止（连接 3 s，请求默认 10 s，停止捕获回复 3 s），再拆 SDK 协议族判断、已有 daemon 保护与转发所有权。保留 `f86fb09`、`bb08b3f`、`7349df1`、`6e67148`、`0417d5d` 的捕获/重连/SDK 修复，不重放结果未知的输入。沿用 uitest-stream/connection、native-video、capture-sessions 回归，最后真机验 JPEG/H.264、输入与拔插。 |
 
 ## Licia 对接契约
@@ -122,4 +122,14 @@ node --test --test-concurrency=1 --test-reporter=spec test/hdckit-ports.test.cjs
 
 ```sh
 node --test --test-concurrency=1 --test-reporter=spec test/hdckit-native.test.cjs test/hap-install.test.cjs test/automation-cli-files.test.cjs test/hdckit-client.test.cjs test/vendor.test.cjs test/bundles.test.cjs
+```
+
+## 2026-12-02 持续 HiLog
+
+原生文件与安装 [#183](https://github.com/MonsterXia/scrcpy-plus/pull/183) 合入 `54576ddb`。本批按桌面订阅接口、现有日志样例和基线可观察的条目独立实现 Hilog、command/HilogCommand 与 Target.openHilog。clear 为真时先清日志并读完应答，随后在独立目标通道启动流。持续读取保留 epoch、PID、TID、级别、类型、domain、tag、message 和旧版的记录边界。下一条头部出现后才确认前一条；远端 FIN 时释放最后一条未确认的尾记录。跨帧保留不完整的头与 UTF-8 字节。主动停止或读取错误均结束读取并只通知一次 end；非 FIN 错误另外发 error。桌面收到 end 会移除会话、监听及迟到的 PID 补全。
+
+Windows x64 基线两项契约通过；旧包与候选的 42 种级别/类型组合产生相同的 25 条完整记录。下列五个套件 47/47，包含每个字节分割位置、流内回调停止、写失败、真实 TCP 闲置读取的主动关闭和远端 FIN，以及桌面会话生命周期。hdckit 重建、主进程与严格生成声明检查通过，本次主进程 SHA-256 为 `9d6bb01e9a64a2addc006e579e9910c1d8da9627a78361a8b861b1bd0b4b2841`。HiLog 继续使用 licia/Emitter 的订阅接口；包内直接 Licia 深路径剩 8 种。自动化限时日志保留其原生程序路径。真机持续订阅、桌面实窗与安装版仍待验。回退本批并重建可恢复上一版。
+
+```sh
+node --test --test-concurrency=1 --test-reporter=spec test/hdckit-hilog.test.cjs test/hilog-lifecycle.test.cjs test/hdckit-target-shell.test.cjs test/hdckit-channel.test.cjs test/debug-workspaces.test.cjs
 ```
