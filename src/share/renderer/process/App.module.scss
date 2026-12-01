@@ -1,21 +1,5 @@
-.table {
-  position: relative;
-  min-height: 100px;
-  flex: 1;
-  overflow: hidden;
-  border: 1px solid var(--workspace-line);
-  border-radius: 10px;
-  background: var(--workspace-surface);
-}
-.error {
-  color: var(--workspace-danger);
-  flex-shrink: 0;
-}
-.empty {
-  position: absolute;
-  inset: 40px 0 auto;
-  text-align: center;
-  padding: 14px;
-  color: var(--workspace-secondary);
-  pointer-events: none;
+// SPDX-License-Identifier: MIT
+.window {
+  min-height: 0;
+  overflow: auto;
 }

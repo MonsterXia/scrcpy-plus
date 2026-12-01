@@ -5,6 +5,9 @@ const test = require('node:test')
 
 const workflowPath = path.join(__dirname, '../.github/workflows/sourcery-quota-comments.yml')
 const quotaBody = "Sorry @MonsterXia, you've used your own review budget of 250,000 diff characters for the last 7 days.\n\nYou can request another review in 6 days and 21 hours by commenting `@sourcery-ai review`. [Upgrade](https://app.sourcery.ai/dashboard/billing?connection=github&owner=MonsterXia&from_surface=github_bot&intent=rate_limit_hit) to get a review now."
+const quotaBodyWithPlacement = quotaBody
+  .replace('6 days and 21 hours', '1 day and 17 hours')
+  .replace('intent=rate_limit_hit', 'intent=rate_limit_hit&placement=comment')
 
 function fixture() {
   return {
@@ -191,6 +194,14 @@ test('accepts another budget, wait duration and CRLF', async () => {
   assert.equal((await run(context)).length, 2)
 })
 
+test('deletes the observed quota notice with a comment placement on creation and manual cleanup', async () => {
+  const context = fixture()
+  const comment = context.payload.comment
+  comment.body = quotaBodyWithPlacement
+  assert.deepEqual((await run(context)).map(([method]) => method), ['get', 'delete'])
+  assert.deepEqual((await run(manualFixture(), { initial: comment, current: comment })).map(([method]) => method), ['get', 'issue', 'get', 'delete'])
+})
+
 const preserve = {
   'human author': c => { c.payload.comment.user = { login: 'MonsterXia', type: 'User' } },
   'another bot': c => { c.payload.comment.user.login = 'other[bot]' },
@@ -207,6 +218,9 @@ const preserve = {
   'wrong recipient': c => { c.payload.comment.body = quotaBody.replace('@MonsterXia', '@someoneElse') },
   'untrusted billing host': c => { c.payload.comment.body = quotaBody.replace('https://app.sourcery.ai/', 'https://example.com/') },
   'wrong billing intent': c => { c.payload.comment.body = quotaBody.replace('rate_limit_hit', 'review_settings') },
+  'wrong billing placement': c => { c.payload.comment.body = quotaBodyWithPlacement.replace('placement=comment', 'placement=dashboard') },
+  'extra billing parameter': c => { c.payload.comment.body = quotaBodyWithPlacement.replace('placement=comment', 'placement=comment&extra=1') },
+  'new quota template plus real review': c => { c.payload.comment.body = quotaBodyWithPlacement + '\n\nReview: close the socket.' },
   'wrong billing owner': c => { c.payload.comment.body = quotaBody.replace('owner=MonsterXia', 'owner=someoneElse') },
   'wrong issue URL': c => { c.payload.comment.issue_url += '0' },
 }

@@ -138,9 +138,13 @@ Windows 菜单状态回归：完整 build 后运行 `node script/check-beta-menu
 
 ## 打包与 CI
 
-`.github/workflows/ci.yml` 对目标为 `master` 的所有 PR、master push 和手动触发运行独立的 `test`、`lint`、`windows-package`、`macos-package-arm64` 检查。`test`、`lint` 使用 Ubuntu、Node 22 和 `npm ci`，不下载 Electron 二进制或设备资源，也不需要初始化子模块。没有路径过滤，文档 PR 同样会产生检查结果；检查名用于 master 分支保护，重命名前需同步更新 GitHub 设置。
+`.github/workflows/ci.yml` 在目标为 `master` 的普通 PR 上只运行 `test`（`npm test`），在 `master` push 和手动运行时执行 `test` 和 `lint`。两项检查使用 Ubuntu、Node 22 和 `npm ci`，无需 Electron 二进制、设备资源或子模块。
 
-`windows-package` 使用标准 Windows runner 和 Node 22，执行 npm ci（含本地依赖编译） → 下载设备资源（显式指定 Git Bash）→ build → pack → 验证非空的 NSIS x64 安装包、应用程序、app.asar、HDC 和 uitestkit 文件 → 安装与启动检查。通过 `npm run pack -- --no-publish` 禁止发布，不使用签名 secrets，也不上传安装包 artifact；任务超时为 20 分钟。
+同仓库的发包预备 PR 使用 `codex/release-<版本>` 分支，例如 `codex/release-1.0.6-dev.0`。该 PR 还会构建 unsigned iOS WDA，并运行 `windows-package` 和 `macos-package-arm64` 安装启动检查。发布证据归档使用 `codex/release-<版本>-evidence`。该分支、`-operations` 发布操作分支及 fork PR 均只运行单元测试。四项必需检查保留固定名称，未启用的任务由 Actions 报告为跳过。出包前确认预备 PR 最新提交的两项打包检查实际通过。
+
+排查历史 dev.5 升级问题时，可通过手动 CI 显式开启 `verify_dev5_upgrade` 运行打包和升级检查。
+
+`windows-package` 使用标准 Windows runner 和 Node 22，执行 npm ci（含本地依赖编译） → 下载设备资源（显式指定 Git Bash）→ build → pack → 验证非空的 NSIS x64 安装包、应用程序、app.asar、HDC 和 uitestkit 文件 → 安装与启动检查。通过 `npm run pack -- --no-publish` 禁止发布，不使用签名 secrets，也不上传安装包 artifact；任务超时为 35 分钟。
 
 `script/check-windows-install.ps1` 仅允许在 GitHub 托管 Windows runner 上运行：静默安装到包含空格的临时目录（限时 120 秒），再执行 `script/smoke-app.mjs`。NSIS 可能替换同 app ID 的已有安装，因此不要在开发机上绕过此限制。启动脚本使用锁定版本的 `playwright-core` 驱动已安装的 Electron，无需下载额外浏览器；检查实际 exe/app.asar 路径、版本、隔离用户目录、主窗口可见性、React 初始化、preload/设备枚举 IPC、设置页、页面异常及正常退出。DOM 就绪可能早于原生窗口显示；通过 `script/lib/smoke-window.mjs` 最长等待 20 秒观察实际可见状态，不强制 show，超时或销毁仍失败。启动检查整体限时 90 秒，失败输出进程日志；CI 最后停止 HDC 服务。
 
@@ -156,7 +160,7 @@ Electron 45 的 macOS 最低系统要求为 macOS 13；升级后需在目标平�
 
 ## 实际打包应用的更新验收
 
-M0-3 的 `.github/workflows/update-acceptance.yml` 是固定版本的实际更新验收：在三个原生 runner 上从固定提交打包 1.0.1，下载并核对公开 1.0.2 安装包 SHA-256，再使用 `script/install-update-check.mjs` 安装两版。安装器包装只允许 GitHub 托管临时 runner，不能在开发机绕过限制。该 workflow 可手动运行，也在修改验收脚本/自身的 PR 上运行，不改变四项必需 CI 检查名称。
+M0-3 的 `.github/workflows/update-acceptance.yml` 是固定版本的实际更新验收：在三个原生 runner 上从固定提交打包 1.0.1，下载并核对公开 1.0.2 安装包 SHA-256，再使用 `script/install-update-check.mjs` 安装两版。安装器包装只允许 GitHub 托管临时 runner，不能在开发机绕过限制。该 workflow 仅从 Actions 手动启动。
 
 `script/check-packaged-update.mjs <已安装程序路径> <1.0.1或1.0.2> <证据目录>` 使用隔离配置启动真实 app.asar，通过实际菜单回调触发检查；记录 `electron-updater` 网络会话的请求、重定向和最终响应，检查真实 IPC 驱动的提示并截图。网络错误通过取消该会话请求注入，之后恢复网络再检查；不替换更新器结果或应用版本。确认有更新时包装 `shell.openExternal` 记录 URL 并调用原方法，验收操作系统是否接受 Releases 跳转；不声称检查了默认浏览器页面内容。报告包含安装包哈希、运行版本/架构、JSON 和应用日志，CDN 临时签名查询参数不写入网络记录。本验收固定目标为 v1.0.2；发布后续版本后须显式更新对照版本、预期提示和安装包哈希，不能将旧断言继续用于新 Release。
 
@@ -168,7 +172,7 @@ M0-3 的 `.github/workflows/update-acceptance.yml` 是固定版本的实际更�
 
 ## Sourcery 超额度评论清理
 
-`.github/workflows/sourcery-quota-comments.yml` 在默认分支监听 PR 顶层评论的 `issue_comment.created/edited`。只有 `sourcery-ai[bot]`（Bot 类型）且整段正文匹配已确认的限制提示模板时才删除：一类是额度耗尽，限定本仓库账号、Sourcery billing 链接和 `rate_limit_hit`，字符额度与等待时长可变；另一类是 `Sorry @MonsterXia, your pull request is larger than the review limit of <数字> diff characters`，允许字符上限数值变化。普通审查、指南、混合正文、其他作者、Issue 和未知模板均保留。
+`.github/workflows/sourcery-quota-comments.yml` 在默认分支监听 PR 顶层评论的 `issue_comment.created/edited`。只有 `sourcery-ai[bot]`（Bot 类型）且整段正文匹配已确认的限制提示模板时才删除：一类是额度耗尽，限定本仓库账号、Sourcery billing 链接和 `rate_limit_hit`，链接可带已确认的 `placement=comment`，字符额度与等待时长可变；另一类是 `Sorry @MonsterXia, your pull request is larger than the review limit of <数字> diff characters`，允许字符上限数值变化。普通审查、指南、混合正文、其他作者、Issue 和未知模板均保留。
 
 工作流不 checkout、不执行 PR 代码，只授予任务 `pull-requests: write`；通过 `context.payload` 读取正文，删除前重新读取并核对作者、正文、评论 ID 和所属 PR。PR 评论删除需要 PR 写权限；仅有 `issues: write` 的旧配置曾在实际运行中返回 403。404 视为已删除，权限/其他错误使任务失败。自动事件只检查触发它的单条评论，不扫描全库。
 
@@ -207,7 +211,7 @@ M0-3 的 `.github/workflows/update-acceptance.yml` 是固定版本的实际更�
 
 商店探针使用 `script/lib/live-probe-lifecycle.mjs` 管理验证截止和资源归属：超时后不再推进验证，等待晚到资源后逆序清理；应用关闭必须确认子进程退出，强杀或清理失败均不能报告通过。120 秒为验证阶段预算，总运行时间还包括有限的启动等待与清理。最终报告在清理后写入，`test/live-probe-lifecycle.test.cjs` 覆盖这些失败边界。
 
-macOS 无证书开发包可运行 `npm run pack -- --no-publish --adhoc-sign`，显式重建包签名；普通 PR CI 使用该参数，Release Build 禁止此参数。`check-macos-install.mjs` 对从 DMG 复制的应用执行 deep/strict codesign 验证，失败阻止打包验收。它仍不代表 Developer ID、公证或 Gatekeeper 放行。
+macOS 无证书开发包可运行 `npm run pack -- --no-publish --adhoc-sign`，显式重建包签名；发包预备 PR 的打包检查使用该参数，Release Build 禁止此参数。`check-macos-install.mjs` 对从 DMG 复制的应用执行 deep/strict codesign 验证，失败阻止打包验收。它仍不代表 Developer ID、公证或 Gatekeeper 放行。
 
 本机正式分发可使用钥匙串中的 Developer ID Application 身份，通过 `CSC_NAME` 指定团队部分、`APPLE_KEYCHAIN_PROFILE` 指定已验证的 notarytool profile，并设置 `APPLE_TEAM_ID`，再运行 `npm run pack -- --no-publish --release`，不追加 `--adhoc-sign`。证书/私钥和公证凭据不进入仓库。打包成功仍须核对 Developer ID、stapler 和 Gatekeeper，并验证最终 DMG 中的 app；操作与证据见 [macOS 分发签名](../../../../docs/maintenance/macos-distribution-signing.md)。
 
