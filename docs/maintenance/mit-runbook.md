@@ -46,7 +46,7 @@
 | iOS USB 助手依赖的许可冲突 | `remotezip2==0.0.2` 的 License 字段为 GPLv3，分类器与随包文本为 MIT。`pytun-pmd3==3.0.3` 的 GPLv3+ 分类器与 MIT 字段及文本冲突。[固定版本证据](mit-migration.md#python-和原生库的逐项结果) | 按版本追溯原始文件、fork 改动和适用授权，或使对应模块退出两平台冻结产物，记录复核结果。 |
 | iOS 签名与续签 | Rust 可执行文件 `scrcpy-plus-ios-sign` 0.1.0 自身在 [Cargo.toml](../../native/ios-sign/Cargo.toml) 声明 AGPL-3.0。 | 核实自有代码改授权限或独立替换。分别核对 Windows 和 macOS 可执行文件的链接输入及 notices，验证签名、安装和续签。 |
 | Windows iOS 媒体依赖 | dev.5 的 PyAV `av.libs/` 含 `libx264` 和 `libx265`，该套 avcodec 启用了两者。当前[冻结脚本](../../script/build-ios-provisioning.mjs)仍需处理这条收集路径。 | 移除或替换相关编解码构建，解开 Windows EXE 并检查冻结目录的 DLL 和 avcodec 的依赖，复验 USB 投屏。Electron 自带的 FFmpeg 按[原生清单](dev5-native.md)单独核对。 |
-| Android USB 分发 | dev.5 两端 ASAR 中的 `node_modules/usb/libusb/examples/` 含 GPL-2.0-or-later 的 `ezusb.c`、`ezusb.h`、`fxload.c`。[逐文件证据](dev5-native.md) | 从桌面包中裁去这三个示例，解开两平台 ASAR 及 unpacked 目录逐名检查，验证 USB 直连、已有 ADB 服务和重连。libusb 核心继续按其 LGPL 条款处理。 |
+| Android USB 分发 | 本地候选 `1f3f3c2`，基线 `87e36e54`。dev.5 两端的 ASAR 索引及 unpacked 目录均检出三个 GPL 示例。Windows x64 组件 NSIS 解包仅少这三个文件，保留 USB binding、libusb 核心和 notices。[成品哈希、命令与连接回归](android-usb-distribution.md) | Windows 已验证随包 binding 加载、空设备枚举和临时真实 ADB 服务查询。待 macOS arm64 候选 DMG 解包，以及两平台已授权 Android 手机直连、复用 ADB 和物理拔插重连；libusb 核心继续按其 LGPL 条款处理。 |
 
 **冻结助手的 11 个包**按[包元数据和历史 PYZ 清单](mit-migration.md#python-和原生库的逐项结果)核对。
 
