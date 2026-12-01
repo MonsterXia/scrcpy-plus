@@ -134,6 +134,7 @@ async function fixture(t, { handshake = true, ready = true } = {}) {
   }).default
   const client = new Client({ host: '127.0.0.1', port, bin: 'FORBIDDEN_TEST_BINARY' })
   const base = loadModule(basePath, {
+    './processList': loadModule(path.join(path.dirname(basePath), 'processList.ts'), {}, true),
     'share/common/log': () => ({ debug() {} }),
     'share/main/lib/util': { handleEvent() {} },
   }, true)

@@ -1,58 +1,60 @@
-.container {
+// SPDX-License-Identifier: MIT
+.preview {
+  width: 100%;
   height: 100%;
-  border-left: 1px solid var(--color-border);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  :global(.luna-image-viewer) {
-    background-color: transparent;
-    width: 100%;
-    height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  color: inherit;
+  background: inherit;
+  color-scheme: light;
+}
+
+:global(body.-theme-with-dark-background) .preview {
+  color-scheme: dark;
+}
+
+.status, .sound {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 1rem;
+}
+
+.picture, .movie, .document {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.movie {
+  object-fit: contain;
+  background: black;
+}
+
+.sound {
+  gap: 1rem;
+
+  audio, canvas {
+    width: min(32rem, 100%);
+  }
+
+  canvas {
+    height: min(5rem, 25vh);
   }
 }
 
-.no-preview {
-  width: 100%;
+.text {
+  margin: 0;
+  padding: 0.75rem;
+  box-sizing: border-box;
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.video-player {
-  width: 100%;
-  height: 100%;
-}
-
-.music-player-container {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-.music-visualizer {
-  flex: 1;
-}
-
-.music-player {
-  width: 100%;
-  :global(.luna-music-player-body) {
-    border: none;
-  }
-  :global(.luna-music-player-icon-file) {
-    display: none;
-  }
-}
-
-.text-viewer {
-  height: 100%;
-  width: 100%;
-  border: none;
-}
-
-.pdf-viewer {
-  height: 100%;
-  width: 100%;
-  border: none;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
 }

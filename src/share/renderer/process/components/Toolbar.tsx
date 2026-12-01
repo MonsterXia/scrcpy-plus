@@ -1,115 +1,83 @@
+// SPDX-License-Identifier: MIT
 import { observer } from 'mobx-react-lite'
 import { useEffect, useRef, useState } from 'react'
-import store from '../store'
 import { t } from '../../../common/i18n'
-import { IProcess } from '../../../common/types'
 import { isDev } from '../../../common/util'
 import ToolConfirm from '../../tool-window/ToolConfirm'
-import Style from './Toolbar.module.scss'
+import store from '../store'
+import type { IProcess } from '../../../common/types'
+import style from './Toolbar.module.scss'
+
+function stillSelected(row: IProcess | null) {
+  const selected = store.process
+  return !store.error && !!row && row.managed !== false && selected?.pid === row.pid && selected.creationTime === row.creationTime &&
+    selected.webContentsId === row.webContentsId && selected.type === row.type &&
+    selected.managed !== false && store.processes.some(item => item.pid === row.pid &&
+      item.creationTime === row.creationTime && item.managed !== false)
+}
 
 export default observer(function Toolbar() {
-  const [confirmation, setConfirmation] = useState<IProcess | null>(null)
+  const [target, setTarget] = useState<IProcess | null>(null)
+  const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(false)
-  const mounted = useRef(true)
-  const busyRef = useRef(false)
+  const mounted = useRef(false)
+  const running = useRef(false)
   useEffect(() => {
     mounted.current = true
-    return () => {
-      mounted.current = false
-    }
+    return () => { mounted.current = false }
   }, [])
-  async function stop() {
-    const process = confirmation
-    setConfirmation(null)
-    if (
-      !process ||
-      busyRef.current ||
-      !store.processes.some((item) => item.pid === process.pid)
-    )
-      return
-    busyRef.current = true
+
+  async function perform(operation: () => unknown) {
+    if (running.current) return
+    running.current = true
+    setFailed(false)
     setBusy(true)
-    setError(false)
-    try {
-      await main.killProcess(process.pid)
-      if (mounted.current) await store.refresh()
-    } catch {
-      if (mounted.current) setError(true)
+    try { await operation() } catch {
+      if (mounted.current) setFailed(true)
     } finally {
-      busyRef.current = false
+      running.current = false
       if (mounted.current) setBusy(false)
     }
   }
-  async function inspect() {
-    const process = store.process
-    if (!process) return
-    try {
-      if (process.webContentsId) await main.openDevtools(process.webContentsId)
-      else await main.debugMainProcess()
-    } catch {
-      if (mounted.current) setError(true)
-    }
-  }
-  const process = store.process
-  const debuggable = !!(
-    process &&
-    (process.webContentsId || (isDev() && process.type === 'Browser'))
-  )
-  return (
-    <>
-      <div className={Style.container} inert={confirmation ? true : undefined}>
-        <input
-          type="search"
-          value={store.filter}
-          placeholder={t('filter')}
-          aria-label={t('filter')}
-          onChange={(event) => store.setFilter(event.target.value)}
-        />
-        <span className={Style.total}>
-          {t('totalProcess', { total: store.processes.length })}
-        </span>
-        <button
-          type="button"
-          disabled={!debuggable || busy}
-          onClick={() => {
-            void inspect()
-          }}
-        >
-          {t('inspect')}
-        </button>
-        <button
-          type="button"
-          disabled={!process || busy}
-          onClick={() => setConfirmation(process)}
-        >
-          {t('stop')}
-        </button>
-        <button
-          type="button"
-          disabled={store.loading || busy}
-          onClick={() => {
-            void store.refresh()
-          }}
-        >
-          {t('refresh')}
-        </button>
-      </div>
-      {error && (
-        <div role="alert" className={Style.error}>
-          {t('toolProcessActionError')}
-        </div>
-      )}
-      <ToolConfirm
-        visible={!!confirmation}
-        title={t('stop')}
-        message={t('killProcessConfirm', { name: confirmation?.name || '' })}
-        confirmLabel={t('stop')}
-        onConfirm={() => {
-          void stop()
-        }}
-        onCancel={() => setConfirmation(null)}
-      />
-    </>
-  )
+
+  const row = store.process
+  const valid = stillSelected(row)
+  const inspectable = row && valid && ((row.webContentsId ?? 0) > 0 || (row.type === 'Browser' && isDev()))
+  const targetValid = stillSelected(target)
+  // A disappearing or replaced row cannot become actionable again in this dialog.
+  useEffect(() => {
+    if (target && !targetValid && target.managed !== false) setTarget({ ...target, managed: false })
+  }, [target, targetValid])
+
+  return <>
+    <div className={style.toolbar} inert={target ? true : undefined}>
+      <input type="search" value={store.filter} aria-label={t('filter')} placeholder={t('filter')}
+        onChange={event => store.setFilter(event.currentTarget.value)} />
+      <span className={style.count}>{t('totalProcess', { total: store.processes.length })}</span>
+      <button type="button" disabled={!inspectable || busy} onClick={() => {
+        if (!row || !stillSelected(row)) return
+        void perform(() => row.webContentsId ? main.openDevtools(row.webContentsId) : main.debugMainProcess())
+      }}>{t('inspect')}</button>
+      <button type="button" className={style.stop} disabled={!valid || busy}
+        onClick={() => setTarget(row)}>{t('stop')}</button>
+      <button type="button" disabled={store.loading || busy} onClick={() => {
+        setFailed(false)
+        void store.refresh()
+      }}>{t('refresh')}</button>
+    </div>
+    {failed && <div role="alert" className={style.error}>{t('toolProcessActionError')}</div>}
+    <ToolConfirm visible={!!target} title={t('stop')} confirmLabel={t('stop')}
+      message={target && targetValid ? t('killProcessConfirm', { name: target.name }) : t('toolProcessUnavailable')}
+      onCancel={() => setTarget(null)}
+      onConfirm={() => {
+        setTarget(null)
+        if (!target || target.managed === false || !stillSelected(target)) return
+        void perform(async () => {
+          // Older IPC clients supply only the PID. The optional timestamp binds
+          // this confirmation to the creation time in the displayed snapshot.
+          await main.killProcess(target.pid, target.creationTime)
+          if (mounted.current) await store.refresh()
+        })
+      }} />
+  </>
 })
