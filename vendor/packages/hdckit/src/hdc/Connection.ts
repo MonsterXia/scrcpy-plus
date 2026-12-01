@@ -1,159 +1,159 @@
-import { ClientOptions } from '../types'
-import net, { Socket } from 'node:net'
-import Emitter from 'licia/Emitter'
-import ChannelHandShake from './ChannelHandShake'
-import startWith from 'licia/startWith'
+// SPDX-License-Identifier: MIT
+import net, { type Socket } from 'node:net'
+import { once } from 'node:events'
 import { execFile } from 'node:child_process'
-import util from 'node:util'
-import toStr from 'licia/toStr'
+import { promisify } from 'node:util'
+import Emitter from 'licia/Emitter'
+import type { ClientOptions } from '../types'
+import ChannelHandShake from './ChannelHandShake'
 
-const HANDSHAKE_MESSAGE = 'OHOS HDC'
+class ChannelEOF extends Error {
+  constructor() { super('ended') }
+}
+
+// Node's Readable.read() accepts counts up to 1 GiB.
+const MAX_READ_BYTES = 2 ** 30
+
+// Stay in readable mode. Interactive shell clients take over the raw socket
+// after the handshake and must see all bytes following it.
+function readBlock(socket: Socket, length: number): Promise<Buffer> {
+  if (socket === undefined) return Promise.reject(new Error('HDC channel is not connected'))
+  if (!Number.isSafeInteger(length) || length < 0 || length > MAX_READ_BYTES) {
+    return Promise.reject(Object.assign(new RangeError('Invalid HDC byte count'), { code: 'ERR_OUT_OF_RANGE' }))
+  }
+  if (length === 0) return Promise.resolve(Buffer.alloc(0))
+  if (socket?.errored) return Promise.reject(socket.errored)
+  if (!socket || socket.readableEnded) return Promise.reject(new ChannelEOF())
+
+  return new Promise((resolve, reject) => {
+    let remaining = length
+    const parts: Buffer[] = []
+    const cleanup = () => {
+      socket.off('readable', collect)
+      socket.off('end', eof)
+      socket.off('error', failed)
+    }
+    const failed = (error: Error) => { cleanup(); reject(error) }
+    const eof = () => failed(new ChannelEOF())
+    const collect = () => {
+      while (remaining && socket.readableLength) {
+        const part: Buffer | null = socket.read(Math.min(socket.readableLength, remaining))
+        if (!part) break
+        parts.push(part)
+        remaining -= part.length
+      }
+      if (!remaining) {
+        cleanup()
+        resolve(parts.length === 1 ? parts[0] : Buffer.concat(parts, length))
+      }
+    }
+    socket.on('readable', collect)
+    socket.once('end', eof)
+    socket.once('error', failed)
+    collect()
+  })
+}
+
+async function readFrame(socket: Socket) {
+  const header = await readBlock(socket, 4)
+  return readBlock(socket, header.readUInt32BE(0))
+}
 
 export default class Connection extends Emitter {
   socket!: Socket
-  options: ClientOptions
-  private triedStarting = false
-  private ended = false
-  constructor(options: ClientOptions) {
-    super()
-    this.options = options
+  private pendingRead = Promise.resolve()
+  private attemptedStart = false
+  private connecting = false
+
+  constructor(public options: ClientOptions) { super() }
+
+  async connect(connectKey?: string): Promise<this> {
+    if (this.connecting || (this.socket && !this.socket.destroyed)) throw new Error('HDC channel is already open')
+    this.connecting = true
+    try {
+      await this.open(connectKey).catch(async error => {
+        if (error.code !== 'ECONNREFUSED' || this.attemptedStart) throw error
+        this.attemptedStart = true
+        const { bin, port } = this.options
+        await promisify(execFile)(bin!, ['start'], {
+          env: { ...process.env, OHOS_HDC_SERVER_PORT: String(port) },
+        })
+        await this.open(connectKey)
+      })
+      return this
+    } finally {
+      this.connecting = false
+    }
   }
-  connect(connectKey?: string) {
+
+  private async open(connectKey?: string) {
     const socket = net.connect(this.options)
-    socket.setNoDelay(true)
-
     this.socket = socket
-
-    return new Promise((resolve, reject) => {
-      socket.once('connect', async () => {
-        try {
-          await this.handshake(connectKey)
-          resolve(null)
-        } catch (e) {
-          reject(e)
-        }
-      })
-      socket.once('error', reject)
-      socket.once('end', () => {
-        this.ended = true
-        this.socket = null
-      })
+    this.pendingRead = Promise.resolve()
+    socket.setNoDelay(true)
+    // A channel can sit idle between two requests. Node records the error
+    // in socket.errored, which the next read checks.
+    socket.once('error', () => {})
+    socket.once('end', () => {
+      if (this.socket === socket) this.socket = null!
     })
-      .catch((e) => {
-        if (e.code === 'ECONNREFUSED' && !this.triedStarting) {
-          this.triedStarting = true
-          return this.startServer().then(() => {
-            return this.connect(connectKey)
-          })
-        } else {
-          this.end()
-          throw e
-        }
-      })
-      .then(() => this)
+    try {
+      await once(socket, 'connect')
+      const greeting = new ChannelHandShake()
+      greeting.deserialize(await readFrame(socket))
+      if (!greeting.banner.toString('utf8').startsWith('OHOS HDC')) throw new Error('Channel Hello failed')
+      greeting.connectKey = connectKey ?? ''
+      await this.send(greeting.serialize())
+    } catch (error) {
+      socket.destroy()
+      throw error
+    }
   }
+
   end() {
-    if (this.socket) {
-      this.socket.end()
-    }
+    this.socket?.end()
   }
-  write(data: Buffer) {
+
+  // Subclasses may acknowledge writes with a different result. send() waits
+  // for completion and ignores that value.
+  write(data: Buffer): Promise<unknown> {
     return new Promise((resolve, reject) => {
-      this.socket.write(data, (err) => {
-        if (err) {
-          reject(err)
-        } else {
-          resolve(null)
-        }
-      })
+      this.socket.write(data, error => error ? reject(error) : resolve(null))
     })
   }
-  readBytes(howMany: number) {
-    const { socket } = this
 
-    let tryRead: () => void
-    let errorListener: (error: Error) => void
-    let endListener: () => void
-
-    return new Promise<Buffer>((resolve, reject) => {
-      tryRead = () => {
-        if (howMany) {
-          const chunk = socket.read(howMany)
-          if (chunk) {
-            howMany -= chunk.length
-            if (howMany === 0) {
-              return resolve(chunk)
-            }
-          }
-          if (this.ended) {
-            return reject(new Error('ended'))
-          }
-        } else {
-          return resolve(Buffer.alloc(0))
-        }
-      }
-      endListener = () => {
-        this.ended = true
-        return reject(new Error('ended'))
-      }
-      errorListener = (err) => reject(err)
-      socket.on('readable', tryRead)
-      socket.on('error', errorListener)
-      socket.on('end', endListener)
-      tryRead()
-    }).finally(() => {
-      socket.removeListener('readable', tryRead)
-      socket.removeListener('error', errorListener)
-      socket.removeListener('end', endListener)
-    })
+  async send(data: Buffer): Promise<void> {
+    const frame = Buffer.allocUnsafe(4 + data.length)
+    frame.writeUInt32BE(data.length, 0)
+    data.copy(frame, 4)
+    await this.write(frame)
   }
-  readValue(): Promise<Buffer> {
-    return this.readBytes(4).then((value) => {
-      const length = value.readUInt32BE(0)
-      return this.readBytes(length)
-    })
-  }
-  async readAll() {
-    let all = Buffer.alloc(0)
 
-    while (true) {
+  // One reader owns both the length prefix and its payload; queued operations
+  // retain the socket on which they were requested.
+  private read<T>(reader: (socket: Socket) => Promise<T>): Promise<T> {
+    const socket = this.socket
+    const result = this.pendingRead.then(() => reader(socket))
+    this.pendingRead = result.then(() => {}, () => {})
+    return result
+  }
+
+  readBytes(length: number) { return this.read(socket => readBlock(socket, length)) }
+
+  readValue(): Promise<Buffer> { return this.read(readFrame) }
+
+  readAll(): Promise<Buffer> {
+    return this.read(async socket => {
+      const frames: Buffer[] = []
       try {
-        const chunk = await this.readValue()
-        all = Buffer.concat([all, chunk])
-      } catch (e) {
-        if (this.ended) {
-          return all
+        for (;;) {
+          const frame = await readFrame(socket)
+          if (frame.length) frames.push(frame)
         }
-        throw e
+      } catch (error) {
+        if (!(error instanceof ChannelEOF)) throw error
       }
-    }
-  }
-  async send(data: Buffer) {
-    const len = Buffer.alloc(4)
-    len.writeUInt32BE(data.length, 0)
-    await this.write(Buffer.concat([len, data]))
-  }
-  private async handshake(connectKey?: string) {
-    const data = await this.readValue()
-    const channelHandShake = new ChannelHandShake()
-    channelHandShake.deserialize(data)
-    if (
-      !startWith(channelHandShake.banner.toString('utf8'), HANDSHAKE_MESSAGE)
-    ) {
-      throw new Error('Channel Hello failed')
-    }
-    if (connectKey) {
-      channelHandShake.connectKey = connectKey
-    }
-    await this.send(channelHandShake.serialize())
-  }
-  private async startServer() {
-    const { port, bin } = this.options
-    return util.promisify(execFile)(bin, ['start'], {
-      env: {
-        ...process.env,
-        OHOS_HDC_SERVER_PORT: toStr(port),
-      },
+      return Buffer.concat(frames)
     })
   }
 }

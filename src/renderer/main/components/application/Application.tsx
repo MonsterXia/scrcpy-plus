@@ -126,12 +126,13 @@ export default observer(function Application() {
             const loadedNames = new Set(infos.map((info) => info.bundleName))
             if (chunk.some((name) => !loadedNames.has(name))) setLoadError(true)
             bundleInfos = concat(bundleInfos, infos)
-            iconsRef.current = map(bundleInfos, (info) => ({
+            const newIcons = map(infos, (info) => ({
               info,
               src: escape(info.icon || defaultIcon),
               name: escape(info.label),
               style: { borderRadius: '20%' },
             }))
+            iconsRef.current = [...iconsRef.current, ...newIcons]
             setBundleInfos(bundleInfos)
           }
         } catch {
@@ -395,15 +396,6 @@ export default observer(function Application() {
         )
           image.src = defaultIcon
       }}
-      onMouseOver={(e) => {
-        // Luna interprets name as HTML but escapes it again for the tooltip.
-        // Restore the literal rendered text before displaying that tooltip.
-        const name = (e.target as HTMLElement).closest('.luna-icon-list-name')
-        if (name) {
-          const text = name.querySelector('.luna-icon-list-name-wrapper')
-          name.setAttribute('title', text?.textContent || '')
-        }
-      }}
       onDragEnter={() => {
         draggingRef.current++
       }}
@@ -448,6 +440,7 @@ export default observer(function Application() {
         />
       ) : (
         <LunaIconList
+          theme={store.theme}
           icons={iconsRef.current}
           size={store.application.itemSize}
           filter={iconFilter}

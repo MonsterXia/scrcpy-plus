@@ -1,337 +1,185 @@
-import Component, { IComponentOptions } from '../share/Component'
-import { eventClient, exportCjs, pxToNum } from '../share/util'
-import $ from 'licia/$'
-import defaults from 'licia/defaults'
-import last from 'licia/last'
-import throttle from 'licia/throttle'
-import toEl from 'licia/toEl'
-import ResizeSensor from 'licia/ResizeSensor'
-import pointerEvent from 'licia/pointerEvent'
-import min from 'licia/min'
-import max from 'licia/max'
-import clamp from 'licia/clamp'
-import map from 'licia/map'
-import extend from 'licia/extend'
-import find from 'licia/find'
-import isUndef from 'licia/isUndef'
-import filter from 'licia/filter'
-import fill from 'licia/fill'
-import sum from 'licia/sum'
-import clone from 'licia/clone'
-import h from 'licia/h'
+// SPDX-License-Identifier: MIT
+import Component, { type IComponentOptions } from '../share/Component.js'
 
-const $document = $(document as any)
+export interface IOptions extends IComponentOptions { direction?: 'horizontal' | 'vertical' }
+export interface IElOptions { minSize?: number; weight?: number; visible?: boolean }
+interface Pane extends Required<IElOptions> { el: HTMLElement; size: number }
+interface Drag { first: Pane; second: Pane; origin: number; initial: number; span: number; id: number; changed: boolean }
 
-/** IOptions */
-export interface IOptions extends IComponentOptions {
-  /** Direction to split. */
-  direction?: 'horizontal' | 'vertical'
+// Reserve each constrained pane's minimum, then share the remaining space by weight.
+function distribute(panes: Pane[], space: number) {
+  const minimum = panes.reduce((sum, pane) => sum + pane.minSize, 0)
+  if (minimum >= space && minimum > 0) {
+    for (const pane of panes) pane.size = space * pane.minSize / minimum
+    return
+  }
+  let free = panes.slice()
+  while (free.length) {
+    const weight = free.reduce((sum, pane) => sum + pane.weight, 0)
+    const constrained = free.filter(pane => space * pane.weight / weight < pane.minSize)
+    if (!constrained.length) {
+      for (const pane of free) pane.size = space * pane.weight / weight
+      break
+    }
+    for (const pane of constrained) { pane.size = pane.minSize; space -= pane.size }
+    free = free.filter(pane => !constrained.includes(pane))
+  }
 }
 
-export interface IElOptions {
-  minSize?: number
-  weight?: number
-  visible?: boolean
-}
-
-interface IElement extends Required<IElOptions> {
-  el: HTMLElement
-  $el: $.$
-  resizer?: HTMLElement
-  $resizer?: $.$
-  size: number
-}
-
-/**
- * A component for creating resizable split panes.
- *
- * @example
- * const splitPane = new SplitPane(container, {
- *   direction: 'horizontal', // or 'vertical',
- * })
- * splitPane.append(document.createElement('div'), {
- *   minSize: 100,
- *   weight: 50,
- * })
- */
 export default class SplitPane extends Component<IOptions> {
-  private elements: IElement[] = []
-  private displayElements: IElement[] = []
-  private onResize: () => void
-  private resizeSensor: ResizeSensor
-  private isHorizontal: boolean
-  private resizeIdx = 0
-  private resizeStart = 0
-  private resizeStartPos = 0
-  private resizeDelta = 0
-  private $overlay: $.$
-  private overlay: HTMLElement
+  private panes: Pane[] = []
+  private bars: HTMLElement[] = []
+  private drag?: Drag
+  private observer?: ResizeObserver
+
   constructor(container: HTMLElement, options: IOptions = {}) {
-    super(container, { compName: 'split-pane' }, options)
-
-    this.initOptions(options, {
-      direction: 'horizontal',
-    })
-    const { direction } = this.options
-    this.isHorizontal = direction === 'horizontal'
-    this.$container.addClass(this.c(direction))
-
-    this.overlay = h('div', { class: this.c('overlay') })
-    this.$overlay = $(this.overlay)
-
-    this.resizeSensor = new ResizeSensor(container)
-    this.onResize = throttle(() => this.applyWeights(), 16)
-
-    this.bindEvent()
+    super(container, 'luna-split-pane', { theme: 'light', direction: 'horizontal', ...options })
+    const Observer = container.ownerDocument.defaultView?.ResizeObserver
+    if (Observer) {
+      this.observer = new Observer(() => this.layout())
+      this.observer.observe(container)
+    }
+    this.on('changeOption', key => { if (key === 'direction') this.rebuild() })
+    container.addEventListener('pointerdown', this.start)
+    this.rebuild()
   }
-  destroy() {
-    super.destroy()
-    this.resizeSensor.destroy()
-  }
-  /** Append an element. */
+
   append(el: HTMLElement, options: IElOptions = {}) {
-    const { $container, elements } = this
-
-    defaults(options, {
-      minSize: 24,
-      visible: true,
-    })
-    const lastEl = last(elements)
-    if (!options.weight) {
-      if (lastEl) {
-        lastEl.weight = lastEl.weight / 2
-        options.weight = lastEl.weight
-      } else {
-        options.weight = 100
-      }
+    if (this.panes.some(pane => pane.el === el)) { this.update(el, options); return }
+    const last = this.panes.at(-1)
+    let weight = options.weight
+    if (!(weight && weight > 0 && Number.isFinite(weight))) {
+      weight = last ? last.weight / 2 : 100
+      if (last) last.weight = weight
     }
-
-    if (elements.length > 0) {
-      const resizer = toEl(
-        this.c(`<div class="resizer" data-idx="${elements.length - 1}"></div>`)
-      )
-      $container.append(resizer)
-      lastEl.resizer = resizer
-      lastEl.$resizer = $(resizer)
-      const self = this
-      const idx = elements.length - 1
-      lastEl.$resizer.on(pointerEvent('down'), function (e: any) {
-        self.resizeIdx = idx
-        self.onResizeStart(e)
-      })
-    }
-    $container.append(el)
-
-    const $el = $(el)
-    const item = {
-      el,
-      $el,
-      size: 0,
-      ...(options as Required<IElOptions>),
-    }
-    elements.push(item)
-
-    this.updateDisplayElements()
-    this.applyWeights()
+    this.panes.push({ el, size: 0, weight, minSize: Math.max(0, options.minSize ?? 24), visible: options.visible ?? true })
+    if (el.parentNode !== this.container) this.container.append(el)
+    this.rebuild()
   }
-  /** Update an element's options. */
+
   update(el: HTMLElement, options: IElOptions) {
-    const item = find(this.elements, (item) => item.el === el)
-    if (item) {
-      extend(item, options)
-      if (!isUndef(options.visible)) {
-        this.updateDisplayElements()
-      }
-      this.applyWeights()
-    }
+    const pane = this.panes.find(item => item.el === el)
+    if (!pane) return
+    if (Number.isFinite(options.weight) && options.weight! > 0) pane.weight = options.weight!
+    if (Number.isFinite(options.minSize)) pane.minSize = Math.max(0, options.minSize!)
+    if (options.visible !== undefined && options.visible !== pane.visible) {
+      pane.visible = options.visible
+      this.rebuild()
+    } else this.layout()
   }
-  private updateDisplayElements() {
-    const hidden = this.c('hidden')
 
-    this.displayElements = filter(this.elements, (item) => {
-      if (item.visible) {
-        item.$el.rmClass(hidden)
-        item.$resizer?.rmClass(hidden)
-      } else {
-        item.$el.addClass(hidden)
-        item.$resizer?.addClass(hidden)
+  remove(el: HTMLElement, detach = true) {
+    const index = this.panes.findIndex(pane => pane.el === el)
+    if (index < 0) return
+    this.panes.splice(index, 1)
+    if (detach) el.remove()
+    this.rebuild()
+  }
+
+  private get horizontal() { return this.options.direction !== 'vertical' }
+  private get visible() { return this.panes.filter(pane => pane.visible) }
+
+  private rebuild() {
+    this.stop()
+    this.bars.forEach(bar => bar.remove())
+    this.bars = []
+    this.container.classList.toggle(this.c('vertical'), !this.horizontal)
+    this.container.classList.toggle(this.c('horizontal'), this.horizontal)
+    for (const pane of this.panes) pane.el.hidden = !pane.visible
+    for (const [index, pane] of this.visible.slice(0, -1).entries()) {
+      const bar = this.container.ownerDocument.createElement('div')
+      bar.className = this.c('resizer')
+      bar.dataset.idx = String(index)
+      pane.el.after(bar)
+      this.bars.push(bar)
+    }
+    this.layout()
+  }
+
+  private layout() {
+    if (this.drag || this.disposed) return
+    const panes = this.visible
+    distribute(panes, this.horizontal ? this.container.clientWidth : this.container.clientHeight)
+    this.position(panes)
+  }
+
+  private position(panes: Pane[]) {
+    let edge = 0
+    panes.forEach((pane, index) => {
+      edge += pane.size
+      pane.el.style.width = this.horizontal ? pane.size + 'px' : ''
+      pane.el.style.height = this.horizontal ? '' : pane.size + 'px'
+      const bar = this.bars[index]
+      if (bar) {
+        bar.style.left = this.horizontal ? (edge - 2) + 'px' : ''
+        bar.style.top = this.horizontal ? '' : (edge - 2) + 'px'
       }
-
-      return item.visible
     })
+  }
 
-    const lastElement = last(this.displayElements)
-    if (lastElement.$resizer) {
-      lastElement.$resizer.addClass(hidden)
+  private start = (event: PointerEvent) => {
+    if (event.button !== 0 || this.drag) return
+    const index = this.bars.indexOf(event.target as HTMLElement)
+    if (index < 0) return
+    const panes = this.visible, first = panes[index], second = panes[index + 1]
+    this.drag = { first, second, origin: this.horizontal ? event.clientX : event.clientY, initial: first.size,
+      span: first.size + second.size, id: event.pointerId, changed: false }
+    event.preventDefault()
+    const doc = this.container.ownerDocument
+    doc.addEventListener('pointermove', this.move)
+    doc.addEventListener('pointerup', this.finish)
+    doc.addEventListener('pointercancel', this.cancel)
+    doc.defaultView?.addEventListener('blur', this.cancel)
+  }
+
+  private move = (event: PointerEvent) => {
+    const drag = this.drag
+    if (!drag || event.pointerId !== drag.id || drag.span < drag.first.minSize + drag.second.minSize) return
+    const delta = (this.horizontal ? event.clientX : event.clientY) - drag.origin
+    drag.first.size = Math.min(drag.span - drag.second.minSize, Math.max(drag.first.minSize, drag.initial + delta))
+    drag.second.size = drag.span - drag.first.size
+    drag.changed = drag.first.size !== drag.initial
+    this.position(this.visible)
+  }
+
+  private finish = (event: PointerEvent) => {
+    const drag = this.drag
+    if (!drag || event.pointerId !== drag.id) return
+    this.move(event)
+    this.stop()
+    if (drag.changed && drag.span) {
+      const total = drag.first.weight + drag.second.weight
+      drag.first.weight = total * drag.first.size / drag.span
+      drag.second.weight = total - drag.first.weight
     }
+    this.layout()
+    this.emit('resize', this.panes.map(pane => pane.weight))
   }
-  private onResizeStart(e: any) {
-    const { displayElements, isHorizontal } = this
 
-    e.stopPropagation()
-    e.preventDefault()
-    e = e.origEvent
-
-    const item = displayElements[this.resizeIdx]
-    this.resizeStart = eventClient(isHorizontal ? 'x' : 'y', e)
-    this.resizeStartPos = pxToNum(
-      item.$resizer!.css(isHorizontal ? 'left' : 'top')
-    )
-
-    item.$resizer!.addClass(this.c('active'))
-
-    this.$container.append(this.overlay)
-
-    $(document.body).addClass(this.c(`resizing-${this.options.direction}`))
-    $document.on(pointerEvent('move'), this.onResizeMove)
-    $document.on(pointerEvent('up'), this.onResizeEnd)
+  private cancel = () => { this.stop(); this.layout() }
+  private stop() {
+    this.drag = undefined
+    const doc = this.container.ownerDocument
+    doc.removeEventListener('pointermove', this.move)
+    doc.removeEventListener('pointerup', this.finish)
+    doc.removeEventListener('pointercancel', this.cancel)
+    doc.defaultView?.removeEventListener('blur', this.cancel)
   }
-  private onResizeMove = (e: any) => {
-    const { resizeIdx, isHorizontal, displayElements } = this
-    e = e.origEvent
 
-    let delta = eventClient(isHorizontal ? 'x' : 'y', e) - this.resizeStart
-    const leftItem = displayElements[resizeIdx]
-    const rightItem = displayElements[resizeIdx + 1]
-    const lowerBound = min(-leftItem.size + leftItem.minSize, 0)
-    const upperBound = max(rightItem.size - rightItem.minSize, 0)
-    delta = clamp(delta, lowerBound, upperBound)
-    leftItem.$el.css(
-      isHorizontal ? 'width' : 'height',
-      leftItem.size + delta + 'px'
-    )
-    rightItem.$el.css(
-      isHorizontal ? 'width' : 'height',
-      rightItem.size - delta + 'px'
-    )
-    this.resizeDelta = delta
-    const newPos = this.resizeStartPos + delta
-
-    leftItem.$resizer!.css(isHorizontal ? 'left' : 'top', newPos + 'px')
-  }
-  private onResizeEnd = (e: any) => {
-    this.onResizeMove(e)
-
-    const { displayElements, resizeIdx, resizeDelta } = this
-    const leftItem = displayElements[resizeIdx]
-    const rightItem = displayElements[resizeIdx + 1]
-
-    const leftWidth = leftItem.size + resizeDelta
-    const rightWidth = rightItem.size - resizeDelta
-    const totalWidth = leftWidth + rightWidth
-    const totalWeight =
-      (leftItem.weight as number) + (rightItem.weight as number)
-    const leftWeight = totalWeight * (leftWidth / totalWidth)
-    const rightWeight = totalWeight - leftWeight
-    leftItem.weight = leftWeight
-    rightItem.weight = rightWeight
-    this.applyWeights()
-    this.emit(
-      'resize',
-      map(this.elements, (item) => item.weight)
-    )
-
-    leftItem.$resizer!.rmClass(this.c('active'))
-
-    this.$overlay.remove()
-
-    $(document.body).rmClass(this.c(`resizing-${this.options.direction}`))
-    $document.off(pointerEvent('move'), this.onResizeMove)
-    $document.off(pointerEvent('up'), this.onResizeEnd)
-  }
-  private applyWeights() {
-    const { displayElements, isHorizontal } = this
-
-    const len = displayElements.length
-
-    const containerOffset = this.$container.offset()
-    const containerSize = isHorizontal
-      ? containerOffset.width
-      : containerOffset.height
-
-    const sizes = distributeWithMin(
-      containerSize,
-      map(displayElements, (item) => item.weight),
-      map(displayElements, (item) => item.minSize || 0)
-    )
-
-    for (let i = 0; i < len; i++) {
-      const item = displayElements[i]
-      item.size = sizes[i]
-      if (isHorizontal) {
-        item.$el.css('width', sizes[i] + 'px')
-      } else {
-        item.$el.css('height', sizes[i] + 'px')
-      }
-    }
-
-    this.positionResizers()
-  }
-  private positionResizers() {
-    const { elements, isHorizontal } = this
-
-    const pos: number[] = []
-    for (let i = 0, len = elements.length - 1; i < len; i++) {
-      const item = elements[i]
-      pos[i] = (pos[i - 1] || 0) + item.size
-      item.$resizer!.css(isHorizontal ? 'left' : 'top', pos[i] - 2 + 'px')
-    }
-  }
-  private bindEvent() {
-    this.resizeSensor.addListener(this.onResize)
+  destroy(keepElements = false) {
+    this.stop()
+    this.observer?.unobserve(this.container)
+    this.observer?.disconnect?.()
+    this.container.removeEventListener('pointerdown', this.start)
+    for (const bar of this.bars) bar.remove()
+    if (!keepElements) for (const pane of this.panes) pane.el.remove()
+    this.bars = []
+    this.panes = []
+    super.destroy()
   }
 }
 
-function distributeWithMin(
-  total: number,
-  weights: number[],
-  mins: number[]
-): number[] {
-  const n = weights.length
-  const minTotal = sum(...mins)
-  const sizes: number[] = fill(Array(n), 0)
-
-  if (total < minTotal) {
-    const scale = total / minTotal
-    for (let i = 0; i < n; i++) {
-      mins[i] = mins[i] * scale
-    }
-  }
-
-  let remain = total
-  const remainWeights = clone(weights)
-  const locked = fill(Array(n), false)
-
-  // eslint-disable-next-line no-constant-condition
-  while (true) {
-    let sumWeights = sum(...remainWeights)
-    let changed = false
-
-    for (let i = 0; i < n; i++) {
-      if (locked[i]) continue
-      const ideal = remain * (weights[i] / sumWeights)
-      if (ideal < mins[i]) {
-        sizes[i] = mins[i]
-        remain -= mins[i]
-        sumWeights -= remainWeights[i]
-        remainWeights[i] = 0
-        locked[i] = true
-        changed = true
-      }
-    }
-    if (!changed) break
-  }
-
-  const sumWeights = sum(...remainWeights)
-  for (let i = 0; i < n; i++) {
-    if (!locked[i]) {
-      sizes[i] = remain * (weights[i] / sumWeights)
-    }
-  }
-
-  return sizes
-}
-
-if (typeof module !== 'undefined') {
-  exportCjs(module, SplitPane)
+// The generated CommonJS main can be constructed directly as well as via .default.
+if (typeof module !== 'undefined' && module.exports?.default === SplitPane) {
+  module.exports = Object.assign(SplitPane, { default: SplitPane })
 }

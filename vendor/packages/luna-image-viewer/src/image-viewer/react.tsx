@@ -1,41 +1,23 @@
-import { CSSProperties, FC, useEffect, useRef } from 'react'
-import ImageViewer, { IOptions } from './index'
-import each from 'licia/each'
-import { useOption } from '../share/hooks'
+// SPDX-License-Identifier: MIT
+import { useEffect, useRef, type CSSProperties } from 'react'
+import ImageViewer, { type IOptions } from './index.js'
 
-interface IImageViewerProps extends IOptions {
+interface Props extends IOptions {
   style?: CSSProperties
   className?: string
-  onCreate?: (imageViewer: ImageViewer) => void
+  onCreate?: (viewer: ImageViewer) => void
 }
-
-const LunaImageViewer: FC<IImageViewerProps> = (props) => {
-  const imageViewerRef = useRef<HTMLDivElement>(null)
-  const imageViewer = useRef<ImageViewer>()
-
+export default function LunaImageViewer({ style, className, onCreate, image, theme = 'light', initialCoverage = 0.9, zoomOnWheel = true }: Props) {
+  const host = useRef<HTMLDivElement>(null)
+  const instance = useRef<ImageViewer | null>(null)
   useEffect(() => {
-    imageViewer.current = new ImageViewer(imageViewerRef.current!, {
-      theme: props.theme,
-      image: props.image,
-      initialCoverage: props.initialCoverage,
-      zoomOnWheel: props.zoomOnWheel,
-    })
-    props.onCreate && props.onCreate(imageViewer.current)
-
-    return () => imageViewer.current?.destroy()
+    const viewer = new ImageViewer(host.current!, { image, theme, initialCoverage, zoomOnWheel })
+    instance.current = viewer
+    onCreate?.(viewer)
+    return () => { instance.current = null; viewer.destroy() }
   }, [])
-
-  each(['theme', 'image', 'zoomOnWheel'], (key: keyof IImageViewerProps) => {
-    useOption<ImageViewer, IImageViewerProps>(imageViewer, key, props[key])
-  })
-
-  return (
-    <div
-      className={props.className || ''}
-      ref={imageViewerRef}
-      style={props.style}
-    ></div>
-  )
+  useEffect(() => {
+    instance.current?.setOption({ theme, initialCoverage, zoomOnWheel, image })
+  }, [image, theme, initialCoverage, zoomOnWheel])
+  return <div ref={host} className={className} style={style} />
 }
-
-export default LunaImageViewer

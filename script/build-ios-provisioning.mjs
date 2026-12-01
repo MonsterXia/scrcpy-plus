@@ -49,7 +49,10 @@ run('cargo',['build','--release','--locked','--manifest-path','native/ios-sign/C
 const venv=path.join(cache,'venv'), vpy=path.join(venv,process.platform==='win32'?'Scripts/python.exe':'bin/python')
 if(!await exists(vpy))run(python,['-m','venv',venv])
 run(vpy,['-m','pip','install','--disable-pip-version-check','-r','native/ios-device/requirements.lock'])
-run(vpy,['-m','PyInstaller','--noconfirm','--clean','--onedir','--name','ios-device','--distpath',path.join(cache,'frozen'),'--workpath',path.join(cache,'pyinstaller'),'--specpath',cache,'--collect-all','pymobiledevice3','--collect-all','developer_disk_image','--collect-all','certifi','--recursive-copy-metadata','pymobiledevice3','native/ios-device/device.py'])
+// The upstream Windows HEVC viewer imports PyAV. USB mirroring uses WDA PNG
+// and ReplayKit H.264 decoded in Electron, so omit that module and its DLLs.
+const mediaOptions = process.platform === 'win32' ? ['--exclude-module', 'av'] : []
+run(vpy,['-m','PyInstaller','--noconfirm','--clean','--onedir','--name','ios-device','--distpath',path.join(cache,'frozen'),'--workpath',path.join(cache,'pyinstaller'),'--specpath',cache,'--collect-all','pymobiledevice3','--collect-all','developer_disk_image','--collect-all','certifi','--recursive-copy-metadata','pymobiledevice3',...mediaOptions,'native/ios-device/device.py'])
 await fs.rm(output,{recursive:true,force:true}); await fs.mkdir(output,{recursive:true})
 await fs.cp(path.join(cache,'frozen/ios-device'),path.join(output,'device'),{recursive:true,verbatimSymlinks:true})
 await fs.copyFile(path.join(root,'native/ios-sign/target/release/scrcpy-plus-ios-sign'+(process.platform==='win32'?'.exe':'')),path.join(output,'ios-sign'+(process.platform==='win32'?'.exe':'')))

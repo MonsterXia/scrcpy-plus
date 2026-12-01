@@ -31,7 +31,7 @@ function realWidget(name) {
 const RealGrid = realWidget('data-grid')
 const RealIcons = realWidget('icon-list')
 
-async function fixture(t, listView, count = 1, label = '<Notes>', dictionary) {
+async function fixture(t, listView, count = 1, label = '<Notes>', dictionary, beforeMetadata) {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   const store = observable({ target: { key: 'device-a' }, application: {
@@ -42,6 +42,10 @@ async function fixture(t, listView, count = 1, label = '<Notes>', dictionary) {
   const stopped = []
   const mutations = []
   const listeners = new Map()
+  async function getBundleInfos(_, names) {
+    if (beforeMetadata) await beforeMetadata(names)
+    return names.map(bundleName => ({ ...info, bundleName }))
+  }
   const Application = load('src/renderer/main/components/application/Application.tsx', {
     '../../store': store,
     '../common/loading': { PannelLoading: () => null },
@@ -55,7 +59,7 @@ async function fixture(t, listView, count = 1, label = '<Notes>', dictionary) {
     'luna-icon-list/react': RealIcons,
     'licia/copy': () => {},
     'luna-modal': { confirm: async () => true },
-  }, { main: { getBundles: async () => count === 1 ? [info.bundleName] : Array.from({ length: count }, (_, i) => `com.example.app${i}`), getBundleInfos: async (_, names) => names.map(bundleName => ({ ...info, bundleName })), on: (event, callback) => { listeners.set(event, callback); return () => listeners.delete(event) }, stopBundle: async (...args) => { stopped.push(args); mutations.push(['stopBundle', ...args]) }, cleanBundleCache: async (...args) => mutations.push(['cleanBundleCache', ...args]), cleanBundleData: async (...args) => mutations.push(['cleanBundleData', ...args]), uninstallBundle: async (...args) => mutations.push(['uninstallBundle', ...args]) } }).default
+  }, { main: { getBundles: async () => count === 1 ? [info.bundleName] : Array.from({ length: count }, (_, i) => `com.example.app${i}`), getBundleInfos, on: (event, callback) => { listeners.set(event, callback); return () => listeners.delete(event) }, stopBundle: async (...args) => { stopped.push(args); mutations.push(['stopBundle', ...args]) }, cleanBundleCache: async (...args) => mutations.push(['cleanBundleCache', ...args]), cleanBundleData: async (...args) => mutations.push(['cleanBundleData', ...args]), uninstallBundle: async (...args) => mutations.push(['uninstallBundle', ...args]) } }).default
   await act(async () => root.render(React.createElement(Application)))
   // Luna batches virtual DOM insertion on its own timer.
   await act(async () => new Promise(resolve => setTimeout(resolve, 40)))
@@ -63,6 +67,22 @@ async function fixture(t, listView, count = 1, label = '<Notes>', dictionary) {
   const item = () => host.querySelector(listView ? '.luna-data-grid-node' : '.luna-icon-list-item')
   return { host, item, stopped, mutations, menu: () => menu, refresh: () => act(async () => listeners.get('bundleInstalled')?.('device-a')) }
 }
+
+test('a click on a loaded icon survives the next application metadata batch', async t => {
+  const nextBatch = Promise.withResolvers()
+  const f = await fixture(t, false, 6, 'A&B', undefined, names =>
+    names.includes('com.example.app5') ? nextBatch.promise : undefined)
+  const first = f.item()
+  assert.equal(f.host.querySelectorAll('.luna-icon-list-item').length, 5)
+  await act(async () => {
+    first.querySelector('img').click()
+    nextBatch.resolve()
+  })
+  assert.equal(f.host.querySelectorAll('.luna-icon-list-item').length, 6)
+  assert.equal(f.item(), first)
+  await act(async () => new Promise(resolve => setTimeout(resolve, 230)))
+  assert.ok(f.host.querySelector('[role="dialog"]').textContent.includes('com.example.app0'))
+})
 
 for (const listView of [true, false]) {
   test(`real Luna ${listView ? 'grid' : 'icons'} permits keyboard details and restores the item after close`, async t => {

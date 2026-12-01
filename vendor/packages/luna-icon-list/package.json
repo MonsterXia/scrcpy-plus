@@ -16,9 +16,6 @@
     "url": "https://github.com/liriliri/luna/issues"
   },
   "homepage": "https://github.com/liriliri/luna#readme",
-  "dependencies": {
-    "licia": "^1.46.0"
-  },
   "module": "esm/icon-list/index.js",
   "peerDependencies": {
     "luna-drag-selector": "^0.1.0"
