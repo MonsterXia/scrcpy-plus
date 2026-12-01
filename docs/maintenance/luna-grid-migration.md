@@ -72,3 +72,7 @@ node --test test/data-grid-height.test.cjs test/application-keyboard.test.cjs te
 - 自定义比较器收到元素单元格的文字，字符串过滤去除首尾空白并搜索隐藏列。直接修改节点数据后调用 render 会刷新显示。
 
 在 `735eb46` 加本批表格的生产输入图中，两包均没有旧共享模块路径。其他包仍有与历史 Component.ts 字节相同的输入，包括 dom-viewer、drag-selector、icon-list、image-viewer、logcat、modal、performance-monitor、split-pane 和 virtual-list。历史表格 hooks.ts 的相同副本也由其中六个 React 包编译；菜单 util.ts 的相同副本来自 drag-selector 和 split-pane，表格 util.ts 的相同副本来自 dom-viewer、icon-list 和 modal。这些路径归各自组件维护。对 `dist/renderer/assets` 逐文件搜索原字体字节及 base64 编码，菜单字体 1184 字节（SHA-256 `dfb7f781f4cec2146bda6810b40012a2e5daa73ca210862a28f32158f8f50a18`）和表格字体 1180 字节（`c2ad64d7c756f6a611c47585d74c3e2a510d797f6efb74297c5417b181311458`）均无匹配。
+
+审查修复提交 `0091823`，与主干 `04793d7` 合并后的验证提交为 `bf29339`。重建本地包和三个 Vite 产物后，以上 15 个测试文件通过 144/144，ESLint、i18n 和表格模块严格类型检查通过。类型检查命令为 `node node_modules/typescript/bin/tsc --ignoreConfig --noEmit --strict --skipLibCheck --target ES2022 --module node16 --moduleResolution node16 --esModuleInterop --types node --jsx react-jsx vendor/packages/luna-data-grid/src/data-grid/index.ts vendor/packages/luna-data-grid/src/data-grid/react.tsx`。五处生产界面重新通过中英文、明暗和行高验证；主进程表空白点击、WebView URL 宽度占比、独立窗的实际相邻列拖动和关闭重开均通过。
+
+同一提交的生产输入图保留菜单 ESM、表格主体与 React ESM、一份表格 CSS。比较原锁版文件的 SHA-256 和 Vite 实际引用的路径，仍有五个其他包编译相同的 Component.ts，即 dom-viewer、image-viewer、modal、performance-monitor、split-pane；其中除 modal 外的四包还编译相同的表格 hooks.ts。菜单同版本 util.ts 来自 split-pane，表格同版本 util.ts 来自 dom-viewer、modal。扫描这次构建的 40 个 renderer assets，两个原字体的字节及其 base64 表示均未命中。
