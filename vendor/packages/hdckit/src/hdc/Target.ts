@@ -2,7 +2,6 @@ import type Client from './Client'
 import type Connection from './Connection'
 import GetParametersCommand from './command/GetParametersCommand'
 import ShellCommand from './command/ShellCommand'
-import filter from 'licia/filter'
 import { FileSendCommand, FileRecvCommand } from './command/file'
 import { InstallCommand, UninstallCommand } from './command/install'
 import { ForwardPortCommand, RemoveForwardPortCommand } from './command/forward'
@@ -69,33 +68,29 @@ export default class Target {
       this.client.options.bin, this.server
     ).execute(bundleName)
   }
-  forward(local: string, remote: string) {
-    return this.transport().then((transport) =>
-      new ForwardPortCommand(transport).execute(local, remote)
-    )
+  async forward(local: string, remote: string): Promise<void> {
+    const channel = await this.transport()
+    await new ForwardPortCommand(channel).execute(local, remote)
   }
-  async listForwards() {
-    const forwards = await this.client.listForwards()
-    return filter(forwards, (forward) => forward.target === this.connectKey)
+  async listForwards(): Promise<any> {
+    return (await this.client.listForwards()).filter(row => row.target === this.connectKey)
   }
-  removeForward(local: string, remote: string) {
-    return this.transport().then((transport) =>
-      new RemoveForwardPortCommand(transport).execute(local, remote)
-    )
+  removeForward(local: string, remote: string): Promise<void> {
+    return this.removeMapping(local, remote)
   }
-  reverse(remote: string, local: string) {
-    return this.transport().then((transport) =>
-      new ReversePortCommand(transport).execute(remote, local)
-    )
+  async reverse(remote: string, local: string): Promise<void> {
+    const channel = await this.transport()
+    await new ReversePortCommand(channel).execute(remote, local)
   }
-  async listReverses() {
-    const reverses = await this.client.listReverses()
-    return filter(reverses, (reverse) => reverse.target === this.connectKey)
+  async listReverses(): Promise<any> {
+    return (await this.client.listReverses()).filter(row => row.target === this.connectKey)
   }
-  removeReverse(remote: string, local: string) {
-    return this.transport().then((transport) =>
-      new RemoveForwardPortCommand(transport).execute(remote, local)
-    )
+  removeReverse(remote: string, local: string): Promise<void> {
+    return this.removeMapping(remote, local)
+  }
+  private async removeMapping(source: string, destination: string): Promise<void> {
+    const channel = await this.transport()
+    await new RemoveForwardPortCommand(channel).execute(source, destination)
   }
   async createUiDriver(sdkPath?: string, sdkVersion?: string) {
     return new UiDriver(this, sdkPath, sdkVersion)

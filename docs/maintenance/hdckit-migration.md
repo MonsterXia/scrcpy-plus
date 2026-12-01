@@ -10,7 +10,7 @@
 | `Tracker.ts`，由既有 `TrackTargetsCommand` 启用 | `Client.trackTargets()` 在新连接等待 `alive` 写完，返回仍支持 Licia Emitter 的 Tracker。立即查询，然后在上一份结果完成 1000 ms 后再查询。同一跟踪连接最多一个快照在途，手动刷新可以并行使用另一个连接。按新列表顺序发 `add(key)`，再按旧列表顺序发 `remove(key)`。成员关系按键判断，事件保留原始重复数。 |
 | 同一 Tracker 的终止路径 | socket 错误传递原 Error，远端 FIN 报 `Connection closed`，轮询读写失败停止并发 `error`。主动 `end()` 半关闭所属连接，忽略在途的迟到结果。回调中结束时，当前已开始派发的快照完成。候选同时清理定时器、移除自己的 socket 监听，重复结束只关闭一次。新 Tracker 的成员列表从空开始。 |
 
-实现依据为包公开入口、桌面调用方、既有回环帧样例，以及在基线生成包上观测的命令、回调顺序和错误。保留 `247b793` 对写入顺序、跟踪故障和切换服务后迟到快照的修复。项目对新实现采用 [Scrcpy Plus MIT 文本](../../LICENSES/MIT.txt)，桌面 notices 生成器同时列出新代码、hdckit 原作者和原提交。`util.ts` 中 PID 和端口解析仍来自上游。独立回退实现提交后运行 `npm run build:main` 即可恢复上批源码及生成入口；本批无持久数据迁移。
+实现依据为包公开入口、桌面调用方、既有回环帧样例，以及在基线生成包上观测的命令、回调顺序和错误。保留 `247b793` 对写入顺序、跟踪故障和切换服务后迟到快照的修复。项目对新实现采用 [Scrcpy Plus MIT 文本](../../LICENSES/MIT.txt)，桌面 notices 生成器同时列出新代码、hdckit 原作者和原提交。在设备发现批次，`util.ts` 中的 PID 与端口解析仍来自上游，后续替换见分批记录。独立回退实现提交后运行 `npm run build:main` 即可恢复上批源码及生成入口；本批无持久数据迁移。
 
 ## 入口和分发路径
 
@@ -28,8 +28,8 @@
 | 已合入 #153，设备发现 | `hdc/Tracker`、`hdc/command/targets.ListTargetsCommand`、`hdc/targetList` 以及 `hdc/util.readTargets`。根 Client 调用关系保留；兼容 `dist/hdc/{Tracker,util,command/targets}`。真机拔插与桌面切换 HDC 服务仍待实测。 |
 | 已合入 #172，握手与连接 | `hdc/{ChannelHandShake,Connection,Command}`。主机通道 4 字节大端长度，问候以 OHOS HDC 开头，已有 16/44 字节样例，响应 12 字节 banner 加 32 字节设备键。保留 `connect/end/write/send/readBytes/readValue/readAll` 及公开 `socket/options`，覆盖分帧、并帧、0 长、EOF、reset 和半关闭。`readAll` 收集到 EOF；旧路径遇到中途 EOF 可能保留已读帧，有限 shell 有独立错误契约。ECONNREFUSED 时本连接仅尝试一次启动配置的 bin，再连原端点。用 finite-shell、shell-timeout 及发现套件复核。 |
 | 已合入 #177，客户端门面、端点与服务生命周期 | `index`、`Hdc`、`types`、`hdc/Client`、通过 `hdc/util` 转导出的 `serverPid.getLastPid`，以及 `hdc/command/targets.TrackTargetsCommand` 与 `Tracker.start`（保留 `247b793` 的等待写入顺序）。`Hdc.createClient({host,port,bin})` 默认回环/8710/hdc，兼容环境端口。`new Client()` 的旧默认端口为 5037。保留 `ClientOptions`、`Parameters` 深路径、只读 options、同步验证非空键的 `getTarget`、每次新建的 `connection`、全局端口清单及 `kill` 的 PID 文件语义。桌面仅按退出设置和当前端口决定是否停服。以隔离进程验证服务启动/失败，另测 DevEco 既有服务与端点切换。 |
-| 第四批候选，目标与 shell | `hdc/Target` 的 `client/connectKey/transport/shell/getParameters`、`hdc/command/{ShellCommand,GetParametersCommand}`。首次就绪探测发送 `shell echo ready\n`，同一 Target 合并在途探测，遇 E000004 轮询，就绪后命令各建目标连接。交互终端直接消费 socket，普通 shell 返回连接，库的参数接口解析 `key = value`。应用的 `finiteShell.ts` 实现独立的端点、限时和取消，`parameters.ts` 会拒绝设备错误文本。并发测两台设备、断连恢复及无应答期限。 |
-| 端口命令 | `hdc/command/{forward,reverse}`、`hdc/util.readPorts` 和 Client/Target 转发方法。两种列表读 `fport ls`，按方向解释端点，再按键过滤，形状为 `{target,local,remote}`。建立为 `forward(local,remote)/reverse(remote,local)`；两种移除均发 `fport rm`。创建检查含 `OK`，移除检查含 `success`，失败传回应答。保留 `IForward` 深路径。桌面应用层先前的 MIT 端口适配仍依赖此层，自动化适配另走 host。 |
+| 已合入 #179，目标与 shell | `hdc/Target` 的 `client/connectKey/transport/shell/getParameters`、`hdc/command/{ShellCommand,GetParametersCommand}`。首次就绪探测发送 `shell echo ready\n`，同一 Target 合并在途探测，遇 E000004 轮询，就绪后命令各建目标连接。交互终端直接消费 socket，普通 shell 返回连接，库的参数接口解析 `key = value`。应用的 `finiteShell.ts` 实现独立的端点、限时和取消，`parameters.ts` 会拒绝设备错误文本。并发测两台设备、断连恢复及无应答期限。 |
+| 第五批候选，端口命令 | `hdc/command/{forward,reverse}`、`hdc/util.readPorts` 和 Client/Target 转发方法。两种列表读 `fport ls`，按方向解释端点，再按键过滤，形状为 `{target,local,remote}`。建立为 `forward(local,remote)/reverse(remote,local)`；两种移除均发 `fport rm`。创建检查含 `OK`，移除检查含 `success`，失败传回应答。保留 `IForward` 深路径。桌面应用层先前的 MIT 端口适配仍依赖此层，自动化适配另走 host。 |
 | 文件与安装 | `hdc/ExecCommand`、`hdc/command/{file,install}`、Target 的 `sendFile/recvFile/install/uninstall`。execa 传 argv，使用所选 bin、`-s host:port` 和 `-t key`；文件本地路径绝对化，输出须含 `finish`。安装含 `-r` 并校验成功文本，大写 HAP 先暂存小写副本，两种结局均清理。覆盖 `ef00a63` 的覆盖安装和 `247b793` 的端点选择，另测拒绝和并发暂存。 |
 | 连续 HiLog | `hdc/Hilog`、`hdc/command/HilogCommand` 和 `Target.openHilog({clear})`。可先清日志，命令返回 reader；流按记录起始切分，跨帧缓存尾记录，发 `entry`（date、pid、tid、level、type、domain、tag、message），`end` 关闭连接。桌面另做 PID 补全、暂停与退订，CLI 有限日志使用独立进程。覆盖 EOF、取消在途读取及监听释放。 |
 | UITest 主机控制与设备代理 | `hdc/UiDriver`、`Target.createUiDriver(sdkPath?,sdkVersion?)`。保留 `start/stop/startCaptureScreen/stopCaptureScreen/captureLayout/getDisplaySize/touchDown/touchMove/touchUp/inputText`、`message` 事件以及 CaptureUiDriver 的受保护扩展点。先拆 RPC 请求 ID、分帧、并发、关闭与截止（连接 3 s，请求默认 10 s，停止捕获回复 3 s），再拆 SDK 协议族判断、已有 daemon 保护与转发所有权。保留 `f86fb09`、`bb08b3f`、`7349df1`、`6e67148`、`0417d5d` 的捕获/重连/SDK 修复，不重放结果未知的输入。沿用 uitest-stream/connection、native-video、capture-sessions 回归，最后真机验 JPEG/H.264、输入与拔插。 |
@@ -102,4 +102,14 @@ Windows x64 三项基线契约通过，参数解析在初始归档与候选上�
 
 ```sh
 node --test --test-concurrency=1 --test-reporter=spec test/hdckit-target-shell.test.cjs test/shell-timeout.test.cjs test/finite-shell.test.cjs test/target-parameters.test.cjs test/target-deadline.test.cjs test/target-refresh.test.cjs
+```
+
+## 2026-12-02 端口映射
+
+目标 shell [#179](https://github.com/MonsterXia/scrcpy-plus/pull/179) 合入 `87f0b85e`。本批以桌面 IPC、自动化适配、深路径声明和基线解析输出为依据，替换 command/{forward,reverse}、util.readPorts 和 Target 的六个映射方法。portMapping.ts 集中编码请求、解释应答和列表。两个列表均读一帧 fport ls，保留原方向子串、空标记、行顺序、重复、未规整的空白和缺列行为。正反向删除按调用方向保留端点次序。写入失败会结束连接并传播错误，已收到的失败文本原样进入 Error。桌面 IPC 筛选当前目标，自动化上下文仍经其独立的原生命令适配。类型保留 Client 的 IForward[] 与 Target 和旧深路径的宽返回类型，消费样例覆盖历史子类覆写。
+
+Windows x64 在未替换版本上运行三个契约测试通过；初始归档与候选对 2000 份方向和列表输入结果一致。下列六个套件 39/39，覆盖裸协议、写入失败、桌面 IPC、面板生命周期和自动化路径。hdckit 编译、主进程构建和严格声明检查通过，主进程 SHA-256 为 `e38eba79569314a4779716580de132dbcb6f5ffa469f4c1399c2182394038fd0`。直接 Licia 深路径降为 10 种，已移除 map、filter。原生 hdc 及真机映射仍单列，前次应用层真机记录见总 runbook 的 #115。回退本批并重建恢复旧客户端。
+
+```sh
+node --test --test-concurrency=1 --test-reporter=spec test/hdckit-ports.test.cjs test/hdckit-client.test.cjs test/hdc-port-ipc.test.cjs test/automation-ports.test.cjs test/port-mapping-lifecycle.test.cjs test/probe-forward.test.cjs
 ```

@@ -32,6 +32,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus hdckit host channel (vendor/packages/hdckit/src/hdc/ChannelHandShake.ts, Connection.ts and Command.ts)\n' +
     'Scrcpy Plus hdckit client entry points and server lifecycle (src/{Hdc,index,types}, hdc/{Client,serverPid} and tracker startup in vendor/packages/hdckit)\n' +
     'Scrcpy Plus hdckit target readiness and shell (transport, shell and getParameters in hdc/Target, command/ShellCommand and command/GetParametersCommand)\n' +
+    'Scrcpy Plus hdckit port mappings (hdc/portMapping, util, command/{forward,reverse} and six Target port methods)\n' +
     'Scrcpy Plus HarmonyOS interactive HiLog sessions (src/main/lib/hdc/hilogSessions.ts)\n' +
     'Scrcpy Plus desktop application menu (src/main/lib/menu.ts)\n' +
     'Scrcpy Plus workspace panel preferences (src/renderer/main/store/application.ts, src/renderer/main/store/layout.ts, src/renderer/main/store/process.ts, src/renderer/main/store/panelPreferences.ts)\n' +
