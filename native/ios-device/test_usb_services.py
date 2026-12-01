@@ -57,6 +57,8 @@ class UsbServiceTests(unittest.IsolatedAsyncioTestCase):
                         .add_signer(x509.load_pem_x509_certificate(device_cert),
                                     serialization.load_pem_private_key(device_key, password=None), hashes.SHA256())
                         .sign(serialization.Encoding.DER, [pkcs7.PKCS7Options.Binary]))
+        self.expect_uninstall = False
+        self.commands = []
         self.session_ssl = True
         self.usb_device_id = 17
         self.refusal = 0
@@ -179,6 +181,11 @@ class UsbServiceTests(unittest.IsolatedAsyncioTestCase):
                         return
                     self.assertEqual(options['ReturnAttributes'], workspace.APP_FIELDS)
                     await service.send({'LookupResult': {'com.test.app': {'ApplicationType': 'User', 'UIFileSharingEnabled': True}}})
+                    if options.get('BundleIDs') and self.expect_uninstall:
+                        self.assertEqual(options['BundleIDs'], ['com.test.app'])
+                        self.commands.append(await service.receive())
+                        await service.send({'Status': 'Uninstalling'})
+                        await service.send({'Status': 'Complete'})
         except Exception as error:
             self.failures.append(error)
         finally:
@@ -190,6 +197,12 @@ class UsbServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows, [{'bundleId': 'com.test.app', 'name': 'com.test.app', 'version': '',
                                  'user': True, 'fileSharing': True}])
         self.assertEqual(self.ids, [17, 17])
+
+    async def test_uninstall_requires_exact_user_bundle(self):
+        self.expect_uninstall = True
+        await workspace.operate({'op': 'uninstall', 'udid': self.udid, 'bundleId': 'com.test.app'}, self.fail)
+        self.assertEqual(self.commands, [{'Command': 'Uninstall', 'ApplicationIdentifier': 'com.test.app',
+                                          'ClientOptions': {}}])
 
     async def test_media_and_shared_documents_use_read_only_afc(self):
         for fields in ({}, {'bundleId': 'com.test.app'}):
@@ -256,6 +269,99 @@ class UsbServiceTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError, 'usbmux'):
                 await usb.mux_exchange((reader, writer), {'MessageType': 'ListDevices'})
             reader.readexactly.assert_awaited_once_with(16)
+
+
+class AfcTransferTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cancel_during_afc_reply_keeps_marker_and_releases_lock(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, MagicMock
+        header = struct.Struct('<8sQQQQ')
+        reader = asyncio.StreamReader()
+        waiting = asyncio.Event()
+        sent = []
+        def on_write(raw):
+            _, _, _, sequence, op = header.unpack(raw[:40])
+            sent.append(op)
+            if op == 16:
+                waiting.set()
+                return  # An in-flight write whose acknowledgment never arrives.
+            data = struct.pack('<Q', 41 if op == 13 else 0)
+            reader.feed_data(header.pack(b'CFA6LPAA', 48, 40, sequence, 14 if op == 13 else 1) + data)
+        writer = MagicMock()
+        writer.write.side_effect = on_write
+        writer.drain = AsyncMock()
+        afc = usb.AfcFiles(SimpleNamespace(reader=reader, writer=writer))
+        with tempfile.TemporaryDirectory() as folder, patch('workspace.media_files') as service:
+            service.return_value.__aenter__.return_value = afc
+            ipa = Path(folder) / 'test.ipa'
+            ipa.write_bytes(b'test')
+            journal = Path(folder) / 'journal'
+            proxy = AsyncMock()
+            task = asyncio.create_task(workspace.install_ipa('test', proxy, ipa, journal))
+            await asyncio.wait_for(waiting.wait(), 2)
+            task.cancel()
+            done, _ = await asyncio.wait([task], timeout=1)
+            self.assertIn(task, done)
+            self.assertTrue(task.cancelled())
+            self.assertEqual(sent, [9, 9, 13, 16])
+            with workspace.lock_staging(journal):
+                self.assertEqual(len(list(journal.glob('*.ipa'))), 1)
+            proxy.install.assert_not_awaited()
+
+    async def test_staging_round_trip_and_rejected_reply(self):
+        # Use a separate wire peer. No operation opens a real device.
+        import struct
+        from types import SimpleNamespace
+        header = struct.Struct('<8sQQQQ')
+        uploaded = bytearray()
+        events = []
+        completed = asyncio.get_running_loop().create_future()
+
+        async def serve(reader, writer):
+            try:
+                for tag, expected in enumerate([9, 9, 13, 16, 16, 20, 8, 10]):
+                    raw = await reader.readexactly(40)
+                    magic, total, first, sequence, code = header.unpack(raw)
+                    self.assertEqual((magic, sequence, code), (b'CFA6LPAA', tag, expected))
+                    args = await reader.readexactly(first - 40)
+                    payload = await reader.readexactly(total - first)
+                    result, data = 1, bytes(8)
+                    if code == 13:
+                        self.assertEqual(args[:8], struct.pack('<Q', 3))
+                        self.assertEqual(args[8:], b'/PublicStaging/test/upload.ipa\0')
+                        result, data = 14, struct.pack('<Q', 77)
+                    elif code == 16:
+                        self.assertEqual(args, struct.pack('<Q', 77))
+                        uploaded.extend(payload)
+                    elif code == 10:
+                        data = struct.pack('<Q', 8)
+                    events.append((code, args))
+                    writer.write(header.pack(magic, 40 + len(data), 40, sequence, result) + data)
+                    await writer.drain()
+                completed.set_result(True)
+            except Exception as error:
+                completed.set_exception(error)
+            finally:
+                writer.close()
+
+        server = await asyncio.start_server(serve, '127.0.0.1', 0)
+        async with server:
+            reader, writer = await asyncio.open_connection(*server.sockets[0].getsockname())
+            try:
+                afc = usb.AfcFiles(SimpleNamespace(reader=reader, writer=writer))
+                await afc.makedirs('/PublicStaging/test')
+                handle = await afc.open_upload('/PublicStaging/test/upload.ipa')
+                await afc.write_upload(handle, b'a' * 65537)
+                await afc.close_upload(handle)
+                await afc.remove('/PublicStaging/test/upload.ipa')
+                with self.assertRaises(FileNotFoundError):
+                    await afc.stat('/missing')
+                await asyncio.wait_for(completed, 3)
+            finally:
+                writer.close()
+                await writer.wait_closed()
+        self.assertEqual(uploaded, b'a' * 65537)
+        self.assertEqual(events[-2], (8, b'/PublicStaging/test/upload.ipa\0'))
 
 
 if __name__ == '__main__':
