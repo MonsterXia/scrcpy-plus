@@ -1,0 +1,136 @@
+# Echo 来源与鸿蒙 HiLog 会话迁移
+
+2026-12-01，独立候选分支 `codex/mit-rewrite-echo`，起点 `87e36e54`。首批替换鸿蒙交互式 HiLog 的主进程会话。本页追踪 Echo 上游提交 `2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b`，它是本仓 `741a725^`。README 沿用上游项目 Echo、作者 surunzi 及历史声明。本批给桌面 notices 补入同一署名与原提交地址，保留各供应方的 notices。桌面及 CLI 包继续按现有 AGPL 声明分发。[原始来源表](mit-migration.md#echo-文件沿革)
+
+## 本批改动与回退
+
+`a6c33a2` 引入交互日志。对基线的 `src/main/lib/hdc/hilog.ts` 运行范围 blame，120 行中 76 行归到 Echo 边界。独立实现由 Codex 根据桌面 IPC 类型、renderer 订阅者、hdckit reader 接口、基线黑盒应答和 [HiLog 在途记录回归](M3-3-hilog.md)编写。本批组件 MIT 适用于 [hilogSessions.ts](../../src/main/lib/hdc/hilogSessions.ts)，正文在 [LICENSES/MIT.txt](../../LICENSES/MIT.txt)。原路径继续导出 `init`，并保留本仓 `7927ac0` 的有限采集函数 `captureHilog`。自动化的 `logs.capture` 走这个函数。
+
+工作区通过 preload 调用 `openHilog(key)`，主进程向当前目标请求 `openHilog({ clear: true })`，返回本次唯一的 `hilog<数字>` 句柄。每条有效记录发往主窗的 `hilogEntry(id, entry)`，保留原条目的身份及字段，补上 `bundleName`。PID 为零直接用 `pid-0`；命中设备缓存直接发出，缺项从进程快照补齐。未找到名称或查询失败用 `pid-<数字>`，活动会话的查询错误记警告。
+
+每个句柄拥有自己的 reader 和接收期。暂停使已开始的名称查询失效，恢复后的新记录可以共享相同设备的在途查询；已失效的回调不能写缓存或发 IPC。重复恢复保留当前接收期。关闭先摘除句柄，再使接收期失效、解绑监听和结束 reader。迟到的控制 IPC 可安全完成。这覆盖 `86df07a` 的暂停与关闭修复。客户端通过 `hdc.ts` 注入，沿用 `247b793` 的活动 HDC 服务选择。
+
+会话及句柄只在本次桌面进程内有效。回退实现提交 `9b6f2b3` 并重启即可恢复旧路径，无需迁移设备设置或磁盘数据。已在临时 Git 索引上反向应用 `87e36e54..9b6f2b3` 的完整补丁，`git write-tree` 与 `87e36e54^{tree}` 同为 `5c67b4d8d3383bfe8ca7a487d2f678db503e9f90`。打开真实设备交互日志仍执行 hdckit 的清理语义，设备回归使用合成日志。
+
+## 三库与共享窗口交接
+
+| 接手方 | 仍在调用的接口与构建证据 |
+| --- | --- |
+| hdckit | 主进程传入 `DeviceClient.getTarget(key)`，目标提供 `openHilog({ clear: true })`，reader 提供 `on('entry', fn)`、`off('entry', fn)` 和 `end()`。构建映射含 `vendor/packages/hdckit/dist/hdc/{Hilog,command/HilogCommand}.js`。继续验清理、日志解码、底层连接结束及错误。 |
+| Licia | 新会话使用原生 Map 和自有句柄计数器。PID 缓存/进程解析仍经 `base.ts` 的 `getTargetStore`、`getPidNames`、`setTargetStore`；去重依赖 `licia/singleton`，reader 仍用 Licia Emitter。main 映射含 `vendor/packages/licia/singleton.js`。并发同目标合并、不同目标相同 PID 的隔离均有回归。 |
+| Luna | renderer 的 `hilog/Hilog.tsx` 使用 `luna-logcat/react` 及组件 API，另用 Licia 进行复制、格式化与导出。renderer 映射含 `vendor/packages/luna-logcat/esm/logcat/{index,react}.js`。后续验筛选、淘汰、复制行和导出。 |
+| 桌面 / 共享窗口 | HiLog 仍经 `src/preload/main.ts`、`share/main/lib/util.handleEvent`、`share/main/lib/window.sendTo` 和 `share/common/log`。日志面板菜单走 `src/share/renderer/lib/contextMenu.ts`，对应主进程 `src/share/main/lib/contextMenu.ts`。两个 contextMenu 分别出现在 renderer 和 main 的源映射，由桌面窗口对话负责。 |
+
+2026-12-01 的目标包括 hdckit、Luna、Licia 三库的独立实现。三库当前的 MIT 声明、固定版本、署名和构建成功仅记录现有输入；三库仍各有尚待交付的重写工作。[历史快照与生成规则](dependency-sources.md)
+
+## 109 项逐路径登记
+
+在 `2b1439f` 和 `87e36e54` 两棵 Git 树中，11 个同名普通文件 blob 相同、81 个同名普通文件已变动、15 个旧文件路径已删除，另有 2 个 gitlink。下表“同 / 改 / 删”只表示 Git 树关系。每个文件名与第一列拼成完整路径；括号内列出本次实际 JS source map 收录该路径的构建。49 个历史路径有同名映射。样式、HTML、资源、编译时类型、构建脚本及源码拆分另按证据列核对。
+
+| 目录 | Echo 文件与本批构建映射 | 基线树 | 已有证据与待处理行为 |
+| --- | --- | --- | --- |
+| `.` | `LICENSE` | 同 | 历史 AGPL 正文与现行桌面许可证，随包保留。许可证文件无需作为程序重写。 |
+| `.` | `README.md`、`CHANGELOG.md` | 改 | README 的上游署名与历史变更记录保留 Echo、surunzi 和提交来源。两项均属仓库文档。 |
+| `.github` | `FUNDING.yml` | 同 | 仓库赞助元数据，保留来源；发行核查可直接与 ASAR 文件清单比对。 |
+| `.` | `.gitignore` | 改 | 重新核对忽略的生成目录与现行构建输入；属于仓库配置。 |
+| `.` | `.gitmodules` | 删 | `3d0720b` 导入源码。两个 gitlink 的输入分别见下表末尾。 |
+| `.` | `.prettierrc.json`、`eslint.config.js`、`tsconfig.json`、`tsconfig.node.json` | 同 | 格式、lint、TS 工具配置各自仍用原 blob。按 `format`、`lint` 和两份 TS 工程的使用方核对后独立整理。 |
+| `.` | `package.json` | 改 | npm scripts、file 依赖、发布元数据同时参与构建。沿 `build:vendor`、三个 `build:*` 至 `dist/package.json` 复核。 |
+| `.` | `vite.config.ts`、`vite.main.ts`、`vite.preload.ts` | 改 | 三个入口仍有 47、24、24 行命中 Echo 边界；分别对应 renderer、main、preload 输出。待按实际别名、CommonJS 包含规则和导出格式重写。 |
+| `.` | `index.html` | 改 | renderer 的 HTML 入口加载 `src/renderer/main.tsx`，保留 `app` 和合并窗口标签节点；待单独复核。 |
+| `.github/workflows` | `build.yml` | 改 | 发行编排保留上游行，另见 `update-acceptance.yml` 跨文件记录；待按平台及附件拆分。 |
+| `script` | `build.mjs`、`pack.mjs`、`resources.mjs` | 改 | 分别有 21、46、36 行命中 Echo 边界。待按暂存资源、封装配置和资源下载拆批；`resources.mjs` 的 HDC/Hypium 镜像与 HOScrcpy 库本身另见 [dev.5 原生材料](dev5-native.md)。 |
+| `build` | `icon.ico`、`icon.png` | 改 | `61e43b0` 的自有品牌素材；对照 `build/mac-icon/manifest.json` 与[设计原稿](../design/scrcpy-plus-icon/README.md)验当前文件，最终再核对 EXE/DMG 图标。 |
+| `src/common` | `theme.json`、`theme.ts`（main、preload、renderer） | 同 | 主题输入及生成色表与 Echo 相同。`gen:theme` 同时指向 renderer 的 `theme.scss`，需一起处理。 |
+| `src/common` | `types.ts` | 改 | 桌面 IPC 声明和新增平台类型共存，待按实际调用核对。TS 类型会擦除，发行图中同时检查对应运行时桥接。 |
+| `src/common` | `util.ts`（main、renderer） | 改 | 业务词典注册入口有 MIT 标记；`d4b4be2` 已验证共享翻译契约。词典内容单列。[语言与设置](shared-preferences-migration.md) |
+| `src/common/langs` | `zh-CN.json` | 改 | 业务中文词典仍有 Echo 行。`src/common/util.ts` 与业务英文词典一起注册；#118 的两份共享词典位于 `src/share/common/langs/`。 |
+| `src/main` | `index.ts`（main） | 改 | `2bc299b` 独立替换启动/退出编排，后续主干入口继续调用各窗口与设备模块。[分批验收](mit-runbook.md) |
+| `src/main/lib` | `menu.ts`（main）、`store.ts`（main） | 改 | `bd33814` 菜单、`3d39ac6` 桌面配置注册表已有独立实现与 IPC 验收；`src/share/main/lib/store.ts` 等依赖由共享窗口对话核查。 |
+| `src/main/lib` | `hdc.ts`（main） | 改 | HDC 入口、目标枚举和事件注册仍在 `main`；`247b793` 的活动服务选择必须兼容。与 hdckit 接手方核对 `createClient`、`getTarget`、tracker。 |
+| `src/main/lib/hdc` | `base.ts`（main）、`bundle.ts`（main） | 改 | `2a964a9` 独立进程读取在 `processList.ts`，`93d0797` 包枚举在 `bundleList.ts`。原路径仍管 shell、PID 缓存、应用详情/操作，`onlineBundleInfo.ts` 也承接了内容。 |
+| `src/main/lib/hdc` | `hilog.ts`（main） | 改 | 本批候选独立替换交互会话，`hilogSessions.ts` 注册四个 IPC。原路径保留 `7927ac0` 增加的限时自动化采集；上下游见本页验证。 |
+| `src/main/lib/hdc` | `port.ts`（main） | 改 | `8e48309` 独立实现端口 IPC，记录含桌面、CLI 和 USB 回环。底层 hdckit 另行迁移。[端口记录](hdc-port-migration.md) |
+| `src/main/lib/hdc` | `shell.ts`（main）、`uitest.ts`（main）、`webview.ts`（main） | 改 | 交互 shell、UITest 输入/采集、WebView 列举仍待分批；同步看 `captureSessions.ts`、`screencastInput.ts` 和 `webviewInspection.ts` 及对应设备回归。 |
+| `src/main/window` | `main.ts`（main）、`screencast.ts`（main） | 改 | 桌面窗口对话负责主窗、投屏窗口；`6299559` 迁移的是 `src/share/main/lib/window.ts` 的工厂。[工厂记录](shared-window-manager-migration.md) |
+| `src/preload` | `index.ts`（preload） | 同 | Echo 的 contextBridge 汇总入口仍在。#120 独立实现的是 `src/share/preload/` 下四个模块，待桌面窗口对话复核此入口。 |
+| `src/preload` | `main.ts`（preload） | 改 | 桌面/设备方法汇总和 Android 分派继续进 preload；保留全部通道，桌面窗口对话负责。[桥接契约](shared-preload-migration.md) |
+| `src/renderer` | `icon.css` | 改 | `64cfdda` 合入 #122，自绘 SVG 经 `script/generate-ui-icons.mjs` 生成掩模；另查 Luna 自带样式和字形。[图标验收](ui-assets-migration.md) |
+| `src/renderer` | `icon.json` | 删 | #122 移除旧字形配置。当前 CSS 来自 `src/renderer/icon/*.svg`，已发布组件验证见图标记录，最终发行包还需复查。 |
+| `src/renderer` | `luna.scss`、`theme.scss` | 同 | Luna 样式入口与生成主题仍用 Echo 原 blob。连同 `src/share/renderer/luna.scss`、`src/common/theme.json`、Luna 包的样式输入核查。 |
+| `src/renderer` | `main.scss`、`main.tsx`（renderer） | 改 | 应用全局样式与按窗口选择 renderer 的入口待拆。由桌面窗口对话协调 `src/share/renderer` 页面输入。 |
+| `src/renderer/assets` | `default-icon.png` | 删 | #122 用自绘 `default-icon.svg` 替换。旧资源/内嵌 WOFF/MiSans 在该批 renderer、ASAR/安装验收有记录；见下方本次产物范围。 |
+| `src/renderer/assets` | `icon.png`（renderer） | 改 | `61e43b0` 更换应用品牌图标。与 `build/icon.*` 同属设计和图标清单。 |
+| `src/renderer/lib` | `util.ts`（renderer） | 改 | 安装、拖放及写配置工具仍依赖 Licia/MobX，保留后续 HAP 拖入改动；按调用方拆批。 |
+| `src/renderer/main` | `App.tsx`（renderer） | 改 | 主窗入口改为工作区组合。`eff5807`、`f13c952` 与 `components/workspace/Workspace.tsx` 的转移待随桌面工作区核对。 |
+| `src/renderer/main` | `App.module.scss` | 删 | `f13c952` 移除旧布局；查 `workspace/{Workspace,Panel}.module.scss` 与当前生成 CSS。 |
+| `src/renderer/main/components/application` | `Application.tsx`（renderer）、`Application.module.scss`、`BundleInfoModal.tsx`（renderer）、`BundleInfoModal.module.scss` | 改 | 列表、详情、样式仍有旧行；核查拆出的 `ApplicationActions.tsx`，继续保留后加的图标、安装与操作反馈。 |
+| `src/renderer/main/components/common` | `Copyable.tsx`、`Copyable.module.scss` | 删 | `d3a43b9` 移除闲置组件。#132 比对两版 39 个 renderer 产物及两个现用复制按钮；最终包仍需核对。 |
+| `src/renderer/main/components/common` | `loading.tsx`（renderer） | 改 | 当前 `PannelLoading` 调用 `renderer/components/MirrorStatus` 和同名样式，待复核历史入口与新素材。 |
+| `src/renderer/main/components/hilog` | `Hilog.tsx`（renderer） | 改 | renderer 仍用 Luna Logcat、Licia、共享 contextMenu。与本批主进程会话分别验收。 |
+| `src/renderer/main/components/layout` | `Detail.tsx`（renderer）、`Detail.module.scss`、`Layout.tsx`（renderer）、`Layout.module.scss`、`Screenshot.tsx`（renderer）、`Screenshot.module.scss`、`Tree.tsx`（renderer）、`Tree.module.scss` | 改 | 布局详情、树、截图定位与样式有 Echo 行。面板和 `hdc/uitest.ts`、`layoutXml.ts` 的调用及设备坐标需分别验。 |
+| `src/renderer/main/components/overview` | `Overview.tsx`（renderer）、`Overview.module.scss`、`PortMappingModal.tsx`（renderer）、`PortMappingModal.module.scss`、`RemoteControllerModal.tsx`（renderer）、`RemoteControllerModal.module.scss` | 改 | 设备概览、端口和遥控 UI 待拆，核对 `workspace/Workspace.module.scss` 的样式迁移。端口后端的真机验收见 #115。 |
+| `src/renderer/main/components/process` | `Process.tsx`（renderer）、`Process.module.scss` | 改 | 设备进程面板仍在；区分 #128 的 HDC 枚举与 #140 的 Electron 进程工具窗口。 |
+| `src/renderer/main/components/screenshot` | `Screenshot.tsx`（renderer）、`Screenshot.module.scss` | 改 | 独立截图面板及其样式待核；与 layout 面板同名组件有不同调用方。 |
+| `src/renderer/main/components/shell` | `Shell.tsx`（renderer）、`Shell.module.scss`、`Term.tsx`（renderer）、`Term.module.scss` | 改 | 设备终端 UI/布局与 xterm 交互待核；#136 独立替换的是应用日志终端。 |
+| `src/renderer/main/components/toolbar` | `Settings.tsx`、`SettingsModal.tsx`、`SettingsModal.module.scss` | 删 | `db27331` 设置迁入 `settings/SettingsContent.{tsx,module.scss}`，`f13c952` 删除旧工具栏；查新位置、生成 CSS 及安装包。 |
+| `src/renderer/main/components/toolbar` | `Tabs.tsx`、`Tabs.module.scss`、`Target.tsx`、`Target.module.scss`、`Toolbar.tsx`、`Toolbar.module.scss` | 删 | `eff5807`、`f13c952` 重组设备选择与页面导航至 `workspace/{Workspace,DeviceSwitcher,Panel}`。查新调用、样式和最终包。 |
+| `src/renderer/main/components/webview` | `Webview.tsx`（renderer）、`Webview.module.scss` | 改 | WebView 面板及样式仍待；核对 `hdc/webview*.ts` 与设备切换状态。 |
+| `src/renderer/main/lib` | `util.ts`（renderer） | 改 | 工作区端口规范化、XML 和图片剪贴板工具待按导出函数拆分。 |
+| `src/renderer/main/store` | `application.ts`（renderer）、`layout.ts`（renderer）、`process.ts`（renderer） | 改 | `10a2fb8` 已独立替换三组面板持久化偏好，并引入 `panelPreferences.ts`。该批验证包含旧布局权重的读取。 |
+| `src/renderer/main/store` | `index.ts`（renderer）、`settings.ts`（renderer） | 改 | 工作区设备、面板及设置状态仍有 Echo 行；`#118`、`#133` 只覆盖各自的共享偏好和三组面板接口。 |
+| `src/renderer/screencast` | `App.tsx`（renderer）、`store.ts`（renderer） | 改 | 投屏渲染窗口装配和会话状态待核。保留本仓设备切换与恢复逻辑。 |
+| `src/renderer/screencast/components` | `Screencast.tsx`（renderer）、`Screencast.module.scss`、`Toolbar.tsx`（renderer）、`Toolbar.module.scss` | 改 | 画布与工具栏仍有旧行，另查 `ToolbarToggle.tsx`、`native-mirror/Toolbar.tsx`。#145 覆盖共享 `ToolbarIcon.tsx`。 |
+| `src/renderer/screencast/lib` | `ScreencastClient.ts`（renderer） | 改 | `5173f34` 合入 #138，取点独立拆至 `pointerPosition.ts`；连接、帧流、输入及会话资源仍需沿实际调用分批。 |
+| `src/renderer/screencast/lib` | `util.ts`（renderer） | 改 | `9cb8605` 独立替换帧图像加载器，已在 Chromium 验证解码、失败与取消。 |
+| `src` | `share` | gitlink | `electron-share@f9898acb070bbadb7d9b9ea2b72ec2e40c26e943`。`3d0720b` 导入 62 个文件，基线跟踪 70 个；已迁移与仍用快照的位置见下节。 |
+| `src/renderer` | `icon` | gitlink | `icon-share@b463613b5ad5829131ab73268cfdc8910869a1d5`。`3d0720b` 导入 137 个文件；#122 替换为 45 个自绘 SVG 加 LICENSE、README，保留上游提交记录。 |
+
+## 跨文件流向与历史 gitlink
+
+- 对 `src`、`script`、`.github` 及根目录的 323 个受版本控制文本输入执行 `git blame -w -M -C -C --line-porcelain 2b1439f..87e36e54 -- <path>`。扫描扩展名为 ts、tsx、js、cjs、mjs、scss、css、yml、yaml、html、json、ps1、py，锁文件和两棵历史 gitlink 子树单独处理。以下为来源文件和当前路径不同、且指向 Echo 边界的全部命中。行数用于定位，既有独立实现的证据和转移历史另核。
+- `.github/workflows/build.yml` → `update-acceptance.yml` 2 行。HDC `bundle.ts` → `onlineBundleInfo.ts` 1 行，→ `bundleList.ts` 5 行；后五行是设备包名字符串，#134 有独立枚举实现及过滤对照样例。
+- 应用 `BundleInfoModal.tsx` → `ApplicationActions.tsx` 2 行，`application/Application.tsx` → `native-mirror/App.tsx` 1 行。概览 `Overview.module.scss` → `workspace/Workspace.module.scss` 6 行。投屏 `Toolbar.tsx` → `native-mirror/Toolbar.tsx` 和 `screencast/components/ToolbarToggle.tsx` 各 2 行。
+- 对已删除的 App 样式、旧工具栏 9 项，另核 `eff5807`、`db27331`、`f13c952`。工作区导航、设置和设备选择在新位置运行，旧文件名退出后继续追踪这些功能和样式。
+- `src/share` 在导入树与当前树保有 60 个同名路径，11 个当前 blob 与导入内容相同，包括 `main/lib/{autoLaunch,store}.ts`、`renderer/lib/{contextMenu,hooks}.ts`、`renderer/mixin.scss`、两份设置样式和入口/说明/类型文件。[共享 preload](shared-preload-migration.md)、[语言/日志/偏好](shared-preferences-migration.md)、[工厂](shared-window-manager-migration.md)、[弹窗](shared-dialog-migration.md)、[终端](shared-log-terminal-migration.md)、[预览](shared-preview-migration.md)、[关于](shared-about-migration.md)、[进程](shared-process-migration.md)、[工具窗](shared-tool-window-migration.md)、[投屏按钮](shared-toolbar-icon-migration.md)各自有组件记录。仍需核查的输入还包括主进程 IPC、更新器、两端 contextMenu、共享 renderer 工具与样式。
+- `src/renderer/icon` 当前 47 个文件与 `3d0720b` 导入的 137 个条目没有相同 blob。#122 提供 SVG 来源、生成 CSS、两平台安装验证和字形结果。本批另核 Windows 构建的回退 SVG 及旧字体指纹。Luna 字形、Simple Icons 品牌图案和应用入口品牌图标按各自来源记录。
+
+可用以下命令复核历史，两个 gitlink 的提交对象由第一条命令列出。
+
+```sh
+git ls-tree -r 2b1439f
+git diff --raw --no-abbrev --no-renames 2b1439f 87e36e54
+git blame -w -M -C -C 2b1439f..87e36e54 -- src/main/lib/hdc/hilog.ts
+git show --find-renames eff5807 db27331 f13c952 -- src/renderer/main
+git diff --name-status 3d0720b 87e36e54 -- src/share src/renderer/icon
+```
+
+## 候选验证
+
+Windows x64，Node 22.21.1、npm 10.9.4。独立检出按锁文件安装并执行 `npm run build:vendor`，重建 18 个本地包和 Tango。设备传输和窗口发送在 HiLog 契约测试中由夹具提供，PID 解析、缓存、去重和四个 IPC 注册走生产模块。
+
+| 命令 | 结果 |
+| --- | --- |
+| `node --test test/hilog-lifecycle.test.cjs` | 原有 11 项在基线上通过。追加“双设备同 PID 逆序应答”和“快照缺项后重试”后，基线和候选均为 13/13。含暂停→恢复、查询失败、双流共用查询、重复关闭与 reader 解绑。 |
+| `node --test test/hilog-lifecycle.test.cjs test/debug-workspaces.test.cjs test/shared-preload.test.cjs test/automation-artifacts.test.cjs test/android-desktop-streams.test.cjs test/build.test.cjs` | 53/53。Windows 联接测试需要临时目录联接权限；在有该权限的环境通过。覆盖 renderer、preload、Android 分流和暂存包声明。 |
+| `npm test` | 应用 1,510 通过，5 跳过，0 失败。Licia 常规和 fallback 各 606 通过、4 pending。 |
+| `npm run lint` | ESLint、双语目录、插值和词条检查通过。 |
+| `npm run build:main -- --sourcemap`、`npm run build:preload -- --sourcemap`、`npm run build:renderer -- --sourcemap` | 依次生产构建通过。main 的 823 个映射来源含新会话模块和保留的有限采集模块；二者的 `sourcesContent` 经换行归一化与工作树一致。preload 有 8 个映射来源，renderer 的 27 个 JS 映射共列出 361 个不同来源名。 |
+
+从三个构建目录选取非 `.map` 文件，按 `script/build.mjs` 的顺序生成桌面 notices 并加入根 LICENSE，再用 `@electron/asar.createPackage` 封装本地核查用 ASAR。读回 main、preload、renderer 入口和 LICENSE，字节与暂存目录一致。随包 notices 可读回 Echo / surunzi、三库来源、新会话文件路径与 MIT 正文。运行 `script/lib/ui-asset-check.mjs` 的 `verifyRendererArchive(archive)` 检查了包含 43 个文件的 renderer，命中当前回退 SVG，旧默认 PNG、MiSans、旧 WOFF 指纹均未命中。15 个已删路径均未出现在 renderer 的 JS 源映射。样式的迁移仍需结合当前 CSS 内容验收。
+
+本机带映射构建的 `main/index.js` SHA-256 为 `b1ffe96687957250d204a8f308b37dde2d9359e924604a2197d42861e16f04c2`，本机核查用归档位于 `dist/echo-hilog-audit.asar`，SHA-256 为 `5ccd418872ccaa7d23ef5b9e4ba618d96d949cb57289d1daa22b33675244e3df`。这个归档覆盖三个 JS/UI 输出与两份声明，未封装设备资源或安装器。
+
+在独立检出中可直接复核这份本机归档的哈希、渲染资产和来源声明。
+
+```powershell
+Get-FileHash dist/echo-hilog-audit.asar -Algorithm SHA256
+node --input-type=module -e "import {verifyRendererArchive} from './script/lib/ui-asset-check.mjs'; await verifyRendererArchive('dist/echo-hilog-audit.asar')"
+node -e "const a=require('@electron/asar'); console.log(a.extractFile('dist/echo-hilog-audit.asar','THIRD_PARTY_NOTICES.txt').toString().split('\n').filter(s=>/Echo by surunzi|2b1439ff|hilogSessions/.test(s)).join('\n'))"
+```
+
+## 后续批次
+
+1. 首批 HiLog 候选待与 hdckit 的 reader 重写集成。通过真实桌面 IPC 复验两台授权设备的日志、断连、暂停/恢复、关闭及重开。真机打开会清理设备日志，验收应使用可清理的设备。
+2. 下一独立批次可取 `script/resources.mjs` 的设备资源准备流程。先从 CI 参数、平台目录、资源摘要和错误退出建立基线，再独立替换下载与暂存逻辑。HDC、Hypium、HOScrcpy 二进制本身的来源由原生资源项接续。
+3. 按登记表继续 HDC shell / WebView、工作区面板、投屏及构建配置。最终用同一提交的干净 Windows x64 NSIS 和 macOS arm64 DMG，分别读回 ASAR、资源、许可证和卸载/升级残留；CLI tgz 按自己的打包输入核对。当前仍有 Echo 及三库输入，整体迁移保持进行中。

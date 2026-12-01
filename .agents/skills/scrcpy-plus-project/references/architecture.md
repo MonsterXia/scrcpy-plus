@@ -35,7 +35,7 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 
 - `script/build-vendor.mjs`：统一编译入口、源码监听与成功完成标记。
 - `script/lib/vendor-build.mjs`：HDC/Luna TypeScript 转译、声明、Luna 样式及图标选择器前缀；调用 Licia 生成器。
-- `script/lib/licia-build.mjs`：从原始模块提取依赖和类型，生成 CommonJS、声明及环境入口。
+- `script/lib/licia-build.mjs`：汇总 Licia 深路径、声明和环境索引；独立平台模块用 `licia-typescript.mjs` 编译，遗留 JS 从内嵌元数据提取依赖和类型。调用盘点见[组件记录](../../../../docs/maintenance/licia-platform-migration.md)。
 - `script/lib/vendor-vite.mjs`：本地 CommonJS 支持、Licia 浏览器预打包及依赖重编译后的 Vite 重启。
 - `script/lib/vendor-notices.mjs`：汇总来源和许可证；`script/build.mjs` 将其与应用 LICENSE 放入发行目录。
 - `script/test-licia.mjs`：原始 Node 用例选择、临时夹具及隔离 fallback 测试。
@@ -54,6 +54,8 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 主窗口关闭时，若投屏窗口可见则隐藏主窗口，否则退出应用。投屏窗口在 `close` 中销毁自身，在 `closed` 中释放单例引用并重新显示主窗口；close/closed 都会先失效捕获 owner、解除本地监听，覆盖 WebContents destroyed 晚于 closed 的真实事件顺序。设备停止仍需异步确认，见 [捕获会话所有权](../../../../docs/maintenance/M2-3-capture-ownership.md)。
 
 ## IPC 边界
+
+原生右键菜单由 `src/share/main/lib/contextMenu.ts` 接收 `showContextMenu`。普通窗口就地弹出菜单，镜像视图使用当前宿主和视图偏移。选中项的 `clickContextMenu` 只发给原发起页面。调用点、分发范围和 Windows 验收见[桌面菜单 IPC 记录](../../../../docs/maintenance/desktop-context-menu-migration.md)。
 
 本地 Electron 进程管理器只从所属工具窗口主文档接受终止和检查操作。确认时可传进程创建时间，主进程按当前 Electron 指标再次核对；外部采样只供显示与汇总。详见[本机进程管理器](../../../../docs/maintenance/shared-process-migration.md)。
 
@@ -103,10 +105,10 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 | 布局树、属性与截图 | `layout/`，XML 工具在 `src/renderer/main/lib/util.ts` | `hdc/uitest.ts` 的 `captureLayout` 与 XML 转换 |
 | 端口转发 | `overview/PortMappingModal.tsx` | `hdc/port.ts`，通用 `forwardTcp` 在 `hdc/base.ts` |
 | WebView 调试 | `webview/Webview.tsx` | `hdc/webview.ts` 查 unix socket、建立转发并取 `/json` |
-| HiLog | `hilog/Hilog.tsx` | `hdc/hilog.ts`，pid 名称缓存依赖 `hdc/base.ts` |
+| HiLog | `hilog/Hilog.tsx` | `hdc/hilog.ts` 导出交互会话注册入口（`hdc/hilogSessions.ts`）及自动化限时采集函数，PID 名称缓存由 `hdc/base.ts` 提供 |
 | 设置 | `settings/SettingsContent.tsx`、`src/renderer/main/store/settings.ts` | `src/main/lib/store.ts` 和 `src/main/window/main.ts` |
 
-`hdc/hilog.ts` 在暂停或关闭时使当前流的在途 PID 名称补全失效；恢复只接受恢复后的记录。关闭解除 reader 的 entry 监听并结束 reader，迟到的暂停/恢复/关闭 IPC 为无操作。PID 查询失败时保留活动记录，以 `pid-<数字>` 回退并记警告；已失效回调不更新缓存或发送记录。此边界不取消共享 PID 查询，也不撤回已发送 IPC；renderer 的“清除”仅清空本地记录。
+`hdc/hilogSessions.ts` 在暂停或关闭时使当前流的在途 PID 名称补全失效；恢复只接受恢复后的记录。关闭解除 reader 的 entry 监听并结束 reader，迟到的暂停/恢复/关闭 IPC 为无操作。PID 查询失败时保留活动记录，以 `pid-<数字>` 回退并记警告；已失效回调不更新缓存或发送记录。此边界不取消共享 PID 查询，也不撤回已发送 IPC；renderer 的“清除”仅清空本地记录。
 
 设备参数统一使用 `connectKey`（来自 `ITarget.key`）。`hdc/base.ts` 提供 shell、端口与按设备分组的运行时缓存；不要误认为它是持久化 store。
 
@@ -264,7 +266,7 @@ Android 和 USB iOS 共用的 `native-mirror` 窗口显式启用 Electron 的 `w
 
 USB iOS 以 `ios:<UDID>` 标识。`ios-usbmux.connectIos` 每次用 UDID 查找当前 USB DeviceID，返回暂停且保留尾随数据的 socket。`ios-wda.WdaClient` 用独立 USB socket 发送有界 HTTP 请求，不重试写入；`ios.IosMirror` 管理专用 WDA session、PNG 预览与逻辑点输入；`ios-video.IosVideo` 管理自有 capture ID 和 scrcpy H.264 数据流，不停止全局广播。
 
-USB iOS 设备助手的 `inspect` 和工作区的应用、媒体、共享文稿读取使用 `native/ios-device/usb_services.py` 的已配对 USB 会话；WDA 状态探测复用该模块的端口连接。`native/ios-device/device.py` 默认通过 lockdown 挂载开发者镜像。若设备要求 RSD（如 iOS 27），助手复用启动 Runner 的 USB 用户态隧道完成挂载，再进入启动阶段。
+USB iOS 设备助手的 `inspect` 和工作区的应用、媒体、共享文稿读取使用 `native/ios-device/usb_services.py` 的已配对 USB 会话。WDA 状态探测复用该模块的端口连接。需要启动 Runner 时，该模块可通过 `LookupImage` 确认 iOS 17–26 的已挂载个性化 DDI。其余情况由 `native/ios-device/device.py` 调用原挂载后端。若设备要求 RSD（如 iOS 27），助手复用启动 Runner 的 USB 用户态隧道完成挂载，再进入启动阶段。
 
 `NativeMirrors` 新建 USB iOS 会话默认请求视频；首张 PNG 建立几何后通过共享输入队列开启 ReplayKit。同一窗口重连保留用户模式选择，默认视频失败仅在后端确认清理完成且恢复 PNG 后保留截图回退。
 

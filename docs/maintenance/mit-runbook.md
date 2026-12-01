@@ -40,11 +40,11 @@
 
 | 组件 | 待处理项 | 关闭条件 |
 | --- | --- | --- |
-| 桌面与共享窗口 | 桌面沿用 AGPL-3.0。按 [Echo 文件沿革](mit-migration.md#echo-文件沿革)追踪仍进入 main、preload、renderer 的派生实现。另按[共享源码导入记录](dependency-sources.md)核对 electron-share 快照缺少独立授权的遗留文件。 | 对照当前构建输入，逐文件关联已合入的独立实现、适用授权或移除证据。余项按窗口或 IPC 拆批，保留调用契约和第三方署名。 |
+| 桌面与共享窗口 | 桌面沿用 AGPL-3.0。[PR #162](https://github.com/MonsterXia/scrcpy-plus/pull/162) 独立实现 `showContextMenu` 主进程端，基线 `87e36e54`。[Echo 与 electron-share 逐文件产物、既有合入点及 Windows 验收](desktop-context-menu-migration.md)已登记。renderer 菜单桥和其余共享 IPC 继续待处理。 | 按窗口或 IPC 验证独立实现、调用契约和已移除的路径。下批先核对 renderer 菜单回调与取消。Echo 其余代码与素材一并纳入[四项上游重写验收](#四项上游重写验收)。 |
 | 独立 CLI / MCP | tgz 沿用桌面包的 AGPL-3.0。按[两入口审计](cli-mcp-migration.md)核对自有代码改授范围。对写入 `mcp.cjs` 的 Zod 等内嵌片段，分别处理原始回答的 CC BY-SA 3.0 / 2.5 及其他引用的来源问题。 | 为实际进入产物的片段记录授权、适用义务与处置，必要时替换。重建两个入口并解开 tgz，核对 LICENSE、包元数据和 notices，复验 CLI 与 MCP 协议。 |
-| iOS USB 冻结助手 | [锁文件](../../native/ios-device/requirements.lock)仍含 11 个 GPLv3 系列包，完整版本见下表。按首次配置、DDI、设备服务、WDA 和工作区调用拆分旧后端。 | 独立实现或采用授权明确的替代后端，保留免配置体验。用干净环境重建两平台助手，核对锁文件、冻结 PYZ、随包源码和元数据，确认这些组件已退出。已合入的读写能力在 macOS 有真机证据，Windows USB 专项由 [PR #148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 跟踪。 |
-| iOS USB 助手依赖的许可冲突 | `remotezip2==0.0.2` 的 License 字段为 GPLv3，分类器与随包文本为 MIT。`pytun-pmd3==3.0.3` 的 GPLv3+ 分类器与 MIT 字段及文本冲突。[固定版本证据](mit-migration.md#python-和原生库的逐项结果) | 按版本追溯原始文件、fork 改动和适用授权，或使对应模块退出两平台冻结产物，记录复核结果。 |
-| iOS 签名与续签 | Rust 可执行文件 `scrcpy-plus-ios-sign` 0.1.0 自身在 [Cargo.toml](../../native/ios-sign/Cargo.toml) 声明 AGPL-3.0。 | 核实自有代码改授权限或独立替换。分别核对 Windows 和 macOS 可执行文件的链接输入及 notices，验证签名、安装和续签。 |
+| iOS USB 冻结助手 | [PR #158](https://github.com/MonsterXia/scrcpy-plus/pull/158) 从 `87e36e54` 拆出独立查询（`6293b65`、`0aebc7b`），用于确认 iOS 17–26 上已挂载的个性化 DDI。Windows x64 环回 TLS、旧挂载回退与助手冻结已验。11 个锁定包均仍在本次 PYZ；真机待验。[调用映射、制品及回退记录](ios-frozen-device-services.md) | 独立实现或采用授权明确的替代后端，保留免配置体验。用干净环境重建两平台助手，核对锁文件、冻结 PYZ、随包源码和元数据，确认这些组件已退出。已合入的读写能力在 macOS 有真机证据，Windows USB 专项由 [PR #148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 跟踪。 |
+| iOS USB 助手依赖的许可冲突 | [两包溯源与 dev.5 复验](ios-helper-dependency-provenance.md)，基线 `87e36e54`，[PR #161](https://github.com/MonsterXia/scrcpy-plus/pull/161)。两端 PYZ 各有 6 个对应模块。`remotezip2==0.0.2` 的行为改动追到 MIT 上游 PR #29，现有 wheel 声明仍冲突。`pytun-pmd3==3.0.3` 的 fork 平台实现仍缺许可澄清；wheel 内 Wintun SDK 已与官方原件比对。 | 待冻结助手线裁去远端 IPSW 读取或改用明确来源，解除用户态 RSD 对内核 TUN 的导入；若保留原包需补齐对应授权。重建 Windows x64 和 macOS arm64 助手，复验调用、PYZ、散装文件及 notices 后关闭。 |
+| iOS 签名与续签 | 根助手 0.1.0 仍声明 AGPL-3.0。基线 `87e36e54`，[PR #156](https://github.com/MonsterXia/scrcpy-plus/pull/156) 的实现 `f3f5920` 补齐 isideload 的 MIT 原文。已核对 dev.5 两端签名器、388 项 notices、分平台编译输入和动态导入，见[贡献来源、制品哈希及签装续签契约](ios-signing-migration.md)。 | 待根助手权利人明确授权或独立替换；按 target 补齐 apple-codesign-quick 的链接映射和重新链接材料，解包验证新 notices，在两平台专用设备验收签名、安装及真实七天续签。 |
 | Windows iOS 媒体依赖 | dev.5 的 PyAV `av.libs/` 含 `libx264` 和 `libx265`，该套 avcodec 启用了两者。当前[冻结脚本](../../script/build-ios-provisioning.mjs)仍需处理这条收集路径。 | 移除或替换相关编解码构建，解开 Windows EXE 并检查冻结目录的 DLL 和 avcodec 的依赖，复验 USB 投屏。Electron 自带的 FFmpeg 按[原生清单](dev5-native.md)单独核对。 |
 | Android USB 分发 | dev.5 两端 ASAR 中的 `node_modules/usb/libusb/examples/` 含 GPL-2.0-or-later 的 `ezusb.c`、`ezusb.h`、`fxload.c`。[逐文件证据](dev5-native.md) | 从桌面包中裁去这三个示例，解开两平台 ASAR 及 unpacked 目录逐名检查，验证 USB 直连、已有 ADB 服务和重连。libusb 核心继续按其 LGPL 条款处理。 |
 
@@ -78,10 +78,26 @@ npm run build:main
 
 ## MIT 发行收口
 
+- Echo、hdckit、Luna 和 Licia 须分别满足下表的重写条件。同一提交的两平台安装包及 CLI tgz 均须核对四者的实际输入与输出。
 - 所有进入目标包的自有源文件和生成物可追溯至独立实现或明确授权。逐项保留第三方原许可、署名、源码提供及适用的重新链接材料。CLI 与桌面的输入图分别核对。
 - 在目标提交的干净输出上构建 Windows x64 和 macOS arm64。主干提供 `npm run pack:mit -- --no-publish`，可以在打包前报告已知阻断项。最终还须解包检查 NSIS/DMG、ASAR 和 unpacked、原生库、冻结 Python 模块、IPA、CLI tgz 及更新附件。
 - 对每个分发文件记录版本、哈希、来源、许可、随包路径与处置。核对容易漏掉的样例源码、旧缓存和编解码器；来源或许可尚待确认的条目留在对应发行批次。保留旧版升级、三平台设备能力及签名验收记录。
 - 当对应发行单元的组件、依赖与成品都满足目标时，在专门的切换 PR 中调整根/包许可、notices、发行说明和元数据，复核最终附件与已验收内容一致。下一版作为第一份满足目标的版本登记。
+
+### 四项上游重写验收
+
+2026-12-01 用户将四项上游实现列为独立重写目标。基线 `87e36e54` 已合入部分 Echo 组件；[导入清单](../../vendor/manifest.json)和[根包依赖](../../package.json)仍列有 hdckit、Licia 和 16 个 Luna 包。四项均待整体验收。
+
+| 上游及负责人范围 | 关闭条件 |
+| --- | --- |
+| Echo 派生的应用代码、构建与素材 | 从[上游提交的 109 个条目及跨文件沿革](mit-migration.md#echo-文件沿革)逐项追踪改名、拆分、复制和旧子模块。覆盖 main、preload、renderer、鸿蒙工作区、构建脚本与配置、样式、图标和字体。对仍提供的行为记录独立实现、调用方、合入点及相应的桌面、设备或构建验证。素材记录新来源、生成输入和成品路径；已退役功能记录移除证据。 |
+| hdckit 客户端 | 从 `Hdc`、`Client`、`UiDriver` 的公开入口及实际深路径导入梳理传输、目标选择、命令和 UITest。独立实现生产路径及本地超时、断连、并发与清理语义，替换旧 `dist/` 和 Licia 间接调用。在桌面 IPC、CLI、鸿蒙 USB 真机复验受影响行为。原生 HDC、Hypium 和 HOScrcpy 继续按[原生材料清单](dev5-native.md)核对。 |
+| Luna 组件 | 按 16 个锁定包记录各自的调用者、组件间依赖和 Licia 导入。覆盖 React 包装、每包共享实现、SCSS、图标、CJS/ESM、类型及 CSS。独立实现现用控件与本地适配，按控件验证键盘、焦点、卸载、双语和主题；数据表另验行高与虚拟滚动。 |
+| Licia 工具 | 从应用、hdckit、Luna 和构建/打包脚本追到具体模块及相互依赖，覆盖深路径导入、Node/browser 入口、类型与 fallback 实现。按使用方的行为契约分批替换，在生产构建和对应运行环境验证，检查 vendor 构建与 Vite 扫描生成的入口。 |
+
+每批以公开接口、行为样例及本地回归确定契约，记录独立实现的来源。按[本地依赖构建说明](../../vendor/README.md)逐项核对上游源码、本地补丁和生成物。未使用的源码、备用实现或资源注明最后调用者及移除提交，结合干净安装后的依赖图、构建模块清单、安装包和 tgz 内容证明其已退出。仍需的实现和材料各自登记适用条款与 notices。
+
+组件负责人回填基线、替换或移除提交、验证命令、平台、成品路径或哈希以及待补测项。保留 surunzi 的历史署名、上游提交、原版许可和现存第三方材料声明。在对应组件及发行单元通过验收后，再按实际内容更新中英文 README 的当前依赖说明与随包 notices。
 
 ## 交接记录
 

@@ -21,7 +21,7 @@ scrcpy-plus/
 │  ├─ manifest.json         固定版本、上游提交、许可证与导入哈希
 │  └─ packages/
 │     ├─ hdckit/src/        HDC 客户端 TypeScript
-│     ├─ licia/             原始模块、测试与上游生成规则参考
+│     ├─ licia/             独立 TS 模块、遗留 JS 模块、测试与上游规则参考
 │     └─ luna-*/src/        16 个 Luna 包的 TS/TSX、SCSS 与共享源
 ├─ script/                  资源准备、本地编译、打包与验收脚本
 ├─ test/                    应用及构建流程的 Node 回归测试
@@ -41,7 +41,7 @@ scrcpy-plus/
 | `src/preload/` | `dist/preload/index.js` |
 | `src/renderer/`、`src/common/`、`src/share/` | 对应 main/preload/renderer 产物；共享源码保留原路径别名 |
 | `vendor/packages/hdckit/src/` | 该包的 `dist/`，保留公共与应用使用的内部导入路径 |
-| `vendor/packages/licia/src/*.js` | 该包根目录 JS、`.d.ts` 与 Node/browser 入口索引；实现、依赖和类型片段一起维护，测试在该包的 `test/` |
+| `vendor/packages/licia/src/*.{js,ts}` | 包根目录 CommonJS、声明与 Node/browser 索引。独立 TS 直接生成类型，遗留 JS 从类型片段生成。测试在包内 `test/`。 |
 | `vendor/packages/luna-*/src/` | 对应包的 `cjs/`、`esm/`、声明及 `luna-*.css`；各版本共享源码分别保留 |
 | `LICENSE`、`vendor/manifest.json` 与各包 LICENSE | `dist/LICENSE`、`dist/THIRD_PARTY_NOTICES.txt`，随安装包分发 |
 
@@ -54,7 +54,7 @@ scrcpy-plus/
 ```text
 npm ci → postinstall → build:vendor
   ├─ HDC TypeScript → dist/
-  ├─ Licia 原始模块 → CommonJS + 类型声明 + 环境索引
+  ├─ Licia 独立 TS + 遗留 JS → CommonJS + 类型声明 + 环境索引
   └─ Luna TS/TSX + SCSS/icon CSS → cjs/esm/CSS
 
 npm run build

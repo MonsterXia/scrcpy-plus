@@ -18,3 +18,5 @@
 - `node script/check-luna-menu.mjs` 用真实 Chromium 窗口操作独立菜单，检查中英文、两种主题的计算背景色、方向键、Enter 和关闭后的焦点。桌面联验还在应用行上右键打开 Windows 原生菜单，调用实际 MenuItem 的 click 后，真实 IPC 打开了该行详情；设备行由夹具提供。物理点选原生菜单、macOS 窗口及安装包解包留待对应平台复验。
 - 回退菜单 PR 并重新构建 vendor 和 renderer，可恢复原菜单包及同版本 renderer 转接；回退前先检查后续依赖此实现的改动。主进程转接由独立的 [PR #162](https://github.com/MonsterXia/scrcpy-plus/pull/162) 维护。
 
+
+[菜单 PR #169](https://github.com/MonsterXia/scrcpy-plus/pull/169) 同步主干 `dc32407` 后，保留了 #162 的主进程处理器和所有已合入的 notices。独立审查在首个 PR head `bb0b08f` 复现了全屏宿主、右缘子菜单及外部点击穿透三项问题。补充的真实 Electron 用例验证已打开菜单随元素进出全屏、右边缘向左展开，以及首次点外部按钮只关闭菜单，第二次点击才执行按钮操作。`node script/check-luna-inputs.mjs` 显示生产 renderer 仅写入菜单的 `esm/menu/index.js`，菜单包 CSS、字体和 Licia 输入均为空；独立 DOM 用户仍可显式加载包 CSS。旧通用 Component 的 Licia DOM 包装与子组件注册未作为此私有包的扩展接口提供。

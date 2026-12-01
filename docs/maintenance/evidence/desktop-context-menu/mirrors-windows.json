@@ -1,0 +1,46 @@
+{
+  "platform": "win32",
+  "electron": "45.0.0",
+  "sameDocumentAfterSplit": true,
+  "cases": [
+    {
+      "layout": "independent",
+      "origin": [
+        0,
+        0
+      ],
+      "popup": [
+        11,
+        20
+      ],
+      "host": "independent",
+      "shownAndClosed": true
+    },
+    {
+      "layout": "right tile",
+      "origin": [
+        598,
+        0
+      ],
+      "popup": [
+        609,
+        20
+      ],
+      "host": "merged",
+      "shownAndClosed": true
+    },
+    {
+      "layout": "split",
+      "origin": [
+        0,
+        0
+      ],
+      "popup": [
+        11,
+        20
+      ],
+      "host": "independent",
+      "shownAndClosed": true
+    }
+  ]
+}
