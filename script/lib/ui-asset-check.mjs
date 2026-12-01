@@ -39,7 +39,9 @@ function measureLabel(node) {
   range.selectNodeContents(node)
   const bounds = range.getBoundingClientRect()
   const clip = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }
-  for (let parent = node; parent; parent = parent.parentElement) {
+  // The document propagates body overflow to the viewport. Its absolutely
+  // positioned app can leave body.clientHeight at zero in a visible window.
+  for (let parent = node; parent && parent !== document.body; parent = parent.parentElement) {
     const style = getComputedStyle(parent)
     const rect = parent.getBoundingClientRect()
     if (style.overflowX !== 'visible') {
