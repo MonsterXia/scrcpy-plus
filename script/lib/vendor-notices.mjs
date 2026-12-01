@@ -8,6 +8,7 @@ export async function vendorNotices(root) {
     'Upstream commit: https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b')
   sections.push('Scrcpy Plus shared Electron preload, window manager, locale, logging, platform and appearance preferences\n' +
     'Scrcpy Plus shared dialogs (src/share/renderer/dialog/)\n' +
+    'Scrcpy Plus notification implementation and stylesheet (vendor/packages/luna-notification/src/notification/)\n' +
     'Scrcpy Plus native context menu IPC handler (src/share/main/lib/contextMenu.ts)\n' +
     'Scrcpy Plus mirror toolbar button (src/share/renderer/components/ToolbarIcon.tsx)\n' +
     'Scrcpy Plus auxiliary tool window frame (src/share/renderer/tool-window/ToolWindow.tsx and ToolWindow.module.scss)\n' +

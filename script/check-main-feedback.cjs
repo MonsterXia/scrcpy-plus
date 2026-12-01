@@ -12,7 +12,8 @@ async function main() {
   try {
     for (const language of ['en-US', 'zh-CN']) {
       for (const theme of ['light', 'dark']) {
-        const env = { ...process.env, UI_LANGUAGE: language, UI_THEME: theme, UI_PAGE: 'overview', UI_WIDTH: '960' }
+        const file = 'C:/packages/' + 'Mobile-application-'.repeat(8) + 'A&B.hap'
+        const env = { ...process.env, UI_LANGUAGE: language, UI_THEME: theme, UI_PAGE: 'overview', UI_WIDTH: '960', UI_INSTALL_PATH: file }
         delete env.ELECTRON_RUN_AS_NODE
         const app = await electron.launch({ executablePath: require('electron'), args: [path.join(__dirname, 'ui-preview/main.cjs')], env })
         let profile
@@ -22,8 +23,14 @@ async function main() {
           const refresh = page.locator('[data-action="refresh-devices"]')
           await refresh.click()
           await page.locator('.luna-notification-item').waitFor()
-          await refresh.click()
+          await refresh.focus()
+          await page.keyboard.press('Enter')
           await page.waitForFunction(() => document.querySelectorAll('.luna-notification-item').length === 2)
+          const message = language === 'zh-CN' ? '设备已刷新' : 'Devices refreshed'
+          assert.deepEqual(await page.locator('.luna-notification-content').allTextContents(), [message, message])
+          assert.equal(await refresh.evaluate(button => button === document.activeElement), true)
+          await page.keyboard.press('Tab')
+          assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('.luna-notification'))), false)
           const evidence = await page.evaluate(() => {
             const cards = [...document.querySelectorAll('.luna-notification-item')]
             const style = getComputedStyle(cards[0])
@@ -62,10 +69,23 @@ async function main() {
           await page.screenshot({ path: path.join(output, `${language}-${theme}-variants.png`) })
           const variants = await page.evaluate(() => [...document.querySelectorAll('[data-feedback-fixture]')].map(card => {
             const r = card.getBoundingClientRect()
-            return { kind: card.dataset.feedbackFixture, x: r.x, right: r.right, fits: card.scrollWidth <= card.clientWidth, height: r.height }
+            const icon = card.querySelector('.luna-notification-icon-container').getBoundingClientRect()
+            const content = card.querySelector('.luna-notification-content')
+            const message = content.getBoundingClientRect()
+            return {
+              kind: card.dataset.feedbackFixture, x: r.x, right: r.right,
+              fits: card.scrollWidth <= card.clientWidth, height: r.height,
+              textHeight: message.height, lineHeight: parseFloat(getComputedStyle(content).lineHeight),
+              iconOffsetFromTextCenter: (icon.top + icon.bottom - message.top - message.bottom) / 2,
+              iconOffsetFromCardCenter: (icon.top + icon.bottom - r.top - r.bottom) / 2,
+            }
           }))
           assert.ok(variants.every(v => v.fits && v.x >= 16 && v.right <= 944), 'long messages must wrap inside the window')
           report.cases.at(-1).variants = variants
+          const wrapped = variants.find(v => v.kind === 'info')
+          assert.ok(wrapped.textHeight >= 2 * wrapped.lineHeight, 'the fixture must wrap to multiple lines')
+          assert.ok(Math.abs(wrapped.iconOffsetFromTextCenter) <= 1 && Math.abs(wrapped.iconOffsetFromCardCenter) <= 1,
+            'the icon must be vertically centered beside the entire wrapped message')
           // Removing the opt-in emulates a different window: old styles must remain.
           const unscopedRadius = await page.evaluate(() => {
             delete document.documentElement.dataset.workspaceWindow
@@ -75,8 +95,24 @@ async function main() {
           })
           assert.equal(unscopedRadius, '4px', 'main-window styles must not leak to mirroring/update windows')
           await page.evaluate(() => document.querySelectorAll('[data-feedback-fixture]').forEach(card => card.remove()))
-          // Existing application confirmations keep their workspace style and cancel behavior.
           await page.locator('[data-navigation="application"]').click()
+          await page.getByRole('button', { name: language === 'en-US' ? 'Install' : '安装', exact: true }).click()
+          const installed = page.getByText((language === 'zh-CN' ? '安装成功：' : 'Installed successfully: ') + file, { exact: true })
+          const installCard = page.locator('.luna-notification-item').filter({ has: installed })
+          await installCard.waitFor()
+          const actual = await installCard.evaluate(card => {
+            const icon = card.querySelector('.luna-notification-icon-container').getBoundingClientRect()
+            const content = card.querySelector('.luna-notification-content')
+            const text = content.getBoundingClientRect()
+            return {
+              textHeight: text.height, lineHeight: parseFloat(getComputedStyle(content).lineHeight),
+              centerOffset: (icon.top + icon.bottom - text.top - text.bottom) / 2,
+            }
+          })
+          assert.ok(actual.textHeight >= 2 * actual.lineHeight && Math.abs(actual.centerOffset) <= 1)
+          report.cases.at(-1).installation = actual
+          await installCard.screenshot({ path: path.join(output, `${language}-${theme}-multiline.png`) })
+          // Existing application confirmations keep their workspace style and cancel behavior.
           await page.locator('[data-application-item]').first().locator('td').first().click()
           const dialog = page.locator('[role="dialog"]')
           await dialog.getByRole('button', { name: language === 'en-US' ? 'Uninstall' : '卸载', exact: true }).click()
