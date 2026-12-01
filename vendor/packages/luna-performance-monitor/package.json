@@ -21,11 +21,21 @@
   },
   "module": "esm/performance-monitor/index.js",
   "exports": {
-    ".": "./esm/performance-monitor/index.js",
+    ".": {
+      "types": "./esm/performance-monitor/index.d.ts",
+      "import": "./esm/performance-monitor/index.js",
+      "require": "./cjs/performance-monitor/index.js",
+      "default": "./esm/performance-monitor/index.js"
+    },
     "./css": "./luna-performance-monitor.css",
     "./luna-performance-monitor.css": "./luna-performance-monitor.css",
     "./package.json": "./package.json",
-    "./react": "./esm/performance-monitor/react.js"
+    "./react": {
+      "types": "./esm/performance-monitor/react.d.ts",
+      "import": "./esm/performance-monitor/react.js",
+      "require": "./cjs/performance-monitor/react.js",
+      "default": "./esm/performance-monitor/react.js"
+    }
   },
   "private": true
 }

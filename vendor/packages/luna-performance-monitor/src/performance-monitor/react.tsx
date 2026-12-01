@@ -1,28 +1,36 @@
-import { FC, useEffect, useRef } from 'react'
-import PerformanceMonitor, { IOptions } from './index'
-import { useOption } from '../share/hooks'
-import each from 'licia/each'
-import clone from 'licia/clone'
+// SPDX-License-Identifier: MIT
+import { useLayoutEffect, useRef } from 'react'
+import PerformanceMonitor, { type IOptions } from './index.js'
 
-const LunaPerformanceMonitor: FC<IOptions> = (props) => {
-  const performanceMonitorRef = useRef<HTMLDivElement>(null)
-  const performanceMonitor = useRef<PerformanceMonitor>()
-
-  useEffect(() => {
-    performanceMonitor.current = new PerformanceMonitor(
-      performanceMonitorRef.current!,
-      clone(props)
-    )
-    performanceMonitor.current.start()
-
-    return () => performanceMonitor.current?.destroy()
+export default function LunaPerformanceMonitor(props: IOptions) {
+  const host = useRef<HTMLDivElement>(null)
+  const current = useRef<PerformanceMonitor | null>(null)
+  const latest = useRef(props)
+  useLayoutEffect(() => {
+    const chart = new PerformanceMonitor(host.current!, latest.current)
+    current.current = chart
+    chart.start()
+    return () => {
+      current.current = null
+      chart.destroy()
+    }
   }, [])
-
-  each(['theme', 'color', 'height', 'title'], (key: keyof IOptions) => {
-    useOption<PerformanceMonitor, IOptions>(performanceMonitor, key, props[key])
+  useLayoutEffect(() => {
+    const previous = latest.current
+    latest.current = props
+    for (const key of [
+      'title',
+      'data',
+      'height',
+      'unit',
+      'max',
+      'color',
+      'smooth',
+      'theme',
+    ] as const) {
+      if (props[key] !== previous[key])
+        current.current?.setOption(key, props[key])
+    }
   })
-
-  return <div ref={performanceMonitorRef} />
+  return <div ref={host} />
 }
-
-export default LunaPerformanceMonitor

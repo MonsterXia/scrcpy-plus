@@ -10,7 +10,11 @@ test('stream packages expose callable CommonJS, native ES modules, types and sco
   global.window = dom.window
   global.document = dom.window.document
   try {
-    for (const name of ['luna-virtual-list', 'luna-logcat']) {
+    for (const name of [
+      'luna-virtual-list',
+      'luna-logcat',
+      'luna-performance-monitor',
+    ]) {
       assert.equal(typeof require(name), 'function', name)
       assert.equal(require(name).default, require(name))
       assert.equal(typeof (await import(name)).default, 'function')
