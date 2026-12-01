@@ -91,6 +91,7 @@ export default class Menu {
   }
 
   show(x: number, y: number, parent?: Menu) {
+    if (!parent?.overlay?.isConnected) parent = undefined
     if (!parent && Menu.present) {
       Menu.present(this.template(), x, y)
       return
@@ -112,7 +113,10 @@ export default class Menu {
       window.addEventListener('blur', this.hideAll)
     }
     this.parent = parent
-    if (parent) this.overlay = parent.overlay
+    if (parent) {
+      if (parent.child !== this) { parent.child?.hide(); parent.child = this }
+      this.overlay = parent.overlay
+    }
     this.buttons = []
     this.container.replaceChildren()
     this.container.dataset.theme = this.theme
@@ -130,7 +134,14 @@ export default class Menu {
 
   private mountOverlay = () => {
     const host = document.fullscreenElement ?? document.body
-    if (this.overlay && this.overlay.parentElement !== host) host.append(this.overlay)
+    const layer = this.overlay
+    if (!layer || layer.parentElement === host) return
+    let menu: Menu = this
+    while (menu.child) menu = menu.child
+    const active = document.activeElement as HTMLElement | null
+    const focus = active && layer.contains(active) ? active : menu.container
+    host.append(layer)
+    if (focus.isConnected) focus.focus({ preventScroll: true })
   }
 
   private outside = (event: Event) => {
