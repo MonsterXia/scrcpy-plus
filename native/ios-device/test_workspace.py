@@ -12,13 +12,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import workspace
-from pymobiledevice3.exceptions import AfcFileNotFoundError, AppInstallError, InvalidServiceError, PasswordRequiredError
-from pymobiledevice3.services.afc import AfcError
+from pymobiledevice3.exceptions import InvalidServiceError, PasswordRequiredError
 
 SERIAL = '01234567'
 BUNDLE = 'com.example.Reader'
 PROXY = 'pymobiledevice3.services.installation_proxy.InstallationProxyService'
-AFC = 'pymobiledevice3.services.afc.AfcService'
+AFC = 'workspace.media_files'
 DVT = 'pymobiledevice3.services.dvt.instruments.dvt_provider.DvtProvider'
 CONTROL = 'pymobiledevice3.services.dvt.instruments.process_control.ProcessControl'
 CONNECTION = 'pymobiledevice3.lockdown.create_using_usbmux'
@@ -66,6 +65,8 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         proxy_factory = self.stack.enter_context(patch(PROXY))
         self.proxy = proxy_factory.return_value.__aenter__.return_value
         self.proxy.lookup.return_value = {BUNDLE: {'ApplicationType': 'User'}}
+        self.stack.enter_context(patch('workspace.paired_service'))
+        self.stack.enter_context(patch('workspace.InstallationProxy', return_value=self.proxy))
         self.rows = []
         journal = self.stack.enter_context(tempfile.TemporaryDirectory())
         self.stack.enter_context(patch.dict(os.environ, {'SCRCPY_PLUS_IOS_STAGING_ROOT': journal}))
@@ -74,12 +75,12 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         request = {'op': op, 'udid': SERIAL, **values}
         workspace.validate_request(request)
         await workspace.operate(request, self.rows.append)
-        if op in ('apps', 'files'):
-            self.connect.assert_not_awaited()
-            return
-        self.connect.assert_awaited_with(serial=SERIAL, connection_type='USB', autopair=False)
+        if op not in ('uninstall', 'apps', 'files', 'install', 'cleanupStaging'):
+            self.connect.assert_awaited_with(serial=SERIAL, connection_type='USB', autopair=False)
 
     async def test_uninstall_rechecks_user_classification_for_exact_bundle(self):
+        service = self.stack.enter_context(patch('workspace.paired_service'))
+        self.stack.enter_context(patch('workspace.InstallationProxy', return_value=self.proxy))
         for app in [{}, {BUNDLE: {'ApplicationType': 'System'}}, {'other': {'ApplicationType': 'User'}}]:
             self.proxy.lookup.return_value = app
             with self.assertRaisesRegex(ValueError, 'app-unavailable'):
@@ -89,6 +90,8 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         await self.run_op('uninstall', bundleId=BUNDLE)
         self.assertEqual(self.proxy.lookup.await_args.args[0]['BundleIDs'], [BUNDLE])
         self.proxy.uninstall.assert_awaited_once_with(BUNDLE)
+        service.assert_called_with(SERIAL, 'com.apple.mobile.installation_proxy')
+        self.connect.assert_not_awaited()
 
     async def test_launch_preserves_running_app_and_termination_rechecks_live_pid(self):
         self.stack.enter_context(patch(DVT))
@@ -106,35 +109,46 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
             await self.run_op('terminate', bundleId=BUNDLE, pid=88)
         self.assertEqual(control.kill.await_count, 1)
 
+    async def test_local_ipa_removed_after_validation_reports_install_failed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            ipa = Path(temp) / 'sample.ipa'
+            ipa.touch()
+            request = {'op': 'install', 'udid': SERIAL, 'path': str(ipa)}
+            workspace.validate_request(request)
+            ipa.unlink()
+            with self.assertRaisesRegex(ValueError, 'install-failed'):
+                await workspace.operate(request, self.fail)
+        self.assertFalse(list(workspace.staging_directory(SERIAL).glob('*.ipa')))
+
     async def test_partial_ipa_install_removes_only_its_own_staging_file(self):
         afc = self.stack.enter_context(patch(AFC)).return_value.__aenter__.return_value
-        afc.fopen.return_value = 42
-        afc.rm_single.return_value = True
-        self.proxy.send_package.side_effect = AppInstallError('device denied')
+        afc.open_upload.return_value = 42
+        afc.remove.return_value = True
+        self.proxy.install.side_effect = workspace.DeviceServiceError('install-failed')
         with tempfile.TemporaryDirectory() as temp:
             ipa = Path(temp) / 'sample.ipa'
             ipa.write_bytes(b'x' * (1024 * 1024 + 3))
-            with self.assertRaises(AppInstallError):
+            with self.assertRaisesRegex(workspace.DeviceServiceError, 'install-failed'):
                 await self.run_op('install', path=str(ipa))
-        remote = afc.fopen.await_args.args[0]
+        remote = afc.open_upload.await_args.args[0]
         self.assertRegex(remote, r'^/PublicStaging/pymobiledevice3/[0-9a-f-]+\.ipa$')
-        self.assertEqual([len(call.args[1]) for call in afc.fwrite.await_args_list], [1024 * 1024, 3])
-        afc.fclose.assert_awaited_once_with(42)
-        self.proxy.send_package.assert_awaited_once_with('Install', {}, None, remote)
-        afc.rm_single.assert_awaited_once_with(remote)
+        self.assertEqual([len(call.args[1]) for call in afc.write_upload.await_args_list], [1024 * 1024, 3])
+        afc.close_upload.assert_awaited_once_with(42)
+        self.proxy.install.assert_awaited_once_with(remote)
+        afc.remove.assert_awaited_once_with(remote)
         self.assertFalse(list(workspace.staging_directory(SERIAL).glob('*.ipa')))
 
     async def test_closing_parent_pipe_cancels_upload_and_releases_staging_file(self):
         afc = self.stack.enter_context(patch(AFC)).return_value.__aenter__.return_value
-        afc.fopen.return_value = 42
-        afc.rm_single.return_value = True
+        afc.open_upload.return_value = 42
+        afc.remove.return_value = True
         uploading = asyncio.Event()
 
         async def write(*args):
             uploading.set()
             await asyncio.Event().wait()
 
-        afc.fwrite.side_effect = write
+        afc.write_upload.side_effect = write
         with tempfile.TemporaryDirectory() as temp:
             ipa = Path(temp) / 'test.ipa'
             ipa.write_bytes(b'data')
@@ -146,57 +160,53 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
                     await asyncio.wait_for(uploading.wait(), 3)
                 with self.assertRaises(asyncio.CancelledError):
                     await asyncio.wait_for(task, 3)
-        afc.fclose.assert_awaited_once_with(42)
-        self.proxy.send_package.assert_not_awaited()
-        afc.rm_single.assert_awaited_once_with(afc.fopen.await_args.args[0])
+        afc.close_upload.assert_awaited_once_with(42)
+        self.proxy.install.assert_not_awaited()
+        afc.remove.assert_awaited_once_with(afc.open_upload.await_args.args[0])
         self.assertFalse(list(workspace.staging_directory(SERIAL).glob('*.ipa')))
 
     async def test_unplug_recovery_is_scoped_and_lost_deletion_reply_is_retryable(self):
         afc = self.stack.enter_context(patch(AFC)).return_value.__aenter__.return_value
-        afc.fwrite.side_effect = ConnectionResetError()
-        afc.rm_single.side_effect = ConnectionResetError()
+        afc.write_upload.side_effect = ConnectionResetError()
+        afc.remove.side_effect = ConnectionResetError()
         with tempfile.TemporaryDirectory() as temp:
             ipa = Path(temp) / 'incoming.ipa'
             ipa.write_bytes(b'partial')
             with self.assertRaises(ConnectionResetError):
                 await self.run_op('install', path=str(ipa))
-        remote = afc.fopen.await_args.args[0]
+        remote = afc.open_upload.await_args.args[0]
         directory = workspace.staging_directory(SERIAL)
         marker, = directory.glob('*.ipa')
         self.assertEqual(marker.name, Path(remote).name)
-        self.proxy.send_package.assert_not_awaited()
+        self.proxy.install.assert_not_awaited()
         (directory / 'manually-placed.ipa').touch()
         # Another phone reattaches before this one.
-        afc.rm_single.reset_mock()
+        afc.remove.reset_mock()
         await workspace.operate({'op': 'cleanupStaging', 'udid': '98765432'}, self.rows.append)
-        afc.rm_single.assert_not_awaited()
+        afc.remove.assert_not_awaited()
         # The first recovery deletes the file but loses the AFC success response.
         with self.assertRaises(ConnectionResetError):
             await self.run_op('cleanupStaging')
         self.assertTrue(marker.exists())
-        afc.rm_single.side_effect = AfcFileNotFoundError('not found', AfcError.OBJECT_NOT_FOUND)
+        afc.remove.side_effect = FileNotFoundError()
         await self.run_op('cleanupStaging')
         await self.run_op('cleanupStaging')
-        self.assertEqual([call.args for call in afc.rm_single.await_args_list], [(remote,), (remote,)])
+        self.assertEqual([call.args for call in afc.remove.await_args_list], [(remote,), (remote,)])
         self.assertFalse(marker.exists())
         self.assertTrue((directory / 'manually-placed.ipa').exists())
-        self.proxy.send_package.assert_not_awaited()
+        self.proxy.install.assert_not_awaited()
 
     async def test_recovery_does_not_clear_marker_on_ambiguous_afc_response(self):
         afc = self.stack.enter_context(patch(AFC)).return_value.__aenter__.return_value
         directory = workspace.staging_directory(SERIAL)
         with workspace.lock_staging(directory):
             marker = workspace.record_upload(directory)
-        afc.rm_single.side_effect = AfcFileNotFoundError('read error', AfcError.READ_ERROR)
-        with self.assertRaises(AfcFileNotFoundError):
+        afc.remove.side_effect = workspace.DeviceServiceError('file-access')
+        with self.assertRaises(workspace.DeviceServiceError):
             await self.run_op('cleanupStaging')
         self.assertTrue(marker.exists())
-        afc.rm_single.side_effect = None
-        afc.rm_single.return_value = False
-        with self.assertRaises(OSError):
-            await self.run_op('cleanupStaging')
-        self.assertTrue(marker.exists())
-        afc.rm_single.return_value = True
+        afc.remove.side_effect = None
+        afc.remove.return_value = True
         await self.run_op('cleanupStaging')
         self.assertFalse(marker.exists())
 
@@ -209,9 +219,9 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await asyncio.wait_for(child.wait(), 5), 71)
         marker, = directory.glob('*.ipa')
         afc = self.stack.enter_context(patch(AFC)).return_value.__aenter__.return_value
-        afc.rm_single.return_value = True
+        afc.remove.return_value = True
         await self.run_op('cleanupStaging')
-        afc.rm_single.assert_awaited_once_with('/PublicStaging/pymobiledevice3/' + marker.name)
+        afc.remove.assert_awaited_once_with('/PublicStaging/pymobiledevice3/' + marker.name)
         self.assertFalse(marker.exists())
 
     async def test_active_upload_owns_lock_across_processes_until_cleanup(self):
@@ -236,8 +246,8 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(child.returncode, 0)
             return stdout.strip()
 
-        afc.fwrite.side_effect = write
-        afc.rm_single.return_value = True
+        afc.write_upload.side_effect = write
+        afc.remove.return_value = True
         with tempfile.TemporaryDirectory() as temp:
             ipa = Path(temp) / 'test.ipa'
             ipa.write_bytes(b'data')
@@ -247,7 +257,7 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await child_lock(), b'busy')
                 with self.assertRaisesRegex(ValueError, 'busy'):
                     await self.run_op('cleanupStaging')
-                afc.rm_single.assert_not_awaited()
+                afc.remove.assert_not_awaited()
             finally:
                 finish.set()
                 await install
@@ -357,13 +367,14 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_locked_device_reports_unlock_for_every_service(self):
         for op in workspace.FIELDS:
-            error = PasswordRequiredError()
-            if op in ('apps', 'files'):
-                from usb_services import lockdown_reply
-                with self.assertRaises(workspace.DeviceServiceError) as denied:
+            if op in ('apps', 'uninstall', 'files', 'install', 'cleanupStaging'):
+                with self.assertRaises(workspace.DeviceServiceError) as error:
+                    from usb_services import lockdown_reply
                     lockdown_reply({'Error': 'PasswordProtected'})
-                error = denied.exception
-            self.assertEqual(workspace.error_code(error, op), 'device-locked')
+                failure = error.exception
+            else:
+                failure = PasswordRequiredError()
+            self.assertEqual(workspace.error_code(failure, op), 'device-locked')
 
     async def test_log_ready_requires_successful_start_ack_even_on_a_quiet_device(self):
         from pymobiledevice3.exceptions import ProtocolError
