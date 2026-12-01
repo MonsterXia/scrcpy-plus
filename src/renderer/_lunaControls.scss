@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: MIT
+@use './theme';
+
+.luna-setting .luna-setting-item:is(:hover, .luna-setting-selected) { background: none; }
+.luna-setting .luna-setting-selected:focus { outline: none; }
+
+.luna-command-palette {
+  z-index: theme.$z-index-popup-base;
+  .custom-titlebar & { top: 31px; }
+  .platform-mac.custom-titlebar & { top: 28px; }
+}
+
+.luna-command-palette-body, .luna-command-palette-input {
+  padding: theme.$padding-x-x-s * 1px;
+}
+
+.luna-command-palette-body {
+  border: 1px solid var(--color-border);
+}
+
+.luna-command-palette-input {
+  margin-bottom: theme.$margin-x-x-s * 1px;
+}
+
+.luna-command-palette-body, .luna-command-palette-input, .luna-command-palette-list li {
+  border-radius: theme.$border-radius-x-s * 1px;
+}
+

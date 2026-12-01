@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { Widget, publishConstructor } from '@scrcpy-plus/luna-controls'
+import keyCode from 'licia/keyCode.js'
 import fuzzySearch from 'licia/fuzzySearch.js'
 
 export interface ICommand {
@@ -11,14 +12,21 @@ export interface IOptions { theme?: string; commands?: ICommand[]; placeholder?:
 
 function shortcutMatches(binding: string | undefined, event: KeyboardEvent) {
   if (!binding) return false
-  const pressed = [event.key.toLowerCase()]
-  if (event.ctrlKey) pressed.push('ctrl')
-  if (event.altKey) pressed.push('alt')
-  if (event.shiftKey) pressed.push('shift')
-  if (event.metaKey) pressed.push('meta')
+  const pressed = new Set<string>()
+  const legacyKey = keyCode(event.keyCode)
+  const key = event.key?.toLowerCase() || legacyKey
+  if (!key) return false
+  if (event.ctrlKey) pressed.add('ctrl')
+  if (event.altKey) pressed.add('alt')
+  if (event.shiftKey) pressed.add('shift')
+  if (event.metaKey) pressed.add('meta')
   return binding.toLowerCase().split(',').some(chord => {
     const keys = chord.split('+').map(key => key.trim())
-    return keys.length === pressed.length && keys.every(key => pressed.includes(key))
+    const modifiers = new Set(pressed)
+    const last = keys.find(part => part === key || part === legacyKey)
+    if (!last) return false
+    modifiers.add(last)
+    return keys.length === modifiers.size && keys.every(part => modifiers.has(part))
   })
 }
 
@@ -41,13 +49,18 @@ export default class CommandPalette extends Widget {
     this.input.addEventListener('input', () => this.refresh(), { signal })
     this.input.addEventListener('keydown', event => {
       const count = this.matches.length
-      switch (event.key) {
+      const key = event.key || keyCode(event.keyCode)
+      switch (key) {
+        case 'down':
+        case 'up':
         case 'ArrowDown':
         case 'ArrowUp':
-          if (count) this.highlight((this.active + (event.key === 'ArrowDown' ? 1 : -1) + count) % count)
+          if (count) this.highlight((this.active + (key === 'ArrowDown' || key === 'down' ? 1 : -1) + count) % count)
           event.preventDefault()
           break
+        case 'enter':
         case 'Enter': this.invoke(this.active); break
+        case 'esc':
         case 'Escape': this.dismiss(); break
       }
     }, { signal })

@@ -5,7 +5,7 @@ import path from 'node:path'
 export const commonjsInclude = [/node_modules/, /vendor[\\/]packages/]
 
 export function browserVendorImports(root) {
-  const dirs = ['src/renderer', 'src/common', 'src/share/renderer', 'src/share/common']
+  const dirs = ['src/renderer', 'src/common', 'src/share/renderer', 'src/share/common', 'vendor/luna-controls']
   for (const name of fs.readdirSync(path.join(root, 'vendor/packages'))) {
     if (name.startsWith('luna-')) dirs.push(`vendor/packages/${name}/src`)
   }

@@ -41,11 +41,8 @@ export function LunaTabItem({ tab, id, title, closable, selected }: ItemProps) {
     return () => tab.removeRow(id)
   }, [tab, id])
   useLayoutEffect(() => {
-    if (!tab) return
-    const row = Array.from(tab.container.querySelectorAll<HTMLElement>('[data-id]')).find(node => node.dataset.id === id)
-    const label = row?.querySelector(tab.c('.title'))
-    if (label) label.textContent = title
-  }, [tab, id, title])
+    tab?.update({ id, title, closeable: closable })
+  }, [tab, id, title, closable])
   useLayoutEffect(() => { if (selected) tab?.select(id) }, [tab, id, selected])
   return null
 }

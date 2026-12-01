@@ -37,14 +37,28 @@ export default class Tab extends Widget {
   insert(pos: number, tab: ITab) {
     const row = this.element('div', 'item')
     row.dataset.id = tab.id
-    this.element('span', 'title', row).textContent = tab.title
-    if (tab.closeable) {
+    this.element('span', 'title', row)
+    this.describe(row, tab)
+    this.strip.insertBefore(row, this.strip.children.item(pos))
+    this.indicate()
+  }
+
+  update(tab: ITab) {
+    const row = this.rows().find(item => item.dataset.id === tab.id)
+    if (row) this.describe(row, tab)
+    this.indicate()
+  }
+
+  private describe(row: HTMLElement, tab: ITab) {
+    row.querySelector(this.c('.title'))!.textContent = tab.title
+    if (tab.closeable && !row.dataset.closeable) {
       row.dataset.closeable = 'true'
       const area = this.element('div', 'close-container', row)
       this.element('span', 'icon-close', this.element('div', 'close', area))
+    } else if (!tab.closeable && row.dataset.closeable) {
+      delete row.dataset.closeable
+      row.querySelector(this.c('.close-container'))?.remove()
     }
-    this.strip.insertBefore(row, this.strip.children.item(pos))
-    this.indicate()
   }
 
   append(tab: ITab) { this.insert(this.length, tab) }

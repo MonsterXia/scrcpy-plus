@@ -6,10 +6,13 @@ import { createRequire } from 'node:module'
 import { build } from 'esbuild'
 import { _electron } from 'playwright-core'
 import * as sass from 'sass'
+import { build as viteBuild } from 'vite'
 
 const require = createRequire(import.meta.url)
 const packages = ['tab', 'setting', 'command-palette']
-const dir = path.resolve('.superpowers', 'styles-' + (process.argv[2] || 'candidate'))
+const label = process.argv[2] || 'candidate'
+assert.match(label, /^[a-zA-Z0-9_-]+$/)
+const dir = path.resolve('.superpowers', 'styles-' + label)
 await fs.mkdir(dir, { recursive: true })
 if (!process.argv.includes('--replay')) {
   const imports = packages.flatMap((name, i) => [
@@ -25,11 +28,21 @@ if (!process.argv.includes('--replay')) {
   await build({ stdin: { contents, resolveDir: process.cwd() }, bundle: true, outfile: path.join(dir, 'widgets.js'),
     define: { 'process.env.NODE_ENV': '"production"' } })
   const styles = await Promise.all(packages.map(name => fs.readFile(require.resolve('luna-' + name + '/css'), 'utf8')))
-  styles.push(sass.compile('src/share/renderer/luna.scss', { logger: sass.Logger.silent }).css)
+  for (const file of ['src/share/renderer/luna.scss', 'src/renderer/luna.scss']) {
+    styles.push(sass.compile(file, { logger: sass.Logger.silent }).css)
+  }
   await fs.writeFile(path.join(dir, 'widgets.css'), styles.join('\n'))
 }
+const consumer = path.resolve('test/fixtures/luna-styles/setting-path.tsx')
+if (!process.argv.includes('--replay')) await viteBuild({ logLevel: 'warn', define: { 'process.env.NODE_ENV': '"production"' }, build: {
+  outDir: path.join(dir, 'form'),
+  lib: { entry: consumer, name: 'pathForm', formats: ['iife'], fileName: () => 'form.js' },
+  rollupOptions: { input: consumer, output: { assetFileNames: 'form[extname]' } },
+} })
 if (process.argv.includes('--prepare')) process.exit(0)
-await fs.writeFile(path.join(dir, 'index.html'), '<meta charset=utf-8><link rel=stylesheet href=widgets.css><script defer src=widgets.js></script><body class=custom-titlebar></body>')
+const hasForm = await fs.access(path.join(dir, 'form/form.js')).then(() => true, () => false)
+const formAssets = hasForm ? '<link rel=stylesheet href=form/form.css><script defer src=form/form.js></script>' : ''
+await fs.writeFile(path.join(dir, 'index.html'), '<meta charset=utf-8><link rel=stylesheet href=widgets.css><script defer src=widgets.js></script>' + formAssets + '<body class=custom-titlebar></body>')
 const entry = path.join(dir, 'main.cjs')
 await fs.writeFile(entry, `const {app, BrowserWindow} = require('electron')
 app.setPath('userData', require('path').join(__dirname, 'profile'))
@@ -39,7 +52,7 @@ const app = await _electron.launch({ executablePath: require('electron'), args: 
 try {
   const page = await app.firstWindow()
   page.on('pageerror', error => console.error(error.message))
-  await page.waitForFunction(() => Boolean(window.Tab))
+  await page.waitForFunction(withForm => Boolean(window.Tab && (!withForm || window.pathForm)), hasForm, { timeout: 10000 })
   for (const locale of ['zh-CN', 'en-US']) for (const theme of ['light', 'dark']) {
     const result = await page.evaluate(async ({ locale, theme }) => {
       const check = (condition, message) => { if (!condition) throw Error(message) }
@@ -110,7 +123,16 @@ try {
       const search = palette.container.querySelector('input')
       check(search === document.activeElement && search.placeholder === title, 'shortcut focus')
       check(getComputedStyle(palette.container).top === '31px', 'Windows titlebar offset')
+      document.body.classList.add('platform-mac')
+      check(getComputedStyle(palette.container).top === '28px', 'macOS titlebar rule')
+      document.body.classList.remove('platform-mac', 'custom-titlebar')
+      check(getComputedStyle(palette.container).top === '0px', 'ordinary titlebar')
+      document.body.classList.add('custom-titlebar')
+      const bodyStyle = getComputedStyle(palette.container.querySelector('.luna-command-palette-body'))
+      check(bodyStyle.paddingTop === '4px' && bodyStyle.borderRadius === '2px' &&
+        getComputedStyle(palette.container).zIndex === '1000', 'app palette geometry')
       const color = getComputedStyle(search).backgroundColor
+      check(color === (theme === 'dark' ? 'rgb(20, 20, 20)' : 'rgb(255, 255, 255)'), 'palette theme color')
       key(search, 'ArrowDown', 40)
       key(search, 'Enter', 13)
       check(clicked === 3 && getComputedStyle(palette.container).display === 'none', 'palette selection')
@@ -121,9 +143,19 @@ try {
       palette.container.querySelector('li').click()
       key(document, 'j', 74, true)
       check(clicked === 7, 'click and shortcut')
-      palette.destroy()
+      palette.setOption('commands', [{title, shortcut: 'ctrl+k', handler: () => clicked++}])
       key(document, 'j', 74, true)
-      check(clicked === 7, 'command shortcut cleanup')
+      key(document, 'k', 75, true)
+      check(clicked === 8, 'command shortcut replacement')
+      palette.show()
+      search.value = 'xyz-unmatched'
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+      check(getComputedStyle(palette.container.querySelector('ul')).display === 'none', 'empty results')
+      palette.container.click()
+      check(getComputedStyle(palette.container).display === 'none', 'outside click')
+      palette.destroy()
+      key(document, 'k', 75, true)
+      check(clicked === 8, 'command shortcut cleanup')
 
       const shell = host()
       const root = createRoot(shell)
@@ -136,6 +168,26 @@ try {
       check(selected === 'tab' && shell.querySelector('.luna-tab-title')?.textContent === title, 'React tab')
       render(h(settingReact.default, { theme }, h(settingReact.LunaSettingMarkdown, {markdown: '**' + title + '**'}), h(settingReact.LunaSettingHtml, {}, h('button', {}, extra))))
       check(shell.querySelector('strong').textContent === title && shell.querySelector('button').textContent === extra, 'React setting markdown / html')
+      const settingChanges = []
+      const children = [
+        h(settingReact.LunaSettingTitle, { key: 'title', title, level: 2 }),
+        h(settingReact.LunaSettingSeparator, { key: 'sep1' }), h(settingReact.LunaSettingSeparator, { key: 'sep2' }),
+        h(settingReact.LunaSettingInput, { key: 'text', keyName: 'text', title, value: extra, disabled: true }),
+        h(settingReact.LunaSettingNumber, { key: 'range', keyName: 'range', title, min: 0, max: 10, value: 4, range: true }),
+        h(settingReact.LunaSettingSelect, { key: 'select', keyName: 'select', title, options: { A: 'a', B: 'b' }, value: 'b' }),
+        h(settingReact.LunaSettingCheckbox, { key: 'check', keyName: 'check', title, description: '**bold**', value: false }),
+        h(settingReact.LunaSettingButton, { key: 'button', title, description: extra, onClick: () => settingChanges.push('button') }),
+      ]
+      const formProps = { theme, separatorCollapse: true, onChange: (...args) => settingChanges.push(args) }
+      render(h(settingReact.default, formProps, children))
+      check(shell.querySelectorAll('.luna-setting-item-separator').length === 1, 'React separator collapse')
+      check(shell.querySelector('input[type=text]').disabled && shell.querySelector('input[type=range]').value === '4' &&
+        shell.querySelector('select').value === 'b', 'React field values')
+      shell.querySelector('label').click()
+      shell.querySelector('button').click()
+      check(JSON.stringify(settingChanges) === JSON.stringify([['check', true, false], 'button']), 'React field events')
+      render(h(settingReact.default, { ...formProps, filter: /no-such-title/ }, children))
+      check(!shell.querySelector('.luna-setting-item'), 'React filter')
       const paletteProps = { theme, placeholder: title, commands: [], onClose: () => closed++ }
       render(h(paletteReact.default, { ...paletteProps, visible: true }))
       key(shell.querySelector('input'), 'Escape', 27)
@@ -143,6 +195,24 @@ try {
       render(h(paletteReact.default, { ...paletteProps, visible: false }))
       check(getComputedStyle(shell.firstChild).display === 'none', 'React controlled close')
       root.unmount()
+      if (window.pathForm) {
+      const unmountForm = pathForm.mount(shell, locale, theme, title)
+      const browse = shell.querySelector('.luna-setting-control .button')
+      check(browse.textContent === (locale === 'zh-CN' ? '浏览' : 'Browse…'), 'SettingPath locale')
+      const pathInput = shell.querySelector('input')
+      check(getComputedStyle(pathInput).minWidth === '300px', 'production SettingPath stylesheet')
+      let paths = []
+      window.main = { async showOpenDialog(options) { check(options.properties[0] === 'openDirectory', 'picker options'); return { filePaths: paths } } }
+      browse.click()
+      await new Promise(resolve => setTimeout(resolve, 0))
+      check(pathInput.value === '', 'cancelled picker')
+      paths = ['C:/设备/选择']
+      browse.click()
+      const pathDeadline = performance.now() + 2000
+      while (pathInput.value !== paths[0] && performance.now() < pathDeadline) await new Promise(resolve => setTimeout(resolve, 10))
+      check(pathInput.value === paths[0], 'accepted picker')
+      unmountForm()
+      }
       key(document, 'p', 80, true)
       check(!document.querySelector('.luna-command-palette'), 'unmount')
       document.body.replaceChildren()

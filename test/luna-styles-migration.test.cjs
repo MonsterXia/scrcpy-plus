@@ -1,0 +1,71 @@
+const assert = require('node:assert/strict')
+const { test, after } = require('node:test')
+const fs = require('node:fs')
+const path = require('node:path')
+const { JSDOM } = require('jsdom')
+const { build } = require('esbuild')
+
+// Both module formats expose browser controls, so install the DOM before loading Licia.
+const dom = new JSDOM('<body></body>')
+global.window = dom.window
+global.document = dom.window.document
+after(() => dom.window.close())
+
+const names = ['tab', 'setting', 'command-palette']
+const types = ['Button', 'Checkbox', 'Html', 'Input', 'Markdown', 'Number', 'Select', 'Separator', 'Title']
+for (const name of names) {
+  const pkg = 'luna-' + name
+  test(pkg + ' resolves its browser, React, CSS and physical CJS entries', async () => {
+    const json = require.resolve(pkg + '/package.json')
+    const { main } = require(json)
+    const cjs = require(path.join(path.dirname(json), main))
+    const esm = await import(pkg)
+    const wrappers = await import(pkg + '/react')
+    const cjsReact = require(path.join(path.dirname(json), 'cjs', name, 'react.js'))
+    assert.equal(cjs, cjs.default)
+    assert.equal(typeof cjs, 'function')
+    const components = ['default']
+    if (name === 'setting') {
+      for (const type of types) components.push('LunaSetting' + type)
+      assert.deepEqual(Object.keys(esm).sort(), [...components, 'LunaSettingItem'].sort())
+    }
+    if (name === 'tab') components.push('LunaTabItem')
+    assert.deepEqual(Object.keys(wrappers).sort(), components.sort())
+    for (const key of components) {
+      assert.equal(typeof wrappers[key], 'function')
+      assert.equal(typeof cjsReact[key], 'function')
+    }
+    for (const Widget of [cjs, esm.default]) {
+      const host = document.createElement('div')
+      host.className = 'caller-owned'
+      const widget = new Widget(host)
+      assert.equal(widget.$container.get(0), host)
+      assert.equal(widget.c('.item selected'), '.' + pkg + '-item ' + pkg + '-selected')
+      const changes = []
+      widget.on('changeOption', (...args) => changes.push(args))
+      widget.setOption({ theme: 'dark' })
+      widget.setOption('theme', 'dark')
+      assert.ok(host.classList.contains(pkg + '-theme-dark'))
+      assert.deepEqual(changes, [['theme', 'dark', 'light']])
+      const sub = new Widget(document.createElement('div'))
+      widget.addSubComponent(sub)
+      assert.equal(sub.getOption('theme'), 'dark')
+      let released = 0
+      sub.once('destroy', () => released++)
+      widget.destroy()
+      widget.destroy()
+      assert.equal(released, 1)
+      assert.equal(host.className, 'caller-owned')
+      assert.equal(host.childElementCount, 0)
+    }
+    const css = require.resolve(pkg + '/css')
+    assert.equal(css, require.resolve(pkg + '/' + pkg + '.css'))
+    assert.doesNotMatch(fs.readFileSync(css, 'utf8'), /@font-face|url\s*\(/i)
+    for (const specifier of [pkg, pkg + '/react']) {
+      const result = await build({ stdin: { contents: 'export * from ' + JSON.stringify(specifier) + '; export { default } from ' + JSON.stringify(specifier), resolveDir: process.cwd() },
+        bundle: true, write: false, metafile: true, platform: 'browser', format: 'esm' })
+      assert.ok(Object.keys(result.metafile.inputs).every(input => !input.includes('/share/') && !/luna-(tab|setting|command-palette)\/src\//.test(input)))
+    }
+  })
+}
+
