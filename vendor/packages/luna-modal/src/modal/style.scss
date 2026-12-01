@@ -23,14 +23,17 @@
   box-sizing: border-box;
   max-width: calc(100% - 32px);
   max-height: calc(100% - 32px);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--modal-surface);
   border-radius: 6px;
   box-shadow: 0 6px 24px rgb(0 0 0 / 24%);
 }
 .luna-modal-title { font-weight: 600; padding: 16px 38px 0 16px; overflow-wrap: anywhere; }
 .luna-modal-no-title .luna-modal-title { display: none; }
-.luna-modal-content { padding: 16px; overflow-wrap: anywhere; }
+.luna-modal-title, .luna-modal-footer { flex: none; }
+.luna-modal-content { min-height: 0; overflow: auto; padding: 16px; overflow-wrap: anywhere; }
 .luna-modal-footer { padding: 0 16px 16px; }
 .luna-modal-button-group { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .luna-modal-button, .luna-modal-input, .luna-modal-icon-close {

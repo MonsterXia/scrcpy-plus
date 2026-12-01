@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom'
 import Toolbar from '../../src/renderer/screencast/components/Toolbar'
 import { initLanguage } from '../../src/renderer/lib/language'
 import Modal from 'luna-modal'
+const commonJsModal = require('luna-modal')
 import ReactModal from 'luna-modal/react'
 import 'luna-toolbar/css'
 import 'luna-modal/css'
@@ -37,7 +38,7 @@ async function start() {
   ))
   render(false)
   Object.assign(window, { controls: {
-    Modal, inputs, render, closes: () => closes,
+    Modal, commonJsModal: commonJsModal.default ?? commonJsModal, inputs, render, closes: () => closes,
     language: (locale: string) => languageChanged(locale),
     unmount: () => root.unmount(),
   } })

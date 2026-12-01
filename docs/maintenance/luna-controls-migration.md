@@ -47,6 +47,18 @@ npm run build:renderer
 
 在工具栏合入点 `6aa443c` 接回 modal 候选时，Tab 已经随 [PR #168](https://github.com/MonsterXia/scrcpy-plus/pull/168) 合入。运行 `node script/check-luna-style-inputs.mjs` 构建生产 renderer 并逐个解码所有 CSS 字体后，`tabWoffOwners` 是空数组；在旧 Tab 的同步点同一检查可命中 `luna-tab-icon`。这次记录对应本 modal 候选检出，合入后的全体字节复核仍由协调批次完成。
 
-同步的 Licia 平台批次已替换 `detectOs`；`$`、`Emitter`、`I18n` 及尚未迁移的传递依赖仍是上游输入。包 LICENSE 会被现有 notices 生成器逐包收录。
+两个模块入口通过私有映射 `#modal-runtime` 使用同一份生成的 CJS 运行时，原生 ESM 导出及 React 两种入口均共用其构造器、语言、宿主和请求队列。基于未显示即销毁的实例、连续显示的 DocumentFragment、混用模块格式、1,600px 正文的新增用例验证了 DOM 所有权与固定页脚。审查修复后的 modal CSS SHA-256 为 `318bf9ebe341bb9ac924843f9eb2c9d61625a2220b93a42f348e025df4c1eebc`。
+
+对生产 Rollup chunk 中实际有输出的本地模块，从两个公开入口沿导入关系核对源文件。两条路径均含已独立实现的 `detectOs`、`isBrowser`、`isNode`、`objToStr`。工具栏 React 路径没有其他 Licia 模块。Modal 的闭包仍含以下 67 个原 Licia JS 模块（按渲染字节归属统计，含与其他应用模块共用的依赖）。包 LICENSE 会被现有 notices 生成器逐包收录。
+
+```text
+$ $attr $class $css $data $event $insert $offset $property $remove $safeEls $show
+Class Emitter I18n Select allKeys before camelCase castPath clone contain create
+createAssigner delegate each extend extendOwn filter getProto has identity idxOf
+inherits isArr isArrLike isFn isMatch isMiniProgram isNum isObj isStr isUndef
+kebabCase keys last map matcher memoize mergeArr once optimizeCb partial prefix
+property restArgs safeCb safeGet slice some splitCase strTpl toArr toStr unique
+upperFirst values
+```
 
 单独回退 modal PR 并重建可恢复原 helper、React 门面和图标字体。macOS 原生窗口、物理设备操作、两平台发行制品解包与升级留待对应验收。

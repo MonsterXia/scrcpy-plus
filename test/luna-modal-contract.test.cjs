@@ -1,19 +1,33 @@
 // SPDX-License-Identifier: MIT
 const assert = require('node:assert/strict')
-const { test } = require('node:test')
+const { after, test } = require('node:test')
 const { JSDOM } = require('jsdom')
+
+const dom = new JSDOM('<main class="application"></main><aside></aside>')
+global.window = dom.window
+global.document = dom.window.document
+after(() => dom.window.close())
 
 for (const format of ['cjs', 'esm']) {
   test(format + ' modal settings, HTML, DOM content and helper results', async () => {
-    const dom = new JSDOM('<main class="application"></main><aside></aside>')
-    global.window = dom.window
-    global.document = dom.window.document
+
     const { default: Modal } = format === 'esm' ? await import('luna-modal') : { default: require('luna-modal') }
+    assert.equal(Modal, (await import('luna-modal')).default)
+    assert.equal(Modal, require('luna-modal'))
     const host = document.querySelector('main')
     const fresh = new Modal(document.createElement('div'), { width: undefined, content: undefined })
     assert.equal(fresh.getOption('width'), 500)
     assert.equal(fresh.getOption('content'), '')
     fresh.destroy()
+    const source = document.body.appendChild(document.createElement('section'))
+    const field = source.appendChild(document.createElement('input'))
+    const action = source.appendChild(document.createElement('button'))
+    const unopened = new Modal(document.createElement('div'), { content: field, footer: action })
+    unopened.destroy()
+    assert.equal(field.parentElement, source)
+    assert.equal(action.parentElement, source)
+    source.remove()
+
     const link = document.createElement('a')
     const options = { title: '<b>text</b>', content: link, footer: '<i>HTML</i>', width: 320 }
     const modal = new Modal(host, options)
@@ -69,6 +83,11 @@ for (const format of ['cjs', 'esm']) {
     custom.querySelector('.luna-modal-secondary').click()
     assert.equal(await prompt, null)
     assert.ok(custom.matches('.luna-modal-hidden'))
-    dom.window.close()
+    const fragment = document.createDocumentFragment()
+    const node = fragment.appendChild(document.createElement('b'))
+    const message = Modal.alert(fragment)
+    assert.equal(custom.querySelector('.luna-modal-content').firstChild, node)
+    custom.querySelector('.luna-modal-primary').click()
+    await message
   })
 }

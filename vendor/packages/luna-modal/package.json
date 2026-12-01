@@ -20,6 +20,12 @@
     "licia": "^1.46.0"
   },
   "module": "esm/modal/index.js",
+  "imports": {
+    "#modal-runtime": {
+      "types": "./src/modal/dialog.ts",
+      "default": "./cjs/modal/dialog.js"
+    }
+  },
   "exports": {
     ".": {
       "import": "./esm/modal/index.js",
