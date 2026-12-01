@@ -97,7 +97,7 @@ export default class DataGrid {
   private resize?: ResizeObserver
   private stopDrag?: () => void
   private media = window.matchMedia?.('(prefers-color-scheme: dark)')
-  private clicks = new Set<ReturnType<typeof setTimeout>>()
+  private clicks = new Map<ReturnType<typeof setTimeout>, DataGridNode>()
   private headerMenu?: Menu
   private destroyed = false
   private originalTab: string | null
@@ -236,9 +236,15 @@ export default class DataGrid {
     const deferCollapse = event.type === 'click' && this.options.multiSelections && group.length > 1 &&
       group.includes(node) && !event.ctrlKey && !event.metaKey && !event.shiftKey
     if (event.type === 'dblclick') {
-      for (const timer of this.clicks) clearTimeout(timer)
-      this.clicks.clear()
-    } else if (node.selectable && !(event.type === 'contextmenu' && this.selected.includes(node))) {
+      for (const [timer, clicked] of this.clicks) {
+        if (clicked !== node) continue
+        clearTimeout(timer)
+        this.clicks.delete(timer)
+      }
+    } else if (event.type === 'contextmenu') {
+      event.preventDefault()
+      if (node.selectable && !group.includes(node)) this.selectSingle(node)
+    } else if (node.selectable) {
       const many = this.options.multiSelections
       if (many && event.shiftKey && this.anchor) {
         const ends = [this.view.indexOf(this.anchor), this.view.indexOf(node)].sort((a, b) => a - b)
@@ -256,11 +262,8 @@ export default class DataGrid {
         if (deferCollapse && group === this.selected) this.selectSingle(node)
         emit()
       }, 200)
-      this.clicks.add(timer)
-    } else {
-      if (event.type === 'contextmenu') event.preventDefault()
-      emit()
-    }
+      this.clicks.set(timer, node)
+    } else emit()
   }
 
   private refresh() {
@@ -464,7 +467,7 @@ export default class DataGrid {
     this.headerMenu?.destroy()
     this.resize?.disconnect?.()
     this.media?.removeEventListener?.('change', this.setTheme)
-    this.clicks.forEach(clearTimeout)
+    for (const timer of this.clicks.keys()) clearTimeout(timer)
     this.clicks.clear()
     this.viewport.removeEventListener('scroll', this.paint)
     this.container.removeEventListener('click', this.blankClick)

@@ -218,3 +218,32 @@ test('fit measures the parent content box, header and vertical borders', t => {
   grid.fit()
   assert.equal(host.querySelector('.luna-data-grid-data-container').style.height, '200px')
 })
+
+test('double click cancels only the pending clicks on its own row', async t => {
+  const grid = makeGrid(t)
+  grid.setData([{ n: 'A' }, { n: 'B' }])
+  const [first, second] = grid.nodes
+  const events = []
+  for (const type of ['click', 'dblclick']) {
+    grid.on(type, (_, row) => events.push([type, row.data.n]))
+  }
+  first.container.click()
+  second.container.click()
+  second.container.click()
+  second.container.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }))
+  await new Promise(resolve => setTimeout(resolve, 220))
+  assert.deepEqual(events, [['dblclick', 'B'], ['click', 'A']])
+})
+
+test('modified context clicks act on the selected group or the single new row', t => {
+  const grid = makeGrid(t, { multiSelections: true })
+  grid.setData(['A', 'B', 'C'].map(n => ({ n })))
+  const [a, b, c] = grid.nodes
+  const menus = []
+  grid.on('contextmenu', (_, rows) => menus.push(rows.map(row => row.data.n)))
+  grid.selectSingle(a)
+  b.container.dispatchEvent(new window.MouseEvent('click', { bubbles: true, ctrlKey: true }))
+  b.container.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, shiftKey: true }))
+  c.container.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, ctrlKey: true }))
+  assert.deepEqual(menus, [['A', 'B'], ['C']])
+})
