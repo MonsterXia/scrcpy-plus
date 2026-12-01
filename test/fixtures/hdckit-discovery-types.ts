@@ -11,6 +11,7 @@ import Command from 'hdckit/dist/hdc/Command'
 import ChannelHandShake from 'hdckit/dist/hdc/ChannelHandShake'
 import ShellCommand from 'hdckit/dist/hdc/command/ShellCommand'
 import GetParametersCommand from 'hdckit/dist/hdc/command/GetParametersCommand'
+import Target from 'hdckit/dist/hdc/Target'
 
 // Type-check against the generated declarations after build:vendor.
 declare const list: ListTargetsCommand, watch: TrackTargetsCommand
@@ -35,6 +36,16 @@ declare const channel: Connection, command: Command<string>
 const rawShell: Promise<Connection> = new ShellCommand(channel).execute('echo sample')
 const typedShellCommand: IsAny<Awaited<ReturnType<ShellCommand['execute']>>> = false
 const typedTargetShell: IsAny<Awaited<ReturnType<typeof target.shell>>> = false
+const targetMappings: Promise<IForward[]>[] = [target.listForwards(), target.listReverses()]
+// Keep the broad return type of the original Target deep import.
+class AnnotatedTarget extends Target {
+  probing = 'local'
+  probe(): string { return this.probing }
+  removeMapping(): string { return 'local metadata' }
+  async listForwards(): Promise<{ ports: IForward[] }> {
+    return { ports: await super.listForwards() }
+  }
+}
 const deviceParams: Promise<Parameters> = new GetParametersCommand(channel).execute()
 const connected: Promise<Connection> = channel.connect('usb')
 const bytes: Promise<Buffer>[] = [channel.readBytes(12), channel.readValue(), channel.readAll()]
