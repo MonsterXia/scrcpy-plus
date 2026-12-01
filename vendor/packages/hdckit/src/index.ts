@@ -1,5 +1,6 @@
-export { default } from './Hdc'
-export { default as Hdc } from './Hdc'
+// SPDX-License-Identifier: MIT
+import Hdc from './Hdc'
+import Client from './hdc/Client'
+import UiDriver from './hdc/UiDriver'
 
-export { default as Client } from './hdc/Client'
-export { default as UiDriver } from './hdc/UiDriver'
+export { Hdc as default, Hdc, Client, UiDriver }

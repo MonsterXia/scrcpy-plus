@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import Hdc, { Client, UiDriver } from 'hdckit'
 import Tracker from 'hdckit/dist/hdc/Tracker'
+import type { ClientOptions, Parameters } from 'hdckit/dist/types'
+import type { IForward } from 'hdckit/dist/hdc/command/forward'
 import { readTargets } from 'hdckit/dist/hdc/util'
 import { ListTargetsCommand, TrackTargetsCommand } from 'hdckit/dist/hdc/command/targets'
 import { getTargetParameters } from '../../src/main/lib/hdc/parameters'
@@ -11,6 +13,11 @@ import ChannelHandShake from 'hdckit/dist/hdc/ChannelHandShake'
 // Type-check against the generated declarations after build:vendor.
 declare const list: ListTargetsCommand, watch: TrackTargetsCommand
 const client: Client = Hdc.createClient()
+const endpoint: ClientOptions = client.options
+const mappings: Promise<IForward[]>[] = [client.listForwards(), client.listReverses()]
+type IsAny<T> = 0 extends (1 & T) ? true : false
+const typedMappings: IsAny<Awaited<ReturnType<Client['listForwards']>>> = false
+const namedValues: Parameters = { model: 'device' }
 const key: string = readTargets('usb')[0]
 const lists: Promise<string[]>[] = [client.listTargets(), list.execute()]
 const trackers: Promise<Tracker>[] = [client.trackTargets(), watch.execute()]

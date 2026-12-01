@@ -5,6 +5,12 @@ import type Command from './Command'
 import { requestTargetList } from './targetList'
 
 export default class Tracker extends Emitter {
+  static async start(command: Command<Tracker>): Promise<Tracker> {
+    // Poll only after the host accepted the write that keeps this channel open.
+    await command.send('alive')
+    return new Tracker(command)
+  }
+
   private previous: string[] = []
   private stopped = false
   private timer?: ReturnType<typeof setTimeout>

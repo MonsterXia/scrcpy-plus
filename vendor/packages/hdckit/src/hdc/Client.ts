@@ -1,60 +1,62 @@
-import { ClientOptions } from '../types'
+// SPDX-License-Identifier: MIT
+import type { ClientOptions } from '../types'
 import Connection from './Connection'
 import Target from './Target'
-import isStrBlank from 'licia/isStrBlank'
-import { getLastPid } from './util'
-import { ListTargetsCommand, TrackTargetsCommand } from './command/targets'
-import { ListForwardsCommand, IForward } from './command/forward'
-import Tracker from './Tracker'
+import { ListForwardsCommand, type IForward } from './command/forward'
 import { ListReversesCommand } from './command/reverse'
+import { ListTargetsCommand, TrackTargetsCommand } from './command/targets'
+import { getLastPid } from './util'
+
+async function hostRequest<Result>(
+  client: Client,
+  Command: new (channel: Connection) => { execute(): Promise<Result> }
+): Promise<Result> {
+  const channel = await client.connection()
+  return new Command(channel).execute()
+}
 
 export default class Client {
   readonly options: ClientOptions
-  constructor(
-    { host = '127.0.0.1', port = 8710, bin = 'hdc' }: ClientOptions = {
-      port: 5037,
-    }
-  ) {
+
+  constructor(endpoint: ClientOptions = { port: 5037 }) {
+    const { host = '127.0.0.1', port = 8710, bin = 'hdc' } = endpoint
     this.options = { host, port, bin }
   }
+
   connection(connectKey?: string) {
-    const connection = new Connection(this.options)
-    return connection.connect(connectKey)
+    return new Connection(this.options).connect(connectKey)
   }
-  listTargets(): Promise<string[]> {
-    return this.connection().then((conn) =>
-      new ListTargetsCommand(conn).execute()
-    )
-  }
-  trackTargets(): Promise<Tracker> {
-    return this.connection().then((conn) =>
-      new TrackTargetsCommand(conn).execute()
-    )
-  }
+
   getTarget(connectKey: string) {
-    if (isStrBlank(connectKey)) {
+    if (typeof connectKey !== 'string' || /^[ \t\r\n\v\f]*$/.test(connectKey)) {
       throw new Error('connectKey is required')
     }
-
     return new Target(this, connectKey)
   }
+
+  listTargets() {
+    return hostRequest(this, ListTargetsCommand)
+  }
+
+  trackTargets() {
+    return hostRequest(this, TrackTargetsCommand)
+  }
+
   listForwards(): Promise<IForward[]> {
-    return this.connection().then((conn) =>
-      new ListForwardsCommand(conn).execute()
-    )
+    return hostRequest(this, ListForwardsCommand)
   }
+
   listReverses(): Promise<IForward[]> {
-    return this.connection().then((conn) =>
-      new ListReversesCommand(conn).execute()
-    )
+    return hostRequest(this, ListReversesCommand)
   }
+
   async kill() {
     const pid = await getLastPid()
-    if (pid) {
-      try {
-        process.kill(pid, 'SIGKILL')
-        // eslint-disable-next-line
-      } catch (e) {}
+    if (!Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff) return
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {
+      // The server may already have exited.
     }
   }
 }

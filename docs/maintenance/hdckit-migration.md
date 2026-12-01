@@ -26,8 +26,8 @@
 | 状态与下一批 | 源码、调用和验收契约 |
 | --- | --- |
 | 已合入 #153，设备发现 | `hdc/Tracker`、`hdc/command/targets.ListTargetsCommand`、`hdc/targetList` 以及 `hdc/util.readTargets`。根 Client 调用关系保留；兼容 `dist/hdc/{Tracker,util,command/targets}`。真机拔插与桌面切换 HDC 服务仍待实测。 |
-| 第二批，握手与连接候选 | `hdc/{ChannelHandShake,Connection,Command}`。主机通道 4 字节大端长度，问候以 OHOS HDC 开头，已有 16/44 字节样例，响应 12 字节 banner 加 32 字节设备键。保留 `connect/end/write/send/readBytes/readValue/readAll` 及公开 `socket/options`，覆盖分帧、并帧、0 长、EOF、reset 和半关闭。`readAll` 收集到 EOF；旧路径遇到中途 EOF 可能保留已读帧，有限 shell 有独立错误契约。ECONNREFUSED 时本连接仅尝试一次启动配置的 bin，再连原端点。用 finite-shell、shell-timeout 及发现套件复核。 |
-| 客户端门面、端点与服务生命周期 | `index`、`Hdc`、`types`、`hdc/Client`、`hdc/util.getLastPid`，以及 `hdc/command/targets.TrackTargetsCommand` 启动包装器（沿自 `3d0720b`，含 `247b793` 的等待写入修复）。`Hdc.createClient({host,port,bin})` 默认回环/8710/hdc，兼容环境端口。`new Client()` 的旧默认端口为 5037。保留 `ClientOptions`、`Parameters` 深路径、只读 options、同步验证非空键的 `getTarget`、每次新建的 `connection`、全局端口清单及 `kill` 的 PID 文件语义。桌面仅按退出设置和当前端口决定是否停服。以隔离进程验证服务启动/失败，另测 DevEco 既有服务与端点切换。 |
+| 已合入 #172，握手与连接 | `hdc/{ChannelHandShake,Connection,Command}`。主机通道 4 字节大端长度，问候以 OHOS HDC 开头，已有 16/44 字节样例，响应 12 字节 banner 加 32 字节设备键。保留 `connect/end/write/send/readBytes/readValue/readAll` 及公开 `socket/options`，覆盖分帧、并帧、0 长、EOF、reset 和半关闭。`readAll` 收集到 EOF；旧路径遇到中途 EOF 可能保留已读帧，有限 shell 有独立错误契约。ECONNREFUSED 时本连接仅尝试一次启动配置的 bin，再连原端点。用 finite-shell、shell-timeout 及发现套件复核。 |
+| 第三批候选，客户端门面、端点与服务生命周期 | `index`、`Hdc`、`types`、`hdc/Client`、通过 `hdc/util` 转导出的 `serverPid.getLastPid`，以及 `hdc/command/targets.TrackTargetsCommand` 与 `Tracker.start`（保留 `247b793` 的等待写入顺序）。`Hdc.createClient({host,port,bin})` 默认回环/8710/hdc，兼容环境端口。`new Client()` 的旧默认端口为 5037。保留 `ClientOptions`、`Parameters` 深路径、只读 options、同步验证非空键的 `getTarget`、每次新建的 `connection`、全局端口清单及 `kill` 的 PID 文件语义。桌面仅按退出设置和当前端口决定是否停服。以隔离进程验证服务启动/失败，另测 DevEco 既有服务与端点切换。 |
 | 目标与 shell | `hdc/Target` 的 `client/connectKey/transport/shell/getParameters`、`hdc/command/{ShellCommand,GetParametersCommand}`。首次就绪探测发送 `shell echo ready\n`，同一 Target 合并在途探测，遇 E000004 轮询，就绪后命令各建目标连接。交互终端直接消费 socket，普通 shell 返回连接，库的参数接口解析 `key = value`。应用的 `finiteShell.ts` 实现独立的端点、限时和取消，`parameters.ts` 会拒绝设备错误文本。并发测两台设备、断连恢复及无应答期限。 |
 | 端口命令 | `hdc/command/{forward,reverse}`、`hdc/util.readPorts` 和 Client/Target 转发方法。两种列表读 `fport ls`，按方向解释端点，再按键过滤，形状为 `{target,local,remote}`。建立为 `forward(local,remote)/reverse(remote,local)`；两种移除均发 `fport rm`。创建检查含 `OK`，移除检查含 `success`，失败传回应答。保留 `IForward` 深路径。桌面应用层先前的 MIT 端口适配仍依赖此层，自动化适配另走 host。 |
 | 文件与安装 | `hdc/ExecCommand`、`hdc/command/{file,install}`、Target 的 `sendFile/recvFile/install/uninstall`。execa 传 argv，使用所选 bin、`-s host:port` 和 `-t key`；文件本地路径绝对化，输出须含 `finish`。安装含 `-r` 并校验成功文本，大写 HAP 先暂存小写副本，两种结局均清理。覆盖 `ef00a63` 的覆盖安装和 `247b793` 的端点选择，另测拒绝和并发暂存。 |
@@ -78,4 +78,16 @@ node node_modules/typescript/bin/tsc --ignoreConfig --noEmit --strict --skipLibC
 
 ```sh
 node --test --test-concurrency=1 --test-reporter=spec test/hdckit-channel.test.cjs test/hdckit-discovery.test.cjs test/shell-timeout.test.cjs test/finite-shell.test.cjs test/target-deadline.test.cjs test/target-refresh.test.cjs
+```
+
+## 2026-12-02 客户端入口与服务退出
+
+主机通道 [#172](https://github.com/MonsterXia/scrcpy-plus/pull/172) 经独立复审、远端 test 成功后合入 `04793d72`。本批覆盖上表第三行。根据根与深路径声明、桌面切换端点的调用、基线观测实现客户端分派。四个主机查询共享创建独立通道的路径；跟踪器在 alive 写入完成后启动。保留直接 new Client() 的 5037、工厂回环 8710、显式 port 与环境端口的优先顺序、ASCII 空白键的同步拒绝。端口解析与目标侧命令仍在后续批次。
+
+服务退出读取操作系统临时目录的 .HDCServer.pid，文件缺失或目录无法遍历时返回 0，已定位记录的读取错误按原样拒绝，其余文本继续执行数值转换。只向正整数 PID 发送 SIGKILL，忽略已退出进程的信号错误。此处新增 PID 范围校验，避免将损坏记录当作进程组。测试重定向临时目录并替换 process.kill，未停止本机服务。包内直接导入的 Licia 深路径从 16 种降到 13 种，移除了 fs、isNaN、isStrBlank。
+
+Windows x64 基线上的根入口、设备键、PID 三项契约通过。候选执行下列七个套件，共 48/48；包含桌面发现、跟踪启动失败、多通道、端口分派与生成物。npm run build:main（包含 vendor）、现有严格声明消费命令均成功，主进程 SHA-256 为 `4426c2a9df5b56de903de1b33d77be4283ec855495f56d71dc5d76a8f82b9f45`。除原深路径，新增生成的 hdckit/dist/hdc/serverPid.js 和 .d.ts。保留上游 gitHead、MIT 署名及历史输入。回退本批并重建即可恢复原门面。与 DevEco 既有服务共存、实机退出和安装包验证待验。
+
+```sh
+node --test --test-concurrency=1 --test-reporter=spec test/hdckit-client.test.cjs test/hdckit-channel.test.cjs test/hdckit-discovery.test.cjs test/network-targets.test.cjs test/target-refresh.test.cjs test/target-parameters.test.cjs test/vendor.test.cjs
 ```
