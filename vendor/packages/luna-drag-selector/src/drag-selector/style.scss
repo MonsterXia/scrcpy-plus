@@ -1,7 +1,4 @@
-@use '../share/mixin' as *;
-@use '../share/theme' as *;
-@use 'sass:color';
-
+// SPDX-License-Identifier: MIT
 .luna-drag-selector {
   position: relative;
   user-select: none;
@@ -9,19 +6,14 @@
 
 .select-area {
   position: absolute;
-  border: 1px solid;
+  pointer-events: none;
   z-index: 1000;
+  box-sizing: border-box;
+  border: 1px solid var(--luna-color-primary, #1a73e8);
+  background: rgb(26 115 232 / 20%);
 }
 
-@each $theme in ('light', 'dark') {
-  .theme-#{$theme} {
-    .select-area {
-      @include theme-var(border-color, color-primary, $theme);
-      background-color: if(
-        $theme == 'light',
-        color.change($color-primary, $alpha: 0.2),
-        color.change($color-primary-dark, $alpha: 0.2)
-      );
-    }
-  }
+.theme-dark .select-area {
+  border-color: var(--luna-color-primary, #1965c8);
+  background: rgb(25 101 200 / 20%);
 }

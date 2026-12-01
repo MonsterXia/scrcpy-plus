@@ -1,132 +1,111 @@
-import { eventPage, exportCjs } from '../share/util'
-import Component, { IComponentOptions } from '../share/Component'
-import pointerEvent from 'licia/pointerEvent'
-import $ from 'licia/$'
-import toEl from 'licia/toEl'
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Scrcpy Plus contributors
+import { Widget } from './widget.js'
 
-const $document = $(document as any)
+export { Widget }
+type Point = { x: number; y: number }
 
-/**
- * Drag selector for selecting multiple items.
- *
- * @example
- * const dragSelector = new DragSelector(container)
- * let selectedElements = []
- * dragSelector.on('select', () => {
- *   selectedElements = []
- *   if (dragSelector.isSelected(itemElement)) {
- *     selectedElements.push(itemElement)
- *   }
- * })
- * dragSelector.on('change', () => {
- *   console.log('Selection changed:', selectedElements)
- * })
- */
-export default class DragSelector extends Component<IComponentOptions> {
-  private startX = 0
-  private startY = 0
-  private $selectArea: $.$
-  private selectArea: HTMLDivElement
-  private left = 0
-  private top = 0
-  private right = 0
-  private bottom = 0
-  constructor(container: HTMLElement, options: IComponentOptions = {}) {
-    super(container, { compName: 'drag-selector' }, options)
+export default class DragSelector extends Widget<{ theme?: string }> {
+  private area: HTMLDivElement
+  private gesture?: { id: number; anchor: Point; cursor: Point }
+  private bounds?: { left: number; right: number; top: number; bottom: number }
 
-    this.$selectArea = $(toEl(this.c('<div class="select-area"></div>')))
-    this.selectArea = this.$selectArea.get(0) as HTMLDivElement
-
-    this.bindEvent()
+  constructor(container: HTMLElement, options: { theme?: string } = {}) {
+    super(container, 'luna-drag-selector', { theme: options.theme ?? 'light' })
+    this.area = container.ownerDocument.createElement('div')
+    this.area.className = this.c('select-area')
+    container.addEventListener('pointerdown', this.start)
   }
-  /** Check whether an element is selected. */
-  isSelected(el: HTMLElement): boolean {
-    const { left, top, right, bottom } = this
-    const offset: any = $(el).offset()
-    offset.right = offset.left + offset.width
-    offset.bottom = offset.top + offset.height
 
-    return (
-      offset.left < right &&
-      offset.right > left &&
-      offset.top < bottom &&
-      offset.bottom > top
-    )
+  private contentOrigin(): Point {
+    const host = this.container
+    const rect = host.getBoundingClientRect()
+    return { x: rect.left + host.clientLeft - host.scrollLeft, y: rect.top + host.clientTop - host.scrollTop }
   }
-  private onDragStart = (e: any) => {
-    const { $container } = this
-    e = e.origEvent
-    this.startX = eventPage('x', e)
-    this.startY = eventPage('y', e)
 
-    $container.append(this.selectArea)
-    const offset = $container.offset()
-    this.updateSelectArea(
-      this.startX - offset.left,
-      this.startY - offset.top,
-      0,
-      0
-    )
-    this.emit('select')
-
-    $document.on(pointerEvent('move'), this.onDragMove)
-    $document.on(pointerEvent('up'), this.onDragEnd)
-  }
-  private onDragMove = (e: any) => {
-    e = e.origEvent
-
-    const offset = this.$container.offset()
-    let left = 0
-    let top = 0
-
-    const deltaX = eventPage('x', e) - this.startX
-    const deltaY = eventPage('y', e) - this.startY
-
-    if (deltaX > 0) {
-      left = this.startX - offset.left
-    } else {
-      left = this.startX - offset.left + deltaX
+  private start = (event: PointerEvent) => {
+    if (event.button !== 0 || this.gesture) return
+    const { x, y } = this.contentOrigin()
+    this.gesture = {
+      id: event.pointerId,
+      anchor: { x: event.clientX - x, y: event.clientY - y },
+      cursor: { x: event.clientX, y: event.clientY },
     }
-    if (deltaY > 0) {
-      top = this.startY - offset.top
-    } else {
-      top = this.startY - offset.top + deltaY
-    }
+    this.container.append(this.area)
+    const doc = this.container.ownerDocument
+    doc.addEventListener('pointermove', this.move)
+    doc.addEventListener('pointerup', this.end)
+    doc.addEventListener('pointercancel', this.cancelPointer)
+    doc.defaultView?.addEventListener('blur', this.cancel)
+    doc.addEventListener('scroll', this.paint, true)
+    this.paint()
+  }
 
-    this.updateSelectArea(left, top, Math.abs(deltaX), Math.abs(deltaY))
-    this.emit('select')
+  private move = (event: PointerEvent) => {
+    if (!this.gesture || event.pointerId !== this.gesture.id) return
+    this.gesture.cursor = { x: event.clientX, y: event.clientY }
+    this.paint()
   }
-  private onDragEnd = () => {
-    this.$selectArea.remove()
-    this.emit('change')
-    this.updateSelectArea(0, 0, 0, 0)
-    $document.off(pointerEvent('move'), this.onDragMove)
-    $document.off(pointerEvent('up'), this.onDragEnd)
-  }
-  private updateSelectArea(
-    left: number,
-    top: number,
-    width: number,
-    height: number
-  ) {
-    const { container } = this
-    const offset = this.$container.offset()
-    this.$selectArea.css({
-      left: left + container.scrollLeft,
-      top: top + container.scrollTop,
-      width,
-      height,
+
+  private paint = () => {
+    if (!this.gesture) return
+    const { anchor, cursor } = this.gesture
+    const origin = this.contentOrigin()
+    const x = cursor.x - origin.x
+    const y = cursor.y - origin.y
+    const left = Math.min(anchor.x, x)
+    const top = Math.min(anchor.y, y)
+    Object.assign(this.area.style, {
+      left: left + 'px', top: top + 'px',
+      width: Math.abs(anchor.x - x) + 'px', height: Math.abs(anchor.y - y) + 'px',
     })
-    this.left = left + offset.left
-    this.top = top + offset.top
-    this.bottom = top + height + offset.top
-    this.right = left + width + offset.left
+    this.bounds = {
+      left: origin.x + left, right: origin.x + Math.max(anchor.x, x),
+      top: origin.y + top, bottom: origin.y + Math.max(anchor.y, y),
+    }
+    this.emit('select')
   }
-  private bindEvent() {
-    this.$container.on(pointerEvent('down'), this.onDragStart)
+
+  isSelected(element: HTMLElement) {
+    if (!this.bounds) return false
+    const item = element.getBoundingClientRect()
+    const box = this.bounds
+    return item.right > box.left && item.left < box.right && item.bottom > box.top && item.top < box.bottom
   }
+
+  private end = (event: PointerEvent) => {
+    if (!this.gesture || this.gesture.id !== event.pointerId) return
+    if (event.clientX !== this.gesture.cursor.x || event.clientY !== this.gesture.cursor.y) this.move(event)
+    this.area.remove()
+    try { this.emit('change') } finally { this.cancel() }
+  }
+
+  private cancelPointer = (event: PointerEvent) => {
+    if (event.pointerId === this.gesture?.id) this.cancel()
+  }
+
+  private cancel = () => {
+    this.gesture = undefined
+    this.bounds = undefined
+    this.area.remove()
+    const doc = this.container.ownerDocument
+    doc.removeEventListener('pointermove', this.move)
+    doc.removeEventListener('pointerup', this.end)
+    doc.removeEventListener('pointercancel', this.cancelPointer)
+    doc.defaultView?.removeEventListener('blur', this.cancel)
+    doc.removeEventListener('scroll', this.paint, true)
+  }
+
+  destroy() {
+    this.container.removeEventListener('pointerdown', this.start)
+    this.cancel()
+    super.destroy()
+  }
+
+  static Widget = Widget
+  static default = DragSelector
 }
 
-if (typeof module !== 'undefined') {
-  exportCjs(module, DragSelector)
-}
+// Both published module formats support the constructor as the CommonJS value.
+export { DragSelector as 'module.exports' }
+if (typeof module !== 'undefined' && typeof exports !== 'undefined') module.exports = DragSelector
