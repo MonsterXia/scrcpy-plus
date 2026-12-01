@@ -28,11 +28,18 @@ export default class Tracker extends Emitter {
     if (this.ended) {
       return
     }
-    this.command.send('list targets')
-    const data = await this.command.connection.readValue()
-    const targets = readTargets(data.toString())
-    this.update(targets)
-    setTimeout(() => this.read(), 1000)
+    try {
+      await this.command.send('list targets')
+      const data = await this.command.connection.readValue()
+      if (this.ended) return
+      this.update(readTargets(data.toString()))
+      setTimeout(() => this.read(), 1000)
+    } catch (error) {
+      if (!this.ended) {
+        this.end()
+        this.emit('error', error)
+      }
+    }
   }
   private update(newList: string[]) {
     for (let i = 0, len = newList.length; i < len; i++) {

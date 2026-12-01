@@ -7,6 +7,6 @@ export default abstract class Command<T> {
   }
   abstract execute(...args: any[]): Promise<T>
   send(command: string) {
-    this.connection.send(Buffer.from(command))
+    return this.connection.send(Buffer.from(command))
   }
 }

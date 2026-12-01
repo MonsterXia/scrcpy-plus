@@ -1,6 +1,6 @@
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
 import { toHierarchyXml } from './layoutXml'
-import { Client } from 'hdckit'
+import type { DeviceClient } from './serverPort'
 import { ipcMain } from 'electron'
 import {
   IpcGetDisplaySize,
@@ -15,7 +15,7 @@ import { NativeVideo } from './nativeVideo'
 import { ControlRecovery } from './controlRecovery'
 import { runFiniteShell } from './finiteShell'
 
-let client: Client
+let client: DeviceClient
 
 const initializingDrivers = new Map<string, Promise<CaptureUiDriver>>()
 
@@ -33,12 +33,14 @@ export function prepareTarget(connectKey: string, scale: number, valid: () => bo
 }
 
 async function getUiDriver(connectKey: string, background = false): Promise<CaptureUiDriver> {
-  let uiDriver = getTargetStore(connectKey, 'uiDriver')
+  const options = nativeOptions(connectKey)
+  const route = options.port + ':' + connectKey
+  let uiDriver = getTargetStore(connectKey, 'uiDriver', options.port)
   if (uiDriver) {
     if (!background) await uiDriver.nativeVideo?.recoverOrphans(true)
     return uiDriver
   }
-  const pending = initializingDrivers.get(connectKey)
+  const pending = initializingDrivers.get(route)
   if (pending) {
     const driver = await pending
     if (!background) await driver.nativeVideo?.recoverOrphans(true)
@@ -52,19 +54,19 @@ async function getUiDriver(connectKey: string, background = false): Promise<Capt
       '1.1.0',
     )
     uiDriver.controlRecovery = new ControlRecovery(command => runFiniteShell(connectKey, command, {
-      host: client.options.host, port: client.options.port, timeoutMs: 5000,
+      host: options.host, port: options.port, timeoutMs: 5000,
     }))
-    uiDriver.nativeVideo = new NativeVideo(nativeOptions(connectKey))
+    uiDriver.nativeVideo = new NativeVideo(options)
     await uiDriver.initializeControl(background)
-    setTargetStore(connectKey, 'uiDriver', uiDriver)
+    setTargetStore(connectKey, 'uiDriver', uiDriver, options.port)
     return uiDriver
   })()
-  initializingDrivers.set(connectKey, initializing)
+  initializingDrivers.set(route, initializing)
   try {
     return await initializing
   } finally {
-    if (initializingDrivers.get(connectKey) === initializing) {
-      initializingDrivers.delete(connectKey)
+    if (initializingDrivers.get(route) === initializing) {
+      initializingDrivers.delete(route)
     }
   }
 }
@@ -86,7 +88,7 @@ export function inputSystemKey(key: string, code: number) {
   return gateCaptureInput(key, undefined, () => sendScreencastSystemKey(key, code, client.options))
 }
 
-export function init(c: Client) {
+export function init(c: DeviceClient) {
   client = c
 
   handleEvent('dumpWindowHierarchy', dumpWindowHierarchy)

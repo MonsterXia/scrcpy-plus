@@ -6,7 +6,7 @@ const vm = require('node:vm')
 
 // Exercise the registered production handler; only HDC/Electron side effects
 // are replaced. No device, submodule checkout or Electron runtime is required.
-async function loadTargets(client) {
+async function loadTargets(client, detectServerPort = async () => undefined) {
   const handlers = new Map()
   const logs = []
   const logger = Object.fromEntries(['info', 'warn', 'error', 'debug'].map((level) =>
@@ -18,8 +18,11 @@ async function loadTargets(client) {
   vm.runInNewContext(code, {
     module, exports: module.exports, setTimeout,
     require(id) {
-      if (id === 'hdckit') return { createClient: () => ({
-        trackTargets: async () => ({ on() {} }), ...client,
+      if (id === './hdc/serverPort') return { detectServerPort }
+      if (id === 'node:process') return { env: {} }
+      if (id === 'hdckit') return { createClient: options => ({
+        options,
+        trackTargets: async () => ({ on() {}, end() {} }), ...client,
       }) }
       if (id === 'electron') return { app: { on() {} } }
       if (id === 'share/main/lib/util') return {
@@ -164,4 +167,30 @@ test('disconnect and reconnect do not retain a failed target or stale parameters
   assert.deepEqual(await getTargets(), [])
   entries.device = parameters('PSN-AL00 7.0.0.110(SP7)')
   assert.equal((await getTargets())[0].ohosVersion, '7.0.0.110')
+})
+
+test('startup and refresh follow a running HDC server when its port changes', async () => {
+  let port = 55578
+  const ports = []
+  const client = {
+    async listTargets() { ports.push(this.options.port); return [] },
+  }
+  const { getTargets } = await loadTargets(client, async () => port)
+  await getTargets()
+  port = 45670
+  await getTargets()
+  port = undefined
+  await getTargets()
+  assert.deepEqual(ports, [55578, 45670, 8710])
+})
+
+test('recognizes local HDC daemon arguments and rejects client or remote addresses', () => {
+  const { load } = require('./helpers/overview-fixture.cjs')
+  const { parseServerPort } = load('src/main/lib/hdc/serverPort.ts')
+  for (const address of ['::ffff:127.0.0.1:55578', '127.0.0.1:55578', '"localhost:55578"', '55578']) {
+    assert.equal(parseServerPort('hdc -m -s ' + address), 55578)
+  }
+  for (const args of ['-s 8710 list targets', '-m', '-m -s 192.0.2.1:55578', '-m -s 70000', '-m -s 0']) {
+    assert.equal(parseServerPort('hdc ' + args), undefined)
+  }
 })
