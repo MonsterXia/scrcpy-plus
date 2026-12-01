@@ -27,8 +27,8 @@
 | --- | --- |
 | 已合入 #153，设备发现 | `hdc/Tracker`、`hdc/command/targets.ListTargetsCommand`、`hdc/targetList` 以及 `hdc/util.readTargets`。根 Client 调用关系保留；兼容 `dist/hdc/{Tracker,util,command/targets}`。真机拔插与桌面切换 HDC 服务仍待实测。 |
 | 已合入 #172，握手与连接 | `hdc/{ChannelHandShake,Connection,Command}`。主机通道 4 字节大端长度，问候以 OHOS HDC 开头，已有 16/44 字节样例，响应 12 字节 banner 加 32 字节设备键。保留 `connect/end/write/send/readBytes/readValue/readAll` 及公开 `socket/options`，覆盖分帧、并帧、0 长、EOF、reset 和半关闭。`readAll` 收集到 EOF；旧路径遇到中途 EOF 可能保留已读帧，有限 shell 有独立错误契约。ECONNREFUSED 时本连接仅尝试一次启动配置的 bin，再连原端点。用 finite-shell、shell-timeout 及发现套件复核。 |
-| 第三批候选，客户端门面、端点与服务生命周期 | `index`、`Hdc`、`types`、`hdc/Client`、通过 `hdc/util` 转导出的 `serverPid.getLastPid`，以及 `hdc/command/targets.TrackTargetsCommand` 与 `Tracker.start`（保留 `247b793` 的等待写入顺序）。`Hdc.createClient({host,port,bin})` 默认回环/8710/hdc，兼容环境端口。`new Client()` 的旧默认端口为 5037。保留 `ClientOptions`、`Parameters` 深路径、只读 options、同步验证非空键的 `getTarget`、每次新建的 `connection`、全局端口清单及 `kill` 的 PID 文件语义。桌面仅按退出设置和当前端口决定是否停服。以隔离进程验证服务启动/失败，另测 DevEco 既有服务与端点切换。 |
-| 目标与 shell | `hdc/Target` 的 `client/connectKey/transport/shell/getParameters`、`hdc/command/{ShellCommand,GetParametersCommand}`。首次就绪探测发送 `shell echo ready\n`，同一 Target 合并在途探测，遇 E000004 轮询，就绪后命令各建目标连接。交互终端直接消费 socket，普通 shell 返回连接，库的参数接口解析 `key = value`。应用的 `finiteShell.ts` 实现独立的端点、限时和取消，`parameters.ts` 会拒绝设备错误文本。并发测两台设备、断连恢复及无应答期限。 |
+| 已合入 #177，客户端门面、端点与服务生命周期 | `index`、`Hdc`、`types`、`hdc/Client`、通过 `hdc/util` 转导出的 `serverPid.getLastPid`，以及 `hdc/command/targets.TrackTargetsCommand` 与 `Tracker.start`（保留 `247b793` 的等待写入顺序）。`Hdc.createClient({host,port,bin})` 默认回环/8710/hdc，兼容环境端口。`new Client()` 的旧默认端口为 5037。保留 `ClientOptions`、`Parameters` 深路径、只读 options、同步验证非空键的 `getTarget`、每次新建的 `connection`、全局端口清单及 `kill` 的 PID 文件语义。桌面仅按退出设置和当前端口决定是否停服。以隔离进程验证服务启动/失败，另测 DevEco 既有服务与端点切换。 |
+| 第四批候选，目标与 shell | `hdc/Target` 的 `client/connectKey/transport/shell/getParameters`、`hdc/command/{ShellCommand,GetParametersCommand}`。首次就绪探测发送 `shell echo ready\n`，同一 Target 合并在途探测，遇 E000004 轮询，就绪后命令各建目标连接。交互终端直接消费 socket，普通 shell 返回连接，库的参数接口解析 `key = value`。应用的 `finiteShell.ts` 实现独立的端点、限时和取消，`parameters.ts` 会拒绝设备错误文本。并发测两台设备、断连恢复及无应答期限。 |
 | 端口命令 | `hdc/command/{forward,reverse}`、`hdc/util.readPorts` 和 Client/Target 转发方法。两种列表读 `fport ls`，按方向解释端点，再按键过滤，形状为 `{target,local,remote}`。建立为 `forward(local,remote)/reverse(remote,local)`；两种移除均发 `fport rm`。创建检查含 `OK`，移除检查含 `success`，失败传回应答。保留 `IForward` 深路径。桌面应用层先前的 MIT 端口适配仍依赖此层，自动化适配另走 host。 |
 | 文件与安装 | `hdc/ExecCommand`、`hdc/command/{file,install}`、Target 的 `sendFile/recvFile/install/uninstall`。execa 传 argv，使用所选 bin、`-s host:port` 和 `-t key`；文件本地路径绝对化，输出须含 `finish`。安装含 `-r` 并校验成功文本，大写 HAP 先暂存小写副本，两种结局均清理。覆盖 `ef00a63` 的覆盖安装和 `247b793` 的端点选择，另测拒绝和并发暂存。 |
 | 连续 HiLog | `hdc/Hilog`、`hdc/command/HilogCommand` 和 `Target.openHilog({clear})`。可先清日志，命令返回 reader；流按记录起始切分，跨帧缓存尾记录，发 `entry`（date、pid、tid、level、type、domain、tag、message），`end` 关闭连接。桌面另做 PID 补全、暂停与退订，CLI 有限日志使用独立进程。覆盖 EOF、取消在途读取及监听释放。 |
@@ -90,4 +90,16 @@ Windows x64 基线上的根入口、设备键、PID 三项契约通过。候选�
 
 ```sh
 node --test --test-concurrency=1 --test-reporter=spec test/hdckit-client.test.cjs test/hdckit-channel.test.cjs test/hdckit-discovery.test.cjs test/network-targets.test.cjs test/target-refresh.test.cjs test/target-parameters.test.cjs test/vendor.test.cjs
+```
+
+## 2026-12-02 目标就绪、shell 与参数
+
+客户端入口 [#177](https://github.com/MonsterXia/scrcpy-plus/pull/177) 合入 `7ffdc275`。本批按调用方、两版 TCP 行为与公开声明实现 Target 的构造、transport、shell、getParameters 和两个同名深路径命令。每台 Target 独立缓存就绪状态，只合并进行中的单次探测；每次业务命令使用自己的目标连接。含 E000004 时每秒重试，收到未就绪回复且用时达到十秒才超时。正常但迟到的回复仍可恢复；一次不返回的探测保留原行为。有限桌面操作使用应用层 finiteShell 的独立截止时间。
+
+shell、探测及参数命令在写入完成后交还连接或开始读取，写失败会结束通道并将错误返回调用方。参数沿用普通对象、重复键覆盖和跨行键语义。桌面参数适配器仍先检查错误文本。后续端口、日志、安装、文件和 UiDriver 的 Target 方法继续保留原来源。Licia 的 waitUntil 已无直接导入；其余 12 个深路径由其他边界使用。
+
+Windows x64 三项基线契约通过，参数解析在初始归档与候选上比较 2744 份输入，结果一致。下列六套共 88/88；包括虚拟时钟、独立设备、并发、写失败、真实回环延迟、超时与桌面恢复。生成包、主进程构建与严格声明消费通过。独立审查发现 noCheck 声明推断将 shell 返回值拓宽至 any，已显式声明两级 Promise<Connection> 并逐级检查 IsAny。本次主进程 SHA-256 为 `7f0152b6227ef32cb1db044cee0d2a842750b4207cac11ecdded438efed2f095`。回退本批并重建即可恢复旧实现。交互实窗、真实设备断连与安装版待验。
+
+```sh
+node --test --test-concurrency=1 --test-reporter=spec test/hdckit-target-shell.test.cjs test/shell-timeout.test.cjs test/finite-shell.test.cjs test/target-parameters.test.cjs test/target-deadline.test.cjs test/target-refresh.test.cjs
 ```

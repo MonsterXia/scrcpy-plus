@@ -1,19 +1,17 @@
+// SPDX-License-Identifier: MIT
+import type { Parameters } from '../../types'
 import Command from '../Command'
-import { Parameters } from '../../types'
-
-const RE_KEYVAL = /^\s*([\s\S]*?) = ([\s\S]*?)\r?$/gm
+import { openShell } from './ShellCommand'
 
 export default class GetParametersCommand extends Command<Parameters> {
-  async execute() {
-    this.send('shell param get')
-    return this.connection.readAll().then((data) => {
-      const value = data.toString()
-      const params: Parameters = {}
-      let match
-      while ((match = RE_KEYVAL.exec(value))) {
-        params[match[1]] = match[2]
-      }
-      return params
-    })
+  async execute(): Promise<Parameters> {
+    const channel = await openShell(this, 'param get')
+    const response = (await channel.readAll()).toString('utf8')
+    const values: Parameters = {}
+    // The library accepts a multiline key before the first literal " = ".
+    for (const [, key, value] of response.matchAll(/^\s*([\s\S]*?) = (.*)$/gm)) {
+      values[key] = value
+    }
+    return values
   }
 }

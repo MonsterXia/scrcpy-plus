@@ -9,6 +9,8 @@ import { getTargetParameters } from '../../src/main/lib/hdc/parameters'
 import Connection from 'hdckit/dist/hdc/Connection'
 import Command from 'hdckit/dist/hdc/Command'
 import ChannelHandShake from 'hdckit/dist/hdc/ChannelHandShake'
+import ShellCommand from 'hdckit/dist/hdc/command/ShellCommand'
+import GetParametersCommand from 'hdckit/dist/hdc/command/GetParametersCommand'
 
 // Type-check against the generated declarations after build:vendor.
 declare const list: ListTargetsCommand, watch: TrackTargetsCommand
@@ -30,6 +32,10 @@ trackers[0].then(tracker => {
 })
 
 declare const channel: Connection, command: Command<string>
+const rawShell: Promise<Connection> = new ShellCommand(channel).execute('echo sample')
+const typedShellCommand: IsAny<Awaited<ReturnType<ShellCommand['execute']>>> = false
+const typedTargetShell: IsAny<Awaited<ReturnType<typeof target.shell>>> = false
+const deviceParams: Promise<Parameters> = new GetParametersCommand(channel).execute()
 const connected: Promise<Connection> = channel.connect('usb')
 const bytes: Promise<Buffer>[] = [channel.readBytes(12), channel.readValue(), channel.readAll()]
 const sent: Promise<void> = command.send('list targets')
