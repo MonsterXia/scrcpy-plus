@@ -55,6 +55,8 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 
 ## IPC 边界
 
+原生右键菜单由 `src/share/main/lib/contextMenu.ts` 接收 `showContextMenu`。普通窗口就地弹出菜单，镜像视图使用当前宿主和视图偏移。选中项的 `clickContextMenu` 只发给原发起页面。调用点、分发范围和 Windows 验收见[桌面菜单 IPC 记录](../../../../docs/maintenance/desktop-context-menu-migration.md)。
+
 本地 Electron 进程管理器只从所属工具窗口主文档接受终止和检查操作。确认时可传进程创建时间，主进程按当前 Electron 指标再次核对；外部采样只供显示与汇总。详见[本机进程管理器](../../../../docs/maintenance/shared-process-migration.md)。
 
 应用日志使用 `src/share/main/window/terminal.ts` 捕获标准流，并通过 `getLogs`、`clearLogs` 和 `addLog` 读取历史、清空及追加。日志页面为自己的读取或清空附上请求编号，主进程通过 `terminalLogBoundary` 将顺序标记送回该窗口。快照与标记均到达后，页面合并后续日志。详情见[应用日志终端](../../../../docs/maintenance/shared-log-terminal-migration.md)。
@@ -264,7 +266,7 @@ Android 和 USB iOS 共用的 `native-mirror` 窗口显式启用 Electron 的 `w
 
 USB iOS 以 `ios:<UDID>` 标识。`ios-usbmux.connectIos` 每次用 UDID 查找当前 USB DeviceID，返回暂停且保留尾随数据的 socket。`ios-wda.WdaClient` 用独立 USB socket 发送有界 HTTP 请求，不重试写入；`ios.IosMirror` 管理专用 WDA session、PNG 预览与逻辑点输入；`ios-video.IosVideo` 管理自有 capture ID 和 scrcpy H.264 数据流，不停止全局广播。
 
-USB iOS 设备助手的 `inspect` 和工作区的应用、媒体、共享文稿读取使用 `native/ios-device/usb_services.py` 的已配对 USB 会话；WDA 状态探测复用该模块的端口连接。`native/ios-device/device.py` 默认通过 lockdown 挂载开发者镜像。若设备要求 RSD（如 iOS 27），助手复用启动 Runner 的 USB 用户态隧道完成挂载，再进入启动阶段。
+USB iOS 设备助手的 `inspect` 和工作区的应用、媒体、共享文稿读取使用 `native/ios-device/usb_services.py` 的已配对 USB 会话。WDA 状态探测复用该模块的端口连接。需要启动 Runner 时，该模块可通过 `LookupImage` 确认 iOS 17–26 的已挂载个性化 DDI。其余情况由 `native/ios-device/device.py` 调用原挂载后端。若设备要求 RSD（如 iOS 27），助手复用启动 Runner 的 USB 用户态隧道完成挂载，再进入启动阶段。
 
 `NativeMirrors` 新建 USB iOS 会话默认请求视频；首张 PNG 建立几何后通过共享输入队列开启 ReplayKit。同一窗口重连保留用户模式选择，默认视频失败仅在后端确认清理完成且恢复 PNG 后保留截图回退。
 

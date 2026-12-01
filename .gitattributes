@@ -10,3 +10,6 @@ vendor/ios-wda/*.patch whitespace=-blank-at-eol
 build/ScrcpyPlus.icon/icon.json text eol=lf
 build/ScrcpyPlus.icon/Assets/*.svg text eol=lf
 build/app-icons/*.svg text eol=lf
+
+# The CI classifier also runs under Git Bash in the Windows test suite.
+script/check-ci-docs.sh text eol=lf
