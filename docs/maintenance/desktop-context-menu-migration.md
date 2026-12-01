@@ -75,10 +75,12 @@ npm ci --no-audit --no-fund
 npm run build:main
 npm run build:preload
 npm run build:renderer
-node --test --test-name-pattern='^(?!a closed merge host)' test/shared-context-menu.test.cjs
+node --test --test-skip-pattern='a closed merge host' test/shared-context-menu.test.cjs
 node node_modules/electron/install.js
 node script/check-window-context-menu.mjs en-US
 ```
+
+上述四项测试、英文日志窗口与 45 个基线文件已在独立的 `87e36e54` 检出复验。归档的候选产物对应 `1a64eb2` 的生产源码。要重现归档，可在另一份干净检出切到该提交，执行 `git restore --source=e7d1607 --worktree -- script/audit-desktop-inputs.mjs`，再运行 `npm ci` 和审计脚本。后续主干构建按其实际输入重新计哈希，包括 [#159](https://github.com/MonsterXia/scrcpy-plus/pull/159) 合入的 HiLog 会话实现和 Echo 来源声明；该批验收见[Echo 迁移记录](echo-migration.md)。
 
 ## Windows 窗口行为
 
