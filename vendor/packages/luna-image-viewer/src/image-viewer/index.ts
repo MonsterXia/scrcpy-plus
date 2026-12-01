@@ -178,3 +178,8 @@ export default class ImageViewer extends Component<IOptions> {
     super.destroy()
   }
 }
+
+// The generated CommonJS main can be constructed directly as well as via .default.
+if (typeof module !== 'undefined' && module.exports?.default === ImageViewer) {
+  module.exports = Object.assign(ImageViewer, { default: ImageViewer })
+}
