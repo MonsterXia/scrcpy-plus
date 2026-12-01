@@ -63,6 +63,7 @@ class UsbServiceTests(unittest.IsolatedAsyncioTestCase):
         self.session_ssl = True
         self.usb_device_id = 17
         self.refusal = 0
+        self.refuse_image_port = False
         self.wda_listening = True
         self.ids = []
         self.failures = []
@@ -115,6 +116,8 @@ class UsbServiceTests(unittest.IsolatedAsyncioTestCase):
                 self.ids.append(request['DeviceID'])
                 reply = {'MessageType': 'Result', 'Number': self.refusal}
                 if socket.ntohs(request['PortNumber']) == 8100 and not self.wda_listening:
+                    reply['Number'] = 3
+                if socket.ntohs(request['PortNumber']) == 12347 and self.refuse_image_port:
                     reply['Number'] = 3
             raw = plistlib.dumps(reply, fmt=plistlib.FMT_BINARY)
             writer.write(usb.MUX.pack(16 + len(raw), 1, 8, 1) + raw)
@@ -182,7 +185,11 @@ class UsbServiceTests(unittest.IsolatedAsyncioTestCase):
                     else:
                         self.assertEqual(request, {'Command': 'LookupImage', 'ImageType': 'Personalized'})
                         self.image_lookups.append(request)
-                        await service.send(self.image_reply)
+                        if isinstance(self.image_reply, bytes):
+                            writer.write(usb.LENGTH.pack(len(self.image_reply)) + self.image_reply)
+                            await writer.drain()
+                        else:
+                            await service.send(self.image_reply)
                 else:
                     self.assertEqual(port, 12345)
                     self.assertEqual(request['Command'], 'Lookup')
@@ -284,6 +291,26 @@ class UsbServiceTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(reply=reply):
                 self.assertFalse(await usb.has_mounted_personalized_image(self.udid))
         self.assertFalse(self.image_lookups)
+
+    async def test_ddi_port_refusal_and_malformed_lookup_use_full_backend(self):
+        self.version_reply = {'Value': '26.4'}
+        self.refuse_image_port = True
+        self.assertFalse(await usb.has_mounted_personalized_image(self.udid))
+        self.assertFalse(self.image_lookups)
+        self.refuse_image_port = False
+        for reply in [[], b'not a plist', b'<?xml version="1.0"?><plist><dict>']:
+            with self.subTest(reply=reply):
+                self.image_reply = reply
+                self.assertFalse(await usb.has_mounted_personalized_image(self.udid))
+
+    async def test_ddi_query_preserves_lock_and_trust_errors(self):
+        for error, code in [('PasswordProtected', 'device-locked'), ('InvalidHostID', 'trust-computer')]:
+            for command in ['GetValue', 'LookupImage']:
+                with self.subTest(command=command, error=error):
+                    self.version_reply = {'Error': error} if command == 'GetValue' else {'Value': '26.4'}
+                    self.image_reply = {'Error': error}
+                    with self.assertRaisesRegex(usb.DeviceServiceError, code):
+                        await usb.has_mounted_personalized_image(self.udid)
 
     async def test_session_requires_tls(self):
         self.session_ssl = False

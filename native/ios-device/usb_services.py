@@ -10,6 +10,7 @@ import struct
 import sys
 import tempfile
 from contextlib import asynccontextmanager
+from xml.parsers.expat import ExpatError
 
 MUX = struct.Struct('<4I')
 LENGTH = struct.Struct('>I')
@@ -201,18 +202,34 @@ async def paired_service(udid, name):
         yield service
 
 
+async def _ddi_query(service, request):
+    try:
+        reply = await service.request(request)
+    except (ValueError, plistlib.InvalidFileException, ExpatError):
+        # The optional command did not produce a usable plist.
+        return {}
+    return lockdown_reply(reply)
+
+
 async def has_mounted_personalized_image(udid):
     """Confirm an existing lockdown DDI before invoking the full image backend."""
     async with paired_device(udid) as device:
-        version = await device.lockdown.request({
-            'Label': 'scrcpy-plus', 'Request': 'GetValue', 'Key': 'ProductVersion'})
-        value = version.get('Value')
-        match = re.fullmatch(r'([0-9]{1,2})(?:\.[0-9]+)*', value) if isinstance(value, str) else None
-        # Older devices use Developer images. From iOS 27 the mount may require cryptexd over RSD.
-        if 'Error' in version or not match or not 17 <= int(match[1]) < 27:
+        try:
+            version = await _ddi_query(device.lockdown, {
+                'Label': 'scrcpy-plus', 'Request': 'GetValue', 'Key': 'ProductVersion'})
+            value = version.get('Value')
+            match = re.fullmatch(r'([0-9]{1,2})(?:\.[0-9]+)*', value) if isinstance(value, str) else None
+            # Older devices use Developer images. From iOS 27 the mount may require cryptexd over RSD.
+            if 'Error' in version or not match or not 17 <= int(match[1]) < 27:
+                return False
+            async with device.service('com.apple.mobile.mobile_image_mounter') as service:
+                reply = await _ddi_query(service, {'Command': 'LookupImage', 'ImageType': 'Personalized'})
+        except UsbPortRefused:
             return False
-        async with device.service('com.apple.mobile.mobile_image_mounter') as service:
-            reply = await service.request({'Command': 'LookupImage', 'ImageType': 'Personalized'})
+        except DeviceServiceError as error:
+            if str(error) != 'device-error':
+                raise
+            return False
     if ('Error' in reply or reply.get('Status', 'Complete') != 'Complete'
             or reply.get('ImageType', 'Personalized') != 'Personalized'
             or reply.get('ImagePresent', True) is not True):
