@@ -725,3 +725,35 @@ test('failed cleanup can be confirmed, rechecked after repair failure, then reco
  assert.equal(f.windows.length,1)
  await f.nativeMirrors.dispose()
 })
+
+test('late authorization prepares the bound Runner before retrying retained cleanup', async () => {
+ const f=fixture({
+   offerStalledIos:async()=>!timedOut,
+   iosSetup:async(_udid,action,_signal,options)=>{
+     if(action.action==='release'){
+       timedOut=true
+       return {phase:'error',error:'start-timeout',resumeWithScreenshots:true}
+     }
+     assert.equal(action.action,'prepare')
+     assert.equal(options.useDeviceBinding,true)
+     replacementOnline=true
+     return {phase:'ready'}
+   },
+ })
+ let timedOut=false,replacementOnline=false
+ const phone=usbIphone('01234567')
+ await f.nativeMirrors.start(phone)
+ const win=f.windows[0]
+ await f.invoke('nativeMirrorOpen',win)
+ const old=f.backends[0]
+ old.closingSession=()=>({runnerId:'old-runner',sessionId:'old-session'})
+ old.close=async()=>{if(!replacementOnline)throw Error('service unavailable')}
+ old.state('disconnected')
+ await assert.rejects(f.invoke('nativeMirrorOpen',win))
+ assert.equal((await f.invoke('iosSetup',win,{action:'release',token:'offer'})).error,'start-timeout')
+ assert.equal((await f.invoke('iosSetup',win,{action:'prepare'})).phase,'ready')
+ await f.invoke('nativeMirrorOpen',win)
+ assert.equal(f.nativeMirrors.list()[0].state,'running')
+ assert.equal(f.nativeMirrors.list()[0].videoMode,'screenshot')
+ await f.nativeMirrors.dispose()
+})

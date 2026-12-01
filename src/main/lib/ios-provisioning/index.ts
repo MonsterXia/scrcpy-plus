@@ -63,7 +63,7 @@ async function getManager() {
   })().finally(() => { loading = undefined })
   return loading
 }
-export async function iosSetup(udid: string, value: IosSetupAction, signal?: AbortSignal): Promise<IosSetupState> {
+export async function iosSetup(udid: string, value: IosSetupAction, signal?: AbortSignal, options?: { useDeviceBinding: true }): Promise<IosSetupState> {
   signal?.throwIfAborted()
   if (!value || typeof value !== 'object' || !['status','prepare','release','cancel','logout','reauthorize','login','team','code','sms','devices','resend'].includes(value.action)) throw Error('protocol')
   if (value.action === 'release' && (typeof value.token !== 'string' || !/^[0-9a-f-]{36}$/.test(value.token))) throw Error('protocol')
@@ -81,7 +81,7 @@ export async function iosSetup(udid: string, value: IosSetupAction, signal?: Abo
       signal?.throwIfAborted()
       const teams=m.status(udid).teams || []
       if (teams.length===1) await m.selectTeam(udid,teams[0].id,signal)
-    } else if (value.action === 'prepare') await m.prepare(udid,true,signal)
+    } else if (value.action === 'prepare') await m.prepare(udid,!options?.useDeviceBinding,signal)
     else if (value.action === 'release') await m.prepare(udid,true,signal,value.token)
     else if (value.action === 'team') await m.selectTeam(udid,value.teamId,signal)
     else if (value.action === 'logout') await m.logout(udid,signal)

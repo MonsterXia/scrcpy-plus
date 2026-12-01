@@ -400,7 +400,7 @@ class NativeMirrors {
             }
             // The previous restart may have stopped the old Runner but timed out waiting
             // for iPhone authorization. Bring the bound service online before checking cleanup.
-            prepared = await iosSetup(session.target.connectionId, action, call.signal)
+            prepared = await iosSetup(session.target.connectionId, action, call.signal, { useDeviceBinding: true })
             if (prepared.phase !== 'ready') return prepared
           }
           if (session.backend && !(release && stalled)) {
