@@ -10,6 +10,10 @@ for (const format of ['cjs', 'esm']) {
     global.document = dom.window.document
     const { default: Modal } = format === 'esm' ? await import('luna-modal') : { default: require('luna-modal') }
     const host = document.querySelector('main')
+    const fresh = new Modal(document.createElement('div'), { width: undefined, content: undefined })
+    assert.equal(fresh.getOption('width'), 500)
+    assert.equal(fresh.getOption('content'), '')
+    fresh.destroy()
     const link = document.createElement('a')
     const options = { title: '<b>text</b>', content: link, footer: '<i>HTML</i>', width: 320 }
     const modal = new Modal(host, options)

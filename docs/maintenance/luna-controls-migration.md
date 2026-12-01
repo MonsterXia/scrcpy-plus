@@ -30,6 +30,8 @@ npm run build:renderer
 
 回退工具栏 PR 并重建 vendor、renderer 即恢复原工具栏。此变更没有设备或用户数据迁移。此批本机实窗使用 Windows；macOS 原生实窗、物理设备按键、正式安装包与升级仍待对应批次验收。
 
+工具栏 [PR #167](https://github.com/MonsterXia/scrcpy-plus/pull/167) 已于 2026-12-02（香港时间）合入 `6aa443ce3f2aabbe857e250b589593237efa683f`。最终 head `7be32d1` 的[独立复审](https://github.com/MonsterXia/scrcpy-plus/pull/167#issuecomment-7316955933)与 [CI 实际单测](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46687179063/job/142784375537)均通过。
+
 ## 模态组件
 
 `luna-modal` 1.3.3 的 Luna 提交为 `cca7fef8d5e85f78f2bb8b1afc13b21630b662d5`，原基线同上，独立实现为 `6ded92a14fc7bffe869093075a09ee6401bf18a9`。基线后本包没有本地补丁。生产顺序是 renderer 的 `main.tsx` 等待 `initLanguage()`，在读取语言前订阅 `updateLanguage`，`applyLanguage` 更新 `LunaModal.i18n.locale`、HTML lang 和业务词典，最后加载对应页面。模块图在 app 块中确实包含 modal 命令式入口；React modal 在独立包和测试使用。现用业务确认框走应用公共 Dialog。
@@ -42,6 +44,8 @@ npm run build:renderer
 ### 嵌入字体字节对照
 
 在基线两个包的 `src/{modal,tab}/icon.css` 内分别读取 `@font-face` 的 data URL，Base64 解码后都是 1,072 字节，文件签名 `wOFF`，SHA-256 同为 `834f45ad9227a14795a260580f1c0ca2ca394c6c4dbf8fc552607ad23393526e`。原字体族分别叫 `luna-modal-icon`、`luna-tab-icon`。候选的两个局部包 CSS 均没有字体声明。`5282d0a` 同步点的 Tab 仍在生产样式中提供同一 WOFF；可用 `node script/check-luna-inputs.mjs` 检查各字体族的来源，再解码 renderer CSS 中的字体核对 SHA。全体 Luna 合并后的字节复验由总迁移记录跟踪。
+
+在工具栏合入点 `6aa443c` 接回 modal 候选时，Tab 已经随 [PR #168](https://github.com/MonsterXia/scrcpy-plus/pull/168) 合入。运行 `node script/check-luna-style-inputs.mjs` 构建生产 renderer 并逐个解码所有 CSS 字体后，`tabWoffOwners` 是空数组；在旧 Tab 的同步点同一检查可命中 `luna-tab-icon`。这次记录对应本 modal 候选检出，合入后的全体字节复核仍由协调批次完成。
 
 同步的 Licia 平台批次已替换 `detectOs`；`$`、`Emitter`、`I18n` 及尚未迁移的传递依赖仍是上游输入。包 LICENSE 会被现有 notices 生成器逐包收录。
 

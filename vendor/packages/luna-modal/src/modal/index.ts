@@ -78,7 +78,8 @@ export default class Modal extends ModalFrame {
   constructor(container: HTMLElement, options: IOptions = {}) {
     super(container, {
       theme: 'light', title: '', content: '', footer: '', showClose: true,
-      width: defaultWidth(container.ownerDocument.defaultView!.innerWidth), ...options,
+      width: defaultWidth(container.ownerDocument.defaultView!.innerWidth),
+      ...Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined)),
     })
     const doc = container.ownerDocument
     const section = (name: string) => {
