@@ -196,22 +196,22 @@ try {
       check(getComputedStyle(shell.firstChild).display === 'none', 'React controlled close')
       root.unmount()
       if (window.pathForm) {
-      const unmountForm = pathForm.mount(shell, locale, theme, title)
-      const browse = shell.querySelector('.luna-setting-control .button')
-      check(browse.textContent === (locale === 'zh-CN' ? '浏览' : 'Browse…'), 'SettingPath locale')
-      const pathInput = shell.querySelector('input')
-      check(getComputedStyle(pathInput).minWidth === '300px', 'production SettingPath stylesheet')
-      let paths = []
-      window.main = { async showOpenDialog(options) { check(options.properties[0] === 'openDirectory', 'picker options'); return { filePaths: paths } } }
-      browse.click()
-      await new Promise(resolve => setTimeout(resolve, 0))
-      check(pathInput.value === '', 'cancelled picker')
-      paths = ['C:/设备/选择']
-      browse.click()
-      const pathDeadline = performance.now() + 2000
-      while (pathInput.value !== paths[0] && performance.now() < pathDeadline) await new Promise(resolve => setTimeout(resolve, 10))
-      check(pathInput.value === paths[0], 'accepted picker')
-      unmountForm()
+        const unmountForm = pathForm.mount(shell, locale, theme, title)
+        const browse = shell.querySelector('.luna-setting-control .button')
+        check(browse.textContent === (locale === 'zh-CN' ? '浏览' : 'Browse…'), 'SettingPath locale')
+        const pathInput = shell.querySelector('input')
+        check(getComputedStyle(pathInput).minWidth === '300px', 'production SettingPath stylesheet')
+        let paths = []
+        window.main = { async showOpenDialog(options) { check(options.properties[0] === 'openDirectory', 'picker options'); return { filePaths: paths } } }
+        browse.click()
+        await new Promise(resolve => setTimeout(resolve, 0))
+        check(pathInput.value === '', 'cancelled picker')
+        paths = ['C:/设备/选择']
+        browse.click()
+        const pathDeadline = performance.now() + 2000
+        while (pathInput.value !== paths[0] && performance.now() < pathDeadline) await new Promise(resolve => setTimeout(resolve, 10))
+        check(pathInput.value === paths[0], 'accepted picker')
+        unmountForm()
       }
       key(document, 'p', 80, true)
       check(!document.querySelector('.luna-command-palette'), 'unmount')
