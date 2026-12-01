@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const { test } = require('node:test')
+const { JSDOM } = require('jsdom')
+
+test('the built notification keeps focus, stacks in call order and expires cards independently', async (t) => {
+  const { window } = new JSDOM('<button>Refresh</button><div id="host" class="portal"></div>')
+  t.after(() => window.close())
+  // The baseline reads these globals during module initialization.
+  global.window = window
+  global.document = window.document
+  window.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {} })
+  t.after(() => { delete global.window; delete global.document })
+  const dir = path.dirname(require.resolve('luna-notification/package.json'))
+  const Toast = require(path.join(dir, require(path.join(dir, 'package.json')).main))
+  assert.equal(Toast, Toast.default)
+  const host = document.querySelector('#host')
+  const refresh = document.querySelector('button')
+  refresh.focus()
+  const notifications = new Toast(host, { position: { x: 'center', y: 'top' } })
+  assert.equal(notifications.getOption('duration'), 2000)
+  assert.equal(host.style.alignItems, 'center')
+  assert.equal(host.style.justifyContent, 'flex-start')
+  notifications.notify('Devices refreshed', { icon: 'success', duration: 15 })
+  notifications.notify('设备 &lt;USB&gt; &amp; A', { duration: 500 })
+  const cards = [...host.querySelectorAll('.luna-notification-item')]
+  assert.equal(cards.length, 2)
+  assert.ok(cards[0].querySelector('.luna-notification-success .luna-notification-icon-check'))
+  assert.equal(cards[1].querySelector('.luna-notification-content').textContent, '设备 <USB> & A')
+  assert.equal(cards[1].querySelector('.luna-notification-icon-container'), null)
+  assert.equal(document.activeElement, refresh)
+  assert.equal(host.querySelector('button,input,a,[tabindex]'), null)
+  await new Promise(resolve => setTimeout(resolve, 50))
+  assert.deepEqual([...host.children], [cards[1]])
+  notifications.dismissAll()
+  notifications.notify('again', { icon: 'info', duration: 500 })
+  notifications.destroy()
+  assert.equal(host.childElementCount, 0)
+  assert.equal(host.className, 'portal')
+  assert.equal(document.activeElement, refresh)
+})
+
+test('the ESM entry owns its timeouts and releases the system theme listener', async (t) => {
+  const { default: Toast } = await import('luna-notification')
+  const { window } = new JSDOM('<div id="host" aria-live="off"><span>existing</span></div>')
+  t.after(() => window.close())
+  const host = window.document.querySelector('#host')
+  const media = Object.assign(new window.EventTarget(), { matches: true })
+  window.matchMedia = () => media
+  const timers = new Map()
+  let id = 0
+  window.setTimeout = (_, delay) => { timers.set(++id, delay); return id }
+  window.clearTimeout = timer => { timers.delete(timer) }
+  const notifications = new Toast(host, { theme: 'auto', inline: true, duration: 700 })
+  assert.ok(host.classList.contains('luna-notification-theme-dark'))
+  assert.equal(host.classList.contains('luna-notification-full'), false)
+  media.matches = false
+  media.dispatchEvent(new window.Event('change'))
+  assert.ok(host.classList.contains('luna-notification-theme-light'))
+  notifications.notify('permanent', { duration: 0, icon: 'none' })
+  assert.equal(host.querySelector('.luna-notification-icon-container'), null)
+  notifications.notify('temporary')
+  assert.deepEqual([...timers.values()], [700])
+  notifications.dismissAll()
+  assert.equal(timers.size, 0)
+  notifications.setOption({ position: { x: 'left', y: 'top' }, duration: 55 })
+  notifications.setOption('inline', false)
+  notifications.notify('one more')
+  assert.equal(host.style.alignItems, 'flex-start')
+  assert.ok(host.classList.contains('luna-notification-full'))
+  assert.deepEqual([...timers.values()], [55])
+  notifications.destroy()
+  notifications.destroy()
+  media.matches = true
+  media.dispatchEvent(new window.Event('change'))
+  assert.equal(timers.size, 0)
+  assert.equal(host.className, '')
+  assert.equal(host.getAttribute('aria-live'), 'off')
+  assert.equal(host.textContent, 'existing')
+})

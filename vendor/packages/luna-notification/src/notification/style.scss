@@ -1,102 +1,53 @@
-@use '../share/mixin' as *;
-@use '../share/theme' as *;
-
+// SPDX-License-Identifier: MIT
 .luna-notification {
-  position: relative;
-  padding: 20px;
-  pointer-events: none;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  @include component(true);
-  &.full {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-  }
+  gap: 6px;
+  padding: 8px;
+  box-sizing: border-box;
+  pointer-events: none;
+  font: 14px/1.4 system-ui, sans-serif;
 }
 
-.item {
+.luna-notification-full {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+
+.luna-notification-item {
   display: flex;
-  border: 1px solid;
-  padding: 10px 16px;
   align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--color-bg-container, Canvas);
+  color: var(--color-text, CanvasText);
+  box-shadow: 0 2px 8px #0003;
 }
 
-.lower {
-  margin-top: 16px;
-}
+.luna-notification-theme-dark { color-scheme: dark; }
+.luna-notification-content { min-width: 0; overflow-wrap: anywhere; }
 
-.upper {
-  margin-bottom: 16px;
-}
-
-.icon-container {
-  margin-right: 8px;
-  color: #fff;
+.luna-notification-icon-container {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
   border-radius: 50%;
-  width: 16px;
-  height: 16px;
-  text-align: center;
-  line-height: 16px;
-  &.info {
-    .icon {
-      position: relative;
-      top: -2px;
-      font-size: 12px;
-    }
-  }
-  &.success {
-    .icon {
-      position: relative;
-      top: -1px;
-      font-size: 12px;
-    }
-  }
-  &.warning {
-    position: relative;
-    top: -2px;
-    .icon {
-      font-size: 14px;
-    }
-  }
-  &.error {
-    position: relative;
-    top: -1px;
-    .icon {
-      font-size: 14px;
-    }
-  }
+  color: white;
+  background: #3262ad;
+  font: 700 1em/1 system-ui, sans-serif;
 }
 
-@each $theme in ('light', 'dark') {
-  .theme-#{$theme} {
-    .item {
-      @include theme-vars(
-        (
-          border-color: color-border,
-          box-shadow: box-shadow,
-          color: color-text,
-          background-color: color-bg-container,
-        ),
-        $theme
-      );
-    }
-    .icon-container {
-      &.info {
-        @include theme-var(background-color, color-info, $theme);
-      }
-      &.success {
-        @include theme-var(background-color, color-success, $theme);
-      }
-      &.warning {
-        @include theme-var(color, color-warning, $theme);
-      }
-      &.error {
-        @include theme-var(color, color-error, $theme);
-      }
-    }
-  }
-}
+.luna-notification-success { background: #217444; }
+.luna-notification-warning { background: #845308; }
+.luna-notification-error { background: #ae3649; }
+
+.luna-notification-icon-info::before { content: 'i'; }
+.luna-notification-icon-check::before { content: '✓'; }
+.luna-notification-icon-warn::before { content: '!'; }
+.luna-notification-icon-error::before { content: '×'; }
