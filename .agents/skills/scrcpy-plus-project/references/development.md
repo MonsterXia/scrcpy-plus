@@ -103,6 +103,8 @@ npm start
 
 拖入报告 `evidenceVersion: 2` 要求每次成功后发起并完成新的主窗口应用列表查询，逐条检查成功/失败/不支持通知插入时的显示样式、有效尺寸、窗口边界与全屏归属。刷新重叠场景暂扣一次真实清单响应，安装结束后释放并核对再次查询；不替换 HDC 返回值。`--negative-control-stale-refresh` 在已有升级包后屏蔽安装广播，预期退出非零且报告“no fresh list request”；不能把这轮 `passed: false` 计为业务验收失败。打包哈希从运行应用的 `app.getAppPath()` 读取，不假设 macOS 目录结构。Windows 路径样本避开非法尖括号，转义由 renderer mock 测试补齐。
 
+Windows 中文字体与界面素材验收：手动 CI 勾选 `verify_ui_assets`，从安装后的应用以三个 Electron 缩放比例检查双主题文字，并上传 `windows-chinese-ui` 截图与测量数据。
+
 安装/升级验收：完整 build 后运行 `node script/check-hap-install-live.mjs <hap> <bundleName> <证据目录> --disposable --upgrade-hap <较新hap>`（需要 `unzip`）。仅用于用户授权的可卸载测试包，真实执行双语首次安装、升级、同版本覆盖与卸载，验证成功通知、自动刷新和其他应用集合；默认拒绝已有测试包，显式 `--reset-existing-test-app` 才允许先卸载。文件选择及原生菜单选择由探针代选，设备/IPC 不替换。成功最终卸载测试包，失败可能保留已安装包；时间戳核对不等于数据内容保持验收。见[证据与边界](../../../../docs/maintenance/hap-install.md)。
 
 完整 build 后可运行 `node script/check-bundles-live.mjs <证据目录>`：需要一台已授权鸿蒙设备，使用隔离配置验证真实正常包与不存在包混合查询、应用面板加载与手动刷新。脚本只读设备，不安装/卸载；保存运行与页面错误记录，并脱敏设备标识及非抽样包名。主模块源码 SHA-256 随报告保存，公开归档前仍需检查日志。

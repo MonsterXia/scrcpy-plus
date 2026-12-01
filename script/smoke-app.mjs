@@ -14,6 +14,9 @@ import { waitForWindowVisible } from './lib/smoke-window.mjs'
 assert.ok(['win32', 'darwin'].includes(process.platform), 'Unsupported smoke check platform')
 assert.ok(process.argv[2], 'Pass the installed application executable path')
 const isWindows = process.platform === 'win32'
+const evidenceDir = process.env.SCRCPY_PLUS_FONT_EVIDENCE
+const scale = Number(process.argv[3])
+if (evidenceDir && isWindows) assert.ok([1, 1.25, 1.5].includes(scale))
 const executablePath = await realpath(process.argv[2])
 const installDir = path.dirname(executablePath)
 const resourcesDir = path.resolve(installDir, isWindows ? 'resources' : '../Resources')
@@ -75,7 +78,8 @@ try {
     env: runtimeEnvironment,
     executablePath,
     cwd: installDir,
-    args: [`--user-data-dir=${profile}`, '--enable-logging'],
+    args: [`--user-data-dir=${profile}`, '--enable-logging',
+      ...(evidenceDir && isWindows ? ['--force-device-scale-factor=' + scale] : [])],
     chromiumSandbox: true,
     timeout: 30_000,
   })
@@ -182,7 +186,13 @@ try {
   await settingsPage.waitFor({ state: 'visible' })
   await settingsPage.getByRole('heading', { name: 'HDC', exact: true })
     .waitFor({ state: 'visible' })
-  if (isWindows) await verifyWindowsChineseFont(page)
+  if (isWindows) {
+    if (evidenceDir) {
+      await browserWindow.evaluate(win => win.setContentSize(1200, 720))
+      await page.waitForFunction(() => innerWidth >= 1100)
+    }
+    await verifyWindowsChineseFont(page, scale, evidenceDir)
+  }
   // Retained errors cover early page failures before the listener was attached.
   failures.push(...(await page.pageErrors()).map((error) => error.message))
   failures.push(...(await page.consoleMessages())

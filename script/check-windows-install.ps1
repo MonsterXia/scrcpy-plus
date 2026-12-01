@@ -35,8 +35,15 @@ if ((Get-Item -LiteralPath $executable).VersionInfo.CompanyName -ne $pkg.author)
 }
 
 try {
-  node script/smoke-app.mjs $executable
-  if ($LASTEXITCODE -ne 0) { throw 'Installed application startup check failed' }
+  if ($env:SCRCPY_PLUS_FONT_EVIDENCE) {
+    foreach ($scale in @('1', '1.25', '1.5')) {
+      node script/smoke-app.mjs $executable $scale
+      if ($LASTEXITCODE -ne 0) { throw "Installed Chinese UI check failed at scale $scale" }
+    }
+  } else {
+    node script/smoke-app.mjs $executable
+    if ($LASTEXITCODE -ne 0) { throw 'Installed application startup check failed' }
+  }
 } finally {
   # HDC can outlive the UI; the runner is isolated and has no user's devices.
   $hdc = Join-Path $installDir 'resources/hdc/hdc.exe'

@@ -7,6 +7,10 @@ on:
     branches: [master]
   workflow_dispatch:
     inputs:
+      verify_ui_assets:
+        description: Check installed Windows Chinese fonts across themes and display scales
+        type: boolean
+        default: false
       verify_dev5_upgrade:
         description: Check installation over dev.5 and removal of its wireless receiver
         type: boolean
@@ -28,7 +32,7 @@ jobs:
        startsWith(github.head_ref, 'codex/release-') &&
        !endsWith(github.head_ref, '-evidence') &&
        !endsWith(github.head_ref, '-operations')) ||
-      (github.event_name == 'workflow_dispatch' && inputs.verify_dev5_upgrade)
+      (github.event_name == 'workflow_dispatch' && (inputs.verify_dev5_upgrade || inputs.verify_ui_assets))
     uses: ./.github/workflows/ios-wda-artifact.yml
 
   checks:
@@ -129,7 +133,17 @@ jobs:
         run: node script/prepare-dev5-upgrade.mjs
       - name: Install and smoke test Windows application
         timeout-minutes: 5
+        env:
+          SCRCPY_PLUS_FONT_EVIDENCE: ${{ inputs.verify_ui_assets && format('{0}/ui-font-evidence', runner.temp) || '' }}
         run: ./script/check-windows-install.ps1
+      - name: Upload Chinese UI measurements and screenshots
+        if: ${{ !cancelled() && inputs.verify_ui_assets }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-chinese-ui
+          path: ${{ runner.temp }}/ui-font-evidence
+          if-no-files-found: error
+          retention-days: 30
 
   macos-package:
     needs: ios-wda
