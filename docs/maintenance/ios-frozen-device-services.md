@@ -1,13 +1,13 @@
 # iOS 冻结助手：启动 Runner 前复用已挂载的 DDI
 
-2026-12-01。本地候选 `6293b65` 从 `87e36e54`（#152）拆出一个 DDI 接口。在 iOS 17–26 已挂载个性化开发者磁盘镜像的情况下，助手可直接通过已配对 USB 连接确认镜像，省去一次旧 lockdown 客户端创建和整次 `auto_mount`。基线的个性化挂载流程可能先读取或下载 DDI，再报告镜像已经挂载。本批减少这条启动路径的运行依赖，Windows 候选 EXE 的 PYZ 中仍有全部 11 个包。
+2026-12-01。[PR #158](https://github.com/MonsterXia/scrcpy-plus/pull/158)（实现 `6293b65`、回退修正 `0aebc7b`）从 `87e36e54`（#152）拆出一个 DDI 接口。在 iOS 17–26 已挂载个性化开发者磁盘镜像的情况下，助手可直接通过已配对 USB 连接确认镜像，省去一次旧 lockdown 客户端创建和整次 `auto_mount`。基线的个性化挂载流程可能先读取或下载 DDI，再报告镜像已经挂载。本批减少这条启动路径的运行依赖，Windows 候选 EXE 的 PYZ 中仍有全部 11 个包。
 
 ## 接口、来源与回退
 
 - `device.operate` 先执行原有的 Runner 身份、占用、安装和开发者模式检查。需要进入 `mounting` 阶段时，`usb_services.has_mounted_personalized_image(udid)` 使用系统配对记录、选定的 USB 设备与已核对证书的会话读取 lockdown 的 `ProductVersion`。已就绪的 Runner 仍可提前返回。[准备入口](../../native/ios-device/device.py) · [已配对服务](../../native/ios-device/usb_services.py)
 - 对 17–26 的版本，向 `com.apple.mobile.mobile_image_mounter` 发送 `LookupImage(ImageType=Personalized)`。成功需要无 `Error`，且签名为非空二进制数据或由非空二进制数据组成的非空列表。设备可以只返回签名。若同时给出 `Status`、`ImageType` 或 `ImagePresent`，各字段必须分别为 `Complete`、`Personalized` 和布尔真。随后进入既有的 `start_runner`，由它再次核对 WDA 状态和身份。
 - 未挂载、版本不匹配、应答未确认、查询超时或应答中断时，旧后端仍可完成挂载。额外查询限时 5 秒。配对证书核对失败和取消会终止本次操作。iOS 27 及以后继续由旧后端判定是否返回 `RSDRequiredError`，并在启动 Runner 的同一隧道内挂载。桌面使用原随包助手和 stdio 协议，用户无需准备 DDI、安装 Python 或启动代理。
-- 新查询独立写入已有 MIT 模块 `usb_services.py`，复用仓内的配对传输和已有 `GetValue` 请求约定。公开服务说明用于核对服务名及查询含义。构建戳已覆盖该文件和 `device.py`，构建脚本已收录该模块的 MIT 文本。回退 `6293b65` 后重建助手，即恢复原挂载调用。查询仅出现在本次启动中，不写镜像、配对记录、续签状态或暂存 journal。[仓内 lockdown 调用](../../src/main/lib/devices/ios-usbmux.ts) · [Image Mounter 服务说明](https://idevice.wiki/docs/service-reference/files-apps/mobile-image-mounter/) · [模块许可](../../LICENSES/MIT.txt)
+- 新查询独立写入已有 MIT 模块 `usb_services.py`，复用仓内的配对传输和已有 `GetValue` 请求约定。公开服务说明用于核对服务名及查询含义。构建戳已覆盖该文件和 `device.py`，构建脚本已收录该模块的 MIT 文本。回退本 PR 的合入提交，或在候选分支先回退 `0aebc7b` 再回退 `6293b65`，随后重建助手，即恢复原挂载调用。查询仅出现在本次启动中，不写镜像、配对记录、续签状态或暂存 journal。[仓内 lockdown 调用](../../src/main/lib/devices/ios-usbmux.ts) · [Image Mounter 服务说明](https://idevice.wiki/docs/service-reference/files-apps/mobile-image-mounter/) · [模块许可](../../LICENSES/MIT.txt)
 
 ## 从桌面与工作区到冻结输入
 
@@ -40,9 +40,9 @@
 
 ## 可复验结果
 
-Windows 11 x64，CPython 3.13.5，PyInstaller 6.22.3，Node 22.21.1。旧版 59/59、候选 63/63 项 Python 助手测试通过。配对 TLS 环回从 `operate(start)` 读到已安装 Runner、8100 端口的拒绝连接应答与个性化镜像签名，走到启动调用边界。该测试禁止导入旧设备库，在启动边界用替身接收调用。负例覆盖版本边界、错误/空签名、拒绝、超时、取消、配对失败，以及回到旧 lockdown 或 RSD 挂载。桌面准备、协议、恢复及 WDA 设置共 33/33 项通过。
+Windows 11 x64，CPython 3.13.5，PyInstaller 6.22.3，Node 22.21.1。旧版 59/59、候选 65/65 项 Python 助手测试通过。配对 TLS 环回从 `operate(start)` 读到已安装 Runner、8100 端口的拒绝连接应答与个性化镜像签名，走到启动调用边界。该测试禁止导入旧设备库，在启动边界用替身接收调用。负例覆盖版本边界、错误/空签名、镜像服务端口拒接、非字典及损坏的 plist、超时、取消、锁机与配对失败，以及回到旧 lockdown 或 RSD 挂载。桌面准备、协议、恢复及 WDA 设置共 33/33 项通过。
 
-按生产脚本的 Windows 参数单独冻结设备助手，得到 `build/ios-provisioning/frozen/ios-device/ios-device.exe`，SHA-256 为 `86fd822c452cca2416acc3b5e5441becfa1593c8cff58982da0f88b80cdd99f8`。同目录的 `_internal` 是运行输入。EXE 收到 `{}` 返回 `{"error":"protocol","category":"ValueError"}`，退出码 1。PYZ 有 3,167 项，含新的查询函数和全部 11 个包。冻结目录有 89 份发行包元数据，其中 10 个目标包能查到锁定版本。另有 254 个 `pymobiledevice3/**/*.py` 和 4 个 `developer_disk_image/**/*.py`。此次从分发中移除 **0/11**。
+按生产脚本的 Windows 参数单独冻结设备助手，得到 `build/ios-provisioning/frozen/ios-device/ios-device.exe`，SHA-256 为 `10e7cecf143e771ed365d38153f135419460f430eed5c8febf6857a0c777d853`。同目录的 `_internal` 是运行输入。EXE 收到 `{}` 返回 `{"error":"protocol","category":"ValueError"}`，退出码 1。PYZ 有 3,167 项，含独立查询、审查修复的 `_ddi_query` 及全部 11 个包。冻结目录有 89 份发行包元数据，其中 10 个目标包能查到锁定版本。另有 254 个 `pymobiledevice3/**/*.py` 和 4 个 `developer_disk_image/**/*.py`。独立复核从 EXE 和 PYZ 分别取出的 `device` 与 `usb_services` 代码对象，均与本提交源码编译结果相同。此次从分发中移除 **0/11**。
 
 在仓库根目录的 PowerShell 复验。选用 Python 3.13，并准备项目开发依赖。桌面测试使用 Git for Windows 的 `patch.exe`。本地的 `baseline-tests.log`、`candidate-tests.log`、`desktop-tests.log`、`freeze.log`、`freeze-audit.txt` 均在 `build/ios-provisioning/`。
 
@@ -79,7 +79,8 @@ root = Path("build/ios-provisioning/frozen/ios-device")
 internal = root / "_internal"
 pyz = CArchiveReader(str(root / "ios-device.exe")).open_embedded_archive("PYZ.pyz")
 meta = {canonicalize_name(d.metadata["Name"]): d.version for d in distributions(path=[str(internal)])}
-print(len(pyz.toc), len(meta), "has_mounted_personalized_image" in pyz.extract("usb_services").co_names)
+names = pyz.extract("usb_services").co_names
+print(len(pyz.toc), len(meta), "has_mounted_personalized_image" in names, "_ddi_query" in names)
 for name in ("pymobiledevice3", "developer_disk_image", "pmd_net_addr", "pmd_pytcp", "pmd_net_proto",
              "opack2", "ioregistry", "ipsw_parser", "pycrashreport", "pygnuutils", "pyiosbackup"):
     print(name, name in pyz.toc, meta.get(canonicalize_name(name)), len(list((internal / name).rglob("*.py"))))
