@@ -1,103 +1,52 @@
-import {
-  Children,
-  FC,
-  PropsWithChildren,
-  ReactElement,
-  cloneElement,
-  isValidElement,
-  useEffect,
-  useRef,
-} from 'react'
-import Tab, { IOptions } from './index'
-import {
-  useEvent,
-  useForceUpdate,
-  useOption,
-  usePrevious,
-} from '../share/hooks'
-import each from 'licia/each'
+// SPDX-License-Identifier: MIT
+import { Children, cloneElement, isValidElement, useLayoutEffect, useRef, useState } from 'react'
+import type { PropsWithChildren, ReactElement } from 'react'
+import Tab, { type IOptions } from './index.js'
 
-interface ITabProps extends IOptions {
+interface Props extends IOptions {
   className?: string
-  height?: number
+  onCreate?: (tab: Tab) => void
   onSelect?: (id: string) => void
   onDeselect?: () => void
   onClose?: (id: string) => void
-  onCreate?: (tab: Tab) => void
 }
 
-const LunaTab: FC<PropsWithChildren<ITabProps>> = (props) => {
-  const tabRef = useRef<HTMLDivElement>(null)
-  const tab = useRef<Tab>()
-  const prevProps = usePrevious(props)
-  const forceUpdate = useForceUpdate()
-
-  useEffect(() => {
-    tab.current = new Tab(tabRef.current!, {
-      height: props.height,
-      theme: props.theme,
-    })
-    props.onCreate && props.onCreate(tab.current)
-
-    forceUpdate()
-
-    return () => tab.current?.destroy()
+export default function LunaTab(props: PropsWithChildren<Props>) {
+  const host = useRef<HTMLDivElement>(null)
+  const [instance, setInstance] = useState<Tab>()
+  const latest = useRef(props)
+  useLayoutEffect(() => { latest.current = props })
+  useLayoutEffect(() => {
+    const tab = new Tab(host.current!, latest.current)
+    tab.on('select', id => latest.current.onSelect?.(id))
+    tab.on('close', id => latest.current.onClose?.(id))
+    tab.on('deselect', () => latest.current.onDeselect?.())
+    latest.current.onCreate?.(tab)
+    setInstance(tab)
+    return () => tab.destroy()
   }, [])
-
-  useEvent<Tab>(tab, 'select', prevProps?.onSelect, props.onSelect)
-  useEvent<Tab>(tab, 'deselect', prevProps?.onDeselect, props.onDeselect)
-  useEvent<Tab>(tab, 'close', prevProps?.onClose, props.onClose)
-
-  each(['theme', 'height'], (key: keyof ITabProps) => {
-    useOption<Tab, ITabProps>(tab, key, props[key])
-  })
-
-  return (
-    <div className={props.className || ''} ref={tabRef}>
-      {Children.map(props.children, (child) => {
-        if (isValidElement(child)) {
-          return cloneElement(child as ReactElement, {
-            tab: tab.current,
-          })
-        }
-      })}
-    </div>
-  )
+  useLayoutEffect(() => {
+    instance?.setOption({ height: props.height ?? 30, theme: props.theme ?? 'light' })
+  }, [instance, props.height, props.theme])
+  return <><div ref={host} className={props.className} />{Children.map(props.children, child =>
+    isValidElement(child) ? cloneElement(child as ReactElement<{tab?: Tab}>, { tab: instance }) : null
+  )}</>
 }
 
-interface ITabItemProps {
-  tab?: Tab
-  selected?: boolean
-  id: string
-  title: string
-  closable?: boolean
-}
-
-export const LunaTabItem: FC<ITabItemProps> = (props) => {
-  useEffect(() => {
-    if (props.tab) {
-      props.tab.append({
-        id: props.id,
-        title: props.title,
-        closeable: props.closable,
-      })
-      if (props.selected) {
-        props.tab.select(props.id)
-      }
-    }
-
-    return () => props.tab?.remove(props.id)
-  }, [props.tab])
-
-  useEffect(() => {
-    if (props.tab) {
-      if (props.selected) {
-        props.tab.select(props.id)
-      }
-    }
-  }, [props.selected])
-
+interface ItemProps { tab?: Tab; id: string; title: string; closable?: boolean; selected?: boolean }
+export function LunaTabItem({ tab, id, title, closable, selected }: ItemProps) {
+  useLayoutEffect(() => {
+    if (!tab) return
+    tab.append({ id, title, closeable: closable })
+    return () => tab.removeRow(id)
+  }, [tab, id])
+  useLayoutEffect(() => {
+    if (!tab) return
+    const row = Array.from(tab.container.querySelectorAll<HTMLElement>('[data-id]')).find(node => node.dataset.id === id)
+    const label = row?.querySelector(tab.c('.title'))
+    if (label) label.textContent = title
+  }, [tab, id, title])
+  useLayoutEffect(() => { if (selected) tab?.select(id) }, [tab, id, selected])
   return null
 }
 
-export default LunaTab
