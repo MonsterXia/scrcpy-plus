@@ -16,6 +16,8 @@
 
 直接编辑这些源码并提交到本仓库即可，不要改 `node_modules` 或被忽略的生成文件。
 
+Luna 的逐包调用、React/样式入口、锁版共享源码与独立重写进度见[组件清单](../docs/maintenance/luna-migration.md)。通知组件的 TypeScript 和样式已在本仓独立实现，图标使用系统字体的四个符号。
+
 Luna ImageViewer 的图片过渡仅覆盖尺寸、位置和旋转属性，避免 `transition: all` 延迟继承的 `visibility`、在工作台切页后残留。复现脚本与边界见[截图切页验证](../docs/maintenance/screenshot-navigation.md)。
 
 ```text
