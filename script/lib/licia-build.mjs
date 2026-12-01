@@ -10,6 +10,7 @@ import destructuring from '@babel/plugin-transform-destructuring'
 import parameters from '@babel/plugin-transform-parameters'
 import shorthandProperties from '@babel/plugin-transform-shorthand-properties'
 import ts from 'typescript'
+import { compileLiciaTypescript } from './licia-typescript.mjs'
 
 const dependenciesPattern = /\s*\b_\(\s*['"]([\w\s$]+)['"]\s*\);?/m
 const browserTransforms = [arrowFunctions, templateLiterals, blockScoping,
@@ -28,12 +29,17 @@ export function moduleMetadata(source) {
     test: fields.test }
 }
 
+export function liciaSourceFiles(sourceDir) {
+  return fs.readdirSync(sourceDir).filter(file => /\.(js|ts)$/.test(file) && !file.endsWith('.d.ts')).sort()
+}
+
 export function buildLicia(packageDir, { testMode = false } = {}) {
   const sourceDir = path.join(packageDir, 'src')
-  const files = fs.readdirSync(sourceDir).filter(file => file.endsWith('.js')).sort()
+  const files = liciaSourceFiles(sourceDir)
   if (!files.length) throw new Error('No Licia source modules')
   const names = new Set(files.map(file => file.slice(0, -3)))
-  const outputs = new Map()
+  if (names.size !== files.length) throw new Error('Duplicate Licia source module')
+  const outputs = compileLiciaTypescript(packageDir, files.filter(file => file.endsWith('.ts')))
   const indexes = { node: [], browser: [] }
   for (const file of files) {
     const name = file.slice(0, -3)
@@ -46,6 +52,7 @@ export function buildLicia(packageDir, { testMode = false } = {}) {
       throw new Error(`Unknown Licia environment in ${name}`)
     }
     for (const env of Object.keys(indexes)) if (metadata.env.includes(env)) indexes[env].push(name)
+    if (file.endsWith('.ts')) continue
     const dependencies = source.match(dependenciesPattern)?.[1].trim().split(/\s+/) ?? []
     for (const dependency of dependencies) {
       if (!names.has(dependency)) throw new Error(`Unknown Licia dependency ${dependency} in ${name}`)
