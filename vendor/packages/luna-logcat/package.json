@@ -24,11 +24,21 @@
     "luna-virtual-list": "^0.1.1"
   },
   "exports": {
-    ".": "./esm/logcat/index.js",
+    ".": {
+      "types": "./esm/logcat/index.d.ts",
+      "import": "./esm/logcat/index.js",
+      "require": "./cjs/logcat/index.js",
+      "default": "./esm/logcat/index.js"
+    },
     "./css": "./luna-logcat.css",
     "./luna-logcat.css": "./luna-logcat.css",
     "./package.json": "./package.json",
-    "./react": "./esm/logcat/react.js"
+    "./react": {
+      "types": "./esm/logcat/react.d.ts",
+      "import": "./esm/logcat/react.js",
+      "require": "./cjs/logcat/react.js",
+      "default": "./esm/logcat/react.js"
+    }
   },
   "private": true
 }

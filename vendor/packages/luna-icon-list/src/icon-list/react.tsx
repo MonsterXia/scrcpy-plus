@@ -1,72 +1,44 @@
-import { FC, useEffect, useRef } from 'react'
-import IconList, { IOptions, IIcon, Icon } from './index'
-import { useEvent, useOption, usePrevious } from '../share/hooks'
-import each from 'licia/each'
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Scrcpy Plus contributors
+import { useLayoutEffect, useRef, type CSSProperties } from 'react'
+import IconList, { type Icon, type IIcon, type IOptions } from './index.js'
 
-interface IIconListProps extends IOptions {
+interface IconListProps extends IOptions {
   className?: string
-  style?: React.CSSProperties
-  onSelect?: (icon: Icon) => void
-  onDeselect?: () => void
+  style?: CSSProperties
+  icons: IIcon[]
   onClick?: (e: MouseEvent, icon: Icon) => void
   onDoubleClick?: (e: MouseEvent, icon: Icon) => void
   onContextMenu?: (e: PointerEvent, icon: Icon) => void
-  icons: Array<IIcon>
+  onSelect?: (icon: Icon) => void
+  onDeselect?: () => void
 }
 
-const LunaIconList: FC<IIconListProps> = (props) => {
-  const iconListRef = useRef<HTMLDivElement>(null)
-  const iconList = useRef<IconList>()
-  const prevProps = usePrevious(props)
-
-  useEffect(() => {
-    iconList.current = new IconList(iconListRef.current!, {
-      size: props.size,
-      selectable: props.selectable,
-      filter: props.filter,
-    })
-
-    return () => iconList.current?.destroy()
+export default function LunaIconList(props: IconListProps) {
+  const host = useRef<HTMLDivElement>(null)
+  const list = useRef<IconList | null>(null)
+  const callbacks = useRef(props)
+  useLayoutEffect(() => { callbacks.current = props })
+  useLayoutEffect(() => {
+    const widget = new IconList(host.current!)
+    list.current = widget
+    widget.on('click', (event, icon) => callbacks.current.onClick?.(event, icon))
+    widget.on('dblclick', (event, icon) => callbacks.current.onDoubleClick?.(event, icon))
+    widget.on('contextmenu', (event, icon) => callbacks.current.onContextMenu?.(event, icon))
+    widget.on('select', icon => callbacks.current.onSelect?.(icon))
+    widget.on('deselect', () => callbacks.current.onDeselect?.())
+    return () => { widget.destroy(); list.current = null }
   }, [])
-
-  useEffect(() => {
-    if (iconList.current) {
-      iconList.current.setIcons(props.icons)
-    }
-  }, [props.icons])
-
-  useEvent<IconList>(iconList, 'select', prevProps?.onSelect, props.onSelect)
-  useEvent<IconList>(
-    iconList,
-    'deselect',
-    prevProps?.onDeselect,
-    props.onDeselect
-  )
-  useEvent<IconList>(iconList, 'click', prevProps?.onClick, props.onClick)
-  useEvent<IconList>(
-    iconList,
-    'dblclick',
-    prevProps?.onDoubleClick,
-    props.onDoubleClick
-  )
-  useEvent<IconList>(
-    iconList,
-    'contextmenu',
-    prevProps?.onContextMenu,
-    props.onContextMenu
-  )
-
-  each(['theme', 'size', 'selectable', 'filter'], (key: keyof IOptions) => {
-    useOption<IconList, IOptions>(iconList, key, props[key])
-  })
-
-  return (
-    <div
-      className={props.className || ''}
-      style={props.style}
-      ref={iconListRef}
-    />
-  )
+  const { size = 48, theme = 'light', selectable = true, multiSelections = false, filter } = props
+  useLayoutEffect(() => {
+    list.current!.setOption({ theme, size, selectable, multiSelections, filter })
+  }, [theme, size, selectable, multiSelections, filter])
+  useLayoutEffect(() => { list.current!.setIcons(props.icons) }, [props.icons])
+  useLayoutEffect(() => {
+    const element = host.current!
+    const names = props.className?.split(/\s+/).filter(Boolean) || []
+    element.classList.add(...names)
+    return () => element.classList.remove(...names)
+  }, [props.className])
+  return <div ref={host} style={props.style} />
 }
-
-export default LunaIconList

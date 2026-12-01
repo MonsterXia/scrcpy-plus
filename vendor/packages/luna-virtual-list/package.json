@@ -21,7 +21,12 @@
   },
   "module": "esm/virtual-list/index.js",
   "exports": {
-    ".": "./esm/virtual-list/index.js",
+    ".": {
+      "types": "./esm/virtual-list/index.d.ts",
+      "import": "./esm/virtual-list/index.js",
+      "require": "./cjs/virtual-list/index.js",
+      "default": "./esm/virtual-list/index.js"
+    },
     "./css": "./luna-virtual-list.css",
     "./luna-virtual-list.css": "./luna-virtual-list.css",
     "./package.json": "./package.json"

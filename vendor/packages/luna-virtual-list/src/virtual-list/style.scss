@@ -1,23 +1,32 @@
-@use '../share/mixin' as mixin;
-
+// SPDX-License-Identifier: MIT
 .luna-virtual-list {
-  @include mixin.overflow-auto();
   height: 100%;
-  position: relative;
-  will-change: scroll-position;
-  transform: translate3d(0, 0, 0);
+  overflow: auto;
+  overflow-anchor: none;
 }
-
-.fake-items {
+.items-space {
+  position: relative;
+  min-width: 100%;
+}
+.items-space::after {
   position: absolute;
   top: 0;
   left: 0;
   pointer-events: none;
-  visibility: hidden;
+  content: '';
+  display: block;
+  height: 1px;
+  width: var(--row-width, 0);
 }
-
-.items {
+.items,
+.fake-items {
   position: absolute;
-  top: 0;
   left: 0;
+  right: 0;
+}
+.fake-items {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
 }

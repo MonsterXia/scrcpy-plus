@@ -155,7 +155,7 @@ The app depends on the Electron main process; the Vite page cannot run as a stan
 
 ### Editing local dependencies
 
-HDC and Luna compile from local sources. The HDC client combines the upstream transport and commands with [Scrcpy Plus target discovery](docs/maintenance/hdckit-migration.md). Licia builds its existing entry points from independent TypeScript modules and retained JavaScript modules with embedded dependency and type definitions. Existing package imports such as `hdckit`, `licia/trim` and `luna-setting` resolve to local `file:` dependencies.
+HDC and Luna compile from local sources. The HDC client combines the remaining upstream commands with [Scrcpy Plus target discovery and host transport](docs/maintenance/hdckit-migration.md). Licia builds its existing entry points from independent TypeScript modules and retained JavaScript modules with embedded dependency and type definitions. Existing package imports such as `hdckit`, `licia/trim` and `luna-setting` resolve to local `file:` dependencies.
 
 ```sh
 npm run build:vendor
