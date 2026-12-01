@@ -43,13 +43,18 @@ const componentMerges = {
 }
 const touchedBy = new Map()
 for (const [pr, merge] of Object.entries(componentMerges)) {
-  for (const file of gitFiles('diff', '--name-only', '--no-renames', merge + '^1', merge, '--', 'src')) {
+  for (const file of gitFiles('diff', '--name-only', '--no-renames', merge + '^1', merge, '--', 'src', 'index.html', 'package.json')) {
     if (!touchedBy.has(file)) touchedBy.set(file, [])
     touchedBy.get(file).push('#' + pr)
   }
 }
 
 const hashes = []
+const pkg = JSON.parse(await readFile('package.json', 'utf8'))
+const injectedMetadata = [
+  [/\bPRODUCT_NAME\b/, JSON.stringify(pkg.productName)],
+  [/\bVERSION\b/, JSON.stringify(pkg.version)],
+]
 for (const [target, configFile] of [['main', 'vite.main.ts'], ['preload', 'vite.preload.ts'], ['renderer', 'vite.config.ts']]) {
   const bundle = await build({ configFile, logLevel: 'warn', plugins: [{
     name: 'observe-desktop-inputs',
@@ -75,6 +80,13 @@ for (const [target, configFile] of [['main', 'vite.main.ts'], ['preload', 'vite.
       const source = relative(id)
       const row = sources.get(source)
       if (row && module.renderedLength > 0) row.outputs.add(file)
+      // Vite also reads package.json in its config and inlines these values before Rollup.
+      if (target === 'renderer' && module.code && /^src\/.*\.tsx?$/.test(source)) {
+        const input = await readFile(id, 'utf8')
+        if (injectedMetadata.some(([name, literal]) => name.test(input) && module.code.includes(literal))) {
+          sources.get('package.json').outputs.add(file)
+        }
+      }
       if (!/\.(scss|css)$/.test(source) || !source.startsWith('src/')) continue
       const styles = [source]
       if (source.endsWith('.scss')) {

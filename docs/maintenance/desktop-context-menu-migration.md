@@ -1,6 +1,6 @@
 # 桌面与共享窗口：原生右键菜单 IPC
 
-2026-12-01，基线为 `MonsterXia/scrcpy-plus` 的 master [#152](https://github.com/MonsterXia/scrcpy-plus/pull/152)，提交 `87e36e54`。本地候选 `1a64eb2` 只替换 `showContextMenu` 的主进程处理器。主进程、preload 和 renderer 的 45 个生产构建文件逐个比较，仅 `dist/main/index.js` 变化。桌面组件继续开放，整包沿用 AGPL-3.0。
+2026-12-01，基线为 `MonsterXia/scrcpy-plus` 的 master [#152](https://github.com/MonsterXia/scrcpy-plus/pull/152)，提交 `87e36e54`。[PR #162](https://github.com/MonsterXia/scrcpy-plus/pull/162) 的实现提交 `1a64eb2` 只替换 `showContextMenu` 的主进程处理器。主进程、preload 和 renderer 的 45 个生产构建文件逐个比较，仅 `dist/main/index.js` 变化。桌面组件继续开放，整包沿用 AGPL-3.0。
 
 ## 构建输入与沿革
 
@@ -15,6 +15,8 @@
 | main | Echo 的 `src/main/window/{main,screencast}.ts` 在基线上分别保留 67、34 行边界归属。HDC 的 `hdc.ts`、`base.ts`、`bundle.ts`、`hilog.ts`、`shell.ts`、`uitest.ts` 和 `webview.ts` 仍入同一 JS。共享的 `src/share/main/index.ts` 与导入 blob `beca549` 相同；`lib/{ipc,store,updater,util}.ts` 仍有独立的随包行为。 |
 | preload | `src/preload/index.ts` 与 Echo blob `466a8e6` 相同。`src/preload/main.ts` 有 68 行边界归属，两者随 `dist/preload/index.js` 分发。#120 的四个共享桥接模块位于另一个目录。 |
 | renderer | Echo 名下的主窗口和投屏页、应用/布局/概览/日志/进程/终端/网页检查等面板及样式逐条列于清单；缩小到单个行为后再核对移动和通用行。共享快照仍有 `renderer/main.ts`、`lib/{contextMenu,hooks,util}.ts`、`store/BaseStore.ts` 和 `{luna,main,mixin}.scss`。其中菜单桥与导入 blob `9dd9a7e` 相同，输出为 `contextMenu-CKZPRaXw.js`。后加的 `tool-window/tokens.scss` 进入两个 CSS 文件，#142 的组件许可范围只包含容器和布局文件。 |
+
+根目录的 `package.json` 同时是配置输入。Vite 将 `productName` 和 `version` 注入 renderer 的 `PRODUCT_NAME` 和 `VERSION`。清单核对了源模块的引用与 Rollup 实际保留的字面量，列出入口（含视频标题）、关于页和更新页三个 JS 文件，以及直接导入它的 main。#95 和 #122 都修改过该文件。
 
 共享的 `main/lib/autoLaunch.ts`、`CopyButton`、`SettingPath`、`components/setting` 及关联样式在本次输出图外。已删除的 Echo `Copyable`、旧默认 PNG、图标 JSON、共享 MiSans 和旧共享 loading 文件逐名列在清单中。#122 的 CSS 掩模和独立回退 SVG 已进入实际 renderer。
 
@@ -39,7 +41,7 @@
 调用方为应用列表、HiLog、Shell 终端、应用日志和鸿蒙投屏画布。renderer 保存点击函数，通过 preload 的 `main.showContextMenu(x, y, template)` 发送可序列化的菜单项及命令 ID。基线的主进程实现经历了 `3d0720b` 导入和 `5521612` 的合并镜像适配。新实现由 Codex 依据调用点、两端通道、窗口工厂和基线行为测试编写。
 
 - IPC 完成值为 `undefined`。普通页面使用其 BrowserWindow；独立或已合并的镜像使用当前宿主，叠加视图偏移后将坐标取整。聚焦宿主后弹出菜单，没有可用窗口时结束。
-- 主进程根据传入选项创建原生菜单，保留顺序、分隔项、禁用、勾选和嵌套项。选择携带 ID 的命令时，只向发起请求且仍然存活的 webContents 发送 `clickContextMenu(id)`。关闭菜单不发送命令；两个窗口可以使用相同 ID。
+- 主进程根据传入选项创建原生菜单，保留顺序、分隔项、禁用、勾选和嵌套项。嵌套验证直接向主进程传入模板。现有五类 renderer 调用均使用平铺菜单；旧 `transTpl` 将无返回值的递归结果赋给 `submenu`，下批需单独验证这条 renderer 路径。选择携带 ID 的命令时，只向发起请求且仍然存活的 webContents 发送 `clickContextMenu(id)`。关闭菜单不发送命令；两个窗口可以使用相同 ID。
 - [新处理器](../../src/share/main/lib/contextMenu.ts)适用[组件 MIT 文本](../../LICENSES/MIT.txt)。共享 `ipc.ts` 只改这一条注册。分发 notices 增加该处理器的准确路径，保留 electron-share 快照来源、原作者和第三方声明。renderer 的 Luna 菜单适配及其回调表仍由原入口负责。
 - 回退本地实现提交 `1a64eb2`，重建 main 并重新生成发行 notices，即恢复原通道处理器和相应声明。窗口数据与磁盘设置无需转换。
 
@@ -61,6 +63,22 @@ node --test test/shared-context-menu.test.cjs test/shared-preload.test.cjs test/
 | `dist/main/index.js` | `d6522f686fe1e696813dc1a3e188dd1b14107ad4cc899c825d09fa35725f1fa4` | `04e5088f305879bd856101f1290decfdd0838c67f58e49a5473871a67b19e26b` |
 | `dist/preload/index.js` | `f7fb62d7ba4fa0caa254aab6a536c96980eb52130e148c51162dde54158c2425` | 相同 |
 | `dist/renderer/` 43 个文件 | 按文件名与 SHA-256 比较 | 43/43 相同 |
+
+在已有本 PR 提交的检出中，可用下面的 PowerShell 命令从 #152 重做基线对照。选择一个全新的目标目录，两个探针取自固定的实现提交，所有生产源码和依赖锁定在旧版本。基线四项契约和英文日志窗口各用这份副本自己的 dist。第五项专门覆盖候选对已销毁宿主的处理。
+
+```powershell
+git clone --local --no-checkout . .superpowers/context-menu-baseline
+cd .superpowers/context-menu-baseline
+git switch --detach 87e36e54
+git restore --source=1a64eb2 --worktree -- test/shared-context-menu.test.cjs script/check-window-context-menu.mjs
+npm ci --no-audit --no-fund
+npm run build:main
+npm run build:preload
+npm run build:renderer
+node --test --test-name-pattern='^(?!a closed merge host)' test/shared-context-menu.test.cjs
+node node_modules/electron/install.js
+node script/check-window-context-menu.mjs en-US
+```
 
 ## Windows 窗口行为
 

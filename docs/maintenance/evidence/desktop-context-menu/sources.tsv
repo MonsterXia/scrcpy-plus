@@ -1,6 +1,6 @@
 source	origin	boundary lines at #152	component PRs touching path	production outputs
 index.html	Echo	11	-	dist/renderer/index.html
-package.json	Echo	53	-	dist/main/index.js
+package.json	Echo	53	#95, #122	dist/main/index.js, dist/renderer/assets/App-CZVidKq-.js, dist/renderer/assets/App-yeCvpocQ.js, dist/renderer/assets/app-BV8zxx4j.js
 src/common/langs/zh-CN.json	Echo	94	-	dist/main/index.js, dist/renderer/assets/app-BV8zxx4j.js
 src/common/theme.json	Echo	9	-	outside these three build graphs
 src/common/theme.ts	Echo	656	-	dist/main/index.js, dist/preload/index.js, dist/renderer/assets/theme-lBX7ibf5.js
