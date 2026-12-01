@@ -1,5 +1,6 @@
 import type Client from './Client'
 import type Connection from './Connection'
+import type ExecCommand from './ExecCommand'
 import GetParametersCommand from './command/GetParametersCommand'
 import ShellCommand from './command/ShellCommand'
 import { FileSendCommand, FileRecvCommand } from './command/file'
@@ -12,6 +13,14 @@ import { HilogCommand } from './command/HilogCommand'
 async function removeMapping(target: Target, source: string, destination: string): Promise<void> {
   const channel = await target.transport()
   await new RemoveForwardPortCommand(channel).execute(source, destination)
+}
+
+function nativeCommand<T extends ExecCommand<void>>(
+  target: Target, Command: new (key: string, bin?: string, server?: string) => T
+): T {
+  const { host, port, bin } = target.client.options
+  const server = host && port ? [host, port].join(':') : undefined
+  return new Command(target.connectKey, bin, server)
 }
 
 export default class Target {
@@ -46,32 +55,17 @@ export default class Target {
     const channel = await this.transport()
     return new ShellCommand(channel).execute(command)
   }
-  private get server() {
-    const { host, port } = this.client.options
-    return host && port ? `${host}:${port}` : undefined
+  sendFile(local: string, remote: string): Promise<void> {
+    return nativeCommand(this, FileSendCommand).execute(local, remote)
   }
-  sendFile(local: string, remote: string) {
-    return new FileSendCommand(
-      this.connectKey,
-      this.client.options.bin, this.server
-    ).execute(local, remote)
+  recvFile(remote: string, local: string): Promise<void> {
+    return nativeCommand(this, FileRecvCommand).execute(remote, local)
   }
-  recvFile(remote: string, local: string) {
-    return new FileRecvCommand(
-      this.connectKey,
-      this.client.options.bin, this.server
-    ).execute(remote, local)
+  install(hap: string): Promise<void> {
+    return nativeCommand(this, InstallCommand).execute(hap)
   }
-  install(hap: string) {
-    return new InstallCommand(this.connectKey, this.client.options.bin, this.server).execute(
-      hap
-    )
-  }
-  uninstall(bundleName: string) {
-    return new UninstallCommand(
-      this.connectKey,
-      this.client.options.bin, this.server
-    ).execute(bundleName)
+  uninstall(bundleName: string): Promise<void> {
+    return nativeCommand(this, UninstallCommand).execute(bundleName)
   }
   async forward(local: string, remote: string): Promise<void> {
     const channel = await this.transport()

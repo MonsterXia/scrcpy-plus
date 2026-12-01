@@ -1,40 +1,34 @@
-import ExecCommand from '../ExecCommand'
-import path from 'path'
-import contain from 'licia/contain'
+// SPDX-License-Identifier: MIT
 import { copyFile, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import ExecCommand, { requireOutput } from '../ExecCommand'
 
 export class InstallCommand extends ExecCommand<void> {
-  async execute(hap: string) {
-    let source = path.resolve(hap)
-    let temporary: string | undefined
+  async execute(hap: string): Promise<void> {
+    const source = resolve(hap)
+    const install = (file: string) => requireOutput(this, ['install', '-r', file], 'install bundle successfully')
+    const extension = source.slice(-4)
+    if (extension.toLowerCase() !== '.hap' || extension === '.hap') return install(source)
+
+    // The native tool selects packages by their case-sensitive suffix.
+    const directory = await mkdtemp(join(tmpdir(), 'hdckit-install-'))
     try {
-      // Native HDC ignores .HAP/.Hap even on case-insensitive host filesystems.
-      if (/\.hap$/i.test(source) && !source.endsWith('.hap')) {
-        temporary = await mkdtemp(path.join(tmpdir(), 'hdckit-install-'))
-        const staged = path.join(temporary, 'package.hap')
-        await copyFile(source, staged)
-        source = staged
-      }
-      const { stdout } = await this.run(['install', '-r', source])
-      if (!contain(stdout, 'install bundle successfully')) {
-        throw new Error(stdout)
-      }
+      const packageFile = join(directory, 'package.hap')
+      await copyFile(source, packageFile)
+      await install(packageFile)
     } finally {
-      if (temporary) {
-        await rm(temporary, { recursive: true, force: true }).catch((error) => {
-          console.warn('Failed to remove temporary installation package', error)
-        })
+      try {
+        await rm(directory, { recursive: true, force: true })
+      } catch (error) {
+        console.warn('Failed to remove temporary installation package', error)
       }
     }
   }
 }
 
 export class UninstallCommand extends ExecCommand<void> {
-  async execute(bundleName: string) {
-    const { stdout } = await this.run(['uninstall', bundleName])
-    if (!contain(stdout, 'uninstall bundle successfully')) {
-      throw new Error('Uninstall bundle failed')
-    }
+  execute(bundleName: string): Promise<void> {
+    return requireOutput(this, ['uninstall', bundleName], 'uninstall bundle successfully', 'Uninstall bundle failed')
   }
 }
