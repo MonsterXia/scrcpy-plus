@@ -1,100 +1,65 @@
-import { FC, useEffect, useRef } from 'react'
-import DataGrid, { DataGridNode, IOptions } from './index'
-import each from 'licia/each'
-import {
-  useEvent,
-  useNonInitialEffect,
-  useOption,
-  usePrevious,
-} from '../share/hooks'
+// SPDX-License-Identifier: MIT
+import { useEffect, useRef } from 'react'
+import DataGrid, { type DataGridNode, type IOptions } from './index.js'
 
-interface IDataGridProps extends IOptions {
-  onSelect?: (node: DataGridNode | DataGridNode[]) => void
-  onDeselect?: () => void
-  onClick?: (e: MouseEvent, node: DataGridNode | DataGridNode[]) => void
-  onDoubleClick?: (e: MouseEvent, node: DataGridNode | DataGridNode[]) => void
-  onContextMenu?: (e: PointerEvent, node: DataGridNode | DataGridNode[]) => void
-  onCreate?: (dataGrid: DataGrid) => void
-  onColumnChange?: () => void
-  className?: string
+type Selection = DataGridNode | DataGridNode[]
+interface GridProps extends IOptions {
+  data: Parameters<DataGrid['setData']>[0]
   uniqueId?: string
-  data: any[]
+  className?: string
+  onCreate?: (grid: DataGrid) => void
+  onSelect?: (selection: Selection) => void
+  onDeselect?: () => void
+  onClick?: (event: MouseEvent, selection: Selection) => void
+  onDoubleClick?: (event: MouseEvent, selection: Selection) => void
+  onContextMenu?: (event: PointerEvent, selection: Selection) => void
+  onColumnChange?: () => void
 }
+const options = ['columns', 'selectable', 'multiSelections', 'height', 'minHeight', 'maxHeight',
+  'rowHeight', 'filter', 'headerContextMenu', 'theme'] as const
 
-const LunaDataGrid: FC<IDataGridProps> = (props) => {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const dataGridRef = useRef<DataGrid>()
-  const prevProps = usePrevious(props)
+export default function LunaDataGrid(props: GridProps) {
+  const host = useRef<HTMLDivElement>(null)
+  const instance = useRef<DataGrid | null>(null)
+  const latest = useRef(props)
+  latest.current = props
+  const previous = useRef(props)
 
   useEffect(() => {
-    dataGridRef.current = new DataGrid(containerRef.current!, {
-      columns: props.columns,
-      height: props.height,
-      rowHeight: props.rowHeight,
-      maxHeight: props.maxHeight,
-      minHeight: props.minHeight,
-      filter: props.filter,
-      selectable: props.selectable,
-      multiSelections: props.multiSelections,
-      headerContextMenu: props.headerContextMenu,
-      theme: props.theme,
-    })
-    props.onCreate && props.onCreate(dataGridRef.current)
-    dataGridRef.current.setData(props.data, props.uniqueId)
-
-    return () => dataGridRef.current?.destroy()
+    const initial = latest.current
+    const config: IOptions = { columns: initial.columns }
+    for (const name of options) {
+      if (initial[name] !== undefined) Object.assign(config, { [name]: initial[name] })
+    }
+    const grid = new DataGrid(host.current!, config)
+    instance.current = grid
+    grid.on('select', value => latest.current.onSelect?.(value))
+    grid.on('deselect', () => latest.current.onDeselect?.())
+    grid.on('click', (event, value) => latest.current.onClick?.(event, value))
+    grid.on('dblclick', (event, value) => latest.current.onDoubleClick?.(event, value))
+    grid.on('contextmenu', (event, value) => latest.current.onContextMenu?.(event, value))
+    grid.on('changeColumn', () => latest.current.onColumnChange?.())
+    initial.onCreate?.(grid)
+    grid.setData(initial.data, initial.uniqueId)
+    previous.current = initial
+    return () => { grid.destroy(); instance.current = null }
   }, [])
 
-  useNonInitialEffect(() => {
-    if (dataGridRef.current) {
-      dataGridRef.current.setData(props.data, props.uniqueId)
+  useEffect(() => {
+    const grid = instance.current!
+    for (const key of options) {
+      if (props[key] !== previous.current[key]) grid.setOption(key, props[key])
     }
-  }, [props.data])
-
-  useEvent<DataGrid>(dataGridRef, 'select', prevProps?.onSelect, props.onSelect)
-  useEvent<DataGrid>(
-    dataGridRef,
-    'deselect',
-    prevProps?.onDeselect,
-    props.onDeselect
-  )
-  useEvent<DataGrid>(dataGridRef, 'click', prevProps?.onClick, props.onClick)
-  useEvent<DataGrid>(
-    dataGridRef,
-    'dblclick',
-    prevProps?.onDoubleClick,
-    props.onDoubleClick
-  )
-  useEvent<DataGrid>(
-    dataGridRef,
-    'contextmenu',
-    prevProps?.onContextMenu,
-    props.onContextMenu
-  )
-  useEvent<DataGrid>(
-    dataGridRef,
-    'changeColumn',
-    prevProps?.onColumnChange,
-    props.onColumnChange
-  )
-
-  each(
-    [
-      'theme',
-      'height',
-      'rowHeight',
-      'maxHeight',
-      'minHeight',
-      'filter',
-      'columns',
-      'multiSelections',
-    ],
-    (key: keyof IDataGridProps) => {
-      useOption<DataGrid, IDataGridProps>(dataGridRef, key, props[key])
+    if (props.data !== previous.current.data || props.uniqueId !== previous.current.uniqueId) {
+      grid.setData(props.data, props.uniqueId)
     }
-  )
-
-  return <div className={props.className || ''} ref={containerRef}></div>
+    previous.current = props
+  })
+  useEffect(() => {
+    const root = host.current!
+    const classes = (props.className ?? '').split(/\s+/).filter(Boolean)
+    root.classList.add(...classes)
+    return () => root.classList.remove(...classes)
+  }, [props.className])
+  return <div ref={host} />
 }
-
-export default LunaDataGrid

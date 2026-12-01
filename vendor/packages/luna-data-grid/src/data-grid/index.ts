@@ -1,1192 +1,438 @@
-import $ from 'licia/$'
-import stripIndent from 'licia/stripIndent'
-import Component, { IComponentOptions } from '../share/Component'
-import each from 'licia/each'
-import map from 'licia/map'
-import escape from 'licia/escape'
-import types from 'licia/types'
-import h from 'licia/h'
-import toStr from 'licia/toStr'
-import isEl from 'licia/isEl'
-import isUndef from 'licia/isUndef'
-import ResizeSensor from 'licia/ResizeSensor'
-import throttle from 'licia/throttle'
-import defaults from 'licia/defaults'
-import naturalSort from 'licia/naturalSort'
-import isFn from 'licia/isFn'
-import isRegExp from 'licia/isRegExp'
-import isArr from 'licia/isArr'
-import isStr from 'licia/isStr'
-import trim from 'licia/trim'
-import contain from 'licia/contain'
-import toNum from 'licia/toNum'
-import lowerCase from 'licia/lowerCase'
-import clamp from 'licia/clamp'
-import max from 'licia/max'
-import min from 'licia/min'
-import isOdd from 'licia/isOdd'
-import now from 'licia/now'
-import remove from 'licia/remove'
-import pointerEvent from 'licia/pointerEvent'
-import { exportCjs, eventClient, pxToNum } from '../share/util'
-import isHidden from 'licia/isHidden'
-import filter from 'licia/filter'
-import toBool from 'licia/toBool'
-import LunaMenu from 'luna-menu'
-import randomId from 'licia/randomId'
+// SPDX-License-Identifier: MIT
+import Menu from 'luna-menu'
 
-const $document = $(document as any)
-const MIN_COL_WIDTH = 24
-
-/** IColumn */
 export interface IColumn {
-  /** Column id. */
   id: string
-  /** Column display name. */
   title: string
-  /** Column weight. */
-  weight?: number
-  /** Is column sortable. */
   sortable?: boolean
-  /** Is column initially visible. */
   visible?: boolean
-  /** Column sort comparator if sortable is true. */
-  comparator?: types.AnyFn
+  weight?: number
+  comparator?: (left: any, right: any) => number
 }
-
-/** IOptions */
-export interface IOptions extends IComponentOptions {
-  /** Table columns. */
+export interface IOptions {
   columns: IColumn[]
-  /** Table height. */
   height?: number
-  /** Max table height. */
-  maxHeight?: number
-  /** Min table height. */
   minHeight?: number
-  /** Row height in CSS pixels (16–80, rounded to an integer). Default 20. */
+  maxHeight?: number
   rowHeight?: number
-  /** Data filter. */
-  filter?: string | RegExp | types.AnyFn
-  /** Default selectable for all nodes. */
+  filter?: string | RegExp | ((node: DataGridNode) => boolean)
   selectable?: boolean
-  /** Allow multiple selections. */
   multiSelections?: boolean
-  /** Whether to show context menu on header. */
   headerContextMenu?: boolean
+  theme?: string
 }
-
-type NodeData = types.PlainObj<string | HTMLElement>
-
-/** IDataGridNodeOptions */
-export interface IDataGridNodeOptions {
-  /** Whether the node is selectable. */
-  selectable?: boolean
+export interface IDataGridNodeOptions { selectable?: boolean }
+type RowData = Record<string, any>
+type RowInput = RowData | [RowData, IDataGridNodeOptions]
+type Listener = (...args: any[]) => void
+const prefix = 'luna-data-grid-'
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, name: string) {
+  const el = document.createElement(tag)
+  el.className = prefix + name
+  return el
 }
-
-const ROW_HEIGHT = 20
-
-function normalizeRowHeight(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 16 && value <= 80
-    ? Math.round(value)
-    : ROW_HEIGHT
+function rowHeight(value?: number) {
+  return typeof value === 'number' && value >= 16 && value <= 80 ? Math.round(value) : 20
 }
-
-/**
- * Grid for displaying datasets.
- *
- * @example
- * const dataGrid = new DataGrid(container, {
- *   columns: [
- *     {
- *       id: 'name',
- *       title: 'Name',
- *       sortable: true,
- *     },
- *     {
- *        id: 'site',
- *        title: 'Site',
- *      },
- *   ],
- *   selectable: true,
- *   multiSelections: true,
- * })
- *
- * dataGrid.append({
- *   name: 'Runoob',
- *   site: 'www.runoob.com',
- * })
- * dataGrid.on('select', (nodes) => {
- *   console.log(nodes)
- * })
- */
-export default class DataGrid extends Component<IOptions> {
-  private id = `luna-data-grid-${randomId(6, 'abcdefghijklmnopqrstuvwxyz')}`
-  private $headerRow: $.$
-  private $fillerRow: $.$
-  private fillerRow: HTMLElement
-  private $tableBody: $.$
-  private $colgroup: $.$
-  private $dataContainer: $.$
-  private $style: $.$
-  private dataContainer: HTMLDivElement
-  private $resizers: $.$
-  private resizeIdx = 0
-  private resizeRightIdx = 0
-  private resizeStartX = 0
-  private resizeStartLeft = 0
-  private resizeDeltaX = 0
-  private resizeSensor: ResizeSensor
-  private onResize: () => void
-  private tableBody: HTMLElement
-  private nodes: DataGridNode[] = []
-  private displayNodes: DataGridNode[] = []
-  private colWidthsInitialized = false
-  private colMap: types.PlainObj<IColumn> = {}
-  private sortId?: string
-  private selectedNodes: DataGridNode[] = []
-  private selectionAnchor: DataGridNode | null = null
-  private isAscending = true
-  private sorted = false
-  private colWidths: number[] = []
-  private $space: $.$
-  private $data: $.$
-  private data: HTMLElement
-  private space: HTMLElement
-  private spaceHeight = 0
-  private topSpaceHeight = 0
-  private lastScrollTop = 0
-  private lastTimestamp = 0
-  private speedToleranceFactor = 100
-  private maxSpeedTolerance = 2000
-  private minSpeedTolerance = 100
-  private scrollTimer: NodeJS.Timeout | null = null
-  constructor(container: HTMLElement, options: IOptions) {
-    super(container, { compName: 'data-grid' }, options)
-    this.$container.attr({
-      tabindex: '0',
-      id: this.id,
-    })
-
-    this.resizeSensor = new ResizeSensor(container)
-    this.onResize = throttle(() => {
-      this.updateHeight()
-      this.updateWeights()
-      this.renderData()
-    }, 16)
-
-    if (options.height) {
-      options.maxHeight = options.height
-      options.minHeight = options.height
-    }
-    this.initOptions(options, {
-      rowHeight: ROW_HEIGHT,
-      minHeight: 41,
-      maxHeight: Infinity,
-      filter: '',
-      selectable: false,
-      multiSelections: false,
-      headerContextMenu: false,
-    })
-    this.options.rowHeight = normalizeRowHeight(this.options.rowHeight)
-    container.style.setProperty(
-      '--luna-data-grid-row-height', `${this.options.rowHeight}px`
-    )
-    const { columns, minHeight, maxHeight } = this.options
-    each(columns, (column) => {
-      defaults(column, {
-        sortable: false,
-        visible: true,
-      })
-      this.colMap[column.id] = column
-    })
-    if (maxHeight < minHeight) {
-      this.setOption('maxHeight', minHeight)
-    }
-    this.initTpl()
-    this.$headerRow = this.find('.header').find('tr')
-    this.$fillerRow = this.find('.filler-row')
-    this.fillerRow = this.$fillerRow.get(0) as HTMLElement
-    this.$data = this.find('.data')
-    this.data = this.$data.get(0) as HTMLElement
-    this.$tableBody = this.$data.find('tbody')
-    this.tableBody = this.$tableBody.get(0) as HTMLElement
-    this.$colgroup = this.$container.find('colgroup')
-    this.$dataContainer = this.find('.data-container')
-    this.dataContainer = this.$dataContainer.get(0) as HTMLDivElement
-    this.$space = this.find('.data-space')
-    this.space = this.$space.get(0) as HTMLElement
-    this.$style = this.$container.find('style')
-
-    this.renderHeader()
-    this.renderResizers()
-    this.initWeights()
-    this.updateHeight()
-
-    this.bindEvent()
-  }
-  destroy() {
-    super.destroy()
-    this.resizeSensor.destroy()
-    this.$container.rmAttr('tabindex')
-  }
-  /** Get selected nodes. */
-  getSelected(): DataGridNode[] {
-    return this.selectedNodes.slice()
-  }
-  /** Remove row data. */
-  remove(node: DataGridNode) {
-    const { nodes, displayNodes } = this
-    remove(nodes, (n) => n === node)
-    remove(displayNodes, (n) => n === node)
-    if (contain(this.selectedNodes, node)) {
-      this.setSelectedNodes(filter(this.selectedNodes, (n) => n !== node))
-      this.ensureSelectionAnchor()
-    }
-    this.renderData()
-    this.updateHeight()
-  }
-  /** Append row data. */
-  append(data: NodeData, options: IDataGridNodeOptions = {}) {
-    defaults(options, {
-      selectable: this.options.selectable,
-    })
-    const node = new DataGridNode(this, data, options)
-    this.nodes.push(node)
-
-    const isVisible = this.filterNode(node)
-    if (isVisible) {
-      this.displayNodes.push(node)
-    }
-
-    if (this.sortId || isVisible) {
-      if (this.sortId) {
-        this.sorted = false
-      }
-      this.renderData()
-    }
-
-    this.updateHeight()
-
-    return node
-  }
-  /** Set data. */
-  setData(
-    data: Array<NodeData | [NodeData, IDataGridNodeOptions]>,
-    uniqueId?: string
-  ) {
-    const items = map(data, (item) => {
-      if (!isArr(item)) {
-        return [
-          item,
-          {
-            selectable: this.options.selectable,
-          },
-        ]
-      }
-
-      defaults(item[1], {
-        selectable: this.options.selectable,
-      })
-
-      return item
-    }) as Array<[NodeData, IDataGridNodeOptions]>
-
-    if (!uniqueId) {
-      this.clearData()
-      each(items, (item) => {
-        const node = new DataGridNode(this, item[0], item[1])
-        this.nodes.push(node)
-        if (this.filterNode(node)) {
-          this.displayNodes.push(node)
-        }
-      })
-    } else {
-      const nodesMap: types.PlainObj<DataGridNode> = {}
-      each(this.nodes, (node) => {
-        nodesMap[node.data[uniqueId] as string] = node
-      })
-      const nodes: Array<DataGridNode> = []
-      const displayNodes: Array<DataGridNode> = []
-
-      each(items, (item) => {
-        const id = item[0][uniqueId] as string
-        let node
-        if (nodesMap[id]) {
-          node = nodesMap[id]
-          node.data = item[0]
-          node.render()
-        } else {
-          node = new DataGridNode(this, item[0], item[1])
-        }
-        nodes.push(node)
-        if (this.filterNode(node)) {
-          displayNodes.push(node)
-        }
-      })
-
-      this.setSelectedNodes(
-        filter(this.selectedNodes, (n) => contain(nodes, n))
-      )
-      this.ensureSelectionAnchor()
-
-      this.nodes = nodes
-      this.displayNodes = displayNodes
-    }
-
-    if (this.sortId) {
-      this.sorted = false
-    }
-
-    this.renderData()
-    this.updateHeight()
-  }
-  /** Clear all data. */
-  clear() {
-    this.clearData()
-    this.renderData()
-    this.updateHeight()
-  }
-  /** Fit height to the containing element. */
-  fit() {
-    if (isHidden(this.container)) {
-      return
-    }
-    const parent = this.$container.parent().get(0) as HTMLElement
-    const style = window.getComputedStyle(parent)
-    const clientHeight = parent.clientHeight
-    const paddingTop = pxToNum(style.paddingTop)
-    const paddingBottom = pxToNum(style.paddingBottom)
-    const height = clientHeight - paddingTop - paddingBottom
-    this.setOption({
-      minHeight: height,
-      maxHeight: height,
-    })
-  }
-  private clearData() {
-    this.nodes = []
-    this.displayNodes = []
-    this.setSelectedNodes([])
-    this.selectionAnchor = null
-  }
-  private getActiveNode(): DataGridNode | null {
-    const { selectedNodes } = this
-    return selectedNodes.length ? selectedNodes[selectedNodes.length - 1] : null
-  }
-  private getEventNodes(node: DataGridNode): DataGridNode | DataGridNode[] {
-    return this.options.multiSelections ? this.getSelected() : node
-  }
-  private ensureSelectionAnchor() {
-    if (
-      this.selectionAnchor &&
-      !contain(this.selectedNodes, this.selectionAnchor)
-    ) {
-      this.selectionAnchor = this.getActiveNode()
-    }
-  }
-  private isSameSelection(nodes: DataGridNode[]) {
-    const { selectedNodes } = this
-    if (selectedNodes.length !== nodes.length) {
-      return false
-    }
-    for (let i = 0, len = nodes.length; i < len; i++) {
-      if (selectedNodes[i] !== nodes[i]) {
-        return false
-      }
-    }
-    return true
-  }
-  private selectSingle(node: DataGridNode) {
-    this.setSelectedNodes([node])
-    this.selectionAnchor = node
-  }
-  private setSelectedNodes(nodes: DataGridNode[]) {
-    nodes = filter(nodes, (node) => node.selectable)
-
-    if (this.isSameSelection(nodes)) {
-      return
-    }
-
-    const prevEmpty = this.selectedNodes.length === 0
-    each(this.selectedNodes, (node) => node.deselect())
-    each(nodes, (node) => node.select())
-    this.selectedNodes = nodes.slice()
-    this.emitSelectionChange(prevEmpty)
-  }
-  private emitSelectionChange(prevEmpty: boolean) {
-    if (this.selectedNodes.length === 0) {
-      if (!prevEmpty) {
-        this.emit('deselect')
-      }
-      return
-    }
-    this.emit(
-      'select',
-      this.options.multiSelections ? this.getSelected() : this.getActiveNode()
-    )
-  }
-  private toggleNode(node: DataGridNode) {
-    let nodes = this.selectedNodes.slice()
-    if (contain(nodes, node)) {
-      nodes = filter(nodes, (item) => item !== node)
-    } else {
-      nodes.push(node)
-      this.selectionAnchor = node
-    }
-    this.setSelectedNodes(nodes)
-    this.ensureSelectionAnchor()
-  }
-  private selectRangeTo(node: DataGridNode) {
-    const { displayNodes } = this
-    const anchor = this.selectionAnchor || this.getActiveNode() || node
-    const start = displayNodes.indexOf(anchor)
-    const end = displayNodes.indexOf(node)
-    if (start < 0 || end < 0) {
-      this.selectSingle(node)
-      return
-    }
-    this.setSelectedNodes(
-      displayNodes.slice(Math.min(start, end), Math.max(start, end) + 1)
-    )
-  }
-  private updateHeight() {
-    const { $fillerRow, $container } = this
-    let { maxHeight, minHeight } = this.options
-
-    const headerHeight = this.$headerRow.offset().height
-    const borderTopWidth = pxToNum($container.css('border-top-width'))
-    const borderBottomWidth = pxToNum($container.css('border-bottom-width'))
-    const minusHeight = headerHeight + borderTopWidth + borderBottomWidth
-
-    minHeight -= minusHeight
-    if (minHeight < 0) {
-      minHeight = 0
-    }
-    maxHeight -= minusHeight
-
-    const len = this.displayNodes.length
-    let height = 0
-    if (len > 0) {
-      height = this.options.rowHeight! * len
-    }
-
-    if (height > minHeight) {
-      $fillerRow.hide()
-    } else {
-      $fillerRow.show()
-    }
-
-    if (height < minHeight) {
-      height = minHeight
-    } else if (height >= maxHeight) {
-      height = maxHeight
-    }
-
-    this.$dataContainer.css({ height })
-  }
-  private getRightIdx(leftIdx: number) {
-    const { columns } = this.options
-    const displayColumns = filter(columns, (col) => toBool(col.visible))
-    const leftCol = columns[leftIdx]
-    for (let i = 0, len = displayColumns.length; i < len; i++) {
-      if (displayColumns[i] === leftCol) {
-        return columns.indexOf(displayColumns[i + 1])
-      }
-    }
-
-    return -1
-  }
-  private onResizeColStart(e: any) {
-    const { c, resizeIdx, $resizers } = this
-
-    e.stopPropagation()
-    e.preventDefault()
-    e = e.origEvent
-    this.resizeStartX = eventClient('x', e)
-    this.resizeStartLeft = pxToNum($resizers.eq(resizeIdx).css('left'))
-
-    $(document.body).addClass(c('resizing'))
-    $document.on(pointerEvent('move'), this.onResizeColMove)
-    $document.on(pointerEvent('up'), this.onResizeColEnd)
-  }
-  private onResizeColMove = (e: any) => {
-    const { resizeIdx, resizeRightIdx, $resizers, colWidths, $colgroup } = this
-    e = e.origEvent
-
-    let deltaX = eventClient('x', e) - this.resizeStartX
-    const leftColWidth = colWidths[resizeIdx]
-    const rightColWidth = colWidths[resizeRightIdx]
-    const lowerBound = min(-leftColWidth + MIN_COL_WIDTH, 0)
-    const upperBound = max(rightColWidth - MIN_COL_WIDTH, 0)
-    deltaX = clamp(deltaX, lowerBound, upperBound)
-    $colgroup.each(function (this: HTMLTableColElement) {
-      const $cols = $(this).find('col')
-      $cols.eq(resizeIdx).css('width', leftColWidth + deltaX + 'px')
-      $cols.eq(resizeRightIdx).css('width', rightColWidth - deltaX + 'px')
-    })
-    this.resizeDeltaX = deltaX
-    const newLeft = this.resizeStartLeft + deltaX
-
-    $resizers.eq(resizeIdx).css('left', `${newLeft}px`)
-  }
-  private onResizeColEnd = (e: any) => {
-    this.onResizeColMove(e)
-
-    const { c, colWidths, resizeIdx, resizeRightIdx, resizeDeltaX } = this
-    const { columns } = this.options
-    const leftCol = columns[resizeIdx]
-    const rightCol = columns[resizeRightIdx]
-
-    const leftColWidth = colWidths[resizeIdx] + resizeDeltaX
-    const rightColWidth = colWidths[resizeRightIdx] - resizeDeltaX
-    const totalWidth = leftColWidth + rightColWidth
-    const totalWeight = (leftCol.weight as number) + (rightCol.weight as number)
-    const leftWeight = totalWeight * (leftColWidth / totalWidth)
-    const rightWeight = totalWeight - leftWeight
-    leftCol.weight = leftWeight
-    rightCol.weight = rightWeight
-    this.emit('changeColumn')
-    this.updateWeights()
-
-    $(document.body).rmClass(c('resizing'))
-    $document.off(pointerEvent('move'), this.onResizeColMove)
-    $document.off(pointerEvent('up'), this.onResizeColEnd)
-  }
-  private bindEvent() {
-    const { c, $headerRow, $tableBody, $resizers, $dataContainer } = this
-
-    this.resizeSensor.addListener(this.onResize)
-
-    $dataContainer.on('scroll', this.onScroll)
-
-    const self = this
-
-    $tableBody
-      .on(pointerEvent('down'), c('.node'), function (this: any, e: any) {
-        const node = this.dataGridNode as DataGridNode
-        const event: MouseEvent = e.origEvent
-        if (
-          node.selectable &&
-          self.options.multiSelections &&
-          (event.shiftKey || event.metaKey || event.ctrlKey)
-        ) {
-          e.preventDefault()
-        }
-      })
-      .on('click', c('.node'), function (this: any, e: any) {
-        e.stopPropagation()
-        const node = this.dataGridNode as DataGridNode
-        const event: MouseEvent = e.origEvent
-        const multi = self.options.multiSelections
-        let deferCollapse = false
-        if (node.selectable) {
-          if (multi && (event.metaKey || event.ctrlKey)) {
-            self.toggleNode(node)
-          } else if (multi && event.shiftKey) {
-            self.selectRangeTo(node)
-          } else if (
-            multi &&
-            self.selectedNodes.length > 1 &&
-            contain(self.selectedNodes, node)
-          ) {
-            deferCollapse = true
-          } else {
-            self.selectSingle(node)
-          }
-        }
-        setTimeout(() => {
-          if (this.hasDoubleClick) {
-            return
-          }
-          if (deferCollapse) {
-            self.selectSingle(node)
-          }
-          self.emit('click', e.origEvent, self.getEventNodes(node))
-        }, 200)
-      })
-      .on('dblclick', c('.node'), function (this: any, e: any) {
-        e.stopPropagation()
-        this.hasDoubleClick = true
-        const node = this.dataGridNode as DataGridNode
-        self.emit('dblclick', e.origEvent, self.getEventNodes(node))
-        setTimeout(() => {
-          this.hasDoubleClick = false
-        }, 300)
-      })
-      .on('contextmenu', c('.node'), function (this: any, e: any) {
-        e.preventDefault()
-        e.stopPropagation()
-        const node = this.dataGridNode as DataGridNode
-        if (node.selectable && !contain(self.selectedNodes, node)) {
-          self.selectSingle(node)
-        }
-        self.emit('contextmenu', e.origEvent, self.getEventNodes(node))
-      })
-
-    this.$container.on('click', () => {
-      this.setSelectedNodes([])
-      this.selectionAnchor = null
-    })
-
-    $headerRow.on(
-      'click',
-      c('.sortable'),
-      function (this: HTMLTableCellElement, e) {
-        e.stopPropagation()
-
-        const $this = $(this)
-        const id = $this.data('id')
-        const order = $this.data('order')
-        const isAscending = order !== 'descending'
-        $this.data('order', isAscending ? 'descending' : 'ascending')
-
-        $headerRow.find(c('.icon-caret-up')).hide()
-        $headerRow.find(c('.icon-caret-down')).hide()
-
-        const $iconUp = $this.find(c('.icon-caret-up'))
-        const $iconDown = $this.find(c('.icon-caret-down'))
-        if (isAscending) {
-          $iconUp.show()
-        } else {
-          $iconDown.show()
-        }
-
-        self.sortNodes(id, isAscending)
-        self.renderData()
-
-        $headerRow.find('th').each(function (this: HTMLTableCellElement) {
-          const $this = $(this)
-          if ($this.data('id') !== id) {
-            $this.rmAttr('data-order')
-          }
-        })
-      }
-    )
-
-    $headerRow.on('contextmenu', (e) => {
-      e.stopPropagation()
-      e.preventDefault()
-      if (!this.options.headerContextMenu) {
-        return
-      }
-      e = e.origEvent
-      const { columns } = this.options
-      let visibleCount = 0
-      each(columns, (column) => {
-        if (toBool(column.visible)) {
-          visibleCount++
-        }
-      })
-      const menu = LunaMenu.build(
-        map(columns, (column) => {
-          const visible = toBool(column.visible)
-          return {
-            label: column.title,
-            type: 'checkbox',
-            checked: visible,
-            enabled: !visible || visibleCount > 1,
-            click() {
-              column.visible = !visible
-              self.emit('changeColumn')
-              self.renderHeader()
-              self.updateWeights()
-            },
-          }
-        })
-      )
-      menu.show(eventClient('x', e), eventClient('y', e))
-    })
-
-    $resizers.on(pointerEvent('down'), function (this: HTMLDivElement, e) {
-      const $this = $(this)
-      self.resizeIdx = toNum($this.data('idx'))
-      self.resizeRightIdx = self.getRightIdx(self.resizeIdx)
-      self.onResizeColStart(e)
-    })
-
-    this.on('changeOption', (name, val, oldVal) => {
-      switch (name) {
-        case 'rowHeight':
-          this.options.rowHeight = normalizeRowHeight(val)
-          this.container.style.setProperty(
-            '--luna-data-grid-row-height', `${this.options.rowHeight}px`
-          )
-          this.updateHeight()
-          this.renderData()
-          break
-        case 'minHeight':
-        case 'maxHeight':
-          this.updateHeight()
-          break
-        case 'filter':
-          this.displayNodes = []
-          each(this.nodes, (node) => {
-            if (this.filterNode(node)) {
-              this.displayNodes.push(node)
-            }
-          })
-          this.setSelectedNodes(
-            filter(this.selectedNodes, (node) => this.filterNode(node))
-          )
-          this.ensureSelectionAnchor()
-          this.renderData()
-          this.updateHeight()
-          break
-        case 'multiSelections':
-          if (!this.options.multiSelections && this.selectedNodes.length > 1) {
-            const active = this.getActiveNode()
-            if (active) {
-              this.selectSingle(active)
-            }
-          }
-          break
-        case 'columns': {
-          const columnsMap: types.PlainObj<IColumn> = {}
-          each(val, (column: IColumn) => {
-            columnsMap[column.id] = column
-          })
-          each(oldVal, (oldColumn: IColumn) => {
-            const column = columnsMap[oldColumn.id]
-            if (!column) {
-              return
-            }
-            if (!isUndef(column.title)) {
-              oldColumn.title = column.title
-            }
-            if (!isUndef(column.visible)) {
-              oldColumn.visible = column.visible
-            }
-            if (!isUndef(column.weight)) {
-              oldColumn.weight = column.weight
-            }
-          })
-          this.options.columns = oldVal
-          this.renderHeader()
-          this.updateWeights()
-          break
-        }
-      }
-    })
-  }
-  private sortNodes(id: string, isAscending: boolean) {
-    const column = this.colMap[id]
-
-    const comparator = column.comparator || naturalSort.comparator
-    function sortFn(a: DataGridNode, b: DataGridNode) {
-      let aVal = a.data[id]
-      let bVal = b.data[id]
-      if (isEl(aVal)) {
-        aVal = (aVal as HTMLElement).innerText
-      }
-      if (isEl(bVal)) {
-        bVal = (bVal as HTMLElement).innerText
-      }
-
-      return isAscending ? comparator(aVal, bVal) : comparator(bVal, aVal)
-    }
-    this.nodes.sort(sortFn)
-    this.displayNodes.sort(sortFn)
-
-    this.sorted = true
-    this.sortId = id
-    this.isAscending = isAscending
-  }
-  private initWeights() {
-    const { container, $headerRow } = this
-    const { columns } = this.options
-
-    const tableWidth = container.offsetWidth
-    if (!this.colWidthsInitialized && tableWidth) {
-      for (let i = 0, len = columns.length; i < len; i++) {
-        const column = columns[i]
-        if (!column.weight) {
-          const thWidth = ($headerRow.find('th').get(i) as HTMLElement)
-            .offsetWidth
-          column.weight = (100 * thWidth) / tableWidth
-        }
-      }
-
-      this.colWidthsInitialized = true
-    }
-
-    this.updateWeights()
-  }
-  private updateWeights() {
-    const { container, $colgroup } = this
-    const { columns } = this.options
-
-    const tableWidth = container.offsetWidth
-    if (tableWidth <= 0) {
-      return
-    }
-
-    let sumOfWeights = 0
-    const len = columns.length
-    for (let i = 0; i < len; i++) {
-      if (columns[i].visible) {
-        sumOfWeights += columns[i].weight as number
-      }
-    }
-
-    let html = ''
-
-    let sum = 0
-    let lastOffset = 0
-    this.colWidths = []
-    for (let i = 0; i < len; i++) {
-      const column = columns[i]
-      if (column.visible) {
-        sum += column.weight as number
-        let offset = ((sum * tableWidth) / sumOfWeights) | 0
-        let width = offset - lastOffset
-        if (width < MIN_COL_WIDTH) {
-          width = MIN_COL_WIDTH
-          offset = lastOffset + width
-        }
-        lastOffset = offset
-        html += `<col style="width:${width}px"></col>`
-        this.colWidths[i] = width
-      } else {
-        html += `<col style="width:0;display:none"></col>`
-        this.colWidths[i] = 0
-      }
-    }
-
-    $colgroup.html(html)
-
-    this.positionResizers()
-  }
-  private positionResizers() {
-    const { colWidths } = this
-    const { columns } = this.options
-    const resizerLeft: number[] = []
-    const len = colWidths.length - 1
-    for (let i = 0; i < len; i++) {
-      resizerLeft[i] = (resizerLeft[i - 1] || 0) + colWidths[i]
-    }
-    for (let i = 0; i < len; i++) {
-      const $resizer = this.$resizers.eq(i)
-      if (!columns[i].visible) {
-        $resizer.hide()
-      } else {
-        $resizer.show()
-        $resizer.css('left', resizerLeft[i] + 'px')
-      }
-    }
-  }
-  private onScroll = () => {
-    const { scrollHeight, clientHeight, scrollTop } = this
-      .dataContainer as HTMLElement
-    // safari bounce effect
-    if (scrollTop <= 0) return
-    if (clientHeight + scrollTop > scrollHeight) return
-
-    const lastScrollTop = this.lastScrollTop
-    const lastTimestamp = this.lastTimestamp
-
-    const timestamp = now()
-    const duration = timestamp - lastTimestamp
-    const distance = scrollTop - lastScrollTop
-    const speed = Math.abs(distance / duration)
-    let speedTolerance = speed * this.speedToleranceFactor
-    if (duration > 1000) {
-      speedTolerance = 1000
-    }
-    if (speedTolerance > this.maxSpeedTolerance) {
-      speedTolerance = this.maxSpeedTolerance
-    }
-    if (speedTolerance < this.minSpeedTolerance) {
-      speedTolerance = this.minSpeedTolerance
-    }
-    this.lastScrollTop = scrollTop
-    this.lastTimestamp = timestamp
-
-    let topTolerance = 0
-    let bottomTolerance = 0
-    if (lastScrollTop < scrollTop) {
-      topTolerance = this.minSpeedTolerance
-      bottomTolerance = speedTolerance
-    } else {
-      topTolerance = speedTolerance
-      bottomTolerance = this.minSpeedTolerance
-    }
-
-    if (
-      this.topSpaceHeight < scrollTop - topTolerance &&
-      this.topSpaceHeight + this.data.offsetHeight >
-        scrollTop + clientHeight + bottomTolerance
-    ) {
-      return
-    }
-
-    this.renderData({
-      topTolerance: topTolerance * 2,
-      bottomTolerance: bottomTolerance * 2,
-    })
-
-    if (this.scrollTimer) {
-      clearTimeout(this.scrollTimer)
-    }
-    this.scrollTimer = setTimeout(() => {
-      this.renderData()
-    }, 100)
-  }
-  private renderData = throttle(
-    ({ topTolerance = 500, bottomTolerance = 500 } = {}) => {
-      if (this.sortId && !this.sorted) {
-        this.sortNodes(this.sortId, this.isAscending)
-      }
-
-      const { dataContainer, displayNodes, tableBody } = this
-      // Moving a focused row through the fragment clears browser focus, even
-      // when the same row is reinserted. Capture only focus owned by this grid.
-      const active = document.activeElement as HTMLElement | null
-      const focused = active && tableBody.contains(active) ? active : null
-      const focusedIndex = focused
-        ? displayNodes.findIndex((node) => node.container.contains(focused))
-        : -1
-      const { scrollTop, clientHeight } = dataContainer
-      const top = scrollTop - topTolerance
-      const bottom = scrollTop + clientHeight + bottomTolerance
-
-      let topSpaceHeight = 0
-      let currentHeight = 0
-
-      const len = displayNodes.length
-
-      const renderNodes = []
-      const height = this.options.rowHeight!
-
-      for (let i = 0; i < len; i++) {
-        const node = displayNodes[i]
-
-        if (currentHeight <= bottom) {
-          if (currentHeight + height > top) {
-            if (renderNodes.length === 0 && isOdd(i)) {
-              renderNodes.push(displayNodes[i - 1])
-              topSpaceHeight -= height
-            }
-            renderNodes.push(node)
-          } else if (currentHeight < top) {
-            topSpaceHeight += height
-          }
-        }
-
-        currentHeight += height
-      }
-
-      this.updateSpace(currentHeight)
-      this.updateTopSpace(topSpaceHeight)
-
-      const frag = document.createDocumentFragment()
-      for (let i = 0, len = renderNodes.length; i < len; i++) {
-        frag.appendChild(renderNodes[i].container)
-      }
-      frag.appendChild(this.fillerRow)
-
-      tableBody.textContent = ''
-      tableBody.appendChild(frag)
-      if (focused) {
-        // Let consumers annotate newly inserted rows before choosing a new
-        // keyboard target. Never reclaim focus moved to another control/dialog.
-        queueMicrotask(() => {
-          const current = document.activeElement
-          if (!this.container.isConnected || this.container.closest('[inert]'))
-            return
-          if (
-            current &&
-            current !== document.body &&
-            current !== document.documentElement
-          )
-            return
-          if (focused.isConnected && tableBody.contains(focused)) {
-            focused.focus({ preventScroll: true })
-            return
-          }
-          // The old row left the virtual range. Keep virtualization bounded:
-          // focus the nearest focusable row in the viewport, then the grid root.
-          const first = Math.max(0, Math.floor(scrollTop / height))
-          const last = Math.min(
-            len - 1,
-            Math.ceil((scrollTop + clientHeight) / height) - 1,
-          )
-          const anchor = Math.min(last, Math.max(first, focusedIndex))
-          const visible = displayNodes.slice(first, last + 1)
-            .map((node, offset) => ({ node, index: first + offset }))
-            .sort((a, b) => Math.abs(a.index - anchor) - Math.abs(b.index - anchor))
-          for (const { node } of visible) {
-            if (!tableBody.contains(node.container)) continue
-            const target =
-              node.container.tabIndex >= 0
-                ? node.container
-                : node.container.querySelector<HTMLElement>(
-                    'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
-                  )
-            if (target) {
-              target.focus({ preventScroll: true })
-              return
-            }
-          }
-          this.container.focus({ preventScroll: true })
-        })
-      }
-    },
-    16
-  )
-  private updateTopSpace(height: number) {
-    this.topSpaceHeight = height
-    this.data.style.top = height + 'px'
-  }
-  private updateSpace(height: number) {
-    if (this.spaceHeight === height) {
-      return
-    }
-    this.spaceHeight = height
-    this.space.style.height = height + 'px'
-  }
-  private filterNode(node: DataGridNode) {
-    let { filter } = this.options
-
-    if (filter) {
-      if (isFn(filter)) {
-        return (filter as types.AnyFn)(node)
-      } else if (isRegExp(filter)) {
-        return (filter as RegExp).test(node.text())
-      } else if (isStr(filter)) {
-        filter = trim(filter as string)
-        if (filter) {
-          return contain(lowerCase(node.text()), lowerCase(filter))
-        }
-      }
-    }
-
-    return true
-  }
-  private renderHeader() {
-    const { c } = this
-    let html = ''
-    let style = ''
-    let fillerRowHtml = ''
-    let firstVisible = true
-    each(this.options.columns, (column, idx) => {
-      const title = escape(column.title)
-      if (column.sortable) {
-        html += c(`
-          <th class="sortable" data-id="${column.id}">
-            ${title}
-            <span class="icon-caret-up"></span>
-            <span class="icon-caret-down"></span>
-          </th>`)
-      } else {
-        html += `<th>${title}</th>`
-      }
-      fillerRowHtml += '<td></td>'
-      const nth = idx + 1
-
-      const declarations = `${column.visible ? '' : 'display:none;'}${
-        column.visible && firstVisible ? 'border-left:none;' : ''
-      }`
-      if (declarations) {
-        style += `#${this.id} th:nth-child(${nth}), #${this.id} td:nth-child(${nth}) { ${declarations} }\n`
-      }
-      if (column.visible && firstVisible) {
-        firstVisible = false
-      }
-    })
-
-    this.$headerRow.html(html)
-    this.$fillerRow.html(fillerRowHtml)
-    this.$style.text(style)
-  }
-  private renderResizers() {
-    let resizers = ''
-    const len = this.options.columns.length - 1
-    for (let i = 0; i < len; i++) {
-      resizers += this.c(`<div class="resizer" data-idx="${i}"></div>`)
-    }
-    this.$container.append(resizers)
-    this.$resizers = this.find('.resizer')
-  }
-  private initTpl() {
-    this.$container.html(
-      this.c(stripIndent`
-        <style type="text/css"></style>
-        <div class="header-container">
-          <table class="header">
-            <colgroup></colgroup>
-            <tbody>
-              <tr></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="data-container">
-          <div class="data-space">
-            <table class="data">
-              <colgroup></colgroup>
-              <tbody>
-                <tr class="filler-row"></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      `)
-    )
-  }
+function cellText(value: any): string {
+  return String(value?.nodeType === 1 ? value.textContent ?? '' : value ?? '')
 }
 
 export class DataGridNode {
-  container: HTMLElement = h('tr')
-  data: types.PlainObj<string | HTMLElement>
-  selectable = false
-  private $container: $.$
-  private dataGrid: DataGrid
-  constructor(
-    dataGrid: DataGrid,
-    data: types.PlainObj<string | HTMLElement>,
-    options: IDataGridNodeOptions
-  ) {
-    ;(this.container as any).dataGridNode = this
-    this.$container = $(this.container)
-    this.$container.addClass(dataGrid.c('node'))
-
-    this.dataGrid = dataGrid
+  readonly container = element('tr', 'node')
+  selectable: boolean
+  private rendered?: RowData
+  private dirty = true
+  private layout?: string[]
+  constructor(private grid: DataGrid, public data: RowData, options: IDataGridNodeOptions) {
+    this.selectable = !!options.selectable
+    Object.assign(this.container, { dataGridNode: this })
+  }
+  update(data: RowData, selectable: boolean) {
     this.data = data
-    if (options.selectable) {
-      this.selectable = options.selectable
-      this.$container.addClass(dataGrid.c('selectable'))
-    }
+    this.selectable = selectable
+    this.dirty = true
+  }
+  text() { return this.grid.visibleIds.map(id => cellText(this.data[id])).join(' ') }
+  select() { this.container.classList.add(prefix + 'selected') }
+  deselect() { this.container.classList.remove(prefix + 'selected') }
 
-    this.render()
-  }
-  text() {
-    return this.$container.text()
-  }
-  select() {
-    this.$container.addClass(this.dataGrid.c('selected'))
-  }
-  deselect() {
-    this.$container.rmClass(this.dataGrid.c('selected'))
-  }
   render() {
-    const { data, $container, container } = this
-    const columns = this.dataGrid.getOption('columns') as IColumn[]
-
-    $container.html('')
-    each(columns, (column) => {
-      const td = h('td')
-      const val = data[column.id]
-      if (!isUndef(val)) {
-        if (isEl(val)) {
-          td.appendChild(val as HTMLElement)
-        } else {
-          td.innerText = toStr(val)
-        }
-      }
-      container.appendChild(td)
-    })
+    const ids = this.grid.visibleIds
+    this.container.classList.toggle(prefix + 'selectable', this.selectable)
+    if (this.layout === ids && !this.dirty) return
+    this.dirty = false
+    const cells = this.container.cells
+    while (cells.length > ids.length) this.container.deleteCell(-1)
+    for (const [index, id] of ids.entries()) {
+      const cell = cells[index] ?? this.container.insertCell()
+      const value = this.data[id]
+      if (this.layout === ids && this.rendered && this.rendered[id] === value) continue
+      if (value?.nodeType === 1) cell.replaceChildren(value)
+      else cell.textContent = cellText(value)
+    }
+    this.layout = ids
+    this.rendered = { ...this.data }
   }
 }
 
-if (typeof module !== 'undefined') {
-  exportCjs(module, DataGrid)
+export default class DataGrid {
+  nodes: DataGridNode[] = []
+  visibleIds: string[] = []
+  private view: DataGridNode[] = []
+  private selected: DataGridNode[] = []
+  private anchor?: DataGridNode
+  private options: IOptions
+  private listeners = new Map<string, Set<Listener>>()
+  private head = element('div', 'header-container')
+  private header = element('table', 'header')
+  private viewport = element('div', 'data-container')
+  private space = element('div', 'data-space')
+  private table = element('table', 'data')
+  private body = this.table.createTBody()
+  private columns: IColumn[] = []
+  private sort?: { id: string; ascending: boolean }
+  private widths = new Map<string, number>()
+  private visibility = new Map<string, boolean>()
+  private resize?: ResizeObserver
+  private stopDrag?: () => void
+  private media = window.matchMedia?.('(prefers-color-scheme: dark)')
+  private clicks = new Set<ReturnType<typeof setTimeout>>()
+  private headerMenu?: Menu
+  private destroyed = false
+  private originalTab: string | null
+  private fitted = false
+
+  constructor(readonly container: HTMLElement, options: IOptions) {
+    this.originalTab = container.getAttribute('tabindex')
+    this.options = { minHeight: 41, maxHeight: Infinity, selectable: false, multiSelections: false,
+      headerContextMenu: false, filter: '', ...options, rowHeight: rowHeight(options.rowHeight) }
+    container.classList.add('luna-data-grid')
+    container.tabIndex = 0
+    this.head.append(this.header)
+    this.space.append(this.table)
+    this.viewport.append(this.space)
+    container.append(this.head, this.viewport)
+    this.viewport.addEventListener('scroll', this.paint)
+    this.body.addEventListener('click', this.rowEvent)
+    this.body.addEventListener('dblclick', this.rowEvent)
+    this.body.addEventListener('contextmenu', this.rowEvent)
+    this.head.addEventListener('contextmenu', this.showColumns)
+    this.media?.addEventListener?.('change', this.setTheme)
+    this.setTheme()
+    this.updateColumns()
+    this.measure()
+    if (typeof window.ResizeObserver === 'function') {
+      this.resize = new window.ResizeObserver(() => this.measure())
+      this.resize.observe(container)
+      if (container.parentElement) this.resize.observe(container.parentElement)
+    }
+  }
+
+  on(name: string, listener: Listener) {
+    if (!this.listeners.has(name)) this.listeners.set(name, new Set())
+    this.listeners.get(name)!.add(listener)
+    return this
+  }
+  off(name?: string, listener?: Listener) {
+    if (!name) this.listeners.clear()
+    else if (listener) this.listeners.get(name)?.delete(listener)
+    else this.listeners.delete(name)
+    return this
+  }
+  removeAllListeners(name?: string) { return this.off(name) }
+  once(name: string, listener: Listener) {
+    const run = (...args: any[]) => { this.off(name, run); listener(...args) }
+    return this.on(name, run)
+  }
+  emit(name: string, ...args: any[]) {
+    for (const listener of Array.from(this.listeners.get(name) ?? [])) listener(...args)
+    return this
+  }
+  getOption<K extends keyof IOptions>(key: K) { return this.options[key] }
+  setOption<K extends keyof IOptions>(key: K | Partial<IOptions>, value?: IOptions[K]) {
+    if (typeof key === 'object') {
+      for (const name of Object.keys(key) as (keyof IOptions)[]) this.setOption(name, key[name])
+      return
+    }
+    const old = this.options[key]
+    if (key === 'rowHeight') value = rowHeight(value as number) as IOptions[K]
+    if (Object.is(value, old)) return
+    if (key === 'columns' && this.visibility.size) {
+      // Translate the labels without resetting the user's column choices.
+      value = (value as IColumn[]).map(column => this.visibility.has(column.id) && column.visible === undefined
+        ? { ...column, visible: this.visibility.get(column.id) } : column) as IOptions[K]
+    }
+    this.options[key] = value!
+    if (key === 'theme') this.setTheme()
+    else if (key === 'columns') { this.updateColumns(); this.refresh() }
+    else if (key === 'filter') this.refresh()
+    else if (key === 'multiSelections' && !value) this.changeSelection(this.selected.slice(-1))
+    else {
+      if (key === 'height') this.fitted = false
+      this.measure()
+    }
+    this.emit('changeOption', key, value, old)
+  }
+  private setTheme = () => {
+    const theme = this.options.theme
+    const dark = !theme || theme === 'auto' ? !!this.media?.matches : theme === 'dark'
+    this.container.classList.toggle(prefix + 'theme-dark', dark)
+    this.container.classList.toggle(prefix + 'theme-light', !dark)
+  }
+
+  append(data: RowData, options: IDataGridNodeOptions = {}) {
+    const node = new DataGridNode(this, data, { selectable: this.options.selectable, ...options })
+    this.nodes.push(node)
+    this.refresh()
+    return node
+  }
+  remove(node: DataGridNode) { this.nodes = this.nodes.filter(item => item !== node); this.refresh() }
+  clear() { this.nodes = []; this.refresh() }
+  setData(rows: RowInput[], uniqueId?: string) {
+    const previous = new Map<any, DataGridNode>()
+    if (uniqueId) for (const node of this.nodes) previous.set(node.data[uniqueId], node)
+    this.nodes = rows.map(input => {
+      const [data, settings] = Array.isArray(input) ? input : [input, {}]
+      const selectable = settings.selectable ?? !!this.options.selectable
+      const node = uniqueId ? previous.get(data[uniqueId]) : undefined
+      if (!node) return new DataGridNode(this, data, { selectable })
+      previous.delete(data[uniqueId!])
+      node.update(data, selectable)
+      return node
+    })
+    this.refresh()
+  }
+
+  getSelected() { return this.selected.slice() }
+  getActiveNode(): DataGridNode | null { return this.selected[this.selected.length - 1] ?? null }
+  selectSingle(node: DataGridNode) {
+    if (!node?.selectable || !this.view.includes(node)) return
+    this.anchor = node
+    this.changeSelection([node])
+  }
+  private changeSelection(next: DataGridNode[]) {
+    if (next.length === this.selected.length && next.every((node, i) => node === this.selected[i])) return
+    this.selected.forEach(node => node.deselect())
+    this.selected = next
+    next.forEach(node => node.select())
+    if (!next.includes(this.anchor!)) this.anchor = next.at(-1)
+    if (next.length) this.emit('select', this.options.multiSelections ? next.slice() : next[0])
+    else this.emit('deselect')
+  }
+  private rowEvent = (event: MouseEvent) => {
+    const row = (event.target as Element).closest<HTMLTableRowElement>('tr')
+    const node: DataGridNode | undefined = (row as (HTMLTableRowElement & { dataGridNode?: DataGridNode }) | null)?.dataGridNode
+    if (!node) return
+    if (event.type === 'dblclick') {
+      for (const timer of this.clicks) clearTimeout(timer)
+      this.clicks.clear()
+    } else if (node.selectable && !(event.type === 'contextmenu' && this.selected.includes(node))) {
+      const many = this.options.multiSelections
+      if (many && event.shiftKey && this.anchor) {
+        const ends = [this.view.indexOf(this.anchor), this.view.indexOf(node)].sort((a, b) => a - b)
+        this.changeSelection(this.view.slice(ends[0], ends[1] + 1).filter(item => item.selectable))
+      } else if (many && (event.ctrlKey || event.metaKey)) {
+        this.changeSelection(this.selected.includes(node) ? this.selected.filter(item => item !== node) : [...this.selected, node])
+        if (this.selected.includes(node)) this.anchor = node
+      } else this.selectSingle(node)
+    }
+    const emit = () => this.emit(event.type, event, this.options.multiSelections ? this.getSelected() : node)
+    if (event.type === 'click') {
+      const timer = setTimeout(() => { this.clicks.delete(timer); emit() }, 200)
+      this.clicks.add(timer)
+    } else {
+      if (event.type === 'contextmenu') event.preventDefault()
+      emit()
+    }
+  }
+
+  private refresh() {
+    const filter = this.options.filter
+    this.view = this.nodes.filter(node => {
+      if (!filter) return true
+      if (typeof filter === 'function') return filter(node)
+      if (typeof filter === 'string') return node.text().toLowerCase().includes(filter.toLowerCase())
+      filter.lastIndex = 0
+      return filter.test(node.text())
+    })
+    const column = this.columns.find(column => column.id === this.sort?.id)
+    if (column && this.sort) {
+      const compare = column.comparator ?? ((a, b) => collator.compare(cellText(a), cellText(b)))
+      const direction = this.sort.ascending ? 1 : -1
+      this.view.sort((a, b) => direction * compare(a.data[column.id], b.data[column.id]))
+    }
+    if (this.selected.length) {
+      const visible = new Set(this.view)
+      this.changeSelection(this.selected.filter(node => node.selectable && visible.has(node)))
+    }
+    this.measure()
+  }
+  fit() { this.fitted = true; this.measure() }
+  private measure() {
+    if (this.destroyed) return
+    const pixels = this.options.rowHeight!
+    this.container.style.setProperty('--luna-data-grid-row-height', pixels + 'px')
+    this.space.style.height = this.view.length * pixels + 'px'
+    const header = this.header.offsetHeight || 20
+    const automatic = Math.min(this.options.maxHeight ?? Infinity,
+      Math.max(this.options.minHeight ?? 41, header + this.view.length * pixels))
+    const height = (this.fitted ? this.container.parentElement?.clientHeight : this.options.height) ?? automatic
+    this.viewport.style.height = Math.max(0, height - header) + 'px'
+    this.head.style.marginRight = Math.max(0, this.viewport.offsetWidth - this.viewport.clientWidth) + 'px'
+    this.paint()
+  }
+
+  private paint = () => {
+    const pixels = this.options.rowHeight!
+    const count = Math.max(1, Math.ceil((this.viewport.clientHeight || parseFloat(this.viewport.style.height) || pixels) / pixels))
+    const first = Math.max(0, Math.min(this.view.length - count, Math.floor(this.viewport.scrollTop / pixels)))
+    const start = Math.max(0, first - 4)
+    const wanted = this.view.slice(start, first + count + 5)
+    const active = document.activeElement as HTMLElement | null
+    const focused = active?.closest('tr')
+    const owned = !!focused && this.body.contains(focused)
+    const keep = new Set(wanted.map(node => node.container))
+    for (const row of Array.from(this.body.rows)) if (!keep.has(row)) row.remove()
+    for (const [index, node] of wanted.entries()) {
+      node.render()
+      if (this.body.rows[index] !== node.container) this.body.insertBefore(node.container, this.body.rows[index] ?? null)
+    }
+    this.table.style.top = start * pixels + 'px'
+    if (owned && document.activeElement !== active) {
+      const next = active?.isConnected ? active : this.view[first]?.container
+      if (next && next.tabIndex < 0 && focused!.hasAttribute('tabindex')) next.tabIndex = focused!.tabIndex
+      if (next && !next.closest('[inert]')) next.focus({ preventScroll: true })
+    }
+  }
+
+  private updateColumns() {
+    const all = this.options.columns ?? []
+    const columns = all.filter(column => column.visible !== false)
+    const same = columns.length === this.visibleIds.length && columns.every((col, i) => col.id === this.visibleIds[i])
+    this.columns = columns
+    if (same && this.header.rows.length) {
+      columns.forEach((col, i) => this.label(this.header.rows[0].cells[i], col))
+    } else {
+      this.stopDrag?.()
+      this.visibleIds = columns.map(col => col.id)
+      this.header.replaceChildren()
+      this.table.querySelector('colgroup')?.remove()
+      const row = this.header.createTHead().insertRow()
+      for (const [index, col] of columns.entries()) {
+        const th = document.createElement('th')
+        const label = document.createElement('span')
+        th.append(label)
+        this.label(th, col)
+        th.onclick = () => {
+          if (!this.columns[index]?.sortable) return
+          this.sort = { id: col.id, ascending: this.sort?.id !== col.id || !this.sort.ascending }
+          this.updateColumns()
+          this.refresh()
+        }
+        if (index < columns.length - 1) {
+          const grip = element('div', 'resizer')
+          grip.onpointerdown = event => this.startDrag(event, index)
+          grip.onclick = event => event.stopPropagation()
+          th.append(grip)
+        }
+        row.append(th)
+      }
+      for (const table of [this.header, this.table]) {
+        const group = document.createElement('colgroup')
+        columns.forEach(() => group.append(document.createElement('col')))
+        table.prepend(group)
+      }
+    }
+    this.sizeColumns()
+  }
+  private label(th: HTMLTableCellElement, col: IColumn) {
+    th.dataset.id = col.id
+    th.classList.toggle(prefix + 'sortable', !!col.sortable)
+    if (th.firstChild!.textContent !== col.title) th.firstChild!.textContent = col.title
+    const order = this.sort?.id === col.id ? this.sort.ascending ? 'ascending' : 'descending' : 'none'
+    th.setAttribute('aria-sort', order)
+    if (order === 'none') delete th.dataset.order
+    else th.dataset.order = order
+  }
+  private sizeColumns() {
+    const weights = this.columns.map(col => this.widths.get(col.id) ?? (col.weight! > 0 ? col.weight! : 1))
+    const total = weights.reduce((sum, n) => sum + n, 0)
+    for (const table of [this.header, this.table]) {
+      table.querySelectorAll('col').forEach((col, i) => { col.style.width = weights[i] * 100 / total + '%' })
+    }
+  }
+  private startDrag(event: PointerEvent, index: number) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    this.stopDrag?.()
+    const cells = this.header.rows[0].cells
+    const initial = Array.from(cells, cell => cell.getBoundingClientRect().width)
+    const pair = initial[index] + initial[index + 1]
+    if (!pair) return
+    const minimum = Math.min(16, pair / 2)
+    const move = (next: PointerEvent) => {
+      const left = Math.max(minimum, Math.min(pair - minimum, initial[index] + next.clientX - event.clientX))
+      this.columns.forEach((col, i) => this.widths.set(col.id, i === index ? left : i === index + 1 ? pair - left : initial[i]))
+      this.sizeColumns()
+    }
+    const stop = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+      window.removeEventListener('blur', stop)
+      this.stopDrag = undefined
+      this.emit('changeColumn')
+    }
+    this.stopDrag = stop
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
+    window.addEventListener('blur', stop)
+  }
+  private showColumns = (event: MouseEvent) => {
+    if (!this.options.headerContextMenu) return
+    event.preventDefault()
+    this.headerMenu?.destroy()
+    this.headerMenu = Menu.build(this.options.columns.map(col => ({
+      label: col.title, type: 'checkbox', checked: col.visible !== false,
+      enabled: col.visible === false || this.columns.length > 1,
+      click: () => {
+        if (this.destroyed) return
+        this.visibility.set(col.id, col.visible === false)
+        this.setOption('columns', this.options.columns.map(item => item.id === col.id ? { ...item, visible: col.visible === false } : item))
+        this.emit('changeColumn')
+      },
+    })))
+    this.headerMenu.show(event.clientX, event.clientY)
+  }
+  destroy() {
+    if (this.destroyed) return
+    this.destroyed = true
+    this.stopDrag?.()
+    this.headerMenu?.destroy()
+    this.resize?.disconnect?.()
+    this.media?.removeEventListener?.('change', this.setTheme)
+    this.clicks.forEach(clearTimeout)
+    this.clicks.clear()
+    this.viewport.removeEventListener('scroll', this.paint)
+    this.body.removeEventListener('click', this.rowEvent)
+    this.body.removeEventListener('dblclick', this.rowEvent)
+    this.body.removeEventListener('contextmenu', this.rowEvent)
+    this.head.removeEventListener('contextmenu', this.showColumns)
+    this.head.remove()
+    this.viewport.remove()
+    this.container.style.removeProperty('--luna-data-grid-row-height')
+    this.container.classList.remove('luna-data-grid', prefix + 'theme-dark', prefix + 'theme-light')
+    if (this.originalTab === null) this.container.removeAttribute('tabindex')
+    else this.container.setAttribute('tabindex', this.originalTab)
+    this.nodes = this.view = this.selected = []
+    this.emit('destroy')
+    this.listeners.clear()
+  }
+}
+
+if (typeof module !== 'undefined' && typeof exports !== 'undefined' && exports.default === DataGrid) {
+  Object.assign(module, { exports: Object.assign(DataGrid, { default: DataGrid, DataGridNode }) })
 }
