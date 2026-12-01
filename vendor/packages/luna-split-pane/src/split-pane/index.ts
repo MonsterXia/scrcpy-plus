@@ -175,3 +175,8 @@ export default class SplitPane extends Component<IOptions> {
     super.destroy()
   }
 }
+
+// The generated CommonJS main can be constructed directly as well as via .default.
+if (typeof module !== 'undefined' && module.exports?.default === SplitPane) {
+  module.exports = Object.assign(SplitPane, { default: SplitPane })
+}
