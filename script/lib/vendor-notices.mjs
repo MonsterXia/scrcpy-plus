@@ -25,6 +25,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus HarmonyOS interactive HiLog sessions (src/main/lib/hdc/hilogSessions.ts)\n' +
     'Scrcpy Plus desktop application menu (src/main/lib/menu.ts)\n' +
     'Scrcpy Plus workspace panel preferences (src/renderer/main/store/application.ts, src/renderer/main/store/layout.ts, src/renderer/main/store/process.ts, src/renderer/main/store/panelPreferences.ts)\n' +
+    'Scrcpy Plus tab, setting and command palette controls, React wrappers and styles (vendor/luna-controls/, vendor/packages/luna-{tab,setting,command-palette}/src/ and src/renderer/_lunaControls.scss)\n' +
     'Scrcpy Plus desktop profile store registry (src/main/lib/store.ts)\n' +
     'Scrcpy Plus desktop startup and shutdown wiring (src/main/index.ts)\n' +
     await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'))
