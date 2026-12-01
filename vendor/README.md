@@ -11,7 +11,7 @@
 | HDC 客户端 | `packages/hdckit/src/**/*.ts` | `packages/hdckit/dist/` |
 | Luna 组件和 React 包装 | `packages/luna-*/src/**/*.ts`、`*.tsx` | 对应包的 `cjs/`、`esm/` 与声明文件 |
 | Luna 样式与图标 | 对应 `src/<组件>/style.scss`、`icon.css` 及 `src/share/*.scss` | 包根目录 `luna-*.css` |
-| Licia 工具 | `packages/licia/src/*.js`（含文档、依赖和类型片段），配套 `test/` | 包根目录 JS、声明及 Node/browser 入口索引 |
+| Licia 工具 | `packages/licia/src/*.ts` 独立模块及 `*.js` 遗留模块，配套 `test/` | 包根目录 JS、声明及 Node/browser 入口索引 |
 | 共享 Electron 和图标源 | 仓库 `src/share`、`src/renderer/icon` | 随应用构建；不再是 Git 子模块 |
 
 直接编辑这些源码并提交到本仓库即可，不要改 `node_modules` 或被忽略的生成文件。
@@ -30,7 +30,7 @@ npm run pack -- --no-publish
 
 `npm ci` 的 postinstall 编译本地包；使用 `--ignore-scripts` 安装后，手动运行 `build:vendor`。三个 `build:*`、`test` 和 `dev` 入口会先准备源码产物。`npm run dev` 监听 HDC/Licia/Luna 的原始源码与样式；成功重编译后刷新 renderer 的依赖缓存。等编译和 Vite 重启就绪再加载窗口；renderer 的 HMR 当前关闭，需要手动刷新，主进程/preload 改动需重启 Electron。不要同时在同一检出运行会重写生成目录的 build/test/dev，使用独立检出并行验证。
 
-Licia 的实现、依赖与类型均修改 `src/<模块>.js`，不要修改包根目录的生成文件；新增模块会自动进入对应环境的入口索引。`npm run test:licia -- cloneDeep` 可重建并运行单模块上游测试；`npm run test:licia -- --fallback cloneDeep` 在隔离目录测试兼容实现。`npm test` 同时运行应用回归及上述两种模式的全部可用 Node 测试。完整维护流程、4 项外部夹具测试排除和浏览器测试边界见 [Licia 维护说明](packages/licia/MAINTENANCE.md)。
+Licia 已迁移模块使用 `src/<模块>.ts`，遗留模块继续使用含类型片段的 JS。两者共同生成原有深路径与环境索引。`npm run test:licia -- cloneDeep` 可重建并运行单模块测试，`--fallback cloneDeep` 在隔离目录测试兼容实现。`npm test` 运行应用回归及两种模式的全部可用 Node 测试。完整流程和 4 项外部夹具排除见 [Licia 维护说明](packages/licia/MAINTENANCE.md)。
 
 TypeScript 编译使用 `noCheck` 生成模块与声明，不是完整类型检查。Luna 保留每个锁定版本自己的共享源码，防止不同发布日期的组件被无意混成同一版本。应用使用的包入口、React 和 CSS 导入保留；未使用的预打包浏览器 UMD 入口不再提供。
 
@@ -42,7 +42,7 @@ TypeScript 编译使用 `noCheck` 生成模块与声明，不是完整类型检�
 
 本地 `hdckit/UiDriver.ts` 已修复 TCP 粘包消费及控制请求生命周期：RPC 默认 10 秒、捕获停止回复 3 秒、TCP 连接 3 秒截止，断开/超时结束全部等待并丢弃旧连接；采用递增请求 ID，禁止因未知回复自动重发输入。测试入口为 `test/uitest-stream.test.cjs`、`test/uitest-connection.test.cjs`，动机和真机边界见[首帧恢复记录](../docs/maintenance/screencast-first-frame-recovery.md)。SDK检查兼容旧`UITEST_AGENT_LIBRARY@v1.1.0`及新`@v0.0.0#1.2.5`标记，后者使用`#`后的实际版本；按主/次版本匹配协议族，当前1.1 TCP客户端不因1.2 Unix agent数字更大而直接复用。同族较新补丁保留，畸形/重复标记拒绝，升级仍经过现有控制进程保护。这些是本地适配，不修改原始导入 manifest 哈希。 若有活动 UITest daemon 且协议族不同，拒绝自动恢复/替换并提示关闭其他调试工具；无 daemon 时才切换异族代理。
 
-`manifest.json` 记录 18 个包的版本、npm integrity、发布 gitHead、源码归档 SHA-256 与导入文件 SHA-256。Licia 从对应 gitHead 的原始模块、类型片段生成运行包，HDC/Luna 从原始 TS/样式编译。Licia 的上游生成规则参考文件保留在 `upstream/`，本仓以 `script/lib/licia-build.mjs` 适配，仅生成当前使用的包；不执行上游安装、发布或云测试脚本。其 `publishedFiles` 保留原 npm 产物哈希，供历史对照，生成文件本身不跟踪。`upstream-package.json` 是原始发布元数据；本地 `package.json` 只保留所需依赖及入口、移除上游构建脚本，并标记 private。
+`manifest.json` 记录 18 个包的版本、npm integrity、发布 gitHead、源码归档及导入文件的 SHA-256。Licia 的 `publishedFiles` 记录原 npm 产物哈希，`upstream/` 留存原生成规则供对照。本地构建输入和分批替换路径见[平台工具迁移记录](../docs/maintenance/licia-platform-migration.md)。HDC/Luna 从对应 TS/样式编译。`upstream-package.json` 是历史发布元数据，包内 `package.json` 定义实际构建使用的私有包入口。
 
 HDC、Licia、Luna 的 MIT 原文和作者信息保留在各包 LICENSE。两份共享源码按原固定提交内置；这些上游快照没有独立 LICENSE 文件，manifest 如实记录，不虚构 MIT 授权。应用本身继续保留 AGPL-3.0 和历史署名。应用发布元数据 author 为 MonsterXia；此变更不覆盖第三方作者。完整构建将 LICENSE 和汇总 THIRD_PARTY_NOTICES.txt 放入发行包。
 
