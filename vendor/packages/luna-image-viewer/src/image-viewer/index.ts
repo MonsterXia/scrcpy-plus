@@ -19,7 +19,7 @@ export default class ImageViewer extends Component<IOptions> {
   private left = 0
   private top = 0
   private intrinsic = { width: 0, height: 0 }
-  private drag?: { pointer: number; x: number; y: number }
+  private drag?: { pointer: number; target: HTMLElement; x: number; y: number }
   private size = ''
 
   constructor(container: HTMLElement, options: IOptions) {
@@ -135,9 +135,10 @@ export default class ImageViewer extends Component<IOptions> {
 
   private down = (event: PointerEvent) => {
     if (event.button !== 0 || !this.picture || this.drag) return
-    this.drag = { pointer: event.pointerId, x: event.clientX - this.left, y: event.clientY - this.top }
-    // Capture on the picture so the layout canvas still receives the release at its own coordinates.
-    this.picture.setPointerCapture?.(event.pointerId)
+    const target = event.target === this.picture ? this.picture : this.container
+    this.drag = { pointer: event.pointerId, target, x: event.clientX - this.left, y: event.clientY - this.top }
+    // Preserve the canvas hit target and keep clicks in the margins off the canvas.
+    target.setPointerCapture?.(event.pointerId)
     this.picture.classList.remove(this.c('image-transition'))
   }
   private move = (event: PointerEvent) => {
@@ -155,7 +156,8 @@ export default class ImageViewer extends Component<IOptions> {
   private releasePicture() {
     const p = this.picture
     if (!p) return
-    if (this.drag && p.hasPointerCapture?.(this.drag.pointer)) p.releasePointerCapture(this.drag.pointer)
+    if (this.drag && this.drag.target.hasPointerCapture?.(this.drag.pointer))
+      this.drag.target.releasePointerCapture(this.drag.pointer)
     this.drag = undefined
     p.removeEventListener('load', this.ready)
     p.removeEventListener('dragstart', this.preventDrag)
