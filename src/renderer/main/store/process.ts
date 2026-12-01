@@ -1,27 +1,11 @@
-import { makeObservable, observable, runInAction } from 'mobx'
-import extend from 'licia/extend'
+// SPDX-License-Identifier: MIT
 
-export class Process {
-  onlyBundle = false
+import { PanelPreferences } from './panelPreferences'
+
+export class Process extends PanelPreferences {
+  declare onlyBundle: boolean
+
   constructor() {
-    makeObservable(this, {
-      onlyBundle: observable,
-    })
-
-    this.init()
-  }
-  async init() {
-    const process = await main.getMainStore('process')
-    if (process) {
-      extend(this, process)
-    }
-  }
-  async set(key: string, val: any) {
-    runInAction(() => {
-      this[key] = val
-    })
-    await main.setMainStore('process', {
-      onlyBundle: this.onlyBundle,
-    })
+    super('process', { onlyBundle: false })
   }
 }

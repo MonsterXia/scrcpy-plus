@@ -159,7 +159,7 @@ test('ADB credentials persist one private identity and use restrictive file perm
   assert.deepEqual(Buffer.from(saved[0].buffer), Buffer.from(a.buffer))
   if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600)
 })
-test('a failed provider preserves devices from other protocols and exposes the receiver as an entry only', async () => {
+test('a failed provider preserves devices from other protocols without creating a wireless receiver', async () => {
   const { getDevices, startSelected } = load('src/main/lib/devices/index.ts', {
     electron: { app: {} }, 'share/main/lib/util': {},
     '../hdc': { getTargets: async () => { throw new Error('HDC unavailable') } },
@@ -171,8 +171,8 @@ test('a failed provider preserves devices from other protocols and exposes the r
   const one = getDevices(), two = getDevices(); assert.equal(one, two)
   const result = await one
   assert.deepEqual(Array.from(result.errors), ['harmony', 'ios'])
-  assert.equal(result.targets.length, 2)
-  assert.equal(result.targets[1].transport, 'receiver')
+  assert.deepEqual(Array.from(result.targets, device => device.key), ['android:a'])
+  await assert.rejects(startSelected('ios:airplay-receiver'), /Refresh devices/)
   await assert.rejects(startSelected('unknown'), /Refresh devices/)
 })
 

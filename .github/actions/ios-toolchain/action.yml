@@ -20,11 +20,6 @@ runs:
     - name: Build iOS helpers with the host compiler
       shell: bash
       run: |
-        # platform-toolchain exports MinGW for AirPlay. Cargo's Windows host is
-        # MSVC; keep that compiler selection local to this helper build. The
-        # distribution build reuses these validated resources, then builds
-        # AirPlay with its original MinGW environment.
-        if [[ "$RUNNER_OS" == "Windows" ]]; then unset CC CXX; fi
         npm run build:ios
     - name: Test USB workspace services with the pinned device libraries
       shell: bash

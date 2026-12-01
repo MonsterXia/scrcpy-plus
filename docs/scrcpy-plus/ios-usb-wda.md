@@ -4,7 +4,7 @@
 
 本开发版已接入 USB iPhone 的 PNG 截图预览、点击/拖动/滚动、文字、Home/音量键，以及默认开启的 ReplayKit H.264 视频。截图与输入通过 WDA；连续视频通过 ReplayKit Broadcast Upload Extension。两条链路都绑定所选 UDID，经系统 usbmux 传输，不使用 Wi-Fi 地址或运行时 iproxy。
 
-**2026-11-17 已在 iPhone 13（iOS 26.4.2）通过签名安装、USB PNG 截图、点击/Home、ReplayKit 连续视频基本播放和截图/视频切换验证。长时间稳定性、旋转和拔插等矩阵仍待验收。** 现有 AirPlay 接收器保持独立，只看画面，不提供控制。USB iPhone 出现在多端投屏和概览的设备列表；鸿蒙专用工具不适用于 iOS。
+**2026-11-17 已在 iPhone 13（iOS 26.4.2）通过签名安装、USB PNG 截图、点击/Home、ReplayKit 连续视频基本播放和截图/视频切换验证。长时间稳定性、旋转和拔插等矩阵仍待验收。** 当前开发版本已停用 AirPlay。USB iPhone 出现在多端投屏和概览的设备列表；鸿蒙专用工具不适用于 iOS。
 
 ## 准备 Runner
 

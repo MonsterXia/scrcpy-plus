@@ -1,8 +1,22 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Windows 单测与自动化目录权限（2026-11-30）
+
+已复现并修复上一轮记录的 34 项 Windows 失败。Windows PowerShell 子进程从 Node 继承模块搜索路径时，`Set-Acl` 会因权限模块类型数据冲突而无法加载。改为通过 .NET 写入目录 ACL，继续只授权当前用户 SID。Android 工作区测试按平台生成 `file:` URL。CLI 测试为 Windows 权限初始化预留时间，并通过进程 IPC 触发实际 CLI 信号处理器，验证退出码和 HTTP 请求清理。
+
+Windows 本机定向测试 38 项通过、1 项平台跳过。`npm test` 应用测试 1474 项通过、5 项平台跳过、0 项失败，Licia 两种模式各 606 项通过、4 项待执行。lint 与国际化检查通过。回归已读回真实目录和凭据 ACL，并覆盖带空格和 Unicode 的 profile。安装版服务和真实 Windows 控制台 Ctrl+C 仍待验收。范围见[自动化验收记录](docs/scrcpy-plus/automation/acceptance.md)。
+
+## PR 单测与发包预检（2026-11-30）
+
+普通 PR 只运行 `npm test`。同仓库的 `codex/release-<版本>` 发包预备 PR 额外运行 Windows x64 和 macOS arm64 的打包、安装与启动检查。`-evidence` 发布归档和 `-operations` 发布操作 PR 只运行单测。合入 `master` 后继续运行单测和 lint。固定版本的安装包更新验收从 Actions 手动触发。
+
+本地已用 GitHub Actions 的工作流解析器和表达式求值器验证语法、10 种触发场景及 WDA 失败传递。lint 通过。Windows 上 `npm test` 有 1435 项通过、34 项失败、5 项跳过，失败清单与未修改的 `42cdccd8` 基线一致。单独执行 Licia 两种模式，各 606 项通过、4 项待执行。`42cdccd8` 的 [Ubuntu 单元测试](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46439906546/job/141921816236)已通过。
+
+[PR #143](https://github.com/MonsterXia/scrcpy-plus/pull/143) 已在 Ubuntu 单测通过后合入 `1e6a49a5`。该 [PR CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46442047975) 只为单测分配 runner。合入后的 [master CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46442536922) 只为单测和 lint 分配 runner，WDA 与两项打包检查均跳过。下一次发包预备 PR 按[构建指南](docs/build-guide.md)核验两平台的实际打包、安装和启动。
+
 ## MIT 迁移开发支线（2026-11-30）
 
-主干继续按现行许可开发、构建和测试。独立重写按组件验收、按组件合入；首批候选保存在本地 `codex/mit-component-candidates`，首批鸿蒙端口映射已单独拆至 `codex/mit-hdc-ports`，42 项定向测试通过，桌面 IPC、CLI 与鸿蒙 USB 真机验收完成，已通过 [PR #115](https://github.com/MonsterXia/scrcpy-plus/pull/115) 合入主干（`8e48309`）。无线 AirPlay、USB iOS 助手和桌面打包在主干保留当前实现。MIT 安装包单独验收。
+主干继续按现行许可开发、构建和测试。独立重写按组件验收、按组件合入；首批候选保存在本地 `codex/mit-component-candidates`，首批鸿蒙端口映射已单独拆至 `codex/mit-hdc-ports`，42 项定向测试通过，桌面 IPC、CLI 与鸿蒙 USB 真机验收完成，已通过 [PR #115](https://github.com/MonsterXia/scrcpy-plus/pull/115) 合入主干（`8e48309`）。无线 AirPlay 的临时下线和升级检查见[组件记录](docs/maintenance/airplay-retirement.md)。USB iOS 助手及日常桌面打包继续工作，MIT 安装包单独验收。
 
 按[长期 Runbook](docs/maintenance/mit-runbook.md)选择批次、复核契约、验证与回退；旧版本的来源、哈希及制品内容见[许可与安装包清单](docs/maintenance/mit-migration.md)。
 
@@ -1072,3 +1086,9 @@ USB 拔插恢复已修复并完成一次用户真机拔插：旧视频 capture 4
 - 2026-11-17：独立审查五项 iOS 生命周期/资源归属问题已修复；设备端 WDA 增加原子会话保护并重新签名部署。应用 1202 pass / 2 skip，Licia 两模式各 606 pass / 4 pending；后续 renderer 状态同步专项 15 pass。真机并发创建隔离通过，长期断线根因与完整故障矩阵待验收。详见[修复记录](docs/maintenance/ios-review-fixes-2026-11-17.md)。
 
 - 2026-11-17：审查修复已整理为 [PR #94](https://github.com/MonsterXia/scrcpy-plus/pull/94)，同步最新 master 后保留 dev.2、四项必需 CI 和双 WDA 补丁。最终代码独立审查无剩余 P0–P2，应用 1211 pass / 2 skip，三部分构建及 WDA 未签名编译、双语 Electron 模拟验收通过；按用户授权待远端 CI/门禁通过后合入，结果以 PR 为准，长期设备矩阵继续待验收。
+
+### 2026-11-30 Sourcery 额度提示链接变体
+
+- Sourcery 在升级链接中新增 `placement=comment`，导致已触发的 [清理运行](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46435526084) 跳过通知。完整模板现接受原链接和带该参数的链接，继续核验机器人身份、PR 归属与删除前的正文。
+- 使用同一匹配和复核逻辑通过 GitHub API 删除了 PR #116 至 #140 中的 18 条积压额度提醒。复扫未发现匹配项，95 条其他 Sourcery PR 顶层评论均仍存在。
+- 专项测试 59/59 通过，新模板在旧规则下复现了失败。默认分支部署和真实事件回归待验证，合入后以工作流运行及评论不存在为准。

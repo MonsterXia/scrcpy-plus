@@ -4,6 +4,7 @@ const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
 const http = require('node:http')
+const { execFileSync } = require('node:child_process')
 const load = require('./helpers/load-automation.cjs')
 const req = { apiVersion: 1, requestId: 'request-1', clientId: 'test-client', operation: 'service.status', params: {} }
 async function fixture(t, dispatch) {
@@ -71,9 +72,26 @@ test('client disconnect and server shutdown abort active operations', async t =>
 test('profile ownership is exclusive and credentials are private; restart rotates identity', async t => {
   const f = await fixture(t)
   await assert.rejects(f.startAutomationServer({ profilePath: f.profilePath, instanceId: 'second', dispatch: async () => ({}) }), { code: 'BUSY' })
-  if (process.platform !== 'win32') {
-    assert.equal((await fs.stat(path.join(f.profilePath, 'automation'))).mode & 0o077, 0)
-    assert.equal((await fs.stat(path.join(f.profilePath, 'automation', 'discovery.json'))).mode & 0o077, 0)
+  const directory = path.join(f.profilePath, 'automation')
+  if (process.platform === 'win32') {
+    const acl = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
+      $ErrorActionPreference = 'Stop'
+      $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+      $directory = [System.IO.Directory]::GetAccessControl($env:SCRCPY_TEST_ACL_PATH)
+      $file = [System.IO.File]::GetAccessControl([System.IO.Path]::Combine($env:SCRCPY_TEST_ACL_PATH, 'discovery.json'))
+      [Console]::WriteLine(($directory.GetOwner([System.Security.Principal.SecurityIdentifier]) -eq $sid))
+      [Console]::WriteLine($directory.AreAccessRulesProtected)
+      foreach ($acl in @($directory, $file)) {
+        $rules = $acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])
+        [Console]::WriteLine(($rules.Count -eq 1 -and $rules[0].IdentityReference -eq $sid -and
+          $rules[0].AccessControlType -eq 'Allow' -and $rules[0].FileSystemRights -eq 'FullControl'))
+      }
+      [Console]::WriteLine($rules[0].IsInherited)
+    `], { env: { ...process.env, SCRCPY_TEST_ACL_PATH: directory }, encoding: 'utf8', timeout: 10000, windowsHide: true })
+    assert.deepEqual(acl.trim().split(/\r?\n/), ['True', 'True', 'True', 'True', 'True'])
+  } else {
+    assert.equal((await fs.stat(directory)).mode & 0o077, 0)
+    assert.equal((await fs.stat(path.join(directory, 'discovery.json'))).mode & 0o077, 0)
   }
   await f.close()
   const next = await f.startAutomationServer({ profilePath: f.profilePath, instanceId: 'next', dispatch: async () => ({}) }); t.after(() => next.close())

@@ -1,33 +1,38 @@
-import { PropsWithChildren, ReactNode } from 'react'
+// SPDX-License-Identifier: MIT
+import type { PropsWithChildren, ReactNode } from 'react'
 import Style from './ToolWindow.module.scss'
+
+interface ToolWindowProps extends PropsWithChildren {
+  theme: string
+  className?: string
+  title?: string
+  description?: string
+  actions?: ReactNode
+}
 
 export default function ToolWindow({
   theme,
+  className,
   title,
   description,
   actions,
   children,
-  className = '',
-}: PropsWithChildren<{
-  theme: string
-  title?: string
-  description?: string
-  actions?: ReactNode
-  className?: string
-}>) {
+}: ToolWindowProps) {
+  const hasActions = actions != null && typeof actions !== 'boolean'
+
   return (
     <main
-      className={`${Style.window} ${className}`}
-      data-theme={theme}
+      className={[Style.frame, className].filter(Boolean).join(' ')}
       data-tool-window
+      data-theme={theme}
     >
       {title && (
-        <header className={Style.heading}>
-          <div>
+        <header className={Style.header}>
+          <div className={Style.intro}>
             <h1>{title}</h1>
             {description && <p>{description}</p>}
           </div>
-          {actions && <div className={Style.actions}>{actions}</div>}
+          {hasActions && <div className={Style.actions}>{actions}</div>}
         </header>
       )}
       {children}

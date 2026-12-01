@@ -39,7 +39,7 @@ export type IpcOpenWindow = (
     minHeight?: number
   }
 ) => void
-export type IpcGetLogs = () => string[]
+export type IpcGetLogs = (requestId?: string) => string[]
 export type IpcIsCustomTitlebar = () => boolean
 export type IpcGetOpenFile = (ext: string) => string | void
 export type IpcResolveResources = (p: string) => string
@@ -51,9 +51,11 @@ export interface IProcess {
   memory: number
   type: string
   webContentsId?: number
+  managed?: boolean
+  creationTime?: number
 }
 export type IpcGetProcessData = () => Promise<Array<IProcess>>
-export type IpcKillProcess = (pid: number) => void
+export type IpcKillProcess = (pid: number, creationTime?: number) => void
 export type IpcOpenDevtools = (webContentsId: number) => void
 export type IpcGetCpuAndMem = () => Promise<{ cpu: number; memory: number }>
 export type IpcGetFileIcon = (ext: string) => Promise<string>
