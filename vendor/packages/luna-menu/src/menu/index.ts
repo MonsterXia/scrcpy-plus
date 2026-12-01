@@ -17,6 +17,7 @@ export default class Menu {
   readonly container = document.createElement('div')
   private items: IMenuItemOptions[] = []
   private child?: Menu
+  private overlay?: HTMLDivElement
   private parent?: Menu
   private opener?: HTMLElement
   private theme = 'light'
@@ -98,25 +99,44 @@ export default class Menu {
       openRoot?.hide()
       openRoot = this
       this.opener = document.activeElement as HTMLElement
-      document.addEventListener('pointerdown', this.outside, true)
+      this.overlay = document.createElement('div')
+      this.overlay.className = prefix + 'glass-pane'
+      // Keep the original press and release on the menu layer when dismissing.
+      this.overlay.addEventListener('pointerdown', event => {
+        if (event.target === this.overlay) event.preventDefault()
+      })
+      this.overlay.addEventListener('click', this.outside)
+      this.overlay.addEventListener('contextmenu', this.outside)
+      this.mountOverlay()
+      document.addEventListener('fullscreenchange', this.mountOverlay)
       window.addEventListener('blur', this.hideAll)
     }
     this.parent = parent
+    if (parent) this.overlay = parent.overlay
     this.buttons = []
     this.container.replaceChildren()
     this.container.dataset.theme = this.theme
     this.items.forEach(item => this.addItem(item))
-    document.body.append(this.container)
+    this.overlay!.append(this.container)
     const bounds = this.container.getBoundingClientRect()
+    if (parent && this.opener && x + bounds.width > window.innerWidth) {
+      const left = this.opener.getBoundingClientRect().left
+      if (left >= bounds.width) x = left - bounds.width
+    }
     this.container.style.left = Math.max(0, Math.min(x, window.innerWidth - bounds.width)) + 'px'
     this.container.style.top = Math.max(0, Math.min(y, window.innerHeight - bounds.height)) + 'px'
     this.container.focus({ preventScroll: true })
   }
 
+  private mountOverlay = () => {
+    const host = document.fullscreenElement ?? document.body
+    if (this.overlay && this.overlay.parentElement !== host) host.append(this.overlay)
+  }
+
   private outside = (event: Event) => {
-    for (let menu: Menu | undefined = this; menu; menu = menu.child) {
-      if (menu.container.contains(event.target as Node)) return
-    }
+    if (event.target !== this.overlay) return
+    event.preventDefault()
+    event.stopPropagation()
     this.hideAll()
   }
 
@@ -182,12 +202,16 @@ export default class Menu {
       this.parent = undefined
       this.opener?.setAttribute('aria-expanded', 'false')
     } else {
-      document.removeEventListener('pointerdown', this.outside, true)
+      document.removeEventListener('fullscreenchange', this.mountOverlay)
+      this.overlay?.removeEventListener('click', this.outside)
+      this.overlay?.removeEventListener('contextmenu', this.outside)
+      this.overlay?.remove()
       window.removeEventListener('blur', this.hideAll)
       if (openRoot === this) openRoot = undefined
     }
     if (restore && this.opener?.isConnected) this.opener.focus({ preventScroll: true })
     this.opener = undefined
+    this.overlay = undefined
   }
 
   hideAll = () => { if (this.parent) this.parent.hideAll(); else this.hide() }

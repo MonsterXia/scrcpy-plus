@@ -16,10 +16,12 @@ try {
   const menuFile = path.join(scratch, 'menu.html')
   const cssUrl = pathToFileURL(require.resolve('luna-menu/css')).href
   const esmUrl = pathToFileURL(path.join(root, 'vendor/packages/luna-menu/esm/menu/index.js')).href
-  await writeFile(menuFile, '<link rel="stylesheet" href="' + cssUrl + '"><button id="trigger">Menu</button>' +
+  await writeFile(menuFile, '<link rel="stylesheet" href="' + cssUrl + '"><main id="stage"><button id="trigger">Menu</button><button id="under">Outside</button></main>' +
     '<script type="module">import Menu from ' + JSON.stringify(esmUrl) + ';' +
-    'window.openTestMenu=(label,theme)=>{document.title="";trigger.focus();const menu=Menu.build([{label,submenu:[{label,click:()=>document.title=label}]}]);' +
-    'menu.setOption("theme",theme);menu.show(24,36)};</script>')
+    'window.outsideClicks=0;under.onclick=()=>window.outsideClicks++;' +
+    'document.onkeydown=e=>{if(e.key==="f") { if(document.fullscreenElement) document.exitFullscreen(); else stage.requestFullscreen() }};' +
+    'window.openTestMenu=(label,theme,x=24)=>{document.title="";trigger.focus();const menu=Menu.build([{label,submenu:[{label,click:()=>document.title=label}]}]);' +
+    'menu.setOption("theme",theme);menu.show(x,36)};</script>')
   const boot = path.join(scratch, 'boot.cjs')
   await writeFile(boot, "const {app,BrowserWindow}=require('electron');" +
     "app.setPath('userData',"+JSON.stringify(path.join(scratch, 'profile'))+");" +
@@ -45,7 +47,24 @@ try {
     assert.notEqual(colors[0], colors[1])
   }
 
-  console.log('Standalone submenu, keyboard, focus, foreground/background themes and both locales passed')
+  await standalone.evaluate(() => window.openTestMenu('Edge', 'light', window.innerWidth))
+  const parent = standalone.getByRole('menuitem', { name: 'Edge' })
+  const bounds = await parent.boundingBox()
+  await parent.hover()
+  const child = standalone.getByRole('menu').last()
+  const childBounds = await child.boundingBox()
+  assert.ok(childBounds.x + childBounds.width <= bounds.x + 1, 'submenu opens left of the parent item')
+  await standalone.keyboard.press('f')
+  await standalone.waitForSelector('#stage:fullscreen > .luna-menu-glass-pane')
+  await standalone.keyboard.press('f')
+  await standalone.waitForSelector('body > .luna-menu-glass-pane')
+  const outside = await standalone.locator('#under').boundingBox()
+  await standalone.mouse.click(outside.x + 3, outside.y + 3)
+  assert.equal(await standalone.getByRole('menu').count(), 0)
+  assert.equal(await standalone.evaluate(() => window.outsideClicks), 0)
+  await standalone.locator('#under').click()
+  assert.equal(await standalone.evaluate(() => window.outsideClicks), 1)
+  console.log('Standalone submenus, keyboard, focus, themes, both locales, fullscreen and outside dismissal passed')
 } finally {
   try { await application?.close() } finally { await rm(scratch, { recursive: true, force: true, maxRetries: 3 }) }
 }

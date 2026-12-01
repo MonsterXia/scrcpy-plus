@@ -27,7 +27,7 @@ test('menu insertion, submenus, disabled items, focus and dismissal survive repe
     assert.equal(document.activeElement, trigger)
   }
   menu.show(0, 0)
-  trigger.dispatchEvent(new window.Event('pointerdown', { bubbles: true }))
+  document.querySelector('.luna-menu-glass-pane').click()
   assert.equal(menu.container.isConnected, false)
   menu.destroy()
   trigger.remove()
