@@ -1,319 +1,194 @@
-import Component, { IComponentOptions } from '../share/Component'
-import { exportCjs, eventPage } from '../share/util'
-import ResizeSensor from 'licia/ResizeSensor'
-import $ from 'licia/$'
-import pointerEvent from 'licia/pointerEvent'
-import raf from 'licia/raf'
-import loadImg from 'licia/loadImg'
-import isHidden from 'licia/isHidden'
-import debounce from 'licia/debounce'
-import isStr from 'licia/isStr'
+// SPDX-License-Identifier: MIT
+import Component, { type IComponentOptions } from '../share/Component.js'
 
-const $document = $(document as any)
-
-/** IOptions */
+type Picture = HTMLImageElement | HTMLCanvasElement
 export interface IOptions extends IComponentOptions {
-  /** Image src. */
-  image: string | HTMLImageElement | HTMLCanvasElement
-  /** Initial coverage. */
+  image: string | Picture
   initialCoverage?: number
-  /** Enable to zoom the image by mouse wheel. */
   zoomOnWheel?: boolean
 }
+export interface IPivot { x: number; y: number }
 
-interface IImageData {
-  left: number
-  top: number
-  width: number
-  height: number
-  rotate: number
-  naturalWidth: number
-  naturalHeight: number
-  ratio: number
-}
-
-/** Pivot point coordinate for zooming. */
-export interface IPivot {
-  /** Pivot point x. */
-  x: number
-  /** Pivot point y. */
-  y: number
-}
-
-/**
- * Single image viewer.
- *
- * @example
- * const imageViewer = new LunaImageViewer(container, {
- *   image: 'https://luna.liriliri.io/pic1.png',
- * })
- * imageViewer.zoom(0.1)
- */
 export default class ImageViewer extends Component<IOptions> {
-  private imageData: IImageData = {
-    left: 0,
-    top: 0,
-    width: 0,
-    height: 0,
-    rotate: 0,
-    naturalWidth: 0,
-    naturalHeight: 0,
-    ratio: 1,
-  }
-  private resizeSensor: ResizeSensor
-  private $image: $.$
-  private image: HTMLImageElement | HTMLCanvasElement
-  private $ratio: $.$
-  private startX = 0
-  private startY = 0
-  private isWheeling = false
-  private ratioHideTimer: any = 0
+  private picture?: Picture
+  private ratio: HTMLDivElement
+  private timer?: ReturnType<typeof setTimeout>
+  private observer?: ResizeObserver
+  private scale = 1
+  private angle = 0
+  private left = 0
+  private top = 0
+  private intrinsic = { width: 0, height: 0 }
+  private drag?: { pointer: number; target: HTMLElement; x: number; y: number }
+  private size = ''
+  private lastWheel = -Infinity
+
   constructor(container: HTMLElement, options: IOptions) {
-    super(container, { compName: 'image-viewer' }, options)
-    this.initOptions(options, {
-      initialCoverage: 0.9,
-      zoomOnWheel: true,
-    })
-
-    this.resizeSensor = new ResizeSensor(container)
-
-    this.initTpl()
-    this.$ratio = this.find('.ratio')
-
-    this.bindEvent()
-
-    this.setImage(this.options.image)
-  }
-  /** Rotate image with a relative degree. */
-  rotate(degree: number) {
-    this.rotateTo(this.imageData.rotate + degree)
-
-    this.render()
-  }
-  /** Rotate image to an absolute degree. */
-  rotateTo(degree: number) {
-    this.imageData.rotate = degree
-  }
-  /** Zoom image with a relative ratio. */
-  zoom(ratio: number, pivot?: IPivot) {
-    const { imageData } = this
-
-    ratio = ratio < 0 ? 1 / (1 - ratio) : 1 + ratio
-
-    this.zoomTo((imageData.width * ratio) / imageData.naturalWidth, pivot)
-  }
-  /** Zoom image to an absolute ratio. */
-  zoomTo(ratio: number, pivot?: IPivot) {
-    const { imageData } = this
-    const { naturalWidth, naturalHeight, width, height } = imageData
-
-    const newWidth = naturalWidth * ratio
-    const newHeight = naturalHeight * ratio
-    const offsetWidth = newWidth - width
-    const offsetHeight = newHeight - height
-
-    imageData.width = newWidth
-    imageData.height = newHeight
-    imageData.ratio = ratio
-
-    if (!pivot) {
-      pivot = {
-        x: width / 2 + imageData.left,
-        y: height / 2 + imageData.top,
-      }
-    }
-
-    imageData.left -= offsetWidth * ((pivot.x - imageData.left) / width)
-    imageData.top -= offsetHeight * ((pivot.y - imageData.top) / height)
-
-    this.render()
-
-    this.showRatio()
-  }
-  /** Reset image to initial state. */
-  reset = () => {
-    if (isHidden(this.container)) {
-      return
-    }
-
-    const { image, $container, $image, c } = this
-    const { initialCoverage } = this.options
-    const { width: viewerWidth, height: viewerHeight } = $container.offset()
-    const naturalWidth = (image as HTMLImageElement).naturalWidth || image.width
-    const naturalHeight =
-      (image as HTMLImageElement).naturalHeight || image.height
-    const aspectRatio = naturalWidth / naturalHeight
-
-    let width = viewerWidth
-    let height = viewerHeight
-    if (viewerHeight * aspectRatio > viewerWidth) {
-      height = viewerWidth / aspectRatio
-    } else {
-      width = viewerHeight * aspectRatio
-    }
-    width = Math.min(width * initialCoverage, naturalWidth)
-    height = Math.min(height * initialCoverage, naturalHeight)
-
-    const left = (viewerWidth - width) / 2
-    const top = (viewerHeight - height) / 2
-
-    this.imageData = {
-      left,
-      top,
-      width,
-      height,
-      rotate: 0,
-      naturalWidth,
-      naturalHeight,
-      ratio: width / naturalWidth,
-    }
-
-    $image.rmClass(c('image-transition'))
-    this.render()
-    raf(() => setTimeout(() => $image.addClass(c('image-transition')), 0))
-  }
-  destroy() {
-    super.destroy()
-    this.resizeSensor.destroy()
-  }
-  private showRatio() {
-    const { $ratio } = this
-
-    $ratio.text(`${Math.round(this.imageData.ratio * 100)}%`)
-
-    const showClass = this.c('show')
-    if (!this.ratioHideTimer) {
-      $ratio.addClass(showClass)
-    } else {
-      clearTimeout(this.ratioHideTimer)
-    }
-
-    this.ratioHideTimer = setTimeout(() => {
-      $ratio.rmClass(showClass)
-      this.ratioHideTimer = null
-    }, 1000)
-  }
-  private onMoveStart = (e: any) => {
-    e.preventDefault()
-    e = e.origEvent
-    this.startX = eventPage('x', e)
-    this.startY = eventPage('y', e)
-    this.$image.rmClass(this.c('image-transition'))
-    this.$container.on(pointerEvent('move'), this.onMove)
-    $document.on(pointerEvent('up'), this.onMoveEnd)
-  }
-  private onMove = (e: any) => {
-    const { imageData } = this
-    e = e.origEvent
-    const deltaX = eventPage('x', e) - this.startX
-    const deltaY = eventPage('y', e) - this.startY
-    const newLeft = imageData.left + deltaX
-    const newTop = imageData.top + deltaY
-    this.$image.css({
-      marginLeft: newLeft,
-      marginTop: newTop,
-    })
-  }
-  private onMoveEnd = (e: any) => {
-    const { imageData } = this
-
-    e = e.origEvent
-    const deltaX = eventPage('x', e) - this.startX
-    const deltaY = eventPage('y', e) - this.startY
-    imageData.left += deltaX
-    imageData.top += deltaY
-    this.render()
-
-    this.$image.addClass(this.c('image-transition'))
-    this.$container.off(pointerEvent('move'), this.onMove)
-    $document.off(pointerEvent('up'), this.onMoveEnd)
-  }
-  private setImage(image: string | HTMLImageElement | HTMLCanvasElement) {
-    const { $container } = this
-
-    if (this.$image) {
-      this.$image.remove()
-    }
-
-    if (isStr(image)) {
-      const img = new Image()
-      img.onload = () => this.reset()
-      this.image = img
-      this.$image = $(img)
-      this.$image.addClass(this.c('image'))
-      loadImg(image, (err) => {
-        if (image !== this.options.image) {
-          return
-        }
-        if (err) {
-          this.emit('error', err)
-        } else {
-          this.$image.attr('src', image)
-        }
+    super(container, 'luna-image-viewer', { theme: 'light', initialCoverage: 0.9, zoomOnWheel: true, ...options })
+    this.ratio = container.ownerDocument.createElement('div')
+    this.ratio.className = this.c('ratio')
+    container.append(this.ratio)
+    container.addEventListener('wheel', this.wheel, { passive: false })
+    container.addEventListener('pointerdown', this.down)
+    container.addEventListener('pointermove', this.move)
+    container.addEventListener('pointerup', this.up)
+    container.addEventListener('pointercancel', this.up)
+    container.addEventListener('lostpointercapture', this.up)
+    const Observer = container.ownerDocument.defaultView?.ResizeObserver
+    if (Observer) {
+      this.observer = new Observer(() => {
+        const size = container.clientWidth + 'x' + container.clientHeight
+        if (size !== this.size && container.clientWidth && container.clientHeight) this.reset()
       })
-      $container.prepend(this.image)
-    } else {
-      this.image = image
-      this.$image = $(image)
-      this.$image.addClass(this.c('image'))
-      this.reset()
-      $container.prepend(this.image)
+      this.observer.observe(container)
     }
+    this.on('changeOption', (key) => {
+      if (key === 'image') this.install()
+      if (key === 'initialCoverage') this.reset()
+    })
+    this.install()
   }
-  private bindEvent() {
-    this.resizeSensor.addListener(debounce(this.reset, 20))
 
-    this.$container
-      .on(pointerEvent('down'), this.onMoveStart)
-      .on('wheel', this.onWheel)
+  private install() {
+    this.releasePicture()
+    const source = this.options.image
+    if (!source) return
+    const picture = typeof source === 'string' ? this.container.ownerDocument.createElement('img') : source
+    this.picture = picture
+    picture.classList.add(this.c('image'))
+    picture.addEventListener('load', this.ready)
+    picture.addEventListener('error', this.failed)
+    picture.addEventListener('dragstart', this.preventDrag)
+    this.container.insertBefore(picture, this.ratio)
+    if (typeof source === 'string') (picture as HTMLImageElement).src = source
+    this.ready()
+  }
 
-    this.on('changeOption', (name, val) => {
-      switch (name) {
-        case 'image':
-          this.setImage(val)
-          break
-      }
+  private preventDrag = (event: Event) => event.preventDefault()
+  private failed = (event: Event) => {
+    if (event.currentTarget === this.picture) this.emit('error', event)
+  }
+  private ready = () => {
+    this.reset()
+    if (this.intrinsic.width && this.intrinsic.height) this.picture?.classList.add(this.c('image-transition'))
+  }
+
+  reset = () => {
+    const p = this.picture
+    if (!p) return
+    const width = 'naturalWidth' in p ? p.naturalWidth : p.width
+    const height = 'naturalHeight' in p ? p.naturalHeight : p.height
+    this.intrinsic = { width, height }
+    if (!width || !height) return
+    const w = this.container.clientWidth, h = this.container.clientHeight
+    if (!w || !h) return
+    this.size = w + 'x' + h
+    const coverage = this.options.initialCoverage ?? 0.9
+    this.scale = Math.min(1, w * coverage / width, h * coverage / height)
+    this.left = (w - width * this.scale) / 2
+    this.top = (h - height * this.scale) / 2
+    this.angle = 0
+    this.paint()
+  }
+
+  rotate(degree: number) { this.rotateTo(this.angle + degree) }
+  rotateTo(degree: number) {
+    if (!Number.isFinite(degree)) return
+    this.angle = degree
+    this.paint()
+  }
+
+  zoom(ratio: number, pivot?: IPivot) {
+    this.zoomTo(this.scale * (ratio < 0 ? 1 / (1 - ratio) : 1 + ratio), pivot)
+  }
+
+  zoomTo(ratio: number, pivot?: IPivot) {
+    if (!this.picture || !Number.isFinite(ratio) || ratio <= 0 || !this.scale) return
+    const anchor = pivot || {
+      x: this.left + this.intrinsic.width * this.scale / 2,
+      y: this.top + this.intrinsic.height * this.scale / 2,
+    }
+    const change = ratio / this.scale
+    this.left = anchor.x + (this.left - anchor.x) * change
+    this.top = anchor.y + (this.top - anchor.y) * change
+    this.scale = ratio
+    this.paint()
+    this.ratio.textContent = Math.round(100 * ratio) + '%'
+    this.ratio.hidden = false
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => { this.ratio.hidden = true }, 1000)
+  }
+
+  private paint() {
+    if (!this.picture) return
+    Object.assign(this.picture.style, {
+      width: this.intrinsic.width * this.scale + 'px',
+      height: this.intrinsic.height * this.scale + 'px',
+      marginLeft: this.left + 'px', marginTop: this.top + 'px',
+      transform: 'rotate(' + this.angle + 'deg)',
     })
   }
-  private onWheel = (e: any) => {
-    if (!this.options.zoomOnWheel) {
-      return
-    }
 
-    e.preventDefault()
-
-    if (this.isWheeling) {
-      return
-    }
-
-    this.isWheeling = true
-    setTimeout(() => (this.isWheeling = false), 50)
-
-    e = e.origEvent
-    const delta = e.deltaY > 0 ? 1 : -1
-
-    const offset = this.$container.offset()
-    this.zoom(-delta * 0.1, {
-      x: e.pageX - offset.left,
-      y: e.pageY - offset.top,
-    })
+  private wheel = (event: WheelEvent) => {
+    if (!this.options.zoomOnWheel || !event.deltaY) return
+    event.preventDefault()
+    const now = this.container.ownerDocument.defaultView!.performance.now()
+    if (now - this.lastWheel < 50) return
+    this.lastWheel = now
+    const box = this.container.getBoundingClientRect()
+    this.zoom(event.deltaY > 0 ? -0.1 : 0.1, { x: event.clientX - box.left, y: event.clientY - box.top })
   }
-  private render() {
-    const { imageData } = this
 
-    this.$image.css({
-      width: imageData.width,
-      height: imageData.height,
-      marginLeft: imageData.left,
-      marginTop: imageData.top,
-      transform: `rotate(${imageData.rotate}deg)`,
-    })
+  private down = (event: PointerEvent) => {
+    if (event.button !== 0 || !this.picture || this.drag) return
+    const target = event.target === this.picture ? this.picture : this.container
+    this.drag = { pointer: event.pointerId, target, x: event.clientX - this.left, y: event.clientY - this.top }
+    // Preserve the canvas hit target and keep clicks in the margins off the canvas.
+    target.setPointerCapture?.(event.pointerId)
+    this.picture.classList.remove(this.c('image-transition'))
   }
-  private initTpl() {
-    this.$container.html(this.c(`<div class="ratio"></div>`))
+  private move = (event: PointerEvent) => {
+    if (this.drag?.pointer !== event.pointerId || !this.drag) return
+    this.left = event.clientX - this.drag.x
+    this.top = event.clientY - this.drag.y
+    this.paint()
+  }
+  private up = (event: PointerEvent) => {
+    if (this.drag?.pointer !== event.pointerId) return
+    this.drag = undefined
+    this.picture?.classList.add(this.c('image-transition'))
+  }
+
+  private releasePicture() {
+    const p = this.picture
+    if (!p) return
+    if (this.drag && this.drag.target.hasPointerCapture?.(this.drag.pointer))
+      this.drag.target.releasePointerCapture(this.drag.pointer)
+    this.drag = undefined
+    p.removeEventListener('load', this.ready)
+    p.removeEventListener('error', this.failed)
+    p.removeEventListener('dragstart', this.preventDrag)
+    p.classList.remove(this.c('image'), this.c('image-transition'))
+    p.remove()
+    this.intrinsic = { width: 0, height: 0 }
+    this.picture = undefined
+  }
+
+  destroy() {
+    this.observer?.disconnect()
+    clearTimeout(this.timer)
+    this.container.removeEventListener('wheel', this.wheel)
+    this.container.removeEventListener('pointerdown', this.down)
+    this.container.removeEventListener('pointermove', this.move)
+    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      this.container.removeEventListener(name, this.up as EventListener)
+    this.releasePicture()
+    this.ratio.remove()
+    super.destroy()
   }
 }
 
-if (typeof module !== 'undefined') {
-  exportCjs(module, ImageViewer)
+// The generated CommonJS main can be constructed directly as well as via .default.
+if (typeof module !== 'undefined' && module.exports?.default === ImageViewer) {
+  module.exports = Object.assign(ImageViewer, { default: ImageViewer })
 }

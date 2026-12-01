@@ -1,104 +1,38 @@
-import {
-  Children,
-  cloneElement,
-  CSSProperties,
-  FC,
-  PropsWithChildren,
-  ReactElement,
-  useEffect,
-  useRef,
-} from 'react'
-import SplitPane, { IOptions, IElOptions } from './index'
-import { useEvent, useForceUpdate, usePrevious } from '../share/hooks'
-import pick from 'licia/pick'
-import isUndef from 'licia/isUndef'
+// SPDX-License-Identifier: MIT
+import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type PropsWithChildren } from 'react'
+import SplitPane, { type IOptions, type IElOptions } from './index.js'
 
-interface ISplitPaneProps extends IOptions {
-  style?: CSSProperties
-  className?: string
-  onResize?: (weights: number[]) => void
-}
-
-const LunaSplitPane: FC<PropsWithChildren<ISplitPaneProps>> = (props) => {
-  const splitPaneRef = useRef<HTMLDivElement>(null)
-  const splitPane = useRef<SplitPane>()
-  const forceUpdate = useForceUpdate()
-  const prevProps = usePrevious(props)
-
-  useEffect(() => {
-    splitPane.current = new SplitPane(splitPaneRef.current!, {
-      direction: props.direction,
-    })
-
-    forceUpdate()
-
-    return () => splitPane.current?.destroy()
+type Appearance = { style?: CSSProperties; className?: string }
+const Parent = createContext<SplitPane | null>(null)
+export default function LunaSplitPane({ children, className, style, direction = 'horizontal', theme = 'light',
+  onResize }: PropsWithChildren<IOptions & Appearance & { onResize?: (weights: number[]) => void }>) {
+  const host = useRef<HTMLDivElement>(null)
+  const [pane, setPane] = useState<SplitPane | null>(null)
+  const resize = useRef(onResize)
+  resize.current = onResize
+  useLayoutEffect(() => {
+    const viewer = new SplitPane(host.current!, { theme, direction })
+    viewer.on('resize', weights => resize.current?.(weights))
+    setPane(viewer)
+    return () => viewer.destroy(true)
   }, [])
-
-  useEvent<SplitPane>(splitPane, 'resize', prevProps?.onResize, props.onResize)
-
-  return (
-    <div
-      ref={splitPaneRef}
-      className={props.className || ''}
-      style={props.style}
-    >
-      {Children.map(props.children, (child) =>
-        cloneElement(child as ReactElement, {
-          splitPane: splitPane.current,
-        })
-      )}
-    </div>
-  )
+  useLayoutEffect(() => { pane?.setOption({ theme, direction }) }, [pane, theme, direction])
+  return <div ref={host} style={style} className={className}><Parent.Provider value={pane}>{children}</Parent.Provider></div>
 }
 
-interface ISplitPaneItemProps {
-  splitPane?: SplitPane
-  minSize?: number
-  weight?: number
-  visible?: boolean
-  style?: CSSProperties
-  className?: string
+export function LunaSplitPaneItem({ children, splitPane, style, className, weight, minSize = 24,
+  visible = true }: PropsWithChildren<IElOptions & Appearance & { splitPane?: SplitPane }>) {
+  const host = useRef<HTMLDivElement>(null)
+  const parent = useContext(Parent)
+  const pane = splitPane || parent
+  useLayoutEffect(() => {
+    if (!pane || !host.current) return
+    const el = host.current
+    pane.append(el, { weight, minSize, visible })
+    return () => pane.remove(el, false)
+  }, [pane])
+  useLayoutEffect(() => {
+    if (host.current) pane?.update(host.current, { weight, minSize, visible })
+  }, [pane, weight, minSize, visible])
+  return <div className={className} style={style} ref={host}>{children}</div>
 }
-
-export const LunaSplitPaneItem: FC<PropsWithChildren<ISplitPaneItemProps>> = (
-  props
-) => {
-  const splitPaneItemRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (props.splitPane) {
-      props.splitPane.append(splitPaneItemRef.current!, {
-        minSize: props.minSize,
-        weight: props.weight,
-        visible: props.visible,
-      })
-    }
-  }, [props.splitPane])
-
-  useEffect(() => {
-    if (props.splitPane) {
-      const options: IElOptions = pick(
-        {
-          minSize: props.minSize,
-          weight: props.weight,
-          visible: props.visible,
-        },
-        (value: any) => !isUndef(value)
-      )
-      props.splitPane.update(splitPaneItemRef.current!, options)
-    }
-  }, [props.minSize, props.weight, props.visible])
-
-  return (
-    <div
-      ref={splitPaneItemRef}
-      className={props.className || ''}
-      style={props.style}
-    >
-      {props.children}
-    </div>
-  )
-}
-
-export default LunaSplitPane
