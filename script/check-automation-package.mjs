@@ -2,11 +2,16 @@ import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import { tmpdir } from 'node:os'
 import { execFileSync, spawnSync } from 'node:child_process'
+import { parseArgs } from 'node:util'
 import assert from 'node:assert/strict'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
-import { assertInstalledClient } from './lib/automation-package-check.mjs'
-const expectedVersion=JSON.parse(await fs.readFile('package.json','utf8')).version
+import { assertInstalledClient, checkServiceStatus } from './lib/automation-package-check.mjs'
+const { values } = parseArgs({ options: { 'desktop-profile': { type: 'string' } } })
+const desktopProfile = values['desktop-profile']
+if (desktopProfile !== undefined && !path.isAbsolute(desktopProfile))
+  throw Error('--desktop-profile requires the absolute profile path of a running desktop')
+const project = JSON.parse(await fs.readFile('package.json', 'utf8'))
 const directory=await fs.mkdtemp(path.join(tmpdir(),'plus-package-测试 '))
 const npm=process.env.npm_execpath
 if(!npm)throw Error('Run through npm: npm run check:automation-package')
@@ -16,6 +21,10 @@ try {
   const install=path.join(directory,'install')
   run(['install','--prefix',install,path.join(directory,packed[0].filename),'--ignore-scripts','--no-audit','--no-fund'])
   const base=path.join(install,'node_modules','scrcpy-plus-cli'),profile=path.join(directory,'profile')
+  const installed = JSON.parse(await fs.readFile(path.join(base, 'package.json'), 'utf8'))
+  assert.equal(installed.license, project.license)
+  assert.deepEqual(installed.engines, project.engines)
+  assert.deepEqual(await fs.readFile(path.join(base, 'LICENSE')), await fs.readFile('LICENSE'))
   const schema=JSON.parse(execFileSync(process.execPath,[path.join(base,'index.cjs'),'schema','--json'],{encoding:'utf8',cwd:directory}));assert.equal(schema.ok,true)
   const missing=spawnSync(process.execPath,[path.join(base,'index.cjs'),'doctor','--profile',profile,'--json'],{encoding:'utf8',cwd:directory});assert.equal(missing.status,4);assert.equal(JSON.parse(missing.stdout).error.code,'UNAVAILABLE')
   const shim=path.join(install,'node_modules','.bin','scrcpy-plus')
@@ -39,10 +48,16 @@ try {
   try {
     await client.connect(transport)
     const list=await client.listTools()
-    assertInstalledClient(JSON.parse(await fs.readFile(path.join(base,'package.json'),'utf8')),expectedVersion,list.tools,schema.data)
+    assertInstalledClient(installed,project.version,list.tools,schema.data)
     const offline=await client.callTool({name:'schema',arguments:{}});assert.equal(offline.structuredContent.ok,true)
     const absent=await client.callTool({name:'doctor',arguments:{}});assert.equal(absent.isError,true);assert.equal(absent.structuredContent.error.code,'UNAVAILABLE')
     assert.equal(errors,'')
-    process.stdout.write(JSON.stringify({status:'passed',tools:list.tools.length,cliOffline:true,mcpInstalled:true,serviceAbsent:true,dependenciesBundled:true})+'\n')
+    const report = { tools: list.tools.length, cliOffline: true, mcpInstalled: true, serviceAbsent: true, dependenciesBundled: true }
+    if (desktopProfile) {
+      const status = await checkServiceStatus(base, desktopProfile)
+      report.desktopVersion = status.version
+      report.cliAndMcpStatusMatch = true
+    }
+    console.log(JSON.stringify({ status: 'passed', ...report }))
   } finally {await client.close()}
 } finally {await fs.rm(directory,{recursive:true,force:true})}
