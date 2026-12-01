@@ -10,6 +10,8 @@ export async function vendorNotices(root) {
     'Scrcpy Plus Licia-compatible platform modules (detectOs, isBrowser, isMac, isNode, isWindows, objToStr)\n' +
     'Scrcpy Plus shared dialogs (src/share/renderer/dialog/)\n' +
     'Scrcpy Plus notification implementation and stylesheet (vendor/packages/luna-notification/src/notification/)\n' +
+    'Scrcpy Plus application icon list, React adapter and stylesheet (vendor/packages/luna-icon-list/src/icon-list/)\n' +
+    'Scrcpy Plus drag selection, widget events and stylesheet (vendor/packages/luna-drag-selector/src/drag-selector/)\n' +
     'Scrcpy Plus native context menu IPC handler (src/share/main/lib/contextMenu.ts)\n' +
     'Scrcpy Plus mirror toolbar button (src/share/renderer/components/ToolbarIcon.tsx)\n' +
     'Scrcpy Plus auxiliary tool window frame (src/share/renderer/tool-window/ToolWindow.tsx and ToolWindow.module.scss)\n' +
@@ -21,10 +23,12 @@ export async function vendorNotices(root) {
     'Scrcpy Plus Harmony mirror pointer coordinates (src/renderer/screencast/lib/pointerPosition.ts)\n' +
     'Scrcpy Plus Harmony bundle name listing and filtering (src/main/lib/hdc/bundleList.ts)\n' +
     'Scrcpy Plus HarmonyOS process list (src/main/lib/hdc/processList.ts)\n' +
+    'Scrcpy Plus menu and Electron renderer presenter (vendor/packages/luna-menu/src/menu/ and src/share/renderer/lib/contextMenu.ts)\n' +
     'Scrcpy Plus hdckit target discovery (vendor/packages/hdckit/src/hdc/targetList.ts, Tracker.ts and ListTargetsCommand in command/targets.ts)\n' +
     'Scrcpy Plus HarmonyOS interactive HiLog sessions (src/main/lib/hdc/hilogSessions.ts)\n' +
     'Scrcpy Plus desktop application menu (src/main/lib/menu.ts)\n' +
     'Scrcpy Plus workspace panel preferences (src/renderer/main/store/application.ts, src/renderer/main/store/layout.ts, src/renderer/main/store/process.ts, src/renderer/main/store/panelPreferences.ts)\n' +
+    'Scrcpy Plus tab, setting and command palette controls, React wrappers and styles (vendor/luna-controls/, vendor/packages/luna-{tab,setting,command-palette}/src/ and src/renderer/_lunaControls.scss)\n' +
     'Scrcpy Plus desktop profile store registry (src/main/lib/store.ts)\n' +
     'Scrcpy Plus desktop startup and shutdown wiring (src/main/index.ts)\n' +
     await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'))

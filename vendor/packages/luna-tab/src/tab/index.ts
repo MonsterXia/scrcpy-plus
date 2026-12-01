@@ -1,254 +1,124 @@
-import Component, { IComponentOptions } from '../share/Component'
-import stripIndent from 'licia/stripIndent'
-import $ from 'licia/$'
-import escape from 'licia/escape'
-import isNum from 'licia/isNum'
-import { measuredScrollbarWidth, exportCjs } from '../share/util'
+// SPDX-License-Identifier: MIT
+import { Widget, publishConstructor } from '@scrcpy-plus/luna-controls'
 
-/** ITab */
-export interface ITab {
-  /** Tab id. */
-  id: string
-  /** Tab title. */
-  title: string
-  /** Whether tab is closeable. */
-  closeable?: boolean
-}
+export interface ITab { id: string; title: string; closeable?: boolean }
+export interface IOptions { theme?: string; height?: number }
 
-/** IOptions */
-export interface IOptions extends IComponentOptions {
-  /** Tab height. */
-  height?: number
-}
+export default class Tab extends Widget {
+  private strip: HTMLDivElement
+  private slider: HTMLDivElement
+  private frame: HTMLDivElement
 
-/**
- * Easy tabs.
- *
- * @example
- * const container = document.getElementById('container')
- * const tab = new LunaTabs(container, {
- *   height: 30,
- * })
- * tab.append({
- *   id: 'console',
- *   title: 'Console',
- * })
- * tab.select('console')
- * tab.on('select', id => {
- *   console.log(id)
- * })
- */
-export default class Tab extends Component<IOptions> {
-  private $tabs: $.$
-  private tabs: HTMLElement
-  private $slider: $.$
   constructor(container: HTMLElement, options: IOptions = {}) {
-    super(container, { compName: 'tab' }, options)
-
-    this.initOptions(options, {
-      height: 30,
-    })
-
-    this.initTpl()
-    this.$tabs = this.find('.tabs')
-    this.tabs = this.$tabs.get(0) as HTMLElement
-    this.$slider = this.find('.slider')
-
-    this.bindEvent()
-    this.updateHeight()
-  }
-  get length() {
-    return (this.$tabs.find(this.c('.item')) as any).length
-  }
-  /** Insert tab at given position. */
-  insert(pos: number, tab: ITab) {
-    const { c, $tabs } = this
-    const itemHeight = this.options.height - 1
-
-    const $items = $tabs.find(c('.item')) as any
-    const len: number = $items.length
-    const html = `<div class="${c('item')}" data-id="${escape(tab.id)}" ${
-      tab.closeable ? 'data-closeable="true"' : ''
-    } style="height: ${itemHeight}px; line-height: ${itemHeight}px;"><span class="${c(
-      'title'
-    )}">${escape(tab.title)}</span>${
-      tab.closeable
-        ? `<div class="${c('close-container')}"><div class="${c(
-            'close'
-          )}"><span class="${c('icon-close')}"></span></div></div>`
-        : ''
-    }</div>`
-    if (pos > len - 1) {
-      $tabs.append(html)
-    } else {
-      $items.eq(pos).before(html)
-    }
-
-    this.updateSlider()
-  }
-  /** Append tab. */
-  append(tab: ITab) {
-    this.insert(this.length, tab)
-  }
-  /** Remove tab. */
-  remove(id: string) {
-    const { c } = this
-
-    if (this.length === 1) {
-      return
-    }
-
-    const self = this
-    this.$tabs.find(c('.item')).each(function (this: HTMLElement, idx: number) {
-      const $this = $(this)
-      if ($this.data('id') === id) {
-        $this.remove()
-
-        if ($this.hasClass(c('selected'))) {
-          if (self.length > 0) {
-            const newIdx = idx === self.length ? idx - 1 : idx
-            const id = self.$tabs.find(c('.item')).eq(newIdx).data('id')
-            self.select(id)
-          } else {
-            self.emit('deselect')
-          }
-        }
-        if ($this.data('closeable')) {
-          self.emit('close', id)
-        }
-      }
-    })
-    this.updateSlider()
-  }
-  /** Select tab. */
-  select(id: string) {
-    const { c } = this
-
-    const self = this
-    this.$tabs.find(c('.item')).each(function (this: HTMLElement) {
-      const $this = $(this)
-
-      if ($this.data('id') === id) {
-        $this.addClass(c('selected'))
-        self.updateSlider()
-        self.scrollToSelected()
-        self.emit('select', id)
+    super(container, 'tab', options, { height: 30 })
+    container.replaceChildren()
+    this.frame = this.element('div', 'tabs-container', container)
+    this.strip = this.element('div', 'tabs', this.frame)
+    this.slider = this.element('div', 'slider', container)
+    const { signal } = this.life
+    this.strip.addEventListener('click', event => {
+      const node = event.target as Element
+      const row = node.closest<HTMLElement>('[data-id]')
+      if (!row) return
+      if (node.closest(this.c('.close'))) {
+        event.stopPropagation()
+        this.remove(row.dataset.id!)
       } else {
-        $this.rmClass(c('selected'))
+        this.select(row.dataset.id!)
       }
-    })
+    }, { signal })
+    this.strip.addEventListener('wheel', event => {
+      event.preventDefault()
+      this.strip.scrollLeft += event.deltaY
+    }, { passive: false, signal })
+    this.strip.addEventListener('scroll', () => this.indicate(), { signal })
+    this.on('changeOption', name => { if (name === 'height') this.size() })
+    this.size()
   }
-  /** Deselect tabs. */
+
+  get length() { return this.strip.childElementCount }
+
+  insert(pos: number, tab: ITab) {
+    const row = this.element('div', 'item')
+    row.dataset.id = tab.id
+    this.element('span', 'title', row)
+    this.describe(row, tab)
+    this.strip.insertBefore(row, this.strip.children.item(pos))
+    this.indicate()
+  }
+
+  update(tab: ITab) {
+    const row = this.rows().find(item => item.dataset.id === tab.id)
+    if (row) this.describe(row, tab)
+    this.indicate()
+  }
+
+  private describe(row: HTMLElement, tab: ITab) {
+    row.querySelector(this.c('.title'))!.textContent = tab.title
+    if (tab.closeable && !row.dataset.closeable) {
+      row.dataset.closeable = 'true'
+      const area = this.element('div', 'close-container', row)
+      this.element('span', 'icon-close', this.element('div', 'close', area))
+    } else if (!tab.closeable && row.dataset.closeable) {
+      delete row.dataset.closeable
+      row.querySelector(this.c('.close-container'))?.remove()
+    }
+  }
+
+  append(tab: ITab) { this.insert(this.length, tab) }
+
+  remove(id: string) {
+    if (this.length > 1) this.removeRow(id)
+  }
+
+  // React owns the lifetime of its children, including the final item.
+  removeRow(id: string) {
+    for (const row of this.rows()) {
+      if (row.dataset.id !== id) continue
+      const neighbour = (row.nextElementSibling || row.previousElementSibling) as HTMLElement | null
+      row.remove()
+      if (row.classList.contains(this.c('selected'))) {
+        if (neighbour) this.select(neighbour.dataset.id!)
+        else this.deselect()
+      }
+      if (row.dataset.closeable) this.emit('close', id)
+    }
+    this.indicate()
+  }
+
+  select(id: string) {
+    for (const row of this.rows()) {
+      const match = row.dataset.id === id
+      row.classList.toggle(this.c('selected'), match)
+      if (match) {
+        const start = row.offsetLeft
+        const end = start + row.offsetWidth
+        if (start < this.strip.scrollLeft) this.strip.scrollLeft = start
+        else if (end > this.strip.scrollLeft + this.strip.clientWidth) this.strip.scrollLeft = end - this.strip.clientWidth
+        this.emit('select', id)
+      }
+    }
+    this.indicate()
+  }
+
   deselect() {
-    const { c } = this
-
-    this.$tabs.find(c('.item')).each(function (this: HTMLElement) {
-      $(this).rmClass(c('selected'))
-    })
-
+    for (const row of this.rows()) row.classList.remove(this.c('selected'))
+    this.indicate()
     this.emit('deselect')
-    this.updateSlider()
   }
-  private scrollToSelected() {
-    const { $tabs, tabs, c } = this
-    const item = $tabs.find(c('.selected')).get(0) as HTMLElement
 
-    const itemLeft = item.offsetLeft
-    const itemWidth = item.offsetWidth
-    const containerWidth = tabs.offsetWidth
-    const scrollLeft = tabs.scrollLeft
-    let targetScrollLeft
+  private rows() { return Array.from(this.strip.children) as HTMLElement[] }
 
-    if (itemLeft < scrollLeft) {
-      targetScrollLeft = itemLeft
-    } else if (itemLeft + itemWidth > containerWidth + scrollLeft) {
-      targetScrollLeft = itemLeft + itemWidth - containerWidth
-    }
-
-    if (!isNum(targetScrollLeft)) {
-      return
-    }
-
-    tabs.scrollLeft = targetScrollLeft as number
+  private size() {
+    this.frame.style.height = (this.getOption('height') ?? 30) + 'px'
+    this.indicate()
   }
-  private hideScrollbar() {
-    const { $tabs } = this
 
-    if (getComputedStyle(this.tabs, '::-webkit-scrollbar').display === 'none') {
-      return
-    }
-
-    const scrollbarHeight = measuredScrollbarWidth()
-    $tabs.css('height', this.options.height - 1 + scrollbarHeight + 'px')
-  }
-  private updateSlider() {
-    const { $slider, $tabs, c } = this
-
-    const selected = $tabs.find(c('.selected')).get(0) as HTMLElement
-
-    if (!selected) {
-      $slider.css({ width: 0 })
-      return
-    }
-
-    $slider.css({
-      width: selected.offsetWidth,
-      left: selected.offsetLeft - $tabs.get(0).scrollLeft,
-    })
-  }
-  private updateHeight() {
-    const { height } = this.options
-    const itemHeight = height - 1
-
-    this.find('.tabs-container').css('height', height + 'px')
-    this.find('.item').css({
-      height: itemHeight,
-      lineHeight: itemHeight,
-    })
-    this.hideScrollbar()
-  }
-  private bindEvent() {
-    const { tabs, c } = this
-
-    this.on('changeOption', (name) => {
-      switch (name) {
-        case 'height':
-          this.updateHeight()
-          break
-      }
-    })
-
-    const self = this
-    this.$tabs
-      .on('wheel', function (e) {
-        e.preventDefault()
-        tabs.scrollLeft += e.origEvent.deltaY
-      })
-      .on('click', c('.item'), function (this: HTMLElement) {
-        const $item = $(this)
-        self.select($item.data('id'))
-      })
-      .on('click', c('.close'), function (this: HTMLElement, e: any) {
-        e.stopPropagation()
-        const $item = $(this).parent().parent()
-        self.remove($item.data('id'))
-      })
-      .on('scroll', () => {
-        this.updateSlider()
-      })
-  }
-  private initTpl() {
-    this.$container.html(
-      this.c(stripIndent`
-        <div class="tabs-container">
-          <div class="tabs"></div>
-        </div>
-        <div class="slider"></div>
-      `)
-    )
+  private indicate() {
+    const row = this.strip.querySelector<HTMLElement>(this.c('.selected'))
+    this.slider.style.width = (row?.offsetWidth || 0) + 'px'
+    if (row) this.slider.style.left = (row.offsetLeft - this.strip.scrollLeft) + 'px'
   }
 }
 
-if (typeof module !== 'undefined') {
-  exportCjs(module, Tab)
-}
+if (typeof exports !== 'undefined' && typeof module !== 'undefined') publishConstructor(module, Tab)
