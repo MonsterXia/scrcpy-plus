@@ -167,6 +167,33 @@ test('split panes preserve total and hidden weights and emit once on release', a
   assert.equal(host.children.length, 0)
 })
 
+test('split release reapplies minimums and host resizes before notifying consumers', async t => {
+  const { doc, window } = fixture(t)
+  const host = doc.body.appendChild(doc.createElement('div'))
+  let width = 400
+  Object.defineProperty(host, 'clientWidth', { get: () => width })
+  const { default: Split } = await import('luna-split-pane')
+  const split = new Split(host)
+  const panes = [[10, 100], [45, 0], [45, 0]].map(([weight, minSize]) => {
+    const el = doc.createElement('section')
+    split.append(el, { weight, minSize })
+    return el
+  })
+  const readings = []
+  split.on('resize', weights => readings.push({ weights, pixels: panes.map(el => parseFloat(el.style.width)) }))
+  const bar = host.querySelector('.luna-split-pane-resizer')
+  const pointer = (target, type, clientX) => target.dispatchEvent(new window.MouseEvent(type,
+    { clientX, button: 0, bubbles: true }))
+  pointer(bar, 'pointerdown', 100)
+  pointer(doc, 'pointerup', 120)
+  assert.deepEqual(readings[0], { weights: [26.4, 28.6, 45], pixels: [105.6, 114.4, 180] })
+  pointer(bar, 'pointerdown', 106)
+  width = 800
+  pointer(doc, 'pointerup', 106)
+  assert.deepEqual(readings[1].pixels, [211.2, 228.8, 360])
+  split.destroy()
+})
+
 test('observed shadow trees refresh and mouse disclosure keeps selection on the visible row', async t => {
   const { host, doc, window } = fixture(t)
   const { default: Viewer } = await import('luna-dom-viewer')

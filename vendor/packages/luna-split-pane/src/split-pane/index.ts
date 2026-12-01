@@ -152,6 +152,7 @@ export default class SplitPane extends Component<IOptions> {
       drag.first.weight = total * drag.first.size / drag.span
       drag.second.weight = total - drag.first.weight
     }
+    this.layout()
     this.emit('resize', this.panes.map(pane => pane.weight))
   }
 
