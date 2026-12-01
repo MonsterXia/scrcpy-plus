@@ -64,6 +64,8 @@ node --test test/shared-context-menu.test.cjs test/shared-preload.test.cjs test/
 | `dist/preload/index.js` | `f7fb62d7ba4fa0caa254aab6a536c96980eb52130e148c51162dde54158c2425` | 相同 |
 | `dist/renderer/` 43 个文件 | 按文件名与 SHA-256 比较 | 43/43 相同 |
 
+表中哈希标识归档时的具体构建。同步仅改维护文档的 #157 后，另一次相同生产输入的构建生成了 `f6ac30bc90472e3b7600565cafd59bbb1c606fd349306b464233b8e2f922996a` 的 main，其余 44 个哈希相同。两份 main 的压缩标识符存在差异，确切原因待查。复验时一起核对输入清单、实际文件和 IPC 行为。
+
 在已有本 PR 提交的检出中，可用下面的 PowerShell 命令从 #152 重做基线对照。选择一个全新的目标目录，两个探针取自固定的实现提交，所有生产源码和依赖锁定在旧版本。基线四项契约和英文日志窗口各用这份副本自己的 dist。第五项专门覆盖候选对已销毁宿主的处理。
 
 ```powershell
