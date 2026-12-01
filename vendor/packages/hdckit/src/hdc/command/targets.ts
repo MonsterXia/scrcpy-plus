@@ -9,6 +9,7 @@ export class ListTargetsCommand extends Command<string[]> {
   }
 }
 
+// hdckit 0.12.1 bootstrap with the local write-order fix from 247b793.
 export class TrackTargetsCommand extends Command<Tracker> {
   async execute() {
     await this.send('alive')
