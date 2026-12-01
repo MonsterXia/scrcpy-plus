@@ -126,9 +126,9 @@ node --test --test-concurrency=1 --test-reporter=spec test/hdckit-native.test.cj
 
 ## 2026-12-02 持续 HiLog
 
-原生文件与安装 [#183](https://github.com/MonsterXia/scrcpy-plus/pull/183) 合入 `54576ddb`。本批按桌面订阅接口、现有日志样例和基线可观察的条目独立实现 Hilog、command/HilogCommand 与 Target.openHilog。clear 为真时先清日志并读完应答，随后在独立目标通道启动流。持续读取保留 epoch、PID、TID、级别、类型、domain、tag、message 和旧版的记录边界。下一条头部出现后才确认前一条；远端 FIN 时释放最后一条未确认的尾记录。跨帧保留不完整的头与 UTF-8 字节。主动停止或读取错误均结束读取并只通知一次 end；非 FIN 错误另外发 error。桌面收到 end 会移除会话、监听及迟到的 PID 补全。
+原生文件与安装 [#183](https://github.com/MonsterXia/scrcpy-plus/pull/183) 合入 `54576ddb`。本批按桌面订阅接口、现有日志样例和基线可观察的条目独立实现 Hilog、command/HilogCommand 与 Target.openHilog。clear 为真时先清日志并读完应答，随后在独立目标通道启动流。持续读取保留 epoch、PID、TID、级别、类型、domain、tag、message 和旧版的记录边界。下一条头部出现后才确认前一条；远端 FIN 时释放最后一条未确认的尾记录。跨帧保留不完整的头与 UTF-8 字节。主动停止或读取错误均结束读取并只通知一次 end；非 FIN 错误另外发 error。桌面收到 end 会移除会话、监听并使在途 PID 补全失效。独立审查补齐了自然断开向 renderer 发送一次 hilogEnded 的接线，使面板退出实时状态并显示中断；主动关闭先解绑。
 
-Windows x64 基线两项契约通过；旧包与候选的 42 种级别/类型组合产生相同的 25 条完整记录。下列五个套件 47/47，包含每个字节分割位置、流内回调停止、写失败、真实 TCP 闲置读取的主动关闭和远端 FIN，以及桌面会话生命周期。hdckit 重建、主进程与严格生成声明检查通过，本次主进程 SHA-256 为 `9d6bb01e9a64a2addc006e579e9910c1d8da9627a78361a8b861b1bd0b4b2841`。HiLog 继续使用 licia/Emitter 的订阅接口；包内直接 Licia 深路径剩 8 种。自动化限时日志保留其原生程序路径。真机持续订阅、桌面实窗与安装版仍待验。回退本批并重建可恢复上一版。
+Windows x64 基线两项契约通过；旧包与候选的 42 种级别/类型组合产生相同的 25 条完整记录。下列五个套件 47/47，包含每个字节分割位置、流内回调停止、写失败、真实 TCP 闲置读取的主动关闭和远端 FIN，以及桌面会话生命周期。hdckit 重建、主进程与严格生成声明检查通过，本次主进程 SHA-256 为 `880276250bcaf3f52e9ab9fbfee170ac1e4be78b00e644d1d7755ed84d240be5`。HiLog 继续使用 licia/Emitter 的订阅接口；包内直接 Licia 深路径剩 8 种。自动化限时日志保留其原生程序路径。真机持续订阅、桌面实窗与安装版仍待验。回退本批并重建可恢复上一版。
 
 ```sh
 node --test --test-concurrency=1 --test-reporter=spec test/hdckit-hilog.test.cjs test/hilog-lifecycle.test.cjs test/hdckit-target-shell.test.cjs test/hdckit-channel.test.cjs test/debug-workspaces.test.cjs

@@ -43,7 +43,7 @@ async function harness() {
         assert.equal(options.clear, true)
         const reader = new Emitter()
         reader.endCalls = 0
-        reader.end = () => { reader.endCalls++ }
+        reader.end = () => { reader.endCalls++; reader.emit('end') }
         reader.entry = entry => Promise.all([...(reader._events.entry || [])].map(fn => fn(entry)))
         readers.push(reader)
         return reader
@@ -110,11 +110,12 @@ test('a remote end removes the subscription and drops a late PID lookup', async 
   const query = h.lookup(), pending = reader.entry(entry('in flight'))
   await query.started
   reader.emit('end')
+  reader.emit('end')
   query.resolve('late.app')
   await pending
   await h.close(id)
   assert.equal(reader.endCalls, 0)
-  assert.equal(h.sent.length, 0)
+  assert.deepEqual(h.sent, [['main', 'hilogEnded', id]])
   assert.equal(reader._events.entry.length, 0)
 })
 

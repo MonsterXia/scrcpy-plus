@@ -46,11 +46,15 @@ export function registerHilogSessions(client: DeviceClient) {
     function detach() {
       active = undefined
       reader.off('entry', publish)
-      reader.off('end', detach)
+      reader.off('end', onEnd)
       sessions.delete(id)
     }
+    function onEnd() {
+      detach()
+      sendTo('main', 'hilogEnded', id)
+    }
     reader.on('entry', publish)
-    reader.on('end', detach)
+    reader.on('end', onEnd)
     sessions.set(id, {
       setPaused(paused) {
         active = paused ? undefined : active ?? Symbol()
