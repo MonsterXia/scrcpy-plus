@@ -15,6 +15,9 @@ for (const format of ['cjs', 'esm']) {
     const events = []
     bar.on('change', (...args) => events.push(args))
     assert.equal(bar.$container.get(0), host)
+    assert.equal(bar.c('.item:hover'), '.luna-toolbar-item:hover')
+    assert.equal(bar.c('item item-text'), 'luna-toolbar-item luna-toolbar-item-text')
+    assert.equal(bar.c('<b class="item">Text</b>'), '<b class="luna-toolbar-item">Text</b>')
     assert.ok(host.matches('.luna-toolbar.luna-toolbar-theme-dark'))
     const text = bar.appendText('<b>literal</b>')
     assert.equal(text.container.textContent, '<b>literal</b>')
@@ -123,6 +126,20 @@ test('React fields report item and toolbar changes with the original controlled 
     await React.act(() => root.render(controls('dark', true)))
     assert.equal(document.querySelector('.luna-toolbar-theme-dark'), toolbar)
     assert.ok(check.checked)
+    const external = ({ onChange }) => h('button', { onClick: () => onChange('new', 'old') }, 'external')
+    const change = (...args) => calls.push(args)
+    await React.act(() => root.render(h(fields.default, { onChange: change },
+      h(external, { keyName: 'custom', onChange: change }),
+      h(fields.LunaToolbarNumber, { keyName: 'n', value: 3 }))))
+    calls.length = 0
+    const number = toolbar.querySelector('input[type=number]')
+    await React.act(() => {
+      toolbar.querySelector('button').click()
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(number, '')
+      number.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+    assert.deepEqual(calls, [['new', 'old'], ['custom', 'new', 'old'], ['n', '', 3]])
+    assert.equal(number.value, '')
     await React.act(() => root.unmount())
     assert.equal(document.querySelector('main').childElementCount, 0)
   }

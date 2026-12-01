@@ -9,7 +9,7 @@ interface Child {
 }
 
 export class ToolbarFrame extends Emitter {
-  readonly $container
+  readonly $container: $.$
   private readonly children = new Set<Child>()
   private readonly media
   private readonly platform = platformClass()
@@ -25,8 +25,18 @@ export class ToolbarFrame extends Emitter {
     this.media?.addListener?.(this.updateTheme)
   }
 
-  c = (selector: string) => selector.replace(/([.#]?)([\w-]+)/g, (_match, marker, token) =>
-    marker + (token.startsWith('luna-') ? token : 'luna-toolbar-' + token))
+  c = (value: string): string => {
+    const qualify = (token: string) => token.startsWith('luna-toolbar-') ? token : 'luna-toolbar-' + token
+    if (!value.trimStart().startsWith('<')) {
+      return value.replace(/\S+/g, part => part.replace(/[\w-]+/, qualify))
+    }
+    const fragment = this.container.ownerDocument.createElement('template')
+    fragment.innerHTML = value
+    for (const element of fragment.content.querySelectorAll('[class]')) {
+      element.setAttribute('class', element.getAttribute('class')!.replace(/\S+/g, qualify))
+    }
+    return fragment.innerHTML
+  }
 
   private updateTheme = () => {
     const configured = this.options.theme
