@@ -24,7 +24,7 @@ export async function checkList({ host, assert, until }) {
   )
   assert(
     host.scrollWidth === 850,
-    'detached widest row remains horizontally reachable',
+    'detached widest row remains horizontally reachable: ' + host.scrollWidth,
   )
   host.scrollTop = 32000
   await until(

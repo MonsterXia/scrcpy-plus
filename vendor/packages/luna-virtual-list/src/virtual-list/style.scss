@@ -8,9 +8,13 @@
   min-width: 100%;
 }
 .items-space::after {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
   content: '';
   display: block;
-  height: 0;
+  height: 1px;
   width: var(--row-width, 0);
 }
 .items,
