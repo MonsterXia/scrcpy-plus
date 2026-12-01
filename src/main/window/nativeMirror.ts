@@ -2,7 +2,7 @@ import { iosSetup, inspectContendedIos, offerStalledIos, prepareManagedIos, reco
 import { waitForSetup } from '../lib/ios-provisioning/manager'
 import { WdaAllocationUnknown } from '../lib/devices/ios-ownership'
 import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
-import type { IosSetupAction } from 'common/iosProvisioning'
+import type { IosSetupAction, IosSetupState } from 'common/iosProvisioning'
 import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
 import { ipcMain, screen } from 'electron'
 import { randomUUID } from 'node:crypto'
@@ -388,6 +388,7 @@ class NativeMirrors {
       if (prepares) session.manualSetup = call
       try {
         if (prepares) {
+          let prepared: IosSetupState | undefined
           if (session.recovery) await waitForSetup(session.recovery.catch(() => {}), call.signal)
           if (session.starting) await waitForSetup(session.starting.catch(() => {}), call.signal)
           call.signal.throwIfAborted()
@@ -397,6 +398,10 @@ class NativeMirrors {
             if (owned && await offerStalledIos(session.target.connectionId, owned, call.signal)) {
               return await iosSetup(session.target.connectionId, { action: 'status' }, call.signal)
             }
+            // The previous restart may have stopped the old Runner but timed out waiting
+            // for iPhone authorization. Bring the bound service online before checking cleanup.
+            prepared = await iosSetup(session.target.connectionId, action, call.signal)
+            if (prepared.phase !== 'ready') return prepared
           }
           if (session.backend && !(release && stalled)) {
             await session.backend.close()
@@ -406,11 +411,12 @@ class NativeMirrors {
           }
           // The setup dialog opens the mirror once preparation succeeds.
           session.reconnectPending = false
+          if (prepared) return prepared
         }
         call.signal.throwIfAborted()
         const result = await iosSetup(session.target.connectionId, action, call.signal)
         // Avoid immediately putting the repaired Runner back into the video path that hung.
-        if (release && result.restarted) session.videoRequested = false
+        if (release && result.resumeWithScreenshots) session.videoRequested = false
         return result
       } catch (error) {
         if (error === manualSetupCancelled) return { phase: 'cancelled' }

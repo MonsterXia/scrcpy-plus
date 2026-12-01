@@ -4,7 +4,7 @@ export interface IosSetupState {
   phase: IosSetupPhase
   authenticated?: boolean
   teams?: IosSigningTeam[]
-  restarted?: boolean
+  resumeWithScreenshots?: boolean
   releaseToken?: string
   expiresAt?: number
   error?: string

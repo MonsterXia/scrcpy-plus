@@ -702,7 +702,7 @@ test('failed cleanup can be confirmed, rechecked after repair failure, then reco
      assert.equal(action.token,String(offers))
      if (++attempts === 1) return {phase:'error',error:'device-locked'}
      repaired = true
-     return {phase:'ready',restarted:true}
+     return {phase:'ready',resumeWithScreenshots:true}
    },
  })
  await f.nativeMirrors.start(phone)

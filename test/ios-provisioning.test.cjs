@@ -228,3 +228,11 @@ test('only an unchanged session surviving confirmed release triggers restart', a
    assert.equal(f.calls.some(c=>c[1]==='restart'),code==='release-failed')
  }
 })
+
+test('a confirmed restart that times out waiting for iPhone authorization still selects screenshot recovery', async () => {
+ const f=fixture({run:async()=>{throw Error('start-timeout')}})
+ const signal=new AbortController().signal
+ await f.manager.offerStalledSession('01234567',{runnerId:'runner-123',sessionId:'session-123'},signal)
+ await assert.rejects(f.manager.prepare('01234567',true,signal,f.manager.status('01234567').releaseToken),/start-timeout/)
+ assert.equal(f.manager.status('01234567').resumeWithScreenshots,true)
+})

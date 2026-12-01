@@ -117,6 +117,7 @@ export class IosProvisioning {
       const result = await this.adapter.run(kind, payload, this.event(udid, signal), signal)
       signal.throwIfAborted(); return result
     }
+    let restartRequested = false
     const work = (async () => {
       this.set(udid, { phase: 'checking' })
       const request = { udid, bundleId: binding.bundleId }
@@ -131,6 +132,7 @@ export class IosProvisioning {
           }
         }
         if (restart) {
+          restartRequested = true
           this.set(udid, { phase: 'starting' })
           const result = await run('device', { op: 'restart', ...request, ...consent.observed })
           restarted = result.restarted === true
@@ -161,10 +163,13 @@ export class IosProvisioning {
         const started = await run('device', { op: 'start', ...request })
         if (!started.ready) throw Error('start-timeout')
       }
-      this.set(udid, { phase: 'ready', expiresAt: info.expiresAt, ...(restarted && { restarted: true }) })
+      this.set(udid, { phase: 'ready', expiresAt: info.expiresAt, ...(restarted && { resumeWithScreenshots: true }) })
     })().catch(error => {
       const code = setupErrors.has(error.message) ? error.message : 'device-error'
-      this.set(udid, signal.aborted ? { phase: 'cancelled' } : { phase: code === 'auth-required' ? 'login' : 'error', error: code })
+      this.set(udid, signal.aborted ? { phase: 'cancelled' } : {
+        phase: code === 'auth-required' ? 'login' : 'error', error: code,
+        ...(restartRequested && code === 'start-timeout' && { resumeWithScreenshots: true }),
+      })
       throw error
     }).finally(() => { this.jobs.delete(udid); this.nextCheck.set(udid, this.adapter.now() + 15 * 60000) })
     this.jobs.set(udid, { kind: 'prepare', controller, work }); return work
