@@ -1,5 +1,10 @@
 # Luna Notification
 
+Scrcpy Plus maintains an independent MIT implementation at this private package
+address. Its renderer and stylesheet use the DOM and system fonts. Build it with
+`npm run build:vendor` from the repository root. The original package metadata,
+author notice and usage reference below document the upstream 0.3.3 interface.
+
 Show notifications.
 
 ## Demo

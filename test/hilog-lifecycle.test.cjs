@@ -11,7 +11,7 @@ function deferred() {
   return { promise, resolve, reject }
 }
 
-// Real hilog handlers, Hilog, base PID parsing/cache and Licia emitters.
+// Exercise the production IPC registrations, PID parsing/cache and reader events.
 // Only HDC transport and Electron/logging boundaries are replaced. Awaiting
 // the reader callbacks exposes rejected async listeners as test failures.
 async function harness() {
@@ -24,6 +24,7 @@ async function harness() {
     const { code } = transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' })
     vm.runInNewContext(code, { module, exports: module.exports, Buffer,
       require(id) {
+        if (id === './hilogSessions') return load('src/main/lib/hdc/hilogSessions.ts')
         if (id === './processList') return load('src/main/lib/hdc/processList.ts')
         if (id === './base') return base
         if (id === 'share/main/lib/util') return { handleEvent: (name, fn) => handlers.set(name, fn) }
@@ -36,7 +37,7 @@ async function harness() {
     return module.exports
   }
   const client = { getTarget(key) {
-    assert.equal(key, 'synthetic-target')
+    assert.ok(['synthetic-target', 'second-target'].includes(key))
     return {
       async openHilog(options) {
         assert.equal(options.clear, true)
@@ -49,8 +50,9 @@ async function harness() {
       },
       async shell(command) {
         assert.equal(command, 'top -b -n 1 -o pid -o %cpu -o time+ -o res -o user -o name -o args')
-        const lookup = lookups.shift()
-        assert.ok(lookup, 'Unexpected PID lookup')
+        const index = lookups.findIndex(lookup => lookup.key === key)
+        assert.notEqual(index, -1, 'Unexpected PID lookup for ' + key)
+        const [lookup] = lookups.splice(index, 1)
         lookup.started.resolve()
         return { readAll: () => lookup.result.promise }
       },
@@ -61,13 +63,13 @@ async function harness() {
   load('src/main/lib/hdc/hilog.ts').init(client)
   return {
     sent, logs, readers,
-    open: () => handlers.get('openHilog')('synthetic-target'),
+    open: (key = 'synthetic-target') => handlers.get('openHilog')(key),
     pause: id => handlers.get('pauseHilog')(id),
     resume: id => handlers.get('resumeHilog')(id),
     close: id => handlers.get('closeHilog')(id),
-    cache: () => base.getTargetStore('synthetic-target', 'pidNames'),
-    lookup() {
-      const lookup = { started: deferred(), result: deferred() }
+    cache: (key = 'synthetic-target') => base.getTargetStore(key, 'pidNames'),
+    lookup(key = 'synthetic-target') {
+      const lookup = { key, started: deferred(), result: deferred() }
       lookups.push(lookup)
       return {
         started: lookup.started.promise,
@@ -225,5 +227,40 @@ test('a new entry after resume can share a pending lookup without reviving the o
     [id, 'after resume', 'shared.app'],
   ])
   assert.equal(h.cache()[42], 'shared.app')
+  await h.close(id)
+})
+
+test('two targets can report the same PID while their lookups finish in reverse order', async () => {
+  const h = await harness()
+  const first = await h.open(), second = await h.open('second-target')
+  assert.match(first, /^hilog\d+$/)
+  assert.match(second, /^hilog\d+$/)
+  assert.notEqual(first, second)
+  const a = h.lookup(), b = h.lookup('second-target')
+  const left = h.readers[0].entry(entry('left')), right = h.readers[1].entry(entry('right'))
+  await Promise.all([a.started, b.started])
+  b.resolve('second.app')
+  await right
+  a.resolve('first.app')
+  await left
+  assert.deepEqual(h.sent.map(args => [args[2], args[3].bundleName]), [
+    [second, 'second.app'], [first, 'first.app'],
+  ])
+  assert.equal(h.cache()[42], 'first.app')
+  assert.equal(h.cache('second-target')[42], 'second.app')
+  await h.close(first)
+  await h.close(second)
+})
+
+test('a successful PID snapshot can miss the entry; later records still look it up', async () => {
+  const h = await harness(), id = await h.open()
+  for (const name of ['first.app', 'replacement.app']) {
+    const lookup = h.lookup(), pending = h.readers[0].entry(entry(name, 7))
+    await lookup.started
+    lookup.resolve(name)
+    await pending
+    assert.equal(h.sent.at(-1)[3].bundleName, 'pid-7')
+    assert.equal(h.cache()[42], name)
+  }
   await h.close(id)
 })
