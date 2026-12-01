@@ -1,6 +1,6 @@
 # iOS 签名与续签组件验收（2026-12-01）
 
-基线为 master `87e36e54`（#152），本地候选为 `f3f5920`。本批补齐 isideload 0.5.2 的 MIT 署名，并从两个 dev.5 安装包、发行构建日志和 Cargo.lock 重建签名器输入清单。根助手 `scrcpy-plus-ios-sign` 0.1.0 仍按 AGPL-3.0 登记。组件继续开放，下一批处理根助手授权和 apple-codesign-quick 的重新链接材料。
+基线为 master `87e36e54`（#152），[PR #156](https://github.com/MonsterXia/scrcpy-plus/pull/156) 的实现提交为 `f3f5920`。本批补齐 isideload 0.5.2 的 MIT 署名，并从两个 dev.5 安装包、发行构建日志和 Cargo.lock 重建签名器输入清单。根助手 `scrcpy-plus-ios-sign` 0.1.0 仍按 AGPL-3.0 登记。组件继续开放，下一批处理根助手授权和 apple-codesign-quick 的重新链接材料。
 
 ## 根助手的贡献和授权
 
