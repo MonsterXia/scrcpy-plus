@@ -1,647 +1,261 @@
-import $ from 'licia/$'
-import h from 'licia/h'
-import escape from 'licia/escape'
-import uniqId from 'licia/uniqId'
-import types from 'licia/types'
-import isObj from 'licia/isObj'
-import defaults from 'licia/defaults'
-import map from 'licia/map'
-import toNum from 'licia/toNum'
-import toStr from 'licia/toStr'
-import isFn from 'licia/isFn'
-import last from 'licia/last'
-import isRegExp from 'licia/isRegExp'
-import isStr from 'licia/isStr'
-import trim from 'licia/trim'
-import contain from 'licia/contain'
-import lowerCase from 'licia/lowerCase'
-import isNull from 'licia/isNull'
-import each from 'licia/each'
-import { micromark } from 'micromark'
-import Component, { IComponentOptions } from '../share/Component'
-import { exportCjs } from '../share/util'
-import { progress } from './util'
+// SPDX-License-Identifier: MIT
+import { Widget, publishConstructor } from '@scrcpy-plus/luna-controls'
+import $ from 'licia/$.js'
+import { markdown, matches, progress } from './format.js'
 
-/** IOptions */
-export interface IOptions extends IComponentOptions {
-  /** Whether to collapse separator or not. */
+export interface INumberOptions { min?: number; max?: number; step?: number; range?: boolean }
+export interface IOptions {
+  theme?: string
   separatorCollapse?: boolean
-  /** Setting filter. */
-  filter?: string | RegExp | types.AnyFn
+  filter?: string | RegExp | ((item: LunaSettingItem) => boolean)
 }
 
-/**
- * Settings panel.
- *
- * @example
- * const setting = new LunaSetting(container)
- * const title = setting.appendTitle('Title')
- * setting.appendSeparator()
- * title.detach()
- */
-export default class Setting extends Component<IOptions> {
+export default class Setting extends Widget {
   private items: LunaSettingItem[] = []
-  private selectedItem: LunaSettingItem | null = null
+  private selected?: LunaSettingItem
+
   constructor(container: HTMLElement, options: IOptions = {}) {
-    super(container, { compName: 'setting' }, options)
-
-    this.initOptions(options, {
-      separatorCollapse: true,
-      filter: '',
-    })
-
-    this.bindEvent()
-  }
-  /** Append title. */
-  appendTitle(title: string, level = 1) {
-    const settingTitle = new LunaSettingTitle(this, title, level)
-    this.append(settingTitle)
-
-    return settingTitle
-  }
-  /** Append separator. */
-  appendSeparator() {
-    const { items } = this
-    const { separatorCollapse } = this.options
-    const lastItem: LunaSettingItem = last(items)
-    if (separatorCollapse && lastItem instanceof LunaSettingSeparator) {
-      return lastItem
-    }
-
-    const settingSeparator = new LunaSettingSeparator(this)
-    this.append(settingSeparator)
-
-    return settingSeparator
-  }
-  /** Append number setting. */
-  appendNumber(
-    key: string,
-    value: number,
-    title: string,
-    description: string,
-    options: INumberOptions
-  ): LunaSettingNumber
-  appendNumber(
-    key: string,
-    value: number,
-    title: string,
-    options: INumberOptions
-  ): LunaSettingNumber
-  appendNumber(
-    key: string,
-    value: number,
-    title: string,
-    description: string | INumberOptions,
-    options?: INumberOptions
-  ) {
-    if (isObj(description)) {
-      options = description as INumberOptions
-      description = ''
-    }
-
-    const settingNumber = new LunaSettingNumber(
-      this,
-      key,
-      value,
-      title,
-      description as string,
-      options
-    )
-    this.append(settingNumber)
-
-    return settingNumber
-  }
-  /** Append button. */
-  appendButton(
-    title: string,
-    description: string,
-    handler: types.AnyFn
-  ): LunaSettingButton
-  appendButton(description: string, handler: types.AnyFn): LunaSettingButton
-  appendButton(
-    title: string,
-    description: string | types.AnyFn,
-    handler?: types.AnyFn
-  ) {
-    if (isFn(description)) {
-      handler = description as types.AnyFn
-      description = ''
-    }
-
-    const settingButton = new LunaSettingButton(
-      this,
-      title,
-      description as string,
-      handler as types.AnyFn
-    )
-    this.append(settingButton)
-
-    return settingButton
-  }
-  /** Append html setting. */
-  appendHtml(html: string | HTMLElement) {
-    const settingHtml = new LunaSettingHtml(this, html)
-    this.append(settingHtml)
-    return settingHtml
-  }
-  /** Append markdown description. */
-  appendMarkdown(markdown: string) {
-    const settingMarkdown = new LunaSettingMarkdown(this, markdown)
-    this.append(settingMarkdown)
-    return settingMarkdown
-  }
-  /** Append text input setting. */
-  appendInput(key: string, value: string, title: string, description = '') {
-    const settingInput = new LunaSettingInput(
-      this,
-      key,
-      value,
-      title,
-      description
-    )
-    this.append(settingInput)
-
-    return settingInput
-  }
-  /** Append checkbox setting. */
-  appendCheckbox(
-    key: string,
-    value: boolean,
-    title: string,
-    description?: string
-  ) {
-    if (!description) {
-      description = title
-      title = ''
-    }
-
-    const settingCheckbox = new LunaSettingCheckbox(
-      this,
-      key,
-      value,
-      title,
-      description
-    )
-    this.append(settingCheckbox)
-
-    return settingCheckbox
-  }
-  /** Append select setting. */
-  appendSelect(
-    key: string,
-    value: string,
-    title: string,
-    description: string,
-    options: types.PlainObj<string>
-  ): LunaSettingSelect
-  appendSelect(
-    key: string,
-    value: string,
-    title: string,
-    options: types.PlainObj<string>
-  ): LunaSettingSelect
-  appendSelect(
-    key: string,
-    value: string,
-    title: string,
-    description: string | types.PlainObj<string>,
-    options?: types.PlainObj<string>
-  ) {
-    if (isObj(description)) {
-      options = description as types.PlainObj<string>
-      description = ''
-    }
-
-    const settingSelect = new LunaSettingSelect(
-      this,
-      key,
-      value,
-      title,
-      description as string,
-      options as types.PlainObj<string>
-    )
-    this.append(settingSelect)
-
-    return settingSelect
-  }
-  /** Remove setting. */
-  remove(item: LunaSettingItem) {
-    const { items } = this
-    const pos = items.indexOf(item)
-    if (pos > -1) {
-      item.detach()
-      items.splice(pos, 1)
-      if (item === this.selectedItem) {
-        this.selectItem(null)
-      }
-    }
-  }
-  /** Clear all settings. */
-  clear() {
-    each(this.items, (item) => item.detach())
-    this.items = []
-    this.selectItem(null)
-  }
-  private selectItem(item: LunaSettingItem | null) {
-    if (this.selectedItem) {
-      this.selectedItem.deselect()
-      this.selectedItem = null
-    }
-    if (!isNull(item)) {
-      this.selectedItem = item
-      this.selectedItem?.select()
-    }
-  }
-  private renderSettings() {
-    const { items } = this
-    each(items, (item) => item.detach())
-    each(items, (item) => {
-      if (this.filterItem(item)) {
-        this.$container.append(item.container)
-      }
-    })
-  }
-  private bindEvent() {
-    const { c } = this
-
-    this.on('changeOption', (name) => {
-      switch (name) {
-        case 'filter':
-          this.renderSettings()
-          break
-      }
-    })
-
-    const self = this
-    this.$container.on('click', c('.item'), function (this: any) {
-      self.selectItem(this.settingItem)
-    })
-  }
-  private filterItem(item: LunaSettingItem) {
-    let { filter } = this.options
-
-    if (filter) {
-      if (isFn(filter)) {
-        return (filter as types.AnyFn)(item)
-      } else if (isRegExp(filter)) {
-        return (filter as RegExp).test(item.text())
-      } else if (isStr(filter)) {
-        filter = trim(filter as string)
-        if (filter) {
-          return contain(lowerCase(item.text()), lowerCase(filter))
+    super(container, 'setting', options, { separatorCollapse: true, filter: '' })
+    container.addEventListener('click', event => {
+      const row = (event.target as Element).closest(this.c('.item'))
+      const item = this.items.find(item => item.container === row)
+      if (!item) return
+      this.selected?.deselect()
+      this.selected = item
+      item.select()
+    }, { signal: this.life.signal })
+    this.on('changeOption', key => {
+      if (key === 'filter') {
+        for (const item of this.items) {
+          if (this.visible(item)) this.container.append(item.container)
+          else item.detach()
         }
       }
-    }
+    })
+  }
 
-    return true
+  private visible(item: LunaSettingItem) {
+    const filter = this.getOption('filter')
+    return typeof filter === 'function' ? filter(item) : matches(item.text(), filter)
   }
-  private append(item: LunaSettingItem) {
+
+  private add<T extends LunaSettingItem>(item: T): T {
     this.items.push(item)
-    if (this.filterItem(item)) {
-      this.$container.append(item.container)
-    }
+    if (this.visible(item)) this.container.append(item.container)
+    return item
   }
+
+  appendTitle(title: string, level = 1) { return this.add(new LunaSettingTitle(this, title, level)) }
+  appendMarkdown(source: string) { return this.add(new LunaSettingMarkdown(this, source)) }
+  appendHtml(html: string | HTMLElement) { return this.add(new LunaSettingHtml(this, html)) }
+
+  appendSeparator() {
+    const last = this.items.at(-1)
+    if (this.getOption('separatorCollapse') && last instanceof LunaSettingSeparator) return last
+    return this.add(new LunaSettingSeparator(this))
+  }
+
+  appendButton(label: string, description: string | (() => void), handler?: () => void) {
+    if (typeof description === 'function') return this.add(new LunaSettingButton(this, '', label, description))
+    return this.add(new LunaSettingButton(this, label, description, handler!))
+  }
+
+  appendInput(key: string, value: string, title: string, description = '') {
+    return this.add(new LunaSettingInput(this, key, value, title, description))
+  }
+
+  appendCheckbox(key: string, value: boolean, title: string, description?: string) {
+    return this.add(new LunaSettingCheckbox(this, key, value, description ? title : '', description || title))
+  }
+
+  appendSelect(key: string, value: string, title: string, description: string | Record<string, string>, options?: Record<string, string>) {
+    return this.add(new LunaSettingSelect(this, key, value, title,
+      typeof description === 'string' ? description : '', typeof description === 'string' ? options || {} : description))
+  }
+
+  appendNumber(key: string, value: number, title: string, description: string | INumberOptions = '', options?: INumberOptions) {
+    return this.add(new LunaSettingNumber(this, key, value, title,
+      typeof description === 'string' ? description : '', typeof description === 'string' ? options : description))
+  }
+
+  remove(item: LunaSettingItem) {
+    const index = this.items.indexOf(item)
+    if (index < 0) return
+    if (this.selected === item) { item.deselect(); this.selected = undefined }
+    this.items.splice(index, 1)
+    item.detach()
+  }
+
+  clear() {
+    this.selected?.deselect()
+    this.selected = undefined
+    for (const item of this.items) item.detach()
+    this.items = []
+  }
+
+  destroy() { this.clear(); super.destroy() }
 }
 
 export class LunaSettingItem {
-  container: HTMLElement = h('div', {
-    tabindex: '0',
-  })
-  $container: $.$
-  key: string
-  value: any
-  setting: Setting
-  constructor(setting: Setting, key: string, value: any, type: string) {
-    this.setting = setting
-    ;(this.container as any).settingItem = this
+  container: HTMLDivElement
+  $container: ReturnType<typeof $>
+  protected control?: HTMLInputElement | HTMLSelectElement | HTMLButtonElement
+
+  constructor(public setting: Setting, public key: string, public value: any, type: string) {
+    this.container = setting.element('div', 'item item-' + type)
+    this.container.tabIndex = 0
+    Object.assign(this.container, { settingItem: this })
     this.$container = $(this.container)
-    this.$container
-      .addClass(setting.c('item'))
-      .addClass(setting.c(`item-${type}`))
-    this.key = key
+  }
+
+  select() { this.container.classList.add(this.setting.c('selected')) }
+  deselect() { this.container.classList.remove(this.setting.c('selected')) }
+  detach() { this.container.remove() }
+  text() { return this.container.textContent || '' }
+  disable() { this.toggle(true) }
+  enable() { this.toggle(false) }
+
+  private toggle(disabled: boolean) {
+    this.container.classList.toggle(this.setting.c('disabled'), disabled)
+    if (this.control) this.control.disabled = disabled
+  }
+
+  protected field(title: string, description?: string) {
+    this.setting.element('div', 'title', this.container).textContent = title
+    if (description !== undefined) this.setting.element('div', 'description', this.container).innerHTML = markdown(description)
+    return this.setting.element('div', 'control', this.container)
+  }
+
+  protected changed(value: any) {
+    if (this.value === value) return
+    const old = this.value
+    this.setting.emit('change', this.key, value, old)
     this.value = value
-  }
-  select() {
-    this.$container.addClass(this.setting.c('selected'))
-  }
-  deselect() {
-    this.$container.rmClass(this.setting.c('selected'))
-  }
-  detach() {
-    this.$container.remove()
-  }
-  disable() {
-    this.$container.addClass(this.setting.c('disabled'))
-  }
-  enable() {
-    this.$container.rmClass(this.setting.c('disabled'))
-  }
-  text() {
-    return this.$container.text()
-  }
-  protected onChange(value: any) {
-    if (this.value !== value) {
-      this.setting.emit('change', this.key, value, this.value)
-      this.value = value
-    }
   }
 }
 
 export class LunaSettingTitle extends LunaSettingItem {
   constructor(setting: Setting, title: string, level: number) {
     super(setting, '', '', 'title')
-    this.$container.addClass(setting.c(`level-${level}`))
-    this.$container.text(title)
+    this.container.classList.add(setting.c('level-' + level))
+    this.container.textContent = title
   }
 }
-
-export class LunaSettingMarkdown extends LunaSettingItem {
-  constructor(setting: Setting, markdown: string) {
-    super(setting, '', '', 'markdown')
-    this.$container.html(micromark(markdown))
-  }
-}
-
 export class LunaSettingSeparator extends LunaSettingItem {
-  constructor(setting: Setting) {
-    super(setting, '', '', 'separator')
+  constructor(setting: Setting) { super(setting, '', '', 'separator') }
+}
+export class LunaSettingHtml extends LunaSettingItem {
+  constructor(setting: Setting, html: string | HTMLElement) {
+    super(setting, '', '', 'html')
+    if (typeof html === 'string') this.container.innerHTML = html
+    else this.container.append(html)
+  }
+}
+export class LunaSettingMarkdown extends LunaSettingItem {
+  constructor(setting: Setting, source: string) {
+    super(setting, '', '', 'markdown')
+    this.container.innerHTML = markdown(source)
+  }
+}
+export class LunaSettingButton extends LunaSettingItem {
+  constructor(setting: Setting, title: string, description: string, handler: (event: Event) => void) {
+    super(setting, '', '', 'button')
+    const button = setting.element('button', '', this.field(description ? title : ''))
+    button.type = 'button'
+    button.textContent = description || title
+    button.addEventListener('click', handler)
+    this.control = button
   }
 }
 
 export class LunaSettingInput extends LunaSettingItem {
-  private $input: $.$
-  constructor(
-    setting: Setting,
-    key: string,
-    value: string,
-    title: string,
-    description: string
-  ) {
-    super(setting, key, value, 'input')
-    const { c } = setting
-
-    this.$container.html(`<div class="${c('title')}">${escape(title)}</div>
-      <div class="${c('description')}">${micromark(description)}</div>
-      <div class="${c('control')}">
-        <input type="text"></input>
-      </div>`)
-
-    const $input = this.$container.find('input')
-    $input.val(value)
-
-    $input.on('change', () => this.onChange($input.val()))
-    this.$input = $input
-  }
-  setValue(value: string) {
-    this.$input.val(value)
-    this.value = value
-  }
-  disable() {
-    super.disable()
-    this.$input.attr('disabled', '')
-  }
-  enable() {
-    super.enable()
-    this.$input.rmAttr('disabled')
-  }
-}
-
-/** INumberOptions */
-export interface INumberOptions {
-  /** Min value. */
-  min?: number
-  /** Max value. */
-  max?: number
-  /** Interval between legal numbers. */
-  step?: number
-  /** Use slider control or not. */
-  range?: boolean
-}
-
-export class LunaSettingNumber extends LunaSettingItem {
-  private $input: $.$
-  private $trackProgress: $.$
-  private $value: $.$
-  private options: INumberOptions
-  constructor(
-    setting: Setting,
-    key: string,
-    value: number,
-    title: string,
-    description: string,
-    options: INumberOptions = {}
-  ) {
-    super(setting, key, value, 'number')
-
-    defaults(options, {
-      min: 0,
-      max: 10,
-      step: 1,
-    })
-
-    this.options = options
-
-    const { $container } = this
-    const { c } = setting
-    const range = !!options.range
-    delete options.range
-    const min = options.min as number
-    const max = options.max as number
-
-    let input = `<input type="${range ? 'range' : 'number'}"${map(
-      options as any,
-      (val, key) => ` ${key}="${val}"`
-    )}></input>`
-    if (range) {
-      input = `${min}<div class="${c('range-container')}">
-        <div class="${c('range-track')}">
-          <div class="${c('range-track-bar')}">
-            <div class="${c('range-track-progress')}" style="width: ${progress(
-        value,
-        min,
-        max
-      )}%;"></div>
-          </div>
-        </div>
-        ${input}
-      </div><span class="${c('value')}">${value}</span>/${max}`
-    }
-
-    $container.html(
-      `<div class="${c('title')}">${escape(title)}</div>
-      <div class="${c('description')}">${micromark(description)}</div>
-      <div class="${c('control')}">${input}</div>`
-    )
-
-    const $input = $container.find('input')
-    this.$value = $container.find(c('.value'))
-    this.$trackProgress = $container.find(c('.range-track-progress'))
-
-    $input.val(toStr(value))
-    $input.on('change', () => {
-      const val = toNum($input.val())
-      this.onChange(val)
-    })
-    $input.on('input', this.renderRange)
-
-    this.$input = $input
-  }
-  setValue(value: number) {
-    this.$input.val(toStr(value))
-    this.value = value
-    this.renderRange()
-  }
-  disable() {
-    super.disable()
-    this.$input.attr('disabled', '')
-  }
-  enable() {
-    super.enable()
-    this.$input.rmAttr('disabled')
-  }
-  private renderRange = () => {
-    const value = toNum(this.$input.val())
-    const { options } = this
-
-    this.$trackProgress.css(
-      'width',
-      progress(value, options.min!, options.max!) + '%'
-    )
-    this.$value.text(toStr(value))
-  }
-}
-
-export class LunaSettingCheckbox extends LunaSettingItem {
-  private $input: $.$
   private input: HTMLInputElement
-  constructor(
-    setting: Setting,
-    key: string,
-    value: boolean,
-    title: string,
-    description: string
-  ) {
+  constructor(setting: Setting, key: string, value: string, title: string, description = '') {
+    super(setting, key, value, 'input')
+    this.input = setting.element('input', '', this.field(title, description))
+    this.input.type = 'text'
+    this.control = this.input
+    this.setValue(value)
+    this.input.addEventListener('change', () => this.changed(this.input.value))
+  }
+  setValue(value: string) { this.value = this.input.value = value }
+}
+
+let checkboxId = 0
+export class LunaSettingCheckbox extends LunaSettingItem {
+  private input: HTMLInputElement
+  constructor(setting: Setting, key: string, value: boolean, title: string, description: string) {
     super(setting, key, value, 'checkbox')
-
-    const { c } = setting
-    const id = uniqId(setting.c('checkbox-'))
-
-    this.$container.html(
-      `<div class="${c('title')}">${escape(title)}</div>
-      <div class="${c('control')}">
-        <input type="checkbox" id="${id}"></input>
-        <label for="${id}">${micromark(description)}</label>
-      </div>`
-    )
-
-    const $input = this.$container.find('input')
-    const input = $input.get(0) as HTMLInputElement
-    input.checked = value
-
-    $input.on('change', () => this.onChange(input.checked))
-    this.$input = $input
-    this.input = input
+    const field = this.field(title)
+    this.input = setting.element('input', '', field)
+    this.input.type = 'checkbox'
+    this.input.id = setting.c('checkbox-' + ++checkboxId)
+    const label = setting.element('label', '', field)
+    label.htmlFor = this.input.id
+    label.innerHTML = markdown(description)
+    this.control = this.input
+    this.setValue(value)
+    this.input.addEventListener('change', () => this.changed(this.input.checked))
   }
-  setValue(value: boolean) {
-    this.input.checked = value
-    this.value = value
-  }
-  disable() {
-    super.disable()
-    this.$input.attr('disabled', '')
-  }
-  enable() {
-    super.enable()
-    this.$input.rmAttr('disabled')
-  }
+  setValue(value: boolean) { this.input.checked = this.value = value }
 }
 
 export class LunaSettingSelect extends LunaSettingItem {
-  private $select: $.$
-  constructor(
-    setting: Setting,
-    key: string,
-    value: string,
-    title: string,
-    description: string,
-    options: types.PlainObj<string>
-  ) {
+  private selectInput: HTMLSelectElement
+  constructor(setting: Setting, key: string, value: string, title: string, description: string, options: Record<string, string>) {
     super(setting, key, value, 'select')
-    const { c } = setting
-
-    this.$container.html(
-      `<div class="${c('title')}">${escape(title)}</div>
-      <div class="${c('description')}">${micromark(description)}</div>
-      <div class="${c('control')}">
-        <div class="${c('select')}">
-          <select></select>
-        </div>
-      </div>`
-    )
-
-    const $select = this.$container.find('select')
-    this.$select = $select
+    this.selectInput = setting.element('select', '', setting.element('div', 'select', this.field(title, description)))
+    this.control = this.selectInput
     this.setOptions(options)
-    $select.on('change', () => this.onChange($select.val()))
+    this.selectInput.addEventListener('change', () => this.changed(this.selectInput.value))
   }
-  setValue(value: string) {
-    this.$select.val(value)
-    this.value = value
-  }
-  setOptions(options: types.PlainObj<string>) {
-    this.$select.html(
-      map(
-        options,
-        (val, key) =>
-          `<option value="${escape(val)}"${
-            val === this.value ? ' selected' : ''
-          }>${escape(key)}</option>`
-      ).join('')
-    )
-  }
-  disable() {
-    super.disable()
-    this.$select.attr('disabled', '')
-  }
-  enable() {
-    super.enable()
-    this.$select.rmAttr('disabled')
-  }
-}
-
-export class LunaSettingButton extends LunaSettingItem {
-  constructor(
-    setting: Setting,
-    title: string,
-    description: string,
-    handler: types.AnyFn
-  ) {
-    super(setting, '', '', 'button')
-
-    if (!description) {
-      description = title
-      title = ''
+  setOptions(values: Record<string, string>) {
+    this.selectInput.replaceChildren()
+    for (const [label, value] of Object.entries(values)) {
+      const option = this.setting.element('option', '', this.selectInput)
+      option.value = value
+      option.textContent = label
+      option.selected = value === this.value
     }
+  }
+  setValue(value: string) { this.value = this.selectInput.value = value }
+}
 
-    this.$container.html(
-      setting.c(`<div class="title">${escape(title)}</div>
-      <div class="control">
-        <button>${escape(description)}</button>
-      </div>`)
-    )
+export class LunaSettingNumber extends LunaSettingItem {
+  private input: HTMLInputElement
+  private display?: HTMLElement
+  private bar?: HTMLElement
 
-    const $button = this.$container.find('button')
-    $button.on('click', handler)
+  constructor(setting: Setting, key: string, value: number, title: string, description: string, options: INumberOptions = {}) {
+    super(setting, key, value, 'number')
+    const { min = 0, max = 10, step = 1, range } = options
+    const field = this.field(title, description)
+    let parent = field
+    if (range) {
+      field.append(String(min))
+      parent = setting.element('div', 'range-container', field)
+      const track = setting.element('div', 'range-track', parent)
+      this.bar = setting.element('div', 'range-track-progress', setting.element('div', 'range-track-bar', track))
+      this.display = setting.element('span', 'value', field)
+      field.append('/' + max)
+    }
+    this.input = setting.element('input', '', parent)
+    Object.assign(this.input, { type: range ? 'range' : 'number', min, max, step })
+    this.control = this.input
+    this.setValue(value)
+    this.input.addEventListener('input', () => this.refresh())
+    this.input.addEventListener('change', () => this.changed(Number(this.input.value)))
+  }
+  setValue(value: number) {
+    this.value = value
+    this.input.value = String(value)
+    this.refresh()
+  }
+  private refresh() {
+    if (this.display) this.display.textContent = this.input.value
+    if (this.bar) this.bar.style.width = progress(Number(this.input.value), Number(this.input.min), Number(this.input.max))
   }
 }
 
-export class LunaSettingHtml extends LunaSettingItem {
-  constructor(setting: Setting, html: string | HTMLElement) {
-    super(setting, '', '', 'html')
-    this.$container.append(html)
-  }
-}
+if (typeof exports !== 'undefined' && typeof module !== 'undefined') publishConstructor(module, Setting)
 
-if (typeof module !== 'undefined') {
-  exportCjs(module, Setting)
-}
