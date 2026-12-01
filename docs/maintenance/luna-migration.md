@@ -54,7 +54,7 @@ node script/check-luna-inputs.mjs
 
 - Node 22.21.1，按锁文件安装并构建 18 个本地包和 Vite 生产 renderer。独立通知 TS 严格检查通过。上述定向 Node 测试 19/19 通过，覆盖 CJS/ESM、焦点、计时、清空/销毁、系统主题退订、全屏宿主及 16 包的实际导出；双语词条检查通过。
 - Electron 45 使用生产 renderer 和模拟设备。基线四组刷新交互通过，新加的多行断言在基线复现：123.5 CSS px 高的卡片内，图标中心比正文中心高 38.75 px。候选四组分别核对鼠标/Enter 刷新、Tab 焦点、真实翻译、连续通知间距和超时。再从应用列表的“安装”按钮经模拟文件选择和安装桥接，触发带长路径和 `&` 的真实成功提示。两种语言 × 两种主题的三行正文实测均高 62.5 px，图标与正文中心偏移均为 0 px。五行样式用例的偏移也均为 0 px。实窗报告和截图在运行命令的输出目录中。
-- 生成物 SHA-256：CJS `7f2a3f8e6a8df6297d95913e9c1ba306c07456dac841e1c8c4ab17dc969ba426`，ESM `361cf4fca73eb7e4acc1cdeff589f2d7b9271877217779cb35a563d8f4f1c92d`，包 CSS `c890169a328a22aa1143a2c2146eae7d431f30b121ca59284d3895d3268bc5c3`。实际输出 `dist/renderer/assets/app-BamaEpzG.css` 的 SHA-256 为 `2f9392e2ab56281a4b33d03d5c4d29d5a0904b897f413f1bafec1864ecc004bf`。旧通知字体为 1620 字节，SHA-256 `4dc3f74e87fc7d2ee27d8dba5c9dacfa94cee4d0a05819f48bd0c46b842f2ac7`；逐个检查 renderer 资产及 CSS 解码的 base64 后未命中。
+- 生成物 SHA-256：CJS `33debbb95b9bbd2928e9a61735dd839f4bec8a02f4d1625d6d61a0c22ed7a5bb`，ESM `4d79d6c728b73d6e9df4097ed2e709caf995fa8de902761e6eea70fdeea88da1`，包 CSS `c890169a328a22aa1143a2c2146eae7d431f30b121ca59284d3895d3268bc5c3`。实际输出 `dist/renderer/assets/app-BamaEpzG.css` 的 SHA-256 为 `2f9392e2ab56281a4b33d03d5c4d29d5a0904b897f413f1bafec1864ecc004bf`。旧通知字体为 1620 字节，SHA-256 `4dc3f74e87fc7d2ee27d8dba5c9dacfa94cee4d0a05819f48bd0c46b842f2ac7`；逐个检查 renderer 资产及 CSS 解码的 base64 后未命中。
 
 ## 成品验收与下一步
 

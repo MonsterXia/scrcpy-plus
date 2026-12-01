@@ -58,7 +58,8 @@ test('the ESM entry owns its timeouts and releases the system theme listener', a
   media.matches = false
   media.dispatchEvent(new window.Event('change'))
   assert.ok(host.classList.contains('luna-notification-theme-light'))
-  notifications.notify('permanent', { duration: 0 })
+  notifications.notify('permanent', { duration: 0, icon: 'none' })
+  assert.equal(host.querySelector('.luna-notification-icon-container'), null)
   notifications.notify('temporary')
   assert.deepEqual([...timers.values()], [700])
   notifications.dismissAll()

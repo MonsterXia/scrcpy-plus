@@ -95,7 +95,7 @@ export default class Notification {
     const card = element(doc, 'div', 'item')
     card.id = `${prefix}-${nextId++}`
     const { icon } = options
-    if (icon && /^[\w-]+$/.test(icon)) {
+    if (icon && icon !== 'none' && /^[\w-]+$/.test(icon)) {
       const badge = element(doc, 'div', 'icon-container')
       badge.classList.add(`${prefix}-${icon}`)
       badge.setAttribute('aria-hidden', 'true')
