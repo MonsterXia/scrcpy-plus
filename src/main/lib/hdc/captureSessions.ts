@@ -29,6 +29,8 @@ interface Lease {
   touch?: { x: number; y: number }
 }
 interface Device {
+  queueKey: string
+  port: number
   tail: Promise<void>
   pending: number
   lease?: Lease
@@ -39,16 +41,23 @@ const registered = new Map<WebContents, Owner>()
 const sessions = new Map<string, Session>()
 const devices = new Map<string, Device>()
 
+// Old queues retain their own drivers and unconfirmed cleanup. A daemon on a
+// different port can serve the same device key without inheriting that queue.
+let activePort = 8710
+export function setCaptureServerPort(port: number) { activePort = port }
+function queueKey(key: string) { return activePort + ':' + key }
+
 function deviceFor(key: string) {
-  let device = devices.get(key)
+  const id = queueKey(key)
+  let device = devices.get(id)
   if (!device) {
-    device = { tail: Promise.resolve(), pending: 0 }
-    devices.set(key, device)
+    device = { queueKey: id, port: activePort, tail: Promise.resolve(), pending: 0 }
+    devices.set(id, device)
   }
   return device
 }
 
-function enqueue<T>(key: string, device: Device, operation: () => Promise<T>) {
+function enqueue<T>(device: Device, operation: () => Promise<T>) {
   device.pending++
   const task = device.tail.then(operation)
   device.tail = task.then(
@@ -57,8 +66,8 @@ function enqueue<T>(key: string, device: Device, operation: () => Promise<T>) {
   )
   void device.tail.then(() => {
     device.pending--
-    if (!device.pending && !device.lease && !device.prepared && devices.get(key) === device) {
-      devices.delete(key)
+    if (!device.pending && !device.lease && !device.prepared && devices.get(device.queueKey) === device) {
+      devices.delete(device.queueKey)
     }
   })
   return task
@@ -75,7 +84,7 @@ async function discardPrepared(device: Device) {
 export function prepareCapture(key: string, scale: number, valid: () => boolean,
   getDriver: (key: string) => Promise<CaptureUiDriver>, available = async () => true) {
   const device = deviceFor(key)
-  return enqueue(key, device, async () => {
+  return enqueue(device, async () => {
     if (!valid() || device.lease) return false
     if (device.prepared?.ready) return true
     await discardPrepared(device)
@@ -98,15 +107,15 @@ export function prepareCapture(key: string, scale: number, valid: () => boolean,
 }
 
 export function cancelCapturePreparation(key: string) {
-  const device = devices.get(key)
+  const device = devices.get(queueKey(key))
   if (!device) return Promise.resolve()
   if (device.prepared) device.prepared.ready = false
-  return enqueue(key, device, () => discardPrepared(device))
+  return enqueue(device, () => discardPrepared(device))
 }
 
 export async function shutdownCaptures() {
   for (const owner of registered.values()) invalidate(owner)
-  await Promise.all([...devices].map(([key, device]) => enqueue(key, device, async () => {
+  await Promise.all([...devices.values()].filter(device => device.port === activePort).map(device => enqueue(device, async () => {
     if (device.lease) await stopLease(device, device.lease)
     await discardPrepared(device)
   })))
@@ -134,7 +143,7 @@ function endSession(session: Session) {
   session.owner = undefined
   session.frame = undefined
   sessions.delete(session.id)
-  const device = devices.get(session.connectKey)
+  const device = devices.get(queueKey(session.connectKey))
   const lease = device?.lease
   if (lease?.session === session) lease.scope.dispose()
   return { device, lease: lease?.session === session ? lease : undefined }
@@ -146,7 +155,7 @@ function invalidate(owner: Owner) {
     const { device, lease } = endSession(session)
     if (device && lease) {
       owner.retiring.set(lease, device)
-      void enqueue(session.connectKey, device, async () => {
+      void enqueue(device, async () => {
         await stopLease(device, lease)
         owner.retiring.delete(lease)
       }).catch(() =>
@@ -162,7 +171,7 @@ export async function closeCaptureWindow(contents: WebContents) {
   if (!owner) return
   const leases = new Map(owner.retiring)
   for (const session of owner.sessions) {
-    const device = devices.get(session.connectKey)
+    const device = devices.get(queueKey(session.connectKey))
     if (device?.lease?.session === session) leases.set(device.lease, device)
   }
   // Detach without scheduling an implicit retry: this explicit call reports the
@@ -170,7 +179,7 @@ export async function closeCaptureWindow(contents: WebContents) {
   owner.ready = false
   for (const session of [...owner.sessions]) endSession(session)
   for (const [lease, device] of leases) owner.retiring.set(lease, device)
-  await Promise.all([...leases].map(([lease, device]) => enqueue(lease.session.connectKey, device, async () => {
+  await Promise.all([...leases].map(([lease, device]) => enqueue(device, async () => {
     captureTrace('close.queue-enter')
     await stopLease(device, lease)
     owner.retiring.delete(lease)
@@ -258,7 +267,7 @@ function enqueueInput<T>(session: Session, operation: (connectKey: string, signa
   const device = deviceFor(session.connectKey)
   // Dropping a release under backpressure would leave the device finger held.
   if (device.pending >= 64 && !releaseTouch) throw new Error('Input queue is full')
-  return enqueue(session.connectKey, device, async () => {
+  return enqueue(device, async () => {
     const lease = device.lease
     if (!current(session, generation) || lease?.session !== session || !lease.scope.active) {
       throw new Error('Input capture session is no longer active')
@@ -298,7 +307,7 @@ export function initCaptureIpc(
       if (previous.connectKey !== connectKey) continue
       const { device, lease } = endSession(previous)
       if (device && lease) {
-        void enqueue(connectKey, device, () => stopLease(device, lease)).catch(
+        void enqueue(device, () => stopLease(device, lease)).catch(
           () =>
             console.error('Capture cleanup failed; device stop is unconfirmed'),
         )
@@ -344,7 +353,7 @@ export function initCaptureIpc(
       session.generation = generation
       const device = deviceFor(session.connectKey)
       device.lease?.scope.dispose()
-      return enqueue(session.connectKey, device, async () => {
+      return enqueue(device, async () => {
         if (!current(session, generation)) return
         const driver = await getUiDriver(session.connectKey)
         if (!current(session, generation)) return
@@ -408,7 +417,7 @@ export function initCaptureIpc(
     }
     const { device, lease } = endSession(session)
     if (!device) return 'released'
-    return enqueue(session.connectKey, device, async () => {
+    return enqueue(device, async () => {
       if (lease) await stopLease(device, lease)
       return lease ? 'stopped' : 'released'
     })
@@ -426,7 +435,7 @@ export function initCaptureIpc(
       const device = deviceFor(session.connectKey)
       // Queue acquisition only: native startup must not delay touch or keyboard.
       // The driver owns pending work and stop waits for it before releasing lease.
-      const result = await enqueue(session.connectKey, device, async () => {
+      const result = await enqueue(device, async () => {
         const lease = device.lease
         if (!current(session, generation) || lease?.session !== session || !lease.scope.active) {
           throw new Error('Video promotion requires an active capture')

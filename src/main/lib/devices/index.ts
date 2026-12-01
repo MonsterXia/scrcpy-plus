@@ -72,8 +72,8 @@ export async function startSelected(key: string) {
 export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targets: ITarget[]) => void) {
   // A device key may reappear on the replacement daemon. Its old capture and
   // queued input belong to the removed connection, even if the key is equal.
-  deviceEvents.on('serverChanged', () => {
-    screencast.dispose()
+  deviceEvents.on('serverChanged', (port: number) => {
+    screencast.changeServer(port)
     for (const [key, target] of current) if (target.platform === 'harmony') current.delete(key)
   })
   reconcileTools = onIosDiscovery

@@ -872,7 +872,8 @@ test('switching HDC servers invalidates a live capture even if the new server li
   const oldWindow = capture.current()
   await capture.start(target.key)
   await capture.trustedInput(oldWindow, target.key, async () => {})
-  deviceEvents.emit('serverChanged')
+  capture.driver.stopCaptureScreen = async () => { throw new Error('Old HDC is gone') }
+  deviceEvents.emit('serverChanged', 55578)
   assert.equal(api.getCurrentDevice(target.key), undefined)
   await api.getDevices()
   assert.equal(api.getCurrentDevice(target.key).key, target.key)
@@ -880,4 +881,9 @@ test('switching HDC servers invalidates a live capture even if the new server li
   await assert.rejects(async () => capture.trustedInput(oldWindow, target.key, async () => {
     assert.fail('input from the retired session ran')
   }), /registered capture document|session/)
+  capture.addDriver(target.key)
+  capture.show(target)
+  await capture.start(target.key)
+  await capture.trustedInput(capture.current(), target.key, async () => {})
+  assert.equal(capture.listSessions().length, 1)
 })
