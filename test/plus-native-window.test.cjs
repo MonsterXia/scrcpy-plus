@@ -48,7 +48,6 @@ function fixture(provisioning = {}, clock = Date) {
     },
     '../lib/devices/ios-ownership': load('src/main/lib/devices/ios-ownership.ts', {}),
     '../lib/devices/android': { AndroidMirror: Android },
-    '../lib/devices/airplay': { AirplayMirror: Ios },
     '../lib/devices/ios': { IosMirror: class extends Android {} },
     '../lib/devices/media': load('src/main/lib/devices/media.ts', {}),
   })
@@ -256,16 +255,11 @@ test('native windows retain device identity and reject input or acknowledgements
   assert.equal(f.windows[0].destroyed, true); assert.equal(f.windows[1].destroyed, undefined)
   await manager.dispose()
 })
-test('two iOS choices focus one receiver and expose no USB-to-AirPlay identity claim or input route', async () => {
-  const f = fixture(), manager = f.nativeMirrors
-  await manager.start({ ...target(), key: 'ios:a', platform: 'ios' })
-  await manager.start({ ...target(), key: 'ios:b', platform: 'ios' })
-  assert.equal(f.windows.length, 1); assert.equal(f.windows[0].focused, true)
-  const info = await f.invoke('nativeMirrorInfo', f.windows[0])
-  assert.equal(info.target.key, 'ios:airplay-receiver'); assert.equal(info.target.connectionId, undefined)
-  // Do not open an iOS backend here: the stub subclasses Android for shared methods.
-  await assert.rejects(f.invoke('nativeMirrorInput', f.windows[0], { type: 'key', keyCode: 4 }), /unsupported/)
-  await manager.dispose()
+test('wireless iOS is rejected before a window or backend is created', async () => {
+  const f = fixture()
+  await assert.rejects(f.nativeMirrors.start({ ...target(), platform: 'ios', transport: 'receiver' }), /Unsupported mirror transport/)
+  assert.equal(f.windows.length, 0)
+  assert.equal(f.nativeMirrors.list().length, 0)
 })
 test('closing during startup cancels the backend and late frames cannot reach a destroyed window', async () => {
   const f = fixture(), manager = f.nativeMirrors
@@ -279,7 +273,7 @@ test('closing during startup cancels the backend and late frames cannot reach a 
   assert.equal(manager.list().length, 0)
 })
 test('Android and iOS application modules contain no executable-launch fallback', () => {
-  for (const file of ['android.ts','airplay.ts','ios-usbmux.ts','index.ts']) {
+  for (const file of ['android.ts','ios-usbmux.ts','index.ts']) {
     assert.doesNotMatch(fs.readFileSync(`src/main/lib/devices/${file}`, 'utf8'), /node:child_process|execFile\(|spawn\(/)
   }
 })
@@ -353,11 +347,11 @@ test('only Android USB access or busy failures receive the USB issue classificat
   for (const [platform, message, issue] of [
     ['android', 'LIBUSB_ERROR_BUSY', 'usb-access'],
     ['android', 'Android connection timed out', undefined],
-    ['ios', 'LIBUSB_ERROR_ACCESS', undefined],
+    ['ios', 'LIBUSB_ERROR_ACCESS', 'ios-wda'],
   ]) {
     const f = fixture()
     f.Android.prototype.start = async () => { throw new Error(message) }
-    await f.nativeMirrors.start({ ...target(), platform })
+    await f.nativeMirrors.start({ ...target(), platform, transport: 'usb' })
     await assert.rejects(f.invoke('nativeMirrorOpen', f.windows[0]))
     assert.equal((await f.invoke('nativeMirrorInfo', f.windows[0])).connectionIssue, issue)
     await f.nativeMirrors.dispose()

@@ -13,9 +13,11 @@ before(async () => {
   buildSync({ entryPoints: ['src/cli/index.ts'], bundle: true, platform: 'node', format: 'cjs', outfile: cli })
 })
 after(async () => { if (buildRoot) await fs.rm(buildRoot, { recursive: true, force: true }) })
-function run(args, onSpawn, binary = false) {
+function run(args, onSpawn, binary = false, preload) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, ...args], { stdio: ['ignore', 'pipe', 'pipe'] })
+    const nodeArgs = preload ? ['--require', preload, cli, ...args] : [cli, ...args]
+    const stdio = preload ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe']
+    const child = spawn(process.execPath, nodeArgs, { stdio })
     const chunks = []; let stderr = ''
     child.stdout.on('data', data => chunks.push(data)); child.stderr.on('data', data => { stderr += data })
     child.on('error', reject); child.on('close', (code, signal) => resolve({ code, signal, stdout: binary ? Buffer.concat(chunks) : Buffer.concat(chunks).toString(), stderr }))
@@ -56,20 +58,45 @@ test('CLI validates service result version and request identity', async t => {
   const result = await run(['service','status','--profile',f.profilePath,'--json'])
   assert.equal(result.code, 2); assert.equal(JSON.parse(result.stdout).error.code, 'VERSION_MISMATCH')
 })
-test('CLI deadline aborts pending work and never retries the operation', async t => {
-  let calls = 0
-  const f = await service(t, async () => { calls++; return new Promise(() => {}) })
-  const result = await run(['devices','list','--profile',f.profilePath,'--timeout-ms','150','--json'])
+test('CLI deadline aborts pending work and never retries the operation', { timeout: 10000 }, async t => {
+  let calls = 0, abort
+  const aborted = new Promise(resolve => { abort = resolve })
+  const f = await service(t, async (_request, { signal }) => {
+    calls++
+    signal.addEventListener('abort', abort, { once: true })
+    return new Promise(() => {})
+  })
+  // The deadline includes starting Windows PowerShell to secure CLI metadata.
+  const timeout = process.platform === 'win32' ? '3000' : '150'
+  const result = await run(['devices','list','--profile',f.profilePath,'--timeout-ms',timeout,'--json'])
   assert.equal(result.code, 6); assert.equal(calls, 1)
+  await aborted
 })
-test('Ctrl+C exits 130 and closes an active HTTP request', async t => {
-  let child, began
+test('CLI interrupt exits 130 and closes an active HTTP request', { timeout: 10000 }, async t => {
+  let child, began, abort, preload
   const started = new Promise(resolve => { began = resolve })
-  const f = await service(t, async () => { began(); return new Promise(() => {}) })
-  const running = run(['devices','list','--profile',f.profilePath,'--json'], value => { child = value })
-  await started; child.kill('SIGINT')
+  const aborted = new Promise(resolve => { abort = resolve })
+  const f = await service(t, async (_request, { signal }) => {
+    signal.addEventListener('abort', abort, { once: true })
+    began()
+    return new Promise(() => {})
+  })
+  if (process.platform === 'win32') {
+    // child.kill('SIGINT') terminates the Windows process. Drive the bundled CLI's
+    // registered signal handler in the child without relying on a console event.
+    preload = path.join(buildRoot, 'interrupt.cjs')
+    await fs.writeFile(preload, `
+      process.once('message', () => process.emit('SIGINT'))
+      process.channel.unref()
+    `)
+  }
+  const running = run(['devices','list','--profile',f.profilePath,'--json'], value => { child = value }, false, preload)
+  await Promise.race([started, running.then(result => { throw Error('CLI exited before dispatch: ' + result.code) })])
+  if (preload) child.send('interrupt')
+  else child.kill('SIGINT')
   const result = await running
   assert.equal(result.code, 130); assert.equal(JSON.parse(result.stdout).error.code, 'CANCELLED')
+  await aborted
 })
 test('stale bearer credentials produce authorization exit 5, not an invalid-result error', async t => {
   const f = await service(t, async r => ({ apiVersion: 1, requestId: r.requestId, ok: true, data: {} }))

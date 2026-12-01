@@ -30,12 +30,27 @@ function run(command, args, timeout = 60_000) {
 }
 
 try {
-  run('hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mountPoint, dmg])
-  mounted = true
-  // Test the application delivered in the DMG, not electron-builder's staging app.
-  run('ditto', [path.join(mountPoint, `${pkg.productName}.app`), application])
-  run('hdiutil', ['detach', mountPoint])
-  mounted = false
+  function copyFromDmg(image, destination) {
+    run('hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mountPoint, image])
+    mounted = true
+    run('ditto', [path.join(mountPoint, `${pkg.productName}.app`), destination])
+    run('hdiutil', ['detach', mountPoint])
+    mounted = false
+  }
+  // A DMG upgrade replaces the entire app bundle in the existing directory.
+  if (process.env.SCRCPY_PLUS_UPGRADE_BASELINE) {
+    copyFromDmg(process.env.SCRCPY_PLUS_UPGRADE_BASELINE, application)
+    assert.ok((await stat(path.join(resources, 'airplay/plus_airplay.node'))).size > 0)
+    const replacement = path.join(root, `${pkg.productName}.app`)
+    copyFromDmg(dmg, replacement)
+    run('swift', ['-e', `
+      import Foundation
+      let urls = CommandLine.arguments.dropFirst().map { URL(fileURLWithPath: $0) }
+      _ = try FileManager.default.replaceItemAt(urls.first!, withItemAt: urls.last!)
+    `, application, replacement])
+  } else {
+    copyFromDmg(dmg, application)
+  }
   for (const file of [executable, path.join(application, 'Contents/Info.plist'),
     path.join(resources, 'app.asar'), hdc,
     path.join(resources, 'uitestkit_sdk/uitest_agent_v1.1.0.so')]) {

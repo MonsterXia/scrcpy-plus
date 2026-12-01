@@ -1,19 +1,22 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
+const path = require('node:path')
+const { pathToFileURL } = require('node:url')
 const vm = require('node:vm')
 const { EventEmitter } = require('node:events')
 const { transformSync } = require('esbuild')
 
 test('Android workspace IPC is restricted to the main workspace document and retires a pending lease on reload', async () => {
-  const url = 'file:///workspace/renderer/index.html'
+  const workspace = path.resolve('workspace')
+  const url = pathToFileURL(path.join(workspace, 'renderer/index.html')).href
   const contents = Object.assign(new EventEmitter(), { mainFrame: { url } })
   const handlers = {}, released = [], calls = []
   let finish
   const mocks = {
     electron: { ipcMain: { handle(name, fn) { handlers[name] = fn } } },
     'share/common/util': { isDev: () => false },
-    'share/main/lib/util': { resolve: p => '/workspace/' + p },
+    'share/main/lib/util': { resolve: p => path.join(workspace, p) },
     'share/main/lib/window': { sendAll() {} },
     './android': { acquireAndroidAdb: () => new Promise(resolve => { finish = resolve }) },
     './androidApps': { androidGetBundles: async key => { calls.push(key); return ['sample'] } },

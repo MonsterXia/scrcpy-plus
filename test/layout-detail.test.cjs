@@ -16,9 +16,6 @@ test('layout properties expose literal attribute values through native copy cont
   const Detail = load('src/renderer/main/components/layout/Detail.tsx', {
     'common/util': { t: (key) => key },
     'licia/copy': (value) => copied.push(value),
-    '../common/Copyable': {
-      Copyable: ({ children }) => React.createElement('div', null, children),
-    },
   }).default
   await act(async () =>
     root.render(React.createElement(Detail, { selected: node })),

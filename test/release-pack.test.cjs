@@ -24,6 +24,8 @@ for (const [argv, publish] of [[[], 'never'], [['--publish'], 'always'], [['--no
     assert.equal(options.config.publish.repo, 'scrcpy-plus')
     assert.equal(options.config.publish.channel, 'latest')
     assert.equal(options.config.appId, 'io.scrcpyplus.desktop')
+    assert.ok(options.config.extraResources.filter.includes('!airplay/**'))
+    assert.ok(options.config.extraResources.filter.includes('!**/plus_airplay.node'))
   })
 }
 
