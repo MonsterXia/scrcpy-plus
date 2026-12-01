@@ -1,13 +1,11 @@
+// SPDX-License-Identifier: MIT
 import Command from '../Command'
-import { readTargets } from '../util'
 import Tracker from '../Tracker'
+import { requestTargetList } from '../targetList'
 
 export class ListTargetsCommand extends Command<string[]> {
-  async execute() {
-    await this.send('list targets')
-    return this.connection.readValue().then((data) => {
-      return readTargets(data.toString())
-    })
+  execute() {
+    return requestTargetList(this)
   }
 }
 
