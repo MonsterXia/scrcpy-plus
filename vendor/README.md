@@ -8,7 +8,7 @@
 
 | 内容 | 可维护源码 | 生成结果 |
 | --- | --- | --- |
-| HDC 客户端 | `packages/hdckit/src/**/*.ts` | `packages/hdckit/dist/` |
+| HDC 客户端（[独立重写进度与接口](../docs/maintenance/hdckit-migration.md)） | `packages/hdckit/src/**/*.ts` | `packages/hdckit/dist/` |
 | Luna 组件和 React 包装 | `packages/luna-*/src/**/*.ts`、`*.tsx` | 对应包的 `cjs/`、`esm/` 与声明文件 |
 | Luna 样式与图标 | 对应 `src/<组件>/style.scss`、`icon.css` 及 `src/share/*.scss` | 包根目录 `luna-*.css` |
 | Licia 工具 | `packages/licia/src/*.ts` 独立模块及 `*.js` 遗留模块，配套 `test/` | 包根目录 JS、声明及 Node/browser 入口索引 |

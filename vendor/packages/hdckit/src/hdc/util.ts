@@ -16,13 +16,7 @@ export async function getLastPid() {
   return 0
 }
 
-export function readTargets(result: string) {
-  if (contain(result, 'Empty')) {
-    return []
-  }
-
-  return result.split('\n').filter((line) => line)
-}
+export { readTargets } from './targetList'
 
 export function readPorts(result: string, reverse = false) {
   if (contain(result, 'Empty')) {
