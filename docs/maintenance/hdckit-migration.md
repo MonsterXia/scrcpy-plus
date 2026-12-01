@@ -73,7 +73,7 @@ node node_modules/typescript/bin/tsc --ignoreConfig --noEmit --strict --skipLibC
 - 主机读写使用 4 字节大端帧长。问候的 banner 和目标字段分别占 12 和 32 字节，保留 UTF-8 整字符边界。读取只消耗本次需要的字节，交互 shell 仍可在握手后直接读取原始 socket。每个完整读取按调用顺序占用通道，帧头和载荷属于同一次请求。
 - 连接拒绝时以原 bin 和端口环境启动服务一次，然后重连。一个 Connection 在启动或握手期间拒绝再次 connect；不同 Connection 独立。主动 end 保持半关闭语义。readAll 在远端 FIN 时返回已完整接收的帧，reset 传递原错误。旧版裸 socket 的 destroy() 无 error 不会终止已等待的 readAll；有截止要求的应用路径使用独立 finiteShell。
 - 新通道继续继承 `licia/Emitter` 以兼容深路径使用者。删去此层对 `licia/startWith` 与 `licia/toStr` 的导入，包内直接 Licia 深路径由 18 项减至 16 项。原包 gitHead、作者和许可继续出现在 notices；新主机通道按 Scrcpy Plus MIT 登记。
-- Windows x64 定向回归 86/86。新增用例覆盖真实 TCP 分片和并帧、并发读、空帧、之后的原始字节、EOF 与注入的拒连/启动；其他用例重验既有半关闭、延迟输出、超时和设备刷新。严格生成声明消费检查退出 0。`npm run build:main` 成功，本次本地 `dist/main/index.js` SHA-256 为 `6bbf8fe25de913c7b8e0f03f9f968bace97c83ce9152433f6a2e099a79458c78`。
+- Windows x64 定向回归 87/87。新增用例覆盖真实 TCP 分片和并帧、并发读、空帧、之后的原始字节、EOF 与注入的拒连/启动；其他用例重验既有半关闭、延迟输出、超时和设备刷新。独立审查后补测未连接与 FIN 的区别、读取长度上限、空帧聚合及 write 子类兼容性。问候编码另作 750 组新旧对照。严格类型检查覆盖生成声明的消费者和通道源文件，退出 0。`npm run build:main` 成功，本次本地 `dist/main/index.js` SHA-256 为 `2108a5d66a1c2b319840803e1f4d07cf0eeb3661f2f5bd4b828751b1297e3436`。
 - 本机未发现运行中的原生 hdc 或匹配的鸿蒙/HDC USB 接口。真机握手、物理拔插、安装版另行验证。回退本批并重建 vendor 与 main 可恢复旧通道；随后可单独处理客户端门面、服务退出与 PID 路径。
 
 ```sh

@@ -86,10 +86,24 @@ test('readAll returns complete frames before EOF and releases read listeners', {
   const peer = await host.peer
   const socket = connection.socket
   const all = connection.readAll()
-  peer.end(Buffer.concat([frame('one'), frame('two'), Buffer.from([0, 0, 0, 5, 65])]))
+  peer.end(Buffer.concat([frame('one'), frame(''), frame('two'), Buffer.from([0, 0, 0, 5, 65])]))
   assert.deepEqual(await all, Buffer.from('onetwo'))
   assert.equal(socket.listenerCount('readable'), 0)
   assert.equal(connection.socket, null)
+  assert.deepEqual(await connection.readAll(), Buffer.alloc(0))
+})
+
+test('the reader rejects a missing connection and invalid byte counts before waiting', async () => {
+  const channel = new Connection({ port: 8710 })
+  await assert.rejects(channel.readAll(), /not connected/)
+  const socket = new net.Socket()
+  channel.socket = socket
+  try {
+    await assert.rejects(channel.readBytes(2 ** 30 + 1), { code: 'ERR_OUT_OF_RANGE' })
+    assert.equal(socket.listenerCount('readable'), 0)
+  } finally {
+    socket.destroy()
+  }
 })
 
 test('a refused endpoint starts the selected server exactly once before retrying', { timeout: 5000 }, async t => {

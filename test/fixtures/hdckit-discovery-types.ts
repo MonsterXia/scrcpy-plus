@@ -27,3 +27,9 @@ const connected: Promise<Connection> = channel.connect('usb')
 const bytes: Promise<Buffer>[] = [channel.readBytes(12), channel.readValue(), channel.readAll()]
 const sent: Promise<void> = command.send('list targets')
 const greeting: Buffer = new ChannelHandShake().serialize()
+
+class Writer extends Connection {
+  async write(data: Buffer): Promise<void> {
+    await super.write(data)
+  }
+}

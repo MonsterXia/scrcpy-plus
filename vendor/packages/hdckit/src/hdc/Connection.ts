@@ -11,11 +11,17 @@ class ChannelEOF extends Error {
   constructor() { super('ended') }
 }
 
+// Node's Readable.read() accepts counts up to 1 GiB.
+const MAX_READ_BYTES = 2 ** 30
+
 // Stay in readable mode. Interactive shell clients take over the raw socket
 // after the handshake and must see all bytes following it.
 function readBlock(socket: Socket, length: number): Promise<Buffer> {
+  if (socket === undefined) return Promise.reject(new Error('HDC channel is not connected'))
+  if (!Number.isSafeInteger(length) || length < 0 || length > MAX_READ_BYTES) {
+    return Promise.reject(Object.assign(new RangeError('Invalid HDC byte count'), { code: 'ERR_OUT_OF_RANGE' }))
+  }
   if (length === 0) return Promise.resolve(Buffer.alloc(0))
-  if (!Number.isSafeInteger(length) || length < 0) return Promise.reject(new RangeError('Invalid byte count'))
   if (socket?.errored) return Promise.reject(socket.errored)
   if (!socket || socket.readableEnded) return Promise.reject(new ChannelEOF())
 
@@ -108,7 +114,9 @@ export default class Connection extends Emitter {
     this.socket?.end()
   }
 
-  write(data: Buffer): Promise<null> {
+  // Subclasses may acknowledge writes with a different result. send() waits
+  // for completion and ignores that value.
+  write(data: Buffer): Promise<unknown> {
     return new Promise((resolve, reject) => {
       this.socket.write(data, error => error ? reject(error) : resolve(null))
     })
@@ -138,7 +146,10 @@ export default class Connection extends Emitter {
     return this.read(async socket => {
       const frames: Buffer[] = []
       try {
-        for (;;) frames.push(await readFrame(socket))
+        for (;;) {
+          const frame = await readFrame(socket)
+          if (frame.length) frames.push(frame)
+        }
       } catch (error) {
         if (!(error instanceof ChannelEOF)) throw error
       }
