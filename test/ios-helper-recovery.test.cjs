@@ -1,6 +1,48 @@
 const {test}=require('node:test'),assert=require('node:assert/strict')
 const {EventEmitter}=require('node:events'),{PassThrough}=require('node:stream')
 const load=require('./helpers/load-ios.cjs')
+const path=require('node:path')
+
+test('install-ready prompts a fresh inspection before the signer gets permission to install', async () => {
+ const udid = '01234567', teamId = 'TEAM123456', scope = 'a'.repeat(64)
+ const root = path.resolve('synthetic'), bundleId = 'io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner.' + teamId
+ for (const status of [{availability:'absent'}, {availability:'unknown'}, {busy:true}]) {
+   const messages = []
+   const spawn = executable => {
+     const signer = path.parse(executable).name === 'ios-sign'
+     const child = Object.assign(new EventEmitter(), {stdin:new PassThrough(), stdout:new PassThrough(), stderr:new PassThrough(), exitCode:null, killed:false})
+     const reply = value => child.stdout.write(JSON.stringify(value) + '\n')
+     const close = code => { child.exitCode = code; child.emit('close', code) }
+     child.kill = () => { child.killed = true; setImmediate(() => close(1)) }
+     child.stdin.on('data', data => {
+       const request = JSON.parse(data)
+       messages.push(request)
+       setImmediate(() => {
+         if (!signer) { reply({result:{ready:false, ...status}}); close(0) }
+         else if (request.op === 'install') reply({event:'install-ready'})
+         else { reply({result:{bundleId}}); close(0) }
+       })
+     })
+     return child
+   }
+   const {IosHelper} = load('src/main/lib/ios-provisioning/helper.ts', {
+     'node:child_process':{spawn}, '../devices/ios-wda':{},
+     'node:fs/promises':{mkdtemp:async()=>root, chmod:async()=>{}, rm:async()=>{}},
+   })
+   const helper = new IosHelper(root, scope)
+   helper.verified = Promise.resolve()
+   const install = helper.run('sign', {op:'install', udid, teamId}, () => {}, new AbortController().signal)
+   const expected = [{op:'install', udid, teamId, scope, ipa:path.join(root,'WDA.ipa')}, {op:'inspect', udid, bundleId, scope}]
+   if (status.availability === 'absent') {
+     assert.equal((await install).bundleId, bundleId)
+     expected.push({action:'install'})
+   } else {
+     await assert.rejects(install, {message:status.busy ? 'busy' : 'status-unknown'})
+   }
+   assert.deepEqual(messages, expected)
+ }
+})
+
 test('a stalled verification times out independently of time spent entering the code',async context=>{
  context.mock.timers.enable({apis:['setTimeout']})
  const child=Object.assign(new EventEmitter(),{stdout:new PassThrough(),stderr:new PassThrough(),stdin:new PassThrough(),kill(){setImmediate(()=>this.emit('close',null))}})

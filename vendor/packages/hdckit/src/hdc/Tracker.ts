@@ -1,61 +1,61 @@
+// SPDX-License-Identifier: MIT
 import Emitter from 'licia/Emitter'
-import Command from './Command'
-import { readTargets } from './util'
-import contain from 'licia/contain'
+import type { Socket } from 'node:net'
+import type Command from './Command'
+import { requestTargetList } from './targetList'
 
 export default class Tracker extends Emitter {
-  private targetList: string[] = []
-  private ended = false
+  private previous: string[] = []
+  private stopped = false
+  private timer?: ReturnType<typeof setTimeout>
+  private readonly socket: Socket
+
   constructor(private readonly command: Command<Tracker>) {
     super()
-
-    this.read()
-
-    const socket = this.command.connection.socket
-    socket.on('end', () => {
-      if (!this.ended) {
-        this.ended = true
-        this.emit('error', new Error('Connection closed'))
-      }
-    })
-    socket.on('error', (err) => this.emit('error', err))
+    // Connection clears its socket on peer FIN. Keep the handle used to
+    // subscribe so that we can detach even after that happens.
+    this.socket = command.connection.socket
+    this.socket.on('end', this.onEnd)
+    this.socket.on('error', this.onError)
+    void this.poll()
   }
+
+  private onError = (error: Error) => this.emit('error', error)
+  private onEnd = () => this.fail(new Error('Connection closed'))
+
   end() {
-    this.ended = true
+    if (this.stopped) return
+    this.stopped = true
+    clearTimeout(this.timer)
+    this.socket.off('end', this.onEnd)
+    this.socket.off('error', this.onError)
     this.command.connection.end()
   }
-  private async read() {
-    if (this.ended) {
-      return
-    }
-    try {
-      await this.command.send('list targets')
-      const data = await this.command.connection.readValue()
-      if (this.ended) return
-      this.update(readTargets(data.toString()))
-      setTimeout(() => this.read(), 1000)
-    } catch (error) {
-      if (!this.ended) {
-        this.end()
-        this.emit('error', error)
-      }
-    }
+
+  private fail(error: unknown) {
+    if (this.stopped) return
+    this.end()
+    this.emit('error', error)
   }
-  private update(newList: string[]) {
-    for (let i = 0, len = newList.length; i < len; i++) {
-      const target = newList[i]
-      if (contain(this.targetList, target)) {
-        continue
-      } else {
-        this.emit('add', target)
+
+  private async poll() {
+    try {
+      const snapshot = await requestTargetList(this.command)
+      if (this.stopped) return
+      // Sets answer membership questions; arrays retain wire order and
+      // multiplicity for add/remove callbacks.
+      const before = new Set(this.previous)
+      const after = new Set(snapshot)
+      for (const key of snapshot) {
+        if (!before.has(key)) this.emit('add', key)
       }
-    }
-    for (let i = 0, len = this.targetList.length; i < len; i++) {
-      const target = this.targetList[i]
-      if (!contain(newList, target)) {
-        this.emit('remove', target)
+      for (const key of this.previous) {
+        if (!after.has(key)) this.emit('remove', key)
       }
+      this.previous = snapshot
+      if (!this.stopped) this.timer = setTimeout(() => this.poll(), 1000)
+    } catch (error) {
+      this.fail(error)
     }
-    this.targetList = newList
   }
 }
