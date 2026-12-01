@@ -3,14 +3,15 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { build } = require('esbuild')
-const { app, BrowserWindow } = require('electron')
+const { app, BrowserWindow, ipcMain } = require('electron')
 const root = path.resolve(__dirname, '..')
 const area = path.join(root, '.superpowers')
 fs.mkdirSync(area, { recursive: true })
 const profile = fs.mkdtempSync(path.join(area, 'stream-check-'))
 app.setPath('userData', profile)
 const group = process.argv[2]
-if (!['list', 'log'].includes(group)) throw Error('Specify list or log')
+if (!['list', 'log', 'monitor'].includes(group))
+  throw Error('Specify list, log or monitor')
 const output = path.join(profile, 'check.js')
 const entry = path.join(root, 'test/fixtures/luna-stream', group + '.js')
 async function bundle() {
@@ -29,7 +30,7 @@ async function bundle() {
         setup(builder) {
           const fixtures = path.dirname(entry)
           builder.onResolve({ filter: /^(\.\.\/){1,2}store$/ }, (args) => {
-            if (/[/\\]Hilog\.tsx$/.test(args.importer))
+            if (/[/\\](Hilog|Graph)\.tsx$/.test(args.importer))
               return { path: path.join(fixtures, 'store.js') }
           })
           builder.onResolve(
@@ -68,6 +69,48 @@ fs.writeFileSync(
   path.join(profile, 'check.html'),
   '<meta charset="utf-8"><link rel="stylesheet" href="check.css"><div id="host"></div><script src="check.js"></script>',
 )
+fs.writeFileSync(
+  path.join(profile, 'preload.cjs'),
+  `
+  const {contextBridge,ipcRenderer}=require('electron')
+  contextBridge.exposeInMainWorld('measureProcess',()=>ipcRenderer.invoke('stream-check-metrics'))
+  contextBridge.exposeInMainWorld('zoomProcess',factor=>ipcRenderer.invoke('stream-check-zoom',factor))
+`,
+)
+ipcMain.handle('stream-check-zoom', (event, factor) => {
+  if ([1, 1.25, 1.5].includes(factor)) event.sender.setZoomFactor(factor)
+})
+async function installMetrics() {
+  const sampler = path.join(profile, 'metrics.cjs')
+  await build({
+    stdin: {
+      contents: "export {getCpuAndMem} from './src/share/main/window/process'",
+      resolveDir: root,
+    },
+    outfile: sampler,
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    external: ['electron'],
+    define: { 'import.meta.env.MODE': '"production"' },
+    plugins: [
+      {
+        name: 'unused-window-entry',
+        setup(builder) {
+          builder.onResolve({ filter: /^\.\.\/lib\/window$/ }, () => ({
+            path: 'window',
+            namespace: 'unused',
+          }))
+          builder.onLoad({ filter: /.*/, namespace: 'unused' }, () => ({
+            contents:
+              'export function create(){throw Error("unexpected window creation")} export function loadPage(){throw Error("unexpected navigation")}',
+          }))
+        },
+      },
+    ],
+  })
+  ipcMain.handle('stream-check-metrics', require(sampler).getCpuAndMem)
+}
 async function check(locale, theme) {
   const win = new BrowserWindow({
     show: false,
@@ -75,6 +118,7 @@ async function check(locale, theme) {
     height: 620,
     webPreferences: {
       partition: 'stream-' + locale + '-' + theme,
+      preload: path.join(profile, 'preload.cjs'),
       backgroundThrottling: false,
     },
   })
@@ -110,7 +154,7 @@ app
   .whenReady()
   .then(async () => {
     await bundle()
-
+    if (group === 'monitor') await installMetrics()
     if (group === 'list') await check('en-US', 'light')
     else
       for (const locale of ['en-US', 'zh-CN'])
