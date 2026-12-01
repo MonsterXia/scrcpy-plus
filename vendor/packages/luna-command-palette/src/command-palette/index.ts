@@ -1,279 +1,137 @@
-import Component, { IComponentOptions } from '../share/Component'
-import stripIndent from 'licia/stripIndent'
-import $ from 'licia/$'
-import isEmpty from 'licia/isEmpty'
-import trim from 'licia/trim'
-import fuzzySearch from 'licia/fuzzySearch'
-import each from 'licia/each'
-import toStr from 'licia/toStr'
-import toNum from 'licia/toNum'
-import hotKey from 'licia/hotkey'
-import lowerCase from 'licia/lowerCase'
-import types from 'licia/types'
-import keyCode from 'licia/keyCode'
-import { exportCjs } from '../share/util'
+// SPDX-License-Identifier: MIT
+import { Widget, publishConstructor } from '@scrcpy-plus/luna-controls'
+import keyCode from 'licia/keyCode.js'
+import fuzzySearch from 'licia/fuzzySearch.js'
 
-/** ICommand */
 export interface ICommand {
-  /** Command title. */
   title: string
   shortcut?: string
-  handler: types.AnyFn
+  handler: (event?: KeyboardEvent) => void
+}
+export interface IOptions { theme?: string; commands?: ICommand[]; placeholder?: string; shortcut?: string }
+
+function shortcutMatches(binding: string | undefined, event: KeyboardEvent) {
+  if (!binding) return false
+  const pressed = new Set<string>()
+  const legacyKey = keyCode(event.keyCode)
+  const key = event.key?.toLowerCase() || legacyKey
+  if (!key) return false
+  if (event.ctrlKey) pressed.add('ctrl')
+  if (event.altKey) pressed.add('alt')
+  if (event.shiftKey) pressed.add('shift')
+  if (event.metaKey) pressed.add('meta')
+  return binding.toLowerCase().split(',').some(chord => {
+    const keys = chord.split('+').map(key => key.trim())
+    const modifiers = new Set(pressed)
+    const last = keys.find(part => part === key || part === legacyKey)
+    if (!last) return false
+    modifiers.add(last)
+    return keys.length === modifiers.size && keys.every(part => modifiers.has(part))
+  })
 }
 
-/** IOptions */
-export interface IOptions extends IComponentOptions {
-  /** Search input placeholder. */
-  placeholder?: string
-  /** Keyboard shortcut for opening the command palette. */
-  shortcut?: string
-  /** Commands to show. */
-  commands?: ICommand[]
-}
-
-const MAX_WIDTH = 640
-
-/**
- * Command palette.
- *
- * @example
- * const container = document.getElementById('container')
- * const commandPalette = new LunaCommandPalette(container, {
- *   placeholder: 'Type a command',
- *   shortcut: 'Ctrl+P',
- *   commands: [
- *     {
- *       title: 'Reload Page',
- *       shortcut: 'Ctrl+R',
- *       handler(e) {
- *         if (e && e.preventDefault) {
- *           e.preventDefault()
- *         }
- *         location.reload()
- *       }
- *     }
- *   ]
- * })
- * commandPalette.show()
- */
-export default class CommandPalette extends Component<IOptions> {
-  private $input: $.$
+export default class CommandPalette extends Widget {
   private input: HTMLInputElement
-  private $list: $.$
-  private $body: $.$
-  private activeIdx = 0
-  private keyword = ''
-  private curCommands: ICommand[] = []
-  constructor(container: HTMLElement, options: IOptions = {}) {
-    super(container, { compName: 'command-palette' }, options)
+  private list: HTMLUListElement
+  private matches: ICommand[] = []
+  private active = -1
+
+  constructor(container: HTMLElement, options: IOptions = {}, private requestClose?: () => void) {
+    super(container, 'command-palette', options, { shortcut: 'Ctrl+P', commands: [], placeholder: 'Type a command' })
+    container.replaceChildren()
+    const body = this.element('div', 'body', container)
+    this.input = this.element('input', 'input', body)
+    this.input.type = 'text'
+    this.input.placeholder = this.getOption('placeholder')
+    this.list = this.element('ul', 'list hidden', body)
     this.hide()
-
-    this.initOptions(options, {
-      placeholder: 'Type a command',
-      commands: [],
-      shortcut: 'Ctrl+P',
+    const { signal } = this.life
+    this.input.addEventListener('input', () => this.refresh(), { signal })
+    this.input.addEventListener('keydown', event => {
+      const count = this.matches.length
+      const key = event.key || keyCode(event.keyCode)
+      switch (key) {
+        case 'down':
+        case 'up':
+        case 'ArrowDown':
+        case 'ArrowUp':
+          if (count) this.highlight((this.active + (key === 'ArrowDown' || key === 'down' ? 1 : -1) + count) % count)
+          event.preventDefault()
+          break
+        case 'enter':
+        case 'Enter': this.invoke(this.active); break
+        case 'esc':
+        case 'Escape': this.dismiss(); break
+      }
+    }, { signal })
+    this.list.addEventListener('click', event => {
+      const row = (event.target as Element).closest<HTMLElement>('li[data-idx]')
+      if (row) this.invoke(Number(row.dataset.idx))
+    }, { signal })
+    body.addEventListener('click', event => event.stopPropagation(), { signal })
+    container.addEventListener('click', event => {
+      if (event.target === container) this.dismiss()
+    }, { signal })
+    container.ownerDocument.addEventListener('keydown', event => {
+      if (shortcutMatches(this.getOption('shortcut'), event)) this.show(event)
+      for (const command of this.commands()) {
+        if (shortcutMatches(command.shortcut, event)) command.handler(event)
+      }
+    }, { signal })
+    this.on('changeOption', key => {
+      if (key === 'commands') this.refresh()
+      if (key === 'placeholder') this.input.placeholder = this.getOption(key) ?? ''
     })
-
-    this.initTpl()
-    this.$body = this.find('.body')
-    this.$input = this.find('.input')
-    this.input = this.$input.get(0) as HTMLInputElement
-    this.$list = this.find('.list')
-
-    this.bindEvent()
-    this.bindCommands()
   }
-  /** Hide command palette. */
-  hide = () => {
-    window.removeEventListener('resize', this.calcWidth)
-    this.$container.addClass(this.c('hidden'))
-  }
-  /** Show command palette. */
-  show = (e?: any) => {
-    if (e && e.preventDefault) {
-      e.preventDefault()
-    }
 
-    this.calcWidth()
-    window.addEventListener('resize', this.calcWidth)
-
-    this.render()
-    this.$container.rmClass(this.c('hidden'))
-
+  show = (event?: { preventDefault(): void }) => {
+    event?.preventDefault()
+    this.refresh()
+    this.container.classList.remove(this.c('hidden'))
     this.input.focus()
   }
-  destroy() {
-    const { shortcut, commands } = this.options
-    this.hide()
-    if (shortcut) {
-      hotKey.off(lowerCase(shortcut), this.show)
-    }
-    this.unbindCommands(commands)
-    this.$container.off('click', this.hide)
-    super.destroy()
-  }
-  private bindEvent() {
-    const { shortcut } = this.options
 
-    this.$input.on('input', this.onInput).on('keydown', this.onKeydown)
-    this.$body.on('click', (e) => e.stopPropagation())
-    this.$container.on('click', () => this.hide())
-    const self = this
-    this.$list.on('click', 'li', function (this: any) {
-      const $this = $(this)
-      const idx = toNum($this.data('idx'))
-      const command = self.curCommands[idx]
+  hide = () => { this.container.classList.add(this.c('hidden')) }
+
+  private dismiss() {
+    if (this.requestClose) this.requestClose()
+    else this.hide()
+  }
+
+  private commands(): ICommand[] { return this.getOption('commands') ?? [] }
+
+  private invoke(index: number) {
+    const command = this.matches[index]
+    if (command) {
       command.handler()
-      self.hide()
+      this.dismiss()
+    }
+  }
+
+  private refresh() {
+    const query = this.input.value.trim()
+    this.matches = query ? fuzzySearch(query, this.commands(), { key: 'title' }) : this.commands()
+    this.list.replaceChildren()
+    this.matches.forEach((command, index) => {
+      const row = this.element('li', '', this.list)
+      row.dataset.idx = String(index)
+      this.element('span', 'title', row).textContent = command.title
+      if (command.shortcut) this.element('span', 'shortcut', row).textContent = command.shortcut
     })
+    this.list.classList.toggle(this.c('hidden'), !this.matches.length)
+    this.highlight(this.matches.length ? 0 : -1)
+  }
 
-    if (shortcut) {
-      hotKey.on(lowerCase(shortcut), this.show)
+  private highlight(index: number) {
+    this.list.children.item(this.active)?.classList.remove(this.c('active'))
+    this.active = index
+    const row = this.list.children.item(index) as HTMLElement | null
+    if (!row) return
+    row.classList.add(this.c('active'))
+    if (row.offsetTop < this.list.scrollTop || row.offsetTop + row.offsetHeight > this.list.scrollTop + this.list.clientHeight) {
+      row.scrollIntoView?.({ block: 'nearest' })
     }
-
-    this.on('changeOption', (name, val, oldVal) => {
-      switch (name) {
-        case 'commands':
-          this.unbindCommands(oldVal)
-          this.bindCommands()
-          this.render()
-          break
-      }
-    })
-  }
-  private unbindCommands(commands?: ICommand[]) {
-    commands = commands || this.options.commands
-
-    each(commands, (command) => {
-      const { shortcut, handler } = command
-      if (shortcut) {
-        hotKey.off(lowerCase(shortcut), handler)
-      }
-    })
-  }
-  private bindCommands() {
-    const { commands } = this.options
-
-    each(commands, (command) => {
-      const { shortcut, handler } = command
-      if (shortcut) {
-        hotKey.on(lowerCase(shortcut), handler)
-      }
-    })
-  }
-  private calcWidth = () => {
-    let width = window.innerWidth
-    if (width > MAX_WIDTH) {
-      width = MAX_WIDTH
-    }
-    this.$body.css({
-      width: width,
-    })
-  }
-  private onKeydown = (e: any) => {
-    e = e.origEvent
-    let { activeIdx } = this
-    const { curCommands } = this
-
-    switch ((e as KeyboardEvent).keyCode) {
-      case keyCode('down'):
-        if (activeIdx > -1) {
-          activeIdx++
-          if (activeIdx >= curCommands.length) {
-            activeIdx = 0
-          }
-          this.setActive(activeIdx)
-        }
-        break
-      case keyCode('up'):
-        if (activeIdx > -1) {
-          activeIdx--
-          if (activeIdx < 0) {
-            activeIdx = curCommands.length - 1
-          }
-          this.setActive(activeIdx)
-        }
-        break
-      case keyCode('enter'):
-        if (activeIdx > -1) {
-          const command = curCommands[activeIdx]
-          command.handler()
-          this.hide()
-        }
-        break
-      case keyCode('esc'):
-        this.hide()
-        break
-    }
-  }
-  private onInput = () => {
-    const keyword = trim(this.input.value)
-
-    if (keyword === this.keyword) {
-      return
-    }
-
-    this.keyword = keyword
-    this.render()
-  }
-  private setActive(idx: number) {
-    this.activeIdx = idx
-    if (idx < 0) {
-      return
-    }
-    const { c } = this
-    this.find('.active').rmClass(c('active'))
-    this.$body.find(`[data-idx="${toStr(idx)}"]`).addClass(c('active'))
-  }
-  private render = () => {
-    let { commands } = this.options
-    const { c, $list, keyword } = this
-
-    if (keyword) {
-      commands = fuzzySearch(keyword, commands, {
-        key: 'title',
-      })
-    }
-
-    this.activeIdx = 0
-
-    if (isEmpty(commands)) {
-      $list.addClass(c('hidden'))
-      this.setActive(-1)
-    } else {
-      let html = ''
-      each(commands, (command, idx) => {
-        html += this.c(stripIndent`
-        <li data-idx="${toStr(idx)}">
-          <span class="title">${command.title}</span>
-          ${
-            command.shortcut
-              ? `<span class="shortcut">${command.shortcut}</span>`
-              : ''
-          }
-        </li>
-        `)
-      })
-      $list.html(html).rmClass(c('hidden'))
-      this.setActive(0)
-    }
-
-    this.curCommands = commands
-  }
-  private initTpl() {
-    const { options } = this
-
-    this.$container.html(
-      this.c(stripIndent`
-      <div class="body">
-        <input class="input" type="text" placeholder="${options.placeholder}"></input>
-        <ul class="list hidden"></ul>
-      </div>
-      `)
-    )
   }
 }
 
-if (typeof module !== 'undefined') {
-  exportCjs(module, CommandPalette)
-}
+if (typeof exports !== 'undefined' && typeof module !== 'undefined') publishConstructor(module, CommandPalette)

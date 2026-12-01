@@ -1,360 +1,106 @@
-import {
-  Children,
-  FC,
-  PropsWithChildren,
-  ReactElement,
-  cloneElement,
-  isValidElement,
-  useState,
-} from 'react'
-import { IOptions } from './index'
-import types from 'licia/types'
-import { progress } from './util'
-import { classPrefix } from '../share/util'
-import isUndef from 'licia/isUndef'
-import { micromark } from 'micromark'
-import map from 'licia/map'
-import className from 'licia/className'
-import isRegExp from 'licia/isRegExp'
-import uniqId from 'licia/uniqId'
-import isStr from 'licia/isStr'
-import trim from 'licia/trim'
-import contain from 'licia/contain'
-import lowerCase from 'licia/lowerCase'
-import toStr from 'licia/toStr'
-import toNum from 'licia/toNum'
-import { Component } from '../share/react'
+// SPDX-License-Identifier: MIT
+import { Children, cloneElement, isValidElement, useId, useState } from 'react'
+import type { PropsWithChildren, ReactElement, ReactNode } from 'react'
+import { platform } from '@scrcpy-plus/luna-controls/platform'
+import type { IOptions, INumberOptions } from './index.js'
+import { markdown, matches, progress } from './format.js'
 
-const c = classPrefix('setting')
-
-interface ISettingProps extends IOptions {
-  className?: string
-  onChange?: (key: string, val: any, oldVal: any) => void
-}
-
-const LunaSetting: FC<PropsWithChildren<ISettingProps>> = (props) => {
-  const [selectedIndex, setSelectedIdx] = useState(-1)
-
-  let lastChild: ReactElement | null = null
-  const children = Children.map(props.children, (child, index) => {
-    if (isValidElement(child)) {
-      const childProps: Partial<any> & React.Attributes = {
-        selected: selectedIndex === index,
-        onSelect: () => setSelectedIdx(index),
-      }
-      const keyName = child.props.keyName
-      if (keyName) {
-        childProps.onChange = (val: any, oldVal: any) => {
-          props.onChange && props.onChange(keyName, val, oldVal)
-        }
-      }
-      let filter = props.filter
-      if (filter) {
-        const title = child.props.title || ''
-        const description = child.props.description || ''
-        const text = title + '\n' + description
-        if (isRegExp(filter)) {
-          if (!filter.test(text)) {
-            return null
-          }
-        } else if (isStr(filter)) {
-          filter = trim(filter)
-          if (filter && !contain(lowerCase(text), lowerCase(filter))) {
-            return null
-          }
-        }
-      }
-
-      if (child.type === LunaSettingSeparator && props.separatorCollapse) {
-        if (lastChild && lastChild.type === LunaSettingSeparator) {
-          return null
-        }
-      }
-
-      lastChild = cloneElement(child as ReactElement, childProps)
-      return lastChild
-    }
-  })
-
-  return (
-    <Component
-      compName="setting"
-      theme={props.theme}
-      className={props.className}
-    >
-      {children}
-    </Component>
-  )
-}
-
-interface ISettingItemProps {
+interface ItemProps {
   disabled?: boolean
   selected?: boolean
-  onChange?: (val: any, oldVal: any) => void
   onSelect?: () => void
+  onChange?: (value: any, previous: any) => void
+}
+interface FieldProps<T> extends ItemProps { keyName: string; value: T; title: string; description?: string }
+interface PanelProps extends IOptions { className?: string; onChange?: (key: string, val: any, previous: any) => void }
+
+const part = (name: string) => 'luna-setting-' + name
+
+export default function LunaSetting(props: PropsWithChildren<PanelProps>) {
+  const [selected, select] = useState(-1)
+  let previousSeparator = false
+  const children = Children.map(props.children, (child, index) => {
+    if (!isValidElement(child)) return null
+    const element = child as ReactElement<Partial<FieldProps<unknown>>>
+    const { keyName, title = '', description = '' } = element.props
+    if (props.filter && typeof props.filter !== 'function' && !matches(title + '\n' + description, props.filter)) return null
+    const separator = child.type === LunaSettingSeparator
+    if (separator && props.separatorCollapse && previousSeparator) return null
+    previousSeparator = separator
+    const events: ItemProps = { selected: selected === index, onSelect: () => select(index) }
+    if (keyName) events.onChange = (value, old) => props.onChange?.(keyName, value, old)
+    return cloneElement(element, events)
+  })
+  return <div className={['luna-setting', part('theme-' + (props.theme || 'light')), part('platform-' + platform()), props.className].filter(Boolean).join(' ')}>{children}</div>
 }
 
-interface ISettingTitleProps extends ISettingItemProps {
-  title: string
-  level?: number
+function Row({ type, state, children, extra, html }: {
+  type: string; state: ItemProps; children?: ReactNode; extra?: string; html?: string
+}) {
+  const classes = ['item', 'item-' + type]
+  if (extra) classes.push(extra)
+  if (state.selected) classes.push('selected')
+  if (state.disabled) classes.push('disabled')
+  return <div className={classes.map(part).join(' ')} tabIndex={0} onClick={state.onSelect}
+    dangerouslySetInnerHTML={html === undefined ? undefined : { __html: html }}>{children}</div>
 }
 
-const LunaSettingItem: FC<
-  ISettingItemProps & {
-    type: string
-    className?: string
-    dangerouslySetInnerHTML?: { __html: string }
-  }
-> = (props) => {
-  return (
-    <div
-      tabIndex={0}
-      onClick={props.onSelect}
-      className={className(
-        c(`item item-${props.type} ${props.disabled ? 'disabled' : ''}`),
-        {
-          [c('selected')]: props.selected,
-        },
-        props.className
-      )}
-      dangerouslySetInnerHTML={props.dangerouslySetInnerHTML}
-    >
-      {props.children}
-    </div>
-  )
+function Field({ title, description, children }: { title?: string; description?: string; children: ReactNode }) {
+  return <>
+    <div className={part('title')}>{title}</div>
+    {description !== undefined && <div className={part('description')} dangerouslySetInnerHTML={{ __html: markdown(description) }} />}
+    <div className={part('control')}>{children}</div>
+  </>
 }
 
-export const LunaSettingTitle: FC<ISettingTitleProps> = (props) => {
-  const level = isUndef(props.level) ? 1 : props.level
-
-  return (
-    <LunaSettingItem {...props} type="title" className={c(`level-${level}`)}>
-      {props.title}
-    </LunaSettingItem>
-  )
+export function LunaSettingTitle(props: ItemProps & { title: string; level?: number }) {
+  return <Row type="title" extra={'level-' + (props.level ?? 1)} state={props}>{props.title}</Row>
 }
-
-interface ISettingMarkdownProps extends ISettingItemProps {
-  markdown: string
+export function LunaSettingHtml(props: PropsWithChildren<ItemProps>) {
+  return <Row type="html" state={props}>{props.children}</Row>
 }
-
-export const LunaSettingMarkdown: FC<ISettingMarkdownProps> = (props) => {
-  return (
-    <LunaSettingItem
-      {...props}
-      type="markdown"
-      dangerouslySetInnerHTML={{ __html: micromark(props.markdown) }}
-    />
-  )
+export function LunaSettingMarkdown(props: ItemProps & { markdown: string }) {
+  return <Row type="markdown" state={props} html={markdown(props.markdown)} />
 }
-
-interface ISettingSelectProps extends ISettingItemProps {
-  keyName: string
-  value: string
-  title: string
-  description?: string
-  options: types.PlainObj<string>
+export function LunaSettingSeparator(_props: ItemProps) {
+  return <div className={part('item') + ' ' + part('item-separator')} />
 }
-
-export const LunaSettingSelect: FC<ISettingSelectProps> = (props) => {
-  const onChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    props.onChange && props.onChange(e.target.value, props.value)
-  }
-
-  return (
-    <LunaSettingItem {...props} type="select">
-      <div className={c('title')}>{props.title}</div>
-      <div
-        className={c('description')}
-        dangerouslySetInnerHTML={{ __html: micromark(props.description || '') }}
-      />
-      <div className={c('control')}>
-        <div className={c('select')}>
-          <select
-            value={props.value}
-            onChange={onChange}
-            disabled={props.disabled}
-          >
-            {map(props.options, (val, key) => (
-              <option key={val} value={val}>
-                {key}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-    </LunaSettingItem>
-  )
+export function LunaSettingButton(props: ItemProps & { title?: string; description: string; onClick: () => void }) {
+  return <Row type="button" state={props}><Field title={props.title}>
+    <button type="button" disabled={props.disabled} onClick={props.onClick}>{props.description}</button>
+  </Field></Row>
 }
-
-interface ISettingNumberProps extends ISettingItemProps {
-  keyName: string
-  value: number
-  title: string
-  description?: string
-  min?: number
-  max?: number
-  step?: number
-  range?: boolean
+export function LunaSettingInput(props: FieldProps<string>) {
+  return <Row type="input" state={props}><Field title={props.title} description={props.description || ''}>
+    <input type="text" disabled={props.disabled} value={props.value} onChange={e => props.onChange?.(e.currentTarget.value, props.value)} />
+  </Field></Row>
 }
-
-export const LunaSettingNumber: FC<ISettingNumberProps> = (props) => {
-  const [value, setValue] = useState(toStr(props.value))
-  const onChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (props.onChange) {
-      setValue(e.target.value)
-      props.onChange && props.onChange(toNum(e.target.value), props.value)
-    }
-  }
-
-  const max = props.max || Infinity
-  const min = props.min || 0
-  const step = props.step || 1
-  let input = (
-    <input
-      type={props.range ? 'range' : 'number'}
-      value={value !== '' ? props.value : value}
-      onChange={onChange}
-      disabled={props.disabled}
-      min={min}
-      max={max}
-      step={step}
-    />
-  )
-
-  if (props.range) {
-    input = (
-      <>
-        {min}
-        <div className={c('range-container')}>
-          <div className={c('range-track')}>
-            <div className={c('range-track-bar')}>
-              <div
-                className={c('range-track-progress')}
-                style={{ width: `${progress(props.value, min, max)}%` }}
-              ></div>
-            </div>
-          </div>
-          {input}
-        </div>
-        <span className={c('value')}>{value}</span>/{max}
-      </>
-    )
-  }
-
-  return (
-    <LunaSettingItem {...props} type="number">
-      <div className={c('title')}>{props.title}</div>
-      <div
-        className={c('description')}
-        dangerouslySetInnerHTML={{ __html: micromark(props.description || '') }}
-      />
-      <div className={c('control')}>{input}</div>
-    </LunaSettingItem>
-  )
+export function LunaSettingCheckbox(props: Omit<FieldProps<boolean>, 'title'> & { title?: string }) {
+  const id = useId()
+  return <Row type="checkbox" state={props}><Field title={props.description ? props.title : ''}>
+    <input id={id} type="checkbox" checked={props.value} disabled={props.disabled} onChange={e => props.onChange?.(e.currentTarget.checked, props.value)} />
+    <label htmlFor={id} dangerouslySetInnerHTML={{ __html: markdown(props.description || props.title) }} />
+  </Field></Row>
 }
-
-export const LunaSettingSeparator: FC<ISettingItemProps> = (props) => {
-  return <div className={c('item item-separator')} />
+export function LunaSettingSelect(props: FieldProps<string> & { options: Record<string, string> }) {
+  return <Row type="select" state={props}><Field title={props.title} description={props.description || ''}>
+    <div className={part('select')}><select disabled={props.disabled} value={props.value} onChange={e => props.onChange?.(e.currentTarget.value, props.value)}>
+      {Object.entries(props.options).map(([label, val]) => <option key={label} value={val}>{label}</option>)}
+    </select></div>
+  </Field></Row>
 }
-
-interface ISettingCheckboxProps extends ISettingItemProps {
-  keyName: string
-  value: boolean
-  title?: string
-  description: string
+export function LunaSettingNumber(props: FieldProps<number> & INumberOptions) {
+  const { min = 0, max = Infinity, step = 1, value } = props
+  const [empty, setEmpty] = useState(false)
+  const input = <input type={props.range ? 'range' : 'number'} value={empty && !props.range && value === 0 ? '' : value}
+    min={min} max={Number.isFinite(max) ? max : undefined} step={step} disabled={props.disabled} onChange={e => {
+      setEmpty(e.currentTarget.value === '')
+      props.onChange?.(Number(e.currentTarget.value), value)
+    }} />
+  return <Row type="number" state={props}><Field title={props.title} description={props.description || ''}>
+    {props.range ? <>{min}<div className={part('range-container')}>
+      <div className={part('range-track')}><div className={part('range-track-bar')}>
+        <div className={part('range-track-progress')} style={{ width: progress(value, min, max) }} />
+      </div></div>{input}</div><span className={part('value')}>{value}</span>/{max}</> : input}
+  </Field></Row>
 }
-
-export const LunaSettingCheckbox: FC<ISettingCheckboxProps> = (props) => {
-  const id = uniqId(c('checkbox-'))
-
-  let title = props.title
-  let description = props.description
-  if (!description) {
-    description = title || ''
-    title = ''
-  }
-
-  const onChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    props.onChange && props.onChange(e.target.checked, props.value)
-  }
-
-  return (
-    <LunaSettingItem {...props} type="checkbox">
-      <div className={c('title')}>{title}</div>
-      <div className={c('control')}>
-        <input
-          type="checkbox"
-          disabled={props.disabled}
-          id={id}
-          checked={props.value}
-          onChange={onChange}
-        />
-        <label
-          htmlFor={id}
-          dangerouslySetInnerHTML={{ __html: micromark(description) }}
-        />
-      </div>
-    </LunaSettingItem>
-  )
-}
-
-interface ISettingTextProps extends ISettingItemProps {
-  keyName: string
-  value: string
-  title: string
-  description?: string
-}
-
-export const LunaSettingInput: FC<ISettingTextProps> = (props) => {
-  const onChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    props.onChange && props.onChange(e.target.value, props.value)
-  }
-
-  return (
-    <LunaSettingItem {...props} type="input">
-      <div className={c('title')}>{props.title}</div>
-      <div
-        className={c('description')}
-        dangerouslySetInnerHTML={{ __html: micromark(props.description || '') }}
-      />
-      <div className={c('control')}>
-        <input
-          type="text"
-          value={props.value}
-          onChange={onChange}
-          disabled={props.disabled}
-        />
-      </div>
-    </LunaSettingItem>
-  )
-}
-
-export const LunaSettingHtml: FC<PropsWithChildren<ISettingItemProps>> = (
-  props
-) => {
-  return (
-    <LunaSettingItem {...props} type="html">
-      {props.children}
-    </LunaSettingItem>
-  )
-}
-
-interface ISettingButtonProps extends ISettingItemProps {
-  title?: string
-  description: string
-  onClick: () => void
-}
-
-export const LunaSettingButton: FC<ISettingButtonProps> = (props) => {
-  return (
-    <LunaSettingItem {...props} type="button">
-      <div className={c('title')}>{props.title}</div>
-      <div className={c('control')}>
-        <button onClick={props.onClick}>{props.description}</button>
-      </div>
-    </LunaSettingItem>
-  )
-}
-
-export default LunaSetting

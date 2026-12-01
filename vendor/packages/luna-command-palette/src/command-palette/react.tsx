@@ -1,61 +1,30 @@
-import { FC, useEffect, useRef } from 'react'
-import CommandPalette, { IOptions } from './index'
-import each from 'licia/each'
-import types from 'licia/types'
-import { useNonInitialEffect, useOption } from '../share/hooks'
+// SPDX-License-Identifier: MIT
+import { useLayoutEffect, useRef } from 'react'
+import CommandPalette, { type IOptions } from './index.js'
 
-interface ICommandPaletteProps extends IOptions {
-  visible: boolean
-  onClose?: () => void
-}
+interface Props extends IOptions { visible: boolean; onClose?: () => void }
 
-const LunaCommandPalette: FC<ICommandPaletteProps> = (props) => {
-  const commandPaletteRef = useRef<HTMLDivElement>(null)
-  const commandPalette = useRef<CommandPalette>()
-  const doHide = useRef<types.AnyFn>()
-
-  useEffect(() => {
-    const cp = new CommandPalette(commandPaletteRef.current!, {
-      placeholder: props.placeholder,
-      shortcut: props.shortcut,
-      commands: props.commands,
-      theme: props.theme,
-    })
-    doHide.current = cp.hide
-    cp.hide = function () {
-      props.onClose && props.onClose()
-    }
-    if (props.visible) {
-      cp.show()
-    }
-    commandPalette.current = cp
-
-    return () => commandPalette.current?.destroy()
+export default function LunaCommandPalette(props: Props) {
+  const host = useRef<HTMLDivElement>(null)
+  const instance = useRef<CommandPalette | null>(null)
+  const latest = useRef(props)
+  useLayoutEffect(() => { latest.current = props })
+  useLayoutEffect(() => {
+    const palette = new CommandPalette(host.current!, latest.current, () => latest.current.onClose?.())
+    instance.current = palette
+    return () => { palette.destroy(); instance.current = null }
   }, [])
-
-  useNonInitialEffect(() => {
-    if (commandPalette.current) {
-      commandPalette.current.hide = function () {
-        props.onClose && props.onClose()
-      }
-    }
-  }, [props.onClose])
-
-  useNonInitialEffect(() => {
-    if (commandPalette.current) {
-      if (props.visible) {
-        commandPalette.current.show()
-      } else {
-        doHide.current && doHide.current.call(commandPalette.current)
-      }
-    }
+  useLayoutEffect(() => {
+    instance.current?.setOption({
+      placeholder: props.placeholder ?? 'Type a command',
+      commands: props.commands ?? [],
+      shortcut: props.shortcut ?? 'Ctrl+P',
+      theme: props.theme ?? 'light',
+    })
+  }, [props.placeholder, props.commands, props.shortcut, props.theme])
+  useLayoutEffect(() => {
+    if (props.visible) instance.current?.show()
+    else instance.current?.hide()
   }, [props.visible])
-
-  each(['theme', 'commands'], (key: keyof IOptions) => {
-    useOption<CommandPalette, IOptions>(commandPalette, key, props[key])
-  })
-
-  return <div ref={commandPaletteRef} />
+  return <div ref={host} />
 }
-
-export default LunaCommandPalette
