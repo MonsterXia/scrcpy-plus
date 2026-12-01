@@ -1,0 +1,9 @@
+{
+  "name": "@scrcpy-plus/luna-controls",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": "./widget.js",
+  "dependencies": { "licia": "^1.46.0" }
+}
