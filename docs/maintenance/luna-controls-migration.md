@@ -39,4 +39,10 @@ npm run build:renderer
 - 原始基线与两包候选都通过 Windows Electron 45 中英文与明暗的组合。每组均操作真实确认、取消、Prompt 回车、Prompt 取消、alert、React 内容更新及关闭。探针比较弹窗表面计算色，并检查窄窗口内的边界。Node 分别加载 CJS、原生 ESM 验证标题转义、HTML/纯文本节点、页脚、宽度、外部宿主、事件、卸载及排队。完整命令使用上节实窗脚本，另运行 `node --test test/luna-modal-contract.test.cjs test/i18n.test.cjs test/port-mapping-lifecycle.test.cjs`。
 - 两包候选在原基线运行 21 份定向测试文件，串行通过 204 项。首次高并发运行遇到 Windows 资源不足，沙箱内另有 20 个本机 TCP 夹具连接被拒；降低并发并允许回环后整组通过。组件四个 TS/TSX 入口的严格无输出类型检查、词条检查和生产 renderer 构建均通过。两个包的 CSS SHA-256 分别为 `71b9e1292a42278859ac53a13e8e3a28cc0e3613bd958878d97c0ca27083f4a7` 与 `939243bcc2b6021d12d9d1a7f605c3e293c5db0370ef214cc98e57e1a5c58afa`。
 
+### 嵌入字体字节对照
+
+在基线两个包的 `src/{modal,tab}/icon.css` 内分别读取 `@font-face` 的 data URL，Base64 解码后都是 1,072 字节，文件签名 `wOFF`，SHA-256 同为 `834f45ad9227a14795a260580f1c0ca2ca394c6c4dbf8fc552607ad23393526e`。原字体族分别叫 `luna-modal-icon`、`luna-tab-icon`。候选的两个局部包 CSS 均没有字体声明。`5282d0a` 同步点的 Tab 仍在生产样式中提供同一 WOFF；可用 `node script/check-luna-inputs.mjs` 检查各字体族的来源，再解码 renderer CSS 中的字体核对 SHA。全体 Luna 合并后的字节复验由总迁移记录跟踪。
+
+同步的 Licia 平台批次已替换 `detectOs`；`$`、`Emitter`、`I18n` 及尚未迁移的传递依赖仍是上游输入。包 LICENSE 会被现有 notices 生成器逐包收录。
+
 单独回退 modal PR 并重建可恢复原 helper、React 门面和图标字体。macOS 原生窗口、物理设备操作、两平台发行制品解包与升级留待对应验收。

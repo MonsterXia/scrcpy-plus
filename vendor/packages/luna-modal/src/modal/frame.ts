@@ -9,7 +9,7 @@ interface Child {
 }
 
 export class ModalFrame extends Emitter {
-  readonly $container
+  readonly $container: $.$
   private readonly children = new Set<Child>()
   private readonly media
   private readonly platform = platformClass()
@@ -25,8 +25,18 @@ export class ModalFrame extends Emitter {
     this.media?.addListener?.(this.updateTheme)
   }
 
-  c = (selector: string) => selector.replace(/([.#]?)([\w-]+)/g, (_match, marker, token) =>
-    marker + (token.startsWith('luna-') ? token : 'luna-modal-' + token))
+  c = (value: string): string => {
+    const qualify = (list: string) => (list.match(/\S+/g) ?? []).map(part =>
+      part.includes('luna-modal-') ? part : part.replace(/[\w-]+/, 'luna-modal-$&')
+    ).join(' ')
+    if (!/<[^>]+>/.test(value)) return qualify(value)
+    const fragment = this.container.ownerDocument.createElement('template')
+    fragment.innerHTML = value
+    for (const element of fragment.content.querySelectorAll('[class]')) {
+      element.setAttribute('class', qualify(element.getAttribute('class')!))
+    }
+    return fragment.innerHTML
+  }
 
   private updateTheme = () => {
     const configured = this.options.theme

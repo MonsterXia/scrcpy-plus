@@ -116,12 +116,14 @@ export default class Modal extends ModalFrame {
       case 'footer':
         populate(this.footer, this.options.footer)
         this.footer.hidden = !this.options.footer
+        this.body.classList.toggle(this.c('no-footer'), this.footer.hidden)
         break
     }
   }
 
   renderContent() { populate(this.content, this.options.content) }
   show() {
+    this.renderContent()
     this.closeButton.setAttribute('aria-label', Modal.i18n.t('cancel'))
     this.container.classList.remove(this.c('hidden'))
   }

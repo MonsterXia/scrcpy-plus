@@ -17,6 +17,7 @@ export default function LunaModal({ children, title, visible, width, onClose }: 
     const container = host.current!
     const modal = new Modal(container)
     const content = container.querySelector<HTMLDivElement>('.luna-modal-content')!
+    modal.renderContent = () => {} // React owns this slot until unmount.
     const button = container.querySelector<HTMLButtonElement>('.luna-modal-icon-close')!
     // Visibility is controlled by the parent, including when it declines a close.
     button.onclick = () => close.current?.()
