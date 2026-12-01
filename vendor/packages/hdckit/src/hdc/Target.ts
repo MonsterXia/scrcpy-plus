@@ -9,23 +9,28 @@ import { ReversePortCommand } from './command/reverse'
 import UiDriver from './UiDriver'
 import { HilogCommand } from './command/HilogCommand'
 
+async function removeMapping(target: Target, source: string, destination: string): Promise<void> {
+  const channel = await target.transport()
+  await new RemoveForwardPortCommand(channel).execute(source, destination)
+}
+
 export default class Target {
   private ready = false
-  private probing?: Promise<boolean>
+  #probing?: Promise<boolean>
   constructor(readonly client: Client, readonly connectKey: string) {}
 
   async transport() {
     const deadline = Date.now() + 10_000
     while (!this.ready) {
-      this.probing ??= this.probe().finally(() => { this.probing = undefined })
-      if (await this.probing) break
+      this.#probing ??= this.#probe().finally(() => { this.#probing = undefined })
+      if (await this.#probing) break
       if (Date.now() >= deadline) throw new Error('Wait timed out after 10000 ms')
       await new Promise<void>(resolve => setTimeout(resolve, 1000))
     }
     return this.client.connection(this.connectKey)
   }
 
-  private async probe(): Promise<boolean> {
+  async #probe(): Promise<boolean> {
     const channel = await this.client.connection(this.connectKey)
     await new ShellCommand(channel).execute('echo ready\n')
     this.ready = !(await channel.readAll()).includes('E000004')
@@ -76,7 +81,7 @@ export default class Target {
     return (await this.client.listForwards()).filter(row => row.target === this.connectKey)
   }
   removeForward(local: string, remote: string): Promise<void> {
-    return this.removeMapping(local, remote)
+    return removeMapping(this, local, remote)
   }
   async reverse(remote: string, local: string): Promise<void> {
     const channel = await this.transport()
@@ -86,11 +91,7 @@ export default class Target {
     return (await this.client.listReverses()).filter(row => row.target === this.connectKey)
   }
   removeReverse(remote: string, local: string): Promise<void> {
-    return this.removeMapping(remote, local)
-  }
-  private async removeMapping(source: string, destination: string): Promise<void> {
-    const channel = await this.transport()
-    await new RemoveForwardPortCommand(channel).execute(source, destination)
+    return removeMapping(this, remote, local)
   }
   async createUiDriver(sdkPath?: string, sdkVersion?: string) {
     return new UiDriver(this, sdkPath, sdkVersion)

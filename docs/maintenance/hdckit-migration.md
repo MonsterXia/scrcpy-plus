@@ -108,8 +108,8 @@ node --test --test-concurrency=1 --test-reporter=spec test/hdckit-target-shell.t
 
 目标 shell [#179](https://github.com/MonsterXia/scrcpy-plus/pull/179) 合入 `87f0b85e`。本批以桌面 IPC、自动化适配、深路径声明和基线解析输出为依据，替换 command/{forward,reverse}、util.readPorts 和 Target 的六个映射方法。portMapping.ts 集中编码请求、解释应答和列表。两个列表均读一帧 fport ls，保留原方向子串、空标记、行顺序、重复、未规整的空白和缺列行为。正反向删除按调用方向保留端点次序。写入失败会结束连接并传播错误，已收到的失败文本原样进入 Error。桌面 IPC 筛选当前目标，自动化上下文仍经其独立的原生命令适配。类型保留 Client 的 IForward[] 与 Target 和旧深路径的宽返回类型，消费样例覆盖历史子类覆写。
 
-Windows x64 在未替换版本上运行三个契约测试通过；初始归档与候选对 2000 份方向和列表输入结果一致。下列六个套件 39/39，覆盖裸协议、写入失败、桌面 IPC、面板生命周期和自动化路径。hdckit 编译、主进程构建和严格声明检查通过，主进程 SHA-256 为 `e38eba79569314a4779716580de132dbcb6f5ffa469f4c1399c2182394038fd0`。直接 Licia 深路径降为 10 种，已移除 map、filter。原生 hdc 及真机映射仍单列，前次应用层真机记录见总 runbook 的 #115。回退本批并重建恢复旧客户端。
+Windows x64 在未替换版本上运行三个契约测试通过；初始归档与候选对 2000 份方向和列表输入结果一致。独立审查发现新辅助方法可能与既有 Target 子类冲突。删除命令改为模块内函数，就绪探测的两个内部成员改为真正的私有成员；子类的同名方法和字段由运行与类型测试覆盖。下列七个套件 45/45，覆盖裸协议、写入失败、桌面 IPC、面板生命周期和自动化路径。hdckit 编译、主进程构建和严格声明检查通过，主进程 SHA-256 为 `778e2182b441ebb1107f1417d9244cbc63c8ac687df90b73c9d419edeaa6a6d3`。直接 Licia 深路径降为 10 种，已移除 map、filter。原生 hdc 及真机映射仍单列，前次应用层真机记录见总 runbook 的 #115。回退本批并重建恢复旧客户端。
 
 ```sh
-node --test --test-concurrency=1 --test-reporter=spec test/hdckit-ports.test.cjs test/hdckit-client.test.cjs test/hdc-port-ipc.test.cjs test/automation-ports.test.cjs test/port-mapping-lifecycle.test.cjs test/probe-forward.test.cjs
+node --test --test-concurrency=1 --test-reporter=spec test/hdckit-ports.test.cjs test/hdckit-client.test.cjs test/hdc-port-ipc.test.cjs test/automation-ports.test.cjs test/port-mapping-lifecycle.test.cjs test/probe-forward.test.cjs test/hdckit-target-shell.test.cjs
 ```

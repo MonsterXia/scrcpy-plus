@@ -39,6 +39,9 @@ const typedTargetShell: IsAny<Awaited<ReturnType<typeof target.shell>>> = false
 const targetMappings: Promise<IForward[]>[] = [target.listForwards(), target.listReverses()]
 // Keep the broad return type of the original Target deep import.
 class AnnotatedTarget extends Target {
+  probing = 'local'
+  probe(): string { return this.probing }
+  removeMapping(): string { return 'local metadata' }
   async listForwards(): Promise<{ ports: IForward[] }> {
     return { ports: await super.listForwards() }
   }

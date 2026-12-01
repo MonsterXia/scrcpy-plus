@@ -2,6 +2,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { Hdc } = require('hdckit')
+const Target = require('hdckit/dist/hdc/Target').default
 const { readPorts } = require('hdckit/dist/hdc/util')
 const { ForwardPortCommand, RemoveForwardPortCommand } = require('hdckit/dist/hdc/command/forward')
 const { ReversePortCommand } = require('hdckit/dist/hdc/command/reverse')
@@ -69,4 +70,23 @@ test('a failed write rejects every port command before a reply is consumed', asy
     assert.equal(reads, 0)
     assert.equal(ends, 1)
   }
+})
+
+test('inherited removals work with existing Target subclass helpers', async () => {
+  class LocalTarget extends Target {
+    probing = 'local'
+    probe() { throw Error('local probe') }
+    removeMapping() { throw Error('local helper') }
+  }
+  const client = Hdc.createClient()
+  const target = new LocalTarget(client, 'A')
+  const sent = []
+  client.connection = async () => ({
+    async send(bytes) { sent.push(bytes.toString()) },
+    async readAll() { return Buffer.from('ready') },
+    async readValue() { return Buffer.from('success') },
+  })
+  await target.removeReverse('r', 'l')
+  await target.removeForward('l', 'r')
+  assert.deepEqual(sent, ['shell echo ready\n', 'fport rm r l', 'fport rm l r'])
 })
