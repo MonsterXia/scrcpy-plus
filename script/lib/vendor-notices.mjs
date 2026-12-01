@@ -13,6 +13,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus file and video preview (src/share/main/window/video.ts, src/share/renderer/video/, src/share/renderer/components/FilePreview.tsx and FilePreview.module.scss)\n' +
     'Scrcpy Plus application log terminal (src/share/main/window/terminal.ts and src/share/renderer/terminal/)\n' +
     'Scrcpy Plus screencast frame image loader (src/renderer/screencast/lib/util.ts)\n' +
+    'Scrcpy Plus Harmony mirror pointer coordinates (src/renderer/screencast/lib/pointerPosition.ts)\n' +
     'Scrcpy Plus Harmony bundle name listing and filtering (src/main/lib/hdc/bundleList.ts)\n' +
     'Scrcpy Plus HarmonyOS process list (src/main/lib/hdc/processList.ts)\n' +
     'Scrcpy Plus desktop application menu (src/main/lib/menu.ts)\n' +
