@@ -1,5 +1,16 @@
 # Scrcpy Plus 表格与菜单迁移
 
+## 主干合入结果
+
+| 包 | 已合并的 PR | 审查 head | master 合并提交 | 独立审查与实际 CI |
+| --- | --- | --- | --- | --- |
+| luna-menu | [#169](https://github.com/MonsterXia/scrcpy-plus/pull/169) | `6ce911d` | `735eb461461c76a667c9510a8dbaf6ee6d7ef3e0` | [审查](https://github.com/MonsterXia/scrcpy-plus/pull/169#issuecomment-7316871116) · [test 通过](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46685630011/job/142778848086) |
+| luna-data-grid | [#173](https://github.com/MonsterXia/scrcpy-plus/pull/173) | `c28e87f` | `3caf45c7814e4e692b9c117a7f0bf4765926e24e` | [审查](https://github.com/MonsterXia/scrcpy-plus/pull/173#issuecomment-7317666884) · [test 通过](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46691193103/job/142798858036) |
+
+实际合并点 `3caf45c` 包含同期合入的弹窗和性能监视器。重新构建 vendor、main、preload、renderer，运行下文列出的 15 个测试文件，146/146 通过。Windows Electron 45.0.0 上重新运行 `node script/check-luna-grid.mjs`、`node script/check-luna-menu.mjs` 和 `node script/check-window-context-menu.mjs`（分别传入 `en-US`、`zh-CN`），五个表格界面、独立菜单和两个语言下的原生回调均通过。各语言打开并关闭两次原生菜单，每种语言各有一次回调到发起的终端窗口，主窗口收到零次。
+
+在此合并点运行 `node script/check-luna-inputs.mjs`，生产 renderer 使用菜单主体 ESM、表格主体及 React ESM、表格 CSS。将这两个包历史共享 TS 模块的导入哈希与各 Luna 包实际写入 renderer 的对应模块交叉核对，匹配数为零。39 个 renderer assets 均未匹配两个旧字体的原始字节或 base64。React/JSX runtime 仍供表格使用，Electron 仍提供桌面菜单；应用调用方继续使用 Licia，例如独立进程窗的 `licia/fileSize`。历史作者、MIT 文本及来源清单保留。macOS 实窗、物理设备读写、原生菜单物理点选和同源安装包解包仍待验证。下文的输入清单注明了各次测量所用的较早提交。
+
 ## 菜单
 
 本地基线为 `87e36e54`，首个菜单实现提交为 `c5e517feb43a2cf39dc8dd7c39078e1d34b32e22`。保留私有包地址 `luna-menu@0.2.0`。新实现依据包内 README、公开方法、项目菜单模板和已构建基线的 DOM、选择、主题及销毁事件编写。组件和 renderer 转接使用[项目 MIT 文本](../../LICENSES/MIT.txt)。
