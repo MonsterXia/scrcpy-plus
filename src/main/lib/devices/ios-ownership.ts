@@ -1,5 +1,9 @@
 import type { WdaClient } from './ios-wda'
 
+export class WdaSessionBusy extends Error {
+  readonly code = 'IOS_WDA_SESSION_BUSY'
+  constructor(message = 'WDA already in use; use a dedicated runner') { super(message) }
+}
 export class WdaUpdateRequired extends Error {
   readonly code = 'IOS_WDA_UPDATE_REQUIRED'
   constructor() { super('Update the signed Scrcpy Plus WDA Runner before connecting') }

@@ -14,6 +14,8 @@ function fixture(options={}) {
    if(payload.op==='account')return {authenticated:true,teams:[{id:'TEAM123456',name:'Personal Team'}]}
    return {ready:true}
   },
+  readOccupant: async () => ({runnerId:'runner-123',sessionId:'session-123'}),
+  releaseOccupant: options.release || (async () => {throw Error('Unexpected release')}),
   save:async d=>{saved=d},isBusy:()=>busy,now:()=>now
  }
  const manager=new IosProvisioning(adapter,data,s=>events.push(s))
@@ -149,4 +151,43 @@ test('preparation requested during recovery still checks the installed artifact 
 test('recovery preserves a busy result from the final reservation reinspection', async () => {
  const f=fixture({run:async(_kind,request)=>({ready:true,busy:true,runnerBundleId:request.bundleId})})
  await assert.rejects(f.manager.recoverRunner('01234567',new AbortController().signal),/busy/)
+})
+
+test('only confirmation for this device and inspection releases a busy session and prepares again', async () => {
+ let busy = true, releases = 0
+ const f = fixture({
+   run: async () => ({ installed:true, ready:true, developerMode:true, expiresAt:9e12, busy }),
+   release: async (udid, bundleId, observed) => {
+     assert.equal(udid, '01234567')
+     assert.equal(bundleId, f.binding.bundleId)
+     assert.equal(observed.sessionId, 'session-123')
+     releases++
+     busy = false
+   },
+ })
+ await f.manager.prepare('01234567', false)
+ const {phase, releaseToken} = f.manager.status('01234567')
+ assert.equal(phase, 'occupied')
+ assert.ok(releaseToken)
+ assert.equal(releases, 0)
+ await f.manager.prepare('01234567', false)
+ assert.equal(f.manager.status('01234567').releaseToken, releaseToken)
+ await assert.rejects(f.manager.prepare('01234568', true, undefined, releaseToken), /session-changed/)
+ await f.manager.prepare('01234567', true, undefined, releaseToken)
+ assert.equal(releases, 1)
+ assert.equal(f.manager.status('01234567').phase, 'ready')
+ await assert.rejects(f.manager.prepare('01234567', true, undefined, releaseToken), /session-changed/)
+ assert.equal(releases, 1)
+})
+
+test('late allocation contention replaces a ready state and offers release only on a bound iPhone', async () => {
+ const f = fixture()
+ await f.manager.prepare('01234567')
+ const signal = new AbortController().signal
+ await f.manager.inspectContendedRunner('01234567', signal)
+ assert.equal(f.manager.status('01234567').phase, 'occupied')
+ assert.ok(f.manager.status('01234567').releaseToken)
+ await f.manager.inspectContendedRunner('01234568', signal)
+ assert.equal(f.manager.status('01234568').phase, 'occupied')
+ assert.equal(f.manager.status('01234568').releaseToken, undefined)
 })

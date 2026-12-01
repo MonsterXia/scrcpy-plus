@@ -4,6 +4,9 @@ import fs from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import type { IosSetupAction, IosSetupState } from 'common/iosProvisioning'
 import { IosProvisioning, runnerBundle, waitForSetup, type SetupData } from './manager'
+import { WdaSessionBusy } from '../devices/ios-ownership'
+import { WdaClient } from '../devices/ios-wda'
+import { readOccupant, releaseOccupant } from './occupied'
 import { IosHelper } from './helper'
 import { setupErrors } from './protocol'
 let manager: IosProvisioning | undefined, helper: IosHelper | undefined
@@ -38,6 +41,8 @@ async function getManager() {
     let saveTail = Promise.resolve()
     manager = new IosProvisioning({
       run: (kind,payload,event,signal) => deviceHelper.run(kind,payload,event,signal),
+      readOccupant: (udid, bundleId, signal) => readOccupant(new WdaClient(udid), bundleId, signal),
+      releaseOccupant: (udid, bundleId, expected, signal) => releaseOccupant(new WdaClient(udid), bundleId, expected, signal),
       save: value => {
         const serialized = JSON.stringify(value)
         saveTail = saveTail.catch(() => {}).then(async () => {
@@ -60,7 +65,8 @@ async function getManager() {
 }
 export async function iosSetup(udid: string, value: IosSetupAction, signal?: AbortSignal): Promise<IosSetupState> {
   signal?.throwIfAborted()
-  if (!value || typeof value !== 'object' || !['status','prepare','cancel','logout','reauthorize','login','team','code','sms','devices','resend'].includes(value.action)) throw Error('protocol')
+  if (!value || typeof value !== 'object' || !['status','prepare','release','cancel','logout','reauthorize','login','team','code','sms','devices','resend'].includes(value.action)) throw Error('protocol')
+  if (value.action === 'release' && (typeof value.token !== 'string' || !/^[0-9a-f-]{36}$/.test(value.token))) throw Error('protocol')
   if (value.action === 'login' && (typeof value.email !== 'string' || value.email.length > 254 || typeof value.password !== 'string' || !value.password || value.password.length > 4096)) throw Error('protocol')
   if (value.action === 'team' && (typeof value.teamId !== 'string' || !/^[A-Z0-9]{10}$/.test(value.teamId))) throw Error('protocol')
   if (value.action === 'code' && (typeof value.code !== 'string' || !/^\d{6}$/.test(value.code))) throw Error('protocol')
@@ -76,6 +82,7 @@ export async function iosSetup(udid: string, value: IosSetupAction, signal?: Abo
       const teams=m.status(udid).teams || []
       if (teams.length===1) await m.selectTeam(udid,teams[0].id,signal)
     } else if (value.action === 'prepare') await m.prepare(udid,true,signal)
+    else if (value.action === 'release') await m.prepare(udid,true,signal,value.token)
     else if (value.action === 'team') await m.selectTeam(udid,value.teamId,signal)
     else if (value.action === 'logout') await m.logout(udid,signal)
     else if (value.action === 'reauthorize') m.reauthorize(udid)
@@ -95,7 +102,14 @@ export async function iosSetup(udid: string, value: IosSetupAction, signal?: Abo
 export async function prepareManagedIos(udid: string, signal?: AbortSignal) {
   signal?.throwIfAborted()
   const m = await waitForSetup(getManager(), signal); signal?.throwIfAborted()
-  if (m.managed(udid) || m.preparing(udid)) await m.prepare(udid,false,signal)
+  if (m.managed(udid) || m.preparing(udid)) {
+    await m.prepare(udid,false,signal)
+    if (m.status(udid).phase === 'occupied') throw new WdaSessionBusy()
+  }
+}
+export async function inspectContendedIos(udid: string, signal: AbortSignal) {
+  const m = await waitForSetup(getManager(), signal)
+  await m.inspectContendedRunner(udid, signal)
 }
 export async function recoverManagedIos(udid: string, signal: AbortSignal) {
   const m = await waitForSetup(getManager(), signal)

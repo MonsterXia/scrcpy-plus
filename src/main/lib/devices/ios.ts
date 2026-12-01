@@ -5,7 +5,7 @@ import { WdaClient, pngSize } from './ios-wda'
 import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
 import { parseIosLayout } from './ios-layout'
 import { IosVideo } from './ios-video'
-import { ownershipRunner, WdaAllocation } from './ios-ownership'
+import { ownershipRunner, WdaAllocation, WdaSessionBusy } from './ios-ownership'
 
 export interface IosGeometry { width: number; height: number; rotation: number }
 interface Gesture { geometry: IosGeometry; points: Array<{ x: number; y: number; at: number }> }
@@ -63,13 +63,14 @@ export class IosMirror {
     const status = await this.client.request('GET', '/status', undefined, signal)
     this.check(signal)
     this.runnerId = ownershipRunner(status)
-    if (status.sessionId) throw new Error('WDA already in use; use a dedicated runner')
+    if (status.sessionId) throw new WdaSessionBusy()
     // Do not cancel session creation mid-response: close waits for the bounded
     // result so it can delete exactly the session it created.
     this.allocation.begin(this.runnerId)
     const result = await this.client.request('POST', '/session', { scrcpyPlusRunnerId: this.runnerId, capabilities: { alwaysMatch: {} } })
     if (result.value?.scrcpyPlusSessionBusy || result.value?.scrcpyPlusRunnerChanged) {
       this.allocation.settled()
+      if (result.value.scrcpyPlusSessionBusy) throw new WdaSessionBusy('WDA ownership changed; session already in use')
       throw new Error('WDA ownership changed; retry with a dedicated runner')
     }
     const id = result.value?.sessionId

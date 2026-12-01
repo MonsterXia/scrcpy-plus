@@ -4,6 +4,7 @@ function fixture(run, data) {
  return load('src/main/lib/ios-provisioning/index.ts',{
   electron:{app:{getPath:()=>'/synthetic',getAppPath:()=>'/synthetic',isPackaged:false}},
   'node:fs/promises':{readFile:async()=>{if(data)return JSON.stringify(data);throw Error('ENOENT')}},
+  '../devices/ios-wda':{WdaClient:class {}},
   './helper':{IosHelper:class {async run(_kind,request,_event,signal){return run(request,signal)}}},
  })
 }

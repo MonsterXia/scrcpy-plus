@@ -1,4 +1,4 @@
-export const setupErrors = new Set(['invalid-credentials','runner-mismatch','status-unknown','protocol','auth-required','team-unavailable','no-team','device-unavailable','certificate-limit','keychain-unavailable','signing-failed','busy','not-installed','developer-mode','start-timeout','developer-trust','launch-failed','device-locked','trust-computer','timeout','device-error','profile-invalid','helper-unavailable','cancelled'])
+export const setupErrors = new Set(['release-unavailable','release-failed','session-changed','invalid-credentials','runner-mismatch','status-unknown','protocol','auth-required','team-unavailable','no-team','device-unavailable','certificate-limit','keychain-unavailable','signing-failed','busy','not-installed','developer-mode','start-timeout','developer-trust','launch-failed','device-locked','trust-computer','timeout','device-error','profile-invalid','helper-unavailable','cancelled'])
 export class HelperProtocol {
   private buffer = ''
   private terminal = false

@@ -83,6 +83,7 @@ test('cancelling a queued login preserves the managed-device inspection that own
         : { devices: { [phone.connectionId]: binding } }),
       mkdir: async () => {}, writeFile: async () => {}, rename: async () => {},
     },
+    '../devices/ios-wda': { WdaClient: class {} },
     './helper': { IosHelper: class {
       async run(_kind, request) {
         operations.push(request.op)
@@ -641,5 +642,46 @@ test('failed headless cleanup keeps the reservation and allows the mirror window
   await f.nativeMirrors.start(phone)
   assert.equal(f.windows.length, 1)
   assert.equal(f.nativeMirrors.list()[0].state, 'running')
+  await f.nativeMirrors.dispose()
+})
+
+test('discoveries leave a busy iPhone waiting for user confirmation after a disconnect', async () => {
+  const phone = usbIphone('01234567')
+  let checks = 0, occupied = false
+  const f = fixture({ prepareManagedIos: async () => {
+    checks++
+    if (occupied) throw Object.assign(Error('occupied'), { code:'IOS_WDA_SESSION_BUSY' })
+  } })
+  await f.nativeMirrors.start(phone)
+  await f.invoke('nativeMirrorOpen', f.windows[0])
+  await f.nativeMirrors.reconcileIos([])
+  occupied = true
+  await f.nativeMirrors.reconcileIos([phone])
+  assert.equal(f.nativeMirrors.list()[0].connectionIssue, 'ios-wda-busy')
+  for (let i = 0; i < 3; i++) await f.nativeMirrors.reconcileIos([phone])
+  assert.equal(checks, 2)
+  occupied = false
+  await f.invoke('nativeMirrorOpen', f.windows[0])
+  assert.equal(f.nativeMirrors.list()[0].state, 'running')
+  await f.nativeMirrors.dispose()
+})
+
+test('a busy allocation after successful preparation refreshes the setup dialog before reporting failure', async () => {
+  const phone = usbIphone('01234567')
+  let state
+  const f = fixture({
+    prepareManagedIos: async () => { state = {phase:'ready'} },
+    inspectContendedIos: async (udid, signal) => {
+      assert.equal(udid, phone.connectionId)
+      signal.throwIfAborted()
+      state = {phase:'occupied', releaseToken:'observed'}
+    },
+    iosSetup: async () => state,
+  })
+  f.Android.prototype.start = async () => { throw Object.assign(Error('allocation busy'), {code:'IOS_WDA_SESSION_BUSY'}) }
+  await f.nativeMirrors.start(phone)
+  await assert.rejects(f.invoke('nativeMirrorOpen', f.windows[0]))
+  assert.equal(f.nativeMirrors.list()[0].connectionIssue, 'ios-wda-busy')
+  assert.equal((await f.invoke('iosSetup', f.windows[0], {action:'status'})).releaseToken, 'observed')
   await f.nativeMirrors.dispose()
 })
