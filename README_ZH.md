@@ -155,7 +155,7 @@ npm start
 
 ### 修改本地依赖
 
-HDC 和 Luna 从本地源码编译。HDC 客户端沿用部分上游命令，客户端入口、设备发现、主机通道、目标 shell、端口映射与原生文件及应用包命令已接入 [Scrcpy Plus 实现](docs/maintenance/hdckit-migration.md)。Licia 从独立 TypeScript 模块和保留的内嵌依赖与类型定义的 JavaScript 模块生成现有包入口。应用仍使用 `hdckit`、`licia/trim`、`luna-setting` 等导入，通过 `file:` 依赖解析到本仓源码。
+HDC 和 Luna 从本地源码编译。HDC 客户端沿用部分上游命令，客户端入口、设备发现、主机通道、目标 shell、端口映射、原生文件及应用包命令和连续 HiLog 已接入 [Scrcpy Plus 实现](docs/maintenance/hdckit-migration.md)。Licia 从独立 TypeScript 模块和保留的内嵌依赖与类型定义的 JavaScript 模块生成现有包入口。应用仍使用 `hdckit`、`licia/trim`、`luna-setting` 等导入，通过 `file:` 依赖解析到本仓源码。
 
 ```sh
 npm run build:vendor

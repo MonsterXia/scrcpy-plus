@@ -34,6 +34,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus hdckit target readiness and shell (transport, shell and getParameters in hdc/Target, command/ShellCommand and command/GetParametersCommand)\n' +
     'Scrcpy Plus hdckit port mappings (hdc/portMapping, util, command/{forward,reverse} and six Target port methods)\n' +
     'Scrcpy Plus hdckit native command client (hdc/ExecCommand, command/{file,install} and Target file and package methods)\n' +
+    'Scrcpy Plus hdckit streaming log reader (hdc/Hilog, command/HilogCommand and Target.openHilog)\n' +
     'Scrcpy Plus HarmonyOS interactive HiLog sessions (src/main/lib/hdc/hilogSessions.ts)\n' +
     'Scrcpy Plus desktop application menu (src/main/lib/menu.ts)\n' +
     'Scrcpy Plus workspace panel preferences (src/renderer/main/store/application.ts, src/renderer/main/store/layout.ts, src/renderer/main/store/process.ts, src/renderer/main/store/panelPreferences.ts)\n' +
