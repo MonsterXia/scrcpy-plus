@@ -38,7 +38,7 @@ test('uitest resolves a control response following a JPEG in the same chunk', as
     packet(requestId, JSON.stringify({ result: { width: 1080, height: 2400 } })),
     packet(1001, 'next-jpeg'),
   ]))
-  assert.equal(connection.resolves.size, 0, 'control reply must not be lost')
+  assert.equal(connection.pending.size, 0, 'control reply must not be lost')
   assert.deepEqual((await response).result, { width: 1080, height: 2400 })
   assert.deepEqual(frames, [[1001, 'jpeg'], [1001, 'next-jpeg']])
 })
@@ -48,4 +48,26 @@ test('uitest handles bytewise fragmentation and separate complete messages', () 
   for (const byte of packet(1, 'fragmented')) connection.onData(Buffer.from([byte]))
   connection.onData(packet(2, 'complete'))
   assert.deepEqual(frames, [[1, 'fragmented'], [2, 'complete']])
+})
+
+test('out-of-order control replies retain exceptions, binary bodies and the originating IDs', async () => {
+  const { connection, frames } = fixture()
+  const ids = []
+  connection.socket = { write(bytes) { ids.push(bytes.readUInt32BE(Buffer.byteLength('_uitestkit_rpc_message_head_'))) } }
+  const first = connection.sendMessage({ method: 'one' })
+  const second = assert.rejects(connection.sendMessage({ method: 'two' }), { message: 'unavailable' })
+  connection.onData(Buffer.concat([packet(ids[1], '{"exception":{"message":"unavailable"}}'), packet(ids[0], Buffer.from([0xff, 0x01]))]))
+  await second
+  assert.deepEqual(await first, { sessionId: ids[0], result: Buffer.from([0xff, 0x01]) })
+  assert.deepEqual(frames, [])
+})
+
+test('invalid request deadlines cannot write a control packet', async () => {
+  const { connection } = fixture()
+  let writes = 0
+  connection.socket = { write() { writes++ } }
+  for (const timeout of [0, -1, NaN, Infinity, 2147483648]) {
+    await assert.rejects(connection.sendMessage({ method: 'one' }, timeout), /Invalid UITest request timeout/)
+  }
+  assert.equal(writes, 0)
 })

@@ -31,8 +31,8 @@
 | 已合入 #179，目标与 shell | `hdc/Target` 的 `client/connectKey/transport/shell/getParameters`、`hdc/command/{ShellCommand,GetParametersCommand}`。首次就绪探测发送 `shell echo ready\n`，同一 Target 合并在途探测，遇 E000004 轮询，就绪后命令各建目标连接。交互终端直接消费 socket，普通 shell 返回连接，库的参数接口解析 `key = value`。应用的 `finiteShell.ts` 实现独立的端点、限时和取消，`parameters.ts` 会拒绝设备错误文本。并发测两台设备、断连恢复及无应答期限。 |
 | 已合入 #182，端口命令 | `hdc/command/{forward,reverse}`、`hdc/util.readPorts` 和 Client/Target 转发方法。两种列表读 `fport ls`，按方向解释端点，再按键过滤，形状为 `{target,local,remote}`。建立为 `forward(local,remote)/reverse(remote,local)`；两种移除均发 `fport rm`。创建检查含 `OK`，移除检查含 `success`，失败传回应答。保留 `IForward` 深路径。桌面应用层先前的 MIT 端口适配仍依赖此层，自动化适配另走 host。 |
 | 已合入 #183，文件与安装 | `hdc/ExecCommand`、`hdc/command/{file,install}`、Target 的 `sendFile/recvFile/install/uninstall`。execa 传 argv，使用所选 bin、`-s host:port` 和 `-t key`；文件本地路径绝对化，输出须含 `finish`。安装含 `-r` 并校验成功文本，大写 HAP 先暂存小写副本，两种结局均清理。覆盖 `ef00a63` 的覆盖安装和 `247b793` 的端点选择，另测拒绝和并发暂存。 |
-| 第七批候选，连续 HiLog | `hdc/Hilog`、`hdc/command/HilogCommand` 和 `Target.openHilog({clear})`。可先清日志，命令返回 reader；流按记录起始切分，跨帧缓存尾记录，发 `entry`（date、pid、tid、level、type、domain、tag、message），`end` 关闭连接。桌面另做 PID 补全、暂停与退订，CLI 有限日志使用独立进程。覆盖 EOF、取消在途读取及监听释放。 |
-| UITest 主机控制与设备代理 | `hdc/UiDriver`、`Target.createUiDriver(sdkPath?,sdkVersion?)`。保留 `start/stop/startCaptureScreen/stopCaptureScreen/captureLayout/getDisplaySize/touchDown/touchMove/touchUp/inputText`、`message` 事件以及 CaptureUiDriver 的受保护扩展点。先拆 RPC 请求 ID、分帧、并发、关闭与截止（连接 3 s，请求默认 10 s，停止捕获回复 3 s），再拆 SDK 协议族判断、已有 daemon 保护与转发所有权。保留 `f86fb09`、`bb08b3f`、`7349df1`、`6e67148`、`0417d5d` 的捕获/重连/SDK 修复，不重放结果未知的输入。沿用 uitest-stream/connection、native-video、capture-sessions 回归，最后真机验 JPEG/H.264、输入与拔插。 |
+| 已合入 #184，连续 HiLog | `hdc/Hilog`、`hdc/command/HilogCommand` 和 `Target.openHilog({clear})`。可先清日志，命令返回 reader；流按记录起始切分，跨帧缓存尾记录，发 `entry`（date、pid、tid、level、type、domain、tag、message），`end` 关闭连接。桌面另做 PID 补全、暂停与退订，CLI 有限日志使用独立进程。覆盖 EOF、取消在途读取及监听释放。 |
+| 第八批候选为主机 RPC；待办为 UiDriver 控制和设备代理生命周期 | `hdc/UiDriver`、`Target.createUiDriver(sdkPath?,sdkVersion?)`。保留 `start/stop/startCaptureScreen/stopCaptureScreen/captureLayout/getDisplaySize/touchDown/touchMove/touchUp/inputText`、`message` 事件以及 CaptureUiDriver 的受保护扩展点。先拆 RPC 请求 ID、分帧、并发、关闭与截止（连接 3 s，请求默认 10 s，停止捕获回复 3 s），再拆 SDK 协议族判断、已有 daemon 保护与转发所有权。保留 `f86fb09`、`bb08b3f`、`7349df1`、`6e67148`、`0417d5d` 的捕获/重连/SDK 修复，不重放结果未知的输入。沿用 uitest-stream/connection、native-video、capture-sessions 回归，最后真机验 JPEG/H.264、输入与拔插。 |
 
 ## Licia 对接契约
 
@@ -132,4 +132,14 @@ Windows x64 基线两项契约通过；旧包与候选的 42 种级别/类型组
 
 ```sh
 node --test --test-concurrency=1 --test-reporter=spec test/hdckit-hilog.test.cjs test/hilog-lifecycle.test.cjs test/hdckit-target-shell.test.cjs test/hdckit-channel.test.cjs test/debug-workspaces.test.cjs
+```
+
+## 2026-12-02 UITest 主机 RPC
+
+持续 HiLog [#184](https://github.com/MonsterXia/scrcpy-plus/pull/184) 合入 `831f981e`。本批按已有 RPC 应答、图像帧样例、连接回归与 UiDriver 调用提取并独立实现主机控制通道。UiTestConnection.ts 将请求 ID、定时器、结果和错误关联在一张表内；uiTestFrames.ts 按前导标记、两个 32 位大端字段、载荷和尾标记处理包。跨 TCP 块暂存实际输入，完整载荷就绪后才组合。二进制回复与未知 ID 的异步图像均保留原字节。显式关闭、远端关闭或单个请求超时会终止连接并清理全部请求。传输错误只标记调用名，用户输入不写入诊断。UiDriver 继续控制启动、重连与设备资源，本批保留其其余来源。
+
+用未替换版本跑分帧/应答六项契约通过。基线与候选对空载荷、72,000 字节的模拟图像、文本及 UTF-8 数据按六种块长投递，24 个输出逐字节相同。实机 JPEG 对照脚本现通过实际构建的客户端解析候选，历史比较使用此仓可解析的首次源码导入 `3d0720b`；已用模拟输入验证两端可加载。Windows x64 以下六套共 108 项，107 通过，1 项 POSIX 设备 shell 测试按平台跳过。验证包含本机 TCP、同时在途控制请求、超时、JPEG/控制交错、原生视频流及停止后恢复。新旧构建输入、两份新增源码的严格类型检查及现有声明消费者均已核对。本地主进程 SHA-256 为 `07b67211f15fee255938ed5af648d4b171b2fa8b73e547858b9b5c908bd4a4eb`。回退本批并重建可恢复原单文件传输。真机流、设备代理再分发与安装版待验。
+
+```sh
+node --test --test-concurrency=1 --test-reporter=spec test/uitest-stream.test.cjs test/uitest-connection.test.cjs test/capture-sessions.test.cjs test/native-video-stream.test.cjs test/native-video-protocol.test.cjs test/probe-forward.test.cjs
 ```
