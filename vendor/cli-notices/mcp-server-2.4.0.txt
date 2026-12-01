@@ -337,8 +337,15 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 Additional sources identified in ajv-formats/dist/formats.js:
 - URI: Jeff Roberson, Regular Expression URI Validation (2009, updated 2012).
   https://jmrware.com/articles/2009/uri_regexp/URI_regex.html
-- IPv4: Jan Goyvaerts and Steven Levithan, Regular Expressions Cookbook
-  (O'Reilly, 2009), chapter 7, recipe 16.
+- IPv4: ajv-formats credits recipe 7.16, "Matching IPv4 Addresses", for
+  its optimized expression. Regular Expressions Cookbook, first edition,
+  O'Reilly Media, print ISBN 978-0-596-52068-7. Copyright 2009 Jan
+  Goyvaerts and Steven Levithan.
+  https://www.oreilly.com/library/view/regular-expressions-cookbook/9780596802837/ch07s16.html
+  The authors permit using examples in programs and documentation.
+  Reproducing a significant portion of the book's code requires separate
+  permission. See "Using Code Examples":
+  https://www.oreilly.com/library/view/regular-expressions-cookbook/9780596802837/pr02s06.html
 - Fast email: the HTML email input specification and the discussion linked
   by ajv-formats. https://www.w3.org/TR/html5/forms.html#valid-e-mail-address
   https://stackoverflow.com/a/8829363

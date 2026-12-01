@@ -4,7 +4,7 @@ const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-test('built CLI package runs outside repository with no application or native dependencies', t => {
+test('built CLI package runs outside repository with no application or native dependencies', async t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'plus-cli-package-')); t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
   const audit = path.join(directory, 'audit')
   execFileSync(process.execPath, ['script/build-cli.mjs', '--out', directory, '--metafile-dir', audit], { stdio: 'pipe' })
@@ -33,6 +33,24 @@ test('built CLI package runs outside repository with no application or native de
   const result = execFileSync(process.execPath, [path.join(directory, pkg.bin['scrcpy-plus']), 'schema', '--json'], { cwd: os.tmpdir(), encoding: 'utf8' })
   assert.equal(JSON.parse(result).data.apiVersion, 1)
   assert.ok(fs.readFileSync(path.join(directory, 'LICENSE'), 'utf8').length > 100)
+
+  const load = require('./helpers/load-automation.cjs')
+  const { checkServiceStatus } = await import('../script/lib/automation-package-check.mjs')
+  const profilePath = path.join(directory, 'service-profile')
+  const instanceId = 'package-interop'
+  const version = require('../package.json').version
+  const service = load('src/main/automation/service.ts').createAutomationService({
+    instanceId, version, discover: () => { throw Error('service.status requested device discovery') },
+  })
+  const server = await load('src/main/automation/server.ts').startAutomationServer({
+    profilePath, instanceId, dispatch: service.dispatch,
+  })
+  try {
+    const expected = { instanceId, version, apiVersion: 1, pid: process.pid }
+    const previous = process.env.SCRCPY_PLUS_TEST_CLIENT_PACKAGE
+    if (previous) assert.deepEqual(await checkServiceStatus(path.resolve(previous), profilePath), expected)
+    assert.deepEqual(await checkServiceStatus(directory, profilePath), expected)
+  } finally { await server.close() }
 })
 
 test('release package validation rejects missing tools, duplicate tools and invalid bin metadata', async () => {
