@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import Mocha from 'mocha'
-import { buildLicia, moduleMetadata, sourceComment } from './lib/licia-build.mjs'
+import { buildLicia, liciaSourceFiles, moduleMetadata, sourceComment } from './lib/licia-build.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const packageDir = path.join(root, 'vendor/packages/licia')
@@ -23,7 +23,7 @@ const exclusions = {
 }
 const fallback = process.argv.includes('--fallback')
 const requested = process.argv.slice(2).filter(arg => arg !== '--fallback')
-const helper = fs.readFileSync(path.join(packageDir, 'upstream/test.helper.tpl'), 'utf8')
+const tableAssertions = fileURLToPath(new URL('./lib/licia-test-cases.cjs', import.meta.url))
 let selected = 0
 try {
   fs.mkdirSync(outputDir, { recursive: true })
@@ -35,8 +35,7 @@ try {
     // Exercise original fallback branches without changing production outputs.
     buildLicia(runtimeDir, { testMode: true })
   }
-  for (const file of fs.readdirSync(path.join(packageDir, 'src')).sort()) {
-    if (!file.endsWith('.js')) continue
+  for (const file of liciaSourceFiles(path.join(packageDir, 'src'))) {
     const name = file.slice(0, -3)
     if (requested.length && !requested.includes(name)) continue
     const metadata = moduleMetadata(fs.readFileSync(path.join(packageDir, 'src', file), 'utf8'))
@@ -47,7 +46,7 @@ try {
       continue
     }
     selected++
-    const originalTest = fs.readFileSync(path.join(packageDir, 'test', file), 'utf8')
+    const originalTest = fs.readFileSync(path.join(packageDir, 'test', name + '.js'), 'utf8')
     const excluded = exclusions[name]
     if (sourceComment(originalTest, 'scripts') && !excluded) {
       throw new Error(`Review external fixture setup before enabling ${name}`)
@@ -60,7 +59,7 @@ const expect = require('chai').expect;
 const util = new Proxy({}, {get: (_, name) => require(${JSON.stringify(runtimeDir + path.sep)} + name + '.js')});
 describe(${JSON.stringify(name)}, function() {
   const ${name} = util[${JSON.stringify(name)}];
-  ${helper.replaceAll('<%=modName%>', name)}
+  const { test, tests } = require(${JSON.stringify(tableAssertions)})(${name}, expect);
   {
 ${body.split('\n').map(line => '    ' + line).join('\n')}
   }
