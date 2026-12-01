@@ -45,7 +45,10 @@ const main = {
     return 0
   },
   getCpuAndMem:async()=>({cpu:1.2,memory:1024*128}),getProcessData:async()=>[{name:process.env.UI_LONG_PROCESS ? 'Very long sample process title '.repeat(100) : 'Main process (sample)',pid:100,memory:128000,cpu:1.2,type:'Browser',webContentsId:0}],
-  showOpenDialog:async()=>({canceled:true,filePaths:[]}),isCustomTitlebar:async()=>false,
+  showOpenDialog:async()=>process.env.UI_INSTALL_PATH
+    ? {canceled:false,filePaths:[process.env.UI_INSTALL_PATH]}
+    : {canceled:true,filePaths:[]},
+  installBundle:async()=>{},isCustomTitlebar:async()=>false,
   showContextMenu:async()=>{},openExternal:async()=>{},openWindow:async()=>{},openDevtools:async()=>{},debugMainProcess:async()=>{},killProcess:async()=>{},
   showScreencast:async()=>{throw new Error('Visual fixture only')},openHdcCli:async()=>{throw new Error('Visual fixture only')},relaunch:async()=>{},
 }
