@@ -4,6 +4,9 @@ import Tracker from 'hdckit/dist/hdc/Tracker'
 import { readTargets } from 'hdckit/dist/hdc/util'
 import { ListTargetsCommand, TrackTargetsCommand } from 'hdckit/dist/hdc/command/targets'
 import { getTargetParameters } from '../../src/main/lib/hdc/parameters'
+import Connection from 'hdckit/dist/hdc/Connection'
+import Command from 'hdckit/dist/hdc/Command'
+import ChannelHandShake from 'hdckit/dist/hdc/ChannelHandShake'
 
 // Type-check against the generated declarations after build:vendor.
 declare const list: ListTargetsCommand, watch: TrackTargetsCommand
@@ -18,3 +21,9 @@ trackers[0].then(tracker => {
   tracker.on('remove', (key: string) => key)
   tracker.end()
 })
+
+declare const channel: Connection, command: Command<string>
+const connected: Promise<Connection> = channel.connect('usb')
+const bytes: Promise<Buffer>[] = [channel.readBytes(12), channel.readValue(), channel.readAll()]
+const sent: Promise<void> = command.send('list targets')
+const greeting: Buffer = new ChannelHandShake().serialize()
