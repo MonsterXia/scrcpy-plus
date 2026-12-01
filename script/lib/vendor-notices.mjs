@@ -10,6 +10,8 @@ export async function vendorNotices(root) {
     'Scrcpy Plus Licia-compatible platform modules (detectOs, isBrowser, isMac, isNode, isWindows, objToStr)\n' +
     'Scrcpy Plus shared dialogs (src/share/renderer/dialog/)\n' +
     'Scrcpy Plus notification implementation and stylesheet (vendor/packages/luna-notification/src/notification/)\n' +
+    'Scrcpy Plus application icon list, React adapter and stylesheet (vendor/packages/luna-icon-list/src/icon-list/)\n' +
+    'Scrcpy Plus drag selection, widget events and stylesheet (vendor/packages/luna-drag-selector/src/drag-selector/)\n' +
     'Scrcpy Plus native context menu IPC handler (src/share/main/lib/contextMenu.ts)\n' +
     'Scrcpy Plus mirror toolbar button (src/share/renderer/components/ToolbarIcon.tsx)\n' +
     'Scrcpy Plus auxiliary tool window frame (src/share/renderer/tool-window/ToolWindow.tsx and ToolWindow.module.scss)\n' +
