@@ -49,6 +49,8 @@ Get-FileHash -Algorithm SHA256 "$a/recheck-files.tsv"
 
 ## 模拟输入与实际解码
 
+手动运行 `CI` 并启用 `verify_dev5_upgrade` 时，macOS 作业从本次源码编译 WDA，Windows 作业使用该 IPA 构建助手和安装包，同目录安装 dev.5 再升级到候选 EXE。在已安装目录运行同一份 PE/PYZ 审核，结果列在 Windows 安装烟测日志里。该步骤可复查后续合入的助手或打包改动。[安装验收脚本](../../script/check-windows-install.ps1)
+
 - 解包后的 `app.asar`（SHA-256 `bf7446f79a67771f06e473010907b4cf31aea2cf2eab13ffc06e74191673bd3a`）在同版 Windows Electron 45.0.0 中打开生产投屏页。探针使用与候选同哈希的 `ffmpeg.dll` 和模拟设备 IPC。取样点 (16,16) 的实际 RGBA 依次为 PNG 的 `[21,190,84,255]`、Annex B H.264 的 `[221,37,36,255]` 和切回 PNG 的 `[21,190,84,255]`，回退帧报告 180°。从上述解包目录重跑 `node script/check-windows-ios-renderer.cjs "$a/recheck"`。
 - 仓库渲染器验收入口已补 SVG 资源加载。运行 `node script/check-ios-ui.mjs "$a/ui"`，中英双语、H.264 实际绘制、PNG 回退和旋转元数据通过，`ui/ui.json` 的 errors 为空。
 - 解包后的助手在 PATH 仅含 Windows System32 时启动。用空设备列表的本机 usbmux 模拟端点运行 `& $py script/check-windows-ios-frozen.py "$a/recheck"`。默认 inspect 和 workspace apps 各发送一次 ListDevices，分别得到预期的 `device-unavailable` 和 `disconnected`。此探针需要 127.0.0.1:27015 空闲。
