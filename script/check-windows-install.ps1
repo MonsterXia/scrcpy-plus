@@ -35,7 +35,7 @@ if ((Get-Item -LiteralPath $executable).VersionInfo.CompanyName -ne $pkg.author)
 }
 
 try {
-  node script/check-android-usb-package.mjs (Join-Path $installDir 'resources') win32-x64
+  node script/check-android-usb-package.mjs (Join-Path $installDir 'resources') win32-x64 $installer
   if ($LASTEXITCODE -ne 0) { throw 'Installed Android USB package check failed' }
   if ($env:SCRCPY_PLUS_FONT_EVIDENCE) {
     foreach ($scale in @('1', '1.25', '1.5')) {

@@ -31,7 +31,9 @@ Windows 组件 EXE 的 SHA-256 为 `665d8e355a3cfe3aa3d5e1abfc76652855db8dd2fabf
 
 **本地组件构建输入。** Windows 使用 Node 22.21.1、Electron 45.0.0、electron-builder 26.15.3。完整 `npm run build` 停在 iOS 步骤，缺少本基线 macOS 构建的 unsigned WDA IPA。本批从当前源码分别构建 main、preload、renderer 和 notices，在 `dist` 安装生产依赖，使用正常 `npm run pack -- --no-publish` 生成 NSIS。Android 设备端 server、HDC、UITest、native-video 和 iOS 助手复用了已校验的 dev.5 Windows 原生资源。此 EXE 供本组件验证。
 
-副本的 `release/usb-audit/` 保留原附件、`windows-component/`、从新 EXE 再解出的 `verified/resources/`、`stage.mjs`、逐文件 `inventories.json` 及测试日志。可在副本根目录复跑以下命令。六个负例每次只在 ASAR 或磁盘一处放回一个示例，均按预期报出该名字。
+在干净检出上，可按[CI 工作流](../../.github/workflows/ci.yml)的 windows-package 或 macos-package-arm64 任务准备工具链、原生资源与 unsigned WDA，执行 `npm run build` 和对应平台的非发布封装。在 NSIS 安装目录的 `resources` 或从 DMG 复制出的 `.app/Contents/Resources` 执行 `node script/check-android-usb-package.mjs <resources> <win32-x64 或 darwin-arm64> <安装器路径>`。安装验收日志给出该次安装器及已安装 ASAR 的 SHA-256。
+
+本地取证副本的 `release/usb-audit/` 另保留了原附件、`windows-component/`、从新 EXE 再解出的 `verified/resources/`、`stage.mjs`、逐文件 `inventories.json` 及测试日志。以下命令依赖该副本中的本地材料。六个负例每次只在 ASAR 或磁盘一处放回一个示例，均按预期报出该名字。
 
 ```powershell
 node script/check-android-usb-package.mjs release/usb-audit/verified/resources win32-x64
