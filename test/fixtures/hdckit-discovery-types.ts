@@ -12,6 +12,9 @@ import ChannelHandShake from 'hdckit/dist/hdc/ChannelHandShake'
 import ShellCommand from 'hdckit/dist/hdc/command/ShellCommand'
 import GetParametersCommand from 'hdckit/dist/hdc/command/GetParametersCommand'
 import Target from 'hdckit/dist/hdc/Target'
+import ExecCommand from 'hdckit/dist/hdc/ExecCommand'
+import { FileSendCommand } from 'hdckit/dist/hdc/command/file'
+import { InstallCommand } from 'hdckit/dist/hdc/command/install'
 
 // Type-check against the generated declarations after build:vendor.
 declare const list: ListTargetsCommand, watch: TrackTargetsCommand
@@ -34,6 +37,13 @@ trackers[0].then(tracker => {
 
 declare const channel: Connection, command: Command<string>
 const rawShell: Promise<Connection> = new ShellCommand(channel).execute('echo sample')
+class MockExec extends ExecCommand<void> {
+  async run(args: string[]) { return { stdout: args.join(' ') } }
+  async execute() {}
+}
+const nativeWrites: Promise<void>[] = [
+  new FileSendCommand('A').execute('a', 'b'), new InstallCommand('A').execute('local.hap'),
+]
 const typedShellCommand: IsAny<Awaited<ReturnType<ShellCommand['execute']>>> = false
 const typedTargetShell: IsAny<Awaited<ReturnType<typeof target.shell>>> = false
 const targetMappings: Promise<IForward[]>[] = [target.listForwards(), target.listReverses()]
