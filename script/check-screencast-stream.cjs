@@ -4,13 +4,13 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { Hdc, UiDriver } = require('hdckit')
-const { loadConnection, sourcePath } = require('../test/helpers/uitest-stream.cjs')
+const { loadConnection } = require('../test/helpers/uitest-stream.cjs')
 const { releaseProbeForward } = require('./lib/probe-forward.cjs')
 
 const root = path.resolve(__dirname, '..')
-const baseline = '1f0de37'
+// Initial vendored parser in this repository's history.
+const baseline = '3d0720b65ff2c9cfe3f507f88f0e0be1a0f021b2'
 const previous = execFileSync('git', ['show', `${baseline}:vendor/packages/hdckit/src/hdc/UiDriver.ts`], { cwd: root, encoding: 'utf8' })
-const current = fs.readFileSync(sourcePath, 'utf8')
 const report = {
   scope: 'Live JPEG transport; identical TCP chunks fed to old and current parsers; no screen contents saved',
   baseline,
@@ -23,7 +23,7 @@ const report = {
   deliveredFrames: 0,
 }
 const oldParser = new (loadConnection(previous))()
-const newParser = new (loadConnection(current))()
+const newParser = new (loadConnection())()
 const jpeg = (bytes) => bytes[0] === 0xff && bytes[1] === 0xd8
 oldParser.setOnMessage((_id, bytes) => { if (jpeg(bytes)) report.baselineFrames++ })
 newParser.setOnMessage((_id, bytes) => { if (jpeg(bytes)) report.fixedFrames++ })
