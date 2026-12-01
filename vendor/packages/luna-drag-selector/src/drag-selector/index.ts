@@ -108,4 +108,4 @@ export default class DragSelector extends Widget<{ theme?: string }> {
 
 // Both published module formats support the constructor as the CommonJS value.
 export { DragSelector as 'module.exports' }
-if (typeof module !== 'undefined' && typeof exports !== 'undefined') module.exports = DragSelector
+if (typeof module !== 'undefined' && typeof exports !== 'undefined') Object.assign(module, { exports: DragSelector })

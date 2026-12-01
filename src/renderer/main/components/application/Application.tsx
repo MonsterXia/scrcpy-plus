@@ -395,15 +395,6 @@ export default observer(function Application() {
         )
           image.src = defaultIcon
       }}
-      onMouseOver={(e) => {
-        // Luna interprets name as HTML but escapes it again for the tooltip.
-        // Restore the literal rendered text before displaying that tooltip.
-        const name = (e.target as HTMLElement).closest('.luna-icon-list-name')
-        if (name) {
-          const text = name.querySelector('.luna-icon-list-name-wrapper')
-          name.setAttribute('title', text?.textContent || '')
-        }
-      }}
       onDragEnter={() => {
         draggingRef.current++
       }}
@@ -448,6 +439,7 @@ export default observer(function Application() {
         />
       ) : (
         <LunaIconList
+          theme={store.theme}
           icons={iconsRef.current}
           size={store.application.itemSize}
           filter={iconFilter}

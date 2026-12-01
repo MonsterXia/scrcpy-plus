@@ -1,342 +1,313 @@
-import Component, { IComponentOptions } from '../share/Component'
-import { exportCjs } from '../share/util'
-import throttle from 'licia/throttle'
-import h from 'licia/h'
-import $ from 'licia/$'
-import types from 'licia/types'
-import isFn from 'licia/isFn'
-import isRegExp from 'licia/isRegExp'
-import trim from 'licia/trim'
-import isStr from 'licia/isStr'
-import contain from 'licia/contain'
-import isNull from 'licia/isNull'
-import each from 'licia/each'
-import lowerCase from 'licia/lowerCase'
-import ResizeSensor from 'licia/ResizeSensor'
-import escape from 'licia/escape'
-import LunaDragSelector from 'luna-drag-selector'
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Scrcpy Plus contributors
+import DragSelector, { Widget } from 'luna-drag-selector'
 
-/** IOptions */
-export interface IOptions extends IComponentOptions {
-  /** Icon size. */
-  size?: number
-  /** Icon filter. */
-  filter?: string | RegExp | types.AnyFn
-  /** Whether icon is selectable.  */
-  selectable?: boolean
-  /** Allow multiple selections. */
-  multiSelections?: boolean
-}
-
-/** IIcon */
 export interface IIcon {
   src: string
   name: string
-  style?: types.PlainObj<any>
+  style?: Record<string, string | number>
 }
 
-const GAP = 20
-const MIN_APPEND_INTERVAL = 100
-
-/**
- * Show list of icons and their names.
- *
- * @example
- * const iconList = new LunaIconList(container)
- * iconList.setIcons([
- *   {
- *     src: '/logo.png',
- *     name: 'Luna',
- *   },
- * ])
- */
-export default class IconList extends Component<IOptions> {
-  private resizeSensor: ResizeSensor
-  private icons: Icon[] = []
-  private displayIcons: Icon[] = []
-  private frag: DocumentFragment = document.createDocumentFragment()
-  private appendTimer: NodeJS.Timeout | null = null
-  private onResize: () => void
-  private $iconContainer: $.$
-  private iconContainer: HTMLElement
-  private selectedIcon: Icon | null = null
-  private dragSelector: LunaDragSelector | null = null
-  constructor(container: HTMLElement, options: IOptions = {}) {
-    super(container, { compName: 'icon-list' }, options)
-
-    this.resizeSensor = new ResizeSensor(container)
-    this.onResize = throttle(() => {
-      this.updateColumnCount()
-    }, 16)
-
-    this.initOptions(options, {
-      size: 48,
-      selectable: true,
-      multiSelections: false,
-    })
-
-    this.initTpl()
-    this.$iconContainer = this.find('.icon-container')
-    this.iconContainer = this.$iconContainer.get(0) as HTMLElement
-
-    if (this.options.selectable && this.options.multiSelections) {
-      this.dragSelector = new LunaDragSelector(this.container)
-      this.addSubComponent(this.dragSelector)
-    }
-
-    this.bindEvent()
-  }
-  destroy() {
-    super.destroy()
-    this.resizeSensor.destroy()
-  }
-  /** Set icons. */
-  setIcons(icons: Array<IIcon>) {
-    this.selectIcon(null)
-    this.icons = []
-    this.displayIcons = []
-
-    each(icons, (data) => {
-      const icon = new Icon(this, data)
-      icon.setSize(this.options.size)
-      this.icons.push(icon)
-      if (this.filterIcon(icon)) {
-        this.displayIcons.push(icon)
-      }
-    })
-
-    this.render()
-  }
-  /** Clear all icons. */
-  clear() {
-    this.$iconContainer.html('')
-    this.icons = []
-    this.displayIcons = []
-    this.selectIcon(null)
-
-    this.updateColumnCount()
-  }
-  /** Append icon. */
-  append(data: IIcon) {
-    const icon = new Icon(this, data)
-    icon.setSize(this.options.size)
-    this.icons.push(icon)
-
-    const isVisible = this.filterIcon(icon)
-    if (isVisible) {
-      this.displayIcons.push(icon)
-    }
-
-    this.frag.appendChild(icon.container)
-    if (!this.appendTimer) {
-      this.appendTimer = setTimeout(this._append, MIN_APPEND_INTERVAL)
-    }
-  }
-  private _append = () => {
-    this.iconContainer.appendChild(this.frag)
-    this.appendTimer = null
-    this.updateColumnCount()
-  }
-  private selectIcon(icon: Icon | null) {
-    if (!this.options.selectable) {
-      return
-    }
-
-    if (this.selectedIcon === icon) {
-      return
-    }
-
-    if (this.selectedIcon) {
-      this.selectedIcon.deselect()
-      this.selectedIcon = null
-      if (isNull(icon)) {
-        this.emit('deselect')
-      }
-    }
-    if (!isNull(icon)) {
-      this.selectedIcon = icon
-      icon.select()
-      this.emit('select', icon)
-    }
-  }
-  private filterIcon(icon: Icon) {
-    let { filter } = this.options
-    if (filter) {
-      if (isFn(filter)) {
-        return (filter as types.AnyFn)(icon)
-      } else if (isRegExp(filter)) {
-        return (filter as RegExp).test(icon.data.name)
-      } else if (isStr(filter)) {
-        filter = trim(filter as string)
-        if (filter) {
-          return contain(lowerCase(icon.data.name), lowerCase(filter))
-        }
-      }
-    }
-
-    return true
-  }
-  private initTpl() {
-    this.$container.html(this.c('<div class="icon-container"></div>'))
-  }
-  private bindEvent() {
-    this.resizeSensor.addListener(this.onResize)
-
-    const self = this
-    const itemClass = this.c('.icon, .name')
-
-    this.$iconContainer
-      .on('click', itemClass, function (this: any, e: any) {
-        e.stopPropagation()
-        const item = this.parentNode
-        const icon = item.icon
-        self.selectIcon(icon)
-        setTimeout(() => {
-          if (item.hasDoubleClick) {
-            return
-          }
-          self.emit('click', e.origEvent, icon)
-        }, 200)
-      })
-      .on('dblclick', itemClass, function (this: any, e: any) {
-        e.stopPropagation()
-        const item = this.parentNode
-        const icon = item.icon
-        item.hasDoubleClick = true
-        self.emit('dblclick', e.origEvent, icon)
-        setTimeout(() => {
-          item.hasDoubleClick = false
-        }, 300)
-      })
-      .on('contextmenu', itemClass, function (this: any, e: any) {
-        e.preventDefault()
-        e.stopPropagation()
-        const icon = this.parentNode.icon
-        self.selectIcon(icon)
-        self.emit('contextmenu', e.origEvent, icon)
-      })
-
-    this.$container.on('click', () => this.selectIcon(null))
-
-    this.on('changeOption', (name) => {
-      switch (name) {
-        case 'size':
-          each(this.icons, (icon) => {
-            icon.setSize(this.options.size)
-          })
-          this.updateColumnCount()
-          break
-        case 'filter':
-          this.displayIcons = []
-          each(this.icons, (icon) => {
-            if (this.filterIcon(icon)) {
-              this.displayIcons.push(icon)
-            }
-          })
-          if (this.selectedIcon && !this.filterIcon(this.selectedIcon)) {
-            this.selectIcon(null)
-          }
-          this.render()
-          break
-      }
-    })
-  }
-  private updateColumnCount = () => {
-    const { $iconContainer, c } = this
-    const containerWidth = $iconContainer.offset().width
-
-    const size = this.options.size + 16
-    const columnCount = Math.floor(containerWidth / (size + GAP))
-
-    if (this.icons.length > columnCount) {
-      const gap = Math.floor(
-        (containerWidth - columnCount * size) / columnCount
-      )
-      $iconContainer.addClass(c('grid'))
-      $iconContainer.css({
-        gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
-        gap: `${GAP}px ${gap}px`,
-        paddingLeft: `${gap / 2}px`,
-        paddingRight: `${gap / 2}px`,
-        paddingBottom: `${GAP}px`,
-      })
-    } else {
-      $iconContainer.rmClass(c('grid'))
-      $iconContainer.css({
-        gap: '0',
-        paddingLeft: `${GAP / 2}px`,
-        paddingRight: `${GAP / 2}px`,
-      })
-    }
-  }
-  private render() {
-    const { displayIcons, $iconContainer, iconContainer, container } = this
-
-    const scrollTop = container.scrollTop
-
-    const frag = document.createDocumentFragment()
-    $iconContainer.html('')
-    each(displayIcons, (icon) => {
-      frag.appendChild(icon.container)
-    })
-    iconContainer.appendChild(frag)
-    this.updateColumnCount()
-
-    container.scrollTop = scrollTop
-  }
+export interface IOptions {
+  theme?: string
+  size?: number
+  selectable?: boolean
+  multiSelections?: boolean
+  filter?: string | RegExp | ((icon: Icon) => boolean)
 }
+
+const prefix = 'luna-icon-list-'
+const defaultSize = 48
 
 export class Icon {
-  container: HTMLElement = h('div')
-  data: IIcon
-  private $container: $.$
-  private iconList: IconList
-  private $icon: $.$
-  constructor(iconList: IconList, data: IIcon) {
-    ;(this.container as any).icon = this
-    this.$container = $(this.container)
-    this.$container.addClass(iconList.c('item'))
+  readonly container: HTMLElement
+  private picture: HTMLElement
+  private image: HTMLImageElement
+  private name: HTMLElement
+  private label: HTMLElement
 
-    this.iconList = iconList
-    this.data = data
-
+  constructor(list: IconList, readonly data: IIcon) {
+    const doc = list.container.ownerDocument
+    this.container = doc.createElement('div')
+    Object.assign(this.container, { className: prefix + 'item', icon: this })
+    this.picture = doc.createElement('div')
+    this.picture.className = prefix + 'icon'
+    this.image = doc.createElement('img')
+    this.image.draggable = false
+    this.image.alt = ''
+    this.picture.append(this.image)
+    this.name = doc.createElement('div')
+    this.name.className = prefix + 'name'
+    this.label = doc.createElement('div')
+    this.label.className = prefix + 'name-wrapper'
+    this.name.append(this.label)
+    this.container.append(this.picture, this.name)
     this.render()
-    this.$icon = this.$container.find(iconList.c('.icon'))
-    this.$icon.find('img').css(data.style || {})
+    this.setSize(Number(list.getOption('size')) || defaultSize)
   }
-  setSize(size: number) {
-    const width = `${size + 16}px`
-    this.$container.css({
-      width,
-    })
-    this.$icon.css({
-      width,
-      height: width,
-    })
-  }
-  select() {
-    this.$container.addClass(this.iconList.c('selected'))
-  }
-  deselect() {
-    this.$container.rmClass(this.iconList.c('selected'))
-  }
+
   render() {
-    const { data, $container } = this
-    const { src, name } = data
-
-    $container.append(
-      this.iconList.c(`
-      <div class="icon">
-        <img src="${src}" draggable="false"></img>
-      </div>
-      <div class="name" title="${escape(name)}">
-        <div class="name-wrapper">${name}</div>
-      </div>
-    `)
-    )
+    // The public name field accepts markup. Application escapes device labels.
+    this.label.innerHTML = this.data.name
+    this.name.title = this.label.textContent || ''
+    let src = this.data.src
+    if (src.includes('&')) {
+      const decoder = this.container.ownerDocument.createElement('textarea')
+      decoder.innerHTML = src
+      src = decoder.value
+    }
+    this.image.setAttribute('src', src)
+    Object.assign(this.image.style, this.data.style)
   }
+
+  setSize(size: number) {
+    this.container.style.width = (Number.isFinite(size) && size > 0 ? size : defaultSize) + 16 + 'px'
+  }
+
+  select() { this.container.classList.add(prefix + 'selected') }
+  deselect() { this.container.classList.remove(prefix + 'selected') }
 }
 
-if (typeof module !== 'undefined') {
-  exportCjs(module, IconList)
+export default class IconList extends Widget<IOptions> {
+  private grid: HTMLElement
+  private icons: Icon[] = []
+  private visible: Icon[] = []
+  private selected = new Set<Icon>()
+  private anchor?: Icon
+  private observer?: ResizeObserver
+  private clickTimers = new Map<Icon, Set<ReturnType<typeof setTimeout>>>()
+  private selector?: DragSelector
+  private dragBase = new Set<Icon>()
+  private swept = false
+
+  constructor(container: HTMLElement, options: IOptions = {}) {
+    super(container, 'luna-icon-list', {
+      size: options.size ?? defaultSize, filter: options.filter,
+      selectable: options.selectable ?? true, multiSelections: options.multiSelections ?? false,
+      theme: options.theme ?? 'light',
+    })
+    this.grid = container.ownerDocument.createElement('div')
+    this.grid.className = prefix + 'icon-container'
+    container.replaceChildren(this.grid)
+    container.addEventListener('click', this.click)
+    container.addEventListener('dblclick', this.doubleClick)
+    container.addEventListener('contextmenu', this.contextMenu)
+    container.addEventListener('pointerdown', this.prepareDrag, true)
+    const Observer = container.ownerDocument.defaultView?.ResizeObserver
+    if (Observer) {
+      this.observer = new Observer(() => this.layout())
+      this.observer.observe(this.grid)
+    }
+    this.on('changeOption', (key: keyof IOptions) => {
+      if (key === 'filter') this.filter()
+      if (key === 'size') {
+        for (const icon of this.icons) icon.setSize(this.options.size ?? defaultSize)
+        this.layout()
+      }
+      if (key === 'multiSelections' || key === 'selectable') {
+        if (!this.options.selectable) this.select([])
+        else if (!this.options.multiSelections) this.select([...this.selected].slice(-1))
+        this.configureDrag()
+      }
+    })
+    this.configureDrag()
+  }
+
+  setIcons(data: IIcon[]) {
+    const top = this.container.scrollTop
+    this.clear()
+    this.icons = data.map(entry => new Icon(this, entry))
+    this.filter()
+    this.container.scrollTop = top
+  }
+
+  clear() {
+    this.cancelClicks()
+    this.select([])
+    this.dragBase.clear()
+    this.anchor = undefined
+    this.icons = []
+    this.visible = []
+    this.grid.replaceChildren()
+    this.layout()
+  }
+
+  append(data: IIcon) {
+    const icon = new Icon(this, data)
+    this.icons.push(icon)
+    if (!this.matches(icon)) return
+    this.visible.push(icon)
+    this.grid.append(icon.container)
+    this.layout()
+  }
+
+  private layout() {
+    const size = Number(this.options.size) || defaultSize
+    const columns = Math.max(1, Math.floor(this.grid.clientWidth / (size + 36)))
+    this.grid.style.setProperty('--icon-columns', String(columns))
+    this.grid.classList.toggle(prefix + 'grid', this.visible.length > columns)
+  }
+
+  private matches(icon: Icon) {
+    const filter = this.options.filter
+    if (typeof filter === 'function') return filter(icon)
+    if (filter instanceof RegExp) return new RegExp(filter.source, filter.flags).test(icon.data.name)
+    return !filter || icon.data.name.toLowerCase().includes(filter.trim().toLowerCase())
+  }
+
+  private filter() {
+    const top = this.container.scrollTop
+    this.visible = this.icons.filter(icon => this.matches(icon))
+    const visible = new Set(this.visible)
+    this.select([...this.selected].filter(icon => visible.has(icon)))
+    if (this.anchor && !visible.has(this.anchor)) this.anchor = undefined
+    for (const icon of this.icons) {
+      if (!visible.has(icon)) {
+        this.cancelClicks(icon)
+        icon.container.remove()
+      }
+    }
+    // Keep matching nodes in place so an unrelated filter update preserves focus.
+    let cursor = this.grid.firstElementChild
+    for (const icon of this.visible) {
+      if (cursor === icon.container) cursor = cursor.nextElementSibling
+      else this.grid.insertBefore(icon.container, cursor)
+    }
+    this.layout()
+    this.container.scrollTop = top
+  }
+
+  private select(icons: Iterable<Icon>) {
+    const previous = this.selected
+    const next = new Set(icons)
+    this.selected = next
+    for (const icon of previous) if (!next.has(icon)) icon.deselect()
+    for (const icon of next) {
+      if (!previous.has(icon)) {
+        icon.select()
+        this.emit('select', icon)
+      }
+    }
+    if (previous.size && !next.size) this.emit('deselect')
+  }
+
+  private hit(event: MouseEvent): Icon | undefined {
+    const target = event.target as Element | null
+    const region = target?.closest?.('.' + prefix + 'icon, .' + prefix + 'name')
+    const item = region?.parentElement as (HTMLElement & { icon?: Icon }) | null
+    if (item?.parentNode === this.grid) return item.icon
+  }
+
+  private selectClick(icon: Icon, event: MouseEvent) {
+    if (!this.options.selectable) return
+    if (this.options.multiSelections && event.shiftKey && this.anchor) {
+      const a = this.visible.indexOf(this.anchor)
+      const b = this.visible.indexOf(icon)
+      this.select(this.visible.slice(Math.min(a, b), Math.max(a, b) + 1))
+    } else if (this.options.multiSelections && (event.ctrlKey || event.metaKey)) {
+      const next = new Set(this.selected)
+      if (!next.delete(icon)) next.add(icon)
+      this.select(next)
+      this.anchor = icon
+    } else {
+      this.select([icon])
+      this.anchor = icon
+    }
+  }
+
+  private click = (event: MouseEvent) => {
+    if (this.swept) { this.swept = false; return }
+    const icon = this.hit(event)
+    if (!icon) {
+      this.select([])
+      this.anchor = undefined
+      return
+    }
+    event.stopPropagation()
+    this.selectClick(icon, event)
+    let timers = this.clickTimers.get(icon)
+    if (!timers) this.clickTimers.set(icon, timers = new Set())
+    const timer = setTimeout(() => {
+      timers.delete(timer)
+      if (!timers.size) this.clickTimers.delete(icon)
+      if (icon.container.parentElement === this.grid) this.emit('click', event, icon)
+    }, 200)
+    timers.add(timer)
+  }
+
+  private cancelClicks(icon?: Icon) {
+    for (const [item, timers] of this.clickTimers) {
+      if (icon && item !== icon) continue
+      for (const timer of timers) clearTimeout(timer)
+      this.clickTimers.delete(item)
+    }
+  }
+
+  private doubleClick = (event: MouseEvent) => {
+    const icon = this.hit(event)
+    if (!icon) return
+    event.stopPropagation()
+    this.cancelClicks(icon)
+    this.emit('dblclick', event, icon)
+  }
+
+  private contextMenu = (event: MouseEvent) => {
+    const icon = this.hit(event)
+    if (!icon) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (this.options.selectable && !this.selected.has(icon)) this.select([icon])
+    this.anchor = icon
+    this.emit('contextmenu', event, icon)
+  }
+
+  private prepareDrag = (event: PointerEvent) => {
+    if (event.button !== 0) return
+    this.swept = false
+    this.dragBase = event.ctrlKey || event.metaKey ? new Set(this.selected) : new Set()
+  }
+
+  private configureDrag() {
+    if (!this.options.multiSelections || !this.options.selectable) {
+      if (this.selector) {
+        this.removeSubComponent(this.selector)
+        this.selector.destroy()
+        this.selector = undefined
+      }
+      return
+    }
+    if (this.selector) return
+    const selector = new DragSelector(this.container)
+    this.selector = selector
+    this.addSubComponent(selector)
+    selector.on('select', () => {
+      const area = this.container.querySelector<HTMLElement>('.luna-drag-selector-select-area')
+      if (!this.swept && Math.max(parseFloat(area?.style.width || '0'), parseFloat(area?.style.height || '0')) < 4) return
+      this.swept = true
+      const hits = this.visible.filter(icon => selector.isSelected(icon.container))
+      this.select([...this.dragBase, ...hits])
+    })
+  }
+
+  destroy() {
+    this.container.removeEventListener('click', this.click)
+    this.container.removeEventListener('dblclick', this.doubleClick)
+    this.container.removeEventListener('contextmenu', this.contextMenu)
+    this.container.removeEventListener('pointerdown', this.prepareDrag, true)
+    this.observer?.disconnect()
+    this.cancelClicks()
+    this.grid.remove()
+    this.icons = []
+    this.visible = []
+    this.selected.clear()
+    this.dragBase.clear()
+    this.anchor = undefined
+    super.destroy()
+  }
+
+  static Icon = Icon
+  static default = IconList
 }
+
+export { IconList as 'module.exports' }
+if (typeof module !== 'undefined' && typeof exports !== 'undefined') Object.assign(module, { exports: IconList })

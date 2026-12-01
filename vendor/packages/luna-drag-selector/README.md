@@ -2,6 +2,14 @@
 
 Drag selector for selecting multiple items.
 
+Scrcpy Plus builds the local TypeScript and SCSS implementation under
+`src/drag-selector/`. Listen for `select` during a gesture and query the final
+rectangle in the `change` callback. The widget detaches document listeners on
+release, pointer cancellation, window blur and destruction. See the
+[migration record](../../../docs/maintenance/luna-icons-migration.md) for the
+source boundary, rollback and test commands. The upstream README below and the
+original LICENSE document the imported release.
+
 ## Demo
 
 https://luna.liriliri.io/?path=/story/drag-selector
