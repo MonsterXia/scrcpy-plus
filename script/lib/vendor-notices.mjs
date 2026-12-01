@@ -17,6 +17,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus mirror toolbar button (src/share/renderer/components/ToolbarIcon.tsx)\n' +
     'Scrcpy Plus auxiliary tool window frame (src/share/renderer/tool-window/ToolWindow.tsx and ToolWindow.module.scss)\n' +
     'Scrcpy Plus Electron process manager (src/share/main/window/process.ts and src/share/renderer/process/)\n' +
+    'Scrcpy Plus performance monitor, React adapter, stylesheet and per-package Component adapter (vendor/packages/luna-performance-monitor/src/)\n' +
     'Scrcpy Plus About window (src/share/main/window/about.ts and src/share/renderer/about/)\n' +
     'Scrcpy Plus file and video preview (src/share/main/window/video.ts, src/share/renderer/video/, src/share/renderer/components/FilePreview.tsx and FilePreview.module.scss)\n' +
     'Scrcpy Plus image viewer, DOM viewer and split panes, including their framework bindings, scoped styles and package-local helpers (vendor/packages/luna-{image-viewer,dom-viewer,split-pane}/src/)\n' +
@@ -25,6 +26,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus Harmony mirror pointer coordinates (src/renderer/screencast/lib/pointerPosition.ts)\n' +
     'Scrcpy Plus Harmony bundle name listing and filtering (src/main/lib/hdc/bundleList.ts)\n' +
     'Scrcpy Plus HarmonyOS process list (src/main/lib/hdc/processList.ts)\n' +
+    'Scrcpy Plus data grid, React binding and styles (vendor/packages/luna-data-grid/src/data-grid/)\n' +
     'Scrcpy Plus menu and Electron renderer presenter (vendor/packages/luna-menu/src/menu/ and src/share/renderer/lib/contextMenu.ts)\n' +
     'Scrcpy Plus hdckit target discovery (vendor/packages/hdckit/src/hdc/targetList.ts, Tracker.ts and ListTargetsCommand in command/targets.ts)\n' +
     'Scrcpy Plus hdckit host channel (vendor/packages/hdckit/src/hdc/ChannelHandShake.ts, Connection.ts and Command.ts)\n' +
