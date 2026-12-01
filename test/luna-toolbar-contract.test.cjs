@@ -16,6 +16,8 @@ for (const format of ['cjs', 'esm']) {
     bar.on('change', (...args) => events.push(args))
     assert.equal(bar.$container.get(0), host)
     assert.equal(bar.c('.item:hover'), '.luna-toolbar-item:hover')
+    assert.equal(bar.c(':not(.luna-toolbar-item)'), ':not(.luna-toolbar-item)')
+    assert.equal(bar.c('Ready: <b class="item">yes</b>'), 'Ready: <b class="luna-toolbar-item">yes</b>')
     assert.equal(bar.c('item item-text'), 'luna-toolbar-item luna-toolbar-item-text')
     assert.equal(bar.c('<b class="item">Text</b>'), '<b class="luna-toolbar-item">Text</b>')
     assert.ok(host.matches('.luna-toolbar.luna-toolbar-theme-dark'))

@@ -26,14 +26,14 @@ export class ToolbarFrame extends Emitter {
   }
 
   c = (value: string): string => {
-    const qualify = (token: string) => token.startsWith('luna-toolbar-') ? token : 'luna-toolbar-' + token
-    if (!value.trimStart().startsWith('<')) {
-      return value.replace(/\S+/g, part => part.replace(/[\w-]+/, qualify))
-    }
+    const qualify = (list: string) => (list.match(/\S+/g) ?? []).map(part =>
+      part.includes('luna-toolbar-') ? part : part.replace(/[\w-]+/, 'luna-toolbar-$&')
+    ).join(' ')
+    if (!/<[^>]+>/.test(value)) return qualify(value)
     const fragment = this.container.ownerDocument.createElement('template')
     fragment.innerHTML = value
     for (const element of fragment.content.querySelectorAll('[class]')) {
-      element.setAttribute('class', element.getAttribute('class')!.replace(/\S+/g, qualify))
+      element.setAttribute('class', qualify(element.getAttribute('class')!))
     }
     return fragment.innerHTML
   }
