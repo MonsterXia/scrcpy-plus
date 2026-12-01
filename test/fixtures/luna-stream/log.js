@@ -5,6 +5,7 @@ import { runInAction } from 'mobx'
 import Hilog from '../../../src/renderer/main/components/hilog/Hilog'
 import { i18n, t } from '../../../src/common/util'
 import store from './store'
+import Logcat from 'luna-logcat'
 import 'luna-logcat/css'
 import 'luna-virtual-list/css'
 
@@ -79,6 +80,12 @@ export async function checkLog({ host, locale, theme, assert, until }) {
       ),
     'fatal level',
   )
+  await until(
+    () =>
+      rows().at(-1)?.textContent.endsWith('line-10999') &&
+      viewport.scrollTop > 0,
+    'filter change follows latest match after manual scroll',
+  )
   const setSearch = (index, value) => {
     const input = host.querySelectorAll('input[type=search]')[index]
     Object.getOwnPropertyDescriptor(
@@ -149,7 +156,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     'Hilog domain/tag',
   )
   assert(
-    logs.querySelector('.luna-logcat-message').textContent === literal,
+    logs.querySelector('.luna-logcat-message').textContent === literal.trim(),
     'literal multiline-safe message',
   )
   assert(
@@ -164,6 +171,74 @@ export async function checkLog({ host, locale, theme, assert, until }) {
       closed.includes('harmony'),
     'release sessions and listeners',
   )
+  const widget = new Logcat(host, { maxNum: 100 })
+  assert(
+    widget.c('.luna-logcat-entry') === '.luna-logcat-entry',
+    'prefix is idempotent',
+  )
+  assert(
+    widget.c('<b class="tag">name</b>') ===
+      '<b class="luna-logcat-tag">name</b>',
+    'prefix HTML classes',
+  )
+  const entry = {
+    date: new Date(),
+    pid: 1,
+    tid: 1,
+    priority: 7,
+    package: 'example',
+    tag: 'tag',
+    message: '',
+  }
+  for (let i = 0; i < 105; i++) widget.append({ ...entry, message: 'cap-' + i })
+  const list = host.querySelector('.luna-virtual-list')
+  list.scrollTop = 0
+  await until(
+    () => list.scrollHeight > list.clientHeight,
+    'bounded history layout',
+  )
+  list.scrollTop = 0
+  await until(
+    () => host.querySelector('.luna-logcat-message')?.textContent === 'cap-5',
+    'small max trims immediately',
+  )
+  let menuArgs
+  widget.on('contextmenu', (...args) => {
+    menuArgs = args
+  })
+  const first = host.querySelector('.luna-logcat-entry')
+  first.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+  assert(
+    structuredClone(menuArgs[1]).message === 'cap-5',
+    'row menu data is cloneable',
+  )
+  menuArgs[1].message = 'changed'
+  first.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+  assert(
+    menuArgs[1].message === 'cap-5',
+    'menu result isolated from retained entry',
+  )
+  host.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+  assert(menuArgs.length === 1, 'blank menu has no row')
+  widget.setOption('maxNum', 5)
+  await until(
+    () => host.querySelectorAll('.luna-logcat-entry').length === 5,
+    'lowered limit trims immediately',
+  )
+  widget.setOption('entries', [{ ...entry, priority: 1, message: '  raw  \n' }])
+  await until(
+    () => host.querySelector('.luna-logcat-message')?.textContent === 'raw',
+    'trim display whitespace',
+  )
+  assert(
+    host.querySelector('.luna-logcat-priority').textContent === '?',
+    'unknown priority',
+  )
+  host
+    .querySelector('.luna-logcat-entry')
+    .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+  assert(menuArgs[1].message === '  raw  \n', 'menu receives original data')
+  widget.destroy()
   return {
     appended: 11000,
     firstRetained: 1000,

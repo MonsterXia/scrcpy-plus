@@ -18,6 +18,7 @@ export default class VirtualList extends Component<IOptions> {
   private frame = 0
   private explicitEnd = false
   private following = true
+  private heldAt?: number
   private width = -1
   private extent: HTMLDivElement
   private visible: HTMLDivElement
@@ -41,6 +42,8 @@ export default class VirtualList extends Component<IOptions> {
     this.extent.append(this.visible, this.measure)
     container.append(this.extent)
     container.addEventListener('scroll', this.scroll, { passive: true })
+    container.addEventListener('pointerdown', this.hold)
+    container.addEventListener('click', this.hold)
     this.resize = new ResizeObserver(() => {
       if (this.width !== container.clientWidth) this.update()
       else this.schedule()
@@ -60,13 +63,15 @@ export default class VirtualList extends Component<IOptions> {
 
   setItems(elements: HTMLElement[]) {
     this.items = elements.slice()
-    this.recalculateWidth()
+    this.widest = 0
+    this.widths = new WeakMap()
     this.offsets = [0]
     this.measuredThrough = 0
     if (!elements.length) {
       this.visible.replaceChildren()
       this.extent.style.height = '0px'
       this.following = true
+      this.heldAt = undefined
     }
     this.schedule()
   }
@@ -75,7 +80,10 @@ export default class VirtualList extends Component<IOptions> {
     const index = this.items.indexOf(el)
     if (index < 0) return
     this.items.splice(index, 1)
-    if (this.widths.get(el) === this.widest) this.recalculateWidth()
+    const width = this.widths.get(el)
+    this.widths.delete(el)
+    this.heights.delete(el)
+    if (width === this.widest) this.recalculateWidth()
     this.invalidate(index)
     this.schedule()
   }
@@ -101,6 +109,7 @@ export default class VirtualList extends Component<IOptions> {
   }
 
   scrollToEnd() {
+    this.heldAt = undefined
     this.explicitEnd = true
     this.following = true
     this.layoutOffsets()
@@ -113,8 +122,16 @@ export default class VirtualList extends Component<IOptions> {
     this.offsets.length = Math.min(index + 1, this.offsets.length)
   }
 
+  private hold = () => {
+    this.heldAt = this.container.scrollTop
+    this.following = false
+    this.explicitEnd = false
+  }
+
   private scroll = () => {
     const { scrollHeight, scrollTop, clientHeight } = this.container
+    if (this.heldAt === scrollTop) return
+    this.heldAt = undefined
     this.following = scrollHeight - scrollTop - clientHeight <= 2
     if (!this.following) this.explicitEnd = false
     this.schedule()
@@ -186,7 +203,7 @@ export default class VirtualList extends Component<IOptions> {
       background.length < 192
     ) {
       const row = this.items[this.measuredThrough++]
-      if (!this.heights.has(row) && !keep.has(row)) background.push(row)
+      if (!keep.has(row)) background.push(row)
     }
     this.measure.append(...background)
     let dirty = this.items.length
@@ -216,6 +233,8 @@ export default class VirtualList extends Component<IOptions> {
   destroy() {
     this.resize.disconnect()
     this.container.removeEventListener('scroll', this.scroll)
+    this.container.removeEventListener('pointerdown', this.hold)
+    this.container.removeEventListener('click', this.hold)
     cancelAnimationFrame(this.frame)
     this.items = []
     this.extent.remove()

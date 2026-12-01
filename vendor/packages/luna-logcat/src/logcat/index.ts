@@ -107,12 +107,13 @@ export default class Logcat extends Component<IOptions> {
         case 'filter':
           this.readFilter()
           this.refresh()
+          this.scrollToEnd()
           break
         case 'entries':
           this.replaceEntries()
           break
         case 'maxNum':
-          this.trim()
+          this.trim(true)
           break
         case 'view':
           for (const row of this.entries) this.format(row)
@@ -155,7 +156,13 @@ export default class Logcat extends Component<IOptions> {
     const el = (event.target as Element)?.closest?.<HTMLElement>(
       this.c('.entry'),
     )
-    this.emit('contextmenu', event, el && this.rowData.get(el))
+    const row = el && this.rowData.get(el)
+    if (!row) {
+      this.emit('contextmenu', event)
+      return
+    }
+    const { container, ...entry } = row
+    this.emit('contextmenu', event, { ...entry, date: new Date(entry.date) })
   }
 
   private format(row: Row) {
@@ -178,8 +185,8 @@ export default class Logcat extends Component<IOptions> {
       field('tag ' + tagColor(row.tag || ''), row.tag || '')
       field('package', row.package || '')
     }
-    field('priority', level)
-    field('message', row.message)
+    field('priority', level || '?')
+    field('message', row.message.trim())
   }
 
   private refresh() {
@@ -187,13 +194,10 @@ export default class Logcat extends Component<IOptions> {
     this.list.setItems(this.displayEntries.map((row) => row.container))
   }
 
-  private trim() {
+  private trim(immediate = false) {
     const max = Math.floor(this.options.maxNum ?? 10000)
-    if (
-      max <= 0 ||
-      this.entries.length < max + Math.max(1, Math.round(max / 10))
-    )
-      return false
+    const batch = immediate || max <= 500 ? 1 : Math.round(max / 10)
+    if (max <= 0 || this.entries.length < max + batch) return false
     this.entries.splice(0, this.entries.length - max)
     this.refresh()
     return true
@@ -236,8 +240,7 @@ export default class Logcat extends Component<IOptions> {
     if (
       !selection ||
       selection.isCollapsed ||
-      !this.container.contains(selection.anchorNode) ||
-      !this.container.contains(selection.focusNode)
+      !this.container.contains(selection.anchorNode)
     )
       return ''
     return selection.toString()

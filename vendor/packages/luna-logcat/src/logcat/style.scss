@@ -4,8 +4,8 @@
 .luna-logcat {
   --log-bg: #fff;
   --log-text: rgba(0, 0, 0, 0.88);
-  --log-debug: #1768a7;
-  --log-info: #197451;
+  --log-debug: #197451;
+  --log-info: #1768a7;
   --log-warn: #965e00;
   --log-error: #c62d37;
   color: var(--log-text);
@@ -24,8 +24,8 @@
 .theme-dark {
   --log-bg: #141414;
   --log-text: #e3e3e3;
-  --log-debug: #76bbf2;
-  --log-info: #79cc9c;
+  --log-debug: #79cc9c;
+  --log-info: #76bbf2;
   --log-warn: #f4c05e;
   --log-error: #ff8588;
 }
@@ -107,13 +107,15 @@ $tags: (
 .W,
 .E,
 .F {
-  .message {
-    color: var(--level-color);
-  }
   .priority {
     background: var(--level-color);
     color: var(--log-bg);
   }
+}
+.W .message,
+.E .message,
+.F .message {
+  color: var(--level-color);
 }
 .wrap-long-lines {
   .entry {

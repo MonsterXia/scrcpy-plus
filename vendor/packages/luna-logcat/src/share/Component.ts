@@ -38,8 +38,21 @@ export default class Component<
     this.applyTheme()
   }
 
-  c = (names: string) =>
-    names.replace(/[\w-]+/g, (name) => this.prefix + '-' + name)
+  c = (names: string): string => {
+    const qualify = (value: string) =>
+      value.replace(/\S+/g, (token) =>
+        token.replace(/[\w-]+/, (word) =>
+          word.startsWith(this.prefix + '-') ? word : this.prefix + '-' + word,
+        ),
+      )
+    if (!names.trimStart().startsWith('<')) return qualify(names)
+    const template = this.container.ownerDocument.createElement('template')
+    template.innerHTML = names
+    for (const el of template.content.querySelectorAll('[class]')) {
+      el.setAttribute('class', qualify(el.getAttribute('class') || ''))
+    }
+    return template.innerHTML
+  }
 
   private applyTheme = () => {
     const requested = this.options.theme || 'light'
@@ -69,6 +82,7 @@ export default class Component<
 
   addSubComponent(child: Child) {
     this.children.add(child)
+    child.setOption('theme', this.options.theme || 'light')
   }
   removeSubComponent(child: Child) {
     this.children.delete(child)
