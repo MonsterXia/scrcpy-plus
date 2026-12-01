@@ -18,7 +18,7 @@ Windows 本机定向测试 38 项通过、1 项平台跳过。`npm test` 应用�
 
 主干继续按现行许可开发、构建和测试。独立重写按组件验收、按组件合入；首批候选保存在本地 `codex/mit-component-candidates`，首批鸿蒙端口映射已单独拆至 `codex/mit-hdc-ports`，42 项定向测试通过，桌面 IPC、CLI 与鸿蒙 USB 真机验收完成，已通过 [PR #115](https://github.com/MonsterXia/scrcpy-plus/pull/115) 合入主干（`8e48309`）。无线 AirPlay 的临时下线和升级检查见[组件记录](docs/maintenance/airplay-retirement.md)。USB iOS 助手及日常桌面打包继续工作，MIT 安装包单独验收。
 
-按[长期 Runbook](docs/maintenance/mit-runbook.md)选择批次、复核契约、验证与回退；旧版本的来源、哈希及制品内容见[许可与安装包清单](docs/maintenance/mit-migration.md)。
+按[长期 Runbook](docs/maintenance/mit-runbook.md)选择组件。桌面、CLI/MCP、iOS 助手及 Android USB 的剩余工作和关闭条件见[待处理的许可事项](docs/maintenance/mit-runbook.md#待处理的许可事项)。旧版本的来源、哈希及制品内容见[许可与安装包清单](docs/maintenance/mit-migration.md)。
 
 ## 1.0.5-dev.5 开发预发布
 

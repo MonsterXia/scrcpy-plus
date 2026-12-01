@@ -34,6 +34,29 @@
 | 原生资源与依赖 | [PR #124](https://github.com/MonsterXia/scrcpy-plus/pull/124) 已合入 `81d0c60`，基线 `ba77896`。已[复核 dev.5 原生材料](dev5-native.md)并记录双平台及 CLI 共 148 项。逐供应商待核条件见该表。 | 查明 HDC、Hypium、HOScrcpy、Android USB/libusb、WDA/签名器、Electron/FFmpeg 和 Windows 安装器插件的版本、构建来源和随包条款。需要替换时按单个后端验收；已明确的第三方许可保留署名及对应材料。 |
 | MIT 安装包 | [PR #117](https://github.com/MonsterXia/scrcpy-plus/pull/117) 已合入 `ba77896`，基线 `11c9e42`。macOS arm64 打包回归 10/10、现有 dist 负向检查、双平台日常封装 CI 和独立复核通过。最终三份同源制品待验。 | 用同一源码版本审查两平台成品和 CLI tgz，核对源码清单、二进制哈希、嵌套依赖、许可证和声明后，才切换对应发行单元。 |
 
+## 待处理的许可事项
+
+以下任务按组件认领，基线为 `1bd0df6`（2026-12-01）。dev.5 的解包记录证明旧版分发过相应文件。关闭任务时，把组件 PR、验收提交、目标平台及成品内的文件或哈希填回本节。项目整体和两个发行单元的许可切换按下方[发行收口](#mit-发行收口)执行。
+
+| 组件 | 待处理项 | 关闭条件 |
+| --- | --- | --- |
+| 桌面与共享窗口 | 桌面沿用 AGPL-3.0。按 [Echo 文件沿革](mit-migration.md#echo-文件沿革)追踪仍进入 main、preload、renderer 的派生实现。另按[共享源码导入记录](dependency-sources.md)核对 electron-share 快照缺少独立授权的遗留文件。 | 对照当前构建输入，逐文件关联已合入的独立实现、适用授权或移除证据。余项按窗口或 IPC 拆批，保留调用契约和第三方署名。 |
+| 独立 CLI / MCP | tgz 沿用桌面包的 AGPL-3.0。按[两入口审计](cli-mcp-migration.md)核对自有代码改授范围。对写入 `mcp.cjs` 的 Zod 等内嵌片段，分别处理原始回答的 CC BY-SA 3.0 / 2.5 及其他引用的来源问题。 | 为实际进入产物的片段记录授权、适用义务与处置，必要时替换。重建两个入口并解开 tgz，核对 LICENSE、包元数据和 notices，复验 CLI 与 MCP 协议。 |
+| iOS USB 冻结助手 | [锁文件](../../native/ios-device/requirements.lock)仍含 11 个 GPLv3 系列包，完整版本见下表。按首次配置、DDI、设备服务、WDA 和工作区调用拆分旧后端。 | 独立实现或采用授权明确的替代后端，保留免配置体验。用干净环境重建两平台助手，核对锁文件、冻结 PYZ、随包源码和元数据，确认这些组件已退出。已合入的读写能力在 macOS 有真机证据，Windows USB 专项由 [PR #148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 跟踪。 |
+| iOS USB 助手依赖的许可冲突 | `remotezip2==0.0.2` 的 License 字段为 GPLv3，分类器与随包文本为 MIT。`pytun-pmd3==3.0.3` 的 GPLv3+ 分类器与 MIT 字段及文本冲突。[固定版本证据](mit-migration.md#python-和原生库的逐项结果) | 按版本追溯原始文件、fork 改动和适用授权，或使对应模块退出两平台冻结产物，记录复核结果。 |
+| iOS 签名与续签 | Rust 可执行文件 `scrcpy-plus-ios-sign` 0.1.0 自身在 [Cargo.toml](../../native/ios-sign/Cargo.toml) 声明 AGPL-3.0。 | 核实自有代码改授权限或独立替换。分别核对 Windows 和 macOS 可执行文件的链接输入及 notices，验证签名、安装和续签。 |
+| Windows iOS 媒体依赖 | dev.5 的 PyAV `av.libs/` 含 `libx264` 和 `libx265`，该套 avcodec 启用了两者。当前[冻结脚本](../../script/build-ios-provisioning.mjs)仍需处理这条收集路径。 | 移除或替换相关编解码构建，解开 Windows EXE 并检查冻结目录的 DLL 和 avcodec 的依赖，复验 USB 投屏。Electron 自带的 FFmpeg 按[原生清单](dev5-native.md)单独核对。 |
+| Android USB 分发 | dev.5 两端 ASAR 中的 `node_modules/usb/libusb/examples/` 含 GPL-2.0-or-later 的 `ezusb.c`、`ezusb.h`、`fxload.c`。[逐文件证据](dev5-native.md) | 从桌面包中裁去这三个示例，解开两平台 ASAR 及 unpacked 目录逐名检查，验证 USB 直连、已有 ADB 服务和重连。libusb 核心继续按其 LGPL 条款处理。 |
+
+**冻结助手的 11 个包**按[包元数据和历史 PYZ 清单](mit-migration.md#python-和原生库的逐项结果)核对。
+
+| 许可证据 | 锁定的发行包 |
+| --- | --- |
+| `License-Expression` 为 `GPL-3.0-or-later` | `pymobiledevice3==11.57.1`、`pmd-net-addr==0.0.3`、`pmd-net-proto==0.0.3`、`pmd-pytcp==0.3.9` |
+| 发行包标记 GPLv3+ | `developer_disk_image==0.3.0`、`ioregistry==0.0.6`、`ipsw-parser==1.9.1`、`opack2==0.2.0`、`pycrashreport==2.0.0`、`pygnuutils==0.1.1`、`pyiosbackup==0.2.4` |
+
+无线 AirPlay 已在 [PR #126](https://github.com/MonsterXia/scrcpy-plus/pull/126) 从主干分发路径移除。最终两平台解包与升级检查继续验证 UxPlay / PlayFair 接收器没有重新进入制品。
+
 ## 一个组件如何从候选到主干
 
 1. **定范围。** 在 PR 写清入口、调用方、旧实现来源、替换文件、用户可见行为及回退方法。若涉及共享文件，列出需要保留的其他调用路径。
@@ -56,7 +79,7 @@ npm run build:main
 ## MIT 发行收口
 
 - 所有进入目标包的自有源文件和生成物可追溯至独立实现或明确授权。逐项保留第三方原许可、署名、源码提供及适用的重新链接材料。CLI 与桌面的输入图分别核对。
-- 在目标提交的干净输出上构建 Windows x64 和 macOS arm64。候选分支提供 `npm run pack:mit -- --no-publish`，可以在打包前报告已知阻断项。最终还须解包检查 NSIS/DMG、ASAR 和 unpacked、原生库、冻结 Python 模块、IPA、CLI tgz 及更新附件。
+- 在目标提交的干净输出上构建 Windows x64 和 macOS arm64。主干提供 `npm run pack:mit -- --no-publish`，可以在打包前报告已知阻断项。最终还须解包检查 NSIS/DMG、ASAR 和 unpacked、原生库、冻结 Python 模块、IPA、CLI tgz 及更新附件。
 - 对每个分发文件记录版本、哈希、来源、许可、随包路径与处置。核对容易漏掉的样例源码、旧缓存和编解码器；来源或许可尚待确认的条目留在对应发行批次。保留旧版升级、三平台设备能力及签名验收记录。
 - 当对应发行单元的组件、依赖与成品都满足目标时，在专门的切换 PR 中调整根/包许可、notices、发行说明和元数据，复核最终附件与已验收内容一致。下一版作为第一份满足目标的版本登记。
 
