@@ -140,9 +140,9 @@ Windows 菜单状态回归：完整 build 后运行 `node script/check-beta-menu
 
 ## 打包与 CI
 
-`.github/workflows/ci.yml` 在目标为 `master` 的普通 PR 上只运行 `test`（`npm test`），在 `master` push 和手动运行时执行 `test` 和 `lint`。两项检查使用 Ubuntu、Node 22 和 `npm ci`，无需 Electron 二进制、设备资源或子模块。
+`.github/workflows/ci.yml` 依据整个 PR 或 `master` push 的差异选择检查。仅命中[文档路径清单](../../../../script/check-ci-docs.sh)时执行轻量文档检查，跳过应用验证。文档检查失败会使必需的 `test` 失败。其他普通 PR 运行 `npm test`，其他 `master` push 和手动 CI 运行单测和 lint。范围及打包输入例外见[构建指南](../../../../docs/build-guide.md)。
 
-同仓库的发包预备 PR 使用 `codex/release-<版本>` 分支，例如 `codex/release-1.0.6-dev.0`。该 PR 还会构建 unsigned iOS WDA，并运行 `windows-package` 和 `macos-package-arm64` 安装启动检查。发布证据归档使用 `codex/release-<版本>-evidence`。该分支、`-operations` 发布操作分支及 fork PR 均只运行单元测试。四项必需检查保留固定名称，未启用的任务由 Actions 报告为跳过。出包前确认预备 PR 最新提交的两项打包检查实际通过。
+同仓库的发包预备 PR 使用 `codex/release-<版本>` 分支，例如 `codex/release-1.0.6-dev.0`。包含版本或其他非文档变更时，该 PR 还会构建 unsigned iOS WDA，并运行 `windows-package` 和 `macos-package-arm64` 安装启动检查。发布证据归档使用 `codex/release-<版本>-evidence`。该分支、`-operations` 发布操作分支及 fork PR 均按普通 PR 处理。四项必需检查保留固定名称，未启用的任务由 Actions 报告为跳过。出包前确认预备 PR 最新提交的两项打包检查实际通过。
 
 排查历史 dev.5 升级问题时，可通过手动 CI 显式开启 `verify_dev5_upgrade` 运行打包和升级检查。
 
