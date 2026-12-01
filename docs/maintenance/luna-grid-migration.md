@@ -76,3 +76,9 @@ node --test test/data-grid-height.test.cjs test/application-keyboard.test.cjs te
 审查修复提交 `0091823`，与主干 `04793d7` 合并后的验证提交为 `bf29339`。重建本地包和三个 Vite 产物后，以上 15 个测试文件通过 144/144，ESLint、i18n 和表格模块严格类型检查通过。类型检查命令为 `node node_modules/typescript/bin/tsc --ignoreConfig --noEmit --strict --skipLibCheck --target ES2022 --module node16 --moduleResolution node16 --esModuleInterop --types node --jsx react-jsx vendor/packages/luna-data-grid/src/data-grid/index.ts vendor/packages/luna-data-grid/src/data-grid/react.tsx`。五处生产界面重新通过中英文、明暗和行高验证；主进程表空白点击、WebView URL 宽度占比、独立窗的实际相邻列拖动和关闭重开均通过。
 
 同一提交的生产输入图保留菜单 ESM、表格主体与 React ESM、一份表格 CSS。比较原锁版文件的 SHA-256 和 Vite 实际引用的路径，仍有五个其他包编译相同的 Component.ts，即 dom-viewer、image-viewer、modal、performance-monitor、split-pane；其中除 modal 外的四包还编译相同的表格 hooks.ts。菜单同版本 util.ts 来自 split-pane，表格同版本 util.ts 来自 dom-viewer、modal。扫描这次构建的 40 个 renderer assets，两个原字体的字节及其 base64 表示均未命中。
+
+复审 `1894fbb` 时，审查者独立对照 Git 中的候选与同源基线 CJS，运行 92 个相关断言用例，并发现两处行事件差异。先运行新增的两个回归，两项均能复现，随后在 `3d21467` 修正。先单击 A 再双击 B 会依次发出 B 的双击和 A 的单击；多选中带修饰键右击新的 C 仅向菜单提供 C，右击已选行则保留原多选组。
+
+与主干 `93e0d8f` 同步后的验证提交为 `118010f`。重建 vendor、main、preload、renderer 后，15 个定向测试文件通过 146/146，ESLint、i18n 和五个 Windows Electron 界面的中英文、明暗、交互与生命周期联验通过。相对该主干，锁文件只移除表格的 Licia 依赖，notices 只增加表格重写署名。
+
+这版生产输入图仍为菜单单个 ESM 入口、表格主体和 React ESM 入口、一份表格 CSS。SHA-256 比对显示其他包中仍编入旧版 Component.ts 的是 luna-modal 和 luna-performance-monitor。前者还编入与历史表格 util.ts 相同的文件，后者还编入与历史表格 hooks.ts 相同的文件。新菜单、表格包各自的历史共享源码、Licia、字体输入仍为零；39 个最终 renderer assets 均未匹配原始两份字体的字节或 base64。
