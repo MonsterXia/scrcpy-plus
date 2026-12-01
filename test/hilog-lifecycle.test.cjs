@@ -24,6 +24,7 @@ async function harness() {
     const { code } = transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' })
     vm.runInNewContext(code, { module, exports: module.exports, Buffer,
       require(id) {
+        if (id === './processList') return load('src/main/lib/hdc/processList.ts')
         if (id === './base') return base
         if (id === 'share/main/lib/util') return { handleEvent: (name, fn) => handlers.set(name, fn) }
         if (id === 'share/main/lib/window') return { sendTo: (...args) => sent.push(args) }
