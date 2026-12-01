@@ -5,7 +5,7 @@ import map from 'licia/map'
 import trim from 'licia/trim'
 import log from 'share/common/log'
 import each from 'licia/each'
-import startWith from 'licia/startWith'
+import { readProcessList } from './processList'
 import singleton from 'licia/singleton'
 import toNum from 'licia/toNum'
 import getPort from 'licia/getPort'
@@ -58,46 +58,8 @@ export async function shell(
   return map(output.split('echo_separator'), (val) => trim(val))
 }
 
-export async function getProcesses(deviceId: string, context?: DeviceOperationContext) {
-  const columns = ['pid', '%cpu', 'time+', 'res', 'user', 'name', 'args']
-  let command = 'top -b -n 1'
-  each(columns, (column) => {
-    command += ` -o ${column}`
-  })
-
-  const result: string = await shell(deviceId, command, context)
-  let lines = result.split('\n')
-  let start = -1
-  for (let i = 0, len = lines.length; i < len; i++) {
-    if (startWith(trim(lines[i]), 'PID')) {
-      start = i + 1
-      break
-    }
-  }
-
-  lines = lines.slice(start)
-  const processes: any[] = []
-  each(lines, (line) => {
-    line = trim(line)
-    if (!line) {
-      return
-    }
-    const parts = line.split(/\s+/)
-    const process: any = {}
-    each(columns, (column, index) => {
-      if (column === 'args') {
-        process[column] = parts.slice(index).join(' ')
-      } else {
-        process[column] = parts[index] || ''
-      }
-    })
-    if (process.args === command) {
-      return
-    }
-    processes.push(process)
-  })
-
-  return processes
+export function getProcesses(deviceId: string, context?: DeviceOperationContext) {
+  return readProcessList(command => shell(deviceId, command, context))
 }
 
 // GUI inspectors keep their forwards while open. A short-lived CLI read must
