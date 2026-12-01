@@ -14,6 +14,8 @@
 - 包独立产物依赖本地 Licia 1.49.0 的 `$`（公开 DOM 句柄、按钮事件）、`Emitter`（订阅契约）和 `detectOs`（平台类）。实际生产工具栏的 React 路径只直接引入 `detectOs` 与 React/JSX runtime。Licia 的独立迁移继续按模块跟踪。
 - 重写的 CSS 没有 `@font-face` 或资源 URL。投屏按钮使用应用的 SVG mask，Windows 字体来自共享样式的系统字体栈。原包元数据、组件名和编译配置仍供构建读取。包版本与 npm 依赖关系保持原值。
 
+同步 master `5282d0a` 后，投屏路径的 `detectOs` 来自主干已合入的 Licia 平台重写。命令式包所用 `$` 和 `Emitter` 仍来自原 Licia 实现。`test/vendor.test.cjs` 的包入口验收改用实际包解析，保留主干新增的 Licia 编译测试。此 PR 的有效差异不修改根锁文件或公共 notices 生成器；现有生成器逐包收录本包含双署名的 LICENSE。
+
 ### 工具栏验证与回退
 
 Windows x64 10.0.26300、Node 22.21.1、Electron 45.0.0。原基线和仅切换工具栏的入口分别通过 63 项初始应用回归。真实 Electron 使用生产语言初始化、React 工具栏、CSS 和合成设备回调。在 en-US、zh-CN 与明暗组合中验证 Tab 移入、空格触发、Esc 收起还焦、分隔/空白与卸载。三平台工具栏比较覆盖 12 组；鸿蒙另测图标 mask，且检查原模态组件的双语确认、取消、输入、更新及关闭。该探针可在旧包运行。
