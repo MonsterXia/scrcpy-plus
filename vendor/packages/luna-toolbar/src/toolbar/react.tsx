@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { createContext, useContext, useId } from 'react'
+import { Children, cloneElement, isValidElement, useId, useState } from 'react'
 import type { PropsWithChildren } from 'react'
 import { platformClass } from './appearance.js'
 import type { IButtonState, INumberOptions } from './index.js'
@@ -7,16 +7,22 @@ import type { IButtonState, INumberOptions } from './index.js'
 type Change = (key: string, value: any, previous: any) => void
 type Item = { disabled?: boolean; className?: string; onChange?: (value: any, previous: any) => void }
 type Field<T> = Item & { keyName: string; value: T }
-const Changes = createContext<Change | undefined>(undefined)
+
 
 export default function LunaToolbar({ children, theme = 'light', className, onChange }: PropsWithChildren<{
   theme?: string; className?: string; onChange?: Change
 }>) {
-  return <Changes.Provider value={onChange}>
-    <div className={['luna-toolbar', platformClass(), 'luna-toolbar-theme-' + theme, className].filter(Boolean).join(' ')}>
-      {children}
-    </div>
-  </Changes.Provider>
+  const items = Children.map(children, child => {
+    if (!isValidElement<Partial<Field<unknown>>>(child) || !child.props.keyName) return child
+    const { keyName, onChange: itemChanged } = child.props
+    return cloneElement(child, { onChange(value, previous) {
+      itemChanged?.(value, previous)
+      onChange?.(keyName, value, previous)
+    } })
+  })
+  return <div className={['luna-toolbar', platformClass(), 'luna-toolbar-theme-' + theme, className].filter(Boolean).join(' ')}>
+    {items}
+  </div>
 }
 
 function Wrapper({ kind, className, disabled, children }: PropsWithChildren<Item & { kind: string }>) {
@@ -24,12 +30,8 @@ function Wrapper({ kind, className, disabled, children }: PropsWithChildren<Item
   return <div className={classes.filter(Boolean).join(' ')} inert={disabled}>{children}</div>
 }
 
-function useChange<T>(props: Field<T>) {
-  const notify = useContext(Changes)
-  return (value: string | boolean) => {
-    props.onChange?.(value, props.value)
-    notify?.(props.keyName, value, props.value)
-  }
+function changeHandler<T>(props: Field<T>) {
+  return (value: string | boolean) => props.onChange?.(value, props.value)
 }
 
 export function LunaToolbarText(props: Item & { text: string }) {
@@ -44,7 +46,7 @@ export function LunaToolbarButton(props: PropsWithChildren<Item & { onClick: () 
 }
 
 export function LunaToolbarSelect(props: Field<string> & { title?: string; options: Record<string, string> }) {
-  const change = useChange(props)
+  const change = changeHandler(props)
   return <Wrapper {...props} kind="select">
     <select title={props.title} disabled={props.disabled} value={props.value} onChange={e => change(e.currentTarget.value)}>
       {Object.entries(props.options).map(([label, value]) => <option key={label} value={value}>{label}</option>)}
@@ -53,7 +55,7 @@ export function LunaToolbarSelect(props: Field<string> & { title?: string; optio
 }
 
 export function LunaToolbarInput(props: Field<string> & { placeholder?: string }) {
-  const change = useChange(props)
+  const change = changeHandler(props)
   return <Wrapper {...props} kind="input">
     <input type="text" disabled={props.disabled} placeholder={props.placeholder} value={props.value}
       onChange={e => change(e.currentTarget.value)} />
@@ -61,10 +63,15 @@ export function LunaToolbarInput(props: Field<string> & { placeholder?: string }
 }
 
 export function LunaToolbarNumber(props: Field<number> & INumberOptions) {
-  const change = useChange(props)
+  const change = changeHandler(props)
+  const [empty, setEmpty] = useState(false)
   return <Wrapper {...props} kind="number">
     <input type="number" min={props.min ?? 0} max={props.max ?? 10} step={props.step ?? 1}
-      value={props.value} disabled={props.disabled} onChange={e => change(e.currentTarget.value)} />
+      value={empty ? '' : props.value} disabled={props.disabled} onChange={e => {
+        if (!props.onChange) return
+        setEmpty(e.currentTarget.value === '')
+        change(e.currentTarget.value)
+      }} />
   </Wrapper>
 }
 
@@ -74,7 +81,7 @@ export function LunaToolbarHtml(props: PropsWithChildren<Item>) { return <Wrappe
 
 export function LunaToolbarCheckbox(props: Field<boolean> & { label: string }) {
   const id = useId()
-  const change = useChange(props)
+  const change = changeHandler(props)
   return <Wrapper {...props} kind="checkbox">
     <input type="checkbox" id={id} checked={props.value} disabled={props.disabled} onChange={e => change(e.currentTarget.checked)} />
     <label htmlFor={id}>{props.label}</label>

@@ -66,7 +66,7 @@ export default class Toolbar extends ToolbarFrame {
 
 export class LunaToolbarItem {
   readonly container: HTMLElement
-  readonly $container
+  readonly $container: $.$
   constructor(readonly toolbar: Toolbar, readonly key: string, public value: any, type: string) {
     this.container = toolbar.container.ownerDocument.createElement('div')
     this.container.className = toolbar.c('item item-' + type)
