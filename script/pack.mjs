@@ -33,7 +33,10 @@ const config = {
     output: outputOverride || `../release/${pkg.version}`,
   },
   asarUnpack: ['node_modules/**/*.node'],
-  files: ['main', 'preload', 'renderer', 'LICENSE', 'THIRD_PARTY_NOTICES.txt'],
+  files: [
+    'main', 'preload', 'renderer', 'LICENSE', 'THIRD_PARTY_NOTICES.txt',
+    '!node_modules/usb/libusb/examples/{ezusb.c,ezusb.h,fxload.c}',
+  ],
   extraResources: {
     from: 'resources',
     to: './',

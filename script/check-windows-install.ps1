@@ -35,6 +35,8 @@ if ((Get-Item -LiteralPath $executable).VersionInfo.CompanyName -ne $pkg.author)
 }
 
 try {
+  node script/check-android-usb-package.mjs (Join-Path $installDir 'resources') win32-x64 $installer
+  if ($LASTEXITCODE -ne 0) { throw 'Installed Android USB package check failed' }
   if ($env:SCRCPY_PLUS_UPGRADE_BASELINE) {
     $inventory = Join-Path $env:RUNNER_TEMP 'ios-media-after-upgrade.tsv'
     & ./build/ios-provisioning/venv/Scripts/python.exe script/audit-windows-ios-media.py $installDir $inventory --expect-no-pyav

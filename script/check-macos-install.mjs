@@ -64,6 +64,7 @@ try {
     path.join(application, 'Contents/Info.plist')], { encoding: 'utf8' }).trim(), 'Icon')
   await access(executable, constants.X_OK)
   await access(hdc, constants.X_OK)
+  run(process.execPath, ['script/check-android-usb-package.mjs', resources, 'darwin-' + process.arch, dmg])
   // Verify the copied DMG payload, not just the staging bundle. Ad-hoc is
   // acceptable here; Developer ID/Gatekeeper/notarization are separate checks.
   run('codesign', ['--verify', '--deep', '--strict', '--verbose=2', application])
