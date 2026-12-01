@@ -2,9 +2,11 @@
 import { useLayoutEffect, useRef } from 'react'
 import PerformanceMonitor, { type IOptions } from './index.js'
 
-export default function LunaPerformanceMonitor(props: IOptions) {
+export default function LunaPerformanceMonitor<
+  Value extends number | string = number,
+>(props: IOptions<Value>) {
   const host = useRef<HTMLDivElement>(null)
-  const current = useRef<PerformanceMonitor | null>(null)
+  const current = useRef<PerformanceMonitor<Value> | null>(null)
   const latest = useRef(props)
   useLayoutEffect(() => {
     const chart = new PerformanceMonitor(host.current!, latest.current)

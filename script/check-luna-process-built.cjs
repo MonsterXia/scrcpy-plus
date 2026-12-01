@@ -88,8 +88,18 @@ app
         assert.equal(ready.lang, locale)
         assert.deepEqual(ready.labels, ['CPU', titles[locale].memory])
         assert.match(ready.values[1], /^[\d.]+GB$/)
-        const metrics = await read('main.getCpuAndMem()')
-        assert(metrics.memory > 0 && metrics.cpu >= 0)
+        // The first Windows process snapshot can precede a usable CPU counter.
+        // Give it a full production polling interval before reading the bridge.
+        await sleep(2000)
+        let metrics
+        await until(async () => {
+          metrics = await read('main.getCpuAndMem()')
+          return (
+            metrics.memory > 0 &&
+            Number.isFinite(metrics.cpu) &&
+            metrics.cpu >= 0
+          )
+        }, 'native CPU / working set sample')
         const baseRatio =
           (await read('devicePixelRatio')) / win.webContents.getZoomFactor()
         for (const zoom of [1, 1.25, 1.5, 1]) {

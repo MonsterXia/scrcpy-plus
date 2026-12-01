@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 import Component from '../share/Component.js'
 
-export interface IOptions {
+export interface IOptions<Value extends number | string = number> {
   title: string
-  data: () => number
+  data: () => Value
   theme?: string
   color?: string
   unit?: string
@@ -12,11 +12,13 @@ export interface IOptions {
   max?: number
 }
 
-type Sample = { time: number; value: number }
+type Sample = { time: number; value: number; label: string }
 const interval = 500
 const pixelsPerSecond = 10
 
-export default class PerformanceMonitor extends Component<IOptions> {
+export default class PerformanceMonitor<
+  Value extends number | string = number,
+> extends Component<IOptions<Value>> {
   private header: HTMLDivElement
   private title: HTMLSpanElement
   private value: HTMLSpanElement
@@ -27,7 +29,7 @@ export default class PerformanceMonitor extends Component<IOptions> {
   private timer?: ReturnType<typeof setInterval>
   private frame?: number
 
-  constructor(container: HTMLElement, options: IOptions) {
+  constructor(container: HTMLElement, options: IOptions<Value>) {
     super(container, 'luna-performance-monitor', {
       theme: 'light',
       unit: '',
@@ -65,21 +67,22 @@ export default class PerformanceMonitor extends Component<IOptions> {
   private label() {
     const sample = this.samples[this.samples.length - 1]
     this.value.textContent = sample
-      ? String(sample.value) + (this.options.unit || '')
+      ? sample.label + (this.options.unit || '')
       : ''
   }
 
   private sample = () => {
-    const value = Number(this.options.data())
+    const reading = this.options.data()
+    const value = Number(reading)
     if (this.disposed || !Number.isFinite(value)) return
     const time = performance.now()
-    this.samples.push({ time, value })
-    const windowMs = Math.max(
-      1000,
-      ((this.chart.clientWidth + 10) * 1000) / pixelsPerSecond,
-    )
-    while (this.samples.length > 2 && this.samples[1].time < time - windowMs)
-      this.samples.shift()
+    this.samples.push({ time, value, label: String(reading) })
+    // Keep spare history for wider windows and zooming out. Trim in batches,
+    // independently of the samples used for the current chart's axis.
+    const visibleMs = (this.chart.clientWidth * 1000) / pixelsPerSecond
+    const reserve = Math.max(2, Math.ceil((2 * visibleMs) / interval))
+    if (this.samples.length > 2 * reserve)
+      this.samples.splice(0, this.samples.length - reserve)
     this.label()
   }
 
@@ -129,37 +132,42 @@ export default class PerformanceMonitor extends Component<IOptions> {
     }
     ctx.stroke()
     if (!this.samples.length) return
-    const peak = this.samples.reduce(
-      (max, sample) => Math.max(max, sample.value),
-      0,
-    )
+    const now = this.timer === undefined ? this.pausedAt : performance.now()
+    const leftEdge = now - (width * 1000) / pixelsPerSecond - interval
+    let first = this.samples.length - 1
+    while (first > 0 && this.samples[first].time >= leftEdge) first--
+    let peak = 0
+    for (let i = first; i < this.samples.length; i++)
+      peak = Math.max(peak, this.samples[i].value)
     const step = peak ? 2 * 10 ** Math.floor(Math.log10(peak)) : 1
     const autoMax =
       peak && this.samples.length > 1 ? Math.ceil(peak / step) * step : 10
     const ceiling =
       this.options.max && this.options.max > 0 ? this.options.max : autoMax
-    const now = this.timer === undefined ? this.pausedAt : performance.now()
     ctx.strokeStyle = this.options.color || '#1a73e8'
     ctx.fillStyle = ctx.strokeStyle
     ctx.lineWidth = 1.5
     const x = (s: Sample) => width - ((now - s.time) * pixelsPerSecond) / 1000
     const y = (s: Sample) =>
       height - 1 - Math.min(1, Math.max(0, s.value / ceiling)) * (height - 2)
-    let previous = this.samples[0]
+    let previous = this.samples[first]
     ctx.beginPath()
     ctx.moveTo(x(previous), y(previous))
-    for (let i = 1; i < this.samples.length; i++) {
+    for (let i = first + 1; i < this.samples.length; i++) {
       const next = this.samples[i]
       if (this.options.smooth) {
         const mid = (x(previous) + x(next)) / 2
         ctx.bezierCurveTo(mid, y(previous), mid, y(next), x(next), y(next))
-      } else ctx.lineTo(x(next), y(next))
+      } else {
+        ctx.lineTo(x(previous), y(next))
+        ctx.lineTo(x(next), y(next))
+      }
       previous = next
     }
     ctx.lineTo(width, y(previous))
     ctx.stroke()
     ctx.lineTo(width, height)
-    ctx.lineTo(x(this.samples[0]), height)
+    ctx.lineTo(x(this.samples[first]), height)
     ctx.closePath()
     ctx.globalAlpha = 0.16
     ctx.fill()

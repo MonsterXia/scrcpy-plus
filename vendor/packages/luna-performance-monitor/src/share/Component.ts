@@ -63,6 +63,8 @@ export default class Component<
     for (const child of this.children) child.setOption('theme', requested)
   }
 
+  getOption<K extends keyof Options>(name: K): Options[K]
+  getOption(name: string): any
   getOption(name: string) {
     return this.options[name as keyof Options]
   }
