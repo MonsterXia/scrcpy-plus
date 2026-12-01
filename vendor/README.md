@@ -9,14 +9,14 @@
 | 内容 | 可维护源码 | 生成结果 |
 | --- | --- | --- |
 | HDC 客户端（[独立重写进度与接口](../docs/maintenance/hdckit-migration.md)） | `packages/hdckit/src/**/*.ts` | `packages/hdckit/dist/` |
-| Luna 组件和 React 包装 | `packages/luna-*/src/**/*.ts`、`*.tsx` | 对应包的 `cjs/`、`esm/` 与声明文件 |
-| Luna 样式与图标 | 对应 `src/<组件>/style.scss`、`icon.css` 及 `src/share/*.scss` | 包根目录 `luna-*.css` |
+| Luna 组件和 React 包装 | `packages/luna-*/src/`，Tab、Setting、Command Palette 共用 `luna-controls/` | 对应包的 `cjs/`、`esm/` 与声明文件 |
+| Luna 组件样式 | 对应包的 `src/<组件>/style.scss` | 包根目录 `luna-*.css` |
 | Licia 工具 | `packages/licia/src/*.ts` 独立模块及 `*.js` 遗留模块，配套 `test/` | 包根目录 JS、声明及 Node/browser 入口索引 |
 | 共享 Electron 和图标源 | 仓库 `src/share`、`src/renderer/icon` | 随应用构建；不再是 Git 子模块 |
 
 直接编辑这些源码并提交到本仓库即可，不要改 `node_modules` 或被忽略的生成文件。
 
-Luna 的逐包调用、React/样式入口、锁版共享源码与独立重写进度见[组件清单](../docs/maintenance/luna-migration.md)。通知组件的 TypeScript 和样式已在本仓独立实现，图标使用系统字体的四个符号。
+16 个 Luna 包的独立实现均已合入。逐批 PR、生产调用、旧字体核对、保留的 Licia 依赖及剩余安装包验收见[组件清单](../docs/maintenance/luna-migration.md)。
 
 Luna ImageViewer 的图片过渡仅覆盖尺寸、位置和旋转属性，避免 `transition: all` 延迟继承的 `visibility`、在工作台切页后残留。复现脚本与边界见[截图切页验证](../docs/maintenance/screenshot-navigation.md)。
 
@@ -32,7 +32,7 @@ npm run pack -- --no-publish
 
 Licia 已迁移模块使用 `src/<模块>.ts`，遗留模块继续使用含类型片段的 JS。两者共同生成原有深路径与环境索引。`npm run test:licia -- cloneDeep` 可重建并运行单模块测试，`--fallback cloneDeep` 在隔离目录测试兼容实现。`npm test` 运行应用回归及两种模式的全部可用 Node 测试。完整流程和 4 项外部夹具排除见 [Licia 维护说明](packages/licia/MAINTENANCE.md)。
 
-TypeScript 编译使用 `noCheck` 生成模块与声明，不是完整类型检查。Luna 保留每个锁定版本自己的共享源码，防止不同发布日期的组件被无意混成同一版本。应用使用的包入口、React 和 CSS 导入保留；未使用的预打包浏览器 UMD 入口不再提供。
+TypeScript 编译使用 `noCheck` 生成模块与声明。Luna 重写沿用项目使用的包名、CJS/ESM、React 和 CSS 入口，按组件维护生命周期、兼容适配和类型测试。原始快照和发布版本可从 manifest 与各包的 `upstream-package.json` 追溯。
 
 ## Luna DataGrid 本地适配
 

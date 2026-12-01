@@ -1,40 +1,44 @@
 # Luna 组件独立重写
 
-2026-12-01，从 `origin/master` 的 `87e36e54` 开始按包替换全部 16 个 Luna 包。当前通知候选在 `codex/mit-rewrite-luna`。其余包在下表对应的独立检出并行开发，表中构建结果均指通知候选。总发行状态由 [MIT runbook](mit-runbook.md) 维护。
+2026-12-02，全部 16 个私有 `luna-*` 包的独立实现已通过 10 个代码 PR 合入 `master`。首个包含全部实现的主干提交为 `3caf45c7`。各批次均经独立审查，最终 PR 提交的 GitHub Actions `test` 均实际运行并通过。联合主干的 1,590 项应用测试全部通过，零跳过，lint 通过。Licia 两种模式各通过 606 项、各有 4 项 pending。普通代码 CI 跳过了双平台打包。[联合 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46691791320) · [MIT 发行总记录](mit-runbook.md)
 
-## 生产入口和分工
+## 逐批交付
 
-在新检出执行下列命令。第二条命令的 JSON 将各包自己的源文件、完整 gitHead、CJS/ESM/React/CSS 导出、组件与共享目录各自静态导入的 Licia 模块、跨包导入和生产 renderer 的实际输入放在一起。JS 栏只收录 Rollup 最终 chunk 中有输出的模块，CSS 栏记录 Vite 读取的包样式，字体栏检查生成 CSS 的 `@font-face`。Licia 源码扫描包括类型导入，传递依赖和进程内实际执行路径需要另行追踪。
+包名省略 `luna-` 前缀。审查列链接到最终提交的复审记录或记载复审结论的 PR。
+
+| 包 | 已验证行为与组件记录 | PR · 已审 head · CI | 合入 master |
+|---|---|---|---|
+| `notification` | 通知按次计时、焦点保持、多行图标居中 · [通知](#通知组件的首批验收) | [#163](https://github.com/MonsterXia/scrcpy-plus/pull/163) · [`aa78ade0`](https://github.com/MonsterXia/scrcpy-plus/pull/163) · [test](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46681679816/job/142764465631) | `e196a843` |
+| `icon-list`、`drag-selector` | 分批加载、点击、框选取消、滚动及菜单还焦 · [图标列表与框选](luna-icons-migration.md) | [#166](https://github.com/MonsterXia/scrcpy-plus/pull/166) · [`d9113257`](https://github.com/MonsterXia/scrcpy-plus/pull/166) · [test](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46686482714/job/142781840258) | `8d2866ab` |
+| `toolbar` | 三种投屏窗口的分隔、留白、Tab、空格与还焦 · [工具栏](luna-controls-migration.md) | [#167](https://github.com/MonsterXia/scrcpy-plus/pull/167) · [`7be32d10`](https://github.com/MonsterXia/scrcpy-plus/pull/167#issuecomment-7316955933) · [test](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46687179063/job/142784375537) | `6aa443ce` |
+| `tab`、`setting`、`command-palette` | 标签关闭、设置 Markdown 与 React、快捷键和受控关闭 · [设置与导航](luna-styles-migration.md) | [#168](https://github.com/MonsterXia/scrcpy-plus/pull/168) · [`d873cb2b`](https://github.com/MonsterXia/scrcpy-plus/pull/168#issuecomment-7316885169) · [test](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46685569400/job/142778608803) | `1fbcf5ea` |
+| `menu` | 全屏菜单、边缘子菜单、点击拦截和 Electron 原生回调 · [菜单](luna-grid-migration.md) | [#169](https://github.com/MonsterXia/scrcpy-plus/pull/169) · [`6ce911de`](https://github.com/MonsterXia/scrcpy-plus/pull/169#issuecomment-7316871116) · [test](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46685630011/job/142778848086) | `735eb461` |
+| `logcat`、`virtual-list` | 11,000 条日志的筛选、选择与复制，变高行虚拟滚动 · [日志与列表](luna-stream-migration.md) | [#170](https://github.com/MonsterXia/scrcpy-plus/pull/170) · [`1dee9e25`](https://github.com/MonsterXia/scrcpy-plus/pull/170#issuecomment-7317151932) · [test](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46687080753/job/142783988018) | `4f9899d0` |
+| `image-viewer`、`dom-viewer`、`split-pane` | 24 个截图切页场景、树和截图双向定位、分栏释放权重 · [图像与布局](luna-layout-migration.md) | [#171](https://github.com/MonsterXia/scrcpy-plus/pull/171) · [`592cf419`](https://github.com/MonsterXia/scrcpy-plus/pull/171#issuecomment-7317254137) · [test](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46688439648/job/142789032562) | `a8964105` |
+| `data-grid` | 五个生产界面的行高、虚拟化、选择、焦点和列宽 · [表格](luna-grid-migration.md) | [#173](https://github.com/MonsterXia/scrcpy-plus/pull/173) · [`c28e87fe`](https://github.com/MonsterXia/scrcpy-plus/pull/173#issuecomment-7317666884) · [test](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46691193103/job/142798858036) | `3caf45c7` |
+| `modal` | 生产语言初始化、HTML/DOM 内容、长内容页脚、确认取消和卸载 · [模态组件](luna-controls-migration.md) | [#174](https://github.com/MonsterXia/scrcpy-plus/pull/174) · [`0e46f2c1`](https://github.com/MonsterXia/scrcpy-plus/pull/174#issuecomment-7317514899) · [test](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46690083183/job/142794874598) | `924b0441` |
+| `performance-monitor` | 真实进程指标、历史峰值、三档缩放和关闭重开 · [性能图表](luna-stream-migration.md) | [#176](https://github.com/MonsterXia/scrcpy-plus/pull/176) · [`9bd5b082`](https://github.com/MonsterXia/scrcpy-plus/pull/176#issuecomment-7317637820) · [test](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46690928796/job/142797910163) | `afe116c9` |
+
+## 联合构建与来源核对
+
+在 Windows x64、Node 22.21.1 的新检出上验证 `3caf45c7`，开始时没有 `node_modules` 和 `dist`。包版本、上游 gitHead、原件哈希和历史署名见 [vendor manifest](../../vendor/manifest.json)。首次通知候选的逐包基线及工作分工保存在 [#163 时的清单](https://github.com/MonsterXia/scrcpy-plus/blob/e196a843d622df1be1f8ce3912f51acce42d801d/docs/maintenance/luna-migration.md)。
 
 ```sh
-npm run build:vendor
+npm ci
+npm run build:renderer
+npm run lint
+node --test --test-concurrency=2 test/luna-*.test.cjs test/vendor.test.cjs test/data-grid-height.test.cjs
 node script/check-luna-inputs.mjs
+npm run runtime
+node script/check-main-feedback.cjs release/luna-joint/electron
 ```
 
-每行包名均省略 `luna-`。基线 16 个包各从自己的 gitHead 导入 `src/share/{Component.ts,util.ts,mixin.scss,theme.scss}`。有 React 入口的包还含各自的 `hooks.ts`，setting 和 toolbar 使用 `share/react.tsx`。所有包都构建 CJS、ESM、声明、包根 CSS；原始 UMD 已在此前 vendoring 时退出。生产 renderer 的 CSS 入口为 [main.tsx](../../src/renderer/main.tsx)。旧版各包共用的 Licia 能力包括 DOM 包装、Emitter、选项合并、主题和尺寸处理。共享文件的逐版本原件哈希在 [manifest](../../vendor/manifest.json)。
+- **包入口。** 按锁文件从源码编译 18 个本地包并重建 Tango。16 个 Luna 包的 CJS、ESM、声明和包根 CSS 共 196 个生成文件。逐个核对物理 main、module、exports 的目标及 JS 入口相邻的声明，全部存在；12 个包导出 React 入口。上述联合定向测试 52/52 通过，lint 与两种语言的词条检查通过。
+- **生产 renderer。** Vite 最终 JS chunk 有来自 13 个包的非空模块，CSS 输入涉及 15 个包。tab、setting、command-palette 在此构建仅贡献 CSS；menu 在此构建仅贡献 JS。用 Electron 45 的生产 renderer、模拟设备和安装桥接重验刷新、键盘、超时及长路径安装反馈，英文/中文 × 浅色/深色四组均通过，三行成功提示的图标与正文中心偏移均为 0 CSS px。
+- **旧源码与字体。** 按 LF 和 CRLF 两种换行核对 manifest 内 128 条历史 `src/` 文件记录（65 个不同哈希）与当前各 Luna 包 `src/` 和 `vendor/luna-controls/` 文件，未发现完整文件哈希匹配。再从 `87e36e54` 的六份 `icon.css` 解码出五份不同的字体，Tab 与 Modal 共用其中一份。在本次生成的包文件和 40 个 renderer 输出中比对独立文件及文本内嵌 base64 字节，五份字体均未命中。16 个包的生成 CSS 中没有 `@font-face`。实现来源另由各批次的调用契约、基线行为及独立审查记录追溯。
+- **现用依赖与声明。** 对 16 包的物理 CJS、ESM 和适用的 React 入口分别打包，按 esbuild 实际输出字节追踪依赖。command-palette、logcat、modal、performance-monitor、setting、tab、toolbar、virtual-list 的至少一个公开入口仍使用 Licia，包括 DOM 包装、事件、平台模块和搜索；工具栏的生产 React 路径使用已重写的四个平台模块。React 包装使用 React/JSX runtime，设置项 Markdown 使用 micromark，这些依赖继续按各自许可处理。实际生成的 notices 包含 16 个历史包的版本、上游提交、许可文本及 Scrcpy Plus 新实现的 MIT 声明。
 
-| 包、锁版、上游 gitHead | React 导出 | 本分支生产 renderer | 使用界面、下批边界 | 负责分支 |
-|---|---|---|---|---|
-| notification 0.3.3 `e6cce6bf` | 无 | 新 JS + CSS，系统字形 | 全窗口操作反馈、全屏宿主迁移、计时和堆叠，详见下节 | `mit-rewrite-luna` |
-| data-grid 2.1.1 `f2f272b9` | 有 | React + JS + CSS + 字体 | 应用、进程、WebView、端口、工具窗。依赖 menu；保留虚拟行高度/焦点、排序、多语言表头和选择 | `luna-grid` |
-| menu 0.2.0 `914e9018` | 无 | JS | DataGrid 与共享右键菜单桥接。应用将模板送到 Electron 的原生菜单。包内仍有旧字体 CSS，renderer 当前未引入 | `luna-grid` |
-| icon-list 0.2.12 `5e63e419` | 有 | React + JS + CSS | 应用图标视图。依赖 drag-selector；覆盖图标布局、名称、选中、虚拟化和菜单 | `luna-icons` |
-| drag-selector 0.1.0 `09cfb448` | 无 | JS | icon-list 的传递依赖。测试起拖、框选、滚动及销毁；包 CSS 单独构建 | `luna-icons` |
-| logcat 0.6.3 `04ce457d` | 有 | React + JS + CSS | Hilog/Android 日志，依赖 virtual-list。保留 Android fatal 的 F 标签及颜色，验证清空、筛选、复制 | `luna-stream` |
-| virtual-list 0.1.1 `620e8140` | 无 | JS + CSS | logcat 的传递依赖。核对连续追加、滚动锚点、隐藏页和取消调度 | `luna-stream` |
-| performance-monitor 1.2.2 `6baffe8d` | 有 | React + JS + CSS | 独立进程窗口 Graph 的 CPU 和内存曲线。核对定时采样、绘图、主题、resize 与卸载 | `luna-stream` |
-| image-viewer 1.1.0 `464a7209` | 有 | React + JS + CSS | 截图面板、布局截图和文件预览。保留切页即隐藏的本地修复及视图状态，检查缩放、旋转和加载 | `luna-layout` |
-| dom-viewer 1.8.4 `12d06004` | 有 | React + JS + CSS + 字体 | 布局树，测试展开、属性/节点选择和截图联动 | `luna-layout` |
-| split-pane 0.4.1 `beee34e5` | 有 | React + JS + CSS | 布局面板两栏/三栏，保留权重与 resize 契约、拖动清理 | `luna-layout` |
-| toolbar 0.9.2 `9039ae6f` | 有 | React + CSS | 投屏工具区容器、留白、分隔线，生成物含共享 React 帮助函数；自有 ToolbarIcon 依赖外层样式类名 | `luna-controls` |
-| modal 1.3.3 `cca7fef8` | 有 | JS + CSS + 字体 | 启动与切换语言时调用静态 i18n。包仍导出 React 及对话框 API；公共窗口层由桌面对话维护 | `luna-controls` |
-| setting 2.0.2 `9d54d028` | 有 | CSS | SettingPath 源文件引用 React 包装；本次生产 chunk 无 setting JS。核对表单、Markdown/micromark 与生成入口 | `luna-styles` |
-| tab 0.4.3 `e799d80a` | 有 | CSS + 字体 | 全局导入 CSS；生产 chunk 无组件 JS。单验标签/键盘和图标调用方 | `luna-styles` |
-| command-palette 0.3.1 `5ba6ad66` | 有 | CSS | 全局 CSS 及应用端样式覆盖；生产 chunk 无组件 JS。单验 React 包装、查询、热键和焦点 | `luna-styles` |
-
-分支名均以 `codex/` 开头。Luna 之间的三个运行依赖是 data-grid → menu、icon-list → drag-selector、logcat → virtual-list。13 个包有 JS 进入生产 renderer，14 个包的 CSS 进入依赖图。本候选的成品 CSS 仍包含 data-grid、dom-viewer、modal、tab 四套字体。menu 的字体仍在该包可独立生成的 CSS。当前检出其余 15 包仍编译各自的上游实现；某个入口在运行包中未被引用，也要追踪包级产物。
-
-## 通知候选
+## 通知组件的首批验收
 
 契约来自包的使用说明、生成的公开声明、[通知宿主](../../src/share/renderer/lib/util.ts)、安装路径转义调用、现有工作区样式和对原版产物的黑盒观察。默认停留 2000 ms，在右下角显示；应用使用顶部居中。重复通知按调用顺序堆叠，各有独立计时，通知不占用键盘焦点。安装调用方传入 HTML 转义后的文件名，内容 API 延续原有 HTML 语义。README 约定 duration 为 0 时持续显示；基线实测逐条设置为 0 会立即消失，候选按公开约定保留到 dismissAll 或销毁。
 
@@ -56,6 +60,11 @@ node script/check-luna-inputs.mjs
 - Electron 45 使用生产 renderer 和模拟设备。基线四组刷新交互通过，新加的多行断言在基线复现：123.5 CSS px 高的卡片内，图标中心比正文中心高 38.75 px。候选四组分别核对鼠标/Enter 刷新、Tab 焦点、真实翻译、连续通知间距和超时。再从应用列表的“安装”按钮经模拟文件选择和安装桥接，触发带长路径和 `&` 的真实成功提示。两种语言 × 两种主题的三行正文实测均高 62.5 px，图标与正文中心偏移均为 0 px。五行样式用例的偏移也均为 0 px。实窗报告和截图在运行命令的输出目录中。
 - 生成物 SHA-256：CJS `33debbb95b9bbd2928e9a61735dd839f4bec8a02f4d1625d6d61a0c22ed7a5bb`，ESM `4d79d6c728b73d6e9df4097ed2e709caf995fa8de902761e6eea70fdeea88da1`，包 CSS `c890169a328a22aa1143a2c2146eae7d431f30b121ca59284d3895d3268bc5c3`。实际输出 `dist/renderer/assets/app-BamaEpzG.css` 的 SHA-256 为 `2f9392e2ab56281a4b33d03d5c4d29d5a0904b897f413f1bafec1864ecc004bf`。旧通知字体为 1620 字节，SHA-256 `4dc3f74e87fc7d2ee27d8dba5c9dacfa94cee4d0a05819f48bd0c46b842f2ac7`；逐个检查 renderer 资产及 CSS 解码的 base64 后未命中。
 
-## 成品验收与下一步
+## 剩余验收项
 
-各独立分支先在自己的检出留下包级、调用方和真实窗口证据，再逐包合入。联合候选从干净检出按锁文件重建，复跑清单及各包专项，复查共享样式、锁文件和 notices 的合并结果。逐个解开同一提交的 Windows NSIS 与 macOS DMG，从资源目录提取 `app.asar`，检查 `renderer/assets`、`app.asar.unpacked`、`THIRD_PARTY_NOTICES.txt`。将渲染资产哈希与同平台新构建对照，检查散装与 CSS 内嵌字体、旧共享代码或遗留生成目录。保留历史作者和仍适用的第三方许可。此批没有生成安装包，也未执行 macOS 实窗或真机安装验证，整项 Luna 迁移仍在进行。
+| 范围 | 尚待取得的证据 |
+|---|---|
+| macOS 和物理输入 | macOS 原生窗口的键盘、菜单、系统文件选择和焦点。物理触摸框选、系统菜单物理点选，以及跨物理显示器的 DPI 变化。 |
+| 真机与系统服务 | Android/鸿蒙真机日志、应用操作及布局/截图采集，投屏工具栏的物理设备按键，系统剪贴板回读。各组 Windows 模拟设备实窗和真实进程指标的覆盖范围见上表。 |
+| 干净安装与升级 | 从同一源码构建 Windows x64 NSIS 与 macOS arm64 DMG，分别干净安装及从旧版升级。解开安装包、`app.asar` 和 unpacked，核对 renderer、内嵌及散装字体、文件哈希、签名和随包 notices。 |
+| MIT 发行 | 按总 runbook 继续追踪 Licia 等实际传递输入与对应发行单元。Luna 实现合入和 renderer 验收完成，项目整体许可证及最终发行制品仍由总发行流程核定。 |
