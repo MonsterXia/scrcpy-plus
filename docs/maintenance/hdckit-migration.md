@@ -25,8 +25,8 @@
 
 | 状态与下一批 | 源码、调用和验收契约 |
 | --- | --- |
-| 首批候选，设备发现 | `hdc/Tracker`、`hdc/command/targets.ListTargetsCommand`、`hdc/targetList` 以及 `hdc/util.readTargets`。根 Client 调用关系保留；兼容 `dist/hdc/{Tracker,util,command/targets}`。真机拔插与桌面切换 HDC 服务仍待实测。 |
-| 优先下一批，握手与连接 | `hdc/{ChannelHandShake,Connection,Command}`。主机通道 4 字节大端长度，问候以 OHOS HDC 开头，已有 16/44 字节样例，响应 12 字节 banner 加 32 字节设备键。保留 `connect/end/write/send/readBytes/readValue/readAll` 及公开 `socket/options`，覆盖分帧、并帧、0 长、EOF、reset 和半关闭。`readAll` 收集到 EOF；旧路径遇到中途 EOF 可能保留已读帧，有限 shell 有独立错误契约。ECONNREFUSED 时本连接仅尝试一次启动配置的 bin，再连原端点。用 finite-shell、shell-timeout 及发现套件复核。 |
+| 已合入 #153，设备发现 | `hdc/Tracker`、`hdc/command/targets.ListTargetsCommand`、`hdc/targetList` 以及 `hdc/util.readTargets`。根 Client 调用关系保留；兼容 `dist/hdc/{Tracker,util,command/targets}`。真机拔插与桌面切换 HDC 服务仍待实测。 |
+| 第二批，握手与连接候选 | `hdc/{ChannelHandShake,Connection,Command}`。主机通道 4 字节大端长度，问候以 OHOS HDC 开头，已有 16/44 字节样例，响应 12 字节 banner 加 32 字节设备键。保留 `connect/end/write/send/readBytes/readValue/readAll` 及公开 `socket/options`，覆盖分帧、并帧、0 长、EOF、reset 和半关闭。`readAll` 收集到 EOF；旧路径遇到中途 EOF 可能保留已读帧，有限 shell 有独立错误契约。ECONNREFUSED 时本连接仅尝试一次启动配置的 bin，再连原端点。用 finite-shell、shell-timeout 及发现套件复核。 |
 | 客户端门面、端点与服务生命周期 | `index`、`Hdc`、`types`、`hdc/Client`、`hdc/util.getLastPid`，以及 `hdc/command/targets.TrackTargetsCommand` 启动包装器（沿自 `3d0720b`，含 `247b793` 的等待写入修复）。`Hdc.createClient({host,port,bin})` 默认回环/8710/hdc，兼容环境端口。`new Client()` 的旧默认端口为 5037。保留 `ClientOptions`、`Parameters` 深路径、只读 options、同步验证非空键的 `getTarget`、每次新建的 `connection`、全局端口清单及 `kill` 的 PID 文件语义。桌面仅按退出设置和当前端口决定是否停服。以隔离进程验证服务启动/失败，另测 DevEco 既有服务与端点切换。 |
 | 目标与 shell | `hdc/Target` 的 `client/connectKey/transport/shell/getParameters`、`hdc/command/{ShellCommand,GetParametersCommand}`。首次就绪探测发送 `shell echo ready\n`，同一 Target 合并在途探测，遇 E000004 轮询，就绪后命令各建目标连接。交互终端直接消费 socket，普通 shell 返回连接，库的参数接口解析 `key = value`。应用的 `finiteShell.ts` 实现独立的端点、限时和取消，`parameters.ts` 会拒绝设备错误文本。并发测两台设备、断连恢复及无应答期限。 |
 | 端口命令 | `hdc/command/{forward,reverse}`、`hdc/util.readPorts` 和 Client/Target 转发方法。两种列表读 `fport ls`，按方向解释端点，再按键过滤，形状为 `{target,local,remote}`。建立为 `forward(local,remote)/reverse(remote,local)`；两种移除均发 `fport rm`。创建检查含 `OK`，移除检查含 `success`，失败传回应答。保留 `IForward` 深路径。桌面应用层先前的 MIT 端口适配仍依赖此层，自动化适配另走 host。 |
@@ -36,7 +36,7 @@
 
 ## Licia 对接契约
 
-候选的键解析与集合比较用 JS 内置操作。Tracker 的事件基类仍是 `licia/Emitter`。对 hdckit 源码的直接深路径导入共 18 种，集成时保留这些 CommonJS 模块的默认导入和生成声明。
+候选的键解析与集合比较用 JS 内置操作。Tracker 的事件基类仍是 `licia/Emitter`。设备发现批次对 hdckit 源码盘点的直接深路径导入共 18 种，集成时保留这些 CommonJS 模块的默认导入和生成声明。
 
 | 深路径模块（在 `licia/` 下） | hdckit 需要的行为 |
 | --- | --- |
@@ -65,3 +65,17 @@ node node_modules/typescript/bin/tsc --ignoreConfig --noEmit --strict --skipLibC
 ```
 
 剩余验收包括已授权鸿蒙真机的设备列表与拔插、桌面实窗和安装版。整库关闭时在同一提交的干净检出重建 vendor、桌面主进程与 CLI 双入口，逐项关联上述源文件、生成声明、深路径和 Rollup/esbuild 输入；解开 Windows x64 安装包、macOS arm64 安装包及 CLI tgz，核对 ASAR、unpacked、原生资源、LICENSE、notices 及双方哈希，再登记发行结论。设备发现提交及远端验收状态见 [PR #153](https://github.com/MonsterXia/scrcpy-plus/pull/153)。
+
+## 2026-12-02 主机通道批次
+
+设备发现 [PR #153](https://github.com/MonsterXia/scrcpy-plus/pull/153) 已合入 `dc324072`。本批从该提交拆出主机通道。依据公开深路径的声明、客户端与交互 shell 的调用、已有回环握手样例和可观察的读写结局，独立实现 `hdc/ChannelHandShake.ts`、`hdc/Connection.ts`、`hdc/Command.ts`。桌面继续通过 Client 创建通道，原生 HDC 启动命令、设备 agent 及目标命令本身留在各自批次。
+
+- 主机读写使用 4 字节大端帧长。问候的 banner 和目标字段分别占 12 和 32 字节，保留 UTF-8 整字符边界。读取只消耗本次需要的字节，交互 shell 仍可在握手后直接读取原始 socket。每个完整读取按调用顺序占用通道，帧头和载荷属于同一次请求。
+- 连接拒绝时以原 bin 和端口环境启动服务一次，然后重连。一个 Connection 在启动或握手期间拒绝再次 connect；不同 Connection 独立。主动 end 保持半关闭语义。readAll 在远端 FIN 时返回已完整接收的帧，reset 传递原错误。旧版裸 socket 的 destroy() 无 error 不会终止已等待的 readAll；有截止要求的应用路径使用独立 finiteShell。
+- 新通道继续继承 `licia/Emitter` 以兼容深路径使用者。删去此层对 `licia/startWith` 与 `licia/toStr` 的导入，包内直接 Licia 深路径由 18 项减至 16 项。原包 gitHead、作者和许可继续出现在 notices；新主机通道按 Scrcpy Plus MIT 登记。
+- Windows x64 定向回归 87/87。新增用例覆盖真实 TCP 分片和并帧、并发读、空帧、之后的原始字节、EOF 与注入的拒连/启动；其他用例重验既有半关闭、延迟输出、超时和设备刷新。独立审查后补测未连接与 FIN 的区别、读取长度上限、空帧聚合及 write 子类兼容性。问候编码另作 750 组新旧对照。严格类型检查覆盖生成声明的消费者和通道源文件，退出 0。`npm run build:main` 成功，本次本地 `dist/main/index.js` SHA-256 为 `2108a5d66a1c2b319840803e1f4d07cf0eeb3661f2f5bd4b828751b1297e3436`。
+- 本机未发现运行中的原生 hdc 或匹配的鸿蒙/HDC USB 接口。真机握手、物理拔插、安装版另行验证。回退本批并重建 vendor 与 main 可恢复旧通道；随后可单独处理客户端门面、服务退出与 PID 路径。
+
+```sh
+node --test --test-concurrency=1 --test-reporter=spec test/hdckit-channel.test.cjs test/hdckit-discovery.test.cjs test/shell-timeout.test.cjs test/finite-shell.test.cjs test/target-deadline.test.cjs test/target-refresh.test.cjs
+```
