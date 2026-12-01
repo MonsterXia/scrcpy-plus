@@ -70,11 +70,12 @@ try {
       assert.equal(primary.x,close.x);assert.equal(primary.width,close.width)
     }
     for (const dark of [false,true]) {
+      const actionLabel = dark ? words.iosSetupRestartMirror : words.iosSetupRelease
       await page.evaluate(dark=>{
         document.body.classList.toggle('-theme-with-dark-background',dark)
-        window.state={phase:'occupied',releaseToken:'current-inspection'};window.mountSetup()
+        window.state={phase:dark?'stalled':'occupied',releaseToken:'current-inspection'};window.mountSetup()
       },dark)
-      const release=dialog.getByRole('button',{name:words.iosSetupRelease,exact:true})
+      const release=dialog.getByRole('button',{name:actionLabel,exact:true})
       await release.click()
       const confirm=page.getByRole('alertdialog')
       await confirm.waitFor()
@@ -83,7 +84,7 @@ try {
       await page.keyboard.press('Escape')
       assert.equal(await page.evaluate(()=>window.releases.length),count)
       await release.click()
-      const accept=confirm.getByRole('button',{name:words.iosSetupRelease})
+      const accept=confirm.getByRole('button',{name:actionLabel})
       const box=await accept.boundingBox()
       assert.ok(box && box.x>=0 && box.x+box.width<=280 && box.y+box.height<=590)
       await accept.click()

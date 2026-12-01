@@ -63,7 +63,7 @@ class DeveloperImageTests(unittest.IsolatedAsyncioTestCase):
                 result = await device.operate(request)
                 self.assertTrue(result['ready'])
                 mount.assert_awaited_once_with(lockdown.__aenter__.return_value)
-                start.assert_awaited_once_with(serial, bid, False, mount_over_rsd=needs_tunnel)
+                start.assert_awaited_once_with(serial, bid, False, mount_over_rsd=needs_tunnel, expected=None)
 
     async def test_existing_developer_image_does_not_block_startup(self):
         import device
@@ -109,7 +109,7 @@ class StatusProbeTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
-    async def run_launch(self, statuses, version='27.0', recovering=False, mount_over_rsd=False):
+    async def run_launch(self, statuses, version='27.0', recovering=False, mount_over_rsd=False, expected=None):
         import device
         from unittest.mock import AsyncMock, patch
         process=AsyncMock()
@@ -118,7 +118,7 @@ class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
         tunnel=AsyncMock();tunnel.__aenter__.return_value=SimpleNamespace(product_version=version)
         dvt=AsyncMock();dvt.__aenter__.return_value=object()
         with patch('pymobiledevice3.remote.core_device.app_service.AppServiceService',return_value=process), patch('pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel',return_value=tunnel), patch('pymobiledevice3.services.dvt.instruments.dvt_provider.DvtProvider',return_value=dvt), patch('pymobiledevice3.services.dvt.instruments.process_control.ProcessControl',return_value=process), patch('device.wda_status',new=AsyncMock(side_effect=statuses)), patch('device.asyncio.sleep',new=AsyncMock()):
-            try: result=await device.start_runner('01234567','runner',recovering,mount_over_rsd=mount_over_rsd)
+            try: result=await device.start_runner('01234567','runner',recovering,mount_over_rsd=mount_over_rsd,expected=expected)
             except Exception as e: result=e
         return result,process
 
@@ -168,6 +168,22 @@ class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
             process.launch.assert_not_awaited()
             if final == ready: self.assertTrue(result['ready'])
             else: self.assertIsInstance(result,ValueError)
+
+    async def test_confirmed_restart_checks_identity_again_before_launch_and_waits_for_replacement(self):
+        old = dict(ready=True, busy=True, runnerBundleId='runner', runnerId='old-runner', sessionId='session-1')
+        expected = ('old-runner', 'session-1')
+        new = dict(old, busy=False, runnerId='new-runner', sessionId=None)
+        for version in ['26.4', '27.0']:
+            result, process = await self.run_launch([old, old, old, new], version, expected=expected)
+            self.assertEqual(result, {**new, 'restarted':True})
+            launch = process.launch_application if version == '26.4' else process.launch
+            self.assertTrue(launch.await_args.kwargs['kill_existing'])
+        for change in [dict(old, sessionId='session-2'), dict(old, runnerId='another-runner'),
+                       dict(old, runnerBundleId='other'), dict(old, ready=False), new]:
+            result, process = await self.run_launch([old, change], expected=expected)
+            process.launch.assert_not_awaited()
+            if change == new: self.assertEqual(result, new)
+            else: self.assertIsInstance(result, ValueError)
 
     async def test_wrong_bundle_after_launch_is_not_ready(self):
         result,_=await self.run_launch([{'availability':'absent','ready':False,'busy':False},{'availability':'available','ready':True,'busy':False,'runnerBundleId':'foreign'}])

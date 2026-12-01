@@ -12,6 +12,7 @@ function fixture(provisioning = {}, clock = Date) {
   class Android {
     constructor(target) { this.target = target; this.closed = false; this.inputs = []; backends.push(this) }
     async start(frame, state) { this.frame = frame; this.state = state; state('connected') }
+    closingSession() { return undefined }
     async close() { this.closed = true; this.finish?.() }
     async input(input) { this.inputs.push(input) }
     async setVideo(enabled) { this.videoEnabled = enabled; this.state(enabled ? 'video' : 'screenshot') }
@@ -684,4 +685,75 @@ test('a busy allocation after successful preparation refreshes the setup dialog 
   assert.equal(f.nativeMirrors.list()[0].connectionIssue, 'ios-wda-busy')
   assert.equal((await f.invoke('iosSetup', f.windows[0], {action:'status'})).releaseToken, 'observed')
   await f.nativeMirrors.dispose()
+})
+
+test('failed cleanup can be confirmed, rechecked after repair failure, then reconnected in the existing window', async () => {
+ const phone = usbIphone('01234567')
+ let offers = 0, attempts = 0, repaired = false
+ const f = fixture({
+   offerStalledIos: async (_udid, owner) => {
+     assert.equal(owner.sessionId,'old-session')
+     offers++
+     return true
+   },
+   iosSetup: async (_udid, action) => {
+     if (action.action === 'status') return {phase:'stalled',releaseToken:String(offers)}
+     assert.equal(action.action,'release')
+     assert.equal(action.token,String(offers))
+     if (++attempts === 1) return {phase:'error',error:'device-locked'}
+     repaired = true
+     return {phase:'ready',resumeWithScreenshots:true}
+   },
+ })
+ await f.nativeMirrors.start(phone)
+ const win = f.windows[0]
+ await f.invoke('nativeMirrorOpen', win)
+ const old = f.backends[0]
+ old.closingSession = () => ({runnerId:'old-runner',sessionId:'old-session'})
+ old.close = async () => { if (!repaired) throw Error('Video stop timed out') }
+ old.state('disconnected')
+ await assert.rejects(f.invoke('nativeMirrorOpen', win))
+ assert.equal(f.nativeMirrors.list()[0].connectionIssue,'ios-wda-stalled')
+ await f.nativeMirrors.reconcileIos([phone])
+ assert.equal(offers,1)
+ assert.equal((await f.invoke('iosSetup',win,{action:'release',token:'1'})).error,'device-locked')
+ assert.equal((await f.invoke('iosSetup',win,{action:'prepare'})).releaseToken,'2')
+ assert.equal((await f.invoke('iosSetup',win,{action:'release',token:'2'})).phase,'ready')
+ await f.invoke('nativeMirrorOpen',win)
+ assert.equal(f.nativeMirrors.list()[0].state,'running')
+ assert.equal(f.nativeMirrors.list()[0].videoMode,'screenshot')
+ assert.equal(f.windows.length,1)
+ await f.nativeMirrors.dispose()
+})
+
+test('late authorization prepares the bound Runner before retrying retained cleanup', async () => {
+ const f=fixture({
+   offerStalledIos:async()=>!timedOut,
+   iosSetup:async(_udid,action,_signal,options)=>{
+     if(action.action==='release'){
+       timedOut=true
+       return {phase:'error',error:'start-timeout',resumeWithScreenshots:true}
+     }
+     assert.equal(action.action,'prepare')
+     assert.equal(options.useDeviceBinding,true)
+     replacementOnline=true
+     return {phase:'ready'}
+   },
+ })
+ let timedOut=false,replacementOnline=false
+ const phone=usbIphone('01234567')
+ await f.nativeMirrors.start(phone)
+ const win=f.windows[0]
+ await f.invoke('nativeMirrorOpen',win)
+ const old=f.backends[0]
+ old.closingSession=()=>({runnerId:'old-runner',sessionId:'old-session'})
+ old.close=async()=>{if(!replacementOnline)throw Error('service unavailable')}
+ old.state('disconnected')
+ await assert.rejects(f.invoke('nativeMirrorOpen',win))
+ assert.equal((await f.invoke('iosSetup',win,{action:'release',token:'offer'})).error,'start-timeout')
+ assert.equal((await f.invoke('iosSetup',win,{action:'prepare'})).phase,'ready')
+ await f.invoke('nativeMirrorOpen',win)
+ assert.equal(f.nativeMirrors.list()[0].state,'running')
+ assert.equal(f.nativeMirrors.list()[0].videoMode,'screenshot')
+ await f.nativeMirrors.dispose()
 })

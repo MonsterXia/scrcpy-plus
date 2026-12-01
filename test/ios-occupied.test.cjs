@@ -7,9 +7,13 @@ const expected = { runnerId: 'runner-001', sessionId: 'session-1' }
 const status = { sessionId: expected.sessionId, value: {
   ready: true, scrcpyPlusBundleId: 'bundle', scrcpyPlusProtocolVersion: 1, scrcpyPlusRunnerId: expected.runnerId,
 } }
-function fixture(replies, failDelete = false) {
+function fixture(replies, failDelete = false, stalled = false) {
   const deletes = []
   const client = { request: async (method, route) => {
+    if (method === 'GET' && route === '/session/session-1/wda/screen') {
+      if (stalled) throw Error('timeout')
+      return {value:{screenSize:{width:390,height:844}}}
+    }
     if (method === 'GET') { assert.equal(route, '/status'); return replies.shift() }
     assert.equal(method, 'DELETE')
     deletes.push(route)
@@ -37,5 +41,15 @@ test('release reconciles a lost reply and never retries a deletion', async () =>
     if (!after.sessionId) await f.release()
     else await assert.rejects(f.release(), /session-changed|release-failed/)
     assert.deepEqual(f.deletes, ['/session/session-1'])
+  }
+})
+
+test('a hung command queue keeps its identity for guarded repair even if standalone DELETE would succeed', async () => {
+  for (const after of [status, {...status, sessionId:'replacement'}, {...status, sessionId:null}]) {
+    const f=fixture([status, after], false, true)
+    if (after === status) await assert.rejects(f.release(), /release-failed/)
+    else if (after.sessionId) await assert.rejects(f.release(), /session-changed/)
+    else await f.release()
+    assert.deepEqual(f.deletes, [])
   }
 })

@@ -99,6 +99,7 @@ export class IosProvisioning {
     }
     if (this.disposed || !/^[a-fA-F0-9-]{8,64}$/.test(udid)) return Promise.reject(Error('device-unavailable'))
     if (this.authJob || this.logoutJob || this.jobs.size || this.selection) return Promise.reject(Error('busy'))
+    const wasStalled = this.status(udid).phase === 'stalled'
     const previous = this.occupants.get(udid)
     const consent = releaseToken ? previous : undefined
     if (releaseToken && (this.status(udid).releaseToken !== releaseToken || consent?.token !== releaseToken)) {
@@ -116,18 +117,33 @@ export class IosProvisioning {
       const result = await this.adapter.run(kind, payload, this.event(udid, signal), signal)
       signal.throwIfAborted(); return result
     }
+    let restartRequested = false
     const work = (async () => {
       this.set(udid, { phase: 'checking' })
       const request = { udid, bundleId: binding.bundleId }
+      let restarted = false
       if (consent) {
-        await this.adapter.releaseOccupant(udid, binding.bundleId, consent.observed, signal)
+        let restart = wasStalled
+        if (!restart) {
+          try { await this.adapter.releaseOccupant(udid, binding.bundleId, consent.observed, signal) }
+          catch (error) {
+            if ((error as Error).message !== 'release-failed') throw error
+            restart = true
+          }
+        }
+        if (restart) {
+          restartRequested = true
+          this.set(udid, { phase: 'starting' })
+          const result = await run('device', { op: 'restart', ...request, ...consent.observed })
+          restarted = result.restarted === true
+        }
         signal.throwIfAborted()
       }
       let info: Inspection = await run('device', { op: 'inspect', ...request })
       if (this.adapter.isBusy(udid)) { this.set(udid, { phase: 'deferred', expiresAt: info.expiresAt }); return }
       if (info.busy) {
         const managed = info.ready && this.data.devices[udid]?.bundleId === binding.bundleId
-        await this.describeOccupant(udid, managed ? binding.bundleId : undefined, signal, info.expiresAt, consent ? undefined : previous)
+        await this.describeOccupant(udid, managed ? binding.bundleId : undefined, signal, info.expiresAt, consent ? undefined : previous, wasStalled)
         return
       }
       if (info.availability === 'unknown') throw Error('status-unknown')
@@ -147,15 +163,18 @@ export class IosProvisioning {
         const started = await run('device', { op: 'start', ...request })
         if (!started.ready) throw Error('start-timeout')
       }
-      this.set(udid, { phase: 'ready', expiresAt: info.expiresAt })
+      this.set(udid, { phase: 'ready', expiresAt: info.expiresAt, ...(restarted && { resumeWithScreenshots: true }) })
     })().catch(error => {
       const code = setupErrors.has(error.message) ? error.message : 'device-error'
-      this.set(udid, signal.aborted ? { phase: 'cancelled' } : { phase: code === 'auth-required' ? 'login' : 'error', error: code })
+      this.set(udid, signal.aborted ? { phase: 'cancelled' } : {
+        phase: code === 'auth-required' ? 'login' : 'error', error: code,
+        ...(restartRequested && code === 'start-timeout' && { resumeWithScreenshots: true }),
+      })
       throw error
     }).finally(() => { this.jobs.delete(udid); this.nextCheck.set(udid, this.adapter.now() + 15 * 60000) })
     this.jobs.set(udid, { kind: 'prepare', controller, work }); return work
   }
-  private async describeOccupant(udid: string, bundleId: string | undefined, signal: AbortSignal, expiresAt?: number, previous?: ReleaseOffer) {
+  private async describeOccupant(udid: string, bundleId: string | undefined, signal: AbortSignal, expiresAt?: number, previous?: ReleaseOffer, wasStalled = false) {
     let token: string | undefined
     if (bundleId) {
       const observed = await this.adapter.readOccupant(udid, bundleId, signal)
@@ -167,7 +186,19 @@ export class IosProvisioning {
         this.occupants.set(udid, { token, bundleId, observed })
       }
     }
-    this.set(udid, { phase: 'occupied', releaseToken: token, expiresAt })
+    const stalled = wasStalled && token && token === previous?.token
+    this.set(udid, { phase: stalled ? 'stalled' : 'occupied', releaseToken: token, expiresAt })
+  }
+  async offerStalledSession(udid: string, expected: Occupant, signal: AbortSignal) {
+    const binding = this.data.devices[udid]
+    if (!binding || this.preparing(udid)) return false
+    const observed = await this.adapter.readOccupant(udid, binding.bundleId, signal).catch(() => undefined)
+    signal.throwIfAborted()
+    if (!observed || observed.runnerId !== expected.runnerId || observed.sessionId !== expected.sessionId) return false
+    const token = randomUUID()
+    this.occupants.set(udid, { token, bundleId: binding.bundleId, observed })
+    this.set(udid, { phase: 'stalled', releaseToken: token })
+    return true
   }
   // Another client can acquire the Runner between preparation and session creation.
   async inspectContendedRunner(udid: string, signal: AbortSignal) {

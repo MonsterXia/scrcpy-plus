@@ -6,7 +6,7 @@ import type { IosSetupAction, IosSetupState } from 'common/iosProvisioning'
 import { IosProvisioning, runnerBundle, waitForSetup, type SetupData } from './manager'
 import { WdaSessionBusy } from '../devices/ios-ownership'
 import { WdaClient } from '../devices/ios-wda'
-import { readOccupant, releaseOccupant } from './occupied'
+import { readOccupant, releaseOccupant, type Occupant } from './occupied'
 import { IosHelper } from './helper'
 import { setupErrors } from './protocol'
 let manager: IosProvisioning | undefined, helper: IosHelper | undefined
@@ -63,7 +63,7 @@ async function getManager() {
   })().finally(() => { loading = undefined })
   return loading
 }
-export async function iosSetup(udid: string, value: IosSetupAction, signal?: AbortSignal): Promise<IosSetupState> {
+export async function iosSetup(udid: string, value: IosSetupAction, signal?: AbortSignal, options?: { useDeviceBinding: true }): Promise<IosSetupState> {
   signal?.throwIfAborted()
   if (!value || typeof value !== 'object' || !['status','prepare','release','cancel','logout','reauthorize','login','team','code','sms','devices','resend'].includes(value.action)) throw Error('protocol')
   if (value.action === 'release' && (typeof value.token !== 'string' || !/^[0-9a-f-]{36}$/.test(value.token))) throw Error('protocol')
@@ -81,7 +81,7 @@ export async function iosSetup(udid: string, value: IosSetupAction, signal?: Abo
       signal?.throwIfAborted()
       const teams=m.status(udid).teams || []
       if (teams.length===1) await m.selectTeam(udid,teams[0].id,signal)
-    } else if (value.action === 'prepare') await m.prepare(udid,true,signal)
+    } else if (value.action === 'prepare') await m.prepare(udid,!options?.useDeviceBinding,signal)
     else if (value.action === 'release') await m.prepare(udid,true,signal,value.token)
     else if (value.action === 'team') await m.selectTeam(udid,value.teamId,signal)
     else if (value.action === 'logout') await m.logout(udid,signal)
@@ -104,8 +104,12 @@ export async function prepareManagedIos(udid: string, signal?: AbortSignal) {
   const m = await waitForSetup(getManager(), signal); signal?.throwIfAborted()
   if (m.managed(udid) || m.preparing(udid)) {
     await m.prepare(udid,false,signal)
-    if (m.status(udid).phase === 'occupied') throw new WdaSessionBusy()
+    if (['occupied','stalled'].includes(m.status(udid).phase)) throw new WdaSessionBusy()
   }
+}
+export async function offerStalledIos(udid: string, expected: Occupant, signal: AbortSignal) {
+  const m = await waitForSetup(getManager(), signal)
+  return m.offerStalledSession(udid, expected, signal)
 }
 export async function inspectContendedIos(udid: string, signal: AbortSignal) {
   const m = await waitForSetup(getManager(), signal)

@@ -55,3 +55,17 @@ test('window cancellation reaches an already running helper login',async()=>{
  const state=await pending
  assert.equal(helperSignal.aborted,true);assert.equal(state.phase,'cancelled');assert.equal(state.authenticated,false)
 })
+
+test('repair after late authorization inspects only the device binding when the default signing team has changed',async()=>{
+ const binding=teamId=>({teamId,bundleId:'io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner.'+teamId})
+ const phone=binding('TEAM123456'), other=binding('TEAM567890'), calls=[]
+ const api=fixture(async request=>{
+   if(request.op==='account')return {authenticated:true,teams:[]}
+   calls.push(request)
+   throw Error('device-locked')
+ },{team:other,devices:{'01234567':phone}})
+ const result=await api.iosSetup('01234567',{action:'prepare'},new AbortController().signal,{useDeviceBinding:true})
+ assert.equal(result.error,'device-locked')
+ assert.equal(calls.length,1)
+ assert.equal(calls[0].bundleId,phone.bundleId)
+})

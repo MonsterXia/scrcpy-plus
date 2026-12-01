@@ -288,6 +288,6 @@ USB iPhone 侧栏通过 `components/ios/` 按设备及当前面板挂载。应�
 
 USB iOS 曾经连接成功后，即使 USB 发现始终在线，后端 disconnected/error 也标记 reconnectPending；设备轮询串行重建并保留 videoRequested。首次 WDA 准备失败不自动重复创建会话。已绑定的专用 WDA 在旧会话清理失败或连接准备返回状态未知时，由 nativeMirror 调用 ios-provisioning 的 recoverRunner。设备 helper 通过 USB 再次探测状态，仅在持续无响应时按设备绑定精确重启 Runner；普通巡检不触发替换。恢复仍需确认旧资源清理，再在同一窗口重建投屏。USB 投屏重建后，若请求了视频且后端已清理失败的 capture 并恢复截图，设备轮询可间隔至少五秒串行重试 ReplayKit，最多三次。nativeMirrorVideo IPC 的 decode-error 原因保留用户的视频选择；手动关闭视频则取消重试。
 
-iPhone 设置将设备端投屏会话占用显示为 occupied。已绑定的专用 Runner 可通过 iosSetup 的 release 操作请求结束占用并投屏。主进程保存检查到的 Runner 和会话标识，确认框传回一次性令牌。释放前复核设备绑定、进程和会话，释放后重新检查并沿用准备和投屏流程。后台巡检只报告占用。
+iPhone 设置将设备端投屏会话占用显示为 occupied。已绑定的专用 Runner 可通过 iosSetup 的 release 操作请求结束占用并投屏。主进程保存检查到的 Runner 和会话标识，确认框传回一次性令牌。释放前复核设备绑定、进程和会话，释放后重新检查并沿用准备和投屏流程。若已建立的投屏会话清理失败但状态查询仍可用，窗口核对原会话后显示服务无响应。用户确认修复时，设备助手在启动前复核绑定、Runner UUID 和会话 ID，仅重启匹配的服务并等待新进程就绪。后台巡检只报告占用。
 
 WDA 使用固定源码加 `vendor/ios-wda/session-ownership.patch`：串行 session 创建入口原子拒绝已有会话，status 返回协议版本及进程 UUID，创建请求绑定该 UUID。`ios-ownership.WdaAllocation` 在分配请求发送前记录未知结果；响应丢失时 close 保留归属，只有 ready 的新 Runner UUID 可证明原资源已消失，不通过猜测 ID 删除资源。旧 Runner 被明确拒绝。`IosMirror.report` 在 disconnected/error 统一取消本代 GUI 输入，包括视频关闭和截图回退失败；每个 GUI 操作入队时捕获取消信号。
