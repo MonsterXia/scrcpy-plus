@@ -19,7 +19,7 @@ function fixture(options={}) {
   save:async d=>{saved=d},isBusy:()=>busy,now:()=>now
  }
  const manager=new IosProvisioning(adapter,data,s=>events.push(s))
- return {manager,calls,events,binding,setBusy:v=>busy=v,advance:n=>now+=n,saved:()=>saved}
+ return {manager,calls,events,binding,data,setBusy:v=>busy=v,advance:n=>now+=n,saved:()=>saved}
 }
 test('healthy installation is inspected but never resigned',async()=>{
  const f=fixture();await f.manager.prepare('01234567');assert.deepEqual(f.calls,[['device','inspect']])
@@ -28,6 +28,32 @@ test('due profile renews before startup and persists only binding',async()=>{
  let inspections=0
  const f=fixture({run:async(kind,p)=>p.op==='inspect'?{installed:true,expiresAt:++inspections===1?1:9e12,ready:false,busy:false,developerMode:true}: {ready:true}})
  await f.manager.prepare('01234567');assert.deepEqual(f.calls.map(x=>x[1]),['inspect','install','inspect','start']);assert.equal(f.saved().devices['01234567'].teamId,'TEAM123456')
+})
+test('background renewal uses the bound team at the inclusive 24-hour deadline', async () => {
+ const day = 86400000, udid = '01234567'
+ for (const remaining of [day + 1, day]) {
+   const f = fixture({run: async (kind, request) => {
+     if (kind === 'device' && request.op === 'inspect') {
+       assert.equal(request.udid, udid)
+       assert.equal(request.bundleId, f.binding.bundleId)
+       return { installed:true, expiresAt:1000000000 + remaining, ready:true, busy:false, developerMode:true }
+     }
+     assert.deepEqual({ ...request }, { op:'install', udid, teamId:f.binding.teamId })
+     assert.equal(kind, 'sign')
+     throw Error('auth-required')
+   }})
+   f.data.team = { teamId:'TEAM654321', bundleId:'io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner.TEAM654321' }
+   await f.manager.renew([udid])
+   if (remaining > day) {
+     assert.deepEqual(f.calls, [['device','inspect']])
+     assert.equal(f.manager.status(udid).phase, 'ready')
+   } else {
+     assert.deepEqual(f.calls, [['device','inspect'],['sign','install']])
+     assert.equal(f.manager.status(udid).phase, 'login')
+     assert.equal(f.manager.status(udid).error, 'auth-required')
+     assert.equal(f.saved(), undefined)
+   }
+ }
 })
 test('active desktop or foreign WDA session is never reinstalled',async()=>{
  const f=fixture({inspect:{expiresAt:1,busy:true}});await f.manager.prepare('01234567');assert.equal(f.calls.length,1)
