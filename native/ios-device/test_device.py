@@ -49,10 +49,12 @@ class DeveloperImageTests(unittest.IsolatedAsyncioTestCase):
 
         serial, bid = '01234567', 'runner'
         request = {'op': 'start', 'udid': serial, 'bundleId': bid}
-        for needs_tunnel in (False, True):
-            with self.subTest(needs_tunnel=needs_tunnel), ExitStack() as stack:
+        for needs_tunnel, read_error in [(False, None), (True, None), (False, TimeoutError()), (False, EOFError())]:
+            with self.subTest(needs_tunnel=needs_tunnel, read_error=read_error), ExitStack() as stack:
                 lockdown = AsyncMock()
-                stack.enter_context(patch('pymobiledevice3.lockdown.create_using_usbmux', return_value=lockdown))
+                connect = stack.enter_context(patch('pymobiledevice3.lockdown.create_using_usbmux', return_value=lockdown))
+                probe = stack.enter_context(patch('device.has_mounted_personalized_image', return_value=False,
+                                                  side_effect=read_error))
                 stack.enter_context(patch('device.inspect', return_value={
                     'availability': 'absent', 'busy': False, 'ready': False,
                     'installed': True, 'developerMode': True}))
@@ -62,8 +64,25 @@ class DeveloperImageTests(unittest.IsolatedAsyncioTestCase):
                 start = stack.enter_context(patch('device.start_runner', return_value={'ready':True}))
                 result = await device.operate(request)
                 self.assertTrue(result['ready'])
+                probe.assert_awaited_once_with(serial)
+                connect.assert_awaited_once_with(serial=serial, connection_type='USB', autopair=False)
                 mount.assert_awaited_once_with(lockdown.__aenter__.return_value)
                 start.assert_awaited_once_with(serial, bid, False, mount_over_rsd=needs_tunnel, expected=None)
+
+    async def test_cancel_or_pairing_failure_during_ddi_probe_stops_startup(self):
+        import asyncio
+        import device
+        from unittest.mock import patch
+
+        state = dict(availability='absent', ready=False, busy=False, installed=True, developerMode=True)
+        for error in [asyncio.CancelledError(), device.DeviceServiceError('trust-computer')]:
+            with (self.subTest(error=type(error).__name__), patch('device.inspect', return_value=state),
+                  patch('device.has_mounted_personalized_image', side_effect=error),
+                  patch('pymobiledevice3.lockdown.create_using_usbmux') as legacy, patch('device.start_runner') as start):
+                with self.assertRaises(type(error)):
+                    await device.operate({'op': 'start', 'udid': '01234567', 'bundleId': 'runner'})
+                legacy.assert_not_called()
+                start.assert_not_called()
 
     async def test_existing_developer_image_does_not_block_startup(self):
         import device
