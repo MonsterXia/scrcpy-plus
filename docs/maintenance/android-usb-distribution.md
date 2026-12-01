@@ -1,6 +1,6 @@
 # Android USB 桌面分发裁剪
 
-2026-12-01，从 `origin/master` 的 `87e36e54`（#152）验证本地实现 `1f3f3c2`。Windows x64 组件 NSIS 解包通过。macOS arm64 候选 DMG 和两平台 Android 真机连接仍待验收。
+2026-12-01，[PR #160](https://github.com/MonsterXia/scrcpy-plus/pull/160) 从 `87e36e54`（#152）拆出封装改动 `1f3f3c2`。Windows x64 本地组件 NSIS 解包通过。`4e49d39` 的原生 CI 从同一提交构建 Windows x64 和 macOS arm64 候选包，两端均通过 dev.5 升级后的载荷和启动检查。两平台 Android 真机连接仍待验收。
 
 ## 三个示例怎样进入旧包
 
@@ -25,7 +25,8 @@
 | dev.5 Windows x64 EXE | `53ee42b0aeb65287009b3d0c496cf36e85068a80a06e2321c6d6184281c11c69` | 预期失败，两处各检出三个名字 |
 | dev.5 macOS arm64 DMG | `b742722db3f4d7a787138b7040c065c91ea6c4f5fc7f9585b1e74484bf749dfa` | 预期失败，两处各检出三个名字 |
 | Windows x64 组件 NSIS | `7d589f1b4cc61ae762bfc331cc3607fb2a1caf5a3da86faa9326bd09f10fd180` | 成品解包与 builder 输出两次均通过。与 dev.5 对比，`usb` 的 ASAR 文件数和 unpacked 文件数各由 187 降至 184；其余 184 个文件的哈希及 unpacked 标志逐一相同 |
-| macOS arm64 候选 | 待取得 | 本机为 Windows，锁定的 electron-builder 不支持从 Windows 构建 macOS 目标 |
+| [Windows x64 CI NSIS](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46679381096/job/142757581674) | `d235a5641645206fd763328972198dbf733c13dbf6f502d2a0d9f6c3bc8491b7` | 原目录升级后两处无示例，binding、核心及 notices 通过。EXE SHA-256 为 `66af245779eefceed8dd815f1432289f48c77b94fea55adef1e12e7f4f74e7ad` |
+| [macOS arm64 CI DMG](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46679381096/job/142757581464) | `5f2b1158ed388c05042793952bbae393d42b63378c328e538252313ff3601500` | 整包替换后两处无示例，通用 binding、核心及 notices 通过。DMG SHA-256 为 `326a4992cd35fc641ab1836b4ca43f1e2404cc895a367adf61da3deeb1687d4c` |
 
 Windows 组件 EXE 的 SHA-256 为 `665d8e355a3cfe3aa3d5e1abfc76652855db8dd2fabf4723fa0d4744d03c1e27`。12 个预构建均保留，Windows x64 binding 的 SHA-256 为 `1c4231402fc718a65535c64c2ca032f53cb421b43c55bacfee2c756cc81c0b6d`。libusb 1.0.30.12037 核心和对应 LGPL 文本仍随包分发。静态链接的源码差异与重新链接材料继续由[原生材料记录](dev5-native.md)跟踪。
 
@@ -62,5 +63,5 @@ node script/check-android-usb-package.mjs "$env:SCRCPY_PLUS_PACK_OUTPUT/win-unpa
 
 - Windows 本机执行 `node release/usb-audit/probe.cjs`。组件包的 Electron 从自己的 ASAR 载入 `usb` 和 `prebuilds/win32-x64/node.napi.node`。主机枚举到 13 个 USB 设备，Tango WebUSB 枚举返回 0 个 Android 目标。默认 `127.0.0.1:5037` 返回 `ECONNREFUSED`。探针另在临时回环端口启动 Android SDK 36.0.2 的前台 ADB，生产 `discoverLocalAdb` 连续两次从已运行的服务得到空设备列表，随后探针结束了自己的子进程。
 - `node --test test/plus-devices.test.cjs test/android-local-server.test.cjs test/release-pack.test.cjs` 在 Windows 通过 64/64。回环服务夹具覆盖同序列号去重、固定 transport ID、shell 与视频/控制通道。USB 夹具覆盖无可用服务时直连、断连释放以及通知立即或延迟到达时重连。真机读写和物理拔插仍未验证。
-- macOS arm64 在具备项目工具链的主机执行 `npm ci`、`npm run init`、`npm run build`、`npm run pack -- --no-publish --adhoc-sign`，从候选 DMG 复制应用。运行 `node script/check-android-usb-package.mjs "/path/to/Scrcpy Plus.app/Contents/Resources" darwin-arm64`，登记 DMG/ASAR 哈希和检查结果。
+- macOS arm64 可在具备项目工具链的主机执行 `npm ci`、`npm run init`、`npm run build`、`npm run pack -- --no-publish --adhoc-sign`，从候选 DMG 复制应用。回到仓库根目录运行 `node script/check-android-usb-package.mjs "/path/to/Scrcpy Plus.app/Contents/Resources" darwin-arm64 "/path/to/candidate.dmg"` 可复验上表检查。
 - 两平台各用一台开启 USB 调试的已授权 Android 手机。在无 ADB 服务占用接口时，从桌面选择设备并打开概览或投屏；结束会话，再让 SDK ADB 持有设备，通过同一序列号验证桌面能读取概览或投屏且外部 ADB 仍可用。物理拔线后确认旧会话释放，插回同一手机并再次读取或投屏。记录平台、包哈希和三条路径的实际结果后更新 runbook。

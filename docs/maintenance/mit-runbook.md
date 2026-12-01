@@ -46,7 +46,7 @@
 | iOS USB 助手依赖的许可冲突 | [两包溯源与 dev.5 复验](ios-helper-dependency-provenance.md)，基线 `87e36e54`，[PR #161](https://github.com/MonsterXia/scrcpy-plus/pull/161)。两端 PYZ 各有 6 个对应模块。`remotezip2==0.0.2` 的行为改动追到 MIT 上游 PR #29，现有 wheel 声明仍冲突。`pytun-pmd3==3.0.3` 的 fork 平台实现仍缺许可澄清；wheel 内 Wintun SDK 已与官方原件比对。 | 待冻结助手线裁去远端 IPSW 读取或改用明确来源，解除用户态 RSD 对内核 TUN 的导入；若保留原包需补齐对应授权。重建 Windows x64 和 macOS arm64 助手，复验调用、PYZ、散装文件及 notices 后关闭。 |
 | iOS 签名与续签 | Rust 可执行文件 `scrcpy-plus-ios-sign` 0.1.0 自身在 [Cargo.toml](../../native/ios-sign/Cargo.toml) 声明 AGPL-3.0。 | 核实自有代码改授权限或独立替换。分别核对 Windows 和 macOS 可执行文件的链接输入及 notices，验证签名、安装和续签。 |
 | Windows iOS 媒体依赖 | dev.5 的 PyAV `av.libs/` 含 `libx264` 和 `libx265`，该套 avcodec 启用了两者。当前[冻结脚本](../../script/build-ios-provisioning.mjs)仍需处理这条收集路径。 | 移除或替换相关编解码构建，解开 Windows EXE 并检查冻结目录的 DLL 和 avcodec 的依赖，复验 USB 投屏。Electron 自带的 FFmpeg 按[原生清单](dev5-native.md)单独核对。 |
-| Android USB 分发 | 本地候选 `1f3f3c2`，基线 `87e36e54`。dev.5 两端的 ASAR 索引及 unpacked 目录均检出三个 GPL 示例。Windows x64 组件 NSIS 解包仅少这三个文件，保留 USB binding、libusb 核心和 notices。[成品哈希、命令与连接回归](android-usb-distribution.md) | Windows 已验证随包 binding 加载、空设备枚举和临时真实 ADB 服务查询。待 macOS arm64 候选 DMG 解包，以及两平台已授权 Android 手机直连、复用 ADB 和物理拔插重连；libusb 核心继续按其 LGPL 条款处理。 |
+| Android USB 分发 | [PR #160](https://github.com/MonsterXia/scrcpy-plus/pull/160)，基线 `87e36e54`，裁剪实现 `1f3f3c2`。Windows 组件包仅少三个示例。Windows x64 NSIS 和 macOS arm64 DMG 从 dev.5 升级后，安装目录的 ASAR 与 unpacked 均通过检查，保留目标 binding、libusb 核心及 notices。[验收提交、成品哈希与命令](android-usb-distribution.md) | Windows 已验证随包 binding 加载、空设备枚举和真实 ADB 服务查询。两平台均待已授权 Android 手机直连、复用已有 ADB 和物理拔插重连；libusb 核心继续按其 LGPL 条款处理。 |
 
 **冻结助手的 11 个包**按[包元数据和历史 PYZ 清单](mit-migration.md#python-和原生库的逐项结果)核对。
 
