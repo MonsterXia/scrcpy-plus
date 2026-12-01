@@ -1,47 +1,29 @@
-import { FC, useEffect, useRef } from 'react'
-import each from 'licia/each'
-import DomViewer, { IOptions } from './index'
-import { useEvent, useOption, usePrevious } from '../share/hooks'
+// SPDX-License-Identifier: MIT
+import { useEffect, useRef } from 'react'
+import DomViewer, { type IOptions } from './index.js'
 
-interface IDomViewerProps extends IOptions {
-  onCreate?: (domViewer: DomViewer) => void
+interface Props extends IOptions {
+  onCreate?: (viewer: DomViewer) => void
   onSelect?: (node: Node) => void
   onDeselect?: () => void
 }
-
-const LunaDomViewer: FC<IDomViewerProps> = (props) => {
-  const domViewerRef = useRef<HTMLDivElement>(null)
-  const domViewer = useRef<DomViewer>()
-  const prevProps = usePrevious(props)
-
+export default function LunaDomViewer({ onCreate, onSelect, onDeselect, node, theme = 'light',
+  ignore, ignoreAttr, observe = true, hotkey = true, lowerCaseTagName = true }: Props) {
+  const host = useRef<HTMLDivElement>(null)
+  const instance = useRef<DomViewer | null>(null)
+  const callbacks = useRef({ onSelect, onDeselect })
+  callbacks.current = { onSelect, onDeselect }
   useEffect(() => {
-    domViewer.current = new DomViewer(domViewerRef.current!, {
-      theme: props.theme,
-      hotkey: props.hotkey,
-      node: props.node,
-      ignore: props.ignore,
-      ignoreAttr: props.ignoreAttr,
-      observe: props.observe,
-      lowerCaseTagName: props.lowerCaseTagName,
-    })
-    props.onCreate && props.onCreate(domViewer.current)
-
-    return () => domViewer.current?.destroy()
-  }, [])
-
-  useEvent<DomViewer>(domViewer, 'select', prevProps?.onSelect, props.onSelect)
-  useEvent<DomViewer>(
-    domViewer,
-    'deselect',
-    prevProps?.onDeselect,
-    props.onDeselect
-  )
-
-  each(['theme'], (key: keyof IDomViewerProps) => {
-    useOption<DomViewer, IDomViewerProps>(domViewer, key, props[key])
-  })
-
-  return <div ref={domViewerRef} />
+    const viewer = new DomViewer(host.current!, { node: node || document.documentElement, theme,
+      ignore, ignoreAttr, observe, hotkey, lowerCaseTagName })
+    instance.current = viewer
+    viewer.on('select', node => callbacks.current.onSelect?.(node))
+    viewer.on('deselect', () => callbacks.current.onDeselect?.())
+    onCreate?.(viewer)
+    return () => { instance.current = null; viewer.destroy() }
+  }, [node])
+  useEffect(() => {
+    instance.current?.setOption({ theme, ignore, ignoreAttr, observe, hotkey, lowerCaseTagName })
+  }, [theme, ignore, ignoreAttr, observe, hotkey, lowerCaseTagName])
+  return <div ref={host} />
 }
-
-export default LunaDomViewer
