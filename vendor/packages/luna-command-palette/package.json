@@ -17,6 +17,7 @@
   },
   "homepage": "https://github.com/liriliri/luna#readme",
   "dependencies": {
+    "@scrcpy-plus/luna-controls": "1.0.0",
     "licia": "^1.46.0"
   },
   "module": "esm/command-palette/index.js",
