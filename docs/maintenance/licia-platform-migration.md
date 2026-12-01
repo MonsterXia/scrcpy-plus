@@ -63,6 +63,7 @@ Windows x64，Node 22.21.1，npm 10.9.4。在独立检出使用 `npm ci --offlin
 | `node --test test/licia-platform.test.cjs test/vendor.test.cjs test/data-grid-height.test.cjs test/uitest-stream.test.cjs test/update-menu.test.cjs test/release-pack.test.cjs test/shared-preferences.test.cjs` | 42/42。覆盖 ESM 打包导入、共享平台名称、Luna、HDC、类型错误保留上次有效产物、混合源码及重复名称。审查发现的对象标签回归先复现，再验证导入后修改原型不会影响分类。 |
 | Vite 生产构建，三个仓库配置 | 在 `generateBundle` 遍历 `chunk.modules`，按 `renderedLength > 0` 对包根 JS 去重。main 86 项，含全部六项；preload 0 项；renderer 182 项，含 `detectOs isBrowser isNode objToStr`。仅此类已渲染模块参与计数。 |
 | `npm run lint`；`vendorNotices(process.cwd())` | ESLint、i18n 通过；生成 notices 同时含项目 MIT、liriliri 的 MIT 及 Licia 的上游提交。 |
-| 本地 `npm test` | 沙箱首次禁止本机回环；允许回环后应用回归 1,512 通过、5 跳过（对象标签新增用例另在上述 42 项中复验）。Licia 全套曾在本机 50 ms 定时用例失败，串行复验也观察到 `Semaphore/raf/throttle/waitUntil` 时序失败；原上游外部夹具仍有 4 项 pending。 |
+| 本地 `npm test` 与两模式复跑 | 沙箱首次禁止本机回环；允许回环后应用回归 1,512 通过、5 跳过（对象标签新增用例另在上述 42 项中复验）。Licia 全套早期出现 `Semaphore/raf/throttle/waitUntil` 时序失败。最终在 Windows 提交 `75caa887` 上依次运行 `node script/test-licia.mjs` 与 `node script/test-licia.mjs --fallback`，各 606 通过、4 个外部夹具 pending。 |
+| [PR #164](https://github.com/MonsterXia/scrcpy-plus/pull/164) 主干同步、独立复审及 CI | 实现提交 `49f0fc8b` 同步主干 `34bd4eb9` 后得到 `75caa887`，19 组调用清单相同。Windows 构建、HiLog 与平台交叉回归 26/26。[独立复审](https://github.com/MonsterXia/scrcpy-plus/pull/164#issuecomment-7316291561)确认两边维护记录和署名均保留。[Ubuntu CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46681273910/job/142762989490) 应用 1,520/1,520、Licia 两种模式各 606 通过、4 pending。 |
 
 回退本批提交后运行 `npm run build:vendor` 即恢复原六个输入、测试帮助器与全部生成路径。此批只改变工具实现和构建输入，无持久化数据迁移。Windows 安装包、macOS 安装包及真机交互仍留待相应发行批次验收。
