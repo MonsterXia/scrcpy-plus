@@ -1,82 +1,40 @@
-import { FC, PropsWithChildren, useEffect, useRef } from 'react'
+// SPDX-License-Identifier: MIT
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { PropsWithChildren } from 'react'
 import { createPortal } from 'react-dom'
-import types from 'licia/types'
-import Modal from './index'
-import noop from 'licia/noop'
-import each from 'licia/each'
-import { useForceUpdate, useNonInitialEffect } from '../share/hooks'
+import Modal, { defaultWidth } from './index.js'
 
-interface IModalProps {
-  title: string
-  visible: boolean
-  width?: number
-  onClose?: () => void
-}
+type Props = PropsWithChildren<{ title: string; visible: boolean; width?: number; onClose?: () => void }>
 
-const LunaModal: FC<PropsWithChildren<IModalProps>> = (props) => {
-  const modalRef = useRef<HTMLDivElement>(null)
-  const modal = useRef<Modal>()
-  const content = useRef<HTMLDivElement>()
-  const doHide = useRef<types.AnyFn>()
-  const forceUpdate = useForceUpdate()
+export default function LunaModal({ children, title, visible, width, onClose }: Props) {
+  const host = useRef<HTMLDivElement>(null)
+  const instance = useRef<Modal | null>(null)
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null)
+  const close = useRef(onClose)
+  useLayoutEffect(() => { close.current = onClose }, [onClose])
 
-  useEffect(() => {
-    const m = new Modal(modalRef.current!, {
-      title: props.title,
-      content: '',
-    })
-    m.renderContent = noop
-    doHide.current = m.hide
-    m.hide = function () {
-      props.onClose && props.onClose()
+  useLayoutEffect(() => {
+    const container = host.current!
+    const modal = new Modal(container)
+    const content = container.querySelector<HTMLDivElement>('.luna-modal-content')!
+    modal.renderContent = () => {} // React owns this slot until unmount.
+    const button = container.querySelector<HTMLButtonElement>('.luna-modal-icon-close')!
+    // Visibility is controlled by the parent, including when it declines a close.
+    button.onclick = () => close.current?.()
+    instance.current = modal
+    setSlot(content)
+    return () => {
+      instance.current = null
+      modal.destroy()
     }
-    if (props.visible) {
-      m.show()
-    }
-    if (props.width) {
-      m.setOption('width', props.width)
-    }
-    modal.current = m
-
-    content.current = m.$container
-      .find(m.c('.content'))
-      .get(0) as HTMLDivElement
-    forceUpdate()
-
-    return () => m.destroy()
   }, [])
 
-  each(['title', 'width'], (key: keyof IModalProps) => {
-    useNonInitialEffect(() => {
-      if (modal.current) {
-        modal.current.setOption(key, props[key])
-      }
-    }, [props[key]])
-  })
+  useLayoutEffect(() => {
+    const modal = instance.current!
+    modal.setOption({ title, width: width ?? defaultWidth(modal.container.ownerDocument.defaultView!.innerWidth) })
+    if (visible) modal.show()
+    else modal.hide()
+  }, [title, width, visible])
 
-  useEffect(() => {
-    if (modal.current) {
-      modal.current.hide = function () {
-        props.onClose && props.onClose()
-      }
-    }
-  }, [props.onClose])
-
-  useEffect(() => {
-    if (modal.current) {
-      if (props.visible) {
-        modal.current.show()
-      } else {
-        doHide.current && doHide.current.call(modal.current)
-      }
-    }
-  }, [props.visible])
-
-  return (
-    <div ref={modalRef}>
-      {content.current && createPortal(<>{props.children}</>, content.current)}
-    </div>
-  )
+  return <><div ref={host} />{slot && createPortal(children, slot)}</>
 }
-
-export default LunaModal

@@ -53,6 +53,7 @@ try {
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN')
   const panel = page.locator('#screencast-tools')
   const toggle = page.locator('[aria-controls="screencast-tools"]')
+  assert.ok(await page.evaluate(() => window.controls.Modal === window.controls.commonJsModal))
   const surfaces = new Map()
   for (const locale of ['zh-CN', 'en-US']) for (const theme of ['light', 'dark']) {
     const labels = JSON.parse(await fs.readFile(path.join(root, 'src/common/langs', locale + '.json'), 'utf8'))
@@ -107,6 +108,24 @@ try {
       await button.click()
       assert.equal(await page.evaluate(() => window.answer), confirm)
     }
+    await page.evaluate(() => {
+      const long = document.createElement('div')
+      long.style.height = '1600px'
+      long.textContent = 'Long content'
+      window.answer = window.controls.commonJsModal.confirm(long)
+    })
+    const geometry = await modal.evaluate(el => {
+      const body = el.querySelector('.luna-modal-body')
+      const content = el.querySelector('.luna-modal-content')
+      const buttons = [...el.querySelectorAll('.luna-modal-button')]
+      return {
+        scrolls: content.scrollHeight > content.clientHeight && getComputedStyle(content).overflowY === 'auto',
+        footerVisible: buttons.every(b => b.getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom),
+      }
+    })
+    assert.deepEqual(geometry, { scrolls: true, footerVisible: true })
+    await modal.getByText(locale === 'zh-CN' ? '取消' : 'Cancel', { exact: true }).click()
+    assert.equal(await page.evaluate(() => window.answer), false)
     await page.evaluate(() => { window.answer = window.controls.Modal.prompt('Prompt', 'seed') })
     await modal.locator('input').fill('输入 / value')
     await modal.locator('input').press('Enter')
