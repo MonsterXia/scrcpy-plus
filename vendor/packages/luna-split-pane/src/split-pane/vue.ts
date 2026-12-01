@@ -1,129 +1,38 @@
-import {
-  defineComponent,
-  shallowRef,
-  h,
-  onMounted,
-  onBeforeUnmount,
-  watch,
-  ref,
-  provide,
-  inject,
-  ShallowRef,
-} from 'vue'
-import { IElOptions } from './index'
-import type SplitPane from './index'
-import each from 'licia/each'
-import isNum from 'licia/isNum'
-import isBool from 'licia/isBool'
-import isBrowser from 'licia/isBrowser'
+// SPDX-License-Identifier: MIT
+import { defineComponent, h, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watchEffect, type ShallowRef } from 'vue'
+import SplitPane from './index.js'
 
-const LunaSplitPane = defineComponent({
+const parentKey = Symbol('split-pane')
+export default defineComponent({
   name: 'LunaSplitPane',
-  props: {
-    theme: {
-      type: String,
-      default: 'light',
-    },
-    direction: {
-      type: String as () => 'horizontal' | 'vertical',
-      default: 'horizontal',
-    },
-  },
-  setup(props, context) {
-    const container = shallowRef<HTMLDivElement>()
-    const splitPane = shallowRef<SplitPane>()
-
-    provide('splitPane', splitPane)
-
-    onMounted(async () => {
-      if (!isBrowser) {
-        return
-      }
-
-      const { default: SplitPane } = await import('./index')
-
-      splitPane.value = new SplitPane(container.value!, {
-        theme: props.theme,
-        direction: props.direction,
-      })
-
-      each(['theme'], (key: keyof typeof props) => {
-        watch(
-          () => props[key],
-          (val) => {
-            splitPane.value?.setOption(key, val)
-          }
-        )
-      })
+  props: { direction: { type: String, default: 'horizontal' }, theme: { type: String, default: 'light' } },
+  emits: ['resize'],
+  setup(props, { emit, slots }) {
+    const host = ref<HTMLElement>()
+    const pane = shallowRef<SplitPane>()
+    provide(parentKey, pane)
+    onMounted(() => {
+      pane.value = new SplitPane(host.value!, { theme: props.theme, direction: props.direction as 'horizontal' | 'vertical' })
+      pane.value.on('resize', weights => emit('resize', weights))
     })
-
-    onBeforeUnmount(() => {
-      splitPane.value?.destroy()
-    })
-
-    return () => {
-      return h(
-        'div',
-        {
-          ref: container,
-        },
-        context.slots.default ? context.slots.default() : []
-      )
-    }
+    watchEffect(() => pane.value?.setOption({ theme: props.theme, direction: props.direction }))
+    onBeforeUnmount(() => pane.value?.destroy(true))
+    return () => h('div', { ref: host }, slots.default?.())
   },
 })
 
 export const LunaSplitPaneItem = defineComponent({
   name: 'LunaSplitPaneItem',
-  props: {
-    minSize: { type: Number, default: 24 },
-    weight: { type: Number, default: undefined },
-    visible: { type: Boolean, default: true },
-  },
-  setup(props, context) {
-    const el = ref<HTMLElement | null>(null)
-    const splitPane = inject<ShallowRef<SplitPane>>('splitPane')!
-
-    watch(
-      () => splitPane.value,
-      (splitPane) => {
-        if (splitPane && el.value) {
-          splitPane.append(el.value, {
-            minSize: props.minSize,
-            weight: props.weight,
-            visible: props.visible,
-          })
-        }
-      },
-      { immediate: true }
-    )
-
-    watch(
-      () => [props.minSize, props.weight, props.visible],
-      ([minSize, weight, visible]) => {
-        if (splitPane.value && el.value) {
-          const options: IElOptions = {}
-          if (isNum(minSize)) {
-            options.minSize = minSize
-          }
-          if (isNum(weight)) {
-            options.weight = weight
-          }
-          if (isBool(visible)) {
-            options.visible = visible
-          }
-          splitPane.value.update(el.value, options)
-        }
-      }
-    )
-
-    return () =>
-      h(
-        'div',
-        { ref: el },
-        context.slots.default ? context.slots.default() : []
-      )
+  props: { weight: Number, minSize: { type: Number, default: 24 }, visible: { type: Boolean, default: true } },
+  setup(props, { slots }) {
+    const host = ref<HTMLElement>()
+    const parent = inject<ShallowRef<SplitPane | undefined>>(parentKey)
+    watchEffect(() => {
+      if (host.value && parent?.value) parent.value.append(host.value, {
+        weight: props.weight, minSize: props.minSize, visible: props.visible,
+      })
+    })
+    onBeforeUnmount(() => { if (host.value) parent?.value?.remove(host.value, false) })
+    return () => h('div', { ref: host }, slots.default?.())
   },
 })
-
-export default LunaSplitPane
