@@ -1,28 +1,15 @@
+// SPDX-License-Identifier: MIT
 import Client from './hdc/Client'
-import { ClientOptions } from './types'
-import isNaN from 'licia/isNaN'
+import type { ClientOptions } from './types'
 
-interface Options {
-  host?: string
-  port?: number
-  bin?: string
-}
+type Options = Partial<Pick<ClientOptions, 'bin' | 'host' | 'port'>>
 
 export default class Hdc {
-  static createClient(options: Options = {}) {
-    const opts: ClientOptions = {
-      host: options.host,
-      port: options.port,
-      bin: options.bin,
+  static createClient({ host, port, bin }: Options = {}): Client {
+    if (!port) {
+      const configured = Number.parseInt(process.env.OHOS_HDC_SERVER_PORT || '8710', 10)
+      if (!Number.isNaN(configured)) port = configured
     }
-
-    if (!opts.port) {
-      const port = parseInt(process.env.OHOS_HDC_SERVER_PORT || '8710', 10)
-      if (!isNaN(port)) {
-        opts.port = port
-      }
-    }
-
-    return new Client(opts)
+    return new Client({ host, bin, port: port === undefined ? 8710 : port })
   }
 }
