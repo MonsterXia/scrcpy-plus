@@ -35,7 +35,7 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 
 - `script/build-vendor.mjs`：统一编译入口、源码监听与成功完成标记。
 - `script/lib/vendor-build.mjs`：HDC/Luna TypeScript 转译、声明、Luna 样式及图标选择器前缀；调用 Licia 生成器。
-- `script/lib/licia-build.mjs`：从原始模块提取依赖和类型，生成 CommonJS、声明及环境入口。
+- `script/lib/licia-build.mjs`：汇总 Licia 深路径、声明和环境索引；独立平台模块用 `licia-typescript.mjs` 编译，遗留 JS 从内嵌元数据提取依赖和类型。调用盘点见[组件记录](../../../../docs/maintenance/licia-platform-migration.md)。
 - `script/lib/vendor-vite.mjs`：本地 CommonJS 支持、Licia 浏览器预打包及依赖重编译后的 Vite 重启。
 - `script/lib/vendor-notices.mjs`：汇总来源和许可证；`script/build.mjs` 将其与应用 LICENSE 放入发行目录。
 - `script/test-licia.mjs`：原始 Node 用例选择、临时夹具及隔离 fallback 测试。
