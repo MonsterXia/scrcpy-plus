@@ -1,144 +1,88 @@
-import h from 'licia/h'
-import $ from 'licia/$'
-import isObj from 'licia/isObj'
-import map from 'licia/map'
-import each from 'licia/each'
-import escape from 'licia/escape'
-import defaults from 'licia/defaults'
-import toStr from 'licia/toStr'
-import uniqId from 'licia/uniqId'
-import toNum from 'licia/toNum'
-import types, { PlainObj } from 'licia/types'
-import Component, { IComponentOptions } from '../share/Component'
-import { exportCjs } from '../share/util'
+// SPDX-License-Identifier: MIT
+import $ from 'licia/$.js'
+import { ToolbarFrame } from './frame.js'
 
-/**
- * Application toolbar.
- *
- * @example
- * const toolbar = new LunaToolbar(container)
- * toolbar.appendText('Test')
- */
-export default class Toolbar extends Component {
-  private items: LunaToolbarItem[] = []
-  constructor(container: HTMLElement, options?: IComponentOptions) {
-    super(container, { compName: 'toolbar' }, options)
+export type IButtonState = '' | 'hover' | 'active'
+export interface INumberOptions { min?: number; max?: number; step?: number }
+type Content = string | HTMLElement
+type Choices = Record<string, string>
+type Handler = (...args: any[]) => void
+
+function setContent(element: HTMLElement, content: Content) {
+  if (typeof content === 'string') element.innerHTML = content
+  else element.replaceChildren(content)
+}
+
+export default class Toolbar extends ToolbarFrame {
+  private readonly items = new Set<LunaToolbarItem>()
+
+  constructor(container: HTMLElement, options: { theme?: string } = {}) {
+    super(container, { theme: options.theme ?? 'light' })
   }
-  /** Remove item. */
+
+  private append<T extends LunaToolbarItem>(item: T) {
+    this.items.add(item)
+    this.container.append(item.container)
+    return item
+  }
+
   remove(item: LunaToolbarItem) {
-    const { items } = this
-    const pos = items.indexOf(item)
-    if (pos > -1) {
-      item.detach()
-      items.splice(pos, 1)
-    }
+    if (this.items.delete(item)) item.detach()
   }
-  /** Clear all. */
+
   clear() {
-    each(this.items, (item) => item.detach())
-    this.items = []
+    for (const item of this.items) item.detach()
+    this.items.clear()
   }
-  /** Append text. */
-  appendText(text: string) {
-    return this.append(new LunaToolbarText(this, text))
+
+  destroy() {
+    this.clear()
+    super.destroy()
   }
-  /** Append button. */
-  appendButton(
-    content: string | HTMLElement,
-    handler: types.AnyFn,
-    state?: IButtonState
-  ) {
+
+  appendText(text: string) { return this.append(new LunaToolbarText(this, text)) }
+  appendButton(content: Content, handler: Handler, state?: IButtonState) {
     return this.append(new LunaToolbarButton(this, content, handler, state))
   }
-  /** Append html. */
-  appendHtml(html: string | HTMLElement) {
-    return this.append(new LunaToolbarHtml(this, html))
+  appendHtml(html: Content) { return this.append(new LunaToolbarHtml(this, html)) }
+  appendSelect(key: string, value: string, choices: Choices): LunaToolbarSelect
+  appendSelect(key: string, value: string, title: string, choices: Choices): LunaToolbarSelect
+  appendSelect(key: string, value: string, label: string | Choices, choices: Choices = {}) {
+    const title = typeof label === 'string' ? label : ''
+    return this.append(new LunaToolbarSelect(this, key, value, title, typeof label === 'string' ? choices : label))
   }
-  /** Append select. */
-  appendSelect(
-    key: string,
-    value: string,
-    options: types.PlainObj<string>
-  ): LunaToolbarSelect
-  appendSelect(
-    key: string,
-    value: string,
-    title: string,
-    options: types.PlainObj<string>
-  ): LunaToolbarSelect
-  appendSelect(
-    key: string,
-    value: string,
-    title: string | types.PlainObj<string>,
-    options?: PlainObj<string>
-  ) {
-    if (isObj(title)) {
-      options = title as types.PlainObj<string>
-      title = ''
-    }
-
-    return this.append(
-      new LunaToolbarSelect(
-        this,
-        key,
-        value,
-        title as string,
-        options as types.PlainObj<string>
-      )
-    )
-  }
-  /** Append number. */
   appendNumber(key: string, value: number, options?: INumberOptions) {
     return this.append(new LunaToolbarNumber(this, key, value, options))
   }
-  /** Append separator. */
-  appendSeparator() {
-    return this.append(new ToolbarSeparator(this))
-  }
-  /** Append item that fills the remaining space. */
-  appendSpace() {
-    return this.append(new LunaToolbarSpace(this))
-  }
-  /** Append text input. */
+  appendSeparator() { return this.append(new ToolbarSeparator(this)) }
+  appendSpace() { return this.append(new LunaToolbarSpace(this)) }
   appendInput(key: string, value: string, placeholder = '') {
     return this.append(new LunaToolbarInput(this, key, value, placeholder))
   }
-  /** Append checkbox. */
   appendCheckbox(key: string, value: boolean, label: string) {
     return this.append(new LunaToolbarCheckbox(this, key, value, label))
-  }
-  private append<T extends LunaToolbarItem>(item: T): T {
-    this.items.push(item)
-    this.$container.append(item.container)
-    return item
   }
 }
 
 export class LunaToolbarItem {
-  container: HTMLElement = h('div')
-  $container: $.$
-  key: string
-  value: any
-  toolbar: Toolbar
-  constructor(toolbar: Toolbar, key: string, value: any, type: string) {
-    this.toolbar = toolbar
-    ;(this.container as any).toolbarItem = this
+  readonly container: HTMLElement
+  readonly $container: $.$
+  constructor(readonly toolbar: Toolbar, readonly key: string, public value: any, type: string) {
+    this.container = toolbar.container.ownerDocument.createElement('div')
+    this.container.className = toolbar.c('item item-' + type)
     this.$container = $(this.container)
-    this.$container
-      .addClass(toolbar.c('item'))
-      .addClass(toolbar.c(`item-${type}`))
-    this.key = key
-    this.value = value
   }
-  detach() {
-    this.$container.remove()
+
+  detach() { this.container.remove() }
+  disable() { this.container.classList.add('luna-toolbar-disabled'); this.container.inert = true }
+  enable() { this.container.classList.remove('luna-toolbar-disabled'); this.container.inert = false }
+
+  protected control<K extends keyof HTMLElementTagNameMap>(tag: K) {
+    const element = this.container.ownerDocument.createElement(tag)
+    this.container.append(element)
+    return element
   }
-  disable() {
-    this.$container.addClass(this.toolbar.c('disabled'))
-  }
-  enable() {
-    this.$container.rmClass(this.toolbar.c('disabled'))
-  }
+
   protected onChange(value: any) {
     this.toolbar.emit('change', this.key, value, this.value)
     this.value = value
@@ -146,102 +90,61 @@ export class LunaToolbarItem {
 }
 
 export class LunaToolbarSelect extends LunaToolbarItem {
-  private $select: $.$
-  constructor(
-    toolbar: Toolbar,
-    key: string,
-    value: string,
-    title: string,
-    options: types.PlainObj<string>
-  ) {
+  private readonly select = this.control('select')
+  constructor(toolbar: Toolbar, key: string, value: string, title: string, options: Choices) {
     super(toolbar, key, value, 'select')
-
-    this.$container.html(`<select title="${escape(title)}"></select>`)
-    const $select = this.$container.find('select')
-    this.$select = $select
+    this.select.title = title
     this.setOptions(options)
-    $select.on('change', () => this.onChange($select.val()))
+    this.select.onchange = () => this.onChange(this.select.value)
   }
+
   setValue(value: string) {
-    this.$select.val(value)
     this.value = value
+    this.select.value = value
   }
-  setOptions(options: types.PlainObj<string>) {
-    this.$select.html(
-      map(
-        options,
-        (val, key) =>
-          `<option value="${escape(val)}"${
-            val === this.value ? ' selected' : ''
-          }>${escape(key)}</option>`
-      ).join('')
-    )
+
+  setOptions(options: Choices) {
+    this.select.replaceChildren()
+    for (const [label, value] of Object.entries(options)) {
+      const option = this.container.ownerDocument.createElement('option')
+      option.value = value
+      option.textContent = label
+      option.selected = value === this.value
+      this.select.append(option)
+    }
   }
 }
 
 export class LunaToolbarInput extends LunaToolbarItem {
-  constructor(
-    toolbar: Toolbar,
-    key: string,
-    value: string,
-    placeholder: string
-  ) {
+  constructor(toolbar: Toolbar, key: string, value: string, placeholder: string) {
     super(toolbar, key, value, 'input')
-    this.$container.html(
-      `<input type="text" placeholder="${escape(placeholder)}"></input>`
-    )
-    const $input = this.$container.find('input')
-    $input.val(value)
-
-    $input.on('change', () => this.onChange($input.val()))
+    const input = this.control('input')
+    input.type = 'text'
+    input.placeholder = placeholder
+    input.value = value
+    input.onchange = () => this.onChange(input.value)
   }
 }
 
-/** INumberOptions */
-export interface INumberOptions {
-  /** Min value. */
-  min?: number
-  /** Max value. */
-  max?: number
-  /** Interval between legal numbers. */
-  step?: number
-}
-
 export class LunaToolbarNumber extends LunaToolbarItem {
-  constructor(
-    toolbar: Toolbar,
-    key: string,
-    value: number,
-    options: INumberOptions = {}
-  ) {
+  constructor(toolbar: Toolbar, key: string, value: number, options: INumberOptions = {}) {
     super(toolbar, key, value, 'number')
-
-    defaults(options, {
-      min: 0,
-      max: 10,
-      step: 1,
-    })
-
-    this.$container.html(
-      `<input type="number" ${map(
-        options as any,
-        (val, key) => ` ${key}="${val}"`
-      )}></input>`
-    )
-
-    const $input = this.$container.find('input')
-    $input.val(toStr(value))
-    $input.on('change', () => {
-      const val = toNum($input.val())
-      this.onChange(val)
-    })
+    const input = this.control('input')
+    input.type = 'number'
+    input.min = String(options.min ?? 0)
+    input.max = String(options.max ?? 10)
+    input.step = String(options.step ?? 1)
+    input.value = String(value)
+    input.onchange = () => this.onChange(Number(input.value))
   }
 }
 
 class ToolbarSeparator extends LunaToolbarItem {
-  constructor(toolbar: Toolbar) {
-    super(toolbar, '', '', 'separator')
-  }
+  constructor(toolbar: Toolbar) { super(toolbar, '', '', 'separator') }
+}
+
+export class LunaToolbarSpace extends LunaToolbarItem {
+  constructor(toolbar: Toolbar) { super(toolbar, '', '', 'space') }
 }
 
 export class LunaToolbarText extends LunaToolbarItem {
@@ -249,82 +152,50 @@ export class LunaToolbarText extends LunaToolbarItem {
     super(toolbar, '', '', 'text')
     this.setText(text)
   }
-  setText(text: string) {
-    this.$container.text(text)
-  }
+  setText(text: string) { this.container.textContent = text }
 }
 
-export type IButtonState = '' | 'hover' | 'active'
-
 export class LunaToolbarButton extends LunaToolbarItem {
-  private $button: $.$
-  private handler: types.AnyFn
-  constructor(
-    toolbar: Toolbar,
-    content: string | HTMLElement,
-    handler: types.AnyFn,
-    state: IButtonState = ''
-  ) {
+  private readonly button = this.control('button')
+  private handler?: Handler
+  constructor(toolbar: Toolbar, content: Content, handler: Handler, state: IButtonState = '') {
     super(toolbar, '', '', 'button')
-
-    this.$container.html(`<button></button>`)
-
-    const $button = this.$container.find('button')
-    $button.append(content)
-    $button.on('click', handler)
-    this.handler = handler
-    this.$button = $button
-
+    this.button.type = 'button'
+    setContent(this.button, content)
     this.setState(state)
+    this.setHandler(handler)
   }
   setState(state: IButtonState) {
-    const { $button } = this
-    $button.rmAttr('class')
-    if (state) {
-      $button.addClass(this.toolbar.c(state))
-    }
+    this.button.classList.toggle('luna-toolbar-hover', state === 'hover')
+    this.button.classList.toggle('luna-toolbar-active', state === 'active')
   }
-  setHandler(handler: types.AnyFn) {
-    const { $button } = this
-
-    $button.off('click', this.handler)
-    $button.on('click', handler)
+  setHandler(handler: Handler) {
+    const target = $(this.button)
+    if (this.handler) target.off('click', this.handler)
     this.handler = handler
+    target.on('click', handler)
   }
 }
 
 export class LunaToolbarHtml extends LunaToolbarItem {
-  constructor(toolbar: Toolbar, html: string | HTMLElement) {
+  constructor(toolbar: Toolbar, html: Content) {
     super(toolbar, '', '', 'html')
-    this.$container.append(html)
+    setContent(this.container, html)
   }
 }
 
-export class LunaToolbarSpace extends LunaToolbarItem {
-  constructor(toolbar: Toolbar) {
-    super(toolbar, '', '', 'space')
-  }
-}
-
+let nextCheckbox = 0
 export class LunaToolbarCheckbox extends LunaToolbarItem {
-  private input: HTMLInputElement
+  private readonly input = this.control('input')
   constructor(toolbar: Toolbar, key: string, value: boolean, label: string) {
     super(toolbar, key, value, 'checkbox')
-
-    const { c } = toolbar
-    const id = uniqId(c('checkbox-'))
-
-    this.$container.html(
-      `<input type="checkbox" id="${id}"></input><label for="${id}">${escape(
-        label
-      )}</label>`
-    )
-    const $input = this.$container.find('input')
-    const input = $input.get(0) as HTMLInputElement
-    input.checked = value
-
-    $input.on('change', () => this.onChange(input.checked))
-    this.input = input
+    this.input.type = 'checkbox'
+    this.input.id = 'luna-toolbar-checkbox-' + ++nextCheckbox
+    this.input.checked = value
+    this.input.onchange = () => this.onChange(this.input.checked)
+    const caption = this.control('label')
+    caption.htmlFor = this.input.id
+    caption.textContent = label
   }
   setValue(value: boolean) {
     this.input.checked = value
@@ -332,6 +203,7 @@ export class LunaToolbarCheckbox extends LunaToolbarItem {
   }
 }
 
-if (typeof module !== 'undefined') {
-  exportCjs(module, Toolbar)
+// The historical CJS entry itself is constructible.
+if (typeof module !== 'undefined' && typeof exports !== 'undefined' && exports.default === Toolbar) {
+  module.exports = Object.assign(Toolbar, exports)
 }
