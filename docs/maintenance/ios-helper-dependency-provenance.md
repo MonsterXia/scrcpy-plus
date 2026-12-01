@@ -54,15 +54,14 @@ Windows x64 上用 CPython 3.13.5、PyInstaller 6.22.3 归档读取器和 7-Zip 
 
 ## 复验
 
-在仓库根使用 Git、GitHub CLI、CPython 3.13 和能读取 NSIS、HFS+ 的完整 7-Zip。独立副本的 `.superpowers/ios-deps/` 已留存输入；已有缓存可直接执行第二段。全新缓存可用以下 PowerShell 命令准备。PyPI 取件只下载归档，不安装审计对象。
+以下命令在 Windows x64 的仓库根运行，需要 Git、GitHub CLI、含 pip 和 venv 的 CPython 3.13，以及能读取 NSIS、HFS+ 的完整 7-Zip。第一段联网准备输入。已有完整缓存时可从第二段开始，使用隔离的读取器离线复验。
 
 ```powershell
 $cache = '.superpowers/ios-deps'
 New-Item -ItemType Directory -Force $cache | Out-Null
-foreach ($release in 'remotezip2/0.0.2', 'pytun-pmd3/3.0.3', 'pyinstaller/6.22.3') {
+foreach ($release in 'remotezip2/0.0.2', 'pytun-pmd3/3.0.3') {
     $index = Invoke-RestMethod "https://pypi.org/pypi/$release/json"
     foreach ($file in $index.urls) {
-        if ($release -like 'pyinstaller/*' -and $file.filename -notlike '*win_amd64.whl') { continue }
         $out = Join-Path $cache $file.filename
         Invoke-WebRequest -UseBasicParsing $file.url -OutFile $out
         if ((Get-FileHash $out).Hash -ne $file.digests.sha256) { throw $file.filename }
@@ -75,18 +74,24 @@ foreach ($repo in 'gtsystem/python-remotezip', 'doronz88/python-remotezip2', 'mo
 }
 git --git-dir="$cache/python-remotezip.git" fetch https://github.com/doronz88/python-remotezip.git e238b75bb8817be108cab50f9f7dddf8cf48ae0c:refs/heads/pr-29
 gh release download v1.0.5-dev.5 --repo MonsterXia/scrcpy-plus --pattern '*-win-x64.exe' --pattern '*-mac-arm64.dmg' --dir $cache
+$readerPackages = 'pyinstaller==6.22.3', 'pyinstaller-hooks-contrib==2026.10', 'pywin32-ctypes==0.2.3', 'pefile==2024.8.26', 'packaging==26.3', 'setuptools==84.2.1', 'altgraph==0.17.5'
+python -I -m pip download --disable-pip-version-check --only-binary=:all: --index-url https://pypi.org/simple --dest "$cache/reader-wheels" $readerPackages
 ```
 
 ```powershell
 $cache = '.superpowers/ios-deps'
-$env:PYTHONPATH = (Resolve-Path "$cache/pyinstaller-6.22.3-py3-none-win_amd64.whl").Path
-python script/verify-dev5-ios-deps.py $cache --sevenzip 7z
+python -I -m venv "$cache/reader-venv"
+$reader = "$cache/reader-venv/Scripts/python.exe"
+& $reader -I -m pip install --disable-pip-version-check --no-index --find-links "$cache/reader-wheels" pyinstaller==6.22.3
+if ($LASTEXITCODE -ne 0) { throw '安装离线读取器失败' }
+& $reader -I script/verify-dev5-ios-deps.py $cache --sevenzip 7z
+if ($LASTEXITCODE -ne 0) { throw '历史助手复验失败' }
 git --git-dir="$cache/python-remotezip.git" diff f4e6fdc e238b75 -- remotezip.py
 git --git-dir="$cache/pytun-pmd3.git" diff --stat 8e66674 c860a64
 npm.cmd run check:i18n
 ```
 
-`--sevenzip` 可传 7z.exe 的绝对路径。本批[离线复验脚本](../../script/verify-dev5-ios-deps.py)退出 0，输出上述 SDK 成员哈希、父依赖、两个助手和 PYZ 结果。i18n 检查通过。读父包调用点时另从 PyPI 核对了 [pymobiledevice3 wheel](https://pypi.org/project/pymobiledevice3/11.57.1/#files)（`e13cf13aab8264320b134163e086eba515a81de0ce07c513a92b41eb06167cee`）与 [ipsw-parser wheel](https://pypi.org/project/ipsw-parser/1.9.1/#files)（`77c796043b163ed2268f712ef8b8cdf7e4e4839b5c6722bd714d2b966a53cdef`）。
+`--sevenzip` 可传 7z.exe 的绝对路径。本批在新建的 venv 中从本地 7 个 wheel 安装读取器，以 `-I` 运行[离线复验脚本](../../script/verify-dev5-ios-deps.py)，退出 0。脚本先确认归档目录列出助手，再逐路径比对列出和解出的 89 / 90 份元数据，输出上述 SDK 成员哈希、父依赖、助手和 PYZ 结果。i18n 检查通过。读父包调用点时另从 PyPI 核对了 [pymobiledevice3 wheel](https://pypi.org/project/pymobiledevice3/11.57.1/#files)（`e13cf13aab8264320b134163e086eba515a81de0ce07c513a92b41eb06167cee`）与 [ipsw-parser wheel](https://pypi.org/project/ipsw-parser/1.9.1/#files)（`77c796043b163ed2268f712ef8b8cdf7e4e4839b5c6722bd714d2b966a53cdef`）。
 
 ## 冻结助手线的关闭条件
 

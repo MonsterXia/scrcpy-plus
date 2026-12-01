@@ -112,11 +112,17 @@ def check_installer(cache, scratch, sevenzip, release, source_files, metadata):
         archive = scratch / inner
         base = "resources/ios-provisioning"
 
-    listing = subprocess.check_output([sevenzip, "l", "-slt", "-sccUTF-8", archive]).decode("utf-8")
-    paths = [line[7:].lower().replace("\\", "/") for line in listing.splitlines() if line.startswith("Path = ")]
-    equal("loose Wintun or ZIP64 fixture", [p for p in paths if "wintun" in p or p.endswith("/zip64.zip")], [])
     helper_name = "ios-device.exe" if windows else "ios-device"
     device = base + "/device"
+    listing = subprocess.check_output([sevenzip, "l", "-slt", "-ba", "-sccUTF-8", archive]).decode("utf-8")
+    paths = {line[7:].replace("\\", "/") for line in listing.splitlines() if line.startswith("Path = ")}
+    if device + "/" + helper_name not in paths:
+        raise ValueError(f"Missing helper in archive listing: {device}/{helper_name}")
+    loose = {p for p in paths if "wintun" in p.lower() or p.rsplit("/", 1)[-1].lower() == "zip64.zip"}
+    equal("loose Wintun or ZIP64 fixture", loose, set())
+    internal = device + "/_internal/"
+    listed_metadata = {p for p in paths if p.startswith(internal) and p.endswith(".dist-info/METADATA")}
+    equal("listed distribution metadata count", len(listed_metadata), 89 if windows else 90)
     members = [device + "/" + helper_name, base + "/THIRD_PARTY_NOTICES.txt", base + "/manifest.json"]
     members.append(f"{device}/_internal/*.dist-info/METADATA")
     members.extend(f"{device}/_internal/{name}" for name in metadata if name.endswith("/LICENSE"))
@@ -137,7 +143,9 @@ def check_installer(cache, scratch, sevenzip, release, source_files, metadata):
         equal(name, (scratch / base / relative).read_bytes(), data)
         equal(relative, hashes[relative], hashlib.sha256(data).hexdigest())
     parents = set()
-    for file in (helper.parent / "_internal").glob("*.dist-info/METADATA"):
+    metadata_files = sorted((helper.parent / "_internal").glob("*.dist-info/METADATA"))
+    equal("extracted metadata paths", {file.relative_to(scratch).as_posix() for file in metadata_files}, listed_metadata)
+    for file in metadata_files:
         msg = BytesParser().parsebytes(file.read_bytes())
         for req in msg.get_all("Requires-Dist", []):
             if re.match(r"(?i)^(remotezip2|pytun[-_]pmd3|ipsw[-_]parser)\b", req):
@@ -147,7 +155,7 @@ def check_installer(cache, scratch, sevenzip, release, source_files, metadata):
         ("pymobiledevice3", "11.57.1", "ipsw_parser>=1.9.0"),
         ("ipsw-parser", "1.9.1", "remotezip2"),
     })
-    print(filename, "Requires-Dist", sorted(parents))
+    print(filename, len(metadata_files), "METADATA", "Requires-Dist", sorted(parents))
     notices = (scratch / base / "THIRD_PARTY_NOTICES.txt").read_text(encoding="utf-8")
     for label in ("remotezip2 0.0.2", "pytun-pmd3 3.0.3", "Prebuilt Binaries License"):
         if label not in notices.splitlines():
