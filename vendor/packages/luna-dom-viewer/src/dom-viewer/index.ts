@@ -1,46 +1,12 @@
-import Component, { IComponentOptions } from '../share/Component'
-import each from 'licia/each'
-import $ from 'licia/$'
-import h from 'licia/h'
-import map from 'licia/map'
-import filter from 'licia/filter'
-import isShadowRoot from 'licia/isShadowRoot'
-import stripIndent from 'licia/stripIndent'
-import toArr from 'licia/toArr'
-import MutationObserver from 'licia/MutationObserver'
-import contain from 'licia/contain'
-import highlight from 'licia/highlight'
-import truncate from 'licia/truncate'
-import last from 'licia/last'
-import types from 'licia/types'
-import escape from 'licia/escape'
-import trim from 'licia/trim'
-import every from 'licia/every'
-import hotkey from 'licia/hotkey'
-import lowerCase from 'licia/lowerCase'
-import { exportCjs, getPlatform, hasTouchSupport } from '../share/util'
+// SPDX-License-Identifier: MIT
+import Component, { type IComponentOptions } from '../share/Component.js'
 
-const emptyHighlightStyle = {
-  comment: '',
-  string: '',
-  number: '',
-  keyword: '',
-  operator: '',
-}
-
-/** IOptions */
 export interface IOptions extends IComponentOptions {
-  /** Html element to navigate. */
   node?: ChildNode
-  /** Predicate function which removes the matching child nodes. */
-  ignore?: types.AnyFn
-  /** Predicate function which removes the matching node attributes. */
-  ignoreAttr?: types.AnyFn
-  /** Enable hotkey. */
+  ignore?: (node: ChildNode) => boolean
+  ignoreAttr?: (el: Element, name: string, value: string) => boolean
   hotkey?: boolean
-  /** Observe dom mutation. */
   observe?: boolean
-  /** Whether to convert tag name to lower case. */
   lowerCaseTagName?: boolean
   parent?: DomViewer | null
   isEndTag?: boolean
@@ -48,649 +14,252 @@ export interface IOptions extends IComponentOptions {
   rootDomViewer?: DomViewer
 }
 
-/**
- * Dom tree navigator.
- *
- * @example
- * const container = document.getElementById('container')
- * const domViewer = new LunaDomViewer(container)
- * domViewer.expand()
- */
 export default class DomViewer extends Component<IOptions> {
   isExpanded = false
   childNodes: ChildNode[] = []
   childNodeDomViewers: DomViewer[] = []
   endTagDomViewer?: DomViewer
-  private $tag: $.$
-  private $children: $.$
-  private observer: MutationObserver
-  private isShadowRoot: boolean
+  private row: HTMLLIElement
+  private list: HTMLUListElement
+  private root: DomViewer
+  private active?: DomViewer
+  private observer?: MutationObserver
+
   constructor(container: HTMLElement, options: IOptions = {}) {
-    super(container, { compName: 'dom-viewer' }, options)
-
-    this.initOptions(options, {
-      node: document.documentElement,
-      parent: null,
-      isEndTag: false,
-      observe: true,
-      rootContainer: container,
-      rootDomViewer: this,
-      ignore: () => false,
-      ignoreAttr: () => false,
-      lowerCaseTagName: true,
-      hotkey: true,
+    super(container, 'luna-dom-viewer', {
+      theme: 'light', node: container.ownerDocument.documentElement, hotkey: true,
+      observe: true, lowerCaseTagName: true, ignore: () => false, ignoreAttr: () => false, ...options,
     })
-
-    this.isShadowRoot = isShadowRoot(this.options.node)
-
-    this.initTpl()
-    this.bindEvent()
-    if (!this.options.isEndTag && this.options.observe) {
-      this.initObserver()
-    }
-  }
-  /** Select given node. */
-  select(node?: ChildNode) {
-    const { c, options } = this
-
-    if (!node || (node && options.node === node)) {
-      if (this.$tag.hasClass(c('selected'))) {
-        return
+    this.root = options.rootDomViewer || this
+    this.row = container.ownerDocument.createElement('li')
+    this.row.className = this.c('tree-item')
+    this.row.setAttribute('role', 'treeitem')
+    this.row.tabIndex = -1
+    this.list = container.ownerDocument.createElement('ul')
+    this.list.className = this.c('children')
+    this.list.setAttribute('role', 'group')
+    this.list.hidden = true
+    this.row.addEventListener('click', this.click)
+    this.row.addEventListener('dblclick', this.toggle)
+    this.row.addEventListener('keydown', this.keydown)
+    this.row.addEventListener('contextmenu', this.contextMenu)
+    this.attach()
+    this.label()
+    if (this.root === this) this.watch()
+    this.on('changeOption', (key: string, next) => {
+      if (key === 'theme') {
+        for (const child of this.childNodeDomViewers) child.setOption('theme', next)
+        this.endTagDomViewer?.setOption('theme', next)
+      } else if (this.root === this) {
+        if (key === 'observe' || key === 'node') this.watch()
+        this.refresh()
       }
-      $(this.options.rootContainer)
-        .find(c('.selected'))
-        .rmClass(c('selected'))
-        .rmAttr('tabindex')
-      ;(this.$tag.attr('tabindex', '0').get(0) as HTMLElement).focus()
-      this.$tag.addClass(c('selected'))
-      options.rootDomViewer.emit('select', options.node)
+    })
+  }
+
+  private get node() { return this.options.node! }
+
+  private children() {
+    if (this.options.isEndTag) return []
+    const nodes = Array.from(this.node.childNodes || [])
+    const shadow = (this.node as Element).shadowRoot
+    if (shadow) nodes.unshift(shadow as unknown as ChildNode)
+    return nodes.filter(n => n !== this.root.container && !(n.nodeType === 3 && !n.nodeValue?.trim()) && !this.root.options.ignore?.(n))
+  }
+
+  private token(kind: string, value: string) {
+    const span = this.container.ownerDocument.createElement('span')
+    span.className = this.c(kind)
+    span.textContent = value
+    return span
+  }
+
+  private label() {
+    const node = this.node
+    this.row.replaceChildren()
+    const expandable = this.children().length > 0
+    if (expandable) {
+      const toggle = this.token('toggle', '')
+      toggle.setAttribute('aria-hidden', 'true')
+      this.row.append(toggle)
+      this.row.setAttribute('aria-expanded', String(this.isExpanded))
+    } else this.row.removeAttribute('aria-expanded')
+    this.row.classList.toggle(this.c('expanded'), this.isExpanded)
+    if (node.nodeType !== 1) {
+      const label = node.nodeType === 8 ? '<!-- ' + node.nodeValue + ' -->' : node.nodeValue || node.nodeName
+      this.row.append(this.token(node.nodeType === 8 ? 'html-comment' : 'text', label))
       return
     }
-
-    if (node.nodeType !== Node.ELEMENT_NODE) {
-      return
-    }
-
-    let childNode = node
-    let curNode = node.parentElement
-    while (curNode) {
-      if (curNode === options.node) {
-        this.expand()
-        const childNodeDomViewer =
-          this.childNodeDomViewers[this.childNodes.indexOf(childNode)]
-        childNodeDomViewer.select(node)
-        break
+    const el = node as Element
+    const name = this.root.options.lowerCaseTagName ? el.tagName.toLowerCase() : el.tagName
+    const open = this.token('html-tag', '')
+    open.append('<', this.token('tag-name', (this.options.isEndTag ? '/' : '') + name))
+    if (!this.options.isEndTag) {
+      for (const attr of Array.from(el.attributes)) {
+        if (this.root.options.ignoreAttr?.(el, attr.name, attr.value)) continue
+        open.append(' ', this.token('attribute-name', attr.name), '="', this.token('attribute-value', attr.value), '"')
       }
-      childNode = curNode
-      curNode = curNode.parentElement
+    }
+    open.append('>')
+    this.row.append(open)
+    if (!this.isExpanded && !this.options.isEndTag) {
+      if (expandable) this.row.append('…')
+      this.row.append(this.token('html-tag', '</' + name + '>'))
     }
   }
-  attach() {
-    this.container.appendChild(this.$tag.get(0))
-    if (this.$children) {
-      this.container.appendChild(this.$children.get(0))
+
+  private make(node: ChildNode, endTag = false) {
+    const wrapper = this.list.ownerDocument.createElement('div')
+    this.list.append(wrapper)
+    return new DomViewer(wrapper, { ...this.root.options, parent: this, rootDomViewer: this.root,
+      rootContainer: this.root.container, node, isEndTag: endTag })
+  }
+
+  private syncChildren() {
+    const nodes = this.children()
+    const previous = new Map(this.childNodeDomViewers.map(viewer => [viewer.node, viewer]))
+    this.childNodes = nodes
+    this.childNodeDomViewers = nodes.map(node => {
+      const viewer = previous.get(node) || this.make(node)
+      previous.delete(node)
+      return viewer
+    })
+    for (const viewer of previous.values()) { viewer.destroy(); viewer.container.remove() }
+    if (this.node.nodeType === 1 && !this.endTagDomViewer) this.endTagDomViewer = this.make(this.node, true)
+    const order = [...this.childNodeDomViewers]
+    if (this.endTagDomViewer) order.push(this.endTagDomViewer)
+    order.forEach((viewer, index) => {
+      const current = this.list.children[index]
+      if (viewer.container !== current) this.list.insertBefore(viewer.container, current || null)
+    })
+  }
+
+  private refresh() {
+    this.label()
+    if (!this.isExpanded) return
+    this.syncChildren()
+    for (const viewer of this.childNodeDomViewers) viewer.refresh()
+    this.endTagDomViewer?.label()
+  }
+
+  private watch() {
+    this.observer?.disconnect()
+    const win = this.container.ownerDocument.defaultView
+    if (this.options.observe && win && this.node instanceof win.Node) {
+      this.observer = new win.MutationObserver(records => {
+        if (!this.disposed && records.some(record => !this.container.contains(record.target))) this.refresh()
+      })
+      this.observer.observe(this.node, { subtree: true, attributes: true, childList: true, characterData: true })
     }
   }
-  isAttached() {
-    return !!this.$tag.get(0).parentNode
-  }
-  detach() {
-    this.$tag.remove()
-    if (this.$children) {
-      this.$children.remove()
-    }
-  }
+
   expand = (recursive = false) => {
-    if (!this.isExpandable()) {
-      return
-    }
-
-    if (!this.isExpanded) {
-      this.isExpanded = true
-      this.renderExpandTag()
-      this.renderChildNodes()
-    }
-
-    if (recursive) {
-      each(this.childNodeDomViewers, (domViewer) => {
-        domViewer.expand(true)
-      })
-    }
+    if (!this.children().length) return
+    this.isExpanded = true
+    this.syncChildren()
+    this.label()
+    this.list.hidden = false
+    if (recursive) for (const child of this.childNodeDomViewers) child.expand(true)
   }
+
   collapse = (recursive = false) => {
-    if (!this.isExpandable()) {
-      return
-    }
-
-    if (this.isExpanded) {
-      this.isExpanded = false
-      this.renderCollapseTag()
-    }
-
-    if (recursive) {
-      each(this.childNodeDomViewers, (domViewer) => {
-        domViewer.collapse(true)
-      })
-    }
+    if (recursive) for (const child of this.childNodeDomViewers) child.collapse(true)
+    this.isExpanded = false
+    this.list.hidden = true
+    this.label()
   }
-  toggle = () => {
-    if (this.isExpanded) {
-      this.collapse()
-    } else {
-      this.expand()
+
+  toggle = () => { if (this.isExpanded) this.collapse(); else this.expand() }
+
+  select(node?: ChildNode) {
+    if (!node || node === this.node) { this.focusRow(); return }
+    const path: ChildNode[] = []
+    let current: ChildNode | null = node
+    while (current && current !== this.node) {
+      path.push(current)
+      current = (current.parentNode || (current as unknown as ShadowRoot).host) as ChildNode | null
     }
+    if (!current) return
+    let viewer: DomViewer = this
+    for (const child of path.reverse()) {
+      if (!viewer.isExpanded) viewer.expand()
+      const next = viewer.childNodeDomViewers.find(entry => entry.node === child)
+      if (!next) return
+      viewer = next
+    }
+    viewer.focusRow()
   }
+
+  private focusRow() {
+    const previous = this.root.active
+    if (previous === this) return
+    if (previous) {
+      previous.row.classList.remove(this.c('selected'))
+      previous.row.tabIndex = -1
+      previous.row.setAttribute('aria-selected', 'false')
+    }
+    this.root.active = this
+    this.row.tabIndex = 0
+    this.row.classList.add(this.c('selected'))
+    this.row.setAttribute('aria-selected', 'true')
+    this.row.focus()
+    this.root.emit('select', this.node)
+  }
+
+  private click = (event: MouseEvent) => {
+    if ((event.target as HTMLElement).closest('.' + this.c('toggle'))) this.toggle()
+    else this.focusRow()
+  }
+
+  private contextMenu = (event: MouseEvent) => this.root.emit('contextmenu', event, this.node)
+
+  private visibleRows(): DomViewer[] {
+    if (!this.isExpanded) return [this]
+    return [this, ...this.childNodeDomViewers.flatMap(child => child.visibleRows()),
+      ...(this.endTagDomViewer ? [this.endTagDomViewer] : [])]
+  }
+
+  private keydown = (event: KeyboardEvent) => {
+    if (!this.root.options.hotkey) return
+    const rows = this.root.visibleRows()
+    const index = rows.indexOf(this)
+    switch (event.key) {
+      case 'ArrowUp': rows[index - 1]?.focusRow(); break
+      case 'ArrowDown': rows[index + 1]?.focusRow(); break
+      case 'ArrowLeft':
+        if (this.isExpanded) this.collapse()
+        else this.options.parent?.focusRow()
+        break
+      case 'ArrowRight':
+        if (this.isExpanded) this.childNodeDomViewers[0]?.focusRow()
+        else this.expand()
+        break
+      default: return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  attach() { if (!this.isAttached()) this.container.append(this.row, this.list) }
+  isAttached() { return this.row.parentNode === this.container }
+  detach() { this.row.remove(); this.list.remove() }
+
   destroy() {
-    const { c } = this
-
-    if (this.$tag.hasClass(c('selected'))) {
-      this.options.rootDomViewer.emit('deselect')
+    if (this.disposed) return
+    this.observer?.disconnect()
+    for (const child of this.childNodeDomViewers) child.destroy()
+    this.endTagDomViewer?.destroy()
+    if (this.root.active === this) {
+      this.root.active = undefined
+      this.root.emit('deselect')
     }
+    this.row.removeEventListener('click', this.click)
+    this.row.removeEventListener('dblclick', this.toggle)
+    this.row.removeEventListener('keydown', this.keydown)
+    this.row.removeEventListener('contextmenu', this.contextMenu)
     this.detach()
-    if (this.observer) {
-      this.observer.disconnect()
-    }
-    this.destroySubComponents()
-
-    if (this.options.rootDomViewer === this) {
-      this.$container
-        .rmClass(`luna-dom-viewer`)
-        .rmClass(c(`platform-${getPlatform()}`))
-        .rmClass(c(`theme-${this.options.theme}`))
-    }
-
-    this.emit('destroy')
-    this.removeAllListeners()
+    this.childNodeDomViewers = []
+    this.childNodes = []
+    super.destroy()
   }
-  private renderExpandTag() {
-    const { $tag, c } = this
-    const { node } = this.options
-
-    if (!this.isShadowRoot) {
-      $tag.html(
-        this.renderHtmlTag({
-          ...getHtmlTagData(node as HTMLElement),
-          hasTail: false,
-          hasToggleButton: true,
-        })
-      )
-    }
-    $tag.addClass(c('expanded'))
-    this.$children.rmClass(c('hidden'))
-  }
-  private renderCollapseTag() {
-    const { $tag, c } = this
-    const { node } = this.options
-
-    this.$children.addClass(c('hidden'))
-    if (!this.isShadowRoot) {
-      this.$tag.html(
-        this.renderHtmlTag({
-          ...getHtmlTagData(node as HTMLElement),
-          hasTail: true,
-          hasToggleButton: true,
-        })
-      )
-    }
-    $tag.rmClass(c('expanded'))
-  }
-  private initObserver() {
-    this.observer = new MutationObserver((mutations) => {
-      each(mutations, (mutation) => {
-        this.handleMutation(mutation)
-      })
-    })
-    this.observer.observe(this.options.node, {
-      attributes: true,
-      childList: true,
-      characterData: true,
-    })
-  }
-  private handleMutation(mutation: MutationRecord) {
-    const { $tag, c } = this
-    const { node, ignore } = this.options
-
-    if (contain(['attributes', 'childList'], mutation.type)) {
-      if (mutation.type === 'childList') {
-        if (
-          every(mutation.addedNodes, ignore) &&
-          every(mutation.removedNodes, ignore)
-        ) {
-          return
-        }
-        this.renderChildNodes()
-      }
-
-      if (this.isExpandable()) {
-        this.isExpanded ? this.renderExpandTag() : this.renderCollapseTag()
-      } else {
-        this.$children.addClass(c('hidden'))
-        this.isExpanded = false
-        if (this.isShadowRoot) {
-          $tag.html(this.renderShadowRoot(false))
-        } else {
-          $tag.html(
-            this.renderHtmlTag({
-              ...getHtmlTagData(node as HTMLElement),
-              hasTail: false,
-            })
-          )
-        }
-      }
-    } else if (mutation.type === 'characterData') {
-      if (node.nodeType === Node.TEXT_NODE) {
-        $tag.html(this.renderTextNode(node))
-      } else if (node.nodeType === Node.COMMENT_NODE) {
-        $tag.html(this.renderHtmlComment(node.nodeValue as string))
-      }
-    }
-  }
-  private bindEvent() {
-    const { c, $tag } = this
-    const { node } = this.options
-
-    if (node.nodeType === Node.ELEMENT_NODE || this.isShadowRoot) {
-      $tag.on('click', c('.toggle'), (e: any) => {
-        e.stopPropagation()
-        this.toggle()
-      })
-    }
-
-    if (hasTouchSupport) {
-      $tag.on('click', () => this.select())
-    } else {
-      $tag.on('mousedown', () => this.select())
-    }
-
-    if (this.options.hotkey) {
-      const options = { element: $tag.get(0) as HTMLElement }
-      hotkey.on('right', options, this.onKeyRight)
-      hotkey.on('left', options, this.onKeyLeft)
-      hotkey.on('down', options, this.onKeyDown)
-      hotkey.on('up', options, this.onKeyUp)
-    }
-  }
-  private onKeyRight = () => {
-    if (this.isExpanded) {
-      this.childNodeDomViewers[0].select()
-    } else {
-      this.expand()
-    }
-  }
-  private onKeyLeft = () => {
-    if (this.isExpanded) {
-      this.collapse()
-    } else {
-      this.options.parent?.select()
-    }
-  }
-  private onKeyDown = () => {
-    const { options } = this
-
-    if (this.isExpanded) {
-      this.childNodeDomViewers[0].select()
-      return
-    }
-
-    let { parent } = options
-    if (!parent) {
-      return
-    }
-
-    if (options.isEndTag) {
-      parent = parent.getOption('parent')
-      if (!parent) {
-        return
-      }
-
-      const { childNodes, childNodeDomViewers, endTagDomViewer } = parent
-      const idx = childNodes.indexOf(options.node)
-      if (childNodes[idx + 1]) {
-        childNodeDomViewers[idx + 1].select()
-      } else if (endTagDomViewer) {
-        endTagDomViewer.select()
-      }
-    } else {
-      const { childNodeDomViewers, endTagDomViewer } = parent
-      const idx = childNodeDomViewers.indexOf(this)
-      if (childNodeDomViewers[idx + 1]) {
-        childNodeDomViewers[idx + 1].select()
-      } else if (endTagDomViewer) {
-        endTagDomViewer.select()
-      }
-    }
-  }
-  private onKeyUp = () => {
-    const { options } = this
-
-    const parent = options.parent
-    if (!parent) {
-      return
-    }
-
-    let domViewer
-    if (options.isEndTag) {
-      domViewer = last(parent.childNodeDomViewers)
-    } else {
-      const idx = parent.childNodeDomViewers.indexOf(this)
-      if (idx < 1) {
-        parent.select()
-      } else {
-        domViewer = parent.childNodeDomViewers[idx - 1]
-      }
-    }
-
-    if (domViewer) {
-      if (domViewer.isExpanded) {
-        domViewer.endTagDomViewer?.select()
-      } else {
-        domViewer.select()
-      }
-    }
-  }
-  private isExpandable() {
-    const { node, isEndTag } = this.options
-
-    if (isEndTag) {
-      return false
-    }
-
-    if (node.nodeType !== Node.ELEMENT_NODE && !this.isShadowRoot) {
-      return false
-    }
-
-    return this.getChildNodes().length > 0
-  }
-  private getChildNodes() {
-    const { rootContainer, ignore } = this.options
-    const node = this.options.node as HTMLElement
-    let childNodes = toArr(node.childNodes)
-    childNodes = filter(childNodes, (child) => {
-      if (
-        child.nodeType === Node.TEXT_NODE ||
-        child.nodeType === Node.COMMENT_NODE
-      ) {
-        const value = child.nodeValue
-        if (trim(value) === '') {
-          return false
-        }
-      }
-      return child !== rootContainer && !ignore(child)
-    })
-    if (node.shadowRoot) {
-      childNodes.unshift(node.shadowRoot)
-    } else if ((node as any).chobitsuShadowRoot) {
-      childNodes.unshift((node as any).chobitsuShadowRoot)
-    }
-    return childNodes
-  }
-  private initTpl() {
-    const { container, c } = this
-    const { node, isEndTag, lowerCaseTagName } = this.options
-
-    const $tag = $(h('li'))
-    $tag.addClass(c('tree-item'))
-    this.$tag = $tag
-
-    if (isEndTag) {
-      let tagName = (node as HTMLElement).tagName
-      if (lowerCaseTagName) {
-        tagName = lowerCase(tagName)
-      }
-      $tag.html(
-        c(
-          `<span class="html-tag" style="margin-left: -15px;">&lt;<span class="tag-name">/${tagName}</span>&gt;</span><span class="selection"></span>`
-        )
-      )
-    } else if (node.nodeType === Node.ELEMENT_NODE) {
-      const isExpandable = this.isExpandable()
-      const data = {
-        ...getHtmlTagData(node as HTMLElement),
-        hasTail: isExpandable,
-        hasToggleButton: isExpandable,
-      }
-      $tag.html(this.renderHtmlTag(data))
-    } else if (isShadowRoot(node)) {
-      const isExpandable = this.isExpandable()
-      $tag.html(this.renderShadowRoot(isExpandable))
-    } else if (node.nodeType === Node.TEXT_NODE) {
-      $tag.html(this.renderTextNode(node))
-    } else if (node.nodeType === Node.COMMENT_NODE) {
-      const value = node.nodeValue as string
-      if (value.trim() === '') return
-
-      $tag.html(this.renderHtmlComment(value))
-    } else {
-      return
-    }
-
-    container.appendChild($tag.get(0))
-
-    if (node.nodeType === node.ELEMENT_NODE || this.isShadowRoot) {
-      const $children = $(h('ul'))
-      $children.addClass([c('children'), c('hidden')])
-      container.appendChild($children.get(0))
-      this.$children = $children
-    }
-  }
-  private renderChildNodes() {
-    const node = this.options.node as HTMLElement
-
-    const {
-      rootContainer,
-      ignore,
-      ignoreAttr,
-      rootDomViewer,
-      observe,
-      lowerCaseTagName,
-    } = this.options
-    const $container = this.$children
-    const container = $container.get(0)
-    const oldChildNodes = this.childNodes
-    const oldChildNodeDomViewers = this.childNodeDomViewers
-
-    each(oldChildNodeDomViewers, (domViewer) => {
-      domViewer.detach()
-      this.removeSubComponent(domViewer)
-    })
-    if (this.endTagDomViewer) {
-      this.endTagDomViewer.detach()
-    }
-
-    const childNodes = this.getChildNodes()
-    this.childNodes = childNodes
-    const childNodeDomViewers: DomViewer[] = []
-    this.childNodeDomViewers = childNodeDomViewers
-    each(childNodes, (node, idx) => {
-      const pos = oldChildNodes.indexOf(node)
-      let domViewer: DomViewer
-      if (pos > -1) {
-        domViewer = oldChildNodeDomViewers[pos]
-      } else {
-        domViewer = new DomViewer(container as HTMLElement, {
-          node,
-          observe,
-          parent: this,
-          rootContainer,
-          rootDomViewer,
-          ignore,
-          ignoreAttr,
-          lowerCaseTagName,
-        })
-      }
-      domViewer.attach()
-      childNodeDomViewers[idx] = domViewer
-      this.addSubComponent(domViewer)
-    })
-
-    each(oldChildNodeDomViewers, (domViewer) => {
-      if (!domViewer.isAttached()) {
-        domViewer.destroy()
-      }
-    })
-
-    if (node && !this.isShadowRoot) {
-      if (this.endTagDomViewer) {
-        this.endTagDomViewer.attach()
-      } else {
-        this.endTagDomViewer = new DomViewer(container as HTMLElement, {
-          node,
-          parent: this,
-          isEndTag: true,
-          lowerCaseTagName,
-          rootContainer,
-          rootDomViewer,
-          ignore,
-        })
-        this.addSubComponent(this.endTagDomViewer)
-      }
-    }
-  }
-  private renderHtmlTag(data: IHtmlTagData) {
-    const { lowerCaseTagName } = this.options
-
-    data.attributes = filter(data.attributes, (attribute) => {
-      return !this.options.ignoreAttr(data.el, attribute.name, attribute.value)
-    })
-    const attributes = map(data.attributes, (attribute) => {
-      const { name, value, isLink } = attribute
-
-      return `<span class="attribute">
-          <span class="attribute-name">${escape(name)}</span>${
-        value
-          ? `="<span class="attribute-value${
-              isLink ? ' attribute-underline' : ''
-            }">${escape(value)}</span>"`
-          : ''
-      }</span>`
-    }).join('')
-
-    let tail = ''
-    let tagName = data.tagName
-    if (lowerCaseTagName) {
-      tagName = lowerCase(tagName)
-    }
-    if (data.hasTail) {
-      tail = `${
-        data.hasTail ? '…' : ''
-      }<span class="html-tag">&lt;<span class="tag-name">/${tagName}</span>&gt;</span>`
-    } else if (!this.isExpandable()) {
-      tail = `<span class="html-tag">&lt;<span class="tag-name">/${tagName}</span>&gt;</span>`
-    }
-
-    return this.c(stripIndent`
-      ${data.hasToggleButton ? this.renderToggle() : ''}
-      <span class="html-tag">&lt;<span class="tag-name">${tagName}</span>${attributes}&gt;</span>${tail}
-      <span class="selection"></span>`)
-  }
-  private renderTextNode(node: ChildNode) {
-    const { c } = this
-    const value = node.nodeValue as string
-
-    const parent = node.parentElement
-    const prepend = '<span class="text-node">'
-    const append = '</span><span class="selection"></span>'
-
-    if (parent && value.length < 10000) {
-      if (parent.tagName === 'STYLE') {
-        return c(
-          `${prepend}${highlight(value, 'css', emptyHighlightStyle)}${append}`
-        )
-      } else if (parent.tagName === 'SCRIPT') {
-        return c(
-          `${prepend}${highlight(value, 'js', emptyHighlightStyle)}${append}`
-        )
-      }
-    }
-
-    return c(
-      `"${prepend}${escape(
-        truncate(value, 10000, {
-          separator: ' ',
-          ellipsis: '…',
-        })
-      )}${append}"`
-    )
-  }
-  private renderHtmlComment(value: string) {
-    return this.c(
-      `<span class="html-comment">&lt;!-- ${escape(
-        value
-      )} --&gt;</span><span class="selection"></span>`
-    )
-  }
-  private renderShadowRoot(hasToggle: boolean) {
-    const { node } = this.options
-
-    return this.c(stripIndent`
-      ${hasToggle ? this.renderToggle() : ''}
-      <span class="shadow-root">#shadow-root (${(node as any).mode})</span>
-      <span class="selection"></span>`)
-  }
-  private renderToggle() {
-    return '<div class="toggle "><span class="icon icon-caret-right"></span><span class="icon icon-caret-down"></span></div>'
-  }
-}
-
-interface IAttribute {
-  name: string
-  value: string
-  isLink?: boolean
-}
-
-interface IBasicHtmlTagData {
-  tagName: string
-  attributes: IAttribute[]
-}
-
-interface IHtmlTagData extends IBasicHtmlTagData {
-  el: HTMLElement
-  text?: string
-  hasTail?: boolean
-  hasToggleButton?: boolean
-}
-
-function getHtmlTagData(el: HTMLElement) {
-  const ret: IHtmlTagData = {
-    el,
-    tagName: '',
-    attributes: [],
-  }
-
-  ret.tagName = el.tagName
-  const attributes: IAttribute[] = []
-  each(el.attributes, (attribute) => {
-    const { name, value } = attribute
-    attributes.push({
-      name,
-      value,
-      isLink: isUrlAttribute(el, name),
-    })
-  })
-  ret.attributes = attributes
-
-  return ret
-}
-
-function isUrlAttribute(el: HTMLElement, name: string) {
-  const tagName = el.tagName
-  if (
-    tagName === 'SCRIPT' ||
-    tagName === 'IMAGE' ||
-    tagName === 'IMG' ||
-    tagName === 'VIDEO' ||
-    tagName === 'AUDIO'
-  ) {
-    if (name === 'src') return true
-  }
-
-  if (tagName === 'LINK') {
-    if (name === 'href') return true
-  }
-
-  return false
-}
-
-if (typeof module !== 'undefined') {
-  exportCjs(module, DomViewer)
 }

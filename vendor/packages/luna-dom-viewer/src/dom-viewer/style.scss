@@ -1,125 +1,50 @@
-@use '../share/mixin' as *;
-@use '../share/theme' as *;
-
+// SPDX-License-Identifier: MIT
 .luna-dom-viewer {
-  padding: 0 0 0 12px;
-  cursor: default;
-  list-style: none;
-  min-width: 100%;
-  @include component(true);
-  & {
-    font-size: #{$font-size-s-m}px;
-    font-family: $font-family-code;
+  --tree-tag: #813491;
+  --tree-attribute: #894909;
+  --tree-value: #17469b;
+  --tree-selection: #dce9ff;
+  font: 12px/18px ui-monospace, Consolas, monospace;
+  color: var(--workspace-text, #202124);
+  &.luna-dom-viewer-theme-dark {
+    --tree-tag: #e6a4c4;
+    --tree-attribute: #efbd93;
+    --tree-value: #9abfff;
+    --tree-selection: #324863;
+    color: var(--workspace-text, #e2e4e8);
   }
-  ul {
-    display: inline-block;
-  }
 }
-
-.toggle {
-  min-width: 12px;
-  margin-left: -12px;
-}
-
-.icon-caret-right,
-.icon-caret-down {
-  position: absolute !important;
-  font-size: 12px !important;
-}
-
 .tree-item {
-  min-width: 200px;
-  line-height: 16px;
-  min-height: 16px;
+  display: block;
   position: relative;
-  z-index: 10;
-  outline: none;
-  &.selected,
-  &:hover {
-    .selection {
-      display: block;
-    }
-  }
-  .icon-caret-down {
-    display: none;
-  }
-  &.expanded {
-    .icon-caret-down {
-      display: inline-block;
-    }
-    .icon-caret-right {
-      display: none;
-    }
-  }
+  list-style: none;
+  white-space: nowrap;
+  padding-inline: 14px 3px;
+  min-width: max-content;
+  cursor: default;
 }
-
-.attribute-value {
-  word-break: break-all;
-  &.attribute-underline {
-    text-decoration: underline;
-  }
-}
-
-.selection {
-  position: absolute;
-  display: none;
-  left: -10000px;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  z-index: -1;
-}
-
+.selected { background: var(--tree-selection); }
 .children {
+  list-style: none;
   margin: 0;
-  overflow-x: visible;
-  overflow-y: visible;
-  padding-left: 15px;
+  padding: 0 0 0 14px;
+  &[hidden] { display: none; }
 }
-
-@each $theme in ('light', 'dark') {
-  $dark: $theme == 'dark';
-  .theme-#{$theme} {
-    @if $dark {
-      color: #e8eaed;
-    }
-    .icon-caret-down,
-    .icon-caret-right {
-      color: #9aa0a6;
-    }
-    .html-tag,
-    .tag-name {
-      color: if($dark, #5db0d7, #881280);
-    }
-    .attribute-name {
-      color: if($dark, #9bbbdc, #994500);
-    }
-    .attribute-value {
-      color: if($dark, #f29766, #1a1aa6);
-    }
-    .html-comment {
-      color: if($dark, #898989, #236e25);
-    }
-    .tree-item {
-      &:hover {
-        .selection {
-          background: if($dark, #083c69, #e8eaed);
-        }
-      }
-      &.selected {
-        .selection {
-          background: if($dark, #454545, #e0e0e0);
-        }
-      }
-      &.selected:focus {
-        .selection {
-          background: if($dark, #073d69, #cfe8fc);
-        }
-      }
-    }
-    .text-node {
-      word-break: break-all;
-      @include code-color($theme);
-    }
+.toggle {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 14px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  &::after {
+    content: '';
+    border-block: 4px solid transparent;
+    border-left: 6px solid currentColor;
   }
 }
+.expanded > .toggle::after { transform: rotate(90deg); }
+.html-tag, .tag-name { color: var(--tree-tag); }
+.attribute-name { color: var(--tree-attribute); }
+.attribute-value { color: var(--tree-value); }
+.html-comment { color: #65865d; }
