@@ -9,6 +9,7 @@ ASGIMiddlewareStaticFile==0.7.0
 asgiref==3.13.0
 ASGIWebDAV==2.3.0
 asn1==2.8.0
+asn1crypto==1.5.1
 asttokens==3.0.2
 backports.zstd==1.8.0
 bpylist2==4.1.1
