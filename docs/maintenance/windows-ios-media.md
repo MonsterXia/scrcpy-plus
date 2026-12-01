@@ -30,7 +30,7 @@ dev.5 EXE 的 SHA-256 为 `1393c7b383f60550c4d7f6168c65bd34dc79fdacf6e2afd086652
 
 本批用 CPython 3.13.12 x64、项目 requirements.lock、PyInstaller 6.22.3 和 hooks 2026.10 新建 venv 并冻结设备助手。main、preload、renderer 和 CLI 由候选源码构建。签名器、WDA IPA、Android server、HDC、uitestkit 和 native-video 从已校验的 dev.5 EXE 取出用于本地组件验收；签名器、WDA、scrcpy-server 和 native-video 的跟踪源码在两版间无差异。Python notices 重新生成，签名器和 WDA 随用原件的 notices。暂存通过项目的资源校验，使用 `npm run pack -- --no-publish` 生成 EXE。该暂存使用独立的组件验收 stamp，完整构建会重新构建 iOS 资源。
 
-独立副本中的验收包位于 `release/windows-media/Scrcpy Plus-1.0.5-dev.5-win-x64.exe`。以下 PowerShell 命令在副本根目录执行；`$seven` 指向支持 NSIS 的 7-Zip。dev.5 与候选的完整 TSV、PE/PYZ JSON、冻结日志、验收脚本和模拟结果均保存在 `build/ios-provisioning/media-audit/`。其中 `stage-inputs.mjs` 记录本次复用的确切边界。
+独立副本中的验收包位于 `release/windows-media/Scrcpy Plus-1.0.5-dev.5-win-x64.exe`。以下 PowerShell 命令在副本根目录执行；`$seven` 指向支持 NSIS 的 7-Zip。dev.5 与候选的完整 TSV、PE/PYZ JSON、冻结日志、本机暂存脚本和模拟结果均保存在 `build/ios-provisioning/media-audit/`。其中 `stage-inputs.mjs` 记录本次复用的确切边界。
 
 ```powershell
 $a = 'build/ios-provisioning/media-audit'
@@ -49,9 +49,9 @@ Get-FileHash -Algorithm SHA256 "$a/recheck-files.tsv"
 
 ## 模拟输入与实际解码
 
-- 解包后的 `app.asar`（SHA-256 `bf7446f79a67771f06e473010907b4cf31aea2cf2eab13ffc06e74191673bd3a`）在同版 Windows Electron 45.0.0 中打开生产投屏页。探针使用与候选同哈希的 `ffmpeg.dll` 和模拟设备 IPC。取样点 (16,16) 的实际 RGBA 依次为 PNG 的 `[21,190,84,255]`、Annex B H.264 的 `[221,37,36,255]` 和切回 PNG 的 `[21,190,84,255]`，回退帧报告 180°。本地重跑 `node "$a/packed-renderer.cjs"`。
+- 解包后的 `app.asar`（SHA-256 `bf7446f79a67771f06e473010907b4cf31aea2cf2eab13ffc06e74191673bd3a`）在同版 Windows Electron 45.0.0 中打开生产投屏页。探针使用与候选同哈希的 `ffmpeg.dll` 和模拟设备 IPC。取样点 (16,16) 的实际 RGBA 依次为 PNG 的 `[21,190,84,255]`、Annex B H.264 的 `[221,37,36,255]` 和切回 PNG 的 `[21,190,84,255]`，回退帧报告 180°。从上述解包目录重跑 `node script/check-windows-ios-renderer.cjs "$a/recheck"`。
 - 仓库渲染器验收入口已补 SVG 资源加载。运行 `node script/check-ios-ui.mjs "$a/ui"`，中英双语、H.264 实际绘制、PNG 回退和旋转元数据通过，`ui/ui.json` 的 errors 为空。
-- 解包后的助手在 PATH 仅含 Windows System32 时启动。用空设备列表的本机 usbmux 模拟端点运行 `& $py "$a/frozen-smoke.py" "$a/candidate/resources/ios-provisioning/device/ios-device.exe"`。默认 inspect 和 workspace apps 各发送一次 ListDevices，分别得到预期的 `device-unavailable` 和 `disconnected`。此探针需要 127.0.0.1:27015 空闲。
+- 解包后的助手在 PATH 仅含 Windows System32 时启动。用空设备列表的本机 usbmux 模拟端点运行 `& $py script/check-windows-ios-frozen.py "$a/recheck"`。默认 inspect 和 workspace apps 各发送一次 ListDevices，分别得到预期的 `device-unavailable` 和 `disconnected`。此探针需要 127.0.0.1:27015 空闲。
 - `node --test test/plus-ios-usb.test.cjs test/plus-ios-wda.test.cjs test/plus-ios-video.test.cjs test/plus-ios-mirror.test.cjs test/h264-decoder.test.cjs` 通过 45/45。构建 venv 运行 `& $py -m unittest discover -s native/ios-device -p 'test_*.py'` 通过 59/59。屏蔽 av 后，Lockdown、DDI、RSD、CoreDevice 和 DVT 启动所需 Python 类均可导入。`node --test test/ios-build-cache.test.cjs` 在主机 Git 工具链下通过两项，macOS framework 符号链接用例按平台跳过。
 
 ## 真机与交接
