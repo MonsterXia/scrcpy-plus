@@ -300,6 +300,9 @@ export class IosMirror {
       await this.write('/mobilerun/actions?scale=1', this.actions(geometry, points), signal)
     })
   }
+  closingSession() {
+    if (this.closed && this.runnerId && this.sessionId) return { runnerId: this.runnerId, sessionId: this.sessionId }
+  }
   close(): Promise<void> {
     if (this.closing) return this.closing
     this.closed = true; this.lifetime.abort(); clearTimeout(this.timer); this.gesture = undefined

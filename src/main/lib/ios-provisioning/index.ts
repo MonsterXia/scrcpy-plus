@@ -6,7 +6,7 @@ import type { IosSetupAction, IosSetupState } from 'common/iosProvisioning'
 import { IosProvisioning, runnerBundle, waitForSetup, type SetupData } from './manager'
 import { WdaSessionBusy } from '../devices/ios-ownership'
 import { WdaClient } from '../devices/ios-wda'
-import { readOccupant, releaseOccupant } from './occupied'
+import { readOccupant, releaseOccupant, type Occupant } from './occupied'
 import { IosHelper } from './helper'
 import { setupErrors } from './protocol'
 let manager: IosProvisioning | undefined, helper: IosHelper | undefined
@@ -104,8 +104,12 @@ export async function prepareManagedIos(udid: string, signal?: AbortSignal) {
   const m = await waitForSetup(getManager(), signal); signal?.throwIfAborted()
   if (m.managed(udid) || m.preparing(udid)) {
     await m.prepare(udid,false,signal)
-    if (m.status(udid).phase === 'occupied') throw new WdaSessionBusy()
+    if (['occupied','stalled'].includes(m.status(udid).phase)) throw new WdaSessionBusy()
   }
+}
+export async function offerStalledIos(udid: string, expected: Occupant, signal: AbortSignal) {
+  const m = await waitForSetup(getManager(), signal)
+  return m.offerStalledSession(udid, expected, signal)
 }
 export async function inspectContendedIos(udid: string, signal: AbortSignal) {
   const m = await waitForSetup(getManager(), signal)

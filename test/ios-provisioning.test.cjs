@@ -191,3 +191,40 @@ test('late allocation contention replaces a ready state and offers release only 
  assert.equal(f.manager.status('01234568').phase, 'occupied')
  assert.equal(f.manager.status('01234568').releaseToken, undefined)
 })
+
+test('stalled cleanup offers a restart only for the same bound owner and confirmation', async () => {
+ const signal = new AbortController().signal
+ const observed = {runnerId:'runner-123',sessionId:'session-123'}
+ const f = fixture({run: async (_kind, payload) => {
+   if (payload.op === 'restart') {
+     assert.equal(payload.bundleId, f.binding.bundleId)
+     assert.equal(payload.runnerId, observed.runnerId)
+     assert.equal(payload.sessionId, observed.sessionId)
+   }
+   return {installed:true,ready:true,expiresAt:9e12}
+ }})
+ assert.equal(await f.manager.offerStalledSession('01234568', observed, signal), false)
+ assert.equal(await f.manager.offerStalledSession('01234567', {...observed,sessionId:'other'}, signal), false)
+ assert.equal(await f.manager.offerStalledSession('01234567', observed, signal), true)
+ assert.deepEqual(f.calls, [])
+ const offer = f.manager.status('01234567')
+ assert.equal(offer.phase,'stalled')
+ await f.manager.prepare('01234567',true,signal,offer.releaseToken)
+ assert.deepEqual(f.calls.map(c=>c[1]), ['restart','inspect'])
+ assert.equal(f.manager.status('01234567').phase,'ready')
+})
+
+test('only an unchanged session surviving confirmed release triggers restart', async () => {
+ for (const code of ['release-failed','session-changed','release-unavailable']) {
+   let occupied=true
+   const f=fixture({release:async()=>{throw Error(code)}, run:async (_kind,req)=>{
+     if(req.op==='restart')occupied=false
+     return {ready:true,installed:true,expiresAt:9e12,busy:occupied}
+   }})
+   await f.manager.prepare('01234567',false)
+   const confirmed=f.manager.prepare('01234567',true,undefined,f.manager.status('01234567').releaseToken)
+   if(code==='release-failed')await confirmed
+   else await assert.rejects(confirmed)
+   assert.equal(f.calls.some(c=>c[1]==='restart'),code==='release-failed')
+ }
+})

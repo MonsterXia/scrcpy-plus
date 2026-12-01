@@ -7,6 +7,7 @@ import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
 import Style from './App.module.scss'
 import StatusStyle from '../components/MirrorStatus.module.scss'
 const phases = {
+  stalled: () => t('iosSetupStalled'),
   occupied: () => t('iosSetupOccupied'),
   verifying:() => t('iosSetupVerifying'),sending:() => t('iosSetupSending'),
   idle:() => t('iosSetupIntro'),checking:() => t('iosSetupChecking'),login:() => t('iosSetupLogin'),authenticating:() => t('iosSetupAuthenticating'),
@@ -27,7 +28,7 @@ const errors: Record<string,() => string> = {
   'developer-mode':() => t('iosSetupDeveloperMode'),'developer-trust':() => t('iosSetupLaunchDenied'),'device-locked':() => t('iosSetupUnlock'),
   'trust-computer':() => t('iosSetupTrustComputer'),'helper-unavailable':() => t('iosSetupHelperMissing'),'busy':() => t('iosSetupDeferred'),
 }
-export default observer(function IosSetup({ onReady, onClose }: { onReady: () => void; onClose: () => void }) {
+export default observer(function IosSetup({ onReady, onClose, repairing }: { repairing?: boolean; onReady: () => void; onClose: () => void }) {
   const [state,setState] = useState<IosSetupState>({phase:'idle'})
   const [email,setEmail] = useState(''), [password,setPassword] = useState(''), [code,setCode] = useState('')
   const [consent,setConsent] = useState(false), [working,setWorking] = useState(false)
@@ -68,8 +69,10 @@ export default observer(function IosSetup({ onReady, onClose }: { onReady: () =>
     finally { if (active.current && !challenge && generation === actionGeneration.current) setWorking(false) }
   }
   const pending=working || ['checking','authenticating','verifying','sending','challenge','signing','installing','mounting','starting'].includes(state.phase)
-  const occupied = state.phase === 'occupied'
-  const canRecheck = occupied || state.error === 'session-changed' || state.error === 'release-failed' || state.error === 'release-unavailable'
+  const stalled = state.phase === 'stalled'
+  const occupied = state.phase === 'occupied' || stalled
+  const repairLabel = stalled ? t('iosSetupRestartMirror') : t('iosSetupRelease')
+  const canRecheck = (repairing && state.phase !== 'login' && state.phase !== 'team') || occupied || state.error === 'session-changed' || state.error === 'release-failed' || state.error === 'release-unavailable'
   const showLogin=!pending && !canRecheck && (!state.authenticated || state.phase==='login')
   return <Dialog title={t('iosSetupTitle')} size="compact" contentClassName={Style.setupCard}
     onDismiss={pending ? undefined : onClose} footer={<DialogFooter secondary={!pending && state.authenticated && <details className={Style.accountDetails}>
@@ -81,7 +84,7 @@ export default observer(function IosSetup({ onReady, onClose }: { onReady: () =>
         <p id="ios-setup-credentials">{t('iosSetupKeepCredentials')}</p>
       </details>}>
       {!pending && occupied && state.releaseToken &&
-        <button type="button" data-tone="primary" onClick={() => setConfirmToken(state.releaseToken)}>{t('iosSetupRelease')}</button>}
+        <button type="button" data-tone="primary" onClick={() => setConfirmToken(state.releaseToken)}>{repairLabel}</button>}
       {!pending && !showLogin && (state.authenticated || canRecheck) && !(occupied && state.releaseToken) && state.phase !== 'team' &&
         <button type="button" data-tone="primary" disabled={working} onClick={()=>void send({action:'prepare'})}>{t('iosSetupPrepare')}</button>}
       <button type="button" onClick={pending ? () => void send({action:'cancel'}) : onClose}>
@@ -117,8 +120,8 @@ export default observer(function IosSetup({ onReady, onClose }: { onReady: () =>
     </>}
     <details className={StatusStyle.setupDetails}><summary>{t('plusIosSetupChecklist')}</summary><ol><li>{t('plusIosSetupTrust')}</li><li>{t('plusIosSetupDeveloper')}</li><li>{t('iosSetupDeveloperTrust')}</li></ol></details>
 
-    <ConfirmDialog visible={!!confirmToken} title={t('iosSetupReleaseTitle')} message={t('iosSetupReleaseConfirm')}
-      confirmLabel={t('iosSetupRelease')} onCancel={() => setConfirmToken(undefined)}
+    <ConfirmDialog visible={!!confirmToken} title={t('iosSetupReleaseTitle')} message={stalled ? t('iosSetupRestartConfirm') : t('iosSetupReleaseConfirm')}
+      confirmLabel={repairLabel} onCancel={() => setConfirmToken(undefined)}
       onConfirm={() => {
         if (confirmToken) void send({action:'release', token:confirmToken})
         setConfirmToken(undefined)

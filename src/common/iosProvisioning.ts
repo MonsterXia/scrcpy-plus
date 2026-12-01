@@ -1,9 +1,10 @@
-export type IosSetupPhase = 'idle' | 'checking' | 'login' | 'authenticating' | 'challenge' | 'verifying' | 'sending' | 'team' | 'signing' | 'installing' | 'mounting' | 'starting' | 'ready' | 'occupied' | 'deferred' | 'error' | 'cancelled'
+export type IosSetupPhase = 'idle' | 'checking' | 'login' | 'authenticating' | 'challenge' | 'verifying' | 'sending' | 'team' | 'signing' | 'installing' | 'mounting' | 'starting' | 'ready' | 'stalled' | 'occupied' | 'deferred' | 'error' | 'cancelled'
 export interface IosSigningTeam { id: string; name?: string; kind?: string }
 export interface IosSetupState {
   phase: IosSetupPhase
   authenticated?: boolean
   teams?: IosSigningTeam[]
+  restarted?: boolean
   releaseToken?: string
   expiresAt?: number
   error?: string
