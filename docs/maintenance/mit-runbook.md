@@ -91,7 +91,7 @@ npm run build:main
 | 上游及负责人范围 | 关闭条件 |
 | --- | --- |
 | Echo 派生的应用代码、构建与素材 | 从[上游提交的 109 个条目及跨文件沿革](mit-migration.md#echo-文件沿革)逐项追踪改名、拆分、复制和旧子模块。覆盖 main、preload、renderer、鸿蒙工作区、构建脚本与配置、样式、图标和字体。对仍提供的行为记录独立实现、调用方、合入点及相应的桌面、设备或构建验证。素材记录新来源、生成输入和成品路径；已退役功能记录移除证据。 |
-| hdckit 客户端 | 从 HDC、Client、UiDriver 的公开入口及实际深路径导入梳理传输、目标选择、命令和 UITest。独立实现生产路径及本地超时、断连、并发与清理语义，替换旧 `dist/` 和 Licia 间接调用。在桌面 IPC、CLI、鸿蒙 USB 真机复验受影响行为。原生 HDC、Hypium 和 HOScrcpy 继续按[原生材料清单](dev5-native.md)核对。 |
+| hdckit 客户端 | 从 `Hdc`、`Client`、`UiDriver` 的公开入口及实际深路径导入梳理传输、目标选择、命令和 UITest。独立实现生产路径及本地超时、断连、并发与清理语义，替换旧 `dist/` 和 Licia 间接调用。在桌面 IPC、CLI、鸿蒙 USB 真机复验受影响行为。原生 HDC、Hypium 和 HOScrcpy 继续按[原生材料清单](dev5-native.md)核对。 |
 | Luna 组件 | 按 16 个锁定包记录各自的调用者、组件间依赖和 Licia 导入。覆盖 React 包装、每包共享实现、SCSS、图标、CJS/ESM、类型及 CSS。独立实现现用控件与本地适配，按控件验证键盘、焦点、卸载、双语和主题；数据表另验行高与虚拟滚动。 |
 | Licia 工具 | 从应用、hdckit、Luna 和构建/打包脚本追到具体模块及相互依赖，覆盖深路径导入、Node/browser 入口、类型与 fallback 实现。按使用方的行为契约分批替换，在生产构建和对应运行环境验证，检查 vendor 构建与 Vite 扫描生成的入口。 |
 
