@@ -1,78 +1,62 @@
-@use '../share/mixin' as *;
-@use '../share/theme' as *;
-
+// SPDX-License-Identifier: MIT
 .luna-menu {
-  position: absolute;
-  padding: 4px 0;
-  box-shadow: $box-shadow;
-  border: 1px solid;
-  padding: 4px 0;
-  z-index: 4000;
-  overflow-y: auto;
-  border-radius: #{$border-radius}px;
-  @include component();
-}
-
-.glass-pane {
+  --menu-bg: #fff;
+  --menu-text: #252525;
+  --menu-line: #c8c8c8;
+  --menu-highlight: #1866bd;
   position: fixed;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  z-index: 3000;
-}
+  z-index: 2147483647;
+  min-width: 120px;
+  max-width: 100vw;
+  max-height: 100vh;
+  overflow: auto;
+  padding: 4px;
+  box-sizing: border-box;
+  border: 1px solid var(--menu-line);
+  border-radius: 5px;
+  box-shadow: 0 3px 12px #0004;
+  outline: none;
+  background: var(--menu-bg);
+  color: var(--menu-text);
+  font: 13px/1.4 system-ui, sans-serif;
 
+  &[data-theme='dark'] { --menu-bg: #262626; --menu-text: #eee; --menu-line: #555; }
+  @media (prefers-color-scheme: dark) {
+    &[data-theme='auto'] { --menu-bg: #262626; --menu-text: #eee; --menu-line: #555; }
+  }
+}
 .item {
-  display: flex;
-  border-top: 1px solid transparent;
-  border-bottom: 1px solid transparent;
-  padding: 2px 7px 2px 8px;
-  white-space: nowrap;
+  position: relative;
+  display: block;
   width: 100%;
-  font-size: 12px;
-  &.disabled {
-    pointer-events: none;
+  padding: 3px 22px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  &:enabled:hover, &:focus-visible { outline: none; background: var(--menu-highlight); color: white; }
+  &:disabled { opacity: .5; }
+  &[aria-checked='true']::before {
+    content: '';
+    position: absolute;
+    left: 6px;
+    top: 30%;
+    width: 4px;
+    height: 8px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
   }
-  .icon-check,
-  .icon-caret-right {
-    font-size: 12px;
-    position: relative;
-  }
-  .icon-check {
-    top: 1px;
-    margin-right: 5px;
-  }
-  .icon-caret-right {
-    margin-left: auto;
-    padding-left: 10px;
-    top: 1px;
-  }
-}
-
-.separator {
-  height: 1px;
-  margin: 5px 1px;
-}
-
-@each $theme in ('light', 'dark') {
-  .theme-#{$theme} {
-    @include theme-var(border-color, color-border, $theme);
-    .item {
-      &.active {
-        @include theme-vars(
-          (
-            background-color: color-primary,
-            color: color-white,
-          ),
-          $theme
-        );
-      }
-      &.disabled {
-        @include theme-var(color, color-text-disabled, $theme);
-      }
-    }
-    .separator {
-      @include theme-var(background-color, color-border, $theme);
-    }
+  &[aria-haspopup]::after {
+    content: '';
+    position: absolute;
+    right: 7px;
+    top: 40%;
+    border: 4px solid transparent;
+    border-right: 0;
+    border-left-color: currentColor;
   }
 }
+.separator { height: 1px; margin: 4px 0; background: var(--menu-line); }
