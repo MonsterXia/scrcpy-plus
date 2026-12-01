@@ -16,4 +16,3 @@ export function mount(element: HTMLElement, language: string, theme: string, tit
   flushSync(() => root.render(<Form />))
   return () => root.unmount()
 }
-

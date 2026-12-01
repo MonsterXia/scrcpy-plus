@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "exports": "./widget.js",
+  "exports": {
+    ".": "./widget.js",
+    "./platform": "./platform.js"
+  },
   "dependencies": { "licia": "^1.46.0" }
 }

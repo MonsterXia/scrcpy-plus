@@ -68,6 +68,7 @@ export default class CommandPalette extends Widget {
       const row = (event.target as Element).closest<HTMLElement>('li[data-idx]')
       if (row) this.invoke(Number(row.dataset.idx))
     }, { signal })
+    body.addEventListener('click', event => event.stopPropagation(), { signal })
     container.addEventListener('click', event => {
       if (event.target === container) this.dismiss()
     }, { signal })
@@ -134,4 +135,3 @@ export default class CommandPalette extends Widget {
 }
 
 if (typeof exports !== 'undefined' && typeof module !== 'undefined') publishConstructor(module, CommandPalette)
-

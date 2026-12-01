@@ -3,6 +3,8 @@ import { Widget, publishConstructor } from '@scrcpy-plus/luna-controls'
 import $ from 'licia/$.js'
 import { markdown, matches, progress } from './format.js'
 
+type ButtonHandler = (this: HTMLElement, ...args: any[]) => void
+
 export interface INumberOptions { min?: number; max?: number; step?: number; range?: boolean }
 export interface IOptions {
   theme?: string
@@ -55,7 +57,9 @@ export default class Setting extends Widget {
     return this.add(new LunaSettingSeparator(this))
   }
 
-  appendButton(label: string, description: string | (() => void), handler?: () => void) {
+  appendButton(label: string, handler: ButtonHandler): LunaSettingButton
+  appendButton(title: string, description: string, handler: ButtonHandler): LunaSettingButton
+  appendButton(label: string, description: string | ButtonHandler, handler?: ButtonHandler) {
     if (typeof description === 'function') return this.add(new LunaSettingButton(this, '', label, description))
     return this.add(new LunaSettingButton(this, label, description, handler!))
   }
@@ -158,12 +162,12 @@ export class LunaSettingMarkdown extends LunaSettingItem {
   }
 }
 export class LunaSettingButton extends LunaSettingItem {
-  constructor(setting: Setting, title: string, description: string, handler: (event: Event) => void) {
+  constructor(setting: Setting, title: string, description: string, handler: ButtonHandler) {
     super(setting, '', '', 'button')
     const button = setting.element('button', '', this.field(description ? title : ''))
     button.type = 'button'
     button.textContent = description || title
-    button.addEventListener('click', handler)
+    $(button).on('click', handler)
     this.control = button
   }
 }
@@ -258,4 +262,3 @@ export class LunaSettingNumber extends LunaSettingItem {
 }
 
 if (typeof exports !== 'undefined' && typeof module !== 'undefined') publishConstructor(module, Setting)
-

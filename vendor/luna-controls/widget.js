@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: MIT
 import $ from 'licia/$.js'
 import Emitter from 'licia/Emitter.js'
-import detectOs from 'licia/detectOs.js'
-
-export function platform() {
-  const name = detectOs()
-  return name === 'os x' ? 'mac' : name
-}
+import { platform } from './platform.js'
 
 // The private packages expose a callable constructor in their physical CommonJS main.
 export function publishConstructor(target, ctor) {

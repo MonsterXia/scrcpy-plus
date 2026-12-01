@@ -46,4 +46,3 @@ export function LunaTabItem({ tab, id, title, closable, selected }: ItemProps) {
   useLayoutEffect(() => { if (selected) tab?.select(id) }, [tab, id, selected])
   return null
 }
-

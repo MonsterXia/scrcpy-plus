@@ -12,7 +12,8 @@ const require = createRequire(import.meta.url)
 const packages = ['luna-tab', 'luna-command-palette', 'luna-setting']
 const dir = path.resolve('.superpowers/style-inputs')
 await mkdir(dir, { recursive: true })
-const report = { renderer: [], globalStyles: [], entries: {} }
+const tabWoff = '834f45ad9227a14795a260580f1c0ca2ca394c6c4dbf8fc552607ad23393526e'
+const report = { renderer: [], globalStyles: [], tabWoffOwners: [], entries: {} }
 await build({ logLevel: 'warn', plugins: [{
   name: 'verify-luna-style-inputs',
   generateBundle(_, outputs) {
@@ -29,7 +30,16 @@ await build({ logLevel: 'warn', plugins: [{
       assert.ok(css.includes('.' + pkg))
       report.renderer.push(...inputs)
     }
-    assert.doesNotMatch(css, /font-family:\s*["']?luna-tab-icon/)
+    postcss.parse(css).walkAtRules('font-face', face => {
+      const family = face.nodes.find(node => node.prop === 'font-family')?.value
+      assert.ok(!family?.includes('luna-tab-icon'))
+      for (const declaration of face.nodes.filter(node => node.prop === 'src')) {
+        for (const match of declaration.value.matchAll(/;base64,([\w+/=]+)/gi)) {
+          const digest = createHash('sha256').update(Buffer.from(match[1], 'base64')).digest('hex')
+          if (digest === tabWoff) report.tabWoffOwners.push(family)
+        }
+      }
+    })
     assert.ok(![...modules].some(key => key.includes('/components/SettingPath.') || key.includes('/node_modules/micromark/') || key.includes('/vendor/luna-controls/')))
     report.globalStyles = [...modules].filter(key => key.endsWith('/renderer/luna.scss')).map(key => path.relative(process.cwd(), key))
   },
@@ -60,6 +70,5 @@ for (const pkg of packages) {
   report.entries[pkg] = { entries, cssBytes: css.length, cssSha256: createHash('sha256').update(css).digest('hex') }
 }
 await writeFile(path.join(dir, 'inputs.json'), JSON.stringify(report, null, 2))
-console.log(JSON.stringify({ renderer: report.renderer, globalStyles: report.globalStyles,
+console.log(JSON.stringify({ renderer: report.renderer, globalStyles: report.globalStyles, tabWoffOwners: report.tabWoffOwners,
   packages: Object.keys(report.entries), inputReport: path.relative(process.cwd(), path.join(dir, 'inputs.json')) }))
-

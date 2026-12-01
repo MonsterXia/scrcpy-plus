@@ -28,4 +28,3 @@ export default function LunaCommandPalette(props: Props) {
   }, [props.visible])
   return <div ref={host} />
 }
-

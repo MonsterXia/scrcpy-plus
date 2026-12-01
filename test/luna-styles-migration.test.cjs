@@ -4,12 +4,44 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { JSDOM } = require('jsdom')
 const { build } = require('esbuild')
+const { execFileSync } = require('node:child_process')
 
 // Both module formats expose browser controls, so install the DOM before loading Licia.
 const dom = new JSDOM('<body></body>')
 global.window = dom.window
 global.document = dom.window.document
 after(() => dom.window.close())
+
+test('Setting React entry supports standalone server rendering without a document', () => {
+  const program = `
+    const assert = require('node:assert/strict')
+    const { createElement } = require('react')
+    const { renderToString } = require('react-dom/server')
+    const path = require('node:path')
+    const dir = path.dirname(require.resolve('luna-setting/package.json'))
+    const cjs = require(path.join(dir, 'cjs/setting/react.js'))
+    import('luna-setting/react').then(esm => {
+      for (const entry of [cjs, esm]) {
+        const html = renderToString(createElement(entry.default, {}, createElement(entry.LunaSettingHtml, {}, 'OK')))
+        assert.ok(html.includes('luna-setting-item-html') && html.includes('>OK<'))
+      }
+    })
+  `
+  execFileSync(process.execPath, ['-e', program], { cwd: path.resolve(__dirname, '..'), stdio: 'pipe' })
+})
+
+test('settings accept a RegExp from another window and retain its search cursor', async () => {
+  const { default: Setting } = await import('luna-setting')
+  const panel = new Setting(document.createElement('div'))
+  panel.appendTitle('haystack')
+  panel.appendTitle('needle')
+  const filter = require('node:vm').runInNewContext('/needle/g')
+  filter.lastIndex = 2
+  panel.setOption('filter', filter)
+  assert.equal(panel.container.textContent, 'needle')
+  assert.equal(filter.lastIndex, 2)
+  panel.destroy()
+})
 
 const names = ['tab', 'setting', 'command-palette']
 const types = ['Button', 'Checkbox', 'Html', 'Input', 'Markdown', 'Number', 'Select', 'Separator', 'Title']
@@ -68,4 +100,3 @@ for (const name of names) {
     }
   })
 }
-

@@ -17,7 +17,7 @@
 | 三包的 CJS、ESM 和声明 | 编译包内组件 TS/TSX。独立私有包 `@scrcpy-plus/luna-controls@1.0.0` 提供公共生命周期，保留调用方可见的 Licia `$` 包装、Emitter 事件语义和 detectOs 平台识别。锁版 Licia 为 1.49.0，其中平台识别链已同步主干 #164。命令匹配使用 Licia fuzzySearch 和 keyCode。独立 React 入口仍使用锁版 React 19.3.1。 |
 | 设置的 Markdown | 命令式和 React 设置入口均使用锁版 micromark 3.2.0，浏览器包还包含 CommonMark 语法、字符引用、URI 处理等对应依赖。逐入口实际写入的模块可从下方输入报告复查。 |
 | 生产 renderer | Rollup 只收录三份包 CSS，并应用共享与桌面全局样式。SettingPath 的 TSX 导入了 LunaSettingHtml，当前生产图未收录该文件、这三个包的 JS、私有共享包或 micromark。独立 Electron 消费者夹具使用 Vite 编译实际 SettingPath 和它的 SCSS Module。 |
-| 字体与样式 | 原三份锁版 src/share、Sass mixin/theme、Tab 的 icon.css 已从对应包移除。基线 renderer 主 CSS 含 luna-tab-icon，嵌入 WOFF 解码后为 850 字节，SHA-256 为 `98406d65838a8aab68bcd8501a5a444909c1a7764025ed0239098f7564bc7207`。三份新 CSS 均无字体资源，渲染器不再输出这个字体族。应用的公共主题变量、系统字体规则及其他包自己的样式继续参与构建。 |
+| 字体与样式 | 原三份锁版 src/share、Sass mixin/theme、Tab 的 icon.css 已从对应包移除。基线 renderer 主 CSS 含 luna-tab-icon，嵌入 WOFF 解码后为 1,072 字节，SHA-256 为 `834f45ad9227a14795a260580f1c0ca2ca394c6c4dbf8fc552607ad23393526e`。三份新 CSS 均无字体资源，渲染器不再输出 Tab 的字体族。同一份 WOFF 仍由独立的 luna-modal-icon 字体声明写入生产 CSS，该来源属于 Modal 批次。应用的公共主题变量、系统字体规则及其他包自己的样式继续参与构建。 |
 
 ## 验证与复现
 
@@ -45,4 +45,3 @@ node script/check-plus-ui.mjs .superpowers/plus-ui
 ## 回退
 
 整批可回退对应的 PR 合并提交，再运行 `npm ci` 和 `npm run build:renderer`。单包回退时恢复基线的该包目录（包括共享源与图标开关），更新该包在根锁文件中的依赖并重建。其余两个包仍依赖私有共享包。保留相同的 CSS 别名与选择器，独立的应用覆盖样式可服务原包和候选。此批没有设置数据格式变更。
-

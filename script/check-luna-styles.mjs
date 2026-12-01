@@ -69,7 +69,11 @@ try {
       tab.select('b')
       const close = tab.container.querySelector('.luna-tab-close')
       check(close && close.getBoundingClientRect().width > 0, 'close glyph collapsed')
+      let outsideClicks = 0
+      const countClick = () => outsideClicks++
+      document.body.addEventListener('click', countClick)
       close.click()
+      check(outsideClicks === 0, 'close click propagation')
       tab.remove('a')
       check(tab.length === 1 && tab.container.querySelector('.luna-tab-selected').dataset.id === 'a', 'selected replacement')
       tab.setOption('height', 43)
@@ -101,6 +105,13 @@ try {
       check(number.container.querySelector('.luna-setting-range-track-progress').style.width === '75%', 'range progress')
       let clicked = 0
       setting.appendButton(title, () => clicked++).container.querySelector('button').click()
+      for (const args of [[title], [title, extra]]) {
+        let buttonEvent
+        const model = setting.appendButton(...args, function(event) { buttonEvent = [this, event.origEvent] })
+        const element = model.container.querySelector('button')
+        element.click()
+        check(buttonEvent[0] === element && buttonEvent[1] instanceof MouseEvent, 'both button overloads deliver original click')
+      }
       const markup = setting.appendMarkdown('## ' + title + '\n\n**A** [link](https://example.org)\n\n<em>literal</em>')
       check(markup.container.querySelector('h2')?.textContent === title && markup.container.querySelector('strong') && !markup.container.querySelector('em'), 'markdown')
       const custom = document.createElement('button')
@@ -131,6 +142,10 @@ try {
       const bodyStyle = getComputedStyle(palette.container.querySelector('.luna-command-palette-body'))
       check(bodyStyle.paddingTop === '4px' && bodyStyle.borderRadius === '2px' &&
         getComputedStyle(palette.container).zIndex === '1000', 'app palette geometry')
+      outsideClicks = 0
+      search.click()
+      check(outsideClicks === 0, 'palette body click propagation')
+      document.body.removeEventListener('click', countClick)
       const color = getComputedStyle(search).backgroundColor
       check(color === (theme === 'dark' ? 'rgb(20, 20, 20)' : 'rgb(255, 255, 255)'), 'palette theme color')
       key(search, 'ArrowDown', 40)
@@ -222,4 +237,3 @@ try {
     console.log(JSON.stringify(result))
   }
 } finally { await app.close() }
-

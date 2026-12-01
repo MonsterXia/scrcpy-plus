@@ -10,13 +10,9 @@ export function progress(value: number, min: number, max: number) {
 }
 
 export function matches(text: string, filter?: string | RegExp) {
-  if (filter instanceof RegExp) {
-    const saved = filter.lastIndex
-    filter.lastIndex = 0
-    const result = filter.test(text)
-    filter.lastIndex = saved
-    return result
-  }
-  return text.toLowerCase().includes((filter || '').trim().toLowerCase())
+  if (!filter) return true
+  if (typeof filter === 'string') return text.toLowerCase().includes(filter.trim().toLowerCase())
+  // RegExp values from another window have a different prototype. Use a fresh
+  // cursor for each row without changing the caller's global/sticky expression.
+  return new RegExp(filter.source, filter.flags).test(text)
 }
-

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { Children, cloneElement, isValidElement, useId, useState } from 'react'
 import type { PropsWithChildren, ReactElement, ReactNode } from 'react'
-import { platform } from '@scrcpy-plus/luna-controls'
+import { platform } from '@scrcpy-plus/luna-controls/platform'
 import type { IOptions, INumberOptions } from './index.js'
 import { markdown, matches, progress } from './format.js'
 
@@ -104,4 +104,3 @@ export function LunaSettingNumber(props: FieldProps<number> & INumberOptions) {
       </div></div>{input}</div><span className={part('value')}>{value}</span>/{max}</> : input}
   </Field></Row>
 }
-

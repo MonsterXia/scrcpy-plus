@@ -20,8 +20,12 @@ export default class Tab extends Widget {
       const node = event.target as Element
       const row = node.closest<HTMLElement>('[data-id]')
       if (!row) return
-      if (node.closest(this.c('.close'))) this.remove(row.dataset.id!)
-      else this.select(row.dataset.id!)
+      if (node.closest(this.c('.close'))) {
+        event.stopPropagation()
+        this.remove(row.dataset.id!)
+      } else {
+        this.select(row.dataset.id!)
+      }
     }, { signal })
     this.strip.addEventListener('wheel', event => {
       event.preventDefault()
@@ -118,4 +122,3 @@ export default class Tab extends Widget {
 }
 
 if (typeof exports !== 'undefined' && typeof module !== 'undefined') publishConstructor(module, Tab)
-

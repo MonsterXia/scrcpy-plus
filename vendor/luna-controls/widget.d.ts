@@ -3,7 +3,6 @@ import Emitter from 'licia/Emitter'
 import $ from 'licia/$'
 
 export function publishConstructor(target: NodeModule | undefined, ctor: Function): void
-export function platform(): string
 export class Widget extends Emitter {
   constructor(container: HTMLElement, name: string, options: object, defaults?: object)
   container: HTMLElement
