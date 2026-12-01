@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
-import type { Client } from 'hdckit'
+import type { DeviceClient } from './serverPort'
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
 import { handleEvent } from 'share/main/lib/util'
 
 type Direction = 'Forward' | 'Reverse'
 type Mapping = { local: string; remote: string }
 
-let desktopClient: Client
+let desktopClient: DeviceClient
 
 function request(key: string, context: DeviceOperationContext, args: string[]) {
   if (context.deviceKey !== key || typeof context.host !== 'function') throw Error('Device context mismatch')
@@ -74,7 +74,7 @@ export function removeReverse(key: string, remote: string, local: string, contex
   return change('removeReverse', key, remote, local, context)
 }
 
-export function init(client: Client) {
+export function init(client: DeviceClient) {
   desktopClient = client
   for (const [channel, list] of Object.entries({ listForwards, listReverses })) {
     handleEvent(channel, (key: string) => list(key))

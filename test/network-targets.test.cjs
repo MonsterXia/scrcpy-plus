@@ -118,6 +118,7 @@ async function fixture(t) {
   const logger = Object.fromEntries(['info', 'warn', 'error', 'debug'].map(
     (level) => [level, (...args) => logs.push({ level, args })]))
   const imports = {
+    './hdc/serverPort': { detectServerPort: async () => undefined },
     './hdc/finiteShell': require('./helpers/loopback-finite.cjs')(server.address().port),
     'node:process': { env: { OHOS_HDC_SERVER_PORT: String(server.address().port) } },
     hdckit: { createClient: () => {

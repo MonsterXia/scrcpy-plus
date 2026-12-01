@@ -7,7 +7,7 @@ import { handleEvent } from 'share/main/lib/util'
 import { IpcGetStore, IpcSetStore } from 'share/common/types'
 import { createMirrorTarget } from './mirrorTitle'
 import type { ITarget, MirrorTarget, MirrorSession } from 'common/types'
-import { registerCaptureWindow, closeCaptureWindow } from '../lib/hdc/captureSessions'
+import { registerCaptureWindow, closeCaptureWindow, setCaptureServerPort } from '../lib/hdc/captureSessions'
 
 const store = getScreencastStore()
 
@@ -102,6 +102,11 @@ export function showWin(target: ITarget, gui = true) {
 }
 
 export function dispose() { for (const { win } of windows.values()) win.destroy() }
+
+export function changeServer(port: number) {
+  dispose()
+  setCaptureServerPort(port)
+}
 
 export function closeWin() {
   for (const { win } of windows.values()) win.close()

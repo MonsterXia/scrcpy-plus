@@ -37,27 +37,31 @@ export default class Target {
       new ShellCommand(transport).execute(command)
     )
   }
+  private get server() {
+    const { host, port } = this.client.options
+    return host && port ? `${host}:${port}` : undefined
+  }
   sendFile(local: string, remote: string) {
     return new FileSendCommand(
       this.connectKey,
-      this.client.options.bin
+      this.client.options.bin, this.server
     ).execute(local, remote)
   }
   recvFile(remote: string, local: string) {
     return new FileRecvCommand(
       this.connectKey,
-      this.client.options.bin
+      this.client.options.bin, this.server
     ).execute(remote, local)
   }
   install(hap: string) {
-    return new InstallCommand(this.connectKey, this.client.options.bin).execute(
+    return new InstallCommand(this.connectKey, this.client.options.bin, this.server).execute(
       hap
     )
   }
   uninstall(bundleName: string) {
     return new UninstallCommand(
       this.connectKey,
-      this.client.options.bin
+      this.client.options.bin, this.server
     ).execute(bundleName)
   }
   forward(local: string, remote: string) {

@@ -1,7 +1,7 @@
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
 import Emitter from 'licia/Emitter'
 import types from 'licia/types'
-import { Client } from 'hdckit'
+import type { DeviceClient } from './serverPort'
 import { getTargetStore, getPidNames, setTargetStore } from './base'
 import uniqId from 'licia/uniqId'
 import * as window from 'share/main/lib/window'
@@ -9,7 +9,7 @@ import { handleEvent } from 'share/main/lib/util'
 import { IpcOpenHilog } from 'common/types'
 import log from 'share/common/log'
 
-let client: Client
+let client: DeviceClient
 const logger = log('hilog')
 
 class Hilog extends Emitter {
@@ -110,7 +110,7 @@ export async function captureHilog(key: string,durationMs: number,maxBytes: numb
   return result
 }
 
-export function init(c: Client) {
+export function init(c: DeviceClient) {
   client = c
 
   handleEvent('openHilog', openHilog)

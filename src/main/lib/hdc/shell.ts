@@ -1,12 +1,12 @@
 import { IpcCreateShell, IpcKillShell, IpcWriteShell } from 'common/types'
-import { Client } from 'hdckit'
+import type { DeviceClient } from './serverPort'
 import Emitter from 'licia/Emitter'
 import uniqId from 'licia/uniqId'
 import types from 'licia/types'
 import * as window from 'share/main/lib/window'
 import { handleEvent } from 'share/main/lib/util'
 
-let client: Client
+let client: DeviceClient
 
 class HdcPty extends Emitter {
   private connection: any
@@ -64,7 +64,7 @@ const killShell: IpcKillShell = (sessionId) => {
   delete ptys[sessionId]
 }
 
-export async function init(c: Client) {
+export async function init(c: DeviceClient) {
   client = c
 
   handleEvent('createShell', createShell)

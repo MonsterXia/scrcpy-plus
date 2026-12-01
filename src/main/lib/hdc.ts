@@ -13,6 +13,7 @@ import os from 'node:os'
 import process from 'node:process'
 import { shell } from './hdc/base'
 import { parseTargetParameters } from './hdc/parameters'
+import { detectServerPort, type DeviceClient } from './hdc/serverPort'
 import { runFiniteShell } from './hdc/finiteShell'
 import * as shellHdc from './hdc/shell'
 import * as base from './hdc/base'
@@ -36,16 +37,11 @@ export const deviceEvents = new Emitter()
 
 const logger = log('hdc')
 
-// Resolve once using hdckit 0.12.1 Hdc.createClient's environment parsing and
-// Client's default fallback, then share it without reading client state.
-const configuredPort = parseInt(process.env.OHOS_HDC_SERVER_PORT || '8710', 10)
-const HDC_ENDPOINT = {
-  host: '127.0.0.1',
-  port: Number.isNaN(configuredPort) ? 8710 : configuredPort,
-}
-if (HDC_ENDPOINT.port < 1 || HDC_ENDPOINT.port > 65535) {
-  throw new RangeError('Invalid OHOS_HDC_SERVER_PORT')
-}
+const explicitPort = process.env.OHOS_HDC_SERVER_PORT
+const configuredPort = parseInt(explicitPort || '8710', 10)
+const defaultPort = Number.isNaN(configuredPort) ? 8710 : configuredPort
+if (defaultPort < 1 || defaultPort > 65535) throw new RangeError('Invalid OHOS_HDC_SERVER_PORT')
+let endpoint = { host: '127.0.0.1', port: defaultPort }
 // Conservative budget for this small read only; not yet calibrated on devices.
 const MEMORY_TIMEOUT_MS = 10_000
 // Allow more headroom for RenderService work; still pending device calibration.
@@ -58,8 +54,53 @@ const KERNEL_TIMEOUT_MS = 10_000
 const settingsStore = getSettingsStore()
 
 let client: Client
+let tracker: Awaited<ReturnType<Client['trackTargets']>> | undefined
+let tracking: Client | undefined
+let resolving: Promise<void> | undefined
+
+function track(current: Client) {
+  if (tracking === current) return
+  tracking = current
+  void current.trackTargets().then(next => {
+    if (tracking !== current) { next.end(); return }
+    tracker = next
+    const changed = (event: string, key: string) => {
+      if (tracking !== current) return
+      deviceEvents.emit(event, key)
+      setTimeout(() => window.sendTo('main', 'changeTarget'), 2000)
+    }
+    next.on('add', (key: string) => changed('add', key))
+    next.on('remove', (key: string) => changed('remove', key))
+    next.on('error', () => {
+      if (tracking === current) { tracker = undefined; tracking = undefined }
+      next.end()
+    })
+  }).catch(() => { if (tracking === current) tracking = undefined })
+}
+
+async function refreshConnection() {
+  if (!explicitPort) {
+    const port = await detectServerPort() ?? defaultPort
+    if (port !== endpoint.port) {
+      tracking = undefined
+      tracker?.end()
+      tracker = undefined
+      deviceEvents.emit('targets', [])
+      deviceEvents.emit('serverChanged', port)
+      endpoint = { ...endpoint, port }
+      client = Hdc.createClient({ ...endpoint, bin: client.options.bin })
+    }
+  }
+  track(client)
+}
+
+function ensureConnection() {
+  return resolving ??= refreshConnection().finally(() => { resolving = undefined })
+}
 
 export const getTargets = async function (includeUnavailable = false): Promise<ITarget[]> {
+  await ensureConnection()
+  const targetEndpoint = endpoint
   let connectKeys: string[]
   try {
     connectKeys = await client.listTargets()
@@ -79,7 +120,7 @@ export const getTargets = async function (includeUnavailable = false): Promise<I
       try {
         const parameters = parseTargetParameters(
           await runFiniteShell(connectKey, 'param get', {
-            ...HDC_ENDPOINT,
+            ...targetEndpoint,
             timeoutMs: PARAMETERS_TIMEOUT_MS,
           })
         )
@@ -128,11 +169,11 @@ function readDeviceShell(key: string, command: string, timeoutMs: number, contex
     if (context.deviceKey !== key) throw new Error('Device context mismatch')
     return context.shell(command)
   }
-  return runFiniteShell(key, command, { ...HDC_ENDPOINT, timeoutMs })
+  return runFiniteShell(key, command, { ...endpoint, timeoutMs })
 }
-export function automationHostEndpoint() { return { bin: client.options.bin || 'hdc', ...HDC_ENDPOINT } }
+export function automationHostEndpoint() { return { bin: client.options.bin || 'hdc', ...endpoint } }
 export function automationShell(key: string, command: string, context: { deadline: number; signal: AbortSignal }) {
-  return runFiniteShell(key, command, { ...HDC_ENDPOINT, timeoutMs: Math.max(1,context.deadline-Date.now()), signal: context.signal })
+  return runFiniteShell(key, command, { ...endpoint, timeoutMs: Math.max(1,context.deadline-Date.now()), signal: context.signal })
 }
 export const getOverview = async function (connectKey: string, context?: DeviceOperationContext) {
   // Service startup remains owned by initialization/enumeration. An unavailable
@@ -297,31 +338,26 @@ export async function init() {
 
   app.on('before-quit', async (event) => {
     if (event.defaultPrevented) return // preparation cleanup runs before HDC shutdown
-    if (settingsStore.get('killHdcWhenExit')) {
+    if (endpoint.port === defaultPort && settingsStore.get('killHdcWhenExit')) {
       logger.info('kill hdc')
       await client.kill()
     }
   })
 
   client = Hdc.createClient({
-    ...HDC_ENDPOINT,
+    ...endpoint,
     bin,
   })
-  client.trackTargets().then((tracker) => {
-    tracker.on('add', (key: string) => { deviceEvents.emit('add', key); onTargetChange() })
-    tracker.on('remove', (key: string) => { deviceEvents.emit('remove', key); onTargetChange() })
-  })
-  function onTargetChange() {
-    logger.info('target change')
-    setTimeout(() => window.sendTo('main', 'changeTarget'), 2000)
+  const devices: DeviceClient = {
+    get options() { return client.options },
+    getTarget: key => client.getTarget(key),
   }
-
-  base.init(client)
-  bundle.init(client)
-  shellHdc.init(client)
-  port.init(client)
-  uitest.init(client)
-  hilog.init(client)
+  base.init(devices)
+  bundle.init(devices)
+  shellHdc.init(devices)
+  port.init(devices)
+  uitest.init(devices)
+  hilog.init(devices)
   webview.init()
 
   handleEvent('getTargets', getTargets)
@@ -329,4 +365,5 @@ export async function init() {
   handleEvent('inputKey', inputKey)
   handleEvent('screencap', screencap)
   handleEvent('openHdcCli', openHdcCli)
+  await ensureConnection()
 }
