@@ -33,6 +33,9 @@ for (const name of names) {
     const child = viewer.$container.find('span').last()
     assert.equal(child.get(0), nested)
     assert.equal(viewer.c('.a .b'), '.' + pkg + '-a .' + pkg + '-b')
+    assert.equal(viewer.c('.' + pkg + '-a:hover'), '.' + pkg + '-a:hover')
+    assert.equal(viewer.c('<button id="submit" class="action">Save</button>'),
+      '<button id="submit" class="' + pkg + '-action">Save</button>')
     let clicks = 0
     const click = function () { assert.equal(this, nested); clicks++ }
     viewer.$container.on('click', 'span', click)
@@ -75,6 +78,13 @@ test('image geometry uses the original canvas with relative zoom, an explicit pi
   assert.ok(Math.abs(parseFloat(canvas.style.marginLeft) - 32.2222) < 0.001)
   viewer.reset()
   assert.equal(canvas.style.transform, 'rotate(0deg)')
+  for (let turn = 0; turn < 4; turn++) viewer.rotate(90)
+  assert.equal(canvas.style.transform, 'rotate(360deg)')
+  canvas.width = 200
+  canvas.height = 800
+  viewer.reset()
+  assert.equal(canvas.style.width, '67.5px')
+  assert.equal(canvas.style.height, '270px')
   const css = fs.readFileSync(require.resolve('luna-image-viewer/css'), 'utf8')
   assert.doesNotMatch(css, /transition[^:]*:[^;}]*\b(all|visibility)\b/)
   const next = doc.createElement('canvas')
@@ -107,6 +117,8 @@ test('DOM selection expands ancestors, tracks mutations and releases detached ro
   assert.ok(host.textContent.includes('<literal>'))
   assert.equal(host.querySelector('literal'), null)
   assert.equal(doc.activeElement, host.querySelector('.luna-dom-viewer-selected'))
+  viewer.childNodeDomViewers[0].collapse()
+  viewer.collapse()
   leaf.remove()
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(deselects, 1)
@@ -138,7 +150,7 @@ test('split panes preserve total and hidden weights and emit once on release', a
   }
   const bar = host.querySelector('.luna-split-pane-resizer')
   event('pointerdown', bar, 200)
-  event('pointermove', doc, 230)
+  event('pointermove', doc, 210)
   assert.deepEqual(calls, [])
   event('pointerup', doc, 230)
   assert.deepEqual(calls, [[34.5, 70, 25.5]])
@@ -153,4 +165,54 @@ test('split panes preserve total and hidden weights and emit once on release', a
   event('pointerup', doc, 0)
   assert.equal(calls.length, 2)
   assert.equal(host.children.length, 0)
+})
+
+test('observed shadow trees refresh and mouse disclosure keeps selection on the visible row', async t => {
+  const { host, doc, window } = fixture(t)
+  const { default: Viewer } = await import('luna-dom-viewer')
+  const parent = doc.createElement('section')
+  const shadow = parent.attachShadow({ mode: 'open' })
+  const leaf = shadow.appendChild(doc.createElement('b'))
+  const viewer = new Viewer(host, { node: parent })
+  viewer.expand(true)
+  viewer.select(leaf)
+  leaf.setAttribute('id', 'changed-shadow-node')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.ok(host.querySelector('.luna-dom-viewer-selected').textContent.includes('changed-shadow-node'))
+  const disclosure = host.querySelector('.luna-dom-viewer-toggle')
+  disclosure.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true }))
+  assert.equal(doc.activeElement, disclosure.parentElement)
+  disclosure.click()
+  assert.equal(viewer.isExpanded, false)
+  assert.equal(host.querySelector('.luna-dom-viewer-selected'), doc.activeElement)
+  viewer.destroy()
+})
+
+test('trackpad bursts zoom once per interval and only the active image reports load errors', async t => {
+  const { host, doc, window } = fixture(t)
+  const { default: Viewer } = await import('luna-image-viewer')
+  const canvas = doc.createElement('canvas')
+  canvas.width = 800
+  canvas.height = 200
+  let now = 100
+  Object.defineProperty(window.performance, 'now', { value: () => now })
+  const viewer = new Viewer(host, { image: canvas })
+  const wheel = () => host.dispatchEvent(new window.WheelEvent('wheel', { deltaY: -1 }))
+  for (let i = 0; i < 12; i++) wheel()
+  assert.equal(Math.round(parseFloat(canvas.style.width)), 396)
+  now += 51
+  wheel()
+  assert.equal(Math.round(parseFloat(canvas.style.width)), 436)
+  const failures = []
+  viewer.on('error', e => failures.push(e))
+  viewer.setOption('image', 'first.png')
+  const first = host.querySelector('img')
+  viewer.setOption('image', 'second.png')
+  const second = host.querySelector('img')
+  first.dispatchEvent(new window.Event('error'))
+  const error = new window.Event('error')
+  second.dispatchEvent(error)
+  viewer.destroy()
+  second.dispatchEvent(new window.Event('error'))
+  assert.deepEqual(failures, [error])
 })

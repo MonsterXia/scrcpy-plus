@@ -21,6 +21,7 @@ export default class ImageViewer extends Component<IOptions> {
   private intrinsic = { width: 0, height: 0 }
   private drag?: { pointer: number; target: HTMLElement; x: number; y: number }
   private size = ''
+  private lastWheel = -Infinity
 
   constructor(container: HTMLElement, options: IOptions) {
     super(container, 'luna-image-viewer', { theme: 'light', initialCoverage: 0.9, zoomOnWheel: true, ...options })
@@ -56,6 +57,7 @@ export default class ImageViewer extends Component<IOptions> {
     this.picture = picture
     picture.classList.add(this.c('image'))
     picture.addEventListener('load', this.ready)
+    picture.addEventListener('error', this.failed)
     picture.addEventListener('dragstart', this.preventDrag)
     this.container.insertBefore(picture, this.ratio)
     if (typeof source === 'string') (picture as HTMLImageElement).src = source
@@ -63,19 +65,20 @@ export default class ImageViewer extends Component<IOptions> {
   }
 
   private preventDrag = (event: Event) => event.preventDefault()
+  private failed = (event: Event) => {
+    if (event.currentTarget === this.picture) this.emit('error', event)
+  }
   private ready = () => {
+    this.reset()
+    if (this.intrinsic.width && this.intrinsic.height) this.picture?.classList.add(this.c('image-transition'))
+  }
+
+  reset = () => {
     const p = this.picture
     if (!p) return
     const width = 'naturalWidth' in p ? p.naturalWidth : p.width
     const height = 'naturalHeight' in p ? p.naturalHeight : p.height
-    if (!width || !height) return
     this.intrinsic = { width, height }
-    this.reset()
-    p.classList.add(this.c('image-transition'))
-  }
-
-  reset = () => {
-    const { width, height } = this.intrinsic
     if (!width || !height) return
     const w = this.container.clientWidth, h = this.container.clientHeight
     if (!w || !h) return
@@ -91,7 +94,7 @@ export default class ImageViewer extends Component<IOptions> {
   rotate(degree: number) { this.rotateTo(this.angle + degree) }
   rotateTo(degree: number) {
     if (!Number.isFinite(degree)) return
-    this.angle = degree % 360
+    this.angle = degree
     this.paint()
   }
 
@@ -129,6 +132,9 @@ export default class ImageViewer extends Component<IOptions> {
   private wheel = (event: WheelEvent) => {
     if (!this.options.zoomOnWheel || !event.deltaY) return
     event.preventDefault()
+    const now = this.container.ownerDocument.defaultView!.performance.now()
+    if (now - this.lastWheel < 50) return
+    this.lastWheel = now
     const box = this.container.getBoundingClientRect()
     this.zoom(event.deltaY > 0 ? -0.1 : 0.1, { x: event.clientX - box.left, y: event.clientY - box.top })
   }
@@ -160,6 +166,7 @@ export default class ImageViewer extends Component<IOptions> {
       this.drag.target.releasePointerCapture(this.drag.pointer)
     this.drag = undefined
     p.removeEventListener('load', this.ready)
+    p.removeEventListener('error', this.failed)
     p.removeEventListener('dragstart', this.preventDrag)
     p.classList.remove(this.c('image'), this.c('image-transition'))
     p.remove()

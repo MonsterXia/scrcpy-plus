@@ -68,6 +68,10 @@ async function layout(page, app) {
   await page.mouse.click(rotated.x + rotated.width * (1 - 80 / 720), rotated.y + rotated.height / 2)
   await area.getByRole('button', { name: 'Example screen', exact: true }).waitFor()
   await area.locator('button:has(.icon-reset)').click()
+  const rootRow = area.locator('.luna-dom-viewer-tree-item').first()
+  await rootRow.locator('.luna-dom-viewer-toggle').click()
+  assert.equal(await rootRow.getAttribute('aria-expanded'), 'false')
+  assert.equal(await rootRow.evaluate(el => el === document.activeElement), true)
   await area.locator('button:has(.icon-collapse)').click()
   await area.locator('[role=tree]').focus()
   await page.keyboard.press('ArrowLeft')
@@ -143,6 +147,15 @@ async function run() {
       await page.waitForFunction(([lang, dark]) => document.documentElement.lang === lang &&
         document.body.classList.contains('-theme-with-dark-background') === dark, [language, theme === 'dark'])
       const weights = await layout(page, app)
+      await page.evaluate(() => {
+        const outer = document.body.appendChild(document.createElement('div'))
+        outer.style.cssText = 'position:fixed;width:410px;height:300px'
+        const pane = outer.appendChild(document.createElement('div'))
+        pane.className = 'luna-split-pane luna-split-pane-vertical'
+        const box = pane.getBoundingClientRect()
+        outer.remove()
+        if (box.width !== 410 || box.height !== 300) throw Error('Standalone split pane did not fill its parent')
+      })
       await preview(page, bundle, 'data:image/png;base64,' + data.toString('base64'))
       assert.deepEqual(errors, [])
       results.push({ language, theme, weights })

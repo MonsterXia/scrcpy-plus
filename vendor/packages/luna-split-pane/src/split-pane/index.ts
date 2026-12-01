@@ -145,6 +145,7 @@ export default class SplitPane extends Component<IOptions> {
   private finish = (event: PointerEvent) => {
     const drag = this.drag
     if (!drag || event.pointerId !== drag.id) return
+    this.move(event)
     this.stop()
     if (drag.changed && drag.span) {
       const total = drag.first.weight + drag.second.weight

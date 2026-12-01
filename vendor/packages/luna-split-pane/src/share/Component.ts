@@ -25,7 +25,20 @@ export default class Component<Options extends IComponentOptions> {
     this.applyTheme()
   }
 
-  c = (name: string) => name.replace(/[\w-]+/g, word => this.prefix + '-' + word)
+  c = (name: string): string => {
+    const prefix = this.prefix + '-'
+    const scope = (word: string) => word.startsWith(prefix) ? word : prefix + word
+    if (name.trimStart().startsWith('<')) {
+      const template = this.container.ownerDocument.createElement('template')
+      template.innerHTML = name
+      for (const el of Array.from(template.content.querySelectorAll('[class]'))) {
+        el.setAttribute('class', Array.from(el.classList, scope).join(' '))
+      }
+      return template.innerHTML
+    }
+    return name.trim().split(/\s+/).map(token =>
+      token.replace(/^([.#]?)([\w-]+)/, (_, marker, value) => marker + scope(value))).join(' ')
+  }
 
   private applyTheme = () => {
     const dark = this.options.theme === 'dark' || (this.options.theme === 'auto' && this.media?.matches)

@@ -20,6 +20,8 @@ export default class DomViewer extends Component<IOptions> {
   childNodeDomViewers: DomViewer[] = []
   endTagDomViewer?: DomViewer
   private row: HTMLLIElement
+  private disclosure: HTMLSpanElement
+  private content: HTMLSpanElement
   private list: HTMLUListElement
   private root: DomViewer
   private active?: DomViewer
@@ -35,23 +37,28 @@ export default class DomViewer extends Component<IOptions> {
     this.row.className = this.c('tree-item')
     this.row.setAttribute('role', 'treeitem')
     this.row.tabIndex = -1
+    this.disclosure = this.token('toggle', '')
+    this.disclosure.setAttribute('aria-hidden', 'true')
+    this.content = container.ownerDocument.createElement('span')
+    this.row.append(this.content)
     this.list = container.ownerDocument.createElement('ul')
     this.list.className = this.c('children')
     this.list.setAttribute('role', 'group')
     this.list.hidden = true
+    this.row.addEventListener('mousedown', this.press)
     this.row.addEventListener('click', this.click)
     this.row.addEventListener('dblclick', this.toggle)
     this.row.addEventListener('keydown', this.keydown)
     this.row.addEventListener('contextmenu', this.contextMenu)
     this.attach()
     this.label()
-    if (this.root === this) this.watch()
+    this.watch()
     this.on('changeOption', (key: string, next) => {
       if (key === 'theme') {
         for (const child of this.childNodeDomViewers) child.setOption('theme', next)
         this.endTagDomViewer?.setOption('theme', next)
       } else if (this.root === this) {
-        if (key === 'observe' || key === 'node') this.watch()
+        if (key === 'observe' || key === 'node') this.updateObservers()
         this.refresh()
       }
     })
@@ -76,18 +83,19 @@ export default class DomViewer extends Component<IOptions> {
 
   private label() {
     const node = this.node
-    this.row.replaceChildren()
+    this.content.replaceChildren()
     const expandable = this.children().length > 0
     if (expandable) {
-      const toggle = this.token('toggle', '')
-      toggle.setAttribute('aria-hidden', 'true')
-      this.row.append(toggle)
+      if (this.disclosure.parentNode !== this.row) this.row.prepend(this.disclosure)
       this.row.setAttribute('aria-expanded', String(this.isExpanded))
-    } else this.row.removeAttribute('aria-expanded')
+    } else {
+      this.disclosure.remove()
+      this.row.removeAttribute('aria-expanded')
+    }
     this.row.classList.toggle(this.c('expanded'), this.isExpanded)
     if (node.nodeType !== 1) {
       const label = node.nodeType === 8 ? '<!-- ' + node.nodeValue + ' -->' : node.nodeValue || node.nodeName
-      this.row.append(this.token(node.nodeType === 8 ? 'html-comment' : 'text', label))
+      this.content.append(this.token(node.nodeType === 8 ? 'html-comment' : 'text', label))
       return
     }
     const el = node as Element
@@ -101,10 +109,10 @@ export default class DomViewer extends Component<IOptions> {
       }
     }
     open.append('>')
-    this.row.append(open)
+    this.content.append(open)
     if (!this.isExpanded && !this.options.isEndTag) {
-      if (expandable) this.row.append('…')
-      this.row.append(this.token('html-tag', '</' + name + '>'))
+      if (expandable) this.content.append('…')
+      this.content.append(this.token('html-tag', '</' + name + '>'))
     }
   }
 
@@ -136,7 +144,7 @@ export default class DomViewer extends Component<IOptions> {
 
   private refresh() {
     this.label()
-    if (!this.isExpanded) return
+    if (!this.isExpanded && !this.childNodeDomViewers.length && !this.endTagDomViewer) return
     this.syncChildren()
     for (const viewer of this.childNodeDomViewers) viewer.refresh()
     this.endTagDomViewer?.label()
@@ -145,12 +153,18 @@ export default class DomViewer extends Component<IOptions> {
   private watch() {
     this.observer?.disconnect()
     const win = this.container.ownerDocument.defaultView
-    if (this.options.observe && win && this.node instanceof win.Node) {
+    const boundary = this === this.root || (this.node.nodeType === 11 && 'host' in this.node)
+    if (boundary && this.root.options.observe && win && this.node instanceof win.Node) {
       this.observer = new win.MutationObserver(records => {
         if (!this.disposed && records.some(record => !this.container.contains(record.target))) this.refresh()
       })
       this.observer.observe(this.node, { subtree: true, attributes: true, childList: true, characterData: true })
     }
+  }
+
+  private updateObservers() {
+    this.watch()
+    for (const child of this.childNodeDomViewers) child.updateObservers()
   }
 
   expand = (recursive = false) => {
@@ -207,9 +221,11 @@ export default class DomViewer extends Component<IOptions> {
   }
 
   private click = (event: MouseEvent) => {
+    this.focusRow()
     if ((event.target as HTMLElement).closest('.' + this.c('toggle'))) this.toggle()
-    else this.focusRow()
   }
+
+  private press = (event: MouseEvent) => { if (event.button === 0) this.focusRow() }
 
   private contextMenu = (event: MouseEvent) => this.root.emit('contextmenu', event, this.node)
 
@@ -254,6 +270,7 @@ export default class DomViewer extends Component<IOptions> {
       this.root.emit('deselect')
     }
     this.row.removeEventListener('click', this.click)
+    this.row.removeEventListener('mousedown', this.press)
     this.row.removeEventListener('dblclick', this.toggle)
     this.row.removeEventListener('keydown', this.keydown)
     this.row.removeEventListener('contextmenu', this.contextMenu)
