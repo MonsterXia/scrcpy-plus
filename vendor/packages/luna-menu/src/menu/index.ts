@@ -19,7 +19,8 @@ export default class Menu {
   private child?: Menu
   private parent?: Menu
   private opener?: HTMLElement
-  private theme = 'auto'
+  private theme = 'light'
+  private listeners = new Map<string, Set<(...args: any[]) => void>>()
   private buttons: HTMLButtonElement[] = []
 
   constructor() {
@@ -43,15 +44,49 @@ export default class Menu {
 
   setOption(key: string | { theme?: string }, value?: string) {
     const theme = typeof key === 'object' ? key.theme : key === 'theme' ? value : undefined
-    if (theme !== undefined) this.theme = theme
-    this.container.dataset.theme = this.theme
+    if (theme === undefined || this.theme === theme) return
+    const previous = this.theme
+    this.theme = theme
+    this.container.dataset.theme = theme
+    this.child?.setOption('theme', theme)
+    this.emit('changeOption', 'theme', theme, previous)
+  }
+
+  on(event: string, callback: (...args: any[]) => void) {
+    if (!this.listeners.has(event)) this.listeners.set(event, new Set())
+    this.listeners.get(event)!.add(callback)
+    return this
+  }
+
+  once(event: string, callback: (...args: any[]) => void) {
+    const listener = (...args: any[]) => { this.off(event, listener); callback(...args) }
+    return this.on(event, listener)
+  }
+
+  off(event: string, callback: (...args: any[]) => void) {
+    this.listeners.get(event)?.delete(callback)
+    return this
+  }
+
+  removeAllListeners(event?: string) {
+    if (event) this.listeners.delete(event)
+    else this.listeners.clear()
+    return this
+  }
+
+  emit(event: string, ...args: any[]) {
+    for (const listener of Array.from(this.listeners.get(event) ?? [])) listener(...args)
+    return this
   }
 
   getOption(key: string) { if (key === 'theme') return this.theme }
 
-  private template(): IMenuItemOptions[] {
-    return this.items.map(item => item.submenu instanceof Menu
-      ? { ...item, submenu: item.submenu.template() } : { ...item })
+  private template(items = this.items): IMenuItemOptions[] {
+    return items.map(item => {
+      if (item.submenu instanceof Menu) return { ...item, submenu: item.submenu.template() }
+      if (Array.isArray(item.submenu)) return { ...item, submenu: this.template(item.submenu) }
+      return { ...item }
+    })
   }
 
   show(x: number, y: number, parent?: Menu) {
@@ -70,7 +105,7 @@ export default class Menu {
     this.buttons = []
     this.container.replaceChildren()
     this.container.dataset.theme = this.theme
-    this.items.forEach((item, index) => this.addItem(item, index))
+    this.items.forEach(item => this.addItem(item))
     document.body.append(this.container)
     const bounds = this.container.getBoundingClientRect()
     this.container.style.left = Math.max(0, Math.min(x, window.innerWidth - bounds.width)) + 'px'
@@ -85,7 +120,7 @@ export default class Menu {
     this.hideAll()
   }
 
-  private addItem(item: IMenuItemOptions, index: number) {
+  private addItem(item: IMenuItemOptions) {
     if (item.type === 'separator') {
       const line = document.createElement('div')
       line.className = prefix + 'separator'
@@ -117,12 +152,6 @@ export default class Menu {
     button.addEventListener('mouseenter', openChild)
     button.onclick = () => {
       if (item.submenu) return openChild()
-      if (item.type === 'checkbox') item.checked = !item.checked
-      if (item.type === 'radio') {
-        let first = index
-        while (first > 0 && this.items[first - 1].type === 'radio') first--
-        for (let i = first; this.items[i]?.type === 'radio'; i++) this.items[i].checked = i === index
-      }
       this.hideAll()
       item.click?.()
     }
@@ -167,10 +196,12 @@ export default class Menu {
     this.hide()
     this.items = []
     this.container.removeEventListener('keydown', this.onKey)
+    this.emit('destroy')
+    this.removeAllListeners()
   }
 }
 
 // The historical CommonJS API is a directly constructible default export.
-if (typeof module !== 'undefined' && typeof exports !== 'undefined') {
-  module.exports = Object.assign(Menu, { default: Menu })
+if (typeof module !== 'undefined' && typeof exports !== 'undefined' && exports.default === Menu) {
+  Object.assign(module, { exports: Object.assign(Menu, { default: Menu }) })
 }

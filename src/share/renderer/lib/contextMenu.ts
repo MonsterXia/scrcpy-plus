@@ -8,7 +8,7 @@ LunaMenu.present = (items, x, y) => {
   function serialize(template: IMenuItemOptions[]): any[] {
     return template.map(item => {
       const copy: Record<string, unknown> = { ...item }
-      if (item.click) {
+      if (typeof item.click === 'function') {
         const key = crypto.randomUUID()
         current.set(key, item.click)
         copy.click = key
