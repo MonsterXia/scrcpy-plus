@@ -45,7 +45,7 @@
 | iOS USB 冻结助手 | [锁文件](../../native/ios-device/requirements.lock)仍含 11 个 GPLv3 系列包，完整版本见下表。按首次配置、DDI、设备服务、WDA 和工作区调用拆分旧后端。 | 独立实现或采用授权明确的替代后端，保留免配置体验。用干净环境重建两平台助手，核对锁文件、冻结 PYZ、随包源码和元数据，确认这些组件已退出。已合入的读写能力在 macOS 有真机证据，Windows USB 专项由 [PR #148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 跟踪。 |
 | iOS USB 助手依赖的许可冲突 | `remotezip2==0.0.2` 的 License 字段为 GPLv3，分类器与随包文本为 MIT。`pytun-pmd3==3.0.3` 的 GPLv3+ 分类器与 MIT 字段及文本冲突。[固定版本证据](mit-migration.md#python-和原生库的逐项结果) | 按版本追溯原始文件、fork 改动和适用授权，或使对应模块退出两平台冻结产物，记录复核结果。 |
 | iOS 签名与续签 | Rust 可执行文件 `scrcpy-plus-ios-sign` 0.1.0 自身在 [Cargo.toml](../../native/ios-sign/Cargo.toml) 声明 AGPL-3.0。 | 核实自有代码改授权限或独立替换。分别核对 Windows 和 macOS 可执行文件的链接输入及 notices，验证签名、安装和续签。 |
-| Windows iOS 媒体依赖 | dev.5 的 PyAV `av.libs/` 含 `libx264` 和 `libx265`，该套 avcodec 启用了两者。当前[冻结脚本](../../script/build-ios-provisioning.mjs)仍需处理这条收集路径。 | 移除或替换相关编解码构建，解开 Windows EXE 并检查冻结目录的 DLL 和 avcodec 的依赖，复验 USB 投屏。Electron 自带的 FFmpeg 按[原生清单](dev5-native.md)单独核对。 |
+| Windows iOS 媒体依赖 | 基线 `87e36e54`，本地候选 `09273ba`。dev.5 的 avcodec 直接导入 libx264、libx265。Windows 冻结排除 PyAV 后，本地 NSIS 解包的 177 个助手 PE 均无这三类 DLL 导入，PYZ 无 av 模块。解包渲染器通过模拟输入的 PNG、H.264 解码和截图回退。[成品哈希、命令与回退](windows-ios-media.md) | 待 Windows x64 已信任 USB iPhone 实测 WDA 首帧、ReplayKit 连续画面、切回截图及拔插重连，再登记 PR 与合入 SHA。Electron 自带 FFmpeg 的供应商审核见[原生清单](dev5-native.md)。 |
 | Android USB 分发 | dev.5 两端 ASAR 中的 `node_modules/usb/libusb/examples/` 含 GPL-2.0-or-later 的 `ezusb.c`、`ezusb.h`、`fxload.c`。[逐文件证据](dev5-native.md) | 从桌面包中裁去这三个示例，解开两平台 ASAR 及 unpacked 目录逐名检查，验证 USB 直连、已有 ADB 服务和重连。libusb 核心继续按其 LGPL 条款处理。 |
 
 **冻结助手的 11 个包**按[包元数据和历史 PYZ 清单](mit-migration.md#python-和原生库的逐项结果)核对。
