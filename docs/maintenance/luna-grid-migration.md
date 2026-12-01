@@ -21,6 +21,8 @@
 
 [菜单 PR #169](https://github.com/MonsterXia/scrcpy-plus/pull/169) 同步主干 `dc32407` 后，保留了 #162 的主进程处理器和所有已合入的 notices。独立审查在首个 PR head `bb0b08f` 复现了全屏宿主、右缘子菜单及外部点击穿透三项问题。补充的真实 Electron 用例验证已打开菜单随元素进出全屏、右边缘向左展开，以及首次点外部按钮只关闭菜单，第二次点击才执行按钮操作。`node script/check-luna-inputs.mjs` 显示生产 renderer 仅写入菜单的 `esm/menu/index.js`，菜单包 CSS、字体和 Licia 输入均为空；独立 DOM 用户仍可显式加载包 CSS。旧通用 Component 的 Licia DOM 包装与子组件注册未作为此私有包的扩展接口提供。
 
+菜单最终审查 head 为 `6ce911d`，GitHub 于 2026-12-02（香港时间）合入 `735eb461461c76a667c9510a8dbaf6ee6d7ef3e0`。#162 的生产日志窗口在中英文下各打开并关闭两个原生菜单，每种语言各有一次选项回调送达原窗口，主窗口收到零次。详情见[独立复审与双语复验](https://github.com/MonsterXia/scrcpy-plus/pull/169#issuecomment-7316871116)及[实际 CI 测试](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46685630011/job/142778848086)。
+
 ## 表格
 
 初始基线 `87e36e54`，独立实现提交 `ebfa7b821f91c37a5280b6209f06c196dac1cc0d`。接口依据 `luna-data-grid@2.1.1` 的 README、生成的声明、五个生产调用方以及基线的渲染与事件观测。原始导入来自 liriliri/luna 的 `f2f272b953c52a3d286be376b0ac3576516d9579`。保留包地址、原始 LICENSE、上游元数据和导入哈希。新实现、React 包装和样式加入 Scrcpy Plus MIT notices。
