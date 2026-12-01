@@ -16,9 +16,6 @@
     "url": "https://github.com/liriliri/luna/issues"
   },
   "homepage": "https://github.com/liriliri/luna#readme",
-  "dependencies": {
-    "licia": "^1.46.0"
-  },
   "module": "esm/image-viewer/index.js",
   "exports": {
     ".": "./esm/image-viewer/index.js",
