@@ -1,6 +1,6 @@
 import type { DeviceClient } from './serverPort'
 
-// hdckit 0.12.1 getParameters() discards non-parameter output, including
+// The hdckit parameter API discards non-parameter output, including
 // explicit command errors. Validate the raw response before parsing it.
 export async function getTargetParameters(target: ReturnType<DeviceClient['getTarget']>) {
   const connection = await target.shell('param get')

@@ -1,10 +1,19 @@
+// SPDX-License-Identifier: MIT
 import Command from '../Command'
-import Connection from '../Connection'
+import type Connection from '../Connection'
+
+export async function openShell<T>(command: Command<T>, text: string): Promise<Connection> {
+  try {
+    await command.send('shell ' + text)
+  } catch (error) {
+    command.connection.end()
+    throw error
+  }
+  return command.connection
+}
 
 export default class ShellCommand extends Command<Connection> {
-  async execute(command: string) {
-    this.send(`shell ${command}`)
-
-    return this.connection
+  execute(text: string) {
+    return openShell(this, text)
   }
 }

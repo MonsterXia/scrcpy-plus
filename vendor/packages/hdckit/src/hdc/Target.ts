@@ -1,9 +1,6 @@
-import Client from './Client'
+import type Client from './Client'
 import GetParametersCommand from './command/GetParametersCommand'
-import contain from 'licia/contain'
-import waitUntil from 'licia/waitUntil'
 import ShellCommand from './command/ShellCommand'
-import singleton from 'licia/singleton'
 import filter from 'licia/filter'
 import { FileSendCommand, FileRecvCommand } from './command/file'
 import { InstallCommand, UninstallCommand } from './command/install'
@@ -13,29 +10,36 @@ import UiDriver from './UiDriver'
 import { HilogCommand } from './command/HilogCommand'
 
 export default class Target {
-  readonly client: Client
-  readonly connectKey: string
   private ready = false
-  constructor(client: Client, connectKey: string) {
-    this.client = client
-    this.connectKey = connectKey
-  }
-  async transport() {
-    if (!this.ready) {
-      await waitUntil(this.checkReady, 10000, 1000)
-    }
+  private probing?: Promise<boolean>
+  constructor(readonly client: Client, readonly connectKey: string) {}
 
+  async transport() {
+    const deadline = Date.now() + 10_000
+    while (!this.ready) {
+      this.probing ??= this.probe().finally(() => { this.probing = undefined })
+      if (await this.probing) break
+      if (Date.now() >= deadline) throw new Error('Wait timed out after 10000 ms')
+      await new Promise<void>(resolve => setTimeout(resolve, 1000))
+    }
     return this.client.connection(this.connectKey)
   }
-  getParameters() {
-    return this.transport().then((transport) =>
-      new GetParametersCommand(transport).execute()
-    )
+
+  private async probe(): Promise<boolean> {
+    const channel = await this.client.connection(this.connectKey)
+    await new ShellCommand(channel).execute('echo ready\n')
+    this.ready = !(await channel.readAll()).includes('E000004')
+    return this.ready
   }
-  shell(command: string) {
-    return this.transport().then((transport) =>
-      new ShellCommand(transport).execute(command)
-    )
+
+  async getParameters() {
+    const channel = await this.transport()
+    return new GetParametersCommand(channel).execute()
+  }
+
+  async shell(command: string) {
+    const channel = await this.transport()
+    return new ShellCommand(channel).execute(command)
   }
   private get server() {
     const { host, port } = this.client.options
@@ -104,15 +108,4 @@ export default class Target {
       new HilogCommand(transport).execute()
     )
   }
-  private checkReady = singleton(async () => {
-    const transport = await this.client.connection(this.connectKey)
-    transport.send(Buffer.from('shell echo ready\n'))
-    const data = await transport.readAll()
-    if (!contain(data.toString(), 'E000004')) {
-      this.ready = true
-      return true
-    }
-
-    return false
-  })
 }
