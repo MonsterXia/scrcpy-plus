@@ -21,6 +21,7 @@ async function loadBundles(entries, online = async (name) => ({ data: { name: `L
         if (id.startsWith('node:')) return require(id)
         if (id === './processList') return load('src/main/lib/hdc/processList.ts')
         if (id === './base') return base
+        if (id === './bundleList') return load('src/main/lib/hdc/bundleList.ts')
         if (id === './onlineBundleInfo') return load('src/main/lib/hdc/onlineBundleInfo.ts')
         if (id === 'share/main/lib/window') return { sendAll: (...args) => events.push(args) }
         if (id === 'share/main/lib/util') return { handleEvent: (name, handler) => handlers.set(name, handler) }

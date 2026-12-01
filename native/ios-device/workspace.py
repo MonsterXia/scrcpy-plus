@@ -15,6 +15,8 @@ import uuid
 from contextlib import asynccontextmanager, contextmanager, redirect_stdout
 from pathlib import Path
 
+from usb_services import AfcFiles, DeviceServiceError, InstallationProxy, media_files, paired_service
+
 LIMIT = 4096
 BUNDLE = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,254}')
 FIELDS = {
@@ -148,60 +150,62 @@ def record_upload(directory):
     return marker
 
 
+# Previous versions journaled uploads in this directory; keep cleanup compatible.
+STAGING_ROOT = '/PublicStaging/pymobiledevice3'
+
+
 async def remove_upload(afc, marker):
-    from pymobiledevice3.exceptions import AfcFileNotFoundError
-    from pymobiledevice3.services.afc import AfcError
-    from pymobiledevice3.services.installation_proxy import TEMP_REMOTE_BASEDIR
     try:
-        removed = await afc.rm_single(f'{TEMP_REMOTE_BASEDIR}/{marker.name}')
-        if removed is not True:
-            raise OSError('Unconfirmed staging removal')
-    except AfcFileNotFoundError as error:
-        if error.status != AfcError.OBJECT_NOT_FOUND:
-            raise
+        await afc.remove(f'{STAGING_ROOT}/{marker.name}')
+    except FileNotFoundError:
+        pass
     marker.unlink()
 
 
-async def cleanup_staging(lockdown, directory):
-    from pymobiledevice3.exceptions import AfcException
-    from pymobiledevice3.services.afc import AfcService
+async def cleanup_staging(udid, directory):
     with lock_staging(directory):
         markers = [entry for entry in directory.iterdir()
                    if STAGING_NAME.fullmatch(entry.name) and not entry.is_symlink() and entry.is_file()]
         if markers:
-            async with AfcService(lockdown) as afc:
+            async with media_files(udid) as afc:
                 last_error = None
                 for marker in markers:
                     try:
                         await remove_upload(afc, marker)
-                    except AfcException as error:
+                    except DeviceServiceError as error:
                         # A single busy or inaccessible path must not strand later uploads.
                         last_error = error
                 if last_error is not None:
                     raise last_error
 
 
-async def install_ipa(lockdown, proxy, path, directory):
-    from pymobiledevice3.services.afc import AfcService
-    from pymobiledevice3.services.installation_proxy import TEMP_REMOTE_BASEDIR
-    with lock_staging(directory), path.open('rb') as source:
-        async with AfcService(lockdown) as afc:
-            await afc.makedirs(TEMP_REMOTE_BASEDIR)
+async def install_ipa(udid, proxy, path, directory):
+    try:
+        source = path.open('rb')
+    except OSError as error:
+        raise ValueError('install-failed') from error
+    with source, lock_staging(directory):
+        async with media_files(udid) as afc:
+            await afc.makedirs(STAGING_ROOT)
             marker = record_upload(directory)
-            remote = f'{TEMP_REMOTE_BASEDIR}/{marker.name}'
+            remote = f'{STAGING_ROOT}/{marker.name}'
             try:
-                handle = await afc.fopen(remote, 'w')
+                handle = await afc.open_upload(remote)
                 try:
                     while chunk := source.read(1024 * 1024):
-                        await afc.fwrite(handle, chunk)
+                        await afc.write_upload(handle, chunk)
                 finally:
-                    await afc.fclose(handle)
-                await proxy.send_package('Install', {}, None, remote)
+                    if afc.synchronized:
+                        async with asyncio.timeout(2):
+                            await afc.close_upload(handle)
+                await proxy.install(remote)
             finally:
                 # Keep the durable marker on disconnect, cancellation or a lost reply.
                 # Cleanup failures must not turn a confirmed installation into a retry.
                 try:
-                    await remove_upload(afc, marker)
+                    if afc.synchronized:
+                        async with asyncio.timeout(2):
+                            await remove_upload(afc, marker)
                 except Exception:
                     pass
 
@@ -319,7 +323,6 @@ async def log_rows(lockdown, on_ready=None):
 
 
 async def directory_rows(afc, root, path):
-    from pymobiledevice3.exceptions import AfcFileNotFoundError
     directory = root
     # AFC GET_FILE_INFO reports a symlink itself. Check every component before READ_DIR.
     for part in path.split('/'):
@@ -333,7 +336,7 @@ async def directory_rows(afc, root, path):
             continue
         try:
             info = await afc.stat(posixpath.join(directory, name))
-        except AfcFileNotFoundError:
+        except FileNotFoundError:
             continue  # A file can disappear between READ_DIR and GET_FILE_INFO.
         kind = info.get('st_ifmt')
         if kind == 'S_IFREG':
@@ -342,44 +345,55 @@ async def directory_rows(afc, root, path):
             yield {'name': name, 'isDirectory': True}
 
 
-async def list_files(lockdown, request, emit_row):
-    from pymobiledevice3.exceptions import PyMobileDevice3Exception
-    from pymobiledevice3.services.afc import AfcService
-    from pymobiledevice3.services.house_arrest import DOCUMENTS_ROOT, HouseArrestService
-    from pymobiledevice3.services.installation_proxy import InstallationProxyService
+async def list_files(request, emit_row):
+    udid = request['udid']
     bundle = request.get('bundleId')
-    root = '/'
     if bundle:
-        async with InstallationProxyService(lockdown) as proxy:
-            app = (await installed_apps(proxy, bundle)).get(bundle, {})
-            if not shares_documents(app):
+        async with paired_service(udid, 'com.apple.mobile.installation_proxy') as connection:
+            apps = await installed_apps(InstallationProxy(connection), bundle)
+            if not shares_documents(apps.get(bundle, {})):
                 raise ValueError('file-access')
-        root = DOCUMENTS_ROOT
+    service_name = 'com.apple.mobile.house_arrest' if bundle else 'com.apple.afc'
+    async with paired_service(udid, service_name) as stream:
+        if bundle:
+            result = await stream.request({'Command': 'VendDocuments', 'Identifier': bundle})
+            if result.get('Status') != 'Complete' or 'Error' in result:
+                raise ValueError('file-access')
         try:
-            service = await HouseArrestService.create(lockdown, bundle, documents_only=True)
-        except PyMobileDevice3Exception as error:
-            if type(error) is not PyMobileDevice3Exception:
-                raise
+            async for row in directory_rows(AfcFiles(stream), '/Documents' if bundle else '/', request['path']):
+                emit_row(row)
+        except FileNotFoundError as error:
             raise ValueError('file-access') from error
-    else:
-        service = AfcService(lockdown)
-    async with service:
-        async for row in directory_rows(service, root, request['path']):
-            emit_row(row)
 
 
 async def operate(request, emit_row, on_log_ready=None):
+    op = request['op']
+    if op == 'cleanupStaging':
+        return await cleanup_staging(request['udid'], staging_directory(request['udid']))
+    if op == 'files':
+        return await list_files(request, emit_row)
+    if op in ('apps', 'uninstall', 'install'):
+        async with paired_service(request['udid'], 'com.apple.mobile.installation_proxy') as service:
+            proxy = InstallationProxy(service)
+            if op == 'install':
+                return await install_ipa(request['udid'], proxy, Path(request['path']), staging_directory(request['udid']))
+            bundle = request.get('bundleId')
+            apps = await installed_apps(proxy, bundle)
+            if op == 'apps':
+                for bid, app in apps.items():
+                    if BUNDLE.fullmatch(bid):
+                        emit_row(app_row(bid, app))
+            elif apps.get(bundle, {}).get('ApplicationType') == 'User':
+                await proxy.uninstall(bundle)
+            else:
+                raise ValueError('app-unavailable')
+        return
     from pymobiledevice3.lockdown import create_using_usbmux
     from pymobiledevice3.services.installation_proxy import InstallationProxyService
-    op = request['op']
     async with await create_using_usbmux(serial=request['udid'], connection_type='USB', autopair=False) as lockdown:
-        if op == 'cleanupStaging':
-            await cleanup_staging(lockdown, staging_directory(request['udid']))
-        elif op in ('webPages', 'webDom'):
+        if op in ('webPages', 'webDom'):
             from web_inspection import inspect_web
             await inspect_web(lockdown, request, emit_row)
-        elif op == 'files':
-            await list_files(lockdown, request, emit_row)
         elif op in ('logs', 'processes'):
             rows = log_rows(lockdown, on_log_ready) if op == 'logs' else process_rows(lockdown)
             async for row in rows:
@@ -387,28 +401,27 @@ async def operate(request, emit_row, on_log_ready=None):
         else:
             bundle = request.get('bundleId')
             async with InstallationProxyService(lockdown) as proxy:
-                if op == 'install':
-                    await install_ipa(lockdown, proxy, Path(request['path']), staging_directory(request['udid']))
-                    return
                 apps = await installed_apps(proxy, bundle)
-                if op == 'apps':
-                    for bid, app in apps.items():
-                        if BUNDLE.fullmatch(bid):
-                            emit_row(app_row(bid, app))
-                    return
                 app = apps.get(bundle)
-                if not app or (op in ('terminate', 'uninstall') and app.get('ApplicationType') != 'User'):
+                if not app or (op == 'terminate' and app.get('ApplicationType') != 'User'):
                     raise ValueError('app-unavailable')
-                if op == 'uninstall':
-                    await proxy.uninstall(bundle)
-                    return
             await control_app(lockdown, request)
 
 
 def error_code(error, op):
-    from pymobiledevice3 import exceptions as e
     if isinstance(error, ValueError) and str(error) in ERRORS:
         return str(error)
+    if isinstance(error, DeviceServiceError):
+        return str(error)
+    if op in ('apps', 'uninstall', 'files', 'install', 'cleanupStaging'):
+        if isinstance(error, TimeoutError):
+            return 'timeout'
+        if isinstance(error, (ConnectionError, EOFError, FileNotFoundError)):
+            return 'disconnected'
+        if op in ('install', 'uninstall') and isinstance(error, OSError):
+            return op + '-failed'
+        return 'device-error'
+    from pymobiledevice3 import exceptions as e
     if isinstance(error, (e.PasswordRequiredError, e.DeviceHasPasscodeSetError)):
         return 'device-locked'
     if isinstance(error, (e.NotTrustedError, e.NotPairedError, e.PairingError)):
@@ -421,10 +434,6 @@ def error_code(error, op):
     if op in ('launch', 'terminate') and isinstance(error, (e.InvalidServiceError, e.DeveloperModeError,
                                                               e.DeveloperModeIsNotEnabledError, e.NotMountedError)):
         return 'developer-services'
-    if isinstance(error, (e.AppInstallError, OSError)) and op in ('install', 'uninstall'):
-        return op + '-failed'
-    if op == 'files' and isinstance(error, (e.AfcException, e.AppNotInstalledError)):
-        return 'file-access'
     if op == 'launch':
         return 'launch-failed'
     return 'device-error'

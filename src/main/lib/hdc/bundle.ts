@@ -5,56 +5,19 @@ import {
 import { Client } from 'hdckit'
 import { handleEvent } from 'share/main/lib/util'
 import { shell } from './base'
+import { getBundles, isSystemBundle } from './bundleList'
 import trim from 'licia/trim'
 import { getOnlineBundleInfo } from './onlineBundleInfo'
 import log from 'share/common/log'
 import map from 'licia/map'
 import startWith from 'licia/startWith'
-import filter from 'licia/filter'
-import contain from 'licia/contain'
 import { sendAll } from 'share/main/lib/window'
 
 const logger = log('hdcBundle')
 
 let client: Client
 
-export const getBundles = async (connectKey: string, system = true, context?: DeviceOperationContext) => {
-  const result = await shell(connectKey, 'bm dump -a', context)
-  const bundles = map(trim(result).split('\n').slice(1), (line) => trim(line))
-
-  return system ? bundles : filter(bundles, (bundle) => !isSystemBundle(bundle))
-}
-
-function isSystemBundle(bundle: string) {
-  const sysBundlePrefixs = [
-    'com.huawei.hmos',
-    'com.huawei.hms',
-    'com.huawei.msdp',
-    'com.ohos',
-  ]
-  for (let i = 0, len = sysBundlePrefixs.length; i < len; i++) {
-    if (startWith(bundle, sysBundlePrefixs[i])) {
-      return true
-    }
-  }
-
-  if (
-    contain(
-      [
-        'ohos.global.systemres',
-        'com.huawei.associateassistant',
-        'com.huawei.batterycare',
-        'com.huawei.shell_assistant',
-        'com.usb.right',
-      ],
-      bundle
-    )
-  ) {
-    return true
-  }
-
-  return false
-}
+export { getBundles }
 
 export const getBundleInfos = async (connectKey: string, bundleNames: string[], context?: DeviceOperationContext) => {
   const result: IBundleInfo[] = []
