@@ -126,6 +126,7 @@ async function fixture(t, { greet = true, greeting = hello(), onCommand, connect
     })
     const { default: Client } = load(path.join(dir, 'hdc/Client.js'), { './Connection': Connection })
     const base = load(path.resolve(__dirname, '../src/main/lib/hdc/base.ts'), {
+      './processList': load(path.resolve(__dirname, '../src/main/lib/hdc/processList.ts'), {}, true),
       'share/common/log': () => ({ debug() {} }),
       'share/main/lib/util': { handleEvent() {} },
     }, true)
