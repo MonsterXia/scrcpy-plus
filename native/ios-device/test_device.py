@@ -53,13 +53,9 @@ class DeveloperImageTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(needs_tunnel=needs_tunnel), ExitStack() as stack:
                 lockdown = AsyncMock()
                 stack.enter_context(patch('pymobiledevice3.lockdown.create_using_usbmux', return_value=lockdown))
-                proxy = stack.enter_context(patch('pymobiledevice3.services.installation_proxy.InstallationProxyService'))
-                proxy.return_value.__aenter__.return_value.lookup.return_value = {bid: {}}
-                profiles = stack.enter_context(patch('pymobiledevice3.services.misagent.MisagentService'))
-                profiles.return_value.__aenter__.return_value.copy_all.return_value = []
-                mounter = stack.enter_context(patch('pymobiledevice3.services.mobile_image_mounter.MobileImageMounterService'))
-                mounter.return_value.__aenter__.return_value.query_developer_mode_status.return_value = True
-                stack.enter_context(patch('device.wda_status', return_value={'availability':'absent','busy':False,'ready':False}))
+                stack.enter_context(patch('device.inspect', return_value={
+                    'availability': 'absent', 'busy': False, 'ready': False,
+                    'installed': True, 'developerMode': True}))
                 mount = stack.enter_context(patch('device.ensure_developer_image'))
                 if needs_tunnel:
                     mount.side_effect = RSDRequiredError(serial, '27.2.1')
@@ -88,7 +84,7 @@ class StatusProbeTests(unittest.IsolatedAsyncioTestCase):
     async def test_usb_host_failure_cannot_authorize_replacing_the_runner(self):
         from device import wda_status
         from unittest.mock import AsyncMock, patch
-        connection = 'pymobiledevice3.service_connection.ServiceConnection.create_using_usbmux'
+        connection = 'usb_services.usb_id'
         for failure in [TimeoutError(), ConnectionResetError()]:
             with self.subTest(failure=failure), patch(connection, new=AsyncMock(side_effect=failure)):
                 status = await wda_status('01234567')
@@ -98,16 +94,16 @@ class StatusProbeTests(unittest.IsolatedAsyncioTestCase):
     async def test_only_a_stalled_connected_port_with_no_response_is_recoverable(self):
         from device import wda_status
         from unittest.mock import AsyncMock, patch
-        connection = 'pymobiledevice3.service_connection.ServiceConnection.create_using_usbmux'
+        from unittest.mock import MagicMock
         for reads, recoverable in [([TimeoutError()], True), ([b''], True),
                                    ([b'HTTP/1.1 401 Unauthorized\r\n', TimeoutError()], False),
                                    ([b'HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n'], False)]:
-            with self.subTest(reads=reads):
-                stream = AsyncMock()
-                stream.__aenter__.return_value = stream
-                stream.recv_any.side_effect = reads
-                with patch(connection, new=AsyncMock(return_value=stream)):
-                    status = await wda_status('01234567')
+            with self.subTest(reads=reads), patch('usb_services.usb_id', return_value=1), patch('usb_services.device_port') as port:
+                reader, writer = AsyncMock(), MagicMock()
+                writer.drain = AsyncMock()
+                reader.read.side_effect = reads
+                port.return_value.__aenter__.return_value = reader, writer
+                status = await wda_status('01234567')
                 self.assertEqual(status['availability'], 'unknown')
                 self.assertEqual(status['unresponsive'], recoverable)
 

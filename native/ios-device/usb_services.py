@@ -1,0 +1,274 @@
+# SPDX-License-Identifier: MIT
+"""Trusted USB sessions and read-only device services for Scrcpy Plus."""
+import asyncio
+import os
+import plistlib
+import socket
+import ssl
+import struct
+import sys
+import tempfile
+from contextlib import asynccontextmanager
+
+MUX = struct.Struct('<4I')
+LENGTH = struct.Struct('>I')
+MAX_MUX = 1 << 20
+MAX_SERVICE = 16 << 20
+
+
+class UsbPortRefused(ConnectionError):
+    """usbmuxd reached the device and the requested port has no listener."""
+
+
+class DeviceServiceError(Exception):
+    """Error code for the desktop helper protocol, without device-supplied details."""
+
+
+def dictionary(raw):
+    value = plistlib.loads(raw)
+    if not isinstance(value, dict):
+        raise ValueError('invalid plist reply')
+    return value
+
+
+@asynccontextmanager
+async def mux_socket():
+    if sys.platform == 'win32':
+        reader, writer = await asyncio.open_connection('127.0.0.1', 27015)
+    else:
+        reader, writer = await asyncio.open_unix_connection('/var/run/usbmuxd')
+    try:
+        yield reader, writer
+    finally:
+        writer.close()
+
+
+async def mux_exchange(stream, request):
+    reader, writer = stream
+    packet = plistlib.dumps({'ProgName': 'scrcpy-plus', 'ClientVersionString': 'scrcpy-plus',
+                             'kLibUSBMuxVersion': 3, **request})
+    writer.write(MUX.pack(MUX.size + len(packet), 1, 8, 1) + packet)
+    await writer.drain()
+    size, version, kind, tag = MUX.unpack(await reader.readexactly(MUX.size))
+    if (version, kind, tag) != (1, 8, 1) or not MUX.size < size <= MAX_MUX:
+        raise ValueError('invalid usbmux response')
+    return dictionary(await reader.readexactly(size - MUX.size))
+
+
+async def usb_id(udid):
+    async with mux_socket() as stream:
+        result = await mux_exchange(stream, {'MessageType': 'ListDevices'})
+    for entry in result['DeviceList']:
+        props = entry['Properties']
+        device_id = entry.get('DeviceID')
+        if (props.get('ConnectionType') == 'USB' and props.get('SerialNumber') == udid
+                and type(device_id) is int and device_id > 0):
+            return device_id
+    raise DeviceServiceError('disconnected')
+
+
+@asynccontextmanager
+async def device_port(device_id, port):
+    async with mux_socket() as stream:
+        result = await mux_exchange(stream, {'MessageType': 'Connect', 'DeviceID': device_id,
+                                            'PortNumber': socket.htons(port)})
+        if result.get('MessageType') != 'Result' or type(result.get('Number')) is not int:
+            raise ValueError('invalid usbmux connection result')
+        if result['Number'] == 3:
+            raise UsbPortRefused()
+        if result['Number'] != 0:
+            raise DeviceServiceError('disconnected')
+        yield stream
+
+
+class PlistService:
+    def __init__(self, stream):
+        self.reader, self.writer = stream
+
+    async def send(self, request):
+        packet = plistlib.dumps(request)
+        self.writer.write(LENGTH.pack(len(packet)) + packet)
+        await self.writer.drain()
+
+    async def receive(self):
+        size, = LENGTH.unpack(await self.reader.readexactly(LENGTH.size))
+        if not 0 < size <= MAX_SERVICE:
+            raise ValueError('invalid service frame')
+        return dictionary(await self.reader.readexactly(size))
+
+    async def request(self, request):
+        await self.send(request)
+        return await self.receive()
+
+
+def lockdown_reply(reply):
+    error = reply.get('Error')
+    if error in ('PasswordProtected', 'DeviceLocked', 'DeviceHasPasscodeSet'):
+        raise DeviceServiceError('device-locked')
+    if error in ('InvalidHostID', 'InvalidPairRecord', 'PairingDialogResponsePending', 'UserDeniedPairing'):
+        raise DeviceServiceError('trust-computer')
+    if error:
+        raise DeviceServiceError('device-error')
+    return reply
+
+
+class PairedTLS:
+    def __init__(self, record):
+        # The device presents the certificate saved at pairing. Its subject
+        # need not be a DNS name and older Apple pair records use SHA-1.
+        self.peer = ssl.PEM_cert_to_DER_cert(record['DeviceCertificate'].rstrip(b'\x00').decode('ascii').strip())
+        self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        self.context.check_hostname = False
+        self.context.verify_mode = ssl.CERT_NONE
+        self.context.set_ciphers('DEFAULT:@SECLEVEL=0')
+        # Python ssl requires load_cert_chain to receive a path. Wrap the key
+        # in a process-only password before creating the file so a terminated
+        # helper cannot leave a usable pairing key behind.
+        from cryptography.hazmat.primitives import serialization
+        password = os.urandom(32).hex().encode('ascii')
+        private_key = serialization.load_pem_private_key(record['HostPrivateKey'], password=None)
+        encrypted = private_key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                              serialization.BestAvailableEncryption(password))
+        fd, pem = tempfile.mkstemp()
+        try:
+            with os.fdopen(fd, 'wb') as handle:
+                handle.write(record['HostCertificate'].rstrip(b'\x00') + b'\n' + encrypted)
+            self.context.load_cert_chain(pem, password=password)
+        finally:
+            os.unlink(pem)
+
+    async def upgrade(self, writer):
+        await writer.start_tls(self.context, ssl_handshake_timeout=5)
+        if writer.get_extra_info('ssl_object').getpeercert(binary_form=True) != self.peer:
+            raise DeviceServiceError('trust-computer')
+
+
+class LockdownSession:
+    def __init__(self, device_id, lockdown, record):
+        self.device_id = device_id
+        self.lockdown = lockdown
+        self.record = record
+        self.tls = None
+
+    async def enable_tls(self, writer):
+        if self.tls is None:
+            self.tls = PairedTLS(self.record)
+        await self.tls.upgrade(writer)
+
+    @asynccontextmanager
+    async def service(self, name):
+        endpoint = lockdown_reply(await self.lockdown.request({
+            'Label': 'scrcpy-plus', 'Request': 'StartService', 'Service': name}))
+        port = endpoint.get('Port')
+        if type(port) is not int or not 0 < port <= 65535:
+            raise DeviceServiceError('device-error')
+        async with device_port(self.device_id, port) as stream:
+            if endpoint.get('EnableServiceSSL'):
+                await self.enable_tls(stream[1])
+            yield PlistService(stream)
+
+
+@asynccontextmanager
+async def paired_device(udid):
+    device_id = await usb_id(udid)
+    async with mux_socket() as stream:
+        result = await mux_exchange(stream, {'MessageType': 'ReadPairRecord', 'PairRecordID': udid})
+    if 'PairRecordData' not in result:
+        if result.get('Number') == 2:  # ENOENT, this host has no pair record.
+            raise DeviceServiceError('trust-computer')
+        raise DeviceServiceError('device-error')
+    record = dictionary(result['PairRecordData'])
+    if not record.get('SystemBUID'):
+        async with mux_socket() as stream:
+            record['SystemBUID'] = (await mux_exchange(stream, {'MessageType': 'ReadBUID'}))['BUID']
+    async with device_port(device_id, 62078) as stream:
+        lockdown = PlistService(stream)
+        session = lockdown_reply(await lockdown.request({'Label': 'scrcpy-plus', 'Request': 'StartSession',
+            'HostID': record['HostID'], 'SystemBUID': record['SystemBUID']}))
+        if not session.get('SessionID'):
+            raise DeviceServiceError('trust-computer')
+        device = LockdownSession(device_id, lockdown, record)
+        if session.get('EnableSessionSSL') is not True:
+            raise DeviceServiceError('trust-computer')
+        await device.enable_tls(lockdown.writer)
+        yield device
+
+
+@asynccontextmanager
+async def paired_service(udid, name):
+    async with paired_device(udid) as device, device.service(name) as service:
+        yield service
+
+
+class InstallationProxy:
+    def __init__(self, service):
+        self.service = service
+
+    async def lookup(self, options):
+        reply = await self.service.request({'Command': 'Lookup', 'ClientOptions': options})
+        if 'Error' in reply:
+            raise DeviceServiceError('app-unavailable')
+        return reply.get('LookupResult')
+
+
+async def installed_profile_data(session):
+    # The CMS payload contains the provisioning plist described in Apple's
+    # TN3125. iOS supplies profiles installed on this paired device.
+    from asn1crypto import cms
+    async with session.service('com.apple.misagent') as service:
+        reply = await service.request({'MessageType': 'CopyAll', 'ProfileType': 'Provisioning'})
+    profiles = reply.get('Payload')
+    if type(reply.get('Status')) is not int or reply['Status'] != 0 or not isinstance(profiles, list):
+        raise DeviceServiceError('device-error')
+    for raw in profiles:
+        envelope = cms.ContentInfo.load(raw, strict=True)
+        if envelope['content_type'].native != 'signed_data':
+            raise DeviceServiceError('device-error')
+        content = envelope['content']['encap_content_info']
+        if content['content_type'].native != 'data':
+            raise DeviceServiceError('device-error')
+        yield dictionary(content['content'].native)
+
+
+class AfcFiles:
+    """AFC directory operations on an already selected service socket."""
+    header = struct.Struct('<8sQQQQ')
+
+    def __init__(self, service):
+        self.service = service
+        self.sequence = 0
+
+    async def strings(self, operation, path):
+        arguments = path.encode('utf-8') + b'\0'
+        sequence = self.sequence
+        self.sequence += 1
+        first = self.header.size + len(arguments)
+        packet = self.header.pack(b'CFA6LPAA', first, first, sequence, operation)
+        self.service.writer.write(packet + arguments)
+        await self.service.writer.drain()
+        raw = await self.service.reader.readexactly(self.header.size)
+        magic, total, first, tag, opcode = self.header.unpack(raw)
+        if (magic != b'CFA6LPAA' or tag != sequence
+                or not self.header.size <= first <= total <= MAX_SERVICE):
+            raise DeviceServiceError('file-access')
+        data = await self.service.reader.readexactly(total - self.header.size)
+        if opcode == 1 and data == struct.pack('<Q', 8):
+            raise FileNotFoundError()
+        if opcode != 2:
+            raise DeviceServiceError('file-access')
+        return data.rstrip(b'\0').decode('utf-8').split('\0') if data else []
+
+    async def listdir(self, path):
+        return [name for name in await self.strings(3, path) if name not in ('.', '..')]
+
+    async def stat(self, path):
+        fields = await self.strings(10, path)
+        if len(fields) % 2:
+            raise DeviceServiceError('file-access')
+        info = dict(zip(fields[::2], fields[1::2]))
+        if info.get('st_ifmt') == 'S_IFREG':
+            try:
+                info['st_size'] = int(info['st_size'])
+            except (KeyError, ValueError) as error:
+                raise DeviceServiceError('file-access') from error
+        return info
