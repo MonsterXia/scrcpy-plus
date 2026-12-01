@@ -27,3 +27,14 @@ npm run build:renderer
 ```
 
 回退工具栏 PR 并重建 vendor、renderer 即恢复原工具栏。此变更没有设备或用户数据迁移。此批本机实窗使用 Windows；macOS 原生实窗、物理设备按键、正式安装包与升级仍待对应批次验收。
+
+## 模态组件
+
+`luna-modal` 1.3.3 的 Luna 提交为 `cca7fef8d5e85f78f2bb8b1afc13b21630b662d5`，原基线同上，独立实现为 `6ded92a14fc7bffe869093075a09ee6401bf18a9`。基线后本包没有本地补丁。生产顺序是 renderer 的 `main.tsx` 等待 `initLanguage()`，在读取语言前订阅 `updateLanguage`，`applyLanguage` 更新 `LunaModal.i18n.locale`、HTML lang 和业务词典，最后加载对应页面。模块图在 app 块中确实包含 modal 命令式入口；React modal 在独立包和测试使用。现用业务确认框走应用公共 Dialog。
+
+- 标题按文本处理。内容和页脚的字符串按 HTML 渲染，传入节点则保持其身份，React 子节点直接进入内容区。确认和取消分别返回 true、false，alert 完成值为 undefined，prompt 接受 Enter 并返回原字符串或在取消时返回 null。React 关闭按钮通知当前回调，由调用方控制可见性。额外覆盖同一宿主上的并发 helper，候选按请求次序完成每个 Promise。
+- CJS、ESM、React、声明和 CSS 来自新源码。锁版 Component、hooks、util、Sass 混入及主题已退出两个 JS 树。关闭图标改用两条 CSS 线段；本包生成 CSS 不含原 icon.css、内嵌字体、资源 URL 或 @font-face。生产 app 块仍包含本地 Licia 的 `$`、`Emitter`、`I18n` 和 `detectOs` 及其依赖；React 包入口依赖 React 和 React DOM。包元数据、原 README、原 manifest 哈希与 liriliri 署名保留。本包 LICENSE 也包含 Scrcpy Plus 新实现的署名。
+- 原始基线与两包候选都通过 Windows Electron 45 中英文与明暗的组合。每组均操作真实确认、取消、Prompt 回车、Prompt 取消、alert、React 内容更新及关闭。探针比较弹窗表面计算色，并检查窄窗口内的边界。Node 分别加载 CJS、原生 ESM 验证标题转义、HTML/纯文本节点、页脚、宽度、外部宿主、事件、卸载及排队。完整命令使用上节实窗脚本，另运行 `node --test test/luna-modal-contract.test.cjs test/i18n.test.cjs test/port-mapping-lifecycle.test.cjs`。
+- 两包候选在原基线运行 21 份定向测试文件，串行通过 204 项。首次高并发运行遇到 Windows 资源不足，沙箱内另有 20 个本机 TCP 夹具连接被拒；降低并发并允许回环后整组通过。组件四个 TS/TSX 入口的严格无输出类型检查、词条检查和生产 renderer 构建均通过。两个包的 CSS SHA-256 分别为 `71b9e1292a42278859ac53a13e8e3a28cc0e3613bd958878d97c0ca27083f4a7` 与 `939243bcc2b6021d12d9d1a7f605c3e293c5db0370ef214cc98e57e1a5c58afa`。
+
+单独回退 modal PR 并重建可恢复原 helper、React 门面和图标字体。macOS 原生窗口、物理设备操作、两平台发行制品解包与升级留待对应验收。
