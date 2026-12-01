@@ -1,0 +1,67 @@
+# hdckit 本地客户端独立重写
+
+2026-12-01，分支 `codex/mit-rewrite-hdckit`。基线 `87e36e54`，首批候选 `9a94ea88252466e9506cac73d3ec32d3a6175568`。本批替换一次性设备枚举和持续增删通知。上游 hdckit 0.12.1 的 gitHead 为 `f9196ba9bff030c7f155cea5bfb7ddf07aa1b40e`，本地首次源码导入点为 `3d0720b`。2026-12-01 的目标覆盖整个 JS 客户端。原始来源、归档和导入文件哈希继续保存在 [vendor/manifest.json](../../vendor/manifest.json)。
+
+## 设备发现候选
+
+| 替换路径（相对 `vendor/packages/hdckit/src/hdc/`） | 调用与契约 |
+| --- | --- |
+| `command/targets.ts`、新增 `targetList.ts`，`util.ts` 转导出 `readTargets` | `Client.listTargets()` 在独立、不带设备键的连接上等待写完 `list targets`，读取一帧 UTF-8，返回 `Promise<string[]>`。含大小写敏感的 `Empty` 子串时整帧为空列表。其余按 LF 分隔，只丢弃空行，保留 CR、空格、重复、顺序和网络端口。其他状态文本作为原样条目交给调用方。写入或读取失败沿 Promise 拒绝。 |
+| `Tracker.ts`、`command/targets.ts` | `Client.trackTargets()` 在新连接等待 `alive` 写完，返回仍支持 Licia Emitter 的 Tracker。立即查询，然后在上一份结果完成 1000 ms 后再查询。同一跟踪连接最多一个快照在途，手动刷新可以并行使用另一个连接。按新列表顺序发 `add(key)`，再按旧列表顺序发 `remove(key)`。成员关系按键判断，事件保留原始重复数。 |
+| 同一 Tracker 的终止路径 | socket 错误传递原 Error，远端 FIN 报 `Connection closed`，轮询读写失败停止并发 `error`。主动 `end()` 半关闭所属连接，忽略在途的迟到结果。回调中结束时，当前已开始派发的快照完成。候选同时清理定时器、移除自己的 socket 监听，重复结束只关闭一次。新 Tracker 的成员列表从空开始。 |
+
+实现依据为包公开入口、桌面调用方、既有回环帧样例，以及在基线生成包上观测的命令、回调顺序和错误。保留 `247b793` 对写入顺序、跟踪故障和切换服务后迟到快照的修复。项目对新实现采用 [Scrcpy Plus MIT 文本](../../LICENSES/MIT.txt)，桌面 notices 生成器同时列出新代码、hdckit 原作者和原提交。`util.ts` 中 PID 和端口解析仍来自上游。独立回退实现提交后运行 `npm run build:main` 即可恢复上批源码及生成入口；本批无持久数据迁移。
+
+## 入口和分发路径
+
+- 桌面 renderer 通过 preload 的 `getTargets` / `getDevices` 调 IPC。主进程 `src/main/lib/hdc.ts` 确定本地端点、调用 `listTargets`、用独立的有截止时间的 shell 读取每台设备参数。跟踪器负责增删通知。换端口时关闭旧跟踪器，未完成的旧跟踪器创建结果也会被关闭。跨平台发现会合并在途查询，并为鸿蒙发现设置 6500 ms 等待上限。[主进程](../../src/main/lib/hdc.ts) · [跨平台发现](../../src/main/lib/devices/index.ts)
+- 独立 CLI 与 MCP 把 `devices.list` 发给桌面自动化服务。`src/main/automation/service.ts` 分派到 runtime 注入的同一个 `getDevices`。有限时长的 shell、日志、文件及端口操作另按请求绑定设备上下文，部分直接调用原生 HDC。桌面交互 shell、日志订阅和投屏各自持有长连接。[自动化接线](../../src/main/automation/runtime.ts) · [端口适配](../../src/main/lib/hdc/port.ts)
+- 根依赖通过 `file:vendor/packages/hdckit` 解析。vendor 构建从 `src/` 递归编译 CommonJS 与声明，`dist/index.js` 为包主入口。包没有 exports 限制，子路径跟随源码结构。桌面 Vite 将客户端 JS 打入 `dist/main/index.js`。根入口只导出 default Hdc、具名 Hdc、Client、UiDriver；`Target` 由 `Client.getTarget` 返回。本批修正参数读取适配器的类型引用，并由声明消费样例覆盖根与深路径。[包编译](../../script/lib/vendor-build.mjs) · [类型样例](../../test/fixtures/hdckit-discovery-types.ts)
+- 主机原生 `hdc[.exe]`、其 USB 库和设备端 Hypium/HOScrcpy 各有来源。hdckit 包内的默认 agent 为 `uitestkit_sdk/uitest_agent_v1.1.0.so`，实测 SHA-256 `ab6ce651dea56af00cff98907856a6a640ab0f63f0c911ed1c67be957fa91c5b`。应用构造 CaptureUiDriver 时显式传入 `resources/uitestkit_sdk` 中下载的 agent。桌面构建分别从 `resources/hdc`、`resources/uitestkit_sdk` 和 `resources/native-video` 收集发行资源，须对实际副本及平台分别验收。[资源获取](../../script/resources.mjs) · [发行收集](../../script/build.mjs) · [现有原生清单](dev5-native.md)
+
+## 剩余批次
+
+下表路径相对包的 `src/`；同名 `dist/**/*.js` 和 `.d.ts` 随每批重建。保留 [原包 metadata](../../vendor/packages/hdckit/upstream-package.json)、[上游 MIT 署名](../../vendor/packages/hdckit/LICENSE) 及历史 manifest。可运行源码、声明、原生材料分别跟踪。
+
+| 状态与下一批 | 源码、调用和验收契约 |
+| --- | --- |
+| 首批候选，设备发现 | `hdc/Tracker`、`hdc/command/targets`、`hdc/targetList` 以及 `hdc/util.readTargets`。根 Client 调用关系保留；兼容 `dist/hdc/{Tracker,util,command/targets}`。真机拔插与桌面切换 HDC 服务仍待实测。 |
+| 优先下一批，握手与连接 | `hdc/{ChannelHandShake,Connection,Command}`。主机通道 4 字节大端长度，问候以 OHOS HDC 开头，已有 16/44 字节样例，响应 12 字节 banner 加 32 字节设备键。保留 `connect/end/write/send/readBytes/readValue/readAll` 及公开 `socket/options`，覆盖分帧、并帧、0 长、EOF、reset 和半关闭。`readAll` 收集到 EOF；旧路径遇到中途 EOF 可能保留已读帧，有限 shell 有独立错误契约。ECONNREFUSED 时本连接仅尝试一次启动配置的 bin，再连原端点。用 finite-shell、shell-timeout 及发现套件复核。 |
+| 客户端门面、端点与服务生命周期 | `index`、`Hdc`、`types`、`hdc/Client`、`hdc/util.getLastPid`。`Hdc.createClient({host,port,bin})` 默认回环/8710/hdc，兼容环境端口。`new Client()` 的旧默认端口为 5037。保留 `ClientOptions`、`Parameters` 深路径、只读 options、同步验证非空键的 `getTarget`、每次新建的 `connection`、全局端口清单及 `kill` 的 PID 文件语义。桌面仅按退出设置和当前端口决定是否停服。以隔离进程验证服务启动/失败，另测 DevEco 既有服务与端点切换。 |
+| 目标与 shell | `hdc/Target` 的 `client/connectKey/transport/shell/getParameters`、`hdc/command/{ShellCommand,GetParametersCommand}`。首次就绪探测发送 `shell echo ready\n`，同一 Target 合并在途探测，遇 E000004 轮询，就绪后命令各建目标连接。交互终端直接消费 socket，普通 shell 返回连接，库的参数接口解析 `key = value`。应用的 `finiteShell.ts` 实现独立的端点、限时和取消，`parameters.ts` 会拒绝设备错误文本。并发测两台设备、断连恢复及无应答期限。 |
+| 端口命令 | `hdc/command/{forward,reverse}`、`hdc/util.readPorts` 和 Client/Target 转发方法。两种列表读 `fport ls`，按方向解释端点，再按键过滤，形状为 `{target,local,remote}`。建立为 `forward(local,remote)/reverse(remote,local)`；两种移除均发 `fport rm`。创建检查含 `OK`，移除检查含 `success`，失败传回应答。保留 `IForward` 深路径。桌面应用层先前的 MIT 端口适配仍依赖此层，自动化适配另走 host。 |
+| 文件与安装 | `hdc/ExecCommand`、`hdc/command/{file,install}`、Target 的 `sendFile/recvFile/install/uninstall`。execa 传 argv，使用所选 bin、`-s host:port` 和 `-t key`；文件本地路径绝对化，输出须含 `finish`。安装含 `-r` 并校验成功文本，大写 HAP 先暂存小写副本，两种结局均清理。覆盖 `ef00a63` 的覆盖安装和 `247b793` 的端点选择，另测拒绝和并发暂存。 |
+| 连续 HiLog | `hdc/Hilog`、`hdc/command/HilogCommand` 和 `Target.openHilog({clear})`。可先清日志，命令返回 reader；流按记录起始切分，跨帧缓存尾记录，发 `entry`（date、pid、tid、level、type、domain、tag、message），`end` 关闭连接。桌面另做 PID 补全、暂停与退订，CLI 有限日志使用独立进程。覆盖 EOF、取消在途读取及监听释放。 |
+| UITest 主机控制与设备代理 | `hdc/UiDriver`、`Target.createUiDriver(sdkPath?,sdkVersion?)`。保留 `start/stop/startCaptureScreen/stopCaptureScreen/captureLayout/getDisplaySize/touchDown/touchMove/touchUp/inputText`、`message` 事件以及 CaptureUiDriver 的受保护扩展点。先拆 RPC 请求 ID、分帧、并发、关闭与截止（连接 3 s，请求默认 10 s，停止捕获回复 3 s），再拆 SDK 协议族判断、已有 daemon 保护与转发所有权。保留 `f86fb09`、`bb08b3f`、`7349df1`、`6e67148`、`0417d5d` 的捕获/重连/SDK 修复，不重放结果未知的输入。沿用 uitest-stream/connection、native-video、capture-sessions 回归，最后真机验 JPEG/H.264、输入与拔插。 |
+
+## Licia 对接契约
+
+候选的键解析与集合比较用 JS 内置操作。Tracker 的事件基类仍是 `licia/Emitter`。对 hdckit 源码的直接深路径导入共 18 种，集成时保留这些 CommonJS 模块的默认导入和生成声明。
+
+| 深路径模块（在 `licia/` 下） | hdckit 需要的行为 |
+| --- | --- |
+| `Emitter` | 可继承；按注册顺序同步派发参数，监听有独立实例状态，支持 `on/off/once/emit/removeAllListeners`。无监听的 error 可发送；捕获与日志按同一函数引用退订。 |
+| `singleton`、`waitUntil`、`sleep` | 同一包装器共享在途 Promise，成功或拒绝后清除。条件可异步，按间隔等 truthy，传播拒绝；就绪探测传 10000/1000 ms。对单次卡住的条件，旧 waitUntil 本身没有独立看门狗。sleep 以毫秒返回 Promise。 |
+| `contain`、`startWith`、`trim`、`isStrBlank` | 字符串包含和前缀大小写敏感，trim 处理设备文本两端，空串和 ASCII 空白键被拒。端口与命令结果仍使用 contain。 |
+| `each`、`map`、`filter`、`idxOf` | 对日志条目和端口行保序遍历与变换；filter 保留匹配设备的项目；idxOf 对未知日志类型返回 -1。 |
+| `isNaN`、`toNum`、`toStr`、`cmpVersion` | 识别解析环境端口得到的 NaN；读 PID、端口与含小数的 epoch 秒时转换为数，传递服务端口环境变量时转字符串；版本比较按数值段，同族补丁可向前兼容。 |
+| `fs`、`getPort` | 提供可 await 的 `exists/readFile(path,'utf8')` 供临时目录 PID 文件使用；无参数 getPort 返回临时监听关闭后的可用端口号，调用方另行建立 HDC 转发。 |
+
+## 2026-12-01 验证记录
+
+Windows x64，Node 22.21.1、npm 10.9.4。以独立检出的锁文件离线安装依赖并重建，`require.resolve('hdckit')` 指向本检出的 vendor dist。
+
+| 检查 | 结果及复验入口 |
+| --- | --- |
+| 基线、候选对照 | 从 `git archive 87e36e54:vendor/packages/hdckit` 导出原包，用仓库的 `buildPackage` 在隔离目录编译为该目录的 `node_modules/hdckit`。将同一测试及其 `helpers/overview-fixture.cjs` 放在相邻 test 目录。两版各跑 `node --test test/hdckit-discovery.test.cjs`，8/8。包含虚拟时钟、故障注入和真实 Windows 回环 TCP 并发枚举、跟踪及 FIN。 |
+| 候选定向 | 下列命令 99/99，通过桌面 IPC、网络设备键、恢复、单设备超时、CLI 本地服务、自动化控制器和 vendor 入口。 |
+| 包与类型 | `npm run build:main` 成功（含 prebuild:vendor）。候选 22 个 TS 模块生成 22 个 JS 和 22 个声明，旧版 21 对。对下列消费样例运行严格 TypeScript 检查，退出 0。 |
+| 实际桌面输入 | 用相同的 `vite.main.ts` 调用 Vite build，设 `build.write=false`，读取 Rollup entry chunk 的 `modules`，筛选 `/vendor/packages/hdckit/dist/` 下无查询串、`renderedLength > 0` 的模块。得到 21 个 JS 输入，含 `Tracker.js`、`command/targets.js`、`targetList.js`、混合来源的 `util.js`；`types.js` 只承载类型。entry 的 code 与磁盘主进程文件逐字节相同，SHA-256 `5b0feccc4a38f987d116cc8bd3dbd470d9bd3deadff184dd241e73a20f6e2c17`。 |
+| 独立 CLI/MCP、署名 | `npm run build:cli -- --metafile-dir dist/cli-audit` 成功；`index.cjs.json` 的 10 个输入与 `mcp.cjs.json` 的 116 个输入各有 0 个 hdckit。调用 `vendorNotices(process.cwd())` 核对本批范围、Scrcpy Plus MIT、hdckit 0.12.1、原 gitHead 和 liriliri 版权均存在。 |
+
+```sh
+node --test --test-concurrency=2 test/hdckit-discovery.test.cjs test/network-targets.test.cjs test/target-refresh.test.cjs test/target-deadline.test.cjs test/target-parameters.test.cjs test/targets.test.cjs test/vendor.test.cjs test/automation-controller.test.cjs test/automation-cli.test.cjs
+node node_modules/typescript/bin/tsc --ignoreConfig --noEmit --strict --skipLibCheck --target es2022 --esModuleInterop --module node16 --types node test/fixtures/hdckit-discovery-types.ts
+```
+
+剩余验收包括已授权鸿蒙真机的设备列表与拔插、桌面实窗和安装版。整库关闭时在同一提交的干净检出重建 vendor、桌面主进程与 CLI 双入口，逐项关联上述源文件、生成声明、深路径和 Rollup/esbuild 输入；解开 Windows x64 安装包、macOS arm64 安装包及 CLI tgz，核对 ASAR、unpacked、原生资源、LICENSE、notices 及双方哈希，再登记发行结论。本批只交付本地候选。
