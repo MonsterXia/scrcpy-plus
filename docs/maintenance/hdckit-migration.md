@@ -98,7 +98,7 @@ node --test --test-concurrency=1 --test-reporter=spec test/hdckit-client.test.cj
 
 shell、探测及参数命令在写入完成后交还连接或开始读取，写失败会结束通道并将错误返回调用方。参数沿用普通对象、重复键覆盖和跨行键语义。桌面参数适配器仍先检查错误文本。后续端口、日志、安装、文件和 UiDriver 的 Target 方法继续保留原来源。Licia 的 waitUntil 已无直接导入；其余 12 个深路径由其他边界使用。
 
-Windows x64 三项基线契约通过，参数解析在初始归档与候选上比较 2744 份输入，结果一致。下列六套共 88/88；包括虚拟时钟、独立设备、并发、写失败、真实回环延迟、超时与桌面恢复。生成包、主进程构建与严格声明消费通过，本次主进程 SHA-256 为 `7f0152b6227ef32cb1db044cee0d2a842750b4207cac11ecdded438efed2f095`。回退本批并重建即可恢复旧实现。交互实窗、真实设备断连与安装版待验。
+Windows x64 三项基线契约通过，参数解析在初始归档与候选上比较 2744 份输入，结果一致。下列六套共 88/88；包括虚拟时钟、独立设备、并发、写失败、真实回环延迟、超时与桌面恢复。生成包、主进程构建与严格声明消费通过。独立审查发现 noCheck 声明推断将 shell 返回值拓宽至 any，已显式声明两级 Promise<Connection> 并逐级检查 IsAny。本次主进程 SHA-256 为 `7f0152b6227ef32cb1db044cee0d2a842750b4207cac11ecdded438efed2f095`。回退本批并重建即可恢复旧实现。交互实窗、真实设备断连与安装版待验。
 
 ```sh
 node --test --test-concurrency=1 --test-reporter=spec test/hdckit-target-shell.test.cjs test/shell-timeout.test.cjs test/finite-shell.test.cjs test/target-parameters.test.cjs test/target-deadline.test.cjs test/target-refresh.test.cjs

@@ -33,6 +33,8 @@ trackers[0].then(tracker => {
 
 declare const channel: Connection, command: Command<string>
 const rawShell: Promise<Connection> = new ShellCommand(channel).execute('echo sample')
+const typedShellCommand: IsAny<Awaited<ReturnType<ShellCommand['execute']>>> = false
+const typedTargetShell: IsAny<Awaited<ReturnType<typeof target.shell>>> = false
 const deviceParams: Promise<Parameters> = new GetParametersCommand(channel).execute()
 const connected: Promise<Connection> = channel.connect('usb')
 const bytes: Promise<Buffer>[] = [channel.readBytes(12), channel.readValue(), channel.readAll()]

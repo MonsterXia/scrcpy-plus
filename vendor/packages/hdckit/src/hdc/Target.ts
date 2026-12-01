@@ -1,4 +1,5 @@
 import type Client from './Client'
+import type Connection from './Connection'
 import GetParametersCommand from './command/GetParametersCommand'
 import ShellCommand from './command/ShellCommand'
 import filter from 'licia/filter'
@@ -37,7 +38,7 @@ export default class Target {
     return new GetParametersCommand(channel).execute()
   }
 
-  async shell(command: string) {
+  async shell(command: string): Promise<Connection> {
     const channel = await this.transport()
     return new ShellCommand(channel).execute(command)
   }

@@ -13,7 +13,7 @@ export async function openShell<T>(command: Command<T>, text: string): Promise<C
 }
 
 export default class ShellCommand extends Command<Connection> {
-  execute(text: string) {
+  execute(text: string): Promise<Connection> {
     return openShell(this, text)
   }
 }
