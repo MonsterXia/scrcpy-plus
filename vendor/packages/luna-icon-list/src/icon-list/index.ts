@@ -109,7 +109,6 @@ export default class IconList extends Widget<IOptions> {
     container.addEventListener('click', this.click)
     container.addEventListener('dblclick', this.doubleClick)
     container.addEventListener('contextmenu', this.contextMenu)
-    container.addEventListener('pointerdown', this.prepareDrag, true)
     const Observer = container.ownerDocument.defaultView?.ResizeObserver
     if (Observer) {
       this.observer = new Observer(() => this.layout())
@@ -299,7 +298,6 @@ export default class IconList extends Widget<IOptions> {
   }
 
   private prepareDrag = (event: PointerEvent) => {
-    if (event.button !== 0) return
     this.swept = false
     this.dragBase = new Set(this.selected)
     this.extendDrag = event.ctrlKey || event.metaKey
@@ -311,6 +309,8 @@ export default class IconList extends Widget<IOptions> {
         this.removeSubComponent(this.selector)
         this.selector.destroy()
         this.selector = undefined
+        this.dragBase.clear()
+        this.swept = false
       }
       return
     }
@@ -318,6 +318,7 @@ export default class IconList extends Widget<IOptions> {
     const selector = new DragSelector(this.container)
     this.selector = selector
     this.addSubComponent(selector)
+    selector.on('start', this.prepareDrag)
     selector.on('select', () => {
       const area = this.container.querySelector<HTMLElement>('.luna-drag-selector-select-area')
       if (!this.swept && Math.max(parseFloat(area?.style.width || '0'), parseFloat(area?.style.height || '0')) < 4) return
@@ -336,7 +337,6 @@ export default class IconList extends Widget<IOptions> {
     this.container.removeEventListener('click', this.click)
     this.container.removeEventListener('dblclick', this.doubleClick)
     this.container.removeEventListener('contextmenu', this.contextMenu)
-    this.container.removeEventListener('pointerdown', this.prepareDrag, true)
     this.observer?.disconnect()
     this.cancelClicks()
     this.grid.remove()

@@ -127,16 +127,21 @@ try {
     await page.mouse.move(b.x+b.width/2,b.y+20,{steps:3})
     await page.mouse.up()
     assert.equal(await selected.count(),2)
-    for (const cancellation of ['pointercancel', 'blur']) {
+    for (const [cancellation, secondPointer] of [
+      ['pointercancel', false], ['blur', false], ['pointercancel', true], ['blur', true],
+    ]) {
       const third = await items.nth(2).boundingBox()
       await page.mouse.move(third.x - 3, third.y + 2)
       await page.mouse.down()
       await page.mouse.move(third.x + 18, third.y + 23)
       assert.equal(await selected.count(),1)
-      await page.evaluate(reason => {
+      await page.evaluate(([reason, secondPointer]) => {
+        if (secondPointer) document.querySelector('#list').dispatchEvent(new PointerEvent('pointerdown', {
+          bubbles:true, pointerId:7, pointerType:'touch', button:0, clientX:45, clientY:45,
+        }))
         if (reason === 'blur') window.dispatchEvent(new Event('blur'))
         else document.dispatchEvent(new PointerEvent('pointercancel', {pointerId:1}))
-      }, cancellation)
+      }, [cancellation, secondPointer])
       assert.deepEqual(await selected.evaluateAll(nodes => nodes.map(n => n.icon.data.name)),
         await items.evaluateAll(nodes => nodes.slice(0, 2).map(n => n.icon.data.name)))
       await page.mouse.up()

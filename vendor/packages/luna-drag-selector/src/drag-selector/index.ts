@@ -38,6 +38,7 @@ export default class DragSelector extends Widget<{ theme?: string }> {
     doc.addEventListener('pointercancel', this.cancelPointer)
     doc.defaultView?.addEventListener('blur', this.cancel)
     doc.addEventListener('scroll', this.paint, true)
+    this.emit('start', event)
     this.paint()
   }
 
