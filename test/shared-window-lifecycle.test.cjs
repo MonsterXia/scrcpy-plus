@@ -245,3 +245,51 @@ test('undefined optional fields use the configured window defaults', t => {
   assert.equal(win.options.frame, false)
   win.destroy()
 })
+
+test('the About menu retains one window across focus, close, veto and reopen', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const factory = fixture()
+  const module = { exports: {} }
+  const file = 'src/share/main/window/about.ts'
+  const compiled = transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' })
+  vm.runInNewContext(compiled.code, {
+    module, exports: module.exports, queueMicrotask,
+    require(id) {
+      if (id.endsWith('/lib/window')) return factory
+      throw Error('Unexpected About dependency ' + id)
+    },
+  })
+  const { showWin } = module.exports
+  showWin()
+  const first = factory.getWin('about')
+  assert.equal(first.options.width, 360)
+  assert.equal(first.options.height, 240)
+  assert.equal(first.options.resizable, false)
+  assert.equal(first.webContents.navigation.query.page, 'about')
+  let minimized = true
+  const calls = []
+  first.isMinimized = () => minimized
+  first.restore = () => { minimized = false; calls.push('restore') }
+  first.focus = () => calls.push('focus')
+  showWin()
+  assert.deepEqual(calls, ['restore', 'focus'])
+  assert.equal(factory.getWin('about'), first)
+  first.emit('close', { defaultPrevented: false })
+  showWin()
+  showWin()
+  first.destroy()
+  const replacement = factory.getWin('about')
+  assert.ok(replacement)
+  assert.notEqual(replacement, first)
+  replacement.isMinimized = () => false
+  replacement.focus = () => {}
+  const event = { defaultPrevented: false }
+  replacement.emit('close', event)
+  showWin()
+  event.defaultPrevented = true
+  replacement.destroy()
+  assert.equal(factory.getWin('about'), undefined)
+  showWin()
+  factory.getWin('about').destroy()
+  assert.equal(factory.getWin('about'), undefined)
+})

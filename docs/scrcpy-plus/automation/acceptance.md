@@ -15,7 +15,7 @@
 | 需求 | 实现入口 | 回归/证据 | 当前限制 |
 | --- | --- | --- | --- |
 | AUTO-01 | common/automation/protocol、CLI index、MCP index | protocol/cli/mcp；35个注册操作 | 新平台工具未扩展 |
-| AUTO-02 | main/automation/server/auth/discovery/lifecycle/profile | server/profile/lifecycle；真实 Electron 服务/退出 | Windows ACL 实机 pending |
+| AUTO-02 | main/automation/server/auth/discovery/lifecycle/profile | 服务、profile、生命周期、Windows 目录及凭据 ACL 回归，真实 Electron 服务与退出 | Windows 安装版服务与控制台验收待执行 |
 | AUTO-03 | sessions/controller/window hooks | sessions/native-window；双调用者/GUI owner 模拟闭环 | 在途清理拒绝新 owner；真机同类超时已修复，17轮清理通过（最终构建4轮） |
 | AUTO-04 | FrameSource/frameBridge/frames/wire | frames/binary/renderer；真实 Canvas、Android/Harmony截图及动作后观察 | 物理180°、锁屏下动作后新帧 pending |
 | AUTO-05 | input/runtime、Android/Harmony adapters | input/adapters/plus-devices；旋转与派发错误 RED→GREEN | Android/Harmony点击/滑动/文字真机通过；专用scroll/完整旋转待补，iOS不支持控制 |
@@ -52,6 +52,6 @@
 - AUTO-FOLLOWUP-002 已修复：已确认安装返回 completed:true 和独立 cleanupConfirmed；清理异常不覆盖设备结果，不触发重装。
 - AUTO-OBS-001 后续：同类超时已复现为 AUTO-BUG-011，并确认同lease恢复。关闭取消native startup/promotion，保留5秒预算；另修复独立审查的ready/abort竞态 AUTO-BUG-012。详见[本轮报告](../../maintenance/agent-automation-device-acceptance-2026-11-16.md)；不能断言所有历史超时均同根因。
 - 真机：Android/Harmony系统设置页点击/滑动/UTF-8文字→新帧及双owner隔离通过；临时forward/reverse规则增删通过。HAP同版本覆盖/启动/停止已补；首次/升级/清空卸载、专用scroll、物理90°/180°与完整断连/恢复待补。iOS按用户要求暂缓。文字注入覆盖手机剪贴板，测试输入已从搜索框清除，原剪贴板未读取或恢复。
-- Windows：实际ACL、空格/Unicode路径、退出和子进程取消。Codex本机配置/app-server已验收，参见[宿主与安卓记录](../../maintenance/agent-automation-android-codex-2026-11-16.md)；当前聊天热加载另记未验证。源码构建双端GUI保留运行，MCP lease=0，日常版按用户授权退出，安装文件未替换。
+- Windows 回归已覆盖实际目录和凭据 ACL、空格与 Unicode 路径，以及通过进程 IPC 触发 CLI 中断后的退出码和 HTTP 请求清理。Windows 安装版和真实控制台 Ctrl+C 验收待执行。Codex 本机配置和 app-server 验收见[宿主与安卓记录](../../maintenance/agent-automation-android-codex-2026-11-16.md)。
 
 定位修复从 [维护记录](../../maintenance/agent-automation.md) 的 AUTO-BUG 编号及 tests 开始。回退以基线 `fb476c6` 或任务前版本在单独 checkout 构建为依据；当前分支及本地记录保留，不执行破坏性 reset。发布前必须重新确认未测矩阵与产品版本，不把开发版能力描述为全平台正式验收。

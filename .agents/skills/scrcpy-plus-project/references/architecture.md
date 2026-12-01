@@ -47,13 +47,15 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 1. `share/main` 先注册 ready 处理并初始化共享语言、主题、IPC 和更新监听；`src/main/index.ts` 的 ready 处理随后覆盖本项目更新源，再初始化共享 terminal、HDC，显示主窗口并初始化菜单。
 2. `src/main/window/main.ts` 创建名为 `main` 的窗口，注册主/设置 store IPC 和投屏窗口入口。
 3. `src/preload/index.ts` 暴露全局 `main`、`preload`、`node`，并声明其 TypeScript 类型。其中 `main` 合并共享模块与本项目接口。
-4. `index.html` 加载 `src/renderer/main.tsx`。该入口按 URL 的 `page` 参数懒加载页面：默认主窗口，`screencast` 是投屏，`terminal`、`process`、`about` 来自共享模块。这里没有 React Router。
+4. `index.html` 加载 `src/renderer/main.tsx`。该入口按 URL 的 `page` 参数懒加载页面：默认主窗口，`screencast` 是投屏，`terminal`、`process`、`about`、`video` 来自共享模块。视频页在首次异步语言初始化前订阅 `setVideoUrl`，由同一个具名窗口播放最近一次 `main.showVideo(url)` 选中的媒体，详见[文件与视频预览](../../../../docs/maintenance/shared-preview-migration.md)。这里没有 React Router。
 
 共享窗口工厂位于 `src/share/main/lib/window.ts`。主窗口和工具窗使用自身 webContents，可合并镜像使用所属 WebContentsView。通过 `pageContents`、`sendTo` 或 `sendAll` 将事件送达实际文档，按 `mirrorOwner` 找回其独立宿主。旧窗口设置按名称保存在 `data/window.json`。
 
 主窗口关闭时，若投屏窗口可见则隐藏主窗口，否则退出应用。投屏窗口在 `close` 中销毁自身，在 `closed` 中释放单例引用并重新显示主窗口；close/closed 都会先失效捕获 owner、解除本地监听，覆盖 WebContents destroyed 晚于 closed 的真实事件顺序。设备停止仍需异步确认，见 [捕获会话所有权](../../../../docs/maintenance/M2-3-capture-ownership.md)。
 
 ## IPC 边界
+
+本地 Electron 进程管理器只从所属工具窗口主文档接受终止和检查操作。确认时可传进程创建时间，主进程按当前 Electron 指标再次核对；外部采样只供显示与汇总。详见[本机进程管理器](../../../../docs/maintenance/shared-process-migration.md)。
 
 应用日志使用 `src/share/main/window/terminal.ts` 捕获标准流，并通过 `getLogs`、`clearLogs` 和 `addLog` 读取历史、清空及追加。日志页面为自己的读取或清空附上请求编号，主进程通过 `terminalLogBoundary` 将顺序标记送回该窗口。快照与标记均到达后，页面合并后续日志。详情见[应用日志终端](../../../../docs/maintenance/shared-log-terminal-migration.md)。
 
@@ -96,7 +98,7 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 | --- | --- | --- |
 | 设备选择、概览、按键、截图 | `workspace/DeviceSwitcher.tsx`、`overview/`、`screenshot/` | `hdc.ts` |
 | 应用安装、启停、卸载、信息 | `application/`，安装公共方法在 `src/renderer/lib/util.ts` | `hdc/bundle.ts` |
-| 进程列表 | `process/Process.tsx` | `hdc/base.ts` 的 `getProcesses` |
+| 进程列表 | `process/Process.tsx` | `hdc/base.ts` 的 `getProcesses` 绑定设备传输，`hdc/processList.ts` 读取并解析进程快照 |
 | 交互 shell | `shell/Shell.tsx`、`shell/Term.tsx` | `hdc/shell.ts` 的 HdcPty/sessionId |
 | 布局树、属性与截图 | `layout/`，XML 工具在 `src/renderer/main/lib/util.ts` | `hdc/uitest.ts` 的 `captureLayout` 与 XML 转换 |
 | 端口转发 | `overview/PortMappingModal.tsx` | `hdc/port.ts`，通用 `forwardTcp` 在 `hdc/base.ts` |
@@ -262,7 +264,7 @@ Android 和 USB iOS 共用的 `native-mirror` 窗口显式启用 Electron 的 `w
 
 USB iOS 以 `ios:<UDID>` 标识。`ios-usbmux.connectIos` 每次用 UDID 查找当前 USB DeviceID，返回暂停且保留尾随数据的 socket。`ios-wda.WdaClient` 用独立 USB socket 发送有界 HTTP 请求，不重试写入；`ios.IosMirror` 管理专用 WDA session、PNG 预览与逻辑点输入；`ios-video.IosVideo` 管理自有 capture ID 和 scrcpy H.264 数据流，不停止全局广播。
 
-USB iOS 设备助手 `native/ios-device/device.py` 默认通过 lockdown 挂载开发者镜像。若设备要求 RSD（如 iOS 27），助手复用启动 Runner 的 USB 用户态隧道完成挂载，再进入启动阶段。
+USB iOS 设备助手的 `inspect` 和工作区的应用、媒体、共享文稿读取使用 `native/ios-device/usb_services.py` 的已配对 USB 会话；WDA 状态探测复用该模块的端口连接。`native/ios-device/device.py` 默认通过 lockdown 挂载开发者镜像。若设备要求 RSD（如 iOS 27），助手复用启动 Runner 的 USB 用户态隧道完成挂载，再进入启动阶段。
 
 `NativeMirrors` 新建 USB iOS 会话默认请求视频；首张 PNG 建立几何后通过共享输入队列开启 ReplayKit。同一窗口重连保留用户模式选择，默认视频失败仅在后端确认清理完成且恢复 PNG 后保留截图回退。
 

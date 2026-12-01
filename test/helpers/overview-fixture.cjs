@@ -139,7 +139,10 @@ async function fixture(t, { wallClock = false, envPort, expectedPort = 8710 } = 
   const { default: Hdc } = load(path.join(dir, 'Hdc.js'), { './hdc/Client': Client }, { process: processEnv })
   const util = { handleEvent: (name, handler) => handlers.set(name, handler), resolveResources: (name) => name }
   const logger = () => ({ debug() {}, info() {}, warn() {}, error() {} })
-  const base = load('src/main/lib/hdc/base.ts', { 'share/main/lib/util': util, 'share/common/log': logger })
+  const base = load('src/main/lib/hdc/base.ts', {
+    './processList': load('src/main/lib/hdc/processList.ts'),
+    'share/main/lib/util': util, 'share/common/log': logger,
+  })
   const finite = load('src/main/lib/hdc/finiteShell.ts', { 'node:net': scoped('finite') }, {
     setTimeout(callback, ms) { state.deadlines.push(ms); return setTimeout(callback, wallClock ? ms : 100) },
   })

@@ -6,6 +6,8 @@ import re
 import sys
 from datetime import timezone
 
+from usb_services import DeviceServiceError, InstallationProxy, installed_profile_data, paired_device
+
 PREFIX = 'io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner.'
 
 def validate_request(r):
@@ -37,16 +39,17 @@ def emit(value):
     print(json.dumps(value, separators=(',', ':')), flush=True)
 
 async def wda_status(udid):
-    from pymobiledevice3.service_connection import ServiceConnection
+    from usb_services import UsbPortRefused, device_port, usb_id
     waiting_for_first_byte = False
     async def read():
         nonlocal waiting_for_first_byte
-        async with await ServiceConnection.create_using_usbmux(udid, 8100, connection_type='USB') as c:
+        async with device_port(await usb_id(udid), 8100) as (reader, writer):
             waiting_for_first_byte = True
-            await c.sendall(b'GET /status HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n')
+            writer.write(b'GET /status HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n')
+            await writer.drain()
             data = b''
             while len(data) < 1024*1024:
-                part = await c.recv_any()
+                part = await reader.read(min(65536, 1024*1024 - len(data)))
                 if not part: break
                 waiting_for_first_byte = False
                 data += part
@@ -56,7 +59,10 @@ async def wda_status(udid):
                     if lengths and len(body) >= lengths[0]: break
             if not data: raise EOFError('empty response')
             header, body = data.split(b'\r\n\r\n',1)
-            if not header.startswith(b'HTTP/1.1 200'): raise ValueError('status')
+            if header.split(b'\r\n', 1)[0].split(b' ')[:2] != [b'HTTP/1.1', b'200']:
+                raise ValueError('status')
+            if lengths and (len(lengths) != 1 or len(body) != lengths[0]):
+                raise ValueError('status')
             if not body: raise EOFError('empty status')
             result = json.loads(body)
             value = result.get('value', {})
@@ -64,9 +70,8 @@ async def wda_status(udid):
                     'busy': bool(result.get('sessionId')), 'runnerBundleId':value.get('scrcpyPlusBundleId'), 'reachable': True, 'availability': 'available'}
     try: return await asyncio.wait_for(read(), 5)
     except Exception as e:
-        from pymobiledevice3.exceptions import ConnectionFailedError, ConnectionTerminatedError
-        return {'ready':False, 'busy':False, 'reachable':False, 'availability':'absent' if type(e) is ConnectionFailedError else 'unknown',
-                'unresponsive': waiting_for_first_byte and isinstance(e, (TimeoutError, EOFError, ConnectionResetError, BrokenPipeError, ConnectionTerminatedError))}
+        return {'ready':False, 'busy':False, 'reachable':False, 'availability':'absent' if isinstance(e, UsbPortRefused) else 'unknown',
+                'unresponsive': waiting_for_first_byte and isinstance(e, (TimeoutError, EOFError, ConnectionResetError, BrokenPipeError))}
 
 async def ensure_developer_image(lockdown):
     from pymobiledevice3.services.mobile_image_mounter import auto_mount
@@ -77,33 +82,51 @@ async def ensure_developer_image(lockdown):
         # Keep the existing image: replacing it interrupts its active services.
         pass
 
+async def inspect(r):
+    expected = r.get('bundleId')
+    expires = None
+    async with paired_device(r['udid']) as session:
+        bid = None
+        if expected:
+            async with session.service('com.apple.mobile.installation_proxy') as service:
+                apps = await InstallationProxy(service).lookup({
+                    'ApplicationType': 'User', 'BundleIDs': [expected], 'ReturnAttributes': ['CFBundleIdentifier']})
+                if not isinstance(apps, dict):
+                    raise DeviceServiceError('device-error')
+                bid = select_runner(apps, expected)
+            if bid:
+                profiles = [profile async for profile in installed_profile_data(session)]
+                expires = profile_expiry(profiles, bid, r['udid'])
+        async with session.service('com.apple.mobile.mobile_image_mounter') as service:
+            reply = await service.request({'Command': 'QueryDeveloperModeStatus'})
+            mode = reply.get('DeveloperModeStatus')
+            if type(mode) is not bool:
+                raise DeviceServiceError('device-error')
+    status = await wda_status(r['udid'])
+    if status['ready'] and status.get('runnerBundleId') != expected:
+        status = {**status, 'ready': False, 'availability': 'unknown'}
+    return {**status, 'installed': bool(bid), 'expiresAt': expires, 'developerMode': mode}
+
+
 async def operate(r):
+    result = await inspect(r)
+    if r['op'] == 'inspect':
+        return result
+    recovering = r['op'] == 'recover'
+    if result['availability'] == 'unknown' and not (recovering and result.get('unresponsive')):
+        raise ValueError('status-unknown')
+    if result['busy']:
+        raise ValueError('busy')
+    if result['ready']:
+        return result
+    if not result['installed']:
+        raise ValueError('not-installed')
+    if not result['developerMode']:
+        raise ValueError('developer-mode')
+
     from pymobiledevice3.exceptions import RSDRequiredError
     from pymobiledevice3.lockdown import create_using_usbmux
-    from pymobiledevice3.services.installation_proxy import InstallationProxyService
-    from pymobiledevice3.services.misagent import MisagentService
-    from pymobiledevice3.services.mobile_image_mounter import MobileImageMounterService
     async with await create_using_usbmux(serial=r['udid'], connection_type='USB', autopair=False) as lockdown:
-        async with InstallationProxyService(lockdown) as proxy:
-            apps = await proxy.lookup({'ApplicationType':'User'}) or {}
-        bid = select_runner(apps, r.get('bundleId'))
-        expires = None
-        if bid:
-            async with MisagentService(lockdown) as profiles:
-                expires = profile_expiry([x.plist for x in await profiles.copy_all()],bid,r['udid'])
-        async with MobileImageMounterService(lockdown) as mounter:
-            mode = await mounter.query_developer_mode_status()
-        status = await wda_status(r['udid'])
-        if status['ready'] and status.get('runnerBundleId') != r.get('bundleId'):
-            status = {**status, 'ready':False, 'availability':'unknown'}
-        result = {**status, 'installed':bool(bid), 'expiresAt':expires, 'developerMode':bool(mode)}
-        if r['op'] == 'inspect': return result
-        recovering = r['op'] == 'recover'
-        if status['availability'] == 'unknown' and not (recovering and status.get('unresponsive')): raise ValueError('status-unknown')
-        if status['busy']: raise ValueError('busy')
-        if status['ready']: return result
-        if not bid: raise ValueError('not-installed')
-        if not mode: raise ValueError('developer-mode')
         emit({'event':'phase','phase':'mounting'})
         mount_over_rsd = False
         try:
@@ -111,7 +134,7 @@ async def operate(r):
         except RSDRequiredError:
             # Newer devices install the DDI through the same tunnel used to launch the Runner.
             mount_over_rsd = True
-    return {**result, **await start_runner(r['udid'], bid, recovering, mount_over_rsd=mount_over_rsd)}
+    return {**result, **await start_runner(r['udid'], r['bundleId'], recovering, mount_over_rsd=mount_over_rsd)}
 
 async def start_runner(udid, bid, recovering=False, *, mount_over_rsd=False):
     from pymobiledevice3.remote.userspace_tunnel import UserspaceRsdTunnel
@@ -169,6 +192,10 @@ def core_launch_error(error):
     return 'launch-failed'
 
 def error_code(e):
+    if isinstance(e, DeviceServiceError):
+        return {'disconnected': 'device-unavailable', 'app-unavailable': 'device-error'}.get(str(e), str(e))
+    if isinstance(e, (EOFError, ConnectionError)):
+        return 'device-unavailable'
     if isinstance(e, ValueError) and str(e) in ('protocol','runner-mismatch','status-unknown','busy','not-installed','developer-mode','start-timeout','developer-trust','device-locked','launch-failed'): return str(e)
     cause = getattr(e, 'error', None)
     for _ in range(8):

@@ -11,6 +11,9 @@ import { Script } from 'node:vm'
 const root = process.cwd()
 const output = path.resolve(process.argv[2] || 'docs/design/scrcpy-plus-icon/verification')
 const renderer = path.resolve(process.argv[3] || 'dist/renderer/index.html')
+const view = process.argv[4]
+if (view && !['about', 'update'].includes(view)) throw new Error('Expected about or update')
+const views = view ? [view] : ['about', 'update']
 const temporary = await mkdtemp(path.join(tmpdir(), 'plus-icon-ui-'))
 await mkdir(output, { recursive: true })
 const report = { scope: 'Production renderer, real Electron nativeTheme, fixture IPC; no phone I/O', cases: [], resources: [] }
@@ -57,7 +60,7 @@ try {
   const lightData = 'data:image/png;base64,' + (await readFile('src/renderer/assets/icon.png')).toString('base64')
   const darkData = 'data:image/png;base64,' + (await readFile('src/renderer/assets/icon-dark.png')).toString('base64')
   const errors = []; page.on('pageerror', error => errors.push(error.message))
-  for (const language of ['en-US', 'zh-CN']) for (const view of ['about', 'update']) {
+  for (const language of ['en-US', 'zh-CN']) for (const view of views) {
     console.log(`Icon UI: ${language} ${view}`)
     await application.evaluate(({ BrowserWindow }, { renderer, language, view }) => {
       global.language = language

@@ -122,8 +122,10 @@ React 页面使用 preload 注入的全局 `main`，经 Electron IPC 调用主�
 
 `npm test` 无需真机：应用回归替换设备等外部边界，Licia 测试运行本地生成模块并使用临时目录夹具。lint 检查源码，Vite 成功只表示构建通过，均不能替代真机投屏、输入和连接验收；项目没有独立 `typecheck` script。
 
-CI 的四项必需检查为 `test`、`lint`、`windows-package`、`macos-package-arm64`。打包检查会在临时 runner 中安装并启动应用；不要在开发机绕过 `script/check-windows-install.ps1` 的 CI 限制，它可能替换已有安装。macOS 安装检查也只应在隔离环境运行，会启动设备层并清理 HDC。手动 Build 工作流验收安装包后上传 artifacts，不创建 Release；签名、公证、互联网下载后的信任提示和真机功能分别验收。更多脚本与 CI 说明见[维护者参考](../.agents/skills/scrcpy-plus-project/references/development.md)。
+普通 PR 只运行 `npm test`。发包前，从同仓库的 `codex/release-<版本>` 分支向 `master` 提预备 PR，确认 Windows x64 和 macOS arm64 打包、安装与启动检查通过。带 `-evidence` 或 `-operations` 后缀的发布归档和发布操作 PR 只运行单元测试。合入后的 `master` CI 也运行 `lint`。
+
+打包检查在临时 runner 中安装并启动应用。Windows 安装器可能替换已有安装，`script/check-windows-install.ps1` 仅在 GitHub 托管 runner 上运行。macOS 验收会启动设备层并清理 HDC，须在隔离环境运行。正式发行使用手动 **Release Build**，验收后上传产物。签名、公证、互联网下载后的信任提示和真机功能分别验收。更多脚本与 CI 说明见[维护者参考](../.agents/skills/scrcpy-plus-project/references/development.md)。
 
 ## 多平台源码后端
 
-完整 build 需要 JDK 17+、Android SDK Platform 35／Build Tools 35.0.0、CMake、Node 头文件与 OpenSSL 静态库；Windows 使用 UCRT64 GCC/MinGW Makefiles 并提供 NODE_LIBRARY。CI 与手动构建共用固定 SHA 的 platform-toolchain 复合动作准备这些依赖，四项当前检查保持不变。详见[源码后端 CI](scrcpy-plus/integration.md#源码后端的-ci-工具链)。
+完整 build 需要 JDK 17+、Android SDK Platform 35／Build Tools 35.0.0、CMake、Node 头文件与 OpenSSL 静态库；Windows 使用 UCRT64 GCC/MinGW Makefiles 并提供 NODE_LIBRARY。打包 CI 与手动发行构建共用 platform-toolchain 复合动作准备这些依赖。详见[源码后端 CI](scrcpy-plus/integration.md#源码后端的-ci-工具链)。
