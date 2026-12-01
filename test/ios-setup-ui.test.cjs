@@ -15,7 +15,7 @@ test('login shows progress immediately while IPC is pending and displays a retur
  vm.runInNewContext(transformSync(fs.readFileSync('src/renderer/native-mirror/IosSetup.tsx','utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,{
   module,exports:module.exports,main,setInterval:fn=>{poll=fn;return 0},clearInterval:()=>{},require(id) {
    if (id.startsWith('share/renderer/dialog/')) {
-     return loadRenderer('src/' + id + '.tsx')
+     return loadRenderer('src/' + id + '.tsx', {'common/util': {t:key=>key}})
    }
    if(id==='common/util')return {t:key=>key}
    if(id.endsWith('.scss'))return {}

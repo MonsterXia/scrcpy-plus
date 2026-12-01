@@ -1,6 +1,9 @@
+import { randomUUID } from 'node:crypto'
+import type { Occupant } from './occupied'
 import type { IosSetupState, IosSigningTeam } from 'common/iosProvisioning'
 import { setupErrors } from './protocol'
 export interface Binding { teamId: string; bundleId: string; revision?: string }
+interface ReleaseOffer { token: string; bundleId: string; observed: Occupant }
 export interface SetupData { team?: Binding; devices: Record<string, Binding> }
 interface Inspection { installed: boolean; expiresAt?: number; ready: boolean; busy: boolean; developerMode: boolean; availability?: 'available' | 'absent' | 'unknown' }
 export interface HelperEvent { event: string; phase?: string; challenge?: IosSetupState['challenge'] }
@@ -8,6 +11,8 @@ export interface Adapter {
   run(kind: 'sign' | 'device', request: Record<string, unknown>, event: (event: HelperEvent) => void, signal: AbortSignal): Promise<any>
   save(data: SetupData): Promise<void>
   isBusy(udid: string): boolean
+  readOccupant(udid: string, bundleId: string, signal: AbortSignal): Promise<Occupant | undefined>
+  releaseOccupant(udid: string, bundleId: string, expected: Occupant, signal: AbortSignal): Promise<void>
   artifactVersion?(): Promise<string>
   now(): number
 }
@@ -26,6 +31,7 @@ export function waitForSetup<T>(work: Promise<T>, signal?: AbortSignal): Promise
 export class IosProvisioning {
   private states = new Map<string, IosSetupState>()
   private jobs = new Map<string, { kind: 'prepare' | 'recover'; controller: AbortController; work: Promise<void> }>()
+  private occupants = new Map<string, ReleaseOffer>()
   private nextCheck = new Map<string, number>()
   private account: { authenticated: boolean; teams: IosSigningTeam[] } = { authenticated: false, teams: [] }
   private authJob?: { udid: string; controller: AbortController }
@@ -83,17 +89,26 @@ export class IosProvisioning {
     finally { this.selection = undefined }
     return this.prepare(udid, true, signal)
   }
-  prepare(udid: string, interactive = true, caller?: AbortSignal): Promise<void> {
+  prepare(udid: string, interactive = true, caller?: AbortSignal, releaseToken?: string): Promise<void> {
     if (caller?.aborted) return Promise.reject(caller.reason)
     const pending = this.jobs.get(udid)
     if (pending) {
       const done = waitForSetup(pending.work, caller)
-      return pending.kind === 'recover' ? done.then(() => this.prepare(udid, interactive, caller)) : done
+      return pending.kind === 'recover' || releaseToken
+        ? done.then(() => this.prepare(udid, interactive, caller, releaseToken)) : done
     }
     if (this.disposed || !/^[a-fA-F0-9-]{8,64}$/.test(udid)) return Promise.reject(Error('device-unavailable'))
     if (this.authJob || this.logoutJob || this.jobs.size || this.selection) return Promise.reject(Error('busy'))
-    const binding = interactive ? this.data.team || this.data.devices[udid] : this.data.devices[udid]
+    const previous = this.occupants.get(udid)
+    const consent = releaseToken ? previous : undefined
+    if (releaseToken && (this.status(udid).releaseToken !== releaseToken || consent?.token !== releaseToken)) {
+      this.set(udid, { phase: 'error', error: 'session-changed' })
+      return Promise.reject(Error('session-changed'))
+    }
+    const binding = interactive && !releaseToken ? this.data.team || this.data.devices[udid] : this.data.devices[udid]
     if (!binding) { this.set(udid, { phase: this.account.authenticated ? 'team' : 'login' }); return Promise.reject(Error('auth-required')) }
+    this.occupants.delete(udid)
+    if (consent && consent.bundleId !== binding.bundleId) return Promise.reject(Error('session-changed'))
     if (this.adapter.isBusy(udid)) { this.set(udid, { phase: 'deferred' }); return Promise.resolve() }
     const controller = new AbortController(), signal = caller ? AbortSignal.any([controller.signal, caller]) : controller.signal
     const run = async (kind: 'sign' | 'device', payload: Record<string, unknown>) => {
@@ -104,8 +119,17 @@ export class IosProvisioning {
     const work = (async () => {
       this.set(udid, { phase: 'checking' })
       const request = { udid, bundleId: binding.bundleId }
+      if (consent) {
+        await this.adapter.releaseOccupant(udid, binding.bundleId, consent.observed, signal)
+        signal.throwIfAborted()
+      }
       let info: Inspection = await run('device', { op: 'inspect', ...request })
-      if (info.busy || this.adapter.isBusy(udid)) { this.set(udid, { phase: 'deferred', expiresAt: info.expiresAt }); return }
+      if (this.adapter.isBusy(udid)) { this.set(udid, { phase: 'deferred', expiresAt: info.expiresAt }); return }
+      if (info.busy) {
+        const managed = info.ready && this.data.devices[udid]?.bundleId === binding.bundleId
+        await this.describeOccupant(udid, managed ? binding.bundleId : undefined, signal, info.expiresAt, consent ? undefined : previous)
+        return
+      }
       if (info.availability === 'unknown') throw Error('status-unknown')
       const revision = await this.adapter.artifactVersion?.(); signal.throwIfAborted()
       const due = !this.data.devices[udid] || this.data.devices[udid].revision !== revision || !info.installed || !info.expiresAt || info.expiresAt <= this.adapter.now() + DAY
@@ -130,6 +154,30 @@ export class IosProvisioning {
       throw error
     }).finally(() => { this.jobs.delete(udid); this.nextCheck.set(udid, this.adapter.now() + 15 * 60000) })
     this.jobs.set(udid, { kind: 'prepare', controller, work }); return work
+  }
+  private async describeOccupant(udid: string, bundleId: string | undefined, signal: AbortSignal, expiresAt?: number, previous?: ReleaseOffer) {
+    let token: string | undefined
+    if (bundleId) {
+      const observed = await this.adapter.readOccupant(udid, bundleId, signal)
+      signal.throwIfAborted()
+      if (observed) {
+        const unchanged = previous?.bundleId === bundleId && previous.observed.runnerId === observed.runnerId &&
+          previous.observed.sessionId === observed.sessionId
+        token = unchanged ? previous.token : randomUUID()
+        this.occupants.set(udid, { token, bundleId, observed })
+      }
+    }
+    this.set(udid, { phase: 'occupied', releaseToken: token, expiresAt })
+  }
+  // Another client can acquire the Runner between preparation and session creation.
+  async inspectContendedRunner(udid: string, signal: AbortSignal) {
+    signal.throwIfAborted()
+    try {
+      await this.describeOccupant(udid, this.data.devices[udid]?.bundleId, signal, this.status(udid).expiresAt)
+    } catch (error) {
+      signal.throwIfAborted()
+      this.set(udid, { phase: 'error', error: (error as Error).message === 'runner-mismatch' ? 'runner-mismatch' : 'release-unavailable' })
+    }
   }
   async recoverRunner(udid: string, signal: AbortSignal) {
     signal.throwIfAborted()

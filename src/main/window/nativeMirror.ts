@@ -1,4 +1,4 @@
-import { iosSetup, prepareManagedIos, recoverManagedIos, setIosProvisioningBusy } from '../lib/ios-provisioning'
+import { iosSetup, inspectContendedIos, prepareManagedIos, recoverManagedIos, setIosProvisioningBusy } from '../lib/ios-provisioning'
 import { waitForSetup } from '../lib/ios-provisioning/manager'
 import { WdaAllocationUnknown } from '../lib/devices/ios-ownership'
 import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
@@ -172,7 +172,9 @@ class NativeMirrors {
     }
     if (value === 'connected') session.hasConnected = true
     if (session.hasConnected && session.target.platform === 'ios' && session.target.transport === 'usb' &&
-      (value === 'disconnected' || value === 'error')) session.reconnectPending = true
+      (value === 'disconnected' || value === 'error')) {
+      session.reconnectPending = value !== 'error' || session.info.connectionIssue !== 'ios-wda-busy'
+    }
     if (value !== 'error') delete session.info.connectionIssue
     session.automation?.state(value)
     session.info.state = value === 'connected' ? 'running' : value as MirrorSession['state']
@@ -240,7 +242,15 @@ class NativeMirrors {
         if (!session.ready || session.stopping || session.usbMissing || session.backend !== backend || session.window.isDestroyed()) return
         const packet = session.gate.push(frame)
         if (packet) session.contents.send('nativeMirrorFrame', { ...packet, sessionId: session.info.id })
-      }, value => { if (!session.usbMissing && session.backend === backend) this.state(session, value) })
+      }, value => { if (!session.usbMissing && session.backend === backend) this.state(session, value) }).catch(async error => {
+        if (error?.code === 'IOS_WDA_SESSION_BUSY' && !session.usbMissing && !session.stopping) {
+          const call = new AbortController()
+          session.setupCalls.add(call)
+          try { await inspectContendedIos(session.target.connectionId!, call.signal) }
+          finally { session.setupCalls.delete(call) }
+        }
+        throw error
+      })
       if (backend instanceof IosMirror && session.videoRequested) await this.enableIosVideo(session, backend)
     })().catch(async error => {
       let cleaned = false, cleanupError: unknown
@@ -254,6 +264,7 @@ class NativeMirrors {
         if (session.target.platform === 'ios' && session.target.transport === 'usb') {
           const failure = (cleanupError || error) as { code?: string } | undefined
           session.info.connectionIssue = failure?.code === 'IOS_WDA_ALLOCATION_UNKNOWN' ? 'ios-cleanup-unknown'
+            : failure?.code === 'IOS_WDA_SESSION_BUSY' ? 'ios-wda-busy'
             : failure?.code === 'IOS_WDA_UPDATE_REQUIRED' ? 'ios-wda-update' : 'ios-wda'
         }
         this.state(session, 'error')
@@ -357,7 +368,11 @@ class NativeMirrors {
         session.manualSetup.abort(manualSetupCancelled)
         return { phase: 'cancelled' }
       }
-      const prepares = ['login','team','prepare'].includes(action?.action)
+      const release = action?.action === 'release'
+      if (release && (session.backend || session.starting || this.snapshots.has(session.target.key))) {
+        return { phase: 'deferred' }
+      }
+      const prepares = release || ['login','team','prepare'].includes(action?.action)
       if (prepares && session.manualSetup) throw Error('busy')
       const call = new AbortController()
       session.setupCalls.add(call)

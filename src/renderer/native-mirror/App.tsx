@@ -32,7 +32,7 @@ function statusLabel(state: string, issue?: MirrorSession['connectionIssue'], wa
     case 'waiting': return t('plusConnectionWaiting')
     case 'running': return t('plusNativeConnected')
     case 'disconnected': return t('plusNativeDisconnected')
-    case 'error': return t(issue === 'ios-wda-update' ? 'plusIosWdaUpdateRequired' : issue === 'ios-cleanup-unknown' ? 'plusIosCleanupUnknown' : issue === 'ios-wda' ? wasConnected ? 'plusIosWdaLost' : 'plusIosWdaRequired' : issue === 'usb-access' ? 'plusAndroidUsbAccessError' : 'plusNativeError')
+    case 'error': return t(issue === 'ios-wda-busy' ? 'iosSetupOccupied' : issue === 'ios-wda-update' ? 'plusIosWdaUpdateRequired' : issue === 'ios-cleanup-unknown' ? 'plusIosCleanupUnknown' : issue === 'ios-wda' ? wasConnected ? 'plusIosWdaLost' : 'plusIosWdaRequired' : issue === 'usb-access' ? 'plusAndroidUsbAccessError' : 'plusNativeError')
     default: return t('plusNativeStarting')
   }
 }
@@ -59,7 +59,7 @@ export default observer(function App() {
   const display = useRef<{ width: number; height: number; rotation: number } | undefined>(undefined)
   const title = info?.target.mirrorTitle || t('screencast')
   useEffect(() => preload.setTitle(title), [title])
-  useEffect(() => { if (iosUsb && connectionIssue === 'ios-wda' && status === 'error' && !presented.current) setSetupOpen(true) },[iosUsb,connectionIssue,status])
+  useEffect(() => { if (iosUsb && status === 'error' && (connectionIssue === 'ios-wda-busy' || (connectionIssue === 'ios-wda' && !presented.current))) setSetupOpen(true) },[iosUsb,connectionIssue,status])
   const send = (input: NativeMirrorInput) => {
     if (iosUsb) {
       if (!display.current && (input.type === 'scroll' || (input.type === 'touch' && ['down','move'].includes(input.action)))) return false
