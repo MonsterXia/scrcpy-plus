@@ -1,98 +1,46 @@
-@use '../share/mixin' as *;
-@use '../share/theme' as *;
-
+// SPDX-License-Identifier: MIT
 .luna-tab {
   position: relative;
+  width: 100%;
   overflow: hidden;
-  width: 100%;
-  @include component();
+  user-select: none;
+  font: 14px var(--luna-font-family, system-ui, sans-serif);
+  color-scheme: light;
+  color: var(--luna-color-text, light-dark(#222, #eee));
+  background: var(--luna-color-bg-container, light-dark(white, #141414));
+  --tab-accent: var(--luna-color-primary, light-dark(#1a73e8, #1965c8));
 }
-
+.theme-dark { color-scheme: dark; }
 .tabs-container {
-  border-bottom: 1px solid;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--luna-color-border, light-dark(#d9d9d9, #424242));
 }
-
-.tabs {
-  @include overflow-auto(x);
-  overflow-y: hidden;
-  width: 100%;
-  height: 100%;
-  font-size: 0;
-  white-space: nowrap;
-  &::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
-  }
-}
-
+.tabs { display: flex; height: 100%; overflow-x: auto; scrollbar-width: none; }
 .item {
   display: inline-flex;
-  cursor: pointer;
-  padding: 0 10px;
-  font-size: #{$font-size-s-m}px;
-  text-align: center;
-  text-transform: capitalize;
-  &:hover, &.selected {
-    .close-container {
-      opacity: 1;
-    }
-  }
-}
-
-.close-container {
-  display: flex;
-  height: 100%;
-  width: 12px;
+  flex: none;
   align-items: center;
-  justify-content: center;
-  opacity: 0;
-}
-
-.close {
-  position: relative;
-  left: 4px;
-  border-radius: #{$border-radius-x-s}px;
-  width: 14px;
-  height: 14px;
+  padding-inline: 10px;
+  font-size: 12px;
+  white-space: nowrap;
   cursor: pointer;
-  line-height: 14px;
+  text-transform: capitalize;
 }
-
-.icon-close {
-  font-size: 14px;
-}
-
-.slider {
-  transition: left 0.3s, width 0.3s;
-  height: 1px;
+.item:hover, .close:hover { background: var(--luna-color-fill-secondary, light-dark(#eee, #333)); }
+.selected { color: var(--tab-accent); }
+.close-container { display: flex; align-items: center; width: 12px; opacity: 0; }
+.item:is(:hover, .selected) .close-container { opacity: 1; }
+.close { display: grid; place-items: center; width: 14px; height: 14px; border-radius: 2px; }
+.icon-close { display: inline-block; position: relative; width: 10px; height: 10px; }
+.icon-close::before, .icon-close::after {
+  content: "";
   position: absolute;
-  bottom: 0;
-  left: 0;
+  inset: 45% 0 auto;
+  height: 1.5px;
+  background: currentColor;
+  transform: rotate(45deg);
 }
-
-@each $theme in ('light', 'dark') {
-  .theme-#{$theme} {
-    .tabs-container {
-      @include theme-var(border-color, color-border, $theme);
-    }
-    .item {
-      &.luna-tab-selected {
-        @include theme-var(color, color-primary, $theme);
-      }
-      &:hover {
-        @include theme-var(color, color-text, $theme);
-        @include theme-var(background-color, color-fill-secondary, $theme);
-      }
-    }
-    .close {
-      @include theme-var(color, color-text, $theme);
-      &:hover {
-        @include theme-var(background-color, color-fill-secondary, $theme);
-      }
-    }
-    .slider {
-      @include theme-var(background-color, color-primary, $theme);
-    }
-  }
-}
+.icon-close::after { transform: rotate(-45deg); }
+.slider { position: absolute; bottom: 0; height: 1px; background: var(--tab-accent); transition: left .3s, width .3s; }
+.hidden { display: none; }
+.invisible { visibility: hidden; }

@@ -2,21 +2,8 @@
 @use 'sass:meta';
 @use 'sass:map';
 
-.luna-setting {
-  .luna-setting-item {
-    &:hover,
-    &.luna-setting-selected {
-      background: none;
-    }
-    &.luna-setting-selected:focus {
-      outline: none;
-    }
-  }
-}
-
 .custom-titlebar {
   .luna-modal,
-  .luna-command-palette,
   .luna-gallery {
     top: 31px;
   }
@@ -24,7 +11,6 @@
 
 .platform-mac.custom-titlebar {
   .luna-modal,
-  .luna-command-palette,
   .luna-gallery {
     top: 28px;
   }
@@ -101,26 +87,4 @@ $theme-variables: meta.module-variables(theme);
   height: 16px;
   font-size: #{theme.$font-size}px;
   line-height: 16px;
-}
-
-.luna-command-palette {
-  z-index: theme.$z-index-popup-base;
-}
-
-.luna-command-palette-body {
-  padding: #{theme.$padding-x-x-s}px;
-  border: 1px solid var(--color-border);
-  border-radius: #{theme.$border-radius-x-s}px;
-}
-
-.luna-command-palette-input {
-  border-radius: #{theme.$border-radius-x-s}px;
-  padding: #{theme.$padding-x-x-s}px;
-  margin-bottom: #{theme.$margin-x-x-s}px;
-}
-
-.luna-command-palette-list {
-  li {
-    border-radius: #{theme.$border-radius-x-s}px;
-  }
 }

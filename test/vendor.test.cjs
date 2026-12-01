@@ -122,7 +122,7 @@ test('all generated Luna entry points and React wrappers bundle from local sourc
     const pkgDir = path.join(root, 'vendor/packages', name)
     const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json')))
     for (const entry of ['.', './react'].filter(e => pkg.exports[e])) {
-      const result = await build({ entryPoints: [path.join(pkgDir, pkg.exports[entry])], bundle: true,
+      const result = await build({ entryPoints: [path.join(pkgDir, pkg.exports[entry].import ?? pkg.exports[entry])], bundle: true,
         write: false, platform: 'browser', format: 'esm', logLevel: 'silent' })
       assert.ok(result.outputFiles[0].contents.length)
     }

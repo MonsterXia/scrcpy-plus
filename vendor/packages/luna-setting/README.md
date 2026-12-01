@@ -1,6 +1,8 @@
 # Luna Setting
 
-Settings panel.
+Scrcpy Plus supplies the DOM, React and CSS implementation of this private package under MIT.
+The version and attribution below identify the original Luna interface. Build the local entries with
+`npm run build:vendor`. Source and validation details are in the [migration record](../../../docs/maintenance/luna-styles-migration.md).
 
 ## Demo
 
