@@ -1,5 +1,11 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 纯文档变更的 CI（2026-12-01）
+
+自动 CI 按整个 PR 或整次 `master` push 判断文件用途。纯说明文档和截图只运行轻量文档检查；包含代码、工作流、打包输入或验收 JSON 时执行原有检查。手动安装包验收沿用已有输入。路径及命令见[构建指南](docs/build-guide.md)。
+
+Windows 本机已通过 `node --test test/ci-docs.test.cjs`，覆盖分叉分支的比较范围、混合变更、打包输入、跨目录重命名、不可比较的提交及冲突标记。独立审查指出分类器自身的改动也必须经过单测，工作流现已在执行分类器前检查这一条件，并使用故障脚本验证。最终提交的独立审查与 GitHub CI 结果在 [PR #165](https://github.com/MonsterXia/scrcpy-plus/pull/165) 核对。
+
 ## Windows 单测与自动化目录权限（2026-11-30）
 
 已复现并修复上一轮记录的 34 项 Windows 失败。Windows PowerShell 子进程从 Node 继承模块搜索路径时，`Set-Acl` 会因权限模块类型数据冲突而无法加载。改为通过 .NET 写入目录 ACL，继续只授权当前用户 SID。Android 工作区测试按平台生成 `file:` URL。CLI 测试为 Windows 权限初始化预留时间，并通过进程 IPC 触发实际 CLI 信号处理器，验证退出码和 HTTP 请求清理。

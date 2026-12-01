@@ -1,6 +1,6 @@
 import { dialog, shell, app, ipcMain, BrowserWindow } from 'electron'
 import * as window from './window'
-import contextMenu from './contextMenu'
+import { showContextMenu } from './contextMenu'
 import { getOpenFileFromArgv, handleEvent, resolveResources } from './util'
 import { getMemStore } from './store'
 import log from '../../common/log'
@@ -112,15 +112,7 @@ export function init() {
   memStore.on('change', (name, val) => {
     window.sendAll('changeMemStore', name, val)
   })
-  ipcMain.handle('showContextMenu', (event, x, y, template) => {
-    const owner = window.mirrorOwner(event.sender)
-    const win = owner?.mirrorHost ?? owner ?? BrowserWindow.fromWebContents(event.sender)
-    if (win) {
-      const offset = owner?.mirrorView?.getBounds()
-      win.focus()
-      contextMenu(win, event.sender, x + (offset?.x ?? 0), y + (offset?.y ?? 0), template)
-    }
-  })
+  ipcMain.handle('showContextMenu', showContextMenu)
   handleEvent('relaunch', () => {
     app.relaunch()
     app.quit()

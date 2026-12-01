@@ -1,0 +1,178 @@
+source	origin	boundary lines at #152	component PRs touching path	production outputs
+index.html	Echo	11	-	dist/renderer/index.html
+package.json	Echo	53	#95, #122	dist/main/index.js, dist/renderer/assets/App-CZVidKq-.js, dist/renderer/assets/App-yeCvpocQ.js, dist/renderer/assets/app-BV8zxx4j.js
+src/common/langs/zh-CN.json	Echo	94	-	dist/main/index.js, dist/renderer/assets/app-BV8zxx4j.js
+src/common/theme.json	Echo	9	-	outside these three build graphs
+src/common/theme.ts	Echo	656	-	dist/main/index.js, dist/preload/index.js, dist/renderer/assets/theme-lBX7ibf5.js
+src/common/types.ts	Echo	90	-	outside these three build graphs
+src/common/util.ts	Echo	1	#118	dist/main/index.js, dist/renderer/assets/app-BV8zxx4j.js
+src/main/index.ts	Echo	11	#127, #129	dist/main/index.js
+src/main/lib/hdc.ts	Echo	158	-	dist/main/index.js
+src/main/lib/hdc/base.ts	Echo	72	#128	dist/main/index.js
+src/main/lib/hdc/bundle.ts	Echo	97	#134	dist/main/index.js
+src/main/lib/hdc/bundleList.ts	follow-up path	5	#134	dist/main/index.js
+src/main/lib/hdc/hilog.ts	Echo	76	-	dist/main/index.js
+src/main/lib/hdc/onlineBundleInfo.ts	follow-up path	1	-	dist/main/index.js
+src/main/lib/hdc/port.ts	Echo	16	#115	dist/main/index.js
+src/main/lib/hdc/processList.ts	follow-up path	0	#128	dist/main/index.js
+src/main/lib/hdc/shell.ts	Echo	67	-	dist/main/index.js
+src/main/lib/hdc/uitest.ts	Echo	19	-	dist/main/index.js
+src/main/lib/hdc/webview.ts	Echo	14	-	dist/main/index.js
+src/main/lib/menu.ts	Echo	24	#119	dist/main/index.js
+src/main/lib/store.ts	Echo	12	#131	dist/main/index.js
+src/main/window/main.ts	Echo	67	-	dist/main/index.js
+src/main/window/screencast.ts	Echo	34	-	dist/main/index.js
+src/preload/index.ts	Echo	14	-	dist/preload/index.js
+src/preload/main.ts	Echo	68	-	dist/preload/index.js
+src/renderer/assets/default-icon.png	Echo	n/a	#122	removed
+src/renderer/assets/default-icon.svg	follow-up path	n/a	#122	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/default-icon-DjyI4raj.svg
+src/renderer/assets/icon.png	Echo	n/a	#95	dist/renderer/assets/icon-dark-CeIu01ul.js
+src/renderer/icon.css	Echo	4	#122	dist/renderer/assets/app-DxdZHGw9.css
+src/renderer/icon.json	Echo	n/a	#122	removed
+src/renderer/lib/util.ts	Echo	28	-	dist/renderer/assets/useHapDrop-CYaDAyj5.js
+src/renderer/luna.scss	Echo	18	-	dist/renderer/assets/app-DxdZHGw9.css
+src/renderer/main.scss	Echo	36	-	dist/renderer/assets/app-DxdZHGw9.css
+src/renderer/main.tsx	Echo	59	#137	dist/renderer/assets/app-BV8zxx4j.js
+src/renderer/main/App.module.scss	Echo	n/a	-	removed
+src/renderer/main/App.tsx	Echo	20	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/application/Application.module.scss	Echo	47	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/application/Application.tsx	Echo	253	#122	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/application/ApplicationActions.tsx	follow-up path	2	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/application/BundleInfoModal.module.scss	Echo	13	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/application/BundleInfoModal.tsx	Echo	24	#122	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/common/Copyable.module.scss	Echo	n/a	#132	removed
+src/renderer/main/components/common/Copyable.tsx	Echo	n/a	#132	removed
+src/renderer/main/components/common/loading.tsx	Echo	4	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/hilog/Hilog.tsx	Echo	80	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/layout/Detail.module.scss	Echo	99	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/layout/Detail.tsx	Echo	85	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/layout/Layout.module.scss	Echo	3	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/layout/Layout.tsx	Echo	95	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/layout/Screenshot.module.scss	Echo	8	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/layout/Screenshot.tsx	Echo	145	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/layout/Tree.module.scss	Echo	36	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/layout/Tree.tsx	Echo	98	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/overview/Overview.module.scss	Echo	19	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/overview/Overview.tsx	Echo	60	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/overview/PortMappingModal.module.scss	Echo	8	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/overview/PortMappingModal.tsx	Echo	44	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/overview/RemoteControllerModal.module.scss	Echo	16	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/overview/RemoteControllerModal.tsx	Echo	27	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/process/Process.module.scss	Echo	3	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/process/Process.tsx	Echo	76	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/screenshot/Screenshot.module.scss	Echo	5	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/screenshot/Screenshot.tsx	Echo	35	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/settings/SettingsContent.module.scss	follow-up path	0	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/settings/SettingsContent.tsx	follow-up path	0	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/shell/Shell.module.scss	Echo	5	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/shell/Shell.tsx	Echo	46	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/shell/Term.module.scss	Echo	4	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/shell/Term.tsx	Echo	99	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/toolbar/Settings.tsx	Echo	n/a	-	removed
+src/renderer/main/components/toolbar/SettingsModal.module.scss	Echo	n/a	-	removed
+src/renderer/main/components/toolbar/SettingsModal.tsx	Echo	n/a	-	removed
+src/renderer/main/components/toolbar/Tabs.module.scss	Echo	n/a	-	removed
+src/renderer/main/components/toolbar/Tabs.tsx	Echo	n/a	-	removed
+src/renderer/main/components/toolbar/Target.module.scss	Echo	n/a	-	removed
+src/renderer/main/components/toolbar/Target.tsx	Echo	n/a	-	removed
+src/renderer/main/components/toolbar/Toolbar.module.scss	Echo	n/a	-	removed
+src/renderer/main/components/toolbar/Toolbar.tsx	Echo	n/a	-	removed
+src/renderer/main/components/webview/Webview.module.scss	Echo	12	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/webview/Webview.tsx	Echo	78	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/workspace/DeviceSwitcher.tsx	follow-up path	0	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/workspace/Panel.module.scss	follow-up path	0	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/workspace/Panel.tsx	follow-up path	0	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/components/workspace/Workspace.module.scss	follow-up path	6	-	dist/renderer/assets/App-Bcskbtch.js, dist/renderer/assets/App-Cj9vgABC.css
+src/renderer/main/components/workspace/Workspace.tsx	follow-up path	0	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/lib/util.ts	Echo	31	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/store/application.ts	Echo	4	#133	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/store/index.ts	Echo	58	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/store/layout.ts	Echo	4	#133	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/store/panelPreferences.ts	follow-up path	0	#133	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/store/process.ts	Echo	4	#133	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/main/store/settings.ts	Echo	19	-	dist/renderer/assets/App-Bcskbtch.js
+src/renderer/native-mirror/App.tsx	follow-up path	1	-	dist/renderer/assets/App-C3zmudc5.js
+src/renderer/native-mirror/Toolbar.tsx	follow-up path	2	-	dist/renderer/assets/App-C3zmudc5.js
+src/renderer/screencast/App.tsx	Echo	13	-	dist/renderer/assets/App-B92eCxDI.js
+src/renderer/screencast/components/Screencast.module.scss	Echo	15	-	dist/renderer/assets/App-B92eCxDI.js, dist/renderer/assets/App-BcVmb6dK.css
+src/renderer/screencast/components/Screencast.tsx	Echo	25	-	dist/renderer/assets/App-B92eCxDI.js
+src/renderer/screencast/components/Toolbar.module.scss	Echo	3	-	dist/renderer/assets/ToolbarToggle-4HAqPpcV.css, dist/renderer/assets/ToolbarToggle-DxeBq9D6.js
+src/renderer/screencast/components/Toolbar.tsx	Echo	83	-	dist/renderer/assets/App-B92eCxDI.js
+src/renderer/screencast/components/ToolbarToggle.tsx	follow-up path	2	-	dist/renderer/assets/ToolbarToggle-DxeBq9D6.js
+src/renderer/screencast/lib/ScreencastClient.ts	Echo	58	#138	dist/renderer/assets/App-B92eCxDI.js
+src/renderer/screencast/lib/pointerPosition.ts	follow-up path	0	#138	dist/renderer/assets/App-B92eCxDI.js
+src/renderer/screencast/lib/util.ts	Echo	4	#135	dist/renderer/assets/App-B92eCxDI.js
+src/renderer/screencast/store.ts	Echo	50	-	dist/renderer/assets/App-B92eCxDI.js
+src/renderer/theme.scss	Echo	610	-	dist/renderer/assets/App-Cj9vgABC.css, dist/renderer/assets/app-DxdZHGw9.css
+src/share/README.md	electron-share	n/a	-	outside these three build graphs
+src/share/common/i18n.ts	electron-share	11	#118	dist/main/index.js, dist/renderer/assets/app-BV8zxx4j.js
+src/share/common/langs/en-US.json	electron-share	34	#95, #118	dist/main/index.js, dist/renderer/assets/app-BV8zxx4j.js
+src/share/common/langs/en-US.json.license	later shared path	n/a	#118	outside these three build graphs
+src/share/common/langs/zh-CN.json	electron-share	26	#95, #118	dist/main/index.js, dist/renderer/assets/app-BV8zxx4j.js
+src/share/common/langs/zh-CN.json.license	later shared path	n/a	#118	outside these three build graphs
+src/share/common/log.ts	electron-share	11	#118	dist/main/index.js, dist/renderer/assets/app-BV8zxx4j.js
+src/share/common/types.ts	electron-share	58	#136, #140	outside these three build graphs
+src/share/common/util.ts	electron-share	6	#118	dist/renderer/assets/app-BV8zxx4j.js
+src/share/main/index.ts	electron-share	31	-	dist/main/index.js
+src/share/main/lib/autoLaunch.ts	electron-share	46	-	outside these three build graphs
+src/share/main/lib/contextMenu.ts	electron-share	8	-	dist/main/index.js
+src/share/main/lib/ipc.ts	electron-share	146	-	dist/main/index.js
+src/share/main/lib/language.ts	electron-share	6	#118	dist/main/index.js
+src/share/main/lib/store.ts	electron-share	19	-	dist/main/index.js
+src/share/main/lib/theme.ts	electron-share	12	#118	dist/main/index.js
+src/share/main/lib/updater.ts	electron-share	13	-	dist/main/index.js
+src/share/main/lib/util.ts	electron-share	74	-	dist/main/index.js
+src/share/main/lib/window.ts	electron-share	45	#127	dist/main/index.js
+src/share/main/window/about.ts	electron-share	15	#139	dist/main/index.js
+src/share/main/window/process.ts	electron-share	30	#140	dist/main/index.js
+src/share/main/window/terminal.ts	electron-share	23	#136	dist/main/index.js
+src/share/main/window/video.ts	electron-share	10	#137	dist/main/index.js
+src/share/preload/LICENSE	later shared path	n/a	#120	outside these three build graphs
+src/share/preload/main.ts	electron-share	5	#120, #136	dist/preload/index.js
+src/share/preload/node.ts	electron-share	5	#120	dist/preload/index.js
+src/share/preload/preload.ts	electron-share	13	#120	dist/preload/index.js
+src/share/preload/util.ts	electron-share	4	#120	dist/preload/index.js
+src/share/renderer/about/App.module.scss	electron-share	3	#139	dist/renderer/assets/App-np-8TEXT.css, dist/renderer/assets/App-yeCvpocQ.js
+src/share/renderer/about/App.tsx	electron-share	3	#95, #139	dist/renderer/assets/App-yeCvpocQ.js
+src/share/renderer/assets/MiSans-Regular.ttf	electron-share	n/a	#122	removed
+src/share/renderer/components/CopyButton.tsx	electron-share	31	-	outside these three build graphs
+src/share/renderer/components/FilePreview.module.scss	electron-share	22	#137	dist/renderer/assets/App-CBDP3yS6.css, dist/renderer/assets/App-Dx-19iD2.js
+src/share/renderer/components/FilePreview.tsx	electron-share	19	#137	dist/renderer/assets/App-Dx-19iD2.js
+src/share/renderer/components/SettingPath.module.scss	electron-share	22	-	outside these three build graphs
+src/share/renderer/components/SettingPath.tsx	electron-share	40	-	outside these three build graphs
+src/share/renderer/components/ToolbarIcon.tsx	electron-share	10	#145	dist/renderer/assets/ToolbarToggle-DxeBq9D6.js
+src/share/renderer/components/loading.tsx	electron-share	n/a	-	removed
+src/share/renderer/components/setting.module.scss	electron-share	253	-	outside these three build graphs
+src/share/renderer/components/setting.tsx	electron-share	216	-	outside these three build graphs
+src/share/renderer/dialog/ConfirmDialog.tsx	later shared path	0	#130	dist/renderer/assets/ConfirmDialog-nE72jtip.js
+src/share/renderer/dialog/Dialog.module.scss	later shared path	0	#130	dist/renderer/assets/Dialog-Bz2H1-CT.css, dist/renderer/assets/Dialog-Cwx9LkfW.js
+src/share/renderer/dialog/Dialog.tsx	later shared path	0	#130	dist/renderer/assets/Dialog-Cwx9LkfW.js
+src/share/renderer/lib/contextMenu.ts	electron-share	49	-	dist/renderer/assets/contextMenu-CKZPRaXw.js
+src/share/renderer/lib/hooks.ts	electron-share	30	-	dist/renderer/assets/App-Bcskbtch.js
+src/share/renderer/lib/util.ts	electron-share	59	-	dist/renderer/assets/className-BuRwPPxS.js
+src/share/renderer/luna.scss	electron-share	115	-	dist/renderer/assets/app-DxdZHGw9.css
+src/share/renderer/main.scss	electron-share	208	#122	dist/renderer/assets/app-DxdZHGw9.css
+src/share/renderer/main.ts	electron-share	24	-	dist/renderer/assets/app-BV8zxx4j.js
+src/share/renderer/mixin.scss	electron-share	28	-	dist/renderer/assets/app-DxdZHGw9.css
+src/share/renderer/process/App.module.scss	electron-share	1	#140	dist/renderer/assets/App-CuuGExhY.js, dist/renderer/assets/App-DP5NEUq2.css
+src/share/renderer/process/App.tsx	electron-share	3	#140	dist/renderer/assets/App-CuuGExhY.js
+src/share/renderer/process/components/Graph.module.scss	electron-share	1	#140	dist/renderer/assets/App-CuuGExhY.js, dist/renderer/assets/App-DP5NEUq2.css
+src/share/renderer/process/components/Graph.tsx	electron-share	10	#140	dist/renderer/assets/App-CuuGExhY.js
+src/share/renderer/process/components/ProcessManager.module.scss	electron-share	2	#140	dist/renderer/assets/App-CuuGExhY.js, dist/renderer/assets/App-DP5NEUq2.css
+src/share/renderer/process/components/ProcessMananger.tsx	electron-share	10	#140	dist/renderer/assets/App-CuuGExhY.js
+src/share/renderer/process/components/Toolbar.module.scss	electron-share	1	#140	dist/renderer/assets/App-CuuGExhY.js, dist/renderer/assets/App-DP5NEUq2.css
+src/share/renderer/process/components/Toolbar.tsx	electron-share	9	#140	dist/renderer/assets/App-CuuGExhY.js
+src/share/renderer/process/store.ts	electron-share	15	#140	dist/renderer/assets/App-CuuGExhY.js
+src/share/renderer/store/BaseStore.ts	electron-share	26	-	dist/renderer/assets/BaseStore-BKT-7-CS.js
+src/share/renderer/terminal/App.tsx	electron-share	2	#136	resolved by renderer; no separate payload
+src/share/renderer/terminal/components/Terminal.module.scss	electron-share	3	#136	dist/renderer/assets/App-DPfqG0gU.css, dist/renderer/assets/App-TPqE0_8b.js
+src/share/renderer/terminal/components/Terminal.tsx	electron-share	36	#136	dist/renderer/assets/App-TPqE0_8b.js
+src/share/renderer/terminal/store.ts	electron-share	3	#136	dist/renderer/assets/App-TPqE0_8b.js
+src/share/renderer/tool-window/ToolConfirm.tsx	later shared path	0	-	resolved by renderer; no separate payload
+src/share/renderer/tool-window/ToolWindow.module.scss	later shared path	0	#142	dist/renderer/assets/ToolWindow-0WmNldqs.js, dist/renderer/assets/ToolWindow-CPyCwhIB.css
+src/share/renderer/tool-window/ToolWindow.tsx	later shared path	0	#142	dist/renderer/assets/ToolWindow-0WmNldqs.js
+src/share/renderer/tool-window/tokens.scss	later shared path	0	-	dist/renderer/assets/App-Cj9vgABC.css, dist/renderer/assets/ToolWindow-CPyCwhIB.css
+src/share/renderer/types/vite-env.d.ts	electron-share	8	-	outside these three build graphs
+src/share/renderer/video/App.module.scss	electron-share	3	#137	dist/renderer/assets/App-CBDP3yS6.css, dist/renderer/assets/App-Dx-19iD2.js
+src/share/renderer/video/App.tsx	electron-share	3	#137	dist/renderer/assets/App-Dx-19iD2.js
+src/share/renderer/video/store.ts	electron-share	7	#137	dist/renderer/assets/app-BV8zxx4j.js

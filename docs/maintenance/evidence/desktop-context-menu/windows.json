@@ -1,0 +1,111 @@
+[
+  {
+    "commit": "87e36e54",
+    "runs": [
+      {
+        "platform": "win32",
+        "electron": "45.0.0",
+        "popups": [
+          {
+            "page": "terminal",
+            "labels": [
+              "Copy",
+              "Select All",
+              "",
+              "Clear"
+            ],
+            "focused": true,
+            "shown": true,
+            "closed": true
+          },
+          {
+            "page": "terminal",
+            "labels": [
+              "Copy",
+              "Select All",
+              "",
+              "Clear"
+            ],
+            "focused": true,
+            "shown": true,
+            "closed": true
+          }
+        ],
+        "terminalCallbacks": 1,
+        "mainWindowCallbacks": 0,
+        "language": "en-US"
+      }
+    ]
+  },
+  {
+    "commit": "1a64eb2",
+    "runs": [
+      {
+        "platform": "win32",
+        "language": "en-US",
+        "electron": "45.0.0",
+        "popups": [
+          {
+            "page": "terminal",
+            "labels": [
+              "Copy",
+              "Select All",
+              "",
+              "Clear"
+            ],
+            "focused": true,
+            "shown": true,
+            "closed": true
+          },
+          {
+            "page": "terminal",
+            "labels": [
+              "Copy",
+              "Select All",
+              "",
+              "Clear"
+            ],
+            "focused": true,
+            "shown": true,
+            "closed": true
+          }
+        ],
+        "terminalCallbacks": 1,
+        "mainWindowCallbacks": 0
+      },
+      {
+        "platform": "win32",
+        "language": "zh-CN",
+        "electron": "45.0.0",
+        "popups": [
+          {
+            "page": "terminal",
+            "labels": [
+              "复制",
+              "全选",
+              "",
+              "清空"
+            ],
+            "focused": true,
+            "shown": true,
+            "closed": true
+          },
+          {
+            "page": "terminal",
+            "labels": [
+              "复制",
+              "全选",
+              "",
+              "清空"
+            ],
+            "focused": true,
+            "shown": true,
+            "closed": true
+          }
+        ],
+        "terminalCallbacks": 1,
+        "mainWindowCallbacks": 0
+      }
+    ]
+  }
+]

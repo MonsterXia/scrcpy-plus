@@ -40,7 +40,7 @@
 
 | 组件 | 待处理项 | 关闭条件 |
 | --- | --- | --- |
-| 桌面与共享窗口 | 桌面沿用 AGPL-3.0。按 [Echo 文件沿革](mit-migration.md#echo-文件沿革)追踪仍进入 main、preload、renderer 的派生实现。另按[共享源码导入记录](dependency-sources.md)核对 electron-share 快照缺少独立授权的遗留文件。 | 按窗口或 IPC 验证独立实现、调用契约和已移除的路径。Echo 其余代码与素材一并纳入[四项上游重写验收](#四项上游重写验收)。 |
+| 桌面与共享窗口 | 桌面沿用 AGPL-3.0。[PR #162](https://github.com/MonsterXia/scrcpy-plus/pull/162) 独立实现 `showContextMenu` 主进程端，基线 `87e36e54`。[Echo 与 electron-share 逐文件产物、既有合入点及 Windows 验收](desktop-context-menu-migration.md)已登记。renderer 菜单桥和其余共享 IPC 继续待处理。 | 按窗口或 IPC 验证独立实现、调用契约和已移除的路径。下批先核对 renderer 菜单回调与取消。Echo 其余代码与素材一并纳入[四项上游重写验收](#四项上游重写验收)。 |
 | 独立 CLI / MCP | tgz 沿用桌面包的 AGPL-3.0。按[两入口审计](cli-mcp-migration.md)核对自有代码改授范围。对写入 `mcp.cjs` 的 Zod 等内嵌片段，分别处理原始回答的 CC BY-SA 3.0 / 2.5 及其他引用的来源问题。 | 为实际进入产物的片段记录授权、适用义务与处置，必要时替换。重建两个入口并解开 tgz，核对 LICENSE、包元数据和 notices，复验 CLI 与 MCP 协议。 |
 | iOS USB 冻结助手 | [PR #158](https://github.com/MonsterXia/scrcpy-plus/pull/158) 从 `87e36e54` 拆出独立查询（`6293b65`、`0aebc7b`），用于确认 iOS 17–26 上已挂载的个性化 DDI。Windows x64 环回 TLS、旧挂载回退与助手冻结已验。11 个锁定包均仍在本次 PYZ；真机待验。[调用映射、制品及回退记录](ios-frozen-device-services.md) | 独立实现或采用授权明确的替代后端，保留免配置体验。用干净环境重建两平台助手，核对锁文件、冻结 PYZ、随包源码和元数据，确认这些组件已退出。已合入的读写能力在 macOS 有真机证据，Windows USB 专项由 [PR #148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 跟踪。 |
 | iOS USB 助手依赖的许可冲突 | [两包溯源与 dev.5 复验](ios-helper-dependency-provenance.md)，基线 `87e36e54`，[PR #161](https://github.com/MonsterXia/scrcpy-plus/pull/161)。两端 PYZ 各有 6 个对应模块。`remotezip2==0.0.2` 的行为改动追到 MIT 上游 PR #29，现有 wheel 声明仍冲突。`pytun-pmd3==3.0.3` 的 fork 平台实现仍缺许可澄清；wheel 内 Wintun SDK 已与官方原件比对。 | 待冻结助手线裁去远端 IPSW 读取或改用明确来源，解除用户态 RSD 对内核 TUN 的导入；若保留原包需补齐对应授权。重建 Windows x64 和 macOS arm64 助手，复验调用、PYZ、散装文件及 notices 后关闭。 |
