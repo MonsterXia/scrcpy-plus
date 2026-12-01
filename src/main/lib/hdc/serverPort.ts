@@ -51,7 +51,7 @@ function hasServerGreeting(port: number): Promise<boolean> {
     socket.once('close', () => finish(false))
     socket.on('readable', () => {
       const prefix = socket.read(12)
-      if (prefix) finish([16, 44].includes(prefix.readUInt32BE(0)) && prefix.toString('ascii', 4) === 'OHOS HDC')
+      if (prefix) finish(prefix.length === 12 && [16, 44].includes(prefix.readUInt32BE(0)) && prefix.toString('utf8', 4) === 'OHOS HDC')
     })
   })
 }

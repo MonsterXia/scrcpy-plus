@@ -201,6 +201,7 @@ test('a foreground HDC daemon with no -s is recognized by its greeting among its
   const { load, frame } = require('./helpers/overview-fixture.cjs')
   const { resolveServerPort } = load('src/main/lib/hdc/serverPort.ts')
   const forwarded = net.createServer(socket => socket.end('not a control channel'))
+  const shortReply = net.createServer(socket => socket.end('x'))
   const control = net.createServer(socket => {
     const hello = Buffer.alloc(16)
     hello.write('OHOS HDC')
@@ -208,12 +209,12 @@ test('a foreground HDC daemon with no -s is recognized by its greeting among its
     socket.write(greeting.subarray(0, 7))
     setImmediate(() => socket.end(greeting.subarray(7)))
   })
-  for (const server of [forwarded, control]) {
+  for (const server of [forwarded, shortReply, control]) {
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     t.after(() => new Promise(resolve => server.close(resolve)))
   }
-  const listeners = async () => [forwarded.address().port, control.address().port]
+  const listeners = async () => [forwarded.address().port, shortReply.address().port, control.address().port]
   assert.equal(await resolveServerPort('hdc -m', listeners), control.address().port)
   assert.equal(await resolveServerPort('hdc -s 8710 list targets', listeners), undefined)
 })
