@@ -20,6 +20,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus performance monitor, React adapter, stylesheet and per-package Component adapter (vendor/packages/luna-performance-monitor/src/)\n' +
     'Scrcpy Plus About window (src/share/main/window/about.ts and src/share/renderer/about/)\n' +
     'Scrcpy Plus file and video preview (src/share/main/window/video.ts, src/share/renderer/video/, src/share/renderer/components/FilePreview.tsx and FilePreview.module.scss)\n' +
+    'Scrcpy Plus image viewer, DOM viewer and split panes, including their framework bindings, scoped styles and package-local helpers (vendor/packages/luna-{image-viewer,dom-viewer,split-pane}/src/)\n' +
     'Scrcpy Plus application log terminal (src/share/main/window/terminal.ts and src/share/renderer/terminal/)\n' +
     'Scrcpy Plus screencast frame image loader (src/renderer/screencast/lib/util.ts)\n' +
     'Scrcpy Plus Harmony mirror pointer coordinates (src/renderer/screencast/lib/pointerPosition.ts)\n' +
@@ -27,6 +28,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus HarmonyOS process list (src/main/lib/hdc/processList.ts)\n' +
     'Scrcpy Plus menu and Electron renderer presenter (vendor/packages/luna-menu/src/menu/ and src/share/renderer/lib/contextMenu.ts)\n' +
     'Scrcpy Plus hdckit target discovery (vendor/packages/hdckit/src/hdc/targetList.ts, Tracker.ts and ListTargetsCommand in command/targets.ts)\n' +
+    'Scrcpy Plus hdckit host channel (vendor/packages/hdckit/src/hdc/ChannelHandShake.ts, Connection.ts and Command.ts)\n' +
     'Scrcpy Plus HarmonyOS interactive HiLog sessions (src/main/lib/hdc/hilogSessions.ts)\n' +
     'Scrcpy Plus desktop application menu (src/main/lib/menu.ts)\n' +
     'Scrcpy Plus workspace panel preferences (src/renderer/main/store/application.ts, src/renderer/main/store/layout.ts, src/renderer/main/store/process.ts, src/renderer/main/store/panelPreferences.ts)\n' +
