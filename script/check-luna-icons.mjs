@@ -127,6 +127,21 @@ try {
     await page.mouse.move(b.x+b.width/2,b.y+20,{steps:3})
     await page.mouse.up()
     assert.equal(await selected.count(),2)
+    for (const cancellation of ['pointercancel', 'blur']) {
+      const third = await items.nth(2).boundingBox()
+      await page.mouse.move(third.x - 3, third.y + 2)
+      await page.mouse.down()
+      await page.mouse.move(third.x + 18, third.y + 23)
+      assert.equal(await selected.count(),1)
+      await page.evaluate(reason => {
+        if (reason === 'blur') window.dispatchEvent(new Event('blur'))
+        else document.dispatchEvent(new PointerEvent('pointercancel', {pointerId:1}))
+      }, cancellation)
+      assert.deepEqual(await selected.evaluateAll(nodes => nodes.map(n => n.icon.data.name)),
+        await items.evaluateAll(nodes => nodes.slice(0, 2).map(n => n.icon.data.name)))
+      await page.mouse.up()
+      assert.equal(await selected.count(), 2)
+    }
     await names.nth(2).click({modifiers:['Control']})
     assert.equal(await selected.count(),3)
     await names.nth(2).click({modifiers:['Control']})

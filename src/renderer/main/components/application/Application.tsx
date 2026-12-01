@@ -126,12 +126,13 @@ export default observer(function Application() {
             const loadedNames = new Set(infos.map((info) => info.bundleName))
             if (chunk.some((name) => !loadedNames.has(name))) setLoadError(true)
             bundleInfos = concat(bundleInfos, infos)
-            iconsRef.current = map(bundleInfos, (info) => ({
+            const newIcons = map(infos, (info) => ({
               info,
               src: escape(info.icon || defaultIcon),
               name: escape(info.label),
               style: { borderRadius: '20%' },
             }))
+            iconsRef.current = [...iconsRef.current, ...newIcons]
             setBundleInfos(bundleInfos)
           }
         } catch {

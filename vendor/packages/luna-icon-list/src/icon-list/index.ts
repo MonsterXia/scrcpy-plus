@@ -25,6 +25,8 @@ export class Icon {
   private image: HTMLImageElement
   private name: HTMLElement
   private label: HTMLElement
+  private renderedName?: string
+  private renderedSrc?: string
 
   constructor(list: IconList, readonly data: IIcon) {
     const doc = list.container.ownerDocument
@@ -48,16 +50,30 @@ export class Icon {
 
   render() {
     // The public name field accepts markup. Application escapes device labels.
-    this.label.innerHTML = this.data.name
-    this.name.title = this.label.textContent || ''
-    let src = this.data.src
-    if (src.includes('&')) {
-      const decoder = this.container.ownerDocument.createElement('textarea')
-      decoder.innerHTML = src
-      src = decoder.value
+    if (this.data.name !== this.renderedName) {
+      this.label.innerHTML = this.data.name
+      this.name.title = this.label.textContent || ''
+      this.renderedName = this.data.name
     }
-    this.image.setAttribute('src', src)
-    Object.assign(this.image.style, this.data.style)
+    if (this.data.src !== this.renderedSrc) {
+      let src = this.data.src
+      if (src.includes('&')) {
+        const decoder = this.container.ownerDocument.createElement('textarea')
+        decoder.innerHTML = src
+        src = decoder.value
+      }
+      this.image.setAttribute('src', src)
+      this.renderedSrc = this.data.src
+    }
+    const style = this.image.style
+    style.cssText = ''
+    for (const [key, value] of Object.entries(this.data.style || {})) {
+      const property = key.startsWith('--') ? key : key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase())
+      style.setProperty(property, String(value))
+      if (typeof value === 'number' && !style.getPropertyValue(property)) {
+        style.setProperty(property, value + 'px')
+      }
+    }
   }
 
   setSize(size: number) {
@@ -78,6 +94,7 @@ export default class IconList extends Widget<IOptions> {
   private clickTimers = new Map<Icon, Set<ReturnType<typeof setTimeout>>>()
   private selector?: DragSelector
   private dragBase = new Set<Icon>()
+  private extendDrag = false
   private swept = false
 
   constructor(container: HTMLElement, options: IOptions = {}) {
@@ -115,8 +132,27 @@ export default class IconList extends Widget<IOptions> {
 
   setIcons(data: IIcon[]) {
     const top = this.container.scrollTop
-    this.clear()
-    this.icons = data.map(entry => new Icon(this, entry))
+    // A metadata update can arrive between the first click and its double-click
+    // deadline. Keep the actual item and timer for every retained data record.
+    const previous = new Map<IIcon, Icon[]>()
+    for (let i = this.icons.length - 1; i >= 0; i--) {
+      const icon = this.icons[i]
+      const copies = previous.get(icon.data)
+      if (copies) copies.push(icon)
+      else previous.set(icon.data, [icon])
+    }
+    this.icons = data.map(entry => {
+      const icon = previous.get(entry)?.pop()
+      if (!icon) return new Icon(this, entry)
+      icon.render()
+      return icon
+    })
+    for (const copies of previous.values()) {
+      for (const removed of copies) {
+        this.cancelClicks(removed)
+        removed.container.remove()
+      }
+    }
     this.filter()
     this.container.scrollTop = top
   }
@@ -160,6 +196,7 @@ export default class IconList extends Widget<IOptions> {
     this.visible = this.icons.filter(icon => this.matches(icon))
     const visible = new Set(this.visible)
     this.select([...this.selected].filter(icon => visible.has(icon)))
+    for (const icon of this.dragBase) if (!visible.has(icon)) this.dragBase.delete(icon)
     if (this.anchor && !visible.has(this.anchor)) this.anchor = undefined
     for (const icon of this.icons) {
       if (!visible.has(icon)) {
@@ -264,7 +301,8 @@ export default class IconList extends Widget<IOptions> {
   private prepareDrag = (event: PointerEvent) => {
     if (event.button !== 0) return
     this.swept = false
-    this.dragBase = event.ctrlKey || event.metaKey ? new Set(this.selected) : new Set()
+    this.dragBase = new Set(this.selected)
+    this.extendDrag = event.ctrlKey || event.metaKey
   }
 
   private configureDrag() {
@@ -285,8 +323,13 @@ export default class IconList extends Widget<IOptions> {
       if (!this.swept && Math.max(parseFloat(area?.style.width || '0'), parseFloat(area?.style.height || '0')) < 4) return
       this.swept = true
       const hits = this.visible.filter(icon => selector.isSelected(icon.container))
-      this.select([...this.dragBase, ...hits])
+      this.select(this.extendDrag ? [...this.dragBase, ...hits] : hits)
     })
+    selector.on('cancel', () => {
+      if (this.swept) this.select(this.dragBase)
+      this.dragBase.clear()
+    })
+    selector.on('change', () => this.dragBase.clear())
   }
 
   destroy() {

@@ -77,7 +77,7 @@ export default class DragSelector extends Widget<{ theme?: string }> {
     if (!this.gesture || this.gesture.id !== event.pointerId) return
     if (event.clientX !== this.gesture.cursor.x || event.clientY !== this.gesture.cursor.y) this.move(event)
     this.area.remove()
-    try { this.emit('change') } finally { this.cancel() }
+    try { this.emit('change') } finally { this.release() }
   }
 
   private cancelPointer = (event: PointerEvent) => {
@@ -85,6 +85,12 @@ export default class DragSelector extends Widget<{ theme?: string }> {
   }
 
   private cancel = () => {
+    if (!this.gesture) return
+    this.release()
+    this.emit('cancel')
+  }
+
+  private release() {
     this.gesture = undefined
     this.bounds = undefined
     this.area.remove()
@@ -98,7 +104,7 @@ export default class DragSelector extends Widget<{ theme?: string }> {
 
   destroy() {
     this.container.removeEventListener('pointerdown', this.start)
-    this.cancel()
+    this.release()
     super.destroy()
   }
 

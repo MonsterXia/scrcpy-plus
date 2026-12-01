@@ -28,7 +28,8 @@ for (const format of ['cjs', 'esm']) {
       drag.destroy()
       assert.ok(host.contains(peer))
       const list = new List(host, { filter: /name/gi })
-      const data = { name: 'Name &amp; &lt;safe&gt;', src: 'test.png?a=1&amp;b=2', style: { borderRadius: '20%' } }
+      const data = { name: 'Name &amp; &lt;safe&gt;', src: 'test.png?a=1&amp;b=2',
+        style: { borderRadius: '20%', width:24, marginTop:3, opacity:0.5 } }
       list.setIcons([data, data])
       const items = () => [...host.querySelectorAll('.luna-icon-list-item')]
       assert.equal(items().length, 2)
@@ -38,6 +39,9 @@ for (const format of ['cjs', 'esm']) {
       assert.equal(first.querySelector('safe'), null)
       assert.equal(first.querySelector('img').getAttribute('src'), 'test.png?a=1&b=2')
       assert.equal(first.querySelector('img').style.borderRadius, '20%')
+      assert.equal(first.querySelector('img').style.width, '24px')
+      assert.equal(first.querySelector('img').style.marginTop, '3px')
+      assert.equal(first.querySelector('img').style.opacity, '0.5')
       const log = []
       list.once('select', icon => log.push(icon.data))
       first.querySelector('img').click()
