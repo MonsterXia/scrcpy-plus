@@ -24,10 +24,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: classify
+        name: Check for documentation-only changes
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          DIFF_RANGE: ${{ github.event_name == 'pull_request' && format('{0}...{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
+        run: bash script/check-ci-docs.sh "$DIFF_RANGE"
+
   ios-wda:
+    needs: changes
     # Package CI is automatic only for release preparation PRs from this repository.
     if: >-
-      (github.event_name == 'pull_request' &&
+      (needs.changes.outputs.docs_only != 'true' && github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        startsWith(github.head_ref, 'codex/release-') &&
        !endsWith(github.head_ref, '-evidence') &&
@@ -36,11 +55,17 @@ jobs:
     uses: ./.github/workflows/ios-wda-artifact.yml
 
   checks:
+    needs: changes
+    # A failed documentation check must also fail this required check.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
     # Keep the required check names stable when jobs are skipped.
     name: test
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Require successful change detection and documentation checks
+        if: needs.changes.result != 'success'
+        run: exit 1
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -54,7 +79,8 @@ jobs:
         run: npm test
 
   lint:
-    if: github.event_name != 'pull_request'
+    needs: changes
+    if: github.event_name != 'pull_request' && needs.changes.outputs.docs_only != 'true'
     name: lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
