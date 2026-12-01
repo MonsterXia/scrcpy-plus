@@ -28,19 +28,50 @@ export interface IOptions {
 }
 
 type Row = IEntry & { date: Date; container: HTMLElement }
-const palette = ['blue', 'purple', 'cyan', 'green', 'magenta', 'pink', 'red', 'orange', 'yellow', 'volcano', 'geekblue', 'gold', 'lime']
+const palette = [
+  'blue',
+  'purple',
+  'cyan',
+  'green',
+  'magenta',
+  'pink',
+  'red',
+  'orange',
+  'yellow',
+  'volcano',
+  'geekblue',
+  'gold',
+  'lime',
+]
 const levels = ['', '', 'V', 'D', 'I', 'W', 'E', 'F']
 
 function tagColor(tag: string) {
   let hash = 0
-  for (const char of tag) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0
-  return 'color-' + palette[hash % palette.length] + '-' + (6 + Math.floor(hash / palette.length) % 5)
+  for (const char of tag)
+    hash = (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0
+  return (
+    'color-' +
+    palette[hash % palette.length] +
+    '-' +
+    (6 + (Math.floor(hash / palette.length) % 5))
+  )
 }
 
 function timestamp(date: Date, compact: boolean) {
   const pad = (n: number, digits = 2) => String(n).padStart(digits, '0')
-  const time = [date.getHours(), date.getMinutes(), date.getSeconds()].map(n => pad(n)).join(':') + '.' + pad(date.getMilliseconds(), 3)
-  return compact ? time : [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join('-') + ' ' + time
+  const time =
+    [date.getHours(), date.getMinutes(), date.getSeconds()]
+      .map((n) => pad(n))
+      .join(':') +
+    '.' +
+    pad(date.getMilliseconds(), 3)
+  return compact
+    ? time
+    : [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join(
+        '-',
+      ) +
+        ' ' +
+        time
 }
 
 export default class Logcat extends Component<IOptions> {
@@ -53,12 +84,20 @@ export default class Logcat extends Component<IOptions> {
 
   constructor(container: HTMLElement, options: IOptions = {}) {
     super(container, 'luna-logcat', {
-      theme: 'light', maxNum: 10000, entries: [], view: 'standard', wrapLongLines: false, ...options,
+      theme: 'light',
+      maxNum: 10000,
+      entries: [],
+      view: 'standard',
+      wrapLongLines: false,
+      ...options,
     })
     this.viewport = container.ownerDocument.createElement('div')
     this.viewport.className = this.c('virtual-list')
     container.append(this.viewport)
-    this.list = new VirtualList(this.viewport, { theme: this.options.theme, autoScroll: true })
+    this.list = new VirtualList(this.viewport, {
+      theme: this.options.theme,
+      autoScroll: true,
+    })
     this.addSubComponent(this.list)
     container.addEventListener('contextmenu', this.contextMenu)
     this.readFilter()
@@ -97,18 +136,25 @@ export default class Logcat extends Component<IOptions> {
   }
 
   private matches(entry: Row) {
-    return entry.priority >= this.filters.priority &&
+    return (
+      entry.priority >= this.filters.priority &&
       (entry.package || '').toLowerCase().includes(this.filters.package) &&
       (entry.tag || '').toLowerCase().includes(this.filters.tag)
+    )
   }
 
   private wrap() {
-    this.container.classList.toggle(this.c('wrap-long-lines'), !!this.options.wrapLongLines)
+    this.container.classList.toggle(
+      this.c('wrap-long-lines'),
+      !!this.options.wrapLongLines,
+    )
     this.list.update()
   }
 
   private contextMenu = (event: MouseEvent) => {
-    const el = (event.target as Element)?.closest?.<HTMLElement>(this.c('.entry'))
+    const el = (event.target as Element)?.closest?.<HTMLElement>(
+      this.c('.entry'),
+    )
     this.emit('contextmenu', event, el && this.rowData.get(el))
   }
 
@@ -137,13 +183,17 @@ export default class Logcat extends Component<IOptions> {
   }
 
   private refresh() {
-    this.displayEntries = this.entries.filter(row => this.matches(row))
-    this.list.setItems(this.displayEntries.map(row => row.container))
+    this.displayEntries = this.entries.filter((row) => this.matches(row))
+    this.list.setItems(this.displayEntries.map((row) => row.container))
   }
 
   private trim() {
     const max = Math.floor(this.options.maxNum ?? 10000)
-    if (max <= 0 || this.entries.length < max + Math.max(1, Math.round(max / 10))) return false
+    if (
+      max <= 0 ||
+      this.entries.length < max + Math.max(1, Math.round(max / 10))
+    )
+      return false
     this.entries.splice(0, this.entries.length - max)
     this.refresh()
     return true
@@ -156,7 +206,11 @@ export default class Logcat extends Component<IOptions> {
 
   append(entry: IEntry) {
     if (this.disposed) return
-    const row = { ...entry, date: new Date(entry.date), container: this.container.ownerDocument.createElement('div') }
+    const row = {
+      ...entry,
+      date: new Date(entry.date),
+      container: this.container.ownerDocument.createElement('div'),
+    }
     this.rowData.set(row.container, row)
     this.format(row)
     this.entries.push(row)
@@ -173,16 +227,25 @@ export default class Logcat extends Component<IOptions> {
     this.list.clear()
   }
 
-  hasSelection() { return !!this.getSelection() }
+  hasSelection() {
+    return !!this.getSelection()
+  }
 
   getSelection() {
     const selection = this.container.ownerDocument.getSelection()
-    if (!selection || selection.isCollapsed || !this.container.contains(selection.anchorNode) ||
-        !this.container.contains(selection.focusNode)) return ''
+    if (
+      !selection ||
+      selection.isCollapsed ||
+      !this.container.contains(selection.anchorNode) ||
+      !this.container.contains(selection.focusNode)
+    )
+      return ''
     return selection.toString()
   }
 
-  scrollToEnd() { this.list.scrollToEnd() }
+  scrollToEnd() {
+    this.list.scrollToEnd()
+  }
 
   destroy() {
     this.container.removeEventListener('contextmenu', this.contextMenu)
@@ -193,6 +256,10 @@ export default class Logcat extends Component<IOptions> {
   }
 }
 // The historical CommonJS entry is directly constructible as well as .default.
-if (typeof exports !== 'undefined' && typeof module !== 'undefined' && exports.default === Logcat) {
+if (
+  typeof exports !== 'undefined' &&
+  typeof module !== 'undefined' &&
+  exports.default === Logcat
+) {
   module.exports = Object.assign(Logcat, { default: Logcat })
 }

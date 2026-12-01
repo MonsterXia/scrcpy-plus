@@ -3,36 +3,56 @@ import Emitter from 'licia/Emitter.js'
 import $ from 'licia/$.js'
 type Child = { destroy(): void; setOption(name: string, value: any): void }
 
-export default class Component<Options extends { theme?: string }> extends Emitter {
+export default class Component<
+  Options extends { theme?: string },
+> extends Emitter {
   readonly $container: ReturnType<typeof $>
   private platformClass: string
   private children = new Set<Child>()
   private scheme: MediaQueryList | undefined
   protected disposed = false
 
-  constructor(readonly container: HTMLElement, private prefix: string, protected options: Options) {
+  constructor(
+    readonly container: HTMLElement,
+    private prefix: string,
+    protected options: Options,
+  ) {
     super()
     this.$container = $(container)
-    const platform = container.ownerDocument.defaultView?.navigator.platform || ''
-    this.platformClass = this.c('platform-' + (/win/i.test(platform) ? 'windows' : /mac/i.test(platform) ? 'mac' : 'linux'))
+    const platform =
+      container.ownerDocument.defaultView?.navigator.platform || ''
+    this.platformClass = this.c(
+      'platform-' +
+        (/win/i.test(platform)
+          ? 'windows'
+          : /mac/i.test(platform)
+            ? 'mac'
+            : 'linux'),
+    )
     container.classList.add(this.platformClass)
-    this.scheme = container.ownerDocument.defaultView?.matchMedia?.('(prefers-color-scheme: dark)')
+    this.scheme = container.ownerDocument.defaultView?.matchMedia?.(
+      '(prefers-color-scheme: dark)',
+    )
     this.scheme?.addEventListener('change', this.applyTheme)
     container.classList.add(prefix)
     this.applyTheme()
   }
 
-  c = (names: string) => names.replace(/[\w-]+/g, name => this.prefix + '-' + name)
+  c = (names: string) =>
+    names.replace(/[\w-]+/g, (name) => this.prefix + '-' + name)
 
   private applyTheme = () => {
     const requested = this.options.theme || 'light'
-    const dark = requested === 'dark' || (requested === 'auto' && !!this.scheme?.matches)
+    const dark =
+      requested === 'dark' || (requested === 'auto' && !!this.scheme?.matches)
     this.container.classList.toggle(this.c('theme-dark'), dark)
     this.container.classList.toggle(this.c('theme-light'), !dark)
     for (const child of this.children) child.setOption('theme', requested)
   }
 
-  getOption(name: string) { return this.options[name as keyof Options] }
+  getOption(name: string) {
+    return this.options[name as keyof Options]
+  }
 
   setOption(name: string | Partial<Options>, value?: any) {
     if (typeof name !== 'string') {
@@ -47,8 +67,12 @@ export default class Component<Options extends { theme?: string }> extends Emitt
     this.emit('changeOption', name, value, previous)
   }
 
-  addSubComponent(child: Child) { this.children.add(child) }
-  removeSubComponent(child: Child) { this.children.delete(child) }
+  addSubComponent(child: Child) {
+    this.children.add(child)
+  }
+  removeSubComponent(child: Child) {
+    this.children.delete(child)
+  }
   destroySubComponents() {
     for (const child of this.children) child.destroy()
     this.children.clear()
@@ -59,7 +83,12 @@ export default class Component<Options extends { theme?: string }> extends Emitt
     this.disposed = true
     this.scheme?.removeEventListener('change', this.applyTheme)
     this.destroySubComponents()
-    this.container.classList.remove(this.prefix, this.platformClass, this.c('theme-dark'), this.c('theme-light'))
+    this.container.classList.remove(
+      this.prefix,
+      this.platformClass,
+      this.c('theme-dark'),
+      this.c('theme-light'),
+    )
     this.emit('destroy')
     this.removeAllListeners()
   }

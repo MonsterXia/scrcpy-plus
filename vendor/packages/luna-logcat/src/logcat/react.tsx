@@ -14,10 +14,13 @@ export default function LunaLogcat(props: Props) {
   const widget = useRef<Logcat | null>(null)
   const latest = useRef(props)
   useLayoutEffect(() => {
-    const { style, className, onCreate, onContextMenu, ...options } = latest.current
+    const { style, className, onCreate, onContextMenu, ...options } =
+      latest.current
     const log = new Logcat(host.current!, options)
     widget.current = log
-    log.on('contextmenu', (event, entry) => latest.current.onContextMenu?.(event, entry))
+    log.on('contextmenu', (event, entry) =>
+      latest.current.onContextMenu?.(event, entry),
+    )
     onCreate?.(log)
     return () => {
       widget.current = null
@@ -27,8 +30,16 @@ export default function LunaLogcat(props: Props) {
   useLayoutEffect(() => {
     const previous = latest.current
     latest.current = props
-    for (const key of ['entries', 'filter', 'maxNum', 'view', 'wrapLongLines', 'theme'] as const) {
-      if (previous[key] !== props[key]) widget.current?.setOption(key, props[key])
+    for (const key of [
+      'entries',
+      'filter',
+      'maxNum',
+      'view',
+      'wrapLongLines',
+      'theme',
+    ] as const) {
+      if (previous[key] !== props[key])
+        widget.current?.setOption(key, props[key])
     }
   })
   useLayoutEffect(() => {

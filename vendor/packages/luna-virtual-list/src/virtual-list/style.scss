@@ -1,5 +1,27 @@
 // SPDX-License-Identifier: MIT
-.luna-virtual-list { overflow: auto; overflow-anchor: none; }
-.items-space { position: relative; min-width: 100%; }
-.items, .fake-items { position: absolute; left: 0; right: 0; }
-.fake-items { height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+.luna-virtual-list {
+  overflow: auto;
+  overflow-anchor: none;
+}
+.items-space {
+  position: relative;
+  min-width: 100%;
+}
+.items-space::after {
+  content: '';
+  display: block;
+  height: 0;
+  width: var(--row-width, 0);
+}
+.items,
+.fake-items {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.fake-items {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}

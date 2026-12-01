@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: MIT
 import Component from '../share/Component.js'
 
-export interface IOptions { autoScroll?: boolean; theme?: string }
+export interface IOptions {
+  autoScroll?: boolean
+  theme?: string
+}
 
 // Row offsets are cumulative CSS pixels. Unknown rows use an estimate until
 // measured in the same width and CSS context as the visible rows.
 export default class VirtualList extends Component<IOptions> {
   private items: HTMLElement[] = []
   private heights = new WeakMap<HTMLElement, number>()
+  private widths = new WeakMap<HTMLElement, number>()
+  private widest = 0
   private offsets = [0]
   private measuredThrough = 0
   private frame = 0
@@ -20,7 +25,11 @@ export default class VirtualList extends Component<IOptions> {
   private resize: ResizeObserver
 
   constructor(container: HTMLElement, options: IOptions = {}) {
-    super(container, 'luna-virtual-list', { theme: 'light', autoScroll: false, ...options })
+    super(container, 'luna-virtual-list', {
+      theme: 'light',
+      autoScroll: false,
+      ...options,
+    })
     const doc = container.ownerDocument
     this.extent = doc.createElement('div')
     this.visible = doc.createElement('div')
@@ -40,7 +49,9 @@ export default class VirtualList extends Component<IOptions> {
     this.on('changeOption', () => this.schedule())
   }
 
-  clear() { this.setItems([]) }
+  clear() {
+    this.setItems([])
+  }
 
   append(el: HTMLElement) {
     this.items.push(el)
@@ -49,6 +60,7 @@ export default class VirtualList extends Component<IOptions> {
 
   setItems(elements: HTMLElement[]) {
     this.items = elements.slice()
+    this.recalculateWidth()
     this.offsets = [0]
     this.measuredThrough = 0
     if (!elements.length) {
@@ -63,6 +75,7 @@ export default class VirtualList extends Component<IOptions> {
     const index = this.items.indexOf(el)
     if (index < 0) return
     this.items.splice(index, 1)
+    if (this.widths.get(el) === this.widest) this.recalculateWidth()
     this.invalidate(index)
     this.schedule()
   }
@@ -72,10 +85,15 @@ export default class VirtualList extends Component<IOptions> {
       const i = this.items.indexOf(el)
       if (i < 0) return
       this.heights.delete(el)
+      const width = this.widths.get(el)
+      this.widths.delete(el)
+      if (width === this.widest) this.recalculateWidth()
       this.invalidate(i)
     } else {
       this.width = this.container.clientWidth
       this.heights = new WeakMap()
+      this.widths = new WeakMap()
+      this.widest = 0
       this.measuredThrough = 0
       this.offsets = [0]
     }
@@ -103,18 +121,31 @@ export default class VirtualList extends Component<IOptions> {
   }
 
   private schedule() {
-    if (!this.frame && !this.disposed) this.frame = requestAnimationFrame(this.render)
+    if (!this.frame && !this.disposed)
+      this.frame = requestAnimationFrame(this.render)
   }
 
   private layoutOffsets() {
     for (let i = this.offsets.length - 1; i < this.items.length; i++) {
-      this.offsets.push(this.offsets[i] + (this.heights.get(this.items[i]) ?? 20))
+      this.offsets.push(
+        this.offsets[i] + (this.heights.get(this.items[i]) ?? 20),
+      )
     }
     this.extent.style.height = this.offsets[this.items.length] + 'px'
+    this.extent.style.setProperty('--row-width', this.widest + 'px')
+  }
+
+  private recalculateWidth() {
+    this.widest = this.items.reduce(
+      (max, row) => Math.max(max, this.widths.get(row) || 0),
+      0,
+    )
+    this.extent.style.setProperty('--row-width', this.widest + 'px')
   }
 
   private rowAt(pixel: number) {
-    let low = 0, high = this.items.length
+    let low = 0,
+      high = this.items.length
     while (low < high) {
       const mid = (low + high) >>> 1
       if (this.offsets[mid + 1] <= pixel) low = mid + 1
@@ -128,10 +159,16 @@ export default class VirtualList extends Component<IOptions> {
     const host = this.container
     if (!host.clientWidth || !host.clientHeight) return
     this.layoutOffsets()
-    const follow = this.explicitEnd || (this.following && this.options.autoScroll)
-    const top = follow ? Math.max(0, this.offsets[this.items.length] - host.clientHeight) : host.scrollTop
+    const follow =
+      this.explicitEnd || (this.following && this.options.autoScroll)
+    const top = follow
+      ? Math.max(0, this.offsets[this.items.length] - host.clientHeight)
+      : host.scrollTop
     const first = this.rowAt(Math.max(0, top - host.clientHeight))
-    const end = Math.min(this.items.length, 1 + this.rowAt(top + 2 * host.clientHeight))
+    const end = Math.min(
+      this.items.length,
+      1 + this.rowAt(top + 2 * host.clientHeight),
+    )
     const rows = this.items.slice(first, end)
     const keep = new Set(rows)
     for (const child of Array.from(this.visible.children)) {
@@ -144,7 +181,10 @@ export default class VirtualList extends Component<IOptions> {
     }
     const background: HTMLElement[] = []
     const start = this.measuredThrough
-    while (this.measuredThrough < this.items.length && background.length < 192) {
+    while (
+      this.measuredThrough < this.items.length &&
+      background.length < 192
+    ) {
       const row = this.items[this.measuredThrough++]
       if (!this.heights.has(row) && !keep.has(row)) background.push(row)
     }
@@ -152,19 +192,24 @@ export default class VirtualList extends Component<IOptions> {
     let dirty = this.items.length
     for (const row of rows.concat(background)) {
       const height = row.getBoundingClientRect().height
-      if (height > 0 && this.heights.get(row) !== height) {
+      const width = Math.max(row.offsetWidth, row.scrollWidth)
+      this.widths.set(row, width)
+      this.widest = Math.max(this.widest, width)
+      if (this.heights.get(row) !== height) {
         this.heights.set(row, height)
         dirty = Math.min(dirty, keep.has(row) ? first : start)
       }
     }
     this.measure.replaceChildren()
+    this.extent.style.setProperty('--row-width', this.widest + 'px')
     if (dirty < this.items.length) {
       this.offsets.length = dirty + 1
       this.layoutOffsets()
     }
     this.visible.style.top = this.offsets[first] + 'px'
     if (follow) host.scrollTop = host.scrollHeight
-    if (dirty < this.items.length || this.measuredThrough < this.items.length) this.schedule()
+    if (dirty < this.items.length || this.measuredThrough < this.items.length)
+      this.schedule()
     else this.explicitEnd = false
   }
 
@@ -178,6 +223,10 @@ export default class VirtualList extends Component<IOptions> {
   }
 }
 // The historical CommonJS entry is directly constructible as well as .default.
-if (typeof exports !== 'undefined' && typeof module !== 'undefined' && exports.default === VirtualList) {
+if (
+  typeof exports !== 'undefined' &&
+  typeof module !== 'undefined' &&
+  exports.default === VirtualList
+) {
   module.exports = Object.assign(VirtualList, { default: VirtualList })
 }

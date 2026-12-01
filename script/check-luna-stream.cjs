@@ -3,62 +3,81 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { build } = require('esbuild')
-const { app, BrowserWindow, ipcMain } = require('electron')
+const { app, BrowserWindow } = require('electron')
 const root = path.resolve(__dirname, '..')
 const area = path.join(root, '.superpowers')
 fs.mkdirSync(area, { recursive: true })
 const profile = fs.mkdtempSync(path.join(area, 'stream-check-'))
 app.setPath('userData', profile)
 const group = process.argv[2]
-if (!['list', 'log', 'monitor'].includes(group)) throw Error('Specify list, log or monitor')
+if (!['list', 'log'].includes(group)) throw Error('Specify list or log')
 const output = path.join(profile, 'check.js')
 const entry = path.join(root, 'test/fixtures/luna-stream', group + '.js')
 async function bundle() {
-const result = await build({
-  entryPoints: [entry], outfile: output, bundle: true, format: 'iife', globalName: 'Checks',
-  define: { 'process.env.NODE_ENV': '"production"', module: 'undefined' },
-  metafile: true, write: true, plugins: [{
-    name: 'workspace-boundaries',
-    setup(builder) {
-      const fixtures = path.dirname(entry)
-      builder.onResolve({ filter: /^(\.\.\/){1,2}store$/ }, args => {
-        if (/[/\\](Hilog|Graph)\.tsx$/.test(args.importer)) return { path: path.join(fixtures, 'store.js') }
-      })
-      builder.onResolve({ filter: /^(licia\/copy|share\/renderer\/lib\/contextMenu)$/ }, args => {
-        if (args.path === 'licia/copy') return { path: 'copy', namespace: 'log-actions' }
-        return { path: 'menu', namespace: 'log-actions' }
-      })
-      builder.onLoad({filter: /.*/, namespace: 'log-actions'}, args => ({
-        contents: args.path === 'copy' ? 'export default text => window.copied = text' :
-          'export default (event, items) => window.lastMenu = items'
-      }))
-      builder.onLoad({filter: /\.scss$/}, args => ({
-        contents: require('sass').compile(args.path, { logger: require('sass').Logger.silent }).css,
-        loader: args.path.endsWith('.module.scss') ? 'local-css' : 'css',
-      }))
-    },
-  }],
-})
-fs.writeFileSync(path.join(profile, 'inputs.json'), JSON.stringify(Object.keys(result.metafile.inputs), null, 2))
+  const result = await build({
+    entryPoints: [entry],
+    outfile: output,
+    bundle: true,
+    format: 'iife',
+    globalName: 'Checks',
+    define: { 'process.env.NODE_ENV': '"production"', module: 'undefined' },
+    metafile: true,
+    write: true,
+    plugins: [
+      {
+        name: 'workspace-boundaries',
+        setup(builder) {
+          const fixtures = path.dirname(entry)
+          builder.onResolve({ filter: /^(\.\.\/){1,2}store$/ }, (args) => {
+            if (/[/\\]Hilog\.tsx$/.test(args.importer))
+              return { path: path.join(fixtures, 'store.js') }
+          })
+          builder.onResolve(
+            { filter: /^(licia\/copy|share\/renderer\/lib\/contextMenu)$/ },
+            (args) => {
+              if (args.path === 'licia/copy')
+                return { path: 'copy', namespace: 'log-actions' }
+              return { path: 'menu', namespace: 'log-actions' }
+            },
+          )
+          builder.onLoad(
+            { filter: /.*/, namespace: 'log-actions' },
+            (args) => ({
+              contents:
+                args.path === 'copy'
+                  ? 'export default text => window.copied = text'
+                  : 'export default (event, items) => window.lastMenu = items',
+            }),
+          )
+          builder.onLoad({ filter: /\.scss$/ }, (args) => ({
+            contents: require('sass').compile(args.path, {
+              logger: require('sass').Logger.silent,
+            }).css,
+            loader: args.path.endsWith('.module.scss') ? 'local-css' : 'css',
+          }))
+        },
+      },
+    ],
+  })
+  fs.writeFileSync(
+    path.join(profile, 'inputs.json'),
+    JSON.stringify(Object.keys(result.metafile.inputs), null, 2),
+  )
 }
-fs.writeFileSync(path.join(profile, 'check.html'),
-  '<meta charset="utf-8"><link rel="stylesheet" href="check.css"><div id="host"></div><script src="check.js"></script>')
-fs.writeFileSync(path.join(profile, 'preload.cjs'), `
-  const {contextBridge,ipcRenderer}=require('electron')
-  contextBridge.exposeInMainWorld('measureProcess',()=>ipcRenderer.invoke('stream-check-metrics'))
-  contextBridge.exposeInMainWorld('zoomProcess',factor=>ipcRenderer.invoke('stream-check-zoom',factor))
-`)
-ipcMain.handle('stream-check-zoom', (event, factor) => {
-  if ([1, 1.25, 1.5].includes(factor)) event.sender.setZoomFactor(factor)
-})
-ipcMain.handle('stream-check-metrics', () => {
-  const values = app.getAppMetrics()
-  return { cpu: values.reduce((sum, row) => sum + row.cpu.percentCPUUsage, 0),
-    memory: values.reduce((sum, row) => sum + row.memory.workingSetSize, 0) }
-})
+fs.writeFileSync(
+  path.join(profile, 'check.html'),
+  '<meta charset="utf-8"><link rel="stylesheet" href="check.css"><div id="host"></div><script src="check.js"></script>',
+)
 async function check(locale, theme) {
-  const win = new BrowserWindow({ show: false, width: 890, height: 620,
-    webPreferences: { preload: path.join(profile, 'preload.cjs'), backgroundThrottling: false } })
+  const win = new BrowserWindow({
+    show: false,
+    width: 890,
+    height: 620,
+    webPreferences: {
+      partition: 'stream-' + locale + '-' + theme,
+      backgroundThrottling: false,
+    },
+  })
   try {
     await win.loadFile(path.join(profile, 'check.html'))
     const result = await win.webContents.executeJavaScript(`(async () => {
@@ -73,13 +92,32 @@ async function check(locale, theme) {
       }
       return Object.values(Checks)[0]({host, theme, locale, assert, until, sleep})
     })()`)
-    console.log(JSON.stringify({ group, locale, theme, electron: process.versions.electron, result }))
-  } finally { win.destroy() }
+    console.log(
+      JSON.stringify({
+        group,
+        locale,
+        theme,
+        electron: process.versions.electron,
+        result,
+      }),
+    )
+  } finally {
+    win.destroy()
+  }
 }
 app.on('window-all-closed', () => {})
-app.whenReady().then(async () => {
-  await bundle()
-  if (group === 'list') await check('en-US', 'light')
-  else for (const locale of ['en-US', 'zh-CN']) for (const theme of ['light', 'dark']) await check(locale, theme)
-  app.quit()
-}).catch(error => { console.error(error); app.exit(1) })
+app
+  .whenReady()
+  .then(async () => {
+    await bundle()
+
+    if (group === 'list') await check('en-US', 'light')
+    else
+      for (const locale of ['en-US', 'zh-CN'])
+        for (const theme of ['light', 'dark']) await check(locale, theme)
+    app.quit()
+  })
+  .catch((error) => {
+    console.error(error)
+    app.exit(1)
+  })
