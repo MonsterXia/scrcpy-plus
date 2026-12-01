@@ -4,7 +4,7 @@
 
 自动 CI 按整个 PR 或整次 `master` push 判断文件用途。纯说明文档和截图只运行轻量文档检查；包含代码、工作流、打包输入或验收 JSON 时执行原有检查。手动安装包验收沿用已有输入。路径及命令见[构建指南](docs/build-guide.md)。
 
-Windows 本机已通过 `node --test test/ci-docs.test.cjs`，覆盖完整提交范围、混合变更、打包输入、跨目录重命名、不可比较的提交及冲突标记。最终提交的独立审查与 GitHub CI 结果在本次 PR 中核对。
+Windows 本机已通过 `node --test test/ci-docs.test.cjs`，覆盖分叉分支的比较范围、混合变更、打包输入、跨目录重命名、不可比较的提交及冲突标记。独立审查指出分类器自身的改动也必须经过单测，工作流现已在执行分类器前检查这一条件，并使用故障脚本验证。最终提交的独立审查与 GitHub CI 结果在 [PR #165](https://github.com/MonsterXia/scrcpy-plus/pull/165) 核对。
 
 ## Windows 单测与自动化目录权限（2026-11-30）
 

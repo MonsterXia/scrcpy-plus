@@ -40,7 +40,13 @@ jobs:
         if: github.event_name != 'workflow_dispatch'
         env:
           DIFF_RANGE: ${{ github.event_name == 'pull_request' && format('{0}...{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
-        run: bash script/check-ci-docs.sh "$DIFF_RANGE"
+        run: |
+          # Changes to the gate must run the tests that exercise it.
+          if git diff --quiet --no-renames "$DIFF_RANGE" -- .github/workflows/ci.yml script/check-ci-docs.sh; then
+            bash script/check-ci-docs.sh "$DIFF_RANGE"
+          else
+            echo "CI rules changed or comparison unavailable; running normal CI."
+          fi
 
   ios-wda:
     needs: changes
@@ -57,14 +63,14 @@ jobs:
   checks:
     needs: changes
     # A failed documentation check must also fail this required check.
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
+    if: ${{ always() && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
     # Keep the required check names stable when jobs are skipped.
     name: test
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Require successful change detection and documentation checks
-        if: needs.changes.result != 'success'
+        if: cancelled() || needs.changes.result != 'success'
         run: exit 1
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
