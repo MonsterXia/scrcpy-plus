@@ -146,10 +146,11 @@ export default class SplitPane extends Component<IOptions> {
     const drag = this.drag
     if (!drag || event.pointerId !== drag.id) return
     this.stop()
-    if (!drag.changed || !drag.span) return
-    const total = drag.first.weight + drag.second.weight
-    drag.first.weight = total * drag.first.size / drag.span
-    drag.second.weight = total - drag.first.weight
+    if (drag.changed && drag.span) {
+      const total = drag.first.weight + drag.second.weight
+      drag.first.weight = total * drag.first.size / drag.span
+      drag.second.weight = total - drag.first.weight
+    }
     this.emit('resize', this.panes.map(pane => pane.weight))
   }
 
