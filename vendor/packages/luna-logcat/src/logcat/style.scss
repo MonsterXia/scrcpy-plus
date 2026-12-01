@@ -1,122 +1,54 @@
-@use '../share/mixin' as *;
-@use '../share/theme' as *;
-@use '../share/theme' as theme;
-@use 'sass:meta';
-@use 'sass:map';
+// SPDX-License-Identifier: MIT
+@use 'sass:color';
 
 .luna-logcat {
-  unicode-bidi: embed;
-  position: relative;
-  line-height: #{$line-height-l-g}em;
-  border: 1px solid;
-  white-space: pre;
-  overflow: hidden;
-  @include component();
-  & {
-    user-select: text;
-    font-family: $font-family-code;
+  --log-bg: #fff;
+  --log-text: rgba(0, 0, 0, .88);
+  --log-debug: #1768a7;
+  --log-info: #197451;
+  --log-warn: #965e00;
+  --log-error: #c62d37;
+  color: var(--log-text);
+  background: var(--log-bg);
+  border: 1px solid #a3a3a3;
+  box-sizing: border-box;
+  font: 12px/21px ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+}
+.theme-dark {
+  --log-bg: #141414;
+  --log-text: #e3e3e3;
+  --log-debug: #76bbf2;
+  --log-info: #79cc9c;
+  --log-warn: #f4c05e;
+  --log-error: #ff8588;
+}
+.virtual-list { height: 100%; }
+.entry { padding-left: 4px; white-space: nowrap; user-select: text; }
+.entry > span { display: inline-block; vertical-align: top; }
+.date { margin-right: 4px; }
+.pid { width: 100px; }
+.tag, .package { width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.tag { color: var(--log-debug); }
+$tags: ('blue': #2674bf, 'purple': #7554b8, 'cyan': #16808b, 'green': #398400,
+  'magenta': #a84695, 'pink': #b33d75, 'red': #b64142, 'orange': #a75519,
+  'yellow': #7d710d, 'volcano': #b34a30, 'geekblue': #485fb6, 'gold': #886c14, 'lime': #617c19);
+@each $name, $tone in $tags {
+  @for $weight from 6 through 10 {
+    .color-#{$name}-#{$weight} { color: color.mix(#171717, $tone, ($weight - 6) * 10%); }
+    .theme-dark .color-#{$name}-#{$weight} { color: color.mix(#fff, $tone, (11 - $weight) * 7% + 25%); }
   }
-  &.wrap-long-lines {
-    white-space: pre-wrap;
-    word-break: break-all;
-    .message {
-      display: inline;
-    }
-  }
 }
-
-.entry {
-  padding-left: #{$padding-x-x-s}px;
-  font-size: #{$font-size-s-m}px;
+.message { white-space: pre; }
+.priority { min-width: 2em; text-align: center; border-radius: 3px; }
+.D { --level-color: var(--log-debug); }
+.I { --level-color: var(--log-info); }
+.W { --level-color: var(--log-warn); }
+.E, .F { --level-color: var(--log-error); }
+.D, .I, .W, .E, .F {
+  .message { color: var(--level-color); }
+  .priority { background: var(--level-color); color: var(--log-bg); }
 }
-
-.date,
-.pid,
-.tag,
-.package,
-.priority {
-  display: inline-block;
-  white-space: nowrap;
-  vertical-align: top;
-}
-
-.message {
-  display: inline-block;
-}
-
-.wrap-long-lines .message {
-  display: inline;
-}
-
-.date {
-  margin-right: #{$margin-x-x-s}px;
-}
-
-.pid {
-  width: 100px;
-  text-align: center;
-}
-
-.tag,
-.package {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  width: 150px;
-}
-
-.priority {
-  padding: 0 #{$padding-x-s}px;
-}
-
-@each $theme in ('light', 'dark') {
-  .theme-#{$theme} {
-    @include theme-var(border-color, color-border, $theme);
-    .W {
-      .priority {
-        @include theme-var(background-color, color-warning-text, $theme);
-      }
-      .message {
-        @include theme-var(color, color-warning-text, $theme);
-      }
-    }
-
-    .E,
-    .F {
-      .priority {
-        @include theme-var(background-color, color-error-text, $theme);
-      }
-      .message {
-        @include theme-var(color, color-error-text, $theme);
-      }
-    }
-
-    .D {
-      .priority {
-        @include theme-var(background-color, color-success-text, $theme);
-      }
-    }
-
-    .I {
-      .priority {
-        @include theme-var(background-color, color-info-text, $theme);
-      }
-    }
-
-    $colors: 'blue', 'purple', 'cyan', 'green', 'magenta', 'pink', 'red',
-      'orange', 'yellow', 'volcano', 'geekblue', 'gold', 'lime';
-
-    $theme-variables: meta.module-variables(theme);
-    @each $color in $colors {
-      @for $i from 6 through 10 {
-        .color-#{$color}-#{$i} {
-          $variable-name: if(
-            $theme == 'dark',
-            #{$color}-#{$i}-dark,
-            #{$color}-#{$i}
-          );
-          color: map.get($theme-variables, $variable-name);
-        }
-      }
-    }
-  }
+.wrap-long-lines {
+  .entry { white-space: normal; overflow-wrap: anywhere; }
+  .message { display: inline; white-space: pre-wrap; }
 }

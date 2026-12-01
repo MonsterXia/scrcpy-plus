@@ -2,7 +2,7 @@
 // Run in Electron so measurements, scroll events and canvas use the native renderer.
 const fs = require('node:fs')
 const path = require('node:path')
-const { buildSync } = require('esbuild')
+const { build } = require('esbuild')
 const { app, BrowserWindow, ipcMain } = require('electron')
 const root = path.resolve(__dirname, '..')
 const area = path.join(root, '.superpowers')
@@ -13,11 +13,34 @@ const group = process.argv[2]
 if (!['list', 'log', 'monitor'].includes(group)) throw Error('Specify list, log or monitor')
 const output = path.join(profile, 'check.js')
 const entry = path.join(root, 'test/fixtures/luna-stream', group + '.js')
-buildSync({
+async function bundle() {
+const result = await build({
   entryPoints: [entry], outfile: output, bundle: true, format: 'iife', globalName: 'Checks',
   define: { 'process.env.NODE_ENV': '"production"', module: 'undefined' },
-  metafile: true, write: true,
+  metafile: true, write: true, plugins: [{
+    name: 'workspace-boundaries',
+    setup(builder) {
+      const fixtures = path.dirname(entry)
+      builder.onResolve({ filter: /^(\.\.\/){1,2}store$/ }, args => {
+        if (/[/\\](Hilog|Graph)\.tsx$/.test(args.importer)) return { path: path.join(fixtures, 'store.js') }
+      })
+      builder.onResolve({ filter: /^(licia\/copy|share\/renderer\/lib\/contextMenu)$/ }, args => {
+        if (args.path === 'licia/copy') return { path: 'copy', namespace: 'log-actions' }
+        return { path: 'menu', namespace: 'log-actions' }
+      })
+      builder.onLoad({filter: /.*/, namespace: 'log-actions'}, args => ({
+        contents: args.path === 'copy' ? 'export default text => window.copied = text' :
+          'export default (event, items) => window.lastMenu = items'
+      }))
+      builder.onLoad({filter: /\.scss$/}, args => ({
+        contents: require('sass').compile(args.path, { logger: require('sass').Logger.silent }).css,
+        loader: args.path.endsWith('.module.scss') ? 'local-css' : 'css',
+      }))
+    },
+  }],
 })
+fs.writeFileSync(path.join(profile, 'inputs.json'), JSON.stringify(Object.keys(result.metafile.inputs), null, 2))
+}
 fs.writeFileSync(path.join(profile, 'check.html'),
   '<meta charset="utf-8"><link rel="stylesheet" href="check.css"><div id="host"></div><script src="check.js"></script>')
 fs.writeFileSync(path.join(profile, 'preload.cjs'), `
@@ -55,6 +78,7 @@ async function check(locale, theme) {
 }
 app.on('window-all-closed', () => {})
 app.whenReady().then(async () => {
+  await bundle()
   if (group === 'list') await check('en-US', 'light')
   else for (const locale of ['en-US', 'zh-CN']) for (const theme of ['light', 'dark']) await check(locale, theme)
   app.quit()
