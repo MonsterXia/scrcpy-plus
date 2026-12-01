@@ -16,19 +16,22 @@
     "url": "https://github.com/liriliri/luna/issues"
   },
   "homepage": "https://github.com/liriliri/luna#readme",
-  "dependencies": {
-    "licia": "^1.49.0"
-  },
   "module": "esm/data-grid/index.js",
   "peerDependencies": {
     "luna-menu": "^0.2.0"
   },
   "exports": {
-    ".": "./esm/data-grid/index.js",
+    ".": {
+      "import": "./esm/data-grid/index.js",
+      "require": "./cjs/data-grid/index.js"
+    },
     "./css": "./luna-data-grid.css",
     "./luna-data-grid.css": "./luna-data-grid.css",
     "./package.json": "./package.json",
-    "./react": "./esm/data-grid/react.js"
+    "./react": {
+      "import": "./esm/data-grid/react.js",
+      "require": "./cjs/data-grid/react.js"
+    }
   },
   "private": true
 }

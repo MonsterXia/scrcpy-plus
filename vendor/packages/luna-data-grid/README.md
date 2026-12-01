@@ -1,5 +1,9 @@
 # Luna Data Grid
 
+Scrcpy Plus maintains the MIT implementation in `src/data-grid/`, including the
+React binding, virtual viewport and stylesheet. Column sorting uses a CSS
+indicator. The following documentation records the original package interface.
+
 Grid for displaying datasets.
 
 ## Demo
