@@ -35,9 +35,8 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, name: string) {
 function rowHeight(value?: number) {
   return typeof value === 'number' && value >= 16 && value <= 80 ? Math.round(value) : 20
 }
-function cellText(value: any): string {
-  return String(value?.nodeType === 1 ? value.textContent ?? '' : value ?? '')
-}
+function sortValue(value: any) { return value?.nodeType === 1 ? value.textContent ?? '' : value }
+function cellText(value: any): string { return String(sortValue(value) ?? '') }
 
 export class DataGridNode {
   readonly container = element('tr', 'node')
@@ -54,14 +53,14 @@ export class DataGridNode {
     this.selectable = selectable
     this.dirty = true
   }
-  text() { return this.grid.visibleIds.map(id => cellText(this.data[id])).join(' ') }
+  text() { return this.grid.getOption('columns').map(column => cellText(this.data[column.id])).join(' ') }
   select() { this.container.classList.add(prefix + 'selected') }
   deselect() { this.container.classList.remove(prefix + 'selected') }
 
-  render() {
+  render(force = true) {
     const ids = this.grid.visibleIds
     this.container.classList.toggle(prefix + 'selectable', this.selectable)
-    if (this.layout === ids && !this.dirty) return
+    if (!force && this.layout === ids && !this.dirty) return
     this.dirty = false
     const cells = this.container.cells
     while (cells.length > ids.length) this.container.deleteCell(-1)
@@ -115,6 +114,7 @@ export default class DataGrid {
     this.viewport.append(this.space)
     container.append(this.head, this.viewport)
     this.viewport.addEventListener('scroll', this.paint)
+    this.container.addEventListener('click', this.blankClick)
     this.body.addEventListener('click', this.rowEvent)
     this.body.addEventListener('dblclick', this.rowEvent)
     this.body.addEventListener('contextmenu', this.rowEvent)
@@ -159,10 +159,13 @@ export default class DataGrid {
     const old = this.options[key]
     if (key === 'rowHeight') value = rowHeight(value as number) as IOptions[K]
     if (Object.is(value, old)) return
-    if (key === 'columns' && this.visibility.size) {
+    if (key === 'columns' && (this.visibility.size || this.widths.size)) {
       // Translate the labels without resetting the user's column choices.
-      value = (value as IColumn[]).map(column => this.visibility.has(column.id) && column.visible === undefined
-        ? { ...column, visible: this.visibility.get(column.id) } : column) as IOptions[K]
+      value = (value as IColumn[]).map(column => ({
+        ...column,
+        ...(this.widths.has(column.id) ? { weight: this.widths.get(column.id) } : {}),
+        ...(this.visibility.has(column.id) && column.visible === undefined ? { visible: this.visibility.get(column.id) } : {}),
+      })) as IOptions[K]
     }
     this.options[key] = value!
     if (key === 'theme') this.setTheme()
@@ -221,10 +224,17 @@ export default class DataGrid {
     if (next.length) this.emit('select', this.options.multiSelections ? next.slice() : next[0])
     else this.emit('deselect')
   }
+  private blankClick = (event: MouseEvent) => {
+    const control = (event.target as Element).closest('.' + prefix + 'node, .' + prefix + 'sortable, .' + prefix + 'resizer')
+    if (!control) this.changeSelection([])
+  }
   private rowEvent = (event: MouseEvent) => {
     const row = (event.target as Element).closest<HTMLTableRowElement>('tr')
     const node: DataGridNode | undefined = (row as (HTMLTableRowElement & { dataGridNode?: DataGridNode }) | null)?.dataGridNode
     if (!node) return
+    const group = this.selected
+    const deferCollapse = event.type === 'click' && this.options.multiSelections && group.length > 1 &&
+      group.includes(node) && !event.ctrlKey && !event.metaKey && !event.shiftKey
     if (event.type === 'dblclick') {
       for (const timer of this.clicks) clearTimeout(timer)
       this.clicks.clear()
@@ -236,11 +246,16 @@ export default class DataGrid {
       } else if (many && (event.ctrlKey || event.metaKey)) {
         this.changeSelection(this.selected.includes(node) ? this.selected.filter(item => item !== node) : [...this.selected, node])
         if (this.selected.includes(node)) this.anchor = node
-      } else this.selectSingle(node)
+      } else if (!deferCollapse) this.selectSingle(node)
     }
     const emit = () => this.emit(event.type, event, this.options.multiSelections ? this.getSelected() : node)
     if (event.type === 'click') {
-      const timer = setTimeout(() => { this.clicks.delete(timer); emit() }, 200)
+      const timer = setTimeout(() => {
+        this.clicks.delete(timer)
+        if (!this.view.includes(node)) return
+        if (deferCollapse && group === this.selected) this.selectSingle(node)
+        emit()
+      }, 200)
       this.clicks.add(timer)
     } else {
       if (event.type === 'contextmenu') event.preventDefault()
@@ -249,11 +264,12 @@ export default class DataGrid {
   }
 
   private refresh() {
-    const filter = this.options.filter
+    const option = this.options.filter
+    const filter = typeof option === 'string' ? option.trim().toLowerCase() : option
     this.view = this.nodes.filter(node => {
       if (!filter) return true
       if (typeof filter === 'function') return filter(node)
-      if (typeof filter === 'string') return node.text().toLowerCase().includes(filter.toLowerCase())
+      if (typeof filter === 'string') return node.text().toLowerCase().includes(filter)
       filter.lastIndex = 0
       return filter.test(node.text())
     })
@@ -261,7 +277,7 @@ export default class DataGrid {
     if (column && this.sort) {
       const compare = column.comparator ?? ((a, b) => collator.compare(cellText(a), cellText(b)))
       const direction = this.sort.ascending ? 1 : -1
-      this.view.sort((a, b) => direction * compare(a.data[column.id], b.data[column.id]))
+      this.view.sort((a, b) => direction * compare(sortValue(a.data[column.id]), sortValue(b.data[column.id])))
     }
     if (this.selected.length) {
       const visible = new Set(this.view)
@@ -275,11 +291,17 @@ export default class DataGrid {
     const pixels = this.options.rowHeight!
     this.container.style.setProperty('--luna-data-grid-row-height', pixels + 'px')
     this.space.style.height = this.view.length * pixels + 'px'
-    const header = this.header.offsetHeight || 20
+    const header = this.head.offsetHeight || this.header.offsetHeight || 20
+    const border = Math.max(0, this.container.offsetHeight - this.container.clientHeight)
     const automatic = Math.min(this.options.maxHeight ?? Infinity,
-      Math.max(this.options.minHeight ?? 41, header + this.view.length * pixels))
-    const height = (this.fitted ? this.container.parentElement?.clientHeight : this.options.height) ?? automatic
-    this.viewport.style.height = Math.max(0, height - header) + 'px'
+      Math.max(this.options.minHeight ?? 41, header + border + this.view.length * pixels))
+    let height = this.options.height ?? automatic
+    const parent = this.container.parentElement
+    if (this.fitted && parent) {
+      const style = window.getComputedStyle(parent)
+      height = parent.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0)
+    }
+    this.viewport.style.height = Math.max(0, height - header - border) + 'px'
     this.head.style.marginRight = Math.max(0, this.viewport.offsetWidth - this.viewport.clientWidth) + 'px'
     this.paint()
   }
@@ -288,22 +310,38 @@ export default class DataGrid {
     const pixels = this.options.rowHeight!
     const count = Math.max(1, Math.ceil((this.viewport.clientHeight || parseFloat(this.viewport.style.height) || pixels) / pixels))
     const first = Math.max(0, Math.min(this.view.length - count, Math.floor(this.viewport.scrollTop / pixels)))
-    const start = Math.max(0, first - 4)
+    // Application themes use nth-child(even) for stripes. Start each window
+    // on an even record index so parity survives virtual scroll.
+    const start = 2 * Math.floor(Math.max(0, first - 4) / 2)
     const wanted = this.view.slice(start, first + count + 5)
     const active = document.activeElement as HTMLElement | null
-    const focused = active?.closest('tr')
+    const focused = active?.closest<HTMLTableRowElement>('tr')
     const owned = !!focused && this.body.contains(focused)
     const keep = new Set(wanted.map(node => node.container))
     for (const row of Array.from(this.body.rows)) if (!keep.has(row)) row.remove()
     for (const [index, node] of wanted.entries()) {
-      node.render()
+      node.render(false)
       if (this.body.rows[index] !== node.container) this.body.insertBefore(node.container, this.body.rows[index] ?? null)
     }
     this.table.style.top = start * pixels + 'px'
     if (owned && document.activeElement !== active) {
-      const next = active?.isConnected ? active : this.view[first]?.container
-      if (next && next.tabIndex < 0 && focused!.hasAttribute('tabindex')) next.tabIndex = focused!.tabIndex
-      if (next && !next.closest('[inert]')) next.focus({ preventScroll: true })
+      if (this.container.closest('[inert]') || (document.activeElement !== document.body &&
+        !this.container.contains(document.activeElement))) return
+      if (active?.isConnected) { active.focus({ preventScroll: true }); return }
+      const previousIndex = this.view.indexOf((focused as any).dataGridNode)
+      const candidates = this.view.slice(first, first + count).map(node => node.container)
+      if (previousIndex >= first + count) candidates.reverse()
+      if (focused!.isConnected) candidates.unshift(focused!)
+      for (const row of candidates) {
+        if (!row.hasAttribute('tabindex') && focused!.tabIndex >= 0) row.tabIndex = focused!.tabIndex
+        const focusable = row.tabIndex >= 0 ? row : row.querySelector<HTMLElement>(
+          'button:enabled, a[href], input:enabled, select:enabled, textarea:enabled, [contenteditable="true"], [tabindex]:not([tabindex="-1"])')
+        if (focusable && !focusable.closest('[inert]')) {
+          focusable.focus({ preventScroll: true })
+          if (document.activeElement === focusable) return
+        }
+      }
+      this.container.focus({ preventScroll: true })
     }
   }
 
@@ -356,8 +394,11 @@ export default class DataGrid {
     if (order === 'none') delete th.dataset.order
     else th.dataset.order = order
   }
+  private weight(col: IColumn) {
+    return this.widths.get(col.id) ?? (col.weight! > 0 ? col.weight! : 100 / this.columns.length)
+  }
   private sizeColumns() {
-    const weights = this.columns.map(col => this.widths.get(col.id) ?? (col.weight! > 0 ? col.weight! : 1))
+    const weights = this.columns.map(col => this.weight(col))
     const total = weights.reduce((sum, n) => sum + n, 0)
     for (const table of [this.header, this.table]) {
       table.querySelectorAll('col').forEach((col, i) => { col.style.width = weights[i] * 100 / total + '%' })
@@ -371,10 +412,15 @@ export default class DataGrid {
     const initial = Array.from(cells, cell => cell.getBoundingClientRect().width)
     const pair = initial[index] + initial[index + 1]
     if (!pair) return
+    const leftColumn = this.columns[index], rightColumn = this.columns[index + 1]
+    const pairWeight = this.weight(leftColumn) + this.weight(rightColumn)
     const minimum = Math.min(16, pair / 2)
+    let moved = false
     const move = (next: PointerEvent) => {
+      moved = true
       const left = Math.max(minimum, Math.min(pair - minimum, initial[index] + next.clientX - event.clientX))
-      this.columns.forEach((col, i) => this.widths.set(col.id, i === index ? left : i === index + 1 ? pair - left : initial[i]))
+      this.widths.set(leftColumn.id, pairWeight * left / pair)
+      this.widths.set(rightColumn.id, pairWeight * (pair - left) / pair)
       this.sizeColumns()
     }
     const stop = () => {
@@ -383,7 +429,11 @@ export default class DataGrid {
       window.removeEventListener('pointercancel', stop)
       window.removeEventListener('blur', stop)
       this.stopDrag = undefined
-      this.emit('changeColumn')
+      if (moved && !this.destroyed) {
+        this.options.columns = this.options.columns.map(column => this.widths.has(column.id)
+          ? { ...column, weight: this.widths.get(column.id) } : column)
+        this.emit('changeColumn')
+      }
     }
     this.stopDrag = stop
     window.addEventListener('pointermove', move)
@@ -417,6 +467,7 @@ export default class DataGrid {
     this.clicks.forEach(clearTimeout)
     this.clicks.clear()
     this.viewport.removeEventListener('scroll', this.paint)
+    this.container.removeEventListener('click', this.blankClick)
     this.body.removeEventListener('click', this.rowEvent)
     this.body.removeEventListener('dblclick', this.rowEvent)
     this.body.removeEventListener('contextmenu', this.rowEvent)

@@ -50,7 +50,7 @@
 .node:nth-child(even) { background: #8881; }
 .selectable { cursor: default; }
 .selectable:hover { background: #8883; }
-.selected { background: var(--luna-color-primary-bg, #4185ce44); }
+.node.selected, .node.selected:hover { background: var(--luna-color-primary-bg, #4185ce44); }
 .resizer {
   position: absolute;
   z-index: 1;

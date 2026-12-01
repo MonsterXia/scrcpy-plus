@@ -88,8 +88,8 @@ try {
       const colors = []
       for (const theme of ['light', 'dark']) {
         await page.evaluate(async ([lang, color]) => {
-          await main.setSettingsStore('language', lang)
-          await main.setSettingsStore('theme', color)
+          if (await main.getSettingsStore('language') !== lang) await main.setSettingsStore('language', lang)
+          if (await main.getSettingsStore('theme') !== color) await main.setSettingsStore('theme', color)
         }, [language, theme])
         const expected = dictionaries[language][title]
         await surface.waitForFunction(({ selector, theme, column, expected }) =>
@@ -138,8 +138,13 @@ try {
   const processes = await matrix(page, '#panel-process .luna-data-grid', 'name', 'processName', 28)
   await processes.locator('[data-process-pid="71"]').press('Enter')
   await processes.locator('.luna-data-grid-selected').waitFor()
+  await processes.locator('.luna-data-grid-data-container').click({ position: { x: 10, y: 50 } })
+  assert.equal(await processes.locator('.luna-data-grid-selected').count(), 0)
   await navigate('webview')
   const webview = await matrix(page, '[data-webview] .luna-data-grid', 'title', 'title', 28)
+  const width = (await webview.locator('th[data-id="url"]').boundingBox()).width
+  const share = width / (await webview.locator('.luna-data-grid-header').boundingBox()).width
+  assert.ok(share > 0.50 && share < 0.56, 'URL column retains its relative weight')
   await webview.locator('[data-webview-id]').first().press('Enter')
   await webview.locator('.luna-data-grid-selected').waitFor()
   await navigate('overview')
@@ -162,15 +167,16 @@ try {
   await sort.press('Enter')
   await sort.press('Enter')
   assert.equal(await sort.getAttribute('aria-sort'), 'descending')
-  const grip = toolGrid.locator('.luna-data-grid-resizer').first()
-  const head = toolGrid.locator('th').first()
+  const head = toolGrid.locator('th[data-id="cpu"]')
+  const grip = head.locator('.luna-data-grid-resizer')
   const start = await head.boundingBox()
   const point = await grip.boundingBox()
   await tool.mouse.move(point.x + point.width / 2, point.y + point.height / 2)
   await tool.mouse.down()
   await tool.mouse.move(point.x + 30, point.y + point.height / 2, { steps: 4 })
   await tool.mouse.up()
-  assert.ok((await head.boundingBox()).width > start.width + 10)
+  const end = await head.boundingBox()
+  assert.ok(end.width > start.width + 10, 'CPU column grew from ' + start.width + ' to ' + end.width)
   await tool.close()
   const reopened = await openProcess()
   await reopened.locator('[data-process-pid]').first().waitFor()

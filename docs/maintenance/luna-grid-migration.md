@@ -62,3 +62,13 @@ node --test test/data-grid-height.test.cjs test/application-keyboard.test.cjs te
 上述定向测试在 `f43465f` 通过 135/135，lint 和 i18n 均通过。CJS/ESM 的包与 React 入口实际加载，esbuild 输入图和 CSS 检查涵盖两组生成物。Windows 实窗联验使用已合入 #162 的主进程菜单处理器。旧通用 Component 的 Licia DOM 包装与子组件注册没有应用调用方。macOS 实窗、物理设备操作、同源 Windows/macOS 安装包解包、原生菜单物理点击尚待验收。
 
 回退表格 PR 并重建 vendor 和 renderer，可恢复原表格引擎、React 包装、字体及端口弹窗的原表头逻辑。菜单保留独立的 PR 边界。
+
+### 表格独立审查和输入复核
+
+[表格 PR #173](https://github.com/MonsterXia/scrcpy-plus/pull/173) 的首个远端 head 为 `0bf3790`，基线为已包含菜单的 `735eb46`。独立审查者分别运行基线和候选，复现后修复了以下可观察差异。
+
+- WebView 的未设权重 URL 列在 600px 窗口恢复到 316px。拖动后的相邻权重可在 `changeColumn` 回调内读取，翻译表头后保留。fit 扣除父容器上下内边距、表头实高和边框。
+- 点击视口空白清除选中，对多选组双击保留整组，单击在排除双击后收缩选择。滚动淘汰按钮所在行时，向最近的可见行或行内控件转移焦点；斑马纹沿用记录的奇偶序。
+- 自定义比较器收到元素单元格的文字，字符串过滤去除首尾空白并搜索隐藏列。直接修改节点数据后调用 render 会刷新显示。
+
+在 `735eb46` 加本批表格的生产输入图中，两包均没有旧共享模块路径。其他包仍有与历史 Component.ts 字节相同的输入，包括 dom-viewer、drag-selector、icon-list、image-viewer、logcat、modal、performance-monitor、split-pane 和 virtual-list。历史表格 hooks.ts 的相同副本也由其中六个 React 包编译；菜单 util.ts 的相同副本来自 drag-selector 和 split-pane，表格 util.ts 的相同副本来自 dom-viewer、icon-list 和 modal。这些路径归各自组件维护。对 `dist/renderer/assets` 逐文件搜索原字体字节及 base64 编码，菜单字体 1184 字节（SHA-256 `dfb7f781f4cec2146bda6810b40012a2e5daa73ca210862a28f32158f8f50a18`）和表格字体 1180 字节（`c2ad64d7c756f6a611c47585d74c3e2a510d797f6efb74297c5417b181311458`）均无匹配。
