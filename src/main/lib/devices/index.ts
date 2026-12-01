@@ -2,7 +2,7 @@ import { renewIos, disposeIosSetup } from '../ios-provisioning'
 import { app } from 'electron'
 import type { DeviceDiscovery, ITarget } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
-import { getTargets, getOverview } from '../hdc'
+import { deviceEvents, getTargets, getOverview } from '../hdc'
 import { discoverAndroid, getAndroidOverview } from './android'
 import { discoverIos, getIosOverview } from './ios-usbmux'
 import { nativeMirrors } from '../../window/nativeMirror'
@@ -70,6 +70,12 @@ export async function startSelected(key: string) {
   else await mirrorSessions.start(target)
 }
 export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targets: ITarget[]) => void) {
+  // A device key may reappear on the replacement daemon. Its old capture and
+  // queued input belong to the removed connection, even if the key is equal.
+  deviceEvents.on('serverChanged', () => {
+    screencast.dispose()
+    for (const [key, target] of current) if (target.platform === 'harmony') current.delete(key)
+  })
   reconcileTools = onIosDiscovery
   handleEvent('getDevices', getDevices)
   handleEvent('getDeviceOverview', async (key: string) => {

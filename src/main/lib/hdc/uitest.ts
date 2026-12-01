@@ -85,7 +85,8 @@ const getDisplaySize: IpcGetDisplaySize = async function (connectKey) {
 
 export function captureInputEndpoint() { return { host: client.options.host, port: client.options.port } }
 export function inputSystemKey(key: string, code: number) {
-  return gateCaptureInput(key, undefined, () => sendScreencastSystemKey(key, code, client.options))
+  const endpoint = client.options
+  return gateCaptureInput(key, undefined, () => sendScreencastSystemKey(key, code, endpoint))
 }
 
 export function init(c: DeviceClient) {

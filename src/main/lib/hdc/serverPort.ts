@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -21,6 +22,46 @@ export function parseServerPort(command: string) {
   if (!/^\d{1,5}$/.test(digits)) return
   const port = Number(digits)
   if (port > 0 && port <= 65535) return port
+}
+
+// Foreground servers can inherit the port from their own environment without
+// putting it in argv. Inspect only listeners owned by that verified daemon.
+async function listenerPorts(pid: string) {
+  if (process.platform === 'win32') {
+    const script = `Get-NetTCPConnection -State Listen -OwningProcess ${pid} | Where-Object { $_.LocalAddress -in '127.0.0.1', '::ffff:127.0.0.1', '0.0.0.0', '::' } | Select-Object -ExpandProperty LocalPort`
+    const { stdout } = await execute('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], commandOptions)
+    return stdout.trim().split(/\s+/).map(Number)
+  }
+  const { stdout } = await execute('/usr/sbin/lsof', ['-nP', '-a', '-p', pid, '-iTCP', '-sTCP:LISTEN', '-Fn'], commandOptions)
+  return Array.from(stdout.matchAll(/^n(?:127\.0\.0\.1|\[::ffff:127\.0\.0\.1\]|\*):(\d+)$/gmi), match => Number(match[1]))
+}
+
+// A control socket sends a framed HDC greeting before the client writes.
+// Device forwards can listen under the same PID. Never send them a command.
+function hasServerGreeting(port: number): Promise<boolean> {
+  return new Promise(resolve => {
+    const socket = net.createConnection({ host: '127.0.0.1', port })
+    const timeout = setTimeout(() => finish(false), 400)
+    function finish(matches: boolean) {
+      clearTimeout(timeout)
+      socket.destroy()
+      resolve(matches)
+    }
+    socket.once('error', () => finish(false))
+    socket.once('close', () => finish(false))
+    socket.on('readable', () => {
+      const prefix = socket.read(12)
+      if (prefix) finish([16, 44].includes(prefix.readUInt32BE(0)) && prefix.toString('ascii', 4) === 'OHOS HDC')
+    })
+  })
+}
+
+export async function resolveServerPort(command: string, listeners: () => Promise<number[]>) {
+  if (!/(?:^|\s)-m(?:\s|$)/.test(command) || /(?:^|\s)-s(?:\s|$)/.test(command)) return parseServerPort(command)
+  const ports = [...new Set(await listeners())].filter(port => Number.isInteger(port) && port > 0 && port <= 65535)
+  const matches = await Promise.all(ports.map(hasServerGreeting))
+  const servers = ports.filter((_, index) => matches[index])
+  return servers.length === 1 ? servers[0] : undefined
 }
 
 let cached: { pid: string; port: number; checked: number } | undefined
@@ -47,7 +88,7 @@ export async function detectServerPort(): Promise<number | undefined> {
       if (!row || Number(row[1]) !== process.getuid?.()) return
       command = row[2]
     }
-    const port = parseServerPort(command)
+    const port = await resolveServerPort(command, () => listenerPorts(pid))
     if (port) cached = { pid, port, checked: Date.now() }
     return port
   } catch {

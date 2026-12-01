@@ -85,6 +85,7 @@ async function refreshConnection() {
       tracking = undefined
       tracker?.end()
       tracker = undefined
+      deviceEvents.emit('serverChanged')
       endpoint = { ...endpoint, port }
       client = Hdc.createClient({ ...endpoint, bin: client.options.bin })
       deviceEvents.emit('targets', [])

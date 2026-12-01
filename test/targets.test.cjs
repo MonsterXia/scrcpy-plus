@@ -194,3 +194,26 @@ test('recognizes local HDC daemon arguments and rejects client or remote address
     assert.equal(parseServerPort('hdc ' + args), undefined)
   }
 })
+
+test('a foreground HDC daemon with no -s is recognized by its greeting among its own listeners', async t => {
+  const net = require('node:net')
+  const { once } = require('node:events')
+  const { load, frame } = require('./helpers/overview-fixture.cjs')
+  const { resolveServerPort } = load('src/main/lib/hdc/serverPort.ts')
+  const forwarded = net.createServer(socket => socket.end('not a control channel'))
+  const control = net.createServer(socket => {
+    const hello = Buffer.alloc(16)
+    hello.write('OHOS HDC')
+    const greeting = frame(hello)
+    socket.write(greeting.subarray(0, 7))
+    setImmediate(() => socket.end(greeting.subarray(7)))
+  })
+  for (const server of [forwarded, control]) {
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    t.after(() => new Promise(resolve => server.close(resolve)))
+  }
+  const listeners = async () => [forwarded.address().port, control.address().port]
+  assert.equal(await resolveServerPort('hdc -m', listeners), control.address().port)
+  assert.equal(await resolveServerPort('hdc -s 8710 list targets', listeners), undefined)
+})
