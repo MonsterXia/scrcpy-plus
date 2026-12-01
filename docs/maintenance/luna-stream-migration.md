@@ -29,3 +29,32 @@ node_modules/.bin/electron script/check-luna-stream.cjs log
 复制探针执行生产菜单项并截获最终文本，未写系统剪贴板。主进程日志解析另有定向单测。未接物理 Android 或鸿蒙设备，未在 macOS 或安装包内重复这一组交互。
 
 PR #170 在 `8593f92` 的独立审查复现了选区随新日志滚动、改变筛选后停留在原位、重新使用离屏元素时尺寸过期以及小容量裁剪偏差。修订还恢复了父容器定高、上下文菜单数据副本、原始消息与显示文本各自的空白处理、未知优先级和 D/I 色标。新增 Electron 断言覆盖上述滚动、尺寸、菜单和保留行为。修订后 Windows 四组分别发入 11,000 条，耗时 101–107 ms；五个 Node 测试文件仍为 43/43，严格 TypeScript 通过。
+
+
+[PR #170](https://github.com/MonsterXia/scrcpy-plus/pull/170) 已合入 `4f9899d0`。最终 head `1dee9e25` 上的[独立增量审查](https://github.com/MonsterXia/scrcpy-plus/pull/170#issuecomment-7317151932)和 [GitHub Actions test](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46687080753/job/142783988018) 均通过。
+
+## 独立进程窗口性能图表
+
+Performance Monitor 1.2.2 的原件对应 Luna `6baffe8d`。从 `87e36e54` 的 README、公开类型、生产 Graph 的样本回调及旧版 Electron 输出确定行为。观察到 start 即时采样，随后约每 500 ms 读取数据；固定 100% 显示 100%/50%，每十秒标注墙钟时间。自动量程下 0.32、2.35、7.1、20、53 GB 的样本分别出现 0.4、4、8、20、60 GB 的上界。
+
+独立实现候选为 `b57f72c`，拆分提交 `84e16a6`，在日志合入点 `4f9899d0` 接回生产。进程工具窗继续通过真实 `getCpuAndMem()` 读取 Electron 的 CPU/工作集，Graph 每两秒取样，React 包装负责启动与销毁两个图表。图表的半秒读取、动画帧、尺寸监听和主题监听由包管理。画布按 CSS 尺寸及 devicePixelRatio 设置缓冲区，显示当前值、单位、曲线、数值刻度和时间轴。
+
+- 新输入为包的 `src/performance-monitor/{index.ts,react.tsx,style.scss}` 和该固定版本自己维护的 `src/share/Component.ts`，使用[组件 MIT 文本](../../LICENSES/MIT.txt)。原共享 hooks、主题与 mixin 已移除。包原 LICENSE、作者、版本、manifest 记录、上游 README 与 `component.json` 保留。后者仍用于构建样式。
+- CJS 构造函数、ESM 默认导出、React 入口和两种 CSS 别名均有验证。实际 renderer 使用 ESM 的组件、React 及 Component 三个模块和一份 CSS。Canvas 与系统字体完成绘制，未发现此包的图标、字体文件或 CSS 字体 URL。
+- 公开实例的 `$container` 与事件接口仍引入本地 Licia 1.49.0 的 `licia/$.js` 与 `licia/Emitter.js`，单包入口图的 65 个 Licia 模块与上文所列相同。React / JSX runtime、应用侧 MobX、原进程窗口样式及其他 Luna 包继续各自分发。回退本批 PR、重建 vendor 和 renderer 即恢复旧图表。
+
+### Windows 进程工具窗复验
+
+```powershell
+npm run build:renderer
+npm run build:preload
+node script/check-luna-inputs.mjs
+node --test test/luna-stream-entries.test.cjs test/shared-process-graph.test.cjs test/shared-process-store.test.cjs test/shared-process-window.test.cjs test/tool-window-lifecycle.test.cjs test/vendor.test.cjs test/build.test.cjs
+npm run check:i18n
+node_modules/.bin/electron script/check-luna-stream.cjs monitor
+node_modules/.bin/electron script/check-luna-process-built.cjs
+```
+
+Windows x64 / Electron 45.0.0 的四组语言 / 主题组合分别验证生产 Graph 读取该 Electron 实例的真实 CPU 和内存、数值单位、切换选项、窗口缩放、停止与重启、React 卸载及两个轮询层停止。46 CSS 像素的图在 100%、125%、150% 下实际缓冲区分别为 46、58、69 像素高。启动进程窗口的专项脚本另走生产工具窗、生产 preload、真实 IPC 和 Vite renderer，核对标题、两条曲线和数值、三档缩放后关闭重开。脚本用独立 profile 和一个隐藏主窗口保持应用运行；没有启动设备发现或结束其他系统进程。
+
+图表源文件已独立通过严格 TypeScript 检查。进程、工具窗生命周期、构建和 vendor 原有相关测试 27/27 通过。验证范围为 Windows 源码构建，macOS、物理多屏跨 DPI 和安装包升级仍待复验。

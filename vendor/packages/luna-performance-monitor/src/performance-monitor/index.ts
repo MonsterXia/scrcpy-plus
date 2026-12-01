@@ -23,6 +23,7 @@ export default class PerformanceMonitor extends Component<IOptions> {
   private chart: HTMLCanvasElement
   private observer: ResizeObserver
   private samples: Sample[] = []
+  private pausedAt = performance.now()
   private timer?: ReturnType<typeof setInterval>
   private frame?: number
 
@@ -96,6 +97,7 @@ export default class PerformanceMonitor extends Component<IOptions> {
   }
 
   stop() {
+    if (this.timer !== undefined) this.pausedAt = performance.now()
     clearInterval(this.timer)
     this.timer = undefined
     if (this.frame !== undefined) cancelAnimationFrame(this.frame)
@@ -127,12 +129,16 @@ export default class PerformanceMonitor extends Component<IOptions> {
     }
     ctx.stroke()
     if (!this.samples.length) return
+    const peak = this.samples.reduce(
+      (max, sample) => Math.max(max, sample.value),
+      0,
+    )
+    const step = peak ? 2 * 10 ** Math.floor(Math.log10(peak)) : 1
+    const autoMax =
+      peak && this.samples.length > 1 ? Math.ceil(peak / step) * step : 10
     const ceiling =
-      this.options.max && this.options.max > 0
-        ? this.options.max
-        : this.samples.reduce((max, sample) => Math.max(max, sample.value), 1) *
-          1.05
-    const now = performance.now()
+      this.options.max && this.options.max > 0 ? this.options.max : autoMax
+    const now = this.timer === undefined ? this.pausedAt : performance.now()
     ctx.strokeStyle = this.options.color || '#1a73e8'
     ctx.fillStyle = ctx.strokeStyle
     ctx.lineWidth = 1.5
@@ -158,6 +164,36 @@ export default class PerformanceMonitor extends Component<IOptions> {
     ctx.globalAlpha = 0.16
     ctx.fill()
     ctx.globalAlpha = 1
+    ctx.fillStyle = dark ? '#bdbdbd' : '#5c6268'
+    ctx.font = '10px system-ui, sans-serif'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'top'
+    for (const [fraction, labelY] of [
+      [1, 0],
+      [0.5, height / 2],
+    ]) {
+      ctx.fillText(
+        String(Number((ceiling * fraction).toPrecision(6))) +
+          (this.options.unit || ''),
+        2,
+        labelY,
+      )
+    }
+    const wallTime = performance.timeOrigin + now
+    const tick = 10000
+    const rightTick = Math.floor(wallTime / tick) * tick
+    ctx.textBaseline = 'bottom'
+    ctx.textAlign = 'center'
+    for (let time = rightTick; ; time -= tick) {
+      const at = width - ((wallTime - time) * pixelsPerSecond) / 1000
+      if (at < 25) break
+      if (at > width - 25) continue
+      const date = new Date(time)
+      const clock = [date.getHours(), date.getMinutes(), date.getSeconds()]
+        .map((n) => String(n).padStart(2, '0'))
+        .join(':')
+      ctx.fillText(clock, at, height)
+    }
   }
 
   destroy() {

@@ -17,6 +17,12 @@ export async function checkMonitor({
   sleep,
 }) {
   i18n.locale(locale)
+  const axis = new Set()
+  const fillText = CanvasRenderingContext2D.prototype.fillText
+  CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+    axis.add(text)
+    return fillText.call(this, text, ...args)
+  }
   runInAction(() => {
     store.theme = theme
   })
@@ -82,6 +88,11 @@ export async function checkMonitor({
   }
   await until(() => ipc.length >= 2, 'second process poll')
   const canvas = charts()[1]
+  assert(axis.has('100%') && axis.has('50%'), 'fixed CPU scale labels')
+  assert(
+    [...axis].some((text) => /^\d{2}:\d{2}:\d{2}$/.test(text)),
+    'wall-clock scale',
+  )
   const pixels = canvas
     .getContext('2d')
     .getImageData(0, 0, canvas.width, canvas.height).data
@@ -125,6 +136,7 @@ export async function checkMonitor({
   monitor.start()
   await until(() => calls > stopped, 'restart takes new sample')
   monitor.destroy()
+  CanvasRenderingContext2D.prototype.fillText = fillText
   const destroyed = calls
   await sleep(2200)
   assert(
