@@ -1,235 +1,89 @@
-import {
-  Children,
-  cloneElement,
-  FC,
-  isValidElement,
-  PropsWithChildren,
-  ReactElement,
-  useState,
-} from 'react'
-import { classPrefix } from '../share/util'
-import { IComponentOptions } from '../share/Component'
-import { Component } from '../share/react'
-import className from 'licia/className'
-import types from 'licia/types'
-import map from 'licia/map'
-import uniqId from 'licia/uniqId'
-import toStr from 'licia/toStr'
-import { IButtonState } from 'luna-toolbar'
+// SPDX-License-Identifier: MIT
+import { Children, cloneElement, isValidElement, useId, useState } from 'react'
+import type { PropsWithChildren } from 'react'
+import { platformClass } from './appearance.js'
+import type { IButtonState, INumberOptions } from './index.js'
 
-const c = classPrefix('toolbar')
+type Change = (key: string, value: any, previous: any) => void
+type Item = { disabled?: boolean; className?: string; onChange?: (value: any, previous: any) => void }
+type Field<T> = Item & { keyName: string; value: T }
 
-interface IToolbarProps extends IComponentOptions {
-  className?: string
-  onChange?: (key: string, val: any, oldVal: any) => void
-}
 
-const LunaToolbar: FC<PropsWithChildren<IToolbarProps>> = (props) => {
-  const children = Children.map(props.children, (child) => {
-    if (isValidElement(child)) {
-      const childProps: Partial<any> & React.Attributes = {}
-      const keyName = child.props.keyName
-      if (keyName) {
-        const onChange = child.props.onChange
-        childProps.onChange = (val: any, oldVal: any) => {
-          onChange && onChange(val, oldVal)
-          props.onChange && props.onChange(keyName, val, oldVal)
-        }
-      }
-
-      return cloneElement(child as ReactElement, childProps)
-    }
+export default function LunaToolbar({ children, theme = 'light', className, onChange }: PropsWithChildren<{
+  theme?: string; className?: string; onChange?: Change
+}>) {
+  const items = Children.map(children, child => {
+    if (!isValidElement<Partial<Field<unknown>>>(child) || !child.props.keyName) return child
+    const { keyName, onChange: itemChanged } = child.props
+    return cloneElement(child, { onChange(value, previous) {
+      itemChanged?.(value, previous)
+      onChange?.(keyName, value, previous)
+    } })
   })
-
-  return (
-    <Component
-      compName="toolbar"
-      theme={props.theme}
-      className={props.className}
-    >
-      {children}
-    </Component>
-  )
+  return <div className={['luna-toolbar', platformClass(), 'luna-toolbar-theme-' + theme, className].filter(Boolean).join(' ')}>
+    {items}
+  </div>
 }
 
-interface IToolbarItemProps {
-  disabled?: boolean
-  onChange?: (val: any, oldVal: any) => void
-  className?: string
+function Wrapper({ kind, className, disabled, children }: PropsWithChildren<Item & { kind: string }>) {
+  const classes = ['luna-toolbar-item', 'luna-toolbar-item-' + kind, disabled && 'luna-toolbar-disabled', className]
+  return <div className={classes.filter(Boolean).join(' ')} inert={disabled}>{children}</div>
 }
 
-const LunaToolbarItem: FC<
-  IToolbarItemProps & {
-    type: string
-    dangerouslySetInnerHTML?: { __html: string }
-  }
-> = (props) => {
-  return (
-    <div
-      className={className(
-        c(`item item-${props.type} ${props.disabled ? 'disabled' : ''}`),
-        props.className
-      )}
-      dangerouslySetInnerHTML={props.dangerouslySetInnerHTML}
-    >
-      {props.children}
-    </div>
-  )
+function changeHandler<T>(props: Field<T>) {
+  return (value: string | boolean) => props.onChange?.(value, props.value)
 }
 
-interface IToolbarTextProps extends IToolbarItemProps {
-  text: string
+export function LunaToolbarText(props: Item & { text: string }) {
+  return <Wrapper {...props} kind="text">{props.text}</Wrapper>
 }
 
-export const LunaToolbarText: FC<IToolbarTextProps> = (props) => {
-  return (
-    <LunaToolbarItem {...props} type="text">
-      {props.text}
-    </LunaToolbarItem>
-  )
+export function LunaToolbarButton(props: PropsWithChildren<Item & { onClick: () => void; state?: IButtonState }>) {
+  return <Wrapper {...props} kind="button">
+    <button type="button" disabled={props.disabled} onClick={props.onClick}
+      className={props.state ? 'luna-toolbar-' + props.state : undefined}>{props.children}</button>
+  </Wrapper>
 }
 
-interface IToolbarButtonProps extends IToolbarItemProps {
-  onClick: () => void
-  state?: IButtonState
+export function LunaToolbarSelect(props: Field<string> & { title?: string; options: Record<string, string> }) {
+  const change = changeHandler(props)
+  return <Wrapper {...props} kind="select">
+    <select title={props.title} disabled={props.disabled} value={props.value} onChange={e => change(e.currentTarget.value)}>
+      {Object.entries(props.options).map(([label, value]) => <option key={label} value={value}>{label}</option>)}
+    </select>
+  </Wrapper>
 }
 
-export const LunaToolbarButton: FC<PropsWithChildren<IToolbarButtonProps>> = (
-  props
-) => {
-  return (
-    <LunaToolbarItem {...props} type="button">
-      <button
-        className={props.state ? c(props.state) : ''}
-        onClick={props.onClick}
-      >
-        {props.children}
-      </button>
-    </LunaToolbarItem>
-  )
+export function LunaToolbarInput(props: Field<string> & { placeholder?: string }) {
+  const change = changeHandler(props)
+  return <Wrapper {...props} kind="input">
+    <input type="text" disabled={props.disabled} placeholder={props.placeholder} value={props.value}
+      onChange={e => change(e.currentTarget.value)} />
+  </Wrapper>
 }
 
-interface IToolbarSelectProps extends IToolbarItemProps {
-  keyName: string
-  value: string
-  title?: string
-  options: types.PlainObj<string>
+export function LunaToolbarNumber(props: Field<number> & INumberOptions) {
+  const change = changeHandler(props)
+  const [empty, setEmpty] = useState(false)
+  return <Wrapper {...props} kind="number">
+    <input type="number" min={props.min ?? 0} max={props.max ?? 10} step={props.step ?? 1}
+      value={empty ? '' : props.value} disabled={props.disabled} onChange={e => {
+        if (!props.onChange) return
+        setEmpty(e.currentTarget.value === '')
+        change(e.currentTarget.value)
+      }} />
+  </Wrapper>
 }
 
-export const LunaToolbarSelect: FC<IToolbarSelectProps> = (props) => {
-  const onChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    props.onChange && props.onChange(e.target.value, props.value)
-  }
+export function LunaToolbarSeparator(props: Item) { return <Wrapper {...props} kind="separator" /> }
+export function LunaToolbarSpace(props: Item) { return <Wrapper {...props} kind="space" /> }
+export function LunaToolbarHtml(props: PropsWithChildren<Item>) { return <Wrapper {...props} kind="html" /> }
 
-  return (
-    <LunaToolbarItem {...props} type="select">
-      <select title={props.title} value={props.value} onChange={onChange}>
-        {map(props.options, (val, key) => (
-          <option key={val} value={val}>
-            {key}
-          </option>
-        ))}
-      </select>
-    </LunaToolbarItem>
-  )
+export function LunaToolbarCheckbox(props: Field<boolean> & { label: string }) {
+  const id = useId()
+  const change = changeHandler(props)
+  return <Wrapper {...props} kind="checkbox">
+    <input type="checkbox" id={id} checked={props.value} disabled={props.disabled} onChange={e => change(e.currentTarget.checked)} />
+    <label htmlFor={id}>{props.label}</label>
+  </Wrapper>
 }
-
-interface IToolbarInputProps extends IToolbarItemProps {
-  keyName: string
-  value: string
-  placeholder?: string
-}
-
-export const LunaToolbarInput: FC<IToolbarInputProps> = (props) => {
-  const onChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    props.onChange && props.onChange(e.target.value, props.value)
-  }
-
-  return (
-    <LunaToolbarItem {...props} type="input">
-      <input
-        type="text"
-        value={props.value}
-        onChange={onChange}
-        placeholder={props.placeholder}
-      />
-    </LunaToolbarItem>
-  )
-}
-
-interface IToolbarNumberProps extends IToolbarItemProps {
-  keyName: string
-  value: number
-  min?: number
-  max?: number
-  step?: number
-}
-
-export const LunaToolbarNumber: FC<IToolbarNumberProps> = (props) => {
-  const [value, setValue] = useState(toStr(props.value))
-  const onChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (props.onChange) {
-      setValue(e.target.value)
-      props.onChange(e.target.value, props.value)
-    }
-  }
-
-  return (
-    <LunaToolbarItem {...props} type="number">
-      <input
-        type="number"
-        value={value !== '' ? props.value : value}
-        onChange={onChange}
-        min={props.min || 0}
-        max={props.max || 10}
-        step={props.step || 1}
-      />
-    </LunaToolbarItem>
-  )
-}
-
-export const LunaToolbarSeparator: FC<IToolbarItemProps> = (props) => {
-  return <div className={c('item item-separator')} />
-}
-
-export const LunaToolbarSpace: FC<IToolbarItemProps> = (props) => {
-  return <div className={c('item item-space')} />
-}
-
-export const LunaToolbarHtml: FC<PropsWithChildren<IToolbarItemProps>> = (
-  props
-) => {
-  return (
-    <LunaToolbarItem {...props} type="html">
-      {props.children}
-    </LunaToolbarItem>
-  )
-}
-
-interface IToolbarCheckboxProps extends IToolbarItemProps {
-  keyName: string
-  value: boolean
-  label: string
-}
-
-export const LunaToolbarCheckbox: FC<IToolbarCheckboxProps> = (props) => {
-  const id = uniqId(c('checkbox-'))
-
-  const onChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    props.onChange && props.onChange(e.target.checked, props.value)
-  }
-
-  return (
-    <LunaToolbarItem {...props} type="checkbox">
-      <input
-        type="checkbox"
-        id={id}
-        checked={props.value}
-        onChange={onChange}
-      />
-      <label htmlFor={id}>{props.label}</label>
-    </LunaToolbarItem>
-  )
-}
-
-export default LunaToolbar
