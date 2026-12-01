@@ -28,7 +28,7 @@ try {
     window.preload={setTitle:()=>{}};
     window.language=locale=>i18n.locale(locale);
     createRoot(document.getElementById('root')).render(<App/>);
-  `, resolveDir: root, loader: 'tsx' }, bundle: true, platform: 'browser', format: 'iife', outfile: path.join(temporary, 'renderer.js'),
+  `, resolveDir: root, loader: 'tsx' }, loader: { '.svg': 'dataurl' }, bundle: true, platform: 'browser', format: 'iife', outfile: path.join(temporary, 'renderer.js'),
     tsconfig: path.join(root, 'tsconfig.json'), plugins: [{ name: 'scss', setup(b) { b.onLoad({ filter: /\.scss$/ }, args => ({ contents: compile(args.path).css, loader: 'local-css' })) } }] })
   await fs.writeFile(path.join(temporary, 'index.html'), '<meta charset="utf-8"><link rel="stylesheet" href="renderer.css"><style>html,body,#root{height:100%;margin:0;font:14px system-ui;background:#181818;color:#eee}*{box-sizing:border-box}</style><div id="root"></div><script src="renderer.js"></script>')
   await fs.writeFile(path.join(temporary, 'main.cjs'), `const {app,BrowserWindow}=require('electron');app.whenReady().then(()=>{const w=new BrowserWindow({width:460,height:840,webPreferences:{contextIsolation:true}});w.loadFile(${JSON.stringify(path.join(temporary,'index.html'))})});app.on('window-all-closed',()=>app.quit());`)

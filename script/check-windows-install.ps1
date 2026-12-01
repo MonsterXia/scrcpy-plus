@@ -35,6 +35,11 @@ if ((Get-Item -LiteralPath $executable).VersionInfo.CompanyName -ne $pkg.author)
 }
 
 try {
+  if ($env:SCRCPY_PLUS_UPGRADE_BASELINE) {
+    $inventory = Join-Path $env:RUNNER_TEMP 'ios-media-after-upgrade.tsv'
+    & ./build/ios-provisioning/venv/Scripts/python.exe script/audit-windows-ios-media.py $installDir $inventory --expect-no-pyav
+    if ($LASTEXITCODE -ne 0) { throw 'Installed iOS media audit failed after upgrade' }
+  }
   if ($env:SCRCPY_PLUS_FONT_EVIDENCE) {
     foreach ($scale in @('1', '1.25', '1.5')) {
       node script/smoke-app.mjs $executable $scale
