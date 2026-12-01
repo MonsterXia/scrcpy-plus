@@ -1,32 +1,34 @@
-import { Menu } from 'electron'
-import type {
-  BrowserWindow,
-  MenuItemConstructorOptions,
-  WebContents,
-} from 'electron'
+// SPDX-License-Identifier: MIT
+import { BrowserWindow, Menu } from 'electron'
+import type { IpcMainInvokeEvent, MenuItemConstructorOptions, WebContents } from 'electron'
+import { mirrorOwner } from './window'
 
-export default function contextMenu(
-  win: BrowserWindow,
-  sender: WebContents,
-  x: number,
-  y: number,
-  template: MenuItemConstructorOptions[],
-) {
-  function bind(items: MenuItemConstructorOptions[]) {
-    for (const item of items) {
-      if (typeof item.click === 'string') {
-        const id = item.click
-        item.click = () => {
-          if (!sender.isDestroyed()) sender.send('clickContextMenu', id)
-        }
+// The renderer keeps the commands. IPC carries only their IDs and native menu options.
+type RendererMenuItem = Omit<MenuItemConstructorOptions, 'click' | 'submenu'> & {
+  click?: string
+  submenu?: RendererMenuItem[]
+}
+
+function nativeItems(sender: WebContents, items: RendererMenuItem[]): MenuItemConstructorOptions[] {
+  return items.map(({ click, submenu, ...options }) => {
+    const item: MenuItemConstructorOptions = options
+    if (submenu) item.submenu = nativeItems(sender, submenu)
+    if (typeof click === 'string') {
+      item.click = () => {
+        if (!sender.isDestroyed()) sender.send('clickContextMenu', click)
       }
-      if (Array.isArray(item.submenu)) bind(item.submenu)
     }
-  }
-  bind(template)
-  Menu.buildFromTemplate(template).popup({
-    window: win,
-    x: Math.round(x),
-    y: Math.round(y),
+    return item
   })
+}
+
+export function showContextMenu({ sender }: IpcMainInvokeEvent, x: number, y: number, items: RendererMenuItem[]) {
+  const mirror = mirrorOwner(sender)
+  const host = mirror?.mirrorHost ?? mirror ?? BrowserWindow.fromWebContents(sender)
+  if (!host || host.isDestroyed()) return
+
+  const bounds = mirror?.mirrorView?.getBounds()
+  host.focus()
+  const menu = Menu.buildFromTemplate(nativeItems(sender, items))
+  menu.popup({ window: host, x: Math.round(x + (bounds?.x ?? 0)), y: Math.round(y + (bounds?.y ?? 0)) })
 }
