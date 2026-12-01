@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+const assert = require('node:assert/strict')
+const { test } = require('node:test')
+const { JSDOM } = require('jsdom')
+
+for (const format of ['cjs', 'esm']) {
+  test(format + ' modal settings, HTML, DOM content and helper results', async () => {
+    const dom = new JSDOM('<main class="application"></main><aside></aside>')
+    global.window = dom.window
+    global.document = dom.window.document
+    const { default: Modal } = format === 'esm' ? await import('luna-modal') : { default: require('luna-modal') }
+    const host = document.querySelector('main')
+    const link = document.createElement('a')
+    const options = { title: '<b>text</b>', content: link, footer: '<i>HTML</i>', width: 320 }
+    const modal = new Modal(host, options)
+    const find = suffix => host.querySelector('.luna-modal-' + suffix)
+    assert.equal(modal.$container.get(0), host)
+    assert.ok(host.matches('.luna-modal-hidden'))
+    modal.show()
+    assert.equal(host.matches('.luna-modal-hidden'), false)
+    assert.equal(find('title').textContent, options.title)
+    assert.equal(find('title').childElementCount, 0)
+    assert.equal(find('content').firstChild, link)
+    assert.equal(find('footer').firstChild.tagName, 'I')
+    assert.equal(find('body').style.width, '320px')
+    const changes = []
+    modal.on('changeOption', (...args) => changes.push(args))
+    modal.setOption('title', '')
+    assert.deepEqual(changes, [['title', '', options.title]])
+    assert.ok(find('body').matches('.luna-modal-no-title'))
+    modal.setOption({ content: document.createTextNode('<img>'), footer: '' })
+    assert.equal(find('content').innerHTML, '&lt;img&gt;')
+    find('icon-close').click()
+    assert.ok(host.matches('.luna-modal-hidden'))
+    modal.destroy()
+    assert.equal(host.className, 'application')
+    assert.equal(host.children.length, 0)
+
+    const custom = document.querySelector('aside')
+    Modal.setContainer(custom)
+    Modal.i18n.locale('zh-CN')
+    const confirmation = Modal.confirm('<strong>操作</strong>')
+    assert.equal(custom.querySelector('strong').textContent, '操作')
+    assert.equal(custom.querySelector('.luna-modal-primary').textContent, '确定')
+    const alert = Modal.alert(document.createTextNode('<alert>'))
+    custom.querySelector('.luna-modal-secondary').click()
+    assert.equal(await confirmation, false)
+    assert.equal(custom.querySelector('.luna-modal-content').innerHTML, '&lt;alert&gt;')
+    custom.querySelector('.luna-modal-primary').click()
+    assert.equal(await alert, undefined)
+    Modal.i18n.locale('en-US')
+    const prompt = Modal.prompt('Name', 'Original')
+    const input = custom.querySelector('input')
+    assert.equal(document.activeElement, input)
+    assert.equal(input.value, 'Original')
+    assert.equal(custom.querySelector('.luna-modal-secondary').textContent, 'Cancel')
+    custom.querySelector('.luna-modal-secondary').click()
+    assert.equal(await prompt, null)
+    assert.ok(custom.matches('.luna-modal-hidden'))
+    dom.window.close()
+  })
+}

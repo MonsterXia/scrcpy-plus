@@ -21,11 +21,19 @@
   },
   "module": "esm/modal/index.js",
   "exports": {
-    ".": "./esm/modal/index.js",
+    ".": {
+      "import": "./esm/modal/index.js",
+      "require": "./cjs/modal/index.js",
+      "default": "./esm/modal/index.js"
+    },
     "./css": "./luna-modal.css",
     "./luna-modal.css": "./luna-modal.css",
     "./package.json": "./package.json",
-    "./react": "./esm/modal/react.js"
+    "./react": {
+      "import": "./esm/modal/react.js",
+      "require": "./cjs/modal/react.js",
+      "default": "./esm/modal/react.js"
+    }
   },
   "private": true
 }
