@@ -6,7 +6,9 @@ import re
 import sys
 from datetime import timezone
 
-from usb_services import DeviceServiceError, InstallationProxy, installed_profile_data, paired_device
+from usb_services import (
+    DeviceServiceError, InstallationProxy, has_mounted_personalized_image, installed_profile_data, paired_device,
+)
 
 PREFIX = 'io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner.'
 
@@ -142,16 +144,23 @@ async def operate(r):
     if not result['developerMode']:
         raise ValueError('developer-mode')
 
-    from pymobiledevice3.exceptions import RSDRequiredError
-    from pymobiledevice3.lockdown import create_using_usbmux
-    async with await create_using_usbmux(serial=r['udid'], connection_type='USB', autopair=False) as lockdown:
-        emit({'event':'phase','phase':'mounting'})
-        mount_over_rsd = False
-        try:
-            await ensure_developer_image(lockdown)
-        except RSDRequiredError:
-            # Newer devices install the DDI through the same tunnel used to launch the Runner.
-            mount_over_rsd = True
+    emit({'event':'phase','phase':'mounting'})
+    mount_over_rsd = False
+    try:
+        async with asyncio.timeout(5):
+            mounted = await has_mounted_personalized_image(r['udid'])
+    except (TimeoutError, EOFError, ConnectionResetError, BrokenPipeError):
+        # An inconclusive read can still be resolved by the existing mount backend.
+        mounted = False
+    if not mounted:
+        from pymobiledevice3.exceptions import RSDRequiredError
+        from pymobiledevice3.lockdown import create_using_usbmux
+        async with await create_using_usbmux(serial=r['udid'], connection_type='USB', autopair=False) as lockdown:
+            try:
+                await ensure_developer_image(lockdown)
+            except RSDRequiredError:
+                # Newer devices install the DDI through the same tunnel used to launch the Runner.
+                mount_over_rsd = True
     return {**result, **await start_runner(r['udid'], r['bundleId'], recovering, mount_over_rsd=mount_over_rsd, expected=expected)}
 
 async def start_runner(udid, bid, recovering=False, *, mount_over_rsd=False, expected=None):
