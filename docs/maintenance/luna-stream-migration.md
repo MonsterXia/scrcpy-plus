@@ -60,3 +60,8 @@ Windows x64 / Electron 45.0.0 的四组语言 / 主题组合分别验证生产 G
 图表源文件已独立通过严格 TypeScript 检查。进程、工具窗生命周期、构建和 vendor 原有相关测试 27/27 通过。验证范围为 Windows 源码构建，macOS、物理多屏跨 DPI 和安装包升级仍待复验。
 
 PR #176 初审在 `51c5f307` 复现了扩宽窗口后历史峰值丢失、关闭平滑后阶梯间出现斜线、格式化字符串的小数位被丢弃，以及选项声明失去键对应的返回类型。修订为已采样时间段保留额外缓冲，并仅按当前视区及相邻点计算量程。新增测试在 300 像素宽窗口模拟 70 秒数据，第 32 秒产生 80 GB 峰值；扩大到 650 像素后重新绘出该峰值和 80/40 GB 刻度。测试也检查阶梯路径、`12.0GB` 显示以及三包的公开选项声明。Logcat 与 Virtual List 在本批仅有该声明修正。复验命令为 `node --test test/luna-performance-monitor.test.cjs`。
+
+
+[PR #176](https://github.com/MonsterXia/scrcpy-plus/pull/176) 已合入 `afe116c9`。最终 head `9bd5b082` 基于 `93e0d8fb`。独立审查者复验上述四个问题，并在六个测试文件中取得 16/16 通过。[独立复审记录](https://github.com/MonsterXia/scrcpy-plus/pull/176#issuecomment-7317637820)
+
+最终 head 在 Windows 使用同步后的锁文件构建 renderer 和 preload；上方七个 Node 测试文件加上 `test/luna-performance-monitor.test.cjs`，共 30/30 通过。严格 TypeScript、双语词条检查和两个 Electron 探针均通过。实际 CI 的 `changes` 和 `test` 成功，发包任务按普通代码 PR 规则跳过。[GitHub Actions test](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46690928796/job/142797910163)
