@@ -1,63 +1,42 @@
-import { invoke } from './util'
-import types from 'licia/types'
+// SPDX-License-Identifier: MIT
 import { ipcRenderer } from 'electron'
-import {
-  IpcGetCpuAndMem,
-  IpcGetFileIcon,
-  IpcGetLanguage,
-  IpcGetLogs,
-  IpcGetOpenFile,
-  IpcGetProcessData,
-  IpcGetStore,
-  IpcGetTheme,
-  IpcIsCustomTitlebar,
-  IpcKillProcess,
-  IpcOpenDevtools,
-  IpcOpenExternal,
-  IpcOpenPath,
-  IpcOpenWindow,
-  IpcResolveResources,
-  IpcSendToWindow,
-  IpcSetStore,
-  IpcShowContextMenu,
-  IpcShowItemInFolder,
-  IpcShowOpenDialog,
-  IpcShowSaveDialog,
-  IpcShowVideo,
-} from '../common/types'
+import type * as Contract from '../common/types'
+import { invoke } from './util'
+
+function on(channel: string, receive: (...payload: any[]) => void) {
+  const forward = (_event: Electron.IpcRendererEvent, ...payload: any[]) => receive(...payload)
+  ipcRenderer.on(channel, forward)
+  return () => { ipcRenderer.removeListener(channel, forward) }
+}
 
 export default {
-  getLanguage: invoke<IpcGetLanguage>('getLanguage'),
-  getTheme: invoke<IpcGetTheme>('getTheme'),
-  getMemStore: invoke<IpcGetStore>('getMemStore'),
-  setMemStore: invoke<IpcSetStore>('setMemStore'),
-  openExternal: invoke<IpcOpenExternal>('openExternal'),
-  showContextMenu: invoke<IpcShowContextMenu>('showContextMenu'),
-  showOpenDialog: invoke<IpcShowOpenDialog>('showOpenDialog'),
-  showSaveDialog: invoke<IpcShowSaveDialog>('showSaveDialog'),
-  openPath: invoke<IpcOpenPath>('openPath'),
-  showItemInFolder: invoke<IpcShowItemInFolder>('showItemInFolder'),
-  toggleDevTools: invoke('toggleDevTools'),
-  sendToWindow: invoke<IpcSendToWindow>('sendToWindow'),
-  relaunch: invoke('relaunch'),
-  openWindow: invoke<IpcOpenWindow>('openWindow'),
-  getLogs: invoke<IpcGetLogs>('getLogs'),
-  clearLogs: invoke('clearLogs'),
-  isCustomTitlebar: invoke<IpcIsCustomTitlebar>('isCustomTitlebar'),
-  getOpenFile: invoke<IpcGetOpenFile>('getOpenFile'),
-  on: (event: string, cb: types.AnyFn) => {
-    const listener = (e, ...args) => cb(...args)
-    ipcRenderer.on(event, listener)
-    return () => ipcRenderer.off(event, listener)
-  },
-  showTerminal: invoke('showTerminal'),
-  resolveResources: invoke<IpcResolveResources>('resolveResources'),
-  getProcessData: invoke<IpcGetProcessData>('getProcessData'),
-  killProcess: invoke<IpcKillProcess>('killProcess'),
-  openDevtools: invoke<IpcOpenDevtools>('openDevtools'),
-  debugMainProcess: invoke('debugMainProcess'),
-  getCpuAndMem: invoke<IpcGetCpuAndMem>('getCpuAndMem'),
-  showProcess: invoke('showProcess'),
-  getFileIcon: invoke<IpcGetFileIcon>('getFileIcon'),
-  showVideo: invoke<IpcShowVideo>('showVideo'),
+  on,
+  clearLogs: invoke<(requestId?: string) => number>('clearLogs'),
+  debugMainProcess: invoke<() => void>('debugMainProcess'),
+  getCpuAndMem: invoke<Contract.IpcGetCpuAndMem>('getCpuAndMem'),
+  getFileIcon: invoke<Contract.IpcGetFileIcon>('getFileIcon'),
+  getLanguage: invoke<Contract.IpcGetLanguage>('getLanguage'),
+  getLogs: invoke<Contract.IpcGetLogs>('getLogs'),
+  getMemStore: invoke<Contract.IpcGetStore>('getMemStore'),
+  getOpenFile: invoke<Contract.IpcGetOpenFile>('getOpenFile'),
+  getProcessData: invoke<Contract.IpcGetProcessData>('getProcessData'),
+  getTheme: invoke<Contract.IpcGetTheme>('getTheme'),
+  isCustomTitlebar: invoke<Contract.IpcIsCustomTitlebar>('isCustomTitlebar'),
+  killProcess: invoke<Contract.IpcKillProcess>('killProcess'),
+  openDevtools: invoke<Contract.IpcOpenDevtools>('openDevtools'),
+  openExternal: invoke<Contract.IpcOpenExternal>('openExternal'),
+  openPath: invoke<Contract.IpcOpenPath>('openPath'),
+  openWindow: invoke<Contract.IpcOpenWindow>('openWindow'),
+  relaunch: invoke<() => void>('relaunch'),
+  resolveResources: invoke<Contract.IpcResolveResources>('resolveResources'),
+  sendToWindow: invoke<Contract.IpcSendToWindow>('sendToWindow'),
+  setMemStore: invoke<Contract.IpcSetStore>('setMemStore'),
+  showContextMenu: invoke<Contract.IpcShowContextMenu>('showContextMenu'),
+  showItemInFolder: invoke<Contract.IpcShowItemInFolder>('showItemInFolder'),
+  showOpenDialog: invoke<Contract.IpcShowOpenDialog>('showOpenDialog'),
+  showProcess: invoke<() => void>('showProcess'),
+  showSaveDialog: invoke<Contract.IpcShowSaveDialog>('showSaveDialog'),
+  showTerminal: invoke<() => void>('showTerminal'),
+  toggleDevTools: invoke<() => void>('toggleDevTools'),
+  showVideo: invoke<Contract.IpcShowVideo>('showVideo'),
 }

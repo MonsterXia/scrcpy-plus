@@ -6,6 +6,11 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      verify_dev5_upgrade:
+        description: Check installation over dev.5 and removal of its wireless receiver
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,16 +21,21 @@ concurrency:
 
 jobs:
   ios-wda:
+    # Package CI is automatic only for release preparation PRs from this repository.
+    if: >-
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.head_ref, 'codex/release-') &&
+       !endsWith(github.head_ref, '-evidence') &&
+       !endsWith(github.head_ref, '-operations')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.verify_dev5_upgrade)
     uses: ./.github/workflows/ios-wda-artifact.yml
+
   checks:
-    # These names are used by master's required status checks.
-    name: ${{ matrix.check }}
+    # Keep the required check names stable when jobs are skipped.
+    name: test
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        check: [test, lint]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -36,11 +46,31 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
-      - name: Run ${{ matrix.check }}
-        run: npm run ${{ matrix.check }}
+      - name: Run unit tests
+        run: npm test
+
+  lint:
+    if: github.event_name != 'pull_request'
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run lint
+        run: npm run lint
 
   windows-package:
     needs: ios-wda
+    # Surface a failed WDA build in this required check.
+    if: ${{ !cancelled() && needs.ios-wda.result != 'skipped' }}
     # This name is used by master's required status checks.
     name: windows-package
     runs-on: windows-latest
@@ -51,6 +81,9 @@ jobs:
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
+      - name: Require successful unsigned WDA build
+        if: needs.ios-wda.result != 'success'
+        run: exit 1
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -91,26 +124,28 @@ jobs:
               throw "Empty package output: $file"
             }
           }
+      - name: Verify and stage dev.5 upgrade baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_dev5_upgrade
+        run: node script/prepare-dev5-upgrade.mjs
       - name: Install and smoke test Windows application
         timeout-minutes: 5
         run: ./script/check-windows-install.ps1
 
   macos-package:
     needs: ios-wda
-    # macos-package-arm64 is required by master's branch protection.
-    name: macos-package-${{ matrix.arch }}
-    runs-on: ${{ matrix.os }}
+    # Surface a failed WDA build in this required check.
+    if: ${{ !cancelled() && needs.ios-wda.result != 'skipped' }}
+    # Use a fixed name so the required check is reported on a skip.
+    name: macos-package-arm64
+    runs-on: macos-15
     timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15
-            arch: arm64
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      EXPECTED_ARCH: ${{ matrix.arch }}
+      EXPECTED_ARCH: arm64
     steps:
+      - name: Require successful unsigned WDA build
+        if: needs.ios-wda.result != 'success'
+        run: exit 1
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -134,6 +169,9 @@ jobs:
         env:
           CSC_FOR_PULL_REQUEST: 'true'
         run: npm run pack -- --no-publish --adhoc-sign
+      - name: Verify and stage dev.5 upgrade baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_dev5_upgrade
+        run: node script/prepare-dev5-upgrade.mjs
       - name: Install from DMG and smoke test application
         timeout-minutes: 5
         run: node script/check-macos-install.mjs

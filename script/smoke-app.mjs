@@ -161,33 +161,14 @@ try {
     const crypto = process.getBuiltinModule('crypto')
     const root = process.resourcesPath
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'platform-backends.json'), 'utf8'))
-    const hashes = {}
-    for (const [name, file] of [['android','android/scrcpy-server'],['airplay','airplay/plus_airplay.node']]) {
-      const bytes = fs.readFileSync(path.join(root, file))
-      hashes[name] = { size:bytes.length, sha256:crypto.createHash('sha256').update(bytes).digest('hex') }
-    }
-    const require = process.getBuiltinModule('module').createRequire(path.join(root, 'app.asar/package.json'))
-    const native = require(path.join(root, 'airplay/plus_airplay.node'))
-    return { manifest, hashes, receiverAvailable:typeof native.Receiver === 'function' }
+    const bytes = fs.readFileSync(path.join(root, 'android/scrcpy-server'))
+    return { manifest, size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
+      airplay: fs.existsSync(path.join(root, 'airplay')) }
   })
-  assert.equal(nativeBackends.manifest.airplay.platform, process.platform)
-  assert.equal(nativeBackends.manifest.airplay.arch, process.arch)
-  assert.equal(nativeBackends.receiverAvailable, true, 'Installed AirPlay addon failed to load')
-  for (const name of ['android', 'airplay']) {
-    let expected = nativeBackends.manifest[name]
-    if (name === 'airplay' && process.platform === 'darwin') {
-      // Signing changes Mach-O bytes. Compare the installed payload with the
-      // signed staging app; the manifest describes the unsigned source build.
-      // check-macos-install also verifies the installed app's deep/strict seal.
-      const stageDirectory = process.arch === 'x64' ? 'mac' : `mac-${process.arch}`
-      const signedModule = path.resolve(process.env.SCRCPY_PLUS_PACK_OUTPUT || path.join('release', pkg.version), stageDirectory,
-        `${pkg.productName}.app`, 'Contents/Resources/airplay/plus_airplay.node')
-      const bytes = await readFile(signedModule)
-      expected = { size:bytes.length, sha256:createHash('sha256').update(bytes).digest('hex') }
-    }
-    assert.equal(nativeBackends.hashes[name].size, expected.size)
-    assert.equal(nativeBackends.hashes[name].sha256, expected.sha256)
-  }
+  assert.deepEqual(Object.keys(nativeBackends.manifest), ['android'])
+  assert.equal(nativeBackends.airplay, false)
+  assert.equal(nativeBackends.size, nativeBackends.manifest.android.size)
+  assert.equal(nativeBackends.sha256, nativeBackends.manifest.android.sha256)
   const browserWindow = await application.browserWindow(page)
   // DOM readiness can precede ready-to-show (or the application's fallback).
   // Observe the actual window without forcing it to show or skipping the check.

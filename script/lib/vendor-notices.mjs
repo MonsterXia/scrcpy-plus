@@ -4,6 +4,35 @@ import path from 'node:path'
 export async function vendorNotices(root) {
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'vendor/manifest.json'), 'utf8'))
   const sections = ['Scrcpy Harmony — third-party source notices\n\nLocal modifications do not replace upstream authorship or licenses.']
+  sections.push('Scrcpy Plus shared Electron preload, window manager, locale, logging, platform and appearance preferences\n' +
+    'Scrcpy Plus shared dialogs (src/share/renderer/dialog/)\n' +
+    'Scrcpy Plus mirror toolbar button (src/share/renderer/components/ToolbarIcon.tsx)\n' +
+    'Scrcpy Plus auxiliary tool window frame (src/share/renderer/tool-window/ToolWindow.tsx and ToolWindow.module.scss)\n' +
+    'Scrcpy Plus Electron process manager (src/share/main/window/process.ts and src/share/renderer/process/)\n' +
+    'Scrcpy Plus About window (src/share/main/window/about.ts and src/share/renderer/about/)\n' +
+    'Scrcpy Plus file and video preview (src/share/main/window/video.ts, src/share/renderer/video/, src/share/renderer/components/FilePreview.tsx and FilePreview.module.scss)\n' +
+    'Scrcpy Plus application log terminal (src/share/main/window/terminal.ts and src/share/renderer/terminal/)\n' +
+    'Scrcpy Plus screencast frame image loader (src/renderer/screencast/lib/util.ts)\n' +
+    'Scrcpy Plus desktop application menu (src/main/lib/menu.ts)\n' +
+    'Scrcpy Plus workspace panel preferences (src/renderer/main/store/application.ts, src/renderer/main/store/layout.ts, src/renderer/main/store/process.ts, src/renderer/main/store/panelPreferences.ts)\n' +
+    'Scrcpy Plus desktop profile store registry (src/main/lib/store.ts)\n' +
+    'Scrcpy Plus desktop startup and shutdown wiring (src/main/index.ts)\n' +
+    await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'))
+  sections.push('custom-electron-titlebar\n' +
+    await fs.readFile(path.join(root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8'))
+  const rendererPackages = [
+    'react', 'react-dom', 'scheduler', 'mobx', 'mobx-react-lite', 'use-sync-external-store',
+    '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-webgl', '@xterm/addon-canvas',
+  ]
+  for (const name of rendererPackages) {
+    const license = await fs.readFile(path.join(root, 'node_modules', name, 'LICENSE'), 'utf8')
+    sections.push(name + '\n' + license)
+  }
+  const stylesheet = '@xterm/xterm/css/xterm.css'
+  const css = await fs.readFile(path.join(root, 'node_modules', stylesheet), 'utf8')
+  const cssNotice = css.match(/^\/\*\*[\s\S]*?\*\//)?.[0]
+  if (!cssNotice?.includes('@license')) throw new Error('Missing xterm stylesheet license header')
+  sections.push(stylesheet + '\n' + cssNotice)
   for (const pkg of manifest.packages) {
     const license = await fs.readFile(path.join(root, 'vendor/packages', pkg.name, 'LICENSE'), 'utf8')
     sections.push(`${pkg.name} ${pkg.version}\n${pkg.repository}\nSource commit: ${pkg.gitHead}\n\n${license}`)
@@ -12,10 +41,7 @@ export async function vendorNotices(root) {
     sections.push(`${source.path}\n${source.repository}\nSource commit: ${source.commit}\n${source.license}`)
   }
   const sourceNotices = [
-    'vendor/scrcpy-server/LICENSE', 'vendor/airplay/uxplay/LICENSE',
-    'vendor/airplay/uxplay/lib/playfair/LICENSE.md', 'vendor/airplay/uxplay/lib/llhttp/LICENSE-MIT',
-    'vendor/airplay/libplist/COPYING', 'vendor/airplay/libplist/COPYING.LESSER',
-    'native/airplay/OPENSSL-LICENSE.txt', 'node_modules/node-addon-api/LICENSE.md',
+    'vendor/scrcpy-server/LICENSE', 'node_modules/node-addon-api/LICENSE.md',
     'node_modules/usb/LICENSE', 'node_modules/usb/libusb/COPYING', 'node_modules/ws/LICENSE',
   ]
   const tango = path.join(root, 'vendor/tango/SOURCE.json')

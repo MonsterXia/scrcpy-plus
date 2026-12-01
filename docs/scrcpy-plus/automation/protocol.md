@@ -8,7 +8,7 @@ Electron 服务仅在 `127.0.0.1` 随机端口监听。`<profile>/automation/dis
 
 服务依赖 Electron 的同 profile 单实例锁；另有 `server.lock` 防止服务重复启动。仅已取得 Electron 单实例锁的启动路径可回收确认进程已死亡的锁。身份无法确认时失败，不按进程名称批量清理。
 
-POSIX 目录 0700、凭据文件 0600，拒绝符号链接目录和非当前用户文件。Windows 使用当前 SID 的独立目录 ACL；实现已落地，Windows 真实验收仍 pending。ACL 实现参考 [Microsoft Set-Acl](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/set-acl?view=powershell-5.1)。
+POSIX 目录使用 0700，凭据文件使用 0600，并拒绝符号链接目录和非当前用户的凭据文件。Windows 通过 .NET 为自动化目录设置独立 ACL，禁用目录的权限继承，仅授予当前用户 SID 完全控制权限。目录内新建的凭据文件继承这条规则，设置失败时拒绝启动服务。Windows 自动化测试读取实际目录及凭据文件的 ACL。实现接口见 [Microsoft Directory.SetAccessControl](https://learn.microsoft.com/en-us/dotnet/api/system.io.directory.setaccesscontrol?view=netframework-4.8.1)。
 
 ## 请求与结果
 

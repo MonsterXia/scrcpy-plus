@@ -5,6 +5,11 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
+const rendererPackages = [
+  'react', 'react-dom', 'scheduler', 'mobx', 'mobx-react-lite', 'use-sync-external-store',
+  '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-webgl', '@xterm/addon-canvas',
+]
+
 function fixture(t) {
   // Child process.cwd() resolves symlinks such as macOS /var -> /private/var.
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'scrcpy-harmony build & package ')))
@@ -15,20 +20,24 @@ function fixture(t) {
   }
   const manifestPath = 'build/mac-icon/manifest.json'
   const iconManifest = require('../build/mac-icon/manifest.json')
-  for (const file of [manifestPath, ...Object.keys(iconManifest)]) {
+  const licenseFixtures = [
+    'LICENSES/MIT.txt',
+    'node_modules/custom-electron-titlebar/LICENSE',
+    'node_modules/@xterm/xterm/css/xterm.css',
+    ...rendererPackages.map(name => `node_modules/${name}/LICENSE`),
+  ]
+  for (const file of [...licenseFixtures, manifestPath, ...Object.keys(iconManifest)]) {
     const destination = path.join(root, file)
     fs.mkdirSync(path.dirname(destination), { recursive: true })
     fs.copyFileSync(path.resolve(__dirname, '..', file), destination)
   }
-  const platformManifest = {
-    android: { version: '3.3.3' }, airplay: { platform: process.platform, arch: process.arch, napi: 8 },
-  }
-  for (const [name, file] of [['android', 'scrcpy-server'], ['airplay', 'plus_airplay.node']]) {
-    const bytes = Buffer.from(`${name} source-built fixture`)
-    fs.mkdirSync(path.join(root, 'resources', name), { recursive: true })
-    fs.writeFileSync(path.join(root, 'resources', name, file), bytes)
-    Object.assign(platformManifest[name], { size: bytes.length, sha256: require('node:crypto').createHash('sha256').update(bytes).digest('hex') })
-  }
+  const server = Buffer.from('android source-built fixture')
+  fs.mkdirSync(path.join(root, 'resources/android'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'resources/android/scrcpy-server'), server)
+  const platformManifest = { android: {
+    version: '3.3.3', size: server.length,
+    sha256: require('node:crypto').createHash('sha256').update(server).digest('hex'),
+  } }
   fs.writeFileSync(path.join(root, 'resources/platform-backends.json'), JSON.stringify(platformManifest))
   const iosFiles = []
   for (const file of ['ios-sign' + (process.platform === 'win32' ? '.exe' : ''), 'device/ios-device' + (process.platform === 'win32' ? '.exe' : ''), 'WDA.ipa', 'THIRD_PARTY_NOTICES.txt']) {
@@ -93,6 +102,10 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   fs.writeFileSync(path.join(f.root, 'resources/native-video/unused-sdk.jar'), 'do not ship')
   fs.mkdirSync(path.join(f.root, 'dist/resources/native-video'), { recursive: true })
   fs.writeFileSync(path.join(f.root, 'dist/resources/native-video/stale-sdk.jar'), 'old build')
+  for (const dir of ['resources/airplay', 'dist/resources/airplay']) {
+    fs.mkdirSync(path.join(f.root, dir), { recursive: true })
+    fs.writeFileSync(path.join(f.root, dir, 'plus_airplay.node'), 'old addon')
+  }
   const result = f.run()
   assert.equal(result.status, 0, result.stderr)
   const pkg = JSON.parse(fs.readFileSync(path.join(f.root, 'dist/package.json')))
@@ -100,13 +113,41 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.equal(pkg.author, 'MonsterXia')
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/LICENSE'), 'utf8'), 'application license fixture')
   assert.match(fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /upstream license fixture/)
+  const notices = fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8')
+  assert.ok(notices.includes('src/main/lib/menu.ts'))
+  assert.ok(notices.includes('src/renderer/screencast/lib/util.ts'))
+  assert.ok(notices.includes('src/share/renderer/dialog/'))
+  assert.ok(notices.includes('src/share/renderer/components/ToolbarIcon.tsx'))
+  assert.ok(notices.includes('src/share/renderer/tool-window/ToolWindow.tsx'))
+  assert.ok(notices.includes('src/share/main/window/process.ts'))
+  assert.ok(notices.includes('src/share/main/window/about.ts'))
+  assert.ok(notices.includes('src/share/main/window/video.ts'))
+  assert.ok(notices.includes('src/share/renderer/components/FilePreview.tsx'))
+  assert.ok(notices.includes('src/share/main/window/terminal.ts'))
+  assert.ok(notices.includes('src/share/renderer/terminal/'))
+  const css = fs.readFileSync(path.join(f.root, 'node_modules/@xterm/xterm/css/xterm.css'), 'utf8')
+  const originalNotice = css.slice(0, css.indexOf('*/') + 2)
+  assert.ok(originalNotice.includes('Fabrice Bellard'))
+  assert.ok(notices.includes(originalNotice))
+  for (const name of rendererPackages) {
+    const license = fs.readFileSync(path.join(f.root, 'node_modules', name, 'LICENSE'), 'utf8')
+    assert.ok(notices.includes(name + '\n' + license), name)
+  }
+  assert.ok(notices.includes('src/main/index.ts'))
+  assert.ok(notices.includes('src/main/lib/store.ts'))
+  for (const entry of ['application', 'layout', 'process', 'panelPreferences']) {
+    assert.ok(notices.includes(`src/renderer/main/store/${entry}.ts`))
+  }
+  assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'LICENSES/MIT.txt'), 'utf8')))
+  assert.match(notices, /Scrcpy Plus shared Electron preload, window manager/)
+  assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8')))
   assert.deepEqual(pkg.devDependencies, { electron: '45.0.0' })
   assert.deepEqual(pkg.scripts, { start: 'electron main/index.js' })
   for (const dir of ['main', 'preload', 'renderer']) {
     assert.equal(fs.readFileSync(path.join(f.root, 'dist', dir, 'index.js'), 'utf8'), 'built')
   }
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/android/scrcpy-server'), 'utf8'), 'android source-built fixture')
-  assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/airplay/plus_airplay.node'), 'utf8'), 'airplay source-built fixture')
+  assert.equal(fs.existsSync(path.join(f.root, 'dist/resources/airplay')), false)
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/hdc/fixture.txt'), 'utf8'), 'resources/hdc')
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/uitestkit_sdk/fixture.txt'), 'utf8'), 'resources/uitestkit_sdk')
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/native-video/fixture.so'), 'utf8'), 'native fixture')
@@ -139,6 +180,20 @@ test('distribution excludes WDA source and signing cache, including stale output
   assert.equal(result.status, 0, result.stderr)
   for (const name of excluded) assert.equal(fs.existsSync(path.join(f.root, 'dist/build', name)), false, name)
   assert.equal(fs.readFileSync(path.join(f.root, 'build/ios-wda/signing-fixture'), 'utf8'), 'local signing cache')
+})
+
+test('build refuses a redirected resources directory before cleaning the old receiver', t => {
+  const f = fixture(t)
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'old-receiver-'))
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }))
+  fs.mkdirSync(path.join(other, 'airplay'))
+  fs.writeFileSync(path.join(other, 'airplay/plus_airplay.node'), 'original')
+  fs.mkdirSync(path.join(f.root, 'dist'))
+  fs.symlinkSync(other, path.join(f.root, 'dist/resources'), 'junction')
+  const result = f.run()
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /Staged resources must not be redirected/)
+  assert.equal(fs.readFileSync(path.join(other, 'airplay/plus_airplay.node'), 'utf8'), 'original')
 })
 
 test('a failed build stops before packaging incomplete output', (t) => {

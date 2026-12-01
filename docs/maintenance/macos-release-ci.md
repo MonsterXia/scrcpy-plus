@@ -4,13 +4,13 @@
 
 2026-11-18，按用户要求保留普通 PR 的快速打包检查，单独配置发行构建。实现经独立审查与四项必需 PR 门禁后由 [PR #100](https://github.com/MonsterXia/scrcpy-plus/pull/100) 合入。首次 [Release Build #31](https://github.com/MonsterXia/scrcpy-plus/actions/runs/44268063532) 在主干 `a9648e7` 上全部成功；下载产物的本机复验也通过，结构化结果见 [验证证据](evidence/macos-release-ci-20261118.json)。
 
-- `.github/workflows/ci.yml` 不变：`test`、`lint`、`windows-package`、`macos-package-arm64` 四项必需检查；Mac 使用 ad-hoc，不接触签名凭据，不执行公证。
+- 普通 PR 只运行单元测试。发包预备 PR 的 Mac 打包检查使用 ad-hoc 签名。
 - `.github/workflows/build.yml` 改为手动 **Release Build**，只接受受保护的 `master`，分别生成 Windows x64 和 macOS arm64 产物。Mac job 时限 120 分钟，签名公证步骤时限 100 分钟；不创建或更新公开 GitHub Release。
 - GitHub environment `macos-release` 仅允许 `master` 分支，5 项 Secret 已配置。PR 与 Windows job 不引用此 environment。
 
 ## 以后如何出包
 
-1. 版本变更经普通 PR 检查合入 `master`。
+1. 在同仓库的 `codex/release-<版本>` 发包预备 PR 中提交版本变更。确认最新提交的 `test`、`windows-package` 和 `macos-package-arm64` 通过后合入 `master`。
 2. GitHub → Actions → **Release Build** → Run workflow → 选择 `master`；或 `gh workflow run build.yml --ref master`。
 3. 等待两个平台成功，下载 `macos-release-arm64` 和 `windows-release-x64` artifacts。Mac 附带 DMG、最终 `.blockmap`、更新 YAML、独立 CLI tgz、DMG 公证结果和安装验证 JSON。
 4. 后续发布时使用同一次运行的附件。GitHub 更新 YAML 中安装包 URL 使用安全文件名（空格替换为 `-`），上传安装包和 blockmap 时按该 URL 命名，保持文件字节不变；不得混用旧构建的 YAML/blockmap。公开 Release 仍是单独操作。

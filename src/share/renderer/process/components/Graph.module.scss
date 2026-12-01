@@ -1,35 +1,14 @@
-.container {
-  flex-shrink: 0;
-  border: 1px solid var(--workspace-line);
-  border-radius: 10px;
-  background: var(--workspace-surface);
-  overflow: hidden;
-}
-.charts {
+// SPDX-License-Identifier: MIT
+.graph {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  padding: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  > div { min-width: 0; }
 }
 .error {
-  padding: 8px 10px;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--workspace-danger);
-  border-bottom: 1px solid var(--workspace-line);
-}
-
-.charts :global(.luna-performance-monitor) {
-  // The legacy shared Luna adapter marks this background !important.
-  background-color: var(--workspace-surface) !important;
-  border-color: var(--workspace-line);
-  color: var(--workspace-text);
-  border-radius: 7px;
-  :global(.luna-performance-monitor-header),
-  :global(.luna-performance-monitor-title),
-  :global(.luna-performance-monitor-value) {
-    color: var(--workspace-text);
-  }
-  :global(.luna-performance-monitor-chart) {
-    background: var(--workspace-bg);
-    border-color: var(--workspace-line);
-  }
 }

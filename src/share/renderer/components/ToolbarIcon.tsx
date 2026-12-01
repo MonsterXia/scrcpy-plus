@@ -1,23 +1,39 @@
-import className from 'licia/className'
+// SPDX-License-Identifier: MIT
+import type { MouseEventHandler } from 'react'
 
-interface IProps {
+interface ToolbarIconProps {
   icon: string
-  className?: string
   title: string
+  onClick: MouseEventHandler<HTMLButtonElement>
+  className?: string
   pressed?: boolean
   disabled?: boolean
   state?: '' | 'hover' | 'active'
-  onClick: () => void
 }
 
-export default function ToolbarIcon(props: IProps) {
+export default function ToolbarIcon({
+  icon, title, onClick, className, pressed, disabled, state,
+}: ToolbarIconProps) {
+  const itemClasses = [
+    'luna-toolbar-item luna-toolbar-item-button',
+    disabled && 'luna-toolbar-disabled',
+    className,
+  ]
+
   return (
-    <div className={className('luna-toolbar-item luna-toolbar-item-button', props.className, {
-      'luna-toolbar-disabled': props.disabled,
-    })}>
-      <button type="button" disabled={props.disabled} aria-label={props.title} aria-pressed={props.pressed} title={props.title}
-        className={props.state ? `luna-toolbar-${props.state}` : undefined} onClick={props.onClick}>
-        <span className="icon toolbar-icon" aria-hidden="true"><span className={`icon-${props.icon}`} /></span>
+    <div className={itemClasses.filter(Boolean).join(' ')}>
+      <button
+        type="button"
+        className={state ? `luna-toolbar-${state}` : undefined}
+        title={title}
+        aria-label={title}
+        aria-pressed={pressed}
+        disabled={disabled}
+        onClick={onClick}
+      >
+        <span aria-hidden="true" className="icon toolbar-icon">
+          <span className={`icon-${icon}`} />
+        </span>
       </button>
     </div>
   )

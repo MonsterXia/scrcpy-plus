@@ -72,7 +72,7 @@ jobs:
               String.raw`^Sorry @MonsterXia, you've used your own review budget of \d[\d,]* diff characters for the last 7 days\.\n\n` +
               String.raw`You can request another review in \d+ (?:days?|hours?|minutes?)(?: and \d+ (?:days?|hours?|minutes?))? ` +
               String.raw`by commenting \x60@sourcery-ai review\x60\. \[Upgrade\]\(https://app\.sourcery\.ai/dashboard/billing\?` +
-              String.raw`connection=github&owner=MonsterXia&from_surface=github_bot&intent=rate_limit_hit\) to get a review now\.$`
+              String.raw`connection=github&owner=MonsterXia&from_surface=github_bot&intent=rate_limit_hit(?:&placement=comment)?\) to get a review now\.$`
             );
             const sizeLimitNotice = /^Sorry @MonsterXia, your pull request is larger than the review limit of \d[\d,]* diff characters$/;
             const issueUrl = 'https://api.github.com/repos/' + context.repo.owner +

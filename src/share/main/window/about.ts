@@ -1,29 +1,43 @@
-import { BrowserWindow } from 'electron'
-import * as window from '../lib/window'
+// SPDX-License-Identifier: MIT
+import { create, getWin, loadPage } from 'share/main/lib/window'
 
-let win: BrowserWindow | null = null
+interface CloseAttempt {
+  event: Electron.Event
+  unloadVeto?: Electron.Event
+  reopen: boolean
+}
+
+const attempts = new WeakMap<ReturnType<typeof create>, CloseAttempt>()
 
 export function showWin() {
-  if (win) {
-    win.focus()
+  const existing = getWin('about')
+  if (existing) {
+    const attempt = attempts.get(existing)
+    if (attempt) attempt.reopen = true
+    if (existing.isMinimized()) existing.restore()
+    existing.focus()
     return
   }
 
-  win = window.create({
+  const win = create({
     name: 'about',
-    resizable: false,
-    minWidth: 360,
-    minHeight: 240,
     width: 360,
     height: 240,
+    minWidth: 360,
+    minHeight: 240,
+    resizable: false,
   })
-
-  win.on('close', () => {
-    win?.destroy()
-    win = null
+  win.on('close', event => attempts.set(win, { event, reopen: false }))
+  win.webContents.on('will-prevent-unload', event => {
+    const attempt = attempts.get(win)
+    if (attempt) attempt.unloadVeto = event
   })
-
-  window.loadPage(win, {
-    page: 'about',
+  win.once('closed', () => {
+    // A cancelled close can be followed by destroy(), which skips the close event.
+    const attempt = attempts.get(win)
+    if (!attempt?.reopen || attempt.event.defaultPrevented) return
+    if (attempt.unloadVeto && !attempt.unloadVeto.defaultPrevented) return
+    if (!getWin('about')) showWin()
   })
+  loadPage(win, { page: 'about' })
 }
