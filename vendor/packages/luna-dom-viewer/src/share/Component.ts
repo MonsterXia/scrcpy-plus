@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import Selection from './Selection.js'
 type Listener = (...args: any[]) => void
 export interface IComponentOptions {
   theme?: string
@@ -8,10 +9,12 @@ export default class Component<Options extends IComponentOptions> {
   private listeners = new Map<string, Listener[]>()
   private subcomponents = new Set<{ destroy(): void }>()
   private media?: MediaQueryList
+  readonly $container: Selection
   protected options: Options
   protected disposed = false
 
   constructor(public container: HTMLElement, private prefix: string, options: Options) {
+    this.$container = new Selection([container])
     this.options = options
     container.classList.add(prefix)
     const agent = container.ownerDocument.defaultView?.navigator.userAgent || ''
@@ -22,7 +25,7 @@ export default class Component<Options extends IComponentOptions> {
     this.applyTheme()
   }
 
-  c = (name: string) => this.prefix + '-' + name
+  c = (name: string) => name.replace(/[\w-]+/g, word => this.prefix + '-' + word)
 
   private applyTheme = () => {
     const dark = this.options.theme === 'dark' || (this.options.theme === 'auto' && this.media?.matches)

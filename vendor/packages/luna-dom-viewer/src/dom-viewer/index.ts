@@ -173,11 +173,11 @@ export default class DomViewer extends Component<IOptions> {
 
   select(node?: ChildNode) {
     if (!node || node === this.node) { this.focusRow(); return }
-    const path: ChildNode[] = []
-    let current: ChildNode | null = node
+    const path: Node[] = []
+    let current: Node | null = node
     while (current && current !== this.node) {
       path.push(current)
-      current = (current.parentNode || (current as unknown as ShadowRoot).host) as ChildNode | null
+      current = current.parentNode || (current as ShadowRoot).host || null
     }
     if (!current) return
     let viewer: DomViewer = this
@@ -262,4 +262,9 @@ export default class DomViewer extends Component<IOptions> {
     this.childNodes = []
     super.destroy()
   }
+}
+
+// The generated CommonJS main can be constructed directly as well as via .default.
+if (typeof module !== 'undefined' && module.exports?.default === DomViewer) {
+  module.exports = Object.assign(DomViewer, { default: DomViewer })
 }
