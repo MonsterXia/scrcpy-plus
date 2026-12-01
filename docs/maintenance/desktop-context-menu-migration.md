@@ -1,0 +1,87 @@
+# 桌面与共享窗口：原生右键菜单 IPC
+
+2026-12-01，基线为 `MonsterXia/scrcpy-plus` 的 master [#152](https://github.com/MonsterXia/scrcpy-plus/pull/152)，提交 `87e36e54`。本地候选 `1a64eb2` 只替换 `showContextMenu` 的主进程处理器。主进程、preload 和 renderer 的 45 个生产构建文件逐个比较，仅 `dist/main/index.js` 变化。桌面组件继续开放，整包沿用 AGPL-3.0。
+
+## 构建输入与沿革
+
+[逐文件清单](evidence/desktop-context-menu/sources.tsv)将 [Echo 的文件及移动线索](mit-migration.md#echo-文件沿革)、[electron-share 导入记录](dependency-sources.md)与三个正式 Vite 入口相连。[45 个文件的 SHA-256](evidence/desktop-context-menu/sha256.txt)对应本次 Windows 构建。`script/pack.mjs` 的 `files` 选择暂存目录中的 `main`、`preload`、`renderer`、LICENSE 和 notices。表中 `dist/` 后的路径对应预期 ASAR 内路径。本次测到的是进入封装前的实际字节。
+
+- 177 条路径包含 Echo 树 `2b1439f` 的 88 个应用输入、`3d0720b` 导入的 62 个共享路径、10 个后来新增的共享路径，以及 17 个历史移动、行匹配或独立替换位置。图标 gitlink 的独立素材清单见 [#122 记录](ui-assets-migration.md)。构建脚本、CI、原生资源和桌面三个入口以外的分发输入见[来源总表](mit-migration.md)。
+- 145 条在 JS、HTML、生成 CSS 或独立资源中有输出。SCSS Modules 对应的 JS 还承载类名映射，Sass 的传递输入用编译器 `loadedUrls` 核对。另有 16 条旧路径消失、14 条在三个构建图外，2 个转导出由 renderer 解析但没有独立代码。日志页的 `terminal/App.tsx` 实际加载 `components/Terminal.tsx`，进程工具栏的 `ToolConfirm.tsx` 转向公共 `ConfirmDialog`。旧工具栏与主窗口样式的后续位置见清单中的 Workspace、Panel、DeviceSwitcher 和 SettingsContent。
+- 每行标明来源、基线 `git blame -w -M -C -C` 归到边界提交的行数、所列组件 PR 中改过该路径的 PR，以及候选文件名。新旧文件的同名、短导入、接口、标点和样式会产生匹配。许可范围需结合下表的具体行为和组件记录判断。`src/common/theme.json` 是生成器输入，已生成的 `theme.ts` 和 `theme.scss` 有产物。`src/share/preload/LICENSE` 与词典的 `.license` 属于声明材料，桌面通过 notices 分发组件许可。
+
+| 入口 | 仍进入产物的待处理位置 |
+| --- | --- |
+| main | Echo 的 `src/main/window/{main,screencast}.ts` 在基线上分别保留 67、34 行边界归属。HDC 的 `hdc.ts`、`base.ts`、`bundle.ts`、`hilog.ts`、`shell.ts`、`uitest.ts` 和 `webview.ts` 仍入同一 JS。共享的 `src/share/main/index.ts` 与导入 blob `beca549` 相同；`lib/{ipc,store,updater,util}.ts` 仍有独立的随包行为。 |
+| preload | `src/preload/index.ts` 与 Echo blob `466a8e6` 相同。`src/preload/main.ts` 有 68 行边界归属，两者随 `dist/preload/index.js` 分发。#120 的四个共享桥接模块位于另一个目录。 |
+| renderer | Echo 名下的主窗口和投屏页、应用/布局/概览/日志/进程/终端/网页检查等面板及样式逐条列于清单；缩小到单个行为后再核对移动和通用行。共享快照仍有 `renderer/main.ts`、`lib/{contextMenu,hooks,util}.ts`、`store/BaseStore.ts` 和 `{luna,main,mixin}.scss`。其中菜单桥与导入 blob `9dd9a7e` 相同，输出为 `contextMenu-CKZPRaXw.js`。后加的 `tool-window/tokens.scss` 进入两个 CSS 文件，#142 的组件许可范围只包含容器和布局文件。 |
+
+共享的 `main/lib/autoLaunch.ts`、`CopyButton`、`SettingPath`、`components/setting` 及关联样式在本次输出图外。已删除的 Echo `Copyable`、旧默认 PNG、图标 JSON、共享 MiSans 和旧共享 loading 文件逐名列在清单中。#122 的 CSS 掩模和独立回退 SVG 已进入实际 renderer。
+
+## 已合入组件的对应关系
+
+下表给出 #152 第一父历史上的合入点。TSV 的 PR 列同时保留接线文件的交集，例如 #137 改过 `src/renderer/main.tsx`，其独立实现范围是文件与视频预览窗口。
+
+| 已交付边界 | 合入点 | 对应生产输入 |
+| --- | --- | --- |
+| 品牌、界面图标与字体 | #95 `d1e93b0`、#122 `64cfdda` | 品牌 PNG 独立设计；CSS 掩模、`default-icon.svg` 及移除字体，详见[素材验收](ui-assets-migration.md)。 |
+| 语言、日志、主题 | #118 `d4b4be2` | `src/common/util.ts`、共享 `common/{i18n,log,util}.ts`、两份共享词表、`main/lib/{language,theme}.ts`。[组件范围](shared-preferences-migration.md) |
+| 桌面菜单、启动退出、配置入口 | #119 `bd33814`、#129 `2bc299b`、#131 `3d39ac6` | `src/main/lib/menu.ts`、`src/main/index.ts`、`src/main/lib/store.ts` → main。共享初始化、共享存储和原生右键菜单各有自己的实现。 |
+| 共享 preload、窗口工厂 | #120 `60dea04`、#127 `6299559` | `src/share/preload/{main,node,preload,util}.ts` → preload；`src/share/main/lib/window.ts` → main。[桥接](shared-preload-migration.md)、[窗口](shared-window-manager-migration.md) |
+| 公共弹窗、工具窗容器、投屏工具栏按钮 | #130 `edf077d`、#142 `45b1141`、#145 `8e4b259` | `renderer/dialog/`、`tool-window/ToolWindow.{tsx,module.scss}`、`components/ToolbarIcon.tsx` → renderer。[弹窗](shared-dialog-migration.md)、[容器](shared-tool-window-migration.md)、[按钮](shared-toolbar-icon-migration.md) |
+| 日志、文件与视频预览、关于、进程工具窗 | #136 `ae55c78`、#137 `a9d4d7e`、#139 `e895698`、#140 `42cdccd` | `src/share/main/window/{terminal,video,about,process}.ts` → main；同名 renderer 子树、`components/FilePreview.{tsx,module.scss}` → 清单中的页面 JS/CSS。[日志](shared-log-terminal-migration.md)、[预览](shared-preview-migration.md)、[关于](shared-about-migration.md)、[进程](shared-process-migration.md) |
+| 工作区复制与偏好 | #132 `d3a43b9`、#133 `10a2fb8` | 闲置 `Copyable.{tsx,module.scss}` 已移除；`main/store/{application,layout,process,panelPreferences}.ts` → 工作区 renderer。 |
+| 鸿蒙端口、进程读取、包名称枚举 | #115 `8e48309`、#128 `2a964a9`、#134 `93d0797` | `src/main/lib/hdc/{port,processList,bundleList}.ts` → main；`base.ts`、`bundle.ts` 仍负责其他行为。 |
+| 投屏帧加载与坐标 | #135 `9cb8605`、#138 `5173f34` | `screencast/lib/{util,pointerPosition}.ts` → 投屏 renderer；`ScreencastClient.ts` 仍随包。 |
+
+## 本批契约与回退
+
+调用方为应用列表、HiLog、Shell 终端、应用日志和鸿蒙投屏画布。renderer 保存点击函数，通过 preload 的 `main.showContextMenu(x, y, template)` 发送可序列化的菜单项及命令 ID。基线的主进程实现经历了 `3d0720b` 导入和 `5521612` 的合并镜像适配。新实现由 Codex 依据调用点、两端通道、窗口工厂和基线行为测试编写。
+
+- IPC 完成值为 `undefined`。普通页面使用其 BrowserWindow；独立或已合并的镜像使用当前宿主，叠加视图偏移后将坐标取整。聚焦宿主后弹出菜单，没有可用窗口时结束。
+- 主进程根据传入选项创建原生菜单，保留顺序、分隔项、禁用、勾选和嵌套项。选择携带 ID 的命令时，只向发起请求且仍然存活的 webContents 发送 `clickContextMenu(id)`。关闭菜单不发送命令；两个窗口可以使用相同 ID。
+- [新处理器](../../src/share/main/lib/contextMenu.ts)适用[组件 MIT 文本](../../LICENSES/MIT.txt)。共享 `ipc.ts` 只改这一条注册。分发 notices 增加该处理器的准确路径，保留 electron-share 快照来源、原作者和第三方声明。renderer 的 Luna 菜单适配及其回调表仍由原入口负责。
+- 回退本地实现提交 `1a64eb2`，重建 main 并重新生成发行 notices，即恢复原通道处理器和相应声明。窗口数据与磁盘设置无需转换。
+
+## 定向复验
+
+从具备上述 Git 历史的副本运行，Node 22.21.1、Vite 5.4.21、Electron 45.0.0。锁文件安装完成并生成 18 个本地包和 Tango 模块。基线用 `npm run build:main`、`npm run build:preload`、`npm run build:renderer` 顺序构建；候选审计脚本按相同顺序加载三个正式配置。构建仍有项目既有的 Sass 弃用与 Licia 打包提示。
+
+```sh
+npm ci --no-audit --no-fund
+node script/audit-desktop-inputs.mjs
+npm run lint
+node --test test/shared-context-menu.test.cjs test/shared-preload.test.cjs test/plus-merged-mirrors.test.cjs test/shared-log-stream.test.cjs test/tool-window-lifecycle.test.cjs test/application-keyboard.test.cjs test/application-refresh.test.cjs test/debug-workspaces.test.cjs test/build.test.cjs
+```
+
+审计产生 `.superpowers/desktop-inputs/{sources.tsv,sha256.txt}`。对提交后的候选再次重建，177 行清单和 45 个输出哈希均与归档相同。基线四项菜单契约均通过；候选增加已销毁合并宿主用例，以上九个文件共 **84/84 通过**。lint 与 i18n 通过。构建测试用夹具验证分发声明；另用真实 `vendorNotices(process.cwd())` 核对新处理器、快照来源与 MIT 正文。Windows 沙箱限制了构建用例的临时目录符号链接，在常规用户权限下通过了同一用例。
+
+| 暂存产物 | 基线 SHA-256 | 候选 SHA-256 |
+| --- | --- | --- |
+| `dist/main/index.js` | `d6522f686fe1e696813dc1a3e188dd1b14107ad4cc899c825d09fa35725f1fa4` | `04e5088f305879bd856101f1290decfdd0838c67f58e49a5473871a67b19e26b` |
+| `dist/preload/index.js` | `f7fb62d7ba4fa0caa254aab6a536c96980eb52130e148c51162dde54158c2425` | 相同 |
+| `dist/renderer/` 43 个文件 | 按文件名与 SHA-256 比较 | 43/43 相同 |
+
+## Windows 窗口行为
+
+Windows x64 10.0.26300。每次用独立配置启动普通桌面，打开应用日志，在实际 xterm 区域右键两次。探针转调真正的 Electron `Menu.popup`，记录原生显示、关闭事件和所属窗口。[平台观测值](evidence/desktop-context-menu/windows.json)
+
+```sh
+node node_modules/electron/install.js
+node script/check-window-context-menu.mjs en-US
+node script/check-window-context-menu.mjs zh-CN
+node script/check-mirror-context-menu.mjs
+```
+
+| Windows 实测项 | 基线 | 候选 |
+| --- | --- | --- |
+| 日志窗口收到焦点，菜单挂在该窗口，可关闭后再次打开 | 英文 2/2 | 英文 2/2、中文 2/2 |
+| 原生标签顺序 | Copy、Select All、分隔项、Clear | 英文相同；中文为复制、全选、分隔项、清空 |
+| 调用 `closePopup` 关闭，日志页收到的命令数 | 0 | 两种语言均为 0 |
+| 调用捕获的原生“全选”MenuItem，分别检查日志页和主窗口收到的事件 | 日志 1、主窗口 0 | 两种语言均为日志 1、主窗口 0 |
+
+另用两个合成页面在真实 Windows BrowserWindow 和 WebContentsView 中调用同一 preload。探针使用候选的 IPC、窗口工厂与生产合并/拆分代码。右侧页面从 `(10.6, 20.2)` 请求菜单，独立窗口收到 `(11, 20)`；合并窗口中视图的 x 偏移为 598，宿主收到 `(609, 20)`；拆分后同一份 webContents 再次在原窗口的 `(11, 20)` 打开。三个菜单均发出原生显示与关闭事件。[镜像实窗观测值](evidence/desktop-context-menu/mirrors-windows.json)
+
+物理鼠标选中菜单项、Esc 取消和多屏缩放仍待交互抽查。macOS 的本批原生菜单、真机投屏和同源安装包解包留待相应环境验收。
+
+下一批可从实际保留的 `src/share/renderer/lib/contextMenu.ts` 拆出 renderer 菜单桥。先固定 Luna 构建入口与五类调用方的延迟弹出、回调替换、取消和子菜单契约，再验证与本批 IPC 的互通。在该桥和其余来源条目关闭前，桌面许可事项继续跟踪。
