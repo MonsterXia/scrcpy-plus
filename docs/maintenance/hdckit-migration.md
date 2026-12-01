@@ -84,9 +84,9 @@ node --test --test-concurrency=1 --test-reporter=spec test/hdckit-channel.test.c
 
 主机通道 [#172](https://github.com/MonsterXia/scrcpy-plus/pull/172) 经独立复审、远端 test 成功后合入 `04793d72`。本批覆盖上表第三行。根据根与深路径声明、桌面切换端点的调用、基线观测实现客户端分派。四个主机查询共享创建独立通道的路径；跟踪器在 alive 写入完成后启动。保留直接 new Client() 的 5037、工厂回环 8710、显式 port 与环境端口的优先顺序、ASCII 空白键的同步拒绝。端口解析与目标侧命令仍在后续批次。
 
-服务退出读取操作系统临时目录的 .HDCServer.pid，缺失时返回 0，其余文本继续执行数值转换。只向正整数 PID 发送 SIGKILL，忽略已退出进程的信号错误。此处新增 PID 范围校验，避免将损坏记录当作进程组。测试重定向临时目录并替换 process.kill，未停止本机服务。包内直接导入的 Licia 深路径从 16 种降到 13 种，移除了 fs、isNaN、isStrBlank。
+服务退出读取操作系统临时目录的 .HDCServer.pid，文件缺失或目录无法遍历时返回 0，已定位记录的读取错误按原样拒绝，其余文本继续执行数值转换。只向正整数 PID 发送 SIGKILL，忽略已退出进程的信号错误。此处新增 PID 范围校验，避免将损坏记录当作进程组。测试重定向临时目录并替换 process.kill，未停止本机服务。包内直接导入的 Licia 深路径从 16 种降到 13 种，移除了 fs、isNaN、isStrBlank。
 
-Windows x64 基线上的根入口、设备键、PID 三项契约通过。候选执行下列七个套件，共 48/48；包含桌面发现、跟踪启动失败、多通道、端口分派与生成物。npm run build:main（包含 vendor）、现有严格声明消费命令均成功，主进程 SHA-256 为 `ff12ab327c513abf043b17623ede962d9a24a95c685a32c846938c2f9887b0e8`。除原深路径，新增生成的 hdckit/dist/hdc/serverPid.js 和 .d.ts。保留上游 gitHead、MIT 署名及历史输入。回退本批并重建即可恢复原门面。与 DevEco 既有服务共存、实机退出和安装包验证待验。
+Windows x64 基线上的根入口、设备键、PID 三项契约通过。候选执行下列七个套件，共 48/48；包含桌面发现、跟踪启动失败、多通道、端口分派与生成物。npm run build:main（包含 vendor）、现有严格声明消费命令均成功，主进程 SHA-256 为 `4426c2a9df5b56de903de1b33d77be4283ec855495f56d71dc5d76a8f82b9f45`。除原深路径，新增生成的 hdckit/dist/hdc/serverPid.js 和 .d.ts。保留上游 gitHead、MIT 署名及历史输入。回退本批并重建即可恢复原门面。与 DevEco 既有服务共存、实机退出和安装包验证待验。
 
 ```sh
 node --test --test-concurrency=1 --test-reporter=spec test/hdckit-client.test.cjs test/hdckit-channel.test.cjs test/hdckit-discovery.test.cjs test/network-targets.test.cjs test/target-refresh.test.cjs test/target-parameters.test.cjs test/vendor.test.cjs

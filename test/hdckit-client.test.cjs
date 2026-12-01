@@ -62,7 +62,7 @@ test('concurrent host queries get separate channels without a target key', async
 test('server shutdown reads the native PID file at call time and tolerates an exited process', async t => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hdckit-pid-'))
   t.after(() => fs.rm(dir, { recursive: true, force: true }))
-  t.mock.method(os, 'tmpdir', () => dir)
+  const tempLocation = t.mock.method(os, 'tmpdir', () => dir)
   const signal = t.mock.method(process, 'kill', () => { throw new Error('already exited') })
   const client = Hdc.createClient()
   const file = path.join(dir, '.HDCServer.pid')
@@ -80,5 +80,9 @@ test('server shutdown reads the native PID file at call time and tolerates an ex
     await fs.writeFile(file, invalid)
     await client.kill()
   }
+  assert.equal(signal.mock.callCount(), 1)
+  tempLocation.mock.mockImplementation(() => file)
+  assert.equal(await getLastPid(), 0)
+  await client.kill()
   assert.equal(signal.mock.callCount(), 1)
 })
