@@ -8,6 +8,8 @@ for (const [argv, publish] of [[[], 'never'], [['--publish'], 'always'], [['--no
     let options
     const source = fs.readFileSync('script/pack.mjs', 'utf8').replace(/^import .*$/gm, '')
     await vm.runInNewContext(`(async () => { ${source} })()`, {
+      harmonyMembers: async () => ({}),
+      verifyStagedHarmonyResources: async () => {},
       checkInstallerLicense: async () => assert.fail('legacy packaging invoked the MIT candidate check'),
       macReleaseConfig: (await import('../script/lib/macos-release.mjs')).macReleaseConfig,
       cd: directory => assert.equal(directory, 'dist'),
@@ -33,6 +35,8 @@ async function releasePack(argv, env = {}, platform = 'darwin', license = 'AGPL-
   let options
   const source = fs.readFileSync('script/pack.mjs', 'utf8').replace(/^import .*$/gm, '')
   await vm.runInNewContext(`(async () => { ${source} })()`, {
+    harmonyMembers: async () => ({}),
+    verifyStagedHarmonyResources: async () => {},
     checkInstallerLicense: check,
     macReleaseConfig: (await import('../script/lib/macos-release.mjs')).macReleaseConfig,
     cd() {}, fs: { readJson: async () => ({ ...require('../package.json'), license }) },

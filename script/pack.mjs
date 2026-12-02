@@ -1,3 +1,4 @@
+import { harmonyMembers, verifyStagedHarmonyResources } from './lib/harmony-host-resources.mjs'
 import { checkInstallerLicense } from './lib/installer-license.mjs'
 import builder from 'electron-builder'
 import isMac from 'licia/isMac.js'
@@ -20,6 +21,8 @@ if (candidate && process.argv.includes('--publish')) {
 if (candidate || pkg.license === 'MIT') {
   await checkInstallerLicense(stagedDirectory)
 }
+
+await verifyStagedHarmonyResources(path.join(stagedDirectory, 'resources'), await harmonyMembers(path.dirname(stagedDirectory)))
 
 let publishChannel = 'latest'
 if (isMac && process.arch !== 'arm64') {
