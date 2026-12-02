@@ -151,6 +151,6 @@ owns_listener
 | --- | --- |
 | USB 直连 | `lsof -nP -iTCP:5037 -sTCP:LISTEN` 在读取前后均无监听。候选桌面 `devices list` 发现一个 ready 的 Android USB 目标。`overview get --device "$KEY"` 返回 M2007J1SC、Android 13（API 33）、1080×2340。 |
 | 复用外部 SDK ADB | 在空闲的 5037 上启动 `ADB_MDNS_AUTO_CONNECT=0 adb -L tcp:5037 --one-device "${KEY#android:}" server nodaemon`。用 `lsof` 核对本次前台 PID 监听 127.0.0.1，SDK 报告目标为 device。桌面仍只列出一个 Android 目标，key 相同，概览三项与直连一致。随后 SDK `shell getprop ro.product.model` 返回 M2007J1SC。桌面 `sessions start` 后，`sessions wait --state running` 成功，候选主进程与该 SDK 服务间有 4 条 ESTABLISHED TCP 连接。 |
-| 物理拔插 | 保持上述投屏 running，现场拔下小米 USB 线。IOKit 节点消失，桌面设备列表中该 key 数量降为 0；旧投屏记录转为 stopped，该会话租约数为 0，主进程到 5037 的连接已释放。插回同一台手机后，IOKit 再次枚举，原 SDK 服务 PID 仍在监听并报告 device。桌面只列出一个 Android，原 key 恢复 ready；概览再次返回上述三项，重新启动投屏并等到 running。释放新租约后，SDK 仍可读出相同型号。 |
+| 物理拔插 | 保持上述投屏 running，现场拔下小米 USB 线。IOKit 节点消失，桌面设备列表中该 key 数量降为 0；旧投屏记录转为 stopped，本次命名客户端在该会话的租约数为 0，主进程到 5037 的连接已释放。插回同一台手机后，IOKit 再次枚举，原 SDK 服务 PID 仍在监听并报告 device。桌面只列出一个 Android，原 key 恢复 ready；概览再次返回上述三项，重新启动投屏并等到 running。释放新租约后，SDK 仍可读出相同型号。 |
 
 收尾核对本次命名客户端租约数为 0，再按 PID 结束独立候选桌面和本次启动的前台 ADB，确认 5037 恢复空闲。macOS arm64 的直连、已有 ADB 和物理拔插三项均已有真机证据。Windows x64 的相同三项仍待在 Windows 主机上验收。
