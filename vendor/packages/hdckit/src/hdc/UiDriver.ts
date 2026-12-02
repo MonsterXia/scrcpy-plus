@@ -1,8 +1,9 @@
 import path from 'path'
-import trim from 'licia/trim'
 import { agentFile, inspectAgentCommand, requiresAgentUpdate } from './agentCompatibility'
 import Target from './Target'
 import { controlPort } from './controlPort'
+import { readDaemonPids } from './daemonInventory'
+import { readDeviceCommand } from './deviceCommand'
 import { setTimeout as delay } from 'node:timers/promises'
 import Connection from './UiTestConnection'
 import ScreenCapture from './ScreenCapture'
@@ -42,42 +43,33 @@ export default class UiDriver extends Emitter {
     this.sdkVersion = sdkVersion || SDK_VERSION
   }
   async start() {
-    let launched = false
-    let uiTestPid = trim(await this.shell('pidof uitest'))
-    if (uiTestPid && !/^\d+(?:\s+\d+)*$/.test(uiTestPid)) throw new Error('UITest process inventory unconfirmed')
-    const shouldUpdateSdk = await this.shouldUpdateSdk(Boolean(uiTestPid))
-    if (uiTestPid && shouldUpdateSdk && !this.allowDaemonRestart) {
+    const pids = await this.daemonPids()
+    const running = pids.length > 0
+    const shouldUpdateSdk = await this.shouldUpdateSdk(running)
+    if (running && shouldUpdateSdk && !this.allowDaemonRestart) {
       throw Object.assign(new Error('Background preparation cannot replace an existing UITest daemon'), {
         code: 'UITEST_SDK_UPDATE_REQUIRED',
       })
     }
-    if (!uiTestPid || shouldUpdateSdk) {
+    const launched = !running || shouldUpdateSdk
+    if (launched) {
       await this.shell('param set persist.ace.testmode.enabled 1')
-
       if (shouldUpdateSdk) {
-        if (uiTestPid) {
-          await this.shell(`kill -9 ${uiTestPid}`)
-          uiTestPid = ''
-        }
+        if (running) await this.shell(`kill -9 ${pids.join(' ')}`)
         await this.updateSdk()
       }
-
-      if (!uiTestPid) {
-        await this.shell('uitest start-daemon singleness')
-        launched = true
-      }
+      await this.shell('uitest start-daemon singleness')
     }
-
     this.port = await this.forwardTcp(8012)
     return launched
   }
   async stop() {
     this.closeControlConnection()
-    const uiTestPid = trim(await this.shell('pidof uitest'))
-    if (uiTestPid && !/^\d+(?:\s+\d+)*$/.test(uiTestPid)) throw new Error('UITest process inventory unconfirmed')
-    if (uiTestPid) {
-      await this.shell(`kill -9 ${uiTestPid}`)
-    }
+    const pids = await this.daemonPids()
+    if (pids.length > 0) await this.shell(`kill -9 ${pids.join(' ')}`)
+  }
+  private daemonPids() {
+    return readDaemonPids(command => this.shell(command))
   }
   protected closeControlConnection() {
     this.#bootstrap?.abort(new Error('UITest control connection closed'))
@@ -201,10 +193,7 @@ export default class UiDriver extends Emitter {
     await this.shell(`rm ${agentFile}`)
     await this.target.sendFile(this.sdkPath, agentFile)
   }
-  private async shell(command: string) {
-    const connection = await this.target.shell(command)
-    const output = (await connection.readAll()).toString()
-    if (/\[Fail\]|\[E\d{6}\]|permission denied/i.test(output)) throw new Error('UITest device command failed')
-    return output
+  private shell(command: string) {
+    return readDeviceCommand(this.target, command)
   }
 }

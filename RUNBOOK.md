@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## hdckit 命令回执与进程清单重写（2026-12-02）
+
+基于 `10c16800` 完成本地实现：拆分 UiDriver 的设备 shell 回执与 daemon PID 清单解析，保留失败语义并防止多行 PID 被拼成多条设备命令。无真机定向回归 178 通过、2 个平台跳过；生产主进程构建和 lint/i18n 通过。Windows 换行和路径断言已修复；完整 `npm test` 应用 1751 通过、6 跳过，Licia 两种模式各 606 通过、4 待测。未发布；设备端代理写入、启停资源归属与真机验收继续待办。见[实现与验证记录](docs/maintenance/hdckit-migration.md#uidriver-设备命令回执与进程清单)。
+
 ## MIT 并行组件验收（2026-12-02）
 
 本轮从 `0a0c8667` 拆出的 9 个组件 PR 已合入。各项合入提交、实测平台、复验命令和待补设备见 [MIT Runbook 的并行批次合入记录](docs/maintenance/mit-runbook.md#2026-12-02-并行批次合入记录)。桌面及独立 CLI/MCP 继续沿用现行许可。
