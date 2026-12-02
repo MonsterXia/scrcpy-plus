@@ -28,7 +28,7 @@
 | [Windows x64 CI NSIS](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46679381096/job/142757581674) | `d235a5641645206fd763328972198dbf733c13dbf6f502d2a0d9f6c3bc8491b7` | 原目录升级后两处无示例，binding、核心及 notices 通过。EXE SHA-256 为 `66af245779eefceed8dd815f1432289f48c77b94fea55adef1e12e7f4f74e7ad` |
 | [macOS arm64 CI DMG](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46679381096/job/142757581464) | `5f2b1158ed388c05042793952bbae393d42b63378c328e538252313ff3601500` | 整包替换后两处无示例，通用 binding、核心及 notices 通过。DMG SHA-256 为 `326a4992cd35fc641ab1836b4ca43f1e2404cc895a367adf61da3deeb1687d4c` |
 
-Windows 组件 EXE 的 SHA-256 为 `665d8e355a3cfe3aa3d5e1abfc76652855db8dd2fabf4723fa0d4744d03c1e27`。12 个预构建均保留，Windows x64 binding 的 SHA-256 为 `1c4231402fc718a65535c64c2ca032f53cb421b43c55bacfee2c756cc81c0b6d`。libusb 1.0.30.12037 核心和对应 LGPL 文本仍随包分发。静态链接的源码差异与重新链接材料继续由[原生材料记录](dev5-native.md)跟踪。
+Windows 组件 EXE 的 SHA-256 为 `665d8e355a3cfe3aa3d5e1abfc76652855db8dd2fabf4723fa0d4744d03c1e27`。12 个预构建均保留，Windows x64 binding 的 SHA-256 为 `1c4231402fc718a65535c64c2ca032f53cb421b43c55bacfee2c756cc81c0b6d`。libusb 1.0.30.12037 核心和对应 LGPL 文本仍随包分发。node-usb 与锁定 libusb 上游的逐文件比对、macOS 原对象重链接及跨平台复验命令见[重新链接记录](android-usb-relink.md)。
 
 **本地组件构建输入。** Windows 使用 Node 22.21.1、Electron 45.0.0、electron-builder 26.15.3。完整 `npm run build` 停在 iOS 步骤，缺少本基线 macOS 构建的 unsigned WDA IPA。本批从当前源码分别构建 main、preload、renderer 和 notices，在 `dist` 安装生产依赖，使用正常 `npm run pack -- --no-publish` 生成 NSIS。Android 设备端 server、HDC、UITest、native-video 和 iOS 助手复用了已校验的 dev.5 Windows 原生资源。此 EXE 供本组件验证。
 
@@ -75,7 +75,7 @@ node script/check-android-usb-package.mjs "$env:SCRCPY_PLUS_PACK_OUTPUT/win-unpa
 | 裁剪前本地包 | `release/ios-stalled-retry-GpCCYB` 的 `pack-e643fe3.log`、更新元数据和 blockmap。DMG `00818d62bc0ee0e34930fa6db0b8fb8c0d04c82bafaf31f0f0083b20652d45a6`，区别于[公开 dev.5 清单](../releases/1.0.5-dev.5-evidence.json)中的 DMG | 已安装应用与同目录 builder 输出的 ASAR 均为 `14fe3f14799dfcbf029b7b2af556dc16097250986e97ae9e209bf78fd1e03b28`。检查 builder 输出时，ASAR 与 unpacked 各报三个旧示例。该输出的 Electron 默认加载随包 binding，枚举到 6 个 USB、0 个 Android。 |
 | 裁剪后本地组件包 | `0a0c8667`，DMG `4fc38426f301ce9dc33f9ad9e9028f8f082dc0bca23e7cad2b04298446569e22`，ASAR `3cedd4e6d654415ec4c514c7ab64379d8e5fc5c7a67f6ccfbb9f2b7bcd24f49a` | DMG 内应用通过 `codesign --verify --deep --strict` 与仓库载荷检查。默认和强制预构建两次独立进程均枚举到 6 个 USB、0 个 Android。 |
 
-上表 CI 对应的运行 `46679381096` 和组合运行 `46690721362` 的 Actions 制品列表本次均只返回 `unsigned-wda`。本地组件样本取自 `git archive 0a0c8667`，复制已有依赖及共享检出的 `dist` 到独立目录，重建 main、preload、renderer、许可证及 notices，沿用 staging 中的生产依赖和其他平台资源，再执行 `npm run pack -- --no-publish --adhoc-sign`（electron-builder 26.15.3）。本轮运行结论仅覆盖该本地组件 DMG。专用工作树的 `release/android-mac-jJLqgTNZ/packed/` 保留了 DMG 与解包应用。
+上表 CI 对应的运行 `46679381096` 和组合运行 `46690721362` 的 Actions 制品列表本次均只返回 `unsigned-wda`。本地组件样本取自 `git archive 0a0c8667`，复制已有依赖及共享检出的 `dist` 到独立目录，重建 main、preload、renderer、许可证及 notices，沿用 staging 中的生产依赖和其他平台资源，再执行 `npm run pack -- --no-publish --adhoc-sign`（electron-builder 26.15.3）。本轮运行结论仅覆盖该本地组件 DMG。专用工作树的 `release/android-mac-jJLqgTNZ/packed/` 保留了 DMG。解包应用与只读挂载镜像的文件及链接目标逐项一致，清理了重复副本。
 
 | 加载模式 | 从包内 usb 目录解析到的 binding | unpacked 文件 SHA-256 |
 | --- | --- | --- |
