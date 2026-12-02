@@ -107,3 +107,30 @@ node script/check-mirror-context-menu.mjs
 物理鼠标选中菜单项、Esc 取消和多屏缩放仍待交互抽查。macOS 的本批原生菜单、真机投屏和同源安装包解包留待相应环境验收。
 
 下一批可从实际保留的 `src/share/renderer/lib/contextMenu.ts` 拆出 renderer 菜单桥。先固定 Luna 构建入口与五类调用方的延迟弹出、回调替换、取消和子菜单契约，再验证与本批 IPC 的互通。在该桥和其余来源条目关闭前，桌面许可事项继续跟踪。
+
+## macOS 日志窗口原生菜单验收（2026-12-02）
+
+在 `0a0c8667` 重建 vendor、main、preload 和 renderer 后，使用 macOS 27.2.1（26B131）arm64、Electron 45.0.0、Node 22.22.3 启动开发构建。每种语言分别创建临时配置，打开实际桌面的应用日志窗口。原生菜单与生产 IPC 贯穿从日志页发起到该页处理选择的整个过程。[两种语言的原生观测](evidence/desktop-context-menu/macos.json)
+
+| 输入与观察 | 英文和简体中文实测 |
+| --- | --- |
+| Playwright 向 xterm 区域发送右键，Electron 弹出系统菜单 | 每种语言各两次，发起的日志窗口均有焦点，原生菜单都发出显示、关闭事件。标签依次为复制、全选、分隔项、清空的相应译文。 |
+| 首次弹出时，系统辅助功能命中该测试进程的菜单，向该 PID 投递 Esc | 两种语言均关闭菜单，日志窗口当时均收到 0 个命令。 |
+| 再次弹出，通过 macOS 辅助功能在原生菜单项上执行 AXPress | 两种语言均找到对应的“全选”。日志窗口各收到 1 个回调，主窗口始终为 0；终端的复制按钮由禁用变为可用。 |
+
+重做时在已安装依赖的检出中执行下列命令。执行原生输入模式需 Swift 编译器和允许辅助功能事件的 macOS 图形会话。系统事件按测试 PID 投递。
+
+```sh
+npm run build:vendor
+node_modules/.bin/vite build --config vite.main.ts
+node_modules/.bin/vite build --config vite.preload.ts
+node_modules/.bin/vite build
+node --test test/luna-menu-candidate.test.cjs test/shared-context-menu.test.cjs test/shared-preload.test.cjs
+node script/check-window-context-menu.mjs en-US --macos-native-input
+node script/check-window-context-menu.mjs zh-CN --macos-native-input
+node script/check-luna-menu.mjs
+```
+
+三个定向套件共 14/14 通过。独立 Luna 菜单在 Chromium 实窗中通过两种语言、明暗主题、键盘选中、关闭后还焦、右缘子菜单、全屏与外部点击检查。探针等待 Cocoa 完成进入全屏的过渡后再退出。以上实窗运行使用程序输入，物理鼠标点选、实体键盘、多屏缩放、真机投屏和安装包仍待验收。
+
+另行运行 `node script/check-mirror-context-menu.mjs` 时，macOS 合成镜像探针在 30 秒上限退出。临时观测确认独立窗口产生显示和关闭事件，合并后右侧视图已调用宿主的 `Menu.popup`，等待显示事件超时；拆分阶段未执行。下一步用实际合并镜像窗口复验，并比对夹具中的宿主就绪状态。

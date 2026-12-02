@@ -34,6 +34,8 @@
 
 菜单最终审查 head 为 `6ce911d`，GitHub 于 2026-12-02（香港时间）合入 `735eb461461c76a667c9510a8dbaf6ee6d7ef3e0`。#162 的生产日志窗口在中英文下各打开并关闭两个原生菜单，每种语言各有一次选项回调送达原窗口，主窗口收到零次。详情见[独立复审与双语复验](https://github.com/MonsterXia/scrcpy-plus/pull/169#issuecomment-7316871116)及[实际 CI 测试](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46685630011/job/142778848086)。
 
+2026-12-02 在 macOS arm64 开发构建上复验了独立 Luna 菜单和桌面日志原生菜单。两种语言均完成原生 Esc 取消、AXPress 选择和窗口间回调隔离，物理鼠标点选与表格五处界面的 macOS 验收仍待执行。[macOS 实窗结果与复验命令](desktop-context-menu-migration.md#macos-日志窗口原生菜单验收2026-12-02)
+
 ## 表格
 
 初始基线 `87e36e54`，独立实现提交 `ebfa7b821f91c37a5280b6209f06c196dac1cc0d`。接口依据 `luna-data-grid@2.1.1` 的 README、生成的声明、五个生产调用方以及基线的渲染与事件观测。原始导入来自 liriliri/luna 的 `f2f272b953c52a3d286be376b0ac3576516d9579`。保留包地址、原始 LICENSE、上游元数据和导入哈希。新实现、React 包装和样式加入 Scrcpy Plus MIT notices。
