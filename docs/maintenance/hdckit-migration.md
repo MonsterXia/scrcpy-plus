@@ -191,3 +191,16 @@ node --test --test-concurrency=1 test/{hdckit-driver-bootstrap,hdckit-driver-com
 ```
 
 一次真实回环定时器测试在 40 毫秒阈值内未调度到第二个应答，独立复跑通过。该回归现在使用虚拟时钟推进超时，继续通过真实 socket 收发。后续处理设备侧代理检查、daemon 启停和映射归属；回退本批并重建可恢复原引导实现。
+
+## UiDriver 设备代理兼容判断
+
+[#219](https://github.com/MonsterXia/scrcpy-plus/pull/219) 合入 `73e95d08`。其控制连接引导最终 head 为 `3c3cf65b`，macOS 123/123。以该合入点为基线，本批独立实现 agentCompatibility 的只读检查命令、检查回执及版本判断，移除 hdckit 对 licia/contain 和 licia/cmpVersion 的导入。适用范围已列入 MIT notices。打包的代理二进制继续使用其已有来源记录。
+
+确认文件不存在或已检查但无标记时才建议更新。正常版本和带兼容前缀的版本以最终版本判断协议族；同族按数值补丁版本决定是否升级，活动服务异族时拒绝替换。检查完成标记必须独占最后一行，意外诊断、重复/畸形版本、读取中断均拒绝。此项收紧避免不完整输出触发代理替换。
+
+macOS arm64 上，两个新增兼容契约的基线场景先通过，另补两种不完整回执。独立审查发现不可遍历父目录和悬空链接也能使命令的不存在判断成立，已要求父目录可遍历并排除链接。用临时目录实测缺文件、悬空链接及无执行权限的父目录。六套主机回归 103/103，涵盖通过真实 POSIX shell 注入 grep 读失败。主进程生产构建、新模块 strict TypeScript 检查通过。候选在已连接鸿蒙 USB 真机上读取现有代理，确认满足 1.1.0 要求且端口映射没有变化。没有替换设备文件。回退本批并重建即可恢复旧判断。启动/退出、代理写入、映射分配与 Target 的驱动工厂留给下一批。
+
+```sh
+npm run build:main
+node --test --test-concurrency=1 test/{hdckit-agent-compatibility,hdckit-driver-bootstrap,hdckit-driver-commands,hdckit-screen-capture,uitest-connection,capture-sessions}.test.cjs
+```
