@@ -79,7 +79,7 @@ args = sys.argv[1:]
 (root / "link.json").write_text(json.dumps(args))
 for i, arg in enumerate(args):
     if arg.endswith(".o"):
-        saved = root / "objects" / Path(arg).name
+        saved = root / "objects" / f"{i}-{Path(arg).name}"
         saved.parent.mkdir(exist_ok=True)
         shutil.copyfile(arg, saved)
         args[i] = str(saved)
