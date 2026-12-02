@@ -32,6 +32,18 @@
 - Electron 45 加载两版生产 preload 和 renderer 的 about 窗口，用进程内 IPC 夹具发送语言和主题切换。同一窗口逐一切换 en-US / zh-CN、light / dark，比较标题、正文、字体、背景、50 个颜色自定义属性和每种模式下 65 个日志类的计算色。四组结果一致，背景分别为 `rgb(242, 242, 242)` 和 `rgb(60, 63, 65)`。`npm run lint`（含 i18n）及生成器、偏好、preload、窗口、曲线、终端、截图相关 29 项定向测试通过。
 - 回退 `5f37a8f4` 可同时恢复旧输入、两个生成文件和 npm 命令。用户设置无数据迁移。后续核对 HTML 启动节点和 renderer 路由；最终同源安装包另行验收。
 
+[#225](https://github.com/MonsterXia/scrcpy-plus/pull/225) 已合入 `79682cea`。最终 head `5de6b9de` 的独立审查和 [CI test](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46849028679) 通过。离线重装依赖后的本地应用测试 1,645/1,646 通过，HDC 聚合上限用例先达到时间限制，单独复跑通过。Licia 常规、fallback 各 606 通过、4 pending。
+
+## HTML 与 renderer 启动入口
+
+以 `79682cea` 的 HTML、主进程窗口 URL、preload 和运行中的页面为契约。Echo / surunzi 的 `2b1439ff` 含两个同名历史入口；本仓后续加入即时语言切换、合并镜像标题和视频窗口会话。在 `59f75dd4` 独立实现 HTML 启动节点及 renderer 页面选择。新入口和仅列出依赖 CSS 路径的 `src/renderer/window-controls.css` 采用[组件 MIT](../../LICENSES/MIT.txt)。控件、共享样式、字体及页面模块保留各自原有来源和许可。
+
+- 本地 HTML 与 Vite 开发入口均使用 module script。preload 通过隐藏的 `h1#merged-mirror-label` 显示合并镜像标题，React 使用独立的 `div#app`。HTML 初始英文、关闭拼写检查、UTF-8 和设备宽度 viewport 沿用基线。
+- 独立页面表维护七个工具页及默认工作区，未知页回到工作区。视频会话先订阅更新，语言就绪后为所选页面注册标题响应并懒加载。镜像、视频组件随后可覆盖空标题。更新窗口保留 `update-window` 类。15 个控件的公共 CSS 入口按原层叠顺序载入，随后载入共享、应用样式和图标。
+- macOS arm64 / Node 22.22.3 以同一组 11 项路由测试分别运行基线和候选入口，覆盖八页、未知值、原型名、挂载点、更新页类、标题语言变更、语言初始化期间的视频更新和退出解绑。候选的路由、合并标题、Vite 生产/开发配置和语言测试共 29 项通过，`npm run lint`（含 i18n）通过。
+- `npm run build:vendor` 后执行 `node_modules/.bin/vite build`。基线和候选间全部 14 个 CSS 文件和回退 SVG 路径及字节一致，HTML 相对资源引用与八个动态页面分块由 `test/desktop-vite.test.cjs` 核验。开发服务器转换新 CSS 入口成功。Electron 45 以生产 preload/renderer 和进程内 IPC 夹具重验 about 页的语言与主题切换，四组标题、正文、背景、字体及颜色记录与基线一致。全仓 TS 6 检查仍在设备与其他页面代码报错。
+- 回退 `59f75dd4` 并重建 renderer 可恢复旧启动方式，设置与会话无需数据迁移。后续在最终同源安装包核对 HTML、页面块与组件 notices。
+
 ## 109 项逐路径登记
 
 在 `2b1439f` 和 `87e36e54` 两棵 Git 树中，11 个同名普通文件 blob 相同、81 个同名普通文件已变动、15 个旧文件路径已删除，另有 2 个 gitlink。下表“同 / 改 / 删”只表示 Git 树关系。每个文件名与第一列拼成完整路径；括号内列出本次实际 JS source map 收录该路径的构建。49 个历史路径有同名映射。样式、HTML、资源、编译时类型、构建脚本及源码拆分另按证据列核对。
