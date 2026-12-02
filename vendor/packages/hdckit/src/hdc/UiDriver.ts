@@ -7,6 +7,7 @@ import toNum from 'licia/toNum'
 import getPort from 'licia/getPort'
 import sleep from 'licia/sleep'
 import Connection from './UiTestConnection'
+import ScreenCapture from './ScreenCapture'
 import Emitter from 'licia/Emitter'
 import singleton from 'licia/singleton'
 
@@ -25,8 +26,9 @@ export default class UiDriver extends Emitter {
   private port: number = 0
   private sdkVersion = SDK_VERSION
   private sdkPath = SDK_PATH
-  private captureScreenCallback: (sessionId: number, message: Buffer) => void =
-    null
+  readonly #screenCapture = new ScreenCapture(this, (api, args, timeout) =>
+    this.send('Captures', api, args, timeout)
+  )
   constructor(target: Target, sdkPath?: string, sdkVersion?: string) {
     super()
     this.target = target
@@ -85,36 +87,14 @@ export default class UiDriver extends Emitter {
   // Caller must first confirm that the old device control process has ended.
   protected clearStoppedCapture() {
     this.closeControlConnection()
-    if (this.captureScreenCallback) this.off('message', this.captureScreenCallback)
-    this.captureScreenCallback = null
+    this.#screenCapture.detach()
     this.driverName = ''
   }
-  async startCaptureScreen(
-    callback: (message: Buffer) => void,
-    options: { scale: number } = { scale: 1 }
-  ) {
-    if (options.scale >= 1 || options.scale <= 0) {
-      delete options.scale
-    }
-    const { sessionId } = await this.send('Captures', 'startCaptureScreen', {
-      options,
-    })
-    if (this.captureScreenCallback) {
-      throw new Error('Capture screen is already started')
-    }
-    this.captureScreenCallback = (id, message) => {
-      if (id === sessionId) {
-        callback(message)
-      }
-    }
-    this.on('message', this.captureScreenCallback)
+  startCaptureScreen(callback: (message: Buffer) => void, options: { scale: number } = { scale: 1 }) {
+    return this.#screenCapture.start(callback, options)
   }
-  async stopCaptureScreen() {
-    await this.send('Captures', 'stopCaptureScreen', {}, 3000)
-    if (this.captureScreenCallback) {
-      this.off('message', this.captureScreenCallback)
-      this.captureScreenCallback = null
-    }
+  stopCaptureScreen() {
+    return this.#screenCapture.stop()
   }
   captureLayout() {
     return this.send('Captures', 'captureLayout').then(({ result }) => result)
