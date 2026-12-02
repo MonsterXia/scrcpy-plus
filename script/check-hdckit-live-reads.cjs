@@ -37,7 +37,7 @@ async function sampleLog(target) {
   return { entries, ends }
 }
 
-async function readDisplaySize(port) {
+async function readDisplaySize(port, expected) {
   const connection = new UiTestConnection()
   const module = 'com.ohos.devicetest.hypiumApiHelper'
   let closes = 0
@@ -47,16 +47,16 @@ async function readDisplaySize(port) {
     const driver = await connection.sendMessage({
       module, method: 'callHypiumApi',
       params: { api: 'Driver.create', this: null, args: [], message_type: 'hypium' },
-    }, 3000)
+    })
     assert.ok(driver.result)
     const command = { module, method: 'CtrlCmd', params: { api: 'getDisplaySize', args: {} } }
     const [first, second] = await Promise.all([
-      connection.sendMessage(command, 3000), connection.sendMessage(command, 3000),
+      connection.sendMessage(command), connection.sendMessage(command),
     ])
     assert.notEqual(first.sessionId, second.sessionId)
     assert.deepEqual(first.result, second.result)
     const { width, height } = first.result
-    assert.ok(width > 0 && height > 0)
+    assert.deepEqual({ width, height }, expected)
     return { width, height }
   } finally {
     connection.end()
@@ -82,6 +82,12 @@ async function run() {
   const command = 'param get const.ohos.fullname'
   const firmware = (await (await target.shell(command)).readAll()).toString().trim()
   assert.ok(firmware && firmware === native('-s', endpoint, '-t', keys[0], 'shell', command))
+  stage = 'physical display reference'
+  const screen = native('-s', endpoint, '-t', keys[0], 'shell', 'hidumper -s RenderService -a screen')
+  const size = screen.match(/physical (?:screen resolution: |resolution=)(\d+)x(\d+)/)
+  assert.ok(size, 'RenderService did not report a physical display')
+  const expected = { width: Number(size[1]), height: Number(size[2]) }
+  assert.ok(expected.width > 0 && expected.height > 0)
   stage = 'UITest route discovery'
   const forwards = await target.listForwards()
   const reverses = await target.listReverses()
@@ -93,7 +99,7 @@ async function run() {
     stage = 'HiLog subscription ' + (i + 1)
     const log = await sampleLog(target)
     stage = 'UITest display query ' + (i + 1)
-    runs.push({ log, display: await readDisplaySize(localPort) })
+    runs.push({ log, display: await readDisplaySize(localPort, expected) })
   }
   stage = 'final inventory'
   assert.ok(isDeepStrictEqual(await target.listForwards(), forwards), 'Forward inventory changed')

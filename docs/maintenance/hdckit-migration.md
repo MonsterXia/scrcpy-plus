@@ -152,7 +152,7 @@ node --test --test-concurrency=1 --test-reporter=spec test/uitest-stream.test.cj
 | --- | --- |
 | 设备发现与 shell | `Client.listTargets()` 的单台设备与原生 `hdc list targets` 一致。指定同一台设备读取 `const.ohos.fullname`，两条路径返回相同固件版本。 |
 | HiLog 主动关闭与重开 | 两次以 `clear: false` 打开独立订阅，每次收到 50 条含有效时间和进程、线程编号的记录。每次主动结束仅触发一次 end。探针输出计数，不保存日志正文。 |
-| UITest 主机 RPC | 复用设备原有的 TCP 8012 转发。在两个独立连接中分别创建 Driver，每次并发发出两个显示尺寸请求。每对回包的 ID 不同，四次均返回 1084 × 2412。每次关闭自己的连接仅触发一次关闭回调。 |
+| UITest 主机 RPC | 复用设备原有的 TCP 8012 转发。在两个独立连接中分别创建 Driver，每次并发发出两个显示尺寸请求。每对回包的 ID 不同，四次均返回 1084 × 2412，与原生 RenderService 的物理尺寸一致。探针按当前设备读取参照值，并使用 RPC 默认的 10 秒应答时限。每次关闭自己的连接仅触发一次关闭回调。 |
 | 状态读回 | 完成两轮后，目标、正向和反向映射清单逐项与开始时一致。 |
 
 在已运行 HDC 服务、仅连接一台鸿蒙设备且已有 UITest TCP 转发时，于仓库根目录运行：
