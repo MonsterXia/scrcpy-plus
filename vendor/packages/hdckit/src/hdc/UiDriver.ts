@@ -31,6 +31,7 @@ export default class UiDriver extends Emitter {
   private readonly target: Target
   private connection: Connection = null
   #opening?: Promise<Connection>
+  #preparation?: Promise<boolean>
   #bootstrap?: AbortController
   private driverName: string = ''
   private port: number = 0
@@ -89,6 +90,8 @@ export default class UiDriver extends Emitter {
   }
   protected closeControlConnection() {
     this.#bootstrap?.abort(new Error('UITest control connection closed'))
+    this.#opening = undefined
+    this.#bootstrap = undefined
     this.connection?.end()
     this.connection = null
   }
@@ -145,15 +148,23 @@ export default class UiDriver extends Emitter {
     if (this.#opening) return this.#opening
     const bootstrap = new AbortController()
     this.#bootstrap = bootstrap
-    this.#opening = this.#open(bootstrap.signal).finally(() => {
-      this.#opening = undefined
-      this.#bootstrap = undefined
+    // Closing a generation rejects its waiters immediately, even if HDC is
+    // still preparing the device. A new generation joins that preparation.
+    const cancelled = new Promise<never>((_, reject) => {
+      bootstrap.signal.addEventListener('abort', () => reject(bootstrap.signal.reason), { once: true })
+    })
+    this.#opening = Promise.race([this.#open(bootstrap.signal), cancelled]).finally(() => {
+      if (this.#bootstrap === bootstrap) {
+        this.#opening = undefined
+        this.#bootstrap = undefined
+      }
     })
     return this.#opening
   }
 
   async #open(signal: AbortSignal): Promise<Connection> {
-    const launched = await this.start()
+    this.#preparation ??= this.start().finally(() => { this.#preparation = undefined })
+    const launched = await this.#preparation
     const expires = Date.now() + 3000
     const attemptTimeout = () => Math.max(1, Math.min(1000, expires - Date.now()))
     for (;;) {

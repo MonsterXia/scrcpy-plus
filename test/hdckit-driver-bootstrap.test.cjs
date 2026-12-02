@@ -59,12 +59,33 @@ test('closing before Driver.create replies rejects waiters and prevents late ado
   const opening = f.driver.getConnection()
   const bootstrap = await f.wait(0)
   f.driver.closeControlConnection()
+  const reopen = f.driver.getConnection()
   bootstrap()
   await assert.rejects(opening)
   assert.equal(f.driver.connection, null)
-  const reopen = f.driver.getConnection()
   const replyAgain = await f.wait(1)
   replyAgain()
   await reopen
   assert.equal(f.starts(), 2)
+})
+
+test('close rejects during device preparation and immediate reopen shares the pending start', { timeout: 5000 }, async t => {
+  const f = await fixture(t)
+  const gate = Promise.withResolvers()
+  const start = f.driver.start
+  f.driver.start = async () => {
+    const launched = await start()
+    await gate.promise
+    return launched
+  }
+  const first = f.driver.getConnection()
+  f.driver.closeControlConnection()
+  const next = f.driver.getConnection()
+  await assert.rejects(first, /closed/)
+  assert.equal(f.starts(), 1)
+  gate.resolve()
+  const reply = await f.wait(0)
+  reply()
+  assert.equal(await next, f.driver.connection)
+  assert.equal(f.starts(), 1)
 })

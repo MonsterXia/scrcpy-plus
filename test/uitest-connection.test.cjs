@@ -270,7 +270,7 @@ test('transport failure identifies each pending API without including input argu
   }
 })
 
-test('successful reply cancels its timer and leaves the stream usable', async t => {
+test('successful reply cancels its timer and leaves the stream usable', { timeout: 5000 }, async t => {
   const c = await fixture(t, socket => socket.on('data', bytes => {
     const id = bytes.readUInt32BE(Buffer.byteLength('_uitestkit_rpc_message_head_'))
     socket.write(packet(id, JSON.stringify({ result: 'ok' })))
