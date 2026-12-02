@@ -37,7 +37,8 @@ if(process.env.IOS_WDA_IPA) {
  run(python,['native/ios-device/package_wda.py',app,ipa])
 }
 const isideloadLicense = 'vendor/ios-sign/isideload-0.5.2-LICENSE'
-const sources=[isideloadLicense,'LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-sign/src/main.rs','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch']
+const lgplLicense = 'vendor/ios-sign/LGPL-2.1.txt'
+const sources=[lgplLicense,isideloadLicense,'LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-sign/src/main.rs','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch']
 const stamp=hash(Buffer.concat([Buffer.from(process.platform+process.arch),...await Promise.all(sources.map(f=>fs.readFile(f))),await fs.readFile(ipa)]))
 const old=JSON.parse(await fs.readFile(path.join(output,'manifest.json'),'utf8').catch(()=> '{}'))
 if(old.stamp===stamp) {
@@ -71,6 +72,12 @@ for(const pkg of JSON.parse(metadata.stdout).packages) {
      throw Error('Review the bundled isideload license for the new Cargo source')
    }
    notices += await fs.readFile(isideloadLicense, 'utf8') + '\n'
+ }
+ if (pkg.name === 'apple-codesign-quick') {
+   if (pkg.version !== '0.1.0' || pkg.license !== 'LGPL-2.1-or-later' || pkg.source !== 'registry+https://github.com/rust-lang/crates.io-index') {
+     throw Error('Review the apple-codesign-quick notice for the new Cargo source or license')
+   }
+   notices += await fs.readFile(lgplLicense, 'utf8') + '\n'
  }
  const dir=path.dirname(pkg.manifest_path)
  for(const f of await fs.readdir(dir))if(/^(LICENSE|COPYING|NOTICE)/i.test(f)&&(await fs.stat(path.join(dir,f))).isFile())notices+=(await fs.readFile(path.join(dir,f),'utf8'))+'\n'
