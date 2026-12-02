@@ -1,3 +1,4 @@
+import { cliZodFormats } from './lib/cli-zod-formats.mjs'
 import { build, version as esbuildVersion } from 'esbuild'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
@@ -18,13 +19,18 @@ const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'
 const notices = new Map()
 for (const [entry, output] of [['src/cli/index.ts', 'index.cjs'], ['src/mcp/index.ts', 'mcp.cjs']]) {
   const { metafile } = await build({
-    absWorkingDir: root, entryPoints: [entry], bundle: true, platform: 'node',
+    absWorkingDir: root, entryPoints: [entry], plugins: [cliZodFormats], bundle: true, platform: 'node',
     target: 'node22', format: 'cjs', outfile: path.join(directory, output),
     banner: { js: '#!/usr/bin/env node' }, metafile: true,
   })
   if (audit) await fs.writeFile(path.join(audit, output + '.json'), JSON.stringify(metafile, null, 2) + '\n')
   await fs.chmod(path.join(directory, output), 0o755)
   const [bundle] = Object.values(metafile.outputs)
+  if (output === 'mcp.cjs') {
+    const replacement = 'src/mcp/base64-format.mjs'
+    if (!bundle.inputs[replacement]?.bytesInOutput) throw new Error('Missing CLI format replacement: ' + replacement)
+    notices.set(replacement, replacement + '\n' + await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'))
+  }
   for (const [input, { bytesInOutput }] of Object.entries(bundle.inputs)) {
     if (!bytesInOutput) continue
     const match = input.match(/^((?:.*\/)?node_modules\/((?:@[^/]+\/)?[^/]+))\//)
