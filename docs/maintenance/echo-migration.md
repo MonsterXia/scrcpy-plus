@@ -23,6 +23,15 @@
 
 2026-12-01 的目标包括 hdckit、Luna、Licia 三库的独立实现。三库当前的 MIT 声明、固定版本、署名和构建成功仅记录现有输入；三库仍各有尚待交付的重写工作。[历史快照与生成规则](dependency-sources.md)
 
+## 桌面主题生成
+
+2026-12-02 从 `bf584cf4` 对照 Echo / surunzi 的 `2b1439ff`，`src/common/theme.json`、`theme.ts` 和 `src/renderer/theme.scss` 三个原始 blob 均相同。实现提交 `5f37a8f4` 从桌面调用方和基线 Sass 输出取现用参数，重新编写主题清单和 Node 生成器。用于兼容的双主题颜色、尺寸、阴影、字体栈与 13 组日志色阶保留基线值。生成器及新生成模块采用[组件 MIT](../../LICENSES/MIT.txt)。原项目和上游的历史声明见本页开头。
+
+- 浏览器窗口背景、preload 标题栏、布局截图描边、进程曲线及两个终端共使用五个 TS 导出。Sass 还使用布局尺寸、按名称读取的浅深配色，以及日志类别第 6 至 10 阶的 130 个值。生成输入不再携带未消费的通用设计词表。
+- `npm run gen:theme` 从已提交 JSON 同时生成 TS 和 SCSS，常规 build 直接消费两份跟踪文件。`node --test test/generate-theme.test.cjs` 在空目录重建并逐字节比较。macOS arm64、Node 22.22.3，重建 vendor 后运行三套 Vite 生产构建。基线与实现的整个 renderer 目录（HTML 加 39 项资源）和 preload 相同。主进程包含变更后的 npm 脚本元数据，已另行构建。主 CSS 的 SHA-256 为 `cdd797bf8461953818f1360c38da696ac346276ebd3e82706fb0ee3cfb3445d6`。
+- Electron 45 加载两版生产 preload 和 renderer 的 about 窗口，用进程内 IPC 夹具发送语言和主题切换。同一窗口逐一切换 en-US / zh-CN、light / dark，比较标题、正文、字体、背景、50 个颜色自定义属性和每种模式下 65 个日志类的计算色。四组结果一致，背景分别为 `rgb(242, 242, 242)` 和 `rgb(60, 63, 65)`。`npm run lint`（含 i18n）及生成器、偏好、preload、窗口、曲线、终端、截图相关 29 项定向测试通过。
+- 回退 `5f37a8f4` 可同时恢复旧输入、两个生成文件和 npm 命令。用户设置无数据迁移。后续核对 HTML 启动节点和 renderer 路由；最终同源安装包另行验收。
+
 ## 109 项逐路径登记
 
 在 `2b1439f` 和 `87e36e54` 两棵 Git 树中，11 个同名普通文件 blob 相同、81 个同名普通文件已变动、15 个旧文件路径已删除，另有 2 个 gitlink。下表“同 / 改 / 删”只表示 Git 树关系。每个文件名与第一列拼成完整路径；括号内列出本次实际 JS source map 收录该路径的构建。49 个历史路径有同名映射。样式、HTML、资源、编译时类型、构建脚本及源码拆分另按证据列核对。

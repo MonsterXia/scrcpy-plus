@@ -28,7 +28,7 @@
     "format": "lsla prettier \"src/**/*.{ts,tsx,scss,css,json}\" \"*.{js,ts,json}\" \"script/*.mjs\" --write",
     "gen:app-icons": "node script/generate-app-icons.mjs",
     "gen:icon": "node script/generate-ui-icons.mjs",
-    "gen:theme": "lsla genTheme --input src/common/theme.json --output src/renderer/theme.scss && lsla genTheme --input src/common/theme.json --output src/common/theme.ts",
+    "gen:theme": "node script/generate-theme.mjs",
     "build:vendor": "node script/build-vendor.mjs && node script/build-tango.mjs",
     "postinstall": "npm run build:vendor",
     "pretest": "npm run build:vendor",
