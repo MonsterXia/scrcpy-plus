@@ -9,6 +9,7 @@ export async function vendorNotices(root) {
   sections.push('Scrcpy Plus shared Electron preload, window manager, locale, logging, platform and appearance preferences\n' +
     'Scrcpy Plus Licia-compatible platform modules (detectOs, isBrowser, isMac, isNode, isWindows, objToStr)\n' +
     'Scrcpy Plus Licia-compatible string and path modules (endWith, isStrBlank, normalizePath, startWith, trim)\n' +
+    'Scrcpy Plus Licia-compatible type predicates (isArgs, isArrBuffer, isAsyncFn, isBool, isDate, isErr, isFn, isGeneratorFn, isMap, isNil, isNull, isNum, isObj, isPrimitive, isRegExp, isSet, isStr, isSymbol, isUndef, isWeakMap, isWeakSet)\n' +
     'Scrcpy Plus shared dialogs (src/share/renderer/dialog/)\n' +
     'Scrcpy Plus notification implementation and stylesheet (vendor/packages/luna-notification/src/notification/)\n' +
     'Scrcpy Plus application icon list, React adapter and stylesheet (vendor/packages/luna-icon-list/src/icon-list/)\n' +

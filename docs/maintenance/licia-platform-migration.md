@@ -91,3 +91,22 @@ Windows x64，Node 22.21.1，npm 10.9.4。在独立检出使用 `npm ci --offlin
 独立复核在同时禁用原生 trim 和 trimRight 时复现了候选多删右端 NBSP 的问题。补充的浏览器隔离用例已先在初版复现，再用修订版通过。分别开关两个方法，在四种组合中逐一核对全部 65,536 个 UTF-16 码元的左端和右端行为。常规及 fallback 两份基线的结果均与修订版一致。修订后重跑全量应用、两种 Licia 测试及 lint，结果同上。生成的 vendorNotices 在项目 MIT 条款下列出五个替换模块，并保留 Licia 的原始来源。
 
 回退该组件提交并运行 `npm run build:vendor` 可恢复五个旧深路径。下一批按调用清单拆出桌面和 Luna 仍共用的集合工具。两平台安装包与 CLI tgz 的同源核对留在发行验收。
+
+## 类型判断
+
+从 `21dbe0fe` 的桌面 HDC 字符串分支、renderer 缓冲区与可选值处理追到三个直接入口 `isStr`、`isArrBuffer` 和 `isUndef`。本批按已发布声明、公开用例与基线运行结果独立实现同组的 21 个深路径。候选的 456 个输入中有 32 个 TS、424 个旧 JS。旧输入可从该基线恢复，原始哈希仍见 manifest，生成 notices 列入本批模块并保留上游 MIT 和提交号。
+
+| 深路径 | 已核实的契约 |
+| --- | --- |
+| `isBool isNil isNull isObj isPrimitive isSymbol isUndef` | 原始布尔值和符号与其包装对象分开；null、undefined、bigint、函数及浏览器的 document.all 均按基线分类。 |
+| `isArgs isArrBuffer isDate isMap isNum isRegExp isSet isStr isWeakMap isWeakSet` | 对象标签适用于跨 realm 值、包装数字和字符串，以及自定义标签。ArrayBuffer 与 typed array 分开。 |
+| `isAsyncFn isFn isGeneratorFn isErr` | 函数标签覆盖普通、生成器及 async 函数；async generator 保留原判断结果。错误接受 Error、DOMException 标签及当前 realm 的 Error 原型链。 |
+
+macOS arm64、Node 22.22.3 下从专用工作树复验：
+
+- `npm run build:vendor` 成功。917 份 JS 和声明中，本批 21 份 JS 和 21 份声明有变化，其余 875 份逐字节一致。21 份声明除空白外与基线相同。严格 TS 消费样例经深路径、有扩展名默认导入、Node、browser 及根类型入口解析。
+- 在 Node 加载两种构建的完整 390 项索引，核对本批导出与深路径的引用相同。在独立无头 Chrome 中分别加载基线与候选的完整 browser 索引，常规与 fallback 均有 432 个导出。两个模式分别比对 21 个判断在原始值、包装对象、内建对象、自定义标签及 document.all 上的返回值。
+- `node --test test/licia-type-predicates.test.cjs test/licia-platform.test.cjs test/vendor.test.cjs` 通过 13/13。本批 21 个模块的上游 Node 用例在常规和 fallback 各通过 32/32。`npm test` 应用 1,628/1,628，两种 Licia 模式各 606 通过、4 个外部夹具 pending。`npm run lint` 含 i18n 通过。
+- 三个 Vite 生产配置均构建成功。按生成 chunk 中的实际渲染代码计数，main 包含 `isArgs isFn isNum isObj isRegExp isStr isUndef`，renderer 包含 `isArgs isArrBuffer isDate isFn isNum isObj isStr isUndef`，preload 无本批模块。
+
+回退本批并重新构建 vendor 即可恢复原有输入。下一批从集合遍历调用的数组识别、类数组长度和索引开始，核对原生方法及 fallback 分支。安装包和 CLI tgz 的同源输入仍在发行验收时复查。
