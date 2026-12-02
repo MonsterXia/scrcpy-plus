@@ -61,6 +61,7 @@ async function fixture(t, realSplit = false) {
       },
     },
   })
+  const copied = [], downloaded = []
   let resize, pane, tree, image
   const Layout = load(
     'src/renderer/main/components/layout/Layout.tsx',
@@ -80,8 +81,8 @@ async function fixture(t, realSplit = false) {
         h('button', { disabled, onClick }, title),
       'share/renderer/components/CopyButton': () => null,
       'common/util': { t: (key) => key },
-      'licia/copy': () => {},
-      'licia/download': () => {},
+      'licia/copy': text => copied.push(text),
+      'licia/download': (...args) => downloaded.push(args),
       'licia/loadImg': (url, callback) => decodes.push(callback),
       './Tree': (props) => {
         tree = props
@@ -146,6 +147,8 @@ async function fixture(t, realSplit = false) {
   })
   return {
     host,
+    copied,
+    downloaded,
     store,
     captures,
     dumps,
@@ -301,4 +304,26 @@ test('Android UI Automator bounds preserve negative origins and exclusive right 
   await complete(f, '<hierarchy rotation="1"><node class="android.widget.TextView" bounds="[-4,20][316,68]"/></hierarchy>')
   const el = f.tree().hierarchy.documentElement.firstChild
   assert.deepEqual(['x', 'y', 'width', 'height'].map(name => el.getAttribute(name)), ['-4', '20', '320', '48'])
+})
+
+test('layout derives geometry and leaf labels while copying and saving the original XML', async t => {
+  const f = await fixture(t)
+  const xml = '<Root bounds="[-3,2][4,-1]" text="parent">' +
+    '<A bounds="[1,2][3,4] extra" x="old" text="&amp;"/>' +
+    '<B text="existing">body</B><C text="comment"><!--keep--></C></Root>'
+  await complete(f, xml)
+  const root = f.tree().hierarchy.documentElement
+  assert.deepEqual(['x', 'y', 'width', 'height'].map(name => root.getAttribute(name)), ['-3', '2', '7', '-3'])
+  assert.equal(root.childNodes.length, 3)
+  const [a, b, c] = Array.from(root.childNodes)
+  assert.equal(a.getAttribute('x'), 'old')
+  assert.equal(a.hasAttribute('width'), false)
+  assert.equal(a.firstChild.nodeValue, '&')
+  assert.equal(b.textContent, 'body')
+  assert.equal(c.childNodes.length, 1)
+  assert.equal(c.firstChild.nodeType, 8)
+  await f.click('copy')
+  await f.click('save')
+  assert.deepEqual(f.copied, [xml])
+  assert.deepEqual(f.downloaded, [[xml, 'window_hierarchy.xml', 'text/xml']])
 })

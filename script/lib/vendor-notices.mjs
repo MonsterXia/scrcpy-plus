@@ -13,6 +13,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus Licia-compatible type predicates (isArgs, isArrBuffer, isAsyncFn, isBool, isDate, isErr, isFn, isGeneratorFn, isMap, isNil, isNull, isNum, isObj, isPrimitive, isRegExp, isSet, isStr, isSymbol, isUndef, isWeakMap, isWeakSet)\n' +
     'Scrcpy Plus Licia-compatible screenshot byte codecs (base64, convertBin)\n' +
     'Scrcpy Plus Licia-compatible browser DOM modules ($insert, $offset, $property, $remove, $safeEls, $show)\n' +
+    'Scrcpy Plus Licia-compatible in-flight promise wrapper (singleton)\n' +
     'Scrcpy Plus Licia-compatible function wrappers (once, memoize)\n' +
     'Scrcpy Plus Licia-compatible browser DOM interfaces ($, $attr, $class, $css, $data, $event, ready, viewportScale)\n' +
     'Scrcpy Plus shared dialogs (src/share/renderer/dialog/)\n' +
@@ -29,6 +30,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus file and video preview (src/share/main/window/video.ts, src/share/renderer/video/, src/share/renderer/components/FilePreview.tsx and FilePreview.module.scss)\n' +
     'Scrcpy Plus image viewer, DOM viewer and split panes, including their framework bindings, scoped styles and package-local helpers (vendor/packages/luna-{image-viewer,dom-viewer,split-pane}/src/)\n' +
     'Scrcpy Plus application log terminal (src/share/main/window/terminal.ts and src/share/renderer/terminal/)\n' +
+    'Scrcpy Plus layout hierarchy preparation (src/renderer/main/lib/layoutHierarchy.ts)\n' +
     'Scrcpy Plus desktop port input formatting (src/renderer/main/lib/portEndpoint.ts)\n' +
     'Scrcpy Plus screenshot PNG conversion (src/renderer/main/lib/screenshotPng.ts)\n' +
     'Scrcpy Plus screencast frame image loader (src/renderer/screencast/lib/util.ts)\n' +
@@ -78,6 +80,12 @@ export async function vendorNotices(root) {
   for (const source of manifest.sharedSources) {
     sections.push(`${source.path}\n${source.repository}\nSource commit: ${source.commit}\n${source.license}`)
   }
+  const hostUsb = path.join(root, 'vendor/harmony-host')
+  sections.push('HDC host USB library (hdc/libusb_shared.dll or hdc/libusb_shared.dylib)\n' +
+    'libusb 1.0.26 — LGPL-2.1-or-later\n' +
+    'OpenHarmony reference sources and build files: https://github.com/openharmony/third_party_libusb/tree/db68b08abad0202c528766dc9eb9b8881d74e221\n\n' +
+    await fs.readFile(path.join(hostUsb, 'libusb-AUTHORS'), 'utf8') + '\n' +
+    await fs.readFile(path.join(hostUsb, 'libusb-COPYING'), 'utf8'))
   const sourceNotices = [
     'src/renderer/icon/LICENSE',
     'vendor/scrcpy-server/LICENSE', 'node_modules/node-addon-api/LICENSE.md',
