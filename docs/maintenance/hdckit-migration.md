@@ -204,3 +204,18 @@ macOS arm64 上，两个新增兼容契约的基线场景先通过，另补两�
 npm run build:main
 node --test --test-concurrency=1 test/{hdckit-agent-compatibility,hdckit-driver-bootstrap,hdckit-driver-commands,hdckit-screen-capture,uitest-connection,capture-sessions}.test.cjs
 ```
+
+## UiDriver 工厂与控制端口
+
+[#240](https://github.com/MonsterXia/scrcpy-plus/pull/240) 的兼容判断合入 `5c22ea31`。本批依据 Target 生成声明、SDK 覆写及端口观察结果独立实现异步驱动工厂、UiDriver 初始化与 controlPort。多个驱动持有同一目标时各自拥有连接状态。列表中已有匹配远端端口时复用第一条；非 TCP 或越界的本地端口拒绝。新建映射先向系统分配回环临时端口，关闭临时监听后才调用 HDC；HDC 确认前不更新驱动的端口。移除 getPort 和 toNum 两种 Licia 深路径。
+
+macOS arm64 上，基线三项工厂/端口契约通过。候选另覆盖畸形映射，八套 112/112，主进程生产构建与严格声明消费通过。现场只选择已有 UITest 路由的鸿蒙 USB 目标，工厂返回的驱动复用其 8012 映射；另对未占用的远端测试端口建立临时映射，按目标及两端端口读回后解除，原目标映射清单逐项一致。首次单目标探针因枚举到第二条连接而提前退出，未向第二个目标发命令。
+
+同时补记上批候选的桌面捕获适配器真机联测：预检已有控制服务无活动对端，确认原生视频监听空闲。半尺寸请求先交付 1 个 JPEG，首个原生候选未能进入监听，自动尝试后续库后交付 2 个非配置 H.264 数据包。主动释放自有会话后进程 PID 和目标映射恢复原值。采样无设备标识、帧文件或解码画面。Windows、物理拔插及安装版仍待验。
+
+```sh
+npm run build:main
+node --test --test-concurrency=1 test/{hdckit-driver-route,hdckit-agent-compatibility,hdckit-driver-bootstrap,hdckit-driver-commands,hdckit-screen-capture,uitest-connection,capture-sessions,hdckit-ports}.test.cjs
+```
+
+回退本批并重建即可恢复原工厂及分配器。剩余 UiDriver 的实现范围为设备准备、代理写入、启停和资源归属。包内直接 Licia 依赖剩 Emitter 与 trim。
