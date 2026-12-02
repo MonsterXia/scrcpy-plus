@@ -76,7 +76,7 @@
 | `src/renderer/main/components/toolbar` | `Settings.tsx`、`SettingsModal.tsx`、`SettingsModal.module.scss` | 删 | `db27331` 设置迁入 `settings/SettingsContent.{tsx,module.scss}`，`f13c952` 删除旧工具栏；查新位置、生成 CSS 及安装包。 |
 | `src/renderer/main/components/toolbar` | `Tabs.tsx`、`Tabs.module.scss`、`Target.tsx`、`Target.module.scss`、`Toolbar.tsx`、`Toolbar.module.scss` | 删 | `eff5807`、`f13c952` 重组设备选择与页面导航至 `workspace/{Workspace,DeviceSwitcher,Panel}`。查新调用、样式和最终包。 |
 | `src/renderer/main/components/webview` | `Webview.tsx`（renderer）、`Webview.module.scss` | 改 | WebView 面板及样式仍待；核对 `hdc/webview*.ts` 与设备切换状态。 |
-| `src/renderer/main/lib` | `util.ts`（renderer） | 改 | 工作区端口规范化、XML 和图片剪贴板工具待按导出函数拆分。 |
+| `src/renderer/main/lib` | `util.ts`（renderer） | 改 | 截图转换见[截图面板 PNG 转换](#截图面板-png-转换)。工作区端口规范化、XML 和剪贴板写入仍需分别核对。 |
 | `src/renderer/main/store` | `application.ts`（renderer）、`layout.ts`（renderer）、`process.ts`（renderer） | 改 | `10a2fb8` 已独立替换三组面板持久化偏好，并引入 `panelPreferences.ts`。该批验证包含旧布局权重的读取。 |
 | `src/renderer/main/store` | `index.ts`（renderer）、`settings.ts`（renderer） | 改 | 工作区设备、面板及设置状态仍有 Echo 行；`#118`、`#133` 只覆盖各自的共享偏好和三组面板接口。 |
 | `src/renderer/screencast` | `App.tsx`（renderer）、`store.ts`（renderer） | 改 | 投屏渲染窗口装配和会话状态待核。保留本仓设备切换与恢复逻辑。 |
@@ -134,3 +134,23 @@ node -e "const a=require('@electron/asar'); console.log(a.extractFile('dist/echo
 1. 首批 HiLog 候选待与 hdckit 的 reader 重写集成。通过真实桌面 IPC 复验两台授权设备的日志、断连、暂停/恢复、关闭及重开。真机打开会清理设备日志，验收应使用可清理的设备。
 2. 下一独立批次可取 `script/resources.mjs` 的设备资源准备流程。先从 CI 参数、平台目录、资源摘要和错误退出建立基线，再独立替换下载与暂存逻辑。HDC、Hypium、HOScrcpy 二进制本身的来源由原生资源项接续。
 3. 按登记表继续 HDC shell / WebView、工作区面板、投屏及构建配置。最终用同一提交的干净 Windows x64 NSIS 和 macOS arm64 DMG，分别读回 ASAR、资源、许可证和卸载/升级残留；CLI tgz 按自己的打包输入核对。当前仍有 Echo 及三库输入，整体迁移保持进行中。
+
+## 截图面板 PNG 转换
+
+实现提交为 `112cca6a`，基线为 `0a0c8667`。鸿蒙截图面板的复制按钮接收设备 JPEG，将其转换成 PNG，再交给剪贴板写入接口。已有 PNG 直接保留原字节。切换设备后，面板会丢弃旧设备的转换结果。保存按钮沿用捕获格式。
+
+原实现位于 `src/renderer/main/lib/util.ts` 的 `toPng`。对 `2b1439f..0a0c8667` 的范围 blame 可见 Echo 的画布转换和本仓 `db27331d` 增加的解码失败处理。新[截图转换模块](../../src/renderer/main/lib/screenshotPng.ts)依据面板的复制契约、基线输出和错误编写，复用 [#135 的 MIT 图像加载器](../../src/renderer/screencast/lib/util.ts)。每次调用在独立画布按源图宽高绘制并编码。原导出路径继续提供 `toPng(source): Promise<string>`。该文件列入[随包声明](../../script/lib/vendor-notices.mjs)，许可正文见 [MIT](../../LICENSES/MIT.txt)。
+
+在 macOS 27.2.1 arm64、Node 22.22.3、Electron 45.0.0（Chromium 156.0.8078.48）上验证。
+
+| 检查 | 结果 |
+| --- | --- |
+| `node --test test/everyday-tools.test.cjs test/screenshot-clipboard.test.cjs` | 基线加本批契约与候选均为 12/12。覆盖并发图片尺寸、解码失败、缺少画布上下文、设备切换及原生 PNG 字节保留。候选连同 `test/build.test.cjs` 和 `test/port-mapping-lifecycle.test.cjs` 为 44/44。端口面板夹具沿用共享 TS 加载器，以便其真实 `normalizePort` 依赖能继续解析。 |
+| `npm run build:renderer -- --sourcemap`、`npm run lint` | 本地 18 个依赖、Tango 与生产 renderer 构建通过。源映射收录的转换源码与工作树逐字一致，所在 `App-DqKoX1NV.js` 的 SHA-256 为 `c26a4d93d110251f7a1b2556ba328cbb9f6d1c5a42e29948d0a292341f99d356`。ESLint 与 i18n 通过。生成的 notices 含组件路径、MIT 原文和 Echo 署名。 |
+| 全量回归 | 从当前锁文件重装后执行 `node --test --test-concurrency=3 test/*.test.cjs`，1,616/1,616 通过。默认并发的早期运行遇到一次 CLI HTTP 请求截止时间断言失败。在相同代码上重跑完整 `npm test`，应用 1,616/1,616、Licia 常规与 `--fallback` 各 606 通过、4 pending。 |
+| 基线与候选在 Electron 中对照 | 在隔离 BrowserWindow 同时转换 3×9、13×4 各一份 JPEG 和含透明像素的 PNG。重新解码后，四组 RGBA 像素分别与源图一致，两版输出的 PNG 字节逐组相同。损坏输入均拒绝并报告 `Image decode failed`，2D 上下文不可用时均报告 `No ctx`。 |
+| 中英文截图面板复制 | 用隔离的 `script/ui-preview` 预览加载本次生产 renderer，以对应预览图的 JPEG 作为设备应答。点击「复制」或 “Copy”，在浏览器剪贴板写入边界取得单个 `image/png`，解码尺寸均为 360×720。未写系统剪贴板。 |
+
+独立审查在首版发现 `new Image()` 或设置 `src` 同步抛出异常时，外层 catch 改写了原异常。修订后仅浏览器 `onerror` 事件生成截图专用解码错误，两个同步异常均按原对象拒绝。投屏帧继续收到原始错误事件。新契约先在首版复现失败，修订后的截图、投屏、端口与构建六套测试 59/59；上述 Electron 像素对照和中英文实窗也已复验。
+
+回退本批组件提交并重建 renderer 可恢复旧转换。该操作没有磁盘数据迁移。真实设备截图、系统剪贴板粘贴及 Windows 安装版仍待验收，截图面板其余来源继续在上表跟踪。
