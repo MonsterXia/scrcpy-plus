@@ -11,6 +11,15 @@ import ScreenCapture from './ScreenCapture'
 import Emitter from 'licia/Emitter'
 import singleton from 'licia/singleton'
 
+const helperModule = 'com.ohos.devicetest.hypiumApiHelper'
+function hypiumCall(api: string, receiver: string | null, args: object) {
+  return {
+    module: helperModule,
+    method: 'callHypiumApi',
+    params: { api, this: receiver, args, message_type: 'hypium' },
+  }
+}
+
 const SDK_PATH = path.join(
   __dirname,
   '../../uitestkit_sdk/uitest_agent_v1.1.0.so'
@@ -96,38 +105,39 @@ export default class UiDriver extends Emitter {
   stopCaptureScreen() {
     return this.#screenCapture.stop()
   }
-  captureLayout() {
-    return this.send('Captures', 'captureLayout').then(({ result }) => result)
+  async captureLayout(): Promise<any> {
+    const reply = await this.send('Captures', 'captureLayout')
+    return reply.result
   }
-  getDisplaySize() {
-    return this.send('CtrlCmd', 'getDisplaySize').then(({ result }) => result)
+  async getDisplaySize(): Promise<any> {
+    const reply = await this.send('CtrlCmd', 'getDisplaySize')
+    return reply.result
   }
-  async touchDown(x: number, y: number) {
-    await this.send('Gestures', 'touchDown', { x, y })
+  touchDown(x: number, y: number) {
+    return this.#touch('touchDown', x, y)
   }
-  async touchMove(x: number, y: number) {
-    await this.send('Gestures', 'touchMove', { x, y })
+  touchMove(x: number, y: number) {
+    return this.#touch('touchMove', x, y)
   }
-  async touchUp(x: number, y: number) {
-    await this.send('Gestures', 'touchUp', { x, y })
+  touchUp(x: number, y: number) {
+    return this.#touch('touchUp', x, y)
+  }
+  async #touch(api: 'touchDown' | 'touchMove' | 'touchUp', x: number, y: number) {
+    await this.send('Gestures', api, { x, y })
   }
   async inputText(text: string, x = 0, y = 0) {
     await this.send('callHypiumApi', 'inputText', [{ x, y }, text])
   }
+
   private send = async (
-    method: string,
-    api: string,
-    args: any = {},
-    timeout = 10000
-  ): Promise<any> => {
-    // A missing reply has an unknown device-side result. Never replay input
-    // or kill UITest here (the native video extension may share that process).
+    method: 'Captures' | 'CtrlCmd' | 'Gestures' | 'callHypiumApi',
+    api: string, args: object = {}, timeout = 10_000
+  ) => {
     const connection = await this.getConnection()
-    const module = 'com.ohos.devicetest.hypiumApiHelper'
-    const params = method === 'callHypiumApi'
-      ? { api: `Driver.${api}`, this: this.driverName, args, message_type: 'hypium' }
-      : { api, args }
-    return connection.sendMessage({ module, method, params }, timeout)
+    if (method === 'callHypiumApi') {
+      return connection.sendMessage(hypiumCall(`Driver.${api}`, this.driverName, args), timeout)
+    }
+    return connection.sendMessage({ module: helperModule, method, params: { api, args } }, timeout)
   }
 
   private getConnection = singleton(async (): Promise<Connection> => {
@@ -151,16 +161,7 @@ export default class UiDriver extends Emitter {
         try {
           await connection.connect(this.port, launched ? Math.max(1, Math.min(1000, deadline - Date.now())) : 3000)
           const { result } = await connection.sendMessage(
-            {
-              module: 'com.ohos.devicetest.hypiumApiHelper',
-              method: 'callHypiumApi',
-              params: {
-                api: 'Driver.create',
-                this: null,
-                args: [],
-                message_type: 'hypium',
-              },
-            },
+            hypiumCall('Driver.create', null, []),
             launched ? Math.max(1, Math.min(1000, deadline - Date.now())) : 1000
           )
           this.driverName = result
