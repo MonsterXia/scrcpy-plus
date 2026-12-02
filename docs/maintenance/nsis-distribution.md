@@ -38,6 +38,7 @@ for plugin in System nsDialogs nsExec; do
   unzip -p nsis-3.04.zip "nsis-3.04/Plugins/x86-unicode/$plugin.dll" | shasum -a 256
 done
 curl -fLsS -o WinShell.zip https://nsis.sourceforge.io/mediawiki/images/5/54/WinShell.zip
+printf '%s  %s\n' 34e111f8aacf64c540d848fd06b9d6f3e2c10cb825ec9329a01d1141973e749b WinShell.zip | shasum -a 256 -c -
 for plugin in UAC WinShell; do
   unzip -p "$plugin.zip" "Plugins/x86-unicode/$plugin.dll" | shasum -a 256
 done
@@ -66,4 +67,4 @@ nsis7z 按作者 19.00 说明合并插件与 SDK 的 C、CPP，保留两个上�
 
 从 `62d80ebd` 拆出。26.15.3 的 include/installer.nsh 有 5 处写入 AppUserModelID、2 处清理原快捷方式，uninstaller.nsh 有 2 处清理快捷方式、1 处清除 Jump List。Windows 打包时在独立临时目录生成模板，只替换这三种调用，沿用 builder 的安装模式、更新、保留已删除快捷方式、菜单目录迁移和桌面快捷方式开关。安装器和卸载器共用 [NSIS 实现](../../script/nsis/shortcuts.nsh)，通过 System 插件调用 Windows Shell 接口。[AppUserModelID](https://learn.microsoft.com/en-us/windows/win32/shell/appids) · [清除自动目的地](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-iapplicationdestinations-removealldestinations) · [解除快捷方式固定](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl/nn-shobjidl-istartmenupinnedlist)
 
-历史 dev.5 使用 `--dev5` 清单。新制品要求安装器 6 个、卸载器 5 个已知 DLL，两个清单均排除 WinShell。Windows CI 读取实际 .lnk 的目标、参数和 System.AppUserModel.ID，检查当前用户及所有用户的桌面、开始菜单、更新时保留用户删除的链接和卸载清除。交互式固定项由用户的 Explorer 管理。回退此组件时还原模板、声明和制品检查的对应版本。
+历史 dev.5 使用 `--dev5` 清单。新制品要求安装器 6 个、卸载器 5 个已知 DLL，两个清单均排除 WinShell。Windows CI 读取实际 .lnk 的目标、参数和 System.AppUserModel.ID，检查当前用户及所有用户的桌面、开始菜单、更新时保留用户删除的链接和卸载清除。验收用 Shell 中真实创建且能读取标记的 Jump List 检查卸载清理。交互式固定项由用户的 Explorer 管理。回退此组件时还原模板、声明和制品检查的对应版本。

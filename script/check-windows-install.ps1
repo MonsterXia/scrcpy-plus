@@ -99,7 +99,12 @@ Remove-Item -LiteralPath $userLinks[1]
 Install-AtTestPath $installer 'currentuser' '--updated'
 Assert-Shortcut $userLinks[0]
 if (Test-Path -LiteralPath $userLinks[1]) { throw 'Update recreated the deleted desktop shortcut' }
+$marker = 'scrcpy-nsis-' + [guid]::NewGuid()
+node script/check-nsis-jump-list.cjs seed $executable $marker
+if ($LASTEXITCODE -ne 0) { throw 'Could not verify seeded Jump List' }
 Uninstall-FromTestPath 'currentuser'
+node script/check-nsis-jump-list.cjs removed $executable $marker
+if ($LASTEXITCODE -ne 0) { throw 'Uninstall left the seeded Jump List' }
 
 Install-AtTestPath $installer 'allusers'
 foreach ($link in (Get-TestShortcuts 'allusers')) { Assert-Shortcut $link }
