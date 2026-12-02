@@ -52,7 +52,7 @@ test('successful installation publishes the requested bytes and releases staging
   assert.deepEqual((await fs.readdir(f.root)).sort(), ['agent.so', 'sdk.so'])
 })
 
-for (const scenario of ['corrupt transfer', 'changed destination', 'active daemon', 'busy publisher']) {
+for (const scenario of ['corrupt transfer', 'changed destination', 'active daemon', 'unreadable process list', 'busy publisher']) {
   test(scenario + ' blocks publication and preserves resources', posix, async t => {
     const f = await fixture(t)
     const prior = await fs.readFile(f.original)
@@ -65,9 +65,10 @@ for (const scenario of ['corrupt transfer', 'changed destination', 'active daemo
       if (scenario === 'changed destination') await fs.writeFile(f.original, replacement)
       if (scenario === 'busy publisher') await fs.mkdir(lock)
     }
-    if (scenario === 'active daemon') {
+    if (scenario === 'active daemon' || scenario === 'unreadable process list') {
       const shell = f.driver.shell
-      f.driver.shell = command => shell(command.replace('pidof uitest', 'echo 77'))
+      const probe = scenario === 'active daemon' ? 'echo 77' : '(echo denied >&2; exit 1)'
+      f.driver.shell = command => shell(command.replace('pidof uitest', probe))
     }
     await assert.rejects(f.driver.updateSdk())
     assert.deepEqual(await fs.readFile(f.original), scenario === 'changed destination' ? replacement : prior)

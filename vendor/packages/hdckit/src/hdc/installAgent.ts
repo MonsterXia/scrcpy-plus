@@ -38,7 +38,7 @@ export async function installAgent(local: string, version: string, run: Shell, s
 trap 'rmdir ${lock}' EXIT
 sum=$(sha256sum < ${staged}) && [ "\${sum%% *}" = '${digest}' ] || exit 1
 current=$( ${snapshot} ) && [ "$current" = '${original}' ] || exit 1
-pids=$(pidof uitest); status=$?
+pids=$(pidof uitest 2>&1); status=$?
 [ "$status" = 1 ] && [ -z "$pids" ] || exit 1
 mv -f ${staged} ${agentFile}`
     await confirmed(run, publish, 'publish')
