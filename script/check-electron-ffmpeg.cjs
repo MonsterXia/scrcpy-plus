@@ -1,5 +1,6 @@
 // Launch this fixture with a disposable Electron distribution.
 const assert = require('node:assert/strict')
+const { writeFileSync } = require('node:fs')
 const { app, BrowserWindow } = require('electron')
 
 function pcmWave() {
@@ -41,9 +42,10 @@ app.whenReady().then(async () => {
   assert.ok(['official', 'rebuilt'].includes(variant))
   const window = new BrowserWindow({ show: false })
   await window.loadURL('about:blank')
+  const results = {}
   for (const [format, encoded] of Object.entries({ wav: pcmWave().toString('base64'), flac })) {
     const result = await window.webContents.executeJavaScript(`(${decode})(${JSON.stringify(encoded)})`)
-    console.log(JSON.stringify({ variant, format, ...result }))
+    results[format] = result
     if (format === 'flac' && variant === 'rebuilt') {
       assert.deepEqual(result, { error: 'EncodingError' })
     } else {
@@ -52,6 +54,7 @@ app.whenReady().then(async () => {
       assert.ok(Math.abs(result.firstSample - 0.0625) < 0.00001)
     }
   }
+  writeFileSync(app.commandLine.getSwitchValue('probe-report'), JSON.stringify({ variant, results }), { flag: 'wx' })
   app.quit()
 }).catch(error => {
   console.error(error)

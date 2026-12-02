@@ -1,6 +1,7 @@
 """Compare the original and rebuilt FFmpeg using a disposable official Electron runtime."""
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import platform
 import shutil
@@ -46,8 +47,14 @@ def main():
                     parser.error('Expected a different library for the replacement probe')
                 shutil.copyfile(args.rebuilt_library, root / library)
             print(variant, library.name, sha256(root / library), flush=True)
-            subprocess.run([root / executable, fixture, '--probe-library=' + variant,
+            report = root / (variant + '.json')
+            subprocess.run([root / executable, fixture, '--probe-report=' + str(report), '--probe-library=' + variant,
                             '--user-data-dir=' + str(root / ('profile-' + variant))], check=True, timeout=90)
+            # Windows GUI processes can exit without forwarding console output.
+            evidence = json.loads(report.read_text(encoding='utf-8'))
+            if evidence['variant'] != variant or set(evidence['results']) != {'wav', 'flac'}:
+                raise ValueError(f'Incomplete renderer report for {variant}')
+            print(json.dumps(evidence), flush=True)
 
 
 if __name__ == '__main__':
