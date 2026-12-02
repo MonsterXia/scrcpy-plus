@@ -1,6 +1,6 @@
-# iOS 签名与续签组件验收（2026-12-01）
+# iOS 签名与续签组件验收（更新至 2026-12-02）
 
-基线为 master `87e36e54`（#152），[PR #156](https://github.com/MonsterXia/scrcpy-plus/pull/156) 的实现提交为 `f3f5920`。本批补齐 isideload 0.5.2 的 MIT 署名，并从两个 dev.5 安装包、发行构建日志和 Cargo.lock 重建签名器输入清单。根助手 `scrcpy-plus-ios-sign` 0.1.0 仍按 AGPL-3.0 登记。组件继续开放，下一批处理根助手授权和 apple-codesign-quick 的重新链接材料。
+基线为 master `87e36e54`（#152），[PR #156](https://github.com/MonsterXia/scrcpy-plus/pull/156) 的实现提交为 `f3f5920`。PR #156 补齐 isideload 0.5.2 的 MIT 署名，并从两个 dev.5 安装包、发行构建日志和 Cargo.lock 重建签名器输入清单。根助手 `scrcpy-plus-ios-sign` 0.1.0 仍按 AGPL-3.0 登记。macOS arm64 已完成 apple-codesign-quick 的本地替换库重链接。下一步在 Windows x64 复验，并按实际发行构建封存交付材料、确认根助手授权。
 
 ## 根助手的贡献和授权
 
@@ -30,6 +30,122 @@ git diff --exit-code 8c6d9b5 87e36e54 -- native/ios-sign
 - **本批修复。** 两端历史 notices 的 isideload 段只有包名、版本、MIT 和仓库地址，全文中 `Copyright (c) 2025 nab138` 出现 0 次。Cargo 子包位于 `isideload/`，LICENSE 位于上游工作区根。构建现将固定提交的完整 LICENSE 写入该包段落，并将原文计入缓存指纹。导入原文的 SHA-256 为 `c6e929e3490b6475e382b4f74aaddd068deb3bf27cca2109821591e692dfcb3b`。生产构建脚本的夹具验证了原文、manifest 哈希、缓存失效和来源变化时的处理。[上游原文](https://github.com/nab138/isideload/blob/326e56229d0727cb6e7b34c8cf03e37e2cd3e17d/LICENSE) · [随构建保存的原件](../../vendor/ios-sign/isideload-0.5.2-LICENSE)
 - **apple-codesign-quick 0.1.0。** Cargo.lock 中的路径为根包 → isideload → apple-codesign-quick，固定上游的 `sign.rs` 直接调用该库。两端日志均记录编译，两个可执行文件中均能定位该版本的 `src/macho.rs`、`src/signature.rs`，动态导入表均无此库。证据支持其签名代码已编入两个助手。crates.io 原始归档 SHA-256 与锁文件一致，为 `519defc726db80b8a43836bbd6f69eb606a42783db799716a103436042593f0b`，归档记录的源码修订为 `91fad87099663252dec23e4b5332a8ca979986f4`。归档没有独立 LICENSE，两个 notices 的该包段落只列 LGPL-2.1-or-later 和仓库地址。需针对选用的条款备齐许可原文、对应源码、修改和足以重新链接可执行文件的材料，并试做重新链接，或独立替换这条签名路径。[上游签名调用](https://github.com/nab138/isideload/blob/326e56229d0727cb6e7b34c8cf03e37e2cd3e17d/isideload/src/sideload/sign.rs) · [固定 crate](https://static.crates.io/crates/apple-codesign-quick/apple-codesign-quick-0.1.0.crate)
 - **r-efi 5.3.0 / 6.0.0。** 锁文件与两端 notices 都包含这两个版本，两个目标的实际编译日志都没有它们。声明为 `MIT OR Apache-2.0 OR LGPL-2.1-or-later`。最终链接验收按目标、features 和对象映射逐项核对。
+
+## macOS arm64 替换签名库后重新链接（2026-12-02）
+
+在基线 `0a0c8667` 的独立工作树上，用 Rust/Cargo 1.95.0、Apple clang 21.0.0、ld-27106.1、macOS SDK 27.2 重建 `aarch64-apple-darwin` 助手。与发行构建提交 `8101b7d` 比对，`native/ios-sign` 的 Git tree 同为 `47ff0ba67e656b4ea465e83f8dd0c088f3d6de1d`。本次在全新 target 目录显式选择架构、设置最低系统版本 11.0 并生成链接映射。
+
+| 取证位置 | 本次观测 |
+| --- | --- |
+| Cargo 与 rustc | `cargo tree -e features -i` 显示 isideload 请求 apple-codesign-quick 的 default。该 crate 没有声明命名 feature，实际 rustc 参数含 `--check-cfg 'cfg(feature, values())'`，没有启用任何 `--cfg feature=…`。release 使用 `-C opt-level=3 -C embed-bitcode=no -C strip=symbols`。 |
+| 最终链接 | clang 收到 18 个显式 `.o`、283 个 `.rlib`（含 Rust 标准库）、`-arch arm64`、`-mmacosx-version-min=11.0.0` 和 `-Wl,-dead_strip`。原始映射中 `libapple_codesign_quick-86c8f1dc0b7f317a.rlib` 的 16 个成员各有符号保留；例如成员 [222] 的 `macho::sign_macho_file` 在 live 区，同成员的独立 `sign_macho_data` 符号列入 dead-stripped 区。 |
+| 替换库 | 只在 crate 源码副本的 `src/macho.rs` 修改一条错误消息。复用原编译参数生成新 rlib，复用原助手对象、其他库和链接顺序生成第二个 Mach-O。原库 SHA-256 为 `f062d52def58ddc05672fb39e4e107d22281180ec73fb51045251a201cc88bf1`，替换库为 `98c15080045030dfb3767c0abf293cddcc4599265f118a1c4f65680dde4762a0`。 |
+| 验收结果 | 本次初建助手 SHA-256 为 `2a05da195bc9e1c243e71a85dbc7ea89c019043480803371b0f2b9c311a6849c`，重链接后为 `fd1490384d565c3e18b6eba9d9a99649a38e2d383fe5e93dd8e829f2f319bff3`。仅后者含新诊断标记。两者对未知 op 均输出一行 `{"error":"protocol"}`，退出 1，stderr 为空。 |
+
+摘要标识本次本地样本。复验以成员归属、诊断标记和协议应答为准，临时目录及 SDK 等输入可能改变摘要。演练依赖本机的 Rust sysroot、Cargo 缓存、target 目录及系统 SDK。发行时仍须封存与实际交付助手对应的输入和命令，整理许可原文、源码及修改，在干净环境验证交付材料。Windows MSVC 的最终链接和替换库演练、根助手授权及设备验收仍开放。
+
+<details>
+<summary>在 macOS arm64 独立工作树复验</summary>
+
+从仓库根目录用 Bash 执行，需 rustup 的 1.95 工具链、Apple 命令行工具、Python 3，以及锁定依赖的本机 Cargo 缓存。首次缺依赖时可先运行 `cargo fetch --locked --manifest-path native/ios-sign/Cargo.toml`。每次使用新的临时目录；其中 `crate.json`、`link.json` 保留实际参数，`objects/` 保存 rustc 链接后会清理的输入，两个 `.map` 文件可查看符号和对象的对应关系。
+
+```bash
+set -eu
+export SIGN_AUDIT="$(mktemp -d /tmp/ios-sign-map.XXXXXX)"
+export MACOSX_DEPLOYMENT_TARGET=11.0
+export CARGO_TARGET_DIR="$SIGN_AUDIT/target"
+export RUSTC="$(rustup which --toolchain 1.95 rustc)"
+export RUSTC_WRAPPER="$SIGN_AUDIT/capture"
+cargo95="$(rustup which --toolchain 1.95 cargo)"
+manifest=native/ios-sign/Cargo.toml
+target=aarch64-apple-darwin
+cat > "$SIGN_AUDIT/capture" <<'PY'
+#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+
+cmd = sys.argv[1:]
+if "--crate-name" in cmd and cmd[cmd.index("--crate-name") + 1] == "apple_codesign_quick":
+    Path(os.environ["SIGN_AUDIT"], "crate.json").write_text(json.dumps(cmd))
+os.execvp(cmd[0], cmd)
+PY
+cat > "$SIGN_AUDIT/linker" <<'PY'
+#!/usr/bin/env python3
+import json, os, shutil, sys
+from pathlib import Path
+
+root = Path(os.environ["SIGN_AUDIT"])
+args = sys.argv[1:]
+(root / "link.json").write_text(json.dumps(args))
+for i, arg in enumerate(args):
+    if arg.endswith(".o"):
+        saved = root / "objects" / Path(arg).name
+        saved.parent.mkdir(exist_ok=True)
+        shutil.copyfile(arg, saved)
+        args[i] = str(saved)
+(root / "replay.json").write_text(json.dumps(args))
+os.execv("/usr/bin/clang", ["clang", *sys.argv[1:]])
+PY
+chmod +x "$RUSTC_WRAPPER" "$SIGN_AUDIT/linker"
+"$cargo95" tree --offline --locked --manifest-path "$manifest" --target "$target" -e features -i apple-codesign-quick
+"$cargo95" rustc --offline --locked --release --manifest-path "$manifest" --target "$target" -vv -- -C linker="$SIGN_AUDIT/linker" -C link-arg="-Wl,-map,$SIGN_AUDIT/original.map" > "$SIGN_AUDIT/build.log" 2>&1
+python3 - <<'PY' 2>"$SIGN_AUDIT/relink.log"
+import json, os, shutil, subprocess
+from pathlib import Path
+
+root = Path(os.environ["SIGN_AUDIT"])
+cmd = json.loads((root / "crate.json").read_text())
+entry = next(i for i, v in enumerate(cmd) if v.endswith("/src/lib.rs"))
+src = root / "changed"
+shutil.copytree(Path(cmd[entry]).parent.parent, src)
+before = "invalid fat arch alignment"
+after = "RELINK_VERIFIED fat arch alignment"
+macho = src / "src/macho.rs"
+s = macho.read_text()
+assert s.count(before) == 1
+macho.write_text(s.replace(before, after))
+cmd[entry] = str(src / "src/lib.rs")
+out = src / "out"
+out.mkdir()
+cmd[cmd.index("--out-dir") + 1] = str(out)
+subprocess.run(cmd, check=True)
+
+args = json.loads((root / "replay.json").read_text())
+slot, = [i for i, a in enumerate(args) if Path(a).match("libapple_codesign_quick-*.rlib")]
+base = root / "target/aarch64-apple-darwin/release/scrcpy-plus-ios-sign"
+assert before.encode() in base.read_bytes() and after.encode() not in base.read_bytes()
+args[slot] = str(out / Path(args[slot]).name)
+result = root / "relinked"
+args[args.index("-o") + 1] = str(result)
+args[args.index("-Wl,-map," + str(root / "original.map"))] = "-Wl,-map," + str(root / "relinked.map")
+subprocess.run(["/usr/bin/clang", *args], check=True)
+assert after.encode() in result.read_bytes()
+print(result)
+PY
+python3 - <<'PY'
+import hashlib, json, re, subprocess
+from pathlib import Path
+import os
+root = Path(os.environ["SIGN_AUDIT"])
+args = json.loads((root / "link.json").read_text())
+print("clang inputs:", sum(a.endswith(".o") for a in args), "objects,",
+      sum(a.endswith(".rlib") for a in args), "rlibs")
+for name, exe in [("original", root / "target/aarch64-apple-darwin/release/scrcpy-plus-ios-sign"),
+                  ("relinked", root / "relinked")]:
+    data = (root / (name + ".map")).read_bytes()
+    objects, rest = data.split(b"# Symbols:", 1)
+    live = rest.split(b"# Dead Stripped Symbols:", 1)[0]
+    members = re.findall(rb"^\[\s*(\d+)\] .*libapple_codesign_quick-[^\n]+\.rlib\(", objects, re.M)
+    owners = set(re.findall(rb"^0x\w+\s+0x\w+\s+\[\s*(\d+)\]", live, re.M))
+    assert members and set(members) <= owners
+    print(name, "live archive members:", len(members), "SHA-256:", hashlib.sha256(exe.read_bytes()).hexdigest())
+    proc = subprocess.run([exe], input=b'{"op":"unknown","scope":"' + b'a'*64 + b'"}\n',
+                          capture_output=True, timeout=10)
+    assert (proc.returncode, proc.stdout.splitlines(), proc.stderr) == (1, [b'{"error":"protocol"}'], b'')
+PY
+```
+
+</details>
 
 ## 替换签名器须保持的调用契约
 
