@@ -11,6 +11,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus Licia-compatible string and path modules (endWith, isStrBlank, normalizePath, startWith, trim)\n' +
     'Scrcpy Plus Licia-compatible type predicates (isArgs, isArrBuffer, isAsyncFn, isBool, isDate, isErr, isFn, isGeneratorFn, isMap, isNil, isNull, isNum, isObj, isPrimitive, isRegExp, isSet, isStr, isSymbol, isUndef, isWeakMap, isWeakSet)\n' +
     'Scrcpy Plus Licia-compatible browser DOM modules ($insert, $offset, $property, $remove, $safeEls, $show)\n' +
+    'Scrcpy Plus Licia-compatible function wrappers (once, memoize)\n' +
     'Scrcpy Plus shared dialogs (src/share/renderer/dialog/)\n' +
     'Scrcpy Plus notification implementation and stylesheet (vendor/packages/luna-notification/src/notification/)\n' +
     'Scrcpy Plus application icon list, React adapter and stylesheet (vendor/packages/luna-icon-list/src/icon-list/)\n' +
@@ -40,6 +41,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus hdckit port mappings (hdc/portMapping, util, command/{forward,reverse} and six Target port methods)\n' +
     'Scrcpy Plus hdckit native command client (hdc/ExecCommand, command/{file,install} and Target file and package methods)\n' +
     'Scrcpy Plus hdckit streaming log reader (hdc/Hilog, command/HilogCommand and Target.openHilog)\n' +
+    'Scrcpy Plus hdckit UiDriver control connection bootstrap, close and reconnect (hdc/UiDriver)\n' +
     'Scrcpy Plus hdckit UiDriver layout, display, gesture, text and command envelopes (hdc/UiDriver)\n' +
     'Scrcpy Plus hdckit JPEG capture commands and listener lifecycle (hdc/ScreenCapture and capture method wiring in hdc/UiDriver)\n' +
     'Scrcpy Plus hdckit UITest host RPC transport and frame codec (hdc/UiTestConnection and hdc/uiTestFrames)\n' +
