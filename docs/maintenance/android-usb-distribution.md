@@ -142,3 +142,15 @@ owns_listener
 ```
 
 同一源码下，`node --test test/plus-devices.test.cjs test/android-local-server.test.cjs test/release-pack.test.cjs` 在 macOS 通过 64/64。Windows x64 与 macOS arm64 仍各需已授权 Android 手机完成上节的直连、由外部 ADB 持有设备时读取概览或投屏，以及物理拔插后重连。
+
+## macOS arm64 小米真机验收（2026-12-02）
+
+本轮使用上节组件 DMG 对应的 builder 输出。启动前复核 ASAR 为 `3cedd4e6d654415ec4c514c7ab64379d8e5fc5c7a67f6ccfbb9f2b7bcd24f49a`。候选桌面使用独立 profile、已有桌面 ADB 授权密钥及命名 CLI 客户端，仅对 Mi 10 Ultra 执行概览和投屏。桌面运行时通过 `doctor` 核对实例 PID。以下设备 key 与会话 ID 以变量表示。
+
+| 路径 | 操作与通过依据 |
+| --- | --- |
+| USB 直连 | `lsof -nP -iTCP:5037 -sTCP:LISTEN` 在读取前后均无监听。候选桌面 `devices list` 发现一个 ready 的 Android USB 目标。`overview get --device "$KEY"` 返回 M2007J1SC、Android 13（API 33）、1080×2340。 |
+| 复用外部 SDK ADB | 在空闲的 5037 上启动 `ADB_MDNS_AUTO_CONNECT=0 adb -L tcp:5037 --one-device "${KEY#android:}" server nodaemon`。用 `lsof` 核对本次前台 PID 监听 127.0.0.1，SDK 报告目标为 device。桌面仍只列出一个 Android 目标，key 相同，概览三项与直连一致。随后 SDK `shell getprop ro.product.model` 返回 M2007J1SC。桌面 `sessions start` 后，`sessions wait --state running` 成功，候选主进程与该 SDK 服务间有 4 条 ESTABLISHED TCP 连接。 |
+| 物理拔插 | 保持上述投屏 running，现场拔下小米 USB 线。IOKit 节点消失，桌面设备列表中该 key 数量降为 0；旧投屏记录转为 stopped，该会话租约数为 0，主进程到 5037 的连接已释放。插回同一台手机后，IOKit 再次枚举，原 SDK 服务 PID 仍在监听并报告 device。桌面只列出一个 Android，原 key 恢复 ready；概览再次返回上述三项，重新启动投屏并等到 running。释放新租约后，SDK 仍可读出相同型号。 |
+
+收尾核对本次命名客户端租约数为 0，再按 PID 结束独立候选桌面和本次启动的前台 ADB，确认 5037 恢复空闲。macOS arm64 的直连、已有 ADB 和物理拔插三项均已有真机证据。Windows x64 的相同三项仍待在 Windows 主机上验收。
