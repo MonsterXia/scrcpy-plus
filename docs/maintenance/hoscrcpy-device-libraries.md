@@ -15,7 +15,7 @@
 | libscrcpy_server_unix_6.3.1-20260113.z.so | a830508231ed05d06957e19f89135ad7 | 270600 |
 | libscrcpy_server_5.10-20260114.z.so | 04bfeb22da91c365e7fcd211542392c5 | 270600 |
 
-六个块内的叶证书均为 `C=CN, O=Huawei, OU=Huawei CBG, CN=DevEcoTesting Release`，签发者 CN 为 `Huawei CBG Software Signing Service CA`，叶证书 DER 的 SHA-256 均为 `f4e10fb803d703e6a5aec6868406aa5100ced7c37a5717c777563ac870e6195b`。本次解析了内嵌证书。载荷签名、证书链、撤销状态及设备信任策略尚未验证。
+六个块内的叶证书均为 `C=CN, O=Huawei, OU=Huawei CBG, CN=DevEcoTesting Release`，签发者 CN 为 `Huawei CBG Software Signing Service CA`，叶证书 DER 的 SHA-256 均为 `f4e10fb803d703e6a5aec6868406aa5100ced7c37a5717c777563ac870e6195b`。签名者标识、载荷、证书链及当日吊销列表的独立复验见下节。设备加载策略和再分发权限仍须另行确认。
 
 ## 授权及替代路径
 
@@ -53,4 +53,49 @@ with zipfile.ZipFile(jar) as archive:
         assert sha(leaf) == "f4e10fb803d703e6a5aec6868406aa5100ced7c37a5717c777563ac870e6195b"
         print(name, pos, sha(leaf))
 PY
+```
+
+## 载荷签名与证书链复验
+
+从 `09bc5924` 复核六个原件。macOS 上 DevEco Studio 随附 hap-sign-tool.jar（SHA-256 `2b35f5ae7c64ec24ef7a3deb129c22fe7c3acc265a3a9e0003bfecf9429776d7`）的 ELF 验签六次返回 0。分别将每个临时副本偏移 4096 处的一个比特翻转，六次均返回 1 并报告 `verify merkle tree bytes failed`。原件的 `can not found profile sign block` 提示与载荷签名结果分别记录。
+
+六个 SignedData 的 signerInfos 均指向该叶证书的签发者及序列号 `20231225104150696C20E5146B4553C28612`。根证书单独取自[华为 PKI](https://pki.consumer.huawei.com/ca/cer/RootCaG2Ecdsa.cer)，DER SHA-256 为 `df21a3c09f7954579305f85c64f80cad86f79853ee3a887c1dec95d218df3a37`。2026-12-02 09:09 UTC，OpenSSL 3.6.3 使用证书声明的两级 CRL 验证该 DevEcoTesting Release → Huawei CBG Software Signing Service CA → Huawei CBG Root CA G2 路径成功。叶与中间证书对应的 CRL 原件 SHA-256 分别为 `4604b9d1ddb521d7da25f809f89c57088509761b5d2ffec4c55185f73426ec10` 和 `0dec7b83a6c9c3d09b49023521bc79e3ccc5fcbc56170882dfb01312a790fcf6`，nextUpdate 分别为 2026-12-03 09:00 和 2027-07-18 10:00:34 UTC。[当日两份签名 CRL](evidence/huawei-cbg-20261202-crls.txt)按上述顺序以 PEM 保存。核查当前状态时使用当时有效的 CRL。
+
+在空的临时目录运行下列命令。ELF 取上表任一已核对完整哈希的文件绝对路径，OFFSET 取同一行的 DER 偏移，STUDIO 为 DevEco Studio 的 Contents 目录。每个 ELF 各运行一次。
+
+```sh
+set -eu
+verifier="$STUDIO/sdk/default/openharmony/toolchains/lib/hap-sign-tool.jar"
+verify_elf() {
+  "$STUDIO/jbr/Contents/Home/bin/java" -jar "$verifier" verify-app -inForm elf \
+    -inFile "$1" -outCertChain out.cer -outProfile out.p7b
+}
+verify_elf "$ELF"
+python3 - "$ELF" "$OFFSET" <<'PYTHON'
+import pathlib, sys
+data = bytearray(pathlib.Path(sys.argv[1]).read_bytes())
+pathlib.Path("signed.der").write_bytes(data[int(sys.argv[2]):-32])
+data[4096] ^= 1
+pathlib.Path("changed.elf").write_bytes(data)
+PYTHON
+if verify_elf changed.elf > changed.log 2>&1; then exit 1; fi
+grep 'verify merkle tree bytes failed' changed.log
+openssl cms -cmsout -inform DER -in signed.der -print | sed -n '/signerInfos:/,$p' | head -5
+openssl pkcs7 -inform DER -in signed.der -print_certs -out certs.pem
+openssl x509 -in certs.pem -noout -serial -issuer
+curl -fsSL https://pki.consumer.huawei.com/ca/cer/RootCaG2Ecdsa.cer -o root.pem
+openssl x509 -in root.pem -outform DER -out root.der
+printf '%s  root.der\n' df21a3c09f7954579305f85c64f80cad86f79853ee3a887c1dec95d218df3a37 | shasum -a 256 -c -
+curl -fsSL http://pki.consumer.huawei.com/ca/crl/soft_sign_srv_crl.crl -o leaf.crl
+curl -fsSL 'http://cpki-caweb.huawei.com/cpki/servlet/crlFileDown.crl?certype=10&/root_g2_crl.crl' -o ca.crl
+openssl crl -inform DER -in leaf.crl > crls.pem
+openssl crl -inform DER -in ca.crl >> crls.pem
+openssl verify -crl_check_all -CRLfile crls.pem -trusted root.pem -untrusted certs.pem certs.pem
+```
+
+历史复验保留上述 root.pem、certs.pem，令 CRL_SNAPSHOT 指向归档的两份 CRL，在相同核查时点验证。
+
+```sh
+openssl verify -attime 1796202540 -crl_check_all -CRLfile "$CRL_SNAPSHOT" \
+  -trusted root.pem -untrusted certs.pem certs.pem
 ```

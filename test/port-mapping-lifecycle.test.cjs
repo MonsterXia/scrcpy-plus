@@ -230,6 +230,18 @@ async function fixture(
   }
 }
 
+test('endpoint input preserves the spelling sent by existing port dialogs', () => {
+  const { normalizePort } = loadWorkspace('src/renderer/main/lib/util.ts')
+  const examples = [
+    [' 001 ', 'tcp:001'], [' 0 ', 'tcp:0'], ['+8', 'tcp:+8'],
+    ['0x1f90', 'tcp:0x1f90'], ['8,080', 'tcp:8,080'], [' .5e2 ', 'tcp:.5e2'],
+    [', 7,', 'tcp:, 7,'], ['0b11', 'tcp:0b11'], ['1e999', '1e999'],
+    [' , , ', ', ,'], ['1 2', '1 2'], ['１２', '１２'], ['  ', ''],
+    [' tcp:0001 ', 'tcp:0001'], [' localabstract:socket ', 'localabstract:socket'],
+  ]
+  for (const [input, expected] of examples) assert.equal(normalizePort(input), expected)
+})
+
 test('hidden mount does not read; open and reopen read only while visible', async (t) => {
   const f = await fixture(t, { visible: false })
   assert.equal(f.calls.listForwards.length, 0)
