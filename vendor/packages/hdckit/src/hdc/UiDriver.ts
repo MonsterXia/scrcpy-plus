@@ -1,6 +1,7 @@
 import path from 'path'
 import trim from 'licia/trim'
-import { agentFile, inspectAgentCommand, requiresAgentUpdate } from './agentCompatibility'
+import { installAgent } from './installAgent'
+import { inspectAgentCommand, requiresAgentUpdate } from './agentCompatibility'
 import Target from './Target'
 import { controlPort } from './controlPort'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -197,9 +198,9 @@ export default class UiDriver extends Emitter {
     const inspection = await this.shell(inspectAgentCommand)
     return requiresAgentUpdate(inspection, this.sdkVersion, daemonActive)
   }
-  private async updateSdk() {
-    await this.shell(`rm ${agentFile}`)
-    await this.target.sendFile(this.sdkPath, agentFile)
+  private updateSdk() {
+    return installAgent(this.sdkPath, this.sdkVersion, command => this.shell(command),
+      (local, remote) => this.target.sendFile(local, remote))
   }
   private async shell(command: string) {
     const connection = await this.target.shell(command)
