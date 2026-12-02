@@ -41,6 +41,10 @@ test('slicing and reversing copy holes as values and read source indexes in orde
   seen.length = 0
   reverse(rows)
   assert.deepEqual(seen, ['length', '0', '1', '2'])
+  let conversions = 0
+  const length = { valueOf() { return ++conversions === 1 ? 3 : 1 } }
+  assert.deepEqual(reverse({ 0: 7, 1: 8, 2: 9, length }), [9, 8, 7])
+  assert.equal(conversions, 1)
 })
 
 test('chunk uses the input slice method and preserves sparse groups', () => {

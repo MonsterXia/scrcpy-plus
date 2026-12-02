@@ -128,4 +128,6 @@ macOS arm64、Node 22.22.3 下从专用工作树复验：
 - `node --test test/licia-array-access.test.cjs test/licia-type-predicates.test.cjs test/vendor.test.cjs` 通过 12/12。六个模块的上游测试在两种模式各 9/9。`npm test` 应用 1,633/1,633，两种 Licia 模式各 606 通过、4 个既有外部夹具 pending。lint 与 i18n 通过。
 - 生产构建内实际渲染的本批模块分别为 main 的 `idxOf isArrLike slice` 和 renderer 的 `chunk idxOf isArrLike last slice`，preload 无本批模块。
 
+复核补充了 `reverse` 的类数组长度用例。带 valueOf 的长度在初版发生多次转换，可能少复制元素。修订后只转换一次，并保持从低索引到高索引的读取顺序。
+
 回退本批并重新构建 vendor 可恢复六个旧输入。后续按原生方法的可用性分别处理数组识别及其他集合遍历入口。

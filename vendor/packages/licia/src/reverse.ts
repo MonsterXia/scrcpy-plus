@@ -3,8 +3,9 @@
 function reverse(arr: any[]): any[] {
   const length = arr.length
   const result = new Array<any>(length)
-  for (let index = 0; index < length; index++) {
-    result[length - index - 1] = arr[index]
+  const lastIndex = length - 1
+  for (let index = 0; index <= lastIndex; index++) {
+    result[lastIndex - index] = arr[index]
   }
   return result
 }
