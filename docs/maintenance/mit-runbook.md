@@ -24,9 +24,9 @@ Windows iOS 媒体裁剪 [#154](https://github.com/MonsterXia/scrcpy-plus/pull/1
 | [hdckit JPEG 捕获](hdckit-uidriver-screen-capture.md) | [#187](https://github.com/MonsterXia/scrcpy-plus/pull/187) · `9c8a1ccf` | 开始、停止和监听交接已迁移。主机回归 112/112。待真机 JPEG、断连恢复和安装版。 |
 | [iOS 签名器](ios-signing-migration.md) | [#188](https://github.com/MonsterXia/scrcpy-plus/pull/188) · `0ec40978` | macOS arm64 实测替换静态库后重新链接并验证协议应答。待 Windows MSVC、发行材料封存和根助手授权。 |
 | [Licia 字符串与路径](licia-platform-migration.md) | [#189](https://github.com/MonsterXia/scrcpy-plus/pull/189) · `85a1b409` | 迁移 5 个模块，累计 11/456。应用 1,619 项通过，常规和 fallback 各 606 项通过、4 项既有 pending。 |
-| [hdckit 真机读取](hdckit-migration.md) | [#190](https://github.com/MonsterXia/scrcpy-plus/pull/190) · `d8fd85f7` | 同一鸿蒙 USB 设备两次打开并关闭 HiLog，各收 50 条。四次并发尺寸查询与原生 RenderService 一致。待双机和物理拔插。 |
+| [hdckit 真机读取](hdckit-migration.md) | [#190](https://github.com/MonsterXia/scrcpy-plus/pull/190) · `d8fd85f7` | 同一鸿蒙 USB 设备两次打开并关闭 HiLog，各收 50 条。两轮各并发查询两次尺寸，四个应答均与原生 RenderService 一致。待双机和物理拔插。 |
 | [macOS 原生菜单](desktop-context-menu-migration.md) | [#191](https://github.com/MonsterXia/scrcpy-plus/pull/191) · `813fedcb` | 双语菜单均经系统事件取消、辅助功能点选并验证窗口间回调隔离。待物理点选、多屏及合并镜像右侧菜单。 |
-| [iPhone DDI 和冻结助手](ios-frozen-device-services.md) | [#192](https://github.com/MonsterXia/scrcpy-plus/pull/192) · `357bc8a4` | iOS 27.2.1 上验证版本分流，安装版两次会话均取得首帧。待 iOS 17–26 已挂载快速路径、物理拔插及 Windows 真机。 |
+| [iPhone DDI 和冻结助手](ios-frozen-device-services.md) | [#192](https://github.com/MonsterXia/scrcpy-plus/pull/192) · `357bc8a4` | iOS 27.2.1 上验证版本分流。安装版首次等待首帧超时，随后两次会话均取得首帧。待 iOS 17–26 已挂载快速路径、物理拔插及 Windows 真机。 |
 | [Android USB 分发](android-usb-distribution.md) | [#193](https://github.com/MonsterXia/scrcpy-plus/pull/193) · `9901c2c0` | macOS arm64 组件 DMG 的两个 binding 均可加载，复用既有 ADB 服务验证通过。Android 实机直连和拔插待验。 |
 | [CLI/MCP 快速 email](cli-mcp-migration.md) | [#194](https://github.com/MonsterXia/scrcpy-plus/pull/194) · `9775a213` | 已核对上游规范修订、实际构建输入和 tgz 声明。剩余完整 URI、emoji、Base64、datetime 及自有代码授权。 |
 | [Echo 截图转 PNG](echo-migration.md) | [#195](https://github.com/MonsterXia/scrcpy-plus/pull/195) · `5b1ed8ac` | 四组图像与基线逐字节一致，双语截图面板和异常透传已验。应用 1,617 项通过。待真机、系统剪贴板粘贴和 Windows 安装版。 |
