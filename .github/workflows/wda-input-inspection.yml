@@ -1,0 +1,41 @@
+name: Inspect Xcode 16.4 WDA inputs
+on:
+  push:
+    branches: [codex/evidence-wda-xcode16-materials]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - name: Identify Xcode inputs used by the dev.5 build
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcode=/Applications/Xcode_16.4.app/Contents
+          platform="$xcode/Developer/Platforms/iPhoneOS.platform/Developer"
+          resources="$xcode/Resources"
+          export DEVELOPER_DIR="$xcode/Developer"
+          xcodebuild -version
+          plutil -p "$resources/LicenseInfo.plist"
+          textutil -convert txt -stdout "$resources/en.lproj/License.rtf" > "$RUNNER_TEMP/xcode-agreement.txt"
+          shasum -a 256 "$resources/en.lproj/License.rtf"
+          grep -E '^(2\.[2457] |EA[0-9]|[0-9]{1,2}/[0-9]{1,2}/[0-9]{4})' "$RUNNER_TEMP/xcode-agreement.txt" | cut -c1-120
+          python3 - "$RUNNER_TEMP/xcode-agreement.txt" <<'PYTHON'
+          import pathlib, sys
+          text = " ".join(pathlib.Path(sys.argv[1]).read_text().split())
+          for phrase in ["internal use license", "Authorized Test Units", "separate written agreement", "otherwise expressly permitted in writing by Apple", "unless otherwise expressly permitted by Apple in writing", "redistribute", "open-sourced components"]:
+              print("present", repr(phrase), phrase.lower() in text.lower())
+          PYTHON
+          for f in "$platform/Library/Xcode/Agents/XCTRunner.app/XCTRunner" "$platform/Library/Frameworks/Testing.framework/Testing" "$platform/usr/lib/libXCTestSwiftSupport.dylib"; do
+            shasum -a 256 "$f"
+            dwarfdump --uuid "$f"
+          done
+          lipo "$platform/Library/Xcode/Agents/XCTRunner.app/XCTRunner" -extract arm64 -output "$RUNNER_TEMP/XCTRunner"
+          shasum -a 256 "$RUNNER_TEMP/XCTRunner"
+          shasum -a 256 "$platform/Library/Frameworks/Testing.framework/Info.plist" "$platform/Library/Frameworks/Testing.framework/version.plist" "$platform/Library/Xcode/Agents/XCTRunner.app/PkgInfo"
+          ls -1 "$platform/Library/Frameworks/Testing.framework"
+          shasum -a 256 "$resources/Acknowledgments.pdf"
+          swift -e 'import PDFKit; let pdf = PDFDocument(url: URL(fileURLWithPath: CommandLine.arguments[1]))!; for i in 0..<pdf.pageCount { if let page = pdf.page(at: i)?.string { print(page) } }' "$resources/Acknowledgments.pdf" > "$RUNNER_TEMP/acknowledgments.txt"
+          grep -inE -A4 -B1 'swift[- ]testing|Testing\.framework|libXCTestSwiftSupport|XCTRunner' "$RUNNER_TEMP/acknowledgments.txt" | head -30 || true
