@@ -27,6 +27,17 @@ jobs:
           text = " ".join(pathlib.Path(sys.argv[1]).read_text().split())
           for phrase in ["internal use license", "Authorized Test Units", "separate written agreement", "otherwise expressly permitted in writing by Apple", "unless otherwise expressly permitted by Apple in writing", "redistribute", "open-sourced components"]:
               print("present", repr(phrase), phrase.lower() in text.lower())
+          import re
+          for section in ("2.2", "2.4", "2.5", "2.7"):
+              segment = re.search(r"(?:^|\s)" + re.escape(section) + r"\.?\s+(.+?)(?=\s(?:2\.\d+|3\.)\.?\s+[A-Z])", text)
+              if not segment:
+                  continue
+              value = segment.group(1)
+              print(section, value[:72])
+              for key in ("internal use license", "separate written agreement", "redistribute"):
+                  index = value.lower().find(key)
+                  if index != -1:
+                      print(section, key, value[max(0, index - 65):index + len(key) + 80])
           PYTHON
           for f in "$platform/Library/Xcode/Agents/XCTRunner.app/XCTRunner" "$platform/Library/Frameworks/Testing.framework/Testing" "$platform/usr/lib/libXCTestSwiftSupport.dylib"; do
             shasum -a 256 "$f"
@@ -38,4 +49,5 @@ jobs:
           ls -1 "$platform/Library/Frameworks/Testing.framework"
           shasum -a 256 "$resources/Acknowledgments.pdf"
           swift -e 'import PDFKit; let pdf = PDFDocument(url: URL(fileURLWithPath: CommandLine.arguments[1]))!; for i in 0..<pdf.pageCount { if let page = pdf.page(at: i)?.string { print(page) } }' "$resources/Acknowledgments.pdf" > "$RUNNER_TEMP/acknowledgments.txt"
+          wc -wc "$RUNNER_TEMP/acknowledgments.txt"
           grep -inE -A4 -B1 'swift[- ]testing|Testing\.framework|libXCTestSwiftSupport|XCTRunner' "$RUNNER_TEMP/acknowledgments.txt" | head -30 || true
