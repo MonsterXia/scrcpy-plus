@@ -1,5 +1,6 @@
 import { checkInstallerLicense } from './lib/installer-license.mjs'
 import builder from 'electron-builder'
+import { retainElectronNotices } from './lib/electron-runtime-notices.mjs'
 import isMac from 'licia/isMac.js'
 import path from 'node:path'
 import { macReleaseConfig } from './lib/macos-release.mjs'
@@ -29,6 +30,7 @@ if (isMac && process.arch !== 'arm64') {
 const config = {
   ...releaseConfig,
   appId: pkg.appId,
+  afterExtract: retainElectronNotices,
   directories: {
     output: outputOverride || `../release/${pkg.version}`,
   },
