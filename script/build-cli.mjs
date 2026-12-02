@@ -38,7 +38,7 @@ for (const [entry, output] of [['src/cli/index.ts', 'index.cjs'], ['src/mcp/inde
   await fs.chmod(path.join(directory, output), 0o755)
   const [bundle] = Object.values(metafile.outputs)
   if (output === 'mcp.cjs') {
-    const localModules = ['src/mcp/base64-format.mjs', toolsShim]
+    const localModules = ['src/mcp/base64-format.mjs', 'src/mcp/iso-formats.mjs', toolsShim]
     for (const input of localModules) {
       if (!bundle.inputs[input]?.bytesInOutput) throw new Error('Missing standalone MCP input: ' + input)
     }
