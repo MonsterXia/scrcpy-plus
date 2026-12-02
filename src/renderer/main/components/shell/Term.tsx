@@ -1,262 +1,124 @@
-import { observer } from 'mobx-react-lite'
+// SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState } from 'react'
-import store from '../../store'
-import { Terminal, ITheme } from '@xterm/xterm'
-import { FitAddon } from '@xterm/addon-fit'
+import { observer } from 'mobx-react-lite'
+import { Terminal } from '@xterm/xterm'
 import { CanvasAddon } from '@xterm/addon-canvas'
-import { WebglAddon } from '@xterm/addon-webgl'
+import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
-import { fontFamilyCode } from 'common/theme'
-
+import { WebglAddon } from '@xterm/addon-webgl'
+import '@xterm/xterm/css/xterm.css'
 import copy from 'licia/copy'
-import isHidden from 'licia/isHidden'
+import { fontFamilyCode } from 'common/theme'
 import { t } from 'common/util'
 import contextMenu from 'share/renderer/lib/contextMenu'
+import store from '../../store'
+import { bindDeviceSession, type SessionStatus } from './deviceSession'
 import Style from './Term.module.scss'
-import '@xterm/xterm/css/xterm.css'
 
-interface ITermProps {
-  visible: boolean
+interface TermProps {
+  onCreate: (term: Terminal) => void
   onSessionIdChange: (id: string) => void
-  onCreate: (terminal: Terminal) => void
+  visible: boolean
 }
 
-export default observer(function Term(props: ITermProps) {
-  const terminalRef = useRef<HTMLDivElement>(null)
-  const termRef = useRef<Terminal>(null)
-  const sessionIdRef = useRef('')
-  const resetRef = useRef<() => void>(() => {})
-  const fitRef = useRef<() => void>(() => {})
-  const callbacks = useRef(props)
-  callbacks.current = props
-  const [status, setStatus] = useState<'loading' | 'ready' | 'ended' | 'error' | 'idle'>(
-    'idle',
-  )
-  const key = store.target?.key
+function palette(dark: boolean) {
+  const ink = dark ? '#f0f2f5' : '#20242b'
+  return { foreground: ink, cursor: ink, selectionForeground: ink,
+    background: dark ? '#202329' : '#ffffff', selectionBackground: dark ? '#273c5c' : '#e8f0ff' }
+}
+
+export default observer(function Term(props: TermProps) {
+  const host = useRef<HTMLDivElement>(null)
+  const view = useRef<{ terminal: Terminal; fit: () => void; session: ReturnType<typeof bindDeviceSession> }>(undefined)
+  const live = useRef(props)
+  live.current = props
+  const [status, setStatus] = useState<SessionStatus>('idle')
+  const device = store.target?.key
+  const android = store.target?.platform === 'android'
   const dark = store.theme === 'dark'
 
   useEffect(() => {
-    let disposed = false
-    let generation = 0
-    const current = () => !disposed && store.target?.key === key
-    const term = new Terminal({
-      allowProposedApi: true,
-      fontSize: 14,
-      fontFamily: fontFamilyCode,
-      theme: getTheme(store.theme === 'dark'),
-    })
-    const fitAddon = new FitAddon()
-    term.loadAddon(fitAddon)
-    term.loadAddon(new Unicode11Addon())
-    term.unicode.activeVersion = '11'
-    term.open(terminalRef.current!)
+    const container = host.current!
+    const terminal = new Terminal({ allowProposedApi: true, fontFamily: fontFamilyCode,
+      fontSize: 14, theme: palette(store.theme === 'dark') })
+    const sizing = new FitAddon()
+    terminal.loadAddon(sizing)
+    terminal.loadAddon(new Unicode11Addon())
+    terminal.unicode.activeVersion = '11'
+    terminal.open(container)
     try {
-      term.loadAddon(new WebglAddon())
+      terminal.loadAddon(new WebglAddon())
     } catch {
-      term.loadAddon(new CanvasAddon())
+      terminal.loadAddon(new CanvasAddon())
     }
-    termRef.current = term
-    callbacks.current.onCreate(term)
     const fit = () => {
-      if (
-        current() &&
-        callbacks.current.visible &&
-        terminalRef.current &&
-        !isHidden(terminalRef.current)
-      )
-        fitAddon.fit()
+      if (live.current.visible && container.isConnected && container.getBoundingClientRect().height > 0) sizing.fit()
     }
-    fitRef.current = fit
     const observer = new ResizeObserver(fit)
-    observer.observe(terminalRef.current!)
+    observer.observe(container)
     window.addEventListener('resize', fit)
-    async function kill(id: string) {
-      if (!id) return
-      try {
-        await main.killShell(id)
-      } catch {
-        /* Session is already closed or the device disconnected. */
-      }
-    }
-    function setSessionId(id: string) {
-      sessionIdRef.current = id
-      callbacks.current.onSessionIdChange(id)
-    }
-    async function create() {
-      const request = ++generation
-      const previous = sessionIdRef.current
-      setSessionId('')
-      void kill(previous)
-      if (!key || !current()) return
-      setStatus('loading')
-      term.reset()
-      try {
-        const id = await main.createShell(key)
-        if (!current() || request !== generation) {
-          await kill(id)
-          return
-        }
-        fit()
-        setSessionId(id)
-        if (id.startsWith('android:')) await main.resizeAndroidShell(id, term.rows, term.cols)
-        if (!current() || request !== generation || sessionIdRef.current !== id) return
-        setStatus('ready')
-        // Bind the Android stream before draining its initial shell prompt.
-        if (id.startsWith('android:')) await main.writeShell(id, '')
-      } catch {
-        if (current() && request === generation) setStatus('error')
-      }
-    }
-    resetRef.current = () => {
-      if (current()) void create()
-    }
-    async function write(data: string | Uint8Array) {
-      const id = sessionIdRef.current
-      if (!current() || !id) return
-      try {
-        await main.writeShell(id, data)
-      } catch {
-        if (current() && sessionIdRef.current === id) setStatus('error')
-      }
-    }
-    const input = term.onData(write)
-    const resize = store.target?.platform === 'android'
-      ? term.onResize(({ rows, cols }) => {
-          const id = sessionIdRef.current
-          if (id && current()) {
-            void main.resizeAndroidShell(id, rows, cols).catch(() => {
-              if (current() && sessionIdRef.current === id) setStatus('error')
-            })
-          }
-        })
-      : undefined
-    const binary = store.target?.platform === 'android'
-      ? term.onBinary((data) => void write(Uint8Array.from(data, (char) => char.charCodeAt(0))))
-      : undefined
-    const offShellEnd = main.on('shellEnded', (id) => {
-      if (current() && id === sessionIdRef.current) {
-        setSessionId('')
-        setStatus('ended')
-      }
-    })
-    const offShellData = main.on('shellData', (id, data) => {
-      if (current() && id === sessionIdRef.current) term.write(data)
-    })
-    if (key) void create()
+    const session = bindDeviceSession(terminal, { device, android, fit, status: setStatus,
+      current: () => store.target?.key === device, publish: id => live.current.onSessionIdChange(id) })
+    view.current = { terminal, fit, session }
+    live.current.onCreate(terminal)
+    setStatus('idle')
+    void session.start()
     return () => {
-      disposed = true
-      generation++
-      offShellData()
-      offShellEnd()
-      binary?.dispose()
-      resize?.dispose()
-      input.dispose()
+      view.current = undefined
       observer.disconnect()
       window.removeEventListener('resize', fit)
-      void kill(sessionIdRef.current)
-      sessionIdRef.current = ''
-      termRef.current = null
-      fitRef.current = () => {}
-      resetRef.current = () => {}
-      term.dispose()
+      session.dispose()
+      terminal.dispose()
     }
-  }, [key])
+  }, [device, android])
 
   useEffect(() => {
-    if (!props.visible) return
-    fitRef.current()
-    const timer = setTimeout(() => termRef.current?.focus(), 500)
-    return () => clearTimeout(timer)
-  }, [props.visible, status, key])
-  useEffect(() => {
-    if (termRef.current) termRef.current.options.theme = getTheme(dark)
+    if (view.current) view.current.terminal.options.theme = palette(dark)
   }, [dark])
+  useEffect(() => {
+    const current = view.current
+    if (!current || !props.visible) return
+    current.fit()
+    const previous = document.activeElement
+    const timer = setTimeout(() => {
+      if (view.current === current && document.activeElement === previous &&
+          !document.querySelector('dialog[open], [aria-modal="true"]')) current.terminal.focus()
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [device, props.visible, status])
 
-  const onContextMenu = (event: React.MouseEvent) => {
-    const term = termRef.current
-    if (!key || !term) return
-    const current = () => termRef.current === term && store.target?.key === key
+  function menu(event: React.MouseEvent) {
+    const current = view.current
+    if (!device || !current) return
+    const { session, terminal } = current
+    const id = session.id
+    const available = () => view.current === current && store.target?.key === device && live.current.visible
     contextMenu(event, [
-      {
-        label: t('copy'),
-        click: () => {
-          if (current() && term.hasSelection()) {
-            copy(term.getSelection())
-            term.focus()
-          }
-        },
-      },
-      {
-        label: t('paste'),
-        click: async () => {
-          const id = sessionIdRef.current
-          if (!current() || !id) return
-          try {
-            const text = await navigator.clipboard.readText()
-            if (text && current() && sessionIdRef.current === id)
-              await main.writeShell(id, text)
-          } catch {
-            if (current() && sessionIdRef.current === id) setStatus('error')
-          }
-        },
-      },
-      {
-        label: t('selectAll'),
-        click: () => {
-          if (current()) term.selectAll()
-        },
-      },
+      { label: t('copy'), click: () => {
+        if (available() && terminal.hasSelection()) { copy(terminal.getSelection()); terminal.focus() }
+      } },
+      { label: t('paste'), click: async () => {
+        if (!available() || !session.owns(id)) return
+        try {
+          const text = await navigator.clipboard.readText()
+          if (available() && text) await session.write(id, text)
+        } catch {
+          if (available() && session.owns(id)) setStatus('error')
+        }
+      } },
+      { label: t('selectAll'), click: () => { if (available()) terminal.selectAll() } },
       { type: 'separator' },
-      {
-        label: t('reset'),
-        click: () => {
-          if (current()) resetRef.current()
-        },
-      },
-      {
-        label: t('clear'),
-        click: () => {
-          if (current()) {
-            term.clear()
-            term.focus()
-          }
-        },
-      },
+      { label: t('reset'), click: () => { if (available()) void session.start() } },
+      { label: t('clear'), click: () => { if (available()) { terminal.clear(); terminal.focus() } } },
     ])
   }
-  return (
-    <div
-      className={Style.container}
-      style={{ display: props.visible ? 'block' : 'none' }}
-    >
-      <div
-        className={Style.term}
-        ref={terminalRef}
-        onContextMenu={onContextMenu}
-      />
-      {status === 'loading' && (
-        <div className={Style.status} role="status">
-          {t('shellConnecting')}
-        </div>
-      )}
-      {(status === 'ended' || status === 'error') && (
-        <div className={Style.error} role="alert">
-          {t(status === 'ended' ? 'androidShellEnded' : 'shellSessionError')}
-          <button type="button" onClick={() => resetRef.current()}>
-            {t('retry')}
-          </button>
-        </div>
-      )}
-    </div>
-  )
-})
 
-function getTheme(dark = false): ITheme {
-  return {
-    background: dark ? '#202329' : '#ffffff',
-    foreground: dark ? '#f0f2f5' : '#20242b',
-    cursor: dark ? '#f0f2f5' : '#20242b',
-    selectionForeground: dark ? '#f0f2f5' : '#20242b',
-    selectionBackground: dark ? '#273c5c' : '#e8f0ff',
-  }
-}
+  return <div className={Style.container} hidden={!props.visible}>
+    <div className={Style.term} ref={host} onContextMenu={menu} />
+    {status === 'loading' && <div className={Style.notice} role="status">{t('shellConnecting')}</div>}
+    {(status === 'error' || status === 'ended') && <div className={Style.notice} role="alert">
+      {t(status === 'ended' ? 'androidShellEnded' : 'shellSessionError')}
+      <button type="button" onClick={() => void view.current?.session.start()}>{t('retry')}</button>
+    </div>}
+  </div>
+})

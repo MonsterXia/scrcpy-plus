@@ -844,3 +844,57 @@ test('Android logcat exposes PID filtering, exports the unmodified tag and handl
   assert.ok(f.host.querySelector('[role="alert"]'))
   assert.equal(button(f.host, 'pause').disabled, true)
 })
+
+test('terminal keeps hidden output and draft input on its own session, then detaches on device replacement', async t => {
+  const boundary = terminalBoundary()
+  const listeners = new Map(), writes = [], killed = []
+  const store = observable({ target: { key: 'first' }, panel: 'shell', theme: 'light' })
+  const f = await fixture(t, 'shell/Term', {
+    ...boundary, store, props: { visible: true, onCreate() {}, onSessionIdChange() {} },
+    main: {
+      on(event, fn) { listeners.set(event, fn); return () => listeners.delete(event) },
+      createShell: async key => 'session-' + key,
+      writeShell: async (...args) => writes.push(args),
+      killShell: async id => killed.push(id),
+    },
+  })
+  const original = boundary.instances[0]
+  await act(async () => original.input('unfinished draft'))
+  await f.render({ visible: false })
+  const oldData = listeners.get('shellData')
+  await act(async () => oldData('session-first', 'background output'))
+  assert.equal(original.lastWrite, 'background output')
+  const before = boundary.fit.length
+  boundary.resize[0].fn()
+  assert.equal(boundary.fit.length, before)
+  await f.render({ visible: true })
+  assert.equal(boundary.instances.length, 1)
+  assert.ok(boundary.fit.length > before)
+  await act(async () => runInAction(() => { store.target = { key: 'second' } }))
+  assert.deepEqual(killed, ['session-first'])
+  await act(async () => oldData('session-first', 'late output'))
+  const replacement = boundary.instances[1]
+  await act(async () => {
+    listeners.get('shellData')('session-first', 'wrong id')
+    replacement.input('new draft')
+  })
+  assert.equal(replacement.lastWrite, undefined)
+  assert.deepEqual(writes, [['session-first', 'unfinished draft'], ['session-second', 'new draft']])
+})
+
+test('terminal clipboard result from before a reset cannot enter the replacement session', async t => {
+  const boundary = terminalBoundary(), clipboard = deferred(), writes = []
+  let serial = 0
+  const f = await fixture(t, 'shell/Term', {
+    ...boundary, props: { visible: true, onCreate() {}, onSessionIdChange() {} },
+    globals: { ...boundary.globals, navigator: { clipboard: { readText: () => clipboard.promise } } },
+    main: { on: () => () => {}, createShell: async () => String(++serial),
+      killShell: async () => {}, writeShell: async (...args) => writes.push(args) },
+  })
+  await act(async () => f.host.querySelector('.term').dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true })))
+  const action = name => boundary.menus[0].find(item => item.label === name).click()
+  await act(async () => { void action('paste'); action('reset') })
+  await act(async () => clipboard.resolve('old draft'))
+  assert.equal(serial, 2)
+  assert.deepEqual(writes, [])
+})
