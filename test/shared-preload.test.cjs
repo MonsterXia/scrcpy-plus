@@ -61,6 +61,7 @@ test('desktop methods keep their IPC channels and Android tool routing', async (
   const invoke = mock.fn(async (...args) => args)
   const electron = { ipcRenderer: { invoke } }
   const bridge = load('src/preload/main.ts', {
+    electron,
     'share/preload/main': { default: {}, __esModule: true },
     'share/preload/util': load('src/share/preload/util.ts', { electron }),
   }).default
@@ -95,6 +96,15 @@ test('desktop methods keep their IPC channels and Android tool routing', async (
       await checkInvoke(invoke, bridge[name], prefix + channel, args)
     }
   }
+  await checkInvoke(invoke, bridge.getBundles, 'getBundles', ['Android:fixture'])
+  await checkInvoke(invoke, bridge.writeShell, 'android:writeShell', ['android:', Uint8Array.of(0, 255)])
+  invoke.mock.resetCalls()
+  assert.throws(() => bridge.screencap(null), /startsWith/)
+  assert.equal(invoke.mock.callCount(), 0)
+  const failure = new Error('session closed')
+  invoke.mock.mockImplementation(async () => { throw failure })
+  await assert.rejects(bridge.closeHilog('android:session'), error => error === failure)
+  assert.deepEqual(invoke.mock.calls.map(call => [...call.arguments]), [['android:closeHilog', 'android:session']])
 })
 
 test('TCP bridge exposes only the supported server and socket operations', () => {
