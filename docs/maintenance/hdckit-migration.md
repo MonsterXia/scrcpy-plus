@@ -32,7 +32,7 @@
 | 已合入 #182，端口命令 | `hdc/command/{forward,reverse}`、`hdc/util.readPorts` 和 Client/Target 转发方法。两种列表读 `fport ls`，按方向解释端点，再按键过滤，形状为 `{target,local,remote}`。建立为 `forward(local,remote)/reverse(remote,local)`；两种移除均发 `fport rm`。创建检查含 `OK`，移除检查含 `success`，失败传回应答。保留 `IForward` 深路径。桌面应用层先前的 MIT 端口适配仍依赖此层，自动化适配另走 host。 |
 | 已合入 #183，文件与安装 | `hdc/ExecCommand`、`hdc/command/{file,install}`、Target 的 `sendFile/recvFile/install/uninstall`。execa 传 argv，使用所选 bin、`-s host:port` 和 `-t key`；文件本地路径绝对化，输出须含 `finish`。安装含 `-r` 并校验成功文本，大写 HAP 先暂存小写副本，两种结局均清理。覆盖 `ef00a63` 的覆盖安装和 `247b793` 的端点选择，另测拒绝和并发暂存。 |
 | 已合入 #184，连续 HiLog | `hdc/Hilog`、`hdc/command/HilogCommand` 和 `Target.openHilog({clear})`。可先清日志，命令返回 reader；流按记录起始切分，跨帧缓存尾记录，发 `entry`（date、pid、tid、level、type、domain、tag、message），`end` 关闭连接。桌面另做 PID 补全、暂停与退订，CLI 有限日志使用独立进程。覆盖 EOF、取消在途读取及监听释放。 |
-| 第八批候选为主机 RPC；待办为 UiDriver 控制和设备代理生命周期 | `hdc/UiDriver`、`Target.createUiDriver(sdkPath?,sdkVersion?)`。保留 `start/stop/startCaptureScreen/stopCaptureScreen/captureLayout/getDisplaySize/touchDown/touchMove/touchUp/inputText`、`message` 事件以及 CaptureUiDriver 的受保护扩展点。先拆 RPC 请求 ID、分帧、并发、关闭与截止（连接 3 s，请求默认 10 s，停止捕获回复 3 s），再拆 SDK 协议族判断、已有 daemon 保护与转发所有权。保留 `f86fb09`、`bb08b3f`、`7349df1`、`6e67148`、`0417d5d` 的捕获/重连/SDK 修复，不重放结果未知的输入。沿用 uitest-stream/connection、native-video、capture-sessions 回归，最后真机验 JPEG/H.264、输入与拔插。 |
+| 已合入 #186，主机 RPC；待办为 UiDriver 控制和设备代理生命周期 | `hdc/UiDriver`、`Target.createUiDriver(sdkPath?,sdkVersion?)`。保留 `start/stop/startCaptureScreen/stopCaptureScreen/captureLayout/getDisplaySize/touchDown/touchMove/touchUp/inputText`、`message` 事件以及 CaptureUiDriver 的受保护扩展点。先拆 RPC 请求 ID、分帧、并发、关闭与截止（连接 3 s，请求默认 10 s，停止捕获回复 3 s），再拆 SDK 协议族判断、已有 daemon 保护与转发所有权。保留 `f86fb09`、`bb08b3f`、`7349df1`、`6e67148`、`0417d5d` 的捕获/重连/SDK 修复，不重放结果未知的输入。沿用 uitest-stream/connection、native-video、capture-sessions 回归，最后真机验 JPEG/H.264、输入与拔插。 |
 
 ## Licia 对接契约
 
@@ -143,3 +143,25 @@ node --test --test-concurrency=1 --test-reporter=spec test/hdckit-hilog.test.cjs
 ```sh
 node --test --test-concurrency=1 --test-reporter=spec test/uitest-stream.test.cjs test/uitest-connection.test.cjs test/capture-sessions.test.cjs test/native-video-stream.test.cjs test/native-video-protocol.test.cjs test/probe-forward.test.cjs
 ```
+
+## macOS 鸿蒙 USB 只读验收（2026-12-02）
+
+验收源码为 `0a0c8667`，即 [#186 的合入点](https://github.com/MonsterXia/scrcpy-plus/pull/186)。环境为 macOS 27.2.1 arm64、Node 22.22.3、HDC 3.1.0b 和一台已授权 OpenHarmony 7.0.0.111 手机。dev.5 安装版的自动化 CLI 确认设备就绪。下列探针加载由该源码生成的 hdckit，通过已运行的本地 HDC 端点与设备通信。
+
+| 实测路径 | 结果 |
+| --- | --- |
+| 设备发现与 shell | `Client.listTargets()` 的单台设备与原生 `hdc list targets` 一致。指定同一台设备读取 `const.ohos.fullname`，两条路径返回相同固件版本。 |
+| HiLog 主动关闭与重开 | 两次以 `clear: false` 打开独立订阅，每次收到 50 条含有效时间和进程、线程编号的记录。每次主动结束仅触发一次 end。探针输出计数，不保存日志正文。 |
+| UITest 主机 RPC | 复用设备原有的 TCP 8012 转发。在两个独立连接中分别创建 Driver，每次并发发出两个显示尺寸请求。每对回包的 ID 不同，四次均返回 1084 × 2412。每次关闭自己的连接仅触发一次关闭回调。 |
+| 状态读回 | 完成两轮后，目标、正向和反向映射清单逐项与开始时一致。 |
+
+在已运行 HDC 服务、仅连接一台鸿蒙设备且已有 UITest TCP 转发时，于仓库根目录运行：
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npm run build:vendor
+node script/check-hdckit-live-reads.cjs '/Applications/Scrcpy Plus.app/Contents/Resources/hdc/hdc'
+node --test --test-concurrency=1 test/uitest-stream.test.cjs test/uitest-connection.test.cjs test/capture-sessions.test.cjs test/native-video-stream.test.cjs test/native-video-protocol.test.cjs test/probe-forward.test.cjs test/hdckit-hilog.test.cjs test/hilog-lifecycle.test.cjs test/hdckit-target-shell.test.cjs test/hdckit-channel.test.cjs test/debug-workspaces.test.cjs
+```
+
+按锁文件离线安装、重建 vendor 后，上述 11 个主机测试文件共 155 项通过。另用接受连接后静默的本地端点加速触发 60 秒看门狗，探针以 124 退出，对端观测到连接关闭。模拟原生命令失败时退出码为 1，输出仅包含阶段。真机验收覆盖设备发现、只读 shell、HiLog 和控制回复。双设备隔离、物理拔插、JPEG/H.264 真机流、设备输入及同源安装包仍待验收。
