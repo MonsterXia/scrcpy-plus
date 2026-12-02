@@ -137,7 +137,7 @@ node -e "const a=require('@electron/asar'); console.log(a.extractFile('dist/echo
 
 ## 截图面板 PNG 转换
 
-基线为 `0a0c8667`。鸿蒙截图面板的复制按钮接收设备 JPEG，将其转换成 PNG，再交给剪贴板写入接口。已有 PNG 直接保留原字节。切换设备后，面板会丢弃旧设备的转换结果。保存按钮沿用捕获格式。
+实现提交为 `112cca6a`，基线为 `0a0c8667`。鸿蒙截图面板的复制按钮接收设备 JPEG，将其转换成 PNG，再交给剪贴板写入接口。已有 PNG 直接保留原字节。切换设备后，面板会丢弃旧设备的转换结果。保存按钮沿用捕获格式。
 
 原实现位于 `src/renderer/main/lib/util.ts` 的 `toPng`。对 `2b1439f..0a0c8667` 的范围 blame 可见 Echo 的画布转换和本仓 `db27331d` 增加的解码失败处理。新[截图转换模块](../../src/renderer/main/lib/screenshotPng.ts)依据面板的复制契约、基线输出和错误编写，复用 [#135 的 MIT 图像加载器](../../src/renderer/screencast/lib/util.ts)。每次调用在独立画布按源图宽高绘制并编码。原导出路径继续提供 `toPng(source): Promise<string>`。该文件列入[随包声明](../../script/lib/vendor-notices.mjs)，许可正文见 [MIT](../../LICENSES/MIT.txt)。
 
@@ -147,7 +147,7 @@ node -e "const a=require('@electron/asar'); console.log(a.extractFile('dist/echo
 | --- | --- |
 | `node --test test/everyday-tools.test.cjs test/screenshot-clipboard.test.cjs` | 基线加本批契约与候选均为 12/12。覆盖并发图片尺寸、解码失败、缺少画布上下文、设备切换及原生 PNG 字节保留。候选连同 `test/build.test.cjs` 和 `test/port-mapping-lifecycle.test.cjs` 为 44/44。端口面板夹具沿用共享 TS 加载器，以便其真实 `normalizePort` 依赖能继续解析。 |
 | `npm run build:renderer -- --sourcemap`、`npm run lint` | 本地 18 个依赖、Tango 与生产 renderer 构建通过。源映射收录的转换源码与工作树逐字一致，所在 `App-CilehLqB.js` 的 SHA-256 为 `283b44f1a49a0884016206bf2d475a9f88bc38068b39a9cd1536ea7f8d6f3dc1`。ESLint 与 i18n 通过。生成的 notices 含组件路径、MIT 原文和 Echo 署名。 |
-| 全量回归 | 从当前锁文件重装后执行 `node --test --test-concurrency=3 test/*.test.cjs`，1,616/1,616 通过。默认并发的早期运行遇到一次 CLI HTTP 请求截止时间断言失败。Licia 常规与 `--fallback` 各 606 通过、4 pending。 |
+| 全量回归 | 从当前锁文件重装后执行 `node --test --test-concurrency=3 test/*.test.cjs`，1,616/1,616 通过。默认并发的早期运行遇到一次 CLI HTTP 请求截止时间断言失败。在相同代码上重跑完整 `npm test`，应用 1,616/1,616、Licia 常规与 `--fallback` 各 606 通过、4 pending。 |
 | 基线与候选在 Electron 中对照 | 在隔离 BrowserWindow 同时转换 3×9、13×4 各一份 JPEG 和含透明像素的 PNG。重新解码后，四组 RGBA 像素分别与源图一致，两版输出的 PNG 字节逐组相同。损坏输入均拒绝并报告 `Image decode failed`，2D 上下文不可用时均报告 `No ctx`。 |
 | 中英文截图面板复制 | 用隔离的 `script/ui-preview` 预览加载本次生产 renderer，以对应预览图的 JPEG 作为设备应答。点击「复制」或 “Copy”，在浏览器剪贴板写入边界取得单个 `image/png`，解码尺寸均为 360×720。未写系统剪贴板。 |
 
