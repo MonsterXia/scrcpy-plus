@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Licia 存储、日志和类构造重写（2026-12-02）
+
+基于远端 `master` 的 `e78338a1` 替换 6 项；本批源码为 144/456 项已重写，仍有 312 项旧输入。保留深路径与类型，Class 不再用动态求值生成构造器。Windows 全量回归、两种上游测试、Chrome 的 Class 深路径 CSP 契约和三套生产构建通过。见 [Licia 批次记录](docs/maintenance/licia-functions.md#存储日志和类构造6-项)，继续处理 URL、键盘和浏览器依赖。
+
 ## Licia 日期、文本和运行时工具重写（2026-12-02）
 
 基于远端 `master` 的 `8ab7c681` 替换 29 项；本批源码为 138/456 项已替换，仍有 318 项旧输入。常规和 fallback 各与旧版对照 3,945 组输出或异常，保留生成入口和类型。Windows 全量回归、Chrome 浏览器用例、lint/i18n 和三套生产构建通过。见 [Licia 批次记录与待办](docs/maintenance/licia-functions.md#日期文本集合和运行时辅助函数29-项)；下一批从存储、事件和日志依赖继续。
