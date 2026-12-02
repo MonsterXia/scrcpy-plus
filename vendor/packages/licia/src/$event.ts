@@ -7,12 +7,14 @@ import delegate = require('./delegate')
 import each = require('./each')
 import types = require('./types')
 
-interface Subscription {
-  (element: $safeEls.El, event: string, selector: string, handler: types.AnyFn): void
-  (element: $safeEls.El, event: string, handler: types.AnyFn): void
+interface Events {
+  on(element: $safeEls.El, event: string, selector: string, handler: types.AnyFn): void
+  on(element: $safeEls.El, event: string, handler: types.AnyFn): void
+  off(element: $safeEls.El, event: string, selector: string, handler: types.AnyFn): void
+  off(element: $safeEls.El, event: string, handler: types.AnyFn): void
 }
 
-function subscription(action: 'add' | 'remove'): Subscription {
+function subscription(action: 'add' | 'remove'): Events['on'] {
   return (element, event, filter: string | types.AnyFn, callback?: types.AnyFn) => {
     const listener = callback === undefined ? filter as types.AnyFn : callback
     // The delegated API also accepts undefined for a direct listener.
@@ -21,5 +23,5 @@ function subscription(action: 'add' | 'remove'): Subscription {
   }
 }
 
-const $event = { on: subscription('add'), off: subscription('remove') }
+const $event: Events = { on: subscription('add'), off: subscription('remove') }
 export = $event

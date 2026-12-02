@@ -103,7 +103,9 @@ test('Licia regenerates a mixed TypeScript and legacy package without publishing
   assert.match(fs.readFileSync(path.join(dir, 'browser.js'), 'utf8'), /exports.double/)
   fs.writeFileSync(input, fs.readFileSync(input, 'utf8').replace('base * 2', 'String(base)').replace('(): number', '(): string'))
   await assert.rejects(buildPackage(dir), /not assignable/)
+  delete require.cache[require.resolve(output)]
   assert.equal(require(output)(), 6)
+  assert.match(fs.readFileSync(path.join(dir, 'double.d.ts'), 'utf8'), /\(\): number/)
   fs.unlinkSync(consumer)
   await buildPackage(dir)
   delete require.cache[require.resolve(output)]
