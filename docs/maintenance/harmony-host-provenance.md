@@ -25,13 +25,15 @@
 
 官方 SDK 的 NOTICE 将 HDC 列在 Apache-2.0 文件组，将共享 libusb 列在 LGPL-2.1 文件组。libusb 源码如 core.c 标注 LGPL-2.1-or-later。SDK 服务返回的 OpenHarmony-SDK 协议 SHA-256 为 `24e7fd9dd6c90c4c7162955ea7a4f33e22f4a68fc7ce9e685859cf02a3c9720e`；第 2.1 条说明兼容设备应用的开发用途，第 3.3 条对再分发等活动设限并列有适用第三方许可要求的例外。安装和调试指南描述的本机复制方式不足以单独证明第三方桌面应用可拆分分发这一组文件。[SDK 协议](https://contentcenter-drcn.dbankcdn.com/pub_1/DevEcoSpace_1_900_9/30/v3/YWtkd1clTSeXoP6f2HhheQ/ywexRYlMTKOCoFHsH7uoKQ.txt) · [HDC 使用说明](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/hdc/) · [libusb 上游材料](https://github.com/openharmony/third_party_libusb/blob/db68b08abad0202c528766dc9eb9b8881d74e221/README.OpenSource)
 
-桌面发行根目录的 THIRD_PARTY_NOTICES.txt 现为 HDC 共享库单列文件名、参考源码、1.0.26 的完整 AUTHORS 和 COPYING（分别为 SHA-256 `f65aea37d2003ebc379321858883b90e9eebcb7e6f36580b90335ada8479fff3`、`5df07007198989c622f5d41de8d703e7bef3d0e79d62e24332ee739a452af62a`）。两份原文随仓库保留，构建缺件会退出。[作者原文](../../vendor/harmony-host/libusb-AUTHORS) · [许可原文](../../vendor/harmony-host/libusb-COPYING)
+构建在 `dist/THIRD_PARTY_NOTICES.txt` 为 HDC 共享库单列文件名、参考源码、1.0.26 的完整 AUTHORS 和 COPYING（分别为 SHA-256 `f65aea37d2003ebc379321858883b90e9eebcb7e6f36580b90335ada8479fff3`、`5df07007198989c622f5d41de8d703e7bef3d0e79d62e24332ee739a452af62a`）。两份原文随仓库保留，构建缺件会退出。安装后该声明位于 `app.asar` 根目录，Windows 归档为 `resources/app.asar`，macOS 为 `Contents/Resources/app.asar`。[作者原文](../../vendor/harmony-host/libusb-AUTHORS) · [许可原文](../../vendor/harmony-host/libusb-COPYING)
+
+在 `78216d4a` 上执行完整 build 和 macOS arm64 ad-hoc/no-publish pack（复用已验证的 WDA IPA 与 iOS 缓存）。实际只读挂载 DMG（SHA-256 `487257382ca2ca80080f7dd2486dcabb3f07868cf4ecfc117a1f5cd4ada427d0`），从安装包 ASAR 解出的声明与 dist 逐字节一致（`48d20f738ab4fe6d98c147d122b75e69d55bd996d321efac2a6a716b63e35426`），其中 HDC 段保留上述两份原文。
 
 目标发行仍需供应方将三个目标的六个完整文件摘要映射到实际 SDK 包和构建清单，提供精确源码修订、GN args、编译器与链接输入、静态依赖及本地补丁，并核实对应版本的拆分分发条款。libusb 还需随发行提供匹配的源码和替换共享库所需材料，验证签名后替换路径及目标机 USB 功能。macOS x64 只保留初始化兼容性。当前未切换根许可或放行 MIT 发行。
 
 ## 复算
 
-在独立目录下载上表官方 ZIP，对照 SDK 服务给出的 SHA-256 后解包。镜像取自本页首段的固定提交。分别对镜像和 SDK 的实际二进制运行 LLVM 的节导出；最后一个参数为一次性输出副本。Mach-O 使用 `__TEXT,__text`，PE 使用 `.text`。下表以 LLVM 导出的实际节长度计数，排除了 PE 的文件对齐填充。
+在独立目录下载上表官方 ZIP，校验对应 SHA-256 后解包。可向 `https://repo.harmonyos.com/sdkmanager/v5/ohos/getSdkList` POST JSON（本次使用 `{"osType":"darwin","osArch":"arm64","supportVersion":"6.1-ohos-single-2"}`，Windows 使用 `windows` 和 `x64`），按 `path=toolchains`、版本和架构读取 archive 字段。镜像取自本页首段的固定提交。分别对镜像和 SDK 的实际二进制运行 LLVM 的节导出；最后一个参数为一次性输出副本。Mach-O 使用 `__TEXT,__text`，PE 使用 `.text`。下表以 LLVM 导出的实际节长度计数，排除了 PE 的文件对齐填充。
 
 ```sh
 llvm-objcopy --dump-section "__TEXT,__text=hdc.text" toolchains/hdc temp-copy
