@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: MIT
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-const digits: { [symbol: string]: number } = {}
-for (let i = 0; i < alphabet.length; i++) digits[alphabet.charAt(i)] = i
+const digits: number[] = []
+for (let i = 0; i < alphabet.length; i++) digits[alphabet.charCodeAt(i)] = i
 
 function encode(input: number[] | Uint8Array | ArrayBufferView): string {
   // Licia accepts indexed elements. A DataView has no indexed elements.
   const bytes = input as ArrayLike<number>
   let result = ''
-  for (let i = 0; i < bytes.length; i += 3) {
-    const remaining = bytes.length - i
-    const group = (bytes[i] << 16) + (remaining > 1 ? bytes[i + 1] << 8 : 0)
-      + (remaining > 2 ? bytes[i + 2] : 0)
-    const first = group >> 18
-    result += alphabet.charAt(remaining > 2 ? first & 63 : first)
-      + alphabet.charAt((group >> 12) & 63)
-      + (remaining > 1 ? alphabet.charAt((group >> 6) & 63) : '=')
-      + (remaining > 2 ? alphabet.charAt(group & 63) : '=')
+  let i = 0
+  for (; i + 2 < bytes.length; i += 3) {
+    const group = (bytes[i] << 16) + (bytes[i + 1] << 8) + bytes[i + 2]
+    result += alphabet.charAt((group >> 18) & 63) + alphabet.charAt((group >> 12) & 63)
+      + alphabet.charAt((group >> 6) & 63) + alphabet.charAt(group & 63)
+  }
+  if (bytes.length - i === 1) {
+    const last = bytes[i]
+    return result + alphabet.charAt(last >> 2) + alphabet.charAt((last & 3) << 4) + '=='
+  }
+  if (bytes.length - i === 2) {
+    const pair = (bytes[i] << 8) + bytes[i + 1]
+    return result + alphabet.charAt(pair >> 10) + alphabet.charAt((pair >> 4) & 63)
+      + alphabet.charAt((pair & 15) << 2) + '='
   }
   return result
 }
@@ -29,8 +34,8 @@ function decode(text: string): number[] {
   let output = 0
   for (let i = 0; i < text.length; i += 4) {
     // Unknown digits have historically contributed zero bits.
-    const group = (digits[text.charAt(i)] << 18) | (digits[text.charAt(i + 1)] << 12)
-      | (digits[text.charAt(i + 2)] << 6) | (digits[text.charAt(i + 3)] || 0)
+    const group = (digits[text.charCodeAt(i)] << 18) | (digits[text.charCodeAt(i + 1)] << 12)
+      | (digits[text.charCodeAt(i + 2)] << 6) | (digits[text.charCodeAt(i + 3)] || 0)
     bytes[output++] = group >> 16
     if (output < size) bytes[output++] = (group >> 8) & 255
     if (output < size) bytes[output++] = group & 255

@@ -40,3 +40,19 @@ test('base64 preserves octets, terminal padding and the published decoder behavi
   assert.deepEqual(base64.decode('/?=/'), [252])
   assert.throws(() => base64.decode('AA'), RangeError)
 })
+
+test('polyfilled Buffer sources copy indexed bytes and foreign views retain their species', () => {
+  for (const marker of [{ _isBuffer: true }, { constructor: { isBuffer: () => true } }]) {
+    const input = { ...marker, 0: 97, 1: 98, length: 2, *[Symbol.iterator]() { yield 42 } }
+    assert.deepEqual(convertBin(input, 'Array'), [97, 98])
+  }
+  const foreign = vm.runInNewContext('new Uint8Array([7, 11])')
+  assert.equal(convertBin(foreign, 'Uint8Array').constructor, foreign.constructor)
+  assert.equal(convertBin(foreign.buffer, 'ArrayBuffer').constructor, foreign.buffer.constructor)
+})
+
+test('base64 tail groups preserve wide indexed elements and sparse arrays', () => {
+  assert.equal(base64.encode(new Uint32Array([65536])), 'A==')
+  assert.equal(base64.encode(new Uint16Array([65535, 65535])), 'v8=')
+  assert.equal(base64.encode([1, ,]), 'AAA=')
+})
