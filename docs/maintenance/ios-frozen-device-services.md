@@ -175,6 +175,31 @@ PYTHON
 
 `python -m unittest discover -s native/ios-device` 通过 66 项，覆盖无日志时的握手与取消、拒绝订阅、分帧、EOF 和异常记录长度。`node --test test/ios-device-logs.test.cjs test/ios-workspace-ipc.test.cjs` 通过 6 项。回退本批并重建助手即可恢复旧日志服务。Windows 已配对真机、日志记录解码器与 PidList 后端替换仍待验收。
 
+## 冻结包裁剪备份后端
+
+日志传输合入 `8e62487c` 后，对照锁定的 wheel，`pyiosbackup==0.2.4` 由 `pymobiledevice3.services.mobilebackup2` 导入。该服务的调用入口是上游 CLI 的 `backup` 命令。产品助手仅接受自己声明的 stdio 操作。两平台共用的[冻结配置](../../native/ios-device/ios-device.spec)排除这条调用链的模块、两份上游备份源码和 pyiosbackup 自身的发行元数据。配置在生成 onedir 后核查可执行文件的 PYZ 和散装文件。构建 venv 仍按原锁文件安装，随包的 pymobiledevice3 元数据保留原始 Requires-Dist。`notices.py` 跳过已排除的备份包，安装器的许可检查仍拦截该包路径。
+
+| macOS arm64 冻结输入 | 裁剪前 | 裁剪后 |
+| --- | ---: | ---: |
+| PYZ 模块数 | 3147 | 3121 |
+| 其中 pyiosbackup 模块数 | 11 | 0 |
+| pymobiledevice3 散装 Python 源码数 | 254 | 252 |
+| 其中备份服务、CLI 备份源码数 | 2 | 0 |
+| 发行元数据目录数 | 90 | 89 |
+
+候选可执行文件 SHA-256 为 `161126bfdf5ae80e601715b0729f312c7f9342ee65933a71c89ee8d0c4d5249e`，候选 Python notices 中无 pyiosbackup 独立条目。PYZ 另减少两个上游备份模块及它们带入的 construct 子树和两个 cryptography 子模块。11 个目标发行包中，本次确认 macOS 设备助手退出 1 个。此前 Windows 11 个目标的统计对应旧版制品。
+
+在同一台 iOS 27.2.1 USB iPhone 上，基线与候选冻结助手分别返回 261 个应用、14 个媒体根目录项、500 个进程和 0 个可检查页面；日志均确认订阅并产生记录。候选另验 10 行日志的字段和 stdin 关闭取消。Python 助手测试 66 项、构建缓存及资源校验 6 项通过。探针仅记录计数和状态。复验时使用锁定的 Python 3.13 环境，从仓库根目录运行：
+
+```sh
+D=build/ios-provisioning/backup-exit
+mkdir -p "$D"
+"$P" -m PyInstaller --clean --noconfirm --distpath "$D/frozen" --workpath "$D/work" native/ios-device/ios-device.spec
+"$P" native/ios-device/notices.py "$D/python-notices.txt"
+```
+
+回退本批变更并重建设备助手即可恢复旧收集范围。Windows x64 成品需另核，Windows 配对真机、其他 10 个目标包及两个许可冲突包仍待对应验收。
+
 ## 待验条件与交接
 
 1. Windows 测试机的 Apple USB 服务端口 `127.0.0.1:27015` 拒绝连接。下一步用已配对、已解锁且已部署专用 Runner 的 iOS 17–26 设备，在 Windows x64 和 macOS arm64 各用冻结助手验证已挂载 DDI：记录查询是否命中、启动后同一 Runner 的状态、首帧、拔插后重连。冷设备再走一次未挂载路径，并用 iOS 27 复验同隧道 RSD 挂载。记录系统版本、助手 SHA、结果和清理情况。首次信任、冷安装、到期续签与整包联验仍各需实测。
