@@ -27,3 +27,12 @@ macOS arm64，Node 22.22.3 的验证记录如下。
 基线有两个可复现的例外：同键同步重入时内层操作结束可误删外层请求；自定义 hash 返回 `__proto__` 时重复调用不能共享。新实现只在条目仍属于当前 Promise 时删除，并将该特殊键存为自有属性。专项在旧版分别复现、在新版通过。独立审查还指出初版遗漏了公开缓存，已恢复并覆盖 hash 执行时更换缓存和预填 falsy 值。
 
 macOS arm64 定向运行本模块、WebView、UiDriver 命令及连接用例共 59 项通过。隔离 fallback 运行本模块的 5 项回归通过。严格 TS 消费样例覆盖深路径、Node、browser 和根类型的泛型保留；Node 与无头 Chrome 核对深路径和索引引用，Chrome 同时覆盖常规与 fallback。三个 Vite 生产配置通过，仅 main 的生成 chunk 包含 singleton。lint 与 i18n 通过。本批验证使用模拟操作和连接。回退本批并重建 vendor 可恢复原模块。下一批处理文件存储延迟保存和 throttle 的公开调用行为。
+
+## debounce、throttle、delay 和 sleep
+
+上一批 [PR #239](https://github.com/MonsterXia/scrcpy-plus/pull/239) 已合入 `509a85e421f7af5022bd785d1fdc014c2b386dd4`。当前基线 `34c194dc` 的 FileStore 用 debounce 延迟写盘，生产构建可在 main 中追到该模块。同期主干已将 UiDriver 的 sleep 改为 Node 定时器。按当前调用图，throttle、delay 和 sleep 仍是 Licia 公开深路径，三个 Vite 配置的生成 chunk 均未引用它们。
+
+- debounce 保存最后一次调用的接收者和参数，等待完整静默间隔；throttle 在间隔结束时执行第一组参数。两者都在进入回调前清空当前定时器，因此回调同步重入可安排下一次执行，回调抛错也能再次调度。保留 debounce 旧 JS 的第三个运行时参数及原先只接收两个参数的类型。
+- delay 在运行时返回宿主的可取消句柄，回调的显式接收者是 null，旧声明仍为 void。sleep 返回独立 Promise，按定时器到期顺序完成。
+
+macOS arm64 验证涵盖 FileStore 真实临时 profile 写盘、确定性定时器及上游常规与 fallback。5 项专项在隔离 fallback 上也通过。严格 TS 消费样例、Node 深路径与索引引用、无头 Chrome 的两种完整 browser 索引、lint/i18n、三个 Vite 生产构建通过。独立核对了数值及对象句柄、第三参、重入、抛错与接收者，并恢复旧脚本到期后向 clearTimeout 传 null 的行为。全量应用测试因依赖克隆缺少主干刚加入的 Prettier 2.8.8 首轮失败，按锁文件补齐后通过。回退本批并运行 `npm run build:vendor` 可恢复四个旧输入。下一组按实际依赖处理参数包装与迭代回调适配。
