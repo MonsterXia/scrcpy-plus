@@ -39,3 +39,11 @@ test('stringify preserves visible option defaults and read-only CommonJS inputs'
   assert.deepEqual(options, { base64: true, charset: '' })
   assert.equal(dataUrl.stringify('a!', 'text/plain', Object.freeze({})), 'data:text/plain,a!')
 })
+
+test('recovery uses the previous substitution and trims parsed header slices', () => {
+  assert.equal(decodeUriComponent('%25%34%31.%41%'), 'A.%41%')
+  assert.equal(decodeUriComponent('%24%26%'), '%24%26%')
+  assert.equal(dataUrl.parse('       data:,x').mime, 'data:')
+  const options = { base64: false, get charset() { return this.base64 ? 'later' : 'early' } }
+  assert.equal(dataUrl.stringify([1], 'text/plain', options), 'data:text/plain;charset=early;base64,AQ==')
+})

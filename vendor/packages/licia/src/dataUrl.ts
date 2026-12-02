@@ -11,7 +11,7 @@ import decodeUriComponent = require('./decodeUriComponent')
 function parse(url: string) {
   if (!isDataUrl(url)) return null
   const comma = url.indexOf(',')
-  let header = url.slice(5, comma)
+  let header = trim(url.slice(5, comma))
   const base64 = header.slice(-7) === ';base64'
   if (base64) header = header.slice(0, -7)
   let mime = header
@@ -30,12 +30,12 @@ function stringify(data: convertBin.Source, mime: string,
   options: { base64?: boolean; charset?: string } = {}): string {
   if (options.base64 === undefined) options.base64 = true
   if (options.charset === undefined) options.charset = ''
+  let header = 'data:' + mime
+  if (options.charset && mime.indexOf('text/') === 0) header += ';charset=' + options.charset
   if (!isStr(data)) {
     data = convertBin(data, 'base64')
     options.base64 = true
   }
-  let header = 'data:' + mime
-  if (options.charset && mime.indexOf('text/') === 0) header += ';charset=' + options.charset
   if (options.base64) return header + ';base64,' + data
   if (mime === '' || mime.indexOf('text/') === 0) data = encodeURIComponent(data)
   return header + ',' + data

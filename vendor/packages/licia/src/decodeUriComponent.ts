@@ -6,13 +6,16 @@ function decodeUriComponent(text: string): string {
   try {
     return decodeURIComponent(text)
   } catch {
-    return text.replace(/(?:%[a-f\d]{2})+/gi, run => {
+    const runs = text.match(/(?:%[a-f\d]{2})+/gi) || []
+    for (const run of runs) {
       let bytes = ''
       for (let i = 1; i < run.length; i += 3) {
         bytes += String.fromCharCode(parseInt(run.slice(i, i + 2), 16))
       }
-      return utf8.decode(bytes, true)
-    })
+      // The recovery path applies each substitution to the result so far.
+      text = text.replace(run, utf8.decode(bytes, true))
+    }
+    return text
   }
 }
 
