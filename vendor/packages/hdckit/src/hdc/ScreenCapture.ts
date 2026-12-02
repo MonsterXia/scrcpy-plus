@@ -26,8 +26,9 @@ export default class ScreenCapture {
   }
 
   async stop() {
+    const stopping = this.listener
     await this.request('stopCaptureScreen', {}, 3000)
-    this.detach()
+    if (this.listener === stopping) this.detach()
   }
 
   detach() {

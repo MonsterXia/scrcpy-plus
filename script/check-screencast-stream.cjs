@@ -47,7 +47,15 @@ async function run() {
     newParser.onData(chunk)
   })
   sampling = true
-  await driver.startCaptureScreen(() => { report.deliveredFrames++ }, { scale: report.scale })
+  try {
+    await driver.startCaptureScreen(() => { report.deliveredFrames++ }, { scale: report.scale })
+  } catch (error) {
+    if (error.code === 'UITEST_TRANSPORT') {
+      // A global stop on a new connection may cancel another client's capture.
+      console.error('Capture start outcome unknown. Inspect the device capture state before retrying.')
+    }
+    throw error
+  }
   captureStarted = true
   const started = performance.now()
   await new Promise((resolve) => setTimeout(resolve, 15000))

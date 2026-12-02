@@ -97,3 +97,27 @@ test('start failure permits retry, confirmed reset detaches only the capture lis
   idle.resolve({ sessionId: 4 })
   await stop
 })
+
+test('a late stop acknowledgement preserves the replacement session listener', async () => {
+  const { driver, request } = fixture()
+  const first = driver.startCaptureScreen(() => assert.fail('retired capture received a frame'))
+  const initial = await request(0, 'startCaptureScreen', { options: {} }, 10000)
+  initial.resolve({ sessionId: 1 })
+  await first
+  const stopA = driver.stopCaptureScreen()
+  const a = await request(1, 'stopCaptureScreen', {}, 3000)
+  const stopB = driver.stopCaptureScreen()
+  const b = await request(2, 'stopCaptureScreen', {}, 3000)
+  a.resolve({ sessionId: 2 })
+  await stopA
+  const frames = []
+  const next = driver.startCaptureScreen(frame => frames.push(frame.toString()))
+  const replacement = await request(3, 'startCaptureScreen', { options: {} }, 10000)
+  replacement.resolve({ sessionId: 4 })
+  await next
+  b.resolve({ sessionId: 3 })
+  await stopB
+  driver.emit('message', 1, Buffer.from('retired'))
+  driver.emit('message', 4, Buffer.from('replacement'))
+  assert.deepEqual(frames, ['replacement'])
+})
