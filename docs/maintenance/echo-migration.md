@@ -146,9 +146,11 @@ node -e "const a=require('@electron/asar'); console.log(a.extractFile('dist/echo
 | 检查 | 结果 |
 | --- | --- |
 | `node --test test/everyday-tools.test.cjs test/screenshot-clipboard.test.cjs` | 基线加本批契约与候选均为 12/12。覆盖并发图片尺寸、解码失败、缺少画布上下文、设备切换及原生 PNG 字节保留。候选连同 `test/build.test.cjs` 和 `test/port-mapping-lifecycle.test.cjs` 为 44/44。端口面板夹具沿用共享 TS 加载器，以便其真实 `normalizePort` 依赖能继续解析。 |
-| `npm run build:renderer -- --sourcemap`、`npm run lint` | 本地 18 个依赖、Tango 与生产 renderer 构建通过。源映射收录的转换源码与工作树逐字一致，所在 `App-CilehLqB.js` 的 SHA-256 为 `283b44f1a49a0884016206bf2d475a9f88bc38068b39a9cd1536ea7f8d6f3dc1`。ESLint 与 i18n 通过。生成的 notices 含组件路径、MIT 原文和 Echo 署名。 |
+| `npm run build:renderer -- --sourcemap`、`npm run lint` | 本地 18 个依赖、Tango 与生产 renderer 构建通过。源映射收录的转换源码与工作树逐字一致，所在 `App-DqKoX1NV.js` 的 SHA-256 为 `c26a4d93d110251f7a1b2556ba328cbb9f6d1c5a42e29948d0a292341f99d356`。ESLint 与 i18n 通过。生成的 notices 含组件路径、MIT 原文和 Echo 署名。 |
 | 全量回归 | 从当前锁文件重装后执行 `node --test --test-concurrency=3 test/*.test.cjs`，1,616/1,616 通过。默认并发的早期运行遇到一次 CLI HTTP 请求截止时间断言失败。在相同代码上重跑完整 `npm test`，应用 1,616/1,616、Licia 常规与 `--fallback` 各 606 通过、4 pending。 |
 | 基线与候选在 Electron 中对照 | 在隔离 BrowserWindow 同时转换 3×9、13×4 各一份 JPEG 和含透明像素的 PNG。重新解码后，四组 RGBA 像素分别与源图一致，两版输出的 PNG 字节逐组相同。损坏输入均拒绝并报告 `Image decode failed`，2D 上下文不可用时均报告 `No ctx`。 |
 | 中英文截图面板复制 | 用隔离的 `script/ui-preview` 预览加载本次生产 renderer，以对应预览图的 JPEG 作为设备应答。点击「复制」或 “Copy”，在浏览器剪贴板写入边界取得单个 `image/png`，解码尺寸均为 360×720。未写系统剪贴板。 |
+
+独立审查在首版发现 `new Image()` 或设置 `src` 同步抛出异常时，外层 catch 改写了原异常。修订后仅浏览器 `onerror` 事件生成截图专用解码错误，两个同步异常均按原对象拒绝。投屏帧继续收到原始错误事件。新契约先在首版复现失败，修订后的截图、投屏、端口与构建六套测试 59/59；上述 Electron 像素对照和中英文实窗也已复验。
 
 回退本批组件提交并重建 renderer 可恢复旧转换。该操作没有磁盘数据迁移。真实设备截图、系统剪贴板粘贴及 Windows 安装版仍待验收，截图面板其余来源继续在上表跟踪。

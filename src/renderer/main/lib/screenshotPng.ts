@@ -2,9 +2,7 @@
 import { loadImage } from '../../screencast/lib/util'
 
 export async function toPng(source: string): Promise<string> {
-  const screenshot = await loadImage(source).catch(() => {
-    throw new Error('Image decode failed')
-  })
+  const screenshot = await loadImage(source, undefined, 'Image decode failed')
 
   const surface = document.createElement('canvas')
   surface.width = screenshot.width

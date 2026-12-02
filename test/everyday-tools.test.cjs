@@ -171,7 +171,7 @@ test('PNG conversion rejects image decoding failure instead of leaving copy pend
   const pending = toPng('data:image/jpeg;base64,broken')
   assert.equal(typeof image.onerror, 'function')
   image.onerror(new Error('decode failed'))
-  await assert.rejects(pending, /decode/i)
+  await assert.rejects(pending, { message: 'Image decode failed' })
 })
 
 test('PNG conversion paints each source at its own dimensions', async () => {
@@ -221,4 +221,15 @@ test('PNG conversion surfaces a missing 2D context', async () => {
     Image: TestImage, document: { createElement: () => ({ getContext: () => null }) },
   })
   await assert.rejects(toPng('screenshot'), { message: 'No ctx' })
+})
+
+test('PNG conversion preserves synchronous image construction and source assignment errors', async () => {
+  const error = new TypeError('image setup failed')
+  for (const Image of [
+    class { constructor() { throw error } },
+    class { set src(_source) { throw error } },
+  ]) {
+    const { toPng } = load('src/renderer/main/lib/util.ts', {}, { Image })
+    await assert.rejects(toPng('screenshot'), reason => reason === error)
+  }
 })
