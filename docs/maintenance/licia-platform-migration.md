@@ -110,3 +110,5 @@ macOS arm64、Node 22.22.3 下从专用工作树复验：
 - 三个 Vite 生产配置均构建成功。按生成 chunk 中的实际渲染代码计数，main 包含 `isArgs isFn isNum isObj isRegExp isStr isUndef`，renderer 包含 `isArgs isArrBuffer isDate isFn isNum isObj isStr isUndef`，preload 无本批模块。
 
 回退本批并重新构建 vendor 即可恢复原有输入。下一批从集合遍历调用的数组识别、类数组长度和索引开始，核对原生方法及 fallback 分支。安装包和 CLI tgz 的同源输入仍在发行验收时复查。
+
+截图字节转换与后续编码深路径的调用、验证及回退见[编解码组件记录](licia-codecs.md)。
