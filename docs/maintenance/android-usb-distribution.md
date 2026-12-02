@@ -166,3 +166,5 @@ owns_listener
 - `usb` 的 ASAR 文件数从 185 减至 157，少了 11 个预构建和 17 个测试文件，逐项比对保留文件的 SHA-256 均相同。用新检查器扫描前一组件样本，ASAR 与 unpacked 均报出非目标预构建和测试 shim。
 - 在 DMG 自带的 Electron 中分别使用默认模式和 `PREBUILDS_ONLY=1`，各自从 ASAR 的 usb 包加载对应 binding，Tango 两次均枚举到 Mi 10 Ultra。概览、投屏及实物拔插的结果对应上节的包哈希。
 - `node --test test/release-pack.test.cjs` 通过 11/11，覆盖 builder 对 Windows x64、ia32、arm64 和 macOS 两种架构的实际文件匹配。Windows 真机仍需在 Windows 主机连接已授权 Android 手机。静态链接材料按[原生材料表](dev5-native.md)跟踪。
+
+[双平台升级 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46844606890) 在实现提交 `9b1f3dec` 上从公开 dev.5 原地升级后检查安装目录。Windows x64 EXE SHA-256 为 `21f4a1b9a367bf6522c235e3b9c6fc30288fe80fa38f983d357698b363673d1e`，安装后 ASAR 为 `6dd89a75542697ab4ce230b13207f44fb37c3165e048ff14ce57c2ff70fc72bd`。macOS arm64 DMG 为 `dc3357e25c73cc80acdadecf648b7cf19e63dc3163bf574b2058923b1f015c41`，安装后 ASAR 为 `0b25d315035e8ae4e2f7947b267a146205bbc65af8210844113d99552587d037`。两端的载荷和启动检查均通过。
