@@ -20,6 +20,9 @@ export async function vendorNotices(root) {
     'Scrcpy Plus Licia-compatible in-flight promise wrapper (singleton)\n' +
     'Scrcpy Plus Licia-compatible function wrappers (once, memoize)\n' +
     'Scrcpy Plus Licia-compatible value utilities (className, escape, fileSize, toNum)\n' +
+    'Scrcpy Plus Licia-compatible collection and key utilities (isArr, has, keys, allKeys, values, each, map, filter, find, findKey, findIdx, isEmpty, contain)\n' +
+    'Scrcpy Plus Licia-compatible callback, matching and assignment utilities (identity, noop, optimizeCb, safeCb, matcher, isMatch, createAssigner, defaults, extend, extendOwn)\n' +
+    'Scrcpy Plus Licia-compatible property path and string utilities (property, safeGet, castPath, toStr, strTpl, rpad, repeat)\n' +
     'Scrcpy Plus Licia-compatible browser DOM interfaces ($, $attr, $class, $css, $data, $event, ready, viewportScale)\n' +
     'Scrcpy Plus shared dialogs (src/share/renderer/dialog/)\n' +
     'Scrcpy Plus notification implementation and stylesheet (vendor/packages/luna-notification/src/notification/)\n' +

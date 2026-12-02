@@ -47,3 +47,22 @@ macOS arm64 验证涵盖 FileStore 真实临时 profile 写盘、确定性定时
 - `toNum` 用于 HDC 参数和设置等，保留数值及对象的历史转换规则，含负零、对象 `valueOf` 的接收者以及默认 primitive hint。
 
 Windows x64 / Node 22.21.1 上，9 项新增契约在基线和候选均通过。独立审查发现初版绕过了数组识别 fallback，已修复，并以隔离浏览器 bundle 在缺少 `Array.isArray` 时验证真实数组和带数组标签的类数组。这四个模块及 `unescape` 的上游用例在生产和隔离 fallback 各 7/7 通过。保留原上游测试与许可。回退本批并重建 vendor 可恢复四个旧输入；本批不涉及安装制品或 UI 实窗验收。
+
+## 集合、回调、对象赋值和路径（30 项）
+
+基线 `236b88be`。桌面端直接调用 `contain each defaults filter find isEmpty map noop castPath strTpl rpad toStr`，其余模块覆盖这些入口的运行时依赖与公开深路径。按使用方、旧声明和常规／fallback 行为分为四组：
+
+| 分组 | 模块 | 兼容边界 |
+| --- | --- | --- |
+| 集合与键 | `isArr has keys allKeys values each map filter find findKey findIdx isEmpty contain` | 原生数组识别和键枚举可用时保留原函数引用，缺失或强制 fallback 时使用旧替代语义；保留稀疏槽、继承索引、回调三参数、快照长度、有序键和反向搜索。 |
+| 回调与匹配 | `identity noop optimizeCb safeCb matcher isMatch` | 保留绑定接收者和参数个数、属性及条件简写，以及自有条件快照和目标属性存在性检查。 |
+| 对象赋值 | `createAssigner defaults extend extendOwn` | 分别保留继承键／自有键和仅填 undefined 的规则。由 `callMode: legacy` 保留只读属性写入及 setter 异常的旧语义，不改合法输入边界。 |
+| 属性路径与字符串 | `property safeGet castPath toStr strTpl rpad repeat` | 保留字面键优先、引号转义、空段、路径数组消费、模板规则及补齐与重复的边界；`castPath` 保留原语法来源说明。 |
+
+本批只替换 30 个旧 JS 输入，累计 109 个 TS 和 347 个旧 JS。Licia 构建为 TS 输出注入同一 `LICIA_TEST` 构建时布尔值，不向运行期引入全局变量。保留包的深路径、Node/browser 索引、上游测试和 notices。
+
+Windows x64 / Node 22.21.1：11 项新增行为契约在旧实现和候选上通过，同时新增一个构建时 flag 单测。隔离构建的常规和 fallback 分别与基线对照 10,376 个结果或异常；两种构建各生成 917 份 JS/声明，只有这 30 项对应的 60 份文件变化。Node 入口引用相同，browser 生成索引含全部 30 项；隔离浏览器 bundle 验证缺少原生函数时的两条 fallback。严格 TypeScript 消费验证 30 项与旧声明双向兼容，并检查根、Node、browser 入口。
+
+本批 30 个模块的上游定向用例在两种模式各 43/43 通过。最终 Windows `npm test` 应用 1790 通过、6 个平台跳过，Licia 常规和 fallback 各 606 通过、4 个外部夹具待测。main、preload、renderer 三项生产构建与 lint/i18n 通过。独立审查复核了观察顺序、非严格写入、双模式回退及带或不带 `.js` 的类型入口，无阻塞项。
+
+回退本批并重建 vendor 可恢复旧实现；下一批可继续处理已定位的日期格式、设置存储和键盘事件依赖。未做真实设备、Electron 实窗或安装包验收。

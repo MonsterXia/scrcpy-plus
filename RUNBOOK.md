@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Licia 集合、回调、对象赋值和路径重写（2026-12-02）
+
+基于远端 master `236b88be` 完成 30 项迁移，累计 109/456 个 Licia 输入已替换。常规和隔离 fallback 分别与基线对照 10,376 个结果或异常，只有本批 30 项对应的构建文件变化。Windows 应用测试 1790 通过、6 项平台跳过，Licia 常规和 fallback 各 606 通过、4 项外部夹具待测；三个生产构建和 lint/i18n 通过。范围、契约和复验见 [Licia 专项记录](docs/maintenance/licia-functions.md#集合回调对象赋值和路径30-项)。未做真机、Electron 实窗或安装包验收。
+
 ## hdckit 显式停止和四个 Licia 工具重写（2026-12-02）
 
 基于 `ab0aa5e5` 重写 [UiDriver 显式停止](docs/maintenance/hdckit-migration.md#uidriver-显式停止守护进程)和 [Licia 的 `className`、`escape`、`fileSize`、`toNum`](docs/maintenance/licia-functions.md#classnameescapefilesize-和-tonum)。基线和候选的 14 项契约均通过（含隔离浏览器的数组识别 fallback）。Windows `npm test` 应用 1778 项通过、6 项平台跳过；Licia 常规、fallback 各 606 项通过、4 项外部夹具待测。主进程和 renderer 生产构建、lint/i18n 通过。未改变自动恢复、设备进程归属或跨会话清理策略，未操作真机或安装版。

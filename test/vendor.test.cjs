@@ -68,6 +68,22 @@ test('CSS scopes classes and IDs without changing attributes, URLs or keyframes'
   assert.match(output, /@keyframes spin/)
 })
 
+test('Licia injects the TypeScript fallback flag in both modes without a runtime global', async (t) => {
+  const { buildLicia } = await import('../script/lib/licia-build.mjs')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'licia fallback flag '))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const source = path.join(dir, 'src')
+  fs.mkdirSync(source)
+  fs.writeFileSync(path.join(source, 'hasFallback.ts'), 'declare const LICIA_TEST: boolean; function hasFallback(): boolean { return LICIA_TEST; } export = hasFallback;')
+  for (const testMode of [false, true]) {
+    buildLicia(dir, { testMode })
+    const output = path.join(dir, 'hasFallback.js')
+    delete require.cache[require.resolve(output)]
+    assert.doesNotMatch(fs.readFileSync(output, 'utf8'), /LICIA_TEST/)
+    assert.equal(require(output)(), testMode)
+  }
+})
+
 test('Licia regenerates a mixed TypeScript and legacy package without publishing invalid edits', async (t) => {
   assert.ok(fs.existsSync(path.join(root, 'vendor/packages/licia/src/cloneDeep.js')))
   assert.ok(fs.existsSync(path.join(root, 'vendor/packages/licia/test/cloneDeep.js')))
