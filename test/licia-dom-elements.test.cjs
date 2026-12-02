@@ -98,3 +98,17 @@ test('cleans up the display probe when a custom element reparents itself', () =>
   assert.equal(document.querySelector('main').childElementCount, 0)
   assert.equal(document.querySelectorAll('moving-probe').length, 1)
 })
+
+test('property setters skip read-only elements and propagate errors from custom setters', () => {
+  document.body.innerHTML = '<output></output><input>'
+  const output = document.querySelector('output')
+  const input = document.querySelector('input')
+  Object.defineProperty(output, 'value', { configurable: true, get: () => 'read-only' })
+  property.val('output,input', 'next')
+  assert.equal(output.value, 'read-only')
+  assert.equal(input.value, 'next')
+  const failure = new TypeError('custom setter failed')
+  Object.defineProperty(output, 'value', { set() { throw failure } })
+  assert.throws(() => property.val('output,input', 'later'), error => error === failure)
+  assert.equal(input.value, 'next')
+})
