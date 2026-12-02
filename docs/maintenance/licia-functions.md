@@ -123,3 +123,17 @@ Windows x64 / Node 22.21.1：旧版通过六项兼容契约，本批生产及隔
 | 翻译与搜索 | `I18n fuzzySearch levenshtein` | 缺失翻译返回空串，不自动跨语言回退；保留同分搜索顺序和原始记录引用，距离按 UTF-16 码元计算。 |
 
 独立审查发现旧宿主缺少 `Object.create` 时链接提取与替换会失败；改用保留末次匹配的去重算法，并加入关闭该宿主能力的专项回归。24 项合并候选的 35 个定向测试和 28 个上游 Node 用例在常规及隔离 fallback 各自通过。两套构建各有 917 个同名 JS/声明，变化仅限于本批的 48 个文件。`src`、`script` 和本地 vendor 包的 54 个字面深路径、递归解析得到的 139 个模块均使用 TypeScript 输入；动态路径不在该扫描范围，全部 456 个公开模块的迁移仍未完成。未做真机、安装包和 Electron 实窗验收。回退本批并重建 vendor 可恢复 24 个旧输入。
+
+
+
+## 数值、文本和排序（49 项）
+
+| 分组 | 替换的输入 | 保留的行为 |
+| --- | --- | --- |
+| 数值 | `average max min sum precision toInt clamp isClose isEven isOdd isInt isFinite isNumeric isPrime fibonacci gcd isLeapYear ordinal range` | 保留窄类型强制转换、舍入与边界、无效范围、稀疏数组和可观察回调顺序。 |
+| 文本 | `capitalize upperCase ltrim rtrim centerAlign pad dotCase spaceCase snakeCase pascalCase indent stripIndent stripBom stripNum escapeRegExp escapeJsStr replaceAll` | 保留大小写、历史空白和控制字符边界，以及替换串和回调语义。 |
+| 排序 | `binarySearch bubbleSort heapSort insertionSort mergeSort naturalSort quickSort selectionSort shellSort sortBy sortKeys isSorted swap` | 保留稀疏数组、原位/拷贝、默认比较器、比较次序和同分顺序。 |
+
+各子组的原有定向用例在常规与 fallback 构建分别通过 24、19、16 项。各子组在两种模式分别与旧版做了 28,006、11,928、41,372 组行为对照，保留公开声明和运行时索引。未做真实设备、Electron 实窗或安装包验证；撤回本批并重建 vendor 可恢复旧实现。后续继续浏览器能力和 DOM 批次、编解码和异步函数、数据结构及 Node 工具。
+
+独立审查复现了三类旧契约差异：快速排序的递归失效行为、没有原生 reduce 时的数字折叠，以及替换方法读取得先于模式计算。已补对应回归，不修改应用调用端。
