@@ -118,8 +118,8 @@ macOS 需要 **13 或更新版本**。当前未提供 Linux 安装包。
 | `src/main/`、`src/preload/` | Electron 主进程、设备操作与 IPC 桥接 |
 | `src/renderer/`、`src/common/` | React 窗口、应用类型、国际化和主题 |
 | `src/share/`、`src/renderer/icon/` | 共享 Electron 代码与图标源，均为普通跟踪目录 |
-| `vendor/packages/hdckit/src/` | HDC 客户端原始 TypeScript |
-| `vendor/packages/licia/src/`、`vendor/packages/licia/test/` | Licia 原始模块、内嵌类型及上游测试 |
+| `vendor/packages/hdckit/src/` | HDC 客户端 TypeScript，含 Scrcpy Plus 的设备发现实现 |
+| `vendor/packages/licia/src/`、`vendor/packages/licia/test/` | Licia 独立 TypeScript 模块、保留的内嵌类型 JavaScript 模块及测试 |
 | `vendor/packages/luna-*/src/` | Luna 组件 TypeScript、React 包装、样式与各版本共享代码 |
 | `script/`、`test/`、`.github/workflows/` | 本地生成器、应用回归、构建与 CI |
 | `build/`、`docs/` | 已跟踪的应用图标和项目文档 |
@@ -128,7 +128,7 @@ macOS 需要 **13 或更新版本**。当前未提供 Linux 安装包。
 
 ## 本地开发
 
-项目使用 Electron、React 和 TypeScript，需要 **Node.js 22.12.0 或更新版本**及 Git。资源下载脚本需要 `curl` 和 `unzip`；Windows 可使用 Git Bash 提供这些工具。
+项目使用 Electron、React 和 TypeScript，需要 **Node.js 22.12.0 或更新版本**及 Git。设备资源准备使用 `curl` 和 npm 安装的 ZIP 解包器。
 
 ```sh
 git clone https://github.com/MonsterXia/scrcpy-plus.git
@@ -155,7 +155,7 @@ npm start
 
 ### 修改本地依赖
 
-HDC/Luna 从原始 TypeScript/样式编译；Licia 从包含依赖与类型定义的原始 JavaScript 模块生成，修改时一并维护对应上游测试。应用仍使用 `hdckit`、`licia/trim`、`luna-setting` 等导入，通过 `file:` 依赖解析到本仓源码。
+HDC 和 Luna 从本地源码编译。HDC 客户端沿用部分上游命令，客户端入口、设备发现、主机通道、目标 shell、端口映射、原生文件及应用包命令、连续 HiLog 与 UITest 主机 RPC 已接入 [Scrcpy Plus 实现](docs/maintenance/hdckit-migration.md)。Licia 从独立 TypeScript 模块和保留的内嵌依赖与类型定义的 JavaScript 模块生成现有包入口。应用仍使用 `hdckit`、`licia/trim`、`luna-setting` 等导入，通过 `file:` 依赖解析到本仓源码。
 
 ```sh
 npm run build:vendor

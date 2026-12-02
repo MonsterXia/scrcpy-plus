@@ -3,15 +3,21 @@ import { useEffect, useRef, useState } from 'react'
 import type { IosSetupAction, IosSetupState } from 'common/iosProvisioning'
 import { t } from 'common/util'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
+import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
 import Style from './App.module.scss'
 import StatusStyle from '../components/MirrorStatus.module.scss'
 const phases = {
+  stalled: () => t('iosSetupStalled'),
+  occupied: () => t('iosSetupOccupied'),
   verifying:() => t('iosSetupVerifying'),sending:() => t('iosSetupSending'),
   idle:() => t('iosSetupIntro'),checking:() => t('iosSetupChecking'),login:() => t('iosSetupLogin'),authenticating:() => t('iosSetupAuthenticating'),
   challenge:() => t('iosSetupChallenge'),team:() => t('iosSetupTeam'),signing:() => t('iosSetupSigning'),installing:() => t('iosSetupInstalling'),
   mounting:() => t('iosSetupMounting'),starting:() => t('iosSetupStarting'),ready:() => t('iosSetupReady'),deferred:() => t('iosSetupDeferred'),error:() => t('iosSetupFailed'),cancelled:() => t('iosSetupCancelled'),
 }
 const errors: Record<string,() => string> = {
+  'release-unavailable': () => t('iosSetupReleaseUnavailable'),
+  'release-failed': () => t('iosSetupReleaseFailed'),
+  'session-changed': () => t('iosSetupSessionChanged'),
   'start-timeout':() => t('iosSetupRunnerNotReady'),
   'launch-failed':() => t('iosSetupLaunchFailed'),
   'invalid-credentials':() => t('iosSetupInvalidCredentials'), 'invalid-code':() => t('iosSetupInvalidCode'),
@@ -22,10 +28,11 @@ const errors: Record<string,() => string> = {
   'developer-mode':() => t('iosSetupDeveloperMode'),'developer-trust':() => t('iosSetupLaunchDenied'),'device-locked':() => t('iosSetupUnlock'),
   'trust-computer':() => t('iosSetupTrustComputer'),'helper-unavailable':() => t('iosSetupHelperMissing'),'busy':() => t('iosSetupDeferred'),
 }
-export default observer(function IosSetup({ onReady, onClose }: { onReady: () => void; onClose: () => void }) {
+export default observer(function IosSetup({ onReady, onClose, repairing }: { repairing?: boolean; onReady: () => void; onClose: () => void }) {
   const [state,setState] = useState<IosSetupState>({phase:'idle'})
   const [email,setEmail] = useState(''), [password,setPassword] = useState(''), [code,setCode] = useState('')
   const [consent,setConsent] = useState(false), [working,setWorking] = useState(false)
+  const [confirmToken, setConfirmToken] = useState<string>()
   const active = useRef(true), completed = useRef(false), revision = useRef(0)
   const actionGeneration = useRef(0)
   const receive = (next: IosSetupState) => { if (active.current) setState(next) }
@@ -57,12 +64,16 @@ export default observer(function IosSetup({ onReady, onClose }: { onReady: () =>
       const next=await main.iosSetup(action)
       if (generation !== actionGeneration.current) return
       revision.current++;receive(next)
-      if (active.current && next.phase==='ready' && ['login','team','prepare'].includes(action.action) && !completed.current) {completed.current=true;onReady()}
+      if (active.current && next.phase==='ready' && ['login','team','prepare','release'].includes(action.action) && !completed.current) {completed.current=true;onReady()}
     } catch { if (generation === actionGeneration.current) { revision.current++;receive({phase:'error',error:'device-error'}) } }
     finally { if (active.current && !challenge && generation === actionGeneration.current) setWorking(false) }
   }
   const pending=working || ['checking','authenticating','verifying','sending','challenge','signing','installing','mounting','starting'].includes(state.phase)
-  const showLogin=!pending && (!state.authenticated || state.phase==='login')
+  const stalled = state.phase === 'stalled'
+  const occupied = state.phase === 'occupied' || stalled
+  const repairLabel = stalled ? t('iosSetupRestartMirror') : t('iosSetupRelease')
+  const canRecheck = (repairing && state.phase !== 'login' && state.phase !== 'team') || occupied || state.error === 'session-changed' || state.error === 'release-failed' || state.error === 'release-unavailable'
+  const showLogin=!pending && !canRecheck && (!state.authenticated || state.phase==='login')
   return <Dialog title={t('iosSetupTitle')} size="compact" contentClassName={Style.setupCard}
     onDismiss={pending ? undefined : onClose} footer={<DialogFooter secondary={!pending && state.authenticated && <details className={Style.accountDetails}>
         <summary>{t('iosSetupManageAccount')}</summary>
@@ -72,13 +83,16 @@ export default observer(function IosSetup({ onReady, onClose }: { onReady: () =>
         </div>
         <p id="ios-setup-credentials">{t('iosSetupKeepCredentials')}</p>
       </details>}>
-      {!pending && !showLogin && state.authenticated && state.phase !== 'team' &&
+      {!pending && occupied && state.releaseToken &&
+        <button type="button" data-tone="primary" onClick={() => setConfirmToken(state.releaseToken)}>{repairLabel}</button>}
+      {!pending && !showLogin && (state.authenticated || canRecheck) && !(occupied && state.releaseToken) && state.phase !== 'team' &&
         <button type="button" data-tone="primary" disabled={working} onClick={()=>void send({action:'prepare'})}>{t('iosSetupPrepare')}</button>}
       <button type="button" onClick={pending ? () => void send({action:'cancel'}) : onClose}>
         {pending ? t('cancel') : t('close')}
       </button>
     </DialogFooter>}>
     <p role="status" className={pending && state.phase !== 'challenge' ? Style.setupProgress : undefined}>{state.phase === 'challenge' && state.challenge?.unknown ? t('iosSetupChooseDelivery') : phases[state.phase]()}</p>
+    {occupied && !state.releaseToken && <p>{t('iosSetupOccupiedElsewhere')}</p>}
     {state.error && <p role="alert" id="ios-setup-error" className={Style.setupError}>{(errors[state.error] || (() => t('iosSetupGenericError')))()}</p>}
     {state.expiresAt && <p>{t('iosSetupExpires')}: {new Date(state.expiresAt).toLocaleString()}</p>}
     {showLogin && <form onSubmit={event => {event.preventDefault();const secret=password;setPassword('');void send({action:'login',email,password:secret})}}>
@@ -102,9 +116,15 @@ export default observer(function IosSetup({ onReady, onClose }: { onReady: () =>
     </form>}
     {state.authenticated && !pending && !showLogin && <>
       {state.phase==='team' && <div className={Style.setupLinks}>{state.teams?.map(team=><button disabled={working} key={team.id} onClick={()=>void send({action:'team',teamId:team.id})}>{team.name || team.kind || team.id}</button>)}</div>}
-      <p className={Style.setupHelp}>{t('iosSetupRenewal')}</p>
+      {!occupied && <p className={Style.setupHelp}>{t('iosSetupRenewal')}</p>}
     </>}
     <details className={StatusStyle.setupDetails}><summary>{t('plusIosSetupChecklist')}</summary><ol><li>{t('plusIosSetupTrust')}</li><li>{t('plusIosSetupDeveloper')}</li><li>{t('iosSetupDeveloperTrust')}</li></ol></details>
 
+    <ConfirmDialog visible={!!confirmToken} title={t('iosSetupReleaseTitle')} message={stalled ? t('iosSetupRestartConfirm') : t('iosSetupReleaseConfirm')}
+      confirmLabel={repairLabel} onCancel={() => setConfirmToken(undefined)}
+      onConfirm={() => {
+        if (confirmToken) void send({action:'release', token:confirmToken})
+        setConfirmToken(undefined)
+      }} />
   </Dialog>
 })

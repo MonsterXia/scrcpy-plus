@@ -21,11 +21,19 @@
   },
   "module": "esm/toolbar/index.js",
   "exports": {
-    ".": "./esm/toolbar/index.js",
+    ".": {
+      "import": "./esm/toolbar/index.js",
+      "require": "./cjs/toolbar/index.js",
+      "default": "./esm/toolbar/index.js"
+    },
     "./css": "./luna-toolbar.css",
     "./luna-toolbar.css": "./luna-toolbar.css",
     "./package.json": "./package.json",
-    "./react": "./esm/toolbar/react.js"
+    "./react": {
+      "import": "./esm/toolbar/react.js",
+      "require": "./cjs/toolbar/react.js",
+      "default": "./esm/toolbar/react.js"
+    }
   },
   "private": true
 }

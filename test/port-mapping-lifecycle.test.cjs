@@ -1,9 +1,8 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
-const { readFileSync } = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
-const { buildSync, transformSync } = require('esbuild')
+const { buildSync } = require('esbuild')
 const { JSDOM } = require('jsdom')
 const React = require('react')
 const { act } = React
@@ -64,20 +63,6 @@ vm.runInContext(
   widgets,
 )
 
-function compile(relative) {
-  return transformSync(
-    readFileSync(path.resolve(__dirname, '..', relative), 'utf8'),
-    {
-      loader: relative.endsWith('tsx') ? 'tsx' : 'ts',
-      format: 'cjs',
-      jsx: 'automatic',
-    },
-  ).code
-}
-const component = compile(
-  'src/renderer/main/components/overview/PortMappingModal.tsx',
-)
-const util = compile('src/renderer/main/lib/util.ts')
 const row = (port = 1001) => ({ local: `tcp:${port}`, remote: 'tcp:2001' })
 
 // Actual component, portal, MobX, React and Luna modal/toolbar/grid. Controlled
@@ -159,24 +144,9 @@ async function fixture(
       })
     },
   }
-  function load(source) {
-    const context = vm.createContext({
-      module: { exports: {} },
-      main,
-      window,
-      document,
-      console,
-      require(id) {
-        if (id === '../../lib/util') return load(util)
-        return id in mocks ? mocks[id] : require(id)
-      },
-    })
-    vm.runInContext(source, context)
-    return context.module.exports
-  }
   const Modal = loadWorkspace(
     'src/renderer/main/components/overview/PortMappingModal.tsx',
-    { ...mocks, '../../lib/util': load(util) },
+    mocks,
     { main },
   ).default
   const Tree = observer(() =>
@@ -259,6 +229,18 @@ async function fixture(
     finish: async (operation) => act(async () => operation.pending),
   }
 }
+
+test('endpoint input preserves the spelling sent by existing port dialogs', () => {
+  const { normalizePort } = loadWorkspace('src/renderer/main/lib/util.ts')
+  const examples = [
+    [' 001 ', 'tcp:001'], [' 0 ', 'tcp:0'], ['+8', 'tcp:+8'],
+    ['0x1f90', 'tcp:0x1f90'], ['8,080', 'tcp:8,080'], [' .5e2 ', 'tcp:.5e2'],
+    [', 7,', 'tcp:, 7,'], ['0b11', 'tcp:0b11'], ['1e999', '1e999'],
+    [' , , ', ', ,'], ['1 2', '1 2'], ['１２', '１２'], ['  ', ''],
+    [' tcp:0001 ', 'tcp:0001'], [' localabstract:socket ', 'localabstract:socket'],
+  ]
+  for (const [input, expected] of examples) assert.equal(normalizePort(input), expected)
+})
 
 test('hidden mount does not read; open and reopen read only while visible', async (t) => {
   const f = await fixture(t, { visible: false })

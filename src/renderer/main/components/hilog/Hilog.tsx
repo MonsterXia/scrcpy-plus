@@ -320,6 +320,7 @@ export default observer(function Hilog() {
       )}
       <div className={Style.body} aria-busy={status === 'loading'}>
         <LunaLogcat
+          theme={store.theme}
           maxNum={MAX_LOGS}
           filter={filter}
           wrapLongLines={softWrap}

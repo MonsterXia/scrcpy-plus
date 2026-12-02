@@ -79,6 +79,7 @@ async function fixture(t, { wallClock = false, envPort = '18710' } = {}) {
   })
   const logger = Object.fromEntries(['info', 'warn', 'error', 'debug'].map((level) => [level, (...args) => logs.push({ level, args })]))
   const imports = {
+    './hdc/serverPort': { detectServerPort: async () => undefined },
     hdckit: { createClient(options) {
       endpoint = options
       const client = Hdc.createClient(options)

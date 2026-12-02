@@ -3,7 +3,7 @@ import types from 'licia/types'
 import noop from 'licia/noop'
 import Readiness from 'licia/Readiness'
 import { loadImage } from './util'
-import clamp from 'licia/clamp'
+import { pointerPosition } from './pointerPosition'
 import store from '../store'
 import H264Decoder from './H264Decoder'
 import type { CaptureFrameMetadata } from 'common/types'
@@ -379,57 +379,6 @@ export default class ScreencastClient {
     if (codec === 'H.264' || !this.videoPictureReceived) this.clearRetry()
     this.readiness.signal('captureScreen')
   }
-  private getPointer(e: PointerEvent) {
-    const { canvas, displaySize } = this
-    if (!displaySize) {
-      return null
-    }
-    const { clientX, clientY } = e
-
-    const screenWidth = canvas.width
-    const screenHeight = canvas.height
-
-    const rect = canvas.getBoundingClientRect()
-    if (rect.width <= 0 || rect.height <= 0) {
-      return null
-    }
-
-    const canvasRect = {
-      width: 0,
-      height: 0,
-      x: 0,
-      y: 0,
-    }
-    if (screenWidth / screenHeight < rect.width / rect.height) {
-      canvasRect.height = rect.height
-      canvasRect.width = canvasRect.height * (screenWidth / screenHeight)
-      canvasRect.x = rect.x + (rect.width - canvasRect.width) / 2
-      canvasRect.y = rect.y
-    } else {
-      canvasRect.width = rect.width
-      canvasRect.height = canvasRect.width * (screenHeight / screenWidth)
-      canvasRect.x = rect.x
-      canvasRect.y = rect.y + (rect.height - canvasRect.height) / 2
-    }
-
-    const percentageX = clamp((clientX - canvasRect.x) / canvasRect.width, 0, 1)
-    const percentageY = clamp(
-      (clientY - canvasRect.y) / canvasRect.height,
-      0,
-      1,
-    )
-
-    const pointerX = Math.min(
-      Math.round(percentageX * displaySize.width),
-      displaySize.width - 1,
-    )
-    const pointerY = Math.min(
-      Math.round(percentageY * displaySize.height),
-      displaySize.height - 1,
-    )
-
-    return { pointerX, pointerY }
-  }
   private bindEvent() {
     const { canvas } = this
 
@@ -464,7 +413,7 @@ export default class ScreencastClient {
     const onTouchStart = (e: PointerEvent) => {
       if (this.destroyed) return
       if (e.button !== undefined && e.button !== 0) return
-      const pointer = this.getPointer(e)
+      const pointer = pointerPosition(canvas, this.displaySize, e)
       if (!pointer) {
         return
       }
@@ -477,7 +426,7 @@ export default class ScreencastClient {
       if (!this.isTouching) {
         return
       }
-      const pointer = this.getPointer(e)
+      const pointer = pointerPosition(canvas, this.displaySize, e)
       if (!pointer) {
         return
       }
@@ -490,7 +439,7 @@ export default class ScreencastClient {
         return
       }
       this.isTouching = false
-      const pointer = (e.type === 'pointercancel' ? null : this.getPointer(e)) || lastPointer
+      const pointer = (e.type === 'pointercancel' ? null : pointerPosition(canvas, this.displaySize, e)) || lastPointer
       if (!pointer) {
         return
       }

@@ -1,3 +1,5 @@
+import { cliZodFormats } from './lib/cli-zod-formats.mjs'
+import { createHash } from 'node:crypto'
 import { build, version as esbuildVersion } from 'esbuild'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
@@ -15,16 +17,36 @@ await fs.mkdir(directory, { recursive: true })
 if (audit) await fs.mkdir(audit, { recursive: true })
 
 const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
+// _shims is SDK-internal. Review every consumer and the nested notices
+// before enabling the tools-only replacement for another SDK release.
+const sdkPackage = JSON.parse(await fs.readFile(path.join(root, 'node_modules/@modelcontextprotocol/server/package.json'), 'utf8'))
+const shim = await fs.readFile(fileURLToPath(import.meta.resolve('@modelcontextprotocol/server/_shims')))
+if (sdkPackage.version !== '2.4.0' || createHash('sha256').update(shim).digest('hex') !==
+    '374289ae3f0d17734a08aa9ea60730a0b023d1430eab01cb057b04a7d5a83881') {
+  throw new Error('Review the MCP tools-only shim and bundled notices for this SDK')
+}
+const toolsShim = 'src/mcp/tools-only-shim.mjs'
 const notices = new Map()
 for (const [entry, output] of [['src/cli/index.ts', 'index.cjs'], ['src/mcp/index.ts', 'mcp.cjs']]) {
   const { metafile } = await build({
-    absWorkingDir: root, entryPoints: [entry], bundle: true, platform: 'node',
+    absWorkingDir: root, entryPoints: [entry], plugins: [cliZodFormats], bundle: true, platform: 'node',
+    alias: entry === 'src/mcp/index.ts' ? { '@modelcontextprotocol/server/_shims': path.join(root, toolsShim) } : {},
     target: 'node22', format: 'cjs', outfile: path.join(directory, output),
     banner: { js: '#!/usr/bin/env node' }, metafile: true,
   })
   if (audit) await fs.writeFile(path.join(audit, output + '.json'), JSON.stringify(metafile, null, 2) + '\n')
   await fs.chmod(path.join(directory, output), 0o755)
   const [bundle] = Object.values(metafile.outputs)
+  if (output === 'mcp.cjs') {
+    const localModules = ['src/mcp/base64-format.mjs', 'src/mcp/iso-formats.mjs', toolsShim]
+    for (const input of localModules) {
+      if (!bundle.inputs[input]?.bytesInOutput) throw new Error('Missing standalone MCP input: ' + input)
+    }
+    if (Object.keys(metafile.inputs).some(input => /\/(?:ajv|cfWorker)Provider-/.test(input))) {
+      throw new Error('Review third-party notices for the bundled MCP schema validator')
+    }
+    notices.set('local', localModules.join('\n') + '\n' + await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'))
+  }
   for (const [input, { bytesInOutput }] of Object.entries(bundle.inputs)) {
     if (!bytesInOutput) continue
     const match = input.match(/^((?:.*\/)?node_modules\/((?:@[^/]+\/)?[^/]+))\//)

@@ -236,6 +236,7 @@ exports.screencastMain = function (
     addDriver,
     show: (target = { key: 'synthetic-target', name: 'Synthetic', ohosVersion: '', sdkVersion: '' }) => windowModule.showWin(target),
     listSessions: windowModule.listSessions,
+    changeServer: windowModule.changeServer,
     close: windowModule.closeWin,
     mainShows: () => mainShows,
     current: () => current,

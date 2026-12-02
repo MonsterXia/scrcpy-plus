@@ -6,6 +6,8 @@ const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
+const lgplLicense = 'vendor/ios-sign/LGPL-2.1.txt'
+const isideloadLicense = 'vendor/ios-sign/isideload-0.5.2-LICENSE'
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ios-build-cache-'))
@@ -60,6 +62,8 @@ test('WDA patch upgrades use a new source cache and preserve legacy or edited so
 
 test('provisioning refreshes an existing default unsigned app before packaging it', t => {
   const { root, write } = fixture(t)
+  write(isideloadLicense, fs.readFileSync(isideloadLicense))
+  write(lgplLicense, fs.readFileSync(lgplLicense))
   write('script/build-ios-provisioning.mjs', fs.readFileSync('script/build-ios-provisioning.mjs'))
   const app = 'build/ios-wda/unsigned/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app'
   write(app, 'previous Runner')
@@ -67,7 +71,7 @@ test('provisioning refreshes an existing default unsigned app before packaging i
   // orchestration, filesystem, packaging selection and cache hashing execute.
   write('script/ios-wda.mjs', `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(app)}, 'current Runner')`)
   write('native/ios-device/package_wda.py', "require('node:fs').copyFileSync(process.argv[2], process.argv[3])")
-  for (const file of ['LICENSES/MIT.txt', 'native/ios-sign/Cargo.toml', 'native/ios-sign/Cargo.lock', 'native/ios-sign/src/main.rs', 'native/ios-device/device.py', 'native/ios-device/usb_services.py', 'native/ios-device/workspace.py', 'native/ios-device/web_inspection.py', 'native/ios-device/requirements.lock', 'native/ios-device/validate_ipa.py', 'native/ios-device/notices.py', 'vendor/ios-wda/manifest.json', 'vendor/ios-wda/session-ownership.patch']) write(file, 'fixture')
+  for (const file of ['LICENSES/MIT.txt', 'native/ios-sign/Cargo.toml', 'native/ios-sign/Cargo.lock', 'native/ios-sign/src/main.rs', 'native/ios-device/device.py', 'native/ios-device/usb_services.py', 'native/ios-device/workspace.py', 'native/ios-device/web_inspection.py', 'native/ios-device/ios-device.spec', 'native/ios-device/requirements.lock', 'native/ios-device/validate_ipa.py', 'native/ios-device/notices.py', 'vendor/ios-wda/manifest.json', 'vendor/ios-wda/session-ownership.patch']) write(file, 'fixture')
   write('preload.cjs', `const cp = require('node:child_process'); const real = cp.spawnSync;
     cp.spawnSync = (file, args, options) => file === 'cargo' ? {status: 23} : real(file, args, options);
     require('node:module').syncBuiltinESMExports(); Object.defineProperty(process, 'platform', {value:'darwin'});`)
@@ -78,27 +82,82 @@ test('provisioning refreshes an existing default unsigned app before packaging i
   assert.equal(fs.readFileSync(path.join(root, 'build/ios-provisioning/WDA.ipa'), 'utf8'), 'current Runner')
 })
 
-test('provisioning manifest hashes framework files without reading directory symlinks', t => {
-  if (process.platform === 'win32') return t.skip('macOS framework symlink layout')
+function provisioningBuild(t) {
   const { root, write } = fixture(t)
+  write(isideloadLicense, fs.readFileSync(isideloadLicense))
+  write(lgplLicense, fs.readFileSync(lgplLicense))
   write('script/build-ios-provisioning.mjs', fs.readFileSync('script/build-ios-provisioning.mjs'))
-  for (const file of ['LICENSES/MIT.txt', 'native/ios-sign/Cargo.toml', 'native/ios-sign/Cargo.lock', 'native/ios-sign/src/main.rs', 'native/ios-device/device.py', 'native/ios-device/usb_services.py', 'native/ios-device/workspace.py', 'native/ios-device/web_inspection.py', 'native/ios-device/requirements.lock', 'native/ios-device/package_wda.py', 'native/ios-device/validate_ipa.py', 'native/ios-device/notices.py', 'script/ios-wda.mjs', 'vendor/ios-wda/session-ownership.patch', 'vendor/ios-wda/LICENSE']) write(file, 'fixture')
+  for (const file of ['LICENSES/MIT.txt', 'native/ios-sign/Cargo.toml', 'native/ios-sign/Cargo.lock', 'native/ios-sign/src/main.rs', 'native/ios-device/device.py', 'native/ios-device/usb_services.py', 'native/ios-device/workspace.py', 'native/ios-device/web_inspection.py', 'native/ios-device/ios-device.spec', 'native/ios-device/requirements.lock', 'native/ios-device/package_wda.py', 'native/ios-device/validate_ipa.py', 'native/ios-device/notices.py', 'script/ios-wda.mjs', 'vendor/ios-wda/session-ownership.patch', 'vendor/ios-wda/LICENSE']) write(file, 'fixture')
   write('vendor/ios-wda/manifest.json', JSON.stringify({ commit: 'fixture' }))
   write('input.ipa', 'unsigned Runner')
-  write('native/ios-sign/target/release/scrcpy-plus-ios-sign', 'signer')
-  write('build/ios-provisioning/venv/bin/python', 'python')
+  const windows = process.platform === 'win32'
+  write('native/ios-sign/target/release/scrcpy-plus-ios-sign' + (windows ? '.exe' : ''), 'signer')
+  write('build/ios-provisioning/venv/' + (windows ? 'Scripts/python.exe' : 'bin/python'), 'python')
   const frozen = 'build/ios-provisioning/frozen/ios-device'
-  write(frozen + '/ios-device', 'helper')
+  write(frozen + (windows ? '/ios-device.exe' : '/ios-device'), 'helper')
+  write('metadata.json', JSON.stringify({ packages: [] }))
+  write('preload.cjs', `const cp = require('node:child_process');
+    cp.spawnSync = (file, args) => { if (file === 'cargo') console.log('cargo invoked'); return {status:0, stdout:require('node:fs').readFileSync('metadata.json','utf8')} };
+    require('node:module').syncBuiltinESMExports();`)
+  const build = () => spawnSync(process.execPath, ['--require', './preload.cjs', 'script/build-ios-provisioning.mjs'], { cwd: root, env: { ...process.env, IOS_WDA_IPA: path.join(root, 'input.ipa') }, encoding: 'utf8' })
+  return { root, write, frozen, build, output: path.join(root, 'resources/ios-provisioning') }
+}
+
+test('provisioning ships the complete pinned isideload workspace notice', t => {
+  const { root, write, build, output } = provisioningBuild(t)
+  const rev = '326e56229d0727cb6e7b34c8cf03e37e2cd3e17d'
+  const repository = 'https://github.com/nab138/isideload'
+  write('checkout/isideload/Cargo.toml', '')
+  const pkg = { name: 'isideload', version: '0.5.2', license: 'MIT', repository,
+    source: `git+${repository}?rev=${rev}#${rev}`, manifest_path: path.join(root, 'checkout/isideload/Cargo.toml') }
+  write('metadata.json', JSON.stringify({ packages: [pkg] }))
+  const result = build()
+  assert.equal(result.status, 0, result.stderr)
+  const license = fs.readFileSync(isideloadLicense, 'utf8')
+  assert.equal(hash(license), 'c6e929e3490b6475e382b4f74aaddd068deb3bf27cca2109821591e692dfcb3b')
+  const notices = fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
+  assert.ok(notices.includes(`isideload 0.5.2 — MIT\n${repository}\n${license}`))
+  const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json')))
+  assert.equal(manifest.files.find(f => f.file === 'THIRD_PARTY_NOTICES.txt').sha256, hash(notices))
+
+  write(isideloadLicense, license + 'fixture edit\n')
+  const refreshed = build()
+  assert.equal(refreshed.status, 0, refreshed.stderr)
+  assert.ok(fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8').includes('fixture edit\n'))
+
+  write('native/ios-sign/Cargo.lock', 'fixture source change')
+  write('metadata.json', JSON.stringify({ packages: [{ ...pkg, source: 'registry+https://github.com/rust-lang/crates.io-index' }] }))
+  const changed = build()
+  assert.notEqual(changed.status, 0)
+  assert.match(changed.stderr, /Review the bundled isideload license/)
+})
+
+test('provisioning includes the LGPL text for the locked signing library', t => {
+  const { write, build, output } = provisioningBuild(t)
+  write('crate/Cargo.toml', '')
+  const pkg = { name: 'apple-codesign-quick', version: '0.1.0', license: 'LGPL-2.1-or-later',
+    repository: 'https://github.com/Dadoum/apple-crates', source: 'registry+https://github.com/rust-lang/crates.io-index',
+    manifest_path: path.resolve(output, '../../crate/Cargo.toml') }
+  write('metadata.json', JSON.stringify({ packages: [pkg] }))
+  const result = build()
+  assert.equal(result.status, 0, result.stderr)
+  const license = fs.readFileSync(lgplLicense, 'utf8')
+  assert.equal(hash(license), '20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95')
+  const notices = fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
+  assert.ok(notices.includes(`apple-codesign-quick 0.1.0 — LGPL-2.1-or-later\n${pkg.repository}\n${license}`))
+  write(lgplLicense, license + 'fixture edit\n')
+  write('metadata.json', JSON.stringify({ packages: [{ ...pkg, license: 'changed' }] }))
+  assert.match(build().stderr, /Review the apple-codesign-quick notice/)
+})
+
+test('provisioning manifest hashes framework files without reading directory symlinks', t => {
+  if (process.platform === 'win32') return t.skip('macOS framework symlink layout')
+  const { root, write, frozen, build, output } = provisioningBuild(t)
   write(frozen + '/_internal/Python.framework/Versions/3.13/Python', 'runtime')
   fs.symlinkSync('3.13', path.join(root, frozen, '_internal/Python.framework/Versions/Current'))
   fs.symlinkSync('Versions/Current/Python', path.join(root, frozen, '_internal/Python.framework/Python'))
-  write('preload.cjs', `const cp = require('node:child_process');
-    cp.spawnSync = (file, args) => { if (file === 'cargo') console.log('cargo invoked'); return {status:0, stdout:JSON.stringify({packages:[]})} };
-    require('node:module').syncBuiltinESMExports(); Object.defineProperty(process, 'platform', {value:'darwin'});`)
-  const build = () => spawnSync(process.execPath, ['--require', './preload.cjs', 'script/build-ios-provisioning.mjs'], { cwd: root, env: { ...process.env, IOS_WDA_IPA: path.join(root, 'input.ipa') }, encoding: 'utf8' })
   const first = build()
   assert.equal(first.status, 0, first.stderr)
-  const output = path.join(root, 'resources/ios-provisioning')
   const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json')))
   assert.ok(manifest.files.some(e => e.file.endsWith('Versions/3.13/Python') && e.sha256 === hash('runtime')))
   assert.equal(fs.readlinkSync(path.join(output, 'device/_internal/Python.framework/Versions/Current')), '3.13')

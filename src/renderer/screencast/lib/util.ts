@@ -2,7 +2,8 @@
 
 export function loadImage(
   url: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  decodeErrorMessage?: string
 ): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image()
@@ -32,7 +33,7 @@ export function loadImage(
       detach()
       resolve(image)
     }
-    image.onerror = fail
+    image.onerror = event => fail(decodeErrorMessage === undefined ? event : new Error(decodeErrorMessage))
     signal?.addEventListener('abort', cancel)
     try {
       image.src = url

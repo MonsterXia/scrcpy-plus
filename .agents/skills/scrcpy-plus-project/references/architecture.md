@@ -21,7 +21,7 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 | `src/renderer/lib/` | 跨业务窗口辅助方法，如 HAP 安装、store 序列化 |
 | `src/common/` | 应用类型、国际化和主题 |
 | `src/share/` | 共享窗口、IPC、公共页面及组件。历史 electron-share 快照及已迁移模块按 MIT Runbook 逐项记录 |
-| `src/renderer/icon/` | 由固定 `icon-share` 快照内置：图标生成源 |
+| `src/renderer/icon/` | 自有 SVG 图标与组件许可，按文件名生成 CSS 掩模 |
 | `vendor/packages/` | 本地维护的 HDC/Licia/Luna 源码；npm file 依赖，编译入口 `script/build-vendor.mjs` |
 | `script/` | 本地依赖生成、上游测试适配、资源下载、发行构建与验收 |
 | `build/` | 已跟踪的应用图标资源；不是可随意删除的构建产物 |
@@ -35,7 +35,7 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 
 - `script/build-vendor.mjs`：统一编译入口、源码监听与成功完成标记。
 - `script/lib/vendor-build.mjs`：HDC/Luna TypeScript 转译、声明、Luna 样式及图标选择器前缀；调用 Licia 生成器。
-- `script/lib/licia-build.mjs`：从原始模块提取依赖和类型，生成 CommonJS、声明及环境入口。
+- `script/lib/licia-build.mjs`：汇总 Licia 深路径、声明和环境索引；独立平台模块用 `licia-typescript.mjs` 编译，遗留 JS 从内嵌元数据提取依赖和类型。调用盘点见[组件记录](../../../../docs/maintenance/licia-platform-migration.md)。
 - `script/lib/vendor-vite.mjs`：本地 CommonJS 支持、Licia 浏览器预打包及依赖重编译后的 Vite 重启。
 - `script/lib/vendor-notices.mjs`：汇总来源和许可证；`script/build.mjs` 将其与应用 LICENSE 放入发行目录。
 - `script/test-licia.mjs`：原始 Node 用例选择、临时夹具及隔离 fallback 测试。
@@ -46,14 +46,16 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 
 1. `share/main` 先注册 ready 处理并初始化共享语言、主题、IPC 和更新监听；`src/main/index.ts` 的 ready 处理随后覆盖本项目更新源，再初始化共享 terminal、HDC，显示主窗口并初始化菜单。
 2. `src/main/window/main.ts` 创建名为 `main` 的窗口，注册主/设置 store IPC 和投屏窗口入口。
-3. `src/preload/index.ts` 暴露全局 `main`、`preload`、`node`，并声明其 TypeScript 类型。其中 `main` 合并共享模块与本项目接口。
-4. `index.html` 加载 `src/renderer/main.tsx`。该入口按 URL 的 `page` 参数懒加载页面：默认主窗口，`screencast` 是投屏，`terminal`、`process`、`about`、`video` 来自共享模块。视频页在首次异步语言初始化前订阅 `setVideoUrl`，由同一个具名窗口播放最近一次 `main.showVideo(url)` 选中的媒体，详见[文件与视频预览](../../../../docs/maintenance/shared-preview-migration.md)。这里没有 React Router。
+3. `src/preload/index.ts` 暴露全局 `main`、`preload`、`node`，并声明其 TypeScript 类型。其中 `src/preload/main.ts` 汇总共享方法、固定桌面通道及平台别名；`src/preload/deviceTools.ts` 按设备键或会话句柄分派 Android 与鸿蒙工具调用。
+4. `index.html` 加载 `src/renderer/main.tsx`。入口从 `page` 选择页面及其标题。未指定和未知值打开主窗口；`update`、`screencast`、`native-mirror` 使用桌面页面，`terminal`、`process`、`about`、`video` 来自共享模块。入口等待语言初始化后懒加载所选页面，控件的 CSS 导入顺序集中在 `src/renderer/window-controls.css`。视频页在首次异步语言初始化前订阅 `setVideoUrl`，由同一个具名窗口播放最近一次 `main.showVideo(url)` 选中的媒体，详见[文件与视频预览](../../../../docs/maintenance/shared-preview-migration.md)。这里没有 React Router。
 
 共享窗口工厂位于 `src/share/main/lib/window.ts`。主窗口和工具窗使用自身 webContents，可合并镜像使用所属 WebContentsView。通过 `pageContents`、`sendTo` 或 `sendAll` 将事件送达实际文档，按 `mirrorOwner` 找回其独立宿主。旧窗口设置按名称保存在 `data/window.json`。
 
-主窗口关闭时，若投屏窗口可见则隐藏主窗口，否则退出应用。投屏窗口在 `close` 中销毁自身，在 `closed` 中释放单例引用并重新显示主窗口；close/closed 都会先失效捕获 owner、解除本地监听，覆盖 WebContents destroyed 晚于 closed 的真实事件顺序。设备停止仍需异步确认，见 [捕获会话所有权](../../../../docs/maintenance/M2-3-capture-ownership.md)。
+主窗口持有自身 BrowserWindow，设置广播与镜像布局 IPC 按进程注册。关闭时若存在鸿蒙投屏窗口或原生镜像会话，则隐藏主窗口；无会话时请求退出，应用已开始退出时放行关闭。投屏窗口在 `close` 中销毁自身，在 `closed` 中释放单例引用并重新显示主窗口；close/closed 都会先失效捕获 owner、解除本地监听，覆盖 WebContents destroyed 晚于 closed 的真实事件顺序。设备停止仍需异步确认，见 [捕获会话所有权](../../../../docs/maintenance/M2-3-capture-ownership.md)。
 
 ## IPC 边界
+
+原生右键菜单由 `src/share/main/lib/contextMenu.ts` 接收 `showContextMenu`。普通窗口就地弹出菜单，镜像视图使用当前宿主和视图偏移。选中项的 `clickContextMenu` 只发给原发起页面。调用点、分发范围和 Windows 验收见[桌面菜单 IPC 记录](../../../../docs/maintenance/desktop-context-menu-migration.md)。
 
 本地 Electron 进程管理器只从所属工具窗口主文档接受终止和检查操作。确认时可传进程创建时间，主进程按当前 Electron 指标再次核对；外部采样只供显示与汇总。详见[本机进程管理器](../../../../docs/maintenance/shared-process-migration.md)。
 
@@ -62,7 +64,7 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 ```text
 React 组件 / MobX store
   → 全局 main.someMethod(...)
-  → src/preload/main.ts 的 invoke('channel')
+  → src/preload/main.ts（设备工具走 src/preload/deviceTools.ts）
   → 主进程 handleEvent('channel', handler)
   → hdckit Client / Target / UiDriver
   → 鸿蒙设备
@@ -74,7 +76,7 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 
 捕获的 create/start/stop 和 retryCaptureVideo/finishCaptureVideo 通道由 `hdc/captureSessions.ts` 直接注册 `ipcMain.handle`，保留并验证 Electron sender/senderFrame；不能套用会丢弃 event 的共享 handleEvent。投屏窗口须在 loadPage 前注册到会话管理器。视频升档使用原 lease、generation 和独立 promotion ID，JPEG 持续显示至 renderer 确认实际绘制；启动等待不占设备输入队列，driver 负责关闭前等待尝试和清理完成。详见 [JPEG 恢复视频](../../../../docs/maintenance/screencast-video-upgrade.md)。
 
-注意 API 名不一定等于 channel 名：renderer 的 `main.dumpLayout()` 使用 `dumpWindowHierarchy` channel。排错时核对桥接字符串，而不只搜方法名。
+注意 API 名不一定等于 channel 名：renderer 的 `main.dumpLayout()` 按设备键分派到 `dumpWindowHierarchy` 或 `android:dumpWindowHierarchy` channel。排错时核对桥接字符串，而不只搜方法名。
 
 推送使用共享 `window.sendTo()` / `sendAll()`，renderer 通过 `main.on()` 订阅。常用事件：
 
@@ -103,10 +105,10 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 | 布局树、属性与截图 | `layout/`，XML 工具在 `src/renderer/main/lib/util.ts` | `hdc/uitest.ts` 的 `captureLayout` 与 XML 转换 |
 | 端口转发 | `overview/PortMappingModal.tsx` | `hdc/port.ts`，通用 `forwardTcp` 在 `hdc/base.ts` |
 | WebView 调试 | `webview/Webview.tsx` | `hdc/webview.ts` 查 unix socket、建立转发并取 `/json` |
-| HiLog | `hilog/Hilog.tsx` | `hdc/hilog.ts`，pid 名称缓存依赖 `hdc/base.ts` |
+| HiLog | `hilog/Hilog.tsx` | `hdc/hilog.ts` 导出交互会话注册入口（`hdc/hilogSessions.ts`）及自动化限时采集函数，PID 名称缓存由 `hdc/base.ts` 提供 |
 | 设置 | `settings/SettingsContent.tsx`、`src/renderer/main/store/settings.ts` | `src/main/lib/store.ts` 和 `src/main/window/main.ts` |
 
-`hdc/hilog.ts` 在暂停或关闭时使当前流的在途 PID 名称补全失效；恢复只接受恢复后的记录。关闭解除 reader 的 entry 监听并结束 reader，迟到的暂停/恢复/关闭 IPC 为无操作。PID 查询失败时保留活动记录，以 `pid-<数字>` 回退并记警告；已失效回调不更新缓存或发送记录。此边界不取消共享 PID 查询，也不撤回已发送 IPC；renderer 的“清除”仅清空本地记录。
+`hdc/hilogSessions.ts` 在暂停或关闭时使当前流的在途 PID 名称补全失效；恢复只接受恢复后的记录。主动关闭会解除订阅并结束 reader。hdckit 读到远端结束或读取错误时也会通知会话解除订阅，丢弃在途补全并经 hilogEnded 通知窗口退出实时状态并显示中断。迟到的暂停/恢复/关闭 IPC 为无操作。PID 查询失败时保留活动记录，以 `pid-<数字>` 回退并记警告；已失效回调不更新缓存或发送记录。此边界不取消共享 PID 查询，也不撤回已发送 IPC；renderer 的“清除”仅清空本地记录。
 
 设备参数统一使用 `connectKey`（来自 `ITarget.key`）。`hdc/base.ts` 提供 shell、端口与按设备分组的运行时缓存；不要误认为它是持久化 store。
 
@@ -185,7 +187,7 @@ Canvas pointer 事件
 - `isDrawing` 让绘制和尺寸查询串行进行，期间新帧会跳过；它不是帧队列。改动时注意异步旧帧覆盖新状态。
 - 客户端用局部队列合并缩放，主进程提供跨 renderer 的设备顺序；帧须同时匹配 sessionId 与启动 generation。本次启动未出图或创建/start 拒绝后五秒重试，`ready` 只代表首次成功绘制。`destroy(): void` 清除重试、退订帧/指针监听、取消图片加载，并立即发送 session stop 以便主进程本地失效；创建回复迟到时也释放 token。不能撤销已发送的设备请求，永不返回时仍不能确认远端停止。
 - `loadImage(url, signal?)` 清理图片处理器并支持取消；客户端在 finally 中释放 Blob URL。无设备生命周期回归见 `test/screencast-lifecycle.test.cjs`，真实捕获和原应用问题的验收边界见 `docs/maintenance/M2-3-recovery.md`。
-- `src/renderer/screencast/components/Screencast.tsx` 等首帧 ready 后挂载 Canvas，并处理拖入 HAP；`lib/fitWindow.ts` 观察实际帧比例和容器尺寸，首帧/比例变化时通过 preload 的 `fitScreencast` 报告尺寸及实测窗口界面占用。主进程 `window/screencast.ts` 只接受当前投屏主文档，按当前窗口面积、画面比例和显示器可用 DIP 空间调整窗口；最大化/全屏保持不动。相同比例的帧、分辨率档位和普通手动缩放不反复调整窗口。Canvas 的 CSS 尺寸始终按比例计算，低分辨率画面也可填满适配后的窗口，触摸仍使用真实画面矩形。卸载时取消尺寸观察与待执行回调。同目录的 `Toolbar.tsx` 提供缩放、按键、PNG 导出、置顶和全屏；文本输入由画面键盘与粘贴处理。
+- `src/renderer/screencast/components/Screencast.tsx` 等首帧 ready 后挂载 Canvas，并处理拖入 HAP；`lib/fitWindow.ts` 观察实际帧比例和容器尺寸，首帧/比例变化时通过 preload 的 `fitScreencast` 报告尺寸及实测窗口界面占用。主进程 `window/screencast.ts` 只接受当前投屏主文档，按当前窗口面积、画面比例和显示器可用 DIP 空间调整窗口；最大化/全屏保持不动。相同比例的帧、分辨率档位和普通手动缩放不反复调整窗口。Canvas 的 CSS 尺寸始终按比例计算，低分辨率画面也可填满适配后的窗口，触摸坐标由 `src/renderer/screencast/lib/pointerPosition.ts` 按实际画面矩形和设备显示尺寸换算，按下、移动和释放由 `ScreencastClient` 发送。卸载时取消尺寸观察与待执行回调。同目录的 `Toolbar.tsx` 提供缩放、按键、PNG 导出、置顶和全屏；文本输入由画面键盘与粘贴处理。
 - `mirrors.capture` 从 `getMergedMirrorWindow` 取得当前合并窗口，通过系统窗口源 ID 选取含各 WebContentsView 与原生标题栏的整窗 PNG，经二进制 artifact 返回 CLI/MCP。
 - Android、鸿蒙和 USB iPhone 投屏共用双滑杆按钮和工具面板。Android 的返回、主界面、音量加减复用 nativeMirrorInput，仅在已连接时启用。按钮通过 React portal 挂到 body，常驻标题栏。独立窗口在 macOS 靠右、Windows 靠左，距边缘 8 个逻辑像素；合并窗口的按钮靠各自分栏右侧。面板在按钮下方同侧展开，浮层空白处允许画面输入。Tab 可进入面板，Escape 收起并将焦点还给入口。鼠标离开工具区 2 秒后自动收起面板，键盘操作或编辑选择框期间暂停计时。
 - 工具面板使用 160ms opacity 过渡；面板收起时立即设 inert/aria-hidden 并禁用指针，淡出结束后 CSS visibility 隐藏，不用 display:none 截断动画。快速反向切换由 CSS 接续当前透明度，减少动态效果偏好下取消过渡。
@@ -207,7 +209,7 @@ Canvas pointer 事件
 - 本地 Luna DataGrid 的可选 `rowHeight` 同步 CSS 与虚拟滚动位置；默认 20px 保持兼容，应用列表显式用 32px，调试列表和独立进程工具用 28px。不能只改行 CSS 高度。
 - 独立进程工具的 store 由窗口组件显式启动/停止轮询，图表忽略卸载后的采样；应用日志卸载时取消 addLog 订阅和 resize 监听，忽略迟到的初始日志。
 - 共享主题源是 `src/common/theme.json`，`npm run gen:theme` 生成 `src/renderer/theme.scss` 与 `src/common/theme.ts`。
-- 图标配置是 `src/renderer/icon.json`，图标源在本仓 `src/renderer/icon`，`npm run gen:icon` 生成 `src/renderer/icon.css`。
+- 图标名来自 `src/renderer/icon/*.svg`；`npm run gen:icon` 用本仓 Node 脚本生成 `src/renderer/icon.css`。界面图标随文字颜色显示，Windows 正文与控件使用系统字体栈。
 - Prettier 配置为无分号、单引号、80 列；避免为局部任务运行全仓库重写格式。
 
 ## 投屏后台准备与退出
@@ -264,7 +266,7 @@ Android 和 USB iOS 共用的 `native-mirror` 窗口显式启用 Electron 的 `w
 
 USB iOS 以 `ios:<UDID>` 标识。`ios-usbmux.connectIos` 每次用 UDID 查找当前 USB DeviceID，返回暂停且保留尾随数据的 socket。`ios-wda.WdaClient` 用独立 USB socket 发送有界 HTTP 请求，不重试写入；`ios.IosMirror` 管理专用 WDA session、PNG 预览与逻辑点输入；`ios-video.IosVideo` 管理自有 capture ID 和 scrcpy H.264 数据流，不停止全局广播。
 
-USB iOS 设备助手的 `inspect` 和工作区的应用、媒体、共享文稿读取使用 `native/ios-device/usb_services.py` 的已配对 USB 会话；WDA 状态探测复用该模块的端口连接。`native/ios-device/device.py` 默认通过 lockdown 挂载开发者镜像。若设备要求 RSD（如 iOS 27），助手复用启动 Runner 的 USB 用户态隧道完成挂载，再进入启动阶段。
+USB iOS 设备助手的 `inspect` 和工作区的应用、媒体、共享文稿读取使用 `native/ios-device/usb_services.py` 的已配对 USB 会话。WDA 状态探测复用该模块的端口连接。需要启动 Runner 时，该模块可通过 `LookupImage` 确认 iOS 17–26 的已挂载个性化 DDI。其余情况由 `native/ios-device/device.py` 调用原挂载后端。若设备要求 RSD（如 iOS 27），助手复用启动 Runner 的 USB 用户态隧道完成挂载，再进入启动阶段。
 
 `NativeMirrors` 新建 USB iOS 会话默认请求视频；首张 PNG 建立几何后通过共享输入队列开启 ReplayKit。同一窗口重连保留用户模式选择，默认视频失败仅在后端确认清理完成且恢复 PNG 后保留截图回退。
 
@@ -287,5 +289,7 @@ USB iPhone 概览由 `devices/ios-usbmux.getIosOverview` 处理，仅通过 lock
 USB iPhone 侧栏通过 `components/ios/` 按设备及当前面板挂载。应用、进程、文件、日志和网页读取从 `ios:workspace` 经 `devices/ios-workspace.ts` 校验发起窗口、设备及参数，再启动随包的 `ios-device --workspace --cancel-on-eof`。日志事件按请求 ID 分批，离开页面、设备断开或渲染进程退出会取消读取。截图与布局通过 `ios:wdaSnapshot` 复用活动投屏的 WDA 会话，或临时取得并释放专用会话。同一 WDA 会话中的操作按发送次序执行，XCTest 布局采集期间的轮询从轮到该请求时开始计时。IPA 上传按配置与设备保存暂存文件标记，重新发现同一设备后可重试删除，原生文件锁隔离正在进行的上传。网页检查在 `native/ios-device/web_inspection.py` 中按目标读取 DOM。
 
 USB iOS 曾经连接成功后，即使 USB 发现始终在线，后端 disconnected/error 也标记 reconnectPending；设备轮询串行重建并保留 videoRequested。首次 WDA 准备失败不自动重复创建会话。已绑定的专用 WDA 在旧会话清理失败或连接准备返回状态未知时，由 nativeMirror 调用 ios-provisioning 的 recoverRunner。设备 helper 通过 USB 再次探测状态，仅在持续无响应时按设备绑定精确重启 Runner；普通巡检不触发替换。恢复仍需确认旧资源清理，再在同一窗口重建投屏。USB 投屏重建后，若请求了视频且后端已清理失败的 capture 并恢复截图，设备轮询可间隔至少五秒串行重试 ReplayKit，最多三次。nativeMirrorVideo IPC 的 decode-error 原因保留用户的视频选择；手动关闭视频则取消重试。
+
+iPhone 设置将设备端投屏会话占用显示为 occupied。已绑定的专用 Runner 可通过 iosSetup 的 release 操作请求结束占用并投屏。主进程保存检查到的 Runner 和会话标识，确认框传回一次性令牌。释放前复核设备绑定、进程和会话，释放后重新检查并沿用准备和投屏流程。若已建立的投屏会话清理失败但状态查询仍可用，窗口核对原会话后显示服务无响应。用户确认修复时，设备助手在启动前复核绑定、Runner UUID 和会话 ID，仅重启匹配的服务并等待新进程就绪。后台巡检只报告占用。
 
 WDA 使用固定源码加 `vendor/ios-wda/session-ownership.patch`：串行 session 创建入口原子拒绝已有会话，status 返回协议版本及进程 UUID，创建请求绑定该 UUID。`ios-ownership.WdaAllocation` 在分配请求发送前记录未知结果；响应丢失时 close 保留归属，只有 ready 的新 Runner UUID 可证明原资源已消失，不通过猜测 ID 删除资源。旧 Runner 被明确拒绝。`IosMirror.report` 在 disconnected/error 统一取消本代 GUI 输入，包括视频关闭和截图回退失败；每个 GUI 操作入队时捕获取消信号。

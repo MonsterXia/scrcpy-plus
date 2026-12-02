@@ -1,60 +1,38 @@
+// SPDX-License-Identifier: MIT
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
+import { DialogFooter } from 'share/renderer/dialog/Dialog'
 import Style from './BundleInfoModal.module.scss'
 
-export type BundleAction =
-  'open' | 'stop' | 'cleanCache' | 'cleanData' | 'uninstall'
+export type BundleAction = 'open' | 'stop' | 'cleanCache' | 'cleanData' | 'uninstall'
 
-export default observer(function ApplicationActions({
-  busy,
-  canOpen,
-  canCleanCache,
-  onAction,
-}: {
+export function actionLabels() {
+  return {
+    open: t('open'), stop: t('stop'), cleanCache: t('cleanCache'),
+    cleanData: t('cleanData'), uninstall: t('uninstall'),
+  }
+}
+
+interface Actions {
   busy: boolean
   canOpen: boolean
   canCleanCache: boolean
   onAction: (action: BundleAction) => void
-}) {
-  return (
-    <div className={Style.actions} aria-busy={busy}>
-      <button
-        type="button"
-        className={Style.primary}
-        disabled={busy || !canOpen}
-        onClick={() => onAction('open')}
-      >
-        <span className="icon-play" aria-hidden="true" />
-        {t('open')}
-      </button>
-      <button type="button" disabled={busy} onClick={() => onAction('stop')}>
-        {t('stop')}
-      </button>
-      <div className={Style.maintenance}>{t('applicationMaintenance')}</div>
-      {canCleanCache && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => onAction('cleanCache')}
-        >
-          {t('cleanCache')}
-        </button>
-      )}
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => onAction('cleanData')}
-      >
-        {t('cleanData')}
-      </button>
-      <button
-        type="button"
-        className={Style.danger}
-        disabled={busy}
-        onClick={() => onAction('uninstall')}
-      >
-        {t('uninstall')}
-      </button>
-    </div>
-  )
+}
+export default observer(function ApplicationActions(props: Actions) {
+  const labels = actionLabels()
+  function action(key: BundleAction, tone?: 'danger' | 'primary') {
+    return <button type="button" disabled={props.busy || (key === 'open' && !props.canOpen)}
+      data-tone={tone} onClick={() => props.onAction(key)}>{labels[key]}</button>
+  }
+  const maintenance = <details className={Style.maintenance}>
+    <summary>{t('applicationMaintenance')}</summary>
+    {props.canCleanCache && action('cleanCache')}
+    {action('cleanData')}
+    {action('uninstall', 'danger')}
+  </details>
+  return <DialogFooter secondary={maintenance}>
+    {action('open', 'primary')}
+    {action('stop', 'danger')}
+  </DialogFooter>
 })

@@ -1,343 +1,251 @@
-import Component, { IComponentOptions } from '../share/Component'
-import $ from 'licia/$'
-import throttle from 'licia/throttle'
-import isHidden from 'licia/isHidden'
-import now from 'licia/now'
-import isEmpty from 'licia/isEmpty'
-import each from 'licia/each'
-import clone from 'licia/clone'
-import some from 'licia/some'
+// SPDX-License-Identifier: MIT
+import Component from '../share/Component.js'
 
-/** IOptions */
-export interface IOptions extends IComponentOptions {
-  /** Auto scroll if at bottom. */
+export interface IOptions {
   autoScroll?: boolean
+  theme?: string
 }
 
-/**
- * Vertical list with virtual scrolling.
- *
- * @example
- * const virtualList = new VirtualList(container, {
- *   autoScroll: true,
- * })
- * virtualList.append(document.createElement('div'))
- */
+// Row offsets are cumulative CSS pixels. Unknown rows use an estimate until
+// measured in the same width and CSS context as the visible rows.
 export default class VirtualList extends Component<IOptions> {
-  private items: Item[] = []
-  private $el: $.$
-  private el: HTMLElement
-  private $fakeEl: $.$
-  private fakeEl: HTMLElement
-  private $space: $.$
-  private space: HTMLElement
-  private spaceHeight = 0
-  private spaceWidth = 0
-  private topSpaceHeight = 0
-  // @ts-ignore
-  private bottomSpaceHeight = 0
-  private lastScrollTop = 0
-  private lastTimestamp = 0
-  private speedToleranceFactor = 100
-  private maxSpeedTolerance = 2000
-  private minSpeedTolerance = 100
-  private isAtBottom = true
-  private updateTimer: NodeJS.Timeout | null = null
-  private updateItems: Item[] = []
-  private displayItems: Item[] = []
-  private hasScrollbar = false
-  private scrollTimer: NodeJS.Timeout | null = null
+  private items: HTMLElement[] = []
+  private heights = new WeakMap<HTMLElement, number>()
+  private widths = new WeakMap<HTMLElement, number>()
+  private widest = 0
+  private offsets = [0]
+  private measuredThrough = 0
+  private frame = 0
+  private explicitEnd = false
+  private following = true
+  private heldAt?: number
+  private width = -1
+  private extent: HTMLDivElement
+  private visible: HTMLDivElement
+  private measure: HTMLDivElement
+  private resize: ResizeObserver
+
   constructor(container: HTMLElement, options: IOptions = {}) {
-    super(container, { compName: 'virtual-list' }, options)
-
-    this.initOptions(options, {
+    super(container, 'luna-virtual-list', {
+      theme: 'light',
       autoScroll: false,
+      ...options,
     })
-
-    this.initTpl()
-
-    this.$el = this.find('.items')
-    this.el = this.$el.get(0) as HTMLElement
-    this.$fakeEl = this.find('.fake-items')
-    this.fakeEl = this.$fakeEl.get(0) as HTMLElement
-    this.$space = this.find('.items-space')
-    this.space = this.$space.get(0) as HTMLElement
-
-    this.bindEvent()
+    const doc = container.ownerDocument
+    this.extent = doc.createElement('div')
+    this.visible = doc.createElement('div')
+    this.measure = doc.createElement('div')
+    this.extent.className = this.c('items-space')
+    this.visible.className = this.c('items')
+    this.measure.className = this.c('fake-items')
+    this.measure.setAttribute('aria-hidden', 'true')
+    this.extent.append(this.visible, this.measure)
+    container.append(this.extent)
+    container.addEventListener('scroll', this.scroll, { passive: true })
+    container.addEventListener('pointerdown', this.hold)
+    container.addEventListener('click', this.hold)
+    this.resize = new ResizeObserver(() => {
+      if (this.width !== container.clientWidth) this.update()
+      else this.schedule()
+    })
+    this.resize.observe(container)
+    this.on('changeOption', () => this.schedule())
   }
-  /** Clear all items. */
+
   clear() {
-    this.reset()
-    this.render()
+    this.setItems([])
   }
-  /** Append item. */
+
   append(el: HTMLElement) {
-    const item: Item = (el as any).virtualListItem || new Item(el)
-    this.items.push(item)
-    this.update(el)
+    this.items.push(el)
+    this.schedule()
   }
-  /** Set items. */
-  setItems(els: HTMLElement[]) {
-    this.reset()
-    each(els, (el) => this.append(el))
+
+  setItems(elements: HTMLElement[]) {
+    this.items = elements.slice()
+    this.widest = 0
+    this.widths = new WeakMap()
+    this.offsets = [0]
+    this.measuredThrough = 0
+    if (!elements.length) {
+      this.visible.replaceChildren()
+      this.extent.style.height = '0px'
+      this.following = true
+      this.heldAt = undefined
+    }
+    this.schedule()
   }
-  /** Remove item. */
+
   remove(el: HTMLElement) {
-    const item = (el as any).virtualListItem
-    if (!item) {
-      return
-    }
-    const idx = this.items.indexOf(item)
-    if (idx === -1) {
-      return
-    }
-    this.items.splice(idx, 1)
-    item.destroy()
-    this.render()
+    const index = this.items.indexOf(el)
+    if (index < 0) return
+    this.items.splice(index, 1)
+    const width = this.widths.get(el)
+    this.widths.delete(el)
+    this.heights.delete(el)
+    if (width === this.widest) this.recalculateWidth()
+    this.invalidate(index)
+    this.schedule()
   }
-  /** Scroll to end. */
-  scrollToEnd() {
-    const { container } = this
-    const { scrollTop, scrollHeight, clientHeight } = container
-    if (scrollTop <= scrollHeight - clientHeight) {
-      container.scrollTop = 10000000
-      this.render()
-    }
-  }
-  /** Update heights. */
+
   update(el?: HTMLElement) {
     if (el) {
-      this.updateItems.push((el as any).virtualListItem)
+      const i = this.items.indexOf(el)
+      if (i < 0) return
+      this.heights.delete(el)
+      const width = this.widths.get(el)
+      this.widths.delete(el)
+      if (width === this.widest) this.recalculateWidth()
+      this.invalidate(i)
     } else {
-      this.updateItems = clone(this.items)
+      this.width = this.container.clientWidth
+      this.heights = new WeakMap()
+      this.widths = new WeakMap()
+      this.widest = 0
+      this.measuredThrough = 0
+      this.offsets = [0]
     }
-    if (!this.updateTimer) {
-      this._update()
-    }
+    this.schedule()
   }
-  private reset() {
-    this.items = []
-    this.updateItems = []
-    this.displayItems = []
-    this.isAtBottom = true
-    this.hasScrollbar = false
-    this.lastScrollTop = 0
-    this.lastTimestamp = 0
+
+  scrollToEnd() {
+    this.heldAt = undefined
+    this.explicitEnd = true
+    this.following = true
+    this.layoutOffsets()
+    this.container.scrollTop = this.container.scrollHeight
+    this.schedule()
   }
-  private _update = () => {
-    const items = this.updateItems.splice(0, 1000)
-    if (isEmpty(items)) {
-      return
-    }
 
-    const len = items.length
-    const { fakeEl } = this
-    const fakeFrag = document.createDocumentFragment()
-    for (let i = 0; i < len; i++) {
-      const item = items[i]
-      if (item.el.parentNode === this.el) {
-        item.update()
-      } else {
-        fakeFrag.appendChild(item.el)
-      }
-    }
-    fakeEl.appendChild(fakeFrag)
-    for (let i = 0; i < len; i++) {
-      items[i].update()
-    }
-    fakeEl.textContent = ''
-
-    this.render()
-
-    if (!isEmpty(this.updateItems)) {
-      this.updateTimer = setTimeout(() => this._update(), 16)
-    } else {
-      this.updateTimer = null
-    }
+  private invalidate(index: number) {
+    this.measuredThrough = Math.min(index, this.measuredThrough)
+    this.offsets.length = Math.min(index + 1, this.offsets.length)
   }
-  private initTpl() {
-    this.$container.html(
-      this.c(
-        '<div class="items-space"><div class="fake-items"></div><div class="items"></div></div>'
+
+  private hold = () => {
+    this.heldAt = this.container.scrollTop
+    this.following = false
+    this.explicitEnd = false
+  }
+
+  private scroll = () => {
+    const { scrollHeight, scrollTop, clientHeight } = this.container
+    if (this.heldAt === scrollTop) return
+    this.heldAt = undefined
+    this.following = scrollHeight - scrollTop - clientHeight <= 2
+    if (!this.following) this.explicitEnd = false
+    this.schedule()
+  }
+
+  private schedule() {
+    if (!this.frame && !this.disposed)
+      this.frame = requestAnimationFrame(this.render)
+  }
+
+  private layoutOffsets() {
+    for (let i = this.offsets.length - 1; i < this.items.length; i++) {
+      this.offsets.push(
+        this.offsets[i] + (this.heights.get(this.items[i]) ?? 20),
       )
+    }
+    this.extent.style.height = this.offsets[this.items.length] + 'px'
+    this.extent.style.setProperty('--row-width', this.widest + 'px')
+  }
+
+  private recalculateWidth() {
+    this.widest = this.items.reduce(
+      (max, row) => Math.max(max, this.widths.get(row) || 0),
+      0,
     )
+    this.extent.style.setProperty('--row-width', this.widest + 'px')
   }
-  private updateTopSpace(height: number) {
-    this.topSpaceHeight = height
-    this.el.style.top = height + 'px'
+
+  private rowAt(pixel: number) {
+    let low = 0,
+      high = this.items.length
+    while (low < high) {
+      const mid = (low + high) >>> 1
+      if (this.offsets[mid + 1] <= pixel) low = mid + 1
+      else high = mid
+    }
+    return low
   }
-  private updateBottomSpace(height: number) {
-    this.bottomSpaceHeight = height
-  }
-  private updateSpace(height: number, width: number) {
-    if (this.spaceHeight === height && this.spaceWidth === width) {
-      return
+
+  private render = () => {
+    this.frame = 0
+    const host = this.container
+    if (!host.clientWidth || !host.clientHeight) return
+    this.layoutOffsets()
+    const follow =
+      this.explicitEnd || (this.following && this.options.autoScroll)
+    const top = follow
+      ? Math.max(0, this.offsets[this.items.length] - host.clientHeight)
+      : host.scrollTop
+    const first = this.rowAt(Math.max(0, top - host.clientHeight))
+    const end = Math.min(
+      this.items.length,
+      1 + this.rowAt(top + 2 * host.clientHeight),
+    )
+    const rows = this.items.slice(first, end)
+    const keep = new Set(rows)
+    for (const child of Array.from(this.visible.children)) {
+      if (!keep.has(child as HTMLElement)) child.remove()
     }
-    this.spaceHeight = height
-    this.spaceWidth = width
-    this.space.style.height = height + 'px'
-    this.space.style.width = width + 'px'
-  }
-  private bindEvent() {
-    this.$container
-      .on('scroll', this.onScroll)
-      .on('click', () => (this.isAtBottom = false))
-  }
-  private render = throttle(
-    ({ topTolerance = 500, bottomTolerance = 500 } = {}) => {
-      const { el, container } = this
-      if (isHidden(container)) {
-        return
-      }
-
-      const { scrollTop, scrollHeight, clientHeight } = container as HTMLElement
-      const top = scrollTop - topTolerance
-      const bottom = scrollTop + clientHeight + bottomTolerance
-
-      const { items } = this
-
-      let topSpaceHeight = 0
-      let bottomSpaceHeight = 0
-      let currentHeight = 0
-      let currentWidth = 0
-
-      const len = items.length
-
-      const displayItems = []
-      for (let i = 0; i < len; i++) {
-        const item = items[i]
-        const { height, width } = item
-
-        if (currentHeight > bottom) {
-          bottomSpaceHeight += height
-        } else if (currentHeight + height > top) {
-          displayItems.push(item)
-        } else if (currentHeight < top) {
-          topSpaceHeight += height
-        }
-
-        currentHeight += height
-
-        if (currentWidth < width) {
-          currentWidth = width
-        }
-      }
-
-      this.updateSpace(currentHeight, currentWidth)
-      this.updateTopSpace(topSpaceHeight)
-      this.updateBottomSpace(bottomSpaceHeight)
-
-      if (
-        len > 0 &&
-        !some(displayItems, (item, idx) => item !== this.displayItems[idx])
-      ) {
-        return
-      }
-      this.displayItems = displayItems
-
-      const frag = document.createDocumentFragment()
-      for (let i = 0, len = displayItems.length; i < len; i++) {
-        frag.appendChild(displayItems[i].el)
-      }
-
-      el.textContent = ''
-      el.appendChild(frag)
-
-      if (this.options.autoScroll && this.isAtBottom) {
-        this.scrollToEnd()
-      }
-
-      const hasScrollbar = scrollHeight > clientHeight
-      if (this.hasScrollbar !== hasScrollbar) {
-        this.hasScrollbar = hasScrollbar
-        this.update()
-      }
-    },
-    16
-  )
-  private onScroll = () => {
-    const { scrollHeight, clientHeight, scrollTop } = this
-      .container as HTMLElement
-    // safari bounce effect
-    if (scrollTop <= 0) return
-    if (clientHeight + scrollTop > scrollHeight) return
-
-    let isAtBottom = false
-    if (scrollHeight === clientHeight) {
-      isAtBottom = true
-    } else if (Math.abs(scrollHeight - clientHeight - scrollTop) < 1) {
-      isAtBottom = true
+    let cursor = this.visible.firstElementChild
+    for (const row of rows) {
+      if (row !== cursor) this.visible.insertBefore(row, cursor)
+      else cursor = cursor.nextElementSibling
     }
-    this.isAtBottom = isAtBottom
-
-    const lastScrollTop = this.lastScrollTop
-    const lastTimestamp = this.lastTimestamp
-
-    const timestamp = now()
-    const duration = timestamp - lastTimestamp
-    const distance = scrollTop - lastScrollTop
-    const speed = Math.abs(distance / duration)
-    let speedTolerance = speed * this.speedToleranceFactor
-    if (duration > 1000) {
-      speedTolerance = 1000
-    }
-    if (speedTolerance > this.maxSpeedTolerance) {
-      speedTolerance = this.maxSpeedTolerance
-    }
-    if (speedTolerance < this.minSpeedTolerance) {
-      speedTolerance = this.minSpeedTolerance
-    }
-    this.lastScrollTop = scrollTop
-    this.lastTimestamp = timestamp
-
-    let topTolerance = 0
-    let bottomTolerance = 0
-    if (lastScrollTop < scrollTop) {
-      topTolerance = this.minSpeedTolerance
-      bottomTolerance = speedTolerance
-    } else {
-      topTolerance = speedTolerance
-      bottomTolerance = this.minSpeedTolerance
-    }
-
-    if (
-      this.topSpaceHeight < scrollTop - topTolerance &&
-      this.topSpaceHeight + this.el.offsetHeight >
-        scrollTop + clientHeight + bottomTolerance
+    const background: HTMLElement[] = []
+    const start = this.measuredThrough
+    while (
+      this.measuredThrough < this.items.length &&
+      background.length < 192
     ) {
-      return
+      const row = this.items[this.measuredThrough++]
+      if (!keep.has(row)) background.push(row)
     }
-
-    this.render({
-      topTolerance: topTolerance * 2,
-      bottomTolerance: bottomTolerance * 2,
-    })
-
-    if (this.scrollTimer) {
-      clearTimeout(this.scrollTimer)
+    this.measure.append(...background)
+    let dirty = this.items.length
+    for (const row of rows.concat(background)) {
+      const height = row.getBoundingClientRect().height
+      const width = Math.max(row.offsetWidth, row.scrollWidth)
+      this.widths.set(row, width)
+      this.widest = Math.max(this.widest, width)
+      if (this.heights.get(row) !== height) {
+        this.heights.set(row, height)
+        dirty = Math.min(dirty, keep.has(row) ? first : start)
+      }
     }
-    this.scrollTimer = setTimeout(() => {
-      this.render()
-    }, 100)
+    this.measure.replaceChildren()
+    this.extent.style.setProperty('--row-width', this.widest + 'px')
+    if (dirty < this.items.length) {
+      this.offsets.length = dirty + 1
+      this.layoutOffsets()
+    }
+    this.visible.style.top = this.offsets[first] + 'px'
+    if (follow) host.scrollTop = host.scrollHeight
+    if (dirty < this.items.length || this.measuredThrough < this.items.length)
+      this.schedule()
+    else this.explicitEnd = false
+  }
+
+  destroy() {
+    this.resize.disconnect()
+    this.container.removeEventListener('scroll', this.scroll)
+    this.container.removeEventListener('pointerdown', this.hold)
+    this.container.removeEventListener('click', this.hold)
+    cancelAnimationFrame(this.frame)
+    this.items = []
+    this.extent.remove()
+    super.destroy()
   }
 }
-
-class Item {
-  el: HTMLElement
-  width: number
-  height: number
-  constructor(el: HTMLElement) {
-    this.el = el
-    ;(el as any).virtualListItem = this
-    this.width = 0
-    this.height = 0
-  }
-  destroy() {
-    delete (this.el as any).virtualListItem
-  }
-  update() {
-    const { width, height } = this.el.getBoundingClientRect()
-    this.width = width
-    this.height = height
-  }
+// The historical CommonJS entry is directly constructible as well as .default.
+if (
+  typeof exports !== 'undefined' &&
+  typeof module !== 'undefined' &&
+  exports.default === VirtualList
+) {
+  module.exports = Object.assign(VirtualList, { default: VirtualList })
 }

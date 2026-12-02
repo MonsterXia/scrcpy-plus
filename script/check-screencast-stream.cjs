@@ -4,13 +4,13 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { Hdc, UiDriver } = require('hdckit')
-const { loadConnection, sourcePath } = require('../test/helpers/uitest-stream.cjs')
+const { loadConnection } = require('../test/helpers/uitest-stream.cjs')
 const { releaseProbeForward } = require('./lib/probe-forward.cjs')
 
 const root = path.resolve(__dirname, '..')
-const baseline = '1f0de37'
+// Initial vendored parser in this repository's history.
+const baseline = '3d0720b65ff2c9cfe3f507f88f0e0be1a0f021b2'
 const previous = execFileSync('git', ['show', `${baseline}:vendor/packages/hdckit/src/hdc/UiDriver.ts`], { cwd: root, encoding: 'utf8' })
-const current = fs.readFileSync(sourcePath, 'utf8')
 const report = {
   scope: 'Live JPEG transport; identical TCP chunks fed to old and current parsers; no screen contents saved',
   baseline,
@@ -23,12 +23,13 @@ const report = {
   deliveredFrames: 0,
 }
 const oldParser = new (loadConnection(previous))()
-const newParser = new (loadConnection(current))()
+const newParser = new (loadConnection())()
 const jpeg = (bytes) => bytes[0] === 0xff && bytes[1] === 0xd8
 oldParser.setOnMessage((_id, bytes) => { if (jpeg(bytes)) report.baselineFrames++ })
 newParser.setOnMessage((_id, bytes) => { if (jpeg(bytes)) report.fixedFrames++ })
 const client = Hdc.createClient({ bin: path.join(root, 'resources/hdc/hdc.exe') })
 let driver, connection, target, forwards = [], sampling = false
+let captureStarted = false
 const watchdog = setTimeout(() => { console.error('Live capture check timed out'); process.exit(1) }, 45000)
 async function run() {
   const keys = await client.listTargets()
@@ -46,11 +47,21 @@ async function run() {
     newParser.onData(chunk)
   })
   sampling = true
-  await driver.startCaptureScreen(() => { report.deliveredFrames++ }, { scale: report.scale })
+  try {
+    await driver.startCaptureScreen(() => { report.deliveredFrames++ }, { scale: report.scale })
+  } catch (error) {
+    if (error.code === 'UITEST_TRANSPORT') {
+      // A global stop on a new connection may cancel another client's capture.
+      console.error('Capture start outcome unknown. Inspect the device capture state before retrying.')
+    }
+    throw error
+  }
+  captureStarted = true
   const started = performance.now()
   await new Promise((resolve) => setTimeout(resolve, 15000))
   report.durationMs = Math.round(performance.now() - started)
   await driver.stopCaptureScreen()
+  captureStarted = false
   sampling = false
   report.baselineFps = +(report.baselineFrames * 1000 / report.durationMs).toFixed(2)
   report.fixedFps = +(report.fixedFrames * 1000 / report.durationMs).toFixed(2)
@@ -60,7 +71,7 @@ async function run() {
 }
 run().catch((error) => { console.error(error.message); process.exitCode = 1 }).finally(async () => {
   sampling = false
-  if (driver?.captureScreenCallback) {
+  if (captureStarted) {
     try { await driver.stopCaptureScreen() } catch { process.exitCode = 1 }
   }
   connection?.end()

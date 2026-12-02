@@ -1,5 +1,9 @@
 # Luna Menu
 
+Scrcpy Plus maintains the MIT implementation in `src/menu/`. The desktop renderer
+connects its presenter to Electron native menus. The standalone DOM menu uses
+system fonts and CSS indicators. The original interface documentation follows.
+
 Simple menu.
 
 ## Demo

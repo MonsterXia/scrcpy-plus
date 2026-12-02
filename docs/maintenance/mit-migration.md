@@ -15,7 +15,7 @@
 | 共用逻辑 | `src/share/common/{i18n,log,util}.ts`、其英文及简体中文词表、`src/common/util.ts`、`src/share/main/lib/{language,theme}.ts`。其他共享源码仍按下方基线逐项追溯。 |
 | 鸿蒙端口映射 | `src/main/lib/hdc/port.ts`。桌面 IPC 使用 hdckit 公开接口，自动化按请求绑定设备，分别处理正反向清单、建立与移除。 |
 | iOS USB | `native/ios-device/usb_services.py`。独立实现 USB 选择、配对 TLS、plist 服务、安装代理、配置描述文件读取与 AFC 文件传输。接入现有助手的 WDA 探测、inspect、应用列表、IPA 安装/卸载、临时文件恢复、媒体目录和共享文稿浏览。原 `device.py`、`workspace.py` 仍有旧实现、GPL 导入和调用。 |
-| 安装包 | `script/lib/installer-license.mjs` 在显式 MIT 候选或已声明 MIT 的桌面打包时检查暂存目录中的桌面包许可、后端清单、已识别的 Python 组件和 x264/x265 DLL。来源核对仍需覆盖冻结应用内部、安装器外壳和嵌套原生依赖。 |
+| 安装包 | `script/lib/installer-license.mjs` 在显式 MIT 候选或已声明 MIT 的桌面打包时检查暂存目录中的桌面包许可、后端清单、iOS 签名器的根包声明、已识别的 Python 组件和 x264/x265 DLL。来源核对仍需覆盖冻结应用内部、安装器外壳和嵌套原生依赖。 |
 
 在候选支线上，无线 AirPlay 已离开设备发现、桌面界面、CLI/MCP 启动、原生构建及安装包资源路径。打包规则额外排除旧 AirPlay 文件和 node-usb 所附的 libusb 示例。USB 助手构建排除 PyAV。Linux、Windows 和 Electron 底层的其他 FFmpeg 组件须按各自构建继续核对。
 
@@ -101,7 +101,7 @@ git diff --name-status 61af919 -- src/share src/renderer/icon
 | 成分 | 固定来源与实际分发证据 | 迁移处理 |
 | --- | --- | --- |
 | 桌面和 CLI/MCP | 两端 app.asar 的根包均标 AGPL-3.0，并含打包后的 main/preload/renderer、MiSans、第三方声明。CLI 声明列出 `@modelcontextprotocol/{server,core}@2.4.0`（上游 Apache-2.0/MIT 分文件过渡）及 `zod@4.6.7`。 | 分别核对应用和 CLI 的源文件、共享类型与构建输入，保留 SDK 的实际条款和署名。用 Vite/Rollup、CLI 打包器的输入清单关联输出；已有 notices 未枚举每个 bundle 模块。 |
-| npm、Luna 和 HDC JS 客户端 | 根锁文件基线共 761 个 package 条目（含根、链接、开发工具）。18 个本地包包括 hdckit 0.12.1、Licia 1.49.0 及 16 个各自锁版的 Luna 包；`vendor/manifest.json` 有 gitHead、原包 integrity 及文件哈希，各包附 MIT。 | 这些第三方代码沿用各自许可及修改记录。生成 bundle 的模块图补齐 React、Electron 工具包等及 vendored 子组件的实际素材、声明。 |
+| npm、Luna 和 HDC JS 客户端 | 根锁文件基线共 761 个 package 条目（含根、链接、开发工具）。18 个本地包包括 hdckit 0.12.1、Licia 1.49.0 及 16 个各自锁版的 Luna 包；`vendor/manifest.json` 有 gitHead、原包 integrity 及文件哈希，各包附 MIT。 | 历史分发保留三库各自的许可、署名和修改记录。目标版本独立重写三库及 Echo 的派生实现，按[四项上游重写验收](mit-runbook.md#四项上游重写验收)关闭。其他 npm 输入按实际模块图核对来源与声明。 |
 | Android USB | `vendor/tango/SOURCE.json` 记录 9 个 MIT 包。两端 app.asar 还含 `usb@2.19.1`、`node-addon-api@8.9.2`、`node-gyp-build@4.8.4`、`@types/w3c-web-usb@1.0.14`（均 MIT），以及 libusb 的源码、跨架构预构建和 LGPL-2.1 测试 shim。核心 libusb 头标 LGPL-2.1-or-later。 | **两端均收录 `node_modules/usb/libusb/examples/{ezusb.c,ezusb.h,fxload.c}`，三个文件头均为 GPL-2.0-or-later。** 裁去例程及多余测试/预构建，解包重查。保留目标平台 USB binding，确定 libusb 链接方式并履行相应 LGPL 源码、修改/重新链接等条件；保留直连和已有 ADB 服务兼容流程。 |
 | Android 设备端 | `resources/android/scrcpy-server` 由 `vendor/scrcpy-server` 的 Genymobile 3.3.3 (`e5e58b1b`) 加仓库补丁构建，随附 Apache-2.0 与 SOURCE。 | 保留原许可、适用 notices 及修改记录，核对 DEX/JAR 实际输入。 |
 | HarmonyOS | 两包均含 HDC、`libusb_shared`、Hypium `uitest_agent_v1.1.0.so` 和 6 个 HOScrcpy 设备库。`script/resources.mjs` 的 HDC 与 UITest 下载指向 `liriliri/electron-resources/master`；UITest README 指向华为 Hypium。hdckit 的导入表也列出 agent 哈希。HOScrcpy 清单固定 v1.0.16-beta 下 SDK 1.0.18-beta 的 JAR 和六个 ELF，仓库附有带占位署名的 MIT 文本，上游 JAR 未提供原生实现源码或各库单独条款。 | HDC/libusb、华为 agent、HOScrcpy 各自确认二进制与源码/再分发授权映射，固定供应链哈希，保留实际条款；避免以 hdckit 的 MIT 推断其携带的原生二进制。保留 HDC 控制、输入及投屏回退，无法证实授权的资源须先找到等效的内置实现。 |
@@ -178,6 +178,24 @@ for root in [Path("win"), Path("mac")]:
 ```
 
 在仓库依赖环境中用 `@electron/asar.listPackage(path)` 列出每份 app.asar 的全部逻辑路径，`extractFile(path, 'package.json')` 和 `extractFile(path, 'THIRD_PARTY_NOTICES.txt')` 可查内置声明；保留旁边的 app.asar.unpacked 才能读取标记为 unpacked 的文件。用最终 EXE 外层以及两个完整应用的实际文件树补齐非 ASAR DLL、Mach-O、ELF、安装器插件、媒体/字体和嵌套归档。在这些输入上生成每平台可对比的组件名、精确版本、哈希、上游地址、许可选择、例外及 notices 清单。
+
+### 安装包预检中的 iOS 签名器
+
+在基线 `3580fe5a` 的 macOS arm64 工作树中，使用已准备的 dev.5 桌面暂存目录复验。其 `resources/ios-provisioning/THIRD_PARTY_NOTICES.txt` 明确登记 `scrcpy-plus-ios-sign 0.1.0 — AGPL-3.0`，原有候选检查只报告桌面和冻结 Python 等阻断。更新的预检会同时报告签名器，并保留原有诊断。预检读取暂存资源中 Cargo 生成的根包声明，适用于 Mac 的 `ios-sign` 和 Windows 的 `ios-sign.exe`。普通 AGPL 桌面打包沿用原流程。
+
+运行 `node --test test/release-pack.test.cjs` 可复验两种文件名、CRLF、依赖和 WDA 声明隔离、缺少根包声明，以及暂存目录中留有签名器但清单没有登记的情形。这里的 Windows 路径由夹具覆盖。完整签名、安装包内的实际授权和替代条款仍按[签名器组件记录](ios-signing-migration.md)验收。
+
+### 冻结助手清单漏项与实际打包输入
+
+2026-12-02，在 macOS arm64 以 `6775a30d` 为基线，校验公开 dev.5 DMG、NSIS 及两份助手 manifest 的 SHA-256，分别与[发行记录](../releases/1.0.5-dev.5-evidence.json)和[原生清单](dev5-native.tsv)一致。从两端的 `ios-provisioning/device/_internal` 各取 `pymobiledevice3-11.57.1.dist-info/METADATA`、`pymobiledevice3/lockdown.py`、`remotezip2-0.0.2.dist-info/METADATA` 和 `pytun_pmd3-3.0.3.dist-info/METADATA`。Windows 另取清单所列的 libx264、libx265 两个 DLL。
+
+| 输入 | 复验方法与结果 |
+| --- | --- |
+| 清单漏项 | 两个隔离的暂存目录仅放上述样本、MIT 测试包声明、空后端表及 `{"files":[]}` 助手清单。旧预检两端都放行。以 `script/pack.mjs` 的公共 `extraResources` 配置调用锁定的 electron-builder 的 `getFileMatchers`、`copyFiles`，Mac 4 件、Windows 6 件均与安装包内样本逐字节相同。新预检分别报出 3、5 个去重的阻断项。 |
+| 本地 dev.5 完整桌面暂存目录 | 在原样目录对照两版预检，均报桌面、签名器、11 个受限 Python 包和 2 个声明冲突的 wheel。在隔离目录对其中 4 份样本重复漏项试验，新预检报出同样 3 项。 |
+| 回归入口 | `node --test test/release-pack.test.cjs`。同时检查旧清单中的两种路径分隔符、大小写、原目录、精确 wheel 版本、两个 DLL、重复命中和目录链接环。扫描链接本身的名称，只递归普通目录。Windows junction 分支在 Windows 运行该命令时执行。 |
+
+下一步在同一候选提交的 Windows x64 与 macOS arm64 成品中核对实际文件、PYZ 和随包 notices。本次 Windows 样本取自历史 NSIS，在 macOS 上解包与复验。
 
 ## 剩余工作与验收
 

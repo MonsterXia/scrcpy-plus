@@ -14,10 +14,12 @@ function fixture(options={}) {
    if(payload.op==='account')return {authenticated:true,teams:[{id:'TEAM123456',name:'Personal Team'}]}
    return {ready:true}
   },
+  readOccupant: async () => ({runnerId:'runner-123',sessionId:'session-123'}),
+  releaseOccupant: options.release || (async () => {throw Error('Unexpected release')}),
   save:async d=>{saved=d},isBusy:()=>busy,now:()=>now
  }
  const manager=new IosProvisioning(adapter,data,s=>events.push(s))
- return {manager,calls,events,binding,setBusy:v=>busy=v,advance:n=>now+=n,saved:()=>saved}
+ return {manager,calls,events,binding,data,setBusy:v=>busy=v,advance:n=>now+=n,saved:()=>saved}
 }
 test('healthy installation is inspected but never resigned',async()=>{
  const f=fixture();await f.manager.prepare('01234567');assert.deepEqual(f.calls,[['device','inspect']])
@@ -26,6 +28,32 @@ test('due profile renews before startup and persists only binding',async()=>{
  let inspections=0
  const f=fixture({run:async(kind,p)=>p.op==='inspect'?{installed:true,expiresAt:++inspections===1?1:9e12,ready:false,busy:false,developerMode:true}: {ready:true}})
  await f.manager.prepare('01234567');assert.deepEqual(f.calls.map(x=>x[1]),['inspect','install','inspect','start']);assert.equal(f.saved().devices['01234567'].teamId,'TEAM123456')
+})
+test('background renewal uses the bound team at the inclusive 24-hour deadline', async () => {
+ const day = 86400000, udid = '01234567'
+ for (const remaining of [day + 1, day]) {
+   const f = fixture({run: async (kind, request) => {
+     if (kind === 'device' && request.op === 'inspect') {
+       assert.equal(request.udid, udid)
+       assert.equal(request.bundleId, f.binding.bundleId)
+       return { installed:true, expiresAt:1000000000 + remaining, ready:true, busy:false, developerMode:true }
+     }
+     assert.deepEqual({ ...request }, { op:'install', udid, teamId:f.binding.teamId })
+     assert.equal(kind, 'sign')
+     throw Error('auth-required')
+   }})
+   f.data.team = { teamId:'TEAM654321', bundleId:'io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner.TEAM654321' }
+   await f.manager.renew([udid])
+   if (remaining > day) {
+     assert.deepEqual(f.calls, [['device','inspect']])
+     assert.equal(f.manager.status(udid).phase, 'ready')
+   } else {
+     assert.deepEqual(f.calls, [['device','inspect'],['sign','install']])
+     assert.equal(f.manager.status(udid).phase, 'login')
+     assert.equal(f.manager.status(udid).error, 'auth-required')
+     assert.equal(f.saved(), undefined)
+   }
+ }
 })
 test('active desktop or foreign WDA session is never reinstalled',async()=>{
  const f=fixture({inspect:{expiresAt:1,busy:true}});await f.manager.prepare('01234567');assert.equal(f.calls.length,1)
@@ -149,4 +177,88 @@ test('preparation requested during recovery still checks the installed artifact 
 test('recovery preserves a busy result from the final reservation reinspection', async () => {
  const f=fixture({run:async(_kind,request)=>({ready:true,busy:true,runnerBundleId:request.bundleId})})
  await assert.rejects(f.manager.recoverRunner('01234567',new AbortController().signal),/busy/)
+})
+
+test('only confirmation for this device and inspection releases a busy session and prepares again', async () => {
+ let busy = true, releases = 0
+ const f = fixture({
+   run: async () => ({ installed:true, ready:true, developerMode:true, expiresAt:9e12, busy }),
+   release: async (udid, bundleId, observed) => {
+     assert.equal(udid, '01234567')
+     assert.equal(bundleId, f.binding.bundleId)
+     assert.equal(observed.sessionId, 'session-123')
+     releases++
+     busy = false
+   },
+ })
+ await f.manager.prepare('01234567', false)
+ const {phase, releaseToken} = f.manager.status('01234567')
+ assert.equal(phase, 'occupied')
+ assert.ok(releaseToken)
+ assert.equal(releases, 0)
+ await f.manager.prepare('01234567', false)
+ assert.equal(f.manager.status('01234567').releaseToken, releaseToken)
+ await assert.rejects(f.manager.prepare('01234568', true, undefined, releaseToken), /session-changed/)
+ await f.manager.prepare('01234567', true, undefined, releaseToken)
+ assert.equal(releases, 1)
+ assert.equal(f.manager.status('01234567').phase, 'ready')
+ await assert.rejects(f.manager.prepare('01234567', true, undefined, releaseToken), /session-changed/)
+ assert.equal(releases, 1)
+})
+
+test('late allocation contention replaces a ready state and offers release only on a bound iPhone', async () => {
+ const f = fixture()
+ await f.manager.prepare('01234567')
+ const signal = new AbortController().signal
+ await f.manager.inspectContendedRunner('01234567', signal)
+ assert.equal(f.manager.status('01234567').phase, 'occupied')
+ assert.ok(f.manager.status('01234567').releaseToken)
+ await f.manager.inspectContendedRunner('01234568', signal)
+ assert.equal(f.manager.status('01234568').phase, 'occupied')
+ assert.equal(f.manager.status('01234568').releaseToken, undefined)
+})
+
+test('stalled cleanup offers a restart only for the same bound owner and confirmation', async () => {
+ const signal = new AbortController().signal
+ const observed = {runnerId:'runner-123',sessionId:'session-123'}
+ const f = fixture({run: async (_kind, payload) => {
+   if (payload.op === 'restart') {
+     assert.equal(payload.bundleId, f.binding.bundleId)
+     assert.equal(payload.runnerId, observed.runnerId)
+     assert.equal(payload.sessionId, observed.sessionId)
+   }
+   return {installed:true,ready:true,expiresAt:9e12}
+ }})
+ assert.equal(await f.manager.offerStalledSession('01234568', observed, signal), false)
+ assert.equal(await f.manager.offerStalledSession('01234567', {...observed,sessionId:'other'}, signal), false)
+ assert.equal(await f.manager.offerStalledSession('01234567', observed, signal), true)
+ assert.deepEqual(f.calls, [])
+ const offer = f.manager.status('01234567')
+ assert.equal(offer.phase,'stalled')
+ await f.manager.prepare('01234567',true,signal,offer.releaseToken)
+ assert.deepEqual(f.calls.map(c=>c[1]), ['restart','inspect'])
+ assert.equal(f.manager.status('01234567').phase,'ready')
+})
+
+test('only an unchanged session surviving confirmed release triggers restart', async () => {
+ for (const code of ['release-failed','session-changed','release-unavailable']) {
+   let occupied=true
+   const f=fixture({release:async()=>{throw Error(code)}, run:async (_kind,req)=>{
+     if(req.op==='restart')occupied=false
+     return {ready:true,installed:true,expiresAt:9e12,busy:occupied}
+   }})
+   await f.manager.prepare('01234567',false)
+   const confirmed=f.manager.prepare('01234567',true,undefined,f.manager.status('01234567').releaseToken)
+   if(code==='release-failed')await confirmed
+   else await assert.rejects(confirmed)
+   assert.equal(f.calls.some(c=>c[1]==='restart'),code==='release-failed')
+ }
+})
+
+test('a confirmed restart that times out waiting for iPhone authorization still selects screenshot recovery', async () => {
+ const f=fixture({run:async()=>{throw Error('start-timeout')}})
+ const signal=new AbortController().signal
+ await f.manager.offerStalledSession('01234567',{runnerId:'runner-123',sessionId:'session-123'},signal)
+ await assert.rejects(f.manager.prepare('01234567',true,signal,f.manager.status('01234567').releaseToken),/start-timeout/)
+ assert.equal(f.manager.status('01234567').resumeWithScreenshots,true)
 })

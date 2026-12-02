@@ -19,7 +19,7 @@ Test-Path resources/hdc
 Test-Path resources/uitestkit_sdk
 ```
 
-`src/share` 与 `src/renderer/icon` 已由固定上游快照转为普通跟踪目录；来源见 `vendor/manifest.json`。只有检出 v1.0.3 或更早 tag 才需要按该版本指南初始化子模块。
+`src/share` 来源见 `vendor/manifest.json`。界面图标维护在 `src/renderer/icon`，生成器只依赖 Node。只有检出 v1.0.3 或更早 tag 才需要按该版本指南初始化子模块。
 
 仓库要求 Node >=22.12.0，CI 使用 Node 22。`package-lock.json` 随仓库跟踪，日常安装使用 `npm ci`，postinstall 自动编译本地 HDC/Licia/Luna；更改依赖时使用 `npm install` 并同时提交锁文件。Electron 固定为 45.0.0，标题栏依赖使用兼容它的 4.4.1 系列。
 
@@ -32,9 +32,7 @@ npm ci
 npm run init
 ```
 
-`init` 是 `resources` 的别名，会下载 HDC 和 uitestkit；只读分析或文档修改无需为此安装依赖。`script/resources.mjs` 使用外部 `curl`、`unzip`，Windows 环境需确认这些命令可用（如 Git Bash 工具链）；不能假设只有 PowerShell 和 Node 就够。资源脚本按 Windows/非 Windows 分支选取 win/mac 包，没有 Linux 资源分支。
-
-Windows 上若 zx 误选了不可用的 WSL Bash，可显式使用 Git Bash，例如 `npx zx --shell "C:/Program Files/Git/bin/bash.exe" script/resources.mjs`。
+`npm run init` 调用 `npm run resources`。当前 Windows/macOS 工作流均通过 Node 运行 `script/resources.mjs`，由 curl 下载固定版本的 HDC 和 uitestkit，核对摘要并用锁定的 ZIP 解包器安装到平台目录，随后准备 HOScrcpy 原生库。旧版升级基线仍使用对应 tag 的 Git Bash 命令。归档映射与验证见[设备资源准备](../../../../docs/maintenance/echo-migration.md#设备资源准备)。
 
 开发需要两个终端：
 
@@ -50,7 +48,11 @@ npm start
 
 `dev` 不负责启动 Electron；renderer 服务端口为 8080，Vite 配置关闭 HMR。`start` 从根 package.json 入口加载 `dist/main/index.js` 并打开 9229 inspector，确保 Electron 和更新器读取产品版本，不能直接以 JS 文件启动更新验收。本地依赖成功重编译会触发 Vite 重启并更新依赖预打包；等待就绪后手动刷新 renderer。主进程、preload 或其依赖改动后需要重启 Electron 才能载入新的构建。不要在同一检出并行运行会重写生成目录的 build/test/dev。
 
-实际设备操作需要可用 HDC、已允许调试且可连接的鸿蒙设备；投屏/布局额外依赖匹配的 uitestkit 资源。HDC 默认使用内置资源；设置中的 `hdcPath` 可指定存在的可执行文件路径或字面值 `hdc`，后者依赖 PATH。选择逻辑在 `src/main/lib/hdc.ts`。
+实际设备操作需要可用 HDC、已允许调试且可连接的鸿蒙设备；投屏/布局额外依赖匹配的 uitestkit 资源。HDC 默认使用内置资源；设置中的 `hdcPath` 可指定存在的可执行文件路径或字面值 `hdc`，后者依赖 PATH。桌面端启动和刷新时会根据 HDC 的 PID 记录和当前用户的服务进程识别本地监听端口；服务未通过参数指定端口时，根据该进程监听套接字的 HDC 握手识别控制端口，可复用 DevEco Studio 已连接的设备。服务切换端口时结束旧的鸿蒙投屏，可从刷新后的设备列表重新开始。显式设置 `OHOS_HDC_SERVER_PORT` 时以该设置为准。入口见 `src/main/lib/hdc.ts` 和 `src/main/lib/hdc/serverPort.ts`。
+
+构建从本地 HDC、libusb 和 Hypium 缓存读取[目标成员清单](../../../../vendor/harmony-host/members.json)，逐文件验证 SHA-256，再写入两个干净的 dist 资源目录。封装器在签名前重验成员集合、内容和 macOS 可执行权限。macOS x64 清单保留原有初始化兼容路径。发行验收仍以 Windows x64、macOS arm64 为准。
+
+桌面打包从实际 Electron 运行时保留许可原文。Windows 安装目录和 macOS 应用 Resources 中的两份文件及升级 Electron 时的复核方法见[运行库记录](../../../../docs/maintenance/electron-runtime.md)。
 
 ## 命令与作用
 
@@ -58,9 +60,9 @@ npm start
 
 | 命令 | 作用 / 前提 |
 | --- | --- |
-| `npm run build:cli -- --metafile-dir dist/cli-audit` | 构建两个 Node bin 并导出各自的 esbuild 输入图；随后可运行 `npm run check:automation-package` 检查 tgz 安装与 stdio。嵌套许可见[组件记录](../../../../docs/maintenance/cli-mcp-migration.md) |
+| `npm run build:cli -- --metafile-dir dist/cli-audit` | 导出两个 bin 的 esbuild 输入图。`npm run check:automation-package` 核对 tgz 安装、许可与 stdio。追加 `-- --desktop-profile <已运行桌面的测试配置绝对路径>` 可通过两个安装后的 bin 比对服务状态。独立包构建通过 ESM 重导出替换指定的 Zod 格式，并为仅提供工具的 MCP 服务选择 Node shim，嵌套许可和旧客户端互通见[组件记录](../../../../docs/maintenance/cli-mcp-migration.md)。 |
 | `npm run build:backends` | 从源码构建 Android 设备端服务，刷新资源哈希。无线 AirPlay 已临时停用。CI 的可选 `verify_dev5_upgrade` 检查旧接收器在 NSIS 同目录升级及 DMG 整包替换后的清理。 |
-| `npm run pack:mit -- --no-publish` | 对 `npm run build` 生成的 dist 检查桌面许可、AirPlay 及已知 USB 助手清单阻断项，通过后才调用封装器。完整验收还须解包同源的两平台成品和 CLI。 |
+| `npm run pack:mit -- --no-publish` | 对 `npm run build` 生成的 dist 检查桌面许可、AirPlay、暂存 iOS 签名器的根包声明，并从 USB 助手清单与实际暂存文件、目录名识别已知阻断项，通过后才调用封装器。完整验收还须解包同源的两平台成品和 CLI。 |
 | `npm run build:vendor` | 从本仓源码编译 HDC/Licia/Luna；不联网、不运行上游安装脚本；不等于完整类型检查 |
 | `npm test` | 预先编译本地包，执行 `test/*.test.cjs` 应用回归，再运行 Licia 生产和隔离 fallback 两种 Node 测试模式 |
 | `npm run test:licia -- cloneDeep` | 预先编译本地包，再运行指定 Licia 模块测试；省略模块名运行全部可用 Node 测试 |
@@ -70,16 +72,18 @@ npm start
 | `npm run build:preload` | Vite 将 preload 打为 `dist/preload/index.js`，预先编译本地依赖并使用内置共享源码 |
 | `npm run build:renderer` | Vite 编译 UI 到 `dist/renderer`，预先编译本地依赖并使用内置共享源码 |
 | `npm run build` | 顺序执行三个应用构建，再复制图标、设备资源及许可证，生成发行目录内的 package.json，并在 dist 内执行 npm 安装 |
-| `npm run pack -- --no-publish` | 使用已经准备好的 dist，经 electron-builder 输出安装包到 `release/<version>/`，用于本地和 CI 验证并禁止发布 |
+| `npm run pack -- --no-publish` | 使用已经准备好的 dist，经 electron-builder 输出安装包到 `release/<version>/`。Android USB 的三个 libusb 示例在生产依赖收集时排除；Windows 和 macOS 安装验收用 `script/check-android-usb-package.mjs` 核对成品的 ASAR、unpacked、目标 binding 及许可文本。 |
 | `npm run gen:theme` / `npm run gen:icon` | 重新生成主题或图标；详见架构参考的生成文件说明 |
+
+三个 Vite 入口共用 `script/lib/desktop-vite.ts` 中的源目录别名。main/preload 各生成一个 CommonJS 入口，renderer 从本地 HTML 加载页面分块。先执行 `npm run build:vendor`，再用 `node --test test/desktop-vite.test.cjs` 复核各进程的生产输出图。
 
 完整 `build` 会在生成的 dist 内执行安装命令，不能当作纯离线编译。三个 `build:*` 不负责下载或复制设备资源。Electron 45 的 npm 包在首次调用运行时按需下载二进制，单测和 lint 不触发下载；需要预先下载时运行 `node node_modules/electron/install.js`。
 
 `build` 通过 Node 直接调用 npm 的 JavaScript 入口，不依赖 Bash；需通过 `npm run build` 启动以提供 `npm_execpath`。Windows 重建前应退出之前启动的应用，并检查其内置 HDC 服务是否仍占用 dist 中的可执行文件；必要时使用对应的 `hdc.exe kill` 停止该服务，避免复制资源时报 EPERM。
 
-`npm run format` 会广泛改写文件，只在确实需要整体格式化时使用。`format` / `gen:*` 调用 `lsla`，当前 `package.json` 没有直接声明该工具；使用前检查工具来源和可用性，不假设 `npm install` 后一定具备。
+`npm run format` 使用锁文件中的 Prettier 和根包内的格式设置，会统一改写匹配的文件。`npm run gen:theme` 用本仓 Node 脚本从 `src/common/theme.json` 生成 TS 和 SCSS。
 
-没有独立的 `typecheck` script；Vite 构建也不能替代完整 TypeScript 类型检查。需要类型验证时先检查 TypeScript 工具是否可用及现有 tsconfig，再选择检查命令，报告具体结果，不将转译成功称为类型检查通过。
+`npx --no-install tsc -p tsconfig.json` 检查应用源码；现有类型诊断见[源码工具记录](../../../../docs/maintenance/echo-source-tooling.md)。`npx --no-install tsc -b tsconfig.node.json` 检查三个 Vite 入口，并将声明写入本地缓存。
 
 ## 测试范围与验收
 
@@ -102,6 +106,8 @@ npm start
 拖入专项：`node script/check-hap-drop-live.cjs <基础hap> <升级hap> <证据目录> --disposable [--executable <打包应用二进制>] [--language en-US]`。仅允许 `com.example.testhap` 专用样本，检查两包版本，先移除已有测试包以验证首次安装，最后保留升级版。使用真实 OS 文件支持的 Chromium 拖放、preload/IPC/HDC；覆盖主窗口内容/工具栏/概览、投屏普通/全屏、大小写/特殊路径、多文件部分失败、刷新期间及双窗口并发。无设备/不可读取文件由单测覆盖，物理断连和跨平台另验。仅保存统计与本地通知裁剪图，不保存手机画面；详见[拖入记录](../../../../docs/maintenance/hap-drop.md)。
 
 拖入报告 `evidenceVersion: 2` 要求每次成功后发起并完成新的主窗口应用列表查询，逐条检查成功/失败/不支持通知插入时的显示样式、有效尺寸、窗口边界与全屏归属。刷新重叠场景暂扣一次真实清单响应，安装结束后释放并核对再次查询；不替换 HDC 返回值。`--negative-control-stale-refresh` 在已有升级包后屏蔽安装广播，预期退出非零且报告“no fresh list request”；不能把这轮 `passed: false` 计为业务验收失败。打包哈希从运行应用的 `app.getAppPath()` 读取，不假设 macOS 目录结构。Windows 路径样本避开非法尖括号，转义由 renderer mock 测试补齐。
+
+Windows 中文字体与界面素材验收：手动 CI 勾选 `verify_ui_assets`，从安装后的应用以三个 Electron 缩放比例检查双主题文字，并上传 `windows-chinese-ui` 截图与测量数据。
 
 安装/升级验收：完整 build 后运行 `node script/check-hap-install-live.mjs <hap> <bundleName> <证据目录> --disposable --upgrade-hap <较新hap>`（需要 `unzip`）。仅用于用户授权的可卸载测试包，真实执行双语首次安装、升级、同版本覆盖与卸载，验证成功通知、自动刷新和其他应用集合；默认拒绝已有测试包，显式 `--reset-existing-test-app` 才允许先卸载。文件选择及原生菜单选择由探针代选，设备/IPC 不替换。成功最终卸载测试包，失败可能保留已安装包；时间戳核对不等于数据内容保持验收。见[证据与边界](../../../../docs/maintenance/hap-install.md)。
 
@@ -138,13 +144,13 @@ Windows 菜单状态回归：完整 build 后运行 `node script/check-beta-menu
 
 ## 打包与 CI
 
-`.github/workflows/ci.yml` 在目标为 `master` 的普通 PR 上只运行 `test`（`npm test`），在 `master` push 和手动运行时执行 `test` 和 `lint`。两项检查使用 Ubuntu、Node 22 和 `npm ci`，无需 Electron 二进制、设备资源或子模块。
+`.github/workflows/ci.yml` 依据整个 PR 或 `master` push 的差异选择检查。仅命中[文档路径清单](../../../../script/check-ci-docs.sh)时执行轻量文档检查，跳过应用验证。文档检查失败会使必需的 `test` 失败。其他普通 PR 运行 `npm test`，其他 `master` push 和手动 CI 运行单测和 lint。范围及打包输入例外见[构建指南](../../../../docs/build-guide.md)。
 
-同仓库的发包预备 PR 使用 `codex/release-<版本>` 分支，例如 `codex/release-1.0.6-dev.0`。该 PR 还会构建 unsigned iOS WDA，并运行 `windows-package` 和 `macos-package-arm64` 安装启动检查。发布证据归档使用 `codex/release-<版本>-evidence`。该分支、`-operations` 发布操作分支及 fork PR 均只运行单元测试。四项必需检查保留固定名称，未启用的任务由 Actions 报告为跳过。出包前确认预备 PR 最新提交的两项打包检查实际通过。
+同仓库的发包预备 PR 使用 `codex/release-<版本>` 分支，例如 `codex/release-1.0.6-dev.0`。包含版本或其他非文档变更时，该 PR 还会构建 unsigned iOS WDA，并运行 `windows-package` 和 `macos-package-arm64` 安装启动检查。发布证据归档使用 `codex/release-<版本>-evidence`。该分支、`-operations` 发布操作分支及 fork PR 均按普通 PR 处理。四项必需检查保留固定名称，未启用的任务由 Actions 报告为跳过。出包前确认预备 PR 最新提交的两项打包检查实际通过。
 
 排查历史 dev.5 升级问题时，可通过手动 CI 显式开启 `verify_dev5_upgrade` 运行打包和升级检查。
 
-`windows-package` 使用标准 Windows runner 和 Node 22，执行 npm ci（含本地依赖编译） → 下载设备资源（显式指定 Git Bash）→ build → pack → 验证非空的 NSIS x64 安装包、应用程序、app.asar、HDC 和 uitestkit 文件 → 安装与启动检查。通过 `npm run pack -- --no-publish` 禁止发布，不使用签名 secrets，也不上传安装包 artifact；任务超时为 35 分钟。
+`windows-package` 使用标准 Windows runner 和 Node 22，执行 npm ci（含本地依赖编译） → 通过 `npm run init` 下载设备资源→ build → pack → 验证非空的 NSIS x64 安装包、应用程序、app.asar、HDC 和 uitestkit 文件 → 安装与启动检查。通过 `npm run pack -- --no-publish` 禁止发布，不使用签名 secrets，也不上传安装包 artifact；任务超时为 35 分钟。
 
 `script/check-windows-install.ps1` 仅允许在 GitHub 托管 Windows runner 上运行：静默安装到包含空格的临时目录（限时 120 秒），再执行 `script/smoke-app.mjs`。NSIS 可能替换同 app ID 的已有安装，因此不要在开发机上绕过此限制。启动脚本使用锁定版本的 `playwright-core` 驱动已安装的 Electron，无需下载额外浏览器；检查实际 exe/app.asar 路径、版本、隔离用户目录、主窗口可见性、React 初始化、preload/设备枚举 IPC、设置页、页面异常及正常退出。DOM 就绪可能早于原生窗口显示；通过 `script/lib/smoke-window.mjs` 最长等待 20 秒观察实际可见状态，不强制 show，超时或销毁仍失败。启动检查整体限时 90 秒，失败输出进程日志；CI 最后停止 HDC 服务。
 
@@ -179,6 +185,8 @@ M0-3 的 `.github/workflows/update-acceptance.yml` 是固定版本的实际更�
 历史提示可在默认分支手动运行同一 workflow，输入单个 `comment_id`。入口校验 ID、所属仓库与 PR，再执行相同的完整模板匹配及删除前复核；不会因手动触发而放宽删除规则。使用 `gh workflow run sourcery-quota-comments.yml --ref master -f comment_id=<ID>` 或 Actions 页面运行。未知新模板需先确认再更新；GET 与 DELETE 之间仍存在 GitHub API 不提供条件删除导致的短暂竞态。
 
 `node --test test/sourcery-quota-comments.test.cjs` 直接执行 workflow 中的真实 JavaScript，只替换 GitHub I/O，覆盖事件/手动入口、删除、保留、陈旧事件与错误处理。测试不发布模拟评论，也不冒充机器人。上线状态查看 Actions 的 `Remove Sourcery quota notices`；权限验收须使用实际 Actions 运行及评论不存在的证据，不能仅以单测通过或 workflow active 代替。
+
+手动 CI 输入 `verify_usb_relink=true` 会在 Windows x64 与 macOS arm64 的安装目录复验 Android USB 的源码重新链接，构建参数和保留材料的方式见[组件记录](../../../../docs/maintenance/android-usb-relink.md)。
 
 ## 投屏启动分段计时
 
@@ -217,6 +225,8 @@ macOS 无证书开发包可运行 `npm run pack -- --no-publish --adhoc-sign`，
 
 ### iOS USB 开发验证
 
+两平台设备助手使用 `native/ios-device/ios-device.spec` 冻结。构建时保留上游锁定依赖；spec 组合模块、数据和元数据，并从最终 PYZ 与 onedir 目录核验未使用的备份后端已排除。变更 spec 会使设备助手构建缓存失效。Windows 冻结助手时排除 PyAV 的 `av` 模块。WDA 截图由渲染器绘制 PNG，ReplayKit 的 H.264 由 WebCodecs 解码。解开 Windows 安装器的 `app-64.7z` 后，用构建 venv 执行 `python script/audit-windows-ios-media.py <解包根目录> <清单.tsv> --expect-no-pyav`，可核对实际 DLL 导入、PYZ 模块及逐文件哈希。
+
 `Release Build` 工作流在 macOS arm64 的桌面 pack 后验证独立 CLI/MCP 包并生成通用 tgz，只有该平台上传此附件；`ios-wda-artifact.yml` 先使用 macOS runner 的 Xcode 编译 unsigned WDA/ReplayKit，再向桌面构建任务提供干净 IPA；任何失败阻止桌面构建。其余平台仍生成各自桌面安装包、更新元数据及验证报告。WDA 源码与本机签名缓存不作为发行附件；仅专用资源目录内的 unsigned IPA 和 helpers 随新桌面包分发。
 
 `npm run ios:wda -- build --unsigned` 从 `vendor/ios-wda/manifest.json` 固定来源编译 WDA 和 ReplayKit 扩展；无需签名但不能用于真机安装。显式 `run --udid ... --team ...` 才签名启动，保持专用 Runner 运行。脚本用局部 `DEVELOPER_DIR`，不修改 xcode-select。`node script/check-ios-ui.mjs [证据目录]` 使用真实 Electron、生产 React/PNG/WebCodecs 与模拟设备 IPC 验证双语界面；不能替代真机。详见 [iOS USB 文档](../../../../docs/scrcpy-plus/ios-usb-wda.md)。
@@ -224,3 +234,5 @@ macOS 无证书开发包可运行 `npm run pack -- --no-publish --adhoc-sign`，
 桌面 `build` 重建生成的 `dist/build`，排除 `build/ios-wda` 源码及签名缓存，避免复用旧发行目录时携带本地 Runner/签名产物。桌面准备开发分支通过 `npm run build:ios` 单独生成并复制 `resources/ios-provisioning`；只携带 unsigned WDA 输入和自包含 helpers，不复制上述签名缓存。构建工具链、账号安全、会话预约、续签与未验收事项见 [桌面准备记录](../../../../docs/maintenance/ios-desktop-provisioning.md)。
 
 线上更新只读验证：`node script/check-release-source.mjs <预期.json> [报告.json]` 使用生产 ReleaseProvider 查询 Windows x64、Mac ARM 的稳定与预发布元数据，不下载安装包；预期 JSON 必须显式提供 stable/prerelease 的 version 和 updateAvailable，发布变化后需重新确认这些预期，示例见 `docs/maintenance/scrcpy-plus-rename/expected-dev2.json`。Harmony 用户手动重装 Plus；不提供旧地址解析或旧配置迁移代码。仓库改名状态见 [迁移记录](../../../../docs/maintenance/scrcpy-plus-rename.md)。
+
+Windows NSIS 随包声明由 `script/pack.mjs` 的 Windows extraFiles 从 `vendor/nsis` 复制到安装目录的 `licenses/nsis`。来源及安装、卸载复验见[组件记录](../../../../docs/maintenance/nsis-distribution.md)。

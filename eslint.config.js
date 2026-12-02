@@ -1,24 +1,20 @@
-const eslint = require('@eslint/js')
-const tseslint = require('typescript-eslint')
-const globals = require('globals')
-const eslintConfigPrettier = require('eslint-config-prettier')
+// SPDX-License-Identifier: MIT
+const { defineConfig, globalIgnores } = require('eslint/config')
+const javascript = require('@eslint/js')
+const typescript = require('typescript-eslint')
+const formatting = require('eslint-config-prettier/flat')
+const { node } = require('globals')
 
-module.exports = tseslint.config(
+module.exports = defineConfig(
+  globalIgnores(['**/wire.d.ts']),
   {
-    ignores: ['**/wire.d.ts'],
-  },
-  eslint.configs.recommended,
-  ...tseslint.configs.recommended,
-  eslintConfigPrettier,
-  {
-    languageOptions: {
-      globals: {
-        ...globals.node,
-      },
-    },
+    name: 'scrcpy-plus/source',
+    extends: [javascript.configs.recommended, typescript.configs.recommended],
+    languageOptions: { globals: node },
     rules: {
-      '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/ban-ts-comment': 'off',
+      '@typescript-eslint/no-explicit-any': 'off',
     },
-  }
+  },
+  formatting
 )

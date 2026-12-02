@@ -98,3 +98,96 @@ test('layout preview draws only a decoded current image and releases pointer han
   await act(async () => root.unmount())
   assert.equal(registered.size, 0)
 })
+
+test('layout overlays use document order and pick the smallest box at device coordinates', async (t) => {
+  const { DOMParser } = require('@xmldom/xmldom')
+  const hierarchy = new DOMParser().parseFromString(
+    '<Root><A x="-2" y="0" width="8" height="8">' +
+      '<B x="0" y="0" width="3" height="3"/></A>' +
+      '<C x="0" y="0" width="3" height="3"/>' +
+      '<Missing x="" y="0" width="1" height="1"/>' +
+      '<Large x="0" y="0" width="1000001" height="1000001"/></Root>',
+    'text/xml'
+  )
+  const strokes = [],
+    fills = [],
+    selected = []
+  const ctx = {
+    clearRect() {},
+    drawImage() {},
+    strokeRect(...rect) {
+      strokes.push([this.strokeStyle, this.lineWidth, ...rect])
+    },
+    fillRect(...rect) {
+      fills.push([this.fillStyle, ...rect])
+    },
+  }
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const original = window.HTMLCanvasElement.prototype.getContext
+  window.HTMLCanvasElement.prototype.getContext = () => ctx
+  t.after(async () => {
+    await act(async () => root.unmount())
+    window.HTMLCanvasElement.prototype.getContext = original
+    host.remove()
+  })
+  let canvas
+  const Screenshot = load(
+    'src/renderer/main/components/layout/Screenshot.tsx',
+    {
+      '../../store': { layout: { border: true } },
+      'common/theme': { colorPrimary: '#2469db' },
+      'licia/pointerEvent': (type) => 'mouse' + type,
+      'luna-image-viewer/react': ({ image }) => {
+        canvas = image
+        return null
+      },
+    },
+    {
+      Image: class {
+        set src(value) {
+          this.onload()
+        }
+      },
+    }
+  ).default
+  await act(async () =>
+    root.render(
+      React.createElement(Screenshot, {
+        image: { width: 40, height: 40, url: 'screen' },
+        hierarchy,
+        selected: hierarchy.getElementsByTagName('B').item(0),
+        onSelect: (el) => selected.push(el.tagName),
+      })
+    )
+  )
+  assert.deepEqual(strokes.slice(-4), [
+    ['#2469db', 2, -2, 0, 8, 8],
+    ['#2469db', 2, 0, 0, 3, 3],
+    ['#2469db', 2, 0, 0, 3, 3],
+    ['#2469db', 2, 0, 0, 1000001, 1000001],
+  ])
+  assert.deepEqual(fills.at(-1), ['rgba(147,196,125,.55)', 0, 0, 3, 3])
+  Object.defineProperty(canvas, 'clientWidth', { value: 20 })
+  function pointer(type, x, y) {
+    const event = new window.MouseEvent('mouse' + type)
+    Object.defineProperties(event, {
+      offsetX: { value: x },
+      offsetY: { value: y },
+    })
+    canvas.dispatchEvent(event)
+  }
+  for (const [x, y] of [
+    [1, 1],
+    [1.3, 0],
+    [0, 1.5],
+    [4, 4],
+  ]) {
+    pointer('down', x, y)
+    pointer('up', x, y)
+  }
+  pointer('down', 1, 1)
+  pointer('move', 2, 1)
+  pointer('up', 2, 1)
+  assert.deepEqual(selected, ['C', 'A', 'A', 'Root'])
+})

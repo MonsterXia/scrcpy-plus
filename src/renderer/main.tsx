@@ -1,85 +1,76 @@
+// SPDX-License-Identifier: MIT
 import { autorun } from 'mobx'
-import { lazy } from 'react'
+import { lazy, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
-import log from 'share/common/log'
-import { t } from 'common/util'
-import { initLanguage } from './lib/language'
-import { startVideoSession } from 'share/renderer/video/store'
 import getUrlParam from 'licia/getUrlParam'
+import { t } from 'common/util'
+import log from 'share/common/log'
 import 'share/renderer/main'
-import 'luna-toolbar/css'
-import 'luna-tab/css'
-import 'luna-notification/css'
-import 'luna-modal/css'
-import 'luna-image-viewer/css'
-import 'luna-setting/css'
-import 'luna-icon-list/css'
-import 'luna-data-grid/css'
-import 'luna-command-palette/css'
-import 'luna-dom-viewer/css'
-import 'luna-logcat/css'
-import 'luna-virtual-list/css'
-import 'luna-split-pane/css'
-import 'luna-performance-monitor/css'
+import { startVideoSession } from 'share/renderer/video/store'
+import { initLanguage } from './lib/language'
+import './window-controls.css'
 import 'share/renderer/luna.scss'
 import './luna.scss'
 import 'share/renderer/main.scss'
 import './main.scss'
 import './icon.css'
-import 'share/renderer/main'
 
-const logger = log('renderer')
-logger.info('start')
-
-function renderApp() {
-  logger.info('render app')
-
-  const container: HTMLElement = document.getElementById('app') as HTMLElement
-
-  let App = lazy(() => import('./main/App.js') as Promise<any>)
-  let title = () => PRODUCT_NAME
-
-  switch (getUrlParam('page')) {
-    case 'update':
-      App = lazy(() => import('./update/App.js') as Promise<any>)
-      document.body.classList.add('update-window')
-      title = () => t('softwareUpdate')
-      break
-    case 'video':
-      App = lazy(() => import('share/renderer/video/App.js') as Promise<any>)
-      title = () => ''
-      break
-    case 'terminal':
-      App = lazy(() => import('share/renderer/terminal/App.js') as Promise<any>)
-      title = () => t('terminal')
-      break
-    case 'process':
-      App = lazy(() => import('share/renderer/process/App.js') as Promise<any>)
-      title = () => t('processManager')
-      break
-    case 'native-mirror':
-      App = lazy(() => import('./native-mirror/App.js') as Promise<any>)
-      title = () => ''
-      break
-    case 'screencast':
-      App = lazy(() => import('./screencast/App.js') as Promise<any>)
-      title = () => t('screencast')
-      break
-    case 'about':
-      App = lazy(() => import('share/renderer/about/App.js') as Promise<any>)
-      title = () => t('aboutApp')
-      break
-  }
-
-  autorun(() => preload.setTitle(title()))
-
-  createRoot(container).render(<App />)
+interface WindowPage {
+  load: () => Promise<{ default: ComponentType }>
+  title: () => string
 }
 
-if (getUrlParam('page') === 'video') startVideoSession()
+const workspace: WindowPage = {
+  load: () => import('./main/App.js'),
+  title: () => PRODUCT_NAME,
+}
 
-;(async function () {
+const pages = new Map<string, WindowPage>([
+  ['about', {
+    load: () => import('share/renderer/about/App.js'),
+    title: () => t('aboutApp'),
+  }],
+  ['native-mirror', {
+    load: () => import('./native-mirror/App.js'),
+    title: () => '',
+  }],
+  ['process', {
+    load: () => import('share/renderer/process/App.js'),
+    title: () => t('processManager'),
+  }],
+  ['screencast', {
+    load: () => import('./screencast/App.js'),
+    title: () => t('screencast'),
+  }],
+  ['terminal', {
+    load: () => import('share/renderer/terminal/App.js'),
+    title: () => t('terminal'),
+  }],
+  ['update', {
+    load: () => import('./update/App.js'),
+    title: () => t('softwareUpdate'),
+  }],
+  ['video', {
+    load: () => import('share/renderer/video/App.js'),
+    title: () => '',
+  }],
+])
+
+async function openWindowPage() {
+  const logger = log('renderer')
+  logger.info('start')
+  const name = getUrlParam('page')
+  if (name === 'video') startVideoSession()
   await initLanguage()
 
-  renderApp()
-})()
+  logger.info('render app')
+  const page = pages.get(name ?? '') ?? workspace
+  const mount = document.getElementById('app')
+  if (!mount) throw new Error('Renderer mount element #app is missing')
+  if (name === 'update') document.body.classList.add('update-window')
+  autorun(() => preload.setTitle(page.title()))
+  const Page = lazy(page.load)
+  createRoot(mount).render(<Page />)
+}
+
+void openWindowPage()

@@ -513,7 +513,7 @@ test('overview IPC routes a USB iPhone to its metadata reader without invoking H
  const phone={key:'ios:01234567',connectionId:'01234567',platform:'ios',transport:'usb',state:'ready'}
  const api=load('src/main/lib/devices/index.ts',{
    electron:{app:{on(){}}},'share/main/lib/util':{handleEvent:(name,fn)=>handlers.set(name,fn)},
-   '../hdc':{getTargets:async()=>[],getOverview:async()=>{throw Error('must not use HDC')}},
+   '../hdc':{deviceEvents:new (require('node:events').EventEmitter)(),getTargets:async()=>[],getOverview:async()=>{throw Error('must not use HDC')}},
    './android':{discoverAndroid:async()=>[]},'./ios-usbmux':{discoverIos:async()=>[phone],getIosOverview:async target=>{calls.push(target);return {osVersion:'iOS fixture'}}},
    '../../window/nativeMirror':{nativeMirrors:{list:()=>[],reconcileIos:async()=>{}}},
    '../../window/screencast':{listSessions:()=>[]}
@@ -849,4 +849,41 @@ test('ADB discovery failures are diagnostic while a missing optional server is q
   refused = true
   await f.discoverAndroid()
   assert.equal(warnings.length, 1)
+})
+
+test('switching HDC servers invalidates a live capture even if the new server lists the same key', async () => {
+  const { EventEmitter } = require('node:events')
+  const { screencastMain } = require('./helpers/screencast-main.cjs')
+  const deviceEvents = new EventEmitter()
+  const capture = screencastMain()
+  const target = { key: 'synthetic-target', name: 'Phone' }
+  const api = load('src/main/lib/devices/index.ts', {
+    electron: { app: { on() {} } },
+    'share/main/lib/util': { handleEvent() {} },
+    '../hdc': { deviceEvents, getTargets: async () => [target] },
+    './android': { discoverAndroid: async () => [] },
+    './ios-usbmux': { discoverIos: async () => [] },
+    '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos: async () => {} } },
+    '../../window/screencast': capture,
+  })
+  api.init()
+  await api.getDevices()
+  capture.show(target)
+  const oldWindow = capture.current()
+  await capture.start(target.key)
+  await capture.trustedInput(oldWindow, target.key, async () => {})
+  capture.driver.stopCaptureScreen = async () => { throw new Error('Old HDC is gone') }
+  deviceEvents.emit('serverChanged', 55578)
+  assert.equal(api.getCurrentDevice(target.key), undefined)
+  await api.getDevices()
+  assert.equal(api.getCurrentDevice(target.key).key, target.key)
+  assert.equal(capture.listSessions().length, 0)
+  await assert.rejects(async () => capture.trustedInput(oldWindow, target.key, async () => {
+    assert.fail('input from the retired session ran')
+  }), /registered capture document|session/)
+  capture.addDriver(target.key)
+  capture.show(target)
+  await capture.start(target.key)
+  await capture.trustedInput(capture.current(), target.key, async () => {})
+  assert.equal(capture.listSessions().length, 1)
 })

@@ -2292,12 +2292,6 @@
       "repository": "https://github.com/liriliri/electron-share",
       "commit": "f9898acb070bbadb7d9b9ea2b72ec2e40c26e943",
       "license": "No standalone LICENSE in imported snapshot; original authorship retained"
-    },
-    {
-      "path": "src/renderer/icon",
-      "repository": "https://github.com/liriliri/icon-share",
-      "commit": "b463613b5ad5829131ab73268cfdc8910869a1d5",
-      "license": "No standalone LICENSE in imported snapshot; original authorship retained"
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { t } from 'common/util'
+import { computed } from 'mobx'
 import { observer } from 'mobx-react-lite'
 import Style from './PortMappingModal.module.scss'
 import LunaDataGrid from 'luna-data-grid/react'
@@ -7,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import store from '../../store'
 import { IModalProps } from 'share/common/types'
 import { notify } from 'share/renderer/lib/util'
-import { normalizePort } from '../../lib/util'
+import { normalizePort } from '../../lib/portEndpoint'
 import WorkspaceDialog from '../workspace/WorkspaceDialog'
 import ConfirmDialog from '../workspace/ConfirmDialog'
 
@@ -278,7 +279,7 @@ export default observer(function PortMappingModal(props: IModalProps) {
               minHeight={220}
               maxHeight={220}
               selectable
-              columns={columns}
+              columns={columns.get()}
             />
           </div>
           {!loading && !error && connectKey && !data.length && (
@@ -300,7 +301,8 @@ export default observer(function PortMappingModal(props: IModalProps) {
     </WorkspaceDialog>
   )
 })
-const columns = [
+
+const columns = computed(() => [
   { id: 'local', title: t('local'), sortable: true },
   { id: 'remote', title: t('remote'), sortable: true },
-]
+])

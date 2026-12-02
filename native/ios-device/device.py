@@ -6,19 +6,25 @@ import re
 import sys
 from datetime import timezone
 
-from usb_services import DeviceServiceError, InstallationProxy, installed_profile_data, paired_device
+from usb_services import (
+    DeviceServiceError, InstallationProxy, has_mounted_personalized_image, installed_profile_data, paired_device,
+)
 
 PREFIX = 'io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner.'
 
 def validate_request(r):
-    if not isinstance(r, dict) or r.get('op') not in ('inspect', 'start', 'recover'):
+    if not isinstance(r, dict) or r.get('op') not in ('inspect', 'start', 'recover', 'restart'):
         raise ValueError('protocol')
     if not isinstance(r.get('udid'), str) or not re.fullmatch(r'[a-fA-F0-9-]{8,64}', r['udid']):
         raise ValueError('protocol')
     bid = r.get('bundleId')
     if bid is not None and (not isinstance(bid, str) or not re.fullmatch(re.escape(PREFIX)+r'[A-Z0-9]{10}', bid)):
         raise ValueError('protocol')
-    if r['op'] in ('start','recover') and not bid:
+    if r['op'] == 'restart':
+        for field, pattern in [('runnerId', r'[a-zA-Z0-9-]{8,100}'), ('sessionId', r'[a-zA-Z0-9-]{1,100}')]:
+            if not isinstance(r.get(field), str) or not re.fullmatch(pattern, r[field]):
+                raise ValueError('protocol')
+    if r['op'] in ('start','recover','restart') and not bid:
         raise ValueError('protocol')
 
 def select_runner(apps, expected):
@@ -67,6 +73,7 @@ async def wda_status(udid):
             result = json.loads(body)
             value = result.get('value', {})
             return {'ready': value.get('ready') is True and value.get('scrcpyPlusProtocolVersion') == 1,
+                    **{k:v for k,v in [('runnerId', value.get('scrcpyPlusRunnerId')), ('sessionId', result.get('sessionId'))] if isinstance(v,str)},
                     'busy': bool(result.get('sessionId')), 'runnerBundleId':value.get('scrcpyPlusBundleId'), 'reachable': True, 'availability': 'available'}
     try: return await asyncio.wait_for(read(), 5)
     except Exception as e:
@@ -108,6 +115,15 @@ async def inspect(r):
     return {**status, 'installed': bool(bid), 'expiresAt': expires, 'developerMode': mode}
 
 
+def restart_needed(status, bid, expected):
+    if not status.get('ready') or status.get('runnerBundleId') != bid:
+        raise ValueError('runner-mismatch')
+    if not status.get('busy'):
+        return False
+    if (status.get('runnerId'), status.get('sessionId')) != expected:
+        raise ValueError('session-changed')
+    return True
+
 async def operate(r):
     result = await inspect(r)
     if r['op'] == 'inspect':
@@ -115,28 +131,39 @@ async def operate(r):
     recovering = r['op'] == 'recover'
     if result['availability'] == 'unknown' and not (recovering and result.get('unresponsive')):
         raise ValueError('status-unknown')
-    if result['busy']:
+    expected = (r['runnerId'], r['sessionId']) if r['op'] == 'restart' else None
+    if expected:
+        if not restart_needed(result, r['bundleId'], expected):
+            return result
+    elif result['busy']:
         raise ValueError('busy')
-    if result['ready']:
+    elif result['ready']:
         return result
     if not result['installed']:
         raise ValueError('not-installed')
     if not result['developerMode']:
         raise ValueError('developer-mode')
 
-    from pymobiledevice3.exceptions import RSDRequiredError
-    from pymobiledevice3.lockdown import create_using_usbmux
-    async with await create_using_usbmux(serial=r['udid'], connection_type='USB', autopair=False) as lockdown:
-        emit({'event':'phase','phase':'mounting'})
-        mount_over_rsd = False
-        try:
-            await ensure_developer_image(lockdown)
-        except RSDRequiredError:
-            # Newer devices install the DDI through the same tunnel used to launch the Runner.
-            mount_over_rsd = True
-    return {**result, **await start_runner(r['udid'], r['bundleId'], recovering, mount_over_rsd=mount_over_rsd)}
+    emit({'event':'phase','phase':'mounting'})
+    mount_over_rsd = False
+    try:
+        async with asyncio.timeout(5):
+            mounted = await has_mounted_personalized_image(r['udid'])
+    except (TimeoutError, EOFError, ConnectionResetError, BrokenPipeError):
+        # An inconclusive read can still be resolved by the existing mount backend.
+        mounted = False
+    if not mounted:
+        from pymobiledevice3.exceptions import RSDRequiredError
+        from pymobiledevice3.lockdown import create_using_usbmux
+        async with await create_using_usbmux(serial=r['udid'], connection_type='USB', autopair=False) as lockdown:
+            try:
+                await ensure_developer_image(lockdown)
+            except RSDRequiredError:
+                # Newer devices install the DDI through the same tunnel used to launch the Runner.
+                mount_over_rsd = True
+    return {**result, **await start_runner(r['udid'], r['bundleId'], recovering, mount_over_rsd=mount_over_rsd, expected=expected)}
 
-async def start_runner(udid, bid, recovering=False, *, mount_over_rsd=False):
+async def start_runner(udid, bid, recovering=False, *, mount_over_rsd=False, expected=None):
     from pymobiledevice3.remote.userspace_tunnel import UserspaceRsdTunnel
     async with UserspaceRsdTunnel(serial=udid,autopair=False,remotepairing_fallback=False) as rsd:
         if mount_over_rsd:
@@ -144,6 +171,9 @@ async def start_runner(udid, bid, recovering=False, *, mount_over_rsd=False):
         emit({'event':'phase','phase':'starting'})
         status = await wda_status(udid)
         for attempt in range(3 if recovering else 1):
+            if expected:
+                if not restart_needed(status, bid, expected): return status
+                break
             if (status.get('reachable') or status['ready']) and status.get('runnerBundleId') != bid: raise ValueError('runner-mismatch')
             if status['busy']: raise ValueError('busy')
             if status['ready']: return status
@@ -158,7 +188,10 @@ async def start_runner(udid, bid, recovering=False, *, mount_over_rsd=False):
             from pymobiledevice3.remote.core_device.app_service import AppServiceService
             async with AppServiceService(rsd) as service:
                 try:
-                    await service.launch_application(bid, kill_existing=recovering, environment=environment)
+                    if expected:
+                        latest = await wda_status(udid)
+                        if not restart_needed(latest, bid, expected): return latest
+                    await service.launch_application(bid, kill_existing=recovering or bool(expected), environment=environment)
                 except CoreDeviceError as error:
                     reason = core_launch_error(error)
                     if reason: raise ValueError(reason) from error
@@ -167,13 +200,20 @@ async def start_runner(udid, bid, recovering=False, *, mount_over_rsd=False):
             from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
             from pymobiledevice3.services.dvt.instruments.process_control import ProcessControl
             async with DvtProvider(rsd) as dvt, ProcessControl(dvt) as process:
-                await process.launch(bid, kill_existing=recovering, environment=environment, extra_options={'ActivateSuspended':True})
+                if expected:
+                    latest = await wda_status(udid)
+                    if not restart_needed(latest, bid, expected): return latest
+                await process.launch(bid, kill_existing=recovering or bool(expected), environment=environment, extra_options={'ActivateSuspended':True})
         deadline = asyncio.get_running_loop().time() + 90
         while asyncio.get_running_loop().time() < deadline:
             status = await wda_status(udid)
             if (status.get('reachable') or status['ready']) and status.get('runnerBundleId') != bid: raise ValueError('runner-mismatch')
+            if expected and status.get('runnerId') == expected[0]:
+                await asyncio.sleep(.5)
+                continue
             if status.get('busy'): raise ValueError('busy')
-            if status['ready']: return status
+            if status['ready'] and (not expected or status.get('runnerId')):
+                return {**status, 'restarted': True} if expected else status
             await asyncio.sleep(.5)
         raise ValueError('start-timeout')
 
@@ -196,7 +236,7 @@ def error_code(e):
         return {'disconnected': 'device-unavailable', 'app-unavailable': 'device-error'}.get(str(e), str(e))
     if isinstance(e, (EOFError, ConnectionError)):
         return 'device-unavailable'
-    if isinstance(e, ValueError) and str(e) in ('protocol','runner-mismatch','status-unknown','busy','not-installed','developer-mode','start-timeout','developer-trust','device-locked','launch-failed'): return str(e)
+    if isinstance(e, ValueError) and str(e) in ('protocol','session-changed','runner-mismatch','status-unknown','busy','not-installed','developer-mode','start-timeout','developer-trust','device-locked','launch-failed'): return str(e)
     cause = getattr(e, 'error', None)
     for _ in range(8):
         info = getattr(cause, 'user_info', None)

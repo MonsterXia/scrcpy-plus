@@ -1,130 +1,111 @@
-import Emitter from 'licia/Emitter'
-import $ from 'licia/$'
-import { classPrefix, getPlatform } from './util'
-import each from 'licia/each'
-import extend from 'licia/extend'
-import defaults from 'licia/defaults'
-import remove from 'licia/remove'
-import theme from 'licia/theme'
-import startWith from 'licia/startWith'
-
-interface IOptions {
-  compName: string
-}
-
-export interface IComponentOptions {
-  theme?: string
-}
+// SPDX-License-Identifier: MIT
+import Emitter from 'licia/Emitter.js'
+import $ from 'licia/$.js'
+type Child = { destroy(): void; setOption(name: string, value: any): void }
 
 export default class Component<
-  Options extends IComponentOptions = any
+  Options extends { theme?: string },
 > extends Emitter {
-  c: (name: string) => string
-  container: HTMLElement
-  $container: $.$
-  private subComponents: Component[] = []
-  private compName: string
-  private theme = ''
-  protected options: Required<Options>
+  readonly $container: ReturnType<typeof $>
+  private platformClass: string
+  private children = new Set<Child>()
+  private scheme: MediaQueryList | undefined
+  protected disposed = false
+
   constructor(
-    container: Element,
-    { compName }: IOptions,
-    { theme: t = 'light' }: IComponentOptions = {}
+    readonly container: HTMLElement,
+    private prefix: string,
+    protected options: Options,
   ) {
     super()
-    this.compName = compName
-    this.c = classPrefix(compName)
-    this.options = {} as Required<Options>
-
-    this.container = container as HTMLElement
     this.$container = $(container)
-    this.$container.addClass([
-      `luna-${compName}`,
-      this.c(`platform-${getPlatform()}`),
-    ])
-
-    this.on('changeOption', (name, val) => {
-      if (name === 'theme' && val) {
-        let t = val
-        if (val === 'auto') {
-          t = theme.get()
-        }
-        this.setTheme(t)
-        each(this.subComponents, (component) =>
-          component.setOption('theme', val)
-        )
-      }
-    })
-
-    theme.on('change', this.onThemeChange)
-
-    this.setOption('theme', t)
+    const platform =
+      container.ownerDocument.defaultView?.navigator.platform || ''
+    this.platformClass = this.c(
+      'platform-' +
+        (/win/i.test(platform)
+          ? 'windows'
+          : /mac/i.test(platform)
+            ? 'mac'
+            : 'linux'),
+    )
+    container.classList.add(this.platformClass)
+    this.scheme = container.ownerDocument.defaultView?.matchMedia?.(
+      '(prefers-color-scheme: dark)',
+    )
+    this.scheme?.addEventListener('change', this.applyTheme)
+    container.classList.add(prefix)
+    this.applyTheme()
   }
-  destroy() {
-    this.destroySubComponents()
-    const { $container } = this
-    const classes = $container.attr('class')
-    each(classes.split(/\s+/), (c) => {
-      if (startWith(c, `luna-${this.compName}`)) {
-        $container.rmClass(c)
-      }
-    })
-    $container.html('')
-    this.emit('destroy')
-    this.removeAllListeners()
-    theme.off('change', this.onThemeChange)
-  }
-  setOption(name: string | Partial<Options>, val?: any) {
-    const options: any = this.options
-    let newOptions: any = {}
-    if (typeof name === 'string') {
-      newOptions[name] = val
-    } else {
-      newOptions = name
+
+  c = (names: string): string => {
+    const qualify = (value: string) =>
+      value.replace(/\S+/g, (token) =>
+        token.replace(/[\w-]+/, (word) =>
+          word.startsWith(this.prefix + '-') ? word : this.prefix + '-' + word,
+        ),
+      )
+    if (!names.trimStart().startsWith('<')) return qualify(names)
+    const template = this.container.ownerDocument.createElement('template')
+    template.innerHTML = names
+    for (const el of template.content.querySelectorAll('[class]')) {
+      el.setAttribute('class', qualify(el.getAttribute('class') || ''))
     }
-    each(newOptions, (val, name: string) => {
-      const oldVal = options[name]
-      options[name] = val
-      if (val === oldVal) {
-        return
-      }
-      this.emit('changeOption', name, val, oldVal)
-    })
+    return template.innerHTML
   }
+
+  private applyTheme = () => {
+    const requested = this.options.theme || 'light'
+    const dark =
+      requested === 'dark' || (requested === 'auto' && !!this.scheme?.matches)
+    this.container.classList.toggle(this.c('theme-dark'), dark)
+    this.container.classList.toggle(this.c('theme-light'), !dark)
+    for (const child of this.children) child.setOption('theme', requested)
+  }
+
+  getOption<K extends keyof Options>(name: K): Options[K]
+  getOption(name: string): any
   getOption(name: string) {
-    return (this.options as any)[name]
+    return this.options[name as keyof Options]
   }
-  addSubComponent(component: Component) {
-    component.setOption('theme', this.options.theme)
-    this.subComponents.push(component)
+
+  setOption(name: string | Partial<Options>, value?: any) {
+    if (typeof name !== 'string') {
+      for (const [key, item] of Object.entries(name)) this.setOption(key, item)
+      return
+    }
+    const key = name as keyof Options
+    const previous = this.options[key]
+    if (this.disposed || Object.is(previous, value)) return
+    this.options[key] = value
+    if (name === 'theme') this.applyTheme()
+    this.emit('changeOption', name, value, previous)
   }
-  removeSubComponent(component: Component) {
-    remove(this.subComponents, (com) => com === component)
+
+  addSubComponent(child: Child) {
+    this.children.add(child)
+    child.setOption('theme', this.options.theme || 'light')
+  }
+  removeSubComponent(child: Child) {
+    this.children.delete(child)
   }
   destroySubComponents() {
-    each(this.subComponents, (component) => component.destroy())
-    this.subComponents = []
+    for (const child of this.children) child.destroy()
+    this.children.clear()
   }
-  protected initOptions(options: Options, defs: any = {}) {
-    defaults(options, defs)
-    extend(this.options, options)
-  }
-  protected find(selector: string) {
-    return this.$container.find(this.c(selector))
-  }
-  private setTheme(theme: string) {
-    const { c, $container } = this
 
-    if (this.theme) {
-      $container.rmClass(c(`theme-${this.theme}`))
-    }
-
-    $container.addClass(c(`theme-${theme}`))
-    this.theme = theme
-  }
-  private onThemeChange = (t: string) => {
-    if (this.options.theme === 'auto') {
-      this.setTheme(t)
-    }
+  destroy() {
+    if (this.disposed) return
+    this.disposed = true
+    this.scheme?.removeEventListener('change', this.applyTheme)
+    this.destroySubComponents()
+    this.container.classList.remove(
+      this.prefix,
+      this.platformClass,
+      this.c('theme-dark'),
+      this.c('theme-light'),
+    )
+    this.emit('destroy')
+    this.removeAllListeners()
   }
 }

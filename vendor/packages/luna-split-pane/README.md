@@ -1,5 +1,7 @@
 # Luna Split Pane
 
+Scrcpy Plus maintains the component, framework bindings and stylesheet in this private package under the MIT license. Build the local entries with npm run build:vendor. The following reference, upstream metadata and license retain the original Luna package's provenance.
+
 A component for creating resizable split panes.
 
 ## Demo

@@ -68,7 +68,7 @@ test('CSS scopes classes and IDs without changing attributes, URLs or keyframes'
   assert.match(output, /@keyframes spin/)
 })
 
-test('Licia regenerates runtime, types and indexes from editable upstream modules', async (t) => {
+test('Licia regenerates a mixed TypeScript and legacy package without publishing invalid edits', async (t) => {
   assert.ok(fs.existsSync(path.join(root, 'vendor/packages/licia/src/cloneDeep.js')))
   assert.ok(fs.existsSync(path.join(root, 'vendor/packages/licia/test/cloneDeep.js')))
   const { buildPackage } = await import('../script/lib/vendor-build.mjs')
@@ -76,15 +76,37 @@ test('Licia regenerates runtime, types and indexes from editable upstream module
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   fs.mkdirSync(path.join(dir, 'src'))
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'licia' }))
-  fs.writeFileSync(path.join(dir, 'src/base.js'), '/* module\n * env: all\n */\n/* typescript\n * export declare const base: number;\n */\nexports = 3;')
+  const base = path.join(dir, 'src/base.ts')
+  fs.writeFileSync(base, 'const base: number = 3; export = base;')
   const input = path.join(dir, 'src/double.js')
   fs.writeFileSync(input, "/* module\n * env: all\n */\n/* typescript\n * export declare function double(): number;\n */\n_('base');\nexports = () => base * 2;")
+  const consumer = path.join(dir, 'src/consumer.ts')
+  fs.writeFileSync(consumer, "import double = require('./double'); const value: number = double(); export = value;")
   await buildPackage(dir)
   const output = path.join(dir, 'double.js')
   assert.equal(require(output)(), 6)
+  assert.equal(require(path.join(dir, 'consumer.js')), 6)
+  assert.equal(require(path.join(dir, 'node.js')).base, 3)
+  assert.match(fs.readFileSync(path.join(dir, 'base.d.ts'), 'utf8'), /declare const base: number/)
+  fs.writeFileSync(base, 'const base: string = 3; export = base;')
+  await assert.rejects(buildPackage(dir), /not assignable/)
+  assert.match(fs.readFileSync(path.join(dir, 'base.d.ts'), 'utf8'), /declare const base: number/)
+  fs.mkdirSync(path.join(dir, 'src/nested'))
+  fs.writeFileSync(path.join(dir, 'src/nested/base.ts'), 'const value = 4; export = value;')
+  fs.writeFileSync(base, "import nested = require('./nested/base'); export = nested;")
+  await assert.rejects(buildPackage(dir), /Nested Licia module output/)
+  fs.writeFileSync(base, 'const base: number = 3; export = base;')
+  fs.writeFileSync(path.join(dir, 'src/base.js'), '')
+  await assert.rejects(buildPackage(dir), /Duplicate Licia/)
+  fs.unlinkSync(path.join(dir, 'src/base.js'))
   assert.match(fs.readFileSync(path.join(dir, 'double.d.ts'), 'utf8'), /declare function double\(\): number/)
   assert.match(fs.readFileSync(path.join(dir, 'browser.js'), 'utf8'), /exports.double/)
   fs.writeFileSync(input, fs.readFileSync(input, 'utf8').replace('base * 2', 'String(base)').replace('(): number', '(): string'))
+  await assert.rejects(buildPackage(dir), /not assignable/)
+  delete require.cache[require.resolve(output)]
+  assert.equal(require(output)(), 6)
+  assert.match(fs.readFileSync(path.join(dir, 'double.d.ts'), 'utf8'), /\(\): number/)
+  fs.unlinkSync(consumer)
   await buildPackage(dir)
   delete require.cache[require.resolve(output)]
   assert.equal(require(output)(), '3')
@@ -108,7 +130,7 @@ test('all generated Luna entry points and React wrappers bundle from local sourc
     const pkgDir = path.join(root, 'vendor/packages', name)
     const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json')))
     for (const entry of ['.', './react'].filter(e => pkg.exports[e])) {
-      const result = await build({ entryPoints: [path.join(pkgDir, pkg.exports[entry])], bundle: true,
+      const result = await build({ entryPoints: [path.join(pkgDir, pkg.exports[entry].import ?? pkg.exports[entry])], bundle: true,
         write: false, platform: 'browser', format: 'esm', logLevel: 'silent' })
       assert.ok(result.outputFiles[0].contents.length)
     }

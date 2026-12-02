@@ -25,7 +25,7 @@ export interface MirrorSession {
   brand?: string
   platform: string
   state: 'starting' | 'authorizing' | 'waiting' | 'running' | 'disconnected' | 'error' | 'stopping'
-  connectionIssue?: 'usb-access' | 'ios-wda' | 'ios-wda-update' | 'ios-cleanup-unknown'
+  connectionIssue?: 'usb-access' | 'ios-wda' | 'ios-wda-update' | 'ios-wda-busy' | 'ios-wda-stalled' | 'ios-cleanup-unknown'
   videoMode?: 'screenshot' | 'video-starting' | 'video' | 'video-error'
 }
 export type NativeMirrorInput = (

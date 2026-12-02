@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { Hdc } = require('hdckit')
+const Target = require('hdckit/dist/hdc/Target').default
+const { readPorts } = require('hdckit/dist/hdc/util')
+const { ForwardPortCommand, RemoveForwardPortCommand } = require('hdckit/dist/hdc/command/forward')
+const { ReversePortCommand } = require('hdckit/dist/hdc/command/reverse')
+const { ListForwardsCommand } = require('hdckit/dist/hdc/command/forward')
+const { ListReversesCommand } = require('hdckit/dist/hdc/command/reverse')
+
+test('raw port lists preserve the direction substring, input order and untrimmed fields', () => {
+  const text = 'a tcp:1 tcp:2 [Forward]\na tcp:1 tcp:2 [Forward]\nb tcp:3 tcp:4 [Reverse]\n x y ForwardMarker\nForward'
+  assert.deepEqual(readPorts(text), [
+    { target: 'a', local: 'tcp:1', remote: 'tcp:2' },
+    { target: 'a', local: 'tcp:1', remote: 'tcp:2' },
+    { target: '', local: 'x', remote: 'y' },
+    { target: 'Forward', local: undefined, remote: undefined },
+  ])
+  assert.deepEqual(readPorts(text, true), [{ target: 'b', local: 'tcp:4', remote: 'tcp:3' }])
+  assert.deepEqual(readPorts(text + ' DeviceEmpty'), [])
+})
+
+test('target operations send ordered endpoints and list only their target', async () => {
+  const calls = []
+  const client = Hdc.createClient()
+  const channel = {
+    async send(buf) { calls.push(buf.toString()) },
+    async readValue() {
+      return Buffer.from(calls.at(-1) === 'fport ls'
+        ? 'A t:1 t:2 [Forward]\nB t:3 t:4 [Forward]\nA t:5 t:6 [Reverse]'
+        : 'OK success')
+    },
+  }
+  client.connection = async () => channel
+  const target = client.getTarget('A')
+  target.transport = async () => channel
+  await target.forward('l', 'r')
+  await target.reverse('r', 'l')
+  await target.removeForward('l', 'r')
+  await target.removeReverse('r', 'l')
+  assert.deepEqual(await target.listForwards(), [{ target: 'A', local: 't:1', remote: 't:2' }])
+  assert.deepEqual(await target.listReverses(), [{ target: 'A', local: 't:6', remote: 't:5' }])
+  assert.deepEqual(calls, ['fport l r', 'rport r l', 'fport rm l r', 'fport rm r l', 'fport ls', 'fport ls'])
+})
+
+test('command success markers remain case sensitive and failures retain the complete response', async () => {
+  for (const [Type, accepted, refused] of [
+    [ForwardPortCommand, 'prefixOKsuffix', 'ok'], [ReversePortCommand, 'OK', 'Ok'],
+    [RemoveForwardPortCommand, 'prefixsuccessSuffix', 'Success'],
+  ]) {
+    for (const [reply, ok] of [[accepted, true], [refused, false]]) {
+      const cmd = new Type({ async send() {}, async readValue() { return Buffer.from(reply) } })
+      const result = cmd.execute('a', 'b')
+      if (ok) assert.equal(await result, undefined)
+      else await assert.rejects(result, { message: reply })
+    }
+  }
+})
+
+test('a failed write rejects every port command before a reply is consumed', async () => {
+  const failure = new Error('channel write failed')
+  for (const Type of [ForwardPortCommand, ReversePortCommand, RemoveForwardPortCommand, ListForwardsCommand, ListReversesCommand]) {
+    let ends = 0, reads = 0
+    const cmd = new Type({
+      end() { ends++ }, async readValue() { reads++; return Buffer.alloc(0) },
+    })
+    cmd.send = async () => { throw failure }
+    await assert.rejects(cmd.execute('tcp:1', 'tcp:2'), error => error === failure)
+    assert.equal(reads, 0)
+    assert.equal(ends, 1)
+  }
+})
+
+test('inherited removals work with existing Target subclass helpers', async () => {
+  class LocalTarget extends Target {
+    probing = 'local'
+    probe() { throw Error('local probe') }
+    removeMapping() { throw Error('local helper') }
+  }
+  const client = Hdc.createClient()
+  const target = new LocalTarget(client, 'A')
+  const sent = []
+  client.connection = async () => ({
+    async send(bytes) { sent.push(bytes.toString()) },
+    async readAll() { return Buffer.from('ready') },
+    async readValue() { return Buffer.from('success') },
+  })
+  await target.removeReverse('r', 'l')
+  await target.removeForward('l', 'r')
+  assert.deepEqual(sent, ['shell echo ready\n', 'fport rm r l', 'fport rm l r'])
+})

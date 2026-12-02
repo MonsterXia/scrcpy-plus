@@ -118,8 +118,8 @@ Report other problems through [Issues](https://github.com/MonsterXia/scrcpy-plus
 | `src/main/`, `src/preload/` | Electron main process, device operations and IPC bridge |
 | `src/renderer/`, `src/common/` | React windows, shared application types, translations and themes |
 | `src/share/`, `src/renderer/icon/` | Shared Electron code and icon sources, tracked as ordinary directories |
-| `vendor/packages/hdckit/src/` | Original HDC client TypeScript |
-| `vendor/packages/licia/src/`, `vendor/packages/licia/test/` | Original Licia modules, embedded types and upstream tests |
+| `vendor/packages/hdckit/src/` | HDC client TypeScript, including Scrcpy Plus target discovery |
+| `vendor/packages/licia/src/`, `vendor/packages/licia/test/` | Independent TypeScript modules, retained JavaScript modules with embedded types, and tests |
 | `vendor/packages/luna-*/src/` | Luna component TypeScript/React wrappers, styles and per-version shared code |
 | `script/`, `test/`, `.github/workflows/` | Local generators, application regression tests, builds and CI |
 | `build/`, `docs/` | Tracked application icons and project documentation |
@@ -128,7 +128,7 @@ Report other problems through [Issues](https://github.com/MonsterXia/scrcpy-plus
 
 ## Local development
 
-The project uses Electron, React, and TypeScript. You need **Node.js 22.12.0 or later** and Git. The resource download script also requires `curl` and `unzip`; on Windows, these tools can be provided by Git Bash.
+The project uses Electron, React, and TypeScript. You need **Node.js 22.12.0 or later** and Git. Device resource preparation uses `curl` and the ZIP extractor installed by npm.
 
 ```sh
 git clone https://github.com/MonsterXia/scrcpy-plus.git
@@ -155,7 +155,7 @@ The app depends on the Electron main process; the Vite page cannot run as a stan
 
 ### Editing local dependencies
 
-HDC and Luna are compiled from their original TypeScript/styles. Licia is generated from original JavaScript modules containing dependency and type definitions; edit its matching upstream tests as well. Existing package imports such as `hdckit`, `licia/trim` and `luna-setting` resolve to local `file:` dependencies.
+HDC and Luna compile from local sources. The HDC client combines the remaining upstream commands with [Scrcpy Plus client entry points, target discovery, host transport, target shell, port mappings, native file/package commands, streaming HiLog and UITest RPC transport](docs/maintenance/hdckit-migration.md). Licia builds its existing entry points from independent TypeScript modules and retained JavaScript modules with embedded dependency and type definitions. Existing package imports such as `hdckit`, `licia/trim` and `luna-setting` resolve to local `file:` dependencies.
 
 ```sh
 npm run build:vendor

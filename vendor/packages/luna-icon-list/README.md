@@ -2,6 +2,14 @@
 
 Show list of icons and their names.
 
+Scrcpy Plus builds the local TypeScript, React and SCSS implementation under
+`src/icon-list/`. The module and CSS import names remain stable. Include
+`luna-drag-selector/css` when enabling rectangle selection. The package reads
+`name` as markup, so escape user-provided labels. See the
+[migration record](../../../docs/maintenance/luna-icons-migration.md) for the
+source boundary, keyboard and selection behavior, rollback and test commands.
+The upstream README below and the original LICENSE document the imported release.
+
 ## Demo
 
 https://luna.liriliri.io/?path=/story/icon-list

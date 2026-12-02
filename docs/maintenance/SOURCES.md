@@ -1,5 +1,9 @@
 # 维护来源记录
 
+2026-12-01 用户补充要求独立重写 README 所列的 Echo 派生实现及 hdckit、Luna、Licia。基线为 `87e36e54`，范围、既有证据与剩余验收见[四项上游重写验收](mit-runbook.md#四项上游重写验收)。
+
+2026-12-01 对照主干 `1bd0df6` 的许可声明、iOS 锁文件与冻结脚本，以及 [dev.5 原生制品清单](dev5-native.md)和 [CLI 打包输入](cli-mcp-migration.md)，将剩余许可任务按组件登记到 [MIT Runbook](mit-runbook.md#待处理的许可事项)。
+
 2026-11-30 用户确认 MIT 迁移作为开发支线，逐组件替换，其他功能照常开发。自有代码目标 MIT，目标包排除强 copyleft；Echo 和 electron-share 无改授授权，无线 AirPlay 可单独暂时下线，USB iOS 保留免配置体验。见[长期 Runbook](mit-runbook.md)与[来源及成品核对](mit-migration.md)。
 
 2026-11-30 用户要求发布下一个开发版本。已通过 GitHub 预发布渠道交付 1.0.5-dev.5。见[发行记录](../releases/1.0.5-dev.5.md)。

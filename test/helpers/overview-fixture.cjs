@@ -147,6 +147,7 @@ async function fixture(t, { wallClock = false, envPort, expectedPort = 8710 } = 
     setTimeout(callback, ms) { state.deadlines.push(ms); return setTimeout(callback, wallClock ? ms : 100) },
   })
   const imports = {
+    './hdc/serverPort': { detectServerPort: async () => undefined },
     hdckit: { createClient(options) {
       initOptions.push(options)
       const client = Hdc.createClient(options)

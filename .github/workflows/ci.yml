@@ -7,6 +7,14 @@ on:
     branches: [master]
   workflow_dispatch:
     inputs:
+      verify_ui_assets:
+        description: Check installed Windows Chinese fonts across themes and display scales
+        type: boolean
+        default: false
+      verify_usb_relink:
+        description: Rebuild and relink libusb against the installed desktop on both platforms
+        type: boolean
+        default: false
       verify_dev5_upgrade:
         description: Check installation over dev.5 and removal of its wireless receiver
         type: boolean
@@ -20,23 +28,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: classify
+        name: Check for documentation-only changes
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          DIFF_RANGE: ${{ github.event_name == 'pull_request' && format('{0}...{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
+        run: |
+          # Changes to the gate must run the tests that exercise it.
+          if git diff --quiet --no-renames "$DIFF_RANGE" -- .github/workflows/ci.yml script/check-ci-docs.sh; then
+            bash script/check-ci-docs.sh "$DIFF_RANGE"
+          else
+            echo "CI rules changed or comparison unavailable; running normal CI."
+          fi
+
   ios-wda:
+    needs: changes
     # Package CI is automatic only for release preparation PRs from this repository.
     if: >-
-      (github.event_name == 'pull_request' &&
+      (needs.changes.outputs.docs_only != 'true' && github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        startsWith(github.head_ref, 'codex/release-') &&
        !endsWith(github.head_ref, '-evidence') &&
        !endsWith(github.head_ref, '-operations')) ||
-      (github.event_name == 'workflow_dispatch' && inputs.verify_dev5_upgrade)
+      (github.event_name == 'workflow_dispatch' && (inputs.verify_dev5_upgrade || inputs.verify_ui_assets || inputs.verify_usb_relink))
     uses: ./.github/workflows/ios-wda-artifact.yml
 
   checks:
+    needs: changes
+    # A failed documentation check must also fail this required check.
+    if: ${{ always() && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
     # Keep the required check names stable when jobs are skipped.
     name: test
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Require successful change detection and documentation checks
+        if: cancelled() || needs.changes.result != 'success'
+        run: exit 1
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -50,7 +89,8 @@ jobs:
         run: npm test
 
   lint:
-    if: github.event_name != 'pull_request'
+    needs: changes
+    if: github.event_name != 'pull_request' && needs.changes.outputs.docs_only != 'true'
     name: lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -94,8 +134,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Download device resources
-        # Explicitly choose Git Bash instead of a potentially unavailable WSL Bash.
-        run: npx --no-install zx --shell "C:/Program Files/Git/bin/bash.exe" script/resources.mjs
+        run: npm run init
       - name: Prepare source backend toolchain
         uses: ./.github/actions/platform-toolchain
       - uses: ./.github/actions/ios-toolchain
@@ -128,8 +167,19 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.verify_dev5_upgrade
         run: node script/prepare-dev5-upgrade.mjs
       - name: Install and smoke test Windows application
-        timeout-minutes: 5
+        timeout-minutes: ${{ inputs.verify_usb_relink && 12 || 5 }}
+        env:
+          SCRCPY_PLUS_CHECK_USB_RELINK: ${{ inputs.verify_usb_relink && '1' || '' }}
+          SCRCPY_PLUS_FONT_EVIDENCE: ${{ inputs.verify_ui_assets && format('{0}/ui-font-evidence', runner.temp) || '' }}
         run: ./script/check-windows-install.ps1
+      - name: Upload Chinese UI measurements and screenshots
+        if: ${{ !cancelled() && inputs.verify_ui_assets }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-chinese-ui
+          path: ${{ runner.temp }}/ui-font-evidence
+          if-no-files-found: error
+          retention-days: 30
 
   macos-package:
     needs: ios-wda
@@ -173,5 +223,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.verify_dev5_upgrade
         run: node script/prepare-dev5-upgrade.mjs
       - name: Install from DMG and smoke test application
-        timeout-minutes: 5
+        timeout-minutes: ${{ inputs.verify_usb_relink && 12 || 5 }}
+        env:
+          SCRCPY_PLUS_CHECK_USB_RELINK: ${{ inputs.verify_usb_relink && '1' || '' }}
         run: node script/check-macos-install.mjs

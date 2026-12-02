@@ -226,8 +226,8 @@ async function settledWithin(promise, ms = 250) {
 test('peer EOF rejects pending control requests and clears the dead connection', async t => {
   const c = await fixture(t, socket => socket.once('data', () => socket.end()))
   assert.equal(await settledWithin(c.sendMessage({ method: 'stopCaptureScreen' })), 'rejected')
-  assert.equal(c.resolves.size, 0)
-  assert.equal(c.rejects.size, 0)
+  assert.equal(c.pending.size, 0)
+
 })
 
 test('explicit close rejects every request, including a pending stop', async t => {
@@ -236,8 +236,8 @@ test('explicit close rejects every request, including a pending stop', async t =
   const second = settledWithin(c.sendMessage({ method: 'getDisplaySize' }))
   c.end()
   assert.deepEqual(await Promise.all([first, second]), ['rejected', 'rejected'])
-  assert.equal(c.resolves.size, 0)
-  assert.equal(c.rejects.size, 0)
+  assert.equal(c.pending.size, 0)
+
 })
 
 test('a request deadline retires the socket and rejects other in-flight requests', async t => {
@@ -248,10 +248,10 @@ test('a request deadline retires the socket and rejects other in-flight requests
   assert.equal(await first, 'rejected')
   assert.equal(await second, 'rejected')
   assert.ok(socket.destroyed)
-  assert.equal(c.resolves.size, 0)
-  assert.equal(c.rejects.size, 0)
+  assert.equal(c.pending.size, 0)
+
   assert.equal(await settledWithin(c.sendMessage({ method: 'after-close' })), 'rejected')
-  assert.equal(c.resolves.size, 0, 'closed send must not leak a pending entry')
+  assert.equal(c.pending.size, 0, 'closed send must not leak a pending entry')
 })
 
 test('transport failure identifies each pending API without including input arguments', async t => {
@@ -270,15 +270,16 @@ test('transport failure identifies each pending API without including input argu
   }
 })
 
-test('successful reply cancels its timer and leaves the stream usable', async t => {
+test('successful reply cancels its timer and leaves the stream usable', { timeout: 5000 }, async t => {
   const c = await fixture(t, socket => socket.on('data', bytes => {
     const id = bytes.readUInt32BE(Buffer.byteLength('_uitestkit_rpc_message_head_'))
     socket.write(packet(id, JSON.stringify({ result: 'ok' })))
   }))
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   assert.equal((await c.sendMessage({ method: 'first' }, 40)).result, 'ok')
-  await new Promise(resolve => setTimeout(resolve, 70))
+  t.mock.timers.tick(70)
   assert.equal((await c.sendMessage({ method: 'second' }, 40)).result, 'ok')
-  assert.equal(c.timers?.size, 0)
+  assert.equal(c.pending.size, 0)
 })
 
 test('ordinary requests have a deadline even when callers do not supply one', async t => {
@@ -303,7 +304,7 @@ test('same-tick identical requests have distinct IDs and each receives its own r
     first = c.sendMessage({ method: 'same' })
     second = c.sendMessage({ method: 'same' })
   } finally { Date.now = originalNow }
-  const ids = [...c.resolves.keys()]
+  const ids = [...c.pending.keys()]
   assert.equal(ids.length, 2)
   c.onData(Buffer.concat(ids.map((id, i) => packet(id, JSON.stringify({ result: i })))))
   assert.deepEqual((await Promise.all([first, second])).map(x => x.result), [0, 1])

@@ -16,12 +16,12 @@
     "url": "https://github.com/liriliri/luna/issues"
   },
   "homepage": "https://github.com/liriliri/luna#readme",
-  "dependencies": {
-    "licia": "^1.46.0"
-  },
   "module": "esm/menu/index.js",
   "exports": {
-    ".": "./esm/menu/index.js",
+    ".": {
+      "import": "./esm/menu/index.js",
+      "require": "./cjs/menu/index.js"
+    },
     "./css": "./luna-menu.css",
     "./luna-menu.css": "./luna-menu.css",
     "./package.json": "./package.json"

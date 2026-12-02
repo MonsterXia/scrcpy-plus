@@ -18,10 +18,22 @@ function fixture(t) {
     fs.mkdirSync(path.join(root, dir), { recursive: true })
     fs.writeFileSync(path.join(root, dir, 'fixture.txt'), dir)
   }
+  const harmony = structuredClone(require('../vendor/harmony-host/members.json'))
+  for (const members of Object.values(harmony)) {
+    const group = Object.hasOwn(members, 'minUiTestVersion.txt') ? 'uitestkit_sdk' : 'hdc'
+    for (const name of Object.keys(members)) {
+      fs.writeFileSync(path.join(root, 'resources', group, name), name)
+      members[name] = require('node:crypto').createHash('sha256').update(name).digest('hex')
+    }
+  }
+  fs.mkdirSync(path.join(root, 'vendor/harmony-host'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'vendor/harmony-host/members.json'), JSON.stringify(harmony))
   const manifestPath = 'build/mac-icon/manifest.json'
   const iconManifest = require('../build/mac-icon/manifest.json')
   const licenseFixtures = [
     'LICENSES/MIT.txt',
+    'vendor/harmony-host/libusb-AUTHORS',
+    'vendor/harmony-host/libusb-COPYING',
     'node_modules/custom-electron-titlebar/LICENSE',
     'node_modules/@xterm/xterm/css/xterm.css',
     ...rendererPackages.map(name => `node_modules/${name}/LICENSE`),
@@ -106,6 +118,10 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
     fs.mkdirSync(path.join(f.root, dir), { recursive: true })
     fs.writeFileSync(path.join(f.root, dir, 'plus_airplay.node'), 'old addon')
   }
+  for (const group of ['hdc', 'uitestkit_sdk']) {
+    fs.mkdirSync(path.join(f.root, 'dist/resources', group), { recursive: true })
+    fs.writeFileSync(path.join(f.root, 'dist/resources', group, 'stale.txt'), 'old build')
+  }
   const result = f.run()
   assert.equal(result.status, 0, result.stderr)
   const pkg = JSON.parse(fs.readFileSync(path.join(f.root, 'dist/package.json')))
@@ -114,11 +130,20 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/LICENSE'), 'utf8'), 'application license fixture')
   assert.match(fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /upstream license fixture/)
   const notices = fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8')
+  const hostUsbNotice = notices.slice(notices.indexOf('HDC host USB library')).split('='.repeat(72))[0]
+  for (const name of ['libusb-AUTHORS', 'libusb-COPYING']) {
+    assert.ok(hostUsbNotice.includes(fs.readFileSync(path.join(f.root, 'vendor/harmony-host', name), 'utf8')), name)
+  }
+  assert.ok(notices.includes('Echo by surunzi (AGPL-3.0)'))
+  assert.ok(notices.includes('https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b'))
+  assert.ok(notices.includes('src/renderer/screencast/lib/pointerPosition.ts'))
   assert.ok(notices.includes('src/main/lib/hdc/bundleList.ts'))
   assert.ok(notices.includes('src/main/lib/hdc/processList.ts'))
+  assert.ok(notices.includes('src/main/lib/hdc/hilogSessions.ts'))
   assert.ok(notices.includes('src/main/lib/menu.ts'))
   assert.ok(notices.includes('src/renderer/screencast/lib/util.ts'))
   assert.ok(notices.includes('src/share/renderer/dialog/'))
+  assert.ok(notices.includes('src/share/main/lib/contextMenu.ts'))
   assert.ok(notices.includes('src/share/renderer/components/ToolbarIcon.tsx'))
   assert.ok(notices.includes('src/share/renderer/tool-window/ToolWindow.tsx'))
   assert.ok(notices.includes('src/share/main/window/process.ts'))
@@ -142,6 +167,9 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   }
   assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'LICENSES/MIT.txt'), 'utf8')))
   assert.match(notices, /Scrcpy Plus shared Electron preload, window manager/)
+  for (const file of ['index.ts', 'main.ts', 'deviceTools.ts']) {
+    assert.ok(notices.includes('src/preload/' + file))
+  }
   assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8')))
   assert.deepEqual(pkg.devDependencies, { electron: '45.0.0' })
   assert.deepEqual(pkg.scripts, { start: 'electron main/index.js' })
@@ -150,8 +178,13 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   }
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/android/scrcpy-server'), 'utf8'), 'android source-built fixture')
   assert.equal(fs.existsSync(path.join(f.root, 'dist/resources/airplay')), false)
-  assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/hdc/fixture.txt'), 'utf8'), 'resources/hdc')
-  assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/uitestkit_sdk/fixture.txt'), 'utf8'), 'resources/uitestkit_sdk')
+  for (const group of ['hdc', 'uitestkit_sdk']) {
+    assert.equal(fs.existsSync(path.join(f.root, 'dist/resources', group, 'fixture.txt')), false)
+    assert.equal(fs.existsSync(path.join(f.root, 'dist/resources', group, 'stale.txt')), false)
+  }
+  const hdc = process.platform === 'win32' ? 'hdc.exe' : 'hdc'
+  assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/hdc', hdc), 'utf8'), hdc)
+  assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/uitestkit_sdk/minUiTestVersion.txt'), 'utf8'), 'minUiTestVersion.txt')
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/native-video/fixture.so'), 'utf8'), 'native fixture')
   assert.match(fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /native upstream license fixture/)
   assert.deepEqual(fs.readdirSync(path.join(f.root, 'dist/resources/native-video')).sort(), ['LICENSE', 'README.md', 'fixture.so', 'manifest.json'])
@@ -226,3 +259,50 @@ test('distribution rejects icon files from a different generation', t => {
 })
 
 test('distribution rejects tampered bundled WDA',t=>{const f=fixture(t);fs.writeFileSync(path.join(f.root,'resources/ios-provisioning/WDA.ipa'),'tampered');assert.notEqual(f.run().status,0)})
+
+test('distribution rejects a changed Harmony library or missing SDK member', t => {
+  const f = fixture(t)
+  const file = path.join(f.root, 'resources/hdc', process.platform === 'win32' ? 'libusb_shared.dll' : 'libusb_shared.dylib')
+  const original = fs.readFileSync(file)
+  fs.writeFileSync(file, 'wrong host library')
+  const corrupt = f.run()
+  assert.notEqual(corrupt.status, 0)
+  assert.match(corrupt.stderr, /Harmony resource checksum mismatch/)
+  fs.writeFileSync(file, original)
+  fs.unlinkSync(path.join(f.root, 'resources/uitestkit_sdk/minUiTestVersion.txt'))
+  const missing = f.run()
+  assert.notEqual(missing.status, 0)
+  assert.match(missing.stderr, /minUiTestVersion\.txt/)
+  assert.equal(fs.existsSync(path.join(f.root, 'dist/package.json')), false)
+})
+
+test('pack input inspection rejects drift after a successful build', async t => {
+  const { harmonyMembers, verifyStagedHarmonyResources } = await import('../script/lib/harmony-host-resources.mjs')
+  const f = fixture(t)
+  const built = f.run()
+  assert.equal(built.status, 0, built.stderr)
+  const staged = path.join(f.root, 'dist/resources')
+  const members = await harmonyMembers(f.root)
+  const verify = () => verifyStagedHarmonyResources(staged, members)
+  await verify()
+  const hdcDir = path.join(staged, 'hdc')
+  fs.renameSync(hdcDir, path.join(staged, 'HDC'))
+  await assert.rejects(verify, /Unexpected staged directory name/)
+  fs.renameSync(path.join(staged, 'HDC'), hdcDir)
+  const hdc = Object.keys(members.hdc)[0]
+  fs.renameSync(path.join(hdcDir, hdc), path.join(hdcDir, hdc.toUpperCase()))
+  await assert.rejects(verify, /Unexpected staged members/)
+  fs.renameSync(path.join(hdcDir, hdc.toUpperCase()), path.join(hdcDir, hdc))
+  const extra = path.join(staged, 'hdc', 'unexpected')
+  fs.writeFileSync(extra, 'old build')
+  await assert.rejects(verify, /Unexpected staged members/)
+  fs.unlinkSync(extra)
+  const agent = path.join(staged, 'uitestkit_sdk', 'uitest_agent_v1.1.0.so')
+  fs.writeFileSync(agent, 'changed after staging')
+  await assert.rejects(verify, /Harmony resource checksum mismatch/)
+  fs.unlinkSync(agent)
+  if (process.platform !== 'win32') {
+    fs.symlinkSync(path.join(f.root, 'resources/uitestkit_sdk/uitest_agent_v1.1.0.so'), agent)
+    await assert.rejects(verify, /Expected a regular file/)
+  }
+})

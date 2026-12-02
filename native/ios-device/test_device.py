@@ -49,10 +49,12 @@ class DeveloperImageTests(unittest.IsolatedAsyncioTestCase):
 
         serial, bid = '01234567', 'runner'
         request = {'op': 'start', 'udid': serial, 'bundleId': bid}
-        for needs_tunnel in (False, True):
-            with self.subTest(needs_tunnel=needs_tunnel), ExitStack() as stack:
+        for needs_tunnel, read_error in [(False, None), (True, None), (False, TimeoutError()), (False, EOFError())]:
+            with self.subTest(needs_tunnel=needs_tunnel, read_error=read_error), ExitStack() as stack:
                 lockdown = AsyncMock()
-                stack.enter_context(patch('pymobiledevice3.lockdown.create_using_usbmux', return_value=lockdown))
+                connect = stack.enter_context(patch('pymobiledevice3.lockdown.create_using_usbmux', return_value=lockdown))
+                probe = stack.enter_context(patch('device.has_mounted_personalized_image', return_value=False,
+                                                  side_effect=read_error))
                 stack.enter_context(patch('device.inspect', return_value={
                     'availability': 'absent', 'busy': False, 'ready': False,
                     'installed': True, 'developerMode': True}))
@@ -62,8 +64,25 @@ class DeveloperImageTests(unittest.IsolatedAsyncioTestCase):
                 start = stack.enter_context(patch('device.start_runner', return_value={'ready':True}))
                 result = await device.operate(request)
                 self.assertTrue(result['ready'])
+                probe.assert_awaited_once_with(serial)
+                connect.assert_awaited_once_with(serial=serial, connection_type='USB', autopair=False)
                 mount.assert_awaited_once_with(lockdown.__aenter__.return_value)
-                start.assert_awaited_once_with(serial, bid, False, mount_over_rsd=needs_tunnel)
+                start.assert_awaited_once_with(serial, bid, False, mount_over_rsd=needs_tunnel, expected=None)
+
+    async def test_cancel_or_pairing_failure_during_ddi_probe_stops_startup(self):
+        import asyncio
+        import device
+        from unittest.mock import patch
+
+        state = dict(availability='absent', ready=False, busy=False, installed=True, developerMode=True)
+        for error in [asyncio.CancelledError(), device.DeviceServiceError('trust-computer')]:
+            with (self.subTest(error=type(error).__name__), patch('device.inspect', return_value=state),
+                  patch('device.has_mounted_personalized_image', side_effect=error),
+                  patch('pymobiledevice3.lockdown.create_using_usbmux') as legacy, patch('device.start_runner') as start):
+                with self.assertRaises(type(error)):
+                    await device.operate({'op': 'start', 'udid': '01234567', 'bundleId': 'runner'})
+                legacy.assert_not_called()
+                start.assert_not_called()
 
     async def test_existing_developer_image_does_not_block_startup(self):
         import device
@@ -109,7 +128,7 @@ class StatusProbeTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
-    async def run_launch(self, statuses, version='27.0', recovering=False, mount_over_rsd=False):
+    async def run_launch(self, statuses, version='27.0', recovering=False, mount_over_rsd=False, expected=None):
         import device
         from unittest.mock import AsyncMock, patch
         process=AsyncMock()
@@ -118,7 +137,7 @@ class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
         tunnel=AsyncMock();tunnel.__aenter__.return_value=SimpleNamespace(product_version=version)
         dvt=AsyncMock();dvt.__aenter__.return_value=object()
         with patch('pymobiledevice3.remote.core_device.app_service.AppServiceService',return_value=process), patch('pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel',return_value=tunnel), patch('pymobiledevice3.services.dvt.instruments.dvt_provider.DvtProvider',return_value=dvt), patch('pymobiledevice3.services.dvt.instruments.process_control.ProcessControl',return_value=process), patch('device.wda_status',new=AsyncMock(side_effect=statuses)), patch('device.asyncio.sleep',new=AsyncMock()):
-            try: result=await device.start_runner('01234567','runner',recovering,mount_over_rsd=mount_over_rsd)
+            try: result=await device.start_runner('01234567','runner',recovering,mount_over_rsd=mount_over_rsd,expected=expected)
             except Exception as e: result=e
         return result,process
 
@@ -168,6 +187,22 @@ class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
             process.launch.assert_not_awaited()
             if final == ready: self.assertTrue(result['ready'])
             else: self.assertIsInstance(result,ValueError)
+
+    async def test_confirmed_restart_checks_identity_again_before_launch_and_waits_for_replacement(self):
+        old = dict(ready=True, busy=True, runnerBundleId='runner', runnerId='old-runner', sessionId='session-1')
+        expected = ('old-runner', 'session-1')
+        new = dict(old, busy=False, runnerId='new-runner', sessionId=None)
+        for version in ['26.4', '27.0']:
+            result, process = await self.run_launch([old, old, old, new], version, expected=expected)
+            self.assertEqual(result, {**new, 'restarted':True})
+            launch = process.launch_application if version == '26.4' else process.launch
+            self.assertTrue(launch.await_args.kwargs['kill_existing'])
+        for change in [dict(old, sessionId='session-2'), dict(old, runnerId='another-runner'),
+                       dict(old, runnerBundleId='other'), dict(old, ready=False), new]:
+            result, process = await self.run_launch([old, change], expected=expected)
+            process.launch.assert_not_awaited()
+            if change == new: self.assertEqual(result, new)
+            else: self.assertIsInstance(result, ValueError)
 
     async def test_wrong_bundle_after_launch_is_not_ready(self):
         result,_=await self.run_launch([{'availability':'absent','ready':False,'busy':False},{'availability':'available','ready':True,'busy':False,'runnerBundleId':'foreign'}])

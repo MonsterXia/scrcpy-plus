@@ -8,11 +8,15 @@ import { _electron as electron } from 'playwright-core'
 import { vendorNotices } from './lib/vendor-notices.mjs'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { verifyRendererArchive, verifyWindowsChineseFont } from './lib/ui-asset-check.mjs'
 import { waitForWindowVisible } from './lib/smoke-window.mjs'
 
 assert.ok(['win32', 'darwin'].includes(process.platform), 'Unsupported smoke check platform')
 assert.ok(process.argv[2], 'Pass the installed application executable path')
 const isWindows = process.platform === 'win32'
+const evidenceDir = process.env.SCRCPY_PLUS_FONT_EVIDENCE
+const scale = Number(process.argv[3])
+if (evidenceDir && isWindows) assert.ok([1, 1.25, 1.5].includes(scale))
 const executablePath = await realpath(process.argv[2])
 const installDir = path.dirname(executablePath)
 const resourcesDir = path.resolve(installDir, isWindows ? 'resources' : '../Resources')
@@ -74,7 +78,8 @@ try {
     env: runtimeEnvironment,
     executablePath,
     cwd: installDir,
-    args: [`--user-data-dir=${profile}`, '--enable-logging'],
+    args: [`--user-data-dir=${profile}`, '--enable-logging',
+      ...(evidenceDir && isWindows ? ['--force-device-scale-factor=' + scale] : [])],
     chromiumSandbox: true,
     timeout: 30_000,
   })
@@ -126,6 +131,22 @@ try {
     await readFile(path.join(sourceRoot, 'vendor/native-video/LICENSE'), 'utf8')
   const expectedNotices = await vendorNotices(sourceRoot) + '\n' + nativeNotices
   assert.equal(packagedMetadata.notices, createHash('sha256').update(expectedNotices).digest('hex'))
+
+  const noticeDir = isWindows ? installDir : resourcesDir
+  const electronLicense = await readFile(path.join(sourceRoot, 'node_modules/electron/LICENSE'))
+  assert.ok((await readFile(path.join(noticeDir, 'LICENSE.electron.txt'))).equals(electronLicense), 'Electron LICENSE changed')
+  const credits = await readFile(path.join(noticeDir, 'LICENSES.chromium.html'))
+  for (const title of ['ffmpeg', 'SwiftShader', 'DirectX-Shader-Compiler', 'Vulkan Loader Components']) {
+    assert.ok(credits.includes(`<span class="title">${title}</span>`), `Missing Chromium notice: ${title}`)
+  }
+  // Compare the full platform-specific credits for the two release targets.
+  const creditsSha256 = {
+    'win32-x64': '7dac8267ac6da8d959cfe88f5f055b18a397f10230380b5329125e167bf5639b',
+    'darwin-arm64': '214152f78cc0b611f63ff8faefcc6670c4605ffbff05f092bb671e6df80ce741',
+  }[`${process.platform}-${runtime.arch}`]
+  if (creditsSha256) assert.equal(createHash('sha256').update(credits).digest('hex'), creditsSha256)
+
+  await verifyRendererArchive(runtime.appPath)
 
   const expectedPage = pathToFileURL(
     path.join(resourcesDir, 'app.asar/renderer/index.html')
@@ -179,6 +200,13 @@ try {
   await settingsPage.waitFor({ state: 'visible' })
   await settingsPage.getByRole('heading', { name: 'HDC', exact: true })
     .waitFor({ state: 'visible' })
+  if (isWindows) {
+    if (evidenceDir) {
+      await browserWindow.evaluate(win => win.setContentSize(1200, 720))
+      await page.waitForFunction(() => innerWidth >= 1100)
+    }
+    await verifyWindowsChineseFont(page, scale, evidenceDir)
+  }
   // Retained errors cover early page failures before the listener was attached.
   failures.push(...(await page.pageErrors()).map((error) => error.message))
   failures.push(...(await page.consoleMessages())

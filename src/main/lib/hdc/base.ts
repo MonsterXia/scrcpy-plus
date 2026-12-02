@@ -1,5 +1,5 @@
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
-import { Client } from 'hdckit'
+import type { DeviceClient } from './serverPort'
 import isStr from 'licia/isStr'
 import map from 'licia/map'
 import trim from 'licia/trim'
@@ -14,7 +14,7 @@ import { handleEvent } from 'share/main/lib/util'
 
 const logger = log('hdcBase')
 
-let client: Client
+let client: DeviceClient
 
 export const getPidNames = singleton(async (deviceId: string) => {
   const processes = await getProcesses(deviceId)
@@ -92,7 +92,7 @@ export async function forwardTcp(connectKey: string, remote: string) {
   } finally { lease.release() }
 }
 
-export async function init(c: Client) {
+export async function init(c: DeviceClient) {
   client = c
 
   handleEvent('getProcesses', getProcesses)
@@ -100,11 +100,13 @@ export async function init(c: Client) {
 
 const targetStore: types.PlainObj<any> = {}
 
-export function getTargetStore(connectKey: string, key: string) {
+export function getTargetStore(connectKey: string, key: string, port?: number) {
+  if (port !== undefined) connectKey = port + ':' + connectKey
   return targetStore[connectKey] && targetStore[connectKey][key]
 }
 
-export function setTargetStore(connectKey: string, key: string, value: any) {
+export function setTargetStore(connectKey: string, key: string, value: any, port?: number) {
+  if (port !== undefined) connectKey = port + ':' + connectKey
   if (!targetStore[connectKey]) {
     targetStore[connectKey] = {}
   }

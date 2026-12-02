@@ -21,10 +21,15 @@ try {
     window.challenge={phase:'challenge',challenge:{numbers:[{id:1,lastTwoDigits:'00'}]}};
     window.state=window.challenge;
     window.main={iosSetup:async request=>{
+      if(request.action==='release') { window.releases.push(request.token); window.state={phase:'ready'} }
       if(request.action==='code') window.state={phase:'verifying'};
       return window.state;
     }};
-    createRoot(document.getElementById('root')).render(<IosSetup onReady={()=>{}} onClose={()=>{}}/>);
+    window.releases=[]; window.reconnects=0;
+    const root=createRoot(document.getElementById('root'));
+    let generation=0;
+    window.mountSetup=()=>root.render(<IosSetup key={++generation} onReady={()=>{window.reconnects++}} onClose={()=>{}}/>);
+    window.mountSetup();
   ` }, bundle: true, write: false, outfile: path.join(temporary,'bundle.js'),
   plugins: [{name:'styles',setup(builder){builder.onLoad({filter:/\.scss$/}, args=>({contents:compile(args.path).css,loader:'local-css'}))}}] })
   for (const output of outputFiles) await writeFile(output.path,output.contents)
@@ -63,6 +68,29 @@ try {
       assert.equal(await prepare.getAttribute('data-tone'),'primary')
       const primary=await prepare.boundingBox(), close=await prepare.locator('xpath=following-sibling::button[1]').boundingBox()
       assert.equal(primary.x,close.x);assert.equal(primary.width,close.width)
+    }
+    for (const dark of [false,true]) {
+      const actionLabel = dark ? words.iosSetupRestartMirror : words.iosSetupRelease
+      await page.evaluate(dark=>{
+        document.body.classList.toggle('-theme-with-dark-background',dark)
+        window.state={phase:dark?'stalled':'occupied',releaseToken:'current-inspection'};window.mountSetup()
+      },dark)
+      const release=dialog.getByRole('button',{name:actionLabel,exact:true})
+      await release.click()
+      const confirm=page.getByRole('alertdialog')
+      await confirm.waitFor()
+      assert.ok(await confirm.locator('[data-confirm-cancel]').evaluate(el=>el===document.activeElement))
+      const count=await page.evaluate(()=>window.releases.length)
+      await page.keyboard.press('Escape')
+      assert.equal(await page.evaluate(()=>window.releases.length),count)
+      await release.click()
+      const accept=confirm.getByRole('button',{name:actionLabel})
+      const box=await accept.boundingBox()
+      assert.ok(box && box.x>=0 && box.x+box.width<=280 && box.y+box.height<=590)
+      await accept.click()
+      await page.waitForFunction(n=>window.reconnects===n,count+1)
+      assert.equal(await page.evaluate(()=>window.releases.at(-1)),'current-inspection')
+      await dialog.getByText(words.iosSetupReady,{exact:true}).waitFor()
     }
     await page.evaluate(()=>{window.state=window.challenge});await input.waitFor()
   }

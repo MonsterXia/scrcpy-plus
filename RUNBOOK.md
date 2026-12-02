@@ -1,5 +1,15 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## MIT 并行组件验收（2026-12-02）
+
+本轮从 `0a0c8667` 拆出的 9 个组件 PR 已合入。各项合入提交、实测平台、复验命令和待补设备见 [MIT Runbook 的并行批次合入记录](docs/maintenance/mit-runbook.md#2026-12-02-并行批次合入记录)。桌面及独立 CLI/MCP 继续沿用现行许可。
+
+## 纯文档变更的 CI（2026-12-01）
+
+自动 CI 按整个 PR 或整次 `master` push 判断文件用途。纯说明文档和截图只运行轻量文档检查；包含代码、工作流、打包输入或验收 JSON 时执行原有检查。手动安装包验收沿用已有输入。路径及命令见[构建指南](docs/build-guide.md)。
+
+Windows 本机已通过 `node --test test/ci-docs.test.cjs`，覆盖分叉分支的比较范围、混合变更、打包输入、跨目录重命名、不可比较的提交及冲突标记。独立审查指出分类器自身的改动也必须经过单测，工作流现已在执行分类器前检查这一条件，并使用故障脚本验证。最终提交的独立审查与 GitHub CI 结果在 [PR #165](https://github.com/MonsterXia/scrcpy-plus/pull/165) 核对。
+
 ## Windows 单测与自动化目录权限（2026-11-30）
 
 已复现并修复上一轮记录的 34 项 Windows 失败。Windows PowerShell 子进程从 Node 继承模块搜索路径时，`Set-Acl` 会因权限模块类型数据冲突而无法加载。改为通过 .NET 写入目录 ACL，继续只授权当前用户 SID。Android 工作区测试按平台生成 `file:` URL。CLI 测试为 Windows 权限初始化预留时间，并通过进程 IPC 触发实际 CLI 信号处理器，验证退出码和 HTTP 请求清理。
@@ -16,9 +26,9 @@ Windows 本机定向测试 38 项通过、1 项平台跳过。`npm test` 应用�
 
 ## MIT 迁移开发支线（2026-11-30）
 
-主干继续按现行许可开发、构建和测试。独立重写按组件验收、按组件合入；首批候选保存在本地 `codex/mit-component-candidates`，首批鸿蒙端口映射已单独拆至 `codex/mit-hdc-ports`，42 项定向测试通过，桌面 IPC、CLI 与鸿蒙 USB 真机验收完成，已通过 [PR #115](https://github.com/MonsterXia/scrcpy-plus/pull/115) 合入主干（`8e48309`）。无线 AirPlay 的临时下线和升级检查见[组件记录](docs/maintenance/airplay-retirement.md)。USB iOS 助手及日常桌面打包继续工作，MIT 安装包单独验收。
+主干继续按现行许可开发、构建和测试。独立重写按组件验收、按组件合入；首批候选与验证记录可由长期 Runbook 的 PR 和合入提交定位。鸿蒙端口映射的 42 项定向测试已通过，桌面 IPC、CLI 与鸿蒙 USB 真机验收完成，已通过 [PR #115](https://github.com/MonsterXia/scrcpy-plus/pull/115) 合入主干（`8e48309`）。无线 AirPlay 的临时下线和升级检查见[组件记录](docs/maintenance/airplay-retirement.md)。USB iOS 助手及日常桌面打包继续工作，MIT 安装包单独验收。
 
-按[长期 Runbook](docs/maintenance/mit-runbook.md)选择批次、复核契约、验证与回退；旧版本的来源、哈希及制品内容见[许可与安装包清单](docs/maintenance/mit-migration.md)。
+从[MIT 迁移当前进度](docs/maintenance/mit-runbook.md#当前进度)选择下一批组件或平台验收。Echo、hdckit、Luna 和 Licia 的范围与关闭条件见[四项上游重写验收](docs/maintenance/mit-runbook.md#四项上游重写验收)。桌面、CLI/MCP、iOS 助手及 Android USB 的其余工作见[待处理的许可事项](docs/maintenance/mit-runbook.md#待处理的许可事项)。旧版本的来源、哈希及制品内容见[许可与安装包清单](docs/maintenance/mit-migration.md)。
 
 ## 1.0.5-dev.5 开发预发布
 

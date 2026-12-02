@@ -2,7 +2,7 @@ import type net from 'node:net'
 import type { WdaClient } from './ios-wda'
 import type { NativeFrame } from './media'
 import { connectIos } from './ios-usbmux'
-import { WdaAllocation } from './ios-ownership'
+import { ownershipRunner, WdaAllocation } from './ios-ownership'
 
 export class IosVideoParser {
   private buffered = Buffer.alloc(0)
@@ -98,8 +98,11 @@ export class IosVideo {
           // absent through the read-only standalone route, never stop globally.
           const status = await this.client.request('GET', '/status', undefined, undefined, 5000)
           if (status.value?.ready !== true) throw error
-          const capture = await this.client.request('GET', `/mobilerun/screencapture/${this.captureId}`, undefined, undefined, 5000)
-          if (capture.value !== null) throw error
+          const replaced = status.value.scrcpyPlusProtocolVersion === 1 && ownershipRunner(status) !== this.runnerId
+          if (!replaced) {
+            const capture = await this.client.request('GET', `/mobilerun/screencapture/${this.captureId}`, undefined, undefined, 5000)
+            if (capture.value !== null) throw error
+          }
         }
         this.captureId = undefined
       }

@@ -1,14 +1,17 @@
+// SPDX-License-Identifier: MIT
 import { contextBridge } from 'electron'
-import mainObj from './main'
-import nodeObj from 'share/preload/node'
-import preloadObj from 'share/preload/preload'
+import files from 'share/preload/node'
+import documentTools from 'share/preload/preload'
+import desktop from './main'
 
-contextBridge.exposeInMainWorld('preload', preloadObj)
-contextBridge.exposeInMainWorld('main', mainObj)
-contextBridge.exposeInMainWorld('node', nodeObj)
+const publicApi = { preload: documentTools, main: desktop, node: files }
+
+for (const [name, api] of Object.entries(publicApi)) {
+  contextBridge.exposeInMainWorld(name, api)
+}
 
 declare global {
-  const main: typeof mainObj
-  const preload: typeof preloadObj
-  const node: typeof nodeObj
+  const preload: typeof publicApi.preload
+  const main: typeof publicApi.main
+  const node: typeof publicApi.node
 }

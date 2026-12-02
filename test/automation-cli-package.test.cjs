@@ -4,7 +4,7 @@ const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-test('built CLI package runs outside repository with no application or native dependencies', t => {
+test('built CLI package runs outside repository with no application or native dependencies', async t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'plus-cli-package-')); t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
   const audit = path.join(directory, 'audit')
   execFileSync(process.execPath, ['script/build-cli.mjs', '--out', directory, '--metafile-dir', audit], { stdio: 'pipe' })
@@ -22,17 +22,41 @@ test('built CLI package runs outside repository with no application or native de
     const { version } = JSON.parse(fs.readFileSync(path.join(base, 'package.json'), 'utf8'))
     assert.ok(notices.includes(name + ' ' + version + '\n' + fs.readFileSync(path.join(base, license), 'utf8')))
   }
+  const { base64 } = await import('../src/mcp/base64-format.mjs')
+  const { regexes } = await import('zod/v4/core')
+  const mcp = fs.readFileSync(path.join(directory, 'mcp.cjs'), 'utf8')
+  assert.ok(mcp.includes(base64.toString()))
+  assert.ok(!mcp.includes(regexes.base64.toString()))
+  assert.ok(notices.includes(fs.readFileSync('LICENSES/MIT.txt', 'utf8')))
   const nested = fs.readFileSync('vendor/cli-notices/mcp-server-2.4.0.txt', 'utf8')
   assert.ok(notices.includes(nested))
-  assert.match(notices, /Copyright \(c\) 2010-2018 Diego Perini/)
+  assert.match(nested, /content-type@1\.0\.5[\s\S]+Douglas Christopher Wilson/)
   assert.ok(notices.includes(fs.readFileSync('vendor/cli-notices/zod-4.6.7.txt', 'utf8')))
-  assert.match(nested, /fast-uri@3\.1\.8[\s\S]+Gary Court/)
+  assert.match(nested, /rolldown@1\.0\.0-beta\.57[\s\S]+VoidZero/)
   const pkg = JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'))
   assert.equal(pkg.bin['scrcpy-plus'], 'index.cjs')
   assert.equal(pkg.dependencies, undefined)
   const result = execFileSync(process.execPath, [path.join(directory, pkg.bin['scrcpy-plus']), 'schema', '--json'], { cwd: os.tmpdir(), encoding: 'utf8' })
   assert.equal(JSON.parse(result).data.apiVersion, 1)
   assert.ok(fs.readFileSync(path.join(directory, 'LICENSE'), 'utf8').length > 100)
+
+  const load = require('./helpers/load-automation.cjs')
+  const { checkServiceStatus } = await import('../script/lib/automation-package-check.mjs')
+  const profilePath = path.join(directory, 'service-profile')
+  const instanceId = 'package-interop'
+  const version = require('../package.json').version
+  const service = load('src/main/automation/service.ts').createAutomationService({
+    instanceId, version, discover: () => { throw Error('service.status requested device discovery') },
+  })
+  const server = await load('src/main/automation/server.ts').startAutomationServer({
+    profilePath, instanceId, dispatch: service.dispatch,
+  })
+  try {
+    const expected = { instanceId, version, apiVersion: 1, pid: process.pid }
+    const previous = process.env.SCRCPY_PLUS_TEST_CLIENT_PACKAGE
+    if (previous) assert.deepEqual(await checkServiceStatus(path.resolve(previous), profilePath), expected)
+    assert.deepEqual(await checkServiceStatus(directory, profilePath), expected)
+  } finally { await server.close() }
 })
 
 test('release package validation rejects missing tools, duplicate tools and invalid bin metadata', async () => {
@@ -46,4 +70,39 @@ test('release package validation rejects missing tools, duplicate tools and inva
   assert.throws(()=>assertInstalledClient(pkg,pkg.version,[...tools.slice(1),tools[1]],{operations}))
   assert.throws(()=>assertInstalledClient({...pkg,bin:{}},pkg.version,tools,{operations}))
   assert.throws(()=>assertInstalledClient(pkg,'1.0.5-dev.3',tools,{operations}))
+})
+
+test('bundled base64 schema pattern preserves padded RFC 4648 acceptance', async () => {
+  const { base64 } = await import('../src/mcp/base64-format.mjs')
+  const { regexes } = await import('zod/v4/core')
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+  for (const c of alphabet) assert.ok(base64.test(c.repeat(4)))
+  let samples = ['']
+  for (let length = 0; length <= 8; length++) {
+    for (const sample of samples) assert.equal(base64.test(sample), regexes.base64.test(sample), sample)
+    samples = samples.flatMap(prefix => ['A', '=', '-'].map(c => prefix + c))
+  }
+  for (const sample of ['Zg==', 'Zh==', '+/8=', 'A'.repeat(8192)]) assert.ok(base64.test(sample))
+  for (const sample of ['AAAA\n', '\tYWJj', 'AAAA_', '你好==', 'A'.repeat(8193)]) assert.ok(!base64.test(sample))
+})
+
+test('Zod exports the standalone ISO patterns from all three JSON schemas', async t => {
+  const { build } = require('esbuild')
+  const { cliZodFormats } = await import('../script/lib/cli-zod-formats.mjs')
+  const formats = await import('../src/mcp/iso-formats.mjs')
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plus-iso-schema-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const outfile = path.join(root, 'schemas.cjs')
+  await build({
+    stdin: {
+      contents: `import * as z from 'zod'
+        export const patterns = [z.iso.date(), z.iso.time({ precision: 0 }),
+          z.iso.datetime({ precision: 3, offset: true })].map(schema => z.toJSONSchema(schema).pattern)`,
+      resolveDir: process.cwd(),
+    },
+    bundle: true, plugins: [cliZodFormats], platform: 'node', format: 'cjs', outfile,
+  })
+  assert.deepEqual(require(outfile).patterns, [
+    formats.date.source, formats.time({ precision: 0 }).source, formats.datetime({ precision: 3, offset: true }).source,
+  ])
 })

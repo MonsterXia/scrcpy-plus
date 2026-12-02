@@ -2,7 +2,7 @@ import type { DeviceOperationContext } from '../../../common/automation/deviceCo
 import {
   IBundleInfo,
 } from 'common/types'
-import { Client } from 'hdckit'
+import type { DeviceClient } from './serverPort'
 import { handleEvent } from 'share/main/lib/util'
 import { shell } from './base'
 import { getBundles, isSystemBundle } from './bundleList'
@@ -15,7 +15,7 @@ import { sendAll } from 'share/main/lib/window'
 
 const logger = log('hdcBundle')
 
-let client: Client
+let client: DeviceClient
 
 export { getBundles }
 
@@ -252,7 +252,7 @@ export const getTopBundle = async (connectKey: string, context?: DeviceOperation
   }
 }
 
-export async function init(c: Client) {
+export async function init(c: DeviceClient) {
   client = c
 
   handleEvent('getBundles', getBundles)

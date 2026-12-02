@@ -1,8 +1,8 @@
-import { iosSetup, prepareManagedIos, recoverManagedIos, setIosProvisioningBusy } from '../lib/ios-provisioning'
+import { iosSetup, inspectContendedIos, offerStalledIos, prepareManagedIos, recoverManagedIos, setIosProvisioningBusy } from '../lib/ios-provisioning'
 import { waitForSetup } from '../lib/ios-provisioning/manager'
 import { WdaAllocationUnknown } from '../lib/devices/ios-ownership'
 import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
-import type { IosSetupAction } from 'common/iosProvisioning'
+import type { IosSetupAction, IosSetupState } from 'common/iosProvisioning'
 import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
 import { ipcMain, screen } from 'electron'
 import { randomUUID } from 'node:crypto'
@@ -172,7 +172,9 @@ class NativeMirrors {
     }
     if (value === 'connected') session.hasConnected = true
     if (session.hasConnected && session.target.platform === 'ios' && session.target.transport === 'usb' &&
-      (value === 'disconnected' || value === 'error')) session.reconnectPending = true
+      (value === 'disconnected' || value === 'error')) {
+      session.reconnectPending = value !== 'error' || !['ios-wda-busy','ios-wda-stalled'].includes(session.info.connectionIssue || '')
+    }
     if (value !== 'error') delete session.info.connectionIssue
     session.automation?.state(value)
     session.info.state = value === 'connected' ? 'running' : value as MirrorSession['state']
@@ -214,6 +216,10 @@ class NativeMirrors {
           if (this.snapshots.has(session.target.key)) await waitForSetup(this.finishSnapshot(session.target.key), call.signal)
           try { await session.backend?.close() }
           catch (error) {
+            const owned = session.backend instanceof IosMirror && session.backend.closingSession()
+            if (owned && await offerStalledIos(session.target.connectionId!, owned, call.signal)) {
+              throw Object.assign(new Error('Previous iPhone session could not be closed'), { code: 'IOS_WDA_STALLED' })
+            }
             if (!session.hasConnected) throw error
             await this.recoverRunner(session, call.signal)
             // A replacement Runner must still pass the old backend's ownership checks.
@@ -240,11 +246,22 @@ class NativeMirrors {
         if (!session.ready || session.stopping || session.usbMissing || session.backend !== backend || session.window.isDestroyed()) return
         const packet = session.gate.push(frame)
         if (packet) session.contents.send('nativeMirrorFrame', { ...packet, sessionId: session.info.id })
-      }, value => { if (!session.usbMissing && session.backend === backend) this.state(session, value) })
+      }, value => { if (!session.usbMissing && session.backend === backend) this.state(session, value) }).catch(async error => {
+        if (error?.code === 'IOS_WDA_SESSION_BUSY' && !session.usbMissing && !session.stopping) {
+          const call = new AbortController()
+          session.setupCalls.add(call)
+          try { await inspectContendedIos(session.target.connectionId!, call.signal) }
+          finally { session.setupCalls.delete(call) }
+        }
+        throw error
+      })
       if (backend instanceof IosMirror && session.videoRequested) await this.enableIosVideo(session, backend)
     })().catch(async error => {
       let cleaned = false, cleanupError: unknown
-      try { await backend?.close(); cleaned = true } catch (failure) { cleanupError = failure }
+      try {
+        // A confirmed stalled backend must remain available for cleanup after repair.
+        if (error?.code !== 'IOS_WDA_STALLED') { await backend?.close(); cleaned = true }
+      } catch (failure) { cleanupError = failure }
       if (!session.stopping) {
         if (cleaned) session.backend = undefined
         const message = error && typeof error.message === 'string' ? error.message : ''
@@ -253,7 +270,9 @@ class NativeMirrors {
         }
         if (session.target.platform === 'ios' && session.target.transport === 'usb') {
           const failure = (cleanupError || error) as { code?: string } | undefined
-          session.info.connectionIssue = failure?.code === 'IOS_WDA_ALLOCATION_UNKNOWN' ? 'ios-cleanup-unknown'
+          session.info.connectionIssue = failure?.code === 'IOS_WDA_STALLED' ? 'ios-wda-stalled'
+            : failure?.code === 'IOS_WDA_ALLOCATION_UNKNOWN' ? 'ios-cleanup-unknown'
+            : failure?.code === 'IOS_WDA_SESSION_BUSY' ? 'ios-wda-busy'
             : failure?.code === 'IOS_WDA_UPDATE_REQUIRED' ? 'ios-wda-update' : 'ios-wda'
         }
         this.state(session, 'error')
@@ -357,18 +376,34 @@ class NativeMirrors {
         session.manualSetup.abort(manualSetupCancelled)
         return { phase: 'cancelled' }
       }
-      const prepares = ['login','team','prepare'].includes(action?.action)
+      const release = action?.action === 'release'
+      const stalled = session.info.state === 'error' && session.info.connectionIssue === 'ios-wda-stalled'
+      if (release && ((session.backend && !stalled) || session.starting || this.snapshots.has(session.target.key))) {
+        return { phase: 'deferred' }
+      }
+      const prepares = release || ['login','team','prepare'].includes(action?.action)
       if (prepares && session.manualSetup) throw Error('busy')
       const call = new AbortController()
       session.setupCalls.add(call)
       if (prepares) session.manualSetup = call
       try {
         if (prepares) {
+          let prepared: IosSetupState | undefined
           if (session.recovery) await waitForSetup(session.recovery.catch(() => {}), call.signal)
           if (session.starting) await waitForSetup(session.starting.catch(() => {}), call.signal)
           call.signal.throwIfAborted()
           if (this.snapshots.has(session.target.key)) await waitForSetup(this.finishSnapshot(session.target.key), call.signal)
-          if (session.backend) {
+          if (stalled && action.action === 'prepare' && session.backend instanceof IosMirror) {
+            const owned = session.backend.closingSession()
+            if (owned && await offerStalledIos(session.target.connectionId, owned, call.signal)) {
+              return await iosSetup(session.target.connectionId, { action: 'status' }, call.signal)
+            }
+            // The previous restart may have stopped the old Runner but timed out waiting
+            // for iPhone authorization. Bring the bound service online before checking cleanup.
+            prepared = await iosSetup(session.target.connectionId, action, call.signal, { useDeviceBinding: true })
+            if (prepared.phase !== 'ready') return prepared
+          }
+          if (session.backend && !(release && stalled)) {
             await session.backend.close()
             session.backend = undefined
             this.state(session, 'disconnected'); session.gate.reset()
@@ -376,9 +411,13 @@ class NativeMirrors {
           }
           // The setup dialog opens the mirror once preparation succeeds.
           session.reconnectPending = false
+          if (prepared) return prepared
         }
         call.signal.throwIfAborted()
-        return await iosSetup(session.target.connectionId, action, call.signal)
+        const result = await iosSetup(session.target.connectionId, action, call.signal)
+        // Avoid immediately putting the repaired Runner back into the video path that hung.
+        if (release && result.resumeWithScreenshots) session.videoRequested = false
+        return result
       } catch (error) {
         if (error === manualSetupCancelled) return { phase: 'cancelled' }
         throw error
