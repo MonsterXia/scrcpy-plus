@@ -47,7 +47,7 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 1. `share/main` 先注册 ready 处理并初始化共享语言、主题、IPC 和更新监听；`src/main/index.ts` 的 ready 处理随后覆盖本项目更新源，再初始化共享 terminal、HDC，显示主窗口并初始化菜单。
 2. `src/main/window/main.ts` 创建名为 `main` 的窗口，注册主/设置 store IPC 和投屏窗口入口。
 3. `src/preload/index.ts` 暴露全局 `main`、`preload`、`node`，并声明其 TypeScript 类型。其中 `main` 合并共享模块与本项目接口。
-4. `index.html` 加载 `src/renderer/main.tsx`。该入口按 URL 的 `page` 参数懒加载页面：默认主窗口，`screencast` 是投屏，`terminal`、`process`、`about`、`video` 来自共享模块。视频页在首次异步语言初始化前订阅 `setVideoUrl`，由同一个具名窗口播放最近一次 `main.showVideo(url)` 选中的媒体，详见[文件与视频预览](../../../../docs/maintenance/shared-preview-migration.md)。这里没有 React Router。
+4. `index.html` 加载 `src/renderer/main.tsx`。入口从 `page` 选择页面及其标题。未指定和未知值打开主窗口；`update`、`screencast`、`native-mirror` 使用桌面页面，`terminal`、`process`、`about`、`video` 来自共享模块。入口等待语言初始化后懒加载所选页面，控件的 CSS 导入顺序集中在 `src/renderer/window-controls.css`。视频页在首次异步语言初始化前订阅 `setVideoUrl`，由同一个具名窗口播放最近一次 `main.showVideo(url)` 选中的媒体，详见[文件与视频预览](../../../../docs/maintenance/shared-preview-migration.md)。这里没有 React Router。
 
 共享窗口工厂位于 `src/share/main/lib/window.ts`。主窗口和工具窗使用自身 webContents，可合并镜像使用所属 WebContentsView。通过 `pageContents`、`sendTo` 或 `sendAll` 将事件送达实际文档，按 `mirrorOwner` 找回其独立宿主。旧窗口设置按名称保存在 `data/window.json`。
 
@@ -64,7 +64,7 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 ```text
 React 组件 / MobX store
   → 全局 main.someMethod(...)
-  → src/preload/main.ts 的 invoke('channel')
+  → src/preload/main.ts（设备工具走 src/preload/deviceTools.ts）
   → 主进程 handleEvent('channel', handler)
   → hdckit Client / Target / UiDriver
   → 鸿蒙设备
@@ -76,7 +76,7 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 
 捕获的 create/start/stop 和 retryCaptureVideo/finishCaptureVideo 通道由 `hdc/captureSessions.ts` 直接注册 `ipcMain.handle`，保留并验证 Electron sender/senderFrame；不能套用会丢弃 event 的共享 handleEvent。投屏窗口须在 loadPage 前注册到会话管理器。视频升档使用原 lease、generation 和独立 promotion ID，JPEG 持续显示至 renderer 确认实际绘制；启动等待不占设备输入队列，driver 负责关闭前等待尝试和清理完成。详见 [JPEG 恢复视频](../../../../docs/maintenance/screencast-video-upgrade.md)。
 
-注意 API 名不一定等于 channel 名：renderer 的 `main.dumpLayout()` 使用 `dumpWindowHierarchy` channel。排错时核对桥接字符串，而不只搜方法名。
+注意 API 名不一定等于 channel 名：renderer 的 `main.dumpLayout()` 按设备键分派到 `dumpWindowHierarchy` 或 `android:dumpWindowHierarchy` channel。排错时核对桥接字符串，而不只搜方法名。
 
 推送使用共享 `window.sendTo()` / `sendAll()`，renderer 通过 `main.on()` 订阅。常用事件：
 

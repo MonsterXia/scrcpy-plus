@@ -39,7 +39,9 @@ export function buildLicia(packageDir, { testMode = false } = {}) {
   if (!files.length) throw new Error('No Licia source modules')
   const names = new Set(files.map(file => file.slice(0, -3)))
   if (names.size !== files.length) throw new Error('Duplicate Licia source module')
-  const outputs = compileLiciaTypescript(packageDir, files.filter(file => file.endsWith('.ts')))
+  const outputs = new Map()
+  const tsFiles = []
+  const legacyMode = new Set()
   const indexes = { node: [], browser: [] }
   for (const file of files) {
     const name = file.slice(0, -3)
@@ -53,11 +55,8 @@ export function buildLicia(packageDir, { testMode = false } = {}) {
     }
     for (const env of Object.keys(indexes)) if (metadata.env.includes(env)) indexes[env].push(name)
     if (file.endsWith('.ts')) {
-      if (metadata.callMode === 'legacy') {
-        // Preserve the enclosing script's mode for wrappers exported by legacy modules.
-        const js = name + '.js'
-        outputs.set(js, outputs.get(js).replace(/^"use strict";\n/, ''))
-      }
+      tsFiles.push(file)
+      if (metadata.callMode === 'legacy') legacyMode.add(name + '.js')
       continue
     }
     const dependencies = source.match(dependenciesPattern)?.[1].trim().split(/\s+/) ?? []
@@ -82,6 +81,10 @@ export function buildLicia(packageDir, { testMode = false } = {}) {
       plugins: isEs5 ? browserTransforms : [],
     })
     outputs.set(name + '.js', result.code + '\n')
+  }
+  for (const [name, content] of compileLiciaTypescript(packageDir, tsFiles, outputs)) {
+    // Keep the containing script's assignment and receiver semantics where requested.
+    outputs.set(name, legacyMode.has(name) ? content.replace(/^"use strict";\n/, '') : content)
   }
   for (const [env, modules] of Object.entries(indexes)) {
     outputs.set(env + '.js', modules.map(name => `exports.${name} = require('./${name}');`).join('\n') + '\n')

@@ -61,7 +61,7 @@ function info(bundleName) {
 // Every IPC completion is controlled explicitly; no devices or timing sleeps.
 async function fixture(
   t,
-  { strict = false, delayInfos = false, hapPaths = ['fixture.hap'] } = {},
+  { strict = false, delayInfos = false, hapPaths = ['fixture.hap'], platform = 'harmony' } = {},
 ) {
   const calls = { lists: [], infos: [], installs: [], uninstalls: [] }
   const notifications = []
@@ -70,7 +70,7 @@ async function fixture(
   let menu, iconProps, gridProps
   let confirmation = null
   const store = observable({
-    target: { key: 'fixture-a' },
+    target: { key: 'fixture-a', platform },
     application: {
       sysBundle: false,
       listView: false,
@@ -147,7 +147,6 @@ async function fixture(
       PannelLoading: () => h('div', { 'data-loading': true }),
     },
     './BundleInfoModal': Empty,
-    './ApplicationActions': { __esModule: true, default: Empty },
     './Application.module.scss': {},
     '../../../assets/default-icon.svg': 'default-icon.svg',
   }
@@ -165,6 +164,12 @@ async function fixture(
         if (id in mocks) return mocks[id]
         if (id === '../../../lib/util') return load('src/renderer/lib/util.ts')
         if (id === '../workspace/ConfirmDialog') return load('src/renderer/main/components/workspace/ConfirmDialog.tsx')
+        if (id.startsWith('./')) {
+          const local = path.join(path.dirname(relative), id)
+          for (const ext of ['.ts', '.tsx']) {
+            if (require('node:fs').existsSync(path.resolve(__dirname, '..', local + ext))) return load(local + ext)
+          }
+        }
         if (id.endsWith('.scss')) return {}
         return require(id)
       },
@@ -615,4 +620,30 @@ test('a genuine empty enumeration keeps the normal install empty state', async t
   assert.equal(f.calls.infos.length, 0)
   assert.equal(f.host.querySelector('[role="alert"]'), null)
   assert.equal(f.host.textContent.includes('applicationInstallHint'), true)
+})
+
+
+test('Android reads 64 packages per metadata batch and keeps the old list preference', async t => {
+  const f = await fixture(t, { platform: 'android', delayInfos: true })
+  const names = Array.from({ length: 65 }, (_, i) => 'org.example.app' + i)
+  await f.settle(f.calls.lists[0], names)
+  assert.deepEqual(Array.from(f.calls.infos[0].args[1]), names.slice(0, 64))
+  await f.settle(f.calls.infos[0], names.slice(0, 64).map(info))
+  await act(async () => runInAction(() => { f.store.application.listView = true }))
+  assert.deepEqual(Array.from(f.gridNames()), names.slice(0, 64))
+  assert.deepEqual(Array.from(f.calls.infos[1].args[1]), names.slice(64))
+  await f.settle(f.calls.infos[1], names.slice(64).map(info))
+  assert.deepEqual(Array.from(f.gridNames()), names)
+})
+
+test('completed uninstall requests fresh inventory after an intervening refresh', async t => {
+  const f = await fixture(t)
+  await f.settle(f.calls.lists[0], ['installed'])
+  await f.uninstall('installed')
+  await f.click('refresh')
+  await f.settle(f.calls.lists[1], ['installed'])
+  await f.settle(f.calls.uninstalls[0])
+  assert.equal(f.calls.lists.length, 3)
+  await f.settle(f.calls.lists[2], [])
+  assert.deepEqual(f.names(), [])
 })

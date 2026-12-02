@@ -73,3 +73,56 @@ test('the real video route accepts updates during language initialization and re
   win.dispatchEvent(new Event('pagehide'))
   assert.equal(events.size, 0)
 })
+
+const windowCases = [
+  ['', './main/App.js', 'Scrcpy Plus'],
+  ['unknown', './main/App.js', 'Scrcpy Plus'],
+  ['constructor', './main/App.js', 'Scrcpy Plus'],
+  ['about', 'share/renderer/about/App.js', 'aboutApp'],
+  ['process', 'share/renderer/process/App.js', 'processManager'],
+  ['terminal', 'share/renderer/terminal/App.js', 'terminal'],
+  ['screencast', './screencast/App.js', 'screencast'],
+  ['update', './update/App.js', 'softwareUpdate'],
+  ['native-mirror', './native-mirror/App.js', ''],
+  ['video', 'share/renderer/video/App.js', ''],
+]
+for (const [page, expectedModule, title] of windowCases) {
+  test(`renderer window selects ${page || 'default'} and its title`, async () => {
+    const { autorun, observable, runInAction } = require('mobx')
+    const locale = observable.box('en-US')
+    const mount = {}
+    const classes = new Set()
+    const titles = []
+    let finishLanguage
+    const language = new Promise(resolve => { finishLanguage = resolve })
+    const { promise: rendered, resolve: render } = Promise.withResolvers()
+    execute(path.resolve('src/renderer/main.tsx'), {
+      PRODUCT_NAME: 'Scrcpy Plus',
+      document: { getElementById: id => id === 'app' && mount, body: { classList: classes } },
+      preload: { setTitle: value => titles.push(value) },
+    }, {
+      mobx: { autorun },
+      react: { lazy: load => load },
+      'react/jsx-runtime': { jsx: type => ({ type }) },
+      'react-dom/client': { createRoot: element => {
+        assert.equal(element, mount)
+        return { render: view => render(view.type().then(module => module.default)) }
+      } },
+      'share/common/log': () => ({ info() {} }),
+      'common/util': { t: key => locale.get() + '/' + key },
+      './lib/language': { initLanguage: () => language },
+      'share/renderer/video/store': { startVideoSession() { assert.equal(page, 'video') } },
+      'licia/getUrlParam': () => page,
+      'share/renderer/main': {},
+      [expectedModule]: 'selected window',
+    })
+    assert.deepEqual(titles, [])
+    finishLanguage()
+    assert.equal(await rendered, 'selected window')
+    assert.deepEqual([...classes], page === 'update' ? ['update-window'] : [])
+    const translated = title !== '' && title !== 'Scrcpy Plus'
+    assert.deepEqual(titles, [translated ? 'en-US/' + title : title])
+    runInAction(() => locale.set('zh-CN'))
+    assert.equal(titles.at(-1), translated ? 'zh-CN/' + title : title)
+  })
+}

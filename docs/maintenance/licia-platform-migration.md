@@ -115,9 +115,11 @@ macOS arm64、Node 22.22.3 下从专用工作树复验：
 
 类型判断已由 [#200](https://github.com/MonsterXia/scrcpy-plus/pull/200) 合入 `4ba18626905683bc984c77dc253b88a4783e755c`。非实现者独立重建两份提交，常规和 fallback 每种各对照 861 个结果或异常。最终 head `cfc80af6` 的 [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46842315408) 测试通过，lint、WDA 和两项打包按普通 PR 条件跳过，Sourcery 因额度跳过，合入时没有待处理审查线程。
 
+截图字节转换与后续编码深路径的调用、验证及回退见[编解码组件记录](licia-codecs.md)。
+
 ## 数组访问与分块
 
-基线 `387701b9`。桌面应用列表直接调用 `chunk`，应用运行时依赖闭包还包含 `idxOf isArrLike last slice`，hdckit 通过内部依赖到达 `idxOf isArrLike slice`。`reverse` 由两个公开索引提供。按这些入口、原声明、公开用例及基线运行结果，独立实现六个深路径。在起始基线上累计 38 个 TS 和 418 个旧 JS。同步主干 `2e741df0` 后，合并候选共 46 个 TS 和 410 个旧 JS，同时包含 DOM 六项及函数包装两项。
+基线 `387701b9`。桌面应用列表直接调用 `chunk`，应用运行时依赖闭包还包含 `idxOf isArrLike last slice`，hdckit 通过内部依赖到达 `idxOf isArrLike slice`。`reverse` 由两个公开索引提供。按这些入口、原声明、公开用例及基线运行结果，独立实现六个深路径。在起始基线上累计 38 个 TS 和 418 个旧 JS。同步主干 `2e741df0` 后，合并候选共 46 个 TS 和 410 个旧 JS，同时包含 DOM 六项及函数包装两项。再同步 `58226997` 后，候选为 56 个 TS、400 个旧 JS，包含已合入的 DOM 入口及截图编码。
 
 | 深路径 | 行为 |
 | --- | --- |
