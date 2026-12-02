@@ -35,6 +35,10 @@ if ((Get-Item -LiteralPath $executable).VersionInfo.CompanyName -ne $pkg.author)
 }
 
 try {
+  node --test test/release-pack.test.cjs
+  if ($LASTEXITCODE -ne 0) { throw 'Installer preflight regression failed' }
+  & ./build/ios-provisioning/venv/Scripts/python.exe script/inventory-ios-helper.py (Join-Path $installDir 'resources/ios-provisioning') $installer developer_disk_image ioregistry ipsw_parser opack2 pmd_net_addr pmd_net_proto pmd_pytcp pycrashreport pygnuutils pyiosbackup pymobiledevice3 pytun_pmd3 remotezip2 av
+  if ($LASTEXITCODE -ne 0) { throw 'Cannot inventory installed helper' }
   node script/check-android-usb-package.mjs (Join-Path $installDir 'resources') win32-x64 $installer
   if ($LASTEXITCODE -ne 0) { throw 'Installed Android USB package check failed' }
   if ($env:SCRCPY_PLUS_UPGRADE_BASELINE) {

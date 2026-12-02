@@ -64,6 +64,9 @@ try {
     path.join(application, 'Contents/Info.plist')], { encoding: 'utf8' }).trim(), 'Icon')
   await access(executable, constants.X_OK)
   await access(hdc, constants.X_OK)
+  run(process.execPath, ['--test', 'test/release-pack.test.cjs'])
+  run('build/ios-provisioning/venv/bin/python', ['script/inventory-ios-helper.py', path.join(resources, 'ios-provisioning'), dmg,
+    ...'developer_disk_image ioregistry ipsw_parser opack2 pmd_net_addr pmd_net_proto pmd_pytcp pycrashreport pygnuutils pyiosbackup pymobiledevice3 pytun_pmd3 remotezip2 av'.split(' ')])
   run(process.execPath, ['script/check-android-usb-package.mjs', resources, 'darwin-' + process.arch, dmg])
   // Verify the copied DMG payload, not just the staging bundle. Ad-hoc is
   // acceptable here; Developer ID/Gatekeeper/notarization are separate checks.
