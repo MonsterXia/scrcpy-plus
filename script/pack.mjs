@@ -50,6 +50,7 @@ const config = {
     oneClick: false,
   },
   win: {
+    extraFiles: [{ from: '../vendor/nsis', to: 'licenses/nsis' }],
     target: [
       {
         target: 'nsis',

@@ -185,6 +185,18 @@ for root in [Path("win"), Path("mac")]:
 
 运行 `node --test test/release-pack.test.cjs` 可复验两种文件名、CRLF、依赖和 WDA 声明隔离、缺少根包声明，以及暂存目录中留有签名器但清单没有登记的情形。这里的 Windows 路径由夹具覆盖。完整签名、安装包内的实际授权和替代条款仍按[签名器组件记录](ios-signing-migration.md)验收。
 
+### 冻结助手清单漏项与实际打包输入
+
+2026-12-02，在 macOS arm64 以 `6775a30d` 为基线，校验公开 dev.5 DMG、NSIS 及两份助手 manifest 的 SHA-256，分别与[发行记录](../releases/1.0.5-dev.5-evidence.json)和[原生清单](dev5-native.tsv)一致。从两端的 `ios-provisioning/device/_internal` 各取 `pymobiledevice3-11.57.1.dist-info/METADATA`、`pymobiledevice3/lockdown.py`、`remotezip2-0.0.2.dist-info/METADATA` 和 `pytun_pmd3-3.0.3.dist-info/METADATA`。Windows 另取清单所列的 libx264、libx265 两个 DLL。
+
+| 输入 | 复验方法与结果 |
+| --- | --- |
+| 清单漏项 | 两个隔离的暂存目录仅放上述样本、MIT 测试包声明、空后端表及 `{"files":[]}` 助手清单。旧预检两端都放行。以 `script/pack.mjs` 的公共 `extraResources` 配置调用锁定的 electron-builder 的 `getFileMatchers`、`copyFiles`，Mac 4 件、Windows 6 件均与安装包内样本逐字节相同。新预检分别报出 3、5 个去重的阻断项。 |
+| 本地 dev.5 完整桌面暂存目录 | 在原样目录对照两版预检，均报桌面、签名器、11 个受限 Python 包和 2 个声明冲突的 wheel。在隔离目录对其中 4 份样本重复漏项试验，新预检报出同样 3 项。 |
+| 回归入口 | `node --test test/release-pack.test.cjs`。同时检查旧清单中的两种路径分隔符、大小写、原目录、精确 wheel 版本、两个 DLL、重复命中和目录链接环。扫描链接本身的名称，只递归普通目录。Windows junction 分支在 Windows 运行该命令时执行。 |
+
+下一步在同一候选提交的 Windows x64 与 macOS arm64 成品中核对实际文件、PYZ 和随包 notices。本次 Windows 样本取自历史 NSIS，在 macOS 上解包与复验。
+
 ## 剩余工作与验收
 
 1. 以表中旧路径、跨文件命中和两个共享快照为起点，按自有新增、明确第三方许可、独立替换、待溯源分别登记到具体文件/片段。优先处理直接随包的主进程、preload、renderer、图标与字体。保留原始提交与授权，独立实现的证明应覆盖代码、测试输入和资产。将确有权授权的自有文件纳入明确 MIT 范围。

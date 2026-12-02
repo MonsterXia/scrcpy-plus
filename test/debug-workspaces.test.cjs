@@ -319,6 +319,66 @@ test('process polls only on the active page and a rejected poll schedules recove
   assert.equal(calls, 4)
 })
 
+test('process Android uses backend package identity and existing applications-only preference', async (t) => {
+  const store = processStore()
+  runInAction(() => {
+    store.target = { key: 'android:fixture', platform: 'android' }
+    store.process.onlyBundle = true
+  })
+  let enumerations = 0
+  const f = await fixture(t, 'process/Process', {
+    store,
+    main: {
+      getProcesses: async () => [
+        { pid: 17, name: 'worker:service', bundleName: 'com.example.worker' },
+        { pid: 18, name: 'com.example.unowned' },
+      ],
+      getBundles: async () => { enumerations++; return [] },
+    },
+  })
+  await delay()
+  assert.equal(enumerations, 0)
+  assert.ok(f.host.querySelector('[data-process-pid="17"]'))
+  assert.equal(f.host.querySelector('[data-process-pid="18"]'), null)
+  assert.equal(f.host.querySelector('input[type="checkbox"]').checked, true)
+})
+
+test('process disconnect, loading, empty and filtered states stay distinct', async (t) => {
+  const store = processStore()
+  runInAction(() => { store.target = null })
+  const read = deferred()
+  const f = await fixture(t, 'process/Process', {
+    store, main: { getProcesses: () => read.promise, getBundles: async () => [] },
+  })
+  const status = () => f.host.querySelector('[role="status"]').textContent
+  assert.equal(status(), 'targetNotConnected')
+  await act(async () => runInAction(() => { store.target = { key: 'A' } }))
+  assert.equal(status(), 'processLoading')
+  await act(async () => read.resolve([]))
+  assert.equal(status(), 'processEmpty')
+  await act(async () => f.host.querySelector('input[type="checkbox"]').click())
+  assert.equal(status(), 'processNoResults')
+})
+
+test('process hidden pending read cannot schedule a poll even after unmount', async (t) => {
+  const read = deferred()
+  let polls = 0
+  const f = await fixture(t, 'process/Process', {
+    store: processStore(),
+    main: { getProcesses: () => read.promise, getBundles: async () => [] },
+    globals: {
+      setTimeout(fn, ms) {
+        if (ms === 5000) { polls++; return }
+        return setTimeout(fn, ms)
+      },
+    },
+  })
+  await act(async () => runInAction(() => { f.store.panel = 'shell' }))
+  await act(async () => f.root.render(null))
+  await act(async () => read.resolve(processes))
+  assert.equal(polls, 0)
+})
+
 test('shell can close its last tab, add a new tab, and opening shortcuts runs nothing', async (t) => {
   const writes = []
   const f = await fixture(t, 'shell/Shell', {

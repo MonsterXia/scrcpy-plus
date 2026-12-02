@@ -1,0 +1,15 @@
+archive	sha256	url
+nsis-3.04-src.tar.bz2	609536046c50f35cfd909dd7df2ab38f2e835d0da3c1048aa0d48c59c5a4f4f5	https://downloads.sourceforge.net/project/nsis/NSIS%203/3.04/nsis-3.04-src.tar.bz2
+nsis-3.04.zip	22f3349fea453a45551745635c13e5efb7849ecbdce709daa2b2fa8e2ac55fc4	https://downloads.sourceforge.net/project/nsis/NSIS%203/3.04/nsis-3.04.zip
+nsis-3.04-strlen_8192.zip	aa1d5b0505ea9cad1ffe9710870b05e1f5e08a1e6f98042ef70325c9d9a50999	https://downloads.sourceforge.net/project/nsis/NSIS%203/3.04/nsis-3.04-strlen_8192.zip
+nsis-3.0.4.1.7z	9877df902530f96357d13a7a31ae2b9df67f48b11ffc9a1700a7c961574ec5fa	https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z
+nsis-resources-3.4.1.7z	593a9a92ef958321293ac6a2ee61e64bf1bd543142a5bd6b3d310709cc924103	https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-resources-3.4.1/nsis-resources-3.4.1.7z
+StdUtils.2018-10-27.zip	3ffe893dc7477fdb1cac551a86ae017509e1f2d0ebdc7185fd0fbaf20870688c	https://github.com/lordmulder/StdUtils/releases/download/1.14/StdUtils.2018-10-27.zip
+StdUtils.2018-10-27.sources.tbz2	c5e3b1a66219bc9564c2ccc1702691327eecf044ad33404ac268d725d22dca49	https://github.com/lordmulder/StdUtils/releases/download/1.14/StdUtils.2018-10-27.sources.tbz2
+UAC.zip	20e3192af5598568887c16d88de59a52c2ce4a26e42c5fb8bee8105dcbbd1760	https://nsis.sourceforge.io/mediawiki/images/8/8f/UAC.zip
+WinShell.zip	34e111f8aacf64c540d848fd06b9d6f3e2c10cb825ec9329a01d1141973e749b	https://nsis.sourceforge.io/mediawiki/images/5/54/WinShell.zip
+Nsis7z_19.00.7z	6f2f3730049926f40442ee0c8b7d3e3dee7ace544d82467ff8059ea3f4201c58	https://nsis.sourceforge.io/mediawiki/images/6/69/Nsis7z_19.00.7z
+lzma1900.7z	00f569e624b3d9ed89cf8d40136662c4c5207eaceb92a70b1044c77f84234bad	https://www.7-zip.org/a/lzma1900.7z
+app-builder-lib-26.15.3.tgz	6dac5ca3c9b5d4437889fd70575254e7bee6ad13b91c89a7f7874e9ccdd08308	https://registry.npmjs.org/app-builder-lib/-/app-builder-lib-26.15.3.tgz
+nsis-2.46-Unicode-src.zip	b5ef95a0bb0ea5b438616d4bc0e0b00cf1578c2401f6b90a3a30bcf2e5ae901c	https://storage.googleapis.com/google-code-archive-downloads/v2/code.google.com/unsis/nsis-2.46-Unicode-src.zip
+nsis-2.46-Unicode-setup.exe	340c49c337ad37012aa924eff27eeff808590f96ead028c7bfe9257b7029e60f	https://storage.googleapis.com/google-code-archive-downloads/v2/code.google.com/unsis/nsis-2.46-Unicode-setup.exe
