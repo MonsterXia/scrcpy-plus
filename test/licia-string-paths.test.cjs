@@ -55,4 +55,12 @@ test('trim works in a realm without the optional native trim and array indexOf m
     'String.prototype.trim = undefined; Array.prototype.indexOf = undefined;\n' +
     text + '\ntrim(trim(" \\uFEFF_x_ "), ["_"])',
   ), 'x')
+  for (const [disabled, expected] of [
+    [['trim'], 'x'],
+    [['trimRight'], 'x'],
+    [['trim', 'trimRight'], 'x\u00a0'],
+  ]) {
+    const removeMethods = disabled.map(name => 'String.prototype.' + name + ' = undefined').join('\n')
+    assert.equal(runInNewContext(text + '\n' + removeMethods + '\ntrim("\\uFEFF x\\u00a0\\t")', {}), expected)
+  }
 })

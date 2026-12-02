@@ -77,7 +77,7 @@ Windows x64，Node 22.21.1，npm 10.9.4。在独立检出使用 `npm ci --offlin
 | `normalizePath` | 资源准备脚本的 ESM 默认导入 | 每段混合的斜杠与反斜杠变为一个 `/`，保留首尾分隔符的位置、点段和其他文字。 |
 | `startWith`、`endWith` | HDC 包名、进程和状态字段，桌面启动参数与打开文件检查 | 按 UTF-16 码元逐字区分大小写。空前后缀匹配任意字符串，过长的前后缀返回假。 |
 | `isStrBlank` | HDC 原生程序路径选择 | 空串、ASCII 空格、U+0009 至 U+000D 可作空白。NBSP 和 BOM 是普通内容。 |
-| `trim` | HDC shell 与 UITest 应答、HiLog 面板、renderer 工具 | 默认移除两端的 JS 空白。显式字符串按 UTF-16 码元组成字符集，数组按完整元素匹配一个码元，空字符集保留原文。缺少原生字符串 trim 或数组 indexOf 时仍可运行。 |
+| `trim` | HDC shell 与 UITest 应答、HiLog 面板、renderer 工具 | 现代宿主默认移除两端的 JS 空白。缺少原生 trim 与 trimRight 时，左端仍移除 JS 空白，右端仅移除 ASCII 空白。显式字符串按 UTF-16 码元组成字符集，数组按完整元素匹配一个码元，空字符集保留原文。缺少原生字符串 trim 或数组 indexOf 时仍可运行。 |
 
 ### 基线与候选验证
 
@@ -87,5 +87,7 @@ Windows x64，Node 22.21.1，npm 10.9.4。在独立检出使用 `npm ci --offlin
 - `node --test test/licia-string-paths.test.cjs test/licia-platform.test.cjs test/vendor.test.cjs test/bundles.test.cjs test/hap-install.test.cjs` 通过 69/69，含关闭原生方法的浏览器环境回归。`node script/test-licia.mjs normalizePath startWith endWith isStrBlank trim` 及追加 `--fallback` 各通过 7/7。
 - `npm test` 应用 1,619/1,619；两种 Licia 模式各 606 通过、4 个外部夹具 pending。`npm run lint`（含 i18n）通过。
 - Vite 生产构建使用 `vite.main.ts`、`vite.preload.ts` 和 `vite.config.ts`。检查 `generateBundle` 中实际有渲染代码的模块，主进程包含 `endWith isStrBlank startWith trim`，renderer 包含 `endWith startWith trim`，preload 中五项均未出现。资源路径通过脚本同款 ESM 导入验证。
+
+独立复核在同时禁用原生 trim 和 trimRight 时复现了候选多删右端 NBSP 的问题。补充的浏览器隔离用例已先在初版复现，再用修订版通过。分别开关两个方法，在四种组合中逐一核对全部 65,536 个 UTF-16 码元的左端和右端行为。常规及 fallback 两份基线的结果均与修订版一致。修订后重跑全量应用、两种 Licia 测试及 lint，结果同上。生成的 vendorNotices 在项目 MIT 条款下列出五个替换模块，并保留 Licia 的原始来源。
 
 回退该组件提交并运行 `npm run build:vendor` 可恢复五个旧深路径。下一批按调用清单拆出桌面和 Luna 仍共用的集合工具。两平台安装包与 CLI tgz 的同源核对留在发行验收。
