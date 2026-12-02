@@ -12,6 +12,23 @@ async function checkInvoke(transport, request, channel, args) {
   assert.deepEqual(transport.mock.calls.map(call => [...call.arguments]), [[channel, ...args]])
 }
 
+test('desktop entry publishes exactly its three public objects during initialization', () => {
+  setup()
+  const publish = mock.fn()
+  const main = { getDevices() {} }
+  const node = { tmpdir() {} }
+  const preload = { setTitle() {} }
+  load('src/preload/index.ts', {
+    electron: { contextBridge: { exposeInMainWorld: publish } },
+    './main': main,
+    'share/preload/node': node,
+    'share/preload/preload': preload,
+  })
+  assert.deepEqual(publish.mock.calls.map(call => [...call.arguments]), [
+    ['preload', preload], ['main', main], ['node', node],
+  ])
+})
+
 test('main bridge forwards requests and independently disposes payload-only subscriptions', async () => {
   setup()
   const ipcRenderer = new EventEmitter()
