@@ -26,7 +26,8 @@ if sys.platform == 'win32':
 
 analysis = Analysis(['device.py'], binaries=binaries, datas=datas, hiddenimports=hiddenimports, excludes=excludes)
 archive = PYZ(analysis.pure)
-exe = EXE(archive, analysis.scripts, [], exclude_binaries=True, name='ios-device', upx=True, console=True)
+interpreter_options = [('O', None, 'OPTION')] * sys.flags.optimize
+exe = EXE(archive, analysis.scripts, interpreter_options, exclude_binaries=True, name='ios-device', upx=True, console=True)
 COLLECT(exe, analysis.binaries, analysis.datas, name='ios-device', upx=True)
 
 # Audit the executable and its onedir data before producing distribution notices.
