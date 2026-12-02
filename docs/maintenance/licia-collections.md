@@ -15,5 +15,6 @@
 - TS 编译器用内存中的 const enum 表示本次是否强制 fallback，直接内联到生成 JS。常规与隔离包的公共运行时文件和索引键保持一致。无头 Chrome 和 Node 分别加载全部 432、390 项；两种构建各自对照基线的普通值、空原型、代理、异常、自定义标签和宿主对象。关闭四个宿主原生方法后也实际运行了生产深路径。
 - 每种模式对照基线 917 份 JS 和声明，905 份逐字节相同。四份函数声明只有空白变化。`keys` 与 `isArr` 声明改为同签名的可调用常量，保留数组类型收窄；严格 TS 消费样例经深路径、有扩展名导入、Node、browser、根索引验证。生成 notices 同时提供六项的项目 MIT 来源及上游 Licia 记录。
 - `node --test test/licia-object-inspection.test.cjs test/licia-type-predicates.test.cjs test/vendor.test.cjs` 通过 11/11。六项上游测试在常规和 fallback 各通过 10/10。三个 Vite 生产配置构建成功，main 和 renderer 均实际渲染 `create getProto has isArr keys`，preload 无本批模块。lint/i18n 通过。
+- 本地用 `node --test --test-concurrency=2 test/*.test.cjs` 运行全量应用回归，1,724/1,724 通过。两种 Licia 完整测试各 606 通过、4 个既有外部夹具 pending。
 
 回退本批并执行 `npm run build:vendor` 恢复旧源码和生成规则。下一步按调用闭包迁移数组和对象遍历、映射及筛选。
