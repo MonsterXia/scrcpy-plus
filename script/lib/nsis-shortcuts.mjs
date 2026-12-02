@@ -3,7 +3,8 @@ import { cp, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export async function prepareShortcutTemplates(upstream, output) {
+export async function prepareShortcutTemplates(output) {
+  const upstream = fileURLToPath(new URL('./templates/nsis/', import.meta.resolve('app-builder-lib/package.json')))
   // makensis normally resolves imports in electron-builder's templates directory.
   // Use a private copy so concurrent packages and the npm installation stay independent.
   await cp(upstream, output, { recursive: true })

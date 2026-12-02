@@ -4,7 +4,6 @@ import { retainElectronNotices } from './lib/electron-runtime-notices.mjs'
 import isMac from 'licia/isMac.js'
 import path from 'node:path'
 import os from 'node:os'
-import { fileURLToPath } from 'node:url'
 import { prepareShortcutTemplates } from './lib/nsis-shortcuts.mjs'
 import { macReleaseConfig } from './lib/macos-release.mjs'
 
@@ -90,8 +89,7 @@ const templateDir = process.platform === 'win32'
   ? await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy-nsis-')) : null
 try {
   if (templateDir) {
-    const upstream = fileURLToPath(new URL('./templates/nsis/', import.meta.resolve('app-builder-lib/package.json')))
-    config.nsis.include = await prepareShortcutTemplates(upstream, templateDir)
+    config.nsis.include = await prepareShortcutTemplates(templateDir)
   }
   await builder.build({
     config,
