@@ -14,6 +14,32 @@ const unresolvedMetadata = new Set([
   'remotezip2-0.0.2.dist-info', 'pytun_pmd3-3.0.3.dist-info',
 ])
 
+async function checkSigner(helperDirectory, manifest, blockers) {
+  const staged = await readdir(helperDirectory)
+  const isSigner = name => /^ios-sign(?:\.exe)?$/i.test(name)
+  if (!staged.some(isSigner) && !manifest.files.some(({ file }) => isSigner(file))) return
+
+  let notices
+  try {
+    notices = await readFile(path.join(helperDirectory, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+  // build-ios-provisioning writes one Cargo metadata header per crate here.
+  const rust = notices?.replaceAll('\r\n', '\n').split('\nRust signing component dependencies\n')[1]?.split('\nWDA\n')[0]
+  const entries = [...(rust || '').matchAll(/^scrcpy-plus-ios-sign ([\w.+-]+) — ([^\n]+)$/gm)]
+  if (entries.length !== 1) {
+    blockers.add('iOS signer license declaration missing or ambiguous')
+    return
+  }
+  const [, version, license] = entries[0]
+  // This preflight reports the confirmed signer blocker. Review alternate terms
+  // and any replacement signer with the release's other provenance evidence.
+  if (/^(?:A?GPL)-[123]\.0(?:-only|-or-later|\+)?$/.test(license)) {
+    blockers.add(`scrcpy-plus-ios-sign ${version} (${license})`)
+  }
+}
+
 export async function checkInstallerLicense(directory) {
   const readJson = async file => JSON.parse(await readFile(path.join(directory, file), 'utf8'))
   const pkg = await readJson('package.json')
@@ -23,6 +49,7 @@ export async function checkInstallerLicense(directory) {
   if (pkg.license !== 'MIT') blockers.add(`desktop (${pkg.license})`)
   const resources = await readdir(path.join(directory, 'resources'))
   if ('airplay' in backends || resources.some(name => name.toLowerCase() === 'airplay')) blockers.add('UxPlay / PlayFair')
+  await checkSigner(path.join(directory, 'resources/ios-provisioning'), usb, blockers)
   for (const { file } of usb.files) {
     for (const component of file.toLowerCase().split(/[\\/]/)) {
       const distribution = component.replace(/-[\d.]+\.dist-info$/, '').replaceAll('-', '_')
