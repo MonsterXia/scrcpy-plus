@@ -61,7 +61,7 @@
 | `.` | `index.html` | 改 | renderer 的 HTML 入口加载 `src/renderer/main.tsx`，保留 `app` 和合并窗口标签节点；待单独复核。 |
 | `.github/workflows` | `build.yml` | 改 | 发行编排保留上游行，另见 `update-acceptance.yml` 跨文件记录；待按平台及附件拆分。 |
 | `script` | `build.mjs`、`pack.mjs`、`resources.mjs` | 改 | 基线分别有 21、46、36 行命中 Echo 边界。资源准备已独立实现，见[设备资源准备](#设备资源准备)。暂存和封装配置待分批；`resources.mjs` 的 HDC/Hypium 镜像与 HOScrcpy 库本身另见 [dev.5 原生材料](dev5-native.md)。 |
-| `build` | `icon.ico`、`icon.png` | 改 | `61e43b0` 的自有品牌素材；取代对应的 Echo blob，见[生成输入与双平台安装器图标](app-brand-icon.md#echo-来源与发行包读回)。 |
+| `build` | `icon.ico`、`icon.png` | 改 | `61e43b0` 的自有品牌素材；取代对应的 Echo blob。[#229](https://github.com/MonsterXia/scrcpy-plus/pull/229) 合入 `cbe9615d`，记录了[生成输入与双平台安装器图标](app-brand-icon.md#echo-来源与发行包读回)。 |
 | `src/common` | `theme.json`、`theme.ts`（main、preload、renderer） | 同 | 主题输入及生成色表与 Echo 相同。`gen:theme` 同时指向 renderer 的 `theme.scss`，需一起处理。 |
 | `src/common` | `types.ts` | 改 | 桌面 IPC 声明和新增平台类型共存，待按实际调用核对。TS 类型会擦除，发行图中同时检查对应运行时桥接。 |
 | `src/common` | `util.ts`（main、renderer） | 改 | 业务词典注册入口有 MIT 标记；`d4b4be2` 已验证共享翻译契约。词典内容单列。[语言与设置](shared-preferences-migration.md) |
@@ -89,7 +89,7 @@
 | `src/renderer/main/components/common` | `Copyable.tsx`、`Copyable.module.scss` | 删 | `d3a43b9` 移除闲置组件。#132 比对两版 39 个 renderer 产物及两个现用复制按钮；最终包仍需核对。 |
 | `src/renderer/main/components/common` | `loading.tsx`（renderer） | 改 | 当前 `PannelLoading` 调用 `renderer/components/MirrorStatus` 和同名样式，待复核历史入口与新素材。 |
 | `src/renderer/main/components/hilog` | `Hilog.tsx`（renderer） | 改 | renderer 仍用 Luna Logcat、Licia、共享 contextMenu。与本批主进程会话分别验收。 |
-| `src/renderer/main/components/layout` | `Detail.tsx`（renderer）、`Detail.module.scss`、`Layout.tsx`（renderer）、`Layout.module.scss`、`Screenshot.tsx`（renderer）、`Screenshot.module.scss`、`Tree.tsx`（renderer）、`Tree.module.scss` | 改 | 布局详情、树、截图定位与样式有 Echo 行。面板和 `hdc/uitest.ts`、`layoutXml.ts` 的调用及设备坐标需分别验。 |
+| `src/renderer/main/components/layout` | `Detail.tsx`（renderer）、`Detail.module.scss`、`Layout.tsx`（renderer）、`Layout.module.scss`、`Screenshot.tsx`（renderer）、`Screenshot.module.scss`、`Tree.tsx`（renderer）、`Tree.module.scss` | 改 | [设备布局树转换](#设备布局树转换)已独立替换。布局详情、树、截图定位与样式有 Echo 行。面板和 `hdc/uitest.ts`、`layoutXml.ts` 的调用及设备坐标需分别验。 |
 | `src/renderer/main/components/overview` | `Overview.tsx`（renderer）、`Overview.module.scss`、`PortMappingModal.tsx`（renderer）、`PortMappingModal.module.scss`、`RemoteControllerModal.tsx`（renderer）、`RemoteControllerModal.module.scss` | 改 | 设备概览、端口和遥控 UI 待拆，核对 `workspace/Workspace.module.scss` 的样式迁移。端口后端的真机验收见 #115。 |
 | `src/renderer/main/components/process` | `Process.tsx`（renderer）、`Process.module.scss` | 改 | 设备进程面板仍在；区分 #128 的 HDC 枚举与 #140 的 Electron 进程工具窗口。 |
 | `src/renderer/main/components/screenshot` | `Screenshot.tsx`（renderer）、`Screenshot.module.scss` | 改 | 独立截图面板及其样式待核；与 layout 面板同名组件有不同调用方。 |
@@ -97,7 +97,7 @@
 | `src/renderer/main/components/toolbar` | `Settings.tsx`、`SettingsModal.tsx`、`SettingsModal.module.scss` | 删 | `db27331` 设置迁入 `settings/SettingsContent.{tsx,module.scss}`，`f13c952` 删除旧工具栏；查新位置、生成 CSS 及安装包。 |
 | `src/renderer/main/components/toolbar` | `Tabs.tsx`、`Tabs.module.scss`、`Target.tsx`、`Target.module.scss`、`Toolbar.tsx`、`Toolbar.module.scss` | 删 | `eff5807`、`f13c952` 重组设备选择与页面导航至 `workspace/{Workspace,DeviceSwitcher,Panel}`。查新调用、样式和最终包。 |
 | `src/renderer/main/components/webview` | `Webview.tsx`（renderer）、`Webview.module.scss` | 改 | WebView 面板及样式仍待；核对 `hdc/webview*.ts` 与设备切换状态。 |
-| `src/renderer/main/lib` | `util.ts`（renderer） | 改 | 截图转换见[截图面板 PNG 转换](#截图面板-png-转换)。[端口映射输入](#端口映射输入)已独立替换。布局 XML 与剪贴板写入仍需核对。 |
+| `src/renderer/main/lib` | `util.ts`（renderer） | 改 | 截图转换见[截图面板 PNG 转换](#截图面板-png-转换)。[端口映射输入](#端口映射输入)已独立替换。布局 XML 入口见[设备布局树转换](#设备布局树转换)。剪贴板写入单独跟踪。 |
 | `src/renderer/main/store` | `application.ts`（renderer）、`layout.ts`（renderer）、`process.ts`（renderer） | 改 | `10a2fb8` 已独立替换三组面板持久化偏好，并引入 `panelPreferences.ts`。该批验证包含旧布局权重的读取。 |
 | `src/renderer/main/store` | `index.ts`（renderer）、`settings.ts`（renderer） | 改 | 工作区设备、面板及设置状态仍有 Echo 行；`#118`、`#133` 只覆盖各自的共享偏好和三组面板接口。 |
 | `src/renderer/screencast` | `App.tsx`（renderer）、`store.ts`（renderer） | 改 | 投屏渲染窗口装配和会话状态待核。保留本仓设备切换与恢复逻辑。 |
@@ -212,3 +212,16 @@ macOS arm64、Electron 45.0.0 验证：
 - 两版各在独立配置、隐藏的生产 renderer 窗口打开端口映射。英文浅色和中文深色下，在表单输入 ` 0x1F90 `、` localabstract:socket `，点「新增」后分别收到 `tcp:0x1F90`、`localabstract:socket`。切换反向后收到相反参数顺序。设备调用由 `script/ui-preview` 夹具接收。
 
 [#216](https://github.com/MonsterXia/scrcpy-plus/pull/216) 已合入 `fdfe9284`，最终 head `9ac7d608` 的 changes 和 test 通过，Sourcery 因额度跳过。非实现者独立比对 69,957 组输入，返回值全部相同。单独回退本批提交并重建 renderer 可恢复原格式化。实机建立映射、Windows 安装版与弹窗其余历史实现继续分别跟踪。
+
+## 设备布局树转换
+
+基线 `79682cea`。布局面板从 Android 或鸿蒙设备读取截图和 XML。原 XML 入口在 `src/renderer/main/lib/util.ts`，坐标和叶节点变换在 `components/layout/Layout.tsx` 的 `transformHierarchy`。后续主干增加了负坐标、非元素子节点、解析错误、目标切换和过期应答处理。本批依据实际树、截图和属性面板读取的 DOM、原 XML 导出与黑盒结果，独立实现 [layoutHierarchy.ts](../../src/renderer/main/lib/layoutHierarchy.ts)，按[组件 MIT](../../LICENSES/MIT.txt)登记。
+
+每次读取使用锁定的 `@xmldom/xmldom@0.9.12` 解析 XML；`xmlToDom` 旧导出可继续返回原始 DOM。面板先检查根与 parsererror，再为展示用的元素添加矩形和叶文本。坐标按设备上报的左右、上下边界计算差，接受带负号的十进制整数，格式无效时保留已有属性。叶节点的 `text` 属性可以生成文本子节点，已有空白、子元素、注释或 CDATA 的节点保留原内容。复制和保存继续使用设备原始 XML。
+
+- 对 436 棵树比较基线和候选变换后的完整 XML 序列化，两版逐项相同。包括根及子节点边界、负值、逆序、极大整数、格式不匹配、已有坐标/子内容、实体和 Unicode。
+- 基线增加契约后布局面板 10/10 通过。候选连同布局树键盘、属性、自动化 XML、暂存、截图剪贴板和端口映射共 52/52。新增回归同时核对展示树、复制的原文及保存的文件名、MIME 和原文。
+- macOS arm64、Electron 45 的隔离生产窗口以夹具提供截图和布局。基线与候选分别在英文浅色和中文深色下，从 360×720 画布点击设备坐标对应的位置，选中 Text 子节点并在属性面板读回 “Example screen”。没有使用真实设备或系统前台输入。
+- `npm run build:renderer -- --sourcemap` 输出 `App-gDV7_YAf.js`（SHA-256 `f7cfea1239b8946358abee16a6801b36e6d79c84149b9df0c25c50bbc5533ff8`）。映射中的布局面板、原工具路径和新模块与工作树逐字相同，旧递归变换已退出这三处源码。Licia 的其他调用者继续分别核对。ESLint、i18n 及桌面 notices 验证通过。
+
+单独回退本批提交并重建 renderer 可恢复原解析和变换。布局采集 IPC、截图缩放与定位、树控件和属性详情各自继续跟踪。Android / 鸿蒙真机布局与同源安装版仍待验收。
