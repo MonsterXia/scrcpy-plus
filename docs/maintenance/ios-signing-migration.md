@@ -1,6 +1,6 @@
 # iOS 签名与续签组件验收（更新至 2026-12-02）
 
-基线为 master `87e36e54`（#152），[PR #156](https://github.com/MonsterXia/scrcpy-plus/pull/156) 的实现提交为 `f3f5920`。PR #156 补齐 isideload 0.5.2 的 MIT 署名，并从两个 dev.5 安装包、发行构建日志和 Cargo.lock 重建签名器输入清单。根助手 `scrcpy-plus-ios-sign` 0.1.0 仍按 AGPL-3.0 登记。macOS arm64 已完成 apple-codesign-quick 的本地替换库重链接。下一步在 Windows x64 复验，并按实际发行构建封存交付材料、确认根助手授权。
+基线为 master `87e36e54`（#152），[PR #156](https://github.com/MonsterXia/scrcpy-plus/pull/156) 的实现提交为 `f3f5920`。PR #156 补齐 isideload 0.5.2 的 MIT 署名，并从两个 dev.5 安装包、发行构建日志和 Cargo.lock 重建签名器输入清单。根助手 `scrcpy-plus-ios-sign` 0.1.0 仍按 AGPL-3.0 登记。macOS arm64 已完成 apple-codesign-quick 的本地替换库重链接。Windows x64 已从实际 NSIS 安装目录配对并验证离线源码附件，详见下节。下一次正式发行须核对两个公开附件及对应安装包；根助手授权仍待确认。
 
 ## 根助手的贡献和授权
 
@@ -33,11 +33,13 @@ git diff --exit-code 8c6d9b5 87e36e54 -- native/ios-sign
 
 ## 发行构建的重链接附件
 
-[#199](https://github.com/MonsterXia/scrcpy-plus/pull/199) 合入 `387701b9` 后，两个平台的 Release Build 从锁文件运行 `cargo vendor`，以同一份完整源码、实际 host target 和 Rust 1.95.0 离线构建打包用助手。发行入口在两个平台现有的安装烟测中，从本次安装目录取回 signer 和 notices。Windows 比对 signer 字节；macOS 对重签的 Mach-O 副本移除签名后比对。源码附件内的 `build-info.json` 记录 Git 提交、锁文件、打包前及安装后助手、安装包和 notices 的 SHA-256，并附原始链接映射、rustc 报告的最终链接命令、Cargo feature 树、许可和离线构建入口。
+[#199](https://github.com/MonsterXia/scrcpy-plus/pull/199) 合入 `387701b9` 后，两个平台的 Release Build 从锁文件运行 `cargo vendor`，以同一份完整源码、实际 host target 和 Rust 1.95.0 离线构建打包用助手。发行入口在两个平台现有的安装烟测中，从本次安装目录取回 signer 和 notices。Windows 比对 signer 字节；macOS 对两个 Mach-O 临时副本移除旧签名，再用相同标识加无时间戳的 ad-hoc 签名，逐字节比对。仅移除签名会留下不同的 `__LINKEDIT.vmsize`。源码附件内的 `build-info.json` 记录 Git 提交、锁文件、打包前及安装后助手、安装包和 notices 的 SHA-256，并附原始链接映射、rustc 报告的最终链接命令、Cargo feature 树、许可和离线构建入口。
 
 Release Build 分别上传 `ios-sign-relink-x86_64-pc-windows-msvc.tar.gz` 和 `ios-sign-relink-aarch64-apple-darwin.tar.gz`，由发行维护者随同一次构建的安装包交付。CI 从附件重新解包到新目录，用空 Cargo 缓存替换签名库的一条诊断文本，离线编译，核对标记并以未知 op 验证协议退出。接收者可按[附件说明](../../script/ios-sign/README.md)修改库后重建；编译器、平台 SDK 和 C 工具链由接收者提供。
 
-本地验证使用 macOS arm64、Rust/Cargo 1.95.0 和 SDK 27.2，安装目录与安装包用夹具提供。正式 Developer ID 签名包及公开附件的配对待下一次授权发行后读回复验。根助手授权、设备签装和真实七天续签仍开放。
+本地验证使用 macOS arm64、Rust/Cargo 1.95.0 和 SDK 27.2，安装目录与安装包用夹具提供。Windows x64 的真实 MSVC 构建、NSIS 安装、附件解包、空缓存替换库编译及协议检查已通过，源码附件 SHA-256 为 `8e43517f4133e98b9bd3b4b9d3e5efe65849c7d4e2f281cdd431edb17db082b2`。[Windows 验收日志](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46845662229/job/143341512165) · [双平台 PR 与最终检查](https://github.com/MonsterXia/scrcpy-plus/pull/211)
+
+正式 Developer ID 签名包及公开附件的配对待下一次授权发行后读回复验。根助手授权、设备签装和真实七天续签仍开放。
 
 ## 签名库的随包许可原文
 

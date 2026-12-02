@@ -83,8 +83,12 @@ def seal(work, installed, installer):
             for binary, copy in zip((original, helper), copies):
                 shutil.copy(binary, copy)
                 subprocess.run(["codesign", "--remove-signature", copy], check=True)
+                # Removal alone leaves __LINKEDIT.vmsize sized for the previous signature.
+                # Allocate the same signature on both copies before comparing every byte.
+                subprocess.run(["codesign", "--sign", "-", "--timestamp=none",
+                                "--identifier", "ios-sign-kit-comparison", copy], check=True)
             if sha(copies[0]) != sha(copies[1]):
-                raise ValueError("Installed signer differs after removing signatures")
+                raise ValueError("Installed signer differs after normalizing signatures")
     notices = installed / "THIRD_PARTY_NOTICES.txt"
     lgpl = (source / "LGPL-2.1.txt").read_text(encoding="utf-8")
     if lgpl not in notices.read_text(encoding="utf-8"):
