@@ -34,12 +34,12 @@
 | `.github` | `FUNDING.yml` | 同 | 仓库赞助元数据，保留来源；发行核查可直接与 ASAR 文件清单比对。 |
 | `.` | `.gitignore` | 改 | 重新核对忽略的生成目录与现行构建输入；属于仓库配置。 |
 | `.` | `.gitmodules` | 删 | `3d0720b` 导入源码。两个 gitlink 的输入分别见下表末尾。 |
-| `.` | `.prettierrc.json`、`eslint.config.js`、`tsconfig.json`、`tsconfig.node.json` | 同 | 格式、lint、TS 工具配置各自仍用原 blob。按 `format`、`lint` 和两份 TS 工程的使用方核对后独立整理。 |
+| `.` | `.prettierrc.json`、`eslint.config.js`、`tsconfig.json`、`tsconfig.node.json` | 同 | 历史四项同源。Vite 配置的 Node TS 工程已按生产导入重建并通过[声明构建](echo-vite.md)。应用 TS 工程、lint 与格式配置待按其入口核对。 |
 | `.` | `package.json` | 改 | npm scripts、file 依赖、发布元数据同时参与构建。沿 `build:vendor`、三个 `build:*` 至 `dist/package.json` 复核。 |
-| `.` | `vite.config.ts`、`vite.main.ts`、`vite.preload.ts` | 改 | 三个入口仍有 47、24、24 行命中 Echo 边界；分别对应 renderer、main、preload 输出。待按实际别名、CommonJS 包含规则和导出格式重写。 |
+| `.` | `vite.config.ts`、`vite.main.ts`、`vite.preload.ts` | 改 | 历史边界分别命中 47、24、24 行。三个生产入口已按现行调用方独立实现，各进程依赖、动态页面、Windows 路径验收与回退见 [Vite 构建记录](echo-vite.md)。 |
 | `.` | `index.html` | 改 | renderer 的 HTML 入口加载 `src/renderer/main.tsx`，保留 `app` 和合并窗口标签节点；待单独复核。 |
 | `.github/workflows` | `build.yml` | 改 | 发行编排保留上游行，另见 `update-acceptance.yml` 跨文件记录；待按平台及附件拆分。 |
-| `script` | `build.mjs`、`pack.mjs`、`resources.mjs` | 改 | 分别有 21、46、36 行命中 Echo 边界。待按暂存资源、封装配置和资源下载拆批；`resources.mjs` 的 HDC/Hypium 镜像与 HOScrcpy 库本身另见 [dev.5 原生材料](dev5-native.md)。 |
+| `script` | `build.mjs`、`pack.mjs`、`resources.mjs` | 改 | 基线分别有 21、46、36 行命中 Echo 边界。资源准备已独立实现，见[设备资源准备](#设备资源准备)。暂存和封装配置待分批；`resources.mjs` 的 HDC/Hypium 镜像与 HOScrcpy 库本身另见 [dev.5 原生材料](dev5-native.md)。 |
 | `build` | `icon.ico`、`icon.png` | 改 | `61e43b0` 的自有品牌素材；对照 `build/mac-icon/manifest.json` 与[设计原稿](../design/scrcpy-plus-icon/README.md)验当前文件，最终再核对 EXE/DMG 图标。 |
 | `src/common` | `theme.json`、`theme.ts`（main、preload、renderer） | 同 | 主题输入及生成色表与 Echo 相同。`gen:theme` 同时指向 renderer 的 `theme.scss`，需一起处理。 |
 | `src/common` | `types.ts` | 改 | 桌面 IPC 声明和新增平台类型共存，待按实际调用核对。TS 类型会擦除，发行图中同时检查对应运行时桥接。 |
@@ -76,7 +76,7 @@
 | `src/renderer/main/components/toolbar` | `Settings.tsx`、`SettingsModal.tsx`、`SettingsModal.module.scss` | 删 | `db27331` 设置迁入 `settings/SettingsContent.{tsx,module.scss}`，`f13c952` 删除旧工具栏；查新位置、生成 CSS 及安装包。 |
 | `src/renderer/main/components/toolbar` | `Tabs.tsx`、`Tabs.module.scss`、`Target.tsx`、`Target.module.scss`、`Toolbar.tsx`、`Toolbar.module.scss` | 删 | `eff5807`、`f13c952` 重组设备选择与页面导航至 `workspace/{Workspace,DeviceSwitcher,Panel}`。查新调用、样式和最终包。 |
 | `src/renderer/main/components/webview` | `Webview.tsx`（renderer）、`Webview.module.scss` | 改 | WebView 面板及样式仍待；核对 `hdc/webview*.ts` 与设备切换状态。 |
-| `src/renderer/main/lib` | `util.ts`（renderer） | 改 | 截图转换见[截图面板 PNG 转换](#截图面板-png-转换)。工作区端口规范化、XML 和剪贴板写入仍需分别核对。 |
+| `src/renderer/main/lib` | `util.ts`（renderer） | 改 | 截图转换见[截图面板 PNG 转换](#截图面板-png-转换)。[端口映射输入](#端口映射输入)已独立替换。布局 XML 与剪贴板写入仍需核对。 |
 | `src/renderer/main/store` | `application.ts`（renderer）、`layout.ts`（renderer）、`process.ts`（renderer） | 改 | `10a2fb8` 已独立替换三组面板持久化偏好，并引入 `panelPreferences.ts`。该批验证包含旧布局权重的读取。 |
 | `src/renderer/main/store` | `index.ts`（renderer）、`settings.ts`（renderer） | 改 | 工作区设备、面板及设置状态仍有 Echo 行；`#118`、`#133` 只覆盖各自的共享偏好和三组面板接口。 |
 | `src/renderer/screencast` | `App.tsx`（renderer）、`store.ts`（renderer） | 改 | 投屏渲染窗口装配和会话状态待核。保留本仓设备切换与恢复逻辑。 |
@@ -132,7 +132,7 @@ node -e "const a=require('@electron/asar'); console.log(a.extractFile('dist/echo
 ## 后续批次
 
 1. 首批 HiLog 候选待与 hdckit 的 reader 重写集成。通过真实桌面 IPC 复验两台授权设备的日志、断连、暂停/恢复、关闭及重开。真机打开会清理设备日志，验收应使用可清理的设备。
-2. 下一独立批次可取 `script/resources.mjs` 的设备资源准备流程。先从 CI 参数、平台目录、资源摘要和错误退出建立基线，再独立替换下载与暂存逻辑。HDC、Hypium、HOScrcpy 二进制本身的来源由原生资源项接续。
+2. 设备资源准备的固定输入与基线对照见[下方记录](#设备资源准备)。继续核对 `script/build.mjs` 的暂存输入及最终安装版。HDC、Hypium、HOScrcpy 二进制本身的来源由原生资源项接续。
 3. 按登记表继续 HDC shell / WebView、工作区面板、投屏及构建配置。最终用同一提交的干净 Windows x64 NSIS 和 macOS arm64 DMG，分别读回 ASAR、资源、许可证和卸载/升级残留；CLI tgz 按自己的打包输入核对。当前仍有 Echo 及三库输入，整体迁移保持进行中。
 
 ## 截图面板 PNG 转换
@@ -154,3 +154,40 @@ node -e "const a=require('@electron/asar'); console.log(a.extractFile('dist/echo
 独立审查在首版发现 `new Image()` 或设置 `src` 同步抛出异常时，外层 catch 改写了原异常。修订后仅浏览器 `onerror` 事件生成截图专用解码错误，两个同步异常均按原对象拒绝。投屏帧继续收到原始错误事件。新契约先在首版复现失败，修订后的截图、投屏、端口与构建六套测试 59/59；上述 Electron 像素对照和中英文实窗也已复验。
 
 回退本批组件提交并重建 renderer 可恢复旧转换。该操作没有磁盘数据迁移。真实设备截图、系统剪贴板粘贴及 Windows 安装版仍待验收，截图面板其余来源继续在上表跟踪。
+
+## 设备资源准备
+
+基线 `21dbe0fe` 的 `script/resources.mjs`（Git blob `f350f0b9`）使用 zx、Licia 和外部 unzip 下载并展开两个设备归档，再调用本仓的 HOScrcpy 准备器。此次按 npm 入口、工作流、目录内容和调用方的契约独立编写[资源准备脚本](../../script/resources.mjs)，该脚本使用[组件 MIT 许可](../../LICENSES/MIT.txt)。运行 `npm run init` 或 `npm run resources` 会用 curl 下载下表的固定归档，核对 SHA-256 后解压至私有临时目录，在目标目录锁内准备并整组切换，保留原有附加文件。ZIP 解包器 `@electron-internal/extract-zip@1.0.5`（BSD-2-Clause）及进程间目录锁 `proper-lockfile@4.1.2`（MIT）均来自已有锁文件，由脚本直接声明为开发依赖。
+
+| 归档 | 镜像提交 | 归档 SHA-256 |
+| --- | --- | --- |
+| hdc-mac-arm64.zip | `442ef860` | `be8538ac2f4982afb73517a0d2695916548df23db1fb8b75fa01385699deadcb` |
+| hdc-mac-x64.zip | `442ef860` | `aac3ac6c735f3b26fb324f70f3835f91f1619306d9167c543520800b707d0df4` |
+| hdc-win-x64.zip | `442ef860` | `9b24e90859062e9f0d4231785a70dcb9ddf0798da061278b52b2ed510d4335a3` |
+| uitestkit_sdk-1.1.0.zip | `dfb80bfe` | `6788c9859eab844adc70b80368fc45639aa73d3d551728913bf570d16f4b6187` |
+
+分别对下载文件执行 `git hash-object`，四个 blob 均与原脚本使用的镜像 master（检查时为 `ce9844f6`）中同名文件相同。当前两平台构建工作流从 `npm run init` 进入新脚本。升级工作流在 `previous` 检出目录中调用旧版 zx 脚本以准备历史基线。
+
+macOS arm64、Node 22.22.3 验证结果：
+
+- 在独立工作树运行旧入口并记录 `resources` 下各普通文件的路径、Unix 模式及 SHA-256，再运行候选 `npm run init`。HDC 的两个文件、SDK 的三个文件及 HOScrcpy 六个库和三份材料共 14 项逐项相同。macOS HDC 的模式为 0755，SHA-256 为 `b492a64a6d4ba8fc95f10d791b7a182d2c00b068763aa87b4fd0ae15dbdd05c1`。独立展开三种 HDC 选择及其配套 SDK，15 次成员读取与 ZIP 内原文逐字节一致。
+- `node --test test/device-archive-preparation.test.cjs test/native-video-archive.test.cjs test/native-video-resources.test.cjs test/build.test.cjs` 通过 15/15。覆盖平台选择、HTTP 失败、摘要或 ZIP 无效、目录切换失败回滚、中断后重试和同一归档并发安装。构建暂存回归使用夹具。ESLint 和 i18n 通过。
+- `npm run build:cli -- --metafile-dir <临时目录>` 的两个入口分别有 10 和 116 个输入，均未收录准备脚本及其解包器。桌面构建按目录将 HDC 与 SDK 复制至 `dist/resources`，打包时作为外部资源收集。新准备入口没有旧脚本对 zx 和 Licia 的导入；它们在其他构建步骤中的用途继续跟踪。
+
+独立审查在首版逐文件安装中复现了第二次替换失败后 HDC 与 libusb 架构不匹配。修订后在锁内替换整组目录，切换失败时恢复原目录；下次运行会先恢复中断时留下的整组文件，再联系镜像。再审发现大小写不敏感的卷上旧文件名可能覆盖已验证成员。现用暂存目录实际查找路径别名，未命中的附加文件才会复制。大小写别名、注入 EPERM 和非直连代理的回环夹具均已通过。
+
+[#207](https://github.com/MonsterXia/scrcpy-plus/pull/207) 已合入 `6775a30d`，最终 head 为 `187c55cc`。普通 PR 的 changes 和 test 通过；Sourcery 因额度跳过。两路并发执行全量应用测试 1,631/1,631 通过，Licia 两种模式各 606 通过、4 pending。单独回退该 PR 并重新运行 `npm run init` 即恢复旧准备流程。Windows 主机运行、同源安装版及设备连接验收待做。HDC、libusb、Hypium 与 HOScrcpy 的实际二进制继续进入桌面包，对应源码与再分发材料见[原生清单](dev5-native.md)。
+
+## 端口映射输入
+
+基线 `6775a30d`。设备概览的端口映射弹窗在新增正向、反向规则时，分别格式化本地和设备端输入。按调用者和基线观察到的字符串契约独立实现 [portEndpoint.ts](../../src/renderer/main/lib/portEndpoint.ts)，许可为[组件 MIT](../../LICENSES/MIT.txt)。原 `src/renderer/main/lib/util.ts` 导出保留。删除操作继续使用选中行的端点。自动化入口沿用独立的参数校验。
+
+首尾空白会被去掉。可解析为有限数值的简写会补上 `tcp:`，保留用户键入的前导零、逗号、进制或指数拼写；空白和逗号组成的串按字面值返回。显式 `tcp:`、命名套接字等端点保留拼写。用包含 Unicode 空白、逗号、进制、指数溢出、已有前缀和非数字的 1,737 个不同字符串逐项对照，两版返回值全部相同。
+
+macOS arm64、Electron 45.0.0 验证：
+
+- 在基线加入兼容样例，端口面板 25/25 通过。候选连同 HDC IPC、正反向自动化和构建暂存回归 51/51。ESLint、i18n 通过，生成的桌面 notices 可读回组件路径与 Echo 署名。
+- `npm run build:renderer -- --sourcemap` 的基线工作区块包含旧格式化函数及 `licia/isNumeric.js`。候选 `App-DqWjsg--.js`（SHA-256 `cac598c4b6cdee32b2f48e8d1d86fedc83d95b6aba6f2a1ef0bb934813dabbf9`）的映射收录新模块，内容与工作树逐字一致。遍历候选 renderer 的全部 JS 映射，已无 `licia/isNumeric.js`。Licia 其他模块继续按实际输入跟踪。两个 CLI 构建图都没有 `portEndpoint.ts`。
+- 两版各在独立配置、隐藏的生产 renderer 窗口打开端口映射。英文浅色和中文深色下，在表单输入 ` 0x1F90 `、` localabstract:socket `，点「新增」后分别收到 `tcp:0x1F90`、`localabstract:socket`。切换反向后收到相反参数顺序。设备调用由 `script/ui-preview` 夹具接收。
+
+单独回退本批提交并重建 renderer 可恢复原格式化。实机建立映射、Windows 安装版与弹窗其余历史实现继续分别跟踪。

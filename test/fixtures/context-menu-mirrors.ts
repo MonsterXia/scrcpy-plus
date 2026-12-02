@@ -1,44 +1,63 @@
-// Two local documents use the production preload, window registry, IPC and merge/split code.
+// Local pages exercise the production preload, window registry, IPC and merge/split code.
 import { app, Menu } from 'electron'
 import type { BrowserWindow } from 'electron'
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { create, type MirrorWindow } from 'share/main/lib/window'
 import { init } from 'share/main/lib/ipc'
 import { init as initTheme } from 'share/main/lib/theme'
 import { showMergedMirrors, closeMergedMirrors } from '../../src/main/window/mergedMirrors'
 
-async function popup(owner: MirrorWindow, expectedHost: BrowserWindow, layout: string) {
+async function popup(owner: MirrorWindow, host: BrowserWindow, layout: string, nativeInput: string | undefined) {
   const view = owner.mirrorView!
   const origin = view.getBounds()
+  if (host === owner) assert.deepEqual([origin.x, origin.y], [0, 0], layout)
+  // The top 28 px of a merged macOS tile are above the host content.
+  const x = Math.round(origin.x + 10.6), y = Math.round(origin.y + 100.2)
+  assert.ok(x >= 0 && y >= 0 && x < host.getContentSize()[0] && y < host.getContentSize()[1])
   const original = Menu.prototype.popup
-  let observed: { hostId: number; x: number; y: number; shown: boolean }
-  const closed = new Promise<void>(resolve => {
+  const action = layout === 'independent' ? 'escape' : 'choose'
+  let shown = false, closed = false
+  let input: Promise<unknown> | undefined
+  const dismissed = new Promise<void>((resolve, reject) => {
     Menu.prototype.popup = function (options) {
-      assert.ok(options?.window && typeof options.x === 'number' && typeof options.y === 'number')
-      const host = options.window
-      observed = { hostId: host.id, x: options.x, y: options.y, shown: false }
-      this.once('menu-will-show', () => { observed.shown = true })
-      this.once('menu-will-close', () => resolve())
-      setTimeout(() => this.closePopup(host), 200)
-      return original.call(this, options)
+      assert.equal(options?.window, host)
+      assert.deepEqual([options.x, options.y], [x, y])
+      this.once('menu-will-show', () => {
+        shown = true
+        if (nativeInput) {
+          const bounds = host.getContentBounds()
+          input = promisify(execFile)(nativeInput, [String(process.pid), action,
+            String(bounds.x + x), String(bounds.y + y), 'Mirror command'])
+          input.catch(reject)
+        } else {
+          setImmediate(() => this.closePopup(host))
+        }
+      })
+      this.once('menu-will-close', () => { closed = true })
+      return original.call(this, { ...options, callback: resolve })
     }
   })
   try {
-    await Promise.all([closed, view.webContents.executeJavaScript(
-      "main.showContextMenu(10.6, 20.2, [{ label: 'Mirror command', click: 'mirror-command' }])",
+    await Promise.all([dismissed, view.webContents.executeJavaScript(
+      "main.showContextMenu(10.6, 100.2, [{ label: 'Mirror command', click: 'mirror-command' }])",
     )])
-    assert.deepEqual(observed!, { hostId: expectedHost.id, x: Math.round(origin.x + 10.6),
-      y: Math.round(origin.y + 20.2), shown: true })
-    return { layout, origin: [origin.x, origin.y], popup: [observed!.x, observed!.y],
-      host: expectedHost === owner ? 'independent' : 'merged', shownAndClosed: true }
+    await input
+    assert.ok(shown && closed, layout)
+    return { layout, origin: [origin.x, origin.y], popup: [x, y],
+      host: host === owner ? 'independent' : 'merged', shownAndClosed: true,
+      dismissal: nativeInput ? action : 'closePopup' }
   } finally {
     Menu.prototype.popup = original
   }
 }
 
 app.whenReady().then(async () => {
+  const scenario = process.env.MIRROR_MENU_SCENARIO!
+  assert.ok(['all', 'independent', 'right tile', 'split'].includes(scenario))
   initTheme()
   init()
   const sources = (['android', 'harmony'] as const).map(platform => ({
@@ -47,20 +66,39 @@ app.whenReady().then(async () => {
       minWidth: 200, minHeight: 200 }),
   }))
   for (const { window } of sources) {
-    await window.mirrorView!.webContents.loadURL('data:text/html,<title>Menu fixture</title>')
+    const contents = window.mirrorView!.webContents
+    await contents.loadURL('data:text/html,<title>Menu fixture</title>')
+    await contents.executeJavaScript("window.commands = []; main.on('clickContextMenu', id => commands.push(id)); void 0")
     window.show()
   }
   const owner = sources[1].window
   const document = owner.mirrorView!.webContents
-  const cases = [await popup(owner, owner, 'independent')]
-  showMergedMirrors(() => sources)
-  assert.ok(owner.mirrorView!.getBounds().x > 0, 'expected the second tile to have a horizontal offset')
-  cases.push(await popup(owner, owner.mirrorHost!, 'right tile'))
-  closeMergedMirrors()
-  assert.equal(owner.mirrorView!.webContents, document)
-  assert.equal(owner.mirrorHost, undefined)
-  cases.push(await popup(owner, owner, 'split'))
-  const result = { platform: process.platform, electron: process.versions.electron, sameDocumentAfterSplit: true, cases }
-  writeFileSync(join(__dirname, '../result.json'), JSON.stringify(result, null, 2) + '\n')
+  const cases: (Awaited<ReturnType<typeof popup>> & { callbacks: string[][] })[] = []
+  const nativeInput = process.env.MIRROR_MENU_NATIVE_INPUT
+  const expectedCommands: string[] = []
+  async function check(layout: string, host: BrowserWindow) {
+    if (scenario !== 'all' && scenario !== layout) return
+    const result = await popup(owner, host, layout, nativeInput)
+    if (nativeInput && layout !== 'independent') expectedCommands.push('mirror-command')
+    const callbacks = await Promise.all(sources.map(({ window }) =>
+      window.mirrorView!.webContents.executeJavaScript('window.commands')))
+    assert.deepEqual(callbacks, [[], expectedCommands])
+    cases.push({ ...result, callbacks })
+  }
+  await check('independent', owner)
+  if (scenario !== 'independent') {
+    showMergedMirrors(() => sources)
+    assert.ok(owner.mirrorHost && owner.mirrorView!.getBounds().x > 0)
+    await check('right tile', owner.mirrorHost)
+    if (scenario !== 'right tile') {
+      closeMergedMirrors()
+      assert.equal(owner.mirrorHost, undefined)
+      assert.equal(owner.mirrorView!.webContents, document)
+      await check('split', owner)
+    }
+  }
+  writeFileSync(join(__dirname, '..', scenario + '.json'), JSON.stringify({
+    electron: process.versions.electron, cases,
+  }))
   app.exit(0)
 }).catch(error => { console.error(error); app.exit(1) })

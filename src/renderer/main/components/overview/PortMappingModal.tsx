@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import store from '../../store'
 import { IModalProps } from 'share/common/types'
 import { notify } from 'share/renderer/lib/util'
-import { normalizePort } from '../../lib/util'
+import { normalizePort } from '../../lib/portEndpoint'
 import WorkspaceDialog from '../workspace/WorkspaceDialog'
 import ConfirmDialog from '../workspace/ConfirmDialog'
 

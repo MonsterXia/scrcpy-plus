@@ -8,7 +8,7 @@
 
 当前布局的干净检出、完整测试、本地 Windows 打包启动和三平台 CI 证据见[依赖源码迁移记录](maintenance/dependency-sources.md)。当前 Plus 仅由原生 arm64 runner 验证 macOS 构建、DMG 安装与启动，Intel Mac 不再支持；没有新增 macOS 本机人工走读或真机验收。迁移前的 [M3-3](maintenance/M3-3.md)及[复核记录](maintenance/M3-3-release-guide.md)保留为历史记录，不作为当前目录和命令的操作入口。
 
-准备 Git、Node.js **22.12.0 或更新版本**及 npm（CI 使用 Node 22）。Windows 需 Git for Windows 提供的 Git Bash、curl、unzip；macOS 需可用的 Bash、curl、unzip。构建需要联网获取通用 npm 工具链、HDC/uitestkit 和打包所需 Electron 资源。资源脚本只有 Windows/macOS 分支，没有 Linux 设备资源流程；Linux 上的 test/lint CI 不等于支持 Linux 桌面安装包。
+准备 Git、Node.js **22.12.0 或更新版本**及 npm（CI 使用 Node 22）。设备资源准备使用 PATH 中的 curl 和锁文件中的 ZIP 解包器。构建需要联网获取通用 npm 工具链、HDC/uitestkit 和打包所需 Electron 资源。资源脚本只有 Windows/macOS 分支，没有 Linux 设备资源流程；Linux 上的 test/lint CI 不等于支持 Linux 桌面安装包。
 
 在独立目录执行以下操作，保留本仓库锁文件及 vendor 源码。不要共用其他任务的可写 `node_modules`、`dist` 或 `release`。
 
@@ -35,25 +35,13 @@ npm ci --no-audit --no-fund
 
 资源脚本也会下载固定版本的上游 HOScrcpy SDK 归档，使用 Node 内置能力校验 SHA-256 并只提取 6 个设备端 `.so` 到 `resources/native-video`。不执行 Java、不要求 JDK/JRE；JAR 不进入发行目录。只补充这组资源可运行 `node script/native-video-resources.mjs`，已有下载可用 `--archive <SDK归档路径>`，仍按固定摘要校验。完整构建要求这组资源和声明完整且未被修改，并仅复制清单内文件。来源及原样保留的上游许可见 `vendor/native-video/`。
 
-Windows PowerShell 中显式选择 Git Bash，避免 zx 调用不可用的 WSL Bash。以下路径适用于默认 Git for Windows 安装目录，安装在别处时替换路径：
+在 Windows PowerShell 或 macOS 终端执行：
 
-```powershell
-& 'C:/Program Files/Git/bin/bash.exe' -c 'command -v curl; command -v unzip'
-npx --no-install zx --shell "C:/Program Files/Git/bin/bash.exe" script/resources.mjs
-Get-Item resources/hdc/hdc.exe, resources/hdc/libusb_shared.dll, resources/uitestkit_sdk/uitest_agent_v1.1.0.so
-```
-
-macOS 终端执行：
-
-```bash
-command -v bash curl unzip
+```text
 npm run init
-ls -l resources/hdc/hdc resources/uitestkit_sdk/uitest_agent_v1.1.0.so
 ```
 
-`init` 是 `resources` 的别名，资源落在本检出的 `resources/`。目前资源下载来自上游 `electron-resources/master`，不是锁文件管理的固定快照；脚本使用 `curl -Lk` 且没有资源哈希校验。本指南记录现状，不将锁文件安装称为整个构建链完全可复现，也不建议进一步关闭系统证书检查。
-
-若下载报 TLS、连接或 ZIP 错误，停止后续构建，检查网络、代理及命令实际来源，网络恢复后重新运行同一资源命令。Windows 可用 `Get-Command curl.exe` 和上面的 Bash `command -v` 对照工具路径；仅指定 Bash 不代表 curl 一定来自 Git。不要把空目录或残留 ZIP 当作下载成功，也不要将另一任务的设备资源目录链接进来。
+`init` 运行本仓的 `resources` 脚本，用 curl 下载固定提交下的 HDC 和 uitestkit 归档。脚本核对 SHA-256，在临时目录解包后将文件安装到本检出的 `resources/hdc` 与 `resources/uitestkit_sdk`。下载、摘要或解包失败会使命令退出；检查输出和代理配置后可重试。Windows x64 应包含 `hdc.exe` 和 `libusb_shared.dll`，macOS arm64 应包含可执行的 `hdc` 和 `libusb_shared.dylib`。两端的 SDK 都包含 `uitest_agent_v1.1.0.so`。归档版本、摘要和许可待办见[资源准备记录](maintenance/echo-migration.md#设备资源准备)。
 
 ## 编译、检查与打包
 
@@ -115,7 +103,7 @@ React 页面使用 preload 注入的全局 `main`，经 Electron IPC 调用主�
 | 找不到 `share/*` | 检查当前源码是否完整，恢复 `src/share` 跟踪文件；只有 v1.0.3 及更早 tag 使用子模块初始化 |
 | 找不到 hdckit/Luna/Licia 生成文件 | 确认 `vendor/packages` 原始文件完整，运行 `npm run build:vendor`；使用 `npm ci --ignore-scripts` 后尤其需要手动生成 |
 | 本地依赖修改未生效 | 修改原始 `src`，不要修改生成文件；等 `build:vendor` 完成与 Vite 重启就绪，刷新 renderer 或重启 Electron，不要并行运行 build/test/dev |
-| Windows 找不到 Bash / curl / unzip | 使用上方显式 Git Bash 命令并核对工具路径；PowerShell 自带的命令不能代替脚本所需的全部工具 |
+| Windows 找不到 curl | 用 `Get-Command curl.exe` 检查 PATH，然后重试 `npm run init` |
 | 资源复制失败或 EPERM | 停止重建，退出本检出启动的应用并确认资源是否被占用；共享 HDC 服务可能仍在使用文件，先协调占用方，不要批量杀 HDC 或其他任务进程 |
 | `npm start` 缺少 main 文件 / 开发页面空白 | 等待 `npm run dev` 首次编译成功，检查 8080 端口、preload 编译和终端错误 |
 | macOS 打包证书路径错误 | 检查是否遗留空 `CSC_LINK`；没有凭据的验证不要填写空证书路径，非空真实签名配置按自身发布流程保留 |
