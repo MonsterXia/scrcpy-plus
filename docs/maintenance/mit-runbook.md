@@ -39,10 +39,10 @@ Windows iOS 媒体裁剪 [#154](https://github.com/MonsterXia/scrcpy-plus/pull/1
 | --- | --- | --- |
 | [iPhone 原会话重连](ios-frozen-device-services.md) | [#197](https://github.com/MonsterXia/scrcpy-plus/pull/197) · `3580fe5a` | iOS 27.2.1 物理拔插后原投屏会话恢复并导出 PNG，租约释放。待 17–26 已挂载 DDI 和 Windows 真机。 |
 | [Android USB](android-usb-distribution.md) | [#198](https://github.com/MonsterXia/scrcpy-plus/pull/198) · `4dfc33fb` | macOS 小米真机直连、外部 ADB 复用和物理拔插均通过。待 Windows x64 真机。 |
-| [签名器许可材料](ios-signing-migration.md) | [#199](https://github.com/MonsterXia/scrcpy-plus/pull/199) · `387701b9` | 构建时收录锁定 isideload 版本的 LGPL 原文。根签名器授权及分平台重链接材料继续单列验收。 |
+| [签名器许可材料](ios-signing-migration.md) | [#199](https://github.com/MonsterXia/scrcpy-plus/pull/199) · `387701b9` | 构建时为签名器的传递依赖 apple-codesign-quick 0.1.0 收录 LGPL-2.1-or-later 的许可正文。根签名器授权及分平台重链接材料继续单列验收。 |
 | [Licia 类型判断](licia-platform-migration.md) | [#200](https://github.com/MonsterXia/scrcpy-plus/pull/200) · `4ba18626` | 独立实现 21 个深路径，累计 32/456。接续数组、浏览器 DOM 等实际调用。 |
 | [iOS 工作区实时日志](ios-frozen-device-services.md) | [#201](https://github.com/MonsterXia/scrcpy-plus/pull/201) · `8e62487c` | macOS 配对 USB 日志由仓内传输订阅，原冻结助手、候选源码和新冻结助手各读 10 行并验证取消。记录解码和 11 个冻结依赖仍在。 |
-| [HOScrcpy 设备库](hoscrcpy-device-libraries.md) | [#202](https://github.com/MonsterXia/scrcpy-plus/pull/202) · `bf584cf4` | 六个 ELF 均已比对到上游签名附件。尚需确认这些 ELF 自身的授权。 |
+| [HOScrcpy 设备库](hoscrcpy-device-libraries.md) | [#202](https://github.com/MonsterXia/scrcpy-plus/pull/202) · `bf584cf4` | 六个 ELF 的哈希与上游发行 JAR 逐一一致，已解析内嵌证书。载荷签名、证书链和再分发授权待核。 |
 | [MIT 安装包预检](mit-migration.md) | [#204](https://github.com/MonsterXia/scrcpy-plus/pull/204) · `509e7677` | 在 dev.5 暂存目录保留原 14 项阻断，同时单列根签名器 AGPL 声明。待签名器替换或获授权后复核。 |
 | [UiDriver 查询与输入](hdckit-migration.md) | [#205](https://github.com/MonsterXia/scrcpy-plus/pull/205) · `a776b2dc` | 候选回归 120/120。鸿蒙真机验证并发尺寸与布局读取；手势和文本经受控 RPC 验证。接续设备代理生命周期。 |
 | [macOS 合并镜像菜单](desktop-context-menu-migration.md) | [#206](https://github.com/MonsterXia/scrcpy-plus/pull/206) · `0bd014c2` | 在合成页面上验证合并右侧及拆分后的原生菜单。实体键鼠、多屏和两路真机仍待验收。 |
