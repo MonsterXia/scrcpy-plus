@@ -270,13 +270,14 @@ test('transport failure identifies each pending API without including input argu
   }
 })
 
-test('successful reply cancels its timer and leaves the stream usable', async t => {
+test('successful reply cancels its timer and leaves the stream usable', { timeout: 5000 }, async t => {
   const c = await fixture(t, socket => socket.on('data', bytes => {
     const id = bytes.readUInt32BE(Buffer.byteLength('_uitestkit_rpc_message_head_'))
     socket.write(packet(id, JSON.stringify({ result: 'ok' })))
   }))
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   assert.equal((await c.sendMessage({ method: 'first' }, 40)).result, 'ok')
-  await new Promise(resolve => setTimeout(resolve, 70))
+  t.mock.timers.tick(70)
   assert.equal((await c.sendMessage({ method: 'second' }, 40)).result, 'ok')
   assert.equal(c.pending.size, 0)
 })
