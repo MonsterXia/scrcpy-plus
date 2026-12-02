@@ -57,3 +57,34 @@ test('chunk uses the input slice method and preserves sparse groups', () => {
   const ranges = chunk({ length: 3, slice(start, end) { return [start, end] } }, 1.5)
   assert.deepEqual(ranges, [[0, 1.5], [1.5, 3]])
 })
+
+test('slice and chunk preserve observable conversion and slice getter order', () => {
+  let lengthRead = false
+  const length = { valueOf() { lengthRead = true; return 3 } }
+  const start = { valueOf() { return lengthRead ? 2 : 1 } }
+  assert.deepEqual(slice({ 0: 'a', 1: 'b', 2: 'c', length }, start, 3), ['b', 'c'])
+
+  let sliceRead = false
+  const width = { valueOf() { return sliceRead ? 2 : 1 } }
+  const rows = Object.defineProperty([1, 2, 3], 'slice', {
+    get() { sliceRead = true; return Array.prototype.slice },
+  })
+  assert.deepEqual(chunk(rows, width), [[1], [3], []])
+})
+
+test('reverse preserves ignored writes, setter exceptions and nonpositive bigint lengths', () => {
+  const fs = require('node:fs')
+  const vm = require('node:vm')
+  // Keep changes to Array.prototype private to the realm that creates the copy.
+  const context = vm.createContext({ module: { exports: {} } })
+  vm.runInContext(fs.readFileSync(require.resolve('licia/reverse'), 'utf8'), context)
+  vm.runInContext("Object.defineProperty(Array.prototype, 1, { value: 'inherited', configurable: true })", context)
+  const copy = vm.runInContext("module.exports(['a', 'b'])", context)
+  assert.equal(copy[0], 'b')
+  assert.equal(copy[1], 'inherited')
+  assert.equal(Object.hasOwn(copy, 1), false)
+  vm.runInContext("Object.defineProperty(Array.prototype, 1, { set() { throw Error('setter failed') } })", context)
+  assert.throws(() => vm.runInContext("module.exports(['a', 'b'])", context), /setter failed/)
+  assert.deepEqual(reverse({ length: 0n }), [0n])
+  assert.deepEqual(reverse({ length: -1n }), [-1n])
+})

@@ -124,10 +124,10 @@ macOS arm64、Node 22.22.3 下从专用工作树复验：
 | `chunk` | 通过输入的 slice 方法创建分组，保留稀疏性。零宽采用默认值 1，负宽不产生分组，小数宽度原样传给 slice。 |
 
 - macOS arm64、Node 22.22.3。单独从基线和候选重建常规及 fallback，每种均有 917 份输出，905 份逐字节一致。六份声明仅空白不同。严格 TS 消费样例检查深路径、带扩展名以及两种索引和根入口。
-- Node 完整索引 390 项，无头 Chrome 的完整 browser 索引 432 项。两种模式分别比较 1,238 个数组与类数组场景结果，覆盖稀疏、边界、负数、小数和继承索引。生成 notices 含六项名称和原版 Licia 来源。
-- `node --test test/licia-array-access.test.cjs test/licia-type-predicates.test.cjs test/vendor.test.cjs` 通过 12/12。六个模块的上游测试在两种模式各 9/9。`npm test` 应用 1,633/1,633，两种 Licia 模式各 606 通过、4 个既有外部夹具 pending。lint 与 i18n 通过。
+- Node 完整索引 390 项，无头 Chrome 的完整 browser 索引 432 项。两种模式分别比较 1,243 个数组与类数组场景结果，覆盖稀疏、边界、负数、小数和继承索引。生成 notices 含六项名称和原版 Licia 来源。
+- `node --test test/licia-array-access.test.cjs test/licia-type-predicates.test.cjs test/vendor.test.cjs` 通过 14/14。六个模块的上游测试在两种模式各 9/9。`npm test` 应用 1,635/1,635，两种 Licia 模式各 606 通过、4 个既有外部夹具 pending。lint 与 i18n 通过。
 - 生产构建内实际渲染的本批模块分别为 main 的 `idxOf isArrLike slice` 和 renderer 的 `chunk idxOf isArrLike last slice`，preload 无本批模块。
 
-复核补充了 `reverse` 的类数组长度用例。带 valueOf 的长度在初版发生多次转换，可能少复制元素。修订后只转换一次，并保持从低索引到高索引的读取顺序。
+复核补充了 `reverse` 的类数组长度用例。带 valueOf 的长度在初版发生多次转换，可能少复制元素。修订后只转换一次，并保持从低索引到高索引的读取顺序。独立审查进一步复现了 slice 的边界转换顺序、chunk 的 slice getter 读取时机、零或负 BigInt 长度以及 reverse 对继承只读索引的赋值。修订后六项用例通过。生成器按 reverse 的显式元数据保留原 CommonJS 赋值语义，setter 抛出的异常仍向上传递。两份 browser 索引使用相同的打包配置比较。中途一次完整测试在 HDC 模拟握手处超时，单组 34/34 和后续完整复跑通过。
 
 回退本批并重新构建 vendor 可恢复六个旧输入。后续按原生方法的可用性分别处理数组识别及其他集合遍历入口。
