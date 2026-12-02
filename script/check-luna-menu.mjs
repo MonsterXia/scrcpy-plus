@@ -54,7 +54,15 @@ try {
   const child = standalone.getByRole('menu').last()
   const childBounds = await child.boundingBox()
   assert.ok(childBounds.x + childBounds.width <= bounds.x + 1, 'submenu opens left of the parent item')
+  if (process.platform === 'darwin') {
+    // Cocoa finishes the window animation after Chromium changes fullscreenElement.
+    await application.evaluate(({ BrowserWindow }) => {
+      const [window] = BrowserWindow.getAllWindows()
+      window.once('enter-full-screen', () => window.webContents.executeJavaScript('window.nativeFullscreenReady = true'))
+    })
+  }
   await standalone.keyboard.press('f')
+  if (process.platform === 'darwin') await standalone.waitForFunction(() => window.nativeFullscreenReady)
   await standalone.waitForSelector('#stage:fullscreen > .luna-menu-glass-pane')
   await standalone.keyboard.press('f')
   await standalone.waitForSelector('body > .luna-menu-glass-pane')

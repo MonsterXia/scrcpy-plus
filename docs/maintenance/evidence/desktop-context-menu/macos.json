@@ -1,0 +1,77 @@
+{
+  "sourceCommit": "0a0c86679a9e41fb10a0409857686f0f2c94b1a6",
+  "macOS": "27.2.1 (26B131)",
+  "architecture": "arm64",
+  "results": [
+    {
+      "platform": "darwin",
+      "language": "en-US",
+      "electron": "45.0.0",
+      "popups": [
+        {
+          "page": "terminal",
+          "labels": [
+            "Copy",
+            "Select All",
+            "",
+            "Clear"
+          ],
+          "focused": true,
+          "shown": true,
+          "closed": true
+        },
+        {
+          "page": "terminal",
+          "labels": [
+            "Copy",
+            "Select All",
+            "",
+            "Clear"
+          ],
+          "focused": true,
+          "shown": true,
+          "closed": true
+        }
+      ],
+      "cancel": "CGEvent Escape to Electron PID",
+      "choose": "AXPress on native Select All",
+      "terminalCallbacks": 1,
+      "mainWindowCallbacks": 0
+    },
+    {
+      "platform": "darwin",
+      "language": "zh-CN",
+      "electron": "45.0.0",
+      "popups": [
+        {
+          "page": "terminal",
+          "labels": [
+            "复制",
+            "全选",
+            "",
+            "清空"
+          ],
+          "focused": true,
+          "shown": true,
+          "closed": true
+        },
+        {
+          "page": "terminal",
+          "labels": [
+            "复制",
+            "全选",
+            "",
+            "清空"
+          ],
+          "focused": true,
+          "shown": true,
+          "closed": true
+        }
+      ],
+      "cancel": "CGEvent Escape to Electron PID",
+      "choose": "AXPress on native Select All",
+      "terminalCallbacks": 1,
+      "mainWindowCallbacks": 0
+    }
+  ]
+}
