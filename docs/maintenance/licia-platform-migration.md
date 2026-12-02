@@ -1,6 +1,6 @@
-# Licia 独立替换 · 平台判断与对象标签
+# Licia 独立替换 · 平台、字符串与路径工具
 
-2026-12-01，基线 `87e36e54`，Licia 兼容版本 1.49.0。首批覆盖 456 个深路径中的 6 个，以及它们的 JS、声明生成和测试表执行。剩余 450 个模块仍以导入的 JS 为构建输入。整库重写和发行许可切换仍在进行。
+2026-12-01，基线 `87e36e54`，Licia 兼容版本 1.49.0。首批覆盖 456 个深路径中的 6 个，以及它们的 JS、声明生成和测试表执行。该批结束时，450 个模块仍以导入的 JS 为构建输入。后续五个模块的替换与本地验证见[字符串与路径](#字符串与路径)。整库重写和发行许可切换仍在进行。
 
 ## 本批替换
 
@@ -67,3 +67,25 @@ Windows x64，Node 22.21.1，npm 10.9.4。在独立检出使用 `npm ci --offlin
 | [PR #164](https://github.com/MonsterXia/scrcpy-plus/pull/164) 主干同步、独立复审及 CI | 实现提交 `49f0fc8b` 同步主干 `34bd4eb9` 后得到 `75caa887`，19 组调用清单相同。Windows 构建、HiLog 与平台交叉回归 26/26。[独立复审](https://github.com/MonsterXia/scrcpy-plus/pull/164#issuecomment-7316291561)确认两边维护记录和署名均保留。[Ubuntu CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46681273910/job/142762989490) 应用 1,520/1,520、Licia 两种模式各 606 通过、4 pending。 |
 
 回退本批提交后运行 `npm run build:vendor` 即恢复原六个输入、测试帮助器与全部生成路径。此批只改变工具实现和构建输入，无持久化数据迁移。Windows 安装包、macOS 安装包及真机交互仍留待相应发行批次验收。
+
+## 字符串与路径
+
+2026-12-02，从 `0a0c8667` 建立独立组件分支。按桌面、hdckit 和打包脚本的调用参数、已发布声明、上游公开用例以及该提交构建产物的返回值，实现以下五个同名 TS 深路径。五个旧 JS 输入可从基线恢复。来源哈希仍在 manifest，包内上游署名和 MIT 原文保留。这个候选共使用 11 个独立 TS 和 445 个遗留 JS 输入。
+
+| 深路径 | 当前直接调用方 | 保留的行为 |
+| --- | --- | --- |
+| `normalizePath` | 资源准备脚本的 ESM 默认导入 | 每段混合的斜杠与反斜杠变为一个 `/`，保留首尾分隔符的位置、点段和其他文字。 |
+| `startWith`、`endWith` | HDC 包名、进程和状态字段，桌面启动参数与打开文件检查 | 按 UTF-16 码元逐字区分大小写。空前后缀匹配任意字符串，过长的前后缀返回假。 |
+| `isStrBlank` | HDC 原生程序路径选择 | 空串、ASCII 空格、U+0009 至 U+000D 可作空白。NBSP 和 BOM 是普通内容。 |
+| `trim` | HDC shell 与 UITest 应答、HiLog 面板、renderer 工具 | 默认移除两端的 JS 空白。显式字符串按 UTF-16 码元组成字符集，数组按完整元素匹配一个码元，空字符集保留原文。缺少原生字符串 trim 或数组 indexOf 时仍可运行。 |
+
+### 基线与候选验证
+
+在 macOS 27.2.1 arm64、Node 22.22.3 和 npm 10.9.8 上验证。基线先构建并通过四组边界场景和两种模式的 7 个上游用例。常规及 fallback 基线分别逐一比对 65,536 个 UTF-16 码元的空白判断和默认修剪，再用 14 种含空串、重叠文本、组合字符、分隔符与代理项的片段组成三段字符串，比较前缀、后缀、路径、字符集与数组修剪。每个模式 144,792 个结果与候选相同。
+
+- `npm ci --ignore-scripts --prefer-offline --no-audit --no-fund`，再运行 `npm run build:vendor`。基线的 917 个 JS 和声明输出中，907 个逐字节一致，包括 Node/browser 索引；另五份声明除空白外相同。严格 TypeScript 消费样例解析五个深路径和 `.js` 入口。`node script/audit-licia-inputs.mjs` 核对到应用直接使用其中四个，hdckit 使用 `trim`，工具脚本使用 `normalizePath`。
+- `node --test test/licia-string-paths.test.cjs test/licia-platform.test.cjs test/vendor.test.cjs test/bundles.test.cjs test/hap-install.test.cjs` 通过 69/69，含关闭原生方法的浏览器环境回归。`node script/test-licia.mjs normalizePath startWith endWith isStrBlank trim` 及追加 `--fallback` 各通过 7/7。
+- `npm test` 应用 1,619/1,619；两种 Licia 模式各 606 通过、4 个外部夹具 pending。`npm run lint`（含 i18n）通过。
+- Vite 生产构建使用 `vite.main.ts`、`vite.preload.ts` 和 `vite.config.ts`。检查 `generateBundle` 中实际有渲染代码的模块，主进程包含 `endWith isStrBlank startWith trim`，renderer 包含 `endWith startWith trim`，preload 中五项均未出现。资源路径通过脚本同款 ESM 导入验证。
+
+回退该组件提交并运行 `npm run build:vendor` 可恢复五个旧深路径。下一批按调用清单拆出桌面和 Luna 仍共用的集合工具。两平台安装包与 CLI tgz 的同源核对留在发行验收。
