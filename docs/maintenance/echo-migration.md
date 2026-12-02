@@ -44,6 +44,8 @@
 - `npm run build:vendor` 后执行 `node_modules/.bin/vite build`。基线和候选间全部 14 个 CSS 文件和回退 SVG 路径及字节一致，HTML 相对资源引用与八个动态页面分块由 `test/desktop-vite.test.cjs` 核验。开发服务器转换新 CSS 入口成功。Electron 45 以生产 preload/renderer 和进程内 IPC 夹具重验 about 页的语言与主题切换，四组标题、正文、背景、字体及颜色记录与基线一致。全仓 TS 6 检查仍在设备与其他页面代码报错。
 - 回退 `59f75dd4` 并重建 renderer 可恢复旧启动方式，设置与会话无需数据迁移。后续在最终同源安装包核对 HTML、页面块与组件 notices。
 
+[#244](https://github.com/MonsterXia/scrcpy-plus/pull/244) 已合入 `58226997`，最终 head 为 `cbb024c0`。独立复审另行执行路由与合并标题 12/12，[最终提交的 CI test](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46852340553/job/143360084727) 通过。同步主干后用 Electron 重测，关于窗口的四组记录与两批初始基线、实现相同，JSON 的 SHA-256 为 `963376068ab9973acfd87c9d7b5e1ddfce57eb8304a20fa4350b637c6aa4f893`。本地应用测试 1,677/1,679 通过，两项 HDC 内存时限相关用例所在文件单独复跑 23/23 通过，Licia 常规、fallback 各 606 通过、4 pending。最终发行包验收仍按上节所列范围跟踪。
+
 ## 109 项逐路径登记
 
 在 `2b1439f` 和 `87e36e54` 两棵 Git 树中，11 个同名普通文件 blob 相同、81 个同名普通文件已变动、15 个旧文件路径已删除，另有 2 个 gitlink。下表“同 / 改 / 删”只表示 Git 树关系。每个文件名与第一列拼成完整路径；括号内列出本次实际 JS source map 收录该路径的构建。49 个历史路径有同名映射。样式、HTML、资源、编译时类型、构建脚本及源码拆分另按证据列核对。
