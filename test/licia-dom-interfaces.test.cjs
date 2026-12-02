@@ -104,3 +104,13 @@ test('viewport scale reads current metadata and preserves bounds, separators and
   meta.remove()
   assert.equal(viewportScale(), 1)
 })
+
+test('CommonJS style setters continue past getter-only styles', () => {
+  document.body.innerHTML = '<i style="display:none"></i><i style="display:none"></i>'
+  const [first, second] = document.querySelectorAll('i')
+  Object.defineProperty(first.style, 'cssText', { get: () => '' })
+  Object.defineProperty(first.style, 'display', { get: () => 'none' })
+  $('i').css({ color: 'red', width: 12 }).show()
+  assert.equal(second.style.width, '12px')
+  assert.notEqual(second.style.display, 'none')
+})
