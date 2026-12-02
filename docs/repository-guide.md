@@ -47,7 +47,7 @@ scrcpy-plus/
 
 依赖生成文件、`node_modules/`、`dist/`、`release/`、下载的 `resources/` 均不提交。修改原始文件和对应测试，再执行生成流程。`vendor/.build-stamp` 是开发服务器识别编译完成的内部标记，也不提交。
 
-应用 SVG 源位于 `src/renderer/icon/`，主题源为 `src/common/theme.json`；它们与已跟踪的 `src/renderer/icon.css`、`theme.scss` 等文件属于原有资产工作流。`gen:icon` 用本仓 Node 脚本从 SVG 文件名生成 CSS，`gen:theme` 使用 lsla。正常 build 使用已提交的生成文件。修改前先确认生成工具，不要将其与自动构建的 Luna 图标 CSS 混淆。
+应用 SVG 源位于 `src/renderer/icon/`，主题源为 `src/common/theme.json`；它们与已跟踪的 `src/renderer/icon.css`、`theme.scss` 等文件属于原有资产工作流。`gen:icon` 用本仓 Node 脚本从 SVG 文件名生成 CSS，`npm run gen:theme` 运行 `script/generate-theme.mjs`，从 `theme.json` 的双主题色值、日志色阶和排版尺寸生成 `src/common/theme.ts` 和 `src/renderer/theme.scss`。正常 build 使用已提交的生成文件。修改前先确认生成工具，不要将其与自动构建的 Luna 图标 CSS 混淆。
 
 ## 构建与测试流程
 

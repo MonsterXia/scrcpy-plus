@@ -42,9 +42,8 @@ for (const target of ['main', 'preload']) {
       assert.ok(!hasModule(entry, 'node_modules/plist/dist/parse.browser.js'))
       assert.match(entry.code, /createRequire\(__filename\)\(["']usb["']\)/)
     } else {
-      assert.ok(hasModule(entry, 'src/share/preload/node.ts'))
-      for (const bridge of ['node', 'preload', 'main']) {
-        assert.ok(entry.code.includes(`exposeInMainWorld("${bridge}"`))
+      for (const module of ['src/preload/main.ts', 'src/share/preload/node.ts', 'src/share/preload/preload.ts']) {
+        assert.ok(hasModule(entry, module), module)
       }
     }
   })

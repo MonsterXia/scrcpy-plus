@@ -1,9 +1,167 @@
 {
-  "token": {
-    "colorPrimary": "#589cf5",
-    "colorBgContainer": "#f2f2f2",
-    "colorBgContainerDark": "#3c3f41",
-    "colorBorder": "#d1d1d1",
-    "colorBorderDark": "#323232"
+  "metrics": {
+    "border-radius-s-m": 4,
+    "border-radius-x-s": 2,
+    "font-family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, \"Noto Sans\", sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+    "font-size": 14,
+    "font-size-s-m": 12,
+    "margin-x-x-s": 4,
+    "padding-s-m": 12,
+    "padding-x-s": 8,
+    "padding-x-x-s": 4,
+    "z-index-popup-base": 1000
+  },
+  "fontFamilyCode": "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, Courier, monospace",
+  "appearance": {
+    "box-shadow": {
+      "light": "0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05)",
+      "dark": "0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05)"
+    },
+    "color-bg-container": {
+      "light": "#f2f2f2",
+      "dark": "#3c3f41"
+    },
+    "color-bg-text-hover": {
+      "light": "rgba(0, 0, 0, 0.06)",
+      "dark": "rgba(255, 255, 255, 0.12)"
+    },
+    "color-border": {
+      "light": "#d1d1d1",
+      "dark": "#323232"
+    },
+    "color-error": {
+      "light": "#ff4d4f",
+      "dark": "#dc4446"
+    },
+    "color-error-bg": {
+      "light": "#fff2f0",
+      "dark": "#2c1618"
+    },
+    "color-error-text": {
+      "light": "#ff4d4f",
+      "dark": "#dc4446"
+    },
+    "color-fill": {
+      "light": "rgba(0, 0, 0, 0.15)",
+      "dark": "rgba(255, 255, 255, 0.18)"
+    },
+    "color-fill-alter": {
+      "light": "rgba(0, 0, 0, 0.02)",
+      "dark": "rgba(255, 255, 255, 0.04)"
+    },
+    "color-fill-secondary": {
+      "light": "rgba(0, 0, 0, 0.06)",
+      "dark": "rgba(255, 255, 255, 0.12)"
+    },
+    "color-fill-tertiary": {
+      "light": "rgba(0, 0, 0, 0.04)",
+      "dark": "rgba(255, 255, 255, 0.08)"
+    },
+    "color-info-text": {
+      "light": "#1677ff",
+      "dark": "#1668dc"
+    },
+    "color-primary": {
+      "light": "#589cf5",
+      "dark": "#4e88d3"
+    },
+    "color-primary-active": {
+      "light": "#4079cf",
+      "dark": "#406ca6"
+    },
+    "color-primary-bg": {
+      "light": "#f0f9ff",
+      "dark": "#181e2a"
+    },
+    "color-primary-hover": {
+      "light": "#85beff",
+      "dark": "#7aade8"
+    },
+    "color-success": {
+      "light": "#52c41a",
+      "dark": "#49aa19"
+    },
+    "color-success-active": {
+      "light": "#389e0d",
+      "dark": "#3c8618"
+    },
+    "color-success-hover": {
+      "light": "#95de64",
+      "dark": "#306317"
+    },
+    "color-success-text": {
+      "light": "#52c41a",
+      "dark": "#49aa19"
+    },
+    "color-text": {
+      "light": "rgba(0, 0, 0, 0.88)",
+      "dark": "rgba(255, 255, 255, 0.85)"
+    },
+    "color-text-secondary": {
+      "light": "rgba(0, 0, 0, 0.65)",
+      "dark": "rgba(255, 255, 255, 0.65)"
+    },
+    "color-warning-text": {
+      "light": "#faad14",
+      "dark": "#d89614"
+    },
+    "color-white": {
+      "light": "#fff",
+      "dark": "#fff"
+    }
+  },
+  "logcat": {
+    "blue": {
+      "light": ["#1677ff", "#0958d9", "#003eb3", "#002c8c", "#001d66"],
+      "dark": ["#1668dc", "#3c89e8", "#65a9f3", "#8dc5f8", "#b7dcfa"]
+    },
+    "cyan": {
+      "light": ["#13c2c2", "#08979c", "#006d75", "#00474f", "#002329"],
+      "dark": ["#13a8a8", "#33bcb7", "#58d1c9", "#84e2d8", "#b2f1e8"]
+    },
+    "geekblue": {
+      "light": ["#2f54eb", "#1d39c4", "#10239e", "#061178", "#030852"],
+      "dark": ["#2b4acb", "#5273e0", "#7f9ef3", "#a8c1f8", "#d2e0fa"]
+    },
+    "gold": {
+      "light": ["#faad14", "#d48806", "#ad6800", "#874d00", "#613400"],
+      "dark": ["#d89614", "#e8b339", "#f3cc62", "#f8df8b", "#faedb5"]
+    },
+    "green": {
+      "light": ["#52c41a", "#389e0d", "#237804", "#135200", "#092b00"],
+      "dark": ["#49aa19", "#6abe39", "#8fd460", "#b2e58b", "#d5f2bb"]
+    },
+    "lime": {
+      "light": ["#a0d911", "#7cb305", "#5b8c00", "#3f6600", "#254000"],
+      "dark": ["#8bbb11", "#a9d134", "#c9e75d", "#e4f88b", "#f0fab5"]
+    },
+    "magenta": {
+      "light": ["#eb2f96", "#c41d7f", "#9e1068", "#780650", "#520339"],
+      "dark": ["#cb2b83", "#e0529c", "#f37fb7", "#f8a8cc", "#fad2e3"]
+    },
+    "orange": {
+      "light": ["#fa8c16", "#d46b08", "#ad4e00", "#873800", "#612500"],
+      "dark": ["#d87a16", "#e89a3c", "#f3b765", "#f8cf8d", "#fae3b7"]
+    },
+    "pink": {
+      "light": ["#eb2f96", "#c41d7f", "#9e1068", "#780650", "#520339"],
+      "dark": ["#cb2b83", "#e0529c", "#f37fb7", "#f8a8cc", "#fad2e3"]
+    },
+    "purple": {
+      "light": ["#722ed1", "#531dab", "#391085", "#22075e", "#120338"],
+      "dark": ["#642ab5", "#854eca", "#ab7ae0", "#cda8f0", "#ebd7fa"]
+    },
+    "red": {
+      "light": ["#f5222d", "#cf1322", "#a8071a", "#820014", "#5c0011"],
+      "dark": ["#d32029", "#e84749", "#f37370", "#f89f9a", "#fac8c3"]
+    },
+    "volcano": {
+      "light": ["#fa541c", "#d4380d", "#ad2102", "#871400", "#610b00"],
+      "dark": ["#d84a1b", "#e87040", "#f3956a", "#f8b692", "#fad4bc"]
+    },
+    "yellow": {
+      "light": ["#fadb14", "#d4b106", "#ad8b00", "#876800", "#614700"],
+      "dark": ["#d8bd14", "#e8d639", "#f3ea62", "#f8f48b", "#fafab5"]
+    }
   }
 }

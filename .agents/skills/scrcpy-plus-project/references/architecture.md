@@ -64,7 +64,7 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 ```text
 React 组件 / MobX store
   → 全局 main.someMethod(...)
-  → src/preload/main.ts 的 invoke('channel')
+  → src/preload/main.ts（设备工具走 src/preload/deviceTools.ts）
   → 主进程 handleEvent('channel', handler)
   → hdckit Client / Target / UiDriver
   → 鸿蒙设备
@@ -76,7 +76,7 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 
 捕获的 create/start/stop 和 retryCaptureVideo/finishCaptureVideo 通道由 `hdc/captureSessions.ts` 直接注册 `ipcMain.handle`，保留并验证 Electron sender/senderFrame；不能套用会丢弃 event 的共享 handleEvent。投屏窗口须在 loadPage 前注册到会话管理器。视频升档使用原 lease、generation 和独立 promotion ID，JPEG 持续显示至 renderer 确认实际绘制；启动等待不占设备输入队列，driver 负责关闭前等待尝试和清理完成。详见 [JPEG 恢复视频](../../../../docs/maintenance/screencast-video-upgrade.md)。
 
-注意 API 名不一定等于 channel 名：renderer 的 `main.dumpLayout()` 使用 `dumpWindowHierarchy` channel。排错时核对桥接字符串，而不只搜方法名。
+注意 API 名不一定等于 channel 名：renderer 的 `main.dumpLayout()` 按设备键分派到 `dumpWindowHierarchy` 或 `android:dumpWindowHierarchy` channel。排错时核对桥接字符串，而不只搜方法名。
 
 推送使用共享 `window.sendTo()` / `sendAll()`，renderer 通过 `main.on()` 订阅。常用事件：
 

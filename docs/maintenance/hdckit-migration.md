@@ -176,3 +176,31 @@ macOS arm64、Node 22.22.3。八个新增命令契约先通过基线再通过候
 npm run build:main
 node --test --test-concurrency=1 test/{hdckit-driver-commands,hdckit-screen-capture,uitest-stream,uitest-connection,capture-sessions,native-video-stream,native-video-protocol,probe-forward}.test.cjs
 ```
+
+## UiDriver 控制连接引导与重连
+
+基线 `8e62487c` 包含 [#205](https://github.com/MonsterXia/scrcpy-plus/pull/205) 的六个命令（合入 `a776b2dc`）。本批从回环握手、既有冷启动和超时回归独立实现控制连接的创建、缓存、失败清理及重连。每个实例合并在途握手，已建立连接可复用。仅在刚启动 daemon 时重试 Driver.create；业务请求仍只发送一次。移除了 hdckit 对 licia/singleton 和 licia/sleep 的导入。新增控制连接代码列入 MIT notices。
+
+新增回环契约在基线重现一个关闭竞态：若在 Driver.create 回包前关闭，该回包仍能重新挂上旧连接。候选关闭时撤销本次引导并结束其 socket，迟到的回包无法取得连接，等待者收到拒绝，后续显式请求重新握手。设备准备仍使用原有 start 方法。独立审查复现了关闭后立即重开的请求误接已取消 Promise。修正后，关闭会立即拒绝旧等待者；新一代请求复用仍在进行的设备准备，只在自己的通道握手。
+
+macOS arm64、Node 22.22.3，主进程构建通过。真机使用既有映射，两次分别并发获取尺寸 1084 × 2412，中间主动关闭主机通道，第二轮建立新连接，映射清单未变。在 #205 的候选包上另复验 #187 的真机 JPEG 捕获：确认无活动控制对端及原生视频监听后请求 0.25 缩放，两秒内收到一帧 JPEG（首尾标记完整），停止获确认并关闭连接，映射保持一致。没有保存帧。此处的重连证据覆盖主机通道，物理拔插仍待验。
+
+```sh
+npm run build:main
+node --test --test-concurrency=1 test/{hdckit-driver-bootstrap,hdckit-driver-commands,hdckit-screen-capture,uitest-stream,uitest-connection,capture-sessions,native-video-stream,native-video-protocol,probe-forward}.test.cjs
+```
+
+一次真实回环定时器测试在 40 毫秒阈值内未调度到第二个应答，独立复跑通过。该回归现在使用虚拟时钟推进超时，继续通过真实 socket 收发。后续处理设备侧代理检查、daemon 启停和映射归属；回退本批并重建可恢复原引导实现。
+
+## UiDriver 设备代理兼容判断
+
+[#219](https://github.com/MonsterXia/scrcpy-plus/pull/219) 合入 `73e95d08`。其控制连接引导最终 head 为 `3c3cf65b`，macOS 123/123。以该合入点为基线，本批独立实现 agentCompatibility 的只读检查命令、检查回执及版本判断，移除 hdckit 对 licia/contain 和 licia/cmpVersion 的导入。适用范围已列入 MIT notices。打包的代理二进制继续使用其已有来源记录。
+
+确认文件不存在或已检查但无标记时才建议更新。正常版本和带兼容前缀的版本以最终版本判断协议族；同族按数值补丁版本决定是否升级，活动服务异族时拒绝替换。检查完成标记必须独占最后一行，意外诊断、重复/畸形版本、读取中断均拒绝。此项收紧避免不完整输出触发代理替换。
+
+macOS arm64 上，两个新增兼容契约的基线场景先通过，另补两种不完整回执。独立审查发现不可遍历父目录和悬空链接也能使命令的不存在判断成立，已要求父目录可遍历并排除链接。用临时目录实测缺文件、悬空链接及无执行权限的父目录。六套主机回归 103/103，涵盖通过真实 POSIX shell 注入 grep 读失败。主进程生产构建、新模块 strict TypeScript 检查通过。候选在已连接鸿蒙 USB 真机上读取现有代理，确认满足 1.1.0 要求且端口映射没有变化。没有替换设备文件。回退本批并重建即可恢复旧判断。启动/退出、代理写入、映射分配与 Target 的驱动工厂留给下一批。
+
+```sh
+npm run build:main
+node --test --test-concurrency=1 test/{hdckit-agent-compatibility,hdckit-driver-bootstrap,hdckit-driver-commands,hdckit-screen-capture,uitest-connection,capture-sessions}.test.cjs
+```

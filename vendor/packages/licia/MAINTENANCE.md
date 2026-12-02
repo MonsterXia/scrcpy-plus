@@ -1,16 +1,16 @@
 # Licia 兼容包维护
 
-本目录保留 Licia 1.49.0 的深路径、Node/browser 入口和类型契约。原始导入文件的哈希在 `vendor/manifest.json`。独立替换进度、调用清单和验证见[组件记录](../../../docs/maintenance/licia-platform-migration.md)。上游 MIT 原文和作者保留在本目录 LICENSE。
+本目录保留 Licia 1.49.0 的深路径、Node/browser 入口和类型契约。原始导入文件的哈希在 `vendor/manifest.json`。独立替换进度、调用清单和验证见[平台与通用工具记录](../../../docs/maintenance/licia-platform-migration.md)和[浏览器 DOM 记录](../../../docs/maintenance/licia-browser-dom.md)。上游 MIT 原文和作者保留在本目录 LICENSE。
 
 ## 修改一个模块
 
-1. 独立实现写在 `src/<名称>.ts`，通过相对导入连接其他已迁移模块，使用 TypeScript 的 `export =` 保持 CommonJS 深路径。生成器检查这些模块的类型并发出 ES5 JS 与声明。迁移同名旧模块时删除旧 JS 输入，同名双份输入会使构建失败。
+1. 独立实现写在 `src/<名称>.ts`，通过相对导入连接其他已迁移模块，使用 TypeScript 的 `export =` 保持 CommonJS 深路径。生成器检查这些模块的类型并发出 ES5 JS 与声明。仍引用旧 JS 深路径时，编译器在内存中解析本次构建提取的同名声明，干净安装与 fallback 使用相同流程。迁移同名旧模块时删除旧 JS 输入，同名双份输入会使构建失败。
 2. 仍在使用的上游模块继续从 `src/<名称>.js` 读取实现、`_('dependencyA dependencyB types')` 元数据和 `/* typescript ... */` 声明。原有 `test/<名称>.js` 对两种源码格式均适用。独立实现以调用方、公开接口与可观察结果为契约。
 3. 在仓库根目录运行 `npm run test:licia -- <名称>`；兼容分支使用 `npm run test:licia -- --fallback <名称>`。提交前运行 `npm test`、lint 和应用构建。
 
 `npm run build:vendor` 生成包根目录的 CommonJS JS、`.d.ts`、`node.js`/`browser.js` 及类型入口。这些文件不提交，也不应手改。`npm run dev` 监听 `src/` 并自动重编译；等待编译和 Vite 重启就绪后，手动刷新 renderer，主进程使用的模块改变后重启 Electron。
 
-文件名须为合法标识符。模块默认面向所有环境，也可以在 `module` 元数据中给出空格分隔的 `env` 和 `test`。入口索引从两种源码共同生成。遗留 JS 必须提供类型块，原生全局对象可用空块，其声明仅作语法检查。源码或类型报错时，已生成的上一版继续可用。
+文件名须为合法标识符。模块默认面向所有环境，也可以在 `module` 元数据中给出空格分隔的 `env` 和 `test`。需要沿用旧脚本调用语义的 TS 模块可声明 `callMode: legacy`，只移除生成 JS 顶部的严格模式指令，保留原 CommonJS 回调的接收者转换与赋值行为。入口索引从两种源码共同生成。遗留 JS 必须提供类型块，原生全局对象可用空块，其声明仅作语法检查。源码或类型报错时，已生成的上一版继续可用。
 
 ## 本地构建边界
 
