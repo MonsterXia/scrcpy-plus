@@ -42,6 +42,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus hdckit port mappings (hdc/portMapping, util, command/{forward,reverse} and six Target port methods)\n' +
     'Scrcpy Plus hdckit native command client (hdc/ExecCommand, command/{file,install} and Target file and package methods)\n' +
     'Scrcpy Plus hdckit streaming log reader (hdc/Hilog, command/HilogCommand and Target.openHilog)\n' +
+    'Scrcpy Plus hdckit UiDriver factory, constructor and control port allocation (Target.createUiDriver, hdc/UiDriver and hdc/controlPort)\n' +
     'Scrcpy Plus hdckit UITest agent compatibility inspection (hdc/agentCompatibility and UiDriver.shouldUpdateSdk)\n' +
     'Scrcpy Plus hdckit UiDriver control connection bootstrap, close and reconnect (hdc/UiDriver)\n' +
     'Scrcpy Plus hdckit UiDriver layout, display, gesture, text and command envelopes (hdc/UiDriver)\n' +

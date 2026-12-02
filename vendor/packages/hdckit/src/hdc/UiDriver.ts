@@ -2,8 +2,7 @@ import path from 'path'
 import trim from 'licia/trim'
 import { agentFile, inspectAgentCommand, requiresAgentUpdate } from './agentCompatibility'
 import Target from './Target'
-import toNum from 'licia/toNum'
-import getPort from 'licia/getPort'
+import { controlPort } from './controlPort'
 import { setTimeout as delay } from 'node:timers/promises'
 import Connection from './UiTestConnection'
 import ScreenCapture from './ScreenCapture'
@@ -26,27 +25,21 @@ const SDK_VERSION = '1.1.0'
 
 export default class UiDriver extends Emitter {
   protected allowDaemonRestart = true
-  private readonly target: Target
   private connection: Connection = null
   #opening?: Promise<Connection>
   #preparation?: Promise<boolean>
   #bootstrap?: AbortController
   private driverName: string = ''
   private port: number = 0
-  private sdkVersion = SDK_VERSION
-  private sdkPath = SDK_PATH
+  private readonly sdkVersion: string
+  private readonly sdkPath: string
   readonly #screenCapture = new ScreenCapture(this, (api, args, timeout) =>
     this.send('Captures', api, args, timeout)
   )
-  constructor(target: Target, sdkPath?: string, sdkVersion?: string) {
+  constructor(private readonly target: Target, sdkPath?: string, sdkVersion?: string) {
     super()
-    this.target = target
-    if (sdkPath) {
-      this.sdkPath = sdkPath
-    }
-    if (sdkVersion) {
-      this.sdkVersion = sdkVersion
-    }
+    this.sdkPath = sdkPath || SDK_PATH
+    this.sdkVersion = sdkVersion || SDK_VERSION
   }
   async start() {
     let launched = false
@@ -197,23 +190,8 @@ export default class UiDriver extends Emitter {
       }
     }
   }
-  private async forwardTcp(p: number) {
-    const { target } = this
-    const remote = `tcp:${p}`
-    const forwards = await target.listForwards()
-
-    for (let i = 0, len = forwards.length; i < len; i++) {
-      const forward = forwards[i]
-      if (forward.remote === remote) {
-        return toNum(forward.local.replace('tcp:', ''))
-      }
-    }
-
-    const port = await getPort()
-    const local = `tcp:${port}`
-    await target.forward(local, remote)
-
-    return port
+  private forwardTcp(port: number) {
+    return controlPort(this.target, port)
   }
   private async shouldUpdateSdk(daemonActive = false) {
     const inspection = await this.shell(inspectAgentCommand)
