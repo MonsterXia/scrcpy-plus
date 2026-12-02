@@ -87,9 +87,76 @@ for name in ("pymobiledevice3", "developer_disk_image", "pmd_net_addr", "pmd_pyt
 '@ | & $py -
 ```
 
+## macOS arm64 配对 USB 实测（2026-12-02）
+
+基线 `0a0c8667`，macOS 27.2.1 arm64，唯一接入的 USB iPhone 为 iOS 27.2.1。**iOS 17–26 的已挂载快速路径仍待真机正向验收。** 这台设备可验证版本分流。CoreDevice 的 DDI 服务可用性与助手要求的 lockdown 签名是两个独立的观测值。
+
+| 检查 | 本批结果 |
+| --- | --- |
+| 当前源码的已配对查询 | 按 USB 枚举选择唯一序列号，在同一设备上新建两次配对会话，限时 5 秒的 `has_mounted_personalized_image` 均返回 `False`。iOS 27 在读取 `ProductVersion` 后即返回。另行只读发送 `LookupImage(ImageType=Personalized)` 得到 `Status=Complete` 和空的 `ImageSignature` 列表。按同一序列号匹配的 `devicectl list devices` 报告 `ddiServicesAvailable=true`。 |
+| 已安装的 macOS 助手 | `/Applications/Scrcpy Plus.app` 中设备助手的可执行文件 SHA-256 为 `c51dcc5145c2acd9617e6fafb74e1f5f7cd71914eb0772cdc9f0f966e02b3d01`。其入口和 PYZ 中的 `usb_services` 都缺少新查询符号。`inspect` 可读取该机绑定的 Runner。 |
+| 当前源码的 macOS 冻结助手 | 用现有 CPython 3.13.9、PyInstaller 6.22.3 和生产 macOS 收集参数在专用工作树生成 onedir。可执行文件 SHA-256 为 `1fcce5ffc653b3ee82a1c8591fdb069eeb68e2fd1d401a0f74fa0608ac62b792`，运行时使用同目录的 `_internal`。从入口和 PYZ 提取的 `device`、`usb_services` 代码对象经递归统一文件名后与基线源码编译结果相等。源码助手套件 65/65 通过，其中含模拟已挂载命中并跳过旧后端的回归。 |
+| 真机 Runner、首帧和重连 | 以桌面保存的该机 bundle 运行源码与两个冻结助手的 `inspect`，均读到已安装、描述文件尚未过期、开发者模式开启。首次检查的 8100 状态为 `ready=false, availability=unknown, unresponsive=true`。已安装桌面的 CLI 会话进入 `starting`，首次等待 20 秒超时，已释放租约。复跑下方探针时，新冻结助手读到与绑定匹配的 Runner 已就绪（`ready=true, availability=available`）。随后桌面会话到达 `running` 并导出 1170 × 2532 PNG。释放至 `stopped` 后重新申请会话，再次到达 `running` 并导出同尺寸 PNG。两次释放后本批 client 各剩 0 个租约。实物 USB 拔插后恢复首帧仍待验。 |
+
+本地首帧证据位于专用工作树的 `build/ios-provisioning/ddi-macos/`。`first.png` 的 SHA-256 为 `8e9bc691f6bed6c0b8ba9a202ff82813a95e25b78ebb1fc9e30e34538f7ca73b`，重建会话后的 `reacquired.png` 为 `47f999362a5e22735bdcb3e5306c3cc205ca750af966dfa4cb911b8c396775ca`。两帧均由已安装的桌面采集。
+
+复验时在仓库根目录执行，`P` 指向具备锁定依赖的 Python 3.13 环境，用新的构建目录保存输出。
+
+```sh
+D=build/ios-provisioning/ddi-macos
+mkdir -p "$D"
+"$P" -m unittest discover -s native/ios-device
+PYINSTALLER_CONFIG_DIR="$PWD/$D/cache" "$P" -m PyInstaller --noconfirm --clean --onedir \
+  --name ios-device --distpath "$D/frozen" --workpath "$D/work" --specpath "$D" \
+  --collect-all pymobiledevice3 --collect-all developer_disk_image --collect-all certifi \
+  --recursive-copy-metadata pymobiledevice3 native/ios-device/device.py
+export IOS_HELPER="$PWD/$D/frozen/ios-device/ios-device"
+shasum -a 256 "$IOS_HELPER"
+```
+
+只读复验以下列探针选机。要求恰有一台 USB 设备，且默认桌面配置已有其 Runner 绑定。输出仅含版本、查询结果和 Runner 状态。
+
+```sh
+PYTHONPATH=native/ios-device "$P" - <<'PYTHON'
+import asyncio, json, os, subprocess
+from pathlib import Path
+from usb_services import has_mounted_personalized_image, mux_exchange, mux_socket, paired_device
+
+async def check():
+    async with mux_socket() as stream:
+        entries = (await mux_exchange(stream, {'MessageType': 'ListDevices'}))['DeviceList']
+    udid, = [p['SerialNumber'] for entry in entries
+             if (p := entry['Properties']).get('ConnectionType') == 'USB']
+    async with paired_device(udid) as device:
+        version = await device.lockdown.request({'Label': 'scrcpy-plus', 'Request': 'GetValue', 'Key': 'ProductVersion'})
+        print('ProductVersion', version['Value'])
+        async with device.service('com.apple.mobile.mobile_image_mounter') as service:
+            reply = await service.request({'Command': 'LookupImage', 'ImageType': 'Personalized'})
+            signatures = reply.get('ImageSignature')
+            print('LookupImage', reply.get('Status'), type(signatures).__name__, len(signatures or []))
+    for _ in range(2):
+        print('mounted', await asyncio.wait_for(has_mounted_personalized_image(udid), 5))
+    config = Path.home() / 'Library/Application Support/Scrcpy Plus/ios-provisioning.json'
+    bundle = json.loads(config.read_text())['devices'][udid]['bundleId']
+    request = {'op': 'inspect', 'udid': udid, 'bundleId': bundle}
+    proc = subprocess.run([os.environ['IOS_HELPER']], input=json.dumps(request),
+                          text=True, capture_output=True, timeout=45)
+    response = json.loads(proc.stdout)
+    if 'result' in response:
+        print({k: response['result'].get(k) for k in
+               ('installed', 'developerMode', 'ready', 'availability', 'unresponsive')})
+    else:
+        print('inspect', proc.returncode, response.get('error'))
+
+asyncio.run(check())
+PYTHON
+```
+
+桌面首帧复验用同一 profile 和专用 client 执行 `sessions start --device "$key"`、`sessions wait --session "$sid" --state running --timeout-ms 20000`。进入 running 后用 `screen capture` 留存首帧；用 `sessions release --lease "$lease"` 释放本次租约，再以 `sessions leases` 核对。实物重连需先观察所选设备从 USB 枚举消失、再以同一序列号重新出现，随后复读 DDI、Runner 状态和首帧。
+
 ## 待验条件与交接
 
-1. 本机 Apple USB 服务端口 `127.0.0.1:27015` 拒绝连接。下一步用已配对、已解锁且已部署专用 Runner 的 iOS 17–26 设备，在 Windows x64 和 macOS arm64 各用冻结助手验证已挂载 DDI：记录查询是否命中、启动后同一 Runner 的状态、首帧、拔插后重连。冷设备再走一次未挂载路径，并用 iOS 27 复验同隧道 RSD 挂载。记录系统版本、助手 SHA、结果和清理情况。首次信任、冷安装、到期续签与整包联验仍各需实测。
+1. Windows 测试机的 Apple USB 服务端口 `127.0.0.1:27015` 拒绝连接。下一步用已配对、已解锁且已部署专用 Runner 的 iOS 17–26 设备，在 Windows x64 和 macOS arm64 各用冻结助手验证已挂载 DDI：记录查询是否命中、启动后同一 Runner 的状态、首帧、拔插后重连。冷设备再走一次未挂载路径，并用 iOS 27 复验同隧道 RSD 挂载。记录系统版本、助手 SHA、结果和清理情况。首次信任、冷安装、到期续签与整包联验仍各需实测。
 2. 待镜像下载/个性化、RSD/CoreDevice/DVT、os_trace 和 Web Inspector 的调用方分别退出旧库后，再缩小冻结规则和锁文件，重查 PYZ、随包源码、dist-info 与 notices。两个冲突包由各自负责人判断。相关输入为 `ipsw_parser.ipsw → remotezip2` 与 `remote.tunnel_service → pytun_pmd3`，本批未移除它们。
 3. Rust 签名器继续交付账号、签名、安装和续签；签名器负责人的验收需用真实签名 IPA 与以上启动路径衔接。Windows PyAV 负责人另核 `remote.core_device.hevc_av`、`av.libs` 与实际 USB 视频路径。已配对读写沿用 #148。集成方仍需取得同源 WDA IPA，组装带签名器的资源，验收两平台安装包与 CLI tgz。
 
