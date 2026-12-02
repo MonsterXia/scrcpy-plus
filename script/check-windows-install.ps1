@@ -25,8 +25,10 @@ if ($env:SCRCPY_PLUS_UPGRADE_BASELINE) {
   if (!(Test-Path -LiteralPath (Join-Path $installDir 'resources/airplay/plus_airplay.node') -PathType Leaf)) {
     throw 'Verified dev.5 receiver missing before upgrade'
   }
+  Install-AtTestPath $installer 'currentuser' '--updated'
+} else {
+  Install-AtTestPath $installer
 }
-Install-AtTestPath $installer
 if (!(Test-Path -LiteralPath $executable -PathType Leaf)) {
   throw "Installed executable is missing: $executable"
 }
@@ -70,6 +72,9 @@ function Assert-Shortcut([string]$link) {
   if (!(Test-Path -LiteralPath $link -PathType Leaf)) { throw "Missing shortcut: $link" }
   $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
   if ($shortcut.TargetPath -ne $executable -or $shortcut.Arguments -ne '') { throw "Unexpected target or arguments in $link" }
+  if ($shortcut.Description -cne $pkg.description -or $shortcut.IconLocation -ne "$executable,0") {
+    throw "Incorrect description or icon in $link"
+  }
   $folder = (New-Object -ComObject Shell.Application).Namespace((Split-Path -Parent $link))
   $item = $folder.ParseName((Split-Path -Leaf $link))
   $id = $item.ExtendedProperty('System.AppUserModel.ID')
