@@ -27,6 +27,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus Licia-compatible collection and callback helpers (toArr, toBool, findLastIdx, unique, restArgs, mergeArr)\n' +
     'Scrcpy Plus Licia-compatible prototype, host and serialization helpers (getProto, create, inherits, clone, invert, freeze, isNaN, isBuffer, type, isBlob, isFile, isEl, root, isMiniProgram, uniqId, stringify)\n' +
     'Scrcpy Plus Licia-compatible storage, event and log modules (Class, Store, FileStore, Enum, Logger, SingleEmitter)\n' +
+    'Scrcpy Plus Licia-compatible URL, input, browser capability and runtime utilities (Url, getUrlParam, hotkey, keyCode, Select, delegate, fullscreen, ResizeSensor, prefix, Blob, uuid, randomBytes, random, getPort, types, utf8, ucs2, some)\n' +
     'Scrcpy Plus Licia-compatible browser DOM interfaces ($, $attr, $class, $css, $data, $event, ready, viewportScale)\n' +
     'Scrcpy Plus shared dialogs (src/share/renderer/dialog/)\n' +
     'Scrcpy Plus notification implementation and stylesheet (vendor/packages/luna-notification/src/notification/)\n' +
