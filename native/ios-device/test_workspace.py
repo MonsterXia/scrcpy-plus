@@ -75,7 +75,7 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         request = {'op': op, 'udid': SERIAL, **values}
         workspace.validate_request(request)
         await workspace.operate(request, self.rows.append)
-        if op not in ('uninstall', 'apps', 'files', 'install', 'cleanupStaging'):
+        if op not in ('uninstall', 'apps', 'files', 'install', 'cleanupStaging', 'logs'):
             self.connect.assert_awaited_with(serial=SERIAL, connection_type='USB', autopair=False)
 
     async def test_uninstall_rechecks_user_classification_for_exact_bundle(self):
@@ -345,18 +345,22 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         )
         timestamp = datetime.fromtimestamp(1).replace(microsecond=123000)
 
-        from pymobiledevice3.exceptions import ConnectionTerminatedError
         entries = [SimpleNamespace(pid=41, message='a' * 8192, filename='/bin/demo', level=level,
                                    timestamp=timestamp) for level in (SyslogLogLevel.NOTICE, SyslogLogLevel.ERROR, SyslogLogLevel.FAULT)]
         self.stack.enter_context(patch('pymobiledevice3.services.os_trace.parse_syslog_entry', side_effect=entries))
-        trace = self.stack.enter_context(patch('pymobiledevice3.services.os_trace.OsTraceService'))
-        connection = trace.return_value.__aenter__.return_value.service
+        paired = self.stack.enter_context(patch('workspace.paired_service'))
+        connection = paired.return_value.__aenter__.return_value
         ack = plistlib.dumps({'Status': 'RequestSuccessful'})
-        connection.recvall.side_effect = [(2).to_bytes(4, 'little'), len(ack).to_bytes(2, 'little'), ack,
-                                          b'\x02', b'\x02', b'\x02', ConnectionTerminatedError()]
-        with self.assertRaises(ConnectionTerminatedError):
+        reader = connection.reader = asyncio.StreamReader()
+        reader.feed_data((2).to_bytes(4, 'little') + len(ack).to_bytes(2, 'little') + ack)
+        reader.feed_data((b'\x02' + (1).to_bytes(4, 'little') + b'x') * 3)
+        reader.feed_eof()
+        with self.assertRaises(asyncio.IncompleteReadError) as failure:
             await self.run_op('logs')
-        options = connection.send_plist.await_args.args[0]
+        self.assertEqual(workspace.error_code(failure.exception, 'logs'), 'disconnected')
+        self.connect.assert_not_awaited()
+        paired.assert_called_once_with(SERIAL, 'com.apple.os_trace_relay')
+        options = connection.send.await_args.args[0]
         self.assertEqual(options['Request'], 'StartActivity')
         self.assertFalse(options['StreamFlags'] & OsActivityStreamFlag.HISTORICAL)
         self.assertEqual(options['MessageFilter'], OS_TRACE_RELAY_MESSAGE_FILTER_ALL)
@@ -365,9 +369,21 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.rows[0]['message']), 4096)
         self.assertEqual(self.rows[0]['timestamp'], timestamp.isoformat(timespec='milliseconds'))
 
+    async def test_log_record_length_is_checked_before_reading_payload(self):
+        service = self.stack.enter_context(patch('workspace.paired_service')).return_value.__aenter__.return_value
+        ack = plistlib.dumps({'Status': 'RequestSuccessful'})
+        for size in (0, workspace.MAX_SERVICE + 1):
+            with self.subTest(size=size):
+                reader = service.reader = asyncio.StreamReader()
+                reader.feed_data((2).to_bytes(4, 'little') + len(ack).to_bytes(2, 'little') + ack)
+                reader.feed_data(b'\x02' + size.to_bytes(4, 'little'))
+                reader.feed_eof()
+                with self.assertRaisesRegex(ValueError, 'record size'):
+                    await self.run_op('logs')
+
     async def test_locked_device_reports_unlock_for_every_service(self):
         for op in workspace.FIELDS:
-            if op in ('apps', 'uninstall', 'files', 'install', 'cleanupStaging'):
+            if op in ('apps', 'uninstall', 'files', 'install', 'cleanupStaging', 'logs'):
                 with self.assertRaises(workspace.DeviceServiceError) as error:
                     from usb_services import lockdown_reply
                     lockdown_reply({'Error': 'PasswordProtected'})
@@ -377,9 +393,8 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(workspace.error_code(failure, op), 'device-locked')
 
     async def test_log_ready_requires_successful_start_ack_even_on_a_quiet_device(self):
-        from pymobiledevice3.exceptions import ProtocolError
-        trace = self.stack.enter_context(patch('pymobiledevice3.services.os_trace.OsTraceService'))
-        connection = trace.return_value.__aenter__.return_value.service
+        paired = self.stack.enter_context(patch('workspace.paired_service'))
+        connection = paired.return_value.__aenter__.return_value
         for status in ('Denied', 'RequestSuccessful'):
             ack = plistlib.dumps({'Status': status})
             self.assertLess(len(ack), 65536)
@@ -393,10 +408,10 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
                     await asyncio.Future()
                 return next(parts)
 
-            connection.recvall.side_effect = read
+            connection.reader.readexactly.side_effect = read
             task = asyncio.create_task(workspace.operate({'op': 'logs', 'udid': SERIAL}, self.rows.append, ready.set))
             if status == 'Denied':
-                with self.assertRaises(ProtocolError):
+                with self.assertRaisesRegex(ValueError, 'Device refused'):
                     await task
                 self.assertFalse(ready.is_set())
             else:

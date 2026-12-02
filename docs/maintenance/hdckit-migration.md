@@ -165,3 +165,14 @@ node --test --test-concurrency=1 test/uitest-stream.test.cjs test/uitest-connect
 ```
 
 按锁文件离线安装、重建 vendor 后，上述 11 个主机测试文件共 155 项通过。另用接受连接后静默的本地端点加速触发 60 秒看门狗，探针以 124 退出，对端观测到连接关闭。模拟原生命令失败时退出码为 1，输出仅包含阶段。真机验收覆盖设备发现、只读 shell、HiLog 和控制回复。双设备隔离、物理拔插、JPEG/H.264 真机流、设备输入及同源安装包仍待验收。
+
+## UiDriver 查询、手势与文本命令
+
+基线 `21dbe0fe` 已包含 #187 的 JPEG 监听和 #190 的主机 RPC 真机验收。本批依据构建声明、桌面和自动化调用方及基线受控应答独立实现两个查询、三个触摸方法、文本输入和 RPC 请求构造。查询保留任意形状的 result，写入成功交还 void。文本位置默认分别为零，并在连接握手成功后取得同一驱动的接收者标识。超时、连接错误和拒绝仍直接传播，输入不会重发。JPEG 的三秒停止截止及测试/实窗夹具所用的 send 接缝保留。新增实现列入 MIT notices，混合来源文件中其余方法继续按原来源登记。
+
+macOS arm64、Node 22.22.3。八个新增命令契约先通过基线再通过候选，覆盖完整 RPC、坐标、空文本、Unicode、返回值和失败次数。候选八套 120/120。主进程生产构建通过。真机用候选包的公开 UiDriver 方法并发获取 1084 × 2412 显示尺寸及结构化布局。只提供读取进程、代理标识及枚举已有映射的目标适配；结束自己的控制连接后，映射清单与开始时一致。布局正文未保存。手势、文本写入本批以受控 RPC 验证。Windows 真机、物理断连和同源安装版待验。下一批处理 UiDriver 的连接引导、设备代理检查及启停资源归属。回退本批并重建 hdckit 可恢复六个旧方法。
+
+```sh
+npm run build:main
+node --test --test-concurrency=1 test/{hdckit-driver-commands,hdckit-screen-capture,uitest-stream,uitest-connection,capture-sessions,native-video-stream,native-video-protocol,probe-forward}.test.cjs
+```

@@ -4,16 +4,16 @@
 
 ## 当前进度
 
-2026-12-02 核对到 `master` 的 `9775a213`。桌面和独立 CLI/MCP 继续沿用各自的 AGPL 声明。最终许可切换仍需在同一源码提交上核验两平台安装包和 CLI tgz。
+2026-12-02 核对到 `master` 的 `0bd014c2`。桌面和独立 CLI/MCP 继续沿用各自的 AGPL 声明。最终许可切换仍需在同一源码提交上核验两平台安装包和 CLI tgz。
 
 | 组件 | 已合入与已验证 | 下一步 |
 | --- | --- | --- |
-| Echo 与共享窗口 | 鸿蒙 HiLog 主进程会话 [#159](https://github.com/MonsterXia/scrcpy-plus/pull/159)、桌面原生右键菜单 IPC [#162](https://github.com/MonsterXia/scrcpy-plus/pull/162) 及 renderer 菜单桥 [#169](https://github.com/MonsterXia/scrcpy-plus/pull/169) 已合入。[109 项 Echo 来源](echo-migration.md)和[桌面构建输入](desktop-context-menu-migration.md)记录了已替换与仍随包的路径。截图面板的 PNG 转换见 [#195](https://github.com/MonsterXia/scrcpy-plus/pull/195)。 | macOS 原生菜单已通过系统事件与辅助功能复验，待物理点选、多屏及合并镜像右侧菜单。用两台授权设备复验 HiLog 断连、关闭与重开。 |
-| hdckit | 设备发现 [#153](https://github.com/MonsterXia/scrcpy-plus/pull/153)、主机握手与连接 [#172](https://github.com/MonsterXia/scrcpy-plus/pull/172)、客户端与服务退出 [#177](https://github.com/MonsterXia/scrcpy-plus/pull/177)、目标就绪与 shell [#179](https://github.com/MonsterXia/scrcpy-plus/pull/179)、端口映射 [#182](https://github.com/MonsterXia/scrcpy-plus/pull/182)、文件收发与应用安装 [#183](https://github.com/MonsterXia/scrcpy-plus/pull/183)、流式 HiLog [#184](https://github.com/MonsterXia/scrcpy-plus/pull/184) 和 UITest 主机 RPC [#186](https://github.com/MonsterXia/scrcpy-plus/pull/186) 已合入。macOS USB 真机已验证设备发现、只读 shell、HiLog 关闭重开和并发显示尺寸查询。JPEG 捕获开始、停止与监听交接已合入 [#187](https://github.com/MonsterXia/scrcpy-plus/pull/187)。各批契约和复验命令见[客户端记录](hdckit-migration.md)。 |接续 UiDriver 其余控制与设备代理生命周期；复验双设备隔离、物理拔插、真机画面和同源安装版。 |
+| Echo 与共享窗口 | 鸿蒙 HiLog 主进程会话 [#159](https://github.com/MonsterXia/scrcpy-plus/pull/159)、桌面原生右键菜单 IPC [#162](https://github.com/MonsterXia/scrcpy-plus/pull/162) 及 renderer 菜单桥 [#169](https://github.com/MonsterXia/scrcpy-plus/pull/169) 已合入。[109 项 Echo 来源](echo-migration.md)和[桌面构建输入](desktop-context-menu-migration.md)记录了已替换与仍随包的路径。截图面板的 PNG 转换见 [#195](https://github.com/MonsterXia/scrcpy-plus/pull/195)。 | macOS 原生菜单和合并镜像右侧菜单已用合成输入复验，待物理点选、多屏及两路真机画面。用两台授权设备复验 HiLog 断连、关闭与重开。 |
+| hdckit | 设备发现 [#153](https://github.com/MonsterXia/scrcpy-plus/pull/153)、主机握手与连接 [#172](https://github.com/MonsterXia/scrcpy-plus/pull/172)、客户端与服务退出 [#177](https://github.com/MonsterXia/scrcpy-plus/pull/177)、目标就绪与 shell [#179](https://github.com/MonsterXia/scrcpy-plus/pull/179)、端口映射 [#182](https://github.com/MonsterXia/scrcpy-plus/pull/182)、文件收发与应用安装 [#183](https://github.com/MonsterXia/scrcpy-plus/pull/183)、流式 HiLog [#184](https://github.com/MonsterXia/scrcpy-plus/pull/184) 和 UITest 主机 RPC [#186](https://github.com/MonsterXia/scrcpy-plus/pull/186) 已合入。macOS USB 真机已验证设备发现、只读 shell、HiLog 关闭重开和并发显示尺寸查询。JPEG 捕获开始、停止与监听交接已合入 [#187](https://github.com/MonsterXia/scrcpy-plus/pull/187)。各批契约和复验命令见[客户端记录](hdckit-migration.md)。 | [#205](https://github.com/MonsterXia/scrcpy-plus/pull/205) 已迁移布局、尺寸、触摸和文本 RPC。接续 UiDriver 连接引导及设备代理生命周期；复验双设备隔离、物理拔插、真机画面和同源安装版。 |
 | Luna | 16 个包的独立实现通过 10 个代码 PR 合入，首个包含全部实现的提交为 `3caf45c7`。Windows 联合构建核对 196 个生成文件，定向测试 52/52。[逐包 PR 与联合 CI](https://github.com/MonsterXia/scrcpy-plus/pull/181) · [组件验收](luna-migration.md) | macOS 菜单已完成部分实窗验收。复验表格界面、物理输入与真机。对同源干净安装和升级制品核对字体、哈希及 notices。8 个包的公开入口仍用到 Licia。 |
-| Licia | [#164](https://github.com/MonsterXia/scrcpy-plus/pull/164) 已替换 456 个深路径中的 6 个，覆盖平台检测、对象标签、JS 和类型生成。字符串与路径 [#189](https://github.com/MonsterXia/scrcpy-plus/pull/189) 再替换 5 个，累计 11/456。常规及 fallback 验证见[模块清单](licia-platform-migration.md)。 | 余下 445 个模块仍取自导入的 JS。按应用、hdckit、Luna 和打包脚本的实际调用拆批。 |
+| Licia | [#164](https://github.com/MonsterXia/scrcpy-plus/pull/164) 已替换 456 个深路径中的 6 个，覆盖平台检测、对象标签、JS 和类型生成。字符串与路径 [#189](https://github.com/MonsterXia/scrcpy-plus/pull/189) 再替换 5 个。类型判断 [#200](https://github.com/MonsterXia/scrcpy-plus/pull/200) 再替换 21 个，累计 32/456。常规及 fallback 验证见[模块清单](licia-platform-migration.md)。 | 余下 424 个模块仍取自导入的 JS。按应用、hdckit、Luna 和打包脚本的实际调用拆批。 |
 
-Windows iOS 媒体裁剪 [#154](https://github.com/MonsterXia/scrcpy-plus/pull/154) 合入 `62eda296`，Android USB 三个 libusb 示例裁剪 [#160](https://github.com/MonsterXia/scrcpy-plus/pull/160) 合入 `aad4ee87`。组合提交 `12feb188` 在 Windows 升级安装后同时检查两项。同一提交的 macOS arm64 封装与安装烟测在运行器重试后通过。Windows iPhone 读写真机验收由 [#148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 跟踪，Android 已授权手机直连、外部 ADB 持有设备时的读写及物理拔插仍待验证。[组合验收运行](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46690721362/attempts/2)
+Windows iOS 媒体裁剪 [#154](https://github.com/MonsterXia/scrcpy-plus/pull/154) 合入 `62eda296`，Android USB 三个 libusb 示例裁剪 [#160](https://github.com/MonsterXia/scrcpy-plus/pull/160) 合入 `aad4ee87`。组合提交 `12feb188` 在 Windows 升级安装后同时检查两项。同一提交的 macOS arm64 封装与安装烟测在运行器重试后通过。Windows iPhone 读写真机验收由 [#148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 跟踪，Android 在 macOS arm64 的直连、外部 ADB 复用和物理拔插已由 [#198](https://github.com/MonsterXia/scrcpy-plus/pull/198) 验证，Windows x64 的对应验证仍待完成。[组合验收运行](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46690721362/attempts/2)
 
 ### 2026-12-02 并行批次合入记录
 
@@ -30,6 +30,22 @@ Windows iOS 媒体裁剪 [#154](https://github.com/MonsterXia/scrcpy-plus/pull/1
 | [Android USB 分发](android-usb-distribution.md) | [#193](https://github.com/MonsterXia/scrcpy-plus/pull/193) · `9901c2c0` | macOS arm64 组件 DMG 的两个 binding 均可加载，复用既有 ADB 服务验证通过。Android 实机直连和拔插待验。 |
 | [CLI/MCP 快速 email](cli-mcp-migration.md) | [#194](https://github.com/MonsterXia/scrcpy-plus/pull/194) · `9775a213` | 已核对上游规范修订、实际构建输入和 tgz 声明。剩余完整 URI、emoji、Base64、datetime 及自有代码授权。 |
 | [Echo 截图转 PNG](echo-migration.md) | [#195](https://github.com/MonsterXia/scrcpy-plus/pull/195) · `5b1ed8ac` | 四组图像与基线逐字节一致，双语截图面板和异常透传已验。应用 1,617 项通过。待真机、系统剪贴板粘贴和 Windows 安装版。 |
+
+### 第二批并行合入记录
+
+以下组件均可从对应合入提交独立复验。
+
+| 组件 | PR 与合入提交 | 已验证范围和下一步 |
+| --- | --- | --- |
+| [iPhone 原会话重连](ios-frozen-device-services.md) | [#197](https://github.com/MonsterXia/scrcpy-plus/pull/197) · `3580fe5a` | iOS 27.2.1 物理拔插后原投屏会话恢复并导出 PNG，租约释放。待 17–26 已挂载 DDI 和 Windows 真机。 |
+| [Android USB](android-usb-distribution.md) | [#198](https://github.com/MonsterXia/scrcpy-plus/pull/198) · `4dfc33fb` | macOS 小米真机直连、外部 ADB 复用和物理拔插均通过。待 Windows x64 真机。 |
+| [签名器许可材料](ios-signing-migration.md) | [#199](https://github.com/MonsterXia/scrcpy-plus/pull/199) · `387701b9` | 构建时为签名器的传递依赖 apple-codesign-quick 0.1.0 收录 LGPL-2.1-or-later 的许可正文。根签名器授权及分平台重链接材料继续单列验收。 |
+| [Licia 类型判断](licia-platform-migration.md) | [#200](https://github.com/MonsterXia/scrcpy-plus/pull/200) · `4ba18626` | 独立实现 21 个深路径，累计 32/456。接续数组、浏览器 DOM 等实际调用。 |
+| [iOS 工作区实时日志](ios-frozen-device-services.md) | [#201](https://github.com/MonsterXia/scrcpy-plus/pull/201) · `8e62487c` | macOS 配对 USB 日志由仓内传输订阅，原冻结助手、候选源码和新冻结助手各读 10 行并验证取消。记录解码和 11 个冻结依赖仍在。 |
+| [HOScrcpy 设备库](hoscrcpy-device-libraries.md) | [#202](https://github.com/MonsterXia/scrcpy-plus/pull/202) · `bf584cf4` | 六个 ELF 的哈希与上游发行 JAR 逐一一致，已解析内嵌证书。载荷签名、证书链和再分发授权待核。 |
+| [MIT 安装包预检](mit-migration.md) | [#204](https://github.com/MonsterXia/scrcpy-plus/pull/204) · `509e7677` | 在 dev.5 暂存目录保留原 14 项阻断，同时单列根签名器 AGPL 声明。待签名器替换或获授权后复核。 |
+| [UiDriver 查询与输入](hdckit-migration.md) | [#205](https://github.com/MonsterXia/scrcpy-plus/pull/205) · `a776b2dc` | 候选回归 120/120。鸿蒙真机验证并发尺寸与布局读取；手势和文本经受控 RPC 验证。接续设备代理生命周期。 |
+| [macOS 合并镜像菜单](desktop-context-menu-migration.md) | [#206](https://github.com/MonsterXia/scrcpy-plus/pull/206) · `0bd014c2` | 在合成页面上验证合并右侧及拆分后的原生菜单。实体键鼠、多屏和两路真机仍待验收。 |
 
 ## 分支与交付节奏
 
@@ -75,7 +91,7 @@ Windows iOS 媒体裁剪 [#154](https://github.com/MonsterXia/scrcpy-plus/pull/1
 | iOS USB 助手依赖的许可冲突 | [两包溯源与 dev.5 复验](ios-helper-dependency-provenance.md)，基线 `87e36e54`，[PR #161](https://github.com/MonsterXia/scrcpy-plus/pull/161) 合入 `7705899d`。两端 PYZ 各有 6 个对应模块。`remotezip2==0.0.2` 的行为改动追到 MIT 上游 PR #29，现有 wheel 声明仍冲突。`pytun-pmd3==3.0.3` 的 fork 平台实现仍缺许可澄清；wheel 内 Wintun SDK 已与官方原件比对。 | 待冻结助手线裁去远端 IPSW 读取或改用明确来源，解除用户态 RSD 对内核 TUN 的导入；若保留原包需补齐对应授权。重建 Windows x64 和 macOS arm64 助手，复验调用、PYZ、散装文件及 notices 后关闭。 |
 | iOS 签名与续签 | 根助手 0.1.0 仍声明 AGPL-3.0。基线 `87e36e54`，[PR #156](https://github.com/MonsterXia/scrcpy-plus/pull/156) 合入 `7b719e41`。实现 `f3f5920` 补齐 isideload 的 MIT 原文。已核对 dev.5 两端签名器、388 项 notices、分平台编译输入和动态导入，见[贡献来源、制品哈希及签装续签契约](ios-signing-migration.md)。 | 待根助手权利人明确授权或独立替换；macOS arm64 已由 [#188](https://github.com/MonsterXia/scrcpy-plus/pull/188) 验证替换库后重链接。继续补齐 Windows 链接映射和发行制品对应的重新链接材料，解包验证新 notices，在两平台专用设备验收签名、安装及真实七天续签。 |
 | Windows iOS 媒体依赖 | [PR #154](https://github.com/MonsterXia/scrcpy-plus/pull/154) 已合入 `62eda296`，实现 `09273ba`。dev.5 的 avcodec 直接导入 libx264、libx265。Windows 冻结排除 PyAV 后，本地 NSIS 解包的 177 个助手 PE 均无这三类 DLL 导入，PYZ 无 av 模块。解包渲染器通过模拟输入的 PNG、H.264 解码和截图回退。[成品哈希、命令与回退](windows-ios-media.md) | 待 Windows x64 已信任 USB iPhone 实测 WDA 首帧、ReplayKit 连续画面、切回截图及拔插重连，记录验收提交。Electron 自带 FFmpeg 的供应商审核见[原生清单](dev5-native.md)。 |
-| Android USB 分发 | [PR #160](https://github.com/MonsterXia/scrcpy-plus/pull/160) 已合入 `aad4ee87`，裁剪实现 `1f3f3c2`。Windows 组件包仅少三个示例。Windows x64 NSIS 和 macOS arm64 DMG 从 dev.5 升级后，安装目录的 ASAR 与 unpacked 均通过检查，保留目标 binding、libusb 核心及 notices。[验收提交、成品哈希与命令](android-usb-distribution.md) | Windows 已验证随包 binding 加载、空设备枚举和真实 ADB 服务查询。macOS arm64 组件包的两种 binding 加载、空目标及 ADB 查询已由 [#193](https://github.com/MonsterXia/scrcpy-plus/pull/193) 验证。两平台均待已授权 Android 手机直连、复用已有 ADB 和物理拔插重连；libusb 核心继续按其 LGPL 条款处理。 |
+| Android USB 分发 | [PR #160](https://github.com/MonsterXia/scrcpy-plus/pull/160) 已合入 `aad4ee87`，裁剪实现 `1f3f3c2`。Windows 组件包仅少三个示例。Windows x64 NSIS 和 macOS arm64 DMG 从 dev.5 升级后，安装目录的 ASAR 与 unpacked 均通过检查，保留目标 binding、libusb 核心及 notices。[验收提交、成品哈希与命令](android-usb-distribution.md) | Windows 已验证随包 binding 加载、空设备枚举和真实 ADB 服务查询。macOS arm64 组件包的两种 binding 加载、空目标及 ADB 查询已由 [#193](https://github.com/MonsterXia/scrcpy-plus/pull/193) 验证。macOS arm64 的已授权手机直连、外部 ADB 复用及物理拔插已由 [#198](https://github.com/MonsterXia/scrcpy-plus/pull/198) 验证，Windows x64 的对应真机验收仍待完成；libusb 核心继续按其 LGPL 条款处理。 |
 
 **冻结助手的 11 个包**按[包元数据和历史 PYZ 清单](mit-migration.md#python-和原生库的逐项结果)核对。
 

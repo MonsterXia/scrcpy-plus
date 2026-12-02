@@ -1,5 +1,5 @@
-import { spawnSync } from 'node:child_process'
-import { copyFile, mkdir, mkdtemp } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { build } from 'vite'
@@ -13,11 +13,28 @@ await build({
   configFile: 'vite.main.ts',
   build: { outDir: path.join(run, 'main'), lib: { entry: path.resolve('test/fixtures/context-menu-mirrors.ts') } },
 })
-const profile = path.join(run, 'profile')
-await mkdir(path.join(profile, 'data'), { recursive: true })
-const result = spawnSync(createRequire(import.meta.url)('electron'), [
-  path.join(run, 'main/index.js'), '--user-data-dir=' + profile,
-], { env: { ...process.env, SCRCPY_PLUS_PROFILE: profile }, stdio: 'inherit', timeout: 30000, windowsHide: true })
-if (result.error) throw result.error
-if (result.status !== 0) throw Error('Mirror window check exited with ' + result.status)
-console.log(path.join(run, 'result.json'))
+const nativeInput = process.argv.includes('--macos-native-input')
+const helper = path.join(run, 'menu-input')
+if (nativeInput) {
+  if (process.platform !== 'darwin') throw Error('Native input requires macOS')
+  execFileSync('swiftc', ['script/check-macos-menu-input.swift', '-o', helper])
+}
+const cases = []
+let electron
+// AppKit can suppress a second programmatic popup immediately after dismissal.
+// Isolate those cases. Native input and Windows exercise the full sequence in one process.
+const scenarios = process.platform === 'darwin' && !nativeInput ? ['independent', 'right tile', 'split'] : ['all']
+for (const scenario of scenarios) {
+  const profile = path.join(run, 'profile-' + scenario)
+  await mkdir(path.join(profile, 'data'), { recursive: true })
+  execFileSync(createRequire(import.meta.url)('electron'), [
+    path.join(run, 'main/index.js'), '--user-data-dir=' + profile,
+  ], { env: { ...process.env, SCRCPY_PLUS_PROFILE: profile, MIRROR_MENU_SCENARIO: scenario,
+    MIRROR_MENU_NATIVE_INPUT: nativeInput ? helper : '' }, stdio: 'inherit', timeout: 30000, windowsHide: true })
+  const result = JSON.parse(await readFile(path.join(run, scenario + '.json'), 'utf8'))
+  electron = result.electron
+  cases.push(...result.cases)
+}
+const report = path.join(run, 'result.json')
+await writeFile(report, JSON.stringify({ platform: process.platform, electron, sameDocumentAfterSplit: true, cases }, null, 2) + '\n')
+console.log(report)
