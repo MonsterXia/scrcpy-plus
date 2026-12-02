@@ -67,6 +67,7 @@ export function bindDeviceSession(term: Terminal, binding: Bindings) {
     binding.status('loading')
     term.reset()
     let id = ''
+    let adopted = false
     try {
       id = await main.createShell(binding.device)
       if (!attached() || version !== attempt) {
@@ -75,15 +76,17 @@ export function bindDeviceSession(term: Terminal, binding: Bindings) {
       }
       binding.fit()
       publish(id)
+      adopted = true
       if (id.startsWith('android:')) {
         await main.resizeAndroidShell(id, term.rows, term.cols)
         if (!owns(id)) return
-        // The Android backend releases buffered output on the first write.
-        await main.writeShell(id, '')
       }
-      if (owns(id)) binding.status('ready')
+      binding.status('ready')
+      // The Android backend releases buffered output on the first write.
+      if (id.startsWith('android:')) await main.writeShell(id, '')
     } catch {
-      if (attached() && version === attempt && (!id || owns(id))) binding.status('error')
+      if (id && !adopted) void release(id)
+      if (attached() && version === attempt && (!adopted || owns(id))) binding.status('error')
     }
   }
 

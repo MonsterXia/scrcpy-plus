@@ -898,3 +898,42 @@ test('terminal clipboard result from before a reset cannot enter the replacement
   assert.equal(serial, 2)
   assert.deepEqual(writes, [])
 })
+
+test('terminal releases a created handle when fitting fails before adoption', async () => {
+  const b = terminalBoundary(), states = [], killed = []
+  const term = new b.mocks['@xterm/xterm'].Terminal()
+  const { bindDeviceSession } = load('src/renderer/main/components/shell/deviceSession.ts', {}, {
+    main: { on: () => () => {}, createShell: async () => 'created', killShell: id => killed.push(id) },
+  })
+  const session = bindDeviceSession(term, {
+    device: 'device', current: () => true, fit() { throw Error('fit failed') },
+    status: value => states.push(value), publish() {},
+  })
+  await session.start()
+  session.dispose()
+  assert.deepEqual(states, ['loading', 'error'])
+  assert.deepEqual(killed, ['created'])
+})
+
+test('terminal Android initial prompt acknowledgement preserves a later input failure', async () => {
+  const b = terminalBoundary(), states = [], drain = deferred(), started = deferred()
+  const term = new b.mocks['@xterm/xterm'].Terminal()
+  const { bindDeviceSession } = load('src/renderer/main/components/shell/deviceSession.ts', {}, {
+    main: { on: () => () => {}, createShell: async () => 'android:current', killShell() {},
+      resizeAndroidShell: async () => {}, writeShell: async (_, text) => {
+        if (text) throw Error('input failed')
+        started.resolve()
+        await drain.promise
+      } },
+  })
+  const session = bindDeviceSession(term, {
+    android: true, device: 'fixture', current: () => true, fit() {}, publish() {}, status: value => states.push(value),
+  })
+  const opening = session.start()
+  await started.promise
+  await term.input('draft')
+  drain.resolve()
+  await opening
+  session.dispose()
+  assert.deepEqual(states, ['loading', 'ready', 'error'])
+})
