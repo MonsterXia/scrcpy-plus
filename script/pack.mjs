@@ -36,6 +36,7 @@ const config = {
   files: [
     'main', 'preload', 'renderer', 'LICENSE', 'THIRD_PARTY_NOTICES.txt',
     '!node_modules/usb/libusb/examples/{ezusb.c,ezusb.h,fxload.c}',
+    '!node_modules/usb/{test,libusb/tests}/**',
   ],
   extraResources: {
     from: 'resources',
@@ -48,6 +49,7 @@ const config = {
     oneClick: false,
   },
   win: {
+    files: ['!node_modules/usb/prebuilds/!(win32-${arch})/**'],
     target: [
       {
         target: 'nsis',
@@ -56,6 +58,7 @@ const config = {
   },
   mac: {
     ...releaseConfig.mac,
+    files: ['!node_modules/usb/prebuilds/!(darwin-x64+arm64)/**'],
     icon: 'mac-icon/icon.icns',
     extendInfo: { CFBundleIconName: 'Icon' },
     extraResources: [{ from: 'build/mac-icon/Assets.car', to: 'Assets.car' }],
