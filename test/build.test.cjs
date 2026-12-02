@@ -19,8 +19,8 @@ function fixture(t) {
     fs.writeFileSync(path.join(root, dir, 'fixture.txt'), dir)
   }
   const harmony = structuredClone(require('../vendor/harmony-host/members.json'))
-  const target = (process.platform === 'win32' ? 'win-' : 'mac-') + process.arch
-  for (const [group, members] of Object.entries({ hdc: harmony.hdc[target], uitestkit_sdk: harmony.uitestkit_sdk })) {
+  for (const members of Object.values(harmony)) {
+    const group = Object.hasOwn(members, 'minUiTestVersion.txt') ? 'uitestkit_sdk' : 'hdc'
     for (const name of Object.keys(members)) {
       fs.writeFileSync(path.join(root, 'resources', group, name), name)
       members[name] = require('node:crypto').createHash('sha256').update(name).digest('hex')

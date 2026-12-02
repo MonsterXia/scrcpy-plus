@@ -121,3 +121,46 @@ test('installer migration checks the staged desktop, backend manifest and frozen
   write('package.json', { license: 'AGPL-3.0' })
   await assert.rejects(checkInstallerLicense(root), /desktop \(AGPL-3.0\)/)
 })
+
+test('MIT candidate preflight reports the packaged signer license independently of the desktop and its dependencies', async t => {
+  const { checkInstallerLicense } = await import('../script/lib/installer-license.mjs')
+  const path = require('node:path')
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'installer-signer-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const helper = path.join(root, 'resources', 'ios-provisioning')
+  fs.mkdirSync(helper, { recursive: true })
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ license: 'MIT' }))
+  fs.writeFileSync(path.join(root, 'resources', 'platform-backends.json'), '{}')
+  const manifest = path.join(helper, 'manifest.json')
+  const notices = path.join(helper, 'THIRD_PARTY_NOTICES.txt')
+  // Adjacent Python and WDA notices must not supply the Rust root declaration.
+  const old = 'scrcpy-plus-ios-sign 0.1.0 — AGPL-3.0'
+  function writeNotices(rootEntry, newline) {
+    fs.writeFileSync(notices, [old, 'Rust signing component dependencies', '', rootEntry,
+      'some-dependency 1.0.0 — AGPL-3.0', '', 'WDA', old, ''].join(newline))
+  }
+  for (const [file, newline] of [['ios-sign', '\n'], ['ios-sign.exe', '\r\n']]) {
+    fs.writeFileSync(manifest, JSON.stringify({ files: [{ file }] }))
+    writeNotices(old, newline)
+    await assert.rejects(checkInstallerLicense(root), /scrcpy-plus-ios-sign 0\.1\.0 \(AGPL-3\.0\)/)
+    for (const permissive of ['MIT', 'MIT OR Apache-2.0']) {
+      writeNotices('scrcpy-plus-ios-sign 0.2.0 — ' + permissive, newline)
+      await checkInstallerLicense(root)
+    }
+    for (const value of ['AGPL-3.0-only ', '(AGPL-3.0-only)', '(( GPL-2.0+ ))']) {
+      writeNotices('scrcpy-plus-ios-sign 0.2.0 — ' + value, newline)
+      await assert.rejects(checkInstallerLicense(root), /scrcpy-plus-ios-sign 0\.2\.0/)
+    }
+    for (const entry of ['', 'scrcpy-plus-ios-sign 0.2.0 —   ', 'scrcpy-plus-ios-sign 0.2.0 — see included license']) {
+      writeNotices(entry, newline)
+      await assert.rejects(checkInstallerLicense(root), /signer license declaration/)
+    }
+  }
+  // An unlisted signer left in the staged resources still ships through extraResources.
+  fs.writeFileSync(manifest, JSON.stringify({ files: [] }))
+  fs.writeFileSync(path.join(helper, 'ios-sign'), '')
+  writeNotices(old, '\n')
+  await assert.rejects(checkInstallerLicense(root), /scrcpy-plus-ios-sign 0\.1\.0 \(AGPL-3\.0\)/)
+  fs.unlinkSync(notices)
+  await assert.rejects(checkInstallerLicense(root), /signer license declaration/)
+})

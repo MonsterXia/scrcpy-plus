@@ -2,13 +2,17 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { deviceArchives } from '../resources.mjs'
 
 export async function harmonyMembers(workspace, platform = process.platform, arch = process.arch) {
   const manifest = JSON.parse(await fs.readFile(path.join(workspace, 'vendor/harmony-host/members.json'), 'utf8'))
-  // Resource initialization has historically selected the Mac ZIP on non-Windows hosts.
-  const target = (platform === 'win32' ? 'win-' : 'mac-') + arch
-  if (!manifest.hdc[target]) throw new Error(`No HDC members for ${target}`)
-  return { hdc: manifest.hdc[target], uitestkit_sdk: manifest.uitestkit_sdk }
+  const groups = {}
+  for (const archive of deviceArchives(platform, arch)) {
+    const members = manifest[archive.sha256]
+    if (!members) throw new Error(`Missing pinned members for ${archive.url}`)
+    groups[archive.directory] = members
+  }
+  return groups
 }
 
 async function readMembers(root, groups, exact) {

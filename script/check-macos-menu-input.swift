@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Used only by check-window-context-menu.mjs --macos-native-input.
+// Native menu checks for the terminal and mirror windows.
 import ApplicationServices
 import Foundation
 
@@ -17,7 +17,7 @@ func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
 let args = CommandLine.arguments
 guard args.count == 6, let pid = pid_t(args[1]), pid > 0,
       let x = Float(args[3]), let y = Float(args[4]), ["escape", "choose"].contains(args[2])
-else { fail("Expected a process ID, escape or choose, popup x/y and the Select All label") }
+else { fail("Expected a process ID, escape or choose, popup x/y and the menu item label") }
 guard AXIsProcessTrusted() && CGPreflightPostEventAccess() else {
     fail("The macOS native-input probe needs Accessibility and permission to post events")
 }
@@ -32,9 +32,9 @@ while Date() < deadline {
        let parent = attribute(hit, kAXParentAttribute), CFGetTypeID(parent) == AXUIElementGetTypeID() {
         let menu = parent as! AXUIElement
         let items = attribute(menu, kAXChildrenAttribute) as? [AXUIElement] ?? []
-        if let selectAll = items.first(where: { attribute($0, kAXTitleAttribute) as? String == args[5] }) {
+        if let command = items.first(where: { attribute($0, kAXTitleAttribute) as? String == args[5] }) {
             if args[2] == "choose" {
-                guard AXUIElementPerformAction(selectAll, kAXPressAction as CFString) == .success else {
+                guard AXUIElementPerformAction(command, kAXPressAction as CFString) == .success else {
                     fail("The native menu rejected AXPress")
                 }
             } else {
@@ -51,4 +51,4 @@ while Date() < deadline {
     }
     Thread.sleep(forTimeInterval: 0.025)
 }
-fail("The localized native menu did not appear at the terminal popup position")
+fail("The expected native menu did not appear at the window popup position")
