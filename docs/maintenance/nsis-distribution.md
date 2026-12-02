@@ -8,7 +8,7 @@
 | StdUtils | 与 1.14 原版 ZIP 的 Plugins/Unicode/StdUtils.dll 一致。独立 sources.tbz2 包含 Visual C++ 项目、源码、库和上游打包工具。保留 LGPL-2.1-or-later、原件经插件接口调用的作者说明，以及 Base64、BLAKE2、RHash 的各自声明。 |
 | UAC | 与作者 ZIP 的 Plugins/x86-unicode/UAC.dll 一致，History.txt 首项是 0.2.4c（20150526）。源码、资源和 zlib/libpng 条款均在同一归档。 |
 | nsis7z | 与 19.00 插件归档的 Plugins/x86-unicode/nsis7z.dll 一致。插件包装代码的作者声明为 LGPL，未指定版号。该归档的 License.txt 仅说明 LZMA SDK 为 public domain。按 19.00 专节把 lzma1900.7z 的 C、CPP 配入插件树，VS 工程的 174 个 ClCompile 输入均能定位。当前证据为作者随版本提供的源码映射，逐位重编译未验。 |
-| WinShell | 两层 DLL 都与 20121005 原版 ZIP 的 Unicode 成员一致。ZIP 内只有两个 DLL。作者页写 Freeware，未给出源码或具体的再分发条款。目标发行仍需权利人提供这两项，或另行替换安装时的快捷方式 AppUserModelID 和卸载时的清理行为。[作者页面](https://nsis.sourceforge.io/mediawiki/index.php?title=WinShell_plug-in&oldid=25687) |
+| WinShell | 两层 DLL 都与 20121005 原版 ZIP 的 Unicode 成员一致。ZIP SHA-256 为 `34e111f8aacf64c540d848fd06b9d6f3e2c10cb825ec9329a01d1141973e749b`，只含两个 DLL。[历史归档](https://nsis.sourceforge.io/mediawiki/images/5/54/WinShell.zip)。作者页写 Freeware，未给出源码或具体的再分发条款。目标发行仍需权利人提供这两项，或另行替换安装时的快捷方式 AppUserModelID 和卸载时的清理行为。[作者页面](https://nsis.sourceforge.io/mediawiki/index.php?title=WinShell_plug-in&oldid=25687) |
 | 安装器及卸载器的外层 | 两者均为 Deflate、非固实、NSIS 3 Unicode。NSIS 3.04 的 strlen_8192 ZIP 与 builder 工具包的 Stubs/zlib-x86-unicode 同为 `aed7cb7405345d69121485184cf59b608686e144a19f5cf579b1adf5d97f7328`。原 stub、安装器及卸载器 PE 的 .text、.rdata、.data 三段均一致；.rsrc 随产品资源变化。Source/exehead/SConscript 在 zlib 分支选用 Source/zlib/INFBLOCK.C。NSIS 的 COPYING 同时收录其他可选模块的许可。 |
 | 内部应用数据 | 外层以 Copy 保存 $PLUGINSDIR/app-64.7z（195643906 字节，`f3be2d0ee6681e75b42ff92b5b7698ae57609d01607c00558051d29d4fadce83`）。7-Zip 报告非固实、7338 块、LZMA2:20、LZMA:20 和 BCJ2。构建侧由 app-builder-lib 的 archive 与 7zip@1.0.0 工具链压缩，安装时由 nsis7z 解包。 |
 | 卸载器输入 | 26.15.3 的 NsisTarget 以 BUILD_UNINSTALLER、UNINSTALLER_OUT_FILE 和默认 installer.nsi 生成卸载器，模板包括 assistedInstaller.nsh、multiUser.nsh、common.nsh 与 uninstaller.nsh。installer.nsi 引入 NSIS 的 MUI2.nsh，Modern UI 2 随附 Joost Verburg 的单独许可。固定 npm tgz 的 templates/nsis 与标签提交 512a57ec 的同目录逐文件一致。生成的 EXE 再嵌入安装器。dev.5 的 $R0/Uninstall Scrcpy Plus.exe 为 170822 字节，`9ccb63f4a60ea3a133a0f798e2f8886f8a5a3c821606a0163e4b5e60033be6af`。其六个 DLL 与外层同名文件逐字节一致，nsis7z 只在安装器中。[构建代码](https://github.com/electron-userland/electron-builder/blob/512a57ec9bcda593d3e0970bd2b9a33a63beeb57/packages/app-builder-lib/src/targets/nsis/NsisTarget.ts) |
@@ -18,7 +18,7 @@
 在仓库根目录指定已核对发行哈希的 WIN_EXE 和空的 AUDIT 临时目录。脚本只展开插件和卸载器。使用 Python 3.11+ 及 PATH 上的 7zz 或 7z。
 
 ```sh
-python3 script/check-nsis-package.py "$WIN_EXE"
+python3 script/check-nsis-package.py --dev5 "$WIN_EXE"
 # 检查内部压缩参数只取单个成员，无需展开应用。
 7zz x "$WIN_EXE" "-o$AUDIT" '$PLUGINSDIR/app-64.7z'
 7zz l -slt "$AUDIT/"'$PLUGINSDIR/app-64.7z' | head -20
@@ -37,6 +37,7 @@ done
 for plugin in System nsDialogs nsExec; do
   unzip -p nsis-3.04.zip "nsis-3.04/Plugins/x86-unicode/$plugin.dll" | shasum -a 256
 done
+curl -fLsS -o WinShell.zip https://nsis.sourceforge.io/mediawiki/images/5/54/WinShell.zip
 for plugin in UAC WinShell; do
   unzip -p "$plugin.zip" "Plugins/x86-unicode/$plugin.dll" | shasum -a 256
 done
@@ -60,3 +61,9 @@ nsis7z 按作者 19.00 说明合并插件与 SDK 的 C、CPP，保留两个上�
 后续目标发行仍需 WinShell 对应源码与明确再分发条款，并确认 StdUtils 所含 CRT 对象的授权，或单独替换并验证。此组件验收无需物理设备；正式签名由发行流程另验。
 
 回退本组件可撤销 Windows extraFiles 条目、组件材料、对应验收脚本与文档。
+
+## WinShell 替换
+
+从 `62d80ebd` 拆出。26.15.3 的 include/installer.nsh 有 5 处写入 AppUserModelID、2 处清理原快捷方式，uninstaller.nsh 有 2 处清理快捷方式、1 处清除 Jump List。Windows 打包时在独立临时目录生成模板，只替换这三种调用，沿用 builder 的安装模式、更新、保留已删除快捷方式、菜单目录迁移和桌面快捷方式开关。安装器和卸载器共用 [NSIS 实现](../../script/nsis/shortcuts.nsh)，通过 System 插件调用 Windows Shell 接口。[AppUserModelID](https://learn.microsoft.com/en-us/windows/win32/shell/appids) · [清除自动目的地](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-iapplicationdestinations-removealldestinations) · [解除快捷方式固定](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl/nn-shobjidl-istartmenupinnedlist)
+
+历史 dev.5 使用 `--dev5` 清单。新制品要求安装器 6 个、卸载器 5 个已知 DLL，两个清单均排除 WinShell。Windows CI 读取实际 .lnk 的目标、参数和 System.AppUserModel.ID，检查当前用户及所有用户的桌面、开始菜单、更新时保留用户删除的链接和卸载清除。交互式固定项由用户的 Explorer 管理。回退此组件时还原模板、声明和制品检查的对应版本。

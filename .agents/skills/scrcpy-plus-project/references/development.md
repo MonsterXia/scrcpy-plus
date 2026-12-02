@@ -232,3 +232,5 @@ Windows 冻结助手时排除 PyAV 的 `av` 模块。WDA 截图由渲染器绘�
 线上更新只读验证：`node script/check-release-source.mjs <预期.json> [报告.json]` 使用生产 ReleaseProvider 查询 Windows x64、Mac ARM 的稳定与预发布元数据，不下载安装包；预期 JSON 必须显式提供 stable/prerelease 的 version 和 updateAvailable，发布变化后需重新确认这些预期，示例见 `docs/maintenance/scrcpy-plus-rename/expected-dev2.json`。Harmony 用户手动重装 Plus；不提供旧地址解析或旧配置迁移代码。仓库改名状态见 [迁移记录](../../../../docs/maintenance/scrcpy-plus-rename.md)。
 
 Windows NSIS 随包声明由 `script/pack.mjs` 的 Windows extraFiles 从 `vendor/nsis` 复制到安装目录的 `licenses/nsis`。来源及安装、卸载复验见[组件记录](../../../../docs/maintenance/nsis-distribution.md)。
+
+Windows 打包通过临时 NSIS 模板和 System 插件实现 Shell 快捷方式操作。修改快捷方式逻辑时同步复验两种安装模式、AppUserModelID、升级和卸载，详见[NSIS 组件记录](../../../../docs/maintenance/nsis-distribution.md#winshell-替换)。
