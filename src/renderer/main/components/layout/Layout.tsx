@@ -10,16 +10,12 @@ import { Children, useEffect, useRef, useState } from 'react'
 import store from '../../store'
 import copy from 'licia/copy'
 import dataUrl from 'licia/dataUrl'
-import each from 'licia/each'
-import toNum from 'licia/toNum'
-import toStr from 'licia/toStr'
-import { xmlToDom } from '../../lib/util'
+import { parseLayoutXml, prepareLayoutElements } from '../../lib/layoutHierarchy'
 import { Document, Element } from '@xmldom/xmldom'
 import loadImg from 'licia/loadImg'
 import download from 'licia/download'
 import ImageViewer from 'luna-image-viewer'
 import DomViewer from 'luna-dom-viewer'
-import isEmpty from 'licia/isEmpty'
 import LunaSplitPane, { LunaSplitPaneItem } from 'luna-split-pane/react'
 
 export default observer(function Layout() {
@@ -97,14 +93,14 @@ export default observer(function Layout() {
       const xml = await main.dumpLayout(key)
       if (!valid()) return
       stage = 'parse'
-      const doc = xmlToDom(xml)
+      const doc = parseLayoutXml(xml)
       if (
         !doc.documentElement ||
         doc.getElementsByTagName('parsererror').length
       )
         throw new Error('Invalid layout')
       stage = 'transform'
-      transformHierarchy(doc)
+      prepareLayoutElements(doc)
       windowHierarchyRef.current = xml
       setImage({ url, ...dimensions })
       setHierarchy(doc)
@@ -340,35 +336,3 @@ export default observer(function Layout() {
     </div>
   )
 })
-
-function transformHierarchy(hierarchy: Document) {
-  const transformRecursively = (el: Element) => {
-    const bounds = el.getAttribute('bounds')
-    if (bounds) {
-      const match = bounds.match(/^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$/)
-      if (match) {
-        const left = toNum(match[1])
-        const top = toNum(match[2])
-        const right = toNum(match[3])
-        const bottom = toNum(match[4])
-        el.setAttribute('x', toStr(left))
-        el.setAttribute('y', toStr(top))
-        el.setAttribute('width', toStr(right - left))
-        el.setAttribute('height', toStr(bottom - top))
-      }
-    }
-
-    const text = el.getAttribute('text')
-    if (text && isEmpty(el.childNodes)) {
-      el.appendChild(hierarchy.createTextNode(text))
-    } else {
-      each(el.childNodes, (child) => {
-        if (child.nodeType === 1) transformRecursively(child as Element)
-      })
-    }
-  }
-
-  if (hierarchy.documentElement) {
-    transformRecursively(hierarchy.documentElement)
-  }
-}
