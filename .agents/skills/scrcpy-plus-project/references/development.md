@@ -71,6 +71,8 @@ npm start
 | `npm run pack -- --no-publish` | 使用已经准备好的 dist，经 electron-builder 输出安装包到 `release/<version>/`。Android USB 的三个 libusb 示例在生产依赖收集时排除；Windows 和 macOS 安装验收用 `script/check-android-usb-package.mjs` 核对成品的 ASAR、unpacked、目标 binding 及许可文本。 |
 | `npm run gen:theme` / `npm run gen:icon` | 重新生成主题或图标；详见架构参考的生成文件说明 |
 
+三个 Vite 入口共用 `script/lib/desktop-vite.ts` 中的源目录别名。main/preload 各生成一个 CommonJS 入口，renderer 从本地 HTML 加载页面分块。先执行 `npm run build:vendor`，再用 `node --test test/desktop-vite.test.cjs` 复核各进程的生产输出图。
+
 完整 `build` 会在生成的 dist 内执行安装命令，不能当作纯离线编译。三个 `build:*` 不负责下载或复制设备资源。Electron 45 的 npm 包在首次调用运行时按需下载二进制，单测和 lint 不触发下载；需要预先下载时运行 `node node_modules/electron/install.js`。
 
 `build` 通过 Node 直接调用 npm 的 JavaScript 入口，不依赖 Bash；需通过 `npm run build` 启动以提供 `npm_execpath`。Windows 重建前应退出之前启动的应用，并检查其内置 HDC 服务是否仍占用 dist 中的可执行文件；必要时使用对应的 `hdc.exe kill` 停止该服务，避免复制资源时报 EPERM。
