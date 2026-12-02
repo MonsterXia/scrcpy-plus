@@ -32,9 +32,7 @@ npm ci
 npm run init
 ```
 
-`init` 是 `resources` 的别名，会下载 HDC 和 uitestkit；只读分析或文档修改无需为此安装依赖。`script/resources.mjs` 使用外部 `curl`、`unzip`，Windows 环境需确认这些命令可用（如 Git Bash 工具链）；不能假设只有 PowerShell 和 Node 就够。资源脚本按 Windows/非 Windows 分支选取 win/mac 包，没有 Linux 资源分支。
-
-Windows 上若 zx 误选了不可用的 WSL Bash，可显式使用 Git Bash，例如 `npx zx --shell "C:/Program Files/Git/bin/bash.exe" script/resources.mjs`。
+`npm run init` 调用 `npm run resources`。当前 Windows/macOS 工作流均通过 Node 运行 `script/resources.mjs`，由 curl 下载固定版本的 HDC 和 uitestkit，核对摘要并用锁定的 ZIP 解包器安装到平台目录，随后准备 HOScrcpy 原生库。旧版升级基线仍使用对应 tag 的 Git Bash 命令。归档映射与验证见[设备资源准备](../../../../docs/maintenance/echo-migration.md#设备资源准备)。
 
 开发需要两个终端：
 
@@ -146,7 +144,7 @@ Windows 菜单状态回归：完整 build 后运行 `node script/check-beta-menu
 
 排查历史 dev.5 升级问题时，可通过手动 CI 显式开启 `verify_dev5_upgrade` 运行打包和升级检查。
 
-`windows-package` 使用标准 Windows runner 和 Node 22，执行 npm ci（含本地依赖编译） → 下载设备资源（显式指定 Git Bash）→ build → pack → 验证非空的 NSIS x64 安装包、应用程序、app.asar、HDC 和 uitestkit 文件 → 安装与启动检查。通过 `npm run pack -- --no-publish` 禁止发布，不使用签名 secrets，也不上传安装包 artifact；任务超时为 35 分钟。
+`windows-package` 使用标准 Windows runner 和 Node 22，执行 npm ci（含本地依赖编译） → 通过 `npm run init` 下载设备资源→ build → pack → 验证非空的 NSIS x64 安装包、应用程序、app.asar、HDC 和 uitestkit 文件 → 安装与启动检查。通过 `npm run pack -- --no-publish` 禁止发布，不使用签名 secrets，也不上传安装包 artifact；任务超时为 35 分钟。
 
 `script/check-windows-install.ps1` 仅允许在 GitHub 托管 Windows runner 上运行：静默安装到包含空格的临时目录（限时 120 秒），再执行 `script/smoke-app.mjs`。NSIS 可能替换同 app ID 的已有安装，因此不要在开发机上绕过此限制。启动脚本使用锁定版本的 `playwright-core` 驱动已安装的 Electron，无需下载额外浏览器；检查实际 exe/app.asar 路径、版本、隔离用户目录、主窗口可见性、React 初始化、preload/设备枚举 IPC、设置页、页面异常及正常退出。DOM 就绪可能早于原生窗口显示；通过 `script/lib/smoke-window.mjs` 最长等待 20 秒观察实际可见状态，不强制 show，超时或销毁仍失败。启动检查整体限时 90 秒，失败输出进程日志；CI 最后停止 HDC 服务。
 
