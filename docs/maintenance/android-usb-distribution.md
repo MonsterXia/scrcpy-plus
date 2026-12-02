@@ -65,3 +65,80 @@ node script/check-android-usb-package.mjs "$env:SCRCPY_PLUS_PACK_OUTPUT/win-unpa
 - `node --test test/plus-devices.test.cjs test/android-local-server.test.cjs test/release-pack.test.cjs` 在 Windows 通过 64/64。回环服务夹具覆盖同序列号去重、固定 transport ID、shell 与视频/控制通道。USB 夹具覆盖无可用服务时直连、断连释放以及通知立即或延迟到达时重连。真机读写和物理拔插仍未验证。
 - macOS arm64 可在具备项目工具链的主机执行 `npm ci`、`npm run init`、`npm run build`、`npm run pack -- --no-publish --adhoc-sign`，从候选 DMG 复制应用。回到仓库根目录运行 `node script/check-android-usb-package.mjs "/path/to/Scrcpy Plus.app/Contents/Resources" darwin-arm64 "/path/to/candidate.dmg"` 可复验上表检查。
 - 两平台各用一台开启 USB 调试的已授权 Android 手机。在无 ADB 服务占用接口时，从桌面选择设备并打开概览或投屏；结束会话，再让 SDK ADB 持有设备，通过同一序列号验证桌面能读取概览或投屏且外部 ADB 仍可用。物理拔线后确认旧会话释放，插回同一手机并再次读取或投屏。记录平台、包哈希和三条路径的实际结果后更新 runbook。
+
+## macOS arm64 无 Android 手机运行验收（2026-12-02）
+
+在 macOS 27.2.1（26B131）上，从只读挂载的本地组件 DMG 运行其中的 Electron 45.0.0。随包 `usb@2.19.1` 成功枚举，当前源码的 ADB 发现函数也能重复查询独立 SDK 服务。现场已有鸿蒙和 iPhone，本次只枚举 USB，未选择设备、认领接口或启动桌面投屏。
+
+| 同为 1.0.5-dev.5 的样本 | 来源与 SHA-256 | 本次观察 |
+| --- | --- | --- |
+| 裁剪前本地包 | `release/ios-stalled-retry-GpCCYB` 的 `pack-e643fe3.log`、更新元数据和 blockmap。DMG `00818d62bc0ee0e34930fa6db0b8fb8c0d04c82bafaf31f0f0083b20652d45a6`，区别于[公开 dev.5 清单](../releases/1.0.5-dev.5-evidence.json)中的 DMG | 已安装应用与同目录 builder 输出的 ASAR 均为 `14fe3f14799dfcbf029b7b2af556dc16097250986e97ae9e209bf78fd1e03b28`。检查 builder 输出时，ASAR 与 unpacked 各报三个旧示例。该输出的 Electron 默认加载随包 binding，枚举到 6 个 USB、0 个 Android。 |
+| 裁剪后本地组件包 | `0a0c8667`，DMG `4fc38426f301ce9dc33f9ad9e9028f8f082dc0bca23e7cad2b04298446569e22`，ASAR `3cedd4e6d654415ec4c514c7ab64379d8e5fc5c7a67f6ccfbb9f2b7bcd24f49a` | DMG 内应用通过 `codesign --verify --deep --strict` 与仓库载荷检查。默认和强制预构建两次独立进程均枚举到 6 个 USB、0 个 Android。 |
+
+上表 CI 对应的运行 `46679381096` 和组合运行 `46690721362` 的 Actions 制品列表本次均只返回 `unsigned-wda`。本地组件样本取自 `git archive 0a0c8667`，复制已有依赖及共享检出的 `dist` 到独立目录，重建 main、preload、renderer、许可证及 notices，沿用 staging 中的生产依赖和其他平台资源，再执行 `npm run pack -- --no-publish --adhoc-sign`（electron-builder 26.15.3）。本轮运行结论仅覆盖该本地组件 DMG。专用工作树的 `release/android-mac-jJLqgTNZ/packed/` 保留了 DMG 与解包应用。
+
+| 加载模式 | 从包内 usb 目录解析到的 binding | unpacked 文件 SHA-256 |
+| --- | --- | --- |
+| 默认 | `build/Release/usb_bindings.node` | `d54f920374ddf9cfacc0514e4a62e6f91c244d2aceedaf42564129a39efd83ae` |
+| `PREBUILDS_ONLY=1` | `prebuilds/darwin-x64+arm64/node.napi.node` | `441318f67109c85be3cb6e9a7189fa25e5b17183efd6039325619c12fe6a5045` |
+
+两份文件的 `lipo -archs` 均含 x86_64 和 arm64，本机只执行 arm64。每次进程用从同一源码构建的 Tango 管理器筛选 Android，再用生产 `discoverLocalAdb` 对已监听的 SDK ADB 37.0.0-14910828 连查两次，均返回空列表。两次进程退出后，SDK 客户端仍能执行 `devices -l`，原 PID 继续监听。服务用随机的 `--one-device` 限定为不存在的目标，空列表只验证查询和复用。测试前后 5037 均无监听；清理只终止探针创建的前台进程。
+
+**复验。** 在 `0a0c8667` 仓库根目录准备好开发依赖并运行 `npm run build:tango`。只读挂载候选 DMG，将 `APP` 和 `ADB` 导出为镜像内应用及 Android SDK adb 的绝对路径。先按上文运行载荷检查器并比对 DMG/ASAR 哈希，再在 Bash 子进程执行下列探针。Electron 和 USB 来自应用，Tango 与 ADB 查询函数来自该检出；此入口覆盖运行库和协议查询，桌面 UI 及真机传输另验。
+
+```bash
+set -eu
+: "${APP:?请指定 DMG 内 .app 的绝对路径}" "${ADB:?请指定 SDK adb 的绝对路径}"
+D=$(mktemp -d)
+adb_pid=
+cleanup() {
+  if [ -n "$adb_pid" ]; then
+    kill "$adb_pid" 2>/dev/null || true
+    wait "$adb_pid" 2>/dev/null || true
+  fi
+  rm -rf "$D"
+}
+trap cleanup EXIT
+node_modules/.bin/esbuild src/main/lib/devices/androidServer.ts \
+  vendor/tango/adb-daemon-webusb/esm/index.js --bundle --platform=node \
+  --format=cjs --outbase=. --outdir="$D"
+port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+ADB_MDNS_AUTO_CONNECT=0 ANDROID_USER_HOME="$D" ANDROID_SDK_HOME="$D" \
+  "$ADB" -L "tcp:$port" --one-device "absent-$(uuidgen)" \
+  server nodaemon >"$D/adb.log" 2>&1 &
+adb_pid=$!
+owns_listener() { lsof -nP -a -p "$adb_pid" -iTCP@"127.0.0.1:$port" -sTCP:LISTEN >/dev/null; }
+for i in $(seq 1 50); do owns_listener && break; sleep 0.1; done
+owns_listener
+unset NODE_PATH NODE_USB_PATH PREBUILDS_ONLY
+for mode in default prebuild; do
+  if [ "$mode" = prebuild ]; then export PREBUILDS_ONLY=1; fi
+  ELECTRON_RUN_AS_NODE=1 "$APP/Contents/MacOS/Scrcpy Plus" - "$APP" "$D" "$port" "$mode" <<'JS'
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const {createRequire} = require('node:module')
+const [app, probe, port, mode] = process.argv.slice(2)
+const archive = path.join(app, 'Contents/Resources/app.asar')
+const fromApp = createRequire(path.join(archive, 'main/index.js'))
+const usb = fromApp('usb')
+const binding = Object.keys(require.cache).filter(f => f.endsWith('.node'))
+assert.equal(binding.length, 1)
+assert.ok(binding[0].startsWith(archive + '/node_modules/usb/'))
+if (mode === 'prebuild') assert.ok(binding[0].endsWith('/darwin-x64+arm64/node.napi.node'))
+const {AdbDaemonWebUsbDeviceManager} = require(path.join(probe, 'vendor/tango/adb-daemon-webusb/esm/index.js'))
+const {discoverLocalAdb, LocalAdbConnector} = require(path.join(probe, 'src/main/lib/devices/androidServer.js'))
+async function run() {
+  const manager = new AdbDaemonWebUsbDeviceManager(new usb.WebUSB({allowAllDevices: true, deviceTimeout: 5000}))
+  const targets = await manager.getDevices()
+  console.log(process.versions.electron, process.arch, binding[0], usb.getDeviceList().length, targets.length)
+  for (let i = 0; i < 2; i++) assert.deepEqual(await discoverLocalAdb(new LocalAdbConnector(Number(port))), [])
+}
+run().catch(error => { console.error(error); process.exitCode = 1 })
+JS
+  owns_listener
+done
+"$ADB" -H 127.0.0.1 -P "$port" devices -l
+owns_listener
+```
+
+同一源码下，`node --test test/plus-devices.test.cjs test/android-local-server.test.cjs test/release-pack.test.cjs` 在 macOS 通过 64/64。Windows x64 与 macOS arm64 仍各需已授权 Android 手机完成上节的直连、由外部 ADB 持有设备时读取概览或投屏，以及物理拔插后重连。
