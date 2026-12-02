@@ -3,12 +3,13 @@ const complete = 'UITEST_AGENT_INSPECTED'
 const absent = 'UITEST_AGENT_MISSING'
 const marker = 'UITEST_AGENT_LIBRARY'
 
-export const agentFile = '/data/local/tmp/agent.so'
+const directory = '/data/local/tmp'
+export const agentFile = directory + '/agent.so'
 export const inspectAgentCommand = [
-  `if [ -f ${agentFile} ]; then`,
+  `if [ -f ${agentFile} ] && [ ! -L ${agentFile} ]; then`,
   `grep -a ${marker} ${agentFile};`,
   `case $? in 0|1) echo ${complete} ;; esac;`,
-  `elif [ ! -e ${agentFile} ]; then echo ${absent}; fi`,
+  `elif [ -d ${directory} ] && [ -x ${directory} ] && [ ! -L ${agentFile} ] && [ ! -e ${agentFile} ]; then echo ${absent}; fi`,
 ].join(' ')
 
 export function requiresAgentUpdate(output: string, required: string, active: boolean): boolean {

@@ -30,3 +30,35 @@ test('comparison uses the effective agent family and compares patch components n
     assert.equal(await driver.shouldUpdateSdk(true), update)
   }
 })
+
+test('a dangling link or inaccessible parent cannot authorize replacing the daemon or library', {
+  skip: process.platform === 'win32',
+}, async t => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const os = require('node:os')
+  const { execFileSync } = require('node:child_process')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hdckit-agent-path-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const targetPath = path.join(dir, 'agent.so')
+  fs.symlinkSync('absent', targetPath)
+  let inspections = 0
+  const driver = new UiDriver({})
+  driver.shell = async command => {
+    if (command === 'pidof uitest') return '42'
+    if (!command.startsWith('if [ -f ')) assert.fail('unexpected device write')
+    inspections++
+    const localCommand = command.replaceAll('/data/local/tmp', '"$1"')
+    return execFileSync('/bin/sh', ['-c', localCommand, 'probe', dir], { encoding: 'utf8' })
+  }
+  await assert.rejects(driver.start(), /inspection unconfirmed/)
+  assert.ok(fs.lstatSync(targetPath).isSymbolicLink())
+  fs.unlinkSync(targetPath)
+  assert.equal(await driver.shouldUpdateSdk(), true)
+  if (process.getuid() !== 0) {
+    fs.chmodSync(dir, 0o600)
+    try { await assert.rejects(driver.start(), /inspection unconfirmed/) }
+    finally { fs.chmodSync(dir, 0o700) }
+  }
+  assert.equal(inspections, process.getuid() === 0 ? 2 : 3)
+})
