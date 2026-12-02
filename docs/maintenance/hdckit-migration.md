@@ -165,3 +165,29 @@ node --test --test-concurrency=1 test/uitest-stream.test.cjs test/uitest-connect
 ```
 
 按锁文件离线安装、重建 vendor 后，上述 11 个主机测试文件共 155 项通过。另用接受连接后静默的本地端点加速触发 60 秒看门狗，探针以 124 退出，对端观测到连接关闭。模拟原生命令失败时退出码为 1，输出仅包含阶段。真机验收覆盖设备发现、只读 shell、HiLog 和控制回复。双设备隔离、物理拔插、JPEG/H.264 真机流、设备输入及同源安装包仍待验收。
+
+## UiDriver 查询、手势与文本命令
+
+基线 `21dbe0fe` 已包含 #187 的 JPEG 监听和 #190 的主机 RPC 真机验收。本批依据构建声明、桌面和自动化调用方及基线受控应答独立实现两个查询、三个触摸方法、文本输入和 RPC 请求构造。查询保留任意形状的 result，写入成功交还 void。文本位置默认分别为零，并在连接握手成功后取得同一驱动的接收者标识。超时、连接错误和拒绝仍直接传播，输入不会重发。JPEG 的三秒停止截止及测试/实窗夹具所用的 send 接缝保留。新增实现列入 MIT notices，混合来源文件中其余方法继续按原来源登记。
+
+macOS arm64、Node 22.22.3。八个新增命令契约先通过基线再通过候选，覆盖完整 RPC、坐标、空文本、Unicode、返回值和失败次数。候选八套 120/120。主进程生产构建通过。真机用候选包的公开 UiDriver 方法并发获取 1084 × 2412 显示尺寸及结构化布局。只提供读取进程、代理标识及枚举已有映射的目标适配；结束自己的控制连接后，映射清单与开始时一致。布局正文未保存。手势、文本写入本批以受控 RPC 验证。Windows 真机、物理断连和同源安装版待验。下一批处理 UiDriver 的连接引导、设备代理检查及启停资源归属。回退本批并重建 hdckit 可恢复六个旧方法。
+
+```sh
+npm run build:main
+node --test --test-concurrency=1 test/{hdckit-driver-commands,hdckit-screen-capture,uitest-stream,uitest-connection,capture-sessions,native-video-stream,native-video-protocol,probe-forward}.test.cjs
+```
+
+## UiDriver 控制连接引导与重连
+
+基线 `8e62487c` 包含 [#205](https://github.com/MonsterXia/scrcpy-plus/pull/205) 的六个命令（合入 `a776b2dc`）。本批从回环握手、既有冷启动和超时回归独立实现控制连接的创建、缓存、失败清理及重连。每个实例合并在途握手，已建立连接可复用。仅在刚启动 daemon 时重试 Driver.create；业务请求仍只发送一次。移除了 hdckit 对 licia/singleton 和 licia/sleep 的导入。新增控制连接代码列入 MIT notices。
+
+新增回环契约在基线重现一个关闭竞态：若在 Driver.create 回包前关闭，该回包仍能重新挂上旧连接。候选关闭时撤销本次引导并结束其 socket，迟到的回包无法取得连接，等待者收到拒绝，后续显式请求重新握手。设备准备仍使用原有 start 方法。独立审查复现了关闭后立即重开的请求误接已取消 Promise。修正后，关闭会立即拒绝旧等待者；新一代请求复用仍在进行的设备准备，只在自己的通道握手。
+
+macOS arm64、Node 22.22.3，主进程构建通过。真机使用既有映射，两次分别并发获取尺寸 1084 × 2412，中间主动关闭主机通道，第二轮建立新连接，映射清单未变。在 #205 的候选包上另复验 #187 的真机 JPEG 捕获：确认无活动控制对端及原生视频监听后请求 0.25 缩放，两秒内收到一帧 JPEG（首尾标记完整），停止获确认并关闭连接，映射保持一致。没有保存帧。此处的重连证据覆盖主机通道，物理拔插仍待验。
+
+```sh
+npm run build:main
+node --test --test-concurrency=1 test/{hdckit-driver-bootstrap,hdckit-driver-commands,hdckit-screen-capture,uitest-stream,uitest-connection,capture-sessions,native-video-stream,native-video-protocol,probe-forward}.test.cjs
+```
+
+一次真实回环定时器测试在 40 毫秒阈值内未调度到第二个应答，独立复跑通过。该回归现在使用虚拟时钟推进超时，继续通过真实 socket 收发。后续处理设备侧代理检查、daemon 启停和映射归属；回退本批并重建可恢复原引导实现。

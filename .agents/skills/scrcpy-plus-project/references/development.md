@@ -32,9 +32,7 @@ npm ci
 npm run init
 ```
 
-`init` 是 `resources` 的别名，会下载 HDC 和 uitestkit；只读分析或文档修改无需为此安装依赖。`script/resources.mjs` 使用外部 `curl`、`unzip`，Windows 环境需确认这些命令可用（如 Git Bash 工具链）；不能假设只有 PowerShell 和 Node 就够。资源脚本按 Windows/非 Windows 分支选取 win/mac 包，没有 Linux 资源分支。
-
-Windows 上若 zx 误选了不可用的 WSL Bash，可显式使用 Git Bash，例如 `npx zx --shell "C:/Program Files/Git/bin/bash.exe" script/resources.mjs`。
+`npm run init` 调用 `npm run resources`。当前 Windows/macOS 工作流均通过 Node 运行 `script/resources.mjs`，由 curl 下载固定版本的 HDC 和 uitestkit，核对摘要并用锁定的 ZIP 解包器安装到平台目录，随后准备 HOScrcpy 原生库。旧版升级基线仍使用对应 tag 的 Git Bash 命令。归档映射与验证见[设备资源准备](../../../../docs/maintenance/echo-migration.md#设备资源准备)。
 
 开发需要两个终端：
 
@@ -52,15 +50,17 @@ npm start
 
 实际设备操作需要可用 HDC、已允许调试且可连接的鸿蒙设备；投屏/布局额外依赖匹配的 uitestkit 资源。HDC 默认使用内置资源；设置中的 `hdcPath` 可指定存在的可执行文件路径或字面值 `hdc`，后者依赖 PATH。桌面端启动和刷新时会根据 HDC 的 PID 记录和当前用户的服务进程识别本地监听端口；服务未通过参数指定端口时，根据该进程监听套接字的 HDC 握手识别控制端口，可复用 DevEco Studio 已连接的设备。服务切换端口时结束旧的鸿蒙投屏，可从刷新后的设备列表重新开始。显式设置 `OHOS_HDC_SERVER_PORT` 时以该设置为准。入口见 `src/main/lib/hdc.ts` 和 `src/main/lib/hdc/serverPort.ts`。
 
+桌面打包从实际 Electron 运行时保留许可原文。Windows 安装目录和 macOS 应用 Resources 中的两份文件及升级 Electron 时的复核方法见[运行库记录](../../../../docs/maintenance/electron-runtime.md)。
+
 ## 命令与作用
 
 品牌应用图标的母版是 `script/lib/app-icon-design.mjs`；`npm run gen:app-icons` 使用作者机器的 Chrome（或 `BROWSER_EXECUTABLE`）生成已跟踪的 PNG/ICO/SVG 和 `build/ScrcpyPlus.icon`。它与界面字形的 `gen:icon` 不同，普通构建不需要 Chrome。修改分层后，在完整 Xcode 26+ 上执行 `node script/compile-mac-app-icon.mjs` 并提交 `build/mac-icon/`，显式 `DEVELOPER_DIR` 优先。electron-builder 同时嵌入 `Assets.car` 和旧系统 ICNS。可用 `SCRCPY_PLUS_PACK_OUTPUT` 指定独立的候选输出目录，启动检查使用同一个变量定位签名后库。验证命令与范围见[品牌图标记录](../../../../docs/maintenance/app-brand-icon.md)。
 
 | 命令 | 作用 / 前提 |
 | --- | --- |
-| `npm run build:cli -- --metafile-dir dist/cli-audit` | 导出两个 bin 的 esbuild 输入图。`npm run check:automation-package` 核对 tgz 安装、许可与 stdio。追加 `-- --desktop-profile <已运行桌面的测试配置绝对路径>` 可通过两个安装后的 bin 比对服务状态。嵌套许可和旧客户端互通见[组件记录](../../../../docs/maintenance/cli-mcp-migration.md)。 |
+| `npm run build:cli -- --metafile-dir dist/cli-audit` | 导出两个 bin 的 esbuild 输入图。`npm run check:automation-package` 核对 tgz 安装、许可与 stdio。追加 `-- --desktop-profile <已运行桌面的测试配置绝对路径>` 可通过两个安装后的 bin 比对服务状态。独立包构建通过 ESM 重导出替换指定的 Zod 格式，嵌套许可和旧客户端互通见[组件记录](../../../../docs/maintenance/cli-mcp-migration.md)。 |
 | `npm run build:backends` | 从源码构建 Android 设备端服务，刷新资源哈希。无线 AirPlay 已临时停用。CI 的可选 `verify_dev5_upgrade` 检查旧接收器在 NSIS 同目录升级及 DMG 整包替换后的清理。 |
-| `npm run pack:mit -- --no-publish` | 对 `npm run build` 生成的 dist 检查桌面许可、AirPlay 及已知 USB 助手清单阻断项，通过后才调用封装器。完整验收还须解包同源的两平台成品和 CLI。 |
+| `npm run pack:mit -- --no-publish` | 对 `npm run build` 生成的 dist 检查桌面许可、AirPlay、暂存 iOS 签名器的根包声明，并从 USB 助手清单与实际暂存文件、目录名识别已知阻断项，通过后才调用封装器。完整验收还须解包同源的两平台成品和 CLI。 |
 | `npm run build:vendor` | 从本仓源码编译 HDC/Licia/Luna；不联网、不运行上游安装脚本；不等于完整类型检查 |
 | `npm test` | 预先编译本地包，执行 `test/*.test.cjs` 应用回归，再运行 Licia 生产和隔离 fallback 两种 Node 测试模式 |
 | `npm run test:licia -- cloneDeep` | 预先编译本地包，再运行指定 Licia 模块测试；省略模块名运行全部可用 Node 测试 |
@@ -73,13 +73,15 @@ npm start
 | `npm run pack -- --no-publish` | 使用已经准备好的 dist，经 electron-builder 输出安装包到 `release/<version>/`。Android USB 的三个 libusb 示例在生产依赖收集时排除；Windows 和 macOS 安装验收用 `script/check-android-usb-package.mjs` 核对成品的 ASAR、unpacked、目标 binding 及许可文本。 |
 | `npm run gen:theme` / `npm run gen:icon` | 重新生成主题或图标；详见架构参考的生成文件说明 |
 
+三个 Vite 入口共用 `script/lib/desktop-vite.ts` 中的源目录别名。main/preload 各生成一个 CommonJS 入口，renderer 从本地 HTML 加载页面分块。先执行 `npm run build:vendor`，再用 `node --test test/desktop-vite.test.cjs` 复核各进程的生产输出图。
+
 完整 `build` 会在生成的 dist 内执行安装命令，不能当作纯离线编译。三个 `build:*` 不负责下载或复制设备资源。Electron 45 的 npm 包在首次调用运行时按需下载二进制，单测和 lint 不触发下载；需要预先下载时运行 `node node_modules/electron/install.js`。
 
 `build` 通过 Node 直接调用 npm 的 JavaScript 入口，不依赖 Bash；需通过 `npm run build` 启动以提供 `npm_execpath`。Windows 重建前应退出之前启动的应用，并检查其内置 HDC 服务是否仍占用 dist 中的可执行文件；必要时使用对应的 `hdc.exe kill` 停止该服务，避免复制资源时报 EPERM。
 
-`npm run format` 会广泛改写文件，只在确实需要整体格式化时使用。`format` / `gen:theme` 调用 `lsla`，当前 `package.json` 没有直接声明该工具；使用前检查工具来源和可用性，不假设 `npm install` 后一定具备。
+`npm run format` 使用锁文件中的 Prettier 和根包内的格式设置，会统一改写匹配的文件。`npm run gen:theme` 用本仓 Node 脚本从 `src/common/theme.json` 生成 TS 和 SCSS。
 
-没有独立的 `typecheck` script；Vite 构建也不能替代完整 TypeScript 类型检查。需要类型验证时先检查 TypeScript 工具是否可用及现有 tsconfig，再选择检查命令，报告具体结果，不将转译成功称为类型检查通过。
+`npx --no-install tsc -p tsconfig.json` 检查应用源码；现有类型诊断见[源码工具记录](../../../../docs/maintenance/echo-source-tooling.md)。`npx --no-install tsc -b tsconfig.node.json` 检查三个 Vite 入口，并将声明写入本地缓存。
 
 ## 测试范围与验收
 
@@ -146,7 +148,7 @@ Windows 菜单状态回归：完整 build 后运行 `node script/check-beta-menu
 
 排查历史 dev.5 升级问题时，可通过手动 CI 显式开启 `verify_dev5_upgrade` 运行打包和升级检查。
 
-`windows-package` 使用标准 Windows runner 和 Node 22，执行 npm ci（含本地依赖编译） → 下载设备资源（显式指定 Git Bash）→ build → pack → 验证非空的 NSIS x64 安装包、应用程序、app.asar、HDC 和 uitestkit 文件 → 安装与启动检查。通过 `npm run pack -- --no-publish` 禁止发布，不使用签名 secrets，也不上传安装包 artifact；任务超时为 35 分钟。
+`windows-package` 使用标准 Windows runner 和 Node 22，执行 npm ci（含本地依赖编译） → 通过 `npm run init` 下载设备资源→ build → pack → 验证非空的 NSIS x64 安装包、应用程序、app.asar、HDC 和 uitestkit 文件 → 安装与启动检查。通过 `npm run pack -- --no-publish` 禁止发布，不使用签名 secrets，也不上传安装包 artifact；任务超时为 35 分钟。
 
 `script/check-windows-install.ps1` 仅允许在 GitHub 托管 Windows runner 上运行：静默安装到包含空格的临时目录（限时 120 秒），再执行 `script/smoke-app.mjs`。NSIS 可能替换同 app ID 的已有安装，因此不要在开发机上绕过此限制。启动脚本使用锁定版本的 `playwright-core` 驱动已安装的 Electron，无需下载额外浏览器；检查实际 exe/app.asar 路径、版本、隔离用户目录、主窗口可见性、React 初始化、preload/设备枚举 IPC、设置页、页面异常及正常退出。DOM 就绪可能早于原生窗口显示；通过 `script/lib/smoke-window.mjs` 最长等待 20 秒观察实际可见状态，不强制 show，超时或销毁仍失败。启动检查整体限时 90 秒，失败输出进程日志；CI 最后停止 HDC 服务。
 
@@ -228,3 +230,5 @@ Windows 冻结助手时排除 PyAV 的 `av` 模块。WDA 截图由渲染器绘�
 桌面 `build` 重建生成的 `dist/build`，排除 `build/ios-wda` 源码及签名缓存，避免复用旧发行目录时携带本地 Runner/签名产物。桌面准备开发分支通过 `npm run build:ios` 单独生成并复制 `resources/ios-provisioning`；只携带 unsigned WDA 输入和自包含 helpers，不复制上述签名缓存。构建工具链、账号安全、会话预约、续签与未验收事项见 [桌面准备记录](../../../../docs/maintenance/ios-desktop-provisioning.md)。
 
 线上更新只读验证：`node script/check-release-source.mjs <预期.json> [报告.json]` 使用生产 ReleaseProvider 查询 Windows x64、Mac ARM 的稳定与预发布元数据，不下载安装包；预期 JSON 必须显式提供 stable/prerelease 的 version 和 updateAvailable，发布变化后需重新确认这些预期，示例见 `docs/maintenance/scrcpy-plus-rename/expected-dev2.json`。Harmony 用户手动重装 Plus；不提供旧地址解析或旧配置迁移代码。仓库改名状态见 [迁移记录](../../../../docs/maintenance/scrcpy-plus-rename.md)。
+
+Windows NSIS 随包声明由 `script/pack.mjs` 的 Windows extraFiles 从 `vendor/nsis` 复制到安装目录的 `licenses/nsis`。来源及安装、卸载复验见[组件记录](../../../../docs/maintenance/nsis-distribution.md)。

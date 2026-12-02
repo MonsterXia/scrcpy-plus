@@ -175,3 +175,19 @@ shasum -a 256 "$audit"/*.tgz "$audit/package/THIRD_PARTY_LICENSES.txt"
 ```
 
 macOS 27.2.1 arm64，Node 22.22.3，npm 10.9.8。在第二个空目录逐条执行上述命令，两次打包哈希一致。候选 tgz 为 215,382 字节，SHA-256 为 `82b24e4c830c245d6444deab76f4d0dc6ad968ce6c97b5dcafce7b27d52409f0`，解包 notices 为 `e06c5b93d615024c2c0f864ca52fe08da7ea10bb657f555585fa7b339aa54a9f`。定向用例 43/43；以本次解包目录复跑离线安装验收通过，CLI schema、MCP stdio 的 44 项工具及双方无服务错误均符合预期。本批未复测 Windows、桌面互通或真机。后续仍需处理完整 URI、emoji、base64 / datetime 两处改编、自有代码授权和同提交多平台发行联验。
+
+## Zod emoji 的替换沿革与随包许可
+
+基线 `21dbe0fe`。Joseph Lozano 在 Zod #2045 引入 Kevin Scott 文章中署名 lodash 的字符范围表达式。中间修订缩短了范围表达式；#2090 删除当时的字面量，改用 Unicode 的 `Extended_Pictographic` 与 `Emoji_Component` 属性。#6347 将交替项合为一个字符类，#6532 增加基字符前瞻。现行校验由 Zod 的 JavaScript 代码和 Node 的 Unicode 属性匹配执行。文章链接仍在源文件注释中。随包声明据此保留历史来源、替换作者及 Zod 4.6.7 的 MIT 原文。[引入](https://github.com/colinhacks/zod/pull/2045/files) · [中间修订](https://github.com/colinhacks/zod/commit/39cbb6971c3dca09cbc0acdca2d3995dfd26aab2) · [属性替换](https://github.com/colinhacks/zod/pull/2090/files) · [字符类](https://github.com/colinhacks/zod/pull/6347/files) · [基字符检查](https://github.com/colinhacks/zod/pull/6532/files)
+
+按根锁的 SHA-512 核验 Zod 4.6.7 npm tarball 后，`package/v4/core/regexes.js` 与 `package/LICENSE` 均与构建输入逐字节相同。`mcp.cjs` 输入图中该模块贡献 3,893 字节。在解包的 MCP 中定位到新版模式并核对两条历史字面量均已移除。CLI 与 MCP 的 SHA-256 和 #194 基线相同，7 个随包文件中仅 notices 改变。可按上文的 `build:cli`、`npm pack`、解包步骤复验，并对照锁定文件及上述 PR 的正则差异。[锁定版本的源码](https://github.com/colinhacks/zod/blob/b500a2ee95134f81d74da7911d7378dd2853d042/packages/zod/src/v4/core/regexes.ts)
+
+macOS 27.2.1 arm64，Node 22.22.3，npm 10.9.8。tgz SHA-256 为 `c5e3bf765a5c85c2b0516dbb400e4fb8e97e2eb005a0daeaafe1c5f7e9023458`，解包 notices 为 `5ce264ac60c3ec0b44168790348e2dadfc8181e41700582baeb180d442dadafe`。定向 43/43，离线安装后 44 项 MCP 工具、CLI schema 和无服务错误通过。其余完整 URI、base64、datetime 及自有代码授权继续分批处理。
+
+## 独立包 Base64 格式
+
+基线 `4a4b2297`（emoji 批次 [#212](https://github.com/MonsterXia/scrcpy-plus/pull/212) 合入点）。独立包现在用本仓库 MIT 模块 `src/mcp/base64-format.mjs` 表达标准字母表、四字符分组总长度和末尾最多两个填充字符。空串和非零尾部填充位仍按原规则接收。Zod 4.6.7 的运行时 base64 校验另走自身的字符与长度检查，此替换涉及它向 JSON Schema 输出的正则。[RFC 4648 第 3.2、4 节](https://www.rfc-editor.org/rfc/rfc4648#section-4)
+
+构建时 `script/lib/cli-zod-formats.mjs` 在 ESM 格式模块显式重导出新绑定，其余导出来自原始模块。npm 锁与本机安装复用上游文件。构建检查新模块确实写入 MCP；包测试对成品检查新字面量存在、旧字面量已移除及 MIT 文本。随包声明继续保留原回答、署名和 CC BY-SA 3.0 链接作为上游沿革。回退本批提交并重建即可恢复原模式。
+
+macOS 27.2.1 arm64、Node 22.22.3。按上文构建、打包、解出 7 个文件并与构建目录比对。tgz SHA-256 为 `c397009124e743ba1b01dc3c970718387d49609dd7c9e391ee50dbedfe779f3a`，MCP 为 `9455dbfde0c68de9f6ad18941c0abc7077ca04807ee0f0b31cbf35b7db002c65`，CLI 与基线相同。定向 44/44，包含 9,841 个长度 0–8 的字母/填充/非法字符组合和真实服务协议测试。离线安装后 CLI schema、MCP 44 项工具与服务缺失错误通过。后续处理 datetime、完整 URI 与自有代码授权。

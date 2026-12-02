@@ -1,0 +1,66 @@
+{
+  "platform": "darwin",
+  "electron": "45.0.0",
+  "sameDocumentAfterSplit": true,
+  "cases": [
+    {
+      "layout": "independent",
+      "origin": [
+        0,
+        0
+      ],
+      "popup": [
+        11,
+        100
+      ],
+      "host": "independent",
+      "shownAndClosed": true,
+      "dismissal": "escape",
+      "callbacks": [
+        [],
+        []
+      ]
+    },
+    {
+      "layout": "right tile",
+      "origin": [
+        444,
+        -28
+      ],
+      "popup": [
+        455,
+        72
+      ],
+      "host": "merged",
+      "shownAndClosed": true,
+      "dismissal": "choose",
+      "callbacks": [
+        [],
+        [
+          "mirror-command"
+        ]
+      ]
+    },
+    {
+      "layout": "split",
+      "origin": [
+        0,
+        0
+      ],
+      "popup": [
+        11,
+        100
+      ],
+      "host": "independent",
+      "shownAndClosed": true,
+      "dismissal": "choose",
+      "callbacks": [
+        [],
+        [
+          "mirror-command",
+          "mirror-command"
+        ]
+      ]
+    }
+  ]
+}

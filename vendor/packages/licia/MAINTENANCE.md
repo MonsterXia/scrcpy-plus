@@ -1,6 +1,6 @@
 # Licia 兼容包维护
 
-本目录保留 Licia 1.49.0 的深路径、Node/browser 入口和类型契约。原始导入文件的哈希在 `vendor/manifest.json`。独立替换进度、调用清单和验证见[组件记录](../../../docs/maintenance/licia-platform-migration.md)。上游 MIT 原文和作者保留在本目录 LICENSE。
+本目录保留 Licia 1.49.0 的深路径、Node/browser 入口和类型契约。原始导入文件的哈希在 `vendor/manifest.json`。独立替换进度、调用清单和验证见[平台与通用工具记录](../../../docs/maintenance/licia-platform-migration.md)和[浏览器 DOM 记录](../../../docs/maintenance/licia-browser-dom.md)。上游 MIT 原文和作者保留在本目录 LICENSE。
 
 ## 修改一个模块
 
@@ -10,7 +10,7 @@
 
 `npm run build:vendor` 生成包根目录的 CommonJS JS、`.d.ts`、`node.js`/`browser.js` 及类型入口。这些文件不提交，也不应手改。`npm run dev` 监听 `src/` 并自动重编译；等待编译和 Vite 重启就绪后，手动刷新 renderer，主进程使用的模块改变后重启 Electron。
 
-文件名须为合法标识符。模块默认面向所有环境，也可以在 `module` 元数据中给出空格分隔的 `env` 和 `test`。入口索引从两种源码共同生成。TS 默认生成严格模式的 CommonJS。旧接口需要普通赋值在只读属性上静默失败时，可以显式声明 `module.strict: false`；生成器移除该深路径 JS 的严格模式指令，保留 setter 自身抛出的异常。遗留 JS 必须提供类型块，原生全局对象可用空块，其声明仅作语法检查。源码或类型报错时，已生成的上一版继续可用。
+文件名须为合法标识符。模块默认面向所有环境，也可以在 `module` 元数据中给出空格分隔的 `env` 和 `test`。需要沿用旧脚本调用语义的 TS 模块可声明 `callMode: legacy`，只移除生成 JS 顶部的严格模式指令，保留原 CommonJS 回调的接收者转换与赋值行为。入口索引从两种源码共同生成。遗留 JS 必须提供类型块，原生全局对象可用空块，其声明仅作语法检查。源码或类型报错时，已生成的上一版继续可用。
 
 ## 本地构建边界
 

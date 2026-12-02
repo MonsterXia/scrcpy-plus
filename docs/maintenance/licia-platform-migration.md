@@ -1,5 +1,7 @@
 # Licia 独立替换 · 平台、字符串与路径工具
 
+窗口与存储使用的函数包装及其后续时序模块见[函数兼容记录](licia-functions.md)。
+
 2026-12-01，基线 `87e36e54`，Licia 兼容版本 1.49.0。首批覆盖 456 个深路径中的 6 个，以及它们的 JS、声明生成和测试表执行。该批结束时，450 个模块仍以导入的 JS 为构建输入。后续五个模块的替换与本地验证见[字符串与路径](#字符串与路径)。整库重写和发行许可切换仍在进行。
 
 ## 本批替换
@@ -115,7 +117,7 @@ macOS arm64、Node 22.22.3 下从专用工作树复验：
 
 ## 数组访问与分块
 
-基线 `387701b9`。桌面应用列表直接调用 `chunk`，应用运行时依赖闭包还包含 `idxOf isArrLike last slice`，hdckit 通过内部依赖到达 `idxOf isArrLike slice`。`reverse` 由两个公开索引提供。按这些入口、原声明、公开用例及基线运行结果，独立实现六个深路径。候选累计 38 个 TS，剩余 418 个旧 JS。
+基线 `387701b9`。桌面应用列表直接调用 `chunk`，应用运行时依赖闭包还包含 `idxOf isArrLike last slice`，hdckit 通过内部依赖到达 `idxOf isArrLike slice`。`reverse` 由两个公开索引提供。按这些入口、原声明、公开用例及基线运行结果，独立实现六个深路径。在起始基线上累计 38 个 TS 和 418 个旧 JS。同步主干 `2e741df0` 后，合并候选共 46 个 TS 和 410 个旧 JS，同时包含 DOM 六项及函数包装两项。
 
 | 深路径 | 行为 |
 | --- | --- |
@@ -128,6 +130,6 @@ macOS arm64、Node 22.22.3 下从专用工作树复验：
 - `node --test test/licia-array-access.test.cjs test/licia-type-predicates.test.cjs test/vendor.test.cjs` 通过 14/14。六个模块的上游测试在两种模式各 9/9。`npm test` 应用 1,635/1,635，两种 Licia 模式各 606 通过、4 个既有外部夹具 pending。lint 与 i18n 通过。
 - 生产构建内实际渲染的本批模块分别为 main 的 `idxOf isArrLike slice` 和 renderer 的 `chunk idxOf isArrLike last slice`，preload 无本批模块。
 
-复核补充了 `reverse` 的类数组长度用例。带 valueOf 的长度在初版发生多次转换，可能少复制元素。修订后只转换一次，并保持从低索引到高索引的读取顺序。独立审查进一步复现了 slice 的边界转换顺序、chunk 的 slice getter 读取时机、零或负 BigInt 长度以及 reverse 对继承只读索引的赋值。修订后六项用例通过。生成器按 reverse 的显式元数据保留原 CommonJS 赋值语义，setter 抛出的异常仍向上传递。两份 browser 索引使用相同的打包配置比较。中途一次完整测试在 HDC 模拟握手处超时，单组 34/34 和后续完整复跑通过。
+复核补充了 `reverse` 的类数组长度用例。带 valueOf 的长度在初版发生多次转换，可能少复制元素。修订后只转换一次，并保持从低索引到高索引的读取顺序。独立审查进一步复现了 slice 的边界转换顺序、chunk 的 slice getter 读取时机、零或负 BigInt 长度以及 reverse 对继承只读索引的赋值。修订后六项用例通过。reverse 复用主干的 `callMode: legacy` 元数据保留原 CommonJS 赋值语义，setter 抛出的异常仍向上传递。两份 browser 索引使用相同的打包配置比较。中途一次完整测试在 HDC 模拟握手处超时，单组 34/34 和后续完整复跑通过。
 
 回退本批并重新构建 vendor 可恢复六个旧输入。后续按原生方法的可用性分别处理数组识别及其他集合遍历入口。

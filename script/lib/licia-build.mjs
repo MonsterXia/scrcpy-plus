@@ -26,7 +26,7 @@ export function moduleMetadata(source) {
     .map(line => line.trim().split(/:\s*/, 2)).filter(parts => parts.length === 2))
   const env = (fields.env ?? 'all').split(/\s+/)
   return { env: env.includes('all') ? ['node', 'browser', 'miniprogram'] : env,
-    test: fields.test, strict: fields.strict !== 'false' }
+    test: fields.test, callMode: fields.callMode }
 }
 
 export function liciaSourceFiles(sourceDir) {
@@ -40,7 +40,6 @@ export function buildLicia(packageDir, { testMode = false } = {}) {
   const names = new Set(files.map(file => file.slice(0, -3)))
   if (names.size !== files.length) throw new Error('Duplicate Licia source module')
   const outputs = compileLiciaTypescript(packageDir, files.filter(file => file.endsWith('.ts')))
-  const nonStrictModules = []
   const indexes = { node: [], browser: [] }
   for (const file of files) {
     const name = file.slice(0, -3)
@@ -54,7 +53,11 @@ export function buildLicia(packageDir, { testMode = false } = {}) {
     }
     for (const env of Object.keys(indexes)) if (metadata.env.includes(env)) indexes[env].push(name)
     if (file.endsWith('.ts')) {
-      if (!metadata.strict) nonStrictModules.push(name + '.js')
+      if (metadata.callMode === 'legacy') {
+        // Preserve the enclosing script's mode for wrappers exported by legacy modules.
+        const js = name + '.js'
+        outputs.set(js, outputs.get(js).replace(/^"use strict";\n/, ''))
+      }
       continue
     }
     const dependencies = source.match(dependenciesPattern)?.[1].trim().split(/\s+/) ?? []
@@ -85,11 +88,6 @@ export function buildLicia(packageDir, { testMode = false } = {}) {
     outputs.set(env + '.d.ts', modules.map(name => `export import ${name} = require('./${name}');`).join('\n') + '\n')
   }
   outputs.set('index.d.ts', "export * from './browser';\nexport * from './node';\n")
-
-  // Preserve silent failed assignments while allowing exceptions from setters to propagate.
-  for (const name of nonStrictModules) {
-    outputs.set(name, outputs.get(name).replace(/^"use strict";\n/, ''))
-  }
 
   // Validate every source before publishing anything. Only generated root files
   // are replaced/removed; src/, test/, upstream/ and metadata remain untouched.

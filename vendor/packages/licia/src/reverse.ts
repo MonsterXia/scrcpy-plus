@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 /* module
- * strict: false
+ * callMode: legacy
  */
 function reverse(arr: any[]): any[] {
   const length = arr.length

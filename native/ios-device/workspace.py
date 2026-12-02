@@ -15,7 +15,7 @@ import uuid
 from contextlib import asynccontextmanager, contextmanager, redirect_stdout
 from pathlib import Path
 
-from usb_services import AfcFiles, DeviceServiceError, InstallationProxy, media_files, paired_service
+from usb_services import MAX_SERVICE, AfcFiles, DeviceServiceError, InstallationProxy, media_files, paired_service
 
 LIMIT = 4096
 BUNDLE = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,254}')
@@ -288,33 +288,32 @@ async def control_app(lockdown, request):
                 await service.kill(pid)
 
 
-async def log_rows(lockdown, on_ready=None):
-    from pymobiledevice3.exceptions import ProtocolError
+async def log_rows(udid, on_ready=None):
     from pymobiledevice3.services.os_trace import (
-        OS_TRACE_RELAY_MESSAGE_FILTER_ALL, OsActivityStreamFlag as Flags, OsTraceService, parse_syslog_entry,
+        OS_TRACE_RELAY_MESSAGE_FILTER_ALL, OsActivityStreamFlag as Flags, parse_syslog_entry,
     )
-    async with OsTraceService(lockdown) as trace:
-        # pymobiledevice3 11.57.1 syslog() combines StartActivity and the
-        # record loop in one generator. Read its handshake separately so a
-        # successful subscription can be reported even on a silent device.
-        service = trace.service
-        await service.send_plist({'Request': 'StartActivity', 'MessageFilter': OS_TRACE_RELAY_MESSAGE_FILTER_ALL,
-                                  'Pid': -1, 'StreamFlags': int(Flags.PAYLOAD | Flags.DEBUG | Flags.INFO)})
-        width = int.from_bytes(await service.recvall(4), 'little')
+    async with paired_service(udid, 'com.apple.os_trace_relay') as service:
+        read = service.reader.readexactly
+        await service.send({'Request': 'StartActivity', 'MessageFilter': OS_TRACE_RELAY_MESSAGE_FILTER_ALL,
+                            'Pid': -1, 'StreamFlags': int(Flags.PAYLOAD | Flags.DEBUG | Flags.INFO)})
+        width = int.from_bytes(await read(4), 'little')
         if not 1 <= width <= 8:
-            raise ProtocolError('Invalid log acknowledgement length prefix')
-        length = int.from_bytes(await service.recvall(width), 'little')
+            raise ValueError('Invalid log acknowledgement length prefix')
+        length = int.from_bytes(await read(width), 'little')
         if not 0 < length <= 1024 * 1024:
-            raise ProtocolError('Invalid log acknowledgement size')
-        response = plistlib.loads(await service.recvall(length))
+            raise ValueError('Invalid log acknowledgement size')
+        response = plistlib.loads(await read(length))
         if response.get('Status') != 'RequestSuccessful':
-            raise ProtocolError('Device refused the log subscription')
+            raise ValueError('Device refused the log subscription')
         if on_ready:
             on_ready()
         while True:
-            if await service.recvall(1) != b'\x02':
-                raise ProtocolError('Invalid log record marker')
-            line = parse_syslog_entry(await service.recv_prefixed(endianity='<'))
+            if await read(1) != b'\x02':
+                raise ValueError('Invalid log record marker')
+            size = int.from_bytes(await read(4), 'little')
+            if not 0 < size <= MAX_SERVICE:
+                raise ValueError('Invalid log record size')
+            line = parse_syslog_entry(await read(size))
             # os_trace already decodes the device timestamp to host-local datetime.
             # Converting it again can fail near the Unix epoch on Windows.
             yield {'timestamp': line.timestamp.isoformat(timespec='milliseconds'),
@@ -370,6 +369,10 @@ async def operate(request, emit_row, on_log_ready=None):
     op = request['op']
     if op == 'cleanupStaging':
         return await cleanup_staging(request['udid'], staging_directory(request['udid']))
+    if op == 'logs':
+        async for row in log_rows(request['udid'], on_log_ready):
+            emit_row(row)
+        return
     if op == 'files':
         return await list_files(request, emit_row)
     if op in ('apps', 'uninstall', 'install'):
@@ -394,9 +397,8 @@ async def operate(request, emit_row, on_log_ready=None):
         if op in ('webPages', 'webDom'):
             from web_inspection import inspect_web
             await inspect_web(lockdown, request, emit_row)
-        elif op in ('logs', 'processes'):
-            rows = log_rows(lockdown, on_log_ready) if op == 'logs' else process_rows(lockdown)
-            async for row in rows:
+        elif op == 'processes':
+            async for row in process_rows(lockdown):
                 emit_row(row)
         else:
             bundle = request.get('bundleId')
@@ -413,7 +415,7 @@ def error_code(error, op):
         return str(error)
     if isinstance(error, DeviceServiceError):
         return str(error)
-    if op in ('apps', 'uninstall', 'files', 'install', 'cleanupStaging'):
+    if op in ('apps', 'uninstall', 'files', 'install', 'cleanupStaging', 'logs'):
         if isinstance(error, TimeoutError):
             return 'timeout'
         if isinstance(error, (ConnectionError, EOFError, FileNotFoundError)):
