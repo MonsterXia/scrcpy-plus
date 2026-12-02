@@ -18,7 +18,7 @@
 | 上述三个命令的 WDA 启动与实际投屏 | 8100 探测与身份检查独立。桌面的 WDA HTTP、PNG、ReplayKit H.264 接收分别在 `ios-wda.ts`、`ios.ts`、`ios-video.ts`。 | 启动仍建 `UserspaceRsdTunnel`。iOS 26 用 CoreDevice `AppServiceService`，其他版本走 DVT `ProcessControl`。确认 DDI 后仍需要这个隧道，WDA/ReplayKit 扩展仍随 IPA 提供。 |
 | `--workspace apps / files / install / uninstall / cleanupStaging` | 桌面和自动化经 `ios-workspace-operations.ts` 共用助手。#123 的 Installation Proxy、AFC、House Arrest 负责已配对读取。#125 的 AFC 上传、安装/卸载和原格式恢复记录负责工作区写入与清理。 | 这些操作直接使用 `usb_services.py`。源码仍用 `cryptography` 加载配对身份，用 `asn1crypto` 解析已安装的 CMS 描述文件。Windows 已配对读写的实机验收继续在 [#148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 跟踪。 |
 | `--workspace processes / launch / terminate` | 保留用户 App 分类以及按 bundle 与 PID 复核终止目标。 | `workspace.py` 使用旧 lockdown、Installation Proxy、DVT DeviceInfo/ProcessControl 或 CoreDevice。进程枚举失败可转 `OsTraceService.get_pid_list`。开发者服务依版本直连或建 USB 用户态隧道，17.0–17.3 的 USB 开发者服务仍受原限制。 |
-| `--workspace logs / webPages / webDom` | 保留日志订阅成功应答、流取消、可检查页面和有界 DOM 读取。 | 日志走旧 `OsTraceService` 的 StartActivity 和解码器，Web 入口走 `web_inspection.py` 的 `WebinspectorService` 和 plist 解码。 |
+| `--workspace logs / webPages / webDom` | 保留日志订阅成功应答、流取消、可检查页面和有界 DOM 读取。 | 日志通过仓内配对传输向 `com.apple.os_trace_relay` 发送 StartActivity，记录解码仍由旧 os_trace 模块负责，Web 入口走 `web_inspection.py` 的 `WebinspectorService` 和 plist 解码。 |
 
 调用入口见[桌面准备管理器](../../src/main/lib/ios-provisioning/manager.ts)、[助手选择与资源校验](../../src/main/lib/ios-provisioning/helper.ts)、[工作区分派](../../native/ios-device/workspace.py)和[签名器](../../native/ios-sign/src/main.rs)。
 
@@ -166,6 +166,14 @@ PYTHON
 | --- | --- | --- |
 | 拔线前 | `before.png` | `123f6458061a7dedfa3dac4bc13c6407cbcc7a13335acfd285ce31eac26894de` |
 | 插回后原会话首次导出 | `after.png` | `ca59aa7edb02cda96a92dc4e451596b4bf1b27b47a69f5c88b6747a933272062` |
+
+## 工作区实时日志的配对 USB 传输
+
+基线 `3580fe5a`。桌面与自动化沿用 `ios-device --workspace --cancel-on-eof`。助手按所选 USB 设备打开已验证证书的配对服务，发送原有 StartActivity 参数，收到成功应答后才发送可选的 ready 事件。记录长度按小端 32 位读取，按仓内服务帧上限 16 MiB 校验后才读取内容。时间、级别与消息继续由锁定的 `parse_syslog_entry` 解码；进程枚举的降级路径仍调用旧 `OsTraceService.get_pid_list`。本批调整日志传输，冻结包依赖数尚未减少。
+
+在 macOS arm64 / iOS 27.2.1 上，以唯一已配对 USB iPhone 验证旧冻结助手、候选源码和按上述参数重建的候选助手。每次设置 `SCRCPY_PLUS_IOS_LOG_READY=1`，发送一行含 `op=logs` 与所选 udid 的 JSON，保留 stdin。三次均先收到 ready，再读取 10 行，同时核对 timestamp、pid、level、process、message 五个字段。关闭 stdin 后三个助手均在 5 秒内以取消退出码 1 结束。采集只保留计数。候选可执行文件 SHA-256 为 `e3bee8e6a0b0d80af964db62d48e84187a39ce22405aeefbe18c1f94df2d5090`。
+
+`python -m unittest discover -s native/ios-device` 通过 66 项，覆盖无日志时的握手与取消、拒绝订阅、分帧、EOF 和异常记录长度。`node --test test/ios-device-logs.test.cjs test/ios-workspace-ipc.test.cjs` 通过 6 项。回退本批并重建助手即可恢复旧日志服务。Windows 已配对真机、日志记录解码器与 PidList 后端替换仍待验收。
 
 ## 待验条件与交接
 
