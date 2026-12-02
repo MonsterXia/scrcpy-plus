@@ -1,6 +1,6 @@
 # Android USB 桌面分发裁剪
 
-2026-12-01，[PR #160](https://github.com/MonsterXia/scrcpy-plus/pull/160) 从 `87e36e54`（#152）拆出封装改动 `1f3f3c2`。Windows x64 本地组件 NSIS 解包通过。`4e49d39` 的原生 CI 从同一提交构建 Windows x64 和 macOS arm64 候选包，两端均通过 dev.5 升级后的载荷和启动检查。两平台 Android 真机连接仍待验收。
+2026-12-01，[PR #160](https://github.com/MonsterXia/scrcpy-plus/pull/160) 从 `87e36e54`（#152）拆出封装改动 `1f3f3c2`。Windows x64 本地组件 NSIS 解包通过。`4e49d39` 的原生 CI 从同一提交构建 Windows x64 和 macOS arm64 候选包，两端均通过 dev.5 升级后的载荷和启动检查。macOS arm64 已用 Mi 10 Ultra 验证直连、复用外部 ADB 和拔插重连；Windows x64 的三项真机验收仍待完成。
 
 ## 三个示例怎样进入旧包
 
@@ -141,7 +141,7 @@ done
 owns_listener
 ```
 
-同一源码下，`node --test test/plus-devices.test.cjs test/android-local-server.test.cjs test/release-pack.test.cjs` 在 macOS 通过 64/64。Windows x64 与 macOS arm64 仍各需已授权 Android 手机完成上节的直连、由外部 ADB 持有设备时读取概览或投屏，以及物理拔插后重连。
+同一源码下，`node --test test/plus-devices.test.cjs test/android-local-server.test.cjs test/release-pack.test.cjs` 在 macOS 通过 64/64。此轮无手机，仅覆盖组件加载、设备枚举与 ADB 查询。后续 macOS 真机结果见下节。
 
 ## macOS arm64 小米真机验收（2026-12-02）
 
