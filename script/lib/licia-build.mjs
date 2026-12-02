@@ -26,7 +26,7 @@ export function moduleMetadata(source) {
     .map(line => line.trim().split(/:\s*/, 2)).filter(parts => parts.length === 2))
   const env = (fields.env ?? 'all').split(/\s+/)
   return { env: env.includes('all') ? ['node', 'browser', 'miniprogram'] : env,
-    test: fields.test }
+    test: fields.test, callMode: fields.callMode }
 }
 
 export function liciaSourceFiles(sourceDir) {
@@ -52,7 +52,14 @@ export function buildLicia(packageDir, { testMode = false } = {}) {
       throw new Error(`Unknown Licia environment in ${name}`)
     }
     for (const env of Object.keys(indexes)) if (metadata.env.includes(env)) indexes[env].push(name)
-    if (file.endsWith('.ts')) continue
+    if (file.endsWith('.ts')) {
+      if (metadata.callMode === 'legacy') {
+        // Preserve the enclosing script's mode for wrappers exported by legacy modules.
+        const js = name + '.js'
+        outputs.set(js, outputs.get(js).replace(/^"use strict";\n/, ''))
+      }
+      continue
+    }
     const dependencies = source.match(dependenciesPattern)?.[1].trim().split(/\s+/) ?? []
     for (const dependency of dependencies) {
       if (!names.has(dependency)) throw new Error(`Unknown Licia dependency ${dependency} in ${name}`)
