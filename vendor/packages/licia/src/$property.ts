@@ -27,8 +27,8 @@ function accessor(key: 'innerHTML' | 'textContent' | 'value'): $property.IProper
 
 const $property = {
   html: accessor('innerHTML'),
-  val: accessor('value'),
   text: accessor('textContent'),
+  val: accessor('value'),
 }
 
 export = $property

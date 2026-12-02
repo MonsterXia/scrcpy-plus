@@ -14,7 +14,7 @@ function displayFor(tag: string): string {
       const display = getComputedStyle(probe).getPropertyValue('display')
       defaults[tag] = display === 'none' ? 'block' : display
     } finally {
-      document.documentElement.removeChild(probe)
+      probe.parentNode?.removeChild(probe)
     }
   }
   return defaults[tag]

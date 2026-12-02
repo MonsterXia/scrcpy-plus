@@ -84,3 +84,17 @@ test('shows hidden elements with the tag default while retaining visible inline 
   assert.equal(document.documentElement.querySelectorAll('article').length, 2)
 })
 
+
+test('cleans up the display probe when a custom element reparents itself', () => {
+  document.body.innerHTML = '<main></main>'
+  window.customElements.define('moving-probe', class extends window.HTMLElement {
+    connectedCallback() {
+      if (this.parentNode === document.documentElement) document.querySelector('main').appendChild(this)
+    }
+  })
+  const element = document.body.appendChild(document.createElement('moving-probe'))
+  element.style.display = 'none'
+  show(element)
+  assert.equal(document.querySelector('main').childElementCount, 0)
+  assert.equal(document.querySelectorAll('moving-probe').length, 1)
+})
