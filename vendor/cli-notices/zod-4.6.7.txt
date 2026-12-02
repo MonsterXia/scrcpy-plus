@@ -1,8 +1,9 @@
 Sources referenced by zod/v4/core/regexes.js in this bundle
 
-base64: Anders Tornblad, answer to "Determine if string is in base64 using
-JavaScript" (Stack Overflow, 2011-10-24). Zod uses noncapturing groups and
-adds an explicit empty-input alternative.
+base64 (upstream history): Zod credits Anders Tornblad's 2011 answer.
+The CLI build substitutes the Scrcpy Plus RFC 4648 pattern. The original
+Zod pattern is omitted from this bundle.
+https://www.rfc-editor.org/rfc/rfc4648#section-4
 https://stackoverflow.com/a/7874175
 Original revision: https://stackoverflow.com/revisions/7874175/1
 Original contribution under CC BY-SA 3.0:

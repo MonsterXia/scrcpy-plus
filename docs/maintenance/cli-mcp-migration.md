@@ -183,3 +183,21 @@ macOS 27.2.1 arm64，Node 22.22.3，npm 10.9.8。在第二个空目录逐条执�
 按根锁的 SHA-512 核验 Zod 4.6.7 npm tarball 后，`package/v4/core/regexes.js` 与 `package/LICENSE` 均与构建输入逐字节相同。`mcp.cjs` 输入图中该模块贡献 3,893 字节。在解包的 MCP 中定位到新版模式并核对两条历史字面量均已移除。CLI 与 MCP 的 SHA-256 和 #194 基线相同，7 个随包文件中仅 notices 改变。可按上文的 `build:cli`、`npm pack`、解包步骤复验，并对照锁定文件及上述 PR 的正则差异。[锁定版本的源码](https://github.com/colinhacks/zod/blob/b500a2ee95134f81d74da7911d7378dd2853d042/packages/zod/src/v4/core/regexes.ts)
 
 macOS 27.2.1 arm64，Node 22.22.3，npm 10.9.8。tgz SHA-256 为 `c5e3bf765a5c85c2b0516dbb400e4fb8e97e2eb005a0daeaafe1c5f7e9023458`，解包 notices 为 `5ce264ac60c3ec0b44168790348e2dadfc8181e41700582baeb180d442dadafe`。定向 43/43，离线安装后 44 项 MCP 工具、CLI schema 和无服务错误通过。其余完整 URI、base64、datetime 及自有代码授权继续分批处理。
+
+## 独立包 Base64 格式
+
+基线 `4a4b2297`（emoji 批次 [#212](https://github.com/MonsterXia/scrcpy-plus/pull/212) 合入点）。独立包现在用本仓库 MIT 模块 `src/mcp/base64-format.mjs` 表达标准字母表、四字符分组总长度和末尾最多两个填充字符。空串和非零尾部填充位仍按原规则接收。Zod 4.6.7 的运行时 base64 校验另走自身的字符与长度检查，此替换涉及它向 JSON Schema 输出的正则。[RFC 4648 第 3.2、4 节](https://www.rfc-editor.org/rfc/rfc4648#section-4)
+
+构建时 `script/lib/cli-zod-formats.mjs` 在 ESM 格式模块显式重导出新绑定，其余导出来自原始模块。npm 锁与本机安装复用上游文件。构建检查新模块确实写入 MCP；包测试对成品检查新字面量存在、旧字面量已移除及 MIT 文本。随包声明继续保留原回答、署名和 CC BY-SA 3.0 链接作为上游沿革。回退本批提交并重建即可恢复原模式。
+
+macOS 27.2.1 arm64、Node 22.22.3。按上文构建、打包、解出 7 个文件并与构建目录比对。tgz SHA-256 为 `c397009124e743ba1b01dc3c970718387d49609dd7c9e391ee50dbedfe779f3a`，MCP 为 `9455dbfde0c68de9f6ad18941c0abc7077ca04807ee0f0b31cbf35b7db002c65`，CLI 与基线相同。定向 44/44，包含 9,841 个长度 0–8 的字母/填充/非法字符组合和真实服务协议测试。离线安装后 CLI schema、MCP 44 项工具与服务缺失错误通过。后续处理 datetime、完整 URI 与自有代码授权。
+
+## 独立工具服务器的完整 URI 输入
+
+基线 `ad7f525c`（Base64 批次 [#221](https://github.com/MonsterXia/scrcpy-plus/pull/221) 合入点）。SDK 2.4.0 Node shim 导入的 Ajv provider 是完整 URI 与 URI-reference 表达式的分发路径。独立服务注册 `tools/list`、`tools/call`，保留 SDK 握手、stdio、协议消息校验和应用参数检查。低层 Server 使用该 provider 校验由服务端主动发起的表单询问答复；另一入口为 SDK 的 `fromJsonSchema()`。这两条能力均未被 Scrcpy Plus 的工具调用。直接注入 Server 选项仍会打入 289,291 字节的 provider。[SDK v2.4.0](https://github.com/modelcontextprotocol/typescript-sdk/tree/v2.4.0/packages/server)
+
+独立 MCP 的构建将 SDK 内部 `_shims` 映射到 `src/mcp/tools-only-shim.mjs`，提供 Node 的真实 process。显式使用 JSON Schema 表单校验会报错；该边界也适用于通过 bin 的 `createMcpServer()` 取得 Server 实例再主动发起表单请求的调用者。变更限于本项目提供的工具服务。构建核对 SDK 版本、Node shim SHA-256 和输入图。若将来添加主动询问、从 JSON Schema 生成验证器或升级 SDK，须重新选择 provider 并核对随包许可。
+
+按上文构建、打包后复验。MCP 输入图无 Ajv 或 cfWorker provider。从基线 source map 的 ajv-formats 3.0.1 `dist/formats.js` 提取完整 URI 和 URI-reference 字面量，二者均在基线的 `mcp.cjs` 命中，在候选解包文件中均无匹配。新的 SDK 嵌套 notices 保留实入包的 content-type 与 Rolldown 的完整声明；此前版本的 Ajv 及其嵌套来源仍可在[基线声明](https://github.com/MonsterXia/scrcpy-plus/blob/ad7f525c/vendor/cli-notices/mcp-server-2.4.0.txt)查阅。回退本批并重建可恢复 SDK 原 provider 与全套声明。
+
+macOS 27.2.1 arm64，Node 22.22.3，定向 44/44。MCP 协议测试改从正式 `build-cli.mjs` 启动产物，覆盖 legacy/2026 stdio、错误、取消和二进制。离线安装 44 项工具和两端无服务错误通过。tgz 154,506 字节，SHA-256 为 `7af2247a4a62c94a5c28f0814dc2a965a44dea3c2e9efb5433af3fcf03b0f8b9`；MCP 为 `4ba1453eca28152f28abe3761131913712800ce50c14666e07cfd394062fc836`。包许可仍为 AGPL；下一项为 datetime 的同源时间规则。

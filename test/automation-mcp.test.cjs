@@ -1,8 +1,12 @@
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path')
-const {buildSync}=require('esbuild'),load=require('./helpers/load-automation.cjs')
+const {execFileSync}=require('node:child_process'),load=require('./helpers/load-automation.cjs')
 const {Client}=require('@modelcontextprotocol/client'),{StdioClientTransport}=require('@modelcontextprotocol/client/stdio')
 let root,entry
-before(async()=>{root=await fs.mkdtemp(path.join(os.tmpdir(),'plus-mcp-'));entry=path.join(root,'mcp.cjs');buildSync({entryPoints:['src/mcp/index.ts'],bundle:true,platform:'node',format:'cjs',outfile:entry})})
+before(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'plus-mcp-'))
+  entry = path.join(root, 'mcp.cjs')
+  execFileSync(process.execPath, ['script/build-cli.mjs', '--out', root])
+})
 after(async()=>{if(root)await fs.rm(root,{recursive:true,force:true})})
 async function fixture(t,dispatch,protocolVersion){
  const profilePath=await fs.mkdtemp(path.join(os.tmpdir(),'plus-mcp-profile-'));t.after(()=>fs.rm(profilePath,{recursive:true,force:true}))
