@@ -36,7 +36,7 @@
 | `.` | `.gitmodules` | 删 | `3d0720b` 导入源码。两个 gitlink 的输入分别见下表末尾。 |
 | `.` | `.prettierrc.json`、`eslint.config.js`、`tsconfig.json`、`tsconfig.node.json` | 同 | 格式、lint、TS 工具配置各自仍用原 blob。按 `format`、`lint` 和两份 TS 工程的使用方核对后独立整理。 |
 | `.` | `package.json` | 改 | npm scripts、file 依赖、发布元数据同时参与构建。沿 `build:vendor`、三个 `build:*` 至 `dist/package.json` 复核。 |
-| `.` | `vite.config.ts`、`vite.main.ts`、`vite.preload.ts` | 改 | 三个入口仍有 47、24、24 行命中 Echo 边界；分别对应 renderer、main、preload 输出。待按实际别名、CommonJS 包含规则和导出格式重写。 |
+| `.` | `vite.config.ts`、`vite.main.ts`、`vite.preload.ts` | 改 | 历史边界分别命中 47、24、24 行。三个生产入口已按现行调用方独立实现，各进程依赖、动态页面、Windows 路径验收与回退见 [Vite 构建记录](echo-vite.md)。 |
 | `.` | `index.html` | 改 | renderer 的 HTML 入口加载 `src/renderer/main.tsx`，保留 `app` 和合并窗口标签节点；待单独复核。 |
 | `.github/workflows` | `build.yml` | 改 | 发行编排保留上游行，另见 `update-acceptance.yml` 跨文件记录；待按平台及附件拆分。 |
 | `script` | `build.mjs`、`pack.mjs`、`resources.mjs` | 改 | 分别有 21、46、36 行命中 Echo 边界。待按暂存资源、封装配置和资源下载拆批；`resources.mjs` 的 HDC/Hypium 镜像与 HOScrcpy 库本身另见 [dev.5 原生材料](dev5-native.md)。 |

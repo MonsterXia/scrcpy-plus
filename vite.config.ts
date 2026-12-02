@@ -1,57 +1,36 @@
-import { defineConfig, UserConfig } from 'vite'
+// SPDX-License-Identifier: MIT
 import react from '@vitejs/plugin-react'
-import fs from 'fs-extra'
-import { fileURLToPath } from 'url'
-import path from 'path'
-import { commonjsInclude, browserVendorImports, reloadVendor } from './script/lib/vendor-vite.mjs'
+import { defineConfig, normalizePath } from 'vite'
+import { productName, version } from './package.json'
+import { alias, projectFile, projectRoot } from './script/lib/desktop-vite'
+import { browserVendorImports, commonjsInclude, reloadVendor } from './script/lib/vendor-vite.mjs'
 
-export { commonjsInclude }
+export { alias, commonjsInclude }
 
-export const alias = {
-  common: path.resolve(__dirname, 'src/common'),
-  share: path.resolve(__dirname, 'src/share'),
-}
+const fallbackIcon = projectFile('src/renderer/assets/default-icon.svg')
 
-export default defineConfig(async (): Promise<UserConfig> => {
-  const __dirname = path.dirname(fileURLToPath(import.meta.url))
-  const pkg = await fs.readJSON(path.resolve(__dirname, 'package.json'))
-  return {
-    base: '',
-    plugins: [react(), reloadVendor(__dirname)],
-    optimizeDeps: { include: browserVendorImports(__dirname) },
-    build: {
-      commonjsOptions: { include: commonjsInclude },
-      // Keep the fallback image byte-identical for the device icon diagnostic.
-      assetsInlineLimit: (file) => {
-        if (path.relative(__dirname, file) === path.join('src', 'renderer', 'assets', 'default-icon.svg')) return false
-      },
-      outDir: 'dist/renderer',
-      rollupOptions: {
-        input: {
-          app: './index.html',
-        },
-      },
+export default defineConfig(({ command }) => ({
+  root: projectRoot,
+  base: './',
+  resolve: { alias },
+  define: {
+    VERSION: JSON.stringify(version),
+    PRODUCT_NAME: JSON.stringify(productName),
+  },
+  css: {
+    modules: { localsConvention: 'camelCaseOnly' },
+    preprocessorOptions: { scss: { api: 'modern' } },
+  },
+  plugins: [react(), reloadVendor(projectRoot)],
+  server: { port: 8080, hmr: false },
+  optimizeDeps: command === 'serve' ? { include: browserVendorImports(projectRoot) } : {},
+  build: {
+    outDir: projectFile('dist/renderer'),
+    rollupOptions: { input: { app: projectFile('index.html') } },
+    commonjsOptions: { include: commonjsInclude },
+    // Diagnostics read this SVG from disk and compare it with the source bytes.
+    assetsInlineLimit(file) {
+      if (normalizePath(file) === fallbackIcon) return false
     },
-    css: {
-      modules: {
-        localsConvention: 'camelCaseOnly',
-      },
-      preprocessorOptions: {
-        scss: {
-          api: 'modern',
-        },
-      },
-    },
-    server: {
-      hmr: false,
-      port: 8080,
-    },
-    define: {
-      PRODUCT_NAME: JSON.stringify(pkg.productName),
-      VERSION: JSON.stringify(pkg.version),
-    },
-    resolve: {
-      alias,
-    },
-  }
-})
+  },
+}))
