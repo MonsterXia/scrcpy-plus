@@ -32,6 +32,8 @@ function fixture(t) {
   const iconManifest = require('../build/mac-icon/manifest.json')
   const licenseFixtures = [
     'LICENSES/MIT.txt',
+    'vendor/harmony-host/libusb-AUTHORS',
+    'vendor/harmony-host/libusb-COPYING',
     'node_modules/custom-electron-titlebar/LICENSE',
     'node_modules/@xterm/xterm/css/xterm.css',
     ...rendererPackages.map(name => `node_modules/${name}/LICENSE`),
@@ -128,6 +130,10 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/LICENSE'), 'utf8'), 'application license fixture')
   assert.match(fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /upstream license fixture/)
   const notices = fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8')
+  const hostUsbNotice = notices.slice(notices.indexOf('HDC host USB library')).split('='.repeat(72))[0]
+  for (const name of ['libusb-AUTHORS', 'libusb-COPYING']) {
+    assert.ok(hostUsbNotice.includes(fs.readFileSync(path.join(f.root, 'vendor/harmony-host', name), 'utf8')), name)
+  }
   assert.ok(notices.includes('Echo by surunzi (AGPL-3.0)'))
   assert.ok(notices.includes('https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b'))
   assert.ok(notices.includes('src/renderer/screencast/lib/pointerPosition.ts'))
