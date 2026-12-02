@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'vite*.ts'
+      - 'tsconfig.node.json'
       - 'script/lib/desktop-vite.ts'
       - 'script/lib/vendor-vite.mjs'
       - 'test/desktop-vite.test.cjs'
@@ -30,4 +31,5 @@ jobs:
           cache: npm
           cache-dependency-path: 'Scrcpy Plus 构建/package-lock.json'
       - run: npm ci --no-audit --no-fund
+      - run: npx --no-install tsc -b tsconfig.node.json
       - run: node --test test/desktop-vite.test.cjs
