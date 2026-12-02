@@ -65,6 +65,7 @@ try {
   await access(executable, constants.X_OK)
   await access(hdc, constants.X_OK)
   run(process.execPath, ['script/check-android-usb-package.mjs', resources, 'darwin-' + process.arch, dmg])
+  run(process.execPath, ['script/check-luna-package.mjs', resources])
   // Verify the copied DMG payload, not just the staging bundle. Ad-hoc is
   // acceptable here; Developer ID/Gatekeeper/notarization are separate checks.
   run('codesign', ['--verify', '--deep', '--strict', '--verbose=2', application])

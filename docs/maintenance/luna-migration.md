@@ -98,3 +98,9 @@ npm run lint
 | 真机与系统服务 | Android/鸿蒙真机日志、应用操作及布局/截图采集，投屏工具栏的物理设备按键，系统剪贴板回读。各组 Windows 模拟设备实窗和真实进程指标的覆盖范围见上表。 |
 | 干净安装与升级 | 从同一源码构建 Windows x64 NSIS 与 macOS arm64 DMG，分别干净安装及从旧版升级。解开安装包、`app.asar` 和 unpacked，核对 renderer、内嵌及散装字体、文件哈希、签名和随包 notices。 |
 | MIT 发行 | 按总 runbook 继续追踪 Licia 等实际传递输入与对应发行单元。Luna 实现合入和 renderer 验收完成，项目整体许可证及最终发行制品仍由总发行流程核定。 |
+
+### 安装后检查的入口
+
+在 GitHub 托管运行器的 Windows NSIS 和 macOS DMG 安装检查中，`node script/check-luna-package.mjs <已安装的 resources 目录> [同一次构建的 dist 目录]` 比较完整 renderer 文件清单及逐文件内容、随包 notices、16 份历史署名和 MIT 段。它在 ASAR 和实际 resources 文件（含 unpacked）中查找基线 `87e36e54` 的五种 WOFF 字节和对应的连续 Base64 表示，打印 renderer、散装字体和 notices 的 SHA-256。安装器与 ASAR 的 SHA-256 沿用同一安装检查的输出，Windows 另记录安装器 Authenticode 状态，macOS 在安装副本上执行严格签名检查。
+
+本地用新建的 ASAR 比对了同一 staging 的 renderer 和 notices。把六个历史 icon.css 的 WOFF 分别以二进制和 Base64 嵌在 unpacked 测试文件中，12 次均按对应文件报错。该夹具用于检查检测能力。实际双平台干净安装和从 dev.5 升级的结论以运行器记录为准。
