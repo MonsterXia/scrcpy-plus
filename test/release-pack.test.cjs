@@ -143,8 +143,14 @@ test('MIT candidate preflight reports the packaged signer license independently 
       writeNotices('scrcpy-plus-ios-sign 0.2.0 — ' + permissive, newline)
       await checkInstallerLicense(root)
     }
-    writeNotices('', newline)
-    await assert.rejects(checkInstallerLicense(root), /signer license declaration/)
+    for (const value of ['AGPL-3.0-only ', '(AGPL-3.0-only)', '(( GPL-2.0+ ))']) {
+      writeNotices('scrcpy-plus-ios-sign 0.2.0 — ' + value, newline)
+      await assert.rejects(checkInstallerLicense(root), /scrcpy-plus-ios-sign 0\.2\.0/)
+    }
+    for (const entry of ['', 'scrcpy-plus-ios-sign 0.2.0 —   ', 'scrcpy-plus-ios-sign 0.2.0 — see included license']) {
+      writeNotices(entry, newline)
+      await assert.rejects(checkInstallerLicense(root), /signer license declaration/)
+    }
   }
   // An unlisted signer left in the staged resources still ships through extraResources.
   fs.writeFileSync(manifest, JSON.stringify({ files: [] }))

@@ -27,12 +27,14 @@ async function checkSigner(helperDirectory, manifest, blockers) {
   }
   // build-ios-provisioning writes one Cargo metadata header per crate here.
   const rust = notices?.replaceAll('\r\n', '\n').split('\nRust signing component dependencies\n')[1]?.split('\nWDA\n')[0]
-  const entries = [...(rust || '').matchAll(/^scrcpy-plus-ios-sign ([\w.+-]+) — ([^\n]+)$/gm)]
-  if (entries.length !== 1) {
+  const entries = [...(rust || '').matchAll(/^scrcpy-plus-ios-sign ([\w.+-]+) — ([^\n]*)$/gm)]
+  let license = entries[0]?.[2].trim()
+  while (license?.startsWith('(') && license.endsWith(')')) license = license.slice(1, -1).trim()
+  if (entries.length !== 1 || !license || license === 'see included license') {
     blockers.add('iOS signer license declaration missing or ambiguous')
     return
   }
-  const [, version, license] = entries[0]
+  const [, version] = entries[0]
   // This preflight reports the confirmed signer blocker. Review alternate terms
   // and any replacement signer with the release's other provenance evidence.
   if (/^(?:A?GPL)-[123]\.0(?:-only|-or-later|\+)?$/.test(license)) {
