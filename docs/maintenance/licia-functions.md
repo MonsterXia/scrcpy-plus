@@ -66,3 +66,21 @@ Windows x64 / Node 22.21.1：11 项新增行为契约在旧实现和候选上通
 本批 30 个模块的上游定向用例在两种模式各 43/43 通过。最终 Windows `npm test` 应用 1790 通过、6 个平台跳过，Licia 常规和 fallback 各 606 通过、4 个外部夹具待测。main、preload、renderer 三项生产构建与 lint/i18n 通过。独立审查复核了观察顺序、非严格写入、双模式回退及带或不带 `.js` 的类型入口，无阻塞项。
 
 回退本批并重建 vendor 可恢复旧实现；下一批可继续处理已定位的日期格式、设置存储和键盘事件依赖。未做真实设备、Electron 实窗或安装包验收。
+
+## 日期、文本、集合和运行时辅助函数（29 项）
+
+本批基于远端 `master` 的 `8ab7c681`（PR #268 已合入）。只替换下列 29 个旧输入；本批源码为 138 个 TypeScript、318 个旧 JavaScript，公开模块总数仍为 456。保留 MIT 声明、原始来源清单和上游测试。
+
+| 分组 | 模块 | 主要兼容边界 |
+| --- | --- | --- |
+| 日期和文本 | `dateFormat lpad splitCase upperFirst lowerCase camelCase kebabCase` | 日期别名、可替换的区域名表、UTC/GMT、引号字面量、时区和毫秒舍入；大小写、缩写切分和左补齐不改用语义不同的原生方法。 |
+| 集合和回调 | `toArr toBool findLastIdx unique restArgs mergeArr` | 保留反向访问、数组洞和继承索引访问、去重保留最后一项、回调接收者、偏移与参数数组，以及合并的非严格赋值。 |
+| 原型、宿主和序列化 | `getProto create inherits clone invert freeze isNaN isBuffer type isBlob isFile isEl root isMiniProgram uniqId stringify` | 保留原型和冻结 fallback、宿主识别、可观察的类型标签以及只把祖先引用标记为循环的 JSON 输出。 |
+
+Windows x64 / Node 22.21.1：新增 11 项契约在旧实现及本批通过。上游定向 Node 用例 26 个模块，在常规与 fallback 各 39 项通过。两套隔离构建分别与旧版对照 3,945 组输出或异常；每套均保留 917 份生成文件，仅这 29 个模块对应的 58 份有变化。严格 TypeScript 检查了新旧声明的双向可赋值性，以及深路径（含 `.js`）、根、Node 和 browser 入口。Chrome 无头模式用真实 DOM、Blob 和 File 跑过两套浏览器用例；VM 另验证了宿主切换与缺少原生能力时的 fallback。
+
+完整 Windows `npm test`：应用 1,801 项通过、6 项平台跳过；Licia 常规和 fallback 各 606 项通过，4 项既有外部夹具待测。lint/i18n 与 main、preload、renderer 的生产构建通过。未做真机、Electron 实窗及安装包验收。回退本批并重新构建 vendor 可恢复旧实现。 独立审查发现的两处兼容差异已补上基线回归：覆写日期方法时保留各字段的强制转换顺序，对象式数组传入字符串索引时按数值推进去重扫描。
+
+### 全量重写的剩余工作
+
+以远端 `master` 中 `vendor/packages/licia/src/` 的同名 `.js`/`.ts` 输入为准。每批记录实际替换名单、公开类型和环境索引、上游测试与新增的兼容证据，合入后重新计数。产物、扩展名替换、删除公开入口均不能算作重写。下一批优先处理应用仍引用的存储、事件和日志辅助模块：`Store` / `FileStore`、`Class` / `SingleEmitter`、`Logger` / `Enum`；然后处理 URL、键盘、浏览器和二进制等其余应用依赖。继续按依赖清理其他公开模块，包括仅 Node、浏览器、小程序或需外部夹具的模块；后者必须单列验证边界，不以 Node 测试跳过计为通过。

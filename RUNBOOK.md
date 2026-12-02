@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Licia 日期、文本和运行时工具重写（2026-12-02）
+
+基于远端 `master` 的 `8ab7c681` 替换 29 项；本批源码为 138/456 项已替换，仍有 318 项旧输入。常规和 fallback 各与旧版对照 3,945 组输出或异常，保留生成入口和类型。Windows 全量回归、Chrome 浏览器用例、lint/i18n 和三套生产构建通过。见 [Licia 批次记录与待办](docs/maintenance/licia-functions.md#日期文本集合和运行时辅助函数29-项)；下一批从存储、事件和日志依赖继续。
+
 ## Licia 集合、回调、对象赋值和路径重写（2026-12-02）
 
 基于远端 master `236b88be` 完成 30 项迁移，累计 109/456 个 Licia 输入已替换。常规和隔离 fallback 分别与基线对照 10,376 个结果或异常，只有本批 30 项对应的构建文件变化。Windows 应用测试 1790 通过、6 项平台跳过，Licia 常规和 fallback 各 606 通过、4 项外部夹具待测；三个生产构建和 lint/i18n 通过。范围、契约和复验见 [Licia 专项记录](docs/maintenance/licia-functions.md#集合回调对象赋值和路径30-项)。未做真机、Electron 实窗或安装包验收。
