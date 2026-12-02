@@ -96,3 +96,19 @@ Windows x64 / Node 22.21.1：新增 11 项契约在旧实现及本批通过。�
 Windows x64 / Node 22.21.1：旧版通过六项兼容契约，本批生产及隔离 fallback 各通过八项（含禁用动态编译、不支持 Unicode 属性转义的宿主模拟）。上游定向各 16 项通过；全量 `npm test` 应用 1,809 项通过、6 项平台跳过；Licia 两种模式各 606 项通过、4 项既有外部夹具待测。两代公开类型的构造器和实例均可双向赋值，fallback 构建保留 917 份输出，仅上述六个模块对应的 12 份产物变化。Chrome 深路径验证了严格 CSP 下的构造和命名。三个生产构建及 lint/i18n 通过；未做真机或安装包验收。
 
 下一批按应用依赖继续迁移 `Url` / `getUrlParam`、`hotkey` / `keyCode`、`fullscreen` / `ResizeSensor` 等，其余公开深路径继续列为未完成。回退本批后重新构建 vendor 可恢复六个旧输入。
+
+
+## URL、输入、浏览器能力和运行时（18 项）
+
+基线是已合入 PR #270 的远端 `master`（`e6fbabf8`，144 个 TS、312 个旧 JS）。只替换下列 18 项，保留 456 个历史模块、公开声明、环境索引、上游测试和 MIT 来源。
+
+| 分组 | 模块 | 兼容范围 |
+| --- | --- | --- |
+| URL | `Url getUrlParam` | 相对引用、缺省端口、路径关系、重复查询参数、可写字段和序列化。 |
+| 输入与 DOM 事件 | `hotkey keyCode Select delegate` | 键码别名、旧宿主事件绑定路径、监听顺序、作用域以及事件清理。 |
+| 浏览器能力 | `fullscreen ResizeSensor prefix Blob` | 功能识别、供应商前缀、构造形态和监听器回收；强制 fallback 仍走滚动式尺寸探测。 |
+| 运行时与编码 | `uuid randomBytes random getPort types utf8 ucs2 some` | 随机源优先级、端口句柄关闭、无效 Unicode、稀疏输入及类型专用入口。 |
+
+本批共增加 38 项定向用例，在 Windows 上的常规和隔离 fallback 产物均通过；其中键盘和事件行为另在真实无头 Chrome 做了定向验证。URL 组做了 3,234 组行为对照，UTF-8/UCS-2 做了 282,144 组对照。隔离 fallback 的 917 个 JS/声明文件清单不变，差异限于本批模块；独立审查发现 Vite/Rollup 会把原先的裸 `require` 别名改写成会抛错的加载器。定向测试重现后，改用 Node 内建加载器及旧版 CommonJS 模块回退；仅在旧 Node bundle 缺少这些加载路径时保留原有晚绑定查找。Vite CommonJS 产物和禁用动态代码生成的浏览器环境均补齐回归。未做真机、Electron 实窗或安装包验收。
+
+`node script/licia-migration-status.mjs --ref scrcpy-plus/master --json` 从原始来源清单核对每个模块是否恰好有一个实现；省略 `--ref` 时只统计工作树。每个后续批次在合入后以远端计数为准。应用及本地包中直接和递归可解析的字面深路径，下一批优先收尾 `query`、`pluck`、`I18n`、`fuzzySearch`、`levenshtein`；非应用依赖的全部历史公开模块仍在迁移范围内。回退本批并重建 vendor 可恢复旧实现。
