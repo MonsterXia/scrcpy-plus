@@ -14,6 +14,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus Licia-compatible type predicates (isArgs, isArrBuffer, isAsyncFn, isBool, isDate, isErr, isFn, isGeneratorFn, isMap, isNil, isNull, isNum, isObj, isPrimitive, isRegExp, isSet, isStr, isSymbol, isUndef, isWeakMap, isWeakSet)\n' +
     'Scrcpy Plus Licia-compatible data URL and URI codecs (dataUrl, isDataUrl, decodeUriComponent)\n' +
     'Scrcpy Plus Licia-compatible screenshot byte codecs (base64, convertBin)\n' +
+    'Scrcpy Plus Licia-compatible renderer DOM utilities (copy, createUrl, download, h, isHidden, loadImg, pointerEvent, toEl, xpath)\n' +
     'Scrcpy Plus Licia-compatible browser DOM modules ($insert, $offset, $property, $remove, $safeEls, $show)\n' +
     'Scrcpy Plus Licia-compatible timers (debounce, delay, sleep, throttle)\n' +
     'Scrcpy Plus Licia-compatible in-flight promise wrapper (singleton)\n' +
