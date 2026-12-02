@@ -3,11 +3,8 @@
  * env: browser
  */
 import isStr = require('./isStr')
+import toArr = require('./toArr')
 
-// The legacy toArr module accepts array-like Select instances and preserves
-// array identity. Its runtime and generated module live beside this output.
-declare function require(name: './toArr'): (input: unknown) => Element[]
-const toArr = require('./toArr')
 const root = document
 
 namespace $safeEls {
@@ -15,7 +12,8 @@ namespace $safeEls {
 }
 
 function $safeEls(val: $safeEls.El): Element[] {
-  return toArr(val && isStr(val) ? root.querySelectorAll(val) : val)
+  if (val && isStr(val)) return toArr(root.querySelectorAll(val))
+  return toArr(val as ArrayLike<Element>)
 }
 
 export = $safeEls

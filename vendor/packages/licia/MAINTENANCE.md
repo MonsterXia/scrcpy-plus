@@ -4,7 +4,7 @@
 
 ## 修改一个模块
 
-1. 独立实现写在 `src/<名称>.ts`，通过相对导入连接其他已迁移模块，使用 TypeScript 的 `export =` 保持 CommonJS 深路径。生成器检查这些模块的类型并发出 ES5 JS 与声明。迁移同名旧模块时删除旧 JS 输入，同名双份输入会使构建失败。
+1. 独立实现写在 `src/<名称>.ts`，通过相对导入连接其他已迁移模块，使用 TypeScript 的 `export =` 保持 CommonJS 深路径。生成器检查这些模块的类型并发出 ES5 JS 与声明。仍引用旧 JS 深路径时，编译器在内存中解析本次构建提取的同名声明，干净安装与 fallback 使用相同流程。迁移同名旧模块时删除旧 JS 输入，同名双份输入会使构建失败。
 2. 仍在使用的上游模块继续从 `src/<名称>.js` 读取实现、`_('dependencyA dependencyB types')` 元数据和 `/* typescript ... */` 声明。原有 `test/<名称>.js` 对两种源码格式均适用。独立实现以调用方、公开接口与可观察结果为契约。
 3. 在仓库根目录运行 `npm run test:licia -- <名称>`；兼容分支使用 `npm run test:licia -- --fallback <名称>`。提交前运行 `npm test`、lint 和应用构建。
 
