@@ -1,6 +1,6 @@
 # Licia 兼容包维护
 
-本目录保留 Licia 1.49.0 的深路径、Node/browser 入口和类型契约。原始导入文件的哈希在 `vendor/manifest.json`。独立替换进度、调用清单和验证见[组件记录](../../../docs/maintenance/licia-platform-migration.md)。上游 MIT 原文和作者保留在本目录 LICENSE。
+本目录保留 Licia 1.49.0 的深路径、Node/browser 入口和类型契约。原始导入文件的哈希在 `vendor/manifest.json`。独立替换进度、调用清单和验证见[平台与通用工具记录](../../../docs/maintenance/licia-platform-migration.md)和[浏览器 DOM 记录](../../../docs/maintenance/licia-browser-dom.md)。上游 MIT 原文和作者保留在本目录 LICENSE。
 
 ## 修改一个模块
 

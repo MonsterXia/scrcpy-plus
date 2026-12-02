@@ -132,6 +132,20 @@ try {
   const expectedNotices = await vendorNotices(sourceRoot) + '\n' + nativeNotices
   assert.equal(packagedMetadata.notices, createHash('sha256').update(expectedNotices).digest('hex'))
 
+  const noticeDir = isWindows ? installDir : resourcesDir
+  const electronLicense = await readFile(path.join(sourceRoot, 'node_modules/electron/LICENSE'))
+  assert.ok((await readFile(path.join(noticeDir, 'LICENSE.electron.txt'))).equals(electronLicense), 'Electron LICENSE changed')
+  const credits = await readFile(path.join(noticeDir, 'LICENSES.chromium.html'))
+  for (const title of ['ffmpeg', 'SwiftShader', 'DirectX-Shader-Compiler', 'Vulkan Loader Components']) {
+    assert.ok(credits.includes(`<span class="title">${title}</span>`), `Missing Chromium notice: ${title}`)
+  }
+  // Compare the full platform-specific credits for the two release targets.
+  const creditsSha256 = {
+    'win32-x64': '7dac8267ac6da8d959cfe88f5f055b18a397f10230380b5329125e167bf5639b',
+    'darwin-arm64': '214152f78cc0b611f63ff8faefcc6670c4605ffbff05f092bb671e6df80ce741',
+  }[`${process.platform}-${runtime.arch}`]
+  if (creditsSha256) assert.equal(createHash('sha256').update(credits).digest('hex'), creditsSha256)
+
   await verifyRendererArchive(runtime.appPath)
 
   const expectedPage = pathToFileURL(

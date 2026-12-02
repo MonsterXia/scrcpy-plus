@@ -2,6 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const vm = require('node:vm')
+const runtimeNotices = import('../script/lib/electron-runtime-notices.mjs')
 
 for (const [argv, publish] of [[[], 'never'], [['--publish'], 'always'], [['--no-publish'], 'never'], [['--publish', '--no-publish'], 'never']]) {
   test(`pack ${argv.join(' ')} emits the Plus target with publish=${publish}`, async () => {
@@ -9,6 +10,7 @@ for (const [argv, publish] of [[[], 'never'], [['--publish'], 'always'], [['--no
     const source = fs.readFileSync('script/pack.mjs', 'utf8').replace(/^import .*$/gm, '')
     await vm.runInNewContext(`(async () => { ${source} })()`, {
       checkInstallerLicense: async () => assert.fail('legacy packaging invoked the MIT candidate check'),
+      ...(await runtimeNotices),
       macReleaseConfig: (await import('../script/lib/macos-release.mjs')).macReleaseConfig,
       cd: directory => assert.equal(directory, 'dist'),
       fs: { readJson: async () => ({ ...require('../package.json'), license: 'AGPL-3.0' }) },
@@ -16,6 +18,7 @@ for (const [argv, publish] of [[[], 'never'], [['--publish'], 'always'], [['--no
       isMac: true, process: { argv, arch: 'arm64', env: {} },
       builder: { build: async value => { options = value } },
     })
+    assert.equal(options.config.afterExtract, (await runtimeNotices).retainElectronNotices)
     assert.equal(options.config.mac.icon, 'mac-icon/icon.icns')
     assert.equal(options.config.mac.extendInfo.CFBundleIconName, 'Icon')
     assert.equal(options.publish, publish)
@@ -34,6 +37,7 @@ async function releasePack(argv, env = {}, platform = 'darwin', license = 'AGPL-
   const source = fs.readFileSync('script/pack.mjs', 'utf8').replace(/^import .*$/gm, '')
   await vm.runInNewContext(`(async () => { ${source} })()`, {
     checkInstallerLicense: check,
+    ...(await runtimeNotices),
     macReleaseConfig: (await import('../script/lib/macos-release.mjs')).macReleaseConfig,
     cd() {}, fs: { readJson: async () => ({ ...require('../package.json'), license }) },
     path: require('node:path'), isMac: platform === 'darwin',

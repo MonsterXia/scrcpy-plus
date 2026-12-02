@@ -147,9 +147,9 @@ try {
       await page.mouse.up()
       assert.equal(await selected.count(), 2)
     }
-    await names.nth(2).click({modifiers:['Control']})
+    await names.nth(2).click({modifiers:['ControlOrMeta']})
     assert.equal(await selected.count(),3)
-    await names.nth(2).click({modifiers:['Control']})
+    await names.nth(2).click({modifiers:['ControlOrMeta']})
     assert.equal(await selected.count(),2)
     await page.waitForTimeout(240)
     await names.first().evaluate(label => {
@@ -168,7 +168,7 @@ try {
     await page.mouse.up()
     assert.equal(await page.evaluate(() => hits.length),count)
     assert.equal(await page.locator('.luna-drag-selector-select-area').count(),0)
-    console.log('scroll during drag, multi-selection, Ctrl toggle, destroy during click and active drag')
+    console.log('scroll during drag, multi-selection, platform modifier toggle, destroy during click and active drag')
   }
 } finally {
   await app.close()

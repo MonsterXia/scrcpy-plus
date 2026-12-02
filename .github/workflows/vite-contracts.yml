@@ -1,0 +1,35 @@
+name: Desktop Vite contracts
+
+on:
+  pull_request:
+    paths:
+      - 'vite*.ts'
+      - 'tsconfig.node.json'
+      - 'script/lib/desktop-vite.ts'
+      - 'script/lib/vendor-vite.mjs'
+      - 'test/desktop-vite.test.cjs'
+      - '.github/workflows/vite-contracts.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: 'Scrcpy Plus 构建'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: 'Scrcpy Plus 构建'
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: 'Scrcpy Plus 构建/package-lock.json'
+      - run: npm ci --no-audit --no-fund
+      - run: npx --no-install tsc -b tsconfig.node.json
+      - run: node --test test/desktop-vite.test.cjs
