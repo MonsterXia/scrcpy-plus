@@ -1,3 +1,4 @@
+import { installMacPackageUsb } from './lib/host-libusb.mjs'
 import { harmonyMembers, verifyStagedHarmonyResources } from './lib/harmony-host-resources.mjs'
 import { checkInstallerLicense } from './lib/installer-license.mjs'
 import builder from 'electron-builder'
@@ -34,6 +35,10 @@ const config = {
   ...releaseConfig,
   appId: pkg.appId,
   afterExtract: retainElectronNotices,
+  // The vendor-signed development helper requires the vendor library. In signed
+  // packages electron-builder signs both the helper and its replacement together.
+  ...(isMac && (process.argv.includes('--release') || process.argv.includes('--adhoc-sign'))
+    ? { afterPack: installMacPackageUsb } : {}),
   directories: {
     output: outputOverride || `../release/${pkg.version}`,
   },
