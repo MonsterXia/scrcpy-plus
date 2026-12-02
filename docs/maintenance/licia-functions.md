@@ -112,3 +112,14 @@ Windows x64 / Node 22.21.1：旧版通过六项兼容契约，本批生产及隔
 本批共增加 38 项定向用例，在 Windows 上的常规和隔离 fallback 产物均通过；其中键盘和事件行为另在真实无头 Chrome 做了定向验证。URL 组做了 3,234 组行为对照，UTF-8/UCS-2 做了 282,144 组对照。隔离 fallback 的 917 个 JS/声明文件清单不变，差异限于本批模块；独立审查发现 Vite/Rollup 会把原先的裸 `require` 别名改写成会抛错的加载器。定向测试重现后，改用 Node 内建加载器及旧版 CommonJS 模块回退；仅在旧 Node bundle 缺少这些加载路径时保留原有晚绑定查找。Vite CommonJS 产物和禁用动态代码生成的浏览器环境均补齐回归。未做真机、Electron 实窗或安装包验收。
 
 `node script/licia-migration-status.mjs --ref scrcpy-plus/master --json` 从原始来源清单核对每个模块是否恰好有一个实现；省略 `--ref` 时只统计工作树。每个后续批次在合入后以远端计数为准。应用及本地包中直接和递归可解析的字面深路径，下一批优先收尾 `query`、`pluck`、`I18n`、`fuzzySearch`、`levenshtein`；非应用依赖的全部历史公开模块仍在迁移范围内。回退本批并重建 vendor 可恢复旧实现。
+
+
+## 查询、集合、翻译与搜索（24 项）
+
+| 分组 | 替换的输入 | 保留的行为 |
+| --- | --- | --- |
+| 查询与链接 | `query isAbsoluteUrl isUrl sameOrigin fileUrl extractUrls linkify isEmail` | 不把 `+` 当空格；保留重复键、裸键、端口和 URL 提取顺序；`isEmail` 仍是非锚定启发式匹配。 |
+| 集合 | `compact concat difference intersect union flatten every reject reduce reduceRight mapObj pluck size` | 保留稀疏槽、继承索引、键快照、严格成员比较及首末项顺序；`flatten` 仍递归展开，`pluck` 区分路径与字面键。 |
+| 翻译与搜索 | `I18n fuzzySearch levenshtein` | 缺失翻译返回空串，不自动跨语言回退；保留同分搜索顺序和原始记录引用，距离按 UTF-16 码元计算。 |
+
+独立审查发现旧宿主缺少 `Object.create` 时链接提取与替换会失败；改用保留末次匹配的去重算法，并加入关闭该宿主能力的专项回归。24 项合并候选的 35 个定向测试和 28 个上游 Node 用例在常规及隔离 fallback 各自通过。两套构建各有 917 个同名 JS/声明，变化仅限于本批的 48 个文件。`src`、`script` 和本地 vendor 包的 56 个字面深路径、递归解析得到的 140 个模块均使用 TypeScript 输入；动态路径不在该扫描范围，全部 456 个公开模块的迁移仍未完成。未做真机、安装包和 Electron 实窗验收。回退本批并重建 vendor 可恢复 24 个旧输入。

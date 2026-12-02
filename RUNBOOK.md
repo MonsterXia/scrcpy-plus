@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Licia 查询、集合、翻译与搜索重写
+
+候选再替换 24 项，累计 186/456 个 TypeScript 输入；这 24 项在合入前不计入远端进度。验证见 [Licia 专项记录](docs/maintenance/licia-functions.md#查询集合翻译与搜索24-项)。后续继续数字、文本、排序及浏览器工具，并逐批审查和合入。
+
 ## Licia URL、输入、浏览器能力与运行时重写
 
 以已合入 PR #270 的远端 `master`（`e6fbabf8`）为基线，分批替换 18 个旧输入；本批源码为 162/456 个 TypeScript 输入，294 个旧输入。合入前不计入远端进度。公开类型、CommonJS 深路径和环境索引保持兼容。新增计数命令 `node script/licia-migration-status.mjs --ref scrcpy-plus/master`。验证范围和后续批次见 [Licia 专项记录](docs/maintenance/licia-functions.md#url输入浏览器能力和运行时18-项)。
