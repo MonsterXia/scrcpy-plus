@@ -96,7 +96,7 @@ for name in ("pymobiledevice3", "developer_disk_image", "pmd_net_addr", "pmd_pyt
 | 当前源码的已配对查询 | 按 USB 枚举选择唯一序列号，在同一设备上新建两次配对会话，限时 5 秒的 `has_mounted_personalized_image` 均返回 `False`。iOS 27 在读取 `ProductVersion` 后即返回。另行只读发送 `LookupImage(ImageType=Personalized)` 得到 `Status=Complete` 和空的 `ImageSignature` 列表。按同一序列号匹配的 `devicectl list devices` 报告 `ddiServicesAvailable=true`。 |
 | 已安装的 macOS 助手 | `/Applications/Scrcpy Plus.app` 中设备助手的可执行文件 SHA-256 为 `c51dcc5145c2acd9617e6fafb74e1f5f7cd71914eb0772cdc9f0f966e02b3d01`。其入口和 PYZ 中的 `usb_services` 都缺少新查询符号。`inspect` 可读取该机绑定的 Runner。 |
 | 当前源码的 macOS 冻结助手 | 用现有 CPython 3.13.9、PyInstaller 6.22.3 和生产 macOS 收集参数在专用工作树生成 onedir。可执行文件 SHA-256 为 `1fcce5ffc653b3ee82a1c8591fdb069eeb68e2fd1d401a0f74fa0608ac62b792`，运行时使用同目录的 `_internal`。从入口和 PYZ 提取的 `device`、`usb_services` 代码对象经递归统一文件名后与基线源码编译结果相等。源码助手套件 65/65 通过，其中含模拟已挂载命中并跳过旧后端的回归。 |
-| 真机 Runner、首帧和重连 | 以桌面保存的该机 bundle 运行源码与两个冻结助手的 `inspect`，均读到已安装、描述文件尚未过期、开发者模式开启。首次检查的 8100 状态为 `ready=false, availability=unknown, unresponsive=true`。已安装桌面的 CLI 会话进入 `starting`，首次等待 20 秒超时，已释放租约。复跑下方探针时，新冻结助手读到与绑定匹配的 Runner 已就绪（`ready=true, availability=available`）。随后桌面会话到达 `running` 并导出 1170 × 2532 PNG。释放至 `stopped` 后重新申请会话，再次到达 `running` 并导出同尺寸 PNG。两次释放后本批 client 各剩 0 个租约。实物 USB 拔插后恢复首帧仍待验。 |
+| 真机 Runner、首帧和重连 | 以桌面保存的该机 bundle 运行源码与两个冻结助手的 `inspect`，均读到已安装、描述文件尚未过期、开发者模式开启。首次检查的 8100 状态为 `ready=false, availability=unknown, unresponsive=true`。已安装桌面的 CLI 会话进入 `starting`，首次等待 20 秒超时，已释放租约。复跑下方探针时，新冻结助手读到与绑定匹配的 Runner 已就绪（`ready=true, availability=available`）。随后桌面会话到达 `running` 并导出 1170 × 2532 PNG。释放至 `stopped` 后重新申请会话，再次到达 `running` 并导出同尺寸 PNG。两次释放后本批 client 各剩 0 个租约。 |
 
 本地首帧证据位于专用工作树的 `build/ios-provisioning/ddi-macos/`。`first.png` 的 SHA-256 为 `8e9bc691f6bed6c0b8ba9a202ff82813a95e25b78ebb1fc9e30e34538f7ca73b`，重建会话后的 `reacquired.png` 为 `47f999362a5e22735bdcb3e5306c3cc205ca750af966dfa4cb911b8c396775ca`。两帧均由已安装的桌面采集。
 
@@ -153,6 +153,19 @@ PYTHON
 ```
 
 桌面首帧复验用同一 profile 和专用 client 执行 `sessions start --device "$key"`、`sessions wait --session "$sid" --state running --timeout-ms 20000`。进入 running 后用 `screen capture` 留存首帧；用 `sessions release --lease "$lease"` 释放本次租约，再以 `sessions leases` 核对。实物重连需先观察所选设备从 USB 枚举消失、再以同一序列号重新出现，随后复读 DDI、Runner 状态和首帧。
+
+### 实物 USB 拔插后原会话恢复（iOS 27.2.1）
+
+保持原投屏租约，先从 running 会话导出 PNG，再每 250 毫秒通过 usbmux 的 `ListDevices` 检查所选 USB 序列号。拔线后于 15:49:42.996 观察到目标消失，插回后于 15:49:51.051 观察到同一目标重新枚举，两次观测相隔 8.055 秒（北京时间）。
+
+重连后主干 DDI 查询返回 `False`，符合 iOS 27 的版本分流。新冻结助手的 `inspect` 退出码为 0，确认开发者模式开启、绑定的 Runner 已安装、可达且就绪。使用拔线前的 sessionId 执行 `sessions wait` 得到 `running`，随后在 15:49:55.184 成功执行 `screen capture`。从重新枚举到这次导出约 4.13 秒，包含主动等待和助手检查。随后释放原租约，会话进入 `stopped`，该 client 剩余 0 个租约。
+
+两帧均为 1170 × 2532 PNG。本地证据和脱敏的 `events.log` 位于专用工作树的 `build/ios-provisioning/ddi-macos/physical-p4wy4jgh/`。
+
+| 采集点 | 文件 | SHA-256 |
+| --- | --- | --- |
+| 拔线前 | `before.png` | `123f6458061a7dedfa3dac4bc13c6407cbcc7a13335acfd285ce31eac26894de` |
+| 插回后原会话首次导出 | `after.png` | `ca59aa7edb02cda96a92dc4e451596b4bf1b27b47a69f5c88b6747a933272062` |
 
 ## 待验条件与交接
 
