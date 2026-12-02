@@ -49,6 +49,14 @@ unzip -p nsis-3.04-strlen_8192.zip Stubs/zlib-x86-unicode | shasum -a 256
 
 **StdUtils 的 CRT 待核项。** 固定源包中的 msvcrt_vc6.lib 同时含导入记录和有机器码的 COFF 对象。chkstk、ulldiv、lldiv、ullshr、llshr、llshl 的 .text 原始字节均在原版 Unicode DLL 内连续匹配，分别为 47、104、104、31、31、31 字节。相同代码可能跨工具链版本，尚缺实际链接图及涵盖所用对象的再分发授权。源码 ZIP 排除了整份开发库；有相应工具链使用权的构建者可按[随包说明](../../vendor/nsis/README.md)在本机恢复。目标发行需核实历史运行库条款，或用许可明确的工具链重建、复验替换 DLL。
 
-nsis7z 按作者 19.00 说明合并插件与 SDK 的 C、CPP，保留两个上游目录的原始文件内容。对已缓存归档运行 `python3 script/prepare-nsis-sources.py "$AUDIT" "$AUDIT/rebuilt"` 可重建两份 ZIP，解开后可逐成员比对。现有 Windows 封装 CI 在临时目录运行本次构建的安装器，核对两层 DLL、PE 代码段、实际安装的卸载器和声明，再运行静默卸载并检查文件清除。具体运行与验收提交见组件 PR。历史制品和普通 CI 的签名状态分别按对应制品记录；本项无需设备，正式签名仍由发行流程验收。
+nsis7z 按作者 19.00 说明合并插件与 SDK 的 C、CPP，保留两个上游目录的原始文件内容。对已缓存归档运行 `python3 script/prepare-nsis-sources.py "$AUDIT" "$AUDIT/rebuilt"` 可重建两份 ZIP，解开后可逐成员比对。
+
+## 目标制品实测
+
+[PR #210](https://github.com/MonsterXia/scrcpy-plus/pull/210) 经非实现者独立复核后合入 `5f8ad50e`。2026-12-02，[Windows x64 验收](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46845629399/job/143341364559) 从提交 `c51fa423` 构建安装器，在临时安装目录从 dev.5 升级并启动应用。安装器 SHA-256 为 `e44c1942956b58cf294330db50748854d8a5fa72a17704e4562432a18b7bd993`，其内嵌卸载器为 `e261f2c02b1cc0cfddeb1c8e95bb15a1685845ffd6630691ad2dda68addf40b2`。
+
+两层 PE 代码段与 zlib stub 匹配，安装器 7 个、卸载器 6 个 DLL 的哈希均通过。安装后的卸载器与内嵌副本一致，`licenses/nsis` 的 16 个文件（含两份离线源码 ZIP）与仓库逐字节一致。当前用户静默卸载后，应用程序、卸载器及该目录均已清除。[同一提交的单测、lint、WDA 和两平台封装](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46845629399)均通过。
+
+后续目标发行仍需 WinShell 对应源码与明确再分发条款，并确认 StdUtils 所含 CRT 对象的授权，或单独替换并验证。此组件验收无需物理设备；正式签名由发行流程另验。
 
 回退本组件可撤销 Windows extraFiles 条目、组件材料、对应验收脚本与文档。
