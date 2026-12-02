@@ -5,6 +5,7 @@ vendor/native-video/** whitespace=cr-at-eol
 
 # Unified patch context lines intentionally contain a single space.
 vendor/ios-wda/*.patch whitespace=-blank-at-eol
+vendor/electron-runtime/*.patch whitespace=-blank-at-eol
 
 # These generated text inputs are byte-checked against the native icon manifest.
 build/ScrcpyPlus.icon/icon.json text eol=lf

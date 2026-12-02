@@ -22,3 +22,16 @@ unzip -p "$ELECTRON_ZIP" LICENSES.chromium.html | cmp - "$NOTICE_DIR/LICENSES.ch
 ```
 
 回退本项会恢复原 macOS 打包行为，并需同步撤销新增的安装包声明断言。锁定源码、共享库替换和最终签名包的验收仍按组件记录跟进。[dev.5 逐文件清单](dev5-native.tsv)
+
+## 从锁定源码复验共享库
+
+声明保留已由 [PR #203](https://github.com/MonsterXia/scrcpy-plus/pull/203) 合入 `09bc5924`。候选 `71eefc4e` 的 Windows x64 NSIS 和 macOS arm64 ad-hoc DMG 均完成从 dev.5 升级后的安装实测，lint、全量应用测试及 WDA 构建通过。[CI 46844638749](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46844638749)
+
+本项从 `09bc5924` 核对运行库。两个发行包在应用资源的 electron-runtime 目录中附[来源与重建方法](../../vendor/electron-runtime/SOURCES.md)、LGPL 2.1 原文、Electron 的完整 FFmpeg 补丁及小范围重建脚本。Windows 安装包资源位于 resources，macOS 位于 Contents/Resources。安装 smoke 对各文件与仓库原文逐字节比较。更新 Electron 须同步核验来源和目标配置。
+
+- 用 Gitiles 归档恢复 FFmpeg 源码得到 Git tree `92494155280ad804b8f3da29425fb0b32b6c27e4`。另用 Git 按修订浅取，Electron 补丁可直接应用，补丁 SHA-256 为 `e2f63a2036ffa803db9a50dfec74c4f5628abc476cb44a5ede9d7e775bc7b238`。两平台 Chrome 配置的 ffversion.h 都标为 `git-2026-08-25-e5441fe421`。官方 macOS 库的 av_version_info 返回此串，avcodec/avformat/avutil 的版本分别为 63.8.101、63.6.100、61.6.100。avcodec_license 返回 LGPL version 2.1 or later，avcodec_configuration 返回 NULL，与 GN 定义一致。
+- 对官方 Windows 和 macOS ZIP 的 HTML 分别定位 ffmpeg、DirectX-Shader-Compiler、SwiftShader、Vulkan Loader Components。解码对应 pre 元素的 HTML 实体，统一 CRLF/LF 并去首尾空白后，8 个正文逐字对应锁定版本的 CREDITS.chromium、LICENSE.TXT、LICENSE.txt、LICENSE.txt。Windows DLL 与历史成品的 SHA-256 见[逐文件清单](dev5-native.tsv)。
+- 只读挂载 SHA-256 为 `4af31579a0f94495e4522665b955ea058707407420b258831b6a1441cf786e14` 的 dev.5 DMG。在临时副本上移除签名后，FFmpeg 与 ZIP 副本仅第 1242 字节不同，SwiftShader 仅第 1962 字节不同，均在 __LINKEDIT 的 vmsize。两组 LC_UUID 各自一致，SwiftShader 的 ICD JSON 两份 SHA-256 同为 `d717d915e31e7c27948b80b36ab34e2d897888114c5c7d0af835f93eb53e58f5`。Windows ICD 同名文件在 ZIP 的 SHA-256 为 `32d83ff113fef532a9f97e0d2831f8656628ab1c99e9060f0332b1532839afd9`。
+- 在 macOS arm64 上从同一 FFmpeg 修订重建精简 dylib。Electron 45 官方库解码 WAV、FLAC 均得到 8192 帧单声道，首样本约 0.0625。只更换共享库后 WAV 输出一致，FLAC 按构建配置返回 EncodingError。复验命令为 `python3 script/check-electron-replacement.py "$ELECTRON_ZIP" "$REBUILT_LIBRARY"`，Python 3.11+。脚本先校验整 ZIP，仅在私有临时目录替换，再次启动真实 Electron 渲染进程。CI 的 verify_electron_runtime 输入在两套原生系统上从源码重做该试验。
+
+官方产物的 GN 目标及实际版本可以追溯。精简库用各宿主的编译器和不同的配置构建，验证了同源替换的行为。供应商完整编译命令、PGO 输入和逐字节重建，DXC、SwiftShader、Vulkan 的本地编译产物比对，以及修改后正式签名产品的验收须分项记录。Windows SDK 的版本适用条款单列。本项回退会移除随包重建材料和对应断言，保留 #203 的两份上游声明。
