@@ -4,12 +4,12 @@
 
 ## 当前进度
 
-2026-12-02 核对到 `master` 的 `831f981e`。桌面和独立 CLI/MCP 继续沿用各自的 AGPL 声明。最终许可切换仍需在同一源码提交上核验两平台安装包和 CLI tgz。
+2026-12-02 核对到 `master` 的 `0a0c8667`。桌面和独立 CLI/MCP 继续沿用各自的 AGPL 声明。最终许可切换仍需在同一源码提交上核验两平台安装包和 CLI tgz。
 
 | 组件 | 已合入与已验证 | 下一步 |
 | --- | --- | --- |
 | Echo 与共享窗口 | 鸿蒙 HiLog 主进程会话 [#159](https://github.com/MonsterXia/scrcpy-plus/pull/159)、桌面原生右键菜单 IPC [#162](https://github.com/MonsterXia/scrcpy-plus/pull/162) 及 renderer 菜单桥 [#169](https://github.com/MonsterXia/scrcpy-plus/pull/169) 已合入。[109 项 Echo 来源](echo-migration.md)和[桌面构建输入](desktop-context-menu-migration.md)记录了已替换与仍随包的路径。 | 在 macOS 实窗复验原生菜单和物理点选。用两台授权设备复验 HiLog 断连、关闭与重开。 |
-| hdckit | 设备发现 [#153](https://github.com/MonsterXia/scrcpy-plus/pull/153)、主机握手与连接 [#172](https://github.com/MonsterXia/scrcpy-plus/pull/172)、客户端与服务退出 [#177](https://github.com/MonsterXia/scrcpy-plus/pull/177)、目标就绪与 shell [#179](https://github.com/MonsterXia/scrcpy-plus/pull/179)、端口映射 [#182](https://github.com/MonsterXia/scrcpy-plus/pull/182)、文件收发与应用安装 [#183](https://github.com/MonsterXia/scrcpy-plus/pull/183)、流式 HiLog [#184](https://github.com/MonsterXia/scrcpy-plus/pull/184) 已合入。各批契约与 Windows 定向验证见[客户端记录](hdckit-migration.md)。 | 接续 UITest 主机控制，并用真实 HDC 端点、物理拔插和安装版复验。 |
+| hdckit | 设备发现 [#153](https://github.com/MonsterXia/scrcpy-plus/pull/153)、主机握手与连接 [#172](https://github.com/MonsterXia/scrcpy-plus/pull/172)、客户端与服务退出 [#177](https://github.com/MonsterXia/scrcpy-plus/pull/177)、目标就绪与 shell [#179](https://github.com/MonsterXia/scrcpy-plus/pull/179)、端口映射 [#182](https://github.com/MonsterXia/scrcpy-plus/pull/182)、文件收发与应用安装 [#183](https://github.com/MonsterXia/scrcpy-plus/pull/183)、流式 HiLog [#184](https://github.com/MonsterXia/scrcpy-plus/pull/184) 和 UITest 主机 RPC [#186](https://github.com/MonsterXia/scrcpy-plus/pull/186) 已合入。macOS USB 真机已验证设备发现、只读 shell、HiLog 关闭重开和并发显示尺寸查询。各批契约和复验命令见[客户端记录](hdckit-migration.md)。 | 接续 UiDriver 控制与设备代理生命周期；复验双设备隔离、物理拔插、真机画面和同源安装版。 |
 | Luna | 16 个包的独立实现通过 10 个代码 PR 合入，首个包含全部实现的提交为 `3caf45c7`。Windows 联合构建核对 196 个生成文件，定向测试 52/52。[逐包 PR 与联合 CI](https://github.com/MonsterXia/scrcpy-plus/pull/181) · [组件验收](luna-migration.md) | 复验 macOS 原生交互、物理输入与真机。对同源干净安装和升级制品核对字体、哈希及 notices。8 个包的公开入口仍用到 Licia。 |
 | Licia | [#164](https://github.com/MonsterXia/scrcpy-plus/pull/164) 已替换 456 个深路径中的 6 个，覆盖平台检测、对象标签、JS 和类型生成。常规及 fallback 验证见[模块清单](licia-platform-migration.md)。 | 其余 450 个模块仍取自导入的 JS。按应用、hdckit、Luna 和打包脚本的实际调用拆批。 |
 
