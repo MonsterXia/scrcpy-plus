@@ -1,8 +1,10 @@
 import path from 'path'
-import { agentFile, inspectAgentCommand, requiresAgentUpdate } from './agentCompatibility'
+import { inspectAgentCommand, requiresAgentUpdate } from './agentCompatibility'
+import { replaceAgentFile } from './agentInstall'
 import Target from './Target'
 import { controlPort } from './controlPort'
 import { readDaemonPids } from './daemonInventory'
+import { prepareDaemon } from './daemonPreparation'
 import { readDeviceCommand } from './deviceCommand'
 import { setTimeout as delay } from 'node:timers/promises'
 import Connection from './UiTestConnection'
@@ -44,22 +46,12 @@ export default class UiDriver extends Emitter {
   }
   async start() {
     const pids = await this.daemonPids()
-    const running = pids.length > 0
-    const shouldUpdateSdk = await this.shouldUpdateSdk(running)
-    if (running && shouldUpdateSdk && !this.allowDaemonRestart) {
-      throw Object.assign(new Error('Background preparation cannot replace an existing UITest daemon'), {
-        code: 'UITEST_SDK_UPDATE_REQUIRED',
-      })
-    }
-    const launched = !running || shouldUpdateSdk
-    if (launched) {
-      await this.shell('param set persist.ace.testmode.enabled 1')
-      if (shouldUpdateSdk) {
-        if (running) await this.shell(`kill -9 ${pids.join(' ')}`)
-        await this.updateSdk()
-      }
-      await this.shell('uitest start-daemon singleness')
-    }
+    const launched = await prepareDaemon(pids, {
+      needsAgentUpdate: running => this.shouldUpdateSdk(running),
+      canRestart: () => this.allowDaemonRestart,
+      run: command => this.shell(command),
+      installAgent: () => this.updateSdk(),
+    })
     this.port = await this.forwardTcp(8012)
     return launched
   }
@@ -189,9 +181,8 @@ export default class UiDriver extends Emitter {
     const inspection = await this.shell(inspectAgentCommand)
     return requiresAgentUpdate(inspection, this.sdkVersion, daemonActive)
   }
-  private async updateSdk() {
-    await this.shell(`rm ${agentFile}`)
-    await this.target.sendFile(this.sdkPath, agentFile)
+  private updateSdk() {
+    return replaceAgentFile(this.target, this.sdkPath, command => this.shell(command))
   }
   private shell(command: string) {
     return readDeviceCommand(this.target, command)

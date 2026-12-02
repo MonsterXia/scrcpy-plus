@@ -54,6 +54,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus hdckit streaming log reader (hdc/Hilog, command/HilogCommand and Target.openHilog)\n' +
     'Scrcpy Plus hdckit UITest command replies and daemon PID inventory (hdc/deviceCommand, hdc/daemonInventory and UiDriver integration)\n' +
     'Scrcpy Plus hdckit UiDriver factory, constructor and control port allocation (Target.createUiDriver, hdc/UiDriver and hdc/controlPort)\n' +
+    'Scrcpy Plus hdckit UITest daemon startup preparation and agent replacement (hdc/daemonPreparation, hdc/agentInstall and UiDriver integration)\n' +
     'Scrcpy Plus hdckit UITest agent compatibility inspection (hdc/agentCompatibility and UiDriver.shouldUpdateSdk)\n' +
     'Scrcpy Plus hdckit UiDriver control connection bootstrap, close and reconnect (hdc/UiDriver)\n' +
     'Scrcpy Plus hdckit UiDriver layout, display, gesture, text and command envelopes (hdc/UiDriver)\n' +
