@@ -125,8 +125,9 @@ export default class UiDriver extends Emitter {
   async #touch(api: 'touchDown' | 'touchMove' | 'touchUp', x: number, y: number) {
     await this.send('Gestures', api, { x, y })
   }
-  async inputText(text: string, x = 0, y = 0) {
-    await this.send('callHypiumApi', 'inputText', [{ x, y }, text])
+  inputText(text: string, x = 0, y = 0): Promise<void> {
+    const parameters: [{ x: number; y: number }, string] = [{ x, y }, text]
+    return this.send('callHypiumApi', 'inputText', parameters).then(() => undefined)
   }
 
   private send = async (
