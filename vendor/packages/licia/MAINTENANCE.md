@@ -14,7 +14,7 @@
 
 ## 本地构建边界
 
-`script/lib/licia-build.mjs` 分派 TS 和遗留 JS，汇总声明和环境索引。TS 交给本地 `script/lib/licia-typescript.mjs` 与锁定的 TypeScript 编译器。遗留 JS 仍使用来自上游规则的 Babel 转换、依赖和类型提取。上游 `build.js`、`util.js`、`source-package.json`、环境索引与测试模板只作历史对照。测试表由本地 `script/lib/licia-test-cases.cjs` 执行。
+`script/lib/licia-build.mjs` 分派 TS 和遗留 JS，汇总声明和环境索引。TS 交给本地 `script/lib/licia-typescript.mjs` 与锁定的 TypeScript 编译器。需要区分强制 fallback 和生产构建时，从 `licia:build-mode` 引入 `BuildMode.Fallback`。编译器为这次构建提供内存声明并内联其值，两个环境索引和运行时包均不增加模块。遗留 JS 仍使用来自上游规则的 Babel 转换、依赖和类型提取。上游 `build.js`、`util.js`、`source-package.json`、环境索引与测试模板只作历史对照。测试表由本地 `script/lib/licia-test-cases.cjs` 执行。
 
 升级上游时同时对照原始模块、生成规则和测试；更新来源与导入哈希，单独记录本地补丁。生成器与上游同步仍是维护责任，不能把一次输出对照当作未来升级自动兼容的保证。
 

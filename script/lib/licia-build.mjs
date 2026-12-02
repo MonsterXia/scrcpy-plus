@@ -82,7 +82,7 @@ export function buildLicia(packageDir, { testMode = false } = {}) {
     })
     outputs.set(name + '.js', result.code + '\n')
   }
-  for (const [name, content] of compileLiciaTypescript(packageDir, tsFiles, outputs)) {
+  for (const [name, content] of compileLiciaTypescript(packageDir, tsFiles, outputs, testMode)) {
     // Keep the containing script's assignment and receiver semantics where requested.
     outputs.set(name, legacyMode.has(name) ? content.replace(/^"use strict";\n/, '') : content)
   }

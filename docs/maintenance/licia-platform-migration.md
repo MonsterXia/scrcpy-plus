@@ -135,3 +135,5 @@ macOS arm64、Node 22.22.3 下从专用工作树复验：
 复核补充了 `reverse` 的类数组长度用例。带 valueOf 的长度在初版发生多次转换，可能少复制元素。修订后只转换一次，并保持从低索引到高索引的读取顺序。独立审查进一步复现了 slice 的边界转换顺序、chunk 的 slice getter 读取时机、零或负 BigInt 长度以及 reverse 对继承只读索引的赋值。修订后六项用例通过。reverse 复用主干的 `callMode: legacy` 元数据保留原 CommonJS 赋值语义，setter 抛出的异常仍向上传递。两份 browser 索引使用相同的打包配置比较。中途一次完整测试在 HDC 模拟握手处超时，单组 34/34 和后续完整复跑通过。
 
 回退本批并重新构建 vendor 可恢复六个旧输入。后续按原生方法的可用性分别处理数组识别及其他集合遍历入口。
+
+数组访问批次由 [#247](https://github.com/MonsterXia/scrcpy-plus/pull/247) 合入 `50c3f8a74fa038b39914dfdae323e187d21474e3`。最终 head `aa324639` 的 [Ubuntu 测试](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46854631988) 通过，普通 PR 的 lint、WDA 和打包按条件跳过，Sourcery 因额度跳过。独立复核确认代码和并行记录完整。本地最终 1,707/1,707 项应用回归在 `--test-concurrency=2` 下通过，两种 Licia 模式各 606 通过、4 pending。下游对象和集合操作见[组件记录](licia-collections.md)。
