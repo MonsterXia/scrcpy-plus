@@ -10,6 +10,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus Licia-compatible platform modules (detectOs, isBrowser, isMac, isNode, isWindows, objToStr)\n' +
     'Scrcpy Plus Licia-compatible string and path modules (endWith, isStrBlank, normalizePath, startWith, trim)\n' +
     'Scrcpy Plus Licia-compatible type predicates (isArgs, isArrBuffer, isAsyncFn, isBool, isDate, isErr, isFn, isGeneratorFn, isMap, isNil, isNull, isNum, isObj, isPrimitive, isRegExp, isSet, isStr, isSymbol, isUndef, isWeakMap, isWeakSet)\n' +
+    'Scrcpy Plus Licia-compatible screenshot byte codecs (base64, convertBin)\n' +
     'Scrcpy Plus Licia-compatible browser DOM modules ($insert, $offset, $property, $remove, $safeEls, $show)\n' +
     'Scrcpy Plus Licia-compatible function wrappers (once, memoize)\n' +
     'Scrcpy Plus shared dialogs (src/share/renderer/dialog/)\n' +
