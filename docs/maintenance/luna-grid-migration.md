@@ -95,3 +95,17 @@ node --test test/data-grid-height.test.cjs test/application-keyboard.test.cjs te
 与主干 `93e0d8f` 同步后的验证提交为 `118010f`。重建 vendor、main、preload、renderer 后，15 个定向测试文件通过 146/146，ESLint、i18n 和五个 Windows Electron 界面的中英文、明暗、交互与生命周期联验通过。相对该主干，锁文件只移除表格的 Licia 依赖，notices 只增加表格重写署名。
 
 这版生产输入图仍为菜单单个 ESM 入口、表格主体和 React ESM 入口、一份表格 CSS。SHA-256 比对显示其他包中仍编入旧版 Component.ts 的是 luna-modal 和 luna-performance-monitor。前者还编入与历史表格 util.ts 相同的文件，后者还编入与历史表格 hooks.ts 相同的文件。新菜单、表格包各自的历史共享源码、Licia、字体输入仍为零；39 个最终 renderer assets 均未匹配原始两份字体的字节或 base64。
+
+### macOS 五处生产表格（2026-12-02）
+
+在主干 `0bd014c2` 重建本地包、main、preload 与 renderer 后，运行 `node script/check-luna-grid.mjs`。macOS 27.2.1 arm64、Electron 45.0.0、Node 22.22.3。每个表格均在原窗口内切换 en-US / zh-CN 和浅色 / 深色，共 20 处组合；表头译文、主题前景色和行元素身份均通过断言。设备侧数据来自合成应答，独立进程窗读取当前 Electron 的进程。
+
+| 生产界面 | 行高 | 实窗操作 |
+| --- | --- | --- |
+| 应用列表 | 32 px | 160 行滚到 2560 px，旧焦点行离开 DOM，焦点转入当前视口，渲染少于 60 行。右键打开原生菜单；程序调用原生 MenuItem 后详情打开，Esc 可关闭。 |
+| 主窗口进程 | 28 px | Enter 选择，点击视口空白后清除选择。 |
+| WebView | 28 px | URL 占表头的 50% 至 56%，Enter 选中页面。 |
+| 端口映射弹窗 | 28 px | 已挂载表头即时翻译，Enter 选择，Esc 关闭弹窗。 |
+| 独立进程窗 | 28 px | 两次 Enter 后 PID 降序，拖动 CPU 列实际变宽超过 10 px，关闭重开后再次读到进程。 |
+
+鼠标与键盘均由 Playwright 驱动。原生菜单的系统辅助功能选中另见[镜像验收](desktop-context-menu-migration.md#macos-合并右侧与拆分2026-12-02)。
