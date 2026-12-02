@@ -34,9 +34,9 @@
 | `.github` | `FUNDING.yml` | 同 | 仓库赞助元数据，保留来源；发行核查可直接与 ASAR 文件清单比对。 |
 | `.` | `.gitignore` | 改 | 重新核对忽略的生成目录与现行构建输入；属于仓库配置。 |
 | `.` | `.gitmodules` | 删 | `3d0720b` 导入源码。两个 gitlink 的输入分别见下表末尾。 |
-| `.` | `.prettierrc.json`、`eslint.config.js`、`tsconfig.json`、`tsconfig.node.json` | 同 | 格式、lint、TS 工具配置各自仍用原 blob。按 `format`、`lint` 和两份 TS 工程的使用方核对后独立整理。 |
+| `.` | `.prettierrc.json`、`eslint.config.js`、`tsconfig.json`、`tsconfig.node.json` | 同 | 历史四项同源。Vite 配置的 Node TS 工程已按生产导入重建并通过[声明构建](echo-vite.md)。应用 TS 工程、lint 与格式配置待按其入口核对。 |
 | `.` | `package.json` | 改 | npm scripts、file 依赖、发布元数据同时参与构建。沿 `build:vendor`、三个 `build:*` 至 `dist/package.json` 复核。 |
-| `.` | `vite.config.ts`、`vite.main.ts`、`vite.preload.ts` | 改 | 三个入口仍有 47、24、24 行命中 Echo 边界；分别对应 renderer、main、preload 输出。待按实际别名、CommonJS 包含规则和导出格式重写。 |
+| `.` | `vite.config.ts`、`vite.main.ts`、`vite.preload.ts` | 改 | 历史边界分别命中 47、24、24 行。三个生产入口已按现行调用方独立实现，各进程依赖、动态页面、Windows 路径验收与回退见 [Vite 构建记录](echo-vite.md)。 |
 | `.` | `index.html` | 改 | renderer 的 HTML 入口加载 `src/renderer/main.tsx`，保留 `app` 和合并窗口标签节点；待单独复核。 |
 | `.github/workflows` | `build.yml` | 改 | 发行编排保留上游行，另见 `update-acceptance.yml` 跨文件记录；待按平台及附件拆分。 |
 | `script` | `build.mjs`、`pack.mjs`、`resources.mjs` | 改 | 基线分别有 21、46、36 行命中 Echo 边界。资源准备已独立实现，见[设备资源准备](#设备资源准备)。暂存和封装配置待分批；`resources.mjs` 的 HDC/Hypium 镜像与 HOScrcpy 库本身另见 [dev.5 原生材料](dev5-native.md)。 |
@@ -76,7 +76,7 @@
 | `src/renderer/main/components/toolbar` | `Settings.tsx`、`SettingsModal.tsx`、`SettingsModal.module.scss` | 删 | `db27331` 设置迁入 `settings/SettingsContent.{tsx,module.scss}`，`f13c952` 删除旧工具栏；查新位置、生成 CSS 及安装包。 |
 | `src/renderer/main/components/toolbar` | `Tabs.tsx`、`Tabs.module.scss`、`Target.tsx`、`Target.module.scss`、`Toolbar.tsx`、`Toolbar.module.scss` | 删 | `eff5807`、`f13c952` 重组设备选择与页面导航至 `workspace/{Workspace,DeviceSwitcher,Panel}`。查新调用、样式和最终包。 |
 | `src/renderer/main/components/webview` | `Webview.tsx`（renderer）、`Webview.module.scss` | 改 | WebView 面板及样式仍待；核对 `hdc/webview*.ts` 与设备切换状态。 |
-| `src/renderer/main/lib` | `util.ts`（renderer） | 改 | 截图转换见[截图面板 PNG 转换](#截图面板-png-转换)。工作区端口规范化、XML 和剪贴板写入仍需分别核对。 |
+| `src/renderer/main/lib` | `util.ts`（renderer） | 改 | 截图转换见[截图面板 PNG 转换](#截图面板-png-转换)。[端口映射输入](#端口映射输入)已独立替换。布局 XML 与剪贴板写入仍需核对。 |
 | `src/renderer/main/store` | `application.ts`（renderer）、`layout.ts`（renderer）、`process.ts`（renderer） | 改 | `10a2fb8` 已独立替换三组面板持久化偏好，并引入 `panelPreferences.ts`。该批验证包含旧布局权重的读取。 |
 | `src/renderer/main/store` | `index.ts`（renderer）、`settings.ts`（renderer） | 改 | 工作区设备、面板及设置状态仍有 Echo 行；`#118`、`#133` 只覆盖各自的共享偏好和三组面板接口。 |
 | `src/renderer/screencast` | `App.tsx`（renderer）、`store.ts`（renderer） | 改 | 投屏渲染窗口装配和会话状态待核。保留本仓设备切换与恢复逻辑。 |
@@ -176,4 +176,18 @@ macOS arm64、Node 22.22.3 验证结果：
 
 独立审查在首版逐文件安装中复现了第二次替换失败后 HDC 与 libusb 架构不匹配。修订后在锁内替换整组目录，切换失败时恢复原目录；下次运行会先恢复中断时留下的整组文件，再联系镜像。再审发现大小写不敏感的卷上旧文件名可能覆盖已验证成员。现用暂存目录实际查找路径别名，未命中的附加文件才会复制。大小写别名、注入 EPERM 和非直连代理的回环夹具均已通过。
 
-单独回退本 PR 并重新运行 `npm run init` 即恢复旧准备流程。Windows 主机运行、同源安装版及设备连接验收待做。HDC、libusb、Hypium 与 HOScrcpy 的实际二进制继续进入桌面包，对应源码与再分发材料见[原生清单](dev5-native.md)。
+[#207](https://github.com/MonsterXia/scrcpy-plus/pull/207) 已合入 `6775a30d`，最终 head 为 `187c55cc`。普通 PR 的 changes 和 test 通过；Sourcery 因额度跳过。两路并发执行全量应用测试 1,631/1,631 通过，Licia 两种模式各 606 通过、4 pending。单独回退该 PR 并重新运行 `npm run init` 即恢复旧准备流程。Windows 主机运行、同源安装版及设备连接验收待做。HDC、libusb、Hypium 与 HOScrcpy 的实际二进制继续进入桌面包，对应源码与再分发材料见[原生清单](dev5-native.md)。
+
+## 端口映射输入
+
+基线 `6775a30d`。设备概览的端口映射弹窗在新增正向、反向规则时，分别格式化本地和设备端输入。按调用者和基线观察到的字符串契约独立实现 [portEndpoint.ts](../../src/renderer/main/lib/portEndpoint.ts)，许可为[组件 MIT](../../LICENSES/MIT.txt)。原 `src/renderer/main/lib/util.ts` 导出保留。删除操作继续使用选中行的端点。自动化入口沿用独立的参数校验。
+
+首尾空白会被去掉。可解析为有限数值的简写会补上 `tcp:`，保留用户键入的前导零、逗号、进制或指数拼写；空白和逗号组成的串按字面值返回。显式 `tcp:`、命名套接字等端点保留拼写。用包含 Unicode 空白、逗号、进制、指数溢出、已有前缀和非数字的 1,737 个不同字符串逐项对照，两版返回值全部相同。
+
+macOS arm64、Electron 45.0.0 验证：
+
+- 在基线加入兼容样例，端口面板 25/25 通过。候选连同 HDC IPC、正反向自动化和构建暂存回归 51/51。ESLint、i18n 通过，生成的桌面 notices 可读回组件路径与 Echo 署名。
+- `npm run build:renderer -- --sourcemap` 的基线工作区块包含旧格式化函数及 `licia/isNumeric.js`。候选 `App-DqWjsg--.js`（SHA-256 `cac598c4b6cdee32b2f48e8d1d86fedc83d95b6aba6f2a1ef0bb934813dabbf9`）的映射收录新模块，内容与工作树逐字一致。遍历候选 renderer 的全部 JS 映射，已无 `licia/isNumeric.js`。Licia 其他模块继续按实际输入跟踪。两个 CLI 构建图都没有 `portEndpoint.ts`。
+- 两版各在独立配置、隐藏的生产 renderer 窗口打开端口映射。英文浅色和中文深色下，在表单输入 ` 0x1F90 `、` localabstract:socket `，点「新增」后分别收到 `tcp:0x1F90`、`localabstract:socket`。切换反向后收到相反参数顺序。设备调用由 `script/ui-preview` 夹具接收。
+
+单独回退本批提交并重建 renderer 可恢复原格式化。实机建立映射、Windows 安装版与弹窗其余历史实现继续分别跟踪。
