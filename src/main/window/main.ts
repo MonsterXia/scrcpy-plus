@@ -1,100 +1,92 @@
-import { app, BrowserWindow, session, screen } from 'electron'
-import { getMainStore, getSettingsStore } from '../lib/store'
-import { handleEvent } from 'share/main/lib/util'
-import * as window from 'share/main/lib/window'
-import * as screencast from './screencast'
-import { startSelected, mirrorSessions } from '../lib/devices'
+// SPDX-License-Identifier: MIT
+import { app, screen, session, type BrowserWindow } from 'electron'
+import type { MirrorLayoutRequest } from 'common/types'
 import log from 'share/common/log'
-import once from 'licia/once'
+import { handleEvent } from 'share/main/lib/util'
+import { create, loadPage, sendAll } from 'share/main/lib/window'
+import { mirrorSessions, startSelected } from '../lib/devices'
+import { getMainStore, getSettingsStore } from '../lib/store'
 import { arrangeMirrors } from './arrangeMirrors'
 import { showMergedMirrors } from './mergedMirrors'
-import { applyMirrorLayout, getMirrorLayout, focusMirror } from './mirrorLayout'
-import type { MirrorLayoutRequest } from 'common/types'
+import { applyMirrorLayout, focusMirror, getMirrorLayout } from './mirrorLayout'
+import * as screencast from './screencast'
 
 const logger = log('mainWin')
+let mainWindow: BrowserWindow | undefined
+let registered = false
+let exiting = false
 
-const store = getMainStore()
-const settingsStore = getSettingsStore()
+function sources() {
+  return [...screencast.getSources(), ...mirrorSessions.getSources()]
+}
 
-let win: BrowserWindow | null = null
-let quitting = false
+export function currentMirrorLayout() {
+  return getMirrorLayout(sources)
+}
+
+export function focusWorkspaceMirror(key: string) {
+  return focusMirror(key, sources)
+}
+
+function workspaceArea() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    return screen.getDisplayMatching(mainWindow.getBounds()).workArea
+  }
+}
+
+export function setWorkspaceLayout(request: MirrorLayoutRequest) {
+  const area = workspaceArea()
+  if (!area) throw new Error('Main window unavailable')
+  applyMirrorLayout(request, sources, area)
+}
+
+function registerWorkspace() {
+  const main = getMainStore()
+  const settings = getSettingsStore()
+  handleEvent('getMainStore', key => main.get(key))
+  handleEvent('setMainStore', (key, value) => main.set(key, value))
+  handleEvent('getSettingsStore', key => settings.get(key))
+  handleEvent('setSettingsStore', (key, value) => { settings.set(key, value) })
+  main.on('change', (key, value) => sendAll('changeMainStore', key, value))
+  settings.on('change', (key, value) => sendAll('changeSettingsStore', key, value))
+
+  handleEvent('showScreencast', key => startSelected(key || main.get('target')?.key))
+  handleEvent('showMergedMirrors', () => showMergedMirrors(sources))
+  handleEvent('focusMirror', focusWorkspaceMirror)
+  handleEvent('applyMirrorLayout', setWorkspaceLayout)
+  handleEvent('getMirrorLayout', currentMirrorLayout)
+  handleEvent('arrangeMirrors', () => {
+    const area = workspaceArea()
+    if (area) arrangeMirrors([...screencast.getWindows(), ...mirrorSessions.getWindows()], area)
+  })
+
+  const requests = session.defaultSession.webRequest
+  requests.onBeforeSendHeaders({ urls: ['ws://*/*'] }, ({ requestHeaders }, done) => {
+    delete requestHeaders.Origin
+    done({ requestHeaders })
+  })
+  app.on('before-quit', () => { exiting = true })
+  registered = true
+}
 
 export function showWin() {
   logger.info('show')
-
-  if (win) {
-    win.focus()
+  if (mainWindow) {
+    mainWindow.focus()
     return
   }
-
-  init()
-  initIpc()
-
-  win = window.create({
-    name: 'main',
-    minWidth: 960,
-    minHeight: 640,
-    width: 960,
-    height: 640,
-    menu: true,
-  })
-
-  win.on('close', (e) => {
-    if (!quitting && (screencast.hasWindows() || mirrorSessions.list().length)) {
-      e.preventDefault()
-      win?.hide()
-    } else if (!quitting) {
-      app.quit()
+  if (!registered) registerWorkspace()
+  const workspace = create({ name: 'main', menu: true, width: 960, minWidth: 960, height: 640, minHeight: 640 })
+  mainWindow = workspace
+  workspace.on('closed', () => { mainWindow = undefined })
+  workspace.on('close', event => {
+    if (exiting) return
+    if (screencast.hasWindows() || mirrorSessions.list().length > 0) {
+      event.preventDefault()
+      workspace.hide()
+      return
     }
+    app.quit()
   })
-
-  window.loadPage(win)
-}
-
-const init = once(() => {
-  app.on('before-quit', () => { quitting = true })
-  session.defaultSession.webRequest.onBeforeSendHeaders(
-    {
-      urls: ['ws://*/*'],
-    },
-    (details, callback) => {
-      delete details.requestHeaders['Origin']
-      callback({ requestHeaders: details.requestHeaders })
-    }
-  )
-})
-
-const initIpc = once(() => {
-  handleEvent('setMainStore', (name, val) => store.set(name, val))
-  handleEvent('getMainStore', (name) => store.get(name))
-  store.on('change', (name, val) => {
-    window.sendAll('changeMainStore', name, val)
-  })
-  handleEvent('setSettingsStore', (name, val) => {
-    settingsStore.set(name, val)
-  })
-  handleEvent('getSettingsStore', (name) => settingsStore.get(name))
-  settingsStore.on('change', (name, value) => {
-    window.sendAll('changeSettingsStore', name, value)
-  })
-  handleEvent('showScreencast', (key?: string) => startSelected(key || store.get('target')?.key))
-  handleEvent('arrangeMirrors', () => {
-    if (!win || win.isDestroyed()) return
-    arrangeMirrors([...screencast.getWindows(), ...mirrorSessions.getWindows()], screen.getDisplayMatching(win.getBounds()).workArea)
-  })
-  handleEvent('showMergedMirrors', () => showMergedMirrors(() => [
-    ...screencast.getSources(),
-    ...mirrorSessions.getSources(),
-  ]))
-  handleEvent('getMirrorLayout', currentMirrorLayout)
-  handleEvent('focusMirror', focusWorkspaceMirror)
-  handleEvent('applyMirrorLayout', setWorkspaceLayout)
-})
-
-const mirrorSources = () => [...screencast.getSources(), ...mirrorSessions.getSources()]
-export const currentMirrorLayout = () => getMirrorLayout(mirrorSources)
-export const focusWorkspaceMirror = (key: string) => focusMirror(key, mirrorSources)
-export function setWorkspaceLayout(request: MirrorLayoutRequest) {
-  if (!win || win.isDestroyed()) throw new Error('Main window unavailable')
-  applyMirrorLayout(request, mirrorSources, screen.getDisplayMatching(win.getBounds()).workArea)
+  loadPage(workspace)
 }
