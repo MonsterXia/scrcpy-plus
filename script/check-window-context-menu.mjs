@@ -1,7 +1,7 @@
 // Exercise the built desktop, preload, terminal renderer and Electron's native Menu.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -11,13 +11,18 @@ const base = path.resolve('.superpowers/context-menu-check')
 const language = process.argv[2] || 'en-US'
 const labels = { 'en-US': ['Copy', 'Select All', '', 'Clear'], 'zh-CN': ['复制', '全选', '', '清空'] }[language]
 assert.ok(labels, 'Expected en-US or zh-CN')
+const nativeInput = process.argv.includes('--macos-native-input')
+if (nativeInput) assert.equal(process.platform, 'darwin', 'macOS native input requires Darwin')
 await mkdir(base, { recursive: true })
 const run = await mkdtemp(path.join(base, 'run-'))
-const nativeInput = process.argv.includes('--macos-native-input')
 const inputProbe = path.join(run, 'menu-input')
 if (nativeInput) {
-  assert.equal(process.platform, 'darwin', 'macOS native input requires Darwin')
-  execFileSync('swiftc', ['script/check-macos-menu-input.swift', '-o', inputProbe])
+  try {
+    execFileSync('swiftc', ['script/check-macos-menu-input.swift', '-o', inputProbe])
+  } catch (error) {
+    await rm(run, { recursive: true, force: true })
+    throw error
+  }
 }
 const profile = path.join(run, 'profile')
 await mkdir(path.join(profile, 'data'), { recursive: true })
