@@ -14,10 +14,28 @@ const unresolvedMetadata = new Set([
   'remotezip2-0.0.2.dist-info', 'pytun_pmd3-3.0.3.dist-info',
 ])
 
-async function checkSigner(helperDirectory, manifest, blockers) {
-  const staged = await readdir(helperDirectory)
+function checkPayloadName(name, blockers) {
+  const component = name.toLowerCase()
+  const distribution = component.replace(/-[\d.]+\.dist-info$/, '').replaceAll('-', '_')
+  if (unresolvedMetadata.has(component)) blockers.add(component)
+  if (restrictedPython.has(distribution)) blockers.add(distribution)
+  if (/^libx26[45](?:[-.]|$)/.test(component)) blockers.add(component)
+}
+
+async function checkStagedPayload(directory, entries, blockers) {
+  for (const entry of entries) {
+    checkPayloadName(entry.name, blockers)
+    // extraResources copies links as links, including directory junctions.
+    if (entry.isDirectory()) {
+      const child = path.join(directory, entry.name)
+      await checkStagedPayload(child, await readdir(child, { withFileTypes: true }), blockers)
+    }
+  }
+}
+
+async function checkSigner(helperDirectory, staged, manifest, blockers) {
   const isSigner = name => /^ios-sign(?:\.exe)?$/i.test(name)
-  if (!staged.some(isSigner) && !manifest.files.some(({ file }) => isSigner(file))) return
+  if (!staged.some(entry => isSigner(entry.name)) && !manifest.files.some(({ file }) => isSigner(file))) return
 
   let notices
   try {
@@ -51,14 +69,12 @@ export async function checkInstallerLicense(directory) {
   if (pkg.license !== 'MIT') blockers.add(`desktop (${pkg.license})`)
   const resources = await readdir(path.join(directory, 'resources'))
   if ('airplay' in backends || resources.some(name => name.toLowerCase() === 'airplay')) blockers.add('UxPlay / PlayFair')
-  await checkSigner(path.join(directory, 'resources/ios-provisioning'), usb, blockers)
+  const helper = path.join(directory, 'resources/ios-provisioning')
+  const staged = await readdir(helper, { withFileTypes: true })
+  await checkSigner(helper, staged, usb, blockers)
   for (const { file } of usb.files) {
-    for (const component of file.toLowerCase().split(/[\\/]/)) {
-      const distribution = component.replace(/-[\d.]+\.dist-info$/, '').replaceAll('-', '_')
-      if (unresolvedMetadata.has(component)) blockers.add(component)
-      if (restrictedPython.has(distribution)) blockers.add(distribution)
-      if (/^libx26[45](?:[-.]|$)/.test(component)) blockers.add(component)
-    }
+    for (const component of file.split(/[\\/]/)) checkPayloadName(component, blockers)
   }
+  await checkStagedPayload(helper, staged, blockers)
   if (blockers.size) throw new Error('Installer license migration pending: ' + [...blockers].join(', '))
 }

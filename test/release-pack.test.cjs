@@ -168,3 +168,46 @@ test('MIT candidate preflight reports the packaged signer license independently 
   fs.unlinkSync(notices)
   await assert.rejects(checkInstallerLicense(root), /signer license declaration/)
 })
+
+test('MIT candidate checks unlisted staged helper entries alongside the historical manifest', async t => {
+  const { checkInstallerLicense } = await import('../script/lib/installer-license.mjs')
+  const path = require('node:path')
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'installer-helper-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const helper = path.join(root, 'resources', 'ios-provisioning')
+  const internal = path.join(helper, 'device', '_internal')
+  fs.mkdirSync(internal, { recursive: true })
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ license: 'MIT' }))
+  fs.writeFileSync(path.join(root, 'resources', 'platform-backends.json'), '{}')
+  const manifest = path.join(helper, 'manifest.json')
+  fs.writeFileSync(manifest, '{"files":[]}')
+  fs.mkdirSync(path.join(internal, 'remotezip2-0.0.3.dist-info'))
+  fs.writeFileSync(path.join(internal, 'libx2650.dll'), '')
+
+  // electron-builder copies a link as a link. A directory junction works on
+  // Windows without requiring Developer Mode.
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+  fs.symlinkSync(helper, path.join(internal, 'loop'), linkType)
+  await checkInstallerLicense(root)
+
+  fs.mkdirSync(path.join(internal, 'PMD_Net_Proto-0.0.3.dist-info'))
+  fs.mkdirSync(path.join(internal, 'pymobiledevice3'))
+  fs.mkdirSync(path.join(internal, 'RemoteZip2-0.0.2.dist-info'))
+  fs.symlinkSync(helper, path.join(internal, 'pytun_pmd3-3.0.3.dist-info'), linkType)
+  fs.mkdirSync(path.join(internal, 'av.libs'))
+  fs.writeFileSync(path.join(internal, 'av.libs', 'LIBX264-165.DLL'), '')
+  fs.writeFileSync(path.join(internal, 'av.libs', 'libx265-123.dll'), '')
+  fs.writeFileSync(manifest, JSON.stringify({ files: [
+    { file: 'device\\_internal\\pyiosbackup\\legacy.py' },
+    { file: 'device/_internal/pymobiledevice3/legacy.py' },
+  ] }))
+  await assert.rejects(checkInstallerLicense(root), error => {
+    const prefix = 'Installer license migration pending: '
+    assert.ok(error.message.startsWith(prefix))
+    assert.deepEqual(error.message.slice(prefix.length).split(', ').sort(), [
+      'libx264-165.dll', 'libx265-123.dll', 'pmd_net_proto', 'pyiosbackup',
+      'pymobiledevice3', 'pytun_pmd3-3.0.3.dist-info', 'remotezip2-0.0.2.dist-info',
+    ])
+    return true
+  })
+})

@@ -6,7 +6,7 @@
 
 [固定 ZIP](https://github.com/liriliri/electron-resources/blob/dfb80bfedac4b7cd05fd8fd5eca99a4acf38d0f7/echo/uitestkit_sdk-1.1.0.zip) 的 SHA-256 为 `6788c9859eab844adc70b80368fc45639aa73d3d551728913bf570d16f4b6187`。三个成员为 README.md、minUiTestVersion.txt（4.1.4.0）及 uitest_agent_v1.1.0.so。README 将来源指向[华为下载页](https://developer.huawei.com/consumer/cn/download/deveco-testing-hypium)，原文为“从 https://developer.huawei.com/consumer/cn/download/deveco-testing-hypium 中下载解压得到。”归档未标出原始华为发行包的版本、文件摘要或许可文件。
 
-macOS 实测 ZIP 成员、仓库内 hdckit 默认资源、本机安装包三者逐字节一致。文件长 149,685 字节，SHA-256 为 `ab6ce651dea56af00cff98907856a6a640ab0f63f0c911ed1c67be957fa91c5b`，也与 [dev.5 Windows x64 和 macOS arm64 的记录](dev5-native.tsv)一致。ELF 自报 `UITEST_AGENT_LIBRARY@v1.1.0`，GNU build ID 为 `2220dcc89560f775d7918ff725297a23`。偏移 147720 处的 DER SignedData 含叶证书 `C=CN, O=Huawei, OU=Huawei CBG, CN=DevEcoTesting Release`，签发者 CN 为 `Huawei CBG Software Signing Service CA`。只解析了内嵌证书。叶证书 DER 的 SHA-256 为 `f4e10fb803d703e6a5aec6868406aa5100ced7c37a5717c777563ac870e6195b`。
+macOS 实测 ZIP 成员、仓库内 hdckit 默认资源、本机安装包三者逐字节一致。文件长 149,685 字节，SHA-256 为 `ab6ce651dea56af00cff98907856a6a640ab0f63f0c911ed1c67be957fa91c5b`，也与 [dev.5 Windows x64 和 macOS arm64 的记录](dev5-native.tsv)一致。ELF 自报 `UITEST_AGENT_LIBRARY@v1.1.0`，GNU build ID 为 `2220dcc89560f775d7918ff725297a23`。偏移 147720 处的 DER SignedData 含叶证书 `C=CN, O=Huawei, OU=Huawei CBG, CN=DevEcoTesting Release`，签发者 CN 为 `Huawei CBG Software Signing Service CA`。下文另行复验载荷签名及完整证书链。叶证书 DER 的 SHA-256 为 `f4e10fb803d703e6a5aec6868406aa5100ced7c37a5717c777563ac870e6195b`。
 
 ## 哪份 Apache 文本可追溯
 
@@ -54,4 +54,24 @@ with tarfile.open(s) as src:
         if member.isfile() and ("uitest_agent_" in member.name or member.name.endswith("/LICENSE")):
             print(member.name, sha(src.extractfile(member).read()))
 PY
+```
+
+
+## 1.1.0 与候选 1.1.3 的载荷签名
+
+从 `cbe9615d` 在 macOS 复核已分发 ELF 和上述 xdevice-devicetest 6.0.5.200 中提出的替代候选。两个文件各自的 CMS signerInfos 均指向 DevEcoTesting Release，叶证书的签发者与序列号 `20231225104150696C20E5146B4553C28612` 与实际证书一致。
+
+| 输入 | GNU build ID | DevEco 工具对原件 / 负例的结果 |
+| --- | --- | --- |
+| 已分发的 1.1.0，SHA-256 以 ab6ce651 开头 | 2220dcc89560f775d7918ff725297a23 | 原件返回 0；临时副本偏移 4096 翻转一位后返回 1，Merkle 树校验失败 |
+| 发行包内 ARM64 1.1.3，SHA-256 以 6a76d604 开头 | 90c4e2000188d63fd54920055b0b1363 | 原件与负例分别返回 0 和 1，负例同样报告 Merkle 树校验失败 |
+
+对两个 ELF 分别从偏移 147720 至结尾前 32 字节提取 SignedData，用 OpenSSL 3.6.3、独立下载的[华为根证书](https://pki.consumer.huawei.com/ca/cer/RootCaG2Ecdsa.cer)与两级签名 CRL 验证，均得到 OK。原件的工具日志另提示缺少 profile sign block。该结果确定两个不同载荷由同一叶证书签名。跨版本许可范围、RPC 兼容性及实际设备对候选的接受情况仍待验收。
+
+复验时，将下列文件解到空的临时目录，校验上文列出的两个完整 SHA-256。令 OFFSET=147720，分别以两个文件的绝对路径作为 ELF，执行[签名、负例及证书链命令](hoscrcpy-device-libraries.md#载荷签名与证书链复验)。工具 JAR 的 SHA-256 为 `2b35f5ae7c64ec24ef7a3deb129c22fe7c3acc265a3a9e0003bfecf9429776d7`，历史 CRL 验证时点为 2026-12-02 09:09 UTC；同一[历史 CRL 快照](evidence/huawei-cbg-20261202-crls.txt)及 `-attime 1796202540` 可用于重放。
+
+```sh
+unzip -p "$SDK_ZIP" uitest_agent_v1.1.0.so > current.so
+tar -xzOf "$SDIST" xdevice-devicetest-6.0.5.200/res/prototype/native/uitest_agent_v1.1.3.so > candidate.so
+shasum -a 256 current.so candidate.so
 ```

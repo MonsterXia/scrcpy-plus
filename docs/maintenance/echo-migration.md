@@ -23,6 +23,15 @@
 
 2026-12-01 的目标包括 hdckit、Luna、Licia 三库的独立实现。三库当前的 MIT 声明、固定版本、署名和构建成功仅记录现有输入；三库仍各有尚待交付的重写工作。[历史快照与生成规则](dependency-sources.md)
 
+## 桌面主题生成
+
+2026-12-02 从 `bf584cf4` 对照 Echo / surunzi 的 `2b1439ff`，`src/common/theme.json`、`theme.ts` 和 `src/renderer/theme.scss` 三个原始 blob 均相同。实现提交 `5f37a8f4` 从桌面调用方和基线 Sass 输出取现用参数，重新编写主题清单和 Node 生成器。用于兼容的双主题颜色、尺寸、阴影、字体栈与 13 组日志色阶保留基线值。生成器及新生成模块采用[组件 MIT](../../LICENSES/MIT.txt)。原项目和上游的历史声明见本页开头。
+
+- 浏览器窗口背景、preload 标题栏、布局截图描边、进程曲线及两个终端共使用五个 TS 导出。Sass 还使用布局尺寸、按名称读取的浅深配色，以及日志类别第 6 至 10 阶的 130 个值。生成输入不再携带未消费的通用设计词表。
+- `npm run gen:theme` 从已提交 JSON 同时生成 TS 和 SCSS，常规 build 直接消费两份跟踪文件。`node --test test/generate-theme.test.cjs` 在空目录重建并逐字节比较。macOS arm64、Node 22.22.3，重建 vendor 后运行三套 Vite 生产构建。基线与实现的整个 renderer 目录（HTML 加 39 项资源）和 preload 相同。主进程包含变更后的 npm 脚本元数据，已另行构建。主 CSS 的 SHA-256 为 `cdd797bf8461953818f1360c38da696ac346276ebd3e82706fb0ee3cfb3445d6`。
+- Electron 45 加载两版生产 preload 和 renderer 的 about 窗口，用进程内 IPC 夹具发送语言和主题切换。同一窗口逐一切换 en-US / zh-CN、light / dark，比较标题、正文、字体、背景、50 个颜色自定义属性和每种模式下 65 个日志类的计算色。四组结果一致，背景分别为 `rgb(242, 242, 242)` 和 `rgb(60, 63, 65)`。`npm run lint`（含 i18n）及生成器、偏好、preload、窗口、曲线、终端、截图相关 29 项定向测试通过。
+- 回退 `5f37a8f4` 可同时恢复旧输入、两个生成文件和 npm 命令。用户设置无数据迁移。后续核对 HTML 启动节点和 renderer 路由；最终同源安装包另行验收。
+
 ## 109 项逐路径登记
 
 在 `2b1439f` 和 `87e36e54` 两棵 Git 树中，11 个同名普通文件 blob 相同、81 个同名普通文件已变动、15 个旧文件路径已删除，另有 2 个 gitlink。下表“同 / 改 / 删”只表示 Git 树关系。每个文件名与第一列拼成完整路径；括号内列出本次实际 JS source map 收录该路径的构建。49 个历史路径有同名映射。样式、HTML、资源、编译时类型、构建脚本及源码拆分另按证据列核对。
@@ -34,13 +43,13 @@
 | `.github` | `FUNDING.yml` | 同 | 仓库赞助元数据，保留来源；发行核查可直接与 ASAR 文件清单比对。 |
 | `.` | `.gitignore` | 改 | 重新核对忽略的生成目录与现行构建输入；属于仓库配置。 |
 | `.` | `.gitmodules` | 删 | `3d0720b` 导入源码。两个 gitlink 的输入分别见下表末尾。 |
-| `.` | `.prettierrc.json`、`eslint.config.js`、`tsconfig.json`、`tsconfig.node.json` | 同 | 历史四项同源。Vite 配置的 Node TS 工程已按生产导入重建并通过[声明构建](echo-vite.md)。应用 TS 工程、lint 与格式配置待按其入口核对。 |
+| `.` | `.prettierrc.json`、`eslint.config.js`、`tsconfig.json`、`tsconfig.node.json` | 同 | 历史四项同源。Vite 配置的 Node TS 工程已按生产导入重建并通过[声明构建](echo-vite.md)。[应用 TS 工程、lint 与格式配置](echo-source-tooling.md)已按源码导入与工具入口重建；应用类型检查尚余既有诊断。 |
 | `.` | `package.json` | 改 | npm scripts、file 依赖、发布元数据同时参与构建。沿 `build:vendor`、三个 `build:*` 至 `dist/package.json` 复核。 |
 | `.` | `vite.config.ts`、`vite.main.ts`、`vite.preload.ts` | 改 | 历史边界分别命中 47、24、24 行。三个生产入口已按现行调用方独立实现，各进程依赖、动态页面、Windows 路径验收与回退见 [Vite 构建记录](echo-vite.md)。 |
 | `.` | `index.html` | 改 | renderer 的 HTML 入口加载 `src/renderer/main.tsx`，保留 `app` 和合并窗口标签节点；待单独复核。 |
 | `.github/workflows` | `build.yml` | 改 | 发行编排保留上游行，另见 `update-acceptance.yml` 跨文件记录；待按平台及附件拆分。 |
 | `script` | `build.mjs`、`pack.mjs`、`resources.mjs` | 改 | 基线分别有 21、46、36 行命中 Echo 边界。资源准备已独立实现，见[设备资源准备](#设备资源准备)。暂存和封装配置待分批；`resources.mjs` 的 HDC/Hypium 镜像与 HOScrcpy 库本身另见 [dev.5 原生材料](dev5-native.md)。 |
-| `build` | `icon.ico`、`icon.png` | 改 | `61e43b0` 的自有品牌素材；对照 `build/mac-icon/manifest.json` 与[设计原稿](../design/scrcpy-plus-icon/README.md)验当前文件，最终再核对 EXE/DMG 图标。 |
+| `build` | `icon.ico`、`icon.png` | 改 | `61e43b0` 的自有品牌素材；取代对应的 Echo blob，见[生成输入与双平台安装器图标](app-brand-icon.md#echo-来源与发行包读回)。 |
 | `src/common` | `theme.json`、`theme.ts`（main、preload、renderer） | 同 | 主题输入及生成色表与 Echo 相同。`gen:theme` 同时指向 renderer 的 `theme.scss`，需一起处理。 |
 | `src/common` | `types.ts` | 改 | 桌面 IPC 声明和新增平台类型共存，待按实际调用核对。TS 类型会擦除，发行图中同时检查对应运行时桥接。 |
 | `src/common` | `util.ts`（main、renderer） | 改 | 业务词典注册入口有 MIT 标记；`d4b4be2` 已验证共享翻译契约。词典内容单列。[语言与设置](shared-preferences-migration.md) |
@@ -60,7 +69,7 @@
 | `src/renderer` | `luna.scss`、`theme.scss` | 同 | Luna 样式入口与生成主题仍用 Echo 原 blob。连同 `src/share/renderer/luna.scss`、`src/common/theme.json`、Luna 包的样式输入核查。 |
 | `src/renderer` | `main.scss`、`main.tsx`（renderer） | 改 | 应用全局样式与按窗口选择 renderer 的入口待拆。由桌面窗口对话协调 `src/share/renderer` 页面输入。 |
 | `src/renderer/assets` | `default-icon.png` | 删 | #122 用自绘 `default-icon.svg` 替换。旧资源/内嵌 WOFF/MiSans 在该批 renderer、ASAR/安装验收有记录；见下方本次产物范围。 |
-| `src/renderer/assets` | `icon.png`（renderer） | 改 | `61e43b0` 更换应用品牌图标。与 `build/icon.*` 同属设计和图标清单。 |
+| `src/renderer/assets` | `icon.png`（renderer） | 改 | `61e43b0` 更换应用品牌图标。与 `build/icon.*` 同属设计和图标清单。双平台 ASAR 的实际图像与旧素材排查见[发行包读回](app-brand-icon.md#echo-来源与发行包读回)。 |
 | `src/renderer/lib` | `util.ts`（renderer） | 改 | 安装、拖放及写配置工具仍依赖 Licia/MobX，保留后续 HAP 拖入改动；按调用方拆批。 |
 | `src/renderer/main` | `App.tsx`（renderer） | 改 | 主窗入口改为工作区组合。`eff5807`、`f13c952` 与 `components/workspace/Workspace.tsx` 的转移待随桌面工作区核对。 |
 | `src/renderer/main` | `App.module.scss` | 删 | `f13c952` 移除旧布局；查 `workspace/{Workspace,Panel}.module.scss` 与当前生成 CSS。 |
@@ -190,4 +199,4 @@ macOS arm64、Electron 45.0.0 验证：
 - `npm run build:renderer -- --sourcemap` 的基线工作区块包含旧格式化函数及 `licia/isNumeric.js`。候选 `App-DqWjsg--.js`（SHA-256 `cac598c4b6cdee32b2f48e8d1d86fedc83d95b6aba6f2a1ef0bb934813dabbf9`）的映射收录新模块，内容与工作树逐字一致。遍历候选 renderer 的全部 JS 映射，已无 `licia/isNumeric.js`。Licia 其他模块继续按实际输入跟踪。两个 CLI 构建图都没有 `portEndpoint.ts`。
 - 两版各在独立配置、隐藏的生产 renderer 窗口打开端口映射。英文浅色和中文深色下，在表单输入 ` 0x1F90 `、` localabstract:socket `，点「新增」后分别收到 `tcp:0x1F90`、`localabstract:socket`。切换反向后收到相反参数顺序。设备调用由 `script/ui-preview` 夹具接收。
 
-单独回退本批提交并重建 renderer 可恢复原格式化。实机建立映射、Windows 安装版与弹窗其余历史实现继续分别跟踪。
+[#216](https://github.com/MonsterXia/scrcpy-plus/pull/216) 已合入 `fdfe9284`，最终 head `9ac7d608` 的 changes 和 test 通过，Sourcery 因额度跳过。非实现者独立比对 69,957 组输入，返回值全部相同。单独回退本批提交并重建 renderer 可恢复原格式化。实机建立映射、Windows 安装版与弹窗其余历史实现继续分别跟踪。

@@ -22,11 +22,17 @@ test('built CLI package runs outside repository with no application or native de
     const { version } = JSON.parse(fs.readFileSync(path.join(base, 'package.json'), 'utf8'))
     assert.ok(notices.includes(name + ' ' + version + '\n' + fs.readFileSync(path.join(base, license), 'utf8')))
   }
+  const { base64 } = await import('../src/mcp/base64-format.mjs')
+  const { regexes } = await import('zod/v4/core')
+  const mcp = fs.readFileSync(path.join(directory, 'mcp.cjs'), 'utf8')
+  assert.ok(mcp.includes(base64.toString()))
+  assert.ok(!mcp.includes(regexes.base64.toString()))
+  assert.ok(notices.includes(fs.readFileSync('LICENSES/MIT.txt', 'utf8')))
   const nested = fs.readFileSync('vendor/cli-notices/mcp-server-2.4.0.txt', 'utf8')
   assert.ok(notices.includes(nested))
-  assert.match(notices, /Copyright \(c\) 2010-2018 Diego Perini/)
+  assert.match(nested, /content-type@1\.0\.5[\s\S]+Douglas Christopher Wilson/)
   assert.ok(notices.includes(fs.readFileSync('vendor/cli-notices/zod-4.6.7.txt', 'utf8')))
-  assert.match(nested, /fast-uri@3\.1\.8[\s\S]+Gary Court/)
+  assert.match(nested, /rolldown@1\.0\.0-beta\.57[\s\S]+VoidZero/)
   const pkg = JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'))
   assert.equal(pkg.bin['scrcpy-plus'], 'index.cjs')
   assert.equal(pkg.dependencies, undefined)
@@ -64,4 +70,18 @@ test('release package validation rejects missing tools, duplicate tools and inva
   assert.throws(()=>assertInstalledClient(pkg,pkg.version,[...tools.slice(1),tools[1]],{operations}))
   assert.throws(()=>assertInstalledClient({...pkg,bin:{}},pkg.version,tools,{operations}))
   assert.throws(()=>assertInstalledClient(pkg,'1.0.5-dev.3',tools,{operations}))
+})
+
+test('bundled base64 schema pattern preserves padded RFC 4648 acceptance', async () => {
+  const { base64 } = await import('../src/mcp/base64-format.mjs')
+  const { regexes } = await import('zod/v4/core')
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+  for (const c of alphabet) assert.ok(base64.test(c.repeat(4)))
+  let samples = ['']
+  for (let length = 0; length <= 8; length++) {
+    for (const sample of samples) assert.equal(base64.test(sample), regexes.base64.test(sample), sample)
+    samples = samples.flatMap(prefix => ['A', '=', '-'].map(c => prefix + c))
+  }
+  for (const sample of ['Zg==', 'Zh==', '+/8=', 'A'.repeat(8192)]) assert.ok(base64.test(sample))
+  for (const sample of ['AAAA\n', '\tYWJj', 'AAAA_', '你好==', 'A'.repeat(8193)]) assert.ok(!base64.test(sample))
 })
