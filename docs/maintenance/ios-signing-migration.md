@@ -31,6 +31,14 @@ git diff --exit-code 8c6d9b5 87e36e54 -- native/ios-sign
 - **apple-codesign-quick 0.1.0。** Cargo.lock 中的路径为根包 → isideload → apple-codesign-quick，固定上游的 `sign.rs` 直接调用该库。两端日志均记录编译，两个可执行文件中均能定位该版本的 `src/macho.rs`、`src/signature.rs`，动态导入表均无此库。证据支持其签名代码已编入两个助手。crates.io 原始归档 SHA-256 与锁文件一致，为 `519defc726db80b8a43836bbd6f69eb606a42783db799716a103436042593f0b`，归档记录的源码修订为 `91fad87099663252dec23e4b5332a8ca979986f4`。归档没有独立 LICENSE，两个 notices 的该包段落只列 LGPL-2.1-or-later 和仓库地址。需针对选用的条款备齐许可原文、对应源码、修改和足以重新链接可执行文件的材料，并试做重新链接，或独立替换这条签名路径。[上游签名调用](https://github.com/nab138/isideload/blob/326e56229d0727cb6e7b34c8cf03e37e2cd3e17d/isideload/src/sideload/sign.rs) · [固定 crate](https://static.crates.io/crates/apple-codesign-quick/apple-codesign-quick-0.1.0.crate)
 - **r-efi 5.3.0 / 6.0.0。** 锁文件与两端 notices 都包含这两个版本，两个目标的实际编译日志都没有它们。声明为 `MIT OR Apache-2.0 OR LGPL-2.1-or-later`。最终链接验收按目标、features 和对象映射逐项核对。
 
+## 发行构建的重链接附件
+
+[#199](https://github.com/MonsterXia/scrcpy-plus/pull/199) 合入 `387701b9` 后，两个平台的 Release Build 从锁文件运行 `cargo vendor`，以同一份完整源码、实际 host target 和 Rust 1.95.0 离线构建打包用助手。发行入口在两个平台现有的安装烟测中，从本次安装目录取回 signer 和 notices。Windows 比对 signer 字节；macOS 对重签的 Mach-O 副本移除签名后比对。源码附件内的 `build-info.json` 记录 Git 提交、锁文件、打包前及安装后助手、安装包和 notices 的 SHA-256，并附原始链接映射、rustc 报告的最终链接命令、Cargo feature 树、许可和离线构建入口。
+
+Release Build 分别上传 `ios-sign-relink-x86_64-pc-windows-msvc.tar.gz` 和 `ios-sign-relink-aarch64-apple-darwin.tar.gz`，由发行维护者随同一次构建的安装包交付。CI 从附件重新解包到新目录，用空 Cargo 缓存替换签名库的一条诊断文本，离线编译，核对标记并以未知 op 验证协议退出。接收者可按[附件说明](../../script/ios-sign/README.md)修改库后重建；编译器、平台 SDK 和 C 工具链由接收者提供。
+
+本地验证使用 macOS arm64、Rust/Cargo 1.95.0 和 SDK 27.2，安装目录与安装包用夹具提供。正式 Developer ID 签名包及公开附件的配对待下一次授权发行后读回复验。根助手授权、设备签装和真实七天续签仍开放。
+
 ## 签名库的随包许可原文
 
 资源构建将 LGPL 2.1 全文写入 `THIRD_PARTY_NOTICES.txt` 的 apple-codesign-quick 0.1.0 段，并保留 crate 声明的 `LGPL-2.1-or-later`。原文字节计入资源缓存指纹。复验命令 `node --test test/ios-build-cache.test.cjs` 使用生产构建脚本核对全文及来源变化后的处理。历史 dev.5 制品仍按上表登记；下一次发行须从两个安装包提取新 notices 比对。[GNU 原文](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt) · [随包副本](../../vendor/ios-sign/LGPL-2.1.txt)

@@ -99,9 +99,22 @@ function provisioningBuild(t) {
   write('preload.cjs', `const cp = require('node:child_process');
     cp.spawnSync = (file, args) => { if (file === 'cargo') console.log('cargo invoked'); return {status:0, stdout:require('node:fs').readFileSync('metadata.json','utf8')} };
     require('node:module').syncBuiltinESMExports();`)
-  const build = () => spawnSync(process.execPath, ['--require', './preload.cjs', 'script/build-ios-provisioning.mjs'], { cwd: root, env: { ...process.env, IOS_WDA_IPA: path.join(root, 'input.ipa') }, encoding: 'utf8' })
+  const build = (extraEnv = {}) => spawnSync(process.execPath, ['--require', './preload.cjs', 'script/build-ios-provisioning.mjs'], { cwd: root, env: { ...process.env, IOS_WDA_IPA: path.join(root, 'input.ipa'), ...extraEnv }, encoding: 'utf8' })
   return { root, write, frozen, build, output: path.join(root, 'resources/ios-provisioning') }
 }
+
+test('provisioning associates cached resources with the prepared release signer', t => {
+  const { root, write, build, output } = provisioningBuild(t)
+  const name = process.platform === 'win32' ? 'ios-sign.exe' : 'ios-sign'
+  const env = { IOS_SIGN_RELEASE_DIR: path.join(root, 'prepared') }
+  for (const content of ['first helper', 'replacement helper']) {
+    write('prepared/' + name, content)
+    const result = build(env)
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(fs.readFileSync(path.join(output, name), 'utf8'), content)
+    assert.match(build(env).stdout, /already current/)
+  }
+})
 
 test('provisioning ships the complete pinned isideload workspace notice', t => {
   const { root, write, build, output } = provisioningBuild(t)

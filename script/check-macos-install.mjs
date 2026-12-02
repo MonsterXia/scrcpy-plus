@@ -65,6 +65,10 @@ try {
   await access(executable, constants.X_OK)
   await access(hdc, constants.X_OK)
   run(process.execPath, ['script/check-android-usb-package.mjs', resources, 'darwin-' + process.arch, dmg])
+  if (process.env.IOS_SIGN_RELEASE_DIR) {
+    run(process.env.IOS_PYTHON, ['script/ios-sign/kit.py', 'seal', process.env.IOS_SIGN_RELEASE_DIR,
+      path.join(resources, 'ios-provisioning'), dmg], 180_000)
+  }
   // Verify the copied DMG payload, not just the staging bundle. Ad-hoc is
   // acceptable here; Developer ID/Gatekeeper/notarization are separate checks.
   run('codesign', ['--verify', '--deep', '--strict', '--verbose=2', application])

@@ -39,14 +39,17 @@ if(process.env.IOS_WDA_IPA) {
 const isideloadLicense = 'vendor/ios-sign/isideload-0.5.2-LICENSE'
 const lgplLicense = 'vendor/ios-sign/LGPL-2.1.txt'
 const sources=[lgplLicense,isideloadLicense,'LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-sign/src/main.rs','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch']
-const stamp=hash(Buffer.concat([Buffer.from(process.platform+process.arch),...await Promise.all(sources.map(f=>fs.readFile(f))),await fs.readFile(ipa)]))
+const signerName = 'ios-sign' + (process.platform === 'win32' ? '.exe' : '')
+const releaseDir = process.env.IOS_SIGN_RELEASE_DIR
+const signerPath = releaseDir ? path.join(releaseDir, signerName) : path.join(root, 'native/ios-sign/target/release', 'scrcpy-plus-' + signerName)
+const stamp=hash(Buffer.concat([Buffer.from(process.platform+process.arch),...await Promise.all(sources.map(f=>fs.readFile(f))),await fs.readFile(ipa), ...(releaseDir ? [await fs.readFile(signerPath)] : [])]))
 const old=JSON.parse(await fs.readFile(path.join(output,'manifest.json'),'utf8').catch(()=> '{}'))
 if(old.stamp===stamp) {
  let valid=true
  for(const f of old.files || []) { if(hash(await fs.readFile(path.join(output,f.file)).catch(()=>Buffer.alloc(0)))!==f.sha256)valid=false }
  if(valid){console.log('iOS provisioning resources already current');process.exit(0)}
 }
-run('cargo',['build','--release','--locked','--manifest-path','native/ios-sign/Cargo.toml'])
+if (!releaseDir) run('cargo',['build','--release','--locked','--manifest-path','native/ios-sign/Cargo.toml'])
 const venv=path.join(cache,'venv'), vpy=path.join(venv,process.platform==='win32'?'Scripts/python.exe':'bin/python')
 if(!await exists(vpy))run(python,['-m','venv',venv])
 run(vpy,['-m','pip','install','--disable-pip-version-check','-r','native/ios-device/requirements.lock'])
@@ -56,7 +59,7 @@ const mediaOptions = process.platform === 'win32' ? ['--exclude-module', 'av'] :
 run(vpy,['-m','PyInstaller','--noconfirm','--clean','--onedir','--name','ios-device','--distpath',path.join(cache,'frozen'),'--workpath',path.join(cache,'pyinstaller'),'--specpath',cache,'--collect-all','pymobiledevice3','--collect-all','developer_disk_image','--collect-all','certifi','--recursive-copy-metadata','pymobiledevice3',...mediaOptions,'native/ios-device/device.py'])
 await fs.rm(output,{recursive:true,force:true}); await fs.mkdir(output,{recursive:true})
 await fs.cp(path.join(cache,'frozen/ios-device'),path.join(output,'device'),{recursive:true,verbatimSymlinks:true})
-await fs.copyFile(path.join(root,'native/ios-sign/target/release/scrcpy-plus-ios-sign'+(process.platform==='win32'?'.exe':'')),path.join(output,'ios-sign'+(process.platform==='win32'?'.exe':'')))
+await fs.copyFile(signerPath,path.join(output,signerName))
 await fs.copyFile(ipa,path.join(output,'WDA.ipa'))
 run(vpy,['native/ios-device/notices.py',path.join(output,'THIRD_PARTY_NOTICES.txt')])
 const metadata=spawnSync('cargo',['metadata','--locked','--format-version','1','--manifest-path','native/ios-sign/Cargo.toml'],{encoding:'utf8',maxBuffer:16*1024*1024})
