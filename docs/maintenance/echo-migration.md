@@ -34,7 +34,7 @@
 | `.github` | `FUNDING.yml` | 同 | 仓库赞助元数据，保留来源；发行核查可直接与 ASAR 文件清单比对。 |
 | `.` | `.gitignore` | 改 | 重新核对忽略的生成目录与现行构建输入；属于仓库配置。 |
 | `.` | `.gitmodules` | 删 | `3d0720b` 导入源码。两个 gitlink 的输入分别见下表末尾。 |
-| `.` | `.prettierrc.json`、`eslint.config.js`、`tsconfig.json`、`tsconfig.node.json` | 同 | 历史四项同源。Vite 配置的 Node TS 工程已按生产导入重建并通过[声明构建](echo-vite.md)。应用 TS 工程、lint 与格式配置待按其入口核对。 |
+| `.` | `.prettierrc.json`、`eslint.config.js`、`tsconfig.json`、`tsconfig.node.json` | 同 | 历史四项同源。Vite 配置的 Node TS 工程已按生产导入重建并通过[声明构建](echo-vite.md)。[应用 TS 工程、lint 与格式配置](echo-source-tooling.md)已按源码导入与工具入口重建；应用类型检查尚余既有诊断。 |
 | `.` | `package.json` | 改 | npm scripts、file 依赖、发布元数据同时参与构建。沿 `build:vendor`、三个 `build:*` 至 `dist/package.json` 复核。 |
 | `.` | `vite.config.ts`、`vite.main.ts`、`vite.preload.ts` | 改 | 历史边界分别命中 47、24、24 行。三个生产入口已按现行调用方独立实现，各进程依赖、动态页面、Windows 路径验收与回退见 [Vite 构建记录](echo-vite.md)。 |
 | `.` | `index.html` | 改 | renderer 的 HTML 入口加载 `src/renderer/main.tsx`，保留 `app` 和合并窗口标签节点；待单独复核。 |
