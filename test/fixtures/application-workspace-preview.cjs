@@ -42,6 +42,13 @@ async function preview(language, theme) {
       row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
       const drawer = await waitFor('[role="dialog"]')
       const matches = drawer.textContent.includes('com.example.notes')
+      const maintenance = drawer.querySelector('details > summary')
+      if (maintenance) maintenance.click()
+      const uninstall = Array.from(drawer.querySelectorAll('button')).find(el => el.textContent.trim() === ${JSON.stringify(dictionary.uninstall)})
+      uninstall.scrollIntoView({ block: 'nearest' })
+      const action = uninstall.getBoundingClientRect()
+      const maintenanceFits = action.width > 0 && action.top >= 0 && action.right <= innerWidth && action.bottom <= innerHeight
+      if (maintenance) maintenance.click()
       const stop = Array.from(drawer.querySelectorAll('button')).find(el => el.textContent.trim() === ${JSON.stringify(dictionary.stop)})
       stop.focus()
       stop.click()
@@ -58,10 +65,10 @@ async function preview(language, theme) {
       find('[data-action="grid-view"]').click()
       const icon = await waitFor('.luna-icon-list-item[data-application-item="com.example.notes"]')
       return { title: find('h1').textContent, dark: document.body.classList.contains('-theme-with-dark-background'),
-        matches, cancelFocused, buttonFits, restoredDrawer, restoredRow, icon: icon.tabIndex === 0 }
+        matches, maintenanceFits, cancelFocused, buttonFits, restoredDrawer, restoredRow, icon: icon.tabIndex === 0 }
     })()`)
     assert.deepEqual(result, {
-      title: dictionary.application, dark: theme === 'dark', matches: true,
+      title: dictionary.application, dark: theme === 'dark', matches: true, maintenanceFits: true,
       cancelFocused: true, buttonFits: true, restoredDrawer: true, restoredRow: true, icon: true,
     })
     console.log(language, theme, 'passed')
