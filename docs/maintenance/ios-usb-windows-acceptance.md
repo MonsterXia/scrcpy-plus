@@ -24,7 +24,7 @@ Get-FileHash -Algorithm SHA256 $helper | Select-Object -ExpandProperty Hash
 | 实测项目 | 步骤和结果 |
 | --- | --- |
 | 坏包拒绝 | 通过原样候选发送确定不可安装的坏包。助手返回 `install-failed`；调用 `cleanupStaging` 后，本地无残留 IPA 标记，设备三项清单不变。 |
-| 连接中取消 | 用测试屏障在首个真实 AFC 写入应答后暂停上传，同时阻止调用安装代理。用另一会话核对新增暂存文件的精确路径与大小后，关闭父管道触发取消。本轮文件和标记均消失，原有项保留。 |
+| 连接中取消 | 用测试屏障在首个真实 AFC 写入应答后暂停上传，同时阻止向安装代理发送安装命令。用另一会话核对新增暂存文件的精确路径与大小后，关闭父管道触发取消。本轮文件和标记均消失，原有项保留。 |
 | 上传中拔线 | 同样在首个真实写入应答后暂停。物理拔线，确认 USB 枚举消失后关闭父管道，离线保留标记。接回同一台设备后核对相同的暂存路径与大小，用原样候选清理。本轮文件与标记消失，设备三项清单不变。 |
 | 两方向跨版本恢复 | 分别让候选和基线写入端在应答后暂停并强制结束，核对本轮文件及标记仍存在。用另一版本的未修改冻结助手执行清理；两方向都仅删除本轮条目，应用、描述文件与既有暂存均保持不变。 |
 
@@ -32,14 +32,8 @@ Get-FileHash -Algorithm SHA256 $helper | Select-Object -ExpandProperty Hash
 
 ## 后续：有效签名 IPA
 
-准备专用签名的最小测试 IPA。其 Bundle ID 为 `io.scrcpyplus.migration.usbtest.` 加 32 位小写十六进制随机值，且该应用在设备上未安装；内嵌描述文件须与设备上已有的一份逐字节相同。使用原样 Windows 冻结助手和全新的 journal：
+在后续 PR 中准备专用签名的最小测试 IPA。其 Bundle ID 为 `io.scrcpyplus.migration.usbtest.` 加 32 位小写十六进制随机值，且该应用在设备上未安装；内嵌描述文件须与设备上已有的一份逐字节相同。本 PR 不提交或运行有效 IPA 的验收驱动。
 
-```powershell
-$ipa = Read-Host 'Dedicated signed fixture IPA path'
-$journal = Join-Path $env:LOCALAPPDATA ("ScrcpyPlusUsbAcceptance\" + [guid]::NewGuid())
-& $python native/ios-device/check_fixture_writes.py $helper $ipa $journal
-```
-
-脚本核对夹具与设备状态后，安装、精确查询并卸载专用应用，再做坏包拒绝和清理。若异常退出，保留 journal 并先核对专用 Bundle ID 是否已安装；不要自动重试写入，也不要清理任何无关条目。完成后补记本轮应用清单、描述文件摘要与暂存条目的前后比对。这一项不能由坏包拒绝或中断恢复的成功替代。
+后续使用原样 Windows 冻结助手和全新的 journal，先确认描述文件查询成功，再安装、按精确 Bundle ID 核对应用清单并卸载专用应用。应为安装操作保留助手规定的完整超时；中断或超时时，保留 journal，先核对设备上专用应用和暂存文件的状态，不盲目重试写入或清理无关条目。完成后补记应用清单、描述文件摘要与暂存条目的前后比对。这一项不能由坏包拒绝或中断恢复的成功替代。
 
 公开记录只保留步骤和结论。宿主与设备明细、设备标识、账号、路径、构建制品摘要、应用清单、原始日志、IPA 和配对材料保留在验收现场。
