@@ -110,3 +110,22 @@ macOS arm64、Node 22.22.3 下从专用工作树复验：
 - 三个 Vite 生产配置均构建成功。按生成 chunk 中的实际渲染代码计数，main 包含 `isArgs isFn isNum isObj isRegExp isStr isUndef`，renderer 包含 `isArgs isArrBuffer isDate isFn isNum isObj isStr isUndef`，preload 无本批模块。
 
 回退本批并重新构建 vendor 即可恢复原有输入。下一批从集合遍历调用的数组识别、类数组长度和索引开始，核对原生方法及 fallback 分支。安装包和 CLI tgz 的同源输入仍在发行验收时复查。
+
+类型判断已由 [#200](https://github.com/MonsterXia/scrcpy-plus/pull/200) 合入 `4ba18626905683bc984c77dc253b88a4783e755c`。非实现者独立重建两份提交，常规和 fallback 每种各对照 861 个结果或异常。最终 head `cfc80af6` 的 [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46842315408) 测试通过，lint、WDA 和两项打包按普通 PR 条件跳过，Sourcery 因额度跳过，合入时没有待处理审查线程。
+
+## 数组访问与分块
+
+基线 `387701b9`。桌面应用列表直接调用 `chunk`，应用运行时依赖闭包还包含 `idxOf isArrLike last slice`，hdckit 通过内部依赖到达 `idxOf isArrLike slice`。`reverse` 由两个公开索引提供。按这些入口、原声明、公开用例及基线运行结果，独立实现六个深路径。候选累计 38 个 TS，剩余 418 个旧 JS。
+
+| 深路径 | 行为 |
+| --- | --- |
+| `isArrLike`、`idxOf`、`last` | 有长度的非空值可以包含小数或包装数字长度，函数被排除。索引查找沿用宿主 indexOf 的负起点、稀疏及继承索引语义。空输入的末项为 undefined。 |
+| `slice`、`reverse` | 按升序读取源索引，复制为新数组，空槽成为显式 undefined。切片夹取起止位置并保留小数索引查找。 |
+| `chunk` | 通过输入的 slice 方法创建分组，保留稀疏性。零宽采用默认值 1，负宽不产生分组，小数宽度原样传给 slice。 |
+
+- macOS arm64、Node 22.22.3。单独从基线和候选重建常规及 fallback，每种均有 917 份输出，905 份逐字节一致。六份声明仅空白不同。严格 TS 消费样例检查深路径、带扩展名以及两种索引和根入口。
+- Node 完整索引 390 项，无头 Chrome 的完整 browser 索引 432 项。两种模式分别比较 1,238 个数组与类数组场景结果，覆盖稀疏、边界、负数、小数和继承索引。生成 notices 含六项名称和原版 Licia 来源。
+- `node --test test/licia-array-access.test.cjs test/licia-type-predicates.test.cjs test/vendor.test.cjs` 通过 12/12。六个模块的上游测试在两种模式各 9/9。`npm test` 应用 1,633/1,633，两种 Licia 模式各 606 通过、4 个既有外部夹具 pending。lint 与 i18n 通过。
+- 生产构建内实际渲染的本批模块分别为 main 的 `idxOf isArrLike slice` 和 renderer 的 `chunk idxOf isArrLike last slice`，preload 无本批模块。
+
+回退本批并重新构建 vendor 可恢复六个旧输入。后续按原生方法的可用性分别处理数组识别及其他集合遍历入口。
