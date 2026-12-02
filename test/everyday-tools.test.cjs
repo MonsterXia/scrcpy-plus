@@ -173,3 +173,52 @@ test('PNG conversion rejects image decoding failure instead of leaving copy pend
   image.onerror(new Error('decode failed'))
   await assert.rejects(pending, /decode/i)
 })
+
+test('PNG conversion paints each source at its own dimensions', async () => {
+  const draws = []
+  class TestImage {
+    set src(source) {
+      this.source = source
+      this.width = source === 'portrait' ? 4 : 7
+      this.height = source === 'portrait' ? 8 : 3
+      queueMicrotask(() => this.onload())
+    }
+  }
+  const browserDocument = {
+    createElement(tag) {
+      assert.equal(tag, 'canvas')
+      return {
+        getContext(kind) {
+          assert.equal(kind, '2d')
+          return {
+            drawImage: (image, x, y) =>
+              draws.push([image.source, this.width, this.height, x, y]),
+          }
+        },
+        toDataURL(type = 'image/png') {
+          assert.equal(type, 'image/png')
+          return 'data:image/png;base64,' + this.width + 'x' + this.height
+        },
+      }
+    },
+  }
+  const { toPng } = load('src/renderer/main/lib/util.ts', {}, {
+    Image: TestImage, document: browserDocument,
+  })
+  assert.deepEqual(await Promise.all([toPng('portrait'), toPng('landscape')]), [
+    'data:image/png;base64,4x8', 'data:image/png;base64,7x3',
+  ])
+  assert.deepEqual(draws, [['portrait', 4, 8, 0, 0], ['landscape', 7, 3, 0, 0]])
+})
+
+test('PNG conversion surfaces a missing 2D context', async () => {
+  class TestImage {
+    set src(_source) {
+      this.onload()
+    }
+  }
+  const { toPng } = load('src/renderer/main/lib/util.ts', {}, {
+    Image: TestImage, document: { createElement: () => ({ getContext: () => null }) },
+  })
+  await assert.rejects(toPng('screenshot'), { message: 'No ctx' })
+})

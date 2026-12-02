@@ -26,6 +26,7 @@ list(gitFiles('ls-files', 'src/share'), 'later shared path')
 list([
   'src/main/lib/hdc/onlineBundleInfo.ts', 'src/main/lib/hdc/processList.ts', 'src/main/lib/hdc/bundleList.ts',
   'src/renderer/assets/default-icon.svg', 'src/renderer/main/components/application/ApplicationActions.tsx',
+  'src/renderer/main/lib/screenshotPng.ts',
   'src/renderer/main/store/panelPreferences.ts', 'src/renderer/screencast/lib/pointerPosition.ts',
   'src/renderer/native-mirror/App.tsx', 'src/renderer/native-mirror/Toolbar.tsx',
   'src/renderer/screencast/components/ToolbarToggle.tsx',

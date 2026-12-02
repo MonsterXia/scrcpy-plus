@@ -3,21 +3,7 @@ import isNumeric from 'licia/isNumeric'
 import trim from 'licia/trim'
 import convertBin from 'licia/convertBin'
 
-export const toPng = async (src: string): Promise<string> => {
-  const img = new Image()
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve()
-    img.onerror = () => reject(new Error('Image decode failed'))
-    img.src = src
-  })
-  const canvas = document.createElement('canvas')
-  canvas.width = img.width
-  canvas.height = img.height
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('No ctx')
-  ctx.drawImage(img, 0, 0)
-  return canvas.toDataURL('image/png')
-}
+export { toPng } from './screenshotPng'
 
 // Main-window clipboard writes must expose permission/write failures to callers.
 export async function writeImageClipboard(
