@@ -2,7 +2,7 @@
 
 ## 发行 ZIP 的许可原文
 
-基线 `21dbe0fe`，Electron 45.0.0，electron-builder 26.15.3。在 macOS arm64 上验证两份官方 ZIP 的 SHA-256 与锁定 npm 包的 `checksums.json` 相同。Windows dev.5 安装器（SHA-256 `1393c7b383f60550c4d7f6168c65bd34dc79fdacf6e2afd086652b80a99b7d46`）的内层 app-64.7z 已保留两份原文。macOS 打包器在应用改名时删除解包目录下的两份原文，本机已有 dev.5 开发包的 Contents/Resources 也缺这两份文件。[运行时下载](https://github.com/electron/electron/releases/tag/v45.0.0) · [打包器源码](https://github.com/electron-userland/electron-builder/blob/v26.15.3/packages/app-builder-lib/src/electron/electronMac.ts)
+基线 `21dbe0fe`，Electron 45.0.0，electron-builder 26.15.3。在 macOS arm64 上验证两份官方 ZIP 的 SHA-256 与锁定 npm 包的 `checksums.json` 相同。Windows dev.5 安装器（SHA-256 `1393c7b383f60550c4d7f6168c65bd34dc79fdacf6e2afd086652b80a99b7d46`）的内层 app-64.7z 已保留两份原文。macOS 打包器在应用改名时删除解包目录下的两份原文，本机已有 dev.5 开发包的 Contents/Resources 也缺这两份文件。[运行时下载](https://github.com/electron/electron/releases/tag/v45.0.0) · [打包器源码](https://github.com/electron-userland/electron-builder/blob/37802b5d11ee05b51e168eb6abdc12ab4db1f5d1/packages/app-builder-lib/src/electron/electronMac.ts)
 
 | Electron 45.0.0 | 发行 ZIP SHA-256 | LICENSES.chromium.html 字节数 | HTML SHA-256 |
 | --- | --- | ---: | --- |
