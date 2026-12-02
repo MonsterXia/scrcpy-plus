@@ -5,6 +5,7 @@ import Target from './Target'
 import { controlPort } from './controlPort'
 import { readDaemonPids } from './daemonInventory'
 import { prepareDaemon } from './daemonPreparation'
+import { stopDaemon } from './daemonStop'
 import { readDeviceCommand } from './deviceCommand'
 import { setTimeout as delay } from 'node:timers/promises'
 import Connection from './UiTestConnection'
@@ -57,8 +58,7 @@ export default class UiDriver extends Emitter {
   }
   async stop() {
     this.closeControlConnection()
-    const pids = await this.daemonPids()
-    if (pids.length > 0) await this.shell(`kill -9 ${pids.join(' ')}`)
+    await stopDaemon(command => this.shell(command))
   }
   private daemonPids() {
     return readDaemonPids(command => this.shell(command))

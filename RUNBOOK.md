@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## hdckit 显式停止和四个 Licia 工具重写（2026-12-02）
+
+基于 `ab0aa5e5` 重写 [UiDriver 显式停止](docs/maintenance/hdckit-migration.md#uidriver-显式停止守护进程)和 [Licia 的 `className`、`escape`、`fileSize`、`toNum`](docs/maintenance/licia-functions.md#classnameescapefilesize-和-tonum)。基线和候选的 14 项契约均通过（含隔离浏览器的数组识别 fallback）。Windows `npm test` 应用 1778 项通过、6 项平台跳过；Licia 常规、fallback 各 606 项通过、4 项外部夹具待测。主进程和 renderer 生产构建、lint/i18n 通过。未改变自动恢复、设备进程归属或跨会话清理策略，未操作真机或安装版。
+
 ## hdckit 启动准备与代理写入重写（2026-12-02）
 
 基于 `ec38377f` 拆分 UITest 守护进程的启动准备和代理替换写入。保持设备命令顺序、后台重启限制、错误传播和端口发布时间不变。Windows 上新旧实现的 13 项定向测试均通过，完整 `npm test`、主进程生产构建和 lint/i18n 通过。实现范围和验证见[批次记录](docs/maintenance/hdckit-migration.md#uidriver-启动准备与代理写入)；资源归属及真机验收仍待办。

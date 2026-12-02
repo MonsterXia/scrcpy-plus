@@ -36,3 +36,14 @@ macOS arm64 定向运行本模块、WebView、UiDriver 命令及连接用例共 
 - delay 在运行时返回宿主的可取消句柄，回调的显式接收者是 null，旧声明仍为 void。sleep 返回独立 Promise，按定时器到期顺序完成。
 
 macOS arm64 验证涵盖 FileStore 真实临时 profile 写盘、确定性定时器及上游常规与 fallback。5 项专项在隔离 fallback 上也通过。严格 TS 消费样例、Node 深路径与索引引用、无头 Chrome 的两种完整 browser 索引、lint/i18n、三个 Vite 生产构建通过。独立核对了数值及对象句柄、第三参、重入、抛错与接收者，并恢复旧脚本到期后向 clearTimeout 传 null 的行为。全量应用测试因依赖克隆缺少主干刚加入的 Prettier 2.8.8 首轮失败，按锁文件补齐后通过。回退本批并运行 `npm run build:vendor` 可恢复四个旧输入。下一组按实际依赖处理参数包装与迭代回调适配。
+
+## className、escape、fileSize 和 toNum
+
+基线 `ab0aa5e5`。保留四个 `licia/*` 深入口、Node/browser 索引及公开声明；从实际调用方的输入和兼容测试独立实现：
+
+- `className` 组合组件的 class 标记，保留顺序、嵌套组的空段和类数组标志对象的索引遍历；不修剪也不去重。继续使用 Licia 的数组识别 fallback。
+- `escape` 转义投屏和应用列表等位置拼入 HTML 的六种字符。不改变实体拼写，保留 `unescape` 读取的原有运行时映射。
+- `fileSize` 为概览、进程和截图格式化二进制字节单位，亦保留反向解析和旧边界行为（包括超出单位范围的数值结果）。
+- `toNum` 用于 HDC 参数和设置等，保留数值及对象的历史转换规则，含负零、对象 `valueOf` 的接收者以及默认 primitive hint。
+
+Windows x64 / Node 22.21.1 上，9 项新增契约在基线和候选均通过。独立审查发现初版绕过了数组识别 fallback，已修复，并以隔离浏览器 bundle 在缺少 `Array.isArray` 时验证真实数组和带数组标签的类数组。这四个模块及 `unescape` 的上游用例在生产和隔离 fallback 各 7/7 通过。保留原上游测试与许可。回退本批并重建 vendor 可恢复四个旧输入；本批不涉及安装制品或 UI 实窗验收。
