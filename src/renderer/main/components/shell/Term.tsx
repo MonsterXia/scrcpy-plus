@@ -54,19 +54,22 @@ export default observer(function Term(props: TermProps) {
     const fit = () => {
       if (live.current.visible && container.isConnected && container.getBoundingClientRect().height > 0) sizing.fit()
     }
-    const observer = new ResizeObserver(fit)
+    const fitViewport = () => {
+      try { fit() } catch { setStatus('error') }
+    }
+    const observer = new ResizeObserver(fitViewport)
     observer.observe(container)
-    window.addEventListener('resize', fit)
+    window.addEventListener('resize', fitViewport)
     const session = bindDeviceSession(terminal, { device, android, fit, status: setStatus,
       current: () => store.target?.key === device, publish: id => live.current.onSessionIdChange(id) })
-    view.current = { terminal, fit, session }
+    view.current = { terminal, fit: fitViewport, session }
     live.current.onCreate(terminal)
     setStatus('idle')
     void session.start()
     return () => {
       view.current = undefined
       observer.disconnect()
-      window.removeEventListener('resize', fit)
+      window.removeEventListener('resize', fitViewport)
       session.dispose()
       terminal.dispose()
     }
