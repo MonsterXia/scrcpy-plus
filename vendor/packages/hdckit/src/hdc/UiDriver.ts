@@ -5,11 +5,10 @@ import Target from './Target'
 import cmpVersion from 'licia/cmpVersion'
 import toNum from 'licia/toNum'
 import getPort from 'licia/getPort'
-import sleep from 'licia/sleep'
+import { setTimeout as delay } from 'node:timers/promises'
 import Connection from './UiTestConnection'
 import ScreenCapture from './ScreenCapture'
 import Emitter from 'licia/Emitter'
-import singleton from 'licia/singleton'
 
 const helperModule = 'com.ohos.devicetest.hypiumApiHelper'
 function hypiumCall(api: string, receiver: string | null, args: object) {
@@ -31,6 +30,8 @@ export default class UiDriver extends Emitter {
   protected allowDaemonRestart = true
   private readonly target: Target
   private connection: Connection = null
+  #opening?: Promise<Connection>
+  #bootstrap?: AbortController
   private driverName: string = ''
   private port: number = 0
   private sdkVersion = SDK_VERSION
@@ -79,10 +80,7 @@ export default class UiDriver extends Emitter {
     return launched
   }
   async stop() {
-    if (this.connection) {
-      this.connection.end()
-      this.connection = null
-    }
+    this.closeControlConnection()
     const uiTestPid = trim(await this.shell('pidof uitest'))
     if (uiTestPid && !/^\d+(?:\s+\d+)*$/.test(uiTestPid)) throw new Error('UITest process inventory unconfirmed')
     if (uiTestPid) {
@@ -90,6 +88,7 @@ export default class UiDriver extends Emitter {
     }
   }
   protected closeControlConnection() {
+    this.#bootstrap?.abort(new Error('UITest control connection closed'))
     this.connection?.end()
     this.connection = null
   }
@@ -141,43 +140,54 @@ export default class UiDriver extends Emitter {
     return connection.sendMessage({ module: helperModule, method, params: { api, args } }, timeout)
   }
 
-  private getConnection = singleton(async (): Promise<Connection> => {
-    let { connection } = this
+  private getConnection(): Promise<Connection> {
+    if (this.connection) return Promise.resolve(this.connection)
+    if (this.#opening) return this.#opening
+    const bootstrap = new AbortController()
+    this.#bootstrap = bootstrap
+    this.#opening = this.#open(bootstrap.signal).finally(() => {
+      this.#opening = undefined
+      this.#bootstrap = undefined
+    })
+    return this.#opening
+  }
 
-    if (!connection) {
-      const launched = await this.start()
-      const deadline = Date.now() + 3000
-      // Only retry the read-only bootstrap handshake after our own launch.
-      // HDC may accept TCP before the device daemon is ready. User RPCs are
-      // never replayed and existing-server failures retain their normal path.
-      for (;;) {
-        connection = new Connection()
-        const candidate = connection
-        connection.setOnClose(() => {
-          if (this.connection === candidate) this.connection = null
-        })
-        connection.setOnMessage((sessionId, message) => {
-          this.emit('message', sessionId, message)
-        })
-        try {
-          await connection.connect(this.port, launched ? Math.max(1, Math.min(1000, deadline - Date.now())) : 3000)
-          const { result } = await connection.sendMessage(
-            hypiumCall('Driver.create', null, []),
-            launched ? Math.max(1, Math.min(1000, deadline - Date.now())) : 1000
-          )
-          this.driverName = result
-          this.connection = connection
-          break
-        } catch (error) {
-          connection.end()
-          if (!launched || Date.now() >= deadline) throw error
-          await sleep(Math.min(50, deadline - Date.now()))
-        }
+  async #open(signal: AbortSignal): Promise<Connection> {
+    const launched = await this.start()
+    const expires = Date.now() + 3000
+    const attemptTimeout = () => Math.max(1, Math.min(1000, expires - Date.now()))
+    for (;;) {
+      signal.throwIfAborted()
+      const channel = new Connection()
+      const end = () => channel.end()
+      signal.addEventListener('abort', end, { once: true })
+      let retired = false
+      channel.setOnClose(() => {
+        retired = true
+        if (this.connection === channel) this.connection = null
+      })
+      channel.setOnMessage((id, frame) => this.emit('message', id, frame))
+      try {
+        await channel.connect(this.port, launched ? attemptTimeout() : 3000)
+        const reply = await channel.sendMessage(
+          hypiumCall('Driver.create', null, []), launched ? attemptTimeout() : 1000
+        )
+        signal.throwIfAborted()
+        if (retired) throw Object.assign(new Error('UITest connection closed'), { code: 'UITEST_TRANSPORT' })
+        this.driverName = reply.result
+        this.connection = channel
+        return channel
+      } catch (error) {
+        end()
+        signal.throwIfAborted()
+        const remaining = expires - Date.now()
+        if (!launched || remaining <= 0) throw error
+        await delay(Math.min(50, remaining), undefined, { signal })
+      } finally {
+        signal.removeEventListener('abort', end)
       }
     }
-
-    return connection
-  })
+  }
   private async forwardTcp(p: number) {
     const { target } = this
     const remote = `tcp:${p}`
