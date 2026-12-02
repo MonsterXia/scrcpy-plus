@@ -129,3 +129,49 @@ node --test --test-concurrency=1 test/automation-cli.test.cjs test/automation-cl
 复验反向限制时，将校验后的旧 tgz 解到独立目录，设置 `SCRCPY_PLUS_TEST_CLIENT_PACKAGE` 为其中 `package` 目录的绝对路径，在上述 Windows PowerShell 模块路径下运行 `node --test test/automation-cli-package.test.cjs`。附加检查要求旧 CLI 和 MCP 能连续成功，在此 Windows 环境会如实报出第二次权限错误。移除该环境变量即回到候选客户端的默认验收。此副本的 `dist/cli-audit/` 留有两张输入图、tgz、解包目录、原生测试 TAP、安装版状态日志及交换顺序的复验脚本和 JSON。
 
 **下一步**优先按 Base64 的格式与边界样例独立替换或取得覆盖改编的授权，再处理 datetime、emoji、完整 URI 和快速 email。后续旧版兼容验收需保留已初始化的 Windows profile 场景，并用目标桌面成品复测反向调用。项目整体许可及三份同源制品联验留给集成批次。
+
+## 快速 email 的规范版本与 tgz 验收
+
+2026-12-02，基线 `0a0c8667`。本批核实 ajv-formats 的 `fastFormats.email`。独立包仍为 `scrcpy-plus-cli@1.0.5-dev.5`、AGPL-3.0。解包后与本机同依赖的基线相比，7 个文件中只有 `package/THIRD_PARTY_LICENSES.txt` 有变化。
+
+**规范与改动。** 2013-06-14，Ian Hickson 在 WHATWG HTML r7978 将域名标签上限从 255 改为 63。该版本发布页同时含正则、2004–2011 版权署名和允许使用、复制及创作衍生作品的授权。HTML 实体解码后，将各处 `a-zA-Z` 换为 `a-z`，并加上 `i` 标志，即逐字符得到成品的快速 email 表达式。2014-10-28 W3C HTML5 推荐标准也载有同一表达式。[WHATWG r7978 差异](https://github.com/whatwg/html/commit/5e38ba326dafb475e54766f3132c5dd540a72ede) · [该版发布页及授权原文](https://github.com/whatwg/html/blob/5e38ba326dafb475e54766f3132c5dd540a72ede/complete.html) · [W3C 定稿](https://www.w3.org/TR/2014/REC-html5-20141028/forms.html#valid-e-mail-address)
+
+**引用路径。** ajv-formats 注释注明这两条引用来自 jsen。以 jsen 0.6.6 的 `lib/formats.js` 对照，可见相同的引用及规范正则（JS 字面量中转义了斜杠）。0.6.6 是可核对的对照版本，SDK 构建图未锁入 jsen。Josh Stodola 的回答首版使用较早的规则。2013-09-24 Marcelo De Polli 编辑的第 6 版明确引自规范，已含 63 字符限制。该版用户投稿适用 CC BY-SA 3.0。随包声明分别保留规范授权、回答修订署名与链接、jsen 的 MIT 声明和 ajv-formats 的变动。此条的规范表达式已有独立授权来源。[jsen 对照源码](https://github.com/bugventure/jsen/blob/9fb8d6f4bd45617aa2f0c243c160e2887af4fcd5/lib/formats.js) · [回答首版](https://stackoverflow.com/revisions/8829363/1) · [第 6 版](https://stackoverflow.com/revisions/8829363/6) · [回答许可版本规则](https://stackoverflow.com/help/licensing)
+
+**锁文件与实际输入。** 根 `package-lock.json` 锁定 server 2.4.0，SDK v2.4.0 的 pnpm 锁定 ajv-formats 3.0.1。两份 npm tarball 均按各自锁中的 SHA-512 验过。server tarball 内的 `dist/ajvProvider-DyjnscPj.mjs` 及其 map 与本次构建输入逐字节相同。map 指向 `ajv-formats@3.0.1_ajv@8.18.0` 的 `dist/formats.js`，其 sourcesContent 与 ajv-formats tarball 内该文件一致（SHA-256 `b61693a26869970a92cc1fe832c931ccd3afe8b6d66802b19c48306349e84880`）。esbuild 的 MCP 输出图中该 server chunk 贡献 289,291 字节。解包后，快速规则完整出现在 `mcp.cjs`，`index.cjs` 中无匹配。[SDK 锁文件](https://github.com/modelcontextprotocol/typescript-sdk/blob/v2.4.0/pnpm-lock.yaml) · [ajv-formats 3.0.1 源码](https://github.com/ajv-validator/ajv-formats/blob/v3.0.1/src/formats.ts)
+
+在按锁安装的检出根目录，用以下命令重建并复核。两次 openssl 输出应分别等于根锁的 server integrity 和 SDK 锁的 ajv-formats integrity 去掉 `sha512-` 后的值。
+
+```sh
+audit=$(mktemp -d)
+sdk=node_modules/@modelcontextprotocol/server/dist/ajvProvider-DyjnscPj.mjs
+curl -fsSL https://registry.npmjs.org/@modelcontextprotocol/server/-/server-2.4.0.tgz -o "$audit/server.tgz"
+curl -fsSL https://registry.npmjs.org/ajv-formats/-/ajv-formats-3.0.1.tgz -o "$audit/formats.tgz"
+for pkg in server formats; do openssl dgst -sha512 -binary "$audit/$pkg.tgz" | openssl base64 -A; echo; done
+for ext in '' .map; do tar -xOzf "$audit/server.tgz" "package/dist/${sdk##*/}$ext" | cmp - "$sdk$ext"; done
+tar -xOzf "$audit/formats.tgz" package/dist/formats.js > "$audit/formats.js"
+npm run build:cli -- --out "$audit/cli" --metafile-dir "$audit/graph"
+npm pack "$audit/cli" --pack-destination "$audit"
+tar -xzf "$audit/scrcpy-plus-cli-1.0.5-dev.5.tgz" -C "$audit"
+diff -r "$audit/cli" "$audit/package"
+node - "$audit" "$sdk" <<'JS'
+const [dir, chunk] = process.argv.slice(2)
+const fs = require('node:fs')
+const assert = require('node:assert/strict')
+const read = file => fs.readFileSync(file, 'utf8')
+const map = JSON.parse(read(chunk + '.map'))
+const i = map.sources.findIndex(s => s.includes('ajv-formats@3.0.1_') && s.endsWith('/dist/formats.js'))
+const source = read(dir + '/formats.js')
+assert.equal(map.sourcesContent[i], source)
+const regex = source.split('\n').find(s => s.includes('email: /') && s.includes('{0,61}')).trim().slice(7, -1)
+assert.ok(read(chunk).includes(regex))
+assert.ok(read(dir + '/package/mcp.cjs').includes(regex))
+assert.ok(!read(dir + '/package/index.cjs').includes(regex))
+const [output] = Object.values(JSON.parse(read(dir + '/graph/mcp.cjs.json')).outputs)
+assert.equal(output.inputs[chunk].bytesInOutput, 289291)
+assert.ok(read(dir + '/package/THIRD_PARTY_LICENSES.txt').includes(read('vendor/cli-notices/mcp-server-2.4.0.txt')))
+JS
+shasum -a 256 "$audit"/*.tgz "$audit/package/THIRD_PARTY_LICENSES.txt"
+```
+
+macOS 27.2.1 arm64，Node 22.22.3，npm 10.9.8。在第二个空目录逐条执行上述命令，两次打包哈希一致。候选 tgz 为 215,382 字节，SHA-256 为 `82b24e4c830c245d6444deab76f4d0dc6ad968ce6c97b5dcafce7b27d52409f0`，解包 notices 为 `e06c5b93d615024c2c0f864ca52fe08da7ea10bb657f555585fa7b339aa54a9f`。定向用例 43/43；以本次解包目录复跑离线安装验收通过，CLI schema、MCP stdio 的 44 项工具及双方无服务错误均符合预期。本批未复测 Windows、桌面互通或真机。后续仍需处理完整 URI、emoji、base64 / datetime 两处改编、自有代码授权和同提交多平台发行联验。
