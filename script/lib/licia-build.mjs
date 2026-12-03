@@ -26,7 +26,7 @@ export function moduleMetadata(source) {
     .map(line => line.trim().split(/:\s*/, 2)).filter(parts => parts.length === 2))
   const env = (fields.env ?? 'all').split(/\s+/)
   return { env: env.includes('all') ? ['node', 'browser', 'miniprogram'] : env,
-    test: fields.test }
+    test: fields.test, callMode: fields.callMode }
 }
 
 export function liciaSourceFiles(sourceDir) {
@@ -39,7 +39,9 @@ export function buildLicia(packageDir, { testMode = false } = {}) {
   if (!files.length) throw new Error('No Licia source modules')
   const names = new Set(files.map(file => file.slice(0, -3)))
   if (names.size !== files.length) throw new Error('Duplicate Licia source module')
-  const outputs = compileLiciaTypescript(packageDir, files.filter(file => file.endsWith('.ts')))
+  const outputs = new Map()
+  const tsFiles = []
+  const legacyMode = new Set()
   const indexes = { node: [], browser: [] }
   for (const file of files) {
     const name = file.slice(0, -3)
@@ -52,7 +54,11 @@ export function buildLicia(packageDir, { testMode = false } = {}) {
       throw new Error(`Unknown Licia environment in ${name}`)
     }
     for (const env of Object.keys(indexes)) if (metadata.env.includes(env)) indexes[env].push(name)
-    if (file.endsWith('.ts')) continue
+    if (file.endsWith('.ts')) {
+      tsFiles.push(file)
+      if (metadata.callMode === 'legacy') legacyMode.add(name + '.js')
+      continue
+    }
     const dependencies = source.match(dependenciesPattern)?.[1].trim().split(/\s+/) ?? []
     for (const dependency of dependencies) {
       if (!names.has(dependency)) throw new Error(`Unknown Licia dependency ${dependency} in ${name}`)
@@ -75,6 +81,12 @@ export function buildLicia(packageDir, { testMode = false } = {}) {
       plugins: isEs5 ? browserTransforms : [],
     })
     outputs.set(name + '.js', result.code + '\n')
+  }
+  for (const [name, content] of compileLiciaTypescript(packageDir, tsFiles, outputs)) {
+    // TS source uses the same build-time flag as legacy modules; do not publish a runtime global.
+    const output = name.endsWith('.js') ? content.replace(/\bLICIA_TEST\b/g, String(testMode)) : content
+    // Keep the containing script's assignment and receiver semantics where requested.
+    outputs.set(name, legacyMode.has(name) ? output.replace(/^"use strict";\n/, '') : output)
   }
   for (const [env, modules] of Object.entries(indexes)) {
     outputs.set(env + '.js', modules.map(name => `exports.${name} = require('./${name}');`).join('\n') + '\n')

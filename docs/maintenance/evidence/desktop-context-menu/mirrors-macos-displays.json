@@ -1,0 +1,159 @@
+{
+  "platform": "darwin",
+  "electron": "45.0.0",
+  "sameDocumentAfterSplit": true,
+  "cases": [
+    {
+      "layout": "independent",
+      "origin": [
+        0,
+        0
+      ],
+      "popup": [
+        11,
+        100
+      ],
+      "host": "independent",
+      "shownAndClosed": true,
+      "dismissal": "escape",
+      "callbacks": [
+        [],
+        []
+      ],
+      "display": {
+        "x": 0,
+        "y": 0,
+        "scale": 2
+      }
+    },
+    {
+      "layout": "independent",
+      "origin": [
+        0,
+        0
+      ],
+      "popup": [
+        11,
+        100
+      ],
+      "host": "independent",
+      "shownAndClosed": true,
+      "dismissal": "escape",
+      "callbacks": [
+        [],
+        []
+      ],
+      "display": {
+        "x": 1728,
+        "y": 0,
+        "scale": 1
+      }
+    },
+    {
+      "layout": "right tile",
+      "origin": [
+        445,
+        -28
+      ],
+      "popup": [
+        456,
+        72
+      ],
+      "host": "merged",
+      "shownAndClosed": true,
+      "dismissal": "choose",
+      "callbacks": [
+        [],
+        [
+          "mirror-command"
+        ]
+      ],
+      "display": {
+        "x": 0,
+        "y": 0,
+        "scale": 2
+      }
+    },
+    {
+      "layout": "right tile",
+      "origin": [
+        445,
+        -28
+      ],
+      "popup": [
+        456,
+        72
+      ],
+      "host": "merged",
+      "shownAndClosed": true,
+      "dismissal": "choose",
+      "callbacks": [
+        [],
+        [
+          "mirror-command",
+          "mirror-command"
+        ]
+      ],
+      "display": {
+        "x": 1728,
+        "y": 0,
+        "scale": 1
+      }
+    },
+    {
+      "layout": "split",
+      "origin": [
+        0,
+        0
+      ],
+      "popup": [
+        11,
+        100
+      ],
+      "host": "independent",
+      "shownAndClosed": true,
+      "dismissal": "choose",
+      "callbacks": [
+        [],
+        [
+          "mirror-command",
+          "mirror-command",
+          "mirror-command"
+        ]
+      ],
+      "display": {
+        "x": 0,
+        "y": 0,
+        "scale": 2
+      }
+    },
+    {
+      "layout": "split",
+      "origin": [
+        0,
+        0
+      ],
+      "popup": [
+        11,
+        100
+      ],
+      "host": "independent",
+      "shownAndClosed": true,
+      "dismissal": "choose",
+      "callbacks": [
+        [],
+        [
+          "mirror-command",
+          "mirror-command",
+          "mirror-command",
+          "mirror-command"
+        ]
+      ],
+      "display": {
+        "x": 1728,
+        "y": 0,
+        "scale": 1
+      }
+    }
+  ]
+}
