@@ -1,5 +1,13 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Licia 平台、存储和网络重写
+
+本批独立重写 26 项；进度以远端 master 为准。见 [Licia 专项记录](docs/maintenance/licia-functions.md#平台存储和网络26-项)。
+
+## Licia 扩展文本、时间和 Node I/O重写
+
+本批独立重写 36 项；进度以远端 master 为准。见 [Licia 专项记录](docs/maintenance/licia-functions.md#扩展文本时间和 Node I/O36-项)。
+
 ## Licia 对象、集合与数据结构重写
 
 本批独立重写 37 项；进度以远端 master 为准。见 [Licia 专项记录](docs/maintenance/licia-functions.md#对象集合与数据结构37-项)。
