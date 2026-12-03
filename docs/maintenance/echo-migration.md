@@ -215,6 +215,12 @@ macOS arm64、Node 22.22.3 验证结果：
 
 [#207](https://github.com/MonsterXia/scrcpy-plus/pull/207) 已合入 `6775a30d`，最终 head 为 `187c55cc`。普通 PR 的 changes 和 test 通过；Sourcery 因额度跳过。两路并发执行全量应用测试 1,631/1,631 通过，Licia 两种模式各 606 通过、4 pending。单独回退该 PR 并重新运行 `npm run init` 即恢复旧准备流程。Windows 主机运行、同源安装版及设备连接验收待做。HDC、libusb、Hypium 与 HOScrcpy 的实际二进制继续进入桌面包，对应源码与再分发材料见[原生清单](dev5-native.md)。
 
+## 鸿蒙遥控弹窗
+
+以 `58028670` 的概览对话框、中文和英文翻译及 `main.inputKey` 为契约，重写 Echo `2b1439ff` 派生的 `RemoteControllerModal.tsx` 与样式，两份文件使用 [组件 MIT](../../LICENSES/MIT.txt)。电源、音量、方向和系统导航沿用原 11 个键码、顺序和可访问名称，方向键仍由真实按钮组成。每个可见设备会话一次只派发一个按键，旧设备或已关闭弹窗的应答不会写到当前界面。
+
+Windows 基线的弹窗和工具用例 12/12。候选联同概览生命周期和刷新测试共 23/23，Prettier、i18n 和 Sass 编译通过。使用模拟设备 IPC；实机按键、实际屏幕尺寸和安装包仍待验收。回退并重建 renderer 可恢复旧弹窗，无需迁移设置。
+
 ## 端口映射输入
 
 基线 `6775a30d`。设备概览的端口映射弹窗在新增正向、反向规则时，分别格式化本地和设备端输入。按调用者和基线观察到的字符串契约独立实现 [portEndpoint.ts](../../src/renderer/main/lib/portEndpoint.ts)，许可为[组件 MIT](../../LICENSES/MIT.txt)。原 `src/renderer/main/lib/util.ts` 导出保留。删除操作继续使用选中行的端点。自动化入口沿用独立的参数校验。
