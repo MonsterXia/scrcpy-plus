@@ -31,6 +31,9 @@ export async function vendorNotices(root) {
     'Scrcpy Plus Licia-compatible storage, event and log modules (Class, Store, FileStore, Enum, Logger, SingleEmitter)\n' +
     'Scrcpy Plus Licia-compatible URL, input, browser capability and runtime utilities (Url, getUrlParam, hotkey, keyCode, Select, delegate, fullscreen, ResizeSensor, prefix, Blob, uuid, randomBytes, random, getPort, types, utf8, ucs2, some)\n' +
     'Scrcpy Plus Licia-compatible query, collection and translation utilities (query, isAbsoluteUrl, isUrl, sameOrigin, fileUrl, extractUrls, linkify, isEmail, compact, concat, difference, intersect, union, flatten, every, reject, reduce, reduceRight, mapObj, pluck, size, I18n, fuzzySearch, levenshtein)\n' +
+    'Scrcpy Plus Licia-compatible numerical helpers (average, max, min, sum, precision, toInt, clamp, isClose, isEven, isOdd, isInt, isFinite, isNumeric, isPrime, fibonacci, gcd, isLeapYear, ordinal, range)\n' +
+    'Scrcpy Plus Licia-compatible text helpers (capitalize, upperCase, ltrim, rtrim, centerAlign, pad, dotCase, spaceCase, snakeCase, pascalCase, indent, stripIndent, stripBom, stripNum, escapeRegExp, escapeJsStr, replaceAll)\n' +
+    'Scrcpy Plus Licia-compatible sorting helpers (binarySearch, bubbleSort, heapSort, insertionSort, mergeSort, naturalSort, quickSort, selectionSort, shellSort, sortBy, sortKeys, isSorted, swap)\n' +
     'Scrcpy Plus Licia-compatible browser DOM interfaces ($, $attr, $class, $css, $data, $event, ready, viewportScale)\n' +
     'Scrcpy Plus shared dialogs (src/share/renderer/dialog/)\n' +
     'Scrcpy Plus notification implementation and stylesheet (vendor/packages/luna-notification/src/notification/)\n' +
