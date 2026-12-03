@@ -84,7 +84,7 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 | --- | --- |
 | `changeTarget` | HDC 设备增删后通知主窗口刷新设备列表 |
 | `bundleInstalled` | 安装成功后的 connectKey；应用面板按当前设备过滤并合并刷新，覆盖投屏/其他面板发起的安装，订阅随面板生命周期清理 |
-| `changeMainStore` | 主 store 的 name/value 变更，投屏用它同步当前设备 |
+| `changeMainStore` | 主窗口广播主 store 的 name/value 变更 |
 | `changeSettingsStore` | settings store 的 name/value 变更，主窗口设置页接收菜单等外部修改；按字段修订号隔离迟到的初始读取和保存结果 |
 | `captureScreen` | 直发原 WebFrameMain 的 sessionId、generation、图像字节；H.264 附 codec/timestamp/config/keyFrame 元数据，运行错误用 codec=error |
 | `shellData` | 发给主窗口的 sessionId 与终端文本 |
@@ -133,7 +133,7 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 - `src/renderer/lib/util.ts` 的 `setMainStore()` 将 MobX observable 转为普通 JS 值后传过 IPC。
 - `src/renderer/main/App.tsx` 使用 `components/workspace/Workspace.tsx` 提供分组侧栏、设备选择和公共页头；`workspace/Panel.tsx` 首次访问后保留子组件，隐藏时通过 visibility、inert 和 aria-hidden 隔离布局显示、焦点与辅助技术访问。隐藏不等于卸载；轮询仍需根据活动 panel 管理。应用级 settings 面板位于设备 key 边界外，设备变化不重建表单；设备初始化等待期间也可访问。
 - store 保留八个既有设备 panel ID，并增加 settings；初始化和选择时将未知 ID 归一为 overview。`overview/Overview.tsx` 保留刷新代次隔离，已有详情刷新时仍显示，失败后清空并提供重试；字段复制按钮在未知值时禁用。
-- 主面板容器和投屏组件都使用设备 key 参与重建。投屏 store 监听 `changeMainStore`：target 为 null 时关窗，换设备时销毁旧客户端并创建新客户端。
+- 主面板容器按设备 key 重建。每个鸿蒙投屏文档用 `getScreencastTarget` 读取所属窗口的设备，读取共享的投屏置顶与画质设置后建立捕获会话。页面卸载或 `pagehide` 时释放客户端；迟到的初始化回复无法在已关闭的页面创建会话。不同设备使用各自的投屏文档。
 - 应用内弹窗、确认框和详情侧栏的实现入口与组件选用见[通用 UI 样式规范](ui-style.md)。
 - `overview/PortMappingModal.tsx` 只在弹窗可见且有目标时读取映射；关闭/目标变更使旧读取失效，同一会话仅接受最后发起的当前方向结果。读取失败清空列表和选择并提示，恢复依赖手动刷新或重开；写入成功后的读取绑定原可见期，不取消已发送 IPC。
 - `process/Process.tsx` 仅活动页轮询，按设备/请求序号隔离结果；停止确认绑定原设备/进程，刷新保留有效选择。`shell/Shell.tsx` 使用语义标签和命令弹窗，最后一个标签关闭后可新建；`Term.tsx` 用代次清理迟到的 create/reset 会话、释放输入订阅和尺寸观察，隐藏仅暂停显示而保留会话。

@@ -51,6 +51,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus layout hierarchy preparation (src/renderer/main/lib/layoutHierarchy.ts)\n' +
     'Scrcpy Plus desktop port input formatting (src/renderer/main/lib/portEndpoint.ts)\n' +
     'Scrcpy Plus screenshot PNG conversion (src/renderer/main/lib/screenshotPng.ts)\n' +
+    'Scrcpy Plus Harmony mirror page and session state (src/renderer/screencast/App.tsx, src/renderer/screencast/store.ts)\n' +
     'Scrcpy Plus screencast frame image loader (src/renderer/screencast/lib/util.ts)\n' +
     'Scrcpy Plus Harmony mirror pointer coordinates (src/renderer/screencast/lib/pointerPosition.ts)\n' +
     'Scrcpy Plus Harmony bundle name listing and filtering (src/main/lib/hdc/bundleList.ts)\n' +

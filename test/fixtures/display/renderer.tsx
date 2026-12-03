@@ -42,6 +42,8 @@ state.setScale = (value) => {
 }
 state.setAlwaysOnTop = () => {}
 state.screencastClient = new ScreencastClient('synthetic')
+state.session = { target: state.target, client: state.screencastClient }
+state.open = (signal: AbortSignal) => signal.addEventListener('abort', () => state.screencastClient.destroy(), { once: true })
 i18n.locale('zh-CN')
 document.body.classList.add('platform-windows')
 // The production context menu subscribes to IPC when its module loads.
