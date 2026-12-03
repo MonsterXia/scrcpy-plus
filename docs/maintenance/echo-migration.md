@@ -204,6 +204,14 @@ node -e "const a=require('@electron/asar'); console.log(a.extractFile('dist/echo
 
 回退本批组件提交并重建 renderer 可恢复旧转换。该操作没有磁盘数据迁移。真实设备截图、系统剪贴板粘贴及 Windows 安装版仍待验收，截图面板其余来源继续在上表跟踪。
 
+## 鸿蒙前台应用查询
+
+以 `78b3e86e` 为行为基线。Echo `2b1439ff` 的 `bundle.ts#getTopBundle` 是原入口，现由独立的 [前台应用解析器](../../src/main/lib/hdc/foregroundBundle.ts) 消费 `aa dump -a` 的输出。沿用 IPC、可选设备上下文及 `bundleList.ts` 的系统应用判定。新模块单独登记为[组件 MIT](../../LICENSES/MIT.txt)。
+
+以进程记录头和状态行限定记录范围，支持 PID 在进程名之前及 CRLF。首个具有自身有效正整数 PID 的非系统前台记录优先。仅有名称可确认时，`apps.top` 保留首个名称并返回 `pid: 0`。无符合条件的前台名称时返回空名称和零 PID。
+
+原有 WebView 与包枚举定向基线 9 项通过。候选的 WebView、包枚举、包 IPC 和 preload 夹具共 68 项通过、1 项 Windows 平台跳过。新增用例覆盖记录分隔、子进程 PID、无效或重复 PID、上下文透传和原 IPC。改动 TypeScript 的 ESLint、新解析器的格式检查和 MIT notices 读回通过。真机 `aa` 输出与实时前台切换待验。
+
 ## 设备资源准备
 
 基线 `21dbe0fe` 的 `script/resources.mjs`（Git blob `f350f0b9`）使用 zx、Licia 和外部 unzip 下载并展开两个设备归档，再调用本仓的 HOScrcpy 准备器。此次按 npm 入口、工作流、目录内容和调用方的契约独立编写[资源准备脚本](../../script/resources.mjs)，该脚本使用[组件 MIT 许可](../../LICENSES/MIT.txt)。运行 `npm run init` 或 `npm run resources` 会用 curl 下载下表的固定归档，核对 SHA-256 后解压至私有临时目录，在目标目录锁内准备并整组切换，保留原有附加文件。ZIP 解包器 `@electron-internal/extract-zip@1.0.5`（BSD-2-Clause）及进程间目录锁 `proper-lockfile@4.1.2`（MIT）均来自已有锁文件，由脚本直接声明为开发依赖。

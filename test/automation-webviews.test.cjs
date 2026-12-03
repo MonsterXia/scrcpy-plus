@@ -206,22 +206,108 @@ test('Android reads the validated page over direct ADB streams and closes each s
   assert.deepEqual([...opened].sort(), [...closed].sort())
 })
 
-test('Harmony foreground selection never borrows the previous process PID', async () => {
+function harmonyForegroundFixture() {
   let dump = ''
+  const calls = []
   const { getTopBundle } = load('src/main/lib/hdc/bundle.ts', {
     'share/common/log': () => ({}), 'share/main/lib/util': {}, 'share/main/lib/window': {},
-    './onlineBundleInfo': {}, './base': { shell: async (_key, cmd) => {
-      assert.equal(cmd, 'aa dump -a')
+    './onlineBundleInfo': {}, './base': { shell: async (...args) => {
+      calls.push(args)
       return dump
     } },
   })
+  return {
+    calls,
+    read(output, scope) {
+      dump = output
+      return getTopBundle('chosen', scope)
+    },
+  }
+}
+
+test('Harmony foreground selection keeps the name without borrowing the previous process PID', async () => {
+  const f = harmonyForegroundFixture()
   const previous = 'process name [previous]\npid #12\nstate #BACKGROUND\n'
   for (const missing of ['', 'pid #invalid\n']) {
-    dump = previous + 'process name [active]\n' + missing + 'state #FOREGROUND'
-    assert.equal((await getTopBundle('chosen')).pid, 0)
+    const dump = previous + 'process name [active]\n' + missing + 'state #FOREGROUND'
+    assert.deepEqual(await f.read(dump), { name: 'active', pid: 0 })
   }
   for (const process of ['process name [active]\npid #30', 'pid #30\nprocess name [active]']) {
-    dump = previous + process + '\nstate #FOREGROUND'
-    assert.deepEqual(await getTopBundle('chosen'), { pid: 30, name: 'active' })
+    assert.deepEqual(await f.read(previous + process + '\nstate #FOREGROUND'), { name: 'active', pid: 30 })
+  }
+})
+
+test('Harmony foreground selection prefers a complete user record and preserves the shell context', async () => {
+  const f = harmonyForegroundFixture()
+  const scope = { deviceKey: 'chosen' }
+  const dump = [
+    'AppRunningRecords:',
+    'AppRunningRecord ID #1',
+    '  process name [example.incomplete]',
+    '  state #FOREGROUND',
+    'AppRunningRecord ID #2',
+    '  process name [com.ohos.system]',
+    '  pid #20 uid #20005',
+    '  state #FOREGROUND',
+    'AppRunningRecord ID #3',
+    '  process name [com.usb.right]',
+    '  pid #25',
+    '  state #FOREGROUND',
+    'AppRunningRecord ID #4',
+    '  pid #30 uid #20006',
+    '  process name [example.active:worker]',
+    '  state #FOREGROUND',
+    'AppRunningRecord ID #5',
+    '  process name [example.later]',
+    '  pid #40',
+    '  state #FOREGROUND',
+  ].join('\r\n')
+  assert.deepEqual(await f.read(dump, scope), { name: 'example.active:worker', pid: 30 })
+  assert.deepEqual(f.calls, [['chosen', 'aa dump -a', scope]])
+  assert.equal(f.calls[0][2], scope)
+})
+
+test('Harmony foreground selection separates unfinished records and ignores trailing child PIDs', async () => {
+  const f = harmonyForegroundFixture()
+  const dump = [
+    'AppRunningRecords:',
+    'AppRunningRecord ID #1',
+    '  process name [example.truncated]',
+    '  pid #11',
+    'AppRunningRecord ID #2',
+    '  process name [example.foreground]',
+    '  state #FOREGROUND',
+    '  uiextension provider #0',
+    '  pid #22',
+    'AppRunningRecord ID #3',
+    '  process name [example.other]',
+    '  state #FOREGROUND',
+  ].join('\n')
+  assert.deepEqual(await f.read(dump), { name: 'example.foreground', pid: 0 })
+  assert.deepEqual(await f.read(dump.replace('state #FOREGROUND', 'state #BACKGROUND')), {
+    name: 'example.other', pid: 0,
+  })
+  const malformedHeading = 'AppRunningRecord ID #1\npid #99\nAppRunningRecord [broken]\n' +
+    'process name [example.foreground]\nstate #FOREGROUND'
+  assert.deepEqual(await f.read(malformedHeading), { name: 'example.foreground', pid: 0 })
+  const unframed = 'process name [old]\npid #99\nprocess name [new]\nstate #FOREGROUND'
+  assert.deepEqual(await f.read(unframed), { name: 'new', pid: 0 })
+})
+
+test('Harmony foreground selection rejects malformed fields and keeps only a known foreground name', async () => {
+  const f = harmonyForegroundFixture()
+  for (const invalid of ['-1', '0', '12.5', '12junk', '9007199254740992', '12\npid #13']) {
+    const dump = 'process name [example.label]\npid #' + invalid + '\nstate #FOREGROUND'
+    assert.deepEqual(await f.read(dump), { name: 'example.label', pid: 0 }, invalid)
+  }
+  for (const dump of [
+    '',
+    'process name [missing-bracket\npid #12\nstate #FOREGROUND',
+    'process name [   ]\npid #12\nstate #FOREGROUND',
+    'process name [example.label]\npid #12\nstate #FOREGROUND-extra',
+    'process name [example.label]\npid #12',
+    'process name [com.ohos.system]\npid #12\nstate #FOREGROUND',
+  ]) {
+    assert.deepEqual(await f.read(dump), { name: '', pid: 0 }, dump)
   }
 })

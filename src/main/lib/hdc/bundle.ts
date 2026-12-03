@@ -5,11 +5,10 @@ import {
 import type { DeviceClient } from './serverPort'
 import { handleEvent } from 'share/main/lib/util'
 import { shell } from './base'
-import { getBundles, isSystemBundle } from './bundleList'
-import trim from 'licia/trim'
+import { getBundles } from './bundleList'
+import { parseForegroundBundle } from './foregroundBundle'
 import { getOnlineBundleInfo } from './onlineBundleInfo'
 import log from 'share/common/log'
-import map from 'licia/map'
 import startWith from 'licia/startWith'
 import { sendAll } from 'share/main/lib/window'
 
@@ -216,40 +215,7 @@ export const uninstallBundle = async (connectKey: string, bundleName: string, co
 }
 
 export const getTopBundle = async (connectKey: string, context?: DeviceOperationContext) => {
-  const abilityInfo = await shell(connectKey, 'aa dump -a', context)
-  const lines = map(abilityInfo.split('\n'), (line) => trim(line))
-
-  let name = ''
-  let pid = 0
-  let state = ''
-  for (let i = 0, len = lines.length; i < len; i++) {
-    const line = lines[i]
-    if (startWith(line, 'process name')) {
-      name = line.slice('process name ['.length, -1)
-    } else if (startWith(line, 'pid')) {
-      const pidMatch = line.match(/^pid #(\d+)\b/)
-      pid = pidMatch ? Number(pidMatch[1]) : 0
-    } else if (startWith(line, 'state')) {
-      if (line === 'state #FOREGROUND' && name && !isSystemBundle(name)) {
-        state = 'foreground'
-        break
-      }
-      // The next record may omit a PID or put it before the process name.
-      name = ''
-      pid = 0
-    }
-  }
-  if (state !== 'foreground') {
-    return {
-      name: '',
-      pid: 0,
-    }
-  }
-
-  return {
-    name,
-    pid,
-  }
+  return parseForegroundBundle(await shell(connectKey, 'aa dump -a', context))
 }
 
 export async function init(c: DeviceClient) {
