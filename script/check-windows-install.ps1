@@ -10,8 +10,8 @@ $pkg = Get-Content package.json -Raw | ConvertFrom-Json
 $installer = (Resolve-Path "release/$($pkg.version)/$($pkg.productName)-$($pkg.version)-win-x64.exe").Path
 $installDir = Join-Path $env:RUNNER_TEMP ('Scrcpy Harmony Installed ' + [guid]::NewGuid())
 $executable = Join-Path $installDir "$($pkg.productName).exe"
-function Install-AtTestPath([string]$package) {
-  $installerProcess = Start-Process -FilePath $package -ArgumentList "/S /currentuser /D=$installDir" -WindowStyle Hidden -PassThru
+function Install-AtTestPath([string]$package, [string]$mode = 'currentuser', [string]$options = '') {
+  $installerProcess = Start-Process -FilePath $package -ArgumentList "/S /$mode $options /D=$installDir" -WindowStyle Hidden -PassThru
   if (!$installerProcess.WaitForExit(120000)) {
     Stop-Process -Id $installerProcess.Id -Force
     throw 'NSIS installation timed out'
@@ -25,8 +25,10 @@ if ($env:SCRCPY_PLUS_UPGRADE_BASELINE) {
   if (!(Test-Path -LiteralPath (Join-Path $installDir 'resources/airplay/plus_airplay.node') -PathType Leaf)) {
     throw 'Verified dev.5 receiver missing before upgrade'
   }
+  Install-AtTestPath $installer 'currentuser' '--updated'
+} else {
+  Install-AtTestPath $installer
 }
-Install-AtTestPath $installer
 if (!(Test-Path -LiteralPath $executable -PathType Leaf)) {
   throw "Installed executable is missing: $executable"
 }
@@ -64,10 +66,53 @@ try {
 python script/check-nsis-package.py $installer --installed $installDir
 if ($LASTEXITCODE -ne 0) { throw 'NSIS plug-in, stub or installed notice check failed' }
 
-# The uninstaller normally relaunches from TEMP. Wait for its child as well.
-$uninstaller = Join-Path $installDir "Uninstall $($pkg.productName).exe"
-$uninstallProcess = Start-Process -FilePath $uninstaller -ArgumentList '/S /currentuser' -PassThru -Wait
-if ($uninstallProcess.ExitCode -ne 0 -or (Test-Path -LiteralPath $executable) -or (Test-Path -LiteralPath $uninstaller) -or (Test-Path -LiteralPath (Join-Path $installDir 'licenses/nsis'))) {
-  throw 'Silent NSIS uninstall failed to remove the application, uninstaller or notices'
+function Get-TestShortcuts([string]$mode) {
+  $folders = if ($mode -eq 'allusers') { 'CommonPrograms', 'CommonDesktopDirectory' } else { 'Programs', 'DesktopDirectory' }
+  foreach ($folder in $folders) {
+    Join-Path ([Environment]::GetFolderPath($folder)) "$($pkg.productName).lnk"
+  }
 }
-Write-Host 'Silent current-user uninstall removed the application, uninstaller and NSIS notices'
+function Assert-Shortcut([string]$link) {
+  if (!(Test-Path -LiteralPath $link -PathType Leaf)) { throw "Missing shortcut: $link" }
+  $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+  if ($shortcut.TargetPath -ne $executable -or $shortcut.Arguments -ne '') { throw "Unexpected target or arguments in $link" }
+  if ($shortcut.Description -cne $pkg.description -or $shortcut.IconLocation -ne "$executable,0") {
+    throw "Incorrect description or icon in $link"
+  }
+  $folder = (New-Object -ComObject Shell.Application).Namespace((Split-Path -Parent $link))
+  $item = $folder.ParseName((Split-Path -Leaf $link))
+  $id = $item.ExtendedProperty('System.AppUserModel.ID')
+  if ($id -cne $pkg.appId) { throw "Incorrect AppUserModelID '$id' in $link" }
+  Write-Host "Verified $link -> $executable ($id)"
+}
+function Uninstall-FromTestPath([string]$mode) {
+  # Wait for the child that performs the removal from TEMP as well.
+  $uninstaller = Join-Path $installDir "Uninstall $($pkg.productName).exe"
+  $process = Start-Process -FilePath $uninstaller -ArgumentList "/S /$mode" -PassThru -Wait
+  if ($process.ExitCode -ne 0) { throw "Silent uninstall failed: $($process.ExitCode)" }
+  foreach ($file in (@($executable, $uninstaller, (Join-Path $installDir 'licenses/nsis')) + @(Get-TestShortcuts $mode))) {
+    if (Test-Path -LiteralPath $file) { throw "Uninstall left $file" }
+  }
+  Write-Host "Silent $mode uninstall removed the application, uninstaller, shortcuts and NSIS notices"
+}
+
+$userLinks = @(Get-TestShortcuts 'currentuser')
+foreach ($link in $userLinks) { Assert-Shortcut $link }
+# An automatic update must respect a desktop shortcut removed by the user.
+Remove-Item -LiteralPath $userLinks[1]
+Install-AtTestPath $installer 'currentuser' '--updated'
+Assert-Shortcut $userLinks[0]
+if (Test-Path -LiteralPath $userLinks[1]) { throw 'Update recreated the deleted desktop shortcut' }
+$marker = 'scrcpy-nsis-' + [guid]::NewGuid()
+node script/check-nsis-jump-list.cjs seed $executable $marker
+if ($LASTEXITCODE -ne 0) { throw 'Could not verify seeded Jump List' }
+Uninstall-FromTestPath 'currentuser'
+node script/check-nsis-jump-list.cjs removed $executable $marker
+if ($LASTEXITCODE -ne 0) { throw 'Uninstall left the seeded Jump List' }
+
+Install-AtTestPath $installer 'allusers'
+foreach ($link in (Get-TestShortcuts 'allusers')) { Assert-Shortcut $link }
+foreach ($link in $userLinks) {
+  if (Test-Path -LiteralPath $link) { throw "Per-machine install wrote per-user shortcut $link" }
+}
+Uninstall-FromTestPath 'allusers'
