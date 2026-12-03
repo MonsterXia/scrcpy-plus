@@ -70,7 +70,7 @@ await bundle({
             'const store = { get: (key) => key === "screencast-synthetic" ? global.displayWindowData : undefined, set() {} }; export const getWindowStore = () => store; export const getScreencastStore = () => store;',
         }))
         b.onLoad({ filter: /hdc[/\\]captureSessions\.ts$/ }, () => ({
-          contents: 'export const registerCaptureWindow = () => () => {}; export async function closeCaptureWindow() {}',
+          contents: 'export const registerCaptureWindow = () => () => {}; export async function closeCaptureWindow() {}; export function setCaptureServerPort() { throw Error("Device operations forbidden in display fixture") }',
         }))
         b.onLoad({ filter: /share[/\\]main[/\\]lib[/\\]util\.ts$/ }, () => ({
           contents:
@@ -86,6 +86,7 @@ await bundle({
 
 const sourceFiles = [
   'src/main/window/screencast.ts',
+  'src/main/window/screencastBounds.ts',
   'src/renderer/screencast/components/Toolbar.module.scss',
   'src/renderer/screencast/components/Screencast.module.scss',
   'src/renderer/screencast/lib/ScreencastClient.ts',
@@ -202,6 +203,9 @@ for (const pixels of [
               await page.evaluate(() => document.fonts.ready)
               const toggle = page.locator('[aria-controls="screencast-tools"]')
               if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.press('Enter')
+              // Sample wheel access with the pointer over the panel, as it is
+              // during use. Leaving the pointer outside starts the idle timer.
+              await page.locator('#screencast-tools').hover()
               await page
                 .locator('#screencast-tools')
                 .evaluate((el) => el.scrollTo(0, 0))

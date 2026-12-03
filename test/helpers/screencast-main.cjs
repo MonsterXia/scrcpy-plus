@@ -47,6 +47,7 @@ exports.screencastMain = function (
     create() {
       const win = new EventEmitter()
       let destroyed = false
+      win.isDestroyed = () => destroyed
       win.getBounds = () => ({ x: 0, y: 0, width: 500, height: 640 })
       win.setMinimumSize = win.setBounds = win.setAlwaysOnTop = () => {}
       win.focus = () => {
@@ -79,8 +80,9 @@ exports.screencastMain = function (
           false,
           'must not close a destroyed BrowserWindow',
         )
-        win.emit('close')
-        win.destroy()
+        const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true } }
+        win.emit('close', event)
+        if (!event.defaultPrevented) win.destroy()
       }
       win.on('closed', () => {
         if (current === win) current = undefined
@@ -234,7 +236,9 @@ exports.screencastMain = function (
     hasHandler: name => handlers.has(name),
     create,
     addDriver,
-    show: (target = { key: 'synthetic-target', name: 'Synthetic', ohosVersion: '', sdkVersion: '' }) => windowModule.showWin(target),
+    setAutomationHooks: windowModule.setAutomationHooks,
+    isCaptureDocument: windowModule.isCaptureDocument,
+    show: (target = { key: 'synthetic-target', name: 'Synthetic', ohosVersion: '', sdkVersion: '' }, gui = true) => windowModule.showWin(target, gui),
     listSessions: windowModule.listSessions,
     changeServer: windowModule.changeServer,
     close: windowModule.closeWin,
