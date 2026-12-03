@@ -202,6 +202,21 @@ async def paired_service(udid, name):
         yield service
 
 
+async def pid_list(udid):
+    try:
+        async with paired_service(udid, 'com.apple.os_trace_relay') as service:
+            await service.send({'Request': 'PidList'})
+            # The relay prefixes its length-framed plist with one byte.
+            await service.reader.readexactly(1)
+            response = await service.receive()
+    except asyncio.IncompleteReadError as error:
+        raise DeviceServiceError('disconnected') from error
+    payload = response.get('Payload')
+    if not isinstance(payload, dict):
+        raise DeviceServiceError('device-error')
+    return payload
+
+
 async def _ddi_query(service, request):
     try:
         reply = await service.request(request)

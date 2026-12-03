@@ -142,7 +142,8 @@ class UsbServiceTests(unittest.IsolatedAsyncioTestCase):
                 await writer.start_tls(self.ssl)
                 ports = {'com.apple.mobile.installation_proxy': 12345, 'com.apple.misagent': 12346,
                          'com.apple.mobile.mobile_image_mounter': 12347,
-                         'com.apple.afc': 12348, 'com.apple.mobile.house_arrest': 12349}
+                         'com.apple.afc': 12348, 'com.apple.mobile.house_arrest': 12349,
+                         'com.apple.os_trace_relay': 12350}
                 while True:
                     try:
                         request = await service.receive()
@@ -176,7 +177,11 @@ class UsbServiceTests(unittest.IsolatedAsyncioTestCase):
                         await writer.drain()
                     return
                 request = await service.receive()
-                if port == 12346:
+                if port == 12350:
+                    self.assertEqual(request, {'Request': 'PidList'})
+                    writer.write(b'\x01')
+                    await service.send(self.pid_reply)
+                elif port == 12346:
                     self.assertEqual(request, {'MessageType': 'CopyAll', 'ProfileType': 'Provisioning'})
                     await service.send({'Status': 0, 'Payload': [self.profile]})
                 elif port == 12347:
@@ -209,6 +214,15 @@ class UsbServiceTests(unittest.IsolatedAsyncioTestCase):
             self.failures.append(error)
         finally:
             writer.close()
+
+    async def test_pid_list_uses_selected_usb_relay(self):
+        expected = {'42': {'ProcessName': 'Example'}}
+        self.pid_reply = {'Payload': expected}
+        self.assertEqual(await usb.pid_list(self.udid), expected)
+        self.assertEqual(set(self.ids), {self.usb_device_id})
+        self.pid_reply = {'Payload': []}
+        with self.assertRaisesRegex(usb.DeviceServiceError, 'device-error'):
+            await usb.pid_list(self.udid)
 
     async def test_app_list_use_paired_usb_services(self):
         rows = []

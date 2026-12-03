@@ -15,7 +15,7 @@ import uuid
 from contextlib import asynccontextmanager, contextmanager, redirect_stdout
 from pathlib import Path
 
-from usb_services import MAX_SERVICE, AfcFiles, DeviceServiceError, InstallationProxy, media_files, paired_service
+from usb_services import MAX_SERVICE, AfcFiles, DeviceServiceError, InstallationProxy, media_files, paired_service, pid_list
 
 LIMIT = 4096
 BUNDLE = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,254}')
@@ -235,12 +235,11 @@ async def developer_provider(lockdown):
         yield rsd
 
 
-async def process_rows(lockdown):
+async def process_rows(lockdown, udid):
     from pymobiledevice3.exceptions import PyMobileDevice3Exception
     from pymobiledevice3.services.dvt.instruments.device_info import DeviceInfo
     from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
     from pymobiledevice3.services.installation_proxy import InstallationProxyService
-    from pymobiledevice3.services.os_trace import OsTraceService
     try:
         async with asyncio.timeout(10):
             async with developer_provider(lockdown) as provider, DvtProvider(provider) as dvt, DeviceInfo(dvt) as info:
@@ -251,12 +250,9 @@ async def process_rows(lockdown):
     except (PyMobileDevice3Exception, TimeoutError, OSError, UnsupportedUsbDeveloperVersion):
         # Without a developer service, os_trace still exposes PID/name. It
         # does not establish a process-to-bundle identity for termination.
-        async with OsTraceService(lockdown) as trace:
-            payload = (await trace.get_pid_list()).get('Payload')
-            if not isinstance(payload, dict):
-                raise RuntimeError('invalid process list')
-            processes = [{'pid': int(pid), 'name': value.get('ProcessName')}
-                         for pid, value in bounded(payload).items() if str(pid).isdecimal()]
+        payload = bounded(await pid_list(udid))
+        processes = [{'pid': int(pid), 'name': value.get('ProcessName')}
+                     for pid, value in payload.items() if str(pid).isdecimal()]
         users = set()
     for item in processes:
         pid, name, bundle = item.get('pid'), item.get('name'), item.get('bundleIdentifier')
@@ -398,7 +394,7 @@ async def operate(request, emit_row, on_log_ready=None):
             from web_inspection import inspect_web
             await inspect_web(lockdown, request, emit_row)
         elif op == 'processes':
-            async for row in process_rows(lockdown):
+            async for row in process_rows(lockdown, request['udid']):
                 emit_row(row)
         else:
             bundle = request.get('bundleId')
