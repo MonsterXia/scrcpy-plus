@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { observable, runInAction } = require('mobx')
+const { observer } = require('mobx-react-lite')
 const { setup, load, React } = require('./helpers/workspace-renderer.cjs')
 const createRoot = setup(),
   { act } = React
@@ -29,11 +30,14 @@ async function mount(t, file, store, main, extra = {}) {
     },
     { main },
   ).default
-  await act(async () =>
-    root.render(
-      React.createElement(View, { visible: true, onClose: () => {} }),
-    ),
-  )
+  const overviewKey = () => ('overviewTarget' in store ? store.overviewTarget : store.target)?.key
+  const BoundView = observer(() => React.createElement(View, {
+    visible: true,
+    onClose: () => {},
+    deviceKey: overviewKey(),
+    isCurrentDevice: key => overviewKey() === key,
+  }))
+  await act(async () => root.render(React.createElement(BoundView)))
   t.after(async () => {
     await act(async () => root.unmount())
     host.remove()
@@ -41,14 +45,15 @@ async function mount(t, file, store, main, extra = {}) {
   return { host, notices, unmount: () => act(async () => root.unmount()) }
 }
 test('remote uses keyboard buttons, keeps all key codes and consumes rejected inputs', async (t) => {
-  const codes = [],
-    store = observable({ target: { key: 'device' } })
+  const codes = [], devices = [],
+    store = observable({ target: { key: 'other-device' }, overviewTarget: { key: 'device' } })
   const f = await mount(
     t,
     'src/renderer/main/components/overview/RemoteControllerModal.tsx',
     store,
     {
-      inputKey: async (_, code) => {
+      inputKey: async (key, code) => {
+        devices.push(key)
         codes.push(code)
         if (code === 18) throw Error('failed')
       },
@@ -61,8 +66,9 @@ test('remote uses keyboard buttons, keeps all key codes and consumes rejected in
     codes.sort((a, b) => a - b),
     [-1, 1, 2, 16, 17, 18, 2012, 2013, 2014, 2015, 2016],
   )
+  assert.deepEqual(devices, Array(11).fill('device'))
   assert.equal(f.notices.length, 1)
-  await act(async () => runInAction(() => (store.target = null)))
+  await act(async () => runInAction(() => (store.overviewTarget = null)))
   assert.ok(buttons.every((button) => button.disabled))
 })
 async function screenshotFixture(t) {

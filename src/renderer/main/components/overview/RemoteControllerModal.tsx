@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
-import type { IModalProps } from 'share/common/types'
 import { notify } from 'share/renderer/lib/util'
-import store from '../../store'
 import WorkspaceDialog from '../workspace/WorkspaceDialog'
+import type { OverviewToolProps } from './Overview'
 import styles from './RemoteControllerModal.module.scss'
 
 type Position = 'north' | 'west' | 'center' | 'east' | 'south'
@@ -39,12 +38,13 @@ type InputSession = { device: string; pending: boolean }
 export default observer(function RemoteController({
   visible,
   onClose,
-}: IModalProps) {
-  const device = store.target?.key
+  deviceKey: device,
+  isCurrentDevice,
+}: OverviewToolProps) {
   const session = useRef<InputSession | null>(null)
   const [sending, setSending] = useState(false)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     session.current = visible && device ? { device, pending: false } : null
     setSending(false)
     return () => {
@@ -58,12 +58,12 @@ export default observer(function RemoteController({
       !visible ||
       !current ||
       current.pending ||
-      store.target?.key !== current.device
+      !isCurrentDevice(current.device)
     )
       return
 
     const ownsInput = () =>
-      session.current === current && store.target?.key === current.device
+      session.current === current && isCurrentDevice(current.device)
     current.pending = true
     setSending(true)
     try {

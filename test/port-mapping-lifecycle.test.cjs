@@ -73,6 +73,7 @@ async function fixture(
   {
     visible = true,
     target = { key: 'fixture-a' },
+    workspaceTarget,
     strict = false,
     keyed = true,
   } = {},
@@ -119,7 +120,7 @@ async function fixture(
     }
   }
   const mocks = {
-    '../../store': state,
+    '../../store': workspaceTarget ? { target: workspaceTarget } : state,
     'common/util': { t: (key) => key },
     './PortMappingModal.module.scss': {},
     'share/renderer/lib/util': {
@@ -153,6 +154,8 @@ async function fixture(
     h(Modal, {
       key: keyed ? state.target?.key || '' : 'stable',
       visible: state.visible,
+      deviceKey: state.target?.key,
+      isCurrentDevice: key => state.target?.key === key,
       onClose: () =>
         runInAction(() => {
           state.visible = false
@@ -256,6 +259,11 @@ test('hidden mount does not read; open and reopen read only while visible', asyn
   assert.equal(f.calls.listForwards.length, 2)
   await f.settle(f.calls.listForwards[1], [row(1002)])
   assert.deepEqual(f.rows(), ['tcp:1002'])
+})
+
+test('port reads use the Overview binding even when the workspace points to another device', async t => {
+  const f = await fixture(t, { workspaceTarget: { key: 'independent-workspace-device' } })
+  assert.deepEqual(f.calls.listForwards.map(({ args }) => args), [['fixture-a']])
 })
 
 test('no target never reads, target availability starts the visible query', async (t) => {

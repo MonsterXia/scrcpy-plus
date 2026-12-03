@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import types from 'licia/types'
 import copy from 'licia/copy'
 import fileSize from 'licia/fileSize'
+import type { IModalProps } from 'share/common/types'
 import { notify } from 'share/renderer/lib/util'
 import { t } from 'common/util'
 import store from '../../store'
@@ -14,6 +15,17 @@ import StartMirrorIcon from '../workspace/StartMirrorIcon'
 import DeviceSwitcher from '../workspace/DeviceSwitcher'
 
 type HarmonyTool = 'port' | 'remote'
+export type OverviewToolProps = IModalProps & {
+  deviceKey: string | undefined
+  isCurrentDevice: (key: string) => boolean
+}
+
+function isCurrentHarmonyDevice(key: string) {
+  const selected = store.overviewTarget
+  return !!selected && selected.key === key &&
+    (!selected.platform || selected.platform === 'harmony') &&
+    (!selected.state || selected.state === 'ready')
+}
 
 export default observer(function Overview({
   onOpenSettings,
@@ -277,10 +289,14 @@ export default observer(function Overview({
       </>}
       <PortMappingModal
         visible={shownTool === 'port'}
+        deviceKey={shownTool === 'port' ? target?.key : undefined}
+        isCurrentDevice={isCurrentHarmonyDevice}
         onClose={() => closeTool('port')}
       />
       <RemoteControllerModal
         visible={shownTool === 'remote'}
+        deviceKey={shownTool === 'remote' ? target?.key : undefined}
+        isCurrentDevice={isCurrentHarmonyDevice}
         onClose={() => closeTool('remote')}
       />
     </div>

@@ -11,12 +11,12 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { IModalProps } from 'share/common/types'
 import { notify } from 'share/renderer/lib/util'
 import { normalizePort } from '../../lib/portEndpoint'
 import store from '../../store'
 import ConfirmDialog from '../workspace/ConfirmDialog'
 import WorkspaceDialog from '../workspace/WorkspaceDialog'
+import type { OverviewToolProps } from './Overview'
 import styles from './PortMappingModal.module.scss'
 
 type Mapping = { local: string; remote: string }
@@ -52,8 +52,9 @@ function changeMapping(
 export default observer(function PortMappingModal({
   visible,
   onClose,
-}: IModalProps) {
-  const target = store.target?.key
+  deviceKey: target,
+  isCurrentDevice,
+}: OverviewToolProps) {
   const session = useRef<Session | null>(null)
   const grid = useRef<DataGrid | null>(null)
   const [direction, setDirection] = useState<Direction>('forward')
@@ -68,7 +69,7 @@ export default observer(function PortMappingModal({
 
   function isCurrent(candidate: Session) {
     return (
-      session.current === candidate && store.target?.key === candidate.target
+      session.current === candidate && isCurrentDevice(candidate.target)
     )
   }
 

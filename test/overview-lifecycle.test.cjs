@@ -35,7 +35,7 @@ const details = name => ({
 // IPC/notifications and unrelated modals are controlled. ToolbarIcon's thin
 // presentation adapter keeps this runnable in CI without src/share.
 async function fixture(t, { strict = false } = {}) {
-  const store = observable({ overviewTarget: target('synthetic-a') })
+  const store = observable({ overviewTarget: target('synthetic-a'), target: target('other-workspace-device') })
   const requests = [], notifications = []
   const toolVisibility = []
   const h = React.createElement
@@ -52,12 +52,12 @@ async function fixture(t, { strict = false } = {}) {
     },
     'luna-toolbar/react': widgets,
     '../common/loading': { PannelLoading: () => h('div', { 'data-loading': true }) },
-    './PortMappingModal': ({ visible }) => {
-      toolVisibility.push(['port', store.overviewTarget?.key, visible])
+    './PortMappingModal': ({ visible, deviceKey, isCurrentDevice }) => {
+      toolVisibility.push(['port', store.overviewTarget?.key, visible, deviceKey, isCurrentDevice?.(deviceKey)])
       return null
     },
-    './RemoteControllerModal': ({ visible }) => {
-      toolVisibility.push(['remote', store.overviewTarget?.key, visible])
+    './RemoteControllerModal': ({ visible, deviceKey, isCurrentDevice }) => {
+      toolVisibility.push(['remote', store.overviewTarget?.key, visible, deviceKey, isCurrentDevice?.(deviceKey)])
       return null
     },
   }
@@ -108,14 +108,16 @@ async function fixture(t, { strict = false } = {}) {
 test('Harmony tool dialogs never become visible for a replacement device', async t => {
   const f = await fixture(t)
   await f.openTool('portMapping')
-  assert.ok(f.toolVisibility.some(([tool, key, visible]) => tool === 'port' && key === 'synthetic-a' && visible))
+  assert.deepEqual(f.toolVisibility.find(([tool, , visible]) => tool === 'port' && visible),
+    ['port', 'synthetic-a', true, 'synthetic-a', true])
   const android = { key: 'android:synthetic', platform: 'android', state: 'ready' }
   await f.change(android)
   assert.equal(f.toolVisibility.some(([, key, visible]) => key === android.key && visible), false)
 
   await f.change(target('synthetic-b'))
   await f.openTool('remoteController')
-  assert.ok(f.toolVisibility.some(([tool, key, visible]) => tool === 'remote' && key === 'synthetic-b' && visible))
+  assert.deepEqual(f.toolVisibility.find(([tool, , visible]) => tool === 'remote' && visible),
+    ['remote', 'synthetic-b', true, 'synthetic-b', true])
   await f.change(target('synthetic-c'))
   assert.equal(f.toolVisibility.some(([, key, visible]) => key === 'synthetic-c' && visible), false)
 })
