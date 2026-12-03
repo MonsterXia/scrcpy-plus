@@ -1,5 +1,6 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
+const { autorun } = require('mobx')
 const { setup, load } = require('./helpers/workspace-renderer.cjs')
 setup()
 function fixture() {
@@ -12,7 +13,14 @@ function fixture() {
       return () => {}
     },
     getSettingsStore: (key) =>
-      new Promise((resolve) => reads.push({ key, resolve })),
+      new Promise((resolve, reject) =>
+        reads.push({
+          key,
+          resolve,
+          reject,
+          subscribed: typeof listeners.changeSettingsStore === 'function',
+        }),
+      ),
     setSettingsStore: (key, value) =>
       new Promise((resolve, reject) =>
         writes.push({ key, value, resolve, reject }),
@@ -55,6 +63,52 @@ test('settings only publishes successful saves and newer external state wins', a
   f.writes[1].resolve()
   await save
   assert.equal(f.settings.betaUpdate, false)
+})
+
+test('settings can retry an initial read failure while newer writes protect only their own key', async (t) => {
+  const { settings, reads, writes } = fixture()
+  const preferenceKeys = [
+    'language',
+    'theme',
+    'hdcPath',
+    'killHdcWhenExit',
+    'betaUpdate',
+  ]
+  assert.deepEqual(reads.map(({ key }) => key), preferenceKeys)
+  assert.ok(reads.every(({ subscribed }) => subscribed))
+  assert.deepEqual(
+    preferenceKeys.map((key) => settings[key]),
+    ['system', 'light', '', false, false],
+  )
+  const themes = []
+  const stop = autorun(() => themes.push(settings.theme))
+  t.after(stop)
+
+  for (const read of reads) {
+    if (read.key === 'theme') read.reject(new Error('unavailable'))
+    else read.resolve(undefined)
+  }
+  await Promise.resolve()
+  assert.equal(reads.length, 5)
+  assert.equal(settings.theme, 'light')
+
+  const retry = settings.init()
+  const retryReads = reads.slice(5)
+  assert.deepEqual(retryReads.map(({ key }) => key), preferenceKeys)
+  const older = settings.set('theme', 'dark')
+  const newer = settings.set('theme', 'system')
+  assert.equal(settings.theme, 'light')
+  writes[1].resolve()
+  await newer
+  writes[0].resolve()
+  await older
+
+  const diskValues = { theme: 'dark', hdcPath: '/retry/hdc' }
+  for (const read of retryReads) read.resolve(diskValues[read.key])
+  await retry
+  assert.equal(settings.hdcPath, '/retry/hdc')
+  assert.equal(settings.theme, 'system')
+  assert.deepEqual(themes, ['light', 'system'])
 })
 test('main window forwards settings changes once and retains existing invoke handlers', () => {
   const handlers = new Map(),

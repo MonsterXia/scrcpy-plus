@@ -109,7 +109,7 @@
 | `src/renderer/main/components/webview` | `Webview.tsx`（renderer）、`Webview.module.scss` | 改 | WebView 面板及样式仍待；核对 `hdc/webview*.ts` 与设备切换状态。 |
 | `src/renderer/main/lib` | `util.ts`（renderer） | 改 | 截图转换见[截图面板 PNG 转换](#截图面板-png-转换)。[端口映射输入](#端口映射输入)已独立替换。布局 XML 入口见[设备布局树转换](#设备布局树转换)。剪贴板写入单独跟踪。 |
 | `src/renderer/main/store` | `application.ts`（renderer）、`layout.ts`（renderer）、`process.ts`（renderer） | 改 | `10a2fb8` 已独立替换三组面板持久化偏好，并引入 `panelPreferences.ts`。该批验证包含旧布局权重的读取。 |
-| `src/renderer/main/store` | `index.ts`（renderer）、`settings.ts`（renderer） | 改 | 工作区设备、面板及设置状态仍有 Echo 行；`#118`、`#133` 只覆盖各自的共享偏好和三组面板接口。 |
+| `src/renderer/main/store` | `index.ts`（renderer）、`settings.ts`（renderer） | 改 | [Renderer 设置状态](#renderer-设置状态)已在本地候选独立替换。工作区设备和面板编排继续跟踪；`#118`、`#133` 覆盖各自的共享偏好和三组面板接口。 |
 | `src/renderer/screencast` | `App.tsx`（renderer）、`store.ts`（renderer） | 改 | 投屏渲染窗口装配和会话状态待核。保留本仓设备切换与恢复逻辑。 |
 | `src/renderer/screencast/components` | `Screencast.tsx`（renderer）、`Screencast.module.scss`、`Toolbar.tsx`（renderer）、`Toolbar.module.scss` | 改 | 画布与工具栏仍有旧行，另查 `ToolbarToggle.tsx`、`native-mirror/Toolbar.tsx`。#145 覆盖共享 `ToolbarIcon.tsx`。 |
 | `src/renderer/screencast/lib` | `ScreencastClient.ts`（renderer） | 改 | `5173f34` 合入 #138，取点独立拆至 `pointerPosition.ts`；连接、帧流、输入及会话资源仍需沿实际调用分批。 |
@@ -141,6 +141,18 @@ git diff --name-status 3d0720b 87e36e54 -- src/share src/renderer/icon
 以远端 `7868a337` 和 Echo `2b1439ff` 为来源与行为基线。新 `src/renderer/lib/util.ts` 按 [组件 MIT](../../LICENSES/MIT.txt) 登记。拖放逐文件经原生桥接解析路径，保留 HAP/APK 大小写不敏感匹配、部分失败反馈及原生选择器多选过滤。安装按输入顺序继续，至少一项成功返回真。通知转义译文，IPC 接收原始路径。设置写入将 MobX 可观察值转为快照并等待持久化请求。
 
 Windows 基线原有 51 项定向测试通过，扩充的入口契约在基线 11 项通过。候选 56 项定向验证及改动文件 ESLint、i18n 通过。实窗文件选择、系统拖放与真实设备安装另验。回退本批并重建 renderer，无设置迁移。
+
+## Renderer 设置状态
+
+2026-12-04，本地分支 `codex/echo-renderer-settings` 基于 `58028670`。Echo / surunzi 的 `2b1439ff` 在同名文件维护主题、HDC 路径和退出行为。新 [Settings store](../../src/renderer/main/store/settings.ts) 依据现行工作区消费者、设置 IPC 和基线交互测试独立实现，按[组件 MIT](../../LICENSES/MIT.txt)登记于桌面 notices，保留 Echo 历史署名。
+
+工作区仍构造公开的 `Settings`，默认值依次为 `language: system`、`theme: light`、空 HDC 路径、退出时保留 HDC 和关闭预发布更新。构造时先订阅 `changeSettingsStore` 再发起五项并行读取，失败保留当前值，调用 `init()` 可重新读取。写入等待现有 IPC，失败通过 Promise 返回给调用者，同键写入和外部通知的修订令牌阻止旧读写应答发布，其他键独立。五项继续由 MobX 观察，语言沿用共享 `resolveLocale` 的动态目录，并将无法解析的设置显示为 `system`。工作区编排、preload 和主进程设置处理沿用基线。
+
+- Windows / Node 22.21.1 的干净基线原有 19 项定向测试通过。新增失败后显式重读、同键写入逆序回包、跨键隔离与 MobX 观察用例后，`node --test test/settings-sync.test.cjs test/i18n.test.cjs test/shared-preferences.test.cjs test/settings-page.test.cjs` 在基线和候选均为 20/20。仅在内存中移除基线旧写入检查时，新用例因旧值覆盖而失败。
+- 基线和候选使用实际共享语言模块执行同一组 VM 操作，五项观察值、动态注册语言的规范化、IPC 原始写入值、未知键与拒绝写入的记录逐项一致。
+- 候选 Vite 生产 renderer 在内存构建，source map 收录工作区实际使用的 `settings.ts`。该文件的 ESLint、TypeScript 定向诊断、Prettier、i18n 和 `git diff --check` 通过。桌面 notices 生成结果只增加本组件一行。
+
+本地实现和定向验证已完成，待独立复审与集成。Electron 实窗、真机及安装版留待相应批次。回退本文件和对应 notices 登记并重建 renderer 与桌面暂存目录即可恢复旧实现，无配置迁移。
 
 ## 候选验证
 
