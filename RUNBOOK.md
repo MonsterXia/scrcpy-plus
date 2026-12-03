@@ -106,6 +106,10 @@ Windows 本机定向测试 38 项通过、1 项平台跳过。`npm test` 应用�
 
 从[MIT 迁移当前进度](docs/maintenance/mit-runbook.md#当前进度)选择下一批组件或平台验收。Echo、hdckit、Luna 和 Licia 的范围与关闭条件见[四项上游重写验收](docs/maintenance/mit-runbook.md#四项上游重写验收)。桌面、CLI/MCP、iOS 助手及 Android USB 的其余工作见[待处理的许可事项](docs/maintenance/mit-runbook.md#待处理的许可事项)。旧版本的来源、哈希及制品内容见[许可与安装包清单](docs/maintenance/mit-migration.md)。
 
+## Echo 桌面构建暂存
+
+以 `7868a337` 为行为基线，重写桌面发行清单、构建素材选择及 npm 调用目录。Windows 候选通过 24 项构建及封装参数夹具，含基线也通过的目录联接回归。实际安装包及封装配置另行验收。见 [Echo 专项记录](docs/maintenance/echo-migration.md#桌面构建暂存)。
+
 ## 1.0.5-dev.5 开发预发布
 
 功能基线为 master 的 `0ebfac3`。[开发预发布](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5) 已公开。Windows x64 和 Mac Apple Silicon 的发行包及独立 CLI/MCP 包已验证。12 项附件回读核验和公开后的 8 个更新渠道场景通过。见[本版说明](docs/releases/1.0.5-dev.5.md)。
