@@ -1,5 +1,5 @@
 import type { DeviceOperationContext } from '../../common/automation/deviceContext'
-import { checkContext, MAX_IMAGE_BYTES } from '../../common/automation/protocol'
+import { checkContext, MAX_IMAGE_BYTES, UnconfirmedProcessCleanup } from '../../common/automation/protocol'
 import {
   IpcInputKey,
   IpcScreencap,
@@ -306,6 +306,7 @@ export async function captureDeviceJpeg(connectKey: string, context?: DeviceOper
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy-plus-snapshot-'))
   const dest = path.join(directory, 'capture.jpeg')
   let dispatched = false
+  let transferUnconfirmed = false
   let image: Buffer
   try {
     checkContext(request)
@@ -336,15 +337,22 @@ export async function captureDeviceJpeg(connectKey: string, context?: DeviceOper
     if (image[0] !== 0xff || image[1] !== 0xd8 || image.at(-2) !== 0xff || image.at(-1) !== 0xd9)
       throw new Error('Device returned an incomplete JPEG')
   } catch (error) {
+    if (error instanceof UnconfirmedProcessCleanup) {
+      transferUnconfirmed = true
+      logger.warn('Snapshot staging retained because the host transfer may still be running')
+      throw error
+    }
     checkContext(request)
     throw error
   } finally {
-    await Promise.all([
-      fs.remove(directory).catch(() => logger.warn('Failed to remove local snapshot staging directory')),
-      dispatched && runFiniteShell(connectKey, `rm -f ${remote}`, { ...authority, timeoutMs: SNAPSHOT_CLEANUP_TIMEOUT_MS })
-        .then(output => checkSnapshotOutput(output, 'cleanup'))
-        .catch(() => logger.warn('Failed to remove remote snapshot staging file')),
-    ])
+    if (!transferUnconfirmed) {
+      await Promise.all([
+        fs.remove(directory).catch(() => logger.warn('Failed to remove local snapshot staging directory')),
+        dispatched && runFiniteShell(connectKey, `rm -f ${remote}`, { ...authority, timeoutMs: SNAPSHOT_CLEANUP_TIMEOUT_MS })
+          .then(output => checkSnapshotOutput(output, 'cleanup'))
+          .catch(() => logger.warn('Failed to remove remote snapshot staging file')),
+      ])
+    }
   }
   if (context) checkContext(context)
   return image

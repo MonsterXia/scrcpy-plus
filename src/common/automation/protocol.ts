@@ -13,6 +13,9 @@ export interface AutomationContext { clientId: string; deadline: number; signal:
 export class AutomationFault extends Error {
   constructor(public code: ErrorCode, message: string, public outcome: Outcome = 'not-started', public retryable = false) { super(message) }
 }
+export class UnconfirmedProcessCleanup extends AutomationFault {
+  constructor(message: string) { super('OUTCOME_UNKNOWN', message, 'unknown') }
+}
 export interface ParameterSchema {
   type: 'string' | 'integer' | 'number' | 'boolean'
   minLength?: number; maxLength?: number; minimum?: number; maximum?: number; enum?: readonly string[]

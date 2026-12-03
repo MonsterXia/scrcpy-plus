@@ -132,7 +132,7 @@ async function fixture(options = {}) {
   }
 
   return {
-    calls, staged, removed, reads, warnings, scoped, capture: hdc.captureDeviceJpeg,
+    calls, staged, removed, reads, warnings, scoped, protocol, capture: hdc.captureDeviceJpeg,
     screencap: handlers.get('screencap'),
     automation: load('src/main/automation/adapters/harmonyTools.ts', {
       '../../../common/automation/protocol': protocol,
@@ -242,6 +242,24 @@ test('download cancellation closes the transaction without reading the file', as
   assert.deepEqual(f.calls.map(({ phase }) => phase), ['capture', 'receive', 'cleanup'])
   assert.deepEqual(f.reads, [])
   assert.deepEqual(f.removed, f.staged)
+})
+
+test('an unconfirmed wrapper stop remains unknown and retains both snapshot staging paths', async () => {
+  const controller = new AbortController()
+  const f = await fixture({
+    receive() {
+      controller.abort()
+      throw new f.protocol.UnconfirmedProcessCleanup('HDC wrapper cleanup was not confirmed')
+    },
+  })
+  await assert.rejects(f.automation({ device: key }, fixtureContext(controller)), {
+    code: 'OUTCOME_UNKNOWN', outcome: 'unknown', retryable: false,
+  })
+  assert.deepEqual(f.calls.map(({ phase }) => phase), ['capture', 'receive'])
+  assert.deepEqual(f.reads, [])
+  assert.equal(f.staged.length, 1)
+  assert.deepEqual(f.removed, [])
+  assert.match(f.warnings[0][0], /staging retained/)
 })
 
 test('cleanup failures preserve a valid JPEG and the snapshot artifact', async () => {

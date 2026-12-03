@@ -189,10 +189,11 @@ node -e "const a=require('@electron/asar'); console.log(a.extractFile('dist/echo
 来源为 Echo `2b1439ff` 的 `hdc.ts/screencap`，余项审计固定在 `7868a337`，实现从 #293 合入后的 `78b3e86e` 开始。基线夹具复现了 HDC 切换后取回与清理走新端口，以及取消或设备上下文不匹配时已经开始暂存。改动位于混合来源的 `hdc.ts` 及已有的 `finiteShell.ts`，许可与 notices 沿用现有登记。
 
 - `screencap` 继续返回 Base64，`screen.snapshot` 继续返回 JPEG 字节。事务先校验设备键与请求状态，再固定 HDC 主机、端口和可执行文件。固定 `snapshot_display` 与 `file recv` 共用该端点，桌面预算为 30 秒，自动化沿用调用方截止和取消信号。下载后校验 32 MiB 上限与 JPEG 首尾标记。读取最多再探测一字节，以识别检查大小后继续增长的文件。
-- 仅在截图命令可能发出后尝试一次远端清理，握手和就绪探测不计入。清理使用原端点及独立 5 秒预算。本机目录每次调用独占，在调用结束时尝试清理。清理错误写入诊断，保留已验 JPEG 或原操作错误，自动化仍按调用方状态分类取消与超时。Android 截图、投屏帧和输入路径沿用原入口。
+- 仅在截图命令可能发出后尝试一次远端清理，握手和就绪探测不计入。清理使用原端点及独立 5 秒预算。本机目录每次调用独占，正常结束及已确认停止的失败路径均尝试清理。清理错误写入诊断，保留已验 JPEG 或原操作错误，自动化仍按调用方状态分类取消与超时。Android 截图、投屏帧和输入路径沿用原入口。
 - Windows Node 22 定向测试 40 项通过，其中新增截图夹具 13 项。覆盖切换端点、并发隔离、取消前后、失败确认、大小与 JPEG 校验、清理失败和两个返回格式。另有 136 项有限 Shell、概览及目标枚举回环用例通过。默认沙盒拒绝回环连接并返回 `EACCES`，授权本机回环后复验通过。`build:main`、变更文件 ESLint 和 TypeScript 诊断检查、i18n 通过。未运行全量应用测试、Electron GUI 或真机。下一步在授权设备复验原图、下载中拔插及原端点的临时文件清理，再接共享有限命令批次。
-- 独立复审核实 `7bee958c` 的 Windows 原生启动器对已配置的 `.cmd` HDC 包装脚本返回 `EINVAL`。`.cmd` 和 `.bat` 改用 hdckit 的 execa 已依赖的 `cross-spawn`，保持独立 argv、输出上限及只终止本次启动的进程。新增真实 `.cmd` 夹具在基线复现 `EINVAL`，修正后逐项核对端口、设备键及带空格和元字符的收发路径。复验 41 项定向测试和 `build:main` 通过。
+- 独立复审核实 `7bee958c` 的 Windows 原生启动器对已配置的 `.cmd` HDC 包装脚本返回 `EINVAL`。`.cmd` 和 `.bat` 改用 hdckit 的 execa 已依赖的 `cross-spawn`，保持独立 argv 和输出上限。新增真实 `.cmd` 夹具在基线复现 `EINVAL`，修正后逐项核对端口、设备键及带空格和元字符的收发路径。复验 41 项定向测试和 `build:main` 通过。
 - `cross-spawn` 沿用锁文件中的版本，其许可随桌面 notices。Windows 事务、有限 Shell、包装器与发行暂存夹具合计 72 项通过，生产 main 的 source map 收录此启动器。
+- 最终复审在 `ae4b1da` 复现了取消返回后 `.cmd` 的前台子进程仍写入文件。包装器停止时对本次启动的 PID 使用 `taskkill /T /F`，最多等 5 秒确认树终止和包装器关闭。确认后保留 `CANCELLED` 或 `TIMEOUT`；无法确认则返回不可自动重试的 `OUTCOME_UNKNOWN`，保留本机 `scrcpy-plus-snapshot-*` 目录和设备端 `/data/local/tmp/scrcpy-plus-*.jpeg`。只有确认相关进程退出后才可清理这些文件。真实 `.cmd` 夹具确认返回后没有迟写，无关的兄弟进程继续运行。截图夹具确认取消信号存在时仍保留未知结果及两处暂存。Windows 定向复验 45 项通过。
 
 ## 截图面板 PNG 转换
 
