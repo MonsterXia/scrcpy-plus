@@ -11,6 +11,7 @@ async function fixture(t, capture = 'aGVsbG8=') {
   const writes = [],
     notices = [],
     downloads = [],
+    conversions = [],
     store = observable({ target: { key: 'A' } })
   const globals = {
     main: { screencap: async () => capture },
@@ -50,7 +51,10 @@ async function fixture(t, capture = 'aGVsbG8=') {
       'share/renderer/lib/util': shared,
       '../../lib/util': {
         ...local,
-        toPng: async () => 'data:image/png;base64,aGVsbG8=',
+        toPng: async (source) => {
+          conversions.push(source)
+          return 'data:image/png;base64,aGVsbG8='
+        },
       },
       'licia/download': (...args) => downloads.push(args),
       'licia/loadImg': (_, callback) =>
@@ -71,7 +75,7 @@ async function fixture(t, capture = 'aGVsbG8=') {
     [...host.querySelectorAll('button')].find(
       (button) => button.textContent === 'copy',
     )
-  return { host, store, writes, notices, downloads, copy }
+  return { host, store, writes, notices, downloads, conversions, copy }
 }
 
 test('screenshot Copy stays busy until the actual clipboard write succeeds', async (t) => {
@@ -144,5 +148,26 @@ test('Android PNG screenshots preserve their native bytes, filename and MIME typ
   await act(async () => f.copy().click())
   const clipboard = f.writes[0].items[0].data['image/png']
   assert.equal(Buffer.from(await clipboard.arrayBuffer()).toString('base64'), png)
+  assert.deepEqual(f.conversions, [])
+  await act(async () => f.writes[0].resolve())
+})
+
+test('legacy JPEG exports its original bytes and converts to PNG for Copy', async (t) => {
+  const jpeg = '/9j/4AAQSkZJRgABAQAAAQABAAD/2Q=='
+  const f = await fixture(t, jpeg)
+  assert.match(f.host.textContent, /360×720 · JPEG · 22B/)
+  const save = [...f.host.querySelectorAll('button')].find(button => button.textContent === 'save')
+  await act(async () => save.click())
+  const [[file, name, mime]] = f.downloads
+  assert.equal(name, 'screenshot.jpeg')
+  assert.equal(mime, 'image/jpeg')
+  assert.equal(Buffer.from(await file.arrayBuffer()).toString('base64'), jpeg)
+  assert.deepEqual(f.conversions, [])
+
+  await act(async () => f.copy().click())
+  assert.deepEqual(f.conversions, [`data:image/jpeg;base64,${jpeg}`])
+  const clipboard = f.writes[0].items[0].data['image/png']
+  assert.equal(clipboard.type, 'image/png')
+  assert.equal(await clipboard.text(), 'hello')
   await act(async () => f.writes[0].resolve())
 })

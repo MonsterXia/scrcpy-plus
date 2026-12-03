@@ -150,3 +150,81 @@ test('overview picker includes USB iPhone but excludes AirPlay, and ready iOS us
   assert.equal(nav.host.querySelector('[data-navigation="shell"]').textContent,'iosDeviceFiles')
   assert.equal(nav.host.querySelector('[data-navigation="overview"]').disabled,false)
 })
+
+test('Workspace retains the captured screenshot and its viewer when switching tabs or language', async (t) => {
+  const target = { key: 'harmony:A', platform: 'harmony' }
+  const store = observable({
+    theme: 'light',
+    ready: true,
+    panel: 'overview',
+    target,
+    overviewTarget: target,
+    selectPanel(id) { this.panel = id },
+  })
+  const language = observable({ current: 'en-US' })
+  const translations = {
+    'en-US': require('../src/common/langs/en-US.json'),
+    'zh-CN': require('../src/common/langs/zh-CN.json'),
+  }
+  const captures = [], commands = []
+  const viewer = Object.fromEntries(
+    ['rotate', 'zoom', 'zoomTo', 'reset'].map(method => [
+      method, (...args) => commands.push([method, ...args]),
+    ]),
+  )
+  const mocks = {
+    './store': store,
+    '../../store': store,
+    '../lib/useHapDrop': () => {},
+    './components/common/loading': { PannelLoading: () => null },
+    'common/util': { t: key => translations[language.current][key] },
+    'share/renderer/lib/util': { notify: () => {} },
+    'licia/loadImg': (_, callback) => callback(null, { width: 360, height: 720 }),
+    'luna-image-viewer/react': ({ image, onCreate }) => {
+      React.useEffect(() => onCreate(viewer), [])
+      return React.createElement('img', { 'data-viewer': true, src: image })
+    },
+  }
+  for (const path of [
+    'devices/Devices', 'overview/Overview', 'application/Application',
+    'process/Process', 'shell/Shell', 'layout/Layout', 'webview/Webview',
+    'hilog/Hilog', 'settings/SettingsContent', 'ios/IosDeviceTools',
+    'ios/IosWdaTools', 'ios/IosWebTools',
+  ]) mocks[`./components/${path}`] = () => null
+
+  const App = load('src/renderer/main/App.tsx', mocks, {
+    main: { screencap: async key => { captures.push(key); return '/9j/2Q==' } },
+  }).default
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  t.after(async () => { await act(async () => root.unmount()); host.remove() })
+  await act(async () => root.render(React.createElement(App)))
+  const go = id => act(async () => host.querySelector(`[data-navigation="${id}"]`).click())
+  assert.deepEqual(captures, [])
+
+  await go('screenshot')
+  const panel = host.querySelector('#panel-screenshot')
+  const preview = panel.querySelector('[data-viewer]')
+  assert.equal(preview.getAttribute('src'), 'data:image/jpeg;base64,/9j/2Q==')
+  assert.equal(panel.querySelector('h1').textContent, translations['en-US'].screenshot)
+
+  await go('overview')
+  assert.equal(panel.getAttribute('aria-hidden'), 'true')
+  await act(async () => runInAction(() => { language.current = 'zh-CN' }))
+  await go('screenshot')
+  assert.equal(panel.getAttribute('aria-hidden'), 'false')
+  assert.equal(panel.querySelector('h1').textContent, translations['zh-CN'].screenshot)
+  assert.equal(panel.querySelector('[data-viewer]'), preview)
+  assert.deepEqual(captures, ['harmony:A'])
+
+  for (const key of ['rotateLeft', 'rotateRight', 'zoomIn', 'zoomOut', 'actualSize', 'reset']) {
+    const label = translations['zh-CN'][key]
+    const button = [...panel.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === label)
+    assert.ok(button && !button.disabled, label)
+    await act(async () => button.click())
+  }
+  assert.deepEqual(commands, [
+    ['rotate', -90], ['rotate', 90], ['zoom', 0.1],
+    ['zoom', -0.1], ['zoomTo', 1], ['reset'],
+  ])
+})
