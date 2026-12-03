@@ -1,4 +1,6 @@
 // Builds the public browser entries and exercises them in an isolated Electron window.
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -10,6 +12,8 @@ import { build as viteBuild } from 'vite'
 
 const require = createRequire(import.meta.url)
 const packages = ['tab', 'setting', 'command-palette']
+const nativePicker = process.argv.includes('--macos-native-picker')
+if (nativePicker) assert.equal(process.platform, 'darwin', 'Native picker mode requires macOS')
 const label = process.argv[2] || 'candidate'
 assert.match(label, /^[a-zA-Z0-9_-]+$/)
 const dir = path.resolve('.superpowers', 'styles-' + label)
@@ -41,6 +45,7 @@ if (!process.argv.includes('--replay')) await viteBuild({ logLevel: 'warn', defi
 } })
 if (process.argv.includes('--prepare')) process.exit(0)
 const hasForm = await fs.access(path.join(dir, 'form/form.js')).then(() => true, () => false)
+if (nativePicker) assert.ok(hasForm, 'Build the SettingPath fixture first')
 const formAssets = hasForm ? '<link rel=stylesheet href=form/form.css><script defer src=form/form.js></script>' : ''
 await fs.writeFile(path.join(dir, 'index.html'), '<meta charset=utf-8><link rel=stylesheet href=widgets.css><script defer src=widgets.js></script>' + formAssets + '<body class=custom-titlebar></body>')
 const entry = path.join(dir, 'main.cjs')
@@ -236,4 +241,52 @@ try {
     assert.ok(result.color)
     console.log(JSON.stringify(result))
   }
+  if (nativePicker) await checkNativePicker(app, page)
 } finally { await app.close() }
+
+async function checkNativePicker(app, page) {
+  const run = await fs.mkdtemp(path.join(dir, 'native-picker-'))
+  const folder = path.join(run, 'Luna 验收')
+  const helper = path.join(run, 'picker-input')
+  const title = 'Scrcpy Plus folder probe ' + path.basename(run)
+  try {
+    await fs.mkdir(folder)
+    await promisify(execFile)('swiftc', ['script/check-macos-folder-picker.swift', '-o', helper])
+    await page.exposeFunction('openTestFolder', options => {
+      assert.deepEqual(options.properties, ['openDirectory'])
+      return app.evaluate(({ dialog }, config) => dialog.showOpenDialog(config),
+        { ...options, defaultPath: folder, title })
+    })
+    await app.evaluate(({ app }) => { app.focus({ steal: true }); globalThis.win.show(); globalThis.win.focus() })
+    await page.waitForFunction(() => document.hasFocus(), undefined, { timeout: 10000 })
+    await page.evaluate(() => {
+      window.folderRequests = 0
+      window.folderResults = []
+      window.main = { async showOpenDialog(options) {
+        window.folderRequests++
+        const result = await window.openTestFolder(options)
+        window.folderResults.push(result)
+        return result
+      } }
+      pathForm.mount(document.body.appendChild(document.createElement('main')), 'en-US', 'light', 'Folder')
+    })
+    const browse = page.locator('main .luna-setting-control .button')
+    const field = page.locator('main .luna-setting-control input')
+    const initial = 'existing setting'
+    await field.fill(initial, { timeout: 10000 })
+    for (const [index, button] of ['CancelButton', 'OKButton'].entries()) {
+      await browse.click({ timeout: 10000 })
+      await page.waitForFunction(count => window.folderRequests === count, index + 1, { timeout: 10000 })
+      await promisify(execFile)(helper, [String(app.process().pid), title, button])
+      await page.waitForFunction(count => window.folderResults.length === count, index + 1, { timeout: 10000 })
+      const result = await page.evaluate(() => window.folderResults.at(-1))
+      const canceled = index === 0
+      assert.equal(result.canceled, canceled)
+      assert.deepEqual(result.filePaths, canceled ? [] : [folder])
+      await page.waitForFunction(value => document.querySelector('main input').value === value, canceled ? initial : folder, { timeout: 10000 })
+    }
+    console.log('SettingPath native cancel and directory selection passed')
+  } finally {
+    await fs.rm(run, { recursive: true, force: true })
+  }
+}
