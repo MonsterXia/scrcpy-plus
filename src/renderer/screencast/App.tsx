@@ -1,15 +1,37 @@
+// SPDX-License-Identifier: MIT
+import { useEffect, useState } from 'react'
+import { observer } from 'mobx-react-lite'
+import { t } from 'common/util'
+import useHapDrop from '../lib/useHapDrop'
 import Screencast from './components/Screencast'
 import Toolbar from './components/Toolbar'
-import { observer } from 'mobx-react-lite'
+import styles from './components/Screencast.module.scss'
 import store from './store'
-import useHapDrop from '../lib/useHapDrop'
 
-export default observer(function App() {
-  useHapDrop(store.target?.key)
-  return (
-    <>
-      <Toolbar />
-      {store.target && <Screencast key={store.target.key} />}
-    </>
-  )
+export default observer(function MirrorPage() {
+  const [attempt, setAttempt] = useState(0)
+  const session = store.session
+  useHapDrop(session?.target.key)
+
+  useEffect(() => {
+    const lifetime = new AbortController()
+    const close = () => lifetime.abort()
+    window.addEventListener('pagehide', close)
+    void store.open(lifetime.signal)
+    return () => {
+      window.removeEventListener('pagehide', close)
+      close()
+    }
+  }, [attempt])
+
+  return <>
+    <Toolbar />
+    {session && <Screencast key={session.target.key} session={session} />}
+    {store.failed && <div className={styles.container}>
+      <div className={styles.error} role="alert">
+        <p>{t('screencastStartFailed')}</p>
+        <button onClick={() => setAttempt(value => value + 1)}>{t('screencastRetry')}</button>
+      </div>
+    </div>}
+  </>
 })
