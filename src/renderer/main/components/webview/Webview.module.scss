@@ -67,33 +67,30 @@
 .body {
   position: relative;
   flex: 1;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;
   margin: 14px 24px 0;
   border: 1px solid var(--workspace-line);
   border-radius: 9px;
-}
-.webviews {
-  height: 100%;
-  border: none !important;
-  color: var(--workspace-text);
-  :global(.luna-data-grid-header) {
-    background: var(--workspace-bg);
-  }
-  :global(.luna-data-grid-node):focus-visible {
-    outline: 2px solid var(--workspace-accent);
-    outline-offset: -2px;
-  }
-  img {
-    height: 14px;
-    width: 14px;
-    margin: 0 4px 0 0;
-    flex-shrink: 0;
-    vertical-align: top;
-  }
-  td {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  > :global(.luna-data-grid) {
+    border-width: 0;
+    color: var(--workspace-text);
+
+    :global(.luna-data-grid-header) {
+      background: var(--workspace-bg);
+    }
+    :global(.luna-data-grid-node):focus-visible {
+      outline: 2px solid var(--workspace-accent);
+      outline-offset: -2px;
+    }
+    img {
+      inline-size: 14px;
+      block-size: 14px;
+      margin-inline-end: 4px;
+      vertical-align: top;
+    }
   }
 }
 .empty {

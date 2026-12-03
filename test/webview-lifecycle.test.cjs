@@ -330,9 +330,43 @@ test('a selected target uses refreshed URLs for the same id', async (t) => {
   await complete(f, 0)
   await f.select()
   await f.tick()
-  await complete(f, 1, [page('page', 5678)])
+  const url = 'https://example.test/current?one=1&two=2'
+  await complete(f, 1, [{ ...page('page', 5678), url }])
+  assert.equal(f.container.querySelector('[data-selected-url]').textContent, url)
+  await f.click('browser')
   await f.click('debug')
-  assert.match(f.calls.opened[0][0], /localhost:5678/)
+  assert.deepEqual(f.calls.opened, [
+    [url],
+    ['devtools://devtools/bundled/inspector.html?ws=localhost:5678/devtools/page/page', 'devtools'],
+  ])
+})
+
+test('Harmony inspection accepts only a local page socket without extra inspector parameters', async (t) => {
+  const f = await fixture(t, { target: { key: 'device-a', platform: 'harmony' } })
+  const endpoints = [
+    undefined,
+    'ws://example.test:1234/devtools/page/page',
+    'ws://localhost:1234/other',
+    'ws://127.0.0.1:1234/devtools/page/page?token=sample&extra=1',
+  ]
+  for (const [index, webSocketDebuggerUrl] of endpoints.entries()) {
+    if (index) await f.tick()
+    await complete(f, index, [{ ...page(), webSocketDebuggerUrl }])
+    await f.select()
+    assert.equal(f.disabled('debug'), true)
+    await f.click('debug')
+  }
+  assert.deepEqual(f.calls.opened, [])
+  await f.tick()
+  await complete(f, endpoints.length, [{
+    ...page(),
+    webSocketDebuggerUrl: 'ws://127.0.0.1:1234/devtools/page/page',
+  }])
+  assert.equal(f.disabled('debug'), false)
+  await f.click('debug')
+  assert.deepEqual(f.calls.opened, [
+    ['devtools://devtools/bundled/inspector.html?ws=127.0.0.1:1234/devtools/page/page', 'devtools'],
+  ])
 })
 
 test('a new foreground PID does not inherit selection from an identical page id', async (t) => {
@@ -426,6 +460,18 @@ test('Android inspection opens only the selected enumerated page and disables ex
   assert.deepEqual(f.calls.opened, [])
   await f.select()
   assert.equal(f.disabled('browser'), true)
+  await f.click('browser')
   await f.click('debug')
   assert.deepEqual(f.calls.opened, [['android:fixture', 123, '123:abcd']])
+  await f.tick()
+  const url = 'https://example.test/android'
+  await complete(f, 1, [{ ...page('123:abcd'), url }])
+  assert.equal(f.disabled('browser'), false)
+  await f.click('browser')
+  await f.click('debug')
+  assert.deepEqual(f.calls.opened, [
+    ['android:fixture', 123, '123:abcd'],
+    [url],
+    ['android:fixture', 123, '123:abcd'],
+  ])
 })

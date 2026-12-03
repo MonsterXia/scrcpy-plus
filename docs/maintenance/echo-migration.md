@@ -106,7 +106,7 @@
 | `src/renderer/main/components/shell` | `Shell.tsx`（renderer）、`Shell.module.scss`、`Term.tsx`（renderer）、`Term.module.scss` | 改 | 设备终端 UI/布局与 xterm 交互待核；#136 独立替换的是应用日志终端。 |
 | `src/renderer/main/components/toolbar` | `Settings.tsx`、`SettingsModal.tsx`、`SettingsModal.module.scss` | 删 | `db27331` 设置迁入 `settings/SettingsContent.{tsx,module.scss}`，`f13c952` 删除旧工具栏；查新位置、生成 CSS 及安装包。 |
 | `src/renderer/main/components/toolbar` | `Tabs.tsx`、`Tabs.module.scss`、`Target.tsx`、`Target.module.scss`、`Toolbar.tsx`、`Toolbar.module.scss` | 删 | `eff5807`、`f13c952` 重组设备选择与页面导航至 `workspace/{Workspace,DeviceSwitcher,Panel}`。查新调用、样式和最终包。 |
-| `src/renderer/main/components/webview` | `Webview.tsx`（renderer）、`Webview.module.scss` | 改 | WebView 面板及样式仍待；核对 `hdc/webview*.ts` 与设备切换状态。 |
+| `src/renderer/main/components/webview` | `Webview.tsx`（renderer）、`Webview.module.scss` | 改 | [WebView 面板](#webview-面板)已替换轮询、选择、检查器调用和表格样式。两文件保留混合来源。主进程发现与转发单列。 |
 | `src/renderer/main/lib` | `util.ts`（renderer） | 改 | 截图转换见[截图面板 PNG 转换](#截图面板-png-转换)。[端口映射输入](#端口映射输入)已独立替换。布局 XML 入口见[设备布局树转换](#设备布局树转换)。剪贴板写入单独跟踪。 |
 | `src/renderer/main/store` | `application.ts`（renderer）、`layout.ts`（renderer）、`process.ts`（renderer） | 改 | `10a2fb8` 已独立替换三组面板持久化偏好，并引入 `panelPreferences.ts`。该批验证包含旧布局权重的读取。 |
 | `src/renderer/main/store` | `index.ts`（renderer）、`settings.ts`（renderer） | 改 | 工作区设备、面板及设置状态仍有 Echo 行；`#118`、`#133` 只覆盖各自的共享偏好和三组面板接口。 |
@@ -292,6 +292,17 @@ macOS arm64、Electron 45.0.0 验证：
 - `npm run build:vendor`、`npm run --ignore-scripts build:renderer`、变更 TSX 的 ESLint、Prettier、`npm run check:i18n` 和 `git diff --check` 通过。通过 `vendorNotices()` 读回四个组件输入及原 Echo 署名。
 
 本地候选待审查。Electron 实窗、系统剪贴板、真机及安装版仍待验收。回退这四个输入并重建 renderer 可恢复原树与详情实现。
+
+## WebView 面板
+
+以桌面 `7868a337` 的主窗入口、preload 方法、Luna 表格接口和合成设备回归为契约，重新实现 renderer 的前台应用轮询、页面行和选中状态、鸿蒙检查器连接及表格布局。Echo / surunzi 的 `2b1439ff` 已包含两秒轮询、三个可排序的列及 14 像素图标。这些可见参数继续兼容。两份文件保留工作区页头、搜索、状态提示、键盘导航、焦点、部分布局样式和 Luna 接线，仍按混合来源随桌面 AGPL-3.0 分发，沿用 Echo 署名。
+
+- 主窗切入 WebView 后读取前台应用，有 PID 时再读取页面。每次读取完成后等待两秒。手动刷新会替代等候中的计时器。切页、换设备或卸载后，旧请求的应答无法发起下一次读取或提交结果。
+- 同 PID 的同一页面 ID 保留选中状态，从新一轮的行读取浏览器和检查器地址。更换 PID、页面消失或读取失败会清除选中状态。标题与图标仍分别使用 DOM 文本和图片属性。
+- 鸿蒙检查器使用固定 DevTools 页面，只接受选中行提供的 `localhost` 或 `127.0.0.1` 的 `ws://` 页面套接字、有效显式端口及普通页面 ID。远端、带额外参数或格式无效的地址会禁用「检查」。Android 继续把设备、前台 PID 和页面 ID 交给专用 IPC，并只对 HTTP(S) 页面启用浏览器按钮。鸿蒙浏览器继续使用选中行的原有页面地址。
+- Windows x64 / Node 22.21.1 下，原有两份 renderer 测试 27/27。扩展后，基线 27/28，复现缺少调试地址时检查按钮仍可用。候选使用实际 Luna DataGrid 的 `node --test test/webview-lifecycle.test.cjs test/webview-metadata.test.cjs` 通过 28/28，覆盖两秒调度、过期应答、同 PID 更新两种地址、跨 PID 重复 ID、Android 专用 IPC 和表格键盘操作。设备应答来自夹具。
+- 生产 renderer 构建使用父检出的依赖，`App-DviPhxGG.js` 的 SHA-256 为 `4da2f12d23966074f358088c3afdcb60fecfd74bd3c2efd852d40a7e2c5d65ef`。源映射中的 `Webview.tsx` 与源码一致，生成的 CSS 含无边框表格和图标尺寸。Electron 45 隐藏窗口以 960 × 640 运行中英文、浅深四组，核对三列标题、满高表格、14 × 14 图标、键盘选中和保留焦点，并读回夹具接收到的两个按钮调用。Webview.tsx 的定向 TypeScript 与 ESLint 检查、i18n 检查及 notices 生成内容读回通过。
+- 真实设备的检查器连接、主进程发现和转发、安装包及全量测试留待各自的验收。
 
 ## 鸿蒙投屏窗口的页面会话
 
