@@ -51,6 +51,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus logcat and virtual list implementations, React logcat adapter, styles and per-package Component adapters (vendor/packages/luna-logcat/src/, vendor/packages/luna-virtual-list/src/)\n' +
     'Scrcpy Plus mirror toolbar button (src/share/renderer/components/ToolbarIcon.tsx)\n' +
     'Scrcpy Plus auxiliary tool window frame (src/share/renderer/tool-window/ToolWindow.tsx and ToolWindow.module.scss)\n' +
+    'Scrcpy Plus desktop installer configuration and dispatch (script/pack.mjs)\n' +
     'Scrcpy Plus desktop preload entry and IPC bridges (src/preload/index.ts, src/preload/main.ts, src/preload/deviceTools.ts)\n' +
     'Scrcpy Plus Electron process manager (src/share/main/window/process.ts and src/share/renderer/process/)\n' +
     'Scrcpy Plus performance monitor, React adapter, stylesheet and per-package Component adapter (vendor/packages/luna-performance-monitor/src/)\n' +

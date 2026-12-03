@@ -1,112 +1,112 @@
-import { installMacPackageUsb } from './lib/host-libusb.mjs'
-import { harmonyMembers, verifyStagedHarmonyResources } from './lib/harmony-host-resources.mjs'
-import { checkInstallerLicense } from './lib/installer-license.mjs'
+// SPDX-License-Identifier: MIT
 import builder from 'electron-builder'
-import { retainElectronNotices } from './lib/electron-runtime-notices.mjs'
-import isMac from 'licia/isMac.js'
-import path from 'node:path'
+import fs from 'fs-extra'
 import os from 'node:os'
-import { prepareShortcutTemplates } from './lib/nsis-shortcuts.mjs'
+import path from 'node:path'
+import { retainElectronNotices } from './lib/electron-runtime-notices.mjs'
+import { harmonyMembers, verifyStagedHarmonyResources } from './lib/harmony-host-resources.mjs'
+import { installMacPackageUsb } from './lib/host-libusb.mjs'
+import { checkInstallerLicense } from './lib/installer-license.mjs'
 import { macReleaseConfig } from './lib/macos-release.mjs'
+import { prepareShortcutTemplates } from './lib/nsis-shortcuts.mjs'
 
-const releaseConfig = macReleaseConfig(process)
+const usbModule = 'node_modules/usb'
+const keepUsbPrebuild = directory => [`!${usbModule}/prebuilds/!(${directory})/**`]
 
-const outputOverride = process.env.SCRCPY_PLUS_PACK_OUTPUT
-  ? path.resolve(process.env.SCRCPY_PLUS_PACK_OUTPUT) : undefined
-
-const stagedDirectory = path.resolve('dist')
-cd('dist')
-
-const pkg = await fs.readJson('package.json')
-const candidate = process.argv.includes('--mit-candidate')
-if (candidate && process.argv.includes('--publish')) {
-  throw new Error('MIT candidate packages cannot be published')
-}
-if (candidate || pkg.license === 'MIT') {
-  await checkInstallerLicense(stagedDirectory)
-}
-
-await verifyStagedHarmonyResources(path.join(stagedDirectory, 'resources'), await harmonyMembers(path.dirname(stagedDirectory)))
-
-let publishChannel = 'latest'
-if (isMac && process.arch !== 'arm64') {
-  publishChannel = 'latest-${arch}'
-}
-
-const config = {
-  ...releaseConfig,
-  appId: pkg.appId,
-  afterExtract: retainElectronNotices,
-  // The vendor-signed development helper requires the vendor library. In signed
-  // packages electron-builder signs both the helper and its replacement together.
-  ...(isMac && (process.argv.includes('--release') || process.argv.includes('--adhoc-sign'))
-    ? { afterPack: installMacPackageUsb } : {}),
-  directories: {
-    output: outputOverride || `../release/${pkg.version}`,
-  },
-  asarUnpack: ['node_modules/**/*.node'],
-  files: [
-    'main', 'preload', 'renderer', 'LICENSE', 'THIRD_PARTY_NOTICES.txt',
-    '!node_modules/usb/libusb/examples/{ezusb.c,ezusb.h,fxload.c}',
-    '!node_modules/usb/{test,libusb/tests}/**',
-  ],
-  extraResources: {
-    from: 'resources',
-    to: './',
-    filter: ['**/*', '!airplay', '!airplay/**', '!**/plus_airplay.node'],
-  },
-  artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
-  nsis: {
-    allowToChangeInstallationDirectory: true,
-    oneClick: false,
-  },
-  win: {
-    extraFiles: [{ from: '../vendor/nsis', to: 'licenses/nsis' }],
-    target: [
-      {
-        target: 'nsis',
-      },
-    ],
-    files: ['!node_modules/usb/prebuilds/!(win32-${arch})/**'],
-  },
-  mac: {
-    ...releaseConfig.mac,
-    files: ['!node_modules/usb/prebuilds/!(darwin-x64+arm64)/**'],
+function desktopConfiguration(manifest, { output, channel, release, adhoc, swapUsb }) {
+  const mac = {
+    ...release.mac,
+    target: [{ target: 'dmg' }],
     icon: 'mac-icon/icon.icns',
     extendInfo: { CFBundleIconName: 'Icon' },
-    extraResources: [{ from: 'build/mac-icon/Assets.car', to: 'Assets.car' }],
-
-    // TZif zoneinfo files are data, not native executables. Signing each of
-    // these hundreds of files adds needless timestamp requests; the app seal
-    // still covers them. Keep all helper executables and libraries signed.
-    signIgnore: ['/ios-provisioning/device/_internal/tzdata/'],
-    // Explicit development signing rebuilds the bundle seal after packaging.
-    // Omit the flag when using a configured Developer ID identity.
-    ...(process.argv.includes('--adhoc-sign') ? { identity: '-', notarize: false } : {}),
     electronLanguages: ['zh_CN', 'en'],
-    target: [
-      {
-        target: 'dmg',
-      },
+    extraResources: [{ from: 'build/mac-icon/Assets.car', to: 'Assets.car' }],
+    files: keepUsbPrebuild('darwin-x64+arm64'),
+    // TZif data is covered by the bundle seal. Native helpers and libraries
+    // still need individual signatures.
+    signIgnore: ['/ios-provisioning/device/_internal/tzdata/'],
+  }
+  if (adhoc) {
+    mac.identity = '-'
+    mac.notarize = false
+  }
+
+  return {
+    ...release,
+    appId: manifest.appId,
+    directories: { output },
+    artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
+    publish: { ...manifest.publish, channel },
+    mac,
+    win: {
+      target: [{ target: 'nsis' }],
+      extraFiles: [{ from: '../vendor/nsis', to: 'licenses/nsis' }],
+      files: keepUsbPrebuild('win32-${arch}'),
+    },
+    nsis: { oneClick: false, allowToChangeInstallationDirectory: true },
+    files: [
+      'main',
+      'preload',
+      'renderer',
+      'LICENSE',
+      'THIRD_PARTY_NOTICES.txt',
+      `!${usbModule}/libusb/examples/{ezusb.c,ezusb.h,fxload.c}`,
+      `!${usbModule}/{test,libusb/tests}/**`,
     ],
-  },
-  publish: {
-    ...pkg.publish,
-    channel: publishChannel,
-  },
+    asarUnpack: ['node_modules/**/*.node'],
+    extraResources: {
+      from: 'resources',
+      to: './',
+      filter: ['**/*', '!airplay', '!airplay/**', '!**/plus_airplay.node'],
+    },
+    afterExtract: retainElectronNotices,
+    // The development helper keeps its vendor library. In an explicitly
+    // signed package the helper and the replacement library are signed together.
+    ...(swapUsb ? { afterPack: installMacPackageUsb } : {}),
+  }
 }
 
-const templateDir = process.platform === 'win32'
-  ? await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy-nsis-')) : null
-try {
-  if (templateDir) {
-    config.nsis.include = await prepareShortcutTemplates(templateDir)
+async function dispatch(options, platform) {
+  if (platform !== 'win32') return builder.build(options)
+
+  const templates = await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy-nsis-'))
+  try {
+    options.config.nsis.include = await prepareShortcutTemplates(templates)
+    await builder.build(options)
+  } finally {
+    await fs.remove(templates)
   }
-  await builder.build({
-    config,
-    // Publishing is explicit; local and CI builds never upload by default.
-    publish: process.argv.includes('--publish') && !process.argv.includes('--no-publish') ? 'always' : 'never',
-  })
-} finally {
-  if (templateDir) await fs.remove(templateDir)
 }
+
+const { argv, env, platform, arch } = process
+const flags = new Set(argv)
+const release = macReleaseConfig(process)
+const workspace = process.cwd()
+const staged = path.join(workspace, 'dist')
+const outputOverride = env.SCRCPY_PLUS_PACK_OUTPUT
+const output = outputOverride ? path.resolve(outputOverride) : undefined
+
+// electron-builder resolves its project and relative copy paths from the stage.
+process.chdir(staged)
+const manifest = await fs.readJson('package.json')
+const candidate = flags.has('--mit-candidate')
+const publishRequested = flags.has('--publish')
+if (candidate && publishRequested) throw new Error('MIT candidate packages cannot be published')
+if (candidate || manifest.license === 'MIT') await checkInstallerLicense(staged)
+
+const members = await harmonyMembers(workspace)
+await verifyStagedHarmonyResources(path.join(staged, 'resources'), members)
+
+const adhoc = flags.has('--adhoc-sign')
+const mac = platform === 'darwin'
+const config = desktopConfiguration(manifest, {
+  output: output ?? `../release/${manifest.version}`,
+  channel: mac && arch !== 'arm64' ? 'latest-${arch}' : 'latest',
+  release,
+  adhoc,
+  swapUsb: mac && (flags.has('--release') || adhoc),
+})
+await dispatch({
+  config,
+  publish: publishRequested && !flags.has('--no-publish') ? 'always' : 'never',
+}, platform)
