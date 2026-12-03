@@ -28,3 +28,11 @@ macOS arm64、Node 22.22.3 的复验如下。
 | 生成入口 | 常规及独立 fallback 包分别通过 4 项专项、深路径及三个索引的严格 TS 消费检查、Node 索引引用核对和无头 Chrome 完整 browser 索引的等待/信号测试。 |
 
 单独回退本批并重建 vendor 即可恢复旧 Readiness。后续验证 Dispatcher 的分发顺序、嵌套调用和错误状态，以及 State 的动态转换和 Promise、Tween 消费者。
+
+## Dispatcher
+
+本批从 `50d5d7dc` 开始，在主干 `23baf8da` 上复验。该基线已包含 [Readiness #260](https://github.com/MonsterXia/scrcpy-plus/pull/260) 的合入提交 `d74c7b24`。Dispatcher 通过 Licia 深路径、Node 与 browser 索引公开。应用、hdckit、Luna 和构建脚本中未找到直接调用。
+
+注册令牌沿用全包的 uniqId 序列。分发和 waitFor 共享本次已调用的令牌，循环依赖只调用一次。回调以注册表为接收者。嵌套分发复用同一实例的状态；回调抛错后仍可观察到分发中，下一次成功分发会清除该状态。JS 的 register 返回字符串，已有 TypeScript 声明为 void，本批保留了这两个入口各自的行为。
+
+在旧输入、常规及独立 fallback 运行 `test/licia-dispatcher.test.cjs`，各通过 6 项。覆盖注册顺序、waitFor、嵌套、取消注册、异常恢复、分发外调用、冻结注册表后的注册与移除，以及接收者拒绝写入载荷时的状态。常规与 fallback 的严格类型样例覆盖深路径及三个索引，并在 Node 和无头 Chrome 通过完整索引运行实际 Dispatcher。回退本批并重建 vendor 可恢复旧 Dispatcher。

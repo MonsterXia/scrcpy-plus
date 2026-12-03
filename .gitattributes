@@ -7,6 +7,7 @@ vendor/harmony-host/libusb-COPYING whitespace=-blank-at-eol,-blank-at-eof
 
 # Unified patch context lines intentionally contain a single space.
 vendor/ios-wda/*.patch whitespace=-blank-at-eol
+vendor/electron-runtime/*.patch whitespace=-blank-at-eol
 
 # These generated text inputs are byte-checked against the native icon manifest.
 build/ScrcpyPlus.icon/icon.json text eol=lf

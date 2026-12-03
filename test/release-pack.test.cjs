@@ -51,6 +51,28 @@ async function releasePack(argv, env = {}, platform = 'darwin', license = 'AGPL-
   return options
 }
 
+test('pack filters USB tests and keeps the prebuild for the packaging target', async () => {
+  const { getNodeModuleFileMatcher } = require('app-builder-lib/out/fileMatcher.js')
+  const { config } = await releasePack(['--no-publish'])
+  const prebuilds = ['darwin-x64+arm64', 'win32-x64', 'win32-arm64', 'win32-ia32', 'linux-x64']
+  for (const [platform, arch, expected] of [
+    ['mac', 'arm64', 'darwin-x64+arm64'], ['mac', 'x64', 'darwin-x64+arm64'],
+    ['win', 'x64', 'win32-x64'], ['win', 'arm64', 'win32-arm64'], ['win', 'ia32', 'win32-ia32'],
+  ]) {
+    const matcher = getNodeModuleFileMatcher(process.cwd(), process.cwd(),
+      pattern => pattern.replaceAll('${arch}', arch), config[platform], { config, debugLogger: { isEnabled: false } })
+    const filter = matcher.createFilter()
+    const included = file => filter(file, { moduleFullFilePath: 'node_modules/usb/' + file, isDirectory: () => false })
+    for (const dir of prebuilds) {
+      assert.equal(included('prebuilds/' + dir + '/node.napi.node'), dir === expected, platform + '/' + arch + '/' + dir)
+    }
+    for (const file of ['test/worker.cjs', 'libusb/tests/webusb-test-shim/index.js']) assert.equal(included(file), false)
+    for (const file of ['dist/index.js', 'build/Release/usb_bindings.node', 'libusb/libusb/core.c', 'libusb/COPYING']) {
+      assert.equal(included(file), true)
+    }
+  }
+})
+
 test('release packaging refuses missing signing and notarization credentials', async () => {
   await assert.rejects(releasePack(['--release']), /APPLE_KEYCHAIN_PROFILE/)
 })

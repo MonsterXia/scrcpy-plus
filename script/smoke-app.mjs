@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright-core'
+import { runtimeMaterials } from './lib/electron-runtime-notices.mjs'
 import { vendorNotices } from './lib/vendor-notices.mjs'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -145,6 +146,12 @@ try {
     'darwin-arm64': '214152f78cc0b611f63ff8faefcc6670c4605ffbff05f092bb671e6df80ce741',
   }[`${process.platform}-${runtime.arch}`]
   if (creditsSha256) assert.equal(createHash('sha256').update(credits).digest('hex'), creditsSha256)
+
+  for (const file of runtimeMaterials) {
+    const installed = await readFile(path.join(resourcesDir, 'electron-runtime', file))
+    const source = await readFile(path.join(sourceRoot, 'vendor/electron-runtime', file))
+    assert.ok(installed.equals(source), `Installed Electron source material mismatch: ${file}`)
+  }
 
   await verifyRendererArchive(runtime.appPath)
 

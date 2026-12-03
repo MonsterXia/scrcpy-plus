@@ -7,6 +7,10 @@ on:
     branches: [master]
   workflow_dispatch:
     inputs:
+      verify_electron_runtime:
+        description: Rebuild the pinned FFmpeg and test a private Electron runtime on both release platforms
+        type: boolean
+        default: false
       verify_ui_assets:
         description: Check installed Windows Chinese fonts across themes and display scales
         type: boolean
@@ -227,3 +231,7 @@ jobs:
         env:
           SCRCPY_PLUS_CHECK_USB_RELINK: ${{ inputs.verify_usb_relink && '1' || '' }}
         run: node script/check-macos-install.mjs
+
+  electron-runtime-probe:
+    if: github.event_name == 'workflow_dispatch' && inputs.verify_electron_runtime
+    uses: ./.github/workflows/electron-runtime-probe.yml
