@@ -84,9 +84,16 @@ export function bindDeviceSession(term: Terminal, binding: Bindings) {
       binding.status('ready')
       // The Android backend releases buffered output on the first write.
       if (id.startsWith('android:')) await main.writeShell(id, '')
+      else await main.activateHarmonyShell(id)
     } catch {
       if (id && !adopted) void release(id)
-      if (attached() && version === attempt && (!adopted || owns(id))) binding.status('error')
+      if (attached() && version === attempt && (!adopted || owns(id))) {
+        if (adopted && !id.startsWith('android:')) {
+          publish('')
+          void release(id)
+        }
+        binding.status('error')
+      }
     }
   }
 

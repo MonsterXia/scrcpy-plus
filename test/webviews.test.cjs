@@ -59,7 +59,8 @@ async function fixture(t) {
     },
   }
   const module = { exports: {} }
-  const { code } = transformSync(fs.readFileSync(path.join(root, 'src/main/lib/hdc/webview.ts'), 'utf8'), { loader: 'ts', format: 'cjs' })
+  const source = process.env.ECHO_BASELINE_WEBVIEW || path.join(root, 'src/main/lib/hdc/webview.ts')
+  const { code } = transformSync(fs.readFileSync(source, 'utf8'), { loader: 'ts', format: 'cjs' })
   vm.runInNewContext(code, { module, exports: module.exports, AbortController, setTimeout, clearTimeout, require(id) {
     if (id === './base') return base // Never load HDC or start a real forward.
     if (id === 'share/main/lib/util') return { handleEvent: (name, handler) => handlers.set(name, handler) }
@@ -127,6 +128,16 @@ test('different PIDs on one device do not share an in-flight discovery', async (
   f.state.unix = [row(12), row(123)].join('\n')
   await Promise.all([f.getWebviews('SYNTHETIC_DEVICE', 12), f.getWebviews('SYNTHETIC_DEVICE', 123)])
   assert.deepEqual(f.calls.forward.map(({ remote }) => remote).sort(), ['localabstract:webview_devtools_remote_12', 'localabstract:webview_devtools_remote_123'])
+  assert.equal(f.calls.http.length, 2)
+})
+
+test('matching PIDs on different devices do not share an in-flight discovery', async (t) => {
+  const f = await fixture(t)
+  await Promise.all([f.getWebviews('SYNTHETIC_LEFT', 12), f.getWebviews('SYNTHETIC_RIGHT', 12)])
+  assert.deepEqual(f.calls.forward, [
+    { key: 'SYNTHETIC_LEFT', remote: 'localabstract:webview_devtools_remote_12' },
+    { key: 'SYNTHETIC_RIGHT', remote: 'localabstract:webview_devtools_remote_12' },
+  ])
   assert.equal(f.calls.http.length, 2)
 })
 

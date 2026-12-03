@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Echo 鸿蒙交互 Shell 与桌面 WebView 枚举
+
+本批候选以远端 `master` 的 `7868a337` 为基线，重写两条仍在使用的 Echo 派生入口；不改变桌面、CLI 或整个项目的许可声明。接口、合成验证和待补设备验收见 [Echo 专项记录](docs/maintenance/echo-migration.md#鸿蒙交互-shell-与桌面-webview-枚举)。其余 Echo 路径仍按来源清单继续核对。
+
 ## Licia 基础类、运行时内省与宿主重写
 
 末批独立重写 28 项；完整候选通过 456 项清单和公开入口验收。远端进度以 `node script/licia-migration-status.mjs --ref scrcpy-plus/master` 为准。见 [Licia 专项记录](docs/maintenance/licia-functions.md#基础类运行时内省与宿主28-项)。

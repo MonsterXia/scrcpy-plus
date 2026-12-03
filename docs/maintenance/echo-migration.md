@@ -74,7 +74,7 @@
 | `src/main/lib/hdc` | `base.ts`（main）、`bundle.ts`（main） | 改 | `2a964a9` 独立进程读取在 `processList.ts`，`93d0797` 包枚举在 `bundleList.ts`。原路径仍管 shell、PID 缓存、应用详情/操作，`onlineBundleInfo.ts` 也承接了内容。 |
 | `src/main/lib/hdc` | `hilog.ts`（main） | 改 | 本批候选独立替换交互会话，`hilogSessions.ts` 注册四个 IPC。原路径保留 `7927ac0` 增加的限时自动化采集；上下游见本页验证。 |
 | `src/main/lib/hdc` | `port.ts`（main） | 改 | `8e48309` 独立实现端口 IPC，记录含桌面、CLI 和 USB 回环。底层 hdckit 另行迁移。[端口记录](hdc-port-migration.md) |
-| `src/main/lib/hdc` | `shell.ts`（main）、`uitest.ts`（main）、`webview.ts`（main） | 改 | 交互 shell、UITest 输入/采集、WebView 列举仍待分批；同步看 `captureSessions.ts`、`screencastInput.ts` 和 `webviewInspection.ts` 及对应设备回归。 |
+| `src/main/lib/hdc` | `shell.ts`（main）、`uitest.ts`（main）、`webview.ts`（main） | 改 | [交互 Shell 与桌面 WebView](#鸿蒙交互-shell-与桌面-webview-枚举)记录会话、IPC 和请求去重的替换。UITest 输入和采集继续沿 `captureSessions.ts`、`screencastInput.ts` 及对应设备回归核对。 |
 | `src/main/window` | `main.ts`（main）、`screencast.ts`（main） | 改 | [主窗口与鸿蒙投屏窗口](echo-desktop-windows.md)已按调用方独立实现，旧设置、双窗生命周期与画面几何的实测范围见组件记录。`6299559` 迁移的是 `src/share/main/lib/window.ts` 的工厂。[工厂记录](shared-window-manager-migration.md) |
 | `src/preload` | `index.ts`（preload） | 同 | Echo 的 contextBridge 汇总入口仍在。#120 独立实现的是 `src/share/preload/` 下四个模块，待桌面窗口对话复核此入口。 |
 | `src/preload` | `main.ts`（preload） | 改 | 桌面/设备方法汇总和 Android 分派继续进 preload；保留全部通道，桌面窗口对话负责。[桥接契约](shared-preload-migration.md) |
@@ -156,7 +156,7 @@ node -e "const a=require('@electron/asar'); console.log(a.extractFile('dist/echo
 
 1. 首批 HiLog 候选待与 hdckit 的 reader 重写集成。通过真实桌面 IPC 复验两台授权设备的日志、断连、暂停/恢复、关闭及重开。真机打开会清理设备日志，验收应使用可清理的设备。
 2. 设备资源准备的固定输入与基线对照见[下方记录](#设备资源准备)。继续核对 `script/build.mjs` 的暂存输入及最终安装版。HDC、Hypium、HOScrcpy 二进制本身的来源由原生资源项接续。
-3. 按登记表继续 HDC shell / WebView、工作区面板、投屏及构建配置。最终用同一提交的干净 Windows x64 NSIS 和 macOS arm64 DMG，分别读回 ASAR、资源、许可证和卸载/升级残留；CLI tgz 按自己的打包输入核对。当前仍有 Echo 及三库输入，整体迁移保持进行中。
+3. HDC 交互 Shell 和桌面 WebView 枚举见[下方批次](#鸿蒙交互-shell-与桌面-webview-枚举)。继续核对共享 HDC 命令及转发、仍有历史来源的工作区、UITest、构建与封装。最终用同一提交的干净 Windows x64 NSIS 和 macOS arm64 DMG，分别读回 ASAR、资源、许可证和卸载/升级残留；CLI tgz 按自己的打包输入核对。Echo 的全量迁移仍进行中。
 
 ## 截图面板 PNG 转换
 
@@ -263,3 +263,13 @@ Echo / surunzi 的 `2b1439ff` 包含 `src/renderer/screencast/App.tsx` 和 `stor
 - macOS arm64、Electron 45 使用生产 preload 和 renderer，同时打开英文明亮和中文深色两个窗口。受控传输提供 120 × 200 的 JPEG、960 × 1600 的设备显示尺寸。在实际解码并放大的 Canvas 上点中心，触摸 IPC 上报接近 (480, 800)。切换画质会持久化并重启捕获。关闭并重开一个设备窗口后，新租约忽略旧帧，另一个窗口仍可输入。首次无有效帧耗尽重试后，点击重试成功绘制；触发 pagehide 后画布卸载、捕获租约停止一次。
 - 复验先运行 `npm run build:preload`、`npm run build:renderer`，再执行 `node script/check-harmony-mirror.mjs`。该检查在临时配置中启动真实 Electron，主进程为合成设备 IPC 夹具。路由与目标基础行为也在旧 renderer 上对照过。`node --test test/screencast-*.test.cjs test/text-input-toolbar.test.cjs test/automation-frame-source.test.cjs` 的 114 项及 lint/i18n 通过。独立工具栏探针通过中英文和浅深四组。全仓 TypeScript 检查仍报告设备、面板及既有 JPEG Blob 类型诊断。
 - 回退该组件提交并重建 renderer 可恢复原页面，无存储迁移。真实鸿蒙设备、原生 H.264 传输与最终安装包的关闭/重开及物理输入尚未在本批验证。
+
+## 鸿蒙交互 Shell 与桌面 WebView 枚举
+
+以远端 `master` 的 `7868a337`、Echo 上游 `2b1439ff` 和现有 renderer/preload IPC 为契约。基线范围 blame 在 `src/main/lib/hdc/shell.ts` 的 73 行中命中 67 行；`webview.ts` 的 46 行中命中 12 行（含入口和空行）。blame 作为溯源，不当作全量重写比例。
+
+- **交互 Shell**：以不透明句柄独占目标的 hdckit transport，保留不带空格的 `shell` 启动帧、原 IPC、主窗口 `shellData` 及二进制视图范围。读取按 4 字节大端长度逐帧消费，兼容 TCP 拆包/并包及分帧 UTF-8。渲染器接收并绑定会话后调用 `activateHarmonyShell`，主进程随后转发缓存的输出和断开事件；15 秒未认领则回收本地 socket。启动失败、坏帧及自然断开均释放 socket，自然终止通过原 `shellEnded` 通道通知，主动关闭幂等。Android 沿用写入空字符串后的缓冲释放流程。
+- **桌面 WebView**：以设备键与 PID 分组，仅合并同一组在途请求，结果或错误都释放该组；无匹配项仍返回空列表。沿用已加固的 socket 行校验和 loopback HTTP 读取，保留 5 秒 HTTP 截止、禁代理与禁止重定向。GUI 转发仍归桌面检查器所有；CLI/MCP 仍由独立自动化模块管理临时转发、设备范围和清理。保留现有两项共享校验实现和许可，不变更整个应用的 AGPL-3.0 声明。独立 Shell 源码单列组件 MIT notice。
+- **复验与待办**：Windows 运行 `node --test test/harmony-shell-ipc.test.cjs test/debug-workspaces.test.cjs test/shared-preload.test.cjs test/webviews.test.cjs`，54 项通过，覆盖主进程合成流、模拟 IPC 延迟返回前即到达的首段输出和 EOF、旧终端行为、固定 preload 通道和跨设备 WebView 请求。改写前的基线通过正常 Shell 启动与字节发送，以及桌面 WebView 的 14 项用例。真机终端初始提示、拔插及重开，以及实窗 WebView 另验。回退本批并重建桌面可恢复旧版，无需迁移磁盘数据。
+
+同名路径的进一步来源扫描已确认：布局树和属性详情（含样式）及 renderer 安装入口仍有历史代码，应继续拆批。扫描未覆盖所有复制/拆分路径，部分旧历史 blob 亦未在本地，不用同名差分宣告 Echo 全量完成。
