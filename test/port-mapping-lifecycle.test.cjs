@@ -73,6 +73,7 @@ async function fixture(
   {
     visible = true,
     target = { key: 'fixture-a' },
+    workspaceTarget,
     strict = false,
     keyed = true,
   } = {},
@@ -119,7 +120,7 @@ async function fixture(
     }
   }
   const mocks = {
-    '../../store': state,
+    '../../store': workspaceTarget ? { target: workspaceTarget } : state,
     'common/util': { t: (key) => key },
     './PortMappingModal.module.scss': {},
     'share/renderer/lib/util': {
@@ -153,6 +154,8 @@ async function fixture(
     h(Modal, {
       key: keyed ? state.target?.key || '' : 'stable',
       visible: state.visible,
+      deviceKey: state.target?.key,
+      isCurrentDevice: key => state.target?.key === key,
       onClose: () =>
         runInAction(() => {
           state.visible = false
@@ -256,6 +259,11 @@ test('hidden mount does not read; open and reopen read only while visible', asyn
   assert.equal(f.calls.listForwards.length, 2)
   await f.settle(f.calls.listForwards[1], [row(1002)])
   assert.deepEqual(f.rows(), ['tcp:1002'])
+})
+
+test('port reads use the Overview binding even when the workspace points to another device', async t => {
+  const f = await fixture(t, { workspaceTarget: { key: 'independent-workspace-device' } })
+  assert.deepEqual(f.calls.listForwards.map(({ args }) => args), [['fixture-a']])
 })
 
 test('no target never reads, target availability starts the visible query', async (t) => {
@@ -509,6 +517,77 @@ test('port rows are keyboard reachable and Enter selects the mapping for deletio
   )
   assert.equal(f.selected(), 1)
   assert.equal(f.disabled('delete'), false)
+})
+
+test('sorting either endpoint column keeps deletion tied to the visible mapping', async (t) => {
+  const f = await fixture(t)
+  await f.settle(f.calls.listForwards[0], [
+    { local: 'tcp:1002', remote: 'tcp:2002' },
+    { local: 'tcp:1001', remote: 'tcp:2003' },
+    { local: 'tcp:1003', remote: 'tcp:2001' },
+  ])
+  const header = (id) => f.container.querySelector(`th[data-id="${id}"]`)
+  const visibleRows = () =>
+    [...f.container.querySelectorAll('tbody tr[aria-label]')]
+  const local = header('local')
+  const remote = header('remote')
+
+  await act(async () => local.click())
+  assert.equal(local.getAttribute('aria-sort'), 'ascending')
+  assert.equal(
+    visibleRows()[0].getAttribute('aria-label'),
+    'tcp:1001 → tcp:2003',
+  )
+  await act(async () => remote.click())
+  assert.equal(remote.getAttribute('aria-sort'), 'ascending')
+  assert.equal(
+    visibleRows()[0].getAttribute('aria-label'),
+    'tcp:1003 → tcp:2001',
+  )
+  await act(async () => remote.click())
+  assert.equal(remote.getAttribute('aria-sort'), 'descending')
+  const first = visibleRows()[0]
+  first.focus()
+  await act(async () =>
+    first.dispatchEvent(
+      new window.KeyboardEvent('keydown', {
+        key: ' ',
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+  )
+  await f.start('delete')
+  assert.deepEqual(f.calls.removeForward.map(({ args }) => args), [
+    ['fixture-a', 'tcp:1001', 'tcp:2003'],
+  ])
+  await f.settle(f.calls.removeForward[0])
+  await f.settle(f.calls.listForwards[1], [row(1003)])
+})
+
+test('submitting blank inputs or submitting twice in flight cannot produce extra writes', async (t) => {
+  const f = await fixture(t)
+  await f.settle(f.calls.listForwards[0], [])
+  const form = f.container.querySelector('form')
+  const submit = () =>
+    form.dispatchEvent(
+      new window.Event('submit', { bubbles: true, cancelable: true }),
+    )
+  await f.input('local', '  ')
+  await f.input('remote', ' localabstract:socket ')
+  await act(async () => submit())
+  assert.equal(f.calls.forward.length, 0)
+
+  await f.input('local', ' 001 ')
+  await act(async () => {
+    submit()
+    submit()
+  })
+  assert.deepEqual(f.calls.forward.map(({ args }) => args), [
+    ['fixture-a', 'tcp:001', 'localabstract:socket'],
+  ])
+  await f.settle(f.calls.forward[0])
+  await f.settle(f.calls.listForwards[1], [])
 })
 
 test('nested port confirmation keeps its scroll message in the Tab trap and Escape restores its action', async t => {
