@@ -1,5 +1,33 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Licia URL、输入、浏览器能力与运行时重写
+
+以已合入 PR #270 的远端 `master`（`e6fbabf8`）为基线，分批替换 18 个旧输入；本批源码为 162/456 个 TypeScript 输入，294 个旧输入。合入前不计入远端进度。公开类型、CommonJS 深路径和环境索引保持兼容。新增计数命令 `node script/licia-migration-status.mjs --ref scrcpy-plus/master`。验证范围和后续批次见 [Licia 专项记录](docs/maintenance/licia-functions.md#url输入浏览器能力和运行时18-项)。
+
+## Licia 存储、日志和类构造重写（2026-12-02）
+
+基于远端 `master` 的 `e78338a1` 替换 6 项；本批源码为 144/456 项已重写，仍有 312 项旧输入。保留深路径与类型，Class 不再用动态求值生成构造器。Windows 全量回归、两种上游测试、Chrome 的 Class 深路径 CSP 契约和三套生产构建通过。见 [Licia 批次记录](docs/maintenance/licia-functions.md#存储日志和类构造6-项)，继续处理 URL、键盘和浏览器依赖。
+
+## Licia 日期、文本和运行时工具重写（2026-12-02）
+
+基于远端 `master` 的 `8ab7c681` 替换 29 项；本批源码为 138/456 项已替换，仍有 318 项旧输入。常规和 fallback 各与旧版对照 3,945 组输出或异常，保留生成入口和类型。Windows 全量回归、Chrome 浏览器用例、lint/i18n 和三套生产构建通过。见 [Licia 批次记录与待办](docs/maintenance/licia-functions.md#日期文本集合和运行时辅助函数29-项)；下一批从存储、事件和日志依赖继续。
+
+## Licia 集合、回调、对象赋值和路径重写（2026-12-02）
+
+基于远端 master `236b88be` 完成 30 项迁移，累计 109/456 个 Licia 输入已替换。常规和隔离 fallback 分别与基线对照 10,376 个结果或异常，只有本批 30 项对应的构建文件变化。Windows 应用测试 1790 通过、6 项平台跳过，Licia 常规和 fallback 各 606 通过、4 项外部夹具待测；三个生产构建和 lint/i18n 通过。范围、契约和复验见 [Licia 专项记录](docs/maintenance/licia-functions.md#集合回调对象赋值和路径30-项)。未做真机、Electron 实窗或安装包验收。
+
+## hdckit 显式停止和四个 Licia 工具重写（2026-12-02）
+
+基于 `ab0aa5e5` 重写 [UiDriver 显式停止](docs/maintenance/hdckit-migration.md#uidriver-显式停止守护进程)和 [Licia 的 `className`、`escape`、`fileSize`、`toNum`](docs/maintenance/licia-functions.md#classnameescapefilesize-和-tonum)。基线和候选的 14 项契约均通过（含隔离浏览器的数组识别 fallback）。Windows `npm test` 应用 1778 项通过、6 项平台跳过；Licia 常规、fallback 各 606 项通过、4 项外部夹具待测。主进程和 renderer 生产构建、lint/i18n 通过。未改变自动恢复、设备进程归属或跨会话清理策略，未操作真机或安装版。
+
+## hdckit 启动准备与代理写入重写（2026-12-02）
+
+基于 `ec38377f` 拆分 UITest 守护进程的启动准备和代理替换写入。保持设备命令顺序、后台重启限制、错误传播和端口发布时间不变。Windows 上新旧实现的 13 项定向测试均通过，完整 `npm test`、主进程生产构建和 lint/i18n 通过。实现范围和验证见[批次记录](docs/maintenance/hdckit-migration.md#uidriver-启动准备与代理写入)；资源归属及真机验收仍待办。
+
+## hdckit 命令回执与进程清单重写（2026-12-02）
+
+基于 `10c16800` 完成本地实现：拆分 UiDriver 的设备 shell 回执与 daemon PID 清单解析，保留失败语义并防止多行 PID 被拼成多条设备命令。无真机定向回归 178 通过、2 个平台跳过；生产主进程构建和 lint/i18n 通过。Windows 换行和路径断言已修复；完整 `npm test` 应用 1751 通过、6 跳过，Licia 两种模式各 606 通过、4 待测。未发布；设备端代理写入、启停资源归属与真机验收继续待办。见[实现与验证记录](docs/maintenance/hdckit-migration.md#uidriver-设备命令回执与进程清单)。
+
 ## MIT 并行组件验收（2026-12-02）
 
 本轮从 `0a0c8667` 拆出的 9 个组件 PR 已合入。各项合入提交、实测平台、复验命令和待补设备见 [MIT Runbook 的并行批次合入记录](docs/maintenance/mit-runbook.md#2026-12-02-并行批次合入记录)。桌面及独立 CLI/MCP 继续沿用现行许可。

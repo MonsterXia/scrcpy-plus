@@ -52,7 +52,7 @@ npm start
 
 构建从本地 HDC、libusb 和 Hypium 缓存读取[目标成员清单](../../../../vendor/harmony-host/members.json)，逐文件验证 SHA-256，再写入两个干净的 dist 资源目录。封装器在签名前重验成员集合、内容和 macOS 可执行权限。macOS x64 清单保留原有初始化兼容路径。发行验收仍以 Windows x64、macOS arm64 为准。
 
-桌面打包从实际 Electron 运行时保留许可原文。Windows 安装目录和 macOS 应用 Resources 中的两份文件及升级 Electron 时的复核方法见[运行库记录](../../../../docs/maintenance/electron-runtime.md)。
+桌面打包从实际 Electron 运行时保留许可原文。运行库源码索引、FFmpeg 补丁和重建示例由 `script/lib/electron-runtime-notices.mjs` 随包提供。CI 的 `verify_electron_runtime` 可在两个发行平台复验共享库替换。安装位置和升级 Electron 时的核验方法见[运行库记录](../../../../docs/maintenance/electron-runtime.md)。
 
 ## 命令与作用
 
@@ -72,7 +72,7 @@ npm start
 | `npm run build:preload` | Vite 将 preload 打为 `dist/preload/index.js`，预先编译本地依赖并使用内置共享源码 |
 | `npm run build:renderer` | Vite 编译 UI 到 `dist/renderer`，预先编译本地依赖并使用内置共享源码 |
 | `npm run build` | 顺序执行三个应用构建，再复制图标、设备资源及许可证，生成发行目录内的 package.json，并在 dist 内执行 npm 安装 |
-| `npm run pack -- --no-publish` | 使用已经准备好的 dist，经 electron-builder 输出安装包到 `release/<version>/`。Android USB 的三个 libusb 示例在生产依赖收集时排除；Windows 和 macOS 安装验收用 `script/check-android-usb-package.mjs` 核对成品的 ASAR、unpacked、目标 binding 及许可文本。 |
+| `npm run pack -- --no-publish` | 使用已经准备好的 dist，经 electron-builder 输出安装包到 `release/<version>/`。生产依赖收集时排除 Android USB 的三个 libusb 示例、测试树及 Windows/macOS 非目标预构建；Windows 和 macOS 安装验收用 `script/check-android-usb-package.mjs` 核对成品的 ASAR、unpacked、目标 binding 及许可文本。 |
 | `npm run gen:theme` / `npm run gen:icon` | 重新生成主题或图标；详见架构参考的生成文件说明 |
 
 三个 Vite 入口共用 `script/lib/desktop-vite.ts` 中的源目录别名。main/preload 各生成一个 CommonJS 入口，renderer 从本地 HTML 加载页面分块。先执行 `npm run build:vendor`，再用 `node --test test/desktop-vite.test.cjs` 复核各进程的生产输出图。
@@ -186,6 +186,8 @@ M0-3 的 `.github/workflows/update-acceptance.yml` 是固定版本的实际更�
 
 `node --test test/sourcery-quota-comments.test.cjs` 直接执行 workflow 中的真实 JavaScript，只替换 GitHub I/O，覆盖事件/手动入口、删除、保留、陈旧事件与错误处理。测试不发布模拟评论，也不冒充机器人。上线状态查看 Actions 的 `Remove Sourcery quota notices`；权限验收须使用实际 Actions 运行及评论不存在的证据，不能仅以单测通过或 workflow active 代替。
 
+手动 CI 输入 `verify_usb_relink=true` 会在 Windows x64 与 macOS arm64 的安装目录复验 Android USB 的源码重新链接，构建参数和保留材料的方式见[组件记录](../../../../docs/maintenance/android-usb-relink.md)。
+
 ## 投屏启动分段计时
 
 关闭现有投屏后运行 `node script/profile-screencast-start.cjs <report.json>`。探针调用生产控制/视频模块，`firstFrameMs/firstFrameCodec` 记录首张非配置图片（可能为 JPEG 预览），`readyMs` 记录 start 与编码选择结算时间；不含窗口加载和解码，真实 UI 首帧需另测。`SCREENCAST_PROBE_CACHE` 指向独立临时目录以检查跨进程兼容提示；`--reset-control` 主动重建控制服务，只在关闭其他 UITest 工具后使用。脚本遇到已有视频套接字拒绝执行；结束清理自己的副本、进程和新增转发。数据不保存屏幕及设备标识，证据见 `docs/maintenance/screencast-start-latency.md` 和 `docs/maintenance/screencast-static-start.md`。
@@ -223,7 +225,7 @@ macOS 无证书开发包可运行 `npm run pack -- --no-publish --adhoc-sign`，
 
 ### iOS USB 开发验证
 
-Windows 冻结助手时排除 PyAV 的 `av` 模块。WDA 截图由渲染器绘制 PNG，ReplayKit 的 H.264 由 WebCodecs 解码。解开 Windows 安装器的 `app-64.7z` 后，用构建 venv 执行 `python script/audit-windows-ios-media.py <解包根目录> <清单.tsv> --expect-no-pyav`，可核对实际 DLL 导入、PYZ 模块及逐文件哈希。
+两平台设备助手使用 `native/ios-device/ios-device.spec` 冻结。构建时保留上游锁定依赖；spec 组合模块、数据和元数据，并从最终 PYZ 与 onedir 目录核验未使用的备份后端已排除。变更 spec 会使设备助手构建缓存失效。Windows 冻结助手时排除 PyAV 的 `av` 模块。WDA 截图由渲染器绘制 PNG，ReplayKit 的 H.264 由 WebCodecs 解码。解开 Windows 安装器的 `app-64.7z` 后，用构建 venv 执行 `python script/audit-windows-ios-media.py <解包根目录> <清单.tsv> --expect-no-pyav`，可核对实际 DLL 导入、PYZ 模块及逐文件哈希。
 
 `Release Build` 工作流在 macOS arm64 的桌面 pack 后验证独立 CLI/MCP 包并生成通用 tgz，只有该平台上传此附件；`ios-wda-artifact.yml` 先使用 macOS runner 的 Xcode 编译 unsigned WDA/ReplayKit，再向桌面构建任务提供干净 IPA；任何失败阻止桌面构建。其余平台仍生成各自桌面安装包、更新元数据及验证报告。WDA 源码与本机签名缓存不作为发行附件；仅专用资源目录内的 unsigned IPA 和 helpers 随新桌面包分发。
 

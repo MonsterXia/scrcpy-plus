@@ -220,6 +220,32 @@ node --test --test-concurrency=1 test/{hdckit-driver-route,hdckit-agent-compatib
 
 回退本批并重建即可恢复原工厂及分配器。剩余 UiDriver 的实现范围为设备准备、代理写入、启停和资源归属。包内直接 Licia 依赖剩 Emitter 与 trim。
 
+## UiDriver 设备命令回执与进程清单
+
+基线 `10c16800`。根据 `Target.shell().readAll()` 的缓冲区接口、UiDriver 调用方和模拟回包，重写两个主机侧边界：
+
+- `deviceCommand.ts` 按 UTF-8 读取设备命令回执，原样返回成功内容；遇到 HDC 失败标记或权限错误时只返回原有通用错误，不回显设备输出。打开通道与读取失败继续原样传播。
+- `daemonInventory.ts` 复用同一套 `pidof uitest` 解析供 `start()` 和 `stop()` 使用。空白表示没有进程；非空回执中的每个 PID 都必须是 `pid_t` 范围内、无前导零的十进制正整数（例如 `0042` 会被拒绝）。换行和制表符只作为 PID 分隔符，传给现有停止命令前以普通空格连接，避免将回执中的换行传入 shell。去掉 hdckit 对 `licia/trim` 的直接导入，包内仅保留对 `licia/Emitter` 的直接导入。
+
+Windows x64 / Node 22.21.1：新增 6 项模拟回归在基线 3 通过、3 失败，重写后 6/6 通过。hdckit、UITest、投屏会话及本地依赖合计 178 通过、2 个平台相关用例跳过，主进程生产构建与 lint/i18n 通过。全量 `npm test` 的应用阶段 1749 通过、6 跳过、2 失败，故未进入 Licia 两轮：主题生成断言比较生成的 LF 与检出的 CRLF；应用 TS 工程断言比较 Windows 路径的正反斜杠。两个失败已单独复现，相关测试、输入和配置与 `10c16800` 相同，未在本批修复。没有连接设备或运行设备端命令。未变更设备端代理上传、启停顺序或资源归属策略；这些工作和真机验收继续待办。回退本批并重建 vendor 即恢复该边界的旧实现。
+
+后续修复了上述两个 Windows 断言：主题测试仅将检出文件的 CRLF 归一化为 LF，仍逐字比较生成器输出；TS 工程测试按本机路径规则归一化文件清单，仍检查三个入口和两个别名。未修改生成器、主题产物或 TS 配置，Windows 两个测试文件共 4/4 通过。完整 `npm test` 复跑通过：应用 1751 通过、6 个平台跳过，Licia 常规与 fallback 各 606 通过、4 个外部夹具待测。
+
+## UiDriver 启动准备与代理写入
+
+基线 `ec38377f`。分别按既有设备命令顺序和 UiDriver 调用契约重写两个主机侧步骤：
+
+- `daemonPreparation.ts` 独立处理守护进程复用、已有代理的冷启动、缺失代理的安装和旧进程替换。已有进程需要更新时，在读取代理兼容性结果后检查是否允许重启，未获允许时继续抛出 `UITEST_SDK_UPDATE_REQUIRED`，不开始写入。调用方仍在准备完成后发布控制端口，返回值继续表示是否启动了新进程，供握手策略使用。
+- `agentInstall.ts` 管理已有的代理替换顺序：先等待远端删除命令的回执通过既有 shell 检查，再调用 HDC 的 `sendFile` 传输到同一路径。shell 已识别的删除失败或上传异常继续向上传递，不能继续启动或建立路由。该替换不是原子操作，不新增重试、临时文件或回滚语义。
+
+Windows x64 / Node 22.21.1 上，13 项新契约测试在基线和候选上均通过。使用模拟 HDC 通道和延迟完成的上传夹具验证调用顺序、权限、删除失败回执、等待上传和转发失败时不发布端口。`npm test` 应用测试 1764 通过、6 个平台跳过；Licia 生产与 fallback 各 606 通过、4 个外部夹具待测。主进程生产构建及 lint/i18n 通过，生成的随包声明含本批模块。没有进行实际设备写入。独立重写不涉及停止后的资源归属、所有者确认或跨会话清理，这些工作及真机/安装包验收继续待办。
+
+## UiDriver 显式停止守护进程
+
+基线 `ab0aa5e5`。`daemonStop.ts` 负责显式 `UiDriver.stop()` 的设备命令：UiDriver 仍先关闭本地主机控制连接，然后用既有 PID 清单校验读取 `pidof uitest`；非空清单以单条 `kill -9` 提交，等待设备回执。空清单不发停止命令；清单未确认或设备读写失败时不继续，也不吞掉错误。
+
+Windows x64 / Node 22.21.1 上，5 项模拟回包契约在基线和候选均通过。显式停止沿用原有授权语义，不使用自动启动/更新的重启许可，也不新增 PID 归属确认、捕获监听清理或转发清理。未连接真机；跨会话资源归属和真机/安装包验收仍待办。回退本批并重建 vendor 可恢复原入口实现。
+
 ## 设备代理文件的暂存与替换
 
 基线为 [#249](https://github.com/MonsterXia/scrcpy-plus/pull/249) 合入点 `2510cb6d`。基线在发送文件前删除现有代理，受控传输中断可复现原文件丢失。依据 SDK 文件、设备版本检查、Target.sendFile 与设备 shell 回执独立实现 installAgent。已兼容时不写；需要更新时为本次上传建立专属目录，按本地文件的 SHA-256 校验设备收到的副本。发布端使用短时目录锁串行化本项目客户端的比较与重命名，再核对原文件摘要和当前 daemon 状态，同一文件系统内替换并清理暂存。无法取得锁时保留现有锁。设备连接中断或进程异常终止导致清理无法确认时，残留的暂存目录或发布锁需按归属核实。其他工具没有遵守该锁的义务。
@@ -231,4 +257,6 @@ npm run build:main
 node --test --test-concurrency=1 test/{hdckit-agent-install,hdckit-driver-route,hdckit-agent-compatibility,hdckit-driver-bootstrap,hdckit-driver-commands,hdckit-screen-capture,uitest-connection,capture-sessions,hdckit-native}.test.cjs
 ```
 
-回退本批并重建恢复旧写入路径，已完成的替换仍使用同一 agent.so 位置。后续处理 daemon 的启停与占用保护。
+回退本批相对主干的改动并重建可恢复先删除再上传的路径，已完成的替换仍使用同一 agent.so 位置。主干已接入 daemonPreparation 和 daemonStop，本批沿用这两个入口。
+
+#262 冲突复验以 `002cf6da` 为主干基线。保留现有 agentInstall.ts 的 replaceAgentFile 入口、UiDriver 的设备回执检查、daemonPreparation 和 daemonStop。本批将暂存替换接入该入口，并将主干准备套件原先断言的直接删除/上传更新为快照、再次检查、暂存上传、发布和清理。macOS arm64 重新构建生产主进程，合并后的十套主机回归 135/135；其中准备套件继续按阶段验证失败不启动、异步上传完成后才发布端口。此轮使用受控设备回执，前述 USB 专属目录证据来自冲突前的候选。

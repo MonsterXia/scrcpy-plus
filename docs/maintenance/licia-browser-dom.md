@@ -38,3 +38,17 @@
 - 917 份生成 JS 和声明中有 19 份改变，包括八对新实现，以及上一批的三个 JS。所有环境索引逐字节一致。严格 TypeScript 消费样例覆盖有、无扩展名的入口、嵌套类型、浏览器组件方法、替换窄参数事件监听器及 Node 环境的排除项。
 - 独立审查确认生成器与并行合入的调用模式兼容。DOM、vendor 定向回归 20/20。首次并行全量运行中五项 HDC 时间约束用例超时，定向复跑 79/79。完成集成后以两个测试文件并发运行全量应用用例，1,676/1,676 通过。Licia 常规和 fallback Node 模式各 606 通过、4 项既有外部夹具 pending。lint/i18n 和三个 Vite 生产入口通过。renderer 实际包含本批六个 `$` 系列模块，main 与 preload 没有本批模块。
 - 下一批从实际 renderer 深路径继续，包括截图保存和预览、通知元素构造以及布局树查询。两平台安装包与 CLI tgz 仍随发行批次联合验收。
+
+[PR #243](https://github.com/MonsterXia/scrcpy-plus/pull/243) 最终提交 `323c4112` 的 Ubuntu CI 通过，合入 `20155db3`。
+
+## 剪贴板、截图与布局树
+
+本批基线为 `20155db3`。截图面板用 `loadImg` 读取预览、用 `download` 保存 Blob。布局画布通过 `pointerEvent` 配对注册与移除事件。布局树通过 `xpath(node, true)` 生成所选节点的路径。终端通过 `isHidden` 判断可见性，日志与概览通过 `copy` 复制文字，通知通过 `h` 创建宿主元素。`createUrl` 是下载路径的间接依赖。认领时应用列表用 `toEl` 构造菜单标签，`7f045060` 更新应用列表后该方法保留为兼容入口。
+
+旧 XPath 输入的 `getXpath` 曾引用 Chromium DevTools 的 DOMPath。其历史引用与原 Licia MIT 署名一并保留。此批 TS 按路径查询、同名兄弟索引、文本与注释节点以及优化 ID 路径的运行结果编写。[旧 Licia 输入](https://github.com/MonsterXia/scrcpy-plus/blob/20155db3/vendor/packages/licia/src/xpath.js) · [原注释引用的 DOMPath](https://github.com/ChromeDevTools/devtools-frontend/blob/main/front_end/panels/elements/DOMPath.ts)
+
+- Chrome 158 的常规及 fallback 基线与候选各通过 15/15 个原始浏览器用例。四份完整 browser 索引均为 432 项，九个深路径与索引导出引用相同；真实浏览器下载验证中文文件名和 UTF-8 内容，读取 Blob MIME 和图片尺寸，并验证图片失败回调。复制测试使用真实 DOM 选择范围及受控的 execCommand，未改宿主剪贴板。
+- 缺少原生 Blob 时，四份包均通过旧 MozBlobBuilder 接口传递所有分片和 MIME。定向回归另覆盖没有 createRange、没有 PointerEvent 的触摸与鼠标环境，以及 HTML 和 XML 树的节点类型和兄弟顺序。
+- 917 个生成文件中仅九对 JS 和声明有变化。九个深路径、扩展名导入、browser 和根类型入口通过严格 TypeScript 检查，Node 导出排除浏览器模块。三个 Vite 生产入口通过。renderer 实际包含除 `toEl` 外的八项，main 与 preload 无本批模块。
+- 定向回归 8/8。首次全量应用双文件并发运行有一项 HDC 聚合输出测试达到两秒超时，该文件独立复验 42/42，最终按文件串行复跑完整应用 1,699/1,699。Licia 两种 Node 模式各 606 通过、4 项既有外部夹具 pending，lint/i18n 通过。独立复核通过运行行为、类型与历史来源记录。
+- 下一批继续检查共享窗口键盘绑定、全屏和尺寸监听，以及仍在浏览器调用链上的选择、委托事件和 CSS 前缀方法。

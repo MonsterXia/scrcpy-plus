@@ -91,6 +91,28 @@ async function check() {
   await dispatch(2)
   assert.deepEqual(await evaluate('received'), [[1]])
 
+  ipcMain.removeHandler('getDevices')
+  ipcMain.removeHandler('ios:workspace')
+
+  async function checkRequest(name, channel, args) {
+    const calls = []
+    ipcMain.handle(channel, (event, ...received) => {
+      calls.push([event.sender.id, ...received])
+      return { channel }
+    })
+    try {
+      const expression = `main.${name}(...${JSON.stringify(args)})`
+      assert.deepEqual(await evaluate(expression), { channel })
+      assert.deepEqual(calls, [[desktop.webContents.id, ...args]])
+    } finally {
+      ipcMain.removeHandler(channel)
+    }
+  }
+
+  for (const { name, channel, args } of require('../test/fixtures/desktop-preload-requests.cjs')) {
+    await checkRequest(name, channel, args)
+  }
+
   // Use real argument shapes, covering both device keys and session handles.
   const deviceCalls = {
     getBundles: [false], getBundleInfos: [['fixture.app']], installBundle: ['/tmp/fixture'],
@@ -103,19 +125,7 @@ async function check() {
   for (const [name, args] of Object.entries(deviceCalls)) {
     for (const namespace of ['', 'android:']) {
       const channel = namespace + (name === 'dumpLayout' ? 'dumpWindowHierarchy' : name)
-      const key = namespace + 'fixture'
-      const calls = []
-      ipcMain.handle(channel, (event, ...received) => {
-        calls.push([event.sender.id, ...received])
-        return { channel }
-      })
-      try {
-        const expression = `main.${name}(...${JSON.stringify([key, ...args])})`
-        assert.deepEqual(await evaluate(expression), { channel })
-        assert.deepEqual(calls, [[desktop.webContents.id, key, ...args]])
-      } finally {
-        ipcMain.removeHandler(channel)
-      }
+      await checkRequest(name, channel, [namespace + 'fixture', ...args])
     }
   }
 

@@ -201,3 +201,15 @@ macOS 27.2.1 arm64、Node 22.22.3。按上文构建、打包、解出 7 个文�
 按上文构建、打包后复验。MCP 输入图无 Ajv 或 cfWorker provider。从基线 source map 的 ajv-formats 3.0.1 `dist/formats.js` 提取完整 URI 和 URI-reference 字面量，二者均在基线的 `mcp.cjs` 命中，在候选解包文件中均无匹配。新的 SDK 嵌套 notices 保留实入包的 content-type 与 Rolldown 的完整声明；此前版本的 Ajv 及其嵌套来源仍可在[基线声明](https://github.com/MonsterXia/scrcpy-plus/blob/ad7f525c/vendor/cli-notices/mcp-server-2.4.0.txt)查阅。回退本批并重建可恢复 SDK 原 provider 与全套声明。
 
 macOS 27.2.1 arm64，Node 22.22.3，定向 44/44。MCP 协议测试改从正式 `build-cli.mjs` 启动产物，覆盖 legacy/2026 stdio、错误、取消和二进制。离线安装 44 项工具和两端无服务错误通过。tgz 154,506 字节，SHA-256 为 `7af2247a4a62c94a5c28f0814dc2a965a44dea3c2e9efb5433af3fcf03b0f8b9`；MCP 为 `4ba1453eca28152f28abe3761131913712800ce50c14666e07cfd394062fc836`。包许可仍为 AGPL；下一项为 datetime 的同源时间规则。
+
+## 独立包的日期、时间与 datetime
+
+基线 `74c33679`（完整 URI 批次 [#236](https://github.com/MonsterXia/scrcpy-plus/pull/236) 合入点）。Zod #1494 引入注明改编自 Brock Adams 回答的日期时间模式，#2522 提取共享的日期与时间规则，后续修订加入了月长、闰年与精度等检查。锁定版本的三个 ISO schema 分别使用 `date`、`time(def)`、`datetime(def)`。独立包在同一个 ESM 格式入口替换这三个绑定，原回答、首版与许可链接作为沿革保留。[最初改编](https://github.com/colinhacks/zod/pull/1494/files) · [共享提取](https://github.com/colinhacks/zod/pull/2522/files) · [构建版本](https://github.com/colinhacks/zod/blob/b500a2ee95134f81d74da7911d7378dd2853d042/packages/zod/src/v4/core/schemas.ts)
+
+MIT 模块 `src/mcp/iso-formats.mjs` 按公历月长和四百年闰年周期构造日期，分别组合分钟、秒、小数部分与时区。延续基线的四位年份（含 0000）、00–59 秒、分钟精度、本地时间以及可选数值偏移。带时区的默认精度要求秒；显式精度 -1 接收分钟。Zod JSON Schema 中三项正则文本会变化，既有工具名和参数契约保持原样。[RFC 3339 日期范围与闰年](https://www.rfc-editor.org/rfc/rfc3339#section-5.7)
+
+在 macOS 27.2.1 arm64、Node 22.22.3 上执行上文的构建、打包、解包和离线安装。定向命令追加 `test/automation-iso-formats.test.cjs`，共 47/47 通过。日期覆盖全部 10,000 个年份的 2 月 29 日、8 个边界年份的月日组合及非法表示；时间/日期时间覆盖 8 个精度值、local/offset 组合、时区与小数边界。测试通过构建插件验证三个 Zod schema 实际发出的 pattern；成品图包含独立模块。tgz 的 SHA-256 为 `eb4c7adb72e1047aae8a357e56102cfcbf309b5f0f1b0bf9b332801a3c817829`，解包 MCP 为 `71c6efbadc04d6bb34d3767bb7d7c4b157a9ebc4817a5e2cd60bfb454ee15102`。回退本批可恢复上游三个绑定。
+
+双向互通均使用独立 profile、真实回环服务及 service.status。按发行 SHA-256 核对 dev.4 tgz 后，按上文 `SCRCPY_PLUS_TEST_CLIENT_PACKAGE` 用其两个入口访问候选服务。反向由 `git archive v1.0.5-dev.4` 取生产 server/service 模块，用候选解包出来的两个 bin 调用；均返回相同的旧版本、实例、API 版本与 PID。本次无需启动完整 Electron 或访问设备。Windows 的旧 profile ACL 限制沿用前述记录。
+
+#194 之后的四项依赖片段均已取得适用于成品的依据或从 tgz 移除。整体 AGPL 声明仍在；自有输入的逐路径授权、旧版 Windows 互通及同提交桌面和 CLI 发行联验继续按各自条件推进。
