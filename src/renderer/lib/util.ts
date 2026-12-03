@@ -1,62 +1,81 @@
+// SPDX-License-Identifier: MIT
 import { t } from 'common/util'
-import isEmpty from 'licia/isEmpty'
 import { isObservable, toJS } from 'mobx'
 import { notify } from 'share/renderer/lib/util'
-import escape from 'licia/escape'
+
+function packageExtension(connectKey: string) {
+  return connectKey.startsWith('android:') ? 'apk' : 'hap'
+}
+
+function choosePackageFiles(connectKey: string) {
+  const extension = packageExtension(connectKey)
+  return main.showOpenDialog({
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: t(extension === 'apk' ? 'apkFile' : 'hapFile'), extensions: [extension] }],
+  })
+}
+
+const notificationEntities: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#x27;',
+  '`': '&#x60;',
+}
+
+function escapeNotification(text: string) {
+  // Luna interprets notification strings as HTML.
+  return text.replace(/[&<>"'`]/g, (character) => notificationEntities[character])
+}
 
 export async function installDroppedBundles(connectKey: string | undefined, files: Iterable<File>) {
   if (!connectKey) {
     notify(t('installDropNoDevice'), { icon: 'error' })
     return false
   }
-  const extension = connectKey.startsWith('android:') ? '.apk' : '.hap'
+
+  const extension = packageExtension(connectKey)
+  const suffix = `.${extension}`
   const paths: string[] = []
-  let unreadable = false
+  let readFailed = false
   for (const file of files) {
     try {
       const path = preload.getPathForFile(file)
-      if (path.toLowerCase().endsWith(extension)) paths.push(path)
+      if (path.toLowerCase().endsWith(suffix)) paths.push(path)
     } catch {
-      unreadable = true
+      readFailed = true
     }
   }
-  if (unreadable) notify(t('installDropReadFailed'), { icon: 'error' })
-  if (paths.length === 0) {
-    if (!unreadable) notify(t(extension === '.apk' ? 'apkDropUnsupported' : 'installDropUnsupported'), { icon: 'error' })
-    return false
+
+  if (readFailed) {
+    notify(t('installDropReadFailed'), { icon: 'error' })
+  } else if (paths.length === 0) {
+    notify(t(extension === 'apk' ? 'apkDropUnsupported' : 'installDropUnsupported'), { icon: 'error' })
   }
-  return installBundles(connectKey, paths)
+  return paths.length > 0 ? installBundles(connectKey, paths) : false
 }
 
-export async function setMainStore(name: string, val: any) {
-  await main.setMainStore(name, isObservable(val) ? toJS(val) : val)
+export async function setMainStore(name: string, value: unknown) {
+  const snapshot = isObservable(value) ? toJS(value) : value
+  await main.setMainStore(name, snapshot)
 }
 
 export async function installBundles(connectKey: string, packagePaths?: string[]) {
-  let hasSuccess = false
+  const paths = packagePaths ?? (await choosePackageFiles(connectKey)).filePaths
+  if (!paths?.length) return false
 
-  if (!packagePaths) {
-    const android = connectKey.startsWith('android:')
-    const { filePaths } = await main.showOpenDialog({
-      properties: ['openFile', 'multiSelections'],
-      filters: [{ name: t(android ? 'apkFile' : 'hapFile'), extensions: [android ? 'apk' : 'hap'] }],
-    })
-    if (isEmpty(filePaths)) {
-      return hasSuccess
-    }
-    packagePaths = filePaths
-  }
-
-  for (const filePath of packagePaths) {
-    notify(escape(t('bundleInstalling', { path: filePath })), { icon: 'info' })
+  let installed = 0
+  for (const path of paths) {
+    notify(escapeNotification(t('bundleInstalling', { path })), { icon: 'info' })
     try {
-      await main.installBundle(connectKey, filePath)
-      hasSuccess = true
-      notify(escape(t('bundleInstalled', { path: filePath })), { icon: 'success' })
+      await main.installBundle(connectKey, path)
+      installed++
+      notify(escapeNotification(t('bundleInstalled', { path })), { icon: 'success' })
     } catch {
       notify(t('installBundleErr'), { icon: 'error' })
     }
   }
 
-  return hasSuccess
+  return installed > 0
 }

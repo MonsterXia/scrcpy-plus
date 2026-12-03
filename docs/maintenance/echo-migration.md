@@ -92,7 +92,7 @@
 | `src/renderer` | `main.scss`、`main.tsx`（renderer） | 改 | 应用全局样式与按窗口选择 renderer 的入口待拆。由桌面窗口对话协调 `src/share/renderer` 页面输入。 |
 | `src/renderer/assets` | `default-icon.png` | 删 | #122 用自绘 `default-icon.svg` 替换。旧资源/内嵌 WOFF/MiSans 在该批 renderer、ASAR/安装验收有记录；见下方本次产物范围。 |
 | `src/renderer/assets` | `icon.png`（renderer） | 改 | `61e43b0` 更换应用品牌图标。与 `build/icon.*` 同属设计和图标清单。双平台 ASAR 的实际图像与旧素材排查见[发行包读回](app-brand-icon.md#echo-来源与发行包读回)。 |
-| `src/renderer/lib` | `util.ts`（renderer） | 改 | 安装、拖放及写配置工具仍依赖 Licia/MobX，保留后续 HAP 拖入改动；按调用方拆批。 |
+| `src/renderer/lib` | `util.ts`（renderer） | 改 | [包安装与设置写入](#renderer-包安装与设置写入)记录原生拖放、选择器、通知及可观察配置写入的独立重写。 |
 | `src/renderer/main` | `App.tsx`（renderer） | 改 | 主窗入口改为工作区组合。`eff5807`、`f13c952` 与 `components/workspace/Workspace.tsx` 的转移待随桌面工作区核对。 |
 | `src/renderer/main` | `App.module.scss` | 删 | `f13c952` 移除旧布局；查 `workspace/{Workspace,Panel}.module.scss` 与当前生成 CSS。 |
 | `src/renderer/main/components/application` | `Application.tsx`（renderer）、`Application.module.scss`、`BundleInfoModal.tsx`（renderer）、`BundleInfoModal.module.scss` | 改 | 列表、详情、样式仍有旧行；核查拆出的 `ApplicationActions.tsx`，继续保留后加的图标、安装与操作反馈。 |
@@ -135,6 +135,12 @@ git blame -w -M -C -C 2b1439f..87e36e54 -- src/main/lib/hdc/hilog.ts
 git show --find-renames eff5807 db27331 f13c952 -- src/renderer/main
 git diff --name-status 3d0720b 87e36e54 -- src/share src/renderer/icon
 ```
+
+## Renderer 包安装与设置写入
+
+以远端 `7868a337` 和 Echo `2b1439ff` 为来源与行为基线。新 `src/renderer/lib/util.ts` 按 [组件 MIT](../../LICENSES/MIT.txt) 登记。拖放逐文件经原生桥接解析路径，保留 HAP/APK 大小写不敏感匹配、部分失败反馈及原生选择器多选过滤。安装按输入顺序继续，至少一项成功返回真。通知转义译文，IPC 接收原始路径。设置写入将 MobX 可观察值转为快照并等待持久化请求。
+
+Windows 基线原有 51 项定向测试通过，扩充的入口契约在基线 11 项通过。候选 56 项定向验证及改动文件 ESLint、i18n 通过。实窗文件选择、系统拖放与真实设备安装另验。回退本批并重建 renderer，无设置迁移。
 
 ## 候选验证
 
