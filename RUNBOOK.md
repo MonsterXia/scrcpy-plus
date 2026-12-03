@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Licia 浏览器能力与 DOM 重写
+
+本批独立重写 25 项；进度以远端 master 为准。见 [Licia 专项记录](docs/maintenance/licia-functions.md#浏览器能力与-dom25-项)。
+
 ## Licia 数值、文本和排序重写
 
 候选替换 49 个旧输入；若合入则累计 244/456，剩余 212 项。原有公开入口、类型、常规和 fallback 契约及复验见 [Licia 专项记录](docs/maintenance/licia-functions.md#数值文本和排序49-项)。

@@ -137,3 +137,15 @@ Windows x64 / Node 22.21.1：旧版通过六项兼容契约，本批生产及隔
 各子组的原有定向用例在常规与 fallback 构建分别通过 24、19、16 项。各子组在两种模式分别与旧版做了 28,006、11,928、41,372 组行为对照，保留公开声明和运行时索引。未做真实设备、Electron 实窗或安装包验证；撤回本批并重建 vendor 可恢复旧实现。后续继续浏览器能力和 DOM 批次、编解码和异步函数、数据结构及 Node 工具。
 
 独立审查复现了三类旧契约差异：快速排序的递归失效行为、没有原生 reduce 时的数字折叠，以及替换方法读取得先于模式计算。已补对应回归，不修改应用调用端。
+
+
+## 浏览器能力与 DOM（25 项）
+
+| 分组 | 替换的输入 | 兼容边界 |
+| --- | --- | --- |
+| 浏览器能力 | `cssPriority cssSupports dpr isDarkMode isRetina isShadowRoot loadCss loadJs meta orientation prefetch` | 窗口和媒体查询、资源加载、供应商前缀与清理。 |
+| DOM 与宿主 | `container css Delegator detectBrowser emulateTouch evalCss html isMobile MediaQuery morphDom MutationObserver scrollTo selector trigger` | 保留构造与挂载行为、事件顺序、DOM 节点身份与监测器回退；container 仍为 Node-only。 |
+
+保留原来的 CommonJS 深路径、公开声明、环境索引、上游测试和 MIT 来源。隔离的 VM/jsdom 两种构建均通过 20 项；此前隔离集成在真实无头 Chrome 两种模式各通过 61 项上游用例。container 的 Linux 采样仅使用替身。未验证实际设备、Electron 实窗或安装包；不据此标记此类验收已完成。回退本批并重建 vendor 可恢复旧输入。
+
+独立审查发现只读宿主属性会让 CSS 探测和 XHR 预取提前抛错。已保留宽松赋值并以只读替身覆盖两条分支。
