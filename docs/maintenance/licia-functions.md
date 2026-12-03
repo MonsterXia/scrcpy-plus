@@ -176,3 +176,16 @@ Windows x64 / Node 22.21.1：旧版通过六项兼容契约，本批生产及隔
 保留原来的 CommonJS 深路径、公开声明、环境索引、上游测试和 MIT 来源。未验证实际设备、Electron 实窗或安装包；不据此标记此类验收已完成。回退本批并重建 vendor 可恢复旧输入。
 
 独立审查补齐了对象装配器的宽松属性写入、pairs 的稀疏结果、默认参数对继承索引的处理和 HashTable 建桶时的偏移读取。
+
+
+## 扩展文本、时间和 Node I/O（36 项）
+
+| 分组 | 替换的输入 | 兼容边界 |
+| --- | --- | --- |
+| 扩展文本 | `abbrev deburr durationFormat format fraction highlight isFullWidth longest ms normalizePhone slugify stripAnsi stripCmt stripColor stripHtmlTag strWidth tildify truncate unescape wordWrap` | 保留 Unicode、宽度、格式化、标记和文本边界。 |
+| Node I/O | `isDir isDocker isPortFree isRelative isRunning mkdir rmdir shebang` | 保留进程探针、句柄释放、回调和错误分类。 |
+| 时间和队列 | `cmpVersion nextTick now perfNow raf ric timeAgo timeTaken` | 保留原生入口引用、时钟顺序、宿主调度和手动测试标记。 |
+
+保留原来的 CommonJS 深路径、公开声明、环境索引、上游测试和 MIT 来源。未验证实际设备、Electron 实窗或安装包；不据此标记此类验收已完成。回退本批并重建 vendor 可恢复旧输入。
+
+独立审查保留了 deburr 在没有 Object.keys 时加载，以及 mkdir.sync 的历史函数形参数量。
