@@ -1,88 +1,112 @@
-import { useEffect, useRef, useState } from 'react'
+// SPDX-License-Identifier: MIT
+import { useLayoutEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
-import { IModalProps } from 'share/common/types'
 import { notify } from 'share/renderer/lib/util'
 import WorkspaceDialog from '../workspace/WorkspaceDialog'
-import Style from './RemoteControllerModal.module.scss'
-import store from '../../store'
+import type { OverviewToolProps } from './Overview'
+import styles from './RemoteControllerModal.module.scss'
 
-export default observer(function RemoteControllerModal(props: IModalProps) {
-  const [busy, setBusy] = useState(false)
-  const session = useRef({ active: false, pending: false })
-  const connectKey = store.target?.key
-  useEffect(() => {
-    const current = { active: props.visible, pending: false }
-    session.current = current
-    setBusy(false)
+type Position = 'north' | 'west' | 'center' | 'east' | 'south'
+type RemoteKey = {
+  code: number
+  label: () => string
+  icon?: string
+  position?: Position
+}
+
+const powerAndVolume: RemoteKey[] = [
+  { code: 18, label: () => t('power'), icon: 'power' },
+  { code: 17, label: () => t('volumeDown'), icon: 'volume-down' },
+  { code: 16, label: () => t('volumeUp'), icon: 'volume' },
+]
+const directionKeys: RemoteKey[] = [
+  { code: 2012, label: () => t('workspaceDirectionUp'), position: 'north' },
+  { code: 2014, label: () => t('workspaceDirectionLeft'), position: 'west' },
+  { code: 2016, label: () => t('ok'), position: 'center' },
+  { code: 2015, label: () => t('workspaceDirectionRight'), position: 'east' },
+  { code: 2013, label: () => t('workspaceDirectionDown'), position: 'south' },
+]
+const systemKeys: RemoteKey[] = [
+  { code: 1, label: () => t('home'), icon: 'circle' },
+  { code: 2, label: () => t('back'), icon: 'back' },
+  { code: -1, label: () => t('appSwitch'), icon: 'square' },
+]
+
+type InputSession = { device: string; pending: boolean }
+
+export default observer(function RemoteController({
+  visible,
+  onClose,
+  deviceKey: device,
+  isCurrentDevice,
+}: OverviewToolProps) {
+  const session = useRef<InputSession | null>(null)
+  const [sending, setSending] = useState(false)
+
+  useLayoutEffect(() => {
+    session.current = visible && device ? { device, pending: false } : null
+    setSending(false)
     return () => {
-      current.active = false
+      session.current = null
     }
-  }, [props.visible, connectKey])
-  async function inputKey(code: number) {
+  }, [visible, device])
+
+  async function activate(code: number) {
     const current = session.current
-    if (!current.active || !connectKey || current.pending) return
-    const valid = () =>
-      current.active &&
-      session.current === current &&
-      store.target?.key === connectKey
+    if (
+      !visible ||
+      !current ||
+      current.pending ||
+      !isCurrentDevice(current.device)
+    )
+      return
+
+    const ownsInput = () =>
+      session.current === current && isCurrentDevice(current.device)
     current.pending = true
-    setBusy(true)
+    setSending(true)
     try {
-      await main.inputKey(connectKey, code)
+      await main.inputKey(current.device, code)
     } catch {
-      if (valid()) notify(t('commonErr'), { icon: 'error' })
+      if (ownsInput()) notify(t('commonErr'), { icon: 'error' })
     } finally {
       current.pending = false
-      if (valid()) setBusy(false)
+      if (ownsInput()) setSending(false)
     }
   }
-  const button = (code: number, label: string, icon?: string) => (
-    <button
-      type="button"
-      key={code}
-      data-keycode={code}
-      title={label}
-      aria-label={label}
-      disabled={!connectKey || busy}
-      onClick={() => void inputKey(code)}
-    >
-      {icon ? <span className={`icon-${icon}`} aria-hidden="true" /> : label}
-    </button>
-  )
+
+  function control({ code, label, icon, position }: RemoteKey) {
+    const name = label()
+    return (
+      <button
+        key={code}
+        type="button"
+        className={position ? styles.key + ' ' + styles[position] : styles.key}
+        data-keycode={code}
+        aria-label={name}
+        title={name}
+        disabled={!device || sending}
+        onClick={() => void activate(code)}
+      >
+        {icon ? <span className={'icon-' + icon} aria-hidden="true" /> : name}
+      </button>
+    )
+  }
+
   return (
     <WorkspaceDialog
       title={t('remoteController')}
-      visible={props.visible}
-      onClose={props.onClose}
+      visible={visible}
+      onClose={onClose}
     >
-      <div className={Style.remoteController}>
-        <p>{connectKey ? t('workspaceRemoteDialogHint') : t('targetNotConnected')}</p>
-        <div className={Style.row}>
-          {button(18, t('power'), 'power')}
-          {button(17, t('volumeDown'), 'volume-down')}
-          {button(16, t('volumeUp'), 'volume')}
-        </div>
-        <div className={Style.directionPad}>
-          <div className={Style.up}>
-            {button(2012, t('workspaceDirectionUp'))}
-          </div>
-          <div className={Style.left}>
-            {button(2014, t('workspaceDirectionLeft'))}
-          </div>
-          <div className={Style.center}>{button(2016, t('ok'))}</div>
-          <div className={Style.right}>
-            {button(2015, t('workspaceDirectionRight'))}
-          </div>
-          <div className={Style.down}>
-            {button(2013, t('workspaceDirectionDown'))}
-          </div>
-        </div>
-        <div className={Style.row}>
-          {button(1, t('home'), 'circle')}
-          {button(2, t('back'), 'back')}
-          {button(-1, t('appSwitch'), 'square')}
-        </div>
+      <div className={styles.controller}>
+        <p className={styles.hint}>
+          {t(device ? 'workspaceRemoteDialogHint' : 'targetNotConnected')}
+        </p>
+        <div className={styles.keyStrip}>{powerAndVolume.map(control)}</div>
+        <div className={styles.pad}>{directionKeys.map(control)}</div>
+        <div className={styles.keyStrip}>{systemKeys.map(control)}</div>
       </div>
     </WorkspaceDialog>
   )

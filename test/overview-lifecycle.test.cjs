@@ -35,8 +35,9 @@ const details = name => ({
 // IPC/notifications and unrelated modals are controlled. ToolbarIcon's thin
 // presentation adapter keeps this runnable in CI without src/share.
 async function fixture(t, { strict = false } = {}) {
-  const store = observable({ overviewTarget: target('synthetic-a') })
+  const store = observable({ overviewTarget: target('synthetic-a'), target: target('other-workspace-device') })
   const requests = [], notifications = []
+  const toolVisibility = []
   const h = React.createElement
   let onClick
   const mocks = {
@@ -51,7 +52,14 @@ async function fixture(t, { strict = false } = {}) {
     },
     'luna-toolbar/react': widgets,
     '../common/loading': { PannelLoading: () => h('div', { 'data-loading': true }) },
-    './PortMappingModal': () => null, './RemoteControllerModal': () => null,
+    './PortMappingModal': ({ visible, deviceKey, isCurrentDevice }) => {
+      toolVisibility.push(['port', store.overviewTarget?.key, visible, deviceKey, isCurrentDevice?.(deviceKey)])
+      return null
+    },
+    './RemoteControllerModal': ({ visible, deviceKey, isCurrentDevice }) => {
+      toolVisibility.push(['remote', store.overviewTarget?.key, visible, deviceKey, isCurrentDevice?.(deviceKey)])
+      return null
+    },
   }
   const filename = path.resolve(__dirname, '../src/renderer/main/components/overview/Overview.tsx')
   const module = { exports: {} }
@@ -82,15 +90,37 @@ async function fixture(t, { strict = false } = {}) {
   await act(async () => root.render(h(strict ? React.StrictMode : React.Fragment,
     null, h(module.exports.default))))
   return {
-    requests, notifications, unmount, store,
+    requests, notifications, unmount, store, toolVisibility,
     text: () => container.textContent,
     loading: () => !!container.querySelector('[data-loading]'),
     busy: () => container.querySelector('[data-action="refresh"]')?.disabled ?? false,
     click: () => container.querySelector('[data-action="refresh"]').click(),
     invoke: () => container.querySelector('[data-action="refresh"]').click(),
     change: next => act(async () => runInAction(() => { store.overviewTarget = next })),
+    openTool: label => act(async () => {
+      const heading = [...container.querySelectorAll('button strong')].find(node => node.textContent === label)
+      assert.ok(heading)
+      heading.closest('button').click()
+    }),
   }
 }
+
+test('Harmony tool dialogs never become visible for a replacement device', async t => {
+  const f = await fixture(t)
+  await f.openTool('portMapping')
+  assert.deepEqual(f.toolVisibility.find(([tool, , visible]) => tool === 'port' && visible),
+    ['port', 'synthetic-a', true, 'synthetic-a', true])
+  const android = { key: 'android:synthetic', platform: 'android', state: 'ready' }
+  await f.change(android)
+  assert.equal(f.toolVisibility.some(([, key, visible]) => key === android.key && visible), false)
+
+  await f.change(target('synthetic-b'))
+  await f.openTool('remoteController')
+  assert.deepEqual(f.toolVisibility.find(([tool, , visible]) => tool === 'remote' && visible),
+    ['remote', 'synthetic-b', true, 'synthetic-b', true])
+  await f.change(target('synthetic-c'))
+  assert.equal(f.toolVisibility.some(([, key, visible]) => key === 'synthetic-c' && visible), false)
+})
 
 for (const strict of [false, true]) {
   test(`same-tick refresh callbacks issue only one request (strict=${strict})`, async t => {
