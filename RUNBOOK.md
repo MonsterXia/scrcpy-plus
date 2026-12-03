@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Licia 查询、集合、翻译与搜索重写
+
+候选再替换 24 项，基于 `48a101fd` 累计 195/456 个 TypeScript 输入；这 24 项在合入前不计入远端进度。验证见 [Licia 专项记录](docs/maintenance/licia-functions.md#查询集合翻译与搜索24-项)。后续继续数字、文本、排序及浏览器工具，并逐批审查和合入。
+
 ## Licia 状态机迁移（2026-12-03）
 
 基于 `20838966` 恢复并核对了本地草稿中的 `State` 实现。旧版和候选版的 6 项契约测试均通过，覆盖动态转换及 Promise、Tween 调用。常规和 fallback 构建通过 Node、Chrome 与 TypeScript 消费检查。后续按组件继续核对 Licia 依赖，详见[状态机验证记录](docs/maintenance/licia-events.md#state)。
