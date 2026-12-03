@@ -271,5 +271,6 @@ Echo / surunzi 的 `2b1439ff` 包含 `src/renderer/screencast/App.tsx` 和 `stor
 - **交互 Shell**：以不透明句柄独占目标的 hdckit transport，保留不带空格的 `shell` 启动帧、原 IPC、主窗口 `shellData` 及二进制视图范围。读取按 4 字节大端长度逐帧消费，兼容 TCP 拆包/并包及分帧 UTF-8。渲染器接收并绑定会话后调用 `activateHarmonyShell`，主进程随后转发缓存的输出和断开事件；15 秒未认领则回收本地 socket。启动失败、坏帧及自然断开均释放 socket，自然终止通过原 `shellEnded` 通道通知，主动关闭幂等。Android 沿用写入空字符串后的缓冲释放流程。
 - **桌面 WebView**：以设备键与 PID 分组，仅合并同一组在途请求，结果或错误都释放该组；无匹配项仍返回空列表。沿用已加固的 socket 行校验和 loopback HTTP 读取，保留 5 秒 HTTP 截止、禁代理与禁止重定向。GUI 转发仍归桌面检查器所有；CLI/MCP 仍由独立自动化模块管理临时转发、设备范围和清理。保留现有两项共享校验实现和许可，不变更整个应用的 AGPL-3.0 声明。独立 Shell 源码单列组件 MIT notice。
 - **复验与待办**：Windows 运行 `node --test test/harmony-shell-ipc.test.cjs test/debug-workspaces.test.cjs test/shared-preload.test.cjs test/webviews.test.cjs`，54 项通过，覆盖主进程合成流、模拟 IPC 延迟返回前即到达的首段输出和 EOF、旧终端行为、固定 preload 通道和跨设备 WebView 请求。改写前的基线通过正常 Shell 启动与字节发送，以及桌面 WebView 的 14 项用例。真机终端初始提示、拔插及重开，以及实窗 WebView 另验。回退本批并重建桌面可恢复旧版，无需迁移磁盘数据。
+- **Windows Electron 退出验证**：生产 preload 及带模拟设备的终端、HiLog 隐藏窗口分别通过 `node script/check-desktop-preload.cjs`、`node test/fixtures/device-shell-preview.cjs`、`node test/fixtures/device-hilog-preview.cjs`。两个工作区各通过中英文与浅深四组。Node 父进程在 Electron 退出后清理测试配置目录，避免 Chromium 尚持有文件时触发 `EPERM` 主进程错误弹窗。
 
 同名路径的进一步来源扫描已确认：布局树和属性详情（含样式）及 renderer 安装入口仍有历史代码，应继续拆批。扫描未覆盖所有复制/拆分路径，部分旧历史 blob 亦未在本地，不用同名差分宣告 Echo 全量完成。

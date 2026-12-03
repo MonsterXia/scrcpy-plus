@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Hidden Electron windows with the project's simulated device preload.
-const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron')
-const { mkdtempSync, rmSync } = require('node:fs')
-const { tmpdir } = require('node:os')
 const path = require('node:path')
+const { launch, profileDirectory } = require('../helpers/electron-fixture-profile.cjs')
 const root = path.resolve(__dirname, '../..')
 
 async function preview(panel, inspect) {
-  const profile = mkdtempSync(path.join(tmpdir(), 'workspace-stream-'))
-  app.setPath('userData', profile)
+  if (!process.versions.electron) {
+    process.exitCode = launch(process.argv[1], 'workspace-stream-')
+    return
+  }
+  const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron')
+  app.setPath('userData', profileDirectory())
   if (process.platform === 'darwin') app.setActivationPolicy('accessory')
   app.on('window-all-closed', () => {})
   process.env.UI_PAGE = panel
@@ -36,11 +38,9 @@ async function preview(panel, inspect) {
     }
   } catch (error) {
     console.error(error)
-    rmSync(profile, { recursive: true, force: true })
     app.exit(1)
     return
   }
-  app.once('quit', () => rmSync(profile, { recursive: true, force: true }))
   app.quit()
 }
 module.exports = { preview }

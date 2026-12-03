@@ -9,7 +9,7 @@
 | 验证 | macOS arm64，Node 22.22.3，Electron 45 |
 | --- | --- |
 | 定向回归 | 在基线放入相同的扩展夹具。`node --test --test-name-pattern='shell\|terminal\|shortcut' test/debug-workspaces.test.cjs`，基线 8/8。候选完整 `node --test test/debug-workspaces.test.cjs` 23/23。覆盖迟到的创建、重试、隐藏输出和草稿、切机、卸载、延迟粘贴、安卓字节和行列及 EOF。复审另以夹具验证初始 fit 失败释放已创建的句柄，以及 Android 空写完成后保留并发输入错误。 |
-| 隐藏桌面窗口 | 构建 renderer 后运行 `node_modules/.bin/electron test/fixtures/device-shell-preview.cjs`。使用实际 xterm 和模拟设备 preload，窗口为 960×640。基线英文浅色中终端面板高 1696 px，页脚越界。候选四种中英/明暗组合均通过，英文 313 px、中文 302 px，页脚完整可见。另核对新建标签、切换工作区后相同 xterm 输入节点、快捷弹窗搜索焦点和 Esc 恢复。 |
+| 隐藏桌面窗口 | 构建 renderer 后运行 `node test/fixtures/device-shell-preview.cjs`。Node 在 Electron 退出后回收测试配置目录。使用实际 xterm 和模拟设备 preload，窗口为 960×640。基线英文浅色中终端面板高 1696 px，页脚越界。候选四种中英/明暗组合均通过，英文 313 px、中文 302 px，页脚完整可见。另核对新建标签、切换工作区后相同 xterm 输入节点、快捷弹窗搜索焦点和 Esc 恢复。 |
 | 静态与构建 | `npm run build:vendor`、`node_modules/.bin/vite build --sourcemap hidden`、`npm run check:i18n`、Shell 目录 ESLint 和 `git diff --check`。主窗 `App-CWJXVlk7.js.map` 包含会话绑定器与两个组件，SHA-256 为 `bbd4b40597d45d3b521d99a43694f9bd5d2aa542a3527d25cbb7fa4285be0784`。全仓 tsc 仍有 16 条本面板外的诊断。 |
 | 回退 | 临时 Git 索引反向应用 `38e99a4f..4de20dc6` 后与基线树相同。回退并重启桌面即可恢复原入口；现有终端仅在窗口生命周期内有效。 |
 
