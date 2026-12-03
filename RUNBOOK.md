@@ -1,5 +1,13 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Licia 对象、集合与数据结构重写
+
+本批独立重写 37 项；进度以远端 master 为准。见 [Licia 专项记录](docs/maintenance/licia-functions.md#对象集合与数据结构37-项)。
+
+## Licia 异步函数与字节工具重写
+
+本批独立重写 30 项；进度以远端 master 为准。见 [Licia 专项记录](docs/maintenance/licia-functions.md#异步函数与字节工具30-项)。
+
 ## Licia 浏览器能力与 DOM 重写
 
 本批独立重写 25 项；进度以远端 master 为准。见 [Licia 专项记录](docs/maintenance/licia-functions.md#浏览器能力与-dom25-项)。

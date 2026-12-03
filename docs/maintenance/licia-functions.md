@@ -149,3 +149,30 @@ Windows x64 / Node 22.21.1：旧版通过六项兼容契约，本批生产及隔
 保留原来的 CommonJS 深路径、公开声明、环境索引、上游测试和 MIT 来源。隔离的 VM/jsdom 两种构建均通过 20 项；此前隔离集成在真实无头 Chrome 两种模式各通过 61 项上游用例。container 的 Linux 采样仅使用替身。未验证实际设备、Electron 实窗或安装包；不据此标记此类验收已完成。回退本批并重建 vendor 可恢复旧输入。
 
 独立审查发现只读宿主属性会让 CSS 探测和 XHR 预取提前抛错。已保留宽松赋值并以只读替身覆盖两条分支。
+
+
+## 异步函数与字节工具（30 项）
+
+| 分组 | 替换的输入 | 兼容边界 |
+| --- | --- | --- |
+| 字节和校验 | `atob btoa convertBase crc1 crc16 crc32 crc8 fnv1a strHash vlq` | 保留原生或软件 Base64、校验种子／有符号结果和编码边界。 |
+| 函数与异步 | `after before callbackify compose curry hookFn negate parallel partial pipe promisify through times toAsync tryIt universalify use waitUntil waterfall wrap` | 保留接收者、求值顺序、流式组合、错误传播以及回调时机。 |
+
+保留原来的 CommonJS 深路径、公开声明、环境索引、上游测试和 MIT 来源。未验证实际设备、Electron 实窗或安装包；不据此标记此类验收已完成。回退本批并重建 vendor 可恢复旧输入。
+
+独立审查补齐了 use 依赖求值早于读取回调 apply 的兼容约定。
+
+组合复审核对了 times/parallel 的只读索引行为，以及 waitUntil 缺省参数不会读取继承索引。
+
+
+## 对象、集合与数据结构（37 项）
+
+| 分组 | 替换的输入 | 兼容边界 |
+| --- | --- | --- |
+| 对象与集合 | `arrToMap combine defined fill intersectRange isJson isPromise isStream isTypedArr methods omit pairs pick remove` | 稀疏项、属性快照、宽松写入与运行时类型判定。 |
+| 数据结构 | `BloomFilter Caseless HashTable Heap LinkedList Lru PriorityQueue PseudoMap Queue QuickLru Stack Trie Wrr` | 保留缓存回收、比较顺序、无 Map 回退和 Class 继承。 |
+| 对象算法 | `cloneDeep extendDeep freezeDeep isCyclic isEqual jsonClone invariant safeDel safeSet topoSort` | 保持共享引用、循环检测、拓扑次序和历史路径约束；不改变历史的信任边界，不用于不可信路径。 |
+
+保留原来的 CommonJS 深路径、公开声明、环境索引、上游测试和 MIT 来源。未验证实际设备、Electron 实窗或安装包；不据此标记此类验收已完成。回退本批并重建 vendor 可恢复旧输入。
+
+独立审查补齐了对象装配器的宽松属性写入、pairs 的稀疏结果、默认参数对继承索引的处理和 HashTable 建桶时的偏移读取。
