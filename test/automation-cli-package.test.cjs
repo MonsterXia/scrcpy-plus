@@ -13,6 +13,8 @@ test('built CLI package runs outside repository with no application or native de
     const [output] = Object.values(graph.outputs)
     assert.equal(output.entryPoint, entry)
     assert.ok(output.inputs[entry].bytesInOutput > 0)
+    assert.ok(output.inputs['src/common/automation/wireReader.ts']?.bytesInOutput > 0)
+    assert.equal(output.inputs['src/common/automation/wire.ts']?.bytesInOutput ?? 0, 0)
     assert.ok(output.imports.every(item => item.external && require('node:module').isBuiltin(item.path)))
   }
   const notices = fs.readFileSync(path.join(directory, 'THIRD_PARTY_LICENSES.txt'), 'utf8')

@@ -4,6 +4,8 @@ import builder from 'electron-builder'
 import { retainElectronNotices } from './lib/electron-runtime-notices.mjs'
 import isMac from 'licia/isMac.js'
 import path from 'node:path'
+import os from 'node:os'
+import { prepareShortcutTemplates } from './lib/nsis-shortcuts.mjs'
 import { macReleaseConfig } from './lib/macos-release.mjs'
 
 const releaseConfig = macReleaseConfig(process)
@@ -89,8 +91,17 @@ const config = {
   },
 }
 
-await builder.build({
-  config,
-  // Publishing is explicit; local and CI builds never upload by default.
-  publish: process.argv.includes('--publish') && !process.argv.includes('--no-publish') ? 'always' : 'never',
-})
+const templateDir = process.platform === 'win32'
+  ? await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy-nsis-')) : null
+try {
+  if (templateDir) {
+    config.nsis.include = await prepareShortcutTemplates(templateDir)
+  }
+  await builder.build({
+    config,
+    // Publishing is explicit; local and CI builds never upload by default.
+    publish: process.argv.includes('--publish') && !process.argv.includes('--no-publish') ? 'always' : 'never',
+  })
+} finally {
+  if (templateDir) await fs.remove(templateDir)
+}

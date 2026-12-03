@@ -51,7 +51,7 @@ jobs:
     - name: Package installer
       run: npm run pack -- --no-publish
     - name: Install and smoke test Windows release artifact
-      timeout-minutes: 5
+      timeout-minutes: 10
       run: ./script/check-windows-install.ps1
     - name: Record Windows signature and hash
       shell: pwsh

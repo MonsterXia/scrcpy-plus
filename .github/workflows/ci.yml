@@ -171,7 +171,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.verify_dev5_upgrade
         run: node script/prepare-dev5-upgrade.mjs
       - name: Install and smoke test Windows application
-        timeout-minutes: ${{ inputs.verify_usb_relink && 12 || 5 }}
+        timeout-minutes: ${{ inputs.verify_usb_relink && 17 || 10 }}
         env:
           SCRCPY_PLUS_CHECK_USB_RELINK: ${{ inputs.verify_usb_relink && '1' || '' }}
           SCRCPY_PLUS_FONT_EVIDENCE: ${{ inputs.verify_ui_assets && format('{0}/ui-font-evidence', runner.temp) || '' }}

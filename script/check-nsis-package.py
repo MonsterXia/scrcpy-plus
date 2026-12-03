@@ -71,11 +71,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("installer", type=Path)
     parser.add_argument("--installed", type=Path)
+    parser.add_argument("--dev5", action="store_true", help="audit the historical dev.5 installer")
     args = parser.parse_args()
     with (ROOT / "docs/maintenance/dev5-native.tsv").open() as inventory:
         plugins = {row["member"].split("/")[-1]: row["sha256"]
                    for row in csv.DictReader(inventory, delimiter="\t")
                    if row["component"] == "NSIS outer" and row["member"].endswith(".dll")}
+    if not args.dev5:
+        del plugins["WinShell.dll"]
     with tempfile.TemporaryDirectory() as directory:
         outer = Path(directory) / "installer"
         inner = Path(directory) / "uninstaller"
