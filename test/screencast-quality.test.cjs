@@ -8,18 +8,16 @@ const code = transformSync(fs.readFileSync(require.resolve('../src/renderer/scre
   loader: 'ts', format: 'cjs',
 }).code
 
-async function load(saved) {
+function fixture(saved, overrides = {}) {
   const writes = []
-  let starts = 0, clients = 0
-  let ready
-  const initialized = new Promise(resolve => { ready = resolve })
+  let starts = 0, clients = 0, destroyed = 0
   const module = { exports: {} }
   vm.runInNewContext(code, {
     module, exports: module.exports,
     require(id) {
-      if (id === 'share/renderer/store/BaseStore') return class {}
       if (id === './lib/ScreencastClient') return class {
-        constructor() { clients++; ready() }
+        constructor(key, frames) { this.frames = frames; clients++ }
+        destroy() { this.frames.dispose(); destroyed++ }
         start() { starts++ }
       }
       if (id === '../lib/AutomationFrameSource') return require('./helpers/load-automation.cjs')('src/renderer/lib/AutomationFrameSource.ts')
@@ -33,10 +31,17 @@ async function load(saved) {
       getScreencastStore: async key => key === 'scale' ? saved : false,
       getScreencastTarget: async () => ({ key: 'synthetic' }),
       setScreencastStore: (...args) => writes.push(args),
+      ...overrides,
     },
   })
-  await initialized
-  return { store: module.exports.default, writes, get starts() { return starts }, get clients() { return clients } }
+  return { store: module.exports.default, writes, get starts() { return starts },
+    get clients() { return clients }, get destroyed() { return destroyed } }
+}
+
+async function load(saved) {
+  const result = fixture(saved)
+  await result.store.open(new AbortController().signal)
+  return result
 }
 
 test('saved legacy ratios load into an available quality without restarting capture', async () => {
@@ -66,4 +71,64 @@ test('quality changes restart once and persist canonical values; same quality is
   f.store.setScale(1)
   assert.equal(f.starts, 2)
   assert.deepEqual(f.writes, [['scale', 0.5], ['scale', 1]])
+})
+
+test('a closed page ignores late settings and a later mount owns exactly one capture subscription', async () => {
+  const pending = Promise.withResolvers()
+  const pins = []
+  const subscriptions = new Set()
+  const f = fixture(0.6, {
+    getScreencastTarget: () => pending.promise,
+    getScreencastStore: key => key === 'scale' ? 0.6 : true,
+    setScreencastAlwaysOnTop: value => pins.push(value),
+    on(name, handler) {
+      assert.equal(name, 'automationFrameRequest')
+      subscriptions.add(handler)
+      return () => subscriptions.delete(handler)
+    },
+  })
+  const old = new AbortController()
+  const previous = f.store.open(old.signal)
+  old.abort()
+  pending.resolve({ key: 'device-a' })
+  await previous
+  assert.deepEqual(pins, [])
+  assert.equal(f.clients, 0)
+  const current = new AbortController()
+  await f.store.open(current.signal)
+  assert.deepEqual(pins, [true])
+  assert.equal(f.store.session.target.key, 'device-a')
+  assert.equal(subscriptions.size, 1)
+  current.abort()
+  current.abort()
+  assert.equal(f.destroyed, 1)
+  assert.equal(f.store.session, null)
+  assert.equal(subscriptions.size, 0)
+})
+
+test('missing window target requests close without opening a capture lease', async () => {
+  let closes = 0
+  const f = fixture(1, { getScreencastTarget: () => null, closeScreencast: () => { closes++ } })
+  await f.store.open(new AbortController().signal)
+  assert.equal(closes, 1)
+  assert.equal(f.clients, 0)
+})
+
+test('failed target lookup can be retried by the next page effect', async () => {
+  let attempts = 0
+  const f = fixture(1, { async getScreencastTarget() {
+    if (++attempts === 1) throw Error('fixture lookup failure')
+    return { key: 'device-b' }
+  } })
+  const first = new AbortController()
+  await f.store.open(first.signal)
+  assert.equal(f.store.failed, true)
+  assert.equal(f.store.session, null)
+  first.abort()
+  const retry = new AbortController()
+  await f.store.open(retry.signal)
+  assert.equal(f.store.failed, false)
+  assert.equal(f.store.session.target.key, 'device-b')
+  assert.equal(f.clients, 1)
+  retry.abort()
 })

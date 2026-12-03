@@ -1,158 +1,162 @@
-import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
-import { ipcMain, screen } from 'electron'
-import * as window from 'share/main/lib/window'
-import { getScreencastStore } from '../lib/store'
-import once from 'licia/once'
+// SPDX-License-Identifier: MIT
+import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import type { ITarget, MirrorSession, MirrorTarget } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
-import { IpcGetStore, IpcSetStore } from 'share/common/types'
+import { create, getWin, loadPage, type MirrorWindow } from 'share/main/lib/window'
+import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
+import { closeCaptureWindow, registerCaptureWindow, setCaptureServerPort } from '../lib/hdc/captureSessions'
+import { getScreencastStore } from '../lib/store'
 import { createMirrorTarget } from './mirrorTitle'
-import type { ITarget, MirrorTarget, MirrorSession } from 'common/types'
-import { registerCaptureWindow, closeCaptureWindow, setCaptureServerPort } from '../lib/hdc/captureSessions'
+import { fitScreencast, restoreScreencastBounds } from './screencastBounds'
 
-const store = getScreencastStore()
-
-let automationHooks: AutomationWindowHooks | undefined
-export function setAutomationHooks(hooks: AutomationWindowHooks) { automationHooks = hooks }
-const windows = new Map<string, { win: window.MirrorWindow; contents: Electron.WebContents; target: MirrorTarget; automation?: AutomationWindowObserver }>()
-export function isCaptureDocument(contents: Electron.WebContents) { return [...windows.values()].some(entry => entry.contents === contents) }
-export function hasWindows() { return windows.size > 0 }
-export function getWindows() { return [...windows.values()].map(entry => entry.win).filter(win => !win.isDestroyed()) }
-export function getSources() { return [...windows.values()].filter(entry => !entry.win.isDestroyed())
-  .map(entry => ({ window: entry.win, platform: 'harmony' as const, deviceKey: entry.target.key, heading: entry.target.mirrorHeading, claimGui: () => entry.automation?.guiOpened(false) })) }
-export function listSessions(): MirrorSession[] {
-  return [...windows.values()].map(({ win, target }) => ({ id: `harmony:${win.id}`,
-    deviceKey: target.key, name: target.name, brand: target.brand, platform: 'harmony', state: 'running' }))
+interface Screencast {
+  window: MirrorWindow
+  document: WebContents
+  target: MirrorTarget
+  observer?: AutomationWindowObserver
 }
-export function closeSession(id: string, force = false) {
-  for (const { win } of windows.values()) {
-    if (id === `harmony:${win.id}`) { if (force) win.destroy(); else win.close(); return true }
+
+const devices = new Map<string, Screencast>()
+let observe: AutomationWindowHooks | undefined
+let ipcReady = false
+
+export function setAutomationHooks(hooks: AutomationWindowHooks) {
+  observe = hooks
+}
+
+export function hasWindows() {
+  return devices.size > 0
+}
+
+function findDocument(document: WebContents) {
+  for (const entry of devices.values()) {
+    if (entry.document === document) return entry
   }
-  return false
 }
-function senderWindow(event: Electron.IpcMainInvokeEvent) {
-  const entry = [...windows.values()].find(({ contents }) => contents === event.sender)
-  if (!entry || event.senderFrame !== entry.contents.mainFrame) throw new Error('Invalid capture document')
+
+export function isCaptureDocument(document: WebContents) {
+  return !!findDocument(document)
+}
+
+function sender(event: IpcMainInvokeEvent) {
+  const entry = findDocument(event.sender)
+  if (!entry || event.senderFrame !== entry.document.mainFrame) throw new Error('Invalid capture document')
   return entry
 }
 
-export function showWin(target: ITarget, gui = true) {
-  const existing = windows.get(target.key)
-  if (existing) {
-    if (gui) {
-      if (existing.win.focusMirrorTile) {
-        existing.automation?.guiOpened(false)
-        return existing.win.focusMirrorTile()
-      }
-      if (existing.automation) existing.automation.guiOpened()
-      else existing.win.focus()
-    }
-    return
-  }
-
-  initIpc()
-
-  const win = window.create({
-    name: `screencast-${encodeURIComponent(target.key)}`,
-    detachable: true,
-    minWidth: 320,
-    minHeight: 320,
-    width: 500,
-    height: 640,
+function registerIpc() {
+  const store = getScreencastStore()
+  handleEvent('getScreencastStore', key => store.get(key))
+  handleEvent('setScreencastStore', (key, value) => store.set(key, value))
+  ipcMain.handle('getScreencastTarget', event => sender(event).target)
+  ipcMain.handle('fitScreencast', (event, width, height, inset) => fitScreencast(sender(event).window, width, height, inset))
+  ipcMain.handle('closeScreencast', event => sender(event).window.close())
+  ipcMain.handle('setScreencastAlwaysOnTop', (event, enabled) => {
+    if (typeof enabled !== 'boolean') throw new Error('Invalid always-on-top value')
+    sender(event).window.setAlwaysOnTop(enabled)
   })
-  const contents = win.mirrorView?.webContents ?? win.webContents
-  const automation = automationHooks?.({ target: { ...target, platform: 'harmony' }, window: win, contents, gui, close: async () => { await closeCaptureWindow(contents); win.destroy() } })
-  const mirrorTarget = createMirrorTarget(target, Array.from(windows.values(), entry => entry.target.mirrorTitle))
-  windows.set(target.key, { win, contents, target: mirrorTarget, automation })
-  const releaseCapture = registerCaptureWindow(contents)
-  // BrowserWindow closed may precede webContents destroyed. Detach locally
-  // before destroy on close, with closed as the direct-destroy fallback.
-  win.on('close', event => {
-    if (automation?.closeRequested()) { event.preventDefault(); return }
-    releaseCapture()
-    win.destroy()
-  })
-  win.on('closed', releaseCapture)
-
-  // The shared factory may restore bounds from a larger display. Constrain
-  // the result in DIP, after restoration and before the window is shown.
-  const bounds = win.getBounds()
-  const area = screen.getDisplayMatching(bounds).workArea
-  const width = Math.min(bounds.width, area.width)
-  const height = Math.min(bounds.height, area.height)
-  win.setMinimumSize(Math.min(320, area.width), Math.min(320, area.height))
-  win.setBounds({
-    x: Math.max(area.x, Math.min(bounds.x, area.x + area.width - width)),
-    y: Math.max(area.y, Math.min(bounds.y, area.y + area.height - height)),
-    width,
-    height,
-  })
-
-
-  // destroy() can bypass close; release the singleton on actual destruction.
-  win.on('closed', () => {
-    const restoreMain = automation?.closed() ?? true
-    windows.delete(target.key)
-    const mainWin = window.getWin('main')
-    if (mainWin && restoreMain) {
-      mainWin.show()
-    }
-  })
-
-  window.loadPage(win, { page: 'screencast' })
+  ipcReady = true
 }
 
-export function dispose() { for (const { win } of windows.values()) win.destroy() }
+function liveWindows() {
+  return Array.from(devices.values()).filter(entry => !entry.window.isDestroyed())
+}
+
+export function getWindows() {
+  return liveWindows().map(entry => entry.window)
+}
+
+export function getSources() {
+  return liveWindows().map(({ window, target, observer }) => ({
+    window, deviceKey: target.key, heading: target.mirrorHeading,
+    platform: 'harmony' as const, claimGui: () => observer?.guiOpened(false),
+  }))
+}
+
+export function listSessions(): MirrorSession[] {
+  return Array.from(devices.values(), ({ window, target }) => ({
+    id: 'harmony:' + window.id, deviceKey: target.key, platform: 'harmony',
+    name: target.name, brand: target.brand, state: 'running',
+  }))
+}
+
+export function closeSession(id: string, force = false) {
+  for (const entry of devices.values()) {
+    if (id !== 'harmony:' + entry.window.id) continue
+    if (force) entry.window.destroy()
+    else entry.window.close()
+    return true
+  }
+  return false
+}
+
+function focus({ window, observer }: Screencast) {
+  if (window.focusMirrorTile) {
+    observer?.guiOpened(false)
+    return window.focusMirrorTile()
+  }
+  if (observer) observer.guiOpened()
+  else window.focus()
+}
+
+export function showWin(target: ITarget, gui = true) {
+  const current = devices.get(target.key)
+  if (current) return gui ? focus(current) : undefined
+  if (!ipcReady) registerIpc()
+
+  const details = createMirrorTarget(target, Array.from(devices.values(), entry => entry.target.mirrorTitle))
+  const win = create({
+    name: 'screencast-' + encodeURIComponent(target.key),
+    width: 500, height: 640, minWidth: 320, minHeight: 320, detachable: true,
+  })
+  const document = win.mirrorView?.webContents ?? win.webContents
+  const entry: Screencast = { window: win, document, target: details }
+  let release: (() => void) | undefined
+  function detach() {
+    release?.()
+    release = undefined
+  }
+  win.on('close', event => {
+    if (entry.observer?.closeRequested()) {
+      event.preventDefault()
+      return
+    }
+    detach()
+    win.destroy()
+  })
+  win.on('closed', () => {
+    detach()
+    devices.delete(details.key)
+    if (entry.observer?.closed() ?? true) getWin('main')?.show()
+  })
+
+  devices.set(details.key, entry)
+  try {
+    release = registerCaptureWindow(document)
+    entry.observer = observe?.({
+      target: { ...target, platform: 'harmony' }, window: win, contents: document, gui,
+      async close() {
+        await closeCaptureWindow(document)
+        if (!win.isDestroyed()) win.destroy()
+      },
+    })
+    restoreScreencastBounds(win)
+    loadPage(win, { page: 'screencast' })
+  } catch (error) {
+    win.destroy()
+    throw error
+  }
+}
+
+export function closeWin() {
+  for (const entry of devices.values()) entry.window.close()
+}
+
+export function dispose() {
+  for (const entry of devices.values()) entry.window.destroy()
+}
 
 export function changeServer(port: number) {
   dispose()
   setCaptureServerPort(port)
 }
-
-export function closeWin() {
-  for (const { win } of windows.values()) win.close()
-}
-
-const initIpc = once(() => {
-  ipcMain.handle('getScreencastTarget', event => senderWindow(event).target)
-  ipcMain.handle('closeScreencast', event => senderWindow(event).win.close())
-  ipcMain.handle('fitScreencast', (event, frameWidth: number, frameHeight: number, verticalInset: number) => {
-    const { win } = senderWindow(event)
-    if (![frameWidth, frameHeight].every(value => Number.isInteger(value) && value > 0 && value <= 16384) ||
-      !Number.isFinite(verticalInset) || verticalInset < 0 || verticalInset > 512) {
-      throw new Error('Invalid screencast dimensions')
-    }
-    win.mirrorRatio = frameWidth / frameHeight
-    if (win.mirrorHost || win.isMaximized() || win.isFullScreen()) return
-    const bounds = win.getBounds()
-    const content = win.getContentBounds()
-    const area = screen.getDisplayMatching(bounds).workArea
-    const borderWidth = Math.max(0, bounds.width - content.width)
-    const chromeHeight = Math.max(0, bounds.height - content.height) + verticalInset
-    const ratio = frameWidth / frameHeight
-    // Preserve the user's approximate window area, then fit within this display.
-    // Frame pixels define only the ratio; window bounds and chrome are in DIP.
-    const videoArea = content.width * Math.max(1, content.height - verticalInset)
-    const videoWidth = Math.min(
-      Math.sqrt(videoArea * ratio),
-      Math.max(1, area.width - borderWidth),
-      Math.max(1, area.height - chromeHeight) * ratio,
-    )
-    const width = Math.min(area.width, Math.round(videoWidth + borderWidth))
-    const height = Math.min(area.height, Math.round(videoWidth / ratio + chromeHeight))
-    win.setMinimumSize(Math.min(320, width), Math.min(320, height))
-    win.setBounds({
-      x: Math.round(Math.max(area.x, Math.min(bounds.x + (bounds.width - width) / 2, area.x + area.width - width))),
-      y: Math.round(Math.max(area.y, Math.min(bounds.y + (bounds.height - height) / 2, area.y + area.height - height))),
-      width,
-      height,
-    })
-  })
-  handleEvent('setScreencastStore', <IpcSetStore>(
-    ((name, val) => store.set(name, val))
-  ))
-  handleEvent('getScreencastStore', <IpcGetStore>((name) => store.get(name)))
-  ipcMain.handle('setScreencastAlwaysOnTop', (event, alwaysOnTop: boolean) => {
-    if (typeof alwaysOnTop !== 'boolean') throw new Error('Invalid always-on-top value')
-    senderWindow(event).win.setAlwaysOnTop(alwaysOnTop)
-  })
-})

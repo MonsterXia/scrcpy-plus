@@ -83,3 +83,41 @@ test('a second device does not invalidate the first capture owner', async () => 
   await h.stopSession(secondSession, second)
   h.close()
 })
+
+test('automation may retain its window and focus a merged tile without showing the old host', async () => {
+  const h = screencastMain()
+  const claims = []
+  let attachment
+  h.setAutomationHooks(source => {
+    attachment = source
+    return { guiOpened: (show = true) => claims.push(show), closeRequested: () => true, closed: () => false }
+  })
+  h.show(undefined, false)
+  assert.equal(attachment.gui, false)
+  h.show(undefined, false)
+  assert.deepEqual(claims, [])
+  h.close()
+  assert.equal(h.listSessions().length, 1)
+  h.show()
+  const win = h.current()
+  win.focusMirrorTile = async () => { claims.push('tile') }
+  await h.show()
+  assert.deepEqual(claims, [true, false, 'tile'])
+  await attachment.close()
+  assert.equal(h.listSessions().length, 0)
+  assert.equal(h.isCaptureDocument(attachment.contents), false)
+  assert.equal(h.mainShows(), 0)
+})
+
+test('failed automation setup retires the new window and allows the same device to reopen', () => {
+  const h = screencastMain()
+  h.setAutomationHooks(() => { throw Error('observer unavailable') })
+  assert.throws(() => h.show(), /observer unavailable/)
+  assert.equal(h.windows[0].isDestroyed(), true)
+  assert.equal(h.isCaptureDocument(h.windows[0].webContents), false)
+  assert.deepEqual(Array.from(h.listSessions()), [])
+  h.setAutomationHooks(() => undefined)
+  h.show()
+  assert.equal(h.listSessions().length, 1)
+  assert.notEqual(h.current(), h.windows[0])
+})

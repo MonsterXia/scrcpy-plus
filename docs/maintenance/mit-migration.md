@@ -197,6 +197,30 @@ for root in [Path("win"), Path("mac")]:
 
 下一步在同一候选提交的 Windows x64 与 macOS arm64 成品中核对实际文件、PYZ 和随包 notices。本次 Windows 样本取自历史 NSIS，在 macOS 上解包与复验。
 
+### 同一提交的已安装 iOS 助手清点
+
+2026-12-03，从已合入的 `b4ad1c69` 取产品源码，`ab8915a5` 增加只读清点工具，`0288bcec` 在两端安装检查中调用它。Windows x64 的 NSIS 和 macOS arm64 的 ad-hoc DMG 均由最后这个提交构建。在托管 runner 上分别从 dev.5 升级，读取安装后的助手，两端安装与启动检查成功。两台 runner 各自通过全部 12 项安装包预检回归，Windows 原生覆盖 junction。两份原始清点及安装器、助手和随包材料的哈希见[成品记录](ios-helper-inventory-0288bcec.json)和[双平台运行](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46850923595/attempts/2)。
+
+| 已安装助手 | Windows x64 | macOS arm64 |
+| --- | --- | --- |
+| PYZ 条目总数 | 3157 | 3147 |
+| 已知 11 个受限导入根 | 全部命中。10 个有 METADATA，11 个有 notices 版本行 | 全部命中。11 个均有 METADATA 和 notices 版本行 |
+| `ioregistry` | 7 个 PYZ 条目，缺少相邻的 METADATA，notices 中有 0.0.6 | 7 个 PYZ 条目，METADATA 和 notices 均为 0.0.6 |
+| 两个声明冲突的 wheel | `remotezip2` 1 个、`pytun_pmd3` 5 个 PYZ 条目。METADATA 与 notices 分别为 0.0.2、3.0.3 | 与 Windows 相同 |
+| PyAV（`av`） | 0 个 PYZ 条目，仍有 19.0.2 的 METADATA 和 notices 版本行 | 0 个 PYZ 条目，未匹配到 METADATA 或 notices 版本行 |
+
+同一提交的两端安装包仍有受限冻结模块。后续替换验收可对照本表逐项检查 PYZ、松散文件、wheel 元数据和 notices；Windows 的 DLL 与导入另见[媒体依赖检查](windows-ios-media.md)。
+
+用构建助手的 venv（含锁定的 PyInstaller）运行下列命令。`HELPER` 是从 DMG 复制或由 NSIS 安装后的 `ios-provisioning` 目录，`INSTALLER` 是生成该目录的安装器。传入要核对的 Python 导入根名；下面这些包的发行名称与导入根名经短横线、下划线归一化后一致。
+
+```sh
+"$PYTHON" script/inventory-ios-helper.py "$HELPER" "$INSTALLER" \
+  developer_disk_image ioregistry ipsw_parser opack2 pmd_net_addr pmd_net_proto pmd_pytcp \
+  pycrashreport pygnuutils pyiosbackup pymobiledevice3 pytun_pmd3 remotezip2 av
+```
+
+`pyzModules` 按导入根计数，包含其子模块。`metadata` 列出 `device/_internal/*.dist-info/METADATA` 中匹配的发行名称对应的路径、版本与 SHA-256。`noticeVersions` 是在 `THIRD_PARTY_NOTICES.txt` 的 Python 依赖节中匹配到的整行版本文本，原许可正文也在同一节内。版本文本命中只作为定位材料，许可冲突的处置另见[两包溯源](ios-helper-dependency-provenance.md)。报告同时记录安装器、助手二进制、内嵌 PYZ、manifest 和完整 notices 的 SHA-256。
+
 ## 剩余工作与验收
 
 1. 以表中旧路径、跨文件命中和两个共享快照为起点，按自有新增、明确第三方许可、独立替换、待溯源分别登记到具体文件/片段。优先处理直接随包的主进程、preload、renderer、图标与字体。保留原始提交与授权，独立实现的证明应覆盖代码、测试输入和资产。将确有权授权的自有文件纳入明确 MIT 范围。

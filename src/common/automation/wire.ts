@@ -1,14 +1,9 @@
 import { AutomationFault, isRecord, MAX_IMAGE_BYTES, MAX_REQUEST_BYTES } from './protocol'
 import type { AutomationResult } from './protocol'
-export const BLOB_CONTENT_TYPE = 'application/vnd.scrcpy-plus.blob'
-export const FRAME_CONTENT_TYPE = 'application/vnd.scrcpy-plus.frame'
-export const MAX_WIRE_BYTES = MAX_IMAGE_BYTES + MAX_REQUEST_BYTES + 4
-export function validArtifact(artifact: unknown, length: number): artifact is Record<string, unknown> {
-  if (!isRecord(artifact) || artifact.byteLength !== length) return false
-  return artifact.mimeType === 'image/jpeg' || artifact.mimeType === 'image/png'
-    ? length > 0 && length <= MAX_IMAGE_BYTES
-    : length <= MAX_REQUEST_BYTES
-}
+import { BLOB_CONTENT_TYPE, FRAME_CONTENT_TYPE, validArtifact } from './wireReader'
+
+export { BLOB_CONTENT_TYPE, FRAME_CONTENT_TYPE, MAX_WIRE_BYTES, decodeResult, validArtifact } from './wireReader'
+
 export function encodeResult(result: AutomationResult): { type: string; body: Buffer } {
   if (result.ok && isRecord(result.data) && result.data.bytes instanceof Uint8Array) {
     const { bytes, ...data } = result.data
@@ -22,20 +17,4 @@ export function encodeResult(result: AutomationResult): { type: string; body: Bu
   const body = Buffer.from(JSON.stringify(result))
   if (body.length > MAX_REQUEST_BYTES) throw new AutomationFault('INTERNAL', 'Response exceeds 1 MiB')
   return { type: 'application/json; charset=utf-8', body }
-}
-export function decodeResult(bytes: Buffer, type: string): unknown {
-  if (type.split(';')[0] === 'application/json') {
-    if (bytes.length > MAX_REQUEST_BYTES) throw new AutomationFault('INTERNAL', 'Response exceeds 1 MiB')
-    return JSON.parse(bytes.toString('utf8'))
-  }
-  if ((type !== FRAME_CONTENT_TYPE && type !== BLOB_CONTENT_TYPE) || bytes.length < 4) throw new AutomationFault('INTERNAL', 'Invalid response encoding')
-  const size = bytes.readUInt32BE(0)
-  if (size < 1 || size > MAX_REQUEST_BYTES || size + 4 > bytes.length || (type === FRAME_CONTENT_TYPE && size + 4 === bytes.length) || bytes.length - size - 4 > MAX_IMAGE_BYTES) throw new AutomationFault('INTERNAL', 'Invalid binary response length')
-  const result = JSON.parse(bytes.subarray(4, size + 4).toString('utf8'))
-  if (!isRecord(result) || result.ok !== true || !isRecord(result.data) || Object.hasOwn(result.data, 'bytes'))
-    throw new AutomationFault('INTERNAL', 'Invalid binary response envelope')
-  const valid = type === FRAME_CONTENT_TYPE ? isRecord(result.data.frame) : validArtifact(result.data.artifact, bytes.length - size - 4)
-  if (!valid) throw new AutomationFault('INTERNAL', 'Invalid binary response metadata')
-  result.data.bytes = bytes.subarray(size + 4)
-  return result
 }
