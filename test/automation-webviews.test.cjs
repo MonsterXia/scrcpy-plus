@@ -306,12 +306,15 @@ test('Harmony foreground selection isolates provider PIDs in headerless dumps', 
     '    pid #22',
     '    state #FOREGROUND',
   ]
+  const providerWithoutPid = nestedProvider.filter(line => !line.trimStart().startsWith('pid '))
   for (const lineEnd of ['\n', '\r\n']) {
     for (const [tail, expectedPid] of [
       [[...flatProvider, active, foreground], 0],
       [[...flatProvider, 'uiextension provider #1', 'pid #23', active, 'pid #30', foreground], 30],
       [[...nestedProvider, active, foreground], 0],
       [[...nestedProvider, 'pid #30 uid #20006', active, foreground], 30],
+      [[...providerWithoutPid, active, foreground], 0],
+      [[...providerWithoutPid, 'pid #30 uid #20006', active, foreground], 30],
       [['pid #30 uid #20006', active, foreground], 30],
     ]) {
       const dump = [...background, ...tail].join(lineEnd)

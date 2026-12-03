@@ -22,31 +22,24 @@ export function parseForegroundBundle(output: string): {
   for (const section of sections) {
     let name: string | undefined
     let pid: number | undefined
-    let provider: { indent: number; sawPid: boolean } | undefined
+    let providerIndent: number | undefined
     for (const raw of section.split('\n')) {
       const content = raw.trimStart()
       const line = content.trimEnd()
       const indent = raw.length - content.length
       if (extensionProvider.test(line)) {
-        provider = {
-          indent: Math.min(provider?.indent ?? indent, indent),
-          sawPid: false,
-        }
+        providerIndent = Math.min(providerIndent ?? indent, indent)
         name = undefined
         pid = undefined
         continue
       }
-      if (provider) {
+      if (providerIndent !== undefined) {
         // Flat provider details own their PIDs until the next process name.
-        // A dedent after a child PID can also start a top-level PID-first record.
-        const nextName = indent <= provider.indent && nameField.test(line)
-        const nextPid =
-          provider.sawPid && indent < provider.indent && pidField.test(line)
-        if (!nextName && !nextPid) {
-          provider.sawPid ||= pidField.test(line)
-          continue
-        }
-        provider = undefined
+        // A dedent can also start a top-level PID-first record.
+        const nextName = indent <= providerIndent && nameField.test(line)
+        const nextPid = indent < providerIndent && pidField.test(line)
+        if (!nextName && !nextPid) continue
+        providerIndent = undefined
       }
       if (nameField.test(line)) {
         // A repeated name starts over if the preceding record had no state.
