@@ -50,7 +50,7 @@ mod tests {
     }
 }
 
-use std::{io::{self, BufRead, Write}, sync::OnceLock, time::{SystemTime, UNIX_EPOCH}};
+use std::{io::{self, Write}, sync::OnceLock, time::{SystemTime, UNIX_EPOCH}};
 use serde_json::{json,Value};
 use rootcause::prelude::*;
 use isideload::{
@@ -64,23 +64,83 @@ use idevice::usbmuxd::{UsbmuxdConnection,UsbmuxdAddr,Connection};
 use zeroize::Zeroize;
 const PREFIX:&str="io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner";
 static TEAM:OnceLock<String>=OnceLock::new();
-fn text<'a>(v:&'a Value,k:&str)->Result<&'a str,Report>{v.get(k).and_then(Value::as_str).ok_or_else(||report!("protocol"))}
-fn validate(v:&Value)->Result<(),Report>{
-    let op=text(v,"op")?; let scope=text(v,"scope")?;
-    if !["account","login","logout","install"].contains(&op) || scope.len()!=64 || !scope.bytes().all(|b|b.is_ascii_hexdigit()) {bail!("protocol")}
-    if op=="install" {
-        let udid=text(v,"udid")?; let team=text(v,"teamId")?;
-        if !(8..=64).contains(&udid.len()) || !udid.bytes().all(|b|b.is_ascii_hexdigit()||b==b'-') || team.len()!=10 || !team.bytes().all(|b|b.is_ascii_uppercase()||b.is_ascii_digit()){bail!("protocol")}
-        let _=text(v,"ipa")?;
+// The input module is independently authored under MIT.
+// Copyright (c) 2026 Scrcpy Plus contributors. See LICENSES/MIT.txt.
+mod input {
+    use rootcause::prelude::*;
+    use serde_json::Value;
+    use std::io::BufRead;
+    use zeroize::Zeroizing;
+
+    const LIMIT: usize = 65_536;
+
+    pub(super) fn text<'a>(object: &'a Value, key: &str) -> Result<&'a str, Report> {
+        object[key].as_str().ok_or_else(|| report!("protocol"))
     }
-    Ok(())
+
+    pub(super) fn validate(object: &Value) -> Result<(), Report> {
+        let scope = text(object, "scope")?;
+        if scope.len() != 64 || !scope.bytes().all(|c| c.is_ascii_hexdigit()) {
+            bail!("protocol");
+        }
+        match text(object, "op")? {
+            "account" | "login" | "logout" => Ok(()),
+            "install" => {
+                let device = text(object, "udid")?;
+                let team = text(object, "teamId")?;
+                if !(8..=64).contains(&device.len())
+                    || !device.bytes().all(|c| c == b'-' || c.is_ascii_hexdigit())
+                    || team.len() != 10
+                    || !team.bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+                {
+                    bail!("protocol");
+                }
+                text(object, "ipa")?;
+                Ok(())
+            }
+            _ => Err(report!("protocol")),
+        }
+    }
+
+    pub(super) fn frame(reader: impl BufRead) -> Result<Value, Report> {
+        let mut bytes = Zeroizing::new(Vec::new());
+        reader.take(LIMIT as u64).read_until(b'\n', &mut bytes)?;
+        if bytes.last() != Some(&b'\n') {
+            bail!("protocol");
+        }
+        // A complete, undecodable legacy frame has its own public error code.
+        serde_json::from_slice(&bytes).map_err(|_| report!("signing-failed"))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::io::Cursor;
+
+        #[test]
+        fn consumes_one_frame_per_request_or_reply() {
+            let mut stream = Cursor::new(b"{}\r\n{\"action\":\"install\"}\n");
+            assert_eq!(frame(&mut stream).unwrap(), serde_json::json!({}));
+            assert_eq!(frame(&mut stream).unwrap()["action"], "install");
+            assert!(frame(&mut stream).is_err());
+        }
+
+        #[test]
+        fn newline_counts_towards_byte_limit() {
+            let mut bytes = vec![b' '; LIMIT - 3];
+            bytes.extend_from_slice(b"{}\n");
+            assert!(frame(&bytes[..]).is_ok());
+            bytes.insert(0, b' ');
+            assert!(frame(&bytes[..]).is_err());
+            assert!(frame(&b"{}"[..]).is_err());
+        }
+    }
 }
-fn read()->Result<Value,Report>{
-    let mut bytes=Vec::new();
-    use std::io::Read;
-    io::stdin().lock().take(65537).read_until(b'\n',&mut bytes)?;
-    if bytes.len()>65536 || bytes.last()!=Some(&b'\n'){bail!("protocol")}
-    let value=serde_json::from_slice(&bytes); bytes.zeroize(); Ok(value?)
+
+use input::{text, validate};
+
+fn read() -> Result<Value, Report> {
+    input::frame(io::stdin().lock())
 }
 fn emit(value:Value){println!("{}",value);let _=io::stdout().flush();}
 struct Store<S=KeyringStorage> {inner:S}
