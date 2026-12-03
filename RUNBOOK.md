@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Echo 本轮收口与剩余维护（2026-12-04）
+
+本轮已启动的实现、独立审查和 CI 均已完成，最后一批鸿蒙截图事务 [#303](https://github.com/MonsterXia/scrcpy-plus/pull/303) 已合入远端 `master` 的 `a8cbc7e9`。各批合入点见 [Echo 近期合入记录](docs/maintenance/echo-migration.md#近期合入记录)。未启动的源码与溯源工作、真机和正式制品的验收条件已登记在 [Echo 剩余范围与验收](docs/maintenance/mit-runbook.md#echo-剩余范围与验收)。本轮在此收口。
+
 ## Echo 布局树与属性重写（2026-12-03）
 
 以 `7868a337` 为行为基线，独立替换布局树、属性面板及其样式，更新组件 MIT 声明。Windows 定向测试 27/27，初始候选全量应用 2,232 项通过、15 项跳过。通过 renderer 生产构建、变更文件 ESLint、i18n 和 notices 读回。Tree 与 Detail 的 4 项组件用例在基线和候选均通过，两版生产 renderer 也通过 Chrome 无头双语、双主题的宽屏和紧凑布局检查。独立审查范围及设备、安装版待验项见[批次记录](docs/maintenance/echo-migration.md#布局树与属性)。
@@ -140,7 +144,7 @@ macOS arm64 使用真实 Electron 合并窗口、三个独立渲染的模拟设�
 
 ## Echo 鸿蒙独立截图事务
 
-以 `78b3e86e` 为实现基线，桌面 `screencap` 与自动化 `screen.snapshot` 共用同一有界截图事务。Windows 定向夹具、回环回归和 main 构建已通过。真机截图、拔插和服务切换待验，见 [Echo 专项记录](docs/maintenance/echo-migration.md#鸿蒙独立截图事务)。
+以 `78b3e86e` 为实现基线，桌面 `screencap` 与自动化 `screen.snapshot` 共用同一有界截图事务。最终 Windows 定向回归 126 项通过、1 项 POSIX 专用跳过，涵盖实际批处理进程树、HTTP、CLI 和 MCP。主进程生产构建和 i18n 通过。真机截图、拔插和服务切换待验，见 [Echo 专项记录](docs/maintenance/echo-migration.md#鸿蒙独立截图事务)。
 
 ## USB iPhone 工作区（2026-11-28）
 
@@ -166,7 +170,7 @@ PR 复审又覆盖了硬拔线和慢布局。上传前按设备持久登记本�
 
 ## Echo renderer 设置状态（2026-12-04）
 
-以 `58028670` 为基线独立重写主工作区的 `Settings`。同一组含新增竞态回归的 20 项定向测试在基线和候选均通过。候选通过 renderer 生产构建和变更文件检查，待独立复审与集成。契约、许可、回退和验证范围见[批次记录](docs/maintenance/echo-migration.md#renderer-设置状态)。
+以 `58028670` 为基线独立重写主工作区的 `Settings`。同一组含新增竞态回归的 20 项定向测试在基线和候选均通过。改写通过 renderer 生产构建和变更文件检查，独立审查后由 [#300](https://github.com/MonsterXia/scrcpy-plus/pull/300) 合入。契约、许可、回退和验证范围见[批次记录](docs/maintenance/echo-migration.md#renderer-设置状态)。
 
 ## 工作区图标、Android 拔线与 macOS 更新窗口（2026-11-27）
 
@@ -683,7 +687,7 @@ USB 拔插恢复已修复并完成一次用户真机拔插：旧视频 capture 4
 
 ## Echo 鸿蒙前台应用查询
 
-基于 `78b3e86e` 独立重写 `getTopBundle` 的记录解析。原只读命令和 IPC 沿用，首个自带有效 PID 的非系统前台记录优先，缺失 PID 时仍保留已确认的前台名称。复审发现的无记录头扩展 PID 归属已修正。定向夹具 69 项通过、1 项 Windows 平台跳过，待复审及真机验收。见[专项记录](docs/maintenance/echo-migration.md#鸿蒙前台应用查询)。
+基于 `78b3e86e` 独立重写 `getTopBundle` 的记录解析。原只读命令和 IPC 沿用，首个自带有效 PID 的非系统前台记录优先，缺失 PID 时仍保留已确认的前台名称。复审发现的无记录头扩展 PID 归属已修正。定向夹具 69 项通过、1 项 Windows 平台跳过，最终复审后由 [#302](https://github.com/MonsterXia/scrcpy-plus/pull/302) 合入，实际鸿蒙前台切换待验。见[专项记录](docs/maintenance/echo-migration.md#鸿蒙前台应用查询)。
 
 ## 阶段 4：新功能逐项评估
 
