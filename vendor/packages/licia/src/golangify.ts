@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* Handle errors like golang.
  *
  * |Name  |Desc                                      |
@@ -28,28 +29,27 @@
 /* module
  * env: all
  * since: 1.5.4
+ * callMode: legacy
  */
 
-/* typescript
- * export declare function golangify<T, U = Error>(
- *     fn: (...args: any[]) => Promise<T>
- * ): (...args: any[]) => Promise<[T | undefined, U | null]>;
- * export declare function golangify<T, U = Error>(
- *     p: Promise<T>
- * ): Promise<[T | undefined, U | null]>;
- */
+import isFn = require('./isFn')
 
-_('isFn restArgs');
+type Outcome<T, U> = [T | undefined, U | null]
 
-exports = function(fn) {
-    if (isFn(fn)) {
-        return restArgs(function(args) {
-            return fn
-                .apply(this, args)
-                .then(v => [v, null])
-                .catch(err => [void 0, err]);
-        });
-    } else {
-        return fn.then(v => [v, null]).catch(err => [void 0, err]);
+function golangify<T, U = Error>(fn: (...args: any[]) => Promise<T>): (...args: any[]) => Promise<[T | undefined, U | null]>
+function golangify<T, U = Error>(p: Promise<T>): Promise<[T | undefined, U | null]>
+function golangify<T, U>(input: Promise<T> | ((...args: any[]) => Promise<T>)):
+    Promise<Outcome<T, U>> | ((...args: any[]) => Promise<Outcome<T, U>>) {
+    if (isFn(input)) {
+        return function (this: any, ...args: any[]) {
+            return settle<T, U>(input.apply(this, args))
+        }
     }
-};
+    return settle<T, U>(input as Promise<T>)
+}
+
+function settle<T, U>(promise: Promise<T>): Promise<Outcome<T, U>> {
+    return promise.then<Outcome<T, U>>(value => [value, null]).catch(error => [undefined, error])
+}
+
+export = golangify

@@ -68,6 +68,22 @@ test('CSS scopes classes and IDs without changing attributes, URLs or keyframes'
   assert.match(output, /@keyframes spin/)
 })
 
+test('the entire Licia compatibility package is generated from TypeScript', () => {
+  const { execFileSync } = require('node:child_process')
+  const status = JSON.parse(execFileSync(process.execPath, ['script/licia-migration-status.mjs', '--json'], {
+    cwd: root, encoding: 'utf8',
+  }))
+  assert.equal(status.total, 456)
+  assert.equal(status.rewritten.length, status.total)
+  assert.deepEqual(status.remaining, [])
+  const licia = path.join(root, 'vendor/packages/licia')
+  for (const name of status.rewritten) {
+    for (const file of [`${name}.js`, `${name}.d.ts`, `test/${name}.js`]) {
+      assert.ok(fs.statSync(path.join(licia, file)).isFile(), file)
+    }
+  }
+})
+
 test('Licia injects the TypeScript fallback flag in both modes without a runtime global', async (t) => {
   const { buildLicia } = await import('../script/lib/licia-build.mjs')
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'licia fallback flag '))

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* A tiny JavaScript debugging utility.
  *
  * |Name  |Desc                           |
@@ -17,52 +18,40 @@
  * test: manual
  */
 
-/* typescript
- * export declare function debug(name: string): any;
- */
+import ansiColor = require('./ansiColor')
+import format = require('./format')
+import isBrowser = require('./isBrowser')
+import ms = require('./ms')
+import now = require('./now')
+import strHash = require('./strHash')
 
-_('toArr now format ms isBrowser strHash ansiColor');
+function debug(name: string): any {
+    let lastTime: number | undefined
+    const palette = isBrowser ? browserColors : terminalColors
 
-exports = function(name) {
-    let prevTime;
+    function debug(...args: [string, ...any[]]) {
+        if (!debug.enabled) return
 
-    function debug() {
-        if (!debug.enabled) return;
+        const time = now()
+        const elapsed = ms(time - (lastTime || time))
+        lastTime = time
+        const message = format(...args)
+        const color = debug.color
 
-        const args = toArr(arguments);
-
-        const cur = now();
-        const duration = ms(cur - (prevTime || cur));
-        prevTime = cur;
-
-        const content = format.apply(null, args);
-        const color = debug.color;
-
-        /* eslint-disable no-console */
         if (isBrowser) {
-            const style = 'color:' + color;
-            const inherit = 'color:inherit';
-            console.log(
-                '%c' + name + ' %c' + content + ' %c+' + duration,
-                style,
-                inherit,
-                style
-            );
-        } else {
-            console.log(
-                ansiColor[color](name) +
-                    ': ' +
-                    content +
-                    ansiColor[color](' +' + duration)
-            );
+            const style = 'color:' + color
+            console.log('%c' + name + ' %c' + message + ' %c+' + elapsed, style, 'color:inherit', style)
+            return
         }
+
+        const colorName = color as keyof typeof ansiColor
+        console.log(ansiColor[colorName](name) + ': ' + message + ansiColor[colorName](' +' + elapsed))
     }
 
-    debug.enabled = true;
-    debug.color = selectColor(name);
-
-    return debug;
-};
+    debug.enabled = true
+    debug.color = palette[strHash(name) % palette.length]
+    return debug
+}
 
 const browserColors = [
     '#0000CC',
@@ -141,7 +130,7 @@ const browserColors = [
     '#FF9933',
     '#FFCC00',
     '#FFCC33'
-];
+]
 
 const terminalColors = [
     'black',
@@ -162,14 +151,6 @@ const terminalColors = [
     'magentaBright',
     'cyanBright',
     'whiteBright'
-];
+]
 
-function selectColor(name) {
-    const hash = strHash(name);
-
-    if (isBrowser) {
-        return browserColors[hash % browserColors.length];
-    } else {
-        return terminalColors[hash % terminalColors.length];
-    }
-}
+export = debug

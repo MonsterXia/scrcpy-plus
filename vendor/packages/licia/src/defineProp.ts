@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* Shortcut for Object.defineProperty(defineProperties).
  *
  * |Name      |Desc               |
@@ -51,43 +52,34 @@
 
 /* module
  * env: all
+ * callMode: legacy
  */
 
-/* typescript
- * export declare function defineProp<T>(
- *     obj: T,
- *     prop: string,
- *     descriptor: PropertyDescriptor
- * ): T;
- * export declare function defineProp<T>(
- *     obj: T,
- *     descriptor: PropertyDescriptorMap
- * ): T;
- */
+import castPath = require('./castPath')
+import each = require('./each')
+import isObj = require('./isObj')
+import isStr = require('./isStr')
 
-_('castPath isStr isObj each');
-
-exports = function(obj, prop, descriptor) {
+function defineProp<T>(obj: T, prop: string, descriptor: PropertyDescriptor): T
+function defineProp<T>(obj: T, descriptor: PropertyDescriptorMap): T
+function defineProp<T>(obj: T, prop?: string | PropertyDescriptorMap, descriptor?: PropertyDescriptor): T {
     if (isStr(prop)) {
-        defineProp(obj, prop, descriptor);
+        defineAtPath(obj, prop, descriptor!)
     } else if (isObj(prop)) {
-        each(prop, function(descriptor, prop) {
-            defineProp(obj, prop, descriptor);
-        });
+        each(prop as PropertyDescriptorMap, (value, key) => defineAtPath(obj, key, value))
     }
-
-    return obj;
-};
-
-function defineProp(obj, prop, descriptor) {
-    const path = castPath(prop, obj);
-    const lastProp = path.pop();
-
-    /* eslint-disable no-cond-assign */
-    while ((prop = path.shift())) {
-        if (!obj[prop]) obj[prop] = {};
-        obj = obj[prop];
-    }
-
-    Object.defineProperty(obj, lastProp, descriptor);
+    return obj
 }
+
+function defineAtPath(target: any, property: string, descriptor: PropertyDescriptor): void {
+    const segments = castPath(property, target)
+    const leaf = segments.pop()!
+    for (const segment of segments) {
+        if (!segment) break
+        if (!target[segment]) target[segment] = {}
+        target = target[segment]
+    }
+    Object.defineProperty(target, leaf, descriptor)
+}
+
+export = defineProp

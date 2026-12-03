@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* Create a function bound to a given object.
  *
  * |Name  |Desc                    |
@@ -23,18 +24,16 @@
  * env: all
  */
 
-/* typescript
- * export declare function bind(
- *     fn: types.AnyFn,
- *     ctx: any,
- *     ...args: any[]
- * ): types.AnyFn;
- */
+import slice = require('./slice')
+import type types = require('./types')
 
-_('restArgs types');
+function bind(fn: types.AnyFn, ctx: any, ...args: any[]): types.AnyFn
+function bind(...values: [types.AnyFn, any, ...any[]]): types.AnyFn {
+    const [fn, ctx] = values
+    const args = slice(values, 2)
+    return function (...callArgs: any[]) {
+        return fn.apply(ctx, args.concat(callArgs))
+    }
+}
 
-exports = restArgs(function(fn, ctx, args) {
-    return restArgs(function(callArgs) {
-        return fn.apply(ctx, args.concat(callArgs));
-    });
-});
+export = bind

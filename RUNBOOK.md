@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Licia 基础类、运行时内省与宿主重写
+
+末批独立重写 28 项；完整候选通过 456 项清单和公开入口验收。远端进度以 `node script/licia-migration-status.mjs --ref scrcpy-plus/master` 为准。见 [Licia 专项记录](docs/maintenance/licia-functions.md#基础类运行时内省与宿主28-项)。
+
 ## Licia 格式、命令行与资源编解码重写
 
 本批独立重写 30 项；进度以远端 master 为准。见 [Licia 专项记录](docs/maintenance/licia-functions.md#格式命令行与资源编解码30-项)。
