@@ -64,6 +64,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus layout hierarchy preparation (src/renderer/main/lib/layoutHierarchy.ts)\n' +
     'Scrcpy Plus desktop port input formatting (src/renderer/main/lib/portEndpoint.ts)\n' +
     'Scrcpy Plus standalone screenshot panel (src/renderer/main/components/screenshot/Screenshot.tsx and Screenshot.module.scss)\n' +
+    'Scrcpy Plus desktop port mapping dialog (src/renderer/main/components/overview/PortMappingModal.tsx and PortMappingModal.module.scss)\n' +
     'Scrcpy Plus screenshot PNG conversion (src/renderer/main/lib/screenshotPng.ts)\n' +
     'Scrcpy Plus Harmony mirror page and session state (src/renderer/screencast/App.tsx, src/renderer/screencast/store.ts)\n' +
     'Scrcpy Plus screencast frame image loader (src/renderer/screencast/lib/util.ts)\n' +

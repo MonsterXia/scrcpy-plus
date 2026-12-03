@@ -1,75 +1,108 @@
-.container {
+// SPDX-License-Identifier: MIT
+
+.workspace {
   position: relative;
-  min-width: 0;
+  min-inline-size: 0;
   font-size: 13px;
 }
-.hint {
-  color: var(--workspace-secondary);
-  line-height: 1.6;
-  margin: 0 0 18px;
-  font-size: 12px;
+
+.content {
+  container-type: inline-size;
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
 }
-.form {
-  display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
+
+.editor {
+  display: grid;
+  align-items: end;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   gap: 10px;
+
   label {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    flex: 1;
-    min-width: 120px;
+    display: grid;
+    gap: 6px;
+    min-inline-size: 0;
   }
-  input,
-  select {
-    width: 100%;
-    min-width: 0;
+
+  :is(input, select) {
+    inline-size: 100%;
+    min-inline-size: 0;
   }
 }
-.container input,
-.container select,
-.container button {
-  font: inherit;
-  min-height: 34px;
-  border: 1px solid var(--workspace-line);
-  border-radius: 8px;
-  padding: 7px 10px;
-  background: var(--workspace-surface);
-  color: var(--workspace-text);
+
+@container (max-width: 490px) {
+  .editor {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
-.container button:hover:not(:disabled) {
-  background: var(--workspace-hover);
+
+@container (max-width: 270px) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
-.actions {
+
+.toolbar {
   display: flex;
-  gap: 8px;
   align-items: center;
-  margin: 18px 0 12px;
-  span {
+  flex-wrap: wrap;
+  gap: 8px;
+
+  [role='status'] {
     flex: 1;
     color: var(--workspace-secondary);
   }
 }
-.grid {
+
+:is(.editor, .toolbar) :is(input, select, button) {
+  min-block-size: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 8px;
+  background-color: var(--workspace-surface);
+  color: var(--workspace-text);
+  font: inherit;
+
+  &:focus-visible {
+    outline: 2px solid var(--workspace-accent);
+    outline-offset: 1px;
+  }
+}
+
+:is(.editor, .toolbar) button:not(:disabled):hover {
+  background-color: var(--workspace-hover);
+}
+
+.table {
+  min-inline-size: 0;
   border: 1px solid var(--workspace-line);
   border-radius: 8px;
   overflow: hidden;
+
   :global(.luna-data-grid) {
     border: 0;
   }
+
   :global(.luna-data-grid-node):focus-visible {
     outline: 2px solid var(--workspace-accent);
     outline-offset: -2px;
   }
 }
+
+.hint,
+.empty,
+.error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--workspace-secondary);
+}
+
+.empty {
+  text-align: center;
+}
+
 .error {
   color: var(--workspace-danger);
-  font-size: 12px;
-}
-.empty {
-  color: var(--workspace-secondary);
-  text-align: center;
-  font-size: 12px;
-  margin: 14px 0 0;
 }

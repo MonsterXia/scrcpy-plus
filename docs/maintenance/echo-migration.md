@@ -100,7 +100,7 @@
 | `src/renderer/main/components/common` | `loading.tsx`（renderer） | 改 | 当前 `PannelLoading` 调用 `renderer/components/MirrorStatus` 和同名样式，待复核历史入口与新素材。 |
 | `src/renderer/main/components/hilog` | `Hilog.tsx`（renderer） | 改 | renderer 仍用 Luna Logcat、Licia、共享 contextMenu。与本批主进程会话分别验收。 |
 | `src/renderer/main/components/layout` | `Detail.tsx`（renderer）、`Detail.module.scss`、`Layout.tsx`（renderer）、`Layout.module.scss`、`Screenshot.tsx`（renderer）、`Screenshot.module.scss`、`Tree.tsx`（renderer）、`Tree.module.scss` | 改 | 已替换[设备布局树转换](#设备布局树转换)、[布局画布命中与绘制](#布局画布命中与绘制)和[截图预览及样式](#布局截图预览)。[布局树与属性](#布局树与属性)的四个文件已在本地候选独立替换。其余面板编排、样式、`hdc/uitest.ts`、`layoutXml.ts` 及设备坐标继续分别跟踪。 |
-| `src/renderer/main/components/overview` | `Overview.tsx`（renderer）、`Overview.module.scss`、`PortMappingModal.tsx`（renderer）、`PortMappingModal.module.scss`、`RemoteControllerModal.tsx`（renderer）、`RemoteControllerModal.module.scss` | 改 | 设备概览、端口和遥控 UI 待拆，核对 `workspace/Workspace.module.scss` 的样式迁移。端口后端的真机验收见 #115。 |
+| `src/renderer/main/components/overview` | `Overview.tsx`（renderer）、`Overview.module.scss`、`PortMappingModal.tsx`（renderer）、`PortMappingModal.module.scss`、`RemoteControllerModal.tsx`（renderer）、`RemoteControllerModal.module.scss` | 改 | [桌面端口映射弹窗](#桌面端口映射弹窗)及样式已在本地候选独立替换。设备概览、遥控 UI 和 `workspace/Workspace.module.scss` 的样式迁移继续跟踪。端口后端的真机验收见 #115。 |
 | `src/renderer/main/components/process` | `Process.tsx`（renderer）、`Process.module.scss` | 改 | 设备进程面板仍在；区分 #128 的 HDC 枚举与 #140 的 Electron 进程工具窗口。 |
 | `src/renderer/main/components/screenshot` | `Screenshot.tsx`（renderer）、`Screenshot.module.scss` | 改 | [独立截图面板](#独立截图面板)及样式已按现行工作区契约独立实现并在 Windows 验证。 |
 | `src/renderer/main/components/shell` | `Shell.tsx`（renderer）、`Shell.module.scss`、`Term.tsx`（renderer）、`Term.module.scss` | 改 | 设备终端 UI/布局与 xterm 交互待核；#136 独立替换的是应用日志终端。 |
@@ -228,6 +228,18 @@ macOS arm64、Electron 45.0.0 验证：
 - 两版各在独立配置、隐藏的生产 renderer 窗口打开端口映射。英文浅色和中文深色下，在表单输入 ` 0x1F90 `、` localabstract:socket `，点「新增」后分别收到 `tcp:0x1F90`、`localabstract:socket`。切换反向后收到相反参数顺序。设备调用由 `script/ui-preview` 夹具接收。
 
 [#216](https://github.com/MonsterXia/scrcpy-plus/pull/216) 已合入 `fdfe9284`，最终 head `9ac7d608` 的 changes 和 test 通过，Sourcery 因额度跳过。非实现者独立比对 69,957 组输入，返回值全部相同。单独回退本批提交并重建 renderer 可恢复原格式化。实机建立映射、Windows 安装版与弹窗其余历史实现继续分别跟踪。
+
+## 桌面端口映射弹窗
+
+2026-12-04，本地候选 `codex/echo-port-dialog` 基于 `7868a337`。Echo / surunzi 的 `2b1439ff` 包含端口方向、反向参数顺序、可排序列和原弹窗样式。本批以现行概览入口、preload 类型、共享弹窗和基线交互回归为契约，独立实现 [PortMappingModal.tsx](../../src/renderer/main/components/overview/PortMappingModal.tsx) 和 [PortMappingModal.module.scss](../../src/renderer/main/components/overview/PortMappingModal.module.scss)。两份实现按[组件 MIT](../../LICENSES/MIT.txt)登记于桌面 notices，沿用 Echo 历史署名。
+
+概览的端口映射工具继续使用共享 WorkspaceDialog、ConfirmDialog、Luna DataGrid 和 [portEndpoint.ts](../../src/renderer/main/lib/portEndpoint.ts)。正向 IPC 按本地、远程的次序传参，反向 IPC 按远程、本地的次序传参。新增使用既有输入格式化，删除使用选中行的原始端点。读取绑定当前设备、弹窗会话和列表代次。删除确认绑定选中行及其代次，关闭、换设备、换方向或刷新后旧确认失效。写入在当前会话内串行，成功后重新列出当前方向。概览路由、store、preload、IPC 与端口后端继续沿用基线。
+
+- Windows，`node --test test/port-mapping-lifecycle.test.cjs test/workspace-dialog.test.cjs` 通过 31/31。两个新增用例也在基线通过，覆盖两列排序后按键选择实际行、空白输入和同一写入中的重复提交。
+- Vite 生产 renderer 在内存构建并核对工作区分块的 source map。无头 Chrome 通过真实概览工具入口加载该构建，设备 IPC 由夹具应答。英文、简体中文和深浅主题各验证 1100 与 420 像素视口。覆盖排序、正反向参数、键盘选行和提交、删除确认与取消、Esc 和焦点恢复、读失败后重试、重新打开保留输入和方向，以及即时切换语言保留排序和输入。
+- 变更 TSX 的 ESLint 和 TypeScript 定向诊断、两份源码的 Prettier、i18n 和 `git diff --check` 通过。生成 notices 读回两份组件输入、MIT 文本及原 Echo 署名。
+
+本地候选待独立复审。Electron 实窗、实际设备、安装版仍待验收。回退这两份 renderer 输入及相应 notices 登记，再重建 renderer 和桌面暂存目录，可恢复原弹窗及声明。
 
 ## 设备布局树转换
 
