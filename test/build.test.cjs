@@ -45,6 +45,7 @@ function fixture(t) {
     'vendor/harmony-host/libusb-AUTHORS',
     'vendor/harmony-host/libusb-COPYING',
     'node_modules/custom-electron-titlebar/LICENSE',
+    'node_modules/cross-spawn/LICENSE',
     'node_modules/@xterm/xterm/css/xterm.css',
     ...rendererPackages.map(name => `node_modules/${name}/LICENSE`),
   ]
@@ -181,6 +182,7 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
     assert.ok(notices.includes('src/preload/' + file))
   }
   assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8')))
+  assert.ok(notices.includes('cross-spawn\n' + fs.readFileSync(path.join(f.root, 'node_modules/cross-spawn/LICENSE'), 'utf8')))
   assert.deepEqual(pkg.devDependencies, { electron: '45.0.0' })
   assert.deepEqual(pkg.scripts, { start: 'electron main/index.js' })
   for (const dir of ['main', 'preload', 'renderer']) {

@@ -58,6 +58,42 @@ test('deadline aborts a hung handler and returns bounded structured timeout', as
   const r = await post(f.endpoint, { authorization: `Bearer ${f.discovery.token}`, 'x-scrcpy-instance': f.discovery.instanceId }, JSON.stringify({ ...req, timeoutMs: 25 }))
   assert.equal(r.body.error.code, 'TIMEOUT'); assert.equal(aborted, true)
 })
+
+test('HTTP deadline reports unknown only while a snapshot transfer may still be live', { timeout: 5000 }, async t => {
+  const ended = Promise.withResolvers()
+  const f = await fixture(t, async (request, context) => {
+    if (request.params.device === 'active') {
+      context.reportSnapshotTransfer?.(true)
+      await new Promise(resolve => context.signal.addEventListener('abort', resolve, { once: true }))
+      await new Promise(resolve => setTimeout(resolve, 80))
+      const error = { code: 'OUTCOME_UNKNOWN', message: 'Wrapper cleanup was not confirmed', outcome: 'unknown', retryable: false }
+      ended.resolve(error)
+      return { apiVersion: 1, requestId: request.requestId, ok: false, error }
+    }
+    if (request.params.device === 'closed') {
+      context.reportSnapshotTransfer?.(true)
+      context.reportSnapshotTransfer?.(false)
+    }
+    return new Promise(() => {})
+  })
+  const headers = { authorization: `Bearer ${f.discovery.token}`, 'x-scrcpy-instance': f.discovery.instanceId }
+  const request = (operation, params) => post(f.endpoint, headers,
+    JSON.stringify({ ...req, operation, params, timeoutMs: 40 }))
+  const active = await request('screen.snapshot', { device: 'active' })
+  const settled = await ended.promise
+  function outcome(error) {
+    return [error.code, error.outcome, error.retryable]
+  }
+  assert.deepEqual(outcome(active.body.error), outcome(settled))
+  for (const device of ['before-transfer', 'closed']) {
+    const result = await request('screen.snapshot', { device })
+    assert.deepEqual(outcome(result.body.error), ['TIMEOUT', 'not-started', true])
+  }
+  const read = await request('service.status', {})
+  assert.deepEqual(outcome(read.body.error), ['TIMEOUT', 'not-started', true])
+  const write = await request('input.text', { session: 'fixture', text: 'hello' })
+  assert.deepEqual(outcome(write.body.error), ['TIMEOUT', 'unknown', false])
+})
 test('client disconnect and server shutdown abort active operations', async t => {
   let started, aborted
   const began = new Promise(resolve => { started = resolve })

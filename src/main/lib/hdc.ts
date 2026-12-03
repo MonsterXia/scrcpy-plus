@@ -1,4 +1,5 @@
 import type { DeviceOperationContext } from '../../common/automation/deviceContext'
+import { checkContext, MAX_IMAGE_BYTES, UnconfirmedProcessCleanup } from '../../common/automation/protocol'
 import {
   IpcInputKey,
   IpcScreencap,
@@ -11,10 +12,10 @@ import startWith from 'licia/startWith'
 import trim from 'licia/trim'
 import os from 'node:os'
 import process from 'node:process'
-import { shell } from './hdc/base'
 import { parseTargetParameters } from './hdc/parameters'
 import { detectServerPort, type DeviceClient } from './hdc/serverPort'
 import { runFiniteShell } from './hdc/finiteShell'
+import { runHostCommand } from './hdc/hostCommand'
 import * as shellHdc from './hdc/shell'
 import * as base from './hdc/base'
 import * as bundle from './hdc/bundle'
@@ -282,26 +283,79 @@ const inputKey: IpcInputKey = async function (connectKey, keyCode) {
   await uitest.inputSystemKey(connectKey, keyCode)
 }
 
+const SNAPSHOT_TIMEOUT_MS = 30_000
+const SNAPSHOT_CLEANUP_TIMEOUT_MS = 5000
+
+function checkSnapshotOutput(output: string, phase: 'capture' | 'cleanup') {
+  if (/^\s*(?:\[Fail\]|\[E\d{6}\]|error:)/im.test(output)) {
+    throw new Error(`Snapshot ${phase} failed`)
+  }
+}
+
 export async function captureDeviceJpeg(connectKey: string, context?: DeviceOperationContext) {
+  if (context && context.deviceKey !== connectKey) throw new Error('Device context mismatch')
+  const request = context ?? {
+    clientId: 'desktop-snapshot',
+    signal: new AbortController().signal,
+    deadline: Date.now() + SNAPSHOT_TIMEOUT_MS,
+  }
+  checkContext(request)
+  // Hold the route across HDC server changes, including cancellation cleanup.
+  const authority = automationHostEndpoint()
   const remote = `/data/local/tmp/scrcpy-plus-${crypto.randomUUID()}.jpeg`
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy-plus-snapshot-'))
   const dest = path.join(directory, 'capture.jpeg')
+  let dispatched = false
+  let transferUnconfirmed = false
+  let image: Buffer
   try {
-    await shell(connectKey, `snapshot_display -i 0 -f ${remote}`, context)
-    if (context?.host) await context.host(['file', 'recv', remote, dest])
-    else await client.getTarget(connectKey).recvFile(remote, dest)
-    if ((await fs.stat(dest)).size > 32 * 1024 * 1024) throw new Error('Snapshot exceeds 32 MiB')
-    const bytes = await fs.readFile(dest)
-    if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9)
+    checkContext(request)
+    const output = await runFiniteShell(connectKey, `snapshot_display -i 0 -f ${remote}`, {
+      ...authority,
+      signal: request.signal,
+      timeoutMs: Math.max(1, request.deadline - Date.now()),
+      onDispatch: () => { dispatched = true },
+    })
+    checkSnapshotOutput(output, 'capture')
+    checkContext(request)
+    const transfer = await runHostCommand(authority, connectKey, ['file', 'recv', remote, dest], request)
+    if (!context && !transfer.includes('finish')) throw new Error('Recv file failed')
+    checkContext(request)
+    if ((await fs.stat(dest)).size > MAX_IMAGE_BYTES) throw new Error('Snapshot exceeds 32 MiB')
+    checkContext(request)
+    const chunks: Buffer[] = []
+    let size = 0
+    // The inclusive end allows one extra byte to detect a file that grew after stat.
+    for await (const chunk of fs.createReadStream(dest, { end: MAX_IMAGE_BYTES, signal: request.signal })) {
+      checkContext(request)
+      size += chunk.length
+      if (size > MAX_IMAGE_BYTES) throw new Error('Snapshot exceeds 32 MiB')
+      chunks.push(chunk)
+    }
+    checkContext(request)
+    image = Buffer.concat(chunks, size)
+    if (image[0] !== 0xff || image[1] !== 0xd8 || image.at(-2) !== 0xff || image.at(-1) !== 0xd9)
       throw new Error('Device returned an incomplete JPEG')
-    return bytes
+  } catch (error) {
+    if (error instanceof UnconfirmedProcessCleanup) {
+      transferUnconfirmed = true
+      logger.warn('Snapshot staging retained because the host transfer may still be running')
+      throw error
+    }
+    checkContext(request)
+    throw error
   } finally {
-    await Promise.all([
-      fs.remove(directory),
-      // Cleanup has its own bounded request even if the caller disconnected.
-      automationShell(connectKey, `rm -f ${remote}`, { signal: AbortSignal.timeout(5000), deadline: Date.now() + 5000 }),
-    ])
+    if (!transferUnconfirmed) {
+      await Promise.all([
+        fs.remove(directory).catch(() => logger.warn('Failed to remove local snapshot staging directory')),
+        dispatched && runFiniteShell(connectKey, `rm -f ${remote}`, { ...authority, timeoutMs: SNAPSHOT_CLEANUP_TIMEOUT_MS })
+          .then(output => checkSnapshotOutput(output, 'cleanup'))
+          .catch(() => logger.warn('Failed to remove remote snapshot staging file')),
+      ])
+    }
   }
+  if (context) checkContext(context)
+  return image
 }
 const screencap: IpcScreencap = async key => (await captureDeviceJpeg(key)).toString('base64')
 

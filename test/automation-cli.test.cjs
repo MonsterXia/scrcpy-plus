@@ -166,6 +166,25 @@ test('device snapshot saves image blobs above the text limit without a session o
   assert.deepEqual(await fs.readFile(output), bytes)
 })
 
+test('CLI snapshot deadline reports unknown once and creates no output file', { timeout: 10000 }, async t => {
+  let calls = 0
+  const f = await service(t, async (request, context) => {
+    assert.equal(request.operation, 'screen.snapshot')
+    calls++
+    context.reportSnapshotTransfer(true)
+    return new Promise(() => {})
+  })
+  const output = path.join(f.profilePath, 'device.jpeg')
+  const timeout = process.platform === 'win32' ? '3000' : '150'
+  const result = await run(['screen', 'snapshot', '--device', 'fixture', '--profile', f.profilePath,
+    '--timeout-ms', timeout, '--output', output, '--json'])
+  assert.equal(result.code, 7)
+  assert.equal(calls, 1)
+  const { code, outcome, retryable } = JSON.parse(result.stdout).error
+  assert.deepEqual({ code, outcome, retryable }, { code: 'OUTCOME_UNKNOWN', outcome: 'unknown', retryable: false })
+  await assert.rejects(fs.access(output), { code: 'ENOENT' })
+})
+
 test('merged capture writes the PNG to a file or directly to stdout without a device or lease', async t => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aS6kAAAAASUVORK5CYII=', 'base64')
   const f = await service(t, async request => {

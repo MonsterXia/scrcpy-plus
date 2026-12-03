@@ -138,6 +138,10 @@ macOS arm64 使用本轮 CLI、独立测试服务和已安装的设备助手连�
 
 macOS arm64 使用真实 Electron 合并窗口、三个独立渲染的模拟设备分栏和实际 CLI 二进制传输验证。输出 1220 × 934，包含原生标题栏、三个栏头、两处分隔和按 Android、HarmonyOS、iOS 排列的画面；另一个同名窗口遮挡合并窗口时，截图仍取自合并窗口。改变第三栏后再次采集，标准输出的 PNG 反映了新颜色。关闭合并窗口后命令返回不可用。Windows 整窗像素与真实设备对比待验收。
 
+## Echo 鸿蒙独立截图事务
+
+以 `78b3e86e` 为实现基线，桌面 `screencap` 与自动化 `screen.snapshot` 共用同一有界截图事务。Windows 定向夹具、回环回归和 main 构建已通过。真机截图、拔插和服务切换待验，见 [Echo 专项记录](docs/maintenance/echo-migration.md#鸿蒙独立截图事务)。
+
 ## USB iPhone 工作区（2026-11-28）
 
 桌面侧栏已接入以下七项。验证设备为通过 USB 连接、已信任电脑的 iPhone，系统版本为 iOS 27.2.1。

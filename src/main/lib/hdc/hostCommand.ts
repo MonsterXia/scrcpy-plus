@@ -1,8 +1,11 @@
-import { spawn } from 'node:child_process'
-import { AutomationFault, checkContext, MAX_REQUEST_BYTES } from '../../../common/automation/protocol'
+import { execFile, spawn } from 'node:child_process'
+import { join } from 'node:path'
+import crossSpawn from 'cross-spawn'
+import { AutomationFault, checkContext, MAX_REQUEST_BYTES, UnconfirmedProcessCleanup } from '../../../common/automation/protocol'
 import type { AutomationContext } from '../../../common/automation/protocol'
 interface Endpoint { bin: string; host: string; port: number }
 export interface HostCapture { bytes: Buffer; truncated: boolean; durationMs: number }
+const WRAPPER_CLEANUP_MS = 5000
 // Own just this invocation, never the shared HDC server or another user's tool.
 export async function runHostCommand(endpoint: Endpoint, key: string, args: string[], context: AutomationContext): Promise<string> {
   return (await executeHost(endpoint,key,args,context)).bytes.toString('utf8')
@@ -17,18 +20,57 @@ function executeHost(endpoint: Endpoint,key: string,args: string[],context: Auto
     let reason: AutomationFault | undefined, settled=false, stopping=false, truncated=false, captured=false
     let force: ReturnType<typeof setTimeout> | undefined, duration: ReturnType<typeof setTimeout> | undefined
     const began=Date.now(),maximum=capture?.maxBytes ?? MAX_REQUEST_BYTES
-    const child=spawn(endpoint.bin,['-s',`${endpoint.host}:${endpoint.port}`,'-t',key,...args],{shell:false,windowsHide:true,stdio:['ignore','pipe','pipe']})
+    // Match hdckit's execa launcher for configured Windows batch wrappers.
+    const windowsWrapper = process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(endpoint.bin)
+    const launch: typeof spawn = windowsWrapper ? crossSpawn : spawn
+    const child=launch(endpoint.bin,['-s',`${endpoint.host}:${endpoint.port}`,'-t',key,...args],{shell:false,windowsHide:true,stdio:['ignore','pipe','pipe']})
+    const reportTransfer = windowsWrapper && child.pid !== undefined ? context.reportSnapshotTransfer : undefined
+    reportTransfer?.(true)
     const chunks: Buffer[]=[];let size=0,errors=0
+    let wrapperClosed = false, treeStopped = false
     const finish=(error?: AutomationFault)=>{
       if(settled)return
       settled=true;clearTimeout(timer);clearTimeout(force);clearTimeout(duration);context.signal.removeEventListener('abort',cancel)
+      if (!(error instanceof UnconfirmedProcessCleanup)) reportTransfer?.(false)
       if(error)reject(error);else resolve({bytes:Buffer.concat(chunks),truncated,durationMs:Date.now()-began})
+    }
+    const finishWrapperStop = () => {
+      if (wrapperClosed && treeStopped) finish(reason)
+    }
+    const wrapperCleanupUnconfirmed = () => {
+      if (settled) return
+      finish(new UnconfirmedProcessCleanup('HDC wrapper cleanup was not confirmed'))
+      child.stdout.destroy()
+      child.stderr.destroy()
+      child.unref()
+    }
+    const stopWindowsWrapper = () => {
+      const pid = child.pid
+      if (pid === undefined) return finish(reason)
+      // An exited wrapper no longer gives us a live root for PID-scoped cleanup.
+      if (child.exitCode !== null || child.signalCode !== null) return wrapperCleanupUnconfirmed()
+      const taskkill = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe')
+      force = setTimeout(wrapperCleanupUnconfirmed, WRAPPER_CLEANUP_MS)
+      try {
+        execFile(taskkill, ['/PID', String(pid), '/T', '/F'], {
+          shell: false, windowsHide: true, timeout: WRAPPER_CLEANUP_MS, maxBuffer: 65536,
+        }, error => {
+          if (settled) return
+          if (error) return wrapperCleanupUnconfirmed()
+          treeStopped = true
+          finishWrapperStop()
+        })
+      } catch {
+        wrapperCleanupUnconfirmed()
+      }
     }
     const stop=(fault?: AutomationFault)=>{
       if(settled)return
       if(fault&&!reason)reason=fault
       if(stopping)return
-      stopping=true;child.kill('SIGTERM')
+      stopping=true
+      if(windowsWrapper)return stopWindowsWrapper()
+      child.kill('SIGTERM')
       force=setTimeout(()=>{child.kill('SIGKILL');finish(reason||new AutomationFault('OUTCOME_UNKNOWN','HDC reader cleanup was not confirmed','unknown'))},5000)
     }
     const cancel=()=>stop(new AutomationFault('CANCELLED','Host command cancelled; device outcome is unknown','unknown'))
@@ -46,8 +88,17 @@ function executeHost(endpoint: Endpoint,key: string,args: string[],context: Auto
     child.stderr.on('data',(chunk: Buffer)=>{errors+=chunk.length;if(errors>65536)stop(new AutomationFault('OUTCOME_UNKNOWN','Host command diagnostic output exceeded its limit','unknown'))})
     child.stdout.on('error',()=>stop(new AutomationFault('OUTCOME_UNKNOWN','Host output stream failed','unknown')))
     child.stderr.on('error',()=>stop(new AutomationFault('OUTCOME_UNKNOWN','Host diagnostic stream failed','unknown')))
-    child.on('error',()=>finish(reason||new AutomationFault('UNAVAILABLE','Could not launch the configured HDC client')))
-    child.on('close',code=>finish(reason||((code===0||captured)?undefined:new AutomationFault('OUTCOME_UNKNOWN','HDC client did not confirm success','unknown'))))
+    child.on('error',()=>{
+      if (windowsWrapper && stopping && child.pid !== undefined) return
+      finish(reason||new AutomationFault('UNAVAILABLE','Could not launch the configured HDC client'))
+    })
+    child.on('close',code=>{
+      if (windowsWrapper && stopping) {
+        wrapperClosed = true
+        return finishWrapperStop()
+      }
+      finish(reason||((code===0||captured)?undefined:new AutomationFault('OUTCOME_UNKNOWN','HDC client did not confirm success','unknown')))
+    })
     if(context.signal.aborted)cancel()
   })
 }

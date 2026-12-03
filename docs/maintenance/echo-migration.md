@@ -184,6 +184,18 @@ node -e "const a=require('@electron/asar'); console.log(a.extractFile('dist/echo
 2. 设备资源准备的固定输入与基线对照见[下方记录](#设备资源准备)。继续核对 `script/build.mjs` 的暂存输入及最终安装版。HDC、Hypium、HOScrcpy 二进制本身的来源由原生资源项接续。
 3. HDC 交互 Shell 和桌面 WebView 枚举见[下方批次](#鸿蒙交互-shell-与桌面-webview-枚举)。继续核对共享 HDC 命令及转发、仍有历史来源的工作区、UITest、构建与封装。最终用同一提交的干净 Windows x64 NSIS 和 macOS arm64 DMG，分别读回 ASAR、资源、许可证和卸载/升级残留；CLI tgz 按自己的打包输入核对。Echo 的全量迁移仍进行中。
 
+## 鸿蒙独立截图事务
+
+来源为 Echo `2b1439ff` 的 `hdc.ts/screencap`，余项审计固定在 `7868a337`，实现从 #293 合入后的 `78b3e86e` 开始。基线夹具复现了 HDC 切换后取回与清理走新端口，以及取消或设备上下文不匹配时已经开始暂存。改动位于混合来源的 `hdc.ts` 及已有的 `finiteShell.ts`，许可与 notices 沿用现有登记。
+
+- `screencap` 继续返回 Base64，`screen.snapshot` 继续返回 JPEG 字节。事务先校验设备键与请求状态，再固定 HDC 主机、端口和可执行文件。固定 `snapshot_display` 与 `file recv` 共用该端点，桌面预算为 30 秒，自动化沿用调用方截止和取消信号。下载后校验 32 MiB 上限与 JPEG 首尾标记。读取最多再探测一字节，以识别检查大小后继续增长的文件。
+- 仅在截图命令可能发出后尝试一次远端清理，握手和就绪探测不计入。清理使用原端点及独立 5 秒预算。本机目录每次调用独占，正常结束及已确认停止的失败路径均尝试清理。清理错误写入诊断，保留已验 JPEG 或原操作错误，自动化仍按调用方状态分类取消与超时。Android 截图、投屏帧和输入路径沿用原入口。
+- Windows Node 22 定向测试 40 项通过，其中新增截图夹具 13 项。覆盖切换端点、并发隔离、取消前后、失败确认、大小与 JPEG 校验、清理失败和两个返回格式。另有 136 项有限 Shell、概览及目标枚举回环用例通过。默认沙盒拒绝回环连接并返回 `EACCES`，授权本机回环后复验通过。`build:main`、变更文件 ESLint 和 TypeScript 诊断检查、i18n 通过。未运行全量应用测试、Electron GUI 或真机。下一步在授权设备复验原图、下载中拔插及原端点的临时文件清理，再接共享有限命令批次。
+- 独立复审核实 `7bee958c` 的 Windows 原生启动器对已配置的 `.cmd` HDC 包装脚本返回 `EINVAL`。`.cmd` 和 `.bat` 改用 hdckit 的 execa 已依赖的 `cross-spawn`，保持独立 argv 和输出上限。新增真实 `.cmd` 夹具在基线复现 `EINVAL`，修正后逐项核对端口、设备键及带空格和元字符的收发路径。复验 41 项定向测试和 `build:main` 通过。
+- `cross-spawn` 沿用锁文件中的版本，其许可随桌面 notices。Windows 事务、有限 Shell、包装器与发行暂存夹具合计 72 项通过，生产 main 的 source map 收录此启动器。
+- 最终复审在 `ae4b1da` 复现了取消返回后 `.cmd` 的前台子进程仍写入文件。包装器停止时对本次启动的 PID 使用 `taskkill /T /F`，最多等 5 秒确认树终止和包装器关闭。确认后保留 `CANCELLED` 或 `TIMEOUT`；无法确认则返回不可自动重试的 `OUTCOME_UNKNOWN`，保留本机 `scrcpy-plus-snapshot-*` 目录和设备端 `/data/local/tmp/scrcpy-plus-*.jpeg`。只有确认相关进程退出后才可清理这些文件。真实 `.cmd` 夹具确认返回后没有迟写，无关的兄弟进程继续运行。截图夹具确认取消信号存在时仍保留未知结果及两处暂存。Windows 定向复验 45 项通过。
+- 在重置基线 `06626ab843f957476af83372c3c45cd72e25982e` 上复现 HTTP 与 CLI 在截止时早于清理返回可重试的 `TIMEOUT`。HTTP 在截图包装器仍可能运行时返回不可重试的 `OUTCOME_UNKNOWN`，后台沿用原有停止预算。已发出的截图请求若无有效响应，CLI 和 MCP 同样返回未知结果。Windows 定向复验共 11 项通过，覆盖 HTTP 与稍后调度结果一致、暂存保留、真实包装器确认停止后退出活跃状态、注入失败仍为活跃状态、CLI 输出与 MCP stdio，以及普通读写和发出前取消。该轮未接真机或启动 Electron。
+
 ## 截图面板 PNG 转换
 
 实现提交为 `112cca6a`，基线为 `0a0c8667`。鸿蒙截图面板的复制按钮接收设备 JPEG，将其转换成 PNG，再交给剪贴板写入接口。已有 PNG 直接保留原字节。切换设备后，面板会丢弃旧设备的转换结果。保存按钮沿用捕获格式。

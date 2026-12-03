@@ -3,7 +3,7 @@ import { request as httpRequest } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
-import { AutomationFault, isRecord, MAX_REQUEST_BYTES, operations, parseRequest } from '../common/automation/protocol'
+import { AutomationFault, isRecord, MAX_REQUEST_BYTES, operations, parseRequest, snapshotOutcomeUnknown } from '../common/automation/protocol'
 import type { AutomationRequest, AutomationResult, ErrorCode } from '../common/automation/protocol'
 import { readDiscovery, readPrivateJson, secureDirectory } from '../main/automation/discovery'
 
@@ -58,6 +58,10 @@ export async function callAutomation(value: AutomationRequest, options: ClientOp
       settled = true; clearTimeout(timer); options.signal.removeEventListener('abort', onAbort)
       if (error) reject(error); else resolve(result!)
     }
+    const failWithoutResult = (error: AutomationFault) => {
+      // Only a valid server result can confirm which phase a sent snapshot reached.
+      finish(sent && parsed.operation === 'screen.snapshot' ? snapshotOutcomeUnknown() : error)
+    }
     const req = httpRequest(discovery.endpoint + '/v1/call', { method: 'POST', headers: {
       'content-type': 'application/json', 'content-length': body.length,
       authorization: `Bearer ${discovery.token}`, 'x-scrcpy-instance': discovery.instanceId,
@@ -68,21 +72,21 @@ export async function callAutomation(value: AutomationRequest, options: ClientOp
       const chunks: Buffer[] = []; let size = 0
       response.on('data', (chunk: Buffer) => {
         size += chunk.length
-        if (size > maximum) { finish(invalidResponse(new AutomationFault('INTERNAL', 'Service response exceeds its size limit'))); response.destroy(); req.destroy() }
+        if (size > maximum) { failWithoutResult(invalidResponse(new AutomationFault('INTERNAL', 'Service response exceeds its size limit'))); response.destroy(); req.destroy() }
         else chunks.push(chunk)
       })
-      response.on('aborted', () => finish(new AutomationFault(uncertain() ? 'OUTCOME_UNKNOWN' : 'UNAVAILABLE', 'Service response interrupted', uncertain() ? 'unknown' : 'not-started')))
-      response.on('error', () => finish(new AutomationFault('UNAVAILABLE', 'Service response stream failed', uncertain() ? 'unknown' : 'not-started')))
+      response.on('aborted', () => failWithoutResult(new AutomationFault(uncertain() ? 'OUTCOME_UNKNOWN' : 'UNAVAILABLE', 'Service response interrupted', uncertain() ? 'unknown' : 'not-started')))
+      response.on('error', () => failWithoutResult(new AutomationFault('UNAVAILABLE', 'Service response stream failed', uncertain() ? 'unknown' : 'not-started')))
       response.on('end', () => {
         try { finish(undefined, validateResult(decodeResult(Buffer.concat(chunks), contentType), parsed.requestId)) }
-        catch (error) { finish(invalidResponse(error)) }
+        catch (error) { failWithoutResult(invalidResponse(error)) }
       })
     })
-    const onAbort = () => { finish(new AutomationFault('CANCELLED', 'Operation cancelled', uncertain() ? 'unknown' : 'not-started')); req.destroy() }
-    const timer = setTimeout(() => { finish(new AutomationFault('TIMEOUT', 'Operation deadline exceeded', uncertain() ? 'unknown' : 'not-started', !uncertain())); req.destroy() }, remaining)
+    const onAbort = () => { failWithoutResult(new AutomationFault('CANCELLED', 'Operation cancelled', uncertain() ? 'unknown' : 'not-started')); req.destroy() }
+    const timer = setTimeout(() => { failWithoutResult(new AutomationFault('TIMEOUT', 'Operation deadline exceeded', uncertain() ? 'unknown' : 'not-started', !uncertain())); req.destroy() }, remaining)
     options.signal.addEventListener('abort', onAbort, { once: true })
     req.on('finish', () => { sent = true })
-    req.on('error', () => finish(new AutomationFault(uncertain() ? 'OUTCOME_UNKNOWN' : 'UNAVAILABLE', 'Local service connection failed', uncertain() ? 'unknown' : 'not-started', !uncertain())))
+    req.on('error', () => failWithoutResult(new AutomationFault(uncertain() ? 'OUTCOME_UNKNOWN' : 'UNAVAILABLE', 'Local service connection failed', uncertain() ? 'unknown' : 'not-started', !uncertain())))
     if (options.signal.aborted) onAbort(); else req.end(body)
   })
 }

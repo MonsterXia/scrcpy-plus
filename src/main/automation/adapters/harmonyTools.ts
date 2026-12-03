@@ -3,7 +3,7 @@ import { workspaceArtifact } from './workspaceArtifacts'
 import { waitForRead } from './waitForRead'
 import { runOneShotShell } from './oneShotShell'
 import type { DeviceDiscovery, ITarget } from '../../../common/types'
-import { AutomationFault, checkContext, isRecord } from '../../../common/automation/protocol'
+import { AutomationFault, checkContext, isRecord, UnconfirmedProcessCleanup } from '../../../common/automation/protocol'
 import type { AutomationContext } from '../../../common/automation/protocol'
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
 import type { OperationHandler } from '../service'
@@ -81,6 +81,7 @@ function harmonyTools(deps: Dependencies): TargetTools {
         checkContext(context)
         return result
       } catch (error) {
+        if (error instanceof UnconfirmedProcessCleanup) throw error
         let fault = error
         try { checkContext(context) } catch (cancelled) { fault = cancelled }
         if (fault instanceof AutomationFault) {

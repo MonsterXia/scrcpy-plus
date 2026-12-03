@@ -11,6 +11,8 @@ export interface FiniteShellOptions {
   port: number
   timeoutMs: number
   signal?: AbortSignal
+  // Reports a possible command write, excluding handshake and readiness traffic.
+  onDispatch?: () => void
 }
 
 export class FiniteShellError extends Error {
@@ -123,7 +125,7 @@ export async function runFiniteShell(
       await write(reply)
       check()
       stage = probing ? 'ready' : 'send'
-      await write(Buffer.from(`shell ${cmd}`))
+      await write(Buffer.from(`shell ${cmd}`), probing ? undefined : options.onDispatch)
       check()
       stage = probing ? 'ready' : 'read'
       const output: Buffer[] = []
@@ -146,7 +148,7 @@ export async function runFiniteShell(
       socket.removeAllListeners()
     }
 
-    async function write(data: Buffer) {
+    async function write(data: Buffer, onDispatch?: () => void) {
       check()
       await new Promise<void>((resolve, reject) => {
         const aborted = () => finish(signal.reason)
@@ -159,7 +161,9 @@ export async function runFiniteShell(
         const header = Buffer.alloc(4)
         header.writeUInt32BE(data.length)
         try {
-          socket.write(Buffer.concat([header, data]), finish)
+          const frame = Buffer.concat([header, data])
+          onDispatch?.()
+          socket.write(frame, finish)
         } catch (error) {
           finish(error)
         }

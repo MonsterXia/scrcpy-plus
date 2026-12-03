@@ -2,7 +2,7 @@ import { encodeResult } from '../../common/automation/wire'
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { randomUUID } from 'node:crypto'
-import { AutomationFault, MAX_REQUEST_BYTES, failure, operations, parseRequest } from '../../common/automation/protocol'
+import { AutomationFault, MAX_REQUEST_BYTES, failure, operations, parseRequest, snapshotOutcomeUnknown } from '../../common/automation/protocol'
 import type { AutomationRequest, AutomationContext, AutomationResult } from '../../common/automation/protocol'
 import { createToken, isAuthorized } from './auth'
 import { acquireOwnership, discoveryDirectory, publishDiscovery, removeDiscovery, secureDirectory } from './discovery'
@@ -61,10 +61,19 @@ export async function startAutomationServer(options: ServerOptions) {
       const uncertain = !operations[parsed.operation].readOnly
       const outcome = uncertain ? 'unknown' : 'not-started'
       const deadline = Date.now() + parsed.timeoutMs
-      const cancelled = new Promise<never>((_resolve, reject) => current.signal.addEventListener('abort', () => reject(current.signal.reason), { once: true }))
+      let snapshotTransferActive = false
+      const context: AutomationContext = { clientId: parsed.clientId, deadline, signal: current.signal }
+      if (parsed.operation === 'screen.snapshot') {
+        context.reportSnapshotTransfer = active => { snapshotTransferActive = active }
+      }
+      const cancelled = new Promise<never>((_resolve, reject) => {
+        current.signal.addEventListener('abort', () => {
+          reject(snapshotTransferActive ? snapshotOutcomeUnknown() : current.signal.reason)
+        }, { once: true })
+      })
       response.on('close', () => { if (!response.writableEnded) current.abort(new AutomationFault('CANCELLED', 'Client disconnected', outcome)) })
       timer = setTimeout(() => current.abort(new AutomationFault('TIMEOUT', 'Operation deadline exceeded', outcome, !uncertain)), parsed.timeoutMs)
-      const work = options.dispatch(parsed, { clientId: parsed.clientId, deadline, signal: current.signal })
+      const work = options.dispatch(parsed, context)
       const result = await Promise.race([work, cancelled])
       send(response, 200, result)
     } catch (error) {

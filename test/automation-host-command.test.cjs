@@ -1,5 +1,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path')
 const load=require('./helpers/load-automation.cjs'),{spawn}=require('node:child_process')
+const { EventEmitter, once } = require('node:events')
+const { PassThrough } = require('node:stream')
+const { setTimeout: delay } = require('node:timers/promises')
 const host=()=>load('src/main/lib/hdc/hostCommand.ts',{'node:child_process':{spawn:(bin,args,options)=>spawn(process.execPath,[bin,...args],options)}})
 const context=()=>({clientId:'test',deadline:Date.now()+1000,signal:new AbortController().signal})
 async function fixture(t,body){const dir=await fs.mkdtemp(path.join(os.tmpdir(),'plus-hdc-host-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));const file=path.join(dir,'fake hdc tool');await fs.writeFile(file,'#!'+process.execPath+'\n'+body,{mode:0o700});return file}
@@ -8,6 +11,133 @@ test('HDC host command preserves argv boundaries and explicit target/server with
  const result=await runHostCommand({bin:file,host:'127.0.0.1',port:18710},'device-1',['install','-r','/tmp/中文 x;$(not-executed).hap'],context())
  assert.deepEqual(JSON.parse(result),['-s','127.0.0.1:18710','-t','device-1','install','-r','/tmp/中文 x;$(not-executed).hap'])
 })
+
+test('Windows HDC .cmd wrapper receives the exact snapshot endpoint and argv', { skip: process.platform !== 'win32' }, async t => {
+ const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'plus wrapper & fixture-'))
+ t.after(() => fs.rm(dir, { recursive: true, force: true }))
+ const wrapper = path.join(dir, 'custom hdc & tool.cmd')
+ await fs.writeFile(path.join(dir, 'argv probe.cjs'), 'process.stdout.write(JSON.stringify(process.argv.slice(2)))')
+ await fs.writeFile(wrapper, `@echo off\r\n@setlocal DisableDelayedExpansion\r\n@"${process.execPath}" "%~dp0argv probe.cjs" %*\r\n`)
+ const { runHostCommand } = load('src/main/lib/hdc/hostCommand.ts')
+ const remote = '/data/local/tmp/image & (capture).jpeg'
+ const destination = path.join(dir, 'result & (final) ^ ! %SYSTEMDRIVE%.jpeg')
+ const request = { ...context(), deadline: Date.now() + 5000 }
+ const result = await runHostCommand({ bin: wrapper, host: '127.0.0.1', port: 18742 }, 'fixture target & (USB)',
+  ['file', 'recv', remote, destination], request)
+ assert.deepEqual(JSON.parse(result), ['-s', '127.0.0.1:18742', '-t', 'fixture target & (USB)', 'file', 'recv', remote, destination])
+})
+
+test('abort terminates the foreground child of a Windows HDC .cmd wrapper before returning', {
+ skip: process.platform !== 'win32', timeout: 20_000,
+}, async t => {
+ const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'plus foreground wrapper '))
+ t.after(() => fs.rm(dir, { recursive: true, force: true }))
+ const wrapper = path.join(dir, 'foreground hdc.cmd')
+ const started = path.join(dir, 'started.pid')
+ const release = path.join(dir, 'allow-write')
+ const output = path.join(dir, 'capture.jpeg')
+ await fs.writeFile(wrapper, `@echo off\r\n@"${process.execPath}" "%~dp0foreground child.cjs" %*\r\n`)
+ await fs.writeFile(path.join(dir, 'foreground child.cjs'), `
+const fs = require('node:fs')
+const path = require('node:path')
+const output = process.argv.at(-1)
+const release = path.join(__dirname, 'allow-write')
+fs.writeFileSync(path.join(__dirname, 'pid.tmp'), String(process.pid))
+fs.renameSync(path.join(__dirname, 'pid.tmp'), path.join(__dirname, 'started.pid'))
+const deadline = setTimeout(() => process.exit(2), 15_000)
+const waiting = setInterval(() => {
+ if (!fs.existsSync(release)) return
+ fs.writeFileSync(output, 'late write')
+ clearInterval(waiting)
+ clearTimeout(deadline)
+}, 10)
+`)
+ const sibling = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true })
+ const siblingClosed = once(sibling, 'close')
+ void siblingClosed.catch(() => {})
+ t.after(async () => { sibling.kill(); await siblingClosed })
+ async function waitForFile(file) {
+  const deadline = Date.now() + 4000
+  do {
+   try { return await fs.readFile(file, 'utf8') }
+   catch (error) { if (error.code !== 'ENOENT') throw error }
+   await delay(10)
+  } while (Date.now() < deadline)
+  assert.fail(`Fixture did not write ${path.basename(file)}`)
+ }
+ const controller = new AbortController()
+ const transferStates = []
+ const { runHostCommand } = load('src/main/lib/hdc/hostCommand.ts')
+ const pending = runHostCommand({ bin: wrapper, host: '127.0.0.1', port: 18742 }, 'fixture',
+  ['file', 'recv', '/data/local/tmp/fixture.jpeg', output], {
+   ...context(), deadline: Date.now() + 15_000, signal: controller.signal,
+   reportSnapshotTransfer: active => transferStates.push(active),
+  })
+ const stopped = pending.then(() => null, error => error)
+ const pid = Number(await waitForFile(started))
+ assert.ok(Number.isSafeInteger(pid) && pid > 0)
+ assert.deepEqual(transferStates, [true])
+ controller.abort()
+ const error = await stopped
+
+ // The worker can write only after the transfer has returned and this gate opens.
+ await fs.writeFile(release, '')
+ let survived = false
+ try { survived = process.kill(pid, 0) }
+ catch (error) { assert.equal(error.code, 'ESRCH') }
+ if (survived) await waitForFile(output)
+ assert.equal(error?.code, 'CANCELLED')
+ assert.equal(error.outcome, 'unknown')
+ assert.deepEqual(transferStates, [true, false])
+ await assert.rejects(fs.access(output), { code: 'ENOENT' })
+ assert.equal(survived, false)
+ assert.equal(sibling.exitCode, null)
+ assert.equal(sibling.signalCode, null)
+})
+
+for (const confirmed of [true, false]) {
+ test(`Windows wrapper tree stop waits for confirmation and reports ${confirmed ? 'TIMEOUT' : 'OUTCOME_UNKNOWN'}`, {
+  skip: process.platform !== 'win32', timeout: 5000,
+ }, async () => {
+  const child = Object.assign(new EventEmitter(), {
+   pid: 12345, exitCode: null, signalCode: null, stdout: new PassThrough(), stderr: new PassThrough(),
+   kill() { assert.fail('wrapper must stay rooted until tree termination') },
+   unref() {},
+  })
+  const taskkill = Promise.withResolvers()
+  const { runHostCommand } = load('src/main/lib/hdc/hostCommand.ts', {
+   'cross-spawn': () => child,
+   'node:child_process': {
+    spawn() { assert.fail('expected the Windows wrapper launcher') },
+    execFile(file, args, options, complete) { taskkill.resolve({ file, args, options, complete }) },
+   },
+  })
+  const controller = new AbortController()
+  const transferStates = []
+  let settled = false
+  const pending = runHostCommand({ bin: 'fixture.cmd', host: '127.0.0.1', port: 18742 }, 'fixture', ['file', 'recv'],
+   {
+    ...context(), deadline: Date.now() + (confirmed ? 30 : 3000), signal: controller.signal,
+    reportSnapshotTransfer: active => transferStates.push(active),
+   })
+  void pending.then(() => { settled = true }, () => { settled = true })
+  if (!confirmed) controller.abort()
+  const { file, args, options, complete } = await taskkill.promise
+  assert.equal(path.basename(file), 'taskkill.exe')
+  assert.deepEqual(args, ['/PID', String(child.pid), '/T', '/F'])
+  assert.equal(options.shell, false)
+  assert.equal(options.timeout, 5000)
+  // Closure of the wrapper is insufficient while the tree result is pending.
+  child.emit('close', 1)
+  await delay(0)
+  assert.equal(settled, false)
+  assert.deepEqual(transferStates, [true])
+  complete(confirmed ? null : new Error('taskkill failed'))
+  await assert.rejects(pending, { code: confirmed ? 'TIMEOUT' : 'OUTCOME_UNKNOWN', outcome: 'unknown', retryable: false })
+  assert.deepEqual(transferStates, confirmed ? [true, false] : [true])
+ })
+}
+
 test('deadline terminates only the owned host process and reports unconfirmed device outcome',async t=>{
  const file=await fixture(t,'setInterval(()=>{},1000)');const {runHostCommand}=host()
  await assert.rejects(runHostCommand({bin:file,host:'127.0.0.1',port:8710},'h',['install','x.hap'],{...context(),deadline:Date.now()+30}),{code:'TIMEOUT',outcome:'unknown'})
