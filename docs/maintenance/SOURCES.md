@@ -1,5 +1,7 @@
 # 维护来源记录
 
+[PR #148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 按用户要求分阶段收录 Windows x64 USB iPhone 证据：本轮记录配对读取、物理拔插、坏包拒绝和暂存恢复；有效签名 IPA 的安装、查询和卸载留待后续。见 [Windows 验收记录](ios-usb-windows-acceptance.md)。
+
 2026-12-01 用户补充要求独立重写 README 所列的 Echo 派生实现及 hdckit、Luna、Licia。基线为 `87e36e54`，范围、既有证据与剩余验收见[四项上游重写验收](mit-runbook.md#四项上游重写验收)。
 
 2026-12-01 对照主干 `1bd0df6` 的许可声明、iOS 锁文件与冻结脚本，以及 [dev.5 原生制品清单](dev5-native.md)和 [CLI 打包输入](cli-mcp-migration.md)，将剩余许可任务按组件登记到 [MIT Runbook](mit-runbook.md#待处理的许可事项)。

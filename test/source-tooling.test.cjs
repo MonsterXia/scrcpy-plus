@@ -9,8 +9,9 @@ test('the app TS project resolves both Vite aliases and includes its consumers',
   const ts = require('typescript')
   const project = ts.getParsedCommandLineOfConfigFile(path.join(root, 'tsconfig.json'), {}, ts.sys)
   assert.deepEqual(project.errors, [])
+  const includedFiles = new Set(project.fileNames.map(file => path.normalize(file)))
   for (const file of ['src/main/index.ts', 'src/preload/index.ts', 'src/renderer/main.tsx']) {
-    assert.ok(project.fileNames.includes(ts.sys.resolvePath(path.join(root, file))), file)
+    assert.ok(includedFiles.has(path.join(root, file)), file)
   }
   const entry = path.join(root, 'src/renderer/main.tsx')
   for (const id of ['common/util', 'share/common/log']) {
