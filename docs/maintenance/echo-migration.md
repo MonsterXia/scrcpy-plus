@@ -194,6 +194,7 @@ node -e "const a=require('@electron/asar'); console.log(a.extractFile('dist/echo
 - 独立复审核实 `7bee958c` 的 Windows 原生启动器对已配置的 `.cmd` HDC 包装脚本返回 `EINVAL`。`.cmd` 和 `.bat` 改用 hdckit 的 execa 已依赖的 `cross-spawn`，保持独立 argv 和输出上限。新增真实 `.cmd` 夹具在基线复现 `EINVAL`，修正后逐项核对端口、设备键及带空格和元字符的收发路径。复验 41 项定向测试和 `build:main` 通过。
 - `cross-spawn` 沿用锁文件中的版本，其许可随桌面 notices。Windows 事务、有限 Shell、包装器与发行暂存夹具合计 72 项通过，生产 main 的 source map 收录此启动器。
 - 最终复审在 `ae4b1da` 复现了取消返回后 `.cmd` 的前台子进程仍写入文件。包装器停止时对本次启动的 PID 使用 `taskkill /T /F`，最多等 5 秒确认树终止和包装器关闭。确认后保留 `CANCELLED` 或 `TIMEOUT`；无法确认则返回不可自动重试的 `OUTCOME_UNKNOWN`，保留本机 `scrcpy-plus-snapshot-*` 目录和设备端 `/data/local/tmp/scrcpy-plus-*.jpeg`。只有确认相关进程退出后才可清理这些文件。真实 `.cmd` 夹具确认返回后没有迟写，无关的兄弟进程继续运行。截图夹具确认取消信号存在时仍保留未知结果及两处暂存。Windows 定向复验 45 项通过。
+- 在重置基线 `06626ab843f957476af83372c3c45cd72e25982e` 上复现 HTTP 与 CLI 在截止时早于清理返回可重试的 `TIMEOUT`。HTTP 在截图包装器仍可能运行时返回不可重试的 `OUTCOME_UNKNOWN`，后台沿用原有停止预算。已发出的截图请求若无有效响应，CLI 和 MCP 同样返回未知结果。Windows 定向复验共 11 项通过，覆盖 HTTP 与稍后调度结果一致、暂存保留、真实包装器确认停止后退出活跃状态、注入失败仍为活跃状态、CLI 输出与 MCP stdio，以及普通读写和发出前取消。该轮未接真机或启动 Electron。
 
 ## 截图面板 PNG 转换
 

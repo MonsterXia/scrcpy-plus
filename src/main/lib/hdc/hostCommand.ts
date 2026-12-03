@@ -24,11 +24,14 @@ function executeHost(endpoint: Endpoint,key: string,args: string[],context: Auto
     const windowsWrapper = process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(endpoint.bin)
     const launch: typeof spawn = windowsWrapper ? crossSpawn : spawn
     const child=launch(endpoint.bin,['-s',`${endpoint.host}:${endpoint.port}`,'-t',key,...args],{shell:false,windowsHide:true,stdio:['ignore','pipe','pipe']})
+    const reportTransfer = windowsWrapper && child.pid !== undefined ? context.reportSnapshotTransfer : undefined
+    reportTransfer?.(true)
     const chunks: Buffer[]=[];let size=0,errors=0
     let wrapperClosed = false, treeStopped = false
     const finish=(error?: AutomationFault)=>{
       if(settled)return
       settled=true;clearTimeout(timer);clearTimeout(force);clearTimeout(duration);context.signal.removeEventListener('abort',cancel)
+      if (!(error instanceof UnconfirmedProcessCleanup)) reportTransfer?.(false)
       if(error)reject(error);else resolve({bytes:Buffer.concat(chunks),truncated,durationMs:Date.now()-began})
     }
     const finishWrapperStop = () => {

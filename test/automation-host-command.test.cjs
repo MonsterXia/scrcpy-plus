@@ -66,12 +66,17 @@ const waiting = setInterval(() => {
   assert.fail(`Fixture did not write ${path.basename(file)}`)
  }
  const controller = new AbortController()
+ const transferStates = []
  const { runHostCommand } = load('src/main/lib/hdc/hostCommand.ts')
  const pending = runHostCommand({ bin: wrapper, host: '127.0.0.1', port: 18742 }, 'fixture',
-  ['file', 'recv', '/data/local/tmp/fixture.jpeg', output], { ...context(), deadline: Date.now() + 15_000, signal: controller.signal })
+  ['file', 'recv', '/data/local/tmp/fixture.jpeg', output], {
+   ...context(), deadline: Date.now() + 15_000, signal: controller.signal,
+   reportSnapshotTransfer: active => transferStates.push(active),
+  })
  const stopped = pending.then(() => null, error => error)
  const pid = Number(await waitForFile(started))
  assert.ok(Number.isSafeInteger(pid) && pid > 0)
+ assert.deepEqual(transferStates, [true])
  controller.abort()
  const error = await stopped
 
@@ -83,6 +88,7 @@ const waiting = setInterval(() => {
  if (survived) await waitForFile(output)
  assert.equal(error?.code, 'CANCELLED')
  assert.equal(error.outcome, 'unknown')
+ assert.deepEqual(transferStates, [true, false])
  await assert.rejects(fs.access(output), { code: 'ENOENT' })
  assert.equal(survived, false)
  assert.equal(sibling.exitCode, null)
@@ -107,9 +113,13 @@ for (const confirmed of [true, false]) {
    },
   })
   const controller = new AbortController()
+  const transferStates = []
   let settled = false
   const pending = runHostCommand({ bin: 'fixture.cmd', host: '127.0.0.1', port: 18742 }, 'fixture', ['file', 'recv'],
-   { ...context(), deadline: Date.now() + (confirmed ? 30 : 3000), signal: controller.signal })
+   {
+    ...context(), deadline: Date.now() + (confirmed ? 30 : 3000), signal: controller.signal,
+    reportSnapshotTransfer: active => transferStates.push(active),
+   })
   void pending.then(() => { settled = true }, () => { settled = true })
   if (!confirmed) controller.abort()
   const { file, args, options, complete } = await taskkill.promise
@@ -121,8 +131,10 @@ for (const confirmed of [true, false]) {
   child.emit('close', 1)
   await delay(0)
   assert.equal(settled, false)
+  assert.deepEqual(transferStates, [true])
   complete(confirmed ? null : new Error('taskkill failed'))
   await assert.rejects(pending, { code: confirmed ? 'TIMEOUT' : 'OUTCOME_UNKNOWN', outcome: 'unknown', retryable: false })
+  assert.deepEqual(transferStates, confirmed ? [true, false] : [true])
  })
 }
 

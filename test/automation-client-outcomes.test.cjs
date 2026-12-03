@@ -26,9 +26,9 @@ async function fixture(t, reply) {
   await publishDiscovery(directory, { apiVersion: 1, endpoint: `http://127.0.0.1:${server.address().port}`, instanceId: 'outcomes', token: 'a'.repeat(64), pid: process.pid })
   return {
     writes: () => writes,
-    call: operation => callAutomation({ apiVersion: 1, requestId: 'request', clientId: 'fixture', operation,
-      params: operation === 'input.text' ? { session: 'session', text: 'fixture' } : {}, timeoutMs: 2000 },
-    { profilePath, deadline: Date.now() + 2000, signal: new AbortController().signal }),
+    call: (operation, options = {}) => callAutomation({ apiVersion: 1, requestId: 'request', clientId: 'fixture', operation,
+      params: operation === 'input.text' ? { session: 'session', text: 'fixture' } : operation === 'screen.snapshot' ? { device: 'fixture' } : {}, timeoutMs: options.timeoutMs ?? 2000 },
+    { profilePath, deadline: Date.now() + (options.timeoutMs ?? 2000), signal: options.signal ?? new AbortController().signal }),
   }
 }
 
@@ -59,4 +59,31 @@ test('validated server write outcomes are preserved', async t => {
   const result = await f.call('input.text')
   assert.deepEqual(result.error, { code: 'BUSY', message: 'Input not dispatched', retryable: true, outcome: 'not-started' })
   assert.equal(f.writes(), 1)
+})
+
+test('CLI HTTP deadline reports a dispatched snapshot as unknown with no server result', { timeout: 10000 }, async t => {
+  const received = []
+  const f = await fixture(t, request => { received.push(request.operation) })
+  const cancelled = AbortSignal.abort()
+  await assert.rejects(f.call('screen.snapshot', { signal: cancelled }), {
+    code: 'CANCELLED', outcome: 'not-started', retryable: false,
+  })
+  assert.deepEqual(received, [])
+  for (const [operation, code, outcome, retryable] of [
+    ['screen.snapshot', 'OUTCOME_UNKNOWN', 'unknown', false],
+    ['service.status', 'TIMEOUT', 'not-started', true],
+    ['input.text', 'TIMEOUT', 'unknown', false],
+  ]) {
+    await assert.rejects(f.call(operation, { timeoutMs: 300 }), { code, outcome, retryable })
+  }
+  assert.deepEqual(received, ['screen.snapshot', 'service.status', 'input.text'])
+})
+
+test('CLI HTTP preserves a confirmed pre-transfer snapshot timeout from the server', async t => {
+  const error = { code: 'TIMEOUT', message: 'Snapshot timed out before transfer', retryable: true, outcome: 'not-started' }
+  const f = await fixture(t, (request, response) => {
+    response.setHeader('content-type', 'application/json')
+    response.end(JSON.stringify({ apiVersion: 1, requestId: request.requestId, ok: false, error }))
+  })
+  assert.deepEqual((await f.call('screen.snapshot')).error, error)
 })

@@ -9,12 +9,21 @@ export interface AutomationError { code: ErrorCode; message: string; retryable: 
 export type AutomationResult<T = unknown> =
   | { apiVersion: 1; requestId: string; ok: true; data: T }
   | { apiVersion: 1; requestId: string; ok: false; error: AutomationError }
-export interface AutomationContext { clientId: string; deadline: number; signal: AbortSignal }
+export interface AutomationContext {
+  clientId: string
+  deadline: number
+  signal: AbortSignal
+  // The HTTP deadline can elapse while the snapshot's Windows wrapper is still being stopped.
+  reportSnapshotTransfer?: (active: boolean) => void
+}
 export class AutomationFault extends Error {
   constructor(public code: ErrorCode, message: string, public outcome: Outcome = 'not-started', public retryable = false) { super(message) }
 }
 export class UnconfirmedProcessCleanup extends AutomationFault {
   constructor(message: string) { super('OUTCOME_UNKNOWN', message, 'unknown') }
+}
+export function snapshotOutcomeUnknown() {
+  return new AutomationFault('OUTCOME_UNKNOWN', 'Snapshot transfer outcome could not be confirmed', 'unknown')
 }
 export interface ParameterSchema {
   type: 'string' | 'integer' | 'number' | 'boolean'

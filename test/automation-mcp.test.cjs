@@ -54,6 +54,25 @@ test('standalone Harmony snapshots return native JPEG content and artifact metad
   assert.equal(snapshot.structuredContent.data.frame, undefined)
 })
 
+test('MCP stdio reports an in-flight snapshot deadline as non-retryable unknown', { timeout: 10000 }, async t => {
+  const calls = []
+  const f = await fixture(t, async (request, context) => {
+    calls.push(request.operation)
+    if (request.operation === 'service.status') return ok(request, { ready: true })
+    context.reportSnapshotTransfer(true)
+    return new Promise(() => {})
+  })
+  const snapshot = await f.client.callTool({
+    name: 'screen_snapshot', arguments: { device: 'fixture', timeoutMs: process.platform === 'win32' ? 3000 : 150 },
+  })
+  assert.equal(snapshot.isError, true)
+  const { code, outcome, retryable } = snapshot.structuredContent.error
+  assert.deepEqual({ code, outcome, retryable }, { code: 'OUTCOME_UNKNOWN', outcome: 'unknown', retryable: false })
+  const status = await f.client.callTool({ name: 'service_status', arguments: {} })
+  assert.equal(status.structuredContent.ok, true)
+  assert.deepEqual(calls, ['screen.snapshot', 'service.status'])
+})
+
 test('merged capture returns the PNG inline without device or session arguments', async t => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aS6kAAAAASUVORK5CYII=', 'base64')
   const f = await fixture(t, async request => {

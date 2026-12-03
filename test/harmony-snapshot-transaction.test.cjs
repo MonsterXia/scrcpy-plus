@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict')
 const { createRequire } = require('node:module')
 const { readFileSync } = require('node:fs')
+const fs = require('node:fs/promises')
+const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { Duplex, Readable } = require('node:stream')
 const { test } = require('node:test')
@@ -260,6 +262,64 @@ test('an unconfirmed wrapper stop remains unknown and retains both snapshot stag
   assert.equal(f.staged.length, 1)
   assert.deepEqual(f.removed, [])
   assert.match(f.warnings[0][0], /staging retained/)
+})
+
+test('HTTP deadline agrees with a later unconfirmed snapshot result and retained staging', { timeout: 5000 }, async t => {
+  const releaseCleanup = Promise.withResolvers()
+  const dispatched = Promise.withResolvers()
+  const f = await fixture({
+    async receive(request) {
+      request.reportSnapshotTransfer(true)
+      await new Promise(resolve => request.signal.addEventListener('abort', resolve, { once: true }))
+      await releaseCleanup.promise
+      throw new f.protocol.UnconfirmedProcessCleanup('HDC wrapper cleanup was not confirmed')
+    },
+  })
+  const { createAutomationService } = load('src/main/automation/service.ts', {
+    '../../common/automation/protocol': f.protocol,
+  })
+  const service = createAutomationService({ instanceId: 'snapshot-fixture', version: 'test' })
+  service.register('screen.snapshot', f.automation)
+  const profilePath = await fs.mkdtemp(join(tmpdir(), 'plus-snapshot-http-'))
+  t.after(() => fs.rm(profilePath, { recursive: true, force: true }))
+  const { startAutomationServer } = load('src/main/automation/server.ts')
+  const server = await startAutomationServer({
+    profilePath,
+    async dispatch(request, context) {
+      const result = await service.dispatch(request, context)
+      dispatched.resolve(result)
+      return result
+    },
+  })
+  t.after(() => server.close())
+  const discovery = JSON.parse(await fs.readFile(join(profilePath, 'automation', 'discovery.json'), 'utf8'))
+  let wire
+  try {
+    const response = await fetch(server.endpoint + '/v1/call', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json', authorization: `Bearer ${discovery.token}`,
+        'x-scrcpy-instance': discovery.instanceId,
+      },
+      body: JSON.stringify({
+        apiVersion: 1, requestId: 'snapshot', clientId: 'fixture', operation: 'screen.snapshot',
+        params: { device: key }, timeoutMs: 100,
+      }),
+    })
+    wire = await response.json()
+  } finally {
+    releaseCleanup.resolve()
+  }
+  const result = await dispatched.promise
+  for (const reply of [wire, result]) {
+    assert.equal(reply.ok, false)
+    const { code, outcome, retryable } = reply.error
+    assert.deepEqual({ code, outcome, retryable }, { code: 'OUTCOME_UNKNOWN', outcome: 'unknown', retryable: false })
+  }
+  assert.deepEqual(f.calls.map(({ phase }) => phase), ['capture', 'receive'])
+  assert.equal(f.staged.length, 1)
+  assert.deepEqual(f.removed, [])
+  assert.deepEqual(f.reads, [])
 })
 
 test('cleanup failures preserve a valid JPEG and the snapshot artifact', async () => {
