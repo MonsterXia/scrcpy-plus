@@ -2,6 +2,7 @@
 import { isSystemBundle } from './bundleList'
 
 const recordHeader = /^[ \t]*AppRunningRecord\b[^\r\n]*/m
+const extensionProvider = /^uiextension[ \t]+provider\b/
 const nameField = /^process[ \t]+name\b/
 const processName = /^process[ \t]+name[ \t]+\[(\w[\w.$:@-]*)\]$/
 const pidField = /^pid\b/
@@ -21,8 +22,32 @@ export function parseForegroundBundle(output: string): {
   for (const section of sections) {
     let name: string | undefined
     let pid: number | undefined
+    let provider: { indent: number; sawPid: boolean } | undefined
     for (const raw of section.split('\n')) {
-      const line = raw.trim()
+      const content = raw.trimStart()
+      const line = content.trimEnd()
+      const indent = raw.length - content.length
+      if (extensionProvider.test(line)) {
+        provider = {
+          indent: Math.min(provider?.indent ?? indent, indent),
+          sawPid: false,
+        }
+        name = undefined
+        pid = undefined
+        continue
+      }
+      if (provider) {
+        // Flat provider details own their PIDs until the next process name.
+        // A dedent after a child PID can also start a top-level PID-first record.
+        const nextName = indent <= provider.indent && nameField.test(line)
+        const nextPid =
+          provider.sawPid && indent < provider.indent && pidField.test(line)
+        if (!nextName && !nextPid) {
+          provider.sawPid ||= pidField.test(line)
+          continue
+        }
+        provider = undefined
+      }
       if (nameField.test(line)) {
         // A repeated name starts over if the preceding record had no state.
         if (name !== undefined) pid = undefined

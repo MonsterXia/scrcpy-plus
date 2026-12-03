@@ -208,9 +208,9 @@ node -e "const a=require('@electron/asar'); console.log(a.extractFile('dist/echo
 
 以 `78b3e86e` 为行为基线。Echo `2b1439ff` 的 `bundle.ts#getTopBundle` 是原入口，现由独立的 [前台应用解析器](../../src/main/lib/hdc/foregroundBundle.ts) 消费 `aa dump -a` 的输出。沿用 IPC、可选设备上下文及 `bundleList.ts` 的系统应用判定。新模块单独登记为[组件 MIT](../../LICENSES/MIT.txt)。
 
-以进程记录头和状态行限定记录范围，支持 PID 在进程名之前及 CRLF。首个具有自身有效正整数 PID 的非系统前台记录优先。仅有名称可确认时，`apps.top` 保留首个名称并返回 `pid: 0`。无符合条件的前台名称时返回空名称和零 PID。
+以进程记录头和状态行限定记录范围，支持 PID 在进程名之前及 CRLF。首个具有自身有效正整数 PID 的非系统前台记录优先。仅有名称可确认时，`apps.top` 保留首个名称并返回 `pid: 0`。无符合条件的前台名称时返回空名称和零 PID。无记录头的输出也单独识别 `uiextension provider`，扩展 PID 不参与前台选择。遇到同级的进程名或明确退回上级的 PID 行时恢复主记录解析。
 
-原有 WebView 与包枚举定向基线 9 项通过。候选的 WebView、包枚举、包 IPC 和 preload 夹具共 68 项通过、1 项 Windows 平台跳过。新增用例覆盖记录分隔、子进程 PID、无效或重复 PID、上下文透传和原 IPC。改动 TypeScript 的 ESLint、新解析器的格式检查和 MIT notices 读回通过。真机 `aa` 输出与实时前台切换待验。
+原有 WebView 与包枚举定向基线 9 项通过。候选的 WebView、包枚举、包 IPC 和 preload 夹具共 69 项通过、1 项 Windows 平台跳过。无记录头的扩展 PID 回归在 `11951fee` 复现错误归属，修正后通过，并对照验证 PID 在进程名之前和零 PID 回退。新增用例覆盖记录分隔、子进程 PID、无效或重复 PID、上下文透传和原 IPC。改动 TypeScript 的 ESLint、新解析器的格式检查和 MIT notices 读回通过。真机 `aa` 输出与实时前台切换待验。
 
 ## 设备资源准备
 

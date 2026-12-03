@@ -294,6 +294,32 @@ test('Harmony foreground selection separates unfinished records and ignores trai
   assert.deepEqual(await f.read(unframed), { name: 'new', pid: 0 })
 })
 
+test('Harmony foreground selection isolates provider PIDs in headerless dumps', async () => {
+  const f = harmonyForegroundFixture()
+  const background = ['process name [example.background]', 'pid #12', 'state #BACKGROUND']
+  const active = 'process name [example.active]'
+  const foreground = 'state #FOREGROUND'
+  const flatProvider = ['uiextension provider #0', 'pid #22']
+  const nestedProvider = [
+    '  uiextension provider #0',
+    '    process name [example.extension]',
+    '    pid #22',
+    '    state #FOREGROUND',
+  ]
+  for (const lineEnd of ['\n', '\r\n']) {
+    for (const [tail, expectedPid] of [
+      [[...flatProvider, active, foreground], 0],
+      [[...flatProvider, 'uiextension provider #1', 'pid #23', active, 'pid #30', foreground], 30],
+      [[...nestedProvider, active, foreground], 0],
+      [[...nestedProvider, 'pid #30 uid #20006', active, foreground], 30],
+      [['pid #30 uid #20006', active, foreground], 30],
+    ]) {
+      const dump = [...background, ...tail].join(lineEnd)
+      assert.deepEqual(await f.read(dump), { name: 'example.active', pid: expectedPid }, dump)
+    }
+  }
+})
+
 test('Harmony foreground selection rejects malformed fields and keeps only a known foreground name', async () => {
   const f = harmonyForegroundFixture()
   for (const invalid of ['-1', '0', '12.5', '12junk', '9007199254740992', '12\npid #13']) {

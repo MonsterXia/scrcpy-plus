@@ -674,7 +674,7 @@ USB 拔插恢复已修复并完成一次用户真机拔插：旧视频 capture 4
 
 ## Echo 鸿蒙前台应用查询
 
-基于 `78b3e86e` 独立重写 `getTopBundle` 的记录解析。原只读命令和 IPC 沿用，首个自带有效 PID 的非系统前台记录优先，缺失 PID 时仍保留已确认的前台名称。定向夹具 68 项通过、1 项 Windows 平台跳过，真机待验。见[专项记录](docs/maintenance/echo-migration.md#鸿蒙前台应用查询)。
+基于 `78b3e86e` 独立重写 `getTopBundle` 的记录解析。原只读命令和 IPC 沿用，首个自带有效 PID 的非系统前台记录优先，缺失 PID 时仍保留已确认的前台名称。复审发现的无记录头扩展 PID 归属已修正。定向夹具 69 项通过、1 项 Windows 平台跳过，待复审及真机验收。见[专项记录](docs/maintenance/echo-migration.md#鸿蒙前台应用查询)。
 
 ## 阶段 4：新功能逐项评估
 
