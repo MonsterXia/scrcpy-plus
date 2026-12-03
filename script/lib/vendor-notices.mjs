@@ -5,7 +5,8 @@ export async function vendorNotices(root) {
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'vendor/manifest.json'), 'utf8'))
   const sections = ['Scrcpy Harmony — third-party source notices\n\nLocal modifications do not replace upstream authorship or licenses.']
   sections.push('Scrcpy Plus is based on Echo by surunzi (AGPL-3.0).\n' +
-    'Upstream commit: https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b')
+    'Upstream commit: https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b\n' +
+    'The desktop WebView panel retains mixed provenance (src/renderer/main/components/webview/Webview.tsx and Webview.module.scss). It is distributed under the desktop AGPL-3.0 license.')
   sections.push('Scrcpy Plus shared Electron preload, window manager, locale, logging, platform and appearance preferences\n' +
     'Scrcpy Plus Licia-compatible event and readiness modules (Emitter, Readiness, Dispatcher, State)\n' +
     'Scrcpy Plus Licia-compatible platform modules (detectOs, isBrowser, isMac, isNode, isWindows, objToStr)\n' +

@@ -128,6 +128,10 @@ macOS arm64 使用本轮 CLI、独立测试服务和已安装的设备助手连�
 
 独立审查后补充了以下回归。USB iPhone 断连时取消在途操作，退出时等待 IPA 暂存清理。Android 在读取 WebView 清单后再次确认前台应用与页面所属进程。USB 反向映射可与其他工具创建的含空格套接字共存，删除期间拔线也会释放本机中继。iPhone 端口映射支持单向结束发送后继续接收另一端的数据。iOS 日志采集从设备确认订阅开始计时，本轮用更新后的助手与实际 CLI 验证，成功达到设定的 64 KiB 输出上限。
 
+## Echo WebView 面板
+
+以 `7868a337` 为行为基线重写 WebView 面板的行数据、轮询和选择。Windows 定向 63 项通过，含实际主进程发现处理器与 Luna 网格的夹具。只有唯一且有效的页面 ID 能启用操作。鸿蒙检查器连接本次发现的本地转发端口，并要求 WebSocket 路径与选中页面一致。Android 继续使用独立检查器 IPC。混合来源的面板及样式沿用现行许可证，真机检查继续验收。见 [Echo 来源与复验](docs/maintenance/echo-migration.md#webview-面板)。
+
 ## CLI 合并窗口截图（2026-11-28）
 
 `mirrors capture --output comparison.png` 保存当前可见合并窗口的 PNG，`--output -` 输出原始图片。MCP 的 `mirrors_capture` 返回内联 PNG。命令复用已打开的合并窗口，无需选择设备或取得会话 lease。用法见[命令参考](docs/scrcpy-plus/automation/cli.md)。

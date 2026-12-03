@@ -69,16 +69,48 @@ async function fixture(t) {
     throw new Error(`Unexpected import: ${id}`)
   } })
   module.exports.init()
-  return { state, calls, getWebviews: handlers.get('getWebviews') }
+  return {
+    state, calls, port, getWebviews: handlers.get('getWebviews'),
+    readRaw: () => module.exports.readWebviewTargets(port, new AbortController().signal),
+  }
 }
 
 test('exact PID wins over a longer PID prefix and preserves all JSON targets', async (t) => {
   const f = await fixture(t)
   f.state.unix = [row(123), row(12), row(99)].join('\r\n')
   f.state.body = [target('one'), target('two')]
-  assert.deepEqual(Array.from(await f.getWebviews('SYNTHETIC_DEVICE', 12)), f.state.body)
+  const pages = await f.getWebviews('SYNTHETIC_DEVICE', 12)
+  assert.deepEqual(Array.from(pages, ({ desktopWebSocketDebuggerUrl, ...raw }) => raw), f.state.body)
   assert.deepEqual(f.calls.forward, [{ key: 'SYNTHETIC_DEVICE', remote: 'localabstract:webview_devtools_remote_12' }])
   assert.deepEqual(f.calls.http, ['/json'])
+})
+
+test('desktop binds page sockets to the actual forward and matching row ID, and the shared reader stays raw', async (t) => {
+  const f = await fixture(t)
+  const differentPort = f.port === 1234 ? 1235 : 1234
+  const forged = 'ws://localhost:65535/devtools/page/forged'
+  f.state.body = [
+    { ...target('portless'), webSocketDebuggerUrl: 'ws://localhost/devtools/page/portless' },
+    { ...target('different'), webSocketDebuggerUrl: `ws://127.0.0.1:${differentPort}/devtools/page/different` },
+    { ...target('query'), webSocketDebuggerUrl: 'ws://localhost/devtools/page/query?extra=1', desktopWebSocketDebuggerUrl: forged },
+    { ...target('fragment'), webSocketDebuggerUrl: 'ws://localhost/devtools/page/fragment#extra' },
+    { ...target('other'), webSocketDebuggerUrl: 'ws://localhost/devtools/browser/other' },
+    { ...target('remote'), webSocketDebuggerUrl: 'ws://example.invalid/devtools/page/remote' },
+    { ...target('invalid-port'), webSocketDebuggerUrl: 'ws://localhost:65536/devtools/page/invalid-port' },
+    { id: 'missing', desktopWebSocketDebuggerUrl: forged },
+    { ...target('wrong-path'), webSocketDebuggerUrl: 'ws://localhost/devtools/page/portless', desktopWebSocketDebuggerUrl: forged },
+    { ...target('no-id'), id: null },
+    { ...target('escaped'), webSocketDebuggerUrl: 'ws://localhost/devtools/page/%65scaped' },
+  ]
+  const desktop = await f.getWebviews('SYNTHETIC_DEVICE', 12)
+  assert.deepEqual(Array.from(desktop, (page) => ({ ...page })), f.state.body.map((page, index) => ({
+    ...page,
+    desktopWebSocketDebuggerUrl: index < 2
+      ? `ws://127.0.0.1:${f.port}/devtools/page/${page.id}`
+      : null,
+  })))
+  assert.deepEqual(await f.readRaw(), f.state.body)
+  assert.deepEqual(f.calls.http, ['/json', '/json'])
 })
 
 test('an unrelated final socket line is not a fallback target', async (t) => {

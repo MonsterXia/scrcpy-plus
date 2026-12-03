@@ -8,6 +8,7 @@ const { JSDOM } = require('jsdom')
 const React = require('react')
 const { act } = React
 const { observable, runInAction } = require('mobx')
+const { load } = require('./helpers/workspace-renderer.cjs')
 const dom = new JSDOM('<!doctype html><html><body></body></html>')
 global.window = dom.window
 global.document = dom.window.document
@@ -68,6 +69,7 @@ const page = (id = 'page', port = 1234) => ({
   url: `https://example.test/${id}`,
   type: 'page',
   webSocketDebuggerUrl: `ws://localhost:${port}/devtools/page/${id}`,
+  desktopWebSocketDebuggerUrl: `ws://localhost:${port}/devtools/page/${id}`,
 })
 
 // Execute the real component with React hooks, MobX and Luna's actual grid.
@@ -75,14 +77,20 @@ const page = (id = 'page', port = 1234) => ({
 // callbacks and explicitly settle promises, without copying polling logic.
 async function fixture(
   t,
-  { strict = false, target = { key: 'device-a' } } = {},
+  { strict = false, target = { key: 'device-a' }, workspace = false } = {},
 ) {
   const calls = { top: [], pages: [], opened: [] }
   const timers = new Map()
   let nextTimer = 0,
-    gridProps,
     grid
-  const store = observable({ target, panel: 'webview' })
+  const store = observable({
+    target,
+    overviewTarget: target,
+    panel: workspace ? 'overview' : 'webview',
+    ready: true,
+    theme: 'light',
+    selectPanel(id) { this.panel = id },
+  })
   function request(kind, args) {
     let resolve, reject
     const promise = new Promise((yes, no) => {
@@ -98,6 +106,7 @@ async function fixture(
     openWindow: (...args) => calls.opened.push(args),
     inspectAndroidWebview: (...args) => calls.opened.push(args),
     openExternal: (...args) => calls.opened.push(args),
+    selectAndroidTools: async () => {},
   }
   const h = React.createElement
   const Empty = () => null
@@ -116,7 +125,6 @@ async function fixture(
     'share/renderer/components/ToolbarIcon': ({ icon, onClick, disabled }) =>
       h('button', { 'data-action': icon, onClick, disabled }),
     'luna-data-grid/react': (props) => {
-      gridProps = props
       return h(LunaDataGrid, {
         ...props,
         onCreate(instance) {
@@ -148,6 +156,24 @@ async function fixture(
   const Webview = context.module.exports.default
   // Same device-key remount boundary as App.tsx; panel changes keep it mounted.
   const Panels = observer(() => h(Webview, { key: store.target?.key || '' }))
+  let Entry = Panels
+  if (workspace) {
+    const appMocks = {
+      ...mocks,
+      './store': store,
+      'share/renderer/lib/util': { notify() {} },
+      '../lib/useHapDrop': Empty,
+      './components/common/loading': { PannelLoading: Empty },
+      './components/webview/Webview': Webview,
+    }
+    for (const panel of [
+      'devices/Devices', 'overview/Overview', 'screenshot/Screenshot',
+      'application/Application', 'process/Process', 'shell/Shell', 'layout/Layout',
+      'hilog/Hilog', 'settings/SettingsContent', 'ios/IosDeviceTools',
+      'ios/IosWdaTools', 'ios/IosWebTools',
+    ]) appMocks[`./components/${panel}`] = Empty
+    Entry = load('src/renderer/main/App.tsx', appMocks, { main }).default
+  }
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
@@ -163,18 +189,21 @@ async function fixture(
     container.remove()
   })
   await act(async () =>
-    root.render(h(strict ? React.StrictMode : React.Fragment, null, h(Panels))),
+    root.render(h(strict ? React.StrictMode : React.Fragment, null, h(Entry))),
   )
+  if (workspace) {
+    await act(async () => container.querySelector('[data-navigation="webview"]').click())
+  }
   return {
     calls,
     container,
     timers,
     unmount,
-    rows: () => Array.from(gridProps.data, (row) => row.id),
+    rows: () => Array.from(grid.nodes, (node) => node.data.id),
     name: () => container.querySelector('[data-bundle]').textContent,
     disabled: (action) =>
       container.querySelector(`[data-action="${action}"]`).disabled,
-    select: async () => act(async () => grid.selectSingle(grid.nodes[0])),
+    select: async (index = 0) => act(async () => grid.selectSingle(grid.nodes[index])),
     click: async (action) =>
       act(async () =>
         container.querySelector(`[data-action="${action}"]`).click(),
@@ -330,9 +359,188 @@ test('a selected target uses refreshed URLs for the same id', async (t) => {
   await complete(f, 0)
   await f.select()
   await f.tick()
-  await complete(f, 1, [page('page', 5678)])
+  const url = 'https://example.test/current?one=1&two=2'
+  await complete(f, 1, [{ ...page('page', 5678), url }])
+  assert.equal(f.container.querySelector('[data-selected-url]').textContent, url)
+  await f.click('browser')
   await f.click('debug')
-  assert.match(f.calls.opened[0][0], /localhost:5678/)
+  assert.deepEqual(f.calls.opened, [
+    [url],
+    ['devtools://devtools/bundled/inspector.html?ws=localhost:5678/devtools/page/page', 'devtools'],
+  ])
+})
+
+test('Workspace shows ID-less rows without selecting them or enabling either action', async (t) => {
+  const f = await fixture(t, { workspace: true, target: { key: 'device-a', platform: 'harmony' } })
+  const idless = { ...page('unidentified'), id: undefined }
+  await complete(f, 0, [idless, { ...idless, title: 'Second unidentified page' }, page()])
+  const assertNoSelection = () => {
+    assert.equal(f.disabled('debug'), true)
+    assert.equal(f.disabled('browser'), true)
+    assert.equal(f.container.querySelector('[data-selected-url]'), null)
+    assert.equal(f.container.querySelector('.luna-data-grid-selected'), null)
+  }
+  assert.equal(f.container.querySelector('#panel-webview').getAttribute('aria-hidden'), 'false')
+  assertNoSelection()
+  const visibleRows = () => Array.from(f.container.querySelectorAll('#panel-webview .luna-data-grid-node'))
+  const initialRows = visibleRows()
+  assert.equal(initialRows.length, 3)
+  assert.equal(initialRows[0].tabIndex, -1)
+  assert.equal(initialRows[1].tabIndex, -1)
+  await act(async () => initialRows[0].click())
+  assertNoSelection()
+  await f.tick()
+  await complete(f, 1, [idless, { ...idless, title: 'Second unidentified page' }, page()])
+  assert.deepEqual(visibleRows(), initialRows)
+  assertNoSelection()
+  await act(async () => visibleRows()[2].click())
+  assert.equal(f.container.querySelector('.luna-data-grid-selected'), visibleRows()[2])
+  assert.equal(f.disabled('debug'), false)
+  assert.equal(f.disabled('browser'), false)
+  await f.tick()
+  await complete(f, 2, [idless])
+  assertNoSelection()
+  assert.deepEqual(f.calls.opened, [])
+})
+
+for (const platform of ['harmony', 'android']) {
+  test(`Workspace disables ambiguous ${platform} rows until an unambiguous page is selected`, async (t) => {
+    const key = platform === 'android' ? 'android:fixture' : 'device-a'
+    const id = platform === 'android' ? '123:page' : 'page'
+    const f = await fixture(t, { workspace: true, target: { key, platform } })
+    const rows = () => Array.from(f.container.querySelectorAll('#panel-webview .luna-data-grid-node'))
+    const highlighted = () => f.container.querySelector('.luna-data-grid-selected')
+    const assertNoSelection = () => {
+      assert.equal(f.disabled('debug'), true, 'Inspect requires an unambiguous selection')
+      assert.equal(f.disabled('browser'), true, 'Browser requires an unambiguous selection')
+      assert.ok(!f.container.querySelector('[data-selected-url]'))
+      assert.ok(!highlighted(), 'ambiguous rows cannot retain a highlight')
+    }
+    await complete(f, 0, [page(id)])
+    await act(async () => rows()[0].click())
+    assert.ok(highlighted() === rows()[0])
+    assert.equal(f.disabled('debug'), false)
+
+    await f.tick()
+    const first = { ...page(id), title: 'First listing', url: 'https://example.test/first' }
+    const second = { ...page(id), title: 'Second listing', url: 'https://example.test/second' }
+    await complete(f, 1, [first, second, page('independent')])
+    assertNoSelection()
+    for (const [index, title] of ['First listing', 'Second listing'].entries()) {
+      const row = rows()[index]
+      assert.match(row.textContent, new RegExp(title))
+      assert.equal(row.tabIndex, -1)
+      await act(async () => row.click())
+      assertNoSelection()
+      await f.click('debug')
+      await f.click('browser')
+    }
+    assert.equal(rows()[2].tabIndex, 0)
+    assert.deepEqual(f.calls.opened, [])
+
+    const search = f.container.querySelector('input[type="search"]')
+    const setSearch = (value) => act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(search, value)
+      search.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+    await setSearch('Second listing')
+    assert.equal(rows().length, 1)
+    await act(async () => rows()[0].click())
+    assertNoSelection()
+    await setSearch('')
+
+    await f.tick()
+    await complete(f, 2, [page(id)])
+    assertNoSelection()
+    await act(async () => rows()[0].click())
+    await f.tick()
+    const refreshed = { ...page(id, 5678), url: 'https://example.test/refreshed' }
+    await complete(f, 3, [refreshed])
+    assert.ok(highlighted() === rows()[0])
+    assert.equal(f.container.querySelector('[data-selected-url]').textContent, refreshed.url)
+    await f.click('debug')
+    await f.click('browser')
+    assert.deepEqual(f.calls.opened, [
+      platform === 'android'
+        ? [key, bundle.pid, id]
+        : ['devtools://devtools/bundled/inspector.html?ws=localhost:5678/devtools/page/page', 'devtools'],
+      [refreshed.url],
+    ])
+  })
+}
+
+test('Workspace inspector consumes the bound desktop IPC endpoint for portless and mismatched advertisements', async (t) => {
+  const f = await fixture(t, { workspace: true, target: { key: 'device-a', platform: 'harmony' } })
+  const port = 45123
+  const raw = [
+    { ...page('portless'), webSocketDebuggerUrl: 'ws://localhost/devtools/page/portless' },
+    { ...page('different-port', 1234), desktopWebSocketDebuggerUrl: 'ws://localhost:1234/devtools/page/different-port' },
+    { ...page('wrong-path'), webSocketDebuggerUrl: 'ws://localhost/devtools/page/portless' },
+  ]
+  let desktopLookup
+  const { init } = load('src/main/lib/hdc/webview.ts', {
+    './base': {
+      shell: async () => '0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_123',
+      forwardTcp: async () => port,
+    },
+    'share/main/lib/util': {
+      handleEvent(name, handler) {
+        assert.equal(name, 'getWebviews')
+        desktopLookup = handler
+      },
+    },
+    axios: {
+      async get(url) {
+        assert.equal(url, `http://127.0.0.1:${port}/json`)
+        return { data: raw }
+      },
+    },
+  }, { AbortController })
+  init()
+  await f.settle(f.calls.top[0], bundle)
+  const request = f.calls.pages[0]
+  await f.settle(request, await desktopLookup(...request.args))
+  for (const index of [0, 1]) {
+    await f.select(index)
+    assert.equal(f.disabled('debug'), false)
+    await f.click('debug')
+  }
+  await f.select(2)
+  assert.equal(f.disabled('debug'), true)
+  assert.equal(f.disabled('browser'), false)
+  await f.click('debug')
+  assert.deepEqual(f.calls.opened, raw.slice(0, 2).map(({ id }) => [
+    `devtools://devtools/bundled/inspector.html?ws=127.0.0.1:${port}/devtools/page/${id}`, 'devtools',
+  ]))
+})
+
+test('Harmony inspection accepts only a local page socket without extra inspector parameters', async (t) => {
+  const f = await fixture(t, { target: { key: 'device-a', platform: 'harmony' } })
+  const endpoints = [
+    undefined,
+    'ws://example.test:1234/devtools/page/page',
+    'ws://localhost:1234/other',
+    'ws://127.0.0.1:1234/devtools/page/page?token=sample&extra=1',
+    'ws://127.0.0.1:1234/devtools/page/different-page',
+  ]
+  for (const [index, desktopWebSocketDebuggerUrl] of endpoints.entries()) {
+    if (index) await f.tick()
+    await complete(f, index, [{ ...page(), desktopWebSocketDebuggerUrl }])
+    await f.select()
+    assert.equal(f.disabled('debug'), true)
+    await f.click('debug')
+  }
+  assert.deepEqual(f.calls.opened, [])
+  await f.tick()
+  await complete(f, endpoints.length, [{
+    ...page(),
+    desktopWebSocketDebuggerUrl: 'ws://127.0.0.1:1234/devtools/page/page',
+  }])
+  assert.equal(f.disabled('debug'), false)
+  await f.click('debug')
+  assert.deepEqual(f.calls.opened, [
+    ['devtools://devtools/bundled/inspector.html?ws=127.0.0.1:1234/devtools/page/page', 'devtools'],
+  ])
 })
 
 test('a new foreground PID does not inherit selection from an identical page id', async (t) => {
@@ -426,6 +634,18 @@ test('Android inspection opens only the selected enumerated page and disables ex
   assert.deepEqual(f.calls.opened, [])
   await f.select()
   assert.equal(f.disabled('browser'), true)
+  await f.click('browser')
   await f.click('debug')
   assert.deepEqual(f.calls.opened, [['android:fixture', 123, '123:abcd']])
+  await f.tick()
+  const url = 'https://example.test/android'
+  await complete(f, 1, [{ ...page('123:abcd'), url }])
+  assert.equal(f.disabled('browser'), false)
+  await f.click('browser')
+  await f.click('debug')
+  assert.deepEqual(f.calls.opened, [
+    ['android:fixture', 123, '123:abcd'],
+    [url],
+    ['android:fixture', 123, '123:abcd'],
+  ])
 })

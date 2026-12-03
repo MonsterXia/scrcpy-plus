@@ -1,132 +1,190 @@
 import { computed } from 'mobx'
 import { observer } from 'mobx-react-lite'
-import Style from './Webview.module.scss'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { IpcGetTopBundle } from 'common/types'
 import { t } from 'common/util'
+import type DataGrid from 'luna-data-grid'
 import LunaDataGrid from 'luna-data-grid/react'
-import map from 'licia/map'
-import store from '../../store'
-import DataGrid from 'luna-data-grid'
 import { useWindowResize } from 'share/renderer/lib/hooks'
+import store from '../../store'
+import Style from './Webview.module.scss'
+
+interface WebviewPage {
+  id?: string
+  title: string
+  url: string
+  type: string
+  faviconUrl?: string
+  desktopWebSocketDebuggerUrl?: string | null
+}
+
+type WebviewRow = Pick<WebviewPage, 'id' | 'url' | 'type' | 'desktopWebSocketDebuggerUrl'> & {
+  gridKey: string | number
+  titleText: string
+  title: HTMLSpanElement
+}
+
+interface Catalog {
+  bundle: Awaited<ReturnType<IpcGetTopBundle>>
+  rows: WebviewRow[]
+  selectedId?: string
+}
+
+const emptyCatalog: Catalog = { bundle: { name: '', pid: 0 }, rows: [] }
+const pollInterval = 2000
+const columns = computed(() =>
+  [
+    { id: 'title', title: t('title'), weight: 20 },
+    { id: 'url', title: 'URL' },
+    { id: 'type', title: t('type'), weight: 10 },
+  ].map((column) => ({ ...column, sortable: true })),
+)
+
+function toRows(pages: WebviewPage[]): WebviewRow[] {
+  const occurrences = new Map<string, number>()
+  for (const { id } of pages) {
+    if (typeof id === 'string') occurrences.set(id, (occurrences.get(id) ?? 0) + 1)
+  }
+  return pages.map((page, index) => {
+    const { url, type, title: titleText, faviconUrl, desktopWebSocketDebuggerUrl } = page
+    const id = typeof page.id === 'string' && page.id.trim() && occurrences.get(page.id) === 1
+      ? page.id
+      : undefined
+    const title = document.createElement('span')
+    if (faviconUrl) {
+      const icon = document.createElement('img')
+      icon.src = faviconUrl
+      title.append(icon)
+    }
+    title.append(titleText ?? '')
+    // Numeric keys display missing or duplicate IDs without making them selectable.
+    return { gridKey: id ?? index, id, url, type, titleText, title, desktopWebSocketDebuggerUrl }
+  })
+}
+
+function harmonyInspector(id: string | undefined, endpoint: string | null | undefined) {
+  if (!id || typeof endpoint !== 'string') return
+  // The Harmony discovery path exposes a local TCP forward. Keep the inspector
+  // destination fixed and accept only the selected page's socket.
+  const target = /^ws:\/\/((?:localhost|127\.0\.0\.1):([0-9]{1,5})\/devtools\/page\/([A-Za-z0-9_-]+))$/.exec(endpoint)
+  if (!target || target[0] !== endpoint || target[3] !== id) return
+  const port = Number(target[2])
+  if (port === 0 || port > 65535) return
+  return `devtools://devtools/bundled/inspector.html?ws=${target[1]}`
+}
 
 export default observer(function Webview() {
-  const [webviews, setWebviews] = useState<any[]>([])
-  const [selected, setSelected] = useState<any>(null)
-  const [topBundle, setTopBundle] = useState({
-    name: '',
-    pid: 0,
-  })
+  const [catalog, setCatalog] = useState(emptyCatalog)
   const dataGridRef = useRef<DataGrid>(null)
   const [filter, setFilter] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(false)
   const [read, setRead] = useState(false)
   const surfaceRef = useRef<HTMLDivElement>(null)
-  const refreshRef = useRef<() => void>(() => {})
+  const refreshRef = useRef<() => void>(undefined)
 
   const connectKey = store.target?.key
   const active = store.panel === 'webview'
   const android = store.target?.platform === 'android'
 
   useEffect(() => {
-    let destroyed = false
-    let timeout: ReturnType<typeof setTimeout> | undefined
-    let previousPid = 0
-    let busy = false
-
-    function clear() {
-      setTopBundle({ name: '', pid: 0 })
-      setWebviews([])
-      setSelected(null)
-      previousPid = 0
-    }
-
-    clear()
+    setCatalog(emptyCatalog)
     setLoading(false)
     setError(false)
     setRead(false)
     if (!connectKey || !active) return
 
-    // IPC cannot be cancelled here. Abandoned passes must not continue or
-    // publish results after the panel/device changes, including before cleanup.
-    const isCurrent = () =>
-      !destroyed &&
-      store.target?.key === connectKey &&
-      store.panel === 'webview'
+    const device = connectKey
+    let stopped = false
+    let reading = false
+    let nextPoll: ReturnType<typeof setTimeout> | undefined
+    const current = () =>
+      !stopped && store.panel === 'webview' && store.target?.key === device
 
-    async function getWebviews() {
-      if (!connectKey || !isCurrent() || busy) return
-      clearTimeout(timeout)
-      busy = true
+    async function scan() {
+      if (reading || !current()) return
+      clearTimeout(nextPoll)
+      reading = true
       setLoading(true)
       try {
-        const topBundle = await main.getTopBundle(connectKey)
-        if (!isCurrent()) return
-        const webviews = topBundle.pid
-          ? await main.getWebviews(connectKey, topBundle.pid)
+        const bundle = await main.getTopBundle(device)
+        if (!current()) return
+        const pages: WebviewPage[] = bundle.pid
+          ? await main.getWebviews(device, bundle.pid)
           : []
-        if (!isCurrent()) return
-        const rows = map(webviews, (webview: any) => {
-          const title = document.createElement('span')
-          title.textContent = webview.title
-          if (webview.faviconUrl) {
-            const icon = document.createElement('img')
-            icon.src = webview.faviconUrl
-            title.prepend(icon)
-          }
-
-          return {
-            ...webview,
-            titleText: webview.title,
-            title,
-          }
+        if (!current()) return
+        const rows = toRows(pages)
+        setCatalog((previous) => {
+          const selectedId = previous.selectedId !== undefined && previous.bundle.pid === bundle.pid
+            ? rows.find(({ id }) => id === previous.selectedId)?.id
+            : undefined
+          return { bundle, rows, selectedId }
         })
-        const sameProcess = previousPid === topBundle.pid
-        setTopBundle(topBundle)
-        setWebviews(rows)
-        setSelected((selected) =>
-          sameProcess && selected
-            ? rows.find((row) => row.id === selected.id) || null
-            : null,
-        )
-        previousPid = topBundle.pid
-        setError(false)
         setRead(true)
+        setError(false)
       } catch {
-        if (isCurrent()) {
-          clear()
-          setError(true)
+        if (!current()) return
+        setCatalog(emptyCatalog)
+        setError(true)
+      } finally {
+        reading = false
+        if (current()) {
+          setLoading(false)
+          nextPoll = setTimeout(scan, pollInterval)
         }
       }
-      busy = false
-      if (isCurrent()) {
-        setLoading(false)
-        timeout = setTimeout(getWebviews, 2000)
-      }
     }
 
-    refreshRef.current = () => {
-      void getWebviews()
-    }
-    void getWebviews()
-
+    refreshRef.current = () => void scan()
+    void scan()
     return () => {
-      destroyed = true
-      clearTimeout(timeout)
+      stopped = true
+      refreshRef.current = undefined
+      clearTimeout(nextPoll)
     }
   }, [connectKey, active])
 
+  const { bundle, rows, selectedId } = catalog
   const visible = useMemo(() => {
     const query = filter.trim().toLowerCase()
-    return webviews.filter((row) =>
+    return rows.filter((row) =>
       [row.titleText, row.url, row.type].some((value) =>
         String(value || '')
           .toLowerCase()
           .includes(query),
       ),
     )
-  }, [webviews, filter])
-  const selection = selected && visible.find((row) => row.id === selected.id)
+  }, [rows, filter])
+  const gridRows = useMemo(() => visible.map((row): [WebviewRow, { selectable: boolean }] =>
+    [row, { selectable: row.id !== undefined }],
+  ), [visible])
+  const selection = selectedId === undefined ? undefined : visible.find((row) => row.id === selectedId)
+  const inspectorUrl = !android && harmonyInspector(selection?.id, selection?.desktopWebSocketDebuggerUrl)
+  const browserUrl = selection && (!android || /^https?:\/\//i.test(selection.url))
+    ? selection.url
+    : undefined
+
+  function select(id?: string) {
+    setCatalog((current) =>
+      current.selectedId === id ? current : { ...current, selectedId: id },
+    )
+  }
+
+  const actionIsCurrent = () =>
+    connectKey && store.target?.key === connectKey && store.panel === 'webview'
+
+  async function inspect() {
+    if (!connectKey || !selection?.id || !actionIsCurrent()) return
+    if (!android) {
+      if (inspectorUrl) main.openWindow(inspectorUrl, 'devtools')
+      return
+    }
+    try {
+      await main.inspectAndroidWebview(connectKey, bundle.pid, selection.id)
+    } catch {
+      if (actionIsCurrent()) setError(true)
+    }
+  }
   useEffect(() => {
     const surface = surfaceRef.current
     if (!surface) return
@@ -135,10 +193,15 @@ export default observer(function Webview() {
       surface
         .querySelectorAll<HTMLElement>('.luna-data-grid-node')
         .forEach((row) => {
-          const data = (row as any).dataGridNode?.data
+          const data = (row as HTMLElement & { dataGridNode?: { data: WebviewRow } }).dataGridNode?.data
           if (!data) return
-          row.tabIndex = 0
-          row.dataset.webviewId = data.id
+          if (data.id === undefined) {
+            row.removeAttribute('tabindex')
+            delete row.dataset.webviewId
+          } else {
+            row.tabIndex = 0
+            row.dataset.webviewId = data.id
+          }
           row.setAttribute('aria-label', `${data.titleText}, ${data.url}`)
         })
     }
@@ -146,7 +209,7 @@ export default observer(function Webview() {
     const observer = new window.MutationObserver(enhance)
     observer.observe(surface, { childList: true, subtree: true })
     return () => observer.disconnect()
-  }, [visible, topBundle.pid])
+  }, [visible, bundle.pid])
   useWindowResize(() => dataGridRef.current?.fit())
   useEffect(() => {
     if (active) dataGridRef.current?.fit()
@@ -173,42 +236,32 @@ export default observer(function Webview() {
           onChange={(event) => setFilter(event.target.value)}
         />
         <span className={Style.bundle} data-bundle>
-          {topBundle.name}
+          {bundle.name}
         </span>
         <div className={Style.actions}>
           <button
             type="button"
             data-action="refresh"
             disabled={!connectKey || loading}
-            onClick={() => refreshRef.current()}
+            onClick={() => refreshRef.current?.()}
           >
             {t('refresh')}
           </button>
           <button
             type="button"
             data-action="debug"
-            disabled={!selection}
-            onClick={async () => {
-              if (android && connectKey) {
-                try {
-                  await main.inspectAndroidWebview(connectKey, topBundle.pid, selection.id)
-                } catch {
-                  if (store.target?.key === connectKey && store.panel === 'webview') setError(true)
-                }
-                return
-              }
-              let url = 'devtools://devtools/bundled/inspector.html'
-              url += `?ws=${selection.webSocketDebuggerUrl.replace('ws://', '')}`
-              main.openWindow(url, 'devtools')
-            }}
+            disabled={!selection || (!android && !inspectorUrl)}
+            onClick={() => void inspect()}
           >
             {t('inspect')}
           </button>
           <button
             type="button"
             data-action="browser"
-            disabled={!selection || (android && !/^https?:\/\//i.test(selection.url))}
-            onClick={() => main.openExternal(selection.url)}
+            disabled={!browserUrl}
+            onClick={() => {
+              if (browserUrl && actionIsCurrent()) main.openExternal(browserUrl)
+            }}
           >
             {t('openWithBrowser')}
           </button>
@@ -220,7 +273,7 @@ export default observer(function Webview() {
           <button
             type="button"
             disabled={loading}
-            onClick={() => refreshRef.current()}
+            onClick={() => refreshRef.current?.()}
           >
             {t('retry')}
           </button>
@@ -256,15 +309,13 @@ export default observer(function Webview() {
       >
         <LunaDataGrid
           rowHeight={28}
-          key={topBundle.pid}
-          onSelect={(node) => setSelected(Array.isArray(node) ? node[0]?.data : node.data)}
-          onDeselect={() => setSelected(null)}
-          className={Style.webviews}
-          filter=""
+          key={bundle.pid}
+          onSelect={(node) => select((Array.isArray(node) ? node[0] : node)?.data.id)}
+          onDeselect={() => select()}
           columns={columns.get()}
-          data={visible}
-          selectable={true}
-          uniqueId="id"
+          data={gridRows}
+          selectable
+          uniqueId="gridKey"
           onCreate={(grid) => {
             dataGridRef.current = grid
             grid.fit()
@@ -277,7 +328,7 @@ export default observer(function Webview() {
                 ? 'targetNotConnected'
                 : loading && !read
                   ? 'workspaceLoading'
-                  : filter.trim() && webviews.length
+                  : filter.trim() && rows.length
                     ? 'webviewNoResults'
                     : android ? 'androidWebviewEmpty' : 'webviewEmpty',
             )}
@@ -301,23 +352,3 @@ export default observer(function Webview() {
     </div>
   )
 })
-
-const columns = computed(() => [
-  {
-    id: 'title',
-    title: t('title'),
-    sortable: true,
-    weight: 20,
-  },
-  {
-    id: 'url',
-    title: 'URL',
-    sortable: true,
-  },
-  {
-    id: 'type',
-    title: t('type'),
-    sortable: true,
-    weight: 10,
-  },
-])
