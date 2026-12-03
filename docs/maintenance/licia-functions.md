@@ -189,3 +189,16 @@ Windows x64 / Node 22.21.1：旧版通过六项兼容契约，本批生产及隔
 保留原来的 CommonJS 深路径、公开声明、环境索引、上游测试和 MIT 来源。未验证实际设备、Electron 实窗或安装包；不据此标记此类验收已完成。回退本批并重建 vendor 可恢复旧输入。
 
 独立审查保留了 deburr 在没有 Object.keys 时加载，以及 mkdir.sync 的历史函数形参数量。
+
+
+## 平台、存储和网络（26 项）
+
+| 分组 | 替换的输入 | 兼容边界 |
+| --- | --- | --- |
+| 浏览器网络 | `ajax fetch jsonp normalizeHeader Socket isIp` | 保留请求、回调、状态转换和宿主回退；替身测试不使用外部网络。 |
+| 存储 | `FileBlobStore LocalStore SessionStore ReduceStore safeStorage memStorage cookie rmCookie JsonTransformer` | 保留同步与异步存储、隔离的临时目录及宿主回退。 |
+| 跨平台 | `cgroup fs isNative kill lazyImport lazyRequire cacheRequire delRequireCache open openFile uncaught` | 保留进程、打开器、动态加载及异常钩子约定；涉及外部安装的历史用例沿用排除规则。 |
+
+保留原来的 CommonJS 深路径、公开声明、环境索引、上游测试和 MIT 来源。未验证实际设备、Electron 实窗或安装包；不据此标记此类验收已完成。回退本批并重建 vendor 可恢复旧输入。
+
+独立审查补齐了 Ajax 内容类型读取顺序、XHR 异常响应头以及不具备 Reflect.construct 的懒加载回退；三个修正均以可重复的本地合成夹具验证。
