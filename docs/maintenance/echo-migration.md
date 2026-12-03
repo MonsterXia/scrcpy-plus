@@ -1,6 +1,6 @@
 # Echo 来源与鸿蒙 HiLog 会话迁移
 
-2026-12-01，独立候选分支 `codex/mit-rewrite-echo`，起点 `87e36e54`。首批替换鸿蒙交互式 HiLog 的主进程会话。本页追踪 Echo 上游提交 `2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b`，它是本仓 `741a725^`。README 沿用上游项目 Echo、作者 surunzi 及历史声明。本批给桌面 notices 补入同一署名与原提交地址，保留各供应方的 notices。桌面及 CLI 包继续按现有 AGPL 声明分发。[原始来源表](mit-migration.md#echo-文件沿革)
+2026-12-01，以 `87e36e54` 为起点替换鸿蒙交互式 HiLog 的主进程会话，首批由 [#159](https://github.com/MonsterXia/scrcpy-plus/pull/159) 合入。本页追踪 Echo 上游提交 `2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b`，它是本仓 `741a725^`。README 沿用上游项目 Echo、作者 surunzi 及历史声明。本批给桌面 notices 补入同一署名与原提交地址，保留各供应方的 notices。桌面及 CLI 包继续按现有 AGPL 声明分发。[原始来源表](mit-migration.md#echo-文件沿革)
 
 ## 本批改动与回退
 
@@ -68,48 +68,48 @@
 | `.` | `.prettierrc.json`、`eslint.config.js`、`tsconfig.json`、`tsconfig.node.json` | 同 | 历史四项同源。Vite 配置的 Node TS 工程已按生产导入重建并通过[声明构建](echo-vite.md)。[应用 TS 工程、lint 与格式配置](echo-source-tooling.md)已按源码导入与工具入口重建；应用类型检查尚余既有诊断。 |
 | `.` | `package.json` | 改 | npm scripts、file 依赖、发布元数据同时参与构建。沿 `build:vendor`、三个 `build:*` 至 `dist/package.json` 复核。 |
 | `.` | `vite.config.ts`、`vite.main.ts`、`vite.preload.ts` | 改 | 历史边界分别命中 47、24、24 行。三个生产入口已按现行调用方独立实现，各进程依赖、动态页面、Windows 路径验收与回退见 [Vite 构建记录](echo-vite.md)。 |
-| `.` | `index.html` | 改 | renderer 的 HTML 入口加载 `src/renderer/main.tsx`，保留 `app` 和合并窗口标签节点；待单独复核。 |
+| `.` | `index.html` | 改 | [#244](https://github.com/MonsterXia/scrcpy-plus/pull/244) 已按现行挂载和窗口标签契约独立替换，见 [HTML 与 renderer 启动入口](#html-与-renderer-启动入口)。安装版继续复验。 |
 | `.github/workflows` | `build.yml` | 改 | 发行编排保留上游行，另见 `update-acceptance.yml` 跨文件记录；待按平台及附件拆分。 |
-| `script` | `build.mjs`、`pack.mjs`、`resources.mjs` | 改 | 基线分别有 21、46、36 行命中 Echo 边界。已按[设备资源准备](#设备资源准备)和[桌面构建暂存](#桌面构建暂存)重写相应入口。封装配置及实际安装包继续分批核对。HDC/Hypium 镜像与 HOScrcpy 库本身见 [dev.5 原生材料](dev5-native.md)。 |
+| `script` | `build.mjs`、`pack.mjs`、`resources.mjs` | 改 | 设备资源准备、桌面暂存和封装配置分别见[资源准备](#设备资源准备)、[构建暂存](#桌面构建暂存)和[封装调度](#桌面封装配置与调度)。签装和最终制品待验。HDC/Hypium 镜像与 HOScrcpy 库另见 [dev.5 原生材料](dev5-native.md)。 |
 | `build` | `icon.ico`、`icon.png` | 改 | `61e43b0` 的自有品牌素材；取代对应的 Echo blob。[#229](https://github.com/MonsterXia/scrcpy-plus/pull/229) 合入 `cbe9615d`，记录了[生成输入与双平台安装器图标](app-brand-icon.md#echo-来源与发行包读回)。 |
-| `src/common` | `theme.json`、`theme.ts`（main、preload、renderer） | 同 | 主题输入及生成色表与 Echo 相同。`gen:theme` 同时指向 renderer 的 `theme.scss`，需一起处理。 |
+| `src/common` | `theme.json`、`theme.ts`（main、preload、renderer） | 同 | [#225](https://github.com/MonsterXia/scrcpy-plus/pull/225) 已重写 [主题输入及生成器](#桌面主题生成)，同时验证 `theme.ts` 和 renderer `theme.scss` 的生成结果。 |
 | `src/common` | `types.ts` | 改 | 桌面 IPC 声明和新增平台类型共存，待按实际调用核对。TS 类型会擦除，发行图中同时检查对应运行时桥接。 |
 | `src/common` | `util.ts`（main、renderer） | 改 | 业务词典注册入口有 MIT 标记；`d4b4be2` 已验证共享翻译契约。词典内容单列。[语言与设置](shared-preferences-migration.md) |
 | `src/common/langs` | `zh-CN.json` | 改 | 业务中文词典仍有 Echo 行。`src/common/util.ts` 与业务英文词典一起注册；#118 的两份共享词典位于 `src/share/common/langs/`。 |
 | `src/main` | `index.ts`（main） | 改 | `2bc299b` 独立替换启动/退出编排，后续主干入口继续调用各窗口与设备模块。[分批验收](mit-runbook.md) |
 | `src/main/lib` | `menu.ts`（main）、`store.ts`（main） | 改 | `bd33814` 菜单、`3d39ac6` 桌面配置注册表已有独立实现与 IPC 验收；`src/share/main/lib/store.ts` 等依赖由共享窗口对话核查。 |
-| `src/main/lib` | `hdc.ts`（main） | 改 | HDC 入口、目标枚举和事件注册仍在 `main`；`247b793` 的活动服务选择必须兼容。与 hdckit 接手方核对 `createClient`、`getTarget`、tracker。 |
-| `src/main/lib/hdc` | `base.ts`（main）、`bundle.ts`（main） | 改 | `2a964a9` 独立进程读取在 `processList.ts`，`93d0797` 包枚举在 `bundleList.ts`。原路径仍管 shell、PID 缓存、应用详情/操作，`onlineBundleInfo.ts` 也承接了内容。 |
-| `src/main/lib/hdc` | `hilog.ts`（main） | 改 | 本批候选独立替换交互会话，`hilogSessions.ts` 注册四个 IPC。原路径保留 `7927ac0` 增加的限时自动化采集；上下游见本页验证。 |
+| `src/main/lib` | `hdc.ts`（main） | 改 | [独立截图事务](#鸿蒙独立截图事务)已合入。其余 HDC 主机生命周期、目标枚举、tracker 和概览数据继续按 `247b793` 的活动服务契约核对。 |
+| `src/main/lib/hdc` | `base.ts`（main）、`bundle.ts`（main） | 改 | `2a964a9` 已替换进程读取，`93d0797` 已替换包枚举，[#302](https://github.com/MonsterXia/scrcpy-plus/pull/302) 已替换[前台应用解析](#鸿蒙前台应用查询)。共享 Shell、PID 缓存、转发和应用详情/操作继续登记。 |
+| `src/main/lib/hdc` | `hilog.ts`（main） | 改 | [#159](https://github.com/MonsterXia/scrcpy-plus/pull/159) 合入独立交互会话，`hilogSessions.ts` 注册四个 IPC；后续 hdckit reader 集成见 [#184](https://github.com/MonsterXia/scrcpy-plus/pull/184)。两台真机的断连、暂停和重开仍待复验。 |
 | `src/main/lib/hdc` | `port.ts`（main） | 改 | `8e48309` 独立实现端口 IPC，记录含桌面、CLI 和 USB 回环。底层 hdckit 另行迁移。[端口记录](hdc-port-migration.md) |
 | `src/main/lib/hdc` | `shell.ts`（main）、`uitest.ts`（main）、`webview.ts`（main） | 改 | [交互 Shell 与桌面 WebView](#鸿蒙交互-shell-与桌面-webview-枚举)记录会话、IPC 和请求去重的替换。UITest 输入和采集继续沿 `captureSessions.ts`、`screencastInput.ts` 及对应设备回归核对。 |
 | `src/main/window` | `main.ts`（main）、`screencast.ts`（main） | 改 | [主窗口与鸿蒙投屏窗口](echo-desktop-windows.md)已按调用方独立实现，旧设置、双窗生命周期与画面几何的实测范围见组件记录。`6299559` 迁移的是 `src/share/main/lib/window.ts` 的工厂。[工厂记录](shared-window-manager-migration.md) |
-| `src/preload` | `index.ts`（preload） | 同 | Echo 的 contextBridge 汇总入口仍在。#120 独立实现的是 `src/share/preload/` 下四个模块，待桌面窗口对话复核此入口。 |
-| `src/preload` | `main.ts`（preload） | 改 | 桌面/设备方法汇总和 Android 分派继续进 preload；保留全部通道，桌面窗口对话负责。[桥接契约](shared-preload-migration.md) |
+| `src/preload` | `index.ts`（preload） | 同 | [#222](https://github.com/MonsterXia/scrcpy-plus/pull/222) 已替换桌面 contextBridge 初始化，生产映射与三个公开桥见[桌面 preload 记录](desktop-preload-migration.md)。 |
+| `src/preload` | `main.ts`（preload） | 改 | [#235](https://github.com/MonsterXia/scrcpy-plus/pull/235) 与 [#250](https://github.com/MonsterXia/scrcpy-plus/pull/250) 已替换设备分派和固定通道实现。契约及安装版待验项见[桌面 preload 记录](desktop-preload-migration.md)。 |
 | `src/renderer` | `icon.css` | 改 | `64cfdda` 合入 #122，自绘 SVG 经 `script/generate-ui-icons.mjs` 生成掩模；另查 Luna 自带样式和字形。[图标验收](ui-assets-migration.md) |
 | `src/renderer` | `icon.json` | 删 | #122 移除旧字形配置。当前 CSS 来自 `src/renderer/icon/*.svg`，已发布组件验证见图标记录，最终发行包还需复查。 |
-| `src/renderer` | `luna.scss`、`theme.scss` | 同 | Luna 样式入口与生成主题仍用 Echo 原 blob。连同 `src/share/renderer/luna.scss`、`src/common/theme.json`、Luna 包的样式输入核查。 |
-| `src/renderer` | `main.scss`、`main.tsx`（renderer） | 改 | 应用全局样式与按窗口选择 renderer 的入口待拆。由桌面窗口对话协调 `src/share/renderer` 页面输入。 |
+| `src/renderer` | `luna.scss`、`theme.scss` | 同 | `theme.scss` 已按 [#225](https://github.com/MonsterXia/scrcpy-plus/pull/225) 重新生成。`luna.scss` 的交互样式继续随共享实现和 Luna 包核对。 |
+| `src/renderer` | `main.scss`、`main.tsx`（renderer） | 改 | [#244](https://github.com/MonsterXia/scrcpy-plus/pull/244) 已替换 renderer 启动入口。`main.scss` 与 `src/share/renderer` 的现用样式继续核对。 |
 | `src/renderer/assets` | `default-icon.png` | 删 | #122 用自绘 `default-icon.svg` 替换。旧资源/内嵌 WOFF/MiSans 在该批 renderer、ASAR/安装验收有记录；见下方本次产物范围。 |
 | `src/renderer/assets` | `icon.png`（renderer） | 改 | `61e43b0` 更换应用品牌图标。与 `build/icon.*` 同属设计和图标清单。双平台 ASAR 的实际图像与旧素材排查见[发行包读回](app-brand-icon.md#echo-来源与发行包读回)。 |
 | `src/renderer/lib` | `util.ts`（renderer） | 改 | [包安装与设置写入](#renderer-包安装与设置写入)记录原生拖放、选择器、通知及可观察配置写入的独立重写。 |
 | `src/renderer/main` | `App.tsx`（renderer） | 改 | 主窗入口改为工作区组合。`eff5807`、`f13c952` 与 `components/workspace/Workspace.tsx` 的转移待随桌面工作区核对。 |
 | `src/renderer/main` | `App.module.scss` | 删 | `f13c952` 移除旧布局；查 `workspace/{Workspace,Panel}.module.scss` 与当前生成 CSS。 |
-| `src/renderer/main/components/application` | `Application.tsx`（renderer）、`Application.module.scss`、`BundleInfoModal.tsx`（renderer）、`BundleInfoModal.module.scss` | 改 | 列表、详情、样式仍有旧行；核查拆出的 `ApplicationActions.tsx`，继续保留后加的图标、安装与操作反馈。 |
+| `src/renderer/main/components/application` | `Application.tsx`（renderer）、`Application.module.scss`、`BundleInfoModal.tsx`（renderer）、`BundleInfoModal.module.scss` | 改 | [#241](https://github.com/MonsterXia/scrcpy-plus/pull/241) 已合入[应用工作区](device-application-panel-migration.md)及拆出的 `ApplicationActions.tsx`。HDC 应用详情和实际设备操作另外验收。 |
 | `src/renderer/main/components/common` | `Copyable.tsx`、`Copyable.module.scss` | 删 | `d3a43b9` 移除闲置组件。#132 比对两版 39 个 renderer 产物及两个现用复制按钮；最终包仍需核对。 |
 | `src/renderer/main/components/common` | `loading.tsx`（renderer） | 改 | 当前 `PannelLoading` 调用 `renderer/components/MirrorStatus` 和同名样式，待复核历史入口与新素材。 |
-| `src/renderer/main/components/hilog` | `Hilog.tsx`（renderer） | 改 | renderer 仍用 Luna Logcat、Licia、共享 contextMenu。与本批主进程会话分别验收。 |
-| `src/renderer/main/components/layout` | `Detail.tsx`（renderer）、`Detail.module.scss`、`Layout.tsx`（renderer）、`Layout.module.scss`、`Screenshot.tsx`（renderer）、`Screenshot.module.scss`、`Tree.tsx`（renderer）、`Tree.module.scss` | 改 | 已替换[设备布局树转换](#设备布局树转换)、[布局画布命中与绘制](#布局画布命中与绘制)和[截图预览及样式](#布局截图预览)。[布局树与属性](#布局树与属性)的四个文件已在本地候选独立替换。其余面板编排、样式、`hdc/uitest.ts`、`layoutXml.ts` 及设备坐标继续分别跟踪。 |
-| `src/renderer/main/components/overview` | `Overview.tsx`（renderer）、`Overview.module.scss`、`PortMappingModal.tsx`（renderer）、`PortMappingModal.module.scss`、`RemoteControllerModal.tsx`（renderer）、`RemoteControllerModal.module.scss` | 改 | [桌面端口映射弹窗](#桌面端口映射弹窗)及样式已在本地候选独立替换。设备概览、遥控 UI 和 `workspace/Workspace.module.scss` 的样式迁移继续跟踪。端口后端的真机验收见 #115。 |
-| `src/renderer/main/components/process` | `Process.tsx`（renderer）、`Process.module.scss` | 改 | 设备进程面板仍在；区分 #128 的 HDC 枚举与 #140 的 Electron 进程工具窗口。 |
-| `src/renderer/main/components/screenshot` | `Screenshot.tsx`（renderer）、`Screenshot.module.scss` | 改 | [独立截图面板](#独立截图面板)及样式已按现行工作区契约独立实现并在 Windows 验证。 |
-| `src/renderer/main/components/shell` | `Shell.tsx`（renderer）、`Shell.module.scss`、`Term.tsx`（renderer）、`Term.module.scss` | 改 | 设备终端 UI/布局与 xterm 交互待核；#136 独立替换的是应用日志终端。 |
+| `src/renderer/main/components/hilog` | `Hilog.tsx`（renderer） | 改 | [#274](https://github.com/MonsterXia/scrcpy-plus/pull/274) 已合入[设备 HiLog 面板](device-hilog-panel-migration.md)。renderer 仍使用 Luna Logcat，设备日志连续性另验。 |
+| `src/renderer/main/components/layout` | `Detail.tsx`（renderer）、`Detail.module.scss`、`Layout.tsx`（renderer）、`Layout.module.scss`、`Screenshot.tsx`（renderer）、`Screenshot.module.scss`、`Tree.tsx`（renderer）、`Tree.module.scss` | 改 | 已替换[布局树转换](#设备布局树转换)、[画布命中](#布局画布命中与绘制)、[截图预览](#布局截图预览)及 [#294 的树与属性](#布局树与属性)。继续跟踪 `Layout.tsx` 的编排与样式、剪贴板调用和 UITest 实机链路。 |
+| `src/renderer/main/components/overview` | `Overview.tsx`（renderer）、`Overview.module.scss`、`PortMappingModal.tsx`（renderer）、`PortMappingModal.module.scss`、`RemoteControllerModal.tsx`（renderer）、`RemoteControllerModal.module.scss` | 改 | [#298](https://github.com/MonsterXia/scrcpy-plus/pull/298) 已合入[端口映射弹窗](#桌面端口映射弹窗)和[鸿蒙遥控弹窗](#鸿蒙遥控弹窗)。设备概览主体与迁入 `workspace/Workspace.module.scss` 的样式继续跟踪。端口后端的真机验收见 #115。 |
+| `src/renderer/main/components/process` | `Process.tsx`（renderer）、`Process.module.scss` | 改 | [#227](https://github.com/MonsterXia/scrcpy-plus/pull/227) 已合入[设备进程面板](device-process-panel-migration.md)。HDC 枚举和 Electron 自身进程工具窗口各有独立登记。 |
+| `src/renderer/main/components/screenshot` | `Screenshot.tsx`（renderer）、`Screenshot.module.scss` | 改 | [#297](https://github.com/MonsterXia/scrcpy-plus/pull/297) 已合入[独立截图面板](#独立截图面板)。 |
+| `src/renderer/main/components/shell` | `Shell.tsx`（renderer）、`Shell.module.scss`、`Term.tsx`（renderer）、`Term.module.scss` | 改 | [#258](https://github.com/MonsterXia/scrcpy-plus/pull/258) 已合入[设备终端面板](device-shell-panel-migration.md)，覆盖 xterm 接线；真实设备行列数、输出和重连继续验收。 |
 | `src/renderer/main/components/toolbar` | `Settings.tsx`、`SettingsModal.tsx`、`SettingsModal.module.scss` | 删 | `db27331` 设置迁入 `settings/SettingsContent.{tsx,module.scss}`，`f13c952` 删除旧工具栏；查新位置、生成 CSS 及安装包。 |
 | `src/renderer/main/components/toolbar` | `Tabs.tsx`、`Tabs.module.scss`、`Target.tsx`、`Target.module.scss`、`Toolbar.tsx`、`Toolbar.module.scss` | 删 | `eff5807`、`f13c952` 重组设备选择与页面导航至 `workspace/{Workspace,DeviceSwitcher,Panel}`。查新调用、样式和最终包。 |
-| `src/renderer/main/components/webview` | `Webview.tsx`（renderer）、`Webview.module.scss` | 改 | [WebView 面板](#webview-面板)已替换轮询、选择、检查器调用和表格样式。两文件保留混合来源。主进程发现与转发单列。 |
+| `src/renderer/main/components/webview` | `Webview.tsx`（renderer）、`Webview.module.scss` | 改 | [#301](https://github.com/MonsterXia/scrcpy-plus/pull/301) 已合入[轮询、选择、检查器调用与表格改写](#webview-面板)。两文件保留混合来源。主进程发现与转发单列。 |
 | `src/renderer/main/lib` | `util.ts`（renderer） | 改 | 截图转换见[截图面板 PNG 转换](#截图面板-png-转换)。[端口映射输入](#端口映射输入)已独立替换。布局 XML 入口见[设备布局树转换](#设备布局树转换)。剪贴板写入单独跟踪。 |
 | `src/renderer/main/store` | `application.ts`（renderer）、`layout.ts`（renderer）、`process.ts`（renderer） | 改 | `10a2fb8` 已独立替换三组面板持久化偏好，并引入 `panelPreferences.ts`。该批验证包含旧布局权重的读取。 |
-| `src/renderer/main/store` | `index.ts`（renderer）、`settings.ts`（renderer） | 改 | [Renderer 设置状态](#renderer-设置状态)已在本地候选独立替换。工作区设备和面板编排继续跟踪；`#118`、`#133` 覆盖各自的共享偏好和三组面板接口。 |
+| `src/renderer/main/store` | `index.ts`（renderer）、`settings.ts`（renderer） | 改 | [#300](https://github.com/MonsterXia/scrcpy-plus/pull/300) 已合入 [Renderer 设置状态](#renderer-设置状态)。`index.ts` 的工作区设备状态继续跟踪；共享偏好与三组面板状态另见 #118、#133。 |
 | `src/renderer/screencast` | `App.tsx`（renderer）、`store.ts`（renderer） | 改 | 投屏渲染窗口装配和会话状态待核。保留本仓设备切换与恢复逻辑。 |
 | `src/renderer/screencast/components` | `Screencast.tsx`（renderer）、`Screencast.module.scss`、`Toolbar.tsx`（renderer）、`Toolbar.module.scss` | 改 | 画布与工具栏仍有旧行，另查 `ToolbarToggle.tsx`、`native-mirror/Toolbar.tsx`。#145 覆盖共享 `ToolbarIcon.tsx`。 |
 | `src/renderer/screencast/lib` | `ScreencastClient.ts`（renderer） | 改 | `5173f34` 合入 #138，取点独立拆至 `pointerPosition.ts`；连接、帧流、输入及会话资源仍需沿实际调用分批。 |
@@ -144,7 +144,7 @@ Windows 基线原有 51 项定向测试通过，扩充的入口契约在基线 1
 
 ## Renderer 设置状态
 
-2026-12-04，本地分支 `codex/echo-renderer-settings` 基于 `58028670`。Echo / surunzi 的 `2b1439ff` 在同名文件维护主题、HDC 路径和退出行为。新 [Settings store](../../src/renderer/main/store/settings.ts) 依据现行工作区消费者、设置 IPC 和基线交互测试独立实现，按[组件 MIT](../../LICENSES/MIT.txt)登记于桌面 notices，保留 Echo 历史署名。
+2026-12-04，Renderer 设置状态重写以 `58028670` 为基线。Echo / surunzi 的 `2b1439ff` 在同名文件维护主题、HDC 路径和退出行为。新 [Settings store](../../src/renderer/main/store/settings.ts) 依据现行工作区消费者、设置 IPC 和基线交互测试独立实现，按[组件 MIT](../../LICENSES/MIT.txt)登记于桌面 notices，保留 Echo 历史署名。
 
 工作区仍构造公开的 `Settings`，默认值依次为 `language: system`、`theme: light`、空 HDC 路径、退出时保留 HDC 和关闭预发布更新。构造时先订阅 `changeSettingsStore` 再发起五项并行读取，失败保留当前值，调用 `init()` 可重新读取。写入等待现有 IPC，失败通过 Promise 返回给调用者，同键写入和外部通知的修订令牌阻止旧读写应答发布，其他键独立。五项继续由 MobX 观察，语言沿用共享 `resolveLocale` 的动态目录，并将无法解析的设置显示为 `system`。工作区编排、preload 和主进程设置处理沿用基线。
 
@@ -152,7 +152,7 @@ Windows 基线原有 51 项定向测试通过，扩充的入口契约在基线 1
 - 基线和候选使用实际共享语言模块执行同一组 VM 操作，五项观察值、动态注册语言的规范化、IPC 原始写入值、未知键与拒绝写入的记录逐项一致。
 - 候选 Vite 生产 renderer 在内存构建，source map 收录工作区实际使用的 `settings.ts`。该文件的 ESLint、TypeScript 定向诊断、Prettier、i18n 和 `git diff --check` 通过。桌面 notices 生成结果只增加本组件一行。
 
-本地实现和定向验证已完成，待独立复审与集成。Electron 实窗、真机及安装版留待相应批次。回退本文件和对应 notices 登记并重建 renderer 与桌面暂存目录即可恢复旧实现，无配置迁移。
+该批通过最终复审，由 [#300](https://github.com/MonsterXia/scrcpy-plus/pull/300) 合入 `45a80875`。Electron 实窗、真机及安装版留待相应批次。回退本文件和对应 notices 登记并重建 renderer 与桌面暂存目录即可恢复旧实现，无配置迁移。
 
 ## 候选验证
 
@@ -180,9 +180,7 @@ node -e "const a=require('@electron/asar'); console.log(a.extractFile('dist/echo
 
 ## 后续批次
 
-1. 首批 HiLog 候选待与 hdckit 的 reader 重写集成。通过真实桌面 IPC 复验两台授权设备的日志、断连、暂停/恢复、关闭及重开。真机打开会清理设备日志，验收应使用可清理的设备。
-2. 设备资源准备的固定输入与基线对照见[下方记录](#设备资源准备)。继续核对 `script/build.mjs` 的暂存输入及最终安装版。HDC、Hypium、HOScrcpy 二进制本身的来源由原生资源项接续。
-3. HDC 交互 Shell 和桌面 WebView 枚举见[下方批次](#鸿蒙交互-shell-与桌面-webview-枚举)。继续核对共享 HDC 命令及转发、仍有历史来源的工作区、UITest、构建与封装。最终用同一提交的干净 Windows x64 NSIS 和 macOS arm64 DMG，分别读回 ASAR、资源、许可证和卸载/升级残留；CLI tgz 按自己的打包输入核对。Echo 的全量迁移仍进行中。
+Echo 本轮已启动的工作见[近期合入记录](#近期合入记录)。未启动的实现、待补来源、设备与正式发行验收见 [MIT 长期 Runbook](mit-runbook.md#echo-剩余范围与验收)。
 
 ## 鸿蒙独立截图事务
 
@@ -249,7 +247,7 @@ macOS arm64、Node 22.22.3 验证结果：
 
 ## 桌面封装配置与调度
 
-`codex/echo-pack-config` 基于 `4a6448e3`，实现和定向验证已完成，交付集成。Echo `2b1439ff` 的同名入口将应用目录、平台目标与通用发布服务器串在一起。此次依据本仓 npm 入口、工作流、暂存目录和基线配置契约独立实现 [pack.mjs](../../script/pack.mjs)，按[组件 MIT](../../LICENSES/MIT.txt)登记。桌面 AGPL-3.0 声明与 Echo 历史署名继续保留。
+桌面封装配置以 `4a6448e3` 为基线，独立复审后由 [#299](https://github.com/MonsterXia/scrcpy-plus/pull/299) 合入。Echo `2b1439ff` 的同名入口将应用目录、平台目标与通用发布服务器串在一起。此次依据本仓 npm 入口、工作流、暂存目录和基线配置契约独立实现 [pack.mjs](../../script/pack.mjs)，按[组件 MIT](../../LICENSES/MIT.txt)登记。桌面 AGPL-3.0 声明与 Echo 历史署名继续保留。
 
 入口用 `dist/package.json` 的应用和发布元数据合成 electron-builder 配置。默认输出为 `release/<version>/`，相对 `SCRCPY_PLUS_PACK_OUTPUT` 从调用目录解析。NSIS、DMG、应用 ID、制品名称、更新通道、资源与 USB 过滤沿用基线。上传需要显式 `--publish` 且未指定 `--no-publish`，正式 macOS 签名和 MIT 候选仍拒绝不兼容的发布参数。原签名、公证、DMG 元数据、Electron notices 和 macOS libusb 钩子由既有实现提供。
 
@@ -282,7 +280,7 @@ macOS arm64、Electron 45.0.0 验证：
 
 ## 桌面端口映射弹窗
 
-2026-12-04，本地候选 `codex/echo-port-dialog` 基于 `7868a337`。Echo / surunzi 的 `2b1439ff` 包含端口方向、反向参数顺序、可排序列和原弹窗样式。本批以现行概览入口、preload 类型、共享弹窗和基线交互回归为契约，独立实现 [PortMappingModal.tsx](../../src/renderer/main/components/overview/PortMappingModal.tsx) 和 [PortMappingModal.module.scss](../../src/renderer/main/components/overview/PortMappingModal.module.scss)。两份实现按[组件 MIT](../../LICENSES/MIT.txt)登记于桌面 notices，沿用 Echo 历史署名。
+2026-12-04，端口映射弹窗重写以 `7868a337` 为基线，由 [#298](https://github.com/MonsterXia/scrcpy-plus/pull/298) 合入。Echo / surunzi 的 `2b1439ff` 包含端口方向、反向参数顺序、可排序列和原弹窗样式。本批以现行概览入口、preload 类型、共享弹窗和基线交互回归为契约，独立实现 [PortMappingModal.tsx](../../src/renderer/main/components/overview/PortMappingModal.tsx) 和 [PortMappingModal.module.scss](../../src/renderer/main/components/overview/PortMappingModal.module.scss)。两份实现按[组件 MIT](../../LICENSES/MIT.txt)登记于桌面 notices，沿用 Echo 历史署名。
 
 概览的端口映射工具继续使用共享 WorkspaceDialog、ConfirmDialog、Luna DataGrid 和 [portEndpoint.ts](../../src/renderer/main/lib/portEndpoint.ts)。正向 IPC 按本地、远程的次序传参，反向 IPC 按远程、本地的次序传参。新增使用既有输入格式化，删除使用选中行的原始端点。读取绑定当前设备、弹窗会话和列表代次。删除确认绑定选中行及其代次，关闭、换设备、换方向或刷新后旧确认失效。写入在当前会话内串行，成功后重新列出当前方向。概览绑定设备身份和就绪状态，端口映射与遥控弹窗在切换设备后的首帧即隐藏。store、preload、IPC 与端口后端沿用基线。
 
@@ -347,7 +345,7 @@ Electron 实窗、实际设备、安装版仍待验收。回退本批并重建 r
 
 ## 布局树与属性
 
-2026-12-03，本地候选 `codex/echo-layout-tree-properties` 基于 `7868a337`。本批范围为 `src/renderer/main/components/layout/` 下的 [Tree](../../src/renderer/main/components/layout/Tree.tsx)、[Detail](../../src/renderer/main/components/layout/Detail.tsx) 及两份 SCSS。四个输入作为独立组件按 [MIT](../../LICENSES/MIT.txt) 登记在桌面 notices 中，Echo、surunzi 和上游提交的历史署名见本页开头。
+2026-12-03，布局树与属性重写以 `7868a337` 为基线。本批范围为 `src/renderer/main/components/layout/` 下的 [Tree](../../src/renderer/main/components/layout/Tree.tsx)、[Detail](../../src/renderer/main/components/layout/Detail.tsx) 及两份 SCSS。四个输入作为独立组件按 [MIT](../../LICENSES/MIT.txt) 登记在桌面 notices 中，Echo、surunzi 和上游提交的历史署名见本页开头。
 
 树继续显示投影后的 XML，文本行映射回父元素，设备原始 XML 仍由面板负责复制和保存。Luna 提供方向键导航与节点展开，属性开关切换后保留选中节点与控件焦点。XPath 可单独复制。详情保留类名或标签名、矩形边界、布尔状态与独立的属性值复制。树的滚动区和 XPath 栏分行，属性表在宽屏面板与紧凑抽屉中独立滚动。
 
@@ -355,7 +353,7 @@ Electron 实窗、实际设备、安装版仍待验收。回退本批并重建 r
 - 基线和候选的生产 renderer 均在 Windows 无头 Chrome 中以现有模拟设备数据验证英文、简体中文以及深浅主题。四种组合各验证宽屏和紧凑布局，覆盖 Tab 进入树、方向键、画布点选、属性开关、XPath 与属性复制值、XPath 栏的位置和抽屉 Esc 后的焦点恢复。复制值通过模拟浏览器剪贴板调用读回。
 - `npm run build:vendor`、`npm run --ignore-scripts build:renderer`、变更 TSX 的 ESLint、Prettier、`npm run check:i18n` 和 `git diff --check` 通过。通过 `vendorNotices()` 读回四个组件输入及原 Echo 署名。
 
-本地候选待审查。Electron 实窗、系统剪贴板、真机及安装版仍待验收。回退这四个输入并重建 renderer 可恢复原树与详情实现。
+[#294](https://github.com/MonsterXia/scrcpy-plus/pull/294) 已独立审查并合入。Electron 实窗、系统剪贴板、真机及安装版仍待验收。回退这四个输入并重建 renderer 可恢复原树与详情实现。
 
 ## WebView 面板
 
@@ -390,7 +388,7 @@ Echo / surunzi 的 `2b1439ff` 包含 `src/renderer/screencast/App.tsx` 和 `stor
 
 ## 近期合入记录
 
-以下结果以 2026-12-04 拉取的远端 `master` `58028670` 为准。四批均有最终提交的独立审查、CI `changes` 和 `test` 成功的记录。
+以下批次已核对到 2026-12-04 拉取的远端 `master` `a8cbc7e9`。各批最终提交均经过独立审查，CI `changes` 与 `test` 成功。
 
 | 批次 | PR 与合入提交 |
 | --- | --- |
@@ -398,5 +396,12 @@ Echo / surunzi 的 `2b1439ff` 包含 `src/renderer/screencast/App.tsx` 和 `stor
 | [布局树与属性](#布局树与属性) | [#294](https://github.com/MonsterXia/scrcpy-plus/pull/294) · `4a6448e3` |
 | [桌面构建暂存](#桌面构建暂存) | [#295](https://github.com/MonsterXia/scrcpy-plus/pull/295) · `a38382d2` |
 | [Renderer 包安装与设置写入](#renderer-包安装与设置写入) | [#296](https://github.com/MonsterXia/scrcpy-plus/pull/296) · `58028670` |
+| [独立截图面板](#独立截图面板) | [#297](https://github.com/MonsterXia/scrcpy-plus/pull/297) · `f4d2eac0` |
+| [桌面端口映射](#桌面端口映射弹窗)与[鸿蒙遥控](#鸿蒙遥控弹窗) | [#298](https://github.com/MonsterXia/scrcpy-plus/pull/298) · `25d40833` |
+| [桌面封装配置与调度](#桌面封装配置与调度) | [#299](https://github.com/MonsterXia/scrcpy-plus/pull/299) · `4c0fdf97` |
+| [Renderer 设置状态](#renderer-设置状态) | [#300](https://github.com/MonsterXia/scrcpy-plus/pull/300) · `45a80875` |
+| [WebView 面板](#webview-面板) | [#301](https://github.com/MonsterXia/scrcpy-plus/pull/301) · `53af424f` |
+| [鸿蒙前台应用查询](#鸿蒙前台应用查询) | [#302](https://github.com/MonsterXia/scrcpy-plus/pull/302) · `0864c090` |
+| [鸿蒙独立截图事务](#鸿蒙独立截图事务) | [#303](https://github.com/MonsterXia/scrcpy-plus/pull/303) · `a8cbc7e9` |
 
-继续按来源清单核对 WebView 界面、设备概览、端口映射弹窗、共享鸿蒙设备业务和封装入口。部分旧历史 blob 未在本地，复制或拆分路径按现行调用图另行核对。
+后续任务及验收条件见 [Echo 剩余范围与验收](mit-runbook.md#echo-剩余范围与验收)。路径登记中的“同、改、删”表示与上游比较时的分类，当前处置以对应说明和合入记录为准。
