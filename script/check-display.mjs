@@ -203,6 +203,9 @@ for (const pixels of [
               await page.evaluate(() => document.fonts.ready)
               const toggle = page.locator('[aria-controls="screencast-tools"]')
               if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.press('Enter')
+              // Sample wheel access with the pointer over the panel, as it is
+              // during use. Leaving the pointer outside starts the idle timer.
+              await page.locator('#screencast-tools').hover()
               await page
                 .locator('#screencast-tools')
                 .evaluate((el) => el.scrollTo(0, 0))
