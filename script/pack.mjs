@@ -1,9 +1,12 @@
+import { installMacPackageUsb } from './lib/host-libusb.mjs'
 import { harmonyMembers, verifyStagedHarmonyResources } from './lib/harmony-host-resources.mjs'
 import { checkInstallerLicense } from './lib/installer-license.mjs'
 import builder from 'electron-builder'
 import { retainElectronNotices } from './lib/electron-runtime-notices.mjs'
 import isMac from 'licia/isMac.js'
 import path from 'node:path'
+import os from 'node:os'
+import { prepareShortcutTemplates } from './lib/nsis-shortcuts.mjs'
 import { macReleaseConfig } from './lib/macos-release.mjs'
 
 const releaseConfig = macReleaseConfig(process)
@@ -34,6 +37,10 @@ const config = {
   ...releaseConfig,
   appId: pkg.appId,
   afterExtract: retainElectronNotices,
+  // The vendor-signed development helper requires the vendor library. In signed
+  // packages electron-builder signs both the helper and its replacement together.
+  ...(isMac && (process.argv.includes('--release') || process.argv.includes('--adhoc-sign'))
+    ? { afterPack: installMacPackageUsb } : {}),
   directories: {
     output: outputOverride || `../release/${pkg.version}`,
   },
@@ -41,6 +48,7 @@ const config = {
   files: [
     'main', 'preload', 'renderer', 'LICENSE', 'THIRD_PARTY_NOTICES.txt',
     '!node_modules/usb/libusb/examples/{ezusb.c,ezusb.h,fxload.c}',
+    '!node_modules/usb/{test,libusb/tests}/**',
   ],
   extraResources: {
     from: 'resources',
@@ -59,9 +67,11 @@ const config = {
         target: 'nsis',
       },
     ],
+    files: ['!node_modules/usb/prebuilds/!(win32-${arch})/**'],
   },
   mac: {
     ...releaseConfig.mac,
+    files: ['!node_modules/usb/prebuilds/!(darwin-x64+arm64)/**'],
     icon: 'mac-icon/icon.icns',
     extendInfo: { CFBundleIconName: 'Icon' },
     extraResources: [{ from: 'build/mac-icon/Assets.car', to: 'Assets.car' }],
@@ -86,8 +96,17 @@ const config = {
   },
 }
 
-await builder.build({
-  config,
-  // Publishing is explicit; local and CI builds never upload by default.
-  publish: process.argv.includes('--publish') && !process.argv.includes('--no-publish') ? 'always' : 'never',
-})
+const templateDir = process.platform === 'win32'
+  ? await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy-nsis-')) : null
+try {
+  if (templateDir) {
+    config.nsis.include = await prepareShortcutTemplates(templateDir)
+  }
+  await builder.build({
+    config,
+    // Publishing is explicit; local and CI builds never upload by default.
+    publish: process.argv.includes('--publish') && !process.argv.includes('--no-publish') ? 'always' : 'never',
+  })
+} finally {
+  if (templateDir) await fs.remove(templateDir)
+}

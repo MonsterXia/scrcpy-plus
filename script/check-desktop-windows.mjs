@@ -20,7 +20,11 @@ try {
   const seed = async (name, data) => writeFile(path.join(profile, 'data', name + '.json'), JSON.stringify(data))
   await seed('settings', { language: 'en-US', theme: 'light', killHdcWhenExit: false })
   await seed('main', { windowProbe: 'from disk' })
-  await seed('window', { main: { bounds: { x: 0, y: 0, width: 980, height: 650 } } })
+  await seed('screencast', { scale: 0.75, alwaysOnTop: true })
+  await seed('window', {
+    main: { bounds: { x: 0, y: 0, width: 980, height: 650 } },
+    ['screencast-' + encodeURIComponent('fixture/一')]: { bounds: { x: 40, y: 80, width: 440, height: 430 } },
+  })
 
   // Exercise the regular root package, its production page and its shutdown handlers.
   application = await _electron.launch({ executablePath, args: [root], env, timeout: 30000 })

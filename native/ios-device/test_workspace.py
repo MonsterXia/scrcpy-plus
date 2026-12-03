@@ -266,14 +266,14 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_ios_17_before_usb_proxy_explains_launch_and_keeps_readonly_pid_list(self):
         proxy = self.stack.enter_context(patch('pymobiledevice3.remote.tunnel_service.CoreDeviceTunnelProxy.create'))
-        trace = self.stack.enter_context(patch('pymobiledevice3.services.os_trace.OsTraceService'))
-        trace.return_value.__aenter__.return_value.get_pid_list.return_value = {'Payload': {'42': {'ProcessName': 'App'}}}
+        trace = self.stack.enter_context(patch('workspace.pid_list', return_value={'42': {'ProcessName': 'App'}}))
         for version in ('17', '17.0.1', '17.3.1'):
             self.lockdown.product_version = version
             with self.assertRaisesRegex(ValueError, 'developer-usb-version'):
                 await self.run_op('launch', bundleId=BUNDLE)
         await self.run_op('processes')
         self.assertEqual(self.rows, [{'name': 'App', 'pid': 42}])
+        trace.assert_awaited_once_with(SERIAL)
         proxy.assert_not_called()
         self.lockdown.product_version = '17.4.0'
         proxy.side_effect = InvalidServiceError('missing', SERIAL, '17.4.0')
@@ -296,11 +296,10 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
     async def test_process_list_without_developer_services_has_no_termination_targets(self):
         factory = self.stack.enter_context(patch(DVT))
         factory.return_value.__aenter__.side_effect = InvalidServiceError('unavailable', SERIAL, '16.7')
-        trace = self.stack.enter_context(patch('pymobiledevice3.services.os_trace.OsTraceService'))
-        trace.return_value.__aenter__.return_value.get_pid_list.return_value = {
-            'Payload': {'38': {'ProcessName': 'Reader'}}}
+        trace = self.stack.enter_context(patch('workspace.pid_list', return_value={'38': {'ProcessName': 'Reader'}}))
         await self.run_op('processes')
         self.assertEqual(self.rows, [{'pid': 38, 'name': 'Reader'}])
+        trace.assert_awaited_once_with(SERIAL)
 
     async def test_house_arrest_only_vends_shared_documents_and_omits_links(self):
         connection = self.stack.enter_context(patch('workspace.paired_service')).return_value.__aenter__.return_value

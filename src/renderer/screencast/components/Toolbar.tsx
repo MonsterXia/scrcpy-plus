@@ -19,7 +19,8 @@ const KEYCODE_POWER = 18
 const AUTO_HIDE_DELAY = 2000
 
 export default observer(function Toolbar() {
-  const { target, screencastClient } = store
+  const { session } = store
+  const screencastClient = session?.client
   const [expanded, setExpanded] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
   const [hovered, setHovered] = useState(false)
@@ -65,6 +66,7 @@ export default observer(function Toolbar() {
   }, [expanded, screencastClient])
 
   async function captureScreenshot() {
+    if (!screencastClient) return
     const canvas = screencastClient.canvas
     const dataUrl = canvas.toDataURL('image/png')
     const blob = await fetch(dataUrl).then((res) => res.blob())
@@ -72,11 +74,12 @@ export default observer(function Toolbar() {
   }
 
   async function toggleFullscreen() {
+    if (!screencastClient) return
     fullscreen.toggle(screencastClient.canvas.parentElement || screencastClient.canvas)
   }
 
   function inputKey(keyCode: number) {
-    return () => main.inputKey(target.key, keyCode)
+    return () => session && main.inputKey(session.target.key, keyCode)
   }
 
   return (
@@ -137,7 +140,7 @@ export default observer(function Toolbar() {
             FPS
           </span>
         </span>
-        {captureStatus.codec === 'JPEG' && (
+        {screencastClient && captureStatus.codec === 'JPEG' && (
           <button
             type="button"
             className={Style.retryVideo}
@@ -151,7 +154,7 @@ export default observer(function Toolbar() {
             {t(captureStatus.upgrading ? 'screencastSwitchingVideo' : 'screencastRetryVideo')}
           </button>
         )}
-        <MirrorToolsSelect label={t('scale')} title={t('screencastScaleHint')} value={store.scale}
+        <MirrorToolsSelect label={t('scale')} title={t('screencastScaleHint')} value={store.scale} disabled={!session}
           onChange={event => {
             store.setScale(Number(event.currentTarget.value))
             if (!keyboardInteraction.current) setEditing(false)
@@ -163,39 +166,46 @@ export default observer(function Toolbar() {
         <ToolbarIcon
           icon="power"
           title={t('power')}
+          disabled={!session}
           onClick={inputKey(KEYCODE_POWER)}
         />
         <ToolbarIcon
           icon="volume"
           title={t('volumeUp')}
+          disabled={!session}
           onClick={inputKey(KEYCODE_VOLUME_UP)}
         />
         <ToolbarIcon
           icon="volume-down"
           title={t('volumeDown')}
+          disabled={!session}
           onClick={inputKey(KEYCODE_VOLUME_DOWN)}
         />
         <LunaToolbarSeparator />
         <ToolbarIcon
           icon="back"
           title={t('back')}
+          disabled={!session}
           onClick={inputKey(KEYCODE_BACK)}
         />
         <ToolbarIcon
           icon="circle"
           title={t('home')}
+          disabled={!session}
           onClick={inputKey(KEYCODE_HOME)}
         />
         <LunaToolbarSeparator />
         <ToolbarIcon
           icon="camera"
           title={t('screenshot')}
+          disabled={!session}
           onClick={captureScreenshot}
         />
         <LunaToolbarSeparator />
         <ToolbarIcon
           icon="pin"
           title={t('alwaysOnTop')}
+          disabled={!session}
           pressed={store.alwaysOnTop}
           state={store.alwaysOnTop ? 'hover' : ''}
           onClick={() => {
@@ -205,6 +215,7 @@ export default observer(function Toolbar() {
         <ToolbarIcon
           icon="fullscreen"
           title={t('fullscreen')}
+          disabled={!session}
           onClick={toggleFullscreen}
         />
       </MirrorToolsPanel>

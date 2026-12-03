@@ -50,9 +50,9 @@ npm start
 
 实际设备操作需要可用 HDC、已允许调试且可连接的鸿蒙设备；投屏/布局额外依赖匹配的 uitestkit 资源。HDC 默认使用内置资源；设置中的 `hdcPath` 可指定存在的可执行文件路径或字面值 `hdc`，后者依赖 PATH。桌面端启动和刷新时会根据 HDC 的 PID 记录和当前用户的服务进程识别本地监听端口；服务未通过参数指定端口时，根据该进程监听套接字的 HDC 握手识别控制端口，可复用 DevEco Studio 已连接的设备。服务切换端口时结束旧的鸿蒙投屏，可从刷新后的设备列表重新开始。显式设置 `OHOS_HDC_SERVER_PORT` 时以该设置为准。入口见 `src/main/lib/hdc.ts` 和 `src/main/lib/hdc/serverPort.ts`。
 
-构建从本地 HDC、libusb 和 Hypium 缓存读取[目标成员清单](../../../../vendor/harmony-host/members.json)，逐文件验证 SHA-256，再写入两个干净的 dist 资源目录。封装器在签名前重验成员集合、内容和 macOS 可执行权限。macOS x64 清单保留原有初始化兼容路径。发行验收仍以 Windows x64、macOS arm64 为准。
+构建从本地 HDC、libusb 和 Hypium 缓存读取[目标成员清单](../../../../vendor/harmony-host/members.json)，逐文件验证 SHA-256，再写入两个干净的 dist 资源目录。封装器在签名前重验成员集合、内容和 macOS 可执行权限。Windows 初始化在私有解包目录安装由交付源码重建的 libusb 及材料，升级开发缓存需重跑 init。macOS 保留可直接运行的厂商签名配对；显式 ad-hoc 或发行签名的封装在应用签名前换入重建库。macOS x64 清单保留原有初始化兼容路径。发行验收仍以 Windows x64、macOS arm64 为准。
 
-桌面打包从实际 Electron 运行时保留许可原文。Windows 安装目录和 macOS 应用 Resources 中的两份文件及升级 Electron 时的复核方法见[运行库记录](../../../../docs/maintenance/electron-runtime.md)。
+桌面打包从实际 Electron 运行时保留许可原文。运行库源码索引、FFmpeg 补丁和重建示例由 `script/lib/electron-runtime-notices.mjs` 随包提供。CI 的 `verify_electron_runtime` 可在两个发行平台复验共享库替换。安装位置和升级 Electron 时的核验方法见[运行库记录](../../../../docs/maintenance/electron-runtime.md)。
 
 ## 命令与作用
 
@@ -71,8 +71,9 @@ npm start
 | `npm run build:main` | Vite 将主进程打为 `dist/main/index.js`，预先编译本地依赖并使用内置共享源码 |
 | `npm run build:preload` | Vite 将 preload 打为 `dist/preload/index.js`，预先编译本地依赖并使用内置共享源码 |
 | `npm run build:renderer` | Vite 编译 UI 到 `dist/renderer`，预先编译本地依赖并使用内置共享源码 |
+| CI 签名器重链接附件 | 平台工具链用锁定源码生成打包用助手；安装验收将实际签名器与源码包配对，再从附件离线重建。见[组件记录](../../../../docs/maintenance/ios-signing-migration.md#发行构建的重链接附件)。 |
 | `npm run build` | 顺序执行三个应用构建，再复制图标、设备资源及许可证，生成发行目录内的 package.json，并在 dist 内执行 npm 安装 |
-| `npm run pack -- --no-publish` | 使用已经准备好的 dist，经 electron-builder 输出安装包到 `release/<version>/`。Android USB 的三个 libusb 示例在生产依赖收集时排除；Windows 和 macOS 安装验收用 `script/check-android-usb-package.mjs` 核对成品的 ASAR、unpacked、目标 binding 及许可文本。 |
+| `npm run pack -- --no-publish` | 使用已经准备好的 dist，经 electron-builder 输出安装包到 `release/<version>/`。生产依赖收集时排除 Android USB 的三个 libusb 示例、测试树及 Windows/macOS 非目标预构建；Windows 和 macOS 安装验收用 `script/check-android-usb-package.mjs` 核对成品的 ASAR、unpacked、目标 binding 及许可文本。 |
 | `npm run gen:theme` / `npm run gen:icon` | 重新生成主题或图标；详见架构参考的生成文件说明 |
 
 三个 Vite 入口共用 `script/lib/desktop-vite.ts` 中的源目录别名。main/preload 各生成一个 CommonJS 入口，renderer 从本地 HTML 加载页面分块。先执行 `npm run build:vendor`，再用 `node --test test/desktop-vite.test.cjs` 复核各进程的生产输出图。
@@ -236,3 +237,5 @@ macOS 无证书开发包可运行 `npm run pack -- --no-publish --adhoc-sign`，
 线上更新只读验证：`node script/check-release-source.mjs <预期.json> [报告.json]` 使用生产 ReleaseProvider 查询 Windows x64、Mac ARM 的稳定与预发布元数据，不下载安装包；预期 JSON 必须显式提供 stable/prerelease 的 version 和 updateAvailable，发布变化后需重新确认这些预期，示例见 `docs/maintenance/scrcpy-plus-rename/expected-dev2.json`。Harmony 用户手动重装 Plus；不提供旧地址解析或旧配置迁移代码。仓库改名状态见 [迁移记录](../../../../docs/maintenance/scrcpy-plus-rename.md)。
 
 Windows NSIS 随包声明由 `script/pack.mjs` 的 Windows extraFiles 从 `vendor/nsis` 复制到安装目录的 `licenses/nsis`。来源及安装、卸载复验见[组件记录](../../../../docs/maintenance/nsis-distribution.md)。
+
+Windows 打包通过临时 NSIS 模板和 System 插件实现 Shell 快捷方式操作。修改快捷方式逻辑时同步复验两种安装模式、AppUserModelID、升级和卸载，详见[NSIS 组件记录](../../../../docs/maintenance/nsis-distribution.md#winshell-替换)。

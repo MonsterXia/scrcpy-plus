@@ -13,13 +13,21 @@ assert.ok(resources && Object.hasOwn(prebuilds, target), 'Usage: node script/che
 const archive = path.join(resources, 'app.asar')
 const unpacked = archive + '.unpacked'
 const forbidden = /(?:^|[/\\])(?:ezusb\.c|ezusb\.h|fxload\.c)$/i
-const hits = [
-  ...asar.listPackage(archive).filter(file => forbidden.test(file)).map(file => 'app.asar' + file),
-  ...(await readdir(unpacked, { recursive: true })).filter(file => forbidden.test(file)).map(file => path.join('app.asar.unpacked', file)),
-]
-assert.equal(hits.length, 0, 'Packaged libusb examples:\n' + hits.join('\n'))
-
 const usb = 'node_modules/usb'
+const prebuildDir = `${usb}/prebuilds/`
+const targetPrebuild = prebuildDir + prebuilds[target]
+function excluded(file) {
+  const relative = file.replaceAll('\\', '/').replace(/^\/+/, '')
+  return forbidden.test(relative) || relative.startsWith(`${usb}/test/`) ||
+    relative.startsWith(`${usb}/libusb/tests/`) ||
+    (relative.startsWith(prebuildDir) && relative !== targetPrebuild && !relative.startsWith(targetPrebuild + '/'))
+}
+const hits = [
+  ...asar.listPackage(archive).filter(excluded).map(file => 'app.asar' + file),
+  ...(await readdir(unpacked, { recursive: true })).filter(excluded).map(file => path.join('app.asar.unpacked', file)),
+]
+assert.equal(hits.length, 0, 'Unexpected Android USB package entries:\n' + hits.join('\n'))
+
 for (const file of ['dist/index.js', 'libusb.gypi', 'libusb/libusb/core.c']) {
   assert.ok(asar.extractFile(archive, path.join(usb, file)).length, 'Empty ' + file)
 }

@@ -28,6 +28,16 @@ function fixture(t) {
   }
   fs.mkdirSync(path.join(root, 'vendor/harmony-host'), { recursive: true })
   fs.writeFileSync(path.join(root, 'vendor/harmony-host/members.json'), JSON.stringify(harmony))
+  const usb = require('../vendor/harmony-host/libusb/manifest.json')
+  const fixtureUsb = structuredClone(usb)
+  for (const files of [fixtureUsb.materials, fixtureUsb.targets['win-x64']]) {
+    for (const name of Object.keys(files)) {
+      fs.writeFileSync(path.join(root, 'resources/hdc', name), name)
+      files[name] = require('node:crypto').createHash('sha256').update(name).digest('hex')
+    }
+  }
+  fs.mkdirSync(path.join(root, 'vendor/harmony-host/libusb'))
+  fs.writeFileSync(path.join(root, 'vendor/harmony-host/libusb/manifest.json'), JSON.stringify(fixtureUsb))
   const manifestPath = 'build/mac-icon/manifest.json'
   const iconManifest = require('../build/mac-icon/manifest.json')
   const licenseFixtures = [

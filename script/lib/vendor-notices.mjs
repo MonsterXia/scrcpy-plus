@@ -7,11 +7,13 @@ export async function vendorNotices(root) {
   sections.push('Scrcpy Plus is based on Echo by surunzi (AGPL-3.0).\n' +
     'Upstream commit: https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b')
   sections.push('Scrcpy Plus shared Electron preload, window manager, locale, logging, platform and appearance preferences\n' +
-    'Scrcpy Plus Licia-compatible event and readiness modules (Emitter, Readiness)\n' +
+    'Scrcpy Plus Licia-compatible event and readiness modules (Emitter, Readiness, Dispatcher, State)\n' +
     'Scrcpy Plus Licia-compatible platform modules (detectOs, isBrowser, isMac, isNode, isWindows, objToStr)\n' +
     'Scrcpy Plus Licia-compatible string and path modules (endWith, isStrBlank, normalizePath, startWith, trim)\n' +
+    'Scrcpy Plus Licia-compatible plain object predicate (isPlainObj)\n' +
     'Scrcpy Plus Licia-compatible array access and slicing modules (chunk, idxOf, isArrLike, last, reverse, slice)\n' +
     'Scrcpy Plus Licia-compatible type predicates (isArgs, isArrBuffer, isAsyncFn, isBool, isDate, isErr, isFn, isGeneratorFn, isMap, isNil, isNull, isNum, isObj, isPrimitive, isRegExp, isSet, isStr, isSymbol, isUndef, isWeakMap, isWeakSet)\n' +
+    'Scrcpy Plus Licia-compatible character and byte codecs (char, hex, strToBytes, bytesToStr, bytesToWords, wordsToBytes)\n' +
     'Scrcpy Plus Licia-compatible data URL and URI codecs (dataUrl, isDataUrl, decodeUriComponent)\n' +
     'Scrcpy Plus Licia-compatible screenshot byte codecs (base64, convertBin)\n' +
     'Scrcpy Plus Licia-compatible renderer DOM utilities (copy, createUrl, download, h, isHidden, loadImg, pointerEvent, toEl, xpath)\n' +
@@ -45,10 +47,12 @@ export async function vendorNotices(root) {
     'Scrcpy Plus file and video preview (src/share/main/window/video.ts, src/share/renderer/video/, src/share/renderer/components/FilePreview.tsx and FilePreview.module.scss)\n' +
     'Scrcpy Plus image viewer, DOM viewer and split panes, including their framework bindings, scoped styles and package-local helpers (vendor/packages/luna-{image-viewer,dom-viewer,split-pane}/src/)\n' +
     'Scrcpy Plus application log terminal (src/share/main/window/terminal.ts and src/share/renderer/terminal/)\n' +
+    'Scrcpy Plus layout screenshot preview (src/renderer/main/components/layout/LayoutPreview.tsx and LayoutPreview.module.scss)\n' +
     'Scrcpy Plus layout canvas regions (src/renderer/main/lib/layoutRegions.ts)\n' +
     'Scrcpy Plus layout hierarchy preparation (src/renderer/main/lib/layoutHierarchy.ts)\n' +
     'Scrcpy Plus desktop port input formatting (src/renderer/main/lib/portEndpoint.ts)\n' +
     'Scrcpy Plus screenshot PNG conversion (src/renderer/main/lib/screenshotPng.ts)\n' +
+    'Scrcpy Plus Harmony mirror page and session state (src/renderer/screencast/App.tsx, src/renderer/screencast/store.ts)\n' +
     'Scrcpy Plus screencast frame image loader (src/renderer/screencast/lib/util.ts)\n' +
     'Scrcpy Plus Harmony mirror pointer coordinates (src/renderer/screencast/lib/pointerPosition.ts)\n' +
     'Scrcpy Plus Harmony bundle name listing and filtering (src/main/lib/hdc/bundleList.ts)\n' +
@@ -64,7 +68,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus hdckit streaming log reader (hdc/Hilog, command/HilogCommand and Target.openHilog)\n' +
     'Scrcpy Plus hdckit UITest command replies and daemon PID inventory (hdc/deviceCommand, hdc/daemonInventory and UiDriver integration)\n' +
     'Scrcpy Plus hdckit UiDriver factory, constructor and control port allocation (Target.createUiDriver, hdc/UiDriver and hdc/controlPort)\n' +
-    'Scrcpy Plus hdckit UITest daemon startup preparation and agent replacement (hdc/daemonPreparation, hdc/agentInstall and UiDriver integration)\n' +
+    'Scrcpy Plus hdckit UITest daemon startup preparation and staged, verified agent replacement (hdc/daemonPreparation, hdc/agentInstall and UiDriver integration)\n' +
     'Scrcpy Plus hdckit explicit UITest daemon stop (hdc/daemonStop and UiDriver.stop)\n' +
     'Scrcpy Plus hdckit UITest agent compatibility inspection (hdc/agentCompatibility and UiDriver.shouldUpdateSdk)\n' +
     'Scrcpy Plus hdckit UiDriver control connection bootstrap, close and reconnect (hdc/UiDriver)\n' +
@@ -76,6 +80,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus workspace panel preferences (src/renderer/main/store/application.ts, src/renderer/main/store/layout.ts, src/renderer/main/store/process.ts, src/renderer/main/store/panelPreferences.ts)\n' +
     'Scrcpy Plus tab, setting and command palette controls, React wrappers and styles (vendor/luna-controls/, vendor/packages/luna-{tab,setting,command-palette}/src/ and src/renderer/_lunaControls.scss)\n' +
     'Scrcpy Plus desktop profile store registry (src/main/lib/store.ts)\n' +
+    'Scrcpy Plus Harmony screencast window and geometry (src/main/window/screencast.ts and screencastBounds.ts)\n' +
     'Scrcpy Plus desktop workspace window (src/main/window/main.ts)\n' +
     'Scrcpy Plus desktop startup and shutdown wiring (src/main/index.ts)\n' +
     await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'))
@@ -104,6 +109,7 @@ export async function vendorNotices(root) {
   const hostUsb = path.join(root, 'vendor/harmony-host')
   sections.push('HDC host USB library (hdc/libusb_shared.dll or hdc/libusb_shared.dylib)\n' +
     'libusb 1.0.26 — LGPL-2.1-or-later\n' +
+    'Windows packages and macOS packages built with --adhoc-sign or --release include corresponding source and rebuild instructions in hdc/. Other macOS builds retain the original SDK pair.\n' +
     'OpenHarmony reference sources and build files: https://github.com/openharmony/third_party_libusb/tree/db68b08abad0202c528766dc9eb9b8881d74e221\n\n' +
     await fs.readFile(path.join(hostUsb, 'libusb-AUTHORS'), 'utf8') + '\n' +
     await fs.readFile(path.join(hostUsb, 'libusb-COPYING'), 'utf8'))

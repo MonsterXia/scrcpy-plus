@@ -12,8 +12,8 @@
 
 1. 在同仓库的 `codex/release-<版本>` 发包预备 PR 中提交版本变更。确认最新提交的 `test`、`windows-package` 和 `macos-package-arm64` 通过后合入 `master`。
 2. GitHub → Actions → **Release Build** → Run workflow → 选择 `master`；或 `gh workflow run build.yml --ref master`。
-3. 等待两个平台成功，下载 `macos-release-arm64` 和 `windows-release-x64` artifacts。Mac 附带 DMG、最终 `.blockmap`、更新 YAML、独立 CLI tgz、DMG 公证结果和安装验证 JSON。
-4. 后续发布时使用同一次运行的附件。GitHub 更新 YAML 中安装包 URL 使用安全文件名（空格替换为 `-`），上传安装包和 blockmap 时按该 URL 命名，保持文件字节不变；不得混用旧构建的 YAML/blockmap。公开 Release 仍是单独操作。
+3. 两个平台各自将已安装的签名助手与可离线重建的源码附件配对，详见[签名器交付材料](ios-signing-migration.md#发行构建的重链接附件)。等待两个平台成功，下载 `macos-release-arm64` 和 `windows-release-x64` artifacts。Mac 附带 DMG、最终 `.blockmap`、更新 YAML、独立 CLI tgz、DMG 公证结果和安装验证 JSON。
+4. 后续发布时使用同一次运行的附件，将两个平台各自的 `ios-sign-relink-<Rust target>.tar.gz` 一并交付并计入发行校验和。GitHub 更新 YAML 中安装包 URL 使用安全文件名（空格替换为 `-`），上传安装包和 blockmap 时按该 URL 命名，保持文件字节不变；不得混用旧构建的 YAML/blockmap。公开 Release 仍是单独操作。
 
 缺少凭据、签名错误、公证拒绝/超时、票据缺失、Gatekeeper 拒绝、元数据不匹配或安装启动失败均阻止 Mac 产物上传。修复原因后重跑任务；不通过关闭公证或更改为 ad-hoc 绕过。
 

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import lockfile from 'proper-lockfile'
 import { extract } from '@electron-internal/extract-zip'
+import { installHostUsb } from './lib/host-libusb.mjs'
 import { prepareNativeResources } from './native-video-resources.mjs'
 
 const run = promisify(execFile)
@@ -24,6 +25,7 @@ export function deviceArchives(platform, arch) {
   return [
     {
       directory: 'hdc',
+      target,
       url: `${mirror}/442ef8604df6707cb7ddb5cb3f8dd63e5fd796b8/hdc/hdc-${target}.zip`,
       sha256,
     },
@@ -68,7 +70,7 @@ function missing(error) {
   if (error.code !== 'ENOENT') throw error
 }
 
-export async function prepareArchive(root, { directory, url, sha256 }) {
+export async function prepareArchive(root, { directory, url, sha256, target }) {
   await fs.mkdir(root, { recursive: true })
   const destination = path.join(root, directory)
   const previous = path.join(root, '.device-previous-' + directory)
@@ -97,6 +99,7 @@ export async function prepareArchive(root, { directory, url, sha256 }) {
     const unpacked = path.join(staging, 'files')
     await fs.mkdir(unpacked)
     await extract(zip, { dir: unpacked })
+    if (target === 'win-x64') await installHostUsb(unpacked, target)
     await installDirectory(destination, previous, unpacked)
   } finally {
     try {

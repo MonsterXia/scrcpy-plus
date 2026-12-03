@@ -2,6 +2,18 @@
 
 [发行输入清单](../../vendor/harmony-host/members.json)以下载 ZIP 的 SHA-256 索引成员。dev.5 成品与镜像的对应关系见[安装包取证](dev5-native.md)。历史 Echo 从 release.liriliri.io 迁往 GitHub 时只更换下载 URL；GitHub 的首次提交包含三个 ZIP，后续提交移动目录。两次提交都没有记录 SDK 包名、源码提交或编译命令。[旧地址迁移](https://github.com/liriliri/echo/commit/59ce4cead105e4a18377ffd93550896f6d840483) · [ZIP 导入](https://github.com/liriliri/electron-resources/commit/dfb80bfedac4b7cd05fd8fd5eca99a4acf38d0f7) · [目录移动](https://github.com/liriliri/electron-resources/commit/442ef8604df6707cb7ddb5cb3f8dd63e5fd796b8)
 
+## 从源码交付共享库
+
+[交付材料](../../vendor/harmony-host/libusb/)包含三份由本项目编译的共享库、实际使用的 30 个源码归档成员（含配置、AUTHORS 与 COPYING）、离线重建脚本和替换说明。源码取自下述 OpenHarmony 修订，各目标重复构建两次均逐字节相同，90 个公开 `libusb_*` 名称分别与历史镜像一致。工具链和系统 SDK 见[随包说明](../../vendor/harmony-host/libusb/libusb-README.md)，产物摘要见[新库清单](../../vendor/harmony-host/libusb/manifest.json)。
+
+- Windows x64 的初始化器在已验证的私有解包目录替换 DLL 并加入源码材料，再原子安装。build、pack 验证实际缓存和暂存摘要；使用旧缓存的开发者需重跑 `npm run init`。
+- Mac 两种架构的厂商签名 HDC 使用 Hardened Runtime。实际将新库直接置于原件旁，系统拒绝载入；因此开发缓存、可直接运行的 dist 和普通未要求签名的封装保留原装配对。在 `--adhoc-sign` 和 `--release` 的产品封装中，afterPack 将核过摘要的新库和重建材料写入应用，再由现有产品签名流程处理两份 Mach-O。macOS x64 继续用于初始化兼容。
+- arm64 实际复用已有 dist 执行此版本的 pack，挂载只读 ad-hoc DMG（SHA-256 `35921c01c69f46331eb9656481981dc697bee15e7ed8a22f6b1f6756525c56a5`），应用深度签名通过，已安装库的代码段和三份重建材料匹配，包内 HDC 返回 3.1.0b。正式签名、公证和物理设备通信需另记实测。Windows 安装验收检查 DLL、重建材料和 HDC 版本。产品设置支持指定外部 HDC 可执行文件，替换步骤见随包说明。
+
+在 `ece8833e` 上，[原生 Windows 作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/47070373878) 从初始化目录启动 HDC 3.1.0e，枚举空目标，并从服务进程模块表确认加载的 DLL 路径。[两平台升级作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/47070427200) 完成全量构建、从 dev.5 升级和安装后检查。Windows 核对完整 DLL；macOS 核对库签名及去签后的全部字节，仅允许签名造成的 `__LINKEDIT` 映射长度变化。两个安装包均核对三份源码材料和 HDC 版本。本地用重新签名的库篡改只读字符串，arm64 和 Rosetta x64 均拒绝该副本。现场未发现可用于本轮的鸿蒙 USB 设备，正式签名与物理通信仍待验。
+
+以下 SDK 和历史许可调查对应原始镜像。HDC 可执行文件仍来自镜像。
+
 ## 与官方 Toolchains 逐平台比对
 
 从 DevEco 的 OpenHarmony SDK 元数据服务读取 toolchains 的版本、归档摘要和下载地址。下列各包均已按服务给出的 SHA-256 复算，其内部 `toolchains/oh-uni-package.json` 标记 Release。两种 Mac 的镜像原件都通过 `codesign --verify --strict`。表中签名时间为北京时间，PE 时间为 UTC。

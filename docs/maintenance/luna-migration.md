@@ -94,7 +94,17 @@ npm run lint
 
 | 范围 | 尚待取得的证据 |
 |---|---|
-| macOS 和物理输入 | 日志窗口与[合并、拆分镜像菜单](desktop-context-menu-migration.md#macos-合并右侧与拆分2026-12-02)已通过系统合成输入。上述控件已有程序键盘与焦点证据。[镜像菜单跨屏缩放](desktop-context-menu-migration.md#macos-镜像菜单跨屏缩放2026-12-02)已在 2× 内置屏和 1× 外接屏验证。系统文件选择、物理触摸框选、系统菜单物理点选，以及进程图表等其他控件的跨屏 DPI 变化仍待验收。 |
+| macOS 和物理输入 | 日志窗口与[合并、拆分镜像菜单](desktop-context-menu-migration.md#macos-合并右侧与拆分2026-12-02)已通过系统合成输入。上述控件已有程序键盘与焦点证据。[镜像菜单跨屏缩放](desktop-context-menu-migration.md#macos-镜像菜单跨屏缩放2026-12-02)已在 2× 内置屏和 1× 外接屏验证。[设置目录选择器](luna-styles-migration.md#macos-系统目录选择2026-12-02)的系统合成取消、选取和表单回填已通过。物理触摸框选、系统菜单物理点选，以及进程图表等其他控件的跨屏 DPI 变化仍待验收。 |
 | 真机与系统服务 | Android/鸿蒙真机日志、应用操作及布局/截图采集，投屏工具栏的物理设备按键，系统剪贴板回读。各组 Windows 模拟设备实窗和真实进程指标的覆盖范围见上表。 |
-| 干净安装与升级 | 从同一源码构建 Windows x64 NSIS 与 macOS arm64 DMG，分别干净安装及从旧版升级。解开安装包、`app.asar` 和 unpacked，核对 renderer、内嵌及散装字体、文件哈希、签名和随包 notices。 |
+| 干净安装与升级 | Windows x64 NSIS 和 macOS arm64 DMG 的干净安装及 dev.5 升级按下方运行链接分别追踪。 |
 | MIT 发行 | 按总 runbook 继续追踪 Licia 等实际传递输入与对应发行单元。Luna 实现合入和 renderer 验收完成，项目整体许可证及最终发行制品仍由总发行流程核定。 |
+
+### 安装后检查的入口
+
+在 GitHub 托管运行器的 Windows NSIS 和 macOS DMG 安装检查中，`node script/check-luna-package.mjs <已安装的 resources 目录> [同一次构建的 dist 目录]` 比较完整 renderer 文件清单及逐文件内容、随包 notices、16 份历史署名和 MIT 段。它在 ASAR 和实际 resources 文件（含 unpacked）中查找基线 `87e36e54` 的五种 WOFF 字节和对应的连续 Base64 表示，打印 renderer、散装字体和 notices 的 SHA-256。安装器与 ASAR 的 SHA-256 沿用同一安装检查的输出，Windows 另记录安装器 Authenticode 状态，macOS 在安装副本上执行严格签名检查。
+
+本地用新建的 ASAR 比对了同一 staging 的 renderer 和 notices。把六个历史 icon.css 的 WOFF 分别以二进制和 Base64 嵌在 unpacked 测试文件中，12 次均按对应文件报错。该夹具用于检查检测能力。实际双平台干净安装和从 dev.5 升级的结论以运行器记录为准。
+
+提交 `3a18e804` 的 Windows x64 NSIS 和 macOS arm64 DMG 已通过干净安装。两份安装副本各有 40 个 renderer 文件与同次构建逐字节一致；Windows 检查 184 个 unpacked 文件、共 7,504 个资源文件，macOS 分别为 185 和 7,490。两边均检出完整的 16 份历史包声明，五种原字体匹配数均为零。Windows 记录 Authenticode 为 NotSigned，macOS 安装副本通过严格代码签名检查。安装器、ASAR 与 notices 的完整 SHA-256 均在对应日志中。[Windows 干净安装](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46849315458/job/143351476173) · [macOS 干净安装](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46849315458/job/143363099829)
+
+同一提交从 dev.5 升级的 Windows 安装副本通过同样的检查，ASAR 哈希与其干净安装一致。macOS 升级作业首次因托管 arm64 运行器容量取消，已单独重试。升级、启动烟测和安装后资源核对的各平台结果可在该工作流逐项查看。[Windows 升级](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46851572947/job/143371314408) · [两平台升级运行](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46851572947)

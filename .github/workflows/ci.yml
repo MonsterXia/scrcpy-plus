@@ -7,6 +7,10 @@ on:
     branches: [master]
   workflow_dispatch:
     inputs:
+      verify_electron_runtime:
+        description: Rebuild the pinned FFmpeg and test a private Electron runtime on both release platforms
+        type: boolean
+        default: false
       verify_ui_assets:
         description: Check installed Windows Chinese fonts across themes and display scales
         type: boolean
@@ -167,11 +171,14 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.verify_dev5_upgrade
         run: node script/prepare-dev5-upgrade.mjs
       - name: Install and smoke test Windows application
-        timeout-minutes: ${{ inputs.verify_usb_relink && 12 || 5 }}
+        timeout-minutes: ${{ inputs.verify_usb_relink && 17 || 10 }}
         env:
           SCRCPY_PLUS_CHECK_USB_RELINK: ${{ inputs.verify_usb_relink && '1' || '' }}
           SCRCPY_PLUS_FONT_EVIDENCE: ${{ inputs.verify_ui_assets && format('{0}/ui-font-evidence', runner.temp) || '' }}
         run: ./script/check-windows-install.ps1
+      - name: Verify the delivered iOS signer sources offline
+        shell: bash
+        run: python script/ios-sign/kit.py verify release/*/ios-sign-relink-x86_64-pc-windows-msvc.tar.gz
       - name: Upload Chinese UI measurements and screenshots
         if: ${{ !cancelled() && inputs.verify_ui_assets }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -227,3 +234,10 @@ jobs:
         env:
           SCRCPY_PLUS_CHECK_USB_RELINK: ${{ inputs.verify_usb_relink && '1' || '' }}
         run: node script/check-macos-install.mjs
+      - name: Verify the delivered iOS signer sources offline
+        shell: bash
+        run: python script/ios-sign/kit.py verify release/*/ios-sign-relink-aarch64-apple-darwin.tar.gz
+
+  electron-runtime-probe:
+    if: github.event_name == 'workflow_dispatch' && inputs.verify_electron_runtime
+    uses: ./.github/workflows/electron-runtime-probe.yml

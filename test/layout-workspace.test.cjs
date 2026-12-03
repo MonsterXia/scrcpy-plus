@@ -95,7 +95,7 @@ async function fixture(t, realSplit = false) {
           'tree',
         )
       },
-      './Screenshot': (props) => {
+      './LayoutPreview': (props) => {
         image = props.image
         return h('div', { 'data-preview': true })
       },

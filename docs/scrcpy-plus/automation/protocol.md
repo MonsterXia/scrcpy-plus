@@ -34,6 +34,7 @@ POSIX 目录使用 0700，凭据文件使用 0600，并拒绝符号链接目录�
 - 传输/鉴权/发现：`src/main/automation/{server,auth,discovery}.ts`。
 - 业务注册与设备适配：`src/main/automation/service.ts`。
 - 生命周期/profile：`src/main/automation/{lifecycle,profile}.ts`、`src/main/index.ts`。
+- 响应编码：`src/common/automation/wire.ts`。两个 bin 的响应解码、二进制长度与 artifact 校验：`src/common/automation/wireReader.ts`。
 - 客户端/参数/输出：`src/cli/`。
 
 协议不兼容的更改必须调整版本；兼容新增操作同步 schema、CLI 参考、能力矩阵和对应测试。

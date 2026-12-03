@@ -64,7 +64,13 @@ try {
     path.join(application, 'Contents/Info.plist')], { encoding: 'utf8' }).trim(), 'Icon')
   await access(executable, constants.X_OK)
   await access(hdc, constants.X_OK)
+  run(process.execPath, ['script/check-host-libusb.mjs', path.dirname(hdc)])
   run(process.execPath, ['script/check-android-usb-package.mjs', resources, 'darwin-' + process.arch, dmg])
+  run(process.execPath, ['script/check-luna-package.mjs', resources])
+  if (process.env.IOS_SIGN_RELEASE_DIR) {
+    run(process.env.IOS_PYTHON, ['script/ios-sign/kit.py', 'seal', process.env.IOS_SIGN_RELEASE_DIR,
+      path.join(resources, 'ios-provisioning'), dmg], 180_000)
+  }
   if (process.env.SCRCPY_PLUS_CHECK_USB_RELINK === '1') {
     run(process.execPath, ['script/check-android-usb-relink.cjs', resources, executable], 8 * 60_000)
   }

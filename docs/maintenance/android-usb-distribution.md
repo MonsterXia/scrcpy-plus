@@ -18,6 +18,8 @@
 
 ## 产物验证
 
+本节至小米真机验收使用第一轮裁剪规则。复验这些历史样本时使用 `4dfc33fb` 检出的检查器；后续规则还会检出当时保留的测试文件和非目标预构建。
+
 [检查器](../../script/check-android-usb-package.mjs)分别扫描整个 ASAR 索引和磁盘上的 unpacked 目录，按文件名检出三个示例，即使被移动到另一子目录也会失败。它还读取 JS 入口、libusb 编译清单和核心源码，对照 USB MIT、libusb LGPL 全文与桌面 notices，并检查目标平台 binding 的索引标志和实际文件。Windows 安装脚本在 NSIS 安装后运行，macOS 安装脚本在从 DMG 复制应用后运行。
 
 | 实际输入 | ASAR SHA-256 | 验证结果 |
@@ -154,3 +156,15 @@ owns_listener
 | 物理拔插 | 保持上述投屏 running，现场拔下小米 USB 线。IOKit 节点消失，桌面设备列表中该 key 数量降为 0；旧投屏记录转为 stopped，本次命名客户端在该会话的租约数为 0，主进程到 5037 的连接已释放。插回同一台手机后，IOKit 再次枚举，原 SDK 服务 PID 仍在监听并报告 device。桌面只列出一个 Android，原 key 恢复 ready；概览再次返回上述三项，重新启动投屏并等到 running。释放新租约后，SDK 仍可读出相同型号。 |
 
 收尾核对本次命名客户端租约数为 0，再按 PID 结束独立候选桌面和本次启动的前台 ADB，确认 5037 恢复空闲。macOS arm64 的直连、已有 ADB 和物理拔插三项均已有真机证据。Windows x64 的相同三项仍待在 Windows 主机上验收。
+
+## 按封装目标筛选 USB 预构建（2026-12-02）
+
+以 `4dfc33fb` 为基线，electron-builder 在收集生产依赖时排除 `usb/test` 和 `usb/libusb/tests`。macOS 保留通用 `darwin-x64+arm64` 预构建；Windows 使用封装目标的 `${arch}` 保留对应的 `win32-<arch>`。默认优先加载的 `build/Release`、运行时 JS、核心源码和许可证继续随包。安装检查器同时检查 ASAR 索引和 unpacked 目录。
+
+本地对照使用上节组件的同一份 dist 副本，经新规则和 ad-hoc 签名生成 DMG。在 macOS arm64 上只读挂载，运行 `codesign --verify --deep --strict` 和 `node script/check-android-usb-package.mjs "$APP/Contents/Resources" darwin-arm64 "$DMG"` 均通过。DMG SHA-256 为 `20d2b2c1667ec54ab5a003965cd44cef03177a4a3cc9b332113d93e4c0d0eb5e`，ASAR 为 `2973e7aef34f0177bafecef77fe068c0d99441e908457dff27090f3f3d7207b0`。
+
+- `usb` 的 ASAR 文件数从 185 减至 157，少了 11 个预构建和 17 个测试文件，逐项比对保留文件的 SHA-256 均相同。用新检查器扫描前一组件样本，ASAR 与 unpacked 均报出非目标预构建和测试 shim。
+- 在 DMG 自带的 Electron 中分别使用默认模式和 `PREBUILDS_ONLY=1`，各自从 ASAR 的 usb 包加载对应 binding，Tango 两次均枚举到 Mi 10 Ultra。概览、投屏及实物拔插的结果对应上节的包哈希。
+- `node --test test/release-pack.test.cjs` 通过 11/11，覆盖 builder 对 Windows x64、ia32、arm64 和 macOS 两种架构的实际文件匹配。Windows 真机仍需在 Windows 主机连接已授权 Android 手机。静态链接材料按[原生材料表](dev5-native.md)跟踪。
+
+[双平台升级 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46844606890) 在实现提交 `9b1f3dec` 上从公开 dev.5 原地升级后检查安装目录。Windows x64 EXE SHA-256 为 `21f4a1b9a367bf6522c235e3b9c6fc30288fe80fa38f983d357698b363673d1e`，安装后 ASAR 为 `6dd89a75542697ab4ce230b13207f44fb37c3165e048ff14ce57c2ff70fc72bd`。macOS arm64 DMG 为 `dc3357e25c73cc80acdadecf648b7cf19e63dc3163bf574b2058923b1f015c41`，安装后 ASAR 为 `0b25d315035e8ae4e2f7947b267a146205bbc65af8210844113d99552587d037`。两端的载荷和启动检查均通过。
