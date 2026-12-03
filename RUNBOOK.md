@@ -130,7 +130,7 @@ macOS arm64 使用本轮 CLI、独立测试服务和已安装的设备助手连�
 
 ## Echo WebView 面板
 
-以 `7868a337` 为行为基线重写 WebView 面板的行数据、轮询和选择。Windows 28 项定向测试通过，生产 renderer 构建和基于模拟数据的实际 Luna 网格验证通过。鸿蒙检查器使用本地转发的页面 WebSocket。Android 继续使用独立检查器 IPC。混合来源的面板及样式保留现行许可证，真机检查继续验收。见 [Echo 来源与复验](docs/maintenance/echo-migration.md#webview-面板)。
+以 `7868a337` 为行为基线重写 WebView 面板的行数据、轮询和选择。Windows 最终定向 61 项通过，含实际主进程发现处理器与 Luna 网格的夹具。没有合法页面 ID 的行无法启用检查器或浏览器。鸿蒙检查器连接本次发现分配的本地转发端口，Android 继续使用独立检查器 IPC。混合来源的面板及样式沿用现行许可证，真机检查继续验收。见 [Echo 来源与复验](docs/maintenance/echo-migration.md#webview-面板)。
 
 ## CLI 合并窗口截图（2026-11-28）
 

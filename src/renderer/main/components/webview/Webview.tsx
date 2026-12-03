@@ -10,15 +10,16 @@ import store from '../../store'
 import Style from './Webview.module.scss'
 
 interface WebviewPage {
-  id: string
+  id?: string
   title: string
   url: string
   type: string
   faviconUrl?: string
-  webSocketDebuggerUrl?: string
+  desktopWebSocketDebuggerUrl?: string | null
 }
 
-type WebviewRow = Pick<WebviewPage, 'id' | 'url' | 'type' | 'webSocketDebuggerUrl'> & {
+type WebviewRow = Pick<WebviewPage, 'id' | 'url' | 'type' | 'desktopWebSocketDebuggerUrl'> & {
+  gridKey: string | number
   titleText: string
   title: HTMLSpanElement
 }
@@ -39,8 +40,9 @@ const columns = computed(() =>
   ].map((column) => ({ ...column, sortable: true })),
 )
 
-function toRow(page: WebviewPage): WebviewRow {
-  const { id, url, type, title: titleText, faviconUrl, webSocketDebuggerUrl } = page
+function toRow(page: WebviewPage, index: number): WebviewRow {
+  const { url, type, title: titleText, faviconUrl, desktopWebSocketDebuggerUrl } = page
+  const id = typeof page.id === 'string' && page.id.trim() ? page.id : undefined
   const title = document.createElement('span')
   if (faviconUrl) {
     const icon = document.createElement('img')
@@ -48,10 +50,11 @@ function toRow(page: WebviewPage): WebviewRow {
     title.append(icon)
   }
   title.append(titleText ?? '')
-  return { id, url, type, titleText, title, webSocketDebuggerUrl }
+  // Numeric view keys keep ID-less rows distinct without creating page IDs.
+  return { gridKey: id ?? index, id, url, type, titleText, title, desktopWebSocketDebuggerUrl }
 }
 
-function harmonyInspector(endpoint: string | undefined) {
+function harmonyInspector(endpoint: string | null | undefined) {
   if (typeof endpoint !== 'string') return
   // The Harmony discovery path exposes a local TCP forward. Keep the inspector
   // destination fixed and accept only a page socket, with no extra URL parameters.
@@ -104,7 +107,7 @@ export default observer(function Webview() {
         if (!current()) return
         const rows = pages.map(toRow)
         setCatalog((previous) => {
-          const selectedId = previous.bundle.pid === bundle.pid
+          const selectedId = previous.selectedId !== undefined && previous.bundle.pid === bundle.pid
             ? rows.find(({ id }) => id === previous.selectedId)?.id
             : undefined
           return { bundle, rows, selectedId }
@@ -144,8 +147,11 @@ export default observer(function Webview() {
       ),
     )
   }, [rows, filter])
-  const selection = visible.find((row) => row.id === selectedId)
-  const inspectorUrl = !android && harmonyInspector(selection?.webSocketDebuggerUrl)
+  const gridRows = useMemo(() => visible.map((row): [WebviewRow, { selectable: boolean }] =>
+    [row, { selectable: row.id !== undefined }],
+  ), [visible])
+  const selection = selectedId === undefined ? undefined : visible.find((row) => row.id === selectedId)
+  const inspectorUrl = !android && harmonyInspector(selection?.desktopWebSocketDebuggerUrl)
   const browserUrl = selection && (!android || /^https?:\/\//i.test(selection.url))
     ? selection.url
     : undefined
@@ -160,7 +166,7 @@ export default observer(function Webview() {
     connectKey && store.target?.key === connectKey && store.panel === 'webview'
 
   async function inspect() {
-    if (!connectKey || !selection || !actionIsCurrent()) return
+    if (!connectKey || !selection?.id || !actionIsCurrent()) return
     if (!android) {
       if (inspectorUrl) main.openWindow(inspectorUrl, 'devtools')
       return
@@ -181,8 +187,13 @@ export default observer(function Webview() {
         .forEach((row) => {
           const data = (row as HTMLElement & { dataGridNode?: { data: WebviewRow } }).dataGridNode?.data
           if (!data) return
-          row.tabIndex = 0
-          row.dataset.webviewId = data.id
+          if (data.id === undefined) {
+            row.removeAttribute('tabindex')
+            delete row.dataset.webviewId
+          } else {
+            row.tabIndex = 0
+            row.dataset.webviewId = data.id
+          }
           row.setAttribute('aria-label', `${data.titleText}, ${data.url}`)
         })
     }
@@ -294,9 +305,9 @@ export default observer(function Webview() {
           onSelect={(node) => select((Array.isArray(node) ? node[0] : node)?.data.id)}
           onDeselect={() => select()}
           columns={columns.get()}
-          data={visible}
+          data={gridRows}
           selectable
-          uniqueId="id"
+          uniqueId="gridKey"
           onCreate={(grid) => {
             dataGridRef.current = grid
             grid.fit()

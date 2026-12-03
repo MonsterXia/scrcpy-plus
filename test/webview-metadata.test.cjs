@@ -42,6 +42,7 @@ async function fixture(t, metadata) {
     id: 'synthetic-page', title: 'Synthetic title', type: 'page',
     url: 'https://example.test/page?x=1&y=2',
     webSocketDebuggerUrl: 'ws://localhost:1234/devtools/page/synthetic-page',
+    desktopWebSocketDebuggerUrl: 'ws://127.0.0.1:1234/devtools/page/synthetic-page',
     ...metadata,
   }
   const h = React.createElement
@@ -133,7 +134,7 @@ for (const faviconUrl of [
     await f.click('debug')
     assert.deepEqual(f.opened, [
       ['https://example.test/page?x=1&y=2'],
-      ['devtools://devtools/bundled/inspector.html?ws=localhost:1234/devtools/page/synthetic-page', 'devtools'],
+      ['devtools://devtools/bundled/inspector.html?ws=127.0.0.1:1234/devtools/page/synthetic-page', 'devtools'],
     ])
   })
 }
