@@ -41,6 +41,9 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Installed HDC and libusb check failed' }
   node script/check-android-usb-package.mjs (Join-Path $installDir 'resources') win32-x64 $installer
   if ($LASTEXITCODE -ne 0) { throw 'Installed Android USB package check failed' }
+  node script/check-luna-package.mjs (Join-Path $installDir 'resources')
+  if ($LASTEXITCODE -ne 0) { throw 'Installed Luna asset check failed' }
+  Write-Host "Installer Authenticode: $((Get-AuthenticodeSignature -LiteralPath $installer).Status)"
   if ($env:IOS_SIGN_RELEASE_DIR) {
     & $env:IOS_PYTHON script/ios-sign/kit.py seal $env:IOS_SIGN_RELEASE_DIR (Join-Path $installDir 'resources/ios-provisioning') $installer
     if ($LASTEXITCODE -ne 0) { throw 'Installed signing helper differs from its source kit' }
