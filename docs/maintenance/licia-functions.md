@@ -202,3 +202,38 @@ Windows x64 / Node 22.21.1：旧版通过六项兼容契约，本批生产及隔
 保留原来的 CommonJS 深路径、公开声明、环境索引、上游测试和 MIT 来源。未验证实际设备、Electron 实窗或安装包；不据此标记此类验收已完成。回退本批并重建 vendor 可恢复旧输入。
 
 独立审查补齐了 Ajax 内容类型读取顺序、XHR 异常响应头以及不具备 Reflect.construct 的懒加载回退；三个修正均以可重复的本地合成夹具验证。
+
+
+## 格式、命令行与资源编解码（30 项）
+
+| 分组 | 替换的输入 | 兼容边界 |
+| --- | --- | --- |
+| 资源编解码 | `unzip zip md5 sha1 rc4 dataView compressImg mime fileType morse` | 保留旧格式和算法兼容，不把旧散列或加密算法视作安全机制。 |
+| 格式与命令行 | `cliHelp parseArgs ini sizeof splitPath table template moment toDate Validator` | 保留公开解析、格式化与选项约定。 |
+| 颜色与浏览器 | `Color hslToRgb rgbToHsl randomColor ansiColor Tween easing theme notify parseHtml` | 保留颜色转换、缓动及浏览器对象生命周期；通知仅使用替身。 |
+
+保留原来的 CommonJS 深路径、公开声明、环境索引、上游测试和 MIT 来源。三组分别在各自基线和候选的两个构建中通过定向契约。压缩与图片组在真实 Chrome 处理合成 PNG；颜色组的系统通知使用替身。未验证实际设备、Electron 实窗或安装包；不据此标记此类验收已完成。回退本批并重建 vendor 可恢复旧输入。
+
+独立审查复现缺少 Object.keys 或原生数组迭代方法的旧宿主回归。修正五个模块的键枚举、数组访问与闭合标签扫描，补八项隔离宿主回归。
+
+
+## 基础类、运行时内省与宿主（28 项）
+
+| 分组 | 替换的输入 | 兼容边界 |
+| --- | --- | --- |
+| 基础类 | `Benchmark Channel HeapSnapshot Promise Semaphore Trace Tracing` | 保留调度、队列和 Promise 的原生或 JS 回退。 |
+| 运行时内省 | `bind debug define defineProp deprecate detectMocha evalJs extractBlockCmts fnArgs fnParams golangify stackTrace stringifyAll toSrc` | 保留注册、对象属性、调用包装和源码处理约定。 |
+| 随机和宿主 | `randomId randomItem sample seedRandom shuffle workerize wx` | 保留随机数映射、Worker 消息与小程序宿主回退。 |
+
+保留原来的 CommonJS 深路径、公开声明、环境索引、上游测试和 MIT 来源。原始外部网络和懒加载夹具仍保留 pending，先前批次以本地替身验证这些路径；真实微信小程序宿主仍未验收。未验证实际设备、Electron 实窗或安装包；不据此标记此类验收已完成。回退本批并重建 vendor 可恢复旧输入。
+
+独立审查补齐了 Vite CommonJS 的 deprecate 原生加载、旧宿主缺少数组方法的兼容回退、Trace 可覆写的线程事件接口及历史参数个数。清单核对测试验证全部 456 个模块都有唯一 TS 输入、CommonJS 产物、声明和原上游测试。保留混合构建夹具供历史基线对照，不将其计入生产输入。
+
+
+### 456 个历史深路径的整体验证
+
+候选树 456 个 TS 输入、0 个旧 JS 输入。常规和 fallback 各保留相同的 917 个 JS／声明文件；Node 与 browser 的运行时和类型索引及根类型入口逐字节一致，456 个公开深路径的声明类型双向兼容。上游测试、来源清单、upstream 归档和 MIT 许可均未改动。
+
+Windows 全量应用 2,230 通过、15 跳过；上游常规与 fallback 各 606 通过、4 个外部夹具 pending。最终集成的 128 项专项在两模式均通过，含真实无头 Chrome 的浏览器、DOM 与图片样本；main、preload、renderer 生产构建和 lint/i18n 通过。真实微信小程序、实际设备、安装和 Electron 实窗未验收；不发布版本。
+
+正式统计只依据拉取后的远端 master：`node script/licia-migration-status.mjs --ref scrcpy-plus/master`。候选不计入合入进度。
