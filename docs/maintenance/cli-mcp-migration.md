@@ -175,3 +175,41 @@ shasum -a 256 "$audit"/*.tgz "$audit/package/THIRD_PARTY_LICENSES.txt"
 ```
 
 macOS 27.2.1 arm64，Node 22.22.3，npm 10.9.8。在第二个空目录逐条执行上述命令，两次打包哈希一致。候选 tgz 为 215,382 字节，SHA-256 为 `82b24e4c830c245d6444deab76f4d0dc6ad968ce6c97b5dcafce7b27d52409f0`，解包 notices 为 `e06c5b93d615024c2c0f864ca52fe08da7ea10bb657f555585fa7b339aa54a9f`。定向用例 43/43；以本次解包目录复跑离线安装验收通过，CLI schema、MCP stdio 的 44 项工具及双方无服务错误均符合预期。本批未复测 Windows、桌面互通或真机。后续仍需处理完整 URI、emoji、base64 / datetime 两处改编、自有代码授权和同提交多平台发行联验。
+
+## Zod emoji 的替换沿革与随包许可
+
+基线 `21dbe0fe`。Joseph Lozano 在 Zod #2045 引入 Kevin Scott 文章中署名 lodash 的字符范围表达式。中间修订缩短了范围表达式；#2090 删除当时的字面量，改用 Unicode 的 `Extended_Pictographic` 与 `Emoji_Component` 属性。#6347 将交替项合为一个字符类，#6532 增加基字符前瞻。现行校验由 Zod 的 JavaScript 代码和 Node 的 Unicode 属性匹配执行。文章链接仍在源文件注释中。随包声明据此保留历史来源、替换作者及 Zod 4.6.7 的 MIT 原文。[引入](https://github.com/colinhacks/zod/pull/2045/files) · [中间修订](https://github.com/colinhacks/zod/commit/39cbb6971c3dca09cbc0acdca2d3995dfd26aab2) · [属性替换](https://github.com/colinhacks/zod/pull/2090/files) · [字符类](https://github.com/colinhacks/zod/pull/6347/files) · [基字符检查](https://github.com/colinhacks/zod/pull/6532/files)
+
+按根锁的 SHA-512 核验 Zod 4.6.7 npm tarball 后，`package/v4/core/regexes.js` 与 `package/LICENSE` 均与构建输入逐字节相同。`mcp.cjs` 输入图中该模块贡献 3,893 字节。在解包的 MCP 中定位到新版模式并核对两条历史字面量均已移除。CLI 与 MCP 的 SHA-256 和 #194 基线相同，7 个随包文件中仅 notices 改变。可按上文的 `build:cli`、`npm pack`、解包步骤复验，并对照锁定文件及上述 PR 的正则差异。[锁定版本的源码](https://github.com/colinhacks/zod/blob/b500a2ee95134f81d74da7911d7378dd2853d042/packages/zod/src/v4/core/regexes.ts)
+
+macOS 27.2.1 arm64，Node 22.22.3，npm 10.9.8。tgz SHA-256 为 `c5e3bf765a5c85c2b0516dbb400e4fb8e97e2eb005a0daeaafe1c5f7e9023458`，解包 notices 为 `5ce264ac60c3ec0b44168790348e2dadfc8181e41700582baeb180d442dadafe`。定向 43/43，离线安装后 44 项 MCP 工具、CLI schema 和无服务错误通过。其余完整 URI、base64、datetime 及自有代码授权继续分批处理。
+
+## 独立包 Base64 格式
+
+基线 `4a4b2297`（emoji 批次 [#212](https://github.com/MonsterXia/scrcpy-plus/pull/212) 合入点）。独立包现在用本仓库 MIT 模块 `src/mcp/base64-format.mjs` 表达标准字母表、四字符分组总长度和末尾最多两个填充字符。空串和非零尾部填充位仍按原规则接收。Zod 4.6.7 的运行时 base64 校验另走自身的字符与长度检查，此替换涉及它向 JSON Schema 输出的正则。[RFC 4648 第 3.2、4 节](https://www.rfc-editor.org/rfc/rfc4648#section-4)
+
+构建时 `script/lib/cli-zod-formats.mjs` 在 ESM 格式模块显式重导出新绑定，其余导出来自原始模块。npm 锁与本机安装复用上游文件。构建检查新模块确实写入 MCP；包测试对成品检查新字面量存在、旧字面量已移除及 MIT 文本。随包声明继续保留原回答、署名和 CC BY-SA 3.0 链接作为上游沿革。回退本批提交并重建即可恢复原模式。
+
+macOS 27.2.1 arm64、Node 22.22.3。按上文构建、打包、解出 7 个文件并与构建目录比对。tgz SHA-256 为 `c397009124e743ba1b01dc3c970718387d49609dd7c9e391ee50dbedfe779f3a`，MCP 为 `9455dbfde0c68de9f6ad18941c0abc7077ca04807ee0f0b31cbf35b7db002c65`，CLI 与基线相同。定向 44/44，包含 9,841 个长度 0–8 的字母/填充/非法字符组合和真实服务协议测试。离线安装后 CLI schema、MCP 44 项工具与服务缺失错误通过。后续处理 datetime、完整 URI 与自有代码授权。
+
+## 独立工具服务器的完整 URI 输入
+
+基线 `ad7f525c`（Base64 批次 [#221](https://github.com/MonsterXia/scrcpy-plus/pull/221) 合入点）。SDK 2.4.0 Node shim 导入的 Ajv provider 是完整 URI 与 URI-reference 表达式的分发路径。独立服务注册 `tools/list`、`tools/call`，保留 SDK 握手、stdio、协议消息校验和应用参数检查。低层 Server 使用该 provider 校验由服务端主动发起的表单询问答复；另一入口为 SDK 的 `fromJsonSchema()`。这两条能力均未被 Scrcpy Plus 的工具调用。直接注入 Server 选项仍会打入 289,291 字节的 provider。[SDK v2.4.0](https://github.com/modelcontextprotocol/typescript-sdk/tree/v2.4.0/packages/server)
+
+独立 MCP 的构建将 SDK 内部 `_shims` 映射到 `src/mcp/tools-only-shim.mjs`，提供 Node 的真实 process。显式使用 JSON Schema 表单校验会报错；该边界也适用于通过 bin 的 `createMcpServer()` 取得 Server 实例再主动发起表单请求的调用者。变更限于本项目提供的工具服务。构建核对 SDK 版本、Node shim SHA-256 和输入图。若将来添加主动询问、从 JSON Schema 生成验证器或升级 SDK，须重新选择 provider 并核对随包许可。
+
+按上文构建、打包后复验。MCP 输入图无 Ajv 或 cfWorker provider。从基线 source map 的 ajv-formats 3.0.1 `dist/formats.js` 提取完整 URI 和 URI-reference 字面量，二者均在基线的 `mcp.cjs` 命中，在候选解包文件中均无匹配。新的 SDK 嵌套 notices 保留实入包的 content-type 与 Rolldown 的完整声明；此前版本的 Ajv 及其嵌套来源仍可在[基线声明](https://github.com/MonsterXia/scrcpy-plus/blob/ad7f525c/vendor/cli-notices/mcp-server-2.4.0.txt)查阅。回退本批并重建可恢复 SDK 原 provider 与全套声明。
+
+macOS 27.2.1 arm64，Node 22.22.3，定向 44/44。MCP 协议测试改从正式 `build-cli.mjs` 启动产物，覆盖 legacy/2026 stdio、错误、取消和二进制。离线安装 44 项工具和两端无服务错误通过。tgz 154,506 字节，SHA-256 为 `7af2247a4a62c94a5c28f0814dc2a965a44dea3c2e9efb5433af3fcf03b0f8b9`；MCP 为 `4ba1453eca28152f28abe3761131913712800ce50c14666e07cfd394062fc836`。包许可仍为 AGPL；下一项为 datetime 的同源时间规则。
+
+## 独立包的日期、时间与 datetime
+
+基线 `74c33679`（完整 URI 批次 [#236](https://github.com/MonsterXia/scrcpy-plus/pull/236) 合入点）。Zod #1494 引入注明改编自 Brock Adams 回答的日期时间模式，#2522 提取共享的日期与时间规则，后续修订加入了月长、闰年与精度等检查。锁定版本的三个 ISO schema 分别使用 `date`、`time(def)`、`datetime(def)`。独立包在同一个 ESM 格式入口替换这三个绑定，原回答、首版与许可链接作为沿革保留。[最初改编](https://github.com/colinhacks/zod/pull/1494/files) · [共享提取](https://github.com/colinhacks/zod/pull/2522/files) · [构建版本](https://github.com/colinhacks/zod/blob/b500a2ee95134f81d74da7911d7378dd2853d042/packages/zod/src/v4/core/schemas.ts)
+
+MIT 模块 `src/mcp/iso-formats.mjs` 按公历月长和四百年闰年周期构造日期，分别组合分钟、秒、小数部分与时区。延续基线的四位年份（含 0000）、00–59 秒、分钟精度、本地时间以及可选数值偏移。带时区的默认精度要求秒；显式精度 -1 接收分钟。Zod JSON Schema 中三项正则文本会变化，既有工具名和参数契约保持原样。[RFC 3339 日期范围与闰年](https://www.rfc-editor.org/rfc/rfc3339#section-5.7)
+
+在 macOS 27.2.1 arm64、Node 22.22.3 上执行上文的构建、打包、解包和离线安装。定向命令追加 `test/automation-iso-formats.test.cjs`，共 47/47 通过。日期覆盖全部 10,000 个年份的 2 月 29 日、8 个边界年份的月日组合及非法表示；时间/日期时间覆盖 8 个精度值、local/offset 组合、时区与小数边界。测试通过构建插件验证三个 Zod schema 实际发出的 pattern；成品图包含独立模块。tgz 的 SHA-256 为 `eb4c7adb72e1047aae8a357e56102cfcbf309b5f0f1b0bf9b332801a3c817829`，解包 MCP 为 `71c6efbadc04d6bb34d3767bb7d7c4b157a9ebc4817a5e2cd60bfb454ee15102`。回退本批可恢复上游三个绑定。
+
+双向互通均使用独立 profile、真实回环服务及 service.status。按发行 SHA-256 核对 dev.4 tgz 后，按上文 `SCRCPY_PLUS_TEST_CLIENT_PACKAGE` 用其两个入口访问候选服务。反向由 `git archive v1.0.5-dev.4` 取生产 server/service 模块，用候选解包出来的两个 bin 调用；均返回相同的旧版本、实例、API 版本与 PID。本次无需启动完整 Electron 或访问设备。Windows 的旧 profile ACL 限制沿用前述记录。
+
+#194 之后的四项依赖片段均已取得适用于成品的依据或从 tgz 移除。整体 AGPL 声明仍在；自有输入的逐路径授权、旧版 Windows 互通及同提交桌面和 CLI 发行联验继续按各自条件推进。

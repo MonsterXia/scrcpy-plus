@@ -60,11 +60,41 @@ node script/check-luna-inputs.mjs
 - Electron 45 使用生产 renderer 和模拟设备。基线四组刷新交互通过，新加的多行断言在基线复现：123.5 CSS px 高的卡片内，图标中心比正文中心高 38.75 px。候选四组分别核对鼠标/Enter 刷新、Tab 焦点、真实翻译、连续通知间距和超时。再从应用列表的“安装”按钮经模拟文件选择和安装桥接，触发带长路径和 `&` 的真实成功提示。两种语言 × 两种主题的三行正文实测均高 62.5 px，图标与正文中心偏移均为 0 px。五行样式用例的偏移也均为 0 px。实窗报告和截图在运行命令的输出目录中。
 - 生成物 SHA-256：CJS `33debbb95b9bbd2928e9a61735dd839f4bec8a02f4d1625d6d61a0c22ed7a5bb`，ESM `4d79d6c728b73d6e9df4097ed2e709caf995fa8de902761e6eea70fdeea88da1`，包 CSS `c890169a328a22aa1143a2c2146eae7d431f30b121ca59284d3895d3268bc5c3`。实际输出 `dist/renderer/assets/app-BamaEpzG.css` 的 SHA-256 为 `2f9392e2ab56281a4b33d03d5c4d29d5a0904b897f413f1bafec1864ecc004bf`。旧通知字体为 1620 字节，SHA-256 `4dc3f74e87fc7d2ee27d8dba5c9dacfa94cee4d0a05819f48bd0c46b842f2ac7`；逐个检查 renderer 资产及 CSS 解码的 base64 后未命中。
 
+## macOS arm64 控件联合验收（2026-12-02）
+
+在 `0bd014c2` 基线上使用 Node 22.22.3、Electron 45.0.0 和独立测试配置重建本地包、main、preload、renderer。菜单探针已随 [#206](https://github.com/MonsterXia/scrcpy-plus/pull/206) 合入 `0bd014c2`。图标多选探针原先固定发送 Control，macOS 将 Control 点击解释为右键；改用 Playwright 的 ControlOrMeta 后，macOS 发送 Command，Windows 保持 Control。以下组件复验使用程序输入。
+
+| 范围 | macOS 观测 |
+| --- | --- |
+| 表格与菜单 | [五处生产表格](luna-grid-migration.md#macos-五处生产表格2026-12-02)的两种语言与两种主题均通过。独立菜单另验全屏、键盘、子菜单、关闭还焦及外部点按。 |
+| 图标列表与框选 | 96 项组件列表以及 120 项应用界面的双语明暗、名称、回退图标、筛选、滚动和选择。另验拖选取消恢复、多选切换、详情还焦与卸载。 |
+| 工具栏、模态、设置、标签与命令面板 | 中英文 × 明暗四组通过。覆盖工具栏键盘及卸载、模态确认取消、标签关闭、设置输入、受控命令面板与焦点。路径选择的接受和取消使用模拟应答。 |
+| 日志、虚拟列表与进程图 | 四组日志各写入 11,000 条，保留最后 10,000 条，复制断言读取夹具结果。虚拟列表以英文浅色测量 2,000 行、64,000 px 高度和手动滚动。独立进程窗口真实采样 CPU 和内存，三档缩放核对画布，并关闭重开。 |
+| 图像、布局树、分栏与通知 | 四组布局验证截图与布局树双向选中、分栏拖动、图片缩放和卸载。截图在两个窗口宽度的 24 个切页组合中逐帧通过。四组通知的刷新、长路径安装提示、焦点与超时通过。设备截图及安装桥使用夹具。 |
+
+在安装依赖并重建后运行以下命令。联合定向测试 52/52 通过，lint 与 i18n 通过。
+
+```sh
+node script/check-luna-grid.mjs
+node script/check-luna-menu.mjs
+node script/check-luna-icons.mjs
+node script/check-application-icons.mjs
+node script/check-luna-controls.mjs
+node script/check-luna-styles.mjs candidate
+for mode in list log monitor; do node_modules/.bin/electron script/check-luna-stream.cjs "$mode" || exit 1; done
+node_modules/.bin/electron script/check-luna-process-built.cjs
+node script/check-luna-layout.cjs release/luna-macos/layout.json
+node script/check-screenshot-navigation.cjs release/luna-macos/navigation.json
+node script/check-main-feedback.cjs release/luna-macos/feedback
+node --test --test-concurrency=2 test/luna-*.test.cjs test/vendor.test.cjs test/data-grid-height.test.cjs
+npm run lint
+```
+
 ## 剩余验收项
 
 | 范围 | 尚待取得的证据 |
 |---|---|
-| macOS 和物理输入 | 日志窗口与[合并、拆分镜像菜单](desktop-context-menu-migration.md#macos-合并右侧与拆分2026-12-02)已通过系统合成输入。其余控件的键盘、系统文件选择和焦点仍待逐项复验。物理触摸框选、系统菜单物理点选，以及跨物理显示器的 DPI 变化。 |
+| macOS 和物理输入 | 日志窗口与[合并、拆分镜像菜单](desktop-context-menu-migration.md#macos-合并右侧与拆分2026-12-02)已通过系统合成输入。上述控件已有程序键盘与焦点证据。[镜像菜单跨屏缩放](desktop-context-menu-migration.md#macos-镜像菜单跨屏缩放2026-12-02)已在 2× 内置屏和 1× 外接屏验证。系统文件选择、物理触摸框选、系统菜单物理点选，以及进程图表等其他控件的跨屏 DPI 变化仍待验收。 |
 | 真机与系统服务 | Android/鸿蒙真机日志、应用操作及布局/截图采集，投屏工具栏的物理设备按键，系统剪贴板回读。各组 Windows 模拟设备实窗和真实进程指标的覆盖范围见上表。 |
 | 干净安装与升级 | 从同一源码构建 Windows x64 NSIS 与 macOS arm64 DMG，分别干净安装及从旧版升级。解开安装包、`app.asar` 和 unpacked，核对 renderer、内嵌及散装字体、文件哈希、签名和随包 notices。 |
 | MIT 发行 | 按总 runbook 继续追踪 Licia 等实际传递输入与对应发行单元。Luna 实现合入和 renderer 验收完成，项目整体许可证及最终发行制品仍由总发行流程核定。 |

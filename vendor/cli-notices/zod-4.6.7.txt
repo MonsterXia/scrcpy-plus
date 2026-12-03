@@ -1,24 +1,36 @@
 Sources referenced by zod/v4/core/regexes.js in this bundle
 
-base64: Anders Tornblad, answer to "Determine if string is in base64 using
-JavaScript" (Stack Overflow, 2011-10-24). Zod uses noncapturing groups and
-adds an explicit empty-input alternative.
+base64 (upstream history): Zod credits Anders Tornblad's 2011 answer.
+The CLI build substitutes the Scrcpy Plus RFC 4648 pattern. The original
+Zod pattern is omitted from this bundle.
+https://www.rfc-editor.org/rfc/rfc4648#section-4
 https://stackoverflow.com/a/7874175
 Original revision: https://stackoverflow.com/revisions/7874175/1
 Original contribution under CC BY-SA 3.0:
 https://creativecommons.org/licenses/by-sa/3.0/
 
-datetime: Brock Adams, answer to "Regex to match an ISO 8601 datetime
+datetime (upstream history): Brock Adams, answer to "Regex to match an ISO 8601 datetime
 string" (Stack Overflow, 2010-06-29). Zod credits the answer and adapts
-calendar validation, time precision and offset handling.
+calendar validation, time precision and offset handling. The standalone
+bundle substitutes Scrcpy Plus calendar, clock and zone patterns for
+Zod's date, time and datetime patterns.
+https://www.rfc-editor.org/rfc/rfc3339#section-5.6
 https://stackoverflow.com/a/3143231
 Original revision: https://stackoverflow.com/revisions/3143231/1
 Original contribution under CC BY-SA 2.5:
 https://creativecommons.org/licenses/by-sa/2.5/
 
-emoji: Zod cites Kevin Scott, "Emojis in Javascript". The bundled expression
-uses Unicode properties and an additional required-base check.
+emoji: Joseph Lozano originally added a range-based expression from Kevin
+Scott's "Emojis in Javascript", which credits lodash 4.16.6. Lozano later
+replaced it with Unicode property escapes. Zod 4.6.7 uses the single
+character class and required-base check contributed by Colin McDonnell
+and Oleg Kondratiuk. See the Zod MIT license above.
 https://thekevinscott.com/emojis-in-javascript/#writing-a-regular-expression
+https://github.com/lodash/lodash/blob/4.16.6/lodash.js
+https://github.com/colinhacks/zod/pull/2045/files
+https://github.com/colinhacks/zod/pull/2090/files
+https://github.com/colinhacks/zod/pull/6347/files
+https://github.com/colinhacks/zod/pull/6532/files
 
 e164: Zod references recipe 4.3, "Validate International Phone Numbers",
 from Regular Expressions Cookbook, first edition, O'Reilly Media, 2009,

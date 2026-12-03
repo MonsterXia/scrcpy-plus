@@ -319,6 +319,66 @@ test('process polls only on the active page and a rejected poll schedules recove
   assert.equal(calls, 4)
 })
 
+test('process Android uses backend package identity and existing applications-only preference', async (t) => {
+  const store = processStore()
+  runInAction(() => {
+    store.target = { key: 'android:fixture', platform: 'android' }
+    store.process.onlyBundle = true
+  })
+  let enumerations = 0
+  const f = await fixture(t, 'process/Process', {
+    store,
+    main: {
+      getProcesses: async () => [
+        { pid: 17, name: 'worker:service', bundleName: 'com.example.worker' },
+        { pid: 18, name: 'com.example.unowned' },
+      ],
+      getBundles: async () => { enumerations++; return [] },
+    },
+  })
+  await delay()
+  assert.equal(enumerations, 0)
+  assert.ok(f.host.querySelector('[data-process-pid="17"]'))
+  assert.equal(f.host.querySelector('[data-process-pid="18"]'), null)
+  assert.equal(f.host.querySelector('input[type="checkbox"]').checked, true)
+})
+
+test('process disconnect, loading, empty and filtered states stay distinct', async (t) => {
+  const store = processStore()
+  runInAction(() => { store.target = null })
+  const read = deferred()
+  const f = await fixture(t, 'process/Process', {
+    store, main: { getProcesses: () => read.promise, getBundles: async () => [] },
+  })
+  const status = () => f.host.querySelector('[role="status"]').textContent
+  assert.equal(status(), 'targetNotConnected')
+  await act(async () => runInAction(() => { store.target = { key: 'A' } }))
+  assert.equal(status(), 'processLoading')
+  await act(async () => read.resolve([]))
+  assert.equal(status(), 'processEmpty')
+  await act(async () => f.host.querySelector('input[type="checkbox"]').click())
+  assert.equal(status(), 'processNoResults')
+})
+
+test('process hidden pending read cannot schedule a poll even after unmount', async (t) => {
+  const read = deferred()
+  let polls = 0
+  const f = await fixture(t, 'process/Process', {
+    store: processStore(),
+    main: { getProcesses: () => read.promise, getBundles: async () => [] },
+    globals: {
+      setTimeout(fn, ms) {
+        if (ms === 5000) { polls++; return }
+        return setTimeout(fn, ms)
+      },
+    },
+  })
+  await act(async () => runInAction(() => { f.store.panel = 'shell' }))
+  await act(async () => f.root.render(null))
+  await act(async () => read.resolve(processes))
+  assert.equal(polls, 0)
+})
+
 test('shell can close its last tab, add a new tab, and opening shortcuts runs nothing', async (t) => {
   const writes = []
   const f = await fixture(t, 'shell/Shell', {
@@ -783,4 +843,97 @@ test('Android logcat exposes PID filtering, exports the unmodified tag and handl
   await act(async () => f.listeners.get('hilogEnded')(id))
   assert.ok(f.host.querySelector('[role="alert"]'))
   assert.equal(button(f.host, 'pause').disabled, true)
+})
+
+test('terminal keeps hidden output and draft input on its own session, then detaches on device replacement', async t => {
+  const boundary = terminalBoundary()
+  const listeners = new Map(), writes = [], killed = []
+  const store = observable({ target: { key: 'first' }, panel: 'shell', theme: 'light' })
+  const f = await fixture(t, 'shell/Term', {
+    ...boundary, store, props: { visible: true, onCreate() {}, onSessionIdChange() {} },
+    main: {
+      on(event, fn) { listeners.set(event, fn); return () => listeners.delete(event) },
+      createShell: async key => 'session-' + key,
+      writeShell: async (...args) => writes.push(args),
+      killShell: async id => killed.push(id),
+    },
+  })
+  const original = boundary.instances[0]
+  await act(async () => original.input('unfinished draft'))
+  await f.render({ visible: false })
+  const oldData = listeners.get('shellData')
+  await act(async () => oldData('session-first', 'background output'))
+  assert.equal(original.lastWrite, 'background output')
+  const before = boundary.fit.length
+  boundary.resize[0].fn()
+  assert.equal(boundary.fit.length, before)
+  await f.render({ visible: true })
+  assert.equal(boundary.instances.length, 1)
+  assert.ok(boundary.fit.length > before)
+  await act(async () => runInAction(() => { store.target = { key: 'second' } }))
+  assert.deepEqual(killed, ['session-first'])
+  await act(async () => oldData('session-first', 'late output'))
+  const replacement = boundary.instances[1]
+  await act(async () => {
+    listeners.get('shellData')('session-first', 'wrong id')
+    replacement.input('new draft')
+  })
+  assert.equal(replacement.lastWrite, undefined)
+  assert.deepEqual(writes, [['session-first', 'unfinished draft'], ['session-second', 'new draft']])
+})
+
+test('terminal clipboard result from before a reset cannot enter the replacement session', async t => {
+  const boundary = terminalBoundary(), clipboard = deferred(), writes = []
+  let serial = 0
+  const f = await fixture(t, 'shell/Term', {
+    ...boundary, props: { visible: true, onCreate() {}, onSessionIdChange() {} },
+    globals: { ...boundary.globals, navigator: { clipboard: { readText: () => clipboard.promise } } },
+    main: { on: () => () => {}, createShell: async () => String(++serial),
+      killShell: async () => {}, writeShell: async (...args) => writes.push(args) },
+  })
+  await act(async () => f.host.querySelector('.term').dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true })))
+  const action = name => boundary.menus[0].find(item => item.label === name).click()
+  await act(async () => { void action('paste'); action('reset') })
+  await act(async () => clipboard.resolve('old draft'))
+  assert.equal(serial, 2)
+  assert.deepEqual(writes, [])
+})
+
+test('terminal releases a created handle when fitting fails before adoption', async () => {
+  const b = terminalBoundary(), states = [], killed = []
+  const term = new b.mocks['@xterm/xterm'].Terminal()
+  const { bindDeviceSession } = load('src/renderer/main/components/shell/deviceSession.ts', {}, {
+    main: { on: () => () => {}, createShell: async () => 'created', killShell: id => killed.push(id) },
+  })
+  const session = bindDeviceSession(term, {
+    device: 'device', current: () => true, fit() { throw Error('fit failed') },
+    status: value => states.push(value), publish() {},
+  })
+  await session.start()
+  session.dispose()
+  assert.deepEqual(states, ['loading', 'error'])
+  assert.deepEqual(killed, ['created'])
+})
+
+test('terminal Android initial prompt acknowledgement preserves a later input failure', async () => {
+  const b = terminalBoundary(), states = [], drain = deferred(), started = deferred()
+  const term = new b.mocks['@xterm/xterm'].Terminal()
+  const { bindDeviceSession } = load('src/renderer/main/components/shell/deviceSession.ts', {}, {
+    main: { on: () => () => {}, createShell: async () => 'android:current', killShell() {},
+      resizeAndroidShell: async () => {}, writeShell: async (_, text) => {
+        if (text) throw Error('input failed')
+        started.resolve()
+        await drain.promise
+      } },
+  })
+  const session = bindDeviceSession(term, {
+    android: true, device: 'fixture', current: () => true, fit() {}, publish() {}, status: value => states.push(value),
+  })
+  const opening = session.start()
+  await started.promise
+  await term.input('draft')
+  drain.resolve()
+  await opening
+  session.dispose()
+  assert.deepEqual(states, ['loading', 'ready', 'error'])
 })

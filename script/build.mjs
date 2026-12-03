@@ -1,3 +1,4 @@
+import { harmonyMembers, stageHarmonyResources } from './lib/harmony-host-resources.mjs'
 import fs from 'fs-extra'
 import { verifyIconSet } from './lib/app-icon-manifest.mjs'
 import { execFileSync } from 'node:child_process'
@@ -59,8 +60,7 @@ await verifyIconSet(iconManifest, true)
 await fs.copy('resources/android', 'dist/resources/android')
 await fs.remove('dist/resources/airplay')
 await fs.copyFile('resources/platform-backends.json', 'dist/resources/platform-backends.json')
-await fs.copy('resources/hdc', 'dist/resources/hdc')
-await fs.copy('resources/uitestkit_sdk', 'dist/resources/uitestkit_sdk')
+await stageHarmonyResources('resources', outputRoot, await harmonyMembers(workspaceRoot))
 const nativeManifest = await fs.readJson('vendor/native-video/manifest.json')
 await validateNativeResources('resources/native-video', nativeManifest, path.resolve('vendor/native-video'))
 // Replace only this generated resource folder, and copy an exact allowlist.

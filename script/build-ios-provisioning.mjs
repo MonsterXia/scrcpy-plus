@@ -38,7 +38,7 @@ if(process.env.IOS_WDA_IPA) {
 }
 const isideloadLicense = 'vendor/ios-sign/isideload-0.5.2-LICENSE'
 const lgplLicense = 'vendor/ios-sign/LGPL-2.1.txt'
-const sources=[lgplLicense,isideloadLicense,'LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-sign/src/main.rs','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch']
+const sources=[lgplLicense,isideloadLicense,'LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-sign/src/main.rs','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/ios-device.spec','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch']
 const signerName = 'ios-sign' + (process.platform === 'win32' ? '.exe' : '')
 const releaseDir = process.env.IOS_SIGN_RELEASE_DIR
 const signerPath = releaseDir ? path.join(releaseDir, signerName) : path.join(root, 'native/ios-sign/target/release', 'scrcpy-plus-' + signerName)
@@ -53,10 +53,7 @@ if (!releaseDir) run('cargo',['build','--release','--locked','--manifest-path','
 const venv=path.join(cache,'venv'), vpy=path.join(venv,process.platform==='win32'?'Scripts/python.exe':'bin/python')
 if(!await exists(vpy))run(python,['-m','venv',venv])
 run(vpy,['-m','pip','install','--disable-pip-version-check','-r','native/ios-device/requirements.lock'])
-// The upstream Windows HEVC viewer imports PyAV. USB mirroring uses WDA PNG
-// and ReplayKit H.264 decoded in Electron, so omit that module and its DLLs.
-const mediaOptions = process.platform === 'win32' ? ['--exclude-module', 'av'] : []
-run(vpy,['-m','PyInstaller','--noconfirm','--clean','--onedir','--name','ios-device','--distpath',path.join(cache,'frozen'),'--workpath',path.join(cache,'pyinstaller'),'--specpath',cache,'--collect-all','pymobiledevice3','--collect-all','developer_disk_image','--collect-all','certifi','--recursive-copy-metadata','pymobiledevice3',...mediaOptions,'native/ios-device/device.py'])
+run(vpy,['-m','PyInstaller','--noconfirm','--clean','--distpath',path.join(cache,'frozen'),'--workpath',path.join(cache,'pyinstaller'),'native/ios-device/ios-device.spec'])
 await fs.rm(output,{recursive:true,force:true}); await fs.mkdir(output,{recursive:true})
 await fs.cp(path.join(cache,'frozen/ios-device'),path.join(output,'device'),{recursive:true,verbatimSymlinks:true})
 await fs.copyFile(signerPath,path.join(output,signerName))

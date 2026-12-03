@@ -69,6 +69,9 @@ try {
     run(process.env.IOS_PYTHON, ['script/ios-sign/kit.py', 'seal', process.env.IOS_SIGN_RELEASE_DIR,
       path.join(resources, 'ios-provisioning'), dmg], 180_000)
   }
+  if (process.env.SCRCPY_PLUS_CHECK_USB_RELINK === '1') {
+    run(process.execPath, ['script/check-android-usb-relink.cjs', resources, executable], 8 * 60_000)
+  }
   // Verify the copied DMG payload, not just the staging bundle. Ad-hoc is
   // acceptable here; Developer ID/Gatekeeper/notarization are separate checks.
   run('codesign', ['--verify', '--deep', '--strict', '--verbose=2', application])

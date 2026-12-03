@@ -3,6 +3,9 @@ from pathlib import Path
 import sys
 out=['Python device helper dependency notices\n']
 for d in sorted(metadata.distributions(),key=lambda d:d.metadata.get('Name','')):
+    # Installed to resolve the upstream build requirements, excluded by ios-device.spec.
+    if d.metadata.get('Name', '').lower() == 'pyiosbackup':
+        continue
     out.append('\n'+d.metadata.get('Name','')+' '+d.version+'\n')
     out.append(d.metadata.get('License-Expression',d.metadata.get('License',''))+'\n')
     for f in d.files or []:

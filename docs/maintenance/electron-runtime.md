@@ -1,0 +1,38 @@
+# Electron 桌面运行库
+
+## 发行 ZIP 的许可原文
+
+基线 `21dbe0fe`，Electron 45.0.0，electron-builder 26.15.3。在 macOS arm64 上验证两份官方 ZIP 的 SHA-256 与锁定 npm 包的 `checksums.json` 相同。Windows dev.5 安装器（SHA-256 `1393c7b383f60550c4d7f6168c65bd34dc79fdacf6e2afd086652b80a99b7d46`）的内层 app-64.7z 已保留两份原文。macOS 打包器在应用改名时删除解包目录下的两份原文，本机已有 dev.5 开发包的 Contents/Resources 也缺这两份文件。[运行时下载](https://github.com/electron/electron/releases/tag/v45.0.0) · [打包器源码](https://github.com/electron-userland/electron-builder/blob/512a57ec9bcda593d3e0970bd2b9a33a63beeb57/packages/app-builder-lib/src/electron/electronMac.ts)
+
+| Electron 45.0.0 | 发行 ZIP SHA-256 | LICENSES.chromium.html 字节数 | HTML SHA-256 |
+| --- | --- | ---: | --- |
+| Windows x64 | `ae53887a23bb640369c93dbd38c408a2af5c0deb86f2fa76c6c244cb444b7f47` | 5705935 | `7dac8267ac6da8d959cfe88f5f055b18a397f10230380b5329125e167bf5639b` |
+| macOS arm64 | `896c3a50b148e89a158dca08a6996a022ddf39b23aac871e107f5b4087f8caa9` | 5598206 | `214152f78cc0b611f63ff8faefcc6670c4605ffbff05f092bb671e6df80ce741` |
+
+两份 ZIP 的 LICENSE 均为 1096 字节，SHA-256 均为 `5154e165bd6c2cc0cfbcd8916498c7abab0497923bafcd5cb07673fe8480087d`。两个 HTML 中均有 ffmpeg、DirectX-Shader-Compiler、SwiftShader 和 Vulkan Loader Components 条目。条目存在只证明上游收录相应声明；各平台最终链接的组件另需映射。
+
+macOS 的 afterExtract 在签名前从本次实际解包目录复制原文到应用 Contents/Resources，文件名为 LICENSE.electron.txt 和 LICENSES.chromium.html。Windows 使用安装目录的同名文件。在 macOS arm64 用上述 ZIP、实际 hook 和 electron-builder 的 dir 目标封装最小 Electron 应用，两份输出逐字节匹配。正常项目安装验收从 NSIS 安装目录或 DMG 中安装的应用读取文件，核对 npm 的 Electron LICENSE 及该平台完整 HTML 的摘要。更新 Electron 时须从新 ZIP 重取摘要。[安装验收](../../script/smoke-app.mjs)
+
+复验时用当前架构对应的 ZIP 运行以下命令。将 NOTICE_DIR 指向上述平台的实际安装目录或应用 Resources。Windows 可在 Git Bash 中执行。
+
+```sh
+shasum -a 256 "$ELECTRON_ZIP"
+unzip -p "$ELECTRON_ZIP" LICENSE | cmp - "$NOTICE_DIR/LICENSE.electron.txt"
+unzip -p "$ELECTRON_ZIP" LICENSES.chromium.html | cmp - "$NOTICE_DIR/LICENSES.chromium.html"
+```
+
+回退本项会恢复原 macOS 打包行为，并需同步撤销新增的安装包声明断言。锁定源码、共享库替换和最终签名包的验收仍按组件记录跟进。[dev.5 逐文件清单](dev5-native.tsv)
+
+## 从锁定源码复验共享库
+
+声明保留已由 [PR #203](https://github.com/MonsterXia/scrcpy-plus/pull/203) 合入 `09bc5924`。候选 `71eefc4e` 的 Windows x64 NSIS 和 macOS arm64 ad-hoc DMG 均完成从 dev.5 升级后的安装实测，lint、全量应用测试及 WDA 构建通过。[CI 46844638749](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46844638749)
+
+本项从 `09bc5924` 核对运行库。两个发行包在应用资源的 electron-runtime 目录中附[来源与重建方法](../../vendor/electron-runtime/SOURCES.md)、LGPL 2.1 原文、Electron 的完整 FFmpeg 补丁及小范围重建脚本。Windows 安装包资源位于 resources，macOS 位于 Contents/Resources。安装 smoke 对各文件与仓库原文逐字节比较。更新 Electron 须同步核验来源和目标配置。
+
+- 用 Gitiles 归档恢复 FFmpeg 源码得到 Git tree `92494155280ad804b8f3da29425fb0b32b6c27e4`。另用 Git 按修订浅取，Electron 补丁可直接应用，补丁 SHA-256 为 `e2f63a2036ffa803db9a50dfec74c4f5628abc476cb44a5ede9d7e775bc7b238`。两平台 Chrome 配置的 ffversion.h 都标为 `git-2026-08-25-e5441fe421`。官方 macOS 库的 av_version_info 返回此串，avcodec/avformat/avutil 的版本分别为 63.8.101、63.6.100、61.6.100。avcodec_license 返回 LGPL version 2.1 or later，avcodec_configuration 返回 NULL，与 GN 定义一致。
+- 对官方 Windows 和 macOS ZIP 的 HTML 分别定位 ffmpeg、DirectX-Shader-Compiler、SwiftShader、Vulkan Loader Components。解码对应 pre 元素的 HTML 实体，统一 CRLF/LF 并去首尾空白后，8 个正文逐字对应锁定版本的 CREDITS.chromium、LICENSE.TXT、LICENSE.txt、LICENSE.txt。Windows DLL 与历史成品的 SHA-256 见[逐文件清单](dev5-native.tsv)。
+- 从 Microsoft.Windows.SDK.CPP 10.0.28000.2270 的 nupkg 读取 c/Redist/D3D/x64/d3dcompiler_47.dll，4753864 字节，SHA-256 为 `f5c95e919b4ffa1ac71049cd45b9f986d2965e6888395ca2806337985334fa56`，与 Electron ZIP 和 dev.5 一致。nuspec 指向的 SDK 条款 RTF 的 SHA-256 为 `dd07eb178e00c6bba4148457fc00ff77cd4887eb521d504186fe59c9ec8bbe62`。其引用的 REDIST 列表明确列出 Classic Windows 应用的同一路径。目标发行方仍需核实适用 SDK 许可和发行条件。[NuGet 归档](https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.cpp/10.0.28000.2270/microsoft.windows.sdk.cpp.10.0.28000.2270.nupkg) · [微软清单](https://learn.microsoft.com/en-us/legal/windows-sdk/redist)
+- 只读挂载 SHA-256 为 `4af31579a0f94495e4522665b955ea058707407420b258831b6a1441cf786e14` 的 dev.5 DMG。在临时副本上移除签名后，FFmpeg 与 ZIP 副本仅第 1242 字节不同，SwiftShader 仅第 1962 字节不同，均在 __LINKEDIT 的 vmsize。两组 LC_UUID 各自一致，SwiftShader 的 ICD JSON 两份 SHA-256 同为 `d717d915e31e7c27948b80b36ab34e2d897888114c5c7d0af835f93eb53e58f5`。Windows ICD 同名文件在 ZIP 的 SHA-256 为 `32d83ff113fef532a9f97e0d2831f8656628ab1c99e9060f0332b1532839afd9`。
+- 在 macOS arm64 上从同一 FFmpeg 修订重建精简 dylib。Electron 45 官方库解码 WAV、FLAC 均得到 8192 帧单声道，首样本约 0.0625。只更换共享库后 WAV 输出一致，FLAC 按构建配置返回 EncodingError。复验命令为 `python3 script/check-electron-replacement.py "$ELECTRON_ZIP" "$REBUILT_LIBRARY"`，Python 3.11+。脚本先校验整 ZIP，仅在私有临时目录替换，再次启动真实 Electron 渲染进程。CI 的 verify_electron_runtime 输入在两套原生系统上从源码重做该试验。
+
+官方产物的 GN 目标及实际版本可以追溯。精简库用各宿主的编译器和不同的配置构建，验证了同源替换的行为。供应商完整编译命令、PGO 输入和逐字节重建，DXC、SwiftShader、Vulkan 的本地编译产物比对，以及修改后正式签名产品的验收须分项记录。本项回退会移除随包重建材料和对应断言，保留 #203 的两份上游声明。

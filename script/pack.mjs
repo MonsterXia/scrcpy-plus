@@ -1,5 +1,7 @@
+import { harmonyMembers, verifyStagedHarmonyResources } from './lib/harmony-host-resources.mjs'
 import { checkInstallerLicense } from './lib/installer-license.mjs'
 import builder from 'electron-builder'
+import { retainElectronNotices } from './lib/electron-runtime-notices.mjs'
 import isMac from 'licia/isMac.js'
 import path from 'node:path'
 import { macReleaseConfig } from './lib/macos-release.mjs'
@@ -21,6 +23,8 @@ if (candidate || pkg.license === 'MIT') {
   await checkInstallerLicense(stagedDirectory)
 }
 
+await verifyStagedHarmonyResources(path.join(stagedDirectory, 'resources'), await harmonyMembers(path.dirname(stagedDirectory)))
+
 let publishChannel = 'latest'
 if (isMac && process.arch !== 'arm64') {
   publishChannel = 'latest-${arch}'
@@ -29,6 +33,7 @@ if (isMac && process.arch !== 'arm64') {
 const config = {
   ...releaseConfig,
   appId: pkg.appId,
+  afterExtract: retainElectronNotices,
   directories: {
     output: outputOverride || `../release/${pkg.version}`,
   },
@@ -48,6 +53,7 @@ const config = {
     oneClick: false,
   },
   win: {
+    extraFiles: [{ from: '../vendor/nsis', to: 'licenses/nsis' }],
     target: [
       {
         target: 'nsis',
