@@ -52,7 +52,7 @@ npm start
 
 构建从本地 HDC、libusb 和 Hypium 缓存读取[目标成员清单](../../../../vendor/harmony-host/members.json)，逐文件验证 SHA-256，再写入两个干净的 dist 资源目录。封装器在签名前重验成员集合、内容和 macOS 可执行权限。macOS x64 清单保留原有初始化兼容路径。发行验收仍以 Windows x64、macOS arm64 为准。
 
-桌面打包从实际 Electron 运行时保留许可原文。Windows 安装目录和 macOS 应用 Resources 中的两份文件及升级 Electron 时的复核方法见[运行库记录](../../../../docs/maintenance/electron-runtime.md)。
+桌面打包从实际 Electron 运行时保留许可原文。运行库源码索引、FFmpeg 补丁和重建示例由 `script/lib/electron-runtime-notices.mjs` 随包提供。CI 的 `verify_electron_runtime` 可在两个发行平台复验共享库替换。安装位置和升级 Electron 时的核验方法见[运行库记录](../../../../docs/maintenance/electron-runtime.md)。
 
 ## 命令与作用
 
