@@ -202,3 +202,16 @@ Windows x64 / Node 22.21.1：旧版通过六项兼容契约，本批生产及隔
 保留原来的 CommonJS 深路径、公开声明、环境索引、上游测试和 MIT 来源。未验证实际设备、Electron 实窗或安装包；不据此标记此类验收已完成。回退本批并重建 vendor 可恢复旧输入。
 
 独立审查补齐了 Ajax 内容类型读取顺序、XHR 异常响应头以及不具备 Reflect.construct 的懒加载回退；三个修正均以可重复的本地合成夹具验证。
+
+
+## 格式、命令行与资源编解码（30 项）
+
+| 分组 | 替换的输入 | 兼容边界 |
+| --- | --- | --- |
+| 资源编解码 | `unzip zip md5 sha1 rc4 dataView compressImg mime fileType morse` | 保留旧格式和算法兼容，不把旧散列或加密算法视作安全机制。 |
+| 格式与命令行 | `cliHelp parseArgs ini sizeof splitPath table template moment toDate Validator` | 保留公开解析、格式化与选项约定。 |
+| 颜色与浏览器 | `Color hslToRgb rgbToHsl randomColor ansiColor Tween easing theme notify parseHtml` | 保留颜色转换、缓动及浏览器对象生命周期；通知仅使用替身。 |
+
+保留原来的 CommonJS 深路径、公开声明、环境索引、上游测试和 MIT 来源。三组分别在各自基线和候选的两个构建中通过定向契约。压缩与图片组在真实 Chrome 处理合成 PNG；颜色组的系统通知使用替身。未验证实际设备、Electron 实窗或安装包；不据此标记此类验收已完成。回退本批并重建 vendor 可恢复旧输入。
+
+独立审查复现缺少 Object.keys 或原生数组迭代方法的旧宿主回归。修正五个模块的键枚举、数组访问与闭合标签扫描，补八项隔离宿主回归。

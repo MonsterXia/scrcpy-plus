@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Licia 格式、命令行与资源编解码重写
+
+本批独立重写 30 项；进度以远端 master 为准。见 [Licia 专项记录](docs/maintenance/licia-functions.md#格式命令行与资源编解码30-项)。
+
 ## Licia 平台、存储和网络重写
 
 本批独立重写 26 项；进度以远端 master 为准。见 [Licia 专项记录](docs/maintenance/licia-functions.md#平台存储和网络26-项)。
