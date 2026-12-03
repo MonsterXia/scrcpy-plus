@@ -85,3 +85,24 @@ test('bundled base64 schema pattern preserves padded RFC 4648 acceptance', async
   for (const sample of ['Zg==', 'Zh==', '+/8=', 'A'.repeat(8192)]) assert.ok(base64.test(sample))
   for (const sample of ['AAAA\n', '\tYWJj', 'AAAA_', '你好==', 'A'.repeat(8193)]) assert.ok(!base64.test(sample))
 })
+
+test('Zod exports the standalone ISO patterns from all three JSON schemas', async t => {
+  const { build } = require('esbuild')
+  const { cliZodFormats } = await import('../script/lib/cli-zod-formats.mjs')
+  const formats = await import('../src/mcp/iso-formats.mjs')
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plus-iso-schema-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const outfile = path.join(root, 'schemas.cjs')
+  await build({
+    stdin: {
+      contents: `import * as z from 'zod'
+        export const patterns = [z.iso.date(), z.iso.time({ precision: 0 }),
+          z.iso.datetime({ precision: 3, offset: true })].map(schema => z.toJSONSchema(schema).pattern)`,
+      resolveDir: process.cwd(),
+    },
+    bundle: true, plugins: [cliZodFormats], platform: 'node', format: 'cjs', outfile,
+  })
+  assert.deepEqual(require(outfile).patterns, [
+    formats.date.source, formats.time({ precision: 0 }).source, formats.datetime({ precision: 3, offset: true }).source,
+  ])
+})

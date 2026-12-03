@@ -20,7 +20,8 @@ test('gen:theme reproduces both committed consumers from the palette alone', t =
   }
   execFileSync(process.execPath, [path.join(root, script)])
   for (const file of outputs) {
-    assert.equal(fs.readFileSync(path.join(root, file), 'utf8'),
-      fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), file)
+    const checkout = fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
+    // Git may convert the checkout to CRLF; generator output must still be LF.
+    assert.equal(fs.readFileSync(path.join(root, file), 'utf8'), checkout.replace(/\r\n/g, '\n'), file)
   }
 })

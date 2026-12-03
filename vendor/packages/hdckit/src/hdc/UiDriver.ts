@@ -1,9 +1,12 @@
 import path from 'path'
-import trim from 'licia/trim'
-import { agentFile, inspectAgentCommand, requiresAgentUpdate } from './agentCompatibility'
+import { inspectAgentCommand, requiresAgentUpdate } from './agentCompatibility'
+import { replaceAgentFile } from './agentInstall'
 import Target from './Target'
-import toNum from 'licia/toNum'
-import getPort from 'licia/getPort'
+import { controlPort } from './controlPort'
+import { readDaemonPids } from './daemonInventory'
+import { prepareDaemon } from './daemonPreparation'
+import { stopDaemon } from './daemonStop'
+import { readDeviceCommand } from './deviceCommand'
 import { setTimeout as delay } from 'node:timers/promises'
 import Connection from './UiTestConnection'
 import ScreenCapture from './ScreenCapture'
@@ -26,65 +29,39 @@ const SDK_VERSION = '1.1.0'
 
 export default class UiDriver extends Emitter {
   protected allowDaemonRestart = true
-  private readonly target: Target
   private connection: Connection = null
   #opening?: Promise<Connection>
   #preparation?: Promise<boolean>
   #bootstrap?: AbortController
   private driverName: string = ''
   private port: number = 0
-  private sdkVersion = SDK_VERSION
-  private sdkPath = SDK_PATH
+  private readonly sdkVersion: string
+  private readonly sdkPath: string
   readonly #screenCapture = new ScreenCapture(this, (api, args, timeout) =>
     this.send('Captures', api, args, timeout)
   )
-  constructor(target: Target, sdkPath?: string, sdkVersion?: string) {
+  constructor(private readonly target: Target, sdkPath?: string, sdkVersion?: string) {
     super()
-    this.target = target
-    if (sdkPath) {
-      this.sdkPath = sdkPath
-    }
-    if (sdkVersion) {
-      this.sdkVersion = sdkVersion
-    }
+    this.sdkPath = sdkPath || SDK_PATH
+    this.sdkVersion = sdkVersion || SDK_VERSION
   }
   async start() {
-    let launched = false
-    let uiTestPid = trim(await this.shell('pidof uitest'))
-    if (uiTestPid && !/^\d+(?:\s+\d+)*$/.test(uiTestPid)) throw new Error('UITest process inventory unconfirmed')
-    const shouldUpdateSdk = await this.shouldUpdateSdk(Boolean(uiTestPid))
-    if (uiTestPid && shouldUpdateSdk && !this.allowDaemonRestart) {
-      throw Object.assign(new Error('Background preparation cannot replace an existing UITest daemon'), {
-        code: 'UITEST_SDK_UPDATE_REQUIRED',
-      })
-    }
-    if (!uiTestPid || shouldUpdateSdk) {
-      await this.shell('param set persist.ace.testmode.enabled 1')
-
-      if (shouldUpdateSdk) {
-        if (uiTestPid) {
-          await this.shell(`kill -9 ${uiTestPid}`)
-          uiTestPid = ''
-        }
-        await this.updateSdk()
-      }
-
-      if (!uiTestPid) {
-        await this.shell('uitest start-daemon singleness')
-        launched = true
-      }
-    }
-
+    const pids = await this.daemonPids()
+    const launched = await prepareDaemon(pids, {
+      needsAgentUpdate: running => this.shouldUpdateSdk(running),
+      canRestart: () => this.allowDaemonRestart,
+      run: command => this.shell(command),
+      installAgent: () => this.updateSdk(),
+    })
     this.port = await this.forwardTcp(8012)
     return launched
   }
   async stop() {
     this.closeControlConnection()
-    const uiTestPid = trim(await this.shell('pidof uitest'))
-    if (uiTestPid && !/^\d+(?:\s+\d+)*$/.test(uiTestPid)) throw new Error('UITest process inventory unconfirmed')
-    if (uiTestPid) {
-      await this.shell(`kill -9 ${uiTestPid}`)
-    }
+    await stopDaemon(command => this.shell(command))
+  }
+  private daemonPids() {
+    return readDaemonPids(command => this.shell(command))
   }
   protected closeControlConnection() {
     this.#bootstrap?.abort(new Error('UITest control connection closed'))
@@ -197,36 +174,17 @@ export default class UiDriver extends Emitter {
       }
     }
   }
-  private async forwardTcp(p: number) {
-    const { target } = this
-    const remote = `tcp:${p}`
-    const forwards = await target.listForwards()
-
-    for (let i = 0, len = forwards.length; i < len; i++) {
-      const forward = forwards[i]
-      if (forward.remote === remote) {
-        return toNum(forward.local.replace('tcp:', ''))
-      }
-    }
-
-    const port = await getPort()
-    const local = `tcp:${port}`
-    await target.forward(local, remote)
-
-    return port
+  private forwardTcp(port: number) {
+    return controlPort(this.target, port)
   }
   private async shouldUpdateSdk(daemonActive = false) {
     const inspection = await this.shell(inspectAgentCommand)
     return requiresAgentUpdate(inspection, this.sdkVersion, daemonActive)
   }
-  private async updateSdk() {
-    await this.shell(`rm ${agentFile}`)
-    await this.target.sendFile(this.sdkPath, agentFile)
+  private updateSdk() {
+    return replaceAgentFile(this.target, this.sdkPath, command => this.shell(command))
   }
-  private async shell(command: string) {
-    const connection = await this.target.shell(command)
-    const output = (await connection.readAll()).toString()
-    if (/\[Fail\]|\[E\d{6}\]|permission denied/i.test(output)) throw new Error('UITest device command failed')
-    return output
+  private shell(command: string) {
+    return readDeviceCommand(this.target, command)
   }
 }

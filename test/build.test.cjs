@@ -177,6 +177,9 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   }
   assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'LICENSES/MIT.txt'), 'utf8')))
   assert.match(notices, /Scrcpy Plus shared Electron preload, window manager/)
+  for (const file of ['index.ts', 'main.ts', 'deviceTools.ts']) {
+    assert.ok(notices.includes('src/preload/' + file))
+  }
   assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8')))
   assert.deepEqual(pkg.devDependencies, { electron: '45.0.0' })
   assert.deepEqual(pkg.scripts, { start: 'electron main/index.js' })
