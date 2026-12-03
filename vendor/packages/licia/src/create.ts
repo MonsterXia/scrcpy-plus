@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MIT
-import { BuildMode } from 'licia:build-mode'
 import isObj = require('./isObj')
 
-const nativeCreate = Object.create as typeof Object.create | undefined
+declare const LICIA_TEST: boolean
+const nativeCreate = Object.create
 
 function create(proto?: object): any {
-  if (!isObj(proto)) return {}
-  if (nativeCreate && !BuildMode.Fallback) return nativeCreate(proto!)
-  function Derived() {}
-  Derived.prototype = proto
-  return new (Derived as unknown as new () => object)()
+    // Unlike Object.create, null and primitives request an ordinary object.
+    if (!isObj(proto)) return {}
+    if (nativeCreate && !LICIA_TEST) return nativeCreate(proto!)
+
+    const Surrogate = function () {} as unknown as { new (): object; prototype: object }
+    Surrogate.prototype = proto!
+    return new Surrogate()
 }
 
 export = create

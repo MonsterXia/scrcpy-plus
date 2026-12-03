@@ -13,7 +13,8 @@ await build({
   configFile: 'vite.main.ts',
   build: { outDir: path.join(run, 'main'), lib: { entry: path.resolve('test/fixtures/context-menu-mirrors.ts') } },
 })
-const nativeInput = process.argv.includes('--macos-native-input')
+const allDisplays = process.argv.includes('--macos-all-displays')
+const nativeInput = allDisplays || process.argv.includes('--macos-native-input')
 const helper = path.join(run, 'menu-input')
 if (nativeInput) {
   if (process.platform !== 'darwin') throw Error('Native input requires macOS')
@@ -29,8 +30,11 @@ for (const scenario of scenarios) {
   await mkdir(path.join(profile, 'data'), { recursive: true })
   execFileSync(createRequire(import.meta.url)('electron'), [
     path.join(run, 'main/index.js'), '--user-data-dir=' + profile,
-  ], { env: { ...process.env, SCRCPY_PLUS_PROFILE: profile, MIRROR_MENU_SCENARIO: scenario,
-    MIRROR_MENU_NATIVE_INPUT: nativeInput ? helper : '' }, stdio: 'inherit', timeout: 30000, windowsHide: true })
+  ], {
+    env: { ...process.env, SCRCPY_PLUS_PROFILE: profile, MIRROR_MENU_SCENARIO: scenario,
+      MIRROR_MENU_ALL_DISPLAYS: allDisplays ? '1' : '', MIRROR_MENU_NATIVE_INPUT: nativeInput ? helper : '' },
+    stdio: 'inherit', timeout: allDisplays ? 120000 : 30000, windowsHide: true,
+  })
   const result = JSON.parse(await readFile(path.join(run, scenario + '.json'), 'utf8'))
   electron = result.electron
   cases.push(...result.cases)

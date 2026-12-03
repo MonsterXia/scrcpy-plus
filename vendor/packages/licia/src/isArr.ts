@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: MIT
-import { BuildMode } from 'licia:build-mode'
 import objToStr = require('./objToStr')
 
-const isArr: (val: any) => val is any[] = (Array as Partial<ArrayConstructor>).isArray && !BuildMode.Fallback
-  ? Array.isArray
-  : (val): val is any[] => objToStr(val) === '[object Array]'
+declare const LICIA_TEST: boolean
+
+function hasArrayTag(value: any): value is any[] {
+    return objToStr(value) === '[object Array]'
+}
+
+const host = Array as { isArray?: (val: any) => val is any[] }
+const isArr: (val: any) => val is any[] = host.isArray && !LICIA_TEST
+    ? host.isArray : hasArrayTag
 
 export = isArr

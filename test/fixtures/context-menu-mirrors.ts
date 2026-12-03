@@ -1,6 +1,6 @@
 // Local pages exercise the production preload, window registry, IPC and merge/split code.
-import { app, Menu } from 'electron'
-import type { BrowserWindow } from 'electron'
+import { app, Menu, screen } from 'electron'
+import type { BrowserWindow, Display } from 'electron'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
@@ -73,17 +73,40 @@ app.whenReady().then(async () => {
   }
   const owner = sources[1].window
   const document = owner.mirrorView!.webContents
-  const cases: (Awaited<ReturnType<typeof popup>> & { callbacks: string[][] })[] = []
+  const cases: (Awaited<ReturnType<typeof popup>> & { callbacks: string[][]; display?: { x: number; y: number; scale: number } })[] = []
+  const allDisplays = process.env.MIRROR_MENU_ALL_DISPLAYS === '1'
+  const connected = screen.getAllDisplays()
+  if (allDisplays) assert.ok(new Set(connected.map(display => display.scaleFactor)).size > 1,
+    'Two displays with different scale factors required')
+  const displays = allDisplays ? connected : [undefined]
   const nativeInput = process.env.MIRROR_MENU_NATIVE_INPUT
   const expectedCommands: string[] = []
+  async function moveToDisplay(host: BrowserWindow, display: Display) {
+    const { x, y, width, height } = display.workArea
+    const bounds = host.getBounds()
+    host.setBounds({ x: x + Math.max(0, Math.floor((width - bounds.width) / 2)),
+      y: y + Math.max(0, Math.floor((height - bounds.height) / 2)),
+      width: Math.min(bounds.width, width), height: Math.min(bounds.height, height) })
+    const deadline = Date.now() + 5000
+    while (screen.getDisplayMatching(host.getBounds()).id !== display.id ||
+           await document.executeJavaScript('devicePixelRatio') !== display.scaleFactor) {
+      assert.ok(Date.now() < deadline, 'Mirror did not adopt the destination display scale')
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+  }
   async function check(layout: string, host: BrowserWindow) {
     if (scenario !== 'all' && scenario !== layout) return
-    const result = await popup(owner, host, layout, nativeInput)
-    if (nativeInput && layout !== 'independent') expectedCommands.push('mirror-command')
-    const callbacks = await Promise.all(sources.map(({ window }) =>
-      window.mirrorView!.webContents.executeJavaScript('window.commands')))
-    assert.deepEqual(callbacks, [[], expectedCommands])
-    cases.push({ ...result, callbacks })
+    for (const display of displays) {
+      if (display) await moveToDisplay(host, display)
+      const result = await popup(owner, host, layout, nativeInput)
+      if (nativeInput && layout !== 'independent') expectedCommands.push('mirror-command')
+      const callbacks = await Promise.all(sources.map(({ window }) =>
+        window.mirrorView!.webContents.executeJavaScript('window.commands')))
+      assert.deepEqual(callbacks, [[], expectedCommands])
+      cases.push({ ...result, callbacks, display: display && {
+        x: display.bounds.x, y: display.bounds.y, scale: display.scaleFactor,
+      } })
+    }
   }
   await check('independent', owner)
   if (scenario !== 'independent') {

@@ -14,12 +14,12 @@
 
 ## 本地构建边界
 
-`script/lib/licia-build.mjs` 分派 TS 和遗留 JS，汇总声明和环境索引。TS 交给本地 `script/lib/licia-typescript.mjs` 与锁定的 TypeScript 编译器。需要区分强制 fallback 和生产构建时，从 `licia:build-mode` 引入 `BuildMode.Fallback`。编译器为这次构建提供内存声明并内联其值，两个环境索引和运行时包均不增加模块。遗留 JS 仍使用来自上游规则的 Babel 转换、依赖和类型提取。上游 `build.js`、`util.js`、`source-package.json`、环境索引与测试模板只作历史对照。测试表由本地 `script/lib/licia-test-cases.cjs` 执行。
+`script/lib/licia-build.mjs` 分派 TS 和遗留 JS，汇总声明和环境索引。TS 交给本地 `script/lib/licia-typescript.mjs` 与锁定的 TypeScript 编译器。遗留 JS 仍使用来自上游规则的 Babel 转换、依赖和类型提取。上游 `build.js`、`util.js`、`source-package.json`、环境索引与测试模板只作历史对照。测试表由本地 `script/lib/licia-test-cases.cjs` 执行。
 
 升级上游时同时对照原始模块、生成规则和测试；更新来源与导入哈希，单独记录本地补丁。生成器与上游同步仍是维护责任，不能把一次输出对照当作未来升级自动兼容的保证。
 
 ## 测试范围
 
-`script/test-licia.mjs` 按源码 `module.test`/`module.env` 选择 Node 测试，用本地生成的模块运行原始用例。默认检查生产产物，`--fallback` 在临时目录重建整包，并为遗留模块启用 `LICIA_TEST=true`。平台工具在两轮均运行同一实现。文件及压缩样本在唯一临时目录内运行，结束清理。四项外部夹具依赖单独排除。
+`script/test-licia.mjs` 按源码 `module.test`/`module.env` 选择 Node 测试，用本地生成的模块运行原始用例。默认检查生产产物，`--fallback` 在临时目录重建整包，为遗留 JS 和独立 TS 模块注入 `LICIA_TEST=true`；生产构建注入 `false`。`LICIA_TEST` 是保留的构建时标志，不在运行时定义全局变量。TS 模块需要选择兼容分支时可用 `declare const LICIA_TEST: boolean`。不使用标志的平台工具在两轮均运行同一实现。文件及压缩样本在唯一临时目录内运行，结束清理。四项外部夹具依赖单独排除。
 
 四项原始测试暂不自动运行：`ajax`、`fetch` 需要上游 Sinon 夹具；`lazyImport`、`lazyRequire` 依赖特定 underscore 安装及目录布局。它们保留原文件，并在完整测试中显示 pending；指定这些模块会说明原因，不会悄悄跳过或下载依赖。上游浏览器专用和 manual 测试也未接入 Node 流程；涉及它们的修改需补对应验收，应用 Electron 冒烟不等于全部 Licia 浏览器测试。

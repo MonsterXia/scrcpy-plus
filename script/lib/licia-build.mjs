@@ -82,9 +82,11 @@ export function buildLicia(packageDir, { testMode = false } = {}) {
     })
     outputs.set(name + '.js', result.code + '\n')
   }
-  for (const [name, content] of compileLiciaTypescript(packageDir, tsFiles, outputs, testMode)) {
+  for (const [name, content] of compileLiciaTypescript(packageDir, tsFiles, outputs)) {
+    // TS source uses the same build-time flag as legacy modules; do not publish a runtime global.
+    const output = name.endsWith('.js') ? content.replace(/\bLICIA_TEST\b/g, String(testMode)) : content
     // Keep the containing script's assignment and receiver semantics where requested.
-    outputs.set(name, legacyMode.has(name) ? content.replace(/^"use strict";\n/, '') : content)
+    outputs.set(name, legacyMode.has(name) ? output.replace(/^"use strict";\n/, '') : output)
   }
   for (const [env, modules] of Object.entries(indexes)) {
     outputs.set(env + '.js', modules.map(name => `exports.${name} = require('./${name}');`).join('\n') + '\n')

@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MIT
-import { BuildMode } from 'licia:build-mode'
 import has = require('./has')
 
-function enumerableNames(obj: any): string[] {
-  const names: string[] = []
-  for (const name in obj) {
-    if (has(obj, name)) names.push(name)
-  }
-  return names
+declare const LICIA_TEST: boolean
+
+function ownEnumerableNames(obj: any): string[] {
+    const names: string[] = []
+    for (const name in obj) {
+        if (has(obj, name)) names.push(name)
+    }
+    return names
 }
 
-const keys: (obj: any) => string[] = (Object as Partial<ObjectConstructor>).keys && !BuildMode.Fallback ? Object.keys : enumerableNames
+const host = Object as { keys?: (obj: any) => string[] }
+const keys: (obj: any) => string[] = host.keys && !LICIA_TEST ? host.keys : ownEnumerableNames
 
 export = keys
