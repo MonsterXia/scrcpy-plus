@@ -2,7 +2,7 @@
 
 ## Licia 状态机迁移（2026-12-03）
 
-基于 `20838966` 恢复并核对了本地草稿中的 `State` 实现。旧版和候选版的 5 项契约测试均通过，覆盖动态转换及 Promise、Tween 调用。常规和 fallback 构建通过 Node、Chrome 与 TypeScript 消费检查。后续按组件继续核对 Licia 依赖，详见[状态机验证记录](docs/maintenance/licia-events.md#state)。
+基于 `20838966` 恢复并核对了本地草稿中的 `State` 实现。旧版和候选版的 6 项契约测试均通过，覆盖动态转换及 Promise、Tween 调用。常规和 fallback 构建通过 Node、Chrome 与 TypeScript 消费检查。后续按组件继续核对 Licia 依赖，详见[状态机验证记录](docs/maintenance/licia-events.md#state)。
 
 ## Licia URL、输入、浏览器能力与运行时重写
 

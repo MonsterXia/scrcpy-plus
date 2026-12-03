@@ -4,6 +4,7 @@
  */
 import Emitter = require('./Emitter')
 import each = require('./each')
+import some = require('./some')
 import toArr = require('./toArr')
 
 interface State extends Emitter {
@@ -20,12 +21,10 @@ function transition(name: string, rule: Transition) {
   const allowed = toArr(rule.from) as string[]
   const destination = rule.to
   return function (this: State, ...args: any[]) {
-    for (let i = 0, length = allowed.length; i < length; i++) {
-      if (allowed[i] === this.current) {
-        this.current = destination
-        this.emit(name, ...args)
-        return
-      }
+    if (some(allowed, source => this.current === source)) {
+      this.current = destination
+      this.emit(name, ...args)
+      return
     }
     this.emit('error', new Error(this.current + ' => ' + destination + ' error'), name)
   }

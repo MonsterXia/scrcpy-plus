@@ -72,3 +72,16 @@ test('the Tween consumer can pause immediately after starting', () => {
   assert.equal(tween.paused(), true)
   assert.equal(target.value, 0)
 })
+
+test('transition source arrays use the Licia collection traversal contract', () => {
+  let lengthReads = 0
+  const sources = new Proxy(['idle'], {
+    get(target, key, receiver) {
+      if (key === 'length' && ++lengthReads === 1) return 0
+      return Reflect.get(target, key, receiver)
+    },
+  })
+  const machine = new State('idle', { finish: { from: sources, to: 'done' } })
+  machine.finish()
+  assert.ok(machine.is('done'))
+})
