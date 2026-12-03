@@ -1,132 +1,136 @@
+// SPDX-License-Identifier: MIT
+import type { Document, Element as XmlElement } from '@xmldom/xmldom'
 import { observer } from 'mobx-react-lite'
-import Style from './Tree.module.scss'
+import { useCallback, useRef } from 'react'
+import type DomViewer from 'luna-dom-viewer'
 import LunaDomViewer from 'luna-dom-viewer/react'
-import DomViewer from 'luna-dom-viewer'
-import store from '../../store'
-import contain from 'licia/contain'
-import { JSX, useEffect, useRef, useState } from 'react'
-import uuid from 'licia/uuid'
-import xpath from 'licia/xpath'
 import copy from 'licia/copy'
-import { Document, Element } from '@xmldom/xmldom'
+import xpath from 'licia/xpath'
 import { t } from 'common/util'
+import store from '../../store'
+import styles from './Tree.module.scss'
 
-interface IProps {
+interface Props {
   hierarchy?: Document
-  selected: Element | null
-  onSelect?: (el: Element) => void
-  onDomViewerCreate?: (domViewer: DomViewer) => void
+  selected: XmlElement | null
+  onSelect?: (element: XmlElement) => void
+  onDomViewerCreate?: (viewer: DomViewer) => void
 }
 
-export default observer(function Tree(props: IProps) {
-  const treeRef = useRef<HTMLDivElement>(null)
-  const viewerRef = useRef<DomViewer>(null)
-  const [key, setKey] = useState(uuid())
-
-  useEffect(() => {
-    setKey(uuid())
-  }, [props.hierarchy])
-
-  const path = props.selected
-    ? xpath(props.selected as any, true).replace(/^\/Layout/, '')
-    : ''
-
-  let content: JSX.Element | null = null
-  if (props.hierarchy) {
-    content = (
-      <LunaDomViewer
-        theme={store.theme}
-        node={props.hierarchy.documentElement as any}
-        ignoreAttr={(el, name, value) => {
-          let ignore = contain(IGNORE_ATTRS, name) || value === ''
-          if (!ignore && !store.layout.attribute) {
-            ignore = contain(IGNORE_ATTRS_ALL, name)
-          }
-          return ignore
-        }}
-        observe={false}
-        lowerCaseTagName={false}
-        onSelect={(node) => {
-          if (node.nodeType === 1) {
-            props.onSelect?.(node as any)
-          } else if (node.nodeType === 3) {
-            props.onSelect?.(node.parentNode as any)
-          }
-        }}
-        onCreate={(viewer) => {
-          viewerRef.current = viewer
-          props.onDomViewerCreate?.(viewer)
-          if (props.selected) {
-            const focused = document.activeElement as HTMLElement | null
-            viewer.select(props.selected as any)
-            if (focused?.isConnected && focused !== document.body)
-              focused.focus()
-          }
-        }}
-      />
-    )
-  }
-
-  return (
-    <div className={Style.container} ref={treeRef}>
-      <div
-        className={Style.tree}
-        key={`${key}:${store.layout.attribute}`}
-        role="tree"
-        aria-label={t('layoutTree')}
-        tabIndex={props.hierarchy ? 0 : -1}
-        onFocus={(event) => {
-          if (event.target === event.currentTarget && props.hierarchy)
-            viewerRef.current?.select(
-              (props.selected || props.hierarchy.documentElement) as any,
-            )
-        }}
-      >
-        {content}
-      </div>
-      <div className={Style.xpathContainer}>
-        <div className={Style.xpath}>{path || t('componentNotSelected')}</div>
-        <button
-          type="button"
-          aria-label={t('copy')}
-          title={t('copy')}
-          disabled={!path}
-          onClick={() => {
-            if (path) copy(path)
-          }}
-        >
-          <span className="icon-copy" aria-hidden="true" />
-        </button>
-      </div>
-    </div>
-  )
-})
-
-const IGNORE_ATTRS_ALL = [
-  'abilityName',
+const projectedAttributes = new Set(['text', 'x', 'y', 'width', 'height'])
+const verboseMetadata = new Set([
   'accessibilityId',
+  'abilityName',
+  'bundleName',
+  'hostWindowId',
+  'hierarchy',
+  'pagePath',
+  'hashcode',
+  'origBounds',
+  'bounds',
   'backgroundColor',
   'backgroundImage',
-  'bundleName',
-  'hashcode',
-  'hierarchy',
-  'hostWindowId',
-  'longClickable',
-  'opacity',
-  'origBounds',
-  'pagePath',
-  'visible',
   'zIndex',
-  'bounds',
+  'hitTestBehavior',
+  'opacity',
+  'visible',
   'checkable',
   'checked',
   'clickable',
+  'longClickable',
   'enabled',
   'focused',
   'scrollable',
   'selected',
-  'hitTestBehavior',
   'key',
-]
+])
 
-const IGNORE_ATTRS = ['text', 'x', 'y', 'width', 'height']
+const viewerNode = (node: XmlElement) => node as unknown as ChildNode
+
+export default observer(function LayoutTree({
+  hierarchy,
+  selected,
+  onSelect,
+  onDomViewerCreate,
+}: Props) {
+  const activeViewer = useRef<DomViewer | null>(null)
+  const root = hierarchy?.documentElement
+  const detailed = store.layout.attribute
+  const ignoreAttribute = useCallback(
+    (_node: Element, name: string, value: string) =>
+      value === '' ||
+      projectedAttributes.has(name) ||
+      (!detailed && verboseMetadata.has(name)),
+    [detailed]
+  )
+
+  function selectNode(node: Node) {
+    const element =
+      node.nodeType === window.Node.TEXT_NODE ? node.parentNode : node
+    if (element?.nodeType === window.Node.ELEMENT_NODE)
+      onSelect?.(element as unknown as XmlElement)
+  }
+
+  function attach(viewer: DomViewer) {
+    activeViewer.current = viewer
+    onDomViewerCreate?.(viewer)
+    if (!selected) return
+    const focus = document.activeElement
+    viewer.select(viewerNode(selected))
+    if (
+      focus instanceof window.HTMLElement &&
+      focus.isConnected &&
+      focus !== document.body
+    )
+      focus.focus()
+  }
+
+  const selectedPath = selected
+    ? xpath(viewerNode(selected), true).replace(/^\/Layout/, '')
+    : ''
+  return (
+    <section className={styles.container}>
+      <div
+        aria-label={t('layoutTree')}
+        role="tree"
+        tabIndex={root ? 0 : -1}
+        className={styles.tree}
+        onFocus={(event) => {
+          const entry = selected ?? root
+          if (entry && root && event.currentTarget === event.target) {
+            activeViewer.current?.select(viewerNode(entry))
+          }
+        }}
+      >
+        {root && (
+          <LunaDomViewer
+            key={detailed ? 'with-metadata' : 'summary'}
+            node={viewerNode(root)}
+            theme={store.theme}
+            observe={false}
+            lowerCaseTagName={false}
+            ignoreAttr={ignoreAttribute}
+            onSelect={selectNode}
+            onCreate={attach}
+          />
+        )}
+      </div>
+      <footer className={styles.xpathContainer}>
+        <span className={styles.xpath}>
+          {selectedPath || t('componentNotSelected')}
+        </span>
+        <button
+          type="button"
+          disabled={!selectedPath}
+          aria-label={t('copy')}
+          title={t('copy')}
+          onClick={() => {
+            if (selectedPath) copy(selectedPath)
+          }}
+        >
+          <span className="icon-copy" aria-hidden="true" />
+        </button>
+      </footer>
+    </section>
+  )
+})

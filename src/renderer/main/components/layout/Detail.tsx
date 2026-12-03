@@ -1,117 +1,98 @@
+// SPDX-License-Identifier: MIT
+import type { Element } from '@xmldom/xmldom'
 import { observer } from 'mobx-react-lite'
-import Style from './Detail.module.scss'
-import { Element } from '@xmldom/xmldom'
-import { t } from 'common/util'
 import copy from 'licia/copy'
 import toNum from 'licia/toNum'
-import map from 'licia/map'
-import filter from 'licia/filter'
-import contain from 'licia/contain'
-import className from 'licia/className'
-import { JSX } from 'react'
+import { t } from 'common/util'
+import styles from './Detail.module.scss'
 
-interface IProps {
-  selected: Element | null
+type Props = { selected: Element | null }
+const boundsAttributes = new Set(['x', 'y', 'width', 'height', 'bounds'])
+
+function Geometry({ node }: { node: Element }) {
+  const x = node.getAttribute('x')
+  const y = node.getAttribute('y')
+  const width = node.getAttribute('width')
+  const height = node.getAttribute('height')
+  return (
+    <div className={styles.geometry}>
+      <span className={styles.top}>{y}</span>
+      <span className={styles.left}>{x}</span>
+      <div className={styles.bounds}>
+        <span>{width}</span>
+        <span>×</span>
+        <span>{height}</span>
+      </div>
+      <span className={styles.right}>{toNum(x) + toNum(width)}</span>
+      <span className={styles.bottom}>{toNum(y) + toNum(height)}</span>
+    </div>
+  )
 }
 
-export default observer(function Detail(props: IProps) {
-  let content: JSX.Element | null = null
-
-  const { selected } = props
-
-  if (selected) {
-    const attributes = filter(selected.attributes, (attr) => {
-      if (contain(IGNORE_ATTRS, attr.name) || !attr.value) {
-        return false
-      }
-
-      return true
-    })
-
-    content = (
-      <div className={Style.detail}>
-        <button
-          type="button"
-          className={Style.title}
-          title={t('copy')}
-          onClick={() =>
-            copy(selected.getAttribute('class') || selected.tagName)
-          }
-        >
-          {selected.getAttribute('class') || selected.tagName}
-        </button>
-        <div className={Style.boxContainer}>
-          <div className={Style.boxTop}>{selected.getAttribute('y')}</div>
-          <br />
-          <div className={Style.boxLeft}>{selected.getAttribute('x')}</div>
-          <div className={Style.box}>
-            <div className={Style.size}>{selected.getAttribute('width')}</div> ×{' '}
-            <div className={Style.size}>{selected.getAttribute('height')}</div>
-          </div>
-          <div className={Style.boxRight}>
-            {toNum(selected.getAttribute('x')) +
-              toNum(selected.getAttribute('width'))}
-          </div>
-          <br />
-          <div className={Style.boxBottom}>
-            {toNum(selected.getAttribute('y')) +
-              toNum(selected.getAttribute('height'))}
-          </div>
-        </div>
-        <div className={Style.attributes}>
-          <table>
-            <tbody>
-              {map(attributes, (attr) => {
-                let value = (
-                  <button
-                    type="button"
-                    title={t('workspaceCopyValue', {
-                      name: attr.name,
-                      value: attr.value,
-                    })}
-                    onClick={() => copy(attr.value)}
-                  >
-                    {attr.value}
-                  </button>
-                )
-
-                if (attr.value === 'true') {
-                  value = (
-                    <span
-                      className={className('icon-check', Style.true)}
-                      role="img"
-                      aria-label={t('yes')}
-                    />
-                  )
-                } else if (attr.value === 'false') {
-                  value = (
-                    <span
-                      className={className('icon-delete', Style.false)}
-                      role="img"
-                      aria-label={t('no')}
-                    />
-                  )
-                }
-
-                return (
-                  <tr key={attr.name}>
-                    <td className={Style.name}>{attr.name}</td>
-                    <td className={Style.value}>{value}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    )
-  } else {
-    content = (
-      <div className={Style.unselected}>{t('componentNotSelected')}</div>
+function PropertyValue({ name, value }: { name: string; value: string }) {
+  if (value === 'true' || value === 'false') {
+    const enabled = value === 'true'
+    return (
+      <span
+        aria-label={t(enabled ? 'yes' : 'no')}
+        className={
+          enabled
+            ? `icon-check ${styles.success}`
+            : `icon-delete ${styles.danger}`
+        }
+        role="img"
+      />
     )
   }
+  return (
+    <button
+      type="button"
+      title={t('workspaceCopyValue', { name, value })}
+      onClick={() => copy(value)}
+    >
+      {value}
+    </button>
+  )
+}
 
-  return <div className={Style.container}>{content}</div>
+export default observer(function LayoutProperties({ selected }: Props) {
+  if (!selected) {
+    return (
+      <div className={`${styles.container} ${styles.empty}`}>
+        {t('componentNotSelected')}
+      </div>
+    )
+  }
+  const title = selected.getAttribute('class') || selected.tagName
+  const properties = Array.from(selected.attributes).filter(
+    (attribute) =>
+      attribute.value !== '' && !boundsAttributes.has(attribute.name)
+  )
+  return (
+    <section className={styles.container}>
+      <button
+        type="button"
+        className={styles.title}
+        title={t('copy')}
+        onClick={() => copy(title)}
+      >
+        {title}
+      </button>
+      <Geometry node={selected} />
+      <div className={styles.properties}>
+        <table>
+          <tbody>
+            {properties.map(({ name, value }) => (
+              <tr key={name}>
+                <td className={styles.name}>{name}</td>
+                <td>
+                  <PropertyValue name={name} value={value} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
 })
-
-const IGNORE_ATTRS = ['x', 'y', 'width', 'height', 'bounds']

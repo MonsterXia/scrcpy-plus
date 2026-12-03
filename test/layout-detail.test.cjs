@@ -32,3 +32,58 @@ test('layout properties expose literal attribute values through native copy cont
   assert.deepEqual(copied, ['<external>'])
   assert.equal(host.querySelector('external'), null)
 })
+
+test('layout properties preserve bounds, booleans, empty selection and independent copy targets', async (t) => {
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const copies = []
+  const selected = new DOMParser().parseFromString(
+    '<Node class="Title" x="-2" y="1" width="20" height="30" bounds="[-2,1][18,31]" clickable="false" enabled="true" text="payload" empty="" />',
+    'text/xml',
+  ).documentElement
+  const Detail = load('src/renderer/main/components/layout/Detail.tsx', {
+    'common/util': { t: (key) => key },
+    'licia/copy': (value) => copies.push(value),
+  }).default
+  t.after(async () => {
+    await act(async () => root.unmount())
+    host.remove()
+  })
+  await act(async () => root.render(React.createElement(Detail, { selected })))
+  const rows = Object.fromEntries(
+    [...host.querySelectorAll('tr')].map((row) => [
+      row.cells[0].textContent,
+      row.cells[1],
+    ]),
+  )
+  for (const hidden of ['width', 'height', 'bounds', 'x', 'y', 'empty'])
+    assert.equal(rows[hidden], undefined)
+  assert.equal(
+    rows.clickable.querySelector('[role="img"]').getAttribute('aria-label'),
+    'no',
+  )
+  assert.equal(
+    rows.enabled.querySelector('[role="img"]').getAttribute('aria-label'),
+    'yes',
+  )
+  assert.match(host.textContent, /20\s*×\s*30/)
+  assert.match(host.textContent, /18\s*31/)
+  await act(async () => {
+    host.querySelector('button[title="copy"]').click()
+    rows.text.querySelector('button').click()
+  })
+  assert.deepEqual(copies, ['Title', 'payload'])
+  const withoutClass = new DOMParser().parseFromString(
+    '<Label />',
+    'text/xml',
+  ).documentElement
+  await act(async () =>
+    root.render(React.createElement(Detail, { selected: withoutClass })),
+  )
+  await act(async () => host.querySelector('button[title="copy"]').click())
+  assert.deepEqual(copies, ['Title', 'payload', 'Label'])
+  await act(async () =>
+    root.render(React.createElement(Detail, { selected: null })),
+  )
+  assert.equal(host.textContent, 'componentNotSelected')
+})

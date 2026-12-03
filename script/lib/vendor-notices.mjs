@@ -58,6 +58,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus image viewer, DOM viewer and split panes, including their framework bindings, scoped styles and package-local helpers (vendor/packages/luna-{image-viewer,dom-viewer,split-pane}/src/)\n' +
     'Scrcpy Plus application log terminal (src/share/main/window/terminal.ts and src/share/renderer/terminal/)\n' +
     'Scrcpy Plus layout screenshot preview (src/renderer/main/components/layout/LayoutPreview.tsx and LayoutPreview.module.scss)\n' +
+    'Scrcpy Plus layout tree and properties (src/renderer/main/components/layout/Tree.tsx, Tree.module.scss, Detail.tsx and Detail.module.scss)\n' +
     'Scrcpy Plus layout canvas regions (src/renderer/main/lib/layoutRegions.ts)\n' +
     'Scrcpy Plus layout hierarchy preparation (src/renderer/main/lib/layoutHierarchy.ts)\n' +
     'Scrcpy Plus desktop port input formatting (src/renderer/main/lib/portEndpoint.ts)\n' +

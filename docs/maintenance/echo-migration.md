@@ -91,7 +91,7 @@
 | `src/renderer/main/components/common` | `Copyable.tsx`、`Copyable.module.scss` | 删 | `d3a43b9` 移除闲置组件。#132 比对两版 39 个 renderer 产物及两个现用复制按钮；最终包仍需核对。 |
 | `src/renderer/main/components/common` | `loading.tsx`（renderer） | 改 | 当前 `PannelLoading` 调用 `renderer/components/MirrorStatus` 和同名样式，待复核历史入口与新素材。 |
 | `src/renderer/main/components/hilog` | `Hilog.tsx`（renderer） | 改 | renderer 仍用 Luna Logcat、Licia、共享 contextMenu。与本批主进程会话分别验收。 |
-| `src/renderer/main/components/layout` | `Detail.tsx`（renderer）、`Detail.module.scss`、`Layout.tsx`（renderer）、`Layout.module.scss`、`Screenshot.tsx`（renderer）、`Screenshot.module.scss`、`Tree.tsx`（renderer）、`Tree.module.scss` | 改 | 已替换[设备布局树转换](#设备布局树转换)及[布局画布命中与绘制](#布局画布命中与绘制)。[截图预览及样式](#布局截图预览)已独立替换，布局详情、树及面板其余样式仍按调用者跟踪。面板和 `hdc/uitest.ts`、`layoutXml.ts` 的调用及设备坐标需分别验。 |
+| `src/renderer/main/components/layout` | `Detail.tsx`（renderer）、`Detail.module.scss`、`Layout.tsx`（renderer）、`Layout.module.scss`、`Screenshot.tsx`（renderer）、`Screenshot.module.scss`、`Tree.tsx`（renderer）、`Tree.module.scss` | 改 | 已替换[设备布局树转换](#设备布局树转换)、[布局画布命中与绘制](#布局画布命中与绘制)和[截图预览及样式](#布局截图预览)。[布局树与属性](#布局树与属性)的四个文件已在本地候选独立替换。其余面板编排、样式、`hdc/uitest.ts`、`layoutXml.ts` 及设备坐标继续分别跟踪。 |
 | `src/renderer/main/components/overview` | `Overview.tsx`（renderer）、`Overview.module.scss`、`PortMappingModal.tsx`（renderer）、`PortMappingModal.module.scss`、`RemoteControllerModal.tsx`（renderer）、`RemoteControllerModal.module.scss` | 改 | 设备概览、端口和遥控 UI 待拆，核对 `workspace/Workspace.module.scss` 的样式迁移。端口后端的真机验收见 #115。 |
 | `src/renderer/main/components/process` | `Process.tsx`（renderer）、`Process.module.scss` | 改 | 设备进程面板仍在；区分 #128 的 HDC 枚举与 #140 的 Electron 进程工具窗口。 |
 | `src/renderer/main/components/screenshot` | `Screenshot.tsx`（renderer）、`Screenshot.module.scss` | 改 | 独立截图面板及其样式待核；与 layout 面板同名组件有不同调用方。 |
@@ -254,6 +254,18 @@ macOS arm64、Electron 45.0.0 验证：
 从归档快照恢复到 `f4438afd` 后，重新运行上述双语窗口验证，缩放、复位、重新采集、选择与像素读数均与原基线一致。生产块 `App-Ck5-dqzp.js` 的 SHA-256 为 `ae411099f44a962872fd934f5291a8b59755848189f1b9d05e273cdb1caadec6`，两处 TSX 源码映射与工作树一致，模块图读回新 TSX 与 SCSS。`App-nd4jMT5o.css` 含预览容器和查看器规则。布局 14/14、ESLint、i18n 和 notices 通过。首次并发全量 1,853/1,854，设备概览的内存超时重试用例失败；其所在文件单跑 23/23，随后串行全量 1,854/1,854。Licia 两条路径各 606 通过、4 项既有 pending。
 
 回退本批并重建 renderer 可恢复旧预览。验证使用模拟设备应答；实际 Android、鸿蒙设备采集和同源安装包的显示仍属于设备及发行验收。
+
+## 布局树与属性
+
+2026-12-03，本地候选 `codex/echo-layout-tree-properties` 基于 `7868a337`。本批范围为 `src/renderer/main/components/layout/` 下的 [Tree](../../src/renderer/main/components/layout/Tree.tsx)、[Detail](../../src/renderer/main/components/layout/Detail.tsx) 及两份 SCSS。四个输入作为独立组件按 [MIT](../../LICENSES/MIT.txt) 登记在桌面 notices 中，Echo、surunzi 和上游提交的历史署名见本页开头。
+
+树继续显示投影后的 XML，文本行映射回父元素，设备原始 XML 仍由面板负责复制和保存。Luna 提供方向键导航与节点展开，属性开关切换后保留选中节点与控件焦点。XPath 可单独复制。详情保留类名或标签名、矩形边界、布尔状态与独立的属性值复制。树的滚动区和 XPath 栏分行，属性表在宽屏面板与紧凑抽屉中独立滚动。
+
+- Windows 上用工作树内的包 junction 构建本地依赖。运行 `node --test test/layout*.test.cjs test/luna-layout-runtime.test.cjs test/automation-layout.test.cjs`（PowerShell 展开布局测试路径）通过 27/27。Tree 与 Detail 的同一组 4 项组件用例同时对候选和基线源码运行，两版均通过。新增覆盖包括 XML 文本与属性过滤、切换焦点、XPath、负坐标与布尔值，以及标题和属性值复制。
+- 基线和候选的生产 renderer 均在 Windows 无头 Chrome 中以现有模拟设备数据验证英文、简体中文以及深浅主题。四种组合各验证宽屏和紧凑布局，覆盖 Tab 进入树、方向键、画布点选、属性开关、XPath 与属性复制值、XPath 栏的位置和抽屉 Esc 后的焦点恢复。复制值通过模拟浏览器剪贴板调用读回。
+- `npm run build:vendor`、`npm run --ignore-scripts build:renderer`、变更 TSX 的 ESLint、Prettier、`npm run check:i18n` 和 `git diff --check` 通过。通过 `vendorNotices()` 读回四个组件输入及原 Echo 署名。
+
+本地候选待审查。Electron 实窗、系统剪贴板、真机及安装版仍待验收。回退这四个输入并重建 renderer 可恢复原树与详情实现。
 
 ## 鸿蒙投屏窗口的页面会话
 

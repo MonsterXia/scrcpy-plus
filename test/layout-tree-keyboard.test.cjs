@@ -3,6 +3,7 @@ const { test } = require('node:test')
 const path = require('node:path')
 const Module = require('node:module')
 const { buildSync } = require('esbuild')
+const { observable, runInAction } = require('mobx')
 const { DOMParser } = require('@xmldom/xmldom')
 const { setup, load, React } = require('./helpers/workspace-renderer.cjs')
 const createRoot = setup()
@@ -109,4 +110,80 @@ test('layout tree exposes a keyboard entry point and retains Luna arrow selectio
     1,
     'selected component remains highlighted after toggling attributes',
   )
+})
+
+test('layout tree projects XML text and metadata while retaining focus and XPath copy', async (t) => {
+  const host = document.body.appendChild(document.createElement('div'))
+  const toggle = document.body.appendChild(document.createElement('input'))
+  toggle.type = 'checkbox'
+  const root = createRoot(host)
+  t.after(async () => {
+    await act(async () => root.unmount())
+    host.remove()
+    toggle.remove()
+  })
+  const store = observable({ theme: 'light', layout: { attribute: false } })
+  const copied = []
+  const selections = []
+  const Tree = load('src/renderer/main/components/layout/Tree.tsx', {
+    '../../store': store,
+    'common/util': { t: (key) => key },
+    'licia/copy': (value) => copied.push(value),
+    'luna-dom-viewer/react': widgetModule.exports,
+  }).default
+  const { parseLayoutXml, prepareLayoutElements } = load(
+    'src/renderer/main/lib/layoutHierarchy.ts',
+  )
+  const hierarchy = parseLayoutXml(
+    '<Layout><Label/><Label text="&lt;literal&gt;" bounds="[-2,1][18,31]" enabled="true" class="Example" empty=""/></Layout>',
+  )
+  prepareLayoutElements(hierarchy)
+  const element = hierarchy.documentElement.lastChild
+  const render = async (selected, document = hierarchy) =>
+    act(async () =>
+      root.render(
+        React.createElement(Tree, {
+          hierarchy: document,
+          selected,
+          onSelect: (node) => selections.push(node),
+          onDomViewerCreate: (viewer) => viewer.expand(true),
+        }),
+      ),
+    )
+  const attributes = () =>
+    [...host.querySelectorAll('.luna-dom-viewer-attribute-name')].map(
+      (name) => name.textContent,
+    )
+  const copyButton = () => host.querySelector('button[aria-label="copy"]')
+
+  await render(null)
+  assert.deepEqual(attributes(), ['class'])
+  assert.equal(copyButton().disabled, true)
+  const text = host.querySelector('.luna-dom-viewer-text')
+  assert.equal(text.textContent, '<literal>')
+  assert.equal(host.querySelector('literal'), null)
+  await act(async () => text.click())
+  assert.equal(selections.at(-1), element)
+
+  await render(element)
+  toggle.focus()
+  await act(async () =>
+    runInAction(() => {
+      store.layout.attribute = true
+    }),
+  )
+  assert.equal(document.activeElement, toggle)
+  assert.deepEqual(attributes(), ['bounds', 'enabled', 'class'])
+  const highlighted = host.querySelectorAll('[aria-selected="true"]')
+  assert.equal(highlighted.length, 1)
+  assert.match(highlighted[0].textContent, /^<Label /)
+  await act(async () => copyButton().click())
+  assert.deepEqual(copied, ['/Label[2]'])
+
+  const replacement = parseLayoutXml('<Layout><Replacement /></Layout>')
+  await render(null, replacement)
+  assert.match(host.textContent, /Replacement/)
+  assert.equal(host.textContent.includes('<literal>'), false)
+  assert.equal(copyButton().disabled, true)
+  assert.equal(document.activeElement, toggle)
 })
