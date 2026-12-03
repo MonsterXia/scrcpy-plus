@@ -142,3 +142,9 @@ node script/check-luna-menu.mjs
 `node script/check-mirror-context-menu.mjs` 在 macOS 将程序关闭的三个场景分别置于新进程，三种布局都观测到菜单显示和关闭，后两种另经合并或拆分。`node script/check-mirror-context-menu.mjs --macos-native-input` 在同一进程连续执行三个场景。后者连续两轮通过。独立窗口系统合成 Esc 取消后，两页的回调数均为零。合并右侧视图原点为 (444, −28)，视图内 (10.6, 100.2) 定位到宿主 (455, 72)。辅助功能在屏幕对应位置命中原生菜单并执行 AXPress，只有右页收到一次命令。拆分后同一份 WebContents 仍在原窗口，原点恢复为 (0, 0)，在 (11, 100) 再次选中后右页累计两次、左页零次。[逐次观测](evidence/desktop-context-menu/mirrors-macos.json)
 
 本批验证使用系统合成输入和合成页面。实体键鼠、多物理屏幕缩放、两路真机画面的交互仍待相应设备验收。
+
+### macOS 镜像菜单跨屏缩放（2026-12-02）
+
+在 `e1745292` 基线重建 preload 后，运行 `node script/check-mirror-context-menu.mjs --macos-all-displays`。该命令需至少两个缩放倍率不同的显示器和已授权辅助功能的 macOS 图形会话。探针逐次将宿主移入目标显示器，等到 Electron 确认显示器且镜像页的 `devicePixelRatio` 等于目标缩放值，再按测试进程 PID 命中系统菜单。
+
+内置屏原点 (0, 0)、缩放 2×，外接屏原点 (1728, 0)、缩放 1×。两个独立菜单均经系统合成 Esc 取消，左右页回调数均为零。合并右侧菜单和拆分菜单在两屏均经 AXPress 选择，四次回调全部到达右页。拆分前后为同一个 WebContents。此次使用本地测试页面，实体键鼠与两路真机投屏仍待现场验收。[六次观测](evidence/desktop-context-menu/mirrors-macos-displays.json)

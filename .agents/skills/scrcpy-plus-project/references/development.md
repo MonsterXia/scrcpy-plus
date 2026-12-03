@@ -186,6 +186,8 @@ M0-3 的 `.github/workflows/update-acceptance.yml` 是固定版本的实际更�
 
 `node --test test/sourcery-quota-comments.test.cjs` 直接执行 workflow 中的真实 JavaScript，只替换 GitHub I/O，覆盖事件/手动入口、删除、保留、陈旧事件与错误处理。测试不发布模拟评论，也不冒充机器人。上线状态查看 Actions 的 `Remove Sourcery quota notices`；权限验收须使用实际 Actions 运行及评论不存在的证据，不能仅以单测通过或 workflow active 代替。
 
+手动 CI 输入 `verify_usb_relink=true` 会在 Windows x64 与 macOS arm64 的安装目录复验 Android USB 的源码重新链接，构建参数和保留材料的方式见[组件记录](../../../../docs/maintenance/android-usb-relink.md)。
+
 ## 投屏启动分段计时
 
 关闭现有投屏后运行 `node script/profile-screencast-start.cjs <report.json>`。探针调用生产控制/视频模块，`firstFrameMs/firstFrameCodec` 记录首张非配置图片（可能为 JPEG 预览），`readyMs` 记录 start 与编码选择结算时间；不含窗口加载和解码，真实 UI 首帧需另测。`SCREENCAST_PROBE_CACHE` 指向独立临时目录以检查跨进程兼容提示；`--reset-control` 主动重建控制服务，只在关闭其他 UITest 工具后使用。脚本遇到已有视频套接字拒绝执行；结束清理自己的副本、进程和新增转发。数据不保存屏幕及设备标识，证据见 `docs/maintenance/screencast-start-latency.md` 和 `docs/maintenance/screencast-static-start.md`。
