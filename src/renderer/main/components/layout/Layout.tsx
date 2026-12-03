@@ -5,7 +5,7 @@ import { t } from 'common/util'
 import Style from './Layout.module.scss'
 import Tree from './Tree'
 import Detail from './Detail'
-import Screenshot, { IImage } from './Screenshot'
+import LayoutPreview, { type LayoutImage } from './LayoutPreview'
 import { Children, useEffect, useRef, useState } from 'react'
 import store from '../../store'
 import copy from 'licia/copy'
@@ -19,7 +19,7 @@ import DomViewer from 'luna-dom-viewer'
 import LunaSplitPane, { LunaSplitPaneItem } from 'luna-split-pane/react'
 
 export default observer(function Layout() {
-  const [image, setImage] = useState<IImage>({ url: '', width: 0, height: 0 })
+  const [image, setImage] = useState<LayoutImage>({ url: '', width: 0, height: 0 })
   const imageViewerRef = useRef<ImageViewer>(null)
   const domViewerRef = useRef<DomViewer>(null)
   const windowHierarchyRef = useRef('')
@@ -291,7 +291,7 @@ export default observer(function Layout() {
                 minSize={200}
                 weight={layout.weights[1]}
               >
-                <Screenshot
+                <LayoutPreview
                   image={image}
                   hierarchy={hierarchy || undefined}
                   selected={selected}

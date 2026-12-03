@@ -75,7 +75,7 @@
 | `src/main/lib/hdc` | `hilog.ts`（main） | 改 | 本批候选独立替换交互会话，`hilogSessions.ts` 注册四个 IPC。原路径保留 `7927ac0` 增加的限时自动化采集；上下游见本页验证。 |
 | `src/main/lib/hdc` | `port.ts`（main） | 改 | `8e48309` 独立实现端口 IPC，记录含桌面、CLI 和 USB 回环。底层 hdckit 另行迁移。[端口记录](hdc-port-migration.md) |
 | `src/main/lib/hdc` | `shell.ts`（main）、`uitest.ts`（main）、`webview.ts`（main） | 改 | 交互 shell、UITest 输入/采集、WebView 列举仍待分批；同步看 `captureSessions.ts`、`screencastInput.ts` 和 `webviewInspection.ts` 及对应设备回归。 |
-| `src/main/window` | `main.ts`（main）、`screencast.ts`（main） | 改 | [主窗口装配与旧配置实窗验收](echo-desktop-windows.md)已完成；投屏窗口待独立验收。`6299559` 迁移的是 `src/share/main/lib/window.ts` 的工厂。[工厂记录](shared-window-manager-migration.md) |
+| `src/main/window` | `main.ts`（main）、`screencast.ts`（main） | 改 | [主窗口与鸿蒙投屏窗口](echo-desktop-windows.md)已按调用方独立实现，旧设置、双窗生命周期与画面几何的实测范围见组件记录。`6299559` 迁移的是 `src/share/main/lib/window.ts` 的工厂。[工厂记录](shared-window-manager-migration.md) |
 | `src/preload` | `index.ts`（preload） | 同 | Echo 的 contextBridge 汇总入口仍在。#120 独立实现的是 `src/share/preload/` 下四个模块，待桌面窗口对话复核此入口。 |
 | `src/preload` | `main.ts`（preload） | 改 | 桌面/设备方法汇总和 Android 分派继续进 preload；保留全部通道，桌面窗口对话负责。[桥接契约](shared-preload-migration.md) |
 | `src/renderer` | `icon.css` | 改 | `64cfdda` 合入 #122，自绘 SVG 经 `script/generate-ui-icons.mjs` 生成掩模；另查 Luna 自带样式和字形。[图标验收](ui-assets-migration.md) |
@@ -91,7 +91,7 @@
 | `src/renderer/main/components/common` | `Copyable.tsx`、`Copyable.module.scss` | 删 | `d3a43b9` 移除闲置组件。#132 比对两版 39 个 renderer 产物及两个现用复制按钮；最终包仍需核对。 |
 | `src/renderer/main/components/common` | `loading.tsx`（renderer） | 改 | 当前 `PannelLoading` 调用 `renderer/components/MirrorStatus` 和同名样式，待复核历史入口与新素材。 |
 | `src/renderer/main/components/hilog` | `Hilog.tsx`（renderer） | 改 | renderer 仍用 Luna Logcat、Licia、共享 contextMenu。与本批主进程会话分别验收。 |
-| `src/renderer/main/components/layout` | `Detail.tsx`（renderer）、`Detail.module.scss`、`Layout.tsx`（renderer）、`Layout.module.scss`、`Screenshot.tsx`（renderer）、`Screenshot.module.scss`、`Tree.tsx`（renderer）、`Tree.module.scss` | 改 | 已替换[设备布局树转换](#设备布局树转换)及[布局画布命中与绘制](#布局画布命中与绘制)。布局详情、树、截图装载与样式仍按调用者跟踪。面板和 `hdc/uitest.ts`、`layoutXml.ts` 的调用及设备坐标需分别验。 |
+| `src/renderer/main/components/layout` | `Detail.tsx`（renderer）、`Detail.module.scss`、`Layout.tsx`（renderer）、`Layout.module.scss`、`Screenshot.tsx`（renderer）、`Screenshot.module.scss`、`Tree.tsx`（renderer）、`Tree.module.scss` | 改 | 已替换[设备布局树转换](#设备布局树转换)及[布局画布命中与绘制](#布局画布命中与绘制)。[截图预览及样式](#布局截图预览)已独立替换，布局详情、树及面板其余样式仍按调用者跟踪。面板和 `hdc/uitest.ts`、`layoutXml.ts` 的调用及设备坐标需分别验。 |
 | `src/renderer/main/components/overview` | `Overview.tsx`（renderer）、`Overview.module.scss`、`PortMappingModal.tsx`（renderer）、`PortMappingModal.module.scss`、`RemoteControllerModal.tsx`（renderer）、`RemoteControllerModal.module.scss` | 改 | 设备概览、端口和遥控 UI 待拆，核对 `workspace/Workspace.module.scss` 的样式迁移。端口后端的真机验收见 #115。 |
 | `src/renderer/main/components/process` | `Process.tsx`（renderer）、`Process.module.scss` | 改 | 设备进程面板仍在；区分 #128 的 HDC 枚举与 #140 的 Electron 进程工具窗口。 |
 | `src/renderer/main/components/screenshot` | `Screenshot.tsx`（renderer）、`Screenshot.module.scss` | 改 | 独立截图面板及其样式待核；与 layout 面板同名组件有不同调用方。 |
@@ -240,6 +240,20 @@ macOS arm64、Electron 45.0.0 验证：
 - 候选 renderer 的 `App-CxbebKEV.js` SHA-256 为 `e1e6636e5e71def2b60ede294a47ed134b803e967fc0ab2fa67a289c5fe8abf0`。映射收录新模块和当前画布调用者，两项源码与工作树逐字一致。旧递归命中和描边函数已从画布输入退出。
 
 单独回退本批并重建 renderer 可恢复旧命中和绘制。画布图片装载、监听、样式和真实设备坐标继续跟踪。
+
+## 布局截图预览
+
+[#257](https://github.com/MonsterXia/scrcpy-plus/pull/257) 合入 `fcc8e494` 后，布局面板仍由旧的 `layout/Screenshot.tsx` 管理画布并装入图片查看器。本批以该提交为基线，根据面板调用、图片生命周期测试和隔离 Electron 窗口中的行为独立实现 [LayoutPreview.tsx](../../src/renderer/main/components/layout/LayoutPreview.tsx) 与[预览样式](../../src/renderer/main/components/layout/LayoutPreview.module.scss)，已登记[组件 MIT](../../LICENSES/MIT.txt)。
+
+每次采集按图片对象辨认。解码完成后绘制当前截图、边框和选中元素，再交给 Luna 查看器。更换图片、清空或卸载会使迟到的解码失效。预览按画布实际显示宽度换算设备坐标，拖动后释放跳过选中。切换边框或选择元素会重绘当前截图。Luna 的缩放、旋转和复位仍由面板工具栏调用。
+
+- 基线增加同 URL 重新采集、清空及卸载后解码回调的检查后通过。候选额外覆盖旧截图迟到、释放事件监听、缩放取整、拖动过滤、叠色及重叠节点选择。原批布局测试 14/14、应用全量 1,735/1,735，ESLint 与 i18n 通过。
+- 基线和候选在 macOS arm64、Electron 45 的独立配置和隐藏窗口中加载同一份 360×720 模拟截图。英文浅色和中文深色下，开关边框时像素分别为 RGBA (88,156,245,255) 和 (245,246,248,255)。缩放、复位和重新采集后尺寸与基线逐项相同。画布点选 Text、树中选中 Button 后，两个属性值及三个采样点均与基线一致。
+- 原候选生产块 `App-DeyLyWga.js` 的 SHA-256 为 `478e11f7aca0691d187641d2804ef1c6538dad3fdaaf64b5c59d74eea115e681`。Vite 模块图中，布局截图的 TSX 和 SCSS 输入已换成 `layout/LayoutPreview.tsx` 和 `layout/LayoutPreview.module.scss`，生成的 CSS 使用工作区背景和查看器的满幅尺寸规则。独立截图面板在另一目录，继续沿用其现有实现。
+
+从归档快照恢复到 `f4438afd` 后，重新运行上述双语窗口验证，缩放、复位、重新采集、选择与像素读数均与原基线一致。生产块 `App-Ck5-dqzp.js` 的 SHA-256 为 `ae411099f44a962872fd934f5291a8b59755848189f1b9d05e273cdb1caadec6`，两处 TSX 源码映射与工作树一致，模块图读回新 TSX 与 SCSS。`App-nd4jMT5o.css` 含预览容器和查看器规则。布局 14/14、ESLint、i18n 和 notices 通过。首次并发全量 1,853/1,854，设备概览的内存超时重试用例失败；其所在文件单跑 23/23，随后串行全量 1,854/1,854。Licia 两条路径各 606 通过、4 项既有 pending。
+
+回退本批并重建 renderer 可恢复旧预览。验证使用模拟设备应答；实际 Android、鸿蒙设备采集和同源安装包的显示仍属于设备及发行验收。
 
 ## 鸿蒙投屏窗口的页面会话
 

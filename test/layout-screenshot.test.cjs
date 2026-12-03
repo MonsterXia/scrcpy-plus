@@ -53,7 +53,7 @@ test('layout preview draws only a decoded current image and releases pointer han
     }
   }
   const Screenshot = load(
-    'src/renderer/main/components/layout/Screenshot.tsx',
+    'src/renderer/main/components/layout/LayoutPreview.tsx',
     {
       '../../store': { layout: { border: false } },
       'common/theme': { colorPrimary: '#2469db' },
@@ -95,7 +95,20 @@ test('layout preview draws only a decoded current image and releases pointer han
   })
   assert.equal(drawn.at(-1), current)
   assert.deepEqual(viewed.at(-1), [10, 20])
+  await render('second')
+  const recapture = images.at(-1)
+  assert.notEqual(recapture, current, 'a new capture can reuse the same URL')
+  const delayed = recapture.onload
+  const drawCount = drawn.length
+  await render('')
+  assert.equal(images.at(-1), recapture, 'empty capture starts no decode')
+  await act(async () => { recapture.loaded = true; delayed() })
+  assert.equal(drawn.length, drawCount, 'clearing the image invalidates its decode')
+  await render('last')
+  const last = images.at(-1), afterUnmount = last.onload
   await act(async () => root.unmount())
+  await act(async () => { last.loaded = true; afterUnmount() })
+  assert.equal(drawn.length, drawCount, 'unmounted preview ignores late decode')
   assert.equal(registered.size, 0)
 })
 
@@ -133,7 +146,7 @@ test('layout overlays use document order and pick the smallest box at device coo
   })
   let canvas
   const Screenshot = load(
-    'src/renderer/main/components/layout/Screenshot.tsx',
+    'src/renderer/main/components/layout/LayoutPreview.tsx',
     {
       '../../store': { layout: { border: true } },
       'common/theme': { colorPrimary: '#2469db' },

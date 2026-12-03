@@ -51,3 +51,11 @@ node script/check-plus-ui.mjs .superpowers/plus-ui
 ## 回退
 
 整批可回退对应的 PR 合并提交，再运行 `npm ci` 和 `npm run build:renderer`。单包回退时恢复基线的该包目录（包括共享源与图标开关），更新该包在根锁文件中的依赖并重建。其余两个包仍依赖私有共享包。保留相同的 CSS 别名与选择器，独立的应用覆盖样式可服务原包和候选。此批没有设置数据格式变更。
+
+### macOS 系统目录选择（2026-12-02）
+
+在 `79219adf` 基线上重建本地包后运行 `node script/check-luna-styles.mjs native-picker --macos-native-picker`。原有四组语言和主题覆盖组件交互。新增的英文浅色场景挂载同一个生产 SettingPath，通过测试桥把组件的 `openDirectory` 请求转交给 Electron 的系统目录选择器。
+
+探针在测试进程内打开带唯一标题的 NSOpenPanel。系统辅助功能依次按下取消和选取按钮。取消返回空路径数组并保留原字段值；选取返回临时目录 `Luna 验收` 的完整路径并回填表单。复验需要 Swift 和已授权辅助功能的 macOS 图形会话。此次验证使用系统合成输入，生产 preload / IPC 和实体键鼠操作不在这项探针的路径内。
+
+2026-12-03 从归档恢复同一探针，在 `002cf6da` 基线上重新构建并通过原生取消与选取，随后三次重放均通过。默认交互模式的四组语言、主题及五项定向单测也通过。
