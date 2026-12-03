@@ -163,3 +163,16 @@ Windows x64 / Node 22.21.1：旧版通过六项兼容契约，本批生产及隔
 独立审查补齐了 use 依赖求值早于读取回调 apply 的兼容约定。
 
 组合复审核对了 times/parallel 的只读索引行为，以及 waitUntil 缺省参数不会读取继承索引。
+
+
+## 对象、集合与数据结构（37 项）
+
+| 分组 | 替换的输入 | 兼容边界 |
+| --- | --- | --- |
+| 对象与集合 | `arrToMap combine defined fill intersectRange isJson isPromise isStream isTypedArr methods omit pairs pick remove` | 稀疏项、属性快照、宽松写入与运行时类型判定。 |
+| 数据结构 | `BloomFilter Caseless HashTable Heap LinkedList Lru PriorityQueue PseudoMap Queue QuickLru Stack Trie Wrr` | 保留缓存回收、比较顺序、无 Map 回退和 Class 继承。 |
+| 对象算法 | `cloneDeep extendDeep freezeDeep isCyclic isEqual jsonClone invariant safeDel safeSet topoSort` | 保持共享引用、循环检测、拓扑次序和历史路径约束；不改变历史的信任边界，不用于不可信路径。 |
+
+保留原来的 CommonJS 深路径、公开声明、环境索引、上游测试和 MIT 来源。未验证实际设备、Electron 实窗或安装包；不据此标记此类验收已完成。回退本批并重建 vendor 可恢复旧输入。
+
+独立审查补齐了对象装配器的宽松属性写入、pairs 的稀疏结果、默认参数对继承索引的处理和 HashTable 建桶时的偏移读取。

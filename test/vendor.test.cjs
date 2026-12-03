@@ -85,7 +85,7 @@ test('Licia injects the TypeScript fallback flag in both modes without a runtime
 })
 
 test('Licia regenerates a mixed TypeScript and legacy package without publishing invalid edits', async (t) => {
-  assert.ok(fs.existsSync(path.join(root, 'vendor/packages/licia/src/cloneDeep.js')))
+  // Exercise mixed-source support using the fixture, even after all real inputs migrate.
   assert.ok(fs.existsSync(path.join(root, 'vendor/packages/licia/test/cloneDeep.js')))
   const { buildPackage } = await import('../script/lib/vendor-build.mjs')
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'licia source & build '))
