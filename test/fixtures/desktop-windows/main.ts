@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getWin } from 'share/main/lib/window'
 import { showWin } from '../../../src/main/window/main'
+import { checkScreencast } from './screencast'
 import * as screencast from '../../../src/main/window/screencast'
 
 async function until(check: () => boolean) {
@@ -49,6 +50,7 @@ async function check() {
   assert.equal(await evaluate("main.getSettingsStore('theme')"), 'dark')
   assert.deepEqual(await evaluate('changes'), [['windowProbe', 'updated'], ['theme', 'dark']])
   assert.equal(await evaluate('main.getMirrorLayout()'), 'independent')
+  await checkScreencast(workspace, until)
   const quitting = once(app, 'before-quit')
   app.once('will-quit', () => {
     assert.equal(BrowserWindow.getAllWindows().length, 0)

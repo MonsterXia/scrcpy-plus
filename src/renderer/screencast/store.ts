@@ -1,75 +1,84 @@
-import { AutomationFrameSource } from '../lib/AutomationFrameSource'
-import BaseStore from 'share/renderer/store/BaseStore'
+// SPDX-License-Identifier: MIT
+import { makeAutoObservable, observable, runInAction } from 'mobx'
 import type { MirrorTarget } from 'common/types'
-import { action, makeObservable, observable, runInAction } from 'mobx'
+import { AutomationFrameSource } from '../lib/AutomationFrameSource'
 import ScreencastClient from './lib/ScreencastClient'
 
-function normalizeScale(value: unknown): number {
-  if (
-    typeof value !== 'number' ||
-    !Number.isFinite(value) ||
-    value < 0.5 ||
-    value > 1
-  )
-    return 1
-  // Preserve the native integer-divisor behavior of legacy saved ratios:
-  // 0.5/0.6 become smooth; 0.7/0.8/0.9/1 become original.
-  return Math.round(1 / value) >= 2 ? 0.5 : 1
+export interface CaptureSession {
+  target: MirrorTarget
+  client: ScreencastClient
 }
 
-class Store extends BaseStore {
-  target!: MirrorTarget
-  screencastClient!: ScreencastClient
-  alwaysOnTop = false
+// The old driver rounded the reciprocal to an integer divisor.
+function quality(saved: unknown): number {
+  if (typeof saved !== 'number' || saved < 0.5 || saved > 1) return 1
+  return Math.round(1 / saved) === 2 ? 0.5 : 1
+}
+
+class MirrorPage {
+  session: CaptureSession | null = null
+  failed = false
   scale = 1
+  alwaysOnTop = false
+
   constructor() {
-    super()
-
-    makeObservable(this, {
-      alwaysOnTop: observable,
-      target: observable,
-      scale: observable,
-      setAlwaysOnTop: action,
-      setScale: action,
-    })
-
-    this.init()
-
+    makeAutoObservable(this, { session: observable.ref })
   }
-  setAlwaysOnTop(val: boolean) {
-    this.alwaysOnTop = val
-    main.setScreencastStore('alwaysOnTop', val)
-    main.setScreencastAlwaysOnTop(val)
-  }
-  setScale(scale: number) {
-    const next = normalizeScale(scale)
-    if (next === this.scale) return
-    this.scale = next
-    this.screencastClient.start()
-    main.setScreencastStore('scale', next)
-  }
-  async setTarget(target: MirrorTarget | null) {
-    if (target === null) {
-      main.closeScreencast()
-    } else {
-      runInAction(() => (this.target = target))
-      if (this.screencastClient) {
-        this.screencastClient.destroy()
+
+  async open(signal: AbortSignal) {
+    this.failed = false
+    try {
+      const [pin, scale, target] = await Promise.all([
+        main.getScreencastStore('alwaysOnTop'),
+        main.getScreencastStore('scale'),
+        main.getScreencastTarget(),
+      ])
+      if (signal.aborted) return
+      if (!target) {
+        await main.closeScreencast()
+        return
       }
-      this.screencastClient = new ScreencastClient(this.target.key, new AutomationFrameSource(main, () => this.screencastClient?.canvas || null))
-    }
-  }
-  private async init() {
-    const alwaysOnTop = await main.getScreencastStore('alwaysOnTop')
-    if (alwaysOnTop) {
-      main.setScreencastAlwaysOnTop(true)
-      runInAction(() => (this.alwaysOnTop = true))
-    }
-    const scale = await main.getScreencastStore('scale')
-    runInAction(() => (this.scale = normalizeScale(scale)))
-    const target = await main.getScreencastTarget()
-    this.setTarget(target)
-  }
- }
+      if (pin) await main.setScreencastAlwaysOnTop(true)
+      if (signal.aborted) return
 
-export default new Store()
+      let client: ScreencastClient
+      const frames = new AutomationFrameSource(main, () => client?.canvas ?? null)
+      try {
+        runInAction(() => {
+          this.scale = quality(scale)
+          this.alwaysOnTop = Boolean(pin)
+          client = new ScreencastClient(target.key, frames)
+          this.session = { target, client }
+        })
+      } catch (error) {
+        frames.dispose()
+        throw error
+      }
+      signal.addEventListener('abort', () => {
+        client.destroy()
+        runInAction(() => { this.session = null })
+      }, { once: true })
+    } catch (error) {
+      if (signal.aborted) return
+      console.error(error)
+      runInAction(() => { this.failed = true })
+    }
+  }
+
+  setScale(value: number) {
+    const scale = quality(value)
+    if (!this.session || this.scale === scale) return
+    this.scale = scale
+    void this.session.client.start()
+    void main.setScreencastStore('scale', scale)
+  }
+
+  setAlwaysOnTop(pinned: boolean) {
+    if (!this.session) return
+    this.alwaysOnTop = pinned
+    void main.setScreencastStore('alwaysOnTop', pinned)
+    void main.setScreencastAlwaysOnTop(pinned)
+  }
+}
+
+export default new MirrorPage()

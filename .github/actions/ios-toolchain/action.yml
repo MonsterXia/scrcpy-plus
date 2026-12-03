@@ -17,6 +17,15 @@ runs:
         rustup override set 1.95.0
         echo "IOS_WDA_IPA=$GITHUB_WORKSPACE/build/ios-wda-input/WDA.ipa" >> "$GITHUB_ENV"
         echo "IOS_PYTHON=$(python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
+    - name: Build signing helper from distributable sources
+      shell: bash
+      env:
+        RUSTUP_TOOLCHAIN: 1.95.0
+      run: |
+        work=$(python -c 'import sys, tempfile; sys.stdout.write(tempfile.mkdtemp(prefix="sign-kit-"))')
+        python script/ios-sign/kit.py prepare "$work"
+        echo "IOS_SIGN_RELEASE_DIR=$work" >> "$GITHUB_ENV"
+        echo "RUSTUP_TOOLCHAIN=$RUSTUP_TOOLCHAIN" >> "$GITHUB_ENV"
     - name: Build iOS helpers with the host compiler
       shell: bash
       run: |

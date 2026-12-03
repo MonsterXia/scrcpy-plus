@@ -937,3 +937,55 @@ test('terminal Android initial prompt acknowledgement preserves a later input fa
   session.dispose()
   assert.deepEqual(states, ['loading', 'ready', 'error'])
 })
+
+test('hilog expired row menu cannot clear records from a restarted stream', async t => {
+  let widget, menu
+  const f = await logFixture(t, {}, current => { widget = current }, {
+    'share/renderer/lib/contextMenu': (_, template) => { menu = template },
+  })
+  const emit = (id, message) => f.listeners.get('hilogEntry')(id, {
+    date: new Date(), pid: 1, tid: 2, level: 4, tag: 'test', message,
+  })
+  await act(async () => f.opens[0].resolve('first'))
+  await act(async () => emit('first', 'old'))
+  const row = widget.entries[0].container
+  widget.container.appendChild(row)
+  await act(async () => row.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true })))
+  await act(async () => button(f.host, 'restart').click())
+  await act(async () => f.opens[1].resolve('replacement'))
+  await act(async () => emit('replacement', 'new'))
+  await act(async () => menu.find(item => item.label === 'clear').click())
+  assert.equal(button(f.host, 'save').disabled, false)
+  await act(async () => button(f.host, 'save').click())
+  assert.match(f.downloads[0][0], /new$/)
+})
+
+test('hilog switching panels retains filters and export, drops hidden output, and cleans up on device switch', async t => {
+  const f = await logFixture(t)
+  const entry = { date: new Date(), level: 5, type: 1, domain: '123', tag: 'sample',
+    pid: 12, tid: 34, bundleName: 'pkg', message: 'multi\nline' }
+  await act(async () => f.opens[0].resolve('first'))
+  const receive = f.listeners.get('hilogEntry')
+  await act(async () => receive('first', entry))
+  const filter = f.host.querySelector('input[type="search"]')
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(filter, 'no-match')
+    filter.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+  await act(async () => runInAction(() => { f.store.panel = 'devices' }))
+  await act(async () => receive('first', { ...entry, message: 'hidden' }))
+  await act(async () => runInAction(() => { f.store.panel = 'hilog' }))
+  assert.equal(f.opens.length, 1)
+  assert.equal(filter.value, 'no-match')
+  await act(async () => button(f.host, 'save').click())
+  assert.match(f.downloads[0][0], /12 {4}34 {4}W I123\/sample: multi\nline$/)
+  assert.doesNotMatch(f.downloads[0][0], /hidden/)
+  await act(async () => runInAction(() => { f.store.target = { key: 'B', name: 'Second' } }))
+  await act(async () => f.opens[1].resolve('second'))
+  await act(async () => receive('first', entry))
+  assert.deepEqual(f.closed, ['first'])
+  assert.equal(button(f.host, 'save').disabled, true)
+  await act(async () => f.root.unmount())
+  assert.deepEqual(f.closed, ['first', 'second'])
+  assert.equal(f.listeners.size, 0)
+})

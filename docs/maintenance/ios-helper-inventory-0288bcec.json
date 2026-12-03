@@ -1,0 +1,390 @@
+{
+  "sourceBase": "b4ad1c6916ee0b8f67e657bb85a956f2b6e9e616",
+  "inventoryToolCommit": "ab8915a52f88cf932ba63fa185606d1d171ce362",
+  "testedCommit": "0288bcec02fda6e9265638b216c09cf075c46a72",
+  "run": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/46850923595/attempts/2",
+  "reports": [
+    {
+      "job": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/46850923595/job/144124989294",
+      "inventory": {
+        "platform": "win32",
+        "arch": "x64",
+        "installer": "Scrcpy Plus-1.0.5-dev.5-win-x64.exe",
+        "installerSha256": "8cce2eaae34d11cdd81a1fbd0487b8cdf2dacfede25e2ac955dd49fd3c810412",
+        "helperSha256": "0dba284931367c298d025108af857687d018d1c8480484734ac929190c87dc2b",
+        "manifestSha256": "dc5629f6a39e761856cb9416697428070271c26c879e282682e7d9b6badb2e52",
+        "noticesSha256": "ef3f9ec96dffb77cf8dd79ea6b8acf6e822a26761e2f5aaa463565a46a38730b",
+        "pyzSha256": "47ad5e96dda0e37c9f5892138447ea72143a132aacee40437062d0bc0f0e17c0",
+        "pyzModules": 3157,
+        "packages": {
+          "developer_disk_image": {
+            "pyzModules": 4,
+            "metadata": [
+              {
+                "path": "device/_internal/developer_disk_image-0.3.0.dist-info/METADATA",
+                "version": "0.3.0",
+                "sha256": "ec3ba12415cc7a06a41fad82ff4176d1dddb490c18c6c9686e14e2d8b09c3f33"
+              }
+            ],
+            "noticeVersions": [
+              "0.3.0"
+            ]
+          },
+          "ioregistry": {
+            "pyzModules": 7,
+            "metadata": [],
+            "noticeVersions": [
+              "0.0.6"
+            ]
+          },
+          "ipsw_parser": {
+            "pyzModules": 10,
+            "metadata": [
+              {
+                "path": "device/_internal/ipsw_parser-1.9.1.dist-info/METADATA",
+                "version": "1.9.1",
+                "sha256": "37375325f6db134bfa27a853bc3f07d9fe2764741de9210abf726cd3a68b3c00"
+              }
+            ],
+            "noticeVersions": [
+              "1.9.1"
+            ]
+          },
+          "opack2": {
+            "pyzModules": 4,
+            "metadata": [
+              {
+                "path": "device/_internal/opack2-0.2.0.dist-info/METADATA",
+                "version": "0.2.0",
+                "sha256": "95d27797bad28d12fbf4f277c2e470001c21e407af841b432d64630867f3d5b3"
+              }
+            ],
+            "noticeVersions": [
+              "0.2.0"
+            ]
+          },
+          "pmd_net_addr": {
+            "pyzModules": 24,
+            "metadata": [
+              {
+                "path": "device/_internal/pmd_net_addr-0.0.3.dist-info/METADATA",
+                "version": "0.0.3",
+                "sha256": "9556ae3b53481c7b59f2f6a7034bee93c3ec74b01a65d75b0d506b09d541936d"
+              }
+            ],
+            "noticeVersions": [
+              "0.0.3"
+            ]
+          },
+          "pmd_net_proto": {
+            "pyzModules": 262,
+            "metadata": [
+              {
+                "path": "device/_internal/pmd_net_proto-0.0.3.dist-info/METADATA",
+                "version": "0.0.3",
+                "sha256": "b8501fc30483b1651444d988de3fb8bea262a5577519df5cc8567498f3891112"
+              }
+            ],
+            "noticeVersions": [
+              "0.0.3"
+            ]
+          },
+          "pmd_pytcp": {
+            "pyzModules": 175,
+            "metadata": [
+              {
+                "path": "device/_internal/pmd_pytcp-0.3.9.dist-info/METADATA",
+                "version": "0.3.9",
+                "sha256": "469bf4f28e955864cf092e519bdfeb8f76e7043f0fc2123aa142987d98bc38d1"
+              }
+            ],
+            "noticeVersions": [
+              "0.3.9"
+            ]
+          },
+          "pycrashreport": {
+            "pyzModules": 2,
+            "metadata": [
+              {
+                "path": "device/_internal/pycrashreport-2.0.0.dist-info/METADATA",
+                "version": "2.0.0",
+                "sha256": "2ab26d763a120d85e81db67fc62711ef37edcffc5831a702fbce8427d8fca0b3"
+              }
+            ],
+            "noticeVersions": [
+              "2.0.0"
+            ]
+          },
+          "pygnuutils": {
+            "pyzModules": 6,
+            "metadata": [
+              {
+                "path": "device/_internal/pygnuutils-0.1.1.dist-info/METADATA",
+                "version": "0.1.1",
+                "sha256": "0549cf1543fac42601b0a8756c5cb1690160a475b1e7fadaae8a3d3204b56b2c"
+              }
+            ],
+            "noticeVersions": [
+              "0.1.1"
+            ]
+          },
+          "pyiosbackup": {
+            "pyzModules": 11,
+            "metadata": [
+              {
+                "path": "device/_internal/pyiosbackup-0.2.4.dist-info/METADATA",
+                "version": "0.2.4",
+                "sha256": "23796e1263026746e7c871e10fe516f201221b46b2772559699943b745e0b2da"
+              }
+            ],
+            "noticeVersions": [
+              "0.2.4"
+            ]
+          },
+          "pymobiledevice3": {
+            "pyzModules": 255,
+            "metadata": [
+              {
+                "path": "device/_internal/pymobiledevice3-11.57.1.dist-info/METADATA",
+                "version": "11.57.1",
+                "sha256": "21c2b0f4e741ac55dd928c456e8a1f74d549e6a34cc2be70361bba00d26e6495"
+              }
+            ],
+            "noticeVersions": [
+              "11.57.1"
+            ]
+          },
+          "pytun_pmd3": {
+            "pyzModules": 5,
+            "metadata": [
+              {
+                "path": "device/_internal/pytun_pmd3-3.0.3.dist-info/METADATA",
+                "version": "3.0.3",
+                "sha256": "2313288c088d42083fc4b8a1b0d03e988f790a3376d8e2ddddb252b26c655f34"
+              }
+            ],
+            "noticeVersions": [
+              "3.0.3"
+            ]
+          },
+          "remotezip2": {
+            "pyzModules": 1,
+            "metadata": [
+              {
+                "path": "device/_internal/remotezip2-0.0.2.dist-info/METADATA",
+                "version": "0.0.2",
+                "sha256": "ef95c67ecaa4ddbc234746baea39c9012928bfd2c2500af2235512a996e25e68"
+              }
+            ],
+            "noticeVersions": [
+              "0.0.2"
+            ]
+          },
+          "av": {
+            "pyzModules": 0,
+            "metadata": [
+              {
+                "path": "device/_internal/av-19.0.2.dist-info/METADATA",
+                "version": "19.0.2",
+                "sha256": "30cf3bef7c83211e6cf7771bc23edccae6998f1484d36d23240da8b54a26b8f6"
+              }
+            ],
+            "noticeVersions": [
+              "19.0.2"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "job": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/46850923595/job/144124989301",
+      "inventory": {
+        "platform": "darwin",
+        "arch": "arm64",
+        "installer": "Scrcpy Plus-1.0.5-dev.5-mac-arm64.dmg",
+        "installerSha256": "8a57dbabdf39eccb5dd5f42baa64bdadda63aaa628b58b12589c7f2ccac78726",
+        "helperSha256": "f1ea6e55fbe025e0fb5897f802e3ad28919a70fcd9e474198a7437fe1c6c867d",
+        "manifestSha256": "f8ef21b1fdbc007075d39ff7f8fd80958425381cd112d3ccc56d3e36bf64441e",
+        "noticesSha256": "23a8b44088447bed15a0f2861e042a511184726ea543f8118e7fc510c4bfbdd8",
+        "pyzSha256": "912fb4635afa3db7b9c08eaf5fa1f5d815bb7dce029e9aa8103c47d2904ccac0",
+        "pyzModules": 3147,
+        "packages": {
+          "developer_disk_image": {
+            "pyzModules": 4,
+            "metadata": [
+              {
+                "path": "device/_internal/developer_disk_image-0.3.0.dist-info/METADATA",
+                "version": "0.3.0",
+                "sha256": "ec3ba12415cc7a06a41fad82ff4176d1dddb490c18c6c9686e14e2d8b09c3f33"
+              }
+            ],
+            "noticeVersions": [
+              "0.3.0"
+            ]
+          },
+          "ioregistry": {
+            "pyzModules": 7,
+            "metadata": [
+              {
+                "path": "device/_internal/ioregistry-0.0.6.dist-info/METADATA",
+                "version": "0.0.6",
+                "sha256": "a434d7d86545d0b1377da44af0e752cb1685befbcc6f2149d208e81b1bda9989"
+              }
+            ],
+            "noticeVersions": [
+              "0.0.6"
+            ]
+          },
+          "ipsw_parser": {
+            "pyzModules": 10,
+            "metadata": [
+              {
+                "path": "device/_internal/ipsw_parser-1.9.1.dist-info/METADATA",
+                "version": "1.9.1",
+                "sha256": "37375325f6db134bfa27a853bc3f07d9fe2764741de9210abf726cd3a68b3c00"
+              }
+            ],
+            "noticeVersions": [
+              "1.9.1"
+            ]
+          },
+          "opack2": {
+            "pyzModules": 4,
+            "metadata": [
+              {
+                "path": "device/_internal/opack2-0.2.0.dist-info/METADATA",
+                "version": "0.2.0",
+                "sha256": "95d27797bad28d12fbf4f277c2e470001c21e407af841b432d64630867f3d5b3"
+              }
+            ],
+            "noticeVersions": [
+              "0.2.0"
+            ]
+          },
+          "pmd_net_addr": {
+            "pyzModules": 24,
+            "metadata": [
+              {
+                "path": "device/_internal/pmd_net_addr-0.0.3.dist-info/METADATA",
+                "version": "0.0.3",
+                "sha256": "9556ae3b53481c7b59f2f6a7034bee93c3ec74b01a65d75b0d506b09d541936d"
+              }
+            ],
+            "noticeVersions": [
+              "0.0.3"
+            ]
+          },
+          "pmd_net_proto": {
+            "pyzModules": 262,
+            "metadata": [
+              {
+                "path": "device/_internal/pmd_net_proto-0.0.3.dist-info/METADATA",
+                "version": "0.0.3",
+                "sha256": "b8501fc30483b1651444d988de3fb8bea262a5577519df5cc8567498f3891112"
+              }
+            ],
+            "noticeVersions": [
+              "0.0.3"
+            ]
+          },
+          "pmd_pytcp": {
+            "pyzModules": 175,
+            "metadata": [
+              {
+                "path": "device/_internal/pmd_pytcp-0.3.9.dist-info/METADATA",
+                "version": "0.3.9",
+                "sha256": "469bf4f28e955864cf092e519bdfeb8f76e7043f0fc2123aa142987d98bc38d1"
+              }
+            ],
+            "noticeVersions": [
+              "0.3.9"
+            ]
+          },
+          "pycrashreport": {
+            "pyzModules": 2,
+            "metadata": [
+              {
+                "path": "device/_internal/pycrashreport-2.0.0.dist-info/METADATA",
+                "version": "2.0.0",
+                "sha256": "2ab26d763a120d85e81db67fc62711ef37edcffc5831a702fbce8427d8fca0b3"
+              }
+            ],
+            "noticeVersions": [
+              "2.0.0"
+            ]
+          },
+          "pygnuutils": {
+            "pyzModules": 6,
+            "metadata": [
+              {
+                "path": "device/_internal/pygnuutils-0.1.1.dist-info/METADATA",
+                "version": "0.1.1",
+                "sha256": "0549cf1543fac42601b0a8756c5cb1690160a475b1e7fadaae8a3d3204b56b2c"
+              }
+            ],
+            "noticeVersions": [
+              "0.1.1"
+            ]
+          },
+          "pyiosbackup": {
+            "pyzModules": 11,
+            "metadata": [
+              {
+                "path": "device/_internal/pyiosbackup-0.2.4.dist-info/METADATA",
+                "version": "0.2.4",
+                "sha256": "23796e1263026746e7c871e10fe516f201221b46b2772559699943b745e0b2da"
+              }
+            ],
+            "noticeVersions": [
+              "0.2.4"
+            ]
+          },
+          "pymobiledevice3": {
+            "pyzModules": 255,
+            "metadata": [
+              {
+                "path": "device/_internal/pymobiledevice3-11.57.1.dist-info/METADATA",
+                "version": "11.57.1",
+                "sha256": "21c2b0f4e741ac55dd928c456e8a1f74d549e6a34cc2be70361bba00d26e6495"
+              }
+            ],
+            "noticeVersions": [
+              "11.57.1"
+            ]
+          },
+          "pytun_pmd3": {
+            "pyzModules": 5,
+            "metadata": [
+              {
+                "path": "device/_internal/pytun_pmd3-3.0.3.dist-info/METADATA",
+                "version": "3.0.3",
+                "sha256": "2313288c088d42083fc4b8a1b0d03e988f790a3376d8e2ddddb252b26c655f34"
+              }
+            ],
+            "noticeVersions": [
+              "3.0.3"
+            ]
+          },
+          "remotezip2": {
+            "pyzModules": 1,
+            "metadata": [
+              {
+                "path": "device/_internal/remotezip2-0.0.2.dist-info/METADATA",
+                "version": "0.0.2",
+                "sha256": "ef95c67ecaa4ddbc234746baea39c9012928bfd2c2500af2235512a996e25e68"
+              }
+            ],
+            "noticeVersions": [
+              "0.0.2"
+            ]
+          },
+          "av": {
+            "pyzModules": 0,
+            "metadata": [],
+            "noticeVersions": []
+          }
+        }
+      }
+    }
+  ]
+}

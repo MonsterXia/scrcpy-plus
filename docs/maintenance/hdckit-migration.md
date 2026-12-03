@@ -245,3 +245,18 @@ Windows x64 / Node 22.21.1 上，13 项新契约测试在基线和候选上均�
 基线 `ab0aa5e5`。`daemonStop.ts` 负责显式 `UiDriver.stop()` 的设备命令：UiDriver 仍先关闭本地主机控制连接，然后用既有 PID 清单校验读取 `pidof uitest`；非空清单以单条 `kill -9` 提交，等待设备回执。空清单不发停止命令；清单未确认或设备读写失败时不继续，也不吞掉错误。
 
 Windows x64 / Node 22.21.1 上，5 项模拟回包契约在基线和候选均通过。显式停止沿用原有授权语义，不使用自动启动/更新的重启许可，也不新增 PID 归属确认、捕获监听清理或转发清理。未连接真机；跨会话资源归属和真机/安装包验收仍待办。回退本批并重建 vendor 可恢复原入口实现。
+
+## 设备代理文件的暂存与替换
+
+基线为 [#249](https://github.com/MonsterXia/scrcpy-plus/pull/249) 合入点 `2510cb6d`。基线在发送文件前删除现有代理，受控传输中断可复现原文件丢失。依据 SDK 文件、设备版本检查、Target.sendFile 与设备 shell 回执独立实现 installAgent。已兼容时不写；需要更新时为本次上传建立专属目录，按本地文件的 SHA-256 校验设备收到的副本。发布端使用短时目录锁串行化本项目客户端的比较与重命名，再核对原文件摘要和当前 daemon 状态，同一文件系统内替换并清理暂存。无法取得锁时保留现有锁。设备连接中断或进程异常终止导致清理无法确认时，残留的暂存目录或发布锁需按归属核实。其他工具没有遵守该锁的义务。
+
+macOS arm64 九套主机回归 118/118，主进程构建通过。真实 POSIX 临时目录覆盖上传拒绝、摘要不符、另一方更换原文件、活动 daemon 和已有发布锁。独立审查发现 pidof 仅写 stderr 且返回 1 时仍可能发布，修正后须同时确认退出码与合并输出，新增回归验证原文件及暂存清理。鸿蒙 USB 验证使用专属临时目录与无可执行内容的标记文件。真实 HDC 上传后，活动 daemon 阻止发布并清理暂存；再仅将此夹具的进程名指向不存在的测试进程，确认该目录内替换及清理，最后读回原设备代理摘要及 daemon PID 均与开始时一致。实际运行代理的替换与冷启动待在可重置设备上复验。
+
+```sh
+npm run build:main
+node --test --test-concurrency=1 test/{hdckit-agent-install,hdckit-driver-route,hdckit-agent-compatibility,hdckit-driver-bootstrap,hdckit-driver-commands,hdckit-screen-capture,uitest-connection,capture-sessions,hdckit-native}.test.cjs
+```
+
+回退本批相对主干的改动并重建可恢复先删除再上传的路径，已完成的替换仍使用同一 agent.so 位置。主干已接入 daemonPreparation 和 daemonStop，本批沿用这两个入口。
+
+#262 冲突复验以 `002cf6da` 为主干基线。保留现有 agentInstall.ts 的 replaceAgentFile 入口、UiDriver 的设备回执检查、daemonPreparation 和 daemonStop。本批将暂存替换接入该入口，并将主干准备套件原先断言的直接删除/上传更新为快照、再次检查、暂存上传、发布和清理。macOS arm64 重新构建生产主进程，合并后的十套主机回归 135/135；其中准备套件继续按阶段验证失败不启动、异步上传完成后才发布端口。此轮使用受控设备回执，前述 USB 专属目录证据来自冲突前的候选。

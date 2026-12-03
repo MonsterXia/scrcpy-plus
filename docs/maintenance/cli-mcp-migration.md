@@ -213,3 +213,9 @@ MIT 模块 `src/mcp/iso-formats.mjs` 按公历月长和四百年闰年周期构�
 双向互通均使用独立 profile、真实回环服务及 service.status。按发行 SHA-256 核对 dev.4 tgz 后，按上文 `SCRCPY_PLUS_TEST_CLIENT_PACKAGE` 用其两个入口访问候选服务。反向由 `git archive v1.0.5-dev.4` 取生产 server/service 模块，用候选解包出来的两个 bin 调用；均返回相同的旧版本、实例、API 版本与 PID。本次无需启动完整 Electron 或访问设备。Windows 的旧 profile ACL 限制沿用前述记录。
 
 #194 之后的四项依赖片段均已取得适用于成品的依据或从 tgz 移除。整体 AGPL 声明仍在；自有输入的逐路径授权、旧版 Windows 互通及同提交桌面和 CLI 发行联验继续按各自条件推进。
+
+## 协议 v1 响应读侧
+
+在 `f4438afd` 恢复 `79219adf` 上的读侧批次，接续 [#255](https://github.com/MonsterXia/scrcpy-plus/pull/255)（合入 `899d2560`）。读侧实现者只收到[公开传输契约](../scrcpy-plus/automation/protocol.md)中的媒体类型、信封和限额，以及黑盒测得的函数签名、错误优先级、校验结果和 Buffer 视图语义。实现者未读取旧实现、快照草稿或差异；基线比对与集成另行执行。在 `src/common/automation/wireReader.ts` 独立实现响应媒体类型、JSON 与二进制解码以及 artifact 长度检查。两条 bin 的构建图均实际写入这个 MIT 模块；原 `wire.ts` 保留桌面编码器及原有导出，其对两个 bin 的贡献均为 0 字节。桌面生成响应、客户端读到响应后的身份与版本检查继续使用原入口。包内附新模块路径和完整 MIT 许可。回退本批即可还原读侧。
+
+协议版本、原始字节布局和错误分类维持 v1。按上文构建、打包后核对两张输出图及 7 个解包文件。macOS arm64、Node 22.22.3，定向命令追加 `test/automation-artifacts.test.cjs`，51/51 通过。379 个基线差分覆盖 JSON 上限、头长、UTF-8、帧/文件的元数据与长度、空文件、截断和共享 Buffer 视图。以 dev.4 的生产 wire 模块和候选模块互换编码、解码，帧、空文本和图片 artifact 共 6/6；两个版本的 CLI/MCP 与对方生产回环服务的 service.status 均通过。离线安装后可列出 44 项工具。tgz SHA-256 为 `451b039f2712a917415ce42e5250509bbee3d6dce617296e04e3bcb674603468`，CLI 为 `eecde74a6c1b9889863711efaa75a2eb6e0ef215eb9e034db490203b745c7cd5`，MCP 为 `dbb273bb4db3605bc2c93c31ced0f41a4b4536268d840dab2d599fe57011130f`。其余 CLI、MCP、自有协议定义和随包文档的许可继续逐路径处理。

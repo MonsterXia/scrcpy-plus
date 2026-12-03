@@ -182,7 +182,7 @@ export default class UiDriver extends Emitter {
     return requiresAgentUpdate(inspection, this.sdkVersion, daemonActive)
   }
   private updateSdk() {
-    return replaceAgentFile(this.target, this.sdkPath, command => this.shell(command))
+    return replaceAgentFile(this.target, this.sdkPath, command => this.shell(command), this.sdkVersion)
   }
   private shell(command: string) {
     return readDeviceCommand(this.target, command)
