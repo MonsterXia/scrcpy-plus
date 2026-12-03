@@ -215,3 +215,11 @@ Windows x64、Node 22.21.1，39 通过、0 失败、1 项 macOS framework 符号
 1. 取得覆盖所列源码的授权，或验收独立替换。按两个 Rust target 保存 features、编译器和实际链接器参数、对象映射、最终已签名制品哈希，演练适用的源码与重新链接交付。逐供应方核对仍缺的 notices。
 2. 在 Windows x64 和 macOS arm64 的干净构建中复核新 notices 原文和 manifest，再从各自最终安装包中提取比对。使用专用账号和 iPhone 验证登录/2FA、团队与证书复用、首次安装、安装拒绝或拔线后重连、真实七天窗口的续签和旧绑定回退。历史 macOS 的受控时钟真机续签及重启恢复见[桌面准备记录](ios-desktop-provisioning.md)和 [PR #97](https://github.com/MonsterXia/scrcpy-plus/pull/97)。
 3. 回退本候选的实现提交可恢复原 notices 生成路径，旧包会再次缺少 isideload 原文。该回退无需迁移设备绑定、钥匙串或手机上的 Runner。整体发包和三份同源制品联验由集成批次登记。
+
+## 根助手的 stdin 输入边界
+
+基线 `38e99a4f`。根据桌面父进程、协议验证器、本页历史 Windows 样本和本地旧助手的黑盒结果，独立编写 `main.rs` 中的 `input` 模块，按仓库 MIT 正文提供。根 crate 及其余代码继续使用现有声明。保留单一生产源码入口，使既有资源构建指纹覆盖每处变更。该批可整批回退，无需变更用户票据或设备绑定。
+
+macOS arm64 上，旧助手 SHA-256 为 `cdc76d99bf2d05b8a226ff4c69caaef5664a23920960e200181aba74026fcae6`。用 Rust 1.95 从只读 release 依赖缓存编译候选根包。两者分别通过 `tests/stdio.rs` 中 11 个无账号子进程样本，逐字节断言 stdout、stderr 和退出码。含 LF 在内的 65,536 字节完整行可以进入 JSON 解码，超过上限或缺 LF 返回 `protocol`。完整行的 JSON 或 UTF-8 损坏返回旧版的 `signing-failed`。多次协议读取共享 stdin，覆盖 CRLF 和紧随首行的同管道回复。7 项 Rust 单测及父进程协议、预约、准备、取消相关的 41 项 Node 测试通过。标准复验命令为 `cargo test --locked --release --manifest-path native/ios-sign/Cargo.toml`。
+
+下一批核对账号、存储及签装业务的独立来源。双平台发行材料按 #211 联验；专用账号、证书复用、真机安装及真实七天续签仍待验收。

@@ -37,7 +37,10 @@ def prepare(work):
     source = work / "source"
     source.mkdir(parents=True)
     native = ROOT / "native/ios-sign"
-    shutil.copytree(native / "src", source / "src")
+    for directory in ["src", "tests"]:
+        shutil.copytree(native / directory, source / directory)
+    (source / "LICENSES").mkdir()
+    shutil.copyfile(ROOT / "LICENSES/MIT.txt", source / "LICENSES/MIT.txt")
     for file in ["Cargo.toml", "Cargo.lock"]:
         shutil.copyfile(native / file, source / file)
     for file in ["LICENSE", "vendor/ios-sign/LGPL-2.1.txt", "vendor/ios-sign/isideload-0.5.2-LICENSE",
