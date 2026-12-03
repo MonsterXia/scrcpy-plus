@@ -75,3 +75,43 @@ unzip -p "$SDK_ZIP" uitest_agent_v1.1.0.so > current.so
 tar -xzOf "$SDIST" xdevice-devicetest-6.0.5.200/res/prototype/native/uitest_agent_v1.1.3.so > candidate.so
 shasum -a 256 current.so candidate.so
 ```
+
+## ARM64 1.1.3 在 UITest 6.0.2.3 上的实测
+
+2026-12-02，从主干 `e1745292` 构建仓内 hdckit 和 Licia，使用 macOS arm64、DevEco Phone 模拟器镜像 HarmonyOS 6.1.1(24)、系统标识 `OpenHarmony-6.1.1.125`。专用实例的 HDC 目标为 `127.0.0.1:15671`。主机测试用 hdckit 目录只有 dist 和包元数据及源码链接，未放入默认的 1.1.0。向现有 `target.createUiDriver(path, '1.1.3')` 传入上表 6a76d604 开头的文件。设备最初无 agent、UITest 进程及 TCP 8012 转发。启动后设备文件的 SHA-256 与主机输入一致，UITest 进程的可执行内存映射包含该路径。
+
+| 接口 | 从实际设备响应观察到的行为 |
+| --- | --- |
+| TCP 8012、Driver.create、getDisplaySize、captureLayout | 现有二进制帧客户端取得 1320 × 2856；布局可按节点 key、类型、坐标与文本读取。 |
+| touchDown、分段 touchMove、touchUp | 设置页内 WLAN 标题的 bounds 从 `[266,1279][489,1345]` 移至 `[266,735][489,801]`。按布局坐标点击后进入 WLAN 和添加网络页面。 |
+| Driver.inputText | 在未提交的网络名称输入框输入 `scrcpy-audit`，从下一次布局读取相同文本。 |
+| startCaptureScreen、stopCaptureScreen、同一控制连接重开 | 0.5 倍请求，滚动期间 25 帧；停止应答后 250 ms 内回调数稳定，重开后交互期间 34 帧。每段取两个摘要不同的 JPEG，macOS sips 解码成 672 × 1428 PNG。帧数随界面变化。 |
+| 清理 | 终止该专用实例的 UITest，移除本次转发及哈希匹配的 agent，重新读取进程、文件和转发，三者均已清空。 |
+
+2026-12-03 在主干 `23baf8da` 和 `dbb8edc9` 分别重建 hdckit 和 Licia，在新建的同镜像实例复验。候选直接从上述 sdist 解出。`dbb8edc9` 的首次使用样例中，WLAN 标题从 `[266,1041][489,1107]` 移至 `[266,734][489,800]`，两段分别收到 37 和 5 帧，抽样解码通过。进入添加网络页后，系统显示 Celia Keyboard 首次使用提示；该轮未取得网络名称读回，探针返回 1，进程、转发和文件清理复查通过。12 月 2 日的成功读回只覆盖当次界面状态。在该提示页按系统返回仍显示原页，从“取消”选“退出应用”则回到桌面；重新打开设置后仍提示选择。
+
+随后在该专用实例的 Celia 首次使用页依次选择 Cancel、Use Basic mode、26-key、Next、Classic 和 Done。回到设置首页，在设备端无 agent 和 UITest 进程的前提下重新运行同一探针。
+
+| 重建客户端的主干 | 两段 JPEG 帧数 | 网络名称与结束状态 |
+| --- | --- | --- |
+| `dbb8edc9` | 35 / 5 | 从添加网络页的 Network name 输入框读回 `scrcpy-audit`，清理通过，退出 0。 |
+| `e7beaa4e`（含新的 agent 安装流程） | 37 / 2 | 同一字段再次读回相同文字，清理通过，退出 0。WLAN 标题从 `[266,1041][489,1107]` 移至 `[266,735][489,801]`。 |
+
+这些设置仅用于一次性模拟器配置。复验程序遇到首次使用页会报告遮挡，由操作者选择输入法模式。
+
+同一台机器的华为 xdevice-ohos 6.0.7.210 中，`ohos/proxy/proxy_base.py` 的 `_init_so_resource` 按架构、`ui_socket_mode` 和 UITest 版本选择不同 agent，启用 socket 模式的 ARM 设备选择 1.2.2。`ohos/proxy/ui_proxy.py` 同时定义 TCP 8012 与 Unix `uitest_socket`。本次用 Scrcpy Plus 客户端显式测试 1.1.3；其结论限于表中这组系统、架构、传输与操作。
+
+### 在独占的临时 Phone 实例复验
+
+使用上述镜像的默认 1320 × 2856 屏幕。HDC 服务位于本机 8710，KEY 为新实例的回环目标。将英文系统解锁至桌面，确保设置处于首页或尚未启动。复验通过目标预检后打开系统设置，在临时实例启动 UITest、写入 agent 并操作设置页；结束后关闭并删除该专用实例。先按项目安装流程构建仓内 hdckit 与 Licia，在仓库根运行。HDC 为可执行文件绝对路径，SDIST 为上文校验过的发行包，TMP 为本次独占临时目录。
+
+```sh
+tar -xzOf "$SDIST" xdevice-devicetest-6.0.5.200/res/prototype/native/uitest_agent_v1.1.3.so > "$TMP/candidate.so"
+node docs/maintenance/evidence/hypium-1.1.3-emulator.cjs "$KEY" "$TMP/candidate.so" "$HDC"
+```
+
+[复验程序](evidence/hypium-1.1.3-emulator.cjs)在写入前核对目标、架构、UITest 版本、候选完整摘要及资源空闲情况。使用普通 shell 权限。第二段 JPEG 校验结束后输出帧数，再执行文本验收。首次使用提示遮挡时保留失败状态；只有读回指定网络名称才输出 `Network name readback passed`。原始屏幕和布局仅用于本次测试。
+
+### 可分发范围与后续验收
+
+复核 6.0.5.200 的 `setup.py` 第 67–70 行，`package_data` 指定 `res/prototype/native/*.so`。归档成员名中匹配 license、notice 或 copyright 的文件只有根 LICENSE。第 4 节允许按条件分发所定义的 Work，包括 “in Source or Object form”，并要求向接收方提供许可副本。现有材料将 1.1.3 定位到含该许可的发行包；仍缺将独立 ELF 及其内含第三方材料逐项关联到适用条款的说明。候选用于本次本机复验；随桌面包分发仍待权利范围确认。真机目标固件、物理断连及已有服务的升级处置需要独占设备时段。候选还未接入两平台发行包。
