@@ -1,8 +1,10 @@
-import singleton from 'licia/singleton'
 import axios from 'axios'
 import { shell, forwardTcp } from './base'
 import { handleEvent } from 'share/main/lib/util'
-import { IpcGetWebviews } from 'common/types'
+import type { IpcGetWebviews } from 'common/types'
+
+const IPC_CHANNEL = 'getWebviews'
+const DISCOVERY_TIMEOUT_MS = 5000
 
 export function hasWebviewSocket(list: string, pid: number, listeningOnly = false) {
   // /proc/net/unix: Num RefCount Protocol Flags Type St Inode Path.
@@ -27,20 +29,37 @@ export async function readWebviewTargets(port: number, signal: AbortSignal) {
   return data
 }
 
-const getWebviews: IpcGetWebviews = singleton(
-  async (connectKey, pid) => {
-    if (!Number.isSafeInteger(pid) || pid <= 0) return []
-    const result = await shell(connectKey, 'cat /proc/net/unix')
-    if (!hasWebviewSocket(result, pid)) return []
-    const port = await forwardTcp(connectKey, `localabstract:webview_devtools_remote_${pid}`)
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 5000)
-    try { return await readWebviewTargets(port, controller.signal) }
-    finally { clearTimeout(timer) }
-  },
-  (connectKey, pid) => JSON.stringify([connectKey, pid])
-)
+async function discoverDesktopTargets(device: string, pid: number) {
+  const sockets = await shell(device, 'cat /proc/net/unix')
+  if (!hasWebviewSocket(sockets, pid)) return []
+  const port = await forwardTcp(device, `localabstract:webview_devtools_remote_${pid}`)
+  // The GUI inspector may reuse this forward after discovery; desktop
+  // polling does not take over ownership of an automation port lease.
+  const deadline = new AbortController()
+  const timer = setTimeout(() => deadline.abort(), DISCOVERY_TIMEOUT_MS)
+  try {
+    return await readWebviewTargets(port, deadline.signal)
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 export function init() {
-  handleEvent('getWebviews', getWebviews)
+  type Discovery = ReturnType<IpcGetWebviews>
+  const devices = new Map<string, Map<number, Discovery>>()
+  const lookup: IpcGetWebviews = (device, pid) => {
+    if (!Number.isSafeInteger(pid) || pid <= 0) return Promise.resolve([])
+    let pending = devices.get(device)
+    if (!pending) devices.set(device, pending = new Map())
+    const byPid = pending
+    const existing = byPid.get(pid)
+    if (existing) return existing
+    const request = discoverDesktopTargets(device, pid).finally(() => {
+      byPid.delete(pid)
+      if (byPid.size === 0) devices.delete(device)
+    })
+    byPid.set(pid, request)
+    return request
+  }
+  handleEvent(IPC_CHANNEL, lookup)
 }

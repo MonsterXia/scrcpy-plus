@@ -2,30 +2,16 @@
 // Run with Node after building dist/preload/index.js.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
-const os = require('node:os')
 const path = require('node:path')
-// Chromium can flush profile files after the Electron main process exits.
+const { launch, profileDirectory } = require('../test/helpers/electron-fixture-profile.cjs')
 if (!process.versions.electron) {
-  const { spawnSync } = require('node:child_process')
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-preload-run-'))
-  let result
-  try {
-    result = spawnSync(require('electron'), [__filename], {
-      env: { ...process.env, SCRCPY_PRELOAD_PROBE_DIR: directory },
-      stdio: 'inherit', timeout: 45000, killSignal: 'SIGKILL',
-    })
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3 })
-  }
-  if (result.error) throw result.error
-  process.exit(result.status ?? 1)
+  process.exit(launch(__filename, 'desktop-preload-run-'))
 }
 
 const { app, BrowserWindow, ipcMain } = require('electron')
 
-const profile = fs.mkdtempSync(path.join(process.env.SCRCPY_PRELOAD_PROBE_DIR || os.tmpdir(), 'desktop-preload-'))
+const profile = profileDirectory()
 app.setPath('userData', profile)
-process.on('exit', () => fs.rmSync(profile, { recursive: true, force: true }))
 const bundle = path.resolve(__dirname, '../dist/preload/index.js')
 const page = path.join(profile, 'page.html')
 fs.writeFileSync(page, `<!DOCTYPE html><script>

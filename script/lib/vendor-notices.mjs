@@ -86,6 +86,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus hdckit JPEG capture commands and listener lifecycle (hdc/ScreenCapture and capture method wiring in hdc/UiDriver)\n' +
     'Scrcpy Plus hdckit UITest host RPC transport and frame codec (hdc/UiTestConnection and hdc/uiTestFrames)\n' +
     'Scrcpy Plus HarmonyOS interactive HiLog sessions (src/main/lib/hdc/hilogSessions.ts)\n' +
+    'Scrcpy Plus HarmonyOS interactive shell sessions and framed terminal output (src/main/lib/hdc/shell.ts)\n' +
     'Scrcpy Plus desktop application menu (src/main/lib/menu.ts)\n' +
     'Scrcpy Plus workspace panel preferences (src/renderer/main/store/application.ts, src/renderer/main/store/layout.ts, src/renderer/main/store/process.ts, src/renderer/main/store/panelPreferences.ts)\n' +
     'Scrcpy Plus tab, setting and command palette controls, React wrappers and styles (vendor/luna-controls/, vendor/packages/luna-{tab,setting,command-palette}/src/ and src/renderer/_lunaControls.scss)\n' +

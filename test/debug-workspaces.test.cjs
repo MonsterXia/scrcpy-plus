@@ -128,7 +128,7 @@ async function fixture(
       'luna-modal': { confirm: async () => true },
       ...mocks,
     },
-    { main, ResizeObserver: window.ResizeObserver, ...globals },
+    { main: { activateHarmonyShell: async () => {}, ...main }, ResizeObserver: window.ResizeObserver, ...globals },
   ).default
   const render = (values) =>
     act(async () =>

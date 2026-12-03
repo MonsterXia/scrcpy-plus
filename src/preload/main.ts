@@ -31,6 +31,7 @@ const named = bindNamed({
   getDevices: invoke<Desktop.IpcGetDevices>,
   getTargets: invoke<Desktop.IpcGetTargets>,
   getDeviceOverview: invoke<Desktop.IpcGetDeviceOverview>,
+  activateHarmonyShell: invoke<Desktop.IpcActivateHarmonyShell>,
   getOverview: invoke<Desktop.IpcGetOverview>,
   iosSetup: invoke<IpcIosSetup>,
   openHdcCli: invoke<Command>,
