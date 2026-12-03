@@ -280,6 +280,10 @@ CLI schema 与 MCP tools/list 已从 35 项扩展至 40 项。Android 七个设�
 
 **2026-11-18 18:14:43（UTC+8）已公开 1.0.5-dev.3 Pre-release，Latest 保持 1.0.4。** PR #102 四项门禁全绿后正常合入，固定源 `229c39b` 完成两平台 Release Build；Mac Developer ID 签名、app/DMG 公证、Gatekeeper 及两平台安装启动通过。12 附件重下载、公开后固定 ID/摘要回读和 8 场景线上更新源检查通过。来源、证据与仍待验收设备范围见[发行记录](docs/releases/1.0.5-dev.3.md)。
 
+## Echo 桌面封装配置
+
+Echo 封装批次以 `4a6448e3` 为基线，完成独立的桌面打包配置与调度，保留签名、公证、许可与资源校验及 Windows 模板清理。基线和改写均通过 17 项契约测试，改写通过全部 27 项定向回归。真实安装包、签名、公证与发布由正式发行流程验收。[Echo 封装记录](docs/maintenance/echo-migration.md#桌面封装配置与调度)
+
 ## macOS CI 自动签名与公证（2026-11-18）
 
 状态：PR #100 经独立审查、四项必需检查后合入；主干首次 Release Build 已完成自动签名、公证、Gatekeeper、最终更新元数据及安装启动检查。下载后的 DMG/app 签名、票据、Gatekeeper 和 YAML/blockmap 复验也通过。普通 PR CI 保持不变；手动 Release Build 使用仅允许 master 的 macos-release environment。5 项 Secret 已配置，不含凭据的设计、使用方式、验证状态与下一步见 [CI 分发签名](docs/maintenance/macos-release-ci.md)。
@@ -607,6 +611,7 @@ USB 拔插恢复已修复并完成一次用户真机拔插：旧视频 capture 4
 | M0-3 | 已完成 | 验证实际更新检查与下载入口 | 使用两个明确版本的已打包应用和本仓库 Release，验证“有更新 / 无更新 / 网络或元数据错误”；Windows、macOS arm64、macOS x64 读取各自元数据并跳转本仓库 Releases。记录具体文件名和日志，不能只凭单测通过勾选。见 [实际验收记录](docs/maintenance/M0-3.md)。 |
 
 操作入口：`package.json`、`script/pack.mjs`、`.github/workflows/build.yml`、`src/main/lib/updater.ts`、`src/renderer/main/App.tsx`。手动 Build workflow 只生成并上传 artifact，不创建 Release。更新功能当前提示用户打开 Releases 下载，不执行自动下载安装。
+
 
 退出条件：反馈入口和首个独立发行版可用，线上更新检查有实际验证记录。发布前出现问题时保留诊断，修复后用新版本重新验收。
 

@@ -227,6 +227,19 @@ macOS arm64、Node 22.22.3 验证结果：
 
 [#207](https://github.com/MonsterXia/scrcpy-plus/pull/207) 已合入 `6775a30d`，最终 head 为 `187c55cc`。普通 PR 的 changes 和 test 通过；Sourcery 因额度跳过。两路并发执行全量应用测试 1,631/1,631 通过，Licia 两种模式各 606 通过、4 pending。单独回退该 PR 并重新运行 `npm run init` 即恢复旧准备流程。Windows 主机运行、同源安装版及设备连接验收待做。HDC、libusb、Hypium 与 HOScrcpy 的实际二进制继续进入桌面包，对应源码与再分发材料见[原生清单](dev5-native.md)。
 
+## 桌面封装配置与调度
+
+`codex/echo-pack-config` 基于 `4a6448e3`，实现和定向验证已完成，交付集成。Echo `2b1439ff` 的同名入口将应用目录、平台目标与通用发布服务器串在一起。此次依据本仓 npm 入口、工作流、暂存目录和基线配置契约独立实现 [pack.mjs](../../script/pack.mjs)，按[组件 MIT](../../LICENSES/MIT.txt)登记。桌面 AGPL-3.0 声明与 Echo 历史署名继续保留。
+
+入口用 `dist/package.json` 的应用和发布元数据合成 electron-builder 配置。默认输出为 `release/<version>/`，相对 `SCRCPY_PLUS_PACK_OUTPUT` 从调用目录解析。NSIS、DMG、应用 ID、制品名称、更新通道、资源与 USB 过滤沿用基线。上传需要显式 `--publish` 且未指定 `--no-publish`，正式 macOS 签名和 MIT 候选仍拒绝不兼容的发布参数。原签名、公证、DMG 元数据、Electron notices 和 macOS libusb 钩子由既有实现提供。
+
+适用的 MIT 许可和 HarmonyOS 成员校验通过后才调用封装器。Windows 单次封装使用独立 NSIS 模板，模板准备或封装失败时也回收该目录。
+
+- Windows 运行 `node --test test/release-pack.test.cjs test/macos-release.test.cjs test/device-archive-preparation.test.cjs`，改写通过 27 项。其中 17 项封装契约测试使用基线源码复验也全部通过。测试替换 builder 调用和 Apple 命令，检查传入配置、失败顺序、临时目录回收和发布开关。
+- ESM 入口以模拟 Windows、封装器和文件系统的方式验证调度。桌面 notices 生成结果与基线相比仅新增本批 MIT 条目。脚本语法、ESLint 与 `git diff --check` 通过。
+
+本批验证使用夹具，真实安装包、签名、公证和发布由正式发行流程验收。
+
 ## 鸿蒙遥控弹窗
 
 以 `58028670` 的概览对话框、中文和英文翻译及 `main.inputKey` 为契约，重写 Echo `2b1439ff` 派生的 `RemoteControllerModal.tsx` 与样式，两份文件使用 [组件 MIT](../../LICENSES/MIT.txt)。电源、音量、方向和系统导航沿用原 11 个键码、顺序和可访问名称，方向键仍由真实按钮组成。每个可见设备会话一次只派发一个按键，旧设备或已关闭弹窗的应答不会写到当前界面。

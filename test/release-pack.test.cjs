@@ -1,26 +1,19 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
 const vm = require('node:vm')
 const runtimeNotices = import('../script/lib/electron-runtime-notices.mjs')
+const hostUsb = import('../script/lib/host-libusb.mjs')
+const manifest = require('../package.json')
+const stage = path.resolve('dist')
+const nsisDirectory = path.join(os.tmpdir(), 'scrcpy-nsis-fixture')
+const nsisInclude = path.join(nsisDirectory, 'scrcpy-shortcuts.nsh')
 
 for (const [argv, publish] of [[[], 'never'], [['--publish'], 'always'], [['--no-publish'], 'never'], [['--publish', '--no-publish'], 'never']]) {
   test(`pack ${argv.join(' ')} emits the Plus target with publish=${publish}`, async () => {
-    let options
-    const source = fs.readFileSync('script/pack.mjs', 'utf8').replace(/^import .*$/gm, '')
-    await vm.runInNewContext(`(async () => { ${source} })()`, {
-      harmonyMembers: async () => ({}),
-      verifyStagedHarmonyResources: async () => {},
-      checkInstallerLicense: async () => assert.fail('legacy packaging invoked the MIT candidate check'),
-      installMacPackageUsb: (await import('../script/lib/host-libusb.mjs')).installMacPackageUsb,
-      ...(await runtimeNotices),
-      macReleaseConfig: (await import('../script/lib/macos-release.mjs')).macReleaseConfig,
-      cd: directory => assert.equal(directory, 'dist'),
-      fs: { readJson: async () => ({ ...require('../package.json'), license: 'AGPL-3.0' }) },
-      path: require('node:path'),
-      isMac: true, process: { argv, arch: 'arm64', env: {} },
-      builder: { build: async value => { options = value } },
-    })
+    const options = await releasePack(argv)
     assert.equal(options.config.afterExtract, (await runtimeNotices).retainElectronNotices)
     assert.equal(options.config.mac.icon, 'mac-icon/icon.icns')
     assert.equal(options.config.mac.extendInfo.CFBundleIconName, 'Icon')
@@ -35,23 +28,159 @@ for (const [argv, publish] of [[[], 'never'], [['--publish'], 'always'], [['--no
   })
 }
 
-async function releasePack(argv, env = {}, platform = 'darwin', license = 'AGPL-3.0', check = async () => {}) {
+async function releasePack(argv, {
+  env = {},
+  platform = 'darwin',
+  arch = 'arm64',
+  license = 'AGPL-3.0',
+  check = async () => assert.fail('unexpected MIT candidate check'),
+  verify = async () => {},
+  prepare = async () => nsisInclude,
+  build = async () => {},
+  calls = [],
+} = {}) {
   let options
+  let cwd = process.cwd()
+  const chdir = directory => {
+    cwd = path.resolve(cwd, directory)
+    assert.equal(cwd, stage)
+    calls.push('chdir')
+  }
+  const members = { hdc: { file: 'fixture-hash' } }
   const source = fs.readFileSync('script/pack.mjs', 'utf8').replace(/^import .*$/gm, '')
   await vm.runInNewContext(`(async () => { ${source} })()`, {
-    harmonyMembers: async () => ({}),
-    verifyStagedHarmonyResources: async () => {},
-    checkInstallerLicense: check,
-    installMacPackageUsb: (await import('../script/lib/host-libusb.mjs')).installMacPackageUsb,
+    harmonyMembers: async repository => {
+      assert.equal(repository, process.cwd())
+      calls.push('harmonyMembers')
+      return members
+    },
+    verifyStagedHarmonyResources: async (resources, input) => {
+      assert.equal(resources, path.join(stage, 'resources'))
+      assert.equal(input, members)
+      calls.push('verify')
+      await verify()
+    },
+    checkInstallerLicense: async directory => {
+      assert.equal(directory, stage)
+      calls.push('license')
+      await check(directory)
+    },
+    ...(await hostUsb),
     ...(await runtimeNotices),
     macReleaseConfig: (await import('../script/lib/macos-release.mjs')).macReleaseConfig,
-    cd() {}, fs: { readJson: async () => ({ ...require('../package.json'), license }) },
-    path: require('node:path'), isMac: platform === 'darwin',
-    process: { argv, arch: 'arm64', platform, env },
-    builder: { build: async value => { options = value } },
+    prepareShortcutTemplates: async directory => {
+      assert.equal(directory, nsisDirectory)
+      calls.push('prepare')
+      return prepare()
+    },
+    cd: chdir,
+    fs: {
+      readJson: async file => {
+        assert.equal(path.resolve(cwd, file), path.join(stage, 'package.json'))
+        calls.push('read manifest')
+        return { ...manifest, license }
+      },
+      mkdtemp: async prefix => {
+        assert.equal(prefix, path.join(os.tmpdir(), 'scrcpy-nsis-'))
+        calls.push('mkdtemp')
+        return nsisDirectory
+      },
+      remove: async directory => {
+        assert.equal(directory, nsisDirectory)
+        calls.push('remove')
+      },
+    },
+    path, os, isMac: platform === 'darwin',
+    process: { argv: [process.execPath, 'script/pack.mjs', ...argv], arch, platform, env, chdir, cwd: () => cwd },
+    builder: { build: async value => {
+      assert.equal(cwd, stage)
+      calls.push('build')
+      options = value
+      await build()
+    } },
   })
   return options
 }
+
+test('pack emits the exact desktop targets, deployment filters and output paths', async () => {
+  const { config } = await releasePack([])
+  const { afterExtract, ...plain } = config
+  assert.equal(afterExtract, (await runtimeNotices).retainElectronNotices)
+  assert.deepEqual(structuredClone(plain), {
+    appId: 'io.scrcpyplus.desktop',
+    directories: { output: `../release/${manifest.version}` },
+    asarUnpack: ['node_modules/**/*.node'],
+    files: [
+      'main', 'preload', 'renderer', 'LICENSE', 'THIRD_PARTY_NOTICES.txt',
+      '!node_modules/usb/libusb/examples/{ezusb.c,ezusb.h,fxload.c}',
+      '!node_modules/usb/{test,libusb/tests}/**',
+    ],
+    extraResources: {
+      from: 'resources', to: './', filter: ['**/*', '!airplay', '!airplay/**', '!**/plus_airplay.node'],
+    },
+    artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
+    nsis: { allowToChangeInstallationDirectory: true, oneClick: false },
+    win: {
+      extraFiles: [{ from: '../vendor/nsis', to: 'licenses/nsis' }],
+      target: [{ target: 'nsis' }],
+      files: ['!node_modules/usb/prebuilds/!(win32-${arch})/**'],
+    },
+    mac: {
+      files: ['!node_modules/usb/prebuilds/!(darwin-x64+arm64)/**'],
+      icon: 'mac-icon/icon.icns',
+      extendInfo: { CFBundleIconName: 'Icon' },
+      extraResources: [{ from: 'build/mac-icon/Assets.car', to: 'Assets.car' }],
+      signIgnore: ['/ios-provisioning/device/_internal/tzdata/'],
+      electronLanguages: ['zh_CN', 'en'],
+      target: [{ target: 'dmg' }],
+    },
+    publish: { ...manifest.publish, channel: 'latest' },
+  })
+  for (const output of ['custom output/with spaces', path.resolve('absolute output')]) {
+    const { config } = await releasePack([], { env: { SCRCPY_PLUS_PACK_OUTPUT: output } })
+    assert.equal(config.directories.output, path.resolve(output))
+  }
+})
+
+test('non-arm64 Mac keeps its channel macro while Windows and Linux use latest', async () => {
+  for (const [platform, arch, channel] of [
+    ['darwin', 'x64', 'latest-${arch}'], ['win32', 'x64', 'latest'], ['linux', 'x64', 'latest'],
+  ]) {
+    const calls = []
+    const { config } = await releasePack([], { platform, arch, calls })
+    assert.equal(config.publish.channel, channel)
+    assert.equal(config.afterPack, undefined)
+    assert.equal(config.linux, undefined)
+    assert.equal(config.nsis.include, platform === 'win32' ? nsisInclude : undefined)
+    const expected = ['chdir', 'read manifest', 'harmonyMembers', 'verify']
+    expected.push(...(platform === 'win32' ? ['mkdtemp', 'prepare', 'build', 'remove'] : ['build']))
+    assert.deepEqual(calls, expected)
+  }
+})
+
+test('Windows removes the private templates when preparation or packing rejects', async () => {
+  for (const operation of ['prepare', 'build']) {
+    const failure = new Error(operation)
+    const calls = []
+    await assert.rejects(releasePack([], {
+      platform: 'win32', arch: 'x64', calls,
+      [operation]: async () => { throw failure },
+    }), error => error === failure)
+    assert.deepEqual(calls, [
+      'chdir', 'read manifest', 'harmonyMembers', 'verify', 'mkdtemp', 'prepare',
+      ...(operation === 'build' ? ['build'] : []), 'remove',
+    ])
+  }
+})
+
+test('resource verification failure stops dispatch and NSIS template preparation', async () => {
+  const calls = []
+  await assert.rejects(releasePack([], {
+    platform: 'win32', arch: 'x64', calls,
+    verify: async () => { throw new Error('invalid staged resources') },
+  }), /invalid staged resources/)
+  assert.deepEqual(calls, ['chdir', 'read manifest', 'harmonyMembers', 'verify'])
+})
 
 test('pack filters USB tests and keeps the prebuild for the packaging target', async () => {
   const { getNodeModuleFileMatcher } = require('app-builder-lib/out/fileMatcher.js')
@@ -80,8 +209,15 @@ test('release packaging refuses missing signing and notarization credentials', a
 })
 
 test('release packaging cannot opt into ad-hoc signing or immediate publishing', async () => {
-  for (const flag of ['--adhoc-sign', '--publish']) {
-    await assert.rejects(releasePack(['--release', flag]), /incompatible/)
+  for (const flags of [['--adhoc-sign'], ['--publish'], ['--publish', '--no-publish']]) {
+    const calls = []
+    await assert.rejects(releasePack(['--release', ...flags], { calls }), /incompatible/)
+    assert.deepEqual(calls, [])
+  }
+  for (const platform of ['win32', 'linux']) {
+    const calls = []
+    await assert.rejects(releasePack(['--release'], { platform, calls }), /requires macOS/)
+    assert.deepEqual(calls, [])
   }
 })
 
@@ -89,14 +225,17 @@ test('ordinary PR packaging stays ad-hoc without release hooks', async () => {
   const { config } = await releasePack(['--no-publish', '--adhoc-sign'])
   assert.equal(config.mac.identity, '-')
   assert.equal(config.mac.notarize, false)
+  assert.equal(config.afterPack, (await hostUsb).installMacPackageUsb)
   assert.equal(config.artifactBuildCompleted, undefined)
   assert.equal(config.forceCodeSigning, undefined)
+  const { config: windows } = await releasePack(['--adhoc-sign'], { platform: 'win32', arch: 'x64' })
+  assert.equal(windows.afterPack, undefined)
 })
 
 test('release packaging requires Developer ID, notarization and DMG finalization', async () => {
-  const { config, publish } = await releasePack(['--no-publish', '--release'], {
+  const { config, publish } = await releasePack(['--no-publish', '--release'], { env: {
     APPLE_KEYCHAIN_PROFILE: 'test-profile', APPLE_TEAM_ID: 'TESTTEAM01', CSC_LINK: 'fixture.p12',
-  })
+  } })
   assert.equal(config.forceCodeSigning, true)
   assert.equal(config.mac.type, 'distribution')
   assert.equal(config.mac.hardenedRuntime, true)
@@ -104,17 +243,26 @@ test('release packaging requires Developer ID, notarization and DMG finalization
   assert.equal(config.dmg.sign, true)
   assert.equal(typeof config.afterSign, 'function')
   assert.equal(typeof config.artifactBuildCompleted, 'function')
+  assert.equal(config.afterPack, (await hostUsb).installMacPackageUsb)
   assert.equal(publish, 'never')
 })
 
 test('MIT candidates and packages declaring MIT run the license check before packaging', async () => {
-  await assert.rejects(releasePack(['--mit-candidate', '--publish']), /cannot be published/)
-  const check = async directory => {
-    assert.equal(directory, require('node:path').resolve('dist'))
-    throw Error('restricted fixture')
+  for (const flags of [[], ['--no-publish']]) {
+    const calls = []
+    await assert.rejects(releasePack(['--mit-candidate', '--publish', ...flags], { calls }), /cannot be published/)
+    assert.deepEqual(calls, ['chdir', 'read manifest'])
   }
   for (const [args, license] of [[['--mit-candidate'], 'AGPL-3.0'], [[], 'MIT']]) {
-    await assert.rejects(releasePack(args, {}, 'darwin', license, check), /restricted fixture/)
+    const calls = []
+    await assert.rejects(releasePack(args, {
+      license, calls, check: async () => { throw Error('restricted fixture') },
+    }), /restricted fixture/)
+    assert.deepEqual(calls, ['chdir', 'read manifest', 'license'])
+    calls.length = 0
+    const { publish } = await releasePack(args, { license, calls, check: async () => {} })
+    assert.equal(publish, 'never')
+    assert.deepEqual(calls, ['chdir', 'read manifest', 'license', 'harmonyMembers', 'verify', 'build'])
   }
 })
 
