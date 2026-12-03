@@ -240,3 +240,12 @@ macOS arm64、Electron 45.0.0 验证：
 - 候选 renderer 的 `App-CxbebKEV.js` SHA-256 为 `e1e6636e5e71def2b60ede294a47ed134b803e967fc0ab2fa67a289c5fe8abf0`。映射收录新模块和当前画布调用者，两项源码与工作树逐字一致。旧递归命中和描边函数已从画布输入退出。
 
 单独回退本批并重建 renderer 可恢复旧命中和绘制。画布图片装载、监听、样式和真实设备坐标继续跟踪。
+
+## 鸿蒙投屏窗口的页面会话
+
+Echo / surunzi 的 `2b1439ff` 包含 `src/renderer/screencast/App.tsx` 和 `store.ts`。本批在 `e1745292` 记录行为，再与 `23baf8da` 核对两条路径一致。依据窗口对目标的 IPC 绑定、存储值、现有捕获客户端和页面消费方独立编写页面与 store。实现提交 `014eaa12`。这两个文件采用[组件 MIT](../../LICENSES/MIT.txt)，历史署名见本页开头。画布和工具栏只调整会话接线及初始化期间的按钮可用性。
+
+- 每个挂载的页面读取自己的目标和共享投屏偏好。没有目标时请求关闭，初始化失败时显示现有重试操作。离开页面使未完成的读取失效，释放当前捕获客户端及自动化帧订阅。恢复旧画质时不回写设置，0.5、0.6 使用半分辨率，0.7 至 1 的旧十分位档使用原分辨率。
+- macOS arm64、Electron 45 使用生产 preload 和 renderer，同时打开英文明亮和中文深色两个窗口。受控传输提供 120 × 200 的 JPEG、960 × 1600 的设备显示尺寸。在实际解码并放大的 Canvas 上点中心，触摸 IPC 上报接近 (480, 800)。切换画质会持久化并重启捕获。关闭并重开一个设备窗口后，新租约忽略旧帧，另一个窗口仍可输入。首次无有效帧耗尽重试后，点击重试成功绘制；触发 pagehide 后画布卸载、捕获租约停止一次。
+- 复验先运行 `npm run build:preload`、`npm run build:renderer`，再执行 `node script/check-harmony-mirror.mjs`。该检查在临时配置中启动真实 Electron，主进程为合成设备 IPC 夹具。路由与目标基础行为也在旧 renderer 上对照过。`node --test test/screencast-*.test.cjs test/text-input-toolbar.test.cjs test/automation-frame-source.test.cjs` 的 114 项及 lint/i18n 通过。独立工具栏探针通过中英文和浅深四组。全仓 TypeScript 检查仍报告设备、面板及既有 JPEG Blob 类型诊断。
+- 回退该组件提交并重建 renderer 可恢复原页面，无存储迁移。真实鸿蒙设备、原生 H.264 传输与最终安装包的关闭/重开及物理输入尚未在本批验证。

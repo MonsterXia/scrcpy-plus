@@ -45,7 +45,7 @@ try {
       [target.id, green ? [0, 225, 0, 255] : [0, 0, 225, 255], lease])
     await target.page.waitForFunction(channel => {
       const canvas = document.querySelector('canvas')
-      return canvas?.width === 120 && canvas.height === 200 &&
+      return canvas?.parentElement?.dataset.loading === 'false' && canvas.width === 120 && canvas.height === 200 &&
         canvas.getContext('2d').getImageData(1, 1, 1, 1).data[channel] > 210
     }, green ? 1 : 0)
   }
