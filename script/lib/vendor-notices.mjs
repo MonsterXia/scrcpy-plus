@@ -72,6 +72,7 @@ export async function vendorNotices(root) {
     'Scrcpy Plus screencast frame image loader (src/renderer/screencast/lib/util.ts)\n' +
     'Scrcpy Plus Harmony mirror pointer coordinates (src/renderer/screencast/lib/pointerPosition.ts)\n' +
     'Scrcpy Plus Harmony bundle name listing and filtering (src/main/lib/hdc/bundleList.ts)\n' +
+    'Scrcpy Plus Harmony foreground application record parser (src/main/lib/hdc/foregroundBundle.ts)\n' +
     'Scrcpy Plus HarmonyOS process list (src/main/lib/hdc/processList.ts)\n' +
     'Scrcpy Plus data grid, React binding and styles (vendor/packages/luna-data-grid/src/data-grid/)\n' +
     'Scrcpy Plus menu and Electron renderer presenter (vendor/packages/luna-menu/src/menu/ and src/share/renderer/lib/contextMenu.ts)\n' +

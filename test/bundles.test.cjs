@@ -22,6 +22,7 @@ async function loadBundles(entries, online = async (name) => ({ data: { name: `L
         if (id === './processList') return load('src/main/lib/hdc/processList.ts')
         if (id === './base') return base
         if (id === './bundleList') return load('src/main/lib/hdc/bundleList.ts')
+        if (id === './foregroundBundle') return load('src/main/lib/hdc/foregroundBundle.ts')
         if (id === './onlineBundleInfo') return load('src/main/lib/hdc/onlineBundleInfo.ts')
         if (id === 'share/main/lib/window') return { sendAll: (...args) => events.push(args) }
         if (id === 'share/main/lib/util') return { handleEvent: (name, handler) => handlers.set(name, handler) }
@@ -56,7 +57,13 @@ async function loadBundles(entries, online = async (name) => ({ data: { name: `L
   } } } }
   await base.init(client)
   await load('src/main/lib/hdc/bundle.ts').init(client)
-  return { api: load('src/main/lib/hdc/bundle.ts'), getInfos: async (names) => JSON.parse(JSON.stringify(await handlers.get('getBundleInfos')('DEVICE_TEST', names))), logs, commands, lookups, events, install: hap => handlers.get('installBundle')('DEVICE_TEST', hap) }
+  return {
+    api: load('src/main/lib/hdc/bundle.ts'),
+    getInfos: async (names) => JSON.parse(JSON.stringify(await handlers.get('getBundleInfos')('DEVICE_TEST', names))),
+    getTop: async () => JSON.parse(JSON.stringify(await handlers.get('getTopBundle')('DEVICE_TEST'))),
+    logs, commands, lookups, events,
+    install: hap => handlers.get('installBundle')('DEVICE_TEST', hap),
+  }
 }
 function info(name, version = '1.0') {
   return { name, installTime: 1000, releaseType: 'Release', mainEntry: 'entry',
@@ -67,6 +74,15 @@ function dump(name, body = info(name)) { return `${name}:\n${JSON.stringify(body
 function diagnostic(logs, name) {
   return logs.some(({ level, args }) => (level === 'warn' || level === 'error') && args.includes(name) && args.includes('DEVICE_TEST'))
 }
+
+test('getTopBundle IPC uses the foreground parser through the existing shell command', async () => {
+  const { getTop, commands } = await loadBundles({
+    'aa dump -a': 'process name [example.first]\nstate #FOREGROUND\n' +
+      'pid #42 uid #20006\nprocess name [example.active]\nstate #FOREGROUND',
+  })
+  assert.deepEqual(await getTop(), { name: 'example.active', pid: 42 })
+  assert.deepEqual(commands, ['aa dump -a'])
+})
 
 test('valid dump keeps fields and online metadata associated with its bundle', async () => {
   const { getInfos } = await loadBundles({ good: dump('good') })
