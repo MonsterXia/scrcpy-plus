@@ -8,6 +8,22 @@ test('HDC host command preserves argv boundaries and explicit target/server with
  const result=await runHostCommand({bin:file,host:'127.0.0.1',port:18710},'device-1',['install','-r','/tmp/中文 x;$(not-executed).hap'],context())
  assert.deepEqual(JSON.parse(result),['-s','127.0.0.1:18710','-t','device-1','install','-r','/tmp/中文 x;$(not-executed).hap'])
 })
+
+test('Windows HDC .cmd wrapper receives the exact snapshot endpoint and argv', { skip: process.platform !== 'win32' }, async t => {
+ const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'plus wrapper & fixture-'))
+ t.after(() => fs.rm(dir, { recursive: true, force: true }))
+ const wrapper = path.join(dir, 'custom hdc & tool.cmd')
+ await fs.writeFile(path.join(dir, 'argv probe.cjs'), 'process.stdout.write(JSON.stringify(process.argv.slice(2)))')
+ await fs.writeFile(wrapper, `@echo off\r\n@setlocal DisableDelayedExpansion\r\n@"${process.execPath}" "%~dp0argv probe.cjs" %*\r\n`)
+ const { runHostCommand } = load('src/main/lib/hdc/hostCommand.ts')
+ const remote = '/data/local/tmp/image & (capture).jpeg'
+ const destination = path.join(dir, 'result & (final) ^ ! %SYSTEMDRIVE%.jpeg')
+ const request = { ...context(), deadline: Date.now() + 5000 }
+ const result = await runHostCommand({ bin: wrapper, host: '127.0.0.1', port: 18742 }, 'fixture target & (USB)',
+  ['file', 'recv', remote, destination], request)
+ assert.deepEqual(JSON.parse(result), ['-s', '127.0.0.1:18742', '-t', 'fixture target & (USB)', 'file', 'recv', remote, destination])
+})
+
 test('deadline terminates only the owned host process and reports unconfirmed device outcome',async t=>{
  const file=await fixture(t,'setInterval(()=>{},1000)');const {runHostCommand}=host()
  await assert.rejects(runHostCommand({bin:file,host:'127.0.0.1',port:8710},'h',['install','x.hap'],{...context(),deadline:Date.now()+30}),{code:'TIMEOUT',outcome:'unknown'})

@@ -107,6 +107,8 @@ export async function vendorNotices(root) {
     await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'))
   sections.push('custom-electron-titlebar\n' +
     await fs.readFile(path.join(root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8'))
+  sections.push('cross-spawn\n' +
+    await fs.readFile(path.join(root, 'node_modules/cross-spawn/LICENSE'), 'utf8'))
   const rendererPackages = [
     'react', 'react-dom', 'scheduler', 'mobx', 'mobx-react-lite', 'use-sync-external-store',
     '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-webgl', '@xterm/addon-canvas',

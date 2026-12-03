@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import crossSpawn from 'cross-spawn'
 import { AutomationFault, checkContext, MAX_REQUEST_BYTES } from '../../../common/automation/protocol'
 import type { AutomationContext } from '../../../common/automation/protocol'
 interface Endpoint { bin: string; host: string; port: number }
@@ -17,7 +18,9 @@ function executeHost(endpoint: Endpoint,key: string,args: string[],context: Auto
     let reason: AutomationFault | undefined, settled=false, stopping=false, truncated=false, captured=false
     let force: ReturnType<typeof setTimeout> | undefined, duration: ReturnType<typeof setTimeout> | undefined
     const began=Date.now(),maximum=capture?.maxBytes ?? MAX_REQUEST_BYTES
-    const child=spawn(endpoint.bin,['-s',`${endpoint.host}:${endpoint.port}`,'-t',key,...args],{shell:false,windowsHide:true,stdio:['ignore','pipe','pipe']})
+    // Match hdckit's execa launcher for configured Windows batch wrappers.
+    const launch: typeof spawn = process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(endpoint.bin) ? crossSpawn : spawn
+    const child=launch(endpoint.bin,['-s',`${endpoint.host}:${endpoint.port}`,'-t',key,...args],{shell:false,windowsHide:true,stdio:['ignore','pipe','pipe']})
     const chunks: Buffer[]=[];let size=0,errors=0
     const finish=(error?: AutomationFault)=>{
       if(settled)return

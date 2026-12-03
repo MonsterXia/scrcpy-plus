@@ -191,6 +191,8 @@ node -e "const a=require('@electron/asar'); console.log(a.extractFile('dist/echo
 - `screencap` 继续返回 Base64，`screen.snapshot` 继续返回 JPEG 字节。事务先校验设备键与请求状态，再固定 HDC 主机、端口和可执行文件。固定 `snapshot_display` 与 `file recv` 共用该端点，桌面预算为 30 秒，自动化沿用调用方截止和取消信号。下载后校验 32 MiB 上限与 JPEG 首尾标记。读取最多再探测一字节，以识别检查大小后继续增长的文件。
 - 仅在截图命令可能发出后尝试一次远端清理，握手和就绪探测不计入。清理使用原端点及独立 5 秒预算。本机目录每次调用独占，在调用结束时尝试清理。清理错误写入诊断，保留已验 JPEG 或原操作错误，自动化仍按调用方状态分类取消与超时。Android 截图、投屏帧和输入路径沿用原入口。
 - Windows Node 22 定向测试 40 项通过，其中新增截图夹具 13 项。覆盖切换端点、并发隔离、取消前后、失败确认、大小与 JPEG 校验、清理失败和两个返回格式。另有 136 项有限 Shell、概览及目标枚举回环用例通过。默认沙盒拒绝回环连接并返回 `EACCES`，授权本机回环后复验通过。`build:main`、变更文件 ESLint 和 TypeScript 诊断检查、i18n 通过。未运行全量应用测试、Electron GUI 或真机。下一步在授权设备复验原图、下载中拔插及原端点的临时文件清理，再接共享有限命令批次。
+- 独立复审核实 `7bee958c` 的 Windows 原生启动器对已配置的 `.cmd` HDC 包装脚本返回 `EINVAL`。`.cmd` 和 `.bat` 改用 hdckit 的 execa 已依赖的 `cross-spawn`，保持独立 argv、输出上限及只终止本次启动的进程。新增真实 `.cmd` 夹具在基线复现 `EINVAL`，修正后逐项核对端口、设备键及带空格和元字符的收发路径。复验 41 项定向测试和 `build:main` 通过。
+- `cross-spawn` 沿用锁文件中的版本，其许可随桌面 notices。Windows 事务、有限 Shell、包装器与发行暂存夹具合计 72 项通过，生产 main 的 source map 收录此启动器。
 
 ## 截图面板 PNG 转换
 
