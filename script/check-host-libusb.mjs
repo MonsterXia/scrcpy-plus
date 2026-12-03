@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import { hostUsbInputs } from './lib/host-libusb.mjs'
 
@@ -13,15 +14,27 @@ const inputs = await hostUsbInputs(target)
 for (const { name, sha256, source } of inputs) {
   const installed = path.join(directory, name)
   if (name.endsWith('.dylib')) {
-    // The product signer rewrites Mach-O link-edit data. Check the machine code
-    // against the pinned pre-sign input and verify the actual installed signature.
-    const textSection = file => execFileSync('otool', ['-s', '__TEXT', '__text', file], {
-      encoding: 'utf8', maxBuffer: 4 * 1024 * 1024,
-    }).split('\n').slice(1).join('\n')
-    const expected = textSection(source)
-    assert.ok(/^\s*[a-f0-9]{16}\s+[a-f0-9]{8}/m.test(expected), 'Empty libusb text section')
-    assert.ok(textSection(installed) === expected, 'Installed libusb code differs')
     execFileSync('codesign', ['--verify', '--strict', installed])
+    assert.equal(createHash('sha256').update(await readFile(source)).digest('hex'), sha256, name)
+    const tmp = await mkdtemp(path.join(os.tmpdir(), 'hdc-libusb-signature-'))
+    try {
+      const expected = await unsignedCopy(source, path.join(tmp, 'reference'))
+      const actual = await unsignedCopy(installed, path.join(tmp, 'installed'))
+      const field = linkeditCommand(expected)
+      const signedLength = (await stat(installed)).size
+      const fileOffset = Number(expected.readBigUInt64LE(field + 40))
+      const payloadSize = Number(expected.readBigUInt64LE(field + 48))
+      // codesign can retain the signed extent or shrink it to the unsigned extent.
+      const allowed = new Set([Number(expected.readBigUInt64LE(field + 32))])
+      for (const page of [4096, 16384]) {
+        for (const size of [payloadSize, signedLength - fileOffset]) allowed.add(Math.ceil(size / page) * page)
+      }
+      assert.ok(allowed.has(Number(actual.readBigUInt64LE(field + 32))), 'Unexpected __LINKEDIT virtual size')
+      expected.copy(actual, field + 32, field + 32, field + 40)
+      assert.ok(actual.equals(expected), 'Installed libusb differs after removing its signature')
+    } finally {
+      await rm(tmp, { recursive: true, force: true })
+    }
   } else {
     assert.equal(createHash('sha256').update(await readFile(installed)).digest('hex'), sha256, name)
   }
@@ -31,3 +44,20 @@ const version = execFileSync(path.join(directory, windows ? 'hdc.exe' : 'hdc'), 
 }).trim()
 assert.equal(version, 'Ver: ' + (target === 'mac-arm64' ? '3.1.0b' : '3.1.0e'))
 console.log(`${target}: ${version}, rebuilt libusb and corresponding source materials verified`)
+
+async function unsignedCopy(input, output) {
+  await copyFile(input, output)
+  execFileSync('codesign', ['--remove-signature', output])
+  return readFile(output)
+}
+
+function linkeditCommand(bytes) {
+  assert.equal(bytes.readUInt32LE(0), 0xfeedfacf, 'Expected thin 64-bit Mach-O')
+  let offset = 32
+  for (let i = 0; i < bytes.readUInt32LE(16); i++) {
+    if (bytes.readUInt32LE(offset) === 0x19 &&
+        bytes.toString('ascii', offset + 8, offset + 24).replace(/\0+$/, '') === '__LINKEDIT') return offset
+    offset += bytes.readUInt32LE(offset + 4)
+  }
+  throw new Error('Missing __LINKEDIT segment')
+}
