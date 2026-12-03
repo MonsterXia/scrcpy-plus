@@ -29,7 +29,7 @@ node --test test/ios-build-cache.test.cjs test/ios-helper-protocol.test.cjs test
 python native/ios-device/check_paired_reads.py resources/ios-provisioning/device/ios-device --replug
 ```
 
-Windows x64 后续验收使用运行 Apple Mobile Device Service 的宿主，接入一台已信任的 USB iPhone。运行下列命令，按提示拔插同一台设备，在独立验收 PR 中记录主干与助手版本、Windows 架构、拔插前后的读取计数、Runner 状态及清理结果。当前 Windows 真机结果为未验。
+Windows x64 后续验收使用运行 Apple Mobile Device Service 的宿主，接入一台已信任的 USB iPhone。运行下列命令，按提示拔插同一台设备，在独立验收 PR 中记录主干与助手版本、Windows 架构、拔插前后的读取计数、Runner 状态及清理结果。Windows x64 冻结助手已通过已配对读取、物理拔插和同机复读，见 [#148 的验收记录](ios-usb-windows-acceptance.md#已配对读取与重连)。
 
 ```powershell
 py -3.13 native/ios-device/check_paired_reads.py resources/ios-provisioning/device/ios-device.exe --replug

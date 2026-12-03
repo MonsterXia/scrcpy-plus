@@ -68,6 +68,22 @@ test('CSS scopes classes and IDs without changing attributes, URLs or keyframes'
   assert.match(output, /@keyframes spin/)
 })
 
+test('Licia injects the TypeScript fallback flag in both modes without a runtime global', async (t) => {
+  const { buildLicia } = await import('../script/lib/licia-build.mjs')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'licia fallback flag '))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const source = path.join(dir, 'src')
+  fs.mkdirSync(source)
+  fs.writeFileSync(path.join(source, 'hasFallback.ts'), 'declare const LICIA_TEST: boolean; function hasFallback(): boolean { return LICIA_TEST; } export = hasFallback;')
+  for (const testMode of [false, true]) {
+    buildLicia(dir, { testMode })
+    const output = path.join(dir, 'hasFallback.js')
+    delete require.cache[require.resolve(output)]
+    assert.doesNotMatch(fs.readFileSync(output, 'utf8'), /LICIA_TEST/)
+    assert.equal(require(output)(), testMode)
+  }
+})
+
 test('Licia regenerates a mixed TypeScript and legacy package without publishing invalid edits', async (t) => {
   assert.ok(fs.existsSync(path.join(root, 'vendor/packages/licia/src/cloneDeep.js')))
   assert.ok(fs.existsSync(path.join(root, 'vendor/packages/licia/test/cloneDeep.js')))
@@ -80,9 +96,12 @@ test('Licia regenerates a mixed TypeScript and legacy package without publishing
   fs.writeFileSync(base, 'const base: number = 3; export = base;')
   const input = path.join(dir, 'src/double.js')
   fs.writeFileSync(input, "/* module\n * env: all\n */\n/* typescript\n * export declare function double(): number;\n */\n_('base');\nexports = () => base * 2;")
+  const consumer = path.join(dir, 'src/consumer.ts')
+  fs.writeFileSync(consumer, "import double = require('./double'); const value: number = double(); export = value;")
   await buildPackage(dir)
   const output = path.join(dir, 'double.js')
   assert.equal(require(output)(), 6)
+  assert.equal(require(path.join(dir, 'consumer.js')), 6)
   assert.equal(require(path.join(dir, 'node.js')).base, 3)
   assert.match(fs.readFileSync(path.join(dir, 'base.d.ts'), 'utf8'), /declare const base: number/)
   fs.writeFileSync(base, 'const base: string = 3; export = base;')
@@ -99,6 +118,11 @@ test('Licia regenerates a mixed TypeScript and legacy package without publishing
   assert.match(fs.readFileSync(path.join(dir, 'double.d.ts'), 'utf8'), /declare function double\(\): number/)
   assert.match(fs.readFileSync(path.join(dir, 'browser.js'), 'utf8'), /exports.double/)
   fs.writeFileSync(input, fs.readFileSync(input, 'utf8').replace('base * 2', 'String(base)').replace('(): number', '(): string'))
+  await assert.rejects(buildPackage(dir), /not assignable/)
+  delete require.cache[require.resolve(output)]
+  assert.equal(require(output)(), 6)
+  assert.match(fs.readFileSync(path.join(dir, 'double.d.ts'), 'utf8'), /\(\): number/)
+  fs.unlinkSync(consumer)
   await buildPackage(dir)
   delete require.cache[require.resolve(output)]
   assert.equal(require(output)(), '3')

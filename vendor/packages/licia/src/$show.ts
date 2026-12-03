@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /* module
  * env: browser
+ * callMode: legacy
  */
 import $safeEls = require('./$safeEls')
 

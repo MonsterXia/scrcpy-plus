@@ -1,6 +1,6 @@
-import { DOMParser, MIME_TYPE } from '@xmldom/xmldom'
 import convertBin from 'licia/convertBin'
 
+export { parseLayoutXml as xmlToDom } from './layoutHierarchy'
 export { normalizePort } from './portEndpoint'
 export { toPng } from './screenshotPng'
 
@@ -14,9 +14,4 @@ export async function writeImageClipboard(
       [mime]: new Blob([convertBin(data, 'ArrayBuffer')], { type: mime }),
     }),
   ])
-}
-
-const domParser = new DOMParser()
-export function xmlToDom(str: string) {
-  return domParser.parseFromString(str, MIME_TYPE.XML_TEXT)
 }

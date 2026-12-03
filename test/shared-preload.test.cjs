@@ -61,32 +61,18 @@ test('desktop methods keep their IPC channels and Android tool routing', async (
   const invoke = mock.fn(async (...args) => args)
   const electron = { ipcRenderer: { invoke } }
   const bridge = load('src/preload/main.ts', {
+    electron,
     'share/preload/main': { default: {}, __esModule: true },
     'share/preload/util': load('src/share/preload/util.ts', { electron }),
   }).default
-  const sameChannel = `automationFrameState automationFrameResult iosSetup nativeMirrorInfo
-    nativeMirrorOpen nativeMirrorInstallApk nativeMirrorVideo nativeMirrorInput nativeMirrorAck
-    nativeMirrorFit getDevices getMirrorSessions arrangeMirrors getMirrorLayout focusMirror
-    applyMirrorLayout showMergedMirrors stopMirrorSession getScreencastTarget getUpdateState
-    updateAction getMainStore setMainStore getTargets getDeviceOverview getOverview
-    getSettingsStore setSettingsStore inputKey listForwards listReverses forward reverse
-    removeForward removeReverse showScreencast closeScreencast fitScreencast setScreencastAlwaysOnTop
-    getScreencastStore setScreencastStore startCaptureScreen retryCaptureVideo finishCaptureVideo
-    createCaptureSession getDisplaySize stopCaptureScreen touchDown touchMove touchUp
-    screencastInput openHdcCli`.split(/\s+/)
-  const aliases = {
-    iosWdaSnapshot: 'ios:wdaSnapshot', cancelIosWdaSnapshot: 'ios:cancelWdaSnapshot',
-    runIosWorkspace: 'ios:workspace', cancelIosWorkspace: 'ios:cancelWorkspace',
-    selectAndroidTools: 'android:selectTools', inspectAndroidWebview: 'android:inspectWebview',
-    resizeAndroidShell: 'android:resizeShell',
-  }
+  const fixedRequests = require('./fixtures/desktop-preload-requests.cjs')
   const tools = `screencap getBundles getBundleInfos installBundle startBundle stopBundle
     cleanBundleData cleanBundleCache uninstallBundle getProcesses createShell writeShell
     killShell dumpLayout getTopBundle getWebviews openHilog closeHilog pauseHilog resumeHilog`.split(/\s+/)
-  assert.deepEqual(Object.keys(bridge).sort(), [...sameChannel, ...Object.keys(aliases), ...tools].sort())
-  for (const name of [...sameChannel, ...Object.keys(aliases)]) {
-    const args = ['example', 23, { test: true }]
-    await checkInvoke(invoke, bridge[name], aliases[name] || name, args)
+  assert.deepEqual(Object.keys(bridge).sort(), [...fixedRequests.map(request => request.name), ...tools].sort())
+  for (const { name, channel, args } of fixedRequests) {
+    await checkInvoke(invoke, bridge[name], channel, args)
+    await checkInvoke(invoke, bridge[name], channel, ['example', 23, { test: true }])
   }
   for (const name of tools) {
     const channel = name === 'dumpLayout' ? 'dumpWindowHierarchy' : name
@@ -95,6 +81,15 @@ test('desktop methods keep their IPC channels and Android tool routing', async (
       await checkInvoke(invoke, bridge[name], prefix + channel, args)
     }
   }
+  await checkInvoke(invoke, bridge.getBundles, 'getBundles', ['Android:fixture'])
+  await checkInvoke(invoke, bridge.writeShell, 'android:writeShell', ['android:', Uint8Array.of(0, 255)])
+  invoke.mock.resetCalls()
+  assert.throws(() => bridge.screencap(null), /startsWith/)
+  assert.equal(invoke.mock.callCount(), 0)
+  const failure = new Error('session closed')
+  invoke.mock.mockImplementation(async () => { throw failure })
+  await assert.rejects(bridge.closeHilog('android:session'), error => error === failure)
+  assert.deepEqual(invoke.mock.calls.map(call => [...call.arguments]), [['android:closeHilog', 'android:session']])
 })
 
 test('TCP bridge exposes only the supported server and socket operations', () => {

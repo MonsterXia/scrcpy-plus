@@ -88,8 +88,8 @@ export default class Target {
   removeReverse(remote: string, local: string): Promise<void> {
     return removeMapping(this, remote, local)
   }
-  async createUiDriver(sdkPath?: string, sdkVersion?: string) {
-    return new UiDriver(this, sdkPath, sdkVersion)
+  createUiDriver(sdkPath?: string, sdkVersion?: string): Promise<UiDriver> {
+    return Promise.resolve().then(() => new UiDriver(this, sdkPath, sdkVersion))
   }
   async openHilog({ clear }: { clear?: boolean } = {}): Promise<Hilog> {
     if (clear) {

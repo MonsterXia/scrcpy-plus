@@ -7,8 +7,16 @@ on:
     branches: [master]
   workflow_dispatch:
     inputs:
+      verify_electron_runtime:
+        description: Rebuild the pinned FFmpeg and test a private Electron runtime on both release platforms
+        type: boolean
+        default: false
       verify_ui_assets:
         description: Check installed Windows Chinese fonts across themes and display scales
+        type: boolean
+        default: false
+      verify_usb_relink:
+        description: Rebuild and relink libusb against the installed desktop on both platforms
         type: boolean
         default: false
       verify_dev5_upgrade:
@@ -57,7 +65,7 @@ jobs:
        startsWith(github.head_ref, 'codex/release-') &&
        !endsWith(github.head_ref, '-evidence') &&
        !endsWith(github.head_ref, '-operations')) ||
-      (github.event_name == 'workflow_dispatch' && (inputs.verify_dev5_upgrade || inputs.verify_ui_assets))
+      (github.event_name == 'workflow_dispatch' && (inputs.verify_dev5_upgrade || inputs.verify_ui_assets || inputs.verify_usb_relink))
     uses: ./.github/workflows/ios-wda-artifact.yml
 
   checks:
@@ -163,8 +171,9 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.verify_dev5_upgrade
         run: node script/prepare-dev5-upgrade.mjs
       - name: Install and smoke test Windows application
-        timeout-minutes: 10
+        timeout-minutes: ${{ inputs.verify_usb_relink && 17 || 10 }}
         env:
+          SCRCPY_PLUS_CHECK_USB_RELINK: ${{ inputs.verify_usb_relink && '1' || '' }}
           SCRCPY_PLUS_FONT_EVIDENCE: ${{ inputs.verify_ui_assets && format('{0}/ui-font-evidence', runner.temp) || '' }}
         run: ./script/check-windows-install.ps1
       - name: Upload Chinese UI measurements and screenshots
@@ -218,5 +227,11 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.verify_dev5_upgrade
         run: node script/prepare-dev5-upgrade.mjs
       - name: Install from DMG and smoke test application
-        timeout-minutes: 5
+        timeout-minutes: ${{ inputs.verify_usb_relink && 12 || 5 }}
+        env:
+          SCRCPY_PLUS_CHECK_USB_RELINK: ${{ inputs.verify_usb_relink && '1' || '' }}
         run: node script/check-macos-install.mjs
+
+  electron-runtime-probe:
+    if: github.event_name == 'workflow_dispatch' && inputs.verify_electron_runtime
+    uses: ./.github/workflows/electron-runtime-probe.yml

@@ -1,3 +1,4 @@
+import { harmonyMembers, verifyStagedHarmonyResources } from './lib/harmony-host-resources.mjs'
 import { checkInstallerLicense } from './lib/installer-license.mjs'
 import builder from 'electron-builder'
 import { retainElectronNotices } from './lib/electron-runtime-notices.mjs'
@@ -24,6 +25,8 @@ if (candidate || pkg.license === 'MIT') {
   await checkInstallerLicense(stagedDirectory)
 }
 
+await verifyStagedHarmonyResources(path.join(stagedDirectory, 'resources'), await harmonyMembers(path.dirname(stagedDirectory)))
+
 let publishChannel = 'latest'
 if (isMac && process.arch !== 'arm64') {
   publishChannel = 'latest-${arch}'
@@ -40,6 +43,7 @@ const config = {
   files: [
     'main', 'preload', 'renderer', 'LICENSE', 'THIRD_PARTY_NOTICES.txt',
     '!node_modules/usb/libusb/examples/{ezusb.c,ezusb.h,fxload.c}',
+    '!node_modules/usb/{test,libusb/tests}/**',
   ],
   extraResources: {
     from: 'resources',
@@ -58,9 +62,11 @@ const config = {
         target: 'nsis',
       },
     ],
+    files: ['!node_modules/usb/prebuilds/!(win32-${arch})/**'],
   },
   mac: {
     ...releaseConfig.mac,
+    files: ['!node_modules/usb/prebuilds/!(darwin-x64+arm64)/**'],
     icon: 'mac-icon/icon.icns',
     extendInfo: { CFBundleIconName: 'Icon' },
     extraResources: [{ from: 'build/mac-icon/Assets.car', to: 'Assets.car' }],

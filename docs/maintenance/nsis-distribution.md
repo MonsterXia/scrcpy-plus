@@ -59,7 +59,7 @@ nsis7z 按作者 19.00 说明合并插件与 SDK 的 C、CPP，保留两个上�
 
 两层 PE 代码段与 zlib stub 匹配，安装器 7 个、卸载器 6 个 DLL 的哈希均通过。安装后的卸载器与内嵌副本一致，`licenses/nsis` 的 16 个文件（含两份离线源码 ZIP）与仓库逐字节一致。当前用户静默卸载后，应用程序、卸载器及该目录均已清除。[同一提交的单测、lint、WDA 和两平台封装](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46845629399)均通过。
 
-后续目标发行仍需 WinShell 对应源码与明确再分发条款，并确认 StdUtils 所含 CRT 对象的授权，或单独替换并验证。此组件验收无需物理设备；正式签名由发行流程另验。
+历史 WinShell DLL 仍缺对应源码与明确再分发条款，本页下节记录其替换。StdUtils 的 CRT 对象授权仍待确认。此组件验收无需物理设备；正式签名由发行流程另验。
 
 回退本组件可撤销 Windows extraFiles 条目、组件材料、对应验收脚本与文档。
 
@@ -68,3 +68,5 @@ nsis7z 按作者 19.00 说明合并插件与 SDK 的 C、CPP，保留两个上�
 从 `62d80ebd` 拆出。26.15.3 的 include/installer.nsh 有 5 处写入 AppUserModelID、2 处清理原快捷方式，uninstaller.nsh 有 2 处清理快捷方式、1 处清除 Jump List。Windows 打包时在独立临时目录生成模板，只替换这三种调用，沿用 builder 的安装模式、更新、保留已删除快捷方式、菜单目录迁移和桌面快捷方式开关。安装器和卸载器共用 [NSIS 实现](../../script/nsis/shortcuts.nsh)，通过 System 插件调用 Windows Shell 接口。[AppUserModelID](https://learn.microsoft.com/en-us/windows/win32/shell/appids) · [清除自动目的地](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-iapplicationdestinations-removealldestinations) · [解除快捷方式固定](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl/nn-shobjidl-istartmenupinnedlist)
 
 历史 dev.5 使用 `--dev5` 清单。新制品要求安装器 6 个、卸载器 5 个已知 DLL，两个清单均排除 WinShell。Windows CI 读取实际 .lnk 的目标、参数和 System.AppUserModel.ID，检查当前用户及所有用户的桌面、开始菜单、更新时保留用户删除的链接和卸载清除。验收用 Shell 中真实创建且能读取标记的 Jump List 检查卸载清理。交互式固定项由用户的 Explorer 管理。回退此组件时还原模板、声明和制品检查的对应版本。
+
+[PR #251](https://github.com/MonsterXia/scrcpy-plus/pull/251) 的[Windows x64 验收](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46853383876/job/143369159700) 已在 `1b4f1c70` 构建实际安装器，验证从 dev.5 升级、两种安装范围、快捷方式、Jump List 及卸载。合并主干后的验收记录见该 PR。

@@ -1,12 +1,29 @@
 // SPDX-License-Identifier: MIT
-// Run with Electron after building dist/preload/index.js.
+// Run with Node after building dist/preload/index.js.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+// Chromium can flush profile files after the Electron main process exits.
+if (!process.versions.electron) {
+  const { spawnSync } = require('node:child_process')
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-preload-run-'))
+  let result
+  try {
+    result = spawnSync(require('electron'), [__filename], {
+      env: { ...process.env, SCRCPY_PRELOAD_PROBE_DIR: directory },
+      stdio: 'inherit', timeout: 45000, killSignal: 'SIGKILL',
+    })
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3 })
+  }
+  if (result.error) throw result.error
+  process.exit(result.status ?? 1)
+}
+
 const { app, BrowserWindow, ipcMain } = require('electron')
 
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-preload-'))
+const profile = fs.mkdtempSync(path.join(process.env.SCRCPY_PRELOAD_PROBE_DIR || os.tmpdir(), 'desktop-preload-'))
 app.setPath('userData', profile)
 process.on('exit', () => fs.rmSync(profile, { recursive: true, force: true }))
 const bundle = path.resolve(__dirname, '../dist/preload/index.js')
@@ -73,6 +90,44 @@ async function check() {
   await evaluate('stopTwo()')
   await dispatch(2)
   assert.deepEqual(await evaluate('received'), [[1]])
+
+  ipcMain.removeHandler('getDevices')
+  ipcMain.removeHandler('ios:workspace')
+
+  async function checkRequest(name, channel, args) {
+    const calls = []
+    ipcMain.handle(channel, (event, ...received) => {
+      calls.push([event.sender.id, ...received])
+      return { channel }
+    })
+    try {
+      const expression = `main.${name}(...${JSON.stringify(args)})`
+      assert.deepEqual(await evaluate(expression), { channel })
+      assert.deepEqual(calls, [[desktop.webContents.id, ...args]])
+    } finally {
+      ipcMain.removeHandler(channel)
+    }
+  }
+
+  for (const { name, channel, args } of require('../test/fixtures/desktop-preload-requests.cjs')) {
+    await checkRequest(name, channel, args)
+  }
+
+  // Use real argument shapes, covering both device keys and session handles.
+  const deviceCalls = {
+    getBundles: [false], getBundleInfos: [['fixture.app']], installBundle: ['/tmp/fixture'],
+    startBundle: ['fixture.app', 'Ability'], stopBundle: ['fixture.app'],
+    cleanBundleData: ['fixture.app'], cleanBundleCache: ['fixture.app'], uninstallBundle: ['fixture.app'],
+    getTopBundle: [], getProcesses: [], getWebviews: [123], dumpLayout: [], screencap: [],
+    createShell: [], writeShell: ['fixture'], killShell: [],
+    openHilog: [], pauseHilog: [], resumeHilog: [], closeHilog: [],
+  }
+  for (const [name, args] of Object.entries(deviceCalls)) {
+    for (const namespace of ['', 'android:']) {
+      const channel = namespace + (name === 'dumpLayout' ? 'dumpWindowHierarchy' : name)
+      await checkRequest(name, channel, [namespace + 'fixture', ...args])
+    }
+  }
 
   await external.loadFile(page)
   assert.deepEqual(await external.webContents.executeJavaScript('atStartup'), [null, null, null])

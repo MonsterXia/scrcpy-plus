@@ -1,105 +1,58 @@
+// SPDX-License-Identifier: MIT
 import { observer } from 'mobx-react-lite'
 import { Dialog } from 'share/renderer/dialog/Dialog'
+import type { IModalProps } from 'share/common/types'
+import type { IBundleInfo } from 'common/types'
 import { t } from 'common/util'
-import Style from './BundleInfoModal.module.scss'
-import defaultIcon from '../../../assets/default-icon.svg'
-import { IModalProps } from 'share/common/types'
-import { IBundleInfo } from 'common/types'
-import dateFormat from 'licia/dateFormat'
 import copy from 'licia/copy'
+import dateFormat from 'licia/dateFormat'
 import { notify } from 'share/renderer/lib/util'
-import ApplicationActions, { BundleAction } from './ApplicationActions'
+import fallback from '../../../assets/default-icon.svg'
+import ApplicationActions, { type BundleAction } from './ApplicationActions'
+import Style from './BundleInfoModal.module.scss'
 
-interface IProps extends IModalProps {
+interface Details extends IModalProps {
   bundleInfo: IBundleInfo
-  busy: boolean
   android?: boolean
-  returnFocus?: HTMLElement | null
-  restoreFocus?: () => void
+  busy: boolean
   suspended?: boolean
   onAction: (action: BundleAction) => void
+  returnFocus?: HTMLElement | null
+  restoreFocus?: () => void
 }
 
-// Kept under the historical filename so existing callers keep their interface.
-// The details surface stays inside the workspace's theme and device boundary.
-export default observer(function BundleInfoModal({
-  bundleInfo,
-  android = false,
-  visible,
-  onClose,
-  busy,
-  onAction,
-  returnFocus,
-  restoreFocus,
-  suspended = false,
-}: IProps) {
-  if (!visible) return null
-  function item(title: string, value: string | number) {
-    const text = String(value ?? '')
-    return (
-      <div className={Style.item} key={title}>
-        <dt>{title}</dt>
-        <dd>
-          <button
-            type="button"
-            disabled={!text}
-            title={t('workspaceCopyValue', { name: title, value: text })}
-            onClick={() => {
-              copy(text)
-              notify(t('copied'), { icon: 'info' })
-            }}
-          >
+export default observer(function BundleInfoModal(props: Details) {
+  if (!props.visible) return null
+  const info = props.bundleInfo
+  const values: [string, string | number][] = [
+    [t('bundleName'), info.bundleName], [t('version'), info.versionName],
+    [t('sysBundle'), info.system ? t('yes') : t('no')], [t('apiTargetVersion'), info.apiTargetVersion],
+  ]
+  if (info.vendor) values.push([t('vendor'), info.vendor])
+  values.push([t('installTime'), info.installTime ? dateFormat(new Date(info.installTime), 'yyyy-mm-dd HH:MM:ss') : ''])
+  if (!props.android) values.push([t('releaseType'), info.releaseType])
+  if (info.mainAbility) values.push([t(props.android ? 'androidMainActivity' : 'mainAbility'), info.mainAbility])
+  return <Dialog size="drawer" title={t('bundleInfo')} closeLabel={t('close')}
+    suspended={props.suspended} onDismiss={props.onClose}
+    restoreFocus={props.restoreFocus ?? (props.returnFocus ? () => props.returnFocus?.focus() : undefined)}
+    footer={<ApplicationActions busy={props.busy} canOpen={!!info.mainAbility}
+      canCleanCache={info.supportsCleanCache !== false} onAction={props.onAction} />}>
+    <header className={Style.identity}>
+      <img src={info.icon || fallback} alt="" onError={({ currentTarget }) => {
+        if (currentTarget.getAttribute('src') !== fallback) currentTarget.src = fallback
+      }} />
+      <div><h3>{info.label}</h3>{info.versionName}</div>
+    </header>
+    <dl className={Style.fields}>
+      {values.map(([name, value]) => {
+        const text = String(value ?? '')
+        return <div key={name}><dt>{name}</dt><dd>
+          <button type="button" disabled={!text} title={t('workspaceCopyValue', { name, value: text })}
+            onClick={() => { copy(text); notify(t('copied'), { icon: 'info' }) }}>
             {text || t('unknown')}
           </button>
-        </dd>
-      </div>
-    )
-  }
-  return (
-    <Dialog
-      size="drawer"
-      title={t('bundleInfo')}
-      closeLabel={t('close')}
-      onDismiss={onClose}
-      suspended={suspended}
-      restoreFocus={
-        restoreFocus || (returnFocus ? () => returnFocus.focus() : undefined)
-      }
-    >
-      <div className={Style.header}>
-        <img
-          src={bundleInfo.icon || defaultIcon}
-          alt=""
-          onError={(event) => {
-            if (event.currentTarget.getAttribute('src') !== defaultIcon)
-              event.currentTarget.src = defaultIcon
-          }}
-        />
-        <div className={Style.basic}>
-          <h3>{bundleInfo.label}</h3>
-          <span>{bundleInfo.versionName}</span>
-        </div>
-      </div>
-      <dl>
-        {item(t('bundleName'), bundleInfo.bundleName)}
-        {item(t('version'), bundleInfo.versionName)}
-        {item(t('sysBundle'), bundleInfo.system ? t('yes') : t('no'))}
-        {item(t('apiTargetVersion'), bundleInfo.apiTargetVersion)}
-        {bundleInfo.vendor && item(t('vendor'), bundleInfo.vendor)}
-        {item(
-          t('installTime'),
-          bundleInfo.installTime ? dateFormat(new Date(bundleInfo.installTime), 'yyyy-mm-dd HH:MM:ss') : '',
-        )}
-        {!android && item(t('releaseType'), bundleInfo.releaseType)}
-        {bundleInfo.mainAbility &&
-          item(t(android ? 'androidMainActivity' : 'mainAbility'), bundleInfo.mainAbility)}
-      </dl>
-      <ApplicationActions
-        busy={busy}
-        canOpen={Boolean(bundleInfo.mainAbility)}
-        canCleanCache={bundleInfo.supportsCleanCache !== false}
-        onAction={onAction}
-      />
-    </Dialog>
-  )
+        </dd></div>
+      })}
+    </dl>
+  </Dialog>
 })

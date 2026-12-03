@@ -4,7 +4,7 @@
 
 ## 修改一个模块
 
-1. 独立实现写在 `src/<名称>.ts`，通过相对导入连接其他已迁移模块，使用 TypeScript 的 `export =` 保持 CommonJS 深路径。生成器检查这些模块的类型并发出 ES5 JS 与声明。迁移同名旧模块时删除旧 JS 输入，同名双份输入会使构建失败。
+1. 独立实现写在 `src/<名称>.ts`，通过相对导入连接其他已迁移模块，使用 TypeScript 的 `export =` 保持 CommonJS 深路径。生成器检查这些模块的类型并发出 ES5 JS 与声明。仍引用旧 JS 深路径时，编译器在内存中解析本次构建提取的同名声明，干净安装与 fallback 使用相同流程。迁移同名旧模块时删除旧 JS 输入，同名双份输入会使构建失败。
 2. 仍在使用的上游模块继续从 `src/<名称>.js` 读取实现、`_('dependencyA dependencyB types')` 元数据和 `/* typescript ... */` 声明。原有 `test/<名称>.js` 对两种源码格式均适用。独立实现以调用方、公开接口与可观察结果为契约。
 3. 在仓库根目录运行 `npm run test:licia -- <名称>`；兼容分支使用 `npm run test:licia -- --fallback <名称>`。提交前运行 `npm test`、lint 和应用构建。
 
@@ -20,6 +20,6 @@
 
 ## 测试范围
 
-`script/test-licia.mjs` 按源码 `module.test`/`module.env` 选择 Node 测试，用本地生成的模块运行原始用例。默认检查生产产物，`--fallback` 在临时目录重建整包，并为遗留模块启用 `LICIA_TEST=true`。平台工具在两轮均运行同一实现。文件及压缩样本在唯一临时目录内运行，结束清理。四项外部夹具依赖单独排除。
+`script/test-licia.mjs` 按源码 `module.test`/`module.env` 选择 Node 测试，用本地生成的模块运行原始用例。默认检查生产产物，`--fallback` 在临时目录重建整包，为遗留 JS 和独立 TS 模块注入 `LICIA_TEST=true`；生产构建注入 `false`。`LICIA_TEST` 是保留的构建时标志，不在运行时定义全局变量。TS 模块需要选择兼容分支时可用 `declare const LICIA_TEST: boolean`。不使用标志的平台工具在两轮均运行同一实现。文件及压缩样本在唯一临时目录内运行，结束清理。四项外部夹具依赖单独排除。
 
 四项原始测试暂不自动运行：`ajax`、`fetch` 需要上游 Sinon 夹具；`lazyImport`、`lazyRequire` 依赖特定 underscore 安装及目录布局。它们保留原文件，并在完整测试中显示 pending；指定这些模块会说明原因，不会悄悄跳过或下载依赖。上游浏览器专用和 manual 测试也未接入 Node 流程；涉及它们的修改需补对应验收，应用 Electron 冒烟不等于全部 Licia 浏览器测试。

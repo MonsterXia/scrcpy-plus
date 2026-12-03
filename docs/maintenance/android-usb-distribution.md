@@ -18,6 +18,8 @@
 
 ## 产物验证
 
+本节至小米真机验收使用第一轮裁剪规则。复验这些历史样本时使用 `4dfc33fb` 检出的检查器；后续规则还会检出当时保留的测试文件和非目标预构建。
+
 [检查器](../../script/check-android-usb-package.mjs)分别扫描整个 ASAR 索引和磁盘上的 unpacked 目录，按文件名检出三个示例，即使被移动到另一子目录也会失败。它还读取 JS 入口、libusb 编译清单和核心源码，对照 USB MIT、libusb LGPL 全文与桌面 notices，并检查目标平台 binding 的索引标志和实际文件。Windows 安装脚本在 NSIS 安装后运行，macOS 安装脚本在从 DMG 复制应用后运行。
 
 | 实际输入 | ASAR SHA-256 | 验证结果 |
@@ -28,7 +30,7 @@
 | [Windows x64 CI NSIS](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46679381096/job/142757581674) | `d235a5641645206fd763328972198dbf733c13dbf6f502d2a0d9f6c3bc8491b7` | 原目录升级后两处无示例，binding、核心及 notices 通过。EXE SHA-256 为 `66af245779eefceed8dd815f1432289f48c77b94fea55adef1e12e7f4f74e7ad` |
 | [macOS arm64 CI DMG](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46679381096/job/142757581464) | `5f2b1158ed388c05042793952bbae393d42b63378c328e538252313ff3601500` | 整包替换后两处无示例，通用 binding、核心及 notices 通过。DMG SHA-256 为 `326a4992cd35fc641ab1836b4ca43f1e2404cc895a367adf61da3deeb1687d4c` |
 
-Windows 组件 EXE 的 SHA-256 为 `665d8e355a3cfe3aa3d5e1abfc76652855db8dd2fabf4723fa0d4744d03c1e27`。12 个预构建均保留，Windows x64 binding 的 SHA-256 为 `1c4231402fc718a65535c64c2ca032f53cb421b43c55bacfee2c756cc81c0b6d`。libusb 1.0.30.12037 核心和对应 LGPL 文本仍随包分发。静态链接的源码差异与重新链接材料继续由[原生材料记录](dev5-native.md)跟踪。
+Windows 组件 EXE 的 SHA-256 为 `665d8e355a3cfe3aa3d5e1abfc76652855db8dd2fabf4723fa0d4744d03c1e27`。12 个预构建均保留，Windows x64 binding 的 SHA-256 为 `1c4231402fc718a65535c64c2ca032f53cb421b43c55bacfee2c756cc81c0b6d`。libusb 1.0.30.12037 核心和对应 LGPL 文本仍随包分发。node-usb 与锁定 libusb 上游的逐文件比对、macOS 原对象重链接及跨平台复验命令见[重新链接记录](android-usb-relink.md)。
 
 **本地组件构建输入。** Windows 使用 Node 22.21.1、Electron 45.0.0、electron-builder 26.15.3。完整 `npm run build` 停在 iOS 步骤，缺少本基线 macOS 构建的 unsigned WDA IPA。本批从当前源码分别构建 main、preload、renderer 和 notices，在 `dist` 安装生产依赖，使用正常 `npm run pack -- --no-publish` 生成 NSIS。Android 设备端 server、HDC、UITest、native-video 和 iOS 助手复用了已校验的 dev.5 Windows 原生资源。此 EXE 供本组件验证。
 
@@ -75,7 +77,7 @@ node script/check-android-usb-package.mjs "$env:SCRCPY_PLUS_PACK_OUTPUT/win-unpa
 | 裁剪前本地包 | `release/ios-stalled-retry-GpCCYB` 的 `pack-e643fe3.log`、更新元数据和 blockmap。DMG `00818d62bc0ee0e34930fa6db0b8fb8c0d04c82bafaf31f0f0083b20652d45a6`，区别于[公开 dev.5 清单](../releases/1.0.5-dev.5-evidence.json)中的 DMG | 已安装应用与同目录 builder 输出的 ASAR 均为 `14fe3f14799dfcbf029b7b2af556dc16097250986e97ae9e209bf78fd1e03b28`。检查 builder 输出时，ASAR 与 unpacked 各报三个旧示例。该输出的 Electron 默认加载随包 binding，枚举到 6 个 USB、0 个 Android。 |
 | 裁剪后本地组件包 | `0a0c8667`，DMG `4fc38426f301ce9dc33f9ad9e9028f8f082dc0bca23e7cad2b04298446569e22`，ASAR `3cedd4e6d654415ec4c514c7ab64379d8e5fc5c7a67f6ccfbb9f2b7bcd24f49a` | DMG 内应用通过 `codesign --verify --deep --strict` 与仓库载荷检查。默认和强制预构建两次独立进程均枚举到 6 个 USB、0 个 Android。 |
 
-上表 CI 对应的运行 `46679381096` 和组合运行 `46690721362` 的 Actions 制品列表本次均只返回 `unsigned-wda`。本地组件样本取自 `git archive 0a0c8667`，复制已有依赖及共享检出的 `dist` 到独立目录，重建 main、preload、renderer、许可证及 notices，沿用 staging 中的生产依赖和其他平台资源，再执行 `npm run pack -- --no-publish --adhoc-sign`（electron-builder 26.15.3）。本轮运行结论仅覆盖该本地组件 DMG。专用工作树的 `release/android-mac-jJLqgTNZ/packed/` 保留了 DMG 与解包应用。
+上表 CI 对应的运行 `46679381096` 和组合运行 `46690721362` 的 Actions 制品列表本次均只返回 `unsigned-wda`。本地组件样本取自 `git archive 0a0c8667`，复制已有依赖及共享检出的 `dist` 到独立目录，重建 main、preload、renderer、许可证及 notices，沿用 staging 中的生产依赖和其他平台资源，再执行 `npm run pack -- --no-publish --adhoc-sign`（electron-builder 26.15.3）。本轮运行结论仅覆盖该本地组件 DMG。专用工作树的 `release/android-mac-jJLqgTNZ/packed/` 保留了 DMG。解包应用与只读挂载镜像的文件及链接目标逐项一致，清理了重复副本。
 
 | 加载模式 | 从包内 usb 目录解析到的 binding | unpacked 文件 SHA-256 |
 | --- | --- | --- |
@@ -154,3 +156,15 @@ owns_listener
 | 物理拔插 | 保持上述投屏 running，现场拔下小米 USB 线。IOKit 节点消失，桌面设备列表中该 key 数量降为 0；旧投屏记录转为 stopped，本次命名客户端在该会话的租约数为 0，主进程到 5037 的连接已释放。插回同一台手机后，IOKit 再次枚举，原 SDK 服务 PID 仍在监听并报告 device。桌面只列出一个 Android，原 key 恢复 ready；概览再次返回上述三项，重新启动投屏并等到 running。释放新租约后，SDK 仍可读出相同型号。 |
 
 收尾核对本次命名客户端租约数为 0，再按 PID 结束独立候选桌面和本次启动的前台 ADB，确认 5037 恢复空闲。macOS arm64 的直连、已有 ADB 和物理拔插三项均已有真机证据。Windows x64 的相同三项仍待在 Windows 主机上验收。
+
+## 按封装目标筛选 USB 预构建（2026-12-02）
+
+以 `4dfc33fb` 为基线，electron-builder 在收集生产依赖时排除 `usb/test` 和 `usb/libusb/tests`。macOS 保留通用 `darwin-x64+arm64` 预构建；Windows 使用封装目标的 `${arch}` 保留对应的 `win32-<arch>`。默认优先加载的 `build/Release`、运行时 JS、核心源码和许可证继续随包。安装检查器同时检查 ASAR 索引和 unpacked 目录。
+
+本地对照使用上节组件的同一份 dist 副本，经新规则和 ad-hoc 签名生成 DMG。在 macOS arm64 上只读挂载，运行 `codesign --verify --deep --strict` 和 `node script/check-android-usb-package.mjs "$APP/Contents/Resources" darwin-arm64 "$DMG"` 均通过。DMG SHA-256 为 `20d2b2c1667ec54ab5a003965cd44cef03177a4a3cc9b332113d93e4c0d0eb5e`，ASAR 为 `2973e7aef34f0177bafecef77fe068c0d99441e908457dff27090f3f3d7207b0`。
+
+- `usb` 的 ASAR 文件数从 185 减至 157，少了 11 个预构建和 17 个测试文件，逐项比对保留文件的 SHA-256 均相同。用新检查器扫描前一组件样本，ASAR 与 unpacked 均报出非目标预构建和测试 shim。
+- 在 DMG 自带的 Electron 中分别使用默认模式和 `PREBUILDS_ONLY=1`，各自从 ASAR 的 usb 包加载对应 binding，Tango 两次均枚举到 Mi 10 Ultra。概览、投屏及实物拔插的结果对应上节的包哈希。
+- `node --test test/release-pack.test.cjs` 通过 11/11，覆盖 builder 对 Windows x64、ia32、arm64 和 macOS 两种架构的实际文件匹配。Windows 真机仍需在 Windows 主机连接已授权 Android 手机。静态链接材料按[原生材料表](dev5-native.md)跟踪。
+
+[双平台升级 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46844606890) 在实现提交 `9b1f3dec` 上从公开 dev.5 原地升级后检查安装目录。Windows x64 EXE SHA-256 为 `21f4a1b9a367bf6522c235e3b9c6fc30288fe80fa38f983d357698b363673d1e`，安装后 ASAR 为 `6dd89a75542697ab4ce230b13207f44fb37c3165e048ff14ce57c2ff70fc72bd`。macOS arm64 DMG 为 `dc3357e25c73cc80acdadecf648b7cf19e63dc3163bf574b2058923b1f015c41`，安装后 ASAR 为 `0b25d315035e8ae4e2f7947b267a146205bbc65af8210844113d99552587d037`。两端的载荷和启动检查均通过。
