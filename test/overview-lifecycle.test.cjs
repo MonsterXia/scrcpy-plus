@@ -37,6 +37,7 @@ const details = name => ({
 async function fixture(t, { strict = false } = {}) {
   const store = observable({ overviewTarget: target('synthetic-a') })
   const requests = [], notifications = []
+  const toolVisibility = []
   const h = React.createElement
   let onClick
   const mocks = {
@@ -51,7 +52,14 @@ async function fixture(t, { strict = false } = {}) {
     },
     'luna-toolbar/react': widgets,
     '../common/loading': { PannelLoading: () => h('div', { 'data-loading': true }) },
-    './PortMappingModal': () => null, './RemoteControllerModal': () => null,
+    './PortMappingModal': ({ visible }) => {
+      toolVisibility.push(['port', store.overviewTarget?.key, visible])
+      return null
+    },
+    './RemoteControllerModal': ({ visible }) => {
+      toolVisibility.push(['remote', store.overviewTarget?.key, visible])
+      return null
+    },
   }
   const filename = path.resolve(__dirname, '../src/renderer/main/components/overview/Overview.tsx')
   const module = { exports: {} }
@@ -82,15 +90,35 @@ async function fixture(t, { strict = false } = {}) {
   await act(async () => root.render(h(strict ? React.StrictMode : React.Fragment,
     null, h(module.exports.default))))
   return {
-    requests, notifications, unmount, store,
+    requests, notifications, unmount, store, toolVisibility,
     text: () => container.textContent,
     loading: () => !!container.querySelector('[data-loading]'),
     busy: () => container.querySelector('[data-action="refresh"]')?.disabled ?? false,
     click: () => container.querySelector('[data-action="refresh"]').click(),
     invoke: () => container.querySelector('[data-action="refresh"]').click(),
     change: next => act(async () => runInAction(() => { store.overviewTarget = next })),
+    openTool: label => act(async () => {
+      const heading = [...container.querySelectorAll('button strong')].find(node => node.textContent === label)
+      assert.ok(heading)
+      heading.closest('button').click()
+    }),
   }
 }
+
+test('Harmony tool dialogs never become visible for a replacement device', async t => {
+  const f = await fixture(t)
+  await f.openTool('portMapping')
+  assert.ok(f.toolVisibility.some(([tool, key, visible]) => tool === 'port' && key === 'synthetic-a' && visible))
+  const android = { key: 'android:synthetic', platform: 'android', state: 'ready' }
+  await f.change(android)
+  assert.equal(f.toolVisibility.some(([, key, visible]) => key === android.key && visible), false)
+
+  await f.change(target('synthetic-b'))
+  await f.openTool('remoteController')
+  assert.ok(f.toolVisibility.some(([tool, key, visible]) => tool === 'remote' && key === 'synthetic-b' && visible))
+  await f.change(target('synthetic-c'))
+  assert.equal(f.toolVisibility.some(([, key, visible]) => key === 'synthetic-c' && visible), false)
+})
 
 for (const strict of [false, true]) {
   test(`same-tick refresh callbacks issue only one request (strict=${strict})`, async t => {

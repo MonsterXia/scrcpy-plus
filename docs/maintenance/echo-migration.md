@@ -233,13 +233,14 @@ macOS arm64、Electron 45.0.0 验证：
 
 2026-12-04，本地候选 `codex/echo-port-dialog` 基于 `7868a337`。Echo / surunzi 的 `2b1439ff` 包含端口方向、反向参数顺序、可排序列和原弹窗样式。本批以现行概览入口、preload 类型、共享弹窗和基线交互回归为契约，独立实现 [PortMappingModal.tsx](../../src/renderer/main/components/overview/PortMappingModal.tsx) 和 [PortMappingModal.module.scss](../../src/renderer/main/components/overview/PortMappingModal.module.scss)。两份实现按[组件 MIT](../../LICENSES/MIT.txt)登记于桌面 notices，沿用 Echo 历史署名。
 
-概览的端口映射工具继续使用共享 WorkspaceDialog、ConfirmDialog、Luna DataGrid 和 [portEndpoint.ts](../../src/renderer/main/lib/portEndpoint.ts)。正向 IPC 按本地、远程的次序传参，反向 IPC 按远程、本地的次序传参。新增使用既有输入格式化，删除使用选中行的原始端点。读取绑定当前设备、弹窗会话和列表代次。删除确认绑定选中行及其代次，关闭、换设备、换方向或刷新后旧确认失效。写入在当前会话内串行，成功后重新列出当前方向。概览路由、store、preload、IPC 与端口后端继续沿用基线。
+概览的端口映射工具继续使用共享 WorkspaceDialog、ConfirmDialog、Luna DataGrid 和 [portEndpoint.ts](../../src/renderer/main/lib/portEndpoint.ts)。正向 IPC 按本地、远程的次序传参，反向 IPC 按远程、本地的次序传参。新增使用既有输入格式化，删除使用选中行的原始端点。读取绑定当前设备、弹窗会话和列表代次。删除确认绑定选中行及其代次，关闭、换设备、换方向或刷新后旧确认失效。写入在当前会话内串行，成功后重新列出当前方向。概览绑定设备身份和就绪状态，端口映射与遥控弹窗在切换设备后的首帧即隐藏。store、preload、IPC 与端口后端沿用基线。
 
 - Windows，`node --test test/port-mapping-lifecycle.test.cjs test/workspace-dialog.test.cjs` 通过 31/31。两个新增用例也在基线通过，覆盖两列排序后按键选择实际行、空白输入和同一写入中的重复提交。
 - Vite 生产 renderer 在内存构建并核对工作区分块的 source map。无头 Chrome 通过真实概览工具入口加载该构建，设备 IPC 由夹具应答。英文、简体中文和深浅主题各验证 1100 与 420 像素视口。覆盖排序、正反向参数、键盘选行和提交、删除确认与取消、Esc 和焦点恢复、读失败后重试、重新打开保留输入和方向，以及即时切换语言保留排序和输入。
 - 变更 TSX 的 ESLint 和 TypeScript 定向诊断、两份源码的 Prettier、i18n 和 `git diff --check` 通过。生成 notices 读回两份组件输入、MIT 文本及原 Echo 署名。
+- 独立审查发现前一版概览切换时会用新设备发起一次读取。新增的真实概览生命周期夹具在修复前复现，修复后与端口弹窗、概览刷新、工具及对话框用例共 51 项通过。夹具覆盖切换 Android 及切换其他鸿蒙设备。
 
-本地候选待独立复审。Electron 实窗、实际设备、安装版仍待验收。回退这两份 renderer 输入及相应 notices 登记，再重建 renderer 和桌面暂存目录，可恢复原弹窗及声明。
+Electron 实窗、实际设备、安装版仍待验收。回退本批并重建 renderer 和桌面暂存目录可恢复原弹窗及声明。
 
 ## 设备布局树转换
 

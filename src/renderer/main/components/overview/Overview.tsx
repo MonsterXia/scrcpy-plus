@@ -13,14 +13,14 @@ import Style from './Overview.module.scss'
 import StartMirrorIcon from '../workspace/StartMirrorIcon'
 import DeviceSwitcher from '../workspace/DeviceSwitcher'
 
+type HarmonyTool = 'port' | 'remote'
+
 export default observer(function Overview({
   onOpenSettings,
 }: {
   onOpenSettings?: () => void
 }) {
-  const [portModalVisible, setPortModalVisible] = useState(false)
-  const [remoteControllerModalVisible, setRemoteControllerModalVisible] =
-    useState(false)
+  const [deviceTool, setDeviceTool] = useState<{ kind: HarmonyTool; identity: string } | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [failed, setFailed] = useState(false)
   const [overview, setOverview] = useState<types.PlainObj<string | number>>({})
@@ -31,13 +31,13 @@ export default observer(function Overview({
   const nonHarmony = android || ios
   const ready = !!target && (!target.state || target.state === 'ready')
   const identity = target ? `${target.platform || 'harmony'}:${target.key}:${target.state || 'ready'}` : ''
+  const shownTool = ready && !nonHarmony && deviceTool?.identity === identity ? deviceTool.kind : undefined
 
   useEffect(() => {
     const session = { active: true, pending: false }
     readSession.current = session
     setOverview({})
-    setPortModalVisible(false)
-    setRemoteControllerModalVisible(false)
+    setDeviceTool(null)
     setIsLoading(false)
     setFailed(false)
     void refresh()
@@ -75,6 +75,10 @@ export default observer(function Overview({
     } catch {
       notify(t('commonErr'), { icon: 'error' })
     }
+  }
+
+  function closeTool(kind: HarmonyTool) {
+    setDeviceTool(current => current?.kind === kind && current.identity === identity ? null : current)
   }
 
   const hasDetails = Object.keys(overview).length > 0
@@ -238,7 +242,7 @@ export default observer(function Overview({
         <button
           type="button"
           disabled={!ready}
-          onClick={() => setPortModalVisible(true)}
+          onClick={() => setDeviceTool({ kind: 'port', identity })}
         >
           <span className="icon-bidirection" aria-hidden="true" />
           <span>
@@ -249,7 +253,7 @@ export default observer(function Overview({
         <button
           type="button"
           disabled={!ready}
-          onClick={() => setRemoteControllerModalVisible(true)}
+          onClick={() => setDeviceTool({ kind: 'remote', identity })}
         >
           <span className="icon-remote-controller" aria-hidden="true" />
           <span>
@@ -272,12 +276,12 @@ export default observer(function Overview({
       </div>
       </>}
       <PortMappingModal
-        visible={portModalVisible}
-        onClose={() => setPortModalVisible(false)}
+        visible={shownTool === 'port'}
+        onClose={() => closeTool('port')}
       />
       <RemoteControllerModal
-        visible={remoteControllerModalVisible}
-        onClose={() => setRemoteControllerModalVisible(false)}
+        visible={shownTool === 'remote'}
+        onClose={() => closeTool('remote')}
       />
     </div>
   )
