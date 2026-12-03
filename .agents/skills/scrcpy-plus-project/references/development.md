@@ -71,6 +71,7 @@ npm start
 | `npm run build:main` | Vite 将主进程打为 `dist/main/index.js`，预先编译本地依赖并使用内置共享源码 |
 | `npm run build:preload` | Vite 将 preload 打为 `dist/preload/index.js`，预先编译本地依赖并使用内置共享源码 |
 | `npm run build:renderer` | Vite 编译 UI 到 `dist/renderer`，预先编译本地依赖并使用内置共享源码 |
+| CI 签名器重链接附件 | 平台工具链用锁定源码生成打包用助手；安装验收将实际签名器与源码包配对，再从附件离线重建。见[组件记录](../../../../docs/maintenance/ios-signing-migration.md#发行构建的重链接附件)。 |
 | `npm run build` | 顺序执行三个应用构建，再复制图标、设备资源及许可证，生成发行目录内的 package.json，并在 dist 内执行 npm 安装 |
 | `npm run pack -- --no-publish` | 使用已经准备好的 dist，经 electron-builder 输出安装包到 `release/<version>/`。生产依赖收集时排除 Android USB 的三个 libusb 示例、测试树及 Windows/macOS 非目标预构建；Windows 和 macOS 安装验收用 `script/check-android-usb-package.mjs` 核对成品的 ASAR、unpacked、目标 binding 及许可文本。 |
 | `npm run gen:theme` / `npm run gen:icon` | 重新生成主题或图标；详见架构参考的生成文件说明 |
