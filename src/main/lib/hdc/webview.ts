@@ -29,12 +29,12 @@ export async function readWebviewTargets(port: number, signal: AbortSignal) {
   return data
 }
 
-function bindDesktopPageSocket(advertised: unknown, port: number): string | null {
-  if (typeof advertised !== 'string' || !Number.isInteger(port) || port < 1 || port > 65535) return null
-  const page = /^ws:\/\/(?:localhost|127\.0\.0\.1)(?::([0-9]{1,5}))?(\/devtools\/page\/[A-Za-z0-9_-]+)$/.exec(advertised)
-  if (!page || page[0] !== advertised) return null
+function bindDesktopPageSocket(id: unknown, advertised: unknown, port: number): string | null {
+  if (typeof id !== 'string' || typeof advertised !== 'string' || !Number.isInteger(port) || port < 1 || port > 65535) return null
+  const page = /^ws:\/\/(?:localhost|127\.0\.0\.1)(?::([0-9]{1,5}))?\/devtools\/page\/([A-Za-z0-9_-]+)$/.exec(advertised)
+  if (!page || page[0] !== advertised || page[2] !== id) return null
   if (page[1] !== undefined && (Number(page[1]) === 0 || Number(page[1]) > 65535)) return null
-  return `ws://127.0.0.1:${port}${page[2]}`
+  return `ws://127.0.0.1:${port}/devtools/page/${id}`
 }
 
 async function discoverDesktopTargets(device: string, pid: number) {
@@ -51,7 +51,7 @@ async function discoverDesktopTargets(device: string, pid: number) {
     // desktop forward owns the local inspector's host and port.
     return pages.map((page) => ({
       ...page,
-      desktopWebSocketDebuggerUrl: bindDesktopPageSocket(page.webSocketDebuggerUrl, port),
+      desktopWebSocketDebuggerUrl: bindDesktopPageSocket(page.id, page.webSocketDebuggerUrl, port),
     }))
   } finally {
     clearTimeout(timer)

@@ -85,7 +85,7 @@ test('exact PID wins over a longer PID prefix and preserves all JSON targets', a
   assert.deepEqual(f.calls.http, ['/json'])
 })
 
-test('desktop binds eligible page sockets to its forward and the shared reader stays raw', async (t) => {
+test('desktop binds page sockets to the actual forward and matching row ID, and the shared reader stays raw', async (t) => {
   const f = await fixture(t)
   const differentPort = f.port === 1234 ? 1235 : 1234
   const forged = 'ws://localhost:65535/devtools/page/forged'
@@ -98,6 +98,9 @@ test('desktop binds eligible page sockets to its forward and the shared reader s
     { ...target('remote'), webSocketDebuggerUrl: 'ws://example.invalid/devtools/page/remote' },
     { ...target('invalid-port'), webSocketDebuggerUrl: 'ws://localhost:65536/devtools/page/invalid-port' },
     { id: 'missing', desktopWebSocketDebuggerUrl: forged },
+    { ...target('wrong-path'), webSocketDebuggerUrl: 'ws://localhost/devtools/page/portless', desktopWebSocketDebuggerUrl: forged },
+    { ...target('no-id'), id: null },
+    { ...target('escaped'), webSocketDebuggerUrl: 'ws://localhost/devtools/page/%65scaped' },
   ]
   const desktop = await f.getWebviews('SYNTHETIC_DEVICE', 12)
   assert.deepEqual(Array.from(desktop, (page) => ({ ...page })), f.state.body.map((page, index) => ({

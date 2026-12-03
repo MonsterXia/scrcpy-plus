@@ -40,26 +40,34 @@ const columns = computed(() =>
   ].map((column) => ({ ...column, sortable: true })),
 )
 
-function toRow(page: WebviewPage, index: number): WebviewRow {
-  const { url, type, title: titleText, faviconUrl, desktopWebSocketDebuggerUrl } = page
-  const id = typeof page.id === 'string' && page.id.trim() ? page.id : undefined
-  const title = document.createElement('span')
-  if (faviconUrl) {
-    const icon = document.createElement('img')
-    icon.src = faviconUrl
-    title.append(icon)
+function toRows(pages: WebviewPage[]): WebviewRow[] {
+  const occurrences = new Map<string, number>()
+  for (const { id } of pages) {
+    if (typeof id === 'string') occurrences.set(id, (occurrences.get(id) ?? 0) + 1)
   }
-  title.append(titleText ?? '')
-  // Numeric view keys keep ID-less rows distinct without creating page IDs.
-  return { gridKey: id ?? index, id, url, type, titleText, title, desktopWebSocketDebuggerUrl }
+  return pages.map((page, index) => {
+    const { url, type, title: titleText, faviconUrl, desktopWebSocketDebuggerUrl } = page
+    const id = typeof page.id === 'string' && page.id.trim() && occurrences.get(page.id) === 1
+      ? page.id
+      : undefined
+    const title = document.createElement('span')
+    if (faviconUrl) {
+      const icon = document.createElement('img')
+      icon.src = faviconUrl
+      title.append(icon)
+    }
+    title.append(titleText ?? '')
+    // Numeric keys display missing or duplicate IDs without making them selectable.
+    return { gridKey: id ?? index, id, url, type, titleText, title, desktopWebSocketDebuggerUrl }
+  })
 }
 
-function harmonyInspector(endpoint: string | null | undefined) {
-  if (typeof endpoint !== 'string') return
+function harmonyInspector(id: string | undefined, endpoint: string | null | undefined) {
+  if (!id || typeof endpoint !== 'string') return
   // The Harmony discovery path exposes a local TCP forward. Keep the inspector
-  // destination fixed and accept only a page socket, with no extra URL parameters.
-  const target = /^ws:\/\/((?:localhost|127\.0\.0\.1):([0-9]{1,5})\/devtools\/page\/[A-Za-z0-9_-]+)$/.exec(endpoint)
-  if (!target || target[0] !== endpoint) return
+  // destination fixed and accept only the selected page's socket.
+  const target = /^ws:\/\/((?:localhost|127\.0\.0\.1):([0-9]{1,5})\/devtools\/page\/([A-Za-z0-9_-]+))$/.exec(endpoint)
+  if (!target || target[0] !== endpoint || target[3] !== id) return
   const port = Number(target[2])
   if (port === 0 || port > 65535) return
   return `devtools://devtools/bundled/inspector.html?ws=${target[1]}`
@@ -105,7 +113,7 @@ export default observer(function Webview() {
           ? await main.getWebviews(device, bundle.pid)
           : []
         if (!current()) return
-        const rows = pages.map(toRow)
+        const rows = toRows(pages)
         setCatalog((previous) => {
           const selectedId = previous.selectedId !== undefined && previous.bundle.pid === bundle.pid
             ? rows.find(({ id }) => id === previous.selectedId)?.id
@@ -151,7 +159,7 @@ export default observer(function Webview() {
     [row, { selectable: row.id !== undefined }],
   ), [visible])
   const selection = selectedId === undefined ? undefined : visible.find((row) => row.id === selectedId)
-  const inspectorUrl = !android && harmonyInspector(selection?.desktopWebSocketDebuggerUrl)
+  const inspectorUrl = !android && harmonyInspector(selection?.id, selection?.desktopWebSocketDebuggerUrl)
   const browserUrl = selection && (!android || /^https?:\/\//i.test(selection.url))
     ? selection.url
     : undefined

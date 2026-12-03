@@ -298,11 +298,12 @@ macOS arm64、Electron 45.0.0 验证：
 以桌面 `7868a337` 的主窗入口、preload 方法、Luna 表格接口和合成设备回归为契约，重新实现 renderer 的前台应用轮询、页面行和选中状态、鸿蒙检查器连接及表格布局。Echo / surunzi 的 `2b1439ff` 已包含两秒轮询、三个可排序的列及 14 像素图标。这些可见参数继续兼容。两份文件保留工作区页头、搜索、状态提示、键盘导航、焦点、部分布局样式和 Luna 接线，仍按混合来源随桌面 AGPL-3.0 分发，沿用 Echo 署名。
 
 - 主窗切入 WebView 后读取前台应用，有 PID 时再读取页面。每次读取完成后等待两秒。手动刷新会替代等候中的计时器。切页、换设备或卸载后，旧请求的应答无法发起下一次读取或提交结果。
-- 同 PID 的同一页面 ID 保留选中状态，从新一轮的行读取浏览器和检查器地址。更换 PID、页面消失或读取失败会清除选中状态。没有页面 ID 的行保留文字和图标，跳过表格键盘焦点，无法选中或启用操作。标题与图标仍分别使用 DOM 文本和图片属性。
-- 鸿蒙检查器使用固定 DevTools 页面，并校验桌面 IPC 专用字段 `desktopWebSocketDebuggerUrl`。主进程仅从符合 `ws://localhost` 或 `ws://127.0.0.1`、`/devtools/page/<ID>` 形状的应答中取页面路径，用 `forwardTcp` 实际返回的端口构造本机地址。设备通告可以省略端口；通告端口不参与连接。远端、带查询或片段、格式无效及无检查地址的行禁用「检查」。桌面结果保留原始 `webSocketDebuggerUrl` 和其它页面元数据；CLI/MCP 共享的 `readWebviewTargets` 继续返回原始结果。Android 维持设备、前台 PID 与页面 ID 的专用 IPC，并只对 HTTP(S) 页面启用浏览器按钮。鸿蒙浏览器继续使用选中行的原有页面地址。
+- 同 PID 内仍唯一的页面 ID 保留选中状态，从新一轮的行读取浏览器和检查器地址。更换 PID、页面消失、ID 重复或读取失败会清除选中状态。缺少 ID 或在完整页面列表中共享 ID 的行保留文字和图标，跳过表格键盘焦点，无法选中或启用操作。筛选只改变展示，恢复为唯一 ID 后需重新选择。标题与图标仍分别使用 DOM 文本和图片属性。
+- 鸿蒙检查器使用固定 DevTools 页面，并校验桌面 IPC 专用字段 `desktopWebSocketDebuggerUrl`。主进程要求设备通告来自 `ws://localhost` 或 `ws://127.0.0.1`，路径为当前行 ID 对应的 `/devtools/page/<ID>`，再用 `forwardTcp` 实际返回的端口构造本机地址。设备通告可以省略端口；通告端口不参与连接。远端、带查询或片段、路径 ID 不一致、格式无效及无检查地址的行禁用「检查」。renderer 再核对所选行 ID 与检查器路径。桌面结果保留原始 `webSocketDebuggerUrl` 和其它页面元数据；CLI/MCP 共享的 `readWebviewTargets` 继续返回原始结果。Android 维持设备、前台 PID 与页面 ID 的专用 IPC，并只对 HTTP(S) 页面启用浏览器按钮。鸿蒙浏览器继续使用选中行的原有页面地址。
 - Windows x64 / Node 22.21.1 下，原有两份 renderer 测试 27/27。扩展后，基线 27/28，复现缺少调试地址时检查按钮仍可用。候选使用实际 Luna DataGrid 的 `node --test test/webview-lifecycle.test.cjs test/webview-metadata.test.cjs` 通过 28/28，覆盖两秒调度、过期应答、同 PID 更新两种地址、跨 PID 重复 ID、Android 专用 IPC 和表格键盘操作。设备应答来自夹具。
 - 首轮生产 renderer 构建使用父检出的依赖，`App-DviPhxGG.js` 的 SHA-256 为 `4da2f12d23966074f358088c3afdcb60fecfd74bd3c2efd852d40a7e2c5d65ef`。源映射中的 `Webview.tsx` 与当时源码一致，生成的 CSS 含无边框表格和图标尺寸。首轮 Electron 45 隐藏窗口以 960 × 640 运行中英文、浅深四组，核对三列标题、满高表格、14 × 14 图标、键盘选中和保留焦点，并读回夹具接收到的两个按钮调用。当时的定向 TypeScript 与 ESLint 检查、i18n 检查及 notices 生成内容读回通过。
 - 对 `64c8f557` 复审新增实际 Workspace 与 Luna 表格回归，分别复现无 ID 行在点击前启用按钮，以及无端口通告无法检查。以 #293 合入 `78b3e86e` 的主进程为基线，工作区夹具将实际桌面 IPC 处理器的结果交给 renderer，检查无端口或错误通告端口的页面均使用分配的转发端口。主进程回环夹具同时核对原始字段、无效路径和共享读取器。Windows / Node 22.21.1 共 61 项通过，范围为 `webviews`、`automation-webviews`、`android-inspection`、`webview-lifecycle`、`webview-metadata` 和 `shared-preload` 六份测试。两处 TS 的定向 TypeScript、ESLint、i18n 和差异空白检查通过。本次复验使用 Node 夹具，未运行 Electron 或连接设备。
+- 对 `ab613295` 复审的四项 renderer 回归在修复前失败，分别覆盖 Harmony 和 Android 的重复 ID、真实桌面 IPC 返回的错配路径、以及 renderer 收到错配路径。修复后用实际 Workspace 与 Luna 选中样式复验，完整列表中有重复 ID 的行不可操作，筛选后仍然如此，正常唯一 ID 的地址刷新保持兼容。主进程回环夹具核对路径必须匹配行 ID、使用实配端口、原始结果保留。上述六份测试 63/63，两处 TS 的定向 TypeScript、ESLint、i18n 和差异空白检查通过。未启动 GUI 或连接设备。
 - 真实设备的检查器连接、主进程发现和转发、安装包及全量测试留待各自的验收。
 
 ## 鸿蒙投屏窗口的页面会话
