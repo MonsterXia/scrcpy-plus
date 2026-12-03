@@ -1,59 +1,53 @@
-@use '../../../theme' as *;
+// SPDX-License-Identifier: MIT
+@use '../../../theme' as tokens;
 
 .container {
-  border-right: 1px solid var(--color-border);
-  width: 100%;
-  height: 100%;
-  position: relative;
-}
-
-.tree {
-  width: 100%;
-  height: 100%;
-  padding-bottom: 31px;
-  & > :global(.luna-dom-viewer) {
-    height: 100%;
-    overflow: auto;
-  }
-}
-
-.xpath-container {
-  position: absolute;
-  bottom: 0;
-  line-height: 30px;
-  height: 31px;
-  border-top: 1px solid var(--color-border);
-  width: 100%;
-  display: flex;
-  padding: 0 #{$padding-x-s}px;
-}
-
-.xpath {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.container {
-  border-color: var(--workspace-line);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 31px;
+  inline-size: 100%;
+  block-size: 100%;
+  border-inline-end: 1px solid var(--workspace-line);
   color: var(--workspace-text);
   background: var(--workspace-surface);
 }
+
 .tree {
+  min-inline-size: 0;
   overflow: auto;
+
+  > :global(.luna-dom-viewer) {
+    block-size: 100%;
+    overflow: auto;
+  }
+
   :global(.luna-dom-viewer-tree-item):focus-visible {
     outline: 2px solid var(--workspace-accent);
     outline-offset: -2px;
   }
 }
+
 .xpath-container {
-  border-color: var(--workspace-line);
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  border-block-start: 1px solid var(--workspace-line);
   color: var(--workspace-secondary);
   gap: 8px;
+  padding-inline: #{tokens.$padding-x-s}px;
+
   button {
-    border: none;
+    flex: none;
+    align-self: stretch;
+    padding-inline: 5px;
     background: transparent;
-    color: var(--workspace-secondary);
-    padding: 0 5px;
+    color: inherit;
+    border: 0;
   }
+}
+
+.xpath {
+  flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

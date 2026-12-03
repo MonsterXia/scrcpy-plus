@@ -1,8 +1,12 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Echo 布局树与属性重写（2026-12-03）
+
+以 `7868a337` 为行为基线，独立替换布局树、属性面板及其样式，更新组件 MIT 声明。Windows 定向测试 27/27，初始候选全量应用 2,232 项通过、15 项跳过。通过 renderer 生产构建、变更文件 ESLint、i18n 和 notices 读回。Tree 与 Detail 的 4 项组件用例在基线和候选均通过，两版生产 renderer 也通过 Chrome 无头双语、双主题的宽屏和紧凑布局检查。独立审查范围及设备、安装版待验项见[批次记录](docs/maintenance/echo-migration.md#布局树与属性)。
+
 ## Echo 鸿蒙交互 Shell 与桌面 WebView 枚举
 
-本批候选以远端 `master` 的 `7868a337` 为基线，重写两条仍在使用的 Echo 派生入口；不改变桌面、CLI 或整个项目的许可声明。接口、合成验证和待补设备验收见 [Echo 专项记录](docs/maintenance/echo-migration.md#鸿蒙交互-shell-与桌面-webview-枚举)。其余 Echo 路径仍按来源清单继续核对。
+[PR #293](https://github.com/MonsterXia/scrcpy-plus/pull/293) 合入 `78b3e86e`，重写两条仍在使用的 Echo 派生入口，同时修复 Windows Electron 测试退出时的临时配置清理。接口、合成验证和待补设备验收见 [Echo 专项记录](docs/maintenance/echo-migration.md#鸿蒙交互-shell-与桌面-webview-枚举)。其余 Echo 路径仍按来源清单继续核对。
 
 ## Licia 基础类、运行时内省与宿主重写
 

@@ -1,144 +1,119 @@
-@use '../../../theme' as *;
+// SPDX-License-Identifier: MIT
+@use '../../../theme' as tokens;
 
 .container {
-  border-left: 1px solid var(--color-border);
-  height: 100%;
-}
-
-.unselected {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100%;
-}
-
-.detail {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-.title {
-  padding: 0 #{$padding-x-s}px;
-  height: 31px;
-  line-height: 31px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.box-container {
-  padding: #{$padding-x-s}px;
-  text-align: center;
-}
-
-.size,
-.box-top,
-.box-left,
-.box-right,
-.box-bottom {
-  display: inline-block;
-  width: 50px;
-  text-align: center;
-  padding: #{$padding-x-x-s}px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.box-left,
-.box-right {
-  vertical-align: middle;
-}
-
-.box {
-  display: inline-flex;
-  align-items: center;
-  padding: #{$padding-s-m}px;
-  justify-content: center;
-  width: 120px;
-  vertical-align: middle;
-  color: #fff;
-  background-color: rgba(147, 196, 125, 0.55);
-}
-
-.attributes {
-  border-top: 1px solid var(--color-border);
-  padding: #{$padding-x-s}px;
-  flex: 1;
-  overflow: hidden;
-  font-size: #{$font-size-s-m}px;
-  overflow-y: auto;
-  table {
-    width: 100%;
-  }
-  .name {
-    width: 100px;
-    color: rgb(220, 54, 46);
-  }
-  .value {
-    max-width: 150px;
-  }
-  .true {
-    color: var(--color-success);
-  }
-  .false {
-    color: var(--color-error);
-  }
-  td {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-}
-
-:global(.-theme-with-dark-background) {
-  .name {
-    color: rgb(92, 213, 251);
-  }
-}
-.container {
-  border-color: var(--workspace-line);
+  display: grid;
+  grid-template-rows: 31px auto minmax(0, 1fr);
+  block-size: 100%;
+  min-inline-size: 0;
+  border-inline-start: 1px solid var(--workspace-line);
   color: var(--workspace-text);
   background: var(--workspace-surface);
 }
-.title {
-  background: transparent;
-  color: var(--workspace-text);
-  border: 0;
-  border-bottom: 1px solid var(--workspace-line);
-  text-align: left;
-  flex-shrink: 0;
-  width: 100%;
+
+.empty {
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
 }
-.attributes {
-  border-color: var(--workspace-line);
+
+.title {
+  padding-inline: #{tokens.$padding-x-s}px;
+  text-align: start;
+  background: none;
+  border: 0;
+  border-block-end: 1px solid var(--workspace-line);
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.geometry {
+  display: grid;
+  justify-content: center;
+  align-items: center;
+  grid-template:
+    '. top .' auto
+    'left bounds right' auto
+    '. bottom .' auto / minmax(0, 50px) minmax(0, 120px) minmax(0, 50px);
+  padding: #{tokens.$padding-x-s}px;
+  text-align: center;
+
+  > span,
+  .bounds > span {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  > span {
+    padding: #{tokens.$padding-x-x-s}px;
+  }
+
+  .top {
+    grid-area: top;
+  }
+  .bottom {
+    grid-area: bottom;
+  }
+  .left {
+    grid-area: left;
+  }
+  .right {
+    grid-area: right;
+  }
+
+  .bounds {
+    grid-area: bounds;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: #{tokens.$padding-x-x-s}px;
+    padding: #{tokens.$padding-s-m}px;
+    color: #fff;
+    background: rgb(147 196 125 / 55%);
+  }
+}
+
+.properties {
+  overflow: auto;
+  padding: #{tokens.$padding-x-s}px;
+  border-block-start: 1px solid var(--workspace-line);
+  font-size: #{tokens.$font-size-s-m}px;
+
   table {
+    inline-size: 100%;
     table-layout: fixed;
   }
+
   td {
     white-space: normal;
     overflow-wrap: anywhere;
     vertical-align: top;
   }
+
   button {
-    background: transparent;
+    background: none;
     border: 0;
-    color: var(--workspace-text);
-    text-align: left;
+    color: inherit;
+    text-align: start;
     padding: 3px;
-    max-width: 100%;
+    max-inline-size: 100%;
     overflow-wrap: anywhere;
     font: inherit;
   }
-  .name {
-    color: var(--workspace-secondary);
-    width: 42%;
-  }
-  .true {
-    color: var(--workspace-success);
-  }
-  .false {
-    color: var(--workspace-danger);
-  }
+}
+
+.name {
+  inline-size: 42%;
+  color: var(--workspace-secondary);
+}
+
+.success {
+  color: var(--workspace-success);
+}
+
+.danger {
+  color: var(--workspace-danger);
 }
