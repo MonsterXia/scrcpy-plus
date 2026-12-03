@@ -160,3 +160,13 @@ test('frame fitting rejects other documents and invalid dimensions, preserves ma
   w.fit(1084,2412,61);
   assert.deepEqual({...w.bounds}, before);
 });
+
+test('a valid extreme aspect ratio still leaves room for a native window', async () => {
+  const fixture = await open({ x: 0, y: 0, width: 400, height: 400 })
+  fixture.fit(1, 16384, 0)
+  assert.equal(fixture.bounds.width, 1)
+  assert.equal(fixture.bounds.height, 400)
+  fixture.fit(16384, 1, 0)
+  assert.equal(fixture.bounds.width, 400)
+  assert.equal(fixture.bounds.height, 1)
+})

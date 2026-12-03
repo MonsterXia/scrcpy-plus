@@ -68,7 +68,7 @@ async function fixture(
   t,
   { strict = false, target = { key: 'synthetic-a' }, captureClient } = {},
 ) {
-  const store = observable({ target, scale: 1, alwaysOnTop: false, screencastClient: captureClient })
+  const store = observable({ session: { target, client: captureClient }, scale: 1, alwaysOnTop: false })
   const timers = new Map()
   let clock = 0, nextTimer = 0
   const Toolbar = load(

@@ -1,5 +1,5 @@
 import { observer } from 'mobx-react-lite'
-import store from '../store'
+import type { CaptureSession } from '../store'
 import { useEffect, useRef, useState } from 'react'
 import Style from './Screencast.module.scss'
 import StatusCard from '../../components/MirrorStatus'
@@ -11,8 +11,8 @@ import { notify } from 'share/renderer/lib/util'
 import contextMenu from 'share/renderer/lib/contextMenu'
 import type { CaptureState } from '../lib/ScreencastClient'
 
-export default observer(function Screencast() {
-  const { target, screencastClient } = store
+export default observer(function Screencast({ session }: { session: CaptureSession }) {
+  const { target, client: screencastClient } = session
   const screenContainerRef = useRef<HTMLDivElement>(null)
   const [captureState, setCaptureState] = useState<CaptureState>('loading')
 
@@ -66,9 +66,9 @@ export default observer(function Screencast() {
       stopFitting()
       keyboard?.destroy()
       screencastClient.canvas.removeEventListener('contextmenu', onContextMenu)
-      screencastClient.destroy()
+      screencastClient.canvas.remove()
     }
-  }, [])
+  }, [screencastClient, target.mirrorTitle])
 
   return (
     <div

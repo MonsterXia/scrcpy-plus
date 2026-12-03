@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MIT
+// Renderer acceptance boundary. No application main process or device backends.
+const { app, BrowserWindow, ipcMain, nativeImage } = require('electron')
+const path = require('node:path')
+app.setPath('userData', process.env.MIRROR_TEST_PROFILE)
+app.on('window-all-closed', () => {})
+
+const documents = new Map()
+const prefs = { alwaysOnTop: true, scale: 0.6 }
+const calls = []
+let nextLease = 0
+function handle(channel, fn) {
+  ipcMain.handle(channel, (event, ...args) => {
+    const doc = documents.get(event.sender.id)
+    calls.push({ key: doc.key, channel, args })
+    return fn?.(doc, ...args)
+  })
+}
+handle('getTheme', doc => doc.language === 'en-US' ? 'light' : 'dark')
+handle('getLanguage', doc => doc.language)
+handle('isCustomTitlebar', () => false)
+handle('getScreencastStore', (_, key) => prefs[key])
+handle('setScreencastStore', (_, key, value) => { prefs[key] = value })
+handle('getScreencastTarget', doc => ({ key: doc.key, name: doc.key, mirrorTitle: doc.key }))
+handle('setScreencastAlwaysOnTop')
+handle('createCaptureSession', (doc, key) => {
+  if (doc.key !== key) throw Error('Unexpected capture target')
+  return doc.lease = 'lease-' + ++nextLease
+})
+handle('startCaptureScreen', (doc, lease, scale, generation) => {
+  if (lease !== doc.lease) throw Error('Unexpected capture lease')
+  doc.generation = generation
+  doc.scale = scale
+})
+handle('getDisplaySize', () => ({ width: 960, height: 1600 }))
+for (const channel of ['fitScreencast', 'stopCaptureScreen', 'automationFrameState',
+  'touchDown', 'touchUp', 'touchMove', 'inputKey', 'screencastInput']) handle(channel)
+
+global.mirrorFixture = {
+  calls,
+  async open(key, language) {
+    const win = new BrowserWindow({ width: 440, height: 620, show: false, webPreferences: {
+      preload: path.resolve('dist/preload/index.js'), sandbox: false, backgroundThrottling: false,
+    } })
+    const doc = { win, language, key }
+    const id = win.webContents.id
+    documents.set(id, doc)
+    win.once('closed', () => documents.delete(id))
+    await win.loadFile(path.resolve(process.env.MIRROR_TEST_HTML), { query: { page: 'screencast' } })
+    return id
+  },
+  generation(id) { return documents.get(id).generation ?? 0 },
+  close(id) { documents.get(id).win.close() },
+  frame(id, color, lease) {
+    const doc = documents.get(id)
+    const width = 120, height = 200
+    const bitmap = Buffer.alloc(width * height * 4, Buffer.from(color))
+    const jpeg = nativeImage.createFromBitmap(bitmap, { width, height }).toJPEG(95)
+    doc.win.webContents.send('captureScreen', lease ?? doc.lease, doc.generation, jpeg)
+  },
+}

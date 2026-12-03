@@ -17,7 +17,7 @@
 | `device start / recover / restart` 的 DDI 阶段 | 本批只接入已挂载个性化 DDI 的确认。 | 其余情况用 `pymobiledevice3.lockdown.create_using_usbmux(autopair=False)` 和 `mobile_image_mounter.auto_mount`。旧后端处理传统 Developer 镜像、个性化镜像的查找/下载/个性化与挂载、已挂载的异常，以及要求 RSD 的 cryptex 路径。 |
 | 上述三个命令的 WDA 启动与实际投屏 | 8100 探测与身份检查独立。桌面的 WDA HTTP、PNG、ReplayKit H.264 接收分别在 `ios-wda.ts`、`ios.ts`、`ios-video.ts`。 | 启动仍建 `UserspaceRsdTunnel`。iOS 26 用 CoreDevice `AppServiceService`，其他版本走 DVT `ProcessControl`。确认 DDI 后仍需要这个隧道，WDA/ReplayKit 扩展仍随 IPA 提供。 |
 | `--workspace apps / files / install / uninstall / cleanupStaging` | 桌面和自动化经 `ios-workspace-operations.ts` 共用助手。#123 的 Installation Proxy、AFC、House Arrest 负责已配对读取。#125 的 AFC 上传、安装/卸载和原格式恢复记录负责工作区写入与清理。 | 这些操作直接使用 `usb_services.py`。源码仍用 `cryptography` 加载配对身份，用 `asn1crypto` 解析已安装的 CMS 描述文件。Windows 已配对读写的实机验收继续在 [#148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 跟踪。 |
-| `--workspace processes / launch / terminate` | 保留用户 App 分类以及按 bundle 与 PID 复核终止目标。 | `workspace.py` 使用旧 lockdown、Installation Proxy、DVT DeviceInfo/ProcessControl 或 CoreDevice。进程枚举失败可转 `OsTraceService.get_pid_list`。开发者服务依版本直连或建 USB 用户态隧道，17.0–17.3 的 USB 开发者服务仍受原限制。 |
+| `--workspace processes / launch / terminate` | 保留用户 App 分类以及按 bundle 与 PID 复核终止目标。 | `workspace.py` 使用旧 lockdown、Installation Proxy、DVT DeviceInfo/ProcessControl 或 CoreDevice。开发者服务不可用时通过已配对的 `com.apple.os_trace_relay` 发送 `PidList`。开发者服务依版本直连或建 USB 用户态隧道，17.0–17.3 的 USB 开发者服务仍受原限制。 |
 | `--workspace logs / webPages / webDom` | 保留日志订阅成功应答、流取消、可检查页面和有界 DOM 读取。 | 日志通过仓内配对传输向 `com.apple.os_trace_relay` 发送 StartActivity，记录解码仍由旧 os_trace 模块负责，Web 入口走 `web_inspection.py` 的 `WebinspectorService` 和 plist 解码。 |
 
 调用入口见[桌面准备管理器](../../src/main/lib/ios-provisioning/manager.ts)、[助手选择与资源校验](../../src/main/lib/ios-provisioning/helper.ts)、[工作区分派](../../native/ios-device/workspace.py)和[签名器](../../native/ios-sign/src/main.rs)。
@@ -169,7 +169,7 @@ PYTHON
 
 ## 工作区实时日志的配对 USB 传输
 
-基线 `3580fe5a`。桌面与自动化沿用 `ios-device --workspace --cancel-on-eof`。助手按所选 USB 设备打开已验证证书的配对服务，发送原有 StartActivity 参数，收到成功应答后才发送可选的 ready 事件。记录长度按小端 32 位读取，按仓内服务帧上限 16 MiB 校验后才读取内容。时间、级别与消息继续由锁定的 `parse_syslog_entry` 解码；进程枚举的降级路径仍调用旧 `OsTraceService.get_pid_list`。本批调整日志传输，冻结包依赖数尚未减少。
+基线 `3580fe5a`。桌面与自动化沿用 `ios-device --workspace --cancel-on-eof`。助手按所选 USB 设备打开已验证证书的配对服务，发送原有 StartActivity 参数，收到成功应答后才发送可选的 ready 事件。记录长度按小端 32 位读取，按仓内服务帧上限 16 MiB 校验后才读取内容。时间、级别与消息继续由锁定的 `parse_syslog_entry` 解码；该批次的进程枚举降级路径仍调用旧 `OsTraceService.get_pid_list`。本批调整日志传输，冻结包依赖数尚未减少。
 
 在 macOS arm64 / iOS 27.2.1 上，以唯一已配对 USB iPhone 验证旧冻结助手、候选源码和按上述参数重建的候选助手。每次设置 `SCRCPY_PLUS_IOS_LOG_READY=1`，发送一行含 `op=logs` 与所选 udid 的 JSON，保留 stdin。三次均先收到 ready，再读取 10 行，同时核对 timestamp、pid、level、process、message 五个字段。关闭 stdin 后三个助手均在 5 秒内以取消退出码 1 结束。采集只保留计数。候选可执行文件 SHA-256 为 `e3bee8e6a0b0d80af964db62d48e84187a39ce22405aeefbe18c1f94df2d5090`。
 
@@ -198,7 +198,13 @@ mkdir -p "$D"
 "$P" native/ios-device/notices.py "$D/python-notices.txt"
 ```
 
-回退本批变更并重建设备助手即可恢复旧收集范围。Windows x64 成品需另核，Windows 配对真机、其他 10 个目标包及两个许可冲突包仍待对应验收。
+回退本批变更并重建设备助手即可恢复旧收集范围。[#238](https://github.com/MonsterXia/scrcpy-plus/pull/238) 已合入 `79219adf`。最终 head `0603c5b2` 的[双平台打包及升级 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46851651351) 通过，Windows x64 和 macOS arm64 两个作业均在生成 onedir 后输出备份模块、散装源码和元数据排除确认。Windows 配对真机、其他 10 个目标包及两个许可冲突包仍待对应验收。
+
+## 开发者服务不可用时的进程列表
+
+`--workspace processes` 保留原开发者服务探测和 DVT 优先顺序。触发既有降级条件时，`usb_services.pid_list` 按请求中的 USB 序列号连接已配对的 `com.apple.os_trace_relay`，发送 PidList，读取一个前缀字节与长度受限的 plist。传输复用仓内 `paired_service`；请求及应答约定与锁定后端的 `get_pid_list` 相同。助手只向桌面返回 PID 和名称，保留 4096 项上限。应用分类、终止前复核和原有开发者隧道仍由各自调用方承担。
+
+macOS arm64 在 `python -m unittest discover -s native/ios-device` 通过 67 项。环回 USB 夹具同时提供相同序列号的 USB 和网络条目，核对设备选择、已配对 TLS 服务、请求、正常返回与异常 Payload。工作区测试覆盖 iOS 17.0–17.3 及 DVT 不可用时的降级，按设备传递序列号且不产生可终止的 bundle 身份。现场 USB 枚举为零，本批尚待配对真机的 PidList 读回，之前的真机进程总数没有区分 DVT 与降级。回退本批并重建助手可恢复旧 PidList 调用。冻结包仍含 os_trace 日志解码器。
 
 ## 待验条件与交接
 

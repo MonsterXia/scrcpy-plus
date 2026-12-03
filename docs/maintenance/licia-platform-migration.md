@@ -135,3 +135,11 @@ macOS arm64、Node 22.22.3 下从专用工作树复验：
 复核补充了 `reverse` 的类数组长度用例。带 valueOf 的长度在初版发生多次转换，可能少复制元素。修订后只转换一次，并保持从低索引到高索引的读取顺序。独立审查进一步复现了 slice 的边界转换顺序、chunk 的 slice getter 读取时机、零或负 BigInt 长度以及 reverse 对继承只读索引的赋值。修订后六项用例通过。reverse 复用主干的 `callMode: legacy` 元数据保留原 CommonJS 赋值语义，setter 抛出的异常仍向上传递。两份 browser 索引使用相同的打包配置比较。中途一次完整测试在 HDC 模拟握手处超时，单组 34/34 和后续完整复跑通过。
 
 回退本批并重新构建 vendor 可恢复六个旧输入。后续按原生方法的可用性分别处理数组识别及其他集合遍历入口。
+
+## 普通对象判断
+
+对象检查分支起于数组批次 [#247](https://github.com/MonsterXia/scrcpy-plus/pull/247) 的合入提交 `50c3f8a7`。收尾时按主干 `23baf8da` 重新盘点，`has isArr keys` 已随 [#268](https://github.com/MonsterXia/scrcpy-plus/pull/268) 合入，`create getProto` 已随 [#269](https://github.com/MonsterXia/scrcpy-plus/pull/269) 合入。本批只替换余下的 `isPlainObj` 并补充它的 notices。该提交在此基础上有 163 个 TS 输入和 293 个旧 JS。
+
+- 两种公开索引及深路径均提供 `isPlainObj(val: any): boolean`，包内 `extendDeep` 用它决定是否递归。构造器原型上的自有 `isPrototypeOf`、跨 realm 普通对象、空原型以及构造器 getter 的异常都沿用基线。常规与 fallback 各自使用当次构建的数组判断，因此自定义 Array 标签在两种模式下的结果不同。
+- macOS arm64 从基线和候选分别生成常规与 fallback 包。两种模式各 917 份产物，915 份逐字节相同，仅本模块的 JS 和声明变化，声明只有空白差异。严格 TypeScript 消费样例覆盖深路径、带扩展名入口、Node、browser 和根类型。完整 Node 索引 390 项，独立无头 Chrome 加载 browser 索引 432 项，均与相应基线比对行为。
+- `node --test test/licia-plain-object.test.cjs test/licia-type-predicates.test.cjs test/vendor.test.cjs` 通过 11/11；两种模式运行 `script/test-licia.mjs isPlainObj` 各通过 2/2。lint、i18n 和三个 Vite 生产配置通过，三者的最终 chunk 均未渲染本模块。回退本批后重新生成 vendor 即恢复旧 JS 输入。

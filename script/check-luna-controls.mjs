@@ -23,7 +23,7 @@ await build({
         if (args.importer.endsWith('Toolbar.tsx')) return { path: 'store', namespace: 'fixture' }
       })
       builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
-        contents: "export default {target:{key:'fixture'}, scale:1, alwaysOnTop:false}",
+        contents: "export default {session:{target:{key:'fixture'}}, scale:1, alwaysOnTop:false}",
       }))
       builder.onLoad({ filter: /\.scss$/ }, args => ({
         contents: compile(args.path, { logger: { warn() {}, debug() {} } }).css,
