@@ -241,6 +241,18 @@ test('build refuses a redirected resources directory before cleaning the old rec
   assert.equal(fs.readFileSync(path.join(other, 'airplay/plus_airplay.node'), 'utf8'), 'original')
 })
 
+test('build refuses to stage desktop assets inside the source build directory', t => {
+  const f = fixture(t)
+  const source = path.join(f.root, 'build')
+  fs.symlinkSync(source, path.join(f.root, 'dist'), 'junction')
+
+  assert.notEqual(f.run().status, 0)
+  assert.equal(fs.readFileSync(path.join(source, 'fixture.txt'), 'utf8'), 'build')
+  assert.equal(fs.existsSync(path.join(source, 'build')), false)
+  assert.equal(fs.existsSync(path.join(source, 'package.json')), false)
+  assert.equal(f.commands().some(({ args }) => args[0] === 'install'), false)
+})
+
 test('a failed build stops before packaging incomplete output', (t) => {
   const f = fixture(t)
   const result = f.run('build:preload')

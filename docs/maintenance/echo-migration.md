@@ -46,6 +46,14 @@
 
 [#244](https://github.com/MonsterXia/scrcpy-plus/pull/244) 已合入 `58226997`，最终 head 为 `cbb024c0`。独立复审另行执行路由与合并标题 12/12，[最终提交的 CI test](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46852340553/job/143360084727) 通过。同步主干后用 Electron 重测，关于窗口的四组记录与两批初始基线、实现相同，JSON 的 SHA-256 为 `963376068ab9973acfd87c9d7b5e1ddfce57eb8304a20fa4350b637c6aa4f893`。本地应用测试 1,677/1,679 通过，两项 HDC 内存时限相关用例所在文件单独复跑 23/23 通过，Licia 常规、fallback 各 606 通过、4 pending。最终发行包验收仍按上节所列范围跟踪。
 
+## 桌面构建暂存
+
+以 `7868a337` 的 `npm run build` 为契约，重写 Echo `2b1439ff` 中的发行清单、构建素材复制和 npm 调用目录。新模块 `script/lib/desktop-distribution.mjs` 采用 [组件 MIT](../../LICENSES/MIT.txt)。构建入口保留后续主干加入的设备资源校验和 notices，沿用原签名和打包流程。
+
+- 发行清单保留应用和依赖元数据，启动入口为 `main/index.js`，开发依赖仅保留 Electron 版本。构建任务按原顺序完成，最后在 `dist` 对生产依赖执行 npm 安装。子进程显式指定工作目录。
+- 从源 `build` 枚举顶层素材，排除 WDA 源码及签装缓存、Android 构建缓存、旧 AirPlay 和加载预览。后续 HDC、iOS、Android、原生画面和图标的完整性检查继续从既有入口执行。
+- Windows 运行 `node --test test/build.test.cjs test/release-pack.test.cjs`，原基线 23 项、候选 24 项通过，涵盖生产清单、忽略项、路径权限及完整性失败、打包参数和许可预检。另在基线单独对照新用例，`dist` 为指回源 `build` 的目录联接时，两端均拒绝暂存及生产依赖安装。npm 和素材由夹具提供。实际 Windows、macOS 安装制品及发布配置另验。回退本批并重建即可恢复历史暂存，无需迁移用户数据。
+
 ## 109 项逐路径登记
 
 在 `2b1439f` 和 `87e36e54` 两棵 Git 树中，11 个同名普通文件 blob 相同、81 个同名普通文件已变动、15 个旧文件路径已删除，另有 2 个 gitlink。下表“同 / 改 / 删”只表示 Git 树关系。每个文件名与第一列拼成完整路径；括号内列出本次实际 JS source map 收录该路径的构建。49 个历史路径有同名映射。样式、HTML、资源、编译时类型、构建脚本及源码拆分另按证据列核对。
@@ -62,7 +70,7 @@
 | `.` | `vite.config.ts`、`vite.main.ts`、`vite.preload.ts` | 改 | 历史边界分别命中 47、24、24 行。三个生产入口已按现行调用方独立实现，各进程依赖、动态页面、Windows 路径验收与回退见 [Vite 构建记录](echo-vite.md)。 |
 | `.` | `index.html` | 改 | renderer 的 HTML 入口加载 `src/renderer/main.tsx`，保留 `app` 和合并窗口标签节点；待单独复核。 |
 | `.github/workflows` | `build.yml` | 改 | 发行编排保留上游行，另见 `update-acceptance.yml` 跨文件记录；待按平台及附件拆分。 |
-| `script` | `build.mjs`、`pack.mjs`、`resources.mjs` | 改 | 基线分别有 21、46、36 行命中 Echo 边界。资源准备已独立实现，见[设备资源准备](#设备资源准备)。暂存和封装配置待分批；`resources.mjs` 的 HDC/Hypium 镜像与 HOScrcpy 库本身另见 [dev.5 原生材料](dev5-native.md)。 |
+| `script` | `build.mjs`、`pack.mjs`、`resources.mjs` | 改 | 基线分别有 21、46、36 行命中 Echo 边界。已按[设备资源准备](#设备资源准备)和[桌面构建暂存](#桌面构建暂存)重写相应入口。封装配置及实际安装包继续分批核对。HDC/Hypium 镜像与 HOScrcpy 库本身见 [dev.5 原生材料](dev5-native.md)。 |
 | `build` | `icon.ico`、`icon.png` | 改 | `61e43b0` 的自有品牌素材；取代对应的 Echo blob。[#229](https://github.com/MonsterXia/scrcpy-plus/pull/229) 合入 `cbe9615d`，记录了[生成输入与双平台安装器图标](app-brand-icon.md#echo-来源与发行包读回)。 |
 | `src/common` | `theme.json`、`theme.ts`（main、preload、renderer） | 同 | 主题输入及生成色表与 Echo 相同。`gen:theme` 同时指向 renderer 的 `theme.scss`，需一起处理。 |
 | `src/common` | `types.ts` | 改 | 桌面 IPC 声明和新增平台类型共存，待按实际调用核对。TS 类型会擦除，发行图中同时检查对应运行时桥接。 |
