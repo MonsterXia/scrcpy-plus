@@ -102,7 +102,7 @@
 | `src/renderer/main/components/layout` | `Detail.tsx`（renderer）、`Detail.module.scss`、`Layout.tsx`（renderer）、`Layout.module.scss`、`Screenshot.tsx`（renderer）、`Screenshot.module.scss`、`Tree.tsx`（renderer）、`Tree.module.scss` | 改 | 已替换[设备布局树转换](#设备布局树转换)、[布局画布命中与绘制](#布局画布命中与绘制)和[截图预览及样式](#布局截图预览)。[布局树与属性](#布局树与属性)的四个文件已在本地候选独立替换。其余面板编排、样式、`hdc/uitest.ts`、`layoutXml.ts` 及设备坐标继续分别跟踪。 |
 | `src/renderer/main/components/overview` | `Overview.tsx`（renderer）、`Overview.module.scss`、`PortMappingModal.tsx`（renderer）、`PortMappingModal.module.scss`、`RemoteControllerModal.tsx`（renderer）、`RemoteControllerModal.module.scss` | 改 | 设备概览、端口和遥控 UI 待拆，核对 `workspace/Workspace.module.scss` 的样式迁移。端口后端的真机验收见 #115。 |
 | `src/renderer/main/components/process` | `Process.tsx`（renderer）、`Process.module.scss` | 改 | 设备进程面板仍在；区分 #128 的 HDC 枚举与 #140 的 Electron 进程工具窗口。 |
-| `src/renderer/main/components/screenshot` | `Screenshot.tsx`（renderer）、`Screenshot.module.scss` | 改 | 独立截图面板及其样式待核；与 layout 面板同名组件有不同调用方。 |
+| `src/renderer/main/components/screenshot` | `Screenshot.tsx`（renderer）、`Screenshot.module.scss` | 改 | [独立截图面板](#独立截图面板)及样式已按现行工作区契约独立实现并在 Windows 验证。 |
 | `src/renderer/main/components/shell` | `Shell.tsx`（renderer）、`Shell.module.scss`、`Term.tsx`（renderer）、`Term.module.scss` | 改 | 设备终端 UI/布局与 xterm 交互待核；#136 独立替换的是应用日志终端。 |
 | `src/renderer/main/components/toolbar` | `Settings.tsx`、`SettingsModal.tsx`、`SettingsModal.module.scss` | 删 | `db27331` 设置迁入 `settings/SettingsContent.{tsx,module.scss}`，`f13c952` 删除旧工具栏；查新位置、生成 CSS 及安装包。 |
 | `src/renderer/main/components/toolbar` | `Tabs.tsx`、`Tabs.module.scss`、`Target.tsx`、`Target.module.scss`、`Toolbar.tsx`、`Toolbar.module.scss` | 删 | `eff5807`、`f13c952` 重组设备选择与页面导航至 `workspace/{Workspace,DeviceSwitcher,Panel}`。查新调用、样式和最终包。 |
@@ -255,6 +255,18 @@ macOS arm64、Electron 45.0.0 验证：
 
 单独回退本批并重建 renderer 可恢复旧命中和绘制。画布图片装载、监听、样式和真实设备坐标继续跟踪。
 
+## 独立截图面板
+
+2026-12-04，在 `codex/echo-screenshot-panel` 上以 `scrcpy-plus/master` 的 `7868a337` 为起点。对照 Echo / surunzi 的 `2b1439ff`，按 `git blame -w --line-porcelain 2b1439ff..7868a337 -- <path>` 核对，基线 TSX 的 218 行有 35 行归到历史边界，SCSS 的 126 行有 4 行归到该边界。Codex 依据现行工作区入口、模拟 IPC 回包、导出与剪贴板回归及 Luna 查看器接口独立编写 [Screenshot.tsx](../../src/renderer/main/components/screenshot/Screenshot.tsx) 与[面板样式](../../src/renderer/main/components/screenshot/Screenshot.module.scss)。两文件采用[组件 MIT](../../LICENSES/MIT.txt)。桌面 notices 补入组件路径并保留 Echo 署名，桌面继续按现行 AGPL 声明分发。
+
+- 每个设备键对应独立面板会话。首访自动采集，重拍期间保留上一张图像并禁止同一会话重复采集。设备切换、卸载和旧会话的迟到回包由会话与目标键检查处理。PNG 与兼容 JPEG 按原字节、MIME 和名称下载。复制时 PNG 直接写入，JPEG 经现有 PNG 转换，成功通知在实际剪贴板写入完成后显示。
+- 工作区仍通过 `App.tsx` 与 `Panel.tsx` 加载。切换标签保留已访问面板、图像和 Luna 浏览状态。查看工具保留双向旋转、缩放、原始尺寸和复位；样式使用工作区主题变量及独立的网格布局。iOS 的工作区工具路由和布局面板的 [LayoutPreview](#布局截图预览) 各有自己的实现。
+- Windows / Node 22.21.1 上，`node --test test/everyday-tools.test.cjs test/screenshot-clipboard.test.cjs test/workspace-navigation.test.cjs test/layout-screenshot.test.cjs` 通过 28 项，包括旧会话回包、异常图片字节、JPEG 下载与复制，以及工作区标签、双语和全部查看指令。`npm run lint`（含 i18n）通过，实测 notices 输出包含组件、MIT 正文及 Echo 历史署名。
+- `npm run build:renderer -- --sourcemap` 通过。生产块 `App-CnUI31Yy.js` 的映射包含与工作树一致的面板 TSX，SHA-256 为 `2bfea2c7a000e1d2476665e0f77da67f46094700ea85c6da601a9387faad6519`。`App-BEnDgf3m.css` 含面板网格样式，SHA-256 为 `4812194b3159d2d1c2ec8b2641da2a53f11ef80d5414dc5fe4b9157e23f8c5c4`。构建输出包含既有 Vite、共享 Sass 语法与 Licia `randomBytes` 警告。
+- Headless Chrome 158.0.8127.89 加载生产入口和实际 Luna 查看器，以模拟 IPC 和剪贴板检验 en-US / zh-CN、浅色 / 深色、960 / 1180 像素宽（共 8 种组合）。每种组合验证按钮可见性、全部查看工具、标签切换中隐藏及返回后保留图像和变换、PNG/JPEG 下载字节、JPEG 复制为 PNG、错误状态及重试。
+
+回退本批并重建 renderer 可恢复原面板，无需迁移配置。实际设备采集、系统剪贴板、Electron 实窗及同源安装包留待设备与发行验收。
+
 ## 布局截图预览
 
 [#257](https://github.com/MonsterXia/scrcpy-plus/pull/257) 合入 `fcc8e494` 后，布局面板仍由旧的 `layout/Screenshot.tsx` 管理画布并装入图片查看器。本批以该提交为基线，根据面板调用、图片生命周期测试和隔离 Electron 窗口中的行为独立实现 [LayoutPreview.tsx](../../src/renderer/main/components/layout/LayoutPreview.tsx) 与[预览样式](../../src/renderer/main/components/layout/LayoutPreview.module.scss)，已登记[组件 MIT](../../LICENSES/MIT.txt)。
@@ -299,4 +311,15 @@ Echo / surunzi 的 `2b1439ff` 包含 `src/renderer/screencast/App.tsx` 和 `stor
 - **复验与待办**：Windows 运行 `node --test test/harmony-shell-ipc.test.cjs test/debug-workspaces.test.cjs test/shared-preload.test.cjs test/webviews.test.cjs`，54 项通过，覆盖主进程合成流、模拟 IPC 延迟返回前即到达的首段输出和 EOF、旧终端行为、固定 preload 通道和跨设备 WebView 请求。改写前的基线通过正常 Shell 启动与字节发送，以及桌面 WebView 的 14 项用例。真机终端初始提示、拔插及重开，以及实窗 WebView 另验。回退本批并重建桌面可恢复旧版，无需迁移磁盘数据。
 - **Windows Electron 退出验证**：生产 preload 及带模拟设备的终端、HiLog 隐藏窗口分别通过 `node script/check-desktop-preload.cjs`、`node test/fixtures/device-shell-preview.cjs`、`node test/fixtures/device-hilog-preview.cjs`。两个工作区各通过中英文与浅深四组。Node 父进程在 Electron 退出后清理测试配置目录，避免 Chromium 尚持有文件时触发 `EPERM` 主进程错误弹窗。
 
-同名路径的进一步来源扫描已确认：布局树和属性详情（含样式）及 renderer 安装入口仍有历史代码，应继续拆批。扫描未覆盖所有复制/拆分路径，部分旧历史 blob 亦未在本地，不用同名差分宣告 Echo 全量完成。
+## 近期合入记录
+
+以下结果以 2026-12-04 拉取的远端 `master` `58028670` 为准。四批均有最终提交的独立审查、CI `changes` 和 `test` 成功的记录。
+
+| 批次 | PR 与合入提交 |
+| --- | --- |
+| [鸿蒙交互 Shell 与桌面 WebView 枚举](#鸿蒙交互-shell-与桌面-webview-枚举)，含 Electron 验证退出修复 | [#293](https://github.com/MonsterXia/scrcpy-plus/pull/293) · `78b3e86e` |
+| [布局树与属性](#布局树与属性) | [#294](https://github.com/MonsterXia/scrcpy-plus/pull/294) · `4a6448e3` |
+| [桌面构建暂存](#桌面构建暂存) | [#295](https://github.com/MonsterXia/scrcpy-plus/pull/295) · `a38382d2` |
+| [Renderer 包安装与设置写入](#renderer-包安装与设置写入) | [#296](https://github.com/MonsterXia/scrcpy-plus/pull/296) · `58028670` |
+
+继续按来源清单核对 WebView 界面、设备概览、端口映射弹窗、共享鸿蒙设备业务和封装入口。部分旧历史 blob 未在本地，复制或拆分路径按现行调用图另行核对。

@@ -116,17 +116,30 @@ test('screenshot exposes pending state, consumes read failure and retries', asyn
 })
 test('screenshot ignores old device capture and decode replies', async (t) => {
   const f = await screenshotFixture(t)
-  await act(async () => f.reads[0].resolve('aGVsbG8='))
-  assert.equal(f.decodes.length, 1)
   await act(async () => runInAction(() => (f.store.target = { key: 'B' })))
-  assert.equal(f.reads.length, 2)
+  assert.deepEqual(f.reads.map(({ key }) => key), ['A', 'B'])
+  await act(async () => f.reads[0].resolve('aGVsbG8='))
+  assert.equal(f.decodes.length, 0)
+  await act(async () => f.reads[1].resolve('aGVsbG8='))
+  assert.equal(f.decodes.length, 1)
+  await act(async () => runInAction(() => (f.store.target = { key: 'C' })))
+  assert.equal(f.reads[2].key, 'C')
   await act(async () =>
     f.decodes[0].callback(null, { width: 360, height: 720 }),
   )
   assert.equal(f.host.querySelector('[data-viewer]'), null)
-  await act(async () => f.reads[1].resolve('aGVsbG8='))
+  await act(async () => f.reads[2].resolve('aGVsbG8='))
   await act(async () => f.decodes[1].callback(Error('bad image')))
   assert.ok(f.host.querySelector('[role="alert"]'))
+})
+test('screenshot clears pending state if the decoded image has invalid capture bytes', async (t) => {
+  const f = await screenshotFixture(t)
+  await act(async () => f.reads[0].resolve('abc'))
+  await act(async () =>
+    f.decodes[0].callback(null, { width: 360, height: 720 }),
+  )
+  assert.ok(f.host.querySelector('[role="alert"]'))
+  assert.equal(f.host.querySelector('[data-action="capture"]').disabled, false)
 })
 test('remote allows a new device command while an old device input is pending', async (t) => {
   const calls = [],

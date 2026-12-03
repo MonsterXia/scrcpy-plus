@@ -1,214 +1,282 @@
+// SPDX-License-Identifier: MIT
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react'
 import { observer } from 'mobx-react-lite'
-import Style from './Screenshot.module.scss'
-import dataUrl from 'licia/dataUrl'
-import fileSize from 'licia/fileSize'
+import LunaImageViewer from 'luna-image-viewer/react'
+import type ImageViewer from 'luna-image-viewer'
 import base64 from 'licia/base64'
 import convertBin from 'licia/convertBin'
+import dataUrl from 'licia/dataUrl'
 import download from 'licia/download'
+import fileSize from 'licia/fileSize'
 import loadImg from 'licia/loadImg'
-import LunaImageViewer from 'luna-image-viewer/react'
-import ImageViewer from 'luna-image-viewer'
-import { useEffect, useRef, useState } from 'react'
-import store from '../../store'
 import { t } from 'common/util'
 import { notify } from 'share/renderer/lib/util'
 import { toPng, writeImageClipboard } from '../../lib/util'
+import store from '../../store'
+import styles from './Screenshot.module.scss'
 
-type ScreenshotImage = {
-  data: string
-  url: string
-  mime: 'image/png' | 'image/jpeg'
-  width: number
-  height: number
-  size: number
+const formats = {
+  png: { mime: 'image/png', formatName: 'PNG', filename: 'screenshot.png' },
+  jpeg: { mime: 'image/jpeg', formatName: 'JPEG', filename: 'screenshot.jpeg' },
+} as const
+
+type Frame = {
+  encoded: string
+  source: string
+  format: (typeof formats)[keyof typeof formats]
+  metadata: string
 }
-export default observer(function Screenshot() {
-  const [image, setImage] = useState<ScreenshotImage | null>(null)
-  const [loading, setLoading] = useState(false),
-    [error, setError] = useState(false),
-    [copying, setCopying] = useState(false)
-  const imageViewerRef = useRef<ImageViewer>(null)
-  const session = useRef<{
-    active: boolean
-    reading: boolean
-    copying: boolean
-  } | null>(null)
-  const key = store.target?.key
-  useEffect(() => {
-    const current = { active: true, reading: false, copying: false }
-    session.current = current
-    setImage(null)
-    setError(false)
-    setLoading(false)
-    setCopying(false)
-    void recapture()
-    return () => {
-      current.active = false
-    }
-  }, [key])
-  async function recapture() {
-    const current = session.current
-    if (
-      !key ||
-      !current?.active ||
-      current.reading ||
-      store.target?.key !== key
-    )
-      return
-    const valid = () =>
-      current.active && session.current === current && store.target?.key === key
-    current.reading = true
-    setLoading(true)
-    setError(false)
-    try {
-      const data = await main.screencap(key)
-      if (!valid()) return
-      const mime = data.startsWith('iVBORw0KGgo') ? 'image/png' : 'image/jpeg'
-      const url = dataUrl.stringify(data, mime)
-      const dimensions = await new Promise<{ width: number; height: number }>(
-        (resolve, reject) =>
-          loadImg(url, (error, img) => {
-            if (error || !img?.width || !img?.height)
-              reject(error || new Error('Invalid image'))
-            else resolve({ width: img.width, height: img.height })
-          }),
-      )
-      if (valid())
-        setImage({ data, url, mime, ...dimensions, size: base64.decode(data).length })
-    } catch {
-      if (valid()) {
-        setImage(null)
-        setError(true)
+
+type CaptureState = {
+  phase: 'idle' | 'capturing' | 'ready' | 'failed'
+  frame: Frame | null
+}
+
+type Session = {
+  targetKey: string
+  disposed: boolean
+  capturing: boolean
+  copying: boolean
+}
+
+function isCurrent(session: Session) {
+  return !session.disposed && session.targetKey === store.target?.key
+}
+
+function readDimensions(source: string) {
+  return new Promise<{ width: number; height: number }>((resolve, reject) => {
+    loadImg(source, (error, img) => {
+      if (error || !img?.width || !img.height) {
+        reject(error || new Error('Invalid screenshot dimensions'))
+        return
       }
-    } finally {
-      current.reading = false
-      if (valid()) setLoading(false)
-    }
+      resolve({ width: img.width, height: img.height })
+    })
+  })
+}
+
+async function capture(
+  session: Session,
+  publish: Dispatch<SetStateAction<CaptureState>>
+) {
+  if (session.capturing || !isCurrent(session)) return
+
+  session.capturing = true
+  publish(({ frame }) => ({ phase: 'capturing', frame }))
+
+  try {
+    const encoded = await main.screencap(session.targetKey)
+    if (!isCurrent(session)) return
+
+    const format = encoded.startsWith('iVBORw0KGgo')
+      ? formats.png
+      : formats.jpeg
+    const source = dataUrl.stringify(encoded, format.mime)
+    const { width, height } = await readDimensions(source)
+    if (!isCurrent(session)) return
+
+    const size = fileSize(base64.decode(encoded).length)
+    const metadata = `${width}×${height} · ${format.formatName} · ${size}B`
+    publish({ phase: 'ready', frame: { encoded, source, format, metadata } })
+  } catch {
+    if (isCurrent(session)) publish({ phase: 'failed', frame: null })
+  } finally {
+    session.capturing = false
   }
-  async function copy() {
-    const current = session.current,
-      snapshot = image
-    if (!current?.active || current.copying || !snapshot) return
-    const valid = () =>
-      current.active && session.current === current && store.target?.key === key
-    current.copying = true
+}
+
+export default observer(function Screenshot() {
+  const targetKey = store.target?.key
+  return <ScreenshotPanel key={targetKey} targetKey={targetKey} />
+})
+
+const ScreenshotPanel = observer(function ScreenshotPanel({
+  targetKey,
+}: {
+  targetKey?: string
+}) {
+  const [{ phase, frame }, setCapture] = useState<CaptureState>({
+    phase: 'idle',
+    frame: null,
+  })
+  const [copying, setCopying] = useState(false)
+  const activeSession = useRef<Session>(null)
+  const viewer = useRef<ImageViewer>(null)
+
+  useEffect(() => {
+    if (!targetKey) return
+
+    const session = {
+      targetKey,
+      disposed: false,
+      capturing: false,
+      copying: false,
+    }
+    activeSession.current = session
+    void capture(session, setCapture)
+
+    return () => {
+      session.disposed = true
+      activeSession.current = null
+    }
+  }, [targetKey])
+
+  function saveFrame() {
+    const session = activeSession.current
+    if (!frame || !session || !isCurrent(session)) return
+
+    const { encoded, format } = frame
+    download(convertBin(encoded, 'Blob'), format.filename, format.mime)
+  }
+
+  async function copyFrame() {
+    const session = activeSession.current
+    if (!frame || !session || session.copying || !isCurrent(session)) return
+
+    session.copying = true
     setCopying(true)
     try {
-      const png = snapshot.mime === 'image/png' ? snapshot.url : await toPng(snapshot.url)
-      if (!valid()) return
-      await writeImageClipboard(dataUrl.parse(png)!.data, 'image/png')
-      if (valid()) notify(t('copied'), { icon: 'success' })
+      const png =
+        frame.format === formats.png
+          ? frame.encoded
+          : dataUrl.parse(await toPng(frame.source))!.data
+      if (!isCurrent(session)) return
+
+      await writeImageClipboard(png, formats.png.mime)
+      if (isCurrent(session)) notify(t('copied'), { icon: 'success' })
     } catch {
-      if (valid()) notify(t('commonErr'), { icon: 'error' })
+      if (isCurrent(session)) notify(t('commonErr'), { icon: 'error' })
     } finally {
-      current.copying = false
-      if (valid()) setCopying(false)
+      session.copying = false
+      if (isCurrent(session)) setCopying(false)
     }
   }
-  function save() {
-    if (image)
-      download(convertBin(image.data, 'Blob'), image.mime === 'image/png' ? 'screenshot.png' : 'screenshot.jpeg', image.mime)
-  }
-  const button = (
-    icon: string,
-    label: string,
-    action: () => void,
-    disabled = !image,
-  ) => (
-    <button
-      key={icon}
-      type="button"
-      title={label}
-      aria-label={label}
-      disabled={disabled}
-      onClick={action}
-    >
-      <span className={`icon-${icon}`} aria-hidden="true" />
-    </button>
-  )
+
+  const viewActions: {
+    icon: string
+    label: string
+    run: (viewer: ImageViewer) => void
+  }[] = [
+    {
+      icon: 'rotate-left',
+      label: t('rotateLeft'),
+      run: (view) => view.rotate(-90),
+    },
+    {
+      icon: 'rotate-right',
+      label: t('rotateRight'),
+      run: (view) => view.rotate(90),
+    },
+    { icon: 'zoom-in', label: t('zoomIn'), run: (view) => view.zoom(0.1) },
+    { icon: 'zoom-out', label: t('zoomOut'), run: (view) => view.zoom(-0.1) },
+    { icon: 'original', label: t('actualSize'), run: (view) => view.zoomTo(1) },
+    { icon: 'reset', label: t('reset'), run: (view) => view.reset() },
+  ]
+  const busy = phase === 'capturing'
+  let emptyTitle = t('workspaceNoScreenshot')
+  if (busy) emptyTitle = t('workspaceLoading')
+  else if (!targetKey) emptyTitle = t('targetNotConnected')
+
   return (
-    <div className={Style.page} data-screenshot aria-busy={loading}>
-      <header className={Style.heading}>
+    <div className={styles.panel} data-screenshot aria-busy={busy}>
+      <header className={styles.intro}>
         <div>
           <h1>{t('screenshot')}</h1>
           <p>{t('workspaceScreenshotHint')}</p>
         </div>
         <button
-          className={Style.primary}
+          className={`${styles.action} ${styles.capture}`}
           type="button"
           data-action="capture"
-          disabled={!key || loading}
-          onClick={() => void recapture()}
+          disabled={!targetKey || busy}
+          onClick={() => {
+            if (activeSession.current)
+              void capture(activeSession.current, setCapture)
+          }}
         >
           <span className="icon-refresh" aria-hidden="true" />
           {t('recapture')}
         </button>
       </header>
-      <div className={Style.toolbar}>
-        <div role="group" aria-label={t('workspaceExport')}>
-          <button type="button" disabled={!image} onClick={save}>
-            <span className="icon-save" aria-hidden="true" />
-            {t('save')}
-          </button>
-          <button
-            type="button"
-            disabled={!image || copying}
-            onClick={() => void copy()}
+
+      <div>
+        <div className={styles.controls}>
+          <div
+            className={styles.actions}
+            role="group"
+            aria-label={t('workspaceExport')}
           >
-            {t('copy')}
-          </button>
+            <button
+              className={styles.action}
+              type="button"
+              disabled={!frame}
+              onClick={saveFrame}
+            >
+              <span className="icon-save" aria-hidden="true" />
+              {t('save')}
+            </button>
+            <button
+              className={styles.action}
+              type="button"
+              disabled={!frame || copying}
+              onClick={copyFrame}
+            >
+              {t('copy')}
+            </button>
+          </div>
+          <div
+            className={styles.actions}
+            role="group"
+            aria-label={t('workspaceImageView')}
+          >
+            {viewActions.map(({ icon, label, run }) => (
+              <button
+                className={styles.action}
+                key={icon}
+                type="button"
+                title={label}
+                aria-label={label}
+                disabled={!frame}
+                onClick={() => {
+                  if (viewer.current) run(viewer.current)
+                }}
+              >
+                <span className={`icon-${icon}`} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+          {frame && <span className={styles.details}>{frame.metadata}</span>}
         </div>
-        <div role="group" aria-label={t('workspaceImageView')}>
-          {button('rotate-left', t('rotateLeft'), () =>
-            imageViewerRef.current?.rotate(-90),
-          )}
-          {button('rotate-right', t('rotateRight'), () =>
-            imageViewerRef.current?.rotate(90),
-          )}
-          {button('zoom-in', t('zoomIn'), () =>
-            imageViewerRef.current?.zoom(0.1),
-          )}
-          {button('zoom-out', t('zoomOut'), () =>
-            imageViewerRef.current?.zoom(-0.1),
-          )}
-          {button('original', t('actualSize'), () =>
-            imageViewerRef.current?.zoomTo(1),
-          )}
-          {button('reset', t('reset'), () => imageViewerRef.current?.reset())}
-        </div>
-        <span className={Style.meta}>
-          {image
-            ? `${image.width}×${image.height} · ${image.mime === 'image/png' ? 'PNG' : 'JPEG'} · ${fileSize(image.size)}B`
-            : ''}
-        </span>
+        {phase === 'failed' && (
+          <div className={styles.failure} role="alert">
+            {t('workspaceScreenshotFailed')}
+          </div>
+        )}
       </div>
-      {error && (
-        <div className={Style.error} role="alert">
-          {t('workspaceScreenshotFailed')}
-        </div>
-      )}
-      <div className={Style.canvas}>
-        {image ? (
+
+      <div className={styles.stage}>
+        {frame ? (
           <LunaImageViewer
-            image={image.url}
-            onCreate={(viewer) => {
-              imageViewerRef.current = viewer
+            className={styles.viewer}
+            image={frame.source}
+            onCreate={(instance) => {
+              viewer.current = instance
             }}
           />
         ) : (
-          <div className={Style.empty} role="status">
+          <div className={styles.placeholder} role="status">
             <span className="icon-camera" aria-hidden="true" />
-            <h2>
-              {loading
-                ? t('workspaceLoading')
-                : !key
-                  ? t('targetNotConnected')
-                  : t('workspaceNoScreenshot')}
-            </h2>
+            <h2>{emptyTitle}</h2>
             <p>
-              {!key
-                ? t('workspaceConnectToStart')
-                : t('workspaceScreenshotHint')}
+              {targetKey
+                ? t('workspaceScreenshotHint')
+                : t('workspaceConnectToStart')}
             </p>
           </div>
         )}
