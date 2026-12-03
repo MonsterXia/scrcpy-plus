@@ -1,0 +1,45 @@
+name: HDC host libusb
+on:
+  pull_request:
+    paths:
+      - 'vendor/harmony-host/**'
+      - 'script/resources.mjs'
+      - 'script/lib/host-libusb.mjs'
+      - 'script/lib/harmony-host-resources.mjs'
+      - 'script/check-host-libusb.mjs'
+      - '.github/workflows/hdc-libusb.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run init
+      - run: node script/check-host-libusb.mjs resources/hdc
+      - name: Start the Windows HDC server and enumerate targets
+        shell: pwsh
+        run: |
+          $hdc = (Resolve-Path resources/hdc/hdc.exe).Path
+          $env:OHOS_HDC_SERVER_PORT = '18710'
+          try {
+            $targets = & $hdc list targets
+            if ($LASTEXITCODE -ne 0 -or "$targets" -notmatch '\[Empty\]') {
+              throw "HDC target enumeration failed on the hosted runner"
+            }
+            $server = Get-Process hdc | Where-Object { $_.Path -eq $hdc }
+            $loaded = $server.Modules | Where-Object { $_.ModuleName -eq 'libusb_shared.dll' }
+            if ($loaded.FileName -ne (Resolve-Path resources/hdc/libusb_shared.dll).Path) {
+              throw "HDC server did not load the prepared DLL"
+            }
+          } finally {
+            & $hdc kill
+          }

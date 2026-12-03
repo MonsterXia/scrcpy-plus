@@ -88,3 +88,39 @@ test('preparation verifies before installation and cleans up after failure or re
   assert.equal(await fs.readFile(path.join(destination, 'other'), 'utf8'), 'local file')
   if (process.platform !== 'win32') assert.ok((await fs.stat(installed)).mode & 0o100)
 })
+
+test('Windows stages the rebuilt DLL and matching materials, Mac keeps the signed initialization pair', async t => {
+  const { harmonyMembers, stageHarmonyResources, verifyStagedHarmonyResources } =
+    await import('../script/lib/harmony-host-resources.mjs')
+  const { hostUsbInputs, installHostUsb } = await import('../script/lib/host-libusb.mjs')
+  const { deviceArchives } = await load()
+  const workspace = path.resolve(__dirname, '..')
+  const manifest = require('../vendor/harmony-host/members.json')
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'rebuilt libusb '))
+  t.after(() => fs.rm(tmp, { recursive: true, force: true }))
+  const directory = path.join(tmp, 'hdc')
+  await fs.mkdir(directory)
+  const win = await harmonyMembers(workspace, 'win32', 'x64')
+  await installHostUsb(directory, 'win-x64')
+  const exe = Buffer.from('fixture HDC executable')
+  await fs.writeFile(path.join(directory, 'hdc.exe'), exe)
+  const files = { hdc: { ...win.hdc, 'hdc.exe': createHash('sha256').update(exe).digest('hex') } }
+  const staged = path.join(tmp, 'staged')
+  await fs.mkdir(staged)
+  await stageHarmonyResources(tmp, staged, files)
+  await verifyStagedHarmonyResources(staged, files)
+  for (const input of await hostUsbInputs('win-x64')) {
+    const output = path.join(staged, 'hdc', input.name)
+    const original = await fs.readFile(output)
+    await fs.appendFile(output, 'drift')
+    await assert.rejects(verifyStagedHarmonyResources(staged, files), /checksum mismatch/)
+    await fs.writeFile(output, original)
+  }
+  for (const arch of ['arm64', 'x64']) {
+    const [archive] = deviceArchives('darwin', arch)
+    const mac = await harmonyMembers(workspace, 'darwin', arch)
+    assert.deepEqual(mac.hdc, manifest[archive.sha256])
+    const [library] = await hostUsbInputs(archive.target)
+    assert.notEqual(library.sha256, mac.hdc[library.name])
+  }
+})

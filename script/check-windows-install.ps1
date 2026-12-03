@@ -37,6 +37,8 @@ if ((Get-Item -LiteralPath $executable).VersionInfo.CompanyName -ne $pkg.author)
 }
 
 try {
+  node script/check-host-libusb.mjs (Join-Path $installDir 'resources/hdc')
+  if ($LASTEXITCODE -ne 0) { throw 'Installed HDC and libusb check failed' }
   node script/check-android-usb-package.mjs (Join-Path $installDir 'resources') win32-x64 $installer
   if ($LASTEXITCODE -ne 0) { throw 'Installed Android USB package check failed' }
   if ($env:IOS_SIGN_RELEASE_DIR) {

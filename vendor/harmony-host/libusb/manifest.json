@@ -1,0 +1,18 @@
+{
+  "materials": {
+    "libusb-README.md": "cf1e9fec03f7eefde0ac3e04c21b5284ff1f678387803f2df4a2e35ad5029cb7",
+    "libusb-source.zip": "e93f5d98f7612f2faf8808297a5c5589339c6a94570adb9f2d54dd0ef94ecf06",
+    "rebuild-libusb.py": "bdb0de147bb0c18d18d164b633adafa7744594abeb91dcd44e8048c427abb430"
+  },
+  "targets": {
+    "mac-arm64": {
+      "libusb_shared.dylib": "880fae2197c6eaaee1753adcf33fda84072ec8f15ea760c23fb5f0c75e1e0b10"
+    },
+    "mac-x64": {
+      "libusb_shared.dylib": "8f63e4f116275299401cbc08b5a402f9c86ae1001f9105799bfaaa806b0b0dae"
+    },
+    "win-x64": {
+      "libusb_shared.dll": "a1c0de25859aeac8335d910b0d27694d2427feb7ebee15f2f23f8b065f8fd638"
+    }
+  }
+}

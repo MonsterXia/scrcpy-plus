@@ -108,6 +108,7 @@ export async function vendorNotices(root) {
   const hostUsb = path.join(root, 'vendor/harmony-host')
   sections.push('HDC host USB library (hdc/libusb_shared.dll or hdc/libusb_shared.dylib)\n' +
     'libusb 1.0.26 — LGPL-2.1-or-later\n' +
+    'Windows packages and macOS packages built with --adhoc-sign or --release include corresponding source and rebuild instructions in hdc/. Other macOS builds retain the original SDK pair.\n' +
     'OpenHarmony reference sources and build files: https://github.com/openharmony/third_party_libusb/tree/db68b08abad0202c528766dc9eb9b8881d74e221\n\n' +
     await fs.readFile(path.join(hostUsb, 'libusb-AUTHORS'), 'utf8') + '\n' +
     await fs.readFile(path.join(hostUsb, 'libusb-COPYING'), 'utf8'))

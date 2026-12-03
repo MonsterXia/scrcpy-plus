@@ -64,6 +64,7 @@ try {
     path.join(application, 'Contents/Info.plist')], { encoding: 'utf8' }).trim(), 'Icon')
   await access(executable, constants.X_OK)
   await access(hdc, constants.X_OK)
+  run(process.execPath, ['script/check-host-libusb.mjs', path.dirname(hdc)])
   run(process.execPath, ['script/check-android-usb-package.mjs', resources, 'darwin-' + process.arch, dmg])
   if (process.env.IOS_SIGN_RELEASE_DIR) {
     run(process.env.IOS_PYTHON, ['script/ios-sign/kit.py', 'seal', process.env.IOS_SIGN_RELEASE_DIR,

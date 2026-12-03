@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { hostUsbInputs } from './host-libusb.mjs'
 import { deviceArchives } from '../resources.mjs'
 
 export async function harmonyMembers(workspace, platform = process.platform, arch = process.arch) {
@@ -10,7 +11,10 @@ export async function harmonyMembers(workspace, platform = process.platform, arc
   for (const archive of deviceArchives(platform, arch)) {
     const members = manifest[archive.sha256]
     if (!members) throw new Error(`Missing pinned members for ${archive.url}`)
-    groups[archive.directory] = members
+    groups[archive.directory] = { ...members }
+    if (archive.target === 'win-x64') {
+      for (const { name, sha256 } of await hostUsbInputs(archive.target, workspace)) groups.hdc[name] = sha256
+    }
   }
   return groups
 }
