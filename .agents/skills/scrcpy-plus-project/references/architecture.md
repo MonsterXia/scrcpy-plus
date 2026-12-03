@@ -113,6 +113,8 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 
 设备参数统一使用 `connectKey`（来自 `ITarget.key`）。`hdc/base.ts` 提供 shell、端口与按设备分组的运行时缓存；不要误认为它是持久化 store。
 
+鸿蒙独立截图由 `hdc.ts/captureDeviceJpeg` 提供给桌面 `screencap` 与自动化 `screen.snapshot`。它在创建暂存前验证请求，固定同一 HDC 主机、端口和可执行文件，再用 `finiteShell` 采集、用 `hostCommand` 取回。`finiteShell` 在尝试写入实际截图命令时登记远端文件的清理责任。本机暂存总会尝试删除，远端仅在该登记后按原端点尝试一次，有独立 5 秒预算。桌面预算为 30 秒，自动化使用原请求截止。结果分别交付 Base64 与有界 JPEG 字节。
+
 `hdc/finiteShell.ts` 是有限命令适配器：调用方显式提供服务 IP/端口、总截止和可选 AbortSignal；模块独占 TCP socket，取消后 destroy 并等待本地 close，不管理共享 HDC 服务。`getOverview` 按顺序执行五条固定只读命令：`param get` 10 秒、`SP_daemon -deviceinfo` 15 秒、`uname -a` 10 秒、`cat /proc/meminfo` 10 秒、`hidumper -s RenderService -a screen` 15 秒。每条独立计时，没有统一概览截止；失败立即拒绝且不启动后续读取、不回退旧 shell。它们与 Hdc.createClient 共用显式端点：host 为 `127.0.0.1`，port 按锁定 factory 的规则从 `OHOS_HDC_SERVER_PORT` 解析一次，空值/非数字回退 8710，非法范围明确拒绝。概览不再自动启动 HDC 服务；初始化 tracker、getTargets 的 host listTargets 及其他 hdckit 调用保留原服务启动路径。getTargets 在 host 列举完成后，对每设备 param get 并发使用同一有限模块和 10 秒预算；失败独立过滤，保留健康设备及原顺序，全部失败仍拒绝。整个枚举没有统一截止，host 列举及初始化本身仍未限时，详见 `docs/maintenance/M2-2-target-deadlines.md`。base.shell、终端、HiLog 和投屏的一般准备未迁移；控制服务恢复检查单独使用 finiteShell。hello 仅接受 16 或已观察到的 44 字节，首八字节匹配 OHOS HDC，尾部不回显，回复为原 banner 12 字节及目标 32 字节。未知长度、截断和 16 MiB 输出超限继续拒绝；更多协议变体与预算校准仍需验证。详见 `docs/maintenance/M2-2-overview-deadlines.md`、`docs/maintenance/M2-2-handshake-compat.md` 及内存/屏幕历史报告。
 
 `hdc/parameters.ts` 的同步 `parseTargetParameters` 供枚举及概览有限读取共用；旧 `getTargetParameters` reader 导出保留，但这两个处理器不再经其读取。解析前拒绝行首 `[Fail]`、`[E` 加六位数字 `]`、`error:` 等明确命令错误；合法参数值中的同名文本不算错误，缺少可选字段仍交给上层兼容处理。解析层不修改服务生命周期或共享 shell。

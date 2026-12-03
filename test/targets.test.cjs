@@ -18,6 +18,7 @@ async function loadTargets(client, detectServerPort = async () => undefined) {
   vm.runInNewContext(code, {
     module, exports: module.exports, setTimeout,
     require(id) {
+      if (id === '../../common/automation/protocol') return {}
       if (id === './hdc/serverPort') return { detectServerPort }
       if (id === 'node:process') return { env: {} }
       if (id === 'hdckit') return { createClient: options => ({
