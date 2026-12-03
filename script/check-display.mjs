@@ -70,7 +70,7 @@ await bundle({
             'const store = { get: (key) => key === "screencast-synthetic" ? global.displayWindowData : undefined, set() {} }; export const getWindowStore = () => store; export const getScreencastStore = () => store;',
         }))
         b.onLoad({ filter: /hdc[/\\]captureSessions\.ts$/ }, () => ({
-          contents: 'export const registerCaptureWindow = () => () => {}; export async function closeCaptureWindow() {}',
+          contents: 'export const registerCaptureWindow = () => () => {}; export async function closeCaptureWindow() {}; export function setCaptureServerPort() { throw Error("Device operations forbidden in display fixture") }',
         }))
         b.onLoad({ filter: /share[/\\]main[/\\]lib[/\\]util\.ts$/ }, () => ({
           contents:
@@ -86,6 +86,7 @@ await bundle({
 
 const sourceFiles = [
   'src/main/window/screencast.ts',
+  'src/main/window/screencastBounds.ts',
   'src/renderer/screencast/components/Toolbar.module.scss',
   'src/renderer/screencast/components/Screencast.module.scss',
   'src/renderer/screencast/lib/ScreencastClient.ts',
