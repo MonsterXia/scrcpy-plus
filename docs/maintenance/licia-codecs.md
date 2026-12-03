@@ -25,3 +25,19 @@
 - vendor 构建、5 项 data URL 专项和 4 项定向上游用例通过。补齐复用依赖中缺少的锁定 Prettier 后，串行运行全部应用测试通过 1,684 项；Licia 常规、fallback 各 606 passing、4 pending。lint（含 i18n）通过。
 
 回退本批再构建 vendor 可恢复三个旧深路径。接续 URI 及 checksum 调用的 UTF-8、UCS-2、hex 和字节转换。
+
+## 字符、十六进制与字节转换
+
+截图 data URL 的 [PR #256](https://github.com/MonsterXia/scrcpy-plus/pull/256) 已合入 `01e2431e`。恢复中断的字节转换批次时，[PR #271](https://github.com/MonsterXia/scrcpy-plus/pull/271) 已将 `utf8` 和 `ucs2` 合入主干。以 `bae9e45d` 为基线，只保留此前按公开契约独立实现的六个深路径。
+
+| 深路径 | 验证的行为 |
+| --- | --- |
+| `char`、`hex` | Unicode 码点、越界异常、十六进制宽元素、奇数尾字符以及无法解析的数位。 |
+| `strToBytes`、`bytesToStr` | 经主干 UTF-8 模块转换文本，按编码名选择 hex、Base64 或二进制字符串。覆盖代理项、长输入和 typed array。 |
+| `bytesToWords`、`wordsToBytes` | 大端有符号 32 位字与字节数组互转。末尾不足四字节时以零补位；独立审查发现的越界索引读取已修复并加入回归。 |
+
+- macOS arm64、Node 22.22.3 下，六个入口与旧构建的 296,608 项返回值及异常对照一致。严格 TypeScript 消费用例通过深路径和 Node/browser 索引；生成的 notices 只新增这六项，并保留上游原始记录。
+- 主进程、preload 和 renderer 的三个 Vite 生产配置均构建成功，生成 chunk 中未发现这六项的实际代码。浏览器运行验收单独加载 Licia 的 MD5、SHA-1 和文本转换入口，无头 Chrome 的摘要与 Node 参考结果一致，多字节文本往返通过。
+- vendor 构建、lint（含 i18n）通过。应用全量 1,856 项首轮通过 1,854 项，两个 HDC 测试超时。单独串行复跑所在文件 `finite-shell` 和 `memory-deadline`，65/65 通过。Licia 常规 606 passing、4 pending；fallback 首轮 Benchmark 超时，单独重跑完整 fallback 为 606 passing、4 pending。
+
+回退本批并重建 vendor 可恢复六份旧 JS。其他组件的迁移进度及发行验收由 [MIT Runbook](mit-runbook.md) 跟踪。
