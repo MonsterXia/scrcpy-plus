@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Licia 状态机迁移（2026-12-03）
+
+基于 `20838966` 恢复并核对了本地草稿中的 `State` 实现。旧版和候选版的 5 项契约测试均通过，覆盖动态转换及 Promise、Tween 调用。常规和 fallback 构建通过 Node、Chrome 与 TypeScript 消费检查。后续按组件继续核对 Licia 依赖，详见[状态机验证记录](docs/maintenance/licia-events.md#state)。
+
 ## Licia URL、输入、浏览器能力与运行时重写
 
 以已合入 PR #270 的远端 `master`（`e6fbabf8`）为基线，分批替换 18 个旧输入；本批源码为 162/456 个 TypeScript 输入，294 个旧输入。合入前不计入远端进度。公开类型、CommonJS 深路径和环境索引保持兼容。新增计数命令 `node script/licia-migration-status.mjs --ref scrcpy-plus/master`。验证范围和后续批次见 [Licia 专项记录](docs/maintenance/licia-functions.md#url输入浏览器能力和运行时18-项)。
