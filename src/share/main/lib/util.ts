@@ -1,4 +1,4 @@
-import { dirname, resolve as absolute } from 'node:path'
+import { basename, dirname, resolve as absolute } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { app, ipcMain, nativeTheme } from 'electron'
@@ -19,10 +19,10 @@ export function resolveUnpack(relativePath: string) {
 }
 
 export function resolveResources(relativePath: string) {
-  const resource = resolve('resources/' + relativePath)
-  return !isDev() && resource.includes('app.asar')
-    ? absolute(process.resourcesPath, relativePath)
-    : resource
+  const root = !isDev() && basename(app.getAppPath()) === 'app.asar'
+    ? process.resourcesPath
+    : resolve('resources')
+  return absolute(root, relativePath)
 }
 
 export function getUserDataPath(relativePath: string) {

@@ -322,7 +322,10 @@ test('shared utility retains unpacked, ASAR and development roots and first lite
       'node:url': { fileURLToPath: () => bundle },
       'node:process': { env: isolated ? { SCRCPY_PLUS_PROFILE: 'yes' } : {}, resourcesPath: path.join(root, 'resources') },
       electron: {
-        app: { getPath: name => path.join(root, name) },
+        app: {
+          getAppPath: () => packed ? path.join(root, 'resources/app.asar') : root,
+          getPath: name => path.join(root, name),
+        },
         ipcMain: { handle: (channel, handler) => registrations.set(channel, handler) },
       },
       '../../common/util': { isDev: () => development },
@@ -333,6 +336,9 @@ test('shared utility retains unpacked, ASAR and development roots and first lite
   const standalone = util(false, false, false), asar = util(false, false, true)
   assert.equal(dev.resolveResources('hdc'), path.join(root, 'resources/hdc'))
   assert.equal(standalone.resolveResources('hdc'), path.join(root, 'dist/resources/hdc'))
+  const resource = 'metadata/app.asar.manifest'
+  assert.equal(standalone.resolveResources(resource), path.join(root, 'dist/resources', resource))
+  assert.equal(asar.resolveResources(resource), path.join(root, 'resources', resource))
   assert.equal(asar.resolveResources('hdc'), path.join(root, 'resources/hdc'))
   assert.equal(asar.resolveUnpack('bundle'), path.join(root, 'resources/app.asar.unpacked/bundle'))
   assert.equal(dev.getUserDataPath('data'), path.join(root, 'appData', require('../package.json').productName, 'data'))
