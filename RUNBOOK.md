@@ -4,9 +4,9 @@
 
 以远端 `622e369d` 为行为基线，重写桌面 HDC 主机选择、跟踪器、应用层设备枚举以及概览字段读回。Windows 181 项定向回归和主进程生产构建通过。真实 HDC 服务切换、设备字段样本与安装版待验，见 [Echo 批次记录](docs/maintenance/echo-migration.md#鸿蒙主机枚举与概览数据)。
 
-## Echo 鸿蒙命令、应用、日志、WebView 和 UITest（2026-12-04）
+## Echo 鸿蒙命令、应用、日志和 WebView（2026-12-04）
 
-桌面与自动化沿各自的入口使用重写的鸿蒙命令与设备会话。WebView 的选择绑定到本次设备连接，断开时只撤回其会话。已知同地址 HDC 服务换代时终止旧截图传输。UITest 冷启动和 JPEG 捕获遵循请求与设备服务状态。验证与真机待验见 [鸿蒙工具批次记录](docs/maintenance/echo-migration.md#鸿蒙命令应用日志webview-和-uitest)。
+桌面与自动化沿各自的入口使用重写的鸿蒙命令与设备会话。WebView 的选择绑定到本次设备连接，断开时只撤回其会话。已知同地址 HDC 服务换代时终止旧截图传输。验证与真机待验见 [鸿蒙工具批次记录](docs/maintenance/echo-migration.md#鸿蒙命令应用日志和-webview)。
 
 ## Echo 本轮收口与剩余维护（2026-12-04）
 

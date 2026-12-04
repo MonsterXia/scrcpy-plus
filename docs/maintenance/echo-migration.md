@@ -79,10 +79,10 @@
 | `src/main` | `index.ts`（main） | 改 | `2bc299b` 独立替换启动/退出编排，后续主干入口继续调用各窗口与设备模块。[分批验收](mit-runbook.md) |
 | `src/main/lib` | `menu.ts`（main）、`store.ts`（main） | 改 | `bd33814` 菜单、`3d39ac6` 桌面配置注册表已有独立实现与 IPC 验收；`src/share/main/lib/store.ts` 等依赖由共享窗口对话核查。 |
 | `src/main/lib` | `hdc.ts`（main） | 改 | 已分批替换[独立截图事务](#鸿蒙独立截图事务)和[鸿蒙主机、枚举与概览数据](#鸿蒙主机枚举与概览数据)。继续按 `247b793` 的活动服务契约复验真机与安装版。 |
-| `src/main/lib/hdc` | `base.ts`（main）、`bundle.ts`（main） | 改 | `2a964a9` 已替换进程读取，`93d0797` 已替换包枚举，[#302](https://github.com/MonsterXia/scrcpy-plus/pull/302) 已替换[前台应用解析](#鸿蒙前台应用查询)。共享 Shell、PID 缓存、转发和应用详情及操作在 [鸿蒙工具批次](#鸿蒙命令应用日志webview-和-uitest) 重写。 |
+| `src/main/lib/hdc` | `base.ts`（main）、`bundle.ts`（main） | 改 | `2a964a9` 已替换进程读取，`93d0797` 已替换包枚举，[#302](https://github.com/MonsterXia/scrcpy-plus/pull/302) 已替换[前台应用解析](#鸿蒙前台应用查询)。共享 Shell、PID 缓存、转发和应用详情及操作在 [鸿蒙工具批次](#鸿蒙命令应用日志和-webview) 重写。 |
 | `src/main/lib/hdc` | `hilog.ts`（main） | 改 | [#159](https://github.com/MonsterXia/scrcpy-plus/pull/159) 合入独立交互会话，`hilogSessions.ts` 注册四个 IPC；后续 hdckit reader 集成见 [#184](https://github.com/MonsterXia/scrcpy-plus/pull/184)。两台真机的断连、暂停和重开仍待复验。 |
 | `src/main/lib/hdc` | `port.ts`（main） | 改 | `8e48309` 独立实现端口 IPC，记录含桌面、CLI 和 USB 回环。底层 hdckit 另行迁移。[端口记录](hdc-port-migration.md) |
-| `src/main/lib/hdc` | `shell.ts`（main）、`uitest.ts`（main）、`webview.ts`（main） | 改 | [交互 Shell 与桌面 WebView](#鸿蒙交互-shell-与桌面-webview-枚举)记录会话、IPC 和请求去重的替换。UITest 驱动获取、采集和设备写入边界见 [鸿蒙工具批次](#鸿蒙命令应用日志webview-和-uitest)。 |
+| `src/main/lib/hdc` | `shell.ts`（main）、`uitest.ts`（main）、`webview.ts`（main） | 改 | [交互 Shell 与桌面 WebView](#鸿蒙交互-shell-与桌面-webview-枚举)记录会话、IPC 和请求去重的替换。UITest 部署、设备动作与采集有独立的 [hdckit 历史记录](hdckit-migration.md)。 |
 | `src/main/window` | `main.ts`（main）、`screencast.ts`（main） | 改 | [主窗口与鸿蒙投屏窗口](echo-desktop-windows.md)已按调用方独立实现，旧设置、双窗生命周期与画面几何的实测范围见组件记录。`6299559` 迁移的是 `src/share/main/lib/window.ts` 的工厂。[工厂记录](shared-window-manager-migration.md) |
 | `src/preload` | `index.ts`（preload） | 同 | [#222](https://github.com/MonsterXia/scrcpy-plus/pull/222) 已替换桌面 contextBridge 初始化，生产映射与三个公开桥见[桌面 preload 记录](desktop-preload-migration.md)。 |
 | `src/preload` | `main.ts`（preload） | 改 | [#235](https://github.com/MonsterXia/scrcpy-plus/pull/235) 与 [#250](https://github.com/MonsterXia/scrcpy-plus/pull/250) 已替换设备分派和固定通道实现。契约及安装版待验项见[桌面 preload 记录](desktop-preload-migration.md)。 |
@@ -106,7 +106,7 @@
 | `src/renderer/main/components/shell` | `Shell.tsx`（renderer）、`Shell.module.scss`、`Term.tsx`（renderer）、`Term.module.scss` | 改 | [#258](https://github.com/MonsterXia/scrcpy-plus/pull/258) 已合入[设备终端面板](device-shell-panel-migration.md)，覆盖 xterm 接线；真实设备行列数、输出和重连继续验收。 |
 | `src/renderer/main/components/toolbar` | `Settings.tsx`、`SettingsModal.tsx`、`SettingsModal.module.scss` | 删 | `db27331` 设置迁入 `settings/SettingsContent.{tsx,module.scss}`，`f13c952` 删除旧工具栏；查新位置、生成 CSS 及安装包。 |
 | `src/renderer/main/components/toolbar` | `Tabs.tsx`、`Tabs.module.scss`、`Target.tsx`、`Target.module.scss`、`Toolbar.tsx`、`Toolbar.module.scss` | 删 | `eff5807`、`f13c952` 重组设备选择与页面导航至 `workspace/{Workspace,DeviceSwitcher,Panel}`。查新调用、样式和最终包。 |
-| `src/renderer/main/components/webview` | `Webview.tsx`（renderer）、`Webview.module.scss` | 改 | [#301](https://github.com/MonsterXia/scrcpy-plus/pull/301) 已合入[轮询、选择、检查器调用与表格改写](#webview-面板)。页头、搜索、状态、键盘与样式的后续替换以及主进程转发见 [鸿蒙工具批次](#鸿蒙命令应用日志webview-和-uitest)。 |
+| `src/renderer/main/components/webview` | `Webview.tsx`（renderer）、`Webview.module.scss` | 改 | [#301](https://github.com/MonsterXia/scrcpy-plus/pull/301) 已合入[轮询、选择、检查器调用与表格改写](#webview-面板)。页头、搜索、状态、键盘与样式的后续替换以及主进程转发见 [鸿蒙工具批次](#鸿蒙命令应用日志和-webview)。 |
 | `src/renderer/main/lib` | `util.ts`（renderer） | 改 | 截图转换见[截图面板 PNG 转换](#截图面板-png-转换)。[端口映射输入](#端口映射输入)已独立替换。布局 XML 入口见[设备布局树转换](#设备布局树转换)。剪贴板写入单独跟踪。 |
 | `src/renderer/main/store` | `application.ts`（renderer）、`layout.ts`（renderer）、`process.ts`（renderer） | 改 | `10a2fb8` 已独立替换三组面板持久化偏好，并引入 `panelPreferences.ts`。该批验证包含旧布局权重的读取。 |
 | `src/renderer/main/store` | `index.ts`（renderer）、`settings.ts`（renderer） | 改 | [#300](https://github.com/MonsterXia/scrcpy-plus/pull/300) 已合入 [Renderer 设置状态](#renderer-设置状态)。`index.ts` 的工作区设备状态继续跟踪；共享偏好与三组面板状态另见 #118、#133。 |
@@ -357,7 +357,7 @@ Electron 实窗、实际设备、安装版仍待验收。回退本批并重建 r
 
 ## WebView 面板
 
-以桌面 `7868a337` 的主窗入口、preload 方法、Luna 表格接口和合成设备回归为契约，重新实现 renderer 的前台应用轮询、页面行和选中状态、鸿蒙检查器连接及表格布局。Echo / surunzi 的 `2b1439ff` 已包含两秒轮询、三个可排序的列及 14 像素图标。这些可见参数继续兼容。该批曾保留工作区页头、搜索、状态提示、键盘导航、焦点、部分布局样式和 Luna 接线。后续替换见 [鸿蒙工具批次](#鸿蒙命令应用日志webview-和-uitest)，桌面 AGPL-3.0 分发及 Echo 署名沿用。
+以桌面 `7868a337` 的主窗入口、preload 方法、Luna 表格接口和合成设备回归为契约，重新实现 renderer 的前台应用轮询、页面行和选中状态、鸿蒙检查器连接及表格布局。Echo / surunzi 的 `2b1439ff` 已包含两秒轮询、三个可排序的列及 14 像素图标。这些可见参数继续兼容。该批曾保留工作区页头、搜索、状态提示、键盘导航、焦点、部分布局样式和 Luna 接线。后续替换见 [鸿蒙工具批次](#鸿蒙命令应用日志和-webview)，桌面 AGPL-3.0 分发及 Echo 署名沿用。
 
 - 主窗切入 WebView 后读取前台应用，有 PID 时再读取页面。每次读取完成后等待两秒。手动刷新会替代等候中的计时器。切页、换设备或卸载后，旧请求的应答无法发起下一次读取或提交结果。
 - 同 PID 内仍唯一的页面 ID 保留选中状态，从新一轮的行读取浏览器和检查器地址。更换 PID、页面消失、ID 重复或读取失败会清除选中状态。缺少 ID 或在完整页面列表中共享 ID 的行保留文字和图标，跳过表格键盘焦点，无法选中或启用操作。筛选只改变展示，恢复为唯一 ID 后需重新选择。标题与图标仍分别使用 DOM 文本和图片属性。
@@ -385,7 +385,7 @@ Echo / surunzi 的 `2b1439ff` 包含 `src/renderer/screencast/App.tsx` 和 `stor
 
 Windows 定向 133 项与全量 2,294 项通过，15 项平台跳过。独立复核 191 项，并在无头 Chrome 对比本次和基线的画布几何、两路模拟画面、鸿蒙和原生投屏工具的颜色和像素、键盘和取消释放，实际 renderer 构建及 i18n 通过。真实 Electron 全屏、设备帧流、键鼠及系统剪贴板、拔插重开和安装版留在设备及发行验收。
 
-## 鸿蒙命令、应用、日志、WebView 和 UITest
+## 鸿蒙命令、应用、日志和 WebView
 
 以 `a2dd1825` 的设备 IPC、hdckit、浏览器检查及 CLI/MCP 工具为行为基线，以 Echo 的 `2b1439ff` 追踪来源。历史署名和桌面 AGPL-3.0 声明沿用。
 
@@ -393,7 +393,7 @@ Windows 定向 133 项与全量 2,294 项通过，15 项平台跳过。独立复
 - PID 名称缓存归设备连接。逐 reader 维护 HiLog 暂停与在途查询。连接失效时销毁对应 reader 和缓存；同一 HDC 服务上的其他设备保持活动。打开交互日志继续沿用 hdckit 的清理行为。
 - 主进程将鸿蒙前台应用、页面发现、选中 ID 和本机转发端口绑定到设备代际。复用已确认的设备映射，写入结果未知时保留端口并禁止重复申请。重新连接后即使 PID 和页面 ID 相同也须重新选择。设备换代关闭已打开的旧检查器。桌面面板页头、搜索、状态、选中、焦点、键盘导航、样式及 Luna 网格接线已按当前使用契约重新实现。保留历史的三列表格、轮询间隔、图标尺寸及署名。外部浏览器只接收 HTTP(S)，Android 继续走自身检查器。自动化单独验证前台监听、页面 ID 和临时转发归属。
 - 截图可在选择转到另一端口后继续使用原地址。明确观察到该地址换代或目标断开时，会中止传输并禁止向替换后的设备发送远端清理。保留主机进程停止未确认时的暂存处置。
-- UITest 驱动按客户端和设备获取，并发调用共享当前连接。冷启动及捕获的写入点复核设备服务代际和请求；已派发资源的清理由原请求负责。实际 USB/无线拔插、真实系统截图及日志、DevTools 窗口、冷启动代理以及安装版待按 [MIT Runbook](mit-runbook.md#echo-剩余范围与验收) 补验。
+- 实际 USB/无线拔插、真实系统截图及日志、DevTools 窗口和安装版待按 [MIT Runbook](mit-runbook.md#echo-剩余范围与验收) 补验。
 
 ## 鸿蒙交互 Shell 与桌面 WebView 枚举
 
