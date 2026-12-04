@@ -94,6 +94,19 @@ test('device information no longer collides with the old shell batch separator',
   assert.equal((await f.overview()).serialNum, 'synthetic echo_separator serial')
 })
 
+test('overview keeps the full unmarked kernel and reads exact device and memory labels', async (t) => {
+  const f = await fixture(t)
+  f.state.info = 'snStatus: wrong\r\nsn: example:123\r\ndeviceTypeNameHint: wrong\r\ndeviceTypeName: CPU:Rev 2\r\n'
+  f.state.kernel = '  Linux synthetic without a build marker  \r\n'
+  f.state.mem = 'MemTotalOther: 1 kB\r\nMemTotal: 8192 kB\r\nMemAvailableOther: 0 kB\r\nMemFree: 1024 kB\r\n'
+  const result = await f.overview()
+  assert.equal(result.serialNum, 'example:123')
+  assert.equal(result.processor, 'CPU:Rev 2')
+  assert.equal(result.kernelVersion, 'Linux synthetic without a build marker')
+  assert.equal(result.memTotal, 8388608)
+  assert.equal(result.memUsed, 7340032)
+})
+
 test('unavailable server rejects overview without service startup and a later request recovers', async (t) => {
   const f = await fixture(t), address = f.server.address()
   await new Promise((resolve) => f.server.close(resolve))
