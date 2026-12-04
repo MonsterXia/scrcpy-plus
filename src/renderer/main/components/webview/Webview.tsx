@@ -29,7 +29,7 @@ type DeviceIdentity = Pick<ITarget, 'key' | 'platform'>
 
 interface Catalog {
   device?: DeviceIdentity
-  bundle: Awaited<ReturnType<IpcGetTopBundle>>
+  bundle: Awaited<ReturnType<IpcGetTopBundle>> & { generation?: number }
   rows: WebviewRow[]
   selectedId?: string
 }
@@ -74,7 +74,7 @@ function harmonyInspector(id: string | undefined, endpoint: string | null | unde
   if (!target || target[0] !== endpoint || target[3] !== id) return
   const port = Number(target[2])
   if (port === 0 || port > 65535) return
-  return `devtools://devtools/bundled/inspector.html?ws=${target[1]}`
+  return true
 }
 
 function readyKey(target: ITarget | null | undefined) {
@@ -132,6 +132,7 @@ export default observer(function Webview() {
   const surfaceRef = useRef<HTMLDivElement>(null)
   const refreshRef = useRef<() => void>(undefined)
   const pollingSession = useRef<symbol>(undefined)
+  const latestForeground = useRef<Catalog['bundle']>(emptyCatalog.bundle)
 
   const connectKey = readyKey(store.target)
   const platform = store.target?.platform
@@ -145,6 +146,7 @@ export default observer(function Webview() {
   }
 
   useEffect(() => {
+    latestForeground.current = emptyCatalog.bundle
     setCatalog(emptyCatalog)
     setLoading(false)
     setError(false)
@@ -164,15 +166,21 @@ export default observer(function Webview() {
       reading = true
       setLoading(true)
       try {
-        const bundle = await main.getTopBundle(device.key)
+        const bundle: Catalog['bundle'] = await (android
+          ? main.getTopBundle(device.key)
+          : main.getHarmonyWebviewBundle(device.key))
         if (!current()) return
         const pages: WebviewPage[] = bundle.pid
-          ? await main.getWebviews(device.key, bundle.pid)
+          ? await (android
+            ? main.getWebviews(device.key, bundle.pid)
+            : main.getWebviews(device.key, bundle.pid, bundle.generation))
           : []
         if (!current()) return
         const rows = toRows(pages)
+        latestForeground.current = bundle
         setCatalog((previous) => {
-          const selectedId = previous.selectedId !== undefined && previous.bundle.pid === bundle.pid
+          const sameProcess = previous.bundle.pid === bundle.pid && previous.bundle.generation === bundle.generation
+          const selectedId = sameProcess && previous.selectedId !== undefined
             ? rows.find(({ id }) => id === previous.selectedId)?.id
             : undefined
           return { device, bundle, rows, selectedId }
@@ -181,6 +189,7 @@ export default observer(function Webview() {
         setError(false)
       } catch {
         if (!current()) return
+        latestForeground.current = emptyCatalog.bundle
         setCatalog(emptyCatalog)
         setError(true)
       } finally {
@@ -215,7 +224,8 @@ export default observer(function Webview() {
     [row, { selectable: row.id !== undefined }],
   ), [visible])
   const selection = selectedId === undefined ? undefined : visible.find((row) => row.id === selectedId)
-  const inspectorUrl = !android && harmonyInspector(selection?.id, selection?.desktopWebSocketDebuggerUrl)
+  const canInspectHarmony = bundle.generation !== undefined &&
+    harmonyInspector(selection?.id, selection?.desktopWebSocketDebuggerUrl)
   const browserUrl = selection && (!android || /^https?:\/\//i.test(selection.url))
     ? selection.url
     : undefined
@@ -229,14 +239,15 @@ export default observer(function Webview() {
   async function inspect() {
     const session = pollingSession.current
     if (!session || !connectKey || !selection?.id || !actionIsCurrent()) return
-    if (!android) {
-      if (inspectorUrl) main.openWindow(inspectorUrl, 'devtools')
-      return
-    }
     try {
-      await main.inspectAndroidWebview(connectKey, bundle.pid, selection.id)
+      if (android) await main.inspectAndroidWebview(connectKey, bundle.pid, selection.id)
+      else if (canInspectHarmony && bundle.generation !== undefined) {
+        await main.inspectHarmonyWebview(connectKey, bundle.pid, selection.id, bundle.generation)
+      }
     } catch {
-      if (pollingSession.current === session && actionIsCurrent()) setError(true)
+      const foreground = latestForeground.current
+      if (pollingSession.current === session && actionIsCurrent() &&
+        foreground.pid === bundle.pid && foreground.generation === bundle.generation) setError(true)
     }
   }
   useEffect(() => {
@@ -298,7 +309,7 @@ export default observer(function Webview() {
           <button
             type="button"
             data-action="debug"
-            disabled={!selection || (!android && !inspectorUrl)}
+            disabled={!selection || (!android && !canInspectHarmony)}
             onClick={() => void inspect()}
           >
             {t('inspect')}

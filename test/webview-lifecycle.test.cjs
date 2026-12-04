@@ -102,8 +102,9 @@ async function fixture(
   }
   const main = {
     getTopBundle: (...args) => request('top', args),
+    getHarmonyWebviewBundle: (...args) => request('top', args).then(bundle => ({ generation: 1, ...bundle })),
     getWebviews: (...args) => request('pages', args),
-    openWindow: (...args) => calls.opened.push(args),
+    inspectHarmonyWebview: (...args) => calls.opened.push(args),
     inspectAndroidWebview: (...args) => {
       calls.opened.push(args)
       if (delayedInspection) return request('inspection', args)
@@ -275,7 +276,7 @@ test('device-key remount prevents old-device IPC continuation', async (t) => {
   await complete(f, 1, [page('current')])
   await f.settle(f.calls.top[0], bundle)
   assert.equal(f.calls.pages.length, 1)
-  assert.deepEqual(Array.from(f.calls.pages[0].args), ['device-b', 123])
+  assert.deepEqual(Array.from(f.calls.pages[0].args), ['device-b', 123, 1])
   assert.deepEqual(f.rows(), ['current'])
 })
 
@@ -310,6 +311,22 @@ test('an unavailable device cannot inspect stale rows or continue polling with t
   await f.change({ target: { key: 'same-key', state: 'ready' } })
   await complete(f, 1, [page('reconnected')])
   assert.deepEqual(f.rows(), ['reconnected'])
+})
+
+test('a fresh Harmony generation never inherits selection from a reused PID and page ID', async (t) => {
+  const f = await fixture(t, { target: { key: 'same-key', platform: 'harmony' } })
+  await complete(f, 0, [page('same-page')])
+  await f.select()
+  assert.equal(f.disabled('debug'), false)
+  await f.tick()
+  await f.settle(f.calls.top[1], { ...bundle, generation: 2 })
+  assert.deepEqual(f.calls.pages[1].args, ['same-key', 123, 2])
+  await f.settle(f.calls.pages[1], [page('same-page')])
+  assert.deepEqual(f.rows(), ['same-page'])
+  assert.equal(f.disabled('debug'), true)
+  await f.select()
+  await f.click('debug')
+  assert.deepEqual(f.calls.opened, [['same-key', 123, 'same-page', 2]])
 })
 
 for (const transition of ['panel', 'availability']) {
@@ -424,7 +441,7 @@ test('a selected target uses refreshed URLs for the same id', async (t) => {
   await f.click('debug')
   assert.deepEqual(f.calls.opened, [
     [url],
-    ['devtools://devtools/bundled/inspector.html?ws=localhost:5678/devtools/page/page', 'devtools'],
+    ['device-a', bundle.pid, 'page', 1],
   ])
 })
 
@@ -521,7 +538,7 @@ for (const platform of ['harmony', 'android']) {
     assert.deepEqual(f.calls.opened, [
       platform === 'android'
         ? [key, bundle.pid, id]
-        : ['devtools://devtools/bundled/inspector.html?ws=localhost:5678/devtools/page/page', 'devtools'],
+        : [key, bundle.pid, id, 1],
       [refreshed.url],
     ])
   })
@@ -536,15 +553,20 @@ test('Workspace inspector consumes the bound desktop IPC endpoint for portless a
     { ...page('wrong-path'), webSocketDebuggerUrl: 'ws://localhost/devtools/page/portless' },
   ]
   let desktopLookup
+  const lifetime = new AbortController()
   const { init } = load('src/main/lib/hdc/webview.ts', {
     './base': {
-      shell: async () => '0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_123',
-      forwardTcp: async () => port,
+      bindHdcRoute: () => ({
+        generation: 1, signal: lifetime.signal, assertCurrent() {},
+        shell: async () => '0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_123',
+        forward: async () => port,
+      }),
     },
+    './foregroundBundle': {},
+    'share/main/lib/window': {},
     'share/main/lib/util': {
       handleEvent(name, handler) {
-        assert.equal(name, 'getWebviews')
-        desktopLookup = handler
+        if (name === 'getWebviews') desktopLookup = handler
       },
     },
     axios: {
@@ -553,7 +575,7 @@ test('Workspace inspector consumes the bound desktop IPC endpoint for portless a
         return { data: raw }
       },
     },
-  }, { AbortController })
+  }, { AbortController, AbortSignal })
   init()
   await f.settle(f.calls.top[0], bundle)
   const request = f.calls.pages[0]
@@ -568,7 +590,7 @@ test('Workspace inspector consumes the bound desktop IPC endpoint for portless a
   assert.equal(f.disabled('browser'), false)
   await f.click('debug')
   assert.deepEqual(f.calls.opened, raw.slice(0, 2).map(({ id }) => [
-    `devtools://devtools/bundled/inspector.html?ws=127.0.0.1:${port}/devtools/page/${id}`, 'devtools',
+    'device-a', bundle.pid, id, 1,
   ]))
 })
 
@@ -597,7 +619,7 @@ test('Harmony inspection accepts only a local page socket without extra inspecto
   assert.equal(f.disabled('debug'), false)
   await f.click('debug')
   assert.deepEqual(f.calls.opened, [
-    ['devtools://devtools/bundled/inspector.html?ws=127.0.0.1:1234/devtools/page/page', 'devtools'],
+    ['device-a', bundle.pid, 'page', 1],
   ])
 })
 

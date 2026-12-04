@@ -58,13 +58,19 @@ async function fixture(t) {
       return port
     },
   }
+  const lifetime = new AbortController()
+  base.bindHdcRoute = key => ({
+    generation: 1, signal: lifetime.signal, assertCurrent() {},
+    shell: command => base.shell(key, command), forward: remote => base.forwardTcp(key, remote),
+  })
   const module = { exports: {} }
   const source = process.env.ECHO_BASELINE_WEBVIEW || path.join(root, 'src/main/lib/hdc/webview.ts')
   const { code } = transformSync(fs.readFileSync(source, 'utf8'), { loader: 'ts', format: 'cjs' })
-  vm.runInNewContext(code, { module, exports: module.exports, AbortController, setTimeout, clearTimeout, require(id) {
+  vm.runInNewContext(code, { module, exports: module.exports, AbortController, AbortSignal, setTimeout, clearTimeout, require(id) {
     if (id === './base') return base // Never load HDC or start a real forward.
     if (id === 'share/main/lib/util') return { handleEvent: (name, handler) => handlers.set(name, handler) }
     if (id === 'axios') return axios
+    if (id === './foregroundBundle' || id === 'share/main/lib/window') return {}
     if (id.startsWith('licia/')) return require(id)
     throw new Error(`Unexpected import: ${id}`)
   } })

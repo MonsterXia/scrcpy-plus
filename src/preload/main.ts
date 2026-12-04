@@ -35,6 +35,8 @@ const named = bindNamed({
   getOverview: invoke<Desktop.IpcGetOverview>,
   iosSetup: invoke<IpcIosSetup>,
   openHdcCli: invoke<Command>,
+  getHarmonyWebviewBundle: invoke<Desktop.IpcGetHarmonyWebviewBundle>,
+  inspectHarmonyWebview: invoke<Desktop.IpcInspectHarmonyWebview>,
   inputKey: invoke<Desktop.IpcInputKey>,
   listForwards: invoke<Desktop.IpcListForwards>,
   listReverses: invoke<Desktop.IpcListReverses>,

@@ -16,6 +16,8 @@ type ServiceState = {
   options: DeviceClient['options'] | undefined
   host: string | undefined
   port: number | undefined
+  generation: number
+  lifetime?: AbortController
   targets: Map<string, TargetState>
 }
 
@@ -28,19 +30,61 @@ const reservedPorts = new Set<number>()
 let client: DeviceClient
 let service: ServiceState | undefined
 
-function currentService(): ServiceState {
+let nextGeneration = 0
+const latestRoute = new Map<string, number>()
+
+function currentService(force = false): ServiceState {
   // hdc.ts exposes the live client's options through a getter. A replacement
   // client can have the same host and port, so include the options identity.
   const options = client?.options
   const { host, port } = options ?? {}
-  if (!service || service.options !== options || service.host !== host || service.port !== port) {
-    service = { options, host, port, targets: new Map() }
+  if (force || !service || service.options !== options || service.host !== host || service.port !== port) {
+    const previous = service
+    service = { options, host, port, generation: ++nextGeneration, targets: new Map() }
+    latestRoute.set(JSON.stringify([host, port]), service.generation)
+    previous?.lifetime?.abort(new Error('HDC endpoint changed'))
   }
   return service
 }
 
 function requireCurrentService(startedOn: ServiceState) {
   if (currentService() !== startedOn) throw new Error('HDC endpoint changed')
+}
+
+export function invalidateHdcRoutes() {
+  // The host calls this when continuity is lost without a distinct options object.
+  currentService(true)
+}
+
+export function bindHdcRoute(connectKey: string) {
+  const service = currentService()
+  const { host, port, bin } = service.options ?? {}
+  if (!host || port === undefined) throw new Error('HDC endpoint is unavailable')
+  const endpoint = { host, port, bin: bin || 'hdc' }
+  const assertCurrent = () => requireCurrentService(service)
+  service.lifetime ??= new AbortController()
+  return {
+    endpoint,
+    generation: service.generation,
+    signal: service.lifetime.signal,
+    assertCurrent,
+    canCleanUp() {
+      currentService()
+      return latestRoute.get(JSON.stringify([host, port])) === service.generation
+    },
+    async shell(command: string) {
+      assertCurrent()
+      const output = await shell(connectKey, command)
+      assertCurrent()
+      return output
+    },
+    async forward(remote: string) {
+      assertCurrent()
+      const local = await forwardTcp(connectKey, remote)
+      assertCurrent()
+      return local
+    },
+  }
 }
 
 function targetState(service: ServiceState, connectKey: string): TargetState {
@@ -230,7 +274,7 @@ export async function forwardTcp(connectKey: string, remote: string) {
 
 export async function init(c: DeviceClient) {
   client = c
-  service = undefined
+  currentService(true)
   handleEvent('getProcesses', getProcesses)
 }
 

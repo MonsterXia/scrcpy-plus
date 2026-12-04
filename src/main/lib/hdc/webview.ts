@@ -1,9 +1,10 @@
 import axios from 'axios'
-import { shell, forwardTcp } from './base'
+import { bindHdcRoute } from './base'
+import { parseForegroundBundle } from './foregroundBundle'
 import { handleEvent } from 'share/main/lib/util'
-import type { IpcGetWebviews } from 'common/types'
+import { create } from 'share/main/lib/window'
+import type { IpcGetHarmonyWebviewBundle, IpcGetWebviews, IpcInspectHarmonyWebview } from 'common/types'
 
-const IPC_CHANNEL = 'getWebviews'
 const DISCOVERY_TIMEOUT_MS = 5000
 
 export function hasWebviewSocket(list: string, pid: number, listeningOnly = false) {
@@ -37,43 +38,94 @@ function bindDesktopPageSocket(id: unknown, advertised: unknown, port: number): 
   return `ws://127.0.0.1:${port}/devtools/page/${id}`
 }
 
-async function discoverDesktopTargets(device: string, pid: number) {
-  const sockets = await shell(device, 'cat /proc/net/unix')
+type HdcRoute = ReturnType<typeof bindHdcRoute>
+
+async function discoverDesktopTargets(route: HdcRoute, pid: number) {
+  const sockets = await route.shell('cat /proc/net/unix')
+  route.assertCurrent()
   if (!hasWebviewSocket(sockets, pid)) return []
-  const port = await forwardTcp(device, `localabstract:webview_devtools_remote_${pid}`)
-  // The GUI inspector may reuse this forward after discovery; desktop
-  // polling does not take over ownership of an automation port lease.
-  const deadline = new AbortController()
-  const timer = setTimeout(() => deadline.abort(), DISCOVERY_TIMEOUT_MS)
-  try {
-    const pages = await readWebviewTargets(port, deadline.signal)
-    // The advertised address can describe the device's endpoint. Only the
-    // desktop forward owns the local inspector's host and port.
-    return pages.map((page) => ({
-      ...page,
-      desktopWebSocketDebuggerUrl: bindDesktopPageSocket(page.id, page.webSocketDebuggerUrl, port),
-    }))
-  } finally {
-    clearTimeout(timer)
-  }
+  const port = await route.forward('localabstract:webview_devtools_remote_' + pid)
+  route.assertCurrent()
+  const signal = AbortSignal.any([route.signal, AbortSignal.timeout(DISCOVERY_TIMEOUT_MS)])
+  const pages = await readWebviewTargets(port, signal)
+  route.assertCurrent()
+  // The local forward supplies the authority for the desktop inspector.
+  return pages.map(page => ({
+    ...page,
+    desktopWebSocketDebuggerUrl: bindDesktopPageSocket(page.id, page.webSocketDebuggerUrl, port),
+  }))
+}
+
+async function foreground(route: HdcRoute) {
+  const output = await route.shell('aa dump -a')
+  route.assertCurrent()
+  return parseForegroundBundle(output)
 }
 
 export function init() {
-  type Discovery = ReturnType<IpcGetWebviews>
-  const devices = new Map<string, Map<number, Discovery>>()
-  const lookup: IpcGetWebviews = (device, pid) => {
-    if (!Number.isSafeInteger(pid) || pid <= 0) return Promise.resolve([])
-    let pending = devices.get(device)
-    if (!pending) devices.set(device, pending = new Map())
-    const byPid = pending
-    const existing = byPid.get(pid)
-    if (existing) return existing
-    const request = discoverDesktopTargets(device, pid).finally(() => {
-      byPid.delete(pid)
-      if (byPid.size === 0) devices.delete(device)
-    })
-    byPid.set(pid, request)
+  type Discovery = ReturnType<typeof discoverDesktopTargets>
+  const pending = new Map<string, Discovery>()
+  function discover(route: HdcRoute, device: string, pid: number) {
+    const key = JSON.stringify([route.generation, device, pid])
+    const current = pending.get(key)
+    if (current) return current
+    const request = discoverDesktopTargets(route, pid).finally(() => pending.delete(key))
+    pending.set(key, request)
     return request
   }
-  handleEvent(IPC_CHANNEL, lookup)
+
+  function selectedRoute(device: string, generation?: number) {
+    const route = bindHdcRoute(device)
+    if (generation !== undefined && route.generation !== generation) throw new Error('HDC endpoint changed')
+    return route
+  }
+
+  const getBundle: IpcGetHarmonyWebviewBundle = async device => {
+    const route = selectedRoute(device)
+    const bundle = await foreground(route)
+    route.assertCurrent()
+    return { ...bundle, generation: route.generation }
+  }
+
+  const lookup: IpcGetWebviews = async (device, pid, generation) => {
+    if (!Number.isSafeInteger(pid) || pid <= 0) return []
+    const route = selectedRoute(device, generation)
+    const pages = await discover(route, device, pid)
+    route.assertCurrent()
+    return pages
+  }
+
+  const inspect: IpcInspectHarmonyWebview = async (device, pid, id, generation) => {
+    if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(generation) ||
+        typeof id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(id)) {
+      throw new Error('Invalid Harmony WebView selection')
+    }
+    const route = selectedRoute(device, generation)
+    const before = await foreground(route)
+    if (before.pid !== pid) throw new Error('The selected Harmony WebView is unavailable')
+    const pages = (await discover(route, device, pid)).filter(page => page.id === id)
+    const address = pages.length === 1 && pages[0].desktopWebSocketDebuggerUrl
+    if (!address) throw new Error('The selected Harmony WebView is unavailable')
+    const after = await foreground(route)
+    route.assertCurrent()
+    if (after.pid !== before.pid || after.name !== before.name) {
+      throw new Error('The selected Harmony WebView is unavailable')
+    }
+    const win = create({ name: 'devtools', preload: false, customTitlebar: false, menu: false })
+    const close = () => { if (!win.isDestroyed()) win.destroy() }
+    route.signal.addEventListener('abort', close, { once: true })
+    win.once('closed', () => route.signal.removeEventListener('abort', close))
+    try {
+      route.assertCurrent()
+      await win.loadURL('devtools://devtools/bundled/inspector.html?ws=' + address.slice('ws://'.length))
+      route.assertCurrent()
+    } catch (error) {
+      close()
+      throw error
+    }
+  }
+
+  handleEvent('getHarmonyWebviewBundle', getBundle)
+  handleEvent('getWebviews', lookup)
+  handleEvent('inspectHarmonyWebview', inspect)
 }
