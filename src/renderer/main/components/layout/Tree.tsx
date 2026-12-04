@@ -4,7 +4,7 @@ import { observer } from 'mobx-react-lite'
 import { useCallback, useRef } from 'react'
 import type DomViewer from 'luna-dom-viewer'
 import LunaDomViewer from 'luna-dom-viewer/react'
-import copy from 'licia/copy'
+import { copyPanelText } from '../../lib/util'
 import xpath from 'licia/xpath'
 import { t } from 'common/util'
 import store from '../../store'
@@ -14,6 +14,7 @@ interface Props {
   hierarchy?: Document
   selected: XmlElement | null
   onSelect?: (element: XmlElement) => void
+  copy?: (text: string) => void
   onDomViewerCreate?: (viewer: DomViewer) => void
 }
 
@@ -51,6 +52,7 @@ export default observer(function LayoutTree({
   hierarchy,
   selected,
   onSelect,
+  copy = copyPanelText,
   onDomViewerCreate,
 }: Props) {
   const activeViewer = useRef<DomViewer | null>(null)

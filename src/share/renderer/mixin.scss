@@ -2,27 +2,18 @@
 @use 'sass:map';
 @use '../../renderer/theme' as theme;
 
-$theme-variables: meta.module-variables(theme);
-@mixin theme-var($prop, $value, $theme: 'light') {
-  $suffix: if($theme == 'dark', '-dark', '');
+$palette: meta.module-variables(theme);
 
-  @if $value == '' {
-    #{'--' + $prop}: map.get($theme-variables, #{$prop}#{$suffix});
-    #{'--luna-' + $prop}: map.get($theme-variables, #{$prop}#{$suffix});
-  } @else {
-    #{'--' + $prop}: $value;
-    #{'--luna-' + $prop}: $value;
-  }
+@mixin publish-value($key, $value) {
+  --#{$key}: #{$value};
+  --luna-#{$key}: #{$value};
 }
 
-@mixin theme-vars($vars, $theme) {
-  @each $var in $vars {
-    @if meta.type-of($var) == 'map' {
-      @each $prop, $value in $var {
-        @include theme-var($prop, $value, $theme);
-      }
-    } @else {
-      @include theme-var($var, '', $theme);
-    }
+@mixin theme-vars($tokens, $computed, $suffix: '') {
+  @each $token in $tokens {
+    @include publish-value($token, map.get($palette, $token + $suffix));
+  }
+  @each $token, $value in $computed {
+    @include publish-value($token, $value);
   }
 }

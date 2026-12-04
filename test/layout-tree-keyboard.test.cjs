@@ -43,7 +43,7 @@ test('layout tree exposes a keyboard entry point and retains Luna arrow selectio
   const Tree = load('src/renderer/main/components/layout/Tree.tsx', {
     '../../store': store,
     'common/util': { t: (key) => key },
-    'licia/copy': () => {},
+    '../../lib/util': { copyPanelText: () => {} },
     'share/renderer/components/CopyButton': () => null,
     'luna-dom-viewer/react': widgetModule.exports,
     '../common/loading': { PannelLoading: () => null },
@@ -128,7 +128,7 @@ test('layout tree projects XML text and metadata while retaining focus and XPath
   const Tree = load('src/renderer/main/components/layout/Tree.tsx', {
     '../../store': store,
     'common/util': { t: (key) => key },
-    'licia/copy': (value) => copied.push(value),
+    '../../lib/util': { copyPanelText: (value) => copied.push(value) },
     'luna-dom-viewer/react': widgetModule.exports,
   }).default
   const { parseLayoutXml, prepareLayoutElements } = load(

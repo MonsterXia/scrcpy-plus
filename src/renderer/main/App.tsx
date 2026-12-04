@@ -1,5 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, type ComponentType } from 'react'
 import { observer } from 'mobx-react-lite'
+import { t } from 'common/util'
+import type { ITarget } from 'common/types'
 import store from './store'
 import Devices from './components/devices/Devices'
 import Overview from './components/overview/Overview'
@@ -12,71 +14,109 @@ import Webview from './components/webview/Webview'
 import Hilog from './components/hilog/Hilog'
 import SettingsContent from './components/settings/SettingsContent'
 import Workspace from './components/workspace/Workspace'
+import { hasIosTools, isToolPage, type ToolPage } from './workspace'
 import IosDeviceTools from './components/ios/IosDeviceTools'
 import IosWdaTools from './components/ios/IosWdaTools'
 import IosWebTools from './components/ios/IosWebTools'
-import { t } from 'common/util'
 import Panel from './components/workspace/Panel'
+import DeviceSwitcher from './components/workspace/DeviceSwitcher'
 import { PannelLoading } from './components/common/loading'
 import useHapDrop from '../lib/useHapDrop'
 
-export default observer(function App() {
-  useHapDrop(store.target?.key)
-  const androidTools = store.ready && store.target?.platform === 'android' &&
-    !['devices', 'overview', 'settings'].includes(store.panel) ? store.target.key : undefined
+const desktopTools: Record<ToolPage, ComponentType> = {
+  application: Application,
+  process: Process,
+  shell: Shell,
+  layout: Layout,
+  screenshot: Screenshot,
+  hilog: Hilog,
+  webview: Webview,
+}
+
+function openSettings() {
+  store.selectPanel('settings')
+}
+
+function useAndroidTools(deviceKey: string | undefined) {
   useEffect(() => {
-    if (!androidTools) return
-    // Panels share a transport across metadata batches, refreshes and panel switches.
-    void main.selectAndroidTools(androidTools).catch(error => console.warn('Android tools connection unavailable', error))
-    return () => { void main.selectAndroidTools(null).catch(() => {}) }
-  }, [androidTools])
-  const openSettings = () => store.selectPanel('settings')
-  const panels = [
-    { id: 'application', content: <Application /> },
-    { id: 'process', content: <Process /> },
-    { id: 'shell', content: <Shell /> },
-    { id: 'layout', content: <Layout /> },
-    { id: 'screenshot', content: <Screenshot /> },
-    { id: 'hilog', content: <Hilog /> },
-    { id: 'webview', content: <Webview /> },
-  ]
-  const ios = store.overviewTarget?.platform === 'ios' ? store.overviewTarget : null
-  const panel = store.panel
-  const iosTool = ios && panel !== 'settings' && panel !== 'devices' && panel !== 'overview' && (
-    <Panel key={ios.key + '/' + panel} id={panel} active>
-      {ios.state !== 'ready' || ios.transport !== 'usb' ? <p role="status">{t('iosToolsTrust')}</p> :
-        panel === 'webview' ? <IosWebTools deviceKey={ios.key} /> :
-        panel === 'screenshot' || panel === 'layout' ? <IosWdaTools deviceKey={ios.key} panel={panel} /> :
-        panel === 'application' || panel === 'shell' || panel === 'hilog' || panel === 'process' ?
-          <IosDeviceTools deviceKey={ios.key} panel={panel} /> : null}
-    </Panel>
-  )
+    if (!deviceKey) return
+    // Keep the shared transport open while moving between Android tools.
+    void main.selectAndroidTools(deviceKey).catch((error) => {
+      console.warn('Android tools connection unavailable', error)
+    })
+    return () => {
+      void main.selectAndroidTools(null).catch(() => {})
+    }
+  }, [deviceKey])
+}
+
+const IosTool = observer(function IosTool({ device, page }: { device: ITarget; page: ToolPage }) {
+  if (!hasIosTools(device)) return <p role="status">{t('iosToolsTrust')}</p>
+
+  const deviceKey = device.key
+  switch (page) {
+    case 'webview':
+      return <IosWebTools deviceKey={deviceKey} />
+    case 'layout':
+    case 'screenshot':
+      return <IosWdaTools deviceKey={deviceKey} panel={page} />
+    default:
+      return <IosDeviceTools deviceKey={deviceKey} panel={page} />
+  }
+})
+
+const DeviceArea = observer(function DeviceArea() {
+  const { panel, ready, overviewTarget, target } = store
+  if (!ready) {
+    return panel === 'overview' || panel === 'settings' ? null : <PannelLoading />
+  }
+
+  if (store.iosToolsInterrupted) {
+    return (
+      <Panel key="interrupted-ios-tools" id={panel} active>
+        <p role="status">{t('iosToolsDisconnected')}</p>
+        <DeviceSwitcher selectId="interrupted-workspace-device" />
+      </Panel>
+    )
+  }
+
+  if (overviewTarget?.platform === 'ios') {
+    if (!isToolPage(panel)) return null
+    return (
+      <Panel key={overviewTarget.key + '/' + panel} id={panel} active>
+        <IosTool device={overviewTarget} page={panel} />
+      </Panel>
+    )
+  }
+
   return (
-    <>
-      <Workspace onOpenSettings={openSettings}>
-        <Panel id="settings" active={store.panel === 'settings'}>
-          <SettingsContent />
+    <div key={target?.key || ''}>
+      {Object.entries(desktopTools).map(([id, Tool]) => (
+        <Panel key={id} id={id} active={panel === id}>
+          <Tool />
         </Panel>
-        <Panel id="devices" active={store.panel === 'devices'}><Devices /></Panel>
-        <Panel id="overview" active={store.panel === 'overview'}>
-          {store.ready ? <Overview onOpenSettings={openSettings} /> : <PannelLoading />}
-        </Panel>
-        {store.ready && store.overviewTarget?.platform !== 'ios' ? (
-          <div key={store.target?.key || ''}>
-            {panels.map((panel) => (
-              <Panel
-                key={panel.id}
-                id={panel.id}
-                active={store.panel === panel.id}
-              >
-                {panel.content}
-              </Panel>
-            ))}
-          </div>
-        ) : store.ready && ios ? iosTool : !store.ready && !['overview', 'settings'].includes(store.panel) ? (
-          <PannelLoading />
-        ) : null}
-      </Workspace>
-    </>
+      ))}
+    </div>
+  )
+})
+
+export default observer(function App() {
+  const { panel, ready, target } = store
+  useHapDrop(target?.key)
+  useAndroidTools(ready && isToolPage(panel) && target?.platform === 'android' ? target.key : undefined)
+
+  return (
+    <Workspace onOpenSettings={openSettings}>
+      <Panel id="settings" active={panel === 'settings'}>
+        <SettingsContent />
+      </Panel>
+      <Panel id="devices" active={panel === 'devices'}>
+        <Devices />
+      </Panel>
+      <Panel id="overview" active={panel === 'overview'}>
+        {ready ? <Overview onOpenSettings={openSettings} /> : <PannelLoading />}
+      </Panel>
+      <DeviceArea />
+    </Workspace>
   )
 })

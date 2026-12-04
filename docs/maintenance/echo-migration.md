@@ -73,9 +73,9 @@
 | `script` | `build.mjs`、`pack.mjs`、`resources.mjs` | 改 | 设备资源准备、桌面暂存和封装配置分别见[资源准备](#设备资源准备)、[构建暂存](#桌面构建暂存)和[封装调度](#桌面封装配置与调度)。签装和最终制品待验。HDC/Hypium 镜像与 HOScrcpy 库另见 [dev.5 原生材料](dev5-native.md)。 |
 | `build` | `icon.ico`、`icon.png` | 改 | `61e43b0` 的自有品牌素材；取代对应的 Echo blob。[#229](https://github.com/MonsterXia/scrcpy-plus/pull/229) 合入 `cbe9615d`，记录了[生成输入与双平台安装器图标](app-brand-icon.md#echo-来源与发行包读回)。 |
 | `src/common` | `theme.json`、`theme.ts`（main、preload、renderer） | 同 | [#225](https://github.com/MonsterXia/scrcpy-plus/pull/225) 已重写 [主题输入及生成器](#桌面主题生成)，同时验证 `theme.ts` 和 renderer `theme.scss` 的生成结果。 |
-| `src/common` | `types.ts` | 改 | 桌面 IPC 声明和新增平台类型共存，待按实际调用核对。TS 类型会擦除，发行图中同时检查对应运行时桥接。 |
+| `src/common` | `types.ts` | 改 | [工作区和 renderer 批次](#工作区概览布局及-renderer-共享入口)以实际桌面 IPC 调用为契约重写类型，发行图继续检查实际桥接。 |
 | `src/common` | `util.ts`（main、renderer） | 改 | 业务词典注册入口有 MIT 标记；`d4b4be2` 已验证共享翻译契约。词典内容单列。[语言与设置](shared-preferences-migration.md) |
-| `src/common/langs` | `zh-CN.json` | 改 | 业务中文词典仍有 Echo 行。`src/common/util.ts` 与业务英文词典一起注册；#118 的两份共享词典位于 `src/share/common/langs/`。 |
+| `src/common/langs` | `zh-CN.json` | 改 | [工作区和 renderer 批次](#工作区概览布局及-renderer-共享入口)重写业务中文及英文的操作文案，保留字典键和占位符。`src/common/util.ts` 与业务英文词典一起注册；#118 的两份共享词典位于 `src/share/common/langs/`。 |
 | `src/main` | `index.ts`（main） | 改 | `2bc299b` 独立替换启动/退出编排，后续主干入口继续调用各窗口与设备模块。[分批验收](mit-runbook.md) |
 | `src/main/lib` | `menu.ts`（main）、`store.ts`（main） | 改 | `bd33814` 菜单、`3d39ac6` 桌面配置注册表已有独立实现与 IPC 验收；`src/share/main/lib/store.ts` 等依赖由共享窗口对话核查。 |
 | `src/main/lib` | `hdc.ts`（main） | 改 | 已分批替换[独立截图事务](#鸿蒙独立截图事务)和[鸿蒙主机、枚举与概览数据](#鸿蒙主机枚举与概览数据)。继续按 `247b793` 的活动服务契约复验真机与安装版。 |
@@ -88,19 +88,19 @@
 | `src/preload` | `main.ts`（preload） | 改 | [#235](https://github.com/MonsterXia/scrcpy-plus/pull/235) 与 [#250](https://github.com/MonsterXia/scrcpy-plus/pull/250) 已替换设备分派和固定通道实现。契约及安装版待验项见[桌面 preload 记录](desktop-preload-migration.md)。 |
 | `src/renderer` | `icon.css` | 改 | `64cfdda` 合入 #122，自绘 SVG 经 `script/generate-ui-icons.mjs` 生成掩模；另查 Luna 自带样式和字形。[图标验收](ui-assets-migration.md) |
 | `src/renderer` | `icon.json` | 删 | #122 移除旧字形配置。当前 CSS 来自 `src/renderer/icon/*.svg`，已发布组件验证见图标记录，最终发行包还需复查。 |
-| `src/renderer` | `luna.scss`、`theme.scss` | 同 | `theme.scss` 已按 [#225](https://github.com/MonsterXia/scrcpy-plus/pull/225) 重新生成。`luna.scss` 的交互样式继续随共享实现和 Luna 包核对。 |
-| `src/renderer` | `main.scss`、`main.tsx`（renderer） | 改 | [#244](https://github.com/MonsterXia/scrcpy-plus/pull/244) 已替换 renderer 启动入口。`main.scss` 与 `src/share/renderer` 的现用样式继续核对。 |
+| `src/renderer` | `luna.scss`、`theme.scss` | 同 | `theme.scss` 已按 [#225](https://github.com/MonsterXia/scrcpy-plus/pull/225) 重新生成。`luna.scss` 的标题栏偏移与日志色表按兼容值重写，见[工作区记录](#工作区概览布局及-renderer-共享入口)。 |
+| `src/renderer` | `main.scss`、`main.tsx`（renderer） | 改 | [#244](https://github.com/MonsterXia/scrcpy-plus/pull/244) 已替换 renderer 启动入口。`main.scss` 与共享 renderer 的现用样式见[工作区记录](#工作区概览布局及-renderer-共享入口)。 |
 | `src/renderer/assets` | `default-icon.png` | 删 | #122 用自绘 `default-icon.svg` 替换。旧资源/内嵌 WOFF/MiSans 在该批 renderer、ASAR/安装验收有记录；见下方本次产物范围。 |
 | `src/renderer/assets` | `icon.png`（renderer） | 改 | `61e43b0` 更换应用品牌图标。与 `build/icon.*` 同属设计和图标清单。双平台 ASAR 的实际图像与旧素材排查见[发行包读回](app-brand-icon.md#echo-来源与发行包读回)。 |
 | `src/renderer/lib` | `util.ts`（renderer） | 改 | [包安装与设置写入](#renderer-包安装与设置写入)记录原生拖放、选择器、通知及可观察配置写入的独立重写。 |
-| `src/renderer/main` | `App.tsx`（renderer） | 改 | 主窗入口改为工作区组合。`eff5807`、`f13c952` 与 `components/workspace/Workspace.tsx` 的转移待随桌面工作区核对。 |
+| `src/renderer/main` | `App.tsx`（renderer） | 改 | 主窗入口、工作区组合及 `eff5807`、`f13c952` 的后续转移见[工作区记录](#工作区概览布局及-renderer-共享入口)。 |
 | `src/renderer/main` | `App.module.scss` | 删 | `f13c952` 移除旧布局；查 `workspace/{Workspace,Panel}.module.scss` 与当前生成 CSS。 |
 | `src/renderer/main/components/application` | `Application.tsx`（renderer）、`Application.module.scss`、`BundleInfoModal.tsx`（renderer）、`BundleInfoModal.module.scss` | 改 | [#241](https://github.com/MonsterXia/scrcpy-plus/pull/241) 已合入[应用工作区](device-application-panel-migration.md)及拆出的 `ApplicationActions.tsx`。HDC 应用详情和实际设备操作另外验收。 |
 | `src/renderer/main/components/common` | `Copyable.tsx`、`Copyable.module.scss` | 删 | `d3a43b9` 移除闲置组件。#132 比对两版 39 个 renderer 产物及两个现用复制按钮；最终包仍需核对。 |
-| `src/renderer/main/components/common` | `loading.tsx`（renderer） | 改 | 当前 `PannelLoading` 调用 `renderer/components/MirrorStatus` 和同名样式，待复核历史入口与新素材。 |
+| `src/renderer/main/components/common` | `loading.tsx`（renderer） | 改 | 当前工作区加载提示已独立重写，沿用共享状态图标，见[工作区记录](#工作区概览布局及-renderer-共享入口)。 |
 | `src/renderer/main/components/hilog` | `Hilog.tsx`（renderer） | 改 | [#274](https://github.com/MonsterXia/scrcpy-plus/pull/274) 已合入[设备 HiLog 面板](device-hilog-panel-migration.md)。renderer 仍使用 Luna Logcat，设备日志连续性另验。 |
-| `src/renderer/main/components/layout` | `Detail.tsx`（renderer）、`Detail.module.scss`、`Layout.tsx`（renderer）、`Layout.module.scss`、`Screenshot.tsx`（renderer）、`Screenshot.module.scss`、`Tree.tsx`（renderer）、`Tree.module.scss` | 改 | 已替换[布局树转换](#设备布局树转换)、[画布命中](#布局画布命中与绘制)、[截图预览](#布局截图预览)及 [#294 的树与属性](#布局树与属性)。继续跟踪 `Layout.tsx` 的编排与样式、剪贴板调用和 UITest 实机链路。 |
-| `src/renderer/main/components/overview` | `Overview.tsx`（renderer）、`Overview.module.scss`、`PortMappingModal.tsx`（renderer）、`PortMappingModal.module.scss`、`RemoteControllerModal.tsx`（renderer）、`RemoteControllerModal.module.scss` | 改 | [#298](https://github.com/MonsterXia/scrcpy-plus/pull/298) 已合入[端口映射弹窗](#桌面端口映射弹窗)和[鸿蒙遥控弹窗](#鸿蒙遥控弹窗)。设备概览主体与迁入 `workspace/Workspace.module.scss` 的样式继续跟踪。端口后端的真机验收见 #115。 |
+| `src/renderer/main/components/layout` | `Detail.tsx`（renderer）、`Detail.module.scss`、`Layout.tsx`（renderer）、`Layout.module.scss`、`Screenshot.tsx`（renderer）、`Screenshot.module.scss`、`Tree.tsx`（renderer）、`Tree.module.scss` | 改 | 已替换[布局树转换](#设备布局树转换)、[画布命中](#布局画布命中与绘制)、[截图预览](#布局截图预览)及 [#294 的树与属性](#布局树与属性)。布局编排与剪贴板见[工作区记录](#工作区概览布局及-renderer-共享入口)。UITest 实机链路另行复验。 |
+| `src/renderer/main/components/overview` | `Overview.tsx`（renderer）、`Overview.module.scss`、`PortMappingModal.tsx`（renderer）、`PortMappingModal.module.scss`、`RemoteControllerModal.tsx`（renderer）、`RemoteControllerModal.module.scss` | 改 | [#298](https://github.com/MonsterXia/scrcpy-plus/pull/298) 已合入[端口映射弹窗](#桌面端口映射弹窗)和[鸿蒙遥控弹窗](#鸿蒙遥控弹窗)。设备概览主体与迁入 `workspace/Workspace.module.scss` 的样式随[工作区批次](#工作区概览布局及-renderer-共享入口)重写。端口后端的真机验收见 #115。 |
 | `src/renderer/main/components/process` | `Process.tsx`（renderer）、`Process.module.scss` | 改 | [#227](https://github.com/MonsterXia/scrcpy-plus/pull/227) 已合入[设备进程面板](device-process-panel-migration.md)。HDC 枚举和 Electron 自身进程工具窗口各有独立登记。 |
 | `src/renderer/main/components/screenshot` | `Screenshot.tsx`（renderer）、`Screenshot.module.scss` | 改 | [#297](https://github.com/MonsterXia/scrcpy-plus/pull/297) 已合入[独立截图面板](#独立截图面板)。 |
 | `src/renderer/main/components/shell` | `Shell.tsx`（renderer）、`Shell.module.scss`、`Term.tsx`（renderer）、`Term.module.scss` | 改 | [#258](https://github.com/MonsterXia/scrcpy-plus/pull/258) 已合入[设备终端面板](device-shell-panel-migration.md)，覆盖 xterm 接线；真实设备行列数、输出和重连继续验收。 |
@@ -109,7 +109,7 @@
 | `src/renderer/main/components/webview` | `Webview.tsx`（renderer）、`Webview.module.scss` | 改 | [#301](https://github.com/MonsterXia/scrcpy-plus/pull/301) 已合入[轮询、选择、检查器调用与表格改写](#webview-面板)。页头、搜索、状态、键盘与样式的后续替换以及主进程转发见 [鸿蒙工具批次](#鸿蒙命令应用日志和-webview)。 |
 | `src/renderer/main/lib` | `util.ts`（renderer） | 改 | 截图转换见[截图面板 PNG 转换](#截图面板-png-转换)。[端口映射输入](#端口映射输入)已独立替换。布局 XML 入口见[设备布局树转换](#设备布局树转换)。剪贴板写入单独跟踪。 |
 | `src/renderer/main/store` | `application.ts`（renderer）、`layout.ts`（renderer）、`process.ts`（renderer） | 改 | `10a2fb8` 已独立替换三组面板持久化偏好，并引入 `panelPreferences.ts`。该批验证包含旧布局权重的读取。 |
-| `src/renderer/main/store` | `index.ts`（renderer）、`settings.ts`（renderer） | 改 | [#300](https://github.com/MonsterXia/scrcpy-plus/pull/300) 已合入 [Renderer 设置状态](#renderer-设置状态)。`index.ts` 的工作区设备状态继续跟踪；共享偏好与三组面板状态另见 #118、#133。 |
+| `src/renderer/main/store` | `index.ts`（renderer）、`settings.ts`（renderer） | 改 | [#300](https://github.com/MonsterXia/scrcpy-plus/pull/300) 已合入 [Renderer 设置状态](#renderer-设置状态)。`index.ts` 的工作区设备状态见[工作区记录](#工作区概览布局及-renderer-共享入口)。共享偏好与三组面板状态另见 #118、#133。 |
 | `src/renderer/screencast` | `App.tsx`（renderer）、`store.ts`（renderer） | 改 | 投屏渲染窗口装配和会话状态待核。保留本仓设备切换与恢复逻辑。 |
 | `src/renderer/screencast/components` | `Screencast.tsx`（renderer）、`Screencast.module.scss`、`Toolbar.tsx`（renderer）、`Toolbar.module.scss` | 改 | 画布与工具栏仍有旧行，另查 `ToolbarToggle.tsx`、`native-mirror/Toolbar.tsx`。#145 覆盖共享 `ToolbarIcon.tsx`。 |
 | `src/renderer/screencast/lib` | `ScreencastClient.ts`（renderer） | 改 | `5173f34` 合入 #138，取点独立拆至 `pointerPosition.ts`；连接、帧流、输入及会话资源仍需沿实际调用分批。 |
@@ -355,6 +355,15 @@ Electron 实窗、实际设备、安装版仍待验收。回退本批并重建 r
 
 [#294](https://github.com/MonsterXia/scrcpy-plus/pull/294) 已独立审查并合入。Electron 实窗、系统剪贴板、真机及安装版仍待验收。回退这四个输入并重建 renderer 可恢复原树与详情实现。
 
+## 工作区、概览、布局及 renderer 共享入口
+
+对照 `622e369d` 的现行入口及 Echo `2b1439ff` 的历史目录。旧 App、工具栏、布局样式和设备状态由工作区、选择器与分栏接手。原资源名、Luna 网格行为和兼容的持久化字段沿用。
+
+- 主入口重写设备状态读回、选择、导航和共享加载提示。局部或全部发现失败保留已保存的设备偏好，列表只展示确认可用的目标。用户可明确确认暂时显示的候补设备。过期发现和设置读取无法覆盖最近一次用户动作。保留已访问面板的挂载状态以及隐藏区域的键盘隔离。
+- 概览重写字段展示、复制和平台操作。剪贴板保证旧请求回退无法覆盖较新的复制。Layout 用工具面板自身选择的设备读取布局，选项与 Overview 不同时在界面明确显示设备。设备不再可用时停止发布迟到的 XML，并停用对其布局的操作和导出。树、属性、截图及 XML 则继续使用各自已迁移组件。
+- 汇总桌面设备 IPC 的公开参数和返回值，保留实际 preload 通道及 wire 字段。改写应用操作与状态的中英文文案，保留字典键及占位符。共享窗口 resize 监听按订阅生命周期分配，回调更新无需重复绑定。共享样式保留预期 token、日志配色和标题栏偏移，仅退役无调用方的两条样式及旧 hook。
+- 已在合成窗口、真实 React/Luna 组件和生产构建复验。物理设备、系统剪贴板、多屏焦点、真实窗口和安装版验收沿 [MIT Runbook](mit-runbook.md#echo-剩余范围与验收) 跟踪。
+
 ## WebView 面板
 
 以桌面 `7868a337` 的主窗入口、preload 方法、Luna 表格接口和合成设备回归为契约，重新实现 renderer 的前台应用轮询、页面行和选中状态、鸿蒙检查器连接及表格布局。Echo / surunzi 的 `2b1439ff` 已包含两秒轮询、三个可排序的列及 14 像素图标。这些可见参数继续兼容。该批曾保留工作区页头、搜索、状态提示、键盘导航、焦点、部分布局样式和 Luna 接线。后续替换见 [鸿蒙工具批次](#鸿蒙命令应用日志和-webview)，桌面 AGPL-3.0 分发及 Echo 署名沿用。
@@ -447,5 +456,9 @@ Windows 定向 133 项与全量 2,294 项通过，15 项平台跳过。独立复
 | [WebView 面板](#webview-面板) | [#301](https://github.com/MonsterXia/scrcpy-plus/pull/301) · `53af424f` |
 | [鸿蒙前台应用查询](#鸿蒙前台应用查询) | [#302](https://github.com/MonsterXia/scrcpy-plus/pull/302) · `0864c090` |
 | [鸿蒙独立截图事务](#鸿蒙独立截图事务) | [#303](https://github.com/MonsterXia/scrcpy-plus/pull/303) · `a8cbc7e9` |
+| [鸿蒙投屏画布、客户端与工具栏](#鸿蒙投屏画布客户端与工具栏) | [#306](https://github.com/MonsterXia/scrcpy-plus/pull/306) · `32932b80` |
+| [鸿蒙主机、枚举与概览数据](#鸿蒙主机枚举与概览数据) | [#307](https://github.com/MonsterXia/scrcpy-plus/pull/307) · `a2dd1825` |
+| [共享主进程、更新器和发行工作流](#共享主进程更新器和发行工作流) | [#308](https://github.com/MonsterXia/scrcpy-plus/pull/308) · `e8d2a26b` |
+| [鸿蒙命令、应用、日志和 WebView](#鸿蒙命令应用日志和-webview) | [#310](https://github.com/MonsterXia/scrcpy-plus/pull/310) · `b249618c` |
 
 后续任务及验收条件见 [Echo 剩余范围与验收](mit-runbook.md#echo-剩余范围与验收)。路径登记中的“同、改、删”表示与上游比较时的分类，当前处置以对应说明和合入记录为准。

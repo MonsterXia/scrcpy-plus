@@ -1,30 +1,14 @@
-import { RefObject, useEffect } from 'react'
-import ResizeSensor from 'licia/ResizeSensor'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 
 export function useWindowResize(resizeCallback: () => void) {
+  const current = useRef(resizeCallback)
+  useLayoutEffect(() => {
+    current.current = resizeCallback
+  }, [resizeCallback])
+
   useEffect(() => {
-    window.addEventListener('resize', resizeCallback)
-
-    return () => {
-      window.removeEventListener('resize', resizeCallback)
-    }
-  }, [])
-}
-
-export function useResizeSensor(
-  containerRef: RefObject<HTMLElement | null>,
-  resizeCallback: () => void
-) {
-  useEffect(() => {
-    if (!containerRef.current) {
-      return
-    }
-
-    const resizeSensor = new ResizeSensor(containerRef.current)
-    resizeSensor.addListener(resizeCallback)
-
-    return () => {
-      resizeSensor.destroy()
-    }
+    const listener = () => current.current()
+    window.addEventListener('resize', listener)
+    return () => window.removeEventListener('resize', listener)
   }, [])
 }

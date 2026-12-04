@@ -177,24 +177,20 @@ npm run build:main
 
 ### Echo 剩余范围与验收
 
-来源以 Echo 的 `2b1439ff` 为起点，按 [109 项来源和跨文件沿革](echo-migration.md#109-项逐路径登记) 核对现行输入。已合入的实现及其测试按 [Echo 合入记录](echo-migration.md#近期合入记录) 查证。本节登记本轮结束时未开始的实现、待补来源和待验收项。最后一批鸿蒙截图事务为 [#303](https://github.com/MonsterXia/scrcpy-plus/pull/303)，合入 `a8cbc7e9`。后续维护需要另行启动。
+来源以 Echo 的 `2b1439ff` 为起点，按 [109 项来源和跨文件沿革](echo-migration.md#109-项逐路径登记) 核对现行输入。首轮在 [#303](https://github.com/MonsterXia/scrcpy-plus/pull/303) 收口。续批实施和测试见 [Echo 合入记录](echo-migration.md#近期合入记录)，本节持续记录历史来源、实际设备及最终发行制品的待验证据。
 
 审计在 `4c0fdf97` 取 `src/`、`script/` 和工作流中同时存在于上游树的 73 个同名文本路径，使用 `git blame -w -M --line-porcelain` 在本地核对，38 个可读，35 个缺少中间历史对象。来自上游边界的匹配可能是接口名称、兼容常量或格式。改名、复制、拆分和历史对象缺口继续对照源文件登记、正式构建输入和已合入的独立实现证据。
 
-#### 尚未启动的实现与溯源
+#### 应用实现与后续来源核对
 
-| 范围 | 剩余工作与验收条件 |
+| 范围 | 实现与验收记录 |
 | --- | --- |
-| 鸿蒙共享命令与设备缓存 | 核对 `hdc/base.ts` 的桌面有限命令、历史数组分隔符接口、HiLog 使用的 PID 名称缓存及 WebView 转发复用。沿实际调用方确认数组接口能否退出，再迁移仍调用的读写命令。与 UITest 驱动缓存一起复核设备键和 HDC 服务端点的作用域，验证输出、错误、禁止重复写入、断连和端口重用。 |
-| 鸿蒙应用元数据与写入 | 核对 `hdc/bundle.ts` 的应用详情、离线数据和可选商店补全，保留逐应用结果与自动化的离线调用。启动、停止、清数据和清缓存应复用现行设备绑定及成功确认契约，验证命令失败、取消和未知结果。安装、卸载与成功后刷新信号继续分别验收。 |
-| UITest 驱动获取与布局调用 | 核对 `hdc/uitest.ts` 冷启动和热缓存路径、布局读取取消、并行使用者及服务端口重用。将已经独立实现的 hdckit RPC、输入与采集租约对应到各调用方，验证取消后初始化、代理、转发及捕获资源的归属。 |
-| 桌面概览与布局编排 | 核对 `Overview.tsx` 的设备字段、复制与页面编排，`Overview.module.scss` 和迁入 `Workspace.module.scss` 的样式。布局方面核对 `Layout.tsx`、其样式及 `renderer/main/lib/util.ts` 的剩余剪贴板调用。沿正常设备切换验证旧应答、宽窄窗口、两种主题和两种语言。已登记的布局树、属性、截图、XML 和命中计算继续沿各自记录验收。 |
-| 工作区选设备、页面导航和通用样式 | 追踪 `renderer/main/App.tsx`、`store/index.ts`、旧工具栏、设置窗口及 `App.module.scss` 迁到 `Workspace`、`DeviceSwitcher`、`Panel` 和 `SettingsContent` 的路径。核对 `main.scss`、`components/common/loading.tsx` 的当前消费者，以及 `renderer/luna.scss` 中的选中、悬停和间隔行样式。保留平台可用性、旧偏好和窗口切换行为。 |
-| 业务词典、类型及共享入口 | 核对 `common/langs/zh-CN.json` 的旧翻译及后续合并内容、`common/types.ts` 残留声明和实际 IPC。已替换的 [preload 合同](desktop-preload-migration.md)、`common/util.ts`、主题生成和启动入口按现有记录核对生产构建映射及安装版。沿实际消费者验证文案、运行时桥和退役路径。 |
-| WebView 混合来源 | 核对桌面面板 TSX 和 SCSS 保留的页头、搜索、状态、焦点、键盘与布局接线，逐项注明来源或处置。保留实际转发归属、页面身份和 Android 专用入口的回归。构建映射与组件许可随来源验证更新。 |
-| 发行工作流与包元数据 | 追踪 `package.json`、锁文件、`build.yml` 及拆出的 `update-acceptance.yml` 的旧发行语义。核对 `.gitignore` 对生成目录的处置及实际打包输入。按平台核对签装、产物及发布渠道。`build`、`pack`、设备资源准备和 Vite 各按已登记的独立实现与待验收证据追踪。 |
-| 共享窗口与旧子模块 | `electron-share` 是单列来源。复核真实 Electron 输入中的共享 IPC、更新器、启动、窗口或 renderer 辅助层和样式，采纳已有替换记录；如仍带旧实现，注明对应上游提交及许可证。`icon-share` 与旧图标路径按素材来源、生成器及实际产物核对。 |
-| 历史材料和成品内容 | 保留 Echo / surunzi 署名、旧版许可证、历史文档和赞助元数据。对品牌图标、SVG、默认图、字体及被移除的资源按生成输入、打包路径和校验值复核。用当前依赖图、Vite source map 和 ASAR 验证旧路径是否仍被复制或随包；对缺失的历史对象继续查证。 |
+| 鸿蒙共享命令、缓存与应用读写 | 见 [鸿蒙工具批次](echo-migration.md#鸿蒙命令应用日志和-webview)。真实设备继续复验单项失败、超时、取消和日志。 |
+| 截图、布局、WebView 与 UITest | 截图和 [鸿蒙工具](echo-migration.md#鸿蒙命令应用日志和-webview) 已合入。布局和 UITest 的测试按各自记录。真机复验代理冷启动、USB/无线拔插和系统检查器窗口。 |
+| 设备面板、工作区、文案及共享 renderer | 见 [工作区和 renderer 批次](echo-migration.md#工作区概览布局及-renderer-共享入口)。在真实桌面复验窗口缩放、键盘焦点、复制和持久化意图。 |
+| 共享窗口、更新与发行工作流 | 见 [共享主进程与发行记录](echo-migration.md#共享主进程更新器和发行工作流)。`electron-share` 与 `icon-share` 的历史提交按单列来源核对，仍以正式分发输入判断各组件的声明与证据。 |
+| 历史材料和成品内容 | 保留 Echo / surunzi 署名、旧版许可证、历史文档和赞助元数据。对品牌图标、SVG、默认图、字体及被移除的资源按生成输入、打包路径和校验值复核。用当前依赖图、Vite source map 和 ASAR 验证旧路径是否仍被复制或随包。继续补齐缺失历史对象与制品来源。 |
+
 
 #### 已有实现仍需补验
 

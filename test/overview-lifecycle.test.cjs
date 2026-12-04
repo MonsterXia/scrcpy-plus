@@ -5,6 +5,7 @@ const path = require('node:path')
 const vm = require('node:vm')
 const { transformSync, buildSync } = require('esbuild')
 const { JSDOM } = require('jsdom')
+const { load } = require('./helpers/workspace-renderer.cjs')
 const React = require('react')
 const { act } = React
 const { observable, runInAction } = require('mobx')
@@ -35,13 +36,14 @@ const details = name => ({
 // IPC/notifications and unrelated modals are controlled. ToolbarIcon's thin
 // presentation adapter keeps this runnable in CI without src/share.
 async function fixture(t, { strict = false } = {}) {
-  const store = observable({ overviewTarget: target('synthetic-a'), target: target('other-workspace-device') })
+  const store = observable({ panel: 'overview', overviewTarget: target('synthetic-a'), target: target('other-workspace-device') })
+  const panelClipboard = load('src/renderer/main/lib/util.ts')
   const requests = [], notifications = []
   const toolVisibility = []
   const h = React.createElement
   let onClick
   const mocks = {
-    './Overview.module.scss': {}, '../workspace/DeviceSwitcher': () => null, '../workspace/StartMirrorIcon': () => null, '../../store': store,
+    './Overview.module.scss': {}, '../../lib/util': panelClipboard, '../workspace/DeviceSwitcher': () => null, '../workspace/StartMirrorIcon': () => null, '../../store': store,
     'common/util': { t: key => key },
     'share/renderer/lib/util': { notify: (...args) => notifications.push(args) },
     'share/renderer/components/ToolbarIcon': props => {
@@ -90,7 +92,8 @@ async function fixture(t, { strict = false } = {}) {
   await act(async () => root.render(h(strict ? React.StrictMode : React.Fragment,
     null, h(module.exports.default))))
   return {
-    requests, notifications, unmount, store, toolVisibility,
+    requests, notifications, unmount, store, toolVisibility, panelClipboard,
+    container,
     text: () => container.textContent,
     loading: () => !!container.querySelector('[data-loading]'),
     busy: () => container.querySelector('[data-action="refresh"]')?.disabled ?? false,
@@ -216,4 +219,136 @@ test('iPhone overview renders iOS fields, hides Harmony tools and clears old dev
   assert.ok(f.text().includes('iOS 27.2.1'));assert.ok(f.text().includes('24B156'));assert.ok(f.text().includes('V53AP'))
   assert.equal(f.text().includes('harmony'),false);assert.equal(f.text().includes('workspaceDeviceTools'),false)
   assert.equal(f.text().includes('plusIosOverviewHint'),true)
+})
+
+test('Overview copies the exact displayed value and leaves missing fields disabled', async t => {
+  const f = await fixture(t)
+  const serialNum = '序列 <ABC> 💻'
+  await act(async () => f.requests[0].resolve({ ...details('current'), serialNum, memTotal: 0 }))
+  const copied = []
+  const selected = []
+  let refused = false
+  let copiedFromSelection = true
+  Object.defineProperty(window.navigator, 'clipboard', {
+    configurable: true,
+    value: { async writeText(text) {
+      if (refused) throw new Error('Clipboard access denied')
+      copied.push(text)
+    } },
+  })
+  document.execCommand = command => {
+    assert.equal(command, 'copy')
+    const field = document.querySelector('textarea')
+    selected.push(field.value.slice(field.selectionStart, field.selectionEnd))
+    return copiedFromSelection
+  }
+  t.after(() => {
+    delete window.navigator.clipboard
+    delete document.execCommand
+  })
+  const buttonFor = field => f.container.querySelector('[data-overview-field="' + field + '"]').closest('button')
+  const serial = buttonFor('serialNum')
+  const memory = buttonFor('memory')
+  assert.equal(memory.querySelector('[data-overview-field]').textContent, 'unknown')
+  assert.equal(memory.disabled, true)
+  await act(async () => { memory.click(); serial.click() })
+  assert.deepEqual(copied, [serialNum])
+  assert.deepEqual(selected, [])
+  refused = true
+  await act(async () => serial.click())
+  assert.deepEqual(selected, [serialNum])
+  assert.deepEqual(f.notifications.map(([message, options]) => [message, options.icon]),
+    [['copied', 'info'], ['copied', 'info']])
+  copiedFromSelection = false
+  await act(async () => serial.click())
+  assert.equal(selected.length, 2)
+  assert.equal(f.notifications.length, 2, 'a rejected selection copy must not report success')
+})
+
+test('a delayed clipboard rejection never falls back over a newer copy', async t => {
+  const f = await fixture(t)
+  await act(async () => f.requests[0].resolve(details('current')))
+  let rejectFirst
+  const saved = []
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: {
+    async writeText(text) {
+      if (text === 'current-serial') return new Promise((_resolve, reject) => { rejectFirst = reject })
+      saved.push(text)
+    },
+  } })
+  document.execCommand = () => {
+    saved.push(document.querySelector('textarea').value)
+    return true
+  }
+  t.after(() => {
+    delete window.navigator.clipboard
+    delete document.execCommand
+  })
+  await act(async () => f.container.querySelector('[data-overview-field=serialNum]').closest('button').click())
+  await act(async () => f.container.querySelector('[data-overview-field=brand]').closest('button').click())
+  await act(async () => rejectFirst(new Error('older request denied')))
+  assert.deepEqual(saved, ['current-brand'])
+  assert.deepEqual(f.notifications.map(([message]) => message), ['copied'])
+})
+
+test('Layout property copy supersedes a pending Overview fallback across pane changes', async t => {
+  const f = await fixture(t)
+  await act(async () => f.requests[0].resolve(details('current')))
+  const { DOMParser } = require('@xmldom/xmldom')
+  const detail = load('src/renderer/main/components/layout/Detail.tsx', {
+    '../../lib/util': f.panelClipboard,
+    'common/util': { t: key => key },
+  }).default
+  const props = { selected: new DOMParser().parseFromString('<node class="Property class"/>', 'text/xml').documentElement }
+  const host = document.createElement('div')
+  document.body.append(host)
+  const detailRoot = createRoot(host)
+  t.after(async () => {
+    await act(async () => detailRoot.unmount())
+    host.remove()
+    delete window.navigator.clipboard
+    delete document.execCommand
+  })
+  const copied = []
+  let rejectEarlier
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: {
+    async writeText(text) {
+      if (text === 'current-serial') return new Promise((_resolve, reject) => { rejectEarlier = reject })
+      copied.push(text)
+    },
+  } })
+  document.execCommand = () => {
+    copied.push(document.querySelector('textarea')?.value)
+    return true
+  }
+  await act(async () => f.container.querySelector('[data-overview-field=serialNum]').closest('button').click())
+  await act(async () => {
+    runInAction(() => { f.store.panel = 'layout' })
+    detailRoot.render(React.createElement(detail, props))
+  })
+  await act(async () => host.querySelector('button[title=copy]').click())
+  await act(async () => rejectEarlier(new Error('old clipboard write denied')))
+  assert.deepEqual(copied, ['Property class'])
+  assert.deepEqual(f.notifications, [])
+})
+
+test('returning to Overview does not revive a previous pane visit’s clipboard fallback', async t => {
+  const f = await fixture(t)
+  await act(async () => f.requests[0].resolve(details('current')))
+  const old = Promise.withResolvers()
+  let fallback = 0
+  Object.defineProperty(window.navigator, 'clipboard', {
+    configurable: true, value: { writeText: () => old.promise },
+  })
+  document.execCommand = () => { fallback++; return true }
+  t.after(() => {
+    delete window.navigator.clipboard
+    delete document.execCommand
+  })
+  await act(async () => f.container.querySelector('[data-overview-field=serialNum]').closest('button').click())
+  await act(async () => runInAction(() => { f.store.panel = 'layout' }))
+  await act(async () => runInAction(() => { f.store.panel = 'overview' }))
+  await act(async () => old.reject(new Error('previous pane visit')))
+  assert.equal(fallback, 0)
+  assert.deepEqual(f.notifications, [])
 })

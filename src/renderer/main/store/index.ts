@@ -1,57 +1,57 @@
-import { makeObservable, observable, runInAction } from 'mobx'
-import { setMainStore } from '../../lib/util'
+import { action, makeObservable, observable, runInAction } from 'mobx'
+import type { DeviceDiscovery, ITarget } from 'common/types'
 import BaseStore from 'share/renderer/store/BaseStore'
-import isStr from 'licia/isStr'
-import find from 'licia/find'
+import { setMemStore } from 'share/renderer/lib/util'
+import { setMainStore } from '../../lib/util'
+import { isOverviewDevice, isToolPage, restorePage, type WorkspacePage } from '../workspace'
 import { Settings } from './settings'
 import { Application } from './application'
-import { ITarget } from 'common/types'
-import { setMemStore } from 'share/renderer/lib/util'
 import { Process } from './process'
 import { Layout } from './layout'
 
-function normalizePanel(panel: string) {
-  return [
-    'devices',
-    'settings',
-    'overview',
-    'application',
-    'process',
-    'shell',
-    'layout',
-    'screenshot',
-    'hilog',
-    'webview',
-  ].includes(panel)
-    ? panel
-    : 'devices'
+type TargetSelection = ITarget | string | null
+const selectionKeys = {
+  harmonyTarget: 'target',
+  mirrorTarget: 'mirrorTarget',
+  overviewTarget: 'overviewTarget',
+} as const
+type TargetSlot = keyof typeof selectionKeys
+
+function backend(target: ITarget) {
+  return target.platform || 'harmony'
+}
+
+function isHarmonyDevice(target: ITarget) {
+  return !target.platform || target.platform === 'harmony'
 }
 
 class Store extends BaseStore {
   targets: ITarget[] = []
   harmonyTarget: ITarget | null = null
-  get target(): ITarget | null {
-    const selected = this.overviewTarget
-    if (selected?.platform === 'ios') return null
-    if (selected?.platform === 'android') return !selected.state || selected.state === 'ready' ? selected : null
-    return this.harmonyTarget
-  }
   mirrorTarget: ITarget | null = null
   overviewTarget: ITarget | null = null
   targetsError = false
   discoveryErrors: string[] = []
-  panel = 'devices'
+  panel: WorkspacePage = 'devices'
   settings = new Settings()
   application = new Application()
   process = new Process()
   layout = new Layout()
   ready = false
-  private targetsRefreshId = 0
+  private latestDiscovery = 0
+  private preferencesRestored = false
+  private panelSelected = false
+  private iosToolsRoute: { key: string; interrupted: boolean } | undefined = undefined
+  private readonly pendingTargets: Partial<Record<TargetSlot, ITarget>> = {}
+  private migrateMirror = false
+  private clearLegacyTarget = false
+
   constructor() {
     super()
-
-    makeObservable(this, {
+    makeObservable<this, 'pendingTargets' | 'iosToolsRoute'>(this, {
       targets: observable,
+      pendingTargets: observable.shallow,
+      iosToolsRoute: observable.ref,
       harmonyTarget: observable,
       mirrorTarget: observable,
       overviewTarget: observable,
@@ -59,105 +59,230 @@ class Store extends BaseStore {
       discoveryErrors: observable,
       panel: observable,
       ready: observable,
+      selectTarget: action,
+      selectMirrorTarget: action,
+      selectOverviewTarget: action,
+      selectPanel: action,
     })
 
-    this.bindEvent()
-    this.init()
-  }
-  selectTarget = (target: string | ITarget | null) => {
-    const selected = isStr(target) ? find(this.targets, ({ key }) => key === target) : target
-    if (selected === undefined || (selected?.platform && selected.platform !== 'harmony')) return
-    this.harmonyTarget = selected
-    setMainStore('target', selected)
-  }
-  selectOverviewTarget = (target: string | ITarget | null) => {
-    const selected = isStr(target) ? find(this.targets, ({ key }) => key === target) : target
-    if (selected === undefined || (selected?.platform === 'ios' && selected.transport !== 'usb')) return
-    this.overviewTarget = selected
-    setMainStore('overviewTarget', selected)
-    if (selected && (!selected.platform || selected.platform === 'harmony')) this.selectTarget(selected)
-  }
-  selectMirrorTarget = (target: string | ITarget | null) => {
-    const selected = isStr(target) ? find(this.targets, ({ key }) => key === target) : target
-    if (selected === undefined) return
-    this.mirrorTarget = selected
-    setMainStore('mirrorTarget', this.mirrorTarget)
-  }
-  selectPanel(panel: string) {
-    this.panel = normalizePanel(panel)
-    setMainStore('panel', this.panel)
-  }
-  refreshTargets = async () => {
-    const refreshId = ++this.targetsRefreshId
-    let targets: ITarget[] = []
-    let success = true
-    let discoveryErrors: string[] = []
-    try {
-      const result = await main.getDevices()
-      targets = result.targets
-      discoveryErrors = result.errors
-    } catch {
-      success = false
-    }
-    // Only the newest request may publish state or produce a toolbar notice.
-    // Older IPC requests still finish; this does not cancel HDC operations.
-    if (refreshId !== this.targetsRefreshId) {
-      return undefined
-    }
-    runInAction(() => {
-      this.discoveryErrors = discoveryErrors
-      this.targets = targets
-      this.targetsError = !success
-      setMemStore('targets', targets)
-    })
-    const harmonyTargets = targets.filter(target => !target.platform || target.platform === 'harmony')
-    const harmony = harmonyTargets.find(target => target.key === this.harmonyTarget?.key)
-    const mirror = targets.find(target => target.key === this.mirrorTarget?.key)
-    if (harmony) runInAction(() => { this.harmonyTarget = harmony })
-    else if (this.harmonyTarget || harmonyTargets.length) this.selectTarget(harmonyTargets[0] || null)
-    if (mirror) runInAction(() => { this.mirrorTarget = mirror })
-    else if (this.mirrorTarget || targets.length) this.selectMirrorTarget(targets[0] || null)
-    const overviewTargets = targets.filter(target => target.platform !== 'ios' || target.transport === 'usb')
-    const overview = overviewTargets.find(target => target.key === this.overviewTarget?.key)
-    if (overview) runInAction(() => { this.overviewTarget = overview })
-    else if (this.overviewTarget || overviewTargets.length) {
-      if (this.overviewTarget?.platform === 'ios' && !['overview', 'settings', 'devices'].includes(this.panel)) {
-        this.selectPanel('overview')
-      }
-      this.selectOverviewTarget(overviewTargets[0] || null)
-    }
-    return success
-  }
-  private async init() {
-    const panel = await main.getMainStore('panel')
-    if (panel) {
-      runInAction(() => (this.panel = normalizePanel(panel)))
-    }
-
-    const target = await main.getMainStore('target')
-    const mirrorTarget = await main.getMainStore('mirrorTarget')
-    const overviewTarget = await main.getMainStore('overviewTarget')
-    runInAction(() => {
-      // Migrate an older shared Android/iOS selection to the mirroring scope.
-      this.harmonyTarget = target && (!target.platform || target.platform === 'harmony') ? target : null
-      this.mirrorTarget = mirrorTarget || target || null
-      this.overviewTarget = (overviewTarget?.platform !== 'ios' || overviewTarget.transport === 'usb') ? overviewTarget || this.harmonyTarget : this.harmonyTarget
-    })
-    if (!mirrorTarget && target) this.selectMirrorTarget(target)
-    if (target?.platform && target.platform !== 'harmony') setMainStore('target', null)
-    await this.refreshTargets()
-    this.selectPanel(this.panel)
-
-    this.ready = true
-  }
-  private bindEvent() {
     main.on('changeTarget', this.refreshTargets)
-    // Poll all backends, including USB iOS; refreshes are coalesced in main.
-    const poll = async () => {
-      await this.refreshTargets()
-      setTimeout(() => void poll(), 5000)
+    this.scheduleDiscovery()
+    void this.restorePreferences()
+  }
+
+  get target(): ITarget | null {
+    if (this.iosToolsInterrupted) return null
+    const device = this.overviewTarget
+    switch (device?.platform) {
+      case 'ios':
+        return null
+      case 'android':
+        return device.state && device.state !== 'ready' ? null : device
+      default:
+        return this.harmonyTarget
     }
-    setTimeout(() => void poll(), 5000)
+  }
+
+  selectTarget = (target: TargetSelection) => {
+    const device = this.resolveTarget(target)
+    if (device === undefined || (device && !isHarmonyDevice(device))) return
+    this.saveSelection('harmonyTarget', device)
+  }
+
+  selectMirrorTarget = (target: TargetSelection) => {
+    const device = this.resolveTarget(target)
+    if (device === undefined) return
+    this.saveSelection('mirrorTarget', device)
+  }
+
+  selectOverviewTarget = (target: TargetSelection) => {
+    const device = this.resolveTarget(target)
+    if (device === undefined || (device && !isOverviewDevice(device))) return false
+    if (this.iosToolsInterrupted && device?.state && device.state !== 'ready') return false
+    this.iosToolsRoute = undefined
+    this.saveSelection('overviewTarget', device)
+    if (device && isHarmonyDevice(device)) this.selectTarget(device)
+    return true
+  }
+
+  get iosToolsInterrupted() {
+    return this.iosToolsRoute?.interrupted === true
+  }
+
+  get overviewTargetIsFallback() {
+    return !!this.overviewTarget && (this.iosToolsInterrupted || !!this.pendingTargets.overviewTarget)
+  }
+
+  confirmOverviewFallback = (key: string) => {
+    if (!this.overviewTargetIsFallback || this.overviewTarget?.key !== key) return false
+    return this.selectOverviewTarget(key)
+  }
+
+  selectPanel(panel: string) {
+    this.panelSelected = true
+    this.panel = restorePage(panel)
+    if (this.iosToolsInterrupted) {
+      this.iosToolsRoute = undefined
+    } else if (this.iosToolsRoute && !isToolPage(this.panel)) {
+      this.iosToolsRoute = undefined
+      this.reconcile('overviewTarget', this.targets.filter(isOverviewDevice), this.discoveryErrors)
+    }
+    void setMainStore('panel', this.panel)
+  }
+
+  refreshTargets = async () => {
+    const discovery = ++this.latestDiscovery
+    let inventory: DeviceDiscovery | undefined
+    try {
+      inventory = await main.getDevices()
+    } catch {
+      // A failed discovery publishes an empty inventory and an error.
+    }
+    if (discovery !== this.latestDiscovery || !this.preferencesRestored) return undefined
+
+    const devices = inventory?.targets ?? []
+    runInAction(() => {
+      this.targets = devices
+      this.targetsError = inventory === undefined
+      this.discoveryErrors = inventory?.errors ?? []
+      setMemStore('targets', devices)
+
+      this.reconcileTargets(devices, inventory?.errors)
+      if (!this.ready) {
+        if (!this.panelSelected) void setMainStore('panel', this.panel)
+        this.ready = true
+      }
+    })
+    return inventory !== undefined
+  }
+
+  private reconcileTargets(devices: ITarget[], failedBackends: string[] | undefined) {
+    this.reconcile('mirrorTarget', devices, failedBackends)
+    if (failedBackends !== undefined) {
+      // Preserve a legacy non-Harmony pick under the mirror key before replacing
+      // the tools preference, including when its backend is temporarily unavailable.
+      if (this.migrateMirror) {
+        void setMainStore('mirrorTarget', this.pendingTargets.mirrorTarget ?? this.mirrorTarget)
+        this.migrateMirror = false
+      }
+      if (this.clearLegacyTarget) {
+        void setMainStore('target', null)
+        this.clearLegacyTarget = false
+      }
+    }
+    this.reconcile('harmonyTarget', devices.filter(isHarmonyDevice), failedBackends)
+    const overviewDevices = devices.filter(isOverviewDevice)
+    const resumedIos = this.reconcileIosToolRoute(overviewDevices, failedBackends)
+    this.reconcile('overviewTarget', overviewDevices, failedBackends, resumedIos)
+  }
+
+  private reconcileIosToolRoute(devices: ITarget[], failedBackends: string[] | undefined) {
+    if (!isToolPage(this.panel)) return
+
+    // The displayed iPhone may itself be a fallback for a different saved device.
+    const displayed = this.overviewTarget ?? (!this.ready && !this.panelSelected
+      ? this.pendingTargets.overviewTarget
+      : undefined)
+    const route = this.iosToolsRoute
+    const key = route?.key ?? (displayed?.platform === 'ios' ? displayed.key : undefined)
+    if (!key) return
+
+    if (!failedBackends || failedBackends.includes('ios')) {
+      if (!route?.interrupted) this.iosToolsRoute = { key, interrupted: true }
+      return
+    }
+
+    const phone = devices.find((device) => device.platform === 'ios' && device.key === key)
+    if (!phone) {
+      this.iosToolsRoute = undefined
+      this.selectPanel('overview')
+    } else if (route) {
+      if (route.interrupted) this.iosToolsRoute = { key, interrupted: false }
+      return phone
+    }
+  }
+
+  private resolveTarget(target: TargetSelection) {
+    return typeof target === 'string' ? this.targets.find((device) => device.key === target) : target
+  }
+
+  private saveSelection(slot: TargetSlot, device: ITarget | null) {
+    delete this.pendingTargets[slot]
+    if (slot === 'mirrorTarget') this.migrateMirror = false
+    this[slot] = device
+    void setMainStore(selectionKeys[slot], this[slot])
+  }
+
+  private reconcile(
+    slot: TargetSlot,
+    devices: ITarget[],
+    failedBackends: string[] | undefined,
+    resumedDevice?: ITarget,
+  ) {
+    const displayed = this[slot]
+    const pending = this.pendingTargets[slot]
+    const preferred = pending ?? displayed
+    const match = (target: ITarget | null) => target && devices.find(
+      (device) => device.key === target.key && backend(device) === backend(target),
+    )
+    const fallback = resumedDevice ?? devices[0] ?? null
+
+    // Only a fulfilled inventory can establish that a saved device was removed.
+    if (preferred && (failedBackends === undefined || failedBackends.includes(backend(preferred)))) {
+      this.pendingTargets[slot] = preferred
+      const current = match(displayed)
+      const harmonyFallback = slot === 'overviewTarget' && fallback && isHarmonyDevice(fallback)
+        ? this.harmonyTarget
+        : null
+      this[slot] = resumedDevice ?? current ?? harmonyFallback ?? fallback
+      return
+    }
+
+    const matched = match(preferred)
+    if (matched && resumedDevice && resumedDevice !== matched) {
+      // Apply the saved choice when the resumed tool releases the displayed device.
+      this.pendingTargets[slot] = matched
+      this[slot] = resumedDevice
+      return
+    }
+    delete this.pendingTargets[slot]
+    if (matched) {
+      this[slot] = matched
+    } else if (preferred || fallback) {
+      this.saveSelection(slot, fallback)
+      if (slot === 'overviewTarget' && fallback && isHarmonyDevice(fallback) && !this.pendingTargets.harmonyTarget) {
+        this.selectTarget(fallback)
+      }
+    }
+  }
+
+  private async restorePreferences() {
+    const panel = await main.getMainStore('panel')
+    if (panel && !this.panelSelected) runInAction(() => { this.panel = restorePage(panel) })
+
+    const legacyTarget: ITarget | null = await main.getMainStore('target')
+    const mirror: ITarget | null = await main.getMainStore('mirrorTarget')
+    const overview: ITarget | null = await main.getMainStore('overviewTarget')
+    const harmony = legacyTarget && isHarmonyDevice(legacyTarget) ? legacyTarget : null
+
+    // Keep persisted choices private until the newest discovery can reconcile them.
+    runInAction(() => {
+      this.pendingTargets.harmonyTarget = harmony ?? undefined
+      this.pendingTargets.mirrorTarget = mirror || legacyTarget || undefined
+      this.pendingTargets.overviewTarget = overview && isOverviewDevice(overview) ? overview : harmony ?? undefined
+      this.migrateMirror = !mirror && !!legacyTarget
+      this.clearLegacyTarget = !!legacyTarget && !harmony
+      this.preferencesRestored = true
+    })
+
+    void this.refreshTargets()
+  }
+
+  private scheduleDiscovery() {
+    setTimeout(async () => {
+      await this.refreshTargets()
+      this.scheduleDiscovery()
+    }, 5000)
   }
 }
 
