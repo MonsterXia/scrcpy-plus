@@ -5,7 +5,7 @@ export interface ITarget {
   brand?: string
   ohosVersion: string
   sdkVersion: string
-  platform?: 'android' | 'harmony' | 'ios'
+  platform?: MirrorPlatform
   connectionId?: string
   transport?: 'usb' | 'network' | 'receiver'
   state?: 'ready' | 'unauthorized' | 'offline' | 'waiting' | 'unavailable'
@@ -82,90 +82,80 @@ export interface IBundleInfo {
 
 export interface IProcess {
   name: string
+  pid?: string
+  user?: string
+  res?: string
+  '%cpu'?: string
+  'time+'?: string
+  args?: string
+  bundleName?: string
 }
 
-// Rejects on enumeration failure or when every listed target fails to read.
-// A successful enumeration with no connected targets resolves to [].
-export type IpcGetTargets = () => Promise<ITarget[]>
-export type IpcGetDeviceOverview = (key: string) => Promise<Record<string, string | number>>
-export type IpcGetOverview = (connectKey: string) => Promise<{
-  name: string
-  brand: string
-  model: string
+export interface HarmonyOverview {
+  name?: string
+  brand?: string
+  model?: string
+  abi?: string
   serialNum: string
   kernelVersion: string
   processor: string
-  abi: string
   physicalResolution: string
-}>
-export type IpcInputKey = (connectKey: string, keyCode: number) => Promise<void>
-export type IpcScreencap = (connectKey: string) => Promise<string>
-export type IpcGetBundles = (
-  connectKey: string,
-  system?: boolean,
-) => Promise<string[]>
-export type IpcInstallBundle = (
-  connectKey: string,
-  hap: string,
-) => Promise<void>
-export type IpcGetBundleInfos = (
-  connectKey: string,
-  bundleNames: string[],
-) => Promise<IBundleInfo[]>
-export type IpcStartBundle = (
-  connectKey: string,
-  bundleName: string,
-  ability: string,
-) => Promise<void>
-export type IpcStopBundle = (
-  connectKey: string,
-  bundleName: string,
-) => Promise<void>
+  memTotal: number
+  memUsed: number
+}
+
+export interface ForegroundApplication {
+  name: string
+  pid: number
+}
+
+export interface DevicePortMapping {
+  local: string
+  remote: string
+}
+
+// Target-scoped requests share an initial device key. The remaining arguments
+// and result reflect the registered handler, including async port mutations.
+type DeviceRequest<Result, Args extends unknown[] = []> =
+  (deviceKey: string, ...args: Args) => Promise<Result>
+
+// Read failures reject. Only a successful empty enumeration yields [].
+export type IpcGetTargets = () => Promise<ITarget[]>
+export type IpcGetDeviceOverview = DeviceRequest<Record<string, string | number>>
+export type IpcGetOverview = DeviceRequest<HarmonyOverview>
+export type IpcInputKey = DeviceRequest<void, [keyCode: number]>
+export type IpcScreencap = DeviceRequest<string>
+export type IpcGetBundles = DeviceRequest<string[], [system?: boolean]>
+export type IpcInstallBundle = DeviceRequest<void, [filePath: string]>
+export type IpcGetBundleInfos = DeviceRequest<IBundleInfo[], [bundleNames: string[]]>
+export type IpcStartBundle = DeviceRequest<void, [bundleName: string, ability: string]>
+export type IpcStopBundle = DeviceRequest<void, [bundleName: string]>
 export type IpcCleanBundleData = IpcStopBundle
 export type IpcCleanBundleCache = IpcStopBundle
 export type IpcUninstallBundle = IpcStopBundle
-export type IpcGetProcesses = (connectKey: string) => Promise<IProcess[]>
-export type IpcCreateShell = (connectKey: string) => Promise<string>
+export type IpcGetProcesses = DeviceRequest<IProcess[]>
+export type IpcCreateShell = DeviceRequest<string>
 export type IpcActivateHarmonyShell = (sessionId: string) => void
 export type IpcResizeAndroidShell = (sessionId: string, rows: number, cols: number) => Promise<void>
 export type IpcWriteShell = (sessionId: string, data: string | Uint8Array) => Promise<void>
 export type IpcKillShell = (sessionId: string) => void
-export type IpcDumpWindowHierarchy = (connectKey: string) => Promise<string>
-export type IpcListForwards = (connectKey: string) => Promise<
-  {
-    local: string
-    remote: string
-  }[]
->
+export type IpcDumpWindowHierarchy = DeviceRequest<string>
+export type IpcListForwards = DeviceRequest<DevicePortMapping[]>
 export type IpcListReverses = IpcListForwards
-export type IpcForward = (
-  connectKey: string,
-  local: string,
-  remote: string,
-) => void
-export type IpcReverse = (
-  connectKey: string,
-  remote: string,
-  local: string,
-) => void
+export type IpcForward = DeviceRequest<void, [local: string, remote: string]>
+export type IpcReverse = DeviceRequest<void, [remote: string, local: string]>
 export type IpcRemoveForward = IpcForward
 export type IpcRemoveReverse = IpcReverse
-export type IpcGetTopBundle = (connectKey: string) => Promise<{
-  name: string
-  pid: number
-}>
-export type IpcGetWebviews = (connectKey: string, pid: number) => Promise<any[]>
+export type IpcGetTopBundle = DeviceRequest<ForegroundApplication>
+export type IpcGetWebviews = DeviceRequest<any[], [pid: number]>
 export type IpcSetScreencastAlwaysOnTop = (alwaysOnTop: boolean) => void
 export type IpcFitScreencast = (
   width: number,
   height: number,
   verticalInset: number,
 ) => Promise<void>
-export type IpcGetDisplaySize = (connectKey: string) => Promise<{
-  width: number
-  height: number
-}>
-export type IpcCreateCaptureSession = (connectKey: string) => Promise<string>
+export type IpcGetDisplaySize = DeviceRequest<{ width: number; height: number }>
+export type IpcCreateCaptureSession = DeviceRequest<string>
 export interface CaptureFrameMetadata {
   codec: 'h264' | 'error'
   timestamp?: number
@@ -194,7 +184,7 @@ export type ScreencastInputAction =
   | { type: 'text'; text: string }
   | { type: 'keys'; keys: number[] }
 export type IpcScreencastInput = (sessionId: string, action: ScreencastInputAction) => Promise<void>
-export type IpcOpenHilog = (connectKey: string) => Promise<string>
+export type IpcOpenHilog = DeviceRequest<string>
 export type IpcCloseHilog = (hilogId: string) => Promise<void>
 export type IpcPauseHilog = IpcCloseHilog
 export type IpcResumeHilog = IpcCloseHilog

@@ -17,11 +17,11 @@ test('application and shared strings use distinct complete English and Chinese t
   assert.equal(t('overview'), 'Overview')
   assert.equal(t('settings'), 'Settings')
   assert.equal(t('install'), 'Install')
-  assert.equal(t('totalBundle', { total: 3 }), 'Applications: 3')
+  assert.equal(t('totalBundle', { total: 3 }), 'Application count: 3')
   i18n.locale('zh-CN')
   assert.equal(t('overview'), '概览')
   assert.equal(t('settings'), '设置')
-  assert.equal(t('totalBundle', { total: 3 }), '共 3 个应用')
+  assert.equal(t('totalBundle', { total: 3 }), '应用数：3')
   assert.equal(t('install'), '安装')
 })
 
