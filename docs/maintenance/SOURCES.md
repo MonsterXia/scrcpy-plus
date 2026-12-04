@@ -1,8 +1,8 @@
 # 维护来源记录
 
-2026-12-04 用户提供专用签名测试 IPA，补齐 [PR #148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 暂缓的 Windows x64 USB 真机项。原样冻结助手通过安装、精确查询、卸载和前后清单比对，见[补验记录](ios-usb-windows-acceptance.md#有效签名-ipa2026-12-04)。
+2026-12-04 用户提供专用签名测试 IPA，补齐 [PR #148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 暂缓的 Windows x64 USB 真机项。原样冻结助手通过安装、精确查询、卸载和前后清单比对，见[补验记录](ios-usb-windows-acceptance.md#有效签名-ipa-2026-12-04)。
 
-[PR #148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 按用户要求分阶段收录 Windows x64 USB iPhone 证据：本轮记录配对读取、物理拔插、坏包拒绝和暂存恢复；有效签名 IPA 的安装、查询和卸载留待后续。见 [Windows 验收记录](ios-usb-windows-acceptance.md)。
+[PR #148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 按用户要求分阶段收录 Windows x64 USB iPhone 证据：当时记录了配对读取、物理拔插、坏包拒绝和暂存恢复；暂缓的有效签名 IPA 安装、查询和卸载已由 2026-12-04 补验完成。见 [Windows 验收记录](ios-usb-windows-acceptance.md)。
 
 2026-12-01 用户补充要求独立重写 README 所列的 Echo 派生实现及 hdckit、Luna、Licia。基线为 `87e36e54`，范围、既有证据与剩余验收见[四项上游重写验收](mit-runbook.md#四项上游重写验收)。
 

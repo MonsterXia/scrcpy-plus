@@ -30,7 +30,7 @@ Get-FileHash -Algorithm SHA256 $helper | Select-Object -ExpandProperty Hash
 
 中断测试使用不可安装的合成数据，验证真实 AFC 写入应答、取消与恢复，不等同于成功安装应用。详细复验和回退原则见[应用写入组件记录](ios-usb-app-writes.md#复验与回退)。无设备 Python 回归与 PR CI 单列，不替代真机结果。
 
-## 有效签名 IPA（2026-12-04）
+## 有效签名 IPA 2026-12-04
 
 使用从主干提交 `057121ad` 按项目 PyInstaller 规格构建的 Windows x64 原样冻结助手，在一台已配对的 USB iPhone 上完成此前暂缓的验收。使用专用签名测试 IPA、新建隔离 journal；未更改或安装描述文件。冻结前核对锁定依赖，另有 67 项 Python 助手测试通过。这些单测不计入真机结果。
 
