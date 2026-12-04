@@ -16,7 +16,7 @@ const processHeader = 'UID PID PPID C STIME TTY TIME CMD'
 const socketHeader = 'Num RefCount Protocol Flags Type St Inode Path'
 const remote = 'localabstract:scrcpy_grpc_socket'
 
-async function fixture(t) {
+async function fixture(t, warmup = false) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'uitest-native-retirement-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   const state = { boot: originalBoot, started: '812', pid: '731', starts: [], stops: [], commands: [], mutations: [] }
@@ -83,6 +83,10 @@ async function fixture(t) {
       const marker = command.includes('&& echo ') ? '\n' + command.split('&& echo ')[1] : ''
       return respond(socketHeader + sockets + marker)
     }
+    if (/^cat \/proc\/net\/tcp6? && echo CROSS_HOST_READ_COMPLETE$/.test(command)) {
+      return respond('sl local_address rem_address st\nCROSS_HOST_READ_COMPLETE')
+    }
+    if (command.startsWith('sha256sum ')) return respond('')
     if (command.startsWith('ps -ef')) {
       const row = state.process ? '\nshell ' + state.pid + ' 1 0 00:00 ? 00:00 ' + state.process : ''
       const marker = command.includes('&& echo ') ? '\n' + command.split('&& echo ')[1] : ''
@@ -113,10 +117,11 @@ async function fixture(t) {
       ? { result: { width: 100, height: 200 } } : { sessionId: 17 },
   })
   h.evictDriver()
+  if (warmup) assert.equal(await h.prepareTarget(key, 0.5, () => true), true)
   h.show()
   const window = h.current()
-  await h.start()
-  assert.equal(state.starts.length, 1)
+  if (!warmup) await h.start()
+  assert.equal(state.starts.length, warmup ? 0 : 1)
   return { h, window, state }
 }
 
@@ -125,15 +130,13 @@ for (const event of ['remove', 'trackerLost']) {
     const { h, window, state } = await fixture(t)
     const mutations = state.mutations.length
     state.resourcesDisappear = true
-    state.keepForward = event === 'trackerLost'
-    const previousForward = state.forward.split(' ')[1]
     if (event === 'trackerLost') h.loseTracker()
     else { h.trackerEvent('remove', key); h.trackerEvent('add', key) }
     assert.deepEqual(await h.invoke('getDisplaySize', [key]), { width: 100, height: 200 })
     await h.closeCapture(window)
     assert.equal(state.stops.length, 1)
     assert.equal(state.stops[0], state.starts[0])
-    assert.deepEqual(state.mutations.slice(mutations), state.keepForward ? [['fport', 'rm', previousForward, remote]] : [])
+    assert.equal(state.mutations.length, mutations)
     assert.ok(state.commands.some(args => args[0] === 'fport' && args[1] === 'ls'))
 
     window.destroy()
@@ -170,7 +173,7 @@ test('a surviving original native forward keeps replacement-start blocked until 
   state.foreignSocket = true
   h.trackerEvent('remove', key)
   h.trackerEvent('add', key)
-  await assert.rejects(h.closeCapture(window), /Native socket is still occupied/)
+  await assert.rejects(h.closeCapture(window), /Retired native forward is still present/)
   assert.equal(state.mutations.length, mutations)
   const unrelated = 'another-device ' + state.forward.split(' ')[1] + ' localabstract:other [Forward]'
   state.forward = unrelated
@@ -190,7 +193,7 @@ test('a recycled PID with the original extension name cannot authorize retired c
   assert.ok(state.forward)
 })
 
-test('a route change during retired inventory blocks the forward write until a fresh guarded retry', async t => {
+test('a route change cancels retired inventory until a fresh guarded retry', async t => {
   const { h, window, state } = await fixture(t)
   const mutations = state.mutations.length
   state.resourcesDisappear = true
@@ -213,21 +216,65 @@ test('a route change during retired inventory blocks the forward write until a f
   await assert.rejects(h.closeCapture(window), /Native cleanup authority changed/)
   assert.equal(state.mutations.length, mutations)
   state.boot = boot
+  state.forward = undefined
   await h.closeCapture(window)
-  assert.deepEqual(state.mutations.slice(mutations).map(args => args.slice(0, 2)), [['fport', 'rm']])
+  assert.equal(state.mutations.length, mutations)
 })
 
-test('a new boot discovered after the exact forward lookup cannot receive the removal', async t => {
+test('a new boot discovered after exact forward lookup cannot confirm retirement', async t => {
   const { h, window, state } = await fixture(t)
   const mutations = state.mutations.length
   state.resourcesDisappear = true
   state.keepForward = true
   let listings = 0
   state.onCommand = (args) => {
-    if (args[1] === 'ls' && ++listings === 2) state.boot = changedBoot
+    if (args[1] === 'ls' && ++listings === 1) state.boot = changedBoot
   }
   h.loseTracker()
   await assert.rejects(h.closeCapture(window), /Native cleanup authority changed/)
   assert.equal(state.mutations.length, mutations)
   assert.ok(state.forward)
 })
+
+test('retired cleanup cannot remove a same-boot replacement forward with the exact tuple', async t => {
+  const { h, window, state } = await fixture(t)
+  const originalForward = state.forward
+  const mutations = state.mutations.length
+  state.resourcesDisappear = true
+  state.keepForward = true
+  let listings = 0
+  state.onCommand = args => {
+    if (args[1] === 'ls' && ++listings === 2) state.foreignSocket = true
+  }
+  h.loseTracker()
+  await assert.rejects(h.closeCapture(window), /Retired native forward is still present/)
+  assert.equal(state.forward, originalForward)
+  assert.equal(state.mutations.length, mutations)
+  assert.equal(state.stops[0], state.starts[0])
+})
+
+for (const event of ['remove', 'trackerLost']) {
+  test('retired native warmup permits JPEG capture without touching its old forward after ' + event, async t => {
+    const { h, window, state } = await fixture(t, true)
+    const mutations = state.mutations.length
+    const originalForward = state.forward
+    if (event === 'trackerLost') h.loseTracker()
+    else { h.trackerEvent('remove', key); h.trackerEvent('add', key) }
+
+    const id = await h.create(key, window)
+    await h.startSession(id, 0.5, 1, window)
+    assert.equal(await h.invoke('retryCaptureVideo', [id, 1, 1], window), false)
+    assert.equal(state.starts.length, 0)
+    assert.equal(state.forward, originalForward)
+    assert.equal(state.mutations.length, mutations)
+    assert.ok(state.process)
+    await h.stopSession(id, window)
+
+    state.process = undefined
+    state.forward = undefined
+    const next = await h.create(key, window)
+    await h.startSession(next, 0.5, 1, window)
+    assert.equal(state.starts.length, 1)
+    await h.stopSession(next, window)
+  })
+}

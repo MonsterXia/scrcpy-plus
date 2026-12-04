@@ -218,8 +218,8 @@ export class NativeVideo {
     }
     return started
   }
-  private async recoveredSocketIsFree(read = (command: string) => this.shell(command)) {
-    const inventory = await read('cat /proc/net/unix && echo NATIVE_SOCKET_READ_COMPLETE')
+  private async recoveredSocketIsFree() {
+    const inventory = await this.shell('cat /proc/net/unix && echo NATIVE_SOCKET_READ_COMPLETE')
     if (!inventory.endsWith('\nNATIVE_SOCKET_READ_COMPLETE')) throw new Error('Native socket inventory unconfirmed')
     const rows = inventory.slice(0, -'\nNATIVE_SOCKET_READ_COMPLETE'.length).split(/\r?\n/)
     if (!/^\s*Num\s+RefCount\s+(?:Protocol|Proto)\s+Flags\s+Type\s+(?:St|State)\s+Inode\s+Path\s*$/.test(rows.shift() || '') ||
@@ -499,18 +499,9 @@ export class NativeVideo {
       if (!port || port !== this.port || !this.forwardConfirmed) {
         throw new Error('Retired native forward identity unconfirmed')
       }
-      const present = async () => this.hasForward(await command(['fport', 'ls']), port, true)
-      if (await present()) {
-        if (!await this.recoveredSocketIsFree(read)) {
-          throw new Error('Native socket is still occupied; refusing to remove a possibly reused forward')
-        }
-        if (await present()) {
-          await checkBoot()
-          // Verify the exact removal even when its reply is lost.
-          await command(['fport', 'rm', `tcp:${port}`, REMOTE_SOCKET]).catch(() => {})
-          if (await present()) throw new Error('Retired native forward removal unconfirmed')
-        }
-      }
+      const present = this.hasForward(await command(['fport', 'ls']), port, true)
+      await checkBoot()
+      if (present) throw new Error('Retired native forward is still present')
     }
     // Keep the journal for a future live-route reclaim if the inert copy remains.
     const file = `/data/local/tmp/${owner.name}`

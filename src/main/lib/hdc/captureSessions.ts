@@ -37,7 +37,7 @@ interface Device {
   tail: Promise<void>
   pending: number
   lease?: Lease
-  prepared?: { driver: CaptureUiDriver; ready: boolean; releaseControl: () => void }
+  prepared?: { driver: CaptureUiDriver; ready: boolean; retired?: boolean; releaseControl: () => void }
 }
 
 const registered = new Map<WebContents, Owner>()
@@ -76,11 +76,16 @@ function enqueue<T>(device: Device, operation: () => Promise<T>) {
   return task
 }
 
-async function discardPrepared(device: Device) {
+async function discardPrepared(device: Device, allowRetiredPending = false) {
   const prepared = device.prepared
   if (!prepared) return
   prepared.ready = false
-  await prepared.driver.discardNativePreparation(() => bindHdcRoute(device.connectKey))
+  try {
+    await prepared.driver.discardNativePreparation(() => bindHdcRoute(device.connectKey))
+  } catch (error) {
+    if (allowRetiredPending && prepared.retired) return
+    throw error
+  }
   prepared.releaseControl()
   if (device.prepared === prepared) device.prepared = undefined
 }
@@ -183,6 +188,7 @@ export function retireCaptureSessions(key?: string) {
     const prepared = device.prepared
     if (!prepared || (key !== undefined && device.connectKey !== key)) continue
     prepared.ready = false
+    prepared.retired = true
     void enqueue(device, async () => {
       if (device.prepared === prepared) await discardPrepared(device)
     }).catch(() => console.error('Retired native preparation cleanup is unconfirmed'))
@@ -406,7 +412,9 @@ export function initCaptureIpc(
       // before another session may acquire input, even after daemon reset.
       if (device.lease) await stopLease(device, device.lease)
     }
-    if (device.prepared && (!device.prepared.ready || device.prepared.driver !== driver)) await discardPrepared(device)
+    if (device.prepared && (!device.prepared.ready || device.prepared.driver !== driver)) {
+      await discardPrepared(device, true)
+    }
     try {
       if (device.lease) await stopLease(device, device.lease)
       else if (!device.prepared) await driver.stopCaptureScreen()
@@ -426,11 +434,15 @@ export function initCaptureIpc(
       }
     })
     const lease = { session, driver, scope, releaseControl: driver.holdControl() }
-    device.prepared?.releaseControl()
-    device.prepared = undefined // transfer ownership without an async gap
+    if (device.prepared?.driver === driver) {
+      device.prepared.releaseControl()
+      device.prepared = undefined // transfer ownership without an async gap
+    }
     device.lease = lease
     try {
-      await driver.startOwnedCapture(scope, scale, preferVideo)
+      // A retired standby still owns its native resources, but never owned input
+      // or JPEG capture. Keep its cleanup record and let this lease use JPEG.
+      await driver.startOwnedCapture(scope, scale, preferVideo && !device.prepared)
     } catch (error) {
       scope.dispose()
       try {
@@ -477,6 +489,12 @@ export function initCaptureIpc(
         const lease = device.lease
         if (!current(session, generation) || lease?.session !== session || !lease.scope.active) {
           throw new Error('Video promotion requires an active capture')
+        }
+        if (name === 'retryCaptureVideo' && device.prepared?.retired) {
+          await discardPrepared(device, true)
+          if (device.prepared || !current(session, generation) || !lease.scope.active) {
+            return { task: Promise.resolve(false) }
+          }
         }
         const task = name === 'retryCaptureVideo'
           ? lease.driver.retryCaptureVideo(lease.scope, promotion)
