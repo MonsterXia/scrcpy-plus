@@ -66,15 +66,16 @@ async function fixture(t, metadata) {
     // Only the component's poll clock is inert; Luna runs its actual lifecycle.
     setTimeout: () => 1, clearTimeout() {},
     main: {
-      async getTopBundle(key) {
+      async getHarmonyWebviewBundle(key) {
         assert.equal(key, 'synthetic-target')
-        return { name: 'synthetic.bundle', pid: 123 }
+        return { name: 'synthetic.bundle', pid: 123, generation: 1 }
       },
-      async getWebviews(key, pid) {
+      async getWebviews(key, pid, generation) {
         assert.equal(key, 'synthetic-target'); assert.equal(pid, 123)
+        assert.equal(generation, 1)
         return [page]
       },
-      openWindow: (...args) => opened.push(args),
+      inspectHarmonyWebview: (...args) => opened.push(args),
       openExternal: (...args) => opened.push(args),
     },
     require: id => Object.hasOwn(mocks, id) ? mocks[id] : require(id),
@@ -134,7 +135,7 @@ for (const faviconUrl of [
     await f.click('debug')
     assert.deepEqual(f.opened, [
       ['https://example.test/page?x=1&y=2'],
-      ['devtools://devtools/bundled/inspector.html?ws=127.0.0.1:1234/devtools/page/synthetic-page', 'devtools'],
+      ['synthetic-target', 123, 'synthetic-page', 1],
     ])
   })
 }

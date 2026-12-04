@@ -1,39 +1,50 @@
 .page {
+  --webview-gutter: 24px;
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+  display: grid;
+  grid-template:
+    'heading' auto
+    'controls' auto
+    'message' auto
+    'results' minmax(0, 1fr)
+    'status' auto / minmax(0, 1fr);
   background: var(--workspace-surface);
   color: var(--workspace-text);
 }
 .heading {
-  padding: 24px 24px 18px;
-  flex-shrink: 0;
+  grid-area: heading;
+  padding-block: 24px 18px;
+  padding-inline: var(--webview-gutter);
+
   h1 {
-    margin: 0 0 7px;
+    margin: 0;
     font-size: 23px;
     font-weight: 650;
     letter-spacing: -0.5px;
   }
+
   p {
-    margin: 0;
+    margin: 7px 0 0;
     color: var(--workspace-secondary);
     font-size: 13px;
   }
 }
 .toolbar {
+  grid-area: controls;
   display: flex;
-  flex-wrap: wrap;
+  flex-flow: row wrap;
   gap: 10px;
   align-items: center;
-  margin: 0 24px;
-  padding: 12px 0;
+  margin-inline: var(--webview-gutter);
+  padding-block: 12px;
   border-block: 1px solid var(--workspace-line);
-  input {
-    width: 230px;
-    min-width: 140px;
-    padding: 7px 10px;
+
+  input[type='search'] {
+    inline-size: 230px;
+    min-inline-size: 140px;
+    padding-block: 7px;
+    padding-inline: 10px;
     border: 1px solid var(--workspace-line);
     border-radius: 7px;
     background: var(--workspace-bg);
@@ -45,16 +56,18 @@
 .bundle {
   color: var(--workspace-secondary);
   overflow-wrap: anywhere;
-  min-width: 0;
-  max-width: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 .actions {
   display: flex;
   gap: 6px;
-  margin-left: auto;
+  margin-inline-start: auto;
+
   button {
-    padding: 7px 10px;
-    min-height: 30px;
+    padding-block: 7px;
+    padding-inline: 10px;
+    min-block-size: 30px;
     border-radius: 6px;
     border: 1px solid var(--workspace-line);
     color: var(--workspace-text);
@@ -65,17 +78,17 @@
   }
 }
 .body {
+  grid-area: results;
   position: relative;
-  flex: 1;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  min-height: 0;
   overflow: hidden;
-  margin: 14px 24px 0;
+  margin-block-start: 14px;
+  margin-inline: var(--webview-gutter);
   border: 1px solid var(--workspace-line);
   border-radius: 9px;
   > :global(.luna-data-grid) {
-    border-width: 0;
+    border: 0;
     color: var(--workspace-text);
 
     :global(.luna-data-grid-header) {
@@ -97,17 +110,21 @@
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  align-content: center;
+  justify-items: center;
   color: var(--workspace-secondary);
   pointer-events: none;
 }
 .error {
+  grid-area: message;
   display: flex;
   justify-content: space-between;
   gap: 12px;
   align-items: center;
-  margin: 10px 24px 0;
-  padding: 10px 12px;
+  margin-block-start: 10px;
+  margin-inline: var(--webview-gutter);
+  padding-block: 10px;
+  padding-inline: 12px;
   border: 1px solid var(--workspace-line);
   border-radius: 8px;
   color: var(--workspace-danger);
@@ -119,16 +136,18 @@
   }
 }
 .footer {
-  padding: 10px 24px 14px;
+  grid-area: status;
+  padding-block: 10px 14px;
+  padding-inline: var(--webview-gutter);
   color: var(--workspace-secondary);
   font-size: 11px;
 }
 
 .selected-url {
   overflow-wrap: anywhere;
-  max-height: 44px;
+  max-block-size: 44px;
   overflow-y: auto;
   color: var(--workspace-text);
-  margin-bottom: 5px;
+  margin-block-end: 5px;
   user-select: text;
 }

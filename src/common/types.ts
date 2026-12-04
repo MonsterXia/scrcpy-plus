@@ -154,7 +154,13 @@ export type IpcGetTopBundle = (connectKey: string) => Promise<{
   name: string
   pid: number
 }>
-export type IpcGetWebviews = (connectKey: string, pid: number) => Promise<any[]>
+export type IpcGetWebviews = (connectKey: string, pid: number, generation?: number) => Promise<any[]>
+export type IpcGetHarmonyWebviewBundle = (connectKey: string) => Promise<{
+  name: string
+  pid: number
+  generation: number
+}>
+export type IpcInspectHarmonyWebview = (connectKey: string, pid: number, id: string, generation: number) => Promise<void>
 export type IpcSetScreencastAlwaysOnTop = (alwaysOnTop: boolean) => void
 export type IpcFitScreencast = (
   width: number,

@@ -2,6 +2,7 @@ import { listShellDirectory } from './directoryListing'
 import { workspaceArtifact } from './workspaceArtifacts'
 import { waitForRead } from './waitForRead'
 import { runOneShotShell } from './oneShotShell'
+import { isHarmonyBundleName } from '../../lib/hdc/bundleName'
 import type { DeviceDiscovery, ITarget } from '../../../common/types'
 import { AutomationFault, checkContext, isRecord, UnconfirmedProcessCleanup } from '../../../common/automation/protocol'
 import type { AutomationContext } from '../../../common/automation/protocol'
@@ -24,7 +25,7 @@ interface Dependencies {
   processes(key: string,context: DeviceOperationContext): Promise<unknown>
 }
 export function validateBundleName(value: unknown): asserts value is string {
-  if (typeof value !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_.]{0,254}$/.test(value)) throw new AutomationFault('INVALID_ARGUMENT', 'Invalid application bundle name')
+  if (!isHarmonyBundleName(value)) throw new AutomationFault('INVALID_ARGUMENT', 'Invalid application bundle name')
 }
 export type TargetOperation = (params: Record<string, unknown>, context: AutomationContext, target: ITarget) => Promise<unknown>
 export type TargetTools = Record<string, TargetOperation>

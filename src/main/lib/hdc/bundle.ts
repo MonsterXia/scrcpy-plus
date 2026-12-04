@@ -1,15 +1,13 @@
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
-import {
-  IBundleInfo,
-} from 'common/types'
+import type { IBundleInfo } from 'common/types'
 import type { DeviceClient } from './serverPort'
 import { handleEvent } from 'share/main/lib/util'
 import { shell } from './base'
 import { getBundles } from './bundleList'
+import { isHarmonyBundleName } from './bundleName'
 import { parseForegroundBundle } from './foregroundBundle'
 import { getOnlineBundleInfo } from './onlineBundleInfo'
 import log from 'share/common/log'
-import startWith from 'licia/startWith'
 import { sendAll } from 'share/main/lib/window'
 
 const logger = log('hdcBundle')
@@ -18,200 +16,240 @@ let client: DeviceClient
 
 export { getBundles }
 
-export const getBundleInfos = async (connectKey: string, bundleNames: string[], context?: DeviceOperationContext) => {
-  const result: IBundleInfo[] = []
-  // Probe the connected device, not the app's target API. Keep this scoped to
-  // one request so reconnects and system updates cannot leave stale support.
-  let supportsLabel: boolean | undefined
+interface BundleDump {
+  name?: unknown
+  installTime?: unknown
+  releaseType?: unknown
+  mainEntry?: unknown
+  hapModuleNames?: unknown[]
+  hapModuleInfos?: { mainAbility?: unknown; abilityInfos?: { name?: unknown }[] }[]
+  applicationInfo?: {
+    bundleName?: unknown
+    label?: unknown
+    isSystemApp?: unknown
+    versionName?: unknown
+    apiTargetVersion?: unknown
+    vendor?: unknown
+  }
+}
 
-  for (const bundleName of bundleNames) {
+function parseBundleDump(output: string, bundleName: string) {
+  const text = output.trim()
+  const headerEnd = text.indexOf('\n')
+  const hasHeader = headerEnd >= 0 && text.slice(0, headerEnd).trim() === bundleName + ':'
+  if (text[0] !== '{' && !hasHeader) {
+    throw new Error('Unexpected bm dump header or command error: ' + text.slice(0, 160))
+  }
+
+  const dump: BundleDump | null = JSON.parse(text[0] === '{' ? text : text.slice(headerEnd + 1))
+  const app = dump?.applicationInfo
+  if (!dump || !app || typeof app !== 'object' || Array.isArray(app)) {
+    throw new Error('Missing or invalid applicationInfo')
+  }
+  const reportedNames = [dump.name, app.bundleName]
+  if (reportedNames.some(name => name !== undefined && name !== bundleName)) {
+    throw new Error('bm dump bundle name does not match the requested bundle')
+  }
+
+  return { dump, app }
+}
+
+function findLaunchAbility(dump: BundleDump): string | undefined {
+  const { hapModuleNames, hapModuleInfos, mainEntry } = dump
+  if (!Array.isArray(hapModuleNames) || !Array.isArray(hapModuleInfos)) return
+  const index = hapModuleNames.indexOf(mainEntry)
+  if (index < 0) return
+  const entry = hapModuleInfos[index]
+  const ability = entry?.mainAbility || entry?.abilityInfos?.[0]?.name
+  return typeof ability === 'string' && ability ? ability : undefined
+}
+
+function deviceLabel(value: unknown): string | undefined {
+  if (typeof value !== 'string') return
+  const text = value.trim()
+  if (text[0] === '$' || /^(error|usage)\s*:/i.test(text)) return
+  for (const char of text) {
+    if (char.charCodeAt(0) < 32) return
+  }
+  return text || undefined
+}
+
+function validateDesktopBundleName(value: unknown, context?: DeviceOperationContext) {
+  if (!context && !isHarmonyBundleName(value)) {
+    throw new Error('Invalid application bundle name')
+  }
+}
+
+export async function getBundleInfos(
+  connectKey: string,
+  bundleNames: string[],
+  context?: DeviceOperationContext
+): Promise<IBundleInfo[]> {
+  const read = (command: string) => shell(connectKey, command, context)
+  let labelSupport: Promise<boolean> | undefined
+
+  async function resolveLabel(bundleName: string, command: string) {
+    // Share the probe within this request. Later refreshes query the device again.
+    labelSupport ??= read('bm dump -h').then(
+      help => /^\s*-l,\s*--label\b/m.test(help),
+      error => {
+        logger.warn('Failed to check bundle label support', connectKey, error)
+        return false
+      }
+    )
+    if (!await labelSupport) return
+
     try {
-      // Keep transport, parsing and metadata tied to this bundle. The shared
-      // batch shell framing cannot isolate transport failures or delimiter text.
-      const dump = (await shell(connectKey, `bm dump -n ${bundleName}`, context)).trim()
-      let json = dump
-      if (!dump.startsWith('{')) {
-        const newline = dump.indexOf('\n')
-        if (newline === -1 || dump.slice(0, newline).trim() !== `${bundleName}:`) {
-          throw new Error(
-            `Unexpected bm dump header or command error: ${dump.slice(0, 160)}`
-          )
-        }
-        json = dump.slice(newline + 1)
-      }
-      const info = JSON.parse(json)
-      const applicationInfo = info?.applicationInfo
-      if (
-        !applicationInfo ||
-        typeof applicationInfo !== 'object' ||
-        Array.isArray(applicationInfo)
-      ) {
-        throw new Error('Missing or invalid applicationInfo')
-      }
-      if (
-        (info.name !== undefined && info.name !== bundleName) ||
-        (applicationInfo.bundleName !== undefined &&
-          applicationInfo.bundleName !== bundleName)
-      ) {
-        throw new Error('bm dump bundle name does not match the requested bundle')
-      }
-
-      const bundleInfo: IBundleInfo = {
-        bundleName,
-        label: bundleName,
-        icon: '',
-        system: applicationInfo.isSystemApp === true,
-        versionName:
-          typeof applicationInfo.versionName === 'string'
-            ? applicationInfo.versionName
-            : '',
-        apiTargetVersion:
-          typeof applicationInfo.apiTargetVersion === 'number'
-            ? applicationInfo.apiTargetVersion
-            : 0,
-        vendor:
-          typeof applicationInfo.vendor === 'string' ? applicationInfo.vendor : '',
-        installTime: typeof info.installTime === 'number' ? info.installTime : 0,
-        releaseType: typeof info.releaseType === 'string' ? info.releaseType : '',
-      }
-
-      if (info.mainEntry) {
-        const index = Array.isArray(info.hapModuleNames)
-          ? info.hapModuleNames.indexOf(info.mainEntry)
-          : -1
-        const mainModuleInfo = Array.isArray(info.hapModuleInfos)
-          ? info.hapModuleInfos[index]
-          : undefined
-        const ability =
-          mainModuleInfo?.mainAbility || mainModuleInfo?.abilityInfos?.[0]?.name
-        if (typeof ability === 'string' && ability) {
-          bundleInfo.mainAbility = ability
-        } else {
-          logger.warn('Missing main ability for bundle', connectKey, bundleName)
-        }
-      }
-
-      let localLabel = displayableLabel(applicationInfo.label)
-      if (localLabel) {
-        bundleInfo.label = localLabel
-      } else {
-        if (supportsLabel === undefined) {
-          supportsLabel = false
-          try {
-            const help = await shell(connectKey, 'bm dump -h', context)
-            supportsLabel = /^\s*-l,\s*--label\b/m.test(help)
-          } catch (error) {
-            logger.warn('Failed to check bundle label support', connectKey, error)
-          }
-        }
-        if (supportsLabel) {
-          try {
-            const label = displayableLabel(
-              await shell(connectKey, `bm dump -n ${bundleName} -l`, context)
-            )
-            if (!label) {
-              throw new Error('Empty, unresolved or invalid bundle label response')
-            }
-            bundleInfo.label = label
-            localLabel = label
-          } catch (error) {
-            logger.warn('Failed to read bundle label', connectKey, bundleName, error)
-          }
-        }
-      }
-
-      if (!context && !bundleInfo.system && !startWith(bundleName, 'com.huawei')) {
-        try {
-          const onlineInfo = await getOnlineBundleInfo(bundleName)
-          if (!localLabel && onlineInfo.name) {
-            bundleInfo.label = onlineInfo.name
-          }
-          if (onlineInfo.icon) {
-            bundleInfo.icon = onlineInfo.icon
-          }
-        } catch (error) {
-          logger.warn(
-            'Online bundle info unavailable; using device metadata',
-            bundleName,
-            (error as Error).message
-          )
-        }
-      }
-      result.push(bundleInfo)
+      const label = deviceLabel(await read(command + ' -l'))
+      if (label !== undefined) return label
+      throw new Error('Empty, unresolved or invalid bundle label response')
     } catch (error) {
-      logger.warn('Failed to read bundle info', connectKey, bundleName, error)
+      logger.warn('Failed to read bundle label', connectKey, bundleName, error)
     }
   }
 
-  return result
-}
+  const infos: IBundleInfo[] = []
+  for (const name of bundleNames) {
+    try {
+      validateDesktopBundleName(name, context)
+      const command = 'bm dump -n ' + name
+      const { dump, app } = parseBundleDump(await read(command), name)
+      const mainAbility = dump.mainEntry ? findLaunchAbility(dump) : undefined
+      if (dump.mainEntry && mainAbility === undefined) {
+        logger.warn('Missing main ability for bundle', connectKey, name)
+      }
 
-function displayableLabel(value: unknown): string {
-  if (typeof value !== 'string') return ''
-  const label = value.trim()
-  if (
-    !label ||
-    label.startsWith('$') ||
-    Array.from(label).some((char) => char.charCodeAt(0) < 32) ||
-    /^(error|usage)\s*:/i.test(label)
-  ) {
-    return ''
+      const localLabel = deviceLabel(app.label) ?? await resolveLabel(name, command)
+      const system = app.isSystemApp === true
+      const store = !context && !system && !name.startsWith('com.huawei')
+        ? await getOnlineBundleInfo(name).catch((error: Error) => {
+          logger.warn('Online bundle info unavailable; using device metadata', name, error.message)
+          return undefined
+        })
+        : undefined
+
+      infos.push({
+        bundleName: name,
+        label: localLabel ?? (store?.name || name),
+        icon: store?.icon || '',
+        system,
+        versionName: typeof app.versionName === 'string' ? app.versionName : '',
+        apiTargetVersion: typeof app.apiTargetVersion === 'number' ? app.apiTargetVersion : 0,
+        vendor: typeof app.vendor === 'string' ? app.vendor : '',
+        installTime: typeof dump.installTime === 'number' ? dump.installTime : 0,
+        releaseType: typeof dump.releaseType === 'string' ? dump.releaseType : '',
+        ...(mainAbility === undefined ? {} : { mainAbility }),
+      })
+    } catch (error) {
+      logger.warn('Failed to read bundle info', connectKey, name, error)
+    }
   }
-  return label
+  return infos
 }
 
-async function writeBundleShell(key: string, command: string, context?: DeviceOperationContext) {
-  if (!context) { await shell(key,command); return }
-  const output = await shell(key,`${command}; printf '\\nSCRCPY_APP_EXIT:%s\\n' "$?"`,context)
-  if (!/\nSCRCPY_APP_EXIT:0\r?\n?$/.test(output) || /^\s*(?:\[Fail\]|\[E\d{6}\]|error:|failed)/im.test(output)) throw new Error('Application operation success was not confirmed')
+async function runBundleCommand(
+  connectKey: string,
+  words: string[],
+  context?: DeviceOperationContext
+) {
+  // Automation needs a status from the device shell. Send the command once.
+  const status = context ? `; printf '\\nSCRCPY_APP_EXIT:%s\\n' "$?"` : ''
+  const output = await shell(connectKey, words.join(' ') + status, context)
+  const failed = /^\s*(?:\[Fail\]|\[E\d{6}\]|error:|failed)/im.test(output)
+  if (context && (failed || !/\nSCRCPY_APP_EXIT:0\r?\n?$/.test(output))) {
+    throw new Error('Application operation success was not confirmed')
+  }
+  if (failed) throw new Error('Application operation failed')
 }
 
-export const installBundle = async (connectKey: string, hap: string, context?: DeviceOperationContext) => {
-  if (context) {
-    if (context.deviceKey !== connectKey || !context.host) throw new Error('Device context mismatch')
-    const output = await context.host(['install','-r',hap])
-    if (!output.includes('install bundle successfully')) throw new Error('Installation success was not confirmed')
-  } else {
+function quoteLaunchArgument(value: string) {
+  return "'" + value.split("'").join("'\"'\"'") + "'"
+}
+
+export async function startBundle(
+  connectKey: string,
+  bundleName: string,
+  ability: string,
+  context?: DeviceOperationContext
+) {
+  validateDesktopBundleName(bundleName, context)
+  return runBundleCommand(
+    connectKey,
+    ['aa', 'start', '-a', quoteLaunchArgument(ability), '-b', quoteLaunchArgument(bundleName)],
+    context
+  )
+}
+
+export async function stopBundle(
+  connectKey: string,
+  bundleName: string,
+  context?: DeviceOperationContext
+) {
+  validateDesktopBundleName(bundleName, context)
+  return runBundleCommand(connectKey, ['aa', 'force-stop', bundleName], context)
+}
+
+export async function cleanBundleData(
+  connectKey: string,
+  bundleName: string,
+  context?: DeviceOperationContext
+) {
+  validateDesktopBundleName(bundleName, context)
+  return runBundleCommand(connectKey, ['bm', 'clean', '-n', bundleName, '-d'], context)
+}
+
+export async function cleanBundleCache(
+  connectKey: string,
+  bundleName: string,
+  context?: DeviceOperationContext
+) {
+  validateDesktopBundleName(bundleName, context)
+  return runBundleCommand(connectKey, ['bm', 'clean', '-n', bundleName, '-c'], context)
+}
+
+async function changeInstalledBundle(
+  connectKey: string,
+  operation: 'install' | 'uninstall',
+  operand: string,
+  context?: DeviceOperationContext
+) {
+  if (!context) {
     const target = await client.getTarget(connectKey)
-    await target.install(hap)
+    await target[operation](operand)
+    return
   }
+
+  if (context.deviceKey !== connectKey || !context.host) {
+    throw new Error('Device context mismatch')
+  }
+  const args = operation === 'install' ? ['install', '-r', operand] : ['uninstall', operand]
+  const output = await context.host(args)
+  if (!output.includes(operation + ' bundle successfully')) {
+    const action = operation === 'install' ? 'Installation' : 'Uninstall'
+    throw new Error(action + ' success was not confirmed')
+  }
+}
+
+export async function installBundle(
+  connectKey: string,
+  hap: string,
+  context?: DeviceOperationContext
+) {
+  await changeInstalledBundle(connectKey, 'install', hap, context)
   try {
     sendAll('bundleInstalled', connectKey)
   } catch (error) {
-    // A closing window must not turn a completed installation into a failure.
     logger.warn('Failed to notify windows after installation', error)
   }
 }
 
-export const startBundle = async (connectKey: string, bundleName: string, ability: string, context?: DeviceOperationContext) => {
-  await writeBundleShell(connectKey, `aa start -a '${ability.replace(/'/g, "'\"'\"'")}' -b '${bundleName.replace(/'/g, "'\"'\"'")}'`, context)
-}
-
-export const stopBundle = async (connectKey: string, bundleName: string, context?: DeviceOperationContext) => {
-  await writeBundleShell(connectKey, `aa force-stop ${bundleName}`, context)
-}
-
-export const cleanBundleData = async (connectKey: string, bundleName: string, context?: DeviceOperationContext) => {
-  await writeBundleShell(connectKey, `bm clean -n ${bundleName} -d`, context)
-}
-
-export const cleanBundleCache = async (
+export async function uninstallBundle(
   connectKey: string,
   bundleName: string,
   context?: DeviceOperationContext
-) => {
-  await writeBundleShell(connectKey, `bm clean -n ${bundleName} -c`, context)
-}
-
-export const uninstallBundle = async (connectKey: string, bundleName: string, context?: DeviceOperationContext) => {
-  if (context) {
-    if (context.deviceKey !== connectKey || !context.host) throw new Error('Device context mismatch')
-    const output = await context.host(['uninstall',bundleName])
-    if (!output.includes('uninstall bundle successfully')) throw new Error('Uninstall success was not confirmed')
-  } else {
-    const target = await client.getTarget(connectKey)
-    await target.uninstall(bundleName)
-  }
+) {
+  validateDesktopBundleName(bundleName, context)
+  return changeInstalledBundle(connectKey, 'uninstall', bundleName, context)
 }
 
 export const getTopBundle = async (connectKey: string, context?: DeviceOperationContext) => {

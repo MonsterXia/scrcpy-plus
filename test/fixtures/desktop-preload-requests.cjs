@@ -11,6 +11,7 @@ const args = {
   inspectAndroidWebview: ['android:fixture', 123, 'page'], resizeAndroidShell: ['android:session', 24, 80],
   activateHarmonyShell: [session],
   getDevices: [], getTargets: [], getOverview: [key], getDeviceOverview: [key],
+  getHarmonyWebviewBundle: [key], inspectHarmonyWebview: [key, 123, 'page', 1],
   getMirrorSessions: [], arrangeMirrors: [], getMirrorLayout: [], focusMirror: [key],
   applyMirrorLayout: [{ layout: 'side-by-side', deviceKeys: [key] }], showMergedMirrors: [],
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [],

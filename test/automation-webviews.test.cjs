@@ -64,16 +64,19 @@ function harmonyFixture(state, port) {
   const mocks = {
     '../../lib/devices/androidInspection': {}, '../../lib/devices/androidWebviews': {},
     'share/main/lib/util': {},
-    '../hdc': {
-      automationHostEndpoint: () => ({ host: '127.0.0.1', port: 8710, bin: 'fixture' }),
-      automationShell: async (device, command) => {
+    './finiteShell': {
+      runFiniteShell: async (device, command) => {
         checkKey(device)
         assert.equal(command, 'cat /proc/net/unix')
         return unix
       },
     },
     './bundle': { getTopBundle: async device => { checkKey(device); return { pid } } },
-    './base': { reserveWebviewPort: async () => ({ port, local: `tcp:${port}`, release() {} }) },
+    './base': { bindHdcRoute: () => ({
+      endpoint: { host: '127.0.0.1', port: 8710, bin: 'fixture' },
+      signal: new AbortController().signal, authoritySignal: new AbortController().signal,
+      assertCurrent() {}, canCleanUp: () => true,
+    }), reserveWebviewPort: async () => ({ port, local: `tcp:${port}`, release() {} }) },
     './hostCommand': { runHostCommand: async (_endpoint, device, args, request) => {
       checkKey(device)
       const [cmd, verb, arg, remote] = args

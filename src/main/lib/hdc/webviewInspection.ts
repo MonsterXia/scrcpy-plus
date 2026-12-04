@@ -1,65 +1,144 @@
 import type { AutomationContext } from '../../../common/automation/protocol'
-import { checkContext } from '../../../common/automation/protocol'
+import { AutomationFault, checkContext } from '../../../common/automation/protocol'
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
-import { automationHostEndpoint, automationShell } from '../hdc'
 import { publicWebviewPage, readWebviewDom, webviewPages } from '../devices/webviewDom'
 import type { WebviewPage } from '../devices/webviewDom'
-import { reserveWebviewPort } from './base'
+import { bindHdcRoute, reserveWebviewPort } from './base'
 import { getTopBundle } from './bundle'
+import { runFiniteShell } from './finiteShell'
 import { runHostCommand } from './hostCommand'
 import { forward, listForwards, removeForward } from './port'
-import { hasWebviewSocket, readWebviewTargets } from './webview'
+import { hasWebviewSocket, readWebviewTargets } from './webviewTargets'
+
+type TemporaryForward = {
+  route: ReturnType<typeof bindHdcRoute>
+  lease: Awaited<ReturnType<typeof reserveWebviewPort>>
+  confirmed: boolean
+}
+type ForwardSlot = { active: boolean; forward?: TemporaryForward }
+const forwards = new Map<string, ForwardSlot>()
 
 async function withForegroundPages<T>(
-  key: string, context: AutomationContext, read: (pages: WebviewPage[], port: number) => T | Promise<T>,
+  key: string,
+  context: AutomationContext,
+  read: (pages: WebviewPage[], port: number, signal: AbortSignal) => T | Promise<T>,
 ) {
-  const endpoint = automationHostEndpoint()
-  function scope(request: AutomationContext): DeviceOperationContext {
-    return {
-      ...request, deviceKey: key,
-      shell: async command => {
-        checkContext(request)
-        const output = await automationShell(key, command, request)
-        if (/^\s*(?:\[Fail\]|\[E\d{6}\]|error:)/im.test(output)) throw new Error('Device query failed')
-        return output
-      },
-      host: args => runHostCommand(endpoint, key, args, request),
-    }
+  const route = bindHdcRoute(key)
+  const signal = AbortSignal.any([context.signal, route.signal])
+  function check() {
+    checkContext(context)
+    route.assertCurrent()
   }
-  const device = scope(context)
+  let rejectedForward = false
+  const device: DeviceOperationContext = {
+    ...context, signal, deviceKey: key,
+    shell: async command => {
+      check()
+      const output = await runFiniteShell(key, command, {
+        ...route.endpoint, signal, timeoutMs: Math.max(1, context.deadline - Date.now()),
+      })
+      check()
+      if (/^\s*(?:\[Fail\]|\[E\d{6}\]|error:)/im.test(output)) throw new Error('Device query failed')
+      return output
+    },
+    host: async args => {
+      check()
+      const output = await runHostCommand(route.endpoint, key, args, device)
+      rejectedForward = /^\s*\[Fail\]/im.test(output)
+      return output
+    },
+  }
+
   const { pid, name } = await getTopBundle(key, device)
+  check()
   if (!Number.isSafeInteger(pid) || pid <= 0) return
   const sockets = await device.shell('cat /proc/net/unix')
+  check()
   if (!/^Num\s+RefCount\s+Protocol\s+Flags\s+Type\s+St\s+Inode/m.test(sockets)) {
     throw new Error('HarmonyOS did not return a Unix socket list')
   }
   if (!hasWebviewSocket(sockets, pid, true)) return
-  const remote = `localabstract:webview_devtools_remote_${pid}`
-  const lease = await reserveWebviewPort()
-  let requested = false, confirmed = false
+  const remote = 'localabstract:webview_devtools_remote_' + pid
+  // A newly selected route can still address the same service and remote.
+  const authority = JSON.stringify([route.endpoint.host, route.endpoint.port, key, remote])
+  const slot: ForwardSlot = forwards.get(authority) ?? { active: false }
+  if (slot.active) throw new AutomationFault('BUSY', 'A WebView forward is already in use')
+  slot.active = true
+  forwards.set(authority, slot)
+
+  let result: T | undefined
   try {
-    checkContext(context)
-    requested = true
-    await forward(key, lease.local, remote, device)
-    confirmed = true
-    checkContext(context)
-    const targets = await readWebviewTargets(lease.port, context.signal)
-    checkContext(context)
-    const current = await getTopBundle(key, device)
-    if (current.pid !== pid || current.name !== name) return
-    checkContext(context)
-    return await read(webviewPages(targets, pid), lease.port)
-  } finally {
-    try {
-      if (requested) {
-        // If registration was interrupted, the server may already own the
-        // mapping. Reconcile only our exact device/local/remote tuple.
-        const cleanup = scope({ ...context, deadline: Date.now() + 5000, signal: AbortSignal.timeout(5000) })
-        if (confirmed || (await listForwards(key, cleanup)).some(row => row.local === lease.local && row.remote === remote)) {
-          await removeForward(key, lease.local, remote, cleanup)
-        }
+    if (slot.forward) {
+      if (!await cleanUp(slot.forward, false)) {
+        throw new AutomationFault('BUSY', 'The previous WebView forward is awaiting confirmation')
       }
-    } finally { lease.release() }
+      release(slot.forward)
+    }
+    check()
+    const lease = await reserveWebviewPort()
+    const temporary = { route, lease, confirmed: false }
+    try {
+      check()
+      slot.forward = temporary
+      try {
+        await forward(key, lease.local, remote, device)
+        temporary.confirmed = true
+      } catch (error) {
+        if (rejectedForward || (error instanceof AutomationFault && error.outcome === 'not-started')) {
+          slot.forward = undefined
+        }
+        throw error
+      }
+      check()
+      const targets = await readWebviewTargets(lease.port, signal)
+      check()
+      const current = await getTopBundle(key, device)
+      check()
+      if (current.pid === pid && current.name === name) {
+        result = await read(webviewPages(targets, pid), lease.port, signal)
+      }
+      check()
+    } finally {
+      if (!slot.forward || await cleanUp(temporary, true)) release(temporary)
+    }
+  } catch (error) {
+    check()
+    throw error
+  } finally {
+    slot.active = false
+    if (!slot.forward) forwards.delete(authority)
+  }
+  check()
+  return result
+
+  function release(temporary: TemporaryForward) {
+    temporary.lease.release()
+    slot.forward = undefined
+  }
+
+  async function cleanUp(temporary: TemporaryForward, justUsed: boolean) {
+    const { route: owner, lease } = temporary
+    // A replacement at the same address cannot establish ownership of our
+    // old write. Keep the port reserved while the result is uncertain.
+    if (!owner.canCleanUp()) return false
+    const cleanup: DeviceOperationContext = {
+      ...device,
+      deadline: Date.now() + 5000,
+      signal: AbortSignal.any([owner.authoritySignal, AbortSignal.timeout(5000)]),
+      host: args => {
+        if (!owner.canCleanUp()) throw new Error('HDC endpoint changed during WebView cleanup')
+        return runHostCommand(owner.endpoint, key, args, cleanup)
+      },
+    }
+    const present = (justUsed && temporary.confirmed && !owner.signal.aborted) ||
+      (await listForwards(key, cleanup)).some(row => row.local === lease.local && row.remote === remote)
+    if (!owner.canCleanUp()) return false
+    if (present) {
+      temporary.confirmed = true
+      await removeForward(key, lease.local, remote, cleanup)
+    }
+    // An empty inventory only settles a forward that was previously confirmed.
+    return temporary.confirmed && owner.canCleanUp()
   }
 }
 
@@ -68,8 +147,8 @@ export async function harmonyGetWebviews(key: string, context: AutomationContext
 }
 
 export function harmonyReadWebviewDom(key: string, id: string, context: AutomationContext) {
-  return withForegroundPages(key, context, (pages, port) => {
+  return withForegroundPages(key, context, (pages, port, signal) => {
     const selected = pages.find(page => page.id === id)
-    if (selected) return readWebviewDom(selected, port, context.signal)
+    if (selected) return readWebviewDom(selected, port, signal)
   })
 }

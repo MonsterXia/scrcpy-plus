@@ -22,7 +22,7 @@ async function harness() {
   function load(file) {
     const module = { exports: {} }
     const { code } = transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' })
-    vm.runInNewContext(code, { module, exports: module.exports, Buffer,
+    vm.runInNewContext(code, { module, exports: module.exports, Buffer, AbortController,
       require(id) {
         if (id === './hilogSessions') return load('src/main/lib/hdc/hilogSessions.ts')
         if (id === './processList') return load('src/main/lib/hdc/processList.ts')
@@ -36,11 +36,19 @@ async function harness() {
     })
     return module.exports
   }
-  const client = { getTarget(key) {
+  let options = { host: '127.0.0.1', port: 8710 }
+  let opening
+  const client = { get options() { return options }, getTarget(key) {
     assert.ok(['synthetic-target', 'second-target'].includes(key))
     return {
       async openHilog(options) {
         assert.equal(options.clear, true)
+        if (opening) {
+          const gate = opening
+          opening = undefined
+          gate.started.resolve()
+          await gate.ready.promise
+        }
         const reader = new Emitter()
         reader.endCalls = 0
         reader.end = () => { reader.endCalls++; reader.emit('end') }
@@ -60,9 +68,17 @@ async function harness() {
   } }
   base = load('src/main/lib/hdc/base.ts')
   await base.init(client)
-  load('src/main/lib/hdc/hilog.ts').init(client)
+  const hilog = load('src/main/lib/hdc/hilog.ts')
+  hilog.init(client)
   return {
     sent, logs, readers,
+    replaceService: () => { options = { ...options } },
+    invalidate: key => hilog.invalidateHilog(key),
+    deferOpen() {
+      const gate = { started: deferred(), ready: deferred() }
+      opening = gate
+      return { started: gate.started.promise, resolve: gate.ready.resolve }
+    },
     open: (key = 'synthetic-target') => handlers.get('openHilog')(key),
     pause: id => handlers.get('pauseHilog')(id),
     resume: id => handlers.get('resumeHilog')(id),
@@ -277,4 +293,115 @@ test('a successful PID snapshot can miss the entry; later records still look it 
     assert.equal(h.cache()[42], name)
   }
   await h.close(id)
+})
+
+test('an obsolete reader cannot use the replacement service cache for the same device and PID', async () => {
+  const h = await harness()
+  const old = await h.open()
+  h.replaceService()
+  const current = await h.open()
+  const query = h.lookup()
+  const delivery = h.readers[1].entry(entry('current'))
+  await query.started
+  query.resolve('replacement.app')
+  await delivery
+
+  await h.readers[0].entry(entry('obsolete'))
+  await h.readers[0].entry(entry('another obsolete entry'))
+  assert.deepEqual(h.sent.map(([, channel, id, data]) => [channel, id, data?.bundleName]), [
+    ['hilogEntry', current, 'replacement.app'],
+    ['hilogEnded', old, undefined],
+  ])
+  assert.equal(h.readers[0].endCalls, 1)
+  assert.equal(h.cache()[42], 'replacement.app')
+})
+
+test('remote reader end clears PID attribution before reopening on the same service', async () => {
+  const h = await harness()
+  const previous = await h.open()
+  const query = h.lookup()
+  const delivery = h.readers[0].entry(entry('old'))
+  await query.started
+  query.resolve('old.app')
+  await delivery
+  h.readers[0].emit('end')
+  assert.equal(h.cache(), undefined)
+  const current = await h.open()
+  const refreshed = h.lookup()
+  const pending = h.readers[1].entry(entry('reopened'))
+  await refreshed.started
+  refreshed.resolve('reopened.app')
+  await pending
+  assert.deepEqual(h.sent.map(([, channel, id, data]) => [channel, id, data?.bundleName]), [
+    ['hilogEntry', previous, 'old.app'],
+    ['hilogEnded', previous, undefined],
+    ['hilogEntry', current, 'reopened.app'],
+  ])
+})
+
+test('lifecycle invalidation retires only the disconnected reader and drops its pending PID result', async () => {
+  const h = await harness()
+  const old = await h.open()
+  const other = await h.open('second-target')
+  const query = h.lookup()
+  const late = h.readers[0].entry(entry('late'))
+  await query.started
+  h.invalidate('synthetic-target')
+  await h.readers[1].entry(entry('other', 0))
+  const current = await h.open()
+  const fresh = h.lookup()
+  const delivery = h.readers[2].entry(entry('reconnected'))
+  await fresh.started
+  query.resolve('obsolete.app')
+  await late
+  assert.equal(h.cache(), undefined)
+  fresh.resolve('reconnected.app')
+  await delivery
+  assert.deepEqual(h.sent.map(([, channel, id, data]) => [channel, id, data?.bundleName]), [
+    ['hilogEnded', old, undefined],
+    ['hilogEntry', other, 'pid-0'],
+    ['hilogEntry', current, 'reconnected.app'],
+  ])
+  assert.equal(h.readers[0].endCalls, 1)
+  assert.equal(h.readers[1].endCalls, 0)
+})
+
+test('a reader completing after its HDC lifetime ends is closed before it can publish', async () => {
+  const h = await harness()
+  const gate = h.deferOpen()
+  const opening = h.open()
+  const rejected = assert.rejects(opening, /HDC.*changed/)
+  await gate.started
+  h.invalidate()
+  gate.resolve()
+  await rejected
+  assert.equal(h.readers[0].endCalls, 1)
+  assert.deepEqual(h.sent, [])
+  const current = await h.open()
+  await h.readers[1].entry(entry('new reader', 0))
+  assert.equal(h.sent[0][2], current)
+})
+
+test('one reader ending naturally refreshes PID names while another live reader continues', async () => {
+  const h = await harness()
+  const ended = await h.open()
+  const surviving = await h.open()
+  const initial = h.lookup()
+  const old = h.readers[1].entry(entry('before end'))
+  await initial.started
+  initial.resolve('old.app')
+  await old
+
+  h.readers[0].emit('end')
+  const next = h.lookup()
+  const current = h.readers[1].entry(entry('still reading'))
+  // Resolve first so the assertion also terminates if the reader was retired.
+  next.resolve('fresh.app')
+  await current
+  assert.deepEqual(h.sent.map(([, channel, id, data]) => [channel, id, data?.bundleName]), [
+    ['hilogEntry', surviving, 'old.app'],
+    ['hilogEnded', ended, undefined],
+    ['hilogEntry', surviving, 'fresh.app'],
+  ])
+  assert.equal(h.readers[1].endCalls, 0)
 })

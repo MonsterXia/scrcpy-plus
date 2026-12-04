@@ -77,9 +77,9 @@ const page = (id = 'page', port = 1234) => ({
 // callbacks and explicitly settle promises, without copying polling logic.
 async function fixture(
   t,
-  { strict = false, target = { key: 'device-a' }, workspace = false } = {},
+  { strict = false, target = { key: 'device-a' }, workspace = false, delayedInspection = false } = {},
 ) {
-  const calls = { top: [], pages: [], opened: [] }
+  const calls = { top: [], pages: [], opened: [], inspection: [] }
   const timers = new Map()
   let nextTimer = 0,
     grid
@@ -102,9 +102,13 @@ async function fixture(
   }
   const main = {
     getTopBundle: (...args) => request('top', args),
+    getHarmonyWebviewBundle: (...args) => request('top', args).then(bundle => ({ generation: 1, ...bundle })),
     getWebviews: (...args) => request('pages', args),
-    openWindow: (...args) => calls.opened.push(args),
-    inspectAndroidWebview: (...args) => calls.opened.push(args),
+    inspectHarmonyWebview: (...args) => calls.opened.push(args),
+    inspectAndroidWebview: (...args) => {
+      calls.opened.push(args)
+      if (delayedInspection) return request('inspection', args)
+    },
     openExternal: (...args) => calls.opened.push(args),
     selectAndroidTools: async () => {},
   }
@@ -272,9 +276,90 @@ test('device-key remount prevents old-device IPC continuation', async (t) => {
   await complete(f, 1, [page('current')])
   await f.settle(f.calls.top[0], bundle)
   assert.equal(f.calls.pages.length, 1)
-  assert.deepEqual(Array.from(f.calls.pages[0].args), ['device-b', 123])
+  assert.deepEqual(Array.from(f.calls.pages[0].args), ['device-b', 123, 1])
   assert.deepEqual(f.rows(), ['current'])
 })
+
+test('a platform change with the same key invalidates WebView rows and their actions', async (t) => {
+  const f = await fixture(t, { target: { key: 'same-key', platform: 'harmony' } })
+  await complete(f, 0, [page('old-page')])
+  await f.select()
+  assert.equal(f.disabled('debug'), false)
+  await f.change({ target: { key: 'same-key', platform: 'android', state: 'ready' } })
+  assert.equal(f.disabled('debug'), true)
+  assert.deepEqual(f.rows(), [])
+  assert.equal(f.calls.top.length, 2)
+  await f.click('debug')
+  assert.deepEqual(f.calls.opened, [])
+  await complete(f, 1, [page('current-page')])
+  await f.select()
+  await f.click('debug')
+  assert.deepEqual(f.calls.opened, [['same-key', 123, 'current-page']])
+})
+
+test('an unavailable device cannot inspect stale rows or continue polling with the same key', async (t) => {
+  const f = await fixture(t, { target: { key: 'same-key', state: 'ready' } })
+  await complete(f, 0)
+  await f.select()
+  await f.change({ target: { key: 'same-key', state: 'unavailable' } })
+  assert.deepEqual(f.rows(), [])
+  assert.equal(f.timers.size, 0)
+  assert.equal(f.disabled('refresh'), true)
+  assert.equal(f.disabled('browser'), true)
+  await f.click('browser')
+  assert.deepEqual(f.calls.opened, [])
+  await f.change({ target: { key: 'same-key', state: 'ready' } })
+  await complete(f, 1, [page('reconnected')])
+  assert.deepEqual(f.rows(), ['reconnected'])
+})
+
+test('Harmony only offers to open HTTP and HTTPS pages in the browser', async t => {
+  const f = await fixture(t, { target: { key: 'same-key', platform: 'harmony' } })
+  await complete(f, 0, [{ ...page('local'), url: 'file:///device/index.html' }])
+  await f.select()
+  assert.equal(f.disabled('browser'), true)
+  await f.click('browser')
+  assert.deepEqual(f.calls.opened, [])
+  assert.equal(f.disabled('debug'), false)
+})
+
+test('a fresh Harmony generation never inherits selection from a reused PID and page ID', async (t) => {
+  const f = await fixture(t, { target: { key: 'same-key', platform: 'harmony' } })
+  await complete(f, 0, [page('same-page')])
+  await f.select()
+  assert.equal(f.disabled('debug'), false)
+  await f.tick()
+  await f.settle(f.calls.top[1], { ...bundle, generation: 2 })
+  assert.deepEqual(f.calls.pages[1].args, ['same-key', 123, 2])
+  await f.settle(f.calls.pages[1], [page('same-page')])
+  assert.deepEqual(f.rows(), ['same-page'])
+  assert.equal(f.disabled('debug'), true)
+  await f.select()
+  await f.click('debug')
+  assert.deepEqual(f.calls.opened, [['same-key', 123, 'same-page', 2]])
+})
+
+for (const transition of ['panel', 'availability']) {
+  test(`late Android inspection errors cannot change the new ${transition} session`, async (t) => {
+    const ready = { key: 'android:fixture', platform: 'android', state: 'ready' }
+    const f = await fixture(t, { target: ready, delayedInspection: true })
+    await complete(f, 0, [page('prior')])
+    await f.select()
+    await f.click('debug')
+    assert.equal(f.calls.inspection.length, 1)
+    if (transition === 'panel') {
+      await f.change({ panel: 'overview' })
+      await f.change({ panel: 'webview' })
+    } else {
+      await f.change({ target: { ...ready, state: 'unavailable' } })
+      await f.change({ target: ready })
+    }
+    await complete(f, 1, [page('new')])
+    await f.settle(f.calls.inspection[0], new Error('old inspector failed'), true)
+    assert.equal(f.container.querySelector('[role="alert"]'), null)
+    assert.deepEqual(f.rows(), ['new'])
+  })
+}
 
 test('StrictMode cleanup prevents its abandoned query from starting the next stage', async (t) => {
   const f = await fixture(t, { strict: true })
@@ -366,7 +451,7 @@ test('a selected target uses refreshed URLs for the same id', async (t) => {
   await f.click('debug')
   assert.deepEqual(f.calls.opened, [
     [url],
-    ['devtools://devtools/bundled/inspector.html?ws=localhost:5678/devtools/page/page', 'devtools'],
+    ['device-a', bundle.pid, 'page', 1],
   ])
 })
 
@@ -463,7 +548,7 @@ for (const platform of ['harmony', 'android']) {
     assert.deepEqual(f.calls.opened, [
       platform === 'android'
         ? [key, bundle.pid, id]
-        : ['devtools://devtools/bundled/inspector.html?ws=localhost:5678/devtools/page/page', 'devtools'],
+        : [key, bundle.pid, id, 1],
       [refreshed.url],
     ])
   })
@@ -478,15 +563,20 @@ test('Workspace inspector consumes the bound desktop IPC endpoint for portless a
     { ...page('wrong-path'), webSocketDebuggerUrl: 'ws://localhost/devtools/page/portless' },
   ]
   let desktopLookup
+  const lifetime = new AbortController()
   const { init } = load('src/main/lib/hdc/webview.ts', {
     './base': {
-      shell: async () => '0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_123',
-      forwardTcp: async () => port,
+      bindHdcRoute: () => ({
+        generation: 1, signal: lifetime.signal, assertCurrent() {},
+        shell: async () => '0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_123',
+        forward: async () => port,
+      }),
     },
+    './foregroundBundle': {},
+    'share/main/lib/window': {},
     'share/main/lib/util': {
       handleEvent(name, handler) {
-        assert.equal(name, 'getWebviews')
-        desktopLookup = handler
+        if (name === 'getWebviews') desktopLookup = handler
       },
     },
     axios: {
@@ -495,7 +585,7 @@ test('Workspace inspector consumes the bound desktop IPC endpoint for portless a
         return { data: raw }
       },
     },
-  }, { AbortController })
+  }, { AbortController, AbortSignal })
   init()
   await f.settle(f.calls.top[0], bundle)
   const request = f.calls.pages[0]
@@ -510,7 +600,7 @@ test('Workspace inspector consumes the bound desktop IPC endpoint for portless a
   assert.equal(f.disabled('browser'), false)
   await f.click('debug')
   assert.deepEqual(f.calls.opened, raw.slice(0, 2).map(({ id }) => [
-    `devtools://devtools/bundled/inspector.html?ws=127.0.0.1:${port}/devtools/page/${id}`, 'devtools',
+    'device-a', bundle.pid, id, 1,
   ]))
 })
 
@@ -539,7 +629,7 @@ test('Harmony inspection accepts only a local page socket without extra inspecto
   assert.equal(f.disabled('debug'), false)
   await f.click('debug')
   assert.deepEqual(f.calls.opened, [
-    ['devtools://devtools/bundled/inspector.html?ws=127.0.0.1:1234/devtools/page/page', 'devtools'],
+    ['device-a', bundle.pid, 'page', 1],
   ])
 })
 
