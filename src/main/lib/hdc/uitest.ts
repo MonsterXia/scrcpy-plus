@@ -7,7 +7,7 @@ import type { IpcGetDisplaySize } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
 import { UiTestDriverPool } from './uitestDriverPool'
 import { deviceEvents } from '../hdc'
-import { gateCaptureInput, initCaptureIpc, prepareCapture, withCaptureInput, withCaptureTouch } from './captureSessions'
+import { gateCaptureInput, initCaptureIpc, prepareCapture, retireCaptureSessions, withCaptureInput, withCaptureTouch } from './captureSessions'
 import { sendScreencastInput, sendScreencastSystemKey, validateScreencastInput } from './screencastInput'
 export { cancelCapturePreparation, shutdownCaptures } from './captureSessions'
 let client: DeviceClient
@@ -74,8 +74,14 @@ export function init(c: DeviceClient) {
   drivers = new UiTestDriverPool(c)
   // HDC publishes the replacement synchronously after its change notification.
   deviceEvents.on('serverChanged', () => queueMicrotask(() => { drivers.current() }))
-  deviceEvents.on('remove', (key: string) => drivers.current().retireTarget(key))
-  deviceEvents.on('trackerLost', () => drivers.retire())
+  deviceEvents.on('remove', (key: string) => {
+    drivers.current().retireTarget(key)
+    retireCaptureSessions(key)
+  })
+  deviceEvents.on('trackerLost', () => {
+    drivers.retire()
+    retireCaptureSessions()
+  })
 
   handleEvent('dumpWindowHierarchy', dumpWindowHierarchy)
   handleEvent('getDisplaySize', getDisplaySize)

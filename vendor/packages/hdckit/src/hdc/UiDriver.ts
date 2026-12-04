@@ -106,17 +106,17 @@ export default class UiDriver extends Emitter {
     const reply = await this.send('CtrlCmd', 'getDisplaySize')
     return reply.result
   }
-  touchDown(x: number, y: number) {
-    return this.#touch('touchDown', x, y)
+  touchDown(x: number, y: number, onDispatch?: () => void) {
+    return this.#touch('touchDown', x, y, onDispatch)
   }
-  touchMove(x: number, y: number) {
-    return this.#touch('touchMove', x, y)
+  touchMove(x: number, y: number, onDispatch?: () => void) {
+    return this.#touch('touchMove', x, y, onDispatch)
   }
-  touchUp(x: number, y: number) {
-    return this.#touch('touchUp', x, y)
+  touchUp(x: number, y: number, onDispatch?: () => void) {
+    return this.#touch('touchUp', x, y, onDispatch)
   }
-  async #touch(api: 'touchDown' | 'touchMove' | 'touchUp', x: number, y: number) {
-    await this.send('Gestures', api, { x, y })
+  async #touch(api: 'touchDown' | 'touchMove' | 'touchUp', x: number, y: number, onDispatch?: () => void) {
+    await this.send('Gestures', api, { x, y }, undefined, onDispatch)
   }
   inputText(text: string, x = 0, y = 0): Promise<void> {
     const parameters: [{ x: number; y: number }, string] = [{ x, y }, text]

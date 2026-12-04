@@ -31,6 +31,7 @@ interface Lease {
 }
 interface Device {
   queueKey: string
+  connectKey: string
   port: number
   tail: Promise<void>
   pending: number
@@ -52,7 +53,7 @@ function deviceFor(key: string) {
   const id = queueKey(key)
   let device = devices.get(id)
   if (!device) {
-    device = { queueKey: id, port: activePort, tail: Promise.resolve(), pending: 0 }
+    device = { queueKey: id, connectKey: key, port: activePort, tail: Promise.resolve(), pending: 0 }
     devices.set(id, device)
   }
   return device
@@ -154,9 +155,9 @@ function endSession(session: Session) {
   return { device, lease: lease?.session === session ? lease : undefined }
 }
 
-function invalidate(owner: Owner) {
-  owner.ready = false
+function retireSessions(owner: Owner, key?: string) {
   for (const session of [...owner.sessions]) {
+    if (key !== undefined && session.connectKey !== key) continue
     const { device, lease } = endSession(session)
     if (device && lease) {
       owner.retiring.set(lease, device)
@@ -167,6 +168,23 @@ function invalidate(owner: Owner) {
         console.error('Capture cleanup failed; device stop is unconfirmed'),
       )
     }
+  }
+}
+
+function invalidate(owner: Owner) {
+  owner.ready = false
+  retireSessions(owner)
+}
+
+export function retireCaptureSessions(key?: string) {
+  for (const owner of registered.values()) retireSessions(owner, key)
+  for (const device of devices.values()) {
+    const prepared = device.prepared
+    if (!prepared || (key !== undefined && device.connectKey !== key)) continue
+    prepared.ready = false
+    void enqueue(device, async () => {
+      if (device.prepared === prepared) await discardPrepared(device)
+    }).catch(() => console.error('Retired native preparation cleanup is unconfirmed'))
   }
 }
 
@@ -287,11 +305,11 @@ export function withCaptureTouch(event: IpcMainInvokeEvent, key: string,
   const session = [...owner.sessions].find(session => session.connectKey === key)
   if (!session) throw new Error('Touch requires an active capture session')
   return withCaptureInput(event, session.id, async (_key, signal, lease) => {
-    signal.throwIfAborted()
-    // Record before dispatch: a timeout does not prove that the device ignored
-    // a press or move. Only an acknowledged release clears this obligation.
-    if (type === 'touchDown' || lease.touch) lease.touch = { x, y }
-    await lease.driver[type](x, y)
+    await lease.driver[type](x, y, () => {
+      signal.throwIfAborted()
+      // A timeout after dispatch does not prove the device ignored a press or move.
+      if (type === 'touchDown' || lease.touch) lease.touch = { x, y }
+    })
     if (type === 'touchUp') lease.touch = undefined
   }, type === 'touchUp', type === 'touchDown' ? 'down' : type === 'touchMove' ? 'move' : 'up')
 }

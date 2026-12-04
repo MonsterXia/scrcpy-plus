@@ -420,8 +420,8 @@ test('removing a target keeps its control lease pinned until the dispatched capt
   await h.start()
   h.trackerEvent('remove', key)
   assert.deepEqual(closed, [])
-  const stopped = h.stop()
   await stopping.promise
+  const stopped = h.closeCapture(h.current())
   h.trackerEvent('add', key)
   await h.invoke('dumpWindowHierarchy', [key])
   assert.equal(h.initialization().targetRequests, 2)

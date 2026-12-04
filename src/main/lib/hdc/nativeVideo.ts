@@ -137,7 +137,7 @@ export async function connectNativeVideo(
   return { stop }
 }
 
-interface Options { bin?: string; host?: string; port: number; connectKey: string; resourcesDir?: string; cacheDir?: string }
+interface Options { bin?: string; host?: string; port: number; connectKey: string; resourcesDir?: string; cacheDir?: string; checkRoute?: () => void }
 
 export class NativeVideo {
   private name?: string
@@ -219,6 +219,8 @@ export class NativeVideo {
     return !inventory.includes('@scrcpy_grpc_socket')
   }
   private async run(args: string[]) {
+    // The pinned stream may still be stopped locally. HDC commands require the original route.
+    this.options.checkRoute?.()
     const { bin = 'hdc', host = '127.0.0.1', port, connectKey } = this.options
     const { stdout, stderr } = await execute(bin, ['-s', `${host}:${port}`, '-t', connectKey, ...args], {
       windowsHide: true, timeout: 10000, maxBuffer: 1024 * 1024,

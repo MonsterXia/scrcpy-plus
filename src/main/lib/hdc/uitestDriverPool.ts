@@ -10,12 +10,52 @@ type Valid = () => boolean
 type ScopedShell = (command: string, onDispatch?: () => void) => Promise<string>
 const always = () => true
 
-function nativeVideo(endpoint: Endpoint, connectKey: string) {
+type BootstrapWrite = { endpoint: Endpoint; confirmed: Promise<boolean> }
+
+class BootstrapWrites {
+  private readonly byTarget = new Map<string, Set<BootstrapWrite>>()
+
+  async wait(connectKey: string, endpoint: Endpoint) {
+    const writes = this.byTarget.get(connectKey)
+    if (!writes) return
+    for (const write of [...writes]) {
+      if (await write.confirmed) continue
+      // Tracker loss can replace the client token while leaving the same HDC route.
+      const sameHost = (write.endpoint.host ?? '127.0.0.1') === (endpoint.host ?? '127.0.0.1')
+      if (sameHost && write.endpoint.port === endpoint.port) {
+        throw new Error('Previous UITest bootstrap write outcome is unconfirmed')
+      }
+    }
+  }
+
+  begin(connectKey: string, endpoint: Endpoint) {
+    let writes = this.byTarget.get(connectKey)
+    if (!writes) {
+      writes = new Set()
+      this.byTarget.set(connectKey, writes)
+    }
+    const outcome = Promise.withResolvers<boolean>()
+    const write = { endpoint, confirmed: outcome.promise }
+    writes.add(write)
+    return (confirmed: boolean) => {
+      if (confirmed) this.remove(connectKey, writes, write)
+      outcome.resolve(confirmed)
+    }
+  }
+
+  private remove(connectKey: string, writes: Set<BootstrapWrite>, write: BootstrapWrite) {
+    writes.delete(write)
+    if (writes.size === 0 && this.byTarget.get(connectKey) === writes) this.byTarget.delete(connectKey)
+  }
+}
+
+function nativeVideo(endpoint: Endpoint, connectKey: string, checkRoute?: () => void) {
   return new NativeVideo({
     ...endpoint,
     connectKey,
     resourcesDir: resolveResources('native-video'),
     cacheDir: getUserDataPath('data/native-video'),
+    checkRoute,
   })
 }
 
@@ -81,6 +121,8 @@ export async function openUiTestDriver(
   background: boolean,
   checkBootstrap: () => void,
   canRecover: Valid,
+  writes: BootstrapWrites,
+  checkAuthority: () => void,
 ): Promise<CaptureUiDriver> {
   checkBootstrap()
   const target = await client.getTarget(connectKey)
@@ -89,11 +131,28 @@ export async function openUiTestDriver(
     throw new Error('UITest target does not match the requested device and service')
   }
 
-  const shell: ScopedShell = (command, onDispatch) => runFiniteShell(connectKey, command, {
-    host: endpoint.host ?? '127.0.0.1', port: endpoint.port, timeoutMs: 5000, onDispatch,
-  })
+  const shell: ScopedShell = async (command, onDispatch) => {
+    let finish: ((confirmed: boolean) => void) | undefined
+    try {
+      const reply = await runFiniteShell(connectKey, command, {
+        host: endpoint.host ?? '127.0.0.1', port: endpoint.port, timeoutMs: 5000,
+        onDispatch: () => {
+          // Cleanup can outlive its caller. Its device authority must still match.
+          checkAuthority()
+          if (!onDispatch) return
+          onDispatch()
+          finish = writes.begin(connectKey, endpoint)
+        },
+      })
+      finish?.(true)
+      return reply
+    } catch (error) {
+      finish?.(false)
+      throw error
+    }
+  }
   const driver = new ScopedCaptureUiDriver(target, () => client.options === endpoint, shell, checkBootstrap)
-  driver.nativeVideo = nativeVideo(endpoint, connectKey)
+  driver.nativeVideo = nativeVideo(endpoint, connectKey, checkAuthority)
   driver.controlRecovery = new ControlRecovery(shell)
 
   try {
@@ -128,6 +187,7 @@ class UiTestTargetDrivers {
       background: boolean,
       checkBootstrap: () => void,
       canRecover: Valid,
+      checkAuthority: () => void,
     ) => Promise<CaptureUiDriver>,
   ) {}
 
@@ -175,7 +235,7 @@ class UiTestTargetDrivers {
     const entry: Entry = shared ?? {
       consumers,
       opening: Promise.resolve()
-        .then(() => this.open(background, checkBootstrap, canRecover))
+        .then(() => this.open(background, checkBootstrap, canRecover, assertCurrent))
         .then(driver => {
           if (!this.isCurrent()) {
             driver.retireControl()
@@ -223,6 +283,7 @@ class UiTestServiceDrivers {
     private readonly client: DeviceClient,
     readonly endpoint: Endpoint,
     private readonly open: typeof openUiTestDriver,
+    private readonly writes: BootstrapWrites,
   ) {}
 
   isCurrent() {
@@ -236,9 +297,12 @@ class UiTestServiceDrivers {
   bindTarget(connectKey: string) {
     let target = this.targets.get(connectKey)
     if (!target) {
-      target = new UiTestTargetDrivers(this, connectKey, (background, check, canRecover) =>
-        this.open(this.client, this.endpoint, connectKey, background, check, canRecover),
-      )
+      target = new UiTestTargetDrivers(this, connectKey, async (background, check, canRecover, checkAuthority) => {
+        // Wait before inventory so a replacement cannot decide to launch using a stale probe.
+        await this.writes.wait(connectKey, this.endpoint)
+        return this.open(this.client, this.endpoint, connectKey, background, check, canRecover,
+          this.writes, checkAuthority)
+      })
       this.targets.set(connectKey, target)
     }
     return target
@@ -257,6 +321,7 @@ class UiTestServiceDrivers {
 }
 
 export class UiTestDriverPool {
+  private readonly writes = new BootstrapWrites()
   private service?: UiTestServiceDrivers
 
   constructor(
@@ -274,7 +339,7 @@ export class UiTestDriverPool {
     const endpoint = this.client.options
     if (this.service?.endpoint !== endpoint) {
       this.retire()
-      this.service = new UiTestServiceDrivers(this.client, endpoint, this.open)
+      this.service = new UiTestServiceDrivers(this.client, endpoint, this.open, this.writes)
     }
     return this.service
   }

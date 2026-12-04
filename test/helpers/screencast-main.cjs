@@ -154,9 +154,9 @@ exports.screencastMain = function (
           const { UiTestDriverPool, openUiTestDriver } = load(path.resolve(path.dirname(file), id + '.ts'))
           return { UiTestDriverPool: class extends UiTestDriverPool {
             constructor(client) {
-              super(client, async (source, service, key, background, assertCurrent, canRecover) => {
+              super(client, async (source, service, key, background, assertCurrent, canRecover, writes, checkAuthority) => {
                 const seeded = drivers.get(key)
-                if (!seeded) return openUiTestDriver(source, service, key, background, assertCurrent, canRecover)
+                if (!seeded) return openUiTestDriver(source, service, key, background, assertCurrent, canRecover, writes, checkAuthority)
                 if (!background && canRecover()) await seeded.nativeVideo?.recoverOrphans(true, canRecover)
                 return seeded
               })
@@ -177,7 +177,7 @@ exports.screencastMain = function (
           async reset() { throw new Error('Synthetic device recovery is not configured') }
         } }
         if (id === './finiteShell' && options.bootstrap) {
-          return { runFiniteShell: (_key, command, { onDispatch }) => options.bootstrap.shell(command, onDispatch) }
+          return { runFiniteShell: (key, command, { onDispatch }) => options.bootstrap.shell(command, onDispatch, key) }
         }
         if (id === './finiteShell' && options.inputShell) return { runFiniteShell: options.inputShell }
         if (id.endsWith('.json')) return require(path.resolve(path.dirname(file), id))
@@ -264,6 +264,7 @@ exports.screencastMain = function (
     waitForRead: load('../../src/main/automation/adapters/waitForRead.ts').waitForRead,
     setEndpoint: value => { endpoint = value; deviceEvents.emit('serverChanged', value.port) },
     trackerEvent: (...args) => deviceEvents.emit(...args),
+    loseTracker: () => { endpoint = { ...endpoint }; deviceEvents.emit('trackerLost') },
     closeCapture: win => load('../../src/main/lib/hdc/captureSessions.ts').closeCaptureWindow(win.webContents),
     trustedInput: (win, key, operation) => load('../../src/main/lib/hdc/captureSessions.ts').withTrustedCaptureInput(win.webContents, key, operation),
     inputGate: gate => load('../../src/main/lib/hdc/captureSessions.ts').setCaptureInputGate(gate),
