@@ -22,7 +22,7 @@ function loadModule(filename, overrides = {}, typescript = false) {
   const source = fs.readFileSync(filename, 'utf8')
   const code = typescript ? transformSync(source, { loader: 'ts', format: 'cjs' }).code : source
   vm.runInNewContext(code, {
-    module, exports: module.exports, Buffer, process, setTimeout, clearTimeout,
+    module, exports: module.exports, Buffer, process, setTimeout, clearTimeout, AbortController, AbortSignal,
     __dirname: path.dirname(filename),
     require: (id) => Object.hasOwn(overrides, id) ? overrides[id] : localRequire(id),
   }, { filename })
