@@ -10,6 +10,7 @@ import { ownershipRunner, WdaAllocation, WdaSessionBusy } from './ios-ownership'
 export interface IosGeometry { width: number; height: number; rotation: number }
 interface Gesture { geometry: IosGeometry; points: Array<{ x: number; y: number; at: number }> }
 const same = (a: IosGeometry, b: IosGeometry) => a.width === b.width && a.height === b.height && a.rotation === b.rotation
+const MIN_SWIPE_DURATION_MS = 120
 
 export class IosMirror {
   readonly client: WdaClient
@@ -124,7 +125,7 @@ export class IosMirror {
     })().finally(() => { this.readWork = undefined })
     return this.readWork
   }
-  private schedule() {
+  private schedule(delay = this.readFailures ? 1000 : 700) {
     if (this.closed) return
     clearTimeout(this.timer)
     this.timer = setTimeout(() => {
@@ -141,7 +142,15 @@ export class IosMirror {
         // Only retry observation. Never recreate sessions or replay input writes.
         if (++this.readFailures < 3) this.schedule()
       })
-    }, this.readFailures ? 1000 : 700)
+    }, delay)
+  }
+  private refreshAfterTouch(signal: AbortSignal) {
+    if (this.video || this.videoWork) return
+    const refresh = () => {
+      if (!signal.aborted && !this.closed && !this.video && !this.videoWork && !this.gesture) this.schedule(0)
+    }
+    if (this.readWork) void this.readWork.then(refresh, () => {})
+    else refresh()
   }
   setVideo(enabled: boolean): Promise<void> {
     this.check()
@@ -210,17 +219,24 @@ export class IosMirror {
   private actions(geometry: IosGeometry, points: Array<{ x: number; y: number; at: number }>, releasedAt?: number) {
     const position = (p: { x: number; y: number }) => ({ x: Math.min(geometry.width - 1, p.x * geometry.width), y: Math.min(geometry.height - 1, p.y * geometry.height) })
     const result: Array<Record<string, unknown>> = [{ type: 'pointerDown', ...position(points[0]) }]
+    const [start] = points
+    const moved = releasedAt !== undefined && points.some(point =>
+      Math.hypot((point.x - start.x) * geometry.width, (point.y - start.y) * geometry.height) >= 10)
     // A desktop drag can arrive as just a down and an up at different positions.
     // Give XCTest a sampled path even when the mouse events share a timestamp.
-    if (releasedAt !== undefined && points.length === 2) {
+    if (moved && points.length === 2) {
       const [a, b] = points
-      const distance = Math.hypot((b.x - a.x) * geometry.width, (b.y - a.y) * geometry.height)
-      if (distance >= 10) {
-        const duration = Math.max(120, b.at - a.at)
-        points = [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, at: a.at + Math.round(duration / 2) }, { ...b, at: a.at + duration }]
-      }
+      const duration = Math.max(MIN_SWIPE_DURATION_MS, b.at - a.at)
+      points = [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, at: a.at + Math.round(duration / 2) }, { ...b, at: a.at + duration }]
     }
-    for (let i = 1; i < points.length; i++) result.push({ type: 'pointerMove', ...position(points[i]), duration: Math.max(1, Math.min(10000, points[i].at - points[i-1].at)) })
+    const moves = points.slice(1).map((point, i) => ({
+      type: 'pointerMove', ...position(point), duration: Math.max(1, Math.min(10000, point.at - points[i].at)),
+    }))
+    const moveDuration = moves.reduce((sum, move) => sum + move.duration, 0)
+    if (moved && moveDuration < MIN_SWIPE_DURATION_MS) {
+      for (const move of moves) move.duration = Math.ceil(move.duration * MIN_SWIPE_DURATION_MS / moveDuration)
+    }
+    result.push(...moves)
     const hold = Math.max(points.length === 1 ? 50 : 0, (releasedAt ?? points[points.length - 1].at) - points[points.length - 1].at)
     if (hold) result.push({ type: 'pause', duration: hold })
     result.push({ type: 'pointerUp' })
@@ -250,6 +266,7 @@ export class IosMirror {
         this.gesture = undefined
         await this.validateGeometry(gesture.geometry, signal)
         await this.write('/mobilerun/actions?scale=1', this.actions(gesture.geometry, gesture.points, receivedAt), signal)
+        this.refreshAfterTouch(signal)
       } else if (input.type === 'scroll') {
         await this.validateGeometry(geometry, signal)
         const end = { x: Math.max(0, Math.min(1, input.x + input.dx / 2)), y: Math.max(0, Math.min(1, input.y + input.dy / 2)), at: 250 }

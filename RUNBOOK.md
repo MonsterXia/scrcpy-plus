@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## USB iPhone 投屏拖动响应（2026-12-04）
+
+连续短滑动最多暂存一次，上一条已确认且后续动作仍新鲜时才发送。截图模式在投屏手势得到确认后主动更新画面。基线实测、验证范围和 WDA 的跟手限制见 [USB iPhone 拖动响应](docs/maintenance/ios-usb-wda.md#桌面拖动响应2026-12-04)。
+
 ## Echo 鸿蒙 UITest 驱动与采集归属（2026-12-04）
 
 按实际布局、尺寸与捕获入口重写驱动获取。设备或服务失效时撤回普通请求，已发操作继续通过原会话核对回执与释放。[#311](https://github.com/MonsterXia/scrcpy-plus/pull/311) 合入 `ee69f693`，独立审查与 [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/47340570920) 通过，Windows 定向回归 625 项通过、9 项按平台跳过。真机冷启动、物理拔插和安装版的验收边界见 [UITest 批次](docs/maintenance/echo-migration.md#鸿蒙-uitest-驱动与采集归属)。

@@ -51,6 +51,27 @@ test('desktop swipe with no intermediate mouse event reaches XCTest with a sampl
   assert.deepEqual(Array.from(moves, a => a.x), [195, 78])
   assert.ok(moves[0].duration + moves[1].duration >= 120)
 })
+
+test('a compressed multi-point swipe still allows time for XCTest to recognize it', async t => {
+  const f = fixture(t); await f.start()
+  await f.mirror.input({ type: 'touch', action: 'down', x: .8, y: .5 }, { width: 390, height: 844, rotation: 0 })
+  await f.mirror.input({ type: 'touch', action: 'move', x: .65, y: .5 })
+  await f.mirror.input({ type: 'touch', action: 'move', x: .4, y: .5 })
+  await f.mirror.input({ type: 'touch', action: 'up', x: .2, y: .5 })
+  const moves = f.calls.find(c => c.path.includes('/actions')).body.filter(action => action.type === 'pointerMove')
+  assert.deepEqual(Array.from(moves, action => action.x), [253.5, 156, 78])
+  assert.ok(moves.reduce((total, action) => total + action.duration, 0) >= 120)
+})
+
+test('PNG mode refreshes after an acknowledged desktop gesture without waiting for the next poll', async t => {
+  const f = fixture(t); await f.start()
+  await f.mirror.input({ type: 'touch', action: 'down', x: .8, y: .5 }, { width: 390, height: 844, rotation: 0 })
+  await f.mirror.input({ type: 'touch', action: 'up', x: .2, y: .5 })
+  const deadline = Date.now() + 400
+  while (f.frames.length < 2 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(f.frames.length, 2)
+  assert.ok(f.calls.findLastIndex(call => call.path.endsWith('/screenshot')) > f.calls.findIndex(call => call.path.includes('/actions')))
+})
 test('iOS refuses to replace another WDA session', async t => {
   const f = fixture(t, { busy: true })
   await assert.rejects(f.start(), /already in use/)
