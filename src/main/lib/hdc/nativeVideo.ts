@@ -14,6 +14,9 @@ import { recoverDisconnectedNative } from './nativeVideoRecovery'
 
 const execute = promisify(execFile)
 const REMOTE_SOCKET = 'localabstract:scrcpy_grpc_socket'
+const READ_BOOT_ID = 'cat /proc/sys/kernel/random/boot_id'
+const BOOT_ID = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i
+const RETIRED_INVENTORY_MS = 4000
 const recoveryCancelled = Symbol('UITest orphan recovery cancelled')
 // Match HOScrcpy's native target. A 60 request only delivered ~34 FPS on the
 // measured device; 120 delivered ~60 FPS without reducing the image size.
@@ -23,6 +26,12 @@ class NativeVideoFirstFrameTimeout extends Error {
   constructor() {
     super('Native video first frame timeout (the display may be idle)')
     this.name = 'NativeVideoFirstFrameTimeout'
+  }
+}
+
+class NativeVideoRouteRetired extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : 'Native video route retired', { cause })
   }
 }
 
@@ -139,11 +148,20 @@ export async function connectNativeVideo(
 
 interface Options { bin?: string; host?: string; port: number; connectKey: string; resourcesDir?: string; cacheDir?: string; checkRoute?: () => void }
 
+export type BindNativeCleanupRoute = () => {
+  endpoint: { host: string; port: number }
+  signal: AbortSignal
+  assertCurrent(): void
+}
+
 export class NativeVideo {
   private name?: string
   private port?: number
   private stream?: Awaited<ReturnType<typeof connectNativeVideo>>
   private forwarded = false
+  private forwardConfirmed = false
+  private launchUnconfirmed = false
+  private bootId?: string
   private preferred?: string
   private preference?: NativeVideoPreference
   private preferenceIdentity?: string
@@ -169,16 +187,8 @@ export class NativeVideo {
       stale.recoveredOwner = owner
       // Verify any recorded forward still refers to this device and socket.
       if (owner.port) {
-        const inventory = await this.run(['fport', 'ls'])
-        if (inventory !== '[Empty]') {
-          const rows = inventory.split(/\r?\n/).filter(Boolean).map(line => line.trim().split(/\s+/))
-          if (!rows.length || rows.some(row => row.length !== 4 || !['[Forward]', '[Reverse]'].includes(row[3]))) {
-            throw new Error('Native forward inventory unconfirmed')
-          }
-          stale.forwarded = rows.some(row => row[3] === '[Forward]' && row[0] === this.options.connectKey &&
-            row[1] === `tcp:${owner.port}` && row[2] === REMOTE_SOCKET)
-          if (stale.forwarded) stale.port = owner.port
-        }
+        stale.forwarded = this.hasForward(await this.run(['fport', 'ls']), owner.port)
+        if (stale.forwarded) stale.port = owner.port
       }
       await stale.stop(() => { if (!canRecover()) throw recoveryCancelled })
     })
@@ -200,16 +210,16 @@ export class NativeVideo {
       await this.crossHostRecovery
     }
   }
-  private async readStartTime(pid: string) {
-    const stat = await this.shell(`cat /proc/${pid}/stat`)
+  private async readStartTime(pid: string, read = (command: string) => this.shell(command)) {
+    const stat = await read(`cat /proc/${pid}/stat`)
     const started = stat.slice(stat.lastIndexOf(')') + 2).trim().split(/\s+/)[19]
     if (!stat.startsWith(`${pid} (`) || !/^\d+$/.test(started || '')) {
       throw new Error('Native process identity unconfirmed')
     }
     return started
   }
-  private async recoveredSocketIsFree() {
-    const inventory = await this.shell('cat /proc/net/unix && echo NATIVE_SOCKET_READ_COMPLETE')
+  private async recoveredSocketIsFree(read = (command: string) => this.shell(command)) {
+    const inventory = await read('cat /proc/net/unix && echo NATIVE_SOCKET_READ_COMPLETE')
     if (!inventory.endsWith('\nNATIVE_SOCKET_READ_COMPLETE')) throw new Error('Native socket inventory unconfirmed')
     const rows = inventory.slice(0, -'\nNATIVE_SOCKET_READ_COMPLETE'.length).split(/\r?\n/)
     if (!/^\s*Num\s+RefCount\s+(?:Protocol|Proto)\s+Flags\s+Type\s+(?:St|State)\s+Inode\s+Path\s*$/.test(rows.shift() || '') ||
@@ -218,16 +228,35 @@ export class NativeVideo {
     }
     return !inventory.includes('@scrcpy_grpc_socket')
   }
-  private async run(args: string[]) {
-    // The pinned stream may still be stopped locally. HDC commands require the original route.
-    this.options.checkRoute?.()
+  private async run(args: string[], timeout?: number) {
+    try { this.options.checkRoute?.() }
+    catch (error) { throw new NativeVideoRouteRetired(error) }
+    return this.runAtEndpoint(args, timeout)
+  }
+
+  private async runAtEndpoint(args: string[], timeout = 10000, signal?: AbortSignal) {
     const { bin = 'hdc', host = '127.0.0.1', port, connectKey } = this.options
     const { stdout, stderr } = await execute(bin, ['-s', `${host}:${port}`, '-t', connectKey, ...args], {
-      windowsHide: true, timeout: 10000, maxBuffer: 1024 * 1024,
+      windowsHide: true, timeout, maxBuffer: 1024 * 1024, signal,
     })
     if (/\[Fail\]|\[E\d{6}\]|permission denied|Error loading|\berror:|\bfailed\b/i.test(`${stdout}\n${stderr}`)) throw new Error('Native video device command failed')
     return stdout.trim()
   }
+
+  private hasForward(inventory: string, port: number, requireExclusive = false) {
+    if (inventory === '[Empty]') return false
+    const rows = inventory.split(/\r?\n/).filter(line => line.trim()).map(line => line.trim().split(/\s+/))
+    if (!rows.length || rows.some(row => row.length !== 4 || !['[Forward]', '[Reverse]'].includes(row[3]))) {
+      throw new Error('Native forward inventory unconfirmed')
+    }
+    const found = rows.some(([device, local, remote, kind]) =>
+      kind === '[Forward]' && device === this.options.connectKey && local === `tcp:${port}` && remote === REMOTE_SOCKET)
+    if (found && requireExclusive && rows.filter(([, local, , kind]) => kind === '[Forward]' && local === `tcp:${port}`).length !== 1) {
+      throw new Error('Retired native forward is ambiguous')
+    }
+    return found
+  }
+
   private shell(command: string) { return this.run(['shell', command]) }
   private async candidates() {
     if (!this.options.resourcesDir) {
@@ -320,6 +349,10 @@ export class NativeVideo {
           console.warn('Native video socket occupied by another session')
           return false
         }
+        if (this.options.checkRoute) {
+          const boot = await this.run(['shell', READ_BOOT_ID], 1000).catch(() => '')
+          this.bootId = BOOT_ID.test(boot) ? boot.toLowerCase() : undefined
+        }
         check()
         this.name = `scrcpy_harmony_${randomBytes(8).toString('hex')}.so`
         const remote = `/data/local/tmp/${this.name}`
@@ -335,7 +368,9 @@ export class NativeVideo {
         }
         check()
         const divisor = this.divisor(scale)
+        this.launchUnconfirmed = true
         await this.shell(`uitest start-daemon singleness --extension-name ${this.name} -scale ${divisor} -frameRate ${NATIVE_FRAME_RATE} -bitRate 8 -p 5011 -iFrameInterval 1000 -repeatInterval 100`)
+        this.launchUnconfirmed = false
         let listening = false
         let missingProcess = false
         for (let i = 0; i < 15; i++) {
@@ -368,7 +403,8 @@ export class NativeVideo {
           await this.ownership!.save(this.recorded)
         }
         this.forwarded = true
-        await this.run(['fport', `tcp:${this.port}`, REMOTE_SOCKET])
+        const reply = await this.run(['fport', `tcp:${this.port}`, REMOTE_SOCKET])
+        this.forwardConfirmed = /\bOK\b/i.test(reply)
         check()
         this.prepared = { divisor, candidate }
         if (prepareOnly) {
@@ -397,10 +433,13 @@ export class NativeVideo {
     }
     return false
   }
-  private async ownedPids() {
+  private async ownedPids(
+    read = (command: string) => this.shell(command),
+    owner: Omit<NativeOwner, 'hostPid'> | undefined = this.recoveredOwner,
+  ) {
     if (!this.name) return []
-    let processes = await this.shell(this.recoveredOwner ? 'ps -ef && echo NATIVE_READ_COMPLETE' : 'ps -ef')
-    if (this.recoveredOwner) {
+    let processes = await read(owner ? 'ps -ef && echo NATIVE_READ_COMPLETE' : 'ps -ef')
+    if (owner) {
       if (!processes.endsWith('\nNATIVE_READ_COMPLETE')) throw new Error('Native process inventory unconfirmed')
       processes = processes.slice(0, -'\nNATIVE_READ_COMPLETE'.length)
       const rows = processes.split(/\r?\n/).slice(1).filter(line => line.trim())
@@ -412,15 +451,75 @@ export class NativeVideo {
     const pids = processes.split(/\r?\n/).filter((line) =>
       line.includes(`uitest start-daemon singleness --extension-name ${this.name} `),
     ).map((line) => line.trim().split(/\s+/)[1]).filter((pid) => /^\d+$/.test(pid))
-    const owner = this.recoveredOwner
     if (owner && !pids.includes(owner.devicePid) &&
       processes.split(/\r?\n/).some(line => line.trim().split(/\s+/)[1] === owner.devicePid) &&
-      await this.readStartTime(owner.devicePid) === owner.started) {
+      await this.readStartTime(owner.devicePid, read) === owner.started) {
       throw new Error('Native process identity is unconfirmed after its command changed')
     }
     return pids
   }
-  async stop(checkBeforeFirstWrite?: () => void) {
+
+  private async confirmRetiredCleanup(bindCleanupRoute: BindNativeCleanupRoute) {
+    const owner = this.recorded
+    if (!owner || owner.name !== this.name || !this.bootId || this.launchUnconfirmed) {
+      throw new Error('Retired native process identity unconfirmed')
+    }
+
+    const route = bindCleanupRoute()
+    if (route.endpoint.host !== (this.options.host ?? '127.0.0.1') || route.endpoint.port !== this.options.port) {
+      throw new Error('Native cleanup authority changed')
+    }
+    const deadline = Date.now() + RETIRED_INVENTORY_MS
+    const command = async (args: string[]) => {
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) throw new Error('Retired native cleanup inventory timed out')
+      route.assertCurrent()
+      const result = await this.runAtEndpoint(args, remaining, route.signal)
+      route.assertCurrent()
+      return result
+    }
+    const read = (shell: string) => command(['shell', shell])
+    const checkBoot = async () => {
+      if ((await read(READ_BOOT_ID)).toLowerCase() !== this.bootId) {
+        throw new Error('Native cleanup authority changed')
+      }
+    }
+
+    await checkBoot()
+    const pids = await this.ownedPids(read, owner)
+    if (pids.length) {
+      if (pids.length !== 1 || pids[0] !== owner.devicePid || await this.readStartTime(owner.devicePid, read) !== owner.started) {
+        throw new Error('Retired native process identity changed')
+      }
+      throw new Error('Retired native process is still running')
+    }
+
+    if (this.forwarded) {
+      const port = owner.port
+      if (!port || port !== this.port || !this.forwardConfirmed) {
+        throw new Error('Retired native forward identity unconfirmed')
+      }
+      const present = async () => this.hasForward(await command(['fport', 'ls']), port, true)
+      if (await present()) {
+        if (!await this.recoveredSocketIsFree(read)) {
+          throw new Error('Native socket is still occupied; refusing to remove a possibly reused forward')
+        }
+        if (await present()) {
+          await checkBoot()
+          // Verify the exact removal even when its reply is lost.
+          await command(['fport', 'rm', `tcp:${port}`, REMOTE_SOCKET]).catch(() => {})
+          if (await present()) throw new Error('Retired native forward removal unconfirmed')
+        }
+      }
+    }
+    // Keep the journal for a future live-route reclaim if the inert copy remains.
+    const file = `/data/local/tmp/${owner.name}`
+    const status = await read(`if [ -e ${file} ] || [ -L ${file} ]; then echo retained; else echo removed; fi`).catch(() => '')
+    await checkBoot()
+    if (status === 'removed') await this.ownership?.clear(owner.name)
+  }
+
+  async stop(checkBeforeFirstWrite?: () => void, bindCleanupRoute?: BindNativeCleanupRoute) {
     const beginWrite = () => {
       checkBeforeFirstWrite?.()
       checkBeforeFirstWrite = undefined
@@ -433,6 +532,24 @@ export class NativeVideo {
       try { await this.stream.stop() } catch { /* confirm via process exit */ }
       this.stream = undefined
     }
+    try {
+      await this.stopThroughCurrentRoute(beginWrite)
+    } catch (error) {
+      if (!(error instanceof NativeVideoRouteRetired) || this.recoveredOwner || !bindCleanupRoute) throw error
+      await this.confirmRetiredCleanup(bindCleanupRoute)
+    }
+    this.name = undefined
+    this.recorded = undefined
+    this.bootId = undefined
+    this.port = undefined
+    this.forwarded = false
+    this.forwardConfirmed = false
+    this.launchUnconfirmed = false
+    this.prepared = undefined
+    captureTrace('native.cleanup-confirmed')
+  }
+
+  private async stopThroughCurrentRoute(beginWrite: () => void) {
     const pids = await this.ownedPids()
     if (this.recoveredOwner && pids.length) {
       const owner = this.recoveredOwner
@@ -462,15 +579,7 @@ kill -9 ${owner.devicePid} && echo stopped`)
       } catch (error) {
         // A disconnected/restarted HDC server may already have removed it.
         // Only a valid inventory confirming absence releases ownership.
-        const inventory = await this.run(['fport', 'ls'])
-        if (inventory !== '[Empty]') {
-          const entries = inventory.split(/\r?\n/).filter(Boolean).map((line) => line.trim().split(/\s+/))
-          if (!entries.length || entries.some((entry) =>
-            entry.length !== 4 || !['[Forward]', '[Reverse]'].includes(entry[3]) ||
-            (entry[3] === '[Forward]' && entry[0] === this.options.connectKey &&
-              entry[1] === `tcp:${this.port}` && entry[2] === REMOTE_SOCKET),
-          )) throw error
-        }
+        if (this.hasForward(await this.run(['fport', 'ls']), this.port!)) throw error
       }
       this.forwarded = false
     }
@@ -481,11 +590,6 @@ kill -9 ${owner.devicePid} && echo stopped`)
         throw new Error('Native file removal unconfirmed')
       }
       await this.ownership?.clear(this.name)
-      this.name = undefined
     }
-    this.recorded = undefined
-    this.port = undefined
-    this.prepared = undefined
-    captureTrace('native.cleanup-confirmed')
   }
 }

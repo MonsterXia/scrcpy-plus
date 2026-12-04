@@ -26,6 +26,17 @@ exports.screencastMain = function (
   const errors = []
   let endpoint = { host: '127.0.0.1', port: 8710 }
   const deviceEvents = new EventEmitter()
+  const cleanupRoutes = new Map()
+  const retireCleanupRoute = (key) => {
+    for (const [device, route] of cleanupRoutes) {
+      if (key !== undefined && device !== key) continue
+      cleanupRoutes.delete(device)
+      route.abort(new Error('Fixture cleanup route changed'))
+    }
+  }
+  deviceEvents.on('remove', retireCleanupRoute)
+  deviceEvents.on('trackerLost', () => retireCleanupRoute())
+  deviceEvents.on('serverChanged', () => retireCleanupRoute())
   let targetRequests = 0,
     initializationStops = 0,
     initializationQueries = 0
@@ -149,6 +160,14 @@ exports.screencastMain = function (
             getUserDataPath: () => 'synthetic-cache-not-written',
           }
         if (id === '../hdc') return { deviceEvents }
+        if (id === './base') return {
+          bindHdcRoute(key) {
+            let route = cleanupRoutes.get(key)
+            if (!route) cleanupRoutes.set(key, route = new AbortController())
+            const { signal } = route
+            return { endpoint, signal, assertCurrent: () => signal.throwIfAborted() }
+          },
+        }
         if (id === '../lib/store') return { getScreencastStore: () => ({}) }
         if (id === './uitestDriverPool') {
           const { UiTestDriverPool, openUiTestDriver } = load(path.resolve(path.dirname(file), id + '.ts'))
@@ -163,6 +182,7 @@ exports.screencastMain = function (
             }
           } }
         }
+        if (id === './nativeVideo' && options.nativeVideoModule) return options.nativeVideoModule
         if (id === './nativeVideo')
           return { NativeVideo: class {
             constructor(route) { this.route = route }

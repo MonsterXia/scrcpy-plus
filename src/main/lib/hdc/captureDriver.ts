@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { UiDriver } from 'hdckit'
 import types from 'licia/types'
 import type { CaptureFrameMetadata } from 'common/types'
-import type { NativeVideo } from './nativeVideo'
+import type { BindNativeCleanupRoute, NativeVideo } from './nativeVideo'
 import type { ControlRecovery } from './controlRecovery'
 
 export function isControlRecoveryError(error: unknown) {
@@ -64,8 +64,8 @@ export class CaptureUiDriver extends UiDriver {
     if (!valid()) return false
     return this.nativeVideo.prepare(scale, valid)
   }
-  async discardNativePreparation() {
-    if (!this.nativeActive) await this.nativeVideo?.stop()
+  async discardNativePreparation(bindCleanupRoute?: BindNativeCleanupRoute) {
+    if (!this.nativeActive) await this.nativeVideo?.stop(undefined, bindCleanupRoute)
   }
   async initializeControl(background = false, canRecover = () => true, checkService = () => {}) {
     // UiDriver checks the agent version and handshakes before this read-only
@@ -236,7 +236,7 @@ export class CaptureUiDriver extends UiDriver {
     })()
     return promotion.finish
   }
-  async stopCaptureScreen() {
+  async stopCaptureScreen(bindCleanupRoute?: BindNativeCleanupRoute) {
     this.capture = undefined
     const promotion = this.promotion
     if (promotion) {
@@ -246,7 +246,7 @@ export class CaptureUiDriver extends UiDriver {
     }
     let failure: unknown
     if (this.nativeActive) {
-      try { await this.nativeVideo!.stop(); this.nativeActive = false }
+      try { await this.nativeVideo!.stop(undefined, bindCleanupRoute); this.nativeActive = false }
       catch (error) { failure = error }
     }
     if (!this.nativeVideo || this.jpegCaptureAttempted) {

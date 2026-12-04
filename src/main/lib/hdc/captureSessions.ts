@@ -5,6 +5,7 @@ import {
   WebFrameMain,
 } from 'electron'
 import { randomUUID } from 'node:crypto'
+import { bindHdcRoute } from './base'
 import { captureTrace } from './captureTrace'
 import { CaptureScope, CaptureUiDriver, isControlRecoveryError } from './captureDriver'
 
@@ -79,7 +80,7 @@ async function discardPrepared(device: Device) {
   const prepared = device.prepared
   if (!prepared) return
   prepared.ready = false
-  await prepared.driver.discardNativePreparation()
+  await prepared.driver.discardNativePreparation(() => bindHdcRoute(device.connectKey))
   prepared.releaseControl()
   if (device.prepared === prepared) device.prepared = undefined
 }
@@ -138,7 +139,7 @@ async function stopLease(device: Device, lease: Lease) {
   }
   // Do not release the device slot until the actual stop settles successfully.
   // On rejection the detached lease remains as unconfirmed device state.
-  await lease.driver.stopCaptureScreen()
+  await lease.driver.stopCaptureScreen(() => bindHdcRoute(device.connectKey))
   lease.releaseControl()
   if (device.lease === lease) device.lease = undefined
 }
