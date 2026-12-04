@@ -33,6 +33,9 @@ jobs:
     env:
       EXPECTED_ARCH: ${{ matrix.arch }}
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      ACCEPTANCE_OUTPUT: release/update-acceptance
+      BUILT_INSTALLER: previous/release/1.0.1/Scrcpy Harmony-1.0.1-${{ matrix.platform }}-${{ matrix.arch }}.${{ matrix.extension }}
+      PUBLISHED_INSTALLER: release/update-acceptance/Scrcpy-Harmony-1.0.2-${{ matrix.platform }}-${{ matrix.arch }}.${{ matrix.extension }}
     defaults:
       run:
         shell: bash
@@ -40,14 +43,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '22'
-          cache: npm
-      - name: Verify native architecture
-        run: node -e "require('node:assert/strict').equal(process.arch, process.env.EXPECTED_ARCH)"
-      - name: Install acceptance driver dependencies
-        run: npm ci --no-audit --no-fund
+      - uses: ./.github/actions/release-node
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: b81c6563e7502819142d651aad15a6b4d45f33bf
@@ -72,23 +68,18 @@ jobs:
         working-directory: previous
         run: npm run pack -- --no-publish
       - name: Download published 1.0.2 installer
-        env:
-          ASSET: Scrcpy-Harmony-1.0.2-${{ matrix.platform }}-${{ matrix.arch }}.${{ matrix.extension }}
         run: |
-          mkdir -p release/update-acceptance
-          curl --fail --location --retry 3 --output "release/update-acceptance/$ASSET" "https://github.com/MonsterXia/scrcpy-harmony/releases/download/v1.0.2/$ASSET"
+          mkdir -p "$ACCEPTANCE_OUTPUT"
+          curl --fail --location --retry 3 --output "$PUBLISHED_INSTALLER" "https://github.com/MonsterXia/scrcpy-harmony/releases/download/v1.0.2/${PUBLISHED_INSTALLER##*/}"
       - name: Check available update, network error and recovery in 1.0.1
-        env:
-          INSTALLER: previous/release/1.0.1/Scrcpy Harmony-1.0.1-${{ matrix.platform }}-${{ matrix.arch }}.${{ matrix.extension }}
-        run: node script/install-update-check.mjs "$INSTALLER" 1.0.1 release/update-acceptance/1.0.1
+        run: node script/install-update-check.mjs "$BUILT_INSTALLER" 1.0.1 "$ACCEPTANCE_OUTPUT/1.0.1"
       - name: Check no update, network error and recovery in published 1.0.2
         # Retain the second version's evidence even when the first version fails.
-        if: ${{ !cancelled() && hashFiles('release/update-acceptance/Scrcpy-Harmony-1.0.2-*') != '' }}
+        if: ${{ !cancelled() && hashFiles(env.PUBLISHED_INSTALLER) != '' }}
         env:
-          INSTALLER: release/update-acceptance/Scrcpy-Harmony-1.0.2-${{ matrix.platform }}-${{ matrix.arch }}.${{ matrix.extension }}
           EXPECTED_HASH: ${{ matrix.sha256 }}
-        run: node script/install-update-check.mjs "$INSTALLER" 1.0.2 release/update-acceptance/1.0.2 "$EXPECTED_HASH"
-      - uses: actions/upload-artifact@v4
+        run: node script/install-update-check.mjs "$PUBLISHED_INSTALLER" 1.0.2 "$ACCEPTANCE_OUTPUT/1.0.2" "$EXPECTED_HASH"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
           name: update-${{ matrix.platform }}-${{ matrix.arch }}

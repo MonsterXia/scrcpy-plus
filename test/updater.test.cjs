@@ -26,6 +26,32 @@ function configure(updater, mac, arch, beta = false) {
   return store
 }
 
+test('shared startup leaves the feed, channel and download policy to the application updater', () => {
+  const updater = new EventEmitter()
+  const feeds = []
+  updater.setFeedURL = feed => feeds.push(feed)
+  const shared = load('src/share/main/lib/updater.ts', {
+    'electron-updater': { autoUpdater: updater },
+    electron: {},
+    '../../../main/lib/ReleaseProvider': {},
+    '../../../main/window/update': {},
+  })
+
+  shared.init()
+  assert.deepEqual(feeds, [])
+  assert.equal(updater.channel, undefined)
+  assert.equal(updater.autoDownload, undefined)
+  assert.doesNotThrow(() => updater.emit('error', new Error('reported by check promise')))
+
+  configure(updater, true, 'x64')
+  assert.deepEqual(feeds.map(feed => feed.provider), ['custom'])
+  assert.equal(feeds[0].updateProvider, ReleaseProvider)
+  assert.equal(updater.channel, 'latest-x64')
+  assert.equal(updater.autoDownload, false)
+  assert.equal(updater.autoInstallOnAppQuit, false)
+  assert.equal(updater.allowDowngrade, false)
+})
+
 for (const [mac, arch, channel] of [[false, 'x64', 'latest'], [true, 'arm64', 'latest'], [true, 'x64', 'latest-x64']]) {
   test(`project update feed: mac=${mac}, arch=${arch}`, () => {
     let feed
