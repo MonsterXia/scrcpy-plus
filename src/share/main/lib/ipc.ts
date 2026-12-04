@@ -52,7 +52,8 @@ function openExternal(url: unknown) {
 
 function resolveResourcePath(resource: unknown) {
   // The renderer can name shipped resources, including from a Windows path.
-  if (typeof resource !== 'string' || /^[\\/]/.test(resource) || /[:\u0000-\u001f]/.test(resource) ||
+  if (typeof resource !== 'string' || /^[\\/]/.test(resource) || resource.includes(':') ||
+      [...resource].some(character => character < ' ') ||
       resource.split(/[\\/]/).some(part => /[. ]$/.test(part))) {
     throw new Error('Invalid resource path')
   }
