@@ -42,6 +42,23 @@ const getOpenFile: IpcGetOpenFile = extension => {
   return getOpenFileFromArgv(argv, extension)
 }
 
+function openExternal(url: unknown) {
+  if (typeof url !== 'string' || !URL.canParse(url)) return
+  const target = new URL(url)
+  if (target.protocol === 'https:' || target.protocol === 'http:') {
+    void shell.openExternal(target.href)
+  }
+}
+
+function resolveResourcePath(resource: unknown) {
+  // The renderer can name shipped resources, including from a Windows path.
+  if (typeof resource !== 'string' || /^[\\/]/.test(resource) || /[:\u0000-\u001f]/.test(resource) ||
+      resource.split(/[\\/]/).some(part => /[. ]$/.test(part))) {
+    throw new Error('Invalid resource path')
+  }
+  return resolveResources(resource)
+}
+
 function senderWindow({ sender, senderFrame }: IpcMainInvokeEvent): MirrorWindow | undefined {
   if (sender.isDestroyed() || !senderFrame || senderFrame !== sender.mainFrame) return
   const owner = mirrorOwner(sender) ?? BrowserWindow.fromWebContents(sender)
@@ -53,7 +70,7 @@ export function init() {
   const requests = {
     showOpenDialog: (options: OpenDialogOptions) => dialog.showOpenDialog(options),
     showSaveDialog: (options: SaveDialogOptions) => dialog.showSaveDialog(options),
-    openExternal: (url: string) => { void shell.openExternal(url) },
+    openExternal,
     openPath: (file: string) => { void shell.openPath(file) },
     showItemInFolder: (file: string) => shell.showItemInFolder(file),
     openWindow,
@@ -65,7 +82,7 @@ export function init() {
       app.quit()
     },
     getOpenFile,
-    resolveResources,
+    resolveResources: resolveResourcePath,
     getFileIcon,
     showTerminal: () => { showTerminal() },
     showVideo: (url: string) => { showVideo(url) },

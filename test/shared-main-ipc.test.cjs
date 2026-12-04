@@ -154,6 +154,23 @@ test('shared IPC keeps bridge names, native result shapes and detached external 
   assert.equal(f.calls.at(-2)[1].name, 'https://example.test/')
 })
 
+test('shared IPC limits browser URLs and confines resource names on both path conventions', async t => {
+  const f = await fixture(t)
+  for (const target of ['file:///fixture', 'fixture:open', '/relative', 'https://', 5]) {
+    assert.equal(f.invoke('openExternal', target), undefined)
+  }
+  f.invoke('openExternal', 'http://example.test')
+  f.invoke('openExternal', 'HTTPS://example.test/path')
+  assert.deepEqual(f.calls, [
+    ['external', 'http://example.test/'], ['external', 'https://example.test/path'],
+  ])
+  for (const name of ['/outside', '../outside', 'hdc/../outside', '..\\outside', 'C:outside',
+    '\\\\server\\file', 'hdc/.. /outside', 'hdc/agent:stream', 'bad\u0000name', undefined]) {
+    assert.throws(() => f.invoke('resolveResources', name), /Invalid resource path/)
+  }
+  assert.equal(f.invoke('resolveResources', 'hdc/hdc.exe'), 'resources/hdc/hdc.exe')
+})
+
 test('DevTools targets only a live main frame of a window during development', async t => {
   const f = await fixture(t)
   let toggles = 0
