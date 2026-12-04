@@ -1,20 +1,28 @@
 @use './lunaControls';
 
-@each $class in (':root', '.-theme-with-dark-background') {
-  #{$class} {
-    .luna-data-grid-data-container {
-      .luna-data-grid-node.luna-data-grid-selected,
-      .luna-data-grid-node.luna-data-grid-selectable:hover {
-        background-color: if($class == ':root', #ddd, #393939);
-      }
-      tr:nth-child(even) {
-        background-color: if($class == ':root', #f2f7fd, #0b2544);
-      }
+:root {
+  --desktop-grid-highlight: #ddd;
+  --desktop-grid-stripe: #f2f7fd;
+}
+
+.-theme-with-dark-background {
+  --desktop-grid-highlight: #393939;
+  --desktop-grid-stripe: #0b2544;
+}
+
+:is(:root, .-theme-with-dark-background) {
+  .luna-data-grid-data-container {
+    tr:nth-child(even) {
+      background-color: var(--desktop-grid-stripe);
     }
-    .luna-data-grid:focus {
-      .luna-data-grid-node.luna-data-grid-selectable.luna-data-grid-selected {
-        background-color: var(--color-primary);
-      }
+
+    .luna-data-grid-node.luna-data-grid-selected,
+    .luna-data-grid-node.luna-data-grid-selectable:hover {
+      background-color: var(--desktop-grid-highlight);
     }
+  }
+
+  .luna-data-grid:focus .luna-data-grid-node.luna-data-grid-selectable.luna-data-grid-selected {
+    background-color: var(--color-primary);
   }
 }

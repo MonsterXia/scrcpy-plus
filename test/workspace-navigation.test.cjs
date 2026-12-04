@@ -228,3 +228,70 @@ test('Workspace retains the captured screenshot and its viewer when switching ta
     ['zoom', -0.1], ['zoomTo', 1], ['reset'],
   ])
 })
+
+test('App routes iPhone tools and releases Android tools only when leaving their workspace', async t => {
+  const android = { key: 'android:phone', platform: 'android', state: 'ready' }
+  const iphone = { key: 'ios:phone', platform: 'ios', transport: 'usb', state: 'ready' }
+  const store = observable({
+    theme: 'dark',
+    ready: true,
+    panel: 'overview',
+    target: android,
+    overviewTarget: android,
+    selectPanel(id) { this.panel = id },
+  })
+  const calls = []
+  const iPhoneTool = (name) => ({ deviceKey, panel }) =>
+    React.createElement('div', { 'data-tool': name }, [deviceKey, panel].filter(Boolean).join('/'))
+  const mocks = {
+    './store': store,
+    '../../store': store,
+    '../lib/useHapDrop': () => {},
+    './components/common/loading': { PannelLoading: () => null },
+    'common/util': { t: key => key },
+    'share/renderer/lib/util': { notify: () => {} },
+    './components/ios/IosDeviceTools': iPhoneTool('device'),
+    './components/ios/IosWdaTools': iPhoneTool('wda'),
+    './components/ios/IosWebTools': iPhoneTool('web'),
+  }
+  for (const name of [
+    'devices/Devices', 'overview/Overview', 'application/Application',
+    'process/Process', 'shell/Shell', 'layout/Layout', 'webview/Webview',
+    'screenshot/Screenshot', 'hilog/Hilog', 'settings/SettingsContent',
+  ]) mocks['./components/' + name] = () => null
+
+  const App = load('src/renderer/main/App.tsx', mocks, {
+    main: { selectAndroidTools: async key => { calls.push(key) } },
+  }).default
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  t.after(async () => { await act(async () => root.unmount()); host.remove() })
+  await act(async () => root.render(React.createElement(App)))
+
+  const go = id => act(async () => host.querySelector('[data-navigation="' + id + '"]').click())
+  assert.deepEqual(calls, [])
+  await go('shell')
+  await go('webview')
+  assert.deepEqual(calls, [android.key])
+  await go('overview')
+  assert.deepEqual(calls, [android.key, null])
+
+  await act(async () => runInAction(() => {
+    store.target = null
+    store.overviewTarget = iphone
+  }))
+  await go('webview')
+  const pane = host.querySelector('#panel-webview')
+  assert.equal(pane.querySelector('[data-tool="web"]').textContent, iphone.key)
+  await go('screenshot')
+  assert.equal(host.querySelector('#panel-screenshot [data-tool="wda"]').textContent, iphone.key + '/screenshot')
+  assert.equal(pane.isConnected, false)
+  await go('shell')
+  assert.equal(host.querySelector('#panel-shell [data-tool="device"]').textContent, iphone.key + '/shell')
+
+  await act(async () => runInAction(() => { store.overviewTarget.state = 'unauthorized' }))
+  assert.equal(host.querySelector('#panel-shell [role="status"]').textContent, 'iosToolsTrust')
+  assert.equal(host.querySelector('[data-navigation="shell"]').disabled, true)
+  assert.equal(host.querySelector('[data-action="screencast"]').disabled, true)
+  assert.deepEqual(calls, [android.key, null])
+})

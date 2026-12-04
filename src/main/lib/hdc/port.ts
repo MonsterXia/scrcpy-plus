@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 import type { DeviceClient } from './serverPort'
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
+import type { DevicePortMapping } from '../../../common/types'
 import { handleEvent } from 'share/main/lib/util'
 
 type Direction = 'Forward' | 'Reverse'
-type Mapping = { local: string; remote: string }
 
 let desktopClient: DeviceClient
 
@@ -13,7 +13,7 @@ function request(key: string, context: DeviceOperationContext, args: string[]) {
   return context.host(args)
 }
 
-async function inventory(key: string, direction: Direction, context?: DeviceOperationContext): Promise<Mapping[]> {
+async function inventory(key: string, direction: Direction, context?: DeviceOperationContext): Promise<DevicePortMapping[]> {
   if (!context) {
     const target = desktopClient.getTarget(key)
     const rows = await (direction === 'Forward' ? target.listForwards() : target.listReverses())
@@ -22,7 +22,7 @@ async function inventory(key: string, direction: Direction, context?: DeviceOper
   const listing = (await request(key, context, ['fport', 'ls'])).trim()
   if (!listing || listing === '[Empty]') return []
 
-  const mappings: Mapping[] = []
+  const mappings: DevicePortMapping[] = []
   for (const line of listing.split(/\r?\n/)) {
     if (!line.trim()) continue
     const match = /^(\S+)\s+(\S+)\s+(\S+)\s+\[(Forward|Reverse)\]$/.exec(line.trim())

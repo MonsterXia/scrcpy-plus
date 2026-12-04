@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 import type { Element } from '@xmldom/xmldom'
 import { observer } from 'mobx-react-lite'
-import copy from 'licia/copy'
+import { copyPanelText } from '../../lib/util'
 import toNum from 'licia/toNum'
 import { t } from 'common/util'
 import styles from './Detail.module.scss'
 
-type Props = { selected: Element | null }
+type CopyValue = (text: string) => void
+type Props = { selected: Element | null; copy?: CopyValue }
 const boundsAttributes = new Set(['x', 'y', 'width', 'height', 'bounds'])
 
 function Geometry({ node }: { node: Element }) {
@@ -29,7 +30,7 @@ function Geometry({ node }: { node: Element }) {
   )
 }
 
-function PropertyValue({ name, value }: { name: string; value: string }) {
+function PropertyValue({ name, value, copy }: { name: string; value: string; copy: CopyValue }) {
   if (value === 'true' || value === 'false') {
     const enabled = value === 'true'
     return (
@@ -55,7 +56,7 @@ function PropertyValue({ name, value }: { name: string; value: string }) {
   )
 }
 
-export default observer(function LayoutProperties({ selected }: Props) {
+export default observer(function LayoutProperties({ selected, copy = copyPanelText }: Props) {
   if (!selected) {
     return (
       <div className={`${styles.container} ${styles.empty}`}>
@@ -86,7 +87,7 @@ export default observer(function LayoutProperties({ selected }: Props) {
               <tr key={name}>
                 <td className={styles.name}>{name}</td>
                 <td>
-                  <PropertyValue name={name} value={value} />
+                  <PropertyValue name={name} value={value} copy={copy} />
                 </td>
               </tr>
             ))}

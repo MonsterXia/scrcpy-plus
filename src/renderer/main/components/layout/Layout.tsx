@@ -2,13 +2,14 @@ import { Dialog } from 'share/renderer/dialog/Dialog'
 import { observer } from 'mobx-react-lite'
 import { PannelLoading } from '../common/loading'
 import { t } from 'common/util'
+import type { ITarget } from 'common/types'
 import Style from './Layout.module.scss'
 import Tree from './Tree'
 import Detail from './Detail'
 import LayoutPreview, { type LayoutImage } from './LayoutPreview'
-import { Children, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import store from '../../store'
-import copy from 'licia/copy'
+import { copyPanelText } from '../../lib/util'
 import dataUrl from 'licia/dataUrl'
 import { parseLayoutXml, prepareLayoutElements } from '../../lib/layoutHierarchy'
 import { Document, Element } from '@xmldom/xmldom'
@@ -18,7 +19,67 @@ import ImageViewer from 'luna-image-viewer'
 import DomViewer from 'luna-dom-viewer'
 import LunaSplitPane, { LunaSplitPaneItem } from 'luna-split-pane/react'
 
+type ToolbarAction = ({ icon: string; id?: never } | { id: string; icon?: never }) & {
+  label: string
+  run: () => void
+}
+
+function LayoutActions({ label, actions, enabled, children }: {
+  label: string
+  actions: ToolbarAction[]
+  enabled: boolean
+  children?: ReactNode
+}) {
+  return (
+    <div className={Style.actionGroup} role="group" aria-label={label}>
+      {actions.map(({ id, icon, label, run }) => (
+        <button
+          key={icon ?? id}
+          type="button"
+          disabled={!enabled}
+          title={icon ? label : undefined}
+          aria-label={icon ? label : undefined}
+          onClick={run}
+        >
+          {icon ? <span className={`icon-${icon}`} aria-hidden="true" /> : label}
+        </button>
+      ))}
+      {children}
+    </div>
+  )
+}
+
+function layoutDevice(target: ITarget | null | undefined) {
+  return target ? (target.platform ?? 'harmony') + ':' + target.key : undefined
+}
+
+function readyLayoutDevice(target: ITarget | null | undefined) {
+  return !target?.state || target.state === 'ready' ? layoutDevice(target) : undefined
+}
+
 export default observer(function Layout() {
+  const target = store.target
+  const identity = readyLayoutDevice(target)
+  const labelTarget = target && layoutDevice(target) !== layoutDevice(store.overviewTarget)
+    ? target
+    : undefined
+
+  // A readiness change retires the same device's capture, preview and exports.
+  return <LayoutPanel
+    key={identity ?? 'unavailable'}
+    identity={identity}
+    targetKey={identity ? target?.key : undefined}
+    labelTarget={labelTarget}
+  />
+})
+
+type CaptureSession = { busy: boolean }
+
+const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, labelTarget }: {
+  identity?: string
+  targetKey?: string
+  labelTarget?: ITarget
+}) {
   const [image, setImage] = useState<LayoutImage>({ url: '', width: 0, height: 0 })
   const imageViewerRef = useRef<ImageViewer>(null)
   const domViewerRef = useRef<DomViewer>(null)
@@ -31,25 +92,24 @@ export default observer(function Layout() {
   const [properties, setProperties] = useState(false)
   const surface = useRef<HTMLDivElement>(null)
   const propertiesButton = useRef<HTMLButtonElement>(null)
-  const session = useRef<{ active: boolean; busy: boolean } | null>(null)
-  const { layout } = store
-  const key = store.target?.key
+  const session = useRef<CaptureSession | null>(null)
+  const clipboardSession = useRef<symbol>(undefined)
+  const { layout, panel } = store
 
   useEffect(() => {
-    const current = { active: true, busy: false }
-    session.current = current
-    setImage({ url: '', width: 0, height: 0 })
-    setHierarchy(null)
-    setSelected(null)
-    setProperties(false)
-    setError(false)
-    setIsLoading(false)
-    windowHierarchyRef.current = ''
+    if (panel !== 'layout' || !identity) return
+    clipboardSession.current = Symbol()
+    return () => { clipboardSession.current = undefined }
+  }, [panel, identity])
+
+  useEffect(() => {
+    if (!identity) return
+    session.current = { busy: false }
     void refresh()
     return () => {
-      current.active = false
+      session.current = null
     }
-  }, [key])
+  }, [identity])
   useEffect(() => {
     if (!surface.current) return
     const measure = (width: number) => {
@@ -64,12 +124,14 @@ export default observer(function Layout() {
     observer.observe(surface.current)
     return () => observer.disconnect()
   }, [])
+  function isCurrent(current: CaptureSession) {
+    return session.current === current && readyLayoutDevice(store.target) === identity
+  }
+
   async function refresh() {
     const current = session.current
-    if (!key || !current?.active || current.busy || store.target?.key !== key)
-      return
-    const valid = () =>
-      current.active && session.current === current && store.target?.key === key
+    if (!key || !current || current.busy || !isCurrent(current)) return
+    const valid = () => isCurrent(current)
     current.busy = true
     setIsLoading(true)
     setError(false)
@@ -119,201 +181,154 @@ export default observer(function Layout() {
     }
   }
   function select(el: Element) {
-    domViewerRef.current?.select(el as any)
+    domViewerRef.current?.select(el as unknown as ChildNode)
     setSelected(el)
   }
-  const iconButton = (
-    icon: string,
-    label: string,
-    action: () => void,
-    disabled = !image.url,
-  ) => (
-    <button
-      key={icon}
-      type="button"
-      title={label}
-      aria-label={label}
-      onClick={action}
-      disabled={disabled}
-    >
-      <span className={`icon-${icon}`} aria-hidden="true" />
-    </button>
-  )
+  const reload = () => { void refresh() }
+  const layoutDocument = hierarchy ?? undefined
+  function copyLayoutText(text: string, valid = () => true) {
+    const visit = clipboardSession.current
+    const current = session.current
+    if (!visit || !current) return
+    void copyPanelText(text, () => clipboardSession.current === visit && store.panel === 'layout' &&
+      isCurrent(current) && valid())
+  }
+
+  const panes = [
+    <LunaSplitPaneItem key="tree" minSize={200} weight={layout.weights[0]}>
+      <Tree
+        hierarchy={layoutDocument}
+        selected={selected}
+        onSelect={select}
+        copy={copyLayoutText}
+        onDomViewerCreate={(viewer) => {
+          viewer.expand()
+          domViewerRef.current = viewer
+        }}
+      />
+    </LunaSplitPaneItem>,
+    <LunaSplitPaneItem key="preview" minSize={200} weight={layout.weights[1]}>
+      <LayoutPreview
+        image={image}
+        hierarchy={layoutDocument}
+        selected={selected}
+        onSelect={select}
+        onImageViewerCreate={(viewer) => { imageViewerRef.current = viewer }}
+      />
+    </LunaSplitPaneItem>,
+  ]
+  if (!compact) {
+    panes.push(
+      <LunaSplitPaneItem key="properties" minSize={250} weight={layout.weights[2]}>
+        <Detail selected={selected} copy={copyLayoutText} />
+      </LunaSplitPaneItem>,
+    )
+  }
+
+  function exportHierarchy(deliver: (xml: string, valid: () => boolean) => void) {
+    const current = session.current
+    const xml = windowHierarchyRef.current
+    if (!current || !xml) return
+    const valid = () => isCurrent(current) && windowHierarchyRef.current === xml
+    if (valid()) deliver(xml, valid)
+  }
+
+  const exportActions: ToolbarAction[] = [
+    {
+      id: 'save',
+      label: t('save'),
+      run: () => exportHierarchy(xml => download(xml, 'window_hierarchy.xml', 'text/xml')),
+    },
+    {
+      id: 'copy',
+      label: t('copy'),
+      run: () => exportHierarchy(copyLayoutText),
+    },
+  ]
+  const treeActions: ToolbarAction[] = [
+    { icon: 'expand', label: t('expandAll'), run: () => domViewerRef.current?.expand(true) },
+    { icon: 'collapse', label: t('collapseAll'), run: () => domViewerRef.current?.collapse(true) },
+  ]
+  const previewActions: ToolbarAction[] = [
+    { icon: 'rotate-left', label: t('rotateLeft'), run: () => imageViewerRef.current?.rotate(-90) },
+    { icon: 'rotate-right', label: t('rotateRight'), run: () => imageViewerRef.current?.rotate(90) },
+    { icon: 'zoom-in', label: t('zoomIn'), run: () => imageViewerRef.current?.zoom(0.1) },
+    { icon: 'zoom-out', label: t('zoomOut'), run: () => imageViewerRef.current?.zoom(-0.1) },
+    { icon: 'original', label: t('actualSize'), run: () => imageViewerRef.current?.zoomTo(1) },
+    { icon: 'reset', label: t('reset'), run: () => imageViewerRef.current?.reset() },
+  ]
+  const drawerOpen = compact && properties
+
   return (
-    <div className={Style.page} ref={surface} data-layout aria-busy={isLoading}>
-      <div
-        className={Style.surface}
-        inert={properties}
-        aria-hidden={properties || undefined}
-      >
-        <header className={Style.heading}>
+    <div className={Style.layout} ref={surface} data-layout aria-busy={isLoading}>
+      <div className={Style.inspector} inert={properties} aria-hidden={properties || undefined}>
+        <header className={Style.intro}>
           <div>
             <h1>{t('layout')}</h1>
             <p>{t('layoutDescription')}</p>
+            {labelTarget && (
+              <p className={Style.target} data-layout-target>
+                {t('workspaceCurrentDevice')} <strong>{labelTarget.name || labelTarget.key}</strong>
+                {labelTarget.name && labelTarget.name !== labelTarget.key ? ` (${labelTarget.key})` : null}
+              </p>
+            )}
           </div>
-          <button
-            type="button"
-            className={Style.primary}
-            disabled={!key || isLoading}
-            onClick={() => void refresh()}
-          >
+          <button type="button" className={Style.refresh} disabled={!key || isLoading} onClick={reload}>
             {t('refresh')}
           </button>
         </header>
-        <div className={Style.toolbar}>
-          <div role="group" aria-label={t('workspaceExport')}>
-            <button
-              type="button"
-              disabled={!hierarchy}
-              onClick={() =>
-                download(
-                  windowHierarchyRef.current,
-                  'window_hierarchy.xml',
-                  'text/xml',
-                )
-              }
-            >
-              {t('save')}
-            </button>
-            <button
-              type="button"
-              disabled={!hierarchy}
-              onClick={() => copy(windowHierarchyRef.current)}
-            >
-              {t('copy')}
-            </button>
-          </div>
-          <div role="group" aria-label={t('layoutTree')}>
-            {iconButton(
-              'expand',
-              t('expandAll'),
-              () => domViewerRef.current?.expand(true),
-              !hierarchy,
-            )}
-            {iconButton(
-              'collapse',
-              t('collapseAll'),
-              () => domViewerRef.current?.collapse(true),
-              !hierarchy,
-            )}
+        <div className={Style.actions}>
+          <LayoutActions label={t('workspaceExport')} actions={exportActions} enabled={!!hierarchy} />
+          <LayoutActions label={t('layoutTree')} actions={treeActions} enabled={!!hierarchy}>
             <label>
               <input
                 type="checkbox"
                 checked={layout.attribute}
-                onChange={(event) =>
-                  layout.set('attribute', event.target.checked)
-                }
+                onChange={(event) => layout.set('attribute', event.currentTarget.checked)}
               />
               {t('showAttr')}
             </label>
-          </div>
-          <div role="group" aria-label={t('workspaceImageView')}>
-            {iconButton('rotate-left', t('rotateLeft'), () =>
-              imageViewerRef.current?.rotate(-90),
-            )}
-            {iconButton('rotate-right', t('rotateRight'), () =>
-              imageViewerRef.current?.rotate(90),
-            )}
-            {iconButton('zoom-in', t('zoomIn'), () =>
-              imageViewerRef.current?.zoom(0.1),
-            )}
-            {iconButton('zoom-out', t('zoomOut'), () =>
-              imageViewerRef.current?.zoom(-0.1),
-            )}
-            {iconButton('original', t('actualSize'), () =>
-              imageViewerRef.current?.zoomTo(1),
-            )}
-            {iconButton('reset', t('reset'), () =>
-              imageViewerRef.current?.reset(),
-            )}
+          </LayoutActions>
+          <LayoutActions label={t('workspaceImageView')} actions={previewActions} enabled={!!image.url}>
             <label>
               <input
                 type="checkbox"
                 checked={layout.border}
-                onChange={(event) => layout.set('border', event.target.checked)}
+                onChange={(event) => layout.set('border', event.currentTarget.checked)}
               />
               {t('showBorder')}
             </label>
-          </div>
+          </LayoutActions>
           {compact && (
             <button
               ref={propertiesButton}
               type="button"
               aria-haspopup="dialog"
-              aria-expanded={properties}
+              aria-expanded={drawerOpen}
               onClick={() => setProperties(true)}
             >
               {t('layoutProperties')}
             </button>
           )}
-          <span className={Style.meta}>
-            {image.url ? `${image.width}×${image.height}` : ''}
-          </span>
+          <span className={Style.imageSize}>{image.url && `${image.width}×${image.height}`}</span>
         </div>
         {error && (
-          <div role="alert" className={Style.error}>
+          <div role="alert" className={Style.loadError}>
             <span>{t('layoutLoadError')}</span>
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={() => void refresh()}
-            >
-              {t('retry')}
-            </button>
+            <button type="button" disabled={isLoading} onClick={reload}>{t('retry')}</button>
           </div>
         )}
-        <div className={Style.body}>
+        <div className={Style.results}>
           <LunaSplitPane
             key={compact ? 'compact' : 'wide'}
             onResize={(weights) => {
-              if (!compact && weights.length === 3)
-                layout.set('weights', weights)
+              if (!compact && weights.length === 3) layout.set('weights', weights)
             }}
           >
-            {Children.toArray([
-              <LunaSplitPaneItem
-                key="tree"
-                minSize={200}
-                weight={layout.weights[0]}
-              >
-                <Tree
-                  hierarchy={hierarchy || undefined}
-                  onSelect={select}
-                  selected={selected}
-                  onDomViewerCreate={(viewer) => {
-                    viewer.expand()
-                    domViewerRef.current = viewer
-                  }}
-                />
-              </LunaSplitPaneItem>,
-              <LunaSplitPaneItem
-                key="preview"
-                minSize={200}
-                weight={layout.weights[1]}
-              >
-                <LayoutPreview
-                  image={image}
-                  hierarchy={hierarchy || undefined}
-                  selected={selected}
-                  onImageViewerCreate={(viewer) => {
-                    imageViewerRef.current = viewer
-                  }}
-                  onSelect={select}
-                />
-              </LunaSplitPaneItem>,
-              !compact && (
-                <LunaSplitPaneItem
-                  key="properties"
-                  minSize={250}
-                  weight={layout.weights[2]}
-                >
-                  <Detail selected={selected} />
-                </LunaSplitPaneItem>
-              ),
-            ])}
+            {panes}
           </LunaSplitPane>
           {!hierarchy && !error && (
-            <div className={Style.empty}>
+            <div className={Style.placeholder}>
               {key && isLoading ? <PannelLoading showLabel /> : (
                 <span role="status">{t(key ? 'layoutEmpty' : 'targetNotConnected')}</span>
               )}
@@ -321,7 +336,7 @@ export default observer(function Layout() {
           )}
         </div>
       </div>
-      {compact && properties && (
+      {drawerOpen && (
         <Dialog
           size="drawer"
           title={t('layoutProperties')}
@@ -330,7 +345,7 @@ export default observer(function Layout() {
           restoreFocus={() => propertiesButton.current?.focus()}
           contentClassName={Style.drawerBody}
         >
-          <Detail selected={selected} />
+          <Detail selected={selected} copy={copyLayoutText} />
         </Dialog>
       )}
     </div>

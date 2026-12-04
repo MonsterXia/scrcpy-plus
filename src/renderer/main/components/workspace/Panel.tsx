@@ -1,4 +1,4 @@
-import { PropsWithChildren, useState } from 'react'
+import { useLayoutEffect, useState, type PropsWithChildren } from 'react'
 import Style from './Panel.module.scss'
 
 export default function Panel({
@@ -6,8 +6,10 @@ export default function Panel({
   active,
   children,
 }: PropsWithChildren<{ id: string; active: boolean }>) {
-  const [visited, setVisited] = useState(active)
-  if (active && !visited) setVisited(true)
+  const [mounted, setMounted] = useState(active)
+  useLayoutEffect(() => {
+    if (active) setMounted(true)
+  }, [active])
 
   return (
     <section
@@ -16,9 +18,8 @@ export default function Panel({
       data-panel={id}
       inert={!active}
       aria-hidden={!active}
-      style={{ visibility: active ? 'visible' : 'hidden' }}
     >
-      {visited || active ? children : null}
+      {(active || mounted) && children}
     </section>
   )
 }

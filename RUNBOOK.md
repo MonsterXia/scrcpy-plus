@@ -8,9 +8,13 @@
 
 桌面与自动化沿各自的入口使用重写的鸿蒙命令与设备会话。WebView 的选择绑定到本次设备连接，断开时只撤回其会话。已知同地址 HDC 服务换代时终止旧截图传输。验证与真机待验见 [鸿蒙工具批次记录](docs/maintenance/echo-migration.md#鸿蒙命令应用日志和-webview)。
 
-## Echo 本轮收口与剩余维护（2026-12-04）
+## Echo 首轮收口与验收入口（2026-12-04）
 
-本轮已启动的实现、独立审查和 CI 均已完成，最后一批鸿蒙截图事务 [#303](https://github.com/MonsterXia/scrcpy-plus/pull/303) 已合入远端 `master` 的 `a8cbc7e9`。各批合入点见 [Echo 近期合入记录](docs/maintenance/echo-migration.md#近期合入记录)。未启动的源码与溯源工作、真机和正式制品的验收条件已登记在 [Echo 剩余范围与验收](docs/maintenance/mit-runbook.md#echo-剩余范围与验收)。本轮在此收口。
+首轮最后一批鸿蒙截图事务 [#303](https://github.com/MonsterXia/scrcpy-plus/pull/303) 已合入远端 `master` 的 `a8cbc7e9`。各批合入点见 [Echo 近期合入记录](docs/maintenance/echo-migration.md#近期合入记录)。续批实现和当前验收入口见 [Echo 剩余范围与验收](docs/maintenance/mit-runbook.md#echo-剩余范围与验收)。
+
+## Echo 工作区、概览、布局及 renderer 共享入口（2026-12-04）
+
+重写设备选择、工作区导航和加载状态。概览与布局绑定到各自选中的设备，保护过期读回和剪贴板操作。业务 IPC 类型、中英文业务文案、共享缩放与主题样式按现有消费者复核。见 [工作区和 renderer 记录](docs/maintenance/echo-migration.md#工作区概览布局及-renderer-共享入口)。
 
 ## Echo 共享主进程、更新器和发行工作流（2026-12-04）
 

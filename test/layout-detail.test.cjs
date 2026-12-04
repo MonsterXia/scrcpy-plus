@@ -15,7 +15,7 @@ test('layout properties expose literal attribute values through native copy cont
   ).documentElement
   const Detail = load('src/renderer/main/components/layout/Detail.tsx', {
     'common/util': { t: (key) => key },
-    'licia/copy': (value) => copied.push(value),
+    '../../lib/util': { copyPanelText: (value) => copied.push(value) },
   }).default
   await act(async () =>
     root.render(React.createElement(Detail, { selected: node })),
@@ -43,7 +43,7 @@ test('layout properties preserve bounds, booleans, empty selection and independe
   ).documentElement
   const Detail = load('src/renderer/main/components/layout/Detail.tsx', {
     'common/util': { t: (key) => key },
-    'licia/copy': (value) => copies.push(value),
+    '../../lib/util': { copyPanelText: (value) => copies.push(value) },
   }).default
   t.after(async () => {
     await act(async () => root.unmount())
