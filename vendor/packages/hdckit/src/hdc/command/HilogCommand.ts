@@ -4,8 +4,8 @@ import Hilog from '../Hilog'
 import { openShell } from './ShellCommand'
 
 export class HilogCommand extends Command<Hilog> {
-  async execute(): Promise<Hilog> {
-    await openShell(this, 'hilog -v wrap -v epoch')
+  async execute(beforeDispatch?: () => void): Promise<Hilog> {
+    await openShell(this, 'hilog -v wrap -v epoch', beforeDispatch)
     return new Hilog(this)
   }
 }

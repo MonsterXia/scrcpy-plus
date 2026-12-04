@@ -7,6 +7,7 @@ const http = require('node:http')
 const { once } = require('node:events')
 const { transformSync } = require('esbuild')
 const axios = require('axios')
+const load = require('./helpers/load-automation.cjs')
 
 const root = path.resolve(__dirname, '..')
 const row = (pid) => `0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_${pid}`
@@ -58,20 +59,28 @@ async function fixture(t) {
       return port
     },
   }
+  const lifetime = new AbortController()
+  base.bindHdcRoute = key => ({
+    generation: 1, signal: lifetime.signal, assertCurrent() {},
+    shell: command => base.shell(key, command), forward: remote => base.forwardTcp(key, remote),
+  })
+  const readers = load('src/main/lib/hdc/webviewTargets.ts', { axios })
   const module = { exports: {} }
   const source = process.env.ECHO_BASELINE_WEBVIEW || path.join(root, 'src/main/lib/hdc/webview.ts')
   const { code } = transformSync(fs.readFileSync(source, 'utf8'), { loader: 'ts', format: 'cjs' })
-  vm.runInNewContext(code, { module, exports: module.exports, AbortController, setTimeout, clearTimeout, require(id) {
+  vm.runInNewContext(code, { module, exports: module.exports, AbortController, AbortSignal, setTimeout, clearTimeout, require(id) {
     if (id === './base') return base // Never load HDC or start a real forward.
     if (id === 'share/main/lib/util') return { handleEvent: (name, handler) => handlers.set(name, handler) }
     if (id === 'axios') return axios
+    if (id === './webviewTargets') return readers
+    if (id === './foregroundBundle' || id === 'share/main/lib/window') return {}
     if (id.startsWith('licia/')) return require(id)
     throw new Error(`Unexpected import: ${id}`)
   } })
   module.exports.init()
   return {
     state, calls, port, getWebviews: handlers.get('getWebviews'),
-    readRaw: () => module.exports.readWebviewTargets(port, new AbortController().signal),
+    readRaw: () => (module.exports.readWebviewTargets ?? readers.readWebviewTargets)(port, new AbortController().signal),
   }
 }
 

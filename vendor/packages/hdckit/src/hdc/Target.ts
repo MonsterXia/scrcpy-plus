@@ -52,9 +52,9 @@ export default class Target {
     return new GetParametersCommand(channel).execute()
   }
 
-  async shell(command: string): Promise<Connection> {
+  async shell(command: string, beforeDispatch?: () => void): Promise<Connection> {
     const channel = await this.transport()
-    return new ShellCommand(channel).execute(command)
+    return new ShellCommand(channel).execute(command, beforeDispatch)
   }
   sendFile(local: string, remote: string): Promise<void> {
     return nativeCommand(this, FileSendCommand).execute(local, remote)
@@ -91,12 +91,14 @@ export default class Target {
   createUiDriver(sdkPath?: string, sdkVersion?: string): Promise<UiDriver> {
     return Promise.resolve().then(() => new UiDriver(this, sdkPath, sdkVersion))
   }
-  async openHilog({ clear }: { clear?: boolean } = {}): Promise<Hilog> {
+  async openHilog(
+    { clear, beforeDispatch }: { clear?: boolean; beforeDispatch?: () => void } = {},
+  ): Promise<Hilog> {
     if (clear) {
-      const clearing = await this.shell('hilog -r')
+      const clearing = await this.shell('hilog -r', beforeDispatch)
       await clearing.readAll()
     }
     const stream = await this.transport()
-    return new HilogCommand(stream).execute()
+    return new HilogCommand(stream).execute(beforeDispatch)
   }
 }

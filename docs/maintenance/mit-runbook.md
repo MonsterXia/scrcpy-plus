@@ -4,16 +4,16 @@
 
 ## 当前进度
 
-2026-12-04，Echo 已启动的批次全部合入远端 `master`，见 [合入记录](echo-migration.md#近期合入记录)。下轮维护以 [Echo 剩余范围与验收](#echo-剩余范围与验收) 为入口。
+Echo 的已合入实现及验证按 [合入记录](echo-migration.md#近期合入记录) 追踪。后续历史溯源和运行验收从 [Echo 剩余范围与验收](#echo-剩余范围与验收) 进入。
 
-2026-12-02 核对到 `master` 的 `34c194dc`。桌面和独立 CLI/MCP 继续沿用各自的 AGPL 声明。最终许可切换仍需在同一源码提交上核验两平台安装包和 CLI tgz。
+2026-12-04 在远端 `master` 的 `e8d2a26b` 重核本地包清单及 Licia 输入。桌面和独立 CLI/MCP 继续沿用各自的 AGPL 声明。[最终许可切换](#mit-发行收口)仍需在同一源码提交上核验两平台安装包和 CLI tgz。
 
 | 组件 | 已合入与已验证 | 下一步 |
 | --- | --- | --- |
 | Echo 与共享窗口 | 鸿蒙 HiLog 主进程会话 [#159](https://github.com/MonsterXia/scrcpy-plus/pull/159)、桌面原生右键菜单 IPC [#162](https://github.com/MonsterXia/scrcpy-plus/pull/162) 及 renderer 菜单桥 [#169](https://github.com/MonsterXia/scrcpy-plus/pull/169) 已合入。[109 项 Echo 来源](echo-migration.md)和[桌面构建输入](desktop-context-menu-migration.md)记录了已替换与仍随包的路径。截图面板的 PNG 转换见 [#195](https://github.com/MonsterXia/scrcpy-plus/pull/195)。 | macOS 原生菜单和合并镜像右侧菜单已用合成输入复验，待物理点选、多屏及两路真机画面。用两台授权设备复验 HiLog 断连、关闭与重开。 |
-| hdckit | 设备发现 [#153](https://github.com/MonsterXia/scrcpy-plus/pull/153)、主机握手与连接 [#172](https://github.com/MonsterXia/scrcpy-plus/pull/172)、客户端与服务退出 [#177](https://github.com/MonsterXia/scrcpy-plus/pull/177)、目标就绪与 shell [#179](https://github.com/MonsterXia/scrcpy-plus/pull/179)、端口映射 [#182](https://github.com/MonsterXia/scrcpy-plus/pull/182)、文件收发与应用安装 [#183](https://github.com/MonsterXia/scrcpy-plus/pull/183)、流式 HiLog [#184](https://github.com/MonsterXia/scrcpy-plus/pull/184) 和 UITest 主机 RPC [#186](https://github.com/MonsterXia/scrcpy-plus/pull/186) 已合入。macOS USB 真机已验证设备发现、只读 shell、HiLog 关闭重开和并发显示尺寸查询。JPEG 捕获开始、停止与监听交接已合入 [#187](https://github.com/MonsterXia/scrcpy-plus/pull/187)。各批契约和复验命令见[客户端记录](hdckit-migration.md)。 | [#205](https://github.com/MonsterXia/scrcpy-plus/pull/205) 已迁移布局、尺寸、触摸和文本 RPC。[#219](https://github.com/MonsterXia/scrcpy-plus/pull/219) 和 [#240](https://github.com/MonsterXia/scrcpy-plus/pull/240) 已迁移控制连接引导及设备代理兼容性检查。接续代理写入、启动退出和映射分配；复验双设备隔离、物理拔插、真机画面和同源安装版。 |
+| hdckit | 设备发现 [#153](https://github.com/MonsterXia/scrcpy-plus/pull/153)、主机握手与连接 [#172](https://github.com/MonsterXia/scrcpy-plus/pull/172)、客户端与服务退出 [#177](https://github.com/MonsterXia/scrcpy-plus/pull/177)、目标就绪与 shell [#179](https://github.com/MonsterXia/scrcpy-plus/pull/179)、端口映射 [#182](https://github.com/MonsterXia/scrcpy-plus/pull/182)、文件收发与应用安装 [#183](https://github.com/MonsterXia/scrcpy-plus/pull/183)、流式 HiLog [#184](https://github.com/MonsterXia/scrcpy-plus/pull/184) 和 UITest 主机 RPC [#186](https://github.com/MonsterXia/scrcpy-plus/pull/186) 已合入。macOS USB 真机已验证设备发现、只读 shell、HiLog 关闭重开和并发显示尺寸查询。JPEG 捕获开始、停止与监听交接已合入 [#187](https://github.com/MonsterXia/scrcpy-plus/pull/187)。各批契约和复验命令见[客户端记录](hdckit-migration.md)。 | [#205](https://github.com/MonsterXia/scrcpy-plus/pull/205) 已迁移布局、尺寸、触摸和文本 RPC。[#219](https://github.com/MonsterXia/scrcpy-plus/pull/219) 和 [#240](https://github.com/MonsterXia/scrcpy-plus/pull/240) 已迁移控制连接引导及设备代理兼容性检查。后续 [#249](https://github.com/MonsterXia/scrcpy-plus/pull/249)、[#266](https://github.com/MonsterXia/scrcpy-plus/pull/266)、[#267](https://github.com/MonsterXia/scrcpy-plus/pull/267) 和 [#262](https://github.com/MonsterXia/scrcpy-plus/pull/262) 已分别迁移控制端口、启动准备、显式停止和代理暂存发布。继续复验两台真机、物理拔插、真实画面及同源安装版。 |
 | Luna | 16 个包的独立实现通过 10 个代码 PR 合入，首个包含全部实现的提交为 `3caf45c7`。Windows 联合构建核对 196 个生成文件，定向测试 52/52。[逐包 PR 与联合 CI](https://github.com/MonsterXia/scrcpy-plus/pull/181) · [组件验收](luna-migration.md) | macOS 五处生产表格的双语和明暗主题实窗已由 [#217](https://github.com/MonsterXia/scrcpy-plus/pull/217) 核验。继续复验物理输入和真机。对同源干净安装和升级制品核对字体、哈希及 notices。8 个包的公开入口仍用到 Licia。 |
-| Licia | [#164](https://github.com/MonsterXia/scrcpy-plus/pull/164) 已替换 456 个深路径中的 6 个，覆盖平台检测、对象标签、JS 和类型生成。字符串与路径 [#189](https://github.com/MonsterXia/scrcpy-plus/pull/189) 再替换 5 个。类型判断 [#200](https://github.com/MonsterXia/scrcpy-plus/pull/200) 再替换 21 个。浏览器 DOM [#220](https://github.com/MonsterXia/scrcpy-plus/pull/220)、[#243](https://github.com/MonsterXia/scrcpy-plus/pull/243)，函数包装和重叠请求 [#223](https://github.com/MonsterXia/scrcpy-plus/pull/223)、[#239](https://github.com/MonsterXia/scrcpy-plus/pull/239)，截图编码 [#237](https://github.com/MonsterXia/scrcpy-plus/pull/237) 已合入。`34c194dc` 的 51 个 TS 模块与随包声明清单逐名一致，累计 51/456。常规及 fallback 验证见[模块清单](licia-platform-migration.md)。 | 余下 405 个模块仍取自导入的 JS。按应用、hdckit、Luna 和打包脚本的实际调用拆批。 |
+| Licia | [#292](https://github.com/MonsterXia/scrcpy-plus/pull/292) 合入 `7868a337` 后，456 个公开模块全部使用本仓 TypeScript 输入。`node script/licia-migration-status.mjs --ref scrcpy-plus/master` 核对为 456/456，无旧 JavaScript 输入。公开深路径、声明和环境入口仍由本仓生成。[批次记录](licia-functions.md) | 保留原始来源、测试及兼容导出。外部夹具和浏览器手工项按组件记录复验，随同最终制品核对生成输出。 |
 
 桌面 preload 的三个桥接对象及设备 IPC 分派已有[#222](https://github.com/MonsterXia/scrcpy-plus/pull/222)、[#235](https://github.com/MonsterXia/scrcpy-plus/pull/235) 的[验证记录](desktop-preload-migration.md)。设备进程和应用列表的当前边界分别见[#227](https://github.com/MonsterXia/scrcpy-plus/pull/227)、[#241](https://github.com/MonsterXia/scrcpy-plus/pull/241)，布局 XML 和坐标见[#245](https://github.com/MonsterXia/scrcpy-plus/pull/245)。HOScrcpy 与 Hypium 的载荷签名后续已分别复验于[#224](https://github.com/MonsterXia/scrcpy-plus/pull/224)、[#232](https://github.com/MonsterXia/scrcpy-plus/pull/232)，二者的再分发授权继续逐项核对。
 
@@ -162,7 +162,7 @@ npm run build:main
 
 ### 四项上游重写验收
 
-2026-12-01 用户将四项上游实现列为独立重写目标。基线 `87e36e54` 已合入部分 Echo 组件；[导入清单](../../vendor/manifest.json)和[根包依赖](../../package.json)仍列有 hdckit、Licia 和 16 个 Luna 包。各项最新合入范围和剩余验证见[当前进度](#当前进度)。
+2026-12-01 用户将四项上游实现列为独立重写目标。基线 `87e36e54` 已合入部分 Echo 组件；[导入清单](../../vendor/manifest.json)保留 hdckit、Licia 和 16 个 Luna 包的历史来源。[根包依赖](../../package.json)中的 18 项使用 `file:vendor/packages/*`，由本仓构建生成。兼容包名和深路径继续供应用引用。各项最新合入范围和剩余验证见[当前进度](#当前进度)。
 
 | 上游及负责人范围 | 关闭条件 |
 | --- | --- |
@@ -185,8 +185,8 @@ npm run build:main
 
 | 范围 | 实现与验收记录 |
 | --- | --- |
-| 鸿蒙共享命令、缓存与应用读写 | 以 [鸿蒙主机与概览](echo-migration.md#鸿蒙主机枚举与概览数据) 为已合入入口。共享命令、缓存和应用写入继续按设备、服务端点和写入结果复验。 |
-| UITest 驱动、截图、布局与 WebView | 已合入 [独立截图](echo-migration.md#鸿蒙独立截图事务) 和 [WebView 面板](echo-migration.md#webview-面板)。驱动、资源租约及转发的后续实现随对应 PR 记录。真机复验代理冷启动、USB/无线拔插和系统检查器窗口。 |
+| 鸿蒙共享命令、缓存与应用读写 | 见 [鸿蒙工具批次](echo-migration.md#鸿蒙命令应用日志和-webview)。真实设备继续复验单项失败、超时、取消和日志。 |
+| 截图、布局、WebView 与 UITest | 截图和 [鸿蒙工具](echo-migration.md#鸿蒙命令应用日志和-webview) 已合入。布局和 UITest 的测试按各自记录。真机复验代理冷启动、USB/无线拔插和系统检查器窗口。 |
 | 设备面板、工作区、文案及共享 renderer | 见 [工作区和 renderer 批次](echo-migration.md#工作区概览布局及-renderer-共享入口)。在真实桌面复验窗口缩放、键盘焦点、复制和持久化意图。 |
 | 共享窗口、更新与发行工作流 | 见 [共享主进程与发行记录](echo-migration.md#共享主进程更新器和发行工作流)。`electron-share` 与 `icon-share` 的历史提交按单列来源核对，仍以正式分发输入判断各组件的声明与证据。 |
 | 历史材料和成品内容 | 保留 Echo / surunzi 署名、旧版许可证、历史文档和赞助元数据。对品牌图标、SVG、默认图、字体及被移除的资源按生成输入、打包路径和校验值复核。用当前依赖图、Vite source map 和 ASAR 验证旧路径是否仍被复制或随包。继续补齐缺失历史对象与制品来源。 |

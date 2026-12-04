@@ -147,7 +147,9 @@ export type IpcReverse = DeviceRequest<void, [remote: string, local: string]>
 export type IpcRemoveForward = IpcForward
 export type IpcRemoveReverse = IpcReverse
 export type IpcGetTopBundle = DeviceRequest<ForegroundApplication>
-export type IpcGetWebviews = DeviceRequest<any[], [pid: number]>
+export type IpcGetWebviews = DeviceRequest<any[], [pid: number, generation?: number]>
+export type IpcGetHarmonyWebviewBundle = DeviceRequest<ForegroundApplication & { generation: number }>
+export type IpcInspectHarmonyWebview = DeviceRequest<void, [pid: number, id: string, generation: number]>
 export type IpcSetScreencastAlwaysOnTop = (alwaysOnTop: boolean) => void
 export type IpcFitScreencast = (
   width: number,

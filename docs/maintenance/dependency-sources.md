@@ -2,11 +2,15 @@
 
 状态：**实现与验证完成**，交付 [PR #55](https://github.com/MonsterXia/scrcpy-harmony/pull/55)（最终合并状态及检查见 PR）。先发布的 [1.0.3 恢复节点](../releases/1.0.3.md) 已完成；迁移分支为 `codex/vendor-dependencies`，源码开发版 1.0.4-dev.0。
 
-## 实现
+## 当前本地构建
+
+hdckit、Licia 和 16 个 Luna 组件在根包中列为 `file:vendor/packages/*` 依赖。修改本仓源码后运行 `npm run build:vendor` 即可重建其运行 JS、类型或样式，应用构建也会先准备这些包。导入清单用来核对历史版本、来源与许可证。当前 Licia 以 456 份 TypeScript 输入生成兼容的公开深路径，见 [当前进度](mit-runbook.md#当前进度)。
+
+## 初次导入的实现
 
 - 锁定版本的 hdckit、Licia 和 16 个 Luna 包改为 `file:vendor/packages/*`，包括原传递依赖 luna-drag-selector；来源、LICENSE 和原始 manifest 保留。
 - HDC/Luna TS、React 和 SCSS/icon CSS 由本仓 `build:vendor` 编译；共享源码在原路径转为普通文件。可直接修改本仓源码后重编译，无需上游发布。
-- 按用户对长期二次适配的明确选择，Licia 改为导入 456 个原始模块、配套测试和上游生成规则参考。实现、依赖和类型片段在 `src/*.js` 一起维护；本仓生成运行 JS、声明及环境入口，生成文件不提交，不执行上游安装/发布脚本。
+- 按用户对长期二次适配的明确选择，Licia 改为导入 456 个原始模块、配套测试和上游生成规则参考。初次导入时实现、依赖和类型片段存于 `src/*.js`；本仓生成运行 JS、声明及环境入口，生成文件不提交，不执行上游安装/发布脚本。
 - Vite 显式处理本地链接的 CommonJS，开发模式准备并监听本地依赖。npm ci、测试及三个应用构建入口都会准备生成模块。
 - 按用户追加要求，仅将应用根 package.json author 改为 MonsterXia；第三方原作者与许可证保留。发行目录增加 LICENSE 和 THIRD_PARTY_NOTICES.txt。
 

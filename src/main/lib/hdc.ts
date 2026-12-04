@@ -64,7 +64,13 @@ function subscribeToTargets(current: Client) {
   const retire = () => {
     if (subscription !== attempt) return
     subscription = undefined
-    attempt.tracker?.end()
+    if (attempt.tracker) {
+      // Continuing at the same address needs a fresh inventory ownership token.
+      endpoint = { ...endpoint }
+      base.invalidateHdcRoutes()
+      hilog.invalidateHilog()
+      attempt.tracker.end()
+    }
   }
   void current.trackTargets().then(tracker => {
     if (subscription !== attempt) {
@@ -75,7 +81,11 @@ function subscribeToTargets(current: Client) {
     for (const event of ['add', 'remove'] as const) {
       tracker.on(event, (key: string) => {
         if (subscription !== attempt) return
-        if (event === 'remove') removedAt.set(key, ++removalRevision)
+        if (event === 'remove') {
+          removedAt.set(key, ++removalRevision)
+          base.invalidateHdcTarget(key)
+          hilog.invalidateHilog(key)
+        }
         deviceEvents.emit(event, key)
         setTimeout(() => {
           if (client === current) window.sendTo('main', 'changeTarget')
@@ -100,6 +110,8 @@ async function refreshConnection() {
     endpoint = route
     endpointOwner = owner
     client = replacement
+    base.invalidateHdcRoutes()
+    hilog.invalidateHilog()
     removedAt.clear()
     previous?.tracker?.end()
     deviceEvents.emit('targets', [])
@@ -284,8 +296,11 @@ export async function captureDeviceJpeg(connectKey: string, context?: DeviceOper
     deadline: Date.now() + SNAPSHOT_TIMEOUT_MS,
   }
   checkContext(request)
-  // Hold the route across HDC server changes, including cancellation cleanup.
-  const authority = automationHostEndpoint()
+  // Keep the original address across selection changes. A known replacement at
+  // that address, or removal of this target, revokes permission to use it.
+  const route = base.bindHdcRoute(connectKey)
+  const authority = route.endpoint
+  const transport = { ...request, signal: AbortSignal.any([request.signal, route.authoritySignal]) }
   const remote = `/data/local/tmp/scrcpy-plus-${crypto.randomUUID()}.jpeg`
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy-plus-snapshot-'))
   const dest = path.join(directory, 'capture.jpeg')
@@ -294,15 +309,18 @@ export async function captureDeviceJpeg(connectKey: string, context?: DeviceOper
   let image: Buffer
   try {
     checkContext(request)
+    route.assertAuthority()
     const output = await runFiniteShell(connectKey, `snapshot_display -i 0 -f ${remote}`, {
       ...authority,
-      signal: request.signal,
+      signal: transport.signal,
       timeoutMs: Math.max(1, request.deadline - Date.now()),
       onDispatch: () => { dispatched = true },
     })
     checkSnapshotOutput(output, 'capture')
     checkContext(request)
-    const transfer = await runHostCommand(authority, connectKey, ['file', 'recv', remote, dest], request)
+    route.assertAuthority()
+    const transfer = await runHostCommand(authority, connectKey, ['file', 'recv', remote, dest], transport)
+    route.assertAuthority()
     if (!context && !transfer.includes('finish')) throw new Error('Recv file failed')
     checkContext(request)
     if ((await fs.stat(dest)).size > MAX_IMAGE_BYTES) throw new Error('Snapshot exceeds 32 MiB')
@@ -317,6 +335,7 @@ export async function captureDeviceJpeg(connectKey: string, context?: DeviceOper
       chunks.push(chunk)
     }
     checkContext(request)
+    route.assertAuthority()
     image = Buffer.concat(chunks, size)
     if (image[0] !== 0xff || image[1] !== 0xd8 || image.at(-2) !== 0xff || image.at(-1) !== 0xd9)
       throw new Error('Device returned an incomplete JPEG')
@@ -332,14 +351,27 @@ export async function captureDeviceJpeg(connectKey: string, context?: DeviceOper
     if (!transferUnconfirmed) {
       await Promise.all([
         fs.remove(directory).catch(() => logger.warn('Failed to remove local snapshot staging directory')),
-        dispatched && runFiniteShell(connectKey, `rm -f ${remote}`, { ...authority, timeoutMs: SNAPSHOT_CLEANUP_TIMEOUT_MS })
-          .then(output => checkSnapshotOutput(output, 'cleanup'))
-          .catch(() => logger.warn('Failed to remove remote snapshot staging file')),
+        dispatched && cleanRemote(),
       ])
     }
   }
   if (context) checkContext(context)
   return image
+
+  async function cleanRemote() {
+    if (!route.canCleanUp()) {
+      logger.warn('Snapshot remote staging retained because its HDC route changed')
+      return
+    }
+    try {
+      const output = await runFiniteShell(connectKey, `rm -f ${remote}`, {
+        ...authority, signal: route.authoritySignal, timeoutMs: SNAPSHOT_CLEANUP_TIMEOUT_MS,
+      })
+      checkSnapshotOutput(output, 'cleanup')
+    } catch {
+      logger.warn('Failed to remove remote snapshot staging file')
+    }
+  }
 }
 const screencap: IpcScreencap = async key => (await captureDeviceJpeg(key)).toString('base64')
 

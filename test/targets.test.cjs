@@ -41,6 +41,8 @@ async function loadTargets(client, detectServerPort = async () => undefined, con
       // Projection-only fixture: wire parsing and deadlines run in loopback suites.
       if (id === './hdc/parameters') return { parseTargetParameters: (parameters) => parameters }
       if (id === './hdc/finiteShell') return { runFiniteShell: (...args) => client.readParameters(...args) }
+      if (id === './hdc/base') return { init() {}, invalidateHdcRoutes() {}, invalidateHdcTarget() {} }
+      if (id === './hdc/hilog') return { init() {}, invalidateHilog() {} }
       if (id.startsWith('./hdc/')) return { init() {} }
       if (id === 'node:os' && controls.platform) return { platform: () => controls.platform }
       if (id === 'node:child_process' && controls.launch) return controls.launch
@@ -268,6 +270,41 @@ test('tracker failure keeps the already queued removal notification for the same
   assert.equal(trackers.length, 2)
   scheduled.shift()()
   assert.deepEqual(f.notifications, [['main', 'changeTarget']])
+})
+
+test('a tracker transport error retires an inventory even when the server address is unchanged', async () => {
+  const { EventEmitter } = require('node:events')
+  const trackers = []
+  const reading = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  let waitForReply = false
+  const f = await loadTargets({
+    async trackTargets() {
+      const tracker = Object.assign(new EventEmitter(), { end() {} })
+      trackers.push(tracker)
+      return tracker
+    },
+    listTargets: async () => ['one'],
+    readParameters() {
+      if (!waitForReply) return parameters('6.0.0')
+      started.resolve()
+      return reading.promise
+    },
+  })
+  const first = await f.getSnapshot()
+  waitForReply = true
+  const delayed = assert.rejects(f.getSnapshot(), /HDC server changed during enumeration/)
+  await started.promise
+  trackers[0].emit('error', new Error('tracker fixture disconnected'))
+  reading.resolve(parameters('6.0.0'))
+  await delayed
+  assert.equal(first.isCurrent(), false)
+  assert.equal(first.ownsTarget('one'), false)
+  waitForReply = false
+  const fresh = await f.getSnapshot()
+  assert.equal(trackers.length, 2)
+  assert.equal(fresh.isCurrent(), true)
+  assert.equal(fresh.ownsTarget('one'), true)
 })
 
 test('an observed HDC removal filters only that device from already read and in-flight inventories', async () => {
