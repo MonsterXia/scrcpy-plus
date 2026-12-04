@@ -4,6 +4,7 @@ import type { DeviceClient } from './serverPort'
 import { handleEvent } from 'share/main/lib/util'
 import { shell } from './base'
 import { getBundles } from './bundleList'
+import { isHarmonyBundleName } from './bundleName'
 import { parseForegroundBundle } from './foregroundBundle'
 import { getOnlineBundleInfo } from './onlineBundleInfo'
 import log from 'share/common/log'
@@ -73,6 +74,12 @@ function deviceLabel(value: unknown): string | undefined {
   return text || undefined
 }
 
+function validateDesktopBundleName(value: unknown, context?: DeviceOperationContext) {
+  if (!context && !isHarmonyBundleName(value)) {
+    throw new Error('Invalid application bundle name')
+  }
+}
+
 export async function getBundleInfos(
   connectKey: string,
   bundleNames: string[],
@@ -104,6 +111,7 @@ export async function getBundleInfos(
   const infos: IBundleInfo[] = []
   for (const name of bundleNames) {
     try {
+      validateDesktopBundleName(name, context)
       const command = 'bm dump -n ' + name
       const { dump, app } = parseBundleDump(await read(command), name)
       const mainAbility = dump.mainEntry ? findLaunchAbility(dump) : undefined
@@ -147,13 +155,11 @@ async function runBundleCommand(
   // Automation needs a status from the device shell. Send the command once.
   const status = context ? `; printf '\\nSCRCPY_APP_EXIT:%s\\n' "$?"` : ''
   const output = await shell(connectKey, words.join(' ') + status, context)
-  if (
-    context &&
-    (!/\nSCRCPY_APP_EXIT:0\r?\n?$/.test(output) ||
-      /^\s*(?:\[Fail\]|\[E\d{6}\]|error:|failed)/im.test(output))
-  ) {
+  const failed = /^\s*(?:\[Fail\]|\[E\d{6}\]|error:|failed)/im.test(output)
+  if (context && (failed || !/\nSCRCPY_APP_EXIT:0\r?\n?$/.test(output))) {
     throw new Error('Application operation success was not confirmed')
   }
+  if (failed) throw new Error('Application operation failed')
 }
 
 function quoteLaunchArgument(value: string) {
@@ -166,6 +172,7 @@ export async function startBundle(
   ability: string,
   context?: DeviceOperationContext
 ) {
+  validateDesktopBundleName(bundleName, context)
   return runBundleCommand(
     connectKey,
     ['aa', 'start', '-a', quoteLaunchArgument(ability), '-b', quoteLaunchArgument(bundleName)],
@@ -173,27 +180,30 @@ export async function startBundle(
   )
 }
 
-export function stopBundle(
+export async function stopBundle(
   connectKey: string,
   bundleName: string,
   context?: DeviceOperationContext
 ) {
+  validateDesktopBundleName(bundleName, context)
   return runBundleCommand(connectKey, ['aa', 'force-stop', bundleName], context)
 }
 
-export function cleanBundleData(
+export async function cleanBundleData(
   connectKey: string,
   bundleName: string,
   context?: DeviceOperationContext
 ) {
+  validateDesktopBundleName(bundleName, context)
   return runBundleCommand(connectKey, ['bm', 'clean', '-n', bundleName, '-d'], context)
 }
 
-export function cleanBundleCache(
+export async function cleanBundleCache(
   connectKey: string,
   bundleName: string,
   context?: DeviceOperationContext
 ) {
+  validateDesktopBundleName(bundleName, context)
   return runBundleCommand(connectKey, ['bm', 'clean', '-n', bundleName, '-c'], context)
 }
 
@@ -233,11 +243,12 @@ export async function installBundle(
   }
 }
 
-export function uninstallBundle(
+export async function uninstallBundle(
   connectKey: string,
   bundleName: string,
   context?: DeviceOperationContext
 ) {
+  validateDesktopBundleName(bundleName, context)
   return changeInstalledBundle(connectKey, 'uninstall', bundleName, context)
 }
 

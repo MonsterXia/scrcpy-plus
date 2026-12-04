@@ -22,6 +22,7 @@ async function loadBundles(entries, online = async (name) => ({ data: { name: `L
         if (id === './processList') return load('src/main/lib/hdc/processList.ts')
         if (id === './base') return base
         if (id === './bundleList') return load('src/main/lib/hdc/bundleList.ts')
+        if (id === './bundleName') return load('src/main/lib/hdc/bundleName.ts')
         if (id === './foregroundBundle') return load('src/main/lib/hdc/foregroundBundle.ts')
         if (id === './onlineBundleInfo') return load('src/main/lib/hdc/onlineBundleInfo.ts')
         if (id === 'share/main/lib/window') return { sendAll: (...args) => events.push(args) }
@@ -59,6 +60,7 @@ async function loadBundles(entries, online = async (name) => ({ data: { name: `L
   await load('src/main/lib/hdc/bundle.ts').init(client)
   return {
     api: load('src/main/lib/hdc/bundle.ts'),
+    invoke: (name, ...args) => handlers.get(name)('DEVICE_TEST', ...args),
     getInfos: async (names) => JSON.parse(JSON.stringify(await handlers.get('getBundleInfos')('DEVICE_TEST', names))),
     getTop: async () => JSON.parse(JSON.stringify(await handlers.get('getTopBundle')('DEVICE_TEST'))),
     logs, commands, lookups, events, targets,
@@ -509,4 +511,74 @@ test('Harmony shell writes preserve cancellation and unknown outcomes without re
   assert.deepEqual(calls, Array.from({ length: 7 }, () => [
     'DEVICE_TEST', 'bm clean -n example.app -c; printf \'\\nSCRCPY_APP_EXIT:%s\\n\' "$?"',
   ]))
+})
+
+test('desktop metadata skips invalid bundle identifiers without dispatching or losing valid rows', async () => {
+  const first = 'Com.Example_1.App'
+  const last = 'a' + 'b'.repeat(254)
+  const invalid = ['invalid name', '-invalid', 'c'.repeat(256)]
+  const names = [first, ...invalid, last, first]
+  const entries = Object.fromEntries(names.map(name => [name, dump(name)]))
+  const { getInfos, commands, lookups, logs } = await loadBundles(entries)
+
+  assert.deepEqual((await getInfos(names)).map(row => row.bundleName), [first, last, first])
+  assert.deepEqual(commands, ['bm dump -n ' + first, 'bm dump -h', 'bm dump -n ' + last, 'bm dump -n ' + first])
+  assert.deepEqual(lookups, [first, last])
+  for (const name of invalid) assert.ok(diagnostic(logs, name))
+})
+
+test('desktop writes reject invalid bundle identifiers before dispatch', async () => {
+  const { invoke, commands, targets } = await loadBundles({}, undefined, {}, undefined, {
+    uninstall: async () => {},
+  })
+  for (const [action, args] of [
+    ['startBundle', ['invalid name', 'EntryAbility']],
+    ['stopBundle', ['-invalid']],
+    ['cleanBundleData', ['invalid name']],
+    ['cleanBundleCache', [undefined]],
+    ['uninstallBundle', ['-invalid']],
+  ]) {
+    await assert.rejects(() => invoke(action, ...args), /Invalid application bundle name/, action)
+  }
+  assert.deepEqual(commands, [])
+  assert.deepEqual(targets, [])
+})
+
+test('desktop writes report explicit HDC failures and preserve vendor acknowledgements', async () => {
+  const bundle = 'Com.Example_1.App'
+  const ability = 'Entry$Feature'
+  const cases = [
+    ['startBundle', [bundle, ability], "aa start -a 'Entry$Feature' -b '" + bundle + "'",
+      'start ability successfully.', 'error: failed to start ability.'],
+    ['stopBundle', [bundle], 'aa force-stop ' + bundle,
+      'force stop process successfully.', 'error: failed to force stop process.'],
+    ['cleanBundleData', [bundle], 'bm clean -n ' + bundle + ' -d',
+      'clean bundle data files successfully.', 'error: failed to clean bundle data files.'],
+    ['cleanBundleCache', [bundle], 'bm clean -n ' + bundle + ' -c',
+      'clean bundle cache files successfully.', 'error: failed to clean bundle cache files.'],
+  ]
+  const replies = {}
+  const { invoke, commands } = await loadBundles(replies)
+  const expected = []
+  for (const [action, args, command, success, failure] of cases) {
+    replies[command] = success + '\r\n'
+    await invoke(action, ...args)
+    replies[command] = 'device output\r\n  ' + failure + '\r\n'
+    await assert.rejects(() => invoke(action, ...args), /Application operation failed/, action)
+    expected.push(command, command)
+  }
+  const [, , stop] = cases[1]
+  for (const reply of ['[Fail]Command failed', '[E000004]Device is offline']) {
+    replies[stop] = reply
+    await assert.rejects(() => invoke('stopBundle', bundle), /Application operation failed/)
+    expected.push(stop)
+  }
+  replies[stop] = ''
+  await invoke('stopBundle', bundle)
+  expected.push(stop)
+  const lost = new Error('transport closed before acknowledgement')
+  replies[stop] = lost
+  await assert.rejects(() => invoke('stopBundle', bundle), error => error === lost)
+  expected.push(stop)
+  assert.deepEqual(commands, expected)
 })
