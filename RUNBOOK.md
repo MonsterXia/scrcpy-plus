@@ -4,9 +4,13 @@
 
 以远端 `622e369d` 为行为基线，重写桌面 HDC 主机选择、跟踪器、应用层设备枚举以及概览字段读回。Windows 181 项定向回归和主进程生产构建通过。真实 HDC 服务切换、设备字段样本与安装版待验，见 [Echo 批次记录](docs/maintenance/echo-migration.md#鸿蒙主机枚举与概览数据)。
 
-## Echo 本轮收口与剩余维护（2026-12-04）
+## Echo 首轮收口与验收入口（2026-12-04）
 
-本轮已启动的实现、独立审查和 CI 均已完成，最后一批鸿蒙截图事务 [#303](https://github.com/MonsterXia/scrcpy-plus/pull/303) 已合入远端 `master` 的 `a8cbc7e9`。各批合入点见 [Echo 近期合入记录](docs/maintenance/echo-migration.md#近期合入记录)。未启动的源码与溯源工作、真机和正式制品的验收条件已登记在 [Echo 剩余范围与验收](docs/maintenance/mit-runbook.md#echo-剩余范围与验收)。本轮在此收口。
+首轮最后一批鸿蒙截图事务 [#303](https://github.com/MonsterXia/scrcpy-plus/pull/303) 已合入远端 `master` 的 `a8cbc7e9`。各批合入点见 [Echo 近期合入记录](docs/maintenance/echo-migration.md#近期合入记录)。续批实现和当前验收入口见 [Echo 剩余范围与验收](docs/maintenance/mit-runbook.md#echo-剩余范围与验收)。
+
+## Echo 工作区、概览、布局及 renderer 共享入口（2026-12-04）
+
+重写设备选择、工作区导航和加载状态。概览与布局绑定到各自选中的设备，保护过期读回和剪贴板操作。业务 IPC 类型、中英文业务文案、共享缩放与主题样式按现有消费者复核。见 [工作区和 renderer 记录](docs/maintenance/echo-migration.md#工作区概览布局及-renderer-共享入口)。
 
 ## Echo 布局树与属性重写（2026-12-03）
 
