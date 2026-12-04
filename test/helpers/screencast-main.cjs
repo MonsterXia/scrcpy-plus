@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events')
 const { transformSync } = require('esbuild')
 
 // Execute the real window, IPC session coordinator, UiDriver subclass and
-// uitest handlers. Only Electron, cached-driver lookup and transport are fake.
+// uitest handlers. Only Electron, optional seeded drivers and transport are fake.
 exports.screencastMain = function (
   send = async () => ({ sessionId: 'session' }),
   options = {},
@@ -24,6 +24,7 @@ exports.screencastMain = function (
     driver,
     mainShows = 0
   const errors = []
+  let endpoint = { host: '127.0.0.1', port: 8710 }
   let targetRequests = 0,
     initializationStops = 0,
     initializationQueries = 0
@@ -31,15 +32,20 @@ exports.screencastMain = function (
   class TransportUiDriver extends hdckit.UiDriver {
     constructor(...args) {
       super(...args)
+      const [target] = args
+      if (options.controlClosed) this.closeControlConnection = () => {
+        options.controlClosed(target)
+        super.closeControlConnection()
+      }
       let initialized = false
       this.send = async (...args) => {
         if (args[1] === 'getDisplaySize' && !initialized) {
           initialized = true
           initializationQueries++
-          await options.initialize?.()
+          await options.initialize?.(target)
         }
         calls.push(args[1])
-        return send(...args)
+        return options.transport ? options.transport(target, ...args) : send(...args)
       }
     }
   }
@@ -110,6 +116,8 @@ exports.screencastMain = function (
       module,
       exports: module.exports,
       AbortController,
+      setTimeout,
+      clearTimeout,
       process,
       Buffer,
       console: { error: (...args) => errors.push(args), warn() {}, info() {} },
@@ -132,28 +140,34 @@ exports.screencastMain = function (
             getUserDataPath: () => 'synthetic-cache-not-written',
           }
         if (id === '../lib/store') return { getScreencastStore: () => ({}) }
-        if (id === './base')
-          return {
-            getTargetStore: (key, name) => {
-              assert.equal(name, 'uiDriver')
-              return drivers.get(key)
-            },
-            setTargetStore: (key, name, value) => {
-              assert.equal(name, 'uiDriver')
-              drivers.set(key, value)
-            },
-          }
+        if (id === './uitestDriverPool') {
+          const { UiTestDriverPool, openUiTestDriver } = load(path.resolve(path.dirname(file), id + '.ts'))
+          return { UiTestDriverPool: class extends UiTestDriverPool {
+            constructor(client) {
+              super(client, async (source, service, key, background, assertCurrent) => {
+                const seeded = drivers.get(key)
+                if (!seeded) return openUiTestDriver(source, service, key, background, assertCurrent)
+                if (!background) await seeded.nativeVideo?.recoverOrphans(true)
+                return seeded
+              })
+            }
+          } }
+        }
         if (id === './nativeVideo')
           return { NativeVideo: class {
-            async recoverOrphans() {}
+            constructor(route) { this.route = route }
+            async available() { return options.nativeAvailable?.(this.route) ?? true }
+            async prepare(scale, valid) { return options.nativePrepare?.(this.route, scale, valid) ?? false }
+            async recoverOrphans() { await options.nativeRecover?.(this.route) }
             async start() { return false }
-            async stop() {}
+            async stop() { await options.nativeStop?.(this.route) }
           } }
         if (id === './controlRecovery') return { ControlRecovery: class {
           async remember() {}
           async reset() { throw new Error('Synthetic device recovery is not configured') }
         } }
         if (id === './finiteShell' && options.inputShell) return { runFiniteShell: options.inputShell }
+        if (id.endsWith('.json')) return require(path.resolve(path.dirname(file), id))
         if (id.startsWith('.'))
           return load(path.resolve(path.dirname(file), id + '.ts'))
         if (id === 'hdckit') return { ...hdckit, UiDriver: TransportUiDriver }
@@ -176,12 +190,16 @@ exports.screencastMain = function (
   }
   driver = addDriver('synthetic-target')
   const windowModule = load('../../src/main/window/screencast.ts')
-  load('../../src/main/lib/hdc/uitest.ts').init({
-    options: { host: '127.0.0.1', port: 8710 },
-    async getTarget() {
+  const uitest = load('../../src/main/lib/hdc/uitest.ts')
+  uitest.init({
+    get options() { return endpoint },
+    async getTarget(key) {
       targetRequests++
+      const targetEndpoint = endpoint
       if (options.getTarget) await options.getTarget()
       return {
+        connectKey: key,
+        client: { options: targetEndpoint },
         async shell(command) {
           assert.equal(
             command,
@@ -218,7 +236,11 @@ exports.screencastMain = function (
     return id
   }
   return {
-    systemKey: (key,code) => load('../../src/main/lib/hdc/uitest.ts').inputSystemKey(key,code),
+    systemKey: uitest.inputSystemKey,
+    layout: uitest.dumpWindowHierarchy,
+    prepareTarget: uitest.prepareTarget,
+    waitForRead: load('../../src/main/automation/adapters/waitForRead.ts').waitForRead,
+    setEndpoint: value => { endpoint = value },
     closeCapture: win => load('../../src/main/lib/hdc/captureSessions.ts').closeCaptureWindow(win.webContents),
     trustedInput: (win, key, operation) => load('../../src/main/lib/hdc/captureSessions.ts').withTrustedCaptureInput(win.webContents, key, operation),
     inputGate: gate => load('../../src/main/lib/hdc/captureSessions.ts').setCaptureInputGate(gate),
@@ -240,7 +262,10 @@ exports.screencastMain = function (
     isCaptureDocument: windowModule.isCaptureDocument,
     show: (target = { key: 'synthetic-target', name: 'Synthetic', ohosVersion: '', sdkVersion: '' }, gui = true) => windowModule.showWin(target, gui),
     listSessions: windowModule.listSessions,
-    changeServer: windowModule.changeServer,
+    changeServer(port) {
+      windowModule.changeServer(port)
+      endpoint = { ...endpoint, port }
+    },
     close: windowModule.closeWin,
     mainShows: () => mainShows,
     current: () => current,
