@@ -412,6 +412,15 @@ Windows 定向 133 项与全量 2,294 项通过，15 项平台跳过。独立复
 - 可选退出停用在应用的预退出清理完成后执行一次，只有当前默认端口与重新核实的本地 HDC 进程、该进程拥有的监听端口及 HDC 握手一致才发送停止信号。
 - 在基线复现前缀字段错配、换服后旧列表交付、旧 tracker 迟发刷新、概览换服后仍发后续读取。Windows / Node 22.21.1 在干净依赖安装后运行 `test/{overview-deadline,memory-deadline,screen-deadline,targets,target-deadline,harmony-snapshot-transaction,plus-devices,automation-lifecycle}.test.cjs`，181 项通过。主进程生产构建、变更文件 ESLint、i18n 与空白检查通过。全仓 TypeScript 检查仍有既有诊断，变更的 `hdc.ts` 无诊断。外部 HDC 终端、真实服务切换、设备字段和安装版继续验收。
 
+## 共享主进程、更新器和发行工作流
+
+从 `a2dd1825` 对照桌面 IPC、平台窗口和发行工作流。共享 IPC 和窗口存储来自 `3d0720b` 导入的 electron-share 快照。桌面更新检查沿用已迁移的取消及进度协调器，保留历史署名。
+
+- 独立重写原生弹窗调度、临时文件图标、窗口设置和内存存储。Window JSON 保留原名、旧字段和合并写入；macOS 文件打开事件优先于进程参数。浏览器 IPC 接受 HTTP(S) 地址，资源解析 IPC 接受资源目录下的相对名称。开发者工具只作用于开发模式下的活跃主 frame。移除无生产消费者的 `autoLaunch.ts`。原生上下文菜单已由 `1a64eb29` 和 `c5e517fe` 替换。
+- 共享启动注册更新错误监听，由应用的 `ReleaseProvider` 配置仓库、通道及下载策略。Windows、macOS arm64 和 macOS x64 使用既有元数据名。独立复验以本地元数据夹具检查稳定版、Beta 和发布页目标。
+- 发行工作流以受保护的 `master` 为输入，分平台完成既有 WDA、安装、签名与公证检查。两个仓库内复合步骤复用依赖及桌面准备。附件校验按当前版本和平台检查名称和非空文件，保留归档内版本目录。升级验收仍使用固定旧版、目标版本哈希和三类 runner。根包的本地 file 依赖由现有构建入口生成。
+- 真实系统对话框、桌面安装版的在线检查、远端签名和公证、同源成品及发布后的更新验收按 [MIT Runbook](mit-runbook.md#mit-发行收口) 跟踪。
+
 ## 近期合入记录
 
 以下批次已核对到 2026-12-04 拉取的远端 `master` `a8cbc7e9`。各批最终提交均经过独立审查，CI `changes` 与 `test` 成功。

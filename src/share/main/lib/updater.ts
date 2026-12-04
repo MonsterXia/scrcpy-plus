@@ -1,5 +1,4 @@
 import { autoUpdater } from 'electron-updater'
-import isMac from 'licia/isMac'
 import pkg from '../../../../package.json'
 import { shell } from 'electron'
 import type { UpdateInfo } from 'builder-util-runtime'
@@ -14,7 +13,6 @@ import {
 } from '../../../main/window/update'
 
 type ReleaseInfo = UpdateInfo & { tag?: string }
-autoUpdater.autoDownload = false
 let checking: Promise<void> | undefined
 let pendingCheck: ReturnType<typeof autoUpdater.checkForUpdates> | undefined
 
@@ -96,11 +94,7 @@ export function checkUpdate() {
 }
 
 export function init() {
-  autoUpdater.setFeedURL({ ...pkg.publish, provider: 'github' })
-  autoUpdater.channel = 'latest'
-  if (isMac && process.arch !== 'arm64') {
-    autoUpdater.channel = 'latest-x64'
-  }
+  // The application updater owns the feed, channel and download policy.
   // The request Promise owns presentation, including cancellation. Listening
   // prevents EventEmitter's error throw without displaying duplicate/late UI.
   autoUpdater.on('error', () => {})
