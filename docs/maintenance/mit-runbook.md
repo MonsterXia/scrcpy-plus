@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-Echo 的已合入实现及验证按 [合入记录](echo-migration.md#近期合入记录) 追踪。后续历史溯源和运行验收从 [Echo 剩余范围与验收](#echo-剩余范围与验收) 进入。
+2026-12-04，本轮已登记的 Echo 应用源码重写均已合入，最后一批为 UITest [#311](https://github.com/MonsterXia/scrcpy-plus/pull/311)（`ee69f693`）。实现和验证按 [合入记录](echo-migration.md#近期合入记录) 追踪。历史来源、真机、系统交互和正式制品的待验事项见 [Echo 剩余范围与验收](#echo-剩余范围与验收)。
 
 2026-12-04 在远端 `master` 的 `e8d2a26b` 重核本地包清单及 Licia 输入。桌面和独立 CLI/MCP 继续沿用各自的 AGPL 声明。[最终许可切换](#mit-发行收口)仍需在同一源码提交上核验两平台安装包和 CLI tgz。
 
