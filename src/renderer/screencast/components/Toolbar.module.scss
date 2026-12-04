@@ -1,9 +1,6 @@
 .overlay {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  left: 8px;
-  bottom: 8px;
+  inset: 8px;
   z-index: 10;
   pointer-events: none;
 }
@@ -17,9 +14,8 @@
   width: 32px;
   height: 30px;
   z-index: 100000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   pointer-events: auto;
   -webkit-app-region: no-drag;
 
@@ -161,9 +157,9 @@
   padding: 4px;
   font-size: 12px;
   line-height: 20px;
-  background: transparent;
+  background-color: transparent;
   color: #141820;
-  border: none;
+  border-width: 0;
   border-radius: inherit;
 
   :global(.luna-toolbar-item-button) button {

@@ -38,6 +38,7 @@ const bundle = build({
 async function fixture({ scale = 1, width = 1084, height = 2412 } = {}) {
   const calls = []
   const listeners = {}
+  let deliver
   const canvas = {
     width: 300,
     height: 150,
@@ -65,7 +66,11 @@ async function fixture({ scale = 1, width = 1084, height = 2412 } = {}) {
       stopCaptureScreen: async () => {},
       startCaptureScreen: async () => {},
       getDisplaySize: async () => ({ width, height }),
-      on: () => () => {},
+      on: (channel, listener) => {
+        assert.equal(channel, 'captureScreen')
+        deliver = listener
+        return () => { deliver = undefined }
+      },
       touchDown: (...args) => calls.push(['down', ...args]),
       touchMove: (...args) => calls.push(['move', ...args]),
       touchUp: (...args) => calls.push(['up', ...args]),
@@ -81,7 +86,10 @@ async function fixture({ scale = 1, width = 1084, height = 2412 } = {}) {
     canvas,
     context,
     client,
-    draw: () => client.draw(new Uint8Array()),
+    draw: async () => {
+      deliver('coordinate-session', client.getCaptureStats().generation, new Uint8Array())
+      await new Promise(resolve => setImmediate(resolve))
+    },
     pointer: (type, x = 185.5, y = 332.5) =>
       listeners[type]({ type, clientX: x, clientY: y }),
   }

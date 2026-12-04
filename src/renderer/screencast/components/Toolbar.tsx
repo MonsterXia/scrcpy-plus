@@ -8,14 +8,8 @@ import Style from './Toolbar.module.scss'
 import ToolbarToggle from './ToolbarToggle'
 import store from '../store'
 import download from 'licia/download'
-import fullscreen from 'licia/fullscreen'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 
-const KEYCODE_HOME = 1
-const KEYCODE_BACK = 2
-const KEYCODE_VOLUME_UP = 16
-const KEYCODE_VOLUME_DOWN = 17
-const KEYCODE_POWER = 18
 const AUTO_HIDE_DELAY = 2000
 
 export default observer(function Toolbar() {
@@ -65,22 +59,33 @@ export default observer(function Toolbar() {
     return () => clearInterval(timer)
   }, [expanded, screencastClient])
 
-  async function captureScreenshot() {
-    if (!screencastClient) return
-    const canvas = screencastClient.canvas
-    const dataUrl = canvas.toDataURL('image/png')
-    const blob = await fetch(dataUrl).then((res) => res.blob())
-    download(blob, 'screenshot.png', 'image/png')
+  function saveScreenshot() {
+    screencastClient?.canvas.toBlob(blob => {
+      if (blob) download(blob, 'screenshot.png', 'image/png')
+    }, 'image/png')
   }
 
-  async function toggleFullscreen() {
+  function changeFullscreen() {
     if (!screencastClient) return
-    fullscreen.toggle(screencastClient.canvas.parentElement || screencastClient.canvas)
+    const { canvas } = screencastClient
+    const document = canvas.ownerDocument
+    const operation = document.fullscreenElement
+      ? document.exitFullscreen()
+      : (canvas.parentElement ?? canvas).requestFullscreen()
+    void operation.catch(console.error)
   }
 
-  function inputKey(keyCode: number) {
-    return () => session && main.inputKey(session.target.key, keyCode)
-  }
+  const deviceButtons = [
+    [
+      { icon: 'power', title: t('power'), code: 18 },
+      { icon: 'volume', title: t('volumeUp'), code: 16 },
+      { icon: 'volume-down', title: t('volumeDown'), code: 17 },
+    ],
+    [
+      { icon: 'back', title: t('back'), code: 2 },
+      { icon: 'circle', title: t('home'), code: 1 },
+    ],
+  ]
 
   return (
     <div
@@ -122,7 +127,7 @@ export default observer(function Toolbar() {
       {createPortal(
         <div className={Style.entry}>
           <ToolbarToggle ref={toggle} expanded={expanded}
-            controls="screencast-tools" onClick={() => setExpanded(!expanded)} />
+            controls="screencast-tools" onClick={() => setExpanded(value => !value)} />
         </div>,
         document.body,
       )}
@@ -163,43 +168,20 @@ export default observer(function Toolbar() {
           <option value="0.5">{t('screencastSmoothScale')}</option>
         </MirrorToolsSelect>
       </>}>
-        <ToolbarIcon
-          icon="power"
-          title={t('power')}
-          disabled={!session}
-          onClick={inputKey(KEYCODE_POWER)}
-        />
-        <ToolbarIcon
-          icon="volume"
-          title={t('volumeUp')}
-          disabled={!session}
-          onClick={inputKey(KEYCODE_VOLUME_UP)}
-        />
-        <ToolbarIcon
-          icon="volume-down"
-          title={t('volumeDown')}
-          disabled={!session}
-          onClick={inputKey(KEYCODE_VOLUME_DOWN)}
-        />
-        <LunaToolbarSeparator />
-        <ToolbarIcon
-          icon="back"
-          title={t('back')}
-          disabled={!session}
-          onClick={inputKey(KEYCODE_BACK)}
-        />
-        <ToolbarIcon
-          icon="circle"
-          title={t('home')}
-          disabled={!session}
-          onClick={inputKey(KEYCODE_HOME)}
-        />
-        <LunaToolbarSeparator />
+        {deviceButtons.map(group => (
+          <Fragment key={group[0].icon}>
+            {group.map(({ icon, title, code }) => (
+              <ToolbarIcon key={code} icon={icon} title={title} disabled={!session}
+                onClick={() => { if (session) void main.inputKey(session.target.key, code) }} />
+            ))}
+            <LunaToolbarSeparator />
+          </Fragment>
+        ))}
         <ToolbarIcon
           icon="camera"
           title={t('screenshot')}
           disabled={!session}
-          onClick={captureScreenshot}
+          onClick={saveScreenshot}
         />
         <LunaToolbarSeparator />
         <ToolbarIcon
@@ -216,7 +198,7 @@ export default observer(function Toolbar() {
           icon="fullscreen"
           title={t('fullscreen')}
           disabled={!session}
-          onClick={toggleFullscreen}
+          onClick={changeFullscreen}
         />
       </MirrorToolsPanel>
     </div>

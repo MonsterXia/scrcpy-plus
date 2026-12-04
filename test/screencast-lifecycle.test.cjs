@@ -5,7 +5,7 @@ const path = require('node:path')
 const { build } = require('esbuild')
 const { captureHandlers } = require('./helpers/capture-handlers.cjs')
 
-// Bundle the real client, loadImage and Readiness. Only Electron, DOM decoding
+// Bundle the real client and loadImage. Only Electron, DOM decoding
 // and time are controlled; frames enter through the registered bridge listener.
 const bundle = build({
   entryPoints: [
@@ -41,7 +41,7 @@ function deferred() {
   return { promise, resolve, reject }
 }
 
-async function fixture(t, bridge = {}) {
+async function fixture(t, bridge = {}, frameSource) {
   const calls = [],
     errors = [],
     images = [],
@@ -138,7 +138,7 @@ async function fixture(t, bridge = {}) {
     },
   })
   vm.runInContext((await bundle).outputFiles[0].text, context)
-  const client = new context.module.exports.default('synthetic-target')
+  const client = new context.module.exports.default('synthetic-target', frameSource)
   const clients = [client]
   t.after(async () => {
     for (const instance of clients) instance.destroy()
@@ -823,6 +823,27 @@ test('JPEG previews followed by startup failures cannot reset the automatic retr
   assert.equal(f.timers.size, 0)
   await f.tick(30000)
   assert.equal(attempts.length, 3)
+})
+
+test('a preview stops being available to automation when its capture start fails', async (t) => {
+  const start = deferred()
+  let available = false
+  const f = await fixture(t, {
+    start: () => start.promise,
+  }, {
+    presented() { available = true },
+    reset() { available = false },
+    dispose() {},
+  })
+  await flush()
+  f.frame()
+  f.images[0].onload()
+  await f.client.ready
+  assert.equal(available, true)
+  start.reject(new Error('startup failed after a preview'))
+  await flush()
+  assert.equal(available, false)
+  assert.equal(f.painted.length, 1, 'the last preview remains on the canvas')
 })
 
 test('session creation failure retries without reusing a rejected promise', async (t) => {
