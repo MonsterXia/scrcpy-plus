@@ -6,8 +6,9 @@ const vm = require('node:vm')
 
 // Exercise the registered production handler; only HDC/Electron side effects
 // are replaced. No device, submodule checkout or Electron runtime is required.
-async function loadTargets(client, detectServerPort = async () => undefined) {
+async function loadTargets(client, detectServerPort = async () => undefined, controls = {}) {
   const handlers = new Map()
+  const lifecycle = new Map()
   const logs = []
   const logger = Object.fromEntries(['info', 'warn', 'error', 'debug'].map((level) =>
     [level, (...args) => logs.push({ level, args })]))
@@ -15,8 +16,9 @@ async function loadTargets(client, detectServerPort = async () => undefined) {
   const { code } = transformSync(fs.readFileSync('src/main/lib/hdc.ts', 'utf8'), {
     loader: 'ts', format: 'cjs',
   })
+  const notifications = []
   vm.runInNewContext(code, {
-    module, exports: module.exports, setTimeout,
+    module, exports: module.exports, setTimeout: controls.schedule ?? setTimeout,
     require(id) {
       if (id === '../../common/automation/protocol') return {}
       if (id === './hdc/serverPort') return { detectServerPort }
@@ -25,18 +27,21 @@ async function loadTargets(client, detectServerPort = async () => undefined) {
         options,
         trackTargets: async () => ({ on() {}, end() {} }), ...client,
       }) }
-      if (id === 'electron') return { app: { on() {} } }
+      if (id === 'electron') return { app: { on: (event, handler) => lifecycle.set(event, handler) } }
       if (id === 'share/main/lib/util') return {
         handleEvent: (name, handler) => handlers.set(name, handler),
         resolveResources: (name) => name,
       }
       if (id === 'share/common/log') return () => logger
-      if (id === 'share/main/lib/window') return { sendTo() {} }
-      if (id === './store') return { getSettingsStore: () => ({ get: () => '' }) }
+      if (id === 'share/main/lib/window') return { sendTo: (...args) => notifications.push(args) }
+      if (id === './store') return { getSettingsStore: () => ({ get: key => controls.settings?.[key] ?? '' }) }
       // Projection-only fixture: wire parsing and deadlines run in loopback suites.
       if (id === './hdc/parameters') return { parseTargetParameters: (parameters) => parameters }
-      if (id === './hdc/finiteShell') return { runFiniteShell: (key) => client.readParameters(key) }
+      if (id === './hdc/finiteShell') return { runFiniteShell: (...args) => client.readParameters(...args) }
       if (id.startsWith('./hdc/')) return { init() {} }
+      if (id === 'node:os' && controls.platform) return { platform: () => controls.platform }
+      if (id === 'node:child_process' && controls.launch) return controls.launch
+      if (id === 'fs-extra' && controls.exists) return { existsSync: controls.exists }
       if (id.startsWith('node:') || id.startsWith('licia/') || id === 'fs-extra') return require(id)
       throw new Error(`Unexpected import: ${id}`)
     },
@@ -44,7 +49,12 @@ async function loadTargets(client, detectServerPort = async () => undefined) {
   await module.exports.init()
   logs.length = 0
   return {
-    getTargets: async () => JSON.parse(JSON.stringify(await handlers.get('getTargets')())),
+    getTargets: async (...args) => JSON.parse(JSON.stringify(await handlers.get('getTargets')(...args))),
+    getOverview: (...args) => handlers.get('getOverview')(...args),
+    openCli: handlers.get('openHdcCli'),
+    beforeQuit: lifecycle.get('before-quit'),
+    deviceEvents: module.exports.deviceEvents,
+    notifications,
     logs,
   }
 }
@@ -183,6 +193,129 @@ test('startup and refresh follow a running HDC server when its port changes', as
   port = undefined
   await getTargets()
   assert.deepEqual(ports, [55578, 45670, 8710])
+})
+
+test('late discovery from a replaced HDC client cannot publish device keys', async () => {
+  const pending = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  let port = 55578
+  const client = {
+    async listTargets() {
+      if (this.options.port === 55578) {
+        started.resolve()
+        return pending.promise
+      }
+      return ['new']
+    },
+    readParameters: key => parameters(key === 'new' ? '6.0.0' : '5.0.0'),
+  }
+  const f = await loadTargets(client, async () => port)
+  const published = []
+  f.deviceEvents.on('targets', keys => published.push(Array.from(keys)))
+  const oldResult = f.getTargets()
+  await started.promise
+  port = 45670
+  assert.equal((await f.getTargets())[0].key, 'new')
+  const rejected = assert.rejects(oldResult, /HDC server changed/)
+  pending.resolve(['old'])
+  await rejected
+  assert.deepEqual(published, [[], ['new']])
+})
+
+test('a retired HDC tracker cannot send its queued renderer notification', async () => {
+  const { EventEmitter } = require('node:events')
+  const scheduled = []
+  const trackers = new Map()
+  let port = 55578
+  const f = await loadTargets({
+    async trackTargets() {
+      const tracker = Object.assign(new EventEmitter(), { end() {} })
+      trackers.set(this.options.port, tracker)
+      return tracker
+    },
+    listTargets: async () => [],
+  }, async () => port, { schedule: fn => scheduled.push(fn) })
+  trackers.get(port).emit('add', 'same-key')
+  assert.equal(scheduled.length, 1)
+  port = 45670
+  await f.getTargets()
+  scheduled.shift()()
+  assert.deepEqual(f.notifications, [])
+  trackers.get(port).emit('add', 'same-key')
+  scheduled.shift()()
+  assert.deepEqual(f.notifications, [['main', 'changeTarget']])
+})
+
+test('an overview stops before reading remaining fields after an HDC server change', async () => {
+  let port = 55578
+  const first = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  const commands = []
+  const f = await loadTargets({
+    listTargets: async () => [],
+    readParameters: (_key, command, options) => {
+      commands.push([command, options.port])
+      if (command === 'param get') {
+        started.resolve()
+        return first.promise
+      }
+      return ''
+    },
+  }, async () => port)
+  const old = f.getOverview('same-key')
+  await started.promise
+  port = 45670
+  await f.getTargets()
+  const rejected = assert.rejects(old, /HDC server changed/)
+  first.resolve({})
+  await rejected
+  assert.deepEqual(commands, [['param get', 55578]])
+})
+
+test('the configured HDC executable and terminal directory use the same setting', async () => {
+  const path = require('node:path')
+  const binary = path.resolve('fixtures', 'HDC tools', 'hdc.exe')
+  const settings = { hdcPath: binary }
+  const calls = []
+  const ports = []
+  const launch = {
+    exec(command, options) {
+      calls.push([command, options.cwd])
+      return { once() {}, unref() {} }
+    },
+  }
+  const f = await loadTargets({
+    async listTargets() { ports.push(this.options.bin); return [] },
+  }, undefined, {
+    settings, launch, platform: 'win32', exists: file => file === binary,
+  })
+  await f.getTargets()
+  f.openCli()
+  settings.hdcPath = 'hdc'
+  f.openCli()
+  assert.deepEqual(ports, [binary])
+  assert.deepEqual(calls, [['start cmd', path.dirname(binary)], ['start cmd', 'hdc']])
+})
+
+test('quit cleanup skips a prevented event, a disabled setting and an external endpoint', async () => {
+  let port
+  const kills = []
+  const settings = { killHdcWhenExit: false }
+  const f = await loadTargets({
+    async listTargets() { return [] },
+    async kill() { kills.push(this.options.port) },
+  }, async () => port, { settings })
+  f.beforeQuit({ defaultPrevented: false })
+  settings.killHdcWhenExit = true
+  f.beforeQuit({ defaultPrevented: true })
+  port = 55578
+  await f.getTargets()
+  f.beforeQuit({ defaultPrevented: false })
+  assert.deepEqual(kills, [])
+  port = undefined
+  await f.getTargets()
+  f.beforeQuit({ defaultPrevented: false })
+  assert.deepEqual(kills, [8710])
 })
 
 test('recognizes local HDC daemon arguments and rejects client or remote addresses', () => {
