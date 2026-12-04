@@ -1,7 +1,8 @@
 import { computed } from 'mobx'
 import { observer } from 'mobx-react-lite'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { IpcGetTopBundle } from 'common/types'
+import type { KeyboardEvent } from 'react'
+import type { IpcGetTopBundle, ITarget } from 'common/types'
 import { t } from 'common/util'
 import type DataGrid from 'luna-data-grid'
 import LunaDataGrid from 'luna-data-grid/react'
@@ -24,7 +25,10 @@ type WebviewRow = Pick<WebviewPage, 'id' | 'url' | 'type' | 'desktopWebSocketDeb
   title: HTMLSpanElement
 }
 
+type DeviceIdentity = Pick<ITarget, 'key' | 'platform'>
+
 interface Catalog {
+  device?: DeviceIdentity
   bundle: Awaited<ReturnType<IpcGetTopBundle>>
   rows: WebviewRow[]
   selectedId?: string
@@ -73,6 +77,51 @@ function harmonyInspector(id: string | undefined, endpoint: string | null | unde
   return `devtools://devtools/bundled/inspector.html?ws=${target[1]}`
 }
 
+function readyKey(target: ITarget | null | undefined) {
+  return !target?.state || target.state === 'ready' ? target?.key : undefined
+}
+
+const pageRow = '[data-webview-id]'
+
+function syncPageRows(surface: HTMLDivElement) {
+  surface.querySelector('.luna-data-grid')?.setAttribute('tabindex', '-1')
+  const rows = surface.querySelectorAll<HTMLElement & { dataGridNode?: { data: WebviewRow } }>(
+    '.luna-data-grid-node',
+  )
+  for (const row of rows) {
+    const page = row.dataGridNode?.data
+    if (!page) continue
+    row.setAttribute('aria-label', `${page.titleText}, ${page.url}`)
+    if (page.id !== undefined) {
+      row.dataset.webviewId = page.id
+      row.tabIndex = 0
+    } else {
+      delete row.dataset.webviewId
+      row.removeAttribute('tabindex')
+    }
+  }
+}
+
+function navigatePageRows(event: KeyboardEvent<HTMLDivElement>) {
+  const row = (event.target as HTMLElement).closest<HTMLElement>(pageRow)
+  if (!row || !event.currentTarget.contains(row)) return
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    row.click()
+    return
+  }
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+  event.preventDefault()
+  const rows = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(pageRow))
+  const step = event.key === 'ArrowDown' ? 1 : -1
+  const destination = rows[rows.indexOf(row) + step]
+  if (destination) {
+    destination.focus()
+    destination.click()
+    destination.scrollIntoView?.({ block: 'nearest' })
+  }
+}
+
 export default observer(function Webview() {
   const [catalog, setCatalog] = useState(emptyCatalog)
   const dataGridRef = useRef<DataGrid>(null)
@@ -83,9 +132,16 @@ export default observer(function Webview() {
   const surfaceRef = useRef<HTMLDivElement>(null)
   const refreshRef = useRef<() => void>(undefined)
 
-  const connectKey = store.target?.key
+  const connectKey = readyKey(store.target)
+  const platform = store.target?.platform
   const active = store.panel === 'webview'
-  const android = store.target?.platform === 'android'
+  const android = platform === 'android'
+
+  function actionIsCurrent() {
+    const target = store.target
+    return connectKey !== undefined && readyKey(target) === connectKey &&
+      target?.platform === platform && store.panel === 'webview'
+  }
 
   useEffect(() => {
     setCatalog(emptyCatalog)
@@ -94,12 +150,11 @@ export default observer(function Webview() {
     setRead(false)
     if (!connectKey || !active) return
 
-    const device = connectKey
+    const device = { key: connectKey, platform }
     let stopped = false
     let reading = false
     let nextPoll: ReturnType<typeof setTimeout> | undefined
-    const current = () =>
-      !stopped && store.panel === 'webview' && store.target?.key === device
+    const current = () => !stopped && actionIsCurrent()
 
     async function scan() {
       if (reading || !current()) return
@@ -107,10 +162,10 @@ export default observer(function Webview() {
       reading = true
       setLoading(true)
       try {
-        const bundle = await main.getTopBundle(device)
+        const bundle = await main.getTopBundle(device.key)
         if (!current()) return
         const pages: WebviewPage[] = bundle.pid
-          ? await main.getWebviews(device, bundle.pid)
+          ? await main.getWebviews(device.key, bundle.pid)
           : []
         if (!current()) return
         const rows = toRows(pages)
@@ -118,7 +173,7 @@ export default observer(function Webview() {
           const selectedId = previous.selectedId !== undefined && previous.bundle.pid === bundle.pid
             ? rows.find(({ id }) => id === previous.selectedId)?.id
             : undefined
-          return { bundle, rows, selectedId }
+          return { device, bundle, rows, selectedId }
         })
         setRead(true)
         setError(false)
@@ -142,19 +197,18 @@ export default observer(function Webview() {
       refreshRef.current = undefined
       clearTimeout(nextPoll)
     }
-  }, [connectKey, active])
+  }, [connectKey, platform, active])
 
-  const { bundle, rows, selectedId } = catalog
+  const currentCatalog = active && catalog.device?.key === connectKey &&
+    catalog.device?.platform === platform ? catalog : emptyCatalog
+  const { bundle, rows, selectedId } = currentCatalog
+  const query = filter.trim().toLowerCase()
   const visible = useMemo(() => {
-    const query = filter.trim().toLowerCase()
-    return rows.filter((row) =>
-      [row.titleText, row.url, row.type].some((value) =>
-        String(value || '')
-          .toLowerCase()
-          .includes(query),
-      ),
+    if (!query) return rows
+    return rows.filter(({ titleText, url, type }) =>
+      [titleText, url, type].some(text => String(text ?? '').toLowerCase().includes(query)),
     )
-  }, [rows, filter])
+  }, [rows, query])
   const gridRows = useMemo(() => visible.map((row): [WebviewRow, { selectable: boolean }] =>
     [row, { selectable: row.id !== undefined }],
   ), [visible])
@@ -169,9 +223,6 @@ export default observer(function Webview() {
       current.selectedId === id ? current : { ...current, selectedId: id },
     )
   }
-
-  const actionIsCurrent = () =>
-    connectKey && store.target?.key === connectKey && store.panel === 'webview'
 
   async function inspect() {
     if (!connectKey || !selection?.id || !actionIsCurrent()) return
@@ -188,27 +239,10 @@ export default observer(function Webview() {
   useEffect(() => {
     const surface = surfaceRef.current
     if (!surface) return
-    const enhance = () => {
-      surface.querySelector('.luna-data-grid')?.setAttribute('tabindex', '-1')
-      surface
-        .querySelectorAll<HTMLElement>('.luna-data-grid-node')
-        .forEach((row) => {
-          const data = (row as HTMLElement & { dataGridNode?: { data: WebviewRow } }).dataGridNode?.data
-          if (!data) return
-          if (data.id === undefined) {
-            row.removeAttribute('tabindex')
-            delete row.dataset.webviewId
-          } else {
-            row.tabIndex = 0
-            row.dataset.webviewId = data.id
-          }
-          row.setAttribute('aria-label', `${data.titleText}, ${data.url}`)
-        })
-    }
-    enhance()
-    const observer = new window.MutationObserver(enhance)
-    observer.observe(surface, { childList: true, subtree: true })
-    return () => observer.disconnect()
+    syncPageRows(surface)
+    const changes = new window.MutationObserver(() => syncPageRows(surface))
+    changes.observe(surface, { childList: true, subtree: true })
+    return () => changes.disconnect()
   }, [visible, bundle.pid])
   useWindowResize(() => dataGridRef.current?.fit())
   useEffect(() => {
@@ -221,6 +255,17 @@ export default observer(function Webview() {
     observer.observe(surface)
     return () => observer.disconnect?.()
   }, [])
+
+  const emptyMessage = t(
+    !connectKey
+      ? 'targetNotConnected'
+      : loading && !read
+        ? 'workspaceLoading'
+        : query && rows.length
+          ? 'webviewNoResults'
+          : android ? 'androidWebviewEmpty' : 'webviewEmpty',
+  )
+
   return (
     <div className={Style.page} data-webview aria-busy={loading}>
       <header className={Style.heading}>
@@ -233,12 +278,12 @@ export default observer(function Webview() {
           aria-label={t('webviewSearch')}
           placeholder={t('webviewSearch')}
           value={filter}
-          onChange={(event) => setFilter(event.target.value)}
+          onChange={event => setFilter(event.currentTarget.value)}
         />
         <span className={Style.bundle} data-bundle>
           {bundle.name}
         </span>
-        <div className={Style.actions}>
+        <div className={Style.actions} role="group" aria-label={t('webview')}>
           <button
             type="button"
             data-action="refresh"
@@ -279,34 +324,7 @@ export default observer(function Webview() {
           </button>
         </div>
       )}
-      <div
-        className={Style.body}
-        ref={surfaceRef}
-        onKeyDown={(event) => {
-          const row = (event.target as HTMLElement).closest<HTMLElement>(
-            '[data-webview-id]',
-          )
-          if (!row) return
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            row.click()
-          } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            event.preventDefault()
-            const rows = Array.from(
-              surfaceRef.current?.querySelectorAll<HTMLElement>(
-                '[data-webview-id]',
-              ) || [],
-            )
-            const next =
-              rows[rows.indexOf(row) + (event.key === 'ArrowDown' ? 1 : -1)]
-            if (next) {
-              next.focus()
-              next.click()
-              next.scrollIntoView?.({ block: 'nearest' })
-            }
-          }
-        }}
-      >
+      <div className={Style.body} ref={surfaceRef} onKeyDown={navigatePageRows}>
         <LunaDataGrid
           rowHeight={28}
           key={bundle.pid}
@@ -323,15 +341,7 @@ export default observer(function Webview() {
         />
         {!visible.length && !error && (
           <div className={Style.empty} role="status">
-            {t(
-              !connectKey
-                ? 'targetNotConnected'
-                : loading && !read
-                  ? 'workspaceLoading'
-                  : filter.trim() && rows.length
-                    ? 'webviewNoResults'
-                    : android ? 'androidWebviewEmpty' : 'webviewEmpty',
-            )}
+            {emptyMessage}
           </div>
         )}
       </div>
