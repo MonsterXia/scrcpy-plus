@@ -117,7 +117,7 @@ function install() {
     {
       label: t('tools'),
       submenu: [
-        { label: t('terminal'), click: () => terminal.showWin() },
+        { label: t('applicationLogs'), click: () => terminal.showWin() },
         { label: t('processManager'), click: () => processes.showWin() },
       ],
     },

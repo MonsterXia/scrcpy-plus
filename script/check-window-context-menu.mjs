@@ -10,6 +10,7 @@ import { _electron } from 'playwright-core'
 const base = path.resolve('.superpowers/context-menu-check')
 const language = process.argv[2] || 'en-US'
 const labels = { 'en-US': ['Copy', 'Select All', '', 'Clear'], 'zh-CN': ['复制', '全选', '', '清空'] }[language]
+const logOutputLabel = { 'en-US': 'Log output', 'zh-CN': '日志输出' }[language]
 assert.ok(labels, 'Expected en-US or zh-CN')
 const nativeInput = process.argv.includes('--macos-native-input')
 if (nativeInput) assert.equal(process.platform, 'darwin', 'macOS native input requires Darwin')
@@ -37,8 +38,8 @@ try {
   const terminalReady = app.waitForEvent('window', { predicate: page => page !== mainWindow })
   await mainWindow.evaluate(() => main.showTerminal())
   const terminal = await terminalReady
-  const host = terminal.locator('.terminal .xterm')
-  await host.waitFor()
+  const host = terminal.getByRole('region', { name: logOutputLabel, exact: true })
+  await host.locator('pre').waitFor()
   for (const page of [mainWindow, terminal]) {
     await page.evaluate(() => {
       window.menuClicks = []
@@ -59,8 +60,6 @@ try {
       return popup.call(this, options)
     }
   }, nativeInput)
-  const copyButton = terminal.getByRole('button', { name: labels[0], exact: true })
-  if (nativeInput) assert.ok(await copyButton.isDisabled())
   const terminalWindow = nativeInput && await app.browserWindow(terminal)
   // Open both menus through the terminal's contextmenu listener.
   for (const count of [1, 2]) {
@@ -99,7 +98,7 @@ try {
     await app.evaluate((_, label) => globalThis.lastNativeMenu.items.find(item => item.label === label).click(), labels[1])
   }
   await terminal.waitForFunction(() => window.menuClicks.length === 1)
-  if (nativeInput) await terminal.getByRole('button', { name: labels[0], exact: true, disabled: false }).waitFor()
+  assert.notEqual(await terminal.evaluate(() => window.getSelection()?.toString()), '')
   assert.deepEqual(await mainWindow.evaluate(() => window.menuClicks), [])
   const result = { platform: process.platform, language, electron: await app.evaluate(() => process.versions.electron),
     popups: windows.map(({ owner, ...rest }) => ({ page: new URL(owner).searchParams.get('page'), ...rest })),

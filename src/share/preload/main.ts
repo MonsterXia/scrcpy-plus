@@ -29,6 +29,7 @@ export default {
   openWindow: invoke<Contract.IpcOpenWindow>('openWindow'),
   relaunch: invoke<() => void>('relaunch'),
   resolveResources: invoke<Contract.IpcResolveResources>('resolveResources'),
+  saveApplicationLogs: invoke<(text: string) => boolean>('saveApplicationLogs'),
   sendToWindow: invoke<Contract.IpcSendToWindow>('sendToWindow'),
   setMemStore: invoke<Contract.IpcSetStore>('setMemStore'),
   showContextMenu: invoke<Contract.IpcShowContextMenu>('showContextMenu'),

@@ -36,7 +36,7 @@ test('main bridge forwards requests and independently disposes payload-only subs
   const bridge = load('src/share/preload/main.ts', { electron: { ipcRenderer } }).default
   const shared = `clearLogs debugMainProcess getCpuAndMem getFileIcon getLanguage
     getLogs getMemStore getOpenFile getProcessData getTheme isCustomTitlebar killProcess
-    openDevtools openExternal openPath openWindow relaunch resolveResources sendToWindow
+    openDevtools openExternal openPath openWindow relaunch resolveResources saveApplicationLogs sendToWindow
     setMemStore showContextMenu showItemInFolder showOpenDialog showProcess showSaveDialog
     showTerminal showVideo toggleDevTools`.split(/\s+/)
   assert.deepEqual(Object.keys(bridge).sort(), [...shared, 'on'].sort())

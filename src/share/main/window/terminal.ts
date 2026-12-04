@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { writeFile } from 'node:fs/promises'
+import { StringDecoder } from 'node:string_decoder'
+import { dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import {
+  ApplicationLogBuffer, applicationLogLimit, applicationLogPrefix, applicationLogTimestamp,
+} from '../../common/applicationLogs'
+import { t } from '../../common/i18n'
 import { create, loadPage, sendTo } from '../lib/window'
 
 let logWindow: ReturnType<typeof create> | undefined
@@ -10,9 +16,10 @@ let closing: {
   unloadVeto?: Electron.Event
   requested: boolean
 } | undefined
-let history: string[] = []
+const history = new ApplicationLogBuffer()
 let capturing = false
 let handlersInstalled = false
+let consoleLevel: 'W' | 'E' | undefined
 
 export function showWin() {
   registerHandlers()
@@ -26,8 +33,8 @@ export function showWin() {
     name: 'terminal',
     width: 960,
     height: 640,
-    minWidth: 960,
-    minHeight: 640,
+    minWidth: 560,
+    minHeight: 360,
     menu: false,
   })
   logWindow = win
@@ -49,21 +56,41 @@ export function showWin() {
   loadPage(win, { page: 'terminal' })
 }
 
+function trackConsoleLevel(method: 'warn' | 'error', level: 'W' | 'E') {
+  const original = console[method]
+  console[method] = function (this: Console, ...args: unknown[]) {
+    const previous = consoleLevel
+    consoleLevel = level
+    try {
+      Reflect.apply(original, this, args)
+    } finally {
+      consoleLevel = previous
+    }
+  }
+}
+
 function capture(stream: NodeJS.WriteStream) {
   const write = stream.write
+  const decoder = new StringDecoder('utf8')
   stream.write = function (this: NodeJS.WriteStream, ...args: any[]) {
+    const level = stream === process.stderr ? consoleLevel : undefined
     const accepted = Reflect.apply(write, this, args) as boolean
     const chunk = args[0]
     const text = typeof chunk === 'string'
-      ? chunk
+      ? decoder.end() + chunk
       : ArrayBuffer.isView(chunk)
-        ? Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength).toString()
-        : undefined
-    if (text !== undefined) {
-      history.push(text)
+        ? decoder.write(Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength))
+        : ''
+    if (text) {
+      // Preserve the bytes in the original stream and label only the viewer's
+      // copy of direct console diagnostics. Named loggers already add a prefix.
+      const entry = level && !applicationLogPrefix.test(text)
+        ? `${applicationLogTimestamp()} ${level} console: ${text}`
+        : text
+      const retained = history.append(entry)
       if (logWindow && !logWindow.isDestroyed()) {
         try {
-          sendTo('terminal', 'addLog', text)
+          sendTo('terminal', 'addLog', retained)
         } catch {
           // The renderer can disappear during delivery. Keep the stream's result.
         }
@@ -87,12 +114,28 @@ function registerHandlers() {
   handlersInstalled = true
   ipcMain.handle('getLogs', (event, requestId?: string) => {
     markBoundary(event, requestId)
-    return history.slice()
+    return history.snapshot()
   })
   ipcMain.handle('clearLogs', (event, requestId?: string) => {
-    history = []
+    history.clear()
     markBoundary(event, requestId)
     return 0
+  })
+  ipcMain.handle('saveApplicationLogs', async (event, text: unknown) => {
+    const win = logWindow
+    if (!win || win.isDestroyed() || event.sender !== win.webContents ||
+      event.senderFrame !== win.webContents.mainFrame) throw new Error('Invalid application log export sender')
+    if (typeof text !== 'string' || !text.length || text.length > applicationLogLimit) {
+      throw new Error('Invalid application log export content')
+    }
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      defaultPath: 'scrcpy-plus-logs.txt',
+      filters: [{ name: t('applicationLogsTextFile'), extensions: ['txt'] }],
+      properties: ['showOverwriteConfirmation'],
+    })
+    if (canceled || !filePath) return false
+    await writeFile(filePath, text, 'utf8')
+    return true
   })
 }
 
@@ -101,6 +144,8 @@ export function init() {
   capturing = true
   capture(process.stdout)
   capture(process.stderr)
+  trackConsoleLevel('warn', 'W')
+  trackConsoleLevel('error', 'E')
   process.on('uncaughtException', error => console.error(error))
   process.on('unhandledRejection', reason => console.error(reason))
 }
