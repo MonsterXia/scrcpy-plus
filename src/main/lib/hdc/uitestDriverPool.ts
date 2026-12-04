@@ -6,6 +6,8 @@ import { NativeVideo } from './nativeVideo'
 import type { DeviceClient } from './serverPort'
 
 type Endpoint = DeviceClient['options']
+type Valid = () => boolean
+const always = () => true
 
 function nativeVideo(endpoint: Endpoint, connectKey: string) {
   return new NativeVideo({
@@ -17,8 +19,36 @@ function nativeVideo(endpoint: Endpoint, connectKey: string) {
 }
 
 class ScopedCaptureUiDriver extends CaptureUiDriver {
-  abandonInitialization() {
-    this.closeControlConnection()
+  private users = 0
+  private retired = false
+
+  constructor(
+    target: Awaited<ReturnType<DeviceClient['getTarget']>>,
+    private readonly current: Valid,
+  ) {
+    super(target, resolveResources('uitestkit_sdk/uitest_agent_v1.1.0.so'), '1.1.0')
+  }
+
+  holdControl() {
+    if (this.retired || !this.current()) throw new Error('HDC service changed during UITest operation')
+    this.users++
+    return () => {
+      this.users--
+      this.closeWhenIdle()
+    }
+  }
+
+  retireControl() {
+    this.retired = true
+    this.closeWhenIdle()
+  }
+
+  private closeWhenIdle() {
+    if (this.retired && this.users === 0) this.closeControlConnection()
+  }
+
+  recoverControl(allowed = always) {
+    return super.recoverControl(() => !this.retired && this.current() && allowed())
   }
 }
 
@@ -27,38 +57,44 @@ export async function openUiTestDriver(
   endpoint: Endpoint,
   connectKey: string,
   background: boolean,
-  assertCurrent: () => void,
+  checkBootstrap: () => void,
+  canRecover: Valid,
 ): Promise<CaptureUiDriver> {
+  checkBootstrap()
   const target = await client.getTarget(connectKey)
-  assertCurrent()
+  checkBootstrap()
   if (target.connectKey !== connectKey || target.client.options !== endpoint) {
     throw new Error('UITest target does not match the requested device and service')
   }
 
-  const driver = new ScopedCaptureUiDriver(
-    target,
-    resolveResources('uitestkit_sdk/uitest_agent_v1.1.0.so'),
-    '1.1.0',
-  )
+  const driver = new ScopedCaptureUiDriver(target, () => client.options === endpoint)
   driver.nativeVideo = nativeVideo(endpoint, connectKey)
-  driver.controlRecovery = new ControlRecovery(command =>
-    runFiniteShell(connectKey, command, { host: endpoint.host ?? '127.0.0.1', port: endpoint.port, timeoutMs: 5000 }),
+  driver.controlRecovery = new ControlRecovery((command, beforeWrite) =>
+    runFiniteShell(connectKey, command, {
+      host: endpoint.host ?? '127.0.0.1', port: endpoint.port, timeoutMs: 5000, onDispatch: beforeWrite,
+    }),
   )
 
-  await driver.initializeControl(background)
+  await driver.initializeControl(background, canRecover, checkBootstrap)
   try {
-    assertCurrent()
+    checkBootstrap()
   } catch (error) {
-    // No caller has received this driver. Drop its socket and leave the
-    // daemon and forward under their existing reuse and recovery policies.
-    driver.abandonInitialization()
+    driver.retireControl()
     throw error
   }
   return driver
 }
 
+interface Entry {
+  opening: Promise<CaptureUiDriver>
+  consumers: Map<Valid, boolean>
+  driver?: CaptureUiDriver
+  recovery?: Promise<void>
+}
+
 class UiTestServiceDrivers {
-  private readonly entries = new Map<string, Promise<CaptureUiDriver>>()
+  private readonly entries = new Map<string, Entry>()
+  private retired = false
 
   constructor(
     private readonly client: DeviceClient,
@@ -67,36 +103,83 @@ class UiTestServiceDrivers {
   ) {}
 
   isCurrent() {
-    return this.client.options === this.endpoint
+    return !this.retired && this.client.options === this.endpoint
   }
 
   assertCurrent() {
     if (!this.isCurrent()) throw new Error('HDC service changed during UITest operation')
   }
 
+  retire() {
+    this.retired = true
+    for (const { driver } of this.entries.values()) driver?.retireControl()
+    this.entries.clear()
+  }
+
   available(connectKey: string) {
     return nativeVideo(this.endpoint, connectKey).available()
   }
 
-  async acquire(connectKey: string, background = false) {
-    this.assertCurrent()
-    const shared = this.entries.get(connectKey)
-    if (shared) {
-      const driver = await shared
-      this.assertCurrent()
-      if (!background) await driver.nativeVideo?.recoverOrphans(true)
-      this.assertCurrent()
-      return driver
-    }
-
+  async acquire(connectKey: string, background = false, valid: Valid = always) {
     const assertCurrent = () => this.assertCurrent()
-    const opening = this.open(this.client, this.endpoint, connectKey, background, assertCurrent)
-    this.entries.set(connectKey, opening)
+    const assertUsable = () => {
+      assertCurrent()
+      if (!valid()) throw new Error('UITest acquisition cancelled')
+    }
+    assertUsable()
+    const shared = this.entries.get(connectKey)
+    const consumers = shared?.consumers ?? new Map<Valid, boolean>()
+    const waiter = () => valid()
+    consumers.set(waiter, !background)
+    const canRecover = () => {
+      if (!this.isCurrent()) return false
+      for (const [check, foreground] of consumers) if (foreground && check()) return true
+      return false
+    }
+    const checkBootstrap = () => {
+      assertCurrent()
+      for (const check of consumers.keys()) if (check()) return
+      throw new Error('UITest acquisition cancelled')
+    }
+    const entry: Entry = shared ?? {
+      consumers,
+      opening: Promise.resolve()
+        .then(() => this.open(this.client, this.endpoint, connectKey, background, checkBootstrap, canRecover))
+        .then(driver => {
+          if (!this.isCurrent()) {
+            driver.retireControl()
+            assertCurrent()
+          }
+          entry.driver = driver
+          return driver
+        })
+        .catch(error => {
+          this.entries.delete(connectKey)
+          throw error
+        }),
+    }
+    if (!shared) this.entries.set(connectKey, entry)
+
     try {
-      return await opening
-    } catch (error) {
-      this.entries.delete(connectKey)
-      throw error
+      const driver = await entry.opening
+      assertUsable()
+      if (shared && !background && driver.nativeVideo) {
+        entry.recovery ??= this.recover(driver, canRecover).finally(() => { entry.recovery = undefined })
+        await entry.recovery
+        assertUsable()
+      }
+      return driver
+    } finally {
+      consumers.delete(waiter)
+    }
+  }
+
+  private async recover(driver: CaptureUiDriver, canRecover: Valid) {
+    const release = driver.holdControl()
+    try {
+      await driver.nativeVideo?.recoverOrphans(true, canRecover)
+    } finally {
+      release()
     }
   }
 }
@@ -110,10 +193,9 @@ export class UiTestDriverPool {
   ) {}
 
   current() {
-    // The app's DeviceClient delegates to the active hdckit client. Its
-    // options object is stable for that client and changes on replacement.
     const endpoint = this.client.options
     if (this.service?.endpoint !== endpoint) {
+      this.service?.retire()
       this.service = new UiTestServiceDrivers(this.client, endpoint, this.open)
     }
     return this.service

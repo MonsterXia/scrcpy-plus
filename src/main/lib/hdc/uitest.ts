@@ -6,6 +6,7 @@ import { ipcMain } from 'electron'
 import type { IpcGetDisplaySize } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
 import { UiTestDriverPool } from './uitestDriverPool'
+import { deviceEvents } from '../hdc'
 import { gateCaptureInput, initCaptureIpc, prepareCapture, withCaptureInput, withCaptureTouch } from './captureSessions'
 import { sendScreencastInput, sendScreencastSystemKey, validateScreencastInput } from './screencastInput'
 export { cancelCapturePreparation, shutdownCaptures } from './captureSessions'
@@ -19,7 +20,7 @@ export function prepareTarget(connectKey: string, scale: number, valid: () => bo
     connectKey,
     scale,
     () => service.isCurrent() && valid(),
-    key => service.acquire(key, true),
+    key => service.acquire(key, true, valid),
     () => service.available(connectKey),
   )
 }
@@ -30,13 +31,20 @@ export async function dumpWindowHierarchy(connectKey: string, context?: DeviceOp
   }
   const service = drivers.current()
   const read = async () => {
-    const driver = await service.acquire(connectKey)
-    // An automation waiter may leave shared initialization running.
+    const valid = () => !context || (!context.signal.aborted && Date.now() < context.deadline)
+    const driver = await service.acquire(connectKey, false, valid).catch(error => {
+      if (context) checkContext(context)
+      throw error
+    })
     if (context) checkContext(context)
-    service.assertCurrent()
-    const layout = await driver.captureLayout()
-    service.assertCurrent()
-    return layout
+    const release = driver.holdControl()
+    try {
+      const layout = await driver.captureLayout()
+      service.assertCurrent()
+      return layout
+    } finally {
+      release()
+    }
   }
   const layout = context?.wait ? await context.wait(read) : await read()
   return toHierarchyXml(layout)
@@ -45,10 +53,14 @@ export async function dumpWindowHierarchy(connectKey: string, context?: DeviceOp
 const getDisplaySize: IpcGetDisplaySize = async connectKey => {
   const service = drivers.current()
   const driver = await service.acquire(connectKey)
-  service.assertCurrent()
-  const size = await driver.getDisplaySize()
-  service.assertCurrent()
-  return size
+  const release = driver.holdControl()
+  try {
+    const size = await driver.getDisplaySize()
+    service.assertCurrent()
+    return size
+  } finally {
+    release()
+  }
 }
 
 export function captureInputEndpoint() { return { host: client.options.host, port: client.options.port } }
@@ -60,10 +72,15 @@ export function inputSystemKey(key: string, code: number) {
 export function init(c: DeviceClient) {
   client = c
   drivers = new UiTestDriverPool(c)
+  // HDC publishes the replacement synchronously after its change notification.
+  deviceEvents.on('serverChanged', () => queueMicrotask(() => { drivers.current() }))
 
   handleEvent('dumpWindowHierarchy', dumpWindowHierarchy)
   handleEvent('getDisplaySize', getDisplaySize)
-  initCaptureIpc(key => drivers.current().acquire(key))
+  initCaptureIpc(key => {
+    const service = drivers.current()
+    return valid => service.acquire(key, false, valid)
+  })
   for (const channel of ['touchDown', 'touchMove', 'touchUp'] as const) {
     ipcMain.handle(channel, (event, key, x, y) => {
       if (![x, y].every(value => Number.isInteger(value) && value >= 0 && value <= 16384)) {

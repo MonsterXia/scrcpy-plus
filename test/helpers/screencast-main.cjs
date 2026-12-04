@@ -25,6 +25,7 @@ exports.screencastMain = function (
     mainShows = 0
   const errors = []
   let endpoint = { host: '127.0.0.1', port: 8710 }
+  const deviceEvents = new EventEmitter()
   let targetRequests = 0,
     initializationStops = 0,
     initializationQueries = 0
@@ -36,6 +37,11 @@ exports.screencastMain = function (
       if (options.controlClosed) this.closeControlConnection = () => {
         options.controlClosed(target)
         super.closeControlConnection()
+      }
+      if (options.controlPort) {
+        // Keep the real UITest bootstrap, framing and socket ownership.
+        this.start = async () => { this.port = options.controlPort(target); return false }
+        return
       }
       let initialized = false
       this.send = async (...args) => {
@@ -118,6 +124,7 @@ exports.screencastMain = function (
       AbortController,
       setTimeout,
       clearTimeout,
+      queueMicrotask,
       process,
       Buffer,
       console: { error: (...args) => errors.push(args), warn() {}, info() {} },
@@ -139,15 +146,16 @@ exports.screencastMain = function (
             resolveResources: () => 'synthetic-sdk-not-read',
             getUserDataPath: () => 'synthetic-cache-not-written',
           }
+        if (id === '../hdc') return { deviceEvents }
         if (id === '../lib/store') return { getScreencastStore: () => ({}) }
         if (id === './uitestDriverPool') {
           const { UiTestDriverPool, openUiTestDriver } = load(path.resolve(path.dirname(file), id + '.ts'))
           return { UiTestDriverPool: class extends UiTestDriverPool {
             constructor(client) {
-              super(client, async (source, service, key, background, assertCurrent) => {
+              super(client, async (source, service, key, background, assertCurrent, canRecover) => {
                 const seeded = drivers.get(key)
-                if (!seeded) return openUiTestDriver(source, service, key, background, assertCurrent)
-                if (!background) await seeded.nativeVideo?.recoverOrphans(true)
+                if (!seeded) return openUiTestDriver(source, service, key, background, assertCurrent, canRecover)
+                if (!background && canRecover()) await seeded.nativeVideo?.recoverOrphans(true, canRecover)
                 return seeded
               })
             }
@@ -240,7 +248,7 @@ exports.screencastMain = function (
     layout: uitest.dumpWindowHierarchy,
     prepareTarget: uitest.prepareTarget,
     waitForRead: load('../../src/main/automation/adapters/waitForRead.ts').waitForRead,
-    setEndpoint: value => { endpoint = value },
+    setEndpoint: value => { endpoint = value; deviceEvents.emit('serverChanged', value.port) },
     closeCapture: win => load('../../src/main/lib/hdc/captureSessions.ts').closeCaptureWindow(win.webContents),
     trustedInput: (win, key, operation) => load('../../src/main/lib/hdc/captureSessions.ts').withTrustedCaptureInput(win.webContents, key, operation),
     inputGate: gate => load('../../src/main/lib/hdc/captureSessions.ts').setCaptureInputGate(gate),
@@ -265,6 +273,7 @@ exports.screencastMain = function (
     changeServer(port) {
       windowModule.changeServer(port)
       endpoint = { ...endpoint, port }
+      deviceEvents.emit('serverChanged', port)
     },
     close: windowModule.closeWin,
     mainShows: () => mainShows,

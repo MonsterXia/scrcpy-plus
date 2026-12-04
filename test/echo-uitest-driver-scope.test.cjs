@@ -174,3 +174,173 @@ test('an old capture lease releases its own driver while layout uses the new ser
   }
   assert.equal(h.initialization().targetRequests, 2)
 })
+test('retiring A to B to A closes idle drivers, but waits for an outstanding read', async () => {
+  const reading = Promise.withResolvers()
+  const finish = Promise.withResolvers()
+  const closed = []
+  const a = { host: '127.0.0.1', port: 8710 }
+  const b = { ...a, port: 9720 }
+  const aAgain = { ...a }
+  const h = screencastMain(undefined, {
+    controlClosed: target => closed.push(target.client.options),
+    async transport(target, _group, method) {
+      if (method === 'captureLayout' && target.client.options === a) {
+        reading.resolve()
+        await finish.promise
+      }
+      return layoutFor(target)
+    },
+  })
+  h.evictDriver()
+  h.setEndpoint(a)
+  const old = h.layout(key)
+  void old.catch(() => {})
+  await reading.promise
+  h.setEndpoint(b)
+  await h.layout(key)
+  assert.deepEqual(closed, [])
+  h.setEndpoint(aAgain)
+  await h.layout(key)
+  assert.deepEqual(closed, [b])
+  finish.resolve()
+  await assert.rejects(old, /HDC service changed/)
+  assert.deepEqual(closed, [b, a])
+})
+
+test('an aborted sole waiter never starts orphan recovery after target lookup', async () => {
+  const lookedUp = Promise.withResolvers()
+  const finish = Promise.withResolvers()
+  const abort = new AbortController()
+  const recoveries = []
+  const h = screencastMain(undefined, {
+    getTarget() { lookedUp.resolve(); return finish.promise },
+    nativeRecover: route => recoveries.push(route.connectKey),
+    transport: target => layoutFor(target),
+  })
+  h.evictDriver()
+  const reading = h.layout(key, context(h, abort.signal))
+  await lookedUp.promise
+  abort.abort()
+  await assert.rejects(reading, { code: 'CANCELLED' })
+  finish.resolve()
+  await flush()
+  assert.deepEqual(recoveries, [])
+})
+
+test('aborting a foreground read during the control probe prevents the recovery fallback', async () => {
+  const entered = Promise.withResolvers()
+  const probe = Promise.withResolvers()
+  const abort = new AbortController()
+  let stops = 0
+  const h = screencastMain(undefined, {
+    initialize() { entered.resolve(); return probe.promise },
+    nativeStop() { stops++ },
+  })
+  h.evictDriver()
+  const read = h.layout(key, context(h, abort.signal))
+  await entered.promise
+  abort.abort()
+  await assert.rejects(read, { code: 'CANCELLED' })
+  probe.reject(Object.assign(new Error('Disconnected during probe'), { code: 'UITEST_TRANSPORT' }))
+  await flush()
+  assert.equal(stops, 0)
+})
+
+test('a closed capture waiting for target lookup cannot start recovery', async () => {
+  const lookedUp = Promise.withResolvers()
+  const finish = Promise.withResolvers()
+  const recoveries = []
+  const h = screencastMain(undefined, {
+    getTarget() { lookedUp.resolve(); return finish.promise },
+    nativeRecover: route => recoveries.push(route.connectKey),
+  })
+  h.evictDriver()
+  h.show()
+  const starting = h.start()
+  await lookedUp.promise
+  h.close()
+  finish.resolve()
+  await starting
+  assert.deepEqual(recoveries, [])
+})
+
+test('real control sockets retire across A to B to A, after the old capture stop is acknowledged', { timeout: 5000 }, async t => {
+  const net = require('node:net')
+  const { once } = require('node:events')
+  const { packet } = require('./helpers/uitest-stream.cjs')
+  const pendingStop = Promise.withResolvers()
+  const sockets = []
+  const header = Buffer.byteLength('_uitestkit_rpc_message_head_')
+  const tail = Buffer.byteLength('_uitestkit_rpc_message_tail_')
+  const server = net.createServer(socket => {
+    const index = sockets.push({ socket, closed: once(socket, 'close') }) - 1
+    let buffer = Buffer.alloc(0)
+    socket.on('data', chunk => {
+      buffer = Buffer.concat([buffer, chunk])
+      while (buffer.length >= header + 8) {
+        const id = buffer.readUInt32BE(header)
+        const length = buffer.readUInt32BE(header + 4)
+        const end = header + 8 + length + tail
+        if (buffer.length < end) return
+        const { params } = JSON.parse(buffer.subarray(header + 8, end - tail))
+        buffer = buffer.subarray(end)
+        const reply = value => socket.write(packet(id, JSON.stringify(value)))
+        if (params.api === 'Driver.create') reply({ result: 'fixture' })
+        else if (params.api === 'startCaptureScreen') reply({ sessionId: 17 })
+        else if (params.api === 'stopCaptureScreen' && index === 0) pendingStop.resolve(reply)
+        else if (params.api === 'captureLayout') reply({ result: { attributes: { type: 'Window' } } })
+        else reply({ result: { width: 100, height: 200 } })
+      }
+    })
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(async () => {
+    for (const { socket } of sockets) socket.destroy()
+    await new Promise(resolve => server.close(resolve))
+  })
+
+  const h = screencastMain(undefined, { controlPort: () => server.address().port })
+  h.evictDriver()
+  h.show()
+  await h.start()
+  h.changeServer(9720)
+  const acknowledge = await pendingStop.promise
+  assert.equal(await h.layout(key), '<Window></Window>')
+  h.changeServer(8710)
+  await sockets[1].closed
+  assert.equal(await h.layout(key), '<Window></Window>')
+  assert.equal(sockets.length, 3)
+  assert.equal(sockets[0].socket.destroyed, false)
+  assert.equal(sockets[2].socket.destroyed, false)
+  acknowledge({})
+  await sockets[0].closed
+  assert.equal(sockets.filter(({ socket }) => !socket.destroyed).length, 1)
+})
+
+test('a background waiter shares the probe without inheriting cancelled foreground recovery', async () => {
+  const lookedUp = Promise.withResolvers()
+  const finish = Promise.withResolvers()
+  const available = Promise.withResolvers()
+  const abort = new AbortController()
+  const recoveries = []
+  const h = screencastMain(undefined, {
+    getTarget() { lookedUp.resolve(); return finish.promise },
+    nativeAvailable() { available.resolve(); return true },
+    nativeRecover: route => recoveries.push(route.connectKey),
+    transport: target => layoutFor(target),
+  })
+  h.evictDriver()
+  const reading = h.layout(key, context(h, abort.signal))
+  await lookedUp.promise
+  const warming = h.prepareTarget(key, 0.5, () => true)
+  await available.promise
+  await flush()
+  abort.abort()
+  await assert.rejects(reading, { code: 'CANCELLED' })
+  finish.resolve()
+  assert.equal(await warming, false)
+  assert.deepEqual(recoveries, [])
+  assert.equal(h.initialization().targetRequests, 1)
+  assert.ok(h.initialization().initializationQueries > 0)
+})

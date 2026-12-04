@@ -14,6 +14,7 @@ import { recoverDisconnectedNative } from './nativeVideoRecovery'
 
 const execute = promisify(execFile)
 const REMOTE_SOCKET = 'localabstract:scrcpy_grpc_socket'
+const recoveryCancelled = Symbol('UITest orphan recovery cancelled')
 // Match HOScrcpy's native target. A 60 request only delivered ~34 FPS on the
 // measured device; 120 delivered ~60 FPS without reducing the image size.
 const NATIVE_FRAME_RATE = 120
@@ -159,8 +160,9 @@ export class NativeVideo {
       this.ownership = new NativeVideoOwnership(path.join(options.cacheDir, 'sessions', key))
     }
   }
-  async recoverOrphans(crossHost = false) {
-    await this.ownership?.recover(async owner => {
+  async recoverOrphans(crossHost = false, canRecover = () => true) {
+    const reclaimRecorded = () => this.ownership?.recover(async owner => {
+      if (!canRecover()) throw recoveryCancelled
       const stale = new NativeVideo({ ...this.options, cacheDir: undefined })
       stale.run = args => this.run(args)
       stale.name = owner.name
@@ -178,12 +180,22 @@ export class NativeVideo {
           if (stale.forwarded) stale.port = owner.port
         }
       }
-      await stale.stop()
+      await stale.stop(() => { if (!canRecover()) throw recoveryCancelled })
     })
+    while (canRecover()) {
+      try {
+        await reclaimRecorded()
+        break
+      } catch (error) {
+        // The journal can be shared across generations. A still-current
+        // waiter retries a reclaim abandoned by the previous generation.
+        if (error !== recoveryCancelled) throw error
+      }
+    }
     // Only foreground callers may reclaim a disconnected session without a
     // local journal. Never reclaim our own standby or another live local owner.
-    if (crossHost && !this.name && !await this.ownership?.hasForeignRecords()) {
-      this.crossHostRecovery ||= recoverDisconnectedNative(command => this.shell(command))
+    if (crossHost && canRecover() && !this.name && !await this.ownership?.hasForeignRecords() && canRecover()) {
+      this.crossHostRecovery ||= recoverDisconnectedNative(command => this.shell(command), canRecover)
         .finally(() => { this.crossHostRecovery = undefined })
       await this.crossHostRecovery
     }
@@ -406,11 +418,16 @@ export class NativeVideo {
     }
     return pids
   }
-  async stop() {
+  async stop(checkBeforeFirstWrite?: () => void) {
+    const beginWrite = () => {
+      checkBeforeFirstWrite?.()
+      checkBeforeFirstWrite = undefined
+    }
     captureTrace('native.cleanup-begin')
     if (this.stream) {
       // A lost gRPC stop reply is compensated by confirming the owned process
       // has exited below. Never kill other uitest instances.
+      beginWrite()
       try { await this.stream.stop() } catch { /* confirm via process exit */ }
       this.stream = undefined
     }
@@ -420,6 +437,7 @@ export class NativeVideo {
       if (pids.length !== 1 || pids[0] !== owner.devicePid || await this.readStartTime(pids[0]) !== owner.started) {
         throw new Error('Native process changed; refusing to stop a replacement')
       }
+      beginWrite()
       const result = await this.shell(`stat=$(cat /proc/${owner.devicePid}/stat) || exit 1
 rest=\${stat##*) }
 set -- $rest
@@ -427,12 +445,16 @@ shift 19
 [ "$1" = "${owner.started}" ] || exit 1
 kill -9 ${owner.devicePid} && echo stopped`)
       if (result !== 'stopped') throw new Error('Native process stop unconfirmed')
-    } else for (const pid of pids) await this.shell(`kill -9 ${pid}`)
+    } else for (const pid of pids) {
+      beginWrite()
+      await this.shell(`kill -9 ${pid}`)
+    }
     if (pids.length && (await this.ownedPids()).length) throw new Error('Native video process stop unconfirmed')
     if (this.recoveredOwner && this.forwarded && !await this.recoveredSocketIsFree()) {
       throw new Error('Native socket is still occupied; refusing to remove a possibly reused forward')
     }
     if (this.forwarded) {
+      beginWrite()
       try {
         await this.run(['fport', 'rm', `tcp:${this.port}`, REMOTE_SOCKET])
       } catch (error) {
@@ -451,6 +473,7 @@ kill -9 ${owner.devicePid} && echo stopped`)
       this.forwarded = false
     }
     if (this.name) {
+      beginWrite()
       await this.shell(`rm -f /data/local/tmp/${this.name}`)
       if (await this.shell(`test ! -e /data/local/tmp/${this.name} && echo removed`) !== 'removed') {
         throw new Error('Native file removal unconfirmed')

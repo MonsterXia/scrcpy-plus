@@ -52,6 +52,10 @@ export class CaptureUiDriver extends UiDriver {
   private promotion?: {
     scope: CaptureScope; id: number; active: boolean; task: Promise<boolean>; settled?: Promise<boolean>; finish?: Promise<void>
   }
+  // Application-scoped drivers use these hooks to defer socket retirement.
+  holdControl(): () => void { return () => {} }
+  retireControl() { this.closeControlConnection() }
+
   async prepareNativeCapture(scale: number, valid: () => boolean) {
     if (!this.nativeVideo || !valid()) return false
     // A cached driver's control connection may have closed since last use.
@@ -62,20 +66,23 @@ export class CaptureUiDriver extends UiDriver {
   async discardNativePreparation() {
     if (!this.nativeActive) await this.nativeVideo?.stop()
   }
-  async initializeControl(background = false) {
+  async initializeControl(background = false, canRecover = () => true, checkService = () => {}) {
     // UiDriver checks the agent version and handshakes before this read-only
     // query. Reuse a healthy daemon left by the previous application process.
     try {
-      if (!background) await this.nativeVideo?.recoverOrphans(true)
+      if (!background && canRecover()) await this.nativeVideo?.recoverOrphans(true, canRecover)
+      checkService()
       await this.controlRecovery?.remember()
+      checkService()
       try { await this.getDisplaySize() }
       catch (error) {
         // Background setup never interrupts another tool. Foreground setup
         // uses the same recorded-process guard as a cached driver's recovery.
-        if (background || !isControlRecoveryError(error) || !this.controlRecovery) throw error
-        await this.recoverControl()
+        if (background || !isControlRecoveryError(error) || !this.controlRecovery || !canRecover()) throw error
+        await this.recoverControl(canRecover)
         return
       }
+      checkService()
       await this.controlRecovery?.remember()
     } catch (error) {
       // A failed identity read must not orphan a live, uncached connection.
@@ -83,7 +90,11 @@ export class CaptureUiDriver extends UiDriver {
       throw error
     }
   }
-  async recoverControl() {
+  async recoverControl(canRecover = () => true) {
+    const check = () => {
+      if (!canRecover()) throw new Error('UITest recovery cancelled or HDC service changed')
+    }
+    check()
     if (!this.controlRecovery) throw new Error('Control recovery is unavailable')
     // Finish/cancel any promotion before touching its process. Native cleanup
     // must still be confirmed even when the separate control daemon is sick.
@@ -93,19 +104,23 @@ export class CaptureUiDriver extends UiDriver {
       await this.promotion.finish?.catch(() => {})
     }
     await this.nativeVideo?.stop()
+    check()
     this.closeControlConnection()
-    await this.nativeVideo?.recoverOrphans(true)
+    await this.nativeVideo?.recoverOrphans(true, canRecover)
+    check()
     if (this.nativeVideo && !await this.nativeVideo.available()) {
       throw new Error('Control recovery blocked by another native capture')
     }
+    check()
     this.closeControlConnection()
-    await this.controlRecovery.reset()
+    await this.controlRecovery.reset(check)
     this.clearStoppedCapture()
     this.nativeActive = false
     this.jpegCaptureAttempted = false
     this.promotion = undefined
     this.capture = undefined
     // Exactly one reset, never the broad initial-setup fallback a second time.
+    check()
     await this.initializeControl(true)
   }
   on(event: string, listener: types.AnyFn): this {

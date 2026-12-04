@@ -4,14 +4,14 @@ const fs = require('node:fs')
 const path = require('node:path')
 const Module = require('node:module')
 const { transformSync } = require('esbuild')
-function fixture() {
+function fixture(beforeSignalDispatch) {
   const file = path.resolve(__dirname, '../src/main/lib/hdc/controlRecovery.ts')
   const mod = new Module(file, module)
   mod.paths = Module._nodeModulePaths(path.dirname(file))
   mod._compile(transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' }).code, file)
   let pid = '123', start = '500', peers = false, removed = false, valid = true, socketFailure, processFailure
   const commands = []
-  const recovery = new mod.exports.ControlRecovery(async cmd => {
+  const recovery = new mod.exports.ControlRecovery(async (cmd, beforeWrite) => {
     commands.push(cmd)
     if (cmd.startsWith('ps -ef')) {
       if (processFailure !== undefined) return processFailure
@@ -26,10 +26,15 @@ function fixture() {
       if (cmd.includes('/tcp6') && socketFailure !== undefined) return socketFailure
       return (cmd.includes('/tcp6') ? header : ipv4) + 'CONTROL_READ_COMPLETE\n'
     }
-    if (cmd.includes('kill -9')) { removed = true; return 'stopped' }
+    if (cmd.includes('kill -9')) {
+      beforeSignalDispatch?.()
+      beforeWrite?.()
+      removed = true
+      return 'stopped'
+    }
     throw new Error(`Unexpected command ${cmd}`)
   })
-  return { recovery, commands, set: changes => {
+  return { recovery, commands, removed: () => removed, set: changes => {
     if ('pid' in changes) pid = changes.pid
     if ('start' in changes) start = changes.start
     if ('peers' in changes) peers = changes.peers
@@ -100,3 +105,23 @@ for (const state of ['01', '0A']) {
     }
   })
 }
+
+test('cancellation after socket inventory prevents the destructive reset command', async () => {
+  const f = fixture()
+  await f.recovery.remember()
+  await assert.rejects(f.recovery.reset(() => {
+    assert.ok(f.commands.some(cmd => cmd.startsWith('cat /proc/net/tcp6')))
+    throw new Error('Request retired')
+  }), /Request retired/)
+  assert.equal(f.commands.some(cmd => cmd.includes('kill -9')), false)
+})
+
+test('the signal write rechecks validity after transport setup', async () => {
+  let valid = true
+  const f = fixture(() => { valid = false })
+  await f.recovery.remember()
+  await assert.rejects(f.recovery.reset(() => {
+    if (!valid) throw new Error('Request retired before dispatch')
+  }), /Request retired before dispatch/)
+  assert.equal(f.removed(), false)
+})

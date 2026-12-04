@@ -4,7 +4,7 @@ interface Identity { pid: string; started: string }
 // process, another native extension or another TCP client must not be stopped.
 export class ControlRecovery {
   private identity?: Identity
-  constructor(private run: (command: string) => Promise<string>) {}
+  constructor(private run: (command: string, beforeWrite?: () => void) => Promise<string>) {}
   private async readInventory(command: string, kind: string) {
     const output = (await this.run(`${command} && echo CONTROL_READ_COMPLETE`)).trim()
     const marker = '\nCONTROL_READ_COMPLETE'
@@ -31,7 +31,7 @@ export class ControlRecovery {
   async remember() {
     this.identity = await this.inspect()
   }
-  async reset() {
+  async reset(check = () => {}) {
     const previous = this.identity
     if (!previous) throw new Error('Control recovery requires a recorded process')
     const current = await this.inspect()
@@ -59,12 +59,13 @@ export class ControlRecovery {
     }
     // Recheck start time on-device immediately before signalling; a recycled
     // PID must never be interpreted as the daemon we previously observed.
+    check()
     const result = await this.run(`stat=$(cat /proc/${current.pid}/stat) || exit 1
 rest=\${stat##*) }
 set -- $rest
 shift 19
 [ "$1" = "${current.started}" ] || exit 1
-kill -9 ${current.pid} && echo stopped`)
+kill -9 ${current.pid} && echo stopped`, check)
     if (result.trim() !== 'stopped') throw new Error('Control process stop unconfirmed')
     if (await this.inspect()) throw new Error('Control process stop unconfirmed')
   }

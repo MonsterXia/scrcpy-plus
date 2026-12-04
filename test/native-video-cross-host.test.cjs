@@ -214,3 +214,20 @@ test('a busy device recovery lock cannot signal or delete a candidate', async ()
   assert.equal(f.kills(), 0)
   assert.equal(f.removed(), false)
 })
+
+for (const afterDispatch of [false, true]) {
+  test(`cross-host recovery ${afterDispatch ? 'finishes owed cleanup after cancellation' : 'checks cancellation after its final inspection'}`, async () => {
+    const f = fixture()
+    const run = f.native.run
+    let allowed = true, hashReads = 0
+    f.native.run = args => {
+      if (afterDispatch && args[1].includes('kill -9')) allowed = false
+      if (!afterDispatch && args[1].startsWith('sha256sum') && ++hashReads === 2) allowed = false
+      return run(args)
+    }
+    await f.native.recoverOrphans(true, () => allowed)
+    assert.equal(allowed, false)
+    assert.equal(f.kills(), afterDispatch ? 1 : 0)
+    assert.equal(f.removed(), afterDispatch)
+  })
+}
