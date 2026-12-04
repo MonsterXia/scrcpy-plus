@@ -192,7 +192,6 @@ npm run build:main
 | 桌面概览与布局编排 | 核对 `Overview.tsx` 的设备字段、复制与页面编排，`Overview.module.scss` 和迁入 `Workspace.module.scss` 的样式。布局方面核对 `Layout.tsx`、其样式及 `renderer/main/lib/util.ts` 的剩余剪贴板调用。沿正常设备切换验证旧应答、宽窄窗口、两种主题和两种语言。已登记的布局树、属性、截图、XML 和命中计算继续沿各自记录验收。 |
 | 工作区选设备、页面导航和通用样式 | 追踪 `renderer/main/App.tsx`、`store/index.ts`、旧工具栏、设置窗口及 `App.module.scss` 迁到 `Workspace`、`DeviceSwitcher`、`Panel` 和 `SettingsContent` 的路径。核对 `main.scss`、`components/common/loading.tsx` 的当前消费者，以及 `renderer/luna.scss` 中的选中、悬停和间隔行样式。保留平台可用性、旧偏好和窗口切换行为。 |
 | 业务词典、类型及共享入口 | 核对 `common/langs/zh-CN.json` 的旧翻译及后续合并内容、`common/types.ts` 残留声明和实际 IPC。已替换的 [preload 合同](desktop-preload-migration.md)、`common/util.ts`、主题生成和启动入口按现有记录核对生产构建映射及安装版。沿实际消费者验证文案、运行时桥和退役路径。 |
-| 鸿蒙投屏画布、工具栏与客户端 | 核对 `renderer/screencast/components/{Screencast,Toolbar}` 及样式、`ScreencastClient.ts` 的连接、帧流、输入和释放。沿 `ToolbarToggle` 与 `native-mirror/Toolbar` 追踪复制代码。保留已独立替换的页面会话、指针坐标和帧图像加载，实现和验证仍使用的其余行为。 |
 | WebView 混合来源 | 核对桌面面板 TSX 和 SCSS 保留的页头、搜索、状态、焦点、键盘与布局接线，逐项注明来源或处置。保留实际转发归属、页面身份和 Android 专用入口的回归。构建映射与组件许可随来源验证更新。 |
 | 发行工作流与包元数据 | 追踪 `package.json`、锁文件、`build.yml` 及拆出的 `update-acceptance.yml` 的旧发行语义。核对 `.gitignore` 对生成目录的处置及实际打包输入。按平台核对签装、产物及发布渠道。`build`、`pack`、设备资源准备和 Vite 各按已登记的独立实现与待验收证据追踪。 |
 | 共享窗口与旧子模块 | `electron-share` 是单列来源。复核真实 Electron 输入中的共享 IPC、更新器、启动、窗口或 renderer 辅助层和样式，采纳已有替换记录；如仍带旧实现，注明对应上游提交及许可证。`icon-share` 与旧图标路径按素材来源、生成器及实际产物核对。 |
@@ -202,6 +201,7 @@ npm run build:main
 
 | 验收 | 需补证据 |
 | --- | --- |
+| 鸿蒙投屏画布、工具栏与客户端 | 源码改写见 [鸿蒙投屏画布、客户端与工具栏](echo-migration.md#鸿蒙投屏画布客户端与工具栏)。用实际 Electron 与设备复验 H.264/JPEG 切换、物理输入及剪贴板、重复启停、窗口全屏和两路设备隔离。 |
 | 鸿蒙与跨平台设备 | 真机复验进程清单和负载、终端首段输出与尺寸调整、断连与重开、两台设备上的 HiLog 暂停、恢复和重连连续性、前台应用、WebView 实际页面检查、端口映射弹窗与遥控按键、布局坐标和截图。端口后端已有 [#115 的 USB 回环证据](https://github.com/MonsterXia/scrcpy-plus/pull/115)。打开 HiLog 会清理设备日志，沿用可清理的测试设备。另验截图传输中拔插或 HDC 服务切换后的缓存与文件清理，以及投屏帧流、键鼠与剪贴板、快速关闭和两设备隔离。 |
 | 桌面与系统交互 | 在目标平台复验物理键鼠、系统文件选择器、拖放安装、安装与卸载后的应用列表刷新、复制粘贴、多屏与原生菜单，覆盖中英文、浅深主题和窗口缩放。区分现有夹具、无头浏览器与真正的 Electron 安装版证据。 |
 | 发行物和许可收口 | 使用同一源码提交重建 Windows x64 NSIS、macOS arm64 DMG 和 CLI/MCP tgz。回读 ASAR、解包目录和 tgz 的文件、依赖、旧资源指纹、来源与 notices。复验干净安装、卸载残留、升级、签名、macOS 公证与 Gatekeeper、发布渠道及与最终制品字节相符的更新元数据和 blockmap。独立记录 hdckit、Luna、Licia、设备助手、原生库与第三方材料。达到对应发行单元的关闭条件后再调许可声明。 |
