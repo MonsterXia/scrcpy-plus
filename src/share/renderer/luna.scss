@@ -2,17 +2,12 @@
 @use 'sass:meta';
 @use 'sass:map';
 
-.custom-titlebar {
-  .luna-modal,
-  .luna-gallery {
-    top: 31px;
-  }
-}
-
-.platform-mac.custom-titlebar {
-  .luna-modal,
-  .luna-gallery {
-    top: 28px;
+@each $window, $titlebar-height in ('.custom-titlebar': 31px, '.platform-mac.custom-titlebar': 28px) {
+  #{$window} {
+    .luna-modal,
+    .luna-gallery {
+      top: $titlebar-height;
+    }
   }
 }
 
@@ -55,26 +50,23 @@
 
 $colors: 'blue', 'purple', 'cyan', 'green', 'magenta', 'pink', 'red', 'orange',
   'yellow', 'volcano', 'geekblue', 'gold', 'lime';
+$palette: meta.module-variables(theme);
 
-$theme-variables: meta.module-variables(theme);
-@each $color in $colors {
-  @for $i from 6 through 10 {
-    .luna-logcat-color-#{$color}-#{$i} {
-      $variable-name: #{$color}-#{$i};
-      color: map.get($theme-variables, $variable-name);
+@mixin logcat-text-colors($variant: '') {
+  @each $color in $colors {
+    @for $shade from 6 through 10 {
+      $base: '#{$color}-#{$shade}';
+      .luna-logcat-color-#{$base} {
+        color: map.get($palette, $base + $variant);
+      }
     }
   }
 }
 
+@include logcat-text-colors;
+
 .-theme-with-dark-background {
-  @each $color in $colors {
-    @for $i from 6 through 10 {
-      .luna-logcat-color-#{$color}-#{$i} {
-        $variable-name: #{$color}-#{$i}-dark;
-        color: map.get($theme-variables, $variable-name);
-      }
-    }
-  }
+  @include logcat-text-colors('-dark');
 }
 
 .luna-performance-monitor {
