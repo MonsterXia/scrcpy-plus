@@ -25,10 +25,10 @@
 
 | 功能 | 已重构或已处置 | 仍沿用 | 待补工作与验收 |
 | --- | --- | --- | --- |
-| HDC 主机选择、发现与连接 | hdckit 的发现、握手、客户端和目标通道已迁移，桌面服务选择、跟踪器与设备概览已重写。较早批次已有 macOS USB 发现及只读 shell 实测。见[客户端](hdckit-migration.md)和[主机生命周期](echo-migration.md#鸿蒙主机枚举与概览数据)。 | 主机 HDC 可执行文件仍来自镜像；hdckit 继续用本仓已重写的 Licia `Emitter`。 | 实测已有 DevEco/HDC 服务切换、设备字段及物理拔插后的目标隔离。 |
+| HDC 主机选择、发现与连接 | hdckit 的发现、握手、客户端和目标通道已迁移，桌面服务选择、跟踪器与设备概览已重写。较早批次已有 macOS USB 发现及只读 shell 实测。见[客户端](hdckit-migration.md)和[主机生命周期](echo-migration.md#鸿蒙主机枚举与概览数据)。 | 主机 HDC 可执行文件仍来自镜像；hdckit 继续用本仓已重写的 Licia `Emitter`。 | 实测 DevEco 既有服务、外部 HDC 终端、服务切换与可选退出清理，采集设备字段样本并检查物理拔插后的目标隔离。 |
 | Shell、端口映射、文件与应用 | 目标 shell、端口命令、文件收发和安装适配已迁移，交互终端、端口弹窗和应用操作已重写。桌面与 CLI 已有鸿蒙 USB 正反向端口回环证据。见[端口验收](hdc-port-migration.md)和[设备命令](echo-migration.md#鸿蒙命令应用日志和-webview)。 | 部分命令通过原生 HDC 执行。 | 真机终端首段输出、尺寸调整、断连重开；拖放安装、失败反馈、卸载后刷新及两台设备的端口隔离。 |
-| 进程、前台应用、HiLog 与 WebView | 工作区命令和会话已分批重写；hdckit HiLog reader 已替换，macOS USB 验证过单机关闭重开。WebView 选择已绑定设备连接。见[工具批次](echo-migration.md#鸿蒙命令应用日志和-webview)和[真机证据](hdckit-migration.md#macos-鸿蒙-usb-只读验收2026-12-02)。 | 保留设备服务的原有协议和 DevTools 检查入口。 | 真机进程负载、前台应用、系统检查器窗口；双机 HiLog 暂停恢复和重连连续性。 |
-| 布局、截图、遥控与投屏 | 布局树、命中、截图事务、画布及驱动/采集归属已重写；UITest RPC、端口、启停和代理暂存已迁移。[#311](https://github.com/MonsterXia/scrcpy-plus/pull/311) 合入 `ee69f693`，Windows 定向 625 项通过、9 项按平台跳过。见[最新 UITest 批次](echo-migration.md#鸿蒙-uitest-驱动与采集归属)。 | 设备端仍使用 Hypium 代理及 HOScrcpy 原生视频库。 | 真机代理冷启动、JPEG/H.264 切换、画面与物理输入、USB/无线断连重连、两路隔离、截图缓存及转发清理。 |
+| 进程、前台应用、HiLog 与 WebView | 工作区命令和会话已分批重写；hdckit HiLog reader 已替换，macOS USB 验证过单机关闭重开。WebView 选择已绑定设备连接。见[工具批次](echo-migration.md#鸿蒙命令应用日志和-webview)和[真机证据](hdckit-migration.md#macos-鸿蒙-usb-只读验收2026-12-02)。 | 保留设备服务的原有协议和 DevTools 检查入口。 | 真机进程负载、前台应用和系统检查器窗口。用可清理日志的两台设备复验 HiLog 暂停恢复与重连，打开 HiLog 会清理设备日志。 |
+| 布局、截图、遥控与投屏 | 布局树、命中、截图事务、画布及驱动/采集归属已重写；UITest RPC、端口、启停和代理暂存已迁移。[#311](https://github.com/MonsterXia/scrcpy-plus/pull/311) 合入 `ee69f693`，Windows 定向 625 项通过、9 项按平台跳过。见[投屏画布与客户端](echo-migration.md#鸿蒙投屏画布客户端与工具栏)和 [UITest 批次](echo-migration.md#鸿蒙-uitest-驱动与采集归属)。 | 设备端仍使用 Hypium 代理及 HOScrcpy 原生视频库。 | 真机代理冷启动、JPEG/H.264 切换、布局坐标与物理输入、USB/无线断连重连，并在 Electron 安装版复验全屏、快速关闭、重复启停及双机隔离。确认拔插或 HDC 服务切换后清理截图缓存及转发。 |
 | 鸿蒙随包原生资源 | 资源下载与校验流程已重写；HDC 旁的共享 libusb 已从源码重建并在双平台升级后核对。Hypium 1.1.3 有模拟器证据，HOScrcpy ELF 已复核载荷签名。见 [HDC](harmony-host-provenance.md)、[Hypium](hypium-device-agent.md)和 [HOScrcpy](hoscrcpy-device-libraries.md)。 | 生产 Hypium 仍使用 1.1.0；HDC 与 HOScrcpy 继续使用已登记的供应方二进制。 | 核准实际构建来源和再分发范围，再在正式签名安装包验证真机 USB、代理和原生视频。 |
 
 ### Android 与 USB iPhone
@@ -48,9 +48,9 @@
 
 | 功能 | 已重构或已处置 | 仍沿用 | 待补工作与验收 |
 | --- | --- | --- | --- |
-| 独立 CLI/MCP 与自动化协议 | 快速 email、emoji、Base64、URI 已完成来源或制品处置；[#255](https://github.com/MonsterXia/scrcpy-plus/pull/255)（`899d2560`）独立实现日期、时间与 datetime，macOS 定向 47/47，tgz 解包及离线安装通过。见[独立包记录](cli-mcp-migration.md)。 | 双入口仍服务现有桌面协议，tgz 继承根包 AGPL-3.0。 | 核对自有代码和文档逐路径授权，复验旧客户端反向使用 Windows profile 的 ACL 和最终 tgz。 |
+| 独立 CLI/MCP 与自动化协议 | 快速 email、emoji、Base64、URI 已完成来源或制品处置；[#255](https://github.com/MonsterXia/scrcpy-plus/pull/255)（`899d2560`）独立实现日期、时间与 datetime，macOS 定向 47/47，tgz 解包及离线安装通过。见[独立包记录](cli-mcp-migration.md)。 | 双入口仍服务现有桌面协议，MCP SDK 与 Zod 仍随 tgz 分发。Base64 已替换 JSON Schema 正则，运行时校验沿用 Zod。tgz 继承根包 AGPL-3.0。 | 核对自有代码和文档逐路径授权，复验旧客户端反向使用 Windows profile 的 ACL 和最终 tgz。 |
 | 安装器与运行库 | NSIS 已替换 WinShell，Electron/FFmpeg 已登记配套来源及重建材料。见 [NSIS](nsis-distribution.md)和 [Electron](electron-runtime.md)。 | Electron、FFmpeg 和其余安装器插件仍随桌面包。 | 从新候选安装版读回运行库、插件、许可证和重建材料，复验升级及卸载。 |
-| Windows、macOS 与 CLI 同源发行 | 桌面构建、封装和发行工作流已重写，MIT 打包预检已接入，历史同源开发包通过升级安装及 CLI 离线验收。见[桌面封装](echo-migration.md#桌面封装配置与调度)和[同提交验收](#两平台安装包与-cli-的同提交复验)。 | 桌面及 CLI/MCP 的发行许可仍为 AGPL-3.0。 | 在同一候选提交上完成两平台签名安装包、macOS 公证、更新附件、CLI tgz 及逐文件许可核验。见[发行收口](#mit-发行收口)。 |
+| Windows、macOS 与 CLI 同源发行 | 桌面构建、封装和发行工作流已重写，MIT 打包预检已接入，历史同源开发包通过升级安装及 CLI 离线验收。见[桌面封装](echo-migration.md#桌面封装配置与调度)和[同提交验收](#两平台安装包与-cli-的同提交复验)。 | 桌面及 CLI/MCP 的发行许可仍为 AGPL-3.0。 | 在同一候选提交上核对双平台正式签名、macOS 公证与 Gatekeeper、发布渠道和更新附件，以及 CLI tgz 的逐文件许可。见[发行收口](#mit-发行收口)。 |
 
 ## 待处理的许可事项
 
@@ -74,6 +74,7 @@
 - Echo、hdckit、Luna 和 Licia 须分别满足下表的重写条件。同一提交的两平台安装包及 CLI tgz 均须核对四者的实际输入与输出。
 - 所有进入目标包的自有源文件和生成物可追溯至独立实现或明确授权。逐项保留第三方原许可、署名、源码提供及适用的重新链接材料。CLI 与桌面的输入图分别核对。
 - 在目标提交的干净输出上构建 Windows x64 和 macOS arm64。主干提供 `npm run pack:mit -- --no-publish`，可以在打包前报告已知阻断项。最终还须解包检查 NSIS/DMG、ASAR 和 unpacked、原生库、冻结 Python 模块、IPA、CLI tgz 及更新附件。
+- 用正式签名的成品复验干净安装、升级、卸载、签名校验及 macOS 公证与 Gatekeeper。核对发布渠道，确认更新元数据和 blockmap 匹配最终签名成品。
 - 对每个分发文件记录版本、哈希、来源、许可、随包路径与处置。核对容易漏掉的样例源码、旧缓存和编解码器；来源或许可尚待确认的条目留在对应发行批次。保留旧版升级、三平台设备能力及签名验收记录。
 - 当对应发行单元的组件、依赖与成品都满足目标时，在专门的切换 PR 中调整根/包许可、notices、发行说明和元数据，复核最终附件与已验收内容一致。下一版作为第一份满足目标的版本登记。
 
@@ -118,6 +119,8 @@
 ## 历史合入与验收
 
 各批按当时的基线记录。最新功能与验收状态见[按功能核对](#按功能核对)。
+
+组合提交 `12feb188` 同时验证 Windows iOS 媒体裁剪 [#154](https://github.com/MonsterXia/scrcpy-plus/pull/154) 和 Android USB 示例裁剪 [#160](https://github.com/MonsterXia/scrcpy-plus/pull/160)。Windows 从 dev.5 升级后通过两项检查，macOS arm64 打包和安装烟测在运行器重试后通过。见[组合验收](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46690721362/attempts/2)。
 
 ### 2026-12-02 并行批次合入记录
 
