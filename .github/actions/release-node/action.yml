@@ -1,0 +1,19 @@
+name: Release Node workspace
+description: Set up Node and install the locked dependencies on the expected runner architecture
+inputs:
+  shell:
+    description: Shell for the Node and npm commands
+    default: bash
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: '22'
+        cache: npm
+    - name: Verify runner architecture
+      shell: ${{ inputs.shell }}
+      run: node -e "require('node:assert/strict').equal(process.arch, process.env.EXPECTED_ARCH)"
+    - name: Install locked dependencies
+      shell: ${{ inputs.shell }}
+      run: npm ci --no-audit --no-fund

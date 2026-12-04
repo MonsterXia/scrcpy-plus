@@ -1,0 +1,20 @@
+name: Prepare desktop release distribution
+description: Build the desktop distribution with verified device resources and the unsigned WDA artifact from this run
+inputs:
+  shell:
+    description: Shell for the Node and npm commands
+    default: bash
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/release-node
+      with:
+        shell: ${{ inputs.shell }}
+    - name: Prepare device resources
+      shell: ${{ inputs.shell }}
+      run: npm run init
+    - uses: ./.github/actions/platform-toolchain
+    - uses: ./.github/actions/ios-toolchain
+    - name: Build desktop distribution
+      shell: ${{ inputs.shell }}
+      run: npm run build
