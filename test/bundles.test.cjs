@@ -7,7 +7,7 @@ const vm = require('node:vm')
 // Load both production modules: the shared shell framing and registered IPC
 // handler remain real. Only HDC transport, online metadata and Electron are mocked.
 async function loadBundles(entries, online = async (name) => ({ data: { name: `Label ${name}`, icon: `icon:${name}` } }), labels = {}, install = async () => {}, options = {}) {
-  const handlers = new Map(), logs = [], commands = [], lookups = [], events = []
+  const handlers = new Map(), logs = [], commands = [], lookups = [], events = [], targets = []
   const logger = Object.fromEntries(['debug', 'info', 'warn', 'error'].map((level) =>
     [level, (...args) => logs.push({ level, args })]))
   let base
@@ -36,7 +36,7 @@ async function loadBundles(entries, online = async (name) => ({ data: { name: `L
     return module.exports
   }
   base = load('src/main/lib/hdc/base.ts')
-  const client = { getTarget() { return { install, async shell(command) {
+  const client = { getTarget(key) { targets.push(key); return { install, uninstall: options.uninstall, async shell(command) {
     commands.push(command)
     if (command === 'bm dump -h') {
       if (labels.help instanceof Error) throw labels.help
@@ -61,8 +61,9 @@ async function loadBundles(entries, online = async (name) => ({ data: { name: `L
     api: load('src/main/lib/hdc/bundle.ts'),
     getInfos: async (names) => JSON.parse(JSON.stringify(await handlers.get('getBundleInfos')('DEVICE_TEST', names))),
     getTop: async () => JSON.parse(JSON.stringify(await handlers.get('getTopBundle')('DEVICE_TEST'))),
-    logs, commands, lookups, events,
+    logs, commands, lookups, events, targets,
     install: hap => handlers.get('installBundle')('DEVICE_TEST', hap),
+    uninstall: name => handlers.get('uninstallBundle')('DEVICE_TEST', name),
   }
 }
 function info(name, version = '1.0') {
@@ -223,11 +224,12 @@ test('resource labels resolve on the device even for vendor-prefixed sideloads a
     d.applicationInfo.isSystemApp = name === 'system'
     return [name, dump(name, d)]
   }))
-  const { getInfos, commands } = await loadBundles(entries, async () => { throw new Error('offline') },
+  const { getInfos, commands, lookups } = await loadBundles(entries, undefined,
     { help: labelHelp, personal: '个人工具\r\n', 'com.huawei.personal': '侧载工具', system: '设置' })
   const result = await getInfos(names)
   assert.deepEqual(result.map(x => [x.bundleName, x.label, x.icon]),
-    [['personal', '个人工具', ''], ['com.huawei.personal', '侧载工具', ''], ['system', '设置', '']])
+    [['personal', '个人工具', 'icon:personal'], ['com.huawei.personal', '侧载工具', ''], ['system', '设置', '']])
+  assert.deepEqual(lookups, ['personal'])
   assert.equal(commands.filter(c => c === 'bm dump -h').length, 1)
 })
 
@@ -448,4 +450,63 @@ test('accepted dollar characters in ability names remain literal device shell ar
  }}
  await f.api.startBundle('DEVICE_TEST','com.example.test','Entry$AUTOMATION_REVIEW_ABILITY',context)
  assert.ok(output.includes('\nEntry$AUTOMATION_REVIEW_ABILITY\n'),output)
+})
+
+test('uninstall uses the selected desktop target and leaves refresh to its caller', async () => {
+  const removals = []
+  const { uninstall, events, targets } = await loadBundles({}, undefined, {}, undefined, {
+    uninstall: async name => {
+      removals.push(name)
+      if (name === 'blocked') throw new Error('uninstall denied')
+    },
+  })
+  await uninstall('example.app')
+  await assert.rejects(uninstall('blocked'), /uninstall denied/)
+  assert.deepEqual(removals, ['example.app', 'blocked'])
+  assert.deepEqual(targets, ['DEVICE_TEST', 'DEVICE_TEST'])
+  assert.deepEqual(events, [])
+})
+
+test('Harmony shell writes preserve cancellation and unknown outcomes without repeating the command', async () => {
+  const loadAutomation = require('./helpers/load-automation.cjs')
+  const { createDeviceToolHandlers } = loadAutomation('src/main/automation/adapters/harmonyTools.ts')
+  const { api, commands } = await loadBundles({})
+  const calls = []
+  let reply
+  const handlers = createDeviceToolHandlers({
+    discover: async () => ({ targets: [{ key: 'DEVICE_TEST', platform: 'harmony', state: 'ready' }], errors: [] }),
+    shell: async (key, command) => {
+      calls.push([key, command])
+      return reply()
+    },
+    writeApp: (_action, key, params, context) => api.cleanBundleCache(key, params.bundle, context),
+  })
+  const controller = new AbortController()
+  const context = { clientId: 'test', deadline: Date.now() + 1000, signal: controller.signal }
+  const params = { device: 'DEVICE_TEST', bundle: 'example.app' }
+  const clear = () => handlers['apps.clear-cache'](params, context)
+
+  const unconfirmed = { code: 'OUTCOME_UNKNOWN', outcome: 'unknown', retryable: false }
+  for (const output of [
+    'unconfirmed success text',
+    'SCRCPY_APP_EXIT:0\n',
+    'clean succeeded\nSCRCPY_APP_EXIT:1\n',
+    'clean succeeded\nSCRCPY_APP_EXIT:0\nextra output',
+    'failed to clean\nSCRCPY_APP_EXIT:0\n',
+  ]) {
+    reply = () => output
+    await assert.rejects(clear, unconfirmed)
+  }
+  reply = () => 'clean succeeded\r\nSCRCPY_APP_EXIT:0\r\n'
+  assert.deepEqual(await clear(), { completed: true })
+  reply = () => {
+    controller.abort()
+    return 'clean succeeded\nSCRCPY_APP_EXIT:0\n'
+  }
+  await assert.rejects(clear, { code: 'CANCELLED', outcome: 'unknown', retryable: false })
+  await assert.rejects(clear, { code: 'CANCELLED', outcome: 'not-started' })
+  assert.deepEqual(commands, [])
+  assert.deepEqual(calls, Array.from({ length: 7 }, () => [
+    'DEVICE_TEST', 'bm clean -n example.app -c; printf \'\\nSCRCPY_APP_EXIT:%s\\n\' "$?"',
+  ]))
 })
