@@ -186,7 +186,7 @@ npm run build:main
 | 范围 | 实现与验收记录 |
 | --- | --- |
 | 鸿蒙共享命令、缓存与应用读写 | 见 [鸿蒙工具批次](echo-migration.md#鸿蒙命令应用日志和-webview)。真实设备继续复验单项失败、超时、取消和日志。 |
-| 截图、布局、WebView 与 UITest | 截图和 [鸿蒙工具](echo-migration.md#鸿蒙命令应用日志和-webview) 已合入。布局和 UITest 的测试按各自记录。真机复验代理冷启动、USB/无线拔插和系统检查器窗口。 |
+| 截图、布局、WebView 与 UITest | 截图和 [鸿蒙工具](echo-migration.md#鸿蒙命令应用日志和-webview) 已合入。已独立重写 [布局编排](echo-migration.md#工作区概览布局及-renderer-共享入口) 和 [UITest 驱动生命周期](echo-migration.md#鸿蒙-uitest-驱动与采集归属)。真机复验代理冷启动、USB/无线拔插和系统检查器窗口。 |
 | 设备面板、工作区、文案及共享 renderer | 见 [工作区和 renderer 批次](echo-migration.md#工作区概览布局及-renderer-共享入口)。在真实桌面复验窗口缩放、键盘焦点、复制和持久化意图。 |
 | 共享窗口、更新与发行工作流 | 见 [共享主进程与发行记录](echo-migration.md#共享主进程更新器和发行工作流)。`electron-share` 与 `icon-share` 的历史提交按单列来源核对，仍以正式分发输入判断各组件的声明与证据。 |
 | 历史材料和成品内容 | 保留 Echo / surunzi 署名、旧版许可证、历史文档和赞助元数据。对品牌图标、SVG、默认图、字体及被移除的资源按生成输入、打包路径和校验值复核。用当前依赖图、Vite source map 和 ASAR 验证旧路径是否仍被复制或随包。继续补齐缺失历史对象与制品来源。 |

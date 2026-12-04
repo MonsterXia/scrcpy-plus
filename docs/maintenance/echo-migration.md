@@ -460,5 +460,6 @@ Windows 定向 133 项与全量 2,294 项通过，15 项平台跳过。独立复
 | [鸿蒙主机、枚举与概览数据](#鸿蒙主机枚举与概览数据) | [#307](https://github.com/MonsterXia/scrcpy-plus/pull/307) · `a2dd1825` |
 | [共享主进程、更新器和发行工作流](#共享主进程更新器和发行工作流) | [#308](https://github.com/MonsterXia/scrcpy-plus/pull/308) · `e8d2a26b` |
 | [鸿蒙命令、应用、日志和 WebView](#鸿蒙命令应用日志和-webview) | [#310](https://github.com/MonsterXia/scrcpy-plus/pull/310) · `b249618c` |
+| [工作区、概览、布局及 renderer 共享入口](#工作区概览布局及-renderer-共享入口) | [#309](https://github.com/MonsterXia/scrcpy-plus/pull/309) · `149524da` |
 
 后续任务及验收条件见 [Echo 剩余范围与验收](mit-runbook.md#echo-剩余范围与验收)。路径登记中的“同、改、删”表示与上游比较时的分类，当前处置以对应说明和合入记录为准。
