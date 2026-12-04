@@ -65,6 +65,8 @@ function subscribeToTargets(current: Client) {
     if (subscription !== attempt) return
     subscription = undefined
     if (attempt.tracker) {
+      // Continuing at the same address needs a fresh inventory ownership token.
+      endpoint = { ...endpoint }
       base.invalidateHdcRoutes()
       hilog.invalidateHilog()
       attempt.tracker.end()
