@@ -41,17 +41,17 @@ class Store extends BaseStore {
   private latestDiscovery = 0
   private preferencesRestored = false
   private panelSelected = false
-  private interruptedIosToolsKey: string | undefined = undefined
+  private iosToolsRoute: { key: string; interrupted: boolean } | undefined = undefined
   private readonly pendingTargets: Partial<Record<TargetSlot, ITarget>> = {}
   private migrateMirror = false
   private clearLegacyTarget = false
 
   constructor() {
     super()
-    makeObservable<this, 'pendingTargets' | 'interruptedIosToolsKey'>(this, {
+    makeObservable<this, 'pendingTargets' | 'iosToolsRoute'>(this, {
       targets: observable,
       pendingTargets: observable.shallow,
-      interruptedIosToolsKey: observable,
+      iosToolsRoute: observable.ref,
       harmonyTarget: observable,
       mirrorTarget: observable,
       overviewTarget: observable,
@@ -99,14 +99,14 @@ class Store extends BaseStore {
     const device = this.resolveTarget(target)
     if (device === undefined || (device && !isOverviewDevice(device))) return false
     if (this.iosToolsInterrupted && device?.state && device.state !== 'ready') return false
-    this.interruptedIosToolsKey = undefined
+    this.iosToolsRoute = undefined
     this.saveSelection('overviewTarget', device)
     if (device && isHarmonyDevice(device)) this.selectTarget(device)
     return true
   }
 
   get iosToolsInterrupted() {
-    return this.interruptedIosToolsKey !== undefined
+    return this.iosToolsRoute?.interrupted === true
   }
 
   get overviewTargetIsFallback() {
@@ -120,8 +120,13 @@ class Store extends BaseStore {
 
   selectPanel(panel: string) {
     this.panelSelected = true
-    this.interruptedIosToolsKey = undefined
     this.panel = restorePage(panel)
+    if (this.iosToolsInterrupted) {
+      this.iosToolsRoute = undefined
+    } else if (this.iosToolsRoute && !isToolPage(this.panel)) {
+      this.iosToolsRoute = undefined
+      this.reconcile('overviewTarget', this.targets.filter(isOverviewDevice), this.discoveryErrors)
+    }
     void setMainStore('panel', this.panel)
   }
 
@@ -167,7 +172,6 @@ class Store extends BaseStore {
     }
     this.reconcile('harmonyTarget', devices.filter(isHarmonyDevice), failedBackends)
     const overviewDevices = devices.filter(isOverviewDevice)
-    // Resume the active tool without replacing a different, still-valid saved choice.
     const resumedIos = this.reconcileIosToolRoute(overviewDevices, failedBackends)
     this.reconcile('overviewTarget', overviewDevices, failedBackends, resumedIos)
   }
@@ -179,19 +183,23 @@ class Store extends BaseStore {
     const displayed = this.overviewTarget ?? (!this.ready && !this.panelSelected
       ? this.pendingTargets.overviewTarget
       : undefined)
-    const interrupted = this.interruptedIosToolsKey
-    const key = interrupted ?? (displayed?.platform === 'ios' ? displayed.key : undefined)
+    const route = this.iosToolsRoute
+    const key = route?.key ?? (displayed?.platform === 'ios' ? displayed.key : undefined)
     if (!key) return
 
     if (!failedBackends || failedBackends.includes('ios')) {
-      this.interruptedIosToolsKey = key
+      if (!route?.interrupted) this.iosToolsRoute = { key, interrupted: true }
       return
     }
 
     const phone = devices.find((device) => device.platform === 'ios' && device.key === key)
-    this.interruptedIosToolsKey = undefined
-    if (!phone) this.selectPanel('overview')
-    else if (interrupted) return phone
+    if (!phone) {
+      this.iosToolsRoute = undefined
+      this.selectPanel('overview')
+    } else if (route) {
+      if (route.interrupted) this.iosToolsRoute = { key, interrupted: false }
+      return phone
+    }
   }
 
   private resolveTarget(target: TargetSelection) {
@@ -231,9 +239,15 @@ class Store extends BaseStore {
     }
 
     const matched = match(preferred)
+    if (matched && resumedDevice && resumedDevice !== matched) {
+      // Apply the saved choice when the resumed tool releases the displayed device.
+      this.pendingTargets[slot] = matched
+      this[slot] = resumedDevice
+      return
+    }
     delete this.pendingTargets[slot]
     if (matched) {
-      this[slot] = resumedDevice ?? matched
+      this[slot] = matched
     } else if (preferred || fallback) {
       this.saveSelection(slot, fallback)
       if (slot === 'overviewTarget' && fallback && isHarmonyDevice(fallback) && !this.pendingTargets.harmonyTarget) {

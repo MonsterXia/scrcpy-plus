@@ -552,11 +552,15 @@ async function mountDeviceToolsApp(t, f) {
     },
   }
   for (const name of [
-    'devices/Devices', 'overview/Overview', 'application/Application',
+    'devices/Devices', 'application/Application',
     'process/Process', 'layout/Layout', 'webview/Webview', 'hilog/Hilog',
     'screenshot/Screenshot', 'settings/SettingsContent', 'ios/IosWdaTools', 'ios/IosWebTools',
   ]) mocks['./components/' + name] = () => null
 
+  const DeviceSwitcher = loadRenderer(
+    'src/renderer/main/components/workspace/DeviceSwitcher.tsx', mocks,
+  ).default
+  mocks['./components/overview/Overview'] = DeviceSwitcher
   const App = loadRenderer('src/renderer/main/App.tsx', mocks, {
     main: { selectAndroidTools: async key => { androidConnections.push(key) } },
   }).default
@@ -636,6 +640,50 @@ for (const saved of [savedAndroid, interruptedPhone]) {
   })
 }
 
+
+for (const override of [false, true]) {
+  test(override
+    ? 'the picker can replace the saved device after leaving resumed iPhone Tools'
+    : 'confirmed departure from resumed iPhone Tools restores the saved Android', async t => {
+    const harmony = target('harmony-first')
+    const f = await fixture({
+      initialize: false,
+      saved: { panel: 'shell', target: harmony, overviewTarget: savedAndroid },
+    })
+    f.requests[0].resolve([interruptedPhone, harmony], ['android'])
+    await tick()
+    const view = await mountDeviceToolsApp(t, f)
+    assert.equal(view.host.querySelector('[data-ios-tools]').dataset.iosTools, interruptedPhone.key)
+
+    await view.fail()
+    assert.equal(view.host.querySelector('#panel-shell [role="status"]')?.textContent, 'iosToolsDisconnected')
+    const recovered = [harmony, savedAndroid, alternateAndroid, interruptedPhone]
+    await view.refresh(recovered)
+    await view.refresh(recovered)
+    assert.equal(f.store.panel, 'shell')
+    assert.equal(view.host.querySelector('[data-ios-tools]').dataset.iosTools, interruptedPhone.key)
+    assert.deepEqual(view.androidConnections, [])
+    assert.deepEqual(f.writes.filter(([, key]) => key === 'overviewTarget'), [])
+
+    if (override) {
+      await view.click('[data-navigation="overview"]')
+      const picker = view.host.querySelector('#panel-overview select')
+      assert.equal(picker.value, savedAndroid.key)
+      await require('./helpers/workspace-renderer.cjs').React.act(async () => {
+        picker.value = alternateAndroid.key
+        picker.dispatchEvent(new window.Event('change', { bubbles: true }))
+      })
+      await view.click('[data-navigation="shell"]')
+    }
+
+    await view.refresh([harmony, savedAndroid, alternateAndroid])
+    assert.equal(f.store.panel, override ? 'shell' : 'overview')
+    assert.equal(f.store.overviewTarget.key, override ? alternateAndroid.key : savedAndroid.key)
+    assert.deepEqual(view.androidConnections, override ? [alternateAndroid.key] : [])
+    assert.deepEqual(f.writes.filter(([, key]) => key === 'overviewTarget'),
+      override ? [['main', 'overviewTarget', alternateAndroid]] : [])
+  })
+}
 
 for (const choice of ['confirm', 'select', 'panel']) {
   test('a deliberate ' + choice + ' can leave an interrupted iPhone tool', async t => {
