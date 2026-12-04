@@ -135,7 +135,7 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 - `src/main/lib/store.ts` 通过 Licia `FileStore` 存储用户数据目录下的 `data/main.json`、`settings.json`、`screencast.json`；目录路径由共享 `getUserDataPath()` 决定。
 - `src/renderer/lib/util.ts` 的 `setMainStore()` 将 MobX observable 转为普通 JS 值后传过 IPC。
 - `src/renderer/main/App.tsx` 使用 `components/workspace/Workspace.tsx` 提供分组侧栏、设备选择和公共页头；`workspace/Panel.tsx` 首次访问后保留子组件，隐藏时通过 visibility、inert 和 aria-hidden 隔离布局显示、焦点与辅助技术访问。隐藏不等于卸载；轮询仍需根据活动 panel 管理。应用级 settings 面板位于设备 key 边界外，设备变化不重建表单；设备初始化等待期间也可访问。
-- store 保留八个既有设备 panel ID，并增加 settings；初始化和选择时将未知 ID 归一为 overview。`overview/Overview.tsx` 保留刷新代次隔离，已有详情刷新时仍显示，失败后清空并提供重试；字段复制按钮在未知值时禁用。概览与布局的文本复制共用顺序控制，过期设备或离开的面板不再执行迟到的剪贴板回退。
+- store 保留八个既有设备 panel ID，并增加 settings；初始化和选择时将未知 ID 归一为 devices。`overview/Overview.tsx` 保留刷新代次隔离，已有详情刷新时仍显示，失败后清空并提供重试；字段复制按钮在未知值时禁用。概览与布局的文本复制共用顺序控制，过期设备或离开的面板不再执行迟到的剪贴板回退。
 - 主面板容器按设备 key 重建。每个鸿蒙投屏文档用 `getScreencastTarget` 读取所属窗口的设备，读取共享的投屏置顶与画质设置后建立捕获会话。页面卸载或 `pagehide` 时释放客户端；迟到的初始化回复无法在已关闭的页面创建会话。不同设备使用各自的投屏文档。
 - 应用内弹窗、确认框和详情侧栏的实现入口与组件选用见[通用 UI 样式规范](ui-style.md)。
 - `overview/PortMappingModal.tsx` 只在弹窗可见且有目标时读取映射；关闭/目标变更使旧读取失效，同一会话仅接受最后发起的当前方向结果。读取失败清空列表和选择并提示，恢复依赖手动刷新或重开；写入成功后的读取绑定原可见期，不取消已发送 IPC。
