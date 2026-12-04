@@ -1,466 +1,445 @@
+import type { CaptureFrameMetadata, ScreencastInputAction } from 'common/types'
 import type { AutomationFrameSource } from '../../lib/AutomationFrameSource'
-import types from 'licia/types'
-import noop from 'licia/noop'
-import Readiness from 'licia/Readiness'
-import { loadImage } from './util'
-import { pointerPosition } from './pointerPosition'
 import store from '../store'
 import H264Decoder from './H264Decoder'
-import type { CaptureFrameMetadata } from 'common/types'
-import type { ScreencastInputAction } from 'common/types'
+import { pointerPosition } from './pointerPosition'
+import { loadImage } from './util'
 
 export type CaptureState = 'loading' | 'ready' | 'failed'
+type Codec = 'JPEG' | 'H.264'
+type Size = { width: number; height: number }
+type Timer = ReturnType<typeof setTimeout>
+
+const FIRST_PICTURE_TIMEOUT = 5000
+const START_LIMIT = 3
+
+interface Promotion {
+  id: number
+  timeout?: Timer
+  completion?: Promise<void>
+}
+
+interface CaptureRun {
+  generation: number
+  accepting: boolean
+  settled: boolean
+  images: AbortController
+  jpeg?: Uint8Array
+  previousJpeg?: Uint8Array
+  video?: VideoFrame
+  decoder?: H264Decoder
+  sawVideoPacket: boolean
+  sawVideoPicture: boolean
+  codec: Codec | null
+  painted: number
+  retry?: Timer
+  stream?: number
+  promotion?: Promotion
+}
 
 export default class ScreencastClient {
   canvas = document.createElement('canvas')
   ctx = this.canvas.getContext('2d')!
-  ready: Promise<void>
-  private connectKey: string
-  private offCaptureScreen: types.AnyFn = noop
-  private offPointerEvents: types.AnyFn = noop
+  private firstPaint?: () => void
+  ready = new Promise<void>(resolve => { this.firstPaint = resolve })
+
+  private readonly unsubscribe: () => void
+  private readonly unbindPointer: () => void
+  private readonly stateListeners = new Set<(state: CaptureState) => void>()
+  private state: CaptureState = 'loading'
   private destroyed = false
-  private generation = 0
-  private captureTask: Promise<void> = Promise.resolve()
   private sessionId?: string
   private sessionPromise?: Promise<string>
-  private sessionReleased = false
-  private retryTimer?: ReturnType<typeof setTimeout>
-  private frameReceived = false
-  private videoReceived = false
-  private videoPictureReceived = false
-  private acceptingFrames = false
-  private imageAbort = new AbortController()
-  private readiness = new Readiness()
-  private isTouching = false
+  private generation = 0
+  private run?: CaptureRun
+  private captureTask = Promise.resolve()
   private isDrawing = false
-  private pendingFrame?: Uint8Array
-  private pendingVideoFrame?: { frame: VideoFrame; generation: number; epoch: number }
-  private videoDecoder?: H264Decoder
-  private videoEpoch = 0
-  private startSettled = false
-  private autoPromotionAttempted = false
-  private previousJpeg?: Uint8Array
-  private promotionCounter = 0
-  private acceptedPromotion?: number
-  private promotion?: { id: number; generation: number; timer?: ReturnType<typeof setTimeout>; finishing?: Promise<void> }
-  private preferVideo = true
-  private videoRecoveryAttempted = false
-  private renderedCodec: 'H.264' | 'JPEG' | null = null
-  private renderedFrames = 0
-  private displaySize: { width: number; height: number } | null = null
-  private state: CaptureState = 'loading'
-  private stateListeners = new Set<(state: CaptureState) => void>()
-  private startAttempts = 0
-  constructor(connectKey: string, private frames?: AutomationFrameSource) {
-    this.connectKey = connectKey
-    this.ready = this.readiness.ready('captureScreen')
+  private displaySize: Size | null = null
 
-    this.bindEvent()
-    this.start()
+  private attempts = 0
+  private preferVideo = true
+  private recoveredTransport = false
+  private attemptedPromotion = false
+  private nextPromotion = 0
+
+  constructor(private connectKey: string, private frames?: AutomationFrameSource) {
+    this.unsubscribe = main.on('captureScreen',
+      (sessionId: string, generation: number, bytes: Uint8Array, metadata?: CaptureFrameMetadata) => {
+        const run = this.run
+        if (!run?.accepting || sessionId !== this.sessionId || generation !== run.generation) return
+        if (metadata) this.receiveVideo(run, bytes, metadata)
+        else this.receiveJpeg(run, bytes)
+      })
+    this.unbindPointer = this.bindPointer()
+    void this.start()
   }
+
   subscribeState(listener: (state: CaptureState) => void) {
     this.stateListeners.add(listener)
     listener(this.state)
     return () => { this.stateListeners.delete(listener) }
   }
+
+  start(automatic = false): Promise<void> {
+    if (this.destroyed) return this.captureTask
+    this.attempts = automatic ? this.attempts + 1 : 1
+    if (this.run) this.retire(this.run)
+    const run: CaptureRun = {
+      generation: ++this.generation,
+      accepting: false,
+      settled: false,
+      images: new AbortController(),
+      sawVideoPacket: false,
+      sawVideoPicture: false,
+      codec: null,
+      painted: 0,
+    }
+    this.run = run
+    // The local queue skips superseded starts. Main owns serialization across
+    // renderer lifetimes and releases the device lease independently.
+    const task = this.captureTask.then(() => this.open(run)).catch(console.error)
+    this.captureTask = task
+    this.frames?.reset()
+    this.setState('loading')
+    return task
+  }
+
+  destroy(): void {
+    if (this.destroyed) return
+    this.destroyed = true
+    if (this.run) this.retire(this.run)
+    this.run = undefined
+    this.frames?.dispose()
+    this.stateListeners.clear()
+    this.unsubscribe()
+    this.unbindPointer()
+    this.displaySize = null
+    if (this.sessionId) this.release(this.sessionId)
+  }
+
+  getCaptureStats() {
+    const run = this.run
+    return {
+      codec: run?.codec ?? null,
+      frames: run?.painted ?? 0,
+      generation: this.generation,
+      upgrading: Boolean(run?.promotion),
+      canRetryVideo: Boolean(run?.accepting && run.settled && run.codec === 'JPEG' &&
+        !run.sawVideoPicture && !run.promotion && typeof VideoDecoder !== 'undefined'),
+    }
+  }
+
+  async retryVideo() {
+    const run = this.run
+    const id = this.sessionId
+    if (!run || !id || !this.getCaptureStats().canRetryVideo) return
+
+    this.attemptedPromotion = true
+    this.preferVideo = true
+    this.clearRetry(run)
+    this.discardVideo(run)
+    const promotion: Promotion = { id: ++this.nextPromotion }
+    run.promotion = promotion
+    run.stream = promotion.id
+    try {
+      const started = await main.retryCaptureVideo(id, run.generation, promotion.id)
+      if (!run.accepting || run.promotion !== promotion) return
+      if (!started) {
+        await this.finishPromotion(run, false)
+      } else if (run.codec !== 'H.264' && !promotion.completion) {
+        promotion.timeout = setTimeout(() => {
+          void this.finishPromotion(run, false)
+        }, FIRST_PICTURE_TIMEOUT)
+      }
+    } catch (error) {
+      console.error(error)
+      if (run.accepting && run.promotion === promotion) await this.finishPromotion(run, false)
+    }
+  }
+
+  async input(action: ScreencastInputAction) {
+    const run = this.run
+    if (!run?.accepting || !run.painted) throw new Error('Capture is not ready')
+    const id = await this.acquire()
+    if (!run.accepting) throw new Error('Capture changed')
+    await main.screencastInput(id, action)
+  }
+
   private setState(state: CaptureState) {
-    if (state === this.state) return
+    if (this.state === state) return
     this.state = state
     if (state === 'failed') this.frames?.reset('error')
     for (const listener of this.stateListeners) listener(state)
   }
-  start(automatic = false) {
-    if (this.destroyed) {
-      return this.captureTask
-    }
-    if (!automatic) this.startAttempts = 0
-    this.startAttempts++
-    this.frames?.reset()
-    this.setState('loading')
-    const generation = ++this.generation
-    this.startSettled = false
-    this.previousJpeg = undefined
-    this.acceptedPromotion = undefined
-    if (this.promotion?.timer) clearTimeout(this.promotion.timer)
-    this.promotion = undefined
-    this.renderedCodec = null
-    this.renderedFrames = 0
-    this.clearRetry()
-    this.imageAbort.abort()
-    this.imageAbort = new AbortController()
-    this.frameReceived = false
-    this.videoReceived = false
-    this.videoPictureReceived = false
-    this.acceptingFrames = false
-    this.pendingFrame = undefined
-    this.resetVideo()
-    // This queue coalesces local scale changes. The main process owns device
-    // serialization across all clients and renderer lifetimes.
-    return this.queueCapture(async () => {
-      if (!this.isCurrent(generation)) return
-      try {
-        const sessionId = await this.getSession()
-        if (!this.isCurrent(generation)) return
-        this.acceptingFrames = true
-        await main.startCaptureScreen(sessionId, store.scale, generation,
-          this.preferVideo && typeof VideoDecoder !== 'undefined')
-      } catch (error) {
-        console.error(error)
-        if (this.isCurrent(generation)) {
-          this.setState('loading')
-          this.acceptingFrames = false
-          this.frameReceived = false
-          this.pendingFrame = undefined
-          this.resetVideo()
-          this.imageAbort.abort()
-        }
-      }
-      if (this.isCurrent(generation)) {
-        this.startSettled = true
-        if (this.frameReceived) this.startAttempts = 0
-      }
-      if (this.isCurrent(generation) && (!this.frameReceived ||
-        (this.videoPictureReceived && this.renderedCodec !== 'H.264'))) {
-        if (this.startAttempts >= 3) {
-          this.setState('failed')
-          return
-        }
-        this.retryTimer = setTimeout(() => {
-          this.retryTimer = undefined
-          if (this.isCurrent(generation)) {
-            // SPS/PPS alone does not prove that this device can produce a
-            // usable picture. Avoid retrying an unusable video mode forever.
-            if (this.videoReceived) this.preferVideo = false
-            this.start(true)
-          }
-        }, 5000)
-      }
-    })
+
+  private acquire() {
+    return this.sessionPromise ??= main.createCaptureSession(this.connectKey).then(
+      id => {
+        if (this.destroyed) this.release(id)
+        else this.sessionId = id
+        return id
+      },
+      error => {
+        this.sessionPromise = undefined
+        throw error
+      },
+    )
   }
-  destroy(): void {
-    if (this.destroyed) return
-    this.destroyed = true
-    this.frames?.dispose()
-    this.stateListeners.clear()
-    if (this.promotion?.timer) clearTimeout(this.promotion.timer)
-    this.promotion = undefined
-    this.previousJpeg = undefined
-    this.renderedCodec = null
-    this.renderedFrames = 0
-    this.pendingFrame = undefined
-    this.resetVideo()
-    this.clearRetry()
-    this.imageAbort.abort()
-    this.offCaptureScreen()
-    this.offPointerEvents()
-    this.isTouching = false
-    this.displaySize = null
-    this.releaseSession()
+
+  private release(id: string) {
+    this.sessionId = undefined
+    // Detach now, even if start is still pending. Main waits as needed before
+    // it stops the device, and owns cleanup of any held pointer gesture.
+    void main.stopCaptureScreen(id).catch(console.error)
   }
-  getCaptureStats() {
-    return { codec: this.renderedCodec, frames: this.renderedFrames, generation: this.generation,
-      upgrading: !!this.promotion, canRetryVideo: !this.destroyed && this.startSettled &&
-        this.renderedCodec === 'JPEG' && !this.videoPictureReceived && !this.promotion && typeof VideoDecoder !== 'undefined' }
-  }
-  async retryVideo() {
-    if (!this.getCaptureStats().canRetryVideo || !this.sessionId) return
-    this.autoPromotionAttempted = true
-    this.preferVideo = true
-    this.clearRetry()
-    this.resetVideo()
-    this.videoReceived = false
-    this.videoPictureReceived = false
-    const promotion = { id: ++this.promotionCounter, generation: this.generation }
-    this.promotion = promotion
-    this.acceptedPromotion = promotion.id
+
+  private async open(run: CaptureRun) {
+    if (this.run !== run) return
     try {
-      const started = await main.retryCaptureVideo(this.sessionId, promotion.generation, promotion.id)
-      if (this.promotion !== promotion || !this.isCurrent(promotion.generation)) return
-      if (!started) return this.finishPromotion(false)
-      if (this.renderedCodec !== 'H.264' && !this.promotion.finishing) {
-        this.promotion.timer = setTimeout(() => { void this.finishPromotion(false) }, 5000)
-      }
+      const sessionId = await this.acquire()
+      if (this.run !== run) return
+      run.accepting = true
+      await main.startCaptureScreen(sessionId, store.scale, run.generation,
+        this.preferVideo && typeof VideoDecoder !== 'undefined')
     } catch (error) {
       console.error(error)
-      if (this.promotion === promotion) await this.finishPromotion(false)
+      if (this.run !== run) return
+      this.retire(run)
+      // Keep the preview on the canvas under the loading overlay. Automation
+      // must drop it because this generation never finished starting.
+      if (run.painted) this.frames?.reset()
+      this.setState('loading')
     }
-  }
-  private finishPromotion(commit: boolean): Promise<void> {
-    const promotion = this.promotion
-    if (!promotion) return Promise.resolve()
-    if (promotion.finishing) return promotion.finishing
-    if (promotion.timer) clearTimeout(promotion.timer)
-    if (!commit) {
-      this.acceptedPromotion = undefined
-      this.resetVideo()
-      this.videoReceived = false
-      this.videoPictureReceived = false
+    if (this.run !== run) return
+    run.settled = true
+    if (run.accepting && run.painted) {
+      this.attempts = 0
+      if (!run.sawVideoPicture || run.codec === 'H.264') return
     }
-    promotion.finishing = main.finishCaptureVideo(this.sessionId!, promotion.generation, promotion.id, commit)
-      .catch(console.error).finally(() => {
-        if (this.promotion === promotion) this.promotion = undefined
-      })
-    return promotion.finishing
-  }
-  async input(action: ScreencastInputAction) {
-    if (this.destroyed || !this.frameReceived) throw new Error('Capture is not ready')
-    const generation = this.generation
-    const id = await this.getSession()
-    if (!this.isCurrent(generation)) throw new Error('Capture changed')
-    await main.screencastInput(id, action)
-  }
-  private getSession() {
-    if (!this.sessionPromise) {
-      this.sessionPromise = main.createCaptureSession(this.connectKey).then(
-        (id) => {
-          this.sessionId = id
-          if (this.destroyed) this.releaseSession()
-          return id
-        },
-        (error) => {
-          this.sessionPromise = undefined
-          throw error
-        },
-      )
-    }
-    return this.sessionPromise
-  }
-  private releaseSession() {
-    if (!this.sessionId || this.sessionReleased) return
-    this.sessionReleased = true
-    // Send immediately even while start is pending, so main can detach locally.
-    // It still waits for that start before sending the device stop command.
-    void main.stopCaptureScreen(this.sessionId).catch(console.error)
-  }
-  private queueCapture(operation: () => Promise<void>) {
-    const task = this.captureTask.then(operation).catch(console.error)
-    this.captureTask = task
-    return task
-  }
-  private isCurrent(generation: number) {
-    return !this.destroyed && generation === this.generation
-  }
-  private clearRetry() {
-    if (this.retryTimer !== undefined) {
-      clearTimeout(this.retryTimer)
-      this.retryTimer = undefined
-    }
-  }
-  private drawPendingFrame() {
-    if (this.isDrawing) return
-    const video = this.pendingVideoFrame
-    if (video) {
-      this.pendingVideoFrame = undefined
-      this.isDrawing = true
-      this.paint(video.frame, video.frame.displayWidth, video.frame.displayHeight, video.generation, 'H.264', video.epoch)
-        .catch(console.error)
-        .finally(() => {
-          video.frame.close()
-          this.isDrawing = false
-          this.drawPendingFrame()
-        })
+    if (this.attempts >= START_LIMIT) {
+      this.setState('failed')
       return
     }
-    if (!this.pendingFrame) return
-    const image = this.pendingFrame
-    this.pendingFrame = undefined
-    this.isDrawing = true
-    this.draw(image)
-      .catch(console.error)
-      .finally(() => {
-        this.isDrawing = false
-        this.drawPendingFrame()
+    run.retry = setTimeout(() => {
+      run.retry = undefined
+      if (this.run !== run) return
+      if (run.sawVideoPacket) this.preferVideo = false
+      void this.start(true)
+    }, FIRST_PICTURE_TIMEOUT)
+  }
+
+  private clearRetry(run: CaptureRun) {
+    clearTimeout(run.retry)
+    run.retry = undefined
+  }
+
+  private retire(run: CaptureRun) {
+    run.accepting = false
+    this.clearRetry(run)
+    clearTimeout(run.promotion?.timeout)
+    run.promotion = undefined
+    run.previousJpeg = run.jpeg = undefined
+    run.images.abort()
+    this.discardVideo(run)
+  }
+
+  private discardVideo(run: CaptureRun) {
+    const decoder = run.decoder
+    run.decoder = undefined
+    decoder?.destroy()
+    run.video?.close()
+    run.video = undefined
+    run.sawVideoPicture = false
+  }
+
+  private receiveJpeg(run: CaptureRun, bytes: Uint8Array) {
+    if (run.codec === 'H.264') return
+    const previous = run.previousJpeg
+    run.previousJpeg = run.jpeg = bytes
+    void this.paintQueuedFrames()
+    if (run.settled && this.preferVideo && !this.attemptedPromotion && previous &&
+      (previous.length !== bytes.length || !previous.every((byte, index) => byte === bytes[index]))) {
+      void this.retryVideo()
+    }
+  }
+
+  private receiveVideo(run: CaptureRun, bytes: Uint8Array, metadata: CaptureFrameMetadata) {
+    if (metadata.promotion !== run.stream) return
+    run.sawVideoPacket = true
+    if (metadata.codec === 'error') {
+      this.videoFailed(run, true)
+      return
+    }
+    if (!metadata.config) run.sawVideoPicture = true
+    if (!run.decoder) {
+      const decoder = new H264Decoder(frame => {
+        if (!run.accepting || run.decoder !== decoder) {
+          frame.close()
+          return
+        }
+        run.video?.close()
+        run.video = frame
+        void this.paintQueuedFrames()
+      }, () => {
+        if (run.accepting && run.decoder === decoder) this.videoFailed(run, false)
       })
+      run.decoder = decoder
+    }
+    run.decoder.push(bytes, { ...metadata, timestamp: metadata.timestamp || 0 })
   }
-  private resetVideo() {
-    this.videoEpoch++
-    this.videoDecoder?.destroy()
-    this.videoDecoder = undefined
-    this.pendingVideoFrame?.frame.close()
-    this.pendingVideoFrame = undefined
-  }
-  private videoFrame(image: Uint8Array, metadata: CaptureFrameMetadata) {
-    if (metadata.promotion !== this.acceptedPromotion) return
-    this.videoReceived = true
-    const generation = this.generation
-    const fail = () => {
-      if (!this.isCurrent(generation) || !this.preferVideo) return
-      if (this.promotion && this.renderedCodec !== 'H.264') { void this.finishPromotion(false); return }
+
+  private videoFailed(run: CaptureRun, transport: boolean) {
+    if (run.promotion && run.codec !== 'H.264') {
+      void this.finishPromotion(run, false)
+      return
+    }
+    if (!this.preferVideo) return
+    if (transport && !this.recoveredTransport) {
+      this.recoveredTransport = true
+      console.warn('Native video stream interrupted; retrying H.264 once')
+    } else {
       console.error('Native video failed; restarting in JPEG compatibility mode')
       this.preferVideo = false
-      this.start()
     }
-    if (metadata.codec === 'error') {
-      if (this.promotion && this.renderedCodec !== 'H.264') { void this.finishPromotion(false); return }
-      // Transport loss is not proof that H.264 is unsupported. Retry through
-      // the owned capture queue once per client; repeated failures still fall
-      // back, without an endless loop between native and JPEG capture.
-      if (!this.videoRecoveryAttempted && this.preferVideo) {
-        this.videoRecoveryAttempted = true
-        console.warn('Native video stream interrupted; retrying H.264 once')
-        this.start()
-      } else fail()
-      return
-    }
-    if (!metadata.config) this.videoPictureReceived = true
-    if (!this.videoDecoder) {
-      const epoch = this.videoEpoch
-      this.videoDecoder = new H264Decoder((frame) => {
-        if (!this.isCurrent(generation) || !this.acceptingFrames || epoch !== this.videoEpoch) { frame.close(); return }
-        this.pendingVideoFrame?.frame.close()
-        this.pendingVideoFrame = { frame, generation, epoch }
-        this.drawPendingFrame()
-      }, fail)
-    }
-    this.videoDecoder.push(image, { ...metadata, timestamp: metadata.timestamp || 0 })
+    void this.start()
   }
-  private async draw(image: Uint8Array) {
-    const generation = this.generation
-    if (!this.isCurrent(generation) || this.renderedCodec === 'H.264') return
-    const blob = new Blob([image], { type: 'image/jpeg' })
-    const url = URL.createObjectURL(blob)
-    const signal = this.imageAbort.signal
-    let img: HTMLImageElement
+
+  private finishPromotion(run: CaptureRun, commit: boolean): Promise<void> {
+    const promotion = run.promotion
+    const id = this.sessionId
+    if (!run.accepting || !promotion || !id) return Promise.resolve()
+    if (promotion.completion) return promotion.completion
+    clearTimeout(promotion.timeout)
+    if (!commit) {
+      run.stream = undefined
+      this.discardVideo(run)
+      run.sawVideoPacket = false
+    }
+    promotion.completion = main.finishCaptureVideo(id, run.generation, promotion.id, commit)
+      .catch(console.error)
+      .finally(() => {
+        if (run.promotion === promotion) run.promotion = undefined
+      })
+    return promotion.completion
+  }
+
+  private async paintQueuedFrames() {
+    if (this.isDrawing) return
+    this.isDrawing = true
     try {
-      img = await loadImage(url, signal)
+      // A run has at most one waiting frame per codec. A decoded video frame
+      // owns its bitmap until this loop finishes painting or discards it.
+      for (let run = this.run; run?.accepting && (run.video || run.jpeg); run = this.run) {
+        const video = run.video
+        try {
+          if (video) {
+            const decoder = run.decoder
+            run.video = undefined
+            await this.present(run, video, video.displayWidth, video.displayHeight, 'H.264',
+              () => run.decoder === decoder)
+          } else {
+            const bytes = run.jpeg!
+            run.jpeg = undefined
+            if (run.codec !== 'H.264') await this.decodeJpeg(run, bytes)
+          }
+        } catch (error) {
+          console.error(error)
+        } finally {
+          video?.close()
+        }
+      }
+    } finally {
+      this.isDrawing = false
+    }
+  }
+
+  private async decodeJpeg(run: CaptureRun, bytes: Uint8Array) {
+    const payload = bytes.buffer instanceof ArrayBuffer
+      ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      : Uint8Array.from(bytes)
+    const url = URL.createObjectURL(new Blob([payload], { type: 'image/jpeg' }))
+    const signal = run.images.signal
+    let image: HTMLImageElement
+    try {
+      image = await loadImage(url, signal)
     } catch (error) {
-      if (!signal.aborted) throw error
-      return
+      if (signal.aborted) return
+      throw error
     } finally {
       URL.revokeObjectURL(url)
     }
-    await this.paint(img, img.naturalWidth, img.naturalHeight, generation, 'JPEG')
+    await this.present(run, image, image.naturalWidth, image.naturalHeight, 'JPEG')
   }
-  private async paint(img: CanvasImageSource, width: number, height: number, generation: number, codec: 'H.264' | 'JPEG', epoch?: number) {
-    if (!this.isCurrent(generation) || !this.acceptingFrames) return
-    if (epoch !== undefined && epoch !== this.videoEpoch) return
-    if (codec === 'JPEG' && this.renderedCodec === 'H.264') return
+
+  private async present(run: CaptureRun, image: CanvasImageSource, width: number, height: number,
+    codec: Codec, ownsFrame = () => true) {
+    if (!run.accepting || !ownsFrame()) return
     const { canvas, ctx } = this
-    if (
-      !this.displaySize ||
-      canvas.width !== width ||
-      canvas.height !== height
-    ) {
-      // Capture dimensions may be reduced by the device even at scale=1.
-      // Read the touch coordinate space again when the frame size changes
-      // (for example, after rotating the device).
+    if (!this.displaySize || canvas.width !== width || canvas.height !== height) {
+      // The input surface has its own dimensions, independent of JPEG scale
+      // and of the window. Refresh them when a different frame size arrives.
       const size = await main.getDisplaySize(this.connectKey)
-      if (!this.isCurrent(generation) || !this.acceptingFrames) return
-      if (epoch !== undefined && epoch !== this.videoEpoch) return
-      if (
-        !Number.isInteger(size.width) ||
-        !Number.isInteger(size.height) ||
-        size.width <= 0 ||
-        size.height <= 0
-      ) {
-        return
-      }
+      if (!run.accepting || !ownsFrame()) return
+      if (!Number.isInteger(size.width) || !Number.isInteger(size.height) ||
+        size.width <= 0 || size.height <= 0) return
       this.displaySize = size
     }
-    if (canvas.width !== width) {
-      canvas.width = width
-    }
-    if (canvas.height !== height) {
-      canvas.height = height
-    }
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
-    ctx.drawImage(img, 0, 0)
-    if (this.renderedCodec && this.renderedCodec !== codec) this.frames?.reset()
+
+    if (canvas.width !== width) canvas.width = width
+    if (canvas.height !== height) canvas.height = height
+    ctx.clearRect(0, 0, width, height)
+    ctx.drawImage(image, 0, 0)
+    if (run.codec && run.codec !== codec) this.frames?.reset()
     this.frames?.presented()
-    this.renderedCodec = codec
-    this.renderedFrames++
-    this.frameReceived = true
-    // A preview can arrive before startup fails (for example at handover).
-    // Only a settled successful start may reset the failure budget.
-    if (this.startSettled) this.startAttempts = 0
+    run.codec = codec
+    run.painted++
+    if (run.settled) this.attempts = 0
+    if (codec === 'H.264') {
+      run.jpeg = run.previousJpeg = undefined
+      if (run.promotion) void this.finishPromotion(run, true)
+    }
+    if (codec === 'H.264' || !run.sawVideoPicture) this.clearRetry(run)
     this.setState('ready')
-    if (codec === 'H.264' && this.promotion) void this.finishPromotion(true)
-    // A JPEG preview proves capture works, but not that video can decode.
-    if (codec === 'H.264' || !this.videoPictureReceived) this.clearRetry()
-    this.readiness.signal('captureScreen')
+    this.firstPaint?.()
+    this.firstPaint = undefined
   }
-  private bindEvent() {
-    const { canvas } = this
 
-    this.offCaptureScreen = main.on(
-      'captureScreen',
-      (sessionId, generation, image, metadata?: CaptureFrameMetadata) => {
-        if (
-          !this.destroyed &&
-          this.acceptingFrames &&
-          sessionId === this.sessionId &&
-          generation === this.generation
-        ) {
-          if (metadata) {
-            this.videoFrame(image, metadata)
-            return
-          }
-          // Keep one latest frame while decoding. Bursts must not freeze on
-          // their first frame or build an increasingly stale decode queue.
-          const previous = this.previousJpeg
-          this.previousJpeg = image
-          this.pendingFrame = image
-          this.drawPendingFrame()
-          if (this.startSettled && this.preferVideo && !this.autoPromotionAttempted && previous &&
-            (previous.length !== image.length || !previous.every((byte, i) => byte === image[i]))) {
-            void this.retryVideo()
-          }
-        }
+  private bindPointer() {
+    const { canvas, connectKey } = this
+    let last: ReturnType<typeof pointerPosition>
+    const position = (event: PointerEvent) => pointerPosition(canvas, this.displaySize, event)
+    const release = (event: PointerEvent) => {
+      if (!last) return
+      const previous = last
+      last = null
+      const point = (event.type === 'pointercancel' ? null : position(event)) ?? previous
+      if (event.type === 'pointerup' && (point.pointerX !== previous.pointerX || point.pointerY !== previous.pointerY)) {
+        void Promise.resolve(main.touchMove(connectKey, point.pointerX, point.pointerY)).catch(console.error)
+      }
+      void Promise.resolve(main.touchUp(connectKey, point.pointerX, point.pointerY)).catch(console.error)
+    }
+    const handlers = {
+      pointerdown: (event: PointerEvent) => {
+        if (event.button !== 0 && event.button !== undefined) return
+        const point = position(event)
+        if (!point) return
+        last = point
+        void Promise.resolve(main.touchDown(connectKey, point.pointerX, point.pointerY)).catch(console.error)
       },
-    )
-
-    let lastPointer: { pointerX: number; pointerY: number } | undefined
-    const onTouchStart = (e: PointerEvent) => {
-      if (this.destroyed) return
-      if (e.button !== undefined && e.button !== 0) return
-      const pointer = pointerPosition(canvas, this.displaySize, e)
-      if (!pointer) {
-        return
-      }
-      const { pointerX, pointerY } = pointer
-      lastPointer = pointer
-      void Promise.resolve(main.touchDown(this.connectKey, pointerX, pointerY)).catch(console.error)
-      this.isTouching = true
+      pointermove: (event: PointerEvent) => {
+        if (!last) return
+        const point = position(event)
+        if (!point) return
+        last = point
+        void Promise.resolve(main.touchMove(connectKey, point.pointerX, point.pointerY)).catch(console.error)
+      },
+      pointerup: release,
+      pointerleave: release,
+      pointercancel: release,
     }
-    const onTouchMove = (e: PointerEvent) => {
-      if (!this.isTouching) {
-        return
-      }
-      const pointer = pointerPosition(canvas, this.displaySize, e)
-      if (!pointer) {
-        return
-      }
-      const { pointerX, pointerY } = pointer
-      lastPointer = pointer
-      void Promise.resolve(main.touchMove(this.connectKey, pointerX, pointerY)).catch(console.error)
-    }
-    const onTouchEnd = (e: PointerEvent) => {
-      if (!this.isTouching) {
-        return
-      }
-      this.isTouching = false
-      const pointer = (e.type === 'pointercancel' ? null : pointerPosition(canvas, this.displaySize, e)) || lastPointer
-      if (!pointer) {
-        return
-      }
-      const { pointerX, pointerY } = pointer
-      if (e.type === 'pointerup' && lastPointer && (lastPointer.pointerX !== pointerX || lastPointer.pointerY !== pointerY)) {
-        void Promise.resolve(main.touchMove(this.connectKey, pointerX, pointerY)).catch(console.error)
-      }
-      lastPointer = undefined
-      void Promise.resolve(main.touchUp(this.connectKey, pointerX, pointerY)).catch(console.error)
-    }
-    canvas.addEventListener('pointerdown', onTouchStart)
-    canvas.addEventListener('pointermove', onTouchMove)
-    canvas.addEventListener('pointerup', onTouchEnd)
-    canvas.addEventListener('pointerleave', onTouchEnd)
-    canvas.addEventListener('pointercancel', onTouchEnd)
-    this.offPointerEvents = () => {
-      canvas.removeEventListener('pointerdown', onTouchStart)
-      canvas.removeEventListener('pointermove', onTouchMove)
-      canvas.removeEventListener('pointerup', onTouchEnd)
-      canvas.removeEventListener('pointerleave', onTouchEnd)
-      canvas.removeEventListener('pointercancel', onTouchEnd)
+    for (const [type, handler] of Object.entries(handlers)) canvas.addEventListener(type, handler as EventListener)
+    return () => {
+      for (const [type, handler] of Object.entries(handlers)) canvas.removeEventListener(type, handler as EventListener)
     }
   }
 }

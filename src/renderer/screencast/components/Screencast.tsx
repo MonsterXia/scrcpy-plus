@@ -1,88 +1,97 @@
-import { observer } from 'mobx-react-lite'
-import type { CaptureSession } from '../store'
 import { useEffect, useRef, useState } from 'react'
-import Style from './Screencast.module.scss'
-import StatusCard from '../../components/MirrorStatus'
-import StatusStyle from '../../components/MirrorStatus.module.scss'
-import { fitWindow } from '../lib/fitWindow'
-import ScreencastInput from '../lib/ScreencastInput'
+import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
-import { notify } from 'share/renderer/lib/util'
 import contextMenu from 'share/renderer/lib/contextMenu'
+import { notify } from 'share/renderer/lib/util'
+import StatusCard from '../../components/MirrorStatus'
+import statusStyles from '../../components/MirrorStatus.module.scss'
+import { fitWindow } from '../lib/fitWindow'
 import type { CaptureState } from '../lib/ScreencastClient'
+import ScreencastInput from '../lib/ScreencastInput'
+import type { CaptureSession } from '../store'
+import styles from './Screencast.module.scss'
 
 export default observer(function Screencast({ session }: { session: CaptureSession }) {
-  const { target, client: screencastClient } = session
-  const screenContainerRef = useRef<HTMLDivElement>(null)
-  const [captureState, setCaptureState] = useState<CaptureState>('loading')
+  const { target, client } = session
+  const surface = useRef<HTMLDivElement>(null)
+  const [state, setState] = useState<CaptureState>('loading')
 
   useEffect(() => {
     preload.setTitle(target.mirrorTitle)
-    let disposed = false
-    let stopFitting = () => {}
-    let keyboard: ScreencastInput | undefined
-    const offState = screencastClient.subscribeState(setCaptureState)
-    const offEdit = main.on('screencastEdit', (command: string) => {
-      if (disposed || (command !== 'selectAll' && command !== 'delete')) return
-      if (!keyboard?.edit(command)) document.execCommand(command)
-    })
-    const onContextMenu = (event: MouseEvent) => {
-      event.preventDefault()
-      if (!keyboard || disposed) return
-      const run = (action: (input: ScreencastInput) => void) => () => {
-        if (!keyboard || disposed) return
-        keyboard.focus()
-        action(keyboard)
-      }
-      contextMenu(event, [
-        { label: t('screencastCopy'), click: run(input => input.copy()) },
-        { label: t('screencastCut'), click: run(input => input.copy(true)) },
-        { label: t('screencastPaste'), click: run(input => input.paste()) },
-        { type: 'separator' },
-        { label: t('screencastPasteHost'), click: run(input => input.paste('host')) },
-        { label: t('screencastPastePhone'), click: run(input => input.paste('phone')) },
-      ])
-    }
+  }, [target.mirrorTitle])
 
-    async function start() {
-      await screencastClient.ready
-      if (disposed || !screenContainerRef.current) return
-      screenContainerRef.current.appendChild(screencastClient.canvas)
-      keyboard = new ScreencastInput(screencastClient.canvas,
-        action => screencastClient.input(action),
-        () => notify(t('screencastInputFailed'), { icon: 'error' }))
+  useEffect(() => client.subscribeState(setState), [client])
+
+  useEffect(() => {
+    const container = surface.current
+    if (!container) return
+    const { canvas } = client
+    const lifetime = new AbortController()
+    let input: ScreencastInput | undefined
+    let detachSurface: (() => void) | undefined
+
+    const offEdit = main.on('screencastEdit', (command: string) => {
+      if (lifetime.signal.aborted || (command !== 'selectAll' && command !== 'delete')) return
+      if (!input?.edit(command)) document.execCommand(command)
+    })
+
+    void client.ready.then(() => {
+      if (lifetime.signal.aborted) return
+      const keyboard = new ScreencastInput(
+        canvas,
+        action => client.input(action),
+        () => notify(t('screencastInputFailed'), { icon: 'error' }),
+      )
+      input = keyboard
+      const menuAction = (action: () => void) => () => {
+        if (lifetime.signal.aborted) return
+        keyboard.focus()
+        action()
+      }
+      const openMenu = (event: MouseEvent) => {
+        event.preventDefault()
+        contextMenu(event, [
+          { label: t('screencastCopy'), click: menuAction(() => keyboard.copy()) },
+          { label: t('screencastCut'), click: menuAction(() => keyboard.copy(true)) },
+          { label: t('screencastPaste'), click: menuAction(() => keyboard.paste()) },
+          { type: 'separator' },
+          { label: t('screencastPasteHost'), click: menuAction(() => keyboard.paste('host')) },
+          { label: t('screencastPastePhone'), click: menuAction(() => keyboard.paste('phone')) },
+        ])
+      }
+
+      canvas.title = t('screencastKeyboardHint')
       keyboard.element.setAttribute('aria-label', t('screencastKeyboard'))
-      keyboard.mount(screenContainerRef.current)
-      screencastClient.canvas.addEventListener('contextmenu', onContextMenu)
-      screencastClient.canvas.title = t('screencastKeyboardHint')
-      stopFitting = fitWindow(screencastClient.canvas, screenContainerRef.current)
-    }
-    start()
+      container.append(canvas)
+      keyboard.mount(container)
+      canvas.addEventListener('contextmenu', openMenu)
+      const stopFitting = fitWindow(canvas, container)
+      detachSurface = () => {
+        stopFitting()
+        canvas.removeEventListener('contextmenu', openMenu)
+        keyboard.destroy()
+        canvas.remove()
+      }
+    })
 
     return () => {
-      disposed = true
-      offState()
+      lifetime.abort()
       offEdit()
-      stopFitting()
-      keyboard?.destroy()
-      screencastClient.canvas.removeEventListener('contextmenu', onContextMenu)
-      screencastClient.canvas.remove()
+      detachSurface?.()
     }
-  }, [screencastClient, target.mirrorTitle])
+  }, [client])
 
   return (
-    <div
-      ref={screenContainerRef}
-      className={`${Style.container} ${StatusStyle.theme}`}
-      data-loading={captureState === 'loading'}
-    >
-      {captureState === 'loading' && <div className={StatusStyle.statusOverlay}>
-        <StatusCard title={t('plusNativeStarting')} description={t('plusConnectionWaiting')} busy setup={false} />
-      </div>}
-      {captureState === 'failed' && (
-        <div className={Style.error} role="alert">
+    <div ref={surface} className={`${styles.container} ${statusStyles.theme}`} data-loading={state === 'loading'}>
+      {state === 'loading' && (
+        <div className={statusStyles.statusOverlay}>
+          <StatusCard title={t('plusNativeStarting')} description={t('plusConnectionWaiting')} busy setup={false} />
+        </div>
+      )}
+      {state === 'failed' && (
+        <div className={styles.error} role="alert">
           <p>{t('screencastStartFailed')}</p>
-          <button onClick={() => { void screencastClient.start() }}>{t('screencastRetry')}</button>
+          <button onClick={() => { void client.start() }}>{t('screencastRetry')}</button>
         </div>
       )}
     </div>
