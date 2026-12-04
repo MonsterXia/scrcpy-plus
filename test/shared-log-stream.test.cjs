@@ -222,3 +222,20 @@ test('combines the level and text filters and keeps indented error details in co
   await f.filterLevel('unknown')
   assert.equal(f.output(), 'output without a level')
 })
+
+test('live appends keep an existing selection in completed plain log lines', async t => {
+  const f = await mount(t)
+  await f.marker(f.reads[0].id)
+  await update(() => f.reads[0].resolve(['first plain log\n']))
+  await update(() => f.host.querySelector('input[type=checkbox]').click())
+  const node = f.host.querySelector('pre').firstChild
+  const range = document.createRange()
+  range.setStart(node, 6)
+  range.setEnd(node, 15)
+  const selection = window.getSelection()
+  selection.removeAllRanges()
+  selection.addRange(range)
+  assert.equal(selection.toString(), 'plain log')
+  await f.log('another plain line\n')
+  assert.equal(selection.toString(), 'plain log')
+})

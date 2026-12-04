@@ -2,7 +2,9 @@
 import { writeFile } from 'node:fs/promises'
 import { StringDecoder } from 'node:string_decoder'
 import { dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
-import { ApplicationLogBuffer, applicationLogLimit } from '../../common/applicationLogs'
+import {
+  ApplicationLogBuffer, applicationLogLimit, applicationLogPrefix, applicationLogTimestamp,
+} from '../../common/applicationLogs'
 import { t } from '../../common/i18n'
 import { create, loadPage, sendTo } from '../lib/window'
 
@@ -17,6 +19,7 @@ let closing: {
 const history = new ApplicationLogBuffer()
 let capturing = false
 let handlersInstalled = false
+let consoleLevel: 'W' | 'E' | undefined
 
 export function showWin() {
   registerHandlers()
@@ -53,10 +56,24 @@ export function showWin() {
   loadPage(win, { page: 'terminal' })
 }
 
+function trackConsoleLevel(method: 'warn' | 'error', level: 'W' | 'E') {
+  const original = console[method]
+  console[method] = function (this: Console, ...args: unknown[]) {
+    const previous = consoleLevel
+    consoleLevel = level
+    try {
+      Reflect.apply(original, this, args)
+    } finally {
+      consoleLevel = previous
+    }
+  }
+}
+
 function capture(stream: NodeJS.WriteStream) {
   const write = stream.write
   const decoder = new StringDecoder('utf8')
   stream.write = function (this: NodeJS.WriteStream, ...args: any[]) {
+    const level = stream === process.stderr ? consoleLevel : undefined
     const accepted = Reflect.apply(write, this, args) as boolean
     const chunk = args[0]
     const text = typeof chunk === 'string'
@@ -65,7 +82,12 @@ function capture(stream: NodeJS.WriteStream) {
         ? decoder.write(Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength))
         : ''
     if (text) {
-      const retained = history.append(text)
+      // Preserve the bytes in the original stream and label only the viewer's
+      // copy of direct console diagnostics. Named loggers already add a prefix.
+      const entry = level && !applicationLogPrefix.test(text)
+        ? `${applicationLogTimestamp()} ${level} console: ${text}`
+        : text
+      const retained = history.append(entry)
       if (logWindow && !logWindow.isDestroyed()) {
         try {
           sendTo('terminal', 'addLog', retained)
@@ -122,6 +144,8 @@ export function init() {
   capturing = true
   capture(process.stdout)
   capture(process.stderr)
+  trackConsoleLevel('warn', 'W')
+  trackConsoleLevel('error', 'E')
   process.on('uncaughtException', error => console.error(error))
   process.on('unhandledRejection', reason => console.error(reason))
 }

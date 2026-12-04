@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 export const applicationLogLimit = 512 * 1024
+export const applicationLogPrefix = /^(\d{2}:\d{2}:\d{2}\.\d{3})([ \t]+)([DIWE?])([ \t]+)([^:\s]+:)/
 const chunkLimit = 8192
+
+export function applicationLogTimestamp() {
+  const now = new Date()
+  return now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0')
+}
 
 function tail(text: string, start: number) {
   const code = text.charCodeAt(start)

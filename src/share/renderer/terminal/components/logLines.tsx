@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { Fragment, type ReactNode } from 'react'
 import stripAnsi from 'licia/stripAnsi'
+import { applicationLogPrefix } from '../../../common/applicationLogs'
 import Style from './Terminal.module.scss'
 
-const logPrefix = /^(\d{2}:\d{2}:\d{2}\.\d{3})([ \t]+)([DIWE?])([ \t]+)([^:\s]+:)/
 const continuation = /^[ \t]+\S/
 const maxSearchHighlights = 4096
 
@@ -20,7 +20,7 @@ export function parseLogLines(raw: string): LogLine[] {
   if (lines.at(-1) === '') lines.pop()
   let previousLevel = 'unknown'
   return lines.map(text => {
-    const prefix = logPrefix.exec(text)
+    const prefix = applicationLogPrefix.exec(text)
     const level = prefix
       ? (prefix[3] === '?' ? 'unknown' : prefix[3])
       : (continuation.test(text) ? previousLevel : 'unknown')
@@ -74,7 +74,6 @@ function renderLine(line: LogLine, matches: Match[]) {
 
 export function renderLogLines(lines: LogLine[], search: RegExp | undefined) {
   const nodes: ReactNode[] = []
-  let plain: string[] = []
   let remaining = maxSearchHighlights
   for (const [index, line] of lines.entries()) {
     const newline = index === 0 ? '' : '\n'
@@ -86,16 +85,8 @@ export function renderLogLines(lines: LogLine[], search: RegExp | undefined) {
         if (--remaining === 0) break
       }
     }
-    if (line.prefix || matches.length) {
-      if (plain.length) {
-        nodes.push(plain.join(''))
-        plain = []
-      }
-      nodes.push(<Fragment key={index}>{newline}{renderLine(line, matches)}</Fragment>)
-    } else {
-      plain.push(newline, line.text)
-    }
+    // Keep completed lines in separate text nodes so appends don't reset a selection.
+    nodes.push(<Fragment key={index}>{newline}{renderLine(line, matches)}</Fragment>)
   }
-  if (plain.length) nodes.push(plain.join(''))
   return nodes
 }

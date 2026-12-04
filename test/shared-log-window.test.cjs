@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { EventEmitter } = require('node:events')
+const { format } = require('node:util')
 const { test } = require('node:test')
 const { setup, load } = require('./helpers/workspace-renderer.cjs')
 setup()
@@ -50,6 +51,8 @@ function fixture() {
   }
   const saves = [], writesToDisk = []
   const dialogResult = { canceled: false, filePath: 'chosen-log.txt' }
+  const writeDiagnostic = (...args) => process.stderr.write(format(...args) + '\n')
+  const console = { warn: writeDiagnostic, error: writeDiagnostic }
   const terminal = load('src/share/main/window/terminal.ts', {
     '../lib/window': windowApi,
     '../../common/i18n': { t: key => key },
@@ -61,8 +64,8 @@ function fixture() {
       } },
       dialog: { showSaveDialog: async (...args) => { saves.push(args); return dialogResult } },
     },
-  }, { Buffer, process })
-  return { terminal, windows, process, events, writes, channels, saves, writesToDisk, dialogResult }
+  }, { Buffer, console, process })
+  return { terminal, windows, process, console, events, writes, channels, saves, writesToDisk, dialogResult }
 }
 
 test('the log window focuses only a live singleton and can reopen after direct destruction', () => {
@@ -120,6 +123,23 @@ test('log capture reconstructs split UTF-8 writes without mixing stdout and stde
   process.stderr.write(Buffer.from('warning\n'))
   process.stdout.write(bytes.subarray(1))
   assert.deepEqual(Array.from(channels.get('getLogs')()), ['warning\n', '日志\n'])
+})
+
+test('direct console warnings and failures get log levels without changing console output', () => {
+  const f = fixture()
+  f.terminal.init()
+  f.terminal.showWin()
+  f.console.warn('ReplayKit fallback: %s', 'timeout')
+  f.console.error('12:00:00.000 E mirror: Already classified')
+  f.process.emit('unhandledRejection', 'unhandled startup failure')
+  f.process.stderr.write('raw diagnostic\n')
+  const logs = Array.from(f.channels.get('getLogs')())
+  assert.match(logs[0], /^\d{2}:\d{2}:\d{2}\.\d{3} W console: ReplayKit fallback: timeout\n$/)
+  assert.equal(logs[1], '12:00:00.000 E mirror: Already classified\n')
+  assert.match(logs[2], /^\d{2}:\d{2}:\d{2}\.\d{3} E console: unhandled startup failure\n$/)
+  assert.equal(logs[3], 'raw diagnostic\n')
+  assert.equal(f.writes[0].data, 'ReplayKit fallback: timeout\n')
+  assert.equal(f.writes[2].data, 'unhandled startup failure\n')
 })
 
 test('initializing twice keeps stream callbacks, backpressure and log events single', () => {
