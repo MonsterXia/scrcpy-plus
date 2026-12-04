@@ -928,12 +928,13 @@ test('device discovery does not restore an old Harmony snapshot while another pl
   assert.deepEqual(Array.from((await api.getDevices()).errors), [])
 })
 
-test('a tracker removal drops the ready Harmony target before the pending discovery publishes', async () => {
+test('a tracker removal drops its target and preserves healthy peers through pending discovery', async () => {
   const { EventEmitter } = require('node:events')
   const deviceEvents = new EventEmitter()
   const readingHarmony = Promise.withResolvers()
   const finishAndroid = Promise.withResolvers()
   const target = { key: 'deleted', name: 'Old Harmony' }
+  const healthy = { key: 'keep', name: 'Healthy Harmony' }
   let hold = false
   let attached = true
   const api = load('src/main/lib/devices/index.ts', {
@@ -943,7 +944,11 @@ test('a tracker removal drops the ready Harmony target before the pending discov
       deviceEvents,
       async getHarmonyTargetSnapshot() {
         if (hold) readingHarmony.resolve()
-        return { targets: attached ? [target] : [], isCurrent: () => attached }
+        return {
+          targets: attached ? [target, healthy] : [healthy],
+          isCurrent: () => true,
+          ownsTarget: key => key !== target.key || attached,
+        }
       },
     },
     './android': { discoverAndroid: () => hold ? finishAndroid.promise : Promise.resolve([]) },
@@ -961,6 +966,9 @@ test('a tracker removal drops the ready Harmony target before the pending discov
   deviceEvents.emit('remove', target.key)
   assert.equal(api.getCurrentDevice(target.key), undefined)
   finishAndroid.resolve([])
-  assert.deepEqual(Array.from((await pending).targets), [])
+  const result = await pending
+  assert.deepEqual(Array.from(result.targets, ({ key }) => key), ['keep'])
+  assert.deepEqual(Array.from(result.errors), [])
   assert.equal(api.getCurrentDevice(target.key), undefined)
+  assert.equal(api.getCurrentDevice(healthy.key).key, healthy.key)
 })

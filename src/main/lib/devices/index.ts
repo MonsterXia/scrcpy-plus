@@ -31,11 +31,11 @@ export function getDevices(): Promise<DeviceDiscovery> {
 async function discover(): Promise<DeviceDiscovery> {
   const providers: {
     name: 'harmony' | 'android' | 'ios'
-    run: () => Promise<{ targets: ITarget[]; isCurrent?: () => boolean }>
+    run: () => Promise<{ targets: ITarget[]; isCurrent?: () => boolean; ownsTarget?: (key: string) => boolean }>
   }[] = [
     { name: 'harmony', async run() {
-      const { targets, isCurrent } = await harmonyTargets()
-      return { isCurrent, targets: targets.map(target => ({ ...target,
+      const { targets, isCurrent, ownsTarget } = await harmonyTargets()
+      return { isCurrent, ownsTarget, targets: targets.map(target => ({ ...target,
         platform: 'harmony' as const, connectionId: target.key, state: target.state || 'ready' as const })) }
     } },
     { name: 'android', run: async () => ({ targets: await discoverAndroid() }) },
@@ -49,7 +49,8 @@ async function discover(): Promise<DeviceDiscovery> {
       errors.push(name)
       return
     }
-    const items = result.value.targets
+    const { targets: found, ownsTarget } = result.value
+    const items = ownsTarget ? found.filter(({ key }) => ownsTarget(key)) : found
     targets.push(...items)
     if (name === 'ios') {
       reconcileTools?.(items)

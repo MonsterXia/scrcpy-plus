@@ -270,7 +270,7 @@ test('tracker failure keeps the already queued removal notification for the same
   assert.deepEqual(f.notifications, [['main', 'changeTarget']])
 })
 
-test('an observed HDC removal invalidates already read and in-flight inventories', async () => {
+test('an observed HDC removal filters only that device from already read and in-flight inventories', async () => {
   const { EventEmitter } = require('node:events')
   const tracker = Object.assign(new EventEmitter(), { end() {} })
   const pending = Promise.withResolvers()
@@ -278,9 +278,9 @@ test('an observed HDC removal invalidates already read and in-flight inventories
   let hold = false
   const f = await loadTargets({
     trackTargets: async () => tracker,
-    listTargets: async () => ['gone'],
-    readParameters() {
-      if (!hold) return parameters('6.0.0')
+    listTargets: async () => ['keep', 'gone'],
+    readParameters(key) {
+      if (!hold || key === 'keep') return parameters('6.0.0')
       started.resolve()
       return pending.promise
     },
@@ -291,10 +291,11 @@ test('an observed HDC removal invalidates already read and in-flight inventories
   const read = f.getSnapshot()
   await started.promise
   tracker.emit('remove', 'gone')
-  const rejected = assert.rejects(read, /HDC membership changed/)
   pending.resolve(parameters('6.0.0'))
-  await rejected
-  assert.equal(snapshot.isCurrent(), false)
+  assert.deepEqual(Array.from((await read).targets, ({ key }) => key), ['keep'])
+  assert.equal(snapshot.isCurrent(), true)
+  assert.equal(snapshot.ownsTarget('keep'), true)
+  assert.equal(snapshot.ownsTarget('gone'), false)
 })
 
 test('a new discovered HDC PID on the same port replaces the target snapshot owner', async () => {
