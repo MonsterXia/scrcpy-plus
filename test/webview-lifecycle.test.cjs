@@ -77,9 +77,9 @@ const page = (id = 'page', port = 1234) => ({
 // callbacks and explicitly settle promises, without copying polling logic.
 async function fixture(
   t,
-  { strict = false, target = { key: 'device-a' }, workspace = false } = {},
+  { strict = false, target = { key: 'device-a' }, workspace = false, delayedInspection = false } = {},
 ) {
-  const calls = { top: [], pages: [], opened: [] }
+  const calls = { top: [], pages: [], opened: [], inspection: [] }
   const timers = new Map()
   let nextTimer = 0,
     grid
@@ -104,7 +104,10 @@ async function fixture(
     getTopBundle: (...args) => request('top', args),
     getWebviews: (...args) => request('pages', args),
     openWindow: (...args) => calls.opened.push(args),
-    inspectAndroidWebview: (...args) => calls.opened.push(args),
+    inspectAndroidWebview: (...args) => {
+      calls.opened.push(args)
+      if (delayedInspection) return request('inspection', args)
+    },
     openExternal: (...args) => calls.opened.push(args),
     selectAndroidTools: async () => {},
   }
@@ -308,6 +311,28 @@ test('an unavailable device cannot inspect stale rows or continue polling with t
   await complete(f, 1, [page('reconnected')])
   assert.deepEqual(f.rows(), ['reconnected'])
 })
+
+for (const transition of ['panel', 'availability']) {
+  test(`late Android inspection errors cannot change the new ${transition} session`, async (t) => {
+    const ready = { key: 'android:fixture', platform: 'android', state: 'ready' }
+    const f = await fixture(t, { target: ready, delayedInspection: true })
+    await complete(f, 0, [page('prior')])
+    await f.select()
+    await f.click('debug')
+    assert.equal(f.calls.inspection.length, 1)
+    if (transition === 'panel') {
+      await f.change({ panel: 'overview' })
+      await f.change({ panel: 'webview' })
+    } else {
+      await f.change({ target: { ...ready, state: 'unavailable' } })
+      await f.change({ target: ready })
+    }
+    await complete(f, 1, [page('new')])
+    await f.settle(f.calls.inspection[0], new Error('old inspector failed'), true)
+    assert.equal(f.container.querySelector('[role="alert"]'), null)
+    assert.deepEqual(f.rows(), ['new'])
+  })
+}
 
 test('StrictMode cleanup prevents its abandoned query from starting the next stage', async (t) => {
   const f = await fixture(t, { strict: true })

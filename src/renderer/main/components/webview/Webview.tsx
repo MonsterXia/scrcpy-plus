@@ -131,6 +131,7 @@ export default observer(function Webview() {
   const [read, setRead] = useState(false)
   const surfaceRef = useRef<HTMLDivElement>(null)
   const refreshRef = useRef<() => void>(undefined)
+  const pollingSession = useRef<symbol>(undefined)
 
   const connectKey = readyKey(store.target)
   const platform = store.target?.platform
@@ -151,10 +152,11 @@ export default observer(function Webview() {
     if (!connectKey || !active) return
 
     const device = { key: connectKey, platform }
-    let stopped = false
+    const session = Symbol()
+    pollingSession.current = session
     let reading = false
     let nextPoll: ReturnType<typeof setTimeout> | undefined
-    const current = () => !stopped && actionIsCurrent()
+    const current = () => pollingSession.current === session && actionIsCurrent()
 
     async function scan() {
       if (reading || !current()) return
@@ -193,7 +195,7 @@ export default observer(function Webview() {
     refreshRef.current = () => void scan()
     void scan()
     return () => {
-      stopped = true
+      pollingSession.current = undefined
       refreshRef.current = undefined
       clearTimeout(nextPoll)
     }
@@ -225,7 +227,8 @@ export default observer(function Webview() {
   }
 
   async function inspect() {
-    if (!connectKey || !selection?.id || !actionIsCurrent()) return
+    const session = pollingSession.current
+    if (!session || !connectKey || !selection?.id || !actionIsCurrent()) return
     if (!android) {
       if (inspectorUrl) main.openWindow(inspectorUrl, 'devtools')
       return
@@ -233,7 +236,7 @@ export default observer(function Webview() {
     try {
       await main.inspectAndroidWebview(connectKey, bundle.pid, selection.id)
     } catch {
-      if (actionIsCurrent()) setError(true)
+      if (pollingSession.current === session && actionIsCurrent()) setError(true)
     }
   }
   useEffect(() => {
