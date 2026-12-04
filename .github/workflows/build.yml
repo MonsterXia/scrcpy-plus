@@ -33,21 +33,9 @@ jobs:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
         persist-credentials: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+    - uses: ./.github/actions/build-desktop-release
       with:
-        node-version: '22'
-        cache: npm
-    - name: Verify runner architecture
-      run: node -e "require('node:assert/strict').equal(process.arch, process.env.EXPECTED_ARCH)"
-    - name: Install dependencies
-      run: npm ci --no-audit --no-fund
-    - name: Download Windows device resources
-      run: npm run init
-    - name: Prepare source backend toolchain
-      uses: ./.github/actions/platform-toolchain
-    - uses: ./.github/actions/ios-toolchain
-    - name: Build distribution
-      run: npm run build
+        shell: pwsh
     - name: Package installer
       run: npm run pack -- --no-publish
     - name: Install and smoke test Windows release artifact
@@ -72,18 +60,14 @@ jobs:
           signer = $signature.SignerCertificate.Subject
           installationAndStartup = 'passed'
         } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $release 'verification-win-x64.json')
+    - name: Verify all release attachments are present
+      id: attachments
+      run: node script/check-release-attachments.mjs win-x64
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: windows-release-x64
         if-no-files-found: error
-        path: |
-          release/*/*.exe
-          release/*/*.yml
-          release/*/ios-sign-relink-*.tar.gz
-          release/*/*.blockmap
-          release/*/verification-*.json
-          !release/**/win-unpacked/
-          !release/**/builder-debug.yml
+        path: ${{ steps.attachments.outputs.paths }}
 
   macos-release:
     needs: [release-source, ios-wda]
@@ -112,21 +96,7 @@ jobs:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
         persist-credentials: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-      with:
-        node-version: '22'
-        cache: npm
-    - name: Verify runner architecture
-      run: node -e "require('node:assert/strict').equal(process.arch, process.env.EXPECTED_ARCH)"
-    - name: Install dependencies
-      run: npm ci --no-audit --no-fund
-    - name: Download macOS device resources
-      run: npm run init
-    - name: Prepare source backend toolchain
-      uses: ./.github/actions/platform-toolchain
-    - uses: ./.github/actions/ios-toolchain
-    - name: Build distribution
-      run: npm run build
+    - uses: ./.github/actions/build-desktop-release
     - name: Prepare temporary notarization keychain
       shell: bash
       env:
@@ -166,18 +136,14 @@ jobs:
     - name: Verify the delivered iOS signer sources offline
       shell: bash
       run: python script/ios-sign/kit.py verify release/*/ios-sign-relink-aarch64-apple-darwin.tar.gz
+    - name: Verify all release attachments are present
+      id: attachments
+      run: node script/check-release-attachments.mjs mac-arm64
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: macos-release-arm64
         if-no-files-found: error
-        path: |
-          release/*/*.dmg
-          release/*/*.yml
-          release/*/ios-sign-relink-*.tar.gz
-          release/*/*.blockmap
-          release/*/*.tgz
-          release/*/verification-*.json
-          !release/**/builder-debug.yml
+        path: ${{ steps.attachments.outputs.paths }}
     - name: Remove temporary notarization keychain
       if: always()
       shell: bash

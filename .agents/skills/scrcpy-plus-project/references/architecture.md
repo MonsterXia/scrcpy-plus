@@ -6,7 +6,7 @@
 
 Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`，产品名与发布仓库以 `package.json` 为准。仓库、反馈和发行入口位于 [MonsterXia/scrcpy-plus](https://github.com/MonsterXia/scrcpy-plus)。Plus 使用独立的配置目录。旧版 Scrcpy Harmony 的项目沿革与安装迁移见[更名记录](../../../../docs/maintenance/scrcpy-plus-rename.md)。
 
-共享模块在 ready 时初始化更新监听并设置上游源；`src/main/index.ts` 随后调用本项目 `src/main/lib/updater.ts`，覆盖为本仓库 `ReleaseProvider`。菜单的 **Beta Update** 默认关闭，使用 settings.json 的 `betaUpdate` 布尔值持久化；关闭只选正式版，开启将所有正式版与预发布版按 SemVer 取最高版本，检查中改选项仅影响下一次检查。始终禁用降级、自动下载和退出安装，本地构建也可显式检查。
+共享模块在 ready 时注册更新错误监听。`src/main/index.ts` 调用 `src/main/lib/updater.ts`，由应用的 `ReleaseProvider` 配置本仓库更新源、发布通道及下载策略。菜单的 **Beta Update** 默认关闭，使用 settings.json 的 `betaUpdate` 布尔值持久化；关闭只选正式版，开启将所有正式版与预发布版按 SemVer 取最高版本，检查中改选项仅影响下一次检查。始终禁用降级、自动下载和退出安装，本地构建也可显式检查。
 
 `ReleaseProvider.ts` 完整分页读取 GitHub Releases；API 403/429 时改读公开 Release 页，`releasePage.ts` 只解析发布卡片标题与标记、核对同仓库递增分页，结构未知/截断或上限未能确认完整时拒绝。请求共用 30 秒网络取消预算，API 最多 10 页各 100 条、网页最多 10 页，不拿部分清单宣称最新。选中 tag 后读取 Windows `latest.yml`、macOS arm64 `latest-mac.yml`、macOS x64 `latest-x64-mac.yml`，核对元数据版本与 tag 一致；名称仍与 `script/pack.mjs` 对齐。
 

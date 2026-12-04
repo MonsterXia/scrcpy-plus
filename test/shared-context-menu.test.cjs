@@ -20,7 +20,9 @@ function fixture() {
     './util': { handleEvent() {} },
     '../../common/log': () => ({ info() {} }),
     '../window/terminal': {}, '../window/video': {}, '../window/process': {},
-    'licia/isMac': false,
+    'node:process': { platform: 'win32' },
+    '../../common/util': { isDev: () => false },
+    './fileIcon': { getFileIcon() {} },
   }).init()
   const open = (page, items, x = 10.6, y = 20.2) => handlers.get('showContextMenu')({ sender: page }, x, y, items)
   return { windows, mirrors, popups, open }

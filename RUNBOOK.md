@@ -8,6 +8,10 @@
 
 本轮已启动的实现、独立审查和 CI 均已完成，最后一批鸿蒙截图事务 [#303](https://github.com/MonsterXia/scrcpy-plus/pull/303) 已合入远端 `master` 的 `a8cbc7e9`。各批合入点见 [Echo 近期合入记录](docs/maintenance/echo-migration.md#近期合入记录)。未启动的源码与溯源工作、真机和正式制品的验收条件已登记在 [Echo 剩余范围与验收](docs/maintenance/mit-runbook.md#echo-剩余范围与验收)。本轮在此收口。
 
+## Echo 共享主进程、更新器和发行工作流（2026-12-04）
+
+共享 IPC、窗口状态存取和发行准备已按现行调用方重写。应用更新器负责配置更新源及发布通道。发行工作流按当前版本核对并选取附件，同步保留现有签装与安装检查。验证范围见 [共享主进程、更新器和发行工作流](docs/maintenance/echo-migration.md#共享主进程更新器和发行工作流)。
+
 ## Echo 布局树与属性重写（2026-12-03）
 
 以 `7868a337` 为行为基线，独立替换布局树、属性面板及其样式，更新组件 MIT 声明。Windows 定向测试 27/27，初始候选全量应用 2,232 项通过、15 项跳过。通过 renderer 生产构建、变更文件 ESLint、i18n 和 notices 读回。Tree 与 Detail 的 4 项组件用例在基线和候选均通过，两版生产 renderer 也通过 Chrome 无头双语、双主题的宽屏和紧凑布局检查。独立审查范围及设备、安装版待验项见[批次记录](docs/maintenance/echo-migration.md#布局树与属性)。

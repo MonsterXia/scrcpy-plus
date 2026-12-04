@@ -3,7 +3,7 @@ import isMac from 'licia/isMac'
 import { ReleaseProvider } from './ReleaseProvider'
 import { getSettingsStore } from './store'
 
-// Called after share/main initializes its listeners and upstream feed.
+// Shared startup registers error handling before the application configures its feed.
 export function init() {
   const channel = isMac && process.arch !== 'arm64' ? 'latest-x64' : 'latest'
   // channel also enables downgrades; undo that side effect below.
