@@ -1,50 +1,35 @@
-import path from 'path'
-import contain from 'licia/contain'
-import types from 'licia/types'
+import { dirname, resolve as absolute } from 'node:path'
+import process from 'node:process'
+import { fileURLToPath } from 'node:url'
 import { app, ipcMain, nativeTheme } from 'electron'
 import { isDev } from '../../common/util'
-import { fileURLToPath } from 'url'
 import log from '../../common/log'
-import endWith from 'licia/endWith'
 import pkg from '../../../../package.json'
 
-// @ts-ignore
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const bundleDirectory = dirname(fileURLToPath(import.meta.url))
 
-export function resolve(p) {
-  if (isDev()) {
-    return path.resolve(__dirname, '../../', p)
-  } else {
-    return path.resolve(__dirname, '../', p)
-  }
+export function resolve(relativePath: string) {
+  const root = isDev() ? '../..' : '..'
+  return absolute(bundleDirectory, root, relativePath)
 }
 
-export function resolveUnpack(p) {
-  const path = resolve(p)
-
-  if (!isDev() && contain(path, 'app.asar')) {
-    return path.replace('app.asar', 'app.asar.unpacked')
-  }
-
-  return path
+export function resolveUnpack(relativePath: string) {
+  const file = resolve(relativePath)
+  return isDev() ? file : file.replace('app.asar', 'app.asar.unpacked')
 }
 
-export function resolveResources(p) {
-  const ret = resolve(`resources/${p}`)
-
-  if (!isDev() && contain(ret, 'app.asar')) {
-    return path.resolve(process.resourcesPath, p)
-  }
-
-  return ret
+export function resolveResources(relativePath: string) {
+  const resource = resolve('resources/' + relativePath)
+  return !isDev() && resource.includes('app.asar')
+    ? absolute(process.resourcesPath, relativePath)
+    : resource
 }
 
-export function getUserDataPath(p: string) {
-  if (isDev() && !process.env.SCRCPY_PLUS_PROFILE) {
-    return path.resolve(app.getPath('appData'), pkg.productName, p)
-  }
-
-  return path.resolve(app.getPath('userData'), p)
+export function getUserDataPath(relativePath: string) {
+  const root = isDev() && !process.env.SCRCPY_PLUS_PROFILE
+    ? absolute(app.getPath('appData'), pkg.productName)
+    : app.getPath('userData')
+  return absolute(root, relativePath)
 }
 
 export function getTheme() {
@@ -56,20 +41,14 @@ export function getTheme() {
 }
 
 const logger = log('handleEvent')
-export function handleEvent(channel: string, listener: types.AnyFn) {
-  ipcMain.handle(channel, (event: any, ...args) => {
-    logger.debug(channel, ...args)
-    return listener(...args)
+
+export function handleEvent(channel: string, listener: (...args: any[]) => unknown) {
+  ipcMain.handle(channel, (_sender, ...payload) => {
+    logger.debug(channel, ...payload)
+    return listener(...payload)
   })
 }
 
-export function getOpenFileFromArgv(argv: string[], ext: string) {
-  for (let i = 0, len = argv.length; i < len; i++) {
-    const arg = argv[i]
-    if (endWith(arg, ext)) {
-      return arg
-    }
-  }
-
-  return ''
+export function getOpenFileFromArgv(argv: string[], extension: string) {
+  return argv.find(argument => argument.endsWith(extension)) ?? ''
 }

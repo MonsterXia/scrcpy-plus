@@ -1,145 +1,83 @@
-import { dialog, shell, app, ipcMain, BrowserWindow } from 'electron'
-import * as window from './window'
+// SPDX-License-Identifier: MIT
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import type { IpcMainInvokeEvent, OpenDialogOptions, SaveDialogOptions } from 'electron'
+import { argv, platform } from 'node:process'
+import type { IpcGetOpenFile, IpcOpenWindow } from '../../common/types'
+import { isDev } from '../../common/util'
+import { showWin as showTerminal } from '../window/terminal'
+import { showWin as showVideo } from '../window/video'
+import { getCpuAndMem, showWin as showProcess } from '../window/process'
 import { showContextMenu } from './contextMenu'
-import { getOpenFileFromArgv, handleEvent, resolveResources } from './util'
+import { getFileIcon } from './fileIcon'
 import { getMemStore } from './store'
-import log from '../../common/log'
-import {
-  IpcGetFileIcon,
-  IpcGetOpenFile,
-  IpcGetStore,
-  IpcOpenExternal,
-  IpcOpenPath,
-  IpcOpenWindow,
-  IpcResolveResources,
-  IpcSendToWindow,
-  IpcSetStore,
-  IpcShowItemInFolder,
-  IpcShowOpenDialog,
-  IpcShowSaveDialog,
-  IpcShowVideo,
-} from '../../common/types'
-import isMac from 'licia/isMac'
-import endWith from 'licia/endWith'
-import types from 'licia/types'
-import * as terminal from '../window/terminal'
-import * as video from '../window/video'
-import * as processWindow from '../window/process'
-import fs from 'fs-extra'
-import path from 'path'
-import os from 'os'
+import { getOpenFileFromArgv, handleEvent, resolveResources } from './util'
+import { create, mirrorOwner, pageContents, sendAll, sendTo } from './window'
+import type { MirrorWindow } from './window'
 
-const memStore = getMemStore()
-
-const logger = log('ipc')
-
-const openWindow: IpcOpenWindow = (url, name, options) => {
-  options = options || {}
-
-  const win = window.create({
+const openWindow: IpcOpenWindow = (url, name, dimensions) => {
+  const { width, height, minWidth, minHeight } = dimensions ?? {}
+  const win = create({
     name: name || url,
+    width,
+    height,
+    minWidth,
+    minHeight,
     preload: false,
     customTitlebar: false,
     menu: false,
-    ...options,
   })
-
-  win.loadURL(url)
+  // Loading is independent of the IPC response, as for the other tool windows.
+  void win.loadURL(url).catch(() => {})
 }
 
-let openFile = ''
-if (isMac) {
-  app.on('open-file', (_, path) => {
-    openFile = path
-  })
+let openedFile = ''
+// macOS can deliver this event before the app's ready-time IPC registration.
+if (platform === 'darwin') {
+  app.on('open-file', (_event, file) => { openedFile = file })
 }
 
-const getOpenFile: IpcGetOpenFile = (ext) => {
-  if (isMac && endWith(openFile, ext)) {
-    return openFile
-  }
-
-  return getOpenFileFromArgv(process.argv, ext)
+const getOpenFile: IpcGetOpenFile = extension => {
+  if (typeof extension !== 'string') return ''
+  if (platform === 'darwin' && openedFile.endsWith(extension)) return openedFile
+  return getOpenFileFromArgv(argv, extension)
 }
 
-const fileIcons: types.PlainObj<string> = {}
-const getFileIcon: IpcGetFileIcon = async (ext) => {
-  if (fileIcons[ext]) {
-    return fileIcons[ext]
-  }
-
-  let dataUrl =
-    'data:image/svg+xml;base64,PHN2ZyB0PSIxNzM2NDI4Mzk1MTI4IiBjbGFzcz0iaWNvbiIgdmlld0JveD0iMCAwIDEwMjQgMTAyNCIgdmVyc2lvbj0iMS4xIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgcC1pZD0iMTI4NiIgd2lkdGg9IjIwMCIgaGVpZ2h0PSIyMDAiPgogIDxwYXRoCiAgICBkPSJNMTYwIDMyYy0xMiAwLTI0LjggNC44LTMzLjYgMTQuNFMxMTIgNjggMTEyIDgwdjg2NGMwIDEyIDQuOCAyNC44IDE0LjQgMzMuNiA5LjYgOS42IDIxLjYgMTQuNCAzMy42IDE0LjRoNzA0YzEyIDAgMjQuOC00LjggMzMuNi0xNC40IDkuNi05LjYgMTQuNC0yMS42IDE0LjQtMzMuNlYzMDRMNjQwIDMySDE2MHoiCiAgICBmaWxsPSIjRTVFNUU1IiBwLWlkPSIxMjg3Ij48L3BhdGg+CiAgPHBhdGggZD0iTTkxMiAzMDRINjg4Yy0xMiAwLTI0LjgtNC44LTMzLjYtMTQuNC05LjYtOC44LTE0LjQtMjEuNi0xNC40LTMzLjZWMzJsMjcyIDI3MnoiCiAgICBmaWxsPSIjQ0NDQ0NDIiBwLWlkPSIxMjg4Ij48L3BhdGg+Cjwvc3ZnPg=='
-
-  if (!ext) {
-    return dataUrl
-  }
-
-  const p = path.resolve(os.tmpdir(), `rem-file${ext}`)
-  await fs.writeFile(p, '')
-  try {
-    const image = await app.getFileIcon(p, {
-      size: isMac ? 'normal' : 'large',
-    })
-    dataUrl = image.toDataURL()
-  } catch {
-    // ignore
-  }
-  fileIcons[ext] = dataUrl
-  return fileIcons[ext]
+function senderWindow({ sender, senderFrame }: IpcMainInvokeEvent): MirrorWindow | undefined {
+  if (sender.isDestroyed() || !senderFrame || senderFrame !== sender.mainFrame) return
+  const owner = mirrorOwner(sender) ?? BrowserWindow.fromWebContents(sender)
+  if (owner && !owner.isDestroyed() && pageContents(owner) === sender) return owner
 }
 
 export function init() {
-  logger.info('init')
+  const memory = getMemStore()
+  const requests = {
+    showOpenDialog: (options: OpenDialogOptions) => dialog.showOpenDialog(options),
+    showSaveDialog: (options: SaveDialogOptions) => dialog.showSaveDialog(options),
+    openExternal: (url: string) => { void shell.openExternal(url) },
+    openPath: (file: string) => { void shell.openPath(file) },
+    showItemInFolder: (file: string) => shell.showItemInFolder(file),
+    openWindow,
+    sendToWindow: sendTo,
+    getMemStore: (key: string) => memory.get(key),
+    setMemStore: (key: string, value: unknown) => memory.set(key, value),
+    relaunch: () => {
+      app.relaunch()
+      app.quit()
+    },
+    getOpenFile,
+    resolveResources,
+    getFileIcon,
+    showTerminal: () => { showTerminal() },
+    showVideo: (url: string) => { showVideo(url) },
+    showProcess: () => { showProcess() },
+    getCpuAndMem,
+  }
 
-  handleEvent('showOpenDialog', <IpcShowOpenDialog>(
-    ((options) => dialog.showOpenDialog(options))
-  ))
-  handleEvent('showSaveDialog', <IpcShowSaveDialog>(
-    ((options) => dialog.showSaveDialog(options))
-  ))
-  handleEvent('openExternal', <IpcOpenExternal>((url) => {
-    shell.openExternal(url)
-  }))
-  ipcMain.handle('toggleDevTools', event => event.sender.toggleDevTools())
-  handleEvent('sendToWindow', <IpcSendToWindow>((name, channel, ...args) => {
-    window.sendTo(name, channel, ...args)
-  }))
-  handleEvent('setMemStore', <IpcSetStore>((name, val) => {
-    memStore.set(name, val)
-  }))
-  handleEvent('getMemStore', <IpcGetStore>((name) => memStore.get(name)))
-  memStore.on('change', (name, val) => {
-    window.sendAll('changeMemStore', name, val)
+  for (const [channel, handler] of Object.entries(requests)) handleEvent(channel, handler)
+  ipcMain.handle('isCustomTitlebar', event => senderWindow(event)?.customTitlebar ?? true)
+  ipcMain.handle('toggleDevTools', event => {
+    if (isDev() && senderWindow(event)) event.sender.toggleDevTools()
   })
   ipcMain.handle('showContextMenu', showContextMenu)
-  handleEvent('relaunch', () => {
-    app.relaunch()
-    app.quit()
-  })
-  handleEvent('openPath', <IpcOpenPath>((path: string) => {
-    shell.openPath(path)
-  }))
-  handleEvent('showItemInFolder', <IpcShowItemInFolder>((path: string) => {
-    shell.showItemInFolder(path)
-  }))
-  handleEvent('openWindow', openWindow)
-  ipcMain.handle('isCustomTitlebar', (event) => {
-    const win = window.mirrorOwner(event.sender) || BrowserWindow.fromWebContents(event.sender)
-
-    if (win) {
-      return (win as any).customTitlebar
-    }
-
-    return true
-  })
-  handleEvent('getOpenFile', getOpenFile)
-  handleEvent('showTerminal', () => terminal.showWin())
-  handleEvent('showVideo', <IpcShowVideo>((url) => video.showWin(url)))
-  handleEvent('showProcess', () => processWindow.showWin())
-  handleEvent('resolveResources', <IpcResolveResources>(
-    ((p: string) => resolveResources(p))
-  ))
-  handleEvent('getCpuAndMem', processWindow.getCpuAndMem)
-  handleEvent('getFileIcon', getFileIcon)
+  memory.on('change', (key, value) => sendAll('changeMemStore', key, value))
 }
