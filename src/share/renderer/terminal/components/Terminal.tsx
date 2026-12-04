@@ -1,281 +1,292 @@
 // SPDX-License-Identifier: MIT
-import { Terminal as XTerm, type IDisposable } from '@xterm/xterm'
-import { FitAddon } from '@xterm/addon-fit'
-import { Unicode11Addon } from '@xterm/addon-unicode11'
-import { WebglAddon } from '@xterm/addon-webgl'
-import { CanvasAddon } from '@xterm/addon-canvas'
-import '@xterm/xterm/css/xterm.css'
 import { observer } from 'mobx-react-lite'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { fontFamilyCode } from 'common/theme'
+import { ApplicationLogBuffer } from '../../../common/applicationLogs'
 import { t } from '../../../common/i18n'
+import ConfirmDialog from '../../dialog/ConfirmDialog'
+import { copyText } from '../../lib/clipboard'
 import contextMenu from '../../lib/contextMenu'
 import ToolWindow from '../../tool-window/ToolWindow'
 import store from '../store'
+import { logSearch, parseLogLines, renderLogLines } from './logLines'
 import Style from './Terminal.module.scss'
-
-function palette(theme: string) {
-  const dark = theme === 'dark'
-  const foreground = dark ? '#f0f2f5' : '#20242b'
-  return {
-    foreground,
-    background: dark ? '#202329' : '#ffffff',
-    cursor: foreground,
-    selectionBackground: dark ? '#273c5c' : '#e8f0ff',
-    selectionForeground: foreground,
-  }
-}
-
-function enableRenderer(term: XTerm) {
-  let active = true
-  let contextLoss: IDisposable | undefined
-  function useCanvas() {
-    try {
-      term.loadAddon(new CanvasAddon())
-    } catch {
-      // xterm's built-in DOM renderer remains available.
-    }
-  }
-  try {
-    const webgl = new WebglAddon()
-    term.loadAddon(webgl)
-    contextLoss = webgl.onContextLoss?.(() => {
-      if (!active) return
-      webgl.dispose()
-      useCanvas()
-    })
-  } catch {
-    useCanvas()
-  }
-  return () => {
-    active = false
-    contextLoss?.dispose()
-  }
-}
 
 interface PendingRead {
   id: string
-  live: string[]
+  live: ApplicationLogBuffer
   marked: boolean
   result?: string[]
-  afterApply?: () => void
 }
 
-function attachHistory(term: XTerm, setError: (failed: boolean) => void) {
-  let pending: PendingRead | undefined
-  let active = true
-  let hasOutput = false
-  let trailingCR = false
+type HistoryStatus = 'loading' | 'clearing' | 'ready' | 'failed'
 
-  function append(chunk: string) {
-    if (!chunk) return
-    let display = chunk.replace(/\r?\n/g, '\r\n')
-    if (trailingCR && chunk.startsWith('\n')) display = display.slice(1)
-    trailingCR = chunk.endsWith('\r')
-    hasOutput = true
-    term.write(display)
+function attachHistory(setText: (text: string) => void, setStatus: (status: HistoryStatus) => void) {
+  let pending: PendingRead | undefined
+  let frame: number | undefined
+  let active = true
+  const buffer = new ApplicationLogBuffer()
+
+  function publish() {
+    if (frame !== undefined) return
+    frame = window.requestAnimationFrame(() => {
+      frame = undefined
+      setText(buffer.text())
+    })
   }
 
-  function commit(request: PendingRead) {
+  function apply(request: PendingRead) {
     if (!request.marked || !request.result) return
     pending = undefined
-    // Queue a full reset and the authoritative replay together, behind any
-    // unparsed writes. Resetting only the screen leaves old ANSI modes active.
-    const text = request.result.concat(request.live).join('')
-    const display = (hasOutput ? '\x1bc' : '') + text.replace(/\r?\n/g, '\r\n')
-    if (display) {
-      term.clearSelection?.()
-      term.write(display)
-    }
-    trailingCR = text.endsWith('\r')
-    hasOutput = text.length > 0
-    setError(false)
-    request.afterApply?.()
+    buffer.clear()
+    for (const chunk of request.result) buffer.append(chunk)
+    for (const chunk of request.live.snapshot()) buffer.append(chunk)
+    publish()
+    setStatus('ready')
   }
 
   const offLog = main.on('addLog', (chunk: string) => {
     if (!active) return
-    if (pending?.marked) pending.live.push(chunk)
-    append(chunk)
+    if (pending?.marked) pending.live.append(chunk)
+    buffer.append(chunk)
+    publish()
   })
   const offBoundary = main.on('terminalLogBoundary', (id: string) => {
-    if (!pending || pending.id !== id) return
+    if (pending?.id !== id) return
     pending.marked = true
-    commit(pending)
+    apply(pending)
   })
 
-  async function read(
-    operation: (id: string) => Promise<string[] | number>,
-    afterApply?: () => void,
-  ) {
+  async function read(operation: (id: string) => Promise<string[] | number>, status: 'loading' | 'clearing') {
     const request: PendingRead = {
       id: window.crypto.randomUUID(),
-      live: [],
+      live: new ApplicationLogBuffer(),
       marked: false,
-      afterApply,
     }
     pending = request
+    setStatus(status)
     try {
       const value = await operation(request.id)
       if (pending !== request) return
       request.result = Array.isArray(value) ? value : []
-      commit(request)
+      apply(request)
     } catch {
       if (pending !== request) return
       pending = undefined
-      setError(true)
+      setStatus('failed')
     }
   }
 
-  void read(main.getLogs)
+  const reload = () => read(main.getLogs, 'loading')
+  void reload()
   return {
-    clear: () => read(main.clearLogs, () => term.focus()),
+    reload,
+    clear: () => read(main.clearLogs, 'clearing'),
     dispose() {
       active = false
       pending = undefined
+      if (frame !== undefined) window.cancelAnimationFrame(frame)
       offBoundary()
       offLog()
     },
   }
 }
 
-interface Actions {
-  copy(): void
-  selectAll(): void
-  clear(): void
-}
-
-export default observer(function Terminal() {
-  const host = useRef<HTMLDivElement>(null)
-  const xterm = useRef<XTerm | null>(null)
-  const actions = useRef<Actions | null>(null)
-  const [selected, setSelected] = useState(false)
-  const [error, setError] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  const theme = store.theme
+export default observer(function ApplicationLogs() {
+  const [rawText, setText] = useState('')
+  const [status, setStatus] = useState<HistoryStatus>('loading')
+  const [query, setQuery] = useState('')
+  const [levelFilter, setLevelFilter] = useState('all')
+  const [follow, setFollow] = useState(true)
+  const [confirmClear, setConfirmClear] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [feedback, setFeedback] = useState<'copied' | 'saved' | 'failed' | null>(null)
+  const session = useRef<ReturnType<typeof attachHistory> | null>(null)
+  const copyRequest = useRef(0)
+  const viewport = useRef<HTMLDivElement>(null)
+  const output = useRef<HTMLPreElement>(null)
 
   useEffect(() => {
-    const container = host.current!
-    const term = new XTerm({
-      allowProposedApi: true,
-      disableStdin: true,
-      fontFamily: fontFamilyCode,
-      fontSize: 14,
-      theme: palette(store.theme),
-    })
-    let active = true
-    const cleanup: Array<() => void> = []
-    xterm.current = term
-    setSelected(false)
-    setError(false)
-    try {
-      const fit = new FitAddon()
-      term.loadAddon(fit)
-      term.loadAddon(new Unicode11Addon())
-      term.unicode.activeVersion = '11'
-      term.open(container)
-      cleanup.push(enableRenderer(term))
-      const resize = () => {
-        if (active) fit.fit()
-      }
-      resize()
-      if (typeof ResizeObserver !== 'undefined') {
-        const observer = new ResizeObserver(resize)
-        observer.observe(container)
-        cleanup.push(() => observer.disconnect())
-      } else {
-        window.addEventListener('resize', resize)
-        cleanup.push(() => window.removeEventListener('resize', resize))
-      }
-
-      const history = attachHistory(term, setError)
-      cleanup.push(history.dispose)
-      const selection = term.onSelectionChange?.(() => {
-        if (active) setSelected(term.hasSelection())
-      })
-      cleanup.push(() => selection?.dispose())
-      actions.current = {
-        async copy() {
-          if (!active || !term.hasSelection()) return
-          try {
-            await navigator.clipboard.writeText(term.getSelection())
-            if (active) {
-              term.focus()
-              setError(false)
-            }
-          } catch {
-            if (active) setError(true)
-          }
-        },
-        selectAll() {
-          if (!active) return
-          term.selectAll()
-          term.focus()
-        },
-        clear() {
-          if (active) void history.clear()
-        },
-      }
-    } catch {
-      setError(true)
-    }
+    const history = attachHistory(setText, setStatus)
+    session.current = history
     return () => {
-      active = false
-      actions.current = null
-      xterm.current = null
-      for (const stop of cleanup) stop()
-      term.dispose()
+      session.current = null
+      history.dispose()
     }
-  }, [attempt])
+  }, [])
 
-  useEffect(() => {
-    if (xterm.current) xterm.current.options.theme = palette(theme)
-  }, [theme])
+  const lines = useMemo(() => parseLogLines(rawText), [rawText])
+  const search = useMemo(() => logSearch(query), [query])
+  const results = useMemo(() => {
+    const visible = lines.filter(line => (levelFilter === 'all' || line.level === levelFilter)
+      && (!search || line.text.search(search) !== -1))
+    return {
+      text: visible.map(line => line.text).join('\n'),
+      content: renderLogLines(visible, search),
+      count: visible.length,
+      total: lines.length,
+    }
+  }, [lines, levelFilter, search])
+
+  useLayoutEffect(() => {
+    if (follow && viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight
+  }, [follow, results.text])
+
+  function getSelection() {
+    const selection = window.getSelection()
+    const pre = output.current
+    return pre && pre.contains(selection?.anchorNode ?? null) && pre.contains(selection?.focusNode ?? null)
+      ? selection?.toString() || ''
+      : ''
+  }
+
+  function selectResults() {
+    if (!session.current || !output.current) return
+    viewport.current?.focus()
+    const range = document.createRange()
+    range.selectNodeContents(output.current)
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+  }
+
+  async function copy(text: string) {
+    const history = session.current
+    if (!history || !text) return
+    const request = ++copyRequest.current
+    const current = () => session.current === history && copyRequest.current === request
+    const copied = await copyText(text, current)
+    if (current()) setFeedback(copied ? 'copied' : 'failed')
+  }
+
+  async function save() {
+    if (!session.current || !results.text || saving) return
+    setSaving(true)
+    setFeedback(null)
+    try {
+      const saved = await main.saveApplicationLogs(results.text)
+      if (saved && session.current) setFeedback('saved')
+    } catch {
+      if (session.current) setFeedback('failed')
+    } finally {
+      if (session.current) setSaving(false)
+    }
+  }
+
+  function askToClear() {
+    if (session.current) setConfirmClear(true)
+  }
+
+  function clear() {
+    setConfirmClear(false)
+    setFeedback(null)
+    void session.current?.clear()
+  }
 
   return (
     <ToolWindow
-      theme={theme}
+      className={Style.window}
+      theme={store.theme}
       title={t('applicationLogs')}
       description={t('applicationLogsDescription')}
       actions={
         <>
-          <button type="button" disabled={!selected} onClick={() => actions.current?.copy()}>
-            {t('copy')}
+          <button type="button" disabled={!results.text} onClick={() => void copy(results.text)}>
+            {t('applicationLogsCopyResults')}
           </button>
-          <button type="button" onClick={() => actions.current?.selectAll()}>
-            {t('selectAll')}
-          </button>
-          <button type="button" onClick={() => actions.current?.clear()}>
-            {t('clear')}
+          <button className={Style.save} type="button" disabled={!results.text || saving} onClick={() => void save()}>
+            {t('applicationLogsSaveResults')}
           </button>
         </>
       }
     >
-      {error && (
-        <div className={Style.error} role="alert">
-          {t('applicationLogsError')}
-          <button type="button" onClick={() => setAttempt(value => value + 1)}>
-            {t('retry')}
-          </button>
-        </div>
-      )}
-      <div className={Style.frame}>
+      <div className={Style.toolbar}>
+        <input
+          type="search"
+          value={query}
+          aria-label={t('applicationLogsSearch')}
+          placeholder={t('applicationLogsSearch')}
+          onChange={event => setQuery(event.target.value)}
+        />
+        <select
+          className={Style.levelFilter}
+          value={levelFilter}
+          aria-label={t('applicationLogsLevelFilter')}
+          onChange={event => setLevelFilter(event.target.value)}
+        >
+          <option value="all">{t('applicationLogsLevelAll')}</option>
+          <option value="E">{t('applicationLogsLevelError')}</option>
+          <option value="W">{t('applicationLogsLevelWarning')}</option>
+          <option value="I">{t('applicationLogsLevelInfo')}</option>
+          <option value="D">{t('applicationLogsLevelDebug')}</option>
+          <option value="unknown">{t('applicationLogsLevelUnknown')}</option>
+        </select>
+        <label className={Style.follow}>
+          <input type="checkbox" checked={follow} onChange={event => setFollow(event.target.checked)} />
+          {t('applicationLogsFollow')}
+        </label>
+        <button type="button" disabled={!rawText || status === 'clearing'} onClick={askToClear}>
+          {t('clear')}
+        </button>
+      </div>
+      <div className={Style.log}>
         <div
-          ref={host}
-          className={`terminal ${Style.terminal}`}
+          className={Style.viewport}
+          aria-busy={status === 'loading' || status === 'clearing'}
+          aria-label={t('applicationLogsOutput')}
+          role="region"
+          tabIndex={0}
+          ref={viewport}
+          onKeyDown={event => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' && output.current) {
+              event.preventDefault()
+              selectResults()
+            }
+          }}
           onContextMenu={event => {
             event.preventDefault()
-            const commands = actions.current
-            if (!commands) return
+            const selected = getSelection()
             contextMenu(event, [
-              { label: t('copy'), enabled: !!xterm.current?.hasSelection(), click: commands.copy },
-              { label: t('selectAll'), click: commands.selectAll },
+              { label: t('copy'), enabled: !!selected, click: () => void copy(selected) },
+              { label: t('selectAll'), enabled: !!results.text, click: selectResults },
               { type: 'separator' },
-              { label: t('clear'), click: commands.clear },
+              { label: t('clear'), enabled: !!rawText && status !== 'clearing', click: askToClear },
             ])
           }}
-        />
+        >
+          {results.count > 0 ? (
+            <pre ref={output} style={{ fontFamily: fontFamilyCode }}>{results.content}</pre>
+          ) : status !== 'failed' && (
+            <div className={Style.empty}>
+              {status === 'loading' || status === 'clearing' ? t('toolLoading')
+                : results.total ? t('applicationLogsNoMatches') : t('applicationLogsEmpty')}
+            </div>
+          )}
+        </div>
+        <footer className={Style.footer}>
+          <span>{t('applicationLogsCount', { shown: results.count, total: results.total })}</span>
+          {status === 'failed' && (
+            <div className={Style.error} role="alert">
+              <span>{t('applicationLogsError')}</span>
+              <button type="button" onClick={() => void session.current?.reload()}>{t('retry')}</button>
+            </div>
+          )}
+          {feedback && (
+            <span className={feedback === 'failed' ? Style.error : undefined} role={feedback === 'failed' ? 'alert' : 'status'}>
+              {feedback === 'copied' ? t('copied')
+                : feedback === 'saved' ? t('applicationLogsSaved') : t('applicationLogsActionError')}
+            </span>
+          )}
+        </footer>
       </div>
+      <ConfirmDialog
+        visible={confirmClear}
+        title={t('applicationLogsClearTitle')}
+        message={t('applicationLogsClearMessage')}
+        confirmLabel={t('applicationLogsConfirmClear')}
+        onCancel={() => setConfirmClear(false)}
+        onConfirm={clear}
+      />
     </ToolWindow>
   )
 })

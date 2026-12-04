@@ -144,7 +144,7 @@ for (const mac of [false, true]) {
         'aboutApp', 'checkUpdate...', 'betaUpdateOff', 'separator',
         ...(mac ? ['hideApp', 'hideOthers', 'showAll', 'separator'] : []), 'quitApp',
       ])
-      assert.deepEqual(labels('tools'), ['terminal', 'processManager'])
+      assert.deepEqual(labels('tools'), ['applicationLogs', 'processManager'])
       assert.deepEqual(labels('help'), [
         'reportIssue', 'separator', ...(dev ? ['openUserDataDir', 'debugMainProcess'] : []), 'toggleDevtools',
       ])

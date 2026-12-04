@@ -80,7 +80,7 @@ const windowCases = [
   ['constructor', './main/App.js', 'Scrcpy Plus'],
   ['about', 'share/renderer/about/App.js', 'aboutApp'],
   ['process', 'share/renderer/process/App.js', 'processManager'],
-  ['terminal', 'share/renderer/terminal/App.js', 'terminal'],
+  ['terminal', 'share/renderer/terminal/App.js', 'applicationLogs'],
   ['screencast', './screencast/App.js', 'screencast'],
   ['update', './update/App.js', 'softwareUpdate'],
   ['native-mirror', './native-mirror/App.js', ''],

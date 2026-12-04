@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { writeFile } from 'node:fs/promises'
+import { StringDecoder } from 'node:string_decoder'
+import { dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { ApplicationLogBuffer, applicationLogLimit } from '../../common/applicationLogs'
+import { t } from '../../common/i18n'
 import { create, loadPage, sendTo } from '../lib/window'
 
 let logWindow: ReturnType<typeof create> | undefined
@@ -10,7 +14,7 @@ let closing: {
   unloadVeto?: Electron.Event
   requested: boolean
 } | undefined
-let history: string[] = []
+const history = new ApplicationLogBuffer()
 let capturing = false
 let handlersInstalled = false
 
@@ -26,8 +30,8 @@ export function showWin() {
     name: 'terminal',
     width: 960,
     height: 640,
-    minWidth: 960,
-    minHeight: 640,
+    minWidth: 560,
+    minHeight: 360,
     menu: false,
   })
   logWindow = win
@@ -51,19 +55,20 @@ export function showWin() {
 
 function capture(stream: NodeJS.WriteStream) {
   const write = stream.write
+  const decoder = new StringDecoder('utf8')
   stream.write = function (this: NodeJS.WriteStream, ...args: any[]) {
     const accepted = Reflect.apply(write, this, args) as boolean
     const chunk = args[0]
     const text = typeof chunk === 'string'
-      ? chunk
+      ? decoder.end() + chunk
       : ArrayBuffer.isView(chunk)
-        ? Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength).toString()
-        : undefined
-    if (text !== undefined) {
-      history.push(text)
+        ? decoder.write(Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength))
+        : ''
+    if (text) {
+      const retained = history.append(text)
       if (logWindow && !logWindow.isDestroyed()) {
         try {
-          sendTo('terminal', 'addLog', text)
+          sendTo('terminal', 'addLog', retained)
         } catch {
           // The renderer can disappear during delivery. Keep the stream's result.
         }
@@ -87,12 +92,28 @@ function registerHandlers() {
   handlersInstalled = true
   ipcMain.handle('getLogs', (event, requestId?: string) => {
     markBoundary(event, requestId)
-    return history.slice()
+    return history.snapshot()
   })
   ipcMain.handle('clearLogs', (event, requestId?: string) => {
-    history = []
+    history.clear()
     markBoundary(event, requestId)
     return 0
+  })
+  ipcMain.handle('saveApplicationLogs', async (event, text: unknown) => {
+    const win = logWindow
+    if (!win || win.isDestroyed() || event.sender !== win.webContents ||
+      event.senderFrame !== win.webContents.mainFrame) throw new Error('Invalid application log export sender')
+    if (typeof text !== 'string' || !text.length || text.length > applicationLogLimit) {
+      throw new Error('Invalid application log export content')
+    }
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      defaultPath: 'scrcpy-plus-logs.txt',
+      filters: [{ name: t('applicationLogsTextFile'), extensions: ['txt'] }],
+      properties: ['showOverwriteConfirmation'],
+    })
+    if (canceled || !filePath) return false
+    await writeFile(filePath, text, 'utf8')
+    return true
   })
 }
 

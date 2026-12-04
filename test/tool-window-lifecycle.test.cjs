@@ -14,33 +14,42 @@ async function mount(t, Component) {
   await act(async () => root.render(React.createElement(Component)))
   return { host, unmount }
 }
-test('application log unmount removes its subscription and ignores late initial logs', async t => {
-  const request = deferred(), writes = [], listeners = new Set(), disposed = [], menus = [], cleared = []
-  class Terminal {
-    options = {}; unicode = {}; loadAddon() {} open() {} write(value) { writes.push(value) }
-    dispose() { disposed.push(true) } hasSelection() { assert.equal(disposed.length, 0); return false } selectAll() { assert.equal(disposed.length, 0) } clear() { assert.equal(disposed.length, 0) } focus() { assert.equal(disposed.length, 0) }
-  }
+test('application log unmount removes its subscription and ignores queued work', async t => {
+  const request = deferred(), listeners = new Map(), menus = [], cleared = [], frames = new Set()
+  window.requestAnimationFrame = callback => { frames.add(callback); return callback }
+  window.cancelAnimationFrame = callback => frames.delete(callback)
   const Component = load('src/share/renderer/terminal/components/Terminal.tsx', {
-    '@xterm/xterm': { Terminal }, '@xterm/addon-fit': { FitAddon: class { fit() {} } },
-    '@xterm/addon-webgl': { WebglAddon: class {} }, '@xterm/addon-canvas': { CanvasAddon: class {} },
-    '@xterm/addon-unicode11': { Unicode11Addon: class {} }, '@xterm/xterm/css/xterm.css': {},
     '../store': { theme: 'dark' }, '../../lib/contextMenu': (_, items) => menus.push(items),
-    '../../../common/i18n': { t: key => key }, 'common/theme': {},
-  }, { main: { getLogs: () => request.promise, clearLogs: async () => cleared.push(true), on: (_, listener) => { listeners.add(listener); return () => listeners.delete(listener) } } }).default
+    '../../../common/i18n': { t: key => key }, '../../common/i18n': { t: key => key },
+    'common/theme': { fontFamilyCode: 'monospace' },
+  }, {
+    main: {
+      getLogs: () => request.promise,
+      clearLogs: async () => cleared.push(true),
+      on(name, listener) { listeners.set(name, listener); return () => listeners.delete(name) },
+    },
+  }).default
   const f = await mount(t, Component)
-  const listener = [...listeners][0]
-  await act(async () => listener('live\n'))
-  assert.deepEqual(writes, ['live\r\n'])
-  await act(async () => f.host.querySelector('.terminal').dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true })))
+  const listener = listeners.get('addLog')
+  await act(async () => {
+    listener('live\n')
+    const frame = [...frames][0]
+    frames.delete(frame)
+    frame()
+  })
+  assert.equal(f.host.querySelector('pre').textContent, 'live')
+  await act(async () => f.host.querySelector('[role=region]').dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true })))
+  listener('pending animation frame')
+  assert.equal(frames.size, 1)
   await f.unmount()
   assert.equal(listeners.size, 0)
+  assert.equal(frames.size, 0)
   menus[0].filter(item => item.click).forEach(item => item.click())
-  assert.deepEqual(cleared, [], 'a queued native menu action must not touch a disposed terminal')
+  assert.deepEqual(cleared, [], 'a queued native menu action must not clear logs after unmount')
   request.resolve(['late'])
   await tick()
   listener('queued after unsubscribe')
-  assert.deepEqual(writes, ['live\r\n'])
-  assert.equal(disposed.length, 1)
+  assert.equal(frames.size, 0)
 })
 test('auxiliary process store polls only while mounted and ignores disposed results', async () => {
   const requests = [], timers = new Set()

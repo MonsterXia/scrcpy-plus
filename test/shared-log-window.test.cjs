@@ -1,10 +1,8 @@
 const assert = require('node:assert/strict')
 const { EventEmitter } = require('node:events')
-const fs = require('node:fs')
-const path = require('node:path')
 const { test } = require('node:test')
-const vm = require('node:vm')
-const { transformSync } = require('esbuild')
+const { setup, load } = require('./helpers/workspace-renderer.cjs')
+setup()
 
 function fixture() {
   const channels = new Map()
@@ -27,7 +25,11 @@ function fixture() {
     create(options) {
       const win = Object.assign(new EventEmitter(), {
         options, destroyed: false, focuses: 0,
-        webContents: { send: (...args) => events.push([options.name, ...args]), isDestroyed: () => win.destroyed },
+        webContents: {
+          mainFrame: {},
+          send: (...args) => events.push([options.name, ...args]),
+          isDestroyed: () => win.destroyed,
+        },
         focus() {
           assert.equal(this.destroyed, false, 'only a live log window may be focused')
           this.focuses++
@@ -46,21 +48,21 @@ function fixture() {
     loadPage(win, query) { win.page = query.page },
     sendTo(...args) { events.push(args) },
   }
-  const filename = path.resolve('src/share/main/window/terminal.ts')
-  const code = transformSync(fs.readFileSync(filename, 'utf8'), { loader: 'ts', format: 'cjs' }).code
-  const module = { exports: {} }
-  vm.runInNewContext(code, {
-    module, exports: module.exports, Buffer, console, process,
-    require(id) {
-      if (id.endsWith('/lib/window')) return windowApi
-      if (id === 'electron') return { ipcMain: { handle(channel, callback) {
+  const saves = [], writesToDisk = []
+  const dialogResult = { canceled: false, filePath: 'chosen-log.txt' }
+  const terminal = load('src/share/main/window/terminal.ts', {
+    '../lib/window': windowApi,
+    '../../common/i18n': { t: key => key },
+    'node:fs/promises': { writeFile: async (...args) => writesToDisk.push(args) },
+    electron: {
+      ipcMain: { handle(channel, callback) {
         assert.equal(channels.has(channel), false, 'register an IPC handler only once')
         channels.set(channel, callback)
-      } } }
-      return require(id)
+      } },
+      dialog: { showSaveDialog: async (...args) => { saves.push(args); return dialogResult } },
     },
-  }, { filename })
-  return { terminal: module.exports, windows, process, events, writes, channels }
+  }, { Buffer, process })
+  return { terminal, windows, process, events, writes, channels, saves, writesToDisk, dialogResult }
 }
 
 test('the log window focuses only a live singleton and can reopen after direct destruction', () => {
@@ -75,6 +77,49 @@ test('the log window focuses only a live singleton and can reopen after direct d
   terminal.showWin()
   assert.equal(windows.length, 2)
   assert.equal(windows[1].page, 'terminal')
+})
+
+test('export accepts only the log window main frame and writes UTF-8 after the user picks a destination', async () => {
+  const { terminal, windows, channels, saves, writesToDisk, dialogResult } = fixture()
+  terminal.showWin()
+  const save = channels.get('saveApplicationLogs')
+  assert.equal(typeof save, 'function')
+  const sender = windows[0].webContents
+  await assert.rejects(save({ sender, senderFrame: {} }, 'intercepted'))
+  assert.deepEqual(saves, [])
+  const event = { sender, senderFrame: sender.mainFrame }
+  const text = '12:00:00.000 W app: 中文'
+  assert.equal(await save(event, text), true)
+  assert.equal(saves[0][0], windows[0])
+  assert.equal(saves[0][1].defaultPath, 'scrcpy-plus-logs.txt')
+  assert.deepEqual(writesToDisk, [['chosen-log.txt', text, 'utf8']])
+  dialogResult.canceled = true
+  assert.equal(await save(event, 'discarded'), false)
+  assert.equal(writesToDisk.length, 1)
+})
+
+test('log history retains recent output within its size limit', () => {
+  const { terminal, process, channels } = fixture()
+  terminal.init()
+  terminal.showWin()
+  process.stdout.write('old diagnostic\n')
+  process.stdout.write('a'.repeat(512 * 1024))
+  process.stderr.write('recent exception\n')
+  const text = channels.get('getLogs')().join('')
+  assert.ok(text.length <= 512 * 1024)
+  assert.ok(text.endsWith('recent exception\n'))
+  assert.equal(text.includes('old diagnostic'), false)
+})
+
+test('log capture reconstructs split UTF-8 writes without mixing stdout and stderr', () => {
+  const { terminal, process, channels } = fixture()
+  terminal.init()
+  terminal.showWin()
+  const bytes = Buffer.from('日志\n')
+  process.stdout.write(bytes.subarray(0, 1))
+  process.stderr.write(Buffer.from('warning\n'))
+  process.stdout.write(bytes.subarray(1))
+  assert.deepEqual(Array.from(channels.get('getLogs')()), ['warning\n', '日志\n'])
 })
 
 test('initializing twice keeps stream callbacks, backpressure and log events single', () => {

@@ -44,7 +44,7 @@ const pages = new Map<string, WindowPage>([
   }],
   ['terminal', {
     load: () => import('share/renderer/terminal/App.js'),
-    title: () => t('terminal'),
+    title: () => t('applicationLogs'),
   }],
   ['update', {
     load: () => import('./update/App.js'),
