@@ -377,6 +377,14 @@ Echo / surunzi 的 `2b1439ff` 包含 `src/renderer/screencast/App.tsx` 和 `stor
 - 复验先运行 `npm run build:preload`、`npm run build:renderer`，再执行 `node script/check-harmony-mirror.mjs`。该检查在临时配置中启动真实 Electron，主进程为合成设备 IPC 夹具。路由与目标基础行为也在旧 renderer 上对照过。`node --test test/screencast-*.test.cjs test/text-input-toolbar.test.cjs test/automation-frame-source.test.cjs` 的 114 项及 lint/i18n 通过。独立工具栏探针通过中英文和浅深四组。全仓 TypeScript 检查仍报告设备、面板及既有 JPEG Blob 类型诊断。
 - 回退该组件提交并重建 renderer 可恢复原页面，无存储迁移。真实鸿蒙设备、原生 H.264 传输与最终安装包的关闭/重开及物理输入尚未在本批验证。
 
+## 鸿蒙投屏画布、客户端与工具栏
+
+以 `622e369d` 的 preload 帧桥、捕获会话、工具栏入口及画布行为为契约，重新实现 `ScreencastClient.ts`、`Screencast.tsx`、`Toolbar.tsx` 和对应 SCSS。画布继续保留最近的有效预览；启动失败时撤回自动化预览，加载覆盖层仍可显示最近一帧。捕获会话和主进程的释放归属、H.264 提升握手、坐标投影和窗体生命周期继续沿用已经替换的组件。
+
+工具栏保留五种系统按键、截图、质量切换、置顶、文本输入、焦点回返和快捷键。样式和组件保留共享面板与状态合约的现有来源登记。沿可读的 Git 历史核对 `ToolbarToggle.tsx` 和原生投屏 `Toolbar.tsx`，同源命中为通用导入，历史对象缺口仍按来源专项追踪。
+
+Windows 定向 133 项与全量 2,294 项通过，15 项平台跳过。独立复核 191 项，并在无头 Chrome 对比本次和基线的画布几何、两路模拟画面、鸿蒙和原生投屏工具的颜色和像素、键盘和取消释放，实际 renderer 构建及 i18n 通过。真实 Electron 全屏、设备帧流、键鼠及系统剪贴板、拔插重开和安装版留在设备及发行验收。
+
 ## 鸿蒙交互 Shell 与桌面 WebView 枚举
 
 以远端 `master` 的 `7868a337`、Echo 上游 `2b1439ff` 和现有 renderer/preload IPC 为契约。基线范围 blame 在 `src/main/lib/hdc/shell.ts` 的 73 行中命中 67 行；`webview.ts` 的 46 行中命中 12 行（含入口和空行）。blame 作为溯源，不当作全量重写比例。
