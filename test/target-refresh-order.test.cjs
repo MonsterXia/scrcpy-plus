@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
+const { autorun } = require('mobx')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -119,16 +120,74 @@ test('superseded result is ignored even while the latest request is pending', as
   assert.deepEqual(f.notifications.map(([, options]) => options.icon), ['error', 'success'])
 })
 
-test('late initialization result cannot replace a completed tracker refresh', async () => {
-  const f = await fixture({ initialize: false })
-  const newer = f.event()
-  f.requests[1].resolve([target('current')])
-  await newer
+test('an obsolete startup result cannot make a saved target routable while the tracker is pending', async () => {
+  const saved = { key: 'saved', platform: 'android', state: 'ready' }
+  const f = await fixture({ initialize: false, saved: { panel: 'shell', overviewTarget: saved } })
+  const states = []
+  const stop = autorun(() => states.push([f.store.ready, f.store.target?.key]))
+  try {
+    const tracker = f.event()
+    f.requests[0].resolve([saved])
+    await tick()
+    assert.equal(f.store.ready, false)
+    assert.equal(f.store.target, null)
+    assert.equal(f.store.overviewTarget, null)
+    assert.deepEqual(f.writes, [])
+
+    const current = { key: 'current', platform: 'android', state: 'ready' }
+    f.requests[1].resolve([current])
+    assert.equal(await tracker, true)
+    assert.deepEqual(states, [[false, undefined], [true, 'current']])
+    assert.equal(f.store.panel, 'shell')
+  } finally {
+    stop()
+  }
+})
+
+test('the latest tracker inventory finishes startup while the older request is unresolved', async () => {
+  const saved = { key: 'saved', platform: 'android', state: 'ready' }
+  const f = await fixture({ initialize: false, saved: { panel: 'shell', overviewTarget: saved } })
+  const tracker = f.event()
+  const updated = { ...saved, name: 'live device' }
+  f.requests[1].resolve([target('first'), updated])
+  assert.equal(await tracker, true)
+  await tick()
+  assert.equal(f.store.ready, true, 'obsolete startup IPC must not gate readiness')
+  assert.deepEqual(copy(f.store.target), updated)
+  const writes = copy(f.writes)
+
   f.requests[0].resolve([target('obsolete')])
   await tick()
+  assert.deepEqual(copy(f.store.targets), [target('first'), updated])
+  assert.deepEqual(f.writes, writes)
+})
+
+test('the latest startup failure shows an error and a retry can use the saved choices', async () => {
+  const saved = { key: 'saved', platform: 'android', state: 'ready' }
+  const harmony = target('harmony')
+  const f = await fixture({
+    initialize: false,
+    saved: { panel: 'shell', target: harmony, mirrorTarget: saved, overviewTarget: saved },
+  })
+  const tracker = f.event()
+  f.requests[1].reject(new Error('newest discovery failed'))
+  assert.equal(await tracker, false)
+  await tick()
   assert.equal(f.store.ready, true)
-  assert.deepEqual(copy(f.store.targets), [target('current')])
-  assert.equal(f.store.target.key, 'current')
+  assert.equal(f.store.targetsError, true)
+  assert.equal(f.store.target, null)
+  assert.equal(f.store.overviewTarget, null)
+  assert.equal(f.store.mirrorTarget, null)
+  assert.deepEqual(f.writes.filter(([, name]) => ['target', 'mirrorTarget', 'overviewTarget'].includes(name)), [])
+
+  const retry = f.event()
+  f.requests[2].resolve([target('first'), harmony, saved])
+  assert.equal(await retry, true)
+  assert.equal(f.store.targetsError, false)
+  assert.equal(f.store.target.key, saved.key)
+  assert.equal(f.store.mirrorTarget.key, saved.key)
+  assert.equal(f.store.harmonyTarget.key, harmony.key)
+  assert.equal(f.store.panel, 'shell')
 })
 
 
