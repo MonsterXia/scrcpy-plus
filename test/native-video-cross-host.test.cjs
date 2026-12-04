@@ -1,6 +1,8 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const path = require('node:path')
+const fs = require('node:fs/promises')
+const os = require('node:os')
 const Module = require('node:module')
 const { buildSync } = require('esbuild')
 const { execFileSync } = require('node:child_process')
@@ -16,14 +18,14 @@ const tcpHeader = '  sl local_address rem_address st tx_queue rx_queue tr tm->wh
 const stat = started => `123 (xdevice_scrcpy) S ${'0 '.repeat(18)}${started} 0`
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
 
-function fixture(change = {}) {
+function fixture(change = {}, cacheDir) {
   const state = {
     running: true, command, hash: manifest.libraries[1].sha256, started: '456',
     unix: `${unixHeader}\n0: 00000002 0 10000 1 1 888 @scrcpy_grpc_socket`,
     tcp: tcpHeader + '\n 0: 00000000:1F4C 00000000:0000 0A 0:0 0:0 0 2000 0 999',
     tcp6: tcpHeader, ...change,
   }
-  const native = new mod.exports.NativeVideo({ port: 8710, connectKey: 'synthetic' })
+  const native = new mod.exports.NativeVideo({ port: 8710, connectKey: 'synthetic', cacheDir })
   const calls = []
   let kills = 0, removed = false
   native.run = async args => {
@@ -149,6 +151,26 @@ test('foreground preserves its own standby and another living local journal owne
   f.native.ownership = { async recover() {}, async hasRecords() { return true } }
   await f.native.recoverOrphans(true)
   assert.equal(f.calls.length, 0)
+})
+
+test('a local ownership record published during cross-host inspection prevents the stop', async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'native-cross-host-local-'))
+  t.after(() => fs.rm(directory, { recursive: true, force: true }))
+  const f = fixture({}, directory)
+  const run = f.native.run
+  let recorded = false
+  f.native.run = async args => {
+    if (!recorded && args[1].startsWith('cat /proc/net/unix ')) {
+      recorded = true
+      await f.native.ownership.save({ name, devicePid: '123', started: '456' })
+    }
+    return run(args)
+  }
+  await f.native.recoverOrphans(true)
+  assert.equal(recorded, true)
+  assert.equal(f.kills(), 0)
+  assert.equal(f.calls.some(([, cmd]) => cmd.includes('kill -9')), false)
+  assert.equal(await f.native.ownership.hasRecords(), true)
 })
 
 test('a client appearing during the idle observation interval prevents cleanup', async t => {

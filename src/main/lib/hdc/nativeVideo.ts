@@ -202,10 +202,15 @@ export class NativeVideo {
         if (error !== recoveryCancelled) throw error
       }
     }
-    // Only foreground callers may reclaim a disconnected session without a
-    // local journal. Never reclaim our own standby or another live local owner.
-    if (crossHost && canRecover() && !this.name && !await this.ownership?.hasRecords() && canRecover()) {
-      this.crossHostRecovery ||= recoverDisconnectedNative(command => this.shell(command), canRecover)
+    // Inspect a disconnected session only when no local owner is known.
+    // A concurrent standby can publish its record during inspection.
+    const canReclaim = async () => {
+      if (!canRecover() || this.name) return false
+      const recorded = await this.ownership?.hasRecords()
+      return !recorded && !this.name && canRecover()
+    }
+    if (crossHost && await canReclaim()) {
+      this.crossHostRecovery ||= recoverDisconnectedNative(command => this.shell(command), canReclaim)
         .finally(() => { this.crossHostRecovery = undefined })
       await this.crossHostRecovery
     }
