@@ -86,6 +86,9 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
     screencast.changeServer(port)
     for (const [key, target] of current) if (target.platform === 'harmony') current.delete(key)
   })
+  deviceEvents.on('remove', (key: string) => {
+    if (current.get(key)?.platform === 'harmony') current.delete(key)
+  })
   reconcileTools = onIosDiscovery
   handleEvent('getDevices', getDevices)
   handleEvent('getDeviceOverview', async (key: string) => {

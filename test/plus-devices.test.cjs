@@ -927,3 +927,40 @@ test('device discovery does not restore an old Harmony snapshot while another pl
   assert.equal(api.getCurrentDevice(target.key), undefined)
   assert.deepEqual(Array.from((await api.getDevices()).errors), [])
 })
+
+test('a tracker removal drops the ready Harmony target before the pending discovery publishes', async () => {
+  const { EventEmitter } = require('node:events')
+  const deviceEvents = new EventEmitter()
+  const readingHarmony = Promise.withResolvers()
+  const finishAndroid = Promise.withResolvers()
+  const target = { key: 'deleted', name: 'Old Harmony' }
+  let hold = false
+  let attached = true
+  const api = load('src/main/lib/devices/index.ts', {
+    electron: { app: { on() {} } },
+    'share/main/lib/util': { handleEvent() {} },
+    '../hdc': {
+      deviceEvents,
+      async getHarmonyTargetSnapshot() {
+        if (hold) readingHarmony.resolve()
+        return { targets: attached ? [target] : [], isCurrent: () => attached }
+      },
+    },
+    './android': { discoverAndroid: () => hold ? finishAndroid.promise : Promise.resolve([]) },
+    './ios-usbmux': { discoverIos: async () => [] },
+    '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
+    '../../window/screencast': { listSessions: () => [] },
+  })
+  api.init()
+  await api.getDevices()
+  assert.equal(api.getCurrentDevice(target.key).key, target.key)
+  hold = true
+  const pending = api.getDevices()
+  await readingHarmony.promise
+  attached = false
+  deviceEvents.emit('remove', target.key)
+  assert.equal(api.getCurrentDevice(target.key), undefined)
+  finishAndroid.resolve([])
+  assert.deepEqual(Array.from((await pending).targets), [])
+  assert.equal(api.getCurrentDevice(target.key), undefined)
+})

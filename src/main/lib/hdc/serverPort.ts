@@ -112,6 +112,8 @@ export async function stopLocalHdcServer(expectedPort: number) {
   // bypassing discovery's cache, and signal only the PID that was checked.
   const selected = await findLocalHdcServer(false)
   if (selected?.port !== expectedPort) return false
+  const listeners = await listenerPorts(selected.pid)
+  if (!listeners.includes(expectedPort) || !(await hasServerGreeting(expectedPort))) return false
   try {
     process.kill(Number(selected.pid), 'SIGKILL')
     cached = undefined

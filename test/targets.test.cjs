@@ -53,6 +53,7 @@ async function loadTargets(client, detectServerPort = async () => undefined, con
   logs.length = 0
   return {
     getTargets: async (...args) => JSON.parse(JSON.stringify(await handlers.get('getTargets')(...args))),
+    getSnapshot: module.exports.getHarmonyTargetSnapshot,
     getOverview: (...args) => handlers.get('getOverview')(...args),
     openCli: handlers.get('openHdcCli'),
     willQuit: lifecycle.get('will-quit'),
@@ -269,6 +270,33 @@ test('tracker failure keeps the already queued removal notification for the same
   assert.deepEqual(f.notifications, [['main', 'changeTarget']])
 })
 
+test('an observed HDC removal invalidates already read and in-flight inventories', async () => {
+  const { EventEmitter } = require('node:events')
+  const tracker = Object.assign(new EventEmitter(), { end() {} })
+  const pending = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  let hold = false
+  const f = await loadTargets({
+    trackTargets: async () => tracker,
+    listTargets: async () => ['gone'],
+    readParameters() {
+      if (!hold) return parameters('6.0.0')
+      started.resolve()
+      return pending.promise
+    },
+  }, undefined, { schedule: () => {} })
+  const snapshot = await f.getSnapshot()
+  assert.equal(snapshot.isCurrent(), true)
+  hold = true
+  const read = f.getSnapshot()
+  await started.promise
+  tracker.emit('remove', 'gone')
+  const rejected = assert.rejects(read, /HDC membership changed/)
+  pending.resolve(parameters('6.0.0'))
+  await rejected
+  assert.equal(snapshot.isCurrent(), false)
+})
+
 test('a new discovered HDC PID on the same port replaces the target snapshot owner', async () => {
   let pid = '123'
   const switched = []
@@ -370,16 +398,39 @@ test('will-quit waits once for the selected local HDC shutdown after earlier cle
 })
 
 test('HDC shutdown rechecks the PID owner and current port instead of using cached discovery', async () => {
+  const { EventEmitter } = require('node:events')
   const { load } = require('./helpers/overview-fixture.cjs')
   const calls = []
+  const checks = []
   let port = 8710
+  let listener = 55578
   const api = load('src/main/lib/hdc/serverPort.ts', {
     'node:fs/promises': { readFile: async () => '123\n' },
+    'node:net': { createConnection(options) {
+      checks.push(options.port)
+      const socket = Object.assign(new EventEmitter(), {
+        read() {
+          const prefix = Buffer.alloc(12)
+          prefix.writeUInt32BE(16)
+          prefix.write('OHOS HDC', 4)
+          return prefix
+        },
+        destroy() {},
+      })
+      setImmediate(() => socket.emit('readable'))
+      return socket
+    } },
     'node:child_process': {
       execFile(command, args, _options, finish) {
         assert.equal(command, 'powershell.exe')
-        assert.match(args.at(-1), /GetOwnerSid/)
-        finish(null, { stdout: `hdc.exe -m -s 127.0.0.1:${port}` })
+        const query = args.at(-1)
+        if (query.includes('Get-NetTCPConnection')) {
+          assert.match(query, /-OwningProcess 123/)
+          finish(null, { stdout: String(listener) })
+        } else {
+          assert.match(query, /GetOwnerSid/)
+          finish(null, { stdout: `hdc.exe -m -s 127.0.0.1:${port}` })
+        }
       },
     },
   }, { process: { platform: 'win32', kill: (...args) => calls.push(args) } })
@@ -388,8 +439,13 @@ test('HDC shutdown rechecks the PID owner and current port instead of using cach
   assert.equal(await api.stopLocalHdcServer(8710), false)
   assert.deepEqual(calls, [])
   port = 8710
+  assert.equal(await api.stopLocalHdcServer(8710), false)
+  assert.deepEqual(calls, [])
+  assert.deepEqual(checks, [])
+  listener = 8710
   assert.equal(await api.stopLocalHdcServer(8710), true)
   assert.deepEqual(calls, [[123, 'SIGKILL']])
+  assert.deepEqual(checks, [8710])
 })
 
 test('recognizes local HDC daemon arguments and rejects client or remote addresses', () => {

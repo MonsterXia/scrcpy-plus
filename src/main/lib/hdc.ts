@@ -39,6 +39,7 @@ const defaultPort = Number.isNaN(configuredPort) ? 8710 : configuredPort
 if (defaultPort < 1 || defaultPort > 65535) throw new RangeError('Invalid OHOS_HDC_SERVER_PORT')
 let endpoint = { host: '127.0.0.1', port: defaultPort }
 let endpointOwner: string | undefined
+let removalRevision = 0
 // Conservative budget for this small read only; not yet calibrated on devices.
 const MEMORY_TIMEOUT_MS = 10_000
 // Allow more headroom for RenderService work; still pending device calibration.
@@ -73,6 +74,7 @@ function subscribeToTargets(current: Client) {
     for (const event of ['add', 'remove'] as const) {
       tracker.on(event, (key: string) => {
         if (subscription !== attempt) return
+        if (event === 'remove') removalRevision++
         deviceEvents.emit(event, key)
         setTimeout(() => {
           if (client === current) window.sendTo('main', 'changeTarget')
@@ -114,7 +116,12 @@ async function readTargets(includeUnavailable: boolean): Promise<{ targets: ITar
   await ensureConnection()
   const route = endpoint
   const source = client
-  const isCurrent = () => route === endpoint
+  const revision = removalRevision
+  const isCurrent = () => route === endpoint && revision === removalRevision
+  const verifyInventory = () => {
+    assertCurrentRoute(route, 'enumeration')
+    if (revision !== removalRevision) throw new Error('HDC membership changed during enumeration')
+  }
   let connectKeys: string[]
   try {
     connectKeys = await source.listTargets()
@@ -123,7 +130,7 @@ async function readTargets(includeUnavailable: boolean): Promise<{ targets: ITar
     throw new Error('Failed to list HDC targets')
   }
 
-  assertCurrentRoute(route, 'enumeration')
+  verifyInventory()
   deviceEvents.emit('targets', connectKeys)
   if (connectKeys.length === 0) {
     logger.info('No HDC targets connected')
@@ -136,7 +143,7 @@ async function readTargets(includeUnavailable: boolean): Promise<{ targets: ITar
       timeoutMs: PARAMETERS_TIMEOUT_MS,
     }))
   )))
-  assertCurrentRoute(route, 'enumeration')
+  verifyInventory()
   const targets: ITarget[] = []
   for (const [index, reply] of parameters.entries()) {
     const key = connectKeys[index]
