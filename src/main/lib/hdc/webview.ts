@@ -1,4 +1,4 @@
-import axios from 'axios'
+import { hasWebviewSocket, readWebviewTargets } from './webviewTargets'
 import { bindHdcRoute } from './base'
 import { parseForegroundBundle } from './foregroundBundle'
 import { handleEvent } from 'share/main/lib/util'
@@ -6,29 +6,6 @@ import { create } from 'share/main/lib/window'
 import type { IpcGetHarmonyWebviewBundle, IpcGetWebviews, IpcInspectHarmonyWebview } from 'common/types'
 
 const DISCOVERY_TIMEOUT_MS = 5000
-
-export function hasWebviewSocket(list: string, pid: number, listeningOnly = false) {
-  // /proc/net/unix: Num RefCount Protocol Flags Type St Inode Path.
-  return list.split('\n').some(line => {
-    const fields = line.trim().split(/\s+/)
-    return fields.length === 8 && /^[\da-f]+:$/i.test(fields[0]) &&
-      fields.slice(1, 6).every(value => /^[\da-f]+$/i.test(value)) &&
-      (!listeningOnly || (/^0+$/.test(fields[2]) && /^0*10000$/.test(fields[3]) &&
-        /^0*1$/.test(fields[4]) && /^0*1$/.test(fields[5]))) &&
-      /^\d+$/.test(fields[6]) && fields[7] === `@webview_devtools_remote_${pid}`
-  })
-}
-
-export async function readWebviewTargets(port: number, signal: AbortSignal) {
-  const { data } = await axios.get(`http://127.0.0.1:${port}/json`, {
-    signal, proxy: false, maxRedirects: 0, maxContentLength: 2 * 1024 * 1024,
-    responseType: 'json', transitional: { silentJSONParsing: false },
-  })
-  if (!Array.isArray(data) || !data.every(item => item && typeof item === 'object' && !Array.isArray(item))) {
-    throw new Error('Invalid WebView target list')
-  }
-  return data
-}
 
 function bindDesktopPageSocket(id: unknown, advertised: unknown, port: number): string | null {
   if (typeof id !== 'string' || typeof advertised !== 'string' || !Number.isInteger(port) || port < 1 || port > 65535) return null

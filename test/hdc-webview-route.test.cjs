@@ -48,6 +48,18 @@ async function fixture() {
       }
     },
   })
+  const webviewTargets = load('src/main/lib/hdc/webviewTargets.ts', {
+    axios: { async get(url, options) {
+      assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/json$/)
+      assert.equal(options.proxy, false)
+      assert.equal(options.maxRedirects, 0)
+      options.signal.throwIfAborted()
+      const port = Number(new URL(url).port)
+      calls.push(['http', port])
+      await hooks.http?.(port)
+      return { data: [page('page-' + port)] }
+    } },
+  })
   const webview = load('src/main/lib/hdc/webview.ts', {
     './base': base,
     'share/main/lib/util': util,
@@ -62,21 +74,12 @@ async function fixture() {
       windows.push(record)
       return record
     } },
-    axios: { async get(url, options) {
-      assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/json$/)
-      assert.equal(options.proxy, false)
-      assert.equal(options.maxRedirects, 0)
-      options.signal.throwIfAborted()
-      const port = Number(new URL(url).port)
-      calls.push(['http', port])
-      await hooks.http?.(port)
-      return { data: [page('page-' + port)] }
-    } },
+    './webviewTargets': webviewTargets,
   })
   webview.init()
   const automation = load('src/main/lib/hdc/webviewInspection.ts', {
     './base': base,
-    './webview': webview,
+    './webviewTargets': webviewTargets,
     './bundle': { async getTopBundle(_key, ctx) {
       assert.equal(await ctx.shell('aa dump -a'), dump)
       return { pid, name: 'fixture.app' }

@@ -341,7 +341,7 @@ export default observer(function Webview() {
       <div className={Style.body} ref={surfaceRef} onKeyDown={navigatePageRows}>
         <LunaDataGrid
           rowHeight={28}
-          key={bundle.pid}
+          key={JSON.stringify([bundle.pid, bundle.generation])}
           onSelect={(node) => select((Array.isArray(node) ? node[0] : node)?.data.id)}
           onDeselect={() => select()}
           columns={columns.get()}

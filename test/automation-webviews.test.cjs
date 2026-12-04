@@ -74,7 +74,8 @@ function harmonyFixture(state, port) {
     './bundle': { getTopBundle: async device => { checkKey(device); return { pid } } },
     './base': { bindHdcRoute: () => ({
       endpoint: { host: '127.0.0.1', port: 8710, bin: 'fixture' },
-      signal: new AbortController().signal, assertCurrent() {}, canCleanUp: () => true,
+      signal: new AbortController().signal, authoritySignal: new AbortController().signal,
+      assertCurrent() {}, canCleanUp: () => true,
     }), reserveWebviewPort: async () => ({ port, local: `tcp:${port}`, release() {} }) },
     './hostCommand': { runHostCommand: async (_endpoint, device, args, request) => {
       checkKey(device)

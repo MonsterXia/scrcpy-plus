@@ -22,7 +22,7 @@ async function harness() {
   function load(file) {
     const module = { exports: {} }
     const { code } = transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' })
-    vm.runInNewContext(code, { module, exports: module.exports, Buffer,
+    vm.runInNewContext(code, { module, exports: module.exports, Buffer, AbortController,
       require(id) {
         if (id === './hilogSessions') return load('src/main/lib/hdc/hilogSessions.ts')
         if (id === './processList') return load('src/main/lib/hdc/processList.ts')

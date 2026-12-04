@@ -8,7 +8,7 @@ import { getTopBundle } from './bundle'
 import { runFiniteShell } from './finiteShell'
 import { runHostCommand } from './hostCommand'
 import { forward, listForwards, removeForward } from './port'
-import { hasWebviewSocket, readWebviewTargets } from './webview'
+import { hasWebviewSocket, readWebviewTargets } from './webviewTargets'
 
 async function withForegroundPages<T>(
   key: string,
@@ -92,7 +92,7 @@ async function withForegroundPages<T>(
     const cleanup: DeviceOperationContext = {
       ...device,
       deadline: Date.now() + 5000,
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.any([route.authoritySignal, AbortSignal.timeout(5000)]),
       host: args => {
         if (!route.canCleanUp()) throw new Error('HDC endpoint changed during WebView cleanup')
         return runHostCommand(route.endpoint, key, args, cleanup)
