@@ -115,6 +115,17 @@ export async function reserveWebviewPort() {
   }
 }
 
+type UnconfirmedForward = {
+  lease: Awaited<ReturnType<typeof reserveWebviewPort>>
+  failure: unknown
+}
+const unconfirmedForwards = new Map<string, UnconfirmedForward>()
+
+function resolveForward(authority: string, attempt: UnconfirmedForward) {
+  if (unconfirmedForwards.get(authority) === attempt) unconfirmedForwards.delete(authority)
+  attempt.lease.release()
+}
+
 export async function forwardTcp(connectKey: string, remote: string) {
   const service = currentService()
   const { forwards } = targetState(service, connectKey)
@@ -126,9 +137,22 @@ export async function forwardTcp(connectKey: string, remote: string) {
   return request
 
   async function openForward() {
+    const authority = JSON.stringify([service.host, service.port, connectKey, remote])
     const target = await client.getTarget(connectKey)
     const mappings: { local: string; remote: string }[] = await target.listForwards()
     requireCurrentService(service)
+
+    // Returning to an address can reconnect to the same daemon. Absence from
+    // one listing is insufficient evidence that its outstanding write failed.
+    const unconfirmed = unconfirmedForwards.get(authority)
+    if (unconfirmed) {
+      if (!mappings.some(row => row.local === unconfirmed.lease.local && row.remote === remote)) {
+        throw unconfirmed.failure
+      }
+      resolveForward(authority, unconfirmed)
+      return unconfirmed.lease.port
+    }
+
     for (const mapping of mappings) {
       if (mapping.remote !== remote) continue
       const tcp = /^tcp:([0-9]+)$/.exec(mapping.local)
@@ -138,13 +162,38 @@ export async function forwardTcp(connectKey: string, remote: string) {
     }
 
     const lease = await reserveWebviewPort()
+    let attempted = false
     try {
       requireCurrentService(service)
-      await target.forward(lease.local, remote)
-      requireCurrentService(service)
-      return lease.port
+      const channel = await target.transport()
+      try {
+        requireCurrentService(service)
+        const pending: UnconfirmedForward = { lease, failure: new Error('HDC forward is awaiting confirmation') }
+        unconfirmedForwards.set(authority, pending)
+        attempted = true
+        let reply: string
+        try {
+          // Keep the existing hdckit request and acknowledgement contract, with
+          // the write boundary separated from transport setup and readiness.
+          await channel.send(Buffer.from('fport ' + lease.local + ' ' + remote))
+          reply = (await channel.readValue()).toString('utf8')
+        } catch (error) {
+          pending.failure = error
+          throw error
+        }
+        if (!reply.trim()) {
+          pending.failure = new Error(reply)
+          throw pending.failure
+        }
+        resolveForward(authority, pending)
+        if (!reply.includes('OK')) throw new Error(reply)
+        requireCurrentService(service)
+        return lease.port
+      } finally {
+        channel.end()
+      }
     } finally {
-      lease.release()
+      if (!attempted) lease.release()
     }
   }
 }
