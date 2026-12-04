@@ -46,14 +46,14 @@ export class NativeVideoOwnership {
     if (!namePattern.test(name)) throw new Error('Invalid native ownership record name')
     await rm(this.file(name), { force: true })
   }
-  async hasForeignRecords() {
+  async hasRecords({ excludeLocal = false } = {}) {
     let files: string[]
     try { files = await readdir(this.directory) }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false; throw error }
     for (const file of files) {
       const match = /^(scrcpy_harmony_[a-f0-9]{16}\.so)\.([1-9]\d*)\.json$/.exec(file)
       if (!match) continue
-      if (Number(match[2]) !== process.pid) return true
+      if (!excludeLocal || Number(match[2]) !== process.pid) return true
       let contents: string
       try { contents = await readFile(path.join(this.directory, file), 'utf8') }
       catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue; throw error }

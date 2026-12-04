@@ -1,0 +1,480 @@
+const assert = require('node:assert/strict')
+const { test } = require('node:test')
+const { once } = require('node:events')
+const { createConnection, createServer } = require('node:net')
+const { Hdc } = require('hdckit')
+const { screencastMain } = require('./helpers/screencast-main.cjs')
+const { packet } = require('./helpers/uitest-stream.cjs')
+
+const key = 'synthetic-target'
+const install = 'param set persist.ace.testmode.enabled 1'
+const launch = 'uitest start-daemon singleness'
+const flush = () => new Promise(resolve => setImmediate(resolve))
+
+async function bootstrap(t, pause, fail, { target, rpc, nativeStop, afterDispatch } = {}) {
+  const started = Promise.withResolvers()
+  const resume = Promise.withResolvers()
+  const commands = []
+  const legacy = []
+  const sockets = new Set()
+  const header = Buffer.byteLength('_uitestkit_rpc_message_head_')
+  const tail = Buffer.byteLength('_uitestkit_rpc_message_tail_')
+  const server = createServer(socket => {
+    sockets.add(socket)
+    socket.once('close', () => sockets.delete(socket))
+    let bytes = Buffer.alloc(0)
+    socket.on('data', chunk => {
+      bytes = Buffer.concat([bytes, chunk])
+      while (bytes.length >= header + 8) {
+        const id = bytes.readUInt32BE(header)
+        const end = header + 8 + bytes.readUInt32BE(header + 4) + tail
+        if (bytes.length < end) break
+        const { params } = JSON.parse(bytes.subarray(header + 8, end - tail))
+        bytes = bytes.subarray(end)
+        const reply = value => socket.write(packet(id, JSON.stringify(value)))
+        if (rpc?.(params.api, reply, socket, id)) continue
+        const result = params.api === 'Driver.create' ? 'fixture' :
+          params.api === 'captureLayout' ? { attributes: { type: 'Window' } } : { width: 100, height: 200 }
+        reply({ result })
+      }
+    })
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(async () => {
+    resume.resolve()
+    for (const socket of sockets) socket.destroy()
+    await new Promise(resolve => server.close(resolve))
+  })
+  const h = screencastMain(undefined, {
+    bootstrap: {
+      port: server.address().port,
+      async shell(command, onDispatch, device) {
+        if (command === pause) { started.resolve(); await resume.promise }
+        onDispatch?.()
+        if (command === fail) throw new Error('Scoped HDC transport failed')
+        commands.push(command)
+        const result = await afterDispatch?.(command, device)
+        if (result !== undefined) return result
+        if (command.startsWith('if [ -f /data/local/tmp/agent.so ]')) {
+          if (pause === 'inventory') { started.resolve(); await resume.promise }
+          return 'UITEST_AGENT_LIBRARY@v1.1.0\nUITEST_AGENT_INSPECTED'
+        }
+        return ''
+      },
+      legacy: command => legacy.push(command),
+      target,
+    },
+    nativeStop,
+  })
+  h.evictDriver()
+  return { h, rpcPort: server.address().port, commands, legacy, started: started.promise, resume: resume.resolve }
+}
+
+function request(h, controller) {
+  const context = { deviceKey: key, clientId: 'fixture', signal: controller.signal, deadline: Date.now() + 4000 }
+  return h.layout(key, { ...context, wait: operation => h.waitForRead(context, operation) })
+}
+
+for (const retired of [false, true]) {
+  test(`cold bootstrap fences device settings after ${retired ? 'generation replacement' : 'the last waiter cancels'}`, { timeout: 5000 }, async t => {
+    const f = await bootstrap(t, 'inventory')
+    const controller = new AbortController()
+    const result = request(f.h, controller)
+    const rejected = assert.rejects(result, retired ? /HDC service changed/ : { code: 'CANCELLED' })
+    await f.started
+    if (retired) f.h.setEndpoint({ host: '127.0.0.1', port: 8710 })
+    else controller.abort()
+    f.resume()
+    await rejected
+    await flush()
+    assert.ok(!f.commands.includes(install))
+    assert.ok(!f.commands.includes(launch))
+    assert.deepEqual(f.legacy, [])
+  })
+}
+
+test('a surviving layout waiter authorizes the shared cold bootstrap once', { timeout: 5000 }, async t => {
+  const f = await bootstrap(t, 'inventory')
+  const controller = new AbortController()
+  const first = request(f.h, controller)
+  await f.started
+  const second = f.h.layout(key)
+  controller.abort()
+  await assert.rejects(first, { code: 'CANCELLED' })
+  f.resume()
+  assert.equal(await second, '<Window></Window>')
+  assert.deepEqual(f.commands.filter(command => command === install || command === launch), [install, launch])
+  assert.equal(f.h.initialization().targetRequests, 1)
+  assert.deepEqual(f.legacy, [])
+})
+
+for (const write of [install, launch]) {
+  test('cancellation after transport setup prevents dispatch of ' + write, { timeout: 5000 }, async t => {
+    const f = await bootstrap(t, write)
+    const controller = new AbortController()
+    const result = request(f.h, controller)
+    await f.started
+    controller.abort()
+    await assert.rejects(result, { code: 'CANCELLED' })
+    f.resume()
+    await flush()
+    assert.deepEqual(f.commands.filter(command => command === install || command === launch),
+      write === install ? [] : [install])
+    assert.deepEqual(f.legacy, [])
+  })
+}
+
+test('a scoped write failure does not fall back to the target shell or launch', { timeout: 5000 }, async t => {
+  const f = await bootstrap(t, undefined, install)
+  await assert.rejects(f.h.layout(key), /Scoped HDC transport failed/)
+  assert.ok(!f.commands.includes(launch))
+  assert.deepEqual(f.legacy, [])
+})
+
+test('a retired service cannot send a control forward after target readiness', { timeout: 5000 }, async t => {
+  const probing = Promise.withResolvers()
+  const ready = Promise.withResolvers()
+  const forwarded = []
+  let channelClosed = false
+  let connections = 0
+  const { h } = await bootstrap(t, undefined, undefined, {
+    target(key, options) {
+      const client = Hdc.createClient(options)
+      client.options = options
+      client.listForwards = async () => []
+      client.connection = async () => {
+        if (++connections === 1) return {
+          async send(bytes) { assert.equal(bytes.toString(), 'shell echo ready\n') },
+          async readAll() {
+            probing.resolve()
+            await ready.promise
+            return Buffer.from('ready')
+          },
+        }
+        return {
+          async send(bytes) { forwarded.push(bytes.toString()) },
+          async readValue() { return Buffer.from('OK') },
+          end() { channelClosed = true },
+        }
+      }
+      return client.getTarget(key)
+    },
+  })
+  const result = h.invoke('getDisplaySize', [key]).catch(error => error)
+  await probing.promise
+  h.setEndpoint({ host: '127.0.0.1', port: 8710 })
+  ready.resolve()
+  const error = await result
+  assert.deepEqual(forwarded, [])
+  assert.match(error.message, /HDC service changed/)
+  assert.equal(channelClosed, true)
+})
+
+for (const [name, sent, retired] of [
+  ['stopping JPEG capture during reconnect prevents the start RPC', false, false],
+  ['retiring HDC during JPEG reconnect prevents the start RPC', false, true],
+  ['stopping JPEG capture after send still cleans up', true, false],
+]) {
+  test(name,
+    { timeout: 5000 }, async t => {
+      const pending = Promise.withResolvers()
+      const requests = []
+      let firstSocket
+      let disconnect = true
+      const { h } = await bootstrap(t, undefined, undefined, {
+        rpc(api, reply, socket) {
+          requests.push(api)
+          if (api === 'Driver.create' && !firstSocket) firstSocket = socket
+          if (api === (sent ? 'startCaptureScreen' : 'Driver.create') && socket !== firstSocket) {
+            pending.resolve(reply)
+            return true
+          }
+        },
+        async nativeStop() {
+          if (!disconnect) return
+          disconnect = false
+          const closed = once(firstSocket, 'close')
+          firstSocket.end()
+          await closed
+        },
+      })
+      h.show()
+      const session = await h.create()
+      const start = h.invoke('startCaptureScreen', [session, 0.5, 1, false])
+      void start.catch(() => {})
+      const reply = await pending.promise
+      if (retired) {
+        h.setEndpoint({ host: '127.0.0.1', port: 8710 })
+        reply({ result: 'fixture' })
+        await assert.rejects(start, /HDC service changed/)
+        await h.stopSession(session)
+      } else {
+        const stop = h.stopSession(session)
+        await flush()
+        reply({ result: 'fixture' })
+        await Promise.all([start, stop])
+      }
+      assert.deepEqual(requests.filter(api => api === 'startCaptureScreen' || api === 'stopCaptureScreen'),
+        sent ? ['startCaptureScreen', 'stopCaptureScreen'] : [])
+      assert.deepEqual(h.deliveries, [])
+    })
+}
+
+test('a same-key replacement waits for a dispatched launch while its peer stays active', { timeout: 5000 }, async t => {
+  const peer = 'active-peer'
+  const entered = Promise.withResolvers()
+  const settled = Promise.withResolvers()
+  const launches = []
+  let running = false
+  const { h } = await bootstrap(t, undefined, undefined, {
+    async afterDispatch(command, device) {
+      if (command === 'pidof uitest' && device === key) return running ? '42' : ''
+      if (command !== launch) return
+      launches.push(device)
+      if (device !== key || launches.filter(value => value === key).length !== 1) return
+      entered.resolve()
+      await settled.promise
+      running = true
+    },
+  })
+  const old = h.invoke('dumpWindowHierarchy', [key])
+  const retired = assert.rejects(old, /HDC device lifetime changed/)
+  await entered.promise
+  h.trackerEvent('remove', key)
+  h.trackerEvent('add', key)
+  const fresh = h.invoke('dumpWindowHierarchy', [key])
+  void fresh.catch(() => {})
+  try {
+    h.show({ key: peer, name: 'Peer', ohosVersion: '', sdkVersion: '' })
+    await h.start(peer)
+    await h.invoke('touchDown', [peer, 1, 2])
+    await h.invoke('touchUp', [peer, 1, 2])
+    assert.deepEqual(launches, [key, peer])
+  } finally {
+    settled.resolve()
+  }
+  await retired
+  assert.equal(await fresh, '<Window></Window>')
+  assert.deepEqual(launches, [key, peer])
+  await h.stop()
+})
+
+test('retired capture rejects new touch and frames while its original lease completes cleanup', { timeout: 5000 }, async t => {
+  const peer = 'active-peer'
+  const sent = Promise.withResolvers()
+  const requests = []
+  const started = []
+  const { h } = await bootstrap(t, undefined, undefined, {
+    rpc(api, reply, socket, id) {
+      requests.push({ api, socket })
+      if (api === 'startCaptureScreen') started.push({ socket, id })
+      if (api === 'touchDown' && socket === started[0].socket &&
+          requests.filter(request => request.api === 'touchDown' && request.socket === socket).length === 1) {
+        sent.resolve(reply)
+        return true
+      }
+    },
+  })
+  h.show()
+  const oldWindow = h.current()
+  await h.start()
+  h.show({ key: peer, name: 'Peer', ohosVersion: '', sdkVersion: '' })
+  const peerWindow = h.current()
+  await h.start(peer)
+  const touching = h.invoke('touchDown', [key, 5, 8], oldWindow)
+  const reply = await sent.promise
+  const { socket: oldSocket, id } = started[0]
+  oldSocket.write(packet(id, Buffer.from([0xff, 0xd8, 0xff, 0xd9])))
+  assert.equal(await h.invoke('dumpWindowHierarchy', [key]), '<Window></Window>')
+  assert.equal(h.deliveries.length, 1)
+  h.trackerEvent('remove', key)
+  h.trackerEvent('add', key)
+  const stale = h.invoke('touchDown', [key, 9, 11], oldWindow)
+  void stale.catch(() => {})
+  oldSocket.write(packet(id, Buffer.from([0xff, 0xd8, 0xff, 0xd9])))
+
+  try {
+    assert.equal(await h.invoke('dumpWindowHierarchy', [key]), '<Window></Window>')
+    await h.invoke('touchDown', [peer, 6, 9], peerWindow)
+    await h.invoke('touchUp', [peer, 6, 9], peerWindow)
+    assert.deepEqual(requests.filter(r => r.api === 'touchUp' && r.socket === oldSocket), [])
+  } finally {
+    reply({ result: {} })
+  }
+  await touching
+  await assert.rejects(stale, /active capture session/)
+  await h.closeCapture(oldWindow)
+  assert.equal(h.deliveries.length, 1)
+  assert.deepEqual(requests.filter(r => r.socket === oldSocket && ['touchDown', 'touchUp', 'stopCaptureScreen'].includes(r.api))
+    .map(r => r.api), ['touchDown', 'touchUp', 'stopCaptureScreen'])
+  assert.ok(requests.some(r => r.api === 'captureLayout' && r.socket !== oldSocket))
+  await h.stop()
+})
+
+test('an unconfirmed dispatched launch fails closed on the same HDC authority', { timeout: 5000 }, async t => {
+  const sent = Promise.withResolvers()
+  const finished = Promise.withResolvers()
+  let launches = 0
+  const { h } = await bootstrap(t, undefined, undefined, {
+    async afterDispatch(command) {
+      if (command !== launch) return
+      if (++launches !== 1) return
+      sent.resolve()
+      await finished.promise
+      throw new Error('Launch acknowledgement timed out')
+    },
+  })
+  const old = h.invoke('dumpWindowHierarchy', [key])
+  const oldFailure = assert.rejects(old, /Launch acknowledgement timed out/)
+  await sent.promise
+  h.trackerEvent('remove', key)
+  h.trackerEvent('add', key)
+  const freshFailure = assert.rejects(h.invoke('dumpWindowHierarchy', [key]), /bootstrap write outcome is unconfirmed/)
+  finished.resolve()
+  await Promise.all([oldFailure, freshFailure])
+  h.loseTracker()
+  await assert.rejects(h.invoke('dumpWindowHierarchy', [key]), /bootstrap write outcome is unconfirmed/)
+  assert.equal(launches, 1)
+
+  h.setEndpoint({ host: '127.0.0.1', port: 8711 })
+  assert.equal(await h.invoke('dumpWindowHierarchy', [key]), '<Window></Window>')
+  assert.equal(launches, 2)
+})
+
+test('tracker loss revokes the old capture session at an unchanged endpoint', { timeout: 5000 }, async t => {
+  const requests = []
+  const { h } = await bootstrap(t, undefined, undefined, {
+    rpc(api) { requests.push(api) },
+  })
+  h.show()
+  const window = h.current()
+  await h.start()
+  h.loseTracker()
+  await assert.rejects(h.invoke('touchDown', [key, 5, 8], window), /active capture session/)
+  await h.closeCapture(window)
+  assert.deepEqual(requests.filter(api => ['touchDown', 'stopCaptureScreen'].includes(api)), ['stopCaptureScreen'])
+  assert.equal(await h.invoke('dumpWindowHierarchy', [key]), '<Window></Window>')
+  assert.equal(h.initialization().targetRequests, 2)
+})
+
+async function forwardBootstrap(t) {
+  const { h, rpcPort } = await bootstrap(t, undefined, undefined, {
+    afterDispatch(command) {
+      if (command === 'pidof uitest') return '42'
+    },
+    target(device, endpoint) {
+      const client = Hdc.createClient(endpoint)
+      client.options = endpoint
+      return client.getTarget(device)
+    },
+  })
+  const first = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const requests = []
+  const mappings = []
+  const sockets = new Set()
+  const tunnels = []
+  function track(socket) {
+    sockets.add(socket)
+    socket.on('error', () => socket.destroy())
+    socket.once('close', () => sockets.delete(socket))
+  }
+  function frame(value) {
+    const bytes = Buffer.isBuffer(value) ? value : Buffer.from(value)
+    const header = Buffer.alloc(4)
+    header.writeUInt32BE(bytes.length)
+    return Buffer.concat([header, bytes])
+  }
+  async function bind(device, local, remote) {
+    const tunnel = createServer(socket => {
+      const rpc = createConnection(rpcPort, '127.0.0.1')
+      track(socket)
+      track(rpc)
+      socket.pipe(rpc).pipe(socket)
+    })
+    tunnels.push(tunnel)
+    tunnel.listen(Number(local.slice(4)), '127.0.0.1')
+    await once(tunnel, 'listening')
+    mappings.push([device, local, remote, '[Forward]'].join(' '))
+  }
+  const hello = Buffer.alloc(44)
+  hello.write('OHOS HDC')
+  const server = createServer(socket => {
+    track(socket)
+    socket.write(frame(hello))
+    let device
+    let bytes = Buffer.alloc(0)
+    socket.on('data', data => {
+      bytes = Buffer.concat([bytes, data])
+      while (bytes.length >= 4 && bytes.length >= 4 + bytes.readUInt32BE(0)) {
+        const end = 4 + bytes.readUInt32BE(0)
+        const body = bytes.subarray(4, end)
+        bytes = bytes.subarray(end)
+        if (device === undefined) {
+          device = body.subarray(12).toString().split('\0')[0]
+        } else if (body.toString() === 'shell echo ready\n') {
+          socket.end(frame('ready'))
+        } else if (body.toString() === 'fport ls') {
+          socket.end(frame(mappings.join('\n') || '[Empty]'))
+        } else {
+          const [op, local, remote] = body.toString().split(' ')
+          assert.equal(op, 'fport')
+          assert.equal(remote, 'tcp:8012')
+          const held = !requests.some(request => request.device === key) && device === key
+          requests.push({ device, local })
+          void (async () => {
+            if (held) first.resolve()
+            const outcome = held ? await release.promise : 'acknowledged'
+            if (outcome === 'rejected') return socket.end(frame('[Fail] synthetic conflict'))
+            if (outcome === 'lost-mismatched') {
+              const peerPort = requests.find(request => request.device !== key).local
+              mappings.push([device, peerPort, remote, '[Forward]'].join(' '))
+              mappings.push(['other-target', local, remote, '[Forward]'].join(' '))
+            } else if (outcome !== 'lost-unmapped') {
+              await bind(device, local, remote)
+            }
+            socket.end(outcome === 'acknowledged' ? frame('OK') : undefined)
+          })().catch(error => socket.destroy(error))
+        }
+      }
+    })
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(async () => {
+    release.resolve('lost-unmapped')
+    for (const socket of sockets) socket.destroy()
+    await Promise.all([server, ...tunnels].map(listener => new Promise(resolve => listener.close(resolve))))
+  })
+  h.setEndpoint({ host: '127.0.0.1', port: server.address().port })
+  return { h, first: first.promise, release: release.resolve, requests }
+}
+
+for (const outcome of ['acknowledged', 'rejected', 'lost-mapped', 'lost-unmapped', 'lost-mismatched']) {
+  test('same-key display size waits for a control forward with reply ' + outcome, { timeout: 5000 }, async t => {
+    const { h, first, release, requests } = await forwardBootstrap(t)
+    const peer = 'active-peer'
+    const size = { width: 100, height: 200 }
+    const old = h.invoke('getDisplaySize', [key]).catch(error => error)
+    await first
+    h.trackerEvent('remove', key)
+    h.trackerEvent('add', key)
+    const fresh = h.invoke('getDisplaySize', [key]).catch(error => error)
+    try {
+      assert.deepEqual(await h.invoke('getDisplaySize', [peer]), size)
+      assert.deepEqual(requests.map(request => request.device), [key, peer])
+    } finally {
+      release(outcome)
+    }
+
+    assert.match((await old).message, /HDC device lifetime changed|synthetic conflict|ended/)
+    if (outcome === 'lost-unmapped' || outcome === 'lost-mismatched') {
+      assert.match((await fresh).message, /control forward outcome is unconfirmed/)
+      assert.match((await h.invoke('getDisplaySize', [key]).catch(error => error)).message, /control forward outcome is unconfirmed/)
+    } else {
+      assert.deepEqual(await fresh, size)
+    }
+    assert.deepEqual(requests.map(request => request.device), outcome === 'rejected' ? [key, peer, key] : [key, peer])
+  })
+}

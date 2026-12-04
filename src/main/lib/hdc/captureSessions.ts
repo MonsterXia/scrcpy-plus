@@ -5,6 +5,7 @@ import {
   WebFrameMain,
 } from 'electron'
 import { randomUUID } from 'node:crypto'
+import { bindHdcRoute } from './base'
 import { captureTrace } from './captureTrace'
 import { CaptureScope, CaptureUiDriver, isControlRecoveryError } from './captureDriver'
 
@@ -26,15 +27,17 @@ interface Lease {
   session: Session
   driver: CaptureUiDriver
   scope: CaptureScope
+  releaseControl: () => void
   touch?: { x: number; y: number }
 }
 interface Device {
   queueKey: string
+  connectKey: string
   port: number
   tail: Promise<void>
   pending: number
   lease?: Lease
-  prepared?: { driver: CaptureUiDriver; ready: boolean }
+  prepared?: { driver: CaptureUiDriver; ready: boolean; retired?: boolean; releaseControl: () => void }
 }
 
 const registered = new Map<WebContents, Owner>()
@@ -51,7 +54,7 @@ function deviceFor(key: string) {
   const id = queueKey(key)
   let device = devices.get(id)
   if (!device) {
-    device = { queueKey: id, port: activePort, tail: Promise.resolve(), pending: 0 }
+    device = { queueKey: id, connectKey: key, port: activePort, tail: Promise.resolve(), pending: 0 }
     devices.set(id, device)
   }
   return device
@@ -73,11 +76,17 @@ function enqueue<T>(device: Device, operation: () => Promise<T>) {
   return task
 }
 
-async function discardPrepared(device: Device) {
+async function discardPrepared(device: Device, allowRetiredPending = false) {
   const prepared = device.prepared
   if (!prepared) return
   prepared.ready = false
-  await prepared.driver.discardNativePreparation()
+  try {
+    await prepared.driver.discardNativePreparation(() => bindHdcRoute(device.connectKey))
+  } catch (error) {
+    if (allowRetiredPending && prepared.retired) return
+    throw error
+  }
+  prepared.releaseControl()
   if (device.prepared === prepared) device.prepared = undefined
 }
 
@@ -91,9 +100,11 @@ export function prepareCapture(key: string, scale: number, valid: () => boolean,
     // Do not initialize/recover the control daemon while another tool owns
     // the video socket. Foreground capture keeps its existing fallback path.
     if (!await available() || !valid()) return false
-    const driver = await getDriver(key)
-    if (!valid()) return false
-    const prepared = { driver, ready: false }
+    const driver = await getDriver(key).catch(error => {
+      if (valid()) throw error
+    })
+    if (!driver || !valid()) return false
+    const prepared = { driver, ready: false, releaseControl: driver.holdControl() }
     device.prepared = prepared
     try {
       prepared.ready = await driver.prepareNativeCapture(scale, valid)
@@ -133,7 +144,8 @@ async function stopLease(device: Device, lease: Lease) {
   }
   // Do not release the device slot until the actual stop settles successfully.
   // On rejection the detached lease remains as unconfirmed device state.
-  await lease.driver.stopCaptureScreen()
+  await lease.driver.stopCaptureScreen(() => bindHdcRoute(device.connectKey))
+  lease.releaseControl()
   if (device.lease === lease) device.lease = undefined
 }
 
@@ -149,9 +161,9 @@ function endSession(session: Session) {
   return { device, lease: lease?.session === session ? lease : undefined }
 }
 
-function invalidate(owner: Owner) {
-  owner.ready = false
+function retireSessions(owner: Owner, key?: string) {
   for (const session of [...owner.sessions]) {
+    if (key !== undefined && session.connectKey !== key) continue
     const { device, lease } = endSession(session)
     if (device && lease) {
       owner.retiring.set(lease, device)
@@ -162,6 +174,24 @@ function invalidate(owner: Owner) {
         console.error('Capture cleanup failed; device stop is unconfirmed'),
       )
     }
+  }
+}
+
+function invalidate(owner: Owner) {
+  owner.ready = false
+  retireSessions(owner)
+}
+
+export function retireCaptureSessions(key?: string) {
+  for (const owner of registered.values()) retireSessions(owner, key)
+  for (const device of devices.values()) {
+    const prepared = device.prepared
+    if (!prepared || (key !== undefined && device.connectKey !== key)) continue
+    prepared.ready = false
+    prepared.retired = true
+    void enqueue(device, async () => {
+      if (device.prepared === prepared) await discardPrepared(device)
+    }).catch(() => console.error('Retired native preparation cleanup is unconfirmed'))
   }
 }
 
@@ -282,17 +312,17 @@ export function withCaptureTouch(event: IpcMainInvokeEvent, key: string,
   const session = [...owner.sessions].find(session => session.connectKey === key)
   if (!session) throw new Error('Touch requires an active capture session')
   return withCaptureInput(event, session.id, async (_key, signal, lease) => {
-    signal.throwIfAborted()
-    // Record before dispatch: a timeout does not prove that the device ignored
-    // a press or move. Only an acknowledged release clears this obligation.
-    if (type === 'touchDown' || lease.touch) lease.touch = { x, y }
-    await lease.driver[type](x, y)
+    await lease.driver[type](x, y, () => {
+      signal.throwIfAborted()
+      // A timeout after dispatch does not prove the device ignored a press or move.
+      if (type === 'touchDown' || lease.touch) lease.touch = { x, y }
+    })
     if (type === 'touchUp') lease.touch = undefined
   }, type === 'touchUp', type === 'touchDown' ? 'down' : type === 'touchMove' ? 'move' : 'up')
 }
 
 export function initCaptureIpc(
-  getUiDriver: (key: string) => Promise<CaptureUiDriver>,
+  bindUiDriver: (key: string) => (valid: () => boolean) => Promise<CaptureUiDriver>,
 ) {
   ipcMain.handle('createCaptureSession', (event, connectKey: string) => {
     const owner = sender(event)
@@ -353,60 +383,80 @@ export function initCaptureIpc(
       session.generation = generation
       const device = deviceFor(session.connectKey)
       device.lease?.scope.dispose()
+      const acquire = bindUiDriver(session.connectKey)
       return enqueue(device, async () => {
-        if (!current(session, generation)) return
-        const driver = await getUiDriver(session.connectKey)
-        if (!current(session, generation)) return
-        let recovered = false
-        const recover = async (error: unknown) => {
-          if (recovered || !isControlRecoveryError(error) || !driver.controlRecovery || !current(session, generation)) throw error
-          recovered = true
-          console.warn('Recovering failed UITest control before capture restart')
-          await driver.recoverControl()
-          // An unknown touchDown is never replayed. A release is still owed
-          // before another session may acquire input, even after daemon reset.
-          if (device.lease) await stopLease(device, device.lease)
-        }
-        if (device.prepared && (!device.prepared.ready || device.prepared.driver !== driver)) await discardPrepared(device)
-        try {
-          if (device.lease) await stopLease(device, device.lease)
-          else if (!device.prepared) await driver.stopCaptureScreen()
-        } catch (error) {
-          await recover(error)
-        }
-        if (!current(session, generation)) return
-        const scope = new CaptureScope((image, metadata) => {
-          const activeOwner = session.owner
-          if (
-            current(session, generation) &&
-            activeOwner &&
-            !activeOwner.contents.isDestroyed()
-          ) {
-            if (metadata) session.frame?.send('captureScreen', id, generation, image, metadata)
-            else session.frame?.send('captureScreen', id, generation, image)
-          }
+        const valid = () => current(session, generation)
+        if (!valid()) return
+        const driver = await acquire(valid).catch(error => {
+          if (valid()) throw error
         })
-        const lease = { session, driver, scope }
-        device.prepared = undefined // transfer ownership without an async gap
-        device.lease = lease
+        if (!driver || !valid()) return
+        const releaseControl = driver.holdControl()
         try {
-          await driver.startOwnedCapture(scope, scale, preferVideo)
-        } catch (error) {
-          scope.dispose()
-          try {
-            await stopLease(device, lease)
-          } catch {
-            // Keep the lease: a later attempt must confirm stop before starting.
-          }
-          if (isControlRecoveryError(error) && !recovered && driver.controlRecovery && current(session, generation)) {
-            await recover(error)
-          }
-          throw error
+          await startCapture(device, session, driver, scale, generation, preferVideo, valid)
+        } finally {
+          releaseControl()
         }
-        if (!current(session, generation)) await stopLease(device, lease)
       })
     },
   )
+
+  async function startCapture(device: Device, session: Session, driver: CaptureUiDriver, scale: number, generation: number, preferVideo: boolean, valid: () => boolean) {
+    let recovered = false
+    const recover = async (error: unknown) => {
+      if (recovered || !isControlRecoveryError(error) || !driver.controlRecovery || !current(session, generation)) throw error
+      recovered = true
+      console.warn('Recovering failed UITest control before capture restart')
+      await driver.recoverControl(valid)
+      // An unknown touchDown is never replayed. A release is still owed
+      // before another session may acquire input, even after daemon reset.
+      if (device.lease) await stopLease(device, device.lease)
+    }
+    if (device.prepared && (!device.prepared.ready || device.prepared.driver !== driver)) {
+      await discardPrepared(device, true)
+    }
+    try {
+      if (device.lease) await stopLease(device, device.lease)
+      else if (!device.prepared) await driver.stopCaptureScreen()
+    } catch (error) {
+      await recover(error)
+    }
+    if (!current(session, generation)) return
+    const scope = new CaptureScope((image, metadata) => {
+      const activeOwner = session.owner
+      if (
+        current(session, generation) &&
+        activeOwner &&
+        !activeOwner.contents.isDestroyed()
+      ) {
+        if (metadata) session.frame?.send('captureScreen', session.id, generation, image, metadata)
+        else session.frame?.send('captureScreen', session.id, generation, image)
+      }
+    })
+    const lease = { session, driver, scope, releaseControl: driver.holdControl() }
+    if (device.prepared?.driver === driver) {
+      device.prepared.releaseControl()
+      device.prepared = undefined // transfer ownership without an async gap
+    }
+    device.lease = lease
+    try {
+      // A retired standby still owns its native resources, but never owned input
+      // or JPEG capture. Keep its cleanup record and let this lease use JPEG.
+      await driver.startOwnedCapture(scope, scale, preferVideo && !device.prepared)
+    } catch (error) {
+      scope.dispose()
+      try {
+        await stopLease(device, lease)
+      } catch {
+        // Keep the lease: a later attempt must confirm stop before starting.
+      }
+      if (isControlRecoveryError(error) && !recovered && driver.controlRecovery && current(session, generation)) {
+        await recover(error)
+      }
+      throw error
+    }
+    if (!current(session, generation)) await stopLease(device, lease)
+  }
 
   ipcMain.handle('stopCaptureScreen', (event, id: string) => {
     const owner = sender(event)
@@ -439,6 +489,9 @@ export function initCaptureIpc(
         const lease = device.lease
         if (!current(session, generation) || lease?.session !== session || !lease.scope.active) {
           throw new Error('Video promotion requires an active capture')
+        }
+        if (name === 'retryCaptureVideo' && device.prepared?.retired) {
+          return { task: Promise.resolve(false) }
         }
         const task = name === 'retryCaptureVideo'
           ? lease.driver.retryCaptureVideo(lease.scope, promotion)

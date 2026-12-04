@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events')
 const { transformSync } = require('esbuild')
 
 // Execute the real window, IPC session coordinator, UiDriver subclass and
-// uitest handlers. Only Electron, cached-driver lookup and transport are fake.
+// uitest handlers. Only Electron, optional seeded drivers and transport are fake.
 exports.screencastMain = function (
   send = async () => ({ sessionId: 'session' }),
   options = {},
@@ -24,6 +24,19 @@ exports.screencastMain = function (
     driver,
     mainShows = 0
   const errors = []
+  let endpoint = { host: '127.0.0.1', port: 8710 }
+  const deviceEvents = new EventEmitter()
+  const cleanupRoutes = new Map()
+  const retireCleanupRoute = (key) => {
+    for (const [device, route] of cleanupRoutes) {
+      if (key !== undefined && device !== key) continue
+      cleanupRoutes.delete(device)
+      route.abort(new Error('Fixture cleanup route changed'))
+    }
+  }
+  deviceEvents.on('remove', retireCleanupRoute)
+  deviceEvents.on('trackerLost', () => retireCleanupRoute())
+  deviceEvents.on('serverChanged', () => retireCleanupRoute())
   let targetRequests = 0,
     initializationStops = 0,
     initializationQueries = 0
@@ -31,15 +44,27 @@ exports.screencastMain = function (
   class TransportUiDriver extends hdckit.UiDriver {
     constructor(...args) {
       super(...args)
+      const [target] = args
+      if (options.controlClosed) this.closeControlConnection = () => {
+        options.controlClosed(target)
+        super.closeControlConnection()
+      }
+      if (options.bootstrap) return
+      if (options.controlPort) {
+        // Keep the real UITest bootstrap, framing and socket ownership.
+        this.start = async () => { this.port = options.controlPort(target); return false }
+        return
+      }
       let initialized = false
       this.send = async (...args) => {
         if (args[1] === 'getDisplaySize' && !initialized) {
           initialized = true
           initializationQueries++
-          await options.initialize?.()
+          await options.initialize?.(target)
         }
+        args[4]?.()
         calls.push(args[1])
-        return send(...args)
+        return options.transport ? options.transport(target, ...args.slice(0, 4)) : send(...args.slice(0, 4))
       }
     }
   }
@@ -110,6 +135,9 @@ exports.screencastMain = function (
       module,
       exports: module.exports,
       AbortController,
+      setTimeout,
+      clearTimeout,
+      queueMicrotask,
       process,
       Buffer,
       console: { error: (...args) => errors.push(args), warn() {}, info() {} },
@@ -131,29 +159,48 @@ exports.screencastMain = function (
             resolveResources: () => 'synthetic-sdk-not-read',
             getUserDataPath: () => 'synthetic-cache-not-written',
           }
+        if (id === '../hdc') return { deviceEvents }
+        if (id === './base') return {
+          bindHdcRoute(key) {
+            let route = cleanupRoutes.get(key)
+            if (!route) cleanupRoutes.set(key, route = new AbortController())
+            const { signal } = route
+            return { endpoint, signal, assertCurrent: () => signal.throwIfAborted() }
+          },
+        }
         if (id === '../lib/store') return { getScreencastStore: () => ({}) }
-        if (id === './base')
-          return {
-            getTargetStore: (key, name) => {
-              assert.equal(name, 'uiDriver')
-              return drivers.get(key)
-            },
-            setTargetStore: (key, name, value) => {
-              assert.equal(name, 'uiDriver')
-              drivers.set(key, value)
-            },
-          }
+        if (id === './uitestDriverPool') {
+          const { UiTestDriverPool, openUiTestDriver } = load(path.resolve(path.dirname(file), id + '.ts'))
+          return { UiTestDriverPool: class extends UiTestDriverPool {
+            constructor(client) {
+              super(client, async (source, service, key, background, assertCurrent, canRecover, writes, checkAuthority) => {
+                const seeded = drivers.get(key)
+                if (!seeded) return openUiTestDriver(source, service, key, background, assertCurrent, canRecover, writes, checkAuthority)
+                if (!background && canRecover()) await seeded.nativeVideo?.recoverOrphans(true, canRecover)
+                return seeded
+              })
+            }
+          } }
+        }
+        if (id === './nativeVideo' && options.nativeVideoModule) return options.nativeVideoModule
         if (id === './nativeVideo')
           return { NativeVideo: class {
-            async recoverOrphans() {}
+            constructor(route) { this.route = route }
+            async available() { return options.nativeAvailable?.(this.route) ?? true }
+            async prepare(scale, valid) { return options.nativePrepare?.(this.route, scale, valid) ?? false }
+            async recoverOrphans() { await options.nativeRecover?.(this.route) }
             async start() { return false }
-            async stop() {}
+            async stop() { await options.nativeStop?.(this.route) }
           } }
         if (id === './controlRecovery') return { ControlRecovery: class {
           async remember() {}
           async reset() { throw new Error('Synthetic device recovery is not configured') }
         } }
+        if (id === './finiteShell' && options.bootstrap) {
+          return { runFiniteShell: (key, command, { onDispatch }) => options.bootstrap.shell(command, onDispatch, key) }
+        }
         if (id === './finiteShell' && options.inputShell) return { runFiniteShell: options.inputShell }
+        if (id.endsWith('.json')) return require(path.resolve(path.dirname(file), id))
         if (id.startsWith('.'))
           return load(path.resolve(path.dirname(file), id + '.ts'))
         if (id === 'hdckit') return { ...hdckit, UiDriver: TransportUiDriver }
@@ -168,21 +215,34 @@ exports.screencastMain = function (
   function addDriver(key, transport = send) {
     const item = new CaptureUiDriver({})
     item.send = (...args) => {
+      args[4]?.()
       calls.push(args[1])
-      return transport(...args)
+      return transport(...args.slice(0, 4))
     }
     drivers.set(key, item)
     return item
   }
   driver = addDriver('synthetic-target')
   const windowModule = load('../../src/main/window/screencast.ts')
-  load('../../src/main/lib/hdc/uitest.ts').init({
-    options: { host: '127.0.0.1', port: 8710 },
-    async getTarget() {
+  const uitest = load('../../src/main/lib/hdc/uitest.ts')
+  uitest.init({
+    get options() { return endpoint },
+    async getTarget(key) {
       targetRequests++
+      const targetEndpoint = endpoint
       if (options.getTarget) await options.getTarget()
+      if (options.bootstrap?.target) return options.bootstrap.target(key, targetEndpoint)
       return {
+        connectKey: key,
+        client: { options: targetEndpoint },
+        async listForwards() {
+          return [{ local: 'tcp:' + options.bootstrap.port, remote: 'tcp:8012' }]
+        },
         async shell(command) {
+          if (options.bootstrap) {
+            options.bootstrap.legacy(command)
+            return { readAll: async () => Buffer.from(await options.bootstrap.shell(command)) }
+          }
           assert.equal(
             command,
             'pidof uitest',
@@ -218,7 +278,13 @@ exports.screencastMain = function (
     return id
   }
   return {
-    systemKey: (key,code) => load('../../src/main/lib/hdc/uitest.ts').inputSystemKey(key,code),
+    systemKey: uitest.inputSystemKey,
+    layout: uitest.dumpWindowHierarchy,
+    prepareTarget: uitest.prepareTarget,
+    waitForRead: load('../../src/main/automation/adapters/waitForRead.ts').waitForRead,
+    setEndpoint: value => { endpoint = value; deviceEvents.emit('serverChanged', value.port) },
+    trackerEvent: (...args) => deviceEvents.emit(...args),
+    loseTracker: () => { endpoint = { ...endpoint }; deviceEvents.emit('trackerLost') },
     closeCapture: win => load('../../src/main/lib/hdc/captureSessions.ts').closeCaptureWindow(win.webContents),
     trustedInput: (win, key, operation) => load('../../src/main/lib/hdc/captureSessions.ts').withTrustedCaptureInput(win.webContents, key, operation),
     inputGate: gate => load('../../src/main/lib/hdc/captureSessions.ts').setCaptureInputGate(gate),
@@ -240,7 +306,11 @@ exports.screencastMain = function (
     isCaptureDocument: windowModule.isCaptureDocument,
     show: (target = { key: 'synthetic-target', name: 'Synthetic', ohosVersion: '', sdkVersion: '' }, gui = true) => windowModule.showWin(target, gui),
     listSessions: windowModule.listSessions,
-    changeServer: windowModule.changeServer,
+    changeServer(port) {
+      windowModule.changeServer(port)
+      endpoint = { ...endpoint, port }
+      deviceEvents.emit('serverChanged', port)
+    },
     close: windowModule.closeWin,
     mainShows: () => mainShows,
     current: () => current,

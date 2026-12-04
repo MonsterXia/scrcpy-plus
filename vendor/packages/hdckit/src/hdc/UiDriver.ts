@@ -2,15 +2,24 @@ import path from 'path'
 import { inspectAgentCommand, requiresAgentUpdate } from './agentCompatibility'
 import { replaceAgentFile } from './agentInstall'
 import Target from './Target'
-import { controlPort } from './controlPort'
+import { controlPort, type ControlForward } from './controlPort'
 import { readDaemonPids } from './daemonInventory'
 import { prepareDaemon } from './daemonPreparation'
 import { stopDaemon } from './daemonStop'
-import { readDeviceCommand } from './deviceCommand'
+import { checkedDeviceReply, readDeviceCommand } from './deviceCommand'
 import { setTimeout as delay } from 'node:timers/promises'
 import Connection from './UiTestConnection'
 import ScreenCapture from './ScreenCapture'
 import Emitter from 'licia/Emitter'
+
+type Bootstrap = {
+  shell: (command: string, onDispatch?: () => void) => Promise<string>
+  check: () => void
+  forward?: ControlForward
+  reconciledControlPort?: number
+}
+
+type ReadCommand = (command: string) => Promise<string>
 
 const helperModule = 'com.ohos.devicetest.hypiumApiHelper'
 function hypiumCall(api: string, receiver: string | null, args: object) {
@@ -37,31 +46,38 @@ export default class UiDriver extends Emitter {
   private port: number = 0
   private readonly sdkVersion: string
   private readonly sdkPath: string
-  readonly #screenCapture = new ScreenCapture(this, (api, args, timeout) =>
-    this.send('Captures', api, args, timeout)
+  readonly #screenCapture = new ScreenCapture(this, (api, args, timeout, onDispatch) =>
+    this.send('Captures', api, args, timeout, onDispatch)
   )
   constructor(private readonly target: Target, sdkPath?: string, sdkVersion?: string) {
     super()
     this.sdkPath = sdkPath || SDK_PATH
     this.sdkVersion = sdkVersion || SDK_VERSION
   }
-  async start() {
-    const pids = await this.daemonPids()
+  async start(bootstrap?: Bootstrap) {
+    const read: ReadCommand = bootstrap
+      ? async command => checkedDeviceReply(await bootstrap.shell(command))
+      : command => this.shell(command)
+    const write: ReadCommand = bootstrap
+      ? async command => {
+        bootstrap.check()
+        return checkedDeviceReply(await bootstrap.shell(command, bootstrap.check))
+      }
+      : read
+    const pids = await readDaemonPids(read)
     const launched = await prepareDaemon(pids, {
-      needsAgentUpdate: running => this.shouldUpdateSdk(running),
+      needsAgentUpdate: running => this.shouldUpdateSdk(running, read),
       canRestart: () => this.allowDaemonRestart,
-      run: command => this.shell(command),
-      installAgent: () => this.updateSdk(),
+      run: write,
+      installAgent: () => this.updateSdk(read, write, bootstrap?.check),
     })
-    this.port = await this.forwardTcp(8012)
+    bootstrap?.check()
+    this.port = bootstrap?.reconciledControlPort ?? await this.forwardTcp(8012, bootstrap?.check, bootstrap?.forward)
     return launched
   }
   async stop() {
     this.closeControlConnection()
     await stopDaemon(command => this.shell(command))
-  }
-  private daemonPids() {
-    return readDaemonPids(command => this.shell(command))
   }
   protected closeControlConnection() {
     this.#bootstrap?.abort(new Error('UITest control connection closed'))
@@ -76,8 +92,10 @@ export default class UiDriver extends Emitter {
     this.#screenCapture.detach()
     this.driverName = ''
   }
-  startCaptureScreen(callback: (message: Buffer) => void, options: { scale: number } = { scale: 1 }) {
-    return this.#screenCapture.start(callback, options)
+  startCaptureScreen(
+    callback: (message: Buffer) => void, options: { scale: number } = { scale: 1 }, onDispatch?: () => void
+  ) {
+    return this.#screenCapture.start(callback, options, onDispatch)
   }
   stopCaptureScreen() {
     return this.#screenCapture.stop()
@@ -90,17 +108,17 @@ export default class UiDriver extends Emitter {
     const reply = await this.send('CtrlCmd', 'getDisplaySize')
     return reply.result
   }
-  touchDown(x: number, y: number) {
-    return this.#touch('touchDown', x, y)
+  touchDown(x: number, y: number, onDispatch?: () => void) {
+    return this.#touch('touchDown', x, y, onDispatch)
   }
-  touchMove(x: number, y: number) {
-    return this.#touch('touchMove', x, y)
+  touchMove(x: number, y: number, onDispatch?: () => void) {
+    return this.#touch('touchMove', x, y, onDispatch)
   }
-  touchUp(x: number, y: number) {
-    return this.#touch('touchUp', x, y)
+  touchUp(x: number, y: number, onDispatch?: () => void) {
+    return this.#touch('touchUp', x, y, onDispatch)
   }
-  async #touch(api: 'touchDown' | 'touchMove' | 'touchUp', x: number, y: number) {
-    await this.send('Gestures', api, { x, y })
+  async #touch(api: 'touchDown' | 'touchMove' | 'touchUp', x: number, y: number, onDispatch?: () => void) {
+    await this.send('Gestures', api, { x, y }, undefined, onDispatch)
   }
   inputText(text: string, x = 0, y = 0): Promise<void> {
     const parameters: [{ x: number; y: number }, string] = [{ x, y }, text]
@@ -109,9 +127,10 @@ export default class UiDriver extends Emitter {
 
   private send = async (
     method: 'Captures' | 'CtrlCmd' | 'Gestures' | 'callHypiumApi',
-    api: string, args: object = {}, timeout = 10_000
+    api: string, args: object = {}, timeout = 10_000, onDispatch?: () => void
   ) => {
     const connection = await this.getConnection()
+    onDispatch?.()
     if (method === 'callHypiumApi') {
       return connection.sendMessage(hypiumCall(`Driver.${api}`, this.driverName, args), timeout)
     }
@@ -174,15 +193,21 @@ export default class UiDriver extends Emitter {
       }
     }
   }
-  private forwardTcp(port: number) {
-    return controlPort(this.target, port)
+  private forwardTcp(port: number, check?: () => void, forward?: ControlForward) {
+    return controlPort(this.target, port, check, forward)
   }
-  private async shouldUpdateSdk(daemonActive = false) {
-    const inspection = await this.shell(inspectAgentCommand)
+  private async shouldUpdateSdk(daemonActive = false, read: ReadCommand = command => this.shell(command)) {
+    const inspection = await read(inspectAgentCommand)
     return requiresAgentUpdate(inspection, this.sdkVersion, daemonActive)
   }
-  private updateSdk() {
-    return replaceAgentFile(this.target, this.sdkPath, command => this.shell(command), this.sdkVersion)
+  private updateSdk(read: ReadCommand = command => this.shell(command), write = read, check?: () => void) {
+    const transfer = {
+      sendFile: (local: string, remote: string) => {
+        check?.()
+        return this.target.sendFile(local, remote)
+      },
+    }
+    return replaceAgentFile(transfer, this.sdkPath, read, this.sdkVersion, write)
   }
   private shell(command: string) {
     return readDeviceCommand(this.target, command)

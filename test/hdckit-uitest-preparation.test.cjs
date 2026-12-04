@@ -148,3 +148,27 @@ test('waiting for a route and a failed route both leave the control port unpubli
   assert.equal(driver.port, 0)
   assert.deepEqual(calls, ['inventory', 'inspect', 'route'])
 })
+
+test('a cancelled guarded bootstrap cleans staging after an already dispatched transfer', async () => {
+  const entered = Promise.withResolvers()
+  const finish = Promise.withResolvers()
+  const { driver, calls } = fixture({ inspection: 'UITEST_AGENT_MISSING\n', transfer: () => {
+    entered.resolve()
+    return finish.promise
+  } })
+  let cancelled = false
+  const started = driver.start({
+    check() { if (cancelled) throw Error('Bootstrap cancelled') },
+    shell(command, onDispatch) {
+      onDispatch?.()
+      return driver.shell(command)
+    },
+  })
+  const rejected = assert.rejects(started, /Bootstrap cancelled/)
+  await entered.promise
+  cancelled = true
+  finish.resolve()
+  await rejected
+  assert.deepEqual(calls, ['inventory', 'inspect', 'test mode', 'snapshot', 'inspect again',
+    'stage agent', 'upload agent', 'cleanup'])
+})

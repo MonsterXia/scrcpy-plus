@@ -69,6 +69,7 @@ function subscribeToTargets(current: Client) {
       endpoint = { ...endpoint }
       base.invalidateHdcRoutes()
       hilog.invalidateHilog()
+      deviceEvents.emit('trackerLost')
       attempt.tracker.end()
     }
   }

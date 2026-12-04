@@ -6,6 +6,7 @@ import ShellCommand from './command/ShellCommand'
 import { FileSendCommand, FileRecvCommand } from './command/file'
 import { InstallCommand, UninstallCommand } from './command/install'
 import { ForwardPortCommand, RemoveForwardPortCommand } from './command/forward'
+import type { ForwardAcknowledgement } from './portMapping'
 import { ReversePortCommand } from './command/reverse'
 import UiDriver from './UiDriver'
 import { HilogCommand } from './command/HilogCommand'
@@ -68,9 +69,9 @@ export default class Target {
   uninstall(bundleName: string): Promise<void> {
     return nativeCommand(this, UninstallCommand).execute(bundleName)
   }
-  async forward(local: string, remote: string): Promise<void> {
+  async forward(local: string, remote: string, onDispatch?: () => void, acknowledgement?: ForwardAcknowledgement): Promise<void> {
     const channel = await this.transport()
-    await new ForwardPortCommand(channel).execute(local, remote)
+    await new ForwardPortCommand(channel).execute(local, remote, onDispatch, acknowledgement)
   }
   async listForwards(): Promise<any> {
     return (await this.client.listForwards()).filter(row => row.target === this.connectKey)

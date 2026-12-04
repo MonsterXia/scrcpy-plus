@@ -239,6 +239,8 @@ Android/Harmony 的 `automation/adapters/webTools.ts` 通过设备前台进程�
 
 `CaptureScope.signal` 在 dispose 时取消原生视频启动/升档，传入 `NativeVideo.start` 与 `connectNativeVideo`；取消首帧等待仍走 onEnd 和 owned 资源清理。首帧已成功时取消监听不得抢先销毁返回的 stream。`SCRCPY_PLUS_CAPTURE_TRACE=1` 可启用 close/队列、首帧、onEnd、资源回收的时间点日志，默认关闭，不包含设备标识、命令、画面或原始错误；单设备隔离复现便于对应阶段。`onEnd-ended` 仅表示等待结束，必须看到 cleanup/close confirmed 才能确认释放。
 
+鸿蒙布局、尺寸和捕获的驱动按 HDC 客户端和设备连接复用。设备移除只撤回该键，跟踪器失去连续性或服务换代则撤回对应服务会话。冷启动的设置、守护进程和端口映射，以及 JPEG 启动，在实际派发时核对作用域。同键重连等待旧启动写入的结果；普通输入和帧在失效时撤回，原控制连接用于已发操作的回执及清理。见 [UITest 驱动与采集归属](../../../../docs/maintenance/echo-migration.md#鸿蒙-uitest-驱动与采集归属)。
+
 自动化 Harmony 工具：`automation/adapters/harmonyTools.ts` 固定设备并注入 `DeviceOperationContext`；共享 hdc/{base,bundle,port,uitest,hilog} 业务接收显式 context。`hostCommand.ts` 管理单次 HDC 子进程，`layoutXml.ts` 有界 XML，`oneShotShell.ts` 退出标记与输出截断；日志/布局通过 blob 二进制响应交由客户端写文件。
 
 `src/mcp/index.ts` 是独立 Node stdio 适配器，共用 automation/protocol 注册表、CLI client/profile，经同profile服务调用。`script/build-cli.mjs` 同时打包CLI和MCP，包含SDK依赖及许可；不在Electron主进程启动MCP。

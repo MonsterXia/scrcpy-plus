@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { UiDriver } from 'hdckit'
 import types from 'licia/types'
 import type { CaptureFrameMetadata } from 'common/types'
-import type { NativeVideo } from './nativeVideo'
+import type { BindNativeCleanupRoute, NativeVideo } from './nativeVideo'
 import type { ControlRecovery } from './controlRecovery'
 
 export function isControlRecoveryError(error: unknown) {
@@ -52,6 +52,11 @@ export class CaptureUiDriver extends UiDriver {
   private promotion?: {
     scope: CaptureScope; id: number; active: boolean; task: Promise<boolean>; settled?: Promise<boolean>; finish?: Promise<void>
   }
+  // Application-scoped drivers defer socket retirement while cleanup is owed.
+  holdControl(): () => void { return () => {} }
+  retireControl() { this.closeControlConnection() }
+  protected assertCurrentService() {}
+
   async prepareNativeCapture(scale: number, valid: () => boolean) {
     if (!this.nativeVideo || !valid()) return false
     // A cached driver's control connection may have closed since last use.
@@ -59,23 +64,26 @@ export class CaptureUiDriver extends UiDriver {
     if (!valid()) return false
     return this.nativeVideo.prepare(scale, valid)
   }
-  async discardNativePreparation() {
-    if (!this.nativeActive) await this.nativeVideo?.stop()
+  async discardNativePreparation(bindCleanupRoute?: BindNativeCleanupRoute) {
+    if (!this.nativeActive) await this.nativeVideo?.stop(undefined, bindCleanupRoute)
   }
-  async initializeControl(background = false) {
+  async initializeControl(background = false, canRecover = () => true, checkService = () => {}) {
     // UiDriver checks the agent version and handshakes before this read-only
     // query. Reuse a healthy daemon left by the previous application process.
     try {
-      if (!background) await this.nativeVideo?.recoverOrphans(true)
+      if (!background && canRecover()) await this.nativeVideo?.recoverOrphans(true, canRecover)
+      checkService()
       await this.controlRecovery?.remember()
+      checkService()
       try { await this.getDisplaySize() }
       catch (error) {
         // Background setup never interrupts another tool. Foreground setup
         // uses the same recorded-process guard as a cached driver's recovery.
-        if (background || !isControlRecoveryError(error) || !this.controlRecovery) throw error
-        await this.recoverControl()
+        if (background || !isControlRecoveryError(error) || !this.controlRecovery || !canRecover()) throw error
+        await this.recoverControl(canRecover)
         return
       }
+      checkService()
       await this.controlRecovery?.remember()
     } catch (error) {
       // A failed identity read must not orphan a live, uncached connection.
@@ -83,7 +91,11 @@ export class CaptureUiDriver extends UiDriver {
       throw error
     }
   }
-  async recoverControl() {
+  async recoverControl(canRecover = () => true) {
+    const check = () => {
+      if (!canRecover()) throw new Error('UITest recovery cancelled or HDC service changed')
+    }
+    check()
     if (!this.controlRecovery) throw new Error('Control recovery is unavailable')
     // Finish/cancel any promotion before touching its process. Native cleanup
     // must still be confirmed even when the separate control daemon is sick.
@@ -93,19 +105,23 @@ export class CaptureUiDriver extends UiDriver {
       await this.promotion.finish?.catch(() => {})
     }
     await this.nativeVideo?.stop()
+    check()
     this.closeControlConnection()
-    await this.nativeVideo?.recoverOrphans(true)
+    await this.nativeVideo?.recoverOrphans(true, canRecover)
+    check()
     if (this.nativeVideo && !await this.nativeVideo.available()) {
       throw new Error('Control recovery blocked by another native capture')
     }
+    check()
     this.closeControlConnection()
-    await this.controlRecovery.reset()
+    await this.controlRecovery.reset(check)
     this.clearStoppedCapture()
     this.nativeActive = false
     this.jpegCaptureAttempted = false
     this.promotion = undefined
     this.capture = undefined
     // Exactly one reset, never the broad initial-setup fallback a second time.
+    check()
     await this.initializeControl(true)
   }
   on(event: string, listener: types.AnyFn): this {
@@ -119,25 +135,37 @@ export class CaptureUiDriver extends UiDriver {
   }
   async startOwnedCapture(scope: CaptureScope, scale: number, preferVideo = true) {
     const capture = this.capture = { scope, scale, videoReceived: false }
-    const startJpeg = () => {
-      this.jpegCaptureAttempted = true
-      return registration.run({ driver: this, scope }, () =>
-        super.startCaptureScreen(image => {
-          if (!capture.videoReceived) scope.deliver(image)
-        }, { scale }),
-      )
+    const startJpeg = async () => {
+      try {
+        await registration.run({ driver: this, scope }, () =>
+          super.startCaptureScreen(image => {
+            if (!capture.videoReceived) scope.deliver(image)
+          }, { scale }, () => {
+            scope.signal.throwIfAborted()
+            this.assertCurrentService()
+            // Once dispatched, a lost reply still leaves a stop obligation.
+            this.jpegCaptureAttempted = true
+          }),
+        )
+      } catch (error) {
+        if (!scope.signal.aborted || error !== scope.signal.reason) throw error
+      }
     }
     if (preferVideo && this.nativeVideo) {
+      // The capture lease also takes ownership of any prepared native session.
+      this.nativeActive = true
       // Bootstrap UITest's control server before the native extension is up.
       // The old preflight stop did this incidentally; a read-only query does
       // not depend on an idle JPEG capture acknowledging a stop request.
       await this.getDisplaySize()
+      if (!scope.active) return
       // Static displays may not produce an encoded frame until they change.
       // Show the real screen immediately while native startup is in flight.
       let previewError: unknown
       try { await startJpeg() }
       catch (error) { previewError = error; console.error('JPEG startup preview failed:', error) }
-      this.nativeActive = true
+      if (!scope.active) return
+      this.assertCurrentService()
       const started = await this.nativeVideo.start(scale,
         ({ data, ...metadata }) => {
           if (!metadata.config) capture.videoReceived = true
@@ -163,7 +191,7 @@ export class CaptureUiDriver extends UiDriver {
     // A failed start can still have reached the device; only a confirmed stop
     // clears this flag. Native-only sessions never need a JPEG stop command.
     await this.discardNativePreparation()
-    return startJpeg()
+    if (scope.active) return startJpeg()
   }
   retryCaptureVideo(scope: CaptureScope, id: number): Promise<boolean> {
     const capture = this.capture
@@ -208,7 +236,7 @@ export class CaptureUiDriver extends UiDriver {
     })()
     return promotion.finish
   }
-  async stopCaptureScreen() {
+  async stopCaptureScreen(bindCleanupRoute?: BindNativeCleanupRoute) {
     this.capture = undefined
     const promotion = this.promotion
     if (promotion) {
@@ -218,7 +246,7 @@ export class CaptureUiDriver extends UiDriver {
     }
     let failure: unknown
     if (this.nativeActive) {
-      try { await this.nativeVideo!.stop(); this.nativeActive = false }
+      try { await this.nativeVideo!.stop(undefined, bindCleanupRoute); this.nativeActive = false }
       catch (error) { failure = error }
     }
     if (!this.nativeVideo || this.jpegCaptureAttempted) {

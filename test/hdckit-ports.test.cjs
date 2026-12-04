@@ -72,6 +72,24 @@ test('a failed write rejects every port command before a reply is consumed', asy
   }
 })
 
+test('scoped forward times out and closes the channel without reporting an acknowledgement', async () => {
+  const events = []
+  const cmd = new ForwardPortCommand({
+    async send() { events.push('send') },
+    readValue() {
+      events.push('read')
+      return new Promise(() => {})
+    },
+    socket: { destroy() { events.push('destroy') } },
+    end() { events.push('end') },
+  })
+  await assert.rejects(cmd.execute('tcp:1234', 'tcp:8012', () => events.push('dispatch'), {
+    timeoutMs: 25,
+    onReply() { events.push('reply') },
+  }), /acknowledgement timed out/)
+  assert.deepEqual(events, ['dispatch', 'send', 'read', 'destroy', 'end'])
+})
+
 test('inherited removals work with existing Target subclass helpers', async () => {
   class LocalTarget extends Target {
     probing = 'local'

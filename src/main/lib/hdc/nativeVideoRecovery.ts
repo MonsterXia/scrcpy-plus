@@ -159,7 +159,7 @@ kill -9 ${owner.pid} && echo CROSS_HOST_STOPPED
 `.trim()
 }
 
-export async function recoverDisconnectedNative(run: Run) {
+export async function recoverDisconnectedNative(run: Run, canRecover: () => boolean | Promise<boolean> = () => true) {
   let owner: Candidate
   try {
     const candidate = await inspect(run)
@@ -177,6 +177,7 @@ export async function recoverDisconnectedNative(run: Run) {
   }
   // From this point a command may have changed the device. Keep every failure
   // visible until cleanup is confirmed; never treat it as an optional probe.
+  if (!await canRecover()) return false
   const stopped = (await run(stopCommand(owner))).trim()
   if (stopped === 'CROSS_HOST_SKIPPED') return false
   // A competing recovery finished before we acquired the device lock. It owns

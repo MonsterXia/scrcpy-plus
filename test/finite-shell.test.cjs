@@ -432,3 +432,11 @@ test('cancelling a finite command leaves an unrelated open TCP channel alive', {
   assert.equal(other.destroyed, false)
   assert.equal(other.readable, true)
 })
+
+test('a refused dispatch callback leaves the command off the wire', async t => {
+  const f = await fixture(t)
+  const refusal = new Error('UITest bootstrap retired')
+  await assert.rejects(f.run({ onDispatch() { throw refusal } }), error => error === refusal)
+  assert.deepEqual(f.commands, [READY])
+  assert.ok(f.clients.every(socket => socket.closed))
+})

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import Command from '../Command'
-import { changeMapping, listMappings } from '../portMapping'
+import { changeMapping, listMappings, type ForwardAcknowledgement } from '../portMapping'
 
 export interface IForward {
   target: string
@@ -15,8 +15,8 @@ export class ListForwardsCommand extends Command<IForward[]> {
 }
 
 export class ForwardPortCommand extends Command<void> {
-  execute(local: string, remote: string): Promise<void> {
-    return changeMapping(this, 'fport', local, remote)
+  execute(local: string, remote: string, onDispatch?: () => void, acknowledgement?: ForwardAcknowledgement): Promise<void> {
+    return changeMapping(this, 'fport', local, remote, onDispatch, acknowledgement)
   }
 }
 
