@@ -227,6 +227,7 @@ test('Overview copies the exact displayed value and leaves missing fields disabl
   const copied = []
   const selected = []
   let refused = false
+  let copiedFromSelection = true
   Object.defineProperty(window.navigator, 'clipboard', {
     configurable: true,
     value: { async writeText(text) {
@@ -238,7 +239,7 @@ test('Overview copies the exact displayed value and leaves missing fields disabl
     assert.equal(command, 'copy')
     const field = document.querySelector('textarea')
     selected.push(field.value.slice(field.selectionStart, field.selectionEnd))
-    return true
+    return copiedFromSelection
   }
   t.after(() => {
     delete window.navigator.clipboard
@@ -257,4 +258,34 @@ test('Overview copies the exact displayed value and leaves missing fields disabl
   assert.deepEqual(selected, [serialNum])
   assert.deepEqual(f.notifications.map(([message, options]) => [message, options.icon]),
     [['copied', 'info'], ['copied', 'info']])
+  copiedFromSelection = false
+  await act(async () => serial.click())
+  assert.equal(selected.length, 2)
+  assert.equal(f.notifications.length, 2, 'a rejected selection copy must not report success')
+})
+
+test('a delayed clipboard rejection never falls back over a newer copy', async t => {
+  const f = await fixture(t)
+  await act(async () => f.requests[0].resolve(details('current')))
+  let rejectFirst
+  const saved = []
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: {
+    async writeText(text) {
+      if (text === 'current-serial') return new Promise((_resolve, reject) => { rejectFirst = reject })
+      saved.push(text)
+    },
+  } })
+  document.execCommand = () => {
+    saved.push(document.querySelector('textarea').value)
+    return true
+  }
+  t.after(() => {
+    delete window.navigator.clipboard
+    delete document.execCommand
+  })
+  await act(async () => f.container.querySelector('[data-overview-field=serialNum]').closest('button').click())
+  await act(async () => f.container.querySelector('[data-overview-field=brand]').closest('button').click())
+  await act(async () => rejectFirst(new Error('older request denied')))
+  assert.deepEqual(saved, ['current-brand'])
+  assert.deepEqual(f.notifications.map(([message]) => message), ['copied'])
 })

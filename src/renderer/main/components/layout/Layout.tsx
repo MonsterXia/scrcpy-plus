@@ -2,6 +2,7 @@ import { Dialog } from 'share/renderer/dialog/Dialog'
 import { observer } from 'mobx-react-lite'
 import { PannelLoading } from '../common/loading'
 import { t } from 'common/util'
+import type { ITarget } from 'common/types'
 import Style from './Layout.module.scss'
 import Tree from './Tree'
 import Detail from './Detail'
@@ -48,7 +49,37 @@ function LayoutActions({ label, actions, enabled, children }: {
   )
 }
 
+function layoutDevice(target: ITarget | null | undefined) {
+  return target ? (target.platform ?? 'harmony') + ':' + target.key : undefined
+}
+
+function readyLayoutDevice(target: ITarget | null | undefined) {
+  return !target?.state || target.state === 'ready' ? layoutDevice(target) : undefined
+}
+
 export default observer(function Layout() {
+  const target = store.target
+  const identity = readyLayoutDevice(target)
+  const labelTarget = target && layoutDevice(target) !== layoutDevice(store.overviewTarget)
+    ? target
+    : undefined
+
+  // A readiness change retires the same device's capture, preview and exports.
+  return <LayoutPanel
+    key={identity ?? 'unavailable'}
+    identity={identity}
+    targetKey={identity ? target?.key : undefined}
+    labelTarget={labelTarget}
+  />
+})
+
+type CaptureSession = { busy: boolean }
+
+const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, labelTarget }: {
+  identity?: string
+  targetKey?: string
+  labelTarget?: ITarget
+}) {
   const [image, setImage] = useState<LayoutImage>({ url: '', width: 0, height: 0 })
   const imageViewerRef = useRef<ImageViewer>(null)
   const domViewerRef = useRef<DomViewer>(null)
@@ -61,25 +92,17 @@ export default observer(function Layout() {
   const [properties, setProperties] = useState(false)
   const surface = useRef<HTMLDivElement>(null)
   const propertiesButton = useRef<HTMLButtonElement>(null)
-  const session = useRef<{ active: boolean; busy: boolean } | null>(null)
+  const session = useRef<CaptureSession | null>(null)
   const { layout } = store
-  const key = store.target?.key
 
   useEffect(() => {
-    const current = { active: true, busy: false }
-    session.current = current
-    setImage({ url: '', width: 0, height: 0 })
-    setHierarchy(null)
-    setSelected(null)
-    setProperties(false)
-    setError(false)
-    setIsLoading(false)
-    windowHierarchyRef.current = ''
+    if (!identity) return
+    session.current = { busy: false }
     void refresh()
     return () => {
-      current.active = false
+      session.current = null
     }
-  }, [key])
+  }, [identity])
   useEffect(() => {
     if (!surface.current) return
     const measure = (width: number) => {
@@ -94,12 +117,14 @@ export default observer(function Layout() {
     observer.observe(surface.current)
     return () => observer.disconnect()
   }, [])
+  function isCurrent(current: CaptureSession) {
+    return session.current === current && readyLayoutDevice(store.target) === identity
+  }
+
   async function refresh() {
     const current = session.current
-    if (!key || !current?.active || current.busy || store.target?.key !== key)
-      return
-    const valid = () =>
-      current.active && session.current === current && store.target?.key === key
+    if (!key || !current || current.busy || !isCurrent(current)) return
+    const valid = () => isCurrent(current)
     current.busy = true
     setIsLoading(true)
     setError(false)
@@ -184,13 +209,25 @@ export default observer(function Layout() {
     )
   }
 
+  function exportHierarchy(deliver: (xml: string, valid: () => boolean) => void) {
+    const current = session.current
+    const xml = windowHierarchyRef.current
+    if (!current || !xml) return
+    const valid = () => isCurrent(current) && windowHierarchyRef.current === xml
+    if (valid()) deliver(xml, valid)
+  }
+
   const exportActions: ToolbarAction[] = [
     {
       id: 'save',
       label: t('save'),
-      run: () => download(windowHierarchyRef.current, 'window_hierarchy.xml', 'text/xml'),
+      run: () => exportHierarchy(xml => download(xml, 'window_hierarchy.xml', 'text/xml')),
     },
-    { id: 'copy', label: t('copy'), run: () => { void copyPanelText(windowHierarchyRef.current) } },
+    {
+      id: 'copy',
+      label: t('copy'),
+      run: () => exportHierarchy((xml, valid) => { void copyPanelText(xml, valid) }),
+    },
   ]
   const treeActions: ToolbarAction[] = [
     { icon: 'expand', label: t('expandAll'), run: () => domViewerRef.current?.expand(true) },
@@ -213,6 +250,12 @@ export default observer(function Layout() {
           <div>
             <h1>{t('layout')}</h1>
             <p>{t('layoutDescription')}</p>
+            {labelTarget && (
+              <p className={Style.target} data-layout-target>
+                {t('workspaceCurrentDevice')} <strong>{labelTarget.name || labelTarget.key}</strong>
+                {labelTarget.name && labelTarget.name !== labelTarget.key ? ` (${labelTarget.key})` : null}
+              </p>
+            )}
           </div>
           <button type="button" className={Style.refresh} disabled={!key || isLoading} onClick={reload}>
             {t('refresh')}

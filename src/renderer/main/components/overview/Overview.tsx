@@ -44,8 +44,7 @@ const CopyableField = observer(function CopyableField({ field, label, value }: D
       disabled={!available}
       title={available ? t('workspaceCopyValue', { name: label, value: text }) : label}
       onClick={async () => {
-        await copyPanelText(text)
-        notify(t('copied'), { icon: 'info' })
+        if (await copyPanelText(text)) notify(t('copied'), { icon: 'info' })
       }}
     >
       <span className={Style.fieldLabel}>{label}</span>

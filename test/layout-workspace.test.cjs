@@ -49,7 +49,8 @@ async function fixture(t, realSplit = false) {
     decodes = [],
     saves = []
   const store = observable({
-    target: { key: 'a' },
+    target: { key: 'a', name: 'Tools phone', platform: 'harmony', state: 'ready' },
+    overviewTarget: { key: 'a', name: 'Tools phone', platform: 'harmony', state: 'ready' },
     panel: 'layout',
     layout: {
       weights: [30, 40, 30],
@@ -62,6 +63,12 @@ async function fixture(t, realSplit = false) {
     },
   })
   const copied = [], downloaded = []
+  const previousCopyCommand = document.execCommand
+  document.execCommand = () => {
+    copied.push(document.querySelector('textarea').value)
+    return true
+  }
+  t.after(() => { document.execCommand = previousCopyCommand })
   let resize, pane, tree, preview
   const Layout = load(
     'src/renderer/main/components/layout/Layout.tsx',
@@ -81,7 +88,6 @@ async function fixture(t, realSplit = false) {
         h('button', { disabled, onClick }, title),
       'share/renderer/components/CopyButton': () => null,
       'common/util': { t: (key) => key },
-      'licia/copy': text => copied.push(text),
       'licia/download': (...args) => downloaded.push(args),
       'licia/loadImg': (url, callback) => decodes.push(callback),
       './Tree': (props) => {
@@ -118,13 +124,13 @@ async function fixture(t, realSplit = false) {
     },
     {
       main: {
-        screencap: () => {
-          const d = deferred()
+        screencap: (key) => {
+          const d = { ...deferred(), key }
           captures.push(d)
           return d.promise
         },
-        dumpLayout: () => {
-          const d = deferred()
+        dumpLayout: (key) => {
+          const d = { ...deferred(), key }
           dumps.push(d)
           return d.promise
         },
@@ -333,4 +339,79 @@ test('layout derives geometry and leaf labels while copying and saving the origi
   await f.click('save')
   assert.deepEqual(f.copied, [xml])
   assert.deepEqual(f.downloaded, [[xml, 'window_hierarchy.xml', 'text/xml']])
+})
+
+test('same-key unavailability retires the old XML capture and both export actions', async t => {
+  const f = await fixture(t)
+  const ready = { key: 'a', name: 'Tools phone', platform: 'harmony', state: 'ready' }
+  await complete(f)
+  await f.click('refresh')
+  await f.settle(f.captures[1], 'AA==')
+  await f.decode()
+  const staleXml = f.dumps[1]
+  assert.ok(staleXml)
+  const button = text => [...f.host.querySelectorAll('button')].find(b => b.textContent === text)
+  await act(async () => {
+    runInAction(() => { f.store.target = { ...ready, state: 'unavailable' } })
+    button('copy').click()
+    button('save').click()
+  })
+  assert.deepEqual(f.downloaded, [])
+  assert.deepEqual(f.copied, [])
+  for (const label of ['copy', 'save', 'refresh']) assert.equal(button(label).disabled, true)
+  assert.equal(f.image().url, '')
+  assert.equal(f.tree().hierarchy, undefined)
+  await act(async () => runInAction(() => { f.store.target = ready }))
+  assert.equal(f.captures.length, 3)
+  const currentXml = '<Current/>'
+  await complete(f, currentXml)
+  await f.settle(staleXml, '<Obsolete/>')
+  await f.click('copy')
+  await f.click('save')
+  assert.deepEqual(f.copied, [currentXml])
+  assert.deepEqual(f.downloaded, [[currentXml, 'window_hierarchy.xml', 'text/xml']])
+})
+
+test('Layout identifies its physical tools device when Overview has a different choice', async t => {
+  const f = await fixture(t)
+  assert.equal(f.host.querySelector('[data-layout-target]'), null)
+  await act(async () => runInAction(() => {
+    f.store.overviewTarget = { key: 'other', name: 'Overview phone', platform: 'harmony', state: 'ready' }
+  }))
+  const label = f.host.querySelector('[data-layout-target]')
+  assert.ok(label)
+  assert.match(label.textContent, /Tools phone \(a\)/)
+  assert.equal(f.captures.length, 1, 'Overview selection alone must not restart the Layout capture')
+  await complete(f)
+  await f.click('save')
+  assert.equal(f.downloaded.length, 1)
+  assert.deepEqual([f.captures[0].key, f.dumps[0].key], ['a', 'a'])
+  assert.equal(f.store.overviewTarget.key, 'other')
+  assert.equal(f.store.target.key, 'a')
+})
+
+test('a denied native XML copy cannot fall back after the Layout target retires', async t => {
+  const f = await fixture(t)
+  await complete(f, '<Prior/>')
+  const nativeCopy = deferred()
+  const priorClipboard = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
+  Object.defineProperty(window.navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText(text) {
+      assert.equal(text, '<Prior/>')
+      return nativeCopy.promise
+    } },
+  })
+  t.after(() => {
+    if (priorClipboard) Object.defineProperty(window.navigator, 'clipboard', priorClipboard)
+    else delete window.navigator.clipboard
+  })
+  await f.click('copy')
+  const ready = { ...f.store.target }
+  await act(async () => runInAction(() => { f.store.target = { ...ready, state: 'unavailable' } }))
+  await act(async () => runInAction(() => { f.store.target = ready }))
+  await complete(f, '<Current/>')
+  await f.settle(nativeCopy, new Error('clipboard unavailable'), true)
+  assert.deepEqual(f.copied, [])
+  assert.equal(f.tree().hierarchy.documentElement.tagName, 'Current')
 })
