@@ -1,11 +1,11 @@
 import { observer } from 'mobx-react-lite'
 import { useEffect, useRef, useState } from 'react'
-import types from 'licia/types'
-import copy from 'licia/copy'
 import fileSize from 'licia/fileSize'
 import type { IModalProps } from 'share/common/types'
 import { notify } from 'share/renderer/lib/util'
+import type { ITarget } from 'common/types'
 import { t } from 'common/util'
+import { copyPanelText } from '../../lib/util'
 import store from '../../store'
 import { PannelLoading } from '../common/loading'
 import PortMappingModal from './PortMappingModal'
@@ -15,6 +15,13 @@ import StartMirrorIcon from '../workspace/StartMirrorIcon'
 import DeviceSwitcher from '../workspace/DeviceSwitcher'
 
 type HarmonyTool = 'port' | 'remote'
+type DeviceDetails = Record<string, string | number>
+const udidLabel = 'UDID'
+type DeviceField = {
+  field: string
+  label: string
+  value?: string | number
+}
 export type OverviewToolProps = IModalProps & {
   deviceKey: string | undefined
   isCurrentDevice: (key: string) => boolean
@@ -27,6 +34,104 @@ function isCurrentHarmonyDevice(key: string) {
     (!selected.state || selected.state === 'ready')
 }
 
+const CopyableField = observer(function CopyableField({ field, label, value }: DeviceField) {
+  const available = value !== undefined && value !== null && value !== ''
+  const text = available ? String(value) : t('unknown')
+  return (
+    <button
+      type="button"
+      className={Style.field}
+      disabled={!available}
+      title={available ? t('workspaceCopyValue', { name: label, value: text }) : label}
+      onClick={async () => {
+        await copyPanelText(text)
+        notify(t('copied'), { icon: 'info' })
+      }}
+    >
+      <span className={Style.fieldLabel}>{label}</span>
+      <span className={Style.fieldValue} data-overview-field={field}>{text}</span>
+    </button>
+  )
+})
+
+const DeviceInformation = observer(function DeviceInformation({
+  target,
+  details,
+  busy,
+}: {
+  target: ITarget
+  details: DeviceDetails
+  busy: boolean
+}) {
+  const ios = target.platform === 'ios'
+  const harmony = !ios && target.platform !== 'android'
+  const { abi, processor, memTotal } = details
+  const cpu = processor && abi ? `${processor} (${abi})` : processor || abi
+  const memory = typeof memTotal === 'number' && Number.isFinite(memTotal) && memTotal > 0
+    ? fileSize(memTotal)
+    : undefined
+  let osVersion: DeviceField['value'] = details.osVersion
+  if (harmony) {
+    const { ohosVersion, sdkVersion } = target
+    osVersion = ohosVersion
+      ? `OpenHarmony ${ohosVersion}${sdkVersion ? ` (API ${sdkVersion})` : ''}`
+      : undefined
+  }
+
+  const system: DeviceField[] = [
+    { field: 'ohosVersion', label: t('plusOsVersion'), value: osVersion },
+    ios
+      ? { field: 'buildVersion', label: t('plusIosBuildVersion'), value: details.buildVersion }
+      : { field: 'kernelVersion', label: t('kernelVersion'), value: details.kernelVersion },
+    { field: 'serialNum', label: t('serialNum'), value: details.serialNum },
+    { field: 'name', label: t('name'), value: details.name },
+  ]
+  if (ios) system.push({ field: 'udid', label: udidLabel, value: details.udid })
+
+  const hardware: DeviceField[] = [
+    { field: 'processor', label: t(ios ? 'plusIosCpuArchitecture' : 'processor'), value: cpu },
+    ...(ios ? [
+      { field: 'hardwareModel', label: t('plusIosHardwareModel'), value: details.hardwareModel },
+      { field: 'modelNumber', label: t('plusIosModelNumber'), value: details.modelNumber },
+    ] : [
+      { field: 'physicalResolution', label: t('physicalResolution'), value: details.physicalResolution },
+      { field: 'memory', label: t('memory'), value: memory },
+    ]),
+    { field: 'brand', label: t('brand'), value: details.brand },
+    { field: 'model', label: t('model'), value: details.model },
+  ]
+  const groups = [
+    { id: 'system', title: t('workspaceSystem'), icon: harmony ? 'icon-ohos' : 'icon-phone', fields: system },
+    { id: 'hardware', title: t('workspaceHardware'), icon: 'icon-processor', fields: hardware },
+  ]
+
+  return (
+    <section aria-busy={busy}>
+      <h2 className={Style.sectionTitle}>{t('workspaceDeviceInformation')}</h2>
+      <div className={Style.information}>
+        {groups.map(({ id, icon, title, fields }) => (
+          <div className={Style.fieldGroup} key={id}>
+            <h3>
+              <span className={icon} aria-hidden="true" />
+              {title}
+            </h3>
+            {fields.map((field) => <CopyableField key={field.field} {...field} />)}
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+})
+
+function deviceStatus(target: ITarget, ready: boolean) {
+  if (ready) return t('workspaceConnected')
+  if (target.state === 'offline') return t('plusOfflineHint')
+  if (target.state === 'unauthorized') {
+    return t(target.platform === 'ios' ? 'plusIosTrustHint' : 'plusDebugAuthorizationHint')
+  }
+  return t('plusMetadataHint')
+}
+
 export default observer(function Overview({
   onOpenSettings,
 }: {
@@ -35,7 +140,7 @@ export default observer(function Overview({
   const [deviceTool, setDeviceTool] = useState<{ kind: HarmonyTool; identity: string } | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [overview, setOverview] = useState<types.PlainObj<string | number>>({})
+  const [overview, setOverview] = useState<DeviceDetails>({})
   const readSession = useRef<{ active: boolean; pending: boolean } | null>(null)
   const target = store.overviewTarget
   const android = target?.platform === 'android'
@@ -93,19 +198,33 @@ export default observer(function Overview({
     setDeviceTool(current => current?.kind === kind && current.identity === identity ? null : current)
   }
 
-  const hasDetails = Object.keys(overview).length > 0
-  const memory =
-    typeof overview.memTotal === 'number' &&
-    Number.isFinite(overview.memTotal) &&
-    overview.memTotal > 0
-      ? fileSize(overview.memTotal)
-      : undefined
-  const processor = overview.processor
-    ? `${overview.processor}${overview.abi ? ` (${overview.abi})` : ''}`
-    : overview.abi
+  const tools = nonHarmony ? [] : [
+    {
+      icon: 'icon-bidirection',
+      label: t('portMapping'),
+      description: t('workspacePortHint'),
+      disabled: !ready,
+      run: () => setDeviceTool({ kind: 'port', identity }),
+    },
+    {
+      icon: 'icon-remote-controller',
+      label: t('remoteController'),
+      description: t('workspaceRemoteHint'),
+      disabled: !ready,
+      run: () => setDeviceTool({ kind: 'remote', identity }),
+    },
+    {
+      icon: 'icon-terminal',
+      label: t('hdcCli'),
+      description: t('workspaceCliHint'),
+      run: () => { void runTool(() => main.openHdcCli()) },
+    },
+  ]
+  const refreshDetails = () => { void refresh() }
+  const connectionError = !target && store.targetsError
 
   return (
-    <div className={Style.container}>
+    <div className={Style.overview}>
       <header className={Style.heading}>
         <div>
           <h1>{t('overview')}</h1>
@@ -113,11 +232,11 @@ export default observer(function Overview({
         </div>
         <button
           type="button"
-          className={Style.primary}
+          className={`${Style.button} ${Style.primary}`}
           disabled={!ready}
-          title={!target ? t('targetNotConnected') : t('screencast')}
+          title={t(target ? 'screencast' : 'targetNotConnected')}
           onClick={() => {
-            void runTool(() => main.showScreencast(target!.key))
+            if (ready && target) void runTool(() => main.showScreencast(target.key))
           }}
         >
           <StartMirrorIcon />
@@ -125,168 +244,82 @@ export default observer(function Overview({
         </button>
       </header>
       <DeviceSwitcher />
-      {!target ? (
-        <div className={Style.empty}>
-          <span className="icon-phone" aria-hidden="true" />
-          <h2>
-            {t(
-              store.targetsError
-                ? 'workspaceConnectionError'
-                : 'targetNotConnected',
-            )}
-          </h2>
-          <p role={store.targetsError ? 'alert' : undefined}>
-            {t(
-              store.targetsError
-                ? 'targetRefreshFailed'
-                : 'workspaceConnectHint',
-            )}
-          </p>
-          <div className={Style.emptyActions}>
-            {onOpenSettings && (
-              <button
-                type="button"
-                className={Style.button}
-                onClick={onOpenSettings}
-              >
-                {t('settings')}
-              </button>
-            )}
-          </div>
-        </div>
-      ) : (
+      {target ? (
         <>
-          <section className={Style.hero}>
-            <div className={Style.phone} aria-hidden="true">
+          <section className={Style.deviceSummary}>
+            <div className={Style.deviceIcon} aria-hidden="true">
               <span className={nonHarmony ? 'icon-phone' : 'icon-ohos'} />
             </div>
-            <div className={Style.identity}>
-              <p className={Style.eyebrow}>{t('workspaceCurrentDevice')}</p>
+            <div className={Style.deviceName}>
+              <p>{t('workspaceCurrentDevice')}</p>
               <h2>{overview.name || target.name || t('unknown')}</h2>
               <p className={Style.deviceModel}>
-                {[overview.brand, overview.model].filter(Boolean).join(' · ') ||
-                  t('unknown')}
+                {[overview.brand, overview.model].filter(Boolean).join(' · ') || t('unknown')}
               </p>
-              <span className={Style.status}>{t(ready ? 'workspaceConnected' : target.state === 'unauthorized' ? ios ? 'plusIosTrustHint' : 'plusDebugAuthorizationHint' : target.state === 'offline' ? 'plusOfflineHint' : 'plusMetadataHint')}</span>
+              <span className={Style.status}>{deviceStatus(target, ready)}</span>
             </div>
             <button
               type="button"
-              className={Style.button}
+              className={`${Style.button} ${Style.refresh}`}
               data-action="refresh"
               aria-label={t('refresh')}
               disabled={isLoading || !ready}
-              onClick={() => {
-                void refresh()
-              }}
+              onClick={refreshDetails}
             >
               <span className="icon-refresh" aria-hidden="true" />
               {t(isLoading ? 'workspaceRefreshing' : 'refresh')}
             </button>
           </section>
           {failed && (
-            <div className={Style.error} role="alert">
+            <div className={Style.failure} role="alert">
               <span>{t('workspaceOverviewFailed')}</span>
-              <button
-                type="button"
-                className={Style.button}
-                onClick={() => {
-                  void refresh()
-                }}
-              >
+              <button type="button" className={Style.button} onClick={refreshDetails}>
                 {t('refresh')}
               </button>
             </div>
           )}
-          {isLoading && !hasDetails ? (
+          {isLoading && Object.keys(overview).length === 0 ? (
             <div className={Style.loading}>
               <PannelLoading />
             </div>
           ) : (
-            <section aria-busy={isLoading}>
-              <h2 className={Style.sectionTitle}>
-                {t('workspaceDeviceInformation')}
-              </h2>
-              <div className={Style.infoGrid}>
-                <div className={Style.infoBlock}>
-                  <h3>
-                    <span className={nonHarmony ? 'icon-phone' : 'icon-ohos'} aria-hidden="true" />
-                    {t('workspaceSystem')}
-                  </h3>
-                  {item(
-                    t('plusOsVersion'),
-                    nonHarmony ? overview.osVersion : target.ohosVersion
-                      ? `OpenHarmony ${target.ohosVersion}${target.sdkVersion ? ` (API ${target.sdkVersion})` : ''}`
-                      : undefined,
-                    'ohosVersion',
-                  )}
-                  {item(
-                    t(ios ? 'plusIosBuildVersion' : 'kernelVersion'),
-                    ios ? overview.buildVersion : overview.kernelVersion,
-                    ios ? 'buildVersion' : 'kernelVersion',
-                  )}
-                  {item(t('serialNum'), overview.serialNum, 'serialNum')}
-                  {item(t('name'), overview.name, 'name')}
-                  {ios && item('UDID', overview.udid, 'udid')}
-                </div>
-                <div className={Style.infoBlock}>
-                  <h3>
-                    <span className="icon-processor" aria-hidden="true" />
-                    {t('workspaceHardware')}
-                  </h3>
-                  {item(t(ios ? 'plusIosCpuArchitecture' : 'processor'), processor, 'processor')}
-                  {item(
-                    t(ios ? 'plusIosHardwareModel' : 'physicalResolution'),
-                    ios ? overview.hardwareModel : overview.physicalResolution,
-                    ios ? 'hardwareModel' : 'physicalResolution',
-                  )}
-                  {ios ? item(t('plusIosModelNumber'), overview.modelNumber, 'modelNumber') : item(t('memory'), memory, 'memory')}
-                  {item(t('brand'), overview.brand, 'brand')}
-                  {item(t('model'), overview.model, 'model')}
-                </div>
-              </div>
-            </section>
+            <DeviceInformation target={target} details={overview} busy={isLoading} />
           )}
         </>
+      ) : (
+        <div className={Style.noDevice}>
+          <span className="icon-phone" aria-hidden="true" />
+          <h2>{t(connectionError ? 'workspaceConnectionError' : 'targetNotConnected')}</h2>
+          <p role={connectionError ? 'alert' : undefined}>
+            {t(connectionError ? 'targetRefreshFailed' : 'workspaceConnectHint')}
+          </p>
+          {onOpenSettings && (
+            <div className={Style.emptyActions}>
+              <button type="button" className={Style.button} onClick={onOpenSettings}>
+                {t('settings')}
+              </button>
+            </div>
+          )}
+        </div>
       )}
-      {nonHarmony ? <p className={Style.platformHint}>{t(ios ? 'plusIosOverviewHint' : 'plusAndroidOverviewHint')}</p> : <>
-      <h2 className={Style.sectionTitle}>{t('workspaceDeviceTools')}</h2>
-      <div className={Style.tools}>
-        <button
-          type="button"
-          disabled={!ready}
-          onClick={() => setDeviceTool({ kind: 'port', identity })}
-        >
-          <span className="icon-bidirection" aria-hidden="true" />
-          <span>
-            <strong>{t('portMapping')}</strong>
-            <small>{t('workspacePortHint')}</small>
-          </span>
-        </button>
-        <button
-          type="button"
-          disabled={!ready}
-          onClick={() => setDeviceTool({ kind: 'remote', identity })}
-        >
-          <span className="icon-remote-controller" aria-hidden="true" />
-          <span>
-            <strong>{t('remoteController')}</strong>
-            <small>{t('workspaceRemoteHint')}</small>
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            void runTool(() => main.openHdcCli())
-          }}
-        >
-          <span className="icon-terminal" aria-hidden="true" />
-          <span>
-            <strong>{t('hdcCli')}</strong>
-            <small>{t('workspaceCliHint')}</small>
-          </span>
-        </button>
-      </div>
-      </>}
+      {nonHarmony ? (
+        <p className={Style.platformHint}>{t(ios ? 'plusIosOverviewHint' : 'plusAndroidOverviewHint')}</p>
+      ) : (
+        <section>
+          <h2 className={Style.sectionTitle}>{t('workspaceDeviceTools')}</h2>
+          <div className={Style.toolList}>
+            {tools.map(({ icon, label, description, disabled, run }) => (
+              <button key={icon} type="button" disabled={disabled} onClick={run}>
+                <span className={icon} aria-hidden="true" />
+                <span>
+                  <strong>{label}</strong>
+                  <small>{description}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       <PortMappingModal
         visible={shownTool === 'port'}
         deviceKey={shownTool === 'port' ? target?.key : undefined}
@@ -302,31 +335,3 @@ export default observer(function Overview({
     </div>
   )
 })
-
-function item(
-  title: string,
-  value: string | number | undefined,
-  field: string,
-) {
-  const available = value !== undefined && value !== null && value !== ''
-  const text = available ? String(value) : t('unknown')
-  return (
-    <button
-      type="button"
-      className={Style.infoItem}
-      disabled={!available}
-      title={
-        available
-          ? t('workspaceCopyValue', { name: title, value: text })
-          : title
-      }
-      onClick={() => {
-        copy(text)
-        notify(t('copied'), { icon: 'info' })
-      }}
-    >
-      <span>{title}</span>
-      <span data-overview-field={field}>{text}</span>
-    </button>
-  )
-}

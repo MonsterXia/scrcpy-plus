@@ -5,6 +5,7 @@ const path = require('node:path')
 const vm = require('node:vm')
 const { transformSync, buildSync } = require('esbuild')
 const { JSDOM } = require('jsdom')
+const { load } = require('./helpers/workspace-renderer.cjs')
 const React = require('react')
 const { act } = React
 const { observable, runInAction } = require('mobx')
@@ -41,7 +42,7 @@ async function fixture(t, { strict = false } = {}) {
   const h = React.createElement
   let onClick
   const mocks = {
-    './Overview.module.scss': {}, '../workspace/DeviceSwitcher': () => null, '../workspace/StartMirrorIcon': () => null, '../../store': store,
+    './Overview.module.scss': {}, '../../lib/util': load('src/renderer/main/lib/util.ts'), '../workspace/DeviceSwitcher': () => null, '../workspace/StartMirrorIcon': () => null, '../../store': store,
     'common/util': { t: key => key },
     'share/renderer/lib/util': { notify: (...args) => notifications.push(args) },
     'share/renderer/components/ToolbarIcon': props => {
@@ -91,6 +92,7 @@ async function fixture(t, { strict = false } = {}) {
     null, h(module.exports.default))))
   return {
     requests, notifications, unmount, store, toolVisibility,
+    container,
     text: () => container.textContent,
     loading: () => !!container.querySelector('[data-loading]'),
     busy: () => container.querySelector('[data-action="refresh"]')?.disabled ?? false,
@@ -216,4 +218,43 @@ test('iPhone overview renders iOS fields, hides Harmony tools and clears old dev
   assert.ok(f.text().includes('iOS 27.2.1'));assert.ok(f.text().includes('24B156'));assert.ok(f.text().includes('V53AP'))
   assert.equal(f.text().includes('harmony'),false);assert.equal(f.text().includes('workspaceDeviceTools'),false)
   assert.equal(f.text().includes('plusIosOverviewHint'),true)
+})
+
+test('Overview copies the exact displayed value and leaves missing fields disabled', async t => {
+  const f = await fixture(t)
+  const serialNum = '序列 <ABC> 💻'
+  await act(async () => f.requests[0].resolve({ ...details('current'), serialNum, memTotal: 0 }))
+  const copied = []
+  const selected = []
+  let refused = false
+  Object.defineProperty(window.navigator, 'clipboard', {
+    configurable: true,
+    value: { async writeText(text) {
+      if (refused) throw new Error('Clipboard access denied')
+      copied.push(text)
+    } },
+  })
+  document.execCommand = command => {
+    assert.equal(command, 'copy')
+    const field = document.querySelector('textarea')
+    selected.push(field.value.slice(field.selectionStart, field.selectionEnd))
+    return true
+  }
+  t.after(() => {
+    delete window.navigator.clipboard
+    delete document.execCommand
+  })
+  const buttonFor = field => f.container.querySelector('[data-overview-field="' + field + '"]').closest('button')
+  const serial = buttonFor('serialNum')
+  const memory = buttonFor('memory')
+  assert.equal(memory.querySelector('[data-overview-field]').textContent, 'unknown')
+  assert.equal(memory.disabled, true)
+  await act(async () => { memory.click(); serial.click() })
+  assert.deepEqual(copied, [serialNum])
+  assert.deepEqual(selected, [])
+  refused = true
+  await act(async () => serial.click())
+  assert.deepEqual(selected, [serialNum])
+  assert.deepEqual(f.notifications.map(([message, options]) => [message, options.icon]),
+    [['copied', 'info'], ['copied', 'info']])
 })

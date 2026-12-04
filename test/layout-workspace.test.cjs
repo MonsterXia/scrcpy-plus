@@ -62,7 +62,7 @@ async function fixture(t, realSplit = false) {
     },
   })
   const copied = [], downloaded = []
-  let resize, pane, tree, image
+  let resize, pane, tree, preview
   const Layout = load(
     'src/renderer/main/components/layout/Layout.tsx',
     {
@@ -96,7 +96,7 @@ async function fixture(t, realSplit = false) {
         )
       },
       './LayoutPreview': (props) => {
-        image = props.image
+        preview = props
         return h('div', { 'data-preview': true })
       },
       './Detail': ({ selected }) =>
@@ -154,7 +154,8 @@ async function fixture(t, realSplit = false) {
     dumps,
     decodes,
     saves,
-    image: () => image,
+    image: () => preview.image,
+    preview: () => preview,
     tree: () => tree,
     resize: (width) => act(async () => resize([{ contentRect: { width } }])),
     split: (weights) => act(async () => pane.onResize(weights)),
@@ -228,8 +229,12 @@ test('layout refresh uses a synchronous single flight and discards stale target 
 test('compact layout keeps three saved weights and exposes one properties drawer with focus return', async (t) => {
   const f = await fixture(t)
   await complete(f)
+  await f.click('tree')
+  const selected = f.tree().hierarchy.documentElement
+  assert.equal(f.preview().selected, selected)
   await f.resize(1100)
   assert.equal(f.host.querySelector('[data-panes]').dataset.panes, '3')
+  assert.equal(f.host.querySelector('[data-detail]').textContent, selected.tagName)
   await f.split([25, 45, 30])
   await f.resize(700)
   assert.equal(f.host.querySelector('[data-panes]').dataset.panes, '2')
@@ -244,6 +249,8 @@ test('compact layout keeps three saved weights and exposes one properties drawer
   const dialog = f.host.querySelector('[role="dialog"]')
   assert.equal(f.host.querySelectorAll('[data-detail]').length, 1)
   assert.ok(dialog.contains(document.activeElement))
+  assert.equal(dialog.querySelector('[data-detail]').textContent, selected.tagName)
+  assert.equal(f.tree().selected, selected)
   await act(async () =>
     dialog.dispatchEvent(
       new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),

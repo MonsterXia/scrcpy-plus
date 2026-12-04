@@ -5,6 +5,7 @@ const path = require('node:path')
 const vm = require('node:vm')
 const { transformSync } = require('esbuild')
 const { JSDOM } = require('jsdom')
+const { load } = require('./helpers/workspace-renderer.cjs')
 const React = require('react')
 const { act } = React
 
@@ -27,7 +28,7 @@ test('overview clears stale details after a failed refresh and recovers on retry
   const h = React.createElement
   const Empty = () => null
   const mocks = {
-    './Overview.module.scss': {}, '../workspace/DeviceSwitcher': () => null, '../workspace/StartMirrorIcon': () => null,
+    './Overview.module.scss': {}, '../../lib/util': load('src/renderer/main/lib/util.ts'), '../workspace/DeviceSwitcher': () => null, '../workspace/StartMirrorIcon': () => null,
     '../../store': { overviewTarget: { key: 'synthetic-target', ohosVersion: '6.0', sdkVersion: '20' } },
     'common/util': { t: (key) => key },
     'share/renderer/lib/util': { notify: (...args) => notifications.push(args) },
