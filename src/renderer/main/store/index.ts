@@ -10,10 +10,15 @@ import { Process } from './process'
 import { Layout } from './layout'
 
 type TargetSelection = ITarget | string | null
-type TargetSlot = 'harmonyTarget' | 'mirrorTarget' | 'overviewTarget'
-type StartupPreferences = Record<TargetSlot, ITarget | null> & {
-  migrateMirror: boolean
-  clearLegacyTarget: boolean
+const selectionKeys = {
+  harmonyTarget: 'target',
+  mirrorTarget: 'mirrorTarget',
+  overviewTarget: 'overviewTarget',
+} as const
+type TargetSlot = keyof typeof selectionKeys
+
+function backend(target: ITarget) {
+  return target.platform || 'harmony'
 }
 
 function isHarmonyDevice(target: ITarget) {
@@ -34,7 +39,10 @@ class Store extends BaseStore {
   layout = new Layout()
   ready = false
   private latestDiscovery = 0
-  private startupPreferences?: StartupPreferences
+  private preferencesRestored = false
+  private readonly pendingTargets: Partial<Record<TargetSlot, ITarget>> = {}
+  private migrateMirror = false
+  private clearLegacyTarget = false
 
   constructor() {
     super()
@@ -69,22 +77,19 @@ class Store extends BaseStore {
   selectTarget = (target: TargetSelection) => {
     const device = this.resolveTarget(target)
     if (device === undefined || (device && !isHarmonyDevice(device))) return
-    this.harmonyTarget = device
-    void setMainStore('target', device)
+    this.saveSelection('harmonyTarget', device)
   }
 
   selectMirrorTarget = (target: TargetSelection) => {
     const device = this.resolveTarget(target)
     if (device === undefined) return
-    this.mirrorTarget = device
-    void setMainStore('mirrorTarget', this.mirrorTarget)
+    this.saveSelection('mirrorTarget', device)
   }
 
   selectOverviewTarget = (target: TargetSelection) => {
     const device = this.resolveTarget(target)
     if (device === undefined || (device && !isOverviewDevice(device))) return
-    this.overviewTarget = device
-    void setMainStore('overviewTarget', device)
+    this.saveSelection('overviewTarget', device)
     if (device && isHarmonyDevice(device)) this.selectTarget(device)
   }
 
@@ -101,8 +106,7 @@ class Store extends BaseStore {
     } catch {
       // A failed discovery publishes an empty inventory and an error.
     }
-    const startup = this.startupPreferences
-    if (discovery !== this.latestDiscovery || (!this.ready && !startup)) return undefined
+    if (discovery !== this.latestDiscovery || !this.preferencesRestored) return undefined
 
     const devices = inventory?.targets ?? []
     runInAction(() => {
@@ -111,11 +115,7 @@ class Store extends BaseStore {
       this.discoveryErrors = inventory?.errors ?? []
       setMemStore('targets', devices)
 
-      // A rejected discovery supplies no evidence about the saved startup choices.
-      if (inventory || !startup) {
-        this.reconcileTargets(devices, startup)
-        this.startupPreferences = undefined
-      }
+      this.reconcileTargets(devices, inventory?.errors)
       if (!this.ready) {
         this.selectPanel(this.panel)
         this.ready = true
@@ -124,39 +124,74 @@ class Store extends BaseStore {
     return inventory !== undefined
   }
 
-  private reconcileTargets(devices: ITarget[], startup?: StartupPreferences) {
-    if (startup?.clearLegacyTarget) void setMainStore('target', null)
-    this.reconcile('harmonyTarget', devices.filter(isHarmonyDevice), this.selectTarget, startup?.harmonyTarget)
-    this.reconcile('mirrorTarget', devices, this.selectMirrorTarget, startup?.mirrorTarget)
-    if (startup?.migrateMirror && this.mirrorTarget && this.mirrorTarget.key === startup.mirrorTarget?.key) {
-      void setMainStore('mirrorTarget', this.mirrorTarget)
-    }
-
-    const overview = startup ? startup.overviewTarget : this.overviewTarget
-    this.reconcile('overviewTarget', devices.filter(isOverviewDevice), (replacement) => {
-      if (overview?.platform === 'ios' && isToolPage(this.panel)) {
-        this.selectPanel('overview')
+  private reconcileTargets(devices: ITarget[], failedBackends: string[] | undefined) {
+    this.reconcile('mirrorTarget', devices, failedBackends)
+    if (failedBackends !== undefined) {
+      // Preserve a legacy non-Harmony pick under the mirror key before replacing
+      // the tools preference, including when its backend is temporarily unavailable.
+      if (this.migrateMirror) {
+        void setMainStore('mirrorTarget', this.pendingTargets.mirrorTarget ?? this.mirrorTarget)
+        this.migrateMirror = false
       }
-      this.selectOverviewTarget(replacement)
-    }, overview)
+      if (this.clearLegacyTarget) {
+        void setMainStore('target', null)
+        this.clearLegacyTarget = false
+      }
+    }
+    this.reconcile('harmonyTarget', devices.filter(isHarmonyDevice), failedBackends)
+    this.reconcile('overviewTarget', devices.filter(isOverviewDevice), failedBackends)
   }
 
   private resolveTarget(target: TargetSelection) {
     return typeof target === 'string' ? this.targets.find((device) => device.key === target) : target
   }
 
-  private reconcile(
-    slot: TargetSlot,
-    devices: ITarget[],
-    replace: (device: ITarget | null) => void,
-    previous = this[slot],
-  ) {
-    const current = devices.find((device) => device.key === previous?.key)
-    if (current) {
-      this[slot] = current
-    } else if (previous || devices.length) {
-      replace(devices[0] ?? null)
+  private saveSelection(slot: TargetSlot, device: ITarget | null) {
+    delete this.pendingTargets[slot]
+    if (slot === 'mirrorTarget') this.migrateMirror = false
+    this[slot] = device
+    void setMainStore(selectionKeys[slot], this[slot])
+  }
+
+  private reconcile(slot: TargetSlot, devices: ITarget[], failedBackends: string[] | undefined) {
+    const displayed = this[slot]
+    const pending = this.pendingTargets[slot]
+    const preferred = pending ?? displayed
+    const match = (target: ITarget | null) => target && devices.find(
+      (device) => device.key === target.key && backend(device) === backend(target),
+    )
+    const fallback = devices[0] ?? null
+
+    // A partial failure is authoritative only for the backends that replied.
+    // A rejected discovery also leaves any already-pending choices intact.
+    if (preferred && (failedBackends?.includes(backend(preferred)) ?? !!pending)) {
+      this.pendingTargets[slot] = preferred
+      const current = match(displayed)
+      const harmonyFallback = slot === 'overviewTarget' && fallback && isHarmonyDevice(fallback)
+        ? this.harmonyTarget
+        : null
+      if (slot === 'overviewTarget' && !current) {
+        this.leaveIosTools(displayed ?? (failedBackends && !this.ready ? preferred : null))
+      }
+      this[slot] = current ?? harmonyFallback ?? fallback
+      return
     }
+
+    const matched = match(preferred)
+    delete this.pendingTargets[slot]
+    if (matched) {
+      this[slot] = matched
+    } else if (preferred || fallback) {
+      if (slot === 'overviewTarget') this.leaveIosTools(preferred)
+      this.saveSelection(slot, fallback)
+      if (slot === 'overviewTarget' && fallback && isHarmonyDevice(fallback) && !this.pendingTargets.harmonyTarget) {
+        this.selectTarget(fallback)
+      }
+    }
+  }
+
+  private leaveIosTools(target: ITarget | null) {
+    if (target?.platform === 'ios' && isToolPage(this.panel)) this.selectPanel('overview')
   }
 
   private async restorePreferences() {
@@ -169,13 +204,13 @@ class Store extends BaseStore {
     const harmony = legacyTarget && isHarmonyDevice(legacyTarget) ? legacyTarget : null
 
     // Keep persisted choices private until the newest discovery can reconcile them.
-    this.startupPreferences = {
-      harmonyTarget: harmony,
-      mirrorTarget: mirror || legacyTarget || null,
-      overviewTarget: overview && isOverviewDevice(overview) ? overview : harmony,
-      migrateMirror: !mirror && !!legacyTarget,
-      clearLegacyTarget: !!legacyTarget && !harmony,
-    }
+    this.pendingTargets.harmonyTarget = harmony ?? undefined
+    this.pendingTargets.mirrorTarget = mirror || legacyTarget || undefined
+    this.pendingTargets.overviewTarget = overview && isOverviewDevice(overview) ? overview : harmony ?? undefined
+    this.migrateMirror = !mirror && !!legacyTarget
+    this.clearLegacyTarget = !!legacyTarget && !harmony
+    this.preferencesRestored = true
+
     void this.refreshTargets()
   }
 

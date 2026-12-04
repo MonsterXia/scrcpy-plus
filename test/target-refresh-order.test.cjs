@@ -32,7 +32,7 @@ const tick = () => new Promise(setImmediate)
 async function fixture({ initialize = true, saved = {} } = {}) {
   const requests = [], writes = [], notifications = [], events = new Map()
   const main = {
-    getDevices: () => new Promise((resolve, reject) => requests.push({ resolve: targets => resolve({ targets, errors: [] }), reject })),
+    getDevices: () => new Promise((resolve, reject) => requests.push({ resolve: (targets, errors = []) => resolve({ targets, errors }), reject })),
     getMainStore: async key => saved[key] || null,
     on: (name, handler) => events.set(name, handler),
   }
@@ -254,4 +254,137 @@ test('USB iPhone overview selection survives restore and polling without changin
   assert.equal(f.store.overviewTarget.key,iphone.key)
   const disconnected=f.store.refreshTargets();f.requests[2].resolve(devices.filter(d=>d!==iphone));await disconnected
   assert.equal(f.store.panel,'overview');assert.equal(f.store.overviewTarget.key,'h')
+})
+
+test('partial discovery preserves saved Android choices through fallback and refresh overlap', async () => {
+  const android = { ...target('android:saved'), platform: 'android', transport: 'usb', state: 'ready' }
+  const harmony = target('harmony-fallback')
+  const f = await fixture({ initialize: false, saved: { target: harmony, overviewTarget: android, mirrorTarget: android } })
+  const tracker = f.event()
+  f.requests[1].resolve([harmony], ['android'])
+  assert.equal(await tracker, true)
+  assert.equal(f.store.ready, true)
+  assert.equal(f.store.targetsError, false)
+  assert.deepEqual(copy(f.store.discoveryErrors), ['android'])
+  assert.equal(f.store.overviewTarget.key, harmony.key)
+  assert.equal(f.store.mirrorTarget.key, harmony.key)
+  assert.deepEqual(f.writes.filter(([, name]) => ['overviewTarget', 'mirrorTarget'].includes(name)), [])
+
+  f.requests[0].resolve([harmony, android])
+  await tick()
+  assert.equal(f.store.overviewTarget.key, harmony.key)
+
+  const failed = f.event()
+  f.requests[2].reject(new Error('IPC unavailable'))
+  assert.equal(await failed, false)
+  assert.equal(f.store.targetsError, true)
+  assert.equal(f.store.overviewTarget, null)
+  assert.equal(f.store.mirrorTarget, null)
+  assert.deepEqual(f.writes.filter(([, name]) => ['overviewTarget', 'mirrorTarget'].includes(name)), [])
+
+  const refreshed = f.event()
+  const live = { ...android, name: 'Live Android' }
+  f.requests[3].resolve([harmony, live])
+  assert.equal(await refreshed, true)
+  assert.deepEqual(copy(f.store.overviewTarget), live)
+  assert.deepEqual(copy(f.store.mirrorTarget), live)
+  assert.deepEqual(copy(f.store.target), live)
+})
+
+test('runtime partial discovery preserves Harmony tools while healthy Android removal stays authoritative', async () => {
+  const harmony = target('harmony-saved')
+  const removed = { ...target('android:removed'), platform: 'android', state: 'ready' }
+  const fallback = { ...target('android:fallback'), platform: 'android', state: 'ready' }
+  const f = await fixture({ initialize: false, saved: { target: harmony, overviewTarget: removed, mirrorTarget: removed } })
+  f.requests[0].resolve([harmony, removed, fallback])
+  await tick()
+  f.writes.length = 0
+
+  const partial = f.event()
+  f.requests[1].resolve([fallback], ['harmony'])
+  assert.equal(await partial, true)
+  assert.equal(f.store.harmonyTarget, null)
+  assert.equal(f.store.overviewTarget.key, fallback.key)
+  assert.equal(f.store.mirrorTarget.key, fallback.key)
+  assert.deepEqual(f.writes.filter(([, name]) => name === 'target'), [])
+
+  const retry = f.event()
+  f.requests[2].resolve([harmony, removed, fallback], ['ios'])
+  assert.equal(await retry, true)
+  assert.equal(f.store.harmonyTarget.key, harmony.key)
+  assert.equal(f.store.overviewTarget.key, fallback.key)
+  assert.equal(f.store.mirrorTarget.key, fallback.key)
+})
+
+test('an explicit choice of the live fallback replaces pending overview and mirror preferences', async () => {
+  const iphone = { ...target('ios:phone'), platform: 'ios', transport: 'usb', state: 'ready' }
+  const fallback = target('harmony-fallback')
+  const f = await fixture({ initialize: false, saved: { overviewTarget: iphone, mirrorTarget: iphone } })
+  f.requests[0].resolve([fallback], ['ios'])
+  await tick()
+  assert.equal(f.store.overviewTarget.key, fallback.key)
+  assert.equal(f.store.mirrorTarget.key, fallback.key)
+  assert.deepEqual(f.writes.filter(([, name]) => ['overviewTarget', 'mirrorTarget'].includes(name)), [])
+
+  f.store.selectOverviewTarget(fallback.key)
+  f.store.selectMirrorTarget(fallback.key)
+  const recovery = f.event()
+  f.requests[1].resolve([iphone, fallback])
+  assert.equal(await recovery, true)
+  assert.equal(f.store.overviewTarget.key, fallback.key)
+  assert.equal(f.store.mirrorTarget.key, fallback.key)
+})
+
+test('authoritative empty Android inventory retires a pending Android choice', async () => {
+  const android = { ...target('android:saved'), platform: 'android', state: 'ready' }
+  const fallback = target('harmony-fallback')
+  const f = await fixture({ initialize: false, saved: { overviewTarget: android, mirrorTarget: android } })
+  f.requests[0].resolve([fallback], ['android'])
+  await tick()
+  assert.deepEqual(f.writes.filter(([, name]) => ['overviewTarget', 'mirrorTarget'].includes(name)), [])
+
+  const authority = f.event()
+  f.requests[1].resolve([fallback], ['ios'])
+  await authority
+  assert.deepEqual(f.writes.filter(([, name]) => ['mirrorTarget', 'overviewTarget'].includes(name)), [
+    ['main', 'mirrorTarget', fallback], ['main', 'overviewTarget', fallback],
+  ])
+
+  const reconnect = f.event()
+  f.requests[2].resolve([android, fallback])
+  await reconnect
+  assert.equal(f.store.overviewTarget.key, fallback.key)
+  assert.equal(f.store.mirrorTarget.key, fallback.key)
+})
+
+test('a legacy Android pick migrates to mirroring even when Android discovery fails', async () => {
+  const android = { ...target('android:legacy'), platform: 'android', state: 'ready' }
+  const fallback = target('harmony-fallback')
+  const f = await fixture({ initialize: false, saved: { target: android } })
+  f.requests[0].resolve([fallback], ['android'])
+  await tick()
+  assert.equal(f.store.mirrorTarget.key, fallback.key)
+  assert.deepEqual(f.writes.filter(([, name]) => name === 'mirrorTarget'), [['main', 'mirrorTarget', android]])
+
+  const recovery = f.event()
+  f.requests[1].resolve([fallback, android])
+  await recovery
+  assert.equal(f.store.mirrorTarget.key, android.key)
+  assert.equal(f.store.harmonyTarget.key, fallback.key)
+})
+
+test('polling keeps an active iPhone tool open while the same live fallback is still available', async () => {
+  const android = { ...target('android:saved'), platform: 'android', state: 'ready' }
+  const iphone = { ...target('ios:fallback'), platform: 'ios', transport: 'usb', state: 'ready' }
+  const f = await fixture({ initialize: false, saved: { overviewTarget: android } })
+  f.requests[0].resolve([iphone], ['android'])
+  await tick()
+  assert.equal(f.store.overviewTarget.key, iphone.key)
+  f.store.selectPanel('shell')
+
+  const next = f.event()
+  f.requests[1].resolve([{ ...iphone, name: 'Updated phone' }], ['android'])
+  await next
+  assert.equal(f.store.overviewTarget.key, iphone.key)
+  assert.equal(f.store.panel, 'shell')
 })
