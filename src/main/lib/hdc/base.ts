@@ -6,22 +6,22 @@ import { readProcessList } from './processList'
 import type { DeviceClient } from './serverPort'
 
 type PidNames = Record<string, string>
+type PidLifetime = { generation: symbol; lookup?: Promise<PidNames> }
 type TargetState = {
   values: Map<number | undefined, Map<string, unknown>>
-  pidLookup?: Promise<PidNames>
+  pid: PidLifetime
   forwards: Map<string, Promise<number>>
 }
 type ServiceState = {
   options: DeviceClient['options'] | undefined
   host: string | undefined
   port: number | undefined
-  generation: symbol
   targets: Map<string, TargetState>
 }
 
 const logger = log('hdcBase')
 const batchDelimiter = 'echo_separator'
-const pidSnapshotOwners = new WeakMap<object, { generation: symbol; target: string }>()
+const pidSnapshotOwners = new WeakMap<object, PidLifetime>()
 // These reservations are for host TCP ports shared by all HDC endpoints.
 const reservedPorts = new Set<number>()
 
@@ -34,7 +34,7 @@ function currentService(): ServiceState {
   const options = client?.options
   const { host, port } = options ?? {}
   if (!service || service.options !== options || service.host !== host || service.port !== port) {
-    service = { options, host, port, generation: Symbol(), targets: new Map() }
+    service = { options, host, port, targets: new Map() }
   }
   return service
 }
@@ -46,24 +46,54 @@ function requireCurrentService(startedOn: ServiceState) {
 function targetState(service: ServiceState, connectKey: string): TargetState {
   let state = service.targets.get(connectKey)
   if (!state) {
-    state = { values: new Map(), forwards: new Map() }
+    state = { values: new Map(), pid: { generation: Symbol() }, forwards: new Map() }
     service.targets.set(connectKey, state)
   }
   return state
 }
 
+function clearPidNames(state: TargetState, generation = state.pid.generation) {
+  state.pid = { generation }
+  state.values.get(undefined)?.delete('pidNames')
+}
+
+export function invalidatePidNames(deviceId?: string) {
+  const { targets } = currentService()
+  if (deviceId === undefined) {
+    for (const state of targets.values()) clearPidNames(state, Symbol())
+  } else {
+    const state = targets.get(deviceId)
+    if (state) clearPidNames(state, Symbol())
+  }
+}
+
+export function bindPidNameLifetime(deviceId: string) {
+  const service = currentService()
+  const state = targetState(service, deviceId)
+  const generation = state.pid.generation
+  const isCurrent = () => currentService() === service && state.pid.generation === generation
+  return {
+    isCurrent,
+    invalidate() {
+      if (isCurrent()) clearPidNames(state)
+    },
+  }
+}
+
 export function getPidNames(deviceId: string): Promise<PidNames> {
   const service = currentService()
   const state = targetState(service, deviceId)
-  state.pidLookup ??= getProcesses(deviceId).then(processes => {
+  const pid = state.pid
+  pid.lookup ??= getProcesses(deviceId).then(processes => {
     requireCurrentService(service)
+    if (state.pid !== pid) throw new Error('HDC device lifetime changed')
     const names = Object.fromEntries(processes.map(({ pid, name }) => [pid, name]))
-    pidSnapshotOwners.set(names, { generation: service.generation, target: deviceId })
+    pidSnapshotOwners.set(names, pid)
     return names
   }).finally(() => {
-    state.pidLookup = undefined
+    pid.lookup = undefined
   })
-  return state.pidLookup
+  return pid.lookup
 }
 
 export function shell(connectKey: string, cmd: string, context?: DeviceOperationContext): Promise<string>
@@ -209,15 +239,15 @@ export function getTargetStore(connectKey: string, key: string, port?: number): 
 }
 
 export function setTargetStore(connectKey: string, key: string, value: unknown, port?: number) {
-  const service = currentService()
+  const state = targetState(currentService(), connectKey)
   if (key === 'pidNames' && value && typeof value === 'object') {
     // The session publishes successful lookups after awaiting them. A late
     // publication must not seed a new service or another device's cache.
     const owner = pidSnapshotOwners.get(value)
-    if (owner && (owner.generation !== service.generation || owner.target !== connectKey)) return
+    if (owner && owner !== state.pid) return
   }
 
-  const { values } = targetState(service, connectKey)
+  const { values } = state
   let entries = values.get(port)
   if (!entries) {
     entries = new Map()

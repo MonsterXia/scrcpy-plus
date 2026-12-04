@@ -2,11 +2,11 @@
 import log from 'share/common/log'
 import { handleEvent } from 'share/main/lib/util'
 import { sendTo } from 'share/main/lib/window'
-import { getPidNames, getTargetStore, setTargetStore } from './base'
+import { bindPidNameLifetime, getPidNames, getTargetStore, invalidatePidNames, setTargetStore } from './base'
 import type { DeviceClient } from './serverPort'
 
 type Entry = { pid: number; bundleName?: string }
-type Session = { setPaused(paused: boolean): void; close(): void }
+type Session = { key: string; setPaused(paused: boolean): void; close(): void; retire(): void }
 
 export function registerHilogSessions(client: DeviceClient) {
   const sessions = new Map<string, Session>()
@@ -14,15 +14,27 @@ export function registerHilogSessions(client: DeviceClient) {
   let serial = 0
 
   handleEvent('openHilog', async (key: string) => {
+    const lifetime = bindPidNameLifetime(key)
     const target = await client.getTarget(key)
+    if (!lifetime.isCurrent()) throw new Error('HDC HiLog connection changed')
     const reader = await target.openHilog({ clear: true })
+    if (!lifetime.isCurrent()) {
+      reader.end()
+      throw new Error('HDC HiLog connection changed')
+    }
     const id = 'hilog' + ++serial
     // Each uninterrupted period of delivery owns its pending PID lookups.
     let active: symbol | undefined = Symbol()
 
+    function stillCurrent() {
+      if (lifetime.isCurrent()) return true
+      retire()
+      return false
+    }
+
     async function publish(entry: Entry) {
       const period = active
-      if (!period) return
+      if (!stillCurrent() || !period) return
       const { pid } = entry
       let name: string | undefined
       if (pid) {
@@ -30,11 +42,11 @@ export function registerHilogSessions(client: DeviceClient) {
         if (!name) {
           try {
             const snapshot = await getPidNames(key)
-            if (period !== active) return
+            if (!stillCurrent() || period !== active) return
             setTargetStore(key, 'pidNames', snapshot)
             name = snapshot[pid]
           } catch (error) {
-            if (period !== active) return
+            if (!stillCurrent() || period !== active) return
             logger.warn('Failed to resolve HiLog PID name', error)
           }
         }
@@ -44,25 +56,36 @@ export function registerHilogSessions(client: DeviceClient) {
     }
 
     function detach() {
+      if (!sessions.delete(id)) return false
       active = undefined
       reader.off('entry', publish)
       reader.off('end', onEnd)
-      sessions.delete(id)
+      return true
     }
+
     function onEnd() {
-      detach()
+      if (!detach()) return
+      lifetime.invalidate()
       sendTo('main', 'hilogEnded', id)
     }
+
+    function retire() {
+      if (!detach()) return
+      reader.end()
+      sendTo('main', 'hilogEnded', id)
+    }
+
     reader.on('entry', publish)
     reader.on('end', onEnd)
     sessions.set(id, {
+      key,
       setPaused(paused) {
-        active = paused ? undefined : active ?? Symbol()
+        if (stillCurrent()) active = paused ? undefined : active ?? Symbol()
       },
       close() {
-        detach()
-        reader.end()
+        if (detach()) reader.end()
       },
+      retire,
     })
     return id
   })
@@ -72,4 +95,12 @@ export function registerHilogSessions(client: DeviceClient) {
   handleEvent('closeHilog', async (id: string) => {
     sessions.get(id)?.close()
   })
+
+  return (key?: string) => {
+    // Invalidate pending opens and reads as well as active readers.
+    invalidatePidNames(key)
+    for (const session of sessions.values()) {
+      if (key === undefined || session.key === key) session.retire()
+    }
+  }
 }
