@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## MIT 重构进度核对（2026-12-04）
+
+以远端 `master` 的 `d2c80a8c` 为准。Echo 已登记的应用源码重写全部合入，Licia 456/456 个公开模块已换为仓内 TypeScript 输入，Luna 16/16 个包的独立实现及双平台安装资源核对已有记录。hdckit 的主要主机路径已迁移，最新 UITest 仍待鸿蒙真机复验。桌面和独立 CLI/MCP 沿用 AGPL-3.0。下一步处理 iOS 冻结助手、原生制品来源和签名器声明，补齐设备验收后，在同一候选提交上核对 Windows x64、macOS arm64 与 CLI tgz。见 [MIT 迁移当前进度](docs/maintenance/mit-runbook.md#当前进度)及[待处理的许可事项](docs/maintenance/mit-runbook.md#待处理的许可事项)。
+
 ## USB iPhone 投屏拖动响应（2026-12-04）
 
 连续短滑动最多暂存一次，上一条已确认且后续动作仍新鲜时才发送。截图模式在投屏手势得到确认后主动更新画面。基线实测、验证范围和 WDA 的跟手限制见 [USB iPhone 拖动响应](docs/maintenance/ios-usb-wda.md#桌面拖动响应2026-12-04)。
