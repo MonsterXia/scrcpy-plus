@@ -7,6 +7,7 @@ import type { DeviceClient } from './serverPort'
 
 type Endpoint = DeviceClient['options']
 type Valid = () => boolean
+type ScopedShell = (command: string, onDispatch?: () => void) => Promise<string>
 const always = () => true
 
 function nativeVideo(endpoint: Endpoint, connectKey: string) {
@@ -25,12 +26,33 @@ class ScopedCaptureUiDriver extends CaptureUiDriver {
   constructor(
     target: Awaited<ReturnType<DeviceClient['getTarget']>>,
     private readonly current: Valid,
+    private readonly shellCommand: ScopedShell,
+    private checkInitialBootstrap?: () => void,
   ) {
     super(target, resolveResources('uitestkit_sdk/uitest_agent_v1.1.0.so'), '1.1.0')
   }
 
-  holdControl() {
+  private assertCurrentService() {
     if (this.retired || !this.current()) throw new Error('HDC service changed during UITest operation')
+  }
+
+  start() {
+    const initial = this.checkInitialBootstrap
+    return super.start({
+      shell: this.shellCommand,
+      check: () => {
+        this.assertCurrentService()
+        initial?.()
+      },
+    })
+  }
+
+  finishInitialBootstrap() {
+    this.checkInitialBootstrap = undefined
+  }
+
+  holdControl() {
+    this.assertCurrentService()
     this.users++
     return () => {
       this.users--
@@ -67,15 +89,18 @@ export async function openUiTestDriver(
     throw new Error('UITest target does not match the requested device and service')
   }
 
-  const driver = new ScopedCaptureUiDriver(target, () => client.options === endpoint)
+  const shell: ScopedShell = (command, onDispatch) => runFiniteShell(connectKey, command, {
+    host: endpoint.host ?? '127.0.0.1', port: endpoint.port, timeoutMs: 5000, onDispatch,
+  })
+  const driver = new ScopedCaptureUiDriver(target, () => client.options === endpoint, shell, checkBootstrap)
   driver.nativeVideo = nativeVideo(endpoint, connectKey)
-  driver.controlRecovery = new ControlRecovery((command, beforeWrite) =>
-    runFiniteShell(connectKey, command, {
-      host: endpoint.host ?? '127.0.0.1', port: endpoint.port, timeoutMs: 5000, onDispatch: beforeWrite,
-    }),
-  )
+  driver.controlRecovery = new ControlRecovery(shell)
 
-  await driver.initializeControl(background, canRecover, checkBootstrap)
+  try {
+    await driver.initializeControl(background, canRecover, checkBootstrap)
+  } finally {
+    driver.finishInitialBootstrap()
+  }
   try {
     checkBootstrap()
   } catch (error) {

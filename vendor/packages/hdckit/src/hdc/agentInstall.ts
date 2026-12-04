@@ -30,6 +30,7 @@ export async function replaceAgentFile(
   local: string,
   run: Shell,
   version?: string,
+  write = run,
 ): Promise<void> {
   const original = await reply(run, snapshot)
   if (!/^(?:absent|[0-9a-f]{64})$/.test(original)) throw new Error('UITest agent snapshot unconfirmed')
@@ -38,7 +39,7 @@ export async function replaceAgentFile(
   const digest = createHash('sha256').update(await readFile(local)).digest('hex')
   const directory = '/data/local/tmp/.scrcpy-plus-agent-' + randomUUID()
   const staged = directory + '/agent.so'
-  await confirmed(run, `umask 077 && mkdir ${directory}`, 'staging')
+  await confirmed(write, `umask 077 && mkdir ${directory}`, 'staging')
   let installFailed = false
   let failure: unknown
   try {
@@ -52,12 +53,13 @@ current=$( ${snapshot} ) && [ "$current" = '${original}' ] || exit 1
 pids=$(pidof uitest 2>&1); status=$?
 [ "$status" = 1 ] && [ -z "$pids" ] || exit 1
 mv -f ${staged} ${agentFile}`
-    await confirmed(run, publish, 'publish')
+    await confirmed(write, publish, 'publish')
   } catch (error) {
     installFailed = true
     failure = error
   }
   try {
+    // A confirmed staging directory still needs removal after cancellation.
     await confirmed(run, `rm -f ${staged} && rmdir ${directory}`, 'cleanup')
   } catch (cleanup) {
     if (installFailed) throw new AggregateError([failure, cleanup], 'UITest agent installation and cleanup failed')

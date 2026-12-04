@@ -38,6 +38,7 @@ exports.screencastMain = function (
         options.controlClosed(target)
         super.closeControlConnection()
       }
+      if (options.bootstrap) return
       if (options.controlPort) {
         // Keep the real UITest bootstrap, framing and socket ownership.
         this.start = async () => { this.port = options.controlPort(target); return false }
@@ -174,6 +175,9 @@ exports.screencastMain = function (
           async remember() {}
           async reset() { throw new Error('Synthetic device recovery is not configured') }
         } }
+        if (id === './finiteShell' && options.bootstrap) {
+          return { runFiniteShell: (_key, command, { onDispatch }) => options.bootstrap.shell(command, onDispatch) }
+        }
         if (id === './finiteShell' && options.inputShell) return { runFiniteShell: options.inputShell }
         if (id.endsWith('.json')) return require(path.resolve(path.dirname(file), id))
         if (id.startsWith('.'))
@@ -208,7 +212,14 @@ exports.screencastMain = function (
       return {
         connectKey: key,
         client: { options: targetEndpoint },
+        async listForwards() {
+          return [{ local: 'tcp:' + options.bootstrap.port, remote: 'tcp:8012' }]
+        },
         async shell(command) {
+          if (options.bootstrap) {
+            options.bootstrap.legacy(command)
+            return { readAll: async () => Buffer.from(await options.bootstrap.shell(command)) }
+          }
           assert.equal(
             command,
             'pidof uitest',

@@ -143,16 +143,19 @@ export class CaptureUiDriver extends UiDriver {
       )
     }
     if (preferVideo && this.nativeVideo) {
+      // The capture lease also takes ownership of any prepared native session.
+      this.nativeActive = true
       // Bootstrap UITest's control server before the native extension is up.
       // The old preflight stop did this incidentally; a read-only query does
       // not depend on an idle JPEG capture acknowledging a stop request.
       await this.getDisplaySize()
+      if (!scope.active) return
       // Static displays may not produce an encoded frame until they change.
       // Show the real screen immediately while native startup is in flight.
       let previewError: unknown
       try { await startJpeg() }
       catch (error) { previewError = error; console.error('JPEG startup preview failed:', error) }
-      this.nativeActive = true
+      if (!scope.active) return
       const started = await this.nativeVideo.start(scale,
         ({ data, ...metadata }) => {
           if (!metadata.config) capture.videoReceived = true
@@ -178,7 +181,7 @@ export class CaptureUiDriver extends UiDriver {
     // A failed start can still have reached the device; only a confirmed stop
     // clears this flag. Native-only sessions never need a JPEG stop command.
     await this.discardNativePreparation()
-    return startJpeg()
+    if (scope.active) return startJpeg()
   }
   retryCaptureVideo(scope: CaptureScope, id: number): Promise<boolean> {
     const capture = this.capture

@@ -834,3 +834,55 @@ test('closing during video promotion cancels its first-frame wait and joins clea
  try {assert.equal(signal.aborted,true);await Promise.all([upgrading,closing]);assert.ok(stops>0);assert.equal(h.driver.capture,undefined)}
  finally {ended.resolve(false);await Promise.allSettled([upgrading,closing])}
 })
+
+test('closing during display-size preflight prevents the first JPEG and native start', async () => {
+  const entered = deferred()
+  const finish = deferred()
+  const calls = []
+  const h = screencastMain(async (_group, api) => {
+    calls.push(api)
+    if (api === 'getDisplaySize') { entered.resolve(); await finish.promise }
+    return { sessionId: 'preview', result: { width: 100, height: 200 } }
+  })
+  let discards = 0
+  let nativeStarts = 0
+  h.driver.nativeVideo = {
+    async recoverOrphans() {},
+    async start() { nativeStarts++; return false },
+    async stop() { discards++ },
+  }
+  h.show()
+  const starting = h.start()
+  await entered.promise
+  h.close()
+  finish.resolve()
+  await starting
+  assert.deepEqual(calls, ['getDisplaySize'])
+  assert.equal(nativeStarts, 0)
+  assert.equal(discards, 1, 'the adopted native preparation still needs cleanup')
+})
+
+test('a JPEG write already awaiting its reply is stopped when its scope closes', async () => {
+  const entered = deferred()
+  const finish = deferred()
+  const calls = []
+  const h = screencastMain(async (_group, api) => {
+    calls.push(api)
+    if (api === 'startCaptureScreen') { entered.resolve(); await finish.promise }
+    return { sessionId: 'preview', result: { width: 100, height: 200 } }
+  })
+  let nativeStarts = 0
+  h.driver.nativeVideo = {
+    async recoverOrphans() {},
+    async start() { nativeStarts++; return false },
+    async stop() {},
+  }
+  h.show()
+  const starting = h.start()
+  await entered.promise
+  h.close()
+  finish.resolve()
+  await starting
+  assert.deepEqual(calls, ['getDisplaySize', 'startCaptureScreen', 'stopCaptureScreen'])
+  assert.equal(nativeStarts, 0)
+})
