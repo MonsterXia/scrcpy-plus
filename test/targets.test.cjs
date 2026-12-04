@@ -291,11 +291,14 @@ test('a tracker transport error retires an inventory even when the server addres
       return reading.promise
     },
   })
+  let trackerLosses = 0
+  f.deviceEvents.on('trackerLost', () => { trackerLosses++ })
   const first = await f.getSnapshot()
   waitForReply = true
   const delayed = assert.rejects(f.getSnapshot(), /HDC server changed during enumeration/)
   await started.promise
   trackers[0].emit('error', new Error('tracker fixture disconnected'))
+  assert.equal(trackerLosses, 1)
   reading.resolve(parameters('6.0.0'))
   await delayed
   assert.equal(first.isCurrent(), false)

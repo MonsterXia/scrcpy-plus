@@ -15,13 +15,13 @@ let client: DeviceClient
 let drivers: UiTestDriverPool
 
 export function prepareTarget(connectKey: string, scale: number, valid: () => boolean) {
-  const service = drivers.current()
+  const target = drivers.current().bindTarget(connectKey)
   return prepareCapture(
     connectKey,
     scale,
-    () => service.isCurrent() && valid(),
-    key => service.acquire(key, true, valid),
-    () => service.available(connectKey),
+    () => target.isCurrent() && valid(),
+    () => target.acquire(true, valid),
+    () => target.available(),
   )
 }
 
@@ -29,10 +29,10 @@ export async function dumpWindowHierarchy(connectKey: string, context?: DeviceOp
   if (context && (context.deviceKey !== connectKey || !context.wait)) {
     throw new Error('Device context mismatch')
   }
-  const service = drivers.current()
+  const target = drivers.current().bindTarget(connectKey)
   const read = async () => {
     const valid = () => !context || (!context.signal.aborted && Date.now() < context.deadline)
-    const driver = await service.acquire(connectKey, false, valid).catch(error => {
+    const driver = await target.acquire(false, valid).catch(error => {
       if (context) checkContext(context)
       throw error
     })
@@ -40,7 +40,7 @@ export async function dumpWindowHierarchy(connectKey: string, context?: DeviceOp
     const release = driver.holdControl()
     try {
       const layout = await driver.captureLayout()
-      service.assertCurrent()
+      target.assertCurrent()
       return layout
     } finally {
       release()
@@ -51,12 +51,12 @@ export async function dumpWindowHierarchy(connectKey: string, context?: DeviceOp
 }
 
 const getDisplaySize: IpcGetDisplaySize = async connectKey => {
-  const service = drivers.current()
-  const driver = await service.acquire(connectKey)
+  const target = drivers.current().bindTarget(connectKey)
+  const driver = await target.acquire()
   const release = driver.holdControl()
   try {
     const size = await driver.getDisplaySize()
-    service.assertCurrent()
+    target.assertCurrent()
     return size
   } finally {
     release()
@@ -74,12 +74,14 @@ export function init(c: DeviceClient) {
   drivers = new UiTestDriverPool(c)
   // HDC publishes the replacement synchronously after its change notification.
   deviceEvents.on('serverChanged', () => queueMicrotask(() => { drivers.current() }))
+  deviceEvents.on('remove', (key: string) => drivers.current().retireTarget(key))
+  deviceEvents.on('trackerLost', () => drivers.retire())
 
   handleEvent('dumpWindowHierarchy', dumpWindowHierarchy)
   handleEvent('getDisplaySize', getDisplaySize)
   initCaptureIpc(key => {
-    const service = drivers.current()
-    return valid => service.acquire(key, false, valid)
+    const target = drivers.current().bindTarget(key)
+    return valid => target.acquire(false, valid)
   })
   for (const channel of ['touchDown', 'touchMove', 'touchUp'] as const) {
     ipcMain.handle(channel, (event, key, x, y) => {

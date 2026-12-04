@@ -117,42 +117,48 @@ interface Entry {
   recovery?: Promise<void>
 }
 
-class UiTestServiceDrivers {
-  private readonly entries = new Map<string, Entry>()
+class UiTestTargetDrivers {
+  private entry?: Entry
   private retired = false
 
   constructor(
-    private readonly client: DeviceClient,
-    readonly endpoint: Endpoint,
-    private readonly open: typeof openUiTestDriver,
+    private readonly service: UiTestServiceDrivers,
+    private readonly connectKey: string,
+    private readonly open: (
+      background: boolean,
+      checkBootstrap: () => void,
+      canRecover: Valid,
+    ) => Promise<CaptureUiDriver>,
   ) {}
 
   isCurrent() {
-    return !this.retired && this.client.options === this.endpoint
+    return !this.retired && this.service.isCurrent()
   }
 
   assertCurrent() {
-    if (!this.isCurrent()) throw new Error('HDC service changed during UITest operation')
+    this.service.assertCurrent()
+    if (this.retired) throw new Error('HDC device lifetime changed during UITest operation')
   }
 
   retire() {
     this.retired = true
-    for (const { driver } of this.entries.values()) driver?.retireControl()
-    this.entries.clear()
+    this.entry?.driver?.retireControl()
+    this.entry = undefined
   }
 
-  available(connectKey: string) {
-    return nativeVideo(this.endpoint, connectKey).available()
+  available() {
+    this.assertCurrent()
+    return nativeVideo(this.service.endpoint, this.connectKey).available()
   }
 
-  async acquire(connectKey: string, background = false, valid: Valid = always) {
+  async acquire(background = false, valid: Valid = always) {
     const assertCurrent = () => this.assertCurrent()
     const assertUsable = () => {
       assertCurrent()
       if (!valid()) throw new Error('UITest acquisition cancelled')
     }
     assertUsable()
-    const shared = this.entries.get(connectKey)
+    const shared = this.entry
     const consumers = shared?.consumers ?? new Map<Valid, boolean>()
     const waiter = () => valid()
     consumers.set(waiter, !background)
@@ -169,7 +175,7 @@ class UiTestServiceDrivers {
     const entry: Entry = shared ?? {
       consumers,
       opening: Promise.resolve()
-        .then(() => this.open(this.client, this.endpoint, connectKey, background, checkBootstrap, canRecover))
+        .then(() => this.open(background, checkBootstrap, canRecover))
         .then(driver => {
           if (!this.isCurrent()) {
             driver.retireControl()
@@ -179,11 +185,11 @@ class UiTestServiceDrivers {
           return driver
         })
         .catch(error => {
-          this.entries.delete(connectKey)
+          if (this.entry === entry) this.entry = undefined
           throw error
         }),
     }
-    if (!shared) this.entries.set(connectKey, entry)
+    if (!shared) this.entry = entry
 
     try {
       const driver = await entry.opening
@@ -209,6 +215,47 @@ class UiTestServiceDrivers {
   }
 }
 
+class UiTestServiceDrivers {
+  private readonly targets = new Map<string, UiTestTargetDrivers>()
+  private retired = false
+
+  constructor(
+    private readonly client: DeviceClient,
+    readonly endpoint: Endpoint,
+    private readonly open: typeof openUiTestDriver,
+  ) {}
+
+  isCurrent() {
+    return !this.retired && this.client.options === this.endpoint
+  }
+
+  assertCurrent() {
+    if (!this.isCurrent()) throw new Error('HDC service changed during UITest operation')
+  }
+
+  bindTarget(connectKey: string) {
+    let target = this.targets.get(connectKey)
+    if (!target) {
+      target = new UiTestTargetDrivers(this, connectKey, (background, check, canRecover) =>
+        this.open(this.client, this.endpoint, connectKey, background, check, canRecover),
+      )
+      this.targets.set(connectKey, target)
+    }
+    return target
+  }
+
+  retireTarget(connectKey: string) {
+    const target = this.targets.get(connectKey)
+    this.targets.delete(connectKey)
+    target?.retire()
+  }
+
+  retire() {
+    this.retired = true
+    for (const key of this.targets.keys()) this.retireTarget(key)
+  }
+}
+
 export class UiTestDriverPool {
   private service?: UiTestServiceDrivers
 
@@ -217,10 +264,16 @@ export class UiTestDriverPool {
     private readonly open = openUiTestDriver,
   ) {}
 
+  retire() {
+    const service = this.service
+    this.service = undefined
+    service?.retire()
+  }
+
   current() {
     const endpoint = this.client.options
     if (this.service?.endpoint !== endpoint) {
-      this.service?.retire()
+      this.retire()
       this.service = new UiTestServiceDrivers(this.client, endpoint, this.open)
     }
     return this.service

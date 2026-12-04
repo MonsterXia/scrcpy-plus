@@ -344,3 +344,103 @@ test('a background waiter shares the probe without inheriting cancelled foregrou
   assert.equal(h.initialization().targetRequests, 1)
   assert.ok(h.initialization().initializationQueries > 0)
 })
+
+test('tracker remove and re-add opens a fresh driver for A while B keeps its capture', async () => {
+  const peer = 'second-target'
+  const closed = []
+  const h = screencastMain(undefined, {
+    controlClosed: target => closed.push(target.connectKey),
+    transport(target, _group, method) {
+      return method === 'startCaptureScreen' ? { sessionId: 17 } : layoutFor(target)
+    },
+  })
+  h.evictDriver()
+  h.show({ key: peer, name: 'Active peer', ohosVersion: '', sdkVersion: '' })
+  await h.start(peer)
+  assert.match(await h.invoke('dumpWindowHierarchy', [key]), /device="synthetic-target"/)
+  assert.equal(h.initialization().targetRequests, 2)
+
+  h.trackerEvent('remove', key)
+  h.trackerEvent('add', key)
+  assert.deepEqual(closed, [key])
+  assert.match(await h.invoke('dumpWindowHierarchy', [key]), /device="synthetic-target"/)
+  await h.invoke('touchDown', [peer, 4, 7])
+  await h.invoke('touchUp', [peer, 4, 7])
+  assert.match(await h.invoke('dumpWindowHierarchy', [peer]), /device="second-target"/)
+  assert.equal(h.initialization().targetRequests, 3)
+  assert.deepEqual(closed, [key])
+  await h.stop()
+})
+
+test('a pending target retired on removal cannot publish or delete the new same-key driver', async () => {
+  const started = Promise.withResolvers()
+  const resume = Promise.withResolvers()
+  let attempts = 0
+  const closed = []
+  const h = screencastMain(undefined, {
+    initialize() {
+      if (++attempts !== 1) return
+      started.resolve()
+      return resume.promise
+    },
+    controlClosed: target => closed.push(target.connectKey),
+    transport: target => layoutFor(target),
+  })
+  h.evictDriver()
+  const old = h.invoke('dumpWindowHierarchy', [key])
+  void old.catch(() => {})
+  await started.promise
+  h.trackerEvent('remove', key)
+  h.trackerEvent('add', key)
+  const fresh = h.invoke('dumpWindowHierarchy', [key])
+  await flush()
+  resume.resolve()
+
+  await assert.rejects(old, /HDC device lifetime changed/)
+  await fresh
+  await h.invoke('dumpWindowHierarchy', [key])
+  assert.equal(h.initialization().targetRequests, 2)
+  assert.deepEqual(closed, [key])
+})
+
+test('removing a target keeps its control lease pinned until the dispatched capture is stopped', async () => {
+  const stopping = Promise.withResolvers()
+  const finish = Promise.withResolvers()
+  const closed = []
+  const h = screencastMain(undefined, {
+    controlClosed: target => closed.push(target.connectKey),
+    async transport(target, _group, method) {
+      if (method === 'startCaptureScreen') return { sessionId: 17 }
+      if (method === 'stopCaptureScreen') { stopping.resolve(); await finish.promise }
+      return layoutFor(target)
+    },
+  })
+  h.evictDriver()
+  h.show()
+  await h.start()
+  h.trackerEvent('remove', key)
+  assert.deepEqual(closed, [])
+  const stopped = h.stop()
+  await stopping.promise
+  h.trackerEvent('add', key)
+  await h.invoke('dumpWindowHierarchy', [key])
+  assert.equal(h.initialization().targetRequests, 2)
+  assert.deepEqual(closed, [])
+  finish.resolve()
+  await stopped
+  assert.deepEqual(closed, [key])
+})
+
+test('tracker loss retires both cached targets even if the client options are unchanged', async () => {
+  const closed = []
+  const h = screencastMain(undefined, {
+    controlClosed: target => closed.push(target.connectKey),
+    transport: target => layoutFor(target),
+  })
+  h.evictDriver()
+  await Promise.all([h.invoke('dumpWindowHierarchy', [key]), h.invoke('dumpWindowHierarchy', ['peer'])])
+  h.trackerEvent('trackerLost')
+  assert.deepEqual(closed.sort(), ['peer', key])
+  await h.invoke('dumpWindowHierarchy', [key])
+  assert.equal(h.initialization().targetRequests, 3)
+})

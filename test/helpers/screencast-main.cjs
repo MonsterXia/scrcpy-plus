@@ -263,6 +263,7 @@ exports.screencastMain = function (
     prepareTarget: uitest.prepareTarget,
     waitForRead: load('../../src/main/automation/adapters/waitForRead.ts').waitForRead,
     setEndpoint: value => { endpoint = value; deviceEvents.emit('serverChanged', value.port) },
+    trackerEvent: (...args) => deviceEvents.emit(...args),
     closeCapture: win => load('../../src/main/lib/hdc/captureSessions.ts').closeCaptureWindow(win.webContents),
     trustedInput: (win, key, operation) => load('../../src/main/lib/hdc/captureSessions.ts').withTrustedCaptureInput(win.webContents, key, operation),
     inputGate: gate => load('../../src/main/lib/hdc/captureSessions.ts').setCaptureInputGate(gate),
