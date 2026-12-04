@@ -2,8 +2,10 @@
 import Command from '../Command'
 import type Connection from '../Connection'
 
-export async function openShell<T>(command: Command<T>, text: string): Promise<Connection> {
+export async function openShell<T>(command: Command<T>, text: string, beforeDispatch?: () => void): Promise<Connection> {
   try {
+    // Target readiness and the command channel handshake have completed.
+    beforeDispatch?.()
     await command.send('shell ' + text)
   } catch (error) {
     command.connection.end()
@@ -13,7 +15,7 @@ export async function openShell<T>(command: Command<T>, text: string): Promise<C
 }
 
 export default class ShellCommand extends Command<Connection> {
-  execute(text: string): Promise<Connection> {
-    return openShell(this, text)
+  execute(text: string, beforeDispatch?: () => void): Promise<Connection> {
+    return openShell(this, text, beforeDispatch)
   }
 }

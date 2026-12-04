@@ -193,8 +193,14 @@ export async function shell(
 
   // The desktop contract includes hdckit's daemon startup and transport errors.
   // Scoped callers supply their own finite command transport through the context.
+  const startedOn = currentService()
+  const { lifetime } = targetState(startedOn, connectKey)
+  const assertCurrent = () => {
+    requireCurrentService(startedOn)
+    lifetime.signal.throwIfAborted()
+  }
   const target = await client.getTarget(connectKey)
-  const channel = await target.shell(script)
+  const channel = await target.shell(script, assertCurrent)
   const reply = (await channel.readAll()).toString('utf8')
   return batched ? reply.split(batchDelimiter).map(part => part.trim()) : reply.trim()
 }

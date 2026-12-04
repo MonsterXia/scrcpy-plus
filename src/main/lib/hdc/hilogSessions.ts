@@ -15,9 +15,12 @@ export function registerHilogSessions(client: DeviceClient) {
 
   handleEvent('openHilog', async (key: string) => {
     const lifetime = bindPidNameLifetime(key)
+    const assertCurrent = () => {
+      if (!lifetime.isCurrent()) throw new Error('HDC HiLog connection changed')
+    }
     const target = await client.getTarget(key)
-    if (!lifetime.isCurrent()) throw new Error('HDC HiLog connection changed')
-    const reader = await target.openHilog({ clear: true })
+    assertCurrent()
+    const reader = await target.openHilog({ clear: true, beforeDispatch: assertCurrent })
     if (!lifetime.isCurrent()) {
       reader.end()
       throw new Error('HDC HiLog connection changed')
