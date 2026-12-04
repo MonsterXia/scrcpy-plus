@@ -17,7 +17,7 @@ function bindDesktopPageSocket(id: unknown, advertised: unknown, port: number): 
 
 type HdcRoute = ReturnType<typeof bindHdcRoute>
 
-async function readDesktopShell(route: HdcRoute, command: string) {
+async function untilRouteRetires<T>(route: HdcRoute, read: () => Promise<T>) {
   const { signal } = route
   signal.throwIfAborted()
   const retired = Promise.withResolvers<never>()
@@ -25,17 +25,17 @@ async function readDesktopShell(route: HdcRoute, command: string) {
   signal.addEventListener('abort', cancel, { once: true })
   try {
     // Observe the transport even after retirement so a late rejection is handled.
-    return await Promise.race([route.shell(command), retired.promise])
+    return await Promise.race([read(), retired.promise])
   } finally {
     signal.removeEventListener('abort', cancel)
   }
 }
 
 async function discoverDesktopTargets(route: HdcRoute, pid: number) {
-  const sockets = await readDesktopShell(route, 'cat /proc/net/unix')
+  const sockets = await untilRouteRetires(route, () => route.shell('cat /proc/net/unix'))
   route.assertCurrent()
   if (!hasWebviewSocket(sockets, pid)) return []
-  const port = await route.forward('localabstract:webview_devtools_remote_' + pid)
+  const port = await untilRouteRetires(route, () => route.forward('localabstract:webview_devtools_remote_' + pid))
   route.assertCurrent()
   const signal = AbortSignal.any([route.signal, AbortSignal.timeout(DISCOVERY_TIMEOUT_MS)])
   const pages = await readWebviewTargets(port, signal)
@@ -48,7 +48,7 @@ async function discoverDesktopTargets(route: HdcRoute, pid: number) {
 }
 
 async function foreground(route: HdcRoute) {
-  const output = await readDesktopShell(route, 'aa dump -a')
+  const output = await untilRouteRetires(route, () => route.shell('aa dump -a'))
   route.assertCurrent()
   return parseForegroundBundle(output)
 }

@@ -54,9 +54,13 @@ async function fixture() {
         },
         async listForwards() {
           calls.push(['desktop-list', authority.bin])
+          if (hooks.desktopInventory) return hooks.desktopInventory(authority)
           return [{ target: key, local: authority.port === 8710 ? 'tcp:43000' : 'tcp:43001', remote }]
         },
-        transport() { assert.fail('the fixture has a reusable desktop forward') },
+        transport() {
+          if (hooks.desktopTransport) return hooks.desktopTransport(authority)
+          assert.fail('the fixture has a reusable desktop forward')
+        },
       }
     },
   })
@@ -186,6 +190,49 @@ test('retiring the target settles stalled foreground and inspector IPC before th
   await new Promise(setImmediate)
   assert.deepEqual(f.windows, [])
   assert.ok(f.calls.every(([kind]) => kind === 'desktop-shell'))
+})
+
+test('desktop WebView retires its pending forward inventory without waiting for a reply', async () => {
+  const f = await fixture()
+  const started = Promise.withResolvers()
+  const inventory = Promise.withResolvers()
+  f.hooks.desktopInventory = async authority => {
+    if (authority.bin !== 'old-hdc') return [{ local: 'tcp:43001', remote }]
+    started.resolve()
+    return inventory.promise
+  }
+  const obsolete = assert.rejects(f.desktop(), /HDC endpoint changed/)
+  await started.promise
+  f.replace()
+  assert.equal((await f.desktop())[0].id, 'page-43001')
+  await promptly(obsolete)
+  inventory.reject(new Error('fixture stale forward inventory'))
+  await new Promise(setImmediate)
+  assert.deepEqual(f.calls.filter(([operation]) => operation === 'http'), [['http', 43001]])
+})
+
+test('desktop WebView retires before a forward acknowledgement while observing its outcome', async () => {
+  const f = await fixture()
+  const dispatched = Promise.withResolvers()
+  const reply = Promise.withResolvers()
+  const closed = Promise.withResolvers()
+  f.hooks.desktopInventory = async authority => authority.bin === 'old-hdc' ? [] : [{ local: 'tcp:43001', remote }]
+  f.hooks.desktopTransport = async () => ({
+    async send(bytes) {
+      assert.equal(bytes.toString(), 'fport tcp:44000 ' + remote)
+      dispatched.resolve()
+    },
+    readValue: () => reply.promise,
+    end: closed.resolve,
+  })
+  const obsolete = assert.rejects(f.desktop(), /HDC device lifetime changed/)
+  await dispatched.promise
+  f.base.invalidateHdcTarget(key)
+  await promptly(obsolete)
+  reply.resolve(Buffer.from('OK'))
+  await closed.promise
+  f.hooks.desktopInventory = async () => [{ local: 'tcp:44000', remote }]
+  assert.equal((await f.desktop())[0].id, 'page-44000')
 })
 
 test('a cached selection cannot open after same-address replacement and an open inspector is retired', async () => {
