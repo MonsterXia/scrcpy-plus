@@ -17,8 +17,22 @@ function bindDesktopPageSocket(id: unknown, advertised: unknown, port: number): 
 
 type HdcRoute = ReturnType<typeof bindHdcRoute>
 
+async function readDesktopShell(route: HdcRoute, command: string) {
+  const { signal } = route
+  signal.throwIfAborted()
+  const retired = Promise.withResolvers<never>()
+  const cancel = () => retired.reject(signal.reason)
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    // Observe the transport even after retirement so a late rejection is handled.
+    return await Promise.race([route.shell(command), retired.promise])
+  } finally {
+    signal.removeEventListener('abort', cancel)
+  }
+}
+
 async function discoverDesktopTargets(route: HdcRoute, pid: number) {
-  const sockets = await route.shell('cat /proc/net/unix')
+  const sockets = await readDesktopShell(route, 'cat /proc/net/unix')
   route.assertCurrent()
   if (!hasWebviewSocket(sockets, pid)) return []
   const port = await route.forward('localabstract:webview_devtools_remote_' + pid)
@@ -34,7 +48,7 @@ async function discoverDesktopTargets(route: HdcRoute, pid: number) {
 }
 
 async function foreground(route: HdcRoute) {
-  const output = await route.shell('aa dump -a')
+  const output = await readDesktopShell(route, 'aa dump -a')
   route.assertCurrent()
   return parseForegroundBundle(output)
 }

@@ -11,6 +11,18 @@ const dump = 'process name [fixture.app]\npid #42\nstate #FOREGROUND\n'
 const remote = 'localabstract:webview_devtools_remote_42'
 const context = () => ({ clientId: 'fixture', deadline: Date.now() + 5000, signal: new AbortController().signal })
 
+async function promptly(request) {
+  let timer
+  const stalled = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Retired desktop request did not settle')), 1000)
+  })
+  try {
+    await Promise.race([request, stalled])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 function page(id) {
   return { type: 'page', id, webSocketDebuggerUrl: 'ws://127.0.0.1/devtools/page/' + id }
 }
@@ -103,6 +115,7 @@ async function fixture() {
         inventory.delete(endpoint.bin)
         return 'success'
       }
+      await hooks.beforeAdd?.()
       if (hooks.failAdd) throw new Error('unconfirmed fixture forward')
       if (hooks.rejectAdd) return '[Fail] refused'
       inventory.set(endpoint.bin, key + ' ' + verb + ' ' + local + ' [Forward]')
@@ -120,7 +133,7 @@ async function fixture() {
   })
   return {
     base, calls, hooks, inventory, windows,
-    replace(port = 8711) { selected = { ...selected, port, bin: 'new-hdc' } },
+    replace(port = 8711, bin = 'new-hdc') { selected = { ...selected, port, bin } },
     desktop: generation => handlers.get('getWebviews')(key, pid, generation),
     foreground: (device = key) => handlers.get('getHarmonyWebviewBundle')(device),
     inspect: (id, generation, device = key) => handlers.get('inspectHarmonyWebview')(device, pid, id, generation),
@@ -142,10 +155,8 @@ test('a replacement service starts its own desktop lookup while the old shell is
   const old = assert.rejects(f.desktop(), /HDC endpoint changed/)
   await started.promise
   f.replace()
-  const current = f.desktop()
-  await new Promise(setImmediate)
-  oldShell.resolve()
-  const [pages] = await Promise.all([current, old])
+  const pages = await f.desktop()
+  await promptly(old)
   assert.equal(pages[0].id, 'page-43001')
   assert.deepEqual(f.calls, [
     ['desktop-shell', 'old-hdc', 'cat /proc/net/unix'],
@@ -153,6 +164,28 @@ test('a replacement service starts its own desktop lookup while the old shell is
     ['desktop-list', 'new-hdc'],
     ['http', 43001],
   ])
+})
+
+test('retiring the target settles stalled foreground and inspector IPC before the shell rejects', async () => {
+  const f = await fixture()
+  const { generation } = await f.foreground()
+  const ready = Promise.withResolvers()
+  const shell = Promise.withResolvers()
+  let started = 0
+  f.hooks.shell = (_options, command) => {
+    assert.equal(command, 'aa dump -a')
+    if (++started === 2) ready.resolve()
+    return shell.promise
+  }
+  const foreground = assert.rejects(f.foreground(), /HDC device lifetime changed/)
+  const inspector = assert.rejects(f.inspect('page-43000', generation), /HDC device lifetime changed/)
+  await ready.promise
+  f.base.invalidateHdcTarget(key)
+  await promptly(Promise.all([foreground, inspector]))
+  shell.reject(new Error('late shell failure'))
+  await new Promise(setImmediate)
+  assert.deepEqual(f.windows, [])
+  assert.ok(f.calls.every(([kind]) => kind === 'desktop-shell'))
 })
 
 test('a cached selection cannot open after same-address replacement and an open inspector is retired', async () => {
@@ -254,6 +287,75 @@ test('an empty inventory after an unacknowledged temporary write leaves the leas
   const another = await f.base.reserveWebviewPort()
   assert.equal(another.port, 44001)
   another.release()
+})
+
+test('an unacknowledged forward blocks retries until the original mapping appears and is removed', async () => {
+  const f = await fixture()
+  f.hooks.failAdd = true
+  await assert.rejects(f.list(), /unconfirmed fixture forward/)
+  f.hooks.failAdd = false
+  const first = ['host', 'old-hdc', 'fport', 'tcp:44000', remote]
+  const writes = () => f.calls.filter(call => call[0] === 'host' && call[3].startsWith('tcp:'))
+  await assert.rejects(f.list(), { code: 'BUSY' })
+  const unrelated = [
+    key + ' tcp:44000 localabstract:unrelated [Forward]',
+    key + ' tcp:44001 ' + remote + ' [Forward]',
+    'healthy-peer tcp:44000 ' + remote + ' [Forward]',
+  ].join('\n')
+  f.inventory.set('old-hdc', unrelated)
+  await assert.rejects(f.dom('page-44000'), { code: 'BUSY' })
+  assert.equal(f.inventory.get('old-hdc'), unrelated)
+  assert.deepEqual(writes(), [first])
+  assert.ok(f.calls.every(([kind]) => kind !== 'http'))
+
+  f.inventory.set('old-hdc', key + ' tcp:44000 ' + remote + ' [Forward]')
+  assert.deepEqual(await f.list(), [page('page-44001')])
+  assert.deepEqual(f.calls.filter(([kind]) => kind === 'host').slice(-4), [
+    ['host', 'old-hdc', 'fport', 'ls'],
+    ['host', 'old-hdc', 'fport', 'rm', 'tcp:44000', remote],
+    ['host', 'old-hdc', 'fport', 'tcp:44001', remote],
+    ['host', 'old-hdc', 'fport', 'rm', 'tcp:44001', remote],
+  ])
+})
+
+test('reselecting the original service address keeps its unresolved remote fenced', async () => {
+  const f = await fixture()
+  f.hooks.failAdd = true
+  await assert.rejects(f.list(), /unconfirmed fixture forward/)
+  f.hooks.failAdd = false
+  f.replace(8711)
+  assert.deepEqual(await f.list(), [page('page-44001')])
+
+  f.replace(8710, 'reselected-hdc')
+  const foreign = key + ' tcp:44000 ' + remote + ' [Forward]'
+  f.inventory.set('reselected-hdc', foreign)
+  const calls = f.calls.length
+  await assert.rejects(f.list(), { code: 'BUSY' })
+  assert.deepEqual(f.calls.slice(calls), [
+    ['finite-shell', 'reselected-hdc', 'aa dump -a'],
+    ['finite-shell', 'reselected-hdc', 'cat /proc/net/unix'],
+  ])
+  assert.equal(f.inventory.get('reselected-hdc'), foreign)
+})
+
+test('a second discovery cannot write while a temporary forward is awaiting its first reply', async () => {
+  const f = await fixture()
+  const reached = Promise.withResolvers()
+  const reply = Promise.withResolvers()
+  f.hooks.beforeAdd = () => {
+    reached.resolve()
+    return reply.promise
+  }
+  const pending = f.list()
+  await reached.promise
+  const duplicate = assert.rejects(f.list(), { code: 'BUSY' })
+  try {
+    await promptly(duplicate)
+  } finally {
+    reply.resolve()
+    await pending
+  }
+  assert.equal(f.calls.filter(call => call[0] === 'host' && call[3].startsWith('tcp:')).length, 1)
 })
 
 test('a definitive WebView forward rejection releases the unused lease', async () => {

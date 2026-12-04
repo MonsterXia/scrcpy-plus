@@ -10,6 +10,14 @@ import { runHostCommand } from './hostCommand'
 import { forward, listForwards, removeForward } from './port'
 import { hasWebviewSocket, readWebviewTargets } from './webviewTargets'
 
+type TemporaryForward = {
+  route: ReturnType<typeof bindHdcRoute>
+  lease: Awaited<ReturnType<typeof reserveWebviewPort>>
+  confirmed: boolean
+}
+type ForwardSlot = { active: boolean; forward?: TemporaryForward }
+const forwards = new Map<string, ForwardSlot>()
+
 async function withForegroundPages<T>(
   key: string,
   context: AutomationContext,
@@ -51,57 +59,86 @@ async function withForegroundPages<T>(
   }
   if (!hasWebviewSocket(sockets, pid, true)) return
   const remote = 'localabstract:webview_devtools_remote_' + pid
-  const lease = await reserveWebviewPort()
-  let requested = false
-  let confirmed = false
+  // A newly selected route can still address the same service and remote.
+  const authority = JSON.stringify([route.endpoint.host, route.endpoint.port, key, remote])
+  const slot: ForwardSlot = forwards.get(authority) ?? { active: false }
+  if (slot.active) throw new AutomationFault('BUSY', 'A WebView forward is already in use')
+  slot.active = true
+  forwards.set(authority, slot)
+
   let result: T | undefined
   try {
-    check()
-    requested = true
-    try {
-      await forward(key, lease.local, remote, device)
-      confirmed = true
-    } catch (error) {
-      if (rejectedForward || (error instanceof AutomationFault && error.outcome === 'not-started')) {
-        requested = false
+    if (slot.forward) {
+      if (!await cleanUp(slot.forward, false)) {
+        throw new AutomationFault('BUSY', 'The previous WebView forward is awaiting confirmation')
       }
-      throw error
+      release(slot.forward)
     }
     check()
-    const targets = await readWebviewTargets(lease.port, signal)
-    check()
-    const current = await getTopBundle(key, device)
-    check()
-    if (current.pid === pid && current.name === name) {
-      result = await read(webviewPages(targets, pid), lease.port, signal)
+    const lease = await reserveWebviewPort()
+    const temporary = { route, lease, confirmed: false }
+    try {
+      check()
+      slot.forward = temporary
+      try {
+        await forward(key, lease.local, remote, device)
+        temporary.confirmed = true
+      } catch (error) {
+        if (rejectedForward || (error instanceof AutomationFault && error.outcome === 'not-started')) {
+          slot.forward = undefined
+        }
+        throw error
+      }
+      check()
+      const targets = await readWebviewTargets(lease.port, signal)
+      check()
+      const current = await getTopBundle(key, device)
+      check()
+      if (current.pid === pid && current.name === name) {
+        result = await read(webviewPages(targets, pid), lease.port, signal)
+      }
+      check()
+    } finally {
+      if (!slot.forward || await cleanUp(temporary, true)) release(temporary)
     }
-    check()
   } catch (error) {
     check()
     throw error
   } finally {
-    if (!requested || await cleanUp()) lease.release()
+    slot.active = false
+    if (!slot.forward) forwards.delete(authority)
   }
   check()
   return result
 
-  async function cleanUp() {
+  function release(temporary: TemporaryForward) {
+    temporary.lease.release()
+    slot.forward = undefined
+  }
+
+  async function cleanUp(temporary: TemporaryForward, justUsed: boolean) {
+    const { route: owner, lease } = temporary
     // A replacement at the same address cannot establish ownership of our
     // old write. Keep the port reserved while the result is uncertain.
-    if (!route.canCleanUp()) return false
+    if (!owner.canCleanUp()) return false
     const cleanup: DeviceOperationContext = {
       ...device,
       deadline: Date.now() + 5000,
-      signal: AbortSignal.any([route.authoritySignal, AbortSignal.timeout(5000)]),
+      signal: AbortSignal.any([owner.authoritySignal, AbortSignal.timeout(5000)]),
       host: args => {
-        if (!route.canCleanUp()) throw new Error('HDC endpoint changed during WebView cleanup')
-        return runHostCommand(route.endpoint, key, args, cleanup)
+        if (!owner.canCleanUp()) throw new Error('HDC endpoint changed during WebView cleanup')
+        return runHostCommand(owner.endpoint, key, args, cleanup)
       },
     }
-    const present = (confirmed && !route.signal.aborted) ||
+    const present = (justUsed && temporary.confirmed && !owner.signal.aborted) ||
       (await listForwards(key, cleanup)).some(row => row.local === lease.local && row.remote === remote)
-    if (present) await removeForward(key, lease.local, remote, cleanup)
-    return present || confirmed
+    if (!owner.canCleanUp()) return false
+    if (present) {
+      temporary.confirmed = true
+      await removeForward(key, lease.local, remote, cleanup)
+    }
+    // An empty inventory only settles a forward that was previously confirmed.
+    return temporary.confirmed && owner.canCleanUp()
   }
 }
 
