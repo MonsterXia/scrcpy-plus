@@ -6,6 +6,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { test } = require('node:test')
 const { promisify } = require('node:util')
+const { libraries } = require('../vendor/native-video/manifest.json')
 const load = require('./helpers/load-automation.cjs')
 const { screencastMain } = require('./helpers/screencast-main.cjs')
 
@@ -86,7 +87,11 @@ async function fixture(t, warmup = false) {
     if (/^cat \/proc\/net\/tcp6? && echo CROSS_HOST_READ_COMPLETE$/.test(command)) {
       return respond('sl local_address rem_address st\nCROSS_HOST_READ_COMPLETE')
     }
-    if (command.startsWith('sha256sum ')) return respond('')
+    if (command.startsWith('sha256sum ')) return respond(warmup ? libraries[0].sha256 : '')
+    if (command.startsWith('check_unix() {')) {
+      state.mutations.push(args)
+      throw new Error('fixture lost the cross-host stop acknowledgement')
+    }
     if (command.startsWith('ps -ef')) {
       const row = state.process ? '\nshell ' + state.pid + ' 1 0 00:00 ? 00:00 ' + state.process : ''
       const marker = command.includes('&& echo ') ? '\n' + command.split('&& echo ')[1] : ''

@@ -204,7 +204,7 @@ export class NativeVideo {
     }
     // Only foreground callers may reclaim a disconnected session without a
     // local journal. Never reclaim our own standby or another live local owner.
-    if (crossHost && canRecover() && !this.name && !await this.ownership?.hasForeignRecords() && canRecover()) {
+    if (crossHost && canRecover() && !this.name && !await this.ownership?.hasRecords() && canRecover()) {
       this.crossHostRecovery ||= recoverDisconnectedNative(command => this.shell(command), canRecover)
         .finally(() => { this.crossHostRecovery = undefined })
       await this.crossHostRecovery
@@ -289,7 +289,7 @@ export class NativeVideo {
   async prepare(scale: number, valid = () => true) {
     // A new standby would hide a dead session's remaining forward behind its
     // listener. Leave foreign records for foreground recovery before warming up.
-    if (await this.ownership?.hasForeignRecords()) return false
+    if (await this.ownership?.hasRecords({ excludeLocal: true })) return false
     return this.launch(scale, () => {}, () => {}, true, valid)
   }
   async start(scale: number, receive: (frame: NativeVideoFrame) => void, failed: (error: Error) => void, signal?: AbortSignal) {

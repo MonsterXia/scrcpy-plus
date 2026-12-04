@@ -146,7 +146,7 @@ test('foreground preserves its own standby and another living local journal owne
   await f.native.recoverOrphans(true)
   assert.equal(f.calls.length, 0)
   f.native.name = undefined
-  f.native.ownership = { async recover() {}, async hasForeignRecords() { return true } }
+  f.native.ownership = { async recover() {}, async hasRecords() { return true } }
   await f.native.recoverOrphans(true)
   assert.equal(f.calls.length, 0)
 })

@@ -106,15 +106,17 @@ test('corrupt JSON is preserved in quarantine without blocking a later valid ses
 })
 test('background preparation defers for foreign records, even malformed ones', async t => {
   const f = await fixture(t)
-  assert.equal(await f.journal.hasForeignRecords(), false)
+  assert.equal(await f.journal.hasRecords(), false)
+  assert.equal(await f.journal.hasRecords({ excludeLocal: true }), false)
   await f.journal.save({ name, devicePid: '123', started: '456' })
-  assert.equal(await f.journal.hasForeignRecords(), false)
+  assert.equal(await f.journal.hasRecords(), true)
+  assert.equal(await f.journal.hasRecords({ excludeLocal: true }), false)
   await f.put()
-  assert.equal(await f.journal.hasForeignRecords(), true)
+  assert.equal(await f.journal.hasRecords({ excludeLocal: true }), true)
 })
 
 test('background preparation also defers for a failed recovery claimed by this process', async t => {
   const f = await fixture(t)
   await f.put(f.record, process.pid)
-  assert.equal(await f.journal.hasForeignRecords(), true)
+  assert.equal(await f.journal.hasRecords({ excludeLocal: true }), true)
 })

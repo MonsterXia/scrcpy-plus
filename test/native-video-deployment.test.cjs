@@ -234,7 +234,7 @@ test('durable ownership is saved before forwarding and cleared only after device
     return run(args)
   }
   f.native.ownership = {
-    hasForeignRecords: async () => false,
+    hasRecords: async () => false,
     save: async record => history.push({ ...record }),
     clear: async name => history.push({ clear: name }),
   }
@@ -340,7 +340,7 @@ for (const scenario of ['mixed', 'reverse-only', 'removed-with-reverse', 'still-
 
 test('background preparation does not create a new listener before orphan recovery', async () => {
   const f = await fixture({ firstFails: false })
-  f.native.ownership = { hasForeignRecords: async () => true }
+  f.native.ownership = { hasRecords: async () => true }
   assert.equal(await f.native.prepare(1), false)
   assert.deepEqual(f.calls, [])
 })
