@@ -78,7 +78,7 @@
 | `src/common/langs` | `zh-CN.json` | 改 | 业务中文词典仍有 Echo 行。`src/common/util.ts` 与业务英文词典一起注册；#118 的两份共享词典位于 `src/share/common/langs/`。 |
 | `src/main` | `index.ts`（main） | 改 | `2bc299b` 独立替换启动/退出编排，后续主干入口继续调用各窗口与设备模块。[分批验收](mit-runbook.md) |
 | `src/main/lib` | `menu.ts`（main）、`store.ts`（main） | 改 | `bd33814` 菜单、`3d39ac6` 桌面配置注册表已有独立实现与 IPC 验收；`src/share/main/lib/store.ts` 等依赖由共享窗口对话核查。 |
-| `src/main/lib` | `hdc.ts`（main） | 改 | [独立截图事务](#鸿蒙独立截图事务)已合入。其余 HDC 主机生命周期、目标枚举、tracker 和概览数据继续按 `247b793` 的活动服务契约核对。 |
+| `src/main/lib` | `hdc.ts`（main） | 改 | 已分批替换[独立截图事务](#鸿蒙独立截图事务)和[鸿蒙主机、枚举与概览数据](#鸿蒙主机枚举与概览数据)。继续按 `247b793` 的活动服务契约复验真机与安装版。 |
 | `src/main/lib/hdc` | `base.ts`（main）、`bundle.ts`（main） | 改 | `2a964a9` 已替换进程读取，`93d0797` 已替换包枚举，[#302](https://github.com/MonsterXia/scrcpy-plus/pull/302) 已替换[前台应用解析](#鸿蒙前台应用查询)。共享 Shell、PID 缓存、转发和应用详情/操作继续登记。 |
 | `src/main/lib/hdc` | `hilog.ts`（main） | 改 | [#159](https://github.com/MonsterXia/scrcpy-plus/pull/159) 合入独立交互会话，`hilogSessions.ts` 注册四个 IPC；后续 hdckit reader 集成见 [#184](https://github.com/MonsterXia/scrcpy-plus/pull/184)。两台真机的断连、暂停和重开仍待复验。 |
 | `src/main/lib/hdc` | `port.ts`（main） | 改 | `8e48309` 独立实现端口 IPC，记录含桌面、CLI 和 USB 回环。底层 hdckit 另行迁移。[端口记录](hdc-port-migration.md) |
@@ -393,6 +393,15 @@ Windows 定向 133 项与全量 2,294 项通过，15 项平台跳过。独立复
 - **桌面 WebView**：以设备键与 PID 分组，仅合并同一组在途请求，结果或错误都释放该组；无匹配项仍返回空列表。沿用已加固的 socket 行校验和 loopback HTTP 读取，保留 5 秒 HTTP 截止、禁代理与禁止重定向。GUI 转发仍归桌面检查器所有；CLI/MCP 仍由独立自动化模块管理临时转发、设备范围和清理。保留现有两项共享校验实现和许可，不变更整个应用的 AGPL-3.0 声明。独立 Shell 源码单列组件 MIT notice。
 - **复验与待办**：Windows 运行 `node --test test/harmony-shell-ipc.test.cjs test/debug-workspaces.test.cjs test/shared-preload.test.cjs test/webviews.test.cjs`，54 项通过，覆盖主进程合成流、模拟 IPC 延迟返回前即到达的首段输出和 EOF、旧终端行为、固定 preload 通道和跨设备 WebView 请求。改写前的基线通过正常 Shell 启动与字节发送，以及桌面 WebView 的 14 项用例。真机终端初始提示、拔插及重开，以及实窗 WebView 另验。回退本批并重建桌面可恢复旧版，无需迁移磁盘数据。
 - **Windows Electron 退出验证**：生产 preload 及带模拟设备的终端、HiLog 隐藏窗口分别通过 `node script/check-desktop-preload.cjs`、`node test/fixtures/device-shell-preview.cjs`、`node test/fixtures/device-hilog-preview.cjs`。两个工作区各通过中英文与浅深四组。Node 父进程在 Electron 退出后清理测试配置目录，避免 Chromium 尚持有文件时触发 `EPERM` 主进程错误弹窗。
+
+## 鸿蒙主机、枚举与概览数据
+
+以 `622e369d` 的桌面 IPC、自动化调用和有限 Shell 回环夹具为契约，实现 `src/main/lib/hdc.ts` 的剩余主机、枚举和概览数据逻辑。保留公开调用、设备键及状态、每条命令的截止、用户配置的 HDC 路径及原来的终端入口。延续该文件、原生 HDC 和既有截图事务的来源登记。
+
+- 活动端点切换时先安装新客户端，再清空已知设备和发布换服通知。旧跟踪器及其迟到的 renderer 刷新通知不能越过切换。仍在同一客户端时，跟踪器故障后保留已排队的移除通知。自动探测认出的新 PID 即使复用端口也更新客户端。应用层枚举按原顺序保留可读设备，并按原调用参数选择是否返回不可用记录；旧端点尚在读取的结果拒绝交付，检测到目标移除时立刻移除该设备的访问入口，已经发起的枚举和多端设备列表汇总都会过滤该设备，同一客户端上的其余健康设备继续交付。
+- 概览按原顺序读取五条固定命令。一次概览固定所选 HDC 端点。换服时已发命令仍受自己的截止约束，返回后结束旧读取路径。串号、处理器和内存按冒号前的完整字段名匹配，值内部的冒号保留。没有 `#` 的内核行返回完整文本。两种物理分辨率格式继续可读。
+- 可选退出停用在应用的预退出清理完成后执行一次，只有当前默认端口与重新核实的本地 HDC 进程、该进程拥有的监听端口及 HDC 握手一致才发送停止信号。
+- 在基线复现前缀字段错配、换服后旧列表交付、旧 tracker 迟发刷新、概览换服后仍发后续读取。Windows / Node 22.21.1 在干净依赖安装后运行 `test/{overview-deadline,memory-deadline,screen-deadline,targets,target-deadline,harmony-snapshot-transaction,plus-devices,automation-lifecycle}.test.cjs`，181 项通过。主进程生产构建、变更文件 ESLint、i18n 与空白检查通过。全仓 TypeScript 检查仍有既有诊断，变更的 `hdc.ts` 无诊断。外部 HDC 终端、真实服务切换、设备字段和安装版继续验收。
 
 ## 近期合入记录
 

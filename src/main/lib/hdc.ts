@@ -8,12 +8,10 @@ import {
 import { handleEvent, resolveResources } from 'share/main/lib/util'
 import Hdc, { Client } from 'hdckit'
 import log from 'share/common/log'
-import startWith from 'licia/startWith'
-import trim from 'licia/trim'
 import os from 'node:os'
 import process from 'node:process'
 import { parseTargetParameters } from './hdc/parameters'
-import { detectServerPort, type DeviceClient } from './hdc/serverPort'
+import { detectServerPort, stopLocalHdcServer, type DeviceClient } from './hdc/serverPort'
 import { runFiniteShell } from './hdc/finiteShell'
 import { runHostCommand } from './hdc/hostCommand'
 import * as shellHdc from './hdc/shell'
@@ -25,12 +23,9 @@ import * as uitest from './hdc/uitest'
 import * as hilog from './hdc/hilog'
 import fs from 'fs-extra'
 import path from 'node:path'
-import isWindows from 'licia/isWindows'
-import isStrBlank from 'licia/isStrBlank'
 import { getSettingsStore } from './store'
 import { app } from 'electron'
 import * as window from 'share/main/lib/window'
-import isMac from 'licia/isMac'
 import childProcess from 'node:child_process'
 import Emitter from 'licia/Emitter'
 
@@ -43,6 +38,9 @@ const configuredPort = parseInt(explicitPort || '8710', 10)
 const defaultPort = Number.isNaN(configuredPort) ? 8710 : configuredPort
 if (defaultPort < 1 || defaultPort > 65535) throw new RangeError('Invalid OHOS_HDC_SERVER_PORT')
 let endpoint = { host: '127.0.0.1', port: defaultPort }
+let endpointOwner: string | undefined
+let removalRevision = 0
+const removedAt = new Map<string, number>()
 // Conservative budget for this small read only; not yet calibrated on devices.
 const MEMORY_TIMEOUT_MS = 10_000
 // Allow more headroom for RenderService work; still pending device calibration.
@@ -55,228 +53,214 @@ const KERNEL_TIMEOUT_MS = 10_000
 const settingsStore = getSettingsStore()
 
 let client: Client
-let tracker: Awaited<ReturnType<Client['trackTargets']>> | undefined
-let tracking: Client | undefined
+type TargetTracker = Awaited<ReturnType<Client['trackTargets']>>
+let subscription: { client: Client; tracker?: TargetTracker } | undefined
 let resolving: Promise<void> | undefined
 
-function track(current: Client) {
-  if (tracking === current) return
-  tracking = current
-  void current.trackTargets().then(next => {
-    if (tracking !== current) { next.end(); return }
-    tracker = next
-    const changed = (event: string, key: string) => {
-      if (tracking !== current) return
-      deviceEvents.emit(event, key)
-      setTimeout(() => window.sendTo('main', 'changeTarget'), 2000)
+function subscribeToTargets(current: Client) {
+  if (subscription?.client === current) return
+  const attempt: NonNullable<typeof subscription> = { client: current }
+  subscription = attempt
+  const retire = () => {
+    if (subscription !== attempt) return
+    subscription = undefined
+    attempt.tracker?.end()
+  }
+  void current.trackTargets().then(tracker => {
+    if (subscription !== attempt) {
+      tracker.end()
+      return
     }
-    next.on('add', (key: string) => changed('add', key))
-    next.on('remove', (key: string) => changed('remove', key))
-    next.on('error', () => {
-      if (tracking === current) { tracker = undefined; tracking = undefined }
-      next.end()
-    })
-  }).catch(() => { if (tracking === current) tracking = undefined })
+    attempt.tracker = tracker
+    for (const event of ['add', 'remove'] as const) {
+      tracker.on(event, (key: string) => {
+        if (subscription !== attempt) return
+        if (event === 'remove') removedAt.set(key, ++removalRevision)
+        deviceEvents.emit(event, key)
+        setTimeout(() => {
+          if (client === current) window.sendTo('main', 'changeTarget')
+        }, 2000)
+      })
+    }
+    tracker.on('error', retire)
+  }).catch(retire)
 }
 
 async function refreshConnection() {
-  if (!explicitPort) {
-    const port = await detectServerPort() ?? defaultPort
-    if (port !== endpoint.port) {
-      tracking = undefined
-      tracker?.end()
-      tracker = undefined
-      deviceEvents.emit('targets', [])
-      deviceEvents.emit('serverChanged', port)
-      endpoint = { ...endpoint, port }
-      client = Hdc.createClient({ ...endpoint, bin: client.options.bin })
-    }
+  let owner: string | undefined
+  const port = explicitPort
+    ? defaultPort
+    : (await detectServerPort(pid => { owner = pid })) ?? defaultPort
+  const ownerChanged = owner !== undefined && endpointOwner !== undefined && owner !== endpointOwner
+  if (port !== endpoint.port || ownerChanged) {
+    const route = { host: endpoint.host, port }
+    const replacement = Hdc.createClient({ ...route, bin: client.options.bin })
+    const previous = subscription
+    subscription = undefined
+    endpoint = route
+    endpointOwner = owner
+    client = replacement
+    removedAt.clear()
+    previous?.tracker?.end()
+    deviceEvents.emit('targets', [])
+    deviceEvents.emit('serverChanged', port)
+  } else if (owner !== undefined) {
+    endpointOwner = owner
   }
-  track(client)
+  subscribeToTargets(client)
 }
 
 function ensureConnection() {
   return resolving ??= refreshConnection().finally(() => { resolving = undefined })
 }
 
-export const getTargets = async function (includeUnavailable = false): Promise<ITarget[]> {
+async function readTargets(includeUnavailable: boolean): Promise<{
+  targets: ITarget[]
+  isCurrent(): boolean
+  ownsTarget(key: string): boolean
+}> {
   await ensureConnection()
-  const targetEndpoint = endpoint
+  const route = endpoint
+  const source = client
+  const revision = removalRevision
+  const isCurrent = () => route === endpoint
+  const ownsTarget = (key: string) => isCurrent() && (removedAt.get(key) ?? 0) <= revision
   let connectKeys: string[]
   try {
-    connectKeys = await client.listTargets()
-    deviceEvents.emit('targets', connectKeys)
+    connectKeys = await source.listTargets()
   } catch (error) {
     logger.error('Failed to list HDC targets', error)
     throw new Error('Failed to list HDC targets')
   }
 
+  assertCurrentRoute(route, 'enumeration')
+  connectKeys = connectKeys.filter(ownsTarget)
+  deviceEvents.emit('targets', connectKeys)
   if (connectKeys.length === 0) {
     logger.info('No HDC targets connected')
-    return []
+    return { targets: [], isCurrent, ownsTarget }
   }
 
-  const results = await Promise.all(
-    connectKeys.map(async (connectKey): Promise<ITarget | null> => {
-      try {
-        const parameters = parseTargetParameters(
-          await runFiniteShell(connectKey, 'param get', {
-            ...targetEndpoint,
-            timeoutMs: PARAMETERS_TIMEOUT_MS,
-          })
-        )
-        const softwareVersion = parameters['const.product.software.version']
-        // Accept bare versions and product prefixes; a build suffix is optional.
-        const ohosVersion =
-          parameterString(softwareVersion).match(
-            /(?:^|\s)(\d+(?:\.\d+)+)(?=\s|\(|$)/
-          )?.[1] || ''
-        if (!ohosVersion) {
-          logger.warn(
-            'Missing or unrecognized software version',
-            connectKey,
-            softwareVersion
-          )
-        }
-
-        return {
-          name: parameterString(parameters['const.product.name']) || connectKey,
-          model: parameterString(parameters['const.product.model']) || undefined,
-          brand: parameterString(parameters['const.product.brand']) || undefined,
-          key: connectKey,
-          ohosVersion,
-          sdkVersion: parameterString(parameters['const.ohos.apiversion']),
-        }
-      } catch (error) {
-        logger.warn('Failed to read HDC target parameters', connectKey, error)
-        return includeUnavailable ? { key: connectKey, name: connectKey, ohosVersion: '', sdkVersion: '', state: 'unavailable' as const } : null
+  const parameters = await Promise.allSettled(connectKeys.map(async key => (
+    parseTargetParameters(await runFiniteShell(key, 'param get', {
+      ...route,
+      timeoutMs: PARAMETERS_TIMEOUT_MS,
+    }))
+  )))
+  assertCurrentRoute(route, 'enumeration')
+  const targets: ITarget[] = []
+  let currentCount = 0
+  for (const [index, reply] of parameters.entries()) {
+    const key = connectKeys[index]
+    if (!ownsTarget(key)) continue
+    currentCount++
+    if (reply.status === 'fulfilled') {
+      targets.push(describeTarget(key, reply.value))
+    } else {
+      logger.warn('Failed to read HDC target parameters', key, reply.reason)
+      if (includeUnavailable) {
+        targets.push({ key, name: key, ohosVersion: '', sdkVersion: '', state: 'unavailable' })
       }
-    })
-  )
-  const targets = results.filter((target): target is ITarget => target !== null)
-  if (targets.length === 0) {
-    logger.warn('No HDC target parameters could be read', connectKeys.length)
+    }
+  }
+  if (targets.length === 0 && currentCount > 0) {
+    logger.warn('No HDC target parameters could be read', currentCount)
     throw new Error('No HDC target parameters could be read')
   }
-  return targets
+  return { targets, isCurrent, ownsTarget }
+}
+
+export async function getTargets(includeUnavailable = false): Promise<ITarget[]> {
+  const snapshot = await readTargets(includeUnavailable)
+  if (!snapshot.isCurrent()) throw new Error('HDC server changed during enumeration')
+  return snapshot.targets.filter(({ key }) => snapshot.ownsTarget(key))
+}
+
+export function getHarmonyTargetSnapshot() {
+  return readTargets(true)
 }
 
 function parameterString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-function readDeviceShell(key: string, command: string, timeoutMs: number, context?: DeviceOperationContext) {
-  if (context) {
-    if (context.deviceKey !== key) throw new Error('Device context mismatch')
-    return context.shell(command)
+function describeTarget(key: string, parameters: Record<string, string>): ITarget {
+  const rawVersion = parameters['const.product.software.version']
+  const version = parameterString(rawVersion).split(/\s+/)
+    .map(field => field.split('(', 1)[0])
+    .find(field => /^\d+(?:\.\d+)+$/.test(field))
+  if (!version) logger.warn('Missing or unrecognized software version', key, rawVersion)
+  return {
+    key,
+    name: parameterString(parameters['const.product.name']) || key,
+    model: parameterString(parameters['const.product.model']) || undefined,
+    brand: parameterString(parameters['const.product.brand']) || undefined,
+    ohosVersion: version ?? '',
+    sdkVersion: parameterString(parameters['const.ohos.apiversion']),
   }
-  return runFiniteShell(key, command, { ...endpoint, timeoutMs })
+}
+
+function assertCurrentRoute(route: typeof endpoint, operation: string) {
+  if (route !== endpoint) throw new Error(`HDC server changed during ${operation}`)
 }
 export function automationHostEndpoint() { return { bin: client.options.bin || 'hdc', ...endpoint } }
 export function automationShell(key: string, command: string, context: { deadline: number; signal: AbortSignal }) {
   return runFiniteShell(key, command, { ...endpoint, timeoutMs: Math.max(1,context.deadline-Date.now()), signal: context.signal })
 }
-export const getOverview = async function (connectKey: string, context?: DeviceOperationContext) {
-  // Service startup remains owned by initialization/enumeration. An unavailable
-  // server rejects this request; never fall back to unbounded shell here.
-  const parameters = parseTargetParameters(
-    await readDeviceShell(connectKey, 'param get', PARAMETERS_TIMEOUT_MS, context)
-  )
-  const deviceInfo = await readOverviewInfo(
-    connectKey,
-    'SP_daemon -deviceinfo',
-    DEVICE_INFO_TIMEOUT_MS, context
-  )
-  const kernelVersion = await readOverviewInfo(
-    connectKey,
-    'uname -a',
-    KERNEL_TIMEOUT_MS, context
-  )
+export async function getOverview(connectKey: string, context?: DeviceOperationContext) {
+  if (context && context.deviceKey !== connectKey) throw new Error('Device context mismatch')
+  const route = endpoint
+  async function read(command: string, timeoutMs: number, failure?: string) {
+    assertCurrentRoute(route, 'overview')
+    const output = await (context
+      ? context.shell(command)
+      : runFiniteShell(connectKey, command, { ...route, timeoutMs }))
+    assertCurrentRoute(route, 'overview')
+    if (failure && /^\s*(?:\[Fail\]|\[E\d{6}\]|error:)/im.test(output)) throw new Error(failure)
+    return output
+  }
+  const parameters = parseTargetParameters(await read('param get', PARAMETERS_TIMEOUT_MS))
+  const info = overviewFields(await read('SP_daemon -deviceinfo', DEVICE_INFO_TIMEOUT_MS, 'HDC device information command failed'))
+  const kernel = await read('uname -a', KERNEL_TIMEOUT_MS, 'HDC device information command failed')
+  const mem = overviewFields(await read('cat /proc/meminfo', MEMORY_TIMEOUT_MS, 'HDC memory command failed'))
+  const screen = await read('hidumper -s RenderService -a screen', SCREEN_TIMEOUT_MS, 'HDC screen command failed')
+  assertCurrentRoute(route, 'overview')
 
+  const [kernelVersion] = kernel.trim().split('#', 1)
+  const total = memoryBytes(mem.get('MemTotal'))
+  const available = memoryBytes(mem.get('MemAvailable')) ?? memoryBytes(mem.get('MemFree'))
   return {
     name: parameters['const.product.name'],
     brand: parameters['const.product.brand'],
     model: parameters['const.product.model'],
     abi: parameters['const.product.cpu.abilist'],
-    serialNum: getPropValue('sn', deviceInfo),
-    kernelVersion: kernelVersion.slice(0, kernelVersion.indexOf('#')),
-    processor: getPropValue('deviceTypeName', deviceInfo),
-    ...(await getMemory(connectKey, context)),
-    ...(await getScreen(connectKey, context)),
+    serialNum: info.get('sn') ?? '',
+    kernelVersion,
+    processor: info.get('deviceTypeName') ?? '',
+    memTotal: available !== undefined ? total ?? 0 : 0,
+    memUsed: total !== undefined && available !== undefined ? Math.max(0, total - available) : 0,
+    physicalResolution: /\bphysical screen resolution: (\d+x\d+)/.exec(screen)?.[1]
+      ?? /\bphysical resolution=(\d+x\d+)/.exec(screen)?.[1]
+      ?? '',
   }
 }
 
-async function readOverviewInfo(
-  connectKey: string,
-  command: string,
-  timeoutMs: number,
-  context?: DeviceOperationContext
-) {
-  const output = await readDeviceShell(connectKey, command, timeoutMs, context)
-  if (/^\s*(?:\[Fail\]|\[E\d{6}\]|error:)/im.test(output)) {
-    throw new Error('HDC device information command failed')
+function overviewFields(output: string) {
+  const fields = new Map<string, string>()
+  for (const line of output.split('\n')) {
+    const colon = line.indexOf(':')
+    if (colon < 1) continue
+    const name = line.slice(0, colon).trim()
+    if (!fields.has(name)) fields.set(name, line.slice(colon + 1).trim())
   }
-  return trim(output)
+  return fields
 }
 
-async function getScreen(connectKey: string, context?: DeviceOperationContext) {
-  const screen = await readDeviceShell(connectKey, 'hidumper -s RenderService -a screen', SCREEN_TIMEOUT_MS, context)
-  if (/^\s*(?:\[Fail\]|\[E\d{6}\]|error:)/im.test(screen)) {
-    throw new Error('HDC screen command failed')
-  }
-
-  let physicalResolution = ''
-  let physicalResolutionMatch = screen.match(
-    /physical screen resolution: ((\d+)x(\d+))/
-  )
-  if (!physicalResolutionMatch) {
-    // For OpenHarmony 6.x
-    physicalResolutionMatch = screen.match(/physical resolution=((\d+)x(\d+))/)
-  }
-  if (physicalResolutionMatch) {
-    physicalResolution = physicalResolutionMatch[1]
-  }
-
-  return {
-    physicalResolution,
-  }
-}
-
-async function getMemory(connectKey: string, context?: DeviceOperationContext) {
-  // Do not fall back to unbounded shell or retry a failed memory request here.
-  const memInfo = await readDeviceShell(connectKey, 'cat /proc/meminfo', MEMORY_TIMEOUT_MS, context)
-  if (/^\s*(?:\[Fail\]|\[E\d{6}\]|error:)/im.test(memInfo)) {
-    throw new Error('HDC memory command failed')
-  }
-  let memTotal = 0
-  let memFree = 0
-
-  const totalMatch = getPropValue('MemTotal', memInfo)
-  let freeMatch = getPropValue('MemAvailable', memInfo)
-  if (!freeMatch) {
-    freeMatch = getPropValue('MemFree', memInfo)
-  }
-  if (totalMatch && freeMatch) {
-    memTotal = parseInt(totalMatch, 10) * 1024
-    memFree = parseInt(freeMatch, 10) * 1024
-  }
-
-  return {
-    memTotal,
-    memUsed: memTotal - memFree,
-  }
-}
-
-function getPropValue(key: string, str: string) {
-  const lines = str.split('\n')
-  for (let i = 0, len = lines.length; i < len; i++) {
-    const line = trim(lines[i])
-    if (startWith(line, key)) {
-      return trim(line.replace(/.*:/, ''))
-    }
-  }
-
-  return ''
+function memoryBytes(value: string | undefined) {
+  const amount = value && /^(\d+)(?:\s*kB)?$/i.exec(value)?.[1]
+  if (!amount) return
+  const bytes = Number(amount) * 1024
+  if (Number.isSafeInteger(bytes)) return bytes
 }
 
 const inputKey: IpcInputKey = async function (connectKey, keyCode) {
@@ -359,48 +343,43 @@ export async function captureDeviceJpeg(connectKey: string, context?: DeviceOper
 }
 const screencap: IpcScreencap = async key => (await captureDeviceJpeg(key)).toString('base64')
 
-async function openHdcCli() {
-  let cwd = resolveResources('hdc')
-  const hdcPath = settingsStore.get('hdcPath')
-  if (!isStrBlank(hdcPath) && fs.existsSync(hdcPath)) {
-    cwd = path.dirname(hdcPath)
+function configuredBinary() {
+  const configured = settingsStore.get('hdcPath')
+  if (configured === 'hdc') return { bin: configured }
+  if (typeof configured === 'string' && configured.trim() && fs.existsSync(configured)) {
+    return { bin: configured, directory: path.dirname(configured) }
   }
+  const resource = os.platform() === 'win32' ? 'hdc/hdc.exe' : 'hdc/hdc'
+  return { bin: resolveResources(resource) }
+}
 
-  if (isMac) {
-    const child = childProcess.spawn('open', ['-a', 'Terminal', cwd], {
-      stdio: 'ignore',
-    })
-    child.unref()
-  } else {
-    const child = childProcess.exec('start cmd', {
-      cwd,
-    })
-    child.unref()
-  }
+function openHdcCli() {
+  const cwd = configuredBinary().directory ?? resolveResources('hdc')
+  const child = os.platform() === 'darwin'
+    ? childProcess.spawn('open', ['-a', 'Terminal', cwd], { stdio: 'ignore' })
+    : childProcess.exec('start cmd', { cwd })
+  child.once('error', error => logger.error('Failed to open HDC terminal', error))
+  child.unref()
 }
 
 export async function init() {
   logger.info('init')
-
-  let bin = isWindows
-    ? resolveResources('hdc/hdc.exe')
-    : resolveResources('hdc/hdc')
-  const hdcPath = settingsStore.get('hdcPath')
-  if (hdcPath === 'hdc' || (!isStrBlank(hdcPath) && fs.existsSync(hdcPath))) {
-    bin = hdcPath
-  }
-
-  app.on('before-quit', async (event) => {
-    if (event.defaultPrevented) return // preparation cleanup runs before HDC shutdown
-    if (endpoint.port === defaultPort && settingsStore.get('killHdcWhenExit')) {
-      logger.info('kill hdc')
-      await client.kill()
-    }
-  })
-
-  client = Hdc.createClient({
-    ...endpoint,
-    bin,
+  client = Hdc.createClient({ ...endpoint, bin: configuredBinary().bin })
+  let stopping = false
+  let stopped = false
+  app.on('will-quit', event => {
+    if (event.defaultPrevented || stopped) return
+    if (!stopping && (endpoint.port !== defaultPort || !settingsStore.get('killHdcWhenExit'))) return
+    event.preventDefault()
+    if (stopping) return
+    stopping = true
+    void stopLocalHdcServer(endpoint.port).then(confirmed => {
+      if (confirmed) logger.info('Stopped local HDC')
+      else logger.info('Skipped HDC shutdown without a matching local service')
+    }).catch(error => logger.error('Failed to stop HDC', error)).finally(() => {
+      stopped = true
+      app.quit()
+    })
   })
   const devices: DeviceClient = {
     get options() { return client.options },

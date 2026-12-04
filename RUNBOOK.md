@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## Echo 鸿蒙主机、枚举与概览数据（2026-12-04）
+
+以远端 `622e369d` 为行为基线，重写桌面 HDC 主机选择、跟踪器、应用层设备枚举以及概览字段读回。Windows 181 项定向回归和主进程生产构建通过。真实 HDC 服务切换、设备字段样本与安装版待验，见 [Echo 批次记录](docs/maintenance/echo-migration.md#鸿蒙主机枚举与概览数据)。
+
 ## Echo 本轮收口与剩余维护（2026-12-04）
 
 本轮已启动的实现、独立审查和 CI 均已完成，最后一批鸿蒙截图事务 [#303](https://github.com/MonsterXia/scrcpy-plus/pull/303) 已合入远端 `master` 的 `a8cbc7e9`。各批合入点见 [Echo 近期合入记录](docs/maintenance/echo-migration.md#近期合入记录)。未启动的源码与溯源工作、真机和正式制品的验收条件已登记在 [Echo 剩余范围与验收](docs/maintenance/mit-runbook.md#echo-剩余范围与验收)。本轮在此收口。
