@@ -19,6 +19,7 @@ import IosDeviceTools from './components/ios/IosDeviceTools'
 import IosWdaTools from './components/ios/IosWdaTools'
 import IosWebTools from './components/ios/IosWebTools'
 import Panel from './components/workspace/Panel'
+import DeviceSwitcher from './components/workspace/DeviceSwitcher'
 import { PannelLoading } from './components/common/loading'
 import useHapDrop from '../lib/useHapDrop'
 
@@ -68,6 +69,15 @@ const DeviceArea = observer(function DeviceArea() {
   const { panel, ready, overviewTarget, target } = store
   if (!ready) {
     return panel === 'overview' || panel === 'settings' ? null : <PannelLoading />
+  }
+
+  if (store.iosToolsInterrupted) {
+    return (
+      <Panel key="interrupted-ios-tools" id={panel} active>
+        <p role="status">{t('iosToolsDisconnected')}</p>
+        <DeviceSwitcher selectId="interrupted-workspace-device" />
+      </Panel>
+    )
   }
 
   if (overviewTarget?.platform === 'ios') {

@@ -530,3 +530,139 @@ for (const { description, startup, chosenPanel } of [
     ])
   })
 }
+
+async function mountDeviceToolsApp(t, f) {
+  const { setup, load: loadRenderer, React } = require('./helpers/workspace-renderer.cjs')
+  const createRoot = setup()
+  const { act } = React
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const desktopMounts = [], androidConnections = []
+  const mocks = {
+    './store': f.store,
+    '../../store': f.store,
+    '../lib/useHapDrop': () => {},
+    'common/util': { t: key => key },
+    'share/renderer/lib/util': { notify() {} },
+    './components/common/loading': { PannelLoading: () => null },
+    './components/ios/IosDeviceTools': ({ deviceKey }) => React.createElement('div', { 'data-ios-tools': deviceKey }),
+    './components/shell/Shell': () => {
+      React.useEffect(() => { desktopMounts.push(f.store.target?.key) }, [])
+      return React.createElement('div', { 'data-desktop-shell': true })
+    },
+  }
+  for (const name of [
+    'devices/Devices', 'overview/Overview', 'application/Application',
+    'process/Process', 'layout/Layout', 'webview/Webview', 'hilog/Hilog',
+    'screenshot/Screenshot', 'settings/SettingsContent', 'ios/IosWdaTools', 'ios/IosWebTools',
+  ]) mocks['./components/' + name] = () => null
+
+  const App = loadRenderer('src/renderer/main/App.tsx', mocks, {
+    main: { selectAndroidTools: async key => { androidConnections.push(key) } },
+  }).default
+  t.after(async () => {
+    await act(async () => root.unmount())
+    host.remove()
+  })
+  await act(async () => root.render(React.createElement(App)))
+
+  return {
+    host, desktopMounts, androidConnections,
+    refresh: (targets, errors) => act(async () => {
+      const refresh = f.event()
+      f.requests.at(-1).resolve(targets, errors)
+      await refresh
+    }),
+    fail: () => act(async () => {
+      const refresh = f.event()
+      f.requests.at(-1).reject(new Error('Discovery failed'))
+      await refresh
+    }),
+    click: selector => act(async () => {
+      const button = host.querySelector(selector)
+      assert.ok(button, selector)
+      button.click()
+    }),
+  }
+}
+
+const interruptedPhone = { ...target('ios:interrupted'), platform: 'ios', transport: 'usb', state: 'ready' }
+const savedAndroid = { ...target('android:saved'), platform: 'android', state: 'ready' }
+const alternateAndroid = { ...target('android:alternate'), platform: 'android', state: 'ready' }
+
+test('the actual iPhone fallback owns Tools until discovery confirms its departure', async t => {
+  const harmony = target('harmony-fallback')
+  const f = await fixture({ initialize: false, saved: { panel: 'shell', target: harmony, overviewTarget: savedAndroid } })
+  f.requests[0].resolve([interruptedPhone], ['android'])
+  await tick()
+  const view = await mountDeviceToolsApp(t, f)
+  assert.ok(view.host.querySelector('[data-ios-tools]'))
+
+  await view.fail()
+  assert.equal(f.store.panel, 'shell')
+  await view.refresh([savedAndroid, harmony], ['ios'])
+  assert.equal(f.store.panel, 'shell')
+  assert.equal(f.store.overviewTarget.key, savedAndroid.key)
+  assert.deepEqual(view.desktopMounts, [])
+  assert.deepEqual(view.androidConnections, [])
+  assert.equal(f.requests.length, 3, 'the suspended view does not start discovery')
+
+  await view.refresh([savedAndroid, harmony])
+  assert.equal(f.store.panel, 'overview')
+  assert.deepEqual(view.desktopMounts, [])
+  assert.deepEqual(view.androidConnections, [])
+})
+
+for (const saved of [savedAndroid, interruptedPhone]) {
+  test('an iOS backend outage restores the active iPhone when ' + saved.key + ' is saved', async t => {
+    const f = await fixture({ initialize: false, saved: { panel: 'shell', overviewTarget: saved } })
+    f.requests[0].resolve([interruptedPhone], saved === savedAndroid ? ['android'] : [])
+    await tick()
+    const view = await mountDeviceToolsApp(t, f)
+    assert.equal(view.host.querySelector('[data-ios-tools]').dataset.iosTools, interruptedPhone.key)
+
+    await view.refresh([savedAndroid], ['ios'])
+    assert.equal(f.store.panel, 'shell')
+    assert.equal(view.host.querySelector('#panel-shell [role="status"]')?.textContent, 'iosToolsDisconnected')
+    assert.deepEqual(view.desktopMounts, [])
+    assert.deepEqual(view.androidConnections, [])
+
+    await view.refresh([savedAndroid, interruptedPhone])
+    assert.equal(f.store.panel, 'shell')
+    assert.equal(view.host.querySelector('[data-ios-tools]').dataset.iosTools, interruptedPhone.key)
+    assert.deepEqual(view.desktopMounts, [])
+    assert.deepEqual(view.androidConnections, [])
+    assert.deepEqual(f.writes.filter(([, key]) => key === 'overviewTarget'), [])
+  })
+}
+
+
+for (const choice of ['confirm', 'select', 'panel']) {
+  test('a deliberate ' + choice + ' can leave an interrupted iPhone tool', async t => {
+    const f = await fixture({ initialize: false, saved: { panel: 'shell', overviewTarget: savedAndroid } })
+    f.requests[0].resolve([interruptedPhone], ['android'])
+    await tick()
+    const view = await mountDeviceToolsApp(t, f)
+    await view.refresh([savedAndroid, alternateAndroid], ['ios'])
+    assert.deepEqual(view.desktopMounts, [])
+    assert.deepEqual(view.androidConnections, [])
+
+    if (choice === 'select') {
+      const picker = view.host.querySelector('#panel-shell select')
+      await require('./helpers/workspace-renderer.cjs').React.act(async () => {
+        picker.value = alternateAndroid.key
+        picker.dispatchEvent(new window.Event('change', { bubbles: true }))
+      })
+    } else {
+      await view.click(choice === 'confirm' ? '[data-action="confirm-overview-device"]' : '[data-navigation="shell"]')
+    }
+
+    const next = choice === 'select' ? alternateAndroid.key : savedAndroid.key
+    assert.equal(f.store.panel, 'shell')
+    assert.deepEqual(view.desktopMounts, [next])
+    assert.deepEqual(view.androidConnections, [next])
+    await view.refresh([savedAndroid, alternateAndroid])
+    assert.equal(f.store.panel, 'shell')
+    assert.deepEqual(view.androidConnections, [next])
+  })
+}

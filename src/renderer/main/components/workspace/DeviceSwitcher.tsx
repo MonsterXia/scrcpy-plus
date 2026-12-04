@@ -12,10 +12,14 @@ const platformNames = {
   android: 'Android',
 }
 
-export default observer(function DeviceSwitcher() {
+export default observer(function DeviceSwitcher({
+  selectId = 'workspace-device',
+}: { selectId?: string } = {}) {
   const targets = store.targets.filter(isOverviewDevice)
   const selected = store.overviewTarget
   const select = useRef<HTMLSelectElement>(null)
+  const interrupted = store.iosToolsInterrupted
+  const canSelect = (state: typeof targets[number]['state']) => !interrupted || !state || state === 'ready'
   const [refreshing, setRefreshing] = useState(false)
   const request = useRef<symbol | undefined>(undefined)
 
@@ -47,20 +51,20 @@ export default observer(function DeviceSwitcher() {
 
   return (
     <div className={Style.picker} data-overview-selector>
-      <label htmlFor="workspace-device">{t('workspaceSelectDevice')}</label>
+      <label htmlFor={selectId}>{t('workspaceSelectDevice')}</label>
       <select
-        id="workspace-device"
+        id={selectId}
         ref={select}
         value={selected?.key || ''}
         disabled={!store.ready || targets.length === 0}
         onChange={(event) => store.selectOverviewTarget(event.target.value)}
       >
         {targets.length === 0 && <option value="">{t('targetNotConnected')}</option>}
-        {targets.map(({ key, name, platform }) => (
-          <option key={key} value={key}>{`${platformNames[platform ?? 'harmony'] ?? platformNames.harmony} · ${name} (${key})`}</option>
+        {targets.map(({ key, name, platform, state }) => (
+          <option key={key} value={key} disabled={!canSelect(state)}>{`${platformNames[platform ?? 'harmony'] ?? platformNames.harmony} · ${name} (${key})`}</option>
         ))}
       </select>
-      {store.ready && selected && store.overviewTargetIsFallback && (
+      {store.ready && selected && canSelect(selected.state) && store.overviewTargetIsFallback && (
         <button
           type="button"
           className={Style.button}

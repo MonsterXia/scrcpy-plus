@@ -143,6 +143,7 @@ test('App keeps application settings mounted across device changes and no-device
     './components/ios/IosWebTools': () => null,
     './components/devices/Devices': () => null,
     '../lib/useHapDrop': () => {},
+    './components/workspace/DeviceSwitcher': () => null,
     './components/workspace/Workspace': ({ children }) =>
       React.createElement('div', null, children),
     './components/settings/SettingsContent': Settings,
