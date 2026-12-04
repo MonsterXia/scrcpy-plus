@@ -1,0 +1,8 @@
+.centered {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  row-gap: 8px;
+  inline-size: 100%;
+  block-size: 100%;
+}

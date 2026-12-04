@@ -1,8 +1,10 @@
-import { PropsWithChildren } from 'react'
+import type { PropsWithChildren } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
+import type { ITarget } from 'common/types'
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
+import { hasIosTools, isToolPage, navigationGroups, type WorkspacePage } from '../../workspace'
 import brandLight from '../../../assets/icon.png'
 import brandDark from '../../../assets/icon-dark.png'
 import StartMirrorIcon from './StartMirrorIcon'
@@ -10,56 +12,97 @@ import MultiMirrorIcon from './MultiMirrorIcon'
 import useMainFeedback from './useMainFeedback'
 import Style from './Workspace.module.scss'
 
+const icons = {
+  overview: 'phone',
+  application: 'grid',
+  screenshot: 'camera',
+  shell: 'terminal',
+  hilog: 'list',
+  process: 'processor',
+  layout: 'debug',
+  webview: 'browser',
+} as const
+
+function pageLabel(page: WorkspacePage, ios: boolean, android: boolean) {
+  switch (page) {
+    case 'devices':
+      return t('plusDevices')
+    case 'shell':
+      return ios ? t('iosDeviceFiles') : t('shell')
+    case 'hilog':
+      if (ios) return t('iosDeviceLogs')
+      return android ? t('androidLogcat') : t('hilog')
+    case 'settings':
+      return t('settings')
+    case 'overview':
+      return t('overview')
+    case 'application':
+      return t('application')
+    case 'screenshot':
+      return t('screenshot')
+    case 'process':
+      return t('process')
+    case 'layout':
+      return t('layout')
+    case 'webview':
+      return t('webview')
+  }
+}
+
+function groupLabel(id: (typeof navigationGroups)[number]['id']) {
+  return t(id === 'devices' ? 'workspaceDevices' : 'workspaceDebugging')
+}
+
+function StartMirroring({ ready, device }: { ready: boolean; device: ITarget | null }) {
+  async function open() {
+    if (!device) return
+    try {
+      await main.showScreencast(device.key)
+    } catch {
+      notify(t('commonErr'), { icon: 'error' })
+    }
+  }
+
+  return (
+    <button
+      className={Style.secondaryButton}
+      type="button"
+      data-action="screencast"
+      disabled={!ready || !device}
+      title={device ? t('screencast') : t('targetNotConnected')}
+      onClick={open}
+    >
+      <StartMirrorIcon />
+      {t('workspaceStartMirroring')}
+    </button>
+  )
+}
+
 export default observer(function Workspace({
   children,
   onOpenSettings,
 }: PropsWithChildren<{ onOpenSettings: () => void }>) {
-  useMainFeedback(store.theme)
-  const ios = store.overviewTarget?.platform === 'ios'
-  const iosUnavailable = ios && (store.overviewTarget?.state !== 'ready' || store.overviewTarget?.transport !== 'usb')
-  const actionTarget = ios ? store.overviewTarget : store.target
-  const groups = [
-    {
-      title: t('workspaceDevices'),
-      items: [
-        { id: 'overview', label: t('overview'), icon: 'phone' },
-        { id: 'application', label: t('application'), icon: 'grid' },
-        { id: 'screenshot', label: t('screenshot'), icon: 'camera' },
-      ],
-    },
-    {
-      title: t('workspaceDebugging'),
-      items: [
-        { id: 'shell', label: t(ios ? 'iosDeviceFiles' : 'shell'), icon: ios ? 'file' : 'terminal' },
-        { id: 'hilog', label: t(ios ? 'iosDeviceLogs' : store.target?.platform === 'android' ? 'androidLogcat' : 'hilog'), icon: 'list' },
-        { id: 'process', label: t('process'), icon: 'processor' },
-        { id: 'layout', label: t('layout'), icon: 'debug' },
-        { id: 'webview', label: t('webview'), icon: 'browser' },
-      ],
-    },
-  ]
-  const current = groups
-    .flatMap((group) => group.items)
-    .find((item) => item.id === store.panel)
-  const currentGroup = groups.find((group) =>
-    group.items.some((item) => item.id === store.panel),
-  )
+  const { theme, panel, overviewTarget, target, ready } = store
+  useMainFeedback(theme)
+
+  const ios = overviewTarget?.platform === 'ios' ? overviewTarget : null
+  const needsTrust = ios !== null && !hasIosTools(ios)
+  const mirrorDevice = needsTrust ? null : ios ?? target
+  const group = navigationGroups.find(({ pages }) => pages.some((page) => page === panel))
+  const label = (page: WorkspacePage) => pageLabel(page, !!ios, target?.platform === 'android')
+
   return (
-    <div className={Style.workspace} data-theme={store.theme} data-workspace>
+    <div className={Style.workspace} data-theme={theme} data-workspace>
       <aside className={Style.sidebar}>
         <div className={Style.brand}>
-          <img
-            className={Style.brandMark}
-            src={store.theme === 'dark' ? brandDark : brandLight}
-            alt=""
-          />
+          <img className={Style.brandMark} src={theme === 'dark' ? brandDark : brandLight} alt="" />
           <span className={Style.brandName}>{t('workspaceProduct')}</span>
         </div>
         <button
           type="button"
           className={Style.multiMirror}
           data-navigation="devices"
-          aria-current={store.panel === 'devices' ? 'page' : undefined}
+          aria-current={panel === 'devices' ? 'page' : undefined}
           aria-controls="panel-devices"
           aria-label={t('plusDevices')}
           title={t('plusDevices')}
@@ -73,38 +116,44 @@ export default observer(function Workspace({
         </button>
 
         <nav className={Style.navigation} aria-label={t('workspaceNavigation')}>
-          {groups.map((group) => (
-            <div className={Style.group} key={group.title}>
-              <div className={Style.groupTitle}>{group.title}</div>
-              {group.items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={Style.navItem}
-                  data-navigation={item.id}
-                  aria-current={store.panel === item.id ? 'page' : undefined}
-                  aria-controls={`panel-${item.id}`}
-                  aria-label={item.label}
-                  disabled={item.id !== 'overview' && iosUnavailable}
-                  title={item.id !== 'overview' && iosUnavailable ? t('iosToolsTrust') : item.label}
-                  onClick={() => store.selectPanel(item.id)}
-                >
-                  <span className={`icon-${item.icon}`} aria-hidden="true" />
-                  <span className={Style.navLabel}>{item.label}</span>
-                </button>
-              ))}
+          {navigationGroups.map(({ id, pages }) => (
+            <div className={Style.group} key={id}>
+              <div className={Style.groupTitle}>{groupLabel(id)}</div>
+              {pages.map((page) => {
+                const title = label(page)
+                const disabled = needsTrust && page !== 'overview'
+                const icon = ios && page === 'shell' ? 'file' : icons[page]
+                return (
+                  <button
+                    key={page}
+                    type="button"
+                    className={Style.navItem}
+                    data-navigation={page}
+                    aria-current={panel === page ? 'page' : undefined}
+                    aria-controls={`panel-${page}`}
+                    aria-label={title}
+                    title={disabled ? t('iosToolsTrust') : title}
+                    disabled={disabled}
+                    onClick={() => store.selectPanel(page)}
+                  >
+                    <span className={`icon-${icon}`} aria-hidden="true" />
+                    <span className={Style.navLabel}>{title}</span>
+                  </button>
+                )
+              })}
             </div>
           ))}
         </nav>
+
         <div className={Style.sidebarFooter}>
           <button
             type="button"
             className={Style.navItem}
-            title={t('settings')}
-            aria-label={t('settings')}
             data-action="settings"
-            aria-current={store.panel === 'settings' ? 'page' : undefined}
+            aria-current={panel === 'settings' ? 'page' : undefined}
             aria-controls="panel-settings"
+            aria-label={t('settings')}
+            title={t('settings')}
             onClick={onOpenSettings}
           >
             <span className="icon-setting" aria-hidden="true" />
@@ -112,38 +161,15 @@ export default observer(function Workspace({
           </button>
         </div>
       </aside>
+
       <main className={Style.main}>
         <header className={Style.topbar}>
           <div className={Style.breadcrumb}>
-            <span className={Style.breadcrumbGroup}>
-              {store.panel === 'settings' || store.panel === 'devices'
-                ? t('workspaceProduct')
-                : currentGroup?.title}
-            </span>
-            <span className={Style.breadcrumbDivider} aria-hidden="true">
-              /
-            </span>
-            <span className={Style.currentPage}>
-              {store.panel === 'settings' ? t('settings') : store.panel === 'devices' ? t('plusDevices') : current?.label}
-            </span>
+            <span>{group ? groupLabel(group.id) : t('workspaceProduct')}</span>
+            <span aria-hidden="true">/</span>
+            <span className={Style.currentPage}>{label(panel)}</span>
           </div>
-          {store.panel !== 'overview' && store.panel !== 'settings' && store.panel !== 'devices' && (
-            <button
-              className={Style.secondaryButton}
-              type="button"
-              data-action="screencast"
-              disabled={!store.ready || !actionTarget || iosUnavailable}
-              title={!actionTarget || iosUnavailable ? t('targetNotConnected') : t('screencast')}
-              onClick={() => {
-                void main
-                  .showScreencast(actionTarget?.key)
-                  .catch(() => notify(t('commonErr'), { icon: 'error' }))
-              }}
-            >
-              <StartMirrorIcon />
-              {t('workspaceStartMirroring')}
-            </button>
-          )}
+          {isToolPage(panel) && <StartMirroring ready={ready} device={mirrorDevice} />}
         </header>
         <div className={Style.content}>{children}</div>
       </main>

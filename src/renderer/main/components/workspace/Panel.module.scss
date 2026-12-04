@@ -1,6 +1,11 @@
 .panel {
   position: absolute;
   inset: 0;
-  min-width: 0;
-  min-height: 0;
+  min-inline-size: 0;
+  min-block-size: 0;
+  visibility: visible;
+
+  &[inert] {
+    visibility: hidden;
+  }
 }

@@ -14,6 +14,7 @@ function load(file, imports, main) {
     module, exports: module.exports, main, setTimeout: () => 0,
     require(id) {
       if (Object.hasOwn(imports, id)) return imports[id]
+      if (id === '../workspace') return load('src/renderer/main/workspace.ts', {})
       if (id.startsWith('licia/') || ['mobx', 'react/jsx-runtime'].includes(id)) return require(id)
       throw new Error(`Unexpected import: ${id}`)
     },

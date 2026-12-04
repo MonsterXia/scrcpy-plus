@@ -28,6 +28,7 @@ function loadSource(file, imports, globals = {}) {
     module, exports: module.exports, ...globals,
     require(id) {
       if (id === './hdc/finiteShell') return imports[id]
+      if (id === '../workspace') return loadSource('src/renderer/main/workspace.ts', {})
       if (id === './hdc/parameters') return loadSource('src/main/lib/hdc/parameters.ts', {})
       if (Object.hasOwn(imports, id)) return imports[id]
       if (id.startsWith('licia/') || ['node:os', 'node:path', 'node:process', 'fs-extra',

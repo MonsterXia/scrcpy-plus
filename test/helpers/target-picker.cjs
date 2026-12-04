@@ -6,7 +6,8 @@ module.exports = function targetPicker(load, store, notifications) {
     react: { useState: value => [value, () => {}], useRef: value => ({ current: value }), useEffect() {} },
     'mobx-react-lite': { observer: component => component },
     '../../store': { __esModule: true, default: store },
-    '../overview/Overview.module.scss': {},
+    '../../workspace': load('src/renderer/main/workspace.ts', {}),
+    './DeviceSwitcher.module.scss': {},
     'common/util': { t: key => key },
     'share/renderer/lib/util': { notify: (...args) => notifications.push(args) },
   }).default
