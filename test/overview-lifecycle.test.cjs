@@ -36,13 +36,14 @@ const details = name => ({
 // IPC/notifications and unrelated modals are controlled. ToolbarIcon's thin
 // presentation adapter keeps this runnable in CI without src/share.
 async function fixture(t, { strict = false } = {}) {
-  const store = observable({ overviewTarget: target('synthetic-a'), target: target('other-workspace-device') })
+  const store = observable({ panel: 'overview', overviewTarget: target('synthetic-a'), target: target('other-workspace-device') })
+  const panelClipboard = load('src/renderer/main/lib/util.ts')
   const requests = [], notifications = []
   const toolVisibility = []
   const h = React.createElement
   let onClick
   const mocks = {
-    './Overview.module.scss': {}, '../../lib/util': load('src/renderer/main/lib/util.ts'), '../workspace/DeviceSwitcher': () => null, '../workspace/StartMirrorIcon': () => null, '../../store': store,
+    './Overview.module.scss': {}, '../../lib/util': panelClipboard, '../workspace/DeviceSwitcher': () => null, '../workspace/StartMirrorIcon': () => null, '../../store': store,
     'common/util': { t: key => key },
     'share/renderer/lib/util': { notify: (...args) => notifications.push(args) },
     'share/renderer/components/ToolbarIcon': props => {
@@ -91,7 +92,7 @@ async function fixture(t, { strict = false } = {}) {
   await act(async () => root.render(h(strict ? React.StrictMode : React.Fragment,
     null, h(module.exports.default))))
   return {
-    requests, notifications, unmount, store, toolVisibility,
+    requests, notifications, unmount, store, toolVisibility, panelClipboard,
     container,
     text: () => container.textContent,
     loading: () => !!container.querySelector('[data-loading]'),
@@ -288,4 +289,66 @@ test('a delayed clipboard rejection never falls back over a newer copy', async t
   await act(async () => rejectFirst(new Error('older request denied')))
   assert.deepEqual(saved, ['current-brand'])
   assert.deepEqual(f.notifications.map(([message]) => message), ['copied'])
+})
+
+test('Layout property copy supersedes a pending Overview fallback across pane changes', async t => {
+  const f = await fixture(t)
+  await act(async () => f.requests[0].resolve(details('current')))
+  const { DOMParser } = require('@xmldom/xmldom')
+  const detail = load('src/renderer/main/components/layout/Detail.tsx', {
+    '../../lib/util': f.panelClipboard,
+    'common/util': { t: key => key },
+  }).default
+  const props = { selected: new DOMParser().parseFromString('<node class="Property class"/>', 'text/xml').documentElement }
+  const host = document.createElement('div')
+  document.body.append(host)
+  const detailRoot = createRoot(host)
+  t.after(async () => {
+    await act(async () => detailRoot.unmount())
+    host.remove()
+    delete window.navigator.clipboard
+    delete document.execCommand
+  })
+  const copied = []
+  let rejectEarlier
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: {
+    async writeText(text) {
+      if (text === 'current-serial') return new Promise((_resolve, reject) => { rejectEarlier = reject })
+      copied.push(text)
+    },
+  } })
+  document.execCommand = () => {
+    copied.push(document.querySelector('textarea')?.value)
+    return true
+  }
+  await act(async () => f.container.querySelector('[data-overview-field=serialNum]').closest('button').click())
+  await act(async () => {
+    runInAction(() => { f.store.panel = 'layout' })
+    detailRoot.render(React.createElement(detail, props))
+  })
+  await act(async () => host.querySelector('button[title=copy]').click())
+  await act(async () => rejectEarlier(new Error('old clipboard write denied')))
+  assert.deepEqual(copied, ['Property class'])
+  assert.deepEqual(f.notifications, [])
+})
+
+test('returning to Overview does not revive a previous pane visit’s clipboard fallback', async t => {
+  const f = await fixture(t)
+  await act(async () => f.requests[0].resolve(details('current')))
+  const old = Promise.withResolvers()
+  let fallback = 0
+  Object.defineProperty(window.navigator, 'clipboard', {
+    configurable: true, value: { writeText: () => old.promise },
+  })
+  document.execCommand = () => { fallback++; return true }
+  t.after(() => {
+    delete window.navigator.clipboard
+    delete document.execCommand
+  })
+  await act(async () => f.container.querySelector('[data-overview-field=serialNum]').closest('button').click())
+  await act(async () => runInAction(() => { f.store.panel = 'layout' }))
+  await act(async () => runInAction(() => { f.store.panel = 'overview' }))
+  await act(async () => old.reject(new Error('previous pane visit')))
+  assert.equal(fallback, 0)
+  assert.deepEqual(f.notifications, [])
 })

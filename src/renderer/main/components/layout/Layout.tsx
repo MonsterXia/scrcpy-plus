@@ -93,7 +93,14 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
   const surface = useRef<HTMLDivElement>(null)
   const propertiesButton = useRef<HTMLButtonElement>(null)
   const session = useRef<CaptureSession | null>(null)
-  const { layout } = store
+  const clipboardSession = useRef<symbol>(undefined)
+  const { layout, panel } = store
+
+  useEffect(() => {
+    if (panel !== 'layout' || !identity) return
+    clipboardSession.current = Symbol()
+    return () => { clipboardSession.current = undefined }
+  }, [panel, identity])
 
   useEffect(() => {
     if (!identity) return
@@ -179,12 +186,21 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
   }
   const reload = () => { void refresh() }
   const layoutDocument = hierarchy ?? undefined
+  function copyLayoutText(text: string, valid = () => true) {
+    const visit = clipboardSession.current
+    const current = session.current
+    if (!visit || !current) return
+    void copyPanelText(text, () => clipboardSession.current === visit && store.panel === 'layout' &&
+      isCurrent(current) && valid())
+  }
+
   const panes = [
     <LunaSplitPaneItem key="tree" minSize={200} weight={layout.weights[0]}>
       <Tree
         hierarchy={layoutDocument}
         selected={selected}
         onSelect={select}
+        copy={copyLayoutText}
         onDomViewerCreate={(viewer) => {
           viewer.expand()
           domViewerRef.current = viewer
@@ -204,7 +220,7 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
   if (!compact) {
     panes.push(
       <LunaSplitPaneItem key="properties" minSize={250} weight={layout.weights[2]}>
-        <Detail selected={selected} />
+        <Detail selected={selected} copy={copyLayoutText} />
       </LunaSplitPaneItem>,
     )
   }
@@ -226,7 +242,7 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
     {
       id: 'copy',
       label: t('copy'),
-      run: () => exportHierarchy((xml, valid) => { void copyPanelText(xml, valid) }),
+      run: () => exportHierarchy(copyLayoutText),
     },
   ]
   const treeActions: ToolbarAction[] = [
@@ -329,7 +345,7 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
           restoreFocus={() => propertiesButton.current?.focus()}
           contentClassName={Style.drawerBody}
         >
-          <Detail selected={selected} />
+          <Detail selected={selected} copy={copyLayoutText} />
         </Dialog>
       )}
     </div>

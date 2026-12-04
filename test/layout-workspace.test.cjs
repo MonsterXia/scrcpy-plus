@@ -49,6 +49,7 @@ async function fixture(t, realSplit = false) {
     decodes = [],
     saves = []
   const store = observable({
+    panel: 'layout',
     target: { key: 'a', name: 'Tools phone', platform: 'harmony', state: 'ready' },
     overviewTarget: { key: 'a', name: 'Tools phone', platform: 'harmony', state: 'ready' },
     panel: 'layout',

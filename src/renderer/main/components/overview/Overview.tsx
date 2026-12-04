@@ -17,6 +17,7 @@ import DeviceSwitcher from '../workspace/DeviceSwitcher'
 type HarmonyTool = 'port' | 'remote'
 type DeviceDetails = Record<string, string | number>
 const udidLabel = 'UDID'
+type CopyValue = (text: string) => Promise<void>
 type DeviceField = {
   field: string
   label: string
@@ -34,7 +35,7 @@ function isCurrentHarmonyDevice(key: string) {
     (!selected.state || selected.state === 'ready')
 }
 
-const CopyableField = observer(function CopyableField({ field, label, value }: DeviceField) {
+const CopyableField = observer(function CopyableField({ field, label, value, copy }: DeviceField & { copy: CopyValue }) {
   const available = value !== undefined && value !== null && value !== ''
   const text = available ? String(value) : t('unknown')
   return (
@@ -43,9 +44,7 @@ const CopyableField = observer(function CopyableField({ field, label, value }: D
       className={Style.field}
       disabled={!available}
       title={available ? t('workspaceCopyValue', { name: label, value: text }) : label}
-      onClick={async () => {
-        if (await copyPanelText(text)) notify(t('copied'), { icon: 'info' })
-      }}
+      onClick={() => { void copy(text) }}
     >
       <span className={Style.fieldLabel}>{label}</span>
       <span className={Style.fieldValue} data-overview-field={field}>{text}</span>
@@ -57,10 +56,12 @@ const DeviceInformation = observer(function DeviceInformation({
   target,
   details,
   busy,
+  copy,
 }: {
   target: ITarget
   details: DeviceDetails
   busy: boolean
+  copy: CopyValue
 }) {
   const ios = target.platform === 'ios'
   const harmony = !ios && target.platform !== 'android'
@@ -114,7 +115,7 @@ const DeviceInformation = observer(function DeviceInformation({
               <span className={icon} aria-hidden="true" />
               {title}
             </h3>
-            {fields.map((field) => <CopyableField key={field.field} {...field} />)}
+            {fields.map((field) => <CopyableField key={field.field} {...field} copy={copy} />)}
           </div>
         ))}
       </div>
@@ -141,6 +142,8 @@ export default observer(function Overview({
   const [failed, setFailed] = useState(false)
   const [overview, setOverview] = useState<DeviceDetails>({})
   const readSession = useRef<{ active: boolean; pending: boolean } | null>(null)
+  const clipboardSession = useRef<symbol>(undefined)
+  const copyingAllowed = store.panel === 'overview'
   const target = store.overviewTarget
   const android = target?.platform === 'android'
   const ios = target?.platform === 'ios'
@@ -161,6 +164,24 @@ export default observer(function Overview({
       session.active = false
     }
   }, [identity])
+
+  useEffect(() => {
+    if (!copyingAllowed || !ready) return
+    clipboardSession.current = Symbol()
+    return () => { clipboardSession.current = undefined }
+  }, [copyingAllowed, identity, ready])
+
+  async function copyDeviceValue(text: string) {
+    const visit = clipboardSession.current
+    if (!visit || !target) return
+    const canCopy = () => {
+      const selected = store.overviewTarget
+      return clipboardSession.current === visit && store.panel === 'overview' &&
+        selected?.key === target.key && selected.platform === target.platform &&
+        (!selected.state || selected.state === 'ready')
+    }
+    if (await copyPanelText(text, canCopy)) notify(t('copied'), { icon: 'info' })
+  }
 
   async function refresh() {
     const session = readSession.current
@@ -282,7 +303,7 @@ export default observer(function Overview({
               <PannelLoading />
             </div>
           ) : (
-            <DeviceInformation target={target} details={overview} busy={isLoading} />
+            <DeviceInformation target={target} details={overview} busy={isLoading} copy={copyDeviceValue} />
           )}
         </>
       ) : (
