@@ -154,6 +154,7 @@
   "workspaceNavigation": "Workspace navigation",
   "workspaceStartMirroring": "Start mirroring",
   "workspaceSelectDevice": "Select device",
+  "workspaceUseSelectedDevice": "Use selected device",
   "workspaceLoading": "Loading…",
   "workspaceConnectionError": "Could not detect devices",
   "workspaceConnected": "Connected",

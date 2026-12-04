@@ -25,6 +25,8 @@ export class Settings {
   betaUpdate = false
 
   private readonly revisions = new Map<Preference, symbol>()
+  private readonly writes = new Map<Preference, symbol>()
+  private latestRead?: symbol
 
   constructor() {
     makeObservable(this, { ...observedPreferences, set: action })
@@ -35,11 +37,15 @@ export class Settings {
   }
 
   async init() {
+    const read = Symbol()
+    this.latestRead = read
     await Promise.all(
       preferences.map(async (name) => {
         const revision = this.revisions.get(name)
+        const writing = this.writes.has(name)
         try {
-          this.publish(name, await main.getSettingsStore(name), revision)
+          const value = await main.getSettingsStore(name)
+          if (!writing && this.latestRead === read) this.publish(name, value, revision)
         } catch {
           // Keep the current value when a read fails. A later init can retry.
         }
@@ -51,8 +57,13 @@ export class Settings {
     if (!isPreference(name)) return
 
     const revision = this.recordChange(name)
-    await main.setSettingsStore(name, value)
-    this.publish(name, value, revision)
+    this.writes.set(name, revision)
+    try {
+      await main.setSettingsStore(name, value)
+      this.publish(name, value, revision)
+    } finally {
+      if (this.writes.get(name) === revision) this.writes.delete(name)
+    }
   }
 
   private recordChange(name: Preference) {

@@ -65,7 +65,9 @@ function SettingsSection({ title, children }: PropsWithChildren<{ title: string 
 export default observer(function SettingsContent() {
   const { settings } = store
   const savedPath = settings.hdcPath
-  const [path, setPath] = useState(savedPath)
+  const [draft, setDraft] = useState<string | null>(null)
+  const path = draft ?? savedPath
+  const pathPicker = useRef<symbol | undefined>(undefined)
   const writes = useRef(new Set<keyof EditablePreferences>())
   const [pending, setPending] = useState<ReadonlySet<keyof EditablePreferences>>(() => new Set())
   const [feedback, setFeedback] = useState<Feedback>({})
@@ -75,7 +77,7 @@ export default observer(function SettingsContent() {
     mounted.current = true
     return () => { mounted.current = false }
   }, [])
-  useEffect(() => setPath(savedPath), [savedPath])
+  useEffect(() => setDraft((edit) => edit === savedPath ? null : edit), [savedPath])
 
   function showError(error: NonNullable<Feedback['error']>) {
     if (mounted.current) setFeedback((previous) => ({ ...previous, error }))
@@ -84,6 +86,7 @@ export default observer(function SettingsContent() {
   async function save<Key extends keyof EditablePreferences>(name: Key, value: EditablePreferences[Key]) {
     const activeWrites = writes.current
     if (activeWrites.has(name)) return
+    if (name === 'hdcPath') pathPicker.current = undefined
     activeWrites.add(name)
     setPending(new Set(activeWrites))
     setFeedback({})
@@ -103,13 +106,16 @@ export default observer(function SettingsContent() {
 
   async function browse() {
     if (writes.current.has('hdcPath')) return
+    const picker = Symbol()
+    pathPicker.current = picker
     try {
       const { canceled, filePaths } = await main.showOpenDialog({ properties: ['openFile'] })
-      if (!mounted.current || canceled || filePaths.length === 0) return
-      setPath(filePaths[0])
-      await save('hdcPath', filePaths[0])
+      if (!mounted.current || pathPicker.current !== picker || canceled || filePaths.length === 0) return
+      const chosen = filePaths[0]
+      setDraft(chosen === settings.hdcPath ? null : chosen)
+      await save('hdcPath', chosen)
     } catch {
-      showError('workspaceBrowseFailed')
+      if (pathPicker.current === picker) showError('workspaceBrowseFailed')
     }
   }
 
@@ -161,7 +167,11 @@ export default observer(function SettingsContent() {
             id="settings-hdc-path"
             value={path}
             spellCheck={false}
-            onChange={(event) => setPath(event.currentTarget.value)}
+            onChange={(event) => {
+              pathPicker.current = undefined
+              const value = event.currentTarget.value
+              setDraft(value === savedPath ? null : value)
+            }}
             disabled={pending.has('hdcPath')}
           />
           <button type="button" disabled={pending.has('hdcPath')} onClick={browse}>{t('browse')}</button>

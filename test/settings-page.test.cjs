@@ -185,3 +185,21 @@ test('App keeps application settings mounted across device changes and no-device
   assert.equal(input.value, 'unsaved path')
   assert.equal(mounts, 1)
 })
+
+test('a late saved HDC preference and a superseded picker leave the user draft intact', async t => {
+  const f = await fixture(t)
+  const input = f.host.querySelector('#settings-hdc-path')
+  const browse = [...f.host.querySelectorAll('button')].find(button => button.textContent === 'browse')
+  await act(async () => browse.click())
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, '/typed/hdc')
+    input.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+  await act(async () => runInAction(() => { f.settings.hdcPath = '/late/preference' }))
+  assert.equal(input.value, '/typed/hdc')
+  await act(async () => f.picks[0].resolve({ canceled: false, filePaths: ['/obsolete/picker'] }))
+  assert.equal(input.value, '/typed/hdc')
+  assert.deepEqual(f.writes, [])
+  await act(async () => f.host.querySelector('[type="submit"]').click())
+  assert.equal(f.writes[0].value, '/typed/hdc')
+})

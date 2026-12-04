@@ -14,6 +14,8 @@ const platformNames = {
 
 export default observer(function DeviceSwitcher() {
   const targets = store.targets.filter(isOverviewDevice)
+  const selected = store.overviewTarget
+  const select = useRef<HTMLSelectElement>(null)
   const [refreshing, setRefreshing] = useState(false)
   const request = useRef<symbol | undefined>(undefined)
 
@@ -48,7 +50,8 @@ export default observer(function DeviceSwitcher() {
       <label htmlFor="workspace-device">{t('workspaceSelectDevice')}</label>
       <select
         id="workspace-device"
-        value={store.overviewTarget?.key || ''}
+        ref={select}
+        value={selected?.key || ''}
         disabled={!store.ready || targets.length === 0}
         onChange={(event) => store.selectOverviewTarget(event.target.value)}
       >
@@ -57,9 +60,21 @@ export default observer(function DeviceSwitcher() {
           <option key={key} value={key}>{`${platformNames[platform ?? 'harmony'] ?? platformNames.harmony} · ${name} (${key})`}</option>
         ))}
       </select>
+      {store.ready && selected && store.overviewTargetIsFallback && (
+        <button
+          type="button"
+          className={Style.button}
+          data-action="confirm-overview-device"
+          onClick={() => {
+            if (store.confirmOverviewFallback(selected.key)) select.current?.focus()
+          }}
+        >
+          {t('workspaceUseSelectedDevice')}
+        </button>
+      )}
       <button
         type="button"
-        className={Style.refresh}
+        className={Style.button}
         data-action="refresh-devices"
         disabled={!store.ready || refreshing}
         onClick={refresh}

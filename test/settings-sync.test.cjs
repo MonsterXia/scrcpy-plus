@@ -150,3 +150,25 @@ test('main window forwards settings changes once and retains existing invoke han
   handlers.get('setSettingsStore')('theme', 'dark')
   assert.deepEqual(writes, [['theme', 'dark']])
 })
+
+test('newer settings reads take precedence over older overlapping reads', async () => {
+  const { settings, reads } = fixture()
+  const older = settings.init()
+  const newer = settings.init()
+  for (const read of reads.slice(10)) read.resolve(read.key === 'theme' ? 'system' : undefined)
+  await newer
+  for (const read of reads.slice(5, 10)) read.resolve(read.key === 'theme' ? 'dark' : undefined)
+  await older
+  assert.equal(settings.theme, 'system')
+})
+
+test('a settings snapshot taken during a save cannot restore the old value after acknowledgement', async () => {
+  const { settings, reads, writes } = fixture()
+  const save = settings.set('theme', 'dark')
+  const pendingRead = settings.init()
+  writes[0].resolve()
+  await save
+  for (const read of reads.slice(5)) read.resolve(read.key === 'theme' ? 'light' : undefined)
+  await pendingRead
+  assert.equal(settings.theme, 'dark')
+})

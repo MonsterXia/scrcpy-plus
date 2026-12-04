@@ -154,6 +154,7 @@
   "workspaceNavigation": "工作区导航",
   "workspaceStartMirroring": "开始投屏",
   "workspaceSelectDevice": "选择设备",
+  "workspaceUseSelectedDevice": "使用所选设备",
   "workspaceLoading": "正在加载…",
   "workspaceConnectionError": "设备检测失败",
   "workspaceConnected": "已连接",

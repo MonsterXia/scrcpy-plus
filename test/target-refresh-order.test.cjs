@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
-const { autorun } = require('mobx')
+const { autorun, observable, runInAction } = require('mobx')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -29,11 +29,11 @@ const tick = () => new Promise(setImmediate)
 
 // Real Store, MobX and toolbar click handler. Only IPC, persistence and UI
 // widget boundaries are replaced; each request settles in an explicit order.
-async function fixture({ initialize = true, saved = {} } = {}) {
+async function fixture({ initialize = true, saved = {}, readPanel } = {}) {
   const requests = [], writes = [], notifications = [], events = new Map()
   const main = {
     getDevices: () => new Promise((resolve, reject) => requests.push({ resolve: (targets, errors = []) => resolve({ targets, errors }), reject })),
-    getMainStore: async key => saved[key] || null,
+    getMainStore: async key => key === 'panel' && readPanel ? readPanel : saved[key] || null,
     on: (name, handler) => events.set(name, handler),
   }
   const store = load('src/renderer/main/store/index.ts', {
@@ -46,7 +46,7 @@ async function fixture({ initialize = true, saved = {} } = {}) {
     './layout': { Layout: class {} },
   }, main).default
   await tick()
-  assert.equal(requests.length, 1)
+  assert.equal(requests.length, readPanel ? 0 : 1)
   if (initialize) {
     requests[0].resolve([target('initial')])
     await tick()
@@ -388,3 +388,97 @@ test('polling keeps an active iPhone tool open while the same live fallback is s
   assert.equal(f.store.overviewTarget.key, iphone.key)
   assert.equal(f.store.panel, 'shell')
 })
+
+test('the real picker can confirm its displayed fallback without a native select change', async (t) => {
+  const android = { ...target('android:saved'), platform: 'android', state: 'ready' }
+  const fallback = target('harmony-fallback')
+  const f = await fixture({ initialize: false, saved: { overviewTarget: android } })
+  f.requests[0].resolve([fallback], ['android'])
+  await tick()
+
+  const { setup, load: loadRenderer, React } = require('./helpers/workspace-renderer.cjs')
+  const createRoot = setup()
+  const locale = observable.box('en-US')
+  const Picker = loadRenderer('src/renderer/main/components/workspace/DeviceSwitcher.tsx', {
+    '../../store': f.store,
+    'common/util': { t: key => require('../src/common/langs/' + locale.get() + '.json')[key] },
+    'share/renderer/lib/util': { notify() {} },
+  }).default
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const { act } = React
+  t.after(async () => {
+    await act(async () => root.unmount())
+    host.remove()
+  })
+  await act(async () => root.render(React.createElement(Picker)))
+  const select = host.querySelector('select')
+  assert.equal(select.value, fallback.key)
+  assert.equal(select.selectedOptions[0].textContent, 'HarmonyOS · harmony-fallback (harmony-fallback)')
+  assert.equal(host.querySelector('label').htmlFor, select.id)
+
+  const confirm = () => host.querySelector('[data-action="confirm-overview-device"]')
+  assert.equal(confirm()?.textContent.trim(), 'Use selected device')
+  await act(async () => runInAction(() => locale.set('zh-CN')))
+  assert.equal(confirm().textContent.trim(), '使用所选设备')
+  assert.equal(confirm().type, 'button')
+  confirm().focus()
+  await act(async () => confirm().click())
+  assert.equal(confirm(), null)
+  assert.equal(document.activeElement, select)
+  assert.ok(f.writes.some(([, name, value]) => name === 'overviewTarget' && value.key === fallback.key))
+
+  await act(async () => {
+    const recovery = f.event()
+    f.requests[1].resolve([android, fallback])
+    await recovery
+  })
+  assert.equal(select.value, fallback.key)
+  assert.equal(confirm(), null)
+})
+
+test('complete discovery rejection keeps resolved choices and the selected iPhone tool for retry', async () => {
+  const harmony = target('harmony-saved')
+  const iphone = { ...target('ios:phone'), platform: 'ios', transport: 'usb', state: 'ready' }
+  const f = await fixture({
+    initialize: false,
+    saved: { panel: 'layout', target: harmony, overviewTarget: iphone, mirrorTarget: iphone },
+  })
+  f.requests[0].resolve([harmony, iphone])
+  await tick()
+  f.writes.length = 0
+
+  const failure = f.event()
+  f.requests[1].reject(new Error('IPC failed'))
+  assert.equal(await failure, false)
+  assert.equal(f.store.targetsError, true)
+  assert.equal(f.store.target, null)
+  assert.equal(f.store.overviewTarget, null)
+  assert.equal(f.store.mirrorTarget, null)
+  assert.equal(f.store.panel, 'layout')
+  assert.deepEqual(f.writes.filter(([scope]) => scope === 'main'), [])
+
+  const recovery = f.event()
+  f.requests[2].resolve([target('fallback'), harmony, iphone])
+  assert.equal(await recovery, true)
+  assert.equal(f.store.overviewTarget.key, iphone.key)
+  assert.equal(f.store.mirrorTarget.key, iphone.key)
+  assert.equal(f.store.harmonyTarget.key, harmony.key)
+  assert.equal(f.store.panel, 'layout')
+})
+
+for (const panel of ['settings', 'devices']) {
+  test('startup keeps an explicit ' + panel + ' choice when the saved panel reply arrives late', async () => {
+    let resolvePanel
+    const readPanel = new Promise(resolve => { resolvePanel = resolve })
+    const f = await fixture({ initialize: false, readPanel })
+    f.store.selectPanel(panel)
+    resolvePanel('shell')
+    await tick()
+    f.requests[0].resolve([])
+    await tick()
+    assert.equal(f.store.ready, true)
+    assert.equal(f.store.panel, panel)
+    assert.deepEqual(f.writes.filter(([, name]) => name === 'panel'), [['main', 'panel', panel]])
+  })
+}

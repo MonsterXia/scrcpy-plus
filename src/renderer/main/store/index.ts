@@ -1,4 +1,4 @@
-import { makeObservable, observable, runInAction } from 'mobx'
+import { action, makeObservable, observable, runInAction } from 'mobx'
 import type { DeviceDiscovery, ITarget } from 'common/types'
 import BaseStore from 'share/renderer/store/BaseStore'
 import { setMemStore } from 'share/renderer/lib/util'
@@ -40,14 +40,16 @@ class Store extends BaseStore {
   ready = false
   private latestDiscovery = 0
   private preferencesRestored = false
+  private panelSelected = false
   private readonly pendingTargets: Partial<Record<TargetSlot, ITarget>> = {}
   private migrateMirror = false
   private clearLegacyTarget = false
 
   constructor() {
     super()
-    makeObservable(this, {
+    makeObservable<this, 'pendingTargets'>(this, {
       targets: observable,
+      pendingTargets: observable.shallow,
       harmonyTarget: observable,
       mirrorTarget: observable,
       overviewTarget: observable,
@@ -55,6 +57,10 @@ class Store extends BaseStore {
       discoveryErrors: observable,
       panel: observable,
       ready: observable,
+      selectTarget: action,
+      selectMirrorTarget: action,
+      selectOverviewTarget: action,
+      selectPanel: action,
     })
 
     main.on('changeTarget', this.refreshTargets)
@@ -93,7 +99,18 @@ class Store extends BaseStore {
     if (device && isHarmonyDevice(device)) this.selectTarget(device)
   }
 
+  get overviewTargetIsFallback() {
+    return !!this.overviewTarget && !!this.pendingTargets.overviewTarget
+  }
+
+  confirmOverviewFallback = (key: string) => {
+    if (!this.overviewTargetIsFallback || this.overviewTarget?.key !== key) return false
+    this.selectOverviewTarget(key)
+    return true
+  }
+
   selectPanel(panel: string) {
+    this.panelSelected = true
     this.panel = restorePage(panel)
     void setMainStore('panel', this.panel)
   }
@@ -117,7 +134,7 @@ class Store extends BaseStore {
 
       this.reconcileTargets(devices, inventory?.errors)
       if (!this.ready) {
-        this.selectPanel(this.panel)
+        if (!this.panelSelected) this.selectPanel(this.panel)
         this.ready = true
       }
     })
@@ -161,17 +178,17 @@ class Store extends BaseStore {
       (device) => device.key === target.key && backend(device) === backend(target),
     )
     const fallback = devices[0] ?? null
+    const previouslySelected = displayed ?? (!this.ready && !this.panelSelected ? preferred : null)
 
-    // A partial failure is authoritative only for the backends that replied.
-    // A rejected discovery also leaves any already-pending choices intact.
-    if (preferred && (failedBackends?.includes(backend(preferred)) ?? !!pending)) {
+    // Only a fulfilled inventory can establish that a saved device was removed.
+    if (preferred && (failedBackends === undefined || failedBackends.includes(backend(preferred)))) {
       this.pendingTargets[slot] = preferred
       const current = match(displayed)
       const harmonyFallback = slot === 'overviewTarget' && fallback && isHarmonyDevice(fallback)
         ? this.harmonyTarget
         : null
-      if (slot === 'overviewTarget' && !current) {
-        this.leaveIosTools(displayed ?? (failedBackends && !this.ready ? preferred : null))
+      if (slot === 'overviewTarget' && !current && failedBackends !== undefined) {
+        this.leaveIosTools(previouslySelected)
       }
       this[slot] = current ?? harmonyFallback ?? fallback
       return
@@ -182,7 +199,9 @@ class Store extends BaseStore {
     if (matched) {
       this[slot] = matched
     } else if (preferred || fallback) {
-      if (slot === 'overviewTarget') this.leaveIosTools(preferred)
+      if (slot === 'overviewTarget') {
+        this.leaveIosTools(previouslySelected)
+      }
       this.saveSelection(slot, fallback)
       if (slot === 'overviewTarget' && fallback && isHarmonyDevice(fallback) && !this.pendingTargets.harmonyTarget) {
         this.selectTarget(fallback)
@@ -196,7 +215,7 @@ class Store extends BaseStore {
 
   private async restorePreferences() {
     const panel = await main.getMainStore('panel')
-    if (panel) runInAction(() => { this.panel = restorePage(panel) })
+    if (panel && !this.panelSelected) runInAction(() => { this.panel = restorePage(panel) })
 
     const legacyTarget: ITarget | null = await main.getMainStore('target')
     const mirror: ITarget | null = await main.getMainStore('mirrorTarget')
@@ -204,12 +223,14 @@ class Store extends BaseStore {
     const harmony = legacyTarget && isHarmonyDevice(legacyTarget) ? legacyTarget : null
 
     // Keep persisted choices private until the newest discovery can reconcile them.
-    this.pendingTargets.harmonyTarget = harmony ?? undefined
-    this.pendingTargets.mirrorTarget = mirror || legacyTarget || undefined
-    this.pendingTargets.overviewTarget = overview && isOverviewDevice(overview) ? overview : harmony ?? undefined
-    this.migrateMirror = !mirror && !!legacyTarget
-    this.clearLegacyTarget = !!legacyTarget && !harmony
-    this.preferencesRestored = true
+    runInAction(() => {
+      this.pendingTargets.harmonyTarget = harmony ?? undefined
+      this.pendingTargets.mirrorTarget = mirror || legacyTarget || undefined
+      this.pendingTargets.overviewTarget = overview && isOverviewDevice(overview) ? overview : harmony ?? undefined
+      this.migrateMirror = !mirror && !!legacyTarget
+      this.clearLegacyTarget = !!legacyTarget && !harmony
+      this.preferencesRestored = true
+    })
 
     void this.refreshTargets()
   }
