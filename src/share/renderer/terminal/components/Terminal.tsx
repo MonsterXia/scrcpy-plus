@@ -20,8 +20,9 @@ interface PendingRead {
 }
 
 type HistoryStatus = 'loading' | 'clearing' | 'ready' | 'failed'
+type HistoryView = { text: string; offset: number }
 
-function attachHistory(setText: (text: string) => void, setStatus: (status: HistoryStatus) => void) {
+function attachHistory(setView: (view: HistoryView) => void, setStatus: (status: HistoryStatus) => void) {
   let pending: PendingRead | undefined
   let frame: number | undefined
   let active = true
@@ -31,7 +32,7 @@ function attachHistory(setText: (text: string) => void, setStatus: (status: Hist
     if (frame !== undefined) return
     frame = window.requestAnimationFrame(() => {
       frame = undefined
-      setText(buffer.text())
+      setView({ text: buffer.text(), offset: buffer.startOffset })
     })
   }
 
@@ -93,7 +94,7 @@ function attachHistory(setText: (text: string) => void, setStatus: (status: Hist
 }
 
 export default observer(function ApplicationLogs() {
-  const [rawText, setText] = useState('')
+  const [{ text: rawText, offset }, setView] = useState<HistoryView>({ text: '', offset: 0 })
   const [status, setStatus] = useState<HistoryStatus>('loading')
   const [query, setQuery] = useState('')
   const [levelFilter, setLevelFilter] = useState('all')
@@ -107,7 +108,7 @@ export default observer(function ApplicationLogs() {
   const output = useRef<HTMLPreElement>(null)
 
   useEffect(() => {
-    const history = attachHistory(setText, setStatus)
+    const history = attachHistory(setView, setStatus)
     session.current = history
     return () => {
       session.current = null
@@ -115,7 +116,7 @@ export default observer(function ApplicationLogs() {
     }
   }, [])
 
-  const lines = useMemo(() => parseLogLines(rawText), [rawText])
+  const lines = useMemo(() => parseLogLines(rawText, offset), [rawText, offset])
   const search = useMemo(() => logSearch(query), [query])
   const results = useMemo(() => {
     const visible = lines.filter(line => (levelFilter === 'all' || line.level === levelFilter)

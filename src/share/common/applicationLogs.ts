@@ -17,9 +17,11 @@ function tail(text: string, start: number) {
 export class ApplicationLogBuffer {
   private chunks: string[] = []
   private length = 0
+  private end = 0
 
   append(text: string) {
     if (!text) return text
+    this.end += text.length
     const chunk = tail(text, Math.max(0, text.length - applicationLogLimit))
     this.chunks.push(chunk)
     this.length += chunk.length
@@ -44,6 +46,10 @@ export class ApplicationLogBuffer {
 
   text() {
     return this.chunks.join('')
+  }
+
+  get startOffset() {
+    return this.end - this.length
   }
 
   clear() {

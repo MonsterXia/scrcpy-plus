@@ -8,6 +8,7 @@ const continuation = /^[ \t]+\S/
 const maxSearchHighlights = 4096
 
 interface LogLine {
+  position: number
   text: string
   prefix: RegExpExecArray | null
   level: string
@@ -15,18 +16,26 @@ interface LogLine {
 
 type Match = { start: number; end: number }
 
-export function parseLogLines(raw: string): LogLine[] {
-  const lines = stripAnsi(raw).replace(/\r\n?/g, '\n').split('\n')
-  if (lines.at(-1) === '') lines.pop()
+export function parseLogLines(raw: string, offset = 0): LogLine[] {
+  const lines: LogLine[] = []
+  let start = 0
   let previousLevel = 'unknown'
-  return lines.map(text => {
+  function addLine(end: number) {
+    const text = stripAnsi(raw.slice(start, end))
     const prefix = applicationLogPrefix.exec(text)
     const level = prefix
       ? (prefix[3] === '?' ? 'unknown' : prefix[3])
       : (continuation.test(text) ? previousLevel : 'unknown')
     previousLevel = level
-    return { text, prefix, level }
-  })
+    lines.push({ position: offset + start, text, prefix, level })
+  }
+  for (const newline of raw.matchAll(/\r\n?|\n/g)) {
+    const end = newline.index!
+    addLine(end)
+    start = end + newline[0].length
+  }
+  if (start < raw.length) addLine(raw.length)
+  return lines
 }
 
 export function logSearch(query: string) {
@@ -76,7 +85,7 @@ export function renderLogLines(lines: LogLine[], search: RegExp | undefined) {
   const nodes: ReactNode[] = []
   let remaining = maxSearchHighlights
   for (const [index, line] of lines.entries()) {
-    const newline = index === 0 ? '' : '\n'
+    const newline = index < lines.length - 1 ? '\n' : ''
     const matches: Match[] = []
     if (search && remaining > 0) {
       for (const hit of line.text.matchAll(search)) {
@@ -85,8 +94,8 @@ export function renderLogLines(lines: LogLine[], search: RegExp | undefined) {
         if (--remaining === 0) break
       }
     }
-    // Keep completed lines in separate text nodes so appends don't reset a selection.
-    nodes.push(<Fragment key={index}>{newline}{renderLine(line, matches)}</Fragment>)
+    // Raw stream offsets keep retained lines stable as older output is evicted.
+    nodes.push(<Fragment key={line.position}>{renderLine(line, matches)}{newline}</Fragment>)
   }
   return nodes
 }

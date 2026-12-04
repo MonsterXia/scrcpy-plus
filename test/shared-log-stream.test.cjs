@@ -239,3 +239,25 @@ test('live appends keep an existing selection in completed plain log lines', asy
   await f.log('another plain line\n')
   assert.equal(selection.toString(), 'plain log')
 })
+
+test('history rollover keeps the selection in a retained log line', async t => {
+  const f = await mount(t)
+  await f.marker(f.reads[0].id)
+  const snapshot = ['\x1b[31mfirst log to evict\x1b[0m\r\n', 'keep plain selected text\n',
+    ...Array.from({ length: 8190 }, (_, index) => 'ordinary output ' + index + '\n')]
+  await update(() => f.reads[0].resolve(snapshot))
+  await update(() => f.host.querySelector('input[type=checkbox]').click())
+  const pre = f.host.querySelector('pre')
+  const node = [...pre.childNodes].find(child => child.textContent.includes('keep plain selected text'))
+  const index = node.textContent.indexOf('plain selected')
+  const selection = window.getSelection()
+  const range = document.createRange()
+  range.setStart(node, index)
+  range.setEnd(node, index + 'plain selected'.length)
+  selection.removeAllRanges()
+  selection.addRange(range)
+  assert.equal(selection.toString(), 'plain selected')
+  await f.log('new ordinary output\n')
+  assert.ok(f.output().startsWith('keep plain selected text\n'))
+  assert.equal(selection.toString(), 'plain selected')
+})
