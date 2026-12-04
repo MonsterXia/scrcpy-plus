@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { once } = require('node:events')
-const { createServer } = require('node:net')
+const { createConnection, createServer } = require('node:net')
 const { Hdc } = require('hdckit')
 const { screencastMain } = require('./helpers/screencast-main.cjs')
 const { packet } = require('./helpers/uitest-stream.cjs')
@@ -68,7 +68,7 @@ async function bootstrap(t, pause, fail, { target, rpc, nativeStop, afterDispatc
     nativeStop,
   })
   h.evictDriver()
-  return { h, commands, legacy, started: started.promise, resume: resume.resolve }
+  return { h, rpcPort: server.address().port, commands, legacy, started: started.promise, resume: resume.resolve }
 }
 
 function request(h, controller) {
@@ -357,3 +357,124 @@ test('tracker loss revokes the old capture session at an unchanged endpoint', { 
   assert.equal(await h.invoke('dumpWindowHierarchy', [key]), '<Window></Window>')
   assert.equal(h.initialization().targetRequests, 2)
 })
+
+async function forwardBootstrap(t) {
+  const { h, rpcPort } = await bootstrap(t, undefined, undefined, {
+    afterDispatch(command) {
+      if (command === 'pidof uitest') return '42'
+    },
+    target(device, endpoint) {
+      const client = Hdc.createClient(endpoint)
+      client.options = endpoint
+      return client.getTarget(device)
+    },
+  })
+  const first = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const requests = []
+  const mappings = []
+  const sockets = new Set()
+  const tunnels = []
+  function track(socket) {
+    sockets.add(socket)
+    socket.on('error', () => socket.destroy())
+    socket.once('close', () => sockets.delete(socket))
+  }
+  function frame(value) {
+    const bytes = Buffer.isBuffer(value) ? value : Buffer.from(value)
+    const header = Buffer.alloc(4)
+    header.writeUInt32BE(bytes.length)
+    return Buffer.concat([header, bytes])
+  }
+  async function bind(device, local, remote) {
+    const tunnel = createServer(socket => {
+      const rpc = createConnection(rpcPort, '127.0.0.1')
+      track(socket)
+      track(rpc)
+      socket.pipe(rpc).pipe(socket)
+    })
+    tunnels.push(tunnel)
+    tunnel.listen(Number(local.slice(4)), '127.0.0.1')
+    await once(tunnel, 'listening')
+    mappings.push([device, local, remote, '[Forward]'].join(' '))
+  }
+  const hello = Buffer.alloc(44)
+  hello.write('OHOS HDC')
+  const server = createServer(socket => {
+    track(socket)
+    socket.write(frame(hello))
+    let device
+    let bytes = Buffer.alloc(0)
+    socket.on('data', data => {
+      bytes = Buffer.concat([bytes, data])
+      while (bytes.length >= 4 && bytes.length >= 4 + bytes.readUInt32BE(0)) {
+        const end = 4 + bytes.readUInt32BE(0)
+        const body = bytes.subarray(4, end)
+        bytes = bytes.subarray(end)
+        if (device === undefined) {
+          device = body.subarray(12).toString().split('\0')[0]
+        } else if (body.toString() === 'shell echo ready\n') {
+          socket.end(frame('ready'))
+        } else if (body.toString() === 'fport ls') {
+          socket.end(frame(mappings.join('\n') || '[Empty]'))
+        } else {
+          const [op, local, remote] = body.toString().split(' ')
+          assert.equal(op, 'fport')
+          assert.equal(remote, 'tcp:8012')
+          const held = !requests.some(request => request.device === key) && device === key
+          requests.push({ device, local })
+          void (async () => {
+            if (held) first.resolve()
+            const outcome = held ? await release.promise : 'acknowledged'
+            if (outcome === 'rejected') return socket.end(frame('[Fail] synthetic conflict'))
+            if (outcome === 'lost-mismatched') {
+              const peerPort = requests.find(request => request.device !== key).local
+              mappings.push([device, peerPort, remote, '[Forward]'].join(' '))
+              mappings.push(['other-target', local, remote, '[Forward]'].join(' '))
+            } else if (outcome !== 'lost-unmapped') {
+              await bind(device, local, remote)
+            }
+            socket.end(outcome === 'acknowledged' ? frame('OK') : undefined)
+          })().catch(error => socket.destroy(error))
+        }
+      }
+    })
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(async () => {
+    release.resolve('lost-unmapped')
+    for (const socket of sockets) socket.destroy()
+    await Promise.all([server, ...tunnels].map(listener => new Promise(resolve => listener.close(resolve))))
+  })
+  h.setEndpoint({ host: '127.0.0.1', port: server.address().port })
+  return { h, first: first.promise, release: release.resolve, requests }
+}
+
+for (const outcome of ['acknowledged', 'rejected', 'lost-mapped', 'lost-unmapped', 'lost-mismatched']) {
+  test('same-key display size waits for a control forward with reply ' + outcome, { timeout: 5000 }, async t => {
+    const { h, first, release, requests } = await forwardBootstrap(t)
+    const peer = 'active-peer'
+    const size = { width: 100, height: 200 }
+    const old = h.invoke('getDisplaySize', [key]).catch(error => error)
+    await first
+    h.trackerEvent('remove', key)
+    h.trackerEvent('add', key)
+    const fresh = h.invoke('getDisplaySize', [key]).catch(error => error)
+    try {
+      assert.deepEqual(await h.invoke('getDisplaySize', [peer]), size)
+      assert.deepEqual(requests.map(request => request.device), [key, peer])
+    } finally {
+      release(outcome)
+    }
+
+    assert.match((await old).message, /HDC device lifetime changed|synthetic conflict|ended/)
+    if (outcome === 'lost-unmapped' || outcome === 'lost-mismatched') {
+      assert.match((await fresh).message, /control forward outcome is unconfirmed/)
+      assert.match((await h.invoke('getDisplaySize', [key]).catch(error => error)).message, /control forward outcome is unconfirmed/)
+    } else {
+      assert.deepEqual(await fresh, size)
+    }
+    assert.deepEqual(requests.map(request => request.device), outcome === 'rejected' ? [key, peer, key] : [key, peer])
+  })
+}

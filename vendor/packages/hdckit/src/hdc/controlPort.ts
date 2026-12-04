@@ -3,7 +3,11 @@ import { createServer, type AddressInfo } from 'node:net'
 import type Target from './Target'
 import type { IForward } from './command/forward'
 
-export async function controlPort(target: Target, remotePort: number, check?: () => void): Promise<number> {
+export type ControlForward = (local: string, remote: string, check: () => void) => Promise<void>
+
+export async function controlPort(
+  target: Target, remotePort: number, check?: () => void, forward?: ControlForward,
+): Promise<number> {
   const remote = 'tcp:' + remotePort
   const mappings: IForward[] = await target.listForwards()
   check?.()
@@ -26,6 +30,9 @@ export async function controlPort(target: Target, remotePort: number, check?: ()
     })
   })
   check?.()
-  await target.forward('tcp:' + port, remote, check)
+  const local = 'tcp:' + port
+  if (forward && check) await forward(local, remote, check)
+  else await target.forward(local, remote, check)
+  check?.()
   return port
 }

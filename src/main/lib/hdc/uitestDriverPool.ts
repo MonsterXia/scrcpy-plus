@@ -10,32 +10,44 @@ type Valid = () => boolean
 type ScopedShell = (command: string, onDispatch?: () => void) => Promise<string>
 const always = () => true
 
-type BootstrapWrite = { endpoint: Endpoint; confirmed: Promise<boolean> }
+type ControlForward = { local: string; remote: string }
+type BootstrapWrite = { endpoint: Endpoint; confirmed: Promise<boolean>; forward?: ControlForward }
+type Target = Awaited<ReturnType<DeviceClient['getTarget']>>
 
 class BootstrapWrites {
   private readonly byTarget = new Map<string, Set<BootstrapWrite>>()
 
-  async wait(connectKey: string, endpoint: Endpoint) {
+  async wait(connectKey: string, endpoint: Endpoint, target: Target, check: () => void) {
     const writes = this.byTarget.get(connectKey)
     if (!writes) return
+    let reconciledPort: number | undefined
     for (const write of [...writes]) {
       if (await write.confirmed) continue
       // Tracker loss can replace the client token while leaving the same HDC route.
       const sameHost = (write.endpoint.host ?? '127.0.0.1') === (endpoint.host ?? '127.0.0.1')
-      if (sameHost && write.endpoint.port === endpoint.port) {
-        throw new Error('Previous UITest bootstrap write outcome is unconfirmed')
+      if (!sameHost || write.endpoint.port !== endpoint.port) continue
+      const { forward } = write
+      if (!forward) throw new Error('Previous UITest bootstrap write outcome is unconfirmed')
+      check()
+      const mappings: Array<ControlForward & { target: string }> = await target.listForwards()
+      check()
+      if (!mappings.some(row => row.target === connectKey && row.local === forward.local && row.remote === forward.remote)) {
+        throw new Error('Previous UITest control forward outcome is unconfirmed')
       }
+      this.remove(connectKey, writes, write)
+      reconciledPort = Number(forward.local.slice('tcp:'.length))
     }
+    return reconciledPort
   }
 
-  begin(connectKey: string, endpoint: Endpoint) {
+  begin(connectKey: string, endpoint: Endpoint, forward?: ControlForward) {
     let writes = this.byTarget.get(connectKey)
     if (!writes) {
       writes = new Set()
       this.byTarget.set(connectKey, writes)
     }
     const outcome = Promise.withResolvers<boolean>()
-    const write = { endpoint, confirmed: outcome.promise }
+    const write = { endpoint, confirmed: outcome.promise, forward }
     writes.add(write)
     return (confirmed: boolean) => {
       if (confirmed) this.remove(connectKey, writes, write)
@@ -64,10 +76,12 @@ class ScopedCaptureUiDriver extends CaptureUiDriver {
   private retired = false
 
   constructor(
-    target: Awaited<ReturnType<DeviceClient['getTarget']>>,
+    target: Target,
     private readonly current: Valid,
     private readonly shellCommand: ScopedShell,
-    private checkInitialBootstrap?: () => void,
+    private checkInitialBootstrap: (() => void) | undefined,
+    private readonly forward: (local: string, remote: string, check: () => void) => Promise<void>,
+    private reconciledControlPort?: number,
   ) {
     super(target, resolveResources('uitestkit_sdk/uitest_agent_v1.1.0.so'), '1.1.0')
   }
@@ -78,8 +92,12 @@ class ScopedCaptureUiDriver extends CaptureUiDriver {
 
   start() {
     const initial = this.checkInitialBootstrap
+    const reconciledControlPort = this.reconciledControlPort
+    this.reconciledControlPort = undefined
     return super.start({
       shell: this.shellCommand,
+      forward: this.forward,
+      reconciledControlPort,
       check: () => {
         this.assertCurrentService()
         initial?.()
@@ -151,7 +169,26 @@ export async function openUiTestDriver(
       throw error
     }
   }
-  const driver = new ScopedCaptureUiDriver(target, () => client.options === endpoint, shell, checkBootstrap)
+  const forward = async (local: string, remote: string, check: () => void) => {
+    let finish: ((confirmed: boolean) => void) | undefined
+    let definitive = false
+    try {
+      await target.forward(local, remote, () => {
+        check()
+        finish = writes.begin(connectKey, endpoint, { local, remote })
+      }, {
+        timeoutMs: 5000,
+        onReply: confirmed => { definitive = confirmed },
+      })
+    } finally {
+      finish?.(definitive)
+    }
+  }
+  // Wait before inventory so a replacement cannot act on stale daemon or route probes.
+  const reconciledPort = await writes.wait(connectKey, endpoint, target, checkBootstrap)
+  checkBootstrap()
+  const driver = new ScopedCaptureUiDriver(target, () => client.options === endpoint, shell,
+    checkBootstrap, forward, reconciledPort)
   driver.nativeVideo = nativeVideo(endpoint, connectKey, checkAuthority)
   driver.controlRecovery = new ControlRecovery(shell)
 
@@ -297,12 +334,9 @@ class UiTestServiceDrivers {
   bindTarget(connectKey: string) {
     let target = this.targets.get(connectKey)
     if (!target) {
-      target = new UiTestTargetDrivers(this, connectKey, async (background, check, canRecover, checkAuthority) => {
-        // Wait before inventory so a replacement cannot decide to launch using a stale probe.
-        await this.writes.wait(connectKey, this.endpoint)
-        return this.open(this.client, this.endpoint, connectKey, background, check, canRecover,
-          this.writes, checkAuthority)
-      })
+      target = new UiTestTargetDrivers(this, connectKey, (background, check, canRecover, checkAuthority) =>
+        this.open(this.client, this.endpoint, connectKey, background, check, canRecover, this.writes, checkAuthority),
+      )
       this.targets.set(connectKey, target)
     }
     return target

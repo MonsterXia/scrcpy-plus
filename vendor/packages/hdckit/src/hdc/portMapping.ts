@@ -31,14 +31,45 @@ export async function listMappings(command: Command<unknown>, reverse: boolean):
   return readPorts(await exchange(command, 'fport ls'), reverse)
 }
 
+export interface ForwardAcknowledgement {
+  timeoutMs: number
+  onReply: (confirmed: boolean) => void
+}
+
 export async function changeMapping(
   command: Command<unknown>,
   operation: 'fport' | 'rport' | 'fport rm',
   source: string,
   destination: string,
-  onDispatch?: () => void
+  onDispatch?: () => void,
+  acknowledgement?: ForwardAcknowledgement,
 ): Promise<void> {
-  const reply = await exchange(command, [operation, source, destination].join(' '), onDispatch)
+  const request = [operation, source, destination].join(' ')
   const marker = operation === 'fport rm' ? 'success' : 'OK'
-  if (!reply.includes(marker)) throw new Error(reply)
+  if (!acknowledgement) {
+    const reply = await exchange(command, request, onDispatch)
+    if (!reply.includes(marker)) throw new Error(reply)
+    return
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const reply = await Promise.race([
+      exchange(command, request, onDispatch),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          const error = new Error('HDC control forward acknowledgement timed out')
+          command.connection.socket?.destroy(error)
+          reject(error)
+        }, acknowledgement.timeoutMs)
+      }),
+    ])
+    const rejected = /^\s*\[(?:Fail|E\d{6})\]/.test(reply)
+    const accepted = !rejected && reply.includes(marker)
+    acknowledgement.onReply(accepted || rejected)
+    if (!accepted) throw new Error(reply)
+  } finally {
+    clearTimeout(timer)
+    command.connection.end()
+  }
 }

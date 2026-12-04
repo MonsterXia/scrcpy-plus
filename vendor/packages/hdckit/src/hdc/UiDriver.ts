@@ -2,7 +2,7 @@ import path from 'path'
 import { inspectAgentCommand, requiresAgentUpdate } from './agentCompatibility'
 import { replaceAgentFile } from './agentInstall'
 import Target from './Target'
-import { controlPort } from './controlPort'
+import { controlPort, type ControlForward } from './controlPort'
 import { readDaemonPids } from './daemonInventory'
 import { prepareDaemon } from './daemonPreparation'
 import { stopDaemon } from './daemonStop'
@@ -15,6 +15,8 @@ import Emitter from 'licia/Emitter'
 type Bootstrap = {
   shell: (command: string, onDispatch?: () => void) => Promise<string>
   check: () => void
+  forward?: ControlForward
+  reconciledControlPort?: number
 }
 
 type ReadCommand = (command: string) => Promise<string>
@@ -70,7 +72,7 @@ export default class UiDriver extends Emitter {
       installAgent: () => this.updateSdk(read, write, bootstrap?.check),
     })
     bootstrap?.check()
-    this.port = await this.forwardTcp(8012, bootstrap?.check)
+    this.port = bootstrap?.reconciledControlPort ?? await this.forwardTcp(8012, bootstrap?.check, bootstrap?.forward)
     return launched
   }
   async stop() {
@@ -191,8 +193,8 @@ export default class UiDriver extends Emitter {
       }
     }
   }
-  private forwardTcp(port: number, check?: () => void) {
-    return controlPort(this.target, port, check)
+  private forwardTcp(port: number, check?: () => void, forward?: ControlForward) {
+    return controlPort(this.target, port, check, forward)
   }
   private async shouldUpdateSdk(daemonActive = false, read: ReadCommand = command => this.shell(command)) {
     const inspection = await read(inspectAgentCommand)
