@@ -15,8 +15,8 @@ export class ListForwardsCommand extends Command<IForward[]> {
 }
 
 export class ForwardPortCommand extends Command<void> {
-  execute(local: string, remote: string): Promise<void> {
-    return changeMapping(this, 'fport', local, remote)
+  execute(local: string, remote: string, onDispatch?: () => void): Promise<void> {
+    return changeMapping(this, 'fport', local, remote, onDispatch)
   }
 }
 

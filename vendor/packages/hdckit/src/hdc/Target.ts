@@ -68,9 +68,9 @@ export default class Target {
   uninstall(bundleName: string): Promise<void> {
     return nativeCommand(this, UninstallCommand).execute(bundleName)
   }
-  async forward(local: string, remote: string): Promise<void> {
+  async forward(local: string, remote: string, onDispatch?: () => void): Promise<void> {
     const channel = await this.transport()
-    await new ForwardPortCommand(channel).execute(local, remote)
+    await new ForwardPortCommand(channel).execute(local, remote, onDispatch)
   }
   async listForwards(): Promise<any> {
     return (await this.client.listForwards()).filter(row => row.target === this.connectKey)

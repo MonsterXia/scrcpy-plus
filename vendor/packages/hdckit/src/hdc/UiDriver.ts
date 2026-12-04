@@ -44,8 +44,8 @@ export default class UiDriver extends Emitter {
   private port: number = 0
   private readonly sdkVersion: string
   private readonly sdkPath: string
-  readonly #screenCapture = new ScreenCapture(this, (api, args, timeout) =>
-    this.send('Captures', api, args, timeout)
+  readonly #screenCapture = new ScreenCapture(this, (api, args, timeout, onDispatch) =>
+    this.send('Captures', api, args, timeout, onDispatch)
   )
   constructor(private readonly target: Target, sdkPath?: string, sdkVersion?: string) {
     super()
@@ -90,8 +90,10 @@ export default class UiDriver extends Emitter {
     this.#screenCapture.detach()
     this.driverName = ''
   }
-  startCaptureScreen(callback: (message: Buffer) => void, options: { scale: number } = { scale: 1 }) {
-    return this.#screenCapture.start(callback, options)
+  startCaptureScreen(
+    callback: (message: Buffer) => void, options: { scale: number } = { scale: 1 }, onDispatch?: () => void
+  ) {
+    return this.#screenCapture.start(callback, options, onDispatch)
   }
   stopCaptureScreen() {
     return this.#screenCapture.stop()
@@ -123,9 +125,10 @@ export default class UiDriver extends Emitter {
 
   private send = async (
     method: 'Captures' | 'CtrlCmd' | 'Gestures' | 'callHypiumApi',
-    api: string, args: object = {}, timeout = 10_000
+    api: string, args: object = {}, timeout = 10_000, onDispatch?: () => void
   ) => {
     const connection = await this.getConnection()
+    onDispatch?.()
     if (method === 'callHypiumApi') {
       return connection.sendMessage(hypiumCall(`Driver.${api}`, this.driverName, args), timeout)
     }

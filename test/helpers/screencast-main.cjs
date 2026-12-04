@@ -51,8 +51,9 @@ exports.screencastMain = function (
           initializationQueries++
           await options.initialize?.(target)
         }
+        args[4]?.()
         calls.push(args[1])
-        return options.transport ? options.transport(target, ...args) : send(...args)
+        return options.transport ? options.transport(target, ...args.slice(0, 4)) : send(...args.slice(0, 4))
       }
     }
   }
@@ -194,8 +195,9 @@ exports.screencastMain = function (
   function addDriver(key, transport = send) {
     const item = new CaptureUiDriver({})
     item.send = (...args) => {
+      args[4]?.()
       calls.push(args[1])
-      return transport(...args)
+      return transport(...args.slice(0, 4))
     }
     drivers.set(key, item)
     return item
@@ -209,6 +211,7 @@ exports.screencastMain = function (
       targetRequests++
       const targetEndpoint = endpoint
       if (options.getTarget) await options.getTarget()
+      if (options.bootstrap?.target) return options.bootstrap.target(key, targetEndpoint)
       return {
         connectKey: key,
         client: { options: targetEndpoint },

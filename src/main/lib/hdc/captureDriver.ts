@@ -52,9 +52,10 @@ export class CaptureUiDriver extends UiDriver {
   private promotion?: {
     scope: CaptureScope; id: number; active: boolean; task: Promise<boolean>; settled?: Promise<boolean>; finish?: Promise<void>
   }
-  // Application-scoped drivers use these hooks to defer socket retirement.
+  // Application-scoped drivers defer socket retirement while cleanup is owed.
   holdControl(): () => void { return () => {} }
   retireControl() { this.closeControlConnection() }
+  protected assertCurrentService() {}
 
   async prepareNativeCapture(scale: number, valid: () => boolean) {
     if (!this.nativeVideo || !valid()) return false
@@ -134,13 +135,21 @@ export class CaptureUiDriver extends UiDriver {
   }
   async startOwnedCapture(scope: CaptureScope, scale: number, preferVideo = true) {
     const capture = this.capture = { scope, scale, videoReceived: false }
-    const startJpeg = () => {
-      this.jpegCaptureAttempted = true
-      return registration.run({ driver: this, scope }, () =>
-        super.startCaptureScreen(image => {
-          if (!capture.videoReceived) scope.deliver(image)
-        }, { scale }),
-      )
+    const startJpeg = async () => {
+      try {
+        await registration.run({ driver: this, scope }, () =>
+          super.startCaptureScreen(image => {
+            if (!capture.videoReceived) scope.deliver(image)
+          }, { scale }, () => {
+            scope.signal.throwIfAborted()
+            this.assertCurrentService()
+            // Once dispatched, a lost reply still leaves a stop obligation.
+            this.jpegCaptureAttempted = true
+          }),
+        )
+      } catch (error) {
+        if (!scope.signal.aborted || error !== scope.signal.reason) throw error
+      }
     }
     if (preferVideo && this.nativeVideo) {
       // The capture lease also takes ownership of any prepared native session.
@@ -156,6 +165,7 @@ export class CaptureUiDriver extends UiDriver {
       try { await startJpeg() }
       catch (error) { previewError = error; console.error('JPEG startup preview failed:', error) }
       if (!scope.active) return
+      this.assertCurrentService()
       const started = await this.nativeVideo.start(scale,
         ({ data, ...metadata }) => {
           if (!metadata.config) capture.videoReceived = true

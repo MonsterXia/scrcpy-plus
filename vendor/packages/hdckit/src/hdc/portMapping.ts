@@ -16,8 +16,9 @@ export function readPorts(list: string, reverse = false): IForward[] {
   return rows
 }
 
-async function exchange(command: Command<unknown>, request: string): Promise<string> {
+async function exchange(command: Command<unknown>, request: string, onDispatch?: () => void): Promise<string> {
   try {
+    onDispatch?.()
     await command.send(request)
   } catch (error) {
     command.connection.end()
@@ -34,9 +35,10 @@ export async function changeMapping(
   command: Command<unknown>,
   operation: 'fport' | 'rport' | 'fport rm',
   source: string,
-  destination: string
+  destination: string,
+  onDispatch?: () => void
 ): Promise<void> {
-  const reply = await exchange(command, [operation, source, destination].join(' '))
+  const reply = await exchange(command, [operation, source, destination].join(' '), onDispatch)
   const marker = operation === 'fport rm' ? 'success' : 'OK'
   if (!reply.includes(marker)) throw new Error(reply)
 }

@@ -26,6 +26,6 @@ export async function controlPort(target: Target, remotePort: number, check?: ()
     })
   })
   check?.()
-  await target.forward('tcp:' + port, remote)
+  await target.forward('tcp:' + port, remote, check)
   return port
 }

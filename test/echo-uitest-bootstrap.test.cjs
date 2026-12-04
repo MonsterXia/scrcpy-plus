@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { once } = require('node:events')
 const { createServer } = require('node:net')
+const { Hdc } = require('hdckit')
 const { screencastMain } = require('./helpers/screencast-main.cjs')
 const { packet } = require('./helpers/uitest-stream.cjs')
 
@@ -10,7 +11,7 @@ const install = 'param set persist.ace.testmode.enabled 1'
 const launch = 'uitest start-daemon singleness'
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
-async function bootstrap(t, pause, fail) {
+async function bootstrap(t, pause, fail, { target, rpc, nativeStop } = {}) {
   const started = Promise.withResolvers()
   const resume = Promise.withResolvers()
   const commands = []
@@ -30,9 +31,11 @@ async function bootstrap(t, pause, fail) {
         if (bytes.length < end) break
         const { params } = JSON.parse(bytes.subarray(header + 8, end - tail))
         bytes = bytes.subarray(end)
+        const reply = value => socket.write(packet(id, JSON.stringify(value)))
+        if (rpc?.(params.api, reply, socket)) continue
         const result = params.api === 'Driver.create' ? 'fixture' :
           params.api === 'captureLayout' ? { attributes: { type: 'Window' } } : { width: 100, height: 200 }
-        socket.write(packet(id, JSON.stringify({ result })))
+        reply({ result })
       }
     })
   })
@@ -58,7 +61,9 @@ async function bootstrap(t, pause, fail) {
         return ''
       },
       legacy: command => legacy.push(command),
+      target,
     },
+    nativeStop,
   })
   h.evictDriver()
   return { h, commands, legacy, started: started.promise, resume: resume.resolve }
@@ -124,3 +129,92 @@ test('a scoped write failure does not fall back to the target shell or launch', 
   assert.ok(!f.commands.includes(launch))
   assert.deepEqual(f.legacy, [])
 })
+
+test('a retired service cannot send a control forward after target readiness', { timeout: 5000 }, async t => {
+  const probing = Promise.withResolvers()
+  const ready = Promise.withResolvers()
+  const forwarded = []
+  let channelClosed = false
+  let connections = 0
+  const { h } = await bootstrap(t, undefined, undefined, {
+    target(key, options) {
+      const client = Hdc.createClient(options)
+      client.options = options
+      client.listForwards = async () => []
+      client.connection = async () => {
+        if (++connections === 1) return {
+          async send(bytes) { assert.equal(bytes.toString(), 'shell echo ready\n') },
+          async readAll() {
+            probing.resolve()
+            await ready.promise
+            return Buffer.from('ready')
+          },
+        }
+        return {
+          async send(bytes) { forwarded.push(bytes.toString()) },
+          async readValue() { return Buffer.from('OK') },
+          end() { channelClosed = true },
+        }
+      }
+      return client.getTarget(key)
+    },
+  })
+  const result = h.invoke('getDisplaySize', [key]).catch(error => error)
+  await probing.promise
+  h.setEndpoint({ host: '127.0.0.1', port: 8710 })
+  ready.resolve()
+  const error = await result
+  assert.deepEqual(forwarded, [])
+  assert.match(error.message, /HDC service changed/)
+  assert.equal(channelClosed, true)
+})
+
+for (const [name, sent, retired] of [
+  ['stopping JPEG capture during reconnect prevents the start RPC', false, false],
+  ['retiring HDC during JPEG reconnect prevents the start RPC', false, true],
+  ['stopping JPEG capture after send still cleans up', true, false],
+]) {
+  test(name,
+    { timeout: 5000 }, async t => {
+      const pending = Promise.withResolvers()
+      const requests = []
+      let firstSocket
+      let disconnect = true
+      const { h } = await bootstrap(t, undefined, undefined, {
+        rpc(api, reply, socket) {
+          requests.push(api)
+          if (api === 'Driver.create' && !firstSocket) firstSocket = socket
+          if (api === (sent ? 'startCaptureScreen' : 'Driver.create') && socket !== firstSocket) {
+            pending.resolve(reply)
+            return true
+          }
+        },
+        async nativeStop() {
+          if (!disconnect) return
+          disconnect = false
+          const closed = once(firstSocket, 'close')
+          firstSocket.end()
+          await closed
+        },
+      })
+      h.show()
+      const session = await h.create()
+      const start = h.invoke('startCaptureScreen', [session, 0.5, 1, false])
+      void start.catch(() => {})
+      const reply = await pending.promise
+      if (retired) {
+        h.setEndpoint({ host: '127.0.0.1', port: 8710 })
+        reply({ result: 'fixture' })
+        await assert.rejects(start, /HDC service changed/)
+        await h.stopSession(session)
+      } else {
+        const stop = h.stopSession(session)
+        await flush()
+        reply({ result: 'fixture' })
+        await Promise.all([start, stop])
+      }
+      assert.deepEqual(requests.filter(api => api === 'startCaptureScreen' || api === 'stopCaptureScreen'),
+        sent ? ['startCaptureScreen', 'stopCaptureScreen'] : [])
+      assert.deepEqual(h.deliveries, [])
+    })
+}

@@ -32,7 +32,7 @@ class ScopedCaptureUiDriver extends CaptureUiDriver {
     super(target, resolveResources('uitestkit_sdk/uitest_agent_v1.1.0.so'), '1.1.0')
   }
 
-  private assertCurrentService() {
+  protected assertCurrentService() {
     if (this.retired || !this.current()) throw new Error('HDC service changed during UITest operation')
   }
 

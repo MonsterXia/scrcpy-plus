@@ -4,7 +4,8 @@ import type Emitter from 'licia/Emitter'
 type CaptureRequest = (
   api: 'startCaptureScreen' | 'stopCaptureScreen',
   args: { options?: { scale?: number } },
-  timeout?: number
+  timeout?: number,
+  onDispatch?: () => void
 ) => Promise<{ sessionId: number }>
 
 export default class ScreenCapture {
@@ -12,11 +13,11 @@ export default class ScreenCapture {
 
   constructor(private readonly events: Emitter, private readonly request: CaptureRequest) {}
 
-  async start(deliver: (frame: Buffer) => void, options: { scale?: number }) {
+  async start(deliver: (frame: Buffer) => void, options: { scale?: number }, onDispatch?: () => void) {
     const scale = options.scale
     if (scale !== undefined && (scale <= 0 || scale >= 1)) delete options.scale
 
-    const { sessionId } = await this.request('startCaptureScreen', { options })
+    const { sessionId } = await this.request('startCaptureScreen', { options }, undefined, onDispatch)
     // Concurrent starts acquire the listener in acknowledgement order.
     if (this.listener) throw new Error('Capture screen is already started')
     this.listener = (id, frame) => {
