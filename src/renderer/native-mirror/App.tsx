@@ -174,6 +174,7 @@ export default observer(function App() {
       } catch { if (active) setStatus('error') }
     })()
     const release = () => {
+      if (usbInput) inputFlow.current?.clearDeferredSwipe()
       if (touching.current) {
         touching.current = false; pointer.current = null
         if (usbInput) inputFlow.current?.send({ type: 'touch', action: 'cancel', ...lastPoint.current })

@@ -14,15 +14,73 @@ test('a wheel burst keeps one in-flight action and one combined pending action',
   assert.equal(f.calls.length,2);assert.equal(f.calls[1].dy,1)
   f.finish.resolve();await tick();assert.equal(f.calls.length,2);assert.equal(f.errors.length,0)
 })
-test('moves coalesce but release is retained and a new gesture waits for the preceding release',async()=>{
-  const f=fixture();assert.equal(f.flow.send({type:'touch',action:'down',x:0,y:0}),true)
+test('moves coalesce and release stays ordered with a following short swipe',async()=>{
+  const f=fixture();assert.equal(f.flow.send({type:'touch',action:'down',x:.1,y:.5}),true)
   for(let i=1;i<=200;i++)f.flow.send({type:'touch',action:'move',x:i/200,y:.5})
   f.flow.send({type:'touch',action:'up',x:1,y:.5})
-  assert.equal(f.flow.send({type:'touch',action:'down',x:0,y:0}),false)
+  assert.equal(f.flow.send({type:'touch',action:'down',x:.8,y:.5}),true)
+  f.flow.send({type:'touch',action:'up',x:.2,y:.5})
   f.finish.resolve();await tick();assert.equal(f.calls[1].action,'move');assert.equal(f.calls[1].x,1)
   f.finish.resolve();await tick();assert.equal(f.calls[2].action,'up')
-  f.finish.resolve();await tick();assert.equal(f.flow.send({type:'touch',action:'down',x:0,y:0}),true)
-  f.finish.resolve();await tick();f.flow.dispose();f.finish.resolve();await tick()
+  f.finish.resolve();await tick();assert.equal(f.calls[3].action,'down');assert.equal(f.calls[3].x,.8)
+  f.finish.resolve();await tick();assert.equal(f.calls[4].action,'up');assert.equal(f.calls[4].x,.2)
+  f.finish.resolve();await tick();assert.equal(f.errors.length,0)
+})
+
+test('a deferred swipe never follows a tap on an unseen page',async()=>{
+  const f=fixture();f.flow.send({type:'touch',action:'down',x:.3,y:.6});f.finish.resolve();await tick()
+  f.flow.send({type:'touch',action:'up',x:.3,y:.6})
+  assert.equal(f.flow.send({type:'touch',action:'down',x:.8,y:.5}),false)
+  f.finish.resolve();await tick()
+  assert.deepEqual(f.calls.map(input=>input.action),['down','up'])
+})
+
+test('a navigation-edge gesture cannot be chained with a deferred swipe',async()=>{
+  const f=fixture();f.flow.send({type:'touch',action:'down',x:.01,y:.5});f.finish.resolve();await tick()
+  f.flow.send({type:'touch',action:'up',x:.8,y:.5})
+  assert.equal(f.flow.send({type:'touch',action:'down',x:.8,y:.5}),false)
+  f.finish.resolve();await tick()
+  assert.deepEqual(f.calls.map(input=>input.action),['down','up'])
+})
+
+test('a tap made while a swipe is finishing is not replayed on the next page',async()=>{
+  const f=fixture();f.flow.send({type:'touch',action:'down',x:.8,y:.5});f.finish.resolve();await tick()
+  f.flow.send({type:'touch',action:'up',x:.2,y:.5})
+  assert.equal(f.flow.send({type:'touch',action:'down',x:.3,y:.6}),true)
+  f.flow.send({type:'touch',action:'up',x:.3,y:.6})
+  f.finish.resolve();await tick()
+  assert.deepEqual(f.calls.map(input=>input.action),['down','up'])
+})
+
+test('a promoted swipe cancels before writing its release when it loses focus or expires',async()=>{
+  for (const loseFocus of [true, false]) {
+    const f=fixture();f.flow.send({type:'touch',action:'down',x:.8,y:.5});f.finish.resolve();await tick()
+    f.flow.send({type:'touch',action:'up',x:.2,y:.5})
+    f.flow.send({type:'touch',action:'down',x:.8,y:.5});f.flow.send({type:'touch',action:'up',x:.2,y:.5})
+    f.finish.resolve();await tick()
+    assert.deepEqual(f.calls.map(input=>input.action),['down','up','down'])
+    if (loseFocus) f.flow.clearDeferredSwipe()
+    else await new Promise(resolve=>setTimeout(resolve,425))
+    f.finish.resolve();await tick()
+    assert.deepEqual(f.calls.map(input=>input.action),['down','up','down','cancel'])
+    f.finish.resolve();await tick()
+  }
+})
+
+test('an acknowledged release does not dispatch an expired or cancelled follow-up swipe',async()=>{
+  const f=fixture();f.flow.send({type:'touch',action:'down',x:.8,y:.5});f.finish.resolve();await tick()
+  f.flow.send({type:'touch',action:'up',x:.2,y:.5})
+  f.flow.send({type:'touch',action:'down',x:.8,y:.5});f.flow.send({type:'touch',action:'up',x:.2,y:.5})
+  await new Promise(resolve=>setTimeout(resolve,425))
+  f.finish.resolve();await tick()
+  assert.deepEqual(f.calls.map(input=>input.action),['down','up'])
+
+  f.flow.send({type:'touch',action:'down',x:.2,y:.5});f.finish.resolve();await tick()
+  f.flow.send({type:'touch',action:'up',x:.8,y:.5})
+  f.flow.send({type:'touch',action:'down',x:.8,y:.5});f.flow.send({type:'touch',action:'up',x:.2,y:.5})
+  f.flow.clearDeferredSwipe()
+  f.finish.resolve();await tick()
+  assert.deepEqual(f.calls.map(input=>input.action),['down','up','down','up'])
 })
 test('failed input drops queued writes and does not replay them after reset',async()=>{
   const f=fixture();f.flow.send({type:'scroll',x:.5,y:.5,dx:0,dy:.5});f.flow.send({type:'scroll',x:.5,y:.5,dx:0,dy:.5})
@@ -35,7 +93,10 @@ test('failed input drops queued writes and does not replay them after reset',asy
 
 test('failed gesture cancels its reservation without resending the action',async()=>{
   const f=fixture();f.flow.send({type:'touch',action:'down',x:.2,y:.3});f.finish.resolve();await tick()
-  f.flow.send({type:'touch',action:'up',x:.2,y:.3});f.finish.reject(Error('unknown outcome'));await tick()
+  f.flow.send({type:'touch',action:'up',x:.8,y:.3})
+  assert.equal(f.flow.send({type:'touch',action:'down',x:.8,y:.5}),true)
+  f.flow.send({type:'touch',action:'up',x:.2,y:.5})
+  f.finish.reject(Error('unknown outcome'));await tick()
   assert.deepEqual(f.calls.map(i=>i.action),['down','up','cancel'])
   f.finish.resolve();await tick();assert.equal(f.errors.length,1)
   assert.equal(f.flow.send({type:'touch',action:'down',x:.2,y:.3}),false)

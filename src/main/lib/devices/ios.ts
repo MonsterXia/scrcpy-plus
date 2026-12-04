@@ -10,9 +10,11 @@ import { ownershipRunner, WdaAllocation, WdaSessionBusy } from './ios-ownership'
 export interface IosGeometry { width: number; height: number; rotation: number }
 interface Gesture { geometry: IosGeometry; points: Array<{ x: number; y: number; at: number }> }
 const same = (a: IosGeometry, b: IosGeometry) => a.width === b.width && a.height === b.height && a.rotation === b.rotation
+const MIN_SWIPE_DURATION_MS = 120
 
 export class IosMirror {
   readonly client: WdaClient
+  private readonly fixedPhoneDisplay: boolean
   private sessionId?: string
   private runnerId?: string
   private allocation = new WdaAllocation()
@@ -36,6 +38,7 @@ export class IosMirror {
   constructor(target: ITarget) {
     if (target.transport !== 'usb' || !target.connectionId || target.key !== `ios:${target.connectionId}`) throw new Error('Invalid iOS USB target')
     this.client = new WdaClient(target.connectionId)
+    this.fixedPhoneDisplay = /^iPhone\d+,\d+$/.test(target.model ?? '')
   }
   start(frame: (frame: NativeFrame) => void, state: (state: string) => void) {
     if (this.startWork) return this.startWork
@@ -93,11 +96,16 @@ export class IosMirror {
     if (!this.sessionId) throw new Error('WDA session unavailable')
     return `/session/${this.sessionId}${route}`
   }
+  private async readRotation(signal = this.lifetime.signal): Promise<number> {
+    const rotation = (await this.client.request('GET', this.path('/rotation'), undefined, signal)).value?.z
+    if (![0,90,180,270].includes(rotation)) throw new Error('Invalid iOS screen rotation')
+    return rotation
+  }
   private async readGeometry(signal = this.lifetime.signal): Promise<IosGeometry> {
     const screen = (await this.client.request('GET', this.path('/wda/screen'), undefined, signal)).value
-    const rotation = (await this.client.request('GET', this.path('/rotation'), undefined, signal)).value?.z
+    const rotation = await this.readRotation(signal)
     const w = screen?.screenSize?.width, h = screen?.screenSize?.height
-    if (![w,h].every(n => Number.isFinite(n) && n > 0 && n <= 16384) || ![0,90,180,270].includes(rotation)) throw new Error('Invalid iOS screen geometry')
+    if (![w,h].every(n => Number.isFinite(n) && n > 0 && n <= 16384)) throw new Error('Invalid iOS screen geometry')
     return { width: rotation % 180 ? Math.max(w,h) : Math.min(w,h), height: rotation % 180 ? Math.min(w,h) : Math.max(w,h), rotation }
   }
   private async readSnapshot(withLayout: boolean, signal: AbortSignal) {
@@ -124,13 +132,15 @@ export class IosMirror {
     })().finally(() => { this.readWork = undefined })
     return this.readWork
   }
-  private schedule() {
+  private schedule(delay = this.readFailures ? 1000 : 700) {
     if (this.closed) return
     clearTimeout(this.timer)
     this.timer = setTimeout(() => {
-      const read = this.video ? this.readGeometry().then(async geometry => {
-        if (this.geometry && !same(geometry, this.geometry)) await this.setVideo(false)
-      }) : this.capture()
+      const video = this.video, geometry = this.geometry
+      const read = video && geometry ? (this.fixedPhoneDisplay
+        ? this.readRotation().then(rotation => rotation !== geometry.rotation)
+        : this.readGeometry().then(current => !same(current, geometry)))
+        .then(async changed => { if (changed && this.video === video) await this.setVideo(false) }) : this.capture()
       void read.then(() => {
         if (this.readFailures) this.report('connected')
         this.readFailures = 0; this.schedule()
@@ -141,7 +151,15 @@ export class IosMirror {
         // Only retry observation. Never recreate sessions or replay input writes.
         if (++this.readFailures < 3) this.schedule()
       })
-    }, this.readFailures ? 1000 : 700)
+    }, delay)
+  }
+  private refreshAfterTouch(signal: AbortSignal) {
+    if (this.video || this.videoWork) return
+    const refresh = () => {
+      if (!signal.aborted && !this.closed && !this.video && !this.videoWork && !this.gesture) this.schedule(0)
+    }
+    if (this.readWork) void this.readWork.then(refresh, () => {})
+    else refresh()
   }
   setVideo(enabled: boolean): Promise<void> {
     this.check()
@@ -201,6 +219,22 @@ export class IosMirror {
     if (!same(current, expected)) throw new Error('iOS display changed; capture again')
     return current
   }
+  private async validateTouchGeometry(expected: IosGeometry, signal: AbortSignal) {
+    const video = this.video
+    if (!this.fixedPhoneDisplay || !video || this.videoWork) return this.validateGeometry(expected, signal)
+    // ReplayKit was configured from validated full-screen dimensions. During
+    // that iPhone capture, /wda/screen would snapshot the status bar on every
+    // release. Check orientation directly and remeasure if the capture changes.
+    const rotation = await this.readRotation(AbortSignal.any([signal, this.lifetime.signal]))
+    this.check(signal)
+    if (video !== this.video || this.videoWork) {
+      await this.videoWork
+      return this.validateGeometry(expected, signal)
+    }
+    if (!this.geometry || !same(this.geometry, expected) || rotation !== expected.rotation) {
+      throw new Error('iOS display changed; capture again')
+    }
+  }
   private async write(route: string, body: unknown, signal?: AbortSignal) {
     this.check(signal)
     const duration = route.startsWith('/mobilerun/actions') && Array.isArray(body) ? body.reduce((sum, action) => sum + (Number(action.duration) || 0), 0) : 0
@@ -210,17 +244,24 @@ export class IosMirror {
   private actions(geometry: IosGeometry, points: Array<{ x: number; y: number; at: number }>, releasedAt?: number) {
     const position = (p: { x: number; y: number }) => ({ x: Math.min(geometry.width - 1, p.x * geometry.width), y: Math.min(geometry.height - 1, p.y * geometry.height) })
     const result: Array<Record<string, unknown>> = [{ type: 'pointerDown', ...position(points[0]) }]
+    const [start] = points
+    const moved = releasedAt !== undefined && points.some(point =>
+      Math.hypot((point.x - start.x) * geometry.width, (point.y - start.y) * geometry.height) >= 10)
     // A desktop drag can arrive as just a down and an up at different positions.
     // Give XCTest a sampled path even when the mouse events share a timestamp.
-    if (releasedAt !== undefined && points.length === 2) {
+    if (moved && points.length === 2) {
       const [a, b] = points
-      const distance = Math.hypot((b.x - a.x) * geometry.width, (b.y - a.y) * geometry.height)
-      if (distance >= 10) {
-        const duration = Math.max(120, b.at - a.at)
-        points = [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, at: a.at + Math.round(duration / 2) }, { ...b, at: a.at + duration }]
-      }
+      const duration = Math.max(MIN_SWIPE_DURATION_MS, b.at - a.at)
+      points = [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, at: a.at + Math.round(duration / 2) }, { ...b, at: a.at + duration }]
     }
-    for (let i = 1; i < points.length; i++) result.push({ type: 'pointerMove', ...position(points[i]), duration: Math.max(1, Math.min(10000, points[i].at - points[i-1].at)) })
+    const moves = points.slice(1).map((point, i) => ({
+      type: 'pointerMove', ...position(point), duration: Math.max(1, Math.min(10000, point.at - points[i].at)),
+    }))
+    const moveDuration = moves.reduce((sum, move) => sum + move.duration, 0)
+    if (moved && moveDuration < MIN_SWIPE_DURATION_MS) {
+      for (const move of moves) move.duration = Math.ceil(move.duration * MIN_SWIPE_DURATION_MS / moveDuration)
+    }
+    result.push(...moves)
     const hold = Math.max(points.length === 1 ? 50 : 0, (releasedAt ?? points[points.length - 1].at) - points[points.length - 1].at)
     if (hold) result.push({ type: 'pause', duration: hold })
     result.push({ type: 'pointerUp' })
@@ -248,8 +289,9 @@ export class IosMirror {
         if (previous.x !== input.x || previous.y !== input.y) gesture.points.push({ x: input.x, y: input.y, at: receivedAt })
         if (input.action !== 'up') return
         this.gesture = undefined
-        await this.validateGeometry(gesture.geometry, signal)
+        await this.validateTouchGeometry(gesture.geometry, signal)
         await this.write('/mobilerun/actions?scale=1', this.actions(gesture.geometry, gesture.points, receivedAt), signal)
+        this.refreshAfterTouch(signal)
       } else if (input.type === 'scroll') {
         await this.validateGeometry(geometry, signal)
         const end = { x: Math.max(0, Math.min(1, input.x + input.dx / 2)), y: Math.max(0, Math.min(1, input.y + input.dy / 2)), at: 250 }

@@ -37,12 +37,20 @@ async function run(root) {
     await page.addInitScript(() => {
       const listeners = new Map()
       const session = { id: 'ios:fixture', state: 'running', target: { name: 'USB fixture', platform: 'ios', transport: 'usb' } }
+      window.inputCalls = []
       window.main = {
         on: (key, fn) => { listeners.set(key, fn); return () => listeners.delete(key) },
         getLanguage: async () => 'en-US',
         nativeMirrorInfo: async () => session,
         nativeMirrorOpen: async () => { window.sessionOpened = true },
         nativeMirrorFit: async () => {}, nativeMirrorAck: async () => {},
+        nativeMirrorInput: async input => {
+          window.inputCalls.push(input)
+          if (input.action === 'up' && !window.heldFirstRelease) {
+            window.heldFirstRelease = true
+            await new Promise(resolve => { window.acknowledgeFirstRelease = resolve })
+          }
+        },
         automationFrameState: async state => { window.frameState = state }, automationFrameResult: async () => {}
       }
       window.preload = { setTitle: () => {} }
@@ -66,6 +74,32 @@ async function run(root) {
     await page.waitForFunction(() => window.sample()[1] === 190)
     const png = await page.evaluate(() => window.sample())
     assert.deepEqual(png, [21, 190, 84, 255])
+
+    // The hidden smoke window can take a second to acknowledge each native mouse
+    // event. Deliver short synthetic gestures to the real React canvas instead.
+    const swipe = (from, to) => page.evaluate(([start, end]) => {
+      const canvas = document.querySelector('canvas')
+      const rect = canvas.getBoundingClientRect()
+      const width = Math.min(rect.width, rect.height * canvas.width / canvas.height)
+      const center = rect.left + rect.width / 2
+      canvas.setPointerCapture = () => {} // Synthetic pointers have no OS capture.
+      const event = (type, position, buttons) => canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true,
+        clientX: center + (position - 0.5) * width, clientY: rect.top + rect.height / 2, buttons,
+      }))
+      event('pointerdown', start, 1)
+      event('pointermove', (start + end) / 2, 1)
+      event('pointerup', end, 0)
+    }, [from, to])
+    await swipe(0.75, 0.25)
+    await page.waitForFunction(() => !!window.acknowledgeFirstRelease)
+    await swipe(0.25, 0.75)
+    assert.deepEqual(await page.evaluate(() => window.inputCalls.filter(input => input.action !== 'move').map(input => input.action)), ['down', 'up'])
+    await page.evaluate(() => window.acknowledgeFirstRelease())
+    await page.waitForFunction(() => window.inputCalls.filter(input => input.action === 'up').length === 2, undefined, { timeout: 2500 })
+    const swipes = await page.evaluate(() => window.inputCalls.filter(input => input.action !== 'move'))
+    assert.deepEqual(swipes.map(input => input.action), ['down', 'up', 'down', 'up'])
+    assert.ok(swipes[0].x > swipes[1].x && swipes[2].x < swipes[3].x)
 
     await page.evaluate(async () => {
       const c = document.createElement('canvas')
@@ -101,7 +135,7 @@ async function run(root) {
     assert.deepEqual(fallback, png)
     assert.deepEqual(errors, [])
     console.log(JSON.stringify({ electron: await application.evaluate(() => process.versions.electron),
-      asar: await digest(asar), ffmpeg, png, h264, fallback, rotation: 180 }, null, 2))
+      asar: await digest(asar), ffmpeg, png, h264, fallback, rotation: 180, acknowledgedSwipes: swipes.length / 2 }, null, 2))
   } finally {
     await application?.close()
     await fs.rm(profile, { recursive: true, force: true, maxRetries: 3 })
