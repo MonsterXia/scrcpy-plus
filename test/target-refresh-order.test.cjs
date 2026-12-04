@@ -482,3 +482,51 @@ for (const panel of ['settings', 'devices']) {
     assert.deepEqual(f.writes.filter(([, name]) => name === 'panel'), [['main', 'panel', panel]])
   })
 }
+
+for (const { description, startup, chosenPanel } of [
+  { description: 'an active iPhone tool returns to Overview after confirmed removal' },
+  { description: 'a restored iPhone tool returns to Overview after confirmed removal', startup: true },
+  { description: 'a deliberate return to the same tool survives confirmed iPhone removal', chosenPanel: 'shell' },
+  { description: 'a deliberate switch to another tool survives confirmed iPhone removal', chosenPanel: 'layout' },
+]) {
+  test('after an outage, ' + description, async () => {
+    const harmony = target('harmony-phone')
+    const iphone = { ...target('ios:phone'), platform: 'ios', transport: 'usb', state: 'ready' }
+    const f = await fixture({
+      initialize: false,
+      saved: { panel: 'shell', target: harmony, overviewTarget: iphone },
+    })
+    if (startup) {
+      f.requests[0].reject(new Error('Startup discovery unavailable'))
+      await tick()
+    } else {
+      f.requests[0].resolve([harmony, iphone])
+      await tick()
+      const outage = f.event()
+      f.requests.at(-1).reject(new Error('Discovery unavailable'))
+      assert.equal(await outage, false)
+    }
+    assert.equal(f.store.panel, 'shell')
+    assert.equal(f.store.overviewTarget, null)
+
+    if (chosenPanel === 'shell') f.store.selectPanel(chosenPanel)
+    if (!startup) {
+      const partial = f.event()
+      f.requests.at(-1).resolve([harmony], ['ios'])
+      await partial
+      assert.equal(f.store.overviewTarget.key, harmony.key)
+      assert.equal(f.store.panel, 'shell')
+    }
+
+    if (chosenPanel === 'layout') f.store.selectPanel(chosenPanel)
+
+    const definitive = f.event()
+    f.requests.at(-1).resolve([harmony])
+    assert.equal(await definitive, true)
+    assert.equal(f.store.overviewTarget.key, harmony.key)
+    assert.equal(f.store.panel, chosenPanel ?? 'overview')
+    assert.deepEqual(f.writes.filter(([, key]) => key === 'panel').at(-1), [
+      'main', 'panel', chosenPanel ?? 'overview',
+    ])
+  })
+}
