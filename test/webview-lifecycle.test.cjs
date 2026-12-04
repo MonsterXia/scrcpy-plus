@@ -313,6 +313,16 @@ test('an unavailable device cannot inspect stale rows or continue polling with t
   assert.deepEqual(f.rows(), ['reconnected'])
 })
 
+test('Harmony only offers to open HTTP and HTTPS pages in the browser', async t => {
+  const f = await fixture(t, { target: { key: 'same-key', platform: 'harmony' } })
+  await complete(f, 0, [{ ...page('local'), url: 'file:///device/index.html' }])
+  await f.select()
+  assert.equal(f.disabled('browser'), true)
+  await f.click('browser')
+  assert.deepEqual(f.calls.opened, [])
+  assert.equal(f.disabled('debug'), false)
+})
+
 test('a fresh Harmony generation never inherits selection from a reused PID and page ID', async (t) => {
   const f = await fixture(t, { target: { key: 'same-key', platform: 'harmony' } })
   await complete(f, 0, [page('same-page')])

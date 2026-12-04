@@ -226,7 +226,7 @@ export default observer(function Webview() {
   const selection = selectedId === undefined ? undefined : visible.find((row) => row.id === selectedId)
   const canInspectHarmony = bundle.generation !== undefined &&
     harmonyInspector(selection?.id, selection?.desktopWebSocketDebuggerUrl)
-  const browserUrl = selection && (!android || /^https?:\/\//i.test(selection.url))
+  const browserUrl = selection && /^https?:\/\//i.test(selection.url)
     ? selection.url
     : undefined
 
