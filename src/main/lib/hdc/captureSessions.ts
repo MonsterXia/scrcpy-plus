@@ -491,10 +491,7 @@ export function initCaptureIpc(
           throw new Error('Video promotion requires an active capture')
         }
         if (name === 'retryCaptureVideo' && device.prepared?.retired) {
-          await discardPrepared(device, true)
-          if (device.prepared || !current(session, generation) || !lease.scope.active) {
-            return { task: Promise.resolve(false) }
-          }
+          return { task: Promise.resolve(false) }
         }
         const task = name === 'retryCaptureVideo'
           ? lease.driver.retryCaptureVideo(lease.scope, promotion)

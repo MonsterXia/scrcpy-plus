@@ -263,7 +263,9 @@ for (const event of ['remove', 'trackerLost']) {
 
     const id = await h.create(key, window)
     await h.startSession(id, 0.5, 1, window)
+    const commandsBeforeRetry = state.commands.length
     assert.equal(await h.invoke('retryCaptureVideo', [id, 1, 1], window), false)
+    assert.equal(state.commands.length, commandsBeforeRetry, 'JPEG input must not wait for native cleanup probes')
     assert.equal(state.starts.length, 0)
     assert.equal(state.forward, originalForward)
     assert.equal(state.mutations.length, mutations)
