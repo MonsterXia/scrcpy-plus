@@ -14,6 +14,7 @@ function fixture(t, options = {}) {
       if (method === 'DELETE' && options.failDelete) throw Error('WDA HTTP 404')
       if (path === '/session') { if(options.loseSession) {options.statusSession='unacknowledged-session';throw Error('response lost')} if(options.busyRace) return {value:{scrcpyPlusSessionBusy:true}}; return { value: { sessionId: 'our-session' } } }
       if (path.endsWith('/wda/screen')) return { value: { screenSize: { width: 390, height: 844 }, scale: 3 } }
+      if (path.endsWith('/rotation')) await options.onRotation?.()
       if (path.endsWith('/rotation') && options.readDelay) await new Promise(r => setTimeout(r, options.readDelay))
       if (path.endsWith('/rotation')) return { value: { x: 0, y: 0, z: rotation } }
       if (path.endsWith('/source?format=json')) return { value: options.source }
@@ -24,7 +25,7 @@ function fixture(t, options = {}) {
   }
   const real = load('src/main/lib/devices/ios-wda.ts', { './ios-usbmux': {} })
   const { IosMirror } = load('src/main/lib/devices/ios.ts', { './ios-wda': { ...real, WdaClient }, './ios-usbmux': {}, ...(options.video ? {'./ios-video': {IosVideo: options.video}} : {}) })
-  const mirror = new IosMirror({ key: 'ios:01234567', connectionId: '01234567', platform: 'ios', transport: 'usb' })
+  const mirror = new IosMirror({ key: 'ios:01234567', connectionId: '01234567', platform: 'ios', transport: 'usb', model: options.model })
   t.after(() => mirror.close())
   return { mirror, calls, frames, states, rotate: n => { rotation = n }, start: () => mirror.start(f => frames.push(f), s => states.push(s)) }
 }
@@ -104,6 +105,58 @@ test('rotation between press and release prevents input instead of clicking stal
   f.rotate(180)
   await assert.rejects(f.mirror.input({ type: 'touch', action: 'up', x: .5, y: .5 }, { width: 390, height: 844, rotation: 0 }), /changed/)
   assert.equal(f.calls.some(c => c.path.includes('/actions')), false)
+})
+
+test('live iPhone video checks orientation before touch without another screen hierarchy read', async t => {
+  const video = class { async start() {} async close() {} }
+  const f = fixture(t, { model: 'iPhone14,5', video }); await f.start(); await f.mirror.setVideo(true)
+  const display = { width: 390, height: 844, rotation: 0 }
+  f.calls.length = 0
+  await f.mirror.input({ type: 'touch', action: 'down', x: .8, y: .5 }, display)
+  await f.mirror.input({ type: 'touch', action: 'up', x: .2, y: .5 })
+  assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), ['/rotation', '/mobilerun/actions?scale=1'])
+
+  f.calls.length = 0
+  await f.mirror.input({ type: 'touch', action: 'down', x: .8, y: .5 }, display)
+  f.rotate(180)
+  await assert.rejects(f.mirror.input({ type: 'touch', action: 'up', x: .2, y: .5 }), /changed/)
+  assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), ['/rotation'])
+})
+
+test('iPhone video polling uses the cheap orientation read and remeasures after rotation', async t => {
+  const video = class { async start() {} async close() {} }
+  const f = fixture(t, { model: 'iPhone14,5', video }); await f.start(); await f.mirror.setVideo(true)
+  f.calls.length = 0
+  const deadline = Date.now() + 2500
+  while (!f.calls.length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(f.calls[0]?.path, '/session/our-session/rotation')
+  f.rotate(180)
+  while (f.states.at(-1) !== 'screenshot' && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(f.states.at(-1), 'screenshot')
+  assert.ok(f.calls.some(call => call.path.endsWith('/wda/screen')))
+  assert.equal(f.frames.at(-1).rotation, 180)
+})
+
+test('touch release rechecks full geometry when video falls back during the orientation read', async t => {
+  const options = { model: 'iPhone14,5', video: class { async start() {} async close() {} } }
+  const f = fixture(t, options); await f.start(); await f.mirror.setVideo(true)
+  const display = { width: 390, height: 844, rotation: 0 }
+  f.calls.length = 0
+  await f.mirror.input({ type: 'touch', action: 'down', x: .8, y: .5 }, display)
+  let resume
+  const reading = new Promise(entered => {
+    options.onRotation = () => {
+      delete options.onRotation
+      return new Promise(resolve => { resume = resolve; entered() })
+    }
+  })
+  const release = f.mirror.input({ type: 'touch', action: 'up', x: .2, y: .5 })
+  await reading
+  const fallback = f.mirror.setVideo(false)
+  resume()
+  await Promise.all([release, fallback])
+  assert.equal(f.states.at(-1), 'screenshot')
+  assert.ok(f.calls.findIndex(call => call.path.includes('/actions')) > f.calls.findLastIndex(call => call.path.endsWith('/wda/screen')))
 })
 test('cancelled GUI gesture and aborted automation never commit a tap', async t => {
   const f = fixture(t); await f.start()
