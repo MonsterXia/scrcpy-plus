@@ -11,7 +11,7 @@ import log from 'share/common/log'
 import os from 'node:os'
 import process from 'node:process'
 import { parseTargetParameters } from './hdc/parameters'
-import { detectServerPort, type DeviceClient } from './hdc/serverPort'
+import { detectServerPort, stopLocalHdcServer, type DeviceClient } from './hdc/serverPort'
 import { runFiniteShell } from './hdc/finiteShell'
 import { runHostCommand } from './hdc/hostCommand'
 import * as shellHdc from './hdc/shell'
@@ -38,6 +38,7 @@ const configuredPort = parseInt(explicitPort || '8710', 10)
 const defaultPort = Number.isNaN(configuredPort) ? 8710 : configuredPort
 if (defaultPort < 1 || defaultPort > 65535) throw new RangeError('Invalid OHOS_HDC_SERVER_PORT')
 let endpoint = { host: '127.0.0.1', port: defaultPort }
+let endpointOwner: string | undefined
 // Conservative budget for this small read only; not yet calibrated on devices.
 const MEMORY_TIMEOUT_MS = 10_000
 // Allow more headroom for RenderService work; still pending device calibration.
@@ -74,7 +75,7 @@ function subscribeToTargets(current: Client) {
         if (subscription !== attempt) return
         deviceEvents.emit(event, key)
         setTimeout(() => {
-          if (subscription === attempt) window.sendTo('main', 'changeTarget')
+          if (client === current) window.sendTo('main', 'changeTarget')
         }, 2000)
       })
     }
@@ -83,17 +84,24 @@ function subscribeToTargets(current: Client) {
 }
 
 async function refreshConnection() {
-  const port = explicitPort ? defaultPort : (await detectServerPort()) ?? defaultPort
-  if (port !== endpoint.port) {
+  let owner: string | undefined
+  const port = explicitPort
+    ? defaultPort
+    : (await detectServerPort(pid => { owner = pid })) ?? defaultPort
+  const ownerChanged = owner !== undefined && endpointOwner !== undefined && owner !== endpointOwner
+  if (port !== endpoint.port || ownerChanged) {
     const route = { host: endpoint.host, port }
     const replacement = Hdc.createClient({ ...route, bin: client.options.bin })
     const previous = subscription
     subscription = undefined
     endpoint = route
+    endpointOwner = owner
     client = replacement
     previous?.tracker?.end()
     deviceEvents.emit('targets', [])
     deviceEvents.emit('serverChanged', port)
+  } else if (owner !== undefined) {
+    endpointOwner = owner
   }
   subscribeToTargets(client)
 }
@@ -102,10 +110,11 @@ function ensureConnection() {
   return resolving ??= refreshConnection().finally(() => { resolving = undefined })
 }
 
-export async function getTargets(includeUnavailable = false): Promise<ITarget[]> {
+async function readTargets(includeUnavailable: boolean): Promise<{ targets: ITarget[]; isCurrent(): boolean }> {
   await ensureConnection()
   const route = endpoint
   const source = client
+  const isCurrent = () => route === endpoint
   let connectKeys: string[]
   try {
     connectKeys = await source.listTargets()
@@ -118,7 +127,7 @@ export async function getTargets(includeUnavailable = false): Promise<ITarget[]>
   deviceEvents.emit('targets', connectKeys)
   if (connectKeys.length === 0) {
     logger.info('No HDC targets connected')
-    return []
+    return { targets: [], isCurrent }
   }
 
   const parameters = await Promise.allSettled(connectKeys.map(async key => (
@@ -144,7 +153,15 @@ export async function getTargets(includeUnavailable = false): Promise<ITarget[]>
     logger.warn('No HDC target parameters could be read', connectKeys.length)
     throw new Error('No HDC target parameters could be read')
   }
-  return targets
+  return { targets, isCurrent }
+}
+
+export async function getTargets(includeUnavailable = false): Promise<ITarget[]> {
+  return (await readTargets(includeUnavailable)).targets
+}
+
+export function getHarmonyTargetSnapshot() {
+  return readTargets(true)
 }
 
 function parameterString(value: unknown): string {
@@ -332,10 +349,21 @@ function openHdcCli() {
 export async function init() {
   logger.info('init')
   client = Hdc.createClient({ ...endpoint, bin: configuredBinary().bin })
-  app.on('before-quit', event => {
-    if (event.defaultPrevented || endpoint.port !== defaultPort || !settingsStore.get('killHdcWhenExit')) return
-    logger.info('kill hdc')
-    void client.kill().catch(error => logger.error('Failed to stop HDC', error))
+  let stopping = false
+  let stopped = false
+  app.on('will-quit', event => {
+    if (event.defaultPrevented || stopped) return
+    if (!stopping && (endpoint.port !== defaultPort || !settingsStore.get('killHdcWhenExit'))) return
+    event.preventDefault()
+    if (stopping) return
+    stopping = true
+    void stopLocalHdcServer(endpoint.port).then(confirmed => {
+      if (confirmed) logger.info('Stopped local HDC')
+      else logger.info('Skipped HDC shutdown without a matching local service')
+    }).catch(error => logger.error('Failed to stop HDC', error)).finally(() => {
+      stopped = true
+      app.quit()
+    })
   })
   const devices: DeviceClient = {
     get options() { return client.options },

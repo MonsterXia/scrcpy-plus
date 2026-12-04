@@ -21,13 +21,16 @@ async function loadTargets(client, detectServerPort = async () => undefined, con
     module, exports: module.exports, setTimeout: controls.schedule ?? setTimeout,
     require(id) {
       if (id === '../../common/automation/protocol') return {}
-      if (id === './hdc/serverPort') return { detectServerPort }
+      if (id === './hdc/serverPort') return { detectServerPort, stopLocalHdcServer: controls.stopServer }
       if (id === 'node:process') return { env: {} }
       if (id === 'hdckit') return { createClient: options => ({
         options,
         trackTargets: async () => ({ on() {}, end() {} }), ...client,
       }) }
-      if (id === 'electron') return { app: { on: (event, handler) => lifecycle.set(event, handler) } }
+      if (id === 'electron') return { app: {
+        on: (event, handler) => lifecycle.set(event, handler),
+        quit: controls.quit,
+      } }
       if (id === 'share/main/lib/util') return {
         handleEvent: (name, handler) => handlers.set(name, handler),
         resolveResources: (name) => name,
@@ -52,7 +55,7 @@ async function loadTargets(client, detectServerPort = async () => undefined, con
     getTargets: async (...args) => JSON.parse(JSON.stringify(await handlers.get('getTargets')(...args))),
     getOverview: (...args) => handlers.get('getOverview')(...args),
     openCli: handlers.get('openHdcCli'),
-    beforeQuit: lifecycle.get('before-quit'),
+    willQuit: lifecycle.get('will-quit'),
     deviceEvents: module.exports.deviceEvents,
     notifications,
     logs,
@@ -246,6 +249,41 @@ test('a retired HDC tracker cannot send its queued renderer notification', async
   assert.deepEqual(f.notifications, [['main', 'changeTarget']])
 })
 
+test('tracker failure keeps the already queued removal notification for the same client', async () => {
+  const { EventEmitter } = require('node:events')
+  const scheduled = []
+  const trackers = []
+  const f = await loadTargets({
+    async trackTargets() {
+      const tracker = Object.assign(new EventEmitter(), { end() {} })
+      trackers.push(tracker)
+      return tracker
+    },
+    listTargets: async () => [],
+  }, undefined, { schedule: fn => scheduled.push(fn) })
+  trackers[0].emit('remove', 'gone')
+  trackers[0].emit('error', new Error('disconnected'))
+  await f.getTargets()
+  assert.equal(trackers.length, 2)
+  scheduled.shift()()
+  assert.deepEqual(f.notifications, [['main', 'changeTarget']])
+})
+
+test('a new discovered HDC PID on the same port replaces the target snapshot owner', async () => {
+  let pid = '123'
+  const switched = []
+  const f = await loadTargets({ listTargets: async () => [] }, async report => {
+    report?.(pid)
+    return 55578
+  })
+  f.deviceEvents.on('serverChanged', port => switched.push(port))
+  await f.getTargets()
+  pid = '456'
+  await f.getTargets()
+  await f.getTargets()
+  assert.deepEqual(switched, [55578])
+})
+
 test('an overview stops before reading remaining fields after an HDC server change', async () => {
   let port = 55578
   const first = Promise.withResolvers()
@@ -297,25 +335,61 @@ test('the configured HDC executable and terminal directory use the same setting'
   assert.deepEqual(calls, [['start cmd', path.dirname(binary)], ['start cmd', 'hdc']])
 })
 
-test('quit cleanup skips a prevented event, a disabled setting and an external endpoint', async () => {
+test('will-quit waits once for the selected local HDC shutdown after earlier cleanup', async () => {
   let port
-  const kills = []
+  const stops = []
+  const finish = Promise.withResolvers()
+  const didQuit = Promise.withResolvers()
   const settings = { killHdcWhenExit: false }
-  const f = await loadTargets({
-    async listTargets() { return [] },
-    async kill() { kills.push(this.options.port) },
-  }, async () => port, { settings })
-  f.beforeQuit({ defaultPrevented: false })
+  const f = await loadTargets({ listTargets: async () => [] }, async () => port, {
+    settings,
+    stopServer: port => { stops.push(port); return finish.promise },
+    quit: () => didQuit.resolve(),
+  })
+  let prevented = 0
+  const event = { defaultPrevented: false, preventDefault: () => { prevented++ } }
+  f.willQuit(event)
   settings.killHdcWhenExit = true
-  f.beforeQuit({ defaultPrevented: true })
+  f.willQuit({ ...event, defaultPrevented: true })
   port = 55578
   await f.getTargets()
-  f.beforeQuit({ defaultPrevented: false })
-  assert.deepEqual(kills, [])
+  f.willQuit(event)
+  assert.deepEqual(stops, [])
+  assert.equal(prevented, 0)
   port = undefined
   await f.getTargets()
-  f.beforeQuit({ defaultPrevented: false })
-  assert.deepEqual(kills, [8710])
+  f.willQuit(event)
+  f.willQuit(event)
+  assert.deepEqual(stops, [8710])
+  assert.equal(prevented, 2)
+  finish.resolve(true)
+  await didQuit.promise
+  f.willQuit(event)
+  assert.deepEqual(stops, [8710])
+  assert.equal(prevented, 2)
+})
+
+test('HDC shutdown rechecks the PID owner and current port instead of using cached discovery', async () => {
+  const { load } = require('./helpers/overview-fixture.cjs')
+  const calls = []
+  let port = 8710
+  const api = load('src/main/lib/hdc/serverPort.ts', {
+    'node:fs/promises': { readFile: async () => '123\n' },
+    'node:child_process': {
+      execFile(command, args, _options, finish) {
+        assert.equal(command, 'powershell.exe')
+        assert.match(args.at(-1), /GetOwnerSid/)
+        finish(null, { stdout: `hdc.exe -m -s 127.0.0.1:${port}` })
+      },
+    },
+  }, { process: { platform: 'win32', kill: (...args) => calls.push(args) } })
+  assert.equal(await api.detectServerPort(), 8710)
+  port = 55578
+  assert.equal(await api.stopLocalHdcServer(8710), false)
+  assert.deepEqual(calls, [])
+  port = 8710
+  assert.equal(await api.stopLocalHdcServer(8710), true)
+  assert.deepEqual(calls, [[123, 'SIGKILL']])
 })
 
 test('recognizes local HDC daemon arguments and rejects client or remote addresses', () => {

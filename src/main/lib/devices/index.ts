@@ -2,7 +2,7 @@ import { renewIos, disposeIosSetup } from '../ios-provisioning'
 import { app } from 'electron'
 import type { DeviceDiscovery, ITarget } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
-import { deviceEvents, getTargets, getOverview } from '../hdc'
+import { deviceEvents, getHarmonyTargetSnapshot, getOverview } from '../hdc'
 import { discoverAndroid, getAndroidOverview } from './android'
 import { discoverIos, getIosOverview } from './ios-usbmux'
 import { nativeMirrors } from '../../window/nativeMirror'
@@ -12,12 +12,13 @@ export const mirrorSessions = nativeMirrors
 let current = new Map<string, ITarget>()
 let reconcileTools: ((targets: ITarget[]) => void) | undefined
 let refreshing: Promise<DeviceDiscovery> | undefined
-let harmonyRead: Promise<ITarget[]> | undefined
+type HarmonySnapshot = Awaited<ReturnType<typeof getHarmonyTargetSnapshot>>
+let harmonyRead: Promise<HarmonySnapshot> | undefined
 
 function harmonyTargets() {
   // A legacy HDC request may outlive the discovery deadline; do not duplicate it.
-  if (!harmonyRead) harmonyRead = getTargets(true).finally(() => { harmonyRead = undefined })
-  return new Promise<ITarget[]>((resolve, reject) => {
+  if (!harmonyRead) harmonyRead = getHarmonyTargetSnapshot().finally(() => { harmonyRead = undefined })
+  return new Promise<HarmonySnapshot>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('HDC discovery timed out')), 6500)
     harmonyRead!.then(resolve, reject).finally(() => clearTimeout(timer))
   })
@@ -28,30 +29,39 @@ export function getDevices(): Promise<DeviceDiscovery> {
   return refreshing
 }
 async function discover(): Promise<DeviceDiscovery> {
-  const providers = [
-    { name: 'harmony', run: async () => (await harmonyTargets()).map(target => ({ ...target,
-      platform: 'harmony' as const, connectionId: target.key, state: target.state || 'ready' as const })) },
-    { name: 'android', run: discoverAndroid },
-    { name: 'ios', run: discoverIos },
+  const providers: {
+    name: 'harmony' | 'android' | 'ios'
+    run: () => Promise<{ targets: ITarget[]; isCurrent?: () => boolean }>
+  }[] = [
+    { name: 'harmony', async run() {
+      const { targets, isCurrent } = await harmonyTargets()
+      return { isCurrent, targets: targets.map(target => ({ ...target,
+        platform: 'harmony' as const, connectionId: target.key, state: target.state || 'ready' as const })) }
+    } },
+    { name: 'android', run: async () => ({ targets: await discoverAndroid() }) },
+    { name: 'ios', run: async () => ({ targets: await discoverIos() }) },
   ]
   const results = await Promise.allSettled(providers.map(provider => provider.run()))
   const targets: ITarget[] = [], errors: string[] = []
   results.forEach((result, index) => {
-    if (result.status === 'fulfilled') {
-      targets.push(...result.value)
-      if (providers[index].name === 'ios') {
-        reconcileTools?.(result.value)
-        void mirrorSessions.reconcileIos(result.value)
-      }
-      const online = new Set(result.value.filter(target => target.state !== 'offline').map(target => target.key))
-      for (const session of [...screencast.listSessions(), ...mirrorSessions.list()]) {
-        if (session.platform === providers[index].name && !online.has(session.deviceKey)) {
-          if (session.platform === 'harmony') screencast.closeSession(session.id, true)
-          else if (session.platform !== 'ios') void mirrorSessions.stop(session.id).catch(() => console.error('Disconnected session cleanup unconfirmed'))
-        }
+    const { name } = providers[index]
+    if (result.status === 'rejected' || result.value.isCurrent?.() === false) {
+      errors.push(name)
+      return
+    }
+    const items = result.value.targets
+    targets.push(...items)
+    if (name === 'ios') {
+      reconcileTools?.(items)
+      void mirrorSessions.reconcileIos(items)
+    }
+    const online = new Set(items.filter(target => target.state !== 'offline').map(target => target.key))
+    for (const session of [...screencast.listSessions(), ...mirrorSessions.list()]) {
+      if (session.platform === name && !online.has(session.deviceKey)) {
+        if (session.platform === 'harmony') screencast.closeSession(session.id, true)
+        else if (session.platform !== 'ios') void mirrorSessions.stop(session.id).catch(() => console.error('Disconnected session cleanup unconfirmed'))
       }
     }
-    else errors.push(providers[index].name)
   })
   current = new Map(targets.map(target => [target.key, target]))
   return { targets, errors }

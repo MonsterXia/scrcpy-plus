@@ -13,6 +13,10 @@ function load(file, mocks = {}, globals = {}) {
       require: id => Object.hasOwn(mocks, id) ? mocks[id] : require(id) })
   return module.exports
 }
+
+function harmonyDiscovery(read = async () => []) {
+  return { getHarmonyTargetSnapshot: async () => ({ targets: await read(), isCurrent: () => true }) }
+}
 const config = Uint8Array.from([0,0,0,1,0x67,0x42,0,0x1f,0,0,0,1,0x68,0x11])
 const key = Uint8Array.from([0,0,0,1,0x65,1])
 const delta = Uint8Array.from([0,0,0,1,0x41,2])
@@ -162,7 +166,7 @@ test('ADB credentials persist one private identity and use restrictive file perm
 test('a failed provider preserves devices from other protocols without creating a wireless receiver', async () => {
   const { getDevices, startSelected } = load('src/main/lib/devices/index.ts', {
     electron: { app: {} }, 'share/main/lib/util': {},
-    '../hdc': { getTargets: async () => { throw new Error('HDC unavailable') } },
+    '../hdc': harmonyDiscovery(async () => { throw new Error('HDC unavailable') }),
     './android': { discoverAndroid: async () => [{ key: 'android:a', name: 'Phone', platform: 'android', state: 'ready' }] },
     './ios-usbmux': { discoverIos: async () => { throw new Error('usbmux unavailable') } },
     '../../window/nativeMirror': { nativeMirrors: { list: () => [] } },
@@ -500,7 +504,7 @@ test('temporary overview cleanup failure is retried before another read or mirro
 test('successful iOS discovery reconciles reconnectable windows instead of stopping them',async()=>{
   const calls=[]
   const {getDevices}=load('src/main/lib/devices/index.ts',{
-    electron:{app:{}},'share/main/lib/util':{},'../hdc':{getTargets:async()=>[]},
+    electron:{app:{}},'share/main/lib/util':{},'../hdc':harmonyDiscovery(),
     './android':{discoverAndroid:async()=>[]},'./ios-usbmux':{discoverIos:async()=>[]},
     '../../window/nativeMirror':{nativeMirrors:{list:()=>[{id:'ios-window',deviceKey:'ios:01234567',platform:'ios'}],reconcileIos:async targets=>calls.push(['reconcile',targets]),stop:async()=>calls.push(['stop'])}},
     '../../window/screencast':{listSessions:()=>[]}
@@ -513,7 +517,7 @@ test('overview IPC routes a USB iPhone to its metadata reader without invoking H
  const phone={key:'ios:01234567',connectionId:'01234567',platform:'ios',transport:'usb',state:'ready'}
  const api=load('src/main/lib/devices/index.ts',{
    electron:{app:{on(){}}},'share/main/lib/util':{handleEvent:(name,fn)=>handlers.set(name,fn)},
-   '../hdc':{deviceEvents:new (require('node:events').EventEmitter)(),getTargets:async()=>[],getOverview:async()=>{throw Error('must not use HDC')}},
+   '../hdc':{...harmonyDiscovery(),deviceEvents:new (require('node:events').EventEmitter)(),getOverview:async()=>{throw Error('must not use HDC')}},
    './android':{discoverAndroid:async()=>[]},'./ios-usbmux':{discoverIos:async()=>[phone],getIosOverview:async target=>{calls.push(target);return {osVersion:'iOS fixture'}}},
    '../../window/nativeMirror':{nativeMirrors:{list:()=>[],reconcileIos:async()=>{}}},
    '../../window/screencast':{listSessions:()=>[]}
@@ -779,10 +783,10 @@ test('switching from Harmony to an Android Studio USB device refreshes providers
   f.devices.splice(0)
   const { getDevices, startSelected } = load('src/main/lib/devices/index.ts', {
     electron: { app: {} }, 'share/main/lib/util': {},
-    '../hdc': { getTargets: async () => {
+    '../hdc': harmonyDiscovery(async () => {
       if (phase) throw Error('HDC unavailable after unplug')
       return [{ key: 'harmony-phone', name: 'Harmony' }]
-    } },
+    }),
     './android': f,
     './ios-usbmux': { discoverIos: async () => [] },
     '../../window/nativeMirror': { nativeMirrors: {
@@ -860,7 +864,7 @@ test('switching HDC servers invalidates a live capture even if the new server li
   const api = load('src/main/lib/devices/index.ts', {
     electron: { app: { on() {} } },
     'share/main/lib/util': { handleEvent() {} },
-    '../hdc': { deviceEvents, getTargets: async () => [target] },
+    '../hdc': { deviceEvents, ...harmonyDiscovery(async () => [target]) },
     './android': { discoverAndroid: async () => [] },
     './ios-usbmux': { discoverIos: async () => [] },
     '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos: async () => {} } },
@@ -886,4 +890,40 @@ test('switching HDC servers invalidates a live capture even if the new server li
   await capture.start(target.key)
   await capture.trustedInput(capture.current(), target.key, async () => {})
   assert.equal(capture.listSessions().length, 1)
+})
+
+test('device discovery does not restore an old Harmony snapshot while another platform finishes', async () => {
+  const { EventEmitter } = require('node:events')
+  const deviceEvents = new EventEmitter()
+  const readHarmony = Promise.withResolvers()
+  const finishAndroid = Promise.withResolvers()
+  const target = { key: 'old-harmony', name: 'Old Harmony' }
+  let generation = 0
+  const api = load('src/main/lib/devices/index.ts', {
+    electron: { app: { on() {} } },
+    'share/main/lib/util': { handleEvent() {} },
+    '../hdc': {
+      deviceEvents,
+      async getHarmonyTargetSnapshot() {
+        const startedOn = generation
+        readHarmony.resolve()
+        return { targets: startedOn ? [] : [target], isCurrent: () => startedOn === generation }
+      },
+    },
+    './android': { discoverAndroid: () => finishAndroid.promise },
+    './ios-usbmux': { discoverIos: async () => [] },
+    '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
+    '../../window/screencast': { listSessions: () => [], changeServer() {} },
+  })
+  api.init()
+  const discovery = api.getDevices()
+  await readHarmony.promise
+  generation++
+  deviceEvents.emit('serverChanged', 55578)
+  finishAndroid.resolve([{ platform: 'android', key: 'android:ready', name: 'Android' }])
+  const result = await discovery
+  assert.deepEqual(Array.from(result.targets, ({ key }) => key), ['android:ready'])
+  assert.deepEqual(Array.from(result.errors), ['harmony'])
+  assert.equal(api.getCurrentDevice(target.key), undefined)
+  assert.deepEqual(Array.from((await api.getDevices()).errors), [])
 })

@@ -64,15 +64,21 @@ export async function resolveServerPort(command: string, listeners: () => Promis
   return servers.length === 1 ? servers[0] : undefined
 }
 
-let cached: { pid: string; port: number; checked: number } | undefined
+interface ServiceIdentity {
+  pid: string
+  port: number
+  checked: number
+}
 
-export async function detectServerPort(): Promise<number | undefined> {
+let cached: ServiceIdentity | undefined
+
+async function findLocalHdcServer(allowCache: boolean): Promise<ServiceIdentity | undefined> {
   try {
     const pid = (await readFile(path.join(os.tmpdir(), '.HDCServer.pid'), 'utf8')).trim()
-    if (!/^[1-9]\d{0,9}$/.test(pid)) return
-    if (pid === cached?.pid && Date.now() - cached.checked < 30_000) {
+    if (!/^[1-9]\d{0,9}$/.test(pid) || Number(pid) > 0x7fffffff) return
+    if (allowCache && pid === cached?.pid && Date.now() - cached.checked < 30_000) {
       process.kill(Number(pid), 0)
-      return cached.port
+      return cached
     }
     let command: string
     if (process.platform === 'win32') {
@@ -89,10 +95,29 @@ export async function detectServerPort(): Promise<number | undefined> {
       command = row[2]
     }
     const port = await resolveServerPort(command, () => listenerPorts(pid))
-    if (port) cached = { pid, port, checked: Date.now() }
-    return port
+    if (port) return cached = { pid, port, checked: Date.now() }
   } catch {
     cached = undefined
-    return undefined
+  }
+}
+
+export async function detectServerPort(onServer?: (pid: string) => void) {
+  const selected = await findLocalHdcServer(true)
+  if (selected) onServer?.(selected.pid)
+  return selected?.port
+}
+
+export async function stopLocalHdcServer(expectedPort: number) {
+  // The PID file is shared by HDC services. Check its current owner and port,
+  // bypassing discovery's cache, and signal only the PID that was checked.
+  const selected = await findLocalHdcServer(false)
+  if (selected?.port !== expectedPort) return false
+  try {
+    process.kill(Number(selected.pid), 'SIGKILL')
+    cached = undefined
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+    return false
   }
 }
