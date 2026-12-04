@@ -41,6 +41,8 @@ async function loadTargets(client, detectServerPort = async () => undefined, con
       // Projection-only fixture: wire parsing and deadlines run in loopback suites.
       if (id === './hdc/parameters') return { parseTargetParameters: (parameters) => parameters }
       if (id === './hdc/finiteShell') return { runFiniteShell: (...args) => client.readParameters(...args) }
+      if (id === './hdc/base') return { init() {}, invalidateHdcRoutes() {}, invalidateHdcTarget() {} }
+      if (id === './hdc/hilog') return { init() {}, invalidateHilog() {} }
       if (id.startsWith('./hdc/')) return { init() {} }
       if (id === 'node:os' && controls.platform) return { platform: () => controls.platform }
       if (id === 'node:child_process' && controls.launch) return controls.launch

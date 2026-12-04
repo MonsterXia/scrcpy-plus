@@ -32,7 +32,7 @@ async function fixture() {
   await base.init({
     get options() { return selected },
     getTarget(device) {
-      assert.equal(device, key)
+      assert.ok(device === key || device === 'healthy-peer')
       const authority = selected
       return {
         async shell(command) {
@@ -119,8 +119,8 @@ async function fixture() {
     base, calls, hooks, inventory, windows,
     replace(port = 8711) { selected = { ...selected, port, bin: 'new-hdc' } },
     desktop: generation => handlers.get('getWebviews')(key, pid, generation),
-    foreground: () => handlers.get('getHarmonyWebviewBundle')(key),
-    inspect: (id, generation) => handlers.get('inspectHarmonyWebview')(key, pid, id, generation),
+    foreground: (device = key) => handlers.get('getHarmonyWebviewBundle')(device),
+    inspect: (id, generation, device = key) => handlers.get('inspectHarmonyWebview')(device, pid, id, generation),
     list: () => automation.harmonyGetWebviews(key, context()),
     dom: id => automation.harmonyReadWebviewDom(key, id, context()),
   }
@@ -168,6 +168,23 @@ test('a cached selection cannot open after same-address replacement and an open 
   assert.deepEqual(f.windows[0].urls, ['devtools://devtools/bundled/inspector.html?ws=127.0.0.1:43000/devtools/page/page-43000'])
   f.base.invalidateHdcRoutes()
   assert.equal(f.windows[0].destroyed, true)
+})
+
+test('device removal retires its WebView without interrupting a peer on the same service', async () => {
+  const f = await fixture()
+  const gone = await f.foreground()
+  const peer = await f.foreground('healthy-peer')
+  await f.inspect('page-43000', gone.generation)
+  await f.inspect('page-43000', peer.generation, 'healthy-peer')
+
+  f.base.invalidateHdcTarget(key)
+  assert.equal(f.windows[0].destroyed, true)
+  assert.equal(f.windows[1].destroyed, false)
+  await assert.rejects(f.desktop(gone.generation), /HDC endpoint changed/)
+  const reconnected = await f.foreground()
+  assert.notEqual(reconnected.generation, gone.generation)
+  assert.equal((await f.desktop(reconnected.generation))[0].id, 'page-43000')
+  assert.equal((await f.foreground('healthy-peer')).generation, peer.generation)
 })
 
 test('switching during inspector discovery cannot open a DevTools window', async () => {

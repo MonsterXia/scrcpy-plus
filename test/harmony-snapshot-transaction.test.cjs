@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict')
+const { EventEmitter } = require('node:events')
 const { createRequire } = require('node:module')
 const { readFileSync } = require('node:fs')
 const fs = require('node:fs/promises')
@@ -26,6 +27,10 @@ function fixtureContext(controller = new AbortController(), deviceKey = key) {
 async function fixture(options = {}) {
   const calls = [], staged = [], removed = [], reads = [], warnings = []
   let port = originalPort
+  let owner = '121'
+  const tracker = Object.assign(new EventEmitter(), { end() {} })
+  const replacement = () => changeServer(originalPort)
+  const remove = (device = key) => tracker.emit('remove', device)
   const handlers = new Map()
   const protocol = load('src/common/automation/protocol.ts')
   const scoped = (value = fixtureContext()) => ({
@@ -43,26 +48,23 @@ async function fixture(options = {}) {
     if (options.beforeDispatch) await options.beforeDispatch(transport)
     transport.onDispatch?.()
     calls.push({ phase: 'capture', port: at, device, command, signal: transport.signal })
-    if (options.afterDispatch) await options.afterDispatch(changeServer, transport)
+    if (options.afterDispatch) await options.afterDispatch(changeServer, transport, { replacement, remove })
     return options.captureOutput || ''
   }
   async function receive(at, device, args, request) {
     calls.push({ phase: 'receive', port: at, device, args, request })
-    if (options.receive) return options.receive(request)
+    if (options.receive) return options.receive(request, { replacement, remove })
     return 'file transfer finish'
   }
-  const base = {
-    init() {},
-    async shell(device, command, context) {
-      if (context && context.deviceKey !== device) throw new Error('Device context mismatch')
-      return context ? context.shell(command) : shell(port, device, command)
-    },
-  }
+  const base = load('src/main/lib/hdc/base.ts', {
+    'share/main/lib/util': { handleEvent() {} },
+    'share/common/log': () => ({ debug() {} }),
+  })
   function createClient(endpoint) {
     return {
       options: endpoint,
       async listTargets() { return [] },
-      async trackTargets() { return { on() {}, end() {} } },
+      async trackTargets() { return tracker },
       getTarget(device) {
         return { recvFile: (remote, dest) => receive(endpoint.port, device, ['file', 'recv', remote, dest]) }
       },
@@ -81,7 +83,8 @@ async function fixture(options = {}) {
     '../../common/automation/protocol': protocol,
     './store': { getSettingsStore: () => ({ get: () => '' }) },
     './hdc/base': base,
-    './hdc/serverPort': { detectServerPort: async () => port },
+    './hdc/serverPort': { detectServerPort: async report => { report(owner); return port } },
+    './hdc/hilog': { init() {}, invalidateHilog() {} },
     './hdc/finiteShell': {
       runFiniteShell: (device, command, endpoint) => shell(endpoint.port, device, command, endpoint),
     },
@@ -117,7 +120,7 @@ async function fixture(options = {}) {
   const module = { exports: {} }
   const requireSource = createRequire(file)
   runInNewContext(code, {
-    module, exports: module.exports, Buffer, crypto, AbortSignal, AbortController,
+    module, exports: module.exports, Buffer, crypto, AbortSignal, AbortController, setTimeout() {},
     require(id) {
       if (Object.hasOwn(imports, id)) return imports[id]
       if (id.startsWith('./hdc/')) return { init() {} }
@@ -127,10 +130,11 @@ async function fixture(options = {}) {
   const hdc = module.exports
   await hdc.init()
 
-  async function changeServer() {
-    port = newPort
+  async function changeServer(selectedPort = newPort) {
+    port = selectedPort
+    owner = String(Number(owner) + 1)
     await hdc.getTargets()
-    assert.equal(hdc.automationHostEndpoint().port, newPort)
+    assert.equal(hdc.automationHostEndpoint().port, selectedPort)
   }
 
   return {
@@ -159,6 +163,31 @@ for (const desktop of [true, false]) {
     assert.deepEqual(f.removed, f.staged)
   })
 }
+
+test('an observed replacement on the same HDC address blocks download and remote cleanup', async () => {
+  const f = await fixture({ afterDispatch: async (_changeServer, transport, { replacement }) => {
+    await replacement()
+    assert.match(transport.signal.reason.message, /HDC endpoint changed/)
+  } })
+  await assert.rejects(f.screencap(key), /HDC endpoint changed/)
+  assert.deepEqual(f.calls.map(({ phase }) => phase), ['capture'])
+  assert.deepEqual(f.removed, f.staged)
+  assert.match(f.warnings.at(-1)[0], /remote staging retained/)
+})
+
+test('removing the snapshot target during transfer cancels its transport and withholds the image and cleanup', async () => {
+  const f = await fixture({ receive(request, { remove }) {
+    remove('other-target')
+    assert.equal(request.signal.aborted, false)
+    remove()
+    assert.match(request.signal.reason.message, /HDC device lifetime changed/)
+    return 'file transfer finish'
+  } })
+  await assert.rejects(f.capture(key, f.scoped()), /HDC device lifetime changed/)
+  assert.deepEqual(f.calls.map(({ phase }) => phase), ['capture', 'receive'])
+  assert.deepEqual(f.reads, [])
+  assert.deepEqual(f.removed, f.staged)
+})
 
 test('concurrent desktop and automation calls own distinct staging and cleanup', async () => {
   const f = await fixture()
@@ -217,8 +246,8 @@ test('cancellation after dispatch skips download and cleans once with an indepen
   assert.deepEqual(f.calls.map(({ phase, port }) => [phase, port]), [
     ['capture', originalPort], ['cleanup', originalPort],
   ])
-  assert.equal(f.calls[0].signal, controller.signal)
-  assert.notEqual(f.calls[1].signal, controller.signal)
+  assert.equal(f.calls[0].signal.reason, controller.signal.reason)
+  assert.equal(f.calls[1].signal.aborted, false)
   assert.equal(f.calls[1].timeoutMs, 5000)
   assert.deepEqual(f.removed, f.staged)
 })
@@ -235,8 +264,9 @@ test('download cancellation closes the transaction without reading the file', as
   const controller = new AbortController()
   const f = await fixture({
     receive(request) {
-      assert.equal(request.signal, controller.signal)
+      assert.equal(request.signal.aborted, false)
       controller.abort()
+      assert.equal(request.signal.reason, controller.signal.reason)
       return 'file transfer finish'
     },
   })

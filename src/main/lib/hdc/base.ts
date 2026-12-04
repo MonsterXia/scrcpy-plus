@@ -8,6 +8,8 @@ import type { DeviceClient } from './serverPort'
 type PidNames = Record<string, string>
 type PidLifetime = { generation: symbol; lookup?: Promise<PidNames> }
 type TargetState = {
+  generation: number
+  lifetime: AbortController
   values: Map<number | undefined, Map<string, unknown>>
   pid: PidLifetime
   forwards: Map<string, Promise<number>>
@@ -16,8 +18,8 @@ type ServiceState = {
   options: DeviceClient['options'] | undefined
   host: string | undefined
   port: number | undefined
-  generation: number
-  lifetime?: AbortController
+  authority: AbortController
+  lifetime: AbortController
   targets: Map<string, TargetState>
 }
 
@@ -31,7 +33,7 @@ let client: DeviceClient
 let service: ServiceState | undefined
 
 let nextGeneration = 0
-const latestRoute = new Map<string, number>()
+const endpointOwners = new Map<string, AbortController>()
 
 function currentService(force = false): ServiceState {
   // hdc.ts exposes the live client's options through a getter. A replacement
@@ -40,9 +42,14 @@ function currentService(force = false): ServiceState {
   const { host, port } = options ?? {}
   if (force || !service || service.options !== options || service.host !== host || service.port !== port) {
     const previous = service
-    service = { options, host, port, generation: ++nextGeneration, targets: new Map() }
-    latestRoute.set(JSON.stringify([host, port]), service.generation)
-    previous?.lifetime?.abort(new Error('HDC endpoint changed'))
+    const address = JSON.stringify([host, port])
+    const priorOwner = endpointOwners.get(address)
+    const authority = new AbortController()
+    service = { options, host, port, authority, lifetime: new AbortController(), targets: new Map() }
+    endpointOwners.set(address, authority)
+    const changed = new Error('HDC endpoint changed')
+    priorOwner?.abort(changed)
+    previous?.lifetime.abort(changed)
   }
   return service
 }
@@ -56,21 +63,39 @@ export function invalidateHdcRoutes() {
   currentService(true)
 }
 
+export function invalidateHdcTarget(connectKey: string) {
+  const { targets } = currentService()
+  const target = targets.get(connectKey)
+  targets.delete(connectKey)
+  target?.lifetime.abort(new Error('HDC device lifetime changed'))
+}
+
 export function bindHdcRoute(connectKey: string) {
   const service = currentService()
   const { host, port, bin } = service.options ?? {}
   if (!host || port === undefined) throw new Error('HDC endpoint is unavailable')
   const endpoint = { host, port, bin: bin || 'hdc' }
-  const assertCurrent = () => requireCurrentService(service)
-  service.lifetime ??= new AbortController()
+  const target = targetState(service, connectKey)
+  const targetSignal = target.lifetime.signal
+  const authoritySignal = AbortSignal.any([service.authority.signal, targetSignal])
+  const assertCurrent = () => {
+    requireCurrentService(service)
+    targetSignal.throwIfAborted()
+  }
+  function assertAuthority() {
+    currentService()
+    authoritySignal.throwIfAborted()
+  }
   return {
     endpoint,
-    generation: service.generation,
-    signal: service.lifetime.signal,
+    generation: target.generation,
+    signal: AbortSignal.any([service.lifetime.signal, targetSignal]),
+    authoritySignal,
     assertCurrent,
+    assertAuthority,
     canCleanUp() {
       currentService()
-      return latestRoute.get(JSON.stringify([host, port])) === service.generation
+      return !authoritySignal.aborted
     },
     async shell(command: string) {
       assertCurrent()
@@ -90,7 +115,10 @@ export function bindHdcRoute(connectKey: string) {
 function targetState(service: ServiceState, connectKey: string): TargetState {
   let state = service.targets.get(connectKey)
   if (!state) {
-    state = { values: new Map(), pid: { generation: Symbol() }, forwards: new Map() }
+    state = {
+      generation: ++nextGeneration, lifetime: new AbortController(),
+      values: new Map(), pid: { generation: Symbol() }, forwards: new Map(),
+    }
     service.targets.set(connectKey, state)
   }
   return state
@@ -115,7 +143,8 @@ export function bindPidNameLifetime(deviceId: string) {
   const service = currentService()
   const state = targetState(service, deviceId)
   const generation = state.pid.generation
-  const isCurrent = () => currentService() === service && state.pid.generation === generation
+  const isCurrent = () => currentService() === service &&
+    !state.lifetime.signal.aborted && state.pid.generation === generation
   return {
     isCurrent,
     invalidate() {
@@ -130,6 +159,7 @@ export function getPidNames(deviceId: string): Promise<PidNames> {
   const pid = state.pid
   pid.lookup ??= getProcesses(deviceId).then(processes => {
     requireCurrentService(service)
+    state.lifetime.signal.throwIfAborted()
     if (state.pid !== pid) throw new Error('HDC device lifetime changed')
     const names = Object.fromEntries(processes.map(({ pid, name }) => [pid, name]))
     pidSnapshotOwners.set(names, pid)
@@ -202,7 +232,11 @@ function resolveForward(authority: string, attempt: UnconfirmedForward) {
 
 export async function forwardTcp(connectKey: string, remote: string) {
   const service = currentService()
-  const { forwards } = targetState(service, connectKey)
+  const { forwards, lifetime } = targetState(service, connectKey)
+  const assertCurrent = () => {
+    requireCurrentService(service)
+    lifetime.signal.throwIfAborted()
+  }
   const existing = forwards.get(remote)
   if (existing) return existing
 
@@ -213,8 +247,9 @@ export async function forwardTcp(connectKey: string, remote: string) {
   async function openForward() {
     const authority = JSON.stringify([service.host, service.port, connectKey, remote])
     const target = await client.getTarget(connectKey)
+    assertCurrent()
     const mappings: { local: string; remote: string }[] = await target.listForwards()
-    requireCurrentService(service)
+    assertCurrent()
 
     // Returning to an address can reconnect to the same daemon. Absence from
     // one listing is insufficient evidence that its outstanding write failed.
@@ -238,10 +273,10 @@ export async function forwardTcp(connectKey: string, remote: string) {
     const lease = await reserveWebviewPort()
     let attempted = false
     try {
-      requireCurrentService(service)
+      assertCurrent()
       const channel = await target.transport()
       try {
-        requireCurrentService(service)
+        assertCurrent()
         const pending: UnconfirmedForward = { lease, failure: new Error('HDC forward is awaiting confirmation') }
         unconfirmedForwards.set(authority, pending)
         attempted = true
@@ -261,7 +296,7 @@ export async function forwardTcp(connectKey: string, remote: string) {
         }
         resolveForward(authority, pending)
         if (!reply.includes('OK')) throw new Error(reply)
-        requireCurrentService(service)
+        assertCurrent()
         return lease.port
       } finally {
         channel.end()
