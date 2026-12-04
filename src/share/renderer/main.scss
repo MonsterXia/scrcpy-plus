@@ -1,59 +1,31 @@
-@use '../../renderer/theme' as *;
-@use './mixin' as *;
+@use '../../renderer/theme' as theme;
+@use './mixin' as output;
 @use 'sass:color';
 
-@each $class in (':root', '.-theme-with-dark-background') {
-  #{$class} {
-    @if ($class == '.-theme-with-dark-background') {
-      color-scheme: dark;
-    }
-    @include theme-vars(
-      (
-        color-text,
-        color-text-secondary,
-        color-error-text,
-        color-success-text,
-        color-warning-text,
-        color-info-text,
-        color-primary,
-        color-primary-hover,
-        color-primary-active,
-        color-bg-container,
-        color-fill,
-        color-fill-secondary,
-        color-fill-tertiary,
-        color-white,
-        color-success,
-        color-error,
-        color-error-bg,
-        color-fill-alter,
-        box-shadow,
-        color-bg-text-hover,
-        color-success-hover,
-        color-success-active,
-        color-primary-bg,
-        color-border,
-        if(
-          $class == ':root',
-          (
-            color-primary-bg: color.adjust($color-primary, $lightness: 25%),
-            color-bg-container-darker:
-              color.adjust($color-bg-container, $lightness: -5%),
-            color-bg-container-lighter:
-              color.adjust($color-bg-container, $lightness: 5%),
-          ),
-          (
-            color-primary-bg: color.adjust($color-primary, $lightness: -25%),
-            color-bg-container-darker:
-              color.adjust($color-bg-container-dark, $lightness: -5%),
-            color-bg-container-lighter:
-              color.adjust($color-bg-container-dark, $lightness: 5%),
-          )
-        )
-      ),
-      if($class == ':root', 'light', 'dark')
-    );
-  }
+$tokens: (
+  color-text, color-text-secondary, color-error-text, color-success-text,
+  color-warning-text, color-info-text, color-primary, color-primary-hover,
+  color-primary-active, color-bg-container, color-fill, color-fill-secondary,
+  color-fill-tertiary, color-white, color-success, color-error, color-error-bg,
+  color-fill-alter, box-shadow, color-bg-text-hover, color-success-hover,
+  color-success-active, color-primary-bg, color-border
+);
+
+@mixin palette($surface, $tint, $suffix: '') {
+  @include output.theme-vars($tokens, (
+    color-primary-bg: color.adjust(theme.$color-primary, $lightness: $tint),
+    color-bg-container-darker: color.adjust($surface, $lightness: -5%),
+    color-bg-container-lighter: color.adjust($surface, $lightness: 5%)
+  ), $suffix);
+}
+
+:root {
+  @include palette(theme.$color-bg-container, 25%);
+}
+
+.-theme-with-dark-background {
+  color-scheme: dark;
+  @include palette(theme.$color-bg-container-dark, -25%, '-dark');
 }
 
 * {
@@ -78,7 +50,7 @@ body {
   overflow: hidden;
   font-size: 14px;
   background-color: var(--color-bg-container);
-  font-family: $font-family;
+  font-family: theme.$font-family;
   user-select: none;
   color: var(--color-text);
   cursor: default;
@@ -86,10 +58,7 @@ body {
 
 #app {
   position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  right: 0;
+  inset: 0;
 }
 
 ::-webkit-scrollbar {
@@ -119,7 +88,7 @@ body {
   border: none;
   text-align: center;
   padding: 6px;
-  border-radius: #{$border-radius-s-m}px;
+  border-radius: #{theme.$border-radius-s-m}px;
   background: var(--color-fill-tertiary);
   &:hover {
     background: var(--color-fill-secondary);
@@ -149,15 +118,6 @@ body {
   }
 }
 
-.modal-button {
-  margin-top: 20px;
-  width: 100%;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .hidden {
   display: none;
 }
@@ -176,11 +136,6 @@ body {
   span {
     padding: 2px;
   }
-}
-
-.modal-setting-row {
-  padding-left: 0 !important;
-  padding-right: 0 !important;
 }
 
 .cet-titlebar {
