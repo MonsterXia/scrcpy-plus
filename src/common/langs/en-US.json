@@ -449,6 +449,7 @@
   "iosSetupSignOut": "Sign out",
   "iosSetupUnknown": "The existing iPhone component’s state could not be confirmed. Close other mirroring clients. If the previous run ended unexpectedly, restart your iPhone and retry.",
   "iosSetupManageAccount": "Manage Apple ID",
+  "iosSetupSigningPurpose": "Scrcpy Plus uses your Apple ID to sign the mirroring component so it can be installed and run on your iPhone.",
   "iosSetupKeepCredentials": "Signing credentials are kept for both actions.",
   "iosSetupReauthorize": "Sign in again",
   "iosWdaSnapshotFailed": "Could not capture the iPhone screen. Unlock the iPhone, check its USB connection, then choose Start mirroring in the top right. Prepare the WDA Runner in the mirror window’s iPhone setup and retry. If another client is using the Runner, close its session and retry.",

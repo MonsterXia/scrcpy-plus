@@ -46,7 +46,7 @@ export default observer(function App() {
   const [connectionIssue, setConnectionIssue] = useState<MirrorSession['connectionIssue']>()
   const [videoMode, setVideoMode] = useState<MirrorSession['videoMode']>('screenshot')
   const [videoBusy, setVideoBusy] = useState(false)
-  const [setupOpen, setSetupOpen] = useState(false)
+  const [setupDialog, setSetupDialog] = useState<'recovery' | 'settings'>()
   const inputFlow = useRef<NativeInputFlow | null>(null)
   const invalidateFrames = useRef<((state: 'starting' | 'disconnected' | 'error') => void) | null>(null)
   const createInputFlow = () => new NativeInputFlow(input => main.nativeMirrorInput(input), () => setError('plusNativeInputError'))
@@ -59,7 +59,11 @@ export default observer(function App() {
   const display = useRef<{ width: number; height: number; rotation: number } | undefined>(undefined)
   const title = info?.target.mirrorTitle || t('screencast')
   useEffect(() => preload.setTitle(title), [title])
-  useEffect(() => { if (iosUsb && status === 'error' && (connectionIssue === 'ios-wda-stalled' || connectionIssue === 'ios-wda-busy' || (connectionIssue === 'ios-wda' && !presented.current))) setSetupOpen(true) },[iosUsb,connectionIssue,status])
+  useEffect(() => {
+    if (iosUsb && status === 'error' && (connectionIssue === 'ios-wda-stalled' || connectionIssue === 'ios-wda-busy' || (connectionIssue === 'ios-wda' && !presented.current))) {
+      setSetupDialog(current => current ?? 'recovery')
+    }
+  }, [iosUsb, connectionIssue, status])
   const send = (input: NativeMirrorInput) => {
     if (iosUsb) {
       if (!display.current && (input.type === 'scroll' || (input.type === 'touch' && ['down','move'].includes(input.action)))) return false
@@ -233,11 +237,13 @@ export default observer(function App() {
       else if (status !== 'running') notify(t('apkDropNotConnected'), { icon: 'error' })
       else apks.forEach(file => void installDroppedApk(file))
     }}>
-    {iosUsb && setupOpen && <IosSetup repairing={connectionIssue === 'ios-wda-stalled'} onClose={()=>setSetupOpen(false)} onReady={()=>{setSetupOpen(false);void reconnect()}} />}
-    {!setupOpen && (!interactive || status !== 'running' || decoding) && <div className={!interactive && status === 'running' && !decoding ? undefined : StatusStyle.statusOverlay}>
+    {iosUsb && setupDialog && <IosSetup repairing={connectionIssue === 'ios-wda-stalled'}
+      dismissWhenIdle={setupDialog === 'recovery' && status === 'running'}
+      onClose={() => setSetupDialog(undefined)} onReady={() => { setSetupDialog(undefined); void reconnect() }} />}
+    {!setupDialog && (!interactive || status !== 'running' || decoding) && <div className={!interactive && status === 'running' && !decoding ? undefined : StatusStyle.statusOverlay}>
       {interactive || status !== 'running' || decoding ? <StatusCard title={statusTitle}
         description={decoding ? t('plusNativeDecodeError') : failed || status === 'authorizing' || status === 'waiting' ? statusLabel(status, connectionIssue, presented.current) : t('plusConnectionWaiting')}
-        busy={!failed} setup={setup} onRetry={failed ? () => connectionIssue === 'ios-wda-stalled' ? setSetupOpen(true) : void reconnect() : undefined} /> :
+        busy={!failed} setup={setup} onRetry={failed ? () => connectionIssue === 'ios-wda-stalled' ? setSetupDialog('recovery') : void reconnect() : undefined} /> :
         <div className={Style.receiverStatus} role={failed ? 'alert' : 'status'}>
           <strong>{info?.target.name || t('screencast')}</strong>
           <p>{statusLabel(status, connectionIssue, presented.current)}</p>
@@ -253,7 +259,7 @@ export default observer(function App() {
     {iosUsb && <Toolbar toggle={toolsToggle} mode={videoMode} busy={videoBusy} connected={status === 'running'} onVideo={enabled => {
         setVideoBusy(true)
         void main.nativeMirrorVideo(enabled).catch(() => setVideoMode('video-error')).finally(() => setVideoBusy(false))
-      }} onHome={() => send({ type: 'key', keyCode: 3 })} onSetup={() => setSetupOpen(true)} />}
+      }} onHome={() => send({ type: 'key', keyCode: 3 })} onSetup={() => setSetupDialog(status === 'running' ? 'settings' : 'recovery')} />}
     <canvas ref={canvas} width={480} height={800} className={Style.canvas} data-unavailable={status !== 'running'} tabIndex={interactive ? 0 : -1}
       aria-label={t(interactive ? 'plusInteractiveScreen' : 'plusViewOnly')}
       aria-description={android ? t('plusAndroidToolbarShortcut') : undefined}

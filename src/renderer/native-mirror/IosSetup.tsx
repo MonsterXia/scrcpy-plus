@@ -28,7 +28,9 @@ const errors: Record<string,() => string> = {
   'developer-mode':() => t('iosSetupDeveloperMode'),'developer-trust':() => t('iosSetupLaunchDenied'),'device-locked':() => t('iosSetupUnlock'),
   'trust-computer':() => t('iosSetupTrustComputer'),'helper-unavailable':() => t('iosSetupHelperMissing'),'busy':() => t('iosSetupDeferred'),
 }
-export default observer(function IosSetup({ onReady, onClose, repairing }: { repairing?: boolean; onReady: () => void; onClose: () => void }) {
+export default observer(function IosSetup({ onReady, onClose, repairing, dismissWhenIdle }: {
+  repairing?: boolean; dismissWhenIdle?: boolean; onReady: () => void; onClose: () => void
+}) {
   const [state,setState] = useState<IosSetupState>({phase:'idle'})
   const [email,setEmail] = useState(''), [password,setPassword] = useState(''), [code,setCode] = useState('')
   const [consent,setConsent] = useState(false), [working,setWorking] = useState(false)
@@ -69,20 +71,27 @@ export default observer(function IosSetup({ onReady, onClose, repairing }: { rep
     finally { if (active.current && !challenge && generation === actionGeneration.current) setWorking(false) }
   }
   const pending=working || ['checking','authenticating','verifying','sending','challenge','signing','installing','mounting','starting'].includes(state.phase)
+  useEffect(() => {
+    if (dismissWhenIdle && !pending) onClose()
+  }, [dismissWhenIdle, pending, onClose])
   const stalled = state.phase === 'stalled'
   const occupied = state.phase === 'occupied' || stalled
   const repairLabel = stalled ? t('iosSetupRestartMirror') : t('iosSetupRelease')
   const canRecheck = (repairing && state.phase !== 'login' && state.phase !== 'team') || occupied || state.error === 'session-changed' || state.error === 'release-failed' || state.error === 'release-unavailable'
   const showLogin=!pending && !canRecheck && (!state.authenticated || state.phase==='login')
+  const signingPurpose = <p className={`${Style.setupHelp} ${Style.signingPurpose}`}>{t('iosSetupSigningPurpose')}</p>
   return <Dialog title={t('iosSetupTitle')} size="compact" contentClassName={Style.setupCard}
-    onDismiss={pending ? undefined : onClose} footer={<DialogFooter secondary={!pending && state.authenticated && <details className={Style.accountDetails}>
+    onDismiss={pending ? undefined : onClose} footer={<DialogFooter secondary={!pending && state.authenticated && <>
+      {!showLogin && signingPurpose}
+      <details className={Style.accountDetails}>
         <summary>{t('iosSetupManageAccount')}</summary>
         <div className={Style.accountActions} role="group" aria-describedby="ios-setup-credentials">
           <button type="button" disabled={working} onClick={() => void send({action:'reauthorize'})}>{t('iosSetupReauthorize')}</button>
           <button type="button" disabled={working} onClick={() => void send({action:'logout'})}>{t('iosSetupSignOut')}</button>
         </div>
         <p id="ios-setup-credentials">{t('iosSetupKeepCredentials')}</p>
-      </details>}>
+      </details>
+    </>}>
       {!pending && occupied && state.releaseToken &&
         <button type="button" data-tone="primary" onClick={() => setConfirmToken(state.releaseToken)}>{repairLabel}</button>}
       {!pending && !showLogin && (state.authenticated || canRecheck) && !(occupied && state.releaseToken) && state.phase !== 'team' &&
@@ -96,6 +105,7 @@ export default observer(function IosSetup({ onReady, onClose, repairing }: { rep
     {state.error && <p role="alert" id="ios-setup-error" className={Style.setupError}>{(errors[state.error] || (() => t('iosSetupGenericError')))()}</p>}
     {state.expiresAt && <p>{t('iosSetupExpires')}: {new Date(state.expiresAt).toLocaleString()}</p>}
     {showLogin && <form onSubmit={event => {event.preventDefault();const secret=password;setPassword('');void send({action:'login',email,password:secret})}}>
+      {signingPurpose}
       <label>{t('iosSetupAppleId')}<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required maxLength={254} /></label>
       <label>{t('iosSetupPassword')}<input type="password" autoComplete="off" aria-describedby={state.error ? 'ios-setup-error' : undefined} aria-invalid={state.error === 'invalid-credentials' || undefined} value={password} onChange={e=>setPassword(e.target.value)} required maxLength={4096} /></label>
       <p className={Style.setupHelp}>{t('iosSetupAuthNotice')}</p>

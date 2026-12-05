@@ -4,7 +4,7 @@ const { setup, load, React } = require('./helpers/workspace-renderer.cjs')
 const createRoot = setup(), { act } = React
 async function fixture(t, platform = 'android', transport, extraGlobals = {}, initialSession) {
   const listeners = new Map(), inputs = [], acks = [], decoded = [], outputs = [], fits = []
-  const frameStates = [], decoderErrors = [], videos = []
+  const frameStates = [], decoderErrors = [], videos = [], opens = []
   const installs = [], notices = []
   const main = {
     nativeMirrorInstallApk: async file => installs.push(file),
@@ -12,7 +12,8 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
     automationFrameResult: async () => {},
     on: (name, fn) => { listeners.set(name, fn); return () => listeners.delete(name) },
     nativeMirrorInfo: async () => ({ id: 'owned-session', target: { platform, transport, name: 'Phone' }, state: 'starting', ...initialSession }),
-    nativeMirrorOpen: async () => {}, nativeMirrorVideo: async (...args) => videos.push(args), nativeMirrorInput: async input => inputs.push(input),
+    nativeMirrorOpen: async (...args) => opens.push(args), nativeMirrorVideo: async (...args) => videos.push(args), nativeMirrorInput: async input => inputs.push(input),
+    iosSetup: async () => ({ phase: 'ready', authenticated: true }),
     nativeMirrorAck: async sequence => acks.push(sequence),
     nativeMirrorFit: async (...args) => fits.push(args),
   }
@@ -26,12 +27,12 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
       LunaToolbarSpace: () => null,
     },
     '../screencast/lib/H264Decoder': class { constructor(output, error) { outputs.push(output); decoderErrors.push(error) } push(...args) { decoded.push(args) } destroy() {} },
-  }, { main, preload: { setTitle() {}, getPathForFile: file => file.path }, ...extraGlobals }).default
+  }, { main, preload: { setTitle() {}, getPathForFile: file => file.path }, setInterval, clearInterval, ...extraGlobals }).default
   const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
   await act(async () => root.render(React.createElement(App)))
   t.after(async () => { await act(async () => root.unmount()); host.remove() })
   if (!initialSession) await act(async () => listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
-  return { host, installs, notices, listeners, inputs, acks, decoded, outputs, fits, frameStates, decoderErrors, videos, main }
+  return { host, installs, notices, listeners, inputs, acks, decoded, outputs, fits, frameStates, decoderErrors, videos, opens, main }
 }
 test('decoded dimensions fit the window once and again on screen rotation', async t => {
   const f = await fixture(t), canvas = f.host.querySelector('canvas')
@@ -144,6 +145,50 @@ test('USB iOS video decoder failure requests screenshot fallback', async t => {
   await act(async()=>f.listeners.get('nativeMirrorFrame')({sessionId:'owned-session',sequence:1,timestamp:0,data:new Uint8Array([1])}))
   await act(async()=>f.decoderErrors[0](Error('unsupported video')))
   assert.deepEqual(f.videos, [[false, 'decode-error']])
+})
+
+test('iPhone recovery dialog closes when its mirror resumes without reopening the session', async t => {
+  const f = await fixture(t, 'ios', 'usb', {}, { state: 'error', connectionIssue: 'ios-wda' })
+  assert.match(f.host.querySelector('[role="dialog"]').textContent, /iosSetupReady/)
+
+  await act(async () => f.listeners.get('nativeMirrorState')({ id: 'other-session', state: 'running' }))
+  assert.ok(f.host.querySelector('[role="dialog"]'))
+
+  await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
+  assert.ok(!f.host.querySelector('[role="dialog"]'), 'recovery dialog should close when the mirror resumes')
+  assert.equal(f.opens.length, 1)
+})
+
+test('resuming the mirror does not dismiss a recovery dialog with preparation in flight', async t => {
+  const f = await fixture(t, 'ios', 'usb', {}, { state: 'error', connectionIssue: 'ios-wda' })
+  let finishSetup
+  const prepared = new Promise(resolve => { finishSetup = resolve })
+  f.main.iosSetup = async action => action.action === 'prepare' ? prepared : { phase: 'ready', authenticated: true }
+  const dialog = f.host.querySelector('[role="dialog"]')
+  const prepare = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'iosSetupPrepare')
+  await act(async () => prepare.click())
+
+  await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
+  assert.ok(f.host.querySelector('[role="dialog"]'), 'active preparation must retain its completion handler')
+  assert.equal(f.opens.length, 1)
+
+  await act(async () => finishSetup({ phase: 'ready', authenticated: true }))
+  assert.ok(!f.host.querySelector('[role="dialog"]'))
+  assert.equal(f.opens.length, 2)
+})
+
+test('iPhone settings opened during mirroring stay open across video status updates', async t => {
+  const f = await fixture(t, 'ios', 'usb')
+  await act(async () => document.querySelector('[aria-controls="ios-mirror-tools"]').click())
+  await act(async () => f.host.querySelector('#ios-mirror-tools [aria-label="iosSetupTitle"]').click())
+  const dialog = f.host.querySelector('[role="dialog"]')
+  assert.match(dialog.textContent, /iosSetupReady/)
+  const account = [...dialog.querySelectorAll('details')].find(details => details.querySelector('summary').textContent === 'iosSetupManageAccount')
+  assert.equal(account.open, false)
+  assert.equal(account.previousElementSibling?.textContent, 'iosSetupSigningPurpose')
+
+  await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running', videoMode: 'video' }))
+  assert.ok(f.host.querySelector('[role="dialog"]'))
 })
 
 test('USB iOS always releases a GUI gesture when display metadata disappears mid-gesture', async t => {

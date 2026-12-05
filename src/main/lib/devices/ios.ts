@@ -137,13 +137,20 @@ export class IosMirror {
     clearTimeout(this.timer)
     this.timer = setTimeout(() => {
       const video = this.video, geometry = this.geometry
+      let switchingToScreenshots = false
       const read = video && geometry ? (this.fixedPhoneDisplay
         ? this.readRotation().then(rotation => rotation !== geometry.rotation)
         : this.readGeometry().then(current => !same(current, geometry)))
-        .then(async changed => { if (changed && this.video === video) await this.setVideo(false) }) : this.capture()
+        .then(async changed => {
+          if (!changed || this.video !== video) return
+          switchingToScreenshots = true
+          await this.setVideo(false)
+        }) : this.capture()
       void read.then(() => {
         if (this.readFailures) this.report('connected')
-        this.readFailures = 0; this.schedule()
+        this.readFailures = 0
+        // setVideo schedules polling; leave a post-input refresh scheduled during the switch intact.
+        if (!switchingToScreenshots) this.schedule()
       }, error => {
         if (this.closed) return
         console.warn('iOS frame polling failed:', error instanceof Error ? error.message : 'unknown')
@@ -153,12 +160,12 @@ export class IosMirror {
       })
     }, delay)
   }
-  private refreshAfterTouch(signal: AbortSignal) {
-    if (this.video || this.videoWork) return
+  private refreshAfterGesture(signal: AbortSignal) {
     const refresh = () => {
       if (!signal.aborted && !this.closed && !this.video && !this.videoWork && !this.gesture) this.schedule(0)
     }
-    if (this.readWork) void this.readWork.then(refresh, () => {})
+    const observing = this.videoWork || this.readWork
+    if (observing) void observing.then(refresh, () => {})
     else refresh()
   }
   setVideo(enabled: boolean): Promise<void> {
@@ -291,11 +298,12 @@ export class IosMirror {
         this.gesture = undefined
         await this.validateTouchGeometry(gesture.geometry, signal)
         await this.write('/mobilerun/actions?scale=1', this.actions(gesture.geometry, gesture.points, receivedAt), signal)
-        this.refreshAfterTouch(signal)
+        this.refreshAfterGesture(signal)
       } else if (input.type === 'scroll') {
         await this.validateGeometry(geometry, signal)
         const end = { x: Math.max(0, Math.min(1, input.x + input.dx / 2)), y: Math.max(0, Math.min(1, input.y + input.dy / 2)), at: 250 }
         await this.write('/mobilerun/actions?scale=1', this.actions(geometry, [{ x: input.x, y: input.y, at: 0 }, end]), signal)
+        this.refreshAfterGesture(signal)
       } else if (input.type === 'text') await this.text(input.text, signal)
       else await this.key(input.keyCode, signal)
     })

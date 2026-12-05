@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-05 用户要求先将已完成的 iPhone 投屏修复提 PR，独立审查和 CI 通过后合入，再评估实时拖动。截图刷新、设置弹窗与 Apple ID 说明见 [PR #316](https://github.com/MonsterXia/scrcpy-plus/pull/316) 和[验收记录](ios-usb-wda.md#iphone-设置弹窗与签名说明2026-12-05)。
+
 2026-12-04 按用户要求复核远端 `master`（`d2c80a8c`）的 MIT 重构进度。核对合入记录、Licia 清单、打包许可声明和已有制品及真机证据，更新[主 Runbook](../../RUNBOOK.md#mit-重构进度核对2026-12-04)与 [MIT 迁移 Runbook](mit-runbook.md#当前进度)。
 
 2026-12-04 用户提供专用签名测试 IPA，补齐 [PR #148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 暂缓的 Windows x64 USB 真机项。原样冻结助手通过安装、精确查询、卸载和前后清单比对，见[补验记录](ios-usb-windows-acceptance.md#有效签名-ipa-2026-12-04)。

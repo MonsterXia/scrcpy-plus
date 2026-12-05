@@ -29,6 +29,7 @@
 .setupCard .setupConsent { display: flex; align-items: center; gap: 8px; }
 .setupConsent input { flex-shrink: 0; margin: 0; }
 .setupHelp { font-size: 12px; line-height: 1.6; opacity: .85; }
+.signingPurpose { margin: 0; }
 .setupLinks { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .setupLinks button { padding: 6px 9px; border-radius: 6px; }
 .setupCard .codeInput:not([type='checkbox']) {
