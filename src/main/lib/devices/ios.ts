@@ -153,7 +153,7 @@ export class IosMirror {
       })
     }, delay)
   }
-  private refreshAfterTouch(signal: AbortSignal) {
+  private refreshAfterGesture(signal: AbortSignal) {
     if (this.video || this.videoWork) return
     const refresh = () => {
       if (!signal.aborted && !this.closed && !this.video && !this.videoWork && !this.gesture) this.schedule(0)
@@ -219,12 +219,11 @@ export class IosMirror {
     if (!same(current, expected)) throw new Error('iOS display changed; capture again')
     return current
   }
-  private async validateTouchGeometry(expected: IosGeometry, signal: AbortSignal) {
+  private async validateInputGeometry(expected: IosGeometry, signal = this.lifetime.signal) {
     const video = this.video
     if (!this.fixedPhoneDisplay || !video || this.videoWork) return this.validateGeometry(expected, signal)
-    // ReplayKit was configured from validated full-screen dimensions. During
-    // that iPhone capture, /wda/screen would snapshot the status bar on every
-    // release. Check orientation directly and remeasure if the capture changes.
+    // ReplayKit was configured from validated full-screen dimensions.
+    // Check orientation without snapshotting the status bar for each input.
     const rotation = await this.readRotation(AbortSignal.any([signal, this.lifetime.signal]))
     this.check(signal)
     if (video !== this.video || this.videoWork) {
@@ -289,13 +288,14 @@ export class IosMirror {
         if (previous.x !== input.x || previous.y !== input.y) gesture.points.push({ x: input.x, y: input.y, at: receivedAt })
         if (input.action !== 'up') return
         this.gesture = undefined
-        await this.validateTouchGeometry(gesture.geometry, signal)
+        await this.validateInputGeometry(gesture.geometry, signal)
         await this.write('/mobilerun/actions?scale=1', this.actions(gesture.geometry, gesture.points, receivedAt), signal)
-        this.refreshAfterTouch(signal)
+        this.refreshAfterGesture(signal)
       } else if (input.type === 'scroll') {
-        await this.validateGeometry(geometry, signal)
+        await this.validateInputGeometry(geometry, signal)
         const end = { x: Math.max(0, Math.min(1, input.x + input.dx / 2)), y: Math.max(0, Math.min(1, input.y + input.dy / 2)), at: 250 }
         await this.write('/mobilerun/actions?scale=1', this.actions(geometry, [{ x: input.x, y: input.y, at: 0 }, end]), signal)
+        this.refreshAfterGesture(signal)
       } else if (input.type === 'text') await this.text(input.text, signal)
       else await this.key(input.keyCode, signal)
     })
@@ -338,7 +338,7 @@ export class IosMirror {
         if (![action.dx,action.dy].every(n => Number.isFinite(n) && Math.abs(n) <= 1)) throw new Error('Invalid iOS scroll')
         points.push({ x: Math.max(0,Math.min(1,points[0].x + action.dx / 2)), y: Math.max(0,Math.min(1,points[0].y + action.dy / 2)), at: 250 })
       } else if (action.type !== 'tap') throw new Error('Unsupported iOS action')
-      await this.validateGeometry(geometry, signal)
+      await this.validateInputGeometry(geometry, signal)
       await this.write('/mobilerun/actions?scale=1', this.actions(geometry, points), signal)
     })
   }

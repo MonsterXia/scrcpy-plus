@@ -25,6 +25,7 @@ test('login shows progress immediately while IPC is pending and displays a retur
  const root=createRoot(document.getElementById('root'))
  try {
   await act(async()=>root.render(React.createElement(module.exports.default,{onReady:()=>{readyCalls++},onClose:()=>{}})))
+  assert.match(document.querySelector('form').firstElementChild.textContent, /iosSetupSigningPurpose/)
   await act(async()=>document.querySelector('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true})))
   assert.equal(document.querySelector('[role="status"]').textContent,'iosSetupAuthenticating')
   await act(async()=>finish({phase:'error',error:'helper-unavailable'}))

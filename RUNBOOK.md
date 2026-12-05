@@ -1,5 +1,13 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## iPhone 设置弹窗与签名说明（2026-12-05）
+
+恢复投屏后自动收起恢复弹窗。正常投屏时从工具栏打开「iPhone 设置」仍可管理账号。登录表单和折叠的「管理 Apple ID」上方说明了 Apple ID 的签名用途。两项改动已装入本机版，USB iPhone 已重新出图。见 [验证记录](docs/maintenance/ios-usb-wda.md#iphone-设置弹窗与签名说明2026-12-05)。
+
+## USB iPhone 滚轮和自动化输入延迟（2026-12-05）
+
+连续视频下的滚轮和 CLI 坐标操作改用已有的方向复核。macOS 本地候选在同一台 USB iPhone 13 上复测。连续视频稳定后的滚轮 WDA 校验加执行耗时从约 1.5 秒降到约 0.56 秒。普通拖动从松手到画面变化实测 320–344 毫秒，仍受 XCTest 整段提交限制。复测记录和验收范围见 [输入延迟记录](docs/maintenance/ios-usb-wda.md#滚轮和自动化输入延迟2026-12-05)。
+
 ## MIT 重构进度核对（2026-12-04）
 
 以远端 `master` 的 `d2c80a8c` 为准。Echo 已登记的应用源码重写全部合入，Licia 456/456 个公开模块已换为仓内 TypeScript 输入，Luna 16/16 个包的独立实现及双平台安装资源核对已有记录。hdckit 的主要主机路径已迁移，最新 UITest 仍待鸿蒙真机复验。桌面和独立 CLI/MCP 沿用 AGPL-3.0。下一步处理 iOS 冻结助手、原生制品来源和签名器声明，补齐设备验收后，在同一候选提交上核对 Windows x64、macOS arm64 与 CLI tgz。见 [MIT 迁移当前进度](docs/maintenance/mit-runbook.md#当前进度)及[待处理的许可事项](docs/maintenance/mit-runbook.md#待处理的许可事项)。

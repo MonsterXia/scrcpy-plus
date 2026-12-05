@@ -17,13 +17,13 @@ try {
     import React from 'react'; import {createRoot} from 'react-dom/client';
     import 'luna-toolbar/css'; import './src/renderer/icon.css';
     import App from './src/renderer/native-mirror/App'; import {i18n} from './src/common/util';
-    const listeners = new Map(); window.inputs=[]; window.acks=[]; window.states=[]; window.videos=[]; window.opens=[]; window.failInput=false;
+    const listeners = new Map(); window.inputs=[]; window.acks=[]; window.states=[]; window.videos=[]; window.opens=[]; window.failInput=false; window.setup={phase:'idle'};
     window.emit=(name,data)=>listeners.get(name)?.(data);
     const state={id:'ios:test',state:'running',target:{name:'iPhone USB — SIMULATED',platform:'ios',transport:'usb'}};
     window.main={on:(name,fn)=>{listeners.set(name,fn);return()=>listeners.delete(name)},
       nativeMirrorInfo:async()=>state,nativeMirrorOpen:async restart=>{window.opens.push(restart);window.emit('nativeMirrorState',state)},nativeMirrorFit:async()=>{},
       nativeMirrorInput:async input=>{window.inputs.push(input);if(window.failInput){window.failInput=false;throw Error('simulated input failure')}},nativeMirrorAck:async n=>window.acks.push(n),
-      automationFrameState:async s=>window.states.push(s),automationFrameResult:async()=>{},
+      automationFrameState:async s=>window.states.push(s),automationFrameResult:async()=>{},iosSetup:async()=>window.setup,
       nativeMirrorVideo:async enabled=>{window.videos.push(enabled);window.emit('nativeMirrorState',{...state,videoMode:enabled?'video':'screenshot'})}};
     window.preload={setTitle:()=>{}};
     window.language=locale=>i18n.locale(locale);
@@ -48,12 +48,16 @@ try {
     await page.setViewportSize({width,height:740})
     await page.evaluate(({locale,theme})=>{
       window.language(locale);document.body.classList.toggle('-theme-with-dark-background',theme==='dark');
+      window.setup={phase:'login'};
       document.body.style.setProperty('--color-bg-container',theme==='dark'?'#25282f':'#f4f6f9');
       document.body.style.setProperty('--color-text',theme==='dark'?'#f1f3f7':'#222733');
       window.emit('nativeMirrorState',{id:'ios:test',state:'error',connectionIssue:'ios-wda'});
     },{locale,theme})
     const setupDialog=page.getByRole('dialog')
     await setupDialog.waitFor()
+    const signInNotice=setupDialog.locator('form').getByText(dictionary.iosSetupSigningPurpose,{exact:true})
+    await signInNotice.waitFor()
+    assert.ok((await signInNotice.boundingBox()).y < (await setupDialog.getByLabel(dictionary.iosSetupAppleId,{exact:true}).boundingBox()).y)
     await page.keyboard.press('Escape')
     const card=page.getByRole('alert')
     await card.getByRole('heading',{name:dictionary.plusIosNotReady,exact:true}).waitFor()
@@ -61,8 +65,16 @@ try {
       await page.evaluate(issue=>window.emit('nativeMirrorState',{id:'ios:test',state:'error',connectionIssue:issue}),issue)
       await card.getByText(dictionary[key],{exact:true}).waitFor()
     }
-    await page.evaluate(()=>window.emit('nativeMirrorState',{id:'ios:test',state:'error',connectionIssue:'ios-wda'}))
+    await page.evaluate(()=>{
+      window.setup={phase:'ready',authenticated:true}
+      window.emit('nativeMirrorState',{id:'ios:test',state:'error',connectionIssue:'ios-wda'})
+    })
     await setupDialog.waitFor()
+    const accountNotice=setupDialog.locator('footer').getByText(dictionary.iosSetupSigningPurpose,{exact:true})
+    await accountNotice.waitFor()
+    const account=setupDialog.getByText(dictionary.iosSetupManageAccount,{exact:true})
+    assert.equal(await account.evaluate(summary=>summary.parentElement.open),false)
+    assert.ok((await accountNotice.boundingBox()).y < (await account.boundingBox()).y)
     await page.keyboard.press('Escape')
     await card.getByRole('heading',{name:dictionary.plusIosNotReady,exact:true}).waitFor()
     const before=await page.locator('canvas').boundingBox()
@@ -81,7 +93,7 @@ try {
     const windowsEntry=await page.locator('[aria-controls="ios-mirror-tools"]').boundingBox()
     assert.ok(windowsEntry.x<50,'Windows tools must avoid the native controls on the right')
     await page.evaluate(()=>document.body.classList.add('platform-mac'))
-    designCases.push({locale,theme,width,setupDisclosure:true,canvasGeometryUnchanged:true,rightAlignedTools:true})
+    designCases.push({locale,theme,width,setupDisclosure:true,signingPurposeBeforeLoginAndAccount:true,canvasGeometryUnchanged:true,rightAlignedTools:true})
   }
   await page.setViewportSize({width:460,height:840})
   await page.evaluate(()=>{document.body.classList.remove('-theme-with-dark-background');document.body.style.setProperty('--color-bg-container','#f4f6f9');document.body.style.setProperty('--color-text','#222733')})

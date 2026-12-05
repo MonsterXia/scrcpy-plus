@@ -123,6 +123,41 @@ test('live iPhone video checks orientation before touch without another screen h
   assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), ['/rotation'])
 })
 
+test('live iPhone video validates wheel and automation coordinates without a screen snapshot', async t => {
+  const video = class { async start() {} async close() {} }
+  const f = fixture(t, { model: 'iPhone14,5', video }); await f.start(); await f.mirror.setVideo(true)
+  const display = { width: 780, height: 1688, rotation: 0 }
+  const wheel = { type: 'scroll', x: .8, y: .5, dx: -1, dy: 0 }
+  const tap = { type: 'tap', x: 390, y: 844 }
+
+  f.calls.length = 0
+  await f.mirror.input(wheel, display)
+  await f.mirror.perform(tap, display)
+  assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), [
+    '/rotation', '/mobilerun/actions?scale=1', '/rotation', '/mobilerun/actions?scale=1',
+  ])
+
+  f.rotate(180)
+  f.calls.length = 0
+  await assert.rejects(f.mirror.input(wheel, display), /changed/)
+  await assert.rejects(f.mirror.perform(tap, display), /changed/)
+  assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), ['/rotation', '/rotation'])
+})
+
+test('PNG mode refreshes after wheel input without waiting for the next poll', async t => {
+  const f = fixture(t, { model: 'iPhone14,5' }); await f.start()
+  const display = { width: 390, height: 844, rotation: 0 }
+  f.calls.length = 0
+  await f.mirror.input({ type: 'scroll', x: .8, y: .5, dx: -1, dy: 0 }, display)
+  assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), [
+    '/wda/screen', '/rotation', '/mobilerun/actions?scale=1',
+  ])
+  const deadline = Date.now() + 400
+  while (f.frames.length < 2 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(f.frames.length, 2)
+  assert.ok(f.calls.findLastIndex(call => call.path.endsWith('/screenshot')) > f.calls.findIndex(call => call.path.includes('/actions')))
+})
+
 test('iPhone video polling uses the cheap orientation read and remeasures after rotation', async t => {
   const video = class { async start() {} async close() {} }
   const f = fixture(t, { model: 'iPhone14,5', video }); await f.start(); await f.mirror.setVideo(true)
