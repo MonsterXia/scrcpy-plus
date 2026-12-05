@@ -13,13 +13,14 @@ function fixture(t, options = {}) {
       if (path === '/status') { if(options.failStatus) throw Error('Offline'); return { sessionId: options.statusSession ?? (options.busy ? 'someone-else' : null), value: { ready: true, ...(options.legacy ? {} : {scrcpyPlusProtocolVersion:1,scrcpyPlusRunnerId:options.runnerId || "runner-0001"}) } } }
       if (method === 'DELETE' && options.failDelete) throw Error('WDA HTTP 404')
       if (path === '/session') { if(options.loseSession) {options.statusSession='unacknowledged-session';throw Error('response lost')} if(options.busyRace) return {value:{scrcpyPlusSessionBusy:true}}; return { value: { sessionId: 'our-session' } } }
-      if (path.endsWith('/wda/screen')) return { value: { screenSize: { width: 390, height: 844 }, scale: 3 } }
+      if (path.endsWith('/wda/screen')) return { value: { screenSize: options.screenSize ?? { width: 390, height: 844 }, scale: 3 } }
       if (path.endsWith('/rotation')) await options.onRotation?.()
       if (path.endsWith('/rotation') && options.readDelay) await new Promise(r => setTimeout(r, options.readDelay))
       if (path.endsWith('/rotation')) return { value: { x: 0, y: 0, z: rotation } }
       if (path.endsWith('/source?format=json')) return { value: options.source }
       if (path.endsWith('/screenshot')) { if(options.failRead) { options.failRead--; throw Error('read ECONNRESET') } return { value: png.toString('base64') } }
       if (path.includes('/actions') && options.failInput) throw Error('Lost input acknowledgement')
+      if (path.includes('/actions')) await options.onAction?.()
       return { value: null }
     }
   }
@@ -27,7 +28,7 @@ function fixture(t, options = {}) {
   const { IosMirror } = load('src/main/lib/devices/ios.ts', { './ios-wda': { ...real, WdaClient }, './ios-usbmux': {}, ...(options.video ? {'./ios-video': {IosVideo: options.video}} : {}) })
   const mirror = new IosMirror({ key: 'ios:01234567', connectionId: '01234567', platform: 'ios', transport: 'usb', model: options.model })
   t.after(() => mirror.close())
-  return { mirror, calls, frames, states, rotate: n => { rotation = n }, start: () => mirror.start(f => frames.push(f), s => states.push(s)) }
+  return { mirror, calls, frames, states, rotate: n => { rotation = n }, start: () => mirror.start(f => { frames.push(f); options.onFrame?.(f) }, s => states.push(s)) }
 }
 test('iOS starts with PNG, maps normalized tap to points and only deletes its own WDA session', async t => {
   const f = fixture(t); await f.start()
@@ -123,25 +124,28 @@ test('live iPhone video checks orientation before touch without another screen h
   assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), ['/rotation'])
 })
 
-test('live iPhone video validates wheel and automation coordinates without a screen snapshot', async t => {
+test('live iPhone wheel and automation input check current logical dimensions and map video pixels', async t => {
   const video = class { async start() {} async close() {} }
-  const f = fixture(t, { model: 'iPhone14,5', video }); await f.start(); await f.mirror.setVideo(true)
+  const options = { model: 'iPhone14,5', video }
+  const f = fixture(t, options); await f.start(); await f.mirror.setVideo(true)
   const display = { width: 780, height: 1688, rotation: 0 }
-  const wheel = { type: 'scroll', x: .8, y: .5, dx: -1, dy: 0 }
+  const wheel = { type: 'scroll', x: .75, y: .5, dx: -1, dy: 0 }
   const tap = { type: 'tap', x: 390, y: 844 }
 
   f.calls.length = 0
   await f.mirror.input(wheel, display)
   await f.mirror.perform(tap, display)
-  assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), [
-    '/rotation', '/mobilerun/actions?scale=1', '/rotation', '/mobilerun/actions?scale=1',
+  const calls = JSON.parse(JSON.stringify(f.calls.filter(call => call.path.includes('/actions')).map(call => call.body)))
+  assert.deepEqual(calls, [
+    [{ type: 'pointerDown', x: 292.5, y: 422 }, { type: 'pointerMove', x: 97.5, y: 422, duration: 250 }, { type: 'pointerUp' }],
+    [{ type: 'pointerDown', x: 195, y: 422 }, { type: 'pause', duration: 50 }, { type: 'pointerUp' }],
   ])
 
-  f.rotate(180)
+  options.screenSize = { width: 360, height: 780 }
   f.calls.length = 0
   await assert.rejects(f.mirror.input(wheel, display), /changed/)
   await assert.rejects(f.mirror.perform(tap, display), /changed/)
-  assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), ['/rotation', '/rotation'])
+  assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), ['/wda/screen', '/rotation', '/wda/screen', '/rotation'])
 })
 
 test('PNG mode refreshes after wheel input without waiting for the next poll', async t => {
@@ -156,6 +160,24 @@ test('PNG mode refreshes after wheel input without waiting for the next poll', a
   while (f.frames.length < 2 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10))
   assert.equal(f.frames.length, 2)
   assert.ok(f.calls.findLastIndex(call => call.path.endsWith('/screenshot')) > f.calls.findIndex(call => call.path.includes('/actions')))
+})
+
+test('wheel input acknowledged during video fallback refreshes the PNG after the transition', async t => {
+  let entered, acknowledge
+  const writing = new Promise(resolve => { entered = resolve })
+  const response = new Promise(resolve => { acknowledge = resolve })
+  const options = {
+    video: class { async start() {} async close() {} },
+    onAction: () => { entered(); return response },
+  }
+  const f = fixture(t, options); await f.start(); await f.mirror.setVideo(true)
+  options.onFrame = () => acknowledge()
+  const wheel = f.mirror.input({ type: 'scroll', x: .75, y: .5, dx: -1, dy: 0 }, { width: 390, height: 844, rotation: 0 })
+  await writing
+  await Promise.all([wheel, f.mirror.setVideo(false)])
+  const deadline = Date.now() + 400
+  while (f.frames.length < 3 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(f.frames.length, 3)
 })
 
 test('iPhone video polling uses the cheap orientation read and remeasures after rotation', async t => {
