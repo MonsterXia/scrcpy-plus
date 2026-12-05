@@ -2,7 +2,7 @@
 
 ## iPhone 设置弹窗与签名说明（2026-12-05）
 
-恢复投屏后自动收起恢复弹窗。正常投屏时从工具栏打开「iPhone 设置」仍可管理账号。登录表单和折叠的「管理 Apple ID」上方说明了 Apple ID 的签名用途。两项改动已装入本机版，USB iPhone 已重新出图。见 [验证记录](docs/maintenance/ios-usb-wda.md#iphone-设置弹窗与签名说明2026-12-05)。
+恢复投屏后自动收起空闲的恢复弹窗，正在执行的准备操作继续处理。正常投屏时从工具栏打开「iPhone 设置」仍可管理账号。登录表单和折叠的「管理 Apple ID」上方说明了 Apple ID 的签名用途。本机版已通过 USB iPhone 出图检查，准备操作与恢复并发的情况另由回归测试验证。见 [验证记录](docs/maintenance/ios-usb-wda.md#iphone-设置弹窗与签名说明2026-12-05)。
 
 ## USB iPhone 滚轮和自动化输入延迟（2026-12-05）
 

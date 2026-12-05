@@ -60,10 +60,7 @@ export default observer(function App() {
   const title = info?.target.mirrorTitle || t('screencast')
   useEffect(() => preload.setTitle(title), [title])
   useEffect(() => {
-    if (!iosUsb) return
-    if (status === 'running') {
-      setSetupDialog(current => current === 'recovery' ? undefined : current)
-    } else if (status === 'error' && (connectionIssue === 'ios-wda-stalled' || connectionIssue === 'ios-wda-busy' || (connectionIssue === 'ios-wda' && !presented.current))) {
+    if (iosUsb && status === 'error' && (connectionIssue === 'ios-wda-stalled' || connectionIssue === 'ios-wda-busy' || (connectionIssue === 'ios-wda' && !presented.current))) {
       setSetupDialog(current => current ?? 'recovery')
     }
   }, [iosUsb, connectionIssue, status])
@@ -240,7 +237,9 @@ export default observer(function App() {
       else if (status !== 'running') notify(t('apkDropNotConnected'), { icon: 'error' })
       else apks.forEach(file => void installDroppedApk(file))
     }}>
-    {iosUsb && setupDialog && <IosSetup repairing={connectionIssue === 'ios-wda-stalled'} onClose={() => setSetupDialog(undefined)} onReady={() => { setSetupDialog(undefined); void reconnect() }} />}
+    {iosUsb && setupDialog && <IosSetup repairing={connectionIssue === 'ios-wda-stalled'}
+      dismissWhenIdle={setupDialog === 'recovery' && status === 'running'}
+      onClose={() => setSetupDialog(undefined)} onReady={() => { setSetupDialog(undefined); void reconnect() }} />}
     {!setupDialog && (!interactive || status !== 'running' || decoding) && <div className={!interactive && status === 'running' && !decoding ? undefined : StatusStyle.statusOverlay}>
       {interactive || status !== 'running' || decoding ? <StatusCard title={statusTitle}
         description={decoding ? t('plusNativeDecodeError') : failed || status === 'authorizing' || status === 'waiting' ? statusLabel(status, connectionIssue, presented.current) : t('plusConnectionWaiting')}

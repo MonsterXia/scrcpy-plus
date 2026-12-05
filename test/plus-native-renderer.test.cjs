@@ -159,6 +159,24 @@ test('iPhone recovery dialog closes when its mirror resumes without reopening th
   assert.equal(f.opens.length, 1)
 })
 
+test('resuming the mirror does not dismiss a recovery dialog with preparation in flight', async t => {
+  const f = await fixture(t, 'ios', 'usb', {}, { state: 'error', connectionIssue: 'ios-wda' })
+  let finishSetup
+  const prepared = new Promise(resolve => { finishSetup = resolve })
+  f.main.iosSetup = async action => action.action === 'prepare' ? prepared : { phase: 'ready', authenticated: true }
+  const dialog = f.host.querySelector('[role="dialog"]')
+  const prepare = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'iosSetupPrepare')
+  await act(async () => prepare.click())
+
+  await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
+  assert.ok(f.host.querySelector('[role="dialog"]'), 'active preparation must retain its completion handler')
+  assert.equal(f.opens.length, 1)
+
+  await act(async () => finishSetup({ phase: 'ready', authenticated: true }))
+  assert.ok(!f.host.querySelector('[role="dialog"]'))
+  assert.equal(f.opens.length, 2)
+})
+
 test('iPhone settings opened during mirroring stay open across video status updates', async t => {
   const f = await fixture(t, 'ios', 'usb')
   await act(async () => document.querySelector('[aria-controls="ios-mirror-tools"]').click())

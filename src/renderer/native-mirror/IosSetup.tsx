@@ -28,7 +28,9 @@ const errors: Record<string,() => string> = {
   'developer-mode':() => t('iosSetupDeveloperMode'),'developer-trust':() => t('iosSetupLaunchDenied'),'device-locked':() => t('iosSetupUnlock'),
   'trust-computer':() => t('iosSetupTrustComputer'),'helper-unavailable':() => t('iosSetupHelperMissing'),'busy':() => t('iosSetupDeferred'),
 }
-export default observer(function IosSetup({ onReady, onClose, repairing }: { repairing?: boolean; onReady: () => void; onClose: () => void }) {
+export default observer(function IosSetup({ onReady, onClose, repairing, dismissWhenIdle }: {
+  repairing?: boolean; dismissWhenIdle?: boolean; onReady: () => void; onClose: () => void
+}) {
   const [state,setState] = useState<IosSetupState>({phase:'idle'})
   const [email,setEmail] = useState(''), [password,setPassword] = useState(''), [code,setCode] = useState('')
   const [consent,setConsent] = useState(false), [working,setWorking] = useState(false)
@@ -69,6 +71,9 @@ export default observer(function IosSetup({ onReady, onClose, repairing }: { rep
     finally { if (active.current && !challenge && generation === actionGeneration.current) setWorking(false) }
   }
   const pending=working || ['checking','authenticating','verifying','sending','challenge','signing','installing','mounting','starting'].includes(state.phase)
+  useEffect(() => {
+    if (dismissWhenIdle && !pending) onClose()
+  }, [dismissWhenIdle, pending, onClose])
   const stalled = state.phase === 'stalled'
   const occupied = state.phase === 'occupied' || stalled
   const repairLabel = stalled ? t('iosSetupRestartMirror') : t('iosSetupRelease')
