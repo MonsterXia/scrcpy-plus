@@ -137,13 +137,20 @@ export class IosMirror {
     clearTimeout(this.timer)
     this.timer = setTimeout(() => {
       const video = this.video, geometry = this.geometry
+      let switchingToScreenshots = false
       const read = video && geometry ? (this.fixedPhoneDisplay
         ? this.readRotation().then(rotation => rotation !== geometry.rotation)
         : this.readGeometry().then(current => !same(current, geometry)))
-        .then(async changed => { if (changed && this.video === video) await this.setVideo(false) }) : this.capture()
+        .then(async changed => {
+          if (!changed || this.video !== video) return
+          switchingToScreenshots = true
+          await this.setVideo(false)
+        }) : this.capture()
       void read.then(() => {
         if (this.readFailures) this.report('connected')
-        this.readFailures = 0; this.schedule()
+        this.readFailures = 0
+        // setVideo schedules polling; leave a post-input refresh scheduled during the switch intact.
+        if (!switchingToScreenshots) this.schedule()
       }, error => {
         if (this.closed) return
         console.warn('iOS frame polling failed:', error instanceof Error ? error.message : 'unknown')

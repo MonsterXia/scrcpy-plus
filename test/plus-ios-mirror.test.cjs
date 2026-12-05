@@ -162,11 +162,12 @@ test('PNG mode refreshes after wheel input without waiting for the next poll', a
   assert.ok(f.calls.findLastIndex(call => call.path.endsWith('/screenshot')) > f.calls.findIndex(call => call.path.includes('/actions')))
 })
 
-test('wheel input acknowledged during video fallback refreshes the PNG after the transition', async t => {
+test('wheel input acknowledged during rotation fallback refreshes the PNG before the next poll', async t => {
   let entered, acknowledge
   const writing = new Promise(resolve => { entered = resolve })
   const response = new Promise(resolve => { acknowledge = resolve })
   const options = {
+    model: 'iPhone14,5',
     video: class { async start() {} async close() {} },
     onAction: () => { entered(); return response },
   }
@@ -174,7 +175,8 @@ test('wheel input acknowledged during video fallback refreshes the PNG after the
   options.onFrame = () => acknowledge()
   const wheel = f.mirror.input({ type: 'scroll', x: .75, y: .5, dx: -1, dy: 0 }, { width: 390, height: 844, rotation: 0 })
   await writing
-  await Promise.all([wheel, f.mirror.setVideo(false)])
+  f.rotate(180)
+  await wheel
   const deadline = Date.now() + 400
   while (f.frames.length < 3 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10))
   assert.equal(f.frames.length, 3)
