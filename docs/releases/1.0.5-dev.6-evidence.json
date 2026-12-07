@@ -1,0 +1,1117 @@
+{
+  "version": "1.0.5-dev.6",
+  "publishedAt": "2026-12-07T17:15:13Z",
+  "releaseId": 472636563,
+  "release": "https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6",
+  "preparation": {
+    "url": "https://github.com/MonsterXia/scrcpy-plus/pull/317",
+    "ci": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47844619691",
+    "independentlyReviewedHead": "8bd1fcb0b459f511d4cf29a9e8c23bc89d28ac81",
+    "sourceCommit": "f124773d5e5afd348dc0426eeefbbfd115c20343"
+  },
+  "build": {
+    "sourceCommit": "f124773d5e5afd348dc0426eeefbbfd115c20343",
+    "runId": 47850497091,
+    "runAttempt": 2,
+    "runUrl": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850497091",
+    "artifacts": [
+      {
+        "id": 16079210818,
+        "name": "macos-release-arm64",
+        "digest": "sha256:4a1aa4ed706363f940bde70e46b143d349f6078270bf00277322cbfdd0cdf5e6",
+        "size_in_bytes": 247932216
+      },
+      {
+        "id": 16075492848,
+        "name": "windows-release-x64",
+        "digest": "sha256:0aa0ac554e7ee5020c6bf00947273ebb2d501f47237855ee3ac367ea2e99c007",
+        "size_in_bytes": 286090453
+      }
+    ],
+    "jobs": [
+      {
+        "id": 146756984837,
+        "name": "release-source",
+        "conclusion": "success",
+        "started_at": "2026-12-07T15:09:15Z",
+        "completed_at": "2026-12-07T15:09:21Z",
+        "attempt": 2,
+        "html_url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850497091/job/146756984837"
+      },
+      {
+        "id": 146757079556,
+        "name": "ios-wda / wda",
+        "conclusion": "success",
+        "started_at": "2026-12-07T15:09:24Z",
+        "completed_at": "2026-12-07T15:11:27Z",
+        "attempt": 2,
+        "html_url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850497091/job/146757079556"
+      },
+      {
+        "id": 146756988035,
+        "name": "windows-release",
+        "conclusion": "success",
+        "started_at": "2026-12-07T15:11:30Z",
+        "completed_at": "2026-12-07T15:34:35Z",
+        "attempt": 2,
+        "html_url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850497091/job/146756988035"
+      },
+      {
+        "id": 146756984666,
+        "name": "macos-release",
+        "conclusion": "success",
+        "started_at": "2026-12-07T15:45:55Z",
+        "completed_at": "2026-12-07T16:05:59Z",
+        "attempt": 2,
+        "html_url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850497091/job/146756984666"
+      }
+    ]
+  },
+  "manifest": {
+    "version": "1.0.5-dev.6",
+    "tag": "v1.0.5-dev.6",
+    "repository": "MonsterXia/scrcpy-plus",
+    "sourceCommit": "f124773d5e5afd348dc0426eeefbbfd115c20343",
+    "runId": 47850497091,
+    "runUrl": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850497091",
+    "artifacts": [
+      {
+        "id": 16079210818,
+        "name": "macos-release-arm64",
+        "digest": "sha256:4a1aa4ed706363f940bde70e46b143d349f6078270bf00277322cbfdd0cdf5e6",
+        "size_in_bytes": 247932216
+      },
+      {
+        "id": 16075492848,
+        "name": "windows-release-x64",
+        "digest": "sha256:0aa0ac554e7ee5020c6bf00947273ebb2d501f47237855ee3ac367ea2e99c007",
+        "size_in_bytes": 286090453
+      }
+    ],
+    "validatedAt": "2026-12-07T17:08:58.233Z",
+    "platforms": [
+      {
+        "platform": "win-x64",
+        "installer": "Scrcpy-Plus-1.0.5-dev.6-win-x64.exe",
+        "sha256": "ab4bd9bcd141fedf5f4d1c051db9ac09f386c053797af084c6001841a91a6cc0",
+        "sha512": "3b0MHjYoyPNq7QwcAptmZtv4iQeh3uEgMWarcbqfbdAAEXwST3DPQ53FuyC6s2qtHUYOrc0taYUJKw2g5d7Ljw==",
+        "size": 220580546,
+        "kit": "ios-sign-relink-x86_64-pc-windows-msvc.tar.gz",
+        "kitBuildInfo": {
+          "sourceCommit": "f124773d5e5afd348dc0426eeefbbfd115c20343",
+          "target": "x86_64-pc-windows-msvc",
+          "rustc": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-pc-windows-msvc\nrelease: 1.95.0\nLLVM version: 22.1.2",
+          "cargo": "cargo 1.95.0 (f2d3ce0bd 2026-03-21)",
+          "lockSha256": "8848e8ae0a1ad86de0f8d0d898748c951de336bf1a1a3ae631450af9f13856bd",
+          "buildSignerSha256": "24edb12e373171bcdc4f679c16df80092b870c298414d30d211f345f2eb0c585",
+          "installedSignerSha256": "24edb12e373171bcdc4f679c16df80092b870c298414d30d211f345f2eb0c585",
+          "installer": "Scrcpy Plus-1.0.5-dev.6-win-x64.exe",
+          "installerSha256": "ab4bd9bcd141fedf5f4d1c051db9ac09f386c053797af084c6001841a91a6cc0",
+          "noticesSha256": "2dead307cda7d6b0d3d0dd1275d26a49cf28e4846d7e29f55340f855933baa87"
+        },
+        "authenticode": "NotSigned"
+      },
+      {
+        "platform": "mac-arm64",
+        "installer": "Scrcpy-Plus-1.0.5-dev.6-mac-arm64.dmg",
+        "sha256": "050015fb4da79493bccafbddc3e922c1089457b2d8e5cc6f8d528c81b4e19691",
+        "sha512": "Ki+DBPmviWhxWJi+o1dcXMGsUd3AS0DXFiug2RRrQ8Mj/3Hp9e4ukXt6mVfg62Taht/kvzzub5S1UkhUfibfwA==",
+        "size": 181795006,
+        "kit": "ios-sign-relink-aarch64-apple-darwin.tar.gz",
+        "kitBuildInfo": {
+          "sourceCommit": "f124773d5e5afd348dc0426eeefbbfd115c20343",
+          "target": "aarch64-apple-darwin",
+          "rustc": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: aarch64-apple-darwin\nrelease: 1.95.0\nLLVM version: 22.1.2",
+          "cargo": "cargo 1.95.0 (f2d3ce0bd 2026-03-21)",
+          "lockSha256": "6c9188b46ea91552e8ffdffea07e0d15abe11f5187dd2e92d1ac78060350b216",
+          "clang": "Apple clang version 17.0.0 (clang-1700.0.13.5)\nTarget: arm64-apple-darwin24.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+          "sdk": "15.5",
+          "deploymentTarget": null,
+          "buildSignerSha256": "6e0eeae3e61913c0dc7febde002a1ed6ac7f4dd97dffa609562ca0249e7159c0",
+          "installedSignerSha256": "8db7c4571b704828db0d23404b7b2b95be5df7f518d310e86353f11d2ab14e4e",
+          "installer": "Scrcpy Plus-1.0.5-dev.6-mac-arm64.dmg",
+          "installerSha256": "050015fb4da79493bccafbddc3e922c1089457b2d8e5cc6f8d528c81b4e19691",
+          "noticesSha256": "5fc06ca7be0601587471dc050fa971ed3bf74387937a728de92d32cf1a18c00d"
+        },
+        "notary": {
+          "status": "Accepted",
+          "id": "942d134e-39b6-4d80-a029-dca5d294818e",
+          "teamId": "2DMND6RL8D"
+        }
+      }
+    ],
+    "files": [
+      {
+        "name": "Scrcpy-Plus-1.0.5-dev.6-win-x64.exe",
+        "size": 220580546,
+        "sha256": "ab4bd9bcd141fedf5f4d1c051db9ac09f386c053797af084c6001841a91a6cc0"
+      },
+      {
+        "name": "Scrcpy-Plus-1.0.5-dev.6-win-x64.exe.blockmap",
+        "size": 228560,
+        "sha256": "d0355cc2b4c0131f269d8b903dae3524e73a23f81abc29a1b1703ac4f36c1ec9"
+      },
+      {
+        "name": "latest.yml",
+        "size": 373,
+        "sha256": "07406d28c1d77d224baed31a412367d4191101b69dac02bb3bb5417db8cf3a4a"
+      },
+      {
+        "name": "verification-win-x64.json",
+        "size": 383,
+        "sha256": "3f3c9c8ab63433e9dc649013c2ef6320ae320853ff7e24b65d16ce8cd6e17833"
+      },
+      {
+        "name": "ios-sign-relink-x86_64-pc-windows-msvc.tar.gz",
+        "size": 66053527,
+        "sha256": "b0d82871b1a856195a2b6a4178bb9d2203a1a4b0c7ddcafcdc242c55ad759a71"
+      },
+      {
+        "name": "verification-notary-mac-arm64.json",
+        "size": 111,
+        "sha256": "060b34bcac05747bd3a492212eb66cef169d2e5c074c3646206a9501a9dccd61"
+      },
+      {
+        "name": "scrcpy-plus-cli-1.0.5-dev.6.tgz",
+        "size": 155000,
+        "sha256": "6f4d0cfc2f7783d61ea583bb30b7278de1e243c9638ce2e715a69112e1e4a562"
+      },
+      {
+        "name": "Scrcpy-Plus-1.0.5-dev.6-mac-arm64.dmg",
+        "size": 181795006,
+        "sha256": "050015fb4da79493bccafbddc3e922c1089457b2d8e5cc6f8d528c81b4e19691"
+      },
+      {
+        "name": "Scrcpy-Plus-1.0.5-dev.6-mac-arm64.dmg.blockmap",
+        "size": 191123,
+        "sha256": "86d11dfe4e0cd2d3e0645419f78e7bdc26d5e9e259dcb1c6972fb3e4cce648d9"
+      },
+      {
+        "name": "latest-mac.yml",
+        "size": 377,
+        "sha256": "da6c0a97761d697d257fc4c467df96a5da0b8de07fc957b0adf89fbf1cc150c5"
+      },
+      {
+        "name": "verification-mac-arm64.json",
+        "size": 693,
+        "sha256": "c88aeb6e217a844f504c4220b7dc2751f897f97865bb13dd2b77e647b88ca4fd"
+      },
+      {
+        "name": "ios-sign-relink-aarch64-apple-darwin.tar.gz",
+        "size": 66815509,
+        "sha256": "0dc3247018a7ada4881be57105e52c01a629830bfcc6efbf79bec4fc2bcd2545"
+      },
+      {
+        "name": "release-validation.json",
+        "size": 5917,
+        "sha256": "92b849ac779d82adde5d3e07de2b950f18fe7996fe08bcc43d17235bfc073e1f"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 1285,
+        "sha256": "6ae1599ca263c6115b21c6640f6d28e09d65435bcc8837b8f2682fed0ea84d33"
+      }
+    ]
+  },
+  "audits": {
+    "draft": {
+      "checkedAt": "2026-12-07T17:14:10.223053+00:00",
+      "releaseId": 472636563,
+      "url": "https://github.com/MonsterXia/scrcpy-plus/releases/tag/untagged-b2ee995365d9cc8fd1be",
+      "sourceCommit": "f124773d5e5afd348dc0426eeefbbfd115c20343",
+      "tag": "v1.0.5-dev.6",
+      "draft": true,
+      "prerelease": true,
+      "latestStable": "v1.0.4",
+      "mode": "draft",
+      "downloadedAndVerified": [
+        {
+          "name": "ios-sign-relink-aarch64-apple-darwin.tar.gz",
+          "id": 846579236,
+          "size": 66815509,
+          "sha256": "0dc3247018a7ada4881be57105e52c01a629830bfcc6efbf79bec4fc2bcd2545"
+        },
+        {
+          "name": "ios-sign-relink-x86_64-pc-windows-msvc.tar.gz",
+          "id": 846575205,
+          "size": 66053527,
+          "sha256": "b0d82871b1a856195a2b6a4178bb9d2203a1a4b0c7ddcafcdc242c55ad759a71"
+        },
+        {
+          "name": "latest-mac.yml",
+          "id": 846578517,
+          "size": 377,
+          "sha256": "da6c0a97761d697d257fc4c467df96a5da0b8de07fc957b0adf89fbf1cc150c5"
+        },
+        {
+          "name": "latest.yml",
+          "id": 846574163,
+          "size": 373,
+          "sha256": "07406d28c1d77d224baed31a412367d4191101b69dac02bb3bb5417db8cf3a4a"
+        },
+        {
+          "name": "release-validation.json",
+          "id": 846579985,
+          "size": 5917,
+          "sha256": "92b849ac779d82adde5d3e07de2b950f18fe7996fe08bcc43d17235bfc073e1f"
+        },
+        {
+          "name": "Scrcpy-Plus-1.0.5-dev.6-mac-arm64.dmg",
+          "id": 846576673,
+          "size": 181795006,
+          "sha256": "050015fb4da79493bccafbddc3e922c1089457b2d8e5cc6f8d528c81b4e19691"
+        },
+        {
+          "name": "Scrcpy-Plus-1.0.5-dev.6-mac-arm64.dmg.blockmap",
+          "id": 846578018,
+          "size": 191123,
+          "sha256": "86d11dfe4e0cd2d3e0645419f78e7bdc26d5e9e259dcb1c6972fb3e4cce648d9"
+        },
+        {
+          "name": "Scrcpy-Plus-1.0.5-dev.6-win-x64.exe",
+          "id": 846571859,
+          "size": 220580546,
+          "sha256": "ab4bd9bcd141fedf5f4d1c051db9ac09f386c053797af084c6001841a91a6cc0"
+        },
+        {
+          "name": "Scrcpy-Plus-1.0.5-dev.6-win-x64.exe.blockmap",
+          "id": 846573739,
+          "size": 228560,
+          "sha256": "d0355cc2b4c0131f269d8b903dae3524e73a23f81abc29a1b1703ac4f36c1ec9"
+        },
+        {
+          "name": "scrcpy-plus-cli-1.0.5-dev.6.tgz",
+          "id": 846576361,
+          "size": 155000,
+          "sha256": "6f4d0cfc2f7783d61ea583bb30b7278de1e243c9638ce2e715a69112e1e4a562"
+        },
+        {
+          "name": "SHA256SUMS.txt",
+          "id": 846580355,
+          "size": 1285,
+          "sha256": "6ae1599ca263c6115b21c6640f6d28e09d65435bcc8837b8f2682fed0ea84d33"
+        },
+        {
+          "name": "verification-mac-arm64.json",
+          "id": 846578926,
+          "size": 693,
+          "sha256": "c88aeb6e217a844f504c4220b7dc2751f897f97865bb13dd2b77e647b88ca4fd"
+        },
+        {
+          "name": "verification-notary-mac-arm64.json",
+          "id": 846576027,
+          "size": 111,
+          "sha256": "060b34bcac05747bd3a492212eb66cef169d2e5c074c3646206a9501a9dccd61"
+        },
+        {
+          "name": "verification-win-x64.json",
+          "id": 846574658,
+          "size": 383,
+          "sha256": "3f3c9c8ab63433e9dc649013c2ef6320ae320853ff7e24b65d16ce8cd6e17833"
+        }
+      ],
+      "passed": true
+    },
+    "published": {
+      "checkedAt": "2026-12-07T17:15:28.136245+00:00",
+      "releaseId": 472636563,
+      "url": "https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6",
+      "sourceCommit": "f124773d5e5afd348dc0426eeefbbfd115c20343",
+      "tag": "v1.0.5-dev.6",
+      "draft": false,
+      "prerelease": true,
+      "latestStable": "v1.0.4",
+      "mode": "published",
+      "downloadedAndVerified": [
+        {
+          "name": "ios-sign-relink-aarch64-apple-darwin.tar.gz",
+          "id": 846579236,
+          "size": 66815509,
+          "sha256": "0dc3247018a7ada4881be57105e52c01a629830bfcc6efbf79bec4fc2bcd2545"
+        },
+        {
+          "name": "ios-sign-relink-x86_64-pc-windows-msvc.tar.gz",
+          "id": 846575205,
+          "size": 66053527,
+          "sha256": "b0d82871b1a856195a2b6a4178bb9d2203a1a4b0c7ddcafcdc242c55ad759a71"
+        },
+        {
+          "name": "latest-mac.yml",
+          "id": 846578517,
+          "size": 377,
+          "sha256": "da6c0a97761d697d257fc4c467df96a5da0b8de07fc957b0adf89fbf1cc150c5"
+        },
+        {
+          "name": "latest.yml",
+          "id": 846574163,
+          "size": 373,
+          "sha256": "07406d28c1d77d224baed31a412367d4191101b69dac02bb3bb5417db8cf3a4a"
+        },
+        {
+          "name": "release-validation.json",
+          "id": 846579985,
+          "size": 5917,
+          "sha256": "92b849ac779d82adde5d3e07de2b950f18fe7996fe08bcc43d17235bfc073e1f"
+        },
+        {
+          "name": "Scrcpy-Plus-1.0.5-dev.6-mac-arm64.dmg",
+          "id": 846576673,
+          "size": 181795006,
+          "sha256": "050015fb4da79493bccafbddc3e922c1089457b2d8e5cc6f8d528c81b4e19691"
+        },
+        {
+          "name": "Scrcpy-Plus-1.0.5-dev.6-mac-arm64.dmg.blockmap",
+          "id": 846578018,
+          "size": 191123,
+          "sha256": "86d11dfe4e0cd2d3e0645419f78e7bdc26d5e9e259dcb1c6972fb3e4cce648d9"
+        },
+        {
+          "name": "Scrcpy-Plus-1.0.5-dev.6-win-x64.exe",
+          "id": 846571859,
+          "size": 220580546,
+          "sha256": "ab4bd9bcd141fedf5f4d1c051db9ac09f386c053797af084c6001841a91a6cc0"
+        },
+        {
+          "name": "Scrcpy-Plus-1.0.5-dev.6-win-x64.exe.blockmap",
+          "id": 846573739,
+          "size": 228560,
+          "sha256": "d0355cc2b4c0131f269d8b903dae3524e73a23f81abc29a1b1703ac4f36c1ec9"
+        },
+        {
+          "name": "scrcpy-plus-cli-1.0.5-dev.6.tgz",
+          "id": 846576361,
+          "size": 155000,
+          "sha256": "6f4d0cfc2f7783d61ea583bb30b7278de1e243c9638ce2e715a69112e1e4a562"
+        },
+        {
+          "name": "SHA256SUMS.txt",
+          "id": 846580355,
+          "size": 1285,
+          "sha256": "6ae1599ca263c6115b21c6640f6d28e09d65435bcc8837b8f2682fed0ea84d33"
+        },
+        {
+          "name": "verification-mac-arm64.json",
+          "id": 846578926,
+          "size": 693,
+          "sha256": "c88aeb6e217a844f504c4220b7dc2751f897f97865bb13dd2b77e647b88ca4fd"
+        },
+        {
+          "name": "verification-notary-mac-arm64.json",
+          "id": 846576027,
+          "size": 111,
+          "sha256": "060b34bcac05747bd3a492212eb66cef169d2e5c074c3646206a9501a9dccd61"
+        },
+        {
+          "name": "verification-win-x64.json",
+          "id": 846574658,
+          "size": 383,
+          "sha256": "3f3c9c8ab63433e9dc649013c2ef6320ae320853ff7e24b65d16ce8cd6e17833"
+        }
+      ],
+      "passed": true,
+      "verificationMethod": "metadata readback against fixed IDs from full draft download",
+      "draftDownloadVerifiedAt": "2026-12-07T17:14:10.223053+00:00"
+    }
+  },
+  "runnerCapacityCancellations": [
+    {
+      "job": "macos-release",
+      "id": 146739242405,
+      "url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850497091/job/146739242405"
+    },
+    {
+      "job": "ios-wda / wda",
+      "id": 146739695804,
+      "url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850513636/job/146739695804"
+    },
+    {
+      "job": "ios-wda / wda",
+      "id": 146751482102,
+      "url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850513636/job/146751482102"
+    },
+    {
+      "job": "macos-package-arm64",
+      "id": 146765830789,
+      "url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850513636/job/146765830789"
+    }
+  ],
+  "recovery": {
+    "archiveTransport": "GitHub artifact storage intermittently returned HTTP 503. The complete Windows and macOS build archives were reconstructed from ranged reads and verified against the Actions SHA-256 digests.",
+    "candidateRetry": {
+      "id": 47862250720,
+      "reason": "Mac artifact ZIP egress limit. The replacement verifies the actual tgz on both platforms and pins its hash to the complete archive at staging."
+    },
+    "hostedDraftAttempt": {
+      "id": 47865828350,
+      "result": "Cancelled before tag creation after the local archives and manifest were verified."
+    },
+    "firstPublicRuntimeAttempt": {
+      "id": 47876571288,
+      "result": "Both dev.5 Stable/Beta app checks passed. Retaining the process handle before Playwright shutdown allowed the complete installed matrix to be rerun."
+    }
+  },
+  "upgradeCi": {
+    "id": 47850513636,
+    "url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850513636",
+    "headSha": "f124773d5e5afd348dc0426eeefbbfd115c20343",
+    "attempts": 4,
+    "jobs": [
+      {
+        "name": "changes",
+        "conclusion": "success",
+        "url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850513636/job/146785676463"
+      },
+      {
+        "name": "electron-runtime-probe",
+        "conclusion": "skipped",
+        "url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850513636/job/146785675332"
+      },
+      {
+        "name": "lint",
+        "conclusion": "success",
+        "url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850513636/job/146785678391"
+      },
+      {
+        "name": "test",
+        "conclusion": "success",
+        "url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850513636/job/146785677994"
+      },
+      {
+        "name": "ios-wda / wda",
+        "conclusion": "success",
+        "url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850513636/job/146785678379"
+      },
+      {
+        "name": "macos-package-arm64",
+        "conclusion": "success",
+        "url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850513636/job/146785678221"
+      },
+      {
+        "name": "windows-package",
+        "conclusion": "success",
+        "url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850513636/job/146785681830"
+      }
+    ]
+  },
+  "operations": {
+    "previousCandidate": 47862250720,
+    "candidate": {
+      "id": 47864058178,
+      "url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47864058178",
+      "headSha": "ccc114d821e19e7bb529ff114dade05fc0520825",
+      "attempts": 1,
+      "reports": [
+        {
+          "scope": "candidate",
+          "platform": "win-x64",
+          "source": "f124773d5e5afd348dc0426eeefbbfd115c20343",
+          "releaseBuild": "47850497091",
+          "passed": true,
+          "cli": {
+            "status": "passed",
+            "tools": 44,
+            "cliOffline": true,
+            "mcpInstalled": true,
+            "serviceAbsent": true,
+            "dependenciesBundled": true
+          },
+          "candidate": {
+            "cliSha256": "6f4d0cfc2f7783d61ea583bb30b7278de1e243c9638ce2e715a69112e1e4a562"
+          }
+        },
+        {
+          "scope": "candidate",
+          "platform": "mac-arm64",
+          "source": "f124773d5e5afd348dc0426eeefbbfd115c20343",
+          "releaseBuild": "47850497091",
+          "passed": true,
+          "cli": {
+            "status": "passed",
+            "tools": 44,
+            "cliOffline": true,
+            "mcpInstalled": true,
+            "serviceAbsent": true,
+            "dependenciesBundled": true
+          },
+          "candidate": {
+            "cliSha256": "6f4d0cfc2f7783d61ea583bb30b7278de1e243c9638ce2e715a69112e1e4a562"
+          }
+        }
+      ]
+    },
+    "draft": 47865828350,
+    "previousPublic": 47876571288,
+    "public": {
+      "id": 47877154139,
+      "url": "https://github.com/MonsterXia/scrcpy-plus/actions/runs/47877154139",
+      "headSha": "d86ef1b2c06a08f46ea31bcb422209a2d07386f2",
+      "attempts": 1,
+      "reports": [
+        {
+          "scope": "public",
+          "platform": "win-x64",
+          "source": "f124773d5e5afd348dc0426eeefbbfd115c20343",
+          "releaseBuild": "47850497091",
+          "passed": true,
+          "scenarios": [
+            {
+              "current": "1.0.5-dev.5",
+              "beta": false,
+              "selected": "1.0.4",
+              "updateAvailable": false,
+              "external": []
+            },
+            {
+              "current": "1.0.5-dev.5",
+              "beta": true,
+              "selected": "1.0.5-dev.6",
+              "updateAvailable": true,
+              "external": [
+                "https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6"
+              ]
+            },
+            {
+              "current": "1.0.5-dev.6",
+              "beta": false,
+              "selected": "1.0.4",
+              "updateAvailable": false,
+              "external": []
+            },
+            {
+              "current": "1.0.5-dev.6",
+              "beta": true,
+              "selected": "1.0.5-dev.6",
+              "updateAvailable": false,
+              "external": []
+            }
+          ],
+          "publicKit": {
+            "name": "ios-sign-relink-x86_64-pc-windows-msvc.tar.gz",
+            "kitSha256": "b0d82871b1a856195a2b6a4178bb9d2203a1a4b0c7ddcafcdc242c55ad759a71",
+            "installerSha256": "ab4bd9bcd141fedf5f4d1c051db9ac09f386c053797af084c6001841a91a6cc0",
+            "signerSha256": "24edb12e373171bcdc4f679c16df80092b870c298414d30d211f345f2eb0c585"
+          },
+          "airplayRemovedAfterUpgrade": true
+        },
+        {
+          "scope": "public",
+          "platform": "mac-arm64",
+          "source": "f124773d5e5afd348dc0426eeefbbfd115c20343",
+          "releaseBuild": "47850497091",
+          "passed": true,
+          "scenarios": [
+            {
+              "current": "1.0.5-dev.5",
+              "beta": false,
+              "selected": "1.0.4",
+              "updateAvailable": false,
+              "external": []
+            },
+            {
+              "current": "1.0.5-dev.5",
+              "beta": true,
+              "selected": "1.0.5-dev.6",
+              "updateAvailable": true,
+              "external": [
+                "https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6"
+              ]
+            },
+            {
+              "current": "1.0.5-dev.6",
+              "beta": false,
+              "selected": "1.0.4",
+              "updateAvailable": false,
+              "external": []
+            },
+            {
+              "current": "1.0.5-dev.6",
+              "beta": true,
+              "selected": "1.0.5-dev.6",
+              "updateAvailable": false,
+              "external": []
+            }
+          ],
+          "publicKit": {
+            "name": "ios-sign-relink-aarch64-apple-darwin.tar.gz",
+            "kitSha256": "0dc3247018a7ada4881be57105e52c01a629830bfcc6efbf79bec4fc2bcd2545",
+            "installerSha256": "050015fb4da79493bccafbddc3e922c1089457b2d8e5cc6f8d528c81b4e19691",
+            "signerSha256": "8db7c4571b704828db0d23404b7b2b95be5df7f518d310e86353f11d2ab14e4e"
+          },
+          "airplayRemovedAfterUpgrade": true
+        }
+      ]
+    }
+  },
+  "provider": {
+    "before": [
+      {
+        "repository": "MonsterXia/scrcpy-plus",
+        "current": "1.0.5-dev.5",
+        "checkedAt": "2026-12-07T17:14:29.203Z",
+        "scenarios": [
+          {
+            "platform": "win32",
+            "channel": "latest",
+            "beta": false,
+            "version": "1.0.4",
+            "tag": "v1.0.4",
+            "updateAvailable": false,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/Scrcpy-Harmony-1.0.4-win-x64.exe"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/latest.yml"
+            ]
+          },
+          {
+            "platform": "win32",
+            "channel": "latest",
+            "beta": true,
+            "version": "1.0.5-dev.5",
+            "tag": "v1.0.5-dev.5",
+            "updateAvailable": false,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.5/Scrcpy-Plus-1.0.5-dev.5-win-x64.exe"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.5/latest.yml"
+            ]
+          },
+          {
+            "platform": "darwin",
+            "channel": "latest",
+            "beta": false,
+            "version": "1.0.4",
+            "tag": "v1.0.4",
+            "updateAvailable": false,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/Scrcpy-Harmony-1.0.4-mac-arm64.dmg"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/latest-mac.yml"
+            ]
+          },
+          {
+            "platform": "darwin",
+            "channel": "latest",
+            "beta": true,
+            "version": "1.0.5-dev.5",
+            "tag": "v1.0.5-dev.5",
+            "updateAvailable": false,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.5/Scrcpy-Plus-1.0.5-dev.5-mac-arm64.dmg"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.5/latest-mac.yml"
+            ]
+          }
+        ],
+        "passed": true,
+        "expectations": {
+          "prerelease": {
+            "updateAvailable": false,
+            "version": "1.0.5-dev.5"
+          },
+          "stable": {
+            "updateAvailable": false,
+            "version": "1.0.4"
+          }
+        }
+      },
+      {
+        "repository": "MonsterXia/scrcpy-plus",
+        "current": "1.0.5-dev.6",
+        "checkedAt": "2026-12-07T17:14:29.204Z",
+        "scenarios": [
+          {
+            "platform": "win32",
+            "channel": "latest",
+            "beta": false,
+            "version": "1.0.4",
+            "tag": "v1.0.4",
+            "updateAvailable": false,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/Scrcpy-Harmony-1.0.4-win-x64.exe"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/latest.yml"
+            ]
+          },
+          {
+            "platform": "win32",
+            "channel": "latest",
+            "beta": true,
+            "version": "1.0.5-dev.5",
+            "tag": "v1.0.5-dev.5",
+            "updateAvailable": false,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.5/Scrcpy-Plus-1.0.5-dev.5-win-x64.exe"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.5/latest.yml"
+            ]
+          },
+          {
+            "platform": "darwin",
+            "channel": "latest",
+            "beta": false,
+            "version": "1.0.4",
+            "tag": "v1.0.4",
+            "updateAvailable": false,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/Scrcpy-Harmony-1.0.4-mac-arm64.dmg"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/latest-mac.yml"
+            ]
+          },
+          {
+            "platform": "darwin",
+            "channel": "latest",
+            "beta": true,
+            "version": "1.0.5-dev.5",
+            "tag": "v1.0.5-dev.5",
+            "updateAvailable": false,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.5/Scrcpy-Plus-1.0.5-dev.5-mac-arm64.dmg"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.5/latest-mac.yml"
+            ]
+          }
+        ],
+        "passed": true,
+        "expectations": {
+          "stable": {
+            "version": "1.0.4",
+            "updateAvailable": false
+          },
+          "prerelease": {
+            "version": "1.0.5-dev.5",
+            "updateAvailable": false
+          }
+        }
+      }
+    ],
+    "after": [
+      {
+        "repository": "MonsterXia/scrcpy-plus",
+        "current": "1.0.5-dev.5",
+        "checkedAt": "2026-12-07T17:15:36.922Z",
+        "scenarios": [
+          {
+            "platform": "win32",
+            "channel": "latest",
+            "beta": false,
+            "version": "1.0.4",
+            "tag": "v1.0.4",
+            "updateAvailable": false,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/Scrcpy-Harmony-1.0.4-win-x64.exe"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/latest.yml"
+            ]
+          },
+          {
+            "platform": "win32",
+            "channel": "latest",
+            "beta": true,
+            "version": "1.0.5-dev.6",
+            "tag": "v1.0.5-dev.6",
+            "updateAvailable": true,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.6/Scrcpy-Plus-1.0.5-dev.6-win-x64.exe"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.6/latest.yml"
+            ]
+          },
+          {
+            "platform": "darwin",
+            "channel": "latest",
+            "beta": false,
+            "version": "1.0.4",
+            "tag": "v1.0.4",
+            "updateAvailable": false,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/Scrcpy-Harmony-1.0.4-mac-arm64.dmg"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/latest-mac.yml"
+            ]
+          },
+          {
+            "platform": "darwin",
+            "channel": "latest",
+            "beta": true,
+            "version": "1.0.5-dev.6",
+            "tag": "v1.0.5-dev.6",
+            "updateAvailable": true,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.6/Scrcpy-Plus-1.0.5-dev.6-mac-arm64.dmg"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.6/latest-mac.yml"
+            ]
+          }
+        ],
+        "passed": true,
+        "expectations": {
+          "stable": {
+            "version": "1.0.4",
+            "updateAvailable": false
+          },
+          "prerelease": {
+            "version": "1.0.5-dev.6",
+            "updateAvailable": true
+          }
+        }
+      },
+      {
+        "repository": "MonsterXia/scrcpy-plus",
+        "current": "1.0.5-dev.6",
+        "checkedAt": "2026-12-07T17:15:36.922Z",
+        "scenarios": [
+          {
+            "platform": "win32",
+            "channel": "latest",
+            "beta": false,
+            "version": "1.0.4",
+            "tag": "v1.0.4",
+            "updateAvailable": false,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/Scrcpy-Harmony-1.0.4-win-x64.exe"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/latest.yml"
+            ]
+          },
+          {
+            "platform": "win32",
+            "channel": "latest",
+            "beta": true,
+            "version": "1.0.5-dev.6",
+            "tag": "v1.0.5-dev.6",
+            "updateAvailable": false,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.6/Scrcpy-Plus-1.0.5-dev.6-win-x64.exe"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.6/latest.yml"
+            ]
+          },
+          {
+            "platform": "darwin",
+            "channel": "latest",
+            "beta": false,
+            "version": "1.0.4",
+            "tag": "v1.0.4",
+            "updateAvailable": false,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/Scrcpy-Harmony-1.0.4-mac-arm64.dmg"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.4/latest-mac.yml"
+            ]
+          },
+          {
+            "platform": "darwin",
+            "channel": "latest",
+            "beta": true,
+            "version": "1.0.5-dev.6",
+            "tag": "v1.0.5-dev.6",
+            "updateAvailable": false,
+            "files": [
+              "https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.6/Scrcpy-Plus-1.0.5-dev.6-mac-arm64.dmg"
+            ],
+            "requests": [
+              "api.github.com/repos/MonsterXia/scrcpy-plus/releases?per_page=100&page=1",
+              "github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.6/latest-mac.yml"
+            ]
+          }
+        ],
+        "passed": true,
+        "expectations": {
+          "prerelease": {
+            "updateAvailable": false,
+            "version": "1.0.5-dev.6"
+          },
+          "stable": {
+            "updateAvailable": false,
+            "version": "1.0.4"
+          }
+        }
+      }
+    ]
+  },
+  "local": {
+    "platform": "Windows x64",
+    "npm": {
+      "passed": 2484,
+      "skipped": 15,
+      "failed": 0,
+      "liciaEachModePassed": 606,
+      "liciaEachModePending": 4
+    },
+    "python": {
+      "passed": 67,
+      "dependencySetup": "pip install -r native/ios-device/requirements.lock"
+    },
+    "lintAndI18n": true,
+    "productionBundles": [
+      "main",
+      "preload",
+      "renderer"
+    ],
+    "nativeMenuLocales": [
+      "en-US",
+      "zh-CN"
+    ],
+    "iosElectron": {
+      "scope": "Real Electron production React renderer; simulated device IPC, no physical iPhone",
+      "cases": [
+        {
+          "locale": "en-US",
+          "png": true,
+          "tapMetadata": true,
+          "home": true,
+          "videoToggle": true,
+          "edgeToEdge": true,
+          "floatingToolsDoNotResizeCanvas": true,
+          "connectionErrorDoesNotResizeCanvas": true,
+          "staleFrameDimmed": true,
+          "recoveryClearsError": true,
+          "inputErrorNonBlocking": true,
+          "explicitReconnectRestoresInput": true
+        },
+        {
+          "locale": "zh-CN",
+          "png": true,
+          "tapMetadata": true,
+          "home": true,
+          "videoToggle": true,
+          "edgeToEdge": true,
+          "floatingToolsDoNotResizeCanvas": true,
+          "connectionErrorDoesNotResizeCanvas": true,
+          "staleFrameDimmed": true,
+          "recoveryClearsError": true,
+          "inputErrorNonBlocking": true,
+          "explicitReconnectRestoresInput": true
+        }
+      ],
+      "designCases": [
+        {
+          "locale": "en-US",
+          "theme": "light",
+          "width": 280,
+          "setupDisclosure": true,
+          "signingPurposeBeforeLoginAndAccount": true,
+          "canvasGeometryUnchanged": true,
+          "rightAlignedTools": true
+        },
+        {
+          "locale": "en-US",
+          "theme": "light",
+          "width": 460,
+          "setupDisclosure": true,
+          "signingPurposeBeforeLoginAndAccount": true,
+          "canvasGeometryUnchanged": true,
+          "rightAlignedTools": true
+        },
+        {
+          "locale": "en-US",
+          "theme": "dark",
+          "width": 280,
+          "setupDisclosure": true,
+          "signingPurposeBeforeLoginAndAccount": true,
+          "canvasGeometryUnchanged": true,
+          "rightAlignedTools": true
+        },
+        {
+          "locale": "en-US",
+          "theme": "dark",
+          "width": 460,
+          "setupDisclosure": true,
+          "signingPurposeBeforeLoginAndAccount": true,
+          "canvasGeometryUnchanged": true,
+          "rightAlignedTools": true
+        },
+        {
+          "locale": "zh-CN",
+          "theme": "light",
+          "width": 280,
+          "setupDisclosure": true,
+          "signingPurposeBeforeLoginAndAccount": true,
+          "canvasGeometryUnchanged": true,
+          "rightAlignedTools": true
+        },
+        {
+          "locale": "zh-CN",
+          "theme": "light",
+          "width": 460,
+          "setupDisclosure": true,
+          "signingPurposeBeforeLoginAndAccount": true,
+          "canvasGeometryUnchanged": true,
+          "rightAlignedTools": true
+        },
+        {
+          "locale": "zh-CN",
+          "theme": "dark",
+          "width": 280,
+          "setupDisclosure": true,
+          "signingPurposeBeforeLoginAndAccount": true,
+          "canvasGeometryUnchanged": true,
+          "rightAlignedTools": true
+        },
+        {
+          "locale": "zh-CN",
+          "theme": "dark",
+          "width": 460,
+          "setupDisclosure": true,
+          "signingPurposeBeforeLoginAndAccount": true,
+          "canvasGeometryUnchanged": true,
+          "rightAlignedTools": true
+        }
+      ],
+      "h264WebCodecs": true,
+      "pngFallback": true,
+      "rotationMetadata": true,
+      "errors": []
+    },
+    "electronApplicationLog": {
+      "passed": true,
+      "engine": "Electron",
+      "platform": "win32",
+      "keywordAndLevel": true,
+      "stackContinuation": true,
+      "retainedSelection": true,
+      "copyThroughRenderer": true,
+      "utf8SaveThroughProductionIpc": true,
+      "fixtures": [
+        "clipboard",
+        "saveDialog"
+      ]
+    }
+  },
+  "remaining": [
+    "No new physical-device tests of dev.6 on this host. USB iPhone playback, rotation, input and recovery; first-time WDA setup and actual seven-day renewal remain pending on the release.",
+    "Android physical unplug/reconnect and HarmonyOS physical UITest/video/JPEG recovery remain pending on the release.",
+    "The Windows installer is unsigned. No update was installed on the maintainer’s workstation."
+  ]
+}

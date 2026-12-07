@@ -14,6 +14,10 @@ The 1.0.5-dev.3 prerelease adds in-app Apple ID sign-in, WDA preparation and ren
 
 Development automation: the shared local service, standalone Node CLI and [MCP stdio adapter](docs/scrcpy-plus/automation/mcp.md) expose sessions, screenshots, input, mirror window layouts, Android and Harmony workspace tools, and USB iOS overview. See the [automation guide](docs/scrcpy-plus/automation/README.md) and [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md). Local simulated workflows pass; physical-device automation and Windows automation end-to-end acceptance remain pending.
 
+## 1.0.5-dev.6 development prerelease
+
+[Download Scrcpy Plus 1.0.5-dev.6](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6) for Windows x64 or Apple Silicon Mac. This release improves USB iPhone input and recovery, adds filters and plain-text export to Application Logs, and temporarily disables wireless AirPlay reception. [Release notes](docs/releases/1.0.5-dev.6.md)
+
 ## 1.0.5-dev.5 development prerelease
 
 [Download Scrcpy Plus 1.0.5-dev.5](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5) for Windows x64 or Mac Apple Silicon. This release adds USB iPhone workspace tools and merged-window PNG capture. CLI and MCP now expose 44 operations in total. The standalone client includes the agent command reference. [Release notes](docs/releases/1.0.5-dev.5.md)
