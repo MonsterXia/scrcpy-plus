@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-07 用户要求按项目规范规划新的开发版本。根据 GitHub 标签、Release 与远端主干，以及当前 CI 和制品清单，编制 [1.0.5-dev.6 开发预发布计划](../superpowers/plans/2026-12-07-release-1.0.5-dev.6.md)。用户随后授权按计划执行，版本准备见 [PR #317](https://github.com/MonsterXia/scrcpy-plus/pull/317)。
+
 2026-12-05 用户要求先将已完成的 iPhone 投屏修复提 PR，独立审查和 CI 通过后合入，再评估实时拖动。截图刷新、设置弹窗与 Apple ID 说明见 [PR #316](https://github.com/MonsterXia/scrcpy-plus/pull/316) 和[验收记录](ios-usb-wda.md#iphone-设置弹窗与签名说明2026-12-05)。
 
 2026-12-04 按用户要求复核远端 `master`（`d2c80a8c`）的 MIT 重构进度。核对合入记录、Licia 清单、打包许可声明和已有制品及真机证据，更新[主 Runbook](../../RUNBOOK.md#mit-重构进度核对2026-12-04)与 [MIT 迁移 Runbook](mit-runbook.md#当前进度)。
