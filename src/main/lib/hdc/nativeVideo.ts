@@ -10,7 +10,7 @@ import { GrpcMessages, NativeVideoFrame, parseVideoReply } from './nativeVideoPr
 import { loadNativeLibraries, supportsNativeVideo } from './nativeVideoResources'
 import { NativeVideoPreference } from './nativeVideoPreference'
 import { NativeOwner, NativeVideoOwnership } from './nativeVideoOwnership'
-import { recoverDisconnectedNative } from './nativeVideoRecovery'
+import { checkIdleNativeSocket, recoverDisconnectedNative } from './nativeVideoRecovery'
 
 const execute = promisify(execFile)
 const REMOTE_SOCKET = 'localabstract:scrcpy_grpc_socket'
@@ -162,7 +162,7 @@ export class NativeVideo {
   private forwardConfirmed = false
   private launchUnconfirmed = false
   private bootId?: string
-  private assertRetiredStopRoute?: () => void
+  private assertRetiredProcessRoute?: () => void
   private preferred?: string
   private preference?: NativeVideoPreference
   private preferenceIdentity?: string
@@ -249,14 +249,15 @@ export class NativeVideo {
     return stdout.trim()
   }
 
-  private hasForward(inventory: string, port: number, requireExclusive = false) {
+  private hasForward(inventory: string, port?: number, requireExclusive = false) {
     if (inventory === '[Empty]') return false
     const rows = inventory.split(/\r?\n/).filter(line => line.trim()).map(line => line.trim().split(/\s+/))
     if (!rows.length || rows.some(row => row.length !== 4 || !['[Forward]', '[Reverse]'].includes(row[3]))) {
       throw new Error('Native forward inventory unconfirmed')
     }
     const found = rows.some(([device, local, remote, kind]) =>
-      kind === '[Forward]' && device === this.options.connectKey && local === `tcp:${port}` && remote === REMOTE_SOCKET)
+      kind === '[Forward]' && device === this.options.connectKey && remote === REMOTE_SOCKET &&
+      (port === undefined || local === `tcp:${port}`))
     if (found && requireExclusive && rows.filter(([, local, , kind]) => kind === '[Forward]' && local === `tcp:${port}`).length !== 1) {
       throw new Error('Retired native forward is ambiguous')
     }
@@ -490,15 +491,17 @@ export class NativeVideo {
         throw new Error('Native cleanup authority changed')
       }
     }
-    const confirmForwardGone = async () => {
-      if (!this.forwarded) return
+    const confirmForwardGone = async (blockAny: boolean) => {
+      if (!this.forwarded && !blockAny) return
       const port = owner.port
-      if (!port || port !== this.port || !this.forwardConfirmed) {
+      if (this.forwarded && (!port || port !== this.port || !this.forwardConfirmed)) {
         throw new Error('Retired native forward identity unconfirmed')
       }
-      const present = this.hasForward(await command(['fport', 'ls']), port, true)
+      const inventory = await command(['fport', 'ls'])
+      const recordedForward = this.forwarded && this.hasForward(inventory, port, true)
+      const otherForward = blockAny && this.hasForward(inventory)
       await checkBoot()
-      if (present) throw new Error('Retired native forward is still present')
+      if (recordedForward || otherForward) throw new Error('Retired native forward is still present')
     }
 
     await checkBoot()
@@ -509,25 +512,25 @@ export class NativeVideo {
     }
     if (!pids.length && !this.bootId) {
       // An empty inventory alone cannot identify a device on a new route.
-      if (!this.assertRetiredStopRoute) throw new Error('Retired native process identity unconfirmed')
-      this.assertRetiredStopRoute()
+      if (!this.assertRetiredProcessRoute) throw new Error('Retired native process identity unconfirmed')
+      this.assertRetiredProcessRoute()
     }
-    await confirmForwardGone()
+    await confirmForwardGone(pids.length > 0 || Boolean(this.assertRetiredProcessRoute))
 
     if (pids.length) {
       // The old stream and its HDC forward are gone. The nonce in the
-      // command line binds the surviving process even when boot_id is denied.
-      await this.stopRecordedProcess(owner, read)
-      this.assertRetiredStopRoute = route.assertCurrent
+      // command line binds this route even if the stop reply is later lost.
+      this.assertRetiredProcessRoute = route.assertCurrent
+      await this.stopRecordedProcess(owner, read, true)
       if ((await this.ownedPids(read, owner)).length) throw new Error('Retired native process stop unconfirmed')
-      await confirmForwardGone()
+      await confirmForwardGone(true)
     }
 
     const file = `/data/local/tmp/${owner.name}`
     const checkFile = () => read(`if [ -e ${file} ] || [ -L ${file} ]; then echo retained; else echo removed; fi`)
     let status: string
-    if (this.assertRetiredStopRoute) {
-      // Keep the stop acknowledgement so a failed removal can be retried.
+    if (this.assertRetiredProcessRoute) {
+      // The positively identified route has now confirmed the process is gone.
       await checkBoot()
       await read(`rm -f ${file}`)
       status = await checkFile()
@@ -544,6 +547,7 @@ export class NativeVideo {
   private async stopRecordedProcess(
     owner: Omit<NativeOwner, 'hostPid'>,
     shell: (command: string) => Promise<string>,
+    requireIdleSocket = false,
   ) {
     const result = await shell(`processes=$(ps -ef) || exit 1
 matched=
@@ -556,7 +560,9 @@ done <<NATIVE_PROCESSES
 $processes
 NATIVE_PROCESSES
 [ "$matched" = yes ] || exit 1
-stat=$(cat /proc/${owner.devicePid}/stat) || exit 1
+${requireIdleSocket ? `${checkIdleNativeSocket}
+check_unix || exit 1
+` : ''}stat=$(cat /proc/${owner.devicePid}/stat) || exit 1
 rest=\${stat##*) }
 set -- $rest
 shift 19 || exit 1
@@ -587,7 +593,7 @@ kill -9 ${owner.devicePid} && echo stopped`)
     this.name = undefined
     this.recorded = undefined
     this.bootId = undefined
-    this.assertRetiredStopRoute = undefined
+    this.assertRetiredProcessRoute = undefined
     this.port = undefined
     this.forwarded = false
     this.forwardConfirmed = false

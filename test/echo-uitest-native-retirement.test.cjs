@@ -6,6 +6,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { test } = require('node:test')
 const { promisify } = require('node:util')
+const executeShell = promisify(require('node:child_process').execFile)
 const { libraries } = require('../vendor/native-video/manifest.json')
 const load = require('./helpers/load-automation.cjs')
 const { screencastMain } = require('./helpers/screencast-main.cjs')
@@ -105,9 +106,40 @@ async function fixture(t, warmup = false, boot = originalBoot) {
     state.mutations.push(args)
     if (command.startsWith('uitest start-daemon')) state.process = command
     if (command.startsWith('rm -f ')) state.fileRetained = false
+    if (command.includes('echo stopped')) {
+      const shell = process.platform === 'win32'
+        ? path.join(process.env.ProgramFiles || 'C:/Program Files', 'Git/bin/bash.exe') : '/bin/sh'
+      const script = `ps() { printf '%s\\n' "$TEST_PS"; }
+cat() {
+  case "$1" in
+    "/proc/$TEST_PID/stat") printf '%s\\n' "$TEST_STAT" ;;
+    /proc/net/unix) printf '%s\\n' "$TEST_SOCKETS" ;;
+    *) return 1 ;;
+  esac
+}
+kill() { printf '%s\\n' "WOULD_KILL:$*"; }
+${command}`
+      const { stdout } = await executeShell(shell, ['-c', script], {
+        env: {
+          ...process.env,
+          TEST_PID: state.pid,
+          TEST_PS: `${processHeader}\nshell ${state.pid} 1 0 00:00 ? 00:00 ${state.process}`,
+          TEST_STAT: `${state.pid} (uitest) S ${'0 '.repeat(18)}${state.startedAtStop ?? state.started} 0`,
+          TEST_SOCKETS: `${socketHeader}\n00: 02 00 00010000 0001 01 123 @scrcpy_grpc_socket` +
+            (state.peerAtStop ? '\n00: 02 00 00000000 0001 03 124 @scrcpy_grpc_socket' : ''),
+        },
+        timeout: 5000,
+      })
+      assert.equal(stdout.trim(), `WOULD_KILL:-9 ${state.pid}\nstopped`)
+      state.process = undefined
+      if (state.loseStopReply) {
+        state.loseStopReply()
+        throw new Error('lost stop reply')
+      }
+      return respond('stopped')
+    }
     if (command.includes('kill -9 ')) {
       state.process = undefined
-      if (command.includes('echo stopped')) return respond('stopped')
     }
     return respond('')
   }
@@ -208,6 +240,45 @@ test('failed removal after a guarded stop retains the retired lease until the li
   assert.equal(state.fileRetained, false)
   assert.equal(state.mutations.filter(args => args[1].includes('kill -9')).length, 1)
 })
+
+test('a lost guarded stop reply can be reconciled on the positively identified route', async t => {
+  const { h, window, state } = await fixture(t, false, '')
+  state.forward = undefined
+  state.fileRetained = true
+  const replyLost = Promise.withResolvers()
+  state.loseStopReply = replyLost.resolve
+  h.loseTracker()
+
+  await replyLost.promise
+  assert.equal(state.process, undefined)
+  await h.closeCapture(window)
+  assert.equal(state.fileRetained, false)
+  assert.equal(state.mutations.filter(args => args[1].includes('kill -9')).length, 1)
+})
+
+test('retired cleanup preserves native video forwarded through another local port', async t => {
+  const { h, window, state } = await fixture(t)
+  state.forward = state.forward.replace(/tcp:\d+/, 'tcp:4')
+  const mutations = state.mutations.length
+  h.loseTracker()
+
+  await assert.rejects(h.closeCapture(window), /native forward is still present/)
+  assert.ok(state.process)
+  assert.equal(state.mutations.length, mutations)
+})
+
+for (const change of ['peer connected', 'PID recycled']) {
+  test(`the retired shell guard cannot signal after ${change} at dispatch`, async t => {
+    const { h, window, state } = await fixture(t)
+    state.forward = undefined
+    state.peerAtStop = change === 'peer connected'
+    if (change === 'PID recycled') state.startedAtStop = '999'
+    h.loseTracker()
+
+    await assert.rejects(h.closeCapture(window), { code: 1, stdout: '' })
+    assert.ok(state.process)
+  })
+}
 
 for (const event of ['remove', 'trackerLost']) {
   test(`native ${event} closes the original stream and permits same-key capture after inventory confirms cleanup`, async t => {
