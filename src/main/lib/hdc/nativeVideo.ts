@@ -466,7 +466,7 @@ export class NativeVideo {
 
   private async confirmRetiredCleanup(bindCleanupRoute: BindNativeCleanupRoute) {
     const owner = this.recorded
-    if (!owner || owner.name !== this.name || !this.bootId || this.launchUnconfirmed) {
+    if (!owner || owner.name !== this.name || this.launchUnconfirmed) {
       throw new Error('Retired native process identity unconfirmed')
     }
 
@@ -485,21 +485,12 @@ export class NativeVideo {
     }
     const read = (shell: string) => command(['shell', shell])
     const checkBoot = async () => {
-      if ((await read(READ_BOOT_ID)).toLowerCase() !== this.bootId) {
+      if (this.bootId && (await read(READ_BOOT_ID)).toLowerCase() !== this.bootId) {
         throw new Error('Native cleanup authority changed')
       }
     }
-
-    await checkBoot()
-    const pids = await this.ownedPids(read, owner)
-    if (pids.length) {
-      if (pids.length !== 1 || pids[0] !== owner.devicePid || await this.readStartTime(owner.devicePid, read) !== owner.started) {
-        throw new Error('Retired native process identity changed')
-      }
-      throw new Error('Retired native process is still running')
-    }
-
-    if (this.forwarded) {
+    const confirmForwardGone = async () => {
+      if (!this.forwarded) return
       const port = owner.port
       if (!port || port !== this.port || !this.forwardConfirmed) {
         throw new Error('Retired native forward identity unconfirmed')
@@ -508,11 +499,53 @@ export class NativeVideo {
       await checkBoot()
       if (present) throw new Error('Retired native forward is still present')
     }
-    // Keep the journal for a future live-route reclaim if the inert copy remains.
+
+    await checkBoot()
+    const pids = await this.ownedPids(read, owner)
+    if (pids.length && (pids.length !== 1 || pids[0] !== owner.devicePid ||
+      await this.readStartTime(owner.devicePid, read) !== owner.started)) {
+      throw new Error('Retired native process identity changed')
+    }
+    await confirmForwardGone()
+
     const file = `/data/local/tmp/${owner.name}`
+    if (pids.length) {
+      // The old stream and its HDC forward are gone. The nonce in the
+      // command line binds the surviving process even when boot_id is denied.
+      await this.stopRecordedProcess(owner, read, file)
+      if ((await this.ownedPids(read, owner)).length) throw new Error('Retired native process stop unconfirmed')
+      await confirmForwardGone()
+    }
+    // Keep the journal for a future live-route reclaim if the inert copy remains.
     const status = await read(`if [ -e ${file} ] || [ -L ${file} ]; then echo retained; else echo removed; fi`).catch(() => '')
     await checkBoot()
+    route.assertCurrent()
     if (status === 'removed') await this.ownership?.clear(owner.name)
+  }
+
+  private async stopRecordedProcess(
+    owner: Omit<NativeOwner, 'hostPid'>,
+    shell: (command: string) => Promise<string>,
+    file?: string,
+  ) {
+    const result = await shell(`processes=$(ps -ef) || exit 1
+matched=
+while read -r user pid ppid cpu stime tty time command; do
+  [ "$pid" = "${owner.devicePid}" ] || continue
+  case "$command" in
+    "uitest start-daemon singleness --extension-name ${owner.name} "*|"/system/bin/uitest start-daemon singleness --extension-name ${owner.name} "*) matched=yes ;;
+  esac
+done <<NATIVE_PROCESSES
+$processes
+NATIVE_PROCESSES
+[ "$matched" = yes ] || exit 1
+stat=$(cat /proc/${owner.devicePid}/stat) || exit 1
+rest=\${stat##*) }
+set -- $rest
+shift 19 || exit 1
+[ "$1" = "${owner.started}" ] || exit 1
+kill -9 ${owner.devicePid} && ${file ? `rm -f ${file} && ` : ''}echo stopped`)
+    if (result !== 'stopped') throw new Error('Native process stop unconfirmed')
   }
 
   async stop(checkBeforeFirstWrite?: () => void, bindCleanupRoute?: BindNativeCleanupRoute) {
@@ -553,13 +586,7 @@ export class NativeVideo {
         throw new Error('Native process changed; refusing to stop a replacement')
       }
       beginWrite()
-      const result = await this.shell(`stat=$(cat /proc/${owner.devicePid}/stat) || exit 1
-rest=\${stat##*) }
-set -- $rest
-shift 19
-[ "$1" = "${owner.started}" ] || exit 1
-kill -9 ${owner.devicePid} && echo stopped`)
-      if (result !== 'stopped') throw new Error('Native process stop unconfirmed')
+      await this.stopRecordedProcess(owner, command => this.shell(command))
     } else for (const pid of pids) {
       beginWrite()
       await this.shell(`kill -9 ${pid}`)

@@ -17,10 +17,10 @@ const processHeader = 'UID PID PPID C STIME TTY TIME CMD'
 const socketHeader = 'Num RefCount Protocol Flags Type St Inode Path'
 const remote = 'localabstract:scrcpy_grpc_socket'
 
-async function fixture(t, warmup = false) {
+async function fixture(t, warmup = false, boot = originalBoot) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'uitest-native-retirement-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
-  const state = { boot: originalBoot, started: '812', pid: '731', starts: [], stops: [], commands: [], mutations: [] }
+  const state = { boot, started: '812', pid: '731', starts: [], stops: [], commands: [], mutations: [] }
   const sockets = new Set()
   const server = http2.createServer()
   server.on('session', socket => {
@@ -78,7 +78,9 @@ async function fixture(t, warmup = false) {
     if (command.startsWith('test -f ')) return respond('available')
     if (command.startsWith('test ! -e ')) return respond('removed')
     if (command.startsWith('if [ -e ')) return respond(state.fileRetained ? 'retained' : 'removed')
-    if (command === 'cat /proc/sys/kernel/random/boot_id') return respond(state.boot)
+    if (command === 'cat /proc/sys/kernel/random/boot_id') {
+      return state.boot ? respond(state.boot) : { stdout: '', stderr: 'Permission denied' }
+    }
     if (command.startsWith('cat /proc/net/unix')) {
       const sockets = state.process || state.foreignSocket ? '\n00: 02 00 00010000 0001 01 123 @scrcpy_grpc_socket' : ''
       const marker = command.includes('&& echo ') ? '\n' + command.split('&& echo ')[1] : ''
@@ -129,6 +131,25 @@ async function fixture(t, warmup = false) {
   assert.equal(state.starts.length, warmup ? 0 : 1)
   return { h, window, state }
 }
+
+test('a surviving native capture can reopen after its HDC forward is lost on firmware without boot_id', async t => {
+  const { h, window, state } = await fixture(t, false, '')
+  state.forward = undefined
+  const previousProcess = state.process
+  const mutations = state.mutations.length
+  h.loseTracker()
+
+  await h.closeCapture(window)
+  assert.equal(state.process, undefined)
+  assert.equal(state.mutations.slice(mutations).filter(args => args[1].includes('kill -9')).length, 1)
+  assert.equal(state.mutations.slice(mutations).some(args => args[0] === 'fport'), false)
+  window.destroy()
+  h.show()
+  await h.start()
+  assert.equal(state.starts.length, 2)
+  assert.notEqual(state.process, previousProcess)
+  await h.closeCapture(h.current())
+})
 
 for (const event of ['remove', 'trackerLost']) {
   test(`native ${event} closes the original stream and permits same-key capture after inventory confirms cleanup`, async t => {

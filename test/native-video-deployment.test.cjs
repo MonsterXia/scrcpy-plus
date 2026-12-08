@@ -363,8 +363,8 @@ for (const sameIdentity of [true, false]) {
   })
 }
 
-for (const replacementBeforeKill of [false, true]) {
-  test(`the actual shell guard stops a PID replacement before kill (${replacementBeforeKill})`, async () => {
+for (const changeBeforeKill of ['none', 'start time', 'command']) {
+  test(`the shell stop checks the recorded process again before kill (${changeBeforeKill})`, async () => {
     const { execFile } = require('node:child_process')
     const { promisify } = require('node:util')
     const f = await fixture({ firstFails: false })
@@ -381,10 +381,14 @@ for (const replacementBeforeKill of [false, true]) {
         const shell = process.platform === 'win32' ? path.join(process.env.ProgramFiles || 'C:/Program Files', 'Git/bin/bash.exe') : '/bin/sh'
         // Execute the generated guard, replacing device I/O and signals with
         // shell functions. No real process is read or killed by this test.
-        const script = `cat() { printf '%s\\n' "$SYNTHETIC_PROC_STAT"; }; kill() { printf '%s\\n' "WOULD_KILL:$*"; };\n${cmd}`
+        const script = `ps() { printf '%s\\n' "$SYNTHETIC_PS"; }; cat() { printf '%s\\n' "$SYNTHETIC_PROC_STAT"; }; kill() { printf '%s\\n' "WOULD_KILL:$*"; };\n${cmd}`
         try {
           const { stdout } = await promisify(execFile)(shell, ['-c', script], {
-            env: { ...process.env, SYNTHETIC_PROC_STAT: `123 (xdevice_scrcpy) S ${'0 '.repeat(18)}${replacementBeforeKill ? '789' : '456'} 0` },
+            env: {
+              ...process.env,
+              SYNTHETIC_PS: `UID PID PPID C STIME TTY TIME CMD\nshell 123 1 0 00:00 ? 00:00 uitest start-daemon singleness --extension-name ${changeBeforeKill === 'command' ? 'replacement.so' : name} -scale 1`,
+              SYNTHETIC_PROC_STAT: `123 (xdevice_scrcpy) S ${'0 '.repeat(18)}${changeBeforeKill === 'start time' ? '789' : '456'} 0`,
+            },
             timeout: 5000,
           })
           assert.equal(stdout.trim(), 'WOULD_KILL:-9 123\nstopped')
@@ -398,10 +402,10 @@ for (const replacementBeforeKill of [false, true]) {
       if (cmd.startsWith('test ! -e')) return 'removed'
       throw Error('Unexpected command: ' + cmd)
     }
-    if (replacementBeforeKill) {
+    if (changeBeforeKill !== 'none') {
       await assert.rejects(f.native.stop(), /identity changed before kill/)
       assert.equal(f.native.name, name)
     } else await f.native.stop()
-    assert.equal(signalled, !replacementBeforeKill)
+    assert.equal(signalled, changeBeforeKill === 'none')
   })
 }
