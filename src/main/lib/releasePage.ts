@@ -48,9 +48,9 @@ export function parseReleasePage(html: string, page: number) {
   const all = nodes(parse(html))
   const sections = all.filter(n => n.nodeName === 'section' && attr(n, 'data-release-anchor'))
   const app = all.find(n => n.nodeName === 'react-app' && attr(n, 'app-name') === 'repo')
-  if (app && !matchesReleasePageRoute(app, page, sections)) throw new Error('Unconfirmed release page contents')
+  if (!app || !matchesReleasePageRoute(app, page, sections)) throw new Error('Unconfirmed release page contents')
   if (!sections.length) {
-    if (page > 1 && app) return { releases: [], hasNext: false }
+    if (page > 1) return { releases: [], hasNext: false }
     throw new Error('No recognized release cards')
   }
   const releases: ReleaseRecord[] = sections.map(section => {
