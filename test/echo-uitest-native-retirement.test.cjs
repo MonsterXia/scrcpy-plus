@@ -6,6 +6,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { test } = require('node:test')
 const { promisify } = require('node:util')
+const executeShell = promisify(require('node:child_process').execFile)
 const { libraries } = require('../vendor/native-video/manifest.json')
 const load = require('./helpers/load-automation.cjs')
 const { screencastMain } = require('./helpers/screencast-main.cjs')
@@ -17,10 +18,10 @@ const processHeader = 'UID PID PPID C STIME TTY TIME CMD'
 const socketHeader = 'Num RefCount Protocol Flags Type St Inode Path'
 const remote = 'localabstract:scrcpy_grpc_socket'
 
-async function fixture(t, warmup = false) {
+async function fixture(t, warmup = false, boot = originalBoot) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'uitest-native-retirement-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
-  const state = { boot: originalBoot, started: '812', pid: '731', starts: [], stops: [], commands: [], mutations: [] }
+  const state = { boot, started: '812', pid: '731', starts: [], stops: [], commands: [], mutations: [] }
   const sockets = new Set()
   const server = http2.createServer()
   server.on('session', socket => {
@@ -78,7 +79,9 @@ async function fixture(t, warmup = false) {
     if (command.startsWith('test -f ')) return respond('available')
     if (command.startsWith('test ! -e ')) return respond('removed')
     if (command.startsWith('if [ -e ')) return respond(state.fileRetained ? 'retained' : 'removed')
-    if (command === 'cat /proc/sys/kernel/random/boot_id') return respond(state.boot)
+    if (command === 'cat /proc/sys/kernel/random/boot_id') {
+      return state.boot ? respond(state.boot) : { stdout: '', stderr: 'Permission denied' }
+    }
     if (command.startsWith('cat /proc/net/unix')) {
       const sockets = state.process || state.foreignSocket ? '\n00: 02 00 00010000 0001 01 123 @scrcpy_grpc_socket' : ''
       const marker = command.includes('&& echo ') ? '\n' + command.split('&& echo ')[1] : ''
@@ -102,9 +105,41 @@ async function fixture(t, warmup = false) {
     }
     state.mutations.push(args)
     if (command.startsWith('uitest start-daemon')) state.process = command
+    if (command.startsWith('rm -f ')) state.fileRetained = false
+    if (command.includes('echo stopped')) {
+      const shell = process.platform === 'win32'
+        ? path.join(process.env.ProgramFiles || 'C:/Program Files', 'Git/bin/bash.exe') : '/bin/sh'
+      const script = `ps() { printf '%s\\n' "$TEST_PS"; }
+cat() {
+  case "$1" in
+    "/proc/$TEST_PID/stat") printf '%s\\n' "$TEST_STAT" ;;
+    /proc/net/unix) printf '%s\\n' "$TEST_SOCKETS" ;;
+    *) return 1 ;;
+  esac
+}
+kill() { printf '%s\\n' "WOULD_KILL:$*"; }
+${command}`
+      const { stdout } = await executeShell(shell, ['-c', script], {
+        env: {
+          ...process.env,
+          TEST_PID: state.pid,
+          TEST_PS: `${processHeader}\nshell ${state.pid} 1 0 00:00 ? 00:00 ${state.process}`,
+          TEST_STAT: `${state.pid} (uitest) S ${'0 '.repeat(18)}${state.startedAtStop ?? state.started} 0`,
+          TEST_SOCKETS: `${socketHeader}\n00: 02 00 00010000 0001 01 123 @scrcpy_grpc_socket` +
+            (state.peerAtStop ? '\n00: 02 00 00000000 0001 03 124 @scrcpy_grpc_socket' : ''),
+        },
+        timeout: 5000,
+      })
+      assert.equal(stdout.trim(), `WOULD_KILL:-9 ${state.pid}\nstopped`)
+      state.process = undefined
+      if (state.loseStopReply) {
+        state.loseStopReply()
+        throw new Error('lost stop reply')
+      }
+      return respond('stopped')
+    }
     if (command.includes('kill -9 ')) {
       state.process = undefined
-      if (command.includes('echo stopped')) return respond('stopped')
     }
     return respond('')
   }
@@ -128,6 +163,121 @@ async function fixture(t, warmup = false) {
   if (!warmup) await h.start()
   assert.equal(state.starts.length, warmup ? 0 : 1)
   return { h, window, state }
+}
+
+test('a surviving native capture can reopen after its HDC forward is lost on firmware without boot_id', async t => {
+  const { h, window, state } = await fixture(t, false, '')
+  state.forward = undefined
+  const previousProcess = state.process
+  const mutations = state.mutations.length
+  h.loseTracker()
+
+  await h.closeCapture(window)
+  assert.equal(state.process, undefined)
+  assert.equal(state.mutations.slice(mutations).filter(args => args[1].includes('kill -9')).length, 1)
+  assert.equal(state.mutations.slice(mutations).some(args => args[0] === 'fport'), false)
+  window.destroy()
+  h.show()
+  await h.start()
+  assert.equal(state.starts.length, 2)
+  assert.notEqual(state.process, previousProcess)
+  await h.closeCapture(h.current())
+})
+
+test('empty inventories without boot_id cannot confirm retired capture ownership', async t => {
+  const { h, window, state } = await fixture(t, false, '')
+  const mutations = state.mutations.length
+  state.process = undefined
+  state.forward = undefined
+  h.loseTracker()
+
+  await assert.rejects(h.closeCapture(window), /Retired native process identity unconfirmed/)
+  assert.equal(state.mutations.length, mutations)
+  window.webContents.emit('did-navigate')
+  const id = await h.create(key, window)
+  await assert.rejects(h.startSession(id, 0.5, 1, window), /Retired native process identity unconfirmed/)
+  assert.equal(state.starts.length, 1)
+})
+
+for (const replaceRoute of [false, true]) {
+  test(`a guarded stop can confirm cleanup on retry only through the same current route (replaced=${replaceRoute})`, async t => {
+    const { h, window, state } = await fixture(t, false, '')
+    state.forward = undefined
+    state.onCommand = args => {
+      if (args[1]?.startsWith('ps -ef') && !state.process) {
+        throw new Error('process inventory temporarily unavailable')
+      }
+    }
+    h.loseTracker()
+
+    await assert.rejects(h.closeCapture(window), /inventory temporarily unavailable/)
+    const mutations = state.mutations.length
+    assert.equal(state.process, undefined)
+    state.onCommand = undefined
+    if (replaceRoute) {
+      h.loseTracker()
+      await assert.rejects(h.closeCapture(window), /cleanup route changed/)
+    } else await h.closeCapture(window)
+    assert.equal(state.mutations.slice(mutations).some(args => args[1].includes('kill -9')), false)
+    if (replaceRoute) assert.equal(state.mutations.length, mutations)
+  })
+}
+
+test('failed removal after a guarded stop retains the retired lease until the library is removed', async t => {
+  const { h, window, state } = await fixture(t, false, '')
+  state.forward = undefined
+  state.fileRetained = true
+  state.onCommand = args => {
+    if (args[1]?.includes('rm -f ')) throw new Error('native library removal failed')
+  }
+  h.loseTracker()
+
+  await assert.rejects(h.closeCapture(window), /native library removal failed/)
+  assert.equal(state.process, undefined)
+  assert.equal(state.fileRetained, true)
+  state.onCommand = undefined
+  await h.closeCapture(window)
+  assert.equal(state.fileRetained, false)
+  assert.equal(state.mutations.filter(args => args[1].includes('kill -9')).length, 1)
+})
+
+test('a lost guarded stop reply can be reconciled on the positively identified route', async t => {
+  const { h, window, state } = await fixture(t, false, '')
+  state.forward = undefined
+  state.fileRetained = true
+  const replyLost = Promise.withResolvers()
+  state.loseStopReply = replyLost.resolve
+  h.loseTracker()
+
+  await replyLost.promise
+  assert.equal(state.process, undefined)
+  await h.closeCapture(window)
+  assert.equal(state.fileRetained, false)
+  assert.equal(state.mutations.filter(args => args[1].includes('kill -9')).length, 1)
+})
+
+test('retired cleanup preserves native video forwarded through another local port', async t => {
+  const { h, window, state } = await fixture(t)
+  state.forward = state.forward.replace(/tcp:\d+/, 'tcp:4')
+  const mutations = state.mutations.length
+  h.loseTracker()
+
+  await assert.rejects(h.closeCapture(window), /native forward is still present/)
+  assert.ok(state.process)
+  assert.equal(state.mutations.length, mutations)
+})
+
+for (const change of ['peer connected', 'PID recycled']) {
+  test(`the retired shell guard cannot signal after ${change} at dispatch`, async t => {
+    const { h, window, state } = await fixture(t)
+    state.forward = undefined
+    state.peerAtStop = change === 'peer connected'
+    if (change === 'PID recycled') state.startedAtStop = '999'
+    h.loseTracker()
+
+    await assert.rejects(h.closeCapture(window), { code: 1, stdout: '' })
+    assert.ok(state.process)
+  })
 }
 
 for (const event of ['remove', 'trackerLost']) {

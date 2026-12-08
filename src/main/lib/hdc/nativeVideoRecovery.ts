@@ -58,11 +58,9 @@ async function inspect(run: Run): Promise<Candidate | undefined> {
   return { pid, started, name, command, hash, inode: socket[6] }
 }
 
-// Recheck on the device immediately before signalling, without awk, tr, /proc
-// fd access or host shell quoting. All interpolated values have strict grammars.
-function stopCommand(owner: Candidate) {
-  return `
-check_unix() {
+// A foreign capture must still own the observed listener inode. A positively
+// identified local capture can also have closed its listener during onEnd.
+export const checkIdleNativeSocket = `check_unix() {
   table=$(cat /proc/net/unix) || return 1
   first=1; matches=0
   while read -r num ref protocol flags type st inode socket; do
@@ -79,14 +77,21 @@ check_unix() {
     done
     case "$inode" in ''|*[!0-9]*) return 1;; esac
     if [ "$socket" = '${socketPath}' ]; then
-      [ "$((0x$flags))" = 65536 ] && [ "$((0x$type))" = 1 ] && [ "$((0x$st))" = 1 ] && [ "$inode" = '${owner.inode}' ] || return 1
+      [ "$((0x$flags))" = 65536 ] && [ "$((0x$type))" = 1 ] && [ "$((0x$st))" = 1 ] || return 1
+      [ -z "\${1-}" ] || [ "$inode" = "$1" ] || return 1
       matches=$((matches + 1))
     fi
   done <<RECOVERY_UNIX
 $table
 RECOVERY_UNIX
-  [ "$first" = 0 ] && [ "$matches" = 1 ]
-}
+  [ "$first" = 0 ] && [ "$matches" -le 1 ] && { [ -z "\${1-}" ] || [ "$matches" = 1 ]; }
+}`
+
+// Recheck on the device immediately before signalling, without awk, tr, /proc
+// fd access or host shell quoting. All interpolated values have strict grammars.
+function stopCommand(owner: Candidate) {
+  return `
+${checkIdleNativeSocket}
 check_tcp() {
   table=$(cat /proc/net/$1) || return 1
   first=1
@@ -154,7 +159,7 @@ rest=\${stat##*) }
 set -- $rest
 shift 19 || exit 1
 [ "$1" = '${owner.started}' ] || exit 1
-check_unix && check_tcp tcp 8 && check_tcp tcp6 32 || exit 1
+check_unix '${owner.inode}' && check_tcp tcp 8 && check_tcp tcp6 32 || exit 1
 kill -9 ${owner.pid} && echo CROSS_HOST_STOPPED
 `.trim()
 }

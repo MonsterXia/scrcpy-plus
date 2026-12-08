@@ -182,6 +182,8 @@ Canvas pointer 事件
 
 `nativeVideoRecovery.ts` 补充跨电脑受限恢复：仅前台调用 `recoverOrphans(true)`，在本机 journal 清理后、无自身 standby/其他活跃本机记录时检查完整启动命令、清单内库哈希、PID/starttime、单个空闲视频 listener 与 IPv4/IPv6 控制连接。一秒后确认相同身份，设备端 shell 再核对后精确终止；不依赖旧电脑 journal、awk 或 `/proc/<pid>/fd` 权限，不清理其他主机转发。后台不触发，当前实例并发检查合并。只读预检异常仅跳过跨电脑接管，让健康控制/JPEG 仍可使用；终止命令及后续清理失败继续阻断。socket 表头同时接受 Linux 与 HarmonyOS 的 Protocol/Proto、St/State；未知状态拒绝。控制恢复先关闭自己的失效连接，避免把它误判为另一个客户端。shell 检查到 kill 仍有极短竞态，无 pidfd 原子保证；范围见 `docs/maintenance/windows-cross-host-capture.md`。
 
+HDC 跟踪或设备代次失效后，原生会话通过旧 gRPC 连接尝试停止，再从同端点的当前设备路由核对原资源。当前 HDC 上该设备没有指向原生视频套接字的转发，且随机扩展名、PID 和 starttime 均匹配时，设备端在终止前复核进程与 Unix socket 连接。能读取的 `boot_id` 变化时拒绝回收。固件拒绝读取时，发出终止前的进程身份只能在同一代路由上继续用于核对空进程表、停止回执丢失或临时库移除失败。进程退出和临时库移除均确认后释放主动回收的会话。回收路径不修改转发表。其他 HDC 主机不受本机转发表约束，设备端连接快照及 shell 的 PID 核对与信号之间仍有短暂竞态。
+
 定位投屏问题时：
 
 - 帧解码入口：`ScreencastClient.ts` 的 `videoFrame()` / `draw()`，共同进入 `paint()`；JPEG 只保留一张待解码最新帧。图像加载辅助在同目录 `util.ts`，视频解码在 `H264Decoder.ts`。性能与部署边界见 `docs/maintenance/screencast-video-design.md`。
