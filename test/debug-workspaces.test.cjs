@@ -835,11 +835,12 @@ test('Android logcat exposes PID filtering, exports the unmodified tag and handl
   assert.equal(f.host.querySelector('h1').textContent, 'androidLogcat')
   assert.ok(f.host.querySelector('input[aria-label="androidLogPid"]'))
   assert.ok(f.host.querySelector('option[value="7"]'))
+  const message = '  first\nsecond  \n'
   await act(async () => f.listeners.get('hilogEntry')(id, {
-    date: new Date(), pid: 42, tid: 43, level: 7, tag: 'CrashTag', bundleName: '42', message: 'first\nsecond',
+    date: new Date(), pid: 42, tid: 43, level: 7, tag: 'CrashTag', bundleName: '42', message,
   }))
   await act(async () => button(f.host, 'save').click())
-  assert.match(f.downloads[0][0], / F CrashTag: first\nsecond/)
+  assert.ok(f.downloads[0][0].endsWith(` F CrashTag: ${message}`), 'export preserves the original message and tag')
   await act(async () => f.listeners.get('hilogEnded')(id))
   assert.ok(f.host.querySelector('[role="alert"]'))
   assert.equal(button(f.host, 'pause').disabled, true)

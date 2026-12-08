@@ -36,6 +36,7 @@ export default function LunaLogcat(props: Props) {
       'maxNum',
       'view',
       'wrapLongLines',
+      'singleLinePreview',
       'theme',
     ] as const) {
       if (previous[key] !== props[key])

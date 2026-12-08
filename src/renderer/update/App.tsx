@@ -46,7 +46,7 @@ export default observer(function UpdateApp() {
   return <div
     ref={panel}
     tabIndex={-1}
-    className={`${Style.panel} ${checking ? Style.checking : Style.result} ${available ? Style.withSecondary : ''}`}
+    className={`${Style.panel} ${checking ? Style.checking : Style.result}`}
     role="dialog"
     aria-labelledby="update-heading"
     onKeyDown={event => {
@@ -56,7 +56,6 @@ export default observer(function UpdateApp() {
       }
     }}
   >
-    {checking && <header>{t('softwareUpdate')}</header>}
     <div className={Style.content}>
       <picture className={Style.iconPicture}>
         <source media="(prefers-color-scheme: dark)" srcSet={darkIcon} />

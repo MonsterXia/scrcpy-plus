@@ -4,6 +4,7 @@ const { transformSync } = require('esbuild')
 const fs = require('node:fs')
 const vm = require('node:vm')
 const { AppUpdater } = require('electron-updater/out/AppUpdater')
+const { releasePage, releasesPath } = require('./helpers/github-release-page.cjs')
 
 function loadPageParser() {
   const module = { exports: {} }
@@ -160,7 +161,7 @@ test('cancelling before AppUpdater enters the provider prevents any network requ
 
 test('REST quota failure falls back to public release headers without changing version selection', async () => {
   const card = (tag, label) => `<section data-release-anchor="release-${tag}"><div data-turbo-frame="repo-content-turbo-frame"><span><a class="Link--primary" href="/MonsterXia/scrcpy-plus/releases/tag/${tag}">${tag}</a></span><span><span class="Label">${label}</span></span></div></section>`
-  const html = `<html><body>${card('v1.0.4-dev.0', 'Pre-release')}${card('v1.0.3', 'Latest')}</body></html>`
+  const html = releasePage(card('v1.0.4-dev.0', 'Pre-release') + card('v1.0.3', 'Latest'))
   const f = fixture({ rateLimited: true, htmlPages: [html] })
   assert.equal((await f.provider.getLatestVersion()).version, '1.0.3')
   f.updater.allowPrerelease = true
@@ -172,8 +173,8 @@ test('REST quota failure falls back to public release headers without changing v
 function fallbackPages() {
   const card = (tag, label) => `<section data-release-anchor="release-${tag}"><div data-turbo-frame="repo-content-turbo-frame"><span><a class="Link--primary" href="/MonsterXia/scrcpy-plus/releases/tag/${tag}">${tag}</a></span><span><span class="Label">${label}</span></span></div></section>`
   return [
-    `<html>${card('v1.0.3','Latest')}<div class="pagination" aria-label="Release list pagination"><a class="next_page" href="/MonsterXia/scrcpy-plus/releases?page=2">Next</a></div></html>`,
-    `<html>${card('v2.0.0-rc.1','Pre-release')}<div class="pagination" aria-label="Release list pagination"><span class="next_page disabled" aria-disabled="true">Next</span></div></html>`,
+    releasePage(`${card('v1.0.3','Latest')}<div class="pagination" aria-label="Release list pagination"><a class="next_page" href="${releasesPath}?page=2">Next</a></div>`),
+    releasePage(`${card('v2.0.0-rc.1','Pre-release')}<div class="pagination" aria-label="Release list pagination"><span class="next_page disabled" aria-disabled="true">Next</span></div>`, { page: 2 }),
   ]
 }
 
@@ -181,6 +182,55 @@ test('REST limit plus multiple HTML pages chooses a newer version on the last pa
   const f = fixture({ beta: true, rateLimited: true, htmlPages: fallbackPages() })
   assert.equal((await f.provider.getLatestVersion()).version, '2.0.0-rc.1')
   assert.ok(f.requests.some(r => r.path.endsWith('releases?page=2')))
+})
+
+const fullReleaseCards = Array.from({ length: 10 }, (_, i) => {
+  const tag = `v1.0.${9 - i}`
+  return `<section data-release-anchor="release-${tag}"><div data-turbo-frame="repo-content-turbo-frame"><span><a class="Link--primary" href="/MonsterXia/scrcpy-plus/releases/tag/${tag}">${tag}</a></span></div></section>`
+}).join('')
+const fullReleasePage = releasePage(fullReleaseCards)
+const emptyReleasePage = (page, path = releasesPath, filterPhrase = null) => releasePage('', { page, path, filterPhrase })
+
+test('a full release page without controls probes the next page for a confirmed end', async () => {
+  const f = fixture({ rateLimited: true, htmlPages: [fullReleasePage, emptyReleasePage(2)] })
+  assert.equal((await f.provider.getLatestVersion()).tag, 'v1.0.9')
+  assert.deepEqual(f.requests.slice(1).map(request => request.path), [
+    `${releasesPath}?page=1`,
+    `${releasesPath}?page=2`,
+    `${releasesPath}/download/v1.0.9/latest-mac.yml`,
+  ])
+})
+
+test('a full release page without controls still considers records on the next page', async () => {
+  const next = fallbackPages()[1]
+  const f = fixture({ beta: true, rateLimited: true, htmlPages: [fullReleasePage, next] })
+  assert.equal((await f.provider.getLatestVersion()).tag, 'v2.0.0-rc.1')
+})
+
+test('an unrecognized, filtered or wrong-page response cannot confirm the end of a full listing', async () => {
+  for (const html of ['<html></html>', emptyReleasePage(1), emptyReleasePage(2, '/other/scrcpy-plus/releases'), emptyReleasePage(2, releasesPath, 'test')]) {
+    const f = fixture({ rateLimited: true, htmlPages: [fullReleasePage, html] })
+    await assert.rejects(f.provider.getLatestVersion(), /No recognized release cards|Unconfirmed release page contents/)
+    assert.equal(f.requests.some(r => r.path.includes('/download/')), false)
+  }
+})
+
+test('GitHub release route data detects missing cards and rejects filtered or repeated pages', async () => {
+  const anchors = Array.from({ length: 10 }, (_, i) => `release-v1.0.${9 - i}`)
+  const complete = releasePage(fullReleaseCards)
+  const partial = releasePage(fullReleaseCards.replace('data-release-anchor="release-v1.0.9"', ''), { anchors })
+  const valid = fixture({ rateLimited: true, htmlPages: [complete, emptyReleasePage(2)] })
+  assert.equal((await valid.provider.getLatestVersion()).tag, 'v1.0.9')
+  for (const htmlPages of [
+    [partial],
+    [partial.replace('app-name="repo"', 'app-name="unknown"')],
+    [releasePage(fullReleaseCards, { filterPhrase: 'test' })],
+    [complete, complete],
+  ]) {
+    const f = fixture({ rateLimited: true, htmlPages })
+    await assert.rejects(f.provider.getLatestVersion(), /release page/i)
+    assert.equal(f.requests.some(r => r.path.includes('/download/')), false)
+  }
 })
 
 test('cancellation while reading the second fallback page aborts without selecting a partial version', async () => {

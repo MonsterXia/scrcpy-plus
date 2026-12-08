@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-08 用户提供更新弹窗裁切截图和 Android 日志闪烁录屏，并要求修复检查更新报错。交付涉及 GitHub 公开发行页分页、更新弹窗内容高度及 Android 日志翻译和单行预览。验证范围见[主 Runbook](../../RUNBOOK.md#检查更新与-android-日志修复2026-12-08)。
+
 2026-12-08 01:15:13（UTC+8）按用户授权公开 `v1.0.5-dev.6`。已合入 [PR #317](https://github.com/MonsterXia/scrcpy-plus/pull/317)，固定提交 `f124773d` 完成构建、两平台安装与升级及 14 项附件验收。稳定 Latest 为 `v1.0.4`，本版真机项待补。[发行记录](../releases/1.0.5-dev.6.md)
 
 2026-12-07 用户要求按项目规范规划新的开发版本。根据 GitHub 标签、Release 与远端主干，以及当前 CI 和制品清单，编制 [1.0.5-dev.6 开发预发布计划](../superpowers/plans/2026-12-07-release-1.0.5-dev.6.md)。用户随后授权按计划执行，版本准备见 [PR #317](https://github.com/MonsterXia/scrcpy-plus/pull/317)。
