@@ -4,7 +4,7 @@
 
 GitHub API 限流时，若公开发行页恰好有 10 条记录且省略分页控件，更新器会请求下一页确认列表结束，再读取选中版本的元数据。更新弹窗按标题栏下方的可用高度布局，底部按钮完整可见。Android 日志界面使用中英文词条，关闭自动换行时堆栈预览占一行，支持换行查看及原样复制和导出。
 
-macOS arm64 Electron 实测覆盖两个发布通道的 `403` 回退、恢复联网后重试、`dev.5` 检出 `dev.6`、更新弹窗五种状态，以及 Android 模拟日志持续刷入和语言切换。后续在含修复的安装包中复验 Windows 与 Android 真机。独立审查、CI 和合入状态见[交付 PR](https://github.com/MonsterXia/scrcpy-plus/pulls?q=is%3Apr+head%3Acodex%2Ffix-update-and-logcat)。
+macOS arm64 Electron 实测覆盖两个发布通道的 `403` 回退、恢复联网后重试、`dev.5` 检出 `dev.6`、更新弹窗五种状态，以及 Android 模拟日志持续刷入和语言切换。独立审查补充了发行页目录与卡片一致性，以及堆栈首尾空白和预览宽度的回归。后续在含修复的安装包中复验 Windows 与 Android 真机。审查、CI 和合入状态见 [PR #319](https://github.com/MonsterXia/scrcpy-plus/pull/319)。
 
 ## 1.0.5-dev.6 开发预发布（2026-12-07）
 

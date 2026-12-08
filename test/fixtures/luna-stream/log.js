@@ -124,6 +124,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   window.getSelection().addRange(range)
   menu()
   assert(window.copied === 'line', 'copy selection')
+  const copiedSelection = window.copied
   window.getSelection().removeAllRanges()
   const button = (key) =>
     [...host.querySelectorAll('button')].find((b) => b.textContent === t(key))
@@ -137,21 +138,34 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   select(view, 'standard')
   await until(() => rows()[0]?.querySelector('.luna-logcat-tag'), 'standard format')
   const ordinaryHeight = rows().at(-1).getBoundingClientRect().height
-  const trace = ['Stack trace', ...Array.from({ length: 50 }, (_, i) => `    at frame-${i}`)].join('\n')
+  const trace = [
+    '  Stack trace',
+    '    at ' + 'long.symbol.'.repeat(100),
+    ...Array.from({ length: 50 }, (_, i) => `    at frame-${i}`),
+    '  ',
+    '',
+  ].join('\n')
+  const widthBeforeTrace = viewport.scrollWidth
   emit(11001, { message: trace })
   const traceRow = () => rows().at(-1)
-  await until(() => traceRow()?.textContent.endsWith('at frame-49'), 'tail follows stack trace')
+  await until(() => traceRow()?.textContent.includes('Stack trace'), 'tail follows stack trace')
   const traceHeight = traceRow().getBoundingClientRect().height
   assert(
     traceHeight === ordinaryHeight,
     `stack trace must not push neighboring records out of the unwrapped viewport (${traceHeight}px vs ${ordinaryHeight}px)`,
   )
-  assert(traceRow().querySelector('.luna-logcat-message').textContent === trace, 'stack trace keeps original line breaks')
+  const traceMessage = () => traceRow()?.querySelector('.luna-logcat-message')
+  assert(traceMessage().textContent === '  Stack trace', 'preview retains the first line and its indentation')
+  assert(viewport.scrollWidth <= widthBeforeTrace, 'hidden frames do not widen the horizontal scroll range')
+  traceMessage().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+  window.lastMenu.find((item) => item.label === t('copy')).click()
+  assert(window.copied === trace, 'copy retains all stack trace whitespace from the preview')
   host.querySelector('input[type=checkbox]').click()
   await until(
     () => traceRow()?.getBoundingClientRect().height > viewport.clientHeight,
     'soft wrap shows the full stack trace on multiple lines',
   )
+  assert(traceMessage().textContent === trace, 'full stack trace retains its original whitespace')
   button('clear').click()
   await until(() => !rows().length, 'clear')
   runInAction(() => {
@@ -257,6 +271,6 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     firstRetained: 1000,
     lastRetained: 10999,
     appendMs,
-    copiedSelection: window.copied,
+    copiedSelection,
   }
 }

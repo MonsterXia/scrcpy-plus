@@ -46,7 +46,7 @@ export default observer(function Hilog() {
   const stream = useLogStream(device, paused, active, { clear, append })
   function save() {
     const deviceName = store.target?.name || 'hilog'
-    download(history.text(), [deviceName, dateFormat('yyyymmddHH'), 'txt'].join('.'), 'text/plain')
+    download(history.text(android), [deviceName, dateFormat('yyyymmddHH'), 'txt'].join('.'), 'text/plain')
   }
   function menu(event: PointerEvent, entry?: IEntry) {
     event.preventDefault()
@@ -54,7 +54,8 @@ export default observer(function Hilog() {
     const log = viewer.current
     if (!log) return
     const row = (event.target as HTMLElement | null)?.closest?.('.luna-logcat-entry')
-    const literal = row?.querySelector('.luna-logcat-message')?.textContent ?? entry?.message
+    const displayed = row?.querySelector('.luna-logcat-message')?.textContent
+    const literal = android ? entry?.message ?? displayed : displayed ?? entry?.message
     contextMenu(event, [
       { label: t('copy'), click: () => {
         if (!current()) return
@@ -106,8 +107,8 @@ export default observer(function Hilog() {
       </div>
     </div>
     {failed && <p role="alert">{t('hilogLoadError')}</p>}
-    <div className={android ? `${Style.viewport} ${Style.androidViewport}` : Style.viewport} aria-busy={loading}>
-      <Viewer view={view} filter={filter} theme={store.theme} wrapLongLines={wrap} maxNum={limit}
+    <div className={Style.viewport} aria-busy={loading}>
+      <Viewer view={view} filter={filter} theme={store.theme} wrapLongLines={wrap} singleLinePreview={android} maxNum={limit}
         onCreate={log => { viewer.current = log }} onContextMenu={menu} />
       {!matched && (populated || !failed) && <div className={Style.empty}>{empty}</div>}
     </div>

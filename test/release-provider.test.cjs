@@ -189,14 +189,15 @@ const fullReleasePage = `<html><body>${Array.from({ length: 10 }, (_, i) => {
 }).join('')}</body></html>`
 
 const releasesPath = '/MonsterXia/scrcpy-plus/releases'
-const emptyReleasePage = (page, path = releasesPath, filterPhrase = null) => `<html><body>
+const releasePageRoute = (page, anchors, cards = '', path = releasesPath, filterPhrase = null) => `<html><body>
   <react-app app-name="repo" initial-path="${path}?page=${page}">
     <script type="application/json" data-target="react-app.embeddedData">${JSON.stringify({
-      payload: { releasesIndexRoute: { page, filterPhrase, toc: [] } },
+      payload: { releasesIndexRoute: { page, filterPhrase, navigation: { releases: path }, toc: anchors.map(anchorId => ({ anchorId })) } },
     })}</script>
-    <div class="blankslate"><h2>There aren’t any releases here</h2></div>
+    ${cards}
   </react-app>
 </body></html>`
+const emptyReleasePage = (page, path = releasesPath, filter = null) => releasePageRoute(page, [], '', path, filter)
 
 test('a full release page without controls probes the next page for a confirmed end', async () => {
   const f = fixture({ rateLimited: true, htmlPages: [fullReleasePage, emptyReleasePage(2)] })
@@ -217,7 +218,24 @@ test('a full release page without controls still considers records on the next p
 test('an unrecognized, filtered or wrong-page response cannot confirm the end of a full listing', async () => {
   for (const html of ['<html></html>', emptyReleasePage(1), emptyReleasePage(2, '/other/scrcpy-plus/releases'), emptyReleasePage(2, releasesPath, 'test')]) {
     const f = fixture({ rateLimited: true, htmlPages: [fullReleasePage, html] })
-    await assert.rejects(f.provider.getLatestVersion(), /No recognized release cards/)
+    await assert.rejects(f.provider.getLatestVersion(), /No recognized release cards|Unconfirmed release page contents/)
+    assert.equal(f.requests.some(r => r.path.includes('/download/')), false)
+  }
+})
+
+test('GitHub release route data detects missing cards and rejects filtered or repeated pages', async () => {
+  const anchors = Array.from({ length: 10 }, (_, i) => `release-v1.0.${9 - i}`)
+  const cards = fullReleasePage.slice('<html><body>'.length, -'</body></html>'.length)
+  const complete = releasePageRoute(1, anchors, cards)
+  const valid = fixture({ rateLimited: true, htmlPages: [complete, emptyReleasePage(2)] })
+  assert.equal((await valid.provider.getLatestVersion()).tag, 'v1.0.9')
+  for (const htmlPages of [
+    [releasePageRoute(1, anchors, cards.replace('data-release-anchor="release-v1.0.9"', ''))],
+    [releasePageRoute(1, anchors, cards, releasesPath, 'test')],
+    [complete, complete],
+  ]) {
+    const f = fixture({ rateLimited: true, htmlPages })
+    await assert.rejects(f.provider.getLatestVersion(), /release page/i)
     assert.equal(f.requests.some(r => r.path.includes('/download/')), false)
   }
 })

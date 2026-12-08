@@ -25,6 +25,7 @@ export interface IOptions {
   maxNum?: number
   view?: 'standard' | 'compact'
   wrapLongLines?: boolean
+  singleLinePreview?: boolean
 }
 
 type Row = IEntry & { date: Date; container: HTMLElement }
@@ -120,7 +121,12 @@ export default class Logcat extends Component<IOptions> {
           this.list.update()
           break
         case 'wrapLongLines':
+          if (this.options.singleLinePreview) this.updateMessages()
           this.wrap()
+          break
+        case 'singleLinePreview':
+          this.updateMessages()
+          this.list.update()
           break
       }
     })
@@ -165,6 +171,18 @@ export default class Logcat extends Component<IOptions> {
     this.emit('contextmenu', event, { ...entry, date: new Date(entry.date) })
   }
 
+  private displayMessage(message: string) {
+    if (!this.options.singleLinePreview) return message.trim()
+    return this.options.wrapLongLines ? message : message.split(/\r\n?|\n/, 1)[0]
+  }
+
+  private updateMessages() {
+    for (const row of this.entries) {
+      const message = row.container.lastElementChild
+      if (message) message.textContent = this.displayMessage(row.message)
+    }
+  }
+
   private format(row: Row) {
     const compact = this.options.view === 'compact'
     const level = levels[row.priority] || ''
@@ -186,7 +204,7 @@ export default class Logcat extends Component<IOptions> {
       field('package', row.package || '')
     }
     field('priority', level || '?')
-    field('message', row.message.trim())
+    field('message', this.displayMessage(row.message))
   }
 
   private refresh() {

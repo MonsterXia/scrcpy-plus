@@ -24,15 +24,18 @@ function nodes(root: Node): Node[] {
 }
 const text = (node: Node) => nodes(node).map(n => 'value' in n ? n.value : '').join('').trim()
 
-function isEmptyReleasePage(all: Node[], page: number) {
-  const app = all.find(n => n.nodeName === 'react-app' && attr(n, 'app-name') === 'repo' &&
-    attr(n, 'initial-path') === `${releasesPath}?page=${page}`)
-  const embedded = app && 'childNodes' in app && app.childNodes.find(n => n.nodeName === 'script' &&
+function matchesReleasePageRoute(app: Node, page: number, sections: Node[]) {
+  const initialPath = attr(app, 'initial-path')
+  if (initialPath !== `${releasesPath}?page=${page}` && !(page === 1 && initialPath === releasesPath)) return false
+  const embedded = 'childNodes' in app && app.childNodes.find(n => n.nodeName === 'script' &&
     attr(n, 'type') === 'application/json' && attr(n, 'data-target') === 'react-app.embeddedData')
   if (!embedded) return false
   try {
     const route = JSON.parse(text(embedded))?.payload?.releasesIndexRoute
-    return route?.page === page && route.filterPhrase === null && Array.isArray(route.toc) && route.toc.length === 0
+    const anchors = sections.map(section => attr(section, 'data-release-anchor'))
+    return route?.page === page && route.filterPhrase === null && route.navigation?.releases === releasesPath &&
+      Array.isArray(route.toc) && route.toc.length === anchors.length && new Set(anchors).size === anchors.length &&
+      anchors.every((anchor, index) => route.toc[index]?.anchorId === anchor)
   } catch {
     return false
   }
@@ -44,8 +47,10 @@ export function parseReleasePage(html: string, page: number) {
   if (!html.includes('</html>')) throw new Error('Incomplete release page')
   const all = nodes(parse(html))
   const sections = all.filter(n => n.nodeName === 'section' && attr(n, 'data-release-anchor'))
+  const app = all.find(n => n.nodeName === 'react-app' && attr(n, 'app-name') === 'repo')
+  if (app && !matchesReleasePageRoute(app, page, sections)) throw new Error('Unconfirmed release page contents')
   if (!sections.length) {
-    if (page > 1 && isEmptyReleasePage(all, page)) return { releases: [], hasNext: false }
+    if (page > 1 && app) return { releases: [], hasNext: false }
     throw new Error('No recognized release cards')
   }
   const releases: ReleaseRecord[] = sections.map(section => {

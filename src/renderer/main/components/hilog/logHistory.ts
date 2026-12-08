@@ -43,13 +43,14 @@ export class LogHistory {
   }
   hasMatch(matches: (row: IEntry) => boolean) { return this.rows.some(matches) }
   clear() { this.rows = [] }
-  text() {
+  text(preserveMessageWhitespace = false) {
     return this.rows.map(row => {
       const stamp = dateFormat(new Date(row.date), 'mm-dd HH:MM:ss.l')
       const pid = String(row.pid).padEnd(5)
       const tid = String(row.tid).padEnd(5)
       const level = '??VDIWEF'[row.priority]
-      return `${stamp} ${pid} ${tid} ${level} ${row.tag}: ${row.message}`.trim()
+      const line = `${stamp} ${pid} ${tid} ${level} ${row.tag}: ${row.message}`
+      return preserveMessageWhitespace ? line : line.trim()
     }).join('\n')
   }
 }
