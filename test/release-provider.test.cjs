@@ -183,6 +183,45 @@ test('REST limit plus multiple HTML pages chooses a newer version on the last pa
   assert.ok(f.requests.some(r => r.path.endsWith('releases?page=2')))
 })
 
+const fullReleasePage = `<html><body>${Array.from({ length: 10 }, (_, i) => {
+  const tag = `v1.0.${9 - i}`
+  return `<section data-release-anchor="release-${tag}"><div data-turbo-frame="repo-content-turbo-frame"><span><a class="Link--primary" href="/MonsterXia/scrcpy-plus/releases/tag/${tag}">${tag}</a></span></div></section>`
+}).join('')}</body></html>`
+
+const releasesPath = '/MonsterXia/scrcpy-plus/releases'
+const emptyReleasePage = (page, path = releasesPath, filterPhrase = null) => `<html><body>
+  <react-app app-name="repo" initial-path="${path}?page=${page}">
+    <script type="application/json" data-target="react-app.embeddedData">${JSON.stringify({
+      payload: { releasesIndexRoute: { page, filterPhrase, toc: [] } },
+    })}</script>
+    <div class="blankslate"><h2>There aren’t any releases here</h2></div>
+  </react-app>
+</body></html>`
+
+test('a full release page without controls probes the next page for a confirmed end', async () => {
+  const f = fixture({ rateLimited: true, htmlPages: [fullReleasePage, emptyReleasePage(2)] })
+  assert.equal((await f.provider.getLatestVersion()).tag, 'v1.0.9')
+  assert.deepEqual(f.requests.slice(1).map(request => request.path), [
+    `${releasesPath}?page=1`,
+    `${releasesPath}?page=2`,
+    `${releasesPath}/download/v1.0.9/latest-mac.yml`,
+  ])
+})
+
+test('a full release page without controls still considers records on the next page', async () => {
+  const next = fallbackPages()[1]
+  const f = fixture({ beta: true, rateLimited: true, htmlPages: [fullReleasePage, next] })
+  assert.equal((await f.provider.getLatestVersion()).tag, 'v2.0.0-rc.1')
+})
+
+test('an unrecognized, filtered or wrong-page response cannot confirm the end of a full listing', async () => {
+  for (const html of ['<html></html>', emptyReleasePage(1), emptyReleasePage(2, '/other/scrcpy-plus/releases'), emptyReleasePage(2, releasesPath, 'test')]) {
+    const f = fixture({ rateLimited: true, htmlPages: [fullReleasePage, html] })
+    await assert.rejects(f.provider.getLatestVersion(), /No recognized release cards/)
+    assert.equal(f.requests.some(r => r.path.includes('/download/')), false)
+  }
+})
+
 test('cancellation while reading the second fallback page aborts without selecting a partial version', async () => {
   const f = fixture({ beta: true, rateLimited: true, htmlPages: fallbackPages(), hangingPath: 'releases?page=2' })
   const task = f.provider.getLatestVersion()

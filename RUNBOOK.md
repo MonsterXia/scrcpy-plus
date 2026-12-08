@@ -1,5 +1,11 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 检查更新与 Android 日志修复（2026-12-08）
+
+GitHub API 限流时，若公开发行页恰好有 10 条记录且省略分页控件，更新器会请求下一页确认列表结束，再读取选中版本的元数据。更新弹窗按标题栏下方的可用高度布局，底部按钮完整可见。Android 日志界面使用中英文词条，关闭自动换行时堆栈预览占一行，支持换行查看及原样复制和导出。
+
+macOS arm64 Electron 实测覆盖两个发布通道的 `403` 回退、恢复联网后重试、`dev.5` 检出 `dev.6`、更新弹窗五种状态，以及 Android 模拟日志持续刷入和语言切换。后续在含修复的安装包中复验 Windows 与 Android 真机。独立审查、CI 和合入状态见[交付 PR](https://github.com/MonsterXia/scrcpy-plus/pulls?q=is%3Apr+head%3Acodex%2Ffix-update-and-logcat)。
+
 ## 1.0.5-dev.6 开发预发布（2026-12-07）
 
 已于 2026-12-08 01:15:13（UTC+8）公开为[开发预发布](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6)。准备 [PR #317](https://github.com/MonsterXia/scrcpy-plus/pull/317) 通过独立审查和 CI，以 `f124773d` 构建 Windows x64、macOS arm64、独立 CLI/MCP 和两平台签名器重链接包。14 项附件通过草稿下载和公开回读，两平台通过实际安装、原位升级、AirPlay 清理、签名器配对和更新检查。稳定 Latest 为 `v1.0.4`。下一步补验 USB iPhone、Android 与鸿蒙真机，继续跟踪签装续签和长期运行。[发行记录](docs/releases/1.0.5-dev.6.md)

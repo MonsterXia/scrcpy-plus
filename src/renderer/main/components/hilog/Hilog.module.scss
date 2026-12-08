@@ -55,6 +55,11 @@
     border: 0;
   }
 }
+.androidViewport :global(.luna-logcat:not(.luna-logcat-wrap-long-lines) .luna-logcat-message) {
+  // A multiline Android record should keep a single row in the unwrapped view.
+  max-block-size: 1lh;
+  overflow: clip;
+}
 .empty {
   position: absolute;
   inset: 0;

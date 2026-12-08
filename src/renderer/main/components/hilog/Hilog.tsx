@@ -106,7 +106,7 @@ export default observer(function Hilog() {
       </div>
     </div>
     {failed && <p role="alert">{t('hilogLoadError')}</p>}
-    <div className={Style.viewport} aria-busy={loading}>
+    <div className={android ? `${Style.viewport} ${Style.androidViewport}` : Style.viewport} aria-busy={loading}>
       <Viewer view={view} filter={filter} theme={store.theme} wrapLongLines={wrap} maxNum={limit}
         onCreate={log => { viewer.current = log }} onContextMenu={menu} />
       {!matched && (populated || !failed) && <div className={Style.empty}>{empty}</div>}

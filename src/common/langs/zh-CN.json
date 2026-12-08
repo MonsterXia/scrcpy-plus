@@ -56,7 +56,7 @@
   "installDropNoDevice": "请先连接并选择设备，再拖入 HAP 文件。",
   "installDropReadFailed": "无法读取拖入的文件，请尝试通过安装按钮选择该文件。",
   "apkFile": "安卓应用 (*.apk)",
-  "androidLogcat": "Logcat",
+  "androidLogcat": "日志",
   "androidLogFatal": "致命",
   "androidShellShortcutHint": "选择命令后发送到当前 Android 终端。",
   "androidShellEnded": "此终端会话已结束。",

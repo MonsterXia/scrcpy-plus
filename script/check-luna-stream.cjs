@@ -30,7 +30,7 @@ async function bundle() {
         setup(builder) {
           const fixtures = path.dirname(entry)
           builder.onResolve({ filter: /^(\.\.\/){1,2}store$/ }, (args) => {
-            if (/[/\\](Hilog|Graph)\.tsx$/.test(args.importer))
+            if (/[/\\](Hilog|Graph|useLogStream)\.tsx?$/.test(args.importer))
               return { path: path.join(fixtures, 'store.js') }
           })
           builder.onResolve(

@@ -23,11 +23,10 @@ test('pagination must be the next page in this repository and a disabled next co
   assert.throws(() => parseReleasePage(page(base + pagination('<a class="next_page" href="/MonsterXia/scrcpy-plus/releases?page=2">Next</a>')), 2), /Unexpected/)
 })
 
-test('truncation, changed headers and missing pagination cannot imply a stable/latest result', () => {
+test('truncation and changed headers cannot imply a stable/latest result', () => {
   assert.throws(() => parseReleasePage(page(card('v1.0.3')).replace('</html>', ''), 1), /Incomplete/)
   assert.throws(() => parseReleasePage(page(card('v1.0.3', 'Unknown')), 1), /Unknown/)
   assert.throws(() => parseReleasePage(page(card('v1.0.3').replace('repo-content-turbo-frame', 'changed')), 1), /Unknown/)
-  assert.throws(() => parseReleasePage(page(card('v1.0.3').repeat(10)), 1), /pagination/)
 })
 
 test('release parser rejects unrelated repositories even with valid release markup', () => {
