@@ -182,7 +182,7 @@ Canvas pointer 事件
 
 `nativeVideoRecovery.ts` 补充跨电脑受限恢复：仅前台调用 `recoverOrphans(true)`，在本机 journal 清理后、无自身 standby/其他活跃本机记录时检查完整启动命令、清单内库哈希、PID/starttime、单个空闲视频 listener 与 IPv4/IPv6 控制连接。一秒后确认相同身份，设备端 shell 再核对后精确终止；不依赖旧电脑 journal、awk 或 `/proc/<pid>/fd` 权限，不清理其他主机转发。后台不触发，当前实例并发检查合并。只读预检异常仅跳过跨电脑接管，让健康控制/JPEG 仍可使用；终止命令及后续清理失败继续阻断。socket 表头同时接受 Linux 与 HarmonyOS 的 Protocol/Proto、St/State；未知状态拒绝。控制恢复先关闭自己的失效连接，避免把它误判为另一个客户端。shell 检查到 kill 仍有极短竞态，无 pidfd 原子保证；范围见 `docs/maintenance/windows-cross-host-capture.md`。
 
-HDC 跟踪或设备代次失效后，原生会话通过旧 gRPC 连接尝试停止，再从同端点的当前设备路由核对原资源。旧转发已消失且随机扩展名、PID 和 starttime 均匹配时，设备端在终止前重新核对进程，再清除会话临时库。能读取的 `boot_id` 变化时拒绝回收。固件拒绝读取时使用上述进程证据。旧转发仍在时保留清理义务，回收路径不更改转发表。
+HDC 跟踪或设备代次失效后，原生会话通过旧 gRPC 连接尝试停止，再从同端点的当前设备路由核对原资源。旧转发已消失且随机扩展名、PID 和 starttime 均匹配时，设备端在终止前重新核对进程，再清除会话临时库。能读取的 `boot_id` 变化时拒绝回收。固件拒绝读取时，空进程表需要同一代路由上已确认的终止回执才能用于继续清理。移除失败时保留会话和回执，身份确认后可重试移除。旧转发仍在时保留清理义务，回收路径不更改转发表。
 
 定位投屏问题时：
 

@@ -104,6 +104,7 @@ async function fixture(t, warmup = false, boot = originalBoot) {
     }
     state.mutations.push(args)
     if (command.startsWith('uitest start-daemon')) state.process = command
+    if (command.startsWith('rm -f ')) state.fileRetained = false
     if (command.includes('kill -9 ')) {
       state.process = undefined
       if (command.includes('echo stopped')) return respond('stopped')
@@ -149,6 +150,63 @@ test('a surviving native capture can reopen after its HDC forward is lost on fir
   assert.equal(state.starts.length, 2)
   assert.notEqual(state.process, previousProcess)
   await h.closeCapture(h.current())
+})
+
+test('empty inventories without boot_id cannot confirm retired capture ownership', async t => {
+  const { h, window, state } = await fixture(t, false, '')
+  const mutations = state.mutations.length
+  state.process = undefined
+  state.forward = undefined
+  h.loseTracker()
+
+  await assert.rejects(h.closeCapture(window), /Retired native process identity unconfirmed/)
+  assert.equal(state.mutations.length, mutations)
+  window.webContents.emit('did-navigate')
+  const id = await h.create(key, window)
+  await assert.rejects(h.startSession(id, 0.5, 1, window), /Retired native process identity unconfirmed/)
+  assert.equal(state.starts.length, 1)
+})
+
+for (const replaceRoute of [false, true]) {
+  test(`a guarded stop can confirm cleanup on retry only through the same current route (replaced=${replaceRoute})`, async t => {
+    const { h, window, state } = await fixture(t, false, '')
+    state.forward = undefined
+    state.onCommand = args => {
+      if (args[1]?.startsWith('ps -ef') && !state.process) {
+        throw new Error('process inventory temporarily unavailable')
+      }
+    }
+    h.loseTracker()
+
+    await assert.rejects(h.closeCapture(window), /inventory temporarily unavailable/)
+    const mutations = state.mutations.length
+    assert.equal(state.process, undefined)
+    state.onCommand = undefined
+    if (replaceRoute) {
+      h.loseTracker()
+      await assert.rejects(h.closeCapture(window), /cleanup route changed/)
+    } else await h.closeCapture(window)
+    assert.equal(state.mutations.slice(mutations).some(args => args[1].includes('kill -9')), false)
+    if (replaceRoute) assert.equal(state.mutations.length, mutations)
+  })
+}
+
+test('failed removal after a guarded stop retains the retired lease until the library is removed', async t => {
+  const { h, window, state } = await fixture(t, false, '')
+  state.forward = undefined
+  state.fileRetained = true
+  state.onCommand = args => {
+    if (args[1]?.includes('rm -f ')) throw new Error('native library removal failed')
+  }
+  h.loseTracker()
+
+  await assert.rejects(h.closeCapture(window), /native library removal failed/)
+  assert.equal(state.process, undefined)
+  assert.equal(state.fileRetained, true)
+  state.onCommand = undefined
+  await h.closeCapture(window)
+  assert.equal(state.fileRetained, false)
+  assert.equal(state.mutations.filter(args => args[1].includes('kill -9')).length, 1)
 })
 
 for (const event of ['remove', 'trackerLost']) {

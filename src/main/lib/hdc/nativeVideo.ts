@@ -162,6 +162,7 @@ export class NativeVideo {
   private forwardConfirmed = false
   private launchUnconfirmed = false
   private bootId?: string
+  private assertRetiredStopRoute?: () => void
   private preferred?: string
   private preference?: NativeVideoPreference
   private preferenceIdentity?: string
@@ -506,18 +507,35 @@ export class NativeVideo {
       await this.readStartTime(owner.devicePid, read) !== owner.started)) {
       throw new Error('Retired native process identity changed')
     }
+    if (!pids.length && !this.bootId) {
+      // An empty inventory alone cannot identify a device on a new route.
+      if (!this.assertRetiredStopRoute) throw new Error('Retired native process identity unconfirmed')
+      this.assertRetiredStopRoute()
+    }
     await confirmForwardGone()
 
-    const file = `/data/local/tmp/${owner.name}`
     if (pids.length) {
       // The old stream and its HDC forward are gone. The nonce in the
       // command line binds the surviving process even when boot_id is denied.
-      await this.stopRecordedProcess(owner, read, file)
+      await this.stopRecordedProcess(owner, read)
+      this.assertRetiredStopRoute = route.assertCurrent
       if ((await this.ownedPids(read, owner)).length) throw new Error('Retired native process stop unconfirmed')
       await confirmForwardGone()
     }
-    // Keep the journal for a future live-route reclaim if the inert copy remains.
-    const status = await read(`if [ -e ${file} ] || [ -L ${file} ]; then echo retained; else echo removed; fi`).catch(() => '')
+
+    const file = `/data/local/tmp/${owner.name}`
+    const checkFile = () => read(`if [ -e ${file} ] || [ -L ${file} ]; then echo retained; else echo removed; fi`)
+    let status: string
+    if (this.assertRetiredStopRoute) {
+      // Keep the stop acknowledgement so a failed removal can be retried.
+      await checkBoot()
+      await read(`rm -f ${file}`)
+      status = await checkFile()
+      if (status !== 'removed') throw new Error('Retired native file removal unconfirmed')
+    } else {
+      // Passive verification leaves an inert copy for future live-route recovery.
+      status = await checkFile().catch(() => '')
+    }
     await checkBoot()
     route.assertCurrent()
     if (status === 'removed') await this.ownership?.clear(owner.name)
@@ -526,7 +544,6 @@ export class NativeVideo {
   private async stopRecordedProcess(
     owner: Omit<NativeOwner, 'hostPid'>,
     shell: (command: string) => Promise<string>,
-    file?: string,
   ) {
     const result = await shell(`processes=$(ps -ef) || exit 1
 matched=
@@ -544,7 +561,7 @@ rest=\${stat##*) }
 set -- $rest
 shift 19 || exit 1
 [ "$1" = "${owner.started}" ] || exit 1
-kill -9 ${owner.devicePid} && ${file ? `rm -f ${file} && ` : ''}echo stopped`)
+kill -9 ${owner.devicePid} && echo stopped`)
     if (result !== 'stopped') throw new Error('Native process stop unconfirmed')
   }
 
@@ -570,6 +587,7 @@ kill -9 ${owner.devicePid} && ${file ? `rm -f ${file} && ` : ''}echo stopped`)
     this.name = undefined
     this.recorded = undefined
     this.bootId = undefined
+    this.assertRetiredStopRoute = undefined
     this.port = undefined
     this.forwarded = false
     this.forwardConfirmed = false
