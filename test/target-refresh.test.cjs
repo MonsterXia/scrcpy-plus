@@ -230,7 +230,7 @@ test('network keys survive real hdckit, getTargets, selection and toolbar option
   assert.equal(store.target.key, OTHER)
   assert.deepEqual(Array.from(store.targets, (target) => target.key), [KEY, OTHER])
   assert.equal(toolbar().select.value, OTHER)
-  assert.equal(toolbar().select.options[`HarmonyOS · Synthetic network target (${OTHER})`], OTHER)
+  assert.deepEqual(toolbar().select.options, [['Synthetic network target', KEY], ['Synthetic network target', OTHER]])
   assert.ok(state.requests.some(({ key, command }) => key === OTHER && command === 'shell param get'))
 })
 
@@ -285,7 +285,7 @@ test('startup failure finishes initialization and a device event restores the se
   assert.equal(store.ready, true)
   assert.equal(store.targetsError, true)
   assert.equal(store.target, null)
-  assert.deepEqual(Object.keys(toolbar().select.options), ['targetNotConnected'])
+  assert.deepEqual(toolbar().select.options, [['targetNotConnected', '']])
   assert.equal(store.targetsError, true, 'the new picker keeps refresh failure in its separate visible alert')
   state.badHello = false
   await events.get('changeTarget')()

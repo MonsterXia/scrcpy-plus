@@ -94,7 +94,7 @@ try {
       ipcMain.removeHandler('cancelDeviceFiles')
       ipcMain.handle('cancelDeviceFiles', () => {})
       ipcMain.handle('runDeviceFiles', (_event, key, request) => {
-        const home = key === 'android:a' ? '/sdcard' : key === 'harmony:a' ? '/data/local/tmp' : null
+        const home = key === 'android:a' ? '/sdcard' : ['harmony:a', 'harmony:running'].includes(key) ? '/data/local/tmp' : null
         if (!home || request.op !== 'list') throw Error('Unexpected file workspace request')
         const entries = request.path === home
           ? [{ name: 'Fixture Folder', isDirectory: true }, { name: 'fixture.txt', isDirectory: false }]
@@ -244,7 +244,13 @@ try {
     await fixtureFolder.click()
     await filePanel.getByText(chineseFiles ? '此文件夹为空。' : 'This folder is empty.').waitFor()
     assert.equal(await filePath.inputValue(), '/sdcard/Fixture Folder')
-    await filePanel.locator('#file-workspace-device').selectOption('harmony:a')
+    const filePicker = filePanel.locator('#file-workspace-device')
+    const harmonyChoices = filePicker.locator('optgroup[label="HarmonyOS"] option')
+    assert.deepEqual(await harmonyChoices.allTextContents(), ['HUAWEI Mate 80', 'nova 15'])
+    await filePicker.selectOption({ label: 'nova 15' })
+    await fixtureFolder.waitFor()
+    assert.equal(await filePicker.getAttribute('title'), 'nova 15')
+    await filePicker.selectOption({ label: 'HUAWEI Mate 80' })
     await fixtureFolder.waitFor()
     assert.equal(await filePath.inputValue(), '/data/local/tmp')
     for (const theme of ['light', 'dark']) {

@@ -26,6 +26,8 @@ function fileError({ error, recoveryPath }: FileError) {
     case 'incomplete': return t('deviceFilesIncomplete')
     case 'renameUnsupported': return t('deviceFilesRenameUnsupported')
     case 'renameRecovery': return t('deviceFilesRenameRecovery', { path: recoveryPath || '' })
+    case 'publishUnsupported': return t('deviceFilesPublishUnsupported')
+    case 'publishRecovery': return t('deviceFilesPublishRecovery', { path: recoveryPath || '' })
     case 'transferPath': return t('deviceFilesTransferPath')
     case 'timeout': return t('deviceFilesTimeout')
     default: return t('deviceFilesFailed')

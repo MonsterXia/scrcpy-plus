@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
+import type { ITarget } from 'common/types'
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
 import { isOverviewDevice } from '../../workspace'
@@ -12,10 +13,24 @@ const platformNames = {
   android: 'Android',
 }
 
+function deviceName(device: ITarget) {
+  const platform = platformNames[device.platform ?? 'harmony'].toLowerCase()
+  const usbFallback = device.platform === 'android'
+    ? /^usb:(.+):[^:]+:[^:]+$/.exec(device.connectionId ?? '')?.[1]
+    : undefined
+  for (const value of [device.name, device.model]) {
+    const name = value?.trim()
+    if (name && name !== device.key && name !== device.connectionId &&
+        name !== usbFallback && name.toLowerCase() !== platform) return name
+  }
+  return t('workspaceUnnamedDevice')
+}
+
 export default observer(function DeviceSwitcher({
   selectId = 'workspace-device',
 }: { selectId?: string } = {}) {
   const targets = store.targets.filter(isOverviewDevice)
+  const groups = Map.groupBy(targets, target => target.platform ?? 'harmony')
   const selected = store.overviewTarget
   const select = useRef<HTMLSelectElement>(null)
   const interrupted = store.iosToolsInterrupted
@@ -55,13 +70,18 @@ export default observer(function DeviceSwitcher({
       <select
         id={selectId}
         ref={select}
+        title={selected ? deviceName(selected) : undefined}
         value={selected?.key || ''}
         disabled={!store.ready || targets.length === 0}
         onChange={(event) => store.selectOverviewTarget(event.target.value)}
       >
         {targets.length === 0 && <option value="">{t('targetNotConnected')}</option>}
-        {targets.map(({ key, name, platform, state }) => (
-          <option key={key} value={key} disabled={!canSelect(state)}>{`${platformNames[platform ?? 'harmony'] ?? platformNames.harmony} · ${name} (${key})`}</option>
+        {[...groups].map(([platform, devices]) => (
+          <optgroup key={platform} label={platformNames[platform]}>
+            {devices.map(device => (
+              <option key={device.key} value={device.key} disabled={!canSelect(device.state)}>{deviceName(device)}</option>
+            ))}
+          </optgroup>
         ))}
       </select>
       {store.ready && selected && canSelect(selected.state) && store.overviewTargetIsFallback && (

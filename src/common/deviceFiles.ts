@@ -21,7 +21,7 @@ export type DeviceFileRequest = { path: string } & (
 export type DeviceFileError =
   | 'invalid' | 'unavailable' | 'busy' | 'permission' | 'exists'
   | 'missing' | 'notFile' | 'notEmpty' | 'incomplete' | 'timeout' | 'failed'
-  | 'renameUnsupported' | 'renameRecovery' | 'transferPath'
+  | 'renameUnsupported' | 'renameRecovery' | 'transferPath' | 'publishUnsupported' | 'publishRecovery'
 
 export type DeviceFileResult =
   | { status: 'listed'; entries: DeviceFileEntry[] }

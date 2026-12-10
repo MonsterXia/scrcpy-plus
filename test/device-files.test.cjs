@@ -170,7 +170,9 @@ test('the exclusive device copy preserves a target that appears after the prelim
       signal: new AbortController().signal,
       async shell(command) {
         // Model a competing writer just before the exclusive redirection.
-        const race = command.replace('set -C || exit 3', 'printf competing >"$2"\n    set -C || exit 3')
+        const race = command
+          .replaceAll('[ "$1" -ef /proc/self/fd/0 ]', '[ -f "$1" ]')
+          .replace('set -C || exit 3', 'printf competing >"$2"\n    set -C || exit 3')
         return (await shell('/bin/sh', ['-c', 'ln() { return 1; }\n' + race])).stdout
       },
     })
@@ -223,3 +225,93 @@ ln() {
       else assert.deepEqual((await fs.readdir(directory)).sort(), ['source', 'target'])
     }
   })
+
+test('a failed exclusive device copy removes only its own incomplete destination',
+  { skip: process.platform === 'win32' }, async t => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy-file-test-'))
+    t.after(() => fs.rm(folder, { recursive: true, force: true }))
+    for (const scenario of ['upload', 'rename', 'replacement', 'quarantine-race', 'detached-success']) {
+      const directory = path.join(folder, scenario)
+      const target = path.join(directory, 'target')
+      const source = path.join(directory, 'source')
+      await fs.mkdir(directory)
+      await fs.writeFile(source, 'original bytes')
+      const backend = compiled.exports.createDeviceFileBackend({
+        signal: new AbortController().signal,
+        async shell(command) {
+          const fixture = `
+destination=$1
+owned=$2
+scenario=$3
+mv() {
+  shift
+  if [ "$scenario" = quarantine-race ] && [ "$1" = "$destination" ]; then
+    command rm "$destination"
+    printf competing >"$destination"
+  fi
+  command mv "$@"
+}
+ln() {
+  shift
+  if [ "$2" = "$destination" ]; then return 1; fi
+  command ln "$@"
+}
+cat() {
+  command ln "$destination" "$owned" || return 1
+  printf partial
+  case "$scenario" in
+    replacement|detached-success)
+      command rm "$destination"
+      printf competing >|"$destination"
+      ;;
+  esac
+  [ "$scenario" = detached-success ]
+}
+`
+          // macOS /dev/fd does not expose the original inode. The fixture
+          // holds a hard link to the open output as an identity witness.
+          const portable = command
+            .replaceAll('[ "$1" -ef /proc/self/fd/0 ]', '[ -f "$1" ]')
+            .replaceAll('"$outputFd"', '"$owned"')
+            .replaceAll('[ -f /proc/self/fd/1 ]', '[ -f "$destination" ]')
+          return (await shell('/bin/sh', ['-c', fixture + portable, 'shell-fixture',
+            target, path.join(directory, 'open-output'), scenario])).stdout
+        },
+      })
+      const replacement = scenario === 'replacement' || scenario === 'detached-success'
+      const recovery = replacement || scenario === 'quarantine-race'
+      await assert.rejects(backend.moveWithoutReplacing(source, target, scenario !== 'rename'),
+        recovery ? { code: 'publishRecovery', recoveryPath: directory } : { code: 'incomplete' })
+      assert.equal(await fs.readFile(source, 'utf8'), 'original bytes')
+      if (replacement) assert.equal(await fs.readFile(target, 'utf8'), 'competing')
+      else await assert.rejects(fs.stat(target), { code: 'ENOENT' })
+      if (scenario === 'quarantine-race') assert.equal(await fs.readFile(path.join(directory, 'partial'), 'utf8'), 'competing')
+    }
+  })
+
+test('upload preserves its complete staging payload when publication cleanup is uncertain', async t => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy-file-test-'))
+  t.after(() => fs.rm(folder, { recursive: true, force: true }))
+  const source = path.join(folder, 'upload.txt')
+  await fs.writeFile(source, 'test')
+  for (const disconnected of [false, true]) {
+    const calls = []
+    let remote
+    const backend = compiled.exports.createDeviceFileBackend({
+      signal: new AbortController().signal,
+      async shell(command) {
+        calls.push(command)
+        if (command.includes('stat -c')) return 'SCRCPY_FILES:4'
+        if (command.includes('publish()')) {
+          if (disconnected) throw new compiled.exports.DeviceFileFailure('unavailable')
+          return 'SCRCPY_FILES:publishRecovery'
+        }
+        return 'SCRCPY_FILES:ok'
+      },
+      async send(_local, payload) { remote = payload },
+    })
+    await assert.rejects(uploadDeviceFile(backend, '/docs', source), error =>
+      error.code === 'publishRecovery' && error.recoveryPath === path.posix.dirname(remote))
+    assert.equal(calls.length, 3)
+  }
+})

@@ -125,6 +125,29 @@ test('multi-device mirroring has a dedicated icon entry and preserves all Harmon
   assert.deepEqual(f.selected.slice(-ids.length), ids)
 })
 
+test('device picker lists distinct names for devices on the same platform and keeps keys internal', async t => {
+  const f = await fixture(t, true)
+  await act(async () => runInAction(() => {
+    f.store.targets = [
+      { key: 'remote-1', connectionId: 'id-1', platform: 'harmony', name: 'nova 15' },
+      { key: 'remote-2', connectionId: 'id-2', platform: 'harmony', name: 'Mate 80' },
+      { key: 'android:3', connectionId: 'id-3', platform: 'android', name: 'id-3', model: 'Pixel 9' },
+      { key: 'android:4', connectionId: 'id-4', platform: 'android', name: 'id-4' },
+      { key: 'android:usb:18d1x4ee7:2:4', connectionId: 'usb:18d1x4ee7:2:4', platform: 'android', name: '18d1x4ee7' },
+    ]
+    f.store.overviewTarget = f.store.targets[0]
+  }))
+  const selector = f.host.querySelector('select')
+  assert.deepEqual([...selector.options].map(option => option.textContent),
+    ['nova 15', 'Mate 80', 'Pixel 9', 'workspaceUnnamedDevice', 'workspaceUnnamedDevice'])
+  await act(async () => {
+    selector.value = 'remote-2'
+    selector.dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  assert.equal(f.store.overviewTarget.name, 'Mate 80')
+  assert.equal(selector.title, 'Mate 80')
+})
+
 test('overview picker supports USB iOS, excludes AirPlay, and disables unsupported sidebar tools', async t => {
   const f = await fixture(t, true)
   await act(async () => runInAction(() => {
@@ -143,7 +166,7 @@ test('overview picker includes USB iPhone but excludes AirPlay, and ready iOS us
   const f=await fixture(t,true)
   await act(async()=>runInAction(()=>{f.store.targets=[{key:'ios:phone',name:'Phone',platform:'ios',transport:'usb'},{key:'ios:airplay-receiver',platform:'ios',transport:'receiver'}];f.store.overviewTarget=f.store.targets[0]}))
   const options=[...f.host.querySelectorAll('option')]
-  assert.deepEqual(options.map(x=>x.value),['ios:phone']);assert.match(options[0].textContent,/iOS/)
+  assert.deepEqual(options.map(x=>x.value),['ios:phone']);assert.equal(options[0].textContent,'Phone')
   const nav=await fixture(t)
   await act(async()=>runInAction(()=>{nav.store.overviewTarget={key:'ios:phone',platform:'ios',transport:'usb',state:'ready'}}))
   assert.equal(nav.host.querySelector('[data-navigation="shell"]').disabled,false)

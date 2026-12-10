@@ -10,7 +10,7 @@ dev.1 合入商店空响应按应用缓存（避免后续图标被全局冷却�
 
 左侧顶部「多端投屏」保留独立入口，窄侧栏显示图标，展开侧栏显示名称。页面按“可用设备 → 勾选批量启动 → 正在投屏”组织；iOS 设备通过 USB 启动。明暗主题共用布局，仅改变语义颜色。
 
-侧栏不再单独提供设备选择器，选择器位于「概览」和「文件」顶部，支持 Android、HarmonyOS 和 USB iPhone。`overviewTarget` 持久化概览选择；选中鸿蒙时同步原 `target`（供 HDC 工具使用），选中安卓或 iPhone 不会把其 key 传给 HDC。选中安卓后可使用应用、文件、截图、Shell、Logcat、进程、布局和 WebView 八个工具，操作跟随概览所选的 USB 设备。USB iPhone 提供概览、投屏及独立的 iOS 设备工具。主界面按设备 key 和当前页面创建工具，离开页面时释放对应请求。旧 `mirrorTarget` 配置仍兼容保留，投屏页批量选择使用本页稳定 key 集合，不读写工具选择，也不因选择变化停止已有会话。
+侧栏不再单独提供设备选择器，选择器位于「概览」和「文件」顶部，按 Android、HarmonyOS 和 USB iPhone 分组，组内以设备名称区分各台设备。`overviewTarget` 持久化概览选择；选中鸿蒙时同步原 `target`（供 HDC 工具使用），选中安卓或 iPhone 不会把其 key 传给 HDC。选中安卓后可使用应用、文件、截图、Shell、Logcat、进程、布局和 WebView 八个工具，操作跟随概览所选的 USB 设备。USB iPhone 提供概览、投屏及独立的 iOS 设备工具。主界面按设备 key 和当前页面创建工具，离开页面时释放对应请求。旧 `mirrorTarget` 配置仍兼容保留，投屏页批量选择使用本页稳定 key 集合，不读写工具选择，也不因选择变化停止已有会话。
 
 概览只在设备 key/平台/连接状态改变时重置，五秒设备轮询产生同一设备的新对象不会清空内容或重读。`getDeviceOverview(key)` 根据当前发现的平台分派：鸿蒙复用原有限 HDC 读取，安卓执行固定只读 `getprop`、`uname -r`、`wm size`、`cat /proc/meminfo`。安卓有活动投屏时复用其 ADB 连接；无投屏时临时连接，读取后释放；停止中的连接完成清理后才允许临时连接。每条 shell 读取有超时与输出上限，超时仅取消该 shell，不关闭共享投屏连接。 USB iPhone 经 usbmux + lockdown 对显示字段逐项 GetValue，只读名称、系统/构建版本、产品/硬件型号、架构及序列号；总预算 8 秒，读取结束释放 socket，不创建 WDA session，不枚举完整属性字典。缺失字段显示未知，不以 UDID 冒充序列号。
 

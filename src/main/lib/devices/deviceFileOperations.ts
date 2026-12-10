@@ -56,27 +56,49 @@ async function shellResult(backend: DeviceFileTransport, command: string, signal
   if (value === 'ok' || (value && /^\d+$/.test(value))) return value
   if (value === 'exists' || value === 'permission' || value === 'missing' ||
       value === 'notFile' || value === 'notEmpty' || value === 'renameUnsupported' ||
-      value === 'renameRecovery' || value === 'incomplete') throw new DeviceFileFailure(value)
+      value === 'renameRecovery' || value === 'incomplete' ||
+      value === 'publishUnsupported' || value === 'publishRecovery') throw new DeviceFileFailure(value)
   throw new DeviceFileFailure('failed')
 }
 
 // link(2) publishes atomically where available. Android shared storage can
 // reject hard links. The shell's noclobber creates a new file exclusively;
-// FD 3 keeps writes bound to that file even if its pathname is later changed.
-const publish = `publish() {
+// The open output descriptor keeps writes bound to this file if its name changes.
+const publish = `fallback_available() {
+  ( [ "$1" -ef /proc/self/fd/0 ] ) 2>/dev/null <"$1"
+}
+publish() {
   [ ! -L "$1" ] && [ -f "$1" ] || { printf notFile; return; }
   if ln -T "$1" "$2" 2>/dev/null; then printf ok; return; fi
   ${entryExists('"$2"')} && { printf exists; return; }
+  # Some device shells cannot access descriptor identities. Check before
+  # creating the requested name so an unsafe fallback leaves no file there.
+  if ! fallback_available "$1"; then
+    printf publishUnsupported; return
+  fi
   (
     set -C || exit 3
     (
-      [ -f /proc/self/fd/3 ] || exit 3
-      cat "$1" >&3 || exit 4
-    ) 3>"$2"
+      outputFd=/proc/self/fd/1
+      [ -f /proc/self/fd/1 ] || exit 5
+      copied=0
+      cat "$1" || copied=$?
+      # Copying to an open descriptor can succeed even after another writer
+      # replaces the pathname. Keep the source when the name cannot be verified.
+      [ ! -L "$2" ] && [ "$2" -ef "$outputFd" ] || exit 5
+      [ "$copied" -eq 0 ] && exit 0
+      # Quarantine the partial output, then check its identity again. If
+      # another writer replaced it in between, preserve that file as well.
+      mv -T "$2" "$3" || exit 5
+      [ ! -L "$3" ] && [ "$3" -ef "$outputFd" ] || exit 5
+      rm -f "$3" || exit 5
+      exit 4
+    ) >"$2"
   ) 2>/dev/null
   case $? in
     0) printf ok ;;
     4) printf incomplete ;;
+    5) printf publishRecovery ;;
     *) if ${entryExists('"$2"')}; then printf exists; else printf permission; fi ;;
   esac
 }`
@@ -89,9 +111,18 @@ export function createDeviceFileBackend(transport: DeviceFileTransport): DeviceF
       const to = quote(destination)
       if (staged) {
         transport.signal.throwIfAborted()
-        await shellResult(transport, `${publish}
-reply=$(publish ${from} ${to})
+        const stage = path.posix.dirname(source)
+        const quarantine = quote(deviceFilePath(stage, 'partial'))
+        try {
+          await shellResult(transport, `${publish}
+reply=$(publish ${from} ${to} ${quarantine})
 ${result('"$reply"')}`, AbortSignal.timeout(120000))
+        } catch (error) {
+          if (!(error instanceof DeviceFileFailure) || error.code === 'publishRecovery' || error.code === 'unavailable' || error.code === 'failed') {
+            throw new DeviceFileFailure('publishRecovery', stage)
+          }
+          throw error
+        }
         return
       }
 
@@ -101,6 +132,9 @@ ${result('"$reply"')}`, AbortSignal.timeout(120000))
       const staging = quote(stage)
       const saved = deviceFilePath(stage, 'original')
       const held = quote(saved)
+      const quarantine = quote(deviceFilePath(stage, 'partial'))
+      const restoreQuarantine = quote(deviceFilePath(stage, 'restore-partial'))
+      const linkProbe = quote(deviceFilePath(stage, 'link-probe'))
       transport.signal.throwIfAborted()
       try {
         await shellResult(transport, `${publish}
@@ -109,12 +143,18 @@ ${entryExists(from)} || ${fail('missing')}
 ${entryExists(to)} && ${fail('exists')}
 umask 077
 mkdir ${staging} 2>/dev/null || ${fail('permission')}
+if ! fallback_available ${from} &&
+   ! (ln -T ${from} ${linkProbe} && rm -f ${linkProbe}) 2>/dev/null; then
+  rmdir ${staging} 2>/dev/null
+  ${fail('publishUnsupported')}
+fi
 if ! mv -T ${from} ${held} 2>/dev/null; then
   rmdir ${staging} 2>/dev/null
   ${fail('permission')}
 fi
-reply=$(publish ${held} ${to})
-if [ "$reply" != ok ] && [ "$(publish ${held} ${from})" != ok ]; then
+reply=$(publish ${held} ${to} ${quarantine})
+if [ "$reply" = publishRecovery ] ||
+   { [ "$reply" != ok ] && [ "$(publish ${held} ${from} ${restoreQuarantine})" != ok ]; }; then
   ${fail('renameRecovery')}
 fi
 rm -f ${held}
@@ -123,7 +163,7 @@ ${result('"$reply"')}`, AbortSignal.timeout(120000))
       } catch (error) {
         // An interrupted shell may already have moved the file into staging.
         // Report the recovery location when the outcome cannot be confirmed.
-        if (!(error instanceof DeviceFileFailure) || error.code === 'renameRecovery' || error.code === 'failed') {
+        if (!(error instanceof DeviceFileFailure) || error.code === 'renameRecovery' || error.code === 'unavailable' || error.code === 'failed') {
           throw new DeviceFileFailure('renameRecovery', saved)
         }
         throw error
@@ -169,7 +209,7 @@ export async function uploadDeviceFile(backend: DeviceFileBackend, directory: st
   const payload = deviceFilePath(stage, 'upload')
   const staging = quote(stage)
   let created = false
-  let unconfirmed = false
+  let preserveStage = false
   try {
     await shellResult(backend, `${entryExists(destination)} && ${fail('exists')}
 umask 077
@@ -183,11 +223,12 @@ mkdir ${staging} 2>/dev/null && ${result('ok')} || ${fail('permission')}`, Abort
     }
     await backend.moveWithoutReplacing(payload, deviceFilePath(directory, name), true)
   } catch (error) {
-    unconfirmed = error instanceof UnconfirmedProcessCleanup
+    preserveStage = error instanceof UnconfirmedProcessCleanup ||
+      (error instanceof DeviceFileFailure && error.recoveryPath !== undefined)
     throw error
   } finally {
-    // A failed transfer can leave bytes only under this request's staging directory.
-    if (!unconfirmed) {
+    // Keep the full payload when publication or cleanup cannot be confirmed.
+    if (!preserveStage) {
       const cleanup = created ? `rm -f ${quote(payload)}; rmdir ${staging}` : `rmdir ${staging}`
       await backend.shell(cleanup, AbortSignal.timeout(5000)).catch(() => {})
     }

@@ -391,7 +391,7 @@ test('polling keeps an active iPhone tool open while the same live fallback is s
 
 test('the real picker can confirm its displayed fallback without a native select change', async (t) => {
   const android = { ...target('android:saved'), platform: 'android', state: 'ready' }
-  const fallback = target('harmony-fallback')
+  const fallback = { ...target('harmony-fallback'), name: 'Backup Harmony phone' }
   const f = await fixture({ initialize: false, saved: { overviewTarget: android } })
   f.requests[0].resolve([fallback], ['android'])
   await tick()
@@ -414,7 +414,7 @@ test('the real picker can confirm its displayed fallback without a native select
   await act(async () => root.render(React.createElement(Picker)))
   const select = host.querySelector('select')
   assert.equal(select.value, fallback.key)
-  assert.equal(select.selectedOptions[0].textContent, 'HarmonyOS · harmony-fallback (harmony-fallback)')
+  assert.equal(select.selectedOptions[0].textContent, 'Backup Harmony phone')
   assert.equal(host.querySelector('label').htmlFor, select.id)
 
   const confirm = () => host.querySelector('[data-action="confirm-overview-device"]')
