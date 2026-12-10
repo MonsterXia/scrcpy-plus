@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-import type { RunDeviceFiles } from 'common/deviceFiles'
+import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { FrameResponse, FrameState } from 'common/automation/frames'
 import type { IpcIosSetup } from 'common/iosProvisioning'
-import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot } from 'common/iosWdaTools'
+import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot, IpcSaveIosWdaScreenshot } from 'common/iosWdaTools'
 import type { RunIosWorkspace } from 'common/iosWorkspace'
 import type * as Desktop from 'common/types'
 import type { IpcGetStore, IpcSetStore } from 'share/common/types'
@@ -31,6 +31,8 @@ const named = bindNamed({
 
   getDevices: invoke<Desktop.IpcGetDevices>,
   runDeviceFiles: invoke<RunDeviceFiles>,
+  listDeviceFileRecoveries: invoke<() => Promise<DeviceFileRecovery[]>>,
+  dismissDeviceFileRecovery: invoke<(id: string) => Promise<void>>,
   cancelDeviceFiles: invoke<(id: string) => Promise<void>>,
   getTargets: invoke<Desktop.IpcGetTargets>,
   getDeviceOverview: invoke<Desktop.IpcGetDeviceOverview>,
@@ -66,7 +68,8 @@ const named = bindNamed({
   showScreencast: invoke<Command>,
   closeScreencast: invoke<Command>,
   fitScreencast: invoke<Desktop.IpcFitScreencast>,
-  getScreencastTarget: invoke<() => Promise<Desktop.MirrorTarget>>,
+  getScreencastTarget: invoke<() => Promise<Desktop.ScreencastTarget>>,
+  reportScreencastState: invoke<(documentGeneration: number, state: Desktop.ScreencastState) => void>,
   setScreencastAlwaysOnTop: invoke<Desktop.IpcSetScreencastAlwaysOnTop>,
   createCaptureSession: invoke<Desktop.IpcCreateCaptureSession>,
   getDisplaySize: invoke<Desktop.IpcGetDisplaySize>,
@@ -89,6 +92,7 @@ export default {
   runIosWorkspace: invoke<RunIosWorkspace>('ios:workspace'),
   cancelIosWorkspace: invoke<(id: string) => Promise<void>>('ios:cancelWorkspace'),
   iosWdaSnapshot: invoke<IpcIosWdaSnapshot>('ios:wdaSnapshot'),
+  saveIosWdaScreenshot: invoke<IpcSaveIosWdaScreenshot>('ios:saveWdaScreenshot'),
   cancelIosWdaSnapshot: invoke<IpcCancelIosWdaSnapshot>('ios:cancelWdaSnapshot'),
   selectAndroidTools: invoke<(key: string | null) => Promise<void>>('android:selectTools'),
   resizeAndroidShell: invoke<Desktop.IpcResizeAndroidShell>('android:resizeShell'),

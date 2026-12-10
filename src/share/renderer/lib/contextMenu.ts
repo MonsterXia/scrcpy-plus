@@ -30,8 +30,8 @@ main.on('clickContextMenu', (key: string) => {
   }
 })
 
-export default function contextMenu(event: { clientX: number; clientY: number }, template: IMenuItemOptions[]) {
+export default function contextMenu(event: { clientX: number; clientY: number }, template: IMenuItemOptions[], current = () => true) {
   const { clientX, clientY } = event
   const menu = LunaMenu.build(template)
-  setTimeout(() => menu.show(clientX, clientY), 150)
+  setTimeout(() => { if (current()) menu.show(clientX, clientY) }, 150)
 }

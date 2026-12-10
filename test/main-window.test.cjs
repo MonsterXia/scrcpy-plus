@@ -27,7 +27,9 @@ test('workspace routes both mirror backends and keeps its process bindings acros
     'share/main/lib/util': { handleEvent(key, fn) { assert.ok(!ipc.has(key)); ipc.set(key, fn) } },
     'share/main/lib/window': { create() {
       const win = Object.assign(new EventEmitter(), {
-        isDestroyed: () => false, getBounds: () => area, hide() { this.hidden = true }, focus() {},
+        isDestroyed: () => false, getBounds: () => area, hide() { this.hidden = true },
+        isVisible() { return !this.hidden }, show() { this.hidden = false },
+        isMinimized() { return !!this.minimized }, restore() { this.minimized = false }, focus() {},
       })
       windows.push(win)
       return win
@@ -54,6 +56,12 @@ test('workspace routes both mirror backends and keeps its process bindings acros
   windows[0].emit('close', event)
   assert.equal(prevented, 1)
   assert.equal(windows[0].hidden, true)
+  app.emit('activate')
+  assert.equal(windows[0].hidden, false)
+  windows[0].minimized = true
+  app.emit('second-instance')
+  assert.equal(windows[0].minimized, false)
+  assert.equal(windows.length, 1)
   windows[0].emit('closed')
   assert.throws(() => api.setWorkspaceLayout({ layout: 'independent' }), /Main window unavailable/)
   api.showWin()

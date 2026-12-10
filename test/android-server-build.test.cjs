@@ -16,11 +16,11 @@ for (const host of ['darwin', 'win32']) test(`Android source compiler preserves 
       const content = fs.readFileSync(args[0].slice(1),'utf8')
       assert.match(content, /-encoding/);assert.match(content, /Main.java/)
       assert.ok(content.includes(host==='win32' ? '.jar;' : '.jar:'))
-      fs.writeFileSync(path.join(root,'build/android-server/classes','Main$Inner.class'),'fixture')
+      fs.writeFileSync(path.join(path.dirname(args[0].slice(1)), 'classes', 'Main$Inner.class'),'fixture')
     } else if (file.endsWith('java') || file.endsWith('java.exe')) {
       const content = fs.readFileSync(args[0].slice(1),'utf8')
       assert.match(content,/com.android.tools.r8.D8/);assert.match(content,/Main\$Inner.class/)
-      fs.writeFileSync(path.join(root,'build/android-server/classes.zip'),'dex fixture')
+      fs.writeFileSync(path.join(path.dirname(args[0].slice(1)), 'classes.zip'),'dex fixture')
     }
   } })
   assert.equal(calls.length,4)

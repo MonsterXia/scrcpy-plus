@@ -52,7 +52,7 @@ test('downloads verify completed bytes before publishing and never replace an ex
   const signal = new AbortController().signal
   const backend = {
     signal,
-    shell: async () => 'SCRCPY_FILES:4',
+    shell: async () => 'SCRCPY_FILES:a4c3ed04a95a3da14a9d235c83d868bed7c0f45cf7f3faa751ee8f50598d2211',
     receive: async (_remote, local) => fs.writeFile(local, 'partial'),
   }
   await assert.rejects(downloadDeviceFile(backend, '/source', destination), { code: 'incomplete' })
@@ -84,7 +84,7 @@ test('a truncated or cancelled upload cleans only the current stage and never re
       signal: controller.signal,
       async shell(command) {
         calls.push(command)
-        return command.includes('stat -c') ? 'SCRCPY_FILES:3' : 'SCRCPY_FILES:ok'
+        return command.includes('sha256sum') ? 'SCRCPY_FILES:2f05d4b689d270cafb02285f35f44866f7dc8a2d368a3f9d1124373eeab31fb1' : 'SCRCPY_FILES:ok'
       },
       async send(input, remote) {
         assert.equal(input, source)
@@ -280,7 +280,7 @@ test('upload preserves its complete staging payload when publication cleanup is 
       signal: new AbortController().signal,
       async shell(command) {
         calls.push(command)
-        if (command.includes('stat -c')) return 'SCRCPY_FILES:4'
+        if (command.includes('sha256sum')) return 'SCRCPY_FILES:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'
         if (command.includes('publish()')) {
           if (disconnected) throw new compiled.exports.DeviceFileFailure('unavailable')
           return 'SCRCPY_FILES:publishRecovery'
@@ -293,4 +293,54 @@ test('upload preserves its complete staging payload when publication cleanup is 
       error.code === 'publishRecovery' && error.recoveryPath === path.posix.dirname(remote))
     assert.equal(calls.length, 3)
   }
+})
+
+test('equal-length source replacement cannot publish a different file', async t => {
+  const { createHash } = require('node:crypto')
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy-file-identity-'))
+  t.after(() => fs.rm(folder, { recursive: true, force: true }))
+  const source = path.join(folder, 'source')
+  const destination = path.join(folder, 'saved')
+  const digest = value => 'SCRCPY_FILES:' + createHash('sha256').update(value).digest('hex')
+  const backend = {
+    signal: new AbortController().signal,
+    async shell(command) { return command.includes('sha256sum') ? digest('AAAA') : 'SCRCPY_FILES:ok' },
+    async receive(_remote, temporary) { await fs.writeFile(temporary, 'BBBB') },
+    async send() {
+      const replacement = path.join(folder, 'new')
+      await fs.writeFile(replacement, 'BBBB')
+      await fs.rename(replacement, source)
+    },
+    moveWithoutReplacing() { assert.fail('changed source was published') },
+  }
+  await fs.writeFile(source, 'AAAA')
+  await assert.rejects(uploadDeviceFile(backend, '/docs', source), { code: 'incomplete' })
+  await assert.rejects(downloadDeviceFile(backend, '/docs/source', destination), { code: 'incomplete' })
+  await assert.rejects(fs.access(destination), { code: 'ENOENT' })
+})
+
+test('published rename reports its own staging directory when final cleanup fails',
+  { skip: process.platform === 'win32' }, async t => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy-rename-cleanup-'))
+    t.after(() => fs.rm(directory, { recursive: true, force: true }))
+    const source = path.join(directory, 'old')
+    const destination = path.join(directory, 'new')
+    await fs.writeFile(source, 'data')
+    const backend = compiled.exports.createDeviceFileBackend({
+      signal: new AbortController().signal,
+      async shell(command) {
+        const local = 'ln() { command ln "$2" "$3"; }\nmv() { command mv "$2" "$3"; }\nrmdir() { return 1; }\n'
+        return (await shell('/bin/sh', ['-c', local + command])).stdout
+      },
+    })
+    await assert.rejects(backend.moveWithoutReplacing(source, destination), error =>
+      error.code === 'cleanupFailed' && path.dirname(error.recoveryPath) === directory)
+    assert.equal(await fs.readFile(destination, 'utf8'), 'data')
+  })
+
+test('file operations require names that round-trip through UTF-8', () => {
+  for (const name of ['broken-\ud800', 'broken-\udfff', 'lost-\ufffd']) {
+    assert.throws(() => validateDeviceFileRequest({ op: 'delete', path: '/docs', name }), { code: 'invalid' })
+  }
+  assert.equal(validateDeviceFileRequest({ op: 'delete', path: '/docs', name: '🌸' }).name, '🌸')
 })

@@ -16,7 +16,7 @@ async function loadBundles(entries, online = async (name) => ({ data: { name: `L
     if (modules.has(file)) return modules.get(file)
     const module = { exports: {} }
     const { code } = transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' })
-    vm.runInNewContext(code, { module, exports: module.exports, Buffer, setTimeout: options.setTimeout || setTimeout, clearTimeout, AbortController, Date: options.Date || Date,
+    vm.runInNewContext(code, { module, exports: module.exports, Buffer, setTimeout: options.setTimeout || setTimeout, clearTimeout, AbortController, AbortSignal, Date: options.Date || Date,
       require(id) {
         if (id.startsWith('node:')) return require(id)
         if (id === './processList') return load('src/main/lib/hdc/processList.ts')
@@ -37,7 +37,9 @@ async function loadBundles(entries, online = async (name) => ({ data: { name: `L
     return module.exports
   }
   base = load('src/main/lib/hdc/base.ts')
-  const client = { getTarget(key) { targets.push(key); return { install, uninstall: options.uninstall, async shell(command) {
+  const client = { options: { host: '127.0.0.1', port: 8710 }, getTarget(key) { targets.push(key); return { install, uninstall: options.uninstall, async shell(command, beforeDispatch) {
+    await options.beforeShellDispatch?.()
+    beforeDispatch?.()
     commands.push(command)
     if (command === 'bm dump -h') {
       if (labels.help instanceof Error) throw labels.help
@@ -58,14 +60,16 @@ async function loadBundles(entries, online = async (name) => ({ data: { name: `L
   } } } }
   await base.init(client)
   await load('src/main/lib/hdc/bundle.ts').init(client)
+  const scope = { connectionGeneration: base.bindHdcRoute('DEVICE_TEST').generation }
   return {
     api: load('src/main/lib/hdc/bundle.ts'),
-    invoke: (name, ...args) => handlers.get(name)('DEVICE_TEST', ...args),
-    getInfos: async (names) => JSON.parse(JSON.stringify(await handlers.get('getBundleInfos')('DEVICE_TEST', names))),
+    invoke: (name, ...args) => handlers.get(name)('DEVICE_TEST', ...args, scope),
+    getInfos: async (names) => JSON.parse(JSON.stringify(await handlers.get('getBundleInfos')('DEVICE_TEST', names, scope))),
     getTop: async () => JSON.parse(JSON.stringify(await handlers.get('getTopBundle')('DEVICE_TEST'))),
     logs, commands, lookups, events, targets,
-    install: hap => handlers.get('installBundle')('DEVICE_TEST', hap),
-    uninstall: name => handlers.get('uninstallBundle')('DEVICE_TEST', name),
+    install: hap => handlers.get('installBundle')('DEVICE_TEST', hap, scope),
+    uninstall: name => handlers.get('uninstallBundle')('DEVICE_TEST', name, scope),
+    retire: () => base.invalidateHdcTarget('DEVICE_TEST'),
   }
 }
 function info(name, version = '1.0') {
@@ -560,25 +564,62 @@ test('desktop writes report explicit HDC failures and preserve vendor acknowledg
   const replies = {}
   const { invoke, commands } = await loadBundles(replies)
   const expected = []
+  const frame = command => command + "; printf '\\nSCRCPY_APP_EXIT:%s\\n' \"$?\""
   for (const [action, args, command, success, failure] of cases) {
-    replies[command] = success + '\r\n'
+    replies[frame(command)] = success + '\r\nSCRCPY_APP_EXIT:0\r\n'
     await invoke(action, ...args)
-    replies[command] = 'device output\r\n  ' + failure + '\r\n'
+    replies[frame(command)] = 'device output\r\n  ' + failure + '\r\nSCRCPY_APP_EXIT:1\r\n'
     await assert.rejects(() => invoke(action, ...args), /Application operation failed/, action)
-    expected.push(command, command)
+    expected.push(frame(command), frame(command))
   }
   const [, , stop] = cases[1]
   for (const reply of ['[Fail]Command failed', '[E000004]Device is offline']) {
-    replies[stop] = reply
+    replies[frame(stop)] = reply
     await assert.rejects(() => invoke('stopBundle', bundle), /Application operation failed/)
-    expected.push(stop)
+    expected.push(frame(stop))
   }
-  replies[stop] = ''
+  replies[frame(stop)] = ''
+  await assert.rejects(() => invoke('stopBundle', bundle), /success was not confirmed/)
+  replies[frame(stop)] = '\nSCRCPY_APP_EXIT:0\n'
   await invoke('stopBundle', bundle)
-  expected.push(stop)
+  expected.push(frame(stop), frame(stop))
   const lost = new Error('transport closed before acknowledgement')
-  replies[stop] = lost
+  replies[frame(stop)] = lost
   await assert.rejects(() => invoke('stopBundle', bundle), error => error === lost)
-  expected.push(stop)
+  expected.push(frame(stop))
   assert.deepEqual(commands, expected)
+})
+
+test('old Harmony application confirmations do not write after a same-key replacement', async () => {
+  const fixture = await loadBundles({}, undefined, {}, undefined, {
+    uninstall: () => assert.fail('uninstalled on a replacement target'),
+  })
+  fixture.retire()
+  await assert.rejects(() => fixture.invoke('cleanBundleData', 'example.app'), /device lifetime changed/)
+  await assert.rejects(() => fixture.uninstall('example.app'), /device lifetime changed/)
+  assert.deepEqual(fixture.commands, [])
+  assert.deepEqual(fixture.targets, [])
+})
+
+test('desktop retains the error when Harmony application enumeration has no complete result', async () => {
+  const command = "bm dump -a; printf '\\nSCRCPY_APP_EXIT:%s\\n' \"$?\""
+  const replies = {}
+  const { invoke } = await loadBundles(replies)
+  for (const output of ['', '[Fail] unavailable\nSCRCPY_APP_EXIT:0\n', 'heading\nSCRCPY_APP_EXIT:1\n']) {
+    replies[command] = output
+    await assert.rejects(() => invoke('getBundles', true), /inventory was not confirmed/)
+  }
+  replies[command] = 'heading\nSCRCPY_APP_EXIT:0\n'
+  assert.equal((await invoke('getBundles', true)).names.length, 0)
+  replies[command] = 'heading\nexample.app\nSCRCPY_APP_EXIT:0\n'
+  assert.deepEqual([...((await invoke('getBundles', true)).names)], ['example.app'])
+})
+
+test('a Harmony app shell write checks the scope again immediately before dispatch', async () => {
+  let fixture
+  fixture = await loadBundles({}, undefined, {}, undefined, {
+    beforeShellDispatch: () => fixture.retire(),
+  })
+  await assert.rejects(() => fixture.invoke('cleanBundleData', 'example.app'), /device lifetime changed/)
+  assert.deepEqual(fixture.commands, [])
 })

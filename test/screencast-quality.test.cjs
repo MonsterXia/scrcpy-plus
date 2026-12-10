@@ -10,6 +10,8 @@ const code = transformSync(fs.readFileSync(require.resolve('../src/renderer/scre
 
 function fixture(saved, overrides = {}) {
   const writes = []
+  const reports = []
+  let captureState
   let starts = 0, clients = 0, destroyed = 0
   const module = { exports: {} }
   vm.runInNewContext(code, {
@@ -19,6 +21,11 @@ function fixture(saved, overrides = {}) {
         constructor(key, frames) { this.frames = frames; clients++ }
         destroy() { this.frames.dispose(); destroyed++ }
         start() { starts++ }
+        subscribeState(listener) {
+          captureState = listener
+          listener('loading')
+          return () => { captureState = undefined }
+        }
       }
       if (id === '../lib/AutomationFrameSource') return require('./helpers/load-automation.cjs')('src/renderer/lib/AutomationFrameSource.ts')
       if (id === 'mobx') return require('mobx')
@@ -30,13 +37,25 @@ function fixture(saved, overrides = {}) {
       automationFrameResult: async () => {},
       getScreencastStore: async key => key === 'scale' ? saved : false,
       getScreencastTarget: async () => ({ key: 'synthetic' }),
+      reportScreencastState: async (...args) => { reports.push(args) },
       setScreencastStore: (...args) => writes.push(args),
       ...overrides,
     },
   })
-  return { store: module.exports.default, writes, get starts() { return starts },
+  return { store: module.exports.default, writes, reports, captureState: state => captureState?.(state), get starts() { return starts },
     get clients() { return clients }, get destroyed() { return destroyed } }
 }
+
+test('Harmony mirror reports readiness after a frame and stops publishing when the document aborts', async () => {
+  const f = fixture(1, { getScreencastTarget: async () => ({ key: 'fixture', documentGeneration: 15 }) })
+  const lifetime = new AbortController()
+  await f.store.open(lifetime.signal)
+  f.captureState('ready')
+  f.captureState('failed')
+  lifetime.abort()
+  f.captureState('ready')
+  assert.deepEqual(f.reports, [[15, 'starting'], [15, 'running'], [15, 'error']])
+})
 
 async function load(saved) {
   const result = fixture(saved)

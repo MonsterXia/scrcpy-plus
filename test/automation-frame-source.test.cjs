@@ -20,9 +20,11 @@ test('async PNG encoding retains the metadata of the bitmap at request time',asy
  const f=fixture();f.source.presented();let encode
  f.canvas.toBlob=cb=>{encode=cb}
  const task=f.request({requestId:'a',method:'capture'});f.tick();f.source.presented()
+ await f.request({requestId:'b',method:'metadata'})
+ assert.equal(f.replies[0][1].metadata?.sequence,2)
  encode(new Blob(['bytes']));await task
- assert.equal(f.replies[0][1].metadata.sequence,1)
- assert.equal(Buffer.from(f.replies[0][1].png).toString(),'bytes')
+ assert.equal(f.replies[1][1].metadata.sequence,1)
+ assert.equal(Buffer.from(f.replies[1][1].png).toString(),'bytes')
 })
 test('reset/disconnect drops stale frames and invalidates captures still encoding',async()=>{
  const f=fixture();f.source.presented();let encode

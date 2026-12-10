@@ -121,3 +121,18 @@ test('timed-out cleanup keeps the session unavailable until backend close actual
  finish();await retry
  assert.equal(sessions.get(first.sessionId).state,'stopped');assert.equal(closes,1)
 })
+
+test('a live GUI-owned session evicts inactive clients after their retry window', async () => {
+ const { AutomationSessions } = load('src/main/automation/sessions.ts')
+ let time = 0
+ const sessions = new AutomationSessions('test', () => time)
+ sessions.register(target, { close: async () => {}, hide() {}, show() {} }, true)
+ const owner = context('temporary-client')
+ const lease = await sessions.start(target, owner, () => assert.fail('already open'))
+ await sessions.releaseLease(lease.leaseId, owner)
+ time = 299999
+ await sessions.releaseLease(lease.leaseId, owner)
+ time = 300000
+ await assert.rejects(sessions.releaseLease(lease.leaseId, owner), { code: 'NOT_FOUND' })
+ assert.equal(sessions.get(lease.sessionId).state, 'starting')
+})

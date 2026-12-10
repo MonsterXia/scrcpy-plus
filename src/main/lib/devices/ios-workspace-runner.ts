@@ -13,7 +13,8 @@ export async function runIosHelper(
   const child = spawn(executable, ['--workspace', '--cancel-on-eof'], {
     stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
     env: { ...process.env, ...(stagingRoot && { SCRCPY_PLUS_IOS_STAGING_ROOT: stagingRoot }),
-      SCRCPY_PLUS_IOS_LOG_READY: onLogReady ? '1' : undefined },
+      SCRCPY_PLUS_IOS_LOG_READY: onLogReady ? '1' : undefined,
+      SCRCPY_PLUS_IOS_INSTALL_DISPATCH: request.op === 'install' ? '1' : undefined },
   })
   const exit = new Promise<number | null>((resolve, reject) => {
     child.once('error', reject)
@@ -30,7 +31,7 @@ export async function runIosHelper(
   signal.addEventListener('abort', kill, { once: true })
   child.stdin.on('error', () => {})
   child.stdout.setEncoding('utf8')
-  let pending = '', done = false
+  let pending = '', done = false, installDispatched = false
   try {
     child.stdin.write(JSON.stringify({ ...request, udid }) + '\n')
     for await (const chunk of child.stdout) {
@@ -42,6 +43,7 @@ export async function runIosHelper(
         pending = pending.slice(boundary + 1)
         if (typeof record.error === 'string') throw Error(record.error)
         if (record.ready === true && request.op === 'logs') onLogReady?.()
+        else if (record.installDispatched === true && request.op === 'install' && !installDispatched) installDispatched = true
         else if (record.done === true) done = true
         else if (record.row && typeof record.row === 'object') onRow(record.row)
         else throw Error('protocol')
@@ -49,8 +51,13 @@ export async function runIosHelper(
       if (pending.length > 128 * 1024) throw Error('protocol')
     }
     const code = await exit
-    signal.throwIfAborted()
+    if (!installDispatched) signal.throwIfAborted()
     if (code !== 0 || !done || pending.trim()) throw Error('device-error')
+  } catch (error) {
+    if (installDispatched && !(error instanceof Error && error.message === 'install-failed')) {
+      throw Error('install-outcome-unknown', { cause: error })
+    }
+    throw error
   } finally {
     signal.removeEventListener('abort', kill)
     if (child.exitCode === null && !child.signalCode) kill()

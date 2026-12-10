@@ -34,17 +34,25 @@ async function untilRouteRetires<T>(route: HdcRoute, read: () => Promise<T>) {
 async function discoverDesktopTargets(route: HdcRoute, pid: number) {
   const sockets = await untilRouteRetires(route, () => route.shell('cat /proc/net/unix'))
   route.assertCurrent()
-  if (!hasWebviewSocket(sockets, pid)) return []
-  const port = await untilRouteRetires(route, () => route.forward('localabstract:webview_devtools_remote_' + pid))
-  route.assertCurrent()
-  const signal = AbortSignal.any([route.signal, AbortSignal.timeout(DISCOVERY_TIMEOUT_MS)])
-  const pages = await readWebviewTargets(port, signal)
-  route.assertCurrent()
-  // The local forward supplies the authority for the desktop inspector.
-  return pages.map(page => ({
-    ...page,
-    desktopWebSocketDebuggerUrl: bindDesktopPageSocket(page.id, page.webSocketDebuggerUrl, port),
-  }))
+  if (!hasWebviewSocket(sockets, pid)) return { pages: [], release: async () => {} }
+  const pending = route.forward('localabstract:webview_devtools_remote_' + pid)
+  const lease = await untilRouteRetires(route, () => pending).catch(error => {
+    void pending.then(lease => lease.release()).catch(() => {})
+    throw error
+  })
+  try {
+    route.assertCurrent()
+    const signal = AbortSignal.any([route.signal, AbortSignal.timeout(DISCOVERY_TIMEOUT_MS)])
+    const pages = await readWebviewTargets(lease.port, signal)
+    route.assertCurrent()
+    return { pages: pages.map(page => ({
+      ...page,
+      desktopWebSocketDebuggerUrl: bindDesktopPageSocket(page.id, page.webSocketDebuggerUrl, lease.port),
+    })), release: lease.release }
+  } catch (error) {
+    await lease.release().catch(() => {})
+    throw error
+  }
 }
 
 async function foreground(route: HdcRoute) {
@@ -54,13 +62,16 @@ async function foreground(route: HdcRoute) {
 }
 
 export function init() {
-  type Discovery = ReturnType<typeof discoverDesktopTargets>
+  type Discovery = Promise<Awaited<ReturnType<typeof discoverDesktopTargets>>['pages']>
   const pending = new Map<string, Discovery>()
   function discover(route: HdcRoute, device: string, pid: number) {
     const key = JSON.stringify([route.generation, device, pid])
     const current = pending.get(key)
     if (current) return current
-    const request = discoverDesktopTargets(route, pid).finally(() => pending.delete(key))
+    const request = discoverDesktopTargets(route, pid).then(async result => {
+      await result.release()
+      return result.pages
+    }).finally(() => pending.delete(key))
     pending.set(key, request)
     return request
   }
@@ -94,25 +105,33 @@ export function init() {
     const route = selectedRoute(device, generation)
     const before = await foreground(route)
     if (before.pid !== pid) throw new Error('The selected Harmony WebView is unavailable')
-    const pages = (await discover(route, device, pid)).filter(page => page.id === id)
-    const address = pages.length === 1 && pages[0].desktopWebSocketDebuggerUrl
-    if (!address) throw new Error('The selected Harmony WebView is unavailable')
-    const after = await foreground(route)
-    route.assertCurrent()
-    if (after.pid !== before.pid || after.name !== before.name) {
-      throw new Error('The selected Harmony WebView is unavailable')
-    }
-    const win = create({ name: 'devtools', preload: false, customTitlebar: false, menu: false })
-    const close = () => { if (!win.isDestroyed()) win.destroy() }
-    route.signal.addEventListener('abort', close, { once: true })
-    win.once('closed', () => route.signal.removeEventListener('abort', close))
+    const { pages, release } = await discoverDesktopTargets(route, pid)
+    let handedOff = false
     try {
+      const matches = pages.filter(page => page.id === id)
+      const address = matches.length === 1 && matches[0].desktopWebSocketDebuggerUrl
+      if (!address) throw new Error('The selected Harmony WebView is unavailable')
+      const after = await foreground(route)
       route.assertCurrent()
-      await win.loadURL('devtools://devtools/bundled/inspector.html?ws=' + address.slice('ws://'.length))
-      route.assertCurrent()
-    } catch (error) {
-      close()
-      throw error
+      if (after.pid !== before.pid || after.name !== before.name) throw new Error('The selected Harmony WebView is unavailable')
+      const win = create({ name: 'devtools', preload: false, customTitlebar: false, menu: false })
+      const close = () => { if (!win.isDestroyed()) win.destroy() }
+      route.signal.addEventListener('abort', close, { once: true })
+      win.once('closed', () => {
+        route.signal.removeEventListener('abort', close)
+        void release().catch(error => console.warn('Harmony WebView forward cleanup failed', error))
+      })
+      handedOff = true
+      try {
+        route.assertCurrent()
+        await win.loadURL('devtools://devtools/bundled/inspector.html?ws=' + address.slice('ws://'.length))
+        route.assertCurrent()
+      } catch (error) {
+        close()
+        throw error
+      }
+    } finally {
+      if (!handedOff) await release().catch(() => {})
     }
   }
 

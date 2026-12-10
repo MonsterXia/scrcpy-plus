@@ -21,29 +21,32 @@ function help(operation?: string) {
     })
     if (outputCommands.has(operation)) lines.push('  --output <path> (required); --overwrite to replace an existing file')
     if (operation === 'mirrors.capture') lines.push('  --output - streams the PNG to stdout')
-    if (operation==='input.text') lines.push('  --text-file <path> or --text-stdin replaces --text')
+    if (operation==='input.text') lines.push('  --text-file <path> or --text-stdin replaces --text; use --text=VALUE for leading dashes')
     if (operation==='shell.run') lines.push('  --command-file <path> or --command-stdin replaces --command')
     return `${operation.replace('.',' ')}: ${definition.description}\n${lines.join('\n')}\nOptions: --json --profile <absolute-path> --client <name> --timeout-ms <1..600000>\n`
   }
   return `Scrcpy Plus automation (protocol v1)\n\nCommands:\n  service start --app <absolute-executable> [--app-arg <argument>]\n  ${Object.keys(operations).map(name => name.replace('.', ' ')).join('\n  ')}\n\nOptions: --json --profile <absolute-path> --client <name> --timeout-ms <1..600000>\nDevice capabilities requires --device <key>. service start defaults to 60000 ms.\nOther commands require a running app; --help and schema work offline.\n`
 }
 function parseArgs(argv: string[]) {
-  const flags: Record<string, string | boolean> = {}, appArgs: string[] = [], words: string[] = []
+  const flags: Record<string, string | boolean> = Object.create(null), appArgs: string[] = [], words: string[] = []
   const booleans = new Set(['json','help','overwrite','text-stdin','command-stdin', ...Object.values(operations).flatMap(op => Object.entries(op.parameters).filter(([,rule]) => rule.type === 'boolean').map(([key]) => key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())))])
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (!arg.startsWith('--')) { words.push(arg); continue }
-    const key = arg.slice(2)
+    const separator = arg.indexOf('=')
+    const key = separator < 0 ? arg.slice(2) : arg.slice(2, separator)
     if (Object.hasOwn(flags, key) && key !== 'app-arg') throw new AutomationFault('INVALID_ARGUMENT', `Duplicate option: --${key}`)
-    if (booleans.has(key)) flags[key] = true
-    else {
-      const value = argv[++i]
-      if (value === undefined || (key !== 'app-arg' && value.startsWith('--'))) throw new AutomationFault('INVALID_ARGUMENT', `Missing value: --${key}`)
+    if (booleans.has(key)) {
+      if (separator >= 0) throw new AutomationFault('INVALID_ARGUMENT', `Unexpected value: --${key}`)
+      flags[key] = true
+    } else {
+      const value = separator < 0 ? argv[++i] : arg.slice(separator + 1)
+      if (value === undefined || (separator < 0 && key !== 'app-arg' && value.startsWith('--'))) throw new AutomationFault('INVALID_ARGUMENT', `Missing value: --${key}`)
       if (key === 'app-arg') appArgs.push(value); else flags[key] = value
     }
   }
   if (flags.help && words.length === 0) {
-    if (Object.keys(flags).some(key => !booleans.has(key)) || appArgs.length) throw new AutomationFault('INVALID_ARGUMENT', 'Unknown help option')
+    if (Object.keys(flags).some(key => key !== 'help' && key !== 'json') || appArgs.length) throw new AutomationFault('INVALID_ARGUMENT', 'Unknown help option')
     return { help: true as const }
   }
   const operation = words.join('.')
@@ -59,7 +62,11 @@ function parseArgs(argv: string[]) {
   const params: Record<string, unknown> = {}
   for (const [key, rule] of Object.entries(schema?.parameters || {})) {
     const value = flags[key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())]
-    if (value !== undefined) params[key] = rule.type === 'integer' || rule.type === 'number' ? Number(value) : rule.type === 'boolean' ? value === true : value
+    if (value === undefined) continue
+    if (rule.type === 'integer' || rule.type === 'number') {
+      if (typeof value !== 'string' || !value.trim()) throw new AutomationFault('INVALID_ARGUMENT', `Missing numeric value: ${key}`)
+      params[key] = Number(value)
+    } else params[key] = rule.type === 'boolean' ? value === true : value
   }
   if (!flags.help && outputCommands.has(operation) && (typeof flags.output !== 'string' || !flags.output)) throw new AutomationFault('INVALID_ARGUMENT', 'This command requires --output <path>')
   if (!flags.help && operation === 'mirrors.capture' && flags.output === '-' && (flags.json || flags.overwrite))
@@ -73,7 +80,13 @@ function parseArgs(argv: string[]) {
   return { help: Boolean(flags.help), operation, params, timeoutMs, profilePath, client: String(flags.client ?? 'default'), app: typeof flags.app === 'string' ? flags.app : undefined, appArgs, output: flags.output as string | undefined, overwrite: flags.overwrite === true, textFile: flags[operation === 'shell.run' ? 'command-file' : 'text-file'] as string | undefined, textStdin: flags[operation === 'shell.run' ? 'command-stdin' : 'text-stdin'] === true }
 }
 export async function runCli(argv: string[], io: CliIo): Promise<number> {
-  const json = argv.includes('--json'), requestId = randomUUID()
+  // Passthrough arguments can have exactly the same spelling as a CLI flag.
+  let json = false
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--app-arg') i++
+    else if (argv[i] === '--json') json = true
+  }
+  const requestId = randomUUID()
   let result: AutomationResult
   try {
     const args = parseArgs(argv)

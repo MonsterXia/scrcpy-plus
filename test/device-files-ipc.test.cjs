@@ -18,10 +18,10 @@ function load(file, mocks) {
 }
 
 class DeviceFileFailure extends Error {
-  constructor(code) { super(code); this.code = code }
+  constructor(code, recoveryPath) { super(code); this.code = code; this.recoveryPath = recoveryPath }
 }
 
-function fileWorkspace({ choose, find, connection, uploadDeviceFile }) {
+function fileWorkspace({ choose, find, connection, uploadDeviceFile, profile }) {
   const root = resolve('workspace')
   const events = []
   const contents = Object.assign(new EventEmitter(), {
@@ -41,7 +41,8 @@ function fileWorkspace({ choose, find, connection, uploadDeviceFile }) {
     },
     'common/deviceFiles': load('src/common/deviceFiles.ts', {}),
     'share/common/util': { isDev: () => false },
-    'share/main/lib/util': { resolve: file => resolve(root, file) },
+    '../SettingsStore': profile ? load('src/main/lib/SettingsStore.ts', {}).default : class { get() { return [] } set() {} },
+    'share/main/lib/util': { getUserDataPath: file => resolve(profile || root, file), resolve: file => resolve(root, file) },
     './androidShell': load('src/main/lib/devices/androidShell.ts', {}),
     './deviceFileOperations': {
       DeviceFileFailure,
@@ -55,12 +56,23 @@ function fileWorkspace({ choose, find, connection, uploadDeviceFile }) {
   const dispose = main.initDeviceFiles(contents, find)
   return {
     events, dispose,
-    upload: (key, id) => handlers.get('runDeviceFiles')(event, key, { op: 'upload', path: '/' }, id),
+    list: () => handlers.get('listDeviceFileRecoveries')(event),
+    dismiss: id => handlers.get('dismissDeviceFileRecovery')(event, id),
+    upload: (key, id, generation) => handlers.get('runDeviceFiles')(event, key, { op: 'upload', path: '/' }, id, generation),
     cancel: id => handlers.get('cancelDeviceFiles')(event, id),
   }
 }
 
 const fileChoice = { canceled: false, filePaths: ['/test/source'] }
+
+test('the workspace rejects an old Harmony generation before binding a connection', async () => {
+  const workspace = fileWorkspace({
+    find: key => ({ key, platform: 'harmony', connectionGeneration: 2 }),
+    connection: () => assert.fail('stale confirmation must not open the new device'),
+  })
+  const result = await workspace.upload('same-key', 'request', 1)
+  assert.equal(result.error, 'unavailable')
+})
 
 test('a native picker cannot move a transfer to a replacement connection with the same key', async () => {
   const picker = Promise.withResolvers()
@@ -275,4 +287,26 @@ test('an acknowledged Android sync failure keeps its original transfer error', a
   }), async close => close())
   await assert.rejects(result, expected)
   assert.equal(disposal, 1)
+})
+
+test('file recovery survives a new workspace and clears durably on acknowledgement', async t => {
+  const profile = fs.mkdtempSync(resolve(require('node:os').tmpdir(), 'scrcpy-recovery-'))
+  t.after(() => fs.rmSync(profile, { recursive: true, force: true }))
+  const config = {
+    profile,
+    choose: async () => fileChoice,
+    find: key => ({ key, name: 'Phone', platform: 'android' }),
+    connection: () => ({ signal: new AbortController().signal, backend: () => ({}) }),
+    async uploadDeviceFile() { throw new DeviceFileFailure('publishRecovery', '/docs/staging') },
+  }
+  const first = fileWorkspace(config)
+  assert.equal((await first.upload('android:A', 'transfer-1')).recoveryPath, '/docs/staging')
+  await first.dispose()
+  const second = fileWorkspace(config)
+  const [notice] = second.list()
+  assert.equal(notice.deviceKey, 'android:A')
+  assert.equal(notice.recoveryPath, '/docs/staging')
+  assert.equal(notice.id, 'transfer-1')
+  second.dismiss('transfer-1')
+  assert.equal(fileWorkspace(config).list().length, 0)
 })

@@ -10,8 +10,8 @@ const spellings: Record<string, string> = {
 }
 
 const normalizeHeader = function exports(header: string): string {
-  const name = spellings[header.toLowerCase()]
-  if (name) return name
+  const lower = header.toLowerCase()
+  if (Object.prototype.hasOwnProperty.call(spellings, lower)) return spellings[lower]
   const parts = header.split('-')
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i]

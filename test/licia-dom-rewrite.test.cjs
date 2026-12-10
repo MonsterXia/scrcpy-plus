@@ -122,6 +122,22 @@ test('container samples quota, CPU times and memory, and caches CPU count', asyn
   assert.equal(container.memLoad(), 0.25)
 })
 
+test('container sampling settles when cgroup counters disappear and tolerates a retired CPU', async () => {
+  const unavailable = new Error('cgroup counter disappeared')
+  let samples = 0
+  const load = realm({}, {
+    cgroup: {
+      cpu: { stat() { if (++samples === 2) throw unavailable; return { usage: samples } }, max: () => Infinity },
+      cpuset: { cpus: () => ({ effective: [0, 1] }) },
+    },
+    os: { cpus: () => [{ times: { user: 1, sys: 0, nice: 0, irq: 0, idle: 0 } }] },
+    sleep: () => Promise.resolve(), perfNow: () => samples + 1,
+  })
+  const container = load('container')
+  await assert.rejects(container.cpuUsage(10), error => error === unavailable)
+  assert.ok(Number.isFinite(await container.cpuLoad(10)))
+})
+
 test('legacy CSS, selector and HTML parsers keep emitted fields, formatting and errors', () => {
   const load = realm()
   const css = load('css')
@@ -337,7 +353,7 @@ test('retained upstream DOM and universal fixtures in real Chrome', { skip: !chr
     const page = await browser.newPage()
     await page.setContent('<!doctype html><html><head></head><body></body></html>')
     await page.addScriptTag({ content: bundle })
-    const count = await page.evaluate(async fixtures => {
+    const runFixtures = async fixtures => {
       const { expect, util } = globalThis.liciaFixtures
       const $ = util.$
       // Upstream uses jQuery for selections and a computed style read.
@@ -361,6 +377,7 @@ test('retained upstream DOM and universal fixtures in real Chrome', { skip: !chr
           new Function(name, 'expect', 'util', '$', 'jQuery', 'before', 'after', 'it', body)(
             util[name], expect, util, $, jQuery, fn => before.push(fn), fn => after.push(fn), (label, fn) => cases.push([label, fn]),
           )
+          if (!cases.length) throw new Error('no test case registered')
           for (const fn of before) await run(fn)
           for (const [label, fn] of cases) {
             try { await run(fn); count++ } catch (error) { throw new Error(`${label}: ${error.message}`) }
@@ -369,7 +386,10 @@ test('retained upstream DOM and universal fixtures in real Chrome', { skip: !chr
         finally { for (const fn of after) await run(fn) }
       }
       return count
-    }, fixtures)
+    }
+    const count = await page.evaluate(runFixtures, fixtures)
+    const empty = [[fixtures[0][0], '/* it( is mentioned, but no case is registered. */']]
+    await assert.rejects(page.evaluate(runFixtures, empty), /no test case registered/)
     t.diagnostic(`${count} upstream cases in ${browser.version()}; container manual test excluded`)
     assert.ok(count >= browserNames.length)
   } finally { await browser.close() }

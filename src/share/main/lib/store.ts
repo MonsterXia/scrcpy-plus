@@ -2,7 +2,7 @@
 import { EventEmitter } from 'node:events'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import FileStore from 'licia/FileStore'
+import SettingsStore from '../../../main/lib/SettingsStore'
 import { getUserDataPath } from './util'
 
 class MemoryStore extends EventEmitter {
@@ -21,22 +21,22 @@ class MemoryStore extends EventEmitter {
 }
 
 let memory: MemoryStore | undefined
-let windows: FileStore | undefined
+let windows: SettingsStore | undefined
 
 export function getMemStore(): MemoryStore {
   return memory ??= new MemoryStore()
 }
 
-export function getWindowStore(): FileStore {
+export function getWindowStore(): SettingsStore {
   if (windows) return windows
   const directory = getUserDataPath('data')
   try {
     mkdirSync(directory, { recursive: true })
   } catch (error) {
     // A legacy profile can have a file at this path. Leave it intact and
-    // allow FileStore to provide empty settings for this session.
+    // allow the store to provide empty settings for this session.
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
   }
-  windows = new FileStore(join(directory, 'window.json'))
+  windows = new SettingsStore(join(directory, 'window.json'))
   return windows
 }

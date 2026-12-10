@@ -69,3 +69,27 @@ test('a mirror poll starts its deadline after the hierarchy command drains, even
   await closing
   assert.deepEqual(f.seen.map(item => item.path), [source, screen, '/session/ours'])
 })
+
+test('cancelling queued WDA input produces no dispatch while a later lost response is dispatched', async t => {
+  const route = '/session/ours/actions'
+  const reading = Promise.withResolvers()
+  let finish, dispatched = 0
+  const f = await fixture(t, (request, response) => {
+    if (request.url.endsWith('/source?format=json')) {
+      finish = () => response.end('{"value":null}')
+      reading.resolve()
+    }
+  })
+  const layout = f.client.request('GET', '/session/ours/source?format=json')
+  await reading.promise
+  const caller = new AbortController()
+  const skipped = f.client.request('POST', route, [], caller.signal, 50, () => { dispatched++ })
+  caller.abort(Error('before transport'))
+  await assert.rejects(skipped, /before transport/)
+  finish()
+  await layout
+  assert.equal(dispatched, 0)
+  await assert.rejects(f.client.request('POST', route, [], undefined, 50, () => { dispatched++ }), /timed out/)
+  assert.equal(dispatched, 1)
+  assert.equal(f.seen.filter(request => request.path === route).length, 1)
+})

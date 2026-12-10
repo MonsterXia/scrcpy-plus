@@ -57,6 +57,11 @@ async function fixture() {
           if (hooks.desktopInventory) return hooks.desktopInventory(authority)
           return [{ target: key, local: authority.port === 8710 ? 'tcp:43000' : 'tcp:43001', remote }]
         },
+        async removeForward(local, address, beforeDispatch) {
+          beforeDispatch?.()
+          calls.push(['desktop-remove', authority.bin, local, address])
+          await hooks.desktopRemove?.(authority, local, address)
+        },
         transport() {
           if (hooks.desktopTransport) return hooks.desktopTransport(authority)
           assert.fail('the fixture has a reusable desktop forward')
@@ -232,7 +237,8 @@ test('desktop WebView retires before a forward acknowledgement while observing i
   reply.resolve(Buffer.from('OK'))
   await closed.promise
   f.hooks.desktopInventory = async () => [{ local: 'tcp:44000', remote }]
-  assert.equal((await f.desktop())[0].id, 'page-44000')
+  await assert.rejects(f.desktop(), /HDC forward is awaiting confirmation/)
+  assert.ok(!f.calls.some(([kind]) => kind === 'desktop-remove'))
 })
 
 test('a cached selection cannot open after same-address replacement and an open inspector is retired', async () => {
@@ -363,6 +369,45 @@ test('an unacknowledged forward blocks retries until the original mapping appear
     ['host', 'old-hdc', 'fport', 'tcp:44001', remote],
     ['host', 'old-hdc', 'fport', 'rm', 'tcp:44001', remote],
   ])
+})
+
+test('verified same-address daemon replacement retires an unresolved automation reservation', async () => {
+  const f = await fixture()
+  f.base.observeHdcDaemon('127.0.0.1', 8710, 'pid-old')
+  f.hooks.failAdd = true
+  await assert.rejects(f.list(), /unconfirmed fixture forward/)
+  f.hooks.failAdd = false
+  f.replace(8710)
+  assert.equal(f.base.observeHdcDaemon('127.0.0.1', 8710, 'pid-new'), true)
+  assert.deepEqual(await f.list(), [page('page-44001')])
+  assert.ok(f.calls.every(call => !(call[0] === 'host' && call[3] === 'rm' && call[4] === 'tcp:44000')))
+})
+
+test('desktop releases its own forward when the last inspector closes', async () => {
+  const f = await fixture()
+  let live
+  const removed = Promise.withResolvers()
+  f.hooks.desktopInventory = () => live ? [{ local: live, remote }] : []
+  f.hooks.desktopTransport = async () => ({
+    async send(bytes) { [, live] = bytes.toString().split(' ') },
+    async readValue() { return Buffer.from('Forwardport result:OK') },
+    end() {},
+  })
+  f.hooks.desktopRemove = (_options, local) => {
+    assert.equal(live, local)
+    live = undefined
+    removed.resolve()
+  }
+  const foreground = await f.foreground()
+  await f.inspect('page-44000', foreground.generation)
+  await f.inspect('page-44000', foreground.generation)
+  f.windows[0].destroy()
+  await new Promise(setImmediate)
+  assert.equal(live, 'tcp:44000')
+  f.windows[1].destroy()
+  await promptly(removed.promise)
+  assert.equal(live, undefined)
+  assert.equal(f.calls.filter(call => call[0] === 'desktop-remove').length, 1)
 })
 
 test('reselecting the original service address keeps its unresolved remote fenced', async () => {

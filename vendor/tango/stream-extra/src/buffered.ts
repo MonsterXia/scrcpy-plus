@@ -155,20 +155,19 @@ export class BufferedReadableStream implements AsyncExactReadable {
             return new PushReadableStream<Uint8Array>(async (controller) => {
                 // Put the remaining data back to the stream
                 const buffered = this.#buffered!.subarray(this.#bufferedOffset);
-                await controller.enqueue(buffered);
-
-                controller.abortSignal.addEventListener("abort", () => {
+                const cancel = () => {
                     void tryCancel(this.reader);
-                });
-
-                // Manually pipe the stream
-                while (true) {
-                    const { done, value } = await this.reader.read();
-                    if (done) {
-                        return;
+                };
+                controller.abortSignal.addEventListener("abort", cancel);
+                try {
+                    if (!await controller.enqueue(buffered)) return;
+                    while (true) {
+                        const { done, value } = await this.reader.read();
+                        if (done || !await controller.enqueue(value)) return;
                     }
-
-                    await controller.enqueue(value);
+                } finally {
+                    controller.abortSignal.removeEventListener("abort", cancel);
+                    this.reader.releaseLock();
                 }
             });
         } else {

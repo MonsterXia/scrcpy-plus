@@ -35,15 +35,28 @@
   border-bottom: 1px solid var(--luna-color-border, #8885);
 }
 .sortable { cursor: pointer; }
-.header th[aria-sort='ascending'] > span::after, .header th[aria-sort='descending'] > span::after {
+.sort-button {
+  max-width: calc(100% - 2px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: inherit;
+  &:focus-visible { outline: 2px solid var(--luna-color-primary, #4185ce); outline-offset: -2px; }
+}
+.header th[aria-sort='ascending'] > .sort-button::after, .header th[aria-sort='descending'] > .sort-button::after {
   content: '';
   display: inline-block;
   vertical-align: middle;
   margin-inline-start: 4px;
   border: 4px solid transparent;
 }
-.header th[aria-sort='ascending'] > span::after { border-top: 0; border-bottom-color: currentColor; }
-.header th[aria-sort='descending'] > span::after { border-bottom: 0; border-top-color: currentColor; }
+.header th[aria-sort='ascending'] > .sort-button::after { border-top: 0; border-bottom-color: currentColor; }
+.header th[aria-sort='descending'] > .sort-button::after { border-bottom: 0; border-top-color: currentColor; }
 .data-container { position: relative; overflow: auto; overflow-anchor: none; }
 .data-space { position: relative; }
 .data { position: absolute; left: 0; }

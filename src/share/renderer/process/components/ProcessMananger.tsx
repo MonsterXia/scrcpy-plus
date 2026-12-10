@@ -20,14 +20,14 @@ type RowElement = HTMLTableRowElement & { dataGridNode?: DataGridNode }
 
 function navigate(event: KeyboardEvent<HTMLDivElement>) {
   const element = event.target as HTMLElement
-  const cell = element.closest<HTMLElement>('th[data-id], [data-process-pid]')
+  const cell = element.closest<HTMLElement>('[data-process-pid]')
   if (!cell) return
   if (event.key === ' ' || event.key === 'Enter') {
     event.preventDefault()
     cell.click()
     return
   }
-  if (!cell.hasAttribute('data-process-pid') || !['ArrowUp', 'ArrowDown'].includes(event.key)) return
+  if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return
   const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-process-pid]')]
   const next = rows[rows.indexOf(cell) + (event.key === 'ArrowDown' ? 1 : -1)]
   event.preventDefault()
@@ -57,7 +57,6 @@ export default observer(function ProcessManager() {
           row.setAttribute('aria-label', String(data.name) + ', PID ' + data.pid)
         }
       }
-      for (const header of surface.querySelectorAll<HTMLElement>('th[data-id]')) header.tabIndex = 0
     }
     const layout = new ResizeObserver(() => setHeight(Math.max(48, surface.clientHeight)))
     layout.observe(surface)

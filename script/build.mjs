@@ -1,7 +1,8 @@
 import { harmonyMembers, stageHarmonyResources } from './lib/harmony-host-resources.mjs'
 import fs from 'fs-extra'
+import { cp } from 'node:fs/promises'
 import { verifyIconSet } from './lib/app-icon-manifest.mjs'
-import { npmRunner, readDesktopManifest, stageBuildInputs } from './lib/desktop-distribution.mjs'
+import { npmRunner, readDesktopManifest, stageBuildInputs, stageDesktopPackage } from './lib/desktop-distribution.mjs'
 import { vendorNotices } from './lib/vendor-notices.mjs'
 import path from 'node:path'
 import { validatePlatformBackends } from './platform-backend-resources.mjs'
@@ -39,7 +40,8 @@ const outputRoot = await fs.realpath(resourcesPath)
 if (outputRoot !== resourcesPath) throw new Error('Staged resources must not be redirected')
 await stageBuildInputs(workspaceRoot, distRoot)
 await fs.remove('dist/resources/ios-provisioning')
-await fs.copy('resources/ios-provisioning', 'dist/resources/ios-provisioning', { dereference: false })
+await cp('resources/ios-provisioning', 'dist/resources/ios-provisioning', { recursive: true, verbatimSymlinks: true })
+await validateIosProvisioning('dist/resources/ios-provisioning')
 await verifyIconSet(iconManifest, true)
 await fs.copy('resources/android', 'dist/resources/android')
 await fs.remove('dist/resources/airplay')
@@ -59,8 +61,5 @@ for (const file of [...nativeManifest.libraries.map(entry => entry.file), 'LICEN
 await fs.copy('LICENSE', 'dist/LICENSE')
 const nativeNotices = await fs.readFile('vendor/native-video/README.md', 'utf8') + '\n' + await fs.readFile('vendor/native-video/LICENSE', 'utf8')
 await fs.writeFile('dist/THIRD_PARTY_NOTICES.txt', await vendorNotices(process.cwd()) + '\n' + nativeNotices)
-await fs.writeJson(path.join(distRoot, 'package.json'), manifest, {
-  spaces: 2,
-})
-
-npmRunner(npmCli, distRoot)('install', '--omit=dev', '--no-audit', '--no-fund')
+await stageDesktopPackage(workspaceRoot, distRoot, manifest)
+npmRunner(npmCli, distRoot)('ci', '--omit=dev', '--no-audit', '--no-fund')

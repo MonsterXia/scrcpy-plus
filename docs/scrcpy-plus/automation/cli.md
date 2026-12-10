@@ -12,7 +12,7 @@
 | `devices list` | 通用选项 | 设备列表、状态、能力与分平台错误；可能清理断连会话 |
 | `devices capabilities` | 必需 `--device <key>` | 指定设备的状态及能力；不自动选第一台 |
 
-通用选项：`--json`、`--profile <绝对路径>`、`--client <名称>`、`--timeout-ms <1..600000>`、`--help`。默认 client 名称为 default；名称只含 1—64 个字母、数字、下划线或连字符。普通命令默认 30000ms。未知选项、重复选项和缺少参数退出 2；仅 `--app-arg` 可以重复。
+通用选项：`--json`、`--profile <绝对路径>`、`--client <名称>`、`--timeout-ms <1..600000>`、`--help`。默认 client 名称为 default；名称只含 1—64 个字母、数字、下划线或连字符。普通命令默认 30000ms。未知选项、重复选项和缺少参数退出 2；仅 `--app-arg` 可以重复。值以两个短横线开头时使用等号，例如 `--text=--hello`。传给应用的 `--app-arg --json` 只影响子进程。
 
 JSON 模式 stdout 只有一个结果对象；人类输出失败信息写 stderr。自动化应检查 `ok`、`error.code` 和退出码，不匹配英文错误文字。Ctrl+C 返回退出码 130 并关闭活动请求；已发往设备的写操作可能不能撤销，必须查看 outcome。CLI 不自动重发操作。
 

@@ -165,6 +165,21 @@ test('Channel observes a live peer list during synchronous delivery', () => {
   assert.equal(second.isConnected(source), false)
 })
 
+test('destroy disconnects every Channel peer, retaining connections between other peers', () => {
+  const Channel = load('Channel')
+  const [source, first, second, third] = Array.from({ length: 4 }, () => new Channel())
+  for (const peer of [first, second, third]) source.connect(peer)
+  first.connect(second)
+  source.destroy()
+  for (const peer of [first, second, third]) {
+    assert.equal(source.isConnected(peer), false)
+    assert.equal(peer.isConnected(source), false)
+  }
+  assert.equal(first.isConnected(second), true)
+  assert.equal(second.isConnected(first), true)
+  source.destroy()
+})
+
 test('Channel connects, delivers and disconnects without Array.prototype.indexOf', () => {
   const Channel = withoutArrayMethod('indexOf')('Channel')
   const sender = new Channel()

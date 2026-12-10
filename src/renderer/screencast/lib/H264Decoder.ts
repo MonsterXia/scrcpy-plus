@@ -36,6 +36,11 @@ export default class H264Decoder {
     if (this.destroyed) return
     try {
       const units = nalUnits(data)
+      // Validate within each NAL before replacing any parameter sets. A later
+      // Annex-B start code may belong to a different NAL in the same packet.
+      if (units.some(unit => unit.type === 7 && unit.start + unit.data.length < unit.body + 4)) {
+        throw new Error('Truncated H.264 SPS')
+      }
       for (const unit of units) {
         if (unit.type !== 7 && unit.type !== 8) continue
         const previous = unit.type === 7 ? this.sps : this.pps
@@ -43,7 +48,6 @@ export default class H264Decoder {
         this.reset()
         if (unit.type === 7) {
           this.sps = unit.data.slice()
-          if (unit.body + 3 >= data.length) throw new Error('Truncated H.264 SPS')
           this.codec = 'avc1.' + Array.from(data.subarray(unit.body + 1, unit.body + 4))
             .map((b) => b.toString(16).padStart(2, '0')).join('')
         } else this.pps = unit.data.slice()

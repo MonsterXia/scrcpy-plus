@@ -28,9 +28,16 @@ function fixture(t, setup = () => {}) {
   const handlers = new Map()
   const transports = []
   const pending = new Set()
+  const route = new AbortController()
+  let lifetime = new AbortController()
+  const document = () => {
+    const { signal } = lifetime
+    return { signal, send: (...args) => { if (!signal.aborted) events.emit(...args) } }
+  }
+  let owner = document()
   const module = { exports: {} }
   vm.runInNewContext(code, {
-    Buffer, module, exports: module.exports,
+    AbortSignal, Buffer, module, exports: module.exports,
     setTimeout(run, delay) {
       const timer = { run, delay, unref() {} }
       pending.add(timer)
@@ -38,6 +45,10 @@ function fixture(t, setup = () => {}) {
     },
     clearTimeout: timer => pending.delete(timer),
     require(id) {
+      if (id === './base') return { bindHdcRoute: () => ({ signal: route.signal, assertCurrent() {} }) }
+      if (id === './toolDocument') {
+        return { registerHarmonyToolHandler: (name, handler) => handlers.set(name, (...args) => handler(owner, ...args)) }
+      }
       if (id === 'share/main/lib/util') return { handleEvent: (name, handler) => handlers.set(name, handler) }
       if (id === 'share/main/lib/window') {
         return { sendTo(window, name, ...args) {
@@ -69,12 +80,28 @@ function fixture(t, setup = () => {}) {
   t.after(() => transports.forEach(({ socket }) => socket.destroy()))
   return {
     events, transports, pending,
+    reload() { lifetime.abort(); lifetime = new AbortController(); owner = document() },
+    retireRoute() { route.abort() },
     start: (...args) => handlers.get('createShell')(...args),
     write: (...args) => handlers.get('writeShell')(...args),
     kill: (...args) => handlers.get('killShell')(...args),
     activate: id => handlers.get('activateHarmonyShell')(id),
   }
 }
+
+test('adopted shells are closed on document reload and HDC retirement', async t => {
+  const h = fixture(t)
+  const old = await h.start('device')
+  h.activate(old)
+  h.reload()
+  assert.equal(h.transports[0].socket.destroyed, true)
+  await assert.rejects(h.write(old, 'old'), /session is closed/)
+  const replacement = await h.start('device')
+  h.activate(replacement)
+  h.retireRoute()
+  assert.equal(h.transports[1].socket.destroyed, true)
+  await assert.rejects(h.write(replacement, 'old'), /session is closed/)
+})
 
 test('shell opens the selected target and sends only the exact input bytes', async t => {
   const h = fixture(t)

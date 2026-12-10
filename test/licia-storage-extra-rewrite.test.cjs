@@ -195,17 +195,26 @@ test('safeStorage probes in order, preserves accessor errors, and falls back on 
     assert.equal(safeStorage(''), localStorage)
     const key = localStorage.trace[0][1]
     assert.match(key, /^test-localStorage-\d+$/)
-    assert.deepEqual(localStorage.trace, [['set', key, key], ['get', key], ['remove', key]])
+    assert.deepEqual(localStorage.trace, [['get', key], ['set', key, key], ['get', key], ['remove', key]])
     assert.equal(localStorage.values.size, 0)
     assert.equal(safeStorage('session'), memStorage)
-    assert.deepEqual(sessionStorage.trace.map(entry => entry[0]), ['set', 'get', 'remove'])
+    assert.deepEqual(sessionStorage.trace.map(entry => entry[0]), ['get'])
     assert.equal(sessionStorage.values.size, 0)
     window.sessionStorage = storageFixture('remove-fails')
     assert.equal(safeStorage('session'), memStorage)
     assert.equal(window.sessionStorage.values.size, 1)
     window.localStorage = storageFixture('blocked')
     assert.equal(safeStorage('local'), memStorage)
-    assert.equal(window.localStorage.trace.length, 1)
+    assert.equal(window.localStorage.trace.length, 2)
+    const originalNow = Date.now
+    try {
+      Date.now = () => 100
+      const storage = storageFixture()
+      storage.values.set('test-localStorage-100', 'existing value')
+      window.localStorage = storage
+      assert.equal(safeStorage(), memStorage)
+      assert.equal(storage.values.get('test-localStorage-100'), 'existing value')
+    } finally { Date.now = originalNow }
     assert.equal(safeStorage('unknown'), memStorage)
     const blocked = new Error('storage accessor')
     Object.defineProperty(window, 'localStorage', { get() { throw blocked } })

@@ -1,0 +1,705 @@
+path	kind	checks	rule_signals	sha256
+vendor/harmony-host/libusb/libusb-source.zip!/AUTHORS	资料/证据	文件字节及摘要	—	f65aea37d2003ebc379321858883b90e9eebcb7e6f36580b90335ada8479fff3
+vendor/harmony-host/libusb/libusb-source.zip!/COPYING	资料/证据	文件字节及摘要	—	5df07007198989c622f5d41de8d703e7bef3d0e79d62e24332ee739a452af62a
+vendor/harmony-host/libusb/libusb-source.zip!/darwin/config.h	源码	ast-cpp	—	42bb2353b39518c8c1ed753e991befba851bb922df7c7d6f2d5c52203db69fd1
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/core.c	源码	ast-c；含语法恢复节点；Cppcheck	—	c6da92da132b999c11c707e5bf395f0dd574e7cab5a518bdd43397ede01e40e7
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/descriptor.c	源码	ast-c；含语法恢复节点；Cppcheck	—	b2eec9ca837a1805b373f63bcd592fd7ea0fd17b0cc4fa28fe0f6cd6a4caf3d5
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/hotplug.c	源码	ast-c；含语法恢复节点；Cppcheck	—	5245fcd0dcb70c5016df653c99eabd11856a4cd464fdddec887fb9f17e01eb49
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/io.c	源码	ast-c；含语法恢复节点；Cppcheck	syntaxError:1	c8674f574b9fe398cbea33ec0937ed13820a40f8bebb3c3342752b0eb3202a78
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/libusb.h	源码	ast-cpp；含语法恢复节点	—	ca94b99bf4ca9c588804eb0b2187f237a165d80b22054a27608abee3280b8eb0
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/libusbi.h	源码	ast-cpp；含语法恢复节点	nullPointer:1	81d0b27e94c9084e8283df5f774600e535163a41ee454289603c65cbdf2fecf5
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/darwin_usb.c	源码	ast-c；含语法恢复节点；Cppcheck	—	21670b133cc6080b6cbf5379ca85d71471798b37446a049008ac6ea86215425c
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/darwin_usb.h	源码	ast-cpp	preprocessorErrorDirective:1	d684822c2bc762bca0c3a05e9c4eafe4bc009cf06c924b12a55f0c2d10c0c96d
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/events_posix.c	源码	ast-c；含语法恢复节点；Cppcheck	unknownMacro:1	e754a984a0e53b69d783a586a82380013bc5f3b1a9a1acc12501dfb485703ec7
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/events_posix.h	源码	ast-cpp	—	2e06bdc0dacc931e576bd0e6c1c8fcfff2ccb2d94b0e9814789c7ba79ab9603a
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/events_windows.c	源码	ast-c；含语法恢复节点；Cppcheck	unknownMacro:1	726bdaeabb280c83681b88848d9a1526f73d3cd5f30b1aaf43dbd303e865148a
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/events_windows.h	源码	ast-cpp	—	0690b9e46d32c02a9da65669128cabfa67f61dc6c234331c527a8eda4c98a1ea
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/threads_posix.c	源码	ast-c；含语法恢复节点；Cppcheck	—	ae26b8e215c66c055238e16ec377a4cc66f6f3bd49965b1722bc6040262e2d7d
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/threads_posix.h	源码	ast-cpp	—	2b0180c26fa00699863b9ca079f58673b452c7bf62e6338fdbb9d178973bc0c9
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/threads_windows.c	源码	ast-c；Cppcheck	—	33c5124b46509e59393bbc6da0f090325737a9666ae147d0776225c5b29c209b
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/threads_windows.h	源码	ast-cpp	—	397f89a82a4d9e4ea5e6b3a97c8660822a568736f155c78c2b37f329fa12daa1
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/windows_common.c	源码	ast-c；含语法恢复节点；Cppcheck	syntaxError:1	eb46b60ce587e043b15e75f94929b1d8303922679661329562a9b7941c6520a8
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/windows_common.h	源码	ast-cpp	—	2211348dafce542d2e591ddb2b83b3e446d80d1b30129718c49f6a8bb7023f59
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/windows_usbdk.c	源码	ast-c；含语法恢复节点；Cppcheck	—	c7373e402f110d339a60ff53f9bea309101f8b4b0d849d173133a21c0313290f
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/windows_usbdk.h	源码	ast-cpp	—	c31cd4bc3a7d11a08d2d377d29617222e0705ddd6ebff2851f5c936767f9f61a
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/windows_winusb.c	源码	ast-c；含语法恢复节点；Cppcheck	uninitdata:1	d021cb2d038e8331f57c8dc6d3a0a75bdfbb3569a238fa3e8e7b53236084fbdf
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/os/windows_winusb.h	源码	ast-cpp；含语法恢复节点	—	139a11fde83223fa23b7f6c4dd4a48de14dada38c9c3eb33703b1f2bdea3ad10
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/strerror.c	源码	ast-c；含语法恢复节点；Cppcheck	—	649e1eddf5e1334c80a92e73401fecba50df1bda1510ceeb42d7f8c81080e8d2
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/sync.c	源码	ast-c；含语法恢复节点；Cppcheck	—	bc077dd17993c91f054d4bb28d276af57a57ebd356e3a0813bd16dbc99b62c4c
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/version.h	源码	ast-cpp	—	7fb45c030c154acec2826ac36b6aa2becea78acc7b1edf464b48a6b2017905ae
+vendor/harmony-host/libusb/libusb-source.zip!/libusb/version_nano.h	源码	ast-cpp	—	75183664879ad885bb7787773b2d32dac5c2e6f66e5e0cfce585efe62c7e072f
+vendor/harmony-host/libusb/libusb-source.zip!/windows/config.h	源码	ast-cpp	—	2c4c2c7edc48e468441eb09dbfbf797705b2a3c8f6a6aa92c1a402721336eadd
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/StdUtils.rc	补丁/构建输入	text-build-input	—	1747cac4906b0443d437f12a182663cbb2567a6f6be685582119d82e04d18969
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/StdUtils.sln	补丁/构建输入	text-build-input	—	f48ec29239459c9879934b70cd3d7cc8836dcd1c4981b9cc9acc10df4c25840a
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/StdUtils.vcxproj	补丁/构建输入	xml	—	dbbcdf093a92a2f607c1337eba1eba490fc4c555e1d9106a62fd79779804930c
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/StdUtils.vcxproj.filters	补丁/构建输入	xml	—	4257156983706a59ac8f5c872a984bb17943639eb6fa37907698d478ecfc0351
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/include/ansi/nsis/api.h	源码	ast-cpp；含语法恢复节点	—	60d394d869118558efc6d9e1de65f9cdcdeb669c6509a6c8c26a256d34f6d643
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/include/ansi/nsis/pluginapi.h	源码	ast-cpp；含语法恢复节点	—	c1643cd6b07acce4f02ca35cd379efc7923929a5e3142915ee4a9cf0db25d5d6
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/include/common/msvc_utils.h	源码	ast-cpp；含语法恢复节点	—	ea539f9f30d2a35685c125dd57821582a069091c1cd47e3369c8c6053854bd38
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/include/common/nsis_tchar.h	源码	ast-cpp	—	e7b32f06f53600567af0639e61941572007abb827c815be009897c3f03b25fd5
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/include/unicode/nsis/api.h	源码	ast-cpp；含语法恢复节点	—	da0b2aa6ad8a9c6570ba63605746c3d832c468972a24417d75c322abe788086c
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/include/unicode/nsis/pluginapi.h	源码	ast-cpp；含语法恢复节点	—	537c93fb4c08b0ab9ca598300aa517f96edd68b6011aa35faca40ce0a73559f5
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/lib/nsis_pluginapi_unicode.lib	制品/资源	文件字节及摘要	—	ab451de8bb232bcc035cac13a4506040687f0271a4b13b878439f20cc7830e22
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/Base64.cpp	源码	ast-cpp；Cppcheck	dangerousTypeCast:5	c233a9a037a718672a7252123bf14bb60cdddc45601e0f243c3b9f8d753d1b0f
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/Base64.h	源码	ast-cpp	—	de17dd08ce95b33e0873c73b86982fedaba1415f4bba7070074bc137f2667e49
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/ByteToHex.cpp	源码	ast-cpp；Cppcheck	—	5e3827a1e5bd2ef10a23d71d9efd85566286dd945f90139163d33fd245c37c91
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/CleanUp.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	ee711e1914a1547d613c180dc76ab98cd41f7534573b79f2e50b25fb06709c9e
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/CleanUp.h	源码	ast-cpp	—	d8932c91b33219abb6a0ec7ab6b938927645d1b065e462a03dccd6be50c1808a
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/ComUtils.cpp	源码	ast-cpp；Cppcheck	—	fcf7809de3161e9095f3d54ef416595531c4eedd168558f370ec66356cb91f02
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/ComUtils.h	源码	ast-cpp	—	3afb8bf1abdac930429862d355dff2cecd692ea154dbf8dcf518f69ef79d2f47
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/DetectOsVersion.cpp	源码	ast-cpp；Cppcheck	—	0c9ddf505115bab224a12def555f59d2bbb50558465b378118655bd9de37780d
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/DetectOsVersion.h	源码	ast-cpp	—	be8bf09a1404054d7403efc3b4913571ed5e50109faa258d80ac661cd6774a2d
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/FileUtils.cpp	源码	ast-cpp；Cppcheck	—	5a705e31f39945c46a96c02ca33c0c03e591c5eefadbb716fe78afcf25b504cb
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/FileUtils.h	源码	ast-cpp	—	10a6d9ed308682060d2cea5c9155af97b8f3bd0a72dfe73589ea9b2189290dae
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/HashUtils.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	dangerousTypeCast:2	84610e415aac7a3f985470c550886f5fa6f833b57d88d3953b8faf01553a647d
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/HashUtils.h	源码	ast-cpp	—	df58c1521b12b769aed81daeef987c6e4a284f8de5172ee3d660a22eb3fd912d
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/InvokeShellVerb.cpp	源码	ast-cpp；Cppcheck	—	05f7c1e451865a350f498b75793b4cf4f78ce34388d01f2318ead02536d552b0
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/InvokeShellVerb.h	源码	ast-cpp	—	95819c26982f207c5dd6709a8b8decfe390c97a3c932291c41a6356ced3067f7
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/Mutex.h	源码	ast-cpp	—	ba3c5231def30fdeb4f4ba8b34fb9c2367b562c3459d50b0771dec1473b13ebc
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/ParameterParser.cpp	源码	ast-cpp；Cppcheck	—	ddf3c05bc164b49e183a35e44bac7f45ed16aff87312d3055184cce8d0049c5f
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/ParameterParser.h	源码	ast-cpp	—	9d5522c2257a4dd677c8829944851e539f33473230a9be5eede6548c87d41f6e
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/PathUtils.cpp	源码	ast-cpp；Cppcheck	—	9d6d11c252452d8c7f88f743db63c310154404ac4b99b0a1af9cc85bc5362513
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/PathUtils.h	源码	ast-cpp	—	f072a774f9ce995e95c92d2ca789f8463331a6aa13cbc7e4fa61636da6b19fe0
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/ProtectedData.cpp	源码	ast-cpp；Cppcheck	dangerousTypeCast:17	299b6ead76fa2e80ee0abcaef11e98967146365c66e6ea8e6b764bafb6bf8eea
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/ProtectedData.h	源码	ast-cpp	—	8e155e469c0f3c824f78c344a5c4ee632e176265b90b507b8b2e9be2e4883141
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/RandUtils.cpp	源码	ast-cpp；Cppcheck	—	bc33240f15a65ccd5ac2da0734dd11db1ba0be028a9039fc2f1ec47874ec463d
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/RandUtils.h	源码	ast-cpp	—	6e1a58741ea76a7cf3df3fcfddf794ee379fb80841a32adf588d02871d100562
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/Resource.h	源码	ast-cpp	—	423d6cdded281a00e3baf89295e2ea68911535aceeb1e43fc02754b38a06c854
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/ShellDispatch.cpp	源码	ast-cpp；Cppcheck	—	c9cd43ac52f6d970f3cd84314d3fe8dd5dd4d4b0190d01f937bc470f9e01eb78
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/ShellDispatch.h	源码	ast-cpp	—	df70c54b1b87509ba841dd954e3688b2c092e78d2b0e6226778ec550ceb7e27c
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/ShellExecAsUser.cpp	源码	ast-cpp；Cppcheck	uninitMemberVarNoCtor:3	891b40366b124ef638056b95eb7db776b12e5aee88912b90dbad70a3a83110ef
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/ShellExecAsUser.h	源码	ast-cpp	—	df2e1eb25d0634ae28e2d0407bec920c0a709b2da468408285d24df65f73d444
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/StdUtils.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	dangerousTypeCast:3	56063f6f3bad3ffcef5611103b0339e97fd83c26f3b29daa065f4adbc506f49c
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/StdUtils.h	源码	ast-cpp	—	90ee4d276c8afe42ee5c3b3eb27878c47a996a53ef1591a388a3fa3ed71fc6f0
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/TimerUtils.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVarNoCtor:1	41c85020e7837e22c84e5750695572af4baf0c9afd1f1c00d96a5173d1f2ea06
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/TimerUtils.h	源码	ast-cpp	—	3df6ecfc5ff93149810e0af33bffb83c5dfa968733d267323ee1b671a655e55c
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/UnicodeSupport.cpp	源码	ast-cpp；Cppcheck	—	92716bae4fbc80cf04f3703f70fa70944894e6992445a1742340c5f5c09af9b2
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/UnicodeSupport.h	源码	ast-cpp	—	5867dc4af15c7edb8a32b9a27a2ef340b19ca2c05a57bc1524ee08330ff6f48f
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/WinUtils.h	源码	ast-cpp	—	3ba25a2ba487288c743d54ed342cb6b73e417257fd5bfee9eed05f83b2adf88e
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/blake2/COPYING.txt	资料/证据	文件字节及摘要	—	f4e7f373b9b996950337e8d41a4a2939c2d90b7725e9baf3d5084a22717ad328
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/blake2/blake2.cpp	源码	ast-cpp；Cppcheck	MSBuild/dangerousTypeCast:1 dangerousTypeCast:1	2b85bfbd2559b43348f40159d30ee1b81ae2061d6d45a2bb9321bf0babc8b8b4
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/blake2/blake2.h	源码	ast-cpp；含语法恢复节点	—	e20581a2f472c23b4e8cb91a9842a9507d55a78a521b37b427aebfb03b425df6
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/rhash/COPYING.txt	资料/证据	文件字节及摘要	—	842fef4921191943e531c6cc939b0334f1c2658c9204e30dd35d13f51fdf70dd
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/rhash/byte_order.c	源码	ast-c；Cppcheck	—	20eeb4862cf83b3e649848ec43c6f1b9877778e15260143e461e90b8146dd835
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/rhash/byte_order.h	源码	ast-cpp；含语法恢复节点	MSBuild/preprocessorErrorDirective:1 preprocessorErrorDirective:1	7017bc872ed4bdb539b51b33a2a497ad05ad297bc1e9e367fc747230dd4f878c
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/rhash/crc32.c	源码	ast-c；Cppcheck	—	3b6feccc26ca47dd7630ba412dbf30e15dbcee36e3398857442520112edcf8b3
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/rhash/crc32.h	源码	ast-cpp；含语法恢复节点	—	b71314174917c3d2912afde970e1fd24f557dcad8e58edd2a024090f6269b968
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/rhash/md5.c	源码	ast-c；Cppcheck	—	57b0a702059d6b57c55915de9c193c01e53efc36d8835d3a2ef8f2020385ad2b
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/rhash/md5.h	源码	ast-cpp；含语法恢复节点	—	b3d320f61c2eca820b6fb6295f18214419184039f812edf0660294055f47ecc4
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/rhash/sha1.c	源码	ast-c；Cppcheck	—	747422460ffc87728e6321462527c4ed365ae5fb266018b68e6f0c7b0e3aa502
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/rhash/sha1.h	源码	ast-cpp；含语法恢复节点	—	40097d9c041b5bdeb10de66def332c52790ea4bf9e4220209940b992724360c4
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/rhash/sha256.c	源码	ast-c；Cppcheck	—	09c8f7f9b1dd796d73e9f8ba1a02102227a4836e0037a38e76a47bc8345429e4
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/rhash/sha256.h	源码	ast-cpp；含语法恢复节点	—	04f5c97b0d455413c33284fdd8a28e7f9dc96494c5e87bf2bcfae6fbd6d5bceb
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/rhash/sha3.c	源码	ast-c；Cppcheck	—	4ac2338a0a92f21109bd0ec8f7b96dceab987d1c8a2fe852df7720c2f9ed1b56
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/rhash/sha3.h	源码	ast-cpp；含语法恢复节点	—	d84f4f658e762a331a4428dff1a7fa102bff641f9eee91ed6e1cced44c22c8ac
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/rhash/sha512.c	源码	ast-c；Cppcheck	—	645b22f184315dcd295253c76c06d6e522c40d8b0629620f4b9bab0a4adfa894
+vendor/nsis/StdUtils-1.14-source.zip!/Contrib/StdUtils/src/rhash/sha512.h	源码	ast-cpp；含语法恢复节点	—	9f49c65d72c19308eb44160ba2cb900e3cebc7e8c6dad4b9a81c39202b387746
+vendor/nsis/StdUtils-1.14-source.zip!/Include/StdUtils.nsh	补丁/构建输入	text-build-input	—	40526509edb8a148261bfbfbf7adc20c03d419aaa92797516c457c89bf41f0d0
+vendor/nsis/StdUtils-1.14-source.zip!/LGPL.txt	资料/证据	文件字节及摘要	—	1e7e6bae5a5bde32f1ae5a7c37a082d1ab03cf89354f7f936ac40be9e39a6531
+vendor/nsis/StdUtils-1.14-source.zip!/LGPL_CLARIFICATION.txt	资料/证据	文件字节及摘要	—	ae0ab3f49b4473152181c1fe5670435faaca079eda0b261ee31a51a6180bc9e7
+vendor/nsis/StdUtils-1.14-source.zip!/ReadMe.txt	资料/证据	文件字节及摘要	—	31b67e463c6e5695e9ffaf62dd077d9bd62df34026593c2f29bc9ea87fdac72f
+vendor/nsis/StdUtils-1.14-source.zip!/Unicode-NSIS-2.46/Contrib/ExDLL/SConscript	源码	python-ast	—	ab09af5dd3215c7ae5775f3cf94df2e79edd757a7358849de3658eba481ab567
+vendor/nsis/StdUtils-1.14-source.zip!/Unicode-NSIS-2.46/Contrib/ExDLL/nsis_tchar.h	源码	ast-cpp	—	e7b32f06f53600567af0639e61941572007abb827c815be009897c3f03b25fd5
+vendor/nsis/StdUtils-1.14-source.zip!/Unicode-NSIS-2.46/Contrib/ExDLL/pluginapi.c	源码	ast-c；含语法恢复节点；Cppcheck	—	7308425332fa7d7de76bfb7d8a6ea6e1c9b14783f62ea972c6f2c0bdb0e7d1a6
+vendor/nsis/StdUtils-1.14-source.zip!/Unicode-NSIS-2.46/Contrib/ExDLL/pluginapi.h	源码	ast-cpp；含语法恢复节点	—	537c93fb4c08b0ab9ca598300aa517f96edd68b6011aa35faca40ce0a73559f5
+vendor/nsis/StdUtils-1.14-source.zip!/Unicode-NSIS-2.46/Source/exehead/api.h	源码	ast-cpp；含语法恢复节点	—	da0b2aa6ad8a9c6570ba63605746c3d832c468972a24417d75c322abe788086c
+vendor/nsis/StdUtils-1.14-source.zip!/Unicode-NSIS-2.46/Unicode/COPYING	资料/证据	文件字节及摘要	—	c6e5bea15cd9a69679aee37e722c276038dc410c8b02f1b5dd2be30afcf1d690
+vendor/nsis/nsis7z-19.00-source.zip!/C/7z.h	源码	ast-cpp；含语法恢复节点	—	3577f7c141373679f72f8179179ff04b5976dc015d4e4495f216c17bc28a6747
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zAlloc.c	源码	ast-c；Cppcheck	—	70d4b4395e299a1b445232435efeee5b892bd3690269e78ab48d857d31347ebe
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zAlloc.h	源码	ast-cpp；含语法恢复节点	—	b333385741e534273d47d27d551d5ae35236ddcde17951004fcb75b59579d15e
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zArcIn.c	源码	ast-c；含语法恢复节点；Cppcheck	internalAstError:1	2dd1a3570b756c678527dd6f9da4881bd9d8a862cd34cc215a381fd29c024fa5
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zBuf.c	源码	ast-c；Cppcheck	—	34f1bbf82091c59663c2b14c0d6d3321d4bb189098f6e597e849d0a824a61e04
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zBuf.h	源码	ast-cpp；含语法恢复节点	—	6a9b29655cc5092c0048709453b911619dfd0e01c785f07c40f182f01055e56a
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zBuf2.c	源码	ast-c；Cppcheck	—	5e64b31339ed340d5d57857f1decbb17e42ac741465e37c113184a662bb22da1
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zCrc.c	源码	ast-c；含语法恢复节点；Cppcheck	—	4f71b7737a2c6c58f4ec77c4691b39008a7e7633e07db99237a850c63221f5fd
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zCrc.h	源码	ast-cpp；含语法恢复节点	—	84ae571634f80ef906202467fc82456cfe631e44cdd20840047874daf25cbebb
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zCrcOpt.c	源码	ast-c；含语法恢复节点；Cppcheck	—	9ec1b0fc62140700e79bb466d7c25a8299f7d58ffc2ab487059ecb15a0e52746
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zDec.c	源码	ast-c；含语法恢复节点；Cppcheck	—	ae0b3355f3910abe7d8b65144f090d0f386f6e3a92327ba88e583646d60238de
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zFile.c	源码	ast-c；含语法恢复节点；Cppcheck	—	f9158ebec3cd421450b43061325995ddd17a0f2db85bbb61caa85ffd3ecf1865
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zFile.h	源码	ast-cpp；含语法恢复节点	—	9f43c9041a8c0f0a99f7ee5dbc204452d7e38b583f650df01a375aa2a7847ea2
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zStream.c	源码	ast-c；含语法恢复节点；Cppcheck	—	3135ea7d4600e1c1a7d0e4a7b888aa954647dcefb2b30291ac1db479e8a03050
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zTypes.h	源码	ast-cpp；含语法恢复节点	—	cba4277d8cda4954ddb4ad1e2d91a3c119b27d6bde8e906c674f3532511c26f0
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zVersion.h	源码	ast-cpp	—	54a472a0b79d3c386ffb790903a4979a618c6fa594fc05198f4febb43a37e200
+vendor/nsis/nsis7z-19.00-source.zip!/C/7zVersion.rc	补丁/构建输入	text-build-input	—	1f3704dabc940fe51cb9e77cb246427931ccb89723f8f9719d6c0b2c932cb1e9
+vendor/nsis/nsis7z-19.00-source.zip!/C/Aes.c	源码	ast-c；含语法恢复节点；Cppcheck	—	991438f4cd0a22470f0e0ebda9fa27247130954a87b06643b384dd41c26d80c2
+vendor/nsis/nsis7z-19.00-source.zip!/C/Aes.h	源码	ast-cpp；含语法恢复节点	—	b9e6217b8752a558d0b22dabe85fbc091c41617759495e2be92e86d25918ebdd
+vendor/nsis/nsis7z-19.00-source.zip!/C/AesOpt.c	源码	ast-c；含语法恢复节点；Cppcheck	—	cf15238d7c703affa0e088d300b4bf53017dc33a0413a55eb3bbcf3a3e0e2f6e
+vendor/nsis/nsis7z-19.00-source.zip!/C/Alloc.c	源码	ast-c；含语法恢复节点；Cppcheck	—	e1427d3dd13d3669c3f06dcb541f3136bb4f5ab579b5953f9f36aa2963dc92c2
+vendor/nsis/nsis7z-19.00-source.zip!/C/Alloc.h	源码	ast-cpp；含语法恢复节点	—	4963733351408586042d235a0aabbc413390d5770afece33d92cd7cb9ddec947
+vendor/nsis/nsis7z-19.00-source.zip!/C/Bcj2.c	源码	ast-c；含语法恢复节点；Cppcheck	—	ceacca5ad123f0ed9f0a14d448465d67b4156236bcec78c8edf0e749084695a4
+vendor/nsis/nsis7z-19.00-source.zip!/C/Bcj2.h	源码	ast-cpp；含语法恢复节点	—	f4038a4f8ad768c99e60facb7562331988aed919ea26ff1d4347271563554a52
+vendor/nsis/nsis7z-19.00-source.zip!/C/Bcj2Enc.c	源码	ast-c；含语法恢复节点；Cppcheck	invalidPrintfArgType_sint:3	0f88e1d50ba0aaabffd56819b1938a2a405578d78933ba0516b9bc75d53cf5dc
+vendor/nsis/nsis7z-19.00-source.zip!/C/Bra.c	源码	ast-c；Cppcheck	—	3f20b9f405537d89c545b958a3564c22282d673e7c01198b3d23c050fab63632
+vendor/nsis/nsis7z-19.00-source.zip!/C/Bra.h	源码	ast-cpp；含语法恢复节点	—	fff20b5da3821ac5a11bcde5acb2c2fabdba79f0377095f396e8c65d6bcb5dfc
+vendor/nsis/nsis7z-19.00-source.zip!/C/Bra86.c	源码	ast-c；Cppcheck	—	f6ffa9c79fdc5bb6a3317610b4bb035f5549e54df8fdd523774030431d1f3525
+vendor/nsis/nsis7z-19.00-source.zip!/C/BraIA64.c	源码	ast-c；Cppcheck	—	6917aeba0b570f45c86dd7a0815d7ca615fd7550ede4f3a80db1860de4635dcf
+vendor/nsis/nsis7z-19.00-source.zip!/C/Compiler.h	源码	ast-cpp	—	432fffe11231783e452fa0d7bbfc0412d6860e377291e00d54e0fdf01b029878
+vendor/nsis/nsis7z-19.00-source.zip!/C/CpuArch.c	源码	ast-c；含语法恢复节点；Cppcheck	constStatement:1	9ee42b2b7a8b17ae08db2e96a01e3bbac1fd4d95453c181b1ae82a9922a700fa
+vendor/nsis/nsis7z-19.00-source.zip!/C/CpuArch.h	源码	ast-cpp；含语法恢复节点	syntaxError:1	aa2ddb12dbf18df4e310e2105276ce29f5b5f6b67cace5f392c2c62c888f7afd
+vendor/nsis/nsis7z-19.00-source.zip!/C/Delta.c	源码	ast-c；Cppcheck	—	ff20849ee9472b27ce5ba0e184130e46f32ce1bf0d2d88fb7df67239bd13e1a1
+vendor/nsis/nsis7z-19.00-source.zip!/C/Delta.h	源码	ast-cpp；含语法恢复节点	—	b892bfea8bb79ff7a463939455cef30fb5186f20bb947bcb61fa1b5be91aa6d8
+vendor/nsis/nsis7z-19.00-source.zip!/C/DllSecur.c	源码	ast-c；含语法恢复节点；Cppcheck	—	cdf148daf7962d218dc2ce994cd6a48b93d10916674e6bb73981ee70077b95da
+vendor/nsis/nsis7z-19.00-source.zip!/C/DllSecur.h	源码	ast-cpp；含语法恢复节点	—	49382222d3f18bd8c9c2397569196615b395c1cbcee7b27f8264e5509c636970
+vendor/nsis/nsis7z-19.00-source.zip!/C/LzFind.c	源码	ast-c；含语法恢复节点；Cppcheck	—	4134f28a20600e276769485576d39b8f9f719062273cb7371455b62713e8e23b
+vendor/nsis/nsis7z-19.00-source.zip!/C/LzFind.h	源码	ast-cpp；含语法恢复节点	—	49d13c4edb9382b4598100166f0b91aedfc2e8a52df2921ed05fd5bfe755b2fa
+vendor/nsis/nsis7z-19.00-source.zip!/C/LzFindMt.c	源码	ast-c；含语法恢复节点；Cppcheck	—	bb200aa13ce51bbc4b329f68741cbaa004a959c1b60c405da7cf2b19a2c4b3fd
+vendor/nsis/nsis7z-19.00-source.zip!/C/LzFindMt.h	源码	ast-cpp；含语法恢复节点	—	f132126c6b24adbd0f8f9b4f9ffece6422d54cc90229d6aa1879c3bd5a9e58dd
+vendor/nsis/nsis7z-19.00-source.zip!/C/LzHash.h	源码	ast-cpp	—	8303c1c37c1bb07cc91a1300b7b7e7d89070981e030549d63126453194b477b6
+vendor/nsis/nsis7z-19.00-source.zip!/C/Lzma2Dec.c	源码	ast-c；Cppcheck	—	10dc95c06e919cbcc4e2d5ef96ffb33d5e6148c918ccb7fcaa6ad106616275b7
+vendor/nsis/nsis7z-19.00-source.zip!/C/Lzma2Dec.h	源码	ast-cpp；含语法恢复节点	—	53962ba2efbfe617b2feebd747bc84d544aa33ba84036253b484c945dd834bd4
+vendor/nsis/nsis7z-19.00-source.zip!/C/Lzma2DecMt.c	源码	ast-c；含语法恢复节点；Cppcheck	invalidPrintfArgType_sint:6	7a310da3726d175475a686cd97b97a29ba077ba9da9adbea2f8a26b526db10b9
+vendor/nsis/nsis7z-19.00-source.zip!/C/Lzma2DecMt.h	源码	ast-cpp；含语法恢复节点	—	ef8a12985bba32a8036c68599894e4a5d4c59a35215a53db1a1446ecbc71081f
+vendor/nsis/nsis7z-19.00-source.zip!/C/Lzma2Enc.c	源码	ast-c；Cppcheck	—	1ff1218b74a0ea940efbffcf08d7ccece5539b53aa1fe5ed9f8e7fde9aeb7dca
+vendor/nsis/nsis7z-19.00-source.zip!/C/Lzma2Enc.h	源码	ast-cpp；含语法恢复节点	—	a3c7a49c93a09775463f3522ebe992dc8cb3c9aa9d56a869be827098ca5ffc07
+vendor/nsis/nsis7z-19.00-source.zip!/C/Lzma86.h	源码	ast-cpp；含语法恢复节点	—	05edfb972f9cd5fb41229d3723abc739de151f510a0e35078efcaa4ce5207652
+vendor/nsis/nsis7z-19.00-source.zip!/C/Lzma86Dec.c	源码	ast-c；Cppcheck	—	6a8eac5177d8171475cb7fd9636c11449fc40e64e5c708d6f41889b761d6c000
+vendor/nsis/nsis7z-19.00-source.zip!/C/Lzma86Enc.c	源码	ast-c；Cppcheck	—	e21fe7c1faecf6d8f6c439a376f2f7a63e436fc2ed782ddfa584b4d954e2fd9b
+vendor/nsis/nsis7z-19.00-source.zip!/C/LzmaDec.c	源码	ast-c；含语法恢复节点；Cppcheck	—	34081b2f00685c1e2f0b4828cbdfebca846e0f7af82d7a84d38787824909e8f4
+vendor/nsis/nsis7z-19.00-source.zip!/C/LzmaDec.h	源码	ast-cpp；含语法恢复节点	—	f43c4023065b3fc6c230c309457645070cecef848e8a3a1c9c4e0aa54eb5c5ff
+vendor/nsis/nsis7z-19.00-source.zip!/C/LzmaEnc.c	源码	ast-c；含语法恢复节点；Cppcheck	—	fd005b39afd16459fd57006c20098ea1d5d3d03ccc6965b3c95f253ee0ec119f
+vendor/nsis/nsis7z-19.00-source.zip!/C/LzmaEnc.h	源码	ast-cpp；含语法恢复节点	—	474db10f1e485a744ecd560f7a9560a4e24888b46a34432910efd9b964c79299
+vendor/nsis/nsis7z-19.00-source.zip!/C/LzmaLib.c	源码	ast-c；Cppcheck	—	3927497cca9e9cc7eb6b7ad79e1421ad294b2c0f5ec4c06f511661f1f8960e15
+vendor/nsis/nsis7z-19.00-source.zip!/C/LzmaLib.h	源码	ast-cpp；含语法恢复节点	—	c84bf13df1163fdd453badff35a473cb3eda8e310c22d5da9a70b273c815ffe3
+vendor/nsis/nsis7z-19.00-source.zip!/C/MtCoder.c	源码	ast-c；含语法恢复节点；Cppcheck	—	e3b971a1a4eae4e2260301219a2ef853bc68df09675a6a6c30cad97285216801
+vendor/nsis/nsis7z-19.00-source.zip!/C/MtCoder.h	源码	ast-cpp；含语法恢复节点	—	2dc13839d5814e57ca6af43ab14fdf095704501e87966b8d891c7e3eada77c39
+vendor/nsis/nsis7z-19.00-source.zip!/C/MtDec.c	源码	ast-c；含语法恢复节点；Cppcheck	MSBuild/allocaCalled:1 allocaCalled:1 invalidPrintfArgType_sint:9	8aeb71e82013b613432264188a5618944bb4b8dea5c676015ba5b313dc0dcb68
+vendor/nsis/nsis7z-19.00-source.zip!/C/MtDec.h	源码	ast-cpp；含语法恢复节点	—	ce3f25df4cd4ec4e2fa7d56677d0313aaf884e4a77b8104e0da1aa041d5bfe21
+vendor/nsis/nsis7z-19.00-source.zip!/C/Ppmd.h	源码	ast-cpp；含语法恢复节点	—	62a2f3404467ce510c4ab69bef07c1f70f26e266492341e206c73c3f3d21b670
+vendor/nsis/nsis7z-19.00-source.zip!/C/Ppmd7.c	源码	ast-c；含语法恢复节点；Cppcheck	—	9ac5ba04897a2f61a84e9e6419b1987f8dc1f36f0cf19db54422050abda4408c
+vendor/nsis/nsis7z-19.00-source.zip!/C/Ppmd7.h	源码	ast-cpp；含语法恢复节点	uninitMemberVarNoCtor:29	3e3537f82b18179b3936bcfdb3f72606554e0477cd342813339cf8b8f2fdad85
+vendor/nsis/nsis7z-19.00-source.zip!/C/Ppmd7Dec.c	源码	ast-c；含语法恢复节点；Cppcheck	—	65c11aeb4c610b2d6ecb2413f7b99bd484be4a08b131c04660d0d83daa08c6bc
+vendor/nsis/nsis7z-19.00-source.zip!/C/Ppmd7Enc.c	源码	ast-c；Cppcheck	—	a3b64319cebdd475eb84379ab168012f857867db37ef56712cc3e1dd2561b549
+vendor/nsis/nsis7z-19.00-source.zip!/C/Precomp.h	源码	ast-cpp	—	3850ffe13cb2207dba1c037fe41a803303883aaeec1407052f6038c4e6722ace
+vendor/nsis/nsis7z-19.00-source.zip!/C/RotateDefs.h	源码	ast-cpp	—	17ea79667edf075dbc181c6b6be225656b47c9430a0b8701379d78e5f7de33d5
+vendor/nsis/nsis7z-19.00-source.zip!/C/Sha256.c	源码	ast-c；含语法恢复节点；Cppcheck	—	16a151b6469f349fe5b42938c34f4695c40045ce6bbbbde808f7dc4565a8c3fc
+vendor/nsis/nsis7z-19.00-source.zip!/C/Sha256.h	源码	ast-cpp；含语法恢复节点	—	a3d6eadf39b0489755980928c0154bd4d2abc312dd2952496ef29d6175144b49
+vendor/nsis/nsis7z-19.00-source.zip!/C/Sort.c	源码	ast-c；含语法恢复节点；Cppcheck	—	94c400a6a76ba8637875dad5a70bb1a5db69192558c93f7c16515510dce379eb
+vendor/nsis/nsis7z-19.00-source.zip!/C/Sort.h	源码	ast-cpp；含语法恢复节点	—	91a825d39ba363ff14f8b2365613f3a50c3e1c125008d10b022ef814af3b1f38
+vendor/nsis/nsis7z-19.00-source.zip!/C/Threads.c	源码	ast-c；含语法恢复节点；Cppcheck	—	e1993ad02553cff37d36df1d5e60e975cb64c97264af710276907189819d00dc
+vendor/nsis/nsis7z-19.00-source.zip!/C/Threads.h	源码	ast-cpp；含语法恢复节点	—	1c57767a548ccd92b7a147478586126f10196f3ac6ecba20519ea86a73319bfb
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/7z/7z.dsp	补丁/构建输入	text-build-input	—	a831fd0017ed6651f78ac6176459113b6b765372d99723eac25dcc98f347c46a
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/7z/7z.dsw	补丁/构建输入	text-build-input	—	fe9dd345d4009f3c33eddd289edbcd968ade41080772109657ffa63641f746d8
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/7z/7zMain.c	源码	ast-c；含语法恢复节点；Cppcheck	internalAstError:1	6058eba4864ecf2f60a9a6762a9ea5d13619ef61721da131cb3a9f27b36fa0ee
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/7z/Precomp.c	源码	ast-c；Cppcheck	—	bea94cc316f1a70b295c5a0c94722e2e835908aa356acccc27388198468714ea
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/7z/Precomp.h	源码	ast-cpp	—	a26c45c2bbec972d8a0b71822b9cf8ed3e533d073563f8efe1e24ed5b07282af
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/7z/makefile	补丁/构建输入	text-build-input	—	a1b56c8c15ac25275afc9082a24e02b7d8359b455ce20dee491198e6cecc3ab8
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/7z/makefile.gcc	补丁/构建输入	text-build-input	—	e47e96ff5aa5d0d3cdb2765279efbdf54c8c5ea38e2d9e0418978f7088313101
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/Lzma/LzmaUtil.c	源码	ast-c；含语法恢复节点；Cppcheck	shiftTooManyBits:1	ffea5c3c36b661ce0a40f0fe872c2cb2e7045fb99947ceb029aafa53231b9afe
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/Lzma/LzmaUtil.dsp	补丁/构建输入	text-build-input	—	9f168b0a32dd0c88a8f0d22e209838c2e9685ee4f6755068a61dbf5a0f40e9ac
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/Lzma/LzmaUtil.dsw	补丁/构建输入	text-build-input	—	c63d1a703c2f4279522213e52bf1bf73195f2cb844e359ba53719a3d6fcd1bac
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/Lzma/makefile	补丁/构建输入	text-build-input	—	c72d0d8b95f150642eff19fa74a007db7b551393302bd368acfe5cb7029b83f2
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/Lzma/makefile.gcc	补丁/构建输入	text-build-input	—	2d0d1172882fb5d1c643e28487bf5b6eb18606ce0fbaa95004061f77c22a52f8
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/LzmaLib/LzmaLib.def	补丁/构建输入	text-build-input	—	98be62c5419e75aa987812c05d575142b5ba521fcecfd876357b5e0deee1b67f
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/LzmaLib/LzmaLib.dsp	补丁/构建输入	text-build-input	—	f8c410be0eb61b125b159ba59cdf378ff935ed9aeb60d96754ee53193a7dd17e
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/LzmaLib/LzmaLib.dsw	补丁/构建输入	text-build-input	—	b826e11b7e2d0df8bbe5394d51fd6e1b9ac369aef88f24be9ea6f40fb8e76896
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/LzmaLib/LzmaLibExports.c	源码	ast-c；含语法恢复节点；Cppcheck	—	88967c1a29e4bac1170fa9b8173f882e3f39bb747044e7d342498ea1f372741f
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/LzmaLib/makefile	补丁/构建输入	text-build-input	—	31d838697de2197995e09fdae95fc17064243ede6efa78ae3619c0e7d39213e9
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/LzmaLib/resource.rc	补丁/构建输入	text-build-input	—	28c205f3b6df613f878b1c1fd14486932a39cb23a9dd3418b468d3c3a8f99ac5
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/SfxSetup/Precomp.c	源码	ast-c；Cppcheck	—	bea94cc316f1a70b295c5a0c94722e2e835908aa356acccc27388198468714ea
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/SfxSetup/Precomp.h	源码	ast-cpp	—	a26c45c2bbec972d8a0b71822b9cf8ed3e533d073563f8efe1e24ed5b07282af
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/SfxSetup/SfxSetup.c	源码	ast-c；含语法恢复节点；Cppcheck	arrayIndexOutOfBounds:1 arrayIndexOutOfBoundsCond:1	8f5ae08b67753d33f63142d156525c9699bc8401a26cd563482716c2433728b4
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/SfxSetup/SfxSetup.dsp	补丁/构建输入	text-build-input	—	59005f6a381ecf568ee6129837e2490c2620d592787b64083e1d0e00b80dee9f
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/SfxSetup/SfxSetup.dsw	补丁/构建输入	text-build-input	—	4419213d4f3e0c6351f332428286e0025af28569abde44848f3b37129635ba21
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/SfxSetup/makefile	补丁/构建输入	text-build-input	—	e2b902a5bda8086d1c6732883892df523ecc2cbf92392273ced04c3a2fb0ed7f
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/SfxSetup/makefile_con	补丁/构建输入	text-build-input	—	b7bf1bc4796b07332a1e2403b098ffca47739b2e19d573bba4d26382ed2ccb2a
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/SfxSetup/resource.rc	补丁/构建输入	text-build-input	—	e360329350d0bba52a01c618af7af4b626e14dfbdd8562bc9474cb143da9e6b5
+vendor/nsis/nsis7z-19.00-source.zip!/C/Util/SfxSetup/setup.ico	制品/资源	文件字节及摘要	—	9727149697282e89e33255bd4d4285090bf89e3f7b1db08154de7988972f44b5
+vendor/nsis/nsis7z-19.00-source.zip!/C/Xz.c	源码	ast-c；Cppcheck	—	df56dcc4b1c1e4fb7762b4fd2a46a6b32dd4aa94f033e6174133c156c824d700
+vendor/nsis/nsis7z-19.00-source.zip!/C/Xz.h	源码	ast-cpp；含语法恢复节点	—	c34873fe33ae222a5b180163abac37b5f5f41d4d2720736fdf71686fd975594d
+vendor/nsis/nsis7z-19.00-source.zip!/C/XzCrc64.c	源码	ast-c；含语法恢复节点；Cppcheck	—	f3b8eb28fb26a3727421c153872af6a5175e8aaa21e12b4d48d22b238a20ddab
+vendor/nsis/nsis7z-19.00-source.zip!/C/XzCrc64.h	源码	ast-cpp；含语法恢复节点	—	15ab222c824431b9322d885974adc66b064c140966d9847a3700550467f1a0a4
+vendor/nsis/nsis7z-19.00-source.zip!/C/XzCrc64Opt.c	源码	ast-c；含语法恢复节点；Cppcheck	—	d5dcca81d6283f1f20253f74aa5909e3eecfc1bd4f9d0fedf23593df0cf2324a
+vendor/nsis/nsis7z-19.00-source.zip!/C/XzDec.c	源码	ast-c；含语法恢复节点；Cppcheck	invalidPrintfArgType_sint:4	32595c10aac7e4f57a7302c2e943753a9005f86947acdd8b24c9b0ba6167664c
+vendor/nsis/nsis7z-19.00-source.zip!/C/XzEnc.c	源码	ast-c；含语法恢复节点；Cppcheck	—	1eae59ef755e8528d7506a5a9f2b4c168aa0cd7d5b7bb365359eb272295d611f
+vendor/nsis/nsis7z-19.00-source.zip!/C/XzEnc.h	源码	ast-cpp；含语法恢复节点	—	afd8f2bfda7a602943a14333652f6ae7b32876f1c1249edef0fd8b3fe960a501
+vendor/nsis/nsis7z-19.00-source.zip!/C/XzIn.c	源码	ast-c；Cppcheck	—	e7e336ac1328e7377ca006a2cd1b142a03b6a8850d97e09c967cfd92c4c3b27c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/7zip.mak	补丁/构建输入	text-build-input	—	c9f1f22524949dbbe07cb592549c59034ed94a0ad71c467b69f901b963fa3c17
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Aes.mak	补丁/构建输入	text-build-input	—	fec2d338662c720ede1ed46a5d4404f2b9824dc03b244f20958327eb7e70e3b4
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zCompressionMode.cpp	源码	ast-cpp；Cppcheck	—	0ed3b181e8cd669f874adc77c10f85e22ae9239eff9ce30403516da50c3e73bb
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zCompressionMode.h	源码	ast-cpp；含语法恢复节点	uninitMemberVar:2	74b3dcce8250b7669463cd9fbcc87c1a3cc383db61bc5ec194e8c29ad50730e0
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zDecode.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVar:3 uninitMemberVarNoCtor:5	3cac91c1b7e47ee2350d4f263034703b9d35f00427018224d23b33466c0a8170
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zDecode.h	源码	ast-cpp；含语法恢复节点	duplInheritedMember:1	af087422b14ffa05666ec731460d4aded9abf219529ad0843aab8613744914cb
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zEncode.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVar:1	2da4f312c3cb07f7272b90d39fbc99bf4550ebc7ac2938f14d32b1328651af28
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zEncode.h	源码	ast-cpp；含语法恢复节点	—	fe25cb9ab544b101b74e8de1c6a2f44d3e7e0b5ad4b62adcc4d17d14001927fd
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zExtract.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVar:9	921eeb2e39f643085172d7a4b94dd63152179578961fc6a825ade43692a7284c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zFolderInStream.cpp	源码	ast-cpp；Cppcheck	—	a847fb9678cd739c76247725ea7c00556206d3cd360dfea2a541c2aa8e333825
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zFolderInStream.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 uninitMemberVarNoCtor:7 unknownMacro:1	3e0214cb111aa5ee8de613492d755e0458dfe33066e3e3f414edd3edb004cb44
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zHandler.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVar:1	c7f55404973619c1841421f6f9556e5086fb8b2377c5f5b92d3ed18ef2ec23de
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zHandler.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 duplInheritedMember:1 unknownMacro:1	af10914734961e62f959ae57d3f456b431f2b3f3a2d8e96e70770a6c7d9bb9ee
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zHandlerOut.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	duplInheritedMember:1 internalAstError:1	1ea6bf91f9ff2c5623746cd348bf52ed76bef82a72ec97fa76d5eeaf78b3318e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zHeader.cpp	源码	ast-cpp；Cppcheck	—	45870c5c1dd9616b7b7a3a5535abe88303f5e22389980c3e9cf4ef9cc51897e6
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zHeader.h	源码	ast-cpp	—	36167084a54a68428016a23ec06a52a389cb6dd76f29a3a6fb1ec99483785158
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zIn.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVar:1	3241a7712a3cb328293d043a4d172ef4fec2db17f2929c87e2d97726a90830c0
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zIn.h	源码	ast-cpp；含语法恢复节点	duplInheritedMember:3 uninitMemberVar:7 uninitMemberVarNoCtor:15	0b0751ae952dfd9d6e7f2c8203b83f7d823e9c1718df7e387e874f8485913b92
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zItem.h	源码	ast-cpp；含语法恢复节点	uninitMemberVarNoCtor:2	d6a1ac7c2e1acf908f8d413ed1d586be15af863a68d4b3919ab04cb92e13980c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zOut.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	79ac7b5d6e44290602cee4d9e4cc4358ada71eec8485cb9d44aa1a462c2aac99
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zOut.h	源码	ast-cpp；含语法恢复节点	uninitMemberVar:8	75df80161874101fd8304f61f323ed125e2e0e83e99ef2ebe65622c7a9356ab3
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zProperties.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	33f43634e1d245bd9834a9e1bb79d774fcbf8f0fe4c8a7e7090ad104a699488d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zProperties.h	源码	ast-cpp	—	47e5ba4d14c58d23f18bfbae59bdda78de48c52ff37cd0632014cd42983de234
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zRegister.cpp	源码	ast-cpp；Cppcheck	—	5e4d7aefce66258c85556f85fbf024f37edf77ab3cbe41acfb09faa8b1f1a615
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zSpecStream.cpp	源码	ast-cpp；Cppcheck	—	7375e2153cbb984cda4de0f976a5557cd50504e39a818eb3a430c24d6c5071a9
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zSpecStream.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 uninitMemberVarNoCtor:1 unknownMacro:1	72bad060582028329f0ad0b407aea9c3eb5cacb13aa8cd9e82304fcb4db3ee3d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zUpdate.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	noCopyConstructor:2 noOperatorEq:2 uninitDerivedMemberVar:10 uninitMemberVar:6 uninitMemberVarNoCtor:10	8f64ec3b9e846aa0a8ff97da8fbc1c9214bb1b46074f98cb9f6c1f61f9580dc4
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/7zUpdate.h	源码	ast-cpp；含语法恢复节点	uninitMemberVar:9	60907c1001d221cd33c6d102af3c26305b575eacabfa75cd161acbb5dc837a5e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/StdAfx.cpp	源码	ast-cpp；Cppcheck	—	fa3f80e78b3078cefe58363b47223b43374c1e13fdb2594f4caf0ff3cb3db2c1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/7z/StdAfx.h	源码	ast-cpp	—	a1a20150dd5baf23e53a7e81c785ef280bd0dd040fcf8cbd43e24e36c1eaff17
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Archive.def	补丁/构建输入	text-build-input	—	4a370763cdae2c4ba0f2f25577d25bb8fbafb266a2afb41753a3822b3c0cf707
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Archive2.def	补丁/构建输入	text-build-input	—	d83257a508cab95bda36569794aa506e04c8bb39f05e81082239239ed4ca32bf
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/ArchiveExports.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	dangerousTypeCast:1	24087b0b818d937dbdf06dc581634c8eab356a2ef3f8ab5eb05e05cd386ddda6
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/CoderMixer2.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVarNoCtor:1	1f83f74b1270bceab963eda28b97948b94c48c206a060351ac525df980c5ec90
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/CoderMixer2.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 uninitDerivedMemberVar:1 uninitMemberVar:5 uninitMemberVarNoCtor:4 unknownMacro:1	262c300e77909474520a1069d54f1fbdab2859add4f44d5a8d36550bb2c5b223
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/DummyOutStream.cpp	源码	ast-cpp；Cppcheck	—	67e0eaa21526f6838c160fa079db166477b9878ec95ddb44d272883db92fbf93
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/DummyOutStream.h	源码	ast-cpp	MSBuild/unknownMacro:1 uninitMemberVarNoCtor:1 unknownMacro:1	0c3e978f40c9ba793f6cac429f4918d8317b5ce410027b7b7b308f64341f474a
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/HandlerOut.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	dd850351344b814f90be1c3f1f4a0325d7c74aacf730190be4c9332e89b00237
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/HandlerOut.h	源码	ast-cpp	MSBuild/duplInheritedMember:1 duplInheritedMember:1	1d33219d50925e22056d327218c5825d99829d810403dae897f354239aa07e65
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/InStreamWithCRC.cpp	源码	ast-cpp；Cppcheck	—	710d47afff089a6c5e3f8331abda8b30925aac04f47d2ce5dc74274205f0761e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/InStreamWithCRC.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 uninitMemberVarNoCtor:5 unknownMacro:1	a12c9fb168e1d52ade340850e3f00152a7e92b8d9d55134ee4a4c6947c55c28f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/ItemNameUtils.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	a1a8b8c9b03245c87b544f4ebdcbe85ba367db9a31d63a1f9baa30384766166f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/ItemNameUtils.h	源码	ast-cpp	—	4b37e1a286dc7e957e6b88e77f4cbb1181b00ec61ed21c9ad0ea5bed02d4c0b0
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/MultiStream.cpp	源码	ast-cpp；Cppcheck	—	99e708449af5afb122da0d5aeb3efbbeb9b28b9a5077bbeb9e31c829ad9ce50e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/MultiStream.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 uninitMemberVarNoCtor:3 unknownMacro:1	7bb9d5ce77df5f2ade2de5b324db4e0cd4c5d0058d8dfbe108159820c93c7bfa
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/OutStreamWithCRC.cpp	源码	ast-cpp；Cppcheck	—	46de9a51d2ff5d6701285f90d11ef5ef75516ff7d0ed87aa33489d099fa82ec9
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/OutStreamWithCRC.h	源码	ast-cpp	MSBuild/unknownMacro:1 uninitMemberVarNoCtor:3 unknownMacro:1	e2845ad5489870123b86dd7cf780469a3c4dd0826166f43efd760d6d4a8c730f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/ParseProperties.cpp	源码	ast-cpp；Cppcheck	—	0c1a67faa204695fb0b07d3e70209848f0830ef0d777302f696a29945f952831
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/ParseProperties.h	源码	ast-cpp	—	a33a345d459d0686630cb9f22eb40fe8ac1a82b8336f9d253c550bd8d001dd2e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Common/StdAfx.h	源码	ast-cpp	—	a1a20150dd5baf23e53a7e81c785ef280bd0dd040fcf8cbd43e24e36c1eaff17
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/DllExports2.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	55f4619eea961ddc4153f2aa278e660ec3ea86cbebd47b32f2ba09fdd1eb3b7b
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/IArchive.h	源码	ast-cpp；含语法恢复节点	MSBuild/uninitMemberVarNoCtor:2 uninitMemberVarNoCtor:2	d7371b76eb953a1817925816da8cdcf86d7ccc15973affa7a1d1336b8a394f51
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/Icons/7z.ico	制品/资源	文件字节及摘要	—	d9e63318dc7a95f76807cc2c181218479f05d5c13fabe418a0facdb294830c26
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/LzmaHandler.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVar:13 uninitMemberVarNoCtor:1	f8faf97eda94fee0cb5b8b908600177a8e24fd95cafaba8601653ba3d04faa9a
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/SplitHandler.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVarNoCtor:2	5e79444e3efc08ef592c8bcc32a0c8ad86d59292b289fce724ea470b678801f6
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/StdAfx.h	源码	ast-cpp	—	c0912ec01aadfd377499202f62ff7804a79ecbde2be91032654f0c1fa46196f2
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/XzHandler.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	dangerousTypeCast:1 duplInheritedMember:2 uninitMemberVar:8 uninitMemberVarNoCtor:4	aff6a74e5f0ecba5cfa8f3599097675aae2aa9514fe107bcde394bf7f98430ef
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Archive/XzHandler.h	源码	ast-cpp	—	47cac620b7c7b1c6a305cf74db49ae4ec3bd6fdbf20a059c451c99d4c6e479da
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Asm.mak	补丁/构建输入	text-build-input	—	0c584d62460d883029e183b926e6549f14342688eea65707d0a64936d6fe0ac6
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Alone7z/Alone.dsp	补丁/构建输入	text-build-input	—	71548c0cabf9db595cdf53f80281bdd8a8b2f1dec1b76c58fd1c38f78dd1dca3
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Alone7z/Alone.dsw	补丁/构建输入	text-build-input	—	0af9e15cbaa2ac0e8e219044b401d6c4fdb7ffab7637b5117df1efa9476507cd
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Alone7z/StdAfx.cpp	源码	ast-cpp；Cppcheck	—	fa3f80e78b3078cefe58363b47223b43374c1e13fdb2594f4caf0ff3cb3db2c1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Alone7z/StdAfx.h	源码	ast-cpp	—	a1a20150dd5baf23e53a7e81c785ef280bd0dd040fcf8cbd43e24e36c1eaff17
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Alone7z/makefile	补丁/构建输入	text-build-input	—	ea495e380948a619f6f12f6e483117fdc3ad5d3cc80bfb26f3307bcaa2f36385
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Alone7z/resource.rc	补丁/构建输入	text-build-input	—	0314a2c2e6343cda4c9d82e78ad86fa82d7d84181b69150c4b0cc0712fa4ba3b
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Format7zExtractR/StdAfx.cpp	源码	ast-cpp；Cppcheck	—	fa3f80e78b3078cefe58363b47223b43374c1e13fdb2594f4caf0ff3cb3db2c1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Format7zExtractR/StdAfx.h	源码	ast-cpp	—	a1a20150dd5baf23e53a7e81c785ef280bd0dd040fcf8cbd43e24e36c1eaff17
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Format7zExtractR/makefile	补丁/构建输入	text-build-input	—	34b6b67c451184645d867236c6285ca1b8fbe489455f86e23d035e3c16e239e5
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Format7zExtractR/resource.rc	补丁/构建输入	text-build-input	—	7ac96f0215d6b515e15a84d74e6650a24ab830f9ecf27ca55e34a95741d5b8ab
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Format7zR/StdAfx.cpp	源码	ast-cpp；Cppcheck	—	fa3f80e78b3078cefe58363b47223b43374c1e13fdb2594f4caf0ff3cb3db2c1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Format7zR/StdAfx.h	源码	ast-cpp	—	a1a20150dd5baf23e53a7e81c785ef280bd0dd040fcf8cbd43e24e36c1eaff17
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Format7zR/makefile	补丁/构建输入	text-build-input	—	273f53a3c7d1b3caa82ee0adc179998daefd8070d6d8ac31884b1690c542c9e8
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Format7zR/resource.rc	补丁/构建输入	text-build-input	—	94ddae7ee129583ecfcfdf5b22e134e52d3a83b8f6ce9a5763207d8364132f3e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/LzmaCon/LzmaAlone.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	shiftTooManyBits:1	705fc3d3208a09c9de047c1e16f55c80e3124f65e9a77e26675100b6bce7ee76
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/LzmaCon/LzmaCon.dsp	补丁/构建输入	text-build-input	—	badb117c86e9ef795327a063d78e6f1c576b4c6403bc431b264e7ee3a1bc35db
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/LzmaCon/LzmaCon.dsw	补丁/构建输入	text-build-input	—	4e3ffa1d68d3492964bec0477e6513c2733e26b99531fbc1a33aa2c0a3def773
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/LzmaCon/StdAfx.cpp	源码	ast-cpp；Cppcheck	—	fa3f80e78b3078cefe58363b47223b43374c1e13fdb2594f4caf0ff3cb3db2c1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/LzmaCon/StdAfx.h	源码	ast-cpp	—	a1a20150dd5baf23e53a7e81c785ef280bd0dd040fcf8cbd43e24e36c1eaff17
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/LzmaCon/makefile	补丁/构建输入	text-build-input	—	84663d1ebadf9142c5026b72d7173ca683c845f57383038938d392c52c8e56ea
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/LzmaCon/makefile.gcc	补丁/构建输入	text-build-input	—	557d7f4bc903d215b7884e6d878f0b203a8e3c2fa34ec3f7b1120ed34e9149d9
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/LzmaCon/resource.rc	补丁/构建输入	text-build-input	—	c0e9ea03c29436664ebac60b28191831ec8375643c0cf77e99e72a3532fc0000
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/LzmaSpec/LzmaSpec.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	invalidPrintfArgType_sint:3 publicAllocationError:1 uninitMemberVar:23	ae81e258ffc5e3adfc3276492b92838282b4eb882dbe2ba126ea230d2580f196
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Nsis7z/Nsis7z.sln	补丁/构建输入	text-build-input	—	3cc4b1d9ecd3d7f0b1cbb902d3e6dcd98b43b99bcd61aa0265f8af410d376a18
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Nsis7z/Nsis7z.vcxproj	补丁/构建输入	xml	—	ed8545f916c43ea36762d17941e77af4719bd22b78e0dafcfa42a94d87cf5675
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Nsis7z/Nsis7z.vcxproj.filters	补丁/构建输入	xml	—	0b712f6ee20aef5344a8f930149961feb6466606807d88cbc7cb98b2ba46b28b
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Nsis7z/Nsis7z.vcxproj.user	补丁/构建输入	xml	—	e953b026d0f383188c753487df0a4d879fa5da5ba82ac979aa877db84e89a060
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Nsis7z/StdAfx.h	源码	ast-cpp	—	54f9da0a0b398e82cb073eed405c34f46fc11b6d1db3aa55044f0034be2ba194
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Nsis7z/StdAfx2.cpp	源码	ast-cpp；Cppcheck	—	fa3f80e78b3078cefe58363b47223b43374c1e13fdb2594f4caf0ff3cb3db2c1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Nsis7z/afxres.h	源码	ast-cpp	—	dee7c14ee1dd137d46f6dee45364a2233b33240c451623d2bd752d061497e589
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Nsis7z/api.h	源码	ast-cpp；含语法恢复节点	—	98c9fb425c8f81cea1979f480b9192189b19843590185091761d2434ec9804a3
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Nsis7z/nsis7z.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	6e99ce3cef822ef32da6d3bf0827cd6c6c71af4e090759035094d12c17e631cd
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Nsis7z/nsis_tchar.h	源码	ast-cpp	—	67deaa036a55cef07fd3ced024365a0979b6b8676db0ec1238475afe0de469df
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Nsis7z/pluginapi.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	01e7ccc4c0fe7ea7a87da05dc0b996137d0d9a038bd4fef8a758181ffcb483a5
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Nsis7z/pluginapi.h	源码	ast-cpp；含语法恢复节点	uninitMemberVarNoCtor:1	87e8c4d29f092e2fc2f49ac9bcd80fdd960477851c131c2ec22325c4e050b141
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Nsis7z/resource.h	源码	ast-cpp	—	97e44b8c874ddc9bad8c7b72e779b794c5f2c44d89d0bfa5add7f97f979a27f4
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/Nsis7z/resource.rc	补丁/构建输入	text-build-input	—	db28cc36eeedd9e2aa85de32de55aeb222b3de3bba702efeaa1002cdc43ac09f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXCon/7z.ico	制品/资源	文件字节及摘要	—	ad4990b6462d0b8a0ac489e741474c0542936351b615a78bfa2e1f27ce795a8f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXCon/SFXCon.dsp	补丁/构建输入	text-build-input	—	fc0c1961fefe59882e714de2a52935ec37b63bab571240ae22f34cb35ae2a3b3
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXCon/SFXCon.dsw	补丁/构建输入	text-build-input	—	26ee8fce449ca1593d22784eaaf6b5b2de2fd3eb5ec089b9b204e004b6415111
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXCon/SfxCon.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	03c4567b4ad2c1404f0fd923c64218f245ca041d1fccf6298b80a431b4402e11
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXCon/StdAfx.cpp	源码	ast-cpp；Cppcheck	—	fa3f80e78b3078cefe58363b47223b43374c1e13fdb2594f4caf0ff3cb3db2c1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXCon/StdAfx.h	源码	ast-cpp	—	a1a20150dd5baf23e53a7e81c785ef280bd0dd040fcf8cbd43e24e36c1eaff17
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXCon/makefile	补丁/构建输入	text-build-input	—	9dab07e91e59a849ac6b9248f3343795b577b72882657931a07a7deb67fed367
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXCon/resource.rc	补丁/构建输入	text-build-input	—	596509fd93cc9756501a6b23a051ab37a828e52e862c974a9ddcd9ccc5167700
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXSetup/ExtractCallbackSfx.cpp	源码	ast-cpp；Cppcheck	—	215331243d7a879d3ff0ac4a18ef73f474a6bbe483489b218bfb62f7612c68a5
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXSetup/ExtractCallbackSfx.h	源码	ast-cpp；含语法恢复节点	uninitMemberVarNoCtor:6	3f2feceea5e5ddbb6a700deb46252ffaf55e1e09cd7799aa12f274bb2133d345
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXSetup/ExtractEngine.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVarNoCtor:2	4832f2f38e2bed9571bffc59b416267e7859982766990c78d7a6b91b7e0eed29
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXSetup/ExtractEngine.h	源码	ast-cpp	—	7ec6c70231f9a50ca560b33b32b54e4b718314b28551518ab69178882d6ac28a
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXSetup/SFXSetup.dsp	补丁/构建输入	text-build-input	—	663b236e4c3fc1e88bc3cb6eadf6e2a4f86c2f98b7b7be49d12e191595123483
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXSetup/SFXSetup.dsw	补丁/构建输入	text-build-input	—	f2c8267d3ae62650c1c0f075efe8cd143617011f26df1d6c703b5f80ba335e06
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXSetup/SfxSetup.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	896db5f960699fc213381f785f2c5a46f0ddc9a85acbd900c7101cad5d4bca82
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXSetup/StdAfx.cpp	源码	ast-cpp；Cppcheck	—	fa3f80e78b3078cefe58363b47223b43374c1e13fdb2594f4caf0ff3cb3db2c1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXSetup/StdAfx.h	源码	ast-cpp	—	c1975879fc2467e785c8d297d46a520835a4efdcc7f23c5c9bdaffff2a9d0e75
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXSetup/makefile	补丁/构建输入	text-build-input	—	fb74448306331b0d02c62d2c27be0b82b7ab81063605ff69fedc7cd0cacb3f06
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXSetup/resource.h	源码	ast-cpp	—	d7cc7760adcbd965d380492700efd0f8ad04d1a19ec5ab4229b79a379f42d32f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXSetup/resource.rc	补丁/构建输入	text-build-input	—	f5c99d763b181b2cd3c37057fba4bae1d4e8986bed4e71a7251faa4ed24f615f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXSetup/setup.ico	制品/资源	文件字节及摘要	—	8c1774fc46a29bc6da48f1eaabaa0cfaf86aa30e890be1721b8b676a8ef20b3a
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXWin/7z.ico	制品/资源	文件字节及摘要	—	ad4990b6462d0b8a0ac489e741474c0542936351b615a78bfa2e1f27ce795a8f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXWin/SFXWin.dsp	补丁/构建输入	text-build-input	—	e2e44502fa3839ac0fa1704ce4c128e1f53c604dc560a667341c6530be149f05
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXWin/SFXWin.dsw	补丁/构建输入	text-build-input	—	ef00e94e9ed67bec6723d3964ab600a8e607873e582f4f134aa10bd2330a9edd
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXWin/SfxWin.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	278c32ae545292a997709d6e9115511c35befbde89564a078955dfb18321035d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXWin/StdAfx.cpp	源码	ast-cpp；Cppcheck	—	fa3f80e78b3078cefe58363b47223b43374c1e13fdb2594f4caf0ff3cb3db2c1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXWin/StdAfx.h	源码	ast-cpp	—	2d73cb9f9d6af8797eb3391eaf96390e5aaa9ec95a66b6a00f56a0afa3951b9e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXWin/makefile	补丁/构建输入	text-build-input	—	7f29e87c5e90c3b4f30a7b4a5b15129402873e1fc9f16a1ea3d11f40f7ded7ec
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXWin/resource.h	源码	ast-cpp	—	2f91904123e29e55bc8211fc7c5b1d3b57b230ace4b7dfea2bbc508fc92fbf12
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Bundles/SFXWin/resource.rc	补丁/构建输入	text-build-input	—	25706337e0b2dc7f912fc0e1008e5b0988d1f900be3d45ecb534b0cd1befda9b
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/CWrappers.cpp	源码	ast-cpp；Cppcheck	MSBuild/dangerousTypeCast:7 MSBuild/uninitMemberVar:13 dangerousTypeCast:7 uninitMemberVar:13	ecdcbc3c04a196214053ea174ea33ab98615e32f7cb6bb1d42438c4e3b4d1846
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/CWrappers.h	源码	ast-cpp	uninitMemberVarNoCtor:10	0f1e39d1d0a23eaa1556802d1894605773e1f588d9bf102c3aa8d7f96b5e4efe
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/CreateCoder.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	f8a97fbd88374d1c413bd883044fbc17be208f5863706915135985c498ee9855
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/CreateCoder.h	源码	ast-cpp；含语法恢复节点	uninitMemberVar:2 uninitMemberVarNoCtor:4	ea0e752473393afca1ceff4e1c732f0ce45626818296eca565695e0806b4c7bd
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/FilePathAutoRename.cpp	源码	ast-cpp；Cppcheck	—	e0e02750e9483042a7e0d838b771f4e2a76f728608675ddd81c86a09619e8b6a
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/FilePathAutoRename.h	源码	ast-cpp	—	b2c84fcbb807a7c0947a92d769735831b22def3958208da51ac7f41ab5ea8484
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/FileStreams.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVar:1	244ca29e90ee99c99c9cf47ec7e1399c23501dd9e0d848acb3522fa68308b7a2
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/FileStreams.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 uninitMemberVarNoCtor:1 unknownMacro:1	643152352bf70999ade54fcc572e7a2f09973ae5a386179c2228a5fa4a4f788e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/FilterCoder.cpp	源码	ast-cpp；Cppcheck	uninitMemberVar:3	a2e20432d17d797768403d869fb3a828ab37ddb814ab79cd77d06694d93665e7
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/FilterCoder.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 unknownMacro:1	a33934115413e3e2cf8c309ccfcf3deba30d3a68b6e8dc7e8b74fa3a4cacad21
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/InBuffer.cpp	源码	ast-cpp；Cppcheck	uninitMemberVar:1	1a0844cf5292c2f9338ba5793f505a17b230e6270e5f66a385166379e56fec94
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/InBuffer.h	源码	ast-cpp；含语法恢复节点	—	4b4ef06d863e867a7af4c877d96b6012022cb8b0c0b85cb379840b46c006d44b
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/InOutTempBuffer.cpp	源码	ast-cpp；Cppcheck	MSBuild/uninitMemberVar:4 uninitMemberVar:4	ff0b9f567a6f5533792fad871b9b90bee709ad97d09fec21607eeb860a5b79fb
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/InOutTempBuffer.h	源码	ast-cpp	—	d1bb1e29ccf3e138473027c9afff3d9b1e02226c3d3058229caa9f9ca06145bb
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/LimitedStreams.cpp	源码	ast-cpp；Cppcheck	—	a3d16fb53482a39518795d615d509d7d98c12fc34fff34a1ae11c58705944563
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/LimitedStreams.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 uninitMemberVarNoCtor:31 unknownMacro:1	2254c8378466f9c4c4316edec3fca194f8e1663bc68ea914a9e13c915b5cdf8f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/LockedStream.cpp	源码	ast-cpp；Cppcheck	—	e5c126c9b366d44e7f785f10b9a42f1c22228ec034913b5ffc8d32a3c7f0387e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/LockedStream.h	源码	ast-cpp	—	6dfb747c52fd1ceb0cbad5b3c801c8943f40579be8b53e2749bde442afbaeea3
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/MethodId.cpp	源码	ast-cpp；Cppcheck	—	f2d3d9ca8aa1f6af81de0717a249c69951397f00025cbc94db18916a4621f938
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/MethodId.h	源码	ast-cpp	—	e9e0a0b852060e867986fac8796b3e32945f2752acfd1276fcfc77b2011e2560
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/MethodProps.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	MSBuild/noCopyConstructor:1 MSBuild/noOperatorEq:1 MSBuild/uninitMemberVarNoCtor:1 constStatement:1 noCopyConstructor:1 noOperatorEq:1 uninitMemberVarNoCtor:1	b94ddfedcb0052499ae08982478c7e6609a277d86ec71f69b8955c1b82c24a0d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/MethodProps.h	源码	ast-cpp；含语法恢复节点	MSBuild/duplInheritedMember:1 duplInheritedMember:1 uninitMemberVar:1	ace03f906e5bb167d2b376e14d45d02638c5e04ababd8885e8e0c6ca9d9a717e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/OffsetStream.cpp	源码	ast-cpp；Cppcheck	—	1afd57f680eda3ae1d4f5a9b2050a50792e2ec9d1724be6cbbf8b68ad8280d5d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/OffsetStream.h	源码	ast-cpp	MSBuild/unknownMacro:1 uninitMemberVarNoCtor:1 unknownMacro:1	a72535ed4040c2176adc5f5e7c82e50d52951636397ba332d903585b61b62f24
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/OutBuffer.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	b96d8ba3691324a04340fe389dc33cc510f59ccd389cb3ffb50f52deae7180ae
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/OutBuffer.h	源码	ast-cpp	MSBuild/uninitMemberVar:5 uninitMemberVar:6	ffd027c886a35c6ed0d91f224108e6d9513b33bdcf2985369be6c70c059e3073
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/ProgressUtils.cpp	源码	ast-cpp；Cppcheck	uninitMemberVar:1	5dc95e7a74b4d756ca953a989d965324af4edee7c56965173ceb703f678391ab
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/ProgressUtils.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 unknownMacro:1	fa5f1b3530dbc0c4509292bb602e75eed2e1dbba140b8d15979982c365addb55
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/PropId.cpp	源码	ast-cpp；Cppcheck	—	d9958576201574bbfa6af569499e0fdd2a60e68936409c5b534baf229be5c356
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/RegisterArc.h	源码	ast-cpp	—	af6e675accc17a16c9f07086de2296b0b4818a8af48bfa2dee4b68f7980d0f25
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/RegisterCodec.h	源码	ast-cpp	—	88e2ec24e2bf0a1f379111cf6c0d8dc7c1a1ae2684640c11df28d3842ba4adca
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/StdAfx.h	源码	ast-cpp	—	c0912ec01aadfd377499202f62ff7804a79ecbde2be91032654f0c1fa46196f2
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/StreamBinder.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	MSBuild/unknownMacro:1 unknownMacro:1	00942ba17b7237630195ab43df7bd0a96c54c03e6274eef0137f8d8589352bc1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/StreamBinder.h	源码	ast-cpp	uninitMemberVarNoCtor:5	0e35d5d98453293e085e11ed6083d425a1c709026efc6a2295f8827c222dcd6b
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/StreamObjects.cpp	源码	ast-cpp；Cppcheck	—	59bc7546ea30210f476075acc0df0205977d23fb80ea52752f99b17e21f1c202
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/StreamObjects.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 uninitMemberVar:5 uninitMemberVarNoCtor:5 unknownMacro:1	cf1139f9941bdd8fdac1aa5deee81a8cb123187347310dc20190001ccccea0b9
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/StreamUtils.cpp	源码	ast-cpp；Cppcheck	—	9ea196d5d8f3b9c4500a00d9c8f91c7484aa1f1730d766970de024daccaf4c10
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/StreamUtils.h	源码	ast-cpp	—	ec936358205d9ef22aa51425d95d35db4ee785c6cd321d4dbf7f9325c1de1b1f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/UniqBlocks.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	97ed0e8b0e170280e27407f0c83b906047c37f6f15c0c9c5efeada55e9fcac43
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/UniqBlocks.h	源码	ast-cpp	—	d02801fbb7e9197b0c657bca05e6940445d0dc77ac32f35a5d4227fe98b067ad
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/VirtThread.cpp	源码	ast-cpp；Cppcheck	—	1c24ee8873eaa1ae3c30954ecaeecd4613c8afdd959a8e2375473fa910a63cfb
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Common/VirtThread.h	源码	ast-cpp	MSBuild/uninitMemberVarNoCtor:1 uninitMemberVarNoCtor:1	c07675832286121122a3c82d993575126219e377142316cf9b64f985ce08a81b
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/Bcj2Coder.cpp	源码	ast-cpp；Cppcheck	uninitMemberVar:5	ca8336815de7ef48bc1adf64e3f0df929704941c13be93bc008195af380e8c62
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/Bcj2Coder.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 unknownMacro:1	cc03cc320f48d45aece909fcea790575728cd11a223c593b89c3dc8ad12906ec
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/Bcj2Register.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	b60918f218e1eeb5d38d5b704b788ab35d191f712f9729a30b7e84f7b440a1ed
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/BcjCoder.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	unknownMacro:1	68db49c05702cb6b5eef1ea510543ed6397f79cdf36427308e4c40864c35ce94
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/BcjCoder.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 unknownMacro:1	9398f77467c47bba6084f829675733bda892f02b3effef8185574e93d285c8d6
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/BcjRegister.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	09fbb13add7798da43617799be5805ef4cd03aff4e9c265e9bd7fefeab8af7e8
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/BranchMisc.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	unknownMacro:1	f82afbbd35074d1e38d3f9ade94f30ed809c720c7f4fbbd18a720c0d44b23d76
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/BranchMisc.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 unknownMacro:1	4e6e15a60bc239235d8cd42b5e90f34f9022ded3e05d3955c5ecc6f2ce011a9d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/BranchRegister.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	81f74d9c333f9a18cdaf81ce0b747185a6253431f16648fbacb5532cb9f7a94b
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/ByteSwap.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	MSBuild/unknownMacro:1 unknownMacro:1	72bc8f7f800761266186d43c958312cace30092a76f1e910d9677a048d329813
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/CodecExports.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	constStatement:2 dangerousTypeCast:2 unknownMacro:1	ca2ed0b5f280a91e41bbc4dfdd561263863bcb84a1d72a2aeb0cbbfae7a45e35
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/CopyCoder.cpp	源码	ast-cpp；Cppcheck	—	1b6bc5835a89ae1a43595cd589202ee710877c17811bafb1fe970253e8e4f872
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/CopyCoder.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 unknownMacro:1	c66ef1cf2ab2f7f3820654851d61f987a60261644fa880c316c85ff205a5bcf1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/CopyRegister.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	a4dca4650b926edc48e622cfe1d3e962b5746e941e0e67356f7a11cb5dd959e0
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/DeltaFilter.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	MSBuild/unknownMacro:1 uninitMemberVar:1 unknownMacro:1	32fb4a672747478a4620c73b3b65e33770d4d2709d28a40c445175ddaffa1b13
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/Lzma2Decoder.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVar:1	fd10bbcbda35a19e8880c794e38c1697a5383ee317e3d82a74cdce99a5a5db62
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/Lzma2Decoder.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 unknownMacro:1	a6a5732e37c6ac8bdd7613702a9912baf453a75546fb249f5499b27613bad308
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/Lzma2Encoder.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	b8ab91ab3344c2e1773dbbf8fc047f6980469c808ae83a5466a1a2d4f0b33466
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/Lzma2Encoder.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 unknownMacro:1	0905954943dbd8dfcccb86b8dc37db608eb376a2aa8a98037042d2032f66a9e6
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/Lzma2Register.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	702bd111dde8b4840e4938d6065d364c2e4f5b98d9a408cfa9dcc325b8a47301
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/LzmaDecoder.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVar:2	e30ed386ce12fa850416f016dadbfe14d2e97a9cf452ae953205fb4819466b88
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/LzmaDecoder.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 unknownMacro:1	91a49e7fc2414fa27fd510dd595e37ac9878ad273ee74032642859292c67ba41
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/LzmaEncoder.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVar:1	a51f866004c6e2bb2398fe375678835770a403d45a24f6702cb8bfbf50697fbd
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/LzmaEncoder.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 unknownMacro:1	4c50f2789f5a1db33a9291fb9fbd0982e25d149dbb4e59c88d9c628412e29e3b
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/LzmaRegister.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	ed059e08038282db17a84bdfa925c5d3ed125ee7688b611cd2b6472580f0a2e9
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/PpmdDecoder.cpp	源码	ast-cpp；Cppcheck	—	2a817d06b25237a85087dc475a37a4f3195dc4a29b44d8419546c17983fb568d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/PpmdDecoder.h	源码	ast-cpp；含语法恢复节点	uninitMemberVar:4 unknownMacro:1	72c6babd70a94893e9b876d6e925b316198ce96f8de89560f38d4974d468d48f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/PpmdEncoder.cpp	源码	ast-cpp；Cppcheck	dangerousTypeCast:1	ef8410e9db5fcd939911b1d53639d512e2b460abd3536ab625be32587ebd8081
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/PpmdEncoder.h	源码	ast-cpp；含语法恢复节点	unknownMacro:1	924d896c81c22ae79262d9b05ac5c2f4304600741f2984cc105cccc6ac7d60e1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/PpmdRegister.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	c33cbeb4474dfa4704b530fd2cc59f5ddc45f7f2fde331b70137cea06b73ffeb
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/StdAfx.h	源码	ast-cpp	—	c0912ec01aadfd377499202f62ff7804a79ecbde2be91032654f0c1fa46196f2
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/XzDecoder.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	9b9ffb1d3c2375c8122ba0096c99b0ac132e3f05f951f905d1a9afa7210cf742
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/XzDecoder.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 uninitMemberVar:1 unknownMacro:1	bfa60856c9320f959f2a6347cca158187bae3cb3d319738efb26f8f99eb872bc
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/XzEncoder.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	87d4d38d648e1f2e6808c38d3a962236da7803a978fa05f0f5e5cb32068565e7
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Compress/XzEncoder.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 unknownMacro:1	3af135bc47eec53a3a8533ff99f2e548532d180c8c330e67eca87d3c6e225bf8
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Crc.mak	补丁/构建输入	text-build-input	—	0287c34c68691288d0761233a42e00702b1ad7e485ccfcc8fd1724b5c1140fe6
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Crc64.mak	补丁/构建输入	text-build-input	—	6440366d52c11a49d45bf3842db2478956c878cf412a74e59976ae6d73fac2e0
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Crypto/7zAes.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	unknownMacro:1	9b5aca1533f3fef6889435cced522ed5a3e5d9dbc0c1cb7503af5af922a5be0c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Crypto/7zAes.h	源码	ast-cpp；含语法恢复节点	uninitMemberVar:1 unknownMacro:1	7da93f090684735676f6daf79f6f8f4eaad587d71d7410def7227b9ac46ab458
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Crypto/7zAesRegister.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	a8165592fc3d79bec1ebaca4aa061e8a1122d15fe3f20c5314d0b839d94131ac
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Crypto/MyAes.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVar:1 unknownMacro:1	f2489cce17aed535cbcaa9633791a27cf5778ca6bb80d583e246ae5588f259dd
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Crypto/MyAes.h	源码	ast-cpp；含语法恢复节点	unknownMacro:1	e67888a0583f75956ea55ab32364fba4e4a852590770ca6cf154b6e1dd2e4d29
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Crypto/MyAesReg.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	2dde946c9236f0235f3bed9e128df1cbb830685f1e4bedd1d22206a04ae1b583
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Crypto/RandGen.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	dangerousTypeCast:2	22cf6fa147f409661e8c5d032616ffb1cad9655d54d2b9da61ddf3c0e0290217
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Crypto/RandGen.h	源码	ast-cpp	uninitMemberVar:1	72571182f57406b22714e3c04ffca89e96adad620dacfbfdfa68c0b37d7df47e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Crypto/StdAfx.h	源码	ast-cpp	—	c0912ec01aadfd377499202f62ff7804a79ecbde2be91032654f0c1fa46196f2
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/GuiCommon.rc	补丁/构建输入	text-build-input	—	9bb143c92d993cf23ef64748e118d46bca59ea5cbb22ab7ab36d8d14b1d83b84
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/Guid.txt	资料/证据	文件字节及摘要	—	e4110b4e6148234f6f9c3f5cdd646d5ebe3e678ed226ba5c4c45cebd404a8cf7
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/ICoder.h	源码	ast-cpp；含语法恢复节点	—	4a737f564cc264123405f1f0f3d1d7685818d63dec0622365d30086b0bfbdb34
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/IDecl.h	源码	ast-cpp	—	a45b973e5804fbdb74431788682bf9b92a54d55c2a9511baacdb43c8bac4c438
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/IPassword.h	源码	ast-cpp；含语法恢复节点	—	b0179d6d08af8056bc4185847308eaaa592276a0b3879f9f6250911300674d36
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/IProgress.h	源码	ast-cpp；含语法恢复节点	—	c2cd21e47263e9140a102200739644109e76bfe72c0a73958e0a0bb5b2456d5c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/IStream.h	源码	ast-cpp；含语法恢复节点	MSBuild/uninitMemberVarNoCtor:6 uninitMemberVarNoCtor:6	61d2702583a111521ab462e5292b6e71f6029b82069bc64839405f5c9311eafd
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/LzmaDec.mak	补丁/构建输入	text-build-input	—	78fdac979b559c85421ba495720e632f40c8f929486cb87452183871ac40e78b
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/MyVersion.h	源码	ast-cpp	—	61261d968cf8de57ab9d98a8bf3e42fcdc08ade89efd209dea8ddf875a3b54bc
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/MyVersionInfo.rc	补丁/构建输入	text-build-input	—	6c3538792148e4bcdf52566c7cfac1909226b049c9dc67160a415be2daf2faf4
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/PropID.h	源码	ast-cpp	—	e8686aa7f8691dcf0d878366750a52a712373ce0ab834e22b4a22890c6c5a875
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/SubBuild.mak	补丁/构建输入	text-build-input	—	c892fdd6a127600323338e8d6ba2664b82b5153fdca1a334168db48034d340fd
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Client7z/Client7z.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVar:5 uninitMemberVarNoCtor:5	934c4831703c2bfa749866cef3e2ce88315746262d34415d7ff48dc71ef24495
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Client7z/Client7z.dsp	补丁/构建输入	text-build-input	—	c95964adeacb2848fb127f28f3c853eec465309ae64c4c3ebb9cec0a25891c7c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Client7z/Client7z.dsw	补丁/构建输入	text-build-input	—	8a58e95e76f8d210140fb6d8f9b1219da8566f159e3cbe811e6384bd6e5511eb
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Client7z/StdAfx.cpp	源码	ast-cpp；Cppcheck	—	fa3f80e78b3078cefe58363b47223b43374c1e13fdb2594f4caf0ff3cb3db2c1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Client7z/StdAfx.h	源码	ast-cpp	—	a1a20150dd5baf23e53a7e81c785ef280bd0dd040fcf8cbd43e24e36c1eaff17
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Client7z/makefile	补丁/构建输入	text-build-input	—	d25954ac4c73ab796f7eddb88cefbadf0e87acf9c3c5d32479507016ca983821
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Client7z/resource.rc	补丁/构建输入	text-build-input	—	83ef6d68d66a8c9455369f1e00e0d57dbd0f784dcb8e36051a0558f6aefab825
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/ArchiveCommandLine.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	91c581a8e5f6ea2dae3b9e47654666edaea5c7021af704f1592ceb220ef677d8
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/ArchiveCommandLine.h	源码	ast-cpp	uninitMemberVar:13	e9ec21bba850ff97e6d9f66b09969029500678d4afbec4af03de950c09990554
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/ArchiveExtractCallback.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	noCopyConstructor:1 noOperatorEq:1 uninitMemberVar:30	d4730663252718adb3f590d74466e22d01285a9ef583e2aa3d7669b4969ddc9d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/ArchiveExtractCallback.h	源码	ast-cpp；含语法恢复节点	uninitMemberVarNoCtor:9	32625dc696faaa51df76b66cbcf3d3e3a887c2fd160f054c8e20bfd4111541f7
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/ArchiveName.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	b7b8984790644b12fc9ebb2a9b2d3330f57c6c5a6e6f2e0ad6114241e5e1ca3a
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/ArchiveName.h	源码	ast-cpp	—	714e889fc062c2675e9e2dd99c34e1aad967989dfc12c85763c0ff7dfeca9322
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/ArchiveOpenCallback.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVarNoCtor:1	f08045339b58be6318db871cc06f576921d13fbd211118d886d3a7a391b3a987
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/ArchiveOpenCallback.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 uninitMemberVar:1 unknownMacro:1	9216d714f12a6699c573c908ab2cda8ed30035f3c1b47f48b2e432d19be5d3b5
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/Bench.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	MSBuild/unknownMacro:1 noCopyConstructor:2 noOperatorEq:2 shiftTooManyBits:2 uninitDerivedMemberVar:1 uninitMemberVar:24 uninitMemberVarNoCtor:16 unknownMacro:1	b2d97896454f2a91eccbc4940640c794b35b4d8f304ace4f7e760576ee51710d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/Bench.h	源码	ast-cpp；含语法恢复节点	uninitMemberVar:6	ad1d003c61558e4068d5614c3208fd8496a7813240a586275243054f0691e42e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/DefaultName.cpp	源码	ast-cpp；Cppcheck	—	4e5452f48846670b659f634bb4359b46153d392ae140f38a8f55c426f64285a3
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/DefaultName.h	源码	ast-cpp	—	5d2b1208d4891042042b7dc35fc8effa8208c6b9c9d6e99adc16ce368aa269d2
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/DirItem.h	源码	ast-cpp；含语法恢复节点	MSBuild/duplInheritedMember:1 MSBuild/uninitMemberVar:4 duplInheritedMember:1 uninitMemberVar:8	c7b1e7288d8258208fe26a0851c241bc9b91e3d88167ce3a8d2f8dbbf6859e40
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/EnumDirItems.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	fe8f56105b3d11e02091075e880a8f2d75015cda97f962a8f220226c0a6609bc
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/EnumDirItems.h	源码	ast-cpp	—	df4840fb454497336a94dcb78d5da0c71e37cdbba591a1e8450cc47296506105
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/ExitCode.h	源码	ast-cpp	—	935a88084c89eb88c1f1591ed11089dbfad10e1d6ec1c08cd128322a884139ed
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/Extract.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	0fdb90eb7a704371f1bdfcbbd20c1b56d8411afe85b6ef7a0090501f9a36cf08
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/Extract.h	源码	ast-cpp；含语法恢复节点	uninitMemberVar:1	5f920249389c37e866db3e761f4ea8db73033fd75e78a30294645b816a03fe90
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/ExtractMode.h	源码	ast-cpp	—	bc0fc326d70f5147503a4321a9d4250753c92b895b7ec77a45d37567c6c89682
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/ExtractingFilePath.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	af73ea363b535ba17095f6ea1d672afeb07c1a1042c5c87c0e503c74a915d541
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/ExtractingFilePath.h	源码	ast-cpp	—	16f259972fb809cdedab74aeedc0a6c12ba41c4283bbe3b47ce114194ca6b88c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/HashCalc.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	62c43fae846ee2b9acd25f194db4b1ad7e2c8307a37448d3830df8f8425fd690
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/HashCalc.h	源码	ast-cpp；含语法恢复节点	uninitMemberVar:1 uninitMemberVarNoCtor:2	8afcbeead4239a3ce121727f65b399b559c3b68c9256fa79aa9d6447d2eb1c85
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/IFileExtractCallback.h	源码	ast-cpp；含语法恢复节点	—	1abc92d7eea972f40b83ca72ef86318280f9449a0ee56f72c46ca2aee336daab
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/LoadCodecs.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	dangerousTypeCast:3 unknownMacro:1	fa007a4c93b1cbd89c1547220e7c88ced3f157272cf50ec503852d4cb6db5ac0
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/LoadCodecs.h	源码	ast-cpp；含语法恢复节点	MSBuild/unknownMacro:1 uninitMemberVar:1 uninitMemberVarNoCtor:5 unknownMacro:1	ad7be02258ccb07ef86fed4504f5ba6f967bcc29d169cc1b04461293ddfadd91
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/OpenArchive.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	internalAstError:1 invalidPrintfArgType_sint:1 uninitMemberVar:7 uninitMemberVarNoCtor:4	35853912b3665907f7a0f1a6829ffa3c3ca0577b5b1c5330cd9aac60e07367bb
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/OpenArchive.h	源码	ast-cpp；含语法恢复节点	uninitMemberVar:15	e5bbae026db0e6f0b27580c356b96bea078d89bf8f8392bcee4782254cea8769
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/PropIDUtils.cpp	源码	ast-cpp；Cppcheck	constStatement:1	907e92b510526d81ec2376886e426b22f13a0efcd16173b97f9f8ee22ea633d6
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/PropIDUtils.h	源码	ast-cpp	—	b83866484810d86f9e593bee888f35780783da3d8f0202cb9d8d055be295ff91
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/Property.h	源码	ast-cpp	—	99f4c5a11502cde34b65e3f9160f4c270b8f20d0bbd0e95a2bbd0bfad8d64559
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/SetProperties.cpp	源码	ast-cpp；Cppcheck	—	c77e652e46e58352a44868fd4225ec40209356a7fabbbc3e0ecbd32c13322c8b
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/SetProperties.h	源码	ast-cpp	—	6aa45ad47454de72b3be09a83bdd5e46cd4acb3fa0011ae3372ce878b61b910c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/SortUtils.cpp	源码	ast-cpp；Cppcheck	—	971b6e4ddd67d66121c9875783112cfde72edad78900726171563114cebbce06
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/SortUtils.h	源码	ast-cpp	—	84666ddd726acf18725936759c3406c758c5bd604fa4cdc565fdb8b4a4074cda
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/StdAfx.h	源码	ast-cpp	—	a1a20150dd5baf23e53a7e81c785ef280bd0dd040fcf8cbd43e24e36c1eaff17
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/TempFiles.cpp	源码	ast-cpp；Cppcheck	—	c10e18676ff1c5218a2531565e61738febe71cdf21464c1f2027f7a88ead451a
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/TempFiles.h	源码	ast-cpp	—	f6e237de9e6fa795f586cd4406d9be65d8423d6d3c1c4519ed2826f339cbe4a1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/Update.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	internalAstError:1 uninitMemberVarNoCtor:8	2c6e822ec0bbd6e6fbd5ef1aa6b80ac24085d7c1d60820f625fc969d912209be
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/Update.h	源码	ast-cpp；含语法恢复节点	uninitMemberVarNoCtor:1	05fc23476ab226b3bf9142e49627a9b03388b75127b458249e2cc0f46dd467a5
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/UpdateAction.cpp	源码	ast-cpp；Cppcheck	—	c2dfb28ba3d6c005903ffa531e91feda25492a9fc2258f50b6df82e05782c96f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/UpdateAction.h	源码	ast-cpp	—	4296b06993ef42051901ad256735ff34b5d2625f16a82c496567da17c5cb3d00
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/UpdateCallback.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	internalAstError:1 uninitMemberVar:1	32c2eae025cbf848ffdb1dc6c88635c8a56cfb636cd94150b90e04a1fccbd089
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/UpdateCallback.h	源码	ast-cpp；含语法恢复节点	—	b69875adb6e7578c59d0a2edf3f2acd7b46c62e3e09e721da7b38d270432276f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/UpdatePair.cpp	源码	ast-cpp；Cppcheck	—	8c6c5d4dc812fa783c0ba6d89e7f6e26f8aa5bdfcbab92df8b01d5d16d378829
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/UpdatePair.h	源码	ast-cpp	MSBuild/uninitMemberVar:1 uninitMemberVar:1	1afaf091b358f71b9de7471678f998e1385ac781e068c00817f8b0b746620f88
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/UpdateProduce.cpp	源码	ast-cpp；Cppcheck	—	df563e68e30fb6f5c4abd503697f6f6ac4752230fe664cc8f995df793c07e9af
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/UpdateProduce.h	源码	ast-cpp	—	7f88009eb67f65ed9f40b62fcb507f8626bac65ef82958f3655a8348e0d35a66
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/WorkDir.cpp	源码	ast-cpp；Cppcheck	—	9f74aa3ea08e2c3606494a8a9390e44efbcd839445109e66a95f391f839da7b0
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/WorkDir.h	源码	ast-cpp	uninitMemberVarNoCtor:1	b4c6c79365e97f472db4074267e0f380406b71d6f963a36c99ffaa70a245b323
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Common/ZipRegistry.h	源码	ast-cpp	uninitMemberVarNoCtor:11	260b7f57ba0cf26ce41e9fd70b6e9ee4df02a21a04b5445306231888cd3fe4f0
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/BenchCon.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	bef4fcc82aec741420d04d1cbc215e914916d2f5421ebed801581e801421f972
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/BenchCon.h	源码	ast-cpp；含语法恢复节点	—	1d4f9f56bdfb5242e8819b01fc4f31b3f6bee0e944e6c2d6ec9aa5b851b9bb8d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/Console.mak	补丁/构建输入	text-build-input	—	7673bbab3195871fb8c39a1b80a65d01aa75c86e08688ede3f408404dd30c74d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/Console.manifest	配置/数据	xml	—	fd3f18e6ec417eb0f63a003d9808553b3194f6fab33a8bf618d18a476944a5e6
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/ConsoleClose.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	c3611abc968542c95aa7cc692062e8fd7b0708c22c38f656988f14e14c335c42
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/ConsoleClose.h	源码	ast-cpp	—	1d7c4befdb55990843886453d73d61fe57c090bb2c910487c2f8bb60b01e79ed
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/ExtractCallbackConsole.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	e11898db129f8a9032cd5db2e9ac46625c679c07624acbc5401defc3b8df4032
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/ExtractCallbackConsole.h	源码	ast-cpp；含语法恢复节点	duplInheritedMember:1 uninitMemberVar:11	4c7f38181f64ed8f757c39c37aff409304170d25ed6d775c5b5d7aca46580865
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/HashCon.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	f81c41b7781d7d3113ed92c89c3b649944482b3b11ac73754e73bd4419b89329
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/HashCon.h	源码	ast-cpp；含语法恢复节点	—	108840265419d6659ae93b0421154d467dfbd8cc62b52f0502e6cb4470d6ab4c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/List.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVarNoCtor:8	6d2073a2b0ee3e438600fcc5125f19c87fd9e5b536776f8567b045aacadda986
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/List.h	源码	ast-cpp；含语法恢复节点	—	a83e317f7a7335369b539cfa798d0378ec577827309e48870ff22b95843a8a76
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/Main.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	syntaxError:1	b6767099e674fa7a5592d33645918ee1a205e24279020448d26d4001deb396d8
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/MainAr.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	c280f8516eb16bc3bf88c8c3e58a8bd632d43fc97808f1fb67e44f44e48185c1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/OpenCallbackConsole.cpp	源码	ast-cpp；Cppcheck	—	467ce1f0e3c713e037e811d8ae41b2aa89125a0a99384c8c4a117b834a7d3a3c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/OpenCallbackConsole.h	源码	ast-cpp；含语法恢复节点	uninitMemberVar:2	023f6c92cde1549ab85217d1af4bc398ec0074dbb498ecc82feb08a18198579d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/PercentPrinter.cpp	源码	ast-cpp；Cppcheck	—	86d2ff34773f2ce975f6f7402bb499851022ae457bb6ac151b3f902b11bf4c57
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/PercentPrinter.h	源码	ast-cpp	MSBuild/uninitMemberVar:1 uninitMemberVar:1	cc4141963296651f7735009107ee15a1158c3851cdc8f2ee0da8e9c9f3834cc0
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/StdAfx.cpp	源码	ast-cpp；Cppcheck	—	fa3f80e78b3078cefe58363b47223b43374c1e13fdb2594f4caf0ff3cb3db2c1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/StdAfx.h	源码	ast-cpp	—	a1a20150dd5baf23e53a7e81c785ef280bd0dd040fcf8cbd43e24e36c1eaff17
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/UpdateCallbackConsole.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	nullPointerRedundantCheck:4	327e6d96e08384237105d8437f34b1bd06b772391c9d6df5ec138a64a9a2662f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/UpdateCallbackConsole.h	源码	ast-cpp；含语法恢复节点	uninitMemberVar:2	f7aeeb965d19b9ecd48a2a82468b20d3af6b848118c7544fc0493c3291b29b74
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/UserInputUtils.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	c9298abe0d3c9d3d8e2b12e8aded960a634978eef0cfe77d6d3908c0b0c1389c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/UserInputUtils.h	源码	ast-cpp	—	946f4ae60d82562d94508414a888e9d19619e2270b0d6a9dfe2f86311dbe141e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/makefile	补丁/构建输入	text-build-input	—	02fa66de5f7f3e5c7e4407f0fb020ca10ed3be60884f9fecfc2009aaa537c7d1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Console/resource.rc	补丁/构建输入	text-build-input	—	4ebe12ca3b9df4943116141ba8094b389173bac053097a83a3ff0efb1a2f096d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Explorer/MyMessages.cpp	源码	ast-cpp；Cppcheck	—	f89ceeb584e0d37a4b929bf8b21151078bb43fce34f595f31756caedf81cd740
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/Explorer/MyMessages.h	源码	ast-cpp	—	8df1de6c13107c9abf7a0e443d82a2225b775f2484aa606c3ea60ddd861b0441
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/BrowseDialog.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVar:2	6c322dab20229b6cf038ed230d6e9fa1c9caf1761c93a1f6288edaf5f8cfe893
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/BrowseDialog.h	源码	ast-cpp	—	5846034552e1c685bdc1b4510c78a1e0e8dfc7dace7cfc1f849bf64a6a83862d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/BrowseDialogRes.h	源码	ast-cpp	—	984dc8acd6d13bbdb96985aa8cecc5a37ca312629ffefa46efdc5d0a13c4105d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/ComboDialog.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	2117c5527c4b725d9d40ba04a165f2dee80440da6a952f7394eb1105468f1d04
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/ComboDialog.h	源码	ast-cpp	—	086aabbf5ba1b3947255c241d07285d13329c23e906e0147939239431cdb7cff
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/ComboDialogRes.h	源码	ast-cpp	—	2c29eec7f17714ee5611c1a63fe2d73b56560f6287649475f4054776cc671947
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/DialogSize.h	源码	ast-cpp	—	45025496df0e391cf950f88c98f05d45edafb9ef3922097d0c9384892efacc28
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/ExtractCallback.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	658cf61efb1abd68b3016debd592d932338e9c02f0c2903b7abc55661fe1fdce
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/ExtractCallback.h	源码	ast-cpp；含语法恢复节点	dangerousTypeCast:1 uninitMemberVar:27	be851e23485272b148b458169817e12192453c9214ada54a9506dd8ec8b8a5c9
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/FormatUtils.cpp	源码	ast-cpp；Cppcheck	—	f109bc7b00b6a9320b01b3f3aa5902dd347bda1d831f993a31e323c2edd0bd40
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/FormatUtils.h	源码	ast-cpp	—	24379d5aca9ae4f9701bd32af9ba7e55d29ccca0ef66f99cbc9933c2190204d0
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/LangUtils.h	源码	ast-cpp	—	577b5ac163bbe031db7c5a8fdf6f9e2511b3975ad57ccc4248fe09d9e60b3f1d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/MyWindowsNew.h	源码	ast-cpp	uninitMemberVarNoCtor:5	02ba881f7b9317dca7fc48fa65d6737841c66837924637253830ad8d524e607c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/OverwriteDialog.cpp	源码	ast-cpp；Cppcheck	—	3ae20b4c2672c6187a0eb25c491c93742c026affac25e0dacc53ea6db108dc8e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/OverwriteDialog.h	源码	ast-cpp	uninitMemberVarNoCtor:4	b3ad1f5a389b2b5ea1be53456140121bbd3c076d8b482a691f375df77672d9fd
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/OverwriteDialog.rc	补丁/构建输入	text-build-input	—	eb83bfbb87142064257c2c03210acfe67b99312d2b8cff261a839a5db5dba593
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/OverwriteDialogRes.h	源码	ast-cpp	—	d63fc6f17a574c42f1c970124819ccadbacb7ba88e0fff05a15b3b4d3d36760d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/PasswordDialog.cpp	源码	ast-cpp；Cppcheck	—	0fb8374456dbc8dc731c0fa72ea77a5e1e84006fe82aab920ee7917776c1fd1c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/PasswordDialog.h	源码	ast-cpp	—	5b5abee09c37364fb069a8aa83432c9346feeaf89be65c9af8b645900c6024ce
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/PasswordDialog.rc	补丁/构建输入	text-build-input	—	d78c2ea94c01ba461e1c2f3613f941dce952368fe08b6f128feef78af51d8c48
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/PasswordDialogRes.h	源码	ast-cpp	—	5cd18c38c280fd861c08ab53288c2c45a6c493df942b1699f51c6f770b150bdc
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/ProgressDialog.cpp	源码	ast-cpp；Cppcheck	—	6226b2d12e662d3d69c19ccfdcf89eab531ff915f6dfe6ac76c73f6b41cb86ae
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/ProgressDialog.h	源码	ast-cpp；含语法恢复节点	uninitMemberVar:4	da26ef8829522104b528207c38395a4cf583aa0fd30c82dfec3fe47f139f9b63
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/ProgressDialog.rc	补丁/构建输入	text-build-input	—	b17f65c206308e0cbe1b7ac5cfb40403b5c95bd7f1f18e6a12b3ea6f683205b3
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/ProgressDialog2.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	same operands:1 uninitMemberVar:17	317627747c5bf5de71b3edbdcd07db08ef4a40f7cb6cf8ba267cbdc800a9707c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/ProgressDialog2.h	源码	ast-cpp	—	c675d72e02a0c2d350e8939addf242a3f356ebbeee318d90612a9f22f7d75bff
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/ProgressDialog2.rc	补丁/构建输入	text-build-input	—	f8edd9cdb944c7981e95a6e457d52497a315f39cf2975527a3f21dbad3141eb2
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/ProgressDialog2Res.h	源码	ast-cpp	—	ec9e3c11527530f5965068d4b38a8e0e887100aedaffe92b23397fd96a3e42df
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/ProgressDialog2a.rc	补丁/构建输入	text-build-input	—	90337d6e3dc9667c96ec3c8c7551eb20280488979d794c295270c5db4f0dd0bc
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/ProgressDialogRes.h	源码	ast-cpp	—	127022d005010b45b34ed593ee60d4037bffdbd7a0d8f0997a9af4e63cf3b938
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/PropertyName.cpp	源码	ast-cpp；Cppcheck	—	e79320ab7cc1774130811985c7ee40f3cc27559346356c3e5319c65d80132847
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/PropertyName.h	源码	ast-cpp	—	3a5dadfddb9bf963299da3bc3084a9ba981c7c7d9e88f4423285c954dd40dbeb
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/PropertyNameRes.h	源码	ast-cpp	—	379c5b46fc0190188c400fda32f680af474a8c7cfa2a5a1333b9a443810f372c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/SysIconUtils.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	7dfdba730093a22dab99a3a4931841f91db9680e4e5635db5b00440359a3f965
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/SysIconUtils.h	源码	ast-cpp	uninitMemberVar:1 uninitMemberVarNoCtor:2	ef218df6f305c105693b244c71a019bdae0a53b98d46c588e66b7baad2de407d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/resource.h	源码	ast-cpp	—	07251a907be77a1a831408ce2c195f331307b34150f9d7d7ffbc6627257438c6
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/FileManager/resourceGui.h	源码	ast-cpp	—	c7dd4c70826e831bd987645f713dda02fa96563b8debb259b1247dc9c4456d83
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/GUI/Extract.rc	补丁/构建输入	text-build-input	—	ecc89012d059fcc978733abc21189c4062888f576372e3461b05db7db344ba77
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/GUI/ExtractDialog.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	fbaecf0053e5bc7b7dc0a99d99b627f20485e09a382d3bfc90f60569b23f03ce
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/GUI/ExtractDialog.h	源码	ast-cpp	uninitMemberVar:4	40685d5cd8dfd989b51f3b2a996ed9ce886a5068132a18f8408c9c1dd6108c84
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/GUI/ExtractDialog.rc	补丁/构建输入	text-build-input	—	ca9900868fc55e432f7103a8e979afe43416abd69e2ebc5be46dad6a64b7fd93
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/GUI/ExtractDialogRes.h	源码	ast-cpp	—	f2cac932157d0340570b292ed784c81a400cdefff512f31ea18e8492851e376c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/GUI/ExtractGUI.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	90e3bcf6182327b01719c2e76a924b48e29ca6782084f1c2d163cf63af38ceff
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/GUI/ExtractGUI.h	源码	ast-cpp；含语法恢复节点	—	1d63c717697770f6432189a798da796b0e8cf0da14fc375e29850d9f49768fd1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/GUI/ExtractRes.h	源码	ast-cpp	—	4618efc49692d4cb20c15d288f82cc10b83ac0c6137dffd78520e4044a7ab216
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/GUI/HashGUI.h	源码	ast-cpp；含语法恢复节点	—	faf8aee95784e21e70e154ff736bfa4acb4fd82c7f59700b1043142cd85969ec
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/GUI/resource2.h	源码	ast-cpp	—	d73f560322dfe181f93162732a7e03999fb927e7765d885e74d1eeded83dd555
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/NSIS/ExtractCallbackConsole.cpp	源码	ast-cpp；Cppcheck	—	84fd853b5fceb1e402798e30a7468e191d86ad36d064f5592418dc1f9a9cb8ff
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/NSIS/ExtractCallbackConsole.h	源码	ast-cpp；含语法恢复节点	duplInheritedMember:2 uninitMemberVarNoCtor:9	dc3a94d70228dc77b1f3306a8503c050a720fc16f2ce9630e6b97f2114d48eb9
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/NSIS/Main.cpp	源码	ast-cpp；Cppcheck	—	f0a1844b9dd0ca1d97e594fc68a21f378a24ae7a78cdaf14dd4669cfdabb730d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/NSIS/MainAr.cpp	源码	ast-cpp；Cppcheck	—	c21c4a85426d3fa350385e32eaead8a720c067c20b9804ccc4e3bc32af93d1c1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/NSIS/NSISBreak.cpp	源码	ast-cpp；Cppcheck	—	1fbc7c546898f2b6712b8412ba46d44478f21633d32b62eaf6450d6e252ce7b5
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/NSIS/NSISBreak.h	源码	ast-cpp	—	9695a694e01aa28143ffafb43df78f3ca9197f0e74fea9a2d76db7f44945c0f6
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/NSIS/StdAfx.h	源码	ast-cpp	—	56905cbc49f75c9b38d8558b114f3e0ef2a8817b6385e958c3d4ae5cf692fae1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/NSIS/UserInputUtils2.cpp	源码	ast-cpp；Cppcheck	—	9c9719fd020d1f6e9fd08bd877e02d37b4f313af16da865411c56b993414836c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/7zip/UI/NSIS/UserInputUtils2.h	源码	ast-cpp	—	d5893a3d387b6f6e7770d6304407c5fcddfb21186302adf91f7a37bcbb0bfe68
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Build.mak	补丁/构建输入	text-build-input	—	b1bd6fcfdf55227b59e2ffac4f9f88b8086a9f7daac247872f560a37fabcb118
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/AutoPtr.h	源码	ast-cpp	—	6e4be0bc3fa0ae543de25f1b02ec3b78ed7b6d5f329dc21d365178e2111c8108
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/CRC.cpp	源码	ast-cpp；Cppcheck	—	645e7bd5e2575349caae4852dbb8ac7a174804cbb7e98405934d192924e6a870
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/C_FileIO.cpp	源码	ast-cpp；Cppcheck	—	8702d8704458b2e24cbb124ebbf0725d7a533207cdc6b2b87ff9a00dfe9a0830
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/C_FileIO.h	源码	ast-cpp	—	9c6a276ce9e00e5ec6b92811738783306c510a3801484a2a6aa072cb36142519
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/ComTry.h	源码	ast-cpp	—	0075a309a2558b489d3c19017ae94162339572f210b30342a675b6c2d606dda0
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/CommandLineParser.cpp	源码	ast-cpp；Cppcheck	—	9fe15689d6a145a848436dfc1fccce80eca8d7f916277e96b7dc7b08e9fc8898
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/CommandLineParser.h	源码	ast-cpp	MSBuild/uninitMemberVar:2 uninitMemberVar:2	eeca4427174ea7aa8eddd5406ca1b930279c92d43aea424636bd03c0cc66ddb6
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/Common.h	源码	ast-cpp	—	c8ce38bf3555bd5c515c793b25f1f41fb17898695b575cf7d9d3ae60f9a7f179
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/CrcReg.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	dangerousTypeCast:1 uninitMemberVar:1 unknownMacro:1	4bbaf3246a9ba3ad917b66d1b31d61e5cce17fda31f27f1f2b227e7d3da9800c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/Defs.h	源码	ast-cpp	—	748b701ff2b0b97a84b122cdab0e90b8ee64a6b57d457a5f9a8726cff639cf75
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/DynamicBuffer.h	源码	ast-cpp	—	43406245a82b75972c380206c1babcd5b6bbbca2cb97717dc169ada722702766
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/IntToString.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	af4aa4c70e403143b2d2cb8e6eb4e39ccccd88f5b6d735b395f10ba6b66428a3
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/IntToString.h	源码	ast-cpp	—	b813d53c0d1eb09820a69af5e66dcf32c7583e3071ad734a85de4a4273d5dbaf
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/Lang.h	源码	ast-cpp	—	0af97e7ba88c93f7957328df1c7d9468047eef4af7538da317d98f1b44f7ae6f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/ListFileUtils.cpp	源码	ast-cpp；Cppcheck	—	c4e437834ef87f13746ba71e6590f7b3e3fd86209c0d7d067223ec2f60852354
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/ListFileUtils.h	源码	ast-cpp	—	01d9043240b0089b859600456f979f2d48344418f92bad9709f5cb91ea72a528
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/MyBuffer.h	源码	ast-cpp；含语法恢复节点	—	db1db5af455be11a6f27e05257a77f2d24c2edf5b15d040c7f478d768b625041
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/MyBuffer2.h	源码	ast-cpp；含语法恢复节点	—	c29c74da74387e0e46810ab0112d693879e0b9e538692b0cb8e78843f16a044c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/MyCom.h	源码	ast-cpp；含语法恢复节点	MSBuild/dangerousTypeCast:1 dangerousTypeCast:1	471e9c555b015491b17201e12cf3b3dadbb923cfa37fdd481de7993001f1fd1a
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/MyException.h	源码	ast-cpp	—	e4f575e9b8b8a2b8f08a5286d08a7033940992287637b2f84d1ef6260144231e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/MyGuidDef.h	源码	ast-cpp	dangerousTypeCast:1	74a3b7e7941dc7b80d5d94154d05b2420b4a849d07b24235a3e5bdabe371f64f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/MyInitGuid.h	源码	ast-cpp	—	8e2897ea431637a7a2dca37dca4fafb94be64ef5df49def22b72538c6cf8d353
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/MyLinux.h	源码	ast-cpp	—	ff443fbff172fb814466ca18221fd546f001abd97277cb1848e599be7e387efa
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/MyString.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	adff360e7f192d38cf493b0f9e05d8814deebfd1dd190d7e6fa77248cceb138a
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/MyString.h	源码	ast-cpp；含语法恢复节点	—	15573ac877342aac0e6c269499a28d7d9552e78b072e1b60c2d02554bebe9459
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/MyTypes.h	源码	ast-cpp	—	ad7a7818ad9fdd74ba7b4bfb57b5dbfd27ec8f4e41eaf72d7c259542263320f3
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/MyUnknown.h	源码	ast-cpp	—	5a4bea8617837483988f179dc3bab24e7dc0c21e5a4defed271a9a4519beb042
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/MyVector.cpp	源码	ast-cpp；Cppcheck	—	a7b805ff2c3aaaed376c0f6a34aa7bec1ccca7ee1eccaa4dda47812eabe3c9e5
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/MyVector.h	源码	ast-cpp；含语法恢复节点	—	04c874426db4fe980f016d8e5b7a8612a939755a009238b444e95fb1a42944d8
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/MyWindows.cpp	源码	ast-cpp；Cppcheck	dangerousTypeCast:7	714f6172b37b14509cfeed0944ed23b66ebfd03f708fe5713c4774673383c5b4
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/MyWindows.h	源码	ast-cpp；含语法恢复节点	uninitMemberVarNoCtor:16	0ff0fa655b4b3d42d5a2627dd465148e6ec9bc7c81b1e250239fce9c4bdc59b0
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/NewHandler.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	ae8576379b7b49eed7a5706ea640e5b1639235823e3d49709272bdcd26fdd65c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/NewHandler.h	源码	ast-cpp；含语法恢复节点	—	c9f46bb2c0b9c78ccdffa02cec1548497a4d359d31099820a45426e3d610a006
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/Sha256Reg.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	uninitMemberVar:1 unknownMacro:1	f6db3cf01c889a673c4243c95f99a19e9ac3242d45ab8b2858a94023301eeee5
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/StdAfx.h	源码	ast-cpp	—	a64b47acb769a073658a554b40ddd407fa41b3adafe0cbb9241fc452be091fbe
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/StdInStream.cpp	源码	ast-cpp；Cppcheck	—	ece23b3d5c3ba17e4576205dda22cc66c435144ca51e7692f408bc22eaae2571
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/StdInStream.h	源码	ast-cpp	—	1250bf7ebe69194ded5c8858775ab16202481fd5be2348ea444a7a9014261df8
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/StdOutStream.cpp	源码	ast-cpp；Cppcheck	—	05b296313d234acbd1947eb04ee09a3e97598463e013cb27f0cb8a55d2793611
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/StdOutStream.h	源码	ast-cpp	MSBuild/uninitMemberVar:1 uninitMemberVar:1	3cc613ed77750e1de1ca9ac4a62a88d8ebbe1790d758bc57a64547eb2c355e56
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/StringConvert.cpp	源码	ast-cpp；Cppcheck	—	c62d69df5a1ea645ed8cabebd0e69e0964c86027888014b59239a7775ac08f00
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/StringConvert.h	源码	ast-cpp	—	552a9a9718f811c0d1acb2bb756671644e9e4fb6d944f5345d81509ea8e3424d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/StringToInt.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	70934814aab7ca73cb359cd983e8f5813bb330a13860196972a5b3027778c3e7
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/StringToInt.h	源码	ast-cpp	—	0981c9d56785aa23e107e5cf63dab1ce80df02ba4b1f75d6c1de2d377257d0b0
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/TextConfig.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	e7bcdeca2f58583493072bfee77d5bec77e0ba1a2684e57593aa82756482b1e8
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/TextConfig.h	源码	ast-cpp	—	b72e165127d83a5607def19578f8f36cea2e679cc3d1b61a2eeed0ebfcd02108
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/UTFConvert.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	8e48d725f40f21e0c0a50ab26f3303d86f5843341e5a3afdb3482904536953f9
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/UTFConvert.h	源码	ast-cpp	—	846c75a6b9bcf6b5d26a65ecd01eabf2308200cee429e894cf2aa6b5f5401687
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/Wildcard.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	9f4df9ca1f90703b56d739718dda119204a7dd8613f8a9edb46e83fa9392ac48
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/Wildcard.h	源码	ast-cpp；含语法恢复节点	MSBuild/uninitMemberVarNoCtor:4 uninitMemberVarNoCtor:4	170f320ab28f24bcb914e11c13ad613e226488d0b14e1d10a45d0d735e30abeb
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/XzCrc64Init.cpp	源码	ast-cpp；Cppcheck	—	65293b4f1ce94af03d2b4075d88196b8a4e4f17252ea859214d28cff50d01968
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Common/XzCrc64Reg.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	dangerousTypeCast:1 uninitMemberVar:1 unknownMacro:1	5918d502142376c86cef7855900e93d97201fff201fc62d055ca9265e1c9ca50
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/COM.h	源码	ast-cpp	—	87b524329f0d91c2603f2939eee327624353413a3191bc44ea7d42d187f90fb0
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/CommonDialog.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	da38faeb49462397fa015232601c309883802583bd593429738bd95496f217c0
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/CommonDialog.h	源码	ast-cpp；含语法恢复节点	—	f7d2d903acad8a0407401df15a1a97f24ea18ab55e9c1f99dde150f89aa549a9
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/ComboBox.cpp	源码	ast-cpp；Cppcheck	—	4b27e2adbf7e8af395ccf08ca82540444fefaef553b3717a7014c8b34cbefcdb
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/ComboBox.h	源码	ast-cpp	—	7396315f6a93ce7066136fd2ed2ee68b5ab633acda082f064a7d98f807b0a177
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/CommandBar.h	源码	ast-cpp	—	478f7b9d627ded4f2edde185bd255b863b74e1d51711dbe313eb1bc8d784e77d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/Dialog.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	dangerousTypeCast:2	31599f9c00efa933589b4a8e87626a2e1e703549820f1e1b02f644d6a864101c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/Dialog.h	源码	ast-cpp	—	4f20625781876846a574083f45bb2afe9b71953832f068d48855208ea148cec5
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/Edit.h	源码	ast-cpp	—	66de9a376b1f00ecc4d0a1fb2b7bbd0f6398832db52fd5fd138b946ae4885c16
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/ImageList.cpp	源码	ast-cpp；Cppcheck	—	254b93993e773d37dacc3ab3f9a27f1d0e80a9ce2b9c2aa6a458a09a2fb8d619
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/ImageList.h	源码	ast-cpp	—	93dbb1bd8306ab5dc41e37ef62942a3c55531b39518cfcf3e7ff97dbe8bc3fc2
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/ListView.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	fbbb559606ee07ffda510c26339bc5940dc7472516df00657ad9622ba38659d6
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/ListView.h	源码	ast-cpp	—	e98324e808bcc174faf1380cc4b709ea8ad04c9a55baee48474de4b106537621
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/ProgressBar.h	源码	ast-cpp	—	9ea50e36c8ed80f3ffe8ec88b8ebcdab0f794c6f8f9fdd430d07d02675e97450
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/PropertyPage.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	66c2c67ad9e2ca049f1d7aa5147d3a72e4db91d22811c83f4edc56831f0e1e62
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/PropertyPage.h	源码	ast-cpp；含语法恢复节点	uninitMemberVarNoCtor:1	b0bb6b98d3967829dfbdb207e50a4c02c985092d06a3fc456b5486c0847cd291
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/ReBar.h	源码	ast-cpp	—	b0efd32bdfdf5a68941a5c3da4b416f4a6f907233a72d51023b490465a31a8cf
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/Static.h	源码	ast-cpp	—	3979b0a6ecf5c00446a8296f9fd619adfa1241811d5a4dd0d20aff2bf6b287c1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/StatusBar.h	源码	ast-cpp	—	9756449801346dc6198897212257f51ef7aacbf7fffea017d6cec8f1dbe18f28
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/StdAfx.h	源码	ast-cpp	—	c0912ec01aadfd377499202f62ff7804a79ecbde2be91032654f0c1fa46196f2
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/ToolBar.h	源码	ast-cpp；含语法恢复节点	—	cdb732e4ec654a19a3f0b6d1376614c225e4e0124d0d3e14696a5ff3cf1774c9
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/Trackbar.h	源码	ast-cpp	—	8b51607f41dad02cdbdd38a51f760f109fbaed0ff0cd1ff73e3b56650a6151c3
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/Window2.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	dangerousTypeCast:1	51f5ea1a3a27f8f9aed8a31453154e26173c269aa9f6a631a308a2254cd1b225
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Control/Window2.h	源码	ast-cpp	—	d6d6364c8340e4bf2e6c22cda1a605c7da5c256738f3ae746235ea4d9a69f17a
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/DLL.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	314ebeb47d5f940920e7f9336ae53cdeab1fc0fade4b895657ee3f2825f4b299
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/DLL.h	源码	ast-cpp	—	574f2bba7767040d7179464bc7181d2e45c07ad319039fe76043717c36d41d34
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Defs.h	源码	ast-cpp	—	6889f5f7e35fd821da1b75c44cba19eea387bfbcdbf6171759b230ce2d1a4e3b
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/ErrorMsg.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	1293228d2cb160eaed32da9348707dbfc95bfd26984ebdca84eec3726c8eb1a1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/ErrorMsg.h	源码	ast-cpp	—	58cea9a91717988926c270bbccc1fb923f0c90338ef59722e4c64d57c54e313b
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/FileDir.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	efbb2068401316eee39d9b5d95c1e7e764e39ac566c9f0f9f1a84da11f966edf
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/FileDir.h	源码	ast-cpp	—	c4f4364d5ca3dbf1b22fe026f1b93be70aac291cca36f56491cbd599a70624be
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/FileFind.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	MSBuild/uninitMemberVarNoCtor:1 internalAstError:1	c4d47eccac72784c8362c6fb2a8048893d7ce297b113329892e3bca6a755be62
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/FileFind.h	源码	ast-cpp	MSBuild/uninitMemberVarNoCtor:1 uninitMemberVarNoCtor:1	77484d4a3656a3a7f3bead7608b96cdbe2cd477bac5a583badbe38ca02703346
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/FileIO.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	shiftTooManyBits:2	30cd63a119c91b1d87887ac6e1530b3880c8a4ab002eae6270961c68f3c091d3
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/FileIO.h	源码	ast-cpp	MSBuild/uninitMemberVarNoCtor:1 uninitMemberVar:3 uninitMemberVarNoCtor:2	549094dff4b13145c49f33fc29b18035dfb1aec627a95f00014ab2c4d0eafa51
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/FileLink.cpp	源码	ast-cpp；Cppcheck	dangerousTypeCast:1	525fc2db0ebe9743140f9ff900d8542fbc224f01156705742bd5d42e25b6e803
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/FileMapping.cpp	源码	ast-cpp；Cppcheck	—	0e80dd767c5659af2bd7ebd8259b1b2dd59d4dd8ac663209cb785fae50640990
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/FileMapping.h	源码	ast-cpp；含语法恢复节点	MSBuild/noCopyConstructor:1 MSBuild/noOperatorEq:1	b5c7f541b3b6123ccf1a4e89464c8e2540bee5a246ad68a5140908904113e400
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/FileName.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	same operands:1	2b5d0d2b32fe7c9464c5c30f84a23ef0622635e525596155d9fb921cdcc1c86a
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/FileName.h	源码	ast-cpp	—	d606d4a6811127b8bc4d4b376a09e0b424fac34c0e3f2a3acb158aa885a2f6a5
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/FileSystem.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	da8029a328e4641ecc443fc91cf0708ce8b583102d5ec992f99bfc024545911c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/FileSystem.h	源码	ast-cpp	—	d588b9c6ec463d50408ebd177c8c38b00db69c9d977c519885b68fa622b0acd6
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Handle.h	源码	ast-cpp	—	5c616089f8a9a4ed05870334ffcd019e1236802ae41c8f0fad4c9741963dc170
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/MemoryLock.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	21e5974702d0e5b7e406412df685520957924ab999253b4f2d214d97939d41df
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/MemoryLock.h	源码	ast-cpp	—	76775dd67169664582db8e43e3d1042cf542052f831f3ceec63718f1564f7429
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/NtCheck.h	源码	ast-cpp	—	e6a2ffe372fd48c4c04122e5561248ed7d66a5440f41636ec5e888f8f3c18b6e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/PropVariant.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	MSBuild/dangerousTypeCast:4 dangerousTypeCast:4	c2d134bb8d074f61f992e642c78edb612348f6dc22c853e0ef2c0dbddf899073
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/PropVariant.h	源码	ast-cpp	uninitDerivedMemberVar:14	6f47e4edbd37213aea1c857f82b58645c80d70dc28d25e449a26945115eac8c5
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/PropVariantConv.cpp	源码	ast-cpp；Cppcheck	internalAstError:1	ac8ec6e8dded3f01fdd1222a60909937865e184e5ecc3c732f5efaea0b80a97f
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/PropVariantConv.h	源码	ast-cpp	constStatement:1	be13af95a22e967890200e19ab3d01018df448990d56d8a74035cb814b06ed79
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Registry.cpp	源码	ast-cpp；Cppcheck	MSBuild/dangerousTypeCast:9 dangerousTypeCast:10 uninitvar:2	7e16d534744363f2c9de7e5520534b4a51e0e881c90d9c524b7368310dd4c214
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Registry.h	源码	ast-cpp	—	5973416b42c7ffbcf20f2f5f120a3a751dfffc194d9c2c10e3793b364cc45efc
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/ResourceString.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	6012410c2308e6f526917c10ff3ea4c5f372bbc4a58e5805878586a6f1fc0dbe
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/ResourceString.h	源码	ast-cpp	—	7642de02c421011739de3b3e6fafc104450936803800b4fe0a431fae63ccb8ee
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/SecurityUtils.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	390d5037b7facbf940a5bf4655a6f37eae8962364b38439b0cf6d08791cf6f41
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/SecurityUtils.h	源码	ast-cpp；含语法恢复节点	MSBuild/deallocuse:1	dfede0bdff09029f4ad0cd4473397afae3d28b4770b9c3fb95e8e1691c99b325
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Shell.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	a92a1d492567a169994ecc106d129893d19c975ad5118579ad540d5402302d5e
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Shell.h	源码	ast-cpp	MSBuild/uninitMemberVar:1 throwInNoexceptFunction:1	5f97ef35eec270f3b6c60e1327c3e3cdfbe28d611757a7399ab6a03cb655298d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/StdAfx.h	源码	ast-cpp	—	117bc0cf6300ae15286a4133e1a66912f1e8c6d171dd79a63f9e2c355ad8faf1
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Synchronization.cpp	源码	ast-cpp；Cppcheck	—	af9db71d3776088693699b6363ff9f73158c035ec8b1eb6cf41b05d42e69cf1c
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Synchronization.h	源码	ast-cpp	—	30b9c90cbeaa6d384433c0f689596a61add197a32d6b6946225aaa049d1127ad
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/System.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	—	d6d71a1cc771926dbe472997a2474651f76538f6798ac5205a17dff41f83cd9a
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/System.h	源码	ast-cpp	—	9ef48a6f2b79a4257e194c19d7d3e5378bf087d1659b417922bcb98148089af6
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Thread.h	源码	ast-cpp	—	4bd78c07beb5badb5a4d25cd0e10b0927cb82628d71e0436049ecdc4bcf52aec
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/TimeUtils.cpp	源码	ast-cpp；Cppcheck	internalAstError:1	69d583972e3a4a3053a22b3d3ddf0b447a4c4e1aa33d34e0e1f6d6b96bf5ea6d
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/TimeUtils.h	源码	ast-cpp	—	90df310568e509d686986d14591e49154afa8831c4a047cbeb3a06797337e797
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Window.cpp	源码	ast-cpp；含语法恢复节点；Cppcheck	dangerousTypeCast:2	bffeca415ed27d4823e357fadfb0c292d2c0a7519a5ed17feafbffa6fd5c24e5
+vendor/nsis/nsis7z-19.00-source.zip!/CPP/Windows/Window.h	源码	ast-cpp；含语法恢复节点	—	724c85b5e7e8bf6930232a9f0698434c1fa5abf2f7fdcff885c49e4e1b3a681c
+vendor/nsis/nsis7z-19.00-source.zip!/DOC/License.txt	资料/证据	文件字节及摘要	—	63fcfe54826809b5a9f9df8a8ff53c04330122319ec67a2dd815085586adaf0e
+vendor/nsis/nsis7z-19.00-source.zip!/DOC/nsis7z.txt	资料/证据	文件字节及摘要	—	881f8ba4da0a0c30e281d324408baa596f14211b03d1f3bf99fe18c4621916c3

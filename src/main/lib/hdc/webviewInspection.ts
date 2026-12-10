@@ -118,6 +118,7 @@ async function withForegroundPages<T>(
 
   async function cleanUp(temporary: TemporaryForward, justUsed: boolean) {
     const { route: owner, lease } = temporary
+    if (owner.daemonReplaced?.()) return true
     // A replacement at the same address cannot establish ownership of our
     // old write. Keep the port reserved while the result is uncertain.
     if (!owner.canCleanUp()) return false

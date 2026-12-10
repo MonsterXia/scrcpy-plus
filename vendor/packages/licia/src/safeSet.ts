@@ -5,7 +5,7 @@
  */
 
 import castPath = require('./castPath');
-import isStr = require('./isStr');
+import has = require('./has');
 import isSymbol = require('./isSymbol');
 import isUndef = require('./isUndef');
 import toStr = require('./toStr');
@@ -18,12 +18,15 @@ function safeSet(obj: any, path: string | string[], val: any): void {
     // The supplied array is consumed in place. Only intermediate segments
     // use the legacy coercion and filtering rules.
     for (let segment: unknown = segments.shift(); !isUndef(segment); segment = segments.shift()) {
-        const key = isStr(segment) || isSymbol(segment) ? segment : toStr(segment);
+        const key = isSymbol(segment) ? segment : toStr(segment);
         if (key === '__proto__' || key === 'constructor' || key === 'prototype') return;
+        if (!has(current, key as string) && key in Object(current)) return;
         if (!current[key]) current[key] = {};
         current = current[key];
     }
-    current[leaf!] = val;
+    const key = isSymbol(leaf) ? leaf : String(leaf);
+    if (key === '__proto__') return;
+    current[key] = val;
 }
 
 export = safeSet;

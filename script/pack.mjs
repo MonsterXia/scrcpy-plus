@@ -9,6 +9,7 @@ import { installMacPackageUsb } from './lib/host-libusb.mjs'
 import { checkInstallerLicense } from './lib/installer-license.mjs'
 import { macReleaseConfig } from './lib/macos-release.mjs'
 import { prepareShortcutTemplates } from './lib/nsis-shortcuts.mjs'
+import { validateIosProvisioning } from './ios-provisioning-resources.mjs'
 
 const usbModule = 'node_modules/usb'
 const keepUsbPrebuild = directory => [`!${usbModule}/prebuilds/!(${directory})/**`]
@@ -96,6 +97,7 @@ if (candidate || manifest.license === 'MIT') await checkInstallerLicense(staged)
 
 const members = await harmonyMembers(workspace)
 await verifyStagedHarmonyResources(path.join(staged, 'resources'), members)
+await validateIosProvisioning(path.join(staged, 'resources/ios-provisioning'))
 
 const adhoc = flags.has('--adhoc-sign')
 const mac = platform === 'darwin'

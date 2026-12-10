@@ -5,9 +5,9 @@ import { join, resolve } from 'node:path'
 import ExecCommand, { requireOutput } from '../ExecCommand'
 
 export class InstallCommand extends ExecCommand<void> {
-  async execute(hap: string): Promise<void> {
+  async execute(hap: string, beforeDispatch?: () => void): Promise<void> {
     const source = resolve(hap)
-    const install = (file: string) => requireOutput(this, ['install', '-r', file], 'install bundle successfully')
+    const install = (file: string) => requireOutput(this, ['install', '-r', file], 'install bundle successfully', undefined, beforeDispatch)
     const extension = source.slice(-4)
     if (extension.toLowerCase() !== '.hap' || extension === '.hap') return install(source)
 
@@ -28,7 +28,7 @@ export class InstallCommand extends ExecCommand<void> {
 }
 
 export class UninstallCommand extends ExecCommand<void> {
-  execute(bundleName: string): Promise<void> {
-    return requireOutput(this, ['uninstall', bundleName], 'uninstall bundle successfully', 'Uninstall bundle failed')
+  execute(bundleName: string, beforeDispatch?: () => void): Promise<void> {
+    return requireOutput(this, ['uninstall', bundleName], 'uninstall bundle successfully', 'Uninstall bundle failed', beforeDispatch)
   }
 }

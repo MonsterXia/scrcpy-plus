@@ -142,6 +142,9 @@ async function fixture(t) {
   for (const name of ['base', 'bundle', 'shell', 'port', 'uitest', 'hilog', 'webview']) {
     imports[`./hdc/${name}`] = { init() {} }
   }
+  imports['./hdc/base'].bindHdcRoute = () => ({ generation: 1 })
+  imports['./hdc/base'].invalidateHdcTarget = () => {}
+  imports['./hdc/hilog'].invalidateHilog = () => {}
   await loadSource('src/main/lib/hdc.ts', imports).init()
   const getTargets = handlers.get('getTargets')
   const events = new Map()

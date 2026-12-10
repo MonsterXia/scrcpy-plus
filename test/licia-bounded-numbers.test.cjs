@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+const assert = require('node:assert/strict')
+const { spawnSync } = require('node:child_process')
+const path = require('node:path')
+const { test } = require('node:test')
+
+test('numeric limits stop unbounded primality, chunk and fill loops', () => {
+  const location = path.resolve(process.env.LICIA_TEST_PACKAGE || 'vendor/packages/licia')
+  const checked = spawnSync(process.execPath, ['-e', `
+    const assert = require('node:assert/strict')
+    const load = name => require(process.argv[1] + '/' + name + '.js')
+    const isPrime = load('isPrime')
+    const chunk = load('chunk')
+    const fill = load('fill')
+    assert.equal(isPrime(Infinity), false)
+    assert.equal(isPrime(2.5), true)
+    assert.throws(() => chunk([1], Number.MIN_VALUE), RangeError)
+    assert.deepEqual(chunk([1, 2], 0), [[1], [2]])
+    const values = [1, 2]
+    assert.throws(() => fill(values, null, -Infinity, 0), RangeError)
+    assert.throws(() => fill(values, null, 0, Infinity), RangeError)
+    assert.throws(() => fill(values, null, 2 ** 53, (2 ** 53) + 2), RangeError)
+    assert.throws(() => fill(values, null, 0, (2 ** 53) + 2), RangeError)
+    assert.deepEqual(values, [1, 2])
+    assert.equal(fill(values, 3, 1), values)
+    assert.deepEqual(values, [1, 3])
+  `, location], { encoding: 'utf8', timeout: 5000 })
+  assert.equal(checked.error?.code, undefined, checked.error?.message)
+  assert.equal(checked.status, 0, checked.stderr)
+})

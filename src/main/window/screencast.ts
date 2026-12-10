@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
-import type { ITarget, MirrorSession, MirrorTarget } from 'common/types'
+import type { ITarget, MirrorSession, MirrorTarget, ScreencastState, ScreencastTarget } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
 import { create, getWin, loadPage, type MirrorWindow } from 'share/main/lib/window'
 import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
@@ -13,6 +13,9 @@ interface Screencast {
   window: MirrorWindow
   document: WebContents
   target: MirrorTarget
+  documentGeneration: number
+  ready: boolean
+  state: ScreencastState | 'stopping'
   observer?: AutomationWindowObserver
 }
 
@@ -44,11 +47,32 @@ function sender(event: IpcMainInvokeEvent) {
   return entry
 }
 
+function activeDocument(event: IpcMainInvokeEvent) {
+  const entry = sender(event)
+  if (!entry.ready || !event.senderFrame || entry.document.isDestroyed()) throw new Error('Invalid capture document')
+  return entry
+}
+
+function retireDocument(entry: Screencast, state: Screencast['state']) {
+  entry.ready = false
+  entry.documentGeneration++
+  entry.state = state
+}
+
 function registerIpc() {
   const store = getScreencastStore()
   handleEvent('getScreencastStore', key => store.get(key))
   handleEvent('setScreencastStore', (key, value) => store.set(key, value))
-  ipcMain.handle('getScreencastTarget', event => sender(event).target)
+  ipcMain.handle('getScreencastTarget', (event): ScreencastTarget => {
+    const entry = activeDocument(event)
+    return { ...entry.target, documentGeneration: entry.documentGeneration }
+  })
+  ipcMain.handle('reportScreencastState', (event, generation: unknown, state: unknown) => {
+    const entry = activeDocument(event)
+    if (generation !== entry.documentGeneration) throw new Error('Invalid capture document generation')
+    if (state !== 'starting' && state !== 'running' && state !== 'error') throw new Error('Invalid screencast state')
+    entry.state = state
+  })
   ipcMain.handle('fitScreencast', (event, width, height, inset) => fitScreencast(sender(event).window, width, height, inset))
   ipcMain.handle('closeScreencast', event => sender(event).window.close())
   ipcMain.handle('setScreencastAlwaysOnTop', (event, enabled) => {
@@ -74,9 +98,9 @@ export function getSources() {
 }
 
 export function listSessions(): MirrorSession[] {
-  return Array.from(devices.values(), ({ window, target }) => ({
+  return liveWindows().map(({ window, target, state }) => ({
     id: 'harmony:' + window.id, deviceKey: target.key, platform: 'harmony',
-    name: target.name, brand: target.brand, state: 'running',
+    name: target.name, brand: target.brand, state,
   }))
 }
 
@@ -101,7 +125,17 @@ function focus({ window, observer }: Screencast) {
 
 export function showWin(target: ITarget, gui = true) {
   const current = devices.get(target.key)
-  if (current) return gui ? focus(current) : undefined
+  if (current) {
+    if (!gui) return
+    if (current.state === 'stopping') throw new Error('Screencast is stopping')
+    if (current.state === 'error') {
+      const { mirrorTitle, mirrorHeading } = current.target
+      retireDocument(current, 'starting')
+      current.target = { ...target, mirrorTitle, mirrorHeading }
+      loadPage(current.window, { page: 'screencast' })
+    }
+    return focus(current)
+  }
   if (!ipcReady) registerIpc()
 
   const details = createMirrorTarget(target, Array.from(devices.values(), entry => entry.target.mirrorTitle))
@@ -110,7 +144,17 @@ export function showWin(target: ITarget, gui = true) {
     width: 500, height: 640, minWidth: 320, minHeight: 320, detachable: true,
   })
   const document = win.mirrorView?.webContents ?? win.webContents
-  const entry: Screencast = { window: win, document, target: details }
+  const entry: Screencast = { window: win, document, target: details, documentGeneration: 1, ready: false, state: 'starting' }
+  document.on('did-start-navigation', navigation => {
+    if (entry.state !== 'stopping' && navigation.isMainFrame && !navigation.isSameDocument) retireDocument(entry, 'starting')
+  })
+  document.on('did-navigate', () => { entry.ready = entry.state !== 'stopping' })
+  document.on('render-process-gone', () => {
+    if (entry.state !== 'stopping') retireDocument(entry, 'error')
+  })
+  document.on('did-fail-load', (_event, code, _description, _url, isMainFrame) => {
+    if (entry.state !== 'stopping' && isMainFrame && code !== -3) retireDocument(entry, 'error')
+  })
   let release: (() => void) | undefined
   function detach() {
     release?.()
@@ -136,7 +180,13 @@ export function showWin(target: ITarget, gui = true) {
     entry.observer = observe?.({
       target: { ...target, platform: 'harmony' }, window: win, contents: document, gui,
       async close() {
-        await closeCaptureWindow(document)
+        retireDocument(entry, 'stopping')
+        try {
+          await closeCaptureWindow(document)
+        } catch (error) {
+          retireDocument(entry, 'error')
+          throw error
+        }
         if (!win.isDestroyed()) win.destroy()
       },
     })

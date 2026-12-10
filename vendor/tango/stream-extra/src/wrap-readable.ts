@@ -70,9 +70,9 @@ export class WrapReadableStream<T> extends ReadableStream<T> {
                 pull: async (controller) => {
                     const { done, value } = await this.#reader
                         .read()
-                        .catch((e) => {
+                        .catch(async (e) => {
                             if ("error" in wrapper) {
-                                wrapper.error(e);
+                                await wrapper.error?.(e);
                             }
                             throw e;
                         });

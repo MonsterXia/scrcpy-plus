@@ -101,7 +101,7 @@ def app_row(bundle, info):
             'fileSharing': shares_documents(info)}
 
 
-STAGING_NAME = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.ipa')
+STAGING_NAME = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(ipa|pending-install)')
 
 
 def staging_directory(udid):
@@ -141,13 +141,17 @@ def record_upload(directory):
     marker = directory / f'{uuid.uuid4()}.ipa'
     with marker.open('xb') as stream:
         os.fsync(stream.fileno())
+    sync_directory(directory)
+    return marker
+
+
+def sync_directory(directory):
     if sys.platform != 'win32':
         fd = os.open(directory, os.O_RDONLY)
         try:
             os.fsync(fd)
         finally:
             os.close(fd)
-    return marker
 
 
 # Previous versions journaled uploads in this directory; keep cleanup compatible.
@@ -162,6 +166,18 @@ async def remove_upload(afc, marker):
     marker.unlink()
 
 
+async def reconcile_upload(afc, marker):
+    if marker.suffix == '.ipa':
+        await remove_upload(afc, marker)
+        return
+    # Installation Proxy cannot query the original transaction after reconnect.
+    # Only absence proves this pending stage needs no cleanup on the phone.
+    try:
+        await afc.stat(f'{STAGING_ROOT}/{marker.stem}.ipa')
+    except FileNotFoundError:
+        marker.unlink()
+
+
 async def cleanup_staging(udid, directory):
     with lock_staging(directory):
         markers = [entry for entry in directory.iterdir()
@@ -171,7 +187,7 @@ async def cleanup_staging(udid, directory):
                 last_error = None
                 for marker in markers:
                     try:
-                        await remove_upload(afc, marker)
+                        await reconcile_upload(afc, marker)
                     except DeviceServiceError as error:
                         # A single busy or inaccessible path must not strand later uploads.
                         last_error = error
@@ -179,7 +195,7 @@ async def cleanup_staging(udid, directory):
                     raise last_error
 
 
-async def install_ipa(udid, proxy, path, directory):
+async def install_ipa(udid, proxy, path, directory, on_install_dispatch=None):
     try:
         source = path.open('rb')
     except OSError as error:
@@ -198,12 +214,26 @@ async def install_ipa(udid, proxy, path, directory):
                     if afc.synchronized:
                         async with asyncio.timeout(2):
                             await afc.close_upload(handle)
-                await proxy.install(remote)
+                marker = marker.rename(marker.with_suffix('.pending-install'))
+                sync_directory(directory)
+                if on_install_dispatch:
+                    on_install_dispatch()
+                try:
+                    await proxy.install(remote)
+                except DeviceServiceError as error:
+                    if str(error) != 'install-failed':
+                        raise DeviceServiceError('install-outcome-unknown') from error
+                    marker = marker.rename(marker.with_suffix('.ipa'))
+                    raise
+                except (Exception, asyncio.CancelledError) as error:
+                    raise DeviceServiceError('install-outcome-unknown') from error
+                else:
+                    marker = marker.rename(marker.with_suffix('.ipa'))
             finally:
                 # Keep the durable marker on disconnect, cancellation or a lost reply.
                 # Cleanup failures must not turn a confirmed installation into a retry.
                 try:
-                    if afc.synchronized:
+                    if afc.synchronized and marker.suffix == '.ipa':
                         async with asyncio.timeout(2):
                             await remove_upload(afc, marker)
                 except Exception:
@@ -361,7 +391,7 @@ async def list_files(request, emit_row):
             raise ValueError('file-access') from error
 
 
-async def operate(request, emit_row, on_log_ready=None):
+async def operate(request, emit_row, on_log_ready=None, on_install_dispatch=None):
     op = request['op']
     if op == 'cleanupStaging':
         return await cleanup_staging(request['udid'], staging_directory(request['udid']))
@@ -375,7 +405,8 @@ async def operate(request, emit_row, on_log_ready=None):
         async with paired_service(request['udid'], 'com.apple.mobile.installation_proxy') as service:
             proxy = InstallationProxy(service)
             if op == 'install':
-                return await install_ipa(request['udid'], proxy, Path(request['path']), staging_directory(request['udid']))
+                return await install_ipa(request['udid'], proxy, Path(request['path']),
+                                         staging_directory(request['udid']), on_install_dispatch)
             bundle = request.get('bundleId')
             apps = await installed_apps(proxy, bundle)
             if op == 'apps':
@@ -450,7 +481,7 @@ def cancel_on_parent_close(loop, task, fd):
         pass  # The operation already finished and the loop closed.
 
 
-async def run(request, emit_row, cancel_fd=None, on_log_ready=None):
+async def run(request, emit_row, cancel_fd=None, on_log_ready=None, on_install_dispatch=None):
     loop = asyncio.get_running_loop()
     if cancel_fd is not None:
         threading.Thread(target=cancel_on_parent_close, args=(loop, asyncio.current_task(), cancel_fd),
@@ -459,7 +490,7 @@ async def run(request, emit_row, cancel_fd=None, on_log_ready=None):
         loop.add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
     timeout = {'logs': None, 'install': 600, 'files': 120, 'webPages': 40, 'webDom': 40}.get(request['op'], 45)
     async with asyncio.timeout(timeout):
-        await operate(request, emit_row, on_log_ready)
+        await operate(request, emit_row, on_log_ready, on_install_dispatch)
 
 
 def main(cancel_on_eof=False):
@@ -484,7 +515,12 @@ def main(cancel_on_eof=False):
             # Only a client that requested the extension receives a control
             # record. The request and normal GUI row protocol stay compatible.
             on_log_ready = (lambda: emit({'ready': True})) if os.environ.get('SCRCPY_PLUS_IOS_LOG_READY') == '1' else None
-            asyncio.run(run(request, lambda row: emit({'row': row}), sys.stdin.fileno() if cancel_on_eof else None, on_log_ready))
+            if os.environ.get('SCRCPY_PLUS_IOS_INSTALL_DISPATCH') == '1':
+                on_install_dispatch = lambda: emit({'installDispatched': True})
+            else:
+                on_install_dispatch = None
+            asyncio.run(run(request, lambda row: emit({'row': row}), sys.stdin.fileno() if cancel_on_eof else None,
+                            on_log_ready, on_install_dispatch))
         emit({'done': True})
     except asyncio.CancelledError:
         sys.exit(1)

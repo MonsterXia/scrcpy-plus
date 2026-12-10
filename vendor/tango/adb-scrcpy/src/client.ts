@@ -116,6 +116,7 @@ export class AdbScrcpyClient<TOptions extends AdbScrcpyOptions<object>> {
     ): Promise<AdbScrcpyClient<TOptions>> {
         let connection: AdbScrcpyConnection | undefined;
         let process: AdbNoneProtocolProcess | undefined;
+        const abortOutput = new AbortController();
 
         try {
             try {
@@ -124,11 +125,11 @@ export class AdbScrcpyClient<TOptions extends AdbScrcpyOptions<object>> {
             } catch (e) {
                 if (e instanceof AdbReverseNotSupportedError) {
                     // When reverse tunnel is not supported, try forward tunnel.
+                    connection?.dispose();
                     options.value.tunnelForward = true;
                     connection = options.createConnection(adb);
                     await connection.initialize();
                 } else {
-                    connection = undefined;
                     throw e;
                 }
             }
@@ -157,7 +158,6 @@ export class AdbScrcpyClient<TOptions extends AdbScrcpyOptions<object>> {
 
             // Must read all streams, otherwise the whole connection will be blocked.
             const lines: string[] = [];
-            const abortController = new AbortController();
             const pipe = output
                 .pipeTo(
                     new WritableStream({
@@ -166,12 +166,12 @@ export class AdbScrcpyClient<TOptions extends AdbScrcpyOptions<object>> {
                         },
                     }),
                     {
-                        signal: abortController.signal,
+                        signal: abortOutput.signal,
                         preventCancel: true,
                     },
                 )
                 .catch((e) => {
-                    if (abortController.signal.aborted) {
+                    if (abortOutput.signal.aborted) {
                         return;
                     }
 
@@ -183,9 +183,12 @@ export class AdbScrcpyClient<TOptions extends AdbScrcpyOptions<object>> {
                     throw new AdbScrcpyExitedError(lines);
                 }),
                 connection.getStreams(),
+                // Normal EOF only ends log collection. A diagnostic read
+                // failure, unlike EOF, must interrupt waiting for sockets.
+                pipe.then(() => new Promise<never>(() => {})),
             ]);
 
-            abortController.abort();
+            abortOutput.abort();
             await pipe;
 
             return new AdbScrcpyClient({
@@ -197,7 +200,11 @@ export class AdbScrcpyClient<TOptions extends AdbScrcpyOptions<object>> {
                 controlStream: streams.control,
             });
         } catch (e) {
-            await process?.kill();
+            abortOutput.abort();
+            const failedConnection = connection;
+            connection = undefined;
+            failedConnection?.dispose();
+            try { await process?.kill(); } catch { /* Preserve the startup error. */ }
             throw e;
         } finally {
             connection?.dispose();

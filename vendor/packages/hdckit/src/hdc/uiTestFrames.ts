@@ -2,6 +2,11 @@
 const prefix = Buffer.from('_uitestkit_rpc_message_head_')
 const suffix = Buffer.from('_uitestkit_rpc_message_tail_')
 const headerBytes = prefix.length + 8
+const maxBodyBytes = 64 * 1024 * 1024
+
+export class InvalidUiTestFrame extends Error {
+  constructor() { super('Invalid UITest frame') }
+}
 
 export function packet(id: number, body: Buffer): Buffer {
   const header = Buffer.allocUnsafe(headerBytes)
@@ -33,13 +38,14 @@ export class FrameReader {
       if (!this.frame) {
         if (this.size < headerBytes) return
         const header = this.take(headerBytes)
-        if (!header.subarray(0, prefix.length).equals(prefix)) return this.clear()
-        this.frame = { id: header.readUInt32BE(prefix.length), length: header.readUInt32BE(prefix.length + 4) }
+        const length = header.readUInt32BE(prefix.length + 4)
+        if (!header.subarray(0, prefix.length).equals(prefix) || length > maxBodyBytes) throw new InvalidUiTestFrame()
+        this.frame = { id: header.readUInt32BE(prefix.length), length }
       }
       const { id, length } = this.frame
       if (this.size < length + suffix.length) return
       const body = this.take(length)
-      if (!this.take(suffix.length).equals(suffix)) return this.clear()
+      if (!this.take(suffix.length).equals(suffix)) throw new InvalidUiTestFrame()
       this.frame = undefined
       accept(id, body)
     }

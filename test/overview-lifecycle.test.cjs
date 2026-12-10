@@ -125,6 +125,20 @@ test('Harmony tool dialogs never become visible for a replacement device', async
   assert.equal(f.toolVisibility.some(([, key, visible]) => key === 'synthetic-c' && visible), false)
 })
 
+test('a same-key Harmony replacement discards the old overview and remote dialog', async t => {
+  const f = await fixture(t)
+  await f.change({ ...target('synthetic-a'), connectionGeneration: 10 })
+  const previous = f.requests.at(-1)
+  await f.openTool('remoteController')
+  await f.change({ ...target('synthetic-a'), connectionGeneration: 11 })
+  assert.notEqual(f.requests.at(-1), previous)
+  assert.equal(f.toolVisibility.filter(([tool]) => tool === 'remote').at(-1)[2], false)
+  await act(async () => previous.resolve(details('obsolete device')))
+  assert.equal(f.text().includes('obsolete device'), false)
+  await act(async () => f.requests.at(-1).resolve(details('replacement device')))
+  assert.ok(f.text().includes('replacement device'))
+})
+
 for (const strict of [false, true]) {
   test(`same-tick refresh callbacks issue only one request (strict=${strict})`, async t => {
     const f = await fixture(t, { strict })

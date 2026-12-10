@@ -153,6 +153,20 @@ test('failed discovery publication releases socket ownership so startup can be r
   await fs.rmdir(path.join(profilePath, 'automation', 'discovery.json'))
   const server = await startAutomationServer({ profilePath, instanceId: 'recovered', dispatch: async () => ({}) }); t.after(() => server.close())
 })
+test('native single-instance ownership can recover a partial legacy lock', async t => {
+  const { acquireOwnership } = load('src/main/automation/discovery.ts')
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'plus-partial-lock-'))
+  t.after(() => fs.rm(directory, { recursive: true, force: true }))
+  const file = path.join(directory, 'server.lock')
+  for (const incomplete of ['', '{"pid":']) {
+    await fs.writeFile(file, incomplete, { mode: 0o600 })
+    await assert.rejects(acquireOwnership(directory, 'standalone', false), { code: 'BUSY' })
+    const release = await acquireOwnership(directory, 'desktop', true)
+    assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')), { instanceId: 'desktop', pid: process.pid })
+    await assert.rejects(acquireOwnership(directory, 'other', true), { code: 'BUSY' })
+    await release()
+  }
+})
 test('discovery rejects non-loopback endpoints and stopped process records', async t => {
   const { readDiscovery } = load('src/main/automation/discovery.ts')
   const f = await fixture(t)

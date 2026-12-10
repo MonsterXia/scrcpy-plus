@@ -17,6 +17,7 @@ export interface Adapter {
   now(): number
 }
 const DAY = 86400000
+const uncertainAccountErrors = new Set(['cancelled', 'timeout', 'protocol', 'device-error', 'keychain-unavailable'])
 export const runnerBundle = (teamId: string) => `io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner.${teamId}`
 // A caller joining shared work may stop waiting without cancelling its owner.
 export function waitForSetup<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -54,10 +55,22 @@ export class IosProvisioning {
   }
   canReply(udid: string) { return this.authJob?.udid === udid && this.status(udid).phase === 'challenge' }
   challengeSubmitted(udid: string, action: 'code' | 'sms' | 'resend' | 'devices') { if (this.canReply(udid)) this.set(udid,{phase:action === 'code' ? 'verifying' : 'sending'}) }
-  async restore() {
+  async restore(signal = new AbortController().signal) {
     const epoch = this.accountEpoch
-    const result = await this.adapter.run('sign', { op: 'account' }, () => {}, new AbortController().signal)
-    if (epoch === this.accountEpoch && !this.disposed) this.account = { authenticated: result.authenticated === true, teams: result.teams || [] }
+    const result = await this.adapter.run('sign', { op: 'account' }, () => {}, signal)
+    if (epoch !== this.accountEpoch || this.disposed || signal.aborted) return false
+    this.account = { authenticated: result.authenticated === true, teams: result.teams || [] }
+    return true
+  }
+  private async reconcileAccount() {
+    // Read the durable result while the account mutation slot is still held.
+    // The window's cancellation cannot cancel this independent confirmation.
+    if (this.disposed || !await this.restore(AbortSignal.timeout(5000))) return false
+    if (this.data.team && !this.account.teams.some(team => team.id === this.data.team?.teamId)) {
+      delete this.data.team
+      await this.adapter.save(this.data)
+    }
+    return true
   }
   async login(udid: string, email: string, password: string, caller?: AbortSignal) {
     caller?.throwIfAborted()
@@ -73,7 +86,11 @@ export class IosProvisioning {
       this.set(udid, { phase: 'team' })
     } catch (e) {
       const code = (e as Error).message
-      this.set(udid, signal.aborted ? { phase: 'cancelled' } : { phase: 'login', error: setupErrors.has(code) ? code : 'device-error' }); throw e
+      const uncertain = signal.aborted || uncertainAccountErrors.has(code) || !setupErrors.has(code)
+      const reconciled = uncertain && await this.reconcileAccount().catch(() => false)
+      const phase = reconciled && this.account.authenticated ? 'team' : signal.aborted ? 'cancelled' : 'login'
+      this.set(udid, { phase, ...(signal.aborted ? {} : { error: setupErrors.has(code) ? code : 'device-error' }) })
+      throw e
     }
     finally { this.authJob = undefined }
   }
@@ -258,7 +275,12 @@ export class IosProvisioning {
       this.account = { authenticated: false, teams: [] }; delete this.data.team
       await this.adapter.save(this.data); signal.throwIfAborted()
       this.set(udid, { phase: 'login' })
-    } catch (e) { if (signal.aborted) this.set(udid, { phase: 'cancelled' }); throw e }
+    } catch (e) {
+      await this.reconcileAccount().catch(() => {})
+      if (!this.account.authenticated) this.set(udid, { phase: 'login' })
+      else if (signal.aborted) this.set(udid, { phase: 'cancelled' })
+      throw e
+    }
     finally { this.logoutJob = undefined }
   }
   dispose() { this.disposed = true; for (const udid of this.jobs.keys()) this.cancel(udid); if (this.authJob) this.cancel(this.authJob.udid); if (this.logoutJob) this.cancel(this.logoutJob.udid); if (this.selection) this.cancel(this.selection.udid) }

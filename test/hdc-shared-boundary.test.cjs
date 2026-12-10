@@ -87,12 +87,14 @@ test('forwarding skips leased and non-TCP mappings and an old release cannot fre
   try {
     assert.equal(lease.port, prior.port)
     prior.release()
-    assert.equal(await base.forwardTcp(key, remote), 43001)
+    const shared = await base.forwardTcp(key, remote)
+    assert.equal(shared.port, 43001)
+    await shared.release()
     assert.deepEqual(writes, [])
   } finally {
     lease.release()
   }
-  assert.equal(await base.forwardTcp(key, remote), 43000)
+  assert.equal((await base.forwardTcp(key, remote)).port, 43000)
 })
 
 test('an endpoint change before a forward write leaves the old device untouched', async () => {
@@ -107,7 +109,7 @@ test('an endpoint change before a forward write leaves the old device untouched'
   const pending = base.forwardTcp(key, remote)
   const stale = assert.rejects(pending, /HDC endpoint changed/)
   replace({ port: 8711 })
-  assert.equal(await base.forwardTcp(key, remote), 43001)
+  assert.equal((await base.forwardTcp(key, remote)).port, 43001)
   list.resolve([])
   await stale
   assert.deepEqual(writes, [])
@@ -147,7 +149,7 @@ test('overlapping forward requests share one failing write and later calls reche
   assert.deepEqual(writes, [[key, 'tcp:43000', remote]])
 
   listed = [{ target: key, local: 'tcp:43000', remote }]
-  assert.equal(await base.forwardTcp(key, remote), 43000)
+  assert.equal((await base.forwardTcp(key, remote)).port, 43000)
   assert.equal(writes.length, 1)
 })
 
@@ -184,7 +186,7 @@ test('reopen waits for the exact forward to become visible after an acknowledgem
   anotherLease.release()
 
   replace({ port: 8711 })
-  assert.equal(await base.forwardTcp(key, remote), 43007)
+  assert.equal((await base.forwardTcp(key, remote)).port, 43007)
   replace({ port: 8710 })
   listed = [
     { target: 'another-device', local: 'tcp:43000', remote },
@@ -192,7 +194,7 @@ test('reopen waits for the exact forward to become visible after an acknowledgem
   ]
   await assert.rejects(base.forwardTcp(key, remote), error => error === failure)
   listed.push({ target: key, local: 'tcp:43000', remote })
-  assert.equal(await base.forwardTcp(key, remote), 43000)
+  await assert.rejects(base.forwardTcp(key, remote), error => error === failure)
   assert.equal(writes.length, 1)
 })
 
@@ -216,7 +218,7 @@ test('a readiness failure and a complete rejection leave the forward safe to req
   await assert.rejects(base.forwardTcp(key, remote), error => error === readinessError)
   assert.deepEqual(attempts, [])
   await assert.rejects(base.forwardTcp(key, remote), { message: reply })
-  assert.equal(await base.forwardTcp(key, remote), 43000)
+  assert.equal((await base.forwardTcp(key, remote)).port, 43000)
   assert.deepEqual(attempts, Array(2).fill('fport tcp:43000 ' + remote))
 })
 

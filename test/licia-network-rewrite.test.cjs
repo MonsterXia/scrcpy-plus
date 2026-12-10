@@ -229,6 +229,10 @@ test('Socket delegates to WebSocket and reconnects before close listeners, witho
   assert.deepEqual(order, ['received', [1000, 1], [1001, 1], [1005, 1], [3001, 2]])
   env.sockets[1].onerror({ code: 'ECONNREFUSED' })
   assert.equal(env.sockets.length, 3)
+  env.sockets[1].onclose({ code: 1006 })
+  env.sockets[1].onmessage({ data: 'stale' })
+  assert.equal(env.sockets.length, 3)
+  assert.deepEqual(order.at(-1), [3001, 2])
   options.reconnect = false
   env.sockets[2].onerror({ code: 'ECONNREFUSED' })
   assert.equal(order.at(-1), 'ECONNREFUSED')

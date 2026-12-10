@@ -2,7 +2,6 @@
 
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import FileStore from 'licia/FileStore'
 import { getUserDataPath } from 'share/main/lib/util'
 import SettingsStore from './SettingsStore'
 
@@ -14,16 +13,16 @@ try {
   if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
 }
 
-let mainStore: FileStore | undefined
-let screencastStore: FileStore | undefined
+let mainStore: SettingsStore | undefined
+let screencastStore: SettingsStore | undefined
 let settingsStore: SettingsStore | undefined
 
 export function getMainStore() {
-  return (mainStore ??= new FileStore(join(dataDirectory, 'main.json')))
+  return (mainStore ??= new SettingsStore(join(dataDirectory, 'main.json')))
 }
 
 export function getScreencastStore() {
-  return (screencastStore ??= new FileStore(join(dataDirectory, 'screencast.json'), {
+  return (screencastStore ??= new SettingsStore(join(dataDirectory, 'screencast.json'), {
     scale: 1,
     alwaysOnTop: false,
   }))

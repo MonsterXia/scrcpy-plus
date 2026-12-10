@@ -6,6 +6,7 @@
 
 function isPrime(value: number): boolean {
   const lastDivisor = Math.floor(Math.sqrt(value))
+  if (lastDivisor === Infinity) return false
   if (typeof value === 'number') {
     if (lastDivisor >= 2 && value % 2 === 0) return false
     for (let divisor = 3; divisor <= lastDivisor; divisor += 2) {

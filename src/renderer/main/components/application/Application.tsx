@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { observer } from 'mobx-react-lite'
 import { useCallback, useMemo, useRef, useState } from 'react'
-import type { IBundleInfo } from 'common/types'
+import type { IAppDeviceScope, IBundleInfo } from 'common/types'
 import { t } from 'common/util'
 import contextMenu from 'share/renderer/lib/contextMenu'
 import { notify } from 'share/renderer/lib/util'
@@ -31,14 +31,17 @@ interface Request {
   action: BundleAction
   info: IBundleInfo
   device: string
+  scope: IAppDeviceScope
   current: () => boolean
 }
 
 export default observer(function Application() {
   const device = store.target?.key
+  const generation = store.target?.connectionGeneration
   const android = store.target?.platform === 'android'
   const preferences = store.application
   const [search, setSearch] = useState('')
+  const [selectedBundle, setSelectedBundle] = useState('')
   const [detail, setDetail] = useState<IBundleInfo>()
   const [pending, setPending] = useState<Request>()
   const [acting, setActing] = useState(false)
@@ -47,14 +50,16 @@ export default observer(function Application() {
   const searchField = useRef<HTMLInputElement>(null)
   const surface = useRef<HTMLDivElement>(null)
   const dismiss = useCallback(() => {
+    setSelectedBundle('')
     setDetail(undefined)
     setPending(undefined)
   }, [])
-  const catalog = useApplicationCatalog(device, android, dismiss)
+  const catalog = useApplicationCatalog(device, generation, android, store.panel === 'application', dismiss)
   const query = search.trim().toLowerCase()
   const matches = useCallback((info: IBundleInfo) =>
     info.label.toLowerCase().includes(query) || info.bundleName.toLowerCase().includes(query), [query])
   const visible = useMemo(() => catalog.entries.filter(matches), [catalog.entries, matches])
+  const selected = visible.find(info => info.bundleName === selectedBundle)
 
   function details(info: IBundleInfo, item?: HTMLElement) {
     opener.current = { name: info.bundleName, item: item ?? document.activeElement as HTMLElement }
@@ -75,19 +80,19 @@ export default observer(function Application() {
 
   async function execute(request: Request) {
     if (operation.current || !request.current()) return
-    const { action, device, info } = request
+    const { action, device, info, scope } = request
     const pkg = info.bundleName
     operation.current = request
     setActing(true)
     try {
       switch (action) {
         case 'open':
-          if (info.mainAbility) await main.startBundle(device, pkg, info.mainAbility)
+          if (info.mainAbility) await main.startBundle(device, pkg, info.mainAbility, scope)
           break
-        case 'stop': await main.stopBundle(device, pkg); break
-        case 'cleanCache': await main.cleanBundleCache(device, pkg); break
-        case 'cleanData': await main.cleanBundleData(device, pkg); break
-        case 'uninstall': await main.uninstallBundle(device, pkg); break
+        case 'stop': await main.stopBundle(device, pkg, scope); break
+        case 'cleanCache': await main.cleanBundleCache(device, pkg, scope); break
+        case 'cleanData': await main.cleanBundleData(device, pkg, scope); break
+        case 'uninstall': await main.uninstallBundle(device, pkg, scope); break
       }
       // A refresh during the write may already have observed the old inventory.
       if (action === 'uninstall') catalog.refresh()
@@ -106,9 +111,9 @@ export default observer(function Application() {
   waiting.current = pending
   function choose(action: BundleAction, info: IBundleInfo) {
     const current = catalog.capture()
-    if (!device || !current() || operation.current || waiting.current) return
+    if (!device || !catalog.scope || !current() || operation.current || waiting.current) return
     if (action === 'cleanCache' && info.supportsCleanCache === false) return
-    const request = { action, device, info, current }
+    const request = { action, device, info, scope: catalog.scope, current }
     if (action === 'open') void execute(request)
     else {
       waiting.current = request
@@ -126,15 +131,25 @@ export default observer(function Application() {
           label: labels[action], enabled: !operation.current && (action !== 'open' || !!info.mainAbility),
           click: () => { if (current()) choose(action, info) },
         })),
-    ])
+    ], current)
   }
 
   const labels = actionLabels()
   const noData = catalog.entries.length === 0
   const blocked = !!detail || !!pending
-  function control(key: string, icon: string, click: () => void, disabled = false, pressed?: boolean) {
+  async function useSystemApps(value: boolean) {
+    try {
+      await preferences.set('sysBundle', value)
+    } catch {
+      notify(t('settingsSaveFailed'), { icon: 'error' })
+    }
+    catalog.refresh()
+  }
+  function control(key: string, icon: string, click: () => void | Promise<void>, disabled = false, pressed?: boolean) {
     return <button type="button" data-action={icon} title={key} aria-label={key}
-      disabled={disabled} aria-pressed={pressed} onClick={click}>
+      disabled={disabled} aria-pressed={pressed} onClick={async () => {
+        try { await click() } catch { notify(t('settingsSaveFailed'), { icon: 'error' }) }
+      }}>
       <span aria-hidden="true" className={'icon-' + icon.replace('-view', '')} />
     </button>
   }
@@ -144,7 +159,9 @@ export default observer(function Application() {
       <header className={Style.heading}>
         <div><h1>{t('application')}</h1><p>{t('applicationDescription')}</p></div>
         <button className={Style.primary} type="button" data-action="add" disabled={!device}
-          onClick={() => { if (device) void installBundles(device) }}>
+          onClick={() => {
+            if (device) void installBundles(device, undefined, catalog.scope ?? { connectionGeneration: generation })
+          }}>
           <span className="icon-add" aria-hidden="true" />{t('install')}
         </button>
       </header>
@@ -153,11 +170,12 @@ export default observer(function Application() {
           placeholder={t('applicationSearch')} onChange={e => setSearch(e.currentTarget.value)} />
         <label className={Style.checkbox}>
           <input type="checkbox" data-action="system" checked={preferences.sysBundle} disabled={!device || catalog.busy}
-            onChange={e => { preferences.set('sysBundle', e.currentTarget.checked); catalog.refresh() }} />
+            onChange={e => void useSystemApps(e.currentTarget.checked)} />
           {t('sysBundle')}
         </label>
         <span className={Style.count} data-application-count>{t('totalBundle', { total: visible.length })}</span>
         <div className={Style.controls}>
+          {control(t('bundleInfo'), 'info', () => { if (selected) details(selected) }, !selected)}
           {control(t('zoomOut'), 'zoom-out', () => preferences.set('itemSize', Math.round(preferences.itemSize * 0.8)),
             noData || preferences.listView || preferences.itemSize < 32)}
           {control(t('zoomIn'), 'zoom-in', () => preferences.set('itemSize', Math.round(preferences.itemSize * 1.2)),
@@ -174,7 +192,8 @@ export default observer(function Application() {
       <div className={Style.body} aria-busy={catalog.busy}>
         {catalog.busy && noData ? <PannelLoading /> :
           <ApplicationCollection entries={catalog.entries} visible={visible} matches={matches}
-            android={android} details={details} launch={info => choose('open', info)} menu={menu} />}
+            android={android} details={details} select={info => setSelectedBundle(info?.bundleName ?? '')}
+            launch={info => choose('open', info)} menu={menu} />}
         {!catalog.busy && !visible.length && !catalog.incomplete && <div className={Style.empty}>
           <span className={device ? 'icon-grid' : 'icon-phone'} aria-hidden="true" />
           <h2>{t(!device ? 'targetNotConnected' : query ? 'applicationNoResults' : 'applicationEmpty')}</h2>

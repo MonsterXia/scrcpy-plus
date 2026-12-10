@@ -34,16 +34,16 @@ export class AutomationFrameSource {
     if (this.disposed) return
     let result: FrameResponse = { ok: false, code: 'UNAVAILABLE' }
     const canvas = this.canvas(), meta = this.latest && { ...this.latest }
-    if (!this.busy && canvas && meta && (request.method === 'metadata' || request.method === 'capture')) {
+    if (canvas && meta && request.method === 'metadata') {
+      result = { ok: true, metadata: meta }
+    } else if (!this.busy && canvas && meta && request.method === 'capture') {
       this.busy = true
       try {
         result = { ok: true, metadata: meta }
-        if (request.method === 'capture') {
-          // toBlob snapshots the bitmap synchronously, before encoding it.
-          const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Encoding failed')), 'image/png'))
-          if (blob.size > 32 * 1024 * 1024) throw new Error('Image too large')
-          result.png = new Uint8Array(await blob.arrayBuffer())
-        }
+        // toBlob snapshots the bitmap synchronously, before encoding it.
+        const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Encoding failed')), 'image/png'))
+        if (blob.size > 32 * 1024 * 1024) throw new Error('Image too large')
+        result.png = new Uint8Array(await blob.arrayBuffer())
         if (this.generation !== meta.generation) result = { ok: false, code: 'UNAVAILABLE' }
       } catch { result = { ok: false, code: 'INTERNAL' } }
       finally { this.busy = false }

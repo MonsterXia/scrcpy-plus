@@ -2,10 +2,13 @@ const assert = require('node:assert/strict')
 const { EventEmitter } = require('node:events')
 const { format } = require('node:util')
 const { test } = require('node:test')
+const fs = require('node:fs/promises')
+const os = require('node:os')
+const path = require('node:path')
 const { setup, load } = require('./helpers/workspace-renderer.cjs')
 setup()
 
-function fixture() {
+function fixture({ filePath = 'chosen-log.txt', filesystem } = {}) {
   const channels = new Map()
   const windows = []
   const events = []
@@ -50,13 +53,18 @@ function fixture() {
     sendTo(...args) { events.push(args) },
   }
   const saves = [], writesToDisk = []
-  const dialogResult = { canceled: false, filePath: 'chosen-log.txt' }
+  const dialogResult = { canceled: false, filePath }
   const writeDiagnostic = (...args) => process.stderr.write(format(...args) + '\n')
   const console = { warn: writeDiagnostic, error: writeDiagnostic }
   const terminal = load('src/share/main/window/terminal.ts', {
     '../lib/window': windowApi,
     '../../common/i18n': { t: key => key },
-    'node:fs/promises': { writeFile: async (...args) => writesToDisk.push(args) },
+    'node:fs/promises': filesystem ?? {
+      mkdtemp: async () => 'fixture-staging',
+      writeFile: async (...args) => writesToDisk.push(args),
+      rename: async () => {},
+      rm: async () => {},
+    },
     electron: {
       ipcMain: { handle(channel, callback) {
         assert.equal(channels.has(channel), false, 'register an IPC handler only once')
@@ -95,10 +103,34 @@ test('export accepts only the log window main frame and writes UTF-8 after the u
   assert.equal(await save(event, text), true)
   assert.equal(saves[0][0], windows[0])
   assert.equal(saves[0][1].defaultPath, 'scrcpy-plus-logs.txt')
-  assert.deepEqual(writesToDisk, [['chosen-log.txt', text, 'utf8']])
+  assert.deepEqual(writesToDisk.map(([file, data]) => [file, data]), [[path.join('fixture-staging', 'export'), text]])
   dialogResult.canceled = true
   assert.equal(await save(event, 'discarded'), false)
   assert.equal(writesToDisk.length, 1)
+})
+
+test('application log export preserves an approved existing file after a partial write fails', async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy-app-logs-'))
+  t.after(() => fs.rm(directory, { recursive: true, force: true }))
+  const filePath = path.join(directory, 'existing.txt')
+  await fs.writeFile(filePath, 'previous log')
+  let fail = true
+  const f = fixture({ filePath, filesystem: { ...fs, async writeFile(file, data, options) {
+    if (!fail) return fs.writeFile(file, data, options)
+    await fs.writeFile(file, 'partial', options)
+    throw Error('synthetic disk failure')
+  } } })
+  f.terminal.showWin()
+  const sender = f.windows[0].webContents
+  const event = { sender, senderFrame: sender.mainFrame }
+  const save = f.channels.get('saveApplicationLogs')
+  await assert.rejects(save(event, 'replacement'), /synthetic disk failure/)
+  assert.equal(await fs.readFile(filePath, 'utf8'), 'previous log')
+  assert.deepEqual(await fs.readdir(directory), ['existing.txt'])
+  fail = false
+  assert.equal(await save(event, 'replacement'), true)
+  assert.equal(await fs.readFile(filePath, 'utf8'), 'replacement')
+  assert.deepEqual(await fs.readdir(directory), ['existing.txt'])
 })
 
 test('log history retains recent output within its size limit', () => {

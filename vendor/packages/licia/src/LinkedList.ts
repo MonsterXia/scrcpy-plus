@@ -17,13 +17,14 @@ declare namespace LinkedList {
 
 declare class LinkedList {
     size: number
-    head: LinkedList.Node
-    tail: LinkedList.Node
+    head: LinkedList.Node | null
+    tail: LinkedList.Node | null
     push(val: any): number
     pop(): any
     unshift(val: any): number
     shift(): any
     find(fn: types.AnyFn): LinkedList.Node | void
+    rmNode(node: LinkedList.Node): void
     delNode(node: LinkedList.Node): void
     forEach(iterator: types.AnyFn, ctx?: any): any
     toArr(): any[]
@@ -81,8 +82,13 @@ const LinkedListConstructor = Class({
         return node.value
     },
     rmNode(this: List, node: Entry) {
-        if (node.list !== this) throw Error('Node does not belong to this list')
         const { next, prev } = node
+        // End removal leaves the node's previous links visible to callers.
+        // Only the live list's reciprocal links establish membership.
+        if (node.list !== this || (prev ? prev.next !== node : node !== this.head) ||
+            (next ? next.prev !== node : node !== this.tail)) {
+            throw Error('Node does not belong to this list')
+        }
         if (next) next.prev = prev
         if (prev) prev.next = next
         if (node === this.head) this.head = next
@@ -92,6 +98,9 @@ const LinkedListConstructor = Class({
         node.prev = null
         node.next = null
         this.size--
+    },
+    delNode(this: List, node: Entry) {
+        this.rmNode(node)
     },
     find(this: List, test: types.AnyFn) {
         for (let node = this.head; node !== null; node = node.next) {

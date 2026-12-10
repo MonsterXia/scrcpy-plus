@@ -3,6 +3,7 @@ import type { WdaClient } from './ios-wda'
 import type { NativeFrame } from './media'
 import { connectIos } from './ios-usbmux'
 import { ownershipRunner, WdaAllocation } from './ios-ownership'
+import { waitForSetup } from '../ios-provisioning/manager'
 
 export class IosVideoParser {
   private buffered = Buffer.alloc(0)
@@ -33,10 +34,19 @@ export class IosVideo {
   private starting?: Promise<void>
   private closing?: Promise<void>
   private watchdog?: ReturnType<typeof setTimeout>
+  private firstFrame = Promise.withResolvers<void>()
+  hasFrames = false
+  rendered = false
   constructor(private client: WdaClient, private session: string,
     private geometry: { width: number; height: number; rotation: number },
     private frame: (frame: NativeFrame) => void, private failed: () => void, private runnerId: string) {}
   private path(route: string) { return `/session/${this.session}/mobilerun/screencapture${route}` }
+  painted() {
+    if (!this.hasFrames) return
+    this.rendered = true
+    this.firstFrame.resolve()
+  }
+  decodeFailed() { this.firstFrame.reject(new Error('iOS first video frame could not be decoded')) }
   start() {
     if (this.starting) return this.starting
     this.starting = this.open()
@@ -59,12 +69,22 @@ export class IosVideo {
     const socket = await connectIos(this.client.udid, capture.port, this.abort.signal)
     this.socket = socket
     if (this.closed) { socket.destroy(); throw new Error('iOS video closed') }
-    const fail = () => { if (!this.closed && !this.failureReported) { this.failureReported = true; this.ready = false; clearTimeout(this.watchdog); this.failed() } }
+    void this.firstFrame.promise.catch(() => {})
+    const fail = () => {
+      if (this.closed || this.failureReported) return
+      this.failureReported = true; this.ready = false
+      clearTimeout(this.watchdog)
+      this.firstFrame.reject(new Error('iOS video disconnected'))
+      this.failed()
+    }
     let configuration: NativeFrame | undefined
     const parser = new IosVideoParser(frame => {
       if (this.closed) return
       if (!this.ready) { if (frame.config) configuration = frame; return }
-      clearTimeout(this.watchdog); this.watchdog = setTimeout(fail, 10000)
+      if (!frame.config && (this.hasFrames || frame.keyFrame)) {
+        this.hasFrames = true
+        clearTimeout(this.watchdog); this.watchdog = setTimeout(fail, 10000)
+      }
       this.frame({ ...frame, rotation: this.geometry.rotation })
     })
     socket.on('data', chunk => { try { parser.push(chunk) } catch { socket.destroy(); fail() } })
@@ -80,8 +100,11 @@ export class IosVideo {
     if (this.failureReported) throw new Error('iOS video disconnected during startup')
     this.ready = true
     if (configuration) this.frame({ ...configuration, rotation: this.geometry.rotation })
-    this.watchdog = setTimeout(fail, 10000)
-    await this.client.request('POST', this.path(`/${this.captureId}/keyframe`), {}, this.abort.signal)
+    const signal = AbortSignal.any([this.abort.signal, AbortSignal.timeout(10000)])
+    await waitForSetup(Promise.all([
+      this.client.request('POST', this.path(`/${this.captureId}/keyframe`), {}, signal),
+      this.firstFrame.promise,
+    ]), signal)
   }
   close(): Promise<void> {
     if (this.closing) return this.closing

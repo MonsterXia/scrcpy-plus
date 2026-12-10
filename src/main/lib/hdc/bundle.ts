@@ -1,8 +1,8 @@
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
-import type { IBundleInfo } from 'common/types'
+import type { IAppDeviceScope, IBundleInfo } from 'common/types'
 import type { DeviceClient } from './serverPort'
 import { handleEvent } from 'share/main/lib/util'
-import { shell } from './base'
+import { bindHdcRoute, shell } from './base'
 import { getBundles } from './bundleList'
 import { isHarmonyBundleName } from './bundleName'
 import { parseForegroundBundle } from './foregroundBundle'
@@ -13,6 +13,7 @@ import { sendAll } from 'share/main/lib/window'
 const logger = log('hdcBundle')
 
 let client: DeviceClient
+type AppRoute = ReturnType<typeof bindHdcRoute>
 
 export { getBundles }
 
@@ -83,9 +84,10 @@ function validateDesktopBundleName(value: unknown, context?: DeviceOperationCont
 export async function getBundleInfos(
   connectKey: string,
   bundleNames: string[],
-  context?: DeviceOperationContext
+  context?: DeviceOperationContext,
+  route?: AppRoute,
 ): Promise<IBundleInfo[]> {
-  const read = (command: string) => shell(connectKey, command, context)
+  const read = route?.shell ?? ((command: string) => shell(connectKey, command, context))
   let labelSupport: Promise<boolean> | undefined
 
   async function resolveLabel(bundleName: string, command: string) {
@@ -144,22 +146,25 @@ export async function getBundleInfos(
       logger.warn('Failed to read bundle info', connectKey, name, error)
     }
   }
+  route?.assertCurrent()
   return infos
 }
 
 async function runBundleCommand(
   connectKey: string,
   words: string[],
-  context?: DeviceOperationContext
+  context?: DeviceOperationContext,
+  route?: AppRoute,
 ) {
-  // Automation needs a status from the device shell. Send the command once.
-  const status = context ? `; printf '\\nSCRCPY_APP_EXIT:%s\\n' "$?"` : ''
-  const output = await shell(connectKey, words.join(' ') + status, context)
+  const command = words.join(' ') + `; printf '\\nSCRCPY_APP_EXIT:%s\\n' "$?"`
+  const output = await (route ? route.shell(command) : shell(connectKey, command, context))
   const failed = /^\s*(?:\[Fail\]|\[E\d{6}\]|error:|failed)/im.test(output)
-  if (context && (failed || !/\nSCRCPY_APP_EXIT:0\r?\n?$/.test(output))) {
+  const success = (context ? /\nSCRCPY_APP_EXIT:0\r?\n?$/ : /(?:^|\n)SCRCPY_APP_EXIT:0\r?\n?$/).test(output)
+  if (context && (failed || !success)) {
     throw new Error('Application operation success was not confirmed')
   }
   if (failed) throw new Error('Application operation failed')
+  if (!success) throw new Error('Application operation success was not confirmed')
 }
 
 function quoteLaunchArgument(value: string) {
@@ -170,52 +175,61 @@ export async function startBundle(
   connectKey: string,
   bundleName: string,
   ability: string,
-  context?: DeviceOperationContext
+  context?: DeviceOperationContext,
+  route?: AppRoute,
 ) {
   validateDesktopBundleName(bundleName, context)
   return runBundleCommand(
     connectKey,
     ['aa', 'start', '-a', quoteLaunchArgument(ability), '-b', quoteLaunchArgument(bundleName)],
-    context
+    context,
+    route,
   )
 }
 
 export async function stopBundle(
   connectKey: string,
   bundleName: string,
-  context?: DeviceOperationContext
+  context?: DeviceOperationContext,
+  route?: AppRoute,
 ) {
   validateDesktopBundleName(bundleName, context)
-  return runBundleCommand(connectKey, ['aa', 'force-stop', bundleName], context)
+  return runBundleCommand(connectKey, ['aa', 'force-stop', bundleName], context, route)
 }
 
 export async function cleanBundleData(
   connectKey: string,
   bundleName: string,
-  context?: DeviceOperationContext
+  context?: DeviceOperationContext,
+  route?: AppRoute,
 ) {
   validateDesktopBundleName(bundleName, context)
-  return runBundleCommand(connectKey, ['bm', 'clean', '-n', bundleName, '-d'], context)
+  return runBundleCommand(connectKey, ['bm', 'clean', '-n', bundleName, '-d'], context, route)
 }
 
 export async function cleanBundleCache(
   connectKey: string,
   bundleName: string,
-  context?: DeviceOperationContext
+  context?: DeviceOperationContext,
+  route?: AppRoute,
 ) {
   validateDesktopBundleName(bundleName, context)
-  return runBundleCommand(connectKey, ['bm', 'clean', '-n', bundleName, '-c'], context)
+  return runBundleCommand(connectKey, ['bm', 'clean', '-n', bundleName, '-c'], context, route)
 }
 
 async function changeInstalledBundle(
   connectKey: string,
   operation: 'install' | 'uninstall',
   operand: string,
-  context?: DeviceOperationContext
+  context?: DeviceOperationContext,
+  route?: AppRoute,
 ) {
   if (!context) {
+    route?.assertCurrent()
     const target = await client.getTarget(connectKey)
-    await target[operation](operand)
+    route?.assertCurrent()
+    await target[operation](operand, route?.assertCurrent)
+    route?.assertCurrent()
     return
   }
 
@@ -233,9 +247,10 @@ async function changeInstalledBundle(
 export async function installBundle(
   connectKey: string,
   hap: string,
-  context?: DeviceOperationContext
+  context?: DeviceOperationContext,
+  route?: AppRoute,
 ) {
-  await changeInstalledBundle(connectKey, 'install', hap, context)
+  await changeInstalledBundle(connectKey, 'install', hap, context, route)
   try {
     sendAll('bundleInstalled', connectKey)
   } catch (error) {
@@ -246,26 +261,44 @@ export async function installBundle(
 export async function uninstallBundle(
   connectKey: string,
   bundleName: string,
-  context?: DeviceOperationContext
+  context?: DeviceOperationContext,
+  route?: AppRoute,
 ) {
   validateDesktopBundleName(bundleName, context)
-  return changeInstalledBundle(connectKey, 'uninstall', bundleName, context)
+  return changeInstalledBundle(connectKey, 'uninstall', bundleName, context, route)
 }
 
 export const getTopBundle = async (connectKey: string, context?: DeviceOperationContext) => {
   return parseForegroundBundle(await shell(connectKey, 'aa dump -a', context))
 }
 
-export async function init(c: DeviceClient) {
+export function init(c: DeviceClient) {
   client = c
 
-  handleEvent('getBundles', getBundles)
-  handleEvent('installBundle', installBundle)
-  handleEvent('getBundleInfos', getBundleInfos)
-  handleEvent('startBundle', startBundle)
-  handleEvent('stopBundle', stopBundle)
-  handleEvent('cleanBundleData', cleanBundleData)
-  handleEvent('cleanBundleCache', cleanBundleCache)
-  handleEvent('uninstallBundle', uninstallBundle)
+  const route = (key: string, scope?: IAppDeviceScope) => {
+    if (!Number.isSafeInteger(scope?.connectionGeneration)) throw new Error('HarmonyOS app device scope is unavailable')
+    return bindHdcRoute(key, scope!.connectionGeneration)
+  }
+  handleEvent('getBundles', async (key: string, system?: boolean, scope?: IAppDeviceScope) => {
+    const owner = route(key, scope)
+    const read = async (command: string) => {
+      const output = await owner.shell(command + `; printf '\\nSCRCPY_APP_EXIT:%s\\n' "$?"`)
+      const status = /\nSCRCPY_APP_EXIT:0\r?\n?$/.exec(output)
+      if (!status || /^\s*(?:\[Fail\]|\[E\d{6}\]|error:|failed(?:\s|$))/im.test(output))
+        throw new Error('HarmonyOS application inventory was not confirmed')
+      return output.slice(0, status.index)
+    }
+    return { names: await getBundles(key, system, undefined, read), scope: { connectionGeneration: owner.generation } }
+  })
+  handleEvent('installBundle', async (key: string, file: string, scope?: IAppDeviceScope) =>
+    installBundle(key, file, undefined, route(key, scope)))
+  handleEvent('getBundleInfos', async (key: string, names: string[], scope?: IAppDeviceScope) =>
+    getBundleInfos(key, names, undefined, route(key, scope)))
+  handleEvent('startBundle', async (key: string, name: string, ability: string, scope?: IAppDeviceScope) =>
+    startBundle(key, name, ability, undefined, route(key, scope)))
+  for (const [channel, command] of Object.entries({ stopBundle, cleanBundleData, cleanBundleCache, uninstallBundle })) {
+    handleEvent(channel, async (key: string, name: string, scope?: IAppDeviceScope) =>
+      command(key, name, undefined, route(key, scope)))
+  }
   handleEvent('getTopBundle', getTopBundle)
 }

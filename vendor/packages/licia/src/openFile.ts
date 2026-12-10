@@ -16,11 +16,17 @@ const openFile: (options?: { accept?: string; multiple?: boolean }) => Promise<F
         if (options.accept) input.setAttribute('accept', options.accept)
         if (options.multiple) input.setAttribute('multiple', '')
         document.body.appendChild(input)
-        input.addEventListener('change', () => {
-            document.body.removeChild(input)
-            // The historical type says File[], but callers receive the original FileList.
-            resolve(input.files as unknown as File[])
-        })
+        const finish = (files: File[]) => {
+            input.removeEventListener('change', change)
+            input.removeEventListener('cancel', cancel)
+            input.parentNode?.removeChild(input)
+            resolve(files)
+        }
+        // The historical successful result is the original FileList.
+        const change = () => finish(input.files as unknown as File[])
+        const cancel = () => finish([])
+        input.addEventListener('change', change)
+        input.addEventListener('cancel', cancel)
         input.click()
     })
 }

@@ -178,7 +178,7 @@ test('layout tree projects XML text and metadata while retaining focus and XPath
   assert.equal(highlighted.length, 1)
   assert.match(highlighted[0].textContent, /^<Label /)
   await act(async () => copyButton().click())
-  assert.deepEqual(copied, ['/Label[2]'])
+  assert.deepEqual(copied, ['/Layout/Label[2]'])
 
   const replacement = parseLayoutXml('<Layout><Replacement /></Layout>')
   await render(null, replacement)

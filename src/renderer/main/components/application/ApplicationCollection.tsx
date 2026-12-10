@@ -50,6 +50,7 @@ interface Props {
   matches: (info: IBundleInfo) => boolean
   android: boolean
   details: (info: IBundleInfo, item: HTMLElement) => void
+  select: (info?: IBundleInfo) => void
   launch: (info: IBundleInfo) => void
   menu: (event: PointerEvent, info: IBundleInfo) => void
 }
@@ -57,7 +58,7 @@ interface Item extends HTMLElement {
   dataGridNode?: { data: { info: IBundleInfo } }
   icon?: { data: { info: IBundleInfo } }
 }
-export default observer(function ApplicationCollection({ entries, visible, matches, android, details, launch, menu }: Props) {
+export default observer(function ApplicationCollection({ entries, visible, matches, android, details, select, launch, menu }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const grid = useRef<DataGrid>(null)
   const dragDepth = useRef(0)
@@ -127,11 +128,13 @@ export default observer(function ApplicationCollection({ entries, visible, match
     {listView ? <Grid data={data} columns={android ? androidColumns.get() : columns.get()}
       uniqueId="bundleName" rowHeight={32} selectable
       onCreate={instance => { grid.current = instance; instance.fit() }}
-      onClick={(_, node) => { if (!Array.isArray(node)) details(node.data.info, node.container) }}
+      onSelect={node => { if (!Array.isArray(node)) select(node.data.info) }}
+      onDeselect={() => select()}
       onDoubleClick={(_, node) => { if (!Array.isArray(node) && node.data.info.mainAbility) launch(node.data.info) }}
       onContextMenu={(event, node) => { if (!Array.isArray(node)) menu(event, node.data.info) }} />
       : <Icons icons={icons} filter={filter} size={itemSize} theme={store.theme}
-        onClick={(_, icon) => details(bundleOf(icon), icon.container)}
+        onSelect={icon => select(bundleOf(icon))}
+        onDeselect={() => select()}
         onContextMenu={(event, icon) => menu(event, bundleOf(icon))}
         onDoubleClick={(_, icon) => {
           const info = bundleOf(icon)

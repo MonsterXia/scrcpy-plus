@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { randomUUID } from 'node:crypto'
+import { createReadStream } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdtemp, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { deviceFilePath, isDeviceFileName, type DeviceFileError, type DeviceFileRequest } from '../../../common/deviceFiles'
@@ -53,10 +54,10 @@ const fail = (code: DeviceFileError) => `{ ${result(code)}; exit; }`
 async function shellResult(backend: DeviceFileTransport, command: string, signal?: AbortSignal) {
   const output = (await backend.shell(command, signal)).trim()
   const value = /^SCRCPY_FILES:(\w+)$/.exec(output)?.[1]
-  if (value === 'ok' || (value && /^\d+$/.test(value))) return value
+  if (value === 'ok' || (value && /^[a-f0-9]{64}$/.test(value))) return value
   if (value === 'exists' || value === 'permission' || value === 'missing' ||
       value === 'notFile' || value === 'notEmpty' || value === 'renameUnsupported' ||
-      value === 'renameRecovery' || value === 'incomplete' ||
+      value === 'digestUnsupported' || value === 'cleanupFailed' || value === 'renameRecovery' || value === 'incomplete' ||
       value === 'publishUnsupported' || value === 'publishRecovery') throw new DeviceFileFailure(value)
   throw new DeviceFileFailure('failed')
 }
@@ -157,10 +158,10 @@ if [ "$reply" = publishRecovery ] ||
    { [ "$reply" != ok ] && [ "$(publish ${held} ${from} ${restoreQuarantine})" != ok ]; }; then
   ${fail('renameRecovery')}
 fi
-rm -f ${held}
-rmdir ${staging} 2>/dev/null
+rm -f ${held} && rmdir ${staging} 2>/dev/null || ${fail('cleanupFailed')}
 ${result('"$reply"')}`, AbortSignal.timeout(120000))
       } catch (error) {
+        if (error instanceof DeviceFileFailure && error.code === 'cleanupFailed') throw new DeviceFileFailure('cleanupFailed', stage)
         // An interrupted shell may already have moved the file into staging.
         // Report the recovery location when the outcome cannot be confirmed.
         if (!(error instanceof DeviceFileFailure) || error.code === 'renameRecovery' || error.code === 'unavailable' || error.code === 'failed') {
@@ -223,9 +224,12 @@ umask 077
 mkdir ${staging} 2>/dev/null && ${result('ok')} || ${fail('permission')}`, AbortSignal.timeout(5000))
     created = true
     backend.signal.throwIfAborted()
+    const digest = await localDigest(local, backend.signal)
     await backend.send(local, payload)
     backend.signal.throwIfAborted()
-    if (await regularFileSize(backend, quote(payload)) !== source.size.toString()) {
+    const current = await stat(local, { bigint: true })
+    if (source.dev !== current.dev || source.ino !== current.ino || source.ctimeNs !== current.ctimeNs ||
+        await deviceDigest(backend, quote(payload)) !== digest) {
       throw new DeviceFileFailure('incomplete')
     }
     beginCommit()
@@ -253,16 +257,24 @@ ${result('ok')}`, AbortSignal.timeout(5000))
   if (failure) throw failure.error
 }
 
-function regularFileSize(backend: DeviceFileBackend, file: string) {
+async function localDigest(file: string, signal: AbortSignal) {
+  const hash = createHash('sha256')
+  const stream = createReadStream(file, { signal })
+  for await (const chunk of stream) hash.update(chunk)
+  return hash.digest('hex')
+}
+
+function deviceDigest(backend: DeviceFileBackend, file: string) {
   return shellResult(backend, `${entryExists(file)} || ${fail('missing')}
 [ ! -L ${file} ] && [ -f ${file} ] || ${fail('notFile')}
 [ -r ${file} ] || ${fail('permission')}
-size=$(stat -c %s ${file}) || ${fail('failed')}
-${result('"$size"')}`)
+command -v sha256sum >/dev/null 2>&1 || ${fail('digestUnsupported')}
+digest=$(sha256sum < ${file}) || ${fail('failed')}
+${result('"${digest%% *}"')}`, backend.signal)
 }
 
 export async function downloadDeviceFile(backend: DeviceFileBackend, remote: string, local: string, beginCommit = () => {}) {
-  const size = await regularFileSize(backend, quote(remote))
+  const digest = await deviceDigest(backend, quote(remote))
   const temporary = await mkdtemp(path.join(path.dirname(local), '.scrcpy-plus-'))
   const staging = path.join(temporary, 'download')
   let failure: { error: unknown } | undefined
@@ -270,7 +282,7 @@ export async function downloadDeviceFile(backend: DeviceFileBackend, remote: str
     await backend.receive(remote, staging)
     const received = await lstat(staging, { bigint: true })
     backend.signal.throwIfAborted()
-    if (!received.isFile() || received.size.toString() !== size) throw new DeviceFileFailure('incomplete')
+    if (!received.isFile() || await localDigest(staging, backend.signal) !== digest) throw new DeviceFileFailure('incomplete')
     beginCommit()
     await publishDownloadedFile(staging, local, backend.signal)
   } catch (error) {

@@ -7,7 +7,6 @@ const os = require('node:os')
 const path = require('node:path')
 const { test } = require('node:test')
 const { setTimeout: delay } = require('node:timers/promises')
-const FileStore = require('licia/FileStore')
 const load = require('./helpers/load-ios.cjs')
 
 const entry = path.resolve(__dirname, '../src/main/lib/store.ts')
@@ -63,7 +62,6 @@ test('import creates an empty data directory and accessors preserve store identi
   await eventually(() => assert.deepEqual(fs.readdirSync(data), []))
 
   const main = stores.getMainStore()
-  assert.ok(main instanceof FileStore)
   const keys = []
   main.each((_, key) => keys.push(key))
   assert.deepEqual(keys, [])
@@ -75,16 +73,13 @@ test('import creates an empty data directory and accessors preserve store identi
   ]), { language: 'system', theme: 'dark', hdcPath: '', killHdcWhenExit: false, betaUpdate: false })
 
   const screencast = stores.getScreencastStore()
-  assert.ok(screencast instanceof FileStore)
   assert.equal(screencast.get('scale'), 1)
   assert.equal(screencast.get('alwaysOnTop'), false)
   assert.strictEqual(stores.getMainStore(), main)
   assert.strictEqual(stores.getScreencastStore(), screencast)
   assert.strictEqual(stores.getSettingsStore(), settings)
   assert.notStrictEqual(main, screencast)
-  await eventually(() => assert.deepEqual(readJson(path.join(data, 'screencast.json')), {
-    scale: 1, alwaysOnTop: false,
-  }))
+  assert.deepEqual(fs.readdirSync(data), ['settings.json'])
 })
 
 test('legacy files retain stored values and unknown keys through normal persistence', async t => {
@@ -107,14 +102,14 @@ test('legacy files retain stored values and unknown keys through normal persiste
   assert.equal(getSettingsStore().get('language'), 'zh-CN')
   assert.equal(getSettingsStore().get('theme'), 'system')
   assert.equal(getSettingsStore().get('unknown'), 9)
-  await eventually(() => {
-    assert.deepEqual(readJson(path.join(data, 'screencast.json')), { scale: 0.5, unknown: 8, alwaysOnTop: false })
-    assert.deepEqual(readJson(path.join(data, 'main.json')), { panel: 'overview', unknown: 7 })
-  })
+  getScreencastStore().set('scale', 1)
+  getMainStore().set('panel', 'files')
+  assert.deepEqual(readJson(path.join(data, 'screencast.json')), { scale: 1, unknown: 8, alwaysOnTop: false })
+  assert.deepEqual(readJson(path.join(data, 'main.json')), { panel: 'files', unknown: 7 })
   assert.equal(fs.readFileSync(path.join(data, 'settings.json'), 'utf8'), files['settings.json'])
 })
 
-test('settings emits only after persistence and window stores write on their normal debounce', async t => {
+test('settings emits only after persistence and workspace stores survive immediate exit', async t => {
   const root = profiles(t)
   const profile = path.join(root, 'first')
   fs.mkdirSync(profile)
@@ -144,18 +139,14 @@ test('settings emits only after persistence and window stores write on their nor
   const screencastPath = path.join(data, 'screencast.json')
   getMainStore().set('panel', 'overview')
   getScreencastStore().set('scale', 0.75)
-  assert.equal(fs.existsSync(mainPath), false)
-  assert.equal(fs.existsSync(screencastPath), false)
-  await eventually(() => {
-    assert.deepEqual(readJson(mainPath), { panel: 'overview' })
-    assert.deepEqual(readJson(screencastPath), { scale: 0.75, alwaysOnTop: false })
-  })
+  assert.deepEqual(readJson(mainPath), { panel: 'overview' })
+  assert.deepEqual(readJson(screencastPath), { scale: 0.75, alwaysOnTop: false })
 
   const second = path.join(root, 'second')
   fs.mkdirSync(second)
   assert.deepEqual(readInFreshProcess(profile), ['overview', 0.75, 'en-US'])
   assert.deepEqual(readInFreshProcess(second), [null, 1, 'system'])
-  assert.deepEqual(readJson(path.join(second, 'data/screencast.json')), { scale: 1, alwaysOnTop: false })
+  assert.deepEqual(fs.readdirSync(path.join(second, 'data')), [])
   assert.deepEqual(fs.readdirSync(data).sort(), ['main.json', 'screencast.json', 'settings.json'])
 })
 
@@ -171,10 +162,10 @@ test('malformed files fall back to defaults on read', async t => {
   assert.equal(getMainStore().get('panel'), undefined)
   assert.equal(getScreencastStore().get('scale'), 1)
   assert.equal(getSettingsStore().get('language'), 'system')
-  await eventually(() => {
-    assert.equal(fs.existsSync(path.join(data, 'main.json')), false)
-    assert.deepEqual(readJson(path.join(data, 'screencast.json')), { scale: 1, alwaysOnTop: false })
-  })
+  getMainStore().set('panel', 'files')
+  getScreencastStore().set('scale', 0.5)
+  assert.deepEqual(readJson(path.join(data, 'main.json')), { panel: 'files' })
+  assert.deepEqual(readJson(path.join(data, 'screencast.json')), { scale: 0.5, alwaysOnTop: false })
 })
 
 test('an occupied data path preserves the file and permits reads with defaults', t => {

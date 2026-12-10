@@ -363,8 +363,7 @@ export default class DataGrid {
       const row = this.header.createTHead().insertRow()
       for (const [index, col] of columns.entries()) {
         const th = document.createElement('th')
-        const label = document.createElement('span')
-        th.append(label)
+        th.scope = 'col'
         this.label(th, col)
         th.onclick = () => {
           if (!this.columns[index]?.sortable) return
@@ -391,7 +390,19 @@ export default class DataGrid {
   private label(th: HTMLTableCellElement, col: IColumn) {
     th.dataset.id = col.id
     th.classList.toggle(prefix + 'sortable', !!col.sortable)
-    if (th.firstChild!.textContent !== col.title) th.firstChild!.textContent = col.title
+    const tag = col.sortable ? 'button' : 'span'
+    let label = th.firstElementChild
+    if (!label || label.localName !== tag) {
+      const replacement = document.createElement(tag)
+      if (col.sortable) {
+        replacement.setAttribute('type', 'button')
+        replacement.className = prefix + 'sort-button'
+      }
+      if (label) label.replaceWith(replacement)
+      else th.prepend(replacement)
+      label = replacement
+    }
+    if (label.textContent !== col.title) label.textContent = col.title
     const order = this.sort?.id === col.id ? this.sort.ascending ? 'ascending' : 'descending' : 'none'
     th.setAttribute('aria-sort', order)
     if (order === 'none') delete th.dataset.order

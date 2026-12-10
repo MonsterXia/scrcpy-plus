@@ -8,8 +8,12 @@ function fixture(t, options = {}) {
   const calls = [], frames = [], states = []
   let rotation = 0
   class WdaClient {
-    async request(method, path, body, signal, timeout) {
+    async request(method, path, body, signal, timeout, onDispatch) {
       calls.push({ method, path, body, timeout })
+      signal?.throwIfAborted()
+      await options.beforeDispatch?.(path)
+      signal?.throwIfAborted()
+      onDispatch?.()
       if (path === '/status') { if(options.failStatus) throw Error('Offline'); return { sessionId: options.statusSession ?? (options.busy ? 'someone-else' : null), value: { ready: true, ...(options.legacy ? {} : {scrcpyPlusProtocolVersion:1,scrcpyPlusRunnerId:options.runnerId || "runner-0001"}) } } }
       if (method === 'DELETE' && options.failDelete) throw Error('WDA HTTP 404')
       if (path === '/session') { if(options.loseSession) {options.statusSession='unacknowledged-session';throw Error('response lost')} if(options.busyRace) return {value:{scrcpyPlusSessionBusy:true}}; return { value: { sessionId: 'our-session' } } }
@@ -18,7 +22,7 @@ function fixture(t, options = {}) {
       if (path.endsWith('/rotation') && options.readDelay) await new Promise(r => setTimeout(r, options.readDelay))
       if (path.endsWith('/rotation')) return { value: { x: 0, y: 0, z: rotation } }
       if (path.endsWith('/source?format=json')) return { value: options.source }
-      if (path.endsWith('/screenshot')) { if(options.failRead) { options.failRead--; throw Error('read ECONNRESET') } return { value: png.toString('base64') } }
+      if (path.endsWith('/screenshot')) { if(options.failRead) { options.failRead--; throw Error('read ECONNRESET') } return { value: (options.screenshot?.(rotation) ?? png).toString('base64') } }
       if (path.includes('/actions') && options.failInput) throw Error('Lost input acknowledgement')
       if (path.includes('/actions')) await options.onAction?.()
       return { value: null }
@@ -106,6 +110,47 @@ test('rotation between press and release prevents input instead of clicking stal
   f.rotate(180)
   await assert.rejects(f.mirror.input({ type: 'touch', action: 'up', x: .5, y: .5 }, { width: 390, height: 844, rotation: 0 }), /changed/)
   assert.equal(f.calls.some(c => c.path.includes('/actions')), false)
+})
+
+test('consecutive rotations before ReplayKit starts retain the same screenshot session and retry with fresh geometry', async t => {
+  const captures = []
+  const video = class {
+    constructor(_client, _session, geometry) { captures.push(geometry.rotation) }
+    async start() {}
+    async close() {}
+  }
+  const f = fixture(t, { video, screenshot(rotation) {
+    if (rotation % 180 === 0) return png
+    const rotated = Buffer.from(png)
+    rotated.writeUInt32BE(png.readUInt32BE(20), 16)
+    rotated.writeUInt32BE(png.readUInt32BE(16), 20)
+    return rotated
+  } })
+  await f.start()
+  for (const rotation of [90, 180]) {
+    f.rotate(rotation)
+    await assert.rejects(f.mirror.setVideo(true), /display changed/)
+    assert.equal(f.states.at(-1), 'video-error')
+    assert.deepEqual(captures, [])
+    assert.equal(f.frames.at(-1).rotation, rotation)
+  }
+  await f.mirror.setVideo(true)
+  assert.deepEqual(captures, [180])
+  assert.equal(f.calls.filter(call => call.path === '/session').length, 1)
+})
+
+test('closing during ReplayKit geometry validation does not reanimate the screenshot or start video', async t => {
+  const options = { video: class { constructor() { assert.fail('video must remain inactive') } } }
+  const f = fixture(t, options)
+  await f.start()
+  const rotationRead = Promise.withResolvers(), finishRotation = Promise.withResolvers()
+  options.onRotation = () => { rotationRead.resolve(); return finishRotation.promise }
+  const video = assert.rejects(f.mirror.setVideo(true), /session closed/)
+  await rotationRead.promise
+  const closing = f.mirror.close()
+  finishRotation.resolve()
+  await Promise.all([video, closing])
+  assert.deepEqual(f.states, ['connected'])
 })
 
 test('live iPhone video checks orientation before touch without another screen hierarchy read', async t => {

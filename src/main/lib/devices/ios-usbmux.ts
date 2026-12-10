@@ -78,10 +78,12 @@ export async function connectIos(udid: string, port: number, signal?: AbortSigna
   stream.setNoDelay(true)
   return stream
 }
-async function lockdownValue(stream: net.Socket, key: string, signal?: AbortSignal) {
+async function lockdownValue(stream: net.Socket, key: string, signal?: AbortSignal, checkTrust = false) {
   const body = Buffer.from(build({ Label: 'scrcpy-plus', Request: 'GetValue', Key: key }))
   const prefix = Buffer.alloc(4); prefix.writeUInt32BE(body.length)
   const reply = decodePlist(await response(stream, Buffer.concat([prefix, body]), false, signal))
+  if (checkTrust && ['PairingDialogResponsePending', 'UserDeniedPairing', 'InvalidHostID', 'PasswordProtected', 'GetProhibited'].includes(reply.Error))
+    throw new IosTrustRequired('Apple device requires trust')
   return typeof reply.Value === 'string' && reply.Value ? reply.Value.slice(0, 256) : undefined
 }
 export async function getIosOverview(target: ITarget, caller?: AbortSignal): Promise<Record<string, string>> {
@@ -105,12 +107,13 @@ export async function getIosOverview(target: ITarget, caller?: AbortSignal): Pro
     return result
   } finally { stream.destroy() }
 }
+class IosTrustRequired extends Error {}
 async function deviceIdentity(id: number) {
   const { stream, value } = await queryMux({ MessageType: 'Connect', DeviceID: id, PortNumber: 32498 }, true) // htons(62078)
   try {
     if (value.Number !== 0) throw new Error('Apple device unavailable')
-    const name = await lockdownValue(stream, 'DeviceName')
-    if (!name) throw new Error('Apple device requires trust')
+    const name = await lockdownValue(stream, 'DeviceName', undefined, true)
+    if (!name) throw new Error('Apple device did not provide its name')
     const model = await lockdownValue(stream, 'ProductType', AbortSignal.timeout(800)).catch(() => undefined)
     return { name, model }
   } finally { stream.destroy() }
@@ -129,8 +132,9 @@ export async function discoverIos(): Promise<ITarget[]> {
   const devices = muxDevices((await queryMux({ MessageType: 'ListDevices' })).value)
   return Promise.all(devices.map(async device => {
     let identity: { name: string; model?: string } = { name: device.serial }
-    let state: ITarget['state'] = 'unauthorized'
-    try { identity = await deviceIdentity(device.id); state = 'ready' } catch { /* USB detection is useful before trust. */ }
+    let state: ITarget['state'] = 'ready'
+    try { identity = await deviceIdentity(device.id) }
+    catch (error) { state = error instanceof IosTrustRequired ? 'unauthorized' : 'unavailable' }
     return { key: `ios:${device.serial}`, connectionId: device.serial, ...identity,
       platform: 'ios' as const, transport: 'usb' as const, state, ohosVersion: '', sdkVersion: '' }
   }))

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { MIMEType } from 'node:util'
 import { AutomationFault, isRecord, MAX_IMAGE_BYTES, MAX_REQUEST_BYTES } from './protocol'
 
 export const FRAME_CONTENT_TYPE = 'application/vnd.scrcpy-plus.frame'
@@ -6,9 +7,13 @@ export const BLOB_CONTENT_TYPE = 'application/vnd.scrcpy-plus.blob'
 export const MAX_WIRE_BYTES = 4 + MAX_REQUEST_BYTES + MAX_IMAGE_BYTES
 
 export function validArtifact(artifact: unknown, length: number): artifact is Record<string, unknown> {
-  if (!isRecord(artifact) || artifact.byteLength !== length) return false
+  if (!isRecord(artifact) || artifact.byteLength !== length ||
+      typeof artifact.artifactId !== 'string' || !artifact.artifactId.trim() ||
+      typeof artifact.mimeType !== 'string') return false
+  let essence: string
+  try { essence = new MIMEType(artifact.mimeType).essence } catch { return false }
 
-  if (artifact.mimeType === 'image/png' || artifact.mimeType === 'image/jpeg') {
+  if (essence === 'image/png' || essence === 'image/jpeg') {
     return length > 0 && length <= MAX_IMAGE_BYTES
   }
   return length <= MAX_REQUEST_BYTES

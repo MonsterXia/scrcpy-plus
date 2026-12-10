@@ -39,20 +39,24 @@ const SocketConstructor = factory.extend({
   connect(this: State) {
     const config = this._options
     const transport = new WebSocket(this._url, config.protocols)
-    transport.onmessage = event => this.emit('message', event)
-    transport.onopen = event => this.emit('open', event)
+    const previous = this._ws
+    this._ws = transport
+    if (previous && previous.readyState < 2) previous.close()
+    transport.onmessage = event => { if (this._ws === transport) this.emit('message', event) }
+    transport.onopen = event => { if (this._ws === transport) this.emit('open', event) }
     transport.onclose = event => {
+      if (this._ws !== transport) return
       const code = event.code
       // The new socket must already exist when close listeners run.
       if (code !== 1000 && code !== 1001 && code !== 1005 && config.reconnect) this.connect()
       this.emit('close', event)
     }
     transport.onerror = event => {
+      if (this._ws !== transport) return
       const error = event as Event & { code?: string }
       if (error && error.code === 'ECONNREFUSED' && config.reconnect) this.connect()
       else this.emit('error', event)
     }
-    this._ws = transport
   },
 }) as typeof Socket
 

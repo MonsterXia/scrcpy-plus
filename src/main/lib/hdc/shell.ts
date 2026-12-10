@@ -2,9 +2,8 @@
 import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
-import type { IpcActivateHarmonyShell, IpcCreateShell, IpcKillShell, IpcWriteShell } from 'common/types'
-import { handleEvent } from 'share/main/lib/util'
-import { sendTo } from 'share/main/lib/window'
+import { bindHdcRoute } from './base'
+import { registerHarmonyToolHandler, type ToolDocument } from './toolDocument'
 import type { DeviceClient } from './serverPort'
 
 interface ShellChannel {
@@ -44,22 +43,21 @@ async function* outputFrames(socket: Socket) {
   if (filled || payload) throw new Error('Incomplete HDC shell frame')
 }
 
-type ShellEvents = {
-  output(id: string, text: string): void
-  ended(id: string): void
-}
-
-function shellSessions(open: (key: string) => Promise<ShellChannel>, events: ShellEvents) {
-  type Session = { channel: ShellChannel; socket: Socket; unclaimed?: ReturnType<typeof setTimeout> }
+export function init(devices: DeviceClient) {
+  type Session = {
+    channel: ShellChannel; socket: Socket; owner: ToolDocument
+    detach: () => void; unclaimed?: ReturnType<typeof setTimeout>
+  }
   const active = new Map<string, Session>()
 
-  const kill: IpcKillShell = id => {
+  const kill = (id: string) => {
     const session = active.get(id)
     if (!session) return
     // Relinquish the handle before destroying the socket; buffered or late
     // device events must not be sent after an explicit close.
     active.delete(id)
     clearTimeout(session.unclaimed)
+    session.detach()
     session.socket.destroy()
   }
 
@@ -69,42 +67,57 @@ function shellSessions(open: (key: string) => Promise<ShellChannel>, events: She
       for await (const frame of outputFrames(session.socket)) {
         if (active.get(id) !== session) return
         const text = decoder.write(frame)
-        if (text) events.output(id, text)
+        if (text) session.owner.send('shellData', id, text)
       }
       if (active.get(id) === session) {
         const tail = decoder.end()
-        if (tail) events.output(id, tail)
+        if (tail) session.owner.send('shellData', id, tail)
       }
     } finally {
       if (active.get(id) === session) {
         kill(id)
-        events.ended(id)
+        session.owner.send('shellEnded', id)
       }
     }
   }
 
-  const create: IpcCreateShell = async key => {
-    const channel = await open(key)
+  registerHarmonyToolHandler('createShell', async (owner, key: string) => {
+    const route = bindHdcRoute(key)
+    const signal = AbortSignal.any([owner.signal, route.signal])
+    signal.throwIfAborted()
+    const channel = await (await devices.getTarget(key)).transport(signal)
     const socket = channel.socket
     if (!socket || socket.destroyed) throw new Error('HDC shell closed during startup')
+    const id = `shell:${randomUUID()}`
+    const abort = () => {
+      if (active.has(id)) {
+        kill(id)
+        owner.send('shellEnded', id)
+      } else socket.destroy()
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    const detach = () => signal.removeEventListener('abort', abort)
     try {
+      signal.throwIfAborted()
+      route.assertCurrent()
       await channel.send(Buffer.from('shell'))
+      signal.throwIfAborted()
       if (socket.destroyed) throw new Error('HDC shell closed during startup')
     } catch (error) {
+      detach()
       socket.destroy()
       throw error
     }
-    const id = `shell:${randomUUID()}`
-    const session: Session = { channel, socket }
+    const session: Session = { channel, socket, owner, detach }
     active.set(id, session)
     session.unclaimed = setTimeout(() => kill(id), ADOPTION_TIMEOUT_MS)
     session.unclaimed.unref()
     return id
-  }
+  })
 
-  const activate: IpcActivateHarmonyShell = id => {
+  registerHarmonyToolHandler('activateHarmonyShell', (owner, id: string) => {
     const session = active.get(id)
-    if (!session) throw new Error('HDC shell session is closed')
+    if (session?.owner !== owner) throw new Error('HDC shell session is closed')
     if (!session.unclaimed) return
     // Invocation completion in the main process does not prove the renderer
     // has adopted its handle. The renderer explicitly enables output, also
@@ -112,30 +125,17 @@ function shellSessions(open: (key: string) => Promise<ShellChannel>, events: She
     clearTimeout(session.unclaimed)
     session.unclaimed = undefined
     void relay(id, session).catch(() => {})
-  }
+  })
 
-  const write: IpcWriteShell = async (id, input) => {
+  registerHarmonyToolHandler('writeShell', async (owner, id: string, input: string | Uint8Array) => {
     const session = active.get(id)
-    if (!session) throw new Error('HDC shell session is closed')
+    if (session?.owner !== owner) throw new Error('HDC shell session is closed')
     const bytes = typeof input === 'string'
       ? Buffer.from(input, 'utf8')
       : Buffer.from(input.buffer, input.byteOffset, input.byteLength)
     await session.channel.send(bytes)
-  }
-
-  return { create, activate, write, kill }
-}
-
-export function init(devices: DeviceClient) {
-  const sessions = shellSessions(
-    async key => (await devices.getTarget(key)).transport(),
-    {
-      output: (id, text) => sendTo('main', 'shellData', id, text),
-      ended: id => sendTo('main', 'shellEnded', id),
-    },
-  )
-  handleEvent('createShell', sessions.create)
-  handleEvent('activateHarmonyShell', sessions.activate)
-  handleEvent('writeShell', sessions.write)
-  handleEvent('killShell', sessions.kill)
+  })
+  registerHarmonyToolHandler('killShell', (owner, id: string) => {
+    if (active.get(id)?.owner === owner) kill(id)
+  })
 }

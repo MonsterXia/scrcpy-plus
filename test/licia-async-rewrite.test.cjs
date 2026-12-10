@@ -329,6 +329,22 @@ test('use mutates registered dependencies, memoizes falsy exports, and invokes b
   use(function () { 'use strict'; assert.equal(this, null); assert.equal(arguments.length, 0) })
 })
 
+test('use keeps dependency names available when a factory needs to be retried', () => {
+  const define = load('define')
+  const deps = ['retry-child']
+  define('retry-child', () => ({ value: 2 }))
+  let attempts = 0
+  define('retry-parent', deps, child => {
+    if (++attempts === 1) throw new Error('retry')
+    return child.value
+  })
+  assert.throws(() => use(['retry-parent'], () => {}), /retry/)
+  assert.deepEqual(deps, ['retry-child'])
+  use(['retry-parent'], value => assert.equal(value, 2))
+  define('cycle-parent', ['cycle-parent'], () => 1)
+  assert.throws(() => use(['cycle-parent'], () => {}), /Circular module dependency/)
+})
+
 test('waitUntil evaluates immediately, returns the truthy value, and only times out on a falsy result', async () => {
   const marker = {}
   let calls = 0

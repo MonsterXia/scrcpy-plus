@@ -8,7 +8,6 @@ const fs = require('node:fs')
 const vm = require('node:vm')
 const { transformSync } = require('esbuild')
 
-// Characterization of the missing cancellation boundary, NOT a timeout fix.
 // Real base.ts -> hdckit Client/Target/Connection -> TCP on an ephemeral loopback
 // port. Only logging/IPC registration and process launch are replaced. No HDC
 // executable, device, device identifier, or installed-application data is used.
@@ -106,8 +105,7 @@ async function fixture(t, { handshake = true, ready = true } = {}) {
     const serverClosed = server.listening
       ? new Promise((resolve) => server.close(resolve))
       : Promise.resolve()
-    // Only the harness owns these sockets. It must also clean up deliberately
-    // stuck readers (destroy without an error does not settle hdckit's reads).
+    // Only the harness owns these sockets and any intentionally stalled readers.
     const sockets = [...peers, ...connections.map((c) => c.socket).filter(Boolean)]
     const closes = sockets.filter((s) => !s.closed).map((s) => new Promise((resolve) => s.once('close', resolve)))
     for (const socket of sockets) socket.destroy()
@@ -222,17 +220,16 @@ test('silent handshake leaves shell pending before a connection can be returned'
   assert.match(pending.error.message, /Channel Hello failed/)
 })
 
-test('ready read can exceed transport waitUntil 10000 ms without timing out', { timeout: 15000 }, async (t) => {
+test('ready read times out and closes its socket without dispatching the command', { timeout: 15000 }, async (t) => {
   const f = await fixture(t, { ready: false })
   const pending = observe(f.base.shell(fixtureKey, 'echo recovery'))
-  const peer = await f.readyRequest.promise
-  // waitUntil checks elapsed time only AFTER the async predicate settles.
-  assert.equal(await deadline(pending.done, 10100), 'pending')
-  assert.equal(f.connections.length, 1)
-  peer.end(frame('ready\n'))
+  await f.readyRequest.promise
   await pending.done
-  assert.equal(pending.state, 'fulfilled')
-  assert.equal(pending.value, 'recovered')
+  assert.equal(pending.state, 'rejected')
+  assert.match(pending.error.message, /Wait timed out after 10000 ms/)
+  assert.equal(f.connections.length, 1)
+  assert.equal(f.connections[0].socket.destroyed, true)
+  assert.deepEqual(f.commands, ['shell echo ready\n'])
 })
 
 test('an outer deadline leaves readAll and its socket alive; late output still succeeds', { timeout: 3000 }, async (t) => {
@@ -272,16 +269,44 @@ test('Connection.end only half-closes TCP; a stalled reader remains and EOF acce
   assert.equal(pending.value, 'partial')
 })
 
-test('socket.destroy without an error closes TCP but does not settle readAll', { timeout: 3000 }, async (t) => {
+test('socket.destroy without an error rejects a partially read frame and clears queued readers', { timeout: 3000 }, async (t) => {
   const f = await fixture(t)
   const pending = observe(f.base.shell(fixtureKey, 'echo synthetic'))
-  await f.commandRequest.promise
+  const peer = await f.commandRequest.promise
   const socket = f.connections.at(-1).socket
+  peer.write(frame('unfinished').subarray(0, 6))
+  await new Promise(resolve => setImmediate(resolve))
+  const queued = observe(f.connections.at(-1).readValue())
   const closed = once(socket, 'close')
   socket.destroy()
   await closed
-  assert.equal(await deadline(pending.done), 'pending')
-  assert.ok(socket.listenerCount('readable') > 0)
+  await Promise.all([pending.done, queued.done])
+  assert.equal(pending.state, 'rejected')
+  assert.match(pending.error.message, /HDC channel closed/)
+  assert.equal(queued.state, 'rejected')
+  assert.equal(socket.listenerCount('readable'), 0)
+  assert.equal(socket.listenerCount('error'), 0)
+  assert.equal(await f.base.shell(fixtureKey, 'echo recovery'), 'recovered')
+})
+
+test('cancelled listTargets closes the silent handshake or stalled response and allows rediscovery', { timeout: 3000 }, async t => {
+  for (const handshake of [false, true]) {
+    const f = await fixture(t, { handshake })
+    const controller = new AbortController()
+    const timeout = new Error('HDC discovery timed out')
+    const pending = assert.rejects(f.client.listTargets(controller.signal), error => error === timeout)
+    await f.accepted.promise
+    if (handshake) await f.commandRequest.promise
+    const socket = f.connections.at(-1).socket
+    controller.abort(timeout)
+    await pending
+    assert.equal(socket.destroyed, true)
+    const fresh = f.client.listTargets()
+    const freshPeer = await new Promise(resolve => f.server.once('connection', resolve))
+    if (!handshake) hello(freshPeer)
+    freshPeer.write(frame(fixtureKey + '\n'))
+    assert.deepEqual(Array.from(await fresh), [fixtureKey])
+  }
 })
 
 test('socket.destroy(error) rejects the real reader, removes read listeners and permits a fresh call', { timeout: 3000 }, async (t) => {

@@ -21,9 +21,10 @@ async function shell(adb: Adb, command: string, timeout = 15000, signal?: AbortS
   return output.slice(0, status.index).trim()
 }
 
-async function currentUser(adb: Adb, signal?: AbortSignal) {
+async function currentUser(adb: Adb, signal?: AbortSignal, expected?: string) {
   const user = await shell(adb, 'am get-current-user', undefined, signal)
   if (!/^\d+$/.test(user)) throw new Error('Cannot determine active Android user')
+  if (expected !== undefined && user !== expected) throw new Error('Active Android user changed')
   return user
 }
 
@@ -40,10 +41,14 @@ function parsePackages(output: string) {
 }
 
 export function androidGetBundles(key: string, system = true) {
+  return androidGetBundleCatalog(key, system).then(({ names }) => names)
+}
+
+export function androidGetBundleCatalog(key: string, system = true, expectedUser?: string) {
   return withAndroidAdb(key, async adb => {
-    const user = await currentUser(adb)
+    const user = await currentUser(adb, undefined, expectedUser)
     const output = await shell(adb, `pm list packages${system ? '' : ' -3'} --user ${user}`)
-    return [...parsePackages(output).keys()].sort()
+    return { names: [...parsePackages(output).keys()].sort(), scope: { androidUserId: user } }
   })
 }
 
@@ -102,10 +107,10 @@ function mapPackageRecord(record: unknown, names: string[], supportsCleanCache: 
   }
 }
 
-export function androidGetBundleInfos(key: string, names: string[], signal?: AbortSignal) {
+export function androidGetBundleInfos(key: string, names: string[], signal?: AbortSignal, expectedUser?: string) {
   const packages = names.map(packageArgument)
   return withAndroidAdb(key, async adb => {
-    const user = await currentUser(adb, signal)
+    const user = await currentUser(adb, signal, expectedUser)
     const cacheOnly = await supportsCacheOnly(adb, signal).catch(() => false)
     signal?.throwIfAborted()
     const infos: IBundleInfo[] = []
@@ -152,11 +157,11 @@ export function androidGetBundleInfos(key: string, names: string[], signal?: Abo
   }, signal)
 }
 
-export function androidStartBundle(key: string, name: string, activity: string, beforeWrite?: () => void) {
+export function androidStartBundle(key: string, name: string, activity: string, beforeWrite?: () => void, expectedUser?: string) {
   packageArgument(name)
   if (!isActivity(name, activity)) throw new Error('Invalid Android activity')
   return withAndroidAdb(key, async adb => {
-    const user = await currentUser(adb)
+    const user = await currentUser(adb, undefined, expectedUser)
     beforeWrite?.()
     const output = await shell(adb, `am start --user ${user} -n '${activity}'`)
     if (!/^Starting: Intent\b/m.test(output) || /^\s*(?:Error|Exception|SecurityException)\b/im.test(output))
@@ -164,10 +169,10 @@ export function androidStartBundle(key: string, name: string, activity: string, 
   })
 }
 
-export function androidStopBundle(key: string, name: string, beforeWrite?: () => void) {
+export function androidStopBundle(key: string, name: string, beforeWrite?: () => void, expectedUser?: string) {
   packageArgument(name)
   return withAndroidAdb(key, async adb => {
-    const user = await currentUser(adb)
+    const user = await currentUser(adb, undefined, expectedUser)
     beforeWrite?.()
     const output = await shell(adb, `am force-stop --user ${user} ${name}`)
     if (output) throw new Error('Android force-stop failed')
@@ -178,12 +183,12 @@ export class AndroidCacheUnsupportedError extends Error {
   constructor() { super('Per-app cache clearing is unavailable') }
 }
 
-async function managePackage(key: string, name: string, action: 'clear' | 'clear-cache' | 'uninstall', beforeWrite?: () => void) {
+async function managePackage(key: string, name: string, action: 'clear' | 'clear-cache' | 'uninstall', beforeWrite?: () => void, expectedUser?: string) {
   packageArgument(name)
   await withAndroidAdb(key, async adb => {
-    const user = await currentUser(adb)
     if (action === 'clear-cache' && !(await supportsCacheOnly(adb)))
       throw new AndroidCacheUnsupportedError()
+    const user = await currentUser(adb, undefined, expectedUser)
     const command = action === 'clear-cache' ? 'clear --cache-only' : action
     beforeWrite?.()
     const output = await shell(adb, `pm ${command} --user ${user} ${name}`, 60000)
@@ -191,13 +196,18 @@ async function managePackage(key: string, name: string, action: 'clear' | 'clear
   })
 }
 
-export const androidCleanBundleData = (key: string, name: string, beforeWrite?: () => void) => managePackage(key, name, 'clear', beforeWrite)
-export const androidCleanBundleCache = (key: string, name: string, beforeWrite?: () => void) => managePackage(key, name, 'clear-cache', beforeWrite)
-export const androidUninstallBundle = (key: string, name: string, beforeWrite?: () => void) => managePackage(key, name, 'uninstall', beforeWrite)
+export const androidCleanBundleData = (key: string, name: string, beforeWrite?: () => void, expectedUser?: string) => managePackage(key, name, 'clear', beforeWrite, expectedUser)
+export const androidCleanBundleCache = (key: string, name: string, beforeWrite?: () => void, expectedUser?: string) => managePackage(key, name, 'clear-cache', beforeWrite, expectedUser)
+export const androidUninstallBundle = (key: string, name: string, beforeWrite?: () => void, expectedUser?: string) => managePackage(key, name, 'uninstall', beforeWrite, expectedUser)
 
 export function androidGetProcesses(key: string) {
+  return androidGetProcessCatalog(key).then(({ rows }) => rows)
+}
+
+export function androidGetProcessCatalog(key: string, expectedUser?: string) {
   return withAndroidAdb(key, async adb => {
-    const user = await currentUser(adb)
+    const user = await currentUser(adb, undefined, expectedUser)
+    const scope = { androidUserId: user }
     const output = await shell(adb, 'ps -A -o PID,UID,USER,PCPU,TIME,RSS,NAME 2>/dev/null || ps')
     const [header, ...lines] = output.split(/\r?\n/)
     if (!/^\s*PID\s+UID\s+USER\s+(?:PCPU|%CPU)\s+TIME\s+RSS\s+NAME\s*$/.test(header)) {
@@ -207,17 +217,18 @@ export function androidGetProcesses(key: string) {
       const pid = fields.indexOf('PID'), userName = fields.indexOf('USER'), rss = fields.indexOf('RSS')
       if (pid < 0 || userName < 0 || fields.at(-1) !== 'NAME')
         throw new Error('Unexpected Android process table')
-      return lines.flatMap(line => {
+      const rows = lines.flatMap(line => {
         const values = line.trim().split(/\s+/)
         if (!/^\d+$/.test(values[pid])) return []
         return [{ pid: values[pid], name: values.at(-1)!, user: values[userName],
           res: /^\d+$/.test(values[rss]) ? `${values[rss]}K` : '' }]
       })
+      return { rows, scope }
     }
 
     const packages = await shell(adb, `pm list packages -U --user ${user}`)
       .then(parsePackages).catch(() => new Map<string, string>())
-    return lines.flatMap(line => {
+    const rows = lines.flatMap(line => {
       const match = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d+)\s+(.+?)\s*$/.exec(line)
       if (!match) return []
       const [, pid, uid, userName, cpu, cpuTime, rss, name] = match
@@ -225,5 +236,6 @@ export function androidGetProcesses(key: string) {
       const bundleName = packages.get(pkg) === uid ? pkg : undefined
       return [{ pid, name, user: userName, '%cpu': cpu, 'time+': cpuTime, res: `${rss}K`, bundleName }]
     })
+    return { rows, scope }
   })
 }

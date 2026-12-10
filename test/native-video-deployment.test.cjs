@@ -23,9 +23,13 @@ async function fixture({ hashFails = false, firstFails = true } = {}) {
       launch = command; running = true
       if (firstFails && selected === 'newest.so') { attempted = true; throw new Error('incompatible extension') }
     }
-    if (command === 'ps -ef') return `UID PID PPID C STIME TTY TIME CMD\n${running ? `shell 123 1 ${launch}` : ''}`
+    if (command === 'ps -ef' || command === 'ps -ef && echo NATIVE_READ_COMPLETE') {
+      return ['UID PID PPID C STIME TTY TIME CMD', ...(running ? [`shell 123 1 0 00:00 ? 00:00 ${launch}`] : []),
+        ...(command.includes('NATIVE_READ_COMPLETE') ? ['NATIVE_READ_COMPLETE'] : [])].join('\n')
+    }
+    if (command === 'cat /proc/123/stat') return `123 (xdevice_scrcpy) S ${'0 '.repeat(18)}456 0`
     if (command.startsWith('test ! -e')) return 'removed'
-    if (command === 'kill -9 123') running = false
+    if (command.includes('kill -9 123')) { running = false; return 'stopped' }
     return ''
   }
   native.openStream = async receive => { receive({ data: Buffer.from([1]), timestamp: 1, keyFrame: true }); return { stop: async () => {} } }
@@ -57,6 +61,23 @@ test('remote digest mismatch never executes uploaded code and removes all sessio
   assert.equal(f.native.name, undefined)
 })
 
+for (const exact of [false, true]) test(`missing native forward acknowledgement requires an exact inventory row (${exact})`, async () => {
+  const f = await fixture({ firstFails: false })
+  const run = f.native.run.bind(f.native)
+  let local, activated = 0
+  f.native.run = async args => {
+    if (args[0] !== 'fport' || args[1] === 'rm') return run(args)
+    if (args[1] === 'ls') return `${exact ? 'synthetic' : 'other-device'} ${local} localabstract:scrcpy_grpc_socket [Forward]`
+    local = args[1]
+    return ''
+  }
+  const activate = f.native.openStream
+  f.native.openStream = async (...args) => { activated++; return activate(...args) }
+  assert.equal(await f.native.start(0.5, () => {}, () => {}), exact)
+  assert.equal(activated, exact ? 1 : 0)
+  await f.native.stop()
+})
+
 for (const prepared of [false, true]) {
   test(`a silent first frame does not invalidate compatibility or probe every library (prepared=${prepared})`, async () => {
     const f = await fixture({ firstFails: false })
@@ -78,7 +99,7 @@ for (const prepared of [false, true]) {
 test('candidate cleanup failure blocks another deployment', async () => {
   const f = await fixture()
   const original = f.native.run
-  f.native.run = args => args[1]?.startsWith('kill -9') ? Promise.reject(new Error('cleanup denied')) : original(args)
+  f.native.run = args => args[1]?.includes('kill -9') ? Promise.reject(new Error('cleanup denied')) : original(args)
   await assert.rejects(f.native.start(0.5, () => {}, () => {}), /cleanup denied/)
   assert.equal(f.calls.filter(args => args[0] === 'file').length, 1)
   assert.ok(f.native.name)
@@ -245,6 +266,28 @@ test('durable ownership is saved before forwarding and cleared only after device
   assert.ok(history.indexOf(records[1]) < history.findIndex(x => typeof x === 'string' && x.startsWith('fport tcp:')))
   await f.native.stop()
   assert.ok(history.findIndex(x => typeof x === 'object' && x.clear) > history.findIndex(x => typeof x === 'string' && x.includes('test ! -e')))
+})
+
+test('normal native stop preserves ownership if process identity changes before device-side stop', async () => {
+  const f = await fixture({ firstFails: false })
+  const run = f.native.run
+  f.native.ownership = { hasRecords: async () => false, save: async () => {}, clear: async () => {} }
+  let guarded = false
+  f.native.run = async args => {
+    const command = args[1]
+    if (command === 'cat /proc/123/stat') return `123 (xdevice_scrcpy) S ${'0 '.repeat(18)}456 0`
+    if (command?.startsWith('processes=$(ps -ef)') && command.includes('kill -9 123')) {
+      guarded = true
+      assert.match(command, /\[ "\$1" = "456" \]/)
+      return ''
+    }
+    return run(args)
+  }
+  await f.native.prepare(1)
+  await assert.rejects(f.native.stop(), /stop unconfirmed/)
+  assert.equal(guarded, true)
+  assert.ok(f.native.name)
+  assert.equal(f.calls.some(args => args[1] === 'kill -9 123'), false)
 })
 
 for (const scenario of ['same', 'replaced', 'unknown']) {

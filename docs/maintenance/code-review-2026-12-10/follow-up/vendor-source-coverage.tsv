@@ -1,0 +1,556 @@
+path	project	structural_findings	typed_promise_findings	verification_depth	note
+vendor/luna-controls/platform.d.ts	luna-controls	0	0	声明与实现 / 契约	核对 isMac 默认导出类型与实现，兼容旧控件快捷键入口；luna-styles-migration。
+vendor/luna-controls/platform.js	luna-controls	0	0	源码语义 / 定向测试	追踪 Licia 的平台结果到命令面板与标签快捷键分支；由 luna-styles-migration 练习当前宿主。
+vendor/luna-controls/widget.d.ts	luna-controls	0	0	声明与实现 / 契约	核对公开 emitter、Selection、主题和子控件 API 与 Widget 实现，供多个独立包使用；luna-styles-migration。
+vendor/luna-controls/widget.js	luna-controls	0	0	源码语义 / 定向测试	查宿主类恢复、同值选项快照、子控件级联销毁和 AbortController DOM 监听清理；luna-styles-migration、luna-grid-candidate。
+vendor/packages/hdckit/src/Hdc.ts	hdckit	0	0	自动检查	—
+vendor/packages/hdckit/src/hdc/ChannelHandShake.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/Client.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/Command.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/Connection.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/ExecCommand.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/Hilog.ts	hdckit	0	0	语义复核及新增回归	—
+vendor/packages/hdckit/src/hdc/ScreenCapture.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/Target.ts	hdckit	1	0	协议或调用链复核	Promise 执行器对定时器返回值的忽略不改变定时器决议
+vendor/packages/hdckit/src/hdc/Tracker.ts	hdckit	0	0	语义复核及新增回归	—
+vendor/packages/hdckit/src/hdc/UiDriver.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/UiTestConnection.ts	hdckit	0	0	语义复核及新增回归	—
+vendor/packages/hdckit/src/hdc/agentCompatibility.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/agentInstall.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/command/GetParametersCommand.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/command/HilogCommand.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/command/ShellCommand.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/command/file.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/command/forward.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/command/install.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/command/reverse.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/command/targets.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/controlPort.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/daemonInventory.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/daemonPreparation.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/daemonStop.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/deviceCommand.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/portMapping.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/serverPid.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/targetList.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/hdc/uiTestFrames.ts	hdckit	0	0	语义复核及新增回归	—
+vendor/packages/hdckit/src/hdc/util.ts	hdckit	0	0	协议或调用链复核	—
+vendor/packages/hdckit/src/index.ts	hdckit	0	0	自动检查	—
+vendor/packages/hdckit/src/types.ts	hdckit	0	0	自动检查	—
+vendor/packages/licia/src/$.ts	licia	0	0	生产链路及既有测试核对	—
+vendor/packages/licia/src/$attr.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/$class.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/$css.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/$data.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/$event.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/$insert.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/$offset.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/$property.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/$remove.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/$safeEls.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/$show.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Benchmark.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Blob.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/BloomFilter.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Caseless.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Channel.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Class.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Color.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Delegator.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Dispatcher.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Emitter.ts	licia	0	0	生产链路及既有测试核对	—
+vendor/packages/licia/src/Enum.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/FileBlobStore.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/FileStore.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/HashTable.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Heap.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/HeapSnapshot.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/I18n.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/JsonTransformer.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/LinkedList.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/LocalStore.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Logger.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/Lru.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/MediaQuery.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/MutationObserver.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/PriorityQueue.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Promise.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/PseudoMap.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Queue.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/QuickLru.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Readiness.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/ReduceStore.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/ResizeSensor.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Select.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Semaphore.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/SessionStore.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/SingleEmitter.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Socket.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Stack.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/State.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Store.ts	licia	0	0	生产链路及既有测试核对	—
+vendor/packages/licia/src/Trace.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Tracing.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Trie.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Tween.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Url.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Validator.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/Wrr.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/abbrev.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/after.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/ajax.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/allKeys.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/ansiColor.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/arrToMap.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/atob.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/average.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/base64.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/before.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/binarySearch.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/bind.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/btoa.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/bubbleSort.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/bytesToStr.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/bytesToWords.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/cacheRequire.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/callbackify.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/camelCase.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/capitalize.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/castPath.ts	licia	0	0	生产链路及既有测试核对	—
+vendor/packages/licia/src/centerAlign.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/cgroup.ts	licia	0	0	语义复核及新增回归	—
+vendor/packages/licia/src/char.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/chunk.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/clamp.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/className.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/cliHelp.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/clone.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/cloneDeep.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/cmpVersion.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/combine.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/compact.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/compose.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/compressImg.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/concat.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/contain.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/container.ts	licia	0	0	语义复核及新增回归	—
+vendor/packages/licia/src/convertBase.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/convertBin.ts	licia	0	0	生产链路及既有测试核对	—
+vendor/packages/licia/src/cookie.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/copy.ts	licia	0	0	语义复核及新增回归	—
+vendor/packages/licia/src/crc1.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/crc16.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/crc32.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/crc8.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/create.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/createAssigner.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/createUrl.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/css.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/cssPriority.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/cssSupports.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/curry.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/dataUrl.ts	licia	0	0	生产链路及既有测试核对	—
+vendor/packages/licia/src/dataView.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/dateFormat.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/debounce.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/debug.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/deburr.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/decodeUriComponent.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/defaults.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/define.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/defineProp.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/defined.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/delRequireCache.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/delay.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/delegate.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/deprecate.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/detectBrowser.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/detectMocha.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/detectOs.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/difference.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/dotCase.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/download.ts	licia	0	0	生产链路及既有测试核对	—
+vendor/packages/licia/src/dpr.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/durationFormat.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/each.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/easing.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/emulateTouch.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/endWith.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/escape.ts	licia	0	0	生产链路及既有测试核对	—
+vendor/packages/licia/src/escapeJsStr.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/escapeRegExp.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/evalCss.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/evalJs.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/every.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/extend.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/extendDeep.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/extendOwn.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/extractBlockCmts.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/extractUrls.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/fetch.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/fibonacci.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/fileSize.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/fileType.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/fileUrl.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/fill.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/filter.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/find.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/findIdx.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/findKey.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/findLastIdx.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/flatten.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/fnArgs.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/fnParams.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/fnv1a.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/format.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/fraction.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/freeze.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/freezeDeep.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/fs.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/fullscreen.ts	licia	0	0	语义复核及新增回归	—
+vendor/packages/licia/src/fuzzySearch.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/gcd.ts	licia	2	0	诊断语义复核	自比较是 NaN 检测
+vendor/packages/licia/src/getPort.ts	licia	0	0	生产链路及既有测试核对	—
+vendor/packages/licia/src/getProto.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/getUrlParam.ts	licia	0	0	生产链路及既有测试核对	—
+vendor/packages/licia/src/golangify.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/h.ts	licia	0	0	生产链路及既有测试核对	—
+vendor/packages/licia/src/has.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/heapSort.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/hex.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/highlight.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/hookFn.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/hotkey.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/hslToRgb.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/html.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/identity.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/idxOf.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/indent.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/inherits.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/ini.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/insertionSort.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/intersect.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/intersectRange.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/invariant.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/invert.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isAbsoluteUrl.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isArgs.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isArr.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isArrBuffer.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/isArrLike.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isAsyncFn.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isBlob.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isBool.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isBrowser.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isBuffer.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isClose.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isCyclic.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isDarkMode.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isDataUrl.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isDate.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isDir.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isDocker.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isEl.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isEmail.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isEmpty.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/isEqual.ts	licia	4	0	诊断语义复核	自比较是 NaN 检测
+vendor/packages/licia/src/isErr.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isEven.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isFile.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isFinite.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isFn.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isFullWidth.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isGeneratorFn.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isHidden.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isInt.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isIp.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isJson.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isLeapYear.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isMac.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/isMap.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isMatch.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isMiniProgram.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isMobile.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isNaN.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isNative.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isNil.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isNode.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isNull.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isNum.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isNumeric.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isObj.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isOdd.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isPlainObj.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isPortFree.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isPrime.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isPrimitive.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isPromise.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isRegExp.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isRelative.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isRetina.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isRunning.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isSet.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isShadowRoot.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isSorted.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isStr.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isStrBlank.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isStream.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isSymbol.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isTypedArr.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isUndef.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/isUrl.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isWeakMap.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isWeakSet.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/isWindows.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/jsonClone.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/jsonp.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/kebabCase.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/keyCode.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/keys.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/kill.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/last.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/lazyImport.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/lazyRequire.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/levenshtein.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/linkify.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/loadCss.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/loadImg.ts	licia	0	0	生产链路及既有测试核对	—
+vendor/packages/licia/src/loadJs.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/longest.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/lowerCase.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/lpad.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/ltrim.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/map.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/mapObj.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/matcher.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/max.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/md5.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/memStorage.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/memoize.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/mergeArr.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/mergeSort.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/meta.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/methods.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/mime.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/min.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/mkdir.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/moment.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/morphDom.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/morse.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/ms.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/naturalSort.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/negate.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/nextTick.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/noop.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/normalizeHeader.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/normalizePath.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/normalizePhone.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/notify.ts	licia	0	0	语义复核及新增回归	—
+vendor/packages/licia/src/now.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/objToStr.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/omit.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/once.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/open.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/openFile.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/optimizeCb.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/ordinal.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/orientation.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/pad.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/pairs.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/parallel.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/parseArgs.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/parseHtml.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/partial.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/pascalCase.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/perfNow.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/pick.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/pipe.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/pluck.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/pointerEvent.ts	licia	0	0	生产链路及既有测试核对	—
+vendor/packages/licia/src/precision.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/prefetch.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/prefix.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/promisify.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/property.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/query.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/quickSort.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/raf.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/random.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/randomBytes.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/randomColor.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/randomId.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/randomItem.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/range.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/rc4.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/ready.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/reduce.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/reduceRight.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/reject.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/remove.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/repeat.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/replaceAll.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/restArgs.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/reverse.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/rgbToHsl.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/ric.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/rmCookie.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/rmdir.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/root.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/rpad.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/rtrim.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/safeCb.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/safeDel.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/safeGet.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/safeSet.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/safeStorage.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/sameOrigin.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/sample.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/scrollTo.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/seedRandom.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/selectionSort.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/selector.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/sha1.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/shebang.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/shellSort.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/shuffle.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/singleton.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/size.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/sizeof.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/sleep.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/slice.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/slugify.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/snakeCase.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/some.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/sortBy.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/sortKeys.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/spaceCase.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/splitCase.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/splitPath.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/stackTrace.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/startWith.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/strHash.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/strToBytes.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/strTpl.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/strWidth.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/stringify.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/stringifyAll.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/stripAnsi.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/stripBom.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/stripCmt.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/stripColor.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/stripHtmlTag.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/stripIndent.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/stripNum.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/sum.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/swap.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/table.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/template.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/theme.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/throttle.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/through.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/tildify.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/timeAgo.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/timeTaken.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/times.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/toArr.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/toAsync.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/toBool.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/toDate.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/toEl.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/toInt.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/toNum.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/toSrc.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/toStr.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/topoSort.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/trigger.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/trim.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/truncate.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/tryIt.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/type.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/types.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/ucs2.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/uncaught.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/unescape.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/union.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/uniqId.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/unique.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/universalify.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/unzip.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/upperCase.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/upperFirst.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/use.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/utf8.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/uuid.ts	licia	0	0	直接生产入口映射	—
+vendor/packages/licia/src/values.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/viewportScale.ts	licia	1	0	诊断语义复核	自比较是 NaN 检测
+vendor/packages/licia/src/vlq.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/waitUntil.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/waterfall.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/wordWrap.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/wordsToBytes.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/workerize.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/wrap.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/wx.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/licia/src/xpath.ts	licia	0	0	生产链路及既有测试核对	—
+vendor/packages/licia/src/zip.ts	licia	0	0	自动检查	深路径存在，未做单项人工语义复核
+vendor/packages/luna-command-palette/src/command-palette/index.ts	luna-command-palette	0	0	源码语义 / 定向测试	兼容命令入口，查输入过滤重置、上下键和提交、空结果、快捷键文字和销毁；luna-styles-migration。无主工作区直接消费者。
+vendor/packages/luna-command-palette/src/command-palette/react.tsx	luna-command-palette	0	0	源码语义 / 定向测试	查旧 React 入口的 ref 转发、选项和命令同步、旧事件移除及 Widget 生命周期；luna-styles-migration。无主工作区直接消费者。
+vendor/packages/luna-command-palette/src/command-palette/style.scss	luna-command-palette			样式语义 / 编译	核对面板滚动、活动项、快捷键与暗色变量和编译后的前缀；luna-styles-migration，无系统主题截图。
+vendor/packages/luna-data-grid/src/data-grid/index.ts	luna-data-grid	0	0	源码语义 / 定向测试	沿进程、应用、WebView、端口表检查稳定 ID、展开/清空选中、数值比较、列宽持久条件、虚拟行和释放全局指针；luna-grid-candidate、debug-workspaces。
+vendor/packages/luna-data-grid/src/data-grid/react.tsx	luna-data-grid	0	0	源码语义 / 定向测试	沿面板 ref/事件确认 React 宿主、显式列传递、表格选项更新、旧回调解绑和 unmount 销毁；luna-grid-candidate、debug-workspaces。
+vendor/packages/luna-data-grid/src/data-grid/style.scss	luna-data-grid			样式语义 / 编译	核对外壳截断、横向同步头、虚拟行尺寸、焦点、aria-sort 对应按钮和高亮；luna-grid-candidate、data-grid-height。系统字体差异待实机。
+vendor/packages/luna-dom-viewer/src/dom-viewer/index.ts	luna-dom-viewer	0	0	源码语义 / 定向测试	沿 Layout/Tree 检查 XML 节点/字面属性、选择祖先、空树、MutationObserver 及 shadow 子树、快捷键和销毁；luna-layout-runtime。
+vendor/packages/luna-dom-viewer/src/dom-viewer/react.tsx	luna-dom-viewer	0	0	源码语义 / 定向测试	沿 Tree 检查 root/可观察选项、选择/取消/上下文菜单监听更新、ref 和清理；luna-layout-runtime、debug-workspaces。
+vendor/packages/luna-dom-viewer/src/dom-viewer/style.scss	luna-dom-viewer			样式语义 / 编译	查树缩进、选中文本与 disclosure 三角形、展开/收起和焦点及明暗色变量；luna-layout-runtime。原生文本缩放待测。
+vendor/packages/luna-dom-viewer/src/share/Component.ts	luna-dom-viewer	0	0	源码语义 / 定向测试	与相同本地布局控件副本核对同一内容，沿实例查宿主类、get/setOption、主题和子组件清理；luna-layout-runtime。
+vendor/packages/luna-dom-viewer/src/share/Selection.ts	luna-dom-viewer	0	0	源码语义 / 定向测试	与相同本地控件副本逐文件核对同一内容，再沿组件查命名空间、DOM 插入/克隆和委派 on/off 身份；luna-layout-runtime。
+vendor/packages/luna-drag-selector/src/drag-selector/index.ts	luna-drag-selector	0	0	源码语义 / 定向测试	沿 IconList 拖选矩形查相对滚动坐标、外部指针、pointercancel/blur 和释放监听；luna-grid-candidate。
+vendor/packages/luna-drag-selector/src/drag-selector/style.scss	luna-drag-selector			样式语义 / 编译	查拖选区域绝对定位、pointer-events、明暗边框及与 IconList 宿主层叠；luna-grid-candidate。系统触控待实机。
+vendor/packages/luna-drag-selector/src/drag-selector/widget.ts	luna-drag-selector	0	0	源码语义 / 定向测试	核对 DragSelector 与 IconList 的轻量基类，显隐、主题和子类销毁时恢复宿主内容；luna-grid-candidate。
+vendor/packages/luna-icon-list/src/icon-list/index.ts	luna-icon-list	0	0	源码语义 / 定向测试	沿应用网格检查分批增量复用图标身份、过滤、范围/多选、点击与双击定时器、拖选取消和销毁；luna-grid-candidate、application-details。
+vendor/packages/luna-icon-list/src/icon-list/react.tsx	luna-icon-list	0	0	源码语义 / 定向测试	沿 ApplicationCollection 检查数据/过滤器变化、实例和事件 ref、React 重绘保留选中、卸载清理；luna-grid-candidate、application-details。
+vendor/packages/luna-icon-list/src/icon-list/style.scss	luna-icon-list			样式语义 / 编译	查图标尺寸、纵向滚动、文本局部截断、选择/拖选类和暗色对比；luna-grid-candidate。系统字体差异待实机。
+vendor/packages/luna-image-viewer/src/image-viewer/index.ts	luna-image-viewer	0	0	源码语义 / 定向测试	沿 Screenshot/LayoutPreview/FilePreview 检查图像交接、加载或错误、元素解绑、旋转缩放与相对指针坐标及销毁；luna-layout-runtime。原生画布待测。
+vendor/packages/luna-image-viewer/src/image-viewer/react.tsx	luna-image-viewer	0	0	源码语义 / 定向测试	沿 Screenshot/LayoutPreview 确认只持有一个 Viewer、图像与主题更新、ref 清空和卸载释放；luna-layout-runtime、debug-workspaces。
+vendor/packages/luna-image-viewer/src/image-viewer/style.scss	luna-image-viewer			样式语义 / 编译	核对溢出、背景、图片动画只改几何和比例标签的可见性；luna-layout-runtime。平台 GPU 和触摸缩放待测。
+vendor/packages/luna-image-viewer/src/share/Component.ts	luna-image-viewer	0	0	源码语义 / 定向测试	与相同本地布局控件副本核对同一内容，沿实例查宿主类、get/setOption、主题和子组件清理；luna-layout-runtime。
+vendor/packages/luna-image-viewer/src/share/Selection.ts	luna-image-viewer	0	0	源码语义 / 定向测试	与相同本地控件副本逐文件核对同一内容，再沿组件查命名空间、DOM 插入/克隆和委派 on/off 身份；luna-layout-runtime。
+vendor/packages/luna-logcat/src/logcat/index.ts	luna-logcat	0	0	源码语义 / 定向测试	沿 Hilog 检查缓冲和列表协作、过滤/清空、换行、文字转义、上下文菜单和销毁；luna-stream-entries、debug-workspaces。各实机日志格式另验。
+vendor/packages/luna-logcat/src/logcat/react.tsx	luna-logcat	0	0	源码语义 / 定向测试	沿 Hilog 核对实例 ref、替换过滤、条目/样式选项、当前上下文菜单回调和卸载销毁；luna-stream-entries、debug-workspaces。
+vendor/packages/luna-logcat/src/logcat/style.scss	luna-logcat			样式语义 / 编译	核对优先级颜色、消息溢出/折行、列表 viewport 和明暗布局；luna-stream-entries。长日志实际渲染另验。
+vendor/packages/luna-logcat/src/share/Component.ts	luna-logcat	0	0	源码语义 / 定向测试	与三个本地流式组件副本核对同一内容，沿实例查共用类、主题、事件、子组件释放及宿主清理；luna-stream-entries。
+vendor/packages/luna-menu/src/menu/index.ts	luna-menu	0	0	源码语义 / 定向测试	沿共享 contextMenu 检查原生 presenter 递归序列化、浏览器层/全屏/子菜单、越界定位、Esc 与焦点恢复；luna-menu-candidate。
+vendor/packages/luna-menu/src/menu/style.scss	luna-menu			样式语义 / 编译	查 glass-pane、边界滚动、禁用/勾选项、分隔线和主题变量；luna-menu-candidate。原生菜单外观依平台。
+vendor/packages/luna-modal/src/modal/appearance.ts	luna-modal	0	0	源码语义 / 定向测试	核对 Licia detectOs 的平台值到 Modal 样式类的映射及旧图标契约；luna-modal-contract、luna-icons。主工作区主要用共享 Dialog。
+vendor/packages/luna-modal/src/modal/dialog.ts	luna-modal	0	0	源码语义 / 定向测试	追踪原生 helper 队列、确认/输入、重复处理保护、Node/Fragment 重用和文字标题；luna-modal-contract。主工作区主要用共享 Dialog。
+vendor/packages/luna-modal/src/modal/frame.ts	luna-modal	0	0	源码语义 / 定向测试	核对宿主类和选项、主题跟踪、容器恢复及重复销毁；luna-modal-contract。系统主题切换仍需实机。
+vendor/packages/luna-modal/src/modal/index.ts	luna-modal	0	0	源码语义 / 定向测试	核对 CJS/ESM 导出解析、语言共享实例和 React 同源入口；luna-modal-contract、luna-icons，桌面语言入口用 i18n。
+vendor/packages/luna-modal/src/modal/react.tsx	luna-modal	0	0	源码语义 / 定向测试	核对 Portal 目标、受控显示、React 节点和关闭/选项更新的生命周期；luna-modal-contract。主工作区主要用共享 Dialog。
+vendor/packages/luna-modal/src/modal/style.scss	luna-modal			样式语义 / 编译	查遮罩、隐藏、内容/按钮、标题折行与明暗对话框；luna-modal-contract。平台缩放仍待实机。
+vendor/packages/luna-notification/src/notification/index.ts	luna-notification	0	0	源码语义 / 定向测试	沿共享 notify 检查 ownerDocument、全屏宿主迁移、合并 max、定时器及销毁，富文本调用方转义；luna-notification。
+vendor/packages/luna-notification/src/notification/style.scss	luna-notification			样式语义 / 编译	核对全屏层的 pointer-events、主题、文字折行和提示排列；luna-notification。系统全屏展示待实机。
+vendor/packages/luna-performance-monitor/src/performance-monitor/index.ts	luna-performance-monitor	0	0	源码语义 / 定向测试	沿进程图表检查受限样本、时间回退、停止/恢复、画布缩放、动画和 observer 销毁；luna-performance-monitor、shared-process-graph。
+vendor/packages/luna-performance-monitor/src/performance-monitor/react.tsx	luna-performance-monitor	0	0	源码语义 / 定向测试	沿 Graph 检查回调/选项接续、实例 ref、重新挂载和释放采样；luna-performance-monitor、shared-process-graph。
+vendor/packages/luna-performance-monitor/src/performance-monitor/style.scss	luna-performance-monitor			样式语义 / 编译	核对画布大小、裁切、标题层、主题对比和响应式宿主；luna-performance-monitor。高 DPI 原生绘制待实机。
+vendor/packages/luna-performance-monitor/src/share/Component.ts	luna-performance-monitor	0	0	源码语义 / 定向测试	与三个本地流式组件副本核对同一内容，沿实例查共用类、主题、事件、子组件释放及宿主清理；luna-stream-entries。
+vendor/packages/luna-setting/src/setting/format.ts	luna-setting	0	0	源码语义 / 定向测试	核对正则复用/跨 window、进度比率和 Markdown 渲染，阻止默认内嵌原始 HTML；luna-styles-migration。
+vendor/packages/luna-setting/src/setting/index.ts	luna-setting	0	0	源码语义 / 定向测试	沿共享 SettingPath 的兼容入口核对公开条目、选中、过滤、字段事件、销毁；luna-styles-migration。主设置页主要用专用表单。
+vendor/packages/luna-setting/src/setting/react.tsx	luna-setting	0	0	源码语义 / 定向测试	沿 SettingPath 查 SSR 导入、条目过滤、受控字段、onSelect 和面板/字段事件，修复 VEND2-08；luna-styles-migration。
+vendor/packages/luna-setting/src/setting/style.scss	luna-setting			样式语义 / 编译	核对 hover/selected、键盘焦点、字段和分隔线、旧类名与配色；luna-styles-migration。原生字体缩放待实机。
+vendor/packages/luna-split-pane/src/share/Component.ts	luna-split-pane	0	0	源码语义 / 定向测试	与相同本地布局控件副本核对同一内容，沿实例查宿主类、get/setOption、主题和子组件清理；luna-layout-runtime。
+vendor/packages/luna-split-pane/src/share/Selection.ts	luna-split-pane	0	0	源码语义 / 定向测试	与相同本地控件副本逐文件核对同一内容，再沿组件查命名空间、DOM 插入/克隆和委派 on/off 身份；luna-layout-runtime。
+vendor/packages/luna-split-pane/src/split-pane/index.ts	luna-split-pane	0	0	源码语义 / 定向测试	沿 Layout 核对最小值、隐藏权重、键盘/指针、ARIA、连续拖动及销毁，修复 VEND2-10；luna-layout-runtime、debug-workspaces。
+vendor/packages/luna-split-pane/src/split-pane/react.tsx	luna-split-pane	0	0	源码语义 / 定向测试	沿 Layout 核对 pane 子项挂载/更新/移除、最新 resize 回调、标签转发和卸载保留 React 节点；luna-layout-runtime。
+vendor/packages/luna-split-pane/src/split-pane/style.scss	luna-split-pane			样式语义 / 编译	核对纵横布局、隐藏、分隔条命中区、焦点描边和溢出；luna-layout-runtime。系统触控与高对比待实机。
+vendor/packages/luna-split-pane/src/split-pane/vue.ts	luna-split-pane	0	0	源码语义 / 构建	查兼容 Vue provide/inject、watchEffect 登记/更新、卸载和 separatorLabel 转发。编译验证，仓库暂无桌面调用方或 Vue 运行时夹具。
+vendor/packages/luna-tab/src/tab/index.ts	luna-tab	0	0	源码语义 / 定向测试	核对邻项回退、选中事件、用户关闭和程序同步的区分、拖动/键盘及销毁，修复 VEND2-09；luna-styles-migration。无主工作区直接消费者。
+vendor/packages/luna-tab/src/tab/react.tsx	luna-tab	0	0	源码语义 / 定向测试	确认 keyed 子项增删、激活更新、手动关闭和受控删除、事件 ref/卸载，修复 VEND2-09；luna-styles-migration。
+vendor/packages/luna-tab/src/tab/style.scss	luna-tab			样式语义 / 编译	核查横向滚动和标签关闭/选中/悬停按钮类、暗色和前缀；luna-styles-migration。无主工作区直接消费者。
+vendor/packages/luna-toolbar/src/toolbar/appearance.ts	luna-toolbar	0	0	源码语义 / 定向测试	核对 Licia detectOs 的平台值到投屏工具条样式类的映射；luna-toolbar-contract、luna-icons。
+vendor/packages/luna-toolbar/src/toolbar/frame.ts	luna-toolbar	0	0	源码语义 / 定向测试	查通用控件主题、子组件销毁、事件转发与宿主类所有权；luna-toolbar-contract。系统主题需实机。
+vendor/packages/luna-toolbar/src/toolbar/index.ts	luna-toolbar	0	0	源码语义 / 定向测试	沿 Toolbar/MirrorToolsPanel 查控件登记与移除、选项和 change 旧值、文本/内容插槽、按钮回调和父级清理；luna-toolbar-contract。
+vendor/packages/luna-toolbar/src/toolbar/react.tsx	luna-toolbar	0	0	源码语义 / 定向测试	沿 Toolbar/MirrorToolsPanel 查 React 子组件值/标签受控、数值输入和下拉回调、DOM/主题更新；luna-toolbar-contract。
+vendor/packages/luna-toolbar/src/toolbar/style.scss	luna-toolbar			样式语义 / 编译	查投屏工具条按钮、平台留白、截断与主题、按下/禁用样式；luna-toolbar-contract。各系统 DPI 待实机。
+vendor/packages/luna-virtual-list/src/share/Component.ts	luna-virtual-list	0	0	源码语义 / 定向测试	与三个本地流式组件副本核对同一内容，沿实例查共用类、主题、事件、子组件释放及宿主清理；luna-stream-entries。
+vendor/packages/luna-virtual-list/src/virtual-list/index.ts	luna-virtual-list	0	0	源码语义 / 定向测试	沿 Logcat 核对动态测量与总高度、补位、跟随底部/手动滚动、缩放失效、取消动画和释放 observer；luna-stream-entries。大量长日志需实机。
+vendor/packages/luna-virtual-list/src/virtual-list/style.scss	luna-virtual-list			样式语义 / 编译	核对 viewport、禁止浏览器锚点、测量层和可见行的变换/溢出；luna-stream-entries。原生滚动手感待测。

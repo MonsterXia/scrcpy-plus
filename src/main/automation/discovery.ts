@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { AutomationFault, isRecord } from '../../common/automation/protocol'
+import { HostFilePublishError, publishDownloadedFile } from '../lib/devices/deviceFileSave'
 
 export interface Discovery { apiVersion: 1; endpoint: string; instanceId: string; token: string; pid: number }
 export function discoveryDirectory(profilePath: string) { return path.join(profilePath, 'automation') }
@@ -63,17 +64,26 @@ export async function acquireOwnership(directory: string, instanceId: string, re
     try {
       const previous = await readPrivateJson(lockPath)
       if (isRecord(previous) && Number.isSafeInteger(previous.pid) && (previous.pid as number) > 0 && !processAlive(previous.pid as number)) await fs.unlink(lockPath)
-    } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
+    } catch (error) {
+      // Older releases created the final path before writing the JSON.
+      if (error instanceof SyntaxError) await fs.unlink(lockPath)
+      else if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
   }
-  let handle
-  try { handle = await fs.open(lockPath, 'wx', 0o600) }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new AutomationFault('BUSY', 'Automation profile is owned; close the existing instance or inspect stale ownership')
+  const staged = path.join(directory, `lock-${randomUUID()}.tmp`)
+  try {
+    const handle = await fs.open(staged, 'wx', 0o600)
+    try {
+      await handle.writeFile(JSON.stringify({ pid: process.pid, instanceId }))
+      await handle.sync()
+    } finally { await handle.close() }
+    await publishDownloadedFile(staged, lockPath, new AbortController().signal)
+  } catch (error) {
+    if (error instanceof HostFilePublishError && error.code === 'exists') {
+      throw new AutomationFault('BUSY', 'Automation profile is owned; close the existing instance or inspect stale ownership')
+    }
     throw error
-  }
-  try { await handle.writeFile(JSON.stringify({ pid: process.pid, instanceId })); await handle.sync() }
-  catch (error) { await fs.unlink(lockPath).catch(() => {}); throw error }
-  finally { await handle.close() }
+  } finally { await fs.unlink(staged).catch(() => {}) }
   return async () => {
     const value = await readPrivateJson(lockPath).catch(() => undefined)
     if (isRecord(value) && value.instanceId === instanceId && value.pid === process.pid) await fs.unlink(lockPath)

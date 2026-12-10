@@ -84,3 +84,21 @@ for (const state of ['unauthorized', 'offline', 'unavailable']) test(`Android ${
  await assert.rejects(controller.start(target.key,ctx()),{code:'UNAVAILABLE'})
  assert.equal(opened,false)
 })
+
+test('a capture acknowledgement cannot cross a main-frame navigation', async () => {
+  const f = fixture()
+  const session = await f.controller.start(target.key, ctx())
+  const win = f.windows[0]
+  f.present(win)
+  const send = win.webContents.send
+  win.webContents.send = (channel, request) => {
+    send(channel, request)
+    // Run navigation after the result is delivered but before the awaiting
+    // controller resumes and records it in the presentation ledger.
+    queueMicrotask(() => win.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false }))
+  }
+  await assert.rejects(f.controller.capture(session.sessionId, {}, { ...ctx(), deadline: Date.now() + 50 }), { code: 'TIMEOUT' })
+  win.webContents.send = send
+  f.present(win, 2)
+  assert.equal((await f.controller.capture(session.sessionId, {}, ctx())).frame.sequence, 2)
+})

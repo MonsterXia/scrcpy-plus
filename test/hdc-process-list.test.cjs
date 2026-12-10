@@ -12,6 +12,7 @@ function fixture(read) {
   })
   const calls = []
   base.init({
+    options: { host: '127.0.0.1', port: 8710 },
     getTarget(device) {
       return {
         async shell(command) {
@@ -21,7 +22,15 @@ function fixture(read) {
       }
     },
   })
-  return { calls, desktop: handlers.get('getProcesses'), scoped: base.getProcesses }
+  return {
+    calls, scoped: base.getProcesses,
+    async desktop(key) {
+      const { generation } = base.bindHdcRoute(key)
+      const { rows, scope } = await handlers.get('getProcesses')(key, { connectionGeneration: generation })
+      assert.equal(scope.connectionGeneration, generation)
+      return rows
+    },
+  }
 }
 
 test('desktop IPC skips top summaries and keeps row order, partial columns and arguments', async () => {

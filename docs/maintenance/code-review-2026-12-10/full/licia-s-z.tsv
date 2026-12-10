@@ -1,0 +1,111 @@
+路径	核对的行为或兼容约定	可定位用例
+vendor/packages/licia/src/Select.ts	元素集合的选择、遍历和链式返回，共用 $ 扩展后的原型	test/licia-input-rewrite.test.cjs、vendor/packages/licia/test/Select.js
+vendor/packages/licia/src/Semaphore.ts	无可用许可时入队，释放时直接移交下一个等待者	test/licia-infrastructure-rewrite.test.cjs、vendor/packages/licia/test/Semaphore.js
+vendor/packages/licia/src/SessionStore.ts	加载模块时固定后端，JSON 解码和删空数据	test/licia-storage-extra-rewrite.test.cjs、vendor/packages/licia/test/SessionStore.js
+vendor/packages/licia/src/SingleEmitter.ts	用监听器快照派发，移除不存在的回调	test/licia-store-log-classes.test.cjs、vendor/packages/licia/test/SingleEmitter.js
+vendor/packages/licia/src/Socket.ts	重连先于 close 监听器，旧连接迟到的消息、错误和关闭事件	test/licia-network-rewrite.test.cjs、vendor/packages/licia/test/Socket.js
+vendor/packages/licia/src/Stack.ts	空栈、出入栈 size 变化和 toArr 的顺序	test/licia-structures-rewrite.test.cjs、vendor/packages/licia/test/Stack.js
+vendor/packages/licia/src/State.ts	允许的源状态集合、自定义转换及事件顺序	test/licia-state.test.cjs、vendor/packages/licia/test/State.js
+vendor/packages/licia/src/Store.ts	多键和单键读写、change 事件观察到的数据	test/licia-store-log-classes.test.cjs、vendor/packages/licia/test/Store.js
+vendor/packages/licia/src/Trace.ts	进程和线程元数据归属、事件序列；旧契约规定移除未命中时的负索引行为	test/licia-infrastructure-rewrite.test.cjs、vendor/packages/licia/test/Trace.js
+vendor/packages/licia/src/Tracing.ts	线程号来源、异步区间 begin/end 配对及 ID 递增	test/licia-infrastructure-rewrite.test.cjs、vendor/packages/licia/test/Tracing.js
+vendor/packages/licia/src/Trie.ts	删除词时节点回收与剩余公共前缀	test/licia-structures-rewrite.test.cjs、vendor/packages/licia/test/Trie.js
+vendor/packages/licia/src/Tween.ts	播放、暂停和结束的状态转换与回调	test/licia-colors-ui.test.cjs、vendor/packages/licia/test/Tween.js
+vendor/packages/licia/src/Url.ts	协议、主机、端口及相对输入拆分后重组	test/licia-url-rewrite.test.cjs、vendor/packages/licia/test/Url.js
+vendor/packages/licia/src/Validator.ts	插件按规则顺序执行，有状态正则的游标遵循既有用例	test/licia-formats-cli.test.cjs、vendor/packages/licia/test/Validator.js
+vendor/packages/licia/src/Wrr.ts	权重更新前校验数值，轮转及空清单状态	test/licia-structures-rewrite.test.cjs、vendor/packages/licia/test/Wrr.js
+vendor/packages/licia/src/safeCb.ts	空值、函数、对象匹配和属性路径选择	test/licia-collection-paths.test.cjs、vendor/packages/licia/test/safeCb.js
+vendor/packages/licia/src/safeDel.ts	删除返回旧值、消耗路径数组，null 中间节点的旧契约	test/licia-algorithms-rewrite.test.cjs、vendor/packages/licia/test/safeDel.js
+vendor/packages/licia/src/safeGet.ts	遇空提前返回，按既有约定消耗调用者提供的路径	test/licia-collection-paths.test.cjs、vendor/packages/licia/test/safeGet.js
+vendor/packages/licia/src/safeSet.ts	中间路径写入的保留名检查，终端赋值与调用方路径变化	test/licia-algorithms-rewrite.test.cjs、vendor/packages/licia/test/safeSet.js
+vendor/packages/licia/src/safeStorage.ts	检查实际读写、探针撞到既有存储键时的数据保留	test/licia-storage-extra-rewrite.test.cjs、vendor/packages/licia/test/safeStorage.js
+vendor/packages/licia/src/sameOrigin.ts	比对 Url 解析器结果，大小写和默认端口的旧约定有显式回归	test/licia-query-rewrite.test.cjs、vendor/packages/licia/test/sameOrigin.js
+vendor/packages/licia/src/sample.ts	只在剩余元素中选取，选取数量截断至长度	test/licia-introspection-rewrite.test.cjs、vendor/packages/licia/test/sample.js
+vendor/packages/licia/src/scrollTo.ts	元素和坐标分支、tolerance 的偏移、Tween 结束回调	test/licia-dom-rewrite.test.cjs、vendor/packages/licia/test/scrollTo.js
+vendor/packages/licia/src/seedRandom.ts	固定种子、浮点与整数输出	test/licia-rng-host-rewrite.test.cjs、vendor/packages/licia/test/seedRandom.js
+vendor/packages/licia/src/selectionSort.ts	比较器遍历及原地交换	test/licia-sorting-rewrite.test.cjs、vendor/packages/licia/test/selectionSort.js
+vendor/packages/licia/src/selector.ts	选择器分词、组合符和重新序列化	test/licia-dom-rewrite.test.cjs、vendor/packages/licia/test/selector.js
+vendor/packages/licia/src/sha1.ts	Node crypto 与字节打包后备分支	test/licia-packaging-rewrite.test.cjs、vendor/packages/licia/test/sha1.js
+vendor/packages/licia/src/shebang.ts	识别字符串起始标记及各行结束符	test/licia-node-io-rewrite.test.cjs、vendor/packages/licia/test/shebang.js
+vendor/packages/licia/src/shellSort.ts	原地排序和早期 gap 负索引行为由兼容用例固定	test/licia-sorting-rewrite.test.cjs、vendor/packages/licia/test/shellSort.js
+vendor/packages/licia/src/shuffle.ts	通过 sample 的完整长度无重复抽取	test/licia-rng-host-rewrite.test.cjs、vendor/packages/licia/test/shuffle.js
+vendor/packages/licia/src/singleton.ts	并发复用、拒绝后的缓存清理和键转换	test/licia-singleton.test.cjs、vendor/packages/licia/test/singleton.js
+vendor/packages/licia/src/size.ts	类数组及普通对象的计数	test/licia-structures-rewrite.test.cjs、vendor/packages/licia/test/size.js
+vendor/packages/licia/src/sizeof.ts	引用重访、Buffer 和字符串的计算方式	test/licia-formats-cli.test.cjs、vendor/packages/licia/test/sizeof.js
+vendor/packages/licia/src/sleep.ts	定时器和 Promise 完成值	test/licia-timed-callbacks.test.cjs、vendor/packages/licia/test/sleep.js
+vendor/packages/licia/src/slice.ts	负索引、空边界和逐项复制	test/licia-array-access.test.cjs、vendor/packages/licia/test/slice.js
+vendor/packages/licia/src/slugify.ts	多字符转写和允许保留的标点	test/licia-text-extra-rewrite.test.cjs、vendor/packages/licia/test/slugify.js
+vendor/packages/licia/src/snakeCase.ts	按 splitCase 分词再连接	test/licia-text-rewrite.test.cjs、vendor/packages/licia/test/snakeCase.js
+vendor/packages/licia/src/some.ts	谓词接收值、键和集合并短路	test/licia-runtime-codecs.test.cjs、vendor/packages/licia/test/some.js
+vendor/packages/licia/src/sortBy.ts	排序键未定义的顺序与同值稳定性	test/licia-sorting-rewrite.test.cjs、vendor/packages/licia/test/sortBy.js
+vendor/packages/licia/src/sortKeys.ts	深拷贝先登记目标，重复引用和环得以保留	test/licia-sorting-rewrite.test.cjs、vendor/packages/licia/test/sortKeys.js
+vendor/packages/licia/src/spaceCase.ts	缩写和分隔符沿用 splitCase	test/licia-text-rewrite.test.cjs、vendor/packages/licia/test/spaceCase.js
+vendor/packages/licia/src/splitCase.ts	连续大写、首尾及重复分隔符	test/licia-formatting-helpers.test.cjs、vendor/packages/licia/test/splitCase.js
+vendor/packages/licia/src/splitPath.ts	路径分隔符、隐藏文件、父目录与扩展名	test/licia-formats-cli.test.cjs、vendor/packages/licia/test/splitPath.js
+vendor/packages/licia/src/stackTrace.ts	采集 V8 帧后在 finally 恢复原 formatter	test/licia-introspection-rewrite.test.cjs、vendor/packages/licia/test/stackTrace.js
+vendor/packages/licia/src/startWith.ts	空串和开头位置语义	test/licia-string-paths.test.cjs、vendor/packages/licia/test/startWith.js
+vendor/packages/licia/src/strHash.ts	按 UTF-16 单元逆序混合，输出无符号值	test/licia-bytes-rewrite.test.cjs、vendor/packages/licia/test/strHash.js
+vendor/packages/licia/src/strToBytes.ts	十六进制、Base64 和默认字符串路径	test/licia-bytes-rewrite.test.cjs、vendor/packages/licia/test/strToBytes.js
+vendor/packages/licia/src/strTpl.ts	嵌套字段查找与缺失值替换	test/licia-collection-paths.test.cjs、vendor/packages/licia/test/strTpl.js
+vendor/packages/licia/src/strWidth.ts	控制字符和代理项的旧宽度约定	test/licia-text-extra-rewrite.test.cjs、vendor/packages/licia/test/strWidth.js
+vendor/packages/licia/src/stringify.ts	当前祖先链上的环、正则、函数与 undefined	test/licia-dom-rewrite.test.cjs、vendor/packages/licia/test/stringify.js
+vendor/packages/licia/src/stringifyAll.ts	深度、枚举性、宿主对象和循环引用	test/licia-introspection-rewrite.test.cjs、vendor/packages/licia/test/stringifyAll.js
+vendor/packages/licia/src/stripAnsi.ts	ANSI 序列匹配与普通文本保留	test/licia-text-extra-rewrite.test.cjs、vendor/packages/licia/test/stripAnsi.js
+vendor/packages/licia/src/stripBom.ts	仅移除一个开头 BOM	test/licia-text-rewrite.test.cjs、vendor/packages/licia/test/stripBom.js
+vendor/packages/licia/src/stripCmt.ts	字符串和转义状态、行注释和块注释	test/licia-text-extra-rewrite.test.cjs、vendor/packages/licia/test/stripCmt.js
+vendor/packages/licia/src/stripColor.ts	颜色终止符的兼容匹配	test/licia-text-extra-rewrite.test.cjs、vendor/packages/licia/test/stripColor.js
+vendor/packages/licia/src/stripHtmlTag.ts	文本标签过滤函数的匹配界限	test/licia-text-extra-rewrite.test.cjs、vendor/packages/licia/test/stripHtmlTag.js
+vendor/packages/licia/src/stripIndent.ts	标签模板替换、混合缩进和外层 trim	test/licia-text-rewrite.test.cjs、vendor/packages/licia/test/stripIndent.js
+vendor/packages/licia/src/stripNum.ts	精度默认值及 toPrecision 范围	test/licia-text-rewrite.test.cjs、vendor/packages/licia/test/stripNum.js
+vendor/packages/licia/src/sum.ts	按原顺序相加及空集合	test/licia-numeric-rewrite.test.cjs、vendor/packages/licia/test/sum.js
+vendor/packages/licia/src/swap.ts	先读取两个元素再交换，同一索引和稀疏数组	test/licia-sorting-rewrite.test.cjs、vendor/packages/licia/test/swap.js
+vendor/packages/licia/src/table.ts	行补宽、测量、边界绘制与解析，空输入错误有显式测试	test/licia-structures-rewrite.test.cjs、vendor/packages/licia/test/table.js
+vendor/packages/licia/src/template.ts	转义、插值、求值分支及 helpers 的作用域	test/licia-formats-cli.test.cjs、vendor/packages/licia/test/template.js
+vendor/packages/licia/src/theme.ts	启动主题、媒体查询和切换通知	test/licia-colors-ui.test.cjs、vendor/packages/licia/test/theme.js
+vendor/packages/licia/src/throttle.ts	调用 debounce 的前沿触发分支	test/licia-timed-callbacks.test.cjs、vendor/packages/licia/test/throttle.js
+vendor/packages/licia/src/through.ts	Transform 的 transform/flush 与对象模式	test/licia-async-rewrite.test.cjs、vendor/packages/licia/test/through.js
+vendor/packages/licia/src/tildify.ts	home 本身、同名前缀的兄弟目录及路径边界	test/licia-text-extra-rewrite.test.cjs、vendor/packages/licia/test/tildify.js
+vendor/packages/licia/src/timeAgo.ts	过去/未来、单位转换和 i18n 选择	test/licia-clocks-version-rewrite.test.cjs、vendor/packages/licia/test/timeAgo.js
+vendor/packages/licia/src/timeTaken.ts	前后时钟差值及回调错误传播	test/licia-clocks-version-rewrite.test.cjs、vendor/packages/licia/test/timeTaken.js
+vendor/packages/licia/src/times.ts	下标、回调调用次数与结果顺序	test/licia-async-rewrite.test.cjs、vendor/packages/licia/test/times.js
+vendor/packages/licia/src/toArr.ts	类数组、空值、字符串和数组引用保留	test/licia-formatting-helpers.test.cjs、vendor/packages/licia/test/toArr.js
+vendor/packages/licia/src/toAsync.ts	生成器有效性、yield 的成功及拒绝传播	test/licia-async-rewrite.test.cjs、vendor/packages/licia/test/toAsync.js
+vendor/packages/licia/src/toBool.ts	空串、false、0 的字符串分支	test/licia-formatting-helpers.test.cjs、vendor/packages/licia/test/toBool.js
+vendor/packages/licia/src/toDate.ts	Date 引用保留、本地年月日及默认当前时间	test/licia-formats-cli.test.cjs、vendor/packages/licia/test/toDate.js
+vendor/packages/licia/src/toEl.ts	Range 与备用文档片段的入口及首节点	test/licia-renderer-dom.test.cjs、vendor/packages/licia/test/toEl.js
+vendor/packages/licia/src/toInt.ts	负零、无穷大和余数截断行为	test/licia-numeric-rewrite.test.cjs、vendor/packages/licia/test/toInt.js
+vendor/packages/licia/src/toNum.ts	boxed number、原始值与对象转换顺序	test/licia-value-utilities.test.cjs、vendor/packages/licia/test/toNum.js
+vendor/packages/licia/src/toSrc.ts	函数字符串化失败的兜底	test/licia-introspection-rewrite.test.cjs、vendor/packages/licia/test/toSrc.js
+vendor/packages/licia/src/toStr.ts	null/undefined 空串分支与对象 toString	test/licia-collection-paths.test.cjs、vendor/packages/licia/test/toStr.js
+vendor/packages/licia/src/topoSort.ts	端点去重、依赖顺序及环的检测	test/licia-algorithms-rewrite.test.cjs、vendor/packages/licia/test/topoSort.js
+vendor/packages/licia/src/trigger.ts	选择器与 DOM 目标的事件派发	test/licia-dom-rewrite.test.cjs、vendor/packages/licia/test/trigger.js
+vendor/packages/licia/src/trim.ts	原生空白与自定义字符集双端处理	test/licia-string-paths.test.cjs、vendor/packages/licia/test/trim.js
+vendor/packages/licia/src/truncate.ts	后缀、单词边界及默认宽度	test/licia-text-extra-rewrite.test.cjs、vendor/packages/licia/test/truncate.js
+vendor/packages/licia/src/tryIt.ts	同步回调抛错后的错误转发，由兼容用例固定	test/licia-async-rewrite.test.cjs、vendor/packages/licia/test/tryIt.js
+vendor/packages/licia/src/type.ts	类型标记、NaN 和可选大小写	test/licia-dom-rewrite.test.cjs、vendor/packages/licia/test/type.js
+vendor/packages/licia/src/types.ts	仅类型成员与运行时 CommonJS 导出的边界	test/licia-network-rewrite.test.cjs、vendor/packages/licia/test/types.js
+vendor/packages/licia/src/ucs2.ts	非配对代理项、完整码点及分段编码	test/licia-runtime-codecs.test.cjs、vendor/packages/licia/test/ucs2.js
+vendor/packages/licia/src/uncaught.ts	Node 与浏览器错误事件的绑定及监听	test/licia-platform-rewrite.test.cjs、vendor/packages/licia/test/uncaught.js
+vendor/packages/licia/src/unescape.ts	单次实体解码与无实体时的快路径	test/licia-text-extra-rewrite.test.cjs、vendor/packages/licia/test/unescape.js
+vendor/packages/licia/src/union.ts	展平和 unique 的后出现项保留	test/licia-collections-rewrite.test.cjs、vendor/packages/licia/test/union.js
+vendor/packages/licia/src/uniqId.ts	模块级递增与可选前缀	test/licia-formatting-helpers.test.cjs、vendor/packages/licia/test/uniqId.js
+vendor/packages/licia/src/unique.ts	自定义比较、相同项保留顺序	test/licia-formatting-helpers.test.cjs、vendor/packages/licia/test/unique.js
+vendor/packages/licia/src/universalify.ts	回调或 Promise 模式及接收者转发	test/licia-async-rewrite.test.cjs、vendor/packages/licia/test/universalify.js
+vendor/packages/licia/src/unzip.ts	快照最宽行，空集合及短行填充按回归约定	test/licia-packaging-rewrite.test.cjs、vendor/packages/licia/test/unzip.js
+vendor/packages/licia/src/upperCase.ts	宿主区域语言大小写规则	test/licia-text-rewrite.test.cjs、vendor/packages/licia/test/upperCase.js
+vendor/packages/licia/src/upperFirst.ts	首个 UTF-16 单元转换和空串	test/licia-formatting-helpers.test.cjs、vendor/packages/licia/test/upperFirst.js
+vendor/packages/licia/src/use.ts	依赖工厂异常后重试、循环检测和成功解析后的缓存	test/licia-async-rewrite.test.cjs、vendor/packages/licia/test/use.js
+vendor/packages/licia/src/utf8.ts	码点和续字节解码及不完整末尾	test/licia-runtime-codecs.test.cjs、vendor/packages/licia/test/utf8.js
+vendor/packages/licia/src/uuid.ts	连字符、版本和 variant 的位设置	test/licia-runtime-codecs.test.cjs、vendor/packages/licia/test/uuid.js
+vendor/packages/licia/src/values.ts	沿 keys 返回的顺序收集值	test/licia-storage-extra-rewrite.test.cjs、vendor/packages/licia/test/values.js
+vendor/packages/licia/src/viewportScale.ts	优先查找缩放设置，缺失和无效内容返回默认值	test/licia-dom-interfaces.test.cjs、vendor/packages/licia/test/viewportScale.js
+vendor/packages/licia/src/vlq.ts	符号折叠、连续位和未终止组	test/licia-bytes-rewrite.test.cjs、vendor/packages/licia/test/vlq.js
+vendor/packages/licia/src/waitUntil.ts	首次立即求值，旧契约允许耗时条件先返回真值	test/licia-async-rewrite.test.cjs、vendor/packages/licia/test/waitUntil.js
+vendor/packages/licia/src/waterfall.ts	回调参数透传、提前报错和空任务异步结束	test/licia-async-rewrite.test.cjs、vendor/packages/licia/test/waterfall.js
+vendor/packages/licia/src/wordWrap.ts	LF 分行、保留空白和无效宽度的兼容回归	test/licia-text-extra-rewrite.test.cjs、vendor/packages/licia/test/wordWrap.js
+vendor/packages/licia/src/wordsToBytes.ts	按字节位移顺序拆分字	test/licia-bytes-rewrite.test.cjs、vendor/packages/licia/test/wordsToBytes.js
+vendor/packages/licia/src/workerize.ts	跨线程拒绝、无法克隆的异步结果及 Worker 故障清空等待者	test/licia-rng-host-rewrite.test.cjs、vendor/packages/licia/test/workerize.js
+vendor/packages/licia/src/wrap.ts	包装函数与原函数的参数和接收者	test/licia-text-extra-rewrite.test.cjs、vendor/packages/licia/test/wrap.js
+vendor/packages/licia/src/wx.ts	筛选异步小程序 API，转发宿主和成功/失败回调	test/licia-rng-host-rewrite.test.cjs、vendor/packages/licia/test/wx.js
+vendor/packages/licia/src/xpath.ts	节点类型、同名兄弟序号和根路径	test/licia-renderer-dom.test.cjs、vendor/packages/licia/test/xpath.js
+vendor/packages/licia/src/zip.ts	按参数行转置，空集合处理沿用 unzip	test/licia-packaging-rewrite.test.cjs、vendor/packages/licia/test/zip.js

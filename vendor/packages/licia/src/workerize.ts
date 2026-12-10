@@ -18,19 +18,19 @@ declare const postMessage: (reply: WorkerReply) => void
 // and the worker's globals. The supplied function must also be self-contained.
 function handleWorkerCalls(fn: types.AnyFn) {
     return ({ data: [id, args] }: MessageEvent<WorkerRequest>) => {
+        const fail = (reason: any) => {
+            const message = reason && typeof reason.message === 'string' ? reason.message : String(reason)
+            postMessage([id, message])
+        }
+        const reply = (value: any) => {
+            try { postMessage([id, null, value]) } catch (error) { fail(error) }
+        }
         try {
             const result = fn.apply(fn, args)
-            if (result && (typeof result === 'object' || typeof result === 'function') &&
-                typeof result.then === 'function' && typeof result.catch === 'function') {
-                result.then(
-                    (value: any) => postMessage([id, null, value]),
-                    (error: Error) => postMessage([id, error.message]),
-                )
-            } else {
-                postMessage([id, null, result])
-            }
+            if (result && typeof result.then === 'function') result.then(reply, fail)
+            else reply(result)
         } catch (error) {
-            postMessage([id, (error as Error).message])
+            fail(error)
         }
     }
 }
@@ -42,8 +42,21 @@ function workerize(fn: types.AnyFn): types.AnyFn {
         [id: string]: { resolve: (value: any) => void; reject: (error: any) => void }
     } = {}
 
+    let terminalError: Error | undefined
+    const stop = (error: Error) => {
+        terminalError = error
+        for (const id of Object.keys(pending)) {
+            pending[id].reject(error)
+            delete pending[id]
+        }
+        worker.terminate()
+    }
+    worker.onerror = event => stop(new Error(event.message || 'Worker failed'))
+    worker.onmessageerror = () => stop(new Error('Worker response could not be decoded'))
+
     worker.onmessage = ({ data: [id, error, value] }: MessageEvent<WorkerReply>) => {
         const call = pending[id]
+        if (!call) return
         delete pending[id]
         if (isStr(error)) call.reject(new Error(error))
         else if (error) call.reject(error)
@@ -54,6 +67,7 @@ function workerize(fn: types.AnyFn): types.AnyFn {
         const id = uniqId('workerize')
         const PromiseImpl: typeof Promise = root.Promise
         return new PromiseImpl((resolve, reject) => {
+            if (terminalError) { reject(terminalError); return }
             pending[id] = { resolve, reject }
             try {
                 worker.postMessage([id, args])

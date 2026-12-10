@@ -18,6 +18,12 @@ export class AdbSyncSocketLocked implements AsyncExactReadable {
     readonly #socketLock: AutoResetEvent;
     readonly #writeLock = new AutoResetEvent();
     readonly #combiner: BufferCombiner;
+    readonly #closeSocket: () => Promise<void>;
+    #closing: Promise<void> | undefined;
+
+    get closed() {
+        return this.#closing !== undefined;
+    }
 
     get position() {
         return this.#readable.position;
@@ -28,11 +34,13 @@ export class AdbSyncSocketLocked implements AsyncExactReadable {
         readable: BufferedReadableStream,
         bufferSize: number,
         lock: AutoResetEvent,
+        closeSocket: () => Promise<void> = async () => {},
     ) {
         this.#writer = writer;
         this.#readable = readable;
         this.#socketLock = lock;
         this.#combiner = new BufferCombiner(bufferSize);
+        this.#closeSocket = closeSocket;
     }
 
     #write(buffer: Uint8Array) {
@@ -77,33 +85,37 @@ export class AdbSyncSocketLocked implements AsyncExactReadable {
         this.#socketLock.notifyOne();
     }
 
-    async close() {
-        await this.#readable.cancel();
+    close() {
+        return this.#closing ??= (async () => {
+            await Promise.all([this.#readable.cancel(), this.#closeSocket()]);
+        })();
     }
 }
 
 export class AdbSyncSocket {
     readonly #lock = new AutoResetEvent();
-    readonly #socket: AdbSocket;
     readonly #locked: AdbSyncSocketLocked;
 
     constructor(socket: AdbSocket, bufferSize: number) {
-        this.#socket = socket;
         this.#locked = new AdbSyncSocketLocked(
             socket.writable.getWriter(),
             new BufferedReadableStream(socket.readable),
             bufferSize,
             this.#lock,
+            async () => { await socket.close(); },
         );
     }
 
     async lock() {
         await this.#lock.wait();
+        if (this.#locked.closed) {
+            this.#lock.notifyOne();
+            throw new Error("ADB SYNC socket closed");
+        }
         return this.#locked;
     }
 
     async close() {
         await this.#locked.close();
-        await this.#socket.close();
     }
 }

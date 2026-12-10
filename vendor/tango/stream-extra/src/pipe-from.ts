@@ -17,12 +17,19 @@ export function pipeFrom<W, T>(
     const writer = pair.writable.getWriter();
     const pipe = pair.readable.pipeTo(writable);
     return new WritableStream<T>({
+        start(controller) {
+            // A sink error can occur before the wrapper's close is called.
+            void pipe.catch((error) => controller.error(error));
+        },
         async write(chunk) {
             await writer.write(chunk);
         },
         async close() {
             await writer.close();
             await pipe;
+        },
+        async abort(reason) {
+            await writer.abort(reason);
         },
     });
 }

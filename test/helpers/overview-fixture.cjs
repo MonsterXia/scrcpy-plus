@@ -28,7 +28,7 @@ function load(file, imports = {}, globals = {}) {
   let code = fs.readFileSync(filename, 'utf8')
   if (/\.tsx?$/.test(file)) code = transformSync(code, { loader: file.endsWith('.tsx') ? 'tsx' : 'ts', format: 'cjs', jsx: 'automatic' }).code
   vm.runInNewContext(code, {
-    module, exports: module.exports, Buffer, AbortController, setTimeout, clearTimeout,
+    module, exports: module.exports, Buffer, AbortController, AbortSignal, setTimeout, clearTimeout,
     require(id) { return Object.hasOwn(imports, id) ? imports[id] : localRequire(id) },
     ...globals,
   }, { filename })

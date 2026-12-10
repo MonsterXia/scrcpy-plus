@@ -22,6 +22,7 @@ export class AutomationController {
   readonly queue = new DeviceInputQueue()
   private frames = new FrameLedger()
   private bridge: AutomationFrameBridge
+  private presentations = new Map<string, symbol>()
   private sources = new Map<string, Parameters<AutomationWindowHooks>[0]>()
   constructor(private options: ControllerOptions) {
     this.sessions = new AutomationSessions(options.instanceId)
@@ -33,6 +34,7 @@ export class AutomationController {
     let gui = source.gui, restoreMain = gui
     const id = this.sessions.register(target, { close, hide: () => window.hide(), show: () => { window.show(); window.focus() } }, gui)
     this.sources.set(id, source)
+    this.presentations.set(id, Symbol())
     const state = (value: string) => {
       if (value === 'connected') {
         // A recovered transport still needs a fresh renderer presentation.
@@ -41,6 +43,8 @@ export class AutomationController {
         value = 'starting'
       }
       if (!['starting','authorizing','waiting','error','disconnected','stopping'].includes(value)) return
+      this.presentations.set(id, Symbol())
+      this.bridge.invalidate(contents)
       this.frames.invalidate(id)
       this.sessions.setState(id, value as 'starting' | 'authorizing' | 'waiting' | 'error' | 'disconnected' | 'stopping')
       // Abort existing actions on backend reset/disconnect. A new presentation
@@ -73,7 +77,7 @@ export class AutomationController {
         contents.removeListener('render-process-gone', crash)
         contents.removeListener('did-start-navigation', navigation)
         unregister(); this.frames.invalidate(id); this.queue.discard(target.key)
-        this.sources.delete(id); this.sessions.closed(id)
+        this.presentations.delete(id); this.sources.delete(id); this.sessions.closed(id)
         return restoreMain
       },
       input: (phase, operation) => this.queue.gui(target.key, phase, operation),
@@ -102,9 +106,13 @@ export class AutomationController {
   async capture(id: string, options: CaptureOptions, context: AutomationContext) {
     while (true) {
       checkContext(context)
-      const source = this.source(id)
+      const presentation = this.presentations.get(id)
       try {
+        const source = this.source(id)
+        if (this.sessions.get(id).state !== 'running') throw new AutomationFault('UNAVAILABLE', 'Waiting for a new presentation')
         const result = await this.bridge.request(source.contents ?? source.window.webContents, 'capture', context)
+        checkContext(context)
+        if (this.presentations.get(id) !== presentation) continue
         const frame = this.frames.issue(id, result.metadata, options)
         return { frame, bytes: result.png! }
       } catch (error) {
@@ -122,11 +130,13 @@ export class AutomationController {
     return this.queue.automatic(info.deviceKey, context, async current => {
       this.sessions.requireLease(id, current.clientId); this.source(id)
       const latest = await this.bridge.request(source.contents ?? source.window.webContents, 'metadata', current)
+      checkContext(current)
       this.frames.observe(id, latest.metadata)
       const geometry = ['tap','swipe','scroll'].includes(action.type) ? this.frames.geometry(id, frameId || '') : undefined
       await this.perform(source, action, geometry, current)
       try {
         const after = await this.bridge.request(source.contents ?? source.window.webContents, 'metadata', current)
+        checkContext(current)
         return { observationToken: this.frames.barrier(id, after.metadata) }
       } catch { throw new AutomationFault('OUTCOME_UNKNOWN', 'Input completed but its observation barrier could not be established', 'unknown') }
     })

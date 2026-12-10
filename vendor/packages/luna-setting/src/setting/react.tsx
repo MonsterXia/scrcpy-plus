@@ -12,7 +12,16 @@ interface ItemProps {
   onChange?: (value: any, previous: any) => void
 }
 interface FieldProps<T> extends ItemProps { keyName: string; value: T; title: string; description?: string }
-interface PanelProps extends IOptions { className?: string; onChange?: (key: string, val: any, previous: any) => void }
+interface FilterItem {
+  readonly key: string
+  readonly value: unknown
+  text(): string
+}
+interface PanelProps extends Omit<IOptions, 'filter'> {
+  className?: string
+  filter?: string | RegExp | ((item: FilterItem) => boolean)
+  onChange?: (key: string, val: any, previous: any) => void
+}
 
 const part = (name: string) => 'luna-setting-' + name
 
@@ -22,13 +31,19 @@ export default function LunaSetting(props: PropsWithChildren<PanelProps>) {
   const children = Children.map(props.children, (child, index) => {
     if (!isValidElement(child)) return null
     const element = child as ReactElement<Partial<FieldProps<unknown>>>
-    const { keyName, title = '', description = '' } = element.props
-    if (props.filter && typeof props.filter !== 'function' && !matches(title + '\n' + description, props.filter)) return null
+    const { keyName, value, title = '', description = '', onChange, onSelect } = element.props
+    const text = () => title + '\n' + description
+    const { filter } = props
+    const included = typeof filter === 'function' ? filter({ key: keyName ?? '', value, text }) : matches(text(), filter)
+    if (!included) return null
     const separator = child.type === LunaSettingSeparator
     if (separator && props.separatorCollapse && previousSeparator) return null
     previousSeparator = separator
-    const events: ItemProps = { selected: selected === index, onSelect: () => select(index) }
-    if (keyName) events.onChange = (value, old) => props.onChange?.(keyName, value, old)
+    const events: ItemProps = { selected: selected === index, onSelect: () => { select(index); onSelect?.() } }
+    if (keyName) events.onChange = (next, old) => {
+      onChange?.(next, old)
+      props.onChange?.(keyName, next, old)
+    }
     return cloneElement(element, events)
   })
   return <div className={['luna-setting', part('theme-' + (props.theme || 'light')), part('platform-' + platform()), props.className].filter(Boolean).join(' ')}>{children}</div>

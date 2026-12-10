@@ -25,12 +25,14 @@ type DeviceField = {
 }
 export type OverviewToolProps = IModalProps & {
   deviceKey: string | undefined
-  isCurrentDevice: (key: string) => boolean
+  connectionGeneration?: number
+  isCurrentDevice: (key: string, connectionGeneration?: number) => boolean
 }
 
-function isCurrentHarmonyDevice(key: string) {
+function isCurrentHarmonyDevice(key: string, generation?: number) {
   const selected = store.overviewTarget
   return !!selected && selected.key === key &&
+    selected.connectionGeneration === generation &&
     (!selected.platform || selected.platform === 'harmony') &&
     (!selected.state || selected.state === 'ready')
 }
@@ -149,7 +151,7 @@ export default observer(function Overview({
   const ios = target?.platform === 'ios'
   const nonHarmony = android || ios
   const ready = !!target && (!target.state || target.state === 'ready')
-  const identity = target ? `${target.platform || 'harmony'}:${target.key}:${target.state || 'ready'}` : ''
+  const identity = target ? JSON.stringify([target.platform || 'harmony', target.key, target.state || 'ready', target.connectionGeneration]) : ''
   const shownTool = ready && !nonHarmony && deviceTool?.identity === identity ? deviceTool.kind : undefined
 
   useEffect(() => {
@@ -178,6 +180,7 @@ export default observer(function Overview({
       const selected = store.overviewTarget
       return clipboardSession.current === visit && store.panel === 'overview' &&
         selected?.key === target.key && selected.platform === target.platform &&
+        selected.connectionGeneration === target.connectionGeneration &&
         (!selected.state || selected.state === 'ready')
     }
     if (await copyPanelText(text, canCopy)) notify(t('copied'), { icon: 'info' })
@@ -186,13 +189,15 @@ export default observer(function Overview({
   async function refresh() {
     const session = readSession.current
     if (!target || !ready || !session?.active || session.pending) return
-    const isCurrent = () => session.active && store.overviewTarget?.key === target.key && (store.overviewTarget?.state || 'ready') === (target.state || 'ready')
+    const isCurrent = () => session.active && store.overviewTarget?.key === target.key &&
+      store.overviewTarget.connectionGeneration === target.connectionGeneration &&
+      (store.overviewTarget.state || 'ready') === (target.state || 'ready')
     if (!isCurrent()) return
     session.pending = true
     setIsLoading(true)
     setFailed(false)
     try {
-      const result = await main.getDeviceOverview(target.key)
+      const result = await main.getDeviceOverview(target.key, target.connectionGeneration)
       if (isCurrent()) setOverview(result)
     } catch {
       if (isCurrent()) {
@@ -343,12 +348,14 @@ export default observer(function Overview({
       <PortMappingModal
         visible={shownTool === 'port'}
         deviceKey={shownTool === 'port' ? target?.key : undefined}
+        connectionGeneration={target?.connectionGeneration}
         isCurrentDevice={isCurrentHarmonyDevice}
         onClose={() => closeTool('port')}
       />
       <RemoteControllerModal
         visible={shownTool === 'remote'}
         deviceKey={shownTool === 'remote' ? target?.key : undefined}
+        connectionGeneration={target?.connectionGeneration}
         isCurrentDevice={isCurrentHarmonyDevice}
         onClose={() => closeTool('remote')}
       />

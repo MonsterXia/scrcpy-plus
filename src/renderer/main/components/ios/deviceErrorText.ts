@@ -13,6 +13,7 @@ export function deviceErrorText(error: string) {
     case 'app-unavailable': return t('iosToolsAppError')
     case 'process-changed': return t('iosToolsProcessChanged')
     case 'install-failed': return t('iosToolsInstallError')
+    case 'install-outcome-unknown': return t('iosToolsInstallOutcomeUnknown')
     case 'helper-unavailable': return t('iosSetupHelperMissing')
     case 'timeout': return t('iosToolsTimeout')
     case 'result-limit': return t('iosToolsLimit')

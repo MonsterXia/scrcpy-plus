@@ -1,0 +1,252 @@
+路径	职责	审查深度	实际检查	证据或验收缺口
+src/main/window/arrangeMirrors.ts	并排几何	语义跟读	跟读全屏预检、最小尺寸缩放及窗口销毁过滤	test/automation-layout.test.cjs；原生多屏及全屏动画待验
+src/main/window/main.ts	主窗、设备及布局 IPC	语义跟读	跟读单例注册、激活、隐藏后恢复和退出顺序；明文 WebSocket 头修改仍为共享会话作用域	test/main-window.test.cjs；原生 Dock 和 Windows 二次启动待验
+src/main/window/mergedMirrors.ts	合并窗口与 WebContentsView	语义跟读	跟读按平台排序、视图归还、焦点、全屏栏及主窗显示边界	test/plus-merged-mirrors.test.cjs；大量设备及原生全屏待验
+src/main/window/mirrorLayout.ts	布局读写和聚焦	语义跟读	跟读空集合、筛选、全屏拒绝、几何读回及合并转独立	test/plus-mirror-modes.test.cjs；test/automation-layout.test.cjs
+src/main/window/mirrorTitle.ts	投屏名称分配	语义跟读	核对设备标签、重名区分和本地化更新入口	test/plus-native-window.test.cjs；原生窗口标题待验
+src/main/window/nativeMirror.ts	Android/iOS 原生投屏窗口	语义跟读	跟读开始/重启合并、页面换代、输入尺寸、WebContents 归属、首帧确认、iOS 分配与 USB 恢复、关闭失败后的重试与 allSettled 退出	test/plus-native-window.test.cjs；实际 USB 回连和系统窗口待验
+src/main/window/screencast.ts	HarmonyOS 投屏窗口	语义跟读	跟读窗口归属、开始和首帧错误、关闭后释放以及 IPC 参数	test/screencast-window-lifecycle.test.cjs；HarmonyOS 真机待验
+src/main/window/screencastBounds.ts	HarmonyOS 投屏窗口尺寸	语义跟读	跟读最大化和全屏跳过、显示屏边界、最小尺寸与宽高比	test/screencast-fit.test.cjs；不同 DPI 显示器待验
+src/main/window/update.ts	软件更新窗口状态	语义跟读	核对重复打开、关闭、迟到检查结果和载入失败	test/update-window.test.cjs；安装包内更新待验
+src/preload/deviceTools.ts	工具 IPC 平台路由	语义跟读	跟读设备键、流 ID、Android 路由、HarmonyOS 默认通道和桥接参数	test/shared-preload.test.cjs；test/android-tool-routing.test.cjs
+src/preload/index.ts	隔离世界导出	语义跟读	跟读 preload/main/node 三个全局和类型对应关系；窗口文档许可分散在各主进程入口	test/shared-preload.test.cjs；安装版上下文隔离待验
+src/preload/main.ts	项目 IPC 导出	语义跟读	跟读类型、通道、iOS WDA 保存和取消、目标和会话参数	test/shared-preload.test.cjs；桥接到真实设备待验
+src/renderer/_lunaControls.scss	共用主题、控件或窗口样式	样式与入口映射	核对被引用的主题、图标或控件命名范围，结合生成和编译验证	桌面 renderer 构建；不同主题、窗口缩放和本地化视觉待验
+src/renderer/assets/default-icon.svg	界面插画或品牌资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/assets/icon-dark.png	界面插画或品牌资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/assets/icon-mono.png	界面插画或品牌资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/assets/icon.png	界面插画或品牌资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/components/MirrorStatus.module.scss	镜像状态显示样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/plus-native-renderer.test.cjs；深浅主题原生显示待验
+src/renderer/components/MirrorStatus.tsx	镜像状态显示	语义跟读	核对首帧、加载和错误的渲染分支与操作反馈	test/plus-native-renderer.test.cjs；深浅主题原生显示待验
+src/renderer/icon.css	共用主题、控件或窗口样式	样式与入口映射	核对被引用的主题、图标或控件命名范围，结合生成和编译验证	桌面 renderer 构建；不同主题、窗口缩放和本地化视觉待验
+src/renderer/icon/LICENSE	共享模块资料或许可	资料与许可盘点	确认仓库归属及适用范围。文件仅包含资料	源码目录与交付文档盘点
+src/renderer/icon/README.md	共享模块资料或许可	资料与许可盘点	确认仓库归属及适用范围。文件仅包含资料	源码目录与交付文档盘点
+src/renderer/icon/add.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/back.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/bidirection.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/browser.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/camera.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/check.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/circle.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/collapse.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/copy.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/debug.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/delete.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/expand.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/file.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/fullscreen.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/grid.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/info.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/list.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/memory.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/model.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/ohos.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/original.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/pause.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/phone.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/pin.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/play.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/power.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/processor.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/refresh.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/remote-controller.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/reset.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/rotate-left.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/rotate-right.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/save.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/screencast.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/scroll-end.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/serial-number.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/setting.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/soft-wrap.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/square.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/terminal.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/text.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/volume-down.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/volume.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/zoom-in.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/icon/zoom-out.svg	桌面图标资源	静态资源映射	确认静态格式和资源目录归属。有源码引用的资源随构建入口校验	桌面 renderer 资源编译；人工像素和色彩复核范围有限
+src/renderer/lib/AutomationFrameSource.ts	IPC 画布帧发布	语义跟读	跟读呈现序号、请求时间、帧可用性、停止和文档换代	test/automation-frame-source.test.cjs
+src/renderer/lib/language.ts	渲染端双语初始化	语义跟读	跟读先订阅后读取、旧回复丢弃、HTML lang 和 Luna 文案	test/i18n.test.cjs；test/settings-sync.test.cjs
+src/renderer/lib/useHapDrop.ts	APK/HAP 文件拖入	语义跟读	跟读监听释放、设备切换和重复派发边界	test/hap-drop.test.cjs；原生文件拖入待验
+src/renderer/lib/util.ts	安装选取和工作区状态	语义跟读	跟读选择器失败、文件格式、作用域、IPC 错误和通知安全渲染	test/application-refresh.test.cjs；test/hap-drop.test.cjs
+src/renderer/luna.scss	共用主题、控件或窗口样式	样式与入口映射	核对被引用的主题、图标或控件命名范围，结合生成和编译验证	桌面 renderer 构建；不同主题、窗口缩放和本地化视觉待验
+src/renderer/main.scss	渲染页面路由样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/shared-preview-route.test.cjs；安装版页面资源待验
+src/renderer/main.tsx	渲染页面路由	语义跟读	跟读已知页面查表、未知路由回落、语言初始化与懒加载	test/shared-preview-route.test.cjs；安装版页面资源待验
+src/renderer/main/App.tsx	多平台工具面板编排	语义跟读	跟读已访问页挂载、同键连接代际重载、USB iOS 路由与 Android 激活释放	test/workspace-navigation.test.cjs；test/target-refresh-order.test.cjs
+src/renderer/main/components/application/Application.module.scss	设备应用列表及操作样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/application-refresh.test.cjs；test/application-keyboard.test.cjs
+src/renderer/main/components/application/Application.tsx	设备应用列表及操作	语义跟读	跟读详情、筛选、应用作用域、原生菜单失效和唯一危险操作确认	test/application-refresh.test.cjs；test/application-keyboard.test.cjs
+src/renderer/main/components/application/ApplicationActions.tsx	应用详情操作按钮	语义跟读	核对平台可用性、危险操作标签、禁用状态及回调	test/application-details.test.cjs；test/application-keyboard.test.cjs
+src/renderer/main/components/application/ApplicationCollection.tsx	图标和表格应用目录	语义跟读	跟读选择、拖入状态、过滤、增量加载、双击与键盘详情	test/application-refresh.test.cjs；test/application-keyboard.test.cjs
+src/renderer/main/components/application/BundleInfoModal.module.scss	应用详情抽屉与字段复制样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/application-details.test.cjs；test/application-keyboard.test.cjs
+src/renderer/main/components/application/BundleInfoModal.tsx	应用详情抽屉与字段复制	语义跟读	跟读焦点返回、确认期间挂起、Android 字段、真实复制结果与失效按钮	test/application-details.test.cjs；test/application-keyboard.test.cjs
+src/renderer/main/components/application/useApplicationCatalog.ts	应用清单与批量元数据	语义跟读	跟读并发合并、安装通知、失败与部分结果、旧设备及访问代际	test/application-refresh.test.cjs
+src/renderer/main/components/common/loading.module.scss	面板加载占位样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/layout-workspace.test.cjs；test/workspace-navigation.test.cjs
+src/renderer/main/components/common/loading.tsx	面板加载占位	语义跟读	核对可选状态文字、加载 SVG 与默认分支；覆盖随各面板测试	test/layout-workspace.test.cjs；test/workspace-navigation.test.cjs
+src/renderer/main/components/devices/DeviceIcon.tsx	设备识别图标	语义跟读	核对平台图标、品牌回落和装饰语义	test/plus-mirror-modes.test.cjs
+src/renderer/main/components/devices/Devices.module.scss	设备及镜像会话工作区样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/plus-mirror-workspace.test.cjs；实际多 USB 设备待验
+src/renderer/main/components/devices/Devices.tsx	设备及镜像会话工作区	语义跟读	跟读选择、批量启动、错误恢复、停止中禁用及布局状态	test/plus-mirror-workspace.test.cjs；实际多 USB 设备待验
+src/renderer/main/components/devices/brandArtwork.ts	品牌和系统图标匹配	语义跟读	核对制造商优先、型号匹配及未知品牌回落	test/plus-mirror-modes.test.cjs
+src/renderer/main/components/files/DeviceFiles.module.scss	设备文件列表与传输界面样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/device-files-ipc.test.cjs；真机大文件和断连待验
+src/renderer/main/components/files/DeviceFiles.tsx	设备文件列表与传输界面	语义跟读	跟读覆盖目标与代际、路径和名称校验、操作阶段/取消、设备切换清理、敏感确认和持久恢复通知的拉取、复制、关闭	test/device-files-ipc.test.cjs；test/workspace-navigation.test.cjs；原生选择器和真机大文件待验
+src/renderer/main/components/hilog/Hilog.module.scss	HiLog 和 Android 日志界面样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/debug-workspaces.test.cjs；真机日志突发待验
+src/renderer/main/components/hilog/Hilog.tsx	HiLog 和 Android 日志界面	语义跟读	跟读筛选、清除、保存、会话菜单复制及空态	test/debug-workspaces.test.cjs；真机日志突发待验
+src/renderer/main/components/hilog/logHistory.ts	设备日志记录与导出	语义跟读	跟读记录数上限、过滤导出边界、格式与长消息保留	test/debug-workspaces.test.cjs
+src/renderer/main/components/hilog/useLogStream.ts	日志订阅生命周期	语义跟读	跟读启动、失效读关闭、隐藏暂停、重启和迟到流 ID	test/debug-workspaces.test.cjs；test/hilog-lifecycle.test.cjs
+src/renderer/main/components/ios/IosDeviceTools.module.scss	iOS 应用、进程、日志、目录样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/ios-workspace-ipc.test.cjs；USB iOS 行为待真机
+src/renderer/main/components/ios/IosDeviceTools.tsx	iOS 应用、进程、日志、目录	语义跟读	跟读请求 ID、取消、列表重读、确认和 iOS 文件共享容器	test/ios-workspace-ipc.test.cjs；USB iOS 行为待真机
+src/renderer/main/components/ios/IosWdaTools.module.scss	iOS WDA 截图、布局与保存样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/ios-wda-tools-renderer.test.cjs；test/ios-wda-tools.test.cjs；原生保存对话框待验
+src/renderer/main/components/ios/IosWdaTools.tsx	iOS WDA 截图、布局与保存	语义跟读	跟读设备切换、坐标拾取、捕获及保存取消和状态复原	test/ios-wda-tools-renderer.test.cjs；test/ios-wda-tools.test.cjs；原生保存对话框待验
+src/renderer/main/components/ios/IosWebTools.module.scss	USB iOS 页面与 DOM 查看样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/ios-web-tools.test.cjs；Web Inspector 真机待验
+src/renderer/main/components/ios/IosWebTools.tsx	USB iOS 页面与 DOM 查看	语义跟读	跟读页面切换取消、读取失败、切换后丢弃旧结果及无解释执行的文本显示	test/ios-web-tools.test.cjs；Web Inspector 真机待验
+src/renderer/main/components/ios/deviceErrorText.ts	iOS 错误文本映射	语义跟读	核对超时、断开、信任、锁屏及恢复提示的本地化分支	test/ios-web-tools.test.cjs；未知系统错误待真机
+src/renderer/main/components/layout/Detail.module.scss	布局节点详情样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/layout-detail.test.cjs
+src/renderer/main/components/layout/Detail.tsx	布局节点详情	语义跟读	跟读属性显示、原文复制与 XPath 表达式	test/layout-detail.test.cjs
+src/renderer/main/components/layout/Layout.module.scss	配对截图与 UI 树样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/layout-workspace.test.cjs；动态和旋转真机画面待验
+src/renderer/main/components/layout/Layout.tsx	配对截图与 UI 树	语义跟读	跟读截屏、解码、XML、复核画面、设备代际和剪贴板访问	test/layout-workspace.test.cjs；动态和旋转真机画面待验
+src/renderer/main/components/layout/LayoutPreview.module.scss	绘制截图和节点位置样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/layout-screenshot.test.cjs；实际触屏与缩放待验
+src/renderer/main/components/layout/LayoutPreview.tsx	绘制截图和节点位置	语义跟读	跟读旧图解码防覆盖、Canvas 坐标、拖动与卸载监听释放	test/layout-screenshot.test.cjs；实际触屏与缩放待验
+src/renderer/main/components/layout/Tree.module.scss	布局树键盘交互样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/layout-tree-keyboard.test.cjs
+src/renderer/main/components/layout/Tree.tsx	布局树键盘交互	语义跟读	跟读展开折叠、可见节点焦点、复制及筛选后旧节点	test/layout-tree-keyboard.test.cjs
+src/renderer/main/components/overview/Overview.module.scss	设备概览与设备元数据样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/overview-lifecycle.test.cjs；设备固件差异待验
+src/renderer/main/components/overview/Overview.tsx	设备概览与设备元数据	语义跟读	跟读设备选择、连接代际、轮询和端口、遥控器弹窗归属	test/overview-lifecycle.test.cjs；设备固件差异待验
+src/renderer/main/components/overview/PortMappingModal.module.scss	端口列表、写入和确认样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/port-mapping-lifecycle.test.cjs；HDC 新旧服务待验
+src/renderer/main/components/overview/PortMappingModal.tsx	端口列表、写入和确认	语义跟读	跟读正反向、输入规范、范围代际、旧回复和不会重复操作的确认	test/port-mapping-lifecycle.test.cjs；HDC 新旧服务待验
+src/renderer/main/components/overview/RemoteControllerModal.module.scss	HarmonyOS 遥控按钮样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/overview-lifecycle.test.cjs；电视遥控按键待真机
+src/renderer/main/components/overview/RemoteControllerModal.tsx	HarmonyOS 遥控按钮	语义跟读	跟读命令串行、关闭后迟到派发和同键设备换代	test/overview-lifecycle.test.cjs；电视遥控按键待真机
+src/renderer/main/components/process/Process.module.scss	进程列表和停止所属应用样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/debug-workspaces.test.cjs；真机进程 token 可用性待验
+src/renderer/main/components/process/Process.tsx	进程列表和停止所属应用	语义跟读	跟读复用 PID、用户与目录作用域、安全失效、CPU 数值排序和键盘	test/debug-workspaces.test.cjs；真机进程 token 可用性待验
+src/renderer/main/components/process/useProcessSnapshot.ts	进程及已装包刷新	语义跟读	跟读活动页轮询、30 秒清单、安装通知、快照失败和跨连接失效	test/debug-workspaces.test.cjs
+src/renderer/main/components/screenshot/Screenshot.module.scss	普通设备截图保存与复制样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/screenshot-clipboard.test.cjs；原生剪贴板授权待验
+src/renderer/main/components/screenshot/Screenshot.tsx	普通设备截图保存与复制	语义跟读	跟读解码后更新、旧捕获失效、错误清空和异步剪贴板反馈	test/screenshot-clipboard.test.cjs；原生剪贴板授权待验
+src/renderer/main/components/settings/SettingsContent.module.scss	设置页和更新说明样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/settings-page.test.cjs；原生双语布局待验
+src/renderer/main/components/settings/SettingsContent.tsx	设置页和更新说明	语义跟读	跟读 Beta 通道、状态保存失败提示、双语说明和界面可用性	test/settings-page.test.cjs；原生双语布局待验
+src/renderer/main/components/shell/Shell.module.scss	设备 Shell 标签管理样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/debug-workspaces.test.cjs
+src/renderer/main/components/shell/Shell.tsx	设备 Shell 标签管理	语义跟读	跟读新增、关闭最后标签、切换标签和快捷命令不主动执行	test/debug-workspaces.test.cjs
+src/renderer/main/components/shell/Term.module.scss	xterm 终端实例样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/debug-workspaces.test.cjs；原生多 DPI 终端待验
+src/renderer/main/components/shell/Term.tsx	xterm 终端实例	语义跟读	跟读清理、fit、当前会话剪贴板、原生回调与添加器回落	test/debug-workspaces.test.cjs；原生多 DPI 终端待验
+src/renderer/main/components/shell/deviceSession.ts	设备 Shell 请求与事件	语义跟读	跟读早期输出、会话绑定、迟到终止、断线、重置和类型路由	test/debug-workspaces.test.cjs；Android/Harmony 物理终端待验
+src/renderer/main/components/webview/Webview.module.scss	设备 WebView 列表及检查样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/webview-lifecycle.test.cjs；test/webview-metadata.test.cjs
+src/renderer/main/components/webview/Webview.tsx	设备 WebView 列表及检查	语义跟读	跟读前台轮询、含歧义及无 ID 行、旧回调和安全浏览器链接	test/webview-lifecycle.test.cjs；test/webview-metadata.test.cjs
+src/renderer/main/components/workspace/ConfirmDialog.tsx	通用确认转接	语义跟读	核对共享确认组件、标题及取消行为继承	test/workspace-dialog.test.cjs
+src/renderer/main/components/workspace/DeviceSwitcher.module.scss	工作区设备选择样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/workspace-navigation.test.cjs；test/target-refresh-order.test.cjs
+src/renderer/main/components/workspace/DeviceSwitcher.tsx	工作区设备选择	语义跟读	跟读切换待确认、设备状态、保存目标与工具范围	test/workspace-navigation.test.cjs；test/target-refresh-order.test.cjs
+src/renderer/main/components/workspace/MainFeedback.scss	共用主题、控件或窗口样式	样式与入口映射	核对被引用的主题、图标或控件命名范围，结合生成和编译验证	桌面 renderer 构建；不同主题、窗口缩放和本地化视觉待验
+src/renderer/main/components/workspace/MultiMirrorIcon.tsx	多镜像入口图标	语义跟读	纯 SVG 的尺寸与颜色继承，aria-hidden 且禁止聚焦。Workspace 导航按钮负责可访问名称、当前状态和打开设备页	test/workspace-navigation.test.cjs；原生主题外观待验
+src/renderer/main/components/workspace/Panel.module.scss	已访问面板保留样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/workspace-panel.test.cjs
+src/renderer/main/components/workspace/Panel.tsx	已访问面板保留	语义跟读	跟读挂载、inert、ARIA 隐藏与切换态	test/workspace-panel.test.cjs
+src/renderer/main/components/workspace/SelectControl.scss	共用主题、控件或窗口样式	样式与入口映射	核对被引用的主题、图标或控件命名范围，结合生成和编译验证	桌面 renderer 构建；不同主题、窗口缩放和本地化视觉待验
+src/renderer/main/components/workspace/StartMirrorIcon.tsx	开始镜像入口图标	语义跟读	纯 SVG 无状态且不可聚焦。Overview 与 Workspace 的父按钮共同处理禁用、请求错误和设备缺失	test/overview-lifecycle.test.cjs；test/workspace-navigation.test.cjs
+src/renderer/main/components/workspace/Workspace.module.scss	工作区壳与工具导航样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/workspace-navigation.test.cjs
+src/renderer/main/components/workspace/Workspace.tsx	工作区壳与工具导航	语义跟读	跟读设备可见性、平台工具路由、快捷键和重开设置	test/workspace-navigation.test.cjs
+src/renderer/main/components/workspace/WorkspaceDialog.tsx	通用工作区弹窗转接	语义跟读	核对共享 Dialog 尺寸、关闭标签与子内容	test/workspace-dialog.test.cjs
+src/renderer/main/components/workspace/useMainFeedback.ts	工作区反馈样式范围	语义跟读	跟读根节点主题标记的更新和卸载清理	test/hap-drop.test.cjs；原生全屏定位待验
+src/renderer/main/lib/layoutHierarchy.ts	设备 XML 解析与派生属性	语义跟读	跟读完整边界、负坐标、缺失属性和原始层级不改写	test/layout-workspace.test.cjs
+src/renderer/main/lib/layoutRegions.ts	布局高亮坐标	语义跟读	跟读区域命中、层级覆盖和绘制规则	test/layout-screenshot.test.cjs
+src/renderer/main/lib/portEndpoint.ts	端口值规范化	语义跟读	跟读范围、输入前缀和无效协议	test/port-mapping-lifecycle.test.cjs
+src/renderer/main/lib/screenshotPng.ts	截图格式转换	语义跟读	跟读解码及 PNG 转换失败、返回有效字节	test/screenshot-clipboard.test.cjs；test/licia-screenshot-codecs.test.cjs
+src/renderer/main/lib/util.ts	工具兼容入口	语义跟读	核对共享剪贴板结果、二进制图像和原有深路径导出	test/screenshot-clipboard.test.cjs；test/layout-workspace.test.cjs
+src/renderer/main/store/application.ts	应用页偏好默认值	语义跟读	核对持久键、默认图标大小和继承加载	test/workspace-panel-preferences.test.cjs
+src/renderer/main/store/index.ts	主窗口设备与导航状态	语义跟读	跟读发现结果次序、后端错误、暂未出现目标、恢复和分离工具目标	test/target-refresh-order.test.cjs；test/workspace-navigation.test.cjs
+src/renderer/main/store/layout.ts	布局页偏好默认值	语义跟读	核对面板权重和显示选项在紧凑布局返回后保留	test/layout-workspace.test.cjs；test/workspace-panel-preferences.test.cjs
+src/renderer/main/store/panelPreferences.ts	面板偏好读写协调	语义跟读	跟读初始化失败、早期编辑、持久化和保留历史字段	test/workspace-panel-preferences.test.cjs
+src/renderer/main/store/process.ts	进程页偏好默认值	语义跟读	核对应用专用筛选默认及持久键	test/workspace-panel-preferences.test.cjs；test/debug-workspaces.test.cjs
+src/renderer/main/store/settings.ts	跨窗口全局设置同步	语义跟读	跟读先订阅、初始化与迟到读、写盘失败和外部新值	test/settings-sync.test.cjs
+src/renderer/main/workspace.ts	工作区页与设备能力枚举	语义跟读	核对已知页、历史恢复标签及平台能力限制	test/workspace-navigation.test.cjs
+src/renderer/native-mirror/App.module.scss	Android/iOS 原生镜像 renderer样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/plus-native-renderer.test.cjs；各平台解码真机待验
+src/renderer/native-mirror/App.tsx	Android/iOS 原生镜像 renderer	语义跟读	跟读先订阅后打开、PNG/H.264 格式切换、画布帧与尺寸代际、握手及 ACK、焦点丢失时结束输入和后端不可用提示	test/plus-native-renderer.test.cjs；test/native-input-flow.test.cjs；真实 WebCodecs、硬件与系统输入待验
+src/renderer/native-mirror/IosSetup.tsx	iOS WDA 设置流程	语义跟读	跟读状态轮询、动作代际、取消后结果、错误和卸载	test/ios-setup-lifecycle.test.cjs；真实签名和账号状态待验
+src/renderer/native-mirror/NativeInputFlow.ts	原生镜像输入队列	语义跟读	跟读坐标、事件排队、失效后的中止和发送顺序	test/native-input-flow.test.cjs；真实触摸待验
+src/renderer/native-mirror/Toolbar.tsx	原生镜像工具栏	语义跟读	核对 Android/iOS 控件、模式状态、当前会话和工具关闭	test/plus-native-renderer.test.cjs；原生按钮布局待验
+src/renderer/screencast/App.tsx	HarmonyOS 镜像页面	语义跟读	跟读页面挂载、控制状态、具体设备和交互输入归属	test/screencast-lifecycle.test.cjs；HarmonyOS 真机待验
+src/renderer/screencast/components/MirrorToolsPanel.tsx	镜像工具弹出区域	语义跟读	核对关闭、焦点和常驻工具面板交互入口	test/screencast-layout.test.cjs；原生标题栏待验
+src/renderer/screencast/components/Screencast.module.scss	HarmonyOS 镜像画布和状态样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/screencast-lifecycle.test.cjs；真实首帧待验
+src/renderer/screencast/components/Screencast.tsx	HarmonyOS 镜像画布和状态	语义跟读	跟读捕获开始与结束、相邻设备归属以及重试反馈	test/screencast-lifecycle.test.cjs；真实首帧待验
+src/renderer/screencast/components/Toolbar.module.scss	HarmonyOS 工具栏样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/screencast-quality.test.cjs；test/screencast-layout.test.cjs
+src/renderer/screencast/components/Toolbar.tsx	HarmonyOS 工具栏	语义跟读	跟读画质切换、截图导出、全屏、状态反馈及阻止重复操作	test/screencast-quality.test.cjs；test/screencast-layout.test.cjs
+src/renderer/screencast/components/ToolbarToggle.tsx	工具面板切换按钮	语义跟读	核对展开语义、键盘焦点及复用场景	test/screencast-layout.test.cjs
+src/renderer/screencast/lib/H264Decoder.ts	HarmonyOS H.264 解码	语义跟读	跟读 Annex-B 切分、配置 NAL 边界、等待有效关键帧、堵塞重置、异常与晚帧清理。修复截断 SPS 借用下一段数据和污染已验证配置	test/h264-decoder.test.cjs；GPU/硬件解码有待实机
+src/renderer/screencast/lib/ScreencastClient.ts	HarmonyOS 会话、帧和重连	语义跟读	跟读尝试代际、首帧确认、帧订阅、失败重试和设备尺寸	test/screencast-lifecycle.test.cjs；test/screencast.test.cjs
+src/renderer/screencast/lib/ScreencastInput.ts	镜像鼠标和文字输入	语义跟读	跟读坐标空间、快捷键、剪贴板来源和按下释放顺序	test/screencast-input.test.cjs；真机输入法待验
+src/renderer/screencast/lib/fitWindow.ts	镜像尺寸计算	语义跟读	跟读布局空间、纵横比和窗口范围约束	test/screencast-fit.test.cjs
+src/renderer/screencast/lib/pointerPosition.ts	画布到设备坐标	语义跟读	跟读边缘、零尺寸、拖动、去除工具区误命中	test/screencast-pointer-position.test.cjs；真实高 DPI 待验
+src/renderer/screencast/lib/util.ts	帧图与镜像辅助入口	语义跟读	核对帧图片生成和既有调用	test/screencast-frame-image.test.cjs
+src/renderer/screencast/store.ts	镜像窗口设置状态	语义跟读	跟读独立窗口偏好、更新同步、画质和关闭	test/screencast-quality.test.cjs；test/settings-sync.test.cjs
+src/renderer/theme.scss	共用主题、控件或窗口样式	样式与入口映射	核对被引用的主题、图标或控件命名范围，结合生成和编译验证	桌面 renderer 构建；不同主题、窗口缩放和本地化视觉待验
+src/renderer/update/App.module.scss	软件更新窗口样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/update-view.test.cjs；打包窗口实际更新待验
+src/renderer/update/App.tsx	软件更新窗口	语义跟读	跟读进度、错误、取消、继续和展示版本信息	test/update-view.test.cjs；打包窗口实际更新待验
+src/renderer/window-controls.css	共用主题、控件或窗口样式	样式与入口映射	核对被引用的主题、图标或控件命名范围，结合生成和编译验证	桌面 renderer 构建；不同主题、窗口缩放和本地化视觉待验
+src/share/README.md	共享模块资料或许可	资料与许可盘点	确认仓库归属及适用范围。文件仅包含资料	源码目录与交付文档盘点
+src/share/common/applicationLogs.ts	日志缓冲、级别与偏移	语义跟读	跟读容量上限、UTF-16 分段、清空和文本偏移	test/shared-log-window.test.cjs；test/shared-log-stream.test.cjs
+src/share/common/i18n.ts	共享翻译与系统语言	语义跟读	跟读语言解析、地区回落、插值和未知词条	test/i18n.test.cjs；test/i18n-check.test.cjs
+src/share/common/langs/en-US.json	共享语言资源	词典与检查器	词条、占位符和键覆盖由检查器校验，并核对实际共享窗口入口	test/i18n.test.cjs；npm run check:i18n；安装版长文本待验
+src/share/common/langs/en-US.json.license	共享模块资料或许可	资料与许可盘点	确认仓库归属及适用范围。文件仅包含资料	源码目录与交付文档盘点
+src/share/common/langs/zh-CN.json	共享语言资源	词典与检查器	词条、占位符和键覆盖由检查器校验，并核对实际共享窗口入口	test/i18n.test.cjs；npm run check:i18n；安装版长文本待验
+src/share/common/langs/zh-CN.json.license	共享模块资料或许可	资料与许可盘点	确认仓库归属及适用范围。文件仅包含资料	源码目录与交付文档盘点
+src/share/common/log.ts	共享日志级别与包装	语义跟读	核对开发和生产级别、敏感 IPC 参数不作为日志输出	test/shared-main-ipc.test.cjs；test/shared-log-window.test.cjs；test/shared-log-stream.test.cjs
+src/share/common/types.ts	共享桥接类型契约	语义跟读	核对 Dialog、日志、文件及窗口方法和 IPC 形态	test/shared-preload.test.cjs；TypeScript 检查
+src/share/common/util.ts	共享运行模式工具	语义跟读	核对开发判断和进程入口使用	test/desktop-production-lock.test.cjs
+src/share/main/index.ts	共享 Electron 启动	语义跟读	跟读单实例、通用 IPC、版本环境及全局监听注册	test/desktop-lifecycle.test.cjs；Windows 第二实例待验
+src/share/main/lib/contextMenu.ts	主进程原生右键菜单	语义跟读	跟读窗口归属、合并偏移、回调令牌、销毁和焦点	test/shared-context-menu.test.cjs；原生菜单延迟待验
+src/share/main/lib/fileIcon.ts	平台文件图标获取	语义跟读	跟读扩展名校验、有限缓存、私有临时目录和失败回退	test/shared-main-ipc.test.cjs；真实系统图标待验
+src/share/main/lib/ipc.ts	共享 Electron IPC	语义跟读	跟读系统对话框、外部链接拒绝、资源路径与调试文档归属	test/shared-main-ipc.test.cjs；共享 IPC 的全部发起文档约束仍需逐路收敛
+src/share/main/lib/language.ts	运行时语言	语义跟读	跟读读取系统语言、已保存偏好、窗口通知和启动应用	test/i18n.test.cjs；安装版实时语言切换待验
+src/share/main/lib/store.ts	共享持久/内存存储	语义跟读	跟读读取损坏配置、同步原子写、退出保存和错误	test/desktop-profile-stores.test.cjs；异常磁盘设施待验
+src/share/main/lib/theme.ts	原生主题与 IPC 广播	语义跟读	跟读系统主题和显式设置切换、广播到当前窗口	test/settings-sync.test.cjs；原生系统主题变化待验
+src/share/main/lib/updater.ts	共享更新协调	语义跟读	跟读通知、取消、失败与迟到检查状态处理	test/updater.test.cjs；已签名发行包待验
+src/share/main/lib/util.ts	路径、日志与共享 IPC 包装	语义跟读	跟读文件资源解析和日志脱敏；包装自身未统一鉴别发起文档	test/shared-main-ipc.test.cjs；开发日志合成复现
+src/share/main/lib/window.ts	窗口创建和位置恢复	语义跟读	跟读 WebContentsView 所属、隐藏窗、延迟展示、全屏/最大化和几何持久化	test/shared-window-lifecycle.test.cjs；macOS/Windows 原生几何待验
+src/share/main/lib/writeFileAtomically.ts	桌面原子导出	语义跟读	跟读同卷暂存、完整写入、提交前取消、错误留存原目标及失败清理	test/shared-log-window.test.cjs；test/ios-wda-tools.test.cjs；Windows 原生覆盖待验
+src/share/main/window/about.ts	关于窗口单例	语义跟读	跟读最小化恢复、close 被否决、并发请求重开及销毁后归属	test/shared-window-lifecycle.test.cjs；原生窗口验收待补
+src/share/main/window/process.ts	本地 Electron 进程管理窗口	语义跟读	跟读 CPU 聚合、样本归属、PID 创建时间、relaunch、DevTools 及关闭否决	test/shared-process-window.test.cjs；主/渲染进程真实重启待验
+src/share/main/window/terminal.ts	应用日志窗口及导出 IPC	语义跟读	跟读输出 UTF-8 解码、窗口重开、读清边界与保存；原覆盖式写入改为同卷原子发布	test/shared-log-window.test.cjs；test/shared-log-stream.test.cjs；应用日志覆盖异常见后续修复
+src/share/main/window/video.ts	视频预览窗口	语义跟读	跟读取消关闭与再次打开、首次订阅和重新加载重播最新 URL	test/tool-window-lifecycle.test.cjs；原生视频播放待验
+src/share/preload/LICENSE	共享模块资料或许可	资料与许可盘点	确认仓库归属及适用范围。文件仅包含资料	源码目录与交付文档盘点
+src/share/preload/main.ts	共享 IPC 方法和订阅	语义跟读	跟读不暴露 IPC event、解除监听和同名方法绑定	test/shared-preload.test.cjs
+src/share/preload/node.ts	共享文件与 TCP 桥接	语义跟读	跟读 promise 文件写与 socket 生命周期，WDA 活跃保存已离开直写入口；仍需调用面收敛	test/shared-preload.test.cjs；独立原生能力待验
+src/share/preload/preload.ts	标题栏和镜像分组桥接	语义跟读	跟读标题、文本插入、DOM 准备、主题版本与跨平台自定义菜单	test/shared-preload.test.cjs；打包版三平台标题栏待验
+src/share/preload/util.ts	类型化 IPC 调用	语义跟读	核对参数、Promise 类型、固定通道和错误传播	test/shared-preload.test.cjs
+src/share/renderer/about/App.module.scss	关于窗口内容样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/shared-preview-route.test.cjs；原生小窗显示待验
+src/share/renderer/about/App.tsx	关于窗口内容	语义跟读	核对产品名、版本、语言主题 BaseStore 和落地页面	test/shared-preview-route.test.cjs；原生小窗显示待验
+src/share/renderer/components/CopyButton.tsx	共享复制按钮	语义跟读	核对复制成功反馈、读剪贴板失败与可访问按钮属性	test/screenshot-clipboard.test.cjs；原生剪贴板拒绝待验
+src/share/renderer/components/FilePreview.module.scss	通用文件预览样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/shared-file-preview.test.cjs；真实 PDF、音频、视频和编解码器待验
+src/share/renderer/components/FilePreview.tsx	通用文件预览	语义跟读	跟读 MIME 分流、文本上限、取消加载、媒体与对象 URL 清理；PDF 本机路径深度有限	test/shared-file-preview.test.cjs；真实 PDF、音频、视频和编解码器待验
+src/share/renderer/components/SettingPath.module.scss	共享路径设置槽样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	静态入口；原生选择器另于设置页验收
+src/share/renderer/components/SettingPath.tsx	共享路径设置槽	语义跟读	核对本地打开选择器、取消与路径更改入口；当前主设置页专用组件	静态入口；原生选择器另于设置页验收
+src/share/renderer/components/ToolbarIcon.tsx	共享 Luna 工具条按钮	语义跟读	核对禁用、tooltip、语言和图标元素角色	test/debug-workspaces.test.cjs；多个 UI 场景的间接覆盖
+src/share/renderer/components/setting.module.scss	共享设置表单样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	静态入口映射；未单项复测全部键盘交互
+src/share/renderer/components/setting.tsx	共享设置表单	语义跟读	核对文本、选择、数字、开关的受控值边界；主设置页另有实现	静态入口映射；未单项复测全部键盘交互
+src/share/renderer/dialog/ConfirmDialog.tsx	共享危险操作确认	语义跟读	跟读只交付明确确认、取消默认焦点及业务标签	test/workspace-dialog.test.cjs；test/application-keyboard.test.cjs
+src/share/renderer/dialog/Dialog.module.scss	共享弹窗与抽屉样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/workspace-dialog.test.cjs；原生顶层动画和不同 DPI 待验
+src/share/renderer/dialog/Dialog.tsx	共享弹窗与抽屉	语义跟读	跟读原生/本地层、最上层键盘约束、Esc、阻塞背景和关闭后恢复焦点	test/workspace-dialog.test.cjs；原生顶层动画和不同 DPI 待验
+src/share/renderer/lib/clipboard.ts	共享文本复制	语义跟读	跟读原生与 fallback、操作代际、同步失败结果、临时 DOM 和焦点恢复	test/application-keyboard.test.cjs；test/layout-workspace.test.cjs
+src/share/renderer/lib/contextMenu.ts	共享 renderer 菜单桥接	语义跟读	跟读等待、失效检查、唯一回调、嵌套菜单序列化	test/shared-context-menu.test.cjs；test/application-refresh.test.cjs
+src/share/renderer/lib/hooks.ts	共享窗口尺寸监听	语义跟读	核对 resize effect 的挂载、卸载与事件回调	test/workspace-navigation.test.cjs；原生拖动待验
+src/share/renderer/lib/util.ts	共享反馈、剪贴板和 IPC 辅助	语义跟读	跟读全屏通知挂载、状态广播异常及字节剪贴板 Promise 返回	test/hap-drop.test.cjs；无单独的通用二进制剪贴板调用验收
+src/share/renderer/luna.scss	共用主题、控件或窗口样式	样式与入口映射	核对被引用的主题、图标或控件命名范围，结合生成和编译验证	桌面 renderer 构建；不同主题、窗口缩放和本地化视觉待验
+src/share/renderer/main.scss	共用主题、控件或窗口样式	样式与入口映射	核对被引用的主题、图标或控件命名范围，结合生成和编译验证	桌面 renderer 构建；不同主题、窗口缩放和本地化视觉待验
+src/share/renderer/main.ts	共享 renderer 快捷键入口	语义跟读	核对开发快捷键、重载和 DevTools 入口	test/shared-preview-route.test.cjs；原生开发快捷键待验
+src/share/renderer/mixin.scss	共用主题、控件或窗口样式	样式与入口映射	核对被引用的主题、图标或控件命名范围，结合生成和编译验证	桌面 renderer 构建；不同主题、窗口缩放和本地化视觉待验
+src/share/renderer/process/App.module.scss	本机进程窗口组合样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/shared-process-window.test.cjs；test/shared-process-store.test.cjs
+src/share/renderer/process/App.tsx	本机进程窗口组合	语义跟读	核对 Store 轮询启动/停止和辅助窗口组合	test/shared-process-window.test.cjs；test/shared-process-store.test.cjs
+src/share/renderer/process/components/Graph.module.scss	本机 CPU/内存图表样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/shared-process-graph.test.cjs
+src/share/renderer/process/components/Graph.tsx	本机 CPU/内存图表	语义跟读	跟读采样回包、轮询、停止及图表更新与清理	test/shared-process-graph.test.cjs
+src/share/renderer/process/components/ProcessManager.module.scss	Electron 进程网格样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/data-grid-height.test.cjs；test/shared-process-store.test.cjs
+src/share/renderer/process/components/ProcessMananger.tsx	Electron 进程网格	语义跟读	跟读 PID 创建时间行身份、键盘网格、内存格式、排序和条件刷新	test/data-grid-height.test.cjs；test/shared-process-store.test.cjs
+src/share/renderer/process/components/Toolbar.module.scss	本机进程操作工具条样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/shared-process-store.test.cjs；实际进程结束待验
+src/share/renderer/process/components/Toolbar.tsx	本机进程操作工具条	语义跟读	核对刷新、结束确认、调试入口及无选择禁用	test/shared-process-store.test.cjs；实际进程结束待验
+src/share/renderer/process/store.ts	本机进程表状态及轮询	语义跟读	跟读请求合并、迟到帧、过滤选择、PID 重用和关闭清理	test/shared-process-store.test.cjs
+src/share/renderer/store/BaseStore.ts	辅助窗口语言和主题基类	语义跟读	跟读首次 IPC 失败、广播后的刷新、迟到结果的代际保护	test/settings-sync.test.cjs；原生跨窗口主题待验
+src/share/renderer/terminal/App.tsx	应用日志窗口入口	语义跟读	直接导出应用日志主体，同主路由终端页面匹配。页面将读清顺序、复制保存和销毁解绑交给 Terminal 组件	test/shared-preview-route.test.cjs；test/shared-log-stream.test.cjs；test/shared-log-window.test.cjs
+src/share/renderer/terminal/components/Terminal.module.scss	应用日志面板样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/shared-log-window.test.cjs；test/shared-log-stream.test.cjs；原生长时间日志待验
+src/share/renderer/terminal/components/Terminal.tsx	应用日志面板	语义跟读	跟读读清边界、滚动、截断、筛选、复制保存、卸载取消和焦点	test/shared-log-window.test.cjs；test/shared-log-stream.test.cjs；原生长时间日志待验
+src/share/renderer/terminal/components/logLines.tsx	应用日志文本解析与高亮	语义跟读	跟读保留文字、匹配词、异常行及日志偏移	test/shared-log-window.test.cjs；test/shared-log-stream.test.cjs
+src/share/renderer/terminal/store.ts	日志窗口语言主题数据	语义跟读	核对继承共享基础 Store，日志内容由面板订阅	test/shared-preview-route.test.cjs；原生主题待验
+src/share/renderer/tool-window/ToolConfirm.tsx	辅助窗口确认兼容入口	语义跟读	本机进程工具栏通过兼容导出进入共享 ConfirmDialog。实际危险按钮绑定选中 PID 创建时间，取消和关闭不派发	test/tool-window-controls.test.cjs；test/shared-process-window.test.cjs
+src/share/renderer/tool-window/ToolWindow.module.scss	辅助工具窗口布局样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/tool-window-controls.test.cjs；真实窄窗口待验
+src/share/renderer/tool-window/ToolWindow.tsx	辅助工具窗口布局	语义跟读	核对标题、工具栏、主体滚动与共享效果范围	test/tool-window-controls.test.cjs；真实窄窗口待验
+src/share/renderer/tool-window/tokens.scss	共用主题、控件或窗口样式	样式与入口映射	核对被引用的主题、图标或控件命名范围，结合生成和编译验证	桌面 renderer 构建；不同主题、窗口缩放和本地化视觉待验
+src/share/renderer/types/vite-env.d.ts	共享生成器环境声明	语义跟读	Vite 构建把 PRODUCT_NAME 和 VERSION 注入关于、视频标题和页面入口。声明仅提供类型，没有运行时生命周期；导航由运行时规则回退	TypeScript 检查；test/shared-preview-route.test.cjs；renderer 构建
+src/share/renderer/video/App.module.scss	视频预览 React 挂载样式	样式与入口映射	核对组件样式入口及其控件状态。原生尺寸与长译文另作验收	test/shared-preview-route.test.cjs；安装版视频待验
+src/share/renderer/video/App.tsx	视频预览 React 挂载	语义跟读	跟读 URL 订阅、标题和媒体内容切换	test/shared-preview-route.test.cjs；安装版视频待验
+src/share/renderer/video/store.ts	视频预览 URL 订阅	语义跟读	跟读启动读取、IPC 后续更新、pagehide 解绑及路径标题编码	test/shared-preview-route.test.cjs；若启用原生 bfcache 需复验重新订阅

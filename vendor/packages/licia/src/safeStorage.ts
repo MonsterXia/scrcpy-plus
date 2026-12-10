@@ -7,10 +7,12 @@ import memStorage = require('./memStorage')
 function canRoundTrip(storage: Storage | undefined): storage is Storage {
     try {
         const key = 'test-localStorage-' + Date.now()
-        storage!.setItem(key, key)
-        const found = storage!.getItem(key)
-        storage!.removeItem(key)
-        return found === key
+        if (!storage) return false
+        // Leave existing user data alone even when a timestamp collides.
+        if (storage.getItem(key) !== null) return false
+        storage.setItem(key, key)
+        try { return storage.getItem(key) === key }
+        finally { storage.removeItem(key) }
     } catch {
         // Merely having a Storage object is not proof that it is writable.
         return false

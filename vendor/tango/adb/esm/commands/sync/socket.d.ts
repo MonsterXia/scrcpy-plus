@@ -5,8 +5,9 @@ import type { AdbSocket } from "../../adb.js";
 import { AutoResetEvent } from "../../utils/index.js";
 export declare class AdbSyncSocketLocked implements AsyncExactReadable {
     #private;
+    get closed(): boolean;
     get position(): number;
-    constructor(writer: WritableStreamDefaultWriter<MaybeConsumable<Uint8Array>>, readable: BufferedReadableStream, bufferSize: number, lock: AutoResetEvent);
+    constructor(writer: WritableStreamDefaultWriter<MaybeConsumable<Uint8Array>>, readable: BufferedReadableStream, bufferSize: number, lock: AutoResetEvent, closeSocket?: () => Promise<void>);
     flush(): Promise<void>;
     write(data: Uint8Array): Promise<void>;
     readExactly(length: number): Promise<Uint8Array<ArrayBufferLike>>;

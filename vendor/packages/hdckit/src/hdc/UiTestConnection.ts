@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { randomInt } from 'node:crypto'
 import { connect, type Socket } from 'node:net'
-import { FrameReader, packet } from './uiTestFrames'
+import { FrameReader, InvalidUiTestFrame, packet } from './uiTestFrames'
 
 type Reply = { sessionId: number; result: any }
 type Request = {
@@ -74,7 +74,13 @@ export default class UiTestConnection {
   }
 
   onData = (bytes: Buffer) => {
-    if (!this.closed) this.frames.push(bytes, (id, body) => this.dispatch(id, body))
+    if (this.closed) return
+    try {
+      this.frames.push(bytes, (id, body) => this.dispatch(id, body))
+    } catch (error) {
+      if (!(error instanceof InvalidUiTestFrame)) throw error
+      this.retire(error.message)
+    }
   }
 
   private dispatch(sessionId: number, body: Buffer) {

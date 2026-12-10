@@ -1,6 +1,7 @@
 import { decodeResult, BLOB_CONTENT_TYPE, FRAME_CONTENT_TYPE, MAX_WIRE_BYTES } from '../common/automation/wire'
 import { request as httpRequest } from 'node:http'
 import { randomUUID } from 'node:crypto'
+import { HostFilePublishError, publishDownloadedFile } from '../main/lib/devices/deviceFileSave'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import { AutomationFault, isRecord, MAX_REQUEST_BYTES, operations, parseRequest, snapshotOutcomeUnknown } from '../common/automation/protocol'
@@ -19,7 +20,11 @@ export async function resolveClientId(profilePath: string, name: string) {
     catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
       await fs.writeFile(temporary, JSON.stringify({ clientId: `cli:${randomUUID()}` }), { flag: 'wx', mode: 0o600 })
-      try { await fs.link(temporary, file) } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error }
+      try {
+        await publishDownloadedFile(temporary, file, new AbortController().signal)
+      } catch (error) {
+        if (!(error instanceof HostFilePublishError) || error.code !== 'exists') throw error
+      }
     }
     const data = await readPrivateJson(file)
     if (!isRecord(data) || typeof data.clientId !== 'string' || !/^cli:[a-f0-9-]{36}$/.test(data.clientId)) throw new AutomationFault('UNAVAILABLE', 'Invalid persisted client identity')

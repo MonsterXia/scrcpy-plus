@@ -45,7 +45,7 @@ test('an unconfirmed HDC download retains and reports its local staging director
   let payload
   const backend = {
     signal: new AbortController().signal,
-    shell: async () => 'SCRCPY_FILES:6',
+    shell: async () => 'SCRCPY_FILES:af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf',
     async receive(_remote, temporary) {
       payload = temporary
       await fs.writeFile(temporary, 'sample')
@@ -68,7 +68,7 @@ test('upload reports the staging path when device cleanup fails after publicatio
     signal: new AbortController().signal,
     async shell(command) {
       if (command.includes('mkdir')) return 'SCRCPY_FILES:ok'
-      if (command.includes('stat -c')) return 'SCRCPY_FILES:6'
+      if (command.includes('sha256sum')) return 'SCRCPY_FILES:af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf'
       throw Error('connection lost before cleanup')
     },
     async send(_from, remote) { staging = path.posix.dirname(remote) },
@@ -98,7 +98,7 @@ test('unsupported local publication leaves the verified download at the reported
   let admitted = false
   const backend = {
     signal: new AbortController().signal,
-    shell: async () => 'SCRCPY_FILES:6',
+    shell: async () => 'SCRCPY_FILES:af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf',
     async receive(_remote, temporary) {
       assert.equal(admitted, false)
       payload = temporary

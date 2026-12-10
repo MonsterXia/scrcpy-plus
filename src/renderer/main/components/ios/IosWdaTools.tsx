@@ -18,6 +18,7 @@ const SnapshotPanel = observer(function SnapshotPanel({ deviceKey, panel }: Prop
   const [error, setError] = useState<'capture' | 'save'>()
   const [selected, setSelected] = useState<number>()
   const request = useRef<string | undefined>(undefined)
+  const saveRequest = useRef<string | undefined>(undefined)
   const mounted = useRef(false)
   const list = useRef<HTMLDivElement>(null)
   const layout = panel === 'layout'
@@ -25,9 +26,11 @@ const SnapshotPanel = observer(function SnapshotPanel({ deviceKey, panel }: Prop
   const bounds = element?.rect
 
   const cancel = useCallback(() => {
-    if (request.current) {
-      void main.cancelIosWdaSnapshot(request.current).catch(() => {})
-      request.current = undefined
+    for (const pending of [request, saveRequest]) {
+      if (pending.current) {
+        void main.cancelIosWdaSnapshot(pending.current).catch(() => {})
+        pending.current = undefined
+      }
     }
   }, [])
 
@@ -59,17 +62,17 @@ const SnapshotPanel = observer(function SnapshotPanel({ deviceKey, panel }: Prop
   }, [capture, cancel])
 
   async function save() {
-    if (!snapshot || saving) return
+    if (!snapshot || saveRequest.current) return
+    const id = crypto.randomUUID()
+    saveRequest.current = id
     setSaving(true)
     setError(undefined)
     try {
-      const result = await main.showSaveDialog({
-        defaultPath: 'screenshot.png', filters: [{ name: 'PNG', extensions: ['png'] }],
-      })
-      if (mounted.current && !result.canceled && result.filePath) await node.writeFile(result.filePath, snapshot.png, 'base64')
+      await main.saveIosWdaScreenshot(snapshot.png, id)
     } catch {
       if (mounted.current) setError('save')
     } finally {
+      if (saveRequest.current === id) saveRequest.current = undefined
       if (mounted.current) setSaving(false)
     }
   }

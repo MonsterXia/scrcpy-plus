@@ -5,17 +5,21 @@ import SplitPane from './index.js'
 const parentKey = Symbol('split-pane')
 export default defineComponent({
   name: 'LunaSplitPane',
-  props: { direction: { type: String as PropType<'horizontal' | 'vertical'>, default: 'horizontal' }, theme: { type: String, default: 'light' } },
+  props: {
+    direction: { type: String as PropType<'horizontal' | 'vertical'>, default: 'horizontal' },
+    theme: { type: String, default: 'light' },
+    separatorLabel: String,
+  },
   emits: ['resize'],
   setup(props, { emit, slots }) {
     const host = ref<HTMLElement>()
     const pane = shallowRef<SplitPane>()
     provide(parentKey, pane)
     onMounted(() => {
-      pane.value = new SplitPane(host.value!, { theme: props.theme, direction: props.direction })
+      pane.value = new SplitPane(host.value!, { theme: props.theme, direction: props.direction, separatorLabel: props.separatorLabel })
       pane.value.on('resize', weights => emit('resize', weights))
     })
-    watchEffect(() => pane.value?.setOption({ theme: props.theme, direction: props.direction }))
+    watchEffect(() => pane.value?.setOption({ theme: props.theme, direction: props.direction, separatorLabel: props.separatorLabel }))
     onBeforeUnmount(() => pane.value?.destroy(true))
     return () => h('div', { ref: host }, slots.default?.())
   },

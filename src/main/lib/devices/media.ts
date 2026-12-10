@@ -1,6 +1,7 @@
 export interface NativeFrame {
   format?: 'png'
   rotation?: number
+  geometryEpoch?: number
   data: Uint8Array
   timestamp: number
   config?: boolean
@@ -32,7 +33,6 @@ export class FrameGate {
   push(frame: NativeFrame) {
     if (frame.format === 'png') {
       if (frame.data.byteLength > 32 * 1024 * 1024 || this.pending.size >= 2) return undefined
-      this.waitingForKey = true
       const sequence = ++this.sequence; this.pending.add(sequence)
       return { ...frame, sequence }
     }
@@ -49,8 +49,8 @@ export class FrameGate {
       this.config = new Uint8Array(this.sps.length + this.pps.length)
       this.config.set(this.sps); this.config.set(this.pps, this.sps.length)
     }
-    if (frame.config) return undefined
     if (frame.reset) this.waitingForKey = true
+    if (frame.config) return undefined
     const keyFrame = frame.keyFrame || units.some(unit => unit.type === 5)
     if (this.pending.size >= 2) { this.waitingForKey = true; return undefined }
     if (this.waitingForKey && (!keyFrame || !this.config)) return undefined
@@ -60,5 +60,8 @@ export class FrameGate {
     return { ...frame, keyFrame, sequence, configuration: reset ? this.config : undefined, reset }
   }
   ack(sequence: number) { this.pending.delete(sequence) }
-  reset() { this.pending.clear(); this.waitingForKey = true }
+  reset(clearConfiguration = false) {
+    this.pending.clear(); this.waitingForKey = true
+    if (clearConfiguration) this.config = this.sps = this.pps = undefined
+  }
 }

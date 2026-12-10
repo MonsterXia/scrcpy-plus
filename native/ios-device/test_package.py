@@ -1,4 +1,4 @@
-import tempfile, unittest, plistlib, zipfile
+import subprocess, sys, tempfile, unittest, plistlib, warnings, zipfile
 from pathlib import Path
 from package_wda import package
 class PackageTests(unittest.TestCase):
@@ -21,4 +21,33 @@ class PackageTests(unittest.TestCase):
                 self.assertTrue(info['CFBundleIdentifier'].endswith('.xctrunner.tests'))
             (app/'embedded.mobileprovision').write_text('private')
             with self.assertRaises(ValueError): package(app,output)
+
+    def test_failed_rebuild_keeps_existing_package(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app = root / 'Runner.app'
+            test = app / 'PlugIns' / 'WebDriverAgentRunner.xctest'
+            test.mkdir(parents=True)
+            (app / 'Info.plist').write_bytes(plistlib.dumps({
+                'CFBundleIdentifier': 'io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner',
+            }))
+            (test / 'Info.plist').write_text('incomplete plist')
+            output = root / 'WDA.ipa'
+            output.write_bytes(b'previous-package')
+            with self.assertRaises(plistlib.InvalidFileException):
+                package(app, output)
+            self.assertEqual(output.read_bytes(), b'previous-package')
+            self.assertEqual(sorted(p.name for p in root.iterdir()), ['Runner.app', 'WDA.ipa'])
+
+    def test_prebuilt_package_rejects_duplicate_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / 'WDA.ipa'
+            with warnings.catch_warnings(), zipfile.ZipFile(output, 'w') as archive:
+                warnings.simplefilter('ignore', UserWarning)
+                for content in (b'first', b'second'):
+                    archive.writestr('Payload/WebDriverAgentRunner-Runner.app/Info.plist', content)
+            validator = Path(__file__).with_name('validate_ipa.py')
+            result = subprocess.run([sys.executable, validator, output], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b'Duplicate WDA archive entries', result.stderr)
 if __name__=='__main__':unittest.main()

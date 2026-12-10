@@ -81,6 +81,40 @@ test('closing before ready prevents the fallback from showing a destroyed window
   assert.equal(win.shows, 0)
 })
 
+test('closing or destroying a shown window persists the last move without waiting for the timer', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const store = new Map()
+  const api = fixture({ store })
+  for (const name of ['close', 'destroy']) {
+    const win = api.create({ name })
+    win.emit('ready-to-show')
+    win.bounds = { x: 45, y: 65, width: 700, height: 600 }
+    win.emit('move')
+    if (name === 'close') win.emit('close')
+    win.destroy()
+    assert.deepEqual(store.get(name)?.bounds, win.bounds)
+  }
+})
+
+test('a normal frame is saved when a window enters full screen or maximizes before closing', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const [platform, mode] of [['darwin', 'fullscreen'], ['win32', 'maximized']]) {
+    const store = new Map([['mode', { bounds: { x: 0, y: 0, width: 700, height: 500 } }]])
+    const win = fixture({ store, platform }).create({ name: 'mode' })
+    win.emit('ready-to-show')
+    const normal = { x: 45, y: 65, width: 880, height: 620 }
+    win.bounds = normal
+    win.emit('resize')
+    win[mode] = true
+    win.bounds = { x: 0, y: 0, width: 1600, height: 1000 }
+    win.emit('resize')
+    win.emit('close')
+    win.destroy()
+    assert.deepEqual(store.get('mode').bounds, normal, mode)
+    if (mode === 'maximized') assert.equal(store.get('mode').maximized, true)
+  }
+})
+
 test('a live window still appears and persists its position after resize', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const api = fixture(); let saved = 0

@@ -87,9 +87,7 @@ export default observer(function LayoutTree({
       focus.focus()
   }
 
-  const selectedPath = selected
-    ? xpath(viewerNode(selected), true).replace(/^\/Layout/, '')
-    : ''
+  const selectedPath = selected ? xpath(viewerNode(selected), true) : ''
   return (
     <section className={styles.container}>
       <div
@@ -119,7 +117,7 @@ export default observer(function LayoutTree({
       </div>
       <footer className={styles.xpathContainer}>
         <span className={styles.xpath}>
-          {selectedPath || t('componentNotSelected')}
+          {selectedPath.replace(/^\/Layout(?=\/)/, '') || t('componentNotSelected')}
         </span>
         <button
           type="button"

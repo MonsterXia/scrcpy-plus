@@ -26,8 +26,8 @@ export class ConsumableWritableStream<in T> extends WritableStream<
         value: T,
     ) {
         const consumable = new Consumable(value);
-        await writer.write(consumable);
-        await consumable.consumed;
+        // A sink can reject its write and the consumption signal together.
+        await Promise.all([writer.write(consumable), consumable.consumed]);
     }
 
     constructor(

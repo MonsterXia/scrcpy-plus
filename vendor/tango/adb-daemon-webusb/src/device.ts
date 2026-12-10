@@ -79,6 +79,7 @@ export class AdbDaemonWebUsbConnection
     get writable() {
         return this.#writable;
     }
+    #closed = false;
 
     constructor(
         device: AdbDaemonWebUsbDevice,
@@ -90,22 +91,20 @@ export class AdbDaemonWebUsbConnection
         this.#inEndpoint = inEndpoint;
         this.#outEndpoint = outEndpoint;
 
-        let closed = false;
-
         const duplex = new DuplexStreamFactory<
             AdbPacketData,
             Consumable<Uint8Array>
         >({
             close: async () => {
                 try {
-                    closed = true;
+                    this.#closed = true;
                     await device.raw.close();
                 } catch {
                     /* device may have already disconnected */
                 }
             },
             dispose: () => {
-                closed = true;
+                this.#closed = true;
                 usbManager.removeEventListener(
                     "disconnect",
                     handleUsbDisconnect,
@@ -142,27 +141,10 @@ export class AdbDaemonWebUsbConnection
             duplex.createWritable(
                 new MaybeConsumable.WritableStream({
                     write: async (chunk) => {
-                        try {
-                            await device.raw.transferOut(
-                                outEndpoint.endpointNumber,
-                                toLocalUint8Array(chunk),
-                            );
-
-                            // In USB protocol, a not-full packet indicates the end of a transfer.
-                            // If the payload size is a multiple of the packet size,
-                            // we need to send an empty packet to indicate the end,
-                            // so the OS will send it to the device immediately.
-                            if (zeroMask && (chunk.length & zeroMask) === 0) {
-                                await device.raw.transferOut(
-                                    outEndpoint.endpointNumber,
-                                    EmptyUint8Array,
-                                );
-                            }
-                        } catch (e) {
-                            if (closed) {
-                                return;
-                            }
-                            throw e;
+                        await this.#transferOut(toLocalUint8Array(chunk));
+                        // A full-sized final packet needs a zero-length delimiter.
+                        if (zeroMask && (chunk.length & zeroMask) === 0) {
+                            await this.#transferOut(EmptyUint8Array);
                         }
                     },
                 }),
@@ -171,21 +153,31 @@ export class AdbDaemonWebUsbConnection
         );
     }
 
+    async #transferOut(data: Uint8Array<ArrayBuffer>) {
+        const result = await this.#device.raw.transferOut(this.#outEndpoint.endpointNumber, data);
+        if (result.status !== "ok") throw new Error(`USB OUT transfer failed: ${result.status}`);
+        if (result.bytesWritten !== data.byteLength) {
+            throw new Error(`USB OUT short transfer: ${result.bytesWritten}/${data.byteLength} bytes`);
+        }
+    }
+
+    async #readTransfer(length: number) {
+        const { status, data } = await this.#device.raw.transferIn(this.#inEndpoint.endpointNumber, length);
+        if (status !== "ok") throw new Error(`USB IN transfer failed: ${status}`);
+        if (!data) throw new Error("USB IN transfer returned no data");
+        return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    }
+
     async #transferIn(): Promise<AdbPacketData | undefined> {
         try {
             while (true) {
                 // ADB daemon sends each packet in two parts, the 24-byte header and the payload.
-                const result = await this.#device.raw.transferIn(
-                    this.#inEndpoint.endpointNumber,
-                    this.#inEndpoint.packetSize,
-                );
-
-                if (result.data!.byteLength !== 24) {
-                    continue;
+                const buffer = await this.#readTransfer(this.#inEndpoint.packetSize);
+                if (buffer.byteLength === 0) continue; // USB transfer delimiter.
+                if (buffer.byteLength !== AdbPacketHeader.size) {
+                    throw new Error(`USB IN invalid ADB header length: ${buffer.byteLength}`);
                 }
 
-                // Per spec, the `result.data` always covers the whole `buffer`.
-                const buffer = new Uint8Array(result.data!.buffer);
                 const stream = new Uint8ArrayExactReadable(buffer);
 
                 // Add `payload` field to its type, it's assigned below.
@@ -198,11 +190,10 @@ export class AdbDaemonWebUsbConnection
                 }
 
                 if (packet.payloadLength !== 0) {
-                    const result = await this.#device.raw.transferIn(
-                        this.#inEndpoint.endpointNumber,
-                        packet.payloadLength,
-                    );
-                    packet.payload = new Uint8Array(result.data!.buffer);
+                    packet.payload = await this.#readTransfer(packet.payloadLength);
+                    if (packet.payload.byteLength !== packet.payloadLength) {
+                        throw new Error(`USB IN short payload: ${packet.payload.byteLength}/${packet.payloadLength} bytes`);
+                    }
                 } else {
                     packet.payload = EmptyUint8Array;
                 }
@@ -221,7 +212,7 @@ export class AdbDaemonWebUsbConnection
                     }, 100);
                 });
 
-                if (closed) {
+                if (this.#closed) {
                     return undefined;
                 }
             }

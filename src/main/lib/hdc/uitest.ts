@@ -9,6 +9,7 @@ import { UiTestDriverPool } from './uitestDriverPool'
 import { deviceEvents } from '../hdc'
 import { gateCaptureInput, initCaptureIpc, prepareCapture, retireCaptureSessions, withCaptureInput, withCaptureTouch } from './captureSessions'
 import { sendScreencastInput, sendScreencastSystemKey, validateScreencastInput } from './screencastInput'
+import { bindHdcRoute } from './base'
 export { cancelCapturePreparation, shutdownCaptures } from './captureSessions'
 let client: DeviceClient
 
@@ -64,9 +65,13 @@ const getDisplaySize: IpcGetDisplaySize = async connectKey => {
 }
 
 export function captureInputEndpoint() { return { host: client.options.host, port: client.options.port } }
-export function inputSystemKey(key: string, code: number) {
+export function inputSystemKey(key: string, code: number, generation?: number) {
   const endpoint = client.options
-  return gateCaptureInput(key, undefined, () => sendScreencastSystemKey(key, code, endpoint))
+  const route = generation === undefined ? undefined : bindHdcRoute(key, generation)
+  return gateCaptureInput(key, undefined, () => {
+    route?.assertCurrent()
+    return sendScreencastSystemKey(key, code, route?.endpoint ?? endpoint, route?.signal)
+  })
 }
 
 export function init(c: DeviceClient) {

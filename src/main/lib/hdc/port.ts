@@ -3,6 +3,7 @@ import type { DeviceClient } from './serverPort'
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
 import type { DevicePortMapping } from '../../../common/types'
 import { handleEvent } from 'share/main/lib/util'
+import type { bindHdcRoute } from './base'
 
 type Direction = 'Forward' | 'Reverse'
 
@@ -74,12 +75,23 @@ export function removeReverse(key: string, remote: string, local: string, contex
   return change('removeReverse', key, remote, local, context)
 }
 
-export function init(client: DeviceClient) {
+export function init(client: DeviceClient, bindRoute: typeof bindHdcRoute) {
   desktopClient = client
   for (const [channel, list] of Object.entries({ listForwards, listReverses })) {
-    handleEvent(channel, (key: string) => list(key))
+    handleEvent(channel, async (key: string, generation?: number) => {
+      const route = generation === undefined ? undefined : bindRoute(key, generation)
+      const rows = await list(key)
+      route?.assertCurrent()
+      return rows
+    })
   }
-  for (const [channel, mutate] of Object.entries({ forward, reverse, removeForward, removeReverse })) {
-    handleEvent(channel, (key: string, source: string, destination: string) => mutate(key, source, destination))
+  const mutations: Mutation[] = ['forward', 'reverse', 'removeForward', 'removeReverse']
+  for (const channel of mutations) {
+    handleEvent(channel, async (key: string, source: string, destination: string, generation?: number) => {
+      if (generation === undefined) return change(channel, key, source, destination)
+      const route = bindRoute(key, generation)
+      await desktopClient.getTarget(key)[channel](source, destination, route.assertCurrent)
+      route.assertCurrent()
+    })
   }
 }

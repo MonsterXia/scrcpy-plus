@@ -64,12 +64,11 @@ public class SurfaceEncoder implements AsyncProcessor {
 
     private void streamCapture() throws IOException, ConfigurationException {
         Codec codec = streamer.getCodec();
-        MediaCodec mediaCodec = createMediaCodec(codec, encoderName);
         MediaFormat format = createFormat(codec.getMimeType(), videoBitRate, maxFps, codecOptions);
-
-        capture.init(reset);
+        MediaCodec mediaCodec = createMediaCodec(codec, encoderName);
 
         try {
+            capture.init(reset);
             boolean alive;
             boolean headerWritten = false;
 
@@ -141,8 +140,11 @@ public class SurfaceEncoder implements AsyncProcessor {
                 }
             } while (alive);
         } finally {
-            mediaCodec.release();
-            capture.release();
+            try {
+                mediaCodec.release();
+            } finally {
+                capture.release();
+            }
         }
     }
 

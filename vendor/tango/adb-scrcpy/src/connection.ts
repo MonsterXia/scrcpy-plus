@@ -75,24 +75,22 @@ export abstract class AdbScrcpyConnection implements Disposable {
 
 export class AdbScrcpyForwardConnection extends AdbScrcpyConnection {
     #disposed = false;
-
-    #connect(): Promise<
-        ReadableWritablePair<Uint8Array, Consumable<Uint8Array>>
-    > {
-        return this.adb.createSocket(this.socketName);
-    }
+    #starting = new Set<AdbSocket>();
 
     async #connectAndRetry(
         sendDummyByte: boolean,
     ): Promise<ReadableWritablePair<Uint8Array, Consumable<Uint8Array>>> {
         for (let i = 0; !this.#disposed && i < 100; i += 1) {
+            let socket: AdbSocket | undefined;
             try {
-                const stream = await this.#connect();
+                socket = await this.adb.createSocket(this.socketName);
+                this.#starting.add(socket);
+                if (this.#disposed) throw new Error("Scrcpy connection closed");
                 if (sendDummyByte) {
                     // Can't guarantee the stream will preserve message boundaries,
                     // so buffer the stream
                     const buffered = new BufferedReadableStream(
-                        stream.readable,
+                        socket.readable,
                     );
                     // Skip the dummy byte
                     // Google ADB forward tunnel listens on a socket on the computer,
@@ -106,13 +104,16 @@ export class AdbScrcpyForwardConnection extends AdbScrcpyConnection {
                     await buffered.readExactly(1);
                     return {
                         readable: buffered.release(),
-                        writable: stream.writable,
+                        writable: socket.writable,
                     };
                 }
-                return stream;
+                return socket;
             } catch {
+                if (socket && this.#starting.delete(socket)) {
+                    try { await socket.close(); } catch { /* Socket already disconnected. */ }
+                }
                 // Maybe the server is still starting
-                await delay(100);
+                if (!this.#disposed) await delay(100);
             }
         }
         throw new Error(`Can't connect to server after 100 retries`);
@@ -141,20 +142,25 @@ export class AdbScrcpyForwardConnection extends AdbScrcpyConnection {
             sendDummyByte = false;
         }
 
+        if (this.#disposed) throw new Error("Scrcpy connection closed");
+        this.#starting.clear();
         return streams;
     }
 
     override dispose(): void {
         this.#disposed = true;
+        for (const socket of this.#starting) {
+            void Promise.resolve().then(() => socket.close()).catch(NOOP);
+        }
+        this.#starting.clear();
     }
 }
 
 export class AdbScrcpyReverseConnection extends AdbScrcpyConnection {
-    #streams!: ReadableStreamDefaultReader<
-        ReadableWritablePair<Uint8Array, Consumable<Uint8Array>>
-    >;
-
-    #address!: string;
+    #streams: ReadableStreamDefaultReader<AdbSocket> | undefined;
+    #address: string | undefined;
+    #starting = new Set<AdbSocket>();
+    #disposed = false;
 
     override async initialize(): Promise<void> {
         // try to unbind first
@@ -165,52 +171,76 @@ export class AdbScrcpyReverseConnection extends AdbScrcpyConnection {
 
             // Ignore other errors when unbinding
         });
+        if (this.#disposed) throw new Error("Scrcpy connection closed");
 
         let queueController: PushReadableStreamController<AdbSocket>;
         const queue = new PushReadableStream<AdbSocket>((controller) => {
             queueController = controller;
         });
         this.#streams = queue.getReader();
-        this.#address = await this.adb.reverse.add(
+        const address = await this.adb.reverse.add(
             this.socketName,
             async (socket) => {
-                await queueController.enqueue(socket);
+                if (this.#disposed) throw new Error("Scrcpy connection closed");
+                this.#starting.add(socket);
+                if (!await queueController.enqueue(socket)) {
+                    throw new Error("Scrcpy connection closed");
+                }
             },
         );
+        if (this.#disposed) {
+            void this.adb.reverse.remove(address).catch(NOOP);
+            throw new Error("Scrcpy connection closed");
+        }
+        this.#address = address;
     }
 
-    async #accept(): Promise<
-        ReadableWritablePair<Uint8Array, Consumable<Uint8Array>>
-    > {
-        return (await this.#streams.read()).value!;
+    async #accept(): Promise<AdbSocket> {
+        const result = await this.#streams?.read();
+        if (!result || result.done || this.#disposed) throw new Error("Scrcpy connection closed");
+        return result.value;
     }
 
     async getStreams(): Promise<AdbScrcpyConnectionStreams> {
         const streams: AdbScrcpyConnectionStreams = {};
+        const accepted: AdbSocket[] = [];
 
         if (this.options.video) {
             const stream = await this.#accept();
+            accepted.push(stream);
             streams.video = stream.readable;
         }
 
         if (this.options.audio) {
             const stream = await this.#accept();
+            accepted.push(stream);
             streams.audio = stream.readable;
         }
 
         if (this.options.control) {
             const stream = await this.#accept();
+            accepted.push(stream);
             streams.control = stream;
         }
 
+        if (this.#disposed) throw new Error("Scrcpy connection closed");
+        for (const socket of accepted) this.#starting.delete(socket);
         return streams;
     }
 
     override dispose() {
+        if (this.#disposed) return;
+        this.#disposed = true;
+        void this.#streams?.cancel().catch(NOOP);
+        for (const socket of this.#starting) {
+            void Promise.resolve().then(() => socket.close()).catch(NOOP);
+        }
+        this.#starting.clear();
+
         // Don't await this!
         // `reverse.remove`'s response will never arrive
         // before we read all pending data from Scrcpy streams
         // NOOP: failed to remove reverse tunnel is not a big deal
-        this.adb.reverse.remove(this.#address).catch(NOOP);
+        if (this.#address) void this.adb.reverse.remove(this.#address).catch(NOOP);
     }
 }

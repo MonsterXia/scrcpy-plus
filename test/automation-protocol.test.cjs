@@ -89,3 +89,35 @@ test('new workspace commands advertise USB capabilities, port directions and Air
   for (const [op,params] of [['webviews.dom',{device:'h'}],['processes.stop',{device:'ios:phone',pid:1,bundle:'app'}]])
     assert.throws(()=>parseRequest(request({operation:op,params})),{code:'INVALID_ARGUMENT'})
 })
+
+test('a completed action keeps its acknowledgement when its deadline has just elapsed', async () => {
+  const { createAutomationService } = load('src/main/automation/service.ts')
+  const service = createAutomationService({ instanceId: 'local', version: 'test' })
+  const context = { clientId: 'cli-test', deadline: Date.now() + 1000, signal: new AbortController().signal }
+  service.register('mirrors.arrange', async () => {
+    context.deadline = Date.now() - 1
+    return { arranged: true }
+  })
+  const result = await service.dispatch(request({ operation: 'mirrors.arrange', params: { layout: 'independent' } }), context)
+  assert.equal(result.ok, true, JSON.stringify(result))
+})
+
+test('each published operation accepts its required shape and rejects explicit null, missing or unknown parameters', () => {
+  const { operations, parseRequest } = load('src/common/automation/protocol.ts')
+  for (const [operation, schema] of Object.entries(operations)) {
+    const params = Object.fromEntries(schema.required.map(name => {
+      const rule = schema.parameters[name]
+      const value = rule.enum?.[0] ?? (rule.type === 'string' ? 'x' : rule.type === 'boolean' ? false : rule.minimum ?? 0)
+      return [name, value]
+    }))
+    const valid = request({ operation, params })
+    assert.equal(parseRequest(valid).operation, operation)
+    assert.throws(() => parseRequest({ ...valid, timeoutMs: null }), { code: 'INVALID_ARGUMENT' })
+    assert.throws(() => parseRequest({ ...valid, params: { ...params, unused: true } }), { code: 'INVALID_ARGUMENT' })
+    for (const key of schema.required) {
+      const incomplete = { ...params }
+      delete incomplete[key]
+      assert.throws(() => parseRequest({ ...valid, params: incomplete }), { code: 'INVALID_ARGUMENT' })
+    }
+  }
+})

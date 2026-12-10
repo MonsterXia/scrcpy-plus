@@ -1,89 +1,129 @@
 // SPDX-License-Identifier: MIT
 import log from 'share/common/log'
-import { handleEvent } from 'share/main/lib/util'
-import { sendTo } from 'share/main/lib/window'
-import { bindPidNameLifetime, getPidNames, getTargetStore, invalidatePidNames, setTargetStore } from './base'
+import { bindHdcRoute, bindPidNameLifetime, getPidNames, getTargetStore, invalidatePidNames, setTargetStore } from './base'
+import { registerHarmonyToolHandler, type ToolDocument } from './toolDocument'
 import type { DeviceClient } from './serverPort'
 
 type Entry = { pid: number; bundleName?: string }
-type Session = { key: string; setPaused(paused: boolean): void; close(): void; retire(): void }
+type Session = { key: string; owner: ToolDocument; setPaused(paused: boolean): void; close(): void; retire(): void }
+type Attribution = { waiting?: Entry[]; timer?: ReturnType<typeof setTimeout>; task?: Promise<void> }
+const attributionBudget = 150
+const attributionLimit = 128
 
 export function registerHilogSessions(client: DeviceClient) {
   const sessions = new Map<string, Session>()
   const logger = log('hilog')
   let serial = 0
 
-  handleEvent('openHilog', async (key: string) => {
+  registerHarmonyToolHandler('openHilog', async (owner, key: string) => {
     const lifetime = bindPidNameLifetime(key)
+    const route = bindHdcRoute(key)
+    const signal = AbortSignal.any([route.signal, owner.signal])
     const assertCurrent = () => {
+      owner.signal.throwIfAborted()
       if (!lifetime.isCurrent()) throw new Error('HDC HiLog connection changed')
     }
     const target = await client.getTarget(key)
     assertCurrent()
-    const reader = await target.openHilog({ clear: true, beforeDispatch: assertCurrent })
-    if (!lifetime.isCurrent()) {
+    const reader = await target.openHilog({ beforeDispatch: assertCurrent, signal })
+    try { assertCurrent() } catch (error) {
       reader.end()
-      throw new Error('HDC HiLog connection changed')
+      throw error
     }
     const id = 'hilog' + ++serial
     // Each uninterrupted period of delivery owns its pending PID lookups.
     let active: symbol | undefined = Symbol()
+    let attribution: Attribution | undefined
 
     function stillCurrent() {
-      if (lifetime.isCurrent()) return true
+      if (!owner.signal.aborted && lifetime.isCurrent()) return true
       retire()
       return false
     }
 
-    async function publish(entry: Entry) {
-      const period = active
-      if (!stillCurrent() || !period) return
-      const { pid } = entry
-      let name: string | undefined
-      if (pid) {
-        name = getTargetStore(key, 'pidNames')?.[pid]
-        if (!name) {
-          try {
-            const snapshot = await getPidNames(key)
-            if (!stillCurrent() || period !== active) return
-            setTargetStore(key, 'pidNames', snapshot)
-            name = snapshot[pid]
-          } catch (error) {
-            if (!stillCurrent() || period !== active) return
-            logger.warn('Failed to resolve HiLog PID name', error)
-          }
-        }
+    function send(entry: Entry) {
+      entry.bundleName = (entry.pid && getTargetStore(key, 'pidNames')?.[entry.pid]) || `pid-${entry.pid}`
+      owner.send('hilogEntry', id, entry)
+    }
+
+    function clearBatch(batch: Attribution) {
+      clearTimeout(batch.timer)
+      const entries = batch.waiting
+      batch.waiting = undefined
+      return entries
+    }
+
+    function flush(batch: Attribution) {
+      const entries = clearBatch(batch)
+      if (entries && active && stillCurrent()) for (const entry of entries) send(entry)
+    }
+
+    function abandonAttribution() {
+      if (attribution) clearBatch(attribution)
+      attribution = undefined
+    }
+
+    function publish(entry: Entry) {
+      if (!active || !stillCurrent()) return
+      if (attribution?.waiting) {
+        attribution.waiting.push(entry)
+        if (attribution.waiting.length >= attributionLimit) flush(attribution)
+        return attribution?.task
       }
-      entry.bundleName = name || `pid-${pid}`
-      sendTo('main', 'hilogEntry', id, entry)
+      if (attribution || !entry.pid || getTargetStore(key, 'pidNames')?.[entry.pid]) {
+        send(entry)
+        return
+      }
+
+      const batch: Attribution = { waiting: [entry] }
+      attribution = batch
+      batch.timer = setTimeout(() => flush(batch), attributionBudget)
+      batch.task = getPidNames(key).then(snapshot => {
+        if (attribution === batch && stillCurrent()) setTargetStore(key, 'pidNames', snapshot)
+      }).catch(error => {
+        if (attribution === batch && stillCurrent()) logger.warn('Failed to resolve HiLog PID name', error)
+      }).finally(() => {
+        if (attribution !== batch) return
+        flush(batch)
+        attribution = undefined
+      })
+      return batch.task
     }
 
     function detach() {
       if (!sessions.delete(id)) return false
       active = undefined
+      abandonAttribution()
+      owner.signal.removeEventListener('abort', retire)
       reader.off('entry', publish)
       reader.off('end', onEnd)
       return true
     }
 
-    function onEnd() {
+    function onEnd(error?: unknown) {
+      if (attribution && error === undefined) flush(attribution)
       if (!detach()) return
       lifetime.invalidate()
-      sendTo('main', 'hilogEnded', id)
+      owner.send('hilogEnded', id)
     }
 
     function retire() {
       if (!detach()) return
       reader.end()
-      sendTo('main', 'hilogEnded', id)
+      owner.send('hilogEnded', id)
     }
 
     reader.on('entry', publish)
     reader.on('end', onEnd)
+    owner.signal.addEventListener('abort', retire, { once: true })
     sessions.set(id, {
       key,
+      owner,
       setPaused(paused) {
-        if (stillCurrent()) active = paused ? undefined : active ?? Symbol()
+        if (stillCurrent()) {
+          active = paused ? undefined : active ?? Symbol()
+          if (paused) abandonAttribution()
+        }
       },
       close() {
         if (detach()) reader.end()
@@ -93,10 +133,17 @@ export function registerHilogSessions(client: DeviceClient) {
     return id
   })
 
-  handleEvent('pauseHilog', async (id: string) => sessions.get(id)?.setPaused(true))
-  handleEvent('resumeHilog', async (id: string) => sessions.get(id)?.setPaused(false))
-  handleEvent('closeHilog', async (id: string) => {
-    sessions.get(id)?.close()
+  registerHarmonyToolHandler('pauseHilog', async (owner, id: string) => {
+    const session = sessions.get(id)
+    if (session?.owner === owner) session.setPaused(true)
+  })
+  registerHarmonyToolHandler('resumeHilog', async (owner, id: string) => {
+    const session = sessions.get(id)
+    if (session?.owner === owner) session.setPaused(false)
+  })
+  registerHarmonyToolHandler('closeHilog', async (owner, id: string) => {
+    const session = sessions.get(id)
+    if (session?.owner === owner) session.close()
   })
 
   return (key?: string) => {

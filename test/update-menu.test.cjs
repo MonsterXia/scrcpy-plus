@@ -4,7 +4,7 @@ const { transformSync } = require('esbuild')
 const fs = require('node:fs')
 const vm = require('node:vm')
 
-function fixture(saved = {}, translations, { mac = false, dev = false } = {}) {
+function fixture(saved = {}, translations, { mac = false, dev = false, writeFailure } = {}) {
   const effects = []
   const handlers = new Map()
   let focused
@@ -21,6 +21,7 @@ function fixture(saved = {}, translations, { mac = false, dev = false } = {}) {
       if (id === 'electron') return {
         Menu: { getApplicationMenu: () => ({ getMenuItemById: id => menu.flatMap(section => section.submenu).find(item => item.id === id) }), buildFromTemplate: template => template, setApplicationMenu: value => { menu = value } },
         app: { name: 'Scrcpy Plus', quit: () => effects.push('quit') },
+        dialog: { showErrorBox: (...args) => effects.push(['save-error', ...args]) },
         shell: {
           openPath: path => effects.push(['folder', path]),
           openExternal: url => effects.push(['url', url]),
@@ -35,7 +36,7 @@ function fixture(saved = {}, translations, { mac = false, dev = false } = {}) {
         },
       }
       if (id === '../window/screencast') return { isCaptureDocument: captureDocument }
-      if (id === './store') return { getSettingsStore: () => ({ get: key => saved[key], on: (_, fn) => listeners.push(fn), set: (key, value) => { saved[key] = value; listeners.forEach(fn=>fn(key,value)) } }) }
+      if (id === './store') return { getSettingsStore: () => ({ get: key => saved[key], on: (_, fn) => listeners.push(fn), set: (key, value) => { if (writeFailure) throw writeFailure; saved[key] = value; listeners.forEach(fn=>fn(key,value)) } }) }
       if (id === 'share/main/lib/updater') return { checkUpdate: () => pending }
       if (id === 'licia/isMac') return mac
       if (id === 'licia/isWindows') return !mac
@@ -95,6 +96,17 @@ test('Beta Update defaults off and persists its checkbox choice across menu rebu
   f.beta().click({ checked: false })
   f.rebuild()
   assert.equal(f.beta().checked, false)
+})
+
+test('a failed beta preference write restores the checked state and explains the failure', () => {
+  const f = fixture({ betaUpdate: false }, undefined, { writeFailure: Error('fixture write failure') })
+  const item = f.beta()
+  item.checked = true
+  item.click(item)
+  assert.equal(item.checked, false)
+  assert.equal(item.label, 'betaUpdateOff')
+  assert.equal(f.saved.betaUpdate, false)
+  assert.deepEqual(f.effects, [['save-error', 'betaUpdate', 'settingsSaveFailed']])
 })
 
 for (const [locale, off, on] of [

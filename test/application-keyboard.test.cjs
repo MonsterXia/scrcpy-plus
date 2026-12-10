@@ -34,13 +34,14 @@ const RealIcons = realWidget('icon-list')
 async function fixture(t, listView, count = 1, label = '<Notes>', dictionary, beforeMetadata) {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
-  const store = observable({ target: { key: 'device-a' }, application: {
+  const store = observable({ target: { key: 'device-a' }, panel: 'application', application: {
     sysBundle: false, listView, itemSize: 48, set(key, value) { this[key] = value },
   } })
   const info = { bundleName: 'com.example.notes', label, icon: '', system: false, versionName: '1', apiTargetVersion: 20, installTime: 0, releaseType: 'Release', mainAbility: 'Main' }
   let menu
   const stopped = []
   const mutations = []
+  const notifications = []
   const listeners = new Map()
   async function getBundleInfos(_, names) {
     if (beforeMetadata) await beforeMetadata(names)
@@ -50,25 +51,39 @@ async function fixture(t, listView, count = 1, label = '<Notes>', dictionary, be
     '../../store': store,
     '../common/loading': { PannelLoading: () => null },
     'common/util': { t: (key, values) => values?.name ? `${dictionary?.[key] || key}: ${values.name}` : dictionary?.[key] || key },
-    'share/renderer/lib/util': { notify() {}, isFileDrop() { return false } },
+    'share/renderer/lib/util': { notify: (...args) => notifications.push(args), isFileDrop() { return false } },
     'share/renderer/lib/hooks': { useWindowResize() {} },
     'share/renderer/lib/contextMenu': (_event, template) => { menu = template },
     '../../../lib/util': { installBundles() {} },
     '../../../assets/default-icon.svg': 'default.png',
     'luna-data-grid/react': RealGrid,
     'luna-icon-list/react': RealIcons,
-    'licia/copy': () => {},
     'luna-modal': { confirm: async () => true },
-  }, { main: { getBundles: async () => count === 1 ? [info.bundleName] : Array.from({ length: count }, (_, i) => `com.example.app${i}`), getBundleInfos, on: (event, callback) => { listeners.set(event, callback); return () => listeners.delete(event) }, stopBundle: async (...args) => { stopped.push(args); mutations.push(['stopBundle', ...args]) }, cleanBundleCache: async (...args) => mutations.push(['cleanBundleCache', ...args]), cleanBundleData: async (...args) => mutations.push(['cleanBundleData', ...args]), uninstallBundle: async (...args) => mutations.push(['uninstallBundle', ...args]) } }).default
+  }, { main: { getBundles: async () => ({ names: count === 1 ? [info.bundleName] : Array.from({ length: count }, (_, i) => `com.example.app${i}`), scope: {} }), getBundleInfos, on: (event, callback) => { listeners.set(event, callback); return () => listeners.delete(event) }, stopBundle: async (...args) => { stopped.push(args); mutations.push(['stopBundle', ...args]) }, cleanBundleCache: async (...args) => mutations.push(['cleanBundleCache', ...args]), cleanBundleData: async (...args) => mutations.push(['cleanBundleData', ...args]), uninstallBundle: async (...args) => mutations.push(['uninstallBundle', ...args]) } }).default
   await act(async () => root.render(React.createElement(Application)))
   // Luna batches virtual DOM insertion on its own timer.
   await act(async () => new Promise(resolve => setTimeout(resolve, 40)))
   t.after(async () => { await act(async () => root.unmount()); host.remove() })
   const item = () => host.querySelector(listView ? '.luna-data-grid-node' : '.luna-icon-list-item')
-  return { host, item, stopped, mutations, menu: () => menu, refresh: () => act(async () => listeners.get('bundleInstalled')?.('device-a')) }
+  return { host, item, stopped, mutations, notifications, menu: () => menu, refresh: () => act(async () => listeners.get('bundleInstalled')?.('device-a')) }
 }
 
-test('a click on a loaded icon survives the next application metadata batch', async t => {
+test('application details only acknowledges a completed clipboard write', async t => {
+  const f = await fixture(t, false)
+  await act(async () => f.item().querySelector('img').click())
+  await act(async () => f.host.querySelector('[data-action="info"]').click())
+  const value = f.host.querySelector('[role="dialog"] dd button')
+  assert.ok(value)
+  document.execCommand = () => false
+  t.after(() => { delete document.execCommand })
+  await act(async () => value.click())
+  assert.equal(f.notifications.length, 0)
+  document.execCommand = () => true
+  await act(async () => value.click())
+  assert.equal(f.notifications[0]?.[0], 'copied')
+})
+
+test('selection of a loaded icon survives the next metadata batch and opens its own details', async t => {
   const nextBatch = Promise.withResolvers()
   const f = await fixture(t, false, 6, 'A&B', undefined, names =>
     names.includes('com.example.app5') ? nextBatch.promise : undefined)
@@ -80,7 +95,10 @@ test('a click on a loaded icon survives the next application metadata batch', as
   })
   assert.equal(f.host.querySelectorAll('.luna-icon-list-item').length, 6)
   assert.equal(f.item(), first)
-  await act(async () => new Promise(resolve => setTimeout(resolve, 230)))
+  const details = f.host.querySelector('[data-action="info"]')
+  assert.equal(details.disabled, false)
+  assert.equal(f.host.querySelector('[role="dialog"]'), null)
+  await act(async () => details.click())
   assert.ok(f.host.querySelector('[role="dialog"]').textContent.includes('com.example.app0'))
 })
 
@@ -105,7 +123,7 @@ for (const listView of [true, false]) {
 test('application destructive confirmation has keyboard cancel, literal labels and only one active modal', async t => {
   const f = await fixture(t, true)
   await act(async () => f.item().dispatchEvent(new window.MouseEvent('click', { bubbles: true })))
-  await act(async () => new Promise(resolve => setTimeout(resolve, 230)))
+  await act(async () => f.host.querySelector('[data-action="info"]').click())
   const stop = [...f.host.querySelectorAll('[role="dialog"] button')].find(button => button.textContent === 'stop')
   assert.ok(stop)
   stop.focus()
@@ -126,7 +144,7 @@ test('application destructive confirmation has keyboard cancel, literal labels a
   assert.ok(f.host.querySelector('[role="dialog"]').contains(document.activeElement))
   await act(async () => stop.click())
   await act(async () => f.host.querySelector('[data-confirm-accept]').click())
-  assert.deepEqual(f.stopped, [['device-a', 'com.example.notes']])
+  assert.deepEqual(f.stopped, [['device-a', 'com.example.notes', {}]])
 })
 
 test('refreshing an open real-widget detail restores focus to the stable search field', async t => {

@@ -34,7 +34,6 @@ export function createAutomationService(options: ServiceOptions) {
         const handler = handlers.get(request.operation)
         if (!handler) throw new AutomationFault('UNSUPPORTED', 'Operation is not implemented')
         const data = await handler(request.params, context)
-        checkContext(context)
         return success(requestId, data)
       } catch (error) { return failure(requestId, error) }
     },

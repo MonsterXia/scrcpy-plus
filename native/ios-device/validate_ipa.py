@@ -1,6 +1,8 @@
 import plistlib, sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as z:
     names=z.namelist()
+    if len(set(name.rstrip('/') for name in names)) != len(names):
+        raise ValueError('Duplicate WDA archive entries')
     for n in names:
         if n.startswith('Payload/WebDriverAgentRunner-Runner.app/Frameworks/XC') and n.split('/')[3].endswith('.framework'):
             raise ValueError('Preinstalled WDA must use on-device XCTest frameworks')

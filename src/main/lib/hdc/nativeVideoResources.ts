@@ -30,7 +30,7 @@ export function verifyNativeLibrary(bytes: Buffer, library: NativeLibrary) {
 }
 
 export async function loadNativeLibraries(directory: string, preferred?: string, libraries: NativeLibrary[] = manifest.libraries) {
-  const result = []
+  const result: (NativeLibrary & { path: string })[] = []
   for (const library of libraries) {
     // Validate the filename before joining or reading it.
     if (!/^[a-zA-Z0-9_.-]+\.so$/.test(library.file)) throw new Error('Invalid native library filename')

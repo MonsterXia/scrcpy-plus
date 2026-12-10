@@ -43,3 +43,17 @@ test('Android installation stages APKs with their extension and rejects a Harmon
   assert.equal(result.cleanupConfirmed, true)
   await assert.rejects(fs.access(result.value))
 })
+
+test('a truncated source is rejected before the installation is dispatched', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'plus-short-package-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const source = path.join(dir, 'sample.apk')
+  await fs.writeFile(source, Buffer.from([0x50, 0x4b, 3, 4, 1, 2, 3, 4]))
+  const { withInstallationSource } = load('src/main/automation/adapters/installSource.ts', {
+    'node:fs/promises': { ...fs, async mkdtemp(prefix) {
+      await fs.truncate(source, 4)
+      return fs.mkdtemp(prefix)
+    } },
+  })
+  await assert.rejects(withInstallationSource(source, ctx(), () => assert.fail('incomplete package dispatched'), '.apk'), { code: 'INVALID_ARGUMENT' })
+})

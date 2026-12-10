@@ -35,6 +35,8 @@ function readCpuStat(): Record<string, string> {
 }
 
 function parseCpuList(list: string): number[] {
+    list = trim(list)
+    if (!list) return []
     let cpus: number[] = []
     for (const part of list.split(',')) {
         const [first, last] = part.split('-')
@@ -71,8 +73,7 @@ const cgroup = {
     memory: {
         max() {
             if (!isV2()) return toNum(read('memory/memory.limit_in_bytes'))
-            const limit = read('memory.max')
-            // The old reader does not trim the unlimited marker.
+            const limit = trim(read('memory.max'))
             return limit === 'max' ? Infinity : toNum(limit)
         },
         current() {

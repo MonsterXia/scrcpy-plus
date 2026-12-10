@@ -17,6 +17,8 @@ async function loadTargets(client, detectServerPort = async () => undefined, con
     loader: 'ts', format: 'cjs',
   })
   const notifications = []
+  const generations = new Map()
+  let latestGeneration = 0
   vm.runInNewContext(code, {
     module, exports: module.exports, setTimeout: controls.schedule ?? setTimeout,
     require(id) {
@@ -41,7 +43,15 @@ async function loadTargets(client, detectServerPort = async () => undefined, con
       // Projection-only fixture: wire parsing and deadlines run in loopback suites.
       if (id === './hdc/parameters') return { parseTargetParameters: (parameters) => parameters }
       if (id === './hdc/finiteShell') return { runFiniteShell: (...args) => client.readParameters(...args) }
-      if (id === './hdc/base') return { init() {}, invalidateHdcRoutes() {}, invalidateHdcTarget() {} }
+      if (id === './hdc/base') return {
+        init() {},
+        invalidateHdcRoutes() { generations.clear() },
+        invalidateHdcTarget(key) { generations.delete(key) },
+        bindHdcRoute(key) {
+          if (!generations.has(key)) generations.set(key, ++latestGeneration)
+          return { generation: generations.get(key) }
+        },
+      }
       if (id === './hdc/hilog') return { init() {}, invalidateHilog() {} }
       if (id.startsWith('./hdc/')) return { init() {} }
       if (id === 'node:os' && controls.platform) return { platform: () => controls.platform }
@@ -85,8 +95,8 @@ test('a failed device does not hide healthy devices or change their order', asyn
     first: parameters(), broken: error, last: parameters('OpenHarmony 4.1.0(API Version 11 Release)'),
   }))
   assert.deepEqual(await getTargets(), [
-    { key: 'first', name: 'nova 15', ohosVersion: '7.0.0.109', sdkVersion: '26' },
-    { key: 'last', name: 'nova 15', ohosVersion: '4.1.0', sdkVersion: '26' },
+    { key: 'first', name: 'nova 15', ohosVersion: '7.0.0.109', sdkVersion: '26', connectionGeneration: 1 },
+    { key: 'last', name: 'nova 15', ohosVersion: '4.1.0', sdkVersion: '26', connectionGeneration: 2 },
   ])
   assert.ok(logs.some(({ level, args }) => level === 'warn' && args.includes('broken') && args.includes(error)))
 })
@@ -129,7 +139,7 @@ for (const [label, input, expected] of [
 test('missing optional metadata preserves a selectable key and string IPC fields', async () => {
   const { getTargets, logs } = await loadTargets(clientFor({ unnamed: {} }))
   assert.deepEqual(await getTargets(), [
-    { key: 'unnamed', name: 'unnamed', ohosVersion: '', sdkVersion: '' },
+    { key: 'unnamed', name: 'unnamed', ohosVersion: '', sdkVersion: '', connectionGeneration: 1 },
   ])
   assert.ok(logs.some(({ level, args }) => level === 'warn' && args.includes('unnamed')))
 })
@@ -138,7 +148,7 @@ test('parameter whitespace is removed from the display name and API version', as
   const props = { ...parameters(), 'const.product.name': ' nova 15\n', 'const.ohos.apiversion': '26 ' }
   const { getTargets } = await loadTargets(clientFor({ device: props }))
   assert.deepEqual(await getTargets(), [
-    { key: 'device', name: 'nova 15', ohosVersion: '7.0.0.109', sdkVersion: '26' },
+    { key: 'device', name: 'nova 15', ohosVersion: '7.0.0.109', sdkVersion: '26', connectionGeneration: 1 },
   ])
 })
 
@@ -177,13 +187,17 @@ test('list failure rejects with a diagnostic and can recover on the next refresh
 test('disconnect and reconnect do not retain a failed target or stale parameters', async () => {
   const entries = { device: parameters() }
   const { getTargets } = await loadTargets(clientFor(entries))
-  assert.equal((await getTargets()).length, 1)
+  const first = await getTargets()
+  assert.equal(first.length, 1)
+  assert.equal((await getTargets())[0].connectionGeneration, first[0].connectionGeneration)
   entries.device = new Error('disconnected')
   await assert.rejects(getTargets(), /No HDC target parameters could be read/)
   delete entries.device
   assert.deepEqual(await getTargets(), [])
   entries.device = parameters('PSN-AL00 7.0.0.110(SP7)')
-  assert.equal((await getTargets())[0].ohosVersion, '7.0.0.110')
+  const replacement = (await getTargets())[0]
+  assert.equal(replacement.ohosVersion, '7.0.0.110')
+  assert.notEqual(replacement.connectionGeneration, first[0].connectionGeneration)
 })
 
 test('startup and refresh follow a running HDC server when its port changes', async () => {

@@ -110,6 +110,11 @@ async function fixture(
     props = {},
   } = {},
 ) {
+  const desktop = { on: () => () => {}, activateHarmonyShell: async () => {}, ...main }
+  if (file === 'process/Process') {
+    if (main.getBundles) desktop.getBundles = async (...args) => ({ names: await main.getBundles(...args), scope: args[2] })
+    if (main.getProcesses) desktop.getProcesses = async (...args) => ({ rows: await main.getProcesses(...args), scope: args[1] })
+  }
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host)
   const View = load(
@@ -119,6 +124,7 @@ async function fixture(
       'common/util': { t: translate },
       'share/renderer/lib/hooks': { useWindowResize() {} },
       'share/renderer/lib/contextMenu': () => {},
+      'share/renderer/lib/util': { notify() {} },
       'luna-data-grid/react': RealGrid,
       'luna-logcat/react': RealLogcat,
       'luna-toolbar/react': RealToolbar,
@@ -128,7 +134,7 @@ async function fixture(
       'luna-modal': { confirm: async () => true },
       ...mocks,
     },
-    { main: { activateHarmonyShell: async () => {}, ...main }, ResizeObserver: window.ResizeObserver, ...globals },
+    { main: desktop, ResizeObserver: window.ResizeObserver, ...globals },
   ).default
   const render = (values) =>
     act(async () =>
@@ -182,7 +188,7 @@ test('process real Luna rows support keyboard selection, stop confirmation and i
   assert.ok(f.host.querySelector('[role="alertdialog"]'))
   assert.ok(f.host.querySelector('[inert]'))
   await act(async () => f.host.querySelector('[data-confirm-accept]').click())
-  assert.deepEqual(stopped, [['A', 'com.example.app']])
+  assert.deepEqual(JSON.parse(JSON.stringify(stopped)), [['A', 'com.example.app', {}]])
   await act(async () => f.host.querySelector('input[type="checkbox"]').click())
   await delay()
   assert.equal(f.host.querySelectorAll('.luna-data-grid-node').length, 1)
@@ -216,6 +222,65 @@ test('process stop is bound to the originating device and selected PID survives 
   )
   const accept = f.host.querySelector('[data-confirm-accept]')
   if (accept) await act(async () => accept.click())
+  assert.deepEqual(stopped, [])
+})
+
+test('process refresh clears a reused PID and refreshes the Harmony bundle inventory', async t => {
+  const store = processStore()
+  runInAction(() => { store.process.onlyBundle = true })
+  let name = 'com.example.alpha'
+  const f = await fixture(t, 'process/Process', { store, main: {
+    getBundles: async () => [name],
+    getProcesses: async () => [{ pid: '42', name, user: 'user' }],
+  } })
+  await delay()
+  await act(async () => f.host.querySelector('[data-process-pid="42"]').click())
+  assert.equal(button(f.host, 'stop').disabled, false)
+  name = 'com.example.beta'
+  await act(async () => button(f.host, 'refresh').click())
+  await delay()
+  const row = f.host.querySelector('[data-process-pid="42"]')
+  assert.ok(row)
+  assert.match(row.getAttribute('aria-label'), /beta/)
+  assert.equal(button(f.host, 'stop').disabled, true)
+  assert.equal(row.classList.contains('luna-data-grid-selected'), false)
+})
+
+test('process CPU sorting compares decimal percentages numerically', async t => {
+  const f = await fixture(t, 'process/Process', { store: processStore(), main: {
+    getBundles: async () => [],
+    getProcesses: async () => [
+      { pid: '1', name: 'first', '%cpu': '9.9' },
+      { pid: '2', name: 'second', '%cpu': '9.10' },
+    ],
+  } })
+  await delay()
+  await act(async () => f.host.querySelector('th[data-id="%cpu"] button').click())
+  await delay()
+  assert.deepEqual(Array.from(f.host.querySelectorAll('[data-process-pid]'), row => row.dataset.processPid), ['2', '1'])
+})
+
+test('a periodic refresh closes a stop confirmation when the selected process exits', async t => {
+  const stopped = []
+  const original = global.setTimeout
+  const polls = []
+  let rows = processes
+  const f = await fixture(t, 'process/Process', { store: processStore(), main: {
+    getBundles: async () => ['com.example.app'],
+    getProcesses: async () => rows,
+    stopBundle: async (...args) => stopped.push(args),
+  }, globals: {
+    setTimeout: (callback, ms) => { if (ms === 5000) { polls.push(callback); return undefined } return original(callback, ms) },
+  } })
+  await delay()
+  await act(async () => f.host.querySelector('[data-process-pid="1"]').click())
+  await act(async () => button(f.host, 'stop').click())
+  assert.ok(f.host.querySelector('[role="alertdialog"]'))
+  rows = [processes[1]]
+  assert.ok(polls.length)
+  await act(async () => { void polls.shift()() })
+  await delay()
+  assert.equal(f.host.querySelector('[role="alertdialog"]'), null)
   assert.deepEqual(stopped, [])
 })
 
@@ -722,7 +787,7 @@ test('hilog export retains the same bounded entries as real Luna, paused events 
       widget = value
     },
     {
-      'licia/copy': (value) => copied.push(value),
+      'share/renderer/lib/clipboard': { copyText: async value => { copied.push(value); return true } },
       'share/renderer/lib/contextMenu': (_, template) => menus.push(template),
     },
   )

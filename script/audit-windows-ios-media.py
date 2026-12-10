@@ -27,7 +27,24 @@ def audit(root, inventory):
         root = Path(absolute)
     helper = root / "resources/ios-provisioning/device"
     manifest = json.loads((helper.parent / "manifest.json").read_text(encoding="utf-8"))
-    expected = {f["file"]: f["sha256"] for f in manifest["files"] if f["file"].startswith("device/")}
+    expected, verified_links = {}, set()
+    for entry in manifest["files"]:
+        member = entry["file"]
+        if not member.startswith("device/"):
+            continue
+        kind = entry.get("type")
+        location = helper.parent / member
+        if kind == "directory":
+            # The installer may omit empty directories.
+            if location.is_symlink() or (location.exists() and not location.is_dir()):
+                raise ValueError(f"Unexpected type for helper directory: {member}")
+        elif kind == "symlink":
+            if (not location.is_symlink() or location.readlink().as_posix() != entry["target"]
+                    or not location.resolve(strict=True).is_relative_to(helper.parent.resolve())):
+                raise ValueError(f"Unlisted or modified helper link: {member}")
+            verified_links.add(member)
+        else:
+            expected[member] = entry["sha256"]
     executable = helper / "ios-device.exe"
     pyz = CArchiveReader(str(executable)).open_embedded_archive("PYZ.pyz")
     modules = sorted(name for name in pyz.toc if name == "av" or name.startswith("av."))
@@ -44,7 +61,8 @@ def audit(root, inventory):
             out.write(f"{digest}\t{p.stat().st_size}\t{rel}\n")
             if not p.is_relative_to(helper):
                 continue
-            if expected.pop(p.relative_to(helper.parent).as_posix(), None) != digest:
+            member = p.relative_to(helper.parent).as_posix()
+            if member not in verified_links and (p.is_symlink() or expected.pop(member, None) != digest):
                 raise ValueError(f"Unlisted or modified helper file: {rel}")
             parts = p.relative_to(helper).as_posix().lower().split("/")
             if "av" in parts or "av.libs" in parts or media_dll.match(p.name):

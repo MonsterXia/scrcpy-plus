@@ -36,7 +36,7 @@ async function open(area, restored) {
     getContentBounds: () => bounds,
     isMaximized: () => false,
     isFullScreen: () => false,
-    webContents: { mainFrame: {} },
+    webContents: { mainFrame: {}, on() {} },
     setBounds: (next) => {
       bounds = next
     },

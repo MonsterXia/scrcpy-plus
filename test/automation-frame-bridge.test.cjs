@@ -45,3 +45,17 @@ test('capture rejects data beyond 32 MiB before resolving the consumer',async()=
  handlers.get('automationFrameResult')({sender:a,senderFrame:a.mainFrame},request.requestId,{ok:true,metadata:meta,png:new Uint8Array(32*1024*1024+1)})
  await assert.rejects(pending,{code:'INTERNAL'})
 })
+test('a pending capture reserves only the capture slot', async () => {
+ const {bridge,handlers}=fixture(),a=contents(1);bridge.register(a,()=>{})
+ const pending=[]
+ a.send=(_name,request)=>pending.push(request)
+ const abort=new AbortController()
+ const capture=bridge.request(a,'capture',{...context(),signal:abort.signal})
+ const metadata=bridge.request(a,'metadata',context())
+ await assert.rejects(bridge.request(a,'capture',context()),{code:'BUSY'})
+ assert.equal(pending[1]?.method,'metadata')
+ handlers.get('automationFrameResult')({sender:a,senderFrame:a.mainFrame},pending[1].requestId,{ok:true,metadata:meta})
+ assert.deepEqual((await metadata).metadata,meta)
+ abort.abort()
+ await assert.rejects(capture,{code:'CANCELLED'})
+})

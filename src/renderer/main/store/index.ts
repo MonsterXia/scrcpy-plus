@@ -17,6 +17,11 @@ const selectionKeys = {
 } as const
 type TargetSlot = keyof typeof selectionKeys
 
+async function persistSelection(name: string, value: unknown) {
+  try { await setMainStore(name, value) }
+  catch { console.warn('Could not persist the workspace selection', name) }
+}
+
 function backend(target: ITarget) {
   return target.platform || 'harmony'
 }
@@ -127,7 +132,7 @@ class Store extends BaseStore {
       this.iosToolsRoute = undefined
       this.reconcile('overviewTarget', this.targets.filter(isOverviewDevice), this.discoveryErrors)
     }
-    void setMainStore('panel', this.panel)
+    void persistSelection('panel', this.panel)
   }
 
   refreshTargets = async () => {
@@ -145,11 +150,11 @@ class Store extends BaseStore {
       this.targets = devices
       this.targetsError = inventory === undefined
       this.discoveryErrors = inventory?.errors ?? []
-      setMemStore('targets', devices)
+      void setMemStore('targets', devices)
 
       this.reconcileTargets(devices, inventory?.errors)
       if (!this.ready) {
-        if (!this.panelSelected) void setMainStore('panel', this.panel)
+        if (!this.panelSelected) void persistSelection('panel', this.panel)
         this.ready = true
       }
     })
@@ -162,11 +167,11 @@ class Store extends BaseStore {
       // Preserve a legacy non-Harmony pick under the mirror key before replacing
       // the tools preference, including when its backend is temporarily unavailable.
       if (this.migrateMirror) {
-        void setMainStore('mirrorTarget', this.pendingTargets.mirrorTarget ?? this.mirrorTarget)
+        void persistSelection('mirrorTarget', this.pendingTargets.mirrorTarget ?? this.mirrorTarget)
         this.migrateMirror = false
       }
       if (this.clearLegacyTarget) {
-        void setMainStore('target', null)
+        void persistSelection('target', null)
         this.clearLegacyTarget = false
       }
     }
@@ -210,7 +215,7 @@ class Store extends BaseStore {
     delete this.pendingTargets[slot]
     if (slot === 'mirrorTarget') this.migrateMirror = false
     this[slot] = device
-    void setMainStore(selectionKeys[slot], this[slot])
+    void persistSelection(selectionKeys[slot], this[slot])
   }
 
   private reconcile(

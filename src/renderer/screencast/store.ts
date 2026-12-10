@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { makeAutoObservable, observable, runInAction } from 'mobx'
-import type { MirrorTarget } from 'common/types'
+import type { MirrorTarget, ScreencastState } from 'common/types'
 import { AutomationFrameSource } from '../lib/AutomationFrameSource'
 import ScreencastClient from './lib/ScreencastClient'
 
@@ -27,40 +27,57 @@ class MirrorPage {
 
   async open(signal: AbortSignal) {
     this.failed = false
+    let documentGeneration: number | undefined
+    let reported: ScreencastState | undefined
+    const report = (state: ScreencastState) => {
+      if (documentGeneration !== undefined && state !== reported && !signal.aborted) {
+        reported = state
+        void main.reportScreencastState(documentGeneration, state).catch(() => {})
+      }
+    }
     try {
-      const [pin, scale, target] = await Promise.all([
-        main.getScreencastStore('alwaysOnTop'),
-        main.getScreencastStore('scale'),
-        main.getScreencastTarget(),
-      ])
+      const target = await main.getScreencastTarget()
       if (signal.aborted) return
       if (!target) {
         await main.closeScreencast()
         return
       }
+      documentGeneration = target.documentGeneration
+      report('starting')
+      const [pin, scale] = await Promise.all([
+        main.getScreencastStore('alwaysOnTop'),
+        main.getScreencastStore('scale'),
+      ])
+      if (signal.aborted) return
       if (pin) await main.setScreencastAlwaysOnTop(true)
       if (signal.aborted) return
 
       let client: ScreencastClient
       const frames = new AutomationFrameSource(main, () => client?.canvas ?? null)
       try {
-        runInAction(() => {
+        client = runInAction(() => {
           this.scale = quality(scale)
           this.alwaysOnTop = Boolean(pin)
-          client = new ScreencastClient(target.key, frames)
-          this.session = { target, client }
+          const capture = new ScreencastClient(target.key, frames)
+          this.session = { target, client: capture }
+          return capture
         })
       } catch (error) {
         frames.dispose()
         throw error
       }
+      const stopReporting = client.subscribeState(state => {
+        report(state === 'ready' ? 'running' : state === 'failed' ? 'error' : 'starting')
+      })
       signal.addEventListener('abort', () => {
+        stopReporting()
         client.destroy()
         runInAction(() => { this.session = null })
       }, { once: true })
     } catch (error) {
       if (signal.aborted) return
       console.error(error)
+      report('error')
       runInAction(() => { this.failed = true })
     }
   }

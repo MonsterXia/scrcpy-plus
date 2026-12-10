@@ -36,12 +36,21 @@ async function fixture(t, busy = false, early = false, failStart = false, existi
   }}
   const { IosVideo } = api({'./ios-usbmux':{ connectIos: async (udid,port)=>{assert.equal(udid,'01234567');assert.equal(port,9201);return socket} }})
   const video = new IosVideo(client,'ours',{width:390,height:844,rotation:0},f=>frames.push(f),()=>{},'runner-0001')
+  const paint = () => {
+    socket.write(packet(1n<<62n,2,[0,0,0,1,0x65]))
+    video.painted()
+  }
+  const start = async () => {
+    const opening = video.start()
+    await new Promise(setImmediate)
+    paint()
+    return opening
+  }
   t.after(()=>video.close())
-  return {video,calls,socket,frames,client}
+  return {video,calls,socket,frames,client,start,paint}
 }
 test('ReplayKit video owns one capture and only stops its own capture, never the global broadcast',async t=>{
-  const f=await fixture(t);await f.video.start()
-  f.socket.write(packet(1n<<62n,2,[0,0,0,1,0x65]))
+  const f=await fixture(t);await f.start()
   assert.equal(f.frames.length,1)
   await f.video.close()
   assert.ok(f.calls.some(c=>c.path.endsWith('/7/stop')))
@@ -56,8 +65,7 @@ test('ReplayKit refuses an already-owned capture without issuing start or stop w
 })
 
 test('configuration arriving before broadcast-start response survives startup', async t=>{
-  const f=await fixture(t,false,true); await f.video.start()
-  f.socket.write(packet(1n<<62n,2,[0,0,0,1,0x65]))
+  const f=await fixture(t,false,true); await f.start()
   assert.equal(f.frames.length,2)
   assert.equal(f.frames[0].config,true)
   assert.equal(f.frames[1].keyFrame,true)
@@ -70,12 +78,12 @@ test('uncertain broadcast start can still clean its known capture',async t=>{
   assert.equal(f.calls.some(c=>c.path.endsWith('/broadcast/stop')),false)
 })
 test('existing connected broadcast can serve another owned capture without global lifecycle writes',async t=>{
-  const f=await fixture(t,false,false,false,true); await f.video.start(); await f.video.close()
+  const f=await fixture(t,false,false,false,true); await f.start(); await f.video.close()
   assert.equal(f.calls.some(c=>c.path.endsWith('/broadcast/start')||c.path.endsWith('/broadcast/stop')),false)
 })
 
 test('lost video stop acknowledgement accepts only a capture confirmed absent', async t=>{
-  const f=await fixture(t,false,false,false,true);await f.video.start()
+  const f=await fixture(t,false,false,false,true);await f.start()
   const original=f.client.request.bind(f.client)
   f.client.request=async(method,path,body)=>{
     if(path.endsWith('/7/stop'))throw Error('WDA HTTP 404')
@@ -87,7 +95,7 @@ test('lost video stop acknowledgement accepts only a capture confirmed absent', 
   assert.equal(f.socket.destroyed,true)
 })
 test('video cleanup preserves ownership if the capture still exists or cannot be queried',async t=>{
-  const f=await fixture(t,false,false,false,true);await f.video.start()
+  const f=await fixture(t,false,false,false,true);await f.start()
   const original=f.client.request.bind(f.client);let reachable=true
   f.client.request=async(method,path,body)=>{
     if(path.endsWith('/7/stop'))throw Error('WDA HTTP 404')
@@ -98,6 +106,23 @@ test('video cleanup preserves ownership if the capture still exists or cannot be
   await assert.rejects(f.video.close());reachable=false;await assert.rejects(f.video.close())
   f.client.request=original;await f.video.close()
   assert.equal(f.calls.some(c=>c.path.includes('different-session')),false)
+})
+
+test('ReplayKit start requires paint even after the keyframe command and configurations arrive', async t => {
+  const f = await fixture(t, false, false, false, true)
+  let settled = false
+  const started = f.video.start().then(() => { settled = true })
+  await new Promise(setImmediate)
+  f.socket.write(packet(1n<<63n,0,[0,0,0,1,0x67]))
+  f.video.painted()
+  await new Promise(setImmediate)
+  assert.equal(settled, false)
+  f.socket.write(packet(1n<<62n,2,[0,0,0,1,0x65]))
+  await new Promise(setImmediate)
+  assert.equal(settled, false)
+  f.video.painted()
+  await started
+  assert.equal(settled, true)
 })
 
 test('lost capture allocation is not reported cleaned until its Runner process is replaced',async()=>{

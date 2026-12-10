@@ -49,6 +49,8 @@ POSIX 目录使用 0700，凭据文件使用 0600，并拒绝符号链接目录�
 
 会话入口：`runtime.ts` / `sessionOperations.ts` / `controller.ts`；租约：`sessions.ts`；帧验证和引用：`frameBridge.ts` / `frames.ts`；平台输入：`adapters/{android,harmony}.ts`。专用 preload 的 automationFrameRequest/Result/State 只接受已注册窗口、当前 mainFrame 和匹配请求 ID，不开放任意 renderer 执行。
 
+已呈现帧的元数据读取与 PNG 编码使用独立请求位。其他客户端正在截图时，已完成输入仍可建立下一次观察所需的令牌。每个文档同时最多编码一张截图。
+
 停止最多等待 5 秒确认；超时返回 OUTCOME_UNKNOWN，保留清理义务及 lease，后续 release 加入同一关闭过程。输入队列按设备串行，取消时仍独立尝试最多 5 秒的触点释放；无法确认则隔离该代际。输入成功只签发新观察屏障，不证明设备业务动作成功。
 
 后端关闭仍在途时，即使状态已变为 error，也拒绝新的 lease、GUI 认领和操作授权。已释放 lease 按 ID 至少保留 5 分钟，同客户端重新获取新 lease 后仍可重复释放旧 ID，且不会释放新 lease。
@@ -60,3 +62,5 @@ Harmony 关闭时会取消该捕获 scope 的原生启动/升档首帧等待，�
 ## 有限文件结果
 
 screen.snapshot、mirrors.capture、webviews.dom、logs.capture 和 layout.dump 使用 `application/vnd.scrcpy-plus.blob`，同样为 4 字节 envelope 长度 + JSON + 原始字节；data.artifact 包含 artifactId、mimeType、byteLength，日志另含 durationMs/truncated。日志与布局最多 1 MiB，允许空日志。独立截图最多 32 MiB，artifact 的 MIME 类型为 image/png 或 image/jpeg，不携带 frameId。CLI output 不进入服务参数。
+
+CLI 默认以无覆盖方式发布生成文件，依次尝试硬链接和系统独占重命名。目标卷无法安全发布时，错误包含完整暂存文件的位置。发布结果未知时同时提示检查目的路径和暂存路径。

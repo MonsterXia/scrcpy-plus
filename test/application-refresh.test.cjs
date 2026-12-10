@@ -64,6 +64,8 @@ async function fixture(
   { strict = false, delayInfos = false, hapPaths = ['fixture.hap'], platform = 'harmony' } = {},
 ) {
   const calls = { lists: [], infos: [], installs: [], uninstalls: [] }
+  const launches = []
+  const details = []
   const notifications = []
   const listeners = new Map()
   const emitInstalled = (key) => listeners.get("bundleInstalled")?.(key)
@@ -71,6 +73,7 @@ async function fixture(
   let confirmation = null
   const store = observable({
     target: { key: 'fixture-a', platform },
+    panel: 'application',
     application: {
       sysBundle: false,
       listView: false,
@@ -86,13 +89,14 @@ async function fixture(
     return pending.promise
   }
   const main = {
-    getBundles: (...args) => request('lists', args),
+    getBundles: async (...args) => ({ names: await request('lists', args), scope: args[2] }),
     getBundleInfos: (...args) =>
       delayInfos ? request('infos', args) : Promise.resolve(args[1].map(info)),
     showOpenDialog: async () => ({ filePaths: hapPaths }),
     installBundle: (...args) => request('installs', args).then(() => emitInstalled(args[0])),
     on: (name, fn) => { listeners.set(name, fn); return () => listeners.delete(name) },
     uninstallBundle: (...args) => request('uninstalls', args),
+    startBundle: async (...args) => { launches.push(args) },
   }
   const h = React.createElement
   const Container = ({ children }) => h('div', null, children)
@@ -146,7 +150,7 @@ async function fixture(
     '../common/loading': {
       PannelLoading: () => h('div', { 'data-loading': true }),
     },
-    './BundleInfoModal': Empty,
+    './BundleInfoModal': (props) => { details.push(props.bundleInfo.bundleName); return null },
     './Application.module.scss': {},
     '../../../assets/default-icon.svg': 'default-icon.svg',
   }
@@ -209,6 +213,8 @@ async function fixture(
   await render()
   return {
     calls,
+    launches,
+    details,
     store,
     notifications,
     externalInstall: key => act(async () => emitInstalled(key)),
@@ -237,6 +243,14 @@ async function fixture(
       else await act(async () => container.querySelector('[data-confirm-accept]')?.click())
     },
     gridNames: () => gridProps.data.map((row) => row.bundleName),
+    async clickApp(name, list, kind) {
+      const element = document.createElement(list ? 'tr' : 'button')
+      const node = { data: { info: info(name) }, container: element }
+      const widget = list ? gridProps : iconProps
+      await act(async () => kind === 'onClick'
+        ? (widget.onSelect?.(node), widget.onClick?.(new window.MouseEvent('click'), node))
+        : widget[kind]?.(new window.MouseEvent('dblclick'), node))
+    },
     filterMatches: value => iconProps.filter({ data: { info: value } }),
     setFilter: async value => act(async () => {
       const input = container.querySelector('input[type="search"]')
@@ -248,6 +262,20 @@ async function fixture(
     captureMenu: name => { iconProps.onContextMenu({}, { data: { info: info(name) } }); return menu },
     host: container,
   }
+}
+
+for (const list of [false, true]) {
+  test(`a first ${list ? 'row' : 'icon'} click selects without intercepting a later double-click`, async t => {
+    const f = await fixture(t)
+    if (list) await act(async () => runInAction(() => { f.store.application.listView = true }))
+    await f.settle(f.calls.lists[0], ['demo'])
+    await f.clickApp('demo', list, 'onClick')
+    assert.deepEqual(f.details, [])
+    await f.clickApp('demo', list, 'onDoubleClick')
+    assert.deepEqual(JSON.parse(JSON.stringify(f.launches)), [['fixture-a', 'demo', 'EntryAbility', {}]])
+    await f.click('info')
+    assert.deepEqual(f.details, ['demo'])
+  })
 }
 
 test('installation during an in-flight refresh schedules a fresh query after it', async (t) => {
@@ -342,7 +370,7 @@ test('the trailing pass reads the latest system-app option', async (t) => {
   await f.settle(f.calls.installs[0])
   await f.settle(f.calls.lists[0], [])
   assert.equal(f.calls.lists.length, 2)
-  assert.deepEqual(Array.from(f.calls.lists[1].args), ['fixture-a', true])
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.lists[1].args)), ['fixture-a', true, {}])
   await f.settle(f.calls.lists[1], ['system'])
   assert.deepEqual(f.names(), ['system'])
 })
@@ -427,9 +455,10 @@ test('device remount ignores old enumeration and installation completions', asyn
     1,
     'old enumeration must not start metadata queries',
   )
-  assert.deepEqual(Array.from(f.calls.infos[0].args), [
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.infos[0].args)), [
     'fixture-b',
     ['new-device-app'],
+    {},
   ])
 })
 
@@ -556,6 +585,20 @@ test('an old native context-menu action cannot operate on refreshed data', async
   assert.equal(f.host.querySelector('[role="alertdialog"]'), null)
   assert.equal(f.calls.uninstalls.length, 0)
   await f.settle(f.calls.lists[1], ['current'])
+})
+
+test('leaving and returning to Applications revokes deferred and already-presented menus', async t => {
+  const f = await fixture(t)
+  await f.settle(f.calls.lists[0], ['old'])
+  const menu = f.captureMenu('old')
+  await act(async () => runInAction(() => { f.store.panel = 'overview' }))
+  await act(async () => menu.find(item => item.label === 'open').click())
+  await act(async () => runInAction(() => { f.store.panel = 'application' }))
+  await act(async () => menu.find(item => item.label === 'open').click())
+  assert.equal(f.launches.length, 0)
+  const currentMenu = f.captureMenu('old')
+  await act(async () => currentMenu.find(item => item.label === 'open').click())
+  assert.equal(f.launches.length, 1)
 })
 
 test('rejected application actions show an error and release the operation lock', async t => {

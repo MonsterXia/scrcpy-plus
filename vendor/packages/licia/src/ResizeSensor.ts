@@ -55,7 +55,7 @@ const Sensor = host.ResizeObserver && !LICIA_TEST ? emitter.extend({
   },
   destroy(this: ObserverSensor) {
     const el = this._el
-    if (!el._resizeSensor) return
+    if (el._resizeSensor !== this) return
     this.rmAllListeners()
     delete el._resizeSensor
     this._resizeObserver.unobserve(el)
@@ -76,7 +76,7 @@ const Sensor = host.ResizeObserver && !LICIA_TEST ? emitter.extend({
   },
   destroy(this: ScrollSensor) {
     const el = this._el
-    if (!el._resizeSensor) return
+    if (el._resizeSensor !== this) return
     this.rmAllListeners()
     delete el._resizeSensor
     el.removeChild(this._resizeSensorEl)

@@ -13,6 +13,6 @@ app.whenReady().then(() => {
   nativeTheme.on('updated', () => { if (!win.isDestroyed()) win.webContents.send('fixture-theme-updated') })
   win.webContents.on('console-message', (event) => { if (event.level === 'error') console.error('renderer:', event.message) })
   win.webContents.on('render-process-gone', (_, details) => console.error('renderer-gone', details.reason))
-  win.loadFile(path.resolve(__dirname, '../../dist/renderer/index.html'), {query: process.env.UI_WINDOW ? {page:process.env.UI_WINDOW} : {}})
-})
+  return win.loadFile(path.resolve(__dirname, '../../dist/renderer/index.html'), {query: process.env.UI_WINDOW ? {page:process.env.UI_WINDOW} : {}})
+}).catch(error => { console.error(error); app.exit(1) })
 app.on('window-all-closed', () => app.quit())

@@ -41,7 +41,10 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 public class CameraCapture extends SurfaceCapture {
@@ -312,14 +315,20 @@ public class CameraCapture extends SurfaceCapture {
             @Override
             public void onOpened(CameraDevice camera) {
                 Ln.d("Camera opened successfully");
-                future.complete(camera);
+                if (!future.complete(camera)) {
+                    camera.close();
+                }
             }
 
             @Override
             public void onDisconnected(CameraDevice camera) {
                 Ln.w("Camera disconnected");
                 disconnected.set(true);
-                invalidate();
+                if (future.completeExceptionally(new CameraAccessException(CameraAccessException.CAMERA_DISCONNECTED)) || future.isCancelled()) {
+                    camera.close();
+                } else {
+                    invalidate();
+                }
             }
 
             @Override
@@ -341,15 +350,16 @@ public class CameraCapture extends SurfaceCapture {
                         cameraAccessExceptionErrorCode = CameraAccessException.CAMERA_ERROR;
                         break;
                 }
-                future.completeExceptionally(new CameraAccessException(cameraAccessExceptionErrorCode));
+                if (future.completeExceptionally(new CameraAccessException(cameraAccessExceptionErrorCode)) || future.isCancelled()) {
+                    camera.close();
+                } else {
+                    disconnected.set(true);
+                    invalidate();
+                }
             }
         }, cameraHandler);
 
-        try {
-            return future.get();
-        } catch (ExecutionException e) {
-            throw (CameraAccessException) e.getCause();
-        }
+        return awaitCamera(future, CameraDevice::close);
     }
 
     @TargetApi(AndroidVersions.API_31_ANDROID_12)
@@ -362,21 +372,37 @@ public class CameraCapture extends SurfaceCapture {
         SessionConfiguration sessionConfig = new SessionConfiguration(sessionType, outputs, cameraExecutor, new CameraCaptureSession.StateCallback() {
             @Override
             public void onConfigured(CameraCaptureSession session) {
-                future.complete(session);
+                if (!future.complete(session)) {
+                    session.close();
+                }
             }
 
             @Override
             public void onConfigureFailed(CameraCaptureSession session) {
                 future.completeExceptionally(new CameraAccessException(CameraAccessException.CAMERA_ERROR));
+                session.close();
             }
         });
 
         camera.createCaptureSession(sessionConfig);
 
+        return awaitCamera(future, CameraCaptureSession::close);
+    }
+
+    private static <T> T awaitCamera(CompletableFuture<T> future, Consumer<T> close) throws CameraAccessException, InterruptedException {
         try {
-            return future.get();
+            return future.get(10, TimeUnit.SECONDS);
         } catch (ExecutionException e) {
             throw (CameraAccessException) e.getCause();
+        } catch (TimeoutException | InterruptedException e) {
+            // The callback may have completed just before the timeout or interrupt.
+            if (!future.cancel(false)) {
+                future.thenAccept(close);
+            }
+            if (e instanceof InterruptedException) {
+                throw (InterruptedException) e;
+            }
+            throw new CameraAccessException(CameraAccessException.CAMERA_ERROR, "Camera startup timed out", e);
         }
     }
 

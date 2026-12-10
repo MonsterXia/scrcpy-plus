@@ -9,16 +9,16 @@ const { ReversePortCommand } = require('hdckit/dist/hdc/command/reverse')
 const { ListForwardsCommand } = require('hdckit/dist/hdc/command/forward')
 const { ListReversesCommand } = require('hdckit/dist/hdc/command/reverse')
 
-test('raw port lists preserve the direction substring, input order and untrimmed fields', () => {
-  const text = 'a tcp:1 tcp:2 [Forward]\na tcp:1 tcp:2 [Forward]\nb tcp:3 tcp:4 [Reverse]\n x y ForwardMarker\nForward'
+test('port inventory requires complete rows and an explicit empty marker', () => {
+  const text = 'a tcp:1 tcp:2 [Forward]\na tcp:1 tcp:2 [Forward]\nDeviceEmpty tcp:3 tcp:4 [Reverse]'
   assert.deepEqual(readPorts(text), [
     { target: 'a', local: 'tcp:1', remote: 'tcp:2' },
     { target: 'a', local: 'tcp:1', remote: 'tcp:2' },
-    { target: '', local: 'x', remote: 'y' },
-    { target: 'Forward', local: undefined, remote: undefined },
   ])
-  assert.deepEqual(readPorts(text, true), [{ target: 'b', local: 'tcp:4', remote: 'tcp:3' }])
-  assert.deepEqual(readPorts(text + ' DeviceEmpty'), [])
+  assert.deepEqual(readPorts(text, true), [{ target: 'DeviceEmpty', local: 'tcp:4', remote: 'tcp:3' }])
+  assert.deepEqual(readPorts('[Empty]'), [])
+  for (const response of ['', '[Fail] forward inventory unavailable', text + '\nx y ForwardMarker'])
+    assert.throws(() => readPorts(response), /HDC port inventory/)
 })
 
 test('target operations send ordered endpoints and list only their target', async () => {
@@ -29,7 +29,7 @@ test('target operations send ordered endpoints and list only their target', asyn
     async readValue() {
       return Buffer.from(calls.at(-1) === 'fport ls'
         ? 'A t:1 t:2 [Forward]\nB t:3 t:4 [Forward]\nA t:5 t:6 [Reverse]'
-        : 'OK success')
+        : calls.at(-1).startsWith('fport rm') ? 'success' : 'OK')
     },
   }
   client.connection = async () => channel
@@ -46,8 +46,8 @@ test('target operations send ordered endpoints and list only their target', asyn
 
 test('command success markers remain case sensitive and failures retain the complete response', async () => {
   for (const [Type, accepted, refused] of [
-    [ForwardPortCommand, 'prefixOKsuffix', 'ok'], [ReversePortCommand, 'OK', 'Ok'],
-    [RemoveForwardPortCommand, 'prefixsuccessSuffix', 'Success'],
+    [ForwardPortCommand, 'Forwardport result:OK', '[Fail] OK'], [ReversePortCommand, 'OK', 'prefixOKsuffix'],
+    [RemoveForwardPortCommand, 'Remove forward ruler success, ruler:a b', '[Fail] removal ended unsuccessfully'],
   ]) {
     for (const [reply, ok] of [[accepted, true], [refused, false]]) {
       const cmd = new Type({ async send() {}, async readValue() { return Buffer.from(reply) } })

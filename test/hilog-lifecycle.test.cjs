@@ -16,17 +16,26 @@ function deferred() {
 // the reader callbacks exposes rejected async listeners as test failures.
 async function harness() {
   const handlers = new Map(), sent = [], logs = [], readers = [], lookups = []
+  let life = new AbortController()
+  const document = () => {
+    const { signal } = life
+    return { signal, send: (...args) => { if (!signal.aborted) sent.push(['main', ...args]) } }
+  }
+  let owner = document()
   let base
   const logger = Object.fromEntries(['debug', 'info', 'warn', 'error'].map(level =>
     [level, (...args) => logs.push({ level, args })]))
   function load(file) {
     const module = { exports: {} }
     const { code } = transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' })
-    vm.runInNewContext(code, { module, exports: module.exports, Buffer, AbortController,
+    vm.runInNewContext(code, { module, exports: module.exports, Buffer, AbortController, AbortSignal, setTimeout, clearTimeout,
       require(id) {
         if (id === './hilogSessions') return load('src/main/lib/hdc/hilogSessions.ts')
         if (id === './processList') return load('src/main/lib/hdc/processList.ts')
         if (id === './base') return base
+        if (id === './toolDocument') {
+          return { registerHarmonyToolHandler: (name, fn) => handlers.set(name, (...args) => fn(owner, ...args)) }
+        }
         if (id === 'share/main/lib/util') return { handleEvent: (name, fn) => handlers.set(name, fn) }
         if (id === 'share/main/lib/window') return { sendTo: (...args) => sent.push(args) }
         if (id === 'share/common/log') return () => logger
@@ -42,7 +51,7 @@ async function harness() {
     assert.ok(['synthetic-target', 'second-target'].includes(key))
     return {
       async openHilog(options) {
-        assert.equal(options.clear, true)
+        assert.notEqual(options.clear, true)
         if (opening) {
           const gate = opening
           opening = undefined
@@ -72,6 +81,11 @@ async function harness() {
   hilog.init(client)
   return {
     sent, logs, readers,
+    reload() {
+      life.abort()
+      life = new AbortController()
+      owner = document()
+    },
     replaceService: () => { options = { ...options } },
     invalidate: key => hilog.invalidateHilog(key),
     deferOpen() {
@@ -97,6 +111,21 @@ async function harness() {
   }
 }
 
+test('losing the workspace document closes an active reader and a late stream', async () => {
+  const h = await harness()
+  await h.open()
+  const late = h.deferOpen()
+  const opening = h.open()
+  await late.started
+  h.reload()
+  assert.equal(h.readers[0].endCalls, 1)
+  late.resolve()
+  await assert.rejects(opening)
+  assert.equal(h.readers[1].endCalls, 1)
+  await h.open()
+  assert.equal(h.readers[2].endCalls, 0)
+})
+
 function entry(message, pid = 42) {
   return { date: new Date('2026-10-22T00:00:00Z'), pid, tid: 7, level: 4,
     type: 0, domain: '00000', tag: 'synthetic', message }
@@ -121,17 +150,20 @@ test('active HiLog preserves IPC payload, cached PID names and PID zero fallback
   await h.close(id)
 })
 
-test('a remote end removes the subscription and drops a late PID lookup', async () => {
+test('a remote end publishes complete pending records in order and drops late PID attribution', async () => {
   const h = await harness(), id = await h.open(), reader = h.readers[0]
   const query = h.lookup(), pending = reader.entry(entry('in flight'))
   await query.started
+  const known = reader.entry(entry('known after', 0))
   reader.emit('end')
   reader.emit('end')
   query.resolve('late.app')
-  await pending
+  await Promise.all([pending, known])
   await h.close(id)
   assert.equal(reader.endCalls, 0)
-  assert.deepEqual(h.sent, [['main', 'hilogEnded', id]])
+  assert.deepEqual(h.sent.map(([, channel, stream, data]) => [channel, stream, data?.message, data?.bundleName]), [
+    ['hilogEntry', id, 'in flight', 'pid-42'], ['hilogEntry', id, 'known after', 'pid-0'], ['hilogEnded', id, undefined, undefined],
+  ])
   assert.equal(reader._events.entry.length, 0)
 })
 

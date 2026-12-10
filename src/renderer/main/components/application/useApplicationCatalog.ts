@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState } from 'react'
-import type { IBundleInfo } from 'common/types'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { IAppDeviceScope, IBundleInfo } from 'common/types'
 import { t } from 'common/util'
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
@@ -9,14 +9,22 @@ interface Catalog {
   entries: IBundleInfo[]
   busy: boolean
   incomplete: boolean
+  scope?: IAppDeviceScope
 }
 
 const empty: Catalog = { entries: [], busy: false, incomplete: false }
 
-export function useApplicationCatalog(device: string | undefined, android: boolean, dismiss: () => void) {
+export function useApplicationCatalog(device: string | undefined, connectionGeneration: number | undefined, android: boolean, active: boolean, dismiss: () => void) {
   const [catalog, setCatalog] = useState(empty)
   const reload = useRef<() => void>(undefined)
   const revision = useRef(0)
+  const visit = useRef<symbol>(undefined)
+
+  useLayoutEffect(() => {
+    if (!active) { dismiss(); return }
+    visit.current = Symbol()
+    return () => { visit.current = undefined }
+  }, [active, dismiss])
 
   useEffect(() => {
     if (!device) return
@@ -24,21 +32,22 @@ export function useApplicationCatalog(device: string | undefined, android: boole
     let alive = true
     let running = false
     let queued = false
-    const current = () => alive && store.target?.key === key
+    const current = () => alive && store.target?.key === key && store.target.connectionGeneration === connectionGeneration
 
     async function read() {
       setCatalog({ ...empty, busy: true })
-      const names = await main.getBundles(key, store.application.sysBundle)
+      const { names, scope } = await main.getBundles(key, store.application.sysBundle, { connectionGeneration })
       const batchSize = android ? 64 : 5
       for (let offset = 0; current() && offset < names.length; offset += batchSize) {
         const batch = names.slice(offset, offset + batchSize)
-        const result = await main.getBundleInfos(key, batch)
+        const result = await main.getBundleInfos(key, batch, scope)
         if (!current()) return
         const received = new Set(result.map(info => info.bundleName))
         setCatalog(previous => ({
           entries: [...previous.entries, ...result],
           incomplete: previous.incomplete || batch.some(name => !received.has(name)),
           busy: true,
+          scope,
         }))
       }
     }
@@ -80,12 +89,14 @@ export function useApplicationCatalog(device: string | undefined, android: boole
       reload.current = undefined
       unsubscribe()
     }
-  }, [device, android, dismiss])
+  }, [device, connectionGeneration, android, dismiss])
 
   // Native menus may invoke their callbacks after a refresh, device change or unmount.
   function capture() {
-    const version = revision.current
-    return () => !!device && !!reload.current && store.target?.key === device && revision.current === version
+    const version = revision.current, pageVisit = visit.current
+    return () => !!pageVisit && visit.current === pageVisit && store.panel === 'application' &&
+      !!device && !!reload.current && store.target?.key === device && store.target.connectionGeneration === connectionGeneration &&
+      revision.current === version
   }
   return { ...catalog, refresh: () => reload.current?.(), capture }
 }

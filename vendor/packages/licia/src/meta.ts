@@ -51,13 +51,17 @@ namespace meta {
   export function remove(nameList: string | string[]): void {
     each(toArr(nameList), name => {
       const element = selectMeta(name)
-      if (element) doc.head.removeChild(element)
+      if (element) element.parentNode?.removeChild(element)
     })
   }
 }
 
 function selectMeta(name: string): HTMLMetaElement | null {
-  return doc.querySelector('meta[name="' + name + '"]')
+  const elements = doc.querySelectorAll<HTMLMetaElement>('meta[name]')
+  for (let i = 0; i < elements.length; i++) {
+    if (elements[i].getAttribute('name') === name) return elements[i]
+  }
+  return null
 }
 
 export = meta

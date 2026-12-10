@@ -31,7 +31,7 @@ export type DeviceFileRequest = { path: string } & (
 export type DeviceFileError =
   | 'invalid' | 'unavailable' | 'busy' | 'permission' | 'exists'
   | 'missing' | 'directoryMissing' | 'notDirectory' | 'directoryPermission' | 'directoryIncomplete'
-  | 'notFile' | 'notEmpty' | 'incomplete' | 'timeout' | 'failed'
+  | 'notFile' | 'notEmpty' | 'incomplete' | 'timeout' | 'failed' | 'digestUnsupported'
   | 'renameUnsupported' | 'renameRecovery' | 'transferPath' | 'publishUnsupported' | 'publishRecovery'
   | 'downloadRecovery' | 'downloadSaveUnsupported' | 'cleanupFailed'
 
@@ -40,10 +40,17 @@ export type DeviceFileResult =
   | { status: 'done' | 'cancelled' }
   | { status: 'error'; error: DeviceFileError; recoveryPath?: string }
 
-export type RunDeviceFiles = (key: string, request: DeviceFileRequest, id: string) => Promise<DeviceFileResult>
+export type DeviceFileRecovery = Extract<DeviceFileResult, { status: 'error' }> & {
+  id: string
+  deviceKey: string
+  deviceLabel: string
+  recoveryPath: string
+}
+
+export type RunDeviceFiles = (key: string, request: DeviceFileRequest, id: string, connectionGeneration?: number) => Promise<DeviceFileResult>
 
 export function isDeviceFileName(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0 && value !== '.' && value !== '..' &&
+  return typeof value === 'string' && value.isWellFormed() && value.length > 0 && value !== '.' && value !== '..' &&
     !/[/\p{Cc}\uFFFD]/u.test(value) && new TextEncoder().encode(value).length <= 255
 }
 

@@ -120,8 +120,13 @@ export class AdbDaemonSocketController
             // that `write` is not reentrant.
             const resolver = new PromiseResolver<void>();
             this.#availableWriteBytesChanged = resolver;
-            await resolver.promise;
+            try {
+                await resolver.promise;
+            } finally {
+                this.#availableWriteBytesChanged = undefined;
+            }
         }
+        if (this.#closed) throw new Error("ADB socket closed");
 
         if (this.#availableWriteBytes === Infinity) {
             this.#availableWriteBytes = -1;
@@ -146,20 +151,17 @@ export class AdbDaemonSocketController
         this.#availableWriteBytesChanged?.resolve();
     }
 
-    async close(): Promise<void> {
-        if (this.#closed) {
-            return;
-        }
+    #stopWriting() {
+        if (this.#closed) return false;
         this.#closed = true;
+        const error = new Error("ADB socket closed");
+        this.#availableWriteBytesChanged?.reject(error);
+        this.#writableController.error(error);
+        return true;
+    }
 
-        this.#availableWriteBytesChanged?.reject(new Error("Socket closed"));
-
-        try {
-            this.#writableController.error(new Error("Socket closed"));
-        } catch {
-            // ignore
-        }
-
+    async close(): Promise<void> {
+        if (!this.#stopWriting()) return;
         await this.#dispatcher.sendPacket(
             AdbCommand.Close,
             this.localId,
@@ -169,6 +171,7 @@ export class AdbDaemonSocketController
     }
 
     dispose() {
+        this.#stopWriting();
         this.#readableController.close();
         this.#closedPromise.resolve(undefined);
     }

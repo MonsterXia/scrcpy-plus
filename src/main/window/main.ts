@@ -66,19 +66,24 @@ function registerWorkspace() {
     done({ requestHeaders })
   })
   app.on('before-quit', () => { exiting = true })
+  app.on('activate', showWin)
+  app.on('second-instance', showWin)
   registered = true
 }
 
 export function showWin() {
+  if (exiting) return
   logger.info('show')
-  if (mainWindow) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    if (!mainWindow.isVisible()) mainWindow.show()
     mainWindow.focus()
     return
   }
   if (!registered) registerWorkspace()
   const workspace = create({ name: 'main', menu: true, width: 960, minWidth: 960, height: 640, minHeight: 640 })
   mainWindow = workspace
-  workspace.on('closed', () => { mainWindow = undefined })
+  workspace.on('closed', () => { if (mainWindow === workspace) mainWindow = undefined })
   workspace.on('close', event => {
     if (exiting) return
     if (screencast.hasWindows() || mirrorSessions.list().length > 0) {

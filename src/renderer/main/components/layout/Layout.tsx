@@ -1,4 +1,5 @@
 import { Dialog } from 'share/renderer/dialog/Dialog'
+import { notify } from 'share/renderer/lib/util'
 import { observer } from 'mobx-react-lite'
 import { PannelLoading } from '../common/loading'
 import { t } from 'common/util'
@@ -54,7 +55,9 @@ function layoutDevice(target: ITarget | null | undefined) {
 }
 
 function readyLayoutDevice(target: ITarget | null | undefined) {
-  return !target?.state || target.state === 'ready' ? layoutDevice(target) : undefined
+  return target && (!target.state || target.state === 'ready')
+    ? JSON.stringify([layoutDevice(target), target.connectionGeneration])
+    : undefined
 }
 
 export default observer(function Layout() {
@@ -87,7 +90,7 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
   const [hierarchy, setHierarchy] = useState<Document | null>(null)
   const [selected, setSelected] = useState<Element | null>(null)
   const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<'load' | 'changed'>()
   const [compact, setCompact] = useState(true)
   const [properties, setProperties] = useState(false)
   const surface = useRef<HTMLDivElement>(null)
@@ -95,6 +98,11 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
   const session = useRef<CaptureSession | null>(null)
   const clipboardSession = useRef<symbol>(undefined)
   const { layout, panel } = store
+
+  async function savePreference(save: () => Promise<void>) {
+    try { await save() }
+    catch { notify(t('settingsSaveFailed'), { icon: 'error' }) }
+  }
 
   useEffect(() => {
     if (panel !== 'layout' || !identity) return
@@ -134,7 +142,7 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
     const valid = () => isCurrent(current)
     current.busy = true
     setIsLoading(true)
-    setError(false)
+    setError(undefined)
     let stage = 'capture'
     try {
       const data = await main.screencap(key)
@@ -161,6 +169,15 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
         doc.getElementsByTagName('parsererror').length
       )
         throw new Error('Invalid layout')
+      // Android and HarmonyOS expose separate screenshot and hierarchy calls.
+      // Verify the screenshot again before publishing a combined snapshot.
+      stage = 'verify'
+      const verification = await main.screencap(key)
+      if (!valid()) return
+      if (verification !== data) {
+        setError('changed')
+        return
+      }
       stage = 'transform'
       prepareLayoutElements(doc)
       windowHierarchyRef.current = xml
@@ -173,7 +190,7 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
           stage,
           reason: error instanceof Error ? error.name : 'Error',
         })
-        setError(true)
+        setError('load')
       }
     } finally {
       current.busy = false
@@ -284,7 +301,7 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
               <input
                 type="checkbox"
                 checked={layout.attribute}
-                onChange={(event) => layout.set('attribute', event.currentTarget.checked)}
+                onChange={(event) => void savePreference(() => layout.set('attribute', event.currentTarget.checked))}
               />
               {t('showAttr')}
             </label>
@@ -294,7 +311,7 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
               <input
                 type="checkbox"
                 checked={layout.border}
-                onChange={(event) => layout.set('border', event.currentTarget.checked)}
+                onChange={(event) => void savePreference(() => layout.set('border', event.currentTarget.checked))}
               />
               {t('showBorder')}
             </label>
@@ -314,15 +331,16 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
         </div>
         {error && (
           <div role="alert" className={Style.loadError}>
-            <span>{t('layoutLoadError')}</span>
+            <span>{t(error === 'changed' ? 'layoutChangedDuringCapture' : 'layoutLoadError')}</span>
             <button type="button" disabled={isLoading} onClick={reload}>{t('retry')}</button>
           </div>
         )}
         <div className={Style.results}>
           <LunaSplitPane
             key={compact ? 'compact' : 'wide'}
+            separatorLabel={t('layoutResizePanes')}
             onResize={(weights) => {
-              if (!compact && weights.length === 3) layout.set('weights', weights)
+              if (!compact && weights.length === 3) void savePreference(() => layout.set('weights', weights))
             }}
           >
             {panes}

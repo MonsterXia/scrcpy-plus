@@ -1,0 +1,51 @@
+--- a/CPP/Windows/Registry.cpp
++++ b/CPP/Windows/Registry.cpp
+@@ -202,9 +202,10 @@
+ 
+ LONG CKey::QueryValue(LPCTSTR name, bool &value) throw()
+ {
+-  UInt32 uintValue = BoolToUINT32(value);
++  UInt32 uintValue = 0;
+   LONG res = QueryValue(name, uintValue);
+-  value = UINT32ToBool(uintValue);
++  if (res == ERROR_SUCCESS)
++    value = UINT32ToBool(uintValue);
+   return res;
+ }
+ 
+--- a/CPP/Windows/Shell.cpp
++++ b/CPP/Windows/Shell.cpp
+@@ -30,10 +30,7 @@
+ {
+   if (m_Object == NULL)
+     return;
+-  CMyComPtr<IMalloc> shellMalloc;
+-  if (::SHGetMalloc(&shellMalloc) != NOERROR)
+-    throw 41099;
+-  shellMalloc->Free(m_Object);
++  ::CoTaskMemFree(m_Object);
+   m_Object = NULL;
+ }
+ 
+--- a/CPP/7zip/Bundles/Nsis7z/Nsis7z.vcxproj
++++ b/CPP/7zip/Bundles/Nsis7z/Nsis7z.vcxproj
+@@ -609,7 +609,6 @@
+     <ClInclude Include="..\..\UI\Common\UpdatePair.h" />
+     <ClInclude Include="..\..\UI\Common\UpdateProduce.h" />
+     <ClInclude Include="..\..\ICoder.h" />
+-    <ClInclude Include="..\..\IMyUnknown.h" />
+     <ClInclude Include="..\..\IPassword.h" />
+     <ClInclude Include="..\..\IProgress.h" />
+     <ClInclude Include="..\..\IStream.h" />
+--- a/CPP/7zip/Bundles/Nsis7z/Nsis7z.vcxproj.filters
++++ b/CPP/7zip/Bundles/Nsis7z/Nsis7z.vcxproj.filters
+@@ -154,9 +154,6 @@
+       <Filter>CPP\Common</Filter>
+     </ClInclude>
+     <ClInclude Include="..\..\ICoder.h">
+-      <Filter>CPP\7zip</Filter>
+-    </ClInclude>
+-    <ClInclude Include="..\..\IMyUnknown.h">
+       <Filter>CPP\7zip</Filter>
+     </ClInclude>
+     <ClInclude Include="..\..\IPassword.h">

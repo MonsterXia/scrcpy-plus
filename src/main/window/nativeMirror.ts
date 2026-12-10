@@ -25,6 +25,8 @@ interface Session {
   ready: boolean
   automation?: AutomationWindowObserver
   gate: FrameGate
+  firstVideoSequence?: number
+  lastVideoSequence?: number
   firstOpen: PromiseWithResolvers<void>
   starting?: Promise<void>
   stopping?: Promise<void>
@@ -42,6 +44,8 @@ interface Session {
 export function validateNativeInput(input: NativeMirrorInput) {
   if (!input || typeof input !== 'object') throw new Error('Invalid input')
   if (input.display && (![input.display.width, input.display.height].every(n => Number.isInteger(n) && n > 0 && n <= 16384) || ![0,90,180,270].includes(input.display.rotation))) throw new Error('Invalid input display')
+  const geometryEpoch = input.display?.geometryEpoch
+  if (geometryEpoch !== undefined && (!Number.isSafeInteger(geometryEpoch) || geometryEpoch < 1)) throw new Error('Invalid input display epoch')
   if (input.type === 'text') {
     if (typeof input.text !== 'string' || input.text.length > 16384) throw new Error('Invalid text')
   } else if (input.type === 'key') {
@@ -73,10 +77,14 @@ class NativeMirrors {
     return recovery
   }
   async reconcileIos(targets: ITarget[]) {
-    const ready = new Set(targets.filter(target => target.state === 'ready').map(target => target.key))
+    const devices = new Map(targets.map(target => [target.key, target.state]))
     await Promise.all([...this.sessions.values()].map(async session => {
       if (session.target.platform !== 'ios' || session.target.transport !== 'usb' || session.stopping || session.window.isDestroyed()) return
-      const missing = !ready.has(session.info.deviceKey)
+      const state = devices.get(session.info.deviceKey)
+      // USB still lists the phone. Its active WDA transport can outlive a
+      // failed lockdown metadata read, but do not start a new session yet.
+      if (state === 'unavailable') return
+      const missing = state !== 'ready'
       const removed = missing && !session.usbMissing
       session.usbMissing = missing
       if (removed) {
@@ -164,6 +172,11 @@ class NativeMirrors {
   }
   private state(session: Session, value: string) {
     if (session.stopping || this.sessions.get(session.info.id) !== session) return
+    if (['starting', 'disconnected', 'error', 'video-starting', 'screenshot', 'video-error'].includes(value)) {
+      session.firstVideoSequence = undefined
+      session.lastVideoSequence = undefined
+      session.gate.reset(true)
+    }
     if (['screenshot', 'video-starting', 'video', 'video-error'].includes(value)) {
       if (value === 'video-error') session.nextVideoRetry = Date.now() + 5000
       session.info.videoMode = value as MirrorSession['videoMode']
@@ -197,6 +210,9 @@ class NativeMirrors {
     catch (error) {
       // video-error is emitted only after cleanup and a fresh screenshot.
       if (session.info.videoMode !== 'video-error') throw error
+      if ((error as { code?: string })?.code === 'IOS_VIDEO_GEOMETRY_CHANGED' && session.videoRetriesLeft === undefined) {
+        session.videoRetriesLeft = 3
+      }
       console.warn('ReplayKit returned to screenshot mode:', error instanceof Error ? error.message : 'unknown')
     }
   }
@@ -235,17 +251,23 @@ class NativeMirrors {
           call.signal.throwIfAborted()
         } finally { session.setupCalls.delete(call) }
       } else await session.backend?.close()
-      session.gate.reset()
+      session.gate.reset(true)
       if (session.stopping || session.usbMissing) throw new Error('Mirror device unavailable')
       backend = session.target.platform === 'android' ? new AndroidMirror(session.target) : new IosMirror(session.target)
-      session.videoRetriesLeft = session.hasConnected || session.lastRunnerRecovery ? 3 : 0
+      session.videoRetriesLeft = session.hasConnected || session.lastRunnerRecovery ? 3 : undefined
       session.backend = backend
       if (backend instanceof IosMirror) session.info.videoMode = session.videoRequested ? 'video-starting' : 'screenshot'
       this.state(session, 'starting')
       await backend.start(frame => {
         if (!session.ready || session.stopping || session.usbMissing || session.backend !== backend || session.window.isDestroyed()) return
         const packet = session.gate.push(frame)
-        if (packet) session.contents.send('nativeMirrorFrame', { ...packet, sessionId: session.info.id })
+        if (packet) {
+          if (packet.format !== 'png') {
+            session.firstVideoSequence ??= packet.sequence
+            session.lastVideoSequence = packet.sequence
+          }
+          session.contents.send('nativeMirrorFrame', { ...packet, sessionId: session.info.id })
+        }
       }, value => { if (!session.usbMissing && session.backend === backend) this.state(session, value) }).catch(async error => {
         if (error?.code === 'IOS_WDA_SESSION_BUSY' && !session.usbMissing && !session.stopping) {
           const call = new AbortController()
@@ -354,10 +376,15 @@ class NativeMirrors {
   }
   async dispose() {
     this.disposed = true
-    await Promise.all([
+    const results = await Promise.allSettled([
       ...[...this.sessions.keys()].map(id => this.stop(id)),
-      ...[...this.snapshots.values()].map(entry => entry.backend.close()),
+      ...[...this.snapshots.values()].map(async entry => {
+        try { await entry.backend.close() }
+        finally { await entry.done }
+      }),
     ])
+    const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
+    if (failures.length) throw new AggregateError(failures, 'Native mirror cleanup unconfirmed')
   }
   private owner(event: Electron.IpcMainInvokeEvent) {
     const session = [...this.sessions.values()].find(session => session.contents === event.sender)
@@ -445,6 +472,7 @@ class NativeMirrors {
       if (reason !== undefined && (reason !== 'decode-error' || enabled)) throw new Error('Invalid video fallback')
       const backend = session.backend
       if (!reason) session.videoRequested = enabled
+      else backend.videoDecodeFailed?.()
       const run = async () => {
         if (backend !== session.backend || session.stopping) return
         try {
@@ -479,16 +507,22 @@ class NativeMirrors {
       win.setBounds({ x: Math.round(Math.max(area.x, Math.min(bounds.x, area.x + area.width - fittedWidth))),
         y: Math.round(Math.max(area.y, Math.min(bounds.y, area.y + area.height - fittedHeight))), width: fittedWidth, height: fittedHeight })
     })
-    ipcMain.handle('nativeMirrorAck', (event, sequence: number) => {
+    ipcMain.handle('nativeMirrorAck', (event, sequence: number, painted?: boolean) => {
       const session = this.owner(event)
       if (!Number.isSafeInteger(sequence) || sequence < 1) throw new Error('Invalid frame acknowledgement')
       session.gate.ack(sequence)
+      if (painted === true && session.firstVideoSequence !== undefined && sequence >= session.firstVideoSequence &&
+          sequence <= session.lastVideoSequence!) session.backend?.framePainted?.()
     })
     ipcMain.handle('nativeMirrorInput', (event, input: NativeMirrorInput) => {
       const session = this.owner(event); validateNativeInput(input)
       const backend = session.backend
       if (!(backend instanceof AndroidMirror) && !(backend instanceof IosMirror)) throw new Error('Control unsupported')
       const normalized = input.type === 'touch' && input.action === 'cancel' && backend instanceof AndroidMirror && !(backend instanceof IosMirror) ? { ...input, action: 'up' as const } : input
+      if (!(backend instanceof IosMirror) && (normalized.type === 'scroll' ||
+          (normalized.type === 'touch' && normalized.action !== 'up')) && !input.display?.geometryEpoch) {
+        throw new Error('Android painted frame unavailable')
+      }
       const run = () => backend.input(normalized, input.display)
       return session.automation ? session.automation.input(input.type === 'touch' ? input.action === 'cancel' ? 'up' : input.action : undefined, run) : run()
     })

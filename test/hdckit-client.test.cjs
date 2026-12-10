@@ -45,18 +45,22 @@ test('target selection validates synchronously and keeps each opaque key on a fr
 test('concurrent host queries get separate channels without a target key', async () => {
   const client = new Client()
   const writes = []
+  const signals = []
   let count = 0
-  client.connection = async (...args) => {
-    assert.deepEqual(args, [])
+  client.connection = async (key, signal) => {
+    assert.equal(key, undefined)
+    if (signal) signals.push(signal)
     const id = ++count
     return {
       async send(bytes) { writes.push([id, bytes.toString()]) },
-      async readValue() { return Buffer.from('Empty') },
+      async readValue() { return Buffer.from(id === 1 ? 'Empty' : '[Empty]') },
     }
   }
   const values = await Promise.all([client.listTargets(), client.listForwards(), client.listReverses()])
   assert.deepEqual(values, [[], [], []])
   assert.deepEqual(writes, [[1, 'list targets'], [2, 'fport ls'], [3, 'fport ls']])
+  assert.equal(signals.length, 1)
+  assert.ok(signals[0] instanceof AbortSignal)
 })
 
 test('server shutdown reads the native PID file at call time and tolerates an exited process', async t => {

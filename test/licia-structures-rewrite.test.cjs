@@ -300,6 +300,11 @@ test('Wrr preserves weighted sequence, resets on updates, and distinguishes init
   assert.equal(scheduler.size, undefined)
   assert.throws(() => scheduler.next(), TypeError)
   scheduler.set('a', 4)
+  for (const weight of [NaN, Infinity, -1]) {
+    assert.throws(() => scheduler.set('a', weight), RangeError)
+    assert.equal(scheduler.get('a'), 4)
+    assert.equal(scheduler.next(), 'a')
+  }
   scheduler.set('b', 2)
   scheduler.set('zero', 0)
   assert.equal(scheduler.size, 3)

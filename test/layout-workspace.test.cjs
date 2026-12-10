@@ -49,7 +49,6 @@ async function fixture(t, realSplit = false) {
     decodes = [],
     saves = []
   const store = observable({
-    panel: 'layout',
     target: { key: 'a', name: 'Tools phone', platform: 'harmony', state: 'ready' },
     overviewTarget: { key: 'a', name: 'Tools phone', platform: 'harmony', state: 'ready' },
     panel: 'layout',
@@ -89,6 +88,7 @@ async function fixture(t, realSplit = false) {
         h('button', { disabled, onClick }, title),
       'share/renderer/components/CopyButton': () => null,
       'common/util': { t: (key) => key },
+      'share/renderer/lib/util': { notify() {} },
       'licia/download': (...args) => downloaded.push(args),
       'licia/loadImg': (url, callback) => decodes.push(callback),
       './Tree': (props) => {
@@ -192,7 +192,23 @@ async function complete(
   if (f.decodes.length) await f.decode()
   await f.settle(f.dumps.at(-1), xml)
   if (!f.image().url) await f.decode()
+  await f.settle(f.captures.at(-1), 'AA==')
 }
+
+test('layout does not publish a hierarchy while the underlying screen changes or rotates', async t => {
+  const f = await fixture(t)
+  await f.settle(f.captures.at(-1), 'AA==')
+  await f.decode()
+  await f.settle(f.dumps.at(-1), '<Layout><Node bounds="[120,10][175,90]"/></Layout>')
+  assert.equal(f.tree().hierarchy, undefined)
+  assert.equal(f.captures.length, 2)
+  await f.settle(f.captures.at(-1), 'AQ==')
+  assert.match(f.host.querySelector('[role="alert"]').textContent, /layoutChangedDuringCapture/)
+  assert.equal(f.tree().hierarchy, undefined)
+  await f.click('retry')
+  await complete(f)
+  assert.ok(f.tree().hierarchy)
+})
 
 test('layout IPC failure clears busy, shows retry and permits one new refresh', async (t) => {
   const f = await fixture(t)
@@ -347,7 +363,7 @@ test('same-key unavailability retires the old XML capture and both export action
   const ready = { key: 'a', name: 'Tools phone', platform: 'harmony', state: 'ready' }
   await complete(f)
   await f.click('refresh')
-  await f.settle(f.captures[1], 'AA==')
+  await f.settle(f.captures.at(-1), 'AA==')
   await f.decode()
   const staleXml = f.dumps[1]
   assert.ok(staleXml)
@@ -363,7 +379,7 @@ test('same-key unavailability retires the old XML capture and both export action
   assert.equal(f.image().url, '')
   assert.equal(f.tree().hierarchy, undefined)
   await act(async () => runInAction(() => { f.store.target = ready }))
-  assert.equal(f.captures.length, 3)
+  assert.equal(f.captures.length, 4)
   const currentXml = '<Current/>'
   await complete(f, currentXml)
   await f.settle(staleXml, '<Obsolete/>')

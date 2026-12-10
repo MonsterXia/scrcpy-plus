@@ -1,0 +1,97 @@
+name: Scrcpy Plus installed update acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      baseline_run:
+        description: Successful Release Build run ID for the older Scrcpy Plus installer
+        required: true
+        type: string
+      candidate_run:
+        description: Successful Release Build run ID for the candidate installer
+        required: true
+        type: string
+      stable_version:
+        description: Expected highest eligible public stable release version
+        required: true
+        type: string
+      beta_version:
+        description: Expected highest eligible public release version with Beta Update on
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  update:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            arch: x64
+            target: win-x64
+            artifact: windows-release-x64
+          - os: macos-15
+            arch: arm64
+            target: mac-arm64
+            artifact: macos-release-arm64
+    env:
+      EXPECTED_ARCH: ${{ matrix.arch }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: provenance
+        name: Validate Release Build inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASELINE_RUN: ${{ inputs.baseline_run }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run }}
+        run: |
+          set -euo pipefail
+          validate_run() {
+            [[ "$2" =~ ^[1-9][0-9]{0,19}$ ]]
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$2" --jq \
+              'select((.path | split("@")[0]) == ".github/workflows/build.yml" and .head_branch == "master" and .event == "workflow_dispatch" and .conclusion == "success") | .head_sha')
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+            echo "$1=$sha" >> "$GITHUB_OUTPUT"
+          }
+          validate_run baseline "$BASELINE_RUN"
+          validate_run candidate "$CANDIDATE_RUN"
+      - uses: ./.github/actions/release-node
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          run-id: '${{ inputs.baseline_run }}'
+          github-token: ${{ github.token }}
+          name: ${{ matrix.artifact }}
+          path: release/plus-update-input/baseline
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          run-id: '${{ inputs.candidate_run }}'
+          github-token: ${{ github.token }}
+          name: ${{ matrix.artifact }}
+          path: release/plus-update-input/candidate
+      - name: Verify in-place upgrade and installed update checks
+        env:
+          UPDATE_TARGET: ${{ matrix.target }}
+          BASELINE_SHA: ${{ steps.provenance.outputs.baseline }}
+          CANDIDATE_SHA: ${{ steps.provenance.outputs.candidate }}
+          STABLE_VERSION: ${{ inputs.stable_version }}
+          BETA_VERSION: ${{ inputs.beta_version }}
+        run: |
+          node script/check-plus-packaged-update.mjs \
+            "$UPDATE_TARGET" "$BASELINE_SHA" "$CANDIDATE_SHA" "$STABLE_VERSION" "$BETA_VERSION"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() }}
+        with:
+          name: plus-update-${{ matrix.target }}
+          path: release/plus-update-acceptance/
+          if-no-files-found: warn

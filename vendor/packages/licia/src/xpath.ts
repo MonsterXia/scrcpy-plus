@@ -43,13 +43,26 @@ function xpath(input: string | ChildNode, optimized = false): HTMLElement[] | st
   if (input.nodeType === Node.DOCUMENT_NODE) return '/'
   let node: Node | null = input
   const path: string[] = []
+  let elementsById: Map<string, Element | null> | undefined
   while (node && node.nodeType !== Node.DOCUMENT_NODE) {
     if (node.nodeType === Node.ELEMENT_NODE) {
       const element = node as Element
       const id = optimized && element.getAttribute('id')
-      if (id) {
-        path.unshift('//*[@id="' + id + '"]')
-        return path.join('/')
+      if (id && element.ownerDocument) {
+        const quote = id.includes('"') ? "'" : '"'
+        if (!id.includes(quote)) {
+          if (!elementsById) {
+            elementsById = new Map()
+            for (const candidate of Array.from(element.ownerDocument.getElementsByTagName('*'))) {
+              const value = candidate.getAttribute('id')
+              if (value) elementsById.set(value, elementsById.has(value) ? null : candidate)
+            }
+          }
+          if (elementsById.get(id) === element) {
+            path.unshift('//*[@id=' + quote + id + quote + ']')
+            return path.join('/')
+          }
+        }
       }
       path.unshift(element.localName + elementIndex(element))
     } else {

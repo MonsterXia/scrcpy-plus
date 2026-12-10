@@ -44,7 +44,7 @@ const logger = log('handleEvent')
 
 export function handleEvent(channel: string, listener: (...args: any[]) => unknown) {
   ipcMain.handle(channel, (_sender, ...payload) => {
-    logger.debug(channel, ...payload)
+    logger.debug(channel)
     return listener(...payload)
   })
 }

@@ -93,12 +93,14 @@ async function renderFileBrowser(t, store, entries = []) {
     'common/util': { t: key => key },
     '../workspace/DeviceSwitcher': { __esModule: true, default: () => null, deviceName: target => target.name },
     'share/renderer/lib/util': { notify() {} },
-  }, { main: {
+  }, { TextEncoder, main: {
     async runDeviceFiles(key, request) {
       calls.push([key, { ...request }])
       return { status: 'listed', entries }
     },
     async cancelDeviceFiles() {},
+    async listDeviceFileRecoveries() { return [] },
+    async dismissDeviceFileRecovery() {},
     on() { return () => {} },
   } }).default
   const host = document.body.appendChild(document.createElement('div'))
@@ -144,6 +146,21 @@ test('the Files browser enables actions for the supported entry types', async t 
   assert.deepEqual([...host.querySelectorAll('li button')].map(button => button.textContent), ['folder', 'link'])
 })
 
+test('unsupported names are displayed without actionable controls', async t => {
+  const target = { key: 'android:selected', platform: 'android', state: 'ready' }
+  const store = observable({ ready: true, overviewTarget: target, target })
+  const { host, calls } = await renderFileBrowser(t, store, [
+    { name: 'line\nbreak', isDirectory: true, kind: 'directory' },
+    { name: '\uFFFD.txt', isDirectory: false, kind: 'file' },
+  ])
+  for (const row of host.querySelectorAll('li')) {
+    assert.equal(row.querySelector('input').disabled, true)
+    assert.equal(row.querySelector('button'), null)
+    assert.match(row.textContent, /deviceFilesUnsupportedName/)
+  }
+  assert.equal(calls.length, 1)
+})
+
 test('path-bearing errors remain recoverable after device changes and after leaving desktop Files', async t => {
   const createRoot = setup()
   const android = { key: 'android:source', name: 'Pixel', platform: 'android', state: 'ready' }
@@ -172,6 +189,8 @@ test('path-bearing errors remain recoverable after device changes and after leav
     },
     async selectAndroidTools() {},
     async cancelDeviceFiles() {},
+    async listDeviceFileRecoveries() { return [] },
+    async dismissDeviceFileRecovery() {},
     on() { return () => {} },
   } }).default
   const host = document.body.appendChild(document.createElement('div'))
