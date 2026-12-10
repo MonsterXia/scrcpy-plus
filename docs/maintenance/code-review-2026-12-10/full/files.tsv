@@ -30,7 +30,7 @@ LICENSE	资料/证据	文件字节及摘要	—	20b067f86de375aae6db0f283ab2e65d
 LICENSES/MIT.txt	资料/证据	文件字节及摘要	—	b013fd50de3feefcfd287b2d195d32db6ddaef47ef3f042d848c3f99efde4841
 README.md	资料/证据	文件字节及摘要	—	266a40c7c9a9c845757b25923037c5dc3b665aee8fae0df9061e160b916f31d9
 README_ZH.md	资料/证据	文件字节及摘要	—	49a1c4a6ed002499cba836a40bc806e8d98d575a1b620f8bdf69a6e7122f56c2
-RUNBOOK.md	资料/证据	文件字节及摘要	—	9b5b9db432fea5b451144fcaa554e0cdf35a17719cd4c0b832d3bbf3fcca661c
+RUNBOOK.md	资料/证据	文件字节及摘要	—	deee9380f20c084e121fe61a1778bc1af5e3a819c7e07e833ff12f1b34c83adf
 build/ScrcpyPlus.icon/Assets/front.svg	制品/资源	xml	—	af56042225c20867cde22f22a6b70fe2431a1b9ca4becdef92df00d7513cafd8
 build/ScrcpyPlus.icon/Assets/plus.svg	制品/资源	xml	—	f96e2b8c6315776d4d5170d4e8548df53dc6dafe68c039d980d31f5c57535452
 build/ScrcpyPlus.icon/Assets/rear.svg	制品/资源	xml	—	1a624a69590ec88449e3ace6ddc27a0fef5b63ee330e9fa7ed41fe16c13ca8d4
@@ -151,7 +151,7 @@ docs/maintenance/M4-1-audio.md	资料/证据	文件字节及摘要	—	47ac057af
 docs/maintenance/M4-2-text-input-lifecycle.md	资料/证据	文件字节及摘要	—	7d1c701a097a0cbc173077fab62794f1685e00949df79aadaf6a991bba334325
 docs/maintenance/M4-2-text-input.md	资料/证据	文件字节及摘要	—	5a500b5f4c66ad583f809f89dceae0e9f7d4b0f0c3ce30c1baa3e9ca6702d091
 docs/maintenance/M4-3-file-download.md	资料/证据	文件字节及摘要	—	76700b6912c774826cede63af4ddc10d67efea3470c87beadc23cef904602d0d
-docs/maintenance/SOURCES.md	资料/证据	文件字节及摘要	—	84e07b6993b3da5001511ca49d0b384637c069bf9120a2c95e2170f64ad431e3
+docs/maintenance/SOURCES.md	资料/证据	文件字节及摘要	—	5ddf2facca4c1d15fb2f56738f52c1fcf7cba4cd60d137f308ba3b79bce2d476
 docs/maintenance/agent-automation-android-codex-2026-11-16.md	资料/证据	文件字节及摘要	—	bfcccaeaf8563770277f28173696d8ff7e237ac42ae94422c57057be3237f3e7
 docs/maintenance/agent-automation-device-acceptance-2026-11-16.md	资料/证据	文件字节及摘要	—	61e771ed622c31457c2ac57d61da9cec4d242a48b0c6784871545a2503efe21a
 docs/maintenance/agent-automation-pr-2026-11-16.md	资料/证据	文件字节及摘要	—	dacc5f19f86a3e3434ef23e64b784704439beb7d16adcbee11ef8a59294ba6f9
