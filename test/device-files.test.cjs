@@ -94,7 +94,8 @@ test('a truncated or cancelled upload cleans only the current stage and never re
     }
     await assert.rejects(uploadDeviceFile(backend, '/docs', source), cancel ? { name: 'AbortError' } : { code: 'incomplete' })
     assert.equal(calls.some(command => command.includes('publish')), false)
-    assert.match(calls.at(-1), /^rm -f '\/docs\/\.scrcpy-plus-[a-f0-9-]+\/upload'; rmdir /)
+    assert.match(calls.at(-1), /rm -f '\/docs\/\.scrcpy-plus-[a-f0-9-]+\/upload'/)
+    assert.match(calls.at(-1), /rmdir /)
   }
 })
 
@@ -129,34 +130,12 @@ test('upload cancellation still cleans a directory created before its acknowledg
         controller.abort()
         throw controller.signal.reason
       }
-      return ''
+      return 'SCRCPY_FILES:ok'
     },
     async send() { assert.fail('Cancelled file must not be sent') },
   }
   await assert.rejects(uploadDeviceFile(backend, '/docs', source), { name: 'AbortError' })
-  assert.match(calls.at(-1), /^rmdir '\/docs\/\.scrcpy-plus-[a-f0-9-]+'$/)
-})
-
-test('download uses an exclusive fallback on volumes without hard links', async t => {
-  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy-file-test-'))
-  t.after(() => fs.rm(folder, { recursive: true, force: true }))
-  const mockFs = {
-    ...fs,
-    async link() { throw Object.assign(new Error('No hard links on this volume'), { code: 'ENOTSUP' }) },
-  }
-  const local = { exports: {} }
-  new Function('module', 'exports', 'require', code)(local, local.exports, id => id === 'node:fs/promises' ? mockFs : require(id))
-  const destination = path.join(folder, 'output')
-  const backend = {
-    signal: new AbortController().signal,
-    shell: async () => 'SCRCPY_FILES:4',
-    receive: async (_remote, local) => fs.writeFile(local, 'done'),
-  }
-  await local.exports.downloadDeviceFile(backend, '/source', destination)
-  assert.equal(await fs.readFile(destination, 'utf8'), 'done')
-  await assert.rejects(local.exports.downloadDeviceFile(backend, '/source', destination), { code: 'exists' })
-  assert.equal(await fs.readFile(destination, 'utf8'), 'done')
-  assert.deepEqual(await fs.readdir(folder), ['output'])
+  assert.match(calls.at(-1), /rmdir '\/docs\/\.scrcpy-plus-[a-f0-9-]+' 2>\/dev\/null/)
 })
 
 test('the exclusive device copy preserves a target that appears after the preliminary check',

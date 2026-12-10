@@ -97,7 +97,7 @@ try {
         const home = key === 'android:a' ? '/sdcard' : ['harmony:a', 'harmony:running'].includes(key) ? '/data/local/tmp' : null
         if (!home || request.op !== 'list') throw Error('Unexpected file workspace request')
         const entries = request.path === home
-          ? [{ name: 'Fixture Folder', isDirectory: true }, { name: 'fixture.txt', isDirectory: false }]
+          ? [{ name: 'Fixture Folder', isDirectory: true, kind: 'directory' }, { name: 'fixture.txt', isDirectory: false, kind: 'file' }]
           : []
         return { status: 'listed', entries }
       })
@@ -199,10 +199,16 @@ try {
     assert.equal(await page.locator('[data-action="start-receiver"]').count(), 0)
     // One selector now lives inside Overview, including both supported platforms.
     await page.locator('[data-navigation="overview"]').click()
-    await page.locator('#workspace-device').selectOption('android:a')
+    const overviewPicker = page.locator('#workspace-device')
+    await overviewPicker.selectOption('android:a')
     await page.waitForFunction(() => document.querySelector('[data-overview-field="ohosVersion"]')?.textContent === 'Android 16 (API 36)')
     assert.equal(await page.locator('[data-navigation="shell"]').isDisabled(), false)
-    assert.equal(await page.locator('#workspace-device option').count(), 7)
+    assert.equal(await overviewPicker.locator('option').count(), 7)
+    const androidLabels = await overviewPicker.locator('optgroup[label="Android"] option').allTextContents()
+    assert.deepEqual(androidLabels.sort(), ['Mi 10 Ultra', 'Offline', 'Pixel 9', 'Pixel 9'])
+    const pickerHint = await overviewPicker.getAttribute('aria-describedby')
+    assert.ok(pickerHint)
+    assert.match(await page.locator(`#${pickerHint}`).innerText(), language === 'zh-CN' ? /部分设备同名或未命名/ : /Some devices have the same name or no name/)
     const readCount = await application.evaluate(() => globalThis.__plusOverviewReads.length)
     await page.evaluate(() => { window.__overviewField = document.querySelector('[data-overview-field="name"]') })
     for (let index = 0; index < 3; index++) {

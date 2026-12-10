@@ -13,7 +13,7 @@ const platformNames = {
   android: 'Android',
 }
 
-function deviceName(device: ITarget) {
+export function deviceName(device: ITarget) {
   const platform = platformNames[device.platform ?? 'harmony'].toLowerCase()
   const usbFallback = device.platform === 'android'
     ? /^usb:(.+):[^:]+:[^:]+$/.exec(device.connectionId ?? '')?.[1]
@@ -31,6 +31,10 @@ export default observer(function DeviceSwitcher({
 }: { selectId?: string } = {}) {
   const targets = store.targets.filter(isOverviewDevice)
   const groups = Map.groupBy(targets, target => target.platform ?? 'harmony')
+  const names = new Map(targets.map(device => [device.key, deviceName(device)]))
+  const ambiguous = [...groups.values()].some(devices =>
+    new Set(devices.map(device => names.get(device.key))).size < devices.length)
+  const hintId = ambiguous ? `${selectId}-ambiguous-names` : undefined
   const selected = store.overviewTarget
   const select = useRef<HTMLSelectElement>(null)
   const interrupted = store.iosToolsInterrupted
@@ -71,6 +75,7 @@ export default observer(function DeviceSwitcher({
         id={selectId}
         ref={select}
         title={selected ? deviceName(selected) : undefined}
+        aria-describedby={hintId}
         value={selected?.key || ''}
         disabled={!store.ready || targets.length === 0}
         onChange={(event) => store.selectOverviewTarget(event.target.value)}
@@ -79,7 +84,7 @@ export default observer(function DeviceSwitcher({
         {[...groups].map(([platform, devices]) => (
           <optgroup key={platform} label={platformNames[platform]}>
             {devices.map(device => (
-              <option key={device.key} value={device.key} disabled={!canSelect(device.state)}>{deviceName(device)}</option>
+              <option key={device.key} value={device.key} disabled={!canSelect(device.state)}>{names.get(device.key)}</option>
             ))}
           </optgroup>
         ))}
@@ -106,6 +111,7 @@ export default observer(function DeviceSwitcher({
         <span className="icon-refresh" aria-hidden="true" />
         {t(refreshing ? 'workspaceRefreshing' : 'workspaceDetectDevices')}
       </button>
+      {hintId && <p className={Style.hint} id={hintId}>{t('workspaceDeviceNamesAmbiguous')}</p>}
       {store.targetsError && <p role="alert">{t('targetRefreshFailed')}</p>}
     </div>
   )

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { randomUUID } from 'node:crypto'
-import { constants } from 'node:fs'
-import { copyFile, link, lstat, mkdtemp, rm, stat } from 'node:fs/promises'
+import { lstat, mkdtemp, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { deviceFilePath, isDeviceFileName, type DeviceFileError, type DeviceFileRequest } from '../../../common/deviceFiles'
 import { UnconfirmedProcessCleanup } from '../../../common/automation/protocol'
-import { listShellDirectory } from '../../automation/adapters/directoryListing'
+import { HostFilePublishError, publishDownloadedFile } from './deviceFileSave'
+import { listDeviceShellDirectory, ShellDirectoryFailure } from '../../automation/adapters/directoryListing'
 
 interface DeviceFileTransport {
   signal: AbortSignal
@@ -172,12 +172,18 @@ ${result('"$reply"')}`, AbortSignal.timeout(120000))
   }
 }
 
-export function listDeviceFiles(backend: DeviceFileBackend, directory: string) {
-  return listShellDirectory({ path: directory }, command => backend.shell(command))
+export async function listDeviceFiles(backend: DeviceFileBackend, directory: string) {
+  try {
+    return await listDeviceShellDirectory(directory, command => backend.shell(command))
+  } catch (error) {
+    if (error instanceof ShellDirectoryFailure) throw new DeviceFileFailure(error.code)
+    throw error
+  }
 }
 
 export async function mutateDeviceFile(backend: DeviceFileBackend,
-  request: Extract<DeviceFileRequest, { op: 'mkdir' | 'delete' | 'rename' }>) {
+  request: Extract<DeviceFileRequest, { op: 'mkdir' | 'delete' | 'rename' }>, beginCommit = () => {}) {
+  beginCommit()
   const file = quote(deviceFilePath(request.path, request.name))
   if (request.op === 'rename') {
     await backend.moveWithoutReplacing(deviceFilePath(request.path, request.name), deviceFilePath(request.path, request.newName))
@@ -200,7 +206,7 @@ ${result('ok')}`)
   }
 }
 
-export async function uploadDeviceFile(backend: DeviceFileBackend, directory: string, local: string) {
+export async function uploadDeviceFile(backend: DeviceFileBackend, directory: string, local: string, beginCommit = () => {}) {
   const name = path.basename(local)
   const source = await stat(local, { bigint: true })
   if (!isDeviceFileName(name) || !source.isFile()) throw new DeviceFileFailure('invalid')
@@ -209,7 +215,8 @@ export async function uploadDeviceFile(backend: DeviceFileBackend, directory: st
   const payload = deviceFilePath(stage, 'upload')
   const staging = quote(stage)
   let created = false
-  let preserveStage = false
+  let failure: { error: unknown } | undefined
+  backend.signal.throwIfAborted()
   try {
     await shellResult(backend, `${entryExists(destination)} && ${fail('exists')}
 umask 077
@@ -221,18 +228,29 @@ mkdir ${staging} 2>/dev/null && ${result('ok')} || ${fail('permission')}`, Abort
     if (await regularFileSize(backend, quote(payload)) !== source.size.toString()) {
       throw new DeviceFileFailure('incomplete')
     }
+    beginCommit()
     await backend.moveWithoutReplacing(payload, deviceFilePath(directory, name), true)
   } catch (error) {
-    preserveStage = error instanceof UnconfirmedProcessCleanup ||
-      (error instanceof DeviceFileFailure && error.recoveryPath !== undefined)
-    throw error
-  } finally {
-    // Keep the full payload when publication or cleanup cannot be confirmed.
-    if (!preserveStage) {
-      const cleanup = created ? `rm -f ${quote(payload)}; rmdir ${staging}` : `rmdir ${staging}`
-      await backend.shell(cleanup, AbortSignal.timeout(5000)).catch(() => {})
-    }
+    if (error instanceof UnconfirmedProcessCleanup) throw new DeviceFileFailure('publishRecovery', stage)
+    if (error instanceof DeviceFileFailure && (error.recoveryPath ||
+        (!created && (error.code === 'exists' || error.code === 'permission')))) throw error
+    failure = { error }
   }
+  // If mkdir was interrupted before acknowledgement, remove only an empty
+  // staging directory. Do not follow a replacement symlink during cleanup.
+  const removePayload = created
+    ? `[ -d ${staging} ] && [ ! -L ${staging} ] && rm -f ${quote(payload)} 2>/dev/null`
+    : ''
+  try {
+    await shellResult(backend, `${removePayload}
+rmdir ${staging} 2>/dev/null && { ${result('ok')}; exit; }
+[ -r ${quote(directory)} ] && [ -x ${quote(directory)} ] || ${fail('permission')}
+${entryExists(staging)} && ${fail('permission')}
+${result('ok')}`, AbortSignal.timeout(5000))
+  } catch {
+    throw new DeviceFileFailure('cleanupFailed', stage)
+  }
+  if (failure) throw failure.error
 }
 
 function regularFileSize(backend: DeviceFileBackend, file: string) {
@@ -243,32 +261,32 @@ size=$(stat -c %s ${file}) || ${fail('failed')}
 ${result('"$size"')}`)
 }
 
-export async function downloadDeviceFile(backend: DeviceFileBackend, remote: string, local: string) {
+export async function downloadDeviceFile(backend: DeviceFileBackend, remote: string, local: string, beginCommit = () => {}) {
   const size = await regularFileSize(backend, quote(remote))
   const temporary = await mkdtemp(path.join(path.dirname(local), '.scrcpy-plus-'))
   const staging = path.join(temporary, 'download')
-  let unconfirmed = false
+  let failure: { error: unknown } | undefined
   try {
     await backend.receive(remote, staging)
     const received = await lstat(staging, { bigint: true })
     backend.signal.throwIfAborted()
     if (!received.isFile() || received.size.toString() !== size) throw new DeviceFileFailure('incomplete')
-    try {
-      await link(staging, local)
-    } catch (error) {
-      // Some writable volumes (including exFAT and FAT32) lack hard links.
-      // COPYFILE_EXCL reserves the destination without replacing existing data.
-      const code = (error as NodeJS.ErrnoException).code
-      if (code !== 'ENOTSUP' && code !== 'EOPNOTSUPP' && code !== 'ENOSYS' &&
-          code !== 'EPERM' && code !== 'EXDEV' && code !== 'EINVAL') throw error
-      backend.signal.throwIfAborted()
-      await copyFile(staging, local, constants.COPYFILE_EXCL)
-    }
+    beginCommit()
+    await publishDownloadedFile(staging, local, backend.signal)
   } catch (error) {
-    unconfirmed = error instanceof UnconfirmedProcessCleanup
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new DeviceFileFailure('exists')
-    throw error
-  } finally {
-    if (!unconfirmed) await rm(temporary, { recursive: true, force: true }).catch(() => {})
+    if (error instanceof UnconfirmedProcessCleanup) throw new DeviceFileFailure('downloadRecovery', temporary)
+    if (error instanceof HostFilePublishError) {
+      if (error.code === 'downloadRecovery') throw new DeviceFileFailure('downloadRecovery', temporary)
+      if (error.code === 'publishUnsupported') throw new DeviceFileFailure('downloadSaveUnsupported', staging)
+      failure = { error: new DeviceFileFailure(error.code) }
+    } else {
+      failure = { error }
+    }
   }
+  try {
+    await rm(temporary, { recursive: true, force: true })
+  } catch {
+    throw new DeviceFileFailure('cleanupFailed', temporary)
+  }
+  if (failure) throw failure.error
 }

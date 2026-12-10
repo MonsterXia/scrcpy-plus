@@ -1,4 +1,4 @@
-import type { PropsWithChildren } from 'react'
+import type { PropsWithChildren, ReactNode } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget } from 'common/types'
@@ -83,8 +83,9 @@ function StartMirroring({ ready, device }: { ready: boolean; device: ITarget | n
 
 export default observer(function Workspace({
   children,
+  feedback,
   onOpenSettings,
-}: PropsWithChildren<{ onOpenSettings: () => void }>) {
+}: PropsWithChildren<{ feedback?: ReactNode; onOpenSettings: () => void }>) {
   const { theme, panel, overviewTarget, target, ready } = store
   useMainFeedback(theme)
 
@@ -175,6 +176,7 @@ export default observer(function Workspace({
           </div>
           {isToolPage(panel) && <StartMirroring ready={ready} device={mirrorDevice} />}
         </header>
+        <div>{feedback}</div>
         <div className={Style.content}>{children}</div>
       </main>
     </div>

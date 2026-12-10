@@ -125,7 +125,7 @@ test('multi-device mirroring has a dedicated icon entry and preserves all Harmon
   assert.deepEqual(f.selected.slice(-ids.length), ids)
 })
 
-test('device picker lists distinct names for devices on the same platform and keeps keys internal', async t => {
+test('device picker keeps device names in platform groups and describes duplicate labels', async t => {
   const f = await fixture(t, true)
   await act(async () => runInAction(() => {
     f.store.targets = [
@@ -134,18 +134,23 @@ test('device picker lists distinct names for devices on the same platform and ke
       { key: 'android:3', connectionId: 'id-3', platform: 'android', name: 'id-3', model: 'Pixel 9' },
       { key: 'android:4', connectionId: 'id-4', platform: 'android', name: 'id-4' },
       { key: 'android:usb:18d1x4ee7:2:4', connectionId: 'usb:18d1x4ee7:2:4', platform: 'android', name: '18d1x4ee7' },
+      { key: 'android:5', connectionId: 'id-5', platform: 'android', name: 'Pixel 9' },
     ]
     f.store.overviewTarget = f.store.targets[0]
   }))
   const selector = f.host.querySelector('select')
   assert.deepEqual([...selector.options].map(option => option.textContent),
-    ['nova 15', 'Mate 80', 'Pixel 9', 'workspaceUnnamedDevice', 'workspaceUnnamedDevice'])
+    ['nova 15', 'Mate 80', 'Pixel 9', 'workspaceUnnamedDevice', 'workspaceUnnamedDevice', 'Pixel 9'])
+  assert.deepEqual([...selector.querySelectorAll('optgroup')].map(group => group.label), ['HarmonyOS', 'Android'])
+  assert.equal(f.host.querySelector(`#${selector.getAttribute('aria-describedby')}`)?.textContent, 'workspaceDeviceNamesAmbiguous')
   await act(async () => {
     selector.value = 'remote-2'
     selector.dispatchEvent(new window.Event('change', { bubbles: true }))
   })
   assert.equal(f.store.overviewTarget.name, 'Mate 80')
   assert.equal(selector.title, 'Mate 80')
+  await act(async () => runInAction(() => { f.store.targets = f.store.targets.slice(0, 3) }))
+  assert.equal(selector.hasAttribute('aria-describedby'), false)
 })
 
 test('overview picker supports USB iOS, excludes AirPlay, and disables unsupported sidebar tools', async t => {

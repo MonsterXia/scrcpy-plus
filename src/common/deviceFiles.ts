@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: MIT
+import type { MirrorPlatform } from './types'
 
 export const deviceFileHomes = {
   android: '/sdcard',
   harmony: '/data/local/tmp',
 } as const
 
+export function deviceFilePlatform(platform: MirrorPlatform | undefined): MirrorPlatform {
+  return platform ?? 'harmony'
+}
+
+export const deviceFilePhaseEvent = 'deviceFilePhase'
+export type DeviceFilePhase = 'transfer' | 'committing'
+
 export interface DeviceFileEntry {
   name: string
+  // Includes symbolic links that resolve to directories.
   isDirectory: boolean
+  kind: 'directory' | 'file' | 'symlink' | 'other'
 }
 
 export type DeviceFileRequest = { path: string } & (
@@ -20,8 +30,10 @@ export type DeviceFileRequest = { path: string } & (
 
 export type DeviceFileError =
   | 'invalid' | 'unavailable' | 'busy' | 'permission' | 'exists'
-  | 'missing' | 'notFile' | 'notEmpty' | 'incomplete' | 'timeout' | 'failed'
+  | 'missing' | 'directoryMissing' | 'notDirectory' | 'directoryPermission' | 'directoryIncomplete'
+  | 'notFile' | 'notEmpty' | 'incomplete' | 'timeout' | 'failed'
   | 'renameUnsupported' | 'renameRecovery' | 'transferPath' | 'publishUnsupported' | 'publishRecovery'
+  | 'downloadRecovery' | 'downloadSaveUnsupported' | 'cleanupFailed'
 
 export type DeviceFileResult =
   | { status: 'listed'; entries: DeviceFileEntry[] }

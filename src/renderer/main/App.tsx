@@ -5,7 +5,7 @@ import type { ITarget } from 'common/types'
 import store from './store'
 import Devices from './components/devices/Devices'
 import Overview from './components/overview/Overview'
-import DeviceFiles from './components/files/DeviceFiles'
+import DeviceFiles, { DeviceFileRecoveryNotices } from './components/files/DeviceFiles'
 import Screenshot from './components/screenshot/Screenshot'
 import Application from './components/application/Application'
 import Process from './components/process/Process'
@@ -110,7 +110,7 @@ export default observer(function App() {
   useAndroidTools(ready && isToolPage(panel) && target?.platform === 'android' ? target.key : undefined)
 
   return (
-    <Workspace onOpenSettings={openSettings}>
+    <Workspace onOpenSettings={openSettings} feedback={<DeviceFileRecoveryNotices />}>
       <Panel id="settings" active={panel === 'settings'}>
         <SettingsContent />
       </Panel>

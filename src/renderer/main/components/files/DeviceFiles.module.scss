@@ -119,6 +119,36 @@
   gap: 8px;
 }
 
+.recoveryNotices {
+  display: grid;
+  gap: 8px;
+  max-block-size: min(26vh, 240px);
+  overflow: auto;
+  padding: 8px 20px;
+}
+
+.recoveryNotice {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 12px;
+  border: 1px solid var(--workspace-line);
+  border-inline-start: 3px solid var(--workspace-danger);
+  border-radius: 8px;
+  background: var(--workspace-bg);
+}
+
+.recoveryMessage {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+
+  p {
+    margin: 4px 0 0;
+  }
+}
+
 .folderIcon {
   position: relative;
   width: 14px;

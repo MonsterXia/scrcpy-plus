@@ -3,6 +3,7 @@ import { createReadStream, createWriteStream } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
 import type { Adb, AdbSync } from '@yume-chan/adb'
 import { ReadableStream } from '@yume-chan/stream-extra'
+import { UnconfirmedProcessCleanup } from 'common/automation/protocol'
 import type { ITarget } from 'common/types'
 import { bindHdcRoute } from '../hdc/base'
 import { runFiniteShell } from '../hdc/finiteShell'
@@ -15,14 +16,23 @@ import { createDeviceFileBackend, DeviceFileFailure, type DeviceFileBackend } fr
 async function withSync(adb: Adb, signal: AbortSignal, transfer: (sync: AdbSync) => Promise<void>) {
   signal.throwIfAborted()
   const opening = adb.sync()
+  let transferring: Promise<void> | undefined
   try {
-    await waitForAndroidOperation(signal, async () => {
-      const sync = await opening
-      signal.throwIfAborted()
-      await transfer(sync)
+    await waitForAndroidOperation(signal, () => {
+      transferring = opening.then(sync => {
+        signal.throwIfAborted()
+        return transfer(sync)
+      })
+      return transferring
     })
   } finally {
-    await closeAndroidChannel(() => opening.then(sync => sync.dispose(), () => {}))
+    await closeAndroidChannel(async () => {
+      await opening.then(sync => sync.dispose(), () => {})
+      // Also wait for stream teardown before the caller removes staging.
+      if (transferring) await transferring.catch(() => {})
+    }).catch(() => {
+      throw new UnconfirmedProcessCleanup('Android file transfer cleanup was not confirmed')
+    })
   }
 }
 
