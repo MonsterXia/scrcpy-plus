@@ -28,7 +28,8 @@ description: Use when analyzing, developing, debugging, reviewing, or building t
 
 - 修改功能、追踪 IPC、理解状态或投屏：读 [架构与代码导航](references/architecture.md) 的相关章节。
 - 配置环境、运行验证、启动或打包：读 [开发与验证](references/development.md)。
-- 发布或清理开发预发布：GitHub 最多保留两个公开 Pre-release，按 SemVer 保留版本最高的两个。发布和轮换按[预发布与保留规则](references/development.md#预发布与保留规则)执行，版本说明统一追加到[预发布记录](../../../docs/releases/prereleases.md)。
+- 提交或合入 PR：按[贡献指南](../../../CONTRIBUTING.md)准备验证证据并记录独立审查，阻塞问题解决后方可合入。
+- 发布开发预发布：按[预发布流程](references/development.md#预发布流程)验证和公开候选版本，版本说明统一追加到[预发布记录](../../../docs/releases/prereleases.md)。
 - 新增或修改用户可见文案、菜单、弹窗、语言设置或 UI 组件时，读 [国际化开发流程](references/internationalization.md)，同步简体中文和英文并执行词条检查。
 - 查看迁移后目录与源码/产物对应关系：读 [仓库结构指南](../../../docs/repository-guide.md)。
 - 分阶段修复与交接：读仓库根目录 [RUNBOOK](../../../RUNBOOK.md)；上游报告与 PR 的历史状态见 [来源记录](../../../docs/maintenance/SOURCES.md)。

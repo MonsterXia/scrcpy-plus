@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 预发布流程更新（2026-12-11）
+
+取消公开预发布的数量限制。后续发布按[预发布流程](.agents/skills/scrcpy-plus-project/references/development.md#预发布流程)完成草稿与更新通道验收，版本说明、附件摘要和验收记录继续统一追加到[预发布记录](docs/releases/prereleases.md)。
+
 ## 应用日志按钮与 Windows 审查复核（2026-12-11）
 
 应用日志的导出按钮统一为「保存结果」／“Save results”，贡献指南区分了复制到剪贴板与选择文件位置。Windows 复核修正 Licia 声明测试的路径匹配，并补齐 Nsis7z 重建工具缺失时的诊断。全量 Node 回归 2,653 项通过、20 项跳过，含 4 项 Windows 专用 HDC 用例。原生安装与真机验收继续按[全量审查总表](docs/maintenance/code-review-2026-12-10/full/README.md#待现场验收)跟踪。
@@ -8,7 +12,7 @@
 
 11 份开发预发布说明已合并到[预发布记录](docs/releases/prereleases.md)，中英文 README 的下载区列出保留版本。GitHub 已将 `v1.0.5-dev.0` 至 `v1.0.5-dev.4` 的公开说明合并到 [v1.0.5-dev.6](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6)，并移除这五条 Release 与 67 项附件。发布历史段落中的版本与验收结论对应当时的状态。
 
-远端回读确认公开预发布为 `v1.0.5-dev.6` 和 `v1.0.5-dev.5`，保留 Release 的附件 ID、大小和摘要一致，Git 标签引用一致，稳定 Latest 为 `v1.0.4`。生产更新源在线检查的四组 Windows x64／macOS arm64 场景通过，稳定选中 `v1.0.4`，Beta 选中 `v1.0.5-dev.6`。下次发布按[保留规则](.agents/skills/scrcpy-plus-project/references/development.md#预发布与保留规则)轮换，届时先处理升级夹具对 dev.5 安装包的下载依赖。
+当时远端回读确认公开预发布为 `v1.0.5-dev.6` 和 `v1.0.5-dev.5`，保留 Release 的附件 ID、大小和摘要一致，Git 标签引用一致，稳定 Latest 为 `v1.0.4`。生产更新源在线检查的四组 Windows x64／macOS arm64 场景通过，稳定选中 `v1.0.4`，Beta 选中 `v1.0.5-dev.6`。
 
 ## 主干合入后复核（2026-12-10）
 

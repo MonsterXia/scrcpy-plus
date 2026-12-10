@@ -1,6 +1,6 @@
 # Scrcpy Plus 与 Scrcpy Harmony 预发布记录
 
-公开下载入口见项目的 [GitHub Releases](https://github.com/MonsterXia/scrcpy-plus/releases) 和[项目首页](../../README_ZH.md#开发预发布)。本项目最多保留两个公开预发布。以下发行时间、验证结果和限制均按原版本记录。已归档版本保留源码标签与验证证据。
+开发预发布的版本说明和验收证据统一汇总在本文。公开下载入口见项目的 [GitHub Releases](https://github.com/MonsterXia/scrcpy-plus/releases) 和[项目首页](../../README_ZH.md#开发预发布)。以下发行时间、验证结果和限制均按原版本记录。已归档版本保留源码标签与验证证据。
 
 ## 版本索引
 
