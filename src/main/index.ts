@@ -12,6 +12,7 @@ import { createAutomationRuntime } from './automation/runtime'
 import { startAutomationServer } from './automation/server'
 import * as devices from './lib/devices'
 import { disposeAndroidTools, initAndroidTools } from './lib/devices/androidTools'
+import { initDeviceFiles } from './lib/devices/deviceFiles'
 import { initIosWdaTools } from './lib/devices/ios-wda-tools-ipc'
 import { initIosWorkspace } from './lib/devices/ios-workspace'
 import { init as initHdc } from './lib/hdc'
@@ -43,12 +44,14 @@ app.on('ready', () => {
   const webContents = getWin('main')?.webContents
   if (!webContents) throw new Error('Main window unavailable after startup')
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)
+  const disposeDeviceFiles = initDeviceFiles(webContents, devices.getCurrentDevice)
   const reconcileWda = initIosWdaTools(devices.getCurrentDevice)
 
   devices.init(async () => {
     const cleanups = [
       () => workspace.stopAll(),
       disposeAndroidTools,
+      disposeDeviceFiles,
       () => runtime.usbPorts.dispose(),
       () => runtime.iosWorkspace.dispose(),
     ]

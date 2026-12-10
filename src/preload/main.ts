@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { RunDeviceFiles } from 'common/deviceFiles'
 import type { FrameResponse, FrameState } from 'common/automation/frames'
 import type { IpcIosSetup } from 'common/iosProvisioning'
 import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot } from 'common/iosWdaTools'
@@ -29,6 +30,8 @@ const named = bindNamed({
   updateAction: invoke<Desktop.IpcUpdateAction>,
 
   getDevices: invoke<Desktop.IpcGetDevices>,
+  runDeviceFiles: invoke<RunDeviceFiles>,
+  cancelDeviceFiles: invoke<(id: string) => Promise<void>>,
   getTargets: invoke<Desktop.IpcGetTargets>,
   getDeviceOverview: invoke<Desktop.IpcGetDeviceOverview>,
   activateHarmonyShell: invoke<Desktop.IpcActivateHarmonyShell>,

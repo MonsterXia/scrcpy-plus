@@ -1,7 +1,7 @@
 import type { ITarget } from 'common/types'
 
 export const navigationGroups = [
-  { id: 'devices', pages: ['overview', 'application', 'screenshot'] },
+  { id: 'devices', pages: ['overview', 'application', 'files', 'screenshot'] },
   { id: 'debugging', pages: ['shell', 'hilog', 'process', 'layout', 'webview'] },
 ] as const
 

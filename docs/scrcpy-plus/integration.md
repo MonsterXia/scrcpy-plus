@@ -10,9 +10,15 @@ dev.1 合入商店空响应按应用缓存（避免后续图标被全局冷却�
 
 左侧顶部「多端投屏」保留独立入口，窄侧栏显示图标，展开侧栏显示名称。页面按“可用设备 → 勾选批量启动 → 正在投屏”组织；iOS 设备通过 USB 启动。明暗主题共用布局，仅改变语义颜色。
 
-侧栏不再单独提供设备选择器，选择器移入「概览」顶部，支持 Android、HarmonyOS 和 USB iPhone。`overviewTarget` 持久化概览选择；选中鸿蒙时同步原 `target`（供 HDC 工具使用），选中安卓或 iPhone 不会把其 key 传给 HDC。选中安卓后可使用应用、截图、Shell、Logcat、进程、布局和 WebView 七个工具，操作跟随概览所选的 USB 设备。USB iPhone 提供概览、投屏及独立的 iOS 设备工具。主界面按设备 key 和当前页面创建工具，离开页面时释放对应请求。旧 `mirrorTarget` 配置仍兼容保留，投屏页批量选择使用本页稳定 key 集合，不读写工具选择，也不因选择变化停止已有会话。
+侧栏不再单独提供设备选择器，选择器位于「概览」和「文件」顶部，支持 Android、HarmonyOS 和 USB iPhone。`overviewTarget` 持久化概览选择；选中鸿蒙时同步原 `target`（供 HDC 工具使用），选中安卓或 iPhone 不会把其 key 传给 HDC。选中安卓后可使用应用、文件、截图、Shell、Logcat、进程、布局和 WebView 八个工具，操作跟随概览所选的 USB 设备。USB iPhone 提供概览、投屏及独立的 iOS 设备工具。主界面按设备 key 和当前页面创建工具，离开页面时释放对应请求。旧 `mirrorTarget` 配置仍兼容保留，投屏页批量选择使用本页稳定 key 集合，不读写工具选择，也不因选择变化停止已有会话。
 
 概览只在设备 key/平台/连接状态改变时重置，五秒设备轮询产生同一设备的新对象不会清空内容或重读。`getDeviceOverview(key)` 根据当前发现的平台分派：鸿蒙复用原有限 HDC 读取，安卓执行固定只读 `getprop`、`uname -r`、`wm size`、`cat /proc/meminfo`。安卓有活动投屏时复用其 ADB 连接；无投屏时临时连接，读取后释放；停止中的连接完成清理后才允许临时连接。每条 shell 读取有超时与输出上限，超时仅取消该 shell，不关闭共享投屏连接。 USB iPhone 经 usbmux + lockdown 对显示字段逐项 GetValue，只读名称、系统/构建版本、产品/硬件型号、架构及序列号；总预算 8 秒，读取结束释放 socket，不创建 WDA session，不枚举完整属性字典。缺失字段显示未知，不以 UDID 冒充序列号。
+
+### Android 与鸿蒙文件管理
+
+在侧栏「设备 → 文件」中选择设备，浏览目录、上传或下载单个文件、新建文件夹、重命名普通文件和确认删除。Android 默认打开 `/sdcard`。鸿蒙默认打开调试目录 `/data/local/tmp`，「文档」快捷入口指向主用户的 `/storage/media/100/local/files/Docs`。也可输入绝对路径直接前往。访问范围由设备现有 ADB/HDC 权限决定，部分鸿蒙商业设备的文档目录可浏览但禁止写入。删除目录只接受空目录，同名上传、下载或重命名会提示换名。
+
+桌面通过主窗口专用 `runDeviceFiles` 和 `cancelDeviceFiles` IPC，在打开原生文件对话框前绑定设备连接。Android 复用 ADB 流式传输，鸿蒙沿本次绑定的 HDC 端点运行单次文件传输。HDC 遇到含双引号或控制字符的传输路径会提示更换。下载校验长度，再用硬链接或排他复制保存，同名文件保留。上传先写入设备暂存目录，再通过硬链接或排他创建发布。重命名遇到冲突时尝试恢复原路径，原路径被占用时保留暂存副本并提示位置。
 
 ### USB iPhone 工具
 
@@ -34,7 +40,7 @@ dev.1 合入商店空响应按应用缓存（避免后续图标被全局冷却�
 
 | 平台 | 应用内实现 | 设备发现 | 投屏及操作 |
 | --- | --- | --- | --- |
-| Android | 本地 Tango TypeScript ADB/scrcpy 协议源码 + USB 库 + 从源码编译的 scrcpy 3.3.3 手机端服务 | 直接枚举 USB ADB 接口，并合并本机已有 ADB 服务中的设备 | 应用内 H.264 投屏、输入控制、APK 拖入安装及七项设备工具 |
+| Android | 本地 Tango TypeScript ADB/scrcpy 协议源码 + USB 库 + 从源码编译的 scrcpy 3.3.3 手机端服务 | 直接枚举 USB ADB 接口，并合并本机已有 ADB 服务中的设备 | 应用内 H.264 投屏、输入控制、APK 拖入安装及八项设备工具 |
 | Harmony | 保留原 HDC/uitestkit 与原生视频/JPEG 实现 | 原 HDC 监听 | 保留原投屏和输入能力；窗口绑定独立设备 |
 | iOS USB | 直接 usbmux + 固定源码 WDA/ReplayKit Runner | UDID 绑定的 USB 发现与连接 | 默认 H.264 连续视频、PNG 回退、点击/手势/文字；基本真机链路已验证，完整矩阵见 iOS USB 维护记录 |
 

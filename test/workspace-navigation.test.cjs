@@ -28,10 +28,10 @@ async function fixture(t, picker = false) {
   return { store, host, selected, pending, notices, opened, unmount: () => root.unmount() }
 }
 
-test('workspace keeps nine panel IDs, allows settings without a device and disables mirroring', async t => {
+test('workspace includes the files entry, allows settings without a device and disables mirroring', async t => {
   const f = await fixture(t)
   const buttons = [...f.host.querySelectorAll('button[data-navigation]')]
-  assert.equal(buttons.length, 9)
+  assert.equal(buttons.length, 10)
   assert.equal(f.host.querySelector('[data-action="screencast"]').disabled, true)
   await act(async () => f.host.querySelector('[data-action="settings"]').click())
   assert.deepEqual(f.opened, ['settings'])
@@ -112,7 +112,7 @@ test('multi-device mirroring has a dedicated icon entry and preserves all Harmon
   assert.ok(entry.textContent.includes('plusPlatforms'))
   assert.equal(entry.closest('nav'), null)
   const ids = [...f.host.querySelectorAll('nav [data-navigation]')].map(button => button.dataset.navigation)
-  assert.deepEqual(ids, ['overview','application','screenshot','shell','hilog','process','layout','webview'])
+  assert.deepEqual(ids, ['overview','application','files','screenshot','shell','hilog','process','layout','webview'])
   await act(async () => { runInAction(() => { f.store.target = { key:'android:a', platform:'android' } }); entry.click() })
   assert.equal(entry.disabled, false)
   assert.equal(entry.getAttribute('aria-current'), 'page')
@@ -122,7 +122,7 @@ test('multi-device mirroring has a dedicated icon entry and preserves all Harmon
   await act(async () => runInAction(() => { f.store.target = { key:'harmony:a', platform:'harmony' } }))
   assert.ok([...f.host.querySelectorAll('nav [data-navigation]')].every(button => !button.disabled))
   for (const id of ids) await act(async () => f.host.querySelector(`[data-navigation="${id}"]`).click())
-  assert.deepEqual(f.selected.slice(-8), ids)
+  assert.deepEqual(f.selected.slice(-ids.length), ids)
 })
 
 test('overview picker supports USB iOS, excludes AirPlay, and disables unsupported sidebar tools', async t => {
@@ -148,6 +148,7 @@ test('overview picker includes USB iPhone but excludes AirPlay, and ready iOS us
   await act(async()=>runInAction(()=>{nav.store.overviewTarget={key:'ios:phone',platform:'ios',transport:'usb',state:'ready'}}))
   assert.equal(nav.host.querySelector('[data-navigation="shell"]').disabled,false)
   assert.equal(nav.host.querySelector('[data-navigation="shell"]').textContent,'iosDeviceFiles')
+  assert.equal(nav.host.querySelector('[data-navigation="files"]'), null)
   assert.equal(nav.host.querySelector('[data-navigation="overview"]').disabled,false)
 })
 

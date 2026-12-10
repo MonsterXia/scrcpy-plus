@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: MIT
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { observer } from 'mobx-react-lite'
+import { t } from 'common/util'
+import {
+  deviceFileHomes, deviceFilePath, isDeviceFileName, type DeviceFileEntry, type DeviceFileRequest, type DeviceFileResult,
+} from '../../../../common/deviceFiles'
+import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
+import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
+import store from '../../store'
+import DeviceSwitcher from '../workspace/DeviceSwitcher'
+import Style from './DeviceFiles.module.scss'
+
+type FileError = Extract<DeviceFileResult, { status: 'error' }>
+
+function fileError({ error, recoveryPath }: FileError) {
+  switch (error) {
+    case 'invalid': return t('deviceFilesInvalid')
+    case 'unavailable': return t('targetNotConnected')
+    case 'busy': return t('deviceFilesBusy')
+    case 'permission': return t('deviceFilesPermission')
+    case 'exists': return t('deviceFilesExists')
+    case 'missing': return t('deviceFilesMissing')
+    case 'notFile': return t('deviceFilesNotFile')
+    case 'notEmpty': return t('deviceFilesNotEmpty')
+    case 'incomplete': return t('deviceFilesIncomplete')
+    case 'renameUnsupported': return t('deviceFilesRenameUnsupported')
+    case 'renameRecovery': return t('deviceFilesRenameRecovery', { path: recoveryPath || '' })
+    case 'transferPath': return t('deviceFilesTransferPath')
+    case 'timeout': return t('deviceFilesTimeout')
+    default: return t('deviceFilesFailed')
+  }
+}
+
+const FileBrowser = observer(function FileBrowser({ deviceKey, home }: { deviceKey: string; home: string }) {
+  const [directory, setDirectory] = useState(home)
+  const [address, setAddress] = useState(home)
+  const [entries, setEntries] = useState<DeviceFileEntry[]>([])
+  const [selected, setSelected] = useState('')
+  const [listed, setListed] = useState(false)
+  const [error, setError] = useState<FileError>()
+  const [operation, setOperation] = useState<DeviceFileRequest['op']>()
+  const [notice, setNotice] = useState(false)
+  const [prompt, setPrompt] = useState<'mkdir' | 'rename' | 'delete'>()
+  const [name, setName] = useState('')
+  const pending = useRef<string | undefined>(undefined)
+  const selection = entries.find(entry => entry.name === selected)
+
+  const run = useCallback(async function run(request: DeviceFileRequest) {
+    if (pending.current) return
+    const id = window.crypto.randomUUID()
+    pending.current = id
+    setOperation(request.op)
+    setError(undefined)
+    setNotice(false)
+    if (request.op === 'list') {
+      setListed(false)
+      setEntries([])
+      setSelected('')
+      setDirectory(request.path)
+      setAddress(request.path)
+    }
+    let refresh = false
+    try {
+      const result = await main.runDeviceFiles(deviceKey, request, id)
+      if (id !== pending.current) return
+      switch (result.status) {
+        case 'error':
+          setError(result)
+          break
+        case 'listed':
+          setEntries(result.entries.slice().sort((a, b) =>
+            Number(b.isDirectory) - Number(a.isDirectory) || a.name.localeCompare(b.name)))
+          setListed(true)
+          break
+        case 'done':
+          refresh = request.op !== 'download'
+          if (!refresh) setNotice(true)
+          break
+      }
+    } catch {
+      if (id === pending.current) setError({ status: 'error', error: 'failed' })
+    } finally {
+      if (id === pending.current) {
+        pending.current = undefined
+        setOperation(undefined)
+        if (refresh) await run({ op: 'list', path: request.path })
+      }
+    }
+  }, [deviceKey])
+
+  useEffect(() => {
+    void run({ op: 'list', path: home })
+    return () => {
+      const id = pending.current
+      pending.current = undefined
+      if (id) void main.cancelDeviceFiles(id).catch(() => {})
+    }
+  }, [home, run])
+
+  function navigate(path: string) {
+    void run({ op: 'list', path })
+  }
+
+  function go(event: FormEvent) {
+    event.preventDefault()
+    const path = address.replace(/\/{2,}/g, '/').replace(/\/$/, '') || (address.startsWith('/') ? '/' : '')
+    navigate(path)
+  }
+
+  function edit(action: 'mkdir' | 'rename' | 'delete') {
+    setName(action === 'rename' ? selected : '')
+    setPrompt(action)
+  }
+
+  function submitName(event: FormEvent) {
+    event.preventDefault()
+    if (!isDeviceFileName(name)) return
+    if (prompt === 'mkdir') void run({ op: 'mkdir', path: directory, name })
+    if (prompt === 'rename' && selection && name !== selection.name) void run({ op: 'rename', path: directory, name: selection.name, newName: name })
+    setPrompt(undefined)
+  }
+
+  const working = operation !== undefined
+  const canEdit = listed && !working
+  const nameAction = t(prompt === 'rename' ? 'deviceFilesRename' : 'deviceFilesNewFolder')
+
+  return <>
+    <form className={Style.address} onSubmit={go}>
+      <button type="button" disabled={working || directory === '/'} onClick={() => navigate(directory.slice(0, directory.lastIndexOf('/')) || '/')}>
+        {t('deviceFilesParent')}
+      </button>
+      <button type="button" disabled={working} onClick={() => navigate(home)}>{t('deviceFilesHome')}</button>
+      {home === deviceFileHomes.harmony && <button type="button" disabled={working}
+        onClick={() => navigate('/storage/media/100/local/files/Docs')}>{t('deviceFilesDocuments')}</button>}
+      <input aria-label={t('deviceFilesPath')} value={address} onChange={event => setAddress(event.target.value)} disabled={working} required />
+      <button type="submit" disabled={working}>{t('deviceFilesGo')}</button>
+      <button type="button" disabled={working} onClick={() => navigate(directory)}>{t('refresh')}</button>
+    </form>
+    <div className={Style.actions}>
+      <button type="button" disabled={!canEdit} onClick={() => void run({ op: 'upload', path: directory })}>{t('deviceFilesUpload')}</button>
+      <button type="button" disabled={!canEdit || !selection || selection.isDirectory} onClick={() =>
+        void run({ op: 'download', path: directory, name: selected })}>{t('deviceFilesDownload')}</button>
+      <button type="button" disabled={!canEdit} onClick={() => edit('mkdir')}>{t('deviceFilesNewFolder')}</button>
+      <button type="button" disabled={!canEdit || !selection || selection.isDirectory}
+        title={selection?.isDirectory ? t('deviceFilesRenameUnsupported') : undefined} onClick={() => edit('rename')}>{t('deviceFilesRename')}</button>
+      <button type="button" disabled={!canEdit || !selection} onClick={() => edit('delete')}>{t('delete')}</button>
+      {(operation === 'upload' || operation === 'download') && <button type="button" onClick={() => {
+        if (pending.current) void main.cancelDeviceFiles(pending.current).catch(() => {})
+      }}>{t('cancel')}</button>}
+    </div>
+    {working && <p role="status">{t(operation === 'upload' || operation === 'download' ? 'deviceFilesTransferring' : 'deviceFilesWorking')}</p>}
+    {notice && <p role="status">{t('deviceFilesDownloaded')}</p>}
+    {error && <p role="alert">{fileError(error)}</p>}
+    <div className={Style.list} aria-busy={operation === 'list'}>
+      {listed && !entries.length && <p>{t('deviceFilesEmpty')}</p>}
+      {entries.length > 0 && <ul aria-label={t('deviceFiles')}>
+        {entries.map(entry => <li key={entry.name} data-selected={entry.name === selected}>
+          <input type="radio" aria-label={entry.name} name="device-file" disabled={working}
+            checked={entry.name === selected} onChange={() => setSelected(entry.name)} />
+          <span aria-hidden="true" className={entry.isDirectory ? Style.folderIcon : 'icon-file'} />
+          {entry.isDirectory
+            ? <button type="button" className={Style.folder} disabled={working}
+                onClick={() => navigate(deviceFilePath(directory, entry.name))}>{entry.name}</button>
+            : <span className={Style.filename}>{entry.name}</span>}
+        </li>)}
+      </ul>}
+    </div>
+    {prompt && prompt !== 'delete' && <Dialog title={nameAction} size="compact" onDismiss={() => setPrompt(undefined)}
+      footer={<DialogFooter>
+        <button type="submit" form="device-file-name" data-tone="primary" disabled={!isDeviceFileName(name) || (prompt === 'rename' && name === selected)}>{nameAction}</button>
+        <button type="button" onClick={() => setPrompt(undefined)}>{t('cancel')}</button>
+      </DialogFooter>}>
+      <form id="device-file-name" onSubmit={submitName} className={Style.nameForm}>
+        <label htmlFor="device-file-name-input">{t('name')}</label>
+        <input id="device-file-name-input" value={name} onChange={event => setName(event.target.value)} required />
+      </form>
+    </Dialog>}
+    <ConfirmDialog visible={prompt === 'delete'} title={t('delete')} confirmLabel={t('delete')}
+      message={t(selection?.isDirectory ? 'deviceFilesDeleteFolder' : 'deviceFilesDeleteFile', { name: selected })}
+      onCancel={() => setPrompt(undefined)} onConfirm={() => {
+        setPrompt(undefined)
+        if (selection) void run({ op: 'delete', path: directory, name: selection.name })
+      }} />
+  </>
+})
+
+export default observer(function DeviceFiles() {
+  const { target } = store
+  return <section className={Style.panel}>
+    <header className={Style.heading}>
+      <h1>{t('deviceFiles')}</h1>
+      <DeviceSwitcher selectId="file-workspace-device" />
+    </header>
+    {target && (target.platform === 'android' || !target.platform || target.platform === 'harmony')
+      ? <FileBrowser key={target.key} deviceKey={target.key} home={deviceFileHomes[target.platform || 'harmony']} />
+      : <p role="status">{t('targetNotConnected')}</p>}
+  </section>
+})

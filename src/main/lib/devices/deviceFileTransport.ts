@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+import { createReadStream, createWriteStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
+import type { Adb, AdbSync } from '@yume-chan/adb'
+import { ReadableStream } from '@yume-chan/stream-extra'
+import type { ITarget } from 'common/types'
+import { bindHdcRoute } from '../hdc/base'
+import { runFiniteShell } from '../hdc/finiteShell'
+import { runHostCommand } from '../hdc/hostCommand'
+import { withAndroidAdb } from './android'
+import { onAndroidDisconnect } from './androidDisconnect'
+import { closeAndroidChannel, readAndroidShell, waitForAndroidOperation } from './androidShell'
+import { createDeviceFileBackend, DeviceFileFailure, type DeviceFileBackend } from './deviceFileOperations'
+
+async function withSync(adb: Adb, signal: AbortSignal, transfer: (sync: AdbSync) => Promise<void>) {
+  signal.throwIfAborted()
+  const opening = adb.sync()
+  try {
+    await waitForAndroidOperation(signal, async () => {
+      const sync = await opening
+      signal.throwIfAborted()
+      await transfer(sync)
+    })
+  } finally {
+    await closeAndroidChannel(() => opening.then(sync => sync.dispose(), () => {}))
+  }
+}
+
+function androidBackend(adb: Adb, signal: AbortSignal, lifetime: AbortSignal): DeviceFileBackend {
+  return createDeviceFileBackend({
+    signal,
+    shell: (command, scope) => readAndroidShell(adb, command, 1024 * 1024, scope ? 120000 : 12000,
+      scope ? AbortSignal.any([scope, lifetime]) : signal),
+    send: (local, remote) => withSync(adb, signal, async sync => {
+      const source = createReadStream(local, { signal })
+      try {
+        await Promise.race([
+          new Promise<never>((_resolve, reject) => source.once('error', reject)),
+          sync.write({ filename: remote, permission: 0o644, file: ReadableStream.from<Uint8Array>(source) }),
+        ])
+      } finally {
+        source.destroy()
+      }
+    }),
+    receive: (remote, local) => withSync(adb, signal, sync =>
+      pipeline(sync.read(remote), createWriteStream(local, { flags: 'wx', mode: 0o600, signal }), { signal })),
+  })
+}
+
+interface TransferScope {
+  signal: AbortSignal
+  deadline: number
+}
+
+interface DeviceFileConnection {
+  signal: AbortSignal
+  backend(scope: TransferScope): DeviceFileBackend
+}
+
+export function withDeviceFileConnection<T>(
+  target: ITarget, cancelled: AbortSignal, work: (connection: DeviceFileConnection) => Promise<T>,
+) {
+  if (target.platform === 'android') {
+    return withAndroidAdb(target.key, async adb => {
+      const disconnected = new AbortController()
+      const release = onAndroidDisconnect(adb, () => disconnected.abort(new DeviceFileFailure('unavailable')))
+      try {
+        return await work({
+          signal: disconnected.signal,
+          backend: request => androidBackend(adb,
+            AbortSignal.any([request.signal, disconnected.signal]), disconnected.signal),
+        })
+      } finally {
+        release()
+      }
+    }, cancelled)
+  }
+
+  const route = bindHdcRoute(target.key)
+  return work({
+    signal: route.signal,
+    backend(request) {
+      const signal = AbortSignal.any([route.signal, request.signal])
+      const transfer = async (args: string[]) => {
+        route.assertCurrent()
+        // HDC joins argv into a string and reparses it. These path characters
+        // cannot be represented reliably by every supported HDC client.
+        if (args.some(argument => /["\p{Cc}]/u.test(argument))) throw new DeviceFileFailure('transferPath')
+        const output = await runHostCommand(route.endpoint, target.key, ['file', ...args],
+          { ...request, signal, clientId: 'desktop-files' })
+        if (output.includes('E005008')) throw new DeviceFileFailure('permission')
+        if (/\[Fail\]/i.test(output) || !/\bFileTransfer finish\b/i.test(output)) {
+          throw new DeviceFileFailure('incomplete')
+        }
+        route.assertCurrent()
+      }
+      return createDeviceFileBackend({
+        signal,
+        shell(command, scope) {
+          route.assertCurrent()
+          return runFiniteShell(target.key, command, {
+            ...route.endpoint,
+            timeoutMs: scope ? 120000 : 12000,
+            signal: scope ? AbortSignal.any([route.signal, scope]) : signal,
+          })
+        },
+        send: (local, remote) => transfer(['send', local, remote]),
+        receive: (remote, local) => transfer(['recv', remote, local]),
+      })
+    },
+  })
+}
