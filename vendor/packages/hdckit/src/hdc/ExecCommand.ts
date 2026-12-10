@@ -20,8 +20,9 @@ export default abstract class ExecCommand<T> {
 }
 
 export async function requireOutput(
-  command: ExecCommand<void>, args: string[], marker: string, failure?: string
+  command: ExecCommand<void>, args: string[], marker: string, failure?: string, beforeDispatch?: () => void
 ): Promise<void> {
+  beforeDispatch?.()
   const { stdout } = await command.run(args)
   if (typeof stdout !== 'string' || !stdout.includes(marker)) throw new Error(failure ?? stdout)
 }

@@ -297,6 +297,17 @@ test('safeDel returns the old value and consumes only segments actually visited'
   assert.deepEqual(input.a, {})
 })
 
+test('nested mutations leave shared inherited defaults intact', () => {
+  const template = { settings: { title: 'shared' } }
+  const item = Object.create(template)
+  lib.safeSet(item, 'settings.title', 'other')
+  assert.equal(lib.safeDel(item, 'settings.title'), undefined)
+  assert.deepEqual(template.settings, { title: 'shared' })
+  item.settings = { title: 'private' }
+  lib.safeSet(item, 'settings.title', 'updated')
+  assert.equal(lib.safeDel(item, 'settings.title'), 'updated')
+})
+
 test('safeSet and safeDel do not throw for writes and deletes that fail in sloppy mode', () => {
   const item = Object.freeze({ field: 1 })
   assert.equal(lib.safeSet(item, 'field', 2), undefined)

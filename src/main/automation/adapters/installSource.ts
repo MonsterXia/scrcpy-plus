@@ -16,7 +16,7 @@ export async function withInstallationSource<T>(source: string, context: Automat
   let value: T
   let cleanupConfirmed = true
   try {
-    const stat=await file.stat()
+    const stat=await file.stat({ bigint: true })
     if (!stat.isFile() || stat.size < 4 || stat.size > MAX_PACKAGE_BYTES) throw new AutomationFault('INVALID_ARGUMENT','Installation file must be a regular ZIP package from 4 bytes to 512 MiB')
     const header=Buffer.alloc(4);await file.read(header,0,4,0)
     if (!header.equals(Buffer.from([0x50,0x4b,3,4]))) throw new AutomationFault('INVALID_ARGUMENT','Installation file does not have a ZIP package header')
@@ -25,7 +25,12 @@ export async function withInstallationSource<T>(source: string, context: Automat
     const staged=path.join(directory,`package${extension}`)
     // Copy from the verified descriptor, capped at its checked length. The
     // original path is never interpolated into a shell or reused after check.
-    await pipeline(file.createReadStream({start:0,end:stat.size-1,autoClose:false}),createWriteStream(staged,{flags:'wx',mode:0o600}),{signal:context.signal})
+    await pipeline(file.createReadStream({start:0,end:Number(stat.size)-1,autoClose:false}),createWriteStream(staged,{flags:'wx',mode:0o600}),{signal:context.signal})
+    checkContext(context)
+    const [current, copy] = await Promise.all([file.stat({ bigint: true }), fs.stat(staged, { bigint: true })])
+    if (copy.size !== stat.size || current.size !== stat.size || current.mtimeNs !== stat.mtimeNs || current.ctimeNs !== stat.ctimeNs) {
+      throw new AutomationFault('INVALID_ARGUMENT', 'Installation source changed during staging')
+    }
     checkContext(context)
     value = await install(staged)
   } finally {

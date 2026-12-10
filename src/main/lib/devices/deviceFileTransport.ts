@@ -39,7 +39,7 @@ async function withSync(adb: Adb, signal: AbortSignal, transfer: (sync: AdbSync)
 function androidBackend(adb: Adb, signal: AbortSignal, lifetime: AbortSignal): DeviceFileBackend {
   return createDeviceFileBackend({
     signal,
-    shell: (command, scope) => readAndroidShell(adb, command, 1024 * 1024, scope ? 120000 : 12000,
+    shell: (command, scope) => readAndroidShell(adb, command, 1024 * 1024, scope === signal ? 600000 : scope ? 120000 : 12000,
       scope ? AbortSignal.any([scope, lifetime]) : signal),
     send: (local, remote) => withSync(adb, signal, async sync => {
       const source = createReadStream(local, { signal })
@@ -86,7 +86,9 @@ export function withDeviceFileConnection<T>(
     }, cancelled)
   }
 
-  const route = bindHdcRoute(target.key)
+  const route = target.connectionGeneration === undefined
+    ? bindHdcRoute(target.key)
+    : bindHdcRoute(target.key, target.connectionGeneration)
   return work({
     signal: route.signal,
     backend(request) {
@@ -110,7 +112,7 @@ export function withDeviceFileConnection<T>(
           route.assertCurrent()
           return runFiniteShell(target.key, command, {
             ...route.endpoint,
-            timeoutMs: scope ? 120000 : 12000,
+            timeoutMs: scope === signal ? 600000 : scope ? 120000 : 12000,
             signal: scope ? AbortSignal.any([route.signal, scope]) : signal,
           })
         },

@@ -106,7 +106,9 @@ test('cgroup v1 and v2 preserve units, sentinels, paths and memoized host detect
     assert.deepEqual([...current.cpuset.cpus().effective], [3, 7, 8, 9])
     assert.equal(current.memory.max(), Infinity)
     data['memory.max'] = 'max\n'
-    assert.ok(Number.isNaN(current.memory.max()))
+    assert.equal(current.memory.max(), Infinity)
+    data['cpuset.cpus.effective'] = '\n'
+    assert.deepEqual([...current.cpuset.cpus().effective], [])
     assert.equal(current.memory.current(), 16384)
     delete data['memory.current']
     assert.throws(() => current.memory.current(), /missing memory.current/)
@@ -350,6 +352,11 @@ test('openFile appends a hidden input, removes it on change and resolves the sam
             assert.equal(await promise, files)
         }
         assert.equal(clicks.length, 2)
+        const cancelled = openFile()
+        const input = clicks.at(-1)
+        input.dispatchEvent(new window.Event('cancel'))
+        assert.equal(input.isConnected, false)
+        assert.deepEqual(Array.from(await cancelled), [])
     } finally { window.close() }
 })
 

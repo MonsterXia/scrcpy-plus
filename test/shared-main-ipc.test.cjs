@@ -5,7 +5,6 @@ const fs = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const path = require('node:path')
 const { test } = require('node:test')
-const { setTimeout: delay } = require('node:timers/promises')
 const load = require('./helpers/load-ios.cjs')
 
 const root = path.resolve(__dirname, '..')
@@ -123,7 +122,7 @@ test('shared IPC keeps bridge names, native result shapes and detached external 
   const openOptions = { properties: ['openDirectory'] }, saveOptions = { defaultPath: 'chosen.png' }
   assert.equal(await f.invoke('showOpenDialog', openOptions), f.openResult)
   assert.equal(await f.invoke('showSaveDialog', saveOptions), f.saveResult)
-  assert.equal(f.invoke('openExternal', 'https://example.test/'), undefined)
+  assert.equal(await f.invoke('openExternal', 'https://example.test/'), undefined)
   assert.equal(f.invoke('openPath', 'profile'), undefined)
   f.invoke('showItemInFolder', 'notes.txt')
   f.invoke('openWindow', 'devtools://devtools/bundled/inspector.html', 'devtools', {
@@ -277,7 +276,7 @@ test('probe creation failure still cleans the directory before returning the fal
   assert.deepEqual(await fs.readdir(f.directory), [])
 })
 
-test('window storage reuses the legacy JSON path and preserves its debounced format', async t => {
+test('window storage atomically saves geometry using the legacy JSON path and format', async t => {
   const profile = await fs.mkdtemp(path.join(tmpdir(), 'scrcpy-shared-window-test-'))
   t.after(() => fs.rm(profile, { recursive: true, force: true }))
   const data = path.join(profile, 'data')
@@ -297,25 +296,13 @@ test('window storage reuses the legacy JSON path and preserves its debounced for
   assert.equal(store.get('main').maximized, true)
   const geometry = { bounds: { x: 20, y: 10, width: 1024, height: 720 } }
   store.set('main', geometry)
-  assert.equal(JSON.parse(await fs.readFile(file, 'utf8')).main.maximized, true)
-  const expires = performance.now() + 4000
-  let saved
-  do {
-    try {
-      saved = JSON.parse(await fs.readFile(file, 'utf8'))
-      if (saved.main.bounds.x === 20) break
-    } catch (error) {
-      // FileStore's asynchronous write may briefly expose an incomplete file.
-      if (!(error instanceof SyntaxError)) throw error
-    }
-    await delay(25)
-  } while (performance.now() < expires)
-  assert.deepEqual(saved, { main: geometry, extra: 'old field' })
+  assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')), { main: geometry, extra: 'old field' })
   assert.deepEqual(await fs.readdir(data), ['window.json'])
 })
 
 test('shared utility retains unpacked, ASAR and development roots and first literal argv match', () => {
   const registrations = new Map()
+  const logged = []
   function util(development, isolated, packed) {
     const bundle = path.join(root, packed ? 'resources/app.asar/main' : 'dist/main', 'index.js')
     return load(path.join(root, 'src/share/main/lib/util.ts'), {
@@ -329,7 +316,7 @@ test('shared utility retains unpacked, ASAR and development roots and first lite
         ipcMain: { handle: (channel, handler) => registrations.set(channel, handler) },
       },
       '../../common/util': { isDev: () => development },
-      '../../common/log': () => ({ debug() {} }),
+      '../../common/log': () => ({ debug(...args) { logged.push(args) } }),
     })
   }
   const dev = util(true, false, false), isolated = util(true, true, false)
@@ -349,5 +336,6 @@ test('shared utility retains unpacked, ASAR and development roots and first lite
   dev.handleEvent('echo', async (...args) => args.join(' '))
   return registrations.get('echo')({ sender: 'native event' }, 'one', 'two').then(value => {
     assert.equal(value, 'one two')
+    assert.deepEqual(logged, [['echo']])
   })
 })

@@ -43,4 +43,11 @@ export class AsyncOperationManager {
         }
         return false;
     }
+
+    public rejectAll(reason: Error): void {
+        for (const resolver of this.pendingResolvers.values()) {
+            resolver.reject(reason);
+        }
+        this.pendingResolvers.clear();
+    }
 }

@@ -276,7 +276,11 @@ class InstallationProxy:
         await self.service.send(command)
         while True:
             reply = await self.service.receive()
-            if reply.get('Error') or not isinstance(reply.get('Status'), str):
+            if reply.get('Error'):
+                raise DeviceServiceError(error_code)
+            if not isinstance(reply.get('Status'), str):
+                if command['Command'] == 'Install':
+                    raise ConnectionError('Installation Proxy reply incomplete')
                 raise DeviceServiceError(error_code)
             if reply['Status'] == 'Complete':
                 return

@@ -62,7 +62,8 @@ async function fixture(t) {
   const lifetime = new AbortController()
   base.bindHdcRoute = key => ({
     generation: 1, signal: lifetime.signal, assertCurrent() {},
-    shell: command => base.shell(key, command), forward: remote => base.forwardTcp(key, remote),
+    shell: command => base.shell(key, command),
+    forward: async remote => ({ port: await base.forwardTcp(key, remote), release: async () => {} }),
   })
   const readers = load('src/main/lib/hdc/webviewTargets.ts', { axios })
   const module = { exports: {} }

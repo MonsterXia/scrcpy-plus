@@ -49,7 +49,7 @@ export default observer(function IosSetup({ onReady, onClose, repairing, dismiss
       catch { if (observed === revision.current) receive({phase:'error',error:'helper-unavailable'}) }
       finally { polling = false }
     }
-    poll(); const timer=setInterval(poll,1000)
+    void poll(); const timer=setInterval(poll,1000)
     return () => { active.current=false;revision.current++;clearInterval(timer) }
   },[])
   async function send(action: IosSetupAction) {

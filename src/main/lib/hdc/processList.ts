@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { IProcess } from 'common/types'
 
 const snapshotCommand = 'top -b -n 1 -o pid -o %cpu -o time+ -o res -o user -o name -o args'
 
@@ -8,7 +9,7 @@ export async function readProcessList(run: (command: string) => Promise<string>)
   const header = lines.findIndex(line => line.trimStart().startsWith('PID'))
   // Headerless replies historically expose only their final physical line.
   const body = header < 0 ? lines.slice(-1) : lines.slice(header + 1)
-  const rows = []
+  const rows: IProcess[] = []
   for (const line of body) {
     const text = line.trim()
     if (!text) continue

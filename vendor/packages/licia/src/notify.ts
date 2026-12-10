@@ -73,15 +73,35 @@ notificationApi.Notification = extendableEmitter.extend({
             this._show()
             return
         }
-        NativeNotification.requestPermission(permission => {
+        let settled = false
+        const accept = (permission: NotificationPermission) => {
+            if (settled) return
+            settled = true
             if (permission === 'granted') this._show()
             else if (permission === 'denied') this.emit('error', Error('Notification permission is denied'))
-        })
+        }
+        const deny = (error: unknown) => {
+            if (settled) return
+            settled = true
+            this.emit('error', error)
+        }
+        try {
+            // Older hosts call the callback. Modern hosts may only resolve
+            // the promise, and some implementations do both.
+            const pending = NativeNotification.requestPermission(accept)
+            if (pending?.then) void pending.then(accept, deny)
+        } catch (error) {
+            deny(error)
+        }
     },
     _show(this: NotificationHost): void {
-        const notification = new NativeNotification!(this._title, this._options)
-        for (const type of ['show', 'close', 'click']) {
-            notification.addEventListener(type, this, false)
+        try {
+            const notification = new NativeNotification!(this._title, this._options)
+            for (const type of ['show', 'close', 'click', 'error']) {
+                notification.addEventListener(type, this, false)
+            }
+        } catch (error) {
+            this.emit('error', error)
         }
     },
 })

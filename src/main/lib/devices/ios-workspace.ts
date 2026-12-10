@@ -21,7 +21,7 @@ export function initIosWorkspace(contents: WebContents, find: (key: string) => I
   const recovering = new Map<string, AbortController>()
   const retryAfter = new Map<string, number>()
   const stagingRoot = iosStagingRoot()
-  const marker = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.ipa$/
+  const marker = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(ipa|pending-install)$/
   let disposed = false
   const url = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   function owner(event: IpcMainInvokeEvent) {
@@ -58,6 +58,9 @@ export function initIosWorkspace(contents: WebContents, find: (key: string) => I
       abort.signal.throwIfAborted()
       const executable = await waitForSetup(getIosHelper().deviceExecutable(), abort.signal)
       await runIosHelper(executable, udid, { op: 'cleanupStaging' }, abort.signal, () => {}, stagingRoot)
+      if (entries.some(entry => entry.isFile() && marker.test(entry.name) && entry.name.endsWith('.pending-install'))) {
+        retryAfter.set(key, Date.now() + 30_000)
+      }
     })().catch(() => {
       // A locked device, a busy uploader, or an unconfirmed delete keeps its markers.
       // Reconnecting bypasses the cooldown; discovery retries while the device stays online.
@@ -128,6 +131,8 @@ export function initIosWorkspace(contents: WebContents, find: (key: string) => I
       if (request.op === 'logs') flush()
       return rows
     } catch (error) {
+      if (request.op === 'install' && error instanceof Error &&
+          (error.message === 'install-outcome-unknown' || error.message === 'install-failed')) throw error
       abort.signal.throwIfAborted()
       throw error
     } finally {

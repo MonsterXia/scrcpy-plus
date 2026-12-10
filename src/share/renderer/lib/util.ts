@@ -35,7 +35,8 @@ export function notify(content: string, options?: INotifyOptions) {
 }
 
 export async function setMemStore(name: string, val: any) {
-  await main.setMemStore(name, isObservable(val) ? toJS(val) : val)
+  try { await main.setMemStore(name, isObservable(val) ? toJS(val) : val) }
+  catch { console.warn('Could not update the shared renderer state', name) }
 }
 
 export function isFileDrop(e: React.DragEvent) {
@@ -46,7 +47,7 @@ export function copyData(buf: any, mime: string) {
   if (!isArrBuffer(buf)) {
     buf = convertBin(buf, 'ArrayBuffer')
   }
-  navigator.clipboard.write([
+  return navigator.clipboard.write([
     new ClipboardItem({
       [mime]: new Blob([buf], {
         type: mime,

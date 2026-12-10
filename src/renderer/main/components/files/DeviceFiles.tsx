@@ -5,7 +5,7 @@ import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import {
   deviceFileHomes, deviceFilePath, deviceFilePhaseEvent, deviceFilePlatform, isDeviceFileName,
-  type DeviceFileEntry, type DeviceFilePhase, type DeviceFileRequest, type DeviceFileResult,
+  type DeviceFileEntry, type DeviceFileRecovery, type DeviceFilePhase, type DeviceFileRequest, type DeviceFileResult,
 } from '../../../../common/deviceFiles'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
@@ -40,6 +40,7 @@ function fileError({ error, recoveryPath }: FileError) {
     case 'publishRecovery': return t('deviceFilesPublishRecovery', { path: recoveryPath || '' })
     case 'downloadSaveUnsupported': return t('deviceFilesDownloadSaveUnsupported', { path: recoveryPath || '' })
     case 'downloadRecovery': return t('deviceFilesDownloadRecovery', { path: recoveryPath || '' })
+    case 'digestUnsupported': return t('deviceFilesDigestUnsupported')
     case 'cleanupFailed': return t('deviceFilesCleanupFailed', { path: recoveryPath || '' })
     case 'transferPath': return t('deviceFilesTransferPath')
     case 'timeout': return t('deviceFilesTimeout')
@@ -48,6 +49,15 @@ function fileError({ error, recoveryPath }: FileError) {
 }
 
 export const DeviceFileRecoveryNotices = observer(function DeviceFileRecoveryNotices() {
+  useEffect(() => {
+    let active = true
+    const add = (item: DeviceFileRecovery) => runInAction(() => { recoveries.set(item.id, item) })
+    const off = main.on('deviceFileRecovery', add)
+    void main.listDeviceFileRecoveries().then(records => {
+      if (active) records.forEach(add)
+    }).catch(() => {})
+    return () => { active = false; off() }
+  }, [])
   if (recoveries.size === 0) return null
   return <div className={Style.recoveryNotices}>
     {[...recoveries].map(([id, recovery]) => <div key={id} className={Style.recoveryNotice}>
@@ -59,13 +69,18 @@ export const DeviceFileRecoveryNotices = observer(function DeviceFileRecoveryNot
         <button type="button" onClick={async () => {
           if (await copyText(recovery.recoveryPath, () => recoveries.has(id))) notify(t('copied'), { icon: 'info' })
         }}>{t('copy')}</button>
-        <button type="button" onClick={() => runInAction(() => { recoveries.delete(id) })}>{t('close')}</button>
+        <button type="button" onClick={async () => {
+          try {
+            await main.dismissDeviceFileRecovery(id)
+            runInAction(() => { recoveries.delete(id) })
+          } catch { notify(t('deviceFilesFailed'), { icon: 'error' }) }
+        }}>{t('close')}</button>
       </div>
     </div>)}
   </div>
 })
 
-const FileBrowser = observer(function FileBrowser({ deviceKey, home }: { deviceKey: string; home: string }) {
+const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home }: { deviceKey: string; generation?: number; home: string }) {
   const [directory, setDirectory] = useState(home)
   const [address, setAddress] = useState(home)
   const [entries, setEntries] = useState<DeviceFileEntry[]>([])
@@ -78,7 +93,7 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, home }: { deviceK
   const [prompt, setPrompt] = useState<'mkdir' | 'rename' | 'delete'>()
   const [name, setName] = useState('')
   const pending = useRef<string | undefined>(undefined)
-  const selection = entries.find(entry => entry.name === selected)
+  const selection = isDeviceFileName(selected) ? entries.find(entry => entry.name === selected) : undefined
 
   const run = useCallback(async function run(request: DeviceFileRequest) {
     if (pending.current) return
@@ -99,7 +114,7 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, home }: { deviceK
     }
     let refresh = false
     try {
-      const result = await main.runDeviceFiles(deviceKey, request, id)
+      const result = await main.runDeviceFiles(deviceKey, request, id, generation)
       // A transfer can produce a recovery path after its browser is gone.
       if (result.status === 'error' && result.recoveryPath) {
         const recoveryPath = result.recoveryPath
@@ -131,7 +146,7 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, home }: { deviceK
         if (refresh) await run({ op: 'list', path: request.path })
       }
     }
-  }, [deviceKey])
+  }, [deviceKey, generation])
 
   useEffect(() => {
     const off = main.on(deviceFilePhaseEvent, (id: string, phase: DeviceFilePhase) => {
@@ -209,15 +224,19 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, home }: { deviceK
     <div className={Style.list} aria-busy={operation === 'list'}>
       {listed && !entries.length && <p>{t('deviceFilesEmpty')}</p>}
       {entries.length > 0 && <ul aria-label={t('deviceFiles')}>
-        {entries.map(entry => <li key={entry.name} data-selected={entry.name === selected}>
-          <input type="radio" aria-label={entry.name} name="device-file" disabled={working}
+        {entries.map((entry, index) => {
+          const addressable = isDeviceFileName(entry.name)
+          return <li key={addressable ? entry.name : index} data-selected={entry.name === selected}>
+          <input type="radio" aria-label={entry.name} name="device-file" disabled={working || !addressable}
             checked={entry.name === selected} onChange={() => setSelected(entry.name)} />
           <span aria-hidden="true" className={entry.isDirectory ? Style.folderIcon : 'icon-file'} />
-          {entry.isDirectory
+          {addressable && entry.isDirectory
             ? <button type="button" className={Style.folder} disabled={working}
                 onClick={() => navigate(deviceFilePath(directory, entry.name))}>{entry.name}</button>
             : <span className={Style.filename}>{entry.name}</span>}
-        </li>)}
+          {!addressable && <small>{t('deviceFilesUnsupportedName')}</small>}
+        </li>
+        })}
       </ul>}
     </div>
     {prompt && prompt !== 'delete' && <Dialog title={nameAction} size="compact" onDismiss={() => setPrompt(undefined)}
@@ -248,7 +267,8 @@ export default observer(function DeviceFiles() {
       <DeviceSwitcher selectId="file-workspace-device" />
     </header>
     {target && (!target.state || target.state === 'ready') && (platform === 'android' || platform === 'harmony')
-      ? <FileBrowser key={target.key} deviceKey={target.key} home={deviceFileHomes[platform]} />
+      ? <FileBrowser key={JSON.stringify([target.key, target.connectionGeneration])} deviceKey={target.key}
+          generation={target.connectionGeneration} home={deviceFileHomes[platform]} />
       : <p role="status">{t('targetNotConnected')}</p>}
   </section>
 })

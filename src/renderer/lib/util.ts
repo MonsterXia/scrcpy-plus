@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { t } from 'common/util'
+import type { IAppDeviceScope } from 'common/types'
 import { isObservable, toJS } from 'mobx'
 import { notify } from 'share/renderer/lib/util'
 
@@ -29,7 +30,7 @@ function escapeNotification(text: string) {
   return text.replace(/[&<>"'`]/g, (character) => notificationEntities[character])
 }
 
-export async function installDroppedBundles(connectKey: string | undefined, files: Iterable<File>) {
+export async function installDroppedBundles(connectKey: string | undefined, files: Iterable<File>, scope?: IAppDeviceScope) {
   if (!connectKey) {
     notify(t('installDropNoDevice'), { icon: 'error' })
     return false
@@ -53,7 +54,7 @@ export async function installDroppedBundles(connectKey: string | undefined, file
   } else if (paths.length === 0) {
     notify(t(extension === 'apk' ? 'apkDropUnsupported' : 'installDropUnsupported'), { icon: 'error' })
   }
-  return paths.length > 0 ? installBundles(connectKey, paths) : false
+  return paths.length > 0 ? installBundles(connectKey, paths, scope) : false
 }
 
 export async function setMainStore(name: string, value: unknown) {
@@ -61,15 +62,20 @@ export async function setMainStore(name: string, value: unknown) {
   await main.setMainStore(name, snapshot)
 }
 
-export async function installBundles(connectKey: string, packagePaths?: string[]) {
-  const paths = packagePaths ?? (await choosePackageFiles(connectKey)).filePaths
+export async function installBundles(connectKey: string, packagePaths?: string[], scope?: IAppDeviceScope) {
+  let paths = packagePaths
+  if (!paths) {
+    try { paths = (await choosePackageFiles(connectKey)).filePaths }
+    catch { notify(t('installBundleErr'), { icon: 'error' }); return false }
+  }
   if (!paths?.length) return false
 
   let installed = 0
   for (const path of paths) {
     notify(escapeNotification(t('bundleInstalling', { path })), { icon: 'info' })
     try {
-      await main.installBundle(connectKey, path)
+      if (scope) await main.installBundle(connectKey, path, scope)
+      else await main.installBundle(connectKey, path)
       installed++
       notify(escapeNotification(t('bundleInstalled', { path })), { icon: 'success' })
     } catch {

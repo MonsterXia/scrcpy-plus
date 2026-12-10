@@ -35,6 +35,7 @@ async function releasePack(argv, {
   license = 'AGPL-3.0',
   check = async () => assert.fail('unexpected MIT candidate check'),
   verify = async () => {},
+  verifyIos = async () => {},
   prepare = async () => nsisInclude,
   build = async () => {},
   calls = [],
@@ -59,6 +60,10 @@ async function releasePack(argv, {
       assert.equal(input, members)
       calls.push('verify')
       await verify()
+    },
+    validateIosProvisioning: async directory => {
+      assert.equal(directory, path.join(stage, 'resources/ios-provisioning'))
+      await verifyIos()
     },
     checkInstallerLicense: async directory => {
       assert.equal(directory, stage)
@@ -101,6 +106,13 @@ async function releasePack(argv, {
   })
   return options
 }
+
+test('pack refuses changed iOS staging before launching the packager', async () => {
+  await assert.rejects(releasePack([], {
+    verifyIos: async () => { throw new Error('Unexpected iOS helper member: stale.txt') },
+    build: async () => assert.fail('packager ran with invalid iOS resources'),
+  }), /Unexpected iOS helper member/)
+})
 
 test('pack emits the exact desktop targets, deployment filters and output paths', async () => {
   const { config } = await releasePack([])

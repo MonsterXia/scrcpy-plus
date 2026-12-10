@@ -3,7 +3,7 @@ import type { StructValue } from "@yume-chan/struct";
 import { buffer, struct, u32 } from "@yume-chan/struct";
 
 import { AdbSyncRequestId, adbSyncWriteRequest } from "./request.js";
-import { adbSyncReadResponses, AdbSyncResponseId } from "./response.js";
+import { AdbSyncError, adbSyncReadResponses, AdbSyncResponseId } from "./response.js";
 import type { AdbSyncSocket } from "./socket.js";
 
 export const AdbSyncDataResponse = struct(
@@ -31,19 +31,26 @@ export async function* adbSyncPullGenerator(
         done = true;
     } catch (e) {
         done = true;
+        if (!(e instanceof AdbSyncError)) await locked.close().catch(() => {});
         throw e;
     } finally {
-        if (!done) {
-            // sync pull can't be cancelled, so we have to read all data
-            for await (const packet of adbSyncReadResponses(
-                locked,
-                AdbSyncResponseId.Data,
-                AdbSyncDataResponse,
-            )) {
-                void packet;
+        try {
+            if (!done) {
+                // A successful drain leaves the stream at the next response.
+                for await (const packet of adbSyncReadResponses(
+                    locked,
+                    AdbSyncResponseId.Data,
+                    AdbSyncDataResponse,
+                )) {
+                    void packet;
+                }
             }
+        } catch (error) {
+            if (!(error instanceof AdbSyncError)) await locked.close().catch(() => {});
+            throw error;
+        } finally {
+            locked.release();
         }
-        locked.release();
     }
 }
 

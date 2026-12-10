@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 import Component, { type IComponentOptions } from '../share/Component.js'
 
-export interface IOptions extends IComponentOptions { direction?: 'horizontal' | 'vertical' }
+export interface IOptions extends IComponentOptions { direction?: 'horizontal' | 'vertical'; separatorLabel?: string }
 export interface IElOptions { minSize?: number; weight?: number; visible?: boolean }
 interface Pane extends Required<IElOptions> { el: HTMLElement; size: number }
 interface Drag { first: Pane; second: Pane; origin: number; initial: number; span: number; id: number; changed: boolean }
+let nextPaneId = 0
 
 // Reserve each constrained pane's minimum, then share the remaining space by weight.
 function distribute(panes: Pane[], space: number) {
@@ -39,8 +40,12 @@ export default class SplitPane extends Component<IOptions> {
       this.observer = new Observer(() => this.layout())
       this.observer.observe(container)
     }
-    this.on('changeOption', key => { if (key === 'direction') this.rebuild() })
+    this.on('changeOption', key => {
+      if (key === 'direction') this.rebuild()
+      if (key === 'separatorLabel') this.labelBars()
+    })
     container.addEventListener('pointerdown', this.start)
+    container.addEventListener('keydown', this.keyDown)
     this.rebuild()
   }
 
@@ -52,7 +57,9 @@ export default class SplitPane extends Component<IOptions> {
       weight = last ? last.weight / 2 : 100
       if (last) last.weight = weight
     }
-    this.panes.push({ el, size: 0, weight, minSize: Math.max(0, options.minSize ?? 24), visible: options.visible ?? true })
+    const minSize = options.minSize ?? 24
+    this.panes.push({ el, size: 0, weight, minSize: Number.isFinite(minSize) ? Math.max(0, minSize) : 24,
+      visible: options.visible ?? true })
     if (el.parentNode !== this.container) this.container.append(el)
     this.rebuild()
   }
@@ -90,10 +97,28 @@ export default class SplitPane extends Component<IOptions> {
       const bar = this.container.ownerDocument.createElement('div')
       bar.className = this.c('resizer')
       bar.dataset.idx = String(index)
+      bar.tabIndex = 0
+      bar.setAttribute('role', 'separator')
+      bar.setAttribute('aria-orientation', this.horizontal ? 'vertical' : 'horizontal')
+      if (!pane.el.id) {
+        const doc = this.container.ownerDocument
+        let id: string
+        do { id = 'luna-split-pane-' + ++nextPaneId } while (doc.getElementById(id))
+        pane.el.id = id
+      }
+      bar.setAttribute('aria-controls', pane.el.id)
       pane.el.after(bar)
       this.bars.push(bar)
     }
+    this.labelBars()
     this.layout()
+  }
+
+  private labelBars() {
+    for (const bar of this.bars) {
+      if (this.options.separatorLabel) bar.setAttribute('aria-label', this.options.separatorLabel)
+      else bar.removeAttribute('aria-label')
+    }
   }
 
   private layout() {
@@ -113,8 +138,42 @@ export default class SplitPane extends Component<IOptions> {
       if (bar) {
         bar.style.left = this.horizontal ? (edge - 2) + 'px' : ''
         bar.style.top = this.horizontal ? '' : (edge - 2) + 'px'
+        const second = panes[index + 1]
+        const span = pane.size + second.size
+        const percent = (size: number) => String(span ? Math.round(100 * size / span) : 0)
+        const able = span > pane.minSize + second.minSize
+        bar.setAttribute('aria-valuenow', percent(pane.size))
+        bar.setAttribute('aria-valuemin', percent(able ? pane.minSize : pane.size))
+        bar.setAttribute('aria-valuemax', percent(able ? span - second.minSize : pane.size))
+        bar.setAttribute('aria-disabled', String(!able))
       }
     })
+  }
+
+  private keyDown = (event: KeyboardEvent) => {
+    const index = this.bars.indexOf(event.target as HTMLElement)
+    if (index < 0 || this.drag) return
+    const decrease = this.horizontal ? 'ArrowLeft' : 'ArrowUp'
+    const increase = this.horizontal ? 'ArrowRight' : 'ArrowDown'
+    if (![decrease, increase, 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const panes = this.visible, first = panes[index], second = panes[index + 1]
+    const span = first.size + second.size
+    if (span <= first.minSize + second.minSize) return
+    const step = event.shiftKey ? 40 : 10
+    const min = first.minSize, max = span - second.minSize
+    const desired = event.key === 'Home' ? min : event.key === 'End' ? max :
+      first.size + (event.key === decrease ? -step : step)
+    const size = Math.max(min, Math.min(max, desired))
+    if (size === first.size) return
+    const total = first.weight + second.weight
+    const weight = total * size / span
+    // Zero pixels can be reached with the keyboard. Keep positive weights so
+    // future layout passes can redistribute these panes safely.
+    first.weight = Math.max(Number.EPSILON, weight)
+    second.weight = Math.max(Number.EPSILON, total - weight)
+    this.layout()
+    this.emit('resize', this.panes.map(pane => pane.weight))
   }
 
   private start = (event: PointerEvent) => {
@@ -171,6 +230,7 @@ export default class SplitPane extends Component<IOptions> {
     this.observer?.unobserve(this.container)
     this.observer?.disconnect?.()
     this.container.removeEventListener('pointerdown', this.start)
+    this.container.removeEventListener('keydown', this.keyDown)
     for (const bar of this.bars) bar.remove()
     if (!keepElements) for (const pane of this.panes) pane.el.remove()
     this.bars = []

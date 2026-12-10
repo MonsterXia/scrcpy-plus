@@ -11,7 +11,7 @@ import store from './store'
 export default observer(function MirrorPage() {
   const [attempt, setAttempt] = useState(0)
   const session = store.session
-  useHapDrop(session?.target.key)
+  useHapDrop(session?.target.key, session?.target.connectionGeneration)
 
   useEffect(() => {
     const lifetime = new AbortController()

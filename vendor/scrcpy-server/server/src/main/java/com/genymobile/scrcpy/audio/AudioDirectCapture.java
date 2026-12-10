@@ -92,16 +92,29 @@ public class AudioDirectCapture implements AudioCapture {
     }
 
     private void startRecording() throws AudioCaptureException {
+        AudioRecord opening;
         try {
-            recorder = createAudioRecord(audioSource);
+            opening = createAudioRecord(audioSource);
         } catch (NullPointerException e) {
             // Creating an AudioRecord using an AudioRecord.Builder does not work on Vivo phones:
             // - <https://github.com/Genymobile/scrcpy/issues/3805>
             // - <https://github.com/Genymobile/scrcpy/pull/3862>
-            recorder = Workarounds.createAudioRecord(audioSource, SAMPLE_RATE, CHANNEL_CONFIG, CHANNELS, CHANNEL_MASK, ENCODING);
+            opening = Workarounds.createAudioRecord(audioSource, SAMPLE_RATE, CHANNEL_CONFIG, CHANNELS, CHANNEL_MASK, ENCODING);
         }
-        recorder.startRecording();
-        reader = new AudioRecordReader(recorder);
+        try {
+            opening.startRecording();
+            reader = new AudioRecordReader(opening);
+            recorder = opening;
+        } catch (RuntimeException failure) {
+            try {
+                opening.release();
+            } catch (RuntimeException cleanup) {
+                if (cleanup != failure) {
+                    failure.addSuppressed(cleanup);
+                }
+            }
+            throw failure;
+        }
     }
 
     @Override

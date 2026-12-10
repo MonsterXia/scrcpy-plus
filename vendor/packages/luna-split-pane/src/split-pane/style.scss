@@ -15,6 +15,7 @@
   z-index: 1;
   touch-action: none;
   user-select: none;
+  &:focus-visible { outline: 2px solid var(--luna-color-primary, #4185ce); outline-offset: -2px; }
 }
 .horizontal > .resizer { inset-block: 0; width: 4px; cursor: col-resize; }
 .vertical > .resizer { inset-inline: 0; height: 4px; cursor: row-resize; }

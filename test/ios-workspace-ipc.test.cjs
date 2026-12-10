@@ -98,6 +98,8 @@ test('device helper runner accepts fragmented NDJSON, rejects incomplete output 
   const stream = runner(head + "console.log(JSON.stringify({row:{}})); process.stdin.ref(); process.stdin.resume(); process.stdin.on('end', () => process.exit(0)) })")
   const controller = new AbortController()
   await assert.rejects(stream('verified','01234567',{op:'logs'},controller.signal, () => controller.abort(Error('cancelled'))), /cancelled/)
+  const lostInstall = runner(head + "console.log(JSON.stringify({installDispatched:true})); process.exitCode=1 })")
+  await assert.rejects(lostInstall('verified', '01234567', { op: 'install' }, new AbortController().signal, () => {}), /install-outcome-unknown/)
 })
 
 test('discovery retries only registered IPA files for this profile and device after reconnect or restart', async t => {

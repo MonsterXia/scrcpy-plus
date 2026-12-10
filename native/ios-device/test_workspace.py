@@ -165,6 +165,40 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         afc.remove.assert_awaited_once_with(afc.open_upload.await_args.args[0])
         self.assertFalse(list(workspace.staging_directory(SERIAL).glob('*.ipa')))
 
+    async def test_cancelled_install_after_dispatch_keeps_stage_until_device_confirms_absence(self):
+        afc = self.stack.enter_context(patch(AFC)).return_value.__aenter__.return_value
+        afc.open_upload.return_value = 42
+        afc.synchronized = True
+        dispatched = asyncio.Event()
+
+        async def install(_path):
+            dispatched.set()
+            await asyncio.Future()
+
+        self.proxy.install.side_effect = install
+        with tempfile.TemporaryDirectory() as temp:
+            ipa = Path(temp) / 'test.ipa'
+            ipa.write_bytes(b'data')
+            install = asyncio.create_task(self.run_op('install', path=str(ipa)))
+            await asyncio.wait_for(dispatched.wait(), 3)
+            install.cancel()
+            with self.assertRaisesRegex(workspace.DeviceServiceError, 'install-outcome-unknown'):
+                await install
+
+        remote = self.proxy.install.await_args.args[0]
+        directory = workspace.staging_directory(SERIAL)
+        await self.run_op('cleanupStaging')
+        afc.remove.assert_not_awaited()
+        afc.stat.assert_awaited_once_with(remote)
+        self.assertTrue(list(directory.glob('*.pending-install')))
+
+        afc.stat.side_effect = FileNotFoundError()
+        await self.run_op('cleanupStaging')
+        await self.run_op('cleanupStaging')
+        afc.remove.assert_not_awaited()
+        self.assertEqual(afc.stat.await_count, 2)
+        self.assertFalse(list(directory.glob('*.pending-install')))
+
     async def test_unplug_recovery_is_scoped_and_lost_deletion_reply_is_retryable(self):
         afc = self.stack.enter_context(patch(AFC)).return_value.__aenter__.return_value
         afc.write_upload.side_effect = ConnectionResetError()

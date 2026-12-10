@@ -10,6 +10,60 @@ test('show focuses the existing live screencast window', () => {
   assert.equal(h.windows[0].focuses, 1)
 })
 
+test('Harmony workspace reports actual renderer status and retries with a fresh document', async () => {
+  const h = screencastMain()
+  h.show()
+  const win = h.current()
+  const state = () => h.listSessions()[0].state
+  const target = () => h.invoke('getScreencastTarget', [], win)
+  const report = (generation, status) => h.invoke('reportScreencastState', [generation, status], win)
+  const before = await target()
+  assert.equal(state(), 'starting')
+  await report(before.documentGeneration, 'running')
+  assert.equal(state(), 'running')
+  await report(before.documentGeneration, 'error')
+  assert.equal(state(), 'error')
+  h.show()
+  assert.equal(h.windows.length, 1)
+  const after = await target()
+  assert.notEqual(after.documentGeneration, before.documentGeneration)
+  assert.equal(state(), 'starting')
+  await assert.rejects(report(before.documentGeneration, 'running'), /capture document/i)
+  await report(after.documentGeneration, 'running')
+  assert.equal(state(), 'running')
+  win.webContents.emit('render-process-gone')
+  assert.equal(state(), 'error')
+  await assert.rejects(report(after.documentGeneration, 'running'), /capture document/i)
+  h.show()
+  const recovered = await target()
+  await report(recovered.documentGeneration, 'running')
+  assert.equal(state(), 'running')
+  h.close()
+})
+
+test('Harmony does not reload the renderer while its existing capture is stopping', async () => {
+  const stop = Promise.withResolvers()
+  let holdStop = false
+  const h = screencastMain(async (_, command) => holdStop && command === 'stopCaptureScreen' ? stop.promise : { sessionId: 'session' })
+  let closeCapture
+  h.setAutomationHooks(attachment => { closeCapture = attachment.close })
+  h.show()
+  await h.start()
+  holdStop = true
+  const closing = closeCapture()
+  try {
+    assert.equal(h.listSessions()[0].state, 'stopping')
+    assert.throws(() => h.show(), /stopping/i)
+  } finally {
+    stop.resolve({})
+    await closing
+  }
+  assert.equal(h.listSessions().length, 0)
+  h.show()
+  assert.equal(h.windows.length, 2)
+  h.close()
+})
+
 test('normal close restores main and permits reopening', () => {
   const h = screencastMain()
   h.show()

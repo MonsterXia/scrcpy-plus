@@ -17,7 +17,7 @@ test('malformed and oversized binary payloads fail before returning a frame',()=
 test('device image artifacts have a distinct size limit and must contain bytes', () => {
   const { encodeResult, decodeResult } = load('src/common/automation/wire.ts')
   const bytes = Buffer.alloc(1024 * 1024 + 1)
-  const encode = (mimeType, bytes) => encodeResult({ ok: true, data: { artifact: { mimeType, byteLength: bytes.length }, bytes } })
+  const encode = (mimeType, bytes) => encodeResult({ ok: true, data: { artifact: { artifactId: 'sample', mimeType, byteLength: bytes.length }, bytes } })
   for (const type of ['image/jpeg', 'image/png']) {
     assert.throws(() => encode(type, Buffer.alloc(0)), { code: 'INTERNAL' })
     const encoded = encode(type, bytes)
@@ -30,7 +30,7 @@ test('reader separates JSON and binary media types and preserves the payload vie
   const wire = load('src/common/automation/wire.ts')
   assert.deepEqual(wire.decodeResult(Buffer.from('["恢复"]'), 'application/json; charset=utf-8'), ['恢复'])
   const encoded = wire.encodeResult({ok: true, data: {
-    artifact: {byteLength: 2, mimeType: 'text/plain'}, label: '记录', bytes: Buffer.from([0, 255]),
+    artifact: {artifactId: 'sample', byteLength: 2, mimeType: 'text/plain'}, label: '记录', bytes: Buffer.from([0, 255]),
   }})
   const { data } = wire.decodeResult(encoded.body, wire.BLOB_CONTENT_TYPE)
   assert.equal(data.label, '记录')
@@ -48,9 +48,17 @@ test('reader rejects an envelope supplying bytes or a mismatched artifact length
     header.writeUInt32BE(json.length)
     return Buffer.concat([header, json])
   }
-  const artifact = {byteLength: 0, mimeType: 'text/plain'}
+  const artifact = {artifactId: 'sample', byteLength: 0, mimeType: 'text/plain'}
   assert.equal(decodeResult(body({artifact}), BLOB_CONTENT_TYPE).data.bytes.length, 0)
   for (const data of [{artifact, bytes: null}, {artifact: {...artifact, byteLength: 1}}]) {
     assert.throws(() => decodeResult(body(data), BLOB_CONTENT_TYPE), {code: 'INTERNAL'})
   }
+})
+
+test('artifact payloads require a usable MIME type and artifact identity', () => {
+  const { validArtifact } = load('src/common/automation/wireReader.ts')
+  const valid = { mimeType: 'text/plain', artifactId: 'result-1', byteLength: 0 }
+  assert.equal(validArtifact(valid, 0), true)
+  assert.equal(validArtifact({ ...valid, artifactId: '' }, 0), false)
+  assert.equal(validArtifact({ ...valid, mimeType: undefined }, 0), false)
 })

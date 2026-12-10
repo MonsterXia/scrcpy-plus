@@ -8,7 +8,7 @@
 - 共享窗口/组件词条：`src/share/common/langs/`；共享代码从对应 `share/common/i18n` 导入。已有词条语义相同时复用，不为同一含义添加新 key。业务和共享层的同名覆盖应保持相同含义。
 - `src/share/common/i18n.ts` 提供格式化、英文兜底及 `resolveLocale`。未知 key 显示 key 以便诊断；检查器应在交付前拦截，兜底不是允许漏翻译。
 - `src/share/main/lib/language.ts` 在启动及设置变更时读取 settings.json 的 `language`，显式设置优先；`system` 或无效设置使用系统语言，不支持的系统语言使用英文。英语地区变体归 `en-US`，中文地区/脚本变体归 `zh-CN`（当前没有繁体词典）。
-- 设置页提供系统、English、简体中文，使用语言自称方便跨语言切换。低频 settings 使用 `src/main/lib/SettingsStore.ts` 同步临时文件替换保存，IPC 返回前落盘，避免选择后立即重启丢失；窗口几何信息继续使用防抖 FileStore。保存成功后才发布 change 事件，主进程更新译文并通过 `updateLanguage(resolvedLocale)` 通知全部已注册窗口，菜单同步重建；语言无需重启或刷新，保留投屏和页面状态。HDC 路径变更仍提示重启。
+- 设置页提供系统、English、简体中文，使用语言自称方便跨语言切换。`src/main/lib/SettingsStore.ts` 用同步临时文件替换保存设置，IPC 返回前完成提交。保存成功后才发布 change 事件，主进程更新译文并通过 `updateLanguage(resolvedLocale)` 通知全部已注册窗口，菜单同步重建。语言切换即时生效，保留投屏和页面状态。HDC 路径变更仍提示重启。
 - `src/renderer/lib/language.ts` 在页面懒加载前同步业务 i18n、`document.documentElement.lang` 与 `LunaModal.i18n`。初始化时先订阅 `updateLanguage` 再读当前语言，避免过期 IPC 回包覆盖新选择。`t()` 读取 MobX locale，使用译文的 React 组件须由 `observer` 包裹；模块级表头使用 `computed` 延迟求值，避免永久缓存首次译文。Luna DataGrid 的 columns 更新支持 title 原位更新；窗口标题通过 reaction/effect 更新，设备名称标题保持设备名。不要按语言改变组件 key、刷新窗口或让第三方组件单独依赖 navigator.language。
 
 ## 每次开发的步骤

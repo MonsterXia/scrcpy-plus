@@ -69,6 +69,12 @@ function resolvePromise(promise: CompatPromise, value: any) {
     if (value && (isObj(value) || isFn(value))) {
       const then = value.then
       if (value instanceof RuntimePromise) {
+        let adopted = value
+        while (adopted.outcome.kind === 'adopted') {
+          adopted = adopted.outcome.promise
+          // Mutual adoption leaves both promises pending, as on the native path.
+          if (adopted === promise) return
+        }
         publish(promise, { kind: 'adopted', promise: value })
         return
       }
@@ -136,7 +142,7 @@ const RuntimePromise = Class({
           if (value && (isObj(value) || isFn(value))) {
             const then = value.then
             if (isFn(then)) {
-              then.call(value, (next: any) => store(index, next), reject)
+              run((resolve, fail) => then.call(value, resolve, fail), next => store(index, next), reject)
               return
             }
           }

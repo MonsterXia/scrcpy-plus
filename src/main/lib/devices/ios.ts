@@ -1,7 +1,7 @@
 import type { ITarget, NativeMirrorInput } from 'common/types'
 import { UnsafeInputFault, type InputAction } from '../../automation/input'
 import type { NativeFrame } from './media'
-import { WdaClient, pngSize } from './ios-wda'
+import { WdaClient, WdaRejected, pngSize } from './ios-wda'
 import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
 import { parseIosLayout } from './ios-layout'
 import { IosVideo } from './ios-video'
@@ -125,6 +125,7 @@ export class IosMirror {
     if (this.readWork) return this.readWork
     this.readWork = (async () => {
       const { data, geometry } = await this.readSnapshot(false, this.lifetime.signal)
+      if (this.video?.rendered) return
       const rotation = geometry.rotation
       this.geometry = geometry
       this.frame?.({ data, timestamp: Date.now() * 1000, format: 'png', rotation })
@@ -136,7 +137,7 @@ export class IosMirror {
     if (this.closed) return
     clearTimeout(this.timer)
     this.timer = setTimeout(() => {
-      const video = this.video, geometry = this.geometry
+      const video = this.videoWork ? undefined : this.video, geometry = this.geometry
       let switchingToScreenshots = false
       const read = video && geometry ? (this.fixedPhoneDisplay
         ? this.readRotation().then(rotation => rotation !== geometry.rotation)
@@ -168,6 +169,8 @@ export class IosMirror {
     if (observing) void observing.then(refresh, () => {})
     else refresh()
   }
+  framePainted() { this.video?.painted?.() }
+  videoDecodeFailed() { this.video?.decodeFailed?.() }
   setVideo(enabled: boolean): Promise<void> {
     this.check()
     if (this.videoWork) {
@@ -186,7 +189,17 @@ export class IosMirror {
         } catch (error) { this.report('error'); throw error }
       }
       if (!this.sessionId || !this.geometry) throw new Error('iOS screenshot required before video')
-      await this.validateGeometry(this.geometry)
+      try {
+        await this.validateGeometry(this.geometry)
+      } catch (error) {
+        this.check()
+        // No video was allocated. Refresh the screenshot if possible, and
+        // keep polling even if the device is still changing orientation.
+        await this.capture().catch(() => {})
+        this.check()
+        this.report('video-error')
+        throw Object.assign(new Error('iOS display changed; capture again', { cause: error }), { code: 'IOS_VIDEO_GEOMETRY_CHANGED' })
+      }
       this.report('video-starting')
       const video = new IosVideo(this.client, this.sessionId, this.geometry, frame => {
         if (!this.closed && this.video === video) this.frame?.(frame)
@@ -199,6 +212,7 @@ export class IosMirror {
         })
       }, this.runnerId!)
       this.video = video
+      this.schedule()
       try { await video.start(); this.check(); this.report('video') }
       catch (error) {
         try { await video.close() } catch (cleanupError) { this.report('error'); throw cleanupError }
@@ -223,6 +237,7 @@ export class IosMirror {
   private async validateGeometry(expected: IosGeometry, signal?: AbortSignal) {
     this.check(signal)
     const current = await this.readGeometry(signal ? AbortSignal.any([signal, this.lifetime.signal]) : this.lifetime.signal)
+    this.check(signal)
     if (!same(current, expected)) throw new Error('iOS display changed; capture again')
     return current
   }
@@ -245,8 +260,15 @@ export class IosMirror {
   private async write(route: string, body: unknown, signal?: AbortSignal) {
     this.check(signal)
     const duration = route.startsWith('/mobilerun/actions') && Array.isArray(body) ? body.reduce((sum, action) => sum + (Number(action.duration) || 0), 0) : 0
-    try { await this.client.request('POST', this.path(route), body, signal ? AbortSignal.any([signal,this.lifetime.signal]) : this.lifetime.signal, 10000 + Math.min(10000, duration)) }
-    catch { this.unsafe = true; throw new UnsafeInputFault() }
+    let dispatched = false
+    try {
+      await this.client.request('POST', this.path(route), body, signal ? AbortSignal.any([signal, this.lifetime.signal]) : this.lifetime.signal,
+        10000 + Math.min(10000, duration), () => { dispatched = true })
+    } catch (error) {
+      if (!dispatched || error instanceof WdaRejected) throw error
+      this.unsafe = true
+      throw new UnsafeInputFault()
+    }
   }
   private actions(geometry: IosGeometry, points: Array<{ x: number; y: number; at: number }>, releasedAt?: number) {
     const position = (p: { x: number; y: number }) => ({ x: Math.min(geometry.width - 1, p.x * geometry.width), y: Math.min(geometry.height - 1, p.y * geometry.height) })

@@ -20,7 +20,7 @@ function copy(text: string, cb?: types.AnyFn): void {
   field.select()
   field.setSelectionRange(0, text.length)
   try {
-    document.execCommand('copy')
+    if (!document.execCommand('copy')) throw new Error('Clipboard write failed')
     if (cb) cb()
   } catch (error) {
     if (cb) cb(error)

@@ -1,0 +1,154 @@
+路径	检查	判断
+.github/FUNDING.yml	GitHub 赞助元数据，检查键和值的活动范围	无可执行步骤，未发起外部操作
+.github/actions/build-desktop-release/action.yml	合成 action 串行执行锁定 Node 安装、资源准备、两套工具链和发布构建	固定 composite 步骤沿用 shell 用户输入约定，任一步退出失败即中止
+.github/actions/ios-toolchain/action.yml	设置 Python、下载同工作流 IPA、构建 helper 和离线签名器布局	检查根路径与 venv 分平台入口，远端 artifact 和冻结工具链待平台验收
+.github/actions/platform-toolchain/action.yml	为离线自建 Android 后端提供 JDK 与 Android 命令行工具	工具安装失败阻止后端构建，实际 SDK 选择在 android-server-build 单独验证
+.github/actions/release-node/action.yml	配置固定 Node 版本并按锁文件安装依赖	明确断言矩阵架构，npm ci 失败阻止打包
+.github/workflows/build.yml	Windows 与 macOS 同源发布，检查归档、签名和启动证据	发布来源、附件和签名环境是显式门槛，附件缺失失败。保留远端签名验收
+.github/workflows/ci.yml	文档门禁、通用测试、可选旧版升级和安装矩阵	检查路径范围、失败检查收口、WDA 依赖及条件，复用 actionlint 和 shellcheck
+.github/workflows/electron-runtime-probe.yml	Windows 与 macOS 重新编译 FFmpeg 并比较原版和替换版	按 OS 切换工具链，验证归档和对照解码，未调远端执行
+.github/workflows/hdc-libusb.yml	Windows 实际启动 HDC 验证加载重建 libusb	枚举和 DLL 进程检查分别阻止通过，finally 清理 HDC，需 Windows runner
+.github/workflows/ios-wda-artifact.yml	在 macOS 上构建无签名 iOS Runner 并上传同源 IPA	Xcode 或 IPA 脚本失败阻断，归档缺失时明确失败
+.github/workflows/plus-update-acceptance.yml	用两个成功且符合来源要求的发行构建做原位升级验证	先校验工作流、主线、触发类型和提交再下载产物，真实双平台升级未运行
+.github/workflows/sourcery-quota-comments.yml	验证事件来源后处理配额提醒	显式数字 ID、仓库与机器人限定，只有已删除的 404 作为完成，无外部调用
+.github/workflows/update-acceptance.yml	历史 Scrcpy Harmony 1.0.1 和 1.0.2 更新证据	保留固定历史仓库和版本，第二版本在首项失败仍留证，旧版实装未执行
+.github/workflows/vite-contracts.yml	在含空格与非 ASCII 的检出路径验证 Vite 合约	三个构建入口与产物检查在独立 runner，现有 desktop-vite 测试
+script/audit-capture-close.cjs	无设备捕获生命周期审计	旧会话回调不得对新会话生效，停止错误与监听释放断言可本地执行
+script/audit-desktop-inputs.mjs	整理 Vite 生产输入来源和资产图	记录各进程与 chunk 而非只列文件，属于静态产物报告，需先准备构建
+script/audit-licia-inputs.mjs	清点直输和传递 Licia 依赖	未知深导入抛错，正则清点与生产构建图互补
+script/audit-windows-ios-media.py	盘点 Windows 冻结 iOS 助手和 PE/PYZ 依赖	新清单的空目录和已登记链接得到独立处理，合成冻结清单测试通过，真实成品待 Windows
+script/build-cli.mjs	esbuild 生成 CLI/MCP 与许可证，与自动化技能共同暂存	锁定 MCP shim 摘要，新增包需许可说明，冷暖技能目录一致性已测
+script/build-ios-provisioning.mjs	冻结 Python 设备助手、签名组件、IPA 和许可证	失败命令阻止发布，完整清单校验后才复用缓存，合成 Mac 框架链接及 Windows 命名已核对
+script/build-platform-backends.mjs	构建 Android 服务端并刷新平台摘要	核对版本，显式拒绝停用 AirPlay，复用 Android 构建回归
+script/build-tango.mjs	逐文件编译 Tango TypeScript 并清理过时 JS	保留已有类型声明，与 382 文件独立加载及历史协议语义回归配套
+script/build-vendor.mjs	编译本地 HDC、Licia、Luna 并支持监听	构建异常写退出码，缺少源码明确失败，watch 以重编译恢复
+script/build.mjs	桌面发行暂存和生产依赖安装	资源和暂存目录防重定向，校验 iOS/Harmony/native 内容与锁，build.test.cjs
+script/check-android-usb-package.mjs	验证 ASAR、外置 USB binding、许可证与排除清单	二进制空文件、源或示例多余条目、缺许可证导致失败，实际目标包需发行平台
+script/check-android-usb-relink.cjs	验证已装 USB 本机模块可重链接	确认节点版本、导出标志、绑定路径和编译对象，并限制子进程运行时间
+script/check-app-icon-ui.mjs	对比 About 与更新窗图标、主题和图像基线	验证渲染异常、尺寸和 PNG/ICO 数据，浏览器或 Electron 视觉入口
+script/check-application-icons.mjs	模拟应用图标网格、多语言菜单与键盘导航	断言图标加载、标题、视觉截断和焦点，平台操作由 fixture 捕获
+script/check-automation-codex.mjs	真实 Codex 工具的结构、设备与工作区验收	要求指定且唯一的已就绪设备，错误与租约逐步断言，真机步骤未执行
+script/check-automation-electron.mjs	模拟 Electron 自动化服务、租约和镜像生命周期	带截止的状态轮询并查退出后发现文件清理，无真机夹具
+script/check-automation-package.mjs	打包和临时安装 CLI，核对入口、帮助、协议和技能说明	检查使用 npm 入口及绝对 profile，临时目录清理，暖技能回归另有测试
+script/check-beta-menu-live.cjs	Windows 自定义标题栏 Beta 复选和焦点验证	限制平台，外层进程期限，断言图标状态和文本，需 Windows
+script/check-bundle-icon-live.mjs	从授权设备核对安装应用图标和离线回退	要求单设备、限制 HDC 命令时间与大小，检查实际远程路径及资源清理
+script/check-bundle-label-live.mjs	线上和离线对比设备显示名称及元数据	仅一台授权设备，检查无网前置和轮询资源，设备实测未执行
+script/check-bundle-label-rendering.mjs	应用名称按字面显示与搜索	禁止设备写入，检查菜单、弹窗、列表不解释标签，收尾关闭 fixture
+script/check-bundles-live.mjs	真实 HDC 两系统包信息及空结果一致性	比对未知包、混合列表和全列表，单设备和命令超时
+script/check-capture-electron.cjs	在真实 Electron 运行模拟投屏窗口会话	阻止真实设备依赖，断言过期停止、重开与窗口监听，脚本自带期限
+script/check-ci-docs.sh	对指定 Git diff 分类文档变更	严格 Bash，代码和规则变更继续跑测试，语法、shellcheck 与 CI 测试入口
+script/check-desktop-preload.cjs	在沙盒中验证主、共享与节点桥接	断言不可见 Node 能力、可用限制入口、失败 IPC 及监听生命周期，无设备 Electron
+script/check-desktop-windows.mjs	主窗、配置恢复与镜像窗口反复开关	启动和渲染带时限，finally 删除独立配置，两个层级验证 Electron 生命周期
+script/check-display.mjs	验证布局显示交互、快照与不同设备态	通过专用构建替换设备变更入口，等待明确窗口与资源关闭
+script/check-electron-ffmpeg.cjs	Electron 45 原版与重建 FFmpeg 解码对照	验证版本、解码错误及 PCM 参数，异常通过退出码反馈。平台运行待验
+script/check-electron-replacement.py	在临时目录安装 Electron runtime 的 FFmpeg 替代文件	校验目标路径和库摘要，要求实际两个 renderer 报告并限制进程时间
+script/check-hap-drop-live.cjs	授权设备上的 HAP 拖入、升级、失败和刷新重叠	要求明确 disposable 标记及固定包名，清理和合并报告通过 hap-report
+script/check-hap-install-live.mjs	应用安装、升级和卸载真实验收	严格校验包名、版本和设备数量，既有安装需明确授权重置，边界失败写证据
+script/check-harmony-mirror.mjs	无设备 Electron 双窗口 Harmony 投屏与坐标	断言目标、设置隔离、输入比例，退出检测关闭顺序和投屏调用
+script/check-hdckit-live-reads.cjs	真机 HDC Hilog 和屏幕尺寸会话验证	单目标，采样后释放日志句柄，核对不同会话 ID 与相同尺寸
+script/check-host-libusb.mjs	验证打包 HDC 与重建 libusb	Mac 去签对字节且限定 LINKEDIT，Windows 直接 SHA，实际文件从目标包提供
+script/check-i18n.mjs	执行词典和源码国际化检查	汇总诊断并置退出码，check:i18n 与 i18n-check.test.cjs
+script/check-ios-auth-ui.mjs	合成 iOS 认证、2FA、取消与重新发码交互	断言输入边界、焦点与失败恢复，账号和设备均为 fixture
+script/check-ios-ui.mjs	用 Electron 验证 iOS 投屏菜单、会话工具、状态与重试	合成 IPC，并断言边界、输入错误与不同平台标题栏偏移，无真机
+script/check-luna-controls.mjs	验证 Luna 控件的主题、本地化与焦点	断言 CommonJS/ESM、快捷键与操作序列，测试限定专用页面
+script/check-luna-grid.mjs	验证 DataGrid 交互和刷新后的选中、焦点与文案	以实际 Electron fixture 验证表格，真机不存在依赖
+script/check-luna-icons.mjs	核对 Luna 字体图标、字形与已打包凭据	不只比较元素存在，还检查生成代码及字体加载，见 luna-icons.test.cjs
+script/check-luna-inputs.mjs	审查 Luna 本地包对生产 Vite 输入	核对生成包边界、第三方输入和迁移来源，依赖当前构建输入图
+script/check-luna-layout-vue.cjs	以 Vue 消费 Luna split 布局的 ESM 和 CJS 入口	创建/删除 pane 并断言横纵尺寸和卸载后无遗留
+script/check-luna-layout.cjs	验证应用布局树、画布、预览和分隔拖动	断言选中像素、展开结果和焦点，窗口清理覆盖真实 Electron 夹具
+script/check-luna-menu.mjs	验证 Luna 菜单位置、键盘和主题	检查靠边弹出的反向位置及选中、焦点回收，浏览器夹具
+script/check-luna-package.mjs	验证打包中 Luna 图标和资源不含被淘汰的材料	枚举文件和 ASAR 并检查字节模式，对发布成品验收
+script/check-luna-process-built.cjs	验证已构建产物中的进程页和单位、本地化	为页面轮询设限，fixture 只用模拟进程数据
+script/check-luna-stream.cjs	为列表、日志和监控的虚拟流生成与验证场景	限制目标名，检测意外开窗，采样前后在 finally 回收资源
+script/check-luna-style-inputs.mjs	核对 Luna CSS、字体和别名进入 Vite 的路径	检查包成员与已弃用字体、控件，需构建图提供依据
+script/check-luna-styles.mjs	浏览器与 macOS 原生选取器的样式测试	限制证据名和运行平台，真实原生选取器需 AX 权限
+script/check-macos-app-icon.mjs	解析已打包 macOS 图标目录和 Info.plist	断言资产目录包含亮色、暗色、可着色项，Mac 成品验收
+script/check-macos-folder-picker.swift	在测试 PID 的真实文件选取器按指定按钮	校验 AX 权限、可用按钮和最大递归深度，六秒失败，需 Mac GUI
+script/check-macos-install.mjs	隔离 runner 挂载 DMG 并执行应用安装与升级	限制架构和活动环境，执行签名、资源验收并卸载自己的镜像
+script/check-macos-menu-input.swift	定位指定测试窗的 macOS 原生菜单并选择或取消	AX/事件授权、指定 PID 和有限等待，实际 Desktop 无障碍仅现场验证
+script/check-main-feedback.cjs	验证主界面错误提示、进度、焦点与反馈	合成失败，检查重要提示不抢焦点与通知内容，退出走 finally
+script/check-mirror-context-menu.mjs	调用真实镜像菜单探针并校验屏幕范围和菜单结果	参数区分原生与模拟输入，探针子进程有时间限制
+script/check-native-video.cjs	真机 H.264 投屏质量、切换与恢复	用独立父子截止和恢复记录，设备资源改动前先备份，未执行真机
+script/check-nsis-jump-list.cjs	Windows 通过系统 recent 证据验证应用 Jump List	强制 disposable runner，失败返回退出码。稳定启动和失败清理由本轮修复
+script/check-nsis-package.py	离线核对 NSIS PE stub、嵌入卸载器、插件和许可	验证许可与哈希，不触发安装，需平台包作为输入
+script/check-overview-live.mjs	真机 Overview 与合成 HDC 掉线、恢复对照	约束代理监听端口和总时长，报告 UI 加载结束与设备字段
+script/check-overview-physical-idle.mjs	真实物理 USB 空闲、重新枚举和 UI 恢复证据	限制空闲区间、独立代理和整个探针截止，真机验收待做
+script/check-packaged-update.mjs	历史 1.0.1 与 1.0.2 更新窗口和重试	断言正确更新元数据、离线不交给浏览器和错误恢复，旧版安装器现场覆盖
+script/check-plus-packaged-update.mjs	验证现行安装版升级证据、Beta、取消和恢复	确认 SHA、共享配置、实际菜单和持久化，Electron 45 复选通过，安装版远端未跑
+script/check-plus-ui.mjs	在多平台 fixture 中检查 Scrcpy Plus 主窗口和 iOS/设备工具关联	代理拦截错误路由，断言设备互斥、几何和设置，桌面布局需 Electron
+script/check-release-attachments.mjs	校验平台发布附件存在性、名称和内容大小	拒绝错误目标、版本与危险通配字符，空附件不能发布
+script/check-release-source.mjs	按期望矩阵审计实际更新源、版本和可下载附件	每个通道的期望类型和值、附带 URL 及错误报告独立验证，未请求外网
+script/check-screencast-stream.cjs	实机 JPEG 截获，对照原管道及 TCP 分片后管道	唯一设备、总 watchdog 和 finally 停流，真机未执行
+script/check-screenshot-navigation.cjs	离开截图页再返回保持位图和变换	使用多个帧验证隐藏、保留和返回，失败归集截图证据
+script/check-shared-dialog.mjs	验证通用确认框与抽屉的主题、焦点和键盘	错误确认主动抛出，断言滚动、焦点和背景不可操作
+script/check-static-screencast-start.cjs	真实进程投屏启动、孤儿恢复和跨客户端所有权	要求独立绝对配置，有限停止，专门检查非本进程的会话不受清理影响
+script/check-store-fallback-live.mjs	真机应用基本资料与 App Store 元数据回退	用可控静默 HTTP 代理验证生产超时关闭连接及后续恢复
+script/check-target-parameters-live.mjs	读设备属性并经本地 HDC 代理注入超时	检查真实设备身份、参数和陈旧结果清理，设备验收需现场
+script/check-target-refresh-live.mjs	核对刷新期间端口切换与设备列表恢复	外层 deadline 销毁代理和子进程，核对 UI 状态和过期响应
+script/check-targets-live.mjs	实机设备列表与调试面板、连接变化交叉验证	超时使步骤失败，HDC 查询有单项期限，现场要求授权设备
+script/check-window-context-menu.mjs	终端上下文菜单、窗口隔离和本地化	检查目标窗与焦点，Mac 原生输入和模拟路径单独检查
+script/check-windows-install.ps1	在临时 Windows runner 安装、升级、卸载和检查快捷方式	安装分项超时，HDC 由 finally 停止，卸载需要等待子进程和外层 job 时限
+script/check-windows-ios-frozen.py	已安装 iOS helper 对接空 usbmux TCP 夹具	完整有界读取、拒绝非 ListDevices、进程卡住强制终止，需 Windows
+script/check-windows-ios-renderer.cjs	使用打包 Electron 核对 Windows iOS 渲染与输入	对比 FFmpeg 摘要、实际帧色、手势及失败路径，本轮另修闭环退出
+script/compile-mac-app-icon.mjs	调用 Xcode 工具把图标母版编译成 Assets.car	工具链选择有失败诊断，finally 清理中间目录，实际 Xcode 版本约束
+script/generate-app-icons.mjs	在 Chromium 和平台工具生成桌面图标衍生资源	浏览器与临时目录分层关闭，提交资产可用 app-icon 回归核对
+script/generate-theme.mjs	从主题数据生成 TS 与 SCSS	校验色阶数量，内容可用现有样式 fixture 检验
+script/generate-ui-icons.mjs	将应用字形源映射为 UI 图标代码	拒绝不合规 SVG 名称，应用图标和包字体验证分别运行
+script/install-update-check.mjs	隔离 runner 安装历史版本并执行旧更新验收	校验已发布安装器摘要、限制子进程时间，DMG 繁忙重试并清理 HDC
+script/inventory-dev5-ios-sign.py	核对历史签名器架构、锁文件、许可证和当时构建日志	版本材料缺失或不符直接失败，离线需要保存的历史工件
+script/inventory-dev5-native.py	清点历史桌面、NSIS 和 CLI 原始组件	所需模式必须命中，按文件报告摘要和字节，依赖历史制品
+script/inventory-ios-helper.py	记录冻结 Python 助手、PYZ、可执行及许可材料	检查 notices 的 Python 段，缺模块索引或资产直接失败
+script/ios-provisioning-resources.mjs	生成与验证 iOS 发布助手完整文件成员	摘要、链接、空目录和平台约束有回归，缓存与封装共用
+script/ios-sign/README.md	发布签名器离线重链接交付说明	核对说明使用的 rebuild 命令、重定位与许可流程，文档无执行步骤
+script/ios-sign/kit.py	打包固定 Rust/Cargo、许可证及链接映射，并从归档重建	校验目标平台、安装助手一致性、改库标志和协议烟测，实际签名与平台工具链待验
+script/ios-sign/rebuild.py	用锁定 Cargo 和可选本地替换库重做签名二进制	比较 rustc 指纹，离线构建要求真实链接映射和命令，CI 平台重跑
+script/ios-wda.mjs	从固定 WDA 归档准备源码、应用补丁并调用 Xcode	流式下载大小和摘要、原子缓存、拒绝不合规签名参数，有模拟回归
+script/lib/android-server-build.mjs	窗口跨平台调用 Javac/D8 离线生成 Android 后端	JDK/SDK 入口和参数文件按路径处理，独立构建输出干净，父任务已补验
+script/lib/app-icon-design.mjs	定义桌面图标分层、色板和 Icon Composer 配置	纯资产生成入口，图标 SHA、尺寸和主题渲染由图标验收覆盖
+script/lib/app-icon-manifest.mjs	计算并校验当前及复制后的品牌图标摘要	发现任一生成物偏离版本即失败，build.test.cjs
+script/lib/application-probe-contract.cjs	集中应用探针选择器和确认菜单动作	拒绝未知和缺失动作，应用拖放和删除探针复用
+script/lib/automation-package-check.mjs	由已安装 CLI 核对 schema 与桌面服务互通	校验 bin 与操作数，临时执行路径与远端设备操作分离
+script/lib/cli-zod-formats.mjs	为 CLI 构建选择明确的 Zod 格式实现	插件限定目标模块，bundle 输入审计检验实际替换
+script/lib/desktop-distribution.mjs	确定发行依赖、生产锁和构建输入暂存	拒绝 lock 失配及 staging overlap，build 与 desktop-production-lock 回归
+script/lib/desktop-vite.ts	集中 Vite 源路径、进程入口、外部依赖和产物格式	共享别名和产物图用 desktop-vite 回归，路径含空格由 CI 检测
+script/lib/electron-runtime-notices.mjs	向 Electron 封装拷贝源码索引、补丁和许可	挡住未复核的 Electron 版本，release-pack 验证 hook 与材料
+script/lib/hap-acceptance.cjs	为 HAP 验收测量提醒布局并判定成功后的新刷新	序号对比阻止用之前的列表冒充刷新，hap-acceptance.test.cjs
+script/lib/hap-report.cjs	合并安装、清理、收尾检查和报告失败	保留原异常且不会因只在收尾失败而报告成功，hap-acceptance.test.cjs
+script/lib/harmony-host-resources.mjs	用固定清单核验和暂存发行 HDC/SDK	防链接重定向、目录别名、额外成员和文件篡改，build.test.cjs
+script/lib/hdc-response-summary.mjs	把 HDC 响应流统计为必要字段及边界计数	仅统计字节/关键字状态，live probe 和响应摘要夹具覆盖分段
+script/lib/hdc-response-trace.mjs	为设备探针提取有界响应链路与时序	将回环数据归纳为轨迹，HDC 响应测试与现场代理配合
+script/lib/host-libusb.mjs	选择重建 libusb 及许可并替换签名前的 HDC 库	核对平台与摘要，不改变默认厂商签名配对，主包装测试和实际平台验证
+script/lib/i18n-check.mjs	查词条对、占位符和源码错误消息	缺失或坏 JSON 收集成失败，i18n-check.test.cjs
+script/lib/installer-license.mjs	候选发行检查桌面、后端与 iOS helper 许可	对已知阻断件做清单和实际目录扫描，release-pack 含未登记 payload
+script/lib/licia-build.mjs	处理 Licia 源模块元数据与按环境构建	拒绝重复、未知环境和缺失依赖，vendor 与 Licia 双入口测试
+script/lib/licia-test-cases.cjs	集中独立 Licia 用例分类和特殊名	区分外部夹具与仅浏览器测试，生产及隔离 fallback 分别执行
+script/lib/licia-typescript.mjs	用 TypeScript 发射 Licia ESM/CJS 等所需产物	拒绝嵌套目标或诊断错误，vendor 测试验证功能入口
+script/lib/live-probe-lifecycle.mjs	约束现场探针阶段、超时和取得资源的释放	汇总原始及清理错误，超时后关自有进程，live-probe-lifecycle.test.cjs
+script/lib/mac-icon-toolchain.mjs	选择本机 Xcode 和图标编译命令	工具版本不符明确失败，不更改 xcode-select，Mac 打包入口验证
+script/lib/macos-release.mjs	检查签名身份、团队、公证、门禁和 DMG	命令有时限，证书不是 Developer ID 时失败，macos-release.test.cjs
+script/lib/native-video-archive.mjs	从固定归档抽取 Harmony 原生投屏库	先验归档摘要，再验证成员名、长度、摘要及多余条目，native-video-archive.test.cjs
+script/lib/nsis-shortcuts.mjs	在封装前生成受控快捷方式模板	固定 app-builder 模板模式未匹配则失败，release-pack 覆盖 Windows 清理
+script/lib/probe-backup.cjs	核对并恢复真机验证前的原始资源备份	校验记录格式和备份哈希，拒绝覆盖变更后的设备文件，probe-backup.test.cjs
+script/lib/probe-forward.cjs	区分探针自建和复用 HDC 转发	清理逻辑以所有权为前提，测试及现场探针可覆盖
+script/lib/smoke-window.mjs	反复检查安装版 Electron 主窗口确实可见	发现销毁或超时立即失败，smoke-window.test.cjs
+script/lib/ui-asset-check.mjs	检查发行前端归档的退役资产和 Windows 字体证据	通过字体、字形哈希、禁用资源和窗口几何断言验证，成品需平台
+script/lib/vendor-build.mjs	编译本地依赖源及前缀 CSS	拒绝输出重定向、编译失败与空源码，vendor 测试
+script/lib/vendor-notices.mjs	收集内置第三方组件、修改记录与实际许可	必需许可证缺少会失败，可选文件仅忽略不存在，build.test.cjs
+script/lib/vendor-vite.mjs	查找生成的本地依赖与监听重建后重启 Vite	合并重复文件事件并报告重启错误，desktop-vite 与 vendor 检查
+script/licia-migration-status.mjs	审计 Licia 已迁移、回退及排除源覆盖	未知或缺失入口直接终止，给出变更计算而非运行保证
+script/native-video-resources.mjs	从固定材料暂存并验证 Harmony 原生视频库	摘要失败触发重建，库写临时文件后重命名，native-video-resources.test.cjs
+script/nsis/shortcuts.nsh	写入链接 AppUserModelID 并清理卸载链接与 Jump List	COM 返回值及接口释放分支复核，Windows 安装与跳转列表为真实验收
+script/pack.mjs	包装已暂存桌面目录为不同平台的正式包	发布标志、MIT 候选、Harmony/iOS 内容检查及 NSIS 临时模板清理，release-pack
+script/platform-backend-resources.mjs	读取 Android 后端的固定平台版本、长度与哈希	错误平台清单或篡改文件阻止构建，build.test.cjs
+script/prepare-dev5-upgrade.mjs	获取固定的 dev.5 升级基线	仅 hosted runner 和允许平台，检查下载摘要，未请求真实发布
+script/prepare-nsis-sources.py	从固定 NSIS 源归档构造发布源码附件	摘要、临时抽取、解包工具退出状态及异常清理已复核，特定危险路径回归由父任务处理
+script/print-desktop-preload-types.cjs	输出当前主 preload 的 TypeScript 合约	编译配置和诊断都可导致退出失败，desktop-preload 类型 test
+script/profile-screencast-start.cjs	记录真实设备投屏各启动阶段的耗时和错误	失败阶段标记且保留错误，要求单设备，未执行真实捕获
+script/resources.mjs	下载锁定 HDC 与 uitestkit 并原子安装到目标	固定版本和摘要、拆包回滚与缓存文件保留，构建资源测试和平台 init
+script/smoke-app.mjs	真实安装启动、侧栏、缩放及资产验证	隔离已装可执行文件，触发失败时清理自己启动的进程树，成品待平台验收
+script/test-licia.mjs	在生产或隔离 fallback 上运行 Licia Node 用例	拒绝未知、排除和未复核的外部夹具，Mocha 超时及临时输出
+script/ui-preview/README.md	本地虚拟前端预览启动说明	核对主题和故障场景参数，仅供视觉 fixture
+script/ui-preview/main.cjs	启动独立 Electron 视觉夹具并限定预览目录	异常返回失败并释放，不接触实际设备，路径门槛本轮已补
+script/ui-preview/preload.cjs	向预览页注入模拟设备、应用和主题 IPC	实际投屏、HDC 操作明确抛出，故障通过 UI_ERROR 驱动
+script/ui-preview/sample-screen.png	预览使用的固定截图样本	PNG 资产，无脚本入口或设备操作，配合预览渲染
+script/verify-dev5-ios-deps.py	离线查历史依赖提交、冻结包与宽许可证据	对固定 Git blob、归档成员和摘要逐项判断，历史工件未联网重新获取

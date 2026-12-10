@@ -23,6 +23,10 @@ Test-Path resources/uitestkit_sdk
 
 仓库要求 Node >=22.12.0，CI 使用 Node 22。`package-lock.json` 随仓库跟踪，日常安装使用 `npm ci`，postinstall 自动编译本地 HDC/Licia/Luna；更改依赖时使用 `npm install` 并同时提交锁文件。Electron 固定为 45.0.0，标题栏依赖使用兼容它的 4.4.1 系列。
 
+发行目录以根锁文件为基准生成与精简清单配套的 `dist/package-lock.json`，并执行 `npm ci --omit=dev`。应用类型检查运行 `npm run check:types`，由 CI 和本地验证共用。Scrcpy Plus 的安装版更新验收使用 `.github/workflows/plus-update-acceptance.yml`，输入两次成功的发行构建及稳定、Beta 期望版本。
+
+iOS 签名和设备助手的资源清单记录普通文件的摘要、框架符号链接及空目录。复用构建缓存、复制到发行目录和封装签名前都核对成员集合。WDA 压缩包只有在摘要校验成功后才替换本地缓存。CLI 独立包每次重建所带的自动化技能目录，以免旧文档随增量构建发布。
+
 ## 首次准备与启动
 
 需要实际启动/构建时，在仓库根目录执行：

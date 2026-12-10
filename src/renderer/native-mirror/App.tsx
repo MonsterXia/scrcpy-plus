@@ -52,11 +52,12 @@ export default observer(function App() {
   const createInputFlow = () => new NativeInputFlow(input => main.nativeMirrorInput(input), () => setError('plusNativeInputError'))
   const touching = useRef(false)
   const pointer = useRef<number | null>(null)
+  const touchEpoch = useRef<number | undefined>(undefined)
   const lastPoint = useRef({ x: 0, y: 0 })
   const android = info?.target.platform === 'android'
   const iosUsb = info?.target.platform === 'ios' && info.target.transport === 'usb'
   const interactive = android || iosUsb
-  const display = useRef<{ width: number; height: number; rotation: number } | undefined>(undefined)
+  const display = useRef<NativeMirrorInput['display']>(undefined)
   const title = info?.target.mirrorTitle || t('screencast')
   useEffect(() => preload.setTitle(title), [title])
   useEffect(() => {
@@ -65,19 +66,25 @@ export default observer(function App() {
     }
   }, [iosUsb, connectionIssue, status])
   const send = (input: NativeMirrorInput) => {
+    const coordinate = input.type === 'scroll' || (input.type === 'touch' && ['down','move'].includes(input.action))
+    if (coordinate && (!display.current || (android && !display.current.geometryEpoch))) return false
+    if (android && input.type === 'touch' && input.action === 'move' && touchEpoch.current !== display.current?.geometryEpoch) return false
+    const message = display.current && (input.type === 'touch' || input.type === 'scroll')
+      ? { ...input, display: display.current } : input
     if (iosUsb) {
-      if (!display.current && (input.type === 'scroll' || (input.type === 'touch' && ['down','move'].includes(input.action)))) return false
-      return inputFlow.current!.send({ ...input, display: display.current })
+      return inputFlow.current!.send(message)
     }
-    void main.nativeMirrorInput(input).catch(() => setError('plusNativeInputError'))
+    void main.nativeMirrorInput(message).catch(() => setError('plusNativeInputError'))
     return true
   }
   useEffect(() => {
     inputFlow.current = createInputFlow()
     const frames = new AutomationFrameSource(main, () => canvas.current)
-    let active = true, id: string | undefined, usbInput = false
+    let active = true, id: string | undefined, usbInput = false, androidInput = false
     let connectionState: MirrorSession['state'] = 'starting'
+    let pendingVideoPaint = false, videoPainted = false
     let decoder: H264Decoder | undefined
+    let decoderGeometry: number | undefined
     let hasFrame = false, lastFit = '', format = '', rotation = 0
     let frameTail = Promise.resolve(), generation = 0
     const invalidate = (state: 'starting' | 'disconnected' | 'error') => {
@@ -101,18 +108,33 @@ export default observer(function App() {
     // Wrapped status text and platform titlebars change the non-video inset.
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(fitCanvas)
     if (canvas.current) observer?.observe(canvas.current)
-    const createDecoder = () => {
+    const createDecoder = (geometryEpoch?: number) => {
       const epoch = generation
+      let painted = false
       return new H264Decoder(frame => {
       try {
         const element = canvas.current
-        if (!active || epoch !== generation || !element) return
+        if (!active || epoch !== generation || geometryEpoch !== decoderGeometry || !element) return
         if (element.width !== frame.displayWidth || element.height !== frame.displayHeight) {
           element.width = frame.displayWidth; element.height = frame.displayHeight
         }
         hasFrame = true; fitCanvas()
         const context = element.getContext('2d')
-        if (context) { context.drawImage(frame, 0, 0); presented.current = true; setError(current => current === 'plusNativeDecodeError' ? '' : current); display.current = { width: element.width, height: element.height, rotation }; frames.presented(rotation) }
+        if (context) {
+          context.drawImage(frame, 0, 0); presented.current = true
+          videoPainted = true
+          setError(current => current === 'plusNativeDecodeError' ? '' : current)
+          display.current = { width: element.width, height: element.height, rotation, ...(geometryEpoch && { geometryEpoch }) }
+          frames.presented(rotation)
+          if (androidInput && touching.current && touchEpoch.current !== geometryEpoch) {
+            touching.current = false; pointer.current = null
+            void main.nativeMirrorInput({ type: 'touch', action: 'up', ...lastPoint.current }).catch(() => {})
+          }
+          if (!painted && Number.isSafeInteger(frame.timestamp)) {
+            painted = true
+            void main.nativeMirrorAck(frame.timestamp, true).catch(() => {})
+          }
+        }
       } finally { frame.close() }
     }, error => {
       console.error('Native video decode failed', error)
@@ -128,13 +150,19 @@ export default observer(function App() {
       frameTail = frameTail.then(async () => {
         if (!active || epoch !== generation) return
         const nextFormat = packet.format || 'h264'
-        if (format !== nextFormat) { display.current = undefined; format = nextFormat; frames.reset(); decoder?.destroy(); decoder = undefined }
+        if (packet.format === 'png' && pendingVideoPaint && videoPainted) return
+        if (format !== nextFormat) {
+          format = nextFormat
+          if (!pendingVideoPaint) {
+            display.current = undefined; frames.reset(); decoder?.destroy(); decoder = undefined
+          }
+        }
         rotation = packet.rotation || 0
         if (packet.format === 'png') {
           const bitmap = await createImageBitmap(new Blob([new Uint8Array(packet.data)], { type: 'image/png' }))
           try {
             const element = canvas.current
-            if (!active || epoch !== generation || !element) return
+            if (!active || epoch !== generation || !element || (pendingVideoPaint && videoPainted)) return
             element.width = bitmap.width; element.height = bitmap.height
             const context = element.getContext('2d')
             if (context) {
@@ -145,9 +173,15 @@ export default observer(function App() {
             }
           } finally { bitmap.close() }
         } else {
-          if (packet.reset || !decoder) { frames.reset(); decoder?.destroy(); decoder = createDecoder() }
+          if (packet.reset || !decoder || packet.geometryEpoch !== decoderGeometry) {
+            frames.reset()
+            decoder?.destroy()
+            decoderGeometry = packet.geometryEpoch
+            decoder = createDecoder(decoderGeometry)
+          }
           if (packet.configuration) decoder.push(packet.configuration, { config: true, timestamp: packet.timestamp })
-          decoder.push(packet.data, { timestamp: packet.timestamp, config: packet.config, keyFrame: packet.keyFrame })
+          // This native decoder uses the packet sequence as its output token.
+          decoder.push(packet.data, { timestamp: packet.sequence, config: packet.config, keyFrame: packet.keyFrame })
         }
       }).catch(() => { if (active && epoch === generation) { display.current = undefined; frames.reset('error'); setError('plusNativeDecodeError') } })
         .finally(() => { void main.nativeMirrorAck(packet.sequence).catch(() => {}) })
@@ -164,6 +198,9 @@ export default observer(function App() {
         }
         if (session.state !== connectionState && (session.state === 'error' || session.state === 'disconnected' || session.state === 'starting')) invalidate(session.state)
         connectionState = session.state
+        const videoStarting = session.videoMode === 'video-starting'
+        if (videoStarting && !pendingVideoPaint) videoPainted = false
+        pendingVideoPaint = videoStarting
         setStatus(session.state); setConnectionIssue(session.connectionIssue)
         setVideoMode(session.videoMode || 'screenshot')
       }
@@ -172,7 +209,8 @@ export default observer(function App() {
       try {
         const value = await main.nativeMirrorInfo()
         if (!active) return
-        id = value.id; usbInput = value.target.platform === 'ios' && value.target.transport === 'usb'; setInfo(value); setStatus(value.state); setConnectionIssue(value.connectionIssue)
+        id = value.id; usbInput = value.target.platform === 'ios' && value.target.transport === 'usb'; androidInput = value.target.platform === 'android'; setInfo(value); setStatus(value.state); setConnectionIssue(value.connectionIssue)
+        pendingVideoPaint = value.videoMode === 'video-starting'
         setVideoMode(value.videoMode || 'screenshot')
         await main.nativeMirrorOpen()
       } catch { if (active) setStatus('error') }
@@ -270,6 +308,7 @@ export default observer(function App() {
         event.preventDefault()
         if (!send({ type: 'touch', action: 'down', ...p })) return
         event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId)
+        touchEpoch.current = display.current?.geometryEpoch
         touching.current = true; pointer.current = event.pointerId; lastPoint.current = p
       }}
       onPointerMove={event => {

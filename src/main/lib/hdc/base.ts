@@ -1,4 +1,5 @@
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
+import type { IAppDeviceScope } from 'common/types'
 import getPort from 'licia/getPort'
 import log from 'share/common/log'
 import { handleEvent } from 'share/main/lib/util'
@@ -12,7 +13,7 @@ type TargetState = {
   lifetime: AbortController
   values: Map<number | undefined, Map<string, unknown>>
   pid: PidLifetime
-  forwards: Map<string, Promise<number>>
+  forwards: Map<string, DesktopForward>
 }
 type ServiceState = {
   options: DeviceClient['options'] | undefined
@@ -34,6 +35,22 @@ let service: ServiceState | undefined
 
 let nextGeneration = 0
 const endpointOwners = new Map<string, AbortController>()
+const daemonIdentities = new Map<string, { identity: string; revision: number }>()
+
+const endpointAddress = (host?: string, port?: number) => JSON.stringify([host, port])
+
+export function observeHdcDaemon(host: string, port: number, identity: string) {
+  const address = endpointAddress(host, port)
+  const previous = daemonIdentities.get(address)
+  if (previous?.identity === identity) return false
+  const revision = (previous?.revision ?? -1) + 1
+  daemonIdentities.set(address, { identity, revision })
+  if (!previous) return false
+  for (const [key, attempt] of unconfirmedForwards) {
+    if (attempt.address === address && attempt.revision < revision) resolveForward(key, attempt)
+  }
+  return true
+}
 
 function currentService(force = false): ServiceState {
   // hdc.ts exposes the live client's options through a getter. A replacement
@@ -42,7 +59,7 @@ function currentService(force = false): ServiceState {
   const { host, port } = options ?? {}
   if (force || !service || service.options !== options || service.host !== host || service.port !== port) {
     const previous = service
-    const address = JSON.stringify([host, port])
+    const address = endpointAddress(host, port)
     const priorOwner = endpointOwners.get(address)
     const authority = new AbortController()
     service = { options, host, port, authority, lifetime: new AbortController(), targets: new Map() }
@@ -70,12 +87,17 @@ export function invalidateHdcTarget(connectKey: string) {
   target?.lifetime.abort(new Error('HDC device lifetime changed'))
 }
 
-export function bindHdcRoute(connectKey: string) {
+export function bindHdcRoute(connectKey: string, expectedGeneration?: number) {
   const service = currentService()
   const { host, port, bin } = service.options ?? {}
   if (!host || port === undefined) throw new Error('HDC endpoint is unavailable')
   const endpoint = { host, port, bin: bin || 'hdc' }
+  const address = endpointAddress(host, port)
+  const daemonRevision = daemonIdentities.get(address)?.revision ?? 0
   const target = targetState(service, connectKey)
+  if (expectedGeneration !== undefined && expectedGeneration !== target.generation) {
+    throw new Error('HDC device lifetime changed')
+  }
   const targetSignal = target.lifetime.signal
   const authoritySignal = AbortSignal.any([service.authority.signal, targetSignal])
   const assertCurrent = () => {
@@ -97,6 +119,7 @@ export function bindHdcRoute(connectKey: string) {
       currentService()
       return !authoritySignal.aborted
     },
+    daemonReplaced: () => (daemonIdentities.get(address)?.revision ?? 0) > daemonRevision,
     async shell(command: string) {
       assertCurrent()
       const output = await shell(connectKey, command)
@@ -105,9 +128,9 @@ export function bindHdcRoute(connectKey: string) {
     },
     async forward(remote: string) {
       assertCurrent()
-      const local = await forwardTcp(connectKey, remote)
-      assertCurrent()
-      return local
+      const lease = await forwardTcp(connectKey, remote)
+      try { assertCurrent(); return lease }
+      catch (error) { await lease.release().catch(() => {}); throw error }
     },
   }
 }
@@ -200,8 +223,9 @@ export async function shell(
     lifetime.signal.throwIfAborted()
   }
   const target = await client.getTarget(connectKey)
-  const channel = await target.shell(script, assertCurrent)
-  const reply = (await channel.readAll()).toString('utf8')
+  const signal = AbortSignal.any([startedOn.lifetime.signal, lifetime.signal, AbortSignal.timeout(15000)])
+  const channel = await target.shell(script, assertCurrent, signal)
+  const reply = (await finiteReply(channel, () => channel.readAll(), signal)).toString('utf8')
   return batched ? reply.split(batchDelimiter).map(part => part.trim()) : reply.trim()
 }
 
@@ -225,10 +249,40 @@ export async function reserveWebviewPort() {
   }
 }
 
+async function finiteReply<T>(
+  channel: { socket?: { destroy(error?: Error): void }; end?(): void },
+  work: () => Promise<T>,
+  signal: AbortSignal,
+) {
+  const cancellation = Promise.withResolvers<never>()
+  const abort = () => {
+    channel.socket?.destroy(signal.reason)
+    cancellation.reject(signal.reason)
+  }
+  signal.addEventListener('abort', abort, { once: true })
+  try {
+    signal.throwIfAborted()
+    return await Promise.race([work(), cancellation.promise])
+  } finally {
+    signal.removeEventListener('abort', abort)
+    channel.end?.()
+  }
+}
+
 type UnconfirmedForward = {
+  address: string
+  revision: number
+  owner: AbortSignal
+  confirmed: boolean
   lease: Awaited<ReturnType<typeof reserveWebviewPort>>
   failure: unknown
 }
+type DesktopForward = {
+  references: number
+  resource: Promise<{ port: number; remove?(): Promise<void> }>
+  closing?: Promise<void>
+}
+interface WebviewPortLease { port: number; release(): Promise<void> }
 const unconfirmedForwards = new Map<string, UnconfirmedForward>()
 
 function resolveForward(authority: string, attempt: UnconfirmedForward) {
@@ -236,19 +290,45 @@ function resolveForward(authority: string, attempt: UnconfirmedForward) {
   attempt.lease.release()
 }
 
-export async function forwardTcp(connectKey: string, remote: string) {
+export async function forwardTcp(connectKey: string, remote: string): Promise<WebviewPortLease> {
   const service = currentService()
   const { forwards, lifetime } = targetState(service, connectKey)
+  const address = endpointAddress(service.host, service.port)
+  const revision = daemonIdentities.get(address)?.revision ?? 0
+  const replaced = () => (daemonIdentities.get(address)?.revision ?? 0) > revision
+  const authoritySignal = AbortSignal.any([service.authority.signal, lifetime.signal])
   const assertCurrent = () => {
     requireCurrentService(service)
-    lifetime.signal.throwIfAborted()
+    authoritySignal.throwIfAborted()
   }
-  const existing = forwards.get(remote)
-  if (existing) return existing
-
-  const request = openForward().finally(() => forwards.delete(remote))
-  forwards.set(remote, request)
-  return request
+  let entry = forwards.get(remote)
+  if (entry?.closing) {
+    await entry.closing.catch(() => {})
+    assertCurrent()
+    return forwardTcp(connectKey, remote)
+  }
+  if (!entry) {
+    entry = { references: 0, resource: openForward() }
+    forwards.set(remote, entry)
+  }
+  const owned = entry
+  let released = false
+  owned.references++
+  try {
+    const resource = await owned.resource
+    return { port: resource.port, async release() {
+      if (released) return
+      released = true
+      if (--owned.references) return
+      owned.closing = Promise.resolve().then(() => resource.remove?.()).finally(() => {
+        if (forwards.get(remote) === owned) forwards.delete(remote)
+      })
+      await owned.closing
+    } }
+  } catch (error) {
+    if (forwards.get(remote) === owned) forwards.delete(remote)
+    throw error
+  }
 
   async function openForward() {
     const authority = JSON.stringify([service.host, service.port, connectKey, remote])
@@ -261,11 +341,13 @@ export async function forwardTcp(connectKey: string, remote: string) {
     // one listing is insufficient evidence that its outstanding write failed.
     const unconfirmed = unconfirmedForwards.get(authority)
     if (unconfirmed) {
-      if (!mappings.some(row => row.local === unconfirmed.lease.local && row.remote === remote)) {
-        throw unconfirmed.failure
+      if (unconfirmed.owner.aborted) throw unconfirmed.failure
+      if (mappings.some(row => row.local === unconfirmed.lease.local && row.remote === remote)) {
+        unconfirmed.confirmed = true
+        return ownedResource(unconfirmed)
       }
+      if (!unconfirmed.confirmed) throw unconfirmed.failure
       resolveForward(authority, unconfirmed)
-      return unconfirmed.lease.port
     }
 
     for (const mapping of mappings) {
@@ -273,7 +355,7 @@ export async function forwardTcp(connectKey: string, remote: string) {
       const tcp = /^tcp:([0-9]+)$/.exec(mapping.local)
       if (!tcp) continue
       const port = Number(tcp[1])
-      if (port > 0 && port <= 65535 && !reservedPorts.has(port)) return port
+      if (port > 0 && port <= 65535 && !reservedPorts.has(port)) return { port }
     }
 
     const lease = await reserveWebviewPort()
@@ -281,42 +363,63 @@ export async function forwardTcp(connectKey: string, remote: string) {
     try {
       assertCurrent()
       const channel = await target.transport()
+      try { assertCurrent() } catch (error) { channel.end(); throw error }
+      const pending: UnconfirmedForward = { address, revision, owner: authoritySignal, lease,
+        confirmed: false, failure: new Error('HDC forward is awaiting confirmation') }
+      unconfirmedForwards.set(authority, pending)
+      attempted = true
+      let reply: string
       try {
-        assertCurrent()
-        const pending: UnconfirmedForward = { lease, failure: new Error('HDC forward is awaiting confirmation') }
-        unconfirmedForwards.set(authority, pending)
-        attempted = true
-        let reply: string
-        try {
-          // Keep the existing hdckit request and acknowledgement contract, with
-          // the write boundary separated from transport setup and readiness.
+        reply = await finiteReply(channel, async () => {
           await channel.send(Buffer.from('fport ' + lease.local + ' ' + remote))
-          reply = (await channel.readValue()).toString('utf8')
-        } catch (error) {
-          pending.failure = error
-          throw error
-        }
-        if (!reply.trim()) {
-          pending.failure = new Error(reply)
-          throw pending.failure
-        }
-        resolveForward(authority, pending)
-        if (!reply.includes('OK')) throw new Error(reply)
-        assertCurrent()
-        return lease.port
-      } finally {
-        channel.end()
+          return (await channel.readValue()).toString('utf8')
+        }, AbortSignal.timeout(10000))
+      } catch (error) {
+        pending.failure = error
+        throw error
       }
+      if (/^\s*(?:\[(?:Fail|E\d{6})\]|error:|failed\b)/im.test(reply)) {
+        resolveForward(authority, pending)
+        throw new Error(reply)
+      }
+      if (!/^(?:(?:forwardport|fport)\s+result:\s*)?OK[.!]?$/i.test(reply.trim()))
+        throw pending.failure
+      pending.confirmed = true
+      const resource = ownedResource(pending)
+      try { assertCurrent(); return resource }
+      catch (error) { await resource.remove().catch(() => {}); throw error }
     } finally {
       if (!attempted) lease.release()
+    }
+
+    function ownedResource(attempt: UnconfirmedForward) {
+      return { port: attempt.lease.port, async remove() {
+        if (replaced()) { resolveForward(authority, attempt); return }
+        authoritySignal.throwIfAborted()
+        const rows = await target.listForwards()
+        authoritySignal.throwIfAborted()
+        const records = rows.filter(row => row.local === attempt.lease.local)
+        if (records.length > 1 || records.some(row => row.remote !== remote))
+          throw new Error('HDC WebView forward ownership changed')
+        if (records.length === 1)
+          await target.removeForward(attempt.lease.local, remote, () => authoritySignal.throwIfAborted())
+        authoritySignal.throwIfAborted()
+        resolveForward(authority, attempt)
+      } }
     }
   }
 }
 
-export async function init(c: DeviceClient) {
+export function init(c: DeviceClient) {
   client = c
   currentService(true)
-  handleEvent('getProcesses', getProcesses)
+  handleEvent('getProcesses', async (key: string, scope?: IAppDeviceScope) => {
+    if (typeof scope?.connectionGeneration !== 'number') throw new Error('HarmonyOS app device scope is unavailable')
+    const route = bindHdcRoute(key, scope.connectionGeneration)
+    const rows = await readProcessList(route.shell)
+    route.assertCurrent()
+    return { rows, scope: { connectionGeneration: route.generation } }
+  })
 }
 
 export function getTargetStore(connectKey: string, key: string, port?: number): any {

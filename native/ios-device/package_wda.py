@@ -1,5 +1,5 @@
 """Prepare redistributable unsigned WDA input. Never include local signing profiles."""
-import plistlib, stat, sys, zipfile
+import os, plistlib, stat, sys, tempfile, zipfile
 from pathlib import Path
 
 def package(app, output):
@@ -9,6 +9,13 @@ def package(app, output):
     info=plistlib.loads((app/'Info.plist').read_bytes())
     if info['CFBundleIdentifier']!='io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner': raise ValueError('Unexpected WDA bundle')
     output.parent.mkdir(parents=True,exist_ok=True)
+    # Publish a complete IPA only after the source tree has been read.
+    with tempfile.TemporaryDirectory(prefix='.wda-ipa-', dir=output.parent) as staging:
+        staged = Path(staging) / 'WDA.ipa'
+        write_package(app, files, info, staged)
+        os.replace(staged, output)
+
+def write_package(app, files, info, output):
     with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as z:
         for p in files:
             relative=p.relative_to(app)

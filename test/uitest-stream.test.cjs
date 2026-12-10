@@ -71,3 +71,17 @@ test('invalid request deadlines cannot write a control packet', async () => {
   }
   assert.equal(writes, 0)
 })
+
+test('an invalid UITest frame retires the channel and releases pending ordinary requests immediately', async () => {
+  const { connection, frames } = fixture()
+  let destroyed = false
+  connection.socket = { write() {}, destroy() { destroyed = true } }
+  const rejected = assert.rejects(connection.sendMessage({ method: 'getDisplaySize' }, 500), /invalid UITest frame/i)
+  const invalid = packet(1, 'unavailable')
+  invalid[invalid.length - 1] = 0
+  connection.onData(invalid)
+  await rejected
+  assert.equal(destroyed, true)
+  connection.onData(packet(1, 'ignored'))
+  assert.deepEqual(frames, [])
+})

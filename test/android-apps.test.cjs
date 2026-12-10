@@ -119,6 +119,27 @@ test('package mutations confirm results and act only on the current user', async
   await assert.rejects(failed.apps.androidStopBundle(key, pkg), /failed/)
 })
 
+test('catalog scope rejects stale destructive actions and pins successful operations to its Android user', async () => {
+  let activeUser = '12'
+  const { apps, calls } = fixture({
+    'am get-current-user': () => activeUser,
+    'pm list packages --user 12': `package:${pkg}`,
+    'pm help': supported,
+    [`dumpsys package ${pkg}`]: metadata,
+    [`pm clear --user 12 ${pkg}`]: 'Success',
+  })
+  const { names, scope } = await apps.androidGetBundleCatalog(key)
+  assert.equal(scope.androidUserId, '12')
+  const [info] = await apps.androidGetBundleInfos(key, [...names], undefined, scope.androidUserId)
+  assert.equal(info.bundleName, pkg)
+  await apps.androidCleanBundleData(key, pkg, undefined, scope.androidUserId)
+  activeUser = '24'
+  await assert.rejects(apps.androidCleanBundleData(key, pkg, undefined, scope.androidUserId), /user changed/)
+  await assert.rejects(apps.androidUninstallBundle(key, pkg, undefined, scope.androidUserId), /user changed/)
+  await assert.rejects(apps.androidGetBundleInfos(key, [...names], undefined, scope.androidUserId), /user changed/)
+  assert.deepEqual(calls.filter(command => /^pm (?:clear|uninstall)/.test(command)), [`pm clear --user 12 ${pkg}`])
+})
+
 test('rejects invalid package and component arguments before opening ADB', async () => {
   const { apps, calls } = fixture({})
   assert.throws(() => apps.androidGetBundleInfos(key, [pkg, '-x']))

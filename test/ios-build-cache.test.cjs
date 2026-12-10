@@ -65,6 +65,8 @@ test('provisioning refreshes an existing default unsigned app before packaging i
   write(isideloadLicense, fs.readFileSync(isideloadLicense))
   write(lgplLicense, fs.readFileSync(lgplLicense))
   write('script/build-ios-provisioning.mjs', fs.readFileSync('script/build-ios-provisioning.mjs'))
+  write('script/ios-provisioning-resources.mjs', fs.readFileSync('script/ios-provisioning-resources.mjs'))
+  write('vendor/ios-wda/LICENSE', 'fixture')
   const app = 'build/ios-wda/unsigned/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app'
   write(app, 'previous Runner')
   // Only the expensive/external compilation boundary is replaced. Real build
@@ -87,6 +89,7 @@ function provisioningBuild(t) {
   write(isideloadLicense, fs.readFileSync(isideloadLicense))
   write(lgplLicense, fs.readFileSync(lgplLicense))
   write('script/build-ios-provisioning.mjs', fs.readFileSync('script/build-ios-provisioning.mjs'))
+  write('script/ios-provisioning-resources.mjs', fs.readFileSync('script/ios-provisioning-resources.mjs'))
   for (const file of ['LICENSES/MIT.txt', 'native/ios-sign/Cargo.toml', 'native/ios-sign/Cargo.lock', 'native/ios-sign/src/main.rs', 'native/ios-device/device.py', 'native/ios-device/usb_services.py', 'native/ios-device/workspace.py', 'native/ios-device/web_inspection.py', 'native/ios-device/ios-device.spec', 'native/ios-device/requirements.lock', 'native/ios-device/package_wda.py', 'native/ios-device/validate_ipa.py', 'native/ios-device/notices.py', 'script/ios-wda.mjs', 'vendor/ios-wda/session-ownership.patch', 'vendor/ios-wda/LICENSE']) write(file, 'fixture')
   write('vendor/ios-wda/manifest.json', JSON.stringify({ commit: 'fixture' }))
   write('input.ipa', 'unsigned Runner')
@@ -183,4 +186,36 @@ test('provisioning manifest hashes framework files without reading directory sym
   assert.equal(repaired.status, 0, repaired.stderr)
   assert.match(repaired.stdout, /cargo invoked/)
   assert.equal(fs.readFileSync(path.join(output, 'device/_internal/Python.framework/Python'), 'utf8'), 'runtime')
+})
+
+test('WDA archive reuses valid cached bytes and replaces a bad cache only after verification', async t => {
+  const { cacheWdaArchive } = await import('../script/ios-wda.mjs')
+  const { root, write } = fixture(t)
+  const archive = path.join(root, 'pinned.tar.gz')
+  const expected = Buffer.from('pinned archive payload')
+  const manifest = { archive: 'https://example.test/pinned.tar.gz', sha256: hash(expected) }
+  let requests = 0
+  const download = async () => { requests++; return new Response(expected) }
+  write('pinned.tar.gz', 'truncated')
+  await assert.rejects(cacheWdaArchive(archive, manifest, async () => new Response('wrong')), /checksum mismatch/)
+  await assert.rejects(cacheWdaArchive(archive, manifest, async () => new Response(new ReadableStream({
+    pull(controller) { controller.error(new Error('download interrupted')) },
+  }))), /interrupted/)
+  assert.equal(fs.readFileSync(archive, 'utf8'), 'truncated')
+  await cacheWdaArchive(archive, manifest, download)
+  await cacheWdaArchive(archive, manifest, download)
+  assert.equal(requests, 1)
+  assert.deepEqual(fs.readFileSync(archive), expected)
+  assert.deepEqual(fs.readdirSync(root), ['pinned.tar.gz'])
+})
+
+test('provisioning rebuilds a cached resource tree with an unexpected member', t => {
+  const { build, output } = provisioningBuild(t)
+  const first = build()
+  assert.equal(first.status, 0, first.stderr)
+  fs.writeFileSync(path.join(output, 'device/old-build.txt'), 'obsolete')
+  const repaired = build()
+  assert.equal(repaired.status, 0, repaired.stderr)
+  assert.match(repaired.stdout, /cargo invoked/)
+  assert.equal(fs.existsSync(path.join(output, 'device/old-build.txt')), false)
 })

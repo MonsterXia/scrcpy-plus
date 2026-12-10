@@ -86,11 +86,21 @@ test('readAll returns complete frames before EOF and releases read listeners', {
   const peer = await host.peer
   const socket = connection.socket
   const all = connection.readAll()
-  peer.end(Buffer.concat([frame('one'), frame(''), frame('two'), Buffer.from([0, 0, 0, 5, 65])]))
+  peer.end(Buffer.concat([frame('one'), frame(''), frame('two')]))
   assert.deepEqual(await all, Buffer.from('onetwo'))
   assert.equal(socket.listenerCount('readable'), 0)
   assert.equal(connection.socket, null)
   assert.deepEqual(await connection.readAll(), Buffer.alloc(0))
+})
+
+test('readAll rejects an incomplete frame following prior valid frames', { timeout: 5000 }, async t => {
+  const host = await endpoint(t)
+  const connection = new Connection({ host: host.host, port: host.port })
+  await connection.connect()
+  const peer = await host.peer
+  const all = connection.readAll()
+  peer.end(Buffer.concat([frame('one'), Buffer.from([0, 0, 0, 5, 65])]))
+  await assert.rejects(all, /HDC channel closed/)
 })
 
 test('the reader rejects a missing connection and invalid byte counts before waiting', async () => {

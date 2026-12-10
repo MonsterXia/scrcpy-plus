@@ -3,6 +3,7 @@ import type { ReadableStream } from "@yume-chan/stream-extra";
 import {
     BufferedReadableStream,
     PushReadableStream,
+    tryCancel,
 } from "@yume-chan/stream-extra";
 
 import type { Init } from "../../2_3/impl/init.js";
@@ -21,10 +22,12 @@ export async function parseAudioStreamMetadata(
     // Server will send `0x00_00_00_00` and `0x00_00_00_01` even if `sendCodecMeta` is false
     switch (codecMetadataValue) {
         case 0x00_00_00_00:
+            await tryCancel(buffered);
             return {
                 type: "disabled",
             };
         case 0x00_00_00_01:
+            await tryCancel(buffered);
             return {
                 type: "errored",
             };
@@ -82,17 +85,19 @@ export async function parseAudioStreamMetadata(
         type: "success",
         codec,
         stream: new PushReadableStream<Uint8Array>(async (controller) => {
-            // Put the first 4 bytes back
-            await controller.enqueue(buffer);
-
-            const stream = buffered.release();
-            const reader = stream.getReader();
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) {
-                    break;
+            const reader = buffered.release().getReader();
+            const cancel = () => { void tryCancel(reader); };
+            controller.abortSignal.addEventListener("abort", cancel);
+            try {
+                // Put the first four bytes back when the server sends no codec header.
+                if (!await controller.enqueue(buffer)) return;
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done || !await controller.enqueue(value)) return;
                 }
-                await controller.enqueue(value);
+            } finally {
+                controller.abortSignal.removeEventListener("abort", cancel);
+                reader.releaseLock();
             }
         }),
     };

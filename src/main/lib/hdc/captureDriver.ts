@@ -134,7 +134,8 @@ export class CaptureUiDriver extends UiDriver {
     return this
   }
   async startOwnedCapture(scope: CaptureScope, scale: number, preferVideo = true) {
-    const capture = this.capture = { scope, scale, videoReceived: false }
+    const capture: NonNullable<CaptureUiDriver['capture']> = { scope, scale, videoReceived: false }
+    this.capture = capture
     const startJpeg = async () => {
       try {
         await registration.run({ driver: this, scope }, () =>

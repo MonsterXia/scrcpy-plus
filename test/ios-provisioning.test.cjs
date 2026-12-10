@@ -91,6 +91,41 @@ test('late restore cannot overwrite successful login',async()=>{
  const m=new IosProvisioning({now:()=>0,isBusy:()=>false,save:async()=>{},run:async(k,p)=>p.op==='account'?new Promise(r=>finishRestore=r):{authenticated:true,teams:[{id:'TEAM123456'}]}},{devices:{}},()=>{})
  const pending=m.restore();await m.login('01234567','test@example.com','not-a-real-password');finishRestore({authenticated:false});await pending;assert.equal(m.status('01234567').authenticated,true)
 })
+
+for (const operation of ['login', 'logout']) {
+  test(`cancelled ${operation} reads the committed account independently of the window`, async () => {
+    const started = Promise.withResolvers(), reconcile = Promise.withResolvers()
+    let authenticated = operation === 'logout'
+    const f = fixture({ run: async (_kind, request, _emit, signal) => {
+      if (request.op === operation) {
+        authenticated = !authenticated
+        started.resolve()
+        await new Promise((_, reject) => signal.addEventListener('abort', () => reject(Error('cancelled')), { once: true }))
+      }
+      if (f.calls.length > 2) {
+        assert.equal(signal.aborted, false)
+        await reconcile.promise
+      }
+      return { authenticated, teams: authenticated ? [{ id: 'OTHER12345', name: 'Other Team' }] : [] }
+    } })
+    await f.manager.restore()
+    const caller = new AbortController()
+    const action = operation === 'login'
+      ? f.manager.login('01234567', 'synthetic@example.com', 'synthetic', caller.signal)
+      : f.manager.logout('01234567', caller.signal)
+    const rejected = assert.rejects(action, /cancelled/)
+    await started.promise
+    caller.abort()
+    await new Promise(setImmediate)
+    assert.deepEqual(f.calls.map(([, op]) => op), ['account', operation, 'account'])
+    await assert.rejects(f.manager.logout('01234568'), /busy/)
+    reconcile.resolve()
+    await rejected
+    assert.equal(f.manager.status('01234567').authenticated, operation === 'login')
+    assert.equal(f.data.team, undefined)
+    assert.equal(f.manager.managed('01234567'), true)
+  })
+}
 test('unknown WDA availability never allows renewal',async()=>{
  const f=fixture({inspect:{installed:true,expiresAt:1,ready:false,busy:false,availability:'unknown'}})
  await assert.rejects(f.manager.prepare('01234567'));assert.equal(f.calls.length,1)

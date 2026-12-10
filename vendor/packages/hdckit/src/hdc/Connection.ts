@@ -7,8 +7,11 @@ import Emitter from 'licia/Emitter'
 import type { ClientOptions } from '../types'
 import ChannelHandShake from './ChannelHandShake'
 
-class ChannelEOF extends Error {
+export class ChannelEOF extends Error {
   constructor() { super('ended') }
+}
+class ChannelClosed extends Error {
+  constructor() { super('HDC channel closed') }
 }
 
 // Node's Readable.read() accepts counts up to 1 GiB.
@@ -24,6 +27,7 @@ function readBlock(socket: Socket, length: number): Promise<Buffer> {
   if (length === 0) return Promise.resolve(Buffer.alloc(0))
   if (socket?.errored) return Promise.reject(socket.errored)
   if (!socket || socket.readableEnded) return Promise.reject(new ChannelEOF())
+  if (socket.destroyed) return Promise.reject(new ChannelClosed())
 
   return new Promise((resolve, reject) => {
     let remaining = length
@@ -31,10 +35,12 @@ function readBlock(socket: Socket, length: number): Promise<Buffer> {
     const cleanup = () => {
       socket.off('readable', collect)
       socket.off('end', eof)
+      socket.off('close', closed)
       socket.off('error', failed)
     }
     const failed = (error: Error) => { cleanup(); reject(error) }
-    const eof = () => failed(new ChannelEOF())
+    const eof = () => failed(remaining === length ? new ChannelEOF() : new ChannelClosed())
+    const closed = () => failed(new ChannelClosed())
     const collect = () => {
       while (remaining && socket.readableLength) {
         const part: Buffer | null = socket.read(Math.min(socket.readableLength, remaining))
@@ -49,6 +55,7 @@ function readBlock(socket: Socket, length: number): Promise<Buffer> {
     }
     socket.on('readable', collect)
     socket.once('end', eof)
+    socket.once('close', closed)
     socket.once('error', failed)
     collect()
   })
@@ -56,7 +63,11 @@ function readBlock(socket: Socket, length: number): Promise<Buffer> {
 
 async function readFrame(socket: Socket) {
   const header = await readBlock(socket, 4)
-  return readBlock(socket, header.readUInt32BE(0))
+  try { return await readBlock(socket, header.readUInt32BE(0)) }
+  catch (error) {
+    if (error instanceof ChannelEOF) throw new ChannelClosed()
+    throw error
+  }
 }
 
 export default class Connection extends Emitter {
@@ -67,18 +78,19 @@ export default class Connection extends Emitter {
 
   constructor(public options: ClientOptions) { super() }
 
-  async connect(connectKey?: string): Promise<this> {
+  async connect(connectKey?: string, signal = AbortSignal.timeout(10_000)): Promise<this> {
     if (this.connecting || (this.socket && !this.socket.destroyed)) throw new Error('HDC channel is already open')
     this.connecting = true
     try {
-      await this.open(connectKey).catch(async error => {
+      await this.open(connectKey, signal).catch(async error => {
+        signal.throwIfAborted()
         if (error.code !== 'ECONNREFUSED' || this.attemptedStart) throw error
         this.attemptedStart = true
         const { bin, port } = this.options
         await promisify(execFile)(bin!, ['start'], {
-          env: { ...process.env, OHOS_HDC_SERVER_PORT: String(port) },
+          env: { ...process.env, OHOS_HDC_SERVER_PORT: String(port) }, signal,
         })
-        await this.open(connectKey)
+        await this.open(connectKey, signal)
       })
       return this
     } finally {
@@ -86,27 +98,36 @@ export default class Connection extends Emitter {
     }
   }
 
-  private async open(connectKey?: string) {
+  private async open(connectKey: string | undefined, signal: AbortSignal) {
+    signal.throwIfAborted()
     const socket = net.connect(this.options)
     this.socket = socket
     this.pendingRead = Promise.resolve()
     socket.setNoDelay(true)
     // A channel can sit idle between two requests. Node records the error
     // in socket.errored, which the next read checks.
-    socket.once('error', () => {})
+    const ignoreIdleError = () => {}
+    socket.on('error', ignoreIdleError)
+    socket.once('close', () => socket.off('error', ignoreIdleError))
     socket.once('end', () => {
       if (this.socket === socket) this.socket = null!
     })
+    const abort = () => socket.destroy(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
     try {
-      await once(socket, 'connect')
+      await once(socket, 'connect', { signal })
       const greeting = new ChannelHandShake()
       greeting.deserialize(await readFrame(socket))
       if (!greeting.banner.toString('utf8').startsWith('OHOS HDC')) throw new Error('Channel Hello failed')
       greeting.connectKey = connectKey ?? ''
       await this.send(greeting.serialize())
+      signal.throwIfAborted()
     } catch (error) {
       socket.destroy()
+      signal.throwIfAborted()
       throw error
+    } finally {
+      signal.removeEventListener('abort', abort)
     }
   }
 

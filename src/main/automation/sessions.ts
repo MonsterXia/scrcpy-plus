@@ -134,6 +134,7 @@ export class AutomationSessions {
   private retire(entry: Entry, lease: Lease) {
     if (!lease.active) return
     lease.active = false
+    if (entry.leases.get(lease.clientId) === lease) entry.leases.delete(lease.clientId)
     entry.released.set(lease.leaseId, { lease, at: this.now() })
   }
   async release(id: string, leaseId: string, context: AutomationContext) {

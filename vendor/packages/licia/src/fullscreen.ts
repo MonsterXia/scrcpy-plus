@@ -27,7 +27,8 @@ const mappings = [
 ] as const
 
 type Api = typeof mappings[number]
-type FullscreenDocument = Document & Record<Api[1], () => void> & Record<Api[2], Element | null> & Record<Api[3], unknown>
+type FullscreenOperation = () => Promise<void> | void
+type FullscreenDocument = Document & Record<Api[1], FullscreenOperation> & Record<Api[2], Element | null> & Record<Api[3], unknown>
 
 // Keep the last vendor mapping when none of the exit members exists.
 let api: Api = mappings[3]
@@ -40,12 +41,15 @@ for (const mapping of mappings) {
 
 const fullscreen: fullscreen.IFullscreen = {
   request(...[el = document.documentElement]: [Element?]) {
-    const target = el as Element & Record<Api[0], () => void>
-    target[api[0]]()
+    const target = el as Element & Record<Api[0], FullscreenOperation>
+    const pending = target[api[0]]()
+    // Browser events remain the notification channel for fullscreen errors.
+    if (pending?.catch) void pending.catch(() => {})
   },
   exit() {
     const host = document as FullscreenDocument
-    host[api[1]]()
+    const pending = host[api[1]]()
+    if (pending?.catch) void pending.catch(() => {})
   },
   toggle(...[el = document.documentElement]: [Element?]) {
     if (this.isActive()) this.exit()

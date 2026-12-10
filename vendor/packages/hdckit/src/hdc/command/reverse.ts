@@ -10,7 +10,7 @@ export class ListReversesCommand extends Command<IForward[]> {
 }
 
 export class ReversePortCommand extends Command<void> {
-  execute(remote: string, local: string): Promise<void> {
-    return changeMapping(this, 'rport', remote, local)
+  execute(remote: string, local: string, onDispatch?: () => void): Promise<void> {
+    return changeMapping(this, 'rport', remote, local, onDispatch)
   }
 }

@@ -72,7 +72,8 @@ function androidFixture(directory, filesystem = fs.promises, localAdb = async ()
           assert.equal(options.value.videoCodec, 'h264'); assert.equal(options.value.audio, false)
           const client = { serial: adb.serial, calls: [], closed: false,
             output: { pipeTo: async () => {} }, videoStream: Promise.resolve({ width: 1000, height: 2000,
-              metadata: {}, stream: { async *[Symbol.asyncIterator]() { yield { type: 'configuration', data: config }; yield { type: 'data', data: key, keyframe: true, pts: 10n } } } }),
+              metadata: {}, stream: devices.find(device => device.serial === adb.serial)?.video ??
+                { async *[Symbol.asyncIterator]() { yield { type: 'configuration', data: config }; yield { type: 'data', data: key, keyframe: true, pts: 10n } } } }),
             controller: { injectTouch: async input => client.calls.push(input), injectKeyCode: async input => client.calls.push(input), setClipboard: async input => client.calls.push(input) },
             async close() { this.closed = true },
           }; clients.push(client); return client
@@ -91,6 +92,11 @@ function directory(t) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   fs.writeFileSync(path.join(root, 'server'), 'source-built-server-fixture')
   return root
+}
+function packageUserOutput(command, user = '12') {
+  if (command !== 'am get-current-user') return
+  return { output: new ReadableStream({ start(c) { c.enqueue(Buffer.from(user)); c.close() } }),
+    exited: Promise.resolve(), kill() {} }
 }
 test('USB close waits for native reads and releases claimed interfaces exactly once', async t => {
   const f = androidFixture(directory(t)), calls = []
@@ -153,6 +159,27 @@ test('source Android sessions authenticate the selected serial, translate input 
   assert.equal(f.clients.find(c => c.serial === 'b').closed, false)
   await assert.rejects(a.input({ type: 'key', keyCode: 4 }), /unavailable/)
   await b.close()
+})
+
+for (const paints of [false, true]) test(`Android waits for a painted frame and bounds waiting (${paints})`, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const f = androidFixture(directory(t)), states = []
+  let video
+  f.devices[0].video = new ReadableStream({ start(controller) { video = controller } })
+  const mirror = new f.AndroidMirror({ key: 'android:a', connectionId: 'a' })
+  t.after(() => { video.close(); return mirror.close() })
+  await mirror.start(() => {}, state => states.push(state))
+  video.enqueue({ type: 'configuration', data: config })
+  await new Promise(setImmediate)
+  assert.equal(states.includes('connected'), false)
+  if (paints) {
+    video.enqueue({ type: 'data', data: key, keyframe: true, pts: 10n })
+    await new Promise(setImmediate)
+    assert.equal(states.includes('connected'), false)
+    mirror.framePainted()
+  }
+  t.mock.timers.tick(10001)
+  assert.equal(states.at(-1), paints ? 'connected' : 'error')
 })
 test('ADB credentials persist one private identity and use restrictive file permissions', async t => {
   const root = directory(t), f = androidFixture(root), file = path.join(root, 'identity/key')
@@ -304,6 +331,29 @@ test('automation geometry is rechecked inside Android input queue while release 
  await mirror.input({...input,action:'up'},expected)
  assert.deepEqual(f.clients[0].calls.map(c=>c.action),[0,1]);assert.equal(f.clients[0].calls[1].videoWidth,2000)
  await mirror.close()
+})
+test('Android rejects a stale painted epoch even when dimensions are unchanged', async t => {
+  const f = androidFixture(directory(t)), painted = []
+  const mirror = new f.AndroidMirror({ key: 'android:a', connectionId: 'a' })
+  await mirror.start(frame => painted.push(frame), () => {})
+  await new Promise(setImmediate)
+  const frame = painted.at(-1)
+  assert.ok(frame.geometryEpoch > 0)
+  const expected = { width: 1000, height: 2000, geometryEpoch: frame.geometryEpoch }
+  const touch = { type: 'touch', action: 'down', x: .25, y: .5 }
+  await mirror.input(touch, expected)
+  mirror.geometryEpoch++
+  await assert.rejects(mirror.input(touch, expected), /geometry changed/)
+  await assert.rejects(mirror.input({ type: 'scroll', x: .25, y: .5, dx: 0, dy: 1 }, expected), /geometry changed/)
+  const newPaint = { ...expected, geometryEpoch: mirror.geometryEpoch }
+  await assert.rejects(mirror.input({ ...touch, action: 'move' }, newPaint), /geometry changed during touch/)
+  await mirror.input({ ...touch, action: 'up' }, expected)
+  assert.deepEqual(f.clients[0].calls.map(call => call.action), [0, 1])
+  await mirror.input(touch, newPaint)
+  await mirror.input({ ...touch, action: 'move' }, newPaint)
+  await mirror.input({ ...touch, action: 'up' }, newPaint)
+  assert.deepEqual(f.clients[0].calls.map(call => call.action), [0, 1, 0, 2, 1])
+  await mirror.close()
 })
 test('Android overview reuses active mirror transport and temporary reads release USB', async t => {
   const f = androidFixture(directory(t))
@@ -569,6 +619,8 @@ test('APK uploads are streamed and installed in drop order, with cleanup and rec
       async dispose() { disposed++ },
     }),
     subprocess: { noneProtocol: { async spawn(command) {
+      const user = packageUserOutput(command)
+      if (user) return user
       const args = command.split(' ')
       if (args[0] === 'rm') removed.push(args.at(-1))
       else commands.push(args)
@@ -587,7 +639,7 @@ test('APK uploads are streamed and installed in drop order, with cleanup and rec
   assert.notEqual(pushed[0].filename, pushed[1].filename)
   for (const [index, local] of [bad, good].entries()) {
     assert.deepEqual(pushed[index].data, fs.readFileSync(local))
-    assert.deepEqual(commands[index], ['pm', 'install', '--user', 'current', '-r', pushed[index].filename])
+    assert.deepEqual(commands[index], ['pm', 'install', '--user', '12', '-r', pushed[index].filename])
   }
   assert.deepEqual(removed, pushed.map(push => push.filename))
   assert.equal(disposed, 2)
@@ -613,6 +665,8 @@ test('cancelled APK phases release the install queue and close only their own ch
         async dispose() { disposed++ },
       }),
       subprocess: { noneProtocol: { async spawn(command) {
+        const user = packageUserOutput(command)
+        if (user) return user
         const remove = command.startsWith('rm -f ')
         if (remove) cleaned++
         const stall = !remove && phase === 'installer' && !abort.signal.aborted
@@ -642,6 +696,28 @@ test('cancelled APK phases release the install queue and close only their own ch
   }
 })
 
+test('switching Android users during APK upload cancels dispatch and removes the staged APK', async t => {
+  const root = directory(t), f = androidFixture(root)
+  const lease = await f.acquireAndroidAdb('android:a')
+  t.after(() => lease.release())
+  const file = path.join(root, 'switch.apk')
+  fs.writeFileSync(file, 'fixture')
+  let activeUser = '12'
+  const commands = []
+  Object.assign(lease.adb, {
+    sync: async () => ({ async write() { activeUser = '24' }, async dispose() {} }),
+    subprocess: { noneProtocol: { async spawn(command) {
+      const user = packageUserOutput(command, activeUser)
+      if (user) return user
+      commands.push(command)
+      return { output: new ReadableStream({ start(c) { c.close() } }), exited: Promise.resolve(), kill() {} }
+    } } },
+  })
+  await assert.rejects(lease.installApk(file), /Android user changed/)
+  assert.equal(commands.length, 1)
+  assert.match(commands[0], /^rm -f \/data\/local\/tmp\/.+\.apk$/)
+})
+
 test('closing the sole mirror waits for dropped APK cleanup before releasing ADB', async t => {
   const root = directory(t), f = androidFixture(root)
   const mirror = new f.AndroidMirror({ key: 'android:a', connectionId: 'a' })
@@ -654,6 +730,8 @@ test('closing the sole mirror waits for dropped APK cleanup before releasing ADB
       dispose() { return cleanup.promise },
     }),
     subprocess: { noneProtocol: { async spawn(command) {
+      const user = packageUserOutput(command)
+      if (user) return user
       assert.match(command, /^rm -f /)
       assert.equal(f.devices[0].closes, 0)
       removed = true
@@ -687,6 +765,8 @@ test('a stalled APK cleanup preserves the confirmed install and releases the dev
   Object.assign(lease.adb, {
     sync: async () => ({ write: async () => {}, dispose: async () => {} }),
     subprocess: { noneProtocol: { async spawn(command) {
+      const user = packageUserOutput(command)
+      if (user) return user
       const remove = command.startsWith('rm -f ')
       if (remove) cleanups++
       else installs++
@@ -926,6 +1006,41 @@ test('device discovery does not restore an old Harmony snapshot while another pl
   assert.deepEqual(Array.from(result.errors), ['harmony'])
   assert.equal(api.getCurrentDevice(target.key), undefined)
   assert.deepEqual(Array.from((await api.getDevices()).errors), [])
+})
+
+test('an expired Harmony discovery is aborted and cannot be reused by refresh', async t => {
+  const { EventEmitter } = require('node:events')
+  const { setImmediate } = require('node:timers/promises')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const first = Promise.withResolvers()
+  const signals = []
+  const snapshot = key => ({ targets: [{ key, name: key }], isCurrent: () => true })
+  const api = load('src/main/lib/devices/index.ts', {
+    electron: { app: { on() {} } },
+    'share/main/lib/util': { handleEvent() {} },
+    '../hdc': {
+      deviceEvents: new EventEmitter(),
+      async getHarmonyTargetSnapshot(signal) {
+        signals.push(signal)
+        return signals.length === 1 ? first.promise : snapshot('current-harmony')
+      },
+    },
+    './android': { discoverAndroid: async () => [] },
+    './ios-usbmux': { discoverIos: async () => [] },
+    '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
+    '../../window/screencast': { listSessions: () => [], changeServer() {} },
+  })
+  api.init()
+  const initial = api.getDevices()
+  t.mock.timers.tick(6500)
+  assert.deepEqual(Array.from((await initial).errors), ['harmony'])
+  assert.equal(signals[0].aborted, true)
+  const retry = await api.getDevices()
+  assert.deepEqual(Array.from(retry.targets, ({ key }) => key), ['current-harmony'])
+  first.resolve(snapshot('stale-harmony'))
+  await setImmediate()
+  assert.equal(api.getCurrentDevice('stale-harmony'), undefined)
+  assert.equal(api.getCurrentDevice('current-harmony').key, 'current-harmony')
 })
 
 test('a tracker removal drops its target and preserves healthy peers through pending discovery', async () => {

@@ -72,7 +72,7 @@ export default class Tab extends Widget {
   }
 
   // React owns the lifetime of its children, including the final item.
-  removeRow(id: string) {
+  removeRow(id: string, notifyClose = true) {
     for (const row of this.rows()) {
       if (row.dataset.id !== id) continue
       const neighbour = (row.nextElementSibling || row.previousElementSibling) as HTMLElement | null
@@ -81,7 +81,7 @@ export default class Tab extends Widget {
         if (neighbour) this.select(neighbour.dataset.id!)
         else this.deselect()
       }
-      if (row.dataset.closeable) this.emit('close', id)
+      if (notifyClose && row.dataset.closeable) this.emit('close', id)
     }
     this.indicate()
   }

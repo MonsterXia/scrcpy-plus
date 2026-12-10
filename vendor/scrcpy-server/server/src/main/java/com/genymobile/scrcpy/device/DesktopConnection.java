@@ -40,8 +40,13 @@ public final class DesktopConnection implements Closeable {
 
     private static LocalSocket connect(String abstractName) throws IOException {
         LocalSocket localSocket = new LocalSocket();
-        localSocket.connect(new LocalSocketAddress(abstractName));
-        return localSocket;
+        try {
+            localSocket.connect(new LocalSocketAddress(abstractName));
+            return localSocket;
+        } catch (IOException | RuntimeException e) {
+            closeAfterFailure(e, localSocket);
+            throw e;
+        }
     }
 
     private static String getSocketName(int scid) {
@@ -99,20 +104,11 @@ public final class DesktopConnection implements Closeable {
                     controlSocket = connect(socketName);
                 }
             }
+            return new DesktopConnection(videoSocket, audioSocket, controlSocket);
         } catch (IOException | RuntimeException e) {
-            if (videoSocket != null) {
-                videoSocket.close();
-            }
-            if (audioSocket != null) {
-                audioSocket.close();
-            }
-            if (controlSocket != null) {
-                controlSocket.close();
-            }
+            closeAfterFailure(e, videoSocket, audioSocket, controlSocket);
             throw e;
         }
-
-        return new DesktopConnection(videoSocket, audioSocket, controlSocket);
     }
 
     private LocalSocket getFirstSocket() {
@@ -126,30 +122,58 @@ public final class DesktopConnection implements Closeable {
     }
 
     public void shutdown() throws IOException {
-        if (videoSocket != null) {
-            videoSocket.shutdownInput();
-            videoSocket.shutdownOutput();
-        }
-        if (audioSocket != null) {
-            audioSocket.shutdownInput();
-            audioSocket.shutdownOutput();
-        }
-        if (controlSocket != null) {
-            controlSocket.shutdownInput();
-            controlSocket.shutdownOutput();
+        applyToSockets(true, videoSocket, audioSocket, controlSocket);
+    }
+
+    @Override
+    public void close() throws IOException {
+        applyToSockets(false, videoSocket, audioSocket, controlSocket);
+    }
+
+    private static void closeAfterFailure(Exception failure, LocalSocket... sockets) {
+        try {
+            applyToSockets(false, sockets);
+        } catch (IOException e) {
+            failure.addSuppressed(e);
         }
     }
 
-    public void close() throws IOException {
-        if (videoSocket != null) {
-            videoSocket.close();
+    private static void applyToSockets(boolean shutdown, LocalSocket... sockets) throws IOException {
+        IOException failure = null;
+        for (LocalSocket socket : sockets) {
+            if (socket == null) {
+                continue;
+            }
+            if (shutdown) {
+                try {
+                    socket.shutdownInput();
+                } catch (IOException e) {
+                    failure = combineFailures(failure, e);
+                }
+            }
+            try {
+                if (shutdown) {
+                    socket.shutdownOutput();
+                } else {
+                    socket.close();
+                }
+            } catch (IOException e) {
+                failure = combineFailures(failure, e);
+            }
         }
-        if (audioSocket != null) {
-            audioSocket.close();
+        if (failure != null) {
+            throw failure;
         }
-        if (controlSocket != null) {
-            controlSocket.close();
+    }
+
+    private static IOException combineFailures(IOException first, IOException next) {
+        if (first == null) {
+            return next;
         }
+        if (first != next) {
+            first.addSuppressed(next);
+        }
+        return first;
     }
 
     public void sendDeviceMeta(String deviceName) throws IOException {

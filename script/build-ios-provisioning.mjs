@@ -2,23 +2,11 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { readIosProvisioningMembers, validateIosProvisioning } from './ios-provisioning-resources.mjs'
 const root=process.cwd(), cache=path.join(root,'build/ios-provisioning'), output=path.join(root,'resources/ios-provisioning')
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
 function run(file,args) { const result=spawnSync(file,args,{stdio:'inherit',env:process.env}); if(result.status!==0) throw Error(`${path.basename(file)} failed`) }
 async function exists(file){return !!(await fs.stat(file).catch(()=>null))}
-async function files(dir,prefix='') {
- const result=[]
- for(const item of await fs.readdir(dir,{withFileTypes:true})) {
-  const relative=prefix+item.name, full=path.join(dir,item.name)
-  if(item.isDirectory()) result.push(...await files(full,relative+'/'))
-  // Python.framework includes Versions/Current -> 3.x directory aliases.
-  // Preserve these links in the bundle; hash files at their canonical paths
-  // without trying to read a directory or recursing through alias cycles.
-  else if(item.isSymbolicLink() && (await fs.stat(full)).isDirectory()) continue
-  else result.push(relative)
- }
- return result
-}
 await fs.mkdir(cache,{recursive:true}); await fs.mkdir(output,{recursive:true})
 // A macOS CI job supplies this unsigned IPA to the Windows build from the same commit.
 const python=process.env.IOS_PYTHON || 'python3'
@@ -38,17 +26,13 @@ if(process.env.IOS_WDA_IPA) {
 }
 const isideloadLicense = 'vendor/ios-sign/isideload-0.5.2-LICENSE'
 const lgplLicense = 'vendor/ios-sign/LGPL-2.1.txt'
-const sources=[lgplLicense,isideloadLicense,'LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-sign/src/main.rs','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/ios-device.spec','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch']
+const sources=[lgplLicense,isideloadLicense,'LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-sign/src/main.rs','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/ios-device.spec','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-provisioning-resources.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch','vendor/ios-wda/LICENSE']
 const signerName = 'ios-sign' + (process.platform === 'win32' ? '.exe' : '')
 const releaseDir = process.env.IOS_SIGN_RELEASE_DIR
 const signerPath = releaseDir ? path.join(releaseDir, signerName) : path.join(root, 'native/ios-sign/target/release', 'scrcpy-plus-' + signerName)
 const stamp=hash(Buffer.concat([Buffer.from(process.platform+process.arch),...await Promise.all(sources.map(f=>fs.readFile(f))),await fs.readFile(ipa), ...(releaseDir ? [await fs.readFile(signerPath)] : [])]))
-const old=JSON.parse(await fs.readFile(path.join(output,'manifest.json'),'utf8').catch(()=> '{}'))
-if(old.stamp===stamp) {
- let valid=true
- for(const f of old.files || []) { if(hash(await fs.readFile(path.join(output,f.file)).catch(()=>Buffer.alloc(0)))!==f.sha256)valid=false }
- if(valid){console.log('iOS provisioning resources already current');process.exit(0)}
-}
+const old=await validateIosProvisioning(output).catch(()=>undefined)
+if(old?.stamp===stamp){console.log('iOS provisioning resources already current');process.exit(0)}
 if (!releaseDir) run('cargo',['build','--release','--locked','--manifest-path','native/ios-sign/Cargo.toml'])
 const venv=path.join(cache,'venv'), vpy=path.join(venv,process.platform==='win32'?'Scripts/python.exe':'bin/python')
 if(!await exists(vpy))run(python,['-m','venv',venv])
@@ -84,7 +68,6 @@ for(const pkg of JSON.parse(metadata.stdout).packages) {
 }
 notices+='\nWDA\n'+await fs.readFile('vendor/ios-wda/LICENSE','utf8')
 await fs.appendFile(path.join(output,'THIRD_PARTY_NOTICES.txt'),notices)
-const entries=[]
-for(const file of await files(output)) entries.push({file,sha256:hash(await fs.readFile(path.join(output,file)))})
+const entries=await readIosProvisioningMembers(output)
 await fs.writeFile(path.join(output,'manifest.json'),JSON.stringify({version:1,platform:process.platform,arch:process.arch,stamp,wdaCommit:JSON.parse(await fs.readFile('vendor/ios-wda/manifest.json','utf8')).commit,files:entries},null,2)+'\n')
 console.log('Built self-contained iOS signing and device helpers')

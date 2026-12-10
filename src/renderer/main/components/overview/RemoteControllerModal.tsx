@@ -33,24 +33,25 @@ const systemKeys: RemoteKey[] = [
   { code: -1, label: () => t('appSwitch'), icon: 'square' },
 ]
 
-type InputSession = { device: string; pending: boolean }
+type InputSession = { device: string; generation?: number; pending: boolean }
 
 export default observer(function RemoteController({
   visible,
   onClose,
   deviceKey: device,
+  connectionGeneration,
   isCurrentDevice,
 }: OverviewToolProps) {
   const session = useRef<InputSession | null>(null)
   const [sending, setSending] = useState(false)
 
   useLayoutEffect(() => {
-    session.current = visible && device ? { device, pending: false } : null
+    session.current = visible && device ? { device, generation: connectionGeneration, pending: false } : null
     setSending(false)
     return () => {
       session.current = null
     }
-  }, [visible, device])
+  }, [visible, device, connectionGeneration])
 
   async function activate(code: number) {
     const current = session.current
@@ -58,16 +59,16 @@ export default observer(function RemoteController({
       !visible ||
       !current ||
       current.pending ||
-      !isCurrentDevice(current.device)
+      !isCurrentDevice(current.device, current.generation)
     )
       return
 
     const ownsInput = () =>
-      session.current === current && isCurrentDevice(current.device)
+      session.current === current && isCurrentDevice(current.device, current.generation)
     current.pending = true
     setSending(true)
     try {
-      await main.inputKey(current.device, code)
+      await main.inputKey(current.device, code, current.generation)
     } catch {
       if (ownsInput()) notify(t('commonErr'), { icon: 'error' })
     } finally {

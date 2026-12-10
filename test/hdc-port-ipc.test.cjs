@@ -47,3 +47,34 @@ test('automation port creation accepts mixed-case OK and rejects explicit HDC fa
   await service.forward('phone', 'tcp:1', 'tcp:2', context('Forwardport result: ok'))
   await assert.rejects(service.forward('phone', 'tcp:1', 'tcp:2', context('[Fail] not OK')), /not confirmed/)
 })
+
+test('desktop mapping rejects both an obsolete selection and a replacement before dispatch', async () => {
+  const handlers = new Map()
+  const service = load('src/main/lib/hdc/port.ts', {
+    'share/main/lib/util': { handleEvent: (channel, listener) => handlers.set(channel, listener) },
+  })
+  let generation = 2
+  const ready = Promise.withResolvers()
+  const resume = Promise.withResolvers()
+  let writes = 0
+  service.init({ getTarget: () => ({ async removeForward(_local, _remote, beforeDispatch) {
+    ready.resolve()
+    await resume.promise
+    beforeDispatch()
+    writes++
+  } }) }, (_key, selected) => {
+    function assertCurrent() {
+      if (selected !== generation) throw Error('HDC device lifetime changed')
+    }
+    assertCurrent()
+    return { assertCurrent }
+  })
+  const remove = handlers.get('removeForward')
+  await assert.rejects(remove('same', 'tcp:1000', 'tcp:2000', 1), /lifetime changed/)
+  const attempt = remove('same', 'tcp:1000', 'tcp:2000', 2)
+  await ready.promise
+  generation++
+  resume.resolve()
+  await assert.rejects(attempt, /lifetime changed/)
+  assert.equal(writes, 0)
+})

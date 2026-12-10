@@ -118,6 +118,7 @@ async function fixture(
     '../../store': store,
     './Webview.module.scss': {},
     'common/util': { t: (key) => key },
+    'share/renderer/lib/util': { notify() {} },
     'share/renderer/lib/hooks': { useWindowResize() {} },
     'luna-toolbar/react': {
       __esModule: true,
@@ -569,7 +570,7 @@ test('Workspace inspector consumes the bound desktop IPC endpoint for portless a
       bindHdcRoute: () => ({
         generation: 1, signal: lifetime.signal, assertCurrent() {},
         shell: async () => '0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_123',
-        forward: async () => port,
+        forward: async () => ({ port, release: async () => {} }),
       }),
     },
     './foregroundBundle': {},

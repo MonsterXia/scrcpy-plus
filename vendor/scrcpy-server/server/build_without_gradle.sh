@@ -19,9 +19,12 @@ BUILD_TOOLS=${ANDROID_BUILD_TOOLS:-35.0.0}
 PLATFORM_TOOLS="$ANDROID_HOME/platforms/android-$PLATFORM"
 BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
 
-BUILD_DIR="$(realpath ${BUILD_DIR:-build_manual})"
-CLASSES_DIR="$BUILD_DIR/classes"
-GEN_DIR="$BUILD_DIR/gen"
+mkdir -p "${BUILD_DIR:-build_manual}"
+BUILD_DIR="$(cd "${BUILD_DIR:-build_manual}" && pwd -P)"
+STAGE="$(mktemp -d "$BUILD_DIR/.scrcpy-build.XXXXXXXX")"
+trap 'rm -rf -- "$STAGE"' EXIT
+CLASSES_DIR="$STAGE/classes"
+GEN_DIR="$STAGE/gen"
 SERVER_DIR=$(dirname "$0")
 SERVER_BINARY=scrcpy-server
 ANDROID_JAR="$PLATFORM_TOOLS/android.jar"
@@ -32,7 +35,6 @@ echo "Platform: android-$PLATFORM"
 echo "Build-tools: $BUILD_TOOLS"
 echo "Build dir: $BUILD_DIR"
 
-rm -rf "$CLASSES_DIR" "$GEN_DIR" "$BUILD_DIR/$SERVER_BINARY" classes.dex
 mkdir -p "$CLASSES_DIR"
 mkdir -p "$GEN_DIR/com/genymobile/scrcpy"
 
@@ -52,64 +54,28 @@ cd "$SERVER_DIR/src/main/aidl"
 "$BUILD_TOOLS_DIR/aidl" -o"$GEN_DIR" -I. -p "$ANDROID_AIDL" \
     android/view/IDisplayWindowListener.aidl
 
-# Fake sources to expose hidden Android types to the project
-FAKE_SRC=( \
-    android/content/*java \
-)
-
-SRC=( \
-    com/genymobile/scrcpy/*.java \
-    com/genymobile/scrcpy/audio/*.java \
-    com/genymobile/scrcpy/control/*.java \
-    com/genymobile/scrcpy/device/*.java \
-    com/genymobile/scrcpy/opengl/*.java \
-    com/genymobile/scrcpy/util/*.java \
-    com/genymobile/scrcpy/video/*.java \
-    com/genymobile/scrcpy/wrappers/*.java \
-)
-
-CLASSES=()
-for src in "${SRC[@]}"
-do
-    CLASSES+=("${src%.java}.class")
-done
-
 echo "Compiling java sources..."
 cd ../java
+SRC=()
+while IFS= read -r -d '' source; do
+    SRC+=("$source")
+done < <(find . -name '*.java' -type f -print0)
 javac -encoding UTF-8 -bootclasspath "$ANDROID_JAR" \
     -cp "$LAMBDA_JAR:$GEN_DIR" \
     -d "$CLASSES_DIR" \
     -source 1.8 -target 1.8 \
-    ${FAKE_SRC[@]} \
-    ${SRC[@]}
+    "${SRC[@]}"
 
 echo "Dexing..."
 cd "$CLASSES_DIR"
 
-if [[ $PLATFORM -lt 31 ]]
-then
-    # use dx
-    "$BUILD_TOOLS_DIR/dx" --dex --output "$BUILD_DIR/classes.dex" \
-        android/view/*.class \
-        android/content/*.class \
-        ${CLASSES[@]}
-
-    echo "Archiving..."
-    cd "$BUILD_DIR"
-    jar cvf "$SERVER_BINARY" classes.dex
-    rm -rf classes.dex
+# javac also emits nested classes and generated AIDL stubs.
+jar cf "$STAGE/input.jar" .
+if [[ $PLATFORM -lt 31 ]]; then
+    "$BUILD_TOOLS_DIR/dx" --dex --output "$STAGE/classes.dex" "$STAGE/input.jar"
+    jar cf "$STAGE/classes.zip" -C "$STAGE" classes.dex
 else
-    # use d8
-    "$BUILD_TOOLS_DIR/d8" --classpath "$ANDROID_JAR" \
-        --output "$BUILD_DIR/classes.zip" \
-        android/view/*.class \
-        android/content/*.class \
-        ${CLASSES[@]}
-
-    cd "$BUILD_DIR"
-    mv classes.zip "$SERVER_BINARY"
+    "$BUILD_TOOLS_DIR/d8" --classpath "$ANDROID_JAR" --output "$STAGE/classes.zip" "$STAGE/input.jar"
 fi
-
-rm -rf "$GEN_DIR" "$CLASSES_DIR"
-
+mv "$STAGE/classes.zip" "$BUILD_DIR/$SERVER_BINARY"
 echo "Server generated in $BUILD_DIR/$SERVER_BINARY"

@@ -3,11 +3,12 @@ import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, type WebConten
 import { pathToFileURL } from 'node:url'
 import {
   deviceFilePath, deviceFilePhaseEvent, deviceFilePlatform,
-  type DeviceFilePhase, type DeviceFileRequest, type DeviceFileResult,
+  type DeviceFilePhase, type DeviceFileRecovery, type DeviceFileRequest, type DeviceFileResult,
 } from 'common/deviceFiles'
 import type { ITarget } from 'common/types'
 import { isDev } from 'share/common/util'
-import { resolve } from 'share/main/lib/util'
+import { getUserDataPath, resolve } from 'share/main/lib/util'
+import SettingsStore from '../SettingsStore'
 import { waitForAndroidOperation } from './androidShell'
 import {
   DeviceFileFailure, downloadDeviceFile, listDeviceFiles, mutateDeviceFile, uploadDeviceFile, validateDeviceFileRequest,
@@ -27,6 +28,14 @@ function saveName(name: string) {
 }
 
 export function initDeviceFiles(contents: WebContents, find: (key: string) => ITarget | undefined) {
+  const recoveryStore = new SettingsStore(getUserDataPath('data/device-file-recoveries.json'))
+  const saved = recoveryStore.get<DeviceFileRecovery[]>('records')
+  const recoveries = new Map<string, DeviceFileRecovery>()
+  if (Array.isArray(saved)) {
+    for (const item of saved) {
+      if (item && typeof item.id === 'string' && typeof item.recoveryPath === 'string') recoveries.set(item.id, item)
+    }
+  }
   const requests = new Map<string, ActiveRequest>()
   const activeDevices = new Set<string>()
   const url = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
@@ -52,18 +61,29 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => IT
   contents.on('render-process-gone', cancelAll)
   contents.once('destroyed', () => { void dispose() })
 
+  ipcMain.handle('listDeviceFileRecoveries', event => {
+    authorize(event)
+    return [...recoveries.values()]
+  })
+  ipcMain.handle('dismissDeviceFileRecovery', (event, id: unknown) => {
+    authorize(event)
+    if (typeof id !== 'string' || !recoveries.has(id)) return
+    recoveryStore.set('records', [...recoveries.values()].filter(item => item.id !== id))
+    recoveries.delete(id)
+  })
   ipcMain.handle('cancelDeviceFiles', (event, id: unknown) => {
     authorize(event)
     if (typeof id === 'string') cancel(requests.get(id))
   })
-  ipcMain.handle('runDeviceFiles', async (event, key: unknown, input: unknown, id: unknown): Promise<DeviceFileResult> => {
+  ipcMain.handle('runDeviceFiles', async (event, key: unknown, input: unknown, id: unknown, generation: unknown): Promise<DeviceFileResult> => {
     authorize(event)
-    if (typeof key !== 'string' || typeof id !== 'string' || !/^[\w-]{1,100}$/.test(id) || requests.has(id)) {
+    if (typeof key !== 'string' || typeof id !== 'string' || !/^[\w-]{1,100}$/.test(id) || requests.has(id) || recoveries.has(id)) {
       return { status: 'error', error: 'invalid' }
     }
     const target = find(key)
     const platform = deviceFilePlatform(target?.platform)
     if (disposed || !target || (platform !== 'android' && platform !== 'harmony') ||
+        generation !== target.connectionGeneration ||
         (target.state && target.state !== 'ready')) return { status: 'error', error: 'unavailable' }
     if (activeDevices.has(key) || requests.size >= 16) return { status: 'error', error: 'busy' }
     activeDevices.add(key)
@@ -76,7 +96,20 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => IT
       })),
     }
     requests.set(id, request)
-    try { return await request.work }
+    try {
+      const result = await request.work
+      if (result.status === 'error' && result.recoveryPath) {
+        const recovery = { ...result, id, deviceLabel: target.name || key, deviceKey: key, recoveryPath: result.recoveryPath }
+        recoveries.set(id, recovery)
+        try { recoveryStore.set('records', [...recoveries.values()]) }
+        catch (error) { console.error('Could not persist device file recovery', error) }
+        // A navigation can destroy the frame after the transfer has settled.
+        try {
+          if (!contents.isDestroyed() && contents.mainFrame.url === url) contents.mainFrame.send('deviceFileRecovery', recovery)
+        } catch { /* Reloaded documents read the saved record on mount. */ }
+      }
+      return result
+    }
     finally { requests.delete(id); activeDevices.delete(key) }
   })
 
@@ -123,7 +156,8 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => IT
           if (!local) return { status: 'cancelled' }
         }
         const current = find(target.key)
-        if (!current || deviceFilePlatform(current.platform) !== target.platform || (current.state && current.state !== 'ready')) {
+        if (!current || current.connectionGeneration !== target.connectionGeneration ||
+            deviceFilePlatform(current.platform) !== target.platform || (current.state && current.state !== 'ready')) {
           throw new DeviceFileFailure('unavailable')
         }
         const timeout = local ? 600000 : request.op === 'rename' ? 120000 : 15000

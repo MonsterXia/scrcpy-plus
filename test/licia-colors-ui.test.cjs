@@ -261,7 +261,7 @@ test('notifications use only the mock host and preserve permissions, listener id
   requests.shift()('granted')
   assert.equal(shown[0].title, 'title')
   assert.equal(shown[0].options, options)
-  assert.deepEqual([...shown[0].listeners.keys()], ['show', 'close', 'click'])
+  assert.deepEqual([...shown[0].listeners.keys()], ['show', 'close', 'click', 'error'])
   for (const [type, listener] of shown[0].listeners) {
     const event = { type }
     assert.equal(listener, wrapper)

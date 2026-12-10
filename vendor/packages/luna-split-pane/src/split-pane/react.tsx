@@ -5,18 +5,18 @@ import SplitPane, { type IOptions, type IElOptions } from './index.js'
 type Appearance = { style?: CSSProperties; className?: string }
 const Parent = createContext<SplitPane | null>(null)
 export default function LunaSplitPane({ children, className, style, direction = 'horizontal', theme = 'light',
-  onResize }: PropsWithChildren<IOptions & Appearance & { onResize?: (weights: number[]) => void }>) {
+  onResize, separatorLabel }: PropsWithChildren<IOptions & Appearance & { onResize?: (weights: number[]) => void }>) {
   const host = useRef<HTMLDivElement>(null)
   const [pane, setPane] = useState<SplitPane | null>(null)
   const resize = useRef(onResize)
   resize.current = onResize
   useLayoutEffect(() => {
-    const viewer = new SplitPane(host.current!, { theme, direction })
+    const viewer = new SplitPane(host.current!, { theme, direction, separatorLabel })
     viewer.on('resize', weights => resize.current?.(weights))
     setPane(viewer)
     return () => viewer.destroy(true)
   }, [])
-  useLayoutEffect(() => { pane?.setOption({ theme, direction }) }, [pane, theme, direction])
+  useLayoutEffect(() => { pane?.setOption({ theme, direction, separatorLabel }) }, [pane, theme, direction, separatorLabel])
   return <div ref={host} style={style} className={className}><Parent.Provider value={pane}>{children}</Parent.Provider></div>
 }
 

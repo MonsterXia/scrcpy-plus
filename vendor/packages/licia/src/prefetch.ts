@@ -24,6 +24,9 @@ function prefetchByXhr(url: string): Promise<void> {
       if (request.status === 200) resolve()
       else reject()
     }
+    request.onerror = reject
+    request.onabort = reject
+    request.ontimeout = reject
     request.send()
   })
 }

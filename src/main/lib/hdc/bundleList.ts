@@ -18,9 +18,10 @@ export function isSystemBundle(name: string): boolean {
 export async function getBundles(
   connectKey: string,
   system = true,
-  context?: DeviceOperationContext
+  context?: DeviceOperationContext,
+  read = (command: string) => shell(connectKey, command, context),
 ): Promise<string[]> {
-  const output = await shell(connectKey, 'bm dump -a', context)
+  const output = await read('bm dump -a')
   const bundles = output.trim().split('\n').slice(1).map(row => row.trim())
   return system ? bundles : bundles.filter(name => !isSystemBundle(name))
 }

@@ -231,6 +231,11 @@ test('meta preserves duplicate and missing content semantics, writes and removes
   meta.remove(['a', 'fresh', 'other', 'unknown'])
   assert.equal(meta('fresh'), undefined)
   assert.equal(meta('other'), undefined)
+  const literalName = 'author "pen name"'
+  meta(literalName, 'author')
+  assert.equal(meta(literalName), 'author')
+  meta.remove(literalName)
+  assert.equal(meta(literalName), undefined)
 }))
 
 test('resource loaders attach real DOM nodes and keep load/error callback and readyState behavior', () => withDom((load, window, document) => {
@@ -295,6 +300,15 @@ test('prefetch chooses one transport at import time and preserves its settlement
     requests[1].onload()
     assert.equal(await ok, undefined)
     await notFound.then(() => assert.fail('404 resolved'), reason => assert.equal(reason, undefined))
+
+    for (const eventType of ['error', 'abort', 'timeout']) {
+      const request = xhr('/interrupted')
+      const event = { type: eventType }
+      const handler = requests.at(-1)['on' + eventType]
+      assert.equal(typeof handler, 'function')
+      handler(event)
+      await assert.rejects(request, reason => reason === event)
+    }
   }
 })
 
@@ -343,7 +357,7 @@ test('retained upstream fixtures in real Chrome', { skip: !chromePath, timeout: 
     const page = await browser.newPage()
     await page.setContent('<!doctype html><html><head></head><body></body></html>')
     await page.addScriptTag({ content: bundle })
-    const count = await page.evaluate(async fixtures => {
+    const runFixtures = async fixtures => {
       const { expect, util, table } = globalThis.liciaFixtures
       const $ = util.$
       // The loadCss fixture uses jQuery only for selection and measuring width.
@@ -376,6 +390,7 @@ test('retained upstream fixtures in real Chrome', { skip: !chromePath, timeout: 
           new Function(name, 'expect', 'util', '$', 'jQuery', 'before', 'after', 'it', 'tests', body)(
             util[name], expect, util, $, jQuery, fn => before.push(fn), fn => after.push(fn), (_, fn) => cases.push(fn), tests,
           )
+          if (!cases.length) throw new Error('no test case registered')
           for (const fn of before) await run(fn)
           for (const fn of cases) { await run(fn); count++ }
         } catch (error) {
@@ -391,7 +406,10 @@ test('retained upstream fixtures in real Chrome', { skip: !chromePath, timeout: 
         })
       })
       return count
-    }, fixtures)
+    }
+    const count = await page.evaluate(runFixtures, fixtures)
+    const empty = [[fixtures[0][0], '/* it( is mentioned, but no case is registered. */']]
+    await assert.rejects(page.evaluate(runFixtures, empty), /no test case registered/)
     assert.equal(count, 16)
   } finally {
     await browser.close()

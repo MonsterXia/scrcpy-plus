@@ -16,6 +16,7 @@ import { initDeviceFiles } from './lib/devices/deviceFiles'
 import { initIosWdaTools } from './lib/devices/ios-wda-tools-ipc'
 import { initIosWorkspace } from './lib/devices/ios-workspace'
 import { init as initHdc } from './lib/hdc'
+import { initHarmonyToolDocument } from './lib/hdc/toolDocument'
 import { init as initMenu } from './lib/menu'
 import { init as initScreencastPreparation } from './lib/screencastPreparation'
 import { init as initUpdater } from './lib/updater'
@@ -28,7 +29,7 @@ app.on('ready', () => {
   logger.info('app ready')
   initUpdater()
   initTerminal()
-  void initHdc()
+  void initHdc().catch(error => logger.error('Failed to initialize HDC', error))
 
   const instanceId = randomUUID()
   const runtime = createAutomationRuntime(instanceId, app.getVersion())
@@ -43,6 +44,7 @@ app.on('ready', () => {
   showWin()
   const webContents = getWin('main')?.webContents
   if (!webContents) throw new Error('Main window unavailable after startup')
+  initHarmonyToolDocument(webContents)
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)
   const disposeDeviceFiles = initDeviceFiles(webContents, devices.getCurrentDevice)
   const reconcileWda = initIosWdaTools(devices.getCurrentDevice)

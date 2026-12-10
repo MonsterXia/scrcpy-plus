@@ -101,14 +101,15 @@ test('failed native startup removes only its owned process and copy before fallb
     if (shell.startsWith('test -f')) return 'available'
     if (shell === 'cat /proc/net/unix') return ''
     if (shell.startsWith('uitest start-daemon')) { command = shell; running = true; throw new Error('timeout after creation') }
-    if (shell === 'ps -ef') return `UID PID PPID C STIME TTY TIME CMD\nshell 99 1 other-uitest\n${running ? `shell 123 1 ${command}` : ''}`
+    if (shell.startsWith('ps -ef')) return `UID PID PPID C STIME TTY TIME CMD\nshell 99 1 0 00:00 ? 00:00 other-uitest\n${running ? `shell 123 1 0 00:00 ? 00:00 ${command}\n` : ''}${shell.includes('NATIVE_READ_COMPLETE') ? 'NATIVE_READ_COMPLETE' : ''}`
+    if (shell === 'cat /proc/123/stat') return `123 (xdevice_scrcpy) S ${'0 '.repeat(18)}456 0`
     if (shell.startsWith('test ! -e')) return 'removed'
-    if (shell === 'kill -9 123') running = false
+    if (shell.includes('kill -9 123')) { running = false; return 'stopped' }
     return ''
   }
   assert.equal(await native.start(0.5, () => {}, () => {}), false)
   assert.equal(running, false)
-  assert.deepEqual(calls.filter(x => x.startsWith('kill')), ['kill -9 123'])
+  assert.deepEqual(calls.flatMap(x => x.match(/kill -9 \d+/g) ?? []), ['kill -9 123'])
   assert.match(calls.at(-2), /^rm -f \/data\/local\/tmp\/scrcpy_harmony_[a-f0-9]{16}\.so$/)
   assert.equal(native.name, undefined)
 })
@@ -118,8 +119,10 @@ test('uncertain native process exit preserves ownership for a later cleanup atte
   const native = new NativeVideo({ port: 8710, connectKey: 'synthetic' })
   native.name = 'scrcpy_harmony_0123456789abcdef.so'
   const owned = native.name
-  native.run = async (args) => args[1] === 'ps -ef'
-    ? `UID PID PPID C STIME TTY TIME CMD\nshell 123 1 uitest start-daemon singleness --extension-name ${owned} -scale 2` : ''
+  native.run = async args => {
+    if (args[1] === 'cat /proc/123/stat') return `123 (xdevice_scrcpy) S ${'0 '.repeat(18)}456 0`
+    return args[1] === 'ps -ef' ? `UID PID PPID C STIME TTY TIME CMD\nshell 123 1 uitest start-daemon singleness --extension-name ${owned} -scale 2` : ''
+  }
   await assert.rejects(native.stop(), /stop unconfirmed/)
   assert.equal(native.name, owned)
   native.run = async args => args[1] === 'ps -ef' ? 'UID PID PPID C STIME TTY TIME CMD' : args[1]?.startsWith('test ! -e') ? 'removed' : ''

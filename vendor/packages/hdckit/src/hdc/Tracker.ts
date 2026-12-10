@@ -23,10 +23,11 @@ export default class Tracker extends Emitter {
     this.socket = command.connection.socket
     this.socket.on('end', this.onEnd)
     this.socket.on('error', this.onError)
+    this.socket.on('close', this.onEnd)
     void this.poll()
   }
 
-  private onError = (error: Error) => this.emit('error', error)
+  private onError = (error: Error) => this.fail(error)
   private onEnd = () => this.fail(new Error('Connection closed'))
 
   end() {
@@ -35,7 +36,9 @@ export default class Tracker extends Emitter {
     clearTimeout(this.timer)
     this.socket.off('end', this.onEnd)
     this.socket.off('error', this.onError)
+    this.socket.off('close', this.onEnd)
     this.command.connection.end()
+    this.socket.destroy()
   }
 
   private fail(error: unknown) {

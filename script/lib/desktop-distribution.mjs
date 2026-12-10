@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import fs from 'fs-extra'
 
 const entry = 'main/index.js'
@@ -27,6 +28,21 @@ export async function readDesktopManifest(projectDirectory) {
     devDependencies: { electron: devDependencies.electron },
     scripts: { start: `electron ${entry}` },
   }
+}
+
+export async function stageDesktopPackage(projectDirectory, distributionDirectory, manifest) {
+  const lock = await fs.readJson(path.join(projectDirectory, 'package-lock.json'))
+  const root = lock.packages?.['']
+  if (!root || root.name !== manifest.name || root.version !== manifest.version ||
+      !isDeepStrictEqual(root.dependencies, manifest.dependencies) ||
+      root.devDependencies?.electron !== manifest.devDependencies.electron) {
+    throw new Error('Desktop package dependencies do not match the repository lock')
+  }
+  // Keep the reviewed package resolutions and describe the staged entry point
+  // with only the development dependency that electron-builder reads.
+  root.devDependencies = manifest.devDependencies
+  await fs.writeJson(path.join(distributionDirectory, 'package.json'), manifest, { spaces: 2 })
+  await fs.writeJson(path.join(distributionDirectory, 'package-lock.json'), lock, { spaces: 2 })
 }
 
 function containsPath(parent, child) {

@@ -172,7 +172,7 @@ export default observer(function Toolbar() {
           <Fragment key={group[0].icon}>
             {group.map(({ icon, title, code }) => (
               <ToolbarIcon key={code} icon={icon} title={title} disabled={!session}
-                onClick={() => { if (session) void main.inputKey(session.target.key, code) }} />
+                onClick={() => { if (session) void main.inputKey(session.target.key, code, session.target.connectionGeneration) }} />
             ))}
             <LunaToolbarSeparator />
           </Fragment>

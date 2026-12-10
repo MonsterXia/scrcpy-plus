@@ -3,8 +3,7 @@ import path from 'path'
 import { randomUUID } from 'crypto'
 import Store from 'licia/Store'
 
-// Small, infrequently changed preferences must survive an immediate relaunch.
-// Keep window geometry on FileStore; it benefits from debounced writes.
+// Profile writes commit before their change event or IPC acknowledgment.
 export default class SettingsStore extends Store {
   declare save: (data: Record<string, unknown>) => void
   declare private _data: Record<string, unknown>
@@ -21,14 +20,13 @@ export default class SettingsStore extends Store {
     }
   }
 
-  constructor(file: string, defaults: Record<string, unknown>) {
+  constructor(file: string, defaults: Record<string, unknown> = {}) {
     let saved: Record<string, unknown> = {}
     try {
       const value = fs.readJsonSync(file)
       if (value && typeof value === 'object' && !Array.isArray(value)) saved = value
     } catch { /* A missing or malformed settings file uses defaults. */ }
-    // Store's constructor only records data in memory; unlike FileStore it
-    // schedules no write before we install the synchronous persistence hook.
+    // The base constructor initializes memory before the persistence hook is installed.
     super({ ...defaults, ...saved })
     this.save = (data) => {
       fs.ensureDirSync(path.dirname(file))

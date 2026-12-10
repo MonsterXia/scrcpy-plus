@@ -14,11 +14,20 @@ async function walk(directory) {
 for (const entry of await fs.readdir(root, { withFileTypes: true })) {
   if (!entry.isDirectory()) continue
   const source = path.join(root, entry.name, 'src')
+  const destination = path.join(root, entry.name, 'esm')
+  const generated = new Set()
+  await fs.mkdir(destination, { recursive: true })
+  if (!(await fs.lstat(destination)).isDirectory()) throw new Error('Invalid Tango output: ' + destination)
   for (const file of await walk(source)) {
     if (!file.endsWith('.ts') || /\.(test|spec|d)\.ts$/.test(file)) continue
-    const output = path.join(root, entry.name, 'esm', path.relative(source, file).replace(/\.ts$/, '.js'))
+    const output = path.join(destination, path.relative(source, file).replace(/\.ts$/, '.js'))
     const result = await transform(await fs.readFile(file, 'utf8'), { loader: 'ts', format: 'esm', target: 'es2022' })
-    await fs.mkdir(path.dirname(output), { recursive: true }); await fs.writeFile(output, result.code)
+    await fs.mkdir(path.dirname(output), { recursive: true })
+    await fs.writeFile(output, result.code)
+    generated.add(output)
+  }
+  for (const output of await walk(destination)) {
+    if (/\.js(?:\.map)?$/.test(output) && !generated.has(output)) await fs.unlink(output)
   }
 }
 console.log('Rebuilt vendored Tango protocol modules from TypeScript source')

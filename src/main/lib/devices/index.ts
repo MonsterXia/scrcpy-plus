@@ -16,12 +16,21 @@ type HarmonySnapshot = Awaited<ReturnType<typeof getHarmonyTargetSnapshot>>
 let harmonyRead: Promise<HarmonySnapshot> | undefined
 
 function harmonyTargets() {
-  // A legacy HDC request may outlive the discovery deadline; do not duplicate it.
-  if (!harmonyRead) harmonyRead = getHarmonyTargetSnapshot().finally(() => { harmonyRead = undefined })
-  return new Promise<HarmonySnapshot>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('HDC discovery timed out')), 6500)
-    harmonyRead!.then(resolve, reject).finally(() => clearTimeout(timer))
+  if (harmonyRead) return harmonyRead
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error('HDC discovery timed out')
+      controller.abort(error)
+      reject(error)
+    }, 6500)
   })
+  harmonyRead = Promise.race([getHarmonyTargetSnapshot(controller.signal), deadline]).finally(() => {
+    clearTimeout(timer)
+    harmonyRead = undefined
+  })
+  return harmonyRead
 }
 export function getDevices(): Promise<DeviceDiscovery> {
   if (refreshing) return refreshing
@@ -92,13 +101,16 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
   })
   reconcileTools = onIosDiscovery
   handleEvent('getDevices', getDevices)
-  handleEvent('getDeviceOverview', async (key: string) => {
+  handleEvent('getDeviceOverview', async (key: string, generation?: number) => {
     if (typeof key !== 'string') throw new Error('Invalid device key')
     const target = current.get(key)
     if (!target || (target.state && target.state !== 'ready')) throw new Error('Device unavailable')
     if (target.platform === 'android') return getAndroidOverview(target)
     if (target.platform === 'ios' && target.transport === 'usb') return getIosOverview(target)
-    if (!target.platform || target.platform === 'harmony') return getOverview(target.key)
+    if (!target.platform || target.platform === 'harmony') {
+      if (generation !== target.connectionGeneration) throw new Error('Device connection changed')
+      return getOverview(target.key, undefined, generation)
+    }
     throw new Error('Unsupported overview platform')
   })
   handleEvent('getMirrorSessions', () => [...screencast.listSessions(), ...mirrorSessions.list()])

@@ -14,7 +14,13 @@ async function fixture(t, options = {}) {
     versionName: '1.0', apiTargetVersion: 20, vendor: 'Vendor', installTime: 0, releaseType: 'Release', mainAbility: 'EntryAbility', ...options.info }
   const Details = load('src/renderer/main/components/application/BundleInfoModal.tsx', {
     'common/util': { t: key => key },
-    'licia/copy': options.copy || (() => {}),
+    'share/renderer/lib/clipboard': {
+      async copyText(value, current) {
+        if (!current()) return false
+        options.copy?.(value)
+        return true
+      },
+    },
     'share/renderer/lib/util': { notify() {} },
     '../../../assets/default-icon.svg': 'default.png',
     'luna-modal/react': ({children}) => React.createElement('div', null, children),

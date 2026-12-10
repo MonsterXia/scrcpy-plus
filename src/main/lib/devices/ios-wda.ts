@@ -4,13 +4,14 @@ import { connectIos } from './ios-usbmux'
 
 const MAX_RESPONSE = 48 * 1024 * 1024
 export interface WdaResponse { value: any; sessionId?: string | null }
+export class WdaRejected extends Error {}
 export class WdaClient {
   private sessionCommands: Promise<unknown> = Promise.resolve()
   constructor(readonly udid: string) {}
   // One USB socket per request. Neither HTTP redirects nor failed writes are retried.
-  async request(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal, timeoutMs = 10000): Promise<WdaResponse> {
+  async request(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal, timeoutMs = 10000, onDispatch?: () => void): Promise<WdaResponse> {
     if (!/^\/[a-zA-Z0-9_/?=.-]*$/.test(path)) throw new Error('Invalid WDA route')
-    if (!path.startsWith('/session/')) return this.exchange(method, path, body, signal, timeoutMs)
+    if (!path.startsWith('/session/')) return this.exchange(method, path, body, signal, timeoutMs, onDispatch)
     // The Runner executes session commands serially. Start the transport timeout
     // when this command can run, so a slow hierarchy does not disconnect a mirror.
     const work = this.sessionCommands.then(() => {
@@ -18,12 +19,12 @@ export class WdaClient {
       // Once XCTest starts snapshotting, closing its socket does not cancel the
       // device-side work. Let it drain while its caller can leave immediately.
       const hierarchy = method === 'GET' && path.endsWith('/source?format=json')
-      return this.exchange(method, path, body, hierarchy ? undefined : signal, timeoutMs)
+      return this.exchange(method, path, body, hierarchy ? undefined : signal, timeoutMs, onDispatch)
     })
     this.sessionCommands = work.catch(() => {})
     return waitForSetup(work, signal)
   }
-  private async exchange(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, signal: AbortSignal | undefined, timeoutMs: number): Promise<WdaResponse> {
+  private async exchange(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, signal: AbortSignal | undefined, timeoutMs: number, onDispatch?: () => void): Promise<WdaResponse> {
     const controller = new AbortController()
     const abort = () => controller.abort(new Error('WDA request cancelled'))
     signal?.addEventListener('abort', abort, { once: true })
@@ -44,7 +45,6 @@ export class WdaClient {
           let size = 0
           const chunks: Buffer[] = []
           const fail = (error: Error) => { res.destroy(); req.destroy(); reject(error) }
-          if (res.statusCode !== 200) { fail(new Error(`WDA HTTP ${res.statusCode}`)); return }
           if (Number(res.headers['content-length']) > MAX_RESPONSE) { fail(new Error('WDA response too large')); return }
           res.on('error', reject)
           res.on('aborted', () => reject(new Error('WDA response interrupted')))
@@ -57,12 +57,19 @@ export class WdaClient {
             try {
               const result = JSON.parse(Buffer.concat(chunks).toString('utf8'))
               if (!result || typeof result !== 'object' || !Object.hasOwn(result, 'value')) throw new Error('Invalid WDA response')
+              if (res.statusCode === 404 && ['invalid session id', 'unknown command'].includes(result.value?.error))
+                throw new WdaRejected(`WDA: ${result.value.error}`)
+              if (res.statusCode !== 200) throw new Error(`WDA HTTP ${res.statusCode}`)
               if (result.value?.error) throw new Error(`WDA: ${String(result.value.error).slice(0, 100)}`)
               resolve(result)
-            } catch (error) { reject(error) }
+            } catch (error) {
+              reject(res.statusCode !== 200 && !(error instanceof WdaRejected) ? new Error(`WDA HTTP ${res.statusCode}`) : error)
+            }
           })
         })
         req.on('error', error => reject(controller.signal.aborted ? controller.signal.reason : error))
+        controller.signal.throwIfAborted()
+        onDispatch?.()
         req.end(bytes)
         connected.resume()
       })

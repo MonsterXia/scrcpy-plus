@@ -71,6 +71,7 @@ interface ServiceIdentity {
 }
 
 let cached: ServiceIdentity | undefined
+let verified: ServiceIdentity | undefined
 
 async function findLocalHdcServer(allowCache: boolean): Promise<ServiceIdentity | undefined> {
   try {
@@ -103,7 +104,15 @@ async function findLocalHdcServer(allowCache: boolean): Promise<ServiceIdentity 
 
 export async function detectServerPort(onServer?: (pid: string) => void) {
   const selected = await findLocalHdcServer(true)
-  if (selected) onServer?.(selected.pid)
+  if (selected && onServer) {
+    try {
+      const recent = selected.pid === verified?.pid && selected.port === verified.port && Date.now() - verified.checked < 30000
+      if (recent || ((await listenerPorts(selected.pid)).includes(selected.port) && await hasServerGreeting(selected.port))) {
+        if (!recent) verified = { ...selected, checked: Date.now() }
+        onServer(selected.pid)
+      }
+    } catch { /* Port selection can still work when the owner cannot be verified. */ }
+  }
   return selected?.port
 }
 
@@ -117,6 +126,7 @@ export async function stopLocalHdcServer(expectedPort: number) {
   try {
     process.kill(Number(selected.pid), 'SIGKILL')
     cached = undefined
+    verified = undefined
     return true
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error

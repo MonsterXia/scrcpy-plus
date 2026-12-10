@@ -21,8 +21,14 @@ function parse(str: string): Fields {
     const separator = field.indexOf('=')
     const key = decodeURIComponent(separator < 0 ? field : field.slice(0, separator))
     const value = separator < 0 ? 'null' : decodeURIComponent(field.slice(separator + 1))
-    const previous = fields[key]
-    if (previous === undefined) fields[key] = value
+    const previous = Object.prototype.hasOwnProperty.call(fields, key) ? fields[key] : undefined
+    if (previous === undefined) {
+      if (key === '__proto__') {
+        Object.defineProperty(fields, key, { value, writable: true, enumerable: true, configurable: true })
+      } else {
+        fields[key] = value
+      }
+    }
     else if (isArr(previous)) previous.push(value)
     else fields[key] = [previous, value]
   }

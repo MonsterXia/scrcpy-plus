@@ -1,0 +1,59 @@
+路径	审查关注点	直接引用的测试或夹具（最多三项）	主要直接调用方（最多三项）
+src/cli/client.ts	HTTP 请求取消、错误归一化和断线时读写回执	test/automation-client-outcomes.test.cjs	src/cli/index.ts、src/cli/start.ts、src/mcp/index.ts
+src/cli/files.ts	文件输出发布、临时路径清理和目标冲突	test/automation-artifacts.test.cjs、test/automation-cli-files.test.cjs	src/cli/index.ts
+src/cli/index.ts	参数边界、JSON 模式、帮助和命令派发	test/automation-cli-package.test.cjs、test/automation-cli.test.cjs	运行入口或构建期消费
+src/cli/output.ts	标准输出 JSON、类型化结果与错误格式	随调用方、类型检查和完整构建验证	src/cli/index.ts
+src/cli/profile.ts	配置目录、命名身份、并发创建和权限	随调用方、类型检查和完整构建验证	src/cli/index.ts、src/mcp/index.ts
+src/cli/start.ts	已运行/首次启动、命令路径探测及超时	test/automation-cli.test.cjs	src/cli/index.ts
+src/common/automation/capabilities.ts	平台能力声明与发现/调用一致性	test/automation-protocol.test.cjs、test/automation-workspace.test.cjs	src/main/automation/service.ts
+src/common/automation/deviceContext.ts	平台、连接键与实例身份组合	随调用方、类型检查和完整构建验证	src/main/automation/adapters/harmonyTools.ts、src/main/lib/hdc.ts、src/main/lib/hdc/base.ts
+src/common/automation/frames.ts	帧 ID、坐标与源画面关联	随调用方、类型检查和完整构建验证	src/main/automation/frameBridge.ts、src/main/automation/frames.ts、src/renderer/lib/AutomationFrameSource.ts
+src/common/automation/protocol.ts	请求、响应、错误和协议版本	test/automation-cli-package.test.cjs、test/automation-cli.test.cjs、test/automation-host-command.test.cjs	src/cli/client.ts、src/cli/files.ts、src/cli/index.ts
+src/common/automation/wire.ts	编码二进制、制品类型及报文边界	test/automation-artifacts.test.cjs、test/automation-binary.test.cjs、test/automation-cli-package.test.cjs	src/cli/client.ts、src/cli/files.ts、src/main/automation/adapters/workspaceArtifacts.ts
+src/common/automation/wireReader.ts	分段读取、限制和错误返回	test/automation-binary.test.cjs、test/automation-cli-package.test.cjs	src/common/automation/wire.ts
+src/common/deviceFiles.ts	两端文件阶段、恢复 IPC 与设备身份类型	test/device-files-ipc.test.cjs	src/main/automation/adapters/directoryListing.ts、src/main/lib/devices/deviceFileOperations.ts、src/renderer/main/components/files/DeviceFiles.tsx
+src/common/iosProvisioning.ts	准备流程阶段及请求、回应的判别类型	随调用方、类型检查和完整构建验证	运行入口或构建期消费
+src/common/iosWdaTools.ts	WDA 工具状态与界面调用约定	随调用方、类型检查和完整构建验证	运行入口或构建期消费
+src/common/iosWorkspace.ts	USB iOS 工具的数据结构与能力边界	随调用方、类型检查和完整构建验证	src/main/automation/adapters/iosTools.ts
+src/common/theme.ts	主题值、共享配置和消费入口	test/generate-theme.test.cjs	运行入口或构建期消费
+src/common/types.ts	跨进程共享类型的实现与调用方	随调用方、类型检查和完整构建验证	src/common/automation/capabilities.ts、src/common/deviceFiles.ts、src/main/automation/adapters/android.ts
+src/common/util.ts	通用转换函数及其运行环境	test/desktop-vite.test.cjs、test/i18n.test.cjs	运行入口或构建期消费
+src/main/automation/adapters/android.ts	Android 输入、设备选择和会话失效	test/automation-adapters.test.cjs	src/main/automation/runtime.ts
+src/main/automation/adapters/androidTools.ts	Android 工具读写回执与上下文检查	test/automation-workspace.test.cjs	src/main/automation/runtime.ts
+src/main/automation/adapters/directoryListing.ts	不同文件类型、文件名边界和清单解析	test/automation-directory-listing.test.cjs、test/device-files-listing.test.cjs	src/main/automation/adapters/androidTools.ts、src/main/automation/adapters/harmonyTools.ts、src/main/lib/devices/deviceFileOperations.ts
+src/main/automation/adapters/harmony.ts	HarmonyOS 设备选择、输入与画面	test/automation-adapters.test.cjs	src/main/automation/runtime.ts
+src/main/automation/adapters/harmonyTools.ts	HarmonyOS 工具归属、拒绝和断开	test/automation-artifacts.test.cjs、test/automation-directory-listing.test.cjs、test/automation-tools.test.cjs	src/main/automation/adapters/androidTools.ts、src/main/automation/adapters/iosTools.ts、src/main/automation/adapters/usbPorts.ts
+src/main/automation/adapters/installSource.ts	安装输入打开、大小限制、文件身份和截断	test/automation-install-source.test.cjs	src/main/automation/adapters/androidTools.ts、src/main/automation/adapters/iosTools.ts、src/main/automation/runtime.ts
+src/main/automation/adapters/iosTools.ts	USB iOS 工具能力、操作完成及取消	test/automation-ios-tools.test.cjs	src/main/automation/runtime.ts
+src/main/automation/adapters/logcat.ts	日志流取样、超时和结束后的清理	test/automation-workspace.test.cjs	src/main/automation/adapters/androidTools.ts
+src/main/automation/adapters/oneShotShell.ts	shell 结果、超时及进程清理	test/automation-shell.test.cjs	src/main/automation/adapters/androidTools.ts、src/main/automation/adapters/harmonyTools.ts
+src/main/automation/adapters/usbPorts.ts	转发、枚举和结果校验	test/automation-usb-ports.test.cjs	src/main/automation/runtime.ts
+src/main/automation/adapters/waitForRead.ts	读取取消与等待者退出	test/automation-read-wait.test.cjs、test/helpers/screencast-main.cjs	src/main/automation/adapters/androidTools.ts、src/main/automation/adapters/harmonyTools.ts、src/main/automation/adapters/usbPorts.ts
+src/main/automation/adapters/webTools.ts	WebView 生命周期、工具返回与资源释放	test/automation-webviews.test.cjs	src/main/automation/adapters/androidTools.ts、src/main/automation/runtime.ts
+src/main/automation/adapters/workspaceArtifacts.ts	桌面工具制品的格式、大小和路径	随调用方、类型检查和完整构建验证	src/main/automation/adapters/androidTools.ts、src/main/automation/adapters/harmonyTools.ts、src/main/automation/adapters/iosTools.ts
+src/main/automation/auth.ts	令牌校验和请求身份	随调用方、类型检查和完整构建验证	src/main/automation/server.ts
+src/main/automation/controller.ts	控制权、会话代际及动作发起方	test/automation-controller.test.cjs、test/plus-native-window.test.cjs	src/main/automation/runtime.ts、src/main/automation/sessionOperations.ts
+src/main/automation/discovery.ts	服务发现、排他文件与异常退出	test/automation-client-outcomes.test.cjs、test/automation-server.test.cjs	src/cli/client.ts、src/main/automation/server.ts
+src/main/automation/frameBridge.ts	帧所属窗口、跨窗口响应及取消	test/automation-frame-bridge.test.cjs	src/main/automation/controller.ts
+src/main/automation/frames.ts	帧 ID、坐标映射及丢弃条件	test/automation-frames.test.cjs	src/main/automation/controller.ts
+src/main/automation/input.ts	手势派发前后的连接与画面验证	test/automation-input.test.cjs、test/plus-ios-mirror.test.cjs	src/main/automation/adapters/android.ts、src/main/automation/adapters/harmony.ts、src/main/automation/controller.ts
+src/main/automation/lifecycle.ts	服务启停、异步资源和重复退出	test/automation-lifecycle.test.cjs	src/main/index.ts
+src/main/automation/mergedCapture.ts	合并窗口与单窗口 frame 的归属	test/automation-merged-capture.test.cjs	src/main/automation/runtime.ts
+src/main/automation/profile.ts	本地配置和命名身份读取	test/automation-profile.test.cjs	src/main/index.ts
+src/main/automation/runtime.ts	Electron 环境到协议服务的绑定	test/automation-workspace.test.cjs	src/main/index.ts
+src/main/automation/server.ts	loopback HTTP 边界、请求大小和关闭	test/automation-cli-package.test.cjs、test/automation-cli.test.cjs、test/automation-mcp.test.cjs	src/main/index.ts
+src/main/automation/service.ts	方法派发、截止时间、权限与结果	test/automation-cli-package.test.cjs、test/automation-protocol.test.cjs、test/harmony-snapshot-transaction.test.cjs	src/main/automation/adapters/harmonyTools.ts、src/main/automation/runtime.ts、src/main/automation/sessionOperations.ts
+src/main/automation/sessionOperations.ts	会话请求的排队、完成与取消	随调用方、类型检查和完整构建验证	src/main/automation/runtime.ts
+src/main/automation/sessions.ts	活跃锁、退役租约、重试和回收	test/automation-sessions.test.cjs	src/main/automation/controller.ts、src/main/automation/sessionOperations.ts
+src/main/automation/windowHooks.ts	窗口创建、生命周期和帧源交接	随调用方、类型检查和完整构建验证	src/main/automation/controller.ts、src/main/window/nativeMirror.ts、src/main/window/screencast.ts
+src/main/index.ts	Electron 就绪、启动失败与应用退出	test/build.test.cjs、test/desktop-lifecycle.test.cjs、test/source-tooling.test.cjs	运行入口或构建期消费
+src/main/lib/ReleaseProvider.ts	发行源分页、缓存和下载校验	test/release-provider.test.cjs、test/updater.test.cjs	src/main/lib/updater.ts、src/share/main/lib/updater.ts
+src/main/lib/SettingsStore.ts	设置保存、恢复、损坏文件和原子写	test/device-files-ipc.test.cjs、test/settings-persistence.test.cjs、test/updater.test.cjs	src/main/lib/devices/deviceFiles.ts、src/main/lib/store.ts、src/share/main/lib/store.ts
+src/main/lib/hdc.ts	HDC 子模块组合和初始化	test/harmony-snapshot-transaction.test.cjs、test/helpers/overview-fixture.cjs、test/network-targets.test.cjs	src/main/automation/runtime.ts、src/main/index.ts、src/main/lib/devices/index.ts
+src/main/lib/menu.ts	原生菜单的选择结果及关闭	test/build.test.cjs、test/update-menu.test.cjs	src/main/index.ts
+src/main/lib/releasePage.ts	公开发行页及链接的解析	test/release-page.test.cjs、test/release-provider.test.cjs、test/updater.test.cjs	src/main/lib/ReleaseProvider.ts
+src/main/lib/screencastEdit.ts	镜像配置编辑和设备归属	test/screencast-edit-menu.test.cjs	src/main/lib/menu.ts
+src/main/lib/screencastPreparation.ts	投屏前置条件、失败回退与状态传递	test/screencast-preparation.test.cjs	src/main/index.ts
+src/main/lib/store.ts	主进程设置读取、写入及跨窗口同步	test/build.test.cjs、test/desktop-profile-stores.test.cjs、test/updater.test.cjs	src/main/lib/hdc.ts、src/main/lib/menu.ts、src/main/lib/screencastPreparation.ts
+src/main/lib/updater.ts	更新可用性、网络错误与更新包验收	test/updater.test.cjs	src/main/index.ts
+src/mcp/index.ts	工具描述、参数、回执和客户端退出	test/automation-cli-package.test.cjs	运行入口或构建期消费

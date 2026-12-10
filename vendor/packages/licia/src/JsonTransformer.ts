@@ -14,16 +14,20 @@ import toArr = require('./toArr')
 import type types = require('./types')
 
 declare class JsonTransformer {
-    constructor(data: any)
+    constructor(data?: any)
+    set(data: any): JsonTransformer
     set(key: string, val: any): JsonTransformer
     get(key?: string): any
     map(from: string, to: string, fn: types.AnyFn): JsonTransformer
     map(from: string, fn: types.AnyFn): JsonTransformer
+    map(fn: types.AnyFn): JsonTransformer
     filter(from: string, to: string, fn: types.AnyFn): JsonTransformer
     filter(from: string, fn: types.AnyFn): JsonTransformer
+    filter(fn: types.AnyFn): JsonTransformer
     remove(keys: string | string[]): JsonTransformer
     compute(from: string | string[], to: string, fn: types.AnyFn): JsonTransformer
     compute(from: string, fn: types.AnyFn): JsonTransformer
+    compute(fn: types.AnyFn): JsonTransformer
     toString(): string
 }
 

@@ -22,7 +22,7 @@ if (process.type === 'browser') {
     }] }])
     if (result !== 'ok') console.error('SetJumpList:', result)
     app.exit(result === 'ok' ? 0 : 1)
-  })
+  }).catch(error => { console.error(error); app.exit(1) })
 } else {
   check().catch(error => { console.error(error); process.exitCode = 1 })
 }

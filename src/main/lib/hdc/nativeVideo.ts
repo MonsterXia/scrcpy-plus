@@ -411,7 +411,9 @@ export class NativeVideo {
         }
         this.forwarded = true
         const reply = await this.run(['fport', `tcp:${this.port}`, REMOTE_SOCKET])
-        this.forwardConfirmed = /\bOK\b/i.test(reply)
+        this.forwardConfirmed = /^(?:(?:forwardport|fport)\s+result:\s*)?OK[.!]?$/i.test(reply) ||
+          this.hasForward(await this.run(['fport', 'ls']), this.port, true)
+        if (!this.forwardConfirmed) throw new Error('Native video forward was not confirmed')
         check()
         this.prepared = { divisor, candidate }
         if (prepareOnly) {
@@ -603,19 +605,20 @@ kill -9 ${owner.devicePid} && echo stopped`)
   }
 
   private async stopThroughCurrentRoute(beginWrite: () => void) {
-    const pids = await this.ownedPids()
-    if (this.recoveredOwner && pids.length) {
-      const owner = this.recoveredOwner
-      if (pids.length !== 1 || pids[0] !== owner.devicePid || await this.readStartTime(pids[0]) !== owner.started) {
+    const recorded = this.recoveredOwner ?? this.recorded
+    const pids = await this.ownedPids(undefined, recorded)
+    if (pids.length) {
+      const [devicePid] = pids
+      if (pids.length !== 1 || (recorded && devicePid !== recorded.devicePid)) {
         throw new Error('Native process changed; refusing to stop a replacement')
       }
+      const started = await this.readStartTime(devicePid)
+      if (recorded && started !== recorded.started) throw new Error('Native process changed; refusing to stop a replacement')
+      const owner = recorded ?? { name: this.name!, devicePid, started }
       beginWrite()
       await this.stopRecordedProcess(owner, command => this.shell(command))
-    } else for (const pid of pids) {
-      beginWrite()
-      await this.shell(`kill -9 ${pid}`)
+      if ((await this.ownedPids(undefined, owner)).length) throw new Error('Native video process stop unconfirmed')
     }
-    if (pids.length && (await this.ownedPids()).length) throw new Error('Native video process stop unconfirmed')
     if (this.recoveredOwner && this.forwarded && !await this.recoveredSocketIsFree()) {
       throw new Error('Native socket is still occupied; refusing to remove a possibly reused forward')
     }

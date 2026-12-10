@@ -59,6 +59,39 @@ function fixture(provisioning = {}, clock = Date) {
   return { ...api, handlers, windows, backends, invoke, Android }
 }
 const target = (id = 'a') => ({ key: `android:${id}`, connectionId: id, name: 'Same model', platform: 'android' })
+test('native shutdown waits for other mirrors and snapshots after one close fails', async () => {
+  const f = fixture()
+  for (const id of ['a', 'b']) await f.nativeMirrors.start(target(id))
+  for (const win of f.windows) await f.invoke('nativeMirrorOpen', win)
+  const snapshotRead = Promise.withResolvers()
+  f.Android.prototype.workspaceSnapshot = () => snapshotRead.promise
+  const phone = { ...usbIphone('01234567'), state: 'ready' }
+  const snapshot = f.nativeMirrors.iosWorkspaceSnapshot(phone, 'screenshot', new AbortController().signal)
+  const otherClose = Promise.withResolvers(), snapshotClose = Promise.withResolvers()
+  f.backends[0].close = async () => { throw Error('synthetic cleanup rejection') }
+  f.backends[1].close = () => otherClose.promise
+  f.backends[2].close = () => snapshotClose.promise
+  let completed = false
+  const shutdown = assert.rejects(f.nativeMirrors.dispose(), error =>
+    error.name === 'AggregateError' && error.errors.some(cause => cause.message === 'synthetic cleanup rejection'))
+    .finally(() => { completed = true })
+  void shutdown.catch(() => {})
+  try {
+    await new Promise(setImmediate)
+    assert.equal(completed, false)
+    otherClose.resolve()
+    await new Promise(setImmediate)
+    assert.equal(completed, false)
+    snapshotRead.resolve({})
+    snapshotClose.resolve()
+    await snapshot
+    await shutdown
+  } finally {
+    otherClose.resolve()
+    snapshotRead.resolve({})
+    snapshotClose.resolve()
+  }
+})
 test('closing an iPhone window during backend cleanup cannot start deferred provisioning',async()=>{
  const calls=[]
  const f=fixture({iosSetup:async()=>{calls.push('prepare');return {phase:'ready'}}})
@@ -392,6 +425,17 @@ test('explicit reconnect replaces a running backend after cleanup and validates 
 })
 
 const usbIphone = id => ({key:`ios:${id}`,connectionId:id,name:'iPhone',platform:'ios',transport:'usb',state:'ready'})
+test('unknown iPhone metadata leaves an active mirror alone while confirmed trust loss disconnects it', async () => {
+  const f = fixture(), phone = usbIphone('01234567')
+  await f.nativeMirrors.start(phone)
+  await f.invoke('nativeMirrorOpen', f.windows[0])
+  for (let i = 0; i < 3; i++) await f.nativeMirrors.reconcileIos([{ ...phone, state: 'unavailable' }])
+  assert.equal(f.nativeMirrors.list()[0].state, 'running')
+  assert.equal(f.backends[0].closed, false)
+  await f.nativeMirrors.reconcileIos([{ ...phone, state: 'unauthorized' }])
+  assert.equal(f.nativeMirrors.list()[0].state, 'disconnected')
+  assert.equal(f.backends[0].closed, true)
+})
 test('USB iPhone removal preserves its window and reappearance creates a fresh backend',async()=>{
   const f=fixture(),phone=usbIphone('01234567');await f.nativeMirrors.start(phone);const win=f.windows[0]
   await f.invoke('nativeMirrorOpen',win)

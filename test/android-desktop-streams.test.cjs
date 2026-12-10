@@ -97,6 +97,23 @@ test('legacy PTYs keep accepting input on resize', async () => {
   assert.deepEqual(shell.writes, [Buffer.from('x')])
 })
 
+test('workspace shutdown joins a shell close that has already removed its session', async () => {
+  const shell = processFixture()
+  const stopping = Promise.withResolvers()
+  shell.proc.kill = () => stopping.promise
+  const f = fixture({ noneProtocol: { pty: async () => shell.proc } })
+  const id = await f.androidCreateShell('android:legacy')
+  const prior = f.androidKillShell(id)
+  let finished = false
+  const quit = f.closeAndroidStreams().then(() => { finished = true })
+  await tick()
+  assert.equal(finished, false)
+  assert.equal(f.leases[0].releases, 0)
+  stopping.resolve()
+  await Promise.all([prior, quit])
+  assert.equal(f.leases[0].releases, 1)
+})
+
 test('binary logcat parses fragmented frames, respects pause and retains tags, multiline messages and fatal priority', async () => {
   const log = processFixture()
   const f = fixture({ noneProtocol: { async spawn(args) {

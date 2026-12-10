@@ -7,7 +7,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
-import copy from 'licia/copy'
+import { copyText } from 'share/renderer/lib/clipboard'
 import { fontFamilyCode } from 'common/theme'
 import { t } from 'common/util'
 import contextMenu from 'share/renderer/lib/contextMenu'
@@ -97,8 +97,10 @@ export default observer(function Term(props: TermProps) {
     const id = session.id
     const available = () => view.current === current && store.target?.key === device && live.current.visible
     contextMenu(event, [
-      { label: t('copy'), click: () => {
-        if (available() && terminal.hasSelection()) { copy(terminal.getSelection()); terminal.focus() }
+      { label: t('copy'), click: async () => {
+        if (!available() || !terminal.hasSelection()) return
+        await copyText(terminal.getSelection(), available)
+        if (available()) terminal.focus()
       } },
       { label: t('paste'), click: async () => {
         if (!available() || !session.owns(id)) return
@@ -113,7 +115,7 @@ export default observer(function Term(props: TermProps) {
       { type: 'separator' },
       { label: t('reset'), click: () => { if (available()) void session.start() } },
       { label: t('clear'), click: () => { if (available()) { terminal.clear(); terminal.focus() } } },
-    ])
+    ], available)
   }
 
   return <div className={Style.container} hidden={!props.visible}>

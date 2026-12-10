@@ -2,7 +2,7 @@ const{test}=require('node:test'),assert=require('node:assert/strict'),fs=require
 function load(path,mocks={}){const module={exports:{}};vm.runInNewContext(transformSync(fs.readFileSync(path,'utf8'),{loader:'ts',format:'cjs'}).code,{module,exports:module.exports,require:id=>Object.hasOwn(mocks,id)?mocks[id]:require(id)});return module.exports}
 test('layout filtering affects only selected sessions and preserves other device windows',()=>{
  const calls=[];let merged
- const{applyMirrorLayout}=load('src/main/window/mirrorLayout.ts',{'./mergedMirrors':{showMergedMirrors:provider=>{merged=provider},closeMergedMirrors:()=>calls.push('close-merged')},'./arrangeMirrors':{arrangeMirrors:windows=>calls.push(windows.map(w=>w.name))}})
+ const{applyMirrorLayout}=load('src/main/window/mirrorLayout.ts',{'./mergedMirrors':{showMergedMirrors:provider=>{merged=provider},closeMergedMirrors:()=>calls.push('close-merged')},'./arrangeMirrors':{assertMirrorsCanArrange(){},arrangeMirrors:windows=>calls.push(windows.map(w=>w.name))}})
  const sources=['a','h','ios:airplay-receiver'].map((deviceKey,index)=>({deviceKey,platform:['android','harmony','ios'][index],window:{name:deviceKey,isDestroyed:()=>false,isMinimized:()=>false,show(){calls.push(this.name)}}}));const provider=()=>sources
  applyMirrorLayout({layout:'merged',deviceKeys:['a','h']},provider,{})
  assert.deepEqual(Array.from(merged(),s=>s.deviceKey),['a','h'])
@@ -33,7 +33,7 @@ test('focus restores existing windows and merged views without starting a sessio
  const {applyMirrorLayout,getMirrorLayout,focusMirror}=load('src/main/window/mirrorLayout.ts',{'./mergedMirrors':{
   getMergedMirrorWindow:key=>!key||key==='a'?mergedWindow:undefined,
   showMergedMirrors:()=>{mergedWindow={isMinimized:()=>true,restore:()=>calls.push('restore-merged'),show:()=>{},focus:()=>calls.push('focus-merged')}},
-  closeMergedMirrors:()=>{mergedWindow=undefined}},'./arrangeMirrors':{arrangeMirrors:()=>{}}})
+  closeMergedMirrors:()=>{mergedWindow=undefined}},'./arrangeMirrors':{assertMirrorsCanArrange(){},arrangeMirrors:()=>{}}})
  let bounds={x:0,y:0,width:300,height:600}
  const win={id:1,isDestroyed:()=>false,isMinimized:()=>true,restore:()=>calls.push('restore'),show:()=>calls.push('show'),focus:()=>calls.push('focus'),getBounds:()=>bounds}
  const provider=()=>[{deviceKey:'a',window:win}]

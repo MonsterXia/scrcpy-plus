@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { setImmediate: nextTurn } = require('node:timers/promises')
+const { setImmediate: nextTurn, setTimeout: delay } = require('node:timers/promises')
 const { Hdc } = require('hdckit')
 const net = require('node:net')
 const Connection = require('hdckit/dist/hdc/Connection').default
@@ -71,6 +71,32 @@ test('frame splits inside an epoch header or UTF-8 character preserve one comple
   }
 })
 
+test('one quiet complete HiLog record is delivered with its split UTF-8 continuation', async () => {
+  const f = feed(), reader = new Hilog({ connection: f.connection }), messages = []
+  reader.on('entry', entry => messages.push(entry.message))
+  await nextTurn()
+  const bytes = Buffer.from(record('E', 'A', 'failure') + '  续行\r\n')
+  const split = bytes.indexOf(Buffer.from('续')) + 1
+  f.frames.shift().resolve(bytes.subarray(0, split))
+  await nextTurn()
+  f.frames.shift().resolve(bytes.subarray(split))
+  for (let attempt = 0; attempt < 10 && !messages.length; attempt++) await delay(25)
+  assert.deepEqual(messages, ['failure\n  续行'])
+  reader.end()
+})
+
+test('HiLog rejects a partial continuation and an oversized record, then accepts a fresh header', async () => {
+  const f = feed(), reader = new Hilog({ connection: f.connection }), messages = []
+  reader.on('entry', entry => messages.push(entry.message))
+  await nextTurn()
+  f.frames.shift().resolve(Buffer.from(record('I', 'A', 'too long') + 'x'.repeat(256 * 1024) + '\n' + record('W', 'A', 'fresh')))
+  for (let attempt = 0; attempt < 10 && !messages.length; attempt++) await delay(25)
+  f.frames.shift().resolve(Buffer.from('1730000000.250 11 12 I A12345/tag: partial'))
+  await nextTurn()
+  reader.end()
+  assert.deepEqual(messages, ['fresh'])
+})
+
 test('write rejection precedes streaming and read errors notify listeners only once', async () => {
   const failure = new Error('socket failed'), f = feed()
   const cmd = new HilogCommand(f.connection)
@@ -120,13 +146,14 @@ for (const stop of ['remote', 'local']) test('idle TCP log stream releases reads
   const reader = await new HilogCommand(channel).execute()
   const events = []
   reader.on('error', e => events.push(e))
+  reader.on('entry', e => events.push(e.message))
   const ended = new Promise(resolve => reader.on('end', () => { events.push('end'); resolve() }))
   await nextTurn()
   assert.ok(socket.listenerCount('readable'))
   if (stop === 'local') reader.end()
-  else peer.end(frame(record('D', 'A', 'unconfirmed tail')))
+  else peer.end(frame(record('D', 'A', 'complete tail') + '1730000001.100 11'))
   await Promise.all([closed, ended])
   reader.end()
-  assert.deepEqual(events, ['end'])
+  assert.deepEqual(events, stop === 'remote' ? ['complete tail', 'end'] : ['end'])
   assert.equal(socket.listenerCount('readable'), 0)
 })

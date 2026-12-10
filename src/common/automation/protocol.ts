@@ -116,7 +116,7 @@ export function parseRequest(value: unknown): AutomationRequest {
       if (typeof item !== 'boolean') invalid(`Invalid parameter: ${key}`)
     } else if (typeof item !== 'number' || !Number.isFinite(item) || (rule.type === 'integer' && !Number.isInteger(item)) || item < (rule.minimum ?? -Infinity) || item > (rule.maximum ?? Infinity)) invalid(`Invalid parameter: ${key}`)
   }
-  const timeoutMs = value.timeoutMs ?? definition.timeoutMs ?? 30000
+  const timeoutMs = value.timeoutMs === undefined ? definition.timeoutMs ?? 30000 : value.timeoutMs
   if (typeof timeoutMs !== 'number' || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600000) invalid('timeoutMs must be an integer from 1 to 600000')
   return { apiVersion: 1, requestId: value.requestId as string, clientId: value.clientId as string, operation: value.operation as string, params: value.params, timeoutMs }
 }

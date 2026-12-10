@@ -60,6 +60,40 @@ async function run(command, args, env = process.env) {
     child.once('exit', code => { process.removeListener('SIGINT', interrupt); code === 0 ? resolve() : reject(Error(`${path.basename(command)} exited with ${code}`)) })
   })
 }
+const archiveLimit = 128 * 1024 * 1024
+
+export async function cacheWdaArchive(archive, manifest, download = fetch) {
+  const hash = bytes => createHash('sha256').update(bytes).digest('hex')
+  try {
+    if ((await fs.stat(archive)).size <= archiveLimit &&
+        hash(await fs.readFile(archive)) === manifest.sha256) return
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+
+  const response = await download(manifest.archive, { signal: AbortSignal.timeout(60000) })
+  if (!response.ok) throw new Error(`WDA source download HTTP ${response.status}`)
+  const chunks = []
+  let size = 0
+  if (!response.body) throw new Error('WDA source download returned no archive')
+  for await (const chunk of response.body) {
+    size += chunk.byteLength
+    if (size > archiveLimit) throw new Error('WDA source archive exceeds size limit')
+    chunks.push(chunk)
+  }
+  const bytes = Buffer.concat(chunks, size)
+  if (hash(bytes) !== manifest.sha256) throw new Error('WDA source checksum mismatch')
+
+  const temporary = await fs.mkdtemp(path.join(path.dirname(archive), '.wda-archive-'))
+  try {
+    const file = path.join(temporary, 'source.tar.gz')
+    await fs.writeFile(file, bytes, { flag: 'wx' })
+    await fs.rename(file, archive)
+  } finally {
+    await fs.rm(temporary, { recursive: true, force: true })
+  }
+}
+
 export function patchSocketSource(text, patch) {
   const hash = value => createHash('sha256').update(value).digest('hex')
   if (hash(text) === patch.patchedSha256) return text
@@ -90,14 +124,7 @@ async function prepareSource() {
   const source = path.join(sourceRoot, `WebDriverAgent-${manifest.commit}`)
   await fs.mkdir(cache, { recursive: true })
   const archive = path.join(cache, `${manifest.commit}.tar.gz`)
-  let bytes
-  try { bytes = await fs.readFile(archive) } catch {
-    const response = await fetch(manifest.archive, { signal: AbortSignal.timeout(60000) })
-    if (!response.ok) throw Error(`WDA source download HTTP ${response.status}`)
-    bytes = Buffer.from(await response.arrayBuffer())
-  }
-  if (createHash('sha256').update(bytes).digest('hex') !== manifest.sha256) throw Error('WDA source checksum mismatch')
-  await fs.writeFile(archive, bytes)
+  await cacheWdaArchive(archive, manifest)
   // The hash-pinned archive contains no mutable branch lookup or install script.
   try { await fs.access(path.join(source, 'WebDriverAgent.xcodeproj/project.pbxproj')) }
   catch {

@@ -23,8 +23,8 @@ export default class Client {
     this.options = { host, port, bin }
   }
 
-  connection(connectKey?: string) {
-    return new Connection(this.options).connect(connectKey)
+  connection(connectKey?: string, signal?: AbortSignal) {
+    return new Connection(this.options).connect(connectKey, signal)
   }
 
   getTarget(connectKey: string) {
@@ -34,8 +34,19 @@ export default class Client {
     return new Target(this, connectKey)
   }
 
-  listTargets() {
-    return hostRequest(this, ListTargetsCommand)
+  async listTargets(signal = AbortSignal.timeout(6_500)) {
+    const channel = await this.connection(undefined, signal)
+    const abort = () => channel.socket?.destroy(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      signal.throwIfAborted()
+      const targets = await new ListTargetsCommand(channel).execute()
+      signal.throwIfAborted()
+      return targets
+    } finally {
+      signal.removeEventListener('abort', abort)
+      channel.socket?.destroy()
+    }
   }
 
   trackTargets() {

@@ -19,19 +19,19 @@ declare class Lru {
 }
 
 type Item = { key: string; val: any }
-type List = LinkedList & { rmNode(node: LinkedList.Node): void }
+type List = LinkedList
 type Index = Map<string, LinkedList.Node>
 type Cache = Lru & { _list: List; _map: Index; _max: number }
 
 function prepend(list: List, map: Index, key: string, entry: Item): void {
     list.unshift(entry)
-    map.set(key, list.head)
+    map.set(key, list.head!)
 }
 
 const LruConstructor = Class({
     initialize: function Lru(this: Cache, max: number) {
         this._max = max
-        this._list = new LinkedList() as List
+        this._list = new LinkedList()
         this._map = new PseudoMap()
     },
     has(this: Cache, key: string) { return this._map.has(key) },
@@ -60,7 +60,7 @@ const LruConstructor = Class({
     },
     clear(this: Cache) {
         this._map = new PseudoMap()
-        this._list = new LinkedList() as List
+        this._list = new LinkedList()
     },
 }) as unknown as typeof Lru
 

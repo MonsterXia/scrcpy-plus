@@ -86,11 +86,21 @@ function fixture(t) {
     fs.writeFileSync(path.join(root, base, 'README.md'), 'native origin fixture')
   }
   fs.writeFileSync(path.join(root, 'resources/native-video/fixture.so'), native)
-  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+  const manifest = {
     name: 'scrcpy-harmony', version: '1.0.1', main: 'dist/main/index.js',
     author: 'MonsterXia',
     scripts: { build: 'unused' },
+    dependencies: { usb: '2.19.1' },
     devDependencies: { electron: '45.0.0', vite: '5.4.21' },
+  }
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(manifest))
+  const { name, version, dependencies, devDependencies } = manifest
+  fs.writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify({
+    name, version, lockfileVersion: 3,
+    packages: {
+      '': { name, version, dependencies, devDependencies },
+      'node_modules/usb': { version: '2.19.1' },
+    },
   }))
   const npmCli = path.join(root, 'npm fixture.cjs')
   fs.writeFileSync(npmCli, `
@@ -185,6 +195,10 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.ok(notices.includes('cross-spawn\n' + fs.readFileSync(path.join(f.root, 'node_modules/cross-spawn/LICENSE'), 'utf8')))
   assert.deepEqual(pkg.devDependencies, { electron: '45.0.0' })
   assert.deepEqual(pkg.scripts, { start: 'electron main/index.js' })
+  const lock = JSON.parse(fs.readFileSync(path.join(f.root, 'dist/package-lock.json')))
+  assert.deepEqual(lock.packages[''].devDependencies, pkg.devDependencies)
+  assert.deepEqual(lock.packages[''].dependencies, pkg.dependencies)
+  assert.equal(lock.packages['node_modules/usb'].version, '2.19.1')
   for (const dir of ['main', 'preload', 'renderer']) {
     assert.equal(fs.readFileSync(path.join(f.root, 'dist', dir, 'index.js'), 'utf8'), 'built')
   }
@@ -203,7 +217,7 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/build/fixture.txt'), 'utf8'), 'build')
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/ios-provisioning/WDA.ipa'), 'utf8'), 'ios fixture')
   assert.deepEqual(f.commands().at(-1), {
-    args: ['install', '--omit=dev', '--no-audit', '--no-fund'],
+    args: ['ci', '--omit=dev', '--no-audit', '--no-fund'],
     cwd: path.join(f.root, 'dist'),
   })
 })
@@ -329,4 +343,12 @@ test('pack input inspection rejects drift after a successful build', async t => 
     fs.symlinkSync(path.join(f.root, 'resources/uitestkit_sdk/uitest_agent_v1.1.0.so'), agent)
     await assert.rejects(verify, /Expected a regular file/)
   }
+})
+
+test('distribution rejects an unlisted iOS capability resource', t => {
+  const f = fixture(t)
+  fs.writeFileSync(path.join(f.root, 'resources/ios-provisioning/device/retired.txt'), 'old output')
+  const result = f.run()
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /Unexpected iOS helper member: device\/retired\.txt/)
 })

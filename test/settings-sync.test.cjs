@@ -133,7 +133,7 @@ test('main window forwards settings changes once and retains existing invoke han
       handleEvent: (name, fn) => handlers.set(name, fn),
     },
     'share/main/lib/window': {
-      create: () => ({ on() {}, focus() {} }),
+      create: () => ({ on() {}, focus() {}, isDestroyed: () => false, isMinimized: () => false, isVisible: () => true }),
       loadPage() {},
       sendAll: (...args) => sent.push(args),
     },

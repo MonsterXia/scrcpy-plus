@@ -46,7 +46,7 @@ function openExternal(url: unknown) {
   if (typeof url !== 'string' || !URL.canParse(url)) return
   const target = new URL(url)
   if (target.protocol === 'https:' || target.protocol === 'http:') {
-    void shell.openExternal(target.href)
+    return shell.openExternal(target.href)
   }
 }
 

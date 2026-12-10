@@ -107,3 +107,42 @@ test('persistent not-ready replies expire after ten seconds; another device stay
   await result
   assert.equal(count, 11)
 })
+
+test('a silent readiness reply expires and a later target command can use a new probe', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const target = Hdc.createClient().getTarget('test:stalled')
+  let opened = 0
+  let destroyed = 0
+  target.client.connection = async () => {
+    opened++
+    if (opened > 1) return { async send() {}, async readAll() { return Buffer.from('ready') } }
+    const pending = Promise.withResolvers()
+    return { async send() {}, readAll() { return pending.promise },
+      socket: { destroy(error) { destroyed++; pending.reject(error) } } }
+  }
+  const request = assert.rejects(target.transport(), /Wait timed out after 10000 ms/)
+  await nextTurn()
+  t.mock.timers.tick(10_000)
+  await request
+  assert.equal(destroyed, 1)
+  await target.shell('echo fresh')
+  assert.equal(opened, 3)
+})
+
+test('the final target handshake inherits cancellation from its workspace owner', async () => {
+  const target = Hdc.createClient().getTarget('test:owner')
+  const owner = new AbortController()
+  const final = Promise.withResolvers()
+  let opened = 0
+  target.client.connection = async (_key, signal) => {
+    if (++opened === 1) return { async send() {}, async readAll() { return Buffer.from('ready') } }
+    const pending = Promise.withResolvers()
+    signal.addEventListener('abort', () => pending.reject(signal.reason), { once: true })
+    final.resolve()
+    return pending.promise
+  }
+  const result = target.transport(owner.signal)
+  await final.promise
+  owner.abort(new Error('workspace closed'))
+  await assert.rejects(result, /workspace closed/)
+})

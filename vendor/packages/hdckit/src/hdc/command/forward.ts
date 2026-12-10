@@ -21,7 +21,7 @@ export class ForwardPortCommand extends Command<void> {
 }
 
 export class RemoveForwardPortCommand extends Command<void> {
-  execute(source: string, destination: string): Promise<void> {
-    return changeMapping(this, 'fport rm', source, destination)
+  execute(source: string, destination: string, onDispatch?: () => void): Promise<void> {
+    return changeMapping(this, 'fport rm', source, destination, onDispatch)
   }
 }

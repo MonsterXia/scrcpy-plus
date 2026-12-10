@@ -14,12 +14,15 @@ NOTICES = Path(__file__).resolve().parents[1] / "vendor/nsis"
 
 
 def source_zip(path, members):
-    with ZipFile(path, "w") as archive:
-        for name, data in sorted(members.items()):
-            entry = ZipInfo(name)
-            entry.create_system = 3
-            entry.external_attr = 0o100644 << 16
-            archive.writestr(entry, data, compress_type=ZIP_DEFLATED, compresslevel=9)
+    with tempfile.TemporaryDirectory(dir=path.parent) as temporary:
+        staged = Path(temporary) / path.name
+        with ZipFile(staged, "w") as archive:
+            for name, data in sorted(members.items()):
+                entry = ZipInfo(name)
+                entry.create_system = 3
+                entry.external_attr = 0o100644 << 16
+                archive.writestr(entry, data, compress_type=ZIP_DEFLATED, compresslevel=9)
+        staged.replace(path)
 
 
 def main():

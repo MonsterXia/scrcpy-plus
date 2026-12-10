@@ -34,6 +34,9 @@ function lookup(peers: Peer[], size: number, value: any): Peer | undefined {
 const WrrConstructor = Class({
     initialize: function Wrr(this: State) { this._peers = [] },
     set(this: State, val: any, weight: number) {
+        if (typeof weight !== 'number' || !isFinite(weight) || weight < 0) {
+            throw new RangeError('Weight must be a finite non-negative number')
+        }
         const peers = this._peers
         const existing = lookup(peers, this.size, val)
         if (existing) existing.weight = weight

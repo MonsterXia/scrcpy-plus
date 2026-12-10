@@ -72,7 +72,12 @@ notices.set('esbuild', 'esbuild ' + esbuildVersion + '\n' +
 await fs.writeFile(path.join(directory, 'THIRD_PARTY_LICENSES.txt'), [...notices.values()].join('\n'))
 await fs.copyFile(path.join(root, 'LICENSE'), path.join(directory, 'LICENSE'))
 const skill = 'skills/scrcpy-plus-automation'
-await fs.cp(path.join(root, '.agents', skill), path.join(directory, skill), { recursive: true })
+const skillsDirectory = path.join(directory, 'skills')
+await fs.mkdir(skillsDirectory, { recursive: true })
+if (!(await fs.lstat(skillsDirectory)).isDirectory()) throw new Error('CLI skills output must be a directory')
+const skillOutput = path.join(directory, skill)
+await fs.rm(skillOutput, { recursive: true, force: true })
+await fs.cp(path.join(root, '.agents', skill), skillOutput, { recursive: true })
 await fs.writeFile(path.join(directory, 'package.json'), JSON.stringify({
   name: 'scrcpy-plus-cli', version: pkg.version, description: 'Local automation client for Scrcpy Plus',
   license: pkg.license, engines: pkg.engines, bin: { 'scrcpy-plus': 'index.cjs', 'scrcpy-plus-mcp': 'mcp.cjs' },

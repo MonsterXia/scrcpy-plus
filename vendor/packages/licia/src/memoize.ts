@@ -11,7 +11,12 @@ function memoize(fn: Callback, hashFn?: Callback): Callback {
     const target = cached.cache
     const key = '' + (hashFn ? hashFn.apply(this, arguments as any) : first)
     if (!ownsKey.call(target, key)) {
-      target[key] = fn.apply(this, arguments as any)
+      const value = fn.apply(this, arguments as any)
+      if (key === '__proto__') {
+        Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true })
+      } else {
+        target[key] = value
+      }
     }
     return target[key]
   }

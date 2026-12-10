@@ -7,12 +7,15 @@ export interface ITarget {
   sdkVersion: string
   platform?: MirrorPlatform
   connectionId?: string
+  connectionGeneration?: number
   transport?: 'usb' | 'network' | 'receiver'
   state?: 'ready' | 'unauthorized' | 'offline' | 'waiting' | 'unavailable'
 }
 
 export interface MirrorHeading { name: string; detail: string }
 export type MirrorTarget = ITarget & { mirrorTitle: string; mirrorHeading: MirrorHeading }
+export type ScreencastTarget = MirrorTarget & { documentGeneration: number }
+export type ScreencastState = 'starting' | 'running' | 'error'
 
 export interface DeviceDiscovery {
   targets: ITarget[]
@@ -33,11 +36,12 @@ export type NativeMirrorInput = (
   | { type: 'scroll'; x: number; y: number; dx: number; dy: number }
   | { type: 'key'; keyCode: number }
   | { type: 'text'; text: string }
-) & { display?: { width: number; height: number; rotation: number } }
+) & { display?: { width: number; height: number; rotation: number; geometryEpoch?: number } }
 export interface NativeMirrorInfo { id: string; target: MirrorTarget; state: MirrorSession['state']; connectionIssue?: MirrorSession['connectionIssue']; videoMode?: MirrorSession['videoMode'] }
 export interface NativeMirrorFrame {
   format?: 'png'
   rotation?: number
+  geometryEpoch?: number
   sessionId: string
   sequence: number
   data: Uint8Array
@@ -52,7 +56,7 @@ export type IpcNativeMirrorOpen = (restart?: boolean) => Promise<void>
 export type IpcNativeMirrorInstallApk = (filePath: string) => Promise<void>
 export type IpcNativeMirrorVideo = (enabled: boolean, reason?: 'decode-error') => Promise<void>
 export type IpcNativeMirrorInput = (input: NativeMirrorInput) => Promise<void>
-export type IpcNativeMirrorAck = (sequence: number) => Promise<void>
+export type IpcNativeMirrorAck = (sequence: number, painted?: boolean) => Promise<void>
 export type IpcNativeMirrorFit = (width: number, height: number, verticalInset: number, horizontalInset: number) => Promise<void>
 export type IpcGetDevices = () => Promise<DeviceDiscovery>
 export type IpcGetMirrorSessions = () => Promise<MirrorSession[]>
@@ -121,29 +125,33 @@ type DeviceRequest<Result, Args extends unknown[] = []> =
 
 // Read failures reject. Only a successful empty enumeration yields [].
 export type IpcGetTargets = () => Promise<ITarget[]>
-export type IpcGetDeviceOverview = DeviceRequest<Record<string, string | number>>
+export type IpcGetDeviceOverview = DeviceRequest<Record<string, string | number>, [connectionGeneration?: number]>
 export type IpcGetOverview = DeviceRequest<HarmonyOverview>
-export type IpcInputKey = DeviceRequest<void, [keyCode: number]>
+export type IpcInputKey = DeviceRequest<void, [keyCode: number, connectionGeneration?: number]>
 export type IpcScreencap = DeviceRequest<string>
-export type IpcGetBundles = DeviceRequest<string[], [system?: boolean]>
-export type IpcInstallBundle = DeviceRequest<void, [filePath: string]>
-export type IpcGetBundleInfos = DeviceRequest<IBundleInfo[], [bundleNames: string[]]>
-export type IpcStartBundle = DeviceRequest<void, [bundleName: string, ability: string]>
-export type IpcStopBundle = DeviceRequest<void, [bundleName: string]>
+export interface IAppDeviceScope {
+  connectionGeneration?: number
+  androidUserId?: string
+}
+export type IpcGetBundles = DeviceRequest<{ names: string[]; scope: IAppDeviceScope }, [system?: boolean, scope?: IAppDeviceScope]>
+export type IpcInstallBundle = DeviceRequest<void, [filePath: string, scope?: IAppDeviceScope]>
+export type IpcGetBundleInfos = DeviceRequest<IBundleInfo[], [bundleNames: string[], scope?: IAppDeviceScope]>
+export type IpcStartBundle = DeviceRequest<void, [bundleName: string, ability: string, scope?: IAppDeviceScope]>
+export type IpcStopBundle = DeviceRequest<void, [bundleName: string, scope?: IAppDeviceScope]>
 export type IpcCleanBundleData = IpcStopBundle
 export type IpcCleanBundleCache = IpcStopBundle
 export type IpcUninstallBundle = IpcStopBundle
-export type IpcGetProcesses = DeviceRequest<IProcess[]>
+export type IpcGetProcesses = DeviceRequest<{ rows: IProcess[]; scope: IAppDeviceScope }, [scope?: IAppDeviceScope]>
 export type IpcCreateShell = DeviceRequest<string>
 export type IpcActivateHarmonyShell = (sessionId: string) => void
 export type IpcResizeAndroidShell = (sessionId: string, rows: number, cols: number) => Promise<void>
 export type IpcWriteShell = (sessionId: string, data: string | Uint8Array) => Promise<void>
 export type IpcKillShell = (sessionId: string) => void
 export type IpcDumpWindowHierarchy = DeviceRequest<string>
-export type IpcListForwards = DeviceRequest<DevicePortMapping[]>
+export type IpcListForwards = DeviceRequest<DevicePortMapping[], [connectionGeneration?: number]>
 export type IpcListReverses = IpcListForwards
-export type IpcForward = DeviceRequest<void, [local: string, remote: string]>
-export type IpcReverse = DeviceRequest<void, [remote: string, local: string]>
+export type IpcForward = DeviceRequest<void, [local: string, remote: string, connectionGeneration?: number]>
+export type IpcReverse = DeviceRequest<void, [remote: string, local: string, connectionGeneration?: number]>
 export type IpcRemoveForward = IpcForward
 export type IpcRemoveReverse = IpcReverse
 export type IpcGetTopBundle = DeviceRequest<ForegroundApplication>

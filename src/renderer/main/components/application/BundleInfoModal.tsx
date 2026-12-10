@@ -4,7 +4,7 @@ import { Dialog } from 'share/renderer/dialog/Dialog'
 import type { IModalProps } from 'share/common/types'
 import type { IBundleInfo } from 'common/types'
 import { t } from 'common/util'
-import copy from 'licia/copy'
+import { copyText } from 'share/renderer/lib/clipboard'
 import dateFormat from 'licia/dateFormat'
 import { notify } from 'share/renderer/lib/util'
 import fallback from '../../../assets/default-icon.svg'
@@ -32,6 +32,13 @@ export default observer(function BundleInfoModal(props: Details) {
   values.push([t('installTime'), info.installTime ? dateFormat(new Date(info.installTime), 'yyyy-mm-dd HH:MM:ss') : ''])
   if (!props.android) values.push([t('releaseType'), info.releaseType])
   if (info.mainAbility) values.push([t(props.android ? 'androidMainActivity' : 'mainAbility'), info.mainAbility])
+
+  async function copy(text: string, button: HTMLButtonElement) {
+    if (await copyText(text, () => button.isConnected && !button.closest('[inert], [hidden]'))) {
+      notify(t('copied'), { icon: 'info' })
+    }
+  }
+
   return <Dialog size="drawer" title={t('bundleInfo')} closeLabel={t('close')}
     suspended={props.suspended} onDismiss={props.onClose}
     restoreFocus={props.restoreFocus ?? (props.returnFocus ? () => props.returnFocus?.focus() : undefined)}
@@ -48,7 +55,7 @@ export default observer(function BundleInfoModal(props: Details) {
         const text = String(value ?? '')
         return <div key={name}><dt>{name}</dt><dd>
           <button type="button" disabled={!text} title={t('workspaceCopyValue', { name, value: text })}
-            onClick={() => { copy(text); notify(t('copied'), { icon: 'info' }) }}>
+            onClick={event => void copy(text, event.currentTarget)}>
             {text || t('unknown')}
           </button>
         </dd></div>

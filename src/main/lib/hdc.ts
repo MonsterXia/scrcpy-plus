@@ -41,6 +41,8 @@ let endpoint = { host: '127.0.0.1', port: defaultPort }
 let endpointOwner: string | undefined
 let removalRevision = 0
 const removedAt = new Map<string, number>()
+let inventorySequence = 0
+let inventory: { endpoint: typeof endpoint; sequence: number; keys: Set<string> } | undefined
 // Conservative budget for this small read only; not yet calibrated on devices.
 const MEMORY_TIMEOUT_MS = 10_000
 // Allow more headroom for RenderService work; still pending device calibration.
@@ -56,6 +58,14 @@ let client: Client
 type TargetTracker = Awaited<ReturnType<Client['trackTargets']>>
 let subscription: { client: Client; tracker?: TargetTracker } | undefined
 let resolving: Promise<void> | undefined
+
+function retireTarget(key: string) {
+  if (inventory?.endpoint === endpoint) inventory.keys.delete(key)
+  removedAt.set(key, ++removalRevision)
+  base.invalidateHdcTarget(key)
+  hilog.invalidateHilog(key)
+  deviceEvents.emit('remove', key)
+}
 
 function subscribeToTargets(current: Client) {
   if (subscription?.client === current) return
@@ -82,12 +92,8 @@ function subscribeToTargets(current: Client) {
     for (const event of ['add', 'remove'] as const) {
       tracker.on(event, (key: string) => {
         if (subscription !== attempt) return
-        if (event === 'remove') {
-          removedAt.set(key, ++removalRevision)
-          base.invalidateHdcTarget(key)
-          hilog.invalidateHilog(key)
-        }
-        deviceEvents.emit(event, key)
+        if (event === 'remove') retireTarget(key)
+        else deviceEvents.emit(event, key)
         setTimeout(() => {
           if (client === current) window.sendTo('main', 'changeTarget')
         }, 2000)
@@ -102,7 +108,8 @@ async function refreshConnection() {
   const port = explicitPort
     ? defaultPort
     : (await detectServerPort(pid => { owner = pid })) ?? defaultPort
-  const ownerChanged = owner !== undefined && endpointOwner !== undefined && owner !== endpointOwner
+  const ownerChanged = owner !== undefined && (base.observeHdcDaemon?.(endpoint.host, port, owner) ||
+    (endpointOwner !== undefined && owner !== endpointOwner))
   if (port !== endpoint.port || ownerChanged) {
     const route = { host: endpoint.host, port }
     const replacement = Hdc.createClient({ ...route, bin: client.options.bin })
@@ -127,28 +134,40 @@ function ensureConnection() {
   return resolving ??= refreshConnection().finally(() => { resolving = undefined })
 }
 
-async function readTargets(includeUnavailable: boolean): Promise<{
+async function readTargets(includeUnavailable: boolean, signal?: AbortSignal): Promise<{
   targets: ITarget[]
   isCurrent(): boolean
   ownsTarget(key: string): boolean
 }> {
   await ensureConnection()
+  signal?.throwIfAborted()
   const route = endpoint
   const source = client
+  const sequence = ++inventorySequence
   const revision = removalRevision
   const isCurrent = () => route === endpoint
   const ownsTarget = (key: string) => isCurrent() && (removedAt.get(key) ?? 0) <= revision
   let connectKeys: string[]
   try {
-    connectKeys = await source.listTargets()
+    connectKeys = await source.listTargets(signal)
   } catch (error) {
     logger.error('Failed to list HDC targets', error)
     throw new Error('Failed to list HDC targets')
   }
 
+  signal?.throwIfAborted()
   assertCurrentRoute(route, 'enumeration')
   connectKeys = connectKeys.filter(ownsTarget)
-  deviceEvents.emit('targets', connectKeys)
+  if (inventory?.endpoint !== route || inventory.sequence < sequence) {
+    const keys = new Set(connectKeys)
+    if (inventory?.endpoint === route) {
+      for (const key of inventory.keys) {
+        if (!keys.has(key) && ownsTarget(key)) retireTarget(key)
+      }
+    }
+    inventory = { endpoint: route, sequence, keys }
+    deviceEvents.emit('targets', connectKeys)
+  }
   if (connectKeys.length === 0) {
     logger.info('No HDC targets connected')
     return { targets: [], isCurrent, ownsTarget }
@@ -158,8 +177,10 @@ async function readTargets(includeUnavailable: boolean): Promise<{
     parseTargetParameters(await runFiniteShell(key, 'param get', {
       ...route,
       timeoutMs: PARAMETERS_TIMEOUT_MS,
+      signal,
     }))
   )))
+  signal?.throwIfAborted()
   assertCurrentRoute(route, 'enumeration')
   const targets: ITarget[] = []
   let currentCount = 0
@@ -168,7 +189,7 @@ async function readTargets(includeUnavailable: boolean): Promise<{
     if (!ownsTarget(key)) continue
     currentCount++
     if (reply.status === 'fulfilled') {
-      targets.push(describeTarget(key, reply.value))
+      targets.push({ ...describeTarget(key, reply.value), connectionGeneration: base.bindHdcRoute(key).generation })
     } else {
       logger.warn('Failed to read HDC target parameters', key, reply.reason)
       if (includeUnavailable) {
@@ -189,8 +210,8 @@ export async function getTargets(includeUnavailable = false): Promise<ITarget[]>
   return snapshot.targets.filter(({ key }) => snapshot.ownsTarget(key))
 }
 
-export function getHarmonyTargetSnapshot() {
-  return readTargets(true)
+export function getHarmonyTargetSnapshot(signal?: AbortSignal) {
+  return readTargets(true, signal)
 }
 
 function parameterString(value: unknown): string {
@@ -220,15 +241,18 @@ export function automationHostEndpoint() { return { bin: client.options.bin || '
 export function automationShell(key: string, command: string, context: { deadline: number; signal: AbortSignal }) {
   return runFiniteShell(key, command, { ...endpoint, timeoutMs: Math.max(1,context.deadline-Date.now()), signal: context.signal })
 }
-export async function getOverview(connectKey: string, context?: DeviceOperationContext) {
+export async function getOverview(connectKey: string, context?: DeviceOperationContext, generation?: number) {
   if (context && context.deviceKey !== connectKey) throw new Error('Device context mismatch')
   const route = endpoint
+  const selected = generation === undefined ? undefined : base.bindHdcRoute(connectKey, generation)
   async function read(command: string, timeoutMs: number, failure?: string) {
     assertCurrentRoute(route, 'overview')
+    selected?.assertCurrent()
     const output = await (context
       ? context.shell(command)
-      : runFiniteShell(connectKey, command, { ...route, timeoutMs }))
+      : runFiniteShell(connectKey, command, { ...route, timeoutMs, signal: selected?.signal }))
     assertCurrentRoute(route, 'overview')
+    selected?.assertCurrent()
     if (failure && /^\s*(?:\[Fail\]|\[E\d{6}\]|error:)/im.test(output)) throw new Error(failure)
     return output
   }
@@ -276,8 +300,8 @@ function memoryBytes(value: string | undefined) {
   if (Number.isSafeInteger(bytes)) return bytes
 }
 
-const inputKey: IpcInputKey = async function (connectKey, keyCode) {
-  await uitest.inputSystemKey(connectKey, keyCode)
+const inputKey: IpcInputKey = async function (connectKey, keyCode, generation) {
+  await uitest.inputSystemKey(connectKey, keyCode, generation)
 }
 
 const SNAPSHOT_TIMEOUT_MS = 30_000
@@ -421,7 +445,7 @@ export async function init() {
   base.init(devices)
   bundle.init(devices)
   shellHdc.init(devices)
-  port.init(devices)
+  port.init(devices, base.bindHdcRoute)
   uitest.init(devices)
   hilog.init(devices)
   webview.init()

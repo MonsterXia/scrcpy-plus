@@ -139,6 +139,51 @@ test('fullscreen keeps the final vendor mapping when no exit API is available', 
   assert.throws(() => screen.exit(), { name: 'TypeError' })
 })
 
+test('fullscreen contains native Promise rejections while forwarding the DOM error event', async () => {
+  const events = new Map()
+  const doc = {
+    documentElement: { requestFullscreen: () => Promise.reject(new Error('fullscreen denied')) },
+    exitFullscreen: () => Promise.reject(new Error('fullscreen unavailable')),
+    addEventListener: (name, listener) => events.set(name, listener),
+  }
+  const fullscreen = browserModules({ document: doc })('fullscreen')
+  let errors = 0
+  fullscreen.on('error', () => errors++)
+  fullscreen.request()
+  fullscreen.exit()
+  events.get('fullscreenerror')()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(errors, 1)
+})
+
+test('notification permission supports Promise-only and legacy hosts without duplicate callbacks', async () => {
+  const failure = new Error('permission request unavailable')
+  let created = 0
+  class Notification {
+    static permission = 'default'
+    static requestPermission() { return Promise.reject(failure) }
+    constructor() { created++ }
+    addEventListener() {}
+  }
+  const notify = browserModules({ document: { nodeType: 9 }, window: { Notification } })('notify')
+  const notice = new notify.Notification('synthetic')
+  const errors = []
+  notice.on('error', error => errors.push(error))
+  notice.show()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(errors, [failure])
+  Notification.requestPermission = () => Promise.resolve('granted')
+  notice.show()
+  await new Promise(resolve => setImmediate(resolve))
+  Notification.requestPermission = callback => {
+    callback('granted')
+    return Promise.resolve('granted')
+  }
+  notice.show()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(created, 2)
+})
+
 function withDom(run) {
   const dom = new JSDOM('<!doctype html><body></body>')
   const { window } = dom
@@ -189,6 +234,8 @@ test('ResizeSensor uses the host observer with a single inherited emitter per el
   assert.deepEqual(unobserved, [[observers[0], target, undefined]])
   const fresh = new Sensor(target)
   assert.notEqual(fresh, sensor)
+  sensor.destroy()
+  assert.equal(new Sensor(target), fresh)
   fresh.destroy()
 }))
 
@@ -247,6 +294,8 @@ test('ResizeSensor scroll fallback builds and resets both probes, and can be des
   const fresh = new Sensor(target)
   assert.notEqual(fresh, sensor)
   assert.equal(target.style.position, 'absolute')
+  sensor.destroy()
+  assert.equal(new Sensor(target), fresh)
   fresh.destroy()
 }))
 

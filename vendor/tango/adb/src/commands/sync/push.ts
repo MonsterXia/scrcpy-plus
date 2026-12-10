@@ -6,8 +6,6 @@ import {
 } from "@yume-chan/stream-extra";
 import { struct, u32 } from "@yume-chan/struct";
 
-import { NOOP } from "../../utils/index.js";
-
 import { AdbSyncRequestId, adbSyncWriteRequest } from "./request.js";
 import { AdbSyncResponseId, adbSyncReadResponse } from "./response.js";
 import type { AdbSyncSocket, AdbSyncSocketLocked } from "./socket.js";
@@ -30,41 +28,47 @@ export const AdbSyncOkResponse = struct(
     { littleEndian: true },
 );
 
-async function pipeFileData(
-    locked: AdbSyncSocketLocked,
+async function pushToSocket(
+    socket: AdbSyncSocket,
     file: ReadableStream<MaybeConsumable<Uint8Array>>,
     packetSize: number,
     mtime: number,
+    send: (locked: AdbSyncSocketLocked) => Promise<void>,
 ) {
+    const locked = await socket.lock();
     // Read and write in parallel,
     // allow error response to abort the write.
     const abortController = new AbortController();
-    file.pipeThrough(new DistributionStream(packetSize, true))
-        .pipeTo(
-            new MaybeConsumable.WritableStream({
-                write(chunk) {
-                    return adbSyncWriteRequest(
-                        locked,
-                        AdbSyncRequestId.Data,
-                        chunk,
-                    );
-                },
-            }),
-            { signal: abortController.signal },
-        )
-        .then(async () => {
-            await adbSyncWriteRequest(locked, AdbSyncRequestId.Done, mtime);
-            await locked.flush();
-        }, NOOP);
-
-    await adbSyncReadResponse(
-        locked,
-        AdbSyncResponseId.Ok,
-        AdbSyncOkResponse,
-    ).catch((e) => {
-        abortController.abort();
-        throw e;
-    });
+    const pending: Promise<unknown>[] = [];
+    try {
+        await send(locked);
+        pending.push(
+            file.pipeThrough(new DistributionStream(packetSize, true))
+                .pipeTo(
+                    new MaybeConsumable.WritableStream({
+                        write(chunk) {
+                            return adbSyncWriteRequest(locked, AdbSyncRequestId.Data, chunk);
+                        },
+                    }),
+                    { signal: abortController.signal },
+                )
+                .then(async () => {
+                    await adbSyncWriteRequest(locked, AdbSyncRequestId.Done, mtime);
+                    await locked.flush();
+                }),
+            adbSyncReadResponse(locked, AdbSyncResponseId.Ok, AdbSyncOkResponse),
+        );
+        await Promise.all(pending);
+    } catch (error) {
+        abortController.abort(error);
+        await locked.close().catch(() => {});
+        // Once the channel is retired, wait for both halves before discarding
+        // their shared write buffer. Neither may be used by the next command.
+        await Promise.allSettled(pending);
+        throw error;
+    } finally {
+        locked.release();
+    }
 }
 
 export async function adbSyncPushV1({
@@ -76,15 +80,11 @@ export async function adbSyncPushV1({
     mtime = (Date.now() / 1000) | 0,
     packetSize = ADB_SYNC_MAX_PACKET_SIZE,
 }: AdbSyncPushV1Options) {
-    const locked = await socket.lock();
-    try {
-        const mode = (type << 12) | permission;
-        const pathAndMode = `${filename},${mode.toString()}`;
-        await adbSyncWriteRequest(locked, AdbSyncRequestId.Send, pathAndMode);
-        await pipeFileData(locked, file, packetSize, mtime);
-    } finally {
-        locked.release();
-    }
+    const mode = (type << 12) | permission;
+    const pathAndMode = `${filename},${mode.toString()}`;
+    await pushToSocket(socket, file, packetSize, mtime, (locked) =>
+        adbSyncWriteRequest(locked, AdbSyncRequestId.Send, pathAndMode),
+    );
 }
 
 export const AdbSyncSendV2Flags = {
@@ -129,8 +129,7 @@ export async function adbSyncPushV2({
     packetSize = ADB_SYNC_MAX_PACKET_SIZE,
     dryRun = false,
 }: AdbSyncPushV2Options) {
-    const locked = await socket.lock();
-    try {
+    await pushToSocket(socket, file, packetSize, mtime, async (locked) => {
         await adbSyncWriteRequest(locked, AdbSyncRequestId.SendV2, filename);
 
         const mode = (type << 12) | permission;
@@ -146,10 +145,7 @@ export async function adbSyncPushV2({
             }),
         );
 
-        await pipeFileData(locked, file, packetSize, mtime);
-    } finally {
-        locked.release();
-    }
+    });
 }
 
 export interface AdbSyncPushOptions extends AdbSyncPushV2Options {

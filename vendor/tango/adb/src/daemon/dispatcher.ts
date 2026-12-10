@@ -107,6 +107,7 @@ export class AdbPacketDispatcher implements Closeable {
     readonly options: AdbPacketDispatcherOptions;
 
     #closed = false;
+    #closing: Promise<void> | undefined;
     readonly #disconnected = new PromiseResolver<void>();
     get disconnected() {
         return this.#disconnected.promise;
@@ -143,7 +144,7 @@ export class AdbPacketDispatcher implements Closeable {
                                 await this.#handleClose(packet);
                                 break;
                             case AdbCommand.Okay:
-                                this.#handleOkay(packet);
+                                await this.#handleOkay(packet);
                                 break;
                             case AdbCommand.Open:
                                 await this.#handleOpen(packet);
@@ -179,14 +180,16 @@ export class AdbPacketDispatcher implements Closeable {
                     this.#dispose();
                 },
                 (e) => {
-                    if (!this.#closed) {
-                        this.#disconnected.reject(e);
-                    }
-                    this.#dispose();
+                    this.#dispose(this.#closed ? undefined : e);
                 },
             );
 
         this.#writer = connection.writable.getWriter();
+        void this.#writer.closed.catch((error) => {
+            if (this.#closed) return;
+            this.#dispose(error);
+            this.#readAbortController.abort();
+        });
     }
 
     async #handleClose(packet: AdbPacketData) {
@@ -216,9 +219,12 @@ export class AdbPacketDispatcher implements Closeable {
         // Ignore `arg0` and search for the socket
         const socket = this.#sockets.get(packet.arg1);
         if (socket) {
-            await socket.close();
-            socket.dispose();
             this.#sockets.delete(packet.arg1);
+            try {
+                await socket.close();
+            } finally {
+                socket.dispose();
+            }
             return;
         }
 
@@ -227,7 +233,7 @@ export class AdbPacketDispatcher implements Closeable {
         // the device may also respond with two `CLSE` packets.
     }
 
-    #handleOkay(packet: AdbPacketData) {
+    async #handleOkay(packet: AdbPacketData) {
         let ackBytes: number;
         if (this.options.initialDelayedAckBytes !== 0) {
             if (packet.payload.length !== 4) {
@@ -267,7 +273,7 @@ export class AdbPacketDispatcher implements Closeable {
 
         // Maybe the device is responding to a packet of last connection
         // Tell the device to close the socket
-        void this.sendPacket(
+        await this.sendPacket(
             AdbCommand.Close,
             packet.arg1,
             packet.arg0,
@@ -393,6 +399,7 @@ export class AdbPacketDispatcher implements Closeable {
     }
 
     async createSocket(service: string): Promise<AdbSocket> {
+        if (this.#closed || this.#closing) throw new Error("ADB transport closed");
         // Some adbd builds read abstract socket names as C strings even on newer protocols.
         if (this.options.appendNullToServiceString || service.startsWith("localabstract:")) {
             service += "\0";
@@ -400,26 +407,26 @@ export class AdbPacketDispatcher implements Closeable {
 
         const [localId, initializer] =
             this.#initializers.add<SocketOpenResult>();
-        await this.sendPacket(
-            AdbCommand.Open,
-            localId,
-            this.options.initialDelayedAckBytes,
-            service,
-        );
-
-        // Fulfilled by `handleOkay`
-        const { remoteId, availableWriteBytes } = await initializer;
-        const controller = new AdbDaemonSocketController({
-            dispatcher: this,
-            localId,
-            remoteId,
-            localCreated: true,
-            service,
-            availableWriteBytes,
-        });
-        this.#sockets.set(localId, controller);
-
-        return controller.socket;
+        try {
+            const [{ remoteId, availableWriteBytes }] = await Promise.all([
+                initializer,
+                this.sendPacket(AdbCommand.Open, localId, this.options.initialDelayedAckBytes, service),
+            ]);
+            if (this.#closed || this.#closing) throw new Error("ADB transport closed");
+            const controller = new AdbDaemonSocketController({
+                dispatcher: this,
+                localId,
+                remoteId,
+                localCreated: true,
+                service,
+                availableWriteBytes,
+            });
+            this.#sockets.set(localId, controller);
+            return controller.socket;
+        } catch (error) {
+            this.#initializers.reject(localId, error instanceof Error ? error : new Error(String(error)));
+            throw error;
+        }
     }
 
     addReverseTunnel(service: string, handler: AdbIncomingSocketHandler) {
@@ -441,6 +448,7 @@ export class AdbPacketDispatcher implements Closeable {
         // PERF: It's slightly faster to not use default parameter values
         payload: string | Uint8Array,
     ): Promise<void> {
+        if (this.#closed) throw new Error("ADB transport closed");
         if (typeof payload === "string") {
             payload = encodeUtf8(payload);
         }
@@ -461,32 +469,37 @@ export class AdbPacketDispatcher implements Closeable {
         });
     }
 
-    async close() {
-        // Send `CLSE` packets for all sockets
-        await Promise.all(
-            Array.from(this.#sockets.values(), (socket) => socket.close()),
-        );
-
-        // Stop receiving
-        // It's possible that we haven't received all `CLSE` confirm packets,
-        // but it doesn't matter, the next connection can cope with them.
-        this.#closed = true;
-
-        this.#readAbortController.abort();
-        if (this.options.preserveConnection) {
-            this.#writer.releaseLock();
-        } else {
-            await this.#writer.close();
-        }
-
-        // `pipe().then()` will call `dispose`
+    close() {
+        return this.#closing ??= this.#close();
     }
 
-    #dispose() {
+    async #close() {
+        if (this.#closed) return;
+        this.#initializers.rejectAll(new Error("ADB transport closed"));
+        try {
+            // Send CLSE on a live transport before releasing its output.
+            await Promise.all(Array.from(this.#sockets.values(), (socket) => socket.close()));
+        } finally {
+            this.#dispose();
+            this.#readAbortController.abort();
+            if (this.options.preserveConnection) {
+                this.#writer.releaseLock();
+            } else {
+                await this.#writer.close();
+            }
+        }
+    }
+
+    #dispose(error?: unknown) {
+        if (this.#closed) return;
+        this.#closed = true;
+        this.#initializers.rejectAll(new Error("ADB transport disconnected", { cause: error }));
         for (const socket of this.#sockets.values()) {
             socket.dispose();
         }
-
-        this.#disconnected.resolve();
+        this.#sockets.clear();
+        this.#incomingSocketHandlers.clear();
+        if (error === undefined) this.#disconnected.resolve();
+        else this.#disconnected.reject(error);
     }
 }

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { writeFile } from 'node:fs/promises'
 import { StringDecoder } from 'node:string_decoder'
 import { dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import {
@@ -7,6 +6,7 @@ import {
 } from '../../common/applicationLogs'
 import { t } from '../../common/i18n'
 import { create, loadPage, sendTo } from '../lib/window'
+import { writeFileAtomically } from '../lib/writeFileAtomically'
 
 let logWindow: ReturnType<typeof create> | undefined
 // Electron can keep a window alive between close and closed while the page
@@ -133,8 +133,8 @@ function registerHandlers() {
       filters: [{ name: t('applicationLogsTextFile'), extensions: ['txt'] }],
       properties: ['showOverwriteConfirmation'],
     })
-    if (canceled || !filePath) return false
-    await writeFile(filePath, text, 'utf8')
+    if (canceled || !filePath || logWindow !== win || win.isDestroyed() || event.senderFrame !== win.webContents.mainFrame) return false
+    await writeFileAtomically(filePath, text)
     return true
   })
 }

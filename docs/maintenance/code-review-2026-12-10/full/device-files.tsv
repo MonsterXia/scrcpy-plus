@@ -1,0 +1,192 @@
+路径	定位符	实现职责	语义检查点	结论或证据	待验证
+native/ios-device/check_paired_reads.py	attached:11，check:18，main:55	可选实机只读检查及拔插复核	检查仅输出聚合结果、限制一个 USB 设备及超时	入口静态核对	需受信任 iPhone，无写入要求
+native/ios-device/device.py	wda_status:47，operate:127，start_runner:166，core_launch_error:220	Inspect、Runner 启动/恢复/重启 stdio	检查无设备/锁屏、旧启动 DVT 与 iOS 26 CoreDevice、有限状态查询及身份重检	Python 助手全套通过	iOS 版本和设备锁
+native/ios-device/ios-device.spec	文件首行	PyInstaller 冻结构建	检查备份代码/数据排除、Apple 设备依赖和构建归档后检查	构建脚本与清单核对	Windows 与 macOS 冻结产物
+native/ios-device/notices.py	文件首行	从冻结环境生成依赖许可证	检查依赖名顺序、排除未打包备份包、许可证文本来源	通知回归	交付完整许可复核
+native/ios-device/package_wda.py	package:5，write_package:18	生成未签名 WDA IPA	检查签名清理、XCTest bundle 重写、输入软链接、发布原子性	DEV2-17 修复并有回归	Xcode 生成产物
+native/ios-device/requirements.lock	文件首行	固定 Python 助手依赖	核对安装、冻结及测试入口消费路径	测试环境安装并运行现有锁定版本	跨宿主依赖轮子
+native/ios-device/test_device.py	DeviceTests:5，DeveloperImageTests:43，StatusProbeTests:102，RunnerLaunchTests:130	Runner 启动/恢复与系统状态测试	核对挂载、拒绝启动及占用条件模拟	Python 全套通过	无真实 Apple 服务
+native/ios-device/test_notices.py	NoticesTests:10	冻结助手许可证生成测试	检查运行时和包通知 fixture	Python 全套通过	正式产物检查
+native/ios-device/test_package.py	PackageTests:4	WDA IPA 打包和校验测试	检查嵌入Apple 附加条目剔除、旧成品保留及重复路径拒绝	Python 全套通过	无真实签名件
+native/ios-device/test_usb_services.py	identity:26，UsbServiceTests:38，AfcTransferTests:363	USB 设备、Lockdown、AFC 服务模拟	检查帧、信任证书、异常服务和 DDI 查询 fixtures	Python 全套通过	真机配对与 Windows usbmux
+native/ios-device/test_web_inspection.py	target:15，reply:22，InspectionTests:27	Safari WebKit 读路径模拟	检查受限消息、超时、DOM 与现有会话	Python 全套通过	真机 WKWebView
+native/ios-device/test_workspace.py	ProtocolTests:26，DeviceWorkspaceTests:57	工作区服务与异常流程测试	检查 Apps、终止、日志、文件目录、安装阶段和取消	Python 全套通过	无真机写入
+native/ios-device/usb_services.py	paired_device:174，PlistService:86，InstallationProxy:259，AfcFiles:308	受信任 USB、配对证书、Plist、AFC 和装包	检查 Native TLS 校验、大小和序号、DDI/OS Trace、安装完成状态	合成传输与配对覆盖	旧 iOS SSL/新版 plist
+native/ios-device/validate_ipa.py	文件首行	验证外部预构建 WDA 归档	检查版本身份、广播扩展、重复与外部路径	DEV2-17 已修并回归	签名后归档兼容性
+native/ios-device/web_inspection.py	BoundedWebInspector:20，_read_markup:55，inspect_web:76	原生 WebKit Web Inspector	检查限制、挂起接收、有限 DOM 和关闭会话	WebKit 模拟通过	设备 Safari 版本
+native/ios-device/workspace.py	reconcile_upload:169，install_ipa:198，process_rows:268，log_rows:317，directory_rows:350，run:484	iOS 工作区请求调度、文件/日志、安装及手动控制	检查旧系统进程回落、600 秒装包、未确认 staged 恢复、父进程 EOF	Python 70 项中的工作区覆盖	Windows EOF 和真机 DVT
+native/ios-sign/Cargo.lock	文件首行	签名助手锁定依赖	核对 idevice/isideload 依赖边和平台条件	锁定供应链的本机元数据核对	跨宿主构建
+native/ios-sign/Cargo.toml	文件首行	Rust 签名助手模块及平台密钥库配置	核对版本、加密后端、静态签名依赖	配置检查和既有 Rust 测试	macOS/Linux/Windows 密钥库
+native/ios-sign/src/main.rs	account_status:171，challenge_response:280，usb_device:346，install:18，public_error:443	Apple 登录、Keychain 存储和 USB 签名安装	检查旧账号票据、失效、USB 设备识别、安装授权前后和 stdout 错误	cargo test --locked --offline 的 8 项单元测试通过	Apple 联网、签名和安装未实测
+native/ios-sign/tests/stdio.rs	public_failure_frames_do_not_echo_inputs_or_read_an_account:9	Rust 签名助手二进制 stdio 测试	检查截断、未知请求、无本地外部调用流程	cargo test --locked --offline 的 stdio 集成测试通过	真实 Apple 凭据
+src/main/lib/devices/android.ts	acquireAndroidAdb:180，installApk:206，framePainted:527，input:538	设备选择、USB/ADB 复用、APK 入队、投屏与输入	检查租约共享与迟到释放，确认 APK 上传前后用户和派发时机，待窗口绘制才进入运行	DEV2-01/11/14 已修并合成覆盖	真机多用户、USB 驱动、旋转
+src/main/lib/devices/androidAppMetadata.ts	readPackageMetadata:8	把 Java 包信息助手短时部署到 ADB	检查随机路径、同步上传、大小期限、退出尾标和取消后删除	已有合成取消/并发清理验证	旧 OEM app_process 限制
+src/main/lib/devices/androidApps.ts	packageArgument:9，androidGetBundles:43，androidGetBundleCatalog:47，isActivity:84	应用列表、元数据、按用户变更应用和进程归属	检查 PM 列表与详情同一用户、UID 关联、缓存能力探测及写入成功标识	DEV2-01 已修	OEM PM 输出、用户切换
+src/main/lib/devices/androidDisconnect.ts	onAndroidDisconnect:7	将 USB 断开与普通操作错误分离	对照 USB remove 和控制传输异常的判定输入，保留原始错误	异常分类和断开回归	Windows 驱动错误码
+src/main/lib/devices/androidInspection.ts	captureAndroidPng:9，androidScreencap:19，androidDumpLayout:23，foregroundProcesses:38	ADB 截图、布局与前台应用读取	检查正则解析、分辨率轮询与来源一致性、功能取消边界	静态链路与 Android 检查定向测试	布局变动与 OEM dumpsys
+src/main/lib/devices/androidOverview.ts	readAndroidOverview:4	Android 概览字段与属性解析	检查 getprop 字段、大小和缺失映射	Android 概览定向测试	OEM 属性缺失
+src/main/lib/devices/androidServer.ts	LocalAdbConnector:8，discoverLocalAdb:51，connectLocalAdb:59	本地 ADB 服务端发现和 USB 回落	检查 loopback 建连、取消、transport 关闭、状态白名单	本地 ADB 回环测试	Windows Android Studio/外部服务
+src/main/lib/devices/androidShell.ts	waitForAndroidOperation:3，closeAndroidChannel:12，readAndroidShellOutput:17，readAndroidShell:51	有限 ADB Shell 读与取消	检查输出总量、超时、取消后 kill、晚到通道与读进程等待	定向无实机回归	较旧 ADB PTY/echo 输出
+src/main/lib/devices/androidStreams.ts	androidCreateShell:198，androidOpenHilog:201，androidWriteShell:205，androidKillShell:211	交互 Shell 和二进制 Logcat 生命周期	检查分帧、文本解码、已开始清理和租约	DEV2-13 已修	真机长日志和拔插
+src/main/lib/devices/androidTools.ts	disposeAndroidTools:50，initAndroidTools:54	Android IPC 文档归属与工作区租约	检查事件调用者、选中设备异常和重载取消、用户作用域参数	DEV2-01 的 IPC 路径已验证	Electron 重载及真机切换
+src/main/lib/devices/androidWebviews.ts	androidGetWebviews:115，androidReadWebviewDom:120，androidInspectWebview:131	Android WebView 本地端点和检查器	检查 socket 识别、进程绑定、共享控件清理	WebView 生命周期合成测试	Chromium/WebView 真机版本
+src/main/lib/devices/deviceFileOperations.ts	DeviceFileFailure:22，validateDeviceFileRequest:28，createDeviceFileBackend:107，listDeviceFiles:176	文件目录、改动和双向传输	检查文件名、大小/哈希、暂存、冲突与发布提交边界	首轮和文件组成功与失败回归	Android/Harmony 文件系统行为
+src/main/lib/devices/deviceFileSave.ts	HostFilePublishError:9，publishDownloadedFile:110	主机下载发布和恢复	检查无覆盖链接/平台 rename 路径、回退错误及恢复文本	本地文件回归	Windows 特定文件系统
+src/main/lib/devices/deviceFileTransport.ts	withDeviceFileConnection:70	提供 Android/Harmony 文件适配器	检查 ADB 同步与 HDC 路由所有权、归属变化和独立清理预算	文件适配器回归	不同固件的系统工具
+src/main/lib/devices/deviceFiles.ts	initDeviceFiles:30	文件 IPC 和设备一致性	检查窗口文档、打开窗口变化、任务结束、下载保存	文件和窗口替身回归	Electron native 文件对话框
+src/main/lib/devices/index.ts	mirrorSessions:11，getDevices:35，getCurrentDevice:79，startSelected:82	三平台发现、当前快照与投屏入口	检查提供方隔离、旧快照退役、按平台路由	三平台合成发现与路由回归	设备多连接实测
+src/main/lib/devices/ios-layout.ts	parseIosLayout:5	转换 XCTest 视图树为可交互元素	检查层级/项目数、坐标校验和 label/value 域	布局解析定向回归	旋转与不同 iOS 视图
+src/main/lib/devices/ios-ownership.ts	WdaSessionBusy:3，WdaUpdateRequired:7，WdaAllocationUnknown:11，ownershipRunner:15	WDA 运行器与会话所有权	检查未获回执的分配、替换 Runner 的清理资格	分配保留和失联测试	Runner 真机重启
+src/main/lib/devices/ios-usbmux.ts	muxPacket:7，decodePlist:14，connectIos:69，getIosOverview:89	usbmux 通道、USB 枚举和基本资料	检查消息长度、标签、只用 USB、明确未授权与临时未知	DEV2-05 已修	iTunes/苹果驱动与锁屏
+src/main/lib/devices/ios-video.ts	IosVideoParser:8，IosVideo:26	ReplayKit 分配、视频包解析、关闭	检查首次绘制门槛、配置包不计活动、保留确切 capture ID 及退役	DEV2-07 已修	真实广播、视频质量和回退
+src/main/lib/devices/ios-wda-tools-ipc.ts	initIosWdaTools:28	iOS 截图布局、保存和窗口归属	检查设备锁与文档变化，保存绑定原帧	桌面组局部验证	Electron 保存与 iOS 截图
+src/main/lib/devices/ios-wda.ts	WdaRejected:7，WdaClient:8，pngSize:83	USB HTTP WDA 客户端	检查待执行队列、连接及回复上限、WRITE 派发和明确拒绝	DEV2-04 已修	真机慢层级与失联
+src/main/lib/devices/ios-workspace-operations.ts	iosStagingRoot:11，iosWorkspaceDevice:15，iosWorkspaceMutating:22，reserveIosWorkspaceMutation:27	iOS 工作区操作验证、并发预留	检查 USB 设备约束、bundle/path 请求字段、写入预留释放	合成工作区回归	真机安装与卸载
+src/main/lib/devices/ios-workspace-runner.ts	runIosHelper:8	冻结助手子进程和 NDJSON 协议	检查阶段提示、结果/行上限、父进程关闭、超时和未知写入	首轮与自动化集成回归	Windows 子进程管理
+src/main/lib/devices/ios-workspace.ts	initIosWorkspace:18	iOS 工作区设备 IPC、日志和任务管理	检查文档、当前设备、取消、日志订阅结束	IPC 流定向回归	iPhone Mac/Windows 热插拔
+src/main/lib/devices/ios.ts	IosMirror:15	WDA 会话、截图降级、输入几何与布局捕获	检查串行写入、派发后隔离、截图到视频转换与关闭	DEV2-04/07 已修	真机 XCTest 和 ReplayKit
+src/main/lib/devices/media.ts	h264Units:11，FrameGate:26	H.264 Annex B 分类及向窗口传递限流	检查 SPS/PPS 恢复、关键帧筛选、帧序号和格式转换	DEV2-07/11 的绘制门槛测试	WebCodecs 真机解码
+src/main/lib/devices/webviewDom.ts	webviewPages:14，publicWebviewPage:32，readWebviewDom:36	网页列表清洗及 CDP DOM 读取	检查页面 ID 绑定、有限回复和连接关闭	WebView/CDP 合成回归	OEM WebView CDP 差异
+src/main/lib/hdc/base.ts	observeHdcDaemon:42，bindHdcRoute:90，finiteReply:252，forwardTcp:293	HDC 端点/代际、桌面有限 Shell 和 WebView 转发租约	检查设备代际、已证实守护进程替换、有限回复与所有权证明	DEV2-02/10/12/15 已修	真实守护进程重启及回执
+src/main/lib/hdc/bundle.ts	getBundleInfos:84，runBundleCommand:153，changeInstalledBundle:220，init:275	Harmony 应用详情、写命令与桌面安装/卸载接口	检查身份比对、命令退出状态、显式失败与 dispatch 前再次绑定	DEV2-02/03/18 已修	各固件 bm/aa 输出
+src/main/lib/hdc/bundleList.ts	isSystemBundle:14，getBundles:18	Harmony 包清单与系统应用前缀过滤	检查桌面现在以验证过的命令输出调用既有解析，兼容排序及重复项	DEV2-18 已修，直接调用兼容测试	固件特有 bm 表头
+src/main/lib/hdc/bundleName.ts	isHarmonyBundleName:1	Harmony 包名合法性	检查非字符串、首段与长度、常用合法标识	应用参数回归	厂商特殊命名
+src/main/lib/hdc/captureDriver.ts	isControlRecoveryError:8，CaptureScope:21，CaptureUiDriver:45	按会话作用域封装 UiTest 图像与控制调用	检查取消、恢复错误分类与作用域命令	第一轮控制恢复回归	不同设备 UiTest 扩展
+src/main/lib/hdc/captureSessions.ts	setCaptureServerPort:50，prepareCapture:93，cancelCapturePreparation:120，shutdownCaptures:127	JPEG 投屏会话、准备队列和窗口控制	检查代际、销毁、退休和控制串行化	第一轮关闭/回环回归	设备热拔与窗口同开
+src/main/lib/hdc/captureTrace.ts	captureTrace:2	投屏延迟调试事件	验证环境开关、事件名和数值字段与实际调用	静态接口核对	开启调试后的真实时序
+src/main/lib/hdc/captureWarmup.ts	CaptureWarmup:16	提前准备投屏资源	检查缓存、有效性回调和取消后的清理	准备/取消合成测试	真机不同延迟
+src/main/lib/hdc/controlRecovery.ts	ControlRecovery:5	阻塞 UiTest 所属进程确认与恢复	检查 PID、启动时戳及最后释放权	第一轮恢复回归	固件 ps/进程状态
+src/main/lib/hdc/finiteShell.ts	FiniteShellError:18，runFiniteShell:35	自带回复期限的单次 HDC Shell	检查握手、前缀长度、取消与写入结果边界	回环模拟	设备固件帧格式
+src/main/lib/hdc/foregroundBundle.ts	parseForegroundBundle:13	解析 AA 前台应用和 PID	核对前后台标记、后续进程命中及缺失处理	前台包定向测试	固件命令格式
+src/main/lib/hdc/hilog.ts	init:7，invalidateHilog:13，captureHilog:18	旧 HiLog 门面	核对会话模块注册、设备退休和入口一致性	HiLog 合成回归	不同 HDC 版本
+src/main/lib/hdc/hilogSessions.ts	registerHilogSessions:13	HiLog 文档归属、缓冲和进程名补全	检查等待请求的释放、尾部归属和缓存被退休	HiLog 定向回归	负载下滚动日志
+src/main/lib/hdc/hostCommand.ts	runHostCommand:12，captureHostOutput:15	HDC 子进程参数与有界输出	检查固定二进制/端点、标准输出大小、终止和忽略旧回复	自动化进程测试	Windows HDC 启动/离开
+src/main/lib/hdc/layoutXml.ts	toHierarchyXml:3	UiTest 层级 JSON 到 XML	检查空/嵌套节点、属性构建和键映射	布局定向回归	复杂真机布局
+src/main/lib/hdc/nativeVideo.ts	hasForward:252，start:302，confirmRetiredCleanup:471，stopThroughCurrentRoute:607	部署扩展、启动转发及视频清理	检查启动候选、精确转发回执和进程归属，开流前验证独占	DEV2-08 已修	签名扩展、固件兼容
+src/main/lib/hdc/nativeVideoOwnership.ts	NativeVideoOwnership:32	原生视频恢复日志	检查主机和目标身份、字段校验、原子更新	恢复回归	主机崩溃重启
+src/main/lib/hdc/nativeVideoPreference.ts	NativeVideoPreference:8	原生库成功偏好	检查读写生命周期和失败后清除	偏好与部署回归	固件升级
+src/main/lib/hdc/nativeVideoProtocol.ts	GrpcMessages:12，parseVideoReply:79	gRPC/protobuf 视频消息	检查长度进位、负载与帧字段边界	协议合成回归	厂商响应版本
+src/main/lib/hdc/nativeVideoRecovery.ts	checkIdleNativeSocket:63，recoverDisconnectedNative:167	同机和跨主机恢复旧原生进程	检查进程、inode 证据及有界清理条件	第一轮归属和恢复测试	多主机并用
+src/main/lib/hdc/nativeVideoResources.ts	supportsNativeVideo:12，verifyNativeLibrary:22，loadNativeLibraries:32	扩展库资源、架构版本和校验	检查清单、摘要、缓存、候选顺序	资源与部署回归	实际签名资源
+src/main/lib/hdc/onlineBundleInfo.ts	getOnlineBundleInfo:94	补充应用商店元数据	检查可选网络回复上限、不使包清单排队、网络失败回退	合成数据与超时回归	真实网络与外部接口
+src/main/lib/hdc/parameters.ts	getTargetParameters:5，parseTargetParameters:15	解析 HDC 参数	检查一次参数读取上下文和字段分隔	目标参数回环测试	设备版本字段
+src/main/lib/hdc/port.ts	listForwards:39，listReverses:43，forward:62，reverse:66	桌面与自动化正反向转发入口	检查代际、正反向端点、设备过滤、显式失败	DEV2-06 与转发回归	真机设备级库存
+src/main/lib/hdc/processList.ts	readProcessList:6	解析 Harmony top 进程	检查部分列、参数、采样进程过滤和行顺序	进程 IPC 与解析回归	厂商 top 列
+src/main/lib/hdc/screencastInput.ts	validateScreencastInput:4，sendScreencastInput:17，sendScreencastSystemKey:28	Harmony 投屏输入动作与系统键派发	检查参数和端点、取消所有权	Harmony 输入合成回归	多机触摸及键码
+src/main/lib/hdc/serverPort.ts	parseServerPort:17，resolveServerPort:59，detectServerPort:105，stopLocalHdcServer:119	查找当前主机 HDC 守护端点	检查 PID 文件、命令、监听所有权和握手辨识	DEV2-10 证据绑定，模拟和回环通过	各宿主 lsof/PowerShell 输出
+src/main/lib/hdc/shell.ts	init:46	桌面交互式 Harmony Shell	检查分配、文档变更、销毁传输和未就绪队列	首轮 Shell 归属回归	真实交互终端
+src/main/lib/hdc/toolDocument.ts	initHarmonyToolDocument:17，registerHarmonyToolHandler:53	Harmony Shell/HiLog 文档作用域	检查 Electron 子 frame、重载、清理后 IPC	文档生命周期模拟	Electron 导航
+src/main/lib/hdc/uitest.ts	prepareTarget:18，dumpWindowHierarchy:29，captureInputEndpoint:67，inputSystemKey:68	UiTest 初始化、层级读取与系统键 IPC	检查桌面和上下文路径分派与代际	HDC/UiTest 合成回归	固件驱动支持差异
+src/main/lib/hdc/uitestDriverPool.ts	openUiTestDriver:135，UiTestDriverPool:357	按端点/目标管理 UiTest 驱动和启动控制口	检查重试、晚到 forward、首轮退休和去重	UiTest 启动及退休回环	设备已有旧驱动
+src/main/lib/hdc/webview.ts	init:64	Harmony 桌面网页发现与 DevTools 窗口	检查 PID 和页面 ID 重新确认、共享临时转发与窗口关闭	DEV2-15 已修	设备多进程与真实 Inspector
+src/main/lib/hdc/webviewInspection.ts	harmonyGetWebviews:146，harmonyReadWebviewDom:150	自动化 WebView 的临时转发	检查替代守护进程、端口仍未知且不得清理其他归属、撤销上下文	DEV2-10 已修	本机真实重启与跨主机
+src/main/lib/hdc/webviewTargets.ts	hasWebviewSocket:3，readWebviewTargets:15	识别远端监听 socket 与读取 JSON 调试页	检查精确 PID、无代理/重定向、固定 loopback	本机 HTTP 及异常端点回归	厂商调试 socket 行
+src/main/lib/ios-provisioning/helper.ts	IosHelper:10	调用签名与设备助手、会话协议及取消	检查结果封包、出站登录交互、设备安装待确认、I/O 异常	首轮账户和助手测试	Windows 原生助手
+src/main/lib/ios-provisioning/index.ts	setIosProvisioningBusy:16，getIosHelper:20，iosSetup:66，prepareManagedIos:102	iOS 配置入口和缓存管理器	检查设备归属、用户手势后启动、停机与续签	配置生命周期测试	真实 Apple 登录与 USB
+src/main/lib/ios-provisioning/manager.ts	waitForSetup:23，IosProvisioning:32	签名安装、Runner 恢复、账户和续签状态	检查独占、已提交与取消区分、恢复前询证、账户重查	首轮与配置测试	账号和签名设备
+src/main/lib/ios-provisioning/occupied.ts	readOccupant:6，releaseOccupant:19	读取及释放已占用 WDA	检查 Runner ID、session ID 和已离线的明确证据	占用会话测试	前台和重启 Runner
+src/main/lib/ios-provisioning/protocol.ts	setupErrors:1，HelperProtocol:2	签名及设备助手消息校验	检查事件顺序、公开错误和结果类型	协议回归	冻结助手跨平台输出
+src/main/lib/ios-provisioning/reservation.ts	cleanupReservation:5，reserveWda:15	WDA 安装预留与清理日志	检查保存顺序、临时分配归属、未知时保持保护	预留与清理恢复测试	USB 断开时安装
+vendor/scrcpy-server/LICENSE	文件首行	记录上游 Apache 许可证	核对资源和 notices 引用路径	许可入口静态核对	发布合规汇总
+vendor/scrcpy-server/SOURCE.json	文件首行	记录 scrcpy 上游版本和来源	核对 App 选用协议 3.3.3 与 build input	Android SDK 构建验证	上游版本升级
+vendor/scrcpy-server/server/.gitignore	文件首行	忽略 Java/DEX 构建产物	核对生成目录与源码清单	Git 类型核对	其他构建目录
+vendor/scrcpy-server/server/build.gradle	文件首行	Gradle Android 服务端备选构建	检查 SDK、BuildConfig 和依赖	源构建集成核对	Gradle 分支未运行
+vendor/scrcpy-server/server/build_without_gradle.sh	文件首行	独立 Android SDK AIDL/Java/DEX 构建	检查嵌套 class、含空格路径、临时产物清理	主代理修复并记录构建	Windows/MSYS
+vendor/scrcpy-server/server/meson.build	文件首行	上游 Meson 交叉构建服务端	核对 wrapper 和预构建选项	静态构建入口	Meson 未运行
+vendor/scrcpy-server/server/proguard-rules.pro	文件首行	Gradle 压缩保留入口和反射	核对 Server 入口与优化规则范围	静态配置检查	Gradle minify 产物
+vendor/scrcpy-server/server/scripts/build-wrapper.sh	文件首行	Meson 驱动 Gradle wrapper	核对工作目录和产物拷贝	静态分支检查	完整上游环境
+vendor/scrcpy-server/server/src/main/AndroidManifest.xml	文件首行	Android manifest 平台/包属性	核对 shell app_process 入口、SDK 打包元信息	源构建核对	Gradle APK 清单
+vendor/scrcpy-server/server/src/main/aidl/android/content/IOnPrimaryClipChangedListener.aidl	文件首行	旧剪贴板 Binder 回调定义	核对包名和 Java 包装代码引用	SDK 35 AIDL 编译	旧设备剪贴板
+vendor/scrcpy-server/server/src/main/aidl/android/view/IDisplayWindowListener.aidl	文件首行	Android 显示窗口监听 Binder 定义	核对平台 AIDL 依赖与接口声明	SDK 35 AIDL 编译	不同 Android 代际
+vendor/scrcpy-server/server/src/main/java/android/content/IContentProvider.java	文件首行	隐藏 ContentProvider Binder 类型占位	核对声明与包装层使用	SDK 编译	OEM Binder
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/AndroidVersions.java	AndroidVersions:12	Android API 级别常量	核对各旧分支的比较值和调用者	源级接口检查	无 API 版本测试矩阵
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/AsyncProcessor.java	文件首行	设备端异步处理器生命周期	核对启动、停止、join 与服务端 Completion	源级生命周期核对	多流和异常关停
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/CleanUp.java	CleanUp:33，start:38，interrupt:42，join:48	恢复投屏改动的系统状态	检查子进程、通知和 Android 设置恢复	静态关键路径	设备断开及杀进程后恢复
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/FakeContext.java	get:24，FakeContext:60，getPackageName:65，getOpPackageName:70	shell Java 服务使用 Android Context	检查系统上下文、包名及 attribution	静态兼容入口	OEM 权限与 Context
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/Options.java	getLogLevel:83，getScid:87，getVideo:91，getAudio:95	scrcpy 服务端命令参数	检查默认视频/控制、禁用音频、摄像头及版本校验	Android SDK 构建	非桌面选项组合
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/Server.java	Server:66，scrcpy:70，prepareMainLooper:199，main:214	服务端入口、处理器启动和有序关闭	检查单流关闭异常后保留 join 和 connection.close	DEV2-16 修复	真机播放断连
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/Workarounds.java	Workarounds:53，apply:57，fillAppInfo:78，fillAppContext:104	API/OEM 状态和音频反射兼容	检查 Android 旧 Context 初始化与备用 AudioRecord 入口	SDK 编译并核对分支	Vivo/Android 11
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/WorkspaceApps.java	WorkspaceApps:27，packageManager:30，thumbnail:41，info:66	Java 批量 PM 元数据及图标	检查系统/非系统用户选择、证据与缺包处理	设备应用合成与 SDK 构建	不同 OEM PackageManager
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/audio/AudioCapture.java	文件首行	音频采集统一生命周期	核对检查、启动、读取、停止契约	静态接口检查	当前桌面音频关闭
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/audio/AudioCaptureException.java	文件首行	可预期音频采集失败分类	核对处理器将兼容性失败与致命错误区分	静态异常路径	旧设备错误
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/audio/AudioCodec.java	getType:24，getId:29，getName:34，getMimeType:39	音频编码类型和映射	检查名称、类型 ID 与 MIME 使用点	静态编解码接口检查	禁用音频，编解码器未实测
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/audio/AudioConfig.java	AudioConfig:18，createAudioFormat:22	音频的采样率、声道与格式	检查 AudioRecord 和编码选择引用	静态常量核对	旧设备协商
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/audio/AudioDirectCapture.java	tryStartRecording:74，startRecording:94，start:129，stop:143	直接音频、Android 11 前台兼容与 Vivo fallback	检查重试时 AudioRecord 释放	DEV2-19 修复，SDK 编译	Android 11 前台重试和 Vivo fallback 实机
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/audio/AudioEncoder.java	AudioEncoder:74，createFormat:82，inputThread:102，outputThread:117	音频编码和输入/输出工作线程	检查格式、出流、后台停止与失败处理	静态主要分支	真机音频编解码
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/audio/AudioPlaybackCapture.java	AudioPlaybackCapture:27，createAudioRecord:32，checkCompatibility:111，start:119	Android 13 播放音频采集	检查反射 AudioPolicy、最低 API、PCM 读取和 release	SDK 编译	真机播放捕获
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/audio/AudioRawRecorder.java	AudioRawRecorder:22，record:27，start:68，stop:87	裸 PCM 音频传输	检查 API 30 兼容门与捕获状态终止	SDK 编译	真机音频 raw
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/audio/AudioRecordReader.java	AudioRecordReader:25，read:30	PCM 缓冲和时间戳	检查读取返回值和录制时间源	静态数据路径	长时间设备音频
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/audio/AudioSource.java	isDirect:28，getDirectAudioSource:32，findByName:36	音频来源枚举	检查直接采集和播放分流与参数映射	静态接口	当前桌面音频关闭
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/control/ControlChannel.java	ControlChannel:12，recv:17，send:21	控制套接字读写封装	检查构造流、消息读/写调用与 socket 清理链	DEV2-16 故障替身覆盖构造失败	设备控制连通性
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java	ControlMessage:57，createInjectKeycode:60，createInjectText:70，createInjectTouchEvent:77	控制动作和字段载体	检查类型和工厂与读端的对应关系	输入协议定向测试	高频控制
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/control/ControlMessageReader.java	ControlMessageReader:21，read:25，parseInjectKeycode:64，parseBufferLength:72	控制二进制消息解析	检查基本输入、终止、不同类型的字段布局	既有 Java 消息读取测试源码和 SDK 编译	Java Android runtime未跑
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/control/ControlProtocolException.java	ControlProtocolException:6	不支持或无效控制消息错误	核对解析方与控制 loop 错误边界	静态异常出口	设备端失败退役
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/control/Controller.java	Controller:103，onNewVirtualDisplay:140，setSurfaceCapture:151，getUhidManager:155	触摸、键、剪贴板、UHID 和启动应用	检查手势序列、视频尺寸变动与键码职责，区分当前桌面及上游旧控制分支	Android 输入合成与 SDK 构建	旋转、剪贴板和设备事件真实注入
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/control/DeviceMessage.java	DeviceMessage:15，createClipboard:18，createAckClipboard:25，createUhidOutput:32	设备到主机控制消息模型	核对消息类型和写端	现有控制契约和 SDK 构建	通知版本
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/control/DeviceMessageSender.java	DeviceMessageSender:16，send:20，loop:26，start:33	设备消息有界队列和发送线程	检查满队列、socket 关闭与可中断等待	静态关键路径	高流量剪贴板和 UHID
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/control/DeviceMessageWriter.java	DeviceMessageWriter:18，write:22	设备控制消息编码	检查标识、UTF-8 边界、长度和写序	既有 Java writer 测试源码	Java Android runtime 未跑
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/control/KeyComposition.java	KeyComposition:26，decompose:30，grave:34，acute:38	输入字符组合映射	核对键注入与文本查表	静态输入边界	设备输入法差异
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/control/Pointer.java	Pointer:21，getId:26，getLocalId:30，getPoint:34	单一设备指针持有	检查坐标、工具类型和 up 标记使用	触摸链路核对	触控设备差异
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/control/PointersState.java	indexOf:16，isLocalIdAvailable:26，nextUnusedLocalId:36，get:45	多指映射编号与活动状态	检查本地 ID 去重、移除后重用	触摸链路静态核对	多指真实事件
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/control/PositionMapper.java	PositionMapper:13，create:18，getVideoSize:30，map:34	根据视频尺寸映射设备坐标	检查旧帧尺寸拒绝、矩阵变换和重设	DEV2-14 主机合成边界	Android 实机转屏
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/control/UhidManager.java	UhidManager:46，open:58，registerUhidListener:88，unregisterUhidListener:114	UHID 设备及输出监听	检查 API/OEM 兼容路径和 descriptor 清理	静态关键路径	当前 GUI 未启用的 HID 设备
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/device/ConfigurationException.java	ConfigurationException:4	设备配置失败分类	检查启动参数/采集器抛出条件	静态接口	供应商 codec 诊断
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/device/DesktopConnection.java	connect:41，open:61，shutdown:124，applyToSockets:141	设备端视频、音频、控制 channel 建连	检查正/逆连接、构造失败、单 channel shutdown 异常	DEV2-16 合成四分支和 SDK 构建	真实 Android Socket/拔插
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/device/Device.java	Device:47，getDeviceName:51，supportsInputEvents:55，injectEvent:60	系统识别、输入和应用启动工具	检查显示 ID、输入事件条件、旧系统应用及 PM 边界	控制入口和 SDK 构建	真实 OEM 行为
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/device/DeviceApp.java	DeviceApp:9，getPackageName:15，getName:19，isSystem:23	应用查询结果模型	检查包名标签和系统应用标志	静态接口	设备启动器
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/device/DisplayInfo.java	DisplayInfo:14，getDisplayId:24，getSize:28，getRotation:32	设备显示信息快照	检查尺寸、旋转、flags 与 DisplayManager 的映射	静态接口	旧系统 dumpsys/display
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/device/NewDisplay.java	NewDisplay:7，NewDisplay:11，getSize:16，getDpi:20	虚拟显示参数	核对大小与 DPI 传递到显示采集路径	静态选项路径	外接显示、虚拟显示
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/device/Orientation.java	getByName:25，fromRotation:35，isFlipped:42，getRotation:46	方向和翻转转换	检查名称、角度及矩阵调用	静态几何路径	真实设备方向
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/device/Point.java	Point:9，getX:14，getY:18，equals:23	点数据模型	确认坐标用于 Position/Input	静态接口	无独立硬件测试
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/device/Position.java	Position:9，Position:14，getPoint:18，getScreenSize:22	输入位置及对应视频大小	核对 PositionMapper 数据契约	主机触摸和旋转合成	设备实际几何
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/device/Size.java	Size:11，getWidth:16，getHeight:20，getMax:24	尺寸解析、缩放和对齐	检查编码尺寸取整和边界	静态几何路径	异常屏幕尺寸
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/device/Streamer.java	Streamer:27，getCodec:34，writeAudioHeader:38，writeVideoHeader:47	设备向主机序列化音视频	检查编码类型、帧信息、PTS、关键帧配置	H.264 解析合成与 SDK 构建	设备 codec 版本
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/opengl/AffineOpenGLFilter.java	AffineOpenGLFilter:24，init:29，draw:97，release:131	仿射变换 GLSL 筛选	检查矩阵输入与 OpenGLRunner	静态几何路径	显卡和 Android 设备
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/opengl/GLUtils.java	GLUtils:17，createProgram:21，createShader:60，getShaderTypeString:81	EGL/GL shader 构建工具	核对错误状态与初始化调用	SDK 编译	厂商 GPU
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/opengl/OpenGLException.java	OpenGLException:6，OpenGLException:10	OpenGL 错误类型	与 Runner/采集初始化失败对照	静态接口	真机 EGL
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/opengl/OpenGLFilter.java	文件首行	OpenGL 帧过滤抽象	检查配置、绘制调用和生命周期	静态接口	真机 GPU
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/opengl/OpenGLRunner.java	OpenGLRunner:39，OpenGLRunner:44，initOnce:48，quit:59	EGL worker、纹理与 Surface 管线	检查启动、关闭以及筛选器和 EGL 对象释放	静态关键路径	真机 GPU、摄像头
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/util/AffineMatrix.java	AffineMatrix:42，toString:52，ndcFromPixels:62，ndcToPixels:74	几何转换组合和可逆矩阵	核对输入尺寸到显示尺寸、方向和镜像矩阵	静态几何路径	旧投屏设备几何
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/util/Binary.java	Binary:4，toUnsigned:8，toUnsigned:12，u16FixedPointToFloat:22	控制消息字节转换工具	核对无符号字段和顺序	已有 Java 边界测试源码	独立 Java 测试未跑
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/util/Codec.java	getMimeType:20	码流编码器公共接口	检查 ID 和 MIME 由音视频实现提供	静态接口对照	供应商编码器
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/util/CodecOption.java	CodecOption:10，getKey:15，getValue:19，parse:23	MediaCodec 用户参数解析	检查类型后缀、参数分隔和转换	Java 参数测试源码	非默认自定义参数
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/util/CodecUtils.java	CodecUtils:13，setCodecOption:17，getEncoders:29	多 MediaCodec 查询辅助	核对 MIME 查询和性能输出调用	静态入口	Android 老版本 codec
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/util/Command.java	Command:8，exec:12，execReadLine:20，execReadOutput:34	执行 Android shell 命令的工具	核对进程等待、退出及参数传递	旧服务端静态路径	真实系统命令
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/util/HandlerExecutor.java	HandlerExecutor:13，execute:18	向 Handler 线程提交工作	核对 camera callback 的 executor 与 looper	静态线程边界	设备 callback 拒绝
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/util/IO.java	IO:18，write:22，writeFully:34，writeFully:58	底层文件描述符发送和短写	检查 EINTR/短写和闭合路径	静态数据路径	Android 非阻塞套接字
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/util/Ln.java	Ln:28，disableSystemStreams:32，initLogLevel:45，isEnabled:49	服务端日志和系统流代理	检查日志级别、输出和启动顺序	静态配置入口	真实设备日志
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/util/LogUtils.java	LogUtils:34，buildEncoderListMessage:38，buildVideoEncoderListMessage:69，buildAudioEncoderListMessage:73	枚举能力和设备输出	核对音/视频、显示与摄像头分派	静态特殊入口	独立上游命令
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/util/Settings.java	Settings:12，getValue:16，putValue:22，getAndPutValue:29	串接系统设置读取和更新	检查新旧 ContentProvider 封装调用及异常	静态设置路径	旧 API 写入未运行
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/util/SettingsException.java	createMessage:4，SettingsException:8	系统设置故障分类	核对清理和设置调用方	静态接口	实际设置错误
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/util/StringUtils.java	StringUtils:4，getUtf8TruncationIndex:8	UTF-8 截断与文本工具	核对设备名称截断及完整字符	现有 Java UTF-8 测试源码	语言和平台测试
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/video/CameraAspectRatio.java	CameraAspectRatio:8，fromFloat:12，fromFraction:19，sensorAspectRatio:26	摄像头尺寸比参数	检查解析选项、sensor flag 与尺寸选择	静态选项边界	设备摄像头
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java	openCamera:312，createCaptureSession:366，awaitCamera:392，release:286	摄像头打开、会话与重复采集	检查 onDisconnected 早于 onOpened、回调缺失和迟到资源	DEV2-20 修复，SDK 构建	Android Camera2 实机
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/video/CameraFacing.java	findByName:24	摄像头 front/back/external 选择	核对参数映射和枚举对照	静态选项	外接摄像头
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/video/CaptureReset.java	consumeReset:14，reset:18，setRunningMediaCodec:29，onInvalidated:34	终止当前编码并等待新配置	检查 listener invalidate、Codec 拥有和复位竞态	主要路径静态核对	设备旋转/媒体响应
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/video/DisplaySizeMonitor.java	start:41，stopAndRelease:85，getSessionDisplaySize:101，setSessionDisplaySize:105	监听尺寸和旋转变化	检查 WindowManager 与 display callbacks 的 API 分路和释放	静态旧分支	Android API 旧版本
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java	NewDisplayCapture:68，init:85，prepare:105，startNew:169	虚拟 Display 投屏	检查 API 33/34 flags 及虚拟 Display/EGL 释放	静态旧分支	真机外屏任务
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/video/ScreenCapture.java	ScreenCapture:49，init:63，prepare:68，start:104	设备屏幕采集	检查虚拟 Display 失败后旧 SurfaceControl 路径及 Android 12 preview 安全标志	主要路径和 SDK 编译	不同平台固件显示
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/video/SurfaceCapture.java	invalidate:24，init:31，init:39，release:44	采集器生命周期和更新通知	检查初始化与释放契约及长时间使用	DEV2-20 的调用链已核对	设备实际 Surface
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java	streamCapture:65，prepareRetry:120，stop:315	H.264 编码主循环与错误重试	检查 init 失败时资源释放以及后续 stop/reset	DEV2-20 修复，SDK 编译	设备编码器错误与摄像头
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/video/VideoCodec.java	getType:25，getId:30，getName:35，getMimeType:40	视频编解码标识和 MIME	核对 H.264 默认值和其他可选编码	静态协议对照	可选编码未启用
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/video/VideoFilter.java	VideoFilter:14，getOutputSize:18，getTransform:22，getInverseTransform:39	流尺寸与方向、裁剪变换	检查逆映射、裁剪和摄像头转换	静态几何路径	真实设备旋转
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/video/VideoSource.java	findByName:13	DISPlAY 与 CAMERA 视频源	核对 Server 主要和可选分支	静态入口	当前应用只使用 DISPLAY
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/video/VirtualDisplayListener.java	文件首行	虚拟显示定位与输入路由	检查通知顺序与焦点归属	静态接口	虚拟显示设备
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/wrappers/ActivityManager.java	create:29，ActivityManager:42，getGetContentProviderExternalMethod:46，getRemoveContentProviderExternalMethod:60	旧/新 Android Activity 管理 Binder 包装	检查反射签名、ContentProvider 和 Android 11 前台动作	兼容分支源码复看	OEM Binder 和 Host 权限
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/wrappers/ClipboardManager.java	create:11，ClipboardManager:22，getText:26，setText:34	剪贴板读取、设置和监听反射	检查旧/new 方法签名和重试缓存	兼容分支源码复看	Android 旧 ABI/OEM
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/wrappers/ContentProvider.java	getCallMethod:53，call:78，close:105，getGetMethod:109	为 Android Settings 调用隐藏 ContentProvider	检查 Binder 方法参数变更、新 attribution 与关闭	兼容分支源码复看	OEM 反射 ABI
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/wrappers/DisplayControl.java	DisplayControl:45，getGetPhysicalDisplayTokenMethod:49，getPhysicalDisplayToken:56，getGetPhysicalDisplayIdsMethod:66	较新系统的原生显示控制	检查包装方法与 SurfaceControl 分流	静态旧新对照	真机屏幕供电/外显
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/wrappers/DisplayManager.java	create:53，DisplayManager:64，parseDisplayInfo:69，getDisplayInfoFromDumpsysDisplay:88	显示对象、信息、虚拟显示和监听反射	检查反射参数回落、创建失败和注册	兼容分支源码复看	Android 代际/OEM
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/wrappers/DisplayWindowListener.java	onDisplayAdded:12，onDisplayConfigurationChanged:17，onDisplayRemoved:22，onTransact:27	窗口显示监听包装	核对 AIDL 序号和调用对象	SDK AIDL/Java 编译	API 对端协议
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/wrappers/InputManager.java	create:31，InputManager:37，getInjectInputEventMethod:41，injectInputEvent:48	底层注入触摸与按键反射	检查旧 InputManager 与 global getter	静态调用对照	Android 设备权限
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/wrappers/PowerManager.java	create:15，PowerManager:20，getIsScreenOnMethod:24，isScreenOn:35	系统唤醒及状态判断	检查反射字段与 fallback	静态 API 旧分支	锁屏、唤醒
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/wrappers/ServiceManager.java	ServiceManager:36，getService:40，getWindowManager:50，getDisplayManager:58	查找隐藏 Binder 服务和系统包装	检查缓存和服务不存在时失败行为	静态兼容入口	OEM 系统服务
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/wrappers/StatusBarManager.java	create:18，StatusBarManager:23，getExpandNotificationsPanelMethod:27，getExpandSettingsPanel:40	系统状态栏展开/折叠包装	核对反射方法及输入命令入口	静态可选控制	真机系统条
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/wrappers/SurfaceControl.java	SurfaceControl:36，openTransaction:40，closeTransaction:48，setDisplayProjection:56	旧平台 SurfaceControl 显示令牌与变换	检查老 API 与新的 DisplayControl 替代路径	兼容分支源码复看	Android 旧版本显示
+vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/wrappers/WindowManager.java	create:36，WindowManager:41，getGetRotationMethod:45，getFreezeDisplayRotationMethod:60	Android WindowManager 反射	检查旋转/监听的多签名、Android 12 显示 API 拆分	旧分支静态复看	不同 Android 版本与厂商
+vendor/scrcpy-server/server/src/test/java/com/genymobile/scrcpy/control/ControlMessageReaderTest.java	testParseKeycodeEvent:19，testParseTextEvent:43，testParseLongTextEvent:63，testParseTouchEvent:84	控制消息解码单元测试	核对触摸、滚动、剪贴板和多类消息夹具	测试源码清点	Android Gradle Java 测试未执行
+vendor/scrcpy-server/server/src/test/java/com/genymobile/scrcpy/control/DeviceMessageWriterTest.java	testSerializeClipboard:14，testSerializeAckSetClipboard:36，testSerializeUhidOutput:55	设备控制消息编码单元测试	核对整帧字段和 UTF-8 截断夹具	测试源码清点	Android Gradle Java 测试未执行
+vendor/scrcpy-server/server/src/test/java/com/genymobile/scrcpy/util/BinaryTest.java	testU16FixedPointToFloat:9，testI16FixedPointToFloat:22	二进制字段解码测试	查看边界和符号位夹具	测试源码清点	Android Gradle Java 测试未执行
+vendor/scrcpy-server/server/src/test/java/com/genymobile/scrcpy/util/CodecOptionsTest.java	testIntegerImplicit:11，testInteger:22，testLong:34，testFloat:46	编码器参数解析测试	查看类型转换与分隔符夹具	测试源码清点	Android Gradle Java 测试未执行
+vendor/scrcpy-server/server/src/test/java/com/genymobile/scrcpy/util/CommandParserTest.java	testParseDisplayInfoFromDumpsysDisplay:12，testParseDisplayInfoFromDumpsysDisplayWithRotation:54，testParseDisplayInfoFromDumpsysDisplayAPI31:96，testParseDisplayInfoFromDumpsysDisplayAPI31NoFlags:143	本地命令参数解析测试	查看空白及参数拆分夹具	测试源码清点	Android Gradle Java 测试未执行
+vendor/scrcpy-server/server/src/test/java/com/genymobile/scrcpy/util/StringUtilsTest.java	testUtf8Truncate:11	UTF-8 截断测试	查看合法截断位置和多字节夹具	测试源码清点	Android Gradle Java 测试未执行

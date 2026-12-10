@@ -63,6 +63,7 @@ class LogcatDecoder {
 const logger = log('android-streams')
 const sessions = new Map<string, AndroidStream>()
 const pending = new Map<AbortController, Promise<string>>()
+const closing = new Set<Promise<void>>()
 
 class AndroidStream {
   readonly id: string
@@ -136,7 +137,7 @@ class AndroidStream {
   close() {
     if (this.closing) return this.closing
     sessions.delete(this.id)
-    this.closing = (async () => {
+    const task = (async () => {
       try {
         await Promise.allSettled([
           this.reader.cancel(),
@@ -147,7 +148,9 @@ class AndroidStream {
         this.writer?.releaseLock()
         await this.release()
       }
-    })()
+    })().finally(() => closing.delete(task))
+    closing.add(task)
+    this.closing = task
     return this.closing
   }
 }
@@ -235,6 +238,6 @@ export async function closeAndroidStreams() {
   const opening = [...pending.values()]
   for (const controller of pending.keys()) controller.abort(new Error('Renderer closed'))
   await Promise.allSettled(
-    [...opening, ...Array.from(sessions.values(), session => session.close())],
+    [...opening, ...closing, ...Array.from(sessions.values(), session => session.close())],
   )
 }

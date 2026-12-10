@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { app, Menu, shell, webContents, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
+import { app, dialog, Menu, shell, webContents, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
 import isMac from 'licia/isMac'
 import isWindows from 'licia/isWindows'
 import { t } from 'common/util'
@@ -59,7 +59,14 @@ function productCommands(): Entry[] {
       type: 'checkbox',
       checked,
       label: betaLabel(checked),
-      click: item => settings.set('betaUpdate', item.checked),
+      click(item) {
+        try {
+          settings.set('betaUpdate', item.checked)
+        } catch {
+          displayBeta(settings.get('betaUpdate') === true)
+          dialog.showErrorBox(t('betaUpdate'), t('settingsSaveFailed'))
+        }
+      },
     },
     { type: 'separator' },
   ]

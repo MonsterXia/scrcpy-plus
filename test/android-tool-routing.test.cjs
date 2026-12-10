@@ -19,7 +19,7 @@ test('Android workspace IPC is restricted to the main workspace document and ret
     'share/main/lib/util': { resolve: p => path.join(workspace, p) },
     'share/main/lib/window': { sendAll() {} },
     './android': { acquireAndroidAdb: () => new Promise(resolve => { finish = resolve }) },
-    './androidApps': { androidGetBundles: async key => { calls.push(key); return ['sample'] } },
+    './androidApps': { androidGetBundleCatalog: async key => { calls.push(key); return { names: ['sample'], scope: { androidUserId: '12' } } } },
     './androidStreams': { closeAndroidStreams: async () => {} },
     './androidInspection': {}, './androidWebviews': {},
   }
@@ -34,7 +34,7 @@ test('Android workspace IPC is restricted to the main workspace document and ret
   contents.mainFrame.url = 'https://example.org/'
   assert.throws(() => read(ev, 'android:a'), /unavailable/)
   contents.mainFrame.url = url
-  assert.deepEqual(await read(ev, 'android:a'), ['sample'])
+  assert.deepEqual(await read(ev, 'android:a'), { names: ['sample'], scope: { androidUserId: '12' } })
   assert.deepEqual(calls, ['android:a'])
   const opening = handlers['android:selectTools'](ev, 'android:a')
   contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })

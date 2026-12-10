@@ -1,0 +1,112 @@
+路径	职责与公开契约	实现、上游及边界检查	判断与已知限制
+vendor/packages/licia/src/jsonClone.ts	JSON stringify/parse 复制	检查 toJSON 调用顺序、原生结果与异常边界；环境 node/browser/miniprogram，上游用例 jsonClone.js	JSON 无法表示的值仍由原生接口报错，不是深通用克隆
+vendor/packages/licia/src/jsonp.ts	生成回调名、装载 script 并转发完成事件	检查超时、失败、后到回调、重复响应顺序；环境 browser，上游用例 jsonp.js	后到回调等遗留行为已有明确兼容测试，限浏览器可信调用约定
+vendor/packages/licia/src/JsonTransformer.ts	深路径 get/set、根替换、map/filter/compute 委托集合和安全路径工具	对照上游无参构造、根级修改与取值测试；环境 node/browser/miniprogram，上游用例 JsonTransformer.js	声明补齐已有根级重载，生产和隔离输出均纳入类型回归
+vendor/packages/licia/src/kebabCase.ts	splitCase 分词后连字符拼接	检查缩写、数字、原有分隔符与 UTF-16 组合；环境 node/browser/miniprogram，上游用例 kebabCase.js	用既有文本回归，与 splitCase 的规则一致
+vendor/packages/licia/src/keyCode.ts	传统 KeyboardEvent 键码双向表	检查常见键、数字键盘及未知值；环境 node/browser/miniprogram，上游用例 keyCode.js	未知码运行返回 undefined，旧类型保留原约定
+vendor/packages/licia/src/keys.ts	原生 Object.keys 或仅 own 的 for-in 回退	检查枚举、原型、数组和 native 函数身份；环境 node/browser/miniprogram，上游用例 keys.js	旧宿主降级不等于新对象语义全量透传
+vendor/packages/licia/src/kill.ts	按平台结束给定宿主进程	检查 POSIX 与 Windows 精确参数及无进程时的宽容；环境 node，上游用例 kill.js	测试用替身，不终止用户设备或主进程
+vendor/packages/licia/src/last.ts	返回末尾存在的数组样元素	检查空值、空数组、稀疏边缘；环境 node/browser/miniprogram，上游用例 last.js	不修改输入，沿用空值返回 undefined
+vendor/packages/licia/src/lazyImport.ts	Node 代理延迟加载及缓存命中	核对 require 路径、调用、构造、反射描述符和相对路径；环境 node，上游用例 lazyImport.js	上游需外装 fixture 已跳过，仓内临时模块回归覆盖
+vendor/packages/licia/src/lazyRequire.ts	返回延迟 require thunk，并缓存 truthy 导出	核对按模块名共享缓存与 falsy 重试；环境 node，上游用例 lazyRequire.js	历史声明与 thunk 形状差异已有迁移兼容记录
+vendor/packages/licia/src/levenshtein.ts	单行动态规划的 UTF-16 编辑距离	检查共同前后缀、空值、对称性与代理对；环境 node/browser/miniprogram，上游用例 levenshtein.js	按 UTF-16 单元计数，为既有字符串行为
+vendor/packages/licia/src/LinkedList.ts	双链端点、节点身份、显式删除及活迭代	对照首尾删除、外部节点、原节点链接和 Class 扩展入口；环境 node/browser/miniprogram，上游用例 LinkedList.js	修复陈旧已出队节点重复删除及声明别名，保留旧节点可读链接
+vendor/packages/licia/src/linkify.ts	按 URL 提取顺序替换为 anchor 或回调文本	检查重复、重叠替换与回调原生偏移；环境 node/browser/miniprogram，上游用例 linkify.js	输出只用于可信文本格式化，不作为 HTML 消毒器
+vendor/packages/licia/src/loadCss.ts	创建 link 并转发成功/失败	检查真实 DOM、rel 和缺回调安全；环境 browser，上游用例 loadCss.js	不会删除成功加载的 CSS，DOM 夹具与 Chrome 覆盖
+vendor/packages/licia/src/loadImg.ts	Image.onload/onerror 回调	检查 Node 不会使用该浏览器入口，回调可选；环境 browser，上游用例 loadImg.js	真实下载由浏览器处理，组件使用需自行取消外部任务
+vendor/packages/licia/src/loadJs.ts	创建 script 并通过 readyState 判定	检查成功、失败、legacy readyState 与有无回调；环境 browser，上游用例 loadJs.js	缺回调后的 onerror TypeError 由现有兼容回归锁定
+vendor/packages/licia/src/LocalStore.ts	在模块加载时选定存储、解析 JSON 并继承 Store	错误 JSON 回空状态，默认键合并与空对象清理；环境 browser，上游用例 LocalStore.js	存储驱动错误和跨窗口竞争依赖 host，沿用既有同步接口
+vendor/packages/licia/src/Logger.ts	等级过滤、日志事件和可替换格式化	检查空入参、全部事件、阈值、clone 与 console receiver；环境 node/browser/miniprogram，上游用例 Logger.js	TRACE 字符串零值是历史兼容行为，数字等级可显式使用
+vendor/packages/licia/src/longest.ts	返回第一个最大长度项	检查相同长度、稀疏、空数组；环境 node/browser/miniprogram，上游用例 longest.js	空列表返回 undefined 的旧行为已钉住，声明仍为字符串
+vendor/packages/licia/src/lowerCase.ts	宿主值转字符串并按 locale 小写	核对转换、数字样输入与空字符串；环境 node/browser/miniprogram，上游用例 lowerCase.js	继承宿主 locale 规则，无固定语言假设
+vendor/packages/licia/src/lpad.ts	按左补位重复并截断到目标长	检查多字符填充和原字符串已够长；环境 node/browser/miniprogram，上游用例 lpad.js	依赖 repeat 的历史边界，按 UTF-16 计数
+vendor/packages/licia/src/Lru.ts	Map 索引与双链的近期读写淘汰	检查重复覆盖、undefined 值、容量为 0、清空；环境 node/browser/miniprogram，上游用例 Lru.js	使用 LinkedList 新声明，fallback PseudoMap 的旧行为单列
+vendor/packages/licia/src/ltrim.ts	优先宿主 trimLeft，否则去空白；自定义字符逐单位	检查自定义字符数组与无原生方法；环境 node/browser/miniprogram，上游用例 ltrim.js	保留旧浏览器回退的匹配行为
+vendor/packages/licia/src/map.ts	按数组样下标或自身键映射	检查稀疏输入、隐式 safeCb 及 receiver；环境 node/browser/miniprogram，上游用例 map.js	读取键快照，不调用用户回调之外的外部操作
+vendor/packages/licia/src/mapObj.ts	对自身对象字段映射至普通对象	检查属性访问顺序、特殊名字及默认赋值行为；环境 node/browser/miniprogram，上游用例 mapObj.js	特殊原型键赋值行为由显式迁移兼容测试固定
+vendor/packages/licia/src/matcher.ts	创建属性条件快照供浅匹配	检查捕获时复制和嵌套对象引用保持；环境 node/browser/miniprogram，上游用例 matcher.js	并非深度匹配，沿用 isMatch
+vendor/packages/licia/src/max.ts	线性选择第一个最大数值	检查 NaN、重复值、有符号零及空集；环境 node/browser/miniprogram，上游用例 max.js	起点为第一个元素而非 Math.max 的默认值
+vendor/packages/licia/src/md5.ts	Node crypto 与浏览器字运算摘要	核对块边界、Uint8Array 偏移和 Unicode 输入；环境 node/browser/miniprogram，上游用例 md5.js	兼容性摘要，非签名或口令用途
+vendor/packages/licia/src/MediaQuery.ts	包装 matchMedia 并转发 match/unmatch	切换媒体条件准确解绑旧监听，宿主实例保留传统 Listener API；环境 browser，上游用例 MediaQuery.js	只验证模拟与 Chrome 模块，缺少 matchMedia 的浏览器没有聚合 fallback
+vendor/packages/licia/src/memoize.ts	按参数或 hashFn 建键并暴露本地缓存	检查 receiver、undefined 缓存和特殊普通键值；环境 node/browser/miniprogram，上游用例 memoize.js	修复原型特殊键不能缓存，保留普通对象缓存 API
+vendor/packages/licia/src/memStorage.ts	Storage 形状内存后端及特殊 API 名字	检查空键、枚举顺序和保留的方法名；环境 node/browser/miniprogram，上游用例 memStorage.js	空字符串阻断清理及 falsy 值语义由已有回归固定
+vendor/packages/licia/src/mergeArr.ts	原地向 array-like 填充其他列表	检查 length 更新、源稀疏与动态索引；环境 node/browser/miniprogram，上游用例 mergeArr.js	公共接口明确会修改第一输入
+vendor/packages/licia/src/mergeSort.ts	递归分割和合并排序	检查相等项目次序、空数组及自定义比较器；环境 node/browser/miniprogram，上游用例 mergeSort.js	旧相等时取右元素，类型稳定性未声明
+vendor/packages/licia/src/meta.ts	按名称读写和删除实际 DOM meta	检查重名首匹配、空值、带引号的合法名和删除；环境 browser，上游用例 meta.js	改为字面名称比较，避免选择器解释任意名称
+vendor/packages/licia/src/methods.ts	收集并排序可枚举可调用属性	检查继承方法与访问器读取次序；环境 node/browser/miniprogram，上游用例 methods.js	包括原型可枚举方法是业务合同
+vendor/packages/licia/src/mime.ts	固定 MIME/扩展名双向查表	检查同义扩展名、大小写和不认识的输入；环境 node/browser/miniprogram，上游用例 mime.js	继承键旧行为被打包回归固定，非文件内容验证
+vendor/packages/licia/src/min.ts	顺序选择第一个最小值	核对 NaN、有符号零、空集和相等策略；环境 node/browser/miniprogram，上游用例 min.js	与 max 成对保留旧初值语义
+vendor/packages/licia/src/mkdir.ts	异步与同步递归建目录	检查父目录、重复创建和既有文件碰撞；环境 node，上游用例 mkdir.js	异步碰撞 null 旧行为有明确用例保留，同步报 EEXIST
+vendor/packages/licia/src/moment.ts	可变日期包装、起止单位和差值	检查月长、边界进位、clone、无效日期；环境 node/browser/miniprogram，上游用例 moment.js（manual）	本地时区行为沿用 Date，不做跨平台时区数据库核验
+vendor/packages/licia/src/morphDom.ts	按标签和节点类型协调已有 DOM	检查属性与同类节点重用，替换后父链清理；环境 browser，上游用例 morphDom.js	保留简单位置匹配，非通用布局 diff 或 HTML 消毒
+vendor/packages/licia/src/morse.ts	字符与短长码词法转换	检查标点、空格、Unicode 重音与未知 token；环境 node/browser/miniprogram，上游用例 morse.js	编码输入逐 UTF-16 元素
+vendor/packages/licia/src/ms.ts	数字转单位和带后缀持续时间解析	检查分数、单位切换、非法输入与负数；环境 node/browser/miniprogram，上游用例 ms.js	保留旧可接受单位和舍入边界
+vendor/packages/licia/src/MutationObserver.ts	选择宿主或前缀观察器，缺功能时降级为空操作对象	验证 native 直出、WebKit/Moz 优先序及 no-op；环境 browser，上游用例 MutationObserver.js	takeRecords 旧 fallback 返回 undefined 已有兼容断言
+vendor/packages/licia/src/naturalSort.ts	按数字和非数字片段就地比较	检查下划线优先、前导零稳定与相等输入；环境 node/browser/miniprogram，上游用例 naturalSort.js	真实调用可覆盖 array.sort，旧钩子与次序保留
+vendor/packages/licia/src/negate.ts	保留调用 receiver 的谓词反转	检查零参数、带上下文和 truthiness；环境 node/browser/miniprogram，上游用例 negate.js	旧泛型保留原签名，运行结果为布尔
+vendor/packages/licia/src/nextTick.ts	选择 Node、setImmediate 或定时器调度	检查原生身份、参数错误与 fallback 时序；环境 node/browser/miniprogram，上游用例 nextTick.js	不同宿主事件顺序有单独断言
+vendor/packages/licia/src/noop.ts	无返回且无副作用的回调	对照空生命周期缺省值和现有上游；环境 node/browser/miniprogram，上游用例 noop.js	无分支
+vendor/packages/licia/src/normalizeHeader.ts	标准化 header 名和枚举缩写	检查 mixed case、空连字符、任意标准 token；环境 node/browser/miniprogram，上游用例 normalizeHeader.js	只查询自有缩写，避免把原型成员当名称
+vendor/packages/licia/src/normalizePath.ts	将正反斜杠压缩为标准分隔符	检查 Windows 分隔符和连续斜杠；环境 node/browser/miniprogram，上游用例 normalizePath.js	不解析 UNC 或相对路径含义，既有 fileUrl 测试固定
+vendor/packages/licia/src/normalizePhone.ts	结合国家号规范化本地数字	检查 +前缀、trunk 选项及非数字字符；环境 node/browser/miniprogram，上游用例 normalizePhone.js	不是全球号码合法性校验
+vendor/packages/licia/src/notify.ts	宿主 Notification 权限和事件桥接	核对旧回调与 Promise、双结算、拒绝和 unsupported；环境 browser，上游用例 notify.js	协作修复已有测试，此处未覆盖其他人的工作区修改
+vendor/packages/licia/src/now.ts	导出原生 Date.now 或 Date fallback	检查宿主身份、日期替身和整数毫秒；环境 node/browser/miniprogram，上游用例 now.js	基于墙钟，并非单调时钟
+vendor/packages/licia/src/objToStr.ts	返回保存的 Object.prototype.toString 标签	核对 null、跨 realm、特殊类型标记；环境 node/browser/miniprogram，上游用例 objToStr.js	遵守宿主标签与自定义 Symbol
+vendor/packages/licia/src/omit.ts	用 pick 反选已枚举的字段	检查字段字符串、数组、谓词及自有枚举；环境 node/browser/miniprogram，上游用例 omit.js	与 pick 共享对象赋值边界
+vendor/packages/licia/src/once.ts	第一次调用转发 receiver 并缓存结果	检查重复调用、首次抛错与重入；环境 node/browser/miniprogram，上游用例 once.js	失败也已消费首次调用是既有合同
+vendor/packages/licia/src/open.ts	按平台打开给定文件或 URL	验证历史 Windows/POSIX argv 和 unref，宿主运行只能在对应平台检查；环境 node，上游用例 open.js（manual）	Windows 走命令解释器，调用方应只传可信本地目标，当前应用未引用
+vendor/packages/licia/src/openFile.ts	建立隐藏文件输入并返回选择结果	核对 accept、multiple、FileList 身份和 cancel；环境 browser，上游用例 openFile.js	修复 cancel 清理与结算，缺少现代 cancel 事件的宿主需独立验收
+vendor/packages/licia/src/optimizeCb.ts	按热路径元数绑定回调上下文	检查未指定 ctx 的恒等、1/3/4 元与默认分支；环境 node/browser/miniprogram，上游用例 optimizeCb.js	上传入的实参形状沿用 optimizeCb 限制
+vendor/packages/licia/src/ordinal.ts	为数字拼英文序数后缀	检查 11–13、末位和非整数接口；环境 node/browser/miniprogram，上游用例 ordinal.js	非国际化文本格式，保留负数旧策略
+vendor/packages/licia/src/orientation.ts	综合网页 ScreenOrientation 或窗口尺寸	检查竖横屏和延迟 change 通知；环境 browser，上游用例 orientation.js	浏览器全局监听单例，测试不模拟真实旋转
+vendor/packages/licia/src/pad.ts	左右补位后裁切中心	检查偶奇和多字符模式的中心规则；环境 node/browser/miniprogram，上游用例 pad.js	字符长度为 UTF-16
+vendor/packages/licia/src/pairs.ts	把自身键转成键值对数组	检查继承排除和读取 accessor 次序；环境 node/browser/miniprogram，上游用例 pairs.js	键枚举遵循 Object.keys 语义
+vendor/packages/licia/src/parallel.ts	并发运行 Node 风格回调任务	检查空任务、首错、结果活数组和异步完成；环境 node/browser/miniprogram，上游用例 parallel.js	注册任务的同步异常不转交回调，现有 API 无额外保证
+vendor/packages/licia/src/parseArgs.ts	解析长短布尔选项和剩余参数	检查组合短选项、未知项与裸布尔；环境 node/browser/miniprogram，上游用例 parseArgs.js	旧裸布尔消费下一令牌有专项兼容测试
+vendor/packages/licia/src/parseHtml.ts	解析轻量 HTML 事件及属性	检查文本、注释、结束标签和简化 rawText 语法；环境 node/browser/miniprogram，上游用例 parseHtml.js	不是 DOM 标准解析器或消毒器，旧 rawText 规则只作源码审查
+vendor/packages/licia/src/partial.ts	拼接提前绑定和运行时参数	检查输出 receiver、参数长度级别与 Arguments；环境 node/browser/miniprogram，上游用例 partial.js	不会改变函数原始 receiver 规则
+vendor/packages/licia/src/pascalCase.ts	camelCase 后首字符大写	检查数字、连续分隔符和大写组合；环境 node/browser/miniprogram，上游用例 pascalCase.js	遵循 UTF-16 首单位及旧 camelCase 分词
+vendor/packages/licia/src/perfNow.ts	选择 performance.now、hrtime 或相对墙钟	检查本机单调路径、分辨率与时钟后备；环境 node/browser/miniprogram，上游用例 perfNow.js	墙钟 fallback 不保证单调
+vendor/packages/licia/src/pick.ts	按键列表或谓词选取自身字段	检查逆向内部开关、接收者和输入对象边界；环境 node/browser/miniprogram，上游用例 pick.js	普通对象赋值结果，沿用兼容语义
+vendor/packages/licia/src/pipe.ts	按 pipe 返回值连接 Node stream	检查空输入、各阶段 receiver 和替换中间流；环境 node，上游用例 pipe.js	无反向传播错误或 pipeline 包装，调用方自行处理
+vendor/packages/licia/src/pluck.ts	映射普通字段或安全路径	检查路径数组、空项及继承的 property 规则；环境 node/browser/miniprogram，上游用例 pluck.js	返回值保留源元素引用
+vendor/packages/licia/src/pointerEvent.ts	按宿主能力选择鼠标、触摸或 PointerEvent 名	比较三个加载期分支；环境 browser，上游用例 pointerEvent.js	模块初始化时选定能力，模拟环境不等于设备兼容
+vendor/packages/licia/src/precision.ts	从 toExponential 估计小数位	检查多位指数旧截断、零与字面值；环境 node/browser/miniprogram，上游用例 precision.js	旧单指数位解释为明确兼容行为
+vendor/packages/licia/src/prefetch.ts	浏览器 link 或 XHR 回退预取资源	比较两个传输分支，覆盖 HTTP 失败及网络错误；环境 browser，上游用例 prefetch.js	补 XHR error/abort/timeout 结算，事件沿用浏览器原值
+vendor/packages/licia/src/prefix.ts	查找 style 支持的前缀与 CSS 拼写	检查全局 regex 游标、查找优先及 memoize；环境 browser，上游用例 prefix.js	保留历史 regex state 行为的兼容断言
+vendor/packages/licia/src/PriorityQueue.ts	由比较器和 Heap 实现优先级队列	检查比较器反转、清空、普通出队与 falsy 兼容 fixture；环境 node/browser/miniprogram，上游用例 PriorityQueue.js	旧 falsy 项出队返回 undefined 且 size 保留已有明确回归
+vendor/packages/licia/src/Promise.ts	兼容链、adoption、拒绝传播和静态组合	验证 then getter、直接循环、稀疏输入及数组身份；环境 node/browser/miniprogram，上游用例 Promise.js（manual）	补重复 fulfill 与内部相互收养守卫，保留旧 race 输入类型
+vendor/packages/licia/src/promisify.ts	把 Node 回调包装为 host Promise	检查多值、较晚替换 Promise 与传统 receiver；环境 node/browser/miniprogram，上游用例 promisify.js	依赖宿主 Promise，只输出一个或全部返回项
+vendor/packages/licia/src/property.ts	生成字面键或数组路径访问器	检查 null、字符串标点保留与路径变更；环境 node/browser/miniprogram，上游用例 property.js	literal 键不按点分解
+vendor/packages/licia/src/PseudoMap.ts	优先直接导出宿主 Map，否则使用对象式映射	检查 undefined 值判定、顺序、拷贝和回调接收者；环境 node/browser/miniprogram，上游用例 PseudoMap.js	fallback 转换键及继承行为已由兼容用例锁定
+vendor/packages/licia/src/query.ts	解析重复 URL 参数并重新编码	检查普通对象、百分号错误、保留空值和边界键；环境 node/browser/miniprogram，上游用例 query.js	修复继承字段混入及特殊字段改变对象原型
+vendor/packages/licia/src/Queue.ts	FIFO、size、快照和对活存储遍历	检查清空后遍历、undefined 队头和独立复制；环境 node/browser/miniprogram，上游用例 Queue.js	仅数据结构，无设备状态依赖
+vendor/packages/licia/src/QuickLru.ts	近期和上代两个近似缓存及 tombstone	检查命中晋升、代际淘汰和清空；环境 node/browser/miniprogram，上游用例 QuickLru.js	继承键与 clear 计数旧行为保留，有定向语义回归
+vendor/packages/licia/src/quickSort.ts	原地分区递归排序	比较默认/自定义排序、孔洞、副作用和不收敛比较器；环境 node/browser/miniprogram，上游用例 quickSort.js	兼容测试固定非一致比较器失败，使用方需一致比较
+vendor/packages/licia/src/raf.ts	选择 native/prefixed AnimationFrame 或定时器	检查绑定、帧取消与时间近似；环境 node/browser/miniprogram，上游用例 raf.js	部分老宿主仅有 request 接口未做动态覆盖
+vendor/packages/licia/src/random.ts	整数闭区间或浮点采样	检查单参、范围端点和精度；环境 node/browser/miniprogram，上游用例 random.js	Math.random 路径非安全随机
+vendor/packages/licia/src/randomBytes.ts	按 Node/browser/旧宿主选择随机源	检查宿主密码 provider 与无 provider 降级；环境 node/browser/miniprogram，上游用例 randomBytes.js	Math.random 是旧宿主兼容 fallback，避免用于密钥
+vendor/packages/licia/src/randomColor.ts	以种子/随机 HSL 产生颜色	检查可重现种子、计数与 hex/rgb/hsl 格式；环境 node/browser/miniprogram，上游用例 randomColor.js	零分量按旧 falsy 默认处理
+vendor/packages/licia/src/randomId.ts	按随机字节和字母表生成标识	检查长度、字母表和旧反向取字节规则；环境 node/browser/miniprogram，上游用例 randomId.js	自定义非整除字母表有模偏差，默认协议不变
+vendor/packages/licia/src/randomItem.ts	从数组选择随机位置	检查空列表、稀疏项和 RNG 边界；环境 node/browser/miniprogram，上游用例 randomItem.js	不改变输入
+vendor/packages/licia/src/range.ts	生成递增/递减并保留逐次加法	检查符号步长、边界和默认区间；环境 node/browser/miniprogram，上游用例 range.js	大数组或非有限输入遵循 JS 分配错误
+vendor/packages/licia/src/rc4.ts	兼容 RC4 加解密历史数据	固定向量、Unicode 及空 key 旧处理；环境 node/browser/miniprogram，上游用例 rc4.js	仅旧数据兼容，不适用于新保密场景
+vendor/packages/licia/src/Readiness.ts	单个或批量任务信号及 Promise 等待	检查重复 signal、访问器重入和先后顺序；环境 node/browser/miniprogram，上游用例 Readiness.js	继承 Object 名字视为已满足是明确兼容语义
+vendor/packages/licia/src/ready.ts	DOMContentLoaded 后运行回调并处理后注册	检查同步 drain、后注册定时和旧资源状态；环境 browser，上游用例 ready.js	用户回调异常时不提供事务式隔离
+vendor/packages/licia/src/reduce.ts	左归约及内部工厂	检查空 memo、对象列表和优化 receiver；环境 node/browser/miniprogram，上游用例 reduce.js	旧 memo undefined 与未指定等价
+vendor/packages/licia/src/reduceRight.ts	以逆向工厂实现右归约	检查对象键顺序、memo 与回调次数；环境 node/browser/miniprogram，上游用例 reduceRight.js	保持 reduce 的参照和值语义
+vendor/packages/licia/src/ReduceStore.ts	同步 reducer、快照通知和注销闭包	检查嵌套 dispatch、重复注册与注销时机；环境 node/browser/miniprogram，上游用例 ReduceStore.js	既有按相同回调身份批量移除的合同需保留
+vendor/packages/licia/src/reject.ts	反向谓词组合 filter	检查 callback receiver、布尔转换和对象枚举；环境 node/browser/miniprogram，上游用例 reject.js	沿用历史 safeCb receiver 处理
+vendor/packages/licia/src/remove.ts	就地 splice 并返回匹配项	检查迭代逻辑索引与真实存储游标；环境 node/browser/miniprogram，上游用例 remove.js	类型声明为 List，运行依赖有 splice 的可变列表
+vendor/packages/licia/src/repeat.ts	倍增字符串重复	检查数量边界和旧 32 位位移；环境 node/browser/miniprogram，上游用例 repeat.js	大于位移范围的旧行为有确定兼容约定
+vendor/packages/licia/src/replaceAll.ts	按转义后的字面正则执行全替换	检查替换 token、空针与 UTF-16 位置；环境 node/browser/miniprogram，上游用例 replaceAll.js	保持 RegExp replacement 语义
+vendor/packages/licia/src/ResizeSensor.ts	优先原生 ResizeObserver，否则用 scroll 探针	检查双路径所有权、定位、删除、重建及旧 callback；环境 browser，上游用例 ResizeSensor.js	修复过期实例错误删除新实例注册，有原生模拟和 fallback 回归
+vendor/packages/licia/src/restArgs.ts	指定偏移汇集函数尾部参数	检查元数 0/1/2、稀疏输入与分数偏移；环境 node/browser/miniprogram，上游用例 restArgs.js	旧非法 offset 时抛 RangeError 已钉住
+vendor/packages/licia/src/reverse.ts	创建倒序数组并明确每个槽位值	检查输入不变、稀疏洞实体化与索引顺序；环境 node/browser/miniprogram，上游用例 reverse.js	不会原地改变源
+vendor/packages/licia/src/rgbToHsl.ts	RGB 转 HSL 与取整	检查无彩、通道极值和 alpha；环境 node/browser/miniprogram，上游用例 rgbToHsl.js	alpha 0 与未提供的旧行为保留
+vendor/packages/licia/src/ric.ts	RequestIdleCallback 或低延时估算	检查取消、deadline 与剩余时间；环境 browser，上游用例 ric.js（manual）	后备时间预算不是浏览器真正的空闲调度
+vendor/packages/licia/src/rmCookie.ts	尝试多域名和路径组合删除指定 cookie	检查试探顺序、空路径及 falsy 停止；环境 browser，上游用例 rmCookie.js	仅操作同源可见 Cookie，HttpOnly 由浏览器保护
+vendor/packages/licia/src/rmdir.ts	异步递归删除目录且 lstat 区分符号链接	检查只删除目标、子运算失败与目录完成；环境 node，上游用例 rmdir.js	文件系统并发竞争仍以宿主错误结束，无真机操作
+vendor/packages/licia/src/root.ts	选择浏览器 window 或 Node global	检查 CJS、VM 和浏览器环境识别；环境 node/browser/miniprogram，上游用例 root.js	工作线程特殊环境按 isBrowser 旧逻辑
+vendor/packages/licia/src/rpad.ts	按右补位并截断到目标长度	检查多字符 pattern、够长输入和空 pattern；环境 node/browser/miniprogram，上游用例 rpad.js	与 lpad 共享 UTF-16 和 repeat 限制
+vendor/packages/licia/src/rtrim.ts	调用宿主 trimRight 或逐单位裁掉尾部	检查自定义、旧 fallback 空白和全空字符串；环境 node/browser/miniprogram，上游用例 rtrim.js	旧浏览器降级空白集合有所限定

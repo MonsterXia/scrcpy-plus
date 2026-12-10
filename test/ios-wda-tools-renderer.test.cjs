@@ -14,11 +14,11 @@ for (const locale of locales) {
     const main = {
       iosWdaSnapshot(key, panel, id) { return new Promise(resolve => calls.push({ key, panel, id, resolve })) },
       cancelIosWdaSnapshot: async id => { cancelled.push(id) },
-      showSaveDialog: async () => ({ filePath: '/fixture/selected.png' }),
+      saveIosWdaScreenshot: async png => { files.push(png); return true },
     }
     const View = load('src/renderer/main/components/ios/IosWdaTools.tsx', {
       'common/util': { t }, '../common/loading': { PannelLoading: () => null },
-    }, { main, crypto: { randomUUID }, node: { writeFile: async (...args) => { files.push(args) } } }).default
+    }, { main, crypto: { randomUUID } }).default
     const host = document.createElement('div'), root = createRoot(host)
     const render = (deviceKey, panel) => act(() => root.render(React.createElement(View, { deviceKey, panel })))
     const snapshot = { png: 'aGVsbG8=', width: 800, height: 1200, screenWidth: 400, screenHeight: 600 }
@@ -38,7 +38,7 @@ for (const locale of locales) {
       await act(() => calls[2].resolve(snapshot))
       const button = Array.from(host.querySelectorAll('button')).find(el => el.textContent === t('save'))
       await act(() => button.click())
-      assert.deepEqual(files, [['/fixture/selected.png', snapshot.png, 'base64']])
+      assert.deepEqual(files, [snapshot.png])
     } finally {
       await act(() => root.unmount())
     }

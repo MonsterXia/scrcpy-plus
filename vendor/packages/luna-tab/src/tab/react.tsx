@@ -38,7 +38,7 @@ export function LunaTabItem({ tab, id, title, closable, selected }: ItemProps) {
   useLayoutEffect(() => {
     if (!tab) return
     tab.append({ id, title, closeable: closable })
-    return () => tab.removeRow(id)
+    return () => tab.removeRow(id, false)
   }, [tab, id])
   useLayoutEffect(() => {
     tab?.update({ id, title, closeable: closable })

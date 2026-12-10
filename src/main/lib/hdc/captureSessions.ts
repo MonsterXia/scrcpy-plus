@@ -126,10 +126,15 @@ export function cancelCapturePreparation(key: string) {
 
 export async function shutdownCaptures() {
   for (const owner of registered.values()) invalidate(owner)
-  await Promise.all([...devices.values()].filter(device => device.port === activePort).map(device => enqueue(device, async () => {
-    if (device.lease) await stopLease(device, device.lease)
-    await discardPrepared(device)
+  const results = await Promise.allSettled([...devices.values()].filter(device => device.port === activePort).map(device => enqueue(device, async () => {
+    try {
+      if (device.lease) await stopLease(device, device.lease)
+    } finally {
+      await discardPrepared(device)
+    }
   })))
+  const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
+  if (failures.length) throw new AggregateError(failures, 'HDC capture cleanup unconfirmed')
 }
 
 async function stopLease(device: Device, lease: Lease) {

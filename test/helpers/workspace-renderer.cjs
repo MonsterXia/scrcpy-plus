@@ -21,6 +21,9 @@ function load(file, mocks = {}, globals = {}, cache = new Map(), strict = false)
   const dialog = window.HTMLDialogElement.prototype
   dialog.showModal ??= function () { this.setAttribute('open', '') }
   dialog.close ??= function () { this.removeAttribute('open') }
+  const main = globals.main ?? {}
+  main.on ??= () => () => {}
+  main.listDeviceFileRecoveries ??= async () => []
   const filename = path.resolve(__dirname, '../..', file)
   if (cache.has(filename)) return cache.get(filename).exports
   const module = { exports: {} }
@@ -30,11 +33,13 @@ function load(file, mocks = {}, globals = {}, cache = new Map(), strict = false)
   }).code, {
     module, exports: module.exports, window, document, console,
     setTimeout, clearTimeout, ...globals,
+    main,
     require(id) {
       if (Object.hasOwn(mocks, id)) return mocks[id]
       if (id.endsWith('.png')) return require.resolve(path.resolve(path.dirname(filename), id))
       if (id.endsWith('.scss')) return new Proxy({}, { get: (_, key) => key === '__esModule' ? false : key })
       if (id.startsWith('share/renderer/dialog/')) return load('src/' + id + '.tsx', mocks, globals, cache, strict)
+      if (id === 'share/renderer/lib/clipboard') return load('src/' + id + '.ts', mocks, globals, cache, strict)
       if (id === '../../common/i18n' && mocks['common/util']) return mocks['common/util']
       if (id.startsWith('.')) {
         const base = path.resolve(path.dirname(filename), id)

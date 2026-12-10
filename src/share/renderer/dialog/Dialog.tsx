@@ -131,7 +131,7 @@ export function Dialog({
     openSurfaces.splice(descendant < 0 ? openSurfaces.length : descendant, 0, surface)
     native?.showModal()
     let mounted = true
-    Promise.resolve().then(() => {
+    void Promise.resolve().then(() => {
       if (mounted && isTop(surface)) focusInitial(surface)
     })
 
@@ -151,7 +151,7 @@ export function Dialog({
       openSurfaces.splice(openSurfaces.indexOf(surface), 1)
       native?.close()
       // Other components can remove inert or replace the opener in this commit.
-      Promise.resolve().then(() => {
+      void Promise.resolve().then(() => {
         if (generation.current !== session || (parent && !parent.isConnected)) return
         const top = topSurface(doc) || (parent && available(parent) ? parent : undefined)
         if (callbacks.current.restoreFocus) {

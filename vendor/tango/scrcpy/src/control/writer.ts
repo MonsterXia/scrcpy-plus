@@ -94,8 +94,7 @@ export class ScrcpyControlMessageWriter {
         if (result instanceof Uint8Array) {
             await this.write(result);
         } else {
-            await this.write(result[0]);
-            await result[1];
+            await Promise.all([this.write(result[0]), result[1]]);
         }
     }
 

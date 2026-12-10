@@ -11,16 +11,19 @@ const { frame } = require('./helpers/overview-fixture.cjs')
 
 test('the legacy deep import preserves opaque keys and the Empty marker', () => {
   for (const [wire, keys] of [
-    ['', []], ['[Empty]\r\n', []], ['prefixEmptySuffix\nx', []],
+    ['[Empty]\r\n', []], ['Empty', []], ['prefixEmptySuffix\nx', ['prefixEmptySuffix', 'x']],
     ['empty\nEMPTY\n', ['empty', 'EMPTY']],
     ['a\n\n  b:1\t\r\na\n', ['a', '  b:1\t\r', 'a']],
-    ['[Fail]unavailable\n', ['[Fail]unavailable']],
   ]) assert.deepEqual(readTargets(wire), keys)
+  for (const reply of ['', '[Fail]unavailable\n', '[E000004] lost', '[Empty]\nlive'])
+    assert.throws(() => readTargets(reply), /HDC target inventory/)
 })
 
 function controlledClient() {
   const client = Hdc.createClient()
   const socket = new EventEmitter()
+  socket.destroyed = false
+  socket.destroy = () => { socket.destroyed = true }
   const writes = []
   const reads = []
   let ends = 0
@@ -79,6 +82,7 @@ test('stopping a tracker discards its pending snapshot and ignores the peer FIN'
   f.reads[0].resolve(Buffer.from('late'))
   await nextTurn()
   assert.equal(f.ends(), 1)
+  assert.equal(f.socket.destroyed, true)
   assert.deepEqual(events, [])
 })
 
@@ -120,7 +124,7 @@ test('a tracker surfaces the original socket error to its owner', async () => {
   const f = controlledClient()
   const tracker = await f.client.trackTargets()
   const errors = []
-  tracker.on('error', error => { errors.push(error); tracker.end() })
+  tracker.on('error', error => { errors.push(error) })
   await nextTurn()
   const reset = new Error('connection reset')
   f.socket.emit('error', reset)

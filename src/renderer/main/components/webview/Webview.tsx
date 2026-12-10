@@ -7,6 +7,7 @@ import { t } from 'common/util'
 import type DataGrid from 'luna-data-grid'
 import LunaDataGrid from 'luna-data-grid/react'
 import { useWindowResize } from 'share/renderer/lib/hooks'
+import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
 import Style from './Webview.module.scss'
 
@@ -318,8 +319,10 @@ export default observer(function Webview() {
             type="button"
             data-action="browser"
             disabled={!browserUrl}
-            onClick={() => {
-              if (browserUrl && actionIsCurrent()) main.openExternal(browserUrl)
+            onClick={async () => {
+              if (!browserUrl || !actionIsCurrent()) return
+              try { await main.openExternal(browserUrl) }
+              catch { if (actionIsCurrent()) notify(t('commonErr'), { icon: 'error' }) }
             }}
           >
             {t('openWithBrowser')}

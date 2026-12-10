@@ -94,7 +94,7 @@ const DeviceArea = observer(function DeviceArea() {
   }
 
   return (
-    <div key={target?.key || ''}>
+    <div key={JSON.stringify([target?.key, target?.connectionGeneration])}>
       {Object.entries(desktopTools).map(([id, Tool]) => (
         <Panel key={id} id={id} active={panel === id}>
           <Tool />
@@ -106,7 +106,7 @@ const DeviceArea = observer(function DeviceArea() {
 
 export default observer(function App() {
   const { panel, ready, target } = store
-  useHapDrop(target?.key)
+  useHapDrop(target?.key, target?.connectionGeneration)
   useAndroidTools(ready && isToolPage(panel) && target?.platform === 'android' ? target.key : undefined)
 
   return (

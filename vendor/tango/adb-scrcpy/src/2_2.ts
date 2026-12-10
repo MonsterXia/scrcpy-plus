@@ -27,7 +27,7 @@ export class AdbScrcpyOptions2_2<TVideo extends boolean>
     ) {
         super(init);
 
-        this.version = clientOptions?.version ?? "v2.2";
+        this.version = clientOptions?.version ?? "2.2";
         this.spawner = clientOptions?.spawner;
     }
 

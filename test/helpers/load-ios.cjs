@@ -11,6 +11,7 @@ module.exports = function load(file, mocks = {}) {
       if (Object.hasOwn(mocks, id)) return mocks[id]
       if (id.endsWith('.json')) return require(path.resolve(path.dirname(file),id))
       if (id.startsWith('.')) return load(path.resolve(path.dirname(file), id + '.ts'), mocks)
+      if (id === 'share/main/lib/writeFileAtomically') return load(path.resolve(__dirname, '../../src', id + '.ts'), mocks)
       return require(id)
     },
   }, { filename: file })

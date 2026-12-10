@@ -25,6 +25,7 @@ type Session = {
   target: string
   direction: Direction
   generation: number
+  connectionGeneration?: number
   writing: boolean
 }
 type Removal = { mapping: Mapping; session: Session; generation: number }
@@ -35,24 +36,26 @@ const columns = computed(() => [
 ])
 
 function changeMapping(
-  { target, direction }: Session,
+  { target, direction, connectionGeneration }: Session,
   { local, remote }: Mapping,
   operation: 'add' | 'remove'
 ) {
+  const scope: [number?] = connectionGeneration === undefined ? [] : [connectionGeneration]
   if (direction === 'forward') {
     return operation === 'add'
-      ? main.forward(target, local, remote)
-      : main.removeForward(target, local, remote)
+      ? main.forward(target, local, remote, ...scope)
+      : main.removeForward(target, local, remote, ...scope)
   }
   return operation === 'add'
-    ? main.reverse(target, remote, local)
-    : main.removeReverse(target, remote, local)
+    ? main.reverse(target, remote, local, ...scope)
+    : main.removeReverse(target, remote, local, ...scope)
 }
 
 export default observer(function PortMappingModal({
   visible,
   onClose,
   deviceKey: target,
+  connectionGeneration,
   isCurrentDevice,
 }: OverviewToolProps) {
   const session = useRef<Session | null>(null)
@@ -69,7 +72,7 @@ export default observer(function PortMappingModal({
 
   function isCurrent(candidate: Session) {
     return (
-      session.current === candidate && isCurrentDevice(candidate.target)
+      session.current === candidate && isCurrentDevice(candidate.target, candidate.connectionGeneration)
     )
   }
 
@@ -86,10 +89,11 @@ export default observer(function PortMappingModal({
     setFailed(false)
     setLoading(true)
     try {
+      const scope: [number?] = current.connectionGeneration === undefined ? [] : [current.connectionGeneration]
       const mappings =
         next === 'forward'
-          ? await main.listForwards(current.target)
-          : await main.listReverses(current.target)
+          ? await main.listForwards(current.target, ...scope)
+          : await main.listReverses(current.target, ...scope)
       if (ownsRead()) setRows(mappings)
     } catch {
       if (ownsRead()) {
@@ -102,7 +106,7 @@ export default observer(function PortMappingModal({
   }
 
   const openSession = useEffectEvent((key: string) => {
-    const current = { target: key, direction, generation: 0, writing: false }
+    const current = { target: key, direction, generation: 0, connectionGeneration, writing: false }
     session.current = current
     void readMappings(current)
   })
@@ -121,7 +125,7 @@ export default observer(function PortMappingModal({
     return () => {
       session.current = null
     }
-  }, [visible, target])
+  }, [visible, target, connectionGeneration])
 
   useEffect(() => {
     for (const node of grid.current?.nodes ?? []) {

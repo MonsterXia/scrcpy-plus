@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState } from 'react'
+import type { IAppDeviceScope } from 'common/types'
 import store from '../../store'
 
 export interface DeviceProcess {
@@ -9,11 +10,14 @@ export interface DeviceProcess {
   bundleName?: string
 }
 
-export function useProcessSnapshot(device: string | undefined, android: boolean, active: boolean) {
+const packageRefreshInterval = 30_000
+
+export function useProcessSnapshot(device: string | undefined, generation: number | undefined, android: boolean, active: boolean) {
   const [rows, setRows] = useState<DeviceProcess[]>([])
+  const [scope, setScope] = useState<IAppDeviceScope>()
   const [reading, setReading] = useState(false)
   const [failed, setFailed] = useState(false)
-  const request = useRef<() => Promise<void>>(undefined)
+  const request = useRef<(manual?: boolean) => Promise<void>>(undefined)
 
   useEffect(() => {
     setReading(false)
@@ -23,25 +27,37 @@ export function useProcessSnapshot(device: string | undefined, android: boolean,
     let inFlight = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let installed: Set<string> | undefined
-    const current = () => attached && store.target?.key === device && store.panel === 'process'
-    async function read() {
+    let packageExpiry = 0
+    let packageRevision = 0
+    const current = () => attached && store.target?.key === device &&
+      store.target.connectionGeneration === generation && store.panel === 'process'
+    const expectedScope = { connectionGeneration: generation }
+    async function read(manual = false) {
       if (inFlight || !current()) return
       clearTimeout(timer)
       inFlight = true
       setReading(true)
       try {
+        const revision = packageRevision
+        const needsPackages = !android && (manual || !installed || Date.now() >= packageExpiry)
         const [snapshot, packages] = await Promise.all([
-          main.getProcesses(key),
-          android || installed ? undefined : main.getBundles(key),
+          main.getProcesses(key, expectedScope),
+          needsPackages ? main.getBundles(key, undefined, expectedScope).catch(() => null) : undefined,
         ])
         if (!current()) return
-        if (packages) installed = new Set(packages)
+        if (packages) {
+          installed = new Set(packages.names)
+          if (packageRevision === revision) packageExpiry = Date.now() + packageRefreshInterval
+        } else if (packages === null) {
+          packageExpiry = 0
+        }
         const known = installed
-        setRows(known ? snapshot.map(row => {
+        setRows(known ? snapshot.rows.map(row => {
           const prefix = /^[\w.]+/.exec(row.name)?.[0]
           return prefix && known.has(prefix) ? { ...row, bundleName: prefix } : row
-        }) : snapshot)
-        setFailed(false)
+        }) : snapshot.rows)
+        setScope(snapshot.scope)
+        setFailed(packages === null)
       } catch {
         if (current()) setFailed(true)
       } finally {
@@ -53,13 +69,21 @@ export function useProcessSnapshot(device: string | undefined, android: boolean,
       }
     }
     request.current = read
+    const unsubscribe = main.on('bundleInstalled', (changed: string) => {
+      if (!android && changed === key && current()) {
+        packageRevision++
+        packageExpiry = 0
+        void read()
+      }
+    })
     void read()
     return () => {
       attached = false
       clearTimeout(timer)
       request.current = undefined
+      unsubscribe()
     }
-  }, [device, android, active])
+  }, [device, generation, android, active])
 
-  return { rows, reading, failed, refresh: () => request.current?.(), fail: () => setFailed(true) }
+  return { rows, scope, reading, failed, refresh: () => request.current?.(true), fail: () => setFailed(true) }
 }

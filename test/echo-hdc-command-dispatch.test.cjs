@@ -26,7 +26,7 @@ async function fixture(t, pause) {
       resolve()
     }))
     const index = connections.push({ closed })
-    if (index === 3 && pause === 'stream-handshake') {
+    if (index === 2 && pause === 'stream-handshake') {
       reached.resolve()
       void resume.promise.then(() => socket.write(hello))
     } else {
@@ -58,7 +58,8 @@ async function fixture(t, pause) {
         } else if (text === followLog) {
           // A real HiLog reader keeps this socket until its session is closed.
         } else if (text.startsWith('shell bm clean ')) {
-          socket.end(frame('clean bundle successfully.'))
+          if (index === 2 && pause === 'shell-reply') reached.resolve()
+          else socket.end(frame('clean bundle successfully.\nSCRCPY_APP_EXIT:0\n'))
         } else {
           assert.fail('Unexpected HDC frame ' + text)
         }
@@ -80,16 +81,22 @@ async function fixture(t, pause) {
     getTarget: key => current.getTarget(key),
   }
   const handlers = new Map()
+  const owner = { signal: new AbortController().signal, send() {} }
   const imports = {
     'share/main/lib/util': { handleEvent: (name, handler) => handlers.set(name, handler) },
     'share/main/lib/window': { sendAll() {}, sendTo() {} },
+    './toolDocument': {
+      registerHarmonyToolHandler: (name, handler) => handlers.set(name, (...args) => handler(owner, ...args)),
+    },
     'share/common/log': () => ({ debug() {}, warn() {} }),
     './onlineBundleInfo': { getOnlineBundleInfo() { throw new Error('Online lookup forbidden') } },
     './processList': load('src/main/lib/hdc/processList.ts'),
     './bundleName': load('src/main/lib/hdc/bundleName.ts'),
   }
   const hdc = 'src/main/lib/hdc/'
-  const base = imports['./base'] = load(hdc + 'base.ts', imports)
+  const base = imports['./base'] = load(hdc + 'base.ts', imports, pause === 'shell-reply' ? {
+    AbortSignal: { any: AbortSignal.any, timeout: ms => AbortSignal.timeout(Math.min(100, ms)) },
+  } : undefined)
   imports['./bundleList'] = load(hdc + 'bundleList.ts', imports)
   imports['./foregroundBundle'] = load(hdc + 'foregroundBundle.ts', imports)
   await base.init(facade)
@@ -98,6 +105,7 @@ async function fixture(t, pause) {
 
   return {
     commands, connections, handlers, reached: reached.promise, resume: resume.resolve,
+    scope: () => ({ connectionGeneration: base.bindHdcRoute(KEY).generation }),
     retire(replaceService = false) {
       if (replaceService) {
         current = new Client(options)
@@ -111,6 +119,17 @@ async function fixture(t, pause) {
   }
 }
 
+test('a silent HDC shell reply expires, closes the socket and permits a later command', { timeout: 5000 }, async t => {
+  const f = await fixture(t, 'shell-reply')
+  const clean = () => f.handlers.get('cleanBundleData')(KEY, bundle, f.scope())
+  const timedOut = assert.rejects(clean(), error => error.name === 'TimeoutError')
+  await f.reached
+  await timedOut
+  await f.connections[1].closed
+  await clean()
+  assert.equal(f.commands.filter(cmd => cmd.startsWith('shell bm clean')).length, 2)
+})
+
 for (const [operation, flag, replaceService] of [
   ['cleanBundleData', 'd', false],
   ['cleanBundleCache', 'c', true],
@@ -118,24 +137,24 @@ for (const [operation, flag, replaceService] of [
   test(operation + ' fences an old device while the same key becomes ready', { timeout: 5000 }, async t => {
     const f = await fixture(t, 'readiness')
     const handler = f.handlers.get(operation)
-    const result = outcome(handler(KEY, bundle))
+    const result = outcome(handler(KEY, bundle, f.scope()))
     await f.reached
     f.retire(replaceService)
     f.resume()
     const { error } = await result
-    const command = `shell bm clean -n ${bundle} -${flag}`
+    const command = `shell bm clean -n ${bundle} -${flag}; printf '\\nSCRCPY_APP_EXIT:%s\\n' "$?"`
     assert.deepEqual(f.commands, [READY])
     assert.match(error?.message ?? '', /HDC (device lifetime|endpoint) changed/)
     await f.connections.at(-1).closed
 
-    await handler(KEY, bundle)
+    await handler(KEY, bundle, f.scope())
     assert.deepEqual(f.commands, [READY, READY, command])
   })
 }
 
 for (const [pause, expected] of [
   ['readiness', [READY]],
-  ['stream-handshake', [READY, clearLog]],
+  ['stream-handshake', [READY]],
 ]) {
   test('HiLog fences a retired device while awaiting ' + pause, { timeout: 5000 }, async t => {
     const f = await fixture(t, pause)
@@ -143,15 +162,15 @@ for (const [pause, expected] of [
     const result = outcome(open(KEY))
     await f.reached
     f.retire()
-    f.resume()
     const { error } = await result
     await f.connections.at(-1).closed
+    f.resume()
     assert.deepEqual(f.commands, expected)
-    assert.match(error?.message ?? '', /HDC HiLog connection changed/)
+    assert.match(error?.message ?? '', /HDC (HiLog connection|device lifetime) changed/)
 
     const id = await open(KEY)
     await f.handlers.get('closeHilog')(id)
     await f.connections.at(-1).closed
-    assert.deepEqual(f.commands, [...expected, READY, clearLog, followLog])
+    assert.deepEqual(f.commands, [...expected, READY, followLog])
   })
 }

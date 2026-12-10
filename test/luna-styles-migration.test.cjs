@@ -43,6 +43,45 @@ test('settings accept a RegExp from another window and retain its search cursor'
   panel.destroy()
 })
 
+test('settings React runs its predicate and retains both field and panel change callbacks', async t => {
+  const React = require('react')
+  const { createRoot } = require('react-dom/client')
+  const { default: Setting, LunaSettingCheckbox } = await import('luna-setting/react')
+  global.IS_REACT_ACT_ENVIRONMENT = true
+  const element = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(element), changes = []
+  t.after(async () => { await React.act(async () => root.unmount()); element.remove() })
+  await React.act(async () => root.render(React.createElement(Setting, {
+    filter: item => item.key === 'visible' && item.text().includes('Visible'),
+    onChange: (...args) => changes.push(['panel', ...args]),
+  }, ...['visible', 'hidden'].map(keyName => React.createElement(LunaSettingCheckbox, {
+    key: keyName, keyName, value: false, title: keyName === 'visible' ? 'Visible' : 'Hidden',
+    onChange: (...args) => changes.push(['field', ...args]),
+  })))))
+  assert.equal(element.querySelectorAll('input').length, 1)
+  assert.match(element.textContent, /^Visible$/)
+  await React.act(async () => element.querySelector('input').click())
+  assert.deepEqual(changes, [['field', true, false], ['panel', 'visible', true, false]])
+})
+
+test('removing a controlled LunaTab item sends no close request back to the parent', async t => {
+  const React = require('react')
+  const { createRoot } = require('react-dom/client')
+  const { default: Tab, LunaTabItem } = await import('luna-tab/react')
+  global.IS_REACT_ACT_ENVIRONMENT = true
+  const element = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(element), closed = []
+  t.after(async () => { await React.act(async () => root.unmount()); element.remove() })
+  const render = ids => React.act(async () => root.render(React.createElement(Tab, {
+    onClose: id => closed.push(id),
+  }, ids.map(id => React.createElement(LunaTabItem, { key: id, id, title: id, closable: true })))))
+  await render(['a', 'b', 'c'])
+  await render(['a', 'c'])
+  assert.deepEqual(closed, [])
+  await React.act(async () => element.querySelector('[data-id="c"] .luna-tab-close').click())
+  assert.deepEqual(closed, ['c'])
+})
+
 const names = ['tab', 'setting', 'command-palette']
 const types = ['Button', 'Checkbox', 'Html', 'Input', 'Markdown', 'Number', 'Select', 'Separator', 'Title']
 for (const name of names) {

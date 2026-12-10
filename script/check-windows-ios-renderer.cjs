@@ -2,6 +2,7 @@
 if (process.type === 'browser') {
   const { app, BrowserWindow } = require('electron')
   app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('about:blank'))
+    .catch(error => { console.error(error); app.exit(1) })
 } else {
   run(process.argv[2]).catch(error => { console.error(error); process.exitCode = 1 })
 }

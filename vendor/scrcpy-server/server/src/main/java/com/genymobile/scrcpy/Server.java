@@ -176,21 +176,23 @@ public final class Server {
 
             OpenGLRunner.quit(); // quit the OpenGL thread, if any
 
-            connection.shutdown();
-
-            try {
-                if (cleanUp != null) {
-                    cleanUp.join();
+            try (DesktopConnection closing = connection) {
+                try {
+                    closing.shutdown();
+                } finally {
+                    try {
+                        if (cleanUp != null) {
+                            cleanUp.join();
+                        }
+                        for (AsyncProcessor asyncProcessor : asyncProcessors) {
+                            asyncProcessor.join();
+                        }
+                        OpenGLRunner.join();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
                 }
-                for (AsyncProcessor asyncProcessor : asyncProcessors) {
-                    asyncProcessor.join();
-                }
-                OpenGLRunner.join();
-            } catch (InterruptedException e) {
-                // ignore
             }
-
-            connection.close();
         }
     }
 

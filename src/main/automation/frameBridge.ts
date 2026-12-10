@@ -52,14 +52,21 @@ export class AutomationFrameBridge {
     this.owners.set(contents, report)
     return () => {
       this.owners.delete(contents)
-      for (const pending of this.pending.values()) if (pending.owner === contents) pending.finish(new AutomationFault('UNAVAILABLE', 'Frame document closed'))
+      this.invalidate(contents)
+    }
+  }
+  invalidate(contents: Contents) {
+    for (const pending of this.pending.values()) {
+      if (pending.owner === contents) pending.finish(new AutomationFault('UNAVAILABLE', 'Frame presentation changed'))
     }
   }
   request(contents: Contents, method: FrameMethod, context: AutomationContext): Promise<FrameResult> {
     try {
       checkContext(context)
       if (!this.owners.has(contents) || contents.isDestroyed()) throw new AutomationFault('UNAVAILABLE', 'Frame document is unavailable')
-      if ([...this.pending.values()].some(pending => pending.owner === contents)) throw new AutomationFault('BUSY', 'A frame request is already in progress', 'not-started', true)
+      if ([...this.pending.values()].some(pending => pending.owner === contents && pending.method === method)) {
+        throw new AutomationFault('BUSY', 'A frame request of this type is already in progress', 'not-started', true)
+      }
     } catch (error) { return Promise.reject(error) }
     const requestId = randomUUID()
     return new Promise((resolve,reject) => {

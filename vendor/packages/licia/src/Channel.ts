@@ -51,8 +51,8 @@ const Channel = (Emitter as unknown as typeof Class.IConstructor).extend({
     return some(this._connections, item => item === peer)
   },
   destroy(this: ConnectedChannel) {
-    const peers = this._connections
-    for (let index = 0, count = peers.length; index < count; index++) {
+    const peers = this._connections.slice()
+    for (let index = 0; index < peers.length; index++) {
       this.disconnect(peers[index])
     }
   },

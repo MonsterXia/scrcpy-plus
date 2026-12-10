@@ -250,7 +250,8 @@ for (const [name, change] of Object.entries({
 
 for (const operation of ['getError', 'deleteError']) {
   test(`${operation}: already deleted is harmless`, async () => {
-    await run(fixture(), { [operation]: Object.assign(new Error('Not Found'), { status: 404 }) })
+    const calls = await run(fixture(), { [operation]: Object.assign(new Error('Not Found'), { status: 404 }) })
+    assert.deepEqual(calls.map(([method]) => method), operation === 'getError' ? ['get'] : ['get', 'delete'])
   })
   test(`${operation}: permission errors fail visibly`, async () => {
     await assert.rejects(run(fixture(), { [operation]: Object.assign(new Error('Forbidden'), { status: 403 }) }), /Forbidden/)

@@ -223,3 +223,51 @@ test('CLI exports an inspected DOM and preserves HTML bytes and truncation metad
   assert.deepEqual(await fs.readFile(file),bytes)
   assert.equal(JSON.parse(result.stdout).data.truncated,true)
 })
+
+test('CLI preserves dash-prefixed text, scopes passthrough and rejects reserved unknown options', async t => {
+  let received
+  const f = await service(t, async request => {
+    received = request.params.text
+    return { apiVersion: 1, requestId: request.requestId, ok: true, data: {} }
+  })
+  const text = await run(['input', 'text', '--session', 'session', '--text=--hello', '--profile', f.profilePath, '--json'])
+  assert.equal(text.code, 0, text.stdout + text.stderr)
+  assert.equal(received, '--hello')
+  const invalid = await run(['schema', '--__proto__', 'value', '--json'])
+  assert.equal(JSON.parse(invalid.stdout).error.code, 'INVALID_ARGUMENT')
+  const passthrough = await run(['service', 'start', '--app-arg', '--json', '--profile', 'relative'])
+  assert.equal(passthrough.stdout, '')
+  assert.match(passthrough.stderr, /Profile path must be absolute/)
+})
+
+test('named identity is shared by concurrent clients on a volume that rejects hard links', async t => {
+  const identities = []
+  const f = await service(t, async request => {
+    identities.push(request.clientId)
+    return { apiVersion: 1, requestId: request.requestId, ok: true, data: {} }
+  })
+  const preload = path.join(f.profilePath, 'mock-links.cjs')
+  await fs.writeFile(preload, "require('node:fs/promises').link = async () => { throw Object.assign(new Error('no links'), {code:'ENOTSUP'}) }")
+  const args = ['service', 'status', '--profile', f.profilePath, '--client', 'shared', '--json']
+  const clients = await Promise.all([run(args, undefined, false, preload), run(args, undefined, false, preload)])
+  for (const client of clients) assert.equal(client.code, 0, client.stdout + client.stderr)
+  assert.equal(identities.length, 2)
+  assert.equal(new Set(identities).size, 1)
+})
+
+test('an empty coordinate never becomes a tap at zero', async () => {
+  const result = await run(['input', 'tap', '--session', 's', '--frame', 'f', '--x=', '--y', '0', '--json'])
+  assert.equal(JSON.parse(result.stdout).error.code, 'INVALID_ARGUMENT')
+})
+
+test('service start never spawns after the deadline expired during executable lookup', async () => {
+  const protocol = load('src/common/automation/protocol.ts')
+  const options = { profilePath: process.cwd(), deadline: Date.now() + 5000, signal: new AbortController().signal }
+  const { startService } = load('src/cli/start.ts', {
+    '../common/automation/protocol': protocol,
+    './client': { async callAutomation() { throw new protocol.AutomationFault('UNAVAILABLE', 'offline') } },
+    'node:fs/promises': { async access() { options.deadline = Date.now() - 1 } },
+    'node:child_process': { spawn() { assert.fail('spawned after timeout') } },
+  })
+  await assert.rejects(startService(process.execPath, [], 'client', options), { code: 'TIMEOUT', outcome: 'not-started' })
+})

@@ -18,7 +18,7 @@ export class LocalAdbConnector implements AdbServerClient.ServerConnector {
       this.sockets.delete(socket); options?.signal?.removeEventListener('abort', abort); resolve(undefined)
     }))
     socket.on('error', () => {})
-    options?.signal?.addEventListener('abort', abort, { once: true })
+    options?.signal?.addEventListener('abort', abort)
     const timer = setTimeout(() => socket.destroy(new Error('Local ADB connection timed out')), 3000)
     try {
       await new Promise<void>((resolve, reject) => {

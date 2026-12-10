@@ -45,14 +45,14 @@ export class ScrcpyDeviceMessageParsers {
     }
 
     close() {
-        for (const parser of this.#parsers) {
-            parser.close();
+        for (const parser of new Set(this.#parsers)) {
+            parser?.close();
         }
     }
 
     error(e?: unknown) {
-        for (const parser of this.#parsers) {
-            parser.error(e);
+        for (const parser of new Set(this.#parsers)) {
+            parser?.error(e);
         }
     }
 }

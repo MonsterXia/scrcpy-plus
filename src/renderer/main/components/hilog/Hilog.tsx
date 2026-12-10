@@ -6,7 +6,7 @@ import type Logcat from 'luna-logcat'
 import type { IEntry, IFilter } from 'luna-logcat'
 import dateFormat from 'licia/dateFormat'
 import download from 'licia/download'
-import copy from 'licia/copy'
+import { copyText } from 'share/renderer/lib/clipboard'
 import { t } from 'common/util'
 import contextMenu from 'share/renderer/lib/contextMenu'
 import store from '../../store'
@@ -60,11 +60,11 @@ export default observer(function Hilog() {
       { label: t('copy'), click: () => {
         if (!current()) return
         const text = log.hasSelection() ? log.getSelection() : literal
-        if (text) copy(text)
+        if (text) void copyText(text, current)
       } },
       { type: 'separator' },
       { label: t('clear'), click: () => { if (current()) clear() } },
-    ])
+    ], current)
   }
 
   const loading = stream.phase === 'loading'

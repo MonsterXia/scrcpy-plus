@@ -84,7 +84,8 @@ function load(cleanup = {}, windowAvailable = true) {
     },
     './lib/updater': () => ({ init: emit('updater') }),
     'share/main/window/terminal': () => ({ init: emit('terminal') }),
-    './lib/hdc': () => ({ init: emit('HDC') }),
+    './lib/hdc': () => ({ init: async () => emit('HDC')() }),
+    './lib/hdc/toolDocument': () => ({ initHarmonyToolDocument(sender) { assert.equal(sender, contents) } }),
     './automation/runtime': () => ({ createAutomationRuntime(id, appVersion) {
       assert.equal(id, instanceId)
       assert.equal(appVersion, version)

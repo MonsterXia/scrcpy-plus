@@ -6,7 +6,9 @@ import type DataGrid from 'luna-data-grid'
 import Grid from 'luna-data-grid/react'
 import fileSize from 'licia/fileSize'
 import { t } from 'common/util'
+import type { IAppDeviceScope } from 'common/types'
 import { useWindowResize } from 'share/renderer/lib/hooks'
+import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
 import ConfirmDialog from '../workspace/ConfirmDialog'
 import { useProcessSnapshot, type DeviceProcess } from './useProcessSnapshot'
@@ -18,25 +20,29 @@ function column(id: string, title: string) {
 
 const tableColumns = computed(() => [
   { ...column('name', t('processName')), weight: 30 },
-  column('%cpu', '% CPU'),
+  { ...column('%cpu', '% CPU'), comparator: (a: string, b: string) => (parseFloat(a) || 0) - (parseFloat(b) || 0) },
   column('time+', t('cpuTime')),
   { ...column('res', t('memory')), comparator: (a: string, b: string) => fileSize(a) - fileSize(b) },
   column('pid', 'PID'),
   column('user', t('user')),
 ])
 
+function processIdentity(row: DeviceProcess) {
+  return JSON.stringify([row.pid == null ? null : String(row.pid), row.name, row.bundleName, row.user ?? null])
+}
+
 export default observer(function Process() {
-  const device = store.target?.key
-  return <ProcessPanel key={device} device={device} />
+  const { key, connectionGeneration } = store.target ?? {}
+  return <ProcessPanel key={JSON.stringify([key, connectionGeneration])} device={key} generation={connectionGeneration} />
 })
 
-const ProcessPanel = observer(function ProcessPanel({ device }: { device?: string }) {
+const ProcessPanel = observer(function ProcessPanel({ device, generation }: { device?: string; generation?: number }) {
   const active = store.panel === 'process'
-  const { rows, reading, failed, refresh, fail } = useProcessSnapshot(device, store.target?.platform === 'android', active)
+  const { rows, scope, reading, failed, refresh, fail } = useProcessSnapshot(device, generation, store.target?.platform === 'android', active)
   const { onlyBundle } = store.process
   const [filter, setFilter] = useState('')
-  const [selectedPid, setSelectedPid] = useState<string>()
-  const [confirmation, setConfirmation] = useState<string>()
+  const [selectedIdentity, setSelectedIdentity] = useState<string>()
+  const [confirmation, setConfirmation] = useState<{ identity: string; bundle: string; scope: IAppDeviceScope }>()
   const [stopping, setStopping] = useState(false)
   const pendingStop = useRef<symbol>(undefined)
   const grid = useRef<DataGrid>(null)
@@ -46,8 +52,18 @@ const ProcessPanel = observer(function ProcessPanel({ device }: { device?: strin
     const needle = filter.trim().toLowerCase()
     return rows.filter(row => (!onlyBundle || row.bundleName) &&
       [row.name, row.pid, row.user].some(field => String(field ?? '').toLowerCase().includes(needle)))
+      .map(row => ({ ...row, identity: processIdentity(row) }))
   }, [rows, filter, onlyBundle])
-  const selected = visible.find(row => String(row.pid) === selectedPid)
+  const selected = active && !failed ? visible.find(row => row.identity === selectedIdentity) : undefined
+  const confirmed = active && !failed && confirmation && scope &&
+    scope.connectionGeneration === confirmation.scope.connectionGeneration && scope.androidUserId === confirmation.scope.androidUserId &&
+    rows.some(row => processIdentity(row) === confirmation.identity)
+    ? confirmation : undefined
+
+  useEffect(() => {
+    if (!selected && selectedIdentity !== undefined) setSelectedIdentity(undefined)
+    if (!confirmed && confirmation) setConfirmation(undefined)
+  }, [selected, selectedIdentity, confirmed, confirmation])
 
   useEffect(() => {
     const host = surfaceRef.current!
@@ -74,13 +90,14 @@ const ProcessPanel = observer(function ProcessPanel({ device }: { device?: strin
 
   async function stop() {
     setConfirmation(undefined)
-    if (!device || !confirmation || pendingStop.current || store.target?.key !== device) return
+    const ownsDevice = () => store.target?.key === device && store.target?.connectionGeneration === generation
+    if (!device || !confirmed || pendingStop.current || !ownsDevice() || store.panel !== 'process') return
     const token = Symbol()
     pendingStop.current = token
     setStopping(true)
-    const current = () => pendingStop.current === token && store.target?.key === device
+    const current = () => pendingStop.current === token && ownsDevice()
     try {
-      await main.stopBundle(device, confirmation)
+      await main.stopBundle(device, confirmed.bundle, confirmed.scope)
       if (current()) await refresh()
     } catch {
       if (current()) fail()
@@ -120,7 +137,7 @@ const ProcessPanel = observer(function ProcessPanel({ device }: { device?: strin
   }
 
   return <>
-    <section className={Style.panel} inert={!!confirmation} aria-hidden={confirmation ? true : undefined}>
+    <section className={Style.panel} inert={!!confirmed} aria-hidden={confirmed ? true : undefined}>
       <header>
         <h1>{t('process')}</h1>
         <p>{t('processDescription')}</p>
@@ -130,28 +147,33 @@ const ProcessPanel = observer(function ProcessPanel({ device }: { device?: strin
           aria-label={t('processSearch')} onChange={e => setFilter(e.currentTarget.value)} />
         <label>
           <input type="checkbox" checked={onlyBundle}
-            onChange={e => store.process.set('onlyBundle', e.currentTarget.checked)} />
+            onChange={async e => {
+              try { await store.process.set('onlyBundle', e.currentTarget.checked) }
+              catch { notify(t('settingsSaveFailed'), { icon: 'error' }) }
+            }} />
           {t('onlyBundle')}
         </label>
         <span>{t('totalProcess', { total: visible.length })}</span>
         <div className={Style.commands}>
           <button type="button" disabled={reading || !device} onClick={() => void refresh()}>{t('refresh')}</button>
-          <button type="button" disabled={!selected?.bundleName || stopping || !device}
-            data-tone="danger" onClick={() => setConfirmation(selected?.bundleName)}>{t('stop')}</button>
+          <button type="button" disabled={!selected?.bundleName || selected.pid == null || stopping || !device}
+            data-tone="danger" onClick={() => {
+              if (selected?.bundleName && scope) setConfirmation({ identity: selected.identity, bundle: selected.bundleName, scope })
+            }}>{t('stop')}</button>
         </div>
       </div>
       {failed && <p className={Style.alert} role="alert">{t('processLoadError')}</p>}
       <div ref={surfaceRef} className={Style.table} onKeyDown={navigate} aria-busy={reading}>
-        <Grid selectable uniqueId="pid" columns={tableColumns.get()} data={visible} rowHeight={28}
+        <Grid selectable uniqueId="identity" columns={tableColumns.get()} data={visible} rowHeight={28}
           onCreate={instance => { grid.current = instance; instance.fit() }}
-          onDeselect={() => setSelectedPid(undefined)}
-          onSelect={node => { if (!Array.isArray(node)) setSelectedPid(String(node.data.pid)) }} />
+          onDeselect={() => setSelectedIdentity(undefined)}
+          onSelect={node => { if (!Array.isArray(node)) setSelectedIdentity(String(node.data.identity)) }} />
         {!failed && visible.length === 0 && <p className={Style.empty} role="status">{emptyLabel}</p>}
       </div>
       <footer>{t('processPollingHint')}</footer>
     </section>
-    <ConfirmDialog visible={!!confirmation} title={t('stop')} confirmLabel={t('stop')}
-      message={t('stopBundleConfirm', { name: confirmation ?? '' })}
+    <ConfirmDialog visible={!!confirmed} title={t('stop')} confirmLabel={t('stop')}
+      message={t('stopBundleConfirm', { name: confirmed?.bundle ?? '' })}
       onCancel={() => setConfirmation(undefined)} onConfirm={() => void stop()} />
   </>
 })

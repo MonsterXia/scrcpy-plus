@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { EventEmitter } = require('node:events')
 const { build } = require('esbuild')
 const vm = require('node:vm')
-async function fixture() {
+async function fixture(independentCleanup = false) {
   const code = (await build({ entryPoints: ['src/main/lib/screencastPreparation.ts'], bundle: true, platform: 'node', format: 'cjs', write: false,
     plugins: [{ name: 'boundaries', setup(b) { b.onResolve({ filter: /^(electron|\.\/hdc|\.\/store|\.\/hdc\/uitest)$/ }, args => ({ path: args.path, external: true })) } }],
   })).outputFiles[0].text
@@ -12,6 +12,7 @@ async function fixture() {
   const exits = []
   store.get = () => selected; scale.get = () => size
   const starts = [], stops = []
+  app.on('before-quit', event => { if (independentCleanup) event.preventDefault() })
   // Match the existing optional HDC shutdown handler's event guard.
   app.on('before-quit', event => { if (!event.defaultPrevented) shutdowns++ })
   const quit = () => { const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true } }; app.emit('before-quit', event) }
@@ -29,14 +30,15 @@ async function fixture() {
   vm.runInNewContext(code, { module, exports: module.exports, require: id => modules[id] || require(id), setTimeout, clearTimeout, console })
   module.exports.init()
   return { starts, stops, events, quit, exits, captureShutdowns: () => captureShutdowns, release: () => release(), counts: () => ({ quits, shutdowns }),
+    finishIndependentCleanup() { independentCleanup = false; app.quit() },
     select(key) { selected = key ? { key } : null; store.emit('change', 'target', selected) },
   }
 }
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
-test('hung preparation cannot prevent exit indefinitely and frame shutdown starts immediately', async t => {
+test('hung preparation only releases the HDC barrier while independent cleanup continues', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const f = await fixture()
+  const f = await fixture(true)
   f.events.emit('add', 'saved-device')
   f.quit()
   f.quit()
@@ -45,10 +47,14 @@ test('hung preparation cannot prevent exit indefinitely and frame shutdown start
   assert.equal(f.starts[0].valid(), false)
   assert.deepEqual(f.exits, [])
   t.mock.timers.tick(10000)
-  assert.deepEqual(f.exits, [0])
+  await flush()
+  assert.deepEqual(f.exits, [])
+  assert.deepEqual(f.counts(), { quits: 1, shutdowns: 0 })
   f.release()
   await flush()
-  assert.deepEqual(f.counts(), { quits: 0, shutdowns: 0 }, 'late cleanup must not trigger a second exit path')
+  assert.deepEqual(f.counts(), { quits: 1, shutdowns: 0 }, 'late cleanup must not trigger a second exit path')
+  f.finishIndependentCleanup()
+  assert.deepEqual(f.counts(), { quits: 2, shutdowns: 1 })
   t.mock.timers.reset()
 })
 test('stored target waits for online evidence; quit cancels and waits before allowing HDC shutdown', async () => {

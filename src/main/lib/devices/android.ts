@@ -202,7 +202,8 @@ export async function acquireAndroidAdb(key: string, signal?: AbortSignal) {
   }
   try {
     const adb = signal ? await waitForAndroidOperation(signal, () => owner.connect()) : await owner.connect()
-    return { adb, release, installApk: (filePath: string, beforeInstall?: () => void, signal?: AbortSignal) => owner.installApk(filePath, beforeInstall, signal) }
+    return { adb, release, installApk: (filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string) =>
+      owner.installApk(filePath, beforeInstall, signal, expectedUser) }
   } catch (error) {
     await release()
     throw error
@@ -215,9 +216,9 @@ export async function withAndroidAdb<T>(key: string, operation: (adb: Adb) => Pr
   finally { await lease.release() }
 }
 
-export async function installAndroidApk(key: string, filePath: string, beforeInstall?: () => void, signal?: AbortSignal) {
+export async function installAndroidApk(key: string, filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string) {
   const lease = await acquireAndroidAdb(key, signal)
-  try { await lease.installApk(filePath, beforeInstall, signal) }
+  try { await lease.installApk(filePath, beforeInstall, signal, expectedUser) }
   finally { await lease.release() }
 }
 
@@ -231,6 +232,13 @@ export function getAndroidOverview(target: ITarget) {
 
 const MAX_INSTALL_DURATION_MS = 600000
 const APK_CLEANUP_TIMEOUT_MS = 5000
+
+async function apkUser(adb: Adb, signal: AbortSignal, expected?: string) {
+  const user = (await readAndroidShellOutput(adb, 'am get-current-user', 4096, 15000, signal)).toString('utf8').trim()
+  if (!/^\d+$/.test(user)) throw new Error('Cannot determine active Android user')
+  if (expected !== undefined && user !== expected) throw new Error('Active Android user changed')
+  return user
+}
 
 async function pushApk(adb: Adb, file: FileHandle, remote: string, signal: AbortSignal) {
   signal.throwIfAborted()
@@ -320,7 +328,7 @@ class AndroidConnection {
     })
     return this.connecting
   }
-  installApk(filePath: string, beforeInstall?: () => void, ownerSignal?: AbortSignal) {
+  installApk(filePath: string, beforeInstall?: () => void, ownerSignal?: AbortSignal, expectedUser?: string) {
     const adb = this.adb
     if (this.closed || !adb) return Promise.reject(new Error('Android session unavailable'))
     if (typeof filePath !== 'string' || !path.isAbsolute(filePath) || path.extname(filePath).toLowerCase() !== '.apk') {
@@ -328,10 +336,15 @@ class AndroidConnection {
     }
     const budget = AbortSignal.timeout(MAX_INSTALL_DURATION_MS)
     const signal = ownerSignal ? AbortSignal.any([budget, ownerSignal]) : budget
+    const selectedUser = apkUser(adb, signal, expectedUser)
+    // A queued install may settle its read before the previous upload completes.
+    void selectedUser.catch(() => {})
     const previous = this.installTail
     const install = previous.then(async () => {
       signal.throwIfAborted()
       this.check()
+      const user = await selectedUser
+      await apkUser(adb, signal, user)
       const file = await open(filePath, constants.O_RDONLY | constants.O_NONBLOCK)
       try {
         if (!(await file.stat()).isFile()) throw new Error('Expected a regular APK file')
@@ -340,9 +353,10 @@ class AndroidConnection {
           await pushApk(adb, file, remote, signal)
           signal.throwIfAborted()
           this.check()
+          await apkUser(adb, signal, user)
           beforeInstall?.()
           const result = (await readAndroidShellOutput(adb,
-            `pm install --user current -r ${remote}`, 64 * 1024, MAX_INSTALL_DURATION_MS, signal)).toString('utf8')
+            `pm install --user ${user} -r ${remote}`, 64 * 1024, MAX_INSTALL_DURATION_MS, signal)).toString('utf8')
           if (result.trim().split(/\r?\n/).pop()?.trim() !== 'Success') {
             throw new Error(result.trim() || 'Android package manager returned no result')
           }
@@ -417,6 +431,8 @@ class AndroidMirrorAdb extends Adb {
   }
 }
 
+let androidGeometryEpoch = 0
+
 export class AndroidMirror {
   private lease?: AndroidLease
   private acquiring?: Promise<AndroidLease>
@@ -429,6 +445,10 @@ export class AndroidMirror {
   private closing?: Promise<void>
   private width = 0
   private height = 0
+  private geometryEpoch = 0
+  private firstFrameTimer?: ReturnType<typeof setTimeout>
+  private waitingForPaint?: () => void
+  private activeTouch?: { epoch: number; x: number; y: number }
   private inputTail = Promise.resolve()
   private pendingInput = 0
   private touchGeneration = 0
@@ -469,20 +489,45 @@ export class AndroidMirror {
       if (client.clipboard) void client.clipboard.pipeTo(new WritableStream({ write() {} })).catch(() => {})
       const video = await this.startupStep(() => client.videoStream); this.check()
       this.pendingServerPath = undefined // The running scrcpy server unlinks its JAR.
-      state('connected')
+      this.waitingForPaint = () => state('connected')
+      this.firstFrameTimer = setTimeout(() => {
+        if (this.closed || !this.waitingForPaint) return
+        state('error')
+        void this.close().catch(error => console.warn('Android first-frame cleanup failed', error))
+      }, 10000)
       void (async () => {
+        let configuration: Buffer | undefined
         try {
           for await (const packet of video.stream) {
             if (this.closed) break
-            this.width = video.width || video.metadata.width || 0
-            this.height = video.height || video.metadata.height || 0
+            const width = video.width || video.metadata.width || 0
+            const height = video.height || video.metadata.height || 0
+            const config = packet.type === 'configuration'
+            const initial = config ? Buffer.from(packet.data) : undefined
+            const changed = width !== this.width || height !== this.height ||
+              (initial !== undefined && !configuration?.equals(initial))
+            if (changed) {
+              this.width = width
+              this.height = height
+              this.geometryEpoch = ++androidGeometryEpoch
+            }
+            if (initial) configuration = initial
             frame({ data: packet.data, timestamp: packet.type === 'data' ? Number(packet.pts ?? 0n) : 0,
-              config: packet.type === 'configuration', keyFrame: packet.type === 'data' && packet.keyframe === true })
+              config, keyFrame: packet.type === 'data' && packet.keyframe === true, reset: changed, geometryEpoch: this.geometryEpoch })
           }
-          if (!this.closed) state('disconnected')
-        } catch { if (!this.closed) state('error') }
+          if (!this.closed) { this.clearPaintDeadline(); state('disconnected') }
+        } catch { if (!this.closed) { this.clearPaintDeadline(); state('error') } }
       })()
     } catch (error) { await this.close(); throw error }
+  }
+  private clearPaintDeadline() {
+    clearTimeout(this.firstFrameTimer)
+    this.waitingForPaint = undefined
+  }
+  framePainted() {
+    const connected = this.waitingForPaint
+    this.clearPaintDeadline()
+    if (!this.closed) connected?.()
   }
   installApk(filePath: string) {
     if (this.closed || !this.lease) return Promise.reject(new Error('Android session unavailable'))
@@ -490,7 +535,7 @@ export class AndroidMirror {
     this.installs.add(install)
     return install.finally(() => this.installs.delete(install))
   }
-  input(message: NativeMirrorInput, expectedGeometry?: { width: number; height: number }) {
+  input(message: NativeMirrorInput, expectedGeometry?: { width: number; height: number; geometryEpoch?: number }) {
     if (this.closed || !this.client?.controller) return Promise.reject(new Error('Android control unavailable'))
     if (this.pendingInput >= 64 && message.type === 'touch' && message.action === 'move') return Promise.resolve()
     const release = message.type === 'touch' && message.action === 'up'
@@ -510,14 +555,26 @@ export class AndroidMirror {
         finally { await controller.injectKeyCode({ action: 1, keyCode: message.keyCode as AndroidKeyCode, repeat: 0, metaState: 0 }) }
       } else {
         if (!this.width || !this.height) throw new Error('Android screen size unavailable')
+        const touch = message.type === 'touch'
+        if (touch && message.action !== 'down' && !this.activeTouch) return
+        if (touch && message.action === 'move' && this.activeTouch!.epoch !== this.geometryEpoch)
+          throw new Error('Android display geometry changed during touch')
         // Check at dispatch, after the backend queue: a new SPS can arrive
         // before its keyframe is presented by the renderer. Always allow up.
-        if (!release && expectedGeometry && (this.width !== expectedGeometry.width || this.height !== expectedGeometry.height)) throw new Error('Android display geometry changed; capture a new frame')
-        const point = { pointerX: Math.min(this.width - 1, Math.round(message.x * this.width)),
-          pointerY: Math.min(this.height - 1, Math.round(message.y * this.height)), videoWidth: this.width, videoHeight: this.height }
-        if (message.type === 'touch') await controller.injectTouch({ ...point,
-          action: message.action === 'down' ? 0 : message.action === 'up' ? 1 : 2,
-          pointerId: -2n, pressure: message.action === 'up' ? 0 : 1, actionButton: 0, buttons: 0 })
+        if (!release && expectedGeometry && (this.width !== expectedGeometry.width || this.height !== expectedGeometry.height ||
+            (expectedGeometry.geometryEpoch !== undefined && this.geometryEpoch !== expectedGeometry.geometryEpoch))) {
+          throw new Error('Android display geometry changed; capture a new frame')
+        }
+        const { x, y } = release ? this.activeTouch! : message
+        const point = { pointerX: Math.min(this.width - 1, Math.round(x * this.width)),
+          pointerY: Math.min(this.height - 1, Math.round(y * this.height)), videoWidth: this.width, videoHeight: this.height }
+        if (message.type === 'touch') {
+          if (release) this.activeTouch = undefined
+          else this.activeTouch = { epoch: this.geometryEpoch, x, y }
+          await controller.injectTouch({ ...point,
+            action: message.action === 'down' ? 0 : message.action === 'up' ? 1 : 2,
+            pointerId: -2n, pressure: message.action === 'up' ? 0 : 1, actionButton: 0, buttons: 0 })
+        }
         else await controller.injectScroll({ ...point, scrollX: message.dx, scrollY: message.dy, buttons: 0 })
       }
     }).finally(() => { this.pendingInput--; if (release && this.releaseQueuedFor === generation) this.releaseQueuedFor = undefined })
@@ -527,6 +584,7 @@ export class AndroidMirror {
   close(): Promise<void> {
     if (this.closing) return this.closing
     this.closed = true
+    this.clearPaintDeadline()
     this.closing = (async () => {
       this.lifetime.abort(new Error('Android session closed'))
       // Close partial startup sockets even before Tango returns a server client.

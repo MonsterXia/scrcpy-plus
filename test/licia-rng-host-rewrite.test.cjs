@@ -114,6 +114,7 @@ test('seedRandom preserves repeatable independent sequences, defaults and signed
 
 test('workerize round-trips concurrent calls and error messages without Object.create', { timeout: 5000 }, async () => {
   const blobs = new Map()
+  let currentWorker
   const globals = {
     Blob,
     Promise,
@@ -125,7 +126,9 @@ test('workerize round-trips concurrent calls and error messages without Object.c
       },
     },
     Worker: class {
+      terminate() { this.terminated = true }
       constructor(url) {
+        currentWorker = this
         this.ready = blobs.get(url).text().then(source => {
           const worker = { setTimeout, postMessage: data => {
             const message = structuredClone(data)
@@ -148,6 +151,9 @@ test('workerize round-trips concurrent calls and error messages without Object.c
   const workerize = loadInHost(host)('workerize')
   // Only this self-contained synthetic function is serialized and executed.
   const run = workerize(function fixture(mode, value) {
+    if (mode === 'reason') return Promise.reject(value)
+    if (mode === 'uncloneable') return Promise.resolve(() => {})
+    if (mode === 'forever') return new Promise(() => {})
     if (mode === 'throw') throw new Error('sync failure')
     if (mode === 'reject') return Promise.reject(new Error('async failure'))
     if (mode === 'empty error') throw new Error('')
@@ -165,6 +171,14 @@ test('workerize round-trips concurrent calls and error messages without Object.c
   await assert.rejects(run('empty error'), { name: 'Error', message: '' })
   await assert.rejects(run('fast', () => {}), { name: 'DataCloneError' })
   assert.deepEqual(await run('fast', 9), { value: 9, receiver: true })
+  await assert.rejects(run('reason', 'busy'), { message: 'busy' })
+  await assert.rejects(run('reason', null), { message: 'null' })
+  await assert.rejects(run('uncloneable'), { name: 'Error' })
+  const pending = [run('forever'), run('forever')]
+  currentWorker.onerror({ message: 'Worker stopped' })
+  for (const call of pending) await assert.rejects(call, { message: 'Worker stopped' })
+  await assert.rejects(run('again'), { message: 'Worker stopped' })
+  assert.equal(currentWorker.terminated, true)
 })
 
 test('wx wraps only eligible own keys and forwards callbacks with the host receiver', async () => {

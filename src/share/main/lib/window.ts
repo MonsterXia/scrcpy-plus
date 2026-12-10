@@ -210,17 +210,38 @@ export function create(options: WindowOptions): MirrorWindow {
   namedWindows.set(name, win)
 
   let pendingSave: ReturnType<typeof setTimeout> | undefined
-  const scheduleSave = () => {
+  let pendingPosition: SavedWindow | undefined
+  const capturePosition = () => {
+    if (!store || win.isDestroyed() || win.isFullScreen()) return
+    const position: SavedWindow = {}
+    const maximized = win.isMaximized()
+    if (platform === 'win32') position.maximized = maximized
+    if (!maximized) position.bounds = win.getBounds()
+    return position
+  }
+  const rememberPosition = () => {
+    const position = capturePosition()
+    if (position) pendingPosition = { ...pendingPosition, ...position }
+  }
+  const savePosition = () => {
+    if (pendingSave === undefined) return
     clearTimeout(pendingSave)
-    pendingSave = setTimeout(() => {
-      if (win.isDestroyed() || win.isFullScreen()) return
-      if (onSavePos) return onSavePos()
-      if (!store || getWin(name) !== win) return
-      const updated = { ...store.get(name) }
-      if (platform === 'win32') updated.maximized = win.isMaximized()
-      if (platform !== 'win32' || !updated.maximized) updated.bounds = win.getBounds()
-      store.set(name, updated)
-    }, 1000)
+    pendingSave = undefined
+    try {
+      if (onSavePos && !win.isDestroyed() && !win.isFullScreen()) onSavePos()
+      if (store && pendingPosition && namedWindows.get(name) === win) {
+        store.set(name, { ...store.get<SavedWindow>(name), ...pendingPosition })
+      }
+    } catch (error) {
+      console.warn('Window position could not be saved', error)
+    } finally {
+      pendingPosition = undefined
+    }
+  }
+  const scheduleSave = () => {
+    rememberPosition()
+    clearTimeout(pendingSave)
+    pendingSave = setTimeout(savePosition, 1000)
   }
   let shown = false
   const show = () => {
@@ -232,12 +253,22 @@ export function create(options: WindowOptions): MirrorWindow {
     win.on('resize', scheduleSave)
     win.on('moved', scheduleSave)
     win.on('move', scheduleSave)
+    if (platform === 'win32') {
+      win.on('maximize', scheduleSave)
+      win.on('unmaximize', scheduleSave)
+    }
   }
   const fallback = setTimeout(show, 1000)
   win.once('ready-to-show', show)
+  win.on('close', () => {
+    if (pendingSave !== undefined) rememberPosition()
+    savePosition()
+  })
   win.once('closed', () => {
     clearTimeout(fallback)
-    clearTimeout(pendingSave)
+    // Programmatic destruction bypasses close. Flush the last captured bounds
+    // without reading properties from a destroyed BrowserWindow.
+    savePosition()
     if (namedWindows.get(name) === win) namedWindows.delete(name)
   })
   return win

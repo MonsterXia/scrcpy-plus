@@ -23,10 +23,13 @@ test('copy selects the original UTF-16 text and removes its field after success 
   document.execCommand = command => {
     const field = document.querySelector('textarea')
     calls.push([command, field.readOnly, field.value, field.selectionStart, field.selectionEnd])
-    return false
+    return true
   }
   copy(text, (...args) => calls.push(args))
   assert.deepEqual(calls, [['copy', true, text, 0, text.length], []])
+  assert.equal(document.querySelector('textarea'), null)
+  document.execCommand = () => false
+  copy(text, denied => assert.match(String(denied), /write failed/))
   assert.equal(document.querySelector('textarea'), null)
   calls = []
   document.execCommand = () => { throw error }
@@ -73,6 +76,19 @@ test('layout tree XPath preserves sibling indices, ID anchors and non-element st
   assert.equal(xpath(layout), '/')
   assert.deepEqual(xpath('/html/body'), [document.body])
   assert.throws(() => xpath('['))
+})
+
+test('optimized XPath uniquely selects nodes with quoted or duplicate IDs', () => {
+  const xml = new window.DOMParser().parseFromString(
+    '<Layout><item id="a&amp;quot;b"/><item id="a&quot;b"/><item id="a&quot;b&apos;c"/><item id="dup"/><item id="dup"/></Layout>',
+    'application/xml',
+  )
+  for (const item of xml.documentElement.children) {
+    const expression = xpath(item, true)
+    const matches = xml.evaluate(expression, xml, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null)
+    assert.equal(matches.snapshotLength, 1, expression)
+    assert.equal(matches.snapshotItem(0), item)
+  }
 })
 
 test('pointer names choose presence at import time and retain the same removal event', () => {
@@ -125,6 +141,25 @@ test('screenshot downloads keep Blob identity, MIME, filename and ephemeral anch
   assert.deepEqual(clicked, [true, '截图.png', 'blob:test-screenshot'])
   assert.equal(bubbled, false)
   assert.equal(document.querySelector('[download]'), null)
+})
+
+test('downloads release only their own Blob URLs after click dispatch completes', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const download = require('licia/download')
+  const seen = [], released = []
+  t.mock.method(URL, 'createObjectURL', () => {
+    const url = `blob:fixture-download-${seen.length}`
+    seen.push(url)
+    return url
+  })
+  t.mock.method(URL, 'revokeObjectURL', url => released.push(url))
+  t.mock.method(window.HTMLAnchorElement.prototype, 'click', function () {
+    assert.ok(!released.includes(this.getAttribute('href')))
+  })
+  for (let i = 0; i < 3; i++) download('fixture', `${i}.txt`)
+  assert.deepEqual(released, [])
+  t.mock.timers.runAll()
+  assert.deepEqual(released, seen)
 })
 
 test('loadImg installs both handlers before assigning src and forwards the image or error', () => {

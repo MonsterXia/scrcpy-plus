@@ -3,7 +3,7 @@ import { access } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { AutomationFault } from '../common/automation/protocol'
+import { AutomationFault, checkContext } from '../common/automation/protocol'
 import { callAutomation } from './client'
 import type { ClientOptions } from './client'
 export async function startService(executable: string | undefined, args: string[], clientId: string, options: ClientOptions) {
@@ -12,13 +12,13 @@ export async function startService(executable: string | undefined, args: string[
   catch (error) { if (!(error instanceof AutomationFault) || !['UNAVAILABLE','TIMEOUT'].includes(error.code)) throw error }
   if (!executable || !isAbsolute(executable)) throw new AutomationFault('INVALID_ARGUMENT', 'service start requires --app with an absolute executable path')
   try { await access(executable) } catch { throw new AutomationFault('NOT_FOUND', 'Application executable not found') }
-  if (options.signal.aborted) throw new AutomationFault('CANCELLED', 'Service startup cancelled')
+  checkContext({ ...options, clientId })
   const env: NodeJS.ProcessEnv = { ...process.env, SCRCPY_PLUS_PROFILE: options.profilePath }
   delete env.ELECTRON_RUN_AS_NODE
   const child = spawn(executable, args, { env, detached: true, stdio: 'ignore', windowsHide: true })
   let failed = false
   child.on('error', () => { failed = true })
-  child.on('exit', code => { if (code !== 0 && code !== null) failed = true })
+  child.on('exit', code => { if (code !== 0) failed = true })
   child.unref()
   try {
     while (Date.now() < options.deadline) {

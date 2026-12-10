@@ -27,7 +27,7 @@ let lastNow = 0
 let lastCpuLoad = 0
 let lastAllCpus: CpuInfo[] = []
 
-function cpuUsage(...[period = 0]: [number?]): Promise<number> {
+async function cpuUsage(...[period = 0]: [number?]): Promise<number> {
   if (!period && !lastNow) period = defaultPeriod
   let now = lastNow
   let usage = lastUsage
@@ -35,42 +35,39 @@ function cpuUsage(...[period = 0]: [number?]): Promise<number> {
     now = perfNow() * 1000
     usage = cgroup.cpu.stat().usage
   }
-  return new Promise(resolve => {
-    sleep(period).then(() => {
-      lastUsage = cgroup.cpu.stat().usage
-      const delta = lastUsage - usage
-      lastNow = perfNow() * 1000
-      resolve(delta / (lastNow - now))
-    })
-  })
+  await sleep(period)
+  lastUsage = cgroup.cpu.stat().usage
+  const delta = lastUsage - usage
+  lastNow = perfNow() * 1000
+  return delta / (lastNow - now)
 }
 
-function cpuLoad(...[period = 0]: [number?]): Promise<number> {
+async function cpuLoad(...[period = 0]: [number?]): Promise<number> {
   const cpus = cgroup.cpuset.cpus().effective
-  return Promise.all([cpuUsage(period), sampleCpus(cpus, period)]).then(([usage, samples]) => {
-    let load = sum.apply(null, samples) / cpus.length
-    const max = cgroup.cpu.max()
-    if (max !== Infinity) {
-      const quotaLoad = usage / max
-      if (quotaLoad > load) load = quotaLoad
-    }
-    if (isNaN(load)) return lastCpuLoad
-    lastCpuLoad = load
-    return load
-  })
+  const [usage, samples] = await Promise.all([cpuUsage(period), sampleCpus(cpus, period)])
+  let load = samples.length ? sum.apply(null, samples) / samples.length : lastCpuLoad
+  const max = cgroup.cpu.max()
+  if (max !== Infinity) {
+    const quotaLoad = usage / max
+    if (quotaLoad > load) load = quotaLoad
+  }
+  if (isNaN(load)) return lastCpuLoad
+  lastCpuLoad = load
+  return load
 }
 
-function sampleCpus(cpus: number[], period: number): Promise<number[]> {
+async function sampleCpus(cpus: number[], period: number): Promise<number[]> {
   const loads: number[] = []
   if (!period && isEmpty(lastAllCpus)) period = defaultPeriod
   const previous = period ? os.cpus() : lastAllCpus
-  return new Promise(resolve => {
-    sleep(period).then(() => {
-      lastAllCpus = os.cpus()
-      each(cpus, (cpu, index) => { loads[index] = calculateLoad(previous[cpu], lastAllCpus[cpu]) })
-      resolve(loads)
-    })
+  await sleep(period)
+  lastAllCpus = os.cpus()
+  each(cpus, cpu => {
+    if (!previous[cpu] || !lastAllCpus[cpu]) return
+    const load = calculateLoad(previous[cpu], lastAllCpus[cpu])
+    if (!isNaN(load)) loads.push(load)
   })
+  return loads
 }
 
 function calculateLoad(previous: CpuInfo, current: CpuInfo): number {

@@ -52,6 +52,7 @@ async function fixture(t, metadata) {
     'common/util': { t: key => key },
     'share/renderer/lib/hooks': { useWindowResize() {} },
     'luna-toolbar/react': { __esModule: true, ...Toolbar },
+    'share/renderer/lib/util': { notify() {} },
     'share/renderer/components/ToolbarIcon': props => h(Toolbar.LunaToolbarButton,
       { onClick: props.onClick, disabled: props.disabled },
       h('span', { className: `icon-${props.icon}` })),

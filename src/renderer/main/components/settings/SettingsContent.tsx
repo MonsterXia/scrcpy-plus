@@ -190,7 +190,7 @@ export default observer(function SettingsContent() {
       </SettingsSection>
 
       <SettingsSection title={t('workspaceUpdates')}>
-        <p>{t('plusUpdatesUnavailable')}</p>
+        <p>{t('workspaceUpdatesMenuHint')}</p>
         <label className={Style.row}>
           <span>
             <strong>{t('betaUpdate')}</strong>
