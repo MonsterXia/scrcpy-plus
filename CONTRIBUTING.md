@@ -8,9 +8,9 @@ Issues and pull requests are welcome in English or 简体中文. Search existing
 
 ## Logs for bug reports · 故障报告所需日志
 
-After the failure and before restarting Scrcpy Plus, open **Tools → Application Logs**. Note the approximate time. Include a few lines before and after the failure so reviewers can match the messages to your steps. Use **Copy results** to copy filtered output or **Save results…** to export it as plain text. Review the text for credentials, Apple IDs, device serial numbers and personal paths before pasting or attaching it to a public issue.
+After the failure and before restarting Scrcpy Plus, open **Tools → Application Logs**. Note the approximate time. Include a few lines before and after the failure so reviewers can match the messages to your steps. Use **Copy results** to copy filtered output or **Save results** to export it as plain text. Review the text for credentials, Apple IDs, device serial numbers and personal paths before pasting or attaching it to a public issue.
 
-故障发生后，先记下大致时间，在重启 Scrcpy Plus 前打开 **工具 → 应用日志**。窗口显示本次运行的近期日志。保留出错前后几行，方便维护者对应复现步骤。可按关键词筛选，点击 **复制结果** 或 **保存结果…** 导出纯文本。请先移除凭据、Apple ID、设备序列号和个人路径，再粘贴或上传到公开 Issue。
+故障发生后，先记下大致时间，在重启 Scrcpy Plus 前打开 **工具 → 应用日志**。窗口显示本次运行的近期日志。保留出错前后几行，方便维护者对应复现步骤。可按关键词筛选，点击 **复制结果** 可将筛选结果复制到剪贴板，点击 **保存结果** 可选择位置并导出纯文本文件。请先移除凭据、Apple ID、设备序列号和个人路径，再粘贴或上传到公开 Issue。
 
 If the app cannot start, the log window is inaccessible or the failure produces no relevant entry, explain this in the form’s required log field. For device-specific failures, an excerpt from Android Logcat or HarmonyOS HiLog can also help. These device panels export all retained records, so select and redact the relevant portion before sharing.
 

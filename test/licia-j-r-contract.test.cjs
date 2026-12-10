@@ -6,7 +6,7 @@ const packageDir = process.env.LICIA_TEST_PACKAGE || path.dirname(require.resolv
 const load = name => require(path.join(packageDir, name))
 
 test('JsonTransformer and LinkedList declarations match their supported operations', () => {
-  const filename = path.join(packageDir, 'contract-probe.ts')
+  const filename = path.resolve(packageDir, 'contract-probe.ts')
   const input = String.raw`
 import JsonTransformer = require('./JsonTransformer')
 import LinkedList = require('./LinkedList')
@@ -27,7 +27,7 @@ if (emptyHead) remove(emptyHead)
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.Node16 }
   const host = ts.createCompilerHost(options)
   const readFile = host.readFile
-  host.readFile = name => name === filename ? input : readFile(name)
+  host.readFile = name => path.resolve(name) === filename ? input : readFile(name)
   const diagnostics = ts.getPreEmitDiagnostics(ts.createProgram([filename], options, host))
   assert.deepEqual(diagnostics.map(item => ts.flattenDiagnosticMessageText(item.messageText, '\n')), [])
 })
