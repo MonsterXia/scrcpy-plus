@@ -1,5 +1,11 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 预发布归档与保留（2026-12-10）
+
+11 份开发预发布说明已合并到[预发布记录](docs/releases/prereleases.md)，中英文 README 的下载区列出保留版本。GitHub 已将 `v1.0.5-dev.0` 至 `v1.0.5-dev.4` 的公开说明合并到 [v1.0.5-dev.6](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6)，并移除这五条 Release 与 67 项附件。发布历史段落中的版本与验收结论对应当时的状态。
+
+远端回读确认公开预发布为 `v1.0.5-dev.6` 和 `v1.0.5-dev.5`，保留 Release 的附件 ID、大小和摘要一致，Git 标签引用一致，稳定 Latest 为 `v1.0.4`。生产更新源在线检查的四组 Windows x64／macOS arm64 场景通过，稳定选中 `v1.0.4`，Beta 选中 `v1.0.5-dev.6`。下次发布按[保留规则](.agents/skills/scrcpy-plus-project/references/development.md#预发布与保留规则)轮换，届时先处理升级夹具对 dev.5 安装包的下载依赖。
+
 ## 主干合入后复核（2026-12-10）
 
 已拉取 [PR #322](https://github.com/MonsterXia/scrcpy-plus/pull/322) 的合并提交 `0ec20a66`，[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48504859088) 通过。本轮在该提交上修复鸿蒙投屏文档取得其他连接采集会话的问题，将原有三个 Nsis7z 修正接入 Windows 打包，并补齐插件的独立编译、路径缓冲、进度计算及解压失败上报。上述 CI 对应拉取的基线。本轮修复的独立审查与 CI 见 [PR #323](https://github.com/MonsterXia/scrcpy-plus/pull/323)。
@@ -54,7 +60,7 @@ macOS arm64 Electron 实测覆盖两个发布通道的 `403` 回退、恢复联�
 
 ## 1.0.5-dev.6 开发预发布（2026-12-07）
 
-已于 2026-12-08 01:15:13（UTC+8）公开为[开发预发布](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6)。准备 [PR #317](https://github.com/MonsterXia/scrcpy-plus/pull/317) 通过独立审查和 CI，以 `f124773d` 构建 Windows x64、macOS arm64、独立 CLI/MCP 和两平台签名器重链接包。14 项附件通过草稿下载和公开回读，两平台通过实际安装、原位升级、AirPlay 清理、签名器配对和更新检查。稳定 Latest 为 `v1.0.4`。下一步补验 USB iPhone、Android 与鸿蒙真机，继续跟踪签装续签和长期运行。[发行记录](docs/releases/1.0.5-dev.6.md)
+已于 2026-12-08 01:15:13（UTC+8）公开为[开发预发布](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6)。准备 [PR #317](https://github.com/MonsterXia/scrcpy-plus/pull/317) 通过独立审查和 CI，以 `f124773d` 构建 Windows x64、macOS arm64、独立 CLI/MCP 和两平台签名器重链接包。14 项附件通过草稿下载和公开回读，两平台通过实际安装、原位升级、AirPlay 清理、签名器配对和更新检查。稳定 Latest 为 `v1.0.4`。下一步补验 USB iPhone、Android 与鸿蒙真机，继续跟踪签装续签和长期运行。[发行记录](docs/releases/prereleases.md#v105-dev6)
 
 ## iPhone 设置弹窗与签名说明（2026-12-05）
 
@@ -208,7 +214,7 @@ Windows 本机定向测试 38 项通过、1 项平台跳过。`npm test` 应用�
 
 ## 1.0.5-dev.5 开发预发布
 
-功能基线为 master 的 `0ebfac3`。[开发预发布](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5) 已公开。Windows x64 和 Mac Apple Silicon 的发行包及独立 CLI/MCP 包已验证。12 项附件回读核验和公开后的 8 个更新渠道场景通过。见[本版说明](docs/releases/1.0.5-dev.5.md)。
+功能基线为 master 的 `0ebfac3`。[开发预发布](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5) 已公开。Windows x64 和 Mac Apple Silicon 的发行包及独立 CLI/MCP 包已验证。12 项附件回读核验和公开后的 8 个更新渠道场景通过。见[本版说明](docs/releases/prereleases.md#v105-dev5)。
 
 ## 鸿蒙端口映射 MIT 迁移（2026-11-30）
 
@@ -290,7 +296,7 @@ Android 回归使用真实 Tango ADB 实现模拟断连，覆盖旧连接释放�
 
 ## 1.0.5-dev.4 开发预发布规划（2026-11-25）
 
-已核对 dev.3 至 master `83270de` 的变更、当前公开版本及双平台发行流程。[dev.4](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.4) 已公开，稳定 Latest 为 v1.0.4。双平台安装启动、Mac 签名与公证、12 附件校验及线上更新源验收均已通过。见[发行证据](docs/releases/1.0.5-dev.4-evidence.json)。见[开发预发布计划](docs/superpowers/plans/2026-11-25-release-1.0.5-dev.4.md)。
+已核对 dev.3 至 master `83270de` 的变更、当前公开版本及双平台发行流程。[dev.4](https://github.com/MonsterXia/scrcpy-plus/tree/v1.0.5-dev.4) 已公开，稳定 Latest 为 v1.0.4。双平台安装启动、Mac 签名与公证、12 附件校验及线上更新源验收均已通过。见[发行证据](docs/releases/1.0.5-dev.4-evidence.json)。见[开发预发布计划](docs/superpowers/plans/2026-11-25-release-1.0.5-dev.4.md)。
 
 ## iPhone USB 从界面启动投屏（2026-11-25）
 
@@ -382,7 +388,7 @@ CLI schema 与 MCP tools/list 已从 35 项扩展至 40 项。Android 七个设�
 
 ## 1.0.5-dev.3 发行（2026-11-18）
 
-**2026-11-18 18:14:43（UTC+8）已公开 1.0.5-dev.3 Pre-release，Latest 保持 1.0.4。** PR #102 四项门禁全绿后正常合入，固定源 `229c39b` 完成两平台 Release Build；Mac Developer ID 签名、app/DMG 公证、Gatekeeper 及两平台安装启动通过。12 附件重下载、公开后固定 ID/摘要回读和 8 场景线上更新源检查通过。来源、证据与仍待验收设备范围见[发行记录](docs/releases/1.0.5-dev.3.md)。
+**2026-11-18 18:14:43（UTC+8）已公开 1.0.5-dev.3 Pre-release，Latest 保持 1.0.4。** PR #102 四项门禁全绿后正常合入，固定源 `229c39b` 完成两平台 Release Build；Mac Developer ID 签名、app/DMG 公证、Gatekeeper 及两平台安装启动通过。12 附件重下载、公开后固定 ID/摘要回读和 8 场景线上更新源检查通过。来源、证据与仍待验收设备范围见[发行记录](docs/releases/prereleases.md#v105-dev3)。
 
 ## Echo 桌面封装配置
 
@@ -434,7 +440,7 @@ Echo 封装批次以 `4a6448e3` 为基线，完成独立的桌面打包配置与
 
 ## 1.0.5-dev.2 发行执行（2026-11-17）
 
-**2026-11-17 09:19:33（UTC+8）已公开 dev.2 Pre-release，Latest 保持 1.0.4。** PR #91 经独立审查、五项 CI 全绿后正常合入；固定源 e26c06b 完成三平台 Build/安装启动、补丁 WDA 未签名编译、公开前 162 场景和 15 附件重下载校验。公开后三平台再验证 162 场景通过；本轮没有替换日常安装。来源、签名报告、失败记录和未验收真机范围见[发行记录](docs/releases/1.0.5-dev.2.md)。
+**2026-11-17 09:19:33（UTC+8）已公开 dev.2 Pre-release，Latest 保持 1.0.4。** PR #91 经独立审查、五项 CI 全绿后正常合入；固定源 e26c06b 完成三平台 Build/安装启动、补丁 WDA 未签名编译、公开前 162 场景和 15 附件重下载校验。公开后三平台再验证 162 场景通过；本轮没有替换日常安装。来源、签名报告、失败记录和未验收真机范围见[发行记录](docs/releases/prereleases.md#v105-dev2)。
 
 ## 1.0.5-dev.2 发行规划（2026-11-16）
 
@@ -568,7 +574,7 @@ USB 拔插恢复已修复并完成一次用户真机拔插：旧视频 capture 4
 
 ## 1.0.5-dev.1 开发预发布与本机替换（2026-11-03）
 
-状态：**20:05:46（UTC+8）已公开pre-release，本机已替换并验证；公开前后在线复验通过**。修复PR #83及准备PR #84经五项CI与正常门禁合入；固定源c4bf7cf三平台Build、两条升级路径公开前后各72场景及14附件重新下载校验通过。包含图标空响应和UITest版本/协议兼容修复，补充外部异族活动daemon保护。旧应用及93个配置文件备份后安装dev.1，实际关于版本、5项原设置和当前nova15投屏/重开通过；Mate80为此前补丁验证，完整离线图标/长期矩阵保持待办。证据及发布后状态见[发行记录](docs/releases/1.0.5-dev.1.md)。
+状态：**20:05:46（UTC+8）已公开pre-release，本机已替换并验证；公开前后在线复验通过**。修复PR #83及准备PR #84经五项CI与正常门禁合入；固定源c4bf7cf三平台Build、两条升级路径公开前后各72场景及14附件重新下载校验通过。包含图标空响应和UITest版本/协议兼容修复，补充外部异族活动daemon保护。旧应用及93个配置文件备份后安装dev.1，实际关于版本、5项原设置和当前nova15投屏/重开通过；Mate80为此前补丁验证，完整离线图标/长期矩阵保持待办。证据及发布后状态见[发行记录](docs/releases/prereleases.md#v105-dev1)。
 
 ## Mate 80 投屏启动失败（2026-11-03）
 
@@ -584,7 +590,7 @@ USB 拔插恢复已修复并完成一次用户真机拔插：旧视频 capture 4
 
 ## 1.0.5-dev.0 开发预发布与本机替换（2026-11-03）
 
-状态：**18:34:24（UTC+8）已公开pre-release，本机已替换并启动验证**。[PR #81](https://github.com/MonsterXia/scrcpy-harmony/pull/81)经五项必需CI及正常保护门禁合入6026dfc；固定源2f5b84e完成三平台Build/安装启动、公开前1.0.4→dev0实际升级36场景及14附件重新下载核验，稳定Latest保留v1.0.4。本机原1.0.4-dev.2完整备份后替换dev0，严格签名、关于版本、深色标题栏/下拉箭头、原有配置保留验证通过。公开后复验首轮arm64旧1.0.4取消窗口等待超时；保留失败后，同源重跑三平台36场景全部通过。详细来源、失败与复验结果见[发行记录](docs/releases/1.0.5-dev.0.md)。下一步继续未验收的人工平台/DPI/IME、真机写入/重连及长期运行矩阵；Windows未签名、Mac为ad-hoc且无公证，历史1.0.1/1.0.2失败保持记录。
+状态：**18:34:24（UTC+8）已公开pre-release，本机已替换并启动验证**。[PR #81](https://github.com/MonsterXia/scrcpy-harmony/pull/81)经五项必需CI及正常保护门禁合入6026dfc；固定源2f5b84e完成三平台Build/安装启动、公开前1.0.4→dev0实际升级36场景及14附件重新下载核验，稳定Latest保留v1.0.4。本机原1.0.4-dev.2完整备份后替换dev0，严格签名、关于版本、深色标题栏/下拉箭头、原有配置保留验证通过。公开后复验首轮arm64旧1.0.4取消窗口等待超时；保留失败后，同源重跑三平台36场景全部通过。详细来源、失败与复验结果见[发行记录](docs/releases/prereleases.md#v105-dev0)。下一步继续未验收的人工平台/DPI/IME、真机写入/重连及长期运行矩阵；Windows未签名、Mac为ad-hoc且无公证，历史1.0.1/1.0.2失败保持记录。
 
 ## 1.0.5 全量 UI 重构（2026-11-03）
 
@@ -602,7 +608,7 @@ USB 拔插恢复已修复并完成一次用户真机拔插：旧视频 capture 4
 
 ## 1.0.4-dev.3 开发预发布（2026-10-30）
 
-状态：**已发布，跨平台真机矩阵待补齐**。PR #75/#76 经独立审查和五项 CI 后合入；固定源 `7cd2f952` 的三平台 Build、实际安装启动及双 Mac deep/strict 签名通过。Intel 首次 DMG 卸载占用失败，同源重跑通过；14 个附件重新下载校验后，于 13:24:32（UTC+8）公开 [dev.3](https://github.com/MonsterXia/scrcpy-harmony/releases/tag/v1.0.4-dev.3)，Latest 保持 v1.0.3。Mac 为有效 ad-hoc，仍无 Developer ID/公证；Windows 未签名。本轮未替换本机应用，物理跨电脑及内网 Windows 真机仍待验收。完整来源、审计、失败重试与范围见[发布记录](docs/releases/1.0.4-dev.3.md)。
+状态：**已发布，跨平台真机矩阵待补齐**。PR #75/#76 经独立审查和五项 CI 后合入；固定源 `7cd2f952` 的三平台 Build、实际安装启动及双 Mac deep/strict 签名通过。Intel 首次 DMG 卸载占用失败，同源重跑通过；14 个附件重新下载校验后，于 13:24:32（UTC+8）公开 [dev.3](https://github.com/MonsterXia/scrcpy-plus/tree/v1.0.4-dev.3)，Latest 保持 v1.0.3。Mac 为有效 ad-hoc，仍无 Developer ID/公证；Windows 未签名。本轮未替换本机应用，物理跨电脑及内网 Windows 真机仍待验收。完整来源、审计、失败重试与范围见[发布记录](docs/releases/prereleases.md#v104-dev3)。
 
 ## 跨电脑投屏与商店加载独立审查（2026-10-30）
 
@@ -618,7 +624,7 @@ USB 拔插恢复已修复并完成一次用户真机拔插：旧视频 capture 4
 
 ## 1.0.4-dev.2 开发预发布（2026-10-29）
 
-状态：**已完成发布，跨平台真机与长期矩阵待验收**。2026-10-29 21:34:23（UTC+8）已发布 [1.0.4-dev.2](https://github.com/MonsterXia/scrcpy-harmony/releases/tag/v1.0.4-dev.2)，包含 PR #71/#72 的 HAP 安装反馈与投屏残留受限恢复修复。发布准备 [PR #73](https://github.com/MonsterXia/scrcpy-harmony/pull/73) 已合入；tag/构建源 `dc03b253` 的五项 CI、同源三平台实际安装启动、14 个附件重新下载校验及公开后复查通过，Latest 保持 v1.0.3，旧预发布及附件保留。公开后生产更新逻辑六场景通过：稳定通道指向 1.0.3，Beta 指向 dev.2，并覆盖匿名 REST 403 的真实公共页面回退；范围见[在线报告](docs/releases/1.0.4-dev.2-online-provider.json)。签名限制、辅助 YAML 排除、artifact 下载 EOF 重试与审计见[发布记录](docs/releases/1.0.4-dev.2.md)。下方及专项记录的“未发布”“待合入”保留其历史语境；此前 macOS arm64 专项真机证据不是本版三个安装包的新真机矩阵。下一步仍为跨固件、长期运行、物理拔插和 Windows/macOS x64 真机验收，未验证事项不标记完成。
+状态：**已完成发布，跨平台真机与长期矩阵待验收**。2026-10-29 21:34:23（UTC+8）已发布 [1.0.4-dev.2](https://github.com/MonsterXia/scrcpy-plus/tree/v1.0.4-dev.2)，包含 PR #71/#72 的 HAP 安装反馈与投屏残留受限恢复修复。发布准备 [PR #73](https://github.com/MonsterXia/scrcpy-harmony/pull/73) 已合入；tag/构建源 `dc03b253` 的五项 CI、同源三平台实际安装启动、14 个附件重新下载校验及公开后复查通过，Latest 保持 v1.0.3，旧预发布及附件保留。公开后生产更新逻辑六场景通过：稳定通道指向 1.0.3，Beta 指向 dev.2，并覆盖匿名 REST 403 的真实公共页面回退；范围见[在线报告](docs/releases/1.0.4-dev.2-online-provider.json)。签名限制、辅助 YAML 排除、artifact 下载 EOF 重试与审计见[发布记录](docs/releases/prereleases.md#v104-dev2)。下方及专项记录的“未发布”“待合入”保留其历史语境；此前 macOS arm64 专项真机证据不是本版三个安装包的新真机矩阵。下一步仍为跨固件、长期运行、物理拔插和 Windows/macOS x64 真机验收，未验证事项不标记完成。
 
 
 ## 桌面残留会话导致投屏失败（2026-10-29）
@@ -640,7 +646,7 @@ USB 拔插恢复已修复并完成一次用户真机拔插：旧视频 capture 4
 
 ## 1.0.4-dev.1 开发预发布（2026-10-26）
 
-状态：**已完成发布，设备与人工视觉矩阵待验收**。2026-10-26 21:33（UTC+8）已发布 [1.0.4-dev.1](https://github.com/MonsterXia/scrcpy-harmony/releases/tag/v1.0.4-dev.1)，包含 PR #65–#68 的更新检查、控制恢复、Beta Update 和国际化。发布准备 [PR #69](https://github.com/MonsterXia/scrcpy-harmony/pull/69) 已合入；tag/构建源 `1b8f4a9` 的独立复审、五项 CI、三平台实际安装启动和 14 个附件重新下载校验通过，Latest 保持 v1.0.3。证据、草稿读取恢复经过及下一步见[发布记录](docs/releases/1.0.4-dev.1.md)。下方历史记录中的“未发布”和“待合入”保留其当时语境；下一步仍为跨固件、长期运行、物理断连和三平台人工双语视觉验收。
+状态：**已完成发布，设备与人工视觉矩阵待验收**。2026-10-26 21:33（UTC+8）已发布 [1.0.4-dev.1](https://github.com/MonsterXia/scrcpy-plus/tree/v1.0.4-dev.1)，包含 PR #65–#68 的更新检查、控制恢复、Beta Update 和国际化。发布准备 [PR #69](https://github.com/MonsterXia/scrcpy-harmony/pull/69) 已合入；tag/构建源 `1b8f4a9` 的独立复审、五项 CI、三平台实际安装启动和 14 个附件重新下载校验通过，Latest 保持 v1.0.3。证据、草稿读取恢复经过及下一步见[发布记录](docs/releases/prereleases.md#v104-dev1)。下方历史记录中的“未发布”和“待合入”保留其当时语境；下一步仍为跨固件、长期运行、物理断连和三平台人工双语视觉验收。
 
 ## 应用国际化与开发流程（2026-10-26）
 
@@ -660,11 +666,11 @@ USB 拔插恢复已修复并完成一次用户真机拔插：旧视频 capture 4
 
 ## JPEG 回退后恢复视频（已交付，跨固件待验收）
 
-2026-10-25 03:27（UTC+8）已通过 [PR #63](https://github.com/MonsterXia/scrcpy-harmony/pull/63) 合入并覆盖 1.0.4-dev.0，tag/发行源 `91dbb57`；五项 CI、同源三平台安装启动及 14 个附件重新下载校验通过，Latest 保持 v1.0.3。新增静止回退后的自动一次升档和工具栏手动“切换到视频”，同一会话保持 JPEG 与输入可用，实际视频首帧绘制后交接，失败保留 JPEG。595 项应用回归及真机验证通过，独立复审无 P1/P2；受控连续运动自动/手动交接 14/25 ms。证据及边界见[专项记录](docs/maintenance/screencast-video-upgrade.md)和[发布记录](docs/releases/1.0.4-dev.0.md)。跨固件、旋转、物理拔插和长期运行仍待验收。
+2026-10-25 03:27（UTC+8）已通过 [PR #63](https://github.com/MonsterXia/scrcpy-harmony/pull/63) 合入并覆盖 1.0.4-dev.0，tag/发行源 `91dbb57`；五项 CI、同源三平台安装启动及 14 个附件重新下载校验通过，Latest 保持 v1.0.3。新增静止回退后的自动一次升档和工具栏手动“切换到视频”，同一会话保持 JPEG 与输入可用，实际视频首帧绘制后交接，失败保留 JPEG。595 项应用回归及真机验证通过，独立复审无 P1/P2；受控连续运动自动/手动交接 14/25 ms。证据及边界见[专项记录](docs/maintenance/screencast-video-upgrade.md)和[发布记录](docs/releases/prereleases.md#v104-dev0)。跨固件、旋转、物理拔插和长期运行仍待验收。
 
 ## 1.0.4-dev.0 同版本覆盖（已完成）
 
-2026-10-25 02:52（UTC+8）已按维护者要求覆盖原预览版及全部 14 个下载附件，保持版本号 1.0.4-dev.0。[PR #61](https://github.com/MonsterXia/scrcpy-harmony/pull/61) 已合入；源提交 `9b0da71` 的五项 CI、同源三平台 Build/安装启动及上传后全部附件重新下载校验通过。tag 已指向该修复构建，公开 Pre-release 与原地址保留，Latest 仍为 v1.0.3；旧安装用户需重新下载安装。证据与历史见[发布记录](docs/releases/1.0.4-dev.0.md)，下一步继续跨固件及长期验收。下文“不发布”是此前修复阶段范围，已由本次明确授权取代。
+2026-10-25 02:52（UTC+8）已按维护者要求覆盖原预览版及全部 14 个下载附件，保持版本号 1.0.4-dev.0。[PR #61](https://github.com/MonsterXia/scrcpy-harmony/pull/61) 已合入；源提交 `9b0da71` 的五项 CI、同源三平台 Build/安装启动及上传后全部附件重新下载校验通过。tag 已指向该修复构建，公开 Pre-release 与原地址保留，Latest 仍为 v1.0.3；旧安装用户需重新下载安装。证据与历史见[发布记录](docs/releases/prereleases.md#v104-dev0)，下一步继续跨固件及长期验收。下文“不发布”是此前修复阶段范围，已由本次明确授权取代。
 
 ## 静止画面投屏启动修复（2026-10-25）
 
@@ -672,7 +678,7 @@ USB 拔插恢复已修复并完成一次用户真机拔插：旧视频 capture 4
 
 ## 1.0.4-dev.0 开发预发布
 
-已于 2026-10-25 发布 [1.0.4-dev.0 Pre-release](https://github.com/MonsterXia/scrcpy-harmony/releases/tag/v1.0.4-dev.0)，Latest 仍为 v1.0.3。tag/构建源 `0774a0b`，五项 CI、三平台实际安装启动及 14 个附件校验通过；发布准备经 PR #59 合入，完整证据和签名限制见 [开发预发布记录](docs/releases/1.0.4-dev.0.md)。下一步收集跨固件、输入法和长期运行反馈，手机到电脑同步继续延期。下方“不发布”描述此前任务阶段。
+已于 2026-10-25 发布 [1.0.4-dev.0 Pre-release](https://github.com/MonsterXia/scrcpy-plus/tree/v1.0.4-dev.0)，Latest 仍为 v1.0.3。tag/构建源 `0774a0b`，五项 CI、三平台实际安装启动及 14 个附件校验通过；发布准备经 PR #59 合入，完整证据和签名限制见 [开发预发布记录](docs/releases/prereleases.md#v104-dev0)。下一步收集跨固件、输入法和长期运行反馈，手机到电脑同步继续延期。下方“不发布”描述此前任务阶段。
 
 ## 本轮 PR #56 审查状态
 

@@ -169,6 +169,14 @@ Electron 45 的 macOS 最低系统要求为 macOS 13；升级后需在目标平�
 
 运行时更新和打包目标共用 `package.json.publish` 的 `MonsterXia/scrcpy-plus` GitHub Releases 源。打包默认不上传，显式 `--publish` 才上传，`--no-publish` 优先禁止上传。Windows / macOS arm64 使用 `latest`；历史 macOS x64 元数据为 `latest-x64`，当前不再发布 Intel 构建；手动构建 workflow 显式 `--no-publish`，仅上传安装包、YAML 更新元数据和 blockmap 为 artifact，不创建 Release。正式发布时需将各平台安装包及配套更新文件放入本仓库相应版本的 Release。electron-builder 的 GitHub 更新 YAML 使用安全文件名（例如 `Scrcpy-Plus-...`），可能不同于本地带空格的安装包名；上传前按 YAML 的 URL 命名安装包和配套 blockmap，保持字节不变，并核对 size、SHA-512 和远端 SHA-256。无 Release 时检查更新可能报错，不能回退到上游。
 
+## 预发布与保留规则
+
+1. 列出 `MonsterXia/scrcpy-plus` 的所有 GitHub Releases。按 SemVer 对公开 Pre-release 与本次候选草稿一起排序，选出版本最高的两个。落选的已公开版本进入轮换名单，落选的候选继续保留为草稿。公开数量只统计已发布的 Pre-release，正式 Release 和稳定 Latest 独立管理。
+2. 将新版本的说明、源码提交、附件摘要和验收链接写入 [预发布记录](../../../../docs/releases/prereleases.md) 的对应版本小节。轮换前将退役版本的公开说明归档到新预发布的说明中，承接已有历史归档，并保留 Git 标签与仓内验证证据。中英文 README 的「开发预发布」下载区只列保留的版本。
+3. 先完成候选草稿的安装包、更新元数据和附件校验，再处理将下线版本的下载依赖。检查 CI、升级夹具与现行文档是否引用旧版附件。比如 `verify_dev5_upgrade` 下载 `v1.0.5-dev.5` 安装包，轮换该版本前须将夹具迁移到有摘要校验的制品来源，或在双平台新检查覆盖原有验收（含旧 AirPlay 接收器清理）后退役旧检查。
+4. 候选草稿验收通过后，在公开它之前删除轮换名单中的旧 Release 条目及附件。逐个按标签复核目标确为公开 Pre-release，删除 Release 时保留对应 Git 标签。这样候选版本公开时公开预发布始终不超过两个。
+5. 重新读取 GitHub Releases 与 Git 标签，确认公开预发布数量和保留版本、候选附件、原有标签及稳定 Latest。复测稳定和 Beta 两个更新通道，将结果记入该版本的归档记录。
+
 ## 实际打包应用的更新验收
 
 M0-3 的 `.github/workflows/update-acceptance.yml` 是固定版本的实际更新验收：在三个原生 runner 上从固定提交打包 1.0.1，下载并核对公开 1.0.2 安装包 SHA-256，再使用 `script/install-update-check.mjs` 安装两版。安装器包装只允许 GitHub 托管临时 runner，不能在开发机绕过限制。该 workflow 仅从 Actions 手动启动。

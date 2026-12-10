@@ -118,6 +118,8 @@ PR 和 `master` push 的 CI 会检查整次变更。若只改根目录的项目�
 
 打包检查在临时 runner 中安装并启动应用。Windows 安装器可能替换已有安装，`script/check-windows-install.ps1` 仅在 GitHub 托管 runner 上运行。macOS 验收会启动设备层并清理 HDC，须在隔离环境运行。正式发行使用手动 **Release Build**，验收后上传产物。签名、公证、互联网下载后的信任提示和真机功能分别验收。更多脚本与 CI 说明见[维护者参考](../.agents/skills/scrcpy-plus-project/references/development.md)。
 
+公开开发预发布时，按[预发布与保留规则](../.agents/skills/scrcpy-plus-project/references/development.md#预发布与保留规则)轮换 GitHub Release。版本说明及发布验收统一记录在[预发布归档](releases/prereleases.md)。
+
 ## 多平台源码后端
 
 完整 build 需要 JDK 17+、Android SDK Platform 35／Build Tools 35.0.0、CMake、Node 头文件与 OpenSSL 静态库；Windows 使用 UCRT64 GCC/MinGW Makefiles 并提供 NODE_LIBRARY。打包 CI 与手动发行构建共用 platform-toolchain 复合动作准备这些依赖。详见[源码后端 CI](scrcpy-plus/integration.md#源码后端的-ci-工具链)。

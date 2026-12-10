@@ -1,6 +1,6 @@
 # 1.0.5 工作台使用指南
 
-适用于已公开的 [1.0.5-dev.0 开发预发布](https://github.com/MonsterXia/scrcpy-harmony/releases/tag/v1.0.5-dev.0)，稳定版仍为 1.0.4；原 1.0.4 安装、设备授权与投屏说明见[用户指南](user-guide.md)。验证进度和限制见[发行记录](releases/1.0.5-dev.0.md)与[实施记录](maintenance/v1.0.5-ui-completion.md)。
+本文介绍 1.0.5 早期工作台的界面和操作。当前可下载的开发版见[项目首页](../README_ZH.md#开发预发布)，原 1.0.4 的安装、设备授权与投屏说明见[用户指南](user-guide.md)。早期界面的验证范围见[发行归档](releases/prereleases.md#v105-dev0)与[实施记录](maintenance/v1.0.5-ui-completion.md)。
 
 ## 主窗口
 

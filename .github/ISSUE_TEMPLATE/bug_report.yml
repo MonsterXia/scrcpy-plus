@@ -1,0 +1,44 @@
+name: Bug report · 故障或无障碍反馈
+labels: ["bug"]
+description: Report a bug with relevant logs, or explain why logs are unavailable · 提供相关日志或说明无法取得的原因
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or 中文均可。Issues are public. For suspected vulnerabilities, follow the [security policy](https://github.com/MonsterXia/scrcpy-plus/security/policy). 疑似漏洞请通过安全政策中的渠道报告。
+  - type: textarea
+    id: symptoms
+    attributes:
+      label: Expected and actual behavior · 预期与实际表现
+      description: What task were you trying to complete and where did it fail? 请说明任务、受阻位置及预期结果。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce · 复现步骤
+      description: Include the last action before the failure, even if it only happened once. 即使只遇到一次，也请说明出错前的操作。
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Version and environment · 版本与环境
+      description: Give the Scrcpy Plus version or commit and host OS/architecture. For device issues, add device OS, connection and mirror mode. 请填写软件版本或提交、电脑系统与架构。设备问题请补充设备系统、连接及投屏方式。
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Application logs · 应用日志
+      description: |
+        After the issue occurs and before restarting Scrcpy Plus, open **Tools → Application Logs**. Paste the relevant lines or attach a redacted text export and note the approximate time. Remove credentials, device identifiers and personal paths. If the app cannot start, the log window is inaccessible or no relevant entry appears, explain that here.
+
+        故障发生后，在重启 Scrcpy Plus 前打开 **工具 → 应用日志**。填写出错的大致时间，粘贴前后相关行，或上传经脱敏的文本。移除凭据、设备标识和个人路径。如果应用无法启动、无法操作日志窗口或没有相关记录，请在此说明。
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context · 补充信息（可选）
+      description: For accessibility barriers, describe the input method or screen reader and where focus or feedback was lost. 无障碍反馈可说明输入方式、读屏软件，以及焦点或反馈消失的位置。

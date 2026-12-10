@@ -1,0 +1,23 @@
+name: Feature request · 功能建议
+description: Suggest a new capability or an improvement to an existing workflow · 建议新增功能或改进现有操作
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: user_need
+    attributes:
+      label: Use case · 使用场景
+      description: What are you trying to do, and what makes it difficult today? Mention the device or platform if relevant. 你想完成什么任务，目前困难在哪里？如果与特定设备或平台有关，请注明。
+    validations:
+      required: true
+  - type: textarea
+    id: desired_outcome
+    attributes:
+      label: Desired outcome · 期望结果
+      description: Give one example of how the improved workflow would work for you. 请举一个例子，说明改进后希望怎样完成这项任务。
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Current workaround · 当前替代方式（可选）
+      description: If you have a workaround, describe what it involves and where it falls short. 如果已有替代做法，可以说明操作步骤及其局限。
