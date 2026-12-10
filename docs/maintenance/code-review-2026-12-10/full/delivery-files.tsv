@@ -4,7 +4,7 @@
 .github/actions/ios-toolchain/action.yml	设置 Python、下载同工作流 IPA、构建 helper 和离线签名器布局	检查根路径与 venv 分平台入口，远端 artifact 和冻结工具链待平台验收
 .github/actions/platform-toolchain/action.yml	为离线自建 Android 后端提供 JDK 与 Android 命令行工具	工具安装失败阻止后端构建，实际 SDK 选择在 android-server-build 单独验证
 .github/actions/release-node/action.yml	配置固定 Node 版本并按锁文件安装依赖	明确断言矩阵架构，npm ci 失败阻止打包
-.github/workflows/build.yml	Windows 与 macOS 同源发布，检查归档、签名和启动证据	发布来源、附件和签名环境是显式门槛，附件缺失失败。保留远端签名验收
+.github/workflows/build.yml	Windows 与 macOS 同源发布，检查归档、签名和启动证据	Windows 验证 JSON 记录已核对的解压插件 SHA-256。发布来源、附件和签名环境是显式门槛，附件缺失失败。保留远端签名验收
 .github/workflows/ci.yml	文档门禁、通用测试、可选旧版升级和安装矩阵	检查路径范围、失败检查收口、WDA 依赖及条件，复用 actionlint 和 shellcheck
 .github/workflows/electron-runtime-probe.yml	Windows 与 macOS 重新编译 FFmpeg 并比较原版和替换版	按 OS 切换工具链，验证归档和对照解码，未调远端执行
 .github/workflows/hdc-libusb.yml	Windows 实际启动 HDC 验证加载重建 libusb	枚举和 DLL 进程检查分别阻止通过，finally 清理 HDC，需 Windows runner
@@ -70,7 +70,7 @@ script/check-main-feedback.cjs	验证主界面错误提示、进度、焦点与�
 script/check-mirror-context-menu.mjs	调用真实镜像菜单探针并校验屏幕范围和菜单结果	参数区分原生与模拟输入，探针子进程有时间限制
 script/check-native-video.cjs	真机 H.264 投屏质量、切换与恢复	用独立父子截止和恢复记录，设备资源改动前先备份，未执行真机
 script/check-nsis-jump-list.cjs	Windows 通过系统 recent 证据验证应用 Jump List	强制 disposable runner，失败返回退出码。稳定启动和失败清理由本轮修复
-script/check-nsis-package.py	离线核对 NSIS PE stub、嵌入卸载器、插件和许可	验证许可与哈希，不触发安装，需平台包作为输入
+script/check-nsis-package.py	离线核对 NSIS PE stub、嵌入卸载器、插件和许可	从编译输出取本次解压插件摘要，逐一核对两层载荷与声明，需平台包作为输入
 script/check-overview-live.mjs	真机 Overview 与合成 HDC 掉线、恢复对照	约束代理监听端口和总时长，报告 UI 加载结束与设备字段
 script/check-overview-physical-idle.mjs	真实物理 USB 空闲、重新枚举和 UI 恢复证据	限制空闲区间、独立代理和整个探针截止，真机验收待做
 script/check-packaged-update.mjs	历史 1.0.1 与 1.0.2 更新窗口和重试	断言正确更新元数据、离线不交给浏览器和错误恢复，旧版安装器现场覆盖
@@ -87,7 +87,7 @@ script/check-target-parameters-live.mjs	读设备属性并经本地 HDC 代理�
 script/check-target-refresh-live.mjs	核对刷新期间端口切换与设备列表恢复	外层 deadline 销毁代理和子进程，核对 UI 状态和过期响应
 script/check-targets-live.mjs	实机设备列表与调试面板、连接变化交叉验证	超时使步骤失败，HDC 查询有单项期限，现场要求授权设备
 script/check-window-context-menu.mjs	终端上下文菜单、窗口隔离和本地化	检查目标窗与焦点，Mac 原生输入和模拟路径单独检查
-script/check-windows-install.ps1	在临时 Windows runner 安装、升级、卸载和检查快捷方式	安装分项超时，HDC 由 finally 停止，卸载需要等待子进程和外层 job 时限
+script/check-windows-install.ps1	在临时 Windows runner 安装、升级、卸载和检查快捷方式	读取安装器专属的解压插件回执，安装分项超时，HDC 由 finally 停止，卸载需要等待子进程和外层 job 时限
 script/check-windows-ios-frozen.py	已安装 iOS helper 对接空 usbmux TCP 夹具	完整有界读取、拒绝非 ListDevices、进程卡住强制终止，需 Windows
 script/check-windows-ios-renderer.cjs	使用打包 Electron 核对 Windows iOS 渲染与输入	对比 FFmpeg 摘要、实际帧色、手势及失败路径，本轮另修闭环退出
 script/compile-mac-app-icon.mjs	调用 Xcode 工具把图标母版编译成 Assets.car	工具链选择有失败诊断，finally 清理中间目录，实际 Xcode 版本约束
@@ -127,7 +127,7 @@ script/lib/live-probe-lifecycle.mjs	约束现场探针阶段、超时和取得�
 script/lib/mac-icon-toolchain.mjs	选择本机 Xcode 和图标编译命令	工具版本不符明确失败，不更改 xcode-select，Mac 打包入口验证
 script/lib/macos-release.mjs	检查签名身份、团队、公证、门禁和 DMG	命令有时限，证书不是 Developer ID 时失败，macos-release.test.cjs
 script/lib/native-video-archive.mjs	从固定归档抽取 Harmony 原生投屏库	先验归档摘要，再验证成员名、长度、摘要及多余条目，native-video-archive.test.cjs
-script/lib/nsis-shortcuts.mjs	在封装前生成受控快捷方式模板	固定 app-builder 模板模式未匹配则失败，release-pack 覆盖 Windows 清理
+script/lib/nsis-shortcuts.mjs	生成快捷方式与解压模板，编译并校验项目解压插件	固定 app-builder 的两处解压命令均须匹配，核对成品后写回执，release-pack 覆盖 Windows 清理
 script/lib/probe-backup.cjs	核对并恢复真机验证前的原始资源备份	校验记录格式和备份哈希，拒绝覆盖变更后的设备文件，probe-backup.test.cjs
 script/lib/probe-forward.cjs	区分探针自建和复用 HDC 转发	清理逻辑以所有权为前提，测试及现场探针可覆盖
 script/lib/smoke-window.mjs	反复检查安装版 Electron 主窗口确实可见	发现销毁或超时立即失败，smoke-window.test.cjs
@@ -137,8 +137,8 @@ script/lib/vendor-notices.mjs	收集内置第三方组件、修改记录与实�
 script/lib/vendor-vite.mjs	查找生成的本地依赖与监听重建后重启 Vite	合并重复文件事件并报告重启错误，desktop-vite 与 vendor 检查
 script/licia-migration-status.mjs	审计 Licia 已迁移、回退及排除源覆盖	未知或缺失入口直接终止，给出变更计算而非运行保证
 script/native-video-resources.mjs	从固定材料暂存并验证 Harmony 原生视频库	摘要失败触发重建，库写临时文件后重命名，native-video-resources.test.cjs
-script/nsis/shortcuts.nsh	写入链接 AppUserModelID 并清理卸载链接与 Jump List	COM 返回值及接口释放分支复核，Windows 安装与跳转列表为真实验收
-script/pack.mjs	包装已暂存桌面目录为不同平台的正式包	发布标志、MIT 候选、Harmony/iOS 内容检查及 NSIS 临时模板清理，release-pack
+script/nsis/shortcuts.nsh	注册构建专用插件目录、写入链接 AppUserModelID 并清理卸载链接与 Jump List	COM 返回值及接口释放分支复核，Windows 安装与跳转列表为真实验收
+script/pack.mjs	包装已暂存桌面目录为不同平台的正式包	发布标志、MIT 候选、Harmony/iOS 内容检查、Windows 安装包插件审计及 NSIS 临时模板清理，release-pack
 script/platform-backend-resources.mjs	读取 Android 后端的固定平台版本、长度与哈希	错误平台清单或篡改文件阻止构建，build.test.cjs
 script/prepare-dev5-upgrade.mjs	获取固定的 dev.5 升级基线	仅 hosted runner 和允许平台，检查下载摘要，未请求真实发布
 script/prepare-nsis-sources.py	从固定 NSIS 源归档构造发布源码附件	摘要、临时抽取、解包工具退出状态及异常清理已复核，特定危险路径回归由父任务处理

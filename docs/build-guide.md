@@ -6,6 +6,8 @@
 
 当前工作源码为 Scrcpy Plus，版本见 [package.json](../package.json)，基于 Scrcpy Harmony 改造；新增源码后端依赖及验证边界见[集成说明](scrcpy-plus/integration.md)。下列 Scrcpy Harmony 1.0.4 及迁移验收均为历史证据，公开状态见[发行记录](releases/1.0.4.md)。迁移前恢复版为 [v1.0.3](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.3)，其构建提交为 `417e78ff9a4f99bc0d3a68080b9ceb11810d1d09`。当前源码与迁移前恢复版的依赖布局不同，构建时应记录提交号。
 
+Windows 打包还需 Python 3.11+、Git、Visual Studio 的 MSVC x86/x64 C++ 工具、Windows SDK 和 PATH 中的 7z 或 7zz。打包流程从仓内源码编译 x86 Unicode 解压插件，在安装包旁生成 `.nsis7z.sha256` 回执，安装验收会读取该文件。[插件重建说明](../vendor/nsis/README.md)
+
 当前布局的干净检出、完整测试、本地 Windows 打包启动和三平台 CI 证据见[依赖源码迁移记录](maintenance/dependency-sources.md)。当前 Plus 仅由原生 arm64 runner 验证 macOS 构建、DMG 安装与启动，Intel Mac 不再支持；没有新增 macOS 本机人工走读或真机验收。迁移前的 [M3-3](maintenance/M3-3.md)及[复核记录](maintenance/M3-3-release-guide.md)保留为历史记录，不作为当前目录和命令的操作入口。
 
 准备 Git、Node.js **22.12.0 或更新版本**及 npm（CI 使用 Node 22）。设备资源准备使用 PATH 中的 curl 和锁文件中的 ZIP 解包器。构建需要联网获取通用 npm 工具链、HDC/uitestkit 和打包所需 Electron 资源。资源脚本只有 Windows/macOS 分支，没有 Linux 设备资源流程；Linux 上的 test/lint CI 不等于支持 Linux 桌面安装包。

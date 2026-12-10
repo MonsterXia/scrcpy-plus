@@ -52,7 +52,7 @@ src/main/lib/hdc/bundle.ts	getBundleInfos:84，runBundleCommand:153，changeInst
 src/main/lib/hdc/bundleList.ts	isSystemBundle:14，getBundles:18	Harmony 包清单与系统应用前缀过滤	检查桌面现在以验证过的命令输出调用既有解析，兼容排序及重复项	DEV2-18 已修，直接调用兼容测试	固件特有 bm 表头
 src/main/lib/hdc/bundleName.ts	isHarmonyBundleName:1	Harmony 包名合法性	检查非字符串、首段与长度、常用合法标识	应用参数回归	厂商特殊命名
 src/main/lib/hdc/captureDriver.ts	isControlRecoveryError:8，CaptureScope:21，CaptureUiDriver:45	按会话作用域封装 UiTest 图像与控制调用	检查取消、恢复错误分类与作用域命令	第一轮控制恢复回归	不同设备 UiTest 扩展
-src/main/lib/hdc/captureSessions.ts	setCaptureServerPort:50，prepareCapture:93，cancelCapturePreparation:120，shutdownCaptures:127	JPEG 投屏会话、准备队列和窗口控制	检查代际、销毁、退休和控制串行化	第一轮关闭/回环回归	设备热拔与窗口同开
+src/main/lib/hdc/captureSessions.ts	prepareCapture:96，registerCaptureWindow:231，current:265，initCaptureIpc:333	JPEG 投屏会话、准备队列和窗口控制	窗口目标键、路由和文档代际、销毁和控制串行化	同键重连、进行中的输入撤销和双设备窗口回归	设备热拔与窗口同开
 src/main/lib/hdc/captureTrace.ts	captureTrace:2	投屏延迟调试事件	验证环境开关、事件名和数值字段与实际调用	静态接口核对	开启调试后的真实时序
 src/main/lib/hdc/captureWarmup.ts	CaptureWarmup:16	提前准备投屏资源	检查缓存、有效性回调和取消后的清理	准备/取消合成测试	真机不同延迟
 src/main/lib/hdc/controlRecovery.ts	ControlRecovery:5	阻塞 UiTest 所属进程确认与恢复	检查 PID、启动时戳及最后释放权	第一轮恢复回归	固件 ps/进程状态

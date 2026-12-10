@@ -3,17 +3,17 @@ path	kind	checks	rule_signals	sha256
 .agents/skills/scrcpy-plus-automation/references/commands.md	资料/证据	文件字节及摘要	—	14d74aa7ccfa2da107d7f65828a24bdcbf75e456b92b5596c23571937745bfda
 .agents/skills/scrcpy-plus-project/SKILL.md	资料/证据	文件字节及摘要	—	d15a6eda354529673ed0029edca790871ec93e0a676c55af2cca4295dc9b2396
 .agents/skills/scrcpy-plus-project/agents/openai.yaml	配置/数据	yaml	—	ef5cf637e6b0893ccce84b9072390399ec14746d52a1b3806d492662603a08cf
-.agents/skills/scrcpy-plus-project/references/architecture.md	资料/证据	文件字节及摘要	—	b10317ba16f426ddb36fd28182b617bed42cdf8078767a1265f4fc9638428c17
-.agents/skills/scrcpy-plus-project/references/development.md	资料/证据	文件字节及摘要	—	cd8aaf5969b02fe935d6fc2f6388b518c60eeddf92dd1b2868e4da4b732d36f6
+.agents/skills/scrcpy-plus-project/references/architecture.md	资料/证据	文件字节及摘要	—	14b584ee46c5e06d528fee792638aa45dd93e826fce3161544f5851f7b110b4f
+.agents/skills/scrcpy-plus-project/references/development.md	资料/证据	文件字节及摘要	—	e8d80c5b27805bbb33c72c39d1c80b03cae4494cc6e552ff151171d6f7abf8f7
 .agents/skills/scrcpy-plus-project/references/internationalization.md	资料/证据	文件字节及摘要	—	ef6aec4eb1da048213c8231a250427f191ed9079afb2aaadd43d929be80a1028
 .agents/skills/scrcpy-plus-project/references/ui-style.md	资料/证据	文件字节及摘要	—	676417a9e44f065521a2877b3ade7ccfec0fb18f89741890d825acf384071173
-.gitattributes	配置/数据	文件字节及摘要	—	695ca1cfe0e4af28b83a6914caa63e482a20aefda7b62f604bd6dbc23119fc0e
+.gitattributes	配置/数据	文件字节及摘要	—	d36bc75d0b3d03c85b24512c1d0396b554b56b9cd0d6d8570a285525cba6af7c
 .github/FUNDING.yml	配置/数据	yaml	—	311859f04da37802fe93d9c1c9fcac00e2fec0f657549ab51f9bb1428552a8d4
 .github/actions/build-desktop-release/action.yml	配置/数据	yaml	—	d424b43672391b139f9decf8914abd6358ee6252308f351097865cc1c4c0ac4f
 .github/actions/ios-toolchain/action.yml	配置/数据	yaml	—	aeb08fe32b993d0c02c79b2a8d697c5b46cfc26ac666e4dc1d9ca28dc7ea42d7
 .github/actions/platform-toolchain/action.yml	配置/数据	yaml	—	a3691ff4a4a08df5054e661c8f5daba22033e03f9abfaf918c95580cd8cd4a49
 .github/actions/release-node/action.yml	配置/数据	yaml	—	0fcf9d2c3d2e5bead055017b11414baa03015389b475fd58f712775fc242ac4a
-.github/workflows/build.yml	配置/数据	yaml；actionlint；内嵌ShellCheck	—	4d8eff46c425d551d7f65c9a32276c2a8fb3be8b79378b3d3c853dfd29dd693c
+.github/workflows/build.yml	配置/数据	yaml；actionlint；内嵌ShellCheck	—	06d79afe81863e41ad372dbc1ad899dd4b268cd7ebf4ceee3eb0c92b41293772
 .github/workflows/ci.yml	配置/数据	yaml；actionlint；内嵌ShellCheck	—	85a871f83b6e6f1b5049cfe0365b9b8f76544b767a1aec0e384adac2f59cf944
 .github/workflows/electron-runtime-probe.yml	配置/数据	yaml；actionlint；内嵌ShellCheck	—	8eba25479030e10ae6e18fe5e4d7f770b87854b3441b3566bca1c17c3b13ff2c
 .github/workflows/hdc-libusb.yml	配置/数据	yaml；actionlint；内嵌ShellCheck	—	be8b3b12f65681a8e80cdabc9b10c67ae7d88dfbc0444d2951598faabd88c1a4
@@ -30,7 +30,7 @@ LICENSE	资料/证据	文件字节及摘要	—	20b067f86de375aae6db0f283ab2e65d
 LICENSES/MIT.txt	资料/证据	文件字节及摘要	—	b013fd50de3feefcfd287b2d195d32db6ddaef47ef3f042d848c3f99efde4841
 README.md	资料/证据	文件字节及摘要	—	266a40c7c9a9c845757b25923037c5dc3b665aee8fae0df9061e160b916f31d9
 README_ZH.md	资料/证据	文件字节及摘要	—	49a1c4a6ed002499cba836a40bc806e8d98d575a1b620f8bdf69a6e7122f56c2
-RUNBOOK.md	资料/证据	文件字节及摘要	—	3b11529eb33194b11fe1d2e437995a4a5be9638951cda8ee8c86f52f358de8d6
+RUNBOOK.md	资料/证据	文件字节及摘要	—	e80552c36c632e503613771054474f5b3122ebc8a6fcd0849df30cd2e68d59ec
 build/ScrcpyPlus.icon/Assets/front.svg	制品/资源	xml	—	af56042225c20867cde22f22a6b70fe2431a1b9ca4becdef92df00d7513cafd8
 build/ScrcpyPlus.icon/Assets/plus.svg	制品/资源	xml	—	f96e2b8c6315776d4d5170d4e8548df53dc6dafe68c039d980d31f5c57535452
 build/ScrcpyPlus.icon/Assets/rear.svg	制品/资源	xml	—	1a624a69590ec88449e3ace6ddc27a0fef5b63ee330e9fa7ed41fe16c13ca8d4
@@ -46,7 +46,7 @@ build/icon.png	制品/资源	image-container	—	2cb5808289f8e084d64cab7dfd9b967
 build/mac-icon/Assets.car	制品/资源	assetutil	—	5a442397ff5b49b125696c8642853037c5b3c484d6c039a0550fa23ccbff7fa7
 build/mac-icon/icon.icns	制品/资源	image-container	—	c841c8496da9b4e6e693540e2d048da7da0e4af92b77c7b869eeec05fa29db6c
 build/mac-icon/manifest.json	配置/数据	json-keys	—	ba55d638c10b5874f9a3d52a570edf174fcfd3b0c0a7630cbcd0ed2fa71c92d6
-docs/build-guide.md	资料/证据	文件字节及摘要	—	5b9378fab3629bea06ec599817a756f422c7fe0e1c63302ada5ac0ce4d92f485
+docs/build-guide.md	资料/证据	文件字节及摘要	—	1c8b54f0bfbd496e5ff5be85f2a9042be77d2f9de92bf10b71f6a5178354e941
 docs/design/1.0.5-evidence/about-zh-light-simulated.jpg	制品/资源	image-container	—	132eeffc601a9509e6536c3279b0d9a3c671351379f9d1e5c70ce574cc90eac4
 docs/design/1.0.5-evidence/application-confirm-en-dark-simulated.jpg	制品/资源	image-container	—	f1cbca872f9c4dde14ba3104d472ab9cd6bebb3af460720b1cd14b0ff1224c62
 docs/design/1.0.5-evidence/application-confirm-long-en-dark-final.jpg	制品/资源	image-container	—	c2b5be33faf6dce0b04386c0651cf865e5c01225ac916e05de4e82a22a79a6d4
@@ -151,7 +151,7 @@ docs/maintenance/M4-1-audio.md	资料/证据	文件字节及摘要	—	47ac057af
 docs/maintenance/M4-2-text-input-lifecycle.md	资料/证据	文件字节及摘要	—	7d1c701a097a0cbc173077fab62794f1685e00949df79aadaf6a991bba334325
 docs/maintenance/M4-2-text-input.md	资料/证据	文件字节及摘要	—	5a500b5f4c66ad583f809f89dceae0e9f7d4b0f0c3ce30c1baa3e9ca6702d091
 docs/maintenance/M4-3-file-download.md	资料/证据	文件字节及摘要	—	76700b6912c774826cede63af4ddc10d67efea3470c87beadc23cef904602d0d
-docs/maintenance/SOURCES.md	资料/证据	文件字节及摘要	—	7c7b96080725738a244dfdcb29845a97c3b741cc889d838046998e3fa1a88951
+docs/maintenance/SOURCES.md	资料/证据	文件字节及摘要	—	963e80d193befa5d87b496c285ba142cfe8eecb2109a05b0d86576067f4d2b44
 docs/maintenance/agent-automation-android-codex-2026-11-16.md	资料/证据	文件字节及摘要	—	bfcccaeaf8563770277f28173696d8ff7e237ac42ae94422c57057be3237f3e7
 docs/maintenance/agent-automation-device-acceptance-2026-11-16.md	资料/证据	文件字节及摘要	—	61e771ed622c31457c2ac57d61da9cec4d242a48b0c6784871545a2503efe21a
 docs/maintenance/agent-automation-pr-2026-11-16.md	资料/证据	文件字节及摘要	—	dacc5f19f86a3e3434ef23e64b784704439beb7d16adcbee11ef8a59294ba6f9
@@ -181,17 +181,17 @@ docs/maintenance/code-review-2026-12-10/follow-up/README.md	资料/证据	文件
 docs/maintenance/code-review-2026-12-10/follow-up/automation.md	资料/证据	文件字节及摘要	—	6a94f921f10a9d81677edfde53dd6b4e2a1f0bf7744fb0a7e6b9f2ac3014af56
 docs/maintenance/code-review-2026-12-10/follow-up/delivery.md	资料/证据	文件字节及摘要	—	d7cb5acbd71628421e4f90e342ae6031ff8b44c93968780343a20c319a7c31a2
 docs/maintenance/code-review-2026-12-10/follow-up/desktop.md	资料/证据	文件字节及摘要	—	5d304efb54d838b0d97bf575eff73f3c41f74221edb660c359af6d5582507bf7
-docs/maintenance/code-review-2026-12-10/follow-up/devices.md	资料/证据	文件字节及摘要	—	16be7f3566f4043c3d7b6d530ec7c809742e0375a1d8814e498250d990b5f7c7
+docs/maintenance/code-review-2026-12-10/follow-up/devices.md	资料/证据	文件字节及摘要	—	a960d9a95485e9e81c6de2afeb21ebdd13aa61793df53b9a9e28faf3c3118612
 docs/maintenance/code-review-2026-12-10/follow-up/files.md	资料/证据	文件字节及摘要	—	7b93aaad978e8609dd57ccda214147952fce149385708d7f905a90c739767b43
 docs/maintenance/code-review-2026-12-10/follow-up/vendor-source-coverage.tsv	资料/证据	文件字节及摘要	—	c940427162e49a035dcaee2a47f7051b0a96a77d3bc735f8acda3213582ffd93
 docs/maintenance/code-review-2026-12-10/follow-up/vendor.md	资料/证据	文件字节及摘要	—	92150de4b71a0ef48a8a74da23d9b1da4a44ba36c54abe85d57885bda24b449c
-docs/maintenance/code-review-2026-12-10/full/README.md	资料/证据	文件字节及摘要	—	4a292ba581b3df68a318dbbafa2a177c9e663c7972ecc7e31d988583bff20b4b
+docs/maintenance/code-review-2026-12-10/full/README.md	资料/证据	文件字节及摘要	—	d730b90c86aa0b9a4696e8fb8885d5bd1ca148ecaac5e4d9493a8cddd8c457f6
 docs/maintenance/code-review-2026-12-10/full/application-and-build.md	资料/证据	文件字节及摘要	—	fbc4823d467b3f20b76df36051768ff4088bf9d1f17283e8ed02902ce86e9e58
-docs/maintenance/code-review-2026-12-10/full/archives.md	资料/证据	文件字节及摘要	—	a0c094c58d3b5152167daa7f3fa7c43ac23aa38c2f1ee576eec478c0a042eee7
-docs/maintenance/code-review-2026-12-10/full/delivery-files.tsv	资料/证据	文件字节及摘要	—	ef12a55f6416c9427d225b1f50ae84c773ab8245f71971dae25bfa504d77a18f
-docs/maintenance/code-review-2026-12-10/full/delivery-scripts.md	资料/证据	文件字节及摘要	—	a822261b75f3b9c9564cf02e3a07087765fae10776f0744a41d184d0287e54f0
-docs/maintenance/code-review-2026-12-10/full/desktop-files.tsv	资料/证据	文件字节及摘要	—	08cbe56c6e3759068f8b84e125c633a351b4c35735e4955d4110d998f5e7aefa
-docs/maintenance/code-review-2026-12-10/full/device-files.tsv	资料/证据	文件字节及摘要	—	ee52c37c3c88b16c62838b535d6e720657999ace82faf2298b87b4604df71b69
+docs/maintenance/code-review-2026-12-10/full/archives.md	资料/证据	文件字节及摘要	—	0844546177d34c8ea0c2d377edba758ed578387407435c4d7cb4452dd3318933
+docs/maintenance/code-review-2026-12-10/full/delivery-files.tsv	资料/证据	文件字节及摘要	—	13d77550214cd7da394ed76c3f0587b15ae49211bb51c9f8404f4bcceb97e3cb
+docs/maintenance/code-review-2026-12-10/full/delivery-scripts.md	资料/证据	文件字节及摘要	—	1bd585a60c75181b59b3bb047cf0c5d677ed7b0502af849854202d66adfeb02c
+docs/maintenance/code-review-2026-12-10/full/desktop-files.tsv	资料/证据	文件字节及摘要	—	fc6479c18397271f0407746bb3d65c9ff386c258ad489ad220a7b7b3292b8816
+docs/maintenance/code-review-2026-12-10/full/device-files.tsv	资料/证据	文件字节及摘要	—	33ea4ce6fa6f9ba318bd382934a542190c7a2d5a5830278423df13193e589f2f
 docs/maintenance/code-review-2026-12-10/full/licia-a-i.md	资料/证据	文件字节及摘要	—	f0c6796b155e4ba5f4c614f29f8777944e9db484eb13b29a5ac69fa34b812ee2
 docs/maintenance/code-review-2026-12-10/full/licia-a-i.tsv	资料/证据	文件字节及摘要	—	09c08fa5b2808a3a0a203728ef1e968579dee7ddc7e6d7f8bacfa2806a52f911
 docs/maintenance/code-review-2026-12-10/full/licia-j-r.md	资料/证据	文件字节及摘要	—	5bd0014ae4b19bc3e1d4cbaf1fb518569178b0b82b965b2bfad17e8607649483
@@ -200,7 +200,7 @@ docs/maintenance/code-review-2026-12-10/full/licia-s-z.md	资料/证据	文件�
 docs/maintenance/code-review-2026-12-10/full/licia-s-z.tsv	资料/证据	文件字节及摘要	—	f247c3bcb0ec13a55c9729f24ab16dcb4c846d0acad3499814a54dd2679468ae
 docs/maintenance/code-review-2026-12-10/full/runtime-files.tsv	资料/证据	文件字节及摘要	—	dcd2c7708837fd1b7477dfdf21011b57117d488c7875c498ae2aaad3773380e6
 docs/maintenance/code-review-2026-12-10/full/tango-files.tsv	资料/证据	文件字节及摘要	—	65cf5fdbd3acab9368142a90adf5a101d08b0f89b4b31e1845e5a4c04d4e46a8
-docs/maintenance/code-review-2026-12-10/full/test-files.tsv	资料/证据	文件字节及摘要	—	d7b6d8d17c91b122b9c702aa2d4f37b9bf63177f60aa0695778e7969e0401b0b
+docs/maintenance/code-review-2026-12-10/full/test-files.tsv	资料/证据	文件字节及摘要	—	855f4365a10835e65639833dbb970ea9a430d549540921e4a4faf495fbf0fa6b
 docs/maintenance/code-review-2026-12-10/full/verify-coverage.py	源码	python-ast	—	495873a673741808cbfcbf456c89e66351b414e3664ae8be735c6d563dae7e0f
 docs/maintenance/cross-host-capture/foreign-session-recovered.json	配置/数据	json-keys	—	7041ec8ce61f387f7813baa2dd0488abdc1441630d2d1773cc39fd566724d70c
 docs/maintenance/cross-host-capture/host-a-crash.json	配置/数据	json-keys	—	2c1f881b59df1cf30e077c1baef7afd12c8a3892b85c0eb7dac513bb2cb06d6d
@@ -391,7 +391,7 @@ docs/maintenance/mirror-workspace.md	资料/证据	文件字节及摘要	—	ed4
 docs/maintenance/mit-migration.md	资料/证据	文件字节及摘要	—	7607898a9ca0d2fc2cd170aabf655a17635edfb55d4f64cd55a7c05ae7f62b89
 docs/maintenance/mit-runbook.md	资料/证据	文件字节及摘要	—	4fe6684561f1d0e9da856987cb498bab42d30a9b76889045278ed7e15c271619
 docs/maintenance/native-video-deployment.md	资料/证据	文件字节及摘要	—	1572c5c710c2e5188ed1b1bbdb323fc2666bed078b442cf90a6929a10ca0a342
-docs/maintenance/nsis-distribution.md	资料/证据	文件字节及摘要	—	c8368c284851a78fece9c476ce58284679fa2f2775a422548f952a24bf587a26
+docs/maintenance/nsis-distribution.md	资料/证据	文件字节及摘要	—	74c375aca126005d093bd818b21aabf18d8c1d6a4f9fc3fde8d42ed121df5661
 docs/maintenance/pr75-merge-review.json	配置/数据	json-keys	—	7f7e27b9b348c50c094704969df905eceedcd63fc732efbfa1fccc4fc1b5d0cf
 docs/maintenance/scrcpy-plus-rename.md	资料/证据	文件字节及摘要	—	0abf0cb8801f1a53caeed9f21b6c74273e8eaecb204868ac28144177581345ec
 docs/maintenance/scrcpy-plus-rename/electron-dist.json	配置/数据	json-keys	—	a8c6fcf197faaee0c64ff216f778ff7cdc57945cc5e0dd5ac0f9f00d33c983c8
@@ -903,7 +903,7 @@ script/check-main-feedback.cjs	源码	typescript-ast+eslint；相对模块引用
 script/check-mirror-context-menu.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	ea8c3ee2f29cf63607f718cb0dbea3e012b1424026d19308a087c3da5c462006
 script/check-native-video.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-promise-executor-return:5	80b39eca0ac4604651d29b041320aa7f71117bb6737f760502d175b2b968f999
 script/check-nsis-jump-list.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	cbdcdcdd3b18e71e7471fc63e5df7be9d7bfa3d88a0381ef02ab1cad191f4cbe
-script/check-nsis-package.py	源码	python-ast；Ruff	—	de0f6a287fb546cdbd68bb00b315ef4ef6774cca592abaf99ee47c5ca1918944
+script/check-nsis-package.py	源码	python-ast；Ruff	—	850e708682e8f76e51fa3dc895402dfacdad673d3eeb5b3dd674678f4ab5d3aa
 script/check-overview-live.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-promise-executor-return:1	6d6ee93d55ef4f3c7691d2f51496cb419a8b05cf16ab0fab96981a33dd0e3554
 script/check-overview-physical-idle.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-promise-executor-return:1	0223699e20681db92bd6c5f259bb4ba46ede8c2e8933deb85822be4e7b8da792
 script/check-packaged-update.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-promise-executor-return:1	48f32b69c3b4aa6d9ba2ba117675fca61564d5dfc82c8573c2988529b815437f
@@ -920,7 +920,7 @@ script/check-target-parameters-live.mjs	源码	typescript-ast+eslint；相对模
 script/check-target-refresh-live.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-promise-executor-return:1	03fa432ddec27be7dea9b02344c5c18692647724caf6d62950efdf9039ae4962
 script/check-targets-live.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	e11e997cae58c7a8c23d0dbb55e0c707d99ff07f852f15e9acedb14c68374e1a
 script/check-window-context-menu.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	74c53e0e7161d2fb00ebdf0bdda47eb6fddf3330dfe73b67aa250bbbaec48ac8
-script/check-windows-install.ps1	源码	ast-powershell	—	744d072d3144cf9a038fbb3bd0c8c28ab70ee48fc3b6a11551f113d0fbd7b7c1
+script/check-windows-install.ps1	源码	ast-powershell；含语法恢复节点	—	0dd9081871a7f28857ffb94b3a4745a17c539d057a751b05d783096bab95e15f
 script/check-windows-ios-frozen.py	源码	python-ast；Ruff	—	80d2ca154ac95935424ea1f81517c480297b066ba634686afe4f1e616cee4375
 script/check-windows-ios-renderer.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-promise-executor-return:1	aae4569397b27c6ef9231236747f848322d697b9fac16ea9acf6b28027051e35
 script/compile-mac-app-icon.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	79646b3af9189bda128818766d777865e29f91f8585e70810e2e821392c7aaa5
@@ -960,7 +960,7 @@ script/lib/live-probe-lifecycle.mjs	源码	typescript-ast+eslint；相对模块�
 script/lib/mac-icon-toolchain.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-unexpected-multiline:1	5c77c22050393e954467957ae4baf761d1131d87c0743550131c19197f12b4fc
 script/lib/macos-release.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	await-thenable:7	1c8907afe75b16b63599686a50883d25909f90d30a581a458f44ef34c980701f
 script/lib/native-video-archive.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	755d1b12ee2fcb7e13dedae6c2af3378d73f9f12ec8e8a78d62edafb38df88d6
-script/lib/nsis-shortcuts.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	836f4415e1e3fb3c0c80302c5efcc97d9dda2e0d6daa6d19b28fe2415a5d7848
+script/lib/nsis-shortcuts.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-template-curly-in-string:2	40cba828c3940a7e3f52f98236a511c5498026050b6e20cae68b6de45e83bd67
 script/lib/probe-backup.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	0702ceb06e050561c0b2f55d176f5ed77eb3dd055265c5608856cb2a610b7519
 script/lib/probe-forward.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	865b5dd8bf0c5f46abb8b3ed2f362b4807d42cd6a844071440e33004ff9bdb41
 script/lib/smoke-window.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	6681b30f4bad8ce56209a49db3ef0c02e26363ed65c4f7eba7aba12884711d96
@@ -970,8 +970,8 @@ script/lib/vendor-notices.mjs	源码	typescript-ast+eslint；相对模块引用�
 script/lib/vendor-vite.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	a7f92fdbf034e1ecd0aac9df4bcbdc1105c6cd4356cb37fcc1429a07ce4d1ffd
 script/licia-migration-status.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	f886f7579f54b7f1ba688da4a8e125ee36667a8b55caa9f74d655a4607a9c302
 script/native-video-resources.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	130faf13fa86873d9fe8d9ed0541059c85e15609c792d6988103d05361d5d386
-script/nsis/shortcuts.nsh	补丁/构建输入	text-build-input	—	d77dca5622eb6e46c8d2a512b8f21a0f1db69264b68f3022526f5bb7c403b811
-script/pack.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-template-curly-in-string:3	78ec1e08f334edd32ca0aa1513d2a6b9f7381548e9afa5130ea1636d267b77c3
+script/nsis/shortcuts.nsh	补丁/构建输入	text-build-input	—	aae9c36d0ad4dd86afa8ea08ff9478ba20f2c0e58c58e3405df19645c6a77278
+script/pack.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-template-curly-in-string:3	329af074a4e82bfd362e3dc5b22e59a4e9e021aff89354c2eaea2ecf1b492eb4
 script/platform-backend-resources.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	189440df7277b7e7982e3b8028aa2921ac9e07f111cd725a0e41aacb5de27015
 script/prepare-dev5-upgrade.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	21cf84af7c5da86c7eac048582b153dd70961b026733d90ae839b5147b1b61ed
 script/prepare-nsis-sources.py	源码	python-ast；Ruff	—	5315bec3c332a206ac0db18617ba0bde8f3c428a761bf3834e34779e8a05c0f6
@@ -1073,7 +1073,7 @@ src/main/lib/hdc/bundle.ts	源码	typescript-ast+eslint；相对模块引用；�
 src/main/lib/hdc/bundleList.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	be5f14f226f69a74aac48ef67398f9d35a9c9e8bcfb754492097f4de905c1735
 src/main/lib/hdc/bundleName.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	9c81d8e61014dedd822ef6bad974b3d5f236c9c4719ef0ed0e24014f1ed9b367
 src/main/lib/hdc/captureDriver.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	9269dcedf04dd092a65dcdeed53d10443ff280aae4c37daa4cbd4024ab608768
-src/main/lib/hdc/captureSessions.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	5405f9d472e6d42adc27604128b136de164abfba25cd498e8e8ff923b5182a41
+src/main/lib/hdc/captureSessions.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	07c1de0e817515013baed531c4a53f2d678f7c7334e95ea155e9edde18b322bf
 src/main/lib/hdc/captureTrace.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	d1530c112f662dadcb5cfabbef5c1cc02cce8f206424e8038e2e0313e125c677
 src/main/lib/hdc/captureWarmup.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	967d5e45e3ab71b5f28ce79e766f5579dd47c91ba455809a153cebca3b811ba2
 src/main/lib/hdc/controlRecovery.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	7fe3e57f14263e7a4b6ce7f347824efa0e5aa97a77bd8fd7682855d298e8afc7
@@ -1120,7 +1120,7 @@ src/main/window/mergedMirrors.ts	源码	typescript-ast+eslint；相对模块引�
 src/main/window/mirrorLayout.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	e920dea8485dc3b1490a511fabdcfdeaec7503a86e40ccf982e26abc67b9ddc6
 src/main/window/mirrorTitle.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	478d1faa2d18dfbc3d071c05d1b92555ee683d24d5a87dfa944acbd32619603e
 src/main/window/nativeMirror.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	ad3eedf5b34053380fd6e25a1817bb33a585366a4cea40b7ae20073c8ce1b82c
-src/main/window/screencast.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	20d046cc884e70319a753d32da7b8fa114af2617099ec33d1b43cbe11e9c88ac
+src/main/window/screencast.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	1c5424fa89ef26ee4a568e08822f74d17922624050c1ea0a9a5fc607be4967da
 src/main/window/screencastBounds.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	a0bafeb86c0c27131e2f98771a90ae2268e7c50483eb638f50463baa279700d6
 src/main/window/update.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	ad129a7b695716e38f5a1f3568764cdd8e6b741ff5a25e4b070b7a84a2f7c476
 src/mcp/base64-format.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	3f320f9c39195145aff474339b17b3c326b0fe8bc9fcc115e95cb61b2b6be542
@@ -1414,7 +1414,7 @@ test/automation-workspace.test.cjs	源码	typescript-ast+eslint；相对模块�
 test/build.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:12	d8d01304ef092ae7bea69666891f86a75d011813aaa63e6b3d69884a2dbc87ac
 test/bundles.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:47 no-promise-executor-return:4	696ad37e928605a301220de052797ad2403bb7c2a1d5406f2e2ebf03f2d55390
 test/capture-handlers.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:4 no-promise-executor-return:1	736429c3dfab6419922b4e67696e7eac356c1a3f180df69bdd3b5878e8fe7f3a
-test/capture-sessions.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:53 no-promise-executor-return:1	5d3e84621ee3a8c1a2b446c8f565d91aa32158309660fdcc24d01abaf38c8124
+test/capture-sessions.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:53 no-promise-executor-return:1	d63037a6dbea8518da8f123d91a4c36003775a2f950ad4bb7589c5b429b26da2
 test/capture-warmup.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:4 no-promise-executor-return:2	3432f27e3604ee459a9103eb14ec8f7fae08db69585635d13245749684af60e9
 test/ci-docs.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:1	bc9dcdcac744e78327d0a980ab5e9adbd604ffe992ed0de94dc6ec6d00a8a694
 test/cli-skill-stage.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:1	a68749d6cf8a50051ce983f136802801da4379f629ce14fc86b299cd1b24e6f5
@@ -1500,7 +1500,7 @@ test/helpers/load-automation.cjs	源码	typescript-ast+eslint；相对模块引�
 test/helpers/load-ios.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	1c40d7383908324929f0e6ceae31d21cd72d6d102ebc707b4880d16362d8c61c
 test/helpers/loopback-finite.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	bc20ce0255000810d712bb10460714ce2ea4e23d0ae1a852e10a9d240009972e
 test/helpers/overview-fixture.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-promise-executor-return:2	5ea6da229d647f19022776b304900087dbb75929fcdcfcd2c09f85060ab45f28
-test/helpers/screencast-main.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	0381dc3f9250892eacdf4b92ba859cbffc73485a8a6223ceda20f02f147d5694
+test/helpers/screencast-main.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	6a7b50d1662685f515eb97d1287031744665e24252e3b072428590de8e8c346e
 test/helpers/target-picker.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	767c2fc64f51096bfe1e5405d4bfc10a910aaeee5402360f1178835c0c3419f9
 test/helpers/uitest-stream.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	95b84d2af42cabf511d66c6c8c99f3bcd700aea18c566a95fabb8415f9ed4b87
 test/helpers/workspace-renderer.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	bd0b690658922f01c910481c5ee8bd3153eaebb1f5afec98a1f8e42e52a29f07
@@ -1628,7 +1628,7 @@ test/plus-usbmux.test.cjs	源码	typescript-ast+eslint；相对模块引用；�
 test/port-mapping-lifecycle.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:23 no-promise-executor-return:1	148e3a3a409b22937751fea065aedb0e17d142ce4a2a3c8adc4b886e80315458
 test/probe-backup.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:2	3589134a1233fc6d8870955d5a264573096864a4eae6ace846258235abcaa7f2
 test/probe-forward.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:1	45112378ad8844ba0f45a237e032eb3a9fe0bc6bba2231c4593becbd64b87dc4
-test/release-pack.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:15 no-template-curly-in-string:4	489497e0d2ecaceb4c640965bd2ffa1cd2e717b98445787ad747e8fdcfcdb33b
+test/release-pack.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:17 no-template-curly-in-string:4	25c817bcb40a700f80c82c05f69b5ab3f0a385f5d12d3d5e740aefc44da3672d
 test/release-page.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:5	9e06b9fcc341e53626f9edd6f6b1572f2bce104f6343a1a8cf483e4c22cb79c5
 test/release-provider.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:22 no-promise-executor-return:1	a0b4eae62233f8ec6d7852a410ff1bcd082fe9ec9f74bc499fd56c9c3fa4e80e
 test/release-source-check.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:2	ab48fe5c1a6fe1d4a80e6cd798387a72ca7671c244ff22caee7828eeffd7dbf5
@@ -1644,7 +1644,7 @@ test/screencast-lifecycle.test.cjs	源码	typescript-ast+eslint；相对模块�
 test/screencast-pointer-position.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:8	57d09b329756bf5110830938c3be7ba6790852c04c2fefa2a180d47172b79cb0
 test/screencast-preparation.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:3 no-promise-executor-return:1	c76113b9bf7a68f65d60d0b83339a847b8704a230c4de60d89d7e2d3a375fe30
 test/screencast-quality.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:7	5239bb282ecf73924ea34036e77c915d16fc38598f071b762928b0634cd31928
-test/screencast-window-lifecycle.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:12	c2fd024da60b0d3fc59f1349315d87bfe7e920c4e2e68c57973d863678ce16f9
+test/screencast-window-lifecycle.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:13	33d24ffbf392ed49636cd3a1c0cece1c4bd2b898f62a316f7948ab094642a5dd
 test/screencast.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:9 no-promise-executor-return:2	55608fdf0648fb5525bd991e39e5ec851decb8e9b188006c54a7729e9e48d698
 test/screenshot-clipboard.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:5 no-promise-executor-return:1	ea54b6567806cc2d8fb964c0657a84af96326e25cfcbdaeb14b0ebbbfdfadd0b
 test/settings-page.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:5 no-promise-executor-return:2	5c7250ba58c09941165d600faf7dfa4486639aceb889eadd61382a1cfc317c48
@@ -1734,7 +1734,7 @@ vendor/nsis/LGPL-2.1.txt	资料/证据	文件字节及摘要	—	592987e8510228d
 vendor/nsis/LZMA-SDK-License.txt	资料/证据	文件字节及摘要	—	6923fec8f4d853929f11511f9439ebd424fce3de9a7aadcf8816b05678fba66f
 vendor/nsis/Modern-UI-2.txt	资料/证据	文件字节及摘要	—	5b9d2cd349247d02a2dd97bee0b8825d3be142b37e5fda7805db6e659f99858b
 vendor/nsis/NSIS-COPYING.txt	资料/证据	文件字节及摘要	—	ca55a5185240ecd93ef4333cc611f96e068fa73d475b1d2a1bfdcdd51a1de632
-vendor/nsis/README.md	资料/证据	文件字节及摘要	—	701d2c0481f53e1d468afdb1cceae6df784310c38e160834e67d78bdac0f6401
+vendor/nsis/README.md	资料/证据	文件字节及摘要	—	f7768e27bf5c11a97c17bfc075ebccbc56003858d410769105d9be09016eb6bc
 vendor/nsis/StdUtils-1.14-source.zip	制品/资源	zip-crc+members	—	62f61c969681cb0497e002897b828aa2915cbf400714f53aacc64a5c177b7f80
 vendor/nsis/StdUtils-Apache.txt	资料/证据	文件字节及摘要	—	2a31509ce4f981f3b55944d74655b60518616a00d9b441d884563fb318229d5d
 vendor/nsis/StdUtils-BLAKE2.txt	资料/证据	文件字节及摘要	—	a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499
@@ -1745,7 +1745,8 @@ vendor/nsis/UAC-License.txt	资料/证据	文件字节及摘要	—	d773ae072eeb
 vendor/nsis/electron-builder-MIT.txt	资料/证据	文件字节及摘要	—	3f13dd7700ec33a0af7df671aa19452b3a3d9034f16621d72544d6a2821624a1
 vendor/nsis/nsis7z-19.00-source.zip	制品/资源	zip-crc+members	—	c3f2e0e04568823d7ea869bafee69c66ea8298abd8ca50d39d1f86cf92d28415
 vendor/nsis/nsis7z-ReadMe.txt	资料/证据	文件字节及摘要	—	cb0c11ae6e99a3d4c502da32e733377947a7fbf9a32217ee4d0ab836be072017
-vendor/nsis/nsis7z-local-rebuild.patch	补丁/构建输入	text-build-input	—	a061a673393a18b99bb86671eb8a070bc843ab1144f8cf6f5aa61462b0be5c9b
+vendor/nsis/nsis7z-local-rebuild.patch	补丁/构建输入	text-build-input	—	40adba99382db5017b1488052a1d06808cf26657a71f84de6b0d07b08035e192
+vendor/nsis/rebuild-nsis7z.py	源码	python-ast；Ruff	—	2dce93d5c7f1e3240fd37349e6a0a4a468ebb75d2da1df5da216641e82492cac
 vendor/nsis/sources.tsv	资料/证据	文件字节及摘要	—	51943363a5f9d3a56f983519204cb66df4b7657326120c7b00ae0ae29d843c46
 vendor/packages/hdckit/LICENSE	资料/证据	文件字节及摘要	—	f139aa6bc5c4f5f17c50d382bd8d01772f4dbc188732fb1df853374631925dc4
 vendor/packages/hdckit/README.md	资料/证据	文件字节及摘要	—	4957242bac9d6c66cf484dfd497dee6778b1b1031483bcda46e1304f2d70621a

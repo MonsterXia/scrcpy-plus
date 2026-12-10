@@ -136,6 +136,12 @@
 - **P2 · 上游可选摄像头分支。** 相机打开前收到断开，旧回调只设置失效标记，等待打开的 Future 未完成。打开或配置回调丢失也会永久等待。通用编码器的采集初始化发生于资源清理范围之前，异常可跳过释放。
 - **已修复 · 本机编译。** 打开与会话配置均有等待上限，明确断开发回失败，迟到回调释放资源。初始化纳入编码器和采集资源的保证释放范围。SDK 35 Java/DEX 编译通过。相机 Camera2、EGL 与 Samsung 等 OEM 回调时序仍待真机验证。 [Camera2 回调](../../../../vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java#L316)、[编码器释放](../../../../vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java#L65)
 
+## DEV2-21 鸿蒙采集会话未绑定窗口选定的连接代际
+
+**P1 · 主进程 IPC。** 投屏重试已经刷新窗口中的设备信息，但创建采集会话时主进程仍只采用文档提交的连接键。同键重连后，旧文档的创建请求在回归中意外成功。另一台设备的窗口也能提交该键。
+
+主进程在替换已有会话前，先核对发送窗口的设备键和 HDC 连接代际，再把绑定路由的失效信号保存到会话。旧凭据在启动及排队回调中失效。进行中的输入操作同时监听会话与路由的撤销信号，HDC 服务切换后立即取消。验证覆盖旧凭据失效、旧文档被拒、重试后新文档获得会话、其他设备文档被拒，以及两台设备的队列隔离。可运行 `node --test test/capture-sessions.test.cjs test/screencast-window-lifecycle.test.cjs`。下一步用物理拔插核对新设备首帧及输入归属。[主进程](../../../../src/main/lib/hdc/captureSessions.ts)、[窗口回归](../../../../test/screencast-window-lifecycle.test.cjs)
+
 ## 本机验证范围
 
 - 核对设备平台 IPC、HDC 路由、Android 触摸与流、USB iOS 和 ReplayKit 的关键生命周期。设备端另外检查原生 Python 助手入口和打包、Rust 签名入口、Android Java 流与控制边界及 Android 文件和构建清单。

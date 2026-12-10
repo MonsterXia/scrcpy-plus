@@ -597,11 +597,13 @@ test('an unsettled stop blocks only its device and cannot be bypassed by a new o
   delay = true
   const stopping = h.stop()
   await flush()
+  const firstWindow = h.current()
   const replacement = await h.create()
   let settled = false
   const starting = h.startSession(replacement).then(() => {
     settled = true
   })
+  h.show({ key: 'second-target', name: 'Second', ohosVersion: '', sdkVersion: '' })
   const other = await h.create('second-target')
   await h.startSession(other)
   await flush()
@@ -612,7 +614,7 @@ test('an unsettled stop blocks only its device and cannot be bypassed by a new o
   pending.resolve({})
   await Promise.all([stopping, starting])
   assert.equal(starts, 2)
-  await h.stopSession(replacement)
+  await h.stopSession(replacement, firstWindow)
   await h.stopSession(other)
 })
 

@@ -27,10 +27,12 @@ exports.screencastMain = function (
   let endpoint = { host: '127.0.0.1', port: 8710 }
   const deviceEvents = new EventEmitter()
   const cleanupRoutes = new Map()
+  const routeGenerations = new Map()
   const retireCleanupRoute = (key) => {
     for (const [device, route] of cleanupRoutes) {
       if (key !== undefined && device !== key) continue
       cleanupRoutes.delete(device)
+      routeGenerations.set(device, (routeGenerations.get(device) ?? 1) + 1)
       route.abort(new Error('Fixture cleanup route changed'))
     }
   }
@@ -135,6 +137,7 @@ exports.screencastMain = function (
       module,
       exports: module.exports,
       AbortController,
+      AbortSignal,
       setTimeout,
       clearTimeout,
       queueMicrotask,
@@ -161,7 +164,10 @@ exports.screencastMain = function (
           }
         if (id === '../hdc') return { deviceEvents }
         if (id === './base') return {
-          bindHdcRoute(key) {
+          bindHdcRoute(key, expectedGeneration) {
+            if (expectedGeneration !== undefined && expectedGeneration !== (routeGenerations.get(key) ?? 1)) {
+              throw new Error('HDC device lifetime changed')
+            }
             let route = cleanupRoutes.get(key)
             if (!route) cleanupRoutes.set(key, route = new AbortController())
             const { signal } = route

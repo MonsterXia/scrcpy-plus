@@ -5,12 +5,14 @@ import {
   WebFrameMain,
 } from 'electron'
 import { randomUUID } from 'node:crypto'
+import type { ITarget } from 'common/types'
 import { bindHdcRoute } from './base'
 import { captureTrace } from './captureTrace'
 import { CaptureScope, CaptureUiDriver, isControlRecoveryError } from './captureDriver'
 
 interface Owner {
   contents: WebContents
+  getTarget: () => ITarget | undefined
   ready: boolean
   sessions: Set<Session>
   retiring: Map<Lease, Device>
@@ -22,6 +24,7 @@ interface Session {
   frame?: WebFrameMain
   generation: number
   inputAbort: AbortController
+  routeSignal: AbortSignal
 }
 interface Lease {
   session: Session
@@ -225,10 +228,10 @@ export async function closeCaptureWindow(contents: WebContents) {
 // Register before loadPage, so even navigation before the first capture IPC is
 // observed. In particular, the departing document cannot acquire a new owner
 // between navigation start and commit.
-export function registerCaptureWindow(contents: WebContents) {
+export function registerCaptureWindow(contents: WebContents, getTarget: Owner['getTarget']) {
   const previous = registered.get(contents)
   if (previous) invalidate(previous)
-  const owner: Owner = { contents, ready: false, sessions: new Set(), retiring: new Map() }
+  const owner: Owner = { contents, getTarget, ready: false, sessions: new Set(), retiring: new Map() }
   registered.set(contents, owner)
   contents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) invalidate(owner)
@@ -261,6 +264,7 @@ function sender(event: IpcMainInvokeEvent) {
 
 function current(session: Session, generation: number) {
   return (
+    !session.routeSignal.aborted &&
     !!session.owner?.ready &&
     registered.get(session.owner.contents) === session.owner &&
     session.generation === generation
@@ -298,7 +302,7 @@ export function withCaptureInput<T>(event: IpcMainInvokeEvent, id: string,
 }
 function enqueueInput<T>(session: Session, operation: (connectKey: string, signal: AbortSignal, lease: Lease) => Promise<T>, releaseTouch = false) {
   const generation = session.generation
-  const signal = session.inputAbort.signal
+  const signal = AbortSignal.any([session.inputAbort.signal, session.routeSignal])
   const device = deviceFor(session.connectKey)
   // Dropping a release under backpressure would leave the device finger held.
   if (device.pending >= 64 && !releaseTouch) throw new Error('Input queue is full')
@@ -338,6 +342,9 @@ export function initCaptureIpc(
     ) {
       throw new Error('Invalid capture target')
     }
+    const target = owner.getTarget()
+    if (target?.key !== connectKey) throw new Error('Invalid capture target for this document')
+    const route = bindHdcRoute(connectKey, target.connectionGeneration)
     for (const previous of [...owner.sessions]) {
       if (previous.connectKey !== connectKey) continue
       const { device, lease } = endSession(previous)
@@ -351,6 +358,7 @@ export function initCaptureIpc(
     const session: Session = {
       id: randomUUID(),
       connectKey,
+      routeSignal: route.signal,
       owner,
       frame: event.senderFrame!,
       generation: 0,
@@ -383,6 +391,7 @@ export function initCaptureIpc(
       ) {
         throw new Error('Invalid capture scale or generation')
       }
+      session.routeSignal.throwIfAborted()
       session.inputAbort.abort()
       session.inputAbort = new AbortController()
       session.generation = generation

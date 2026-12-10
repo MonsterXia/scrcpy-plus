@@ -155,7 +155,7 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 ```text
 src/renderer/screencast/store.ts 创建 ScreencastClient(connectKey)
-  → main.createCaptureSession(connectKey) 获取主进程生成的 token
+  → main.createCaptureSession(connectKey) 核对发送窗口的目标键与 HDC 连接代际，签发绑定该路由的 token
   → main.startCaptureScreen(sessionId, scale, generation, preferVideo)
   → captureSessions.ts 校验原文档、按设备串行真实 stop/start
   → uitest.ts 单次初始化并缓存 CaptureUiDriver
