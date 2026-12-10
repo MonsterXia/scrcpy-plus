@@ -72,19 +72,28 @@ def main():
     parser.add_argument("installer", type=Path)
     parser.add_argument("--installed", type=Path)
     parser.add_argument("--dev5", action="store_true", help="audit the historical dev.5 installer")
+    parser.add_argument("--nsis7z-sha256", help="trusted SHA-256 of the independently built scrcpy7z.dll")
     args = parser.parse_args()
+    if args.nsis7z_sha256 and (args.dev5 or len(args.nsis7z_sha256) != 64 or
+                              any(c not in "0123456789abcdef" for c in args.nsis7z_sha256)):
+        parser.error("Expected a lowercase SHA-256 for a current installer")
     with (ROOT / "docs/maintenance/dev5-native.tsv").open() as inventory:
         plugins = {row["member"].split("/")[-1]: row["sha256"]
                    for row in csv.DictReader(inventory, delimiter="\t")
                    if row["component"] == "NSIS outer" and row["member"].endswith(".dll")}
     if not args.dev5:
         del plugins["WinShell.dll"]
+    extractor = "nsis7z.dll"
+    if args.nsis7z_sha256:
+        del plugins[extractor]
+        extractor = "scrcpy7z.dll"
+        plugins[extractor] = args.nsis7z_sha256
     with tempfile.TemporaryDirectory() as directory:
         outer = Path(directory) / "installer"
         inner = Path(directory) / "uninstaller"
         check_plugins(args.installer, outer, plugins, [f"$R0/{UNINSTALLER}"])
         embedded = outer / "$R0" / UNINSTALLER
-        check_plugins(embedded, inner, {k: v for k, v in plugins.items() if k != "nsis7z.dll"})
+        check_plugins(embedded, inner, {k: v for k, v in plugins.items() if k != extractor})
         if args.installed:
             check_installed(args.installed, embedded)
 

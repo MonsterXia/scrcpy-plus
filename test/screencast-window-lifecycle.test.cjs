@@ -62,6 +62,28 @@ test('retrying a same-key Harmony screencast binds the new document to the selec
   h.close()
 })
 
+test('only a refreshed Harmony document can acquire capture after same-key reconnection', async () => {
+  const h = screencastMain()
+  const first = { key: 'synthetic-target', connectionGeneration: 1, name: 'Phone', ohosVersion: '', sdkVersion: '' }
+  h.show(first)
+  const win = h.current()
+  const before = await h.invoke('getScreencastTarget', [], win)
+  const old = await h.create()
+  await h.startSession(old)
+  await h.trustedInput(win, first.key, async (_key, signal) => {
+    h.trackerEvent('serverChanged', 8711)
+    assert.equal(signal.aborted, true)
+  })
+  await assert.rejects(h.startSession(old, 0.5, 2), /route changed|no longer active/i)
+  await assert.rejects(h.create(), /lifetime changed/i)
+  await h.invoke('reportScreencastState', [before.documentGeneration, 'error'], win)
+  h.show({ ...first, connectionGeneration: 2 })
+  const fresh = await h.create()
+  assert.equal(typeof fresh, 'string')
+  await h.stopSession(fresh)
+  h.close()
+})
+
 test('Harmony does not reload the renderer while its existing capture is stopping', async () => {
   const stop = Promise.withResolvers()
   let holdStop = false
@@ -125,6 +147,7 @@ test('different Harmony devices keep independent windows and sender-bound target
   h.show(a)
   h.show(b)
   assert.equal(h.windows.length, 2)
+  await assert.rejects(h.create('phone-b', h.windows[0]), /capture target/i)
   assert.equal((await h.invoke('getScreencastTarget', [], h.windows[0])).key, 'phone-a')
   assert.equal((await h.invoke('getScreencastTarget', [], h.windows[1])).key, 'phone-b')
   assert.equal((await h.invoke('getScreencastTarget', [], h.windows[0])).mirrorTitle, 'Same name · HarmonyOS')

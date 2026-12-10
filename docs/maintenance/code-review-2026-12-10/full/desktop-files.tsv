@@ -5,7 +5,7 @@ src/main/window/mergedMirrors.ts	合并窗口与 WebContentsView	语义跟读	�
 src/main/window/mirrorLayout.ts	布局读写和聚焦	语义跟读	跟读空集合、筛选、全屏拒绝、几何读回及合并转独立	test/plus-mirror-modes.test.cjs；test/automation-layout.test.cjs
 src/main/window/mirrorTitle.ts	投屏名称分配	语义跟读	核对设备标签、重名区分和本地化更新入口	test/plus-native-window.test.cjs；原生窗口标题待验
 src/main/window/nativeMirror.ts	Android/iOS 原生投屏窗口	语义跟读	跟读开始/重启合并、页面换代、输入尺寸、WebContents 归属、首帧确认、iOS 分配与 USB 恢复、关闭失败后的重试与 allSettled 退出	test/plus-native-window.test.cjs；实际 USB 回连和系统窗口待验
-src/main/window/screencast.ts	HarmonyOS 投屏窗口	语义跟读	跟读窗口归属、开始和首帧错误、关闭后释放以及 IPC 参数	test/screencast-window-lifecycle.test.cjs；HarmonyOS 真机待验
+src/main/window/screencast.ts	HarmonyOS 投屏窗口	语义跟读	跟读窗口归属、向采集注册回传当前目标、首帧错误及关闭后释放	test/screencast-window-lifecycle.test.cjs；HarmonyOS 真机待验
 src/main/window/screencastBounds.ts	HarmonyOS 投屏窗口尺寸	语义跟读	跟读最大化和全屏跳过、显示屏边界、最小尺寸与宽高比	test/screencast-fit.test.cjs；不同 DPI 显示器待验
 src/main/window/update.ts	软件更新窗口状态	语义跟读	核对重复打开、关闭、迟到检查结果和载入失败	test/update-window.test.cjs；安装包内更新待验
 src/preload/deviceTools.ts	工具 IPC 平台路由	语义跟读	跟读设备键、流 ID、Android 路由、HarmonyOS 默认通道和桥接参数	test/shared-preload.test.cjs；test/android-tool-routing.test.cjs

@@ -1,8 +1,14 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 主干合入后复核（2026-12-10）
+
+已拉取 [PR #322](https://github.com/MonsterXia/scrcpy-plus/pull/322) 的合并提交 `0ec20a66`，[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48504859088) 通过。本轮在该提交上修复鸿蒙投屏文档取得其他连接采集会话的问题，将原有三个 Nsis7z 修正接入 Windows 打包，并补齐插件的独立编译、路径缓冲、进度计算及解压失败上报。上述 CI 对应拉取的基线。本轮修复的独立审查与 CI 见 [PR #323](https://github.com/MonsterXia/scrcpy-plus/pull/323)。
+
+本机 87 项采集与打包定向回归通过。锁定的 NSIS 编译器生成双层测试安装包，按构建时的摘要核对外层 6 个插件及内层 5 个插件。Windows 原生 MSBuild、完整安装升级卸载和鸿蒙物理拔插仍待现场复验。步骤与整仓验证见[设备记录](docs/maintenance/code-review-2026-12-10/follow-up/devices.md#dev2-21-鸿蒙采集会话未绑定窗口选定的连接代际)、[安装器记录](docs/maintenance/code-review-2026-12-10/full/archives.md)和[审查总表](docs/maintenance/code-review-2026-12-10/full/README.md)。
+
 ## 全仓问题续查（2026-12-10）
 
-第一轮 31 项和第二轮最初登记的 41 项均已落实到工作区。补查设备代际、源码依赖、旧协议、构建和测试后，新增修复及源码补丁见[全量审查总表](docs/maintenance/code-review-2026-12-10/full/README.md)。总表附逐文件记录、覆盖校验命令、本机测试结果及待现场验收项。[PR #322](https://github.com/MonsterXia/scrcpy-plus/pull/322) 的独立审查发现鸿蒙投屏重试仍引用旧连接，已补修并通过 24 项定向测试。合入状态以 PR 为准，真机及安装版验收继续按专题跟踪。
+第一轮 31 项和第二轮最初登记的 41 项均已落实到工作区。补查设备代际、源码依赖、旧协议、构建和测试后，新增修复及源码补丁见[全量审查总表](docs/maintenance/code-review-2026-12-10/full/README.md)。总表附逐文件记录、覆盖校验命令、本机测试结果及待现场验收项。[PR #322](https://github.com/MonsterXia/scrcpy-plus/pull/322) 的独立审查发现鸿蒙投屏重试仍引用旧连接，已补修并通过 24 项定向测试。该修复已随 PR 合入，真机及安装版验收继续按专题跟踪。
 
 ## 全仓代码审查（2026-12-10）
 

@@ -1,6 +1,7 @@
 ; SPDX-License-Identifier: MIT
 ; This include lives in the private electron-builder template copy.
 !cd "${__FILEDIR__}"
+!addplugindir /x86-unicode "${__FILEDIR__}/plugins"
 !include LogicLib.nsh
 !include Win\COM.nsh
 !include Win\Propkey.nsh

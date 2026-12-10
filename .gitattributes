@@ -6,7 +6,7 @@ vendor/native-video/** whitespace=cr-at-eol
 vendor/harmony-host/libusb-COPYING whitespace=-blank-at-eol,-blank-at-eof
 
 # Unified patch context lines intentionally contain a single space.
-vendor/nsis/*.patch whitespace=-blank-at-eol,cr-at-eol
+vendor/nsis/*.patch whitespace=-blank-at-eol,-space-before-tab,cr-at-eol
 vendor/ios-wda/*.patch whitespace=-blank-at-eol
 vendor/electron-runtime/*.patch whitespace=-blank-at-eol
 

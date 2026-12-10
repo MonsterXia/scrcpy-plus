@@ -72,7 +72,9 @@ try {
   if (Test-Path -LiteralPath $hdc) { & $hdc kill }
 }
 
-python script/check-nsis-package.py $installer --installed $installDir
+$extractorHash = (Get-Content -Raw -LiteralPath "$installer.nsis7z.sha256").Trim()
+if ($extractorHash -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid rebuilt extractor receipt' }
+python script/check-nsis-package.py $installer --installed $installDir --nsis7z-sha256 $extractorHash
 if ($LASTEXITCODE -ne 0) { throw 'NSIS plug-in, stub or installed notice check failed' }
 
 function Get-TestShortcuts([string]$mode) {

@@ -13,6 +13,12 @@
 | 内部应用数据 | 外层以 Copy 保存 $PLUGINSDIR/app-64.7z（195643906 字节，`f3be2d0ee6681e75b42ff92b5b7698ae57609d01607c00558051d29d4fadce83`）。7-Zip 报告非固实、7338 块、LZMA2:20、LZMA:20 和 BCJ2。构建侧由 app-builder-lib 的 archive 与 7zip@1.0.0 工具链压缩，安装时由 nsis7z 解包。 |
 | 卸载器输入 | 26.15.3 的 NsisTarget 以 BUILD_UNINSTALLER、UNINSTALLER_OUT_FILE 和默认 installer.nsi 生成卸载器，模板包括 assistedInstaller.nsh、multiUser.nsh、common.nsh 与 uninstaller.nsh。installer.nsi 引入 NSIS 的 MUI2.nsh，Modern UI 2 随附 Joost Verburg 的单独许可。固定 npm tgz 的 templates/nsis 与标签提交 512a57ec 的同目录逐文件一致。生成的 EXE 再嵌入安装器。dev.5 的 $R0/Uninstall Scrcpy Plus.exe 为 170822 字节，`9ccb63f4a60ea3a133a0f798e2f8886f8a5a3c821606a0163e4b5e60033be6af`。其六个 DLL 与外层同名文件逐字节一致，nsis7z 只在安装器中。[构建代码](https://github.com/electron-userland/electron-builder/blob/512a57ec9bcda593d3e0970bd2b9a33a63beeb57/packages/app-builder-lib/src/targets/nsis/NsisTarget.ts) |
 
+## 当前 Windows 打包的派生解压插件（2026-12-10）
+
+从 `0ec20a66` 上的修复开始，Windows 打包使用[随包源码、补丁和重建脚本](../../vendor/nsis/README.md)生成独立的 `scrcpy7z.dll`。打包完成后将安装器中的插件与本次构建输出逐字节摘要核对，卸载器继续核对五个上游插件。发布工作流将匹配过的插件摘要写入 `verification-win-x64.json` 的 `nsis7zSha256`。
+
+复验当前安装包时，从对应构建的验证 JSON 取值，运行 `python script/check-nsis-package.py "<installer.exe>" --nsis7z-sha256 "<nsis7zSha256>"`。Windows 安装验收还传入 `--installed "<install-dir>"` 核对随包源码资料和卸载程序。旧版本继续按其历史清单复验。
+
 ## 复验
 
 在仓库根目录指定已核对发行哈希的 WIN_EXE 和空的 AUDIT 临时目录。脚本只展开插件和卸载器。使用 Python 3.11+ 及 PATH 上的 7zz 或 7z。

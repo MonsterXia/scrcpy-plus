@@ -176,7 +176,7 @@ export function showWin(target: ITarget, gui = true) {
 
   devices.set(details.key, entry)
   try {
-    release = registerCaptureWindow(document)
+    release = registerCaptureWindow(document, () => entry.ready ? entry.target : undefined)
     entry.observer = observe?.({
       target: { ...target, platform: 'harmony' }, window: win, contents: document, gui,
       async close() {

@@ -242,4 +242,6 @@ macOS 无证书开发包可运行 `npm run pack -- --no-publish --adhoc-sign`，
 
 Windows NSIS 随包声明由 `script/pack.mjs` 的 Windows extraFiles 从 `vendor/nsis` 复制到安装目录的 `licenses/nsis`。来源及安装、卸载复验见[组件记录](../../../../docs/maintenance/nsis-distribution.md)。
 
+Windows 打包会先从随包源码应用补丁，以 MSBuild 的 Release Unicode / Win32 配置构建 `scrcpy7z.dll`。最终产物钩子核对嵌入插件的 SHA-256，再为安装器写入 `.nsis7z.sha256`。正式发布的 Windows 验证 JSON 保留该值。[重建入口](../../../../vendor/nsis/rebuild-nsis7z.py)
+
 Windows 打包通过临时 NSIS 模板和 System 插件实现 Shell 快捷方式操作。修改快捷方式逻辑时同步复验两种安装模式、AppUserModelID、升级和卸载，详见[NSIS 组件记录](../../../../docs/maintenance/nsis-distribution.md#winshell-替换)。

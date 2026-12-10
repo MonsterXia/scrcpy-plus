@@ -56,6 +56,7 @@ jobs:
           runUrl = "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
           installer = Split-Path $installer -Leaf
           sha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          nsis7zSha256 = (Get-Content -Raw -LiteralPath "$installer.nsis7z.sha256").Trim()
           authenticodeStatus = [string]$signature.Status
           signer = $signature.SignerCertificate.Subject
           installationAndStartup = 'passed'

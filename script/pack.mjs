@@ -8,7 +8,7 @@ import { harmonyMembers, verifyStagedHarmonyResources } from './lib/harmony-host
 import { installMacPackageUsb } from './lib/host-libusb.mjs'
 import { checkInstallerLicense } from './lib/installer-license.mjs'
 import { macReleaseConfig } from './lib/macos-release.mjs'
-import { prepareShortcutTemplates } from './lib/nsis-shortcuts.mjs'
+import { buildNsisExtractor, prepareShortcutTemplates, verifyNsisInstaller } from './lib/nsis-shortcuts.mjs'
 import { validateIosProvisioning } from './ios-provisioning-resources.mjs'
 
 const usbModule = 'node_modules/usb'
@@ -72,7 +72,11 @@ async function dispatch(options, platform) {
 
   const templates = await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy-nsis-'))
   try {
+    buildNsisExtractor(templates)
     options.config.nsis.include = await prepareShortcutTemplates(templates)
+    options.config.artifactBuildCompleted = async ({ file }) => {
+      if (file.toLowerCase().endsWith('.exe')) await verifyNsisInstaller(file, templates)
+    }
     await builder.build(options)
   } finally {
     await fs.remove(templates)

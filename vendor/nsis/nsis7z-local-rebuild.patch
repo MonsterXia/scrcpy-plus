@@ -49,3 +49,87 @@
        <Filter>CPP\7zip</Filter>
      </ClInclude>
      <ClInclude Include="..\..\IPassword.h">
+--- a/CPP/7zip/UI/NSIS/UserInputUtils2.cpp
++++ b/CPP/7zip/UI/NSIS/UserInputUtils2.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "StdAfx.h"
+ 
++#include "Common/Common.h"
+ #include "Common/StdInStream.h"
+ #include "Common/StringConvert.h"
+ 
+--- a/CPP/7zip/Bundles/Nsis7z/nsis7z.cpp
++++ b/CPP/7zip/Bundles/Nsis7z/nsis7z.cpp
+@@ -1,4 +1,5 @@
+ #include "StdAfx.h"
++#include "../../../Common/MyBuffer.h"
+ 
+ #include "../../UI/NSIS/ExtractCallbackConsole.h"
+ 
+@@ -18,8 +19,10 @@
+ 	HWND hwndDlg = FindWindowEx(g_hwndParent, NULL, TEXT("#32770"), NULL); \
+ 	g_hwndProgress = GetDlgItem(hwndDlg, IDC_PROGRESS); \
+ 	g_hwndText = GetDlgItem(hwndDlg, IDC_INTROTEXT); \
+-	TCHAR sArchive[1024], *outDir = getuservariable(INST_OUTDIR); \
+-	popstring(sArchive); \
++	if (string_size <= 0) return; \
++	CBuffer<TCHAR> sArchive(string_size); \
++	TCHAR *outDir = getuservariable(INST_OUTDIR); \
++	if (popstringn(sArchive, string_size)) { extra->exec_flags->exec_error = 1; return; } \
+ 	g_pluginExtra = extra; \
+ 
+ #define EXTRACTFUNCEND } }
+@@ -40,7 +43,9 @@
+ int GetPercentComplete(UInt64 completedSize, UInt64 totalSize)
+ {
+ 	const int nsisProgressMax = 30000;
+-	int val = (int)((completedSize*nsisProgressMax)/totalSize);
++	if (totalSize == 0) return 0;
++	if (completedSize >= totalSize) return nsisProgressMax;
++	int val = (int)(((double)completedSize / (double)totalSize) * nsisProgressMax);
+ 	if (val < 0) return 0;
+ 	if (val > nsisProgressMax) return nsisProgressMax;
+ 	return val;
+@@ -96,7 +101,7 @@
+ 
+ EXTRACTFUNC(Extract)
+ {
+-	DoExtract(sArchive, outDir, true, true, (ExtractProgressHandler)SimpleProgressHandler);
++	if (DoExtract(sArchive, outDir, true, true, (ExtractProgressHandler)SimpleProgressHandler) != 0) extra->exec_flags->exec_error = 1;
+ }
+ EXTRACTFUNCEND
+ 
+@@ -104,7 +109,7 @@
+ {
+ 	g_sDetails = new TCHAR[string_size];
+ 	popstring(g_sDetails);
+-	DoExtract(sArchive, outDir, true, true, (ExtractProgressHandler)DetailsProgressHandler);
++	if (DoExtract(sArchive, outDir, true, true, (ExtractProgressHandler)DetailsProgressHandler) != 0) extra->exec_flags->exec_error = 1;
+ 	delete[] g_sDetails;
+ }
+ EXTRACTFUNCEND
+@@ -112,6 +117,6 @@
+ EXTRACTFUNC(ExtractWithCallback)
+ {
+ 	g_progressCallback = popint();
+-	DoExtract(sArchive, outDir, true, true, (ExtractProgressHandler)CallbackProgressHandler);
++	if (DoExtract(sArchive, outDir, true, true, (ExtractProgressHandler)CallbackProgressHandler) != 0) extra->exec_flags->exec_error = 1;
+ }
+ EXTRACTFUNCEND
+--- a/CPP/7zip/Bundles/Nsis7z/resource.rc
++++ b/CPP/7zip/Bundles/Nsis7z/resource.rc
+@@ -8,5 +8,5 @@
+ // Generated from the TEXTINCLUDE 2 resource.
+ //
+-#include "afxres.h"
++#include "winresrc.h"
+ 
+ /////////////////////////////////////////////////////////////////////////////
+@@ -32,5 +32,5 @@
+ 2 TEXTINCLUDE 
+ BEGIN
+-    "#include ""afxres.h""\r\n"
++    "#include ""winresrc.h""\r\n"
+     "\0"
+ END

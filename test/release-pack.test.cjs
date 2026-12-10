@@ -73,6 +73,11 @@ async function releasePack(argv, {
     ...(await hostUsb),
     ...(await runtimeNotices),
     macReleaseConfig: (await import('../script/lib/macos-release.mjs')).macReleaseConfig,
+    buildNsisExtractor: directory => { assert.equal(directory, nsisDirectory) },
+    verifyNsisInstaller: async (file, directory) => {
+      assert.equal(directory, nsisDirectory)
+      calls.push(file)
+    },
     prepareShortcutTemplates: async directory => {
       assert.equal(directory, nsisDirectory)
       calls.push('prepare')
@@ -394,4 +399,23 @@ test('MIT candidate checks unlisted staged helper entries alongside the historic
     ])
     return true
   })
+})
+
+test('Windows verifies the completed installer against the private extractor build', async () => {
+  const calls = []
+  const options = await releasePack([], { platform: 'win32', arch: 'x64', calls })
+  await options.config.artifactBuildCompleted({ file: 'package.7z' })
+  await options.config.artifactBuildCompleted({ file: 'installer.exe' })
+  assert.deepEqual(calls.filter(name => name.endsWith('.exe') || name.endsWith('.7z')), ['installer.exe'])
+})
+
+test('both installer extraction paths use the rebuilt plugin and stop on extraction failure', async t => {
+  const { prepareShortcutTemplates } = await import('../script/lib/nsis-shortcuts.mjs')
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'scrcpy-extractor-test-'))
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const include = await prepareShortcutTemplates(directory)
+  assert.match(fs.readFileSync(include, 'utf8'), /!addplugindir \/x86-unicode/)
+  const script = fs.readFileSync(path.join(directory, 'extractAppPackage.nsh'), 'utf8')
+  assert.doesNotMatch(script, /^ *Nsis7z::Extract/im)
+  assert.equal((script.match(/scrcpy7z::Extract [^\n]+\n +\$\{If\} \$\{Errors\}\n +SetErrorLevel 1\n +Abort/g) ?? []).length, 2)
 })
