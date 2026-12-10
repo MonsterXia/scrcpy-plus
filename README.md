@@ -16,7 +16,7 @@ Development automation: the shared local service, standalone Node CLI and [MCP s
 
 ## Development prereleases
 
-Windows x64 and Apple Silicon Mac installers are available for the two most recent prereleases.
+Download Windows x64 and Apple Silicon Mac installers from [GitHub Releases](https://github.com/MonsterXia/scrcpy-plus/releases). Recent changes are summarized below.
 
 | Version | Changes |
 | --- | --- |

@@ -16,7 +16,7 @@ Scrcpy Plus 支持应用内 Apple ID 登录、WDA 自动准备，以及应用运
 
 ## 开发预发布
 
-最近两个预发布提供 Windows x64 和 Mac Apple Silicon 安装包。
+Windows x64 和 Apple Silicon Mac 的预发布安装包可在 [GitHub Releases](https://github.com/MonsterXia/scrcpy-plus/releases) 下载。下表列出近期版本的主要变更。
 
 | 版本 | 主要变化 |
 | --- | --- |
