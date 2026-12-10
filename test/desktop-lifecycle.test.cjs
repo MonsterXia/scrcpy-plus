@@ -122,6 +122,15 @@ function load(cleanup = {}, windowAvailable = true) {
       events.push('GUI workspace')
       return iosWorkspace
     } }),
+    './lib/devices/deviceFiles': () => ({ initDeviceFiles(sender, find) {
+      assert.equal(sender, contents)
+      assert.equal(find, devices.getCurrentDevice)
+      events.push('Android and Harmony files')
+      return () => {
+        events.push('dispose device files')
+        return cleanup['dispose device files']?.()
+      }
+    } }),
     './lib/devices/ios-wda-tools-ipc': () => ({ initIosWdaTools(find) {
       assert.equal(find, devices.getCurrentDevice)
       events.push('WDA tools')
@@ -161,7 +170,7 @@ function load(cleanup = {}, windowAvailable = true) {
 }
 
 const shutdownOrder = [
-  'stop GUI workspace', 'dispose Android tools', 'dispose USB ports', 'dispose automation workspace',
+  'stop GUI workspace', 'dispose Android tools', 'dispose device files', 'dispose USB ports', 'dispose automation workspace',
 ]
 
 test('desktop entry consumes the profile before shared imports and wires startup on ready', async () => {
@@ -178,7 +187,7 @@ test('desktop entry consumes the profile before shared imports and wires startup
   assert.deepEqual(desktop.events.slice(1), [
     'updater', 'terminal', 'HDC', 'create UUID', 'create automation runtime',
     'attach automation lifecycle', 'prepare screencast', 'show window', 'GUI workspace',
-    'WDA tools', 'devices', 'Android tools', 'menu',
+    'Android and Harmony files', 'WDA tools', 'devices', 'Android tools', 'menu',
   ])
   assert.equal(await desktop.start(), desktop.server)
   desktop.report('AUTOMATION_START_FAILED')
@@ -202,7 +211,7 @@ test('desktop entry forwards the same discovery result to each iOS consumer in o
   ])
 })
 
-test('desktop shutdown waits for all four cleanups to succeed', async () => {
+test('desktop shutdown waits for all five cleanups to succeed', async () => {
   const outstanding = Promise.withResolvers()
   const desktop = load({ 'stop GUI workspace': () => outstanding.promise })
   await desktop.ready()

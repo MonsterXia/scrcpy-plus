@@ -1,4 +1,4 @@
-import type { PropsWithChildren } from 'react'
+import type { PropsWithChildren, ReactNode } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget } from 'common/types'
@@ -15,6 +15,7 @@ import Style from './Workspace.module.scss'
 const icons = {
   overview: 'phone',
   application: 'grid',
+  files: 'file',
   screenshot: 'camera',
   shell: 'terminal',
   hilog: 'list',
@@ -27,6 +28,8 @@ function pageLabel(page: WorkspacePage, ios: boolean, android: boolean) {
   switch (page) {
     case 'devices':
       return t('plusDevices')
+    case 'files':
+      return t('deviceFiles')
     case 'shell':
       return ios ? t('iosDeviceFiles') : t('shell')
     case 'hilog':
@@ -80,15 +83,17 @@ function StartMirroring({ ready, device }: { ready: boolean; device: ITarget | n
 
 export default observer(function Workspace({
   children,
+  feedback,
   onOpenSettings,
-}: PropsWithChildren<{ onOpenSettings: () => void }>) {
+}: PropsWithChildren<{ feedback?: ReactNode; onOpenSettings: () => void }>) {
   const { theme, panel, overviewTarget, target, ready } = store
   useMainFeedback(theme)
 
   const ios = overviewTarget?.platform === 'ios' ? overviewTarget : null
   const needsTrust = ios !== null && !hasIosTools(ios)
   const mirrorDevice = needsTrust ? null : ios ?? target
-  const group = navigationGroups.find(({ pages }) => pages.some((page) => page === panel))
+  const visiblePage = ios && panel === 'files' ? 'shell' : panel
+  const group = navigationGroups.find(({ pages }) => pages.some((page) => page === visiblePage))
   const label = (page: WorkspacePage) => pageLabel(page, !!ios, target?.platform === 'android')
 
   return (
@@ -119,7 +124,7 @@ export default observer(function Workspace({
           {navigationGroups.map(({ id, pages }) => (
             <div className={Style.group} key={id}>
               <div className={Style.groupTitle}>{groupLabel(id)}</div>
-              {pages.map((page) => {
+              {pages.filter(page => !ios || page !== 'files').map((page) => {
                 const title = label(page)
                 const disabled = needsTrust && page !== 'overview'
                 const icon = ios && page === 'shell' ? 'file' : icons[page]
@@ -129,7 +134,7 @@ export default observer(function Workspace({
                     type="button"
                     className={Style.navItem}
                     data-navigation={page}
-                    aria-current={panel === page ? 'page' : undefined}
+                    aria-current={visiblePage === page ? 'page' : undefined}
                     aria-controls={`panel-${page}`}
                     aria-label={title}
                     title={disabled ? t('iosToolsTrust') : title}
@@ -167,10 +172,11 @@ export default observer(function Workspace({
           <div className={Style.breadcrumb}>
             <span>{group ? groupLabel(group.id) : t('workspaceProduct')}</span>
             <span aria-hidden="true">/</span>
-            <span className={Style.currentPage}>{label(panel)}</span>
+            <span className={Style.currentPage}>{label(visiblePage)}</span>
           </div>
           {isToolPage(panel) && <StartMirroring ready={ready} device={mirrorDevice} />}
         </header>
+        <div>{feedback}</div>
         <div className={Style.content}>{children}</div>
       </main>
     </div>

@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: MIT
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  block-size: 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  padding: 24px;
+  color: var(--workspace-text);
+  background: var(--workspace-bg);
+
+  p {
+    margin: 0;
+  }
+
+  [role='alert'] {
+    color: var(--workspace-danger);
+  }
+}
+
+.heading,
+.address,
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.heading {
+  justify-content: space-between;
+
+  h1 {
+    margin: 0;
+    font-size: 24px;
+  }
+}
+
+.address button,
+.actions button,
+.address input,
+.nameForm input {
+  min-block-size: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 8px;
+  color: inherit;
+  background: var(--workspace-surface);
+}
+
+.address input {
+  flex: 1 1 180px;
+  min-inline-size: 0;
+  font-family: monospace;
+}
+
+.address button:enabled:hover,
+.actions button:enabled:hover {
+  background: var(--workspace-hover);
+}
+
+.list {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: auto;
+  border: 1px solid var(--workspace-line);
+  border-radius: 12px;
+  background: var(--workspace-surface);
+
+  p {
+    padding: 16px;
+    color: var(--workspace-secondary);
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-block-size: 42px;
+    padding: 5px 12px;
+    border-block-end: 1px solid var(--workspace-line);
+
+    &:last-child {
+      border-block-end: 0;
+    }
+
+    &[data-selected='true'] {
+      background: var(--workspace-hover);
+    }
+  }
+}
+
+.filename,
+.folder {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.folder {
+  border: 0;
+  padding: 4px 0;
+  color: var(--workspace-text);
+  background: transparent;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.nameForm {
+  display: grid;
+  gap: 8px;
+}
+
+.recoveryNotices {
+  display: grid;
+  gap: 8px;
+  max-block-size: min(26vh, 240px);
+  overflow: auto;
+  padding: 8px 20px;
+}
+
+.recoveryNotice {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 12px;
+  border: 1px solid var(--workspace-line);
+  border-inline-start: 3px solid var(--workspace-danger);
+  border-radius: 8px;
+  background: var(--workspace-bg);
+}
+
+.recoveryMessage {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+
+  p {
+    margin: 4px 0 0;
+  }
+}
+
+.folderIcon {
+  position: relative;
+  width: 14px;
+  height: 10px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+
+  &::before {
+    position: absolute;
+    inset: -4px auto auto -1px;
+    width: 7px;
+    height: 3px;
+    border: 1px solid currentColor;
+    border-block-end: 0;
+    border-radius: 2px 2px 0 0;
+    content: '';
+  }
+}

@@ -28,10 +28,10 @@ async function fixture(t, picker = false) {
   return { store, host, selected, pending, notices, opened, unmount: () => root.unmount() }
 }
 
-test('workspace keeps nine panel IDs, allows settings without a device and disables mirroring', async t => {
+test('workspace includes the files entry, allows settings without a device and disables mirroring', async t => {
   const f = await fixture(t)
   const buttons = [...f.host.querySelectorAll('button[data-navigation]')]
-  assert.equal(buttons.length, 9)
+  assert.equal(buttons.length, 10)
   assert.equal(f.host.querySelector('[data-action="screencast"]').disabled, true)
   await act(async () => f.host.querySelector('[data-action="settings"]').click())
   assert.deepEqual(f.opened, ['settings'])
@@ -112,7 +112,7 @@ test('multi-device mirroring has a dedicated icon entry and preserves all Harmon
   assert.ok(entry.textContent.includes('plusPlatforms'))
   assert.equal(entry.closest('nav'), null)
   const ids = [...f.host.querySelectorAll('nav [data-navigation]')].map(button => button.dataset.navigation)
-  assert.deepEqual(ids, ['overview','application','screenshot','shell','hilog','process','layout','webview'])
+  assert.deepEqual(ids, ['overview','application','files','screenshot','shell','hilog','process','layout','webview'])
   await act(async () => { runInAction(() => { f.store.target = { key:'android:a', platform:'android' } }); entry.click() })
   assert.equal(entry.disabled, false)
   assert.equal(entry.getAttribute('aria-current'), 'page')
@@ -122,7 +122,35 @@ test('multi-device mirroring has a dedicated icon entry and preserves all Harmon
   await act(async () => runInAction(() => { f.store.target = { key:'harmony:a', platform:'harmony' } }))
   assert.ok([...f.host.querySelectorAll('nav [data-navigation]')].every(button => !button.disabled))
   for (const id of ids) await act(async () => f.host.querySelector(`[data-navigation="${id}"]`).click())
-  assert.deepEqual(f.selected.slice(-8), ids)
+  assert.deepEqual(f.selected.slice(-ids.length), ids)
+})
+
+test('device picker keeps device names in platform groups and describes duplicate labels', async t => {
+  const f = await fixture(t, true)
+  await act(async () => runInAction(() => {
+    f.store.targets = [
+      { key: 'remote-1', connectionId: 'id-1', platform: 'harmony', name: 'nova 15' },
+      { key: 'remote-2', connectionId: 'id-2', platform: 'harmony', name: 'Mate 80' },
+      { key: 'android:3', connectionId: 'id-3', platform: 'android', name: 'id-3', model: 'Pixel 9' },
+      { key: 'android:4', connectionId: 'id-4', platform: 'android', name: 'id-4' },
+      { key: 'android:usb:18d1x4ee7:2:4', connectionId: 'usb:18d1x4ee7:2:4', platform: 'android', name: '18d1x4ee7' },
+      { key: 'android:5', connectionId: 'id-5', platform: 'android', name: 'Pixel 9' },
+    ]
+    f.store.overviewTarget = f.store.targets[0]
+  }))
+  const selector = f.host.querySelector('select')
+  assert.deepEqual([...selector.options].map(option => option.textContent),
+    ['nova 15', 'Mate 80', 'Pixel 9', 'workspaceUnnamedDevice', 'workspaceUnnamedDevice', 'Pixel 9'])
+  assert.deepEqual([...selector.querySelectorAll('optgroup')].map(group => group.label), ['HarmonyOS', 'Android'])
+  assert.equal(f.host.querySelector(`#${selector.getAttribute('aria-describedby')}`)?.textContent, 'workspaceDeviceNamesAmbiguous')
+  await act(async () => {
+    selector.value = 'remote-2'
+    selector.dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  assert.equal(f.store.overviewTarget.name, 'Mate 80')
+  assert.equal(selector.title, 'Mate 80')
+  await act(async () => runInAction(() => { f.store.targets = f.store.targets.slice(0, 3) }))
+  assert.equal(selector.hasAttribute('aria-describedby'), false)
 })
 
 test('overview picker supports USB iOS, excludes AirPlay, and disables unsupported sidebar tools', async t => {
@@ -143,11 +171,12 @@ test('overview picker includes USB iPhone but excludes AirPlay, and ready iOS us
   const f=await fixture(t,true)
   await act(async()=>runInAction(()=>{f.store.targets=[{key:'ios:phone',name:'Phone',platform:'ios',transport:'usb'},{key:'ios:airplay-receiver',platform:'ios',transport:'receiver'}];f.store.overviewTarget=f.store.targets[0]}))
   const options=[...f.host.querySelectorAll('option')]
-  assert.deepEqual(options.map(x=>x.value),['ios:phone']);assert.match(options[0].textContent,/iOS/)
+  assert.deepEqual(options.map(x=>x.value),['ios:phone']);assert.equal(options[0].textContent,'Phone')
   const nav=await fixture(t)
   await act(async()=>runInAction(()=>{nav.store.overviewTarget={key:'ios:phone',platform:'ios',transport:'usb',state:'ready'}}))
   assert.equal(nav.host.querySelector('[data-navigation="shell"]').disabled,false)
   assert.equal(nav.host.querySelector('[data-navigation="shell"]').textContent,'iosDeviceFiles')
+  assert.equal(nav.host.querySelector('[data-navigation="files"]'), null)
   assert.equal(nav.host.querySelector('[data-navigation="overview"]').disabled,false)
 })
 

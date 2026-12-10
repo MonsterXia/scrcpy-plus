@@ -142,6 +142,77 @@ test('deadline terminates only the owned host process and reports unconfirmed de
  const file=await fixture(t,'setInterval(()=>{},1000)');const {runHostCommand}=host()
  await assert.rejects(runHostCommand({bin:file,host:'127.0.0.1',port:8710},'h',['install','x.hap'],{...context(),deadline:Date.now()+30}),{code:'TIMEOUT',outcome:'unknown'})
 })
+
+function nativeTransfer(t, kill) {
+ t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+ const child = Object.assign(new EventEmitter(), {
+  pid: 12345, exitCode: null, signalCode: null, stdout: new PassThrough(), stderr: new PassThrough(),
+  kill: t.mock.fn(kill), unref: t.mock.fn(),
+ })
+ const protocol = load('src/common/automation/protocol.ts')
+ const { runHostCommand } = load('src/main/lib/hdc/hostCommand.ts', {
+  '../../../common/automation/protocol': protocol,
+  'node:child_process': { spawn: () => child },
+ })
+ const controller = new AbortController()
+ const pending = runHostCommand({ bin: 'fixture', host: '127.0.0.1', port: 8710 }, 'h', ['file', 'recv'], {
+  ...context(), deadline: Date.now() + 10_000, signal: controller.signal,
+ })
+ let failure
+ void pending.catch(error => { failure = error })
+ return {
+  child, pending, controller, protocol,
+  get failure() { return failure },
+  signals: () => child.kill.mock.calls.map(call => call.arguments[0]),
+ }
+}
+
+test('native HDC cancellation waits for close after escalation', async t => {
+ const transfer = nativeTransfer(t, () => true)
+ transfer.controller.abort()
+ assert.deepEqual(transfer.signals(), ['SIGTERM'])
+ t.mock.timers.tick(5000)
+ await new Promise(setImmediate)
+ assert.deepEqual(transfer.signals(), ['SIGTERM', 'SIGKILL'])
+ assert.equal(transfer.failure, undefined)
+ transfer.child.emit('close', null)
+ await assert.rejects(transfer.pending, { code: 'CANCELLED', outcome: 'unknown' })
+ assert.equal(transfer.child.unref.mock.callCount(), 0)
+})
+
+test('native HDC timeout without close reports unconfirmed cleanup and releases handles', async t => {
+ const transfer = nativeTransfer(t, () => true)
+ t.mock.timers.tick(10_000)
+ t.mock.timers.tick(5000)
+ t.mock.timers.tick(4999)
+ await new Promise(setImmediate)
+ assert.equal(transfer.failure, undefined)
+ t.mock.timers.tick(1)
+ await assert.rejects(transfer.pending, transfer.protocol.UnconfirmedProcessCleanup)
+ assert.deepEqual(transfer.signals(), ['SIGTERM', 'SIGKILL'])
+ assert.equal(transfer.child.stdout.destroyed, true)
+ assert.equal(transfer.child.stderr.destroyed, true)
+ assert.equal(transfer.child.unref.mock.callCount(), 1)
+ transfer.child.emit('close', null)
+ assert.equal(transfer.child.unref.mock.callCount(), 1)
+})
+
+test('native HDC signal errors do not substitute for process closure', async t => {
+ const transfer = nativeTransfer(t, function (signal) {
+  const failure = Object.assign(new Error('Could not send signal'), { code: 'EPERM' })
+  if (signal === 'SIGTERM') throw failure
+  this.emit('error', failure)
+  return false
+ })
+ transfer.controller.abort()
+ t.mock.timers.tick(5000)
+ await new Promise(setImmediate)
+ assert.deepEqual(transfer.signals(), ['SIGTERM', 'SIGKILL'])
+ assert.equal(transfer.failure, undefined)
+ transfer.child.emit('close', null)
+ await assert.rejects(transfer.pending, { code: 'CANCELLED', outcome: 'unknown' })
+})
+
 test('nonzero status and oversized stdout are failures rather than partial successes',async t=>{
  const {runHostCommand}=host()
  const fail=await fixture(t,'process.stdout.write("partial");process.exitCode=2');await assert.rejects(runHostCommand({bin:fail,host:'127.0.0.1',port:8710},'h',['install','x'],context()),{code:'OUTCOME_UNKNOWN'})

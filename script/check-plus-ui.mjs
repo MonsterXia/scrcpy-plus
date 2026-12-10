@@ -90,6 +90,17 @@ try {
         width: 1, height: 1, screenWidth: 1, screenHeight: 1,
         elements: panel === 'layout' ? [{ type: 'XCUIElementTypeButton', name: 'Fixture element', depth: 0 }] : undefined,
       }))
+      ipcMain.removeHandler('runDeviceFiles')
+      ipcMain.removeHandler('cancelDeviceFiles')
+      ipcMain.handle('cancelDeviceFiles', () => {})
+      ipcMain.handle('runDeviceFiles', (_event, key, request) => {
+        const home = key === 'android:a' ? '/sdcard' : ['harmony:a', 'harmony:running'].includes(key) ? '/data/local/tmp' : null
+        if (!home || request.op !== 'list') throw Error('Unexpected file workspace request')
+        const entries = request.path === home
+          ? [{ name: 'Fixture Folder', isDirectory: true, kind: 'directory' }, { name: 'fixture.txt', isDirectory: false, kind: 'file' }]
+          : []
+        return { status: 'listed', entries }
+      })
       ipcMain.handle('getDevices', () => { globalThis.__plusDiscoveryReads++; return { targets, errors: [] } })
       ipcMain.handle('showScreencast', (_, key) => {
         const target = targets.find(target => target.key === key)
@@ -115,7 +126,7 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('[data-device-row]').length === 5 && document.querySelectorAll('[data-session-row]').length === 2)
     const feature = page.locator('[data-navigation="devices"]')
     assert.equal(await feature.locator('svg').count(), 1)
-    assert.equal(await page.locator('nav [data-navigation]').count(), 8)
+    assert.equal(await page.locator('nav [data-navigation]').count(), 9)
     const sidebarCases = []
     for (const width of [960, 1280]) {
       await application.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setSize(width, 850), width)
@@ -188,10 +199,16 @@ try {
     assert.equal(await page.locator('[data-action="start-receiver"]').count(), 0)
     // One selector now lives inside Overview, including both supported platforms.
     await page.locator('[data-navigation="overview"]').click()
-    await page.locator('#workspace-device').selectOption('android:a')
+    const overviewPicker = page.locator('#workspace-device')
+    await overviewPicker.selectOption('android:a')
     await page.waitForFunction(() => document.querySelector('[data-overview-field="ohosVersion"]')?.textContent === 'Android 16 (API 36)')
     assert.equal(await page.locator('[data-navigation="shell"]').isDisabled(), false)
-    assert.equal(await page.locator('#workspace-device option').count(), 7)
+    assert.equal(await overviewPicker.locator('option').count(), 7)
+    const androidLabels = await overviewPicker.locator('optgroup[label="Android"] option').allTextContents()
+    assert.deepEqual(androidLabels.sort(), ['Mi 10 Ultra', 'Offline', 'Pixel 9', 'Pixel 9'])
+    const pickerHint = await overviewPicker.getAttribute('aria-describedby')
+    assert.ok(pickerHint)
+    assert.match(await page.locator(`#${pickerHint}`).innerText(), language === 'zh-CN' ? /部分设备同名或未命名/ : /Some devices have the same name or no name/)
     const readCount = await application.evaluate(() => globalThis.__plusOverviewReads.length)
     await page.evaluate(() => { window.__overviewField = document.querySelector('[data-overview-field="name"]') })
     for (let index = 0; index < 3; index++) {
@@ -215,6 +232,39 @@ try {
         await page.waitForFunction(theme => document.querySelector('[data-workspace]').dataset.theme === theme, theme)
       await page.screenshot({ path: path.join(directory, `${language}-overview-android-${theme}.png`) })
     }
+    await page.locator('[data-navigation="files"]').click()
+    const filePanel = page.locator('#panel-files')
+    const chineseFiles = language === 'zh-CN'
+    const fileTitle = chineseFiles ? '文件' : 'Files'
+    const filePath = filePanel.getByRole('textbox', { name: chineseFiles ? '设备路径' : 'Device path' })
+    const fixtureFolder = filePanel.getByRole('button', { name: 'Fixture Folder' })
+    assert.equal(await page.locator('[data-navigation="files"]').getAttribute('aria-label'), fileTitle)
+    assert.equal(await filePanel.locator('h1').innerText(), fileTitle)
+    await fixtureFolder.waitFor()
+    assert.equal(await filePath.inputValue(), '/sdcard')
+    const renameFile = filePanel.getByRole('button', { name: chineseFiles ? '重命名' : 'Rename', exact: true })
+    await filePanel.getByRole('radio', { name: 'Fixture Folder' }).check()
+    assert.equal(await renameFile.isDisabled(), true)
+    await filePanel.getByRole('radio', { name: 'fixture.txt' }).check()
+    assert.equal(await renameFile.isDisabled(), false)
+    await fixtureFolder.click()
+    await filePanel.getByText(chineseFiles ? '此文件夹为空。' : 'This folder is empty.').waitFor()
+    assert.equal(await filePath.inputValue(), '/sdcard/Fixture Folder')
+    const filePicker = filePanel.locator('#file-workspace-device')
+    const harmonyChoices = filePicker.locator('optgroup[label="HarmonyOS"] option')
+    assert.deepEqual(await harmonyChoices.allTextContents(), ['HUAWEI Mate 80', 'nova 15'])
+    await filePicker.selectOption({ label: 'nova 15' })
+    await fixtureFolder.waitFor()
+    assert.equal(await filePicker.getAttribute('title'), 'nova 15')
+    await filePicker.selectOption({ label: 'HUAWEI Mate 80' })
+    await fixtureFolder.waitFor()
+    assert.equal(await filePath.inputValue(), '/data/local/tmp')
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(theme => main.setSettingsStore('theme', theme), theme)
+      await page.waitForFunction(theme => document.querySelector('[data-workspace]').dataset.theme === theme, theme)
+      await page.screenshot({ path: path.join(directory, `${language}-files-${theme}.png`) })
+    }
+    await page.locator('[data-navigation="overview"]').click()
     await page.locator('#workspace-device').selectOption('ios:01234567-1234567890abcdef')
     await page.waitForFunction(()=>document.querySelector('[data-overview-field="ohosVersion"]')?.textContent==='iOS 26.4')
     assert.equal(await page.locator('[data-navigation="shell"]').isDisabled(),false)
@@ -313,7 +363,7 @@ try {
     assert.deepEqual(errors, [])
     report.cases.push({ language, liveLanguageCases, sidebarCases,
       batchSelection: true, focusWithoutRestart: true, layoutScopeAllSessions: true, stopIsolation: true,
-      iosReceiverAbsent: true, overviewPlatforms: ['android', 'harmony', 'ios-usb'], iosToolPanels: ['application','process','shell','hilog','webview','screenshot','layout'], repeatedDiscoveryPreservesOverview: true,
+      filePanels: ['android', 'harmony'], iosReceiverAbsent: true, overviewPlatforms: ['android', 'harmony', 'ios-usb'], iosToolPanels: ['application','process','shell','hilog','webview','screenshot','layout'], repeatedDiscoveryPreservesOverview: true,
       sameGeometryInBothThemes: true, runtime: await application.evaluate(() => process.versions.electron), passed: true })
     await application.close(); application = undefined
   }

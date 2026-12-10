@@ -5,6 +5,7 @@ import type { ITarget } from 'common/types'
 import store from './store'
 import Devices from './components/devices/Devices'
 import Overview from './components/overview/Overview'
+import DeviceFiles, { DeviceFileRecoveryNotices } from './components/files/DeviceFiles'
 import Screenshot from './components/screenshot/Screenshot'
 import Application from './components/application/Application'
 import Process from './components/process/Process'
@@ -25,6 +26,7 @@ import useHapDrop from '../lib/useHapDrop'
 
 const desktopTools: Record<ToolPage, ComponentType> = {
   application: Application,
+  files: DeviceFiles,
   process: Process,
   shell: Shell,
   layout: Layout,
@@ -55,6 +57,8 @@ const IosTool = observer(function IosTool({ device, page }: { device: ITarget; p
 
   const deviceKey = device.key
   switch (page) {
+    case 'files':
+      return <IosDeviceTools deviceKey={deviceKey} panel="shell" />
     case 'webview':
       return <IosWebTools deviceKey={deviceKey} />
     case 'layout':
@@ -83,7 +87,7 @@ const DeviceArea = observer(function DeviceArea() {
   if (overviewTarget?.platform === 'ios') {
     if (!isToolPage(panel)) return null
     return (
-      <Panel key={overviewTarget.key + '/' + panel} id={panel} active>
+      <Panel key={overviewTarget.key + '/' + panel} id={panel === 'files' ? 'shell' : panel} active>
         <IosTool device={overviewTarget} page={panel} />
       </Panel>
     )
@@ -106,7 +110,7 @@ export default observer(function App() {
   useAndroidTools(ready && isToolPage(panel) && target?.platform === 'android' ? target.key : undefined)
 
   return (
-    <Workspace onOpenSettings={openSettings}>
+    <Workspace onOpenSettings={openSettings} feedback={<DeviceFileRecoveryNotices />}>
       <Panel id="settings" active={panel === 'settings'}>
         <SettingsContent />
       </Panel>

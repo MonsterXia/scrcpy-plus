@@ -26,6 +26,12 @@
   }
 }
 
+.hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--workspace-secondary);
+}
+
 .button {
   display: inline-flex;
   flex-shrink: 0;

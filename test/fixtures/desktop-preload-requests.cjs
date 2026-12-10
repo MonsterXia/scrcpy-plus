@@ -10,6 +10,8 @@ const args = {
   cancelIosWorkspace: ['request'], selectAndroidTools: [null],
   inspectAndroidWebview: ['android:fixture', 123, 'page'], resizeAndroidShell: ['android:session', 24, 80],
   activateHarmonyShell: [session],
+  runDeviceFiles: ['android:fixture', { op: 'list', path: '/sdcard' }, 'request'],
+  cancelDeviceFiles: ['request'],
   getDevices: [], getTargets: [], getOverview: [key], getDeviceOverview: [key],
   getHarmonyWebviewBundle: [key], inspectHarmonyWebview: [key, 123, 'page', 1],
   getMirrorSessions: [], arrangeMirrors: [], getMirrorLayout: [], focusMirror: [key],

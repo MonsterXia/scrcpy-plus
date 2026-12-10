@@ -212,7 +212,7 @@ test('network keys survive real hdckit, getTargets, selection and toolbar option
   assert.equal(store.target.key, OTHER)
   assert.deepEqual(Array.from(store.targets, (target) => target.key), [KEY, OTHER])
   assert.equal(toolbar().select.value, OTHER)
-  assert.equal(toolbar().select.options[`HarmonyOS · Synthetic network target (${OTHER})`], OTHER)
+  assert.deepEqual(toolbar().select.options, [['Synthetic network target', KEY], ['Synthetic network target', OTHER]])
   assert.ok(state.requests.some(({ key, command }) => key === OTHER && command === 'shell param get'))
 })
 

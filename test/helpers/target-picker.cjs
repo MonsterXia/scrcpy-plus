@@ -13,8 +13,9 @@ module.exports = function targetPicker(load, store, notifications) {
   }).default
   const children = Component().props.children
   const select = children.find(child => child?.type === 'select').props
-  const options = Object.fromEntries([select.children].flat(Infinity).filter(Boolean)
-    .map(option => [option.props.children, option.props.value]))
+  const options = [select.children].flat(Infinity).filter(Boolean)
+    .flatMap(child => child.type === 'optgroup' ? child.props.children : [child])
+    .map(option => [option.props.children, option.props.value])
   return { notifications, select: { ...select, options },
     refresh: children.find(child => child?.props?.['data-action'] === 'refresh-devices').props.onClick }
 }
