@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security report · 报告疑似漏洞
+    url: https://github.com/MonsterXia/scrcpy-plus/security/policy
+    about: Find the private reporting instructions before sharing details · 披露细节前请先查看私密报告方式

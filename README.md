@@ -10,35 +10,24 @@ In the development branch, merged mirrors keep each device’s live view and con
 
 The development branch adds iOS USB screenshot/control through WDA and default ReplayKit video. Basic video, input and reconnect checks passed on an iPhone 13; long-duration and cross-platform acceptance remain pending. See [iOS USB setup](docs/scrcpy-plus/ios-usb-wda.md).
 
-The 1.0.5-dev.3 prerelease adds in-app Apple ID sign-in, WDA preparation and renewal while the desktop is running and the iPhone is connected. macOS in-app sign-in, signing/install, startup and real renewal triggered by a controlled test clock have passed; clean-host/DDI, elapsed seven-day renewal and Windows validation remain pending; see [implementation status](docs/maintenance/ios-desktop-provisioning.md).
+Scrcpy Plus supports in-app Apple ID sign-in, WDA preparation and renewal while the desktop is running and the iPhone is connected. macOS in-app sign-in, signing/install, startup and real renewal triggered by a controlled test clock have passed; clean-host/DDI, elapsed seven-day renewal and Windows validation remain pending; see [implementation status](docs/maintenance/ios-desktop-provisioning.md).
 
 Development automation: the shared local service, standalone Node CLI and [MCP stdio adapter](docs/scrcpy-plus/automation/mcp.md) expose sessions, screenshots, input, mirror window layouts, Android and Harmony workspace tools, and USB iOS overview. See the [automation guide](docs/scrcpy-plus/automation/README.md) and [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md). Local simulated workflows pass; physical-device automation and Windows automation end-to-end acceptance remain pending.
 
-## 1.0.5-dev.6 development prerelease
+## Development prereleases
 
-[Download Scrcpy Plus 1.0.5-dev.6](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6) for Windows x64 or Apple Silicon Mac. This release improves USB iPhone input and recovery, adds filters and plain-text export to Application Logs, and temporarily disables wireless AirPlay reception. [Release notes](docs/releases/1.0.5-dev.6.md)
+Windows x64 and Apple Silicon Mac installers are available for the two most recent prereleases.
 
-## 1.0.5-dev.5 development prerelease
+| Version | Changes |
+| --- | --- |
+| [v1.0.5-dev.6](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6) | Improves USB iPhone input and recovery, adds filters and plain-text export to Application Logs, and temporarily disables wireless AirPlay reception. [Release notes](docs/releases/prereleases.md#v105-dev6) |
+| [v1.0.5-dev.5](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5) | Adds USB iPhone workspace tools and merged-window PNG capture. The standalone CLI and MCP client expose 44 operations and include the agent command reference. [Release notes](docs/releases/prereleases.md#v105-dev5) |
 
-[Download Scrcpy Plus 1.0.5-dev.5](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5) for Windows x64 or Mac Apple Silicon. This release adds USB iPhone workspace tools and merged-window PNG capture. CLI and MCP now expose 44 operations in total. The standalone client includes the agent command reference. [Release notes](docs/releases/1.0.5-dev.5.md)
+Enable **Beta Update** to check for prereleases. The updater opens the release page for manual installation. The standalone CLI/MCP client requires Node.js 22.12 or later and a matching desktop app running on the same computer. See the [prerelease archive](docs/releases/prereleases.md) for earlier changes and verification records.
 
-## 1.0.5-dev.4 development prerelease
+**Moving from Harmony to Plus:** Plus uses its own profile (`~/Library/Application Support/Scrcpy Plus` on macOS, `%APPDATA%\Scrcpy Plus` on Windows). Harmony settings require manual setup in Plus. Existing Plus installations continue using their Plus profile.
 
-[Download Scrcpy Plus 1.0.5-dev.4](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.4) for Windows x64 or Mac Apple Silicon. This release adds seven Android workspace tools, keyboard-accessible mirror controls, and improved USB iPhone recovery. The standalone CLI and MCP client expose 40 operations. See the [release notes](docs/releases/1.0.5-dev.4.md) for scope and device coverage.
-
-## 1.0.5-dev.3 development prerelease
-
-**[Scrcpy Plus 1.0.5-dev.3 is available](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.3).** It adds in-app iPhone preparation and WDA renewal, iOS reconnect fixes, adaptive Plus icons, shared dialogs, and the migrated Plus update source. Mac arm64 packages passed Developer ID signing, Apple notarization and Gatekeeper verification; Windows x64 packages remain unsigned. See the [release record](docs/releases/1.0.5-dev.3.md) for current validation and device limitations. Stable Latest stays 1.0.4.
-
-## Earlier 1.0.5-dev.2 development prerelease
-
-**[Scrcpy Plus 1.0.5-dev.2 is available](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.2).** See the [release record](docs/releases/1.0.5-dev.2.md) for source, artifact checks and acceptance boundaries. Stable Latest remains **Scrcpy Harmony 1.0.4**.
-
-This release includes Android/Harmony mirroring, iOS AirPlay, USB iPhone overview, the unified workspace, instant language switching, and the standalone Node CLI/MCP client. USB WDA screenshots/control and ReplayKit video are experimental and require a separately signed Runner; physical control/video acceptance remains pending.
-
-**Moving from Harmony to Plus:** the apps have different installation and configuration identities. Keep the old Harmony installation and settings; Plus creates its own profile (`~/Library/Application Support/Scrcpy Plus` on macOS, `%APPDATA%\Scrcpy Plus` on Windows). Settings are not automatically migrated from Harmony. Existing Plus development installations keep their Plus profile. The updater opens the release page for manual installation; it does not install updates automatically.
-
-Choose the Windows x64 EXE or macOS arm64 DMG for your computer. The optional `scrcpy-plus-cli-1.0.5-dev.2.tgz` contains both CLI and MCP clients and requires Node >=22.12 and the running desktop app. Signature and validation results are recorded per release; WDA signing products are not distributed in the desktop installer.
+![1.0.5 application workspace — simulated data](docs/design/1.0.5-evidence/applications-en-dark-compact-final.jpg)
 
 ---
 
@@ -53,11 +42,6 @@ Choose the Windows x64 EXE or macOS arm64 DMG for your computer. The optional `s
 Scrcpy Harmony is a graphical HDC desktop tool for HarmonyOS devices, bringing together screen mirroring, device control, app management, logs, and debugging tools.
 
 [Download](https://github.com/MonsterXia/scrcpy-plus/releases/latest) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/MonsterXia/scrcpy-plus/issues)
-
-
-**1.0.5-dev.1 pre-release:** fixes app icon lookup and UITest agent compatibility, including protection for active external tool sessions. The 1.0.5 series delivers the approved desktop workspace design. See the [workspace guide](docs/user-guide-1.0.5.md), [phased roadmap](docs/superpowers/plans/2026-11-03-v1.0.5-ui-roadmap.md), and [validation record](docs/maintenance/v1.0.5-ui-completion.md). Screen mirroring and update windows retain their existing design. Download [dev.1](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.1); see its [validation record](docs/releases/1.0.5-dev.1.md). Stable Latest remains 1.0.4.
-
-![1.0.5 application workspace — simulated data](docs/design/1.0.5-evidence/applications-en-dark-compact-final.jpg)
 
 ### Features
 
@@ -87,8 +71,6 @@ Installers include HDC and the required device resources; Node.js is not needed 
 **Windows packages are unsigned. macOS packages use ad-hoc signing, without Developer ID or notarization.** System installation warnings may still appear. Verify the download source and checksums; see the [1.0.4 release report](docs/releases/1.0.4.md) for publication status and actual validation results.
 
 **[1.0.4 is now available as the stable Latest release](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.4).** Three-platform installation and direct upgrade/update checks passed; signing and device-validation limitations remain documented in the release report.
-
-The following describes the historical Harmony **1.0.5-dev.1** pre-release. It retains the 1.0.4 features: H.264 mirroring with JPEG fallback, keyboard/IME and clipboard input, HAP drag-and-drop installation, guarded recovery of idle mirroring sessions, bounded app-store requests, English/Chinese language selection, and visible **Beta Update: On/Off** state with aligned menu labels. Choose [stable 1.0.4](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.4) or [development 1.0.5-dev.1](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.1) to upgrade; settings use the same application directory. Beta Update is in the application menu, defaults to off and is required to discover development releases. See the [release evidence and limitations](docs/releases/1.0.5-dev.1.md).
 
 Version **1.0.3** remains available as the recovery version before dependency source migration. If switching from ECHO, configure settings again: its separate configuration directory is not migrated automatically. Device compatibility and pending validation are listed in the release report; include your version and commit when reporting a problem.
 
@@ -183,6 +165,10 @@ npm run pack -- --no-publish
 Release installers use the separate manual **Release Build** workflow on `master`. Its Mac arm64 job requires Developer ID signing and Apple notarization for the app and DMG, validates Gatekeeper and final update metadata, then uploads artifacts. Ordinary PR CI keeps ad-hoc packaging without notarization. See [release CI setup and operation](docs/maintenance/macos-release-ci.md).
 
 See the [build guide](docs/build-guide.md) for a clean checkout, Windows shell configuration and troubleshooting, and the [maintainer reference](.agents/skills/scrcpy-plus-project/references/development.md) for validation scripts and CI details.
+
+## Community
+
+[Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a security issue](SECURITY.md) · [Accessibility](ACCESSIBILITY.md)
 
 ## Origins and maintenance
 
