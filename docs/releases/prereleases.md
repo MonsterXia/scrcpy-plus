@@ -18,7 +18,7 @@
 
 ## v1.0.5-dev.6
 
-[下载开发版 / Download the prerelease](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6)
+[源码标签 / Source tag](https://github.com/MonsterXia/scrcpy-plus/tree/v1.0.5-dev.6)
 
 ### 中文
 
@@ -42,7 +42,7 @@ Windows x64 与 macOS arm64 的安装、启动和 dev.5 原位升级已通过。
 
 Installation, startup and in-place upgrade from dev.5 passed on Windows x64 and Apple Silicon Mac. The Mac app and DMG passed Developer ID, notarization and Gatekeeper checks. The Windows installer is unsigned. The standalone CLI/MCP client verified all 44 tools on both platforms. Physical-device coverage remains pending.
 
-[Release Build](https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850497091) · [dev.5 upgrade CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850513636) · [SHA-256 checksums](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.6/SHA256SUMS.txt)
+[Release Build](https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850497091) · [dev.5 upgrade CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/47850513636) · [SHA-256 checksums](1.0.5-dev.6-evidence.json)
 
 | Installer | SHA-256 |
 | --- | --- |
@@ -59,7 +59,7 @@ Published as a GitHub prerelease. Both Windows x64 and Apple Silicon Mac upgrade
 
 ## v1.0.5-dev.5
 
-[下载开发版 / Download the prerelease](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5) · [SHA-256](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.5/SHA256SUMS.txt)
+[源码标签 / Source tag](https://github.com/MonsterXia/scrcpy-plus/tree/v1.0.5-dev.5) · [SHA-256](1.0.5-dev.5-evidence.json)
 
 ### 中文
 
@@ -358,7 +358,7 @@ Windows未签名；Mac实际有效ad-hoc，无Developer ID或公证。实际签�
 * 修复换电脑后无本机 journal 的空闲投屏残留恢复，串行化设备端回收，并兼容已被另一恢复清理的会话。
 * 商店不可达时限制查询时间、取消底层连接并在冷却期返回本地应用信息；网络恢复后无需重启应用。
 * macOS 无开发者证书的构建显式使用 ad-hoc 签名，安装验收要求完整签名校验通过；这不等同于 Developer ID 签名或公证。
-* 继续保留跨固件、Windows 内网真机、两台物理电脑切换及离线真实图标的待验收边界。发布状态见[记录](../releases/prereleases.md#v104-dev3)。
+* 继续保留跨固件、Windows 内网真机、两台物理电脑切换及离线真实图标的待验收边界。
 
 ## v1.0.4-dev.2
 
