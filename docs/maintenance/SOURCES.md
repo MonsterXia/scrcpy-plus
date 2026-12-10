@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-11 用户要求同步修正应用日志按钮及说明，并核查 macOS 全量审查的遗留问题。Windows 回归、历史快照核对和仍待现场验证的项目见[审查复核](code-review-2026-12-10/full/README.md#windows-复核2026-12-11)。
+
 2026-12-10 用户要求合并开发预发布文档、最多保留两个公开预发布，并确认清理 `v1.0.5-dev.0` 至 `v1.0.5-dev.4` 的 GitHub Release 与附件。操作结果和在线验证见[主 Runbook](../../RUNBOOK.md#预发布归档与保留2026-12-10)，版本证据见[预发布记录](../releases/prereleases.md)。
 
 2026-12-10 用户要求切换到最新 master，按 Runbook 修复已发现的问题。基线为 PR #322 合入后的 `0ec20a66`。本轮修复的独立审查与 CI 见 [PR #323](https://github.com/MonsterXia/scrcpy-plus/pull/323)。补修的设备采集会话、Windows 插件重建和本机验收见[主干复核](../../RUNBOOK.md#主干合入后复核2026-12-10)。

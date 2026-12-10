@@ -16,15 +16,23 @@ def msbuild():
     executable = shutil.which("MSBuild.exe")
     if executable:
         return executable
-    vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
-    location = subprocess.check_output([
-        str(vswhere), "-latest", "-products", "*", "-requires",
-        "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-find", r"MSBuild\**\Bin\MSBuild.exe",
-        "-utf8",
-    ], encoding="utf-8-sig").splitlines()
-    if not location:
-        raise RuntimeError("Install MSBuild and Visual C++ x86/x64 build tools")
-    return location[0]
+    vswhere = shutil.which("vswhere.exe")
+    if not vswhere:
+        program_files = os.environ.get("ProgramFiles(x86)") or os.environ.get("ProgramFiles")
+        if program_files:
+            installed = Path(program_files) / "Microsoft Visual Studio/Installer/vswhere.exe"
+            if installed.is_file():
+                vswhere = str(installed)
+    if vswhere:
+        location = subprocess.check_output([
+            vswhere, "-latest", "-products", "*", "-requires",
+            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-find", r"MSBuild\**\Bin\MSBuild.exe",
+            "-utf8",
+        ], encoding="utf-8-sig").splitlines()
+        if location:
+            return location[0]
+    raise RuntimeError("Install Visual Studio Build Tools with MSBuild, C++ x86/x64 tools and a Windows SDK, "
+                       "or run from a configured Developer Command Prompt")
 
 
 def build(output):
@@ -52,4 +60,7 @@ def build(output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    build(parser.parse_args().output)
+    try:
+        build(parser.parse_args().output)
+    except RuntimeError as error:
+        parser.exit(1, f"{error}\n")

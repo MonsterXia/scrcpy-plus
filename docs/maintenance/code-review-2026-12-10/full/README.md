@@ -51,8 +51,16 @@ node script/test-licia.mjs --fallback
 npm run check:automation-package
 ```
 
+## Windows 复核（2026-12-11）
+
+在 `master` 基线 `d38465aa` 上核对合入情况：131 组登记项的实现已随 [PR #322](https://github.com/MonsterXia/scrcpy-plus/pull/322) 和 [PR #323](https://github.com/MonsterXia/scrcpy-plus/pull/323) 合入。两份哈希清单对应审查结束时的快照；从 `e9f073f9` 的 Git 对象读取原始字节后，3,756 个文件和 704 个 ZIP 成员与清单逐项一致。[基线主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48589353942) 的测试及 lint 通过，双平台打包任务按条件跳过。
+
+Windows 全量 Node 测试首轮发现一处 macOS 未暴露的回归测试故障：TypeScript 使用正斜杠请求内存中的测试文件，Licia 测试用反斜杠路径作精确匹配，导致声明契约未得到检查。统一解析为本机绝对路径后，2,673 项中 2,653 通过、20 跳过、0 失败，包括 macOS 跳过的 4 项 Windows HDC 包装器用例。复验命令为 `node --test --test-concurrency=4 test/*.test.cjs`。[声明契约用例](../../../../test/licia-j-r-contract.test.cjs)
+
+本机缺少 MSBuild 和 Visual Studio Installer，原 Nsis7z 重建脚本在查找工具时直接报文件不存在。现在会检查 PATH 和标准安装位置，找不到工具时列出所需组件。已验证工具发现分支、缺少工具时的实际退出结果，以及锁定源码 ZIP 可应用补丁。原生 DLL 编译及安装、升级和卸载仍待具备工具链的 Windows 环境验证。[重建脚本](../../../../vendor/nsis/rebuild-nsis7z.py)
+
 ## 待现场验收
 
-- Windows x64 安装、升级、卸载、HDC 命令包装器，以及 USB 拔插、驱动与冻结助手行为。Nsis7z 交叉链接、安装器宏及双层测试包已验证。Windows MSBuild 和完整应用安装链待现场验证。[归档与二进制记录](archives.md)
+- Windows x64 安装、升级、卸载，以及真实 HDC 设备的 USB 拔插、驱动与冻结助手行为。Nsis7z 交叉链接、安装器宏及双层测试包已验证。Windows MSBuild 和完整应用安装链待现场验证。[归档与二进制记录](archives.md)
 - Android、HarmonyOS 和 iOS 真机的同键换机、切用户、长传输、摄像头或音频异常、编码器恢复。现有回归使用合成设备或原生编译，现场验收步骤在各专题。[设备](../follow-up/devices.md)、[桌面](../follow-up/desktop.md)、[文件](../follow-up/files.md)
 - 签名、公证、真实升级源、远端 CI 和跨平台图形交互。本文记录工作区修复及本地验收，发布候选的提交、签名制品和现场结果按主 Runbook 回填。[交付](../follow-up/delivery.md)、[维护入口](../../../../RUNBOOK.md)

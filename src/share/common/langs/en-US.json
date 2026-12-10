@@ -88,7 +88,7 @@
   "applicationLogsLevelUnknown": "Unclassified",
   "applicationLogsNoMatches": "No logs match the current filters.",
   "applicationLogsOutput": "Log output",
-  "applicationLogsSaveResults": "Save results…",
+  "applicationLogsSaveResults": "Save results",
   "applicationLogsSaved": "Log results saved.",
   "applicationLogsSearch": "Search logs",
   "applicationLogsTextFile": "Text files",
