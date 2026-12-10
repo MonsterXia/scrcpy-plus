@@ -41,6 +41,27 @@ test('Harmony workspace reports actual renderer status and retries with a fresh 
   h.close()
 })
 
+test('retrying a same-key Harmony screencast binds the new document to the selected connection', async () => {
+  const h = screencastMain()
+  const first = { key: 'device', name: 'Original', connectionGeneration: 1, brand: 'Old brand', ohosVersion: '', sdkVersion: '' }
+  const replacement = { key: 'device', name: 'Replacement', connectionGeneration: 2, ohosVersion: '', sdkVersion: '' }
+  h.show(first)
+  const win = h.current()
+  const target = () => h.invoke('getScreencastTarget', [], win)
+  const before = await target()
+  await h.invoke('reportScreencastState', [before.documentGeneration, 'error'], win)
+  h.show(replacement)
+  const after = await target()
+  assert.equal(h.current(), win)
+  assert.notEqual(after.documentGeneration, before.documentGeneration)
+  assert.equal(after.connectionGeneration, 2)
+  assert.equal(after.name, 'Replacement')
+  assert.equal(after.brand, undefined)
+  assert.equal(after.mirrorTitle, before.mirrorTitle)
+  assert.deepEqual(after.mirrorHeading, before.mirrorHeading)
+  h.close()
+})
+
 test('Harmony does not reload the renderer while its existing capture is stopping', async () => {
   const stop = Promise.withResolvers()
   let holdStop = false

@@ -129,7 +129,9 @@ export function showWin(target: ITarget, gui = true) {
     if (!gui) return
     if (current.state === 'stopping') throw new Error('Screencast is stopping')
     if (current.state === 'error') {
+      const { mirrorTitle, mirrorHeading } = current.target
       retireDocument(current, 'starting')
+      current.target = { ...target, mirrorTitle, mirrorHeading }
       loadPage(current.window, { page: 'screencast' })
     }
     return focus(current)

@@ -30,7 +30,7 @@ LICENSE	资料/证据	文件字节及摘要	—	20b067f86de375aae6db0f283ab2e65d
 LICENSES/MIT.txt	资料/证据	文件字节及摘要	—	b013fd50de3feefcfd287b2d195d32db6ddaef47ef3f042d848c3f99efde4841
 README.md	资料/证据	文件字节及摘要	—	266a40c7c9a9c845757b25923037c5dc3b665aee8fae0df9061e160b916f31d9
 README_ZH.md	资料/证据	文件字节及摘要	—	49a1c4a6ed002499cba836a40bc806e8d98d575a1b620f8bdf69a6e7122f56c2
-RUNBOOK.md	资料/证据	文件字节及摘要	—	deee9380f20c084e121fe61a1778bc1af5e3a819c7e07e833ff12f1b34c83adf
+RUNBOOK.md	资料/证据	文件字节及摘要	—	3b11529eb33194b11fe1d2e437995a4a5be9638951cda8ee8c86f52f358de8d6
 build/ScrcpyPlus.icon/Assets/front.svg	制品/资源	xml	—	af56042225c20867cde22f22a6b70fe2431a1b9ca4becdef92df00d7513cafd8
 build/ScrcpyPlus.icon/Assets/plus.svg	制品/资源	xml	—	f96e2b8c6315776d4d5170d4e8548df53dc6dafe68c039d980d31f5c57535452
 build/ScrcpyPlus.icon/Assets/rear.svg	制品/资源	xml	—	1a624a69590ec88449e3ace6ddc27a0fef5b63ee330e9fa7ed41fe16c13ca8d4
@@ -151,7 +151,7 @@ docs/maintenance/M4-1-audio.md	资料/证据	文件字节及摘要	—	47ac057af
 docs/maintenance/M4-2-text-input-lifecycle.md	资料/证据	文件字节及摘要	—	7d1c701a097a0cbc173077fab62794f1685e00949df79aadaf6a991bba334325
 docs/maintenance/M4-2-text-input.md	资料/证据	文件字节及摘要	—	5a500b5f4c66ad583f809f89dceae0e9f7d4b0f0c3ce30c1baa3e9ca6702d091
 docs/maintenance/M4-3-file-download.md	资料/证据	文件字节及摘要	—	76700b6912c774826cede63af4ddc10d67efea3470c87beadc23cef904602d0d
-docs/maintenance/SOURCES.md	资料/证据	文件字节及摘要	—	5ddf2facca4c1d15fb2f56738f52c1fcf7cba4cd60d137f308ba3b79bce2d476
+docs/maintenance/SOURCES.md	资料/证据	文件字节及摘要	—	7c7b96080725738a244dfdcb29845a97c3b741cc889d838046998e3fa1a88951
 docs/maintenance/agent-automation-android-codex-2026-11-16.md	资料/证据	文件字节及摘要	—	bfcccaeaf8563770277f28173696d8ff7e237ac42ae94422c57057be3237f3e7
 docs/maintenance/agent-automation-device-acceptance-2026-11-16.md	资料/证据	文件字节及摘要	—	61e771ed622c31457c2ac57d61da9cec4d242a48b0c6784871545a2503efe21a
 docs/maintenance/agent-automation-pr-2026-11-16.md	资料/证据	文件字节及摘要	—	dacc5f19f86a3e3434ef23e64b784704439beb7d16adcbee11ef8a59294ba6f9
@@ -181,7 +181,7 @@ docs/maintenance/code-review-2026-12-10/follow-up/README.md	资料/证据	文件
 docs/maintenance/code-review-2026-12-10/follow-up/automation.md	资料/证据	文件字节及摘要	—	6a94f921f10a9d81677edfde53dd6b4e2a1f0bf7744fb0a7e6b9f2ac3014af56
 docs/maintenance/code-review-2026-12-10/follow-up/delivery.md	资料/证据	文件字节及摘要	—	d7cb5acbd71628421e4f90e342ae6031ff8b44c93968780343a20c319a7c31a2
 docs/maintenance/code-review-2026-12-10/follow-up/desktop.md	资料/证据	文件字节及摘要	—	5d304efb54d838b0d97bf575eff73f3c41f74221edb660c359af6d5582507bf7
-docs/maintenance/code-review-2026-12-10/follow-up/devices.md	资料/证据	文件字节及摘要	—	337da86e80ef1fec85e30e4ff469c0345cbfa2beb5f13375b67b0a12209631d7
+docs/maintenance/code-review-2026-12-10/follow-up/devices.md	资料/证据	文件字节及摘要	—	16be7f3566f4043c3d7b6d530ec7c809742e0375a1d8814e498250d990b5f7c7
 docs/maintenance/code-review-2026-12-10/follow-up/files.md	资料/证据	文件字节及摘要	—	7b93aaad978e8609dd57ccda214147952fce149385708d7f905a90c739767b43
 docs/maintenance/code-review-2026-12-10/follow-up/vendor-source-coverage.tsv	资料/证据	文件字节及摘要	—	c940427162e49a035dcaee2a47f7051b0a96a77d3bc735f8acda3213582ffd93
 docs/maintenance/code-review-2026-12-10/follow-up/vendor.md	资料/证据	文件字节及摘要	—	92150de4b71a0ef48a8a74da23d9b1da4a44ba36c54abe85d57885bda24b449c
@@ -189,7 +189,7 @@ docs/maintenance/code-review-2026-12-10/full/README.md	资料/证据	文件字�
 docs/maintenance/code-review-2026-12-10/full/application-and-build.md	资料/证据	文件字节及摘要	—	fbc4823d467b3f20b76df36051768ff4088bf9d1f17283e8ed02902ce86e9e58
 docs/maintenance/code-review-2026-12-10/full/archives.md	资料/证据	文件字节及摘要	—	a0c094c58d3b5152167daa7f3fa7c43ac23aa38c2f1ee576eec478c0a042eee7
 docs/maintenance/code-review-2026-12-10/full/delivery-files.tsv	资料/证据	文件字节及摘要	—	ef12a55f6416c9427d225b1f50ae84c773ab8245f71971dae25bfa504d77a18f
-docs/maintenance/code-review-2026-12-10/full/delivery-scripts.md	资料/证据	文件字节及摘要	—	1393bae39f4946389b7c570b7224038464696c24f626e7bf8970af38ba5e8e44
+docs/maintenance/code-review-2026-12-10/full/delivery-scripts.md	资料/证据	文件字节及摘要	—	a822261b75f3b9c9564cf02e3a07087765fae10776f0744a41d184d0287e54f0
 docs/maintenance/code-review-2026-12-10/full/desktop-files.tsv	资料/证据	文件字节及摘要	—	08cbe56c6e3759068f8b84e125c633a351b4c35735e4955d4110d998f5e7aefa
 docs/maintenance/code-review-2026-12-10/full/device-files.tsv	资料/证据	文件字节及摘要	—	ee52c37c3c88b16c62838b535d6e720657999ace82faf2298b87b4604df71b69
 docs/maintenance/code-review-2026-12-10/full/licia-a-i.md	资料/证据	文件字节及摘要	—	f0c6796b155e4ba5f4c614f29f8777944e9db484eb13b29a5ac69fa34b812ee2
@@ -200,7 +200,7 @@ docs/maintenance/code-review-2026-12-10/full/licia-s-z.md	资料/证据	文件�
 docs/maintenance/code-review-2026-12-10/full/licia-s-z.tsv	资料/证据	文件字节及摘要	—	f247c3bcb0ec13a55c9729f24ab16dcb4c846d0acad3499814a54dd2679468ae
 docs/maintenance/code-review-2026-12-10/full/runtime-files.tsv	资料/证据	文件字节及摘要	—	dcd2c7708837fd1b7477dfdf21011b57117d488c7875c498ae2aaad3773380e6
 docs/maintenance/code-review-2026-12-10/full/tango-files.tsv	资料/证据	文件字节及摘要	—	65cf5fdbd3acab9368142a90adf5a101d08b0f89b4b31e1845e5a4c04d4e46a8
-docs/maintenance/code-review-2026-12-10/full/test-files.tsv	资料/证据	文件字节及摘要	—	c2dea4c07fc30b04e9ded7c88d183811ea97df3a8f08c374c6c10187280dada0
+docs/maintenance/code-review-2026-12-10/full/test-files.tsv	资料/证据	文件字节及摘要	—	d7b6d8d17c91b122b9c702aa2d4f37b9bf63177f60aa0695778e7969e0401b0b
 docs/maintenance/code-review-2026-12-10/full/verify-coverage.py	源码	python-ast	—	495873a673741808cbfcbf456c89e66351b414e3664ae8be735c6d563dae7e0f
 docs/maintenance/cross-host-capture/foreign-session-recovered.json	配置/数据	json-keys	—	7041ec8ce61f387f7813baa2dd0488abdc1441630d2d1773cc39fd566724d70c
 docs/maintenance/cross-host-capture/host-a-crash.json	配置/数据	json-keys	—	2c1f881b59df1cf30e077c1baef7afd12c8a3892b85c0eb7dac513bb2cb06d6d
@@ -1120,7 +1120,7 @@ src/main/window/mergedMirrors.ts	源码	typescript-ast+eslint；相对模块引�
 src/main/window/mirrorLayout.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	e920dea8485dc3b1490a511fabdcfdeaec7503a86e40ccf982e26abc67b9ddc6
 src/main/window/mirrorTitle.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	478d1faa2d18dfbc3d071c05d1b92555ee683d24d5a87dfa944acbd32619603e
 src/main/window/nativeMirror.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	ad3eedf5b34053380fd6e25a1817bb33a585366a4cea40b7ae20073c8ce1b82c
-src/main/window/screencast.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	685f72e87b554b576504971bb7fd5fe805bb3127a497d699de7fe5cbd330d00f
+src/main/window/screencast.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	20d046cc884e70319a753d32da7b8fa114af2617099ec33d1b43cbe11e9c88ac
 src/main/window/screencastBounds.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	a0bafeb86c0c27131e2f98771a90ae2268e7c50483eb638f50463baa279700d6
 src/main/window/update.ts	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则；应用tsc	—	ad129a7b695716e38f5a1f3568764cdd8e6b741ff5a25e4b070b7a84a2f7c476
 src/mcp/base64-format.mjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	—	3f320f9c39195145aff474339b17b3c326b0fe8bc9fcc115e95cb61b2b6be542
@@ -1644,7 +1644,7 @@ test/screencast-lifecycle.test.cjs	源码	typescript-ast+eslint；相对模块�
 test/screencast-pointer-position.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:8	57d09b329756bf5110830938c3be7ba6790852c04c2fefa2a180d47172b79cb0
 test/screencast-preparation.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:3 no-promise-executor-return:1	c76113b9bf7a68f65d60d0b83339a847b8704a230c4de60d89d7e2d3a375fe30
 test/screencast-quality.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:7	5239bb282ecf73924ea34036e77c915d16fc38598f071b762928b0634cd31928
-test/screencast-window-lifecycle.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:11	5a7286cd25cebd3b2692b092e1e3258cadc1e724713d25b87fe1257d2ea276e7
+test/screencast-window-lifecycle.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:12	c2fd024da60b0d3fc59f1349315d87bfe7e920c4e2e68c57973d863678ce16f9
 test/screencast.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:9 no-promise-executor-return:2	55608fdf0648fb5525bd991e39e5ec851decb8e9b188006c54a7729e9e48d698
 test/screenshot-clipboard.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:5 no-promise-executor-return:1	ea54b6567806cc2d8fb964c0657a84af96326e25cfcbdaeb14b0ebbbfdfadd0b
 test/settings-page.test.cjs	源码	typescript-ast+eslint；相对模块引用；类型感知Promise规则	no-floating-promises:5 no-promise-executor-return:2	5c7250ba58c09941165d600faf7dfa4486639aceb889eadd61382a1cfc317c48

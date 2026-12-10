@@ -18,6 +18,8 @@
 
 - **已修复 · 本机验证。** HarmonyOS 应用、进程与 HAP 入口传递原连接代际。HDC Shell 等待设备就绪后再次检查代际，原生安装和卸载在实际派发前再检查，含大写扩展名的 HAP 暂存。合成清除和卸载旧确认零写入，回环设备在 readiness 等待期间换代时未发送旧命令。 [应用回归](../../../../test/bundles.test.cjs)、[回环派发回归](../../../../test/echo-hdc-command-dispatch.test.cjs)
 
+独立审查补查了出错投屏窗口的重试入口。同键设备重连后，旧窗口曾在重载时继续向工具栏和 HAP 拖放返回上一次的连接代际。现在重试从新选择的设备替换完整目标信息，保留窗口已分配的标题和标题栏文本。回归先在旧实现读到代际 1，修复后读到代际 2，旧品牌字段也已清除。窗口生命周期、工具文档和拖放三组本机测试共 24 项通过。[审查意见](https://github.com/MonsterXia/scrcpy-plus/pull/322#discussion_r4869315189) · [回归](../../../../test/screencast-window-lifecycle.test.cjs)
+
 ## DEV2-03 HarmonyOS 应用操作可把空回执报告为成功
 
 - **P2 · 合成生产应用命令复现。** 桌面路径只排除可识别的失败文本。自动化路径则要求退出状态。测试将设备回复替换为空字符串，桌面启动、停止、清除数据和清缓存均完成而未抛错，界面随后能显示清除成功。[命令结果验证](../../../../src/main/lib/hdc/bundle.ts#L150-L162)、[清除成功反馈](../../../../src/renderer/main/components/application/Application.tsx#L96-L103)
