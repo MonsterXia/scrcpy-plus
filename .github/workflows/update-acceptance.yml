@@ -1,93 +1,62 @@
 name: Packaged update acceptance
-
+run-name: Verify and stage the dev.7 draft from 889245ce
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
-
+  actions: read
 jobs:
-  update:
-    name: update-${{ matrix.platform }}-${{ matrix.arch }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            platform: win
-            arch: x64
-            extension: exe
-            sha256: f9f2bac1bf6731c55851d4e22bd62f242b1145061fef2570ee603d34f97be4e8
-          - os: macos-15
-            platform: mac
-            arch: arm64
-            extension: dmg
-            sha256: 5e9a04cad17fdd827bb4ab52b9679022ae6fae83f6e9b15f75690c49af1aefb2
-          - os: macos-15-intel
-            platform: mac
-            arch: x64
-            extension: dmg
-            sha256: 57a1fa3ea0de284aeb103afeff49a0c37127131101ac287ebd98692c1da32ab4
-    env:
-      EXPECTED_ARCH: ${{ matrix.arch }}
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      ACCEPTANCE_OUTPUT: release/update-acceptance
-      BUILT_INSTALLER: previous/release/1.0.1/Scrcpy Harmony-1.0.1-${{ matrix.platform }}-${{ matrix.arch }}.${{ matrix.extension }}
-      PUBLISHED_INSTALLER: release/update-acceptance/Scrcpy-Harmony-1.0.2-${{ matrix.platform }}-${{ matrix.arch }}.${{ matrix.extension }}
-    defaults:
-      run:
-        shell: bash
+  assemble-draft:
+    if: github.repository == 'MonsterXia/scrcpy-plus' && github.ref == 'refs/heads/codex/release-1.0.5-dev.7-operations'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - uses: ./.github/actions/release-node
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          ref: b81c6563e7502819142d651aad15a6b4d45f33bf
-          path: previous
-          submodules: recursive
-          persist-credentials: false
-      - name: Install fixed 1.0.1 source dependencies
-        working-directory: previous
-        run: npm ci --no-audit --no-fund
-      - name: Prepare Windows resources
-        if: runner.os == 'Windows'
-        working-directory: previous
-        run: npx --no-install zx --shell "C:/Program Files/Git/bin/bash.exe" script/resources.mjs
-      - name: Prepare macOS resources
-        if: runner.os == 'macOS'
-        working-directory: previous
-        run: npm run init
-      - name: Build genuine 1.0.1 distribution
-        working-directory: previous
-        run: npm run build
-      - name: Package genuine 1.0.1 installer
-        working-directory: previous
-        run: npm run pack -- --no-publish
-      - name: Download published 1.0.2 installer
-        run: |
-          mkdir -p "$ACCEPTANCE_OUTPUT"
-          curl --fail --location --retry 3 --output "$PUBLISHED_INSTALLER" "https://github.com/MonsterXia/scrcpy-harmony/releases/download/v1.0.2/${PUBLISHED_INSTALLER##*/}"
-      - name: Check available update, network error and recovery in 1.0.1
-        run: node script/install-update-check.mjs "$BUILT_INSTALLER" 1.0.1 "$ACCEPTANCE_OUTPUT/1.0.1"
-      - name: Check no update, network error and recovery in published 1.0.2
-        # Retain the second version's evidence even when the first version fails.
-        if: ${{ !cancelled() && hashFiles(env.PUBLISHED_INSTALLER) != '' }}
+          node-version: '22'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Download verified artifacts and upgrade reports
         env:
-          EXPECTED_HASH: ${{ matrix.sha256 }}
-        run: node script/install-update-check.mjs "$PUBLISHED_INSTALLER" 1.0.2 "$ACCEPTANCE_OUTPUT/1.0.2" "$EXPECTED_HASH"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: ${{ !cancelled() }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d=script/dev7-release
+          gh run download 48714159583 -D "$d/candidate"
+          python "$d/fetch-artifacts.py" "$d/config.json"
+      - name: Verify installers, metadata, blockmaps, CLI, signing and relink kits
+        run: node script/dev7-release/prepare-assets.mjs script/dev7-release/config.json
+      - name: Check CI and installed upgrades, acquire release lock and create an unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python script/dev7-release/draft.py draft
+      - name: Upload, download and hash all sixteen draft assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d=script/dev7-release
+          python "$d/draft.py" upload
+          python "$d/verify-release.py" "$d/config.json" "$(cat "$d/draft-id.txt")" draft
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
         with:
-          name: update-${{ matrix.platform }}-${{ matrix.arch }}
-          if-no-files-found: error
+          name: dev7-draft-evidence
+          if-no-files-found: warn
           path: |
-            release/update-acceptance/**/report.json
-            release/update-acceptance/**/installer.json
-            release/update-acceptance/**/*.log
-            release/update-acceptance/**/*.png
-            previous/release/1.0.1/*.exe
-            previous/release/1.0.1/*.dmg
+            script/dev7-release/build-source.json
+            script/dev7-release/publication-manifest.json
+            script/dev7-release/lock.json
+            script/dev7-release/release-notes.md
+            script/dev7-release/draft-id.txt
+            script/dev7-release/audit-draft.json
+            script/dev7-release/assets/SHA256SUMS.txt
+            script/dev7-release/assets/release-validation.json
