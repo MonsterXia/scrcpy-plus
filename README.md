@@ -20,10 +20,11 @@ Download Windows x64 and Apple Silicon Mac installers from [GitHub Releases](htt
 
 | Version | Changes |
 | --- | --- |
+| [v1.0.5-dev.7](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.7) | Adds Android and HarmonyOS file management and in-app updates. Improves HarmonyOS reconnects and Android Logcat. [Release notes](docs/releases/prereleases.md#v105-dev7) |
 | [v1.0.5-dev.6](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6) | Improves USB iPhone input and recovery, adds filters and plain-text export to Application Logs, and temporarily disables wireless AirPlay reception. [Release notes](docs/releases/prereleases.md#v105-dev6) |
 | [v1.0.5-dev.5](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5) | Adds USB iPhone workspace tools and merged-window PNG capture. The standalone CLI and MCP client expose 44 operations and include the agent command reference. [Release notes](docs/releases/prereleases.md#v105-dev5) |
 
-Enable **Beta Update** to check for prereleases. The published builds listed above open the release page for manual installation. The standalone CLI/MCP client requires Node.js 22.12 or later and a matching desktop app running on the same computer. See the [prerelease archive](docs/releases/prereleases.md) for earlier changes and verification records.
+Enable **Beta Update** to check for prereleases. If you use dev.6 or earlier, install dev.7 from the release page. Starting with dev.7 you can download and install future updates in the app. The standalone CLI/MCP client requires Node.js 22.12 or later and a matching desktop app running on the same computer. See the [prerelease archive](docs/releases/prereleases.md) for earlier changes and verification records.
 
 **Moving from Harmony to Plus:** Plus uses its own profile (`~/Library/Application Support/Scrcpy Plus` on macOS, `%APPDATA%\Scrcpy Plus` on Windows). Harmony settings require manual setup in Plus. Existing Plus installations continue using their Plus profile.
 
