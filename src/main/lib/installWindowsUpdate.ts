@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { app } from 'electron'
 import { UUID, type UpdateFileInfo } from 'builder-util-runtime'
@@ -19,22 +19,28 @@ $key = $base.OpenSubKey($env:SCRCPY_PLUS_NSIS_KEY)
 if ($null -ne $key) { [Console]::Write($key.GetValue('InstallLocation', '')) }
 `
 
-function installationScope(): Promise<InstallScope | undefined> {
+async function installationScope(): Promise<InstallScope | undefined> {
   const systemRoot = process.env.SystemRoot
   if (!systemRoot) throw new Error('Windows system directory is unavailable')
   const powershell = path.win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-  return new Promise((resolve, reject) => {
+  const registered = (await new Promise<string>((resolve, reject) => {
     execFile(powershell, ['-NoProfile', '-NonInteractive', '-Command', lookupMachineInstall], {
       env: { ...process.env, SCRCPY_PLUS_NSIS_KEY: `Software\\${nsisGuid}` }, windowsHide: true, timeout: 10000,
     }, (error, stdout) => {
-      if (error) { reject(error); return }
-      const registered = stdout.trim()
-      if (!registered) { resolve(undefined); return }
-      const current = path.win32.dirname(process.execPath)
-      resolve(path.win32.resolve(registered).toLowerCase() === path.win32.resolve(current).toLowerCase()
-        ? 'allusers' : 'currentuser')
+      if (error) reject(error)
+      else resolve(stdout)
     })
+  })).trim()
+  if (!registered) return
+  // The registry and process can refer to the same directory via different
+  // paths, such as an 8.3 name or a junction.
+  const machine = await realpath(registered).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error
   })
+  if (!machine) return 'currentuser'
+  const current = await realpath(path.win32.dirname(process.execPath))
+  return path.win32.resolve(machine).toLowerCase() === path.win32.resolve(current).toLowerCase()
+    ? 'allusers' : 'currentuser'
 }
 
 function launch(file: string, args: string[], cwd: string) {

@@ -9,7 +9,7 @@ const path = require('node:path')
 const vm = require('node:vm')
 const { transformSync } = require('esbuild')
 
-async function fixture(t, { machineDirectory = '', registryError } = {}) {
+async function fixture(t, { machineDirectory = '', registryError, physicalDirectories = {} } = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), 'plus-windows-update-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   const file = path.join(directory, 'Scrcpy Plus setup.exe')
@@ -39,6 +39,10 @@ async function fixture(t, { machineDirectory = '', registryError } = {}) {
     require(id) {
       if (id === 'electron') return { app }
       if (id.endsWith('/package.json')) return require('../package.json')
+      if (id === 'node:fs/promises') return {
+        stat: require(id).stat,
+        realpath: async directory => physicalDirectories[directory] ?? directory,
+      }
       if (id === 'node:child_process') return {
         spawn,
         execFile: (file, args, options, callback) => {
@@ -156,8 +160,11 @@ test('Windows quits after the elevated helper confirms the installer launch', as
   assert.equal(f.relaunches(), 0)
 })
 
-test('Windows pre-elevates an existing all-users install even with assisted NSIS metadata', async t => {
-  const f = await fixture(t, { machineDirectory: 'c:\\apps\\scrcpy plus\\' })
+test('Windows pre-elevates an existing all-users install even when Windows uses a different path spelling', async t => {
+  const f = await fixture(t, {
+    machineDirectory: 'C:\\Apps\\SCRCPY~1',
+    physicalDirectories: { 'C:\\Apps\\SCRCPY~1': 'c:\\apps\\scrcpy plus\\' },
+  })
   const result = f.start()
   await waitForShutdown(f)
   f.willQuit()
