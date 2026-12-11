@@ -9,7 +9,7 @@ const path = require('node:path')
 const vm = require('node:vm')
 const { transformSync } = require('esbuild')
 
-async function fixture(t) {
+async function fixture(t, { machineDirectory = '', registryError } = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), 'plus-windows-update-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   const file = path.join(directory, 'Scrcpy Plus setup.exe')
@@ -21,6 +21,8 @@ async function fixture(t) {
   app.quit = () => { quits++ }
   app.relaunch = () => { relaunches++ }
   const starts = []
+  const registryQueries = []
+  const installDirectory = 'C:\\Apps\\Scrcpy Plus'
   const children = []
   const nextChild = index => children[index] ??= Promise.withResolvers()
   const spawn = (...args) => {
@@ -32,15 +34,27 @@ async function fixture(t) {
   }
   const module = { exports: {} }
   vm.runInNewContext(transformSync(readFileSync('src/main/lib/installWindowsUpdate.ts', 'utf8'), { loader: 'ts', format: 'cjs' }).code, {
-    module, exports: module.exports, process: { resourcesPath: directory }, setImmediate, console,
-    require: id => id === 'electron' ? { app } : id === 'node:child_process' ? { spawn } : require(id),
+    module, exports: module.exports, setImmediate, console,
+    process: { resourcesPath: directory, execPath: path.win32.join(installDirectory, 'Scrcpy Plus.exe'), env: { SystemRoot: 'C:\\Windows' } },
+    require(id) {
+      if (id === 'electron') return { app }
+      if (id.endsWith('/package.json')) return require('../package.json')
+      if (id === 'node:child_process') return {
+        spawn,
+        execFile: (file, args, options, callback) => {
+          registryQueries.push({ file, args, options })
+          callback(registryError, machineDirectory)
+        },
+      }
+      return require(id)
+    },
   })
   function willQuit(prevented = false) {
     const event = { defaultPrevented: prevented, preventDefault() { this.defaultPrevented = true } }
     app.emit('will-quit', event)
     return event.defaultPrevented
   }
-  return { file, info, app, spawned: nextChild(0).promise, child: index => nextChild(index).promise, starts, willQuit,
+  return { file, info, app, spawned: nextChild(0).promise, child: index => nextChild(index).promise, starts, registryQueries, willQuit,
     quits: () => quits, relaunches: () => relaunches,
     start: () => module.exports.installWindowsUpdate(file, info) }
 }
@@ -114,7 +128,7 @@ test('Windows waits for the elevation result and recovers when the user declines
   f.willQuit()
   const helper = await f.spawned
   assert.equal(f.starts[0][0], path.join(path.dirname(f.file), 'elevate.exe'))
-  assert.deepEqual(Array.from(f.starts[0][1]), [f.file, '--updated', '/S', '--force-run'])
+  assert.deepEqual(Array.from(f.starts[0][1]), [f.file, '--updated', '/S', '--force-run', '/allusers'])
   helper.emit('spawn')
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(f.quits(), 1, 'the UAC prompt may still be open')
@@ -140,4 +154,38 @@ test('Windows quits after the elevated helper confirms the installer launch', as
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(f.quits(), 2)
   assert.equal(f.relaunches(), 0)
+})
+
+test('Windows pre-elevates an existing all-users install even with assisted NSIS metadata', async t => {
+  const f = await fixture(t, { machineDirectory: 'c:\\apps\\scrcpy plus\\' })
+  const result = f.start()
+  await waitForShutdown(f)
+  f.willQuit()
+  const helper = await f.spawned
+  assert.equal(f.starts[0][0], path.join(path.dirname(f.file), 'elevate.exe'))
+  assert.deepEqual(Array.from(f.starts[0][1]), [f.file, '--updated', '/S', '--force-run', '/allusers'])
+  assert.equal(f.registryQueries.length, 1)
+  assert.equal(f.registryQueries[0].file, 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
+  assert.equal(f.registryQueries[0].options.env.SCRCPY_PLUS_NSIS_KEY, 'Software\\50b7e87b-9a19-5419-b823-3a256e4ae187')
+  helper.emit('exit', 0, null)
+  await result
+})
+
+test('Windows preserves the current-user install when another directory is registered for all users', async t => {
+  const f = await fixture(t, { machineDirectory: 'C:\\Program Files\\Scrcpy Plus' })
+  const result = f.start()
+  await waitForShutdown(f)
+  f.willQuit()
+  const installer = await f.spawned
+  assert.equal(f.starts[0][0], f.file)
+  assert.deepEqual(Array.from(f.starts[0][1]), ['--updated', '/S', '--force-run', '/currentuser'])
+  installer.emit('spawn')
+  await result
+})
+
+test('Windows reports an install-scope lookup failure before starting shutdown', async t => {
+  const f = await fixture(t, { registryError: new Error('registry unavailable') })
+  await assert.rejects(f.start(), /registry unavailable/)
+  assert.equal(f.quits(), 0)
+  assert.equal(f.starts.length, 0)
 })
