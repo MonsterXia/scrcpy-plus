@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           d=script/dev7-release
-          gh run download 48714159583 -D "$d/candidate"
+          gh run download 48715337611 -D "$d/candidate"
           python "$d/fetch-artifacts.py" "$d/config.json"
       - name: Verify installers, metadata, blockmaps, CLI, signing and relink kits
         run: node script/dev7-release/prepare-assets.mjs script/dev7-release/config.json

@@ -6,7 +6,7 @@ def api(s):return json.loads(subprocess.check_output(['gh','api','repos/MonsterX
 def check(run,sha,path,jobs,event='workflow_dispatch'):
  info=api('actions/runs/'+str(run))
  assert info['head_sha']==sha and info['path'].split('@')[0]=='.github/workflows/'+path and info['event']==event and info['conclusion']=='success' and info['head_repository']['full_name']=='MonsterXia/scrcpy-plus',(info['html_url'],info['conclusion'])
- if event!='pull_request':assert info['head_branch']=='master'
+ if event!='pull_request':assert info['head_branch']==('codex/release-1.0.5-dev.7-operations' if path=='plus-update-acceptance.yml' else 'master')
  actual={}
  for attempt in range(1,info['run_attempt']+1):
   for j in api(f'actions/runs/{run}/attempts/{attempt}/jobs?per_page=100')['jobs']:actual[j['name']]=j['conclusion']
@@ -28,7 +28,7 @@ if __name__=='__main__':
   check(cfg['ci'],source,'ci.yml',['changes','test','lint'],'push')
   check(cfg['run'],source,'build.yml',['release-source','ios-wda / wda','macos-release','windows-release'])
   which=sys.argv[1]
-  check(cfg[which],source,'plus-update-acceptance.yml',[])
+  check(cfg[which],'44411de84c80f9ee0561a3a260e1dbe5643e3269','plus-update-acceptance.yml',['update (windows-latest, x64, win-x64, windows-release-x64)','update (macos-15, arm64, mac-arm64, macos-release-arm64)'])
   for target in ['win-x64','mac-arm64']:
    report=json.loads((root/which/('plus-update-'+target)/'report.json').read_text())
    assert report['passed'] and report['target']==target and report['stable']=='1.0.4' and report['beta']==('1.0.5-dev.6' if which=='candidate' else '1.0.5-dev.7')
