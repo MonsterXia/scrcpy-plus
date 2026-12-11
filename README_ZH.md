@@ -20,10 +20,11 @@ Windows x64 和 Apple Silicon Mac 的预发布安装包可在 [GitHub Releases](
 
 | 版本 | 主要变化 |
 | --- | --- |
+| [v1.0.5-dev.7](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.7) | 新增 Android 和鸿蒙文件管理及应用内更新，改善鸿蒙投屏重连和 Android 日志显示。 [发行说明](docs/releases/prereleases.md#v105-dev7) |
 | [v1.0.5-dev.6](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6) | 改善 USB iPhone 输入与恢复，应用日志支持筛选和纯文本导出，暂时停用无线 AirPlay 接收。[发行说明](docs/releases/prereleases.md#v105-dev6) |
 | [v1.0.5-dev.5](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5) | 新增 USB iPhone 工作区和合并窗口整窗 PNG 截图。独立 CLI/MCP 支持 44 项操作，并随包提供 Agent 命令参考。[发行说明](docs/releases/prereleases.md#v105-dev5) |
 
-开启「接收预发布更新（Beta Update）」后可检查开发版。上表已发布版本通过发布页手动安装更新。独立 CLI/MCP 客户端需要 Node.js 22.12 或更高版本，以及同机运行的匹配桌面应用。较早版本的变更和验证记录见[预发布归档](docs/releases/prereleases.md)。
+开启「接收预发布更新（Beta Update）」后可检查开发版。使用 dev.6 或更早版本时，请从发布页手动安装 dev.7。从 dev.7 起，可以在应用内下载并安装后续更新。独立 CLI/MCP 客户端需要 Node.js 22.12 或更高版本，以及同机运行的匹配桌面应用。较早版本的变更和验证记录见[预发布归档](docs/releases/prereleases.md)。
 
 **从 Harmony 切换到 Plus 时**，Plus 使用独立配置目录（macOS 为 `~/Library/Application Support/Scrcpy Plus`，Windows 为 `%APPDATA%\Scrcpy Plus`），需重新配置。已有 Plus 安装继续使用原 Plus 配置。
 

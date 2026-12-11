@@ -19,9 +19,11 @@
 
 ## v1.0.5-dev.7
 
-候选版本，尚未公开。[自 dev.6 以来的变更](https://github.com/MonsterXia/scrcpy-plus/compare/v1.0.5-dev.6...8a99f671) · [发布计划](../../RUNBOOK.md#开发预发布-v105-dev72026-12-11)
+[GitHub Pre-release](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.7) · [源码标签 / Source tag](https://github.com/MonsterXia/scrcpy-plus/tree/v1.0.5-dev.7) · [Changes since dev.6](https://github.com/MonsterXia/scrcpy-plus/compare/v1.0.5-dev.6...v1.0.5-dev.7)
 
 ### 中文
+
+Windows 用户请先退出旧版。如仍有 HDC 服务占用旧版文件，请先结束相关调试会话，再停止该服务并安装。Windows 原位升级验收在停止测试机上的 HDC 服务后通过。
 
 - Android 和鸿蒙新增「设备 → 文件」。可以浏览目录、上传和下载单个文件、新建文件夹、重命名普通文件、删除文件或空目录。遇到同名文件会保留原文件。鸿蒙默认打开 `/data/local/tmp`，文档目录的写入权限取决于设备。
 - 从本版开始，发现新版本后可在应用内下载、取消、重试并启动安装。更新窗口跟随应用主题，安装交接失败时可打开对应发行页。使用 dev.6 或更早版本的用户请先从本页下载安装包。
@@ -30,10 +32,52 @@
 
 ### English
 
+On Windows, quit the previous version first. If HDC is still using files in the installation folder, finish any active debugging sessions and stop that service before installing. The Windows in-place upgrade check passed after HDC was stopped on the test runner.
+
 - Open Device → Files on Android or HarmonyOS to browse folders, transfer one file at a time, create folders, rename regular files, or delete files and empty folders. Transfers preserve existing files with the same name. HarmonyOS opens `/data/local/tmp` by default. Write access to Documents depends on the device.
 - Starting with this build, you can download future updates in the app, cancel or retry a download, and start installation. The updater follows the app theme and offers the release page if installation fails to start. If you use dev.6 or earlier, download this installer from the release page.
 - HarmonyOS mirroring retries now use the current connection after HDC reconnects. Android Logcat lets you toggle line wrapping and preserves stack traces when copying or exporting. This build also updates desktop and iOS signing dependencies.
 - Wireless AirPlay reception remains disabled. USB iPhone control requires a signed, running WDA Runner. The standalone CLI/MCP client requires Node.js 22.12 or later and the matching desktop app running on the same computer.
+
+### 构建与验证 / Build and verification
+
+2026-12-11 12:53:13（UTC+8）公开为开发预发布。Release ID 为 `477691645`，标签、[准备 PR #329](https://github.com/MonsterXia/scrcpy-plus/pull/329) 合入提交与[发行构建](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48711298352)均指向 `889245ceb737c34f9e80354acaf4fe686778d368`。[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48711288883)及两平台安装、启动、签名器离线重链接通过。Mac 应用及 DMG 通过 Developer ID 签名、公证及 Gatekeeper 检查。Windows 安装包未签名。Mac 手动安装使用 DMG，应用内更新使用 ZIP。
+
+[草稿验收](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48716227344)核对两个原始构建压缩包、安装包与更新 ZIP 的大小和摘要、YAML、签名器配对及 CLI 版本。Linux 重建的三个 blockmap 与原文件的 gzip 编码不同，解压后逐字节相同。草稿下载核验 16 项附件，公开后按 ID、大小和 SHA-256 回读一致。稳定 Latest 保持 v1.0.4，dev.5 和 dev.6 均保留。
+
+The Apple Silicon app and DMG passed Developer ID, notarization and Gatekeeper checks. The Windows installer is unsigned. Use the DMG for manual installation on Mac and the ZIP for in-app updates. All 16 draft assets were downloaded and hashed. Their IDs, sizes and hashes matched after publication. Stable Latest remains v1.0.4.
+
+### 更新验收 / Installed update checks
+
+[首次候选验收](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48714159583)中，Mac 通过，Windows 报 `NSIS failed: 1`，任务超时清理时仍有 HDC 进程。[候选复验](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48715337611)和[公开后复验](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48716577852)使用相同发行构建，Windows 在应用正常退出后停止托管机上的 HDC，两平台均通过从 dev.6 原位升级、设置保留、稳定与 Beta 通道、离线、取消、恢复和模拟下载失败重试。公开后 dev.6 在 Beta 通道打开本版发行页，dev.7 不提示降级。未验证 Windows 服务仍运行时的可靠升级、全机提权、未来版本自动重启或本版真机矩阵。
+
+The initial Windows run reported NSIS exit code 1 and timed out with HDC still running. Both repeat runs stopped HDC on the Windows runner after the app exited. The same installers passed upgrades from dev.6, settings retention, channel selection, cancellation, offline recovery and simulated download failure and retry on both platforms. Upgrades with HDC running on Windows, elevation, automatic restart into a future release and physical devices remain unverified.
+
+<details>
+<summary>16 项附件及 SHA-256 / All 16 assets and SHA-256 digests</summary>
+
+[校验清单](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.7/SHA256SUMS.txt) · [构建验证报告](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5-dev.7/release-validation.json)
+
+| File | Asset ID | Bytes | SHA-256 |
+| --- | ---: | ---: | --- |
+| SHA256SUMS.txt | 863773299 | 1502 | `52491f15ae607b832cfa4b92929744af39886c5269ca42937c3dacd9fcafb6e1` |
+| Scrcpy-Plus-1.0.5-dev.7-mac-arm64.dmg | 863772757 | 182001375 | `bd00d9c93545e6b85c65f691e88dd82809d9d0544eaf4b0bc9781cf9f234d376` |
+| Scrcpy-Plus-1.0.5-dev.7-mac-arm64.dmg.blockmap | 863773243 | 191184 | `299b94c6cd1e29f14222644651160d76bf4e9022884718852847b70b2ee88cb6` |
+| Scrcpy-Plus-1.0.5-dev.7-mac-arm64.zip | 863772752 | 186468234 | `d7fe7cd32a365a87f46f8bf39563d4867dbcef8c2571b514444148800eaa3469` |
+| Scrcpy-Plus-1.0.5-dev.7-mac-arm64.zip.blockmap | 863773208 | 193913 | `745028c4fc51ef1516102ed8b10d30b60515f05b255e05dab0f5956c00783373` |
+| Scrcpy-Plus-1.0.5-dev.7-win-x64.exe | 863772755 | 220750228 | `c0ee1d8e51b67cf6c90da8318ab35a9f3f815c1d4672ffae064cc9456fac5335` |
+| Scrcpy-Plus-1.0.5-dev.7-win-x64.exe.blockmap | 863773116 | 228848 | `66f7efe70d8cfedc8d3e5ddb09a25e0861ae604bea0a25b33d4c46e802e545b3` |
+| ios-sign-relink-aarch64-apple-darwin.tar.gz | 863773055 | 65659177 | `f19f54cc911b23c498304edec36759bda76ba0513bfcc25fe8dde0c6e246a56b` |
+| ios-sign-relink-x86_64-pc-windows-msvc.tar.gz | 863773122 | 64987465 | `6da8fb7e3416f7a57a7a08304ae4e9d88fdde07c31a176b3eda73b373fc34429` |
+| latest-mac.yml | 863773347 | 545 | `b350ca501d1f21929e8b82e003945680b18f4570062f670a9c816411020dab99` |
+| latest.yml | 863773400 | 373 | `81811d65e7056866e85ec2a47df765484361699565e34024fef55dc295098246` |
+| release-validation.json | 863773295 | 6678 | `efc877860df5bf8acf6d0ae8bbedd3ce2643e9606a1d5b70971937c15d9a1dd3` |
+| scrcpy-plus-cli-1.0.5-dev.7.tgz | 863773262 | 158934 | `3d42ac0268c39a9568c95883215ddc4138e7fc56d4a4325cc4d32da8b153ba23` |
+| verification-mac-arm64.json | 863773319 | 982 | `b161ee524c90458c06a3a67bce23491514137a4adb10ad84b0e1940def7e21a4` |
+| verification-notary-mac-arm64.json | 863773421 | 111 | `77061d9019794ef6a2b0cef6ab7de4878421a5d0c031afdfbb604ba91cd13f83` |
+| verification-win-x64.json | 863773352 | 470 | `f23e5e09a0477a9a38b87a81d3d3bbea88533cc23255135831c69f5ff385499f` |
+
+</details>
 
 ## v1.0.5-dev.6
 

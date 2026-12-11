@@ -2,11 +2,9 @@
 
 ## 开发预发布 v1.0.5-dev.7（2026-12-11）
 
-以 `8a99f671` 为功能基线，准备 [dev.7 双语说明](docs/releases/prereleases.md#v105-dev7)。本版覆盖 Android 和鸿蒙文件管理、应用内更新、鸿蒙重连、Android 日志及依赖修复。稳定 Latest 保留 `v1.0.4`，保留已公开的预发布。
+[v1.0.5-dev.7](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.7) 已于 2026-12-11 12:53:13（UTC+8）公开。以 `8a99f671` 为功能基线，经[独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/329#issuecomment-7608950034)和两平台安装检查后，由 [PR #329](https://github.com/MonsterXia/scrcpy-plus/pull/329) 合入。标签与发行构建均固定为 `889245ce`。16 项附件通过草稿下载及公开回读，Beta 指向 dev.7，稳定 Latest 仍为 v1.0.4。已释放发布锁，历史公开版本均保留。[说明、摘要与验收记录](docs/releases/prereleases.md#v105-dev7)
 
-1. 核对版本、锁文件、回归和独立审查。准备 PR 的 Windows x64、macOS arm64 安装与启动检查通过后合入。
-2. 固定合入提交，检查主干 CI 和 Release Build 的两平台安装包、Mac 签名与公证、更新元数据、CLI/MCP 和两份 iOS 签名器重链接包。用 dev.6 与候选安装包验收更新通道及下载失败恢复。
-3. 按[预发布流程](.agents/skills/scrcpy-plus-project/references/development.md#预发布流程)持锁验证草稿附件，再公开为 Pre-release。回读标签、附件和稳定版，复验 Beta 通道，归档摘要与验证证据。另记真机、Windows 提权和实际跨版本自动重启的验证边界。
+Windows 首次验收报 NSIS 退出码 1，超时清理时仍有 HDC 进程。两次原位升级复验在旧版退出后显式停止了托管机上的 HDC。下一步定位默认服务状态下的安装失败和验收停滞，补测真实 Windows 当前用户及全机安装、UAC 取消、应用内跨版本自动重启和真机矩阵。此次仅在独立操作分支调整验收脚本，未改动已签发的安装包。
 
 ## 应用内更新独立审查与深色适配（2026-12-11）
 
