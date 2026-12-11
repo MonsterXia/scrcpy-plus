@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { access, mkdir, mkdtemp, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import path from 'node:path'
-import { verifyTrustedMacArtifact, verifyMacUpdateMetadata } from './lib/macos-release.mjs'
+import { runSigningCommand, verifyTrustedMacArtifact, verifyMacUpdateMetadata } from './lib/macos-release.mjs'
 
 assert.ok(
   process.platform === 'darwin' && process.env.GITHUB_ACTIONS === 'true' &&
@@ -84,6 +84,13 @@ try {
     await verifyTrustedMacArtifact(application, options)
     await verifyTrustedMacArtifact(dmg, { ...options, kind: 'dmg' })
     releaseMetadata = await verifyMacUpdateMetadata(dmg, pkg.version)
+    const unzipped = path.join(root, 'update-archive')
+    const updateApp = path.join(unzipped, `${pkg.productName}.app`)
+    run('ditto', ['-x', '-k', path.join(path.dirname(dmg), releaseMetadata.updateArchive.file), unzipped], 120_000)
+    run('codesign', ['--verify', '--deep', '--strict', '--verbose=2', updateApp])
+    const codeHash = file => runSigningCommand('codesign', ['-dv', '--verbose=4', file]).match(/^CDHash=(\w+)$/m)?.[1]
+    const installedHash = codeHash(application)
+    assert.ok(installedHash && codeHash(updateApp) === installedHash, 'ZIP and DMG contain different signed apps')
   }
   run(process.execPath, ['script/smoke-app.mjs', executable], 120_000)
   if (releaseMetadata) {

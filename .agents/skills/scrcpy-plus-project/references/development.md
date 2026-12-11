@@ -23,7 +23,7 @@ Test-Path resources/uitestkit_sdk
 
 仓库要求 Node >=22.12.0，CI 使用 Node 22。`package-lock.json` 随仓库跟踪，日常安装使用 `npm ci`，postinstall 自动编译本地 HDC/Licia/Luna；更改依赖时使用 `npm install` 并同时提交锁文件。Electron 固定为 45.0.0，标题栏依赖使用兼容它的 4.4.1 系列。
 
-发行目录以根锁文件为基准生成与精简清单配套的 `dist/package-lock.json`，并执行 `npm ci --omit=dev`。应用类型检查运行 `npm run check:types`，由 CI 和本地验证共用。Scrcpy Plus 的安装版更新验收使用 `.github/workflows/plus-update-acceptance.yml`，输入两次成功的发行构建及稳定、Beta 期望版本。
+发行目录以根锁文件为基准生成与精简清单配套的 `dist/package-lock.json`，并执行 `npm ci --omit=dev`。应用类型检查运行 `npm run check:types`，由 CI 和本地验证共用。Scrcpy Plus 的安装版更新验收使用 `.github/workflows/plus-update-acceptance.yml`，输入两次成功的发行构建及稳定、Beta 期望版本。候选版还会通过本地夹具检查下载失败、重试和发布页交接。验收早于应用内下载功能的历史候选版时，勾选 `candidate_check_only`。
 
 根包的 npm overrides 用于开发和打包工具。`vendor/glob-legacy-api` 将 ASAR 与旧版 rimraf 的回调接口接到修复版 glob。修改解析规则后运行 `npm ci`、`npm audit`、`node --test test/desktop-production-lock.test.cjs` 和完整构建。发行清单省略这些开发期覆盖规则。
 

@@ -6,6 +6,7 @@ import { handleEvent } from 'share/main/lib/util'
 import { create, loadPage, sendAll } from 'share/main/lib/window'
 import { mirrorSessions, startSelected } from '../lib/devices'
 import { getMainStore, getSettingsStore } from '../lib/store'
+import { closingForUpdate } from '../lib/updateQuit'
 import { arrangeMirrors } from './arrangeMirrors'
 import { showMergedMirrors } from './mergedMirrors'
 import { applyMirrorLayout, focusMirror, getMirrorLayout } from './mirrorLayout'
@@ -72,7 +73,7 @@ function registerWorkspace() {
 }
 
 export function showWin() {
-  if (exiting) return
+  if (exiting || closingForUpdate) return
   logger.info('show')
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore()
@@ -85,7 +86,7 @@ export function showWin() {
   mainWindow = workspace
   workspace.on('closed', () => { if (mainWindow === workspace) mainWindow = undefined })
   workspace.on('close', event => {
-    if (exiting) return
+    if (exiting || closingForUpdate) return
     if (screencast.hasWindows() || mirrorSessions.list().length > 0) {
       event.preventDefault()
       workspace.hide()

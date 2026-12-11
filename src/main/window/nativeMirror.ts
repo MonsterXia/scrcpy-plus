@@ -13,6 +13,7 @@ import { AndroidMirror } from '../lib/devices/android'
 import { IosMirror } from '../lib/devices/ios'
 import type { InputAction } from '../automation/input'
 import { FrameGate } from '../lib/devices/media'
+import { closingForUpdate } from '../lib/updateQuit'
 
 const manualSetupCancelled = new Error('cancelled')
 
@@ -153,7 +154,7 @@ class NativeMirrors {
       window: win, contents, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(), videoRequested: target.platform === 'ios' && target.transport === 'usb' }
     this.sessions.set(id, session)
     session.automation = this.automationHooks?.({ target: session.target, window: win, contents, gui, close: () => this.stop(id) })
-    win.on('close', event => { if (session.automation?.closeRequested()) event.preventDefault() })
+    win.on('close', event => { if (!closingForUpdate && session.automation?.closeRequested()) event.preventDefault() })
     contents.on('did-start-navigation', details => {
       if (details.isMainFrame && !details.isSameDocument) {
         for (const call of session.setupCalls) call.abort(Error('cancelled'))

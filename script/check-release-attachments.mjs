@@ -17,7 +17,10 @@ const attachments = [
   'verification-' + target + '.json',
   windows ? 'ios-sign-relink-x86_64-pc-windows-msvc.tar.gz' : 'ios-sign-relink-aarch64-apple-darwin.tar.gz',
 ]
-if (!windows) attachments.push('verification-notary-mac-arm64.json', 'scrcpy-plus-cli-' + version + '.tgz')
+if (!windows) {
+  const archive = installer.replace(/\.dmg$/, '.zip')
+  attachments.push(archive, archive + '.blockmap', 'verification-notary-mac-arm64.json', 'scrcpy-plus-cli-' + version + '.tgz')
+}
 
 for (const name of attachments) {
   const file = path.join('release', version, name)

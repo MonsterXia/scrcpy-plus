@@ -17,12 +17,22 @@ const { ReleaseProvider } = load('src/main/lib/ReleaseProvider.ts', { './release
 function configure(updater, mac, arch, beta = false) {
   const store = new EventEmitter()
   store.get = () => beta
+  const nativeUpdater = new EventEmitter()
+  const updateQuit = load('src/main/lib/updateQuit.ts')
   load('src/main/lib/updater.ts', {
     'electron-updater': { autoUpdater: updater },
+    electron: { autoUpdater: nativeUpdater },
     'licia/isMac': mac,
     './ReleaseProvider': { ReleaseProvider },
     './store': { getSettingsStore: () => store },
+    './updateQuit': updateQuit,
   }, { process: { arch } }).init()
+  if (mac) {
+    nativeUpdater.emit('before-quit-for-update')
+    assert.equal(updateQuit.closingForUpdate, true)
+    nativeUpdater.emit('error', new Error('native update rejected'))
+    assert.equal(updateQuit.closingForUpdate, false)
+  }
   return store
 }
 
@@ -34,6 +44,7 @@ test('shared startup leaves the feed, channel and download policy to the applica
     'electron-updater': { autoUpdater: updater },
     electron: {},
     '../../../main/lib/ReleaseProvider': {},
+    '../../../main/lib/installWindowsUpdate': {},
     '../../../main/window/update': {},
   })
 
@@ -65,6 +76,8 @@ for (const [mac, arch, channel] of [[false, 'x64', 'latest'], [true, 'arm64', 'l
     assert.equal(updater.allowDowngrade, false)
     assert.equal(updater.autoDownload, false)
     assert.equal(updater.autoInstallOnAppQuit, false)
+    assert.equal(updater.disableWebInstaller, true)
+    assert.equal(updater.disableDifferentialDownload, true)
     settings.emit('change', 'betaUpdate', true)
     assert.equal(updater.allowPrerelease, true)
     assert.equal(updater.allowDowngrade, false)

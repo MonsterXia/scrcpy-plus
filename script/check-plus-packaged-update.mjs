@@ -3,6 +3,8 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright-core'
@@ -92,7 +94,27 @@ async function install(installer, root, upgrade) {
   return path.join(application, 'Contents/MacOS', product)
 }
 
-async function probe(executable, version, profile, expectations, report, output, stage, expectedBeta) {
+async function startDownloadFixture(version) {
+  const next = semver.inc(version, 'major')
+  const tag = 'v' + next
+  const windows = process.platform === 'win32'
+  const channel = windows ? 'latest.yml' : 'latest-mac.yml'
+  const base = `${releases}/download/${tag}/`
+  const file = `Scrcpy-Plus-${next}-${windows ? 'win-x64.exe' : 'mac-arm64.zip'}`
+  const metadata = { version: next, files: [{ url: file, size: 7, sha512: Buffer.alloc(64).toString('base64') }] }
+  const server = createServer(({ url }, response) => {
+    if (url === '/releases') response.end(JSON.stringify([{ tag_name: tag, draft: false, prerelease: false }]))
+    else if (url === '/metadata') response.end(JSON.stringify(metadata))
+    else response.writeHead(404).end()
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const origin = `http://127.0.0.1:${server.address().port}`
+  return { server, origin, metadataUrl: base + channel, assetUrl: base + file, releasePage: `${releases}/tag/${tag}` }
+}
+
+export async function probe(executable, version, profile, expectations, report, output, stage, expectedBeta,
+  checkCandidateDownload = true) {
   const application = await electron.launch({
     executablePath: executable,
     env: { ...process.env, SCRCPY_PLUS_PROFILE: profile },
@@ -122,6 +144,20 @@ async function probe(executable, version, profile, expectations, report, output,
       network.webRequest.onBeforeRequest((details, callback) => {
         const url = new URL(details.url)
         state.requested.push(url.origin + url.pathname)
+        if (state.mode === 'download') {
+          const fixture = state.downloadFixture
+          const request = url.origin + url.pathname
+          if (request === 'https://api.github.com/repos/MonsterXia/scrcpy-plus/releases') {
+            return callback({ redirectURL: fixture.origin + '/releases' })
+          }
+          if (request === fixture.metadataUrl) return callback({ redirectURL: fixture.origin + '/metadata' })
+          if (request === fixture.assetUrl) {
+            state.blocked++
+            state.pending.push(callback)
+            return
+          }
+          return callback({ cancel: url.origin !== fixture.origin })
+        }
         if (state.mode === 'hold') state.pending.push(callback)
         else {
           const cancel = state.mode === 'offline'
@@ -216,6 +252,60 @@ async function probe(executable, version, profile, expectations, report, output,
     // Successful retry must open a new window after the held request was released.
     await check('recovered', true, expectations.beta)
     assert.equal(updateWindows, 5, 'An unexpected update window opened during the check')
+
+    if (stage === 'candidate' && checkCandidateDownload) {
+      const { server, ...fixture } = await startDownloadFixture(version)
+      try {
+        await application.evaluate((_electron, value) => { globalThis.plusUpdateAcceptance.downloadFixture = value }, fixture)
+        const page = await open(true, 'download')
+        const download = page.getByRole('button', { name: 'Download update', exact: true })
+        const retry = page.getByRole('button', { name: 'Retry download', exact: true })
+        try {
+          await download.waitFor({ timeout: 15_000 })
+        } catch (error) {
+          const state = await page.evaluate(() => window.main.getUpdateState()).catch(() => undefined)
+          const network = await application.evaluate(() => {
+            const { requested, completed } = globalThis.plusUpdateAcceptance
+            return { requested, completed }
+          })
+          throw new Error(`Expected an in-app update from the fixture: ${JSON.stringify({ state, network })}`, { cause: error })
+        }
+        assert.equal(await application.evaluate(() => globalThis.plusUpdateAcceptance.blocked), 0,
+          'Checking should not fetch the installer')
+        for (const [button, attempt] of [[download, 1], [retry, 2]]) {
+          await button.click()
+          await page.getByRole('progressbar').waitFor({ timeout: 15_000 })
+          const requests = await application.evaluate(async () => {
+            const state = globalThis.plusUpdateAcceptance
+            for (let tries = 0; !state.pending.length && tries < 200; tries++) {
+              await new Promise(resolve => setTimeout(resolve, 50))
+            }
+            const pending = state.pending.shift()
+            if (!pending) throw new Error('No installer request was held')
+            pending({ cancel: true })
+            return state.blocked
+          })
+          assert.equal(requests, attempt)
+          await retry.waitFor({ timeout: 15_000 })
+        }
+        await Promise.all([
+          page.waitForEvent('close', { timeout: 10_000 }),
+          page.getByRole('button', { name: 'Open release page', exact: true }).click(),
+        ])
+        const handoffs = await application.evaluate(() => globalThis.plusUpdateAcceptance.handoffs)
+        assert.deepEqual(handoffs, [fixture.releasePage])
+        assert.equal(updateWindows, 6)
+        report[stage].scenarios.push({ name: 'download-failed-and-retried', blocked: 2, handoffs })
+      } finally {
+        await application.evaluate(() => {
+          for (const callback of globalThis.plusUpdateAcceptance.pending.splice(0)) callback({ cancel: true })
+        }).catch(() => {})
+        server.closeAllConnections()
+        await new Promise(resolve => server.close(resolve))
+      }
+    } else if (stage === 'candidate') {
+      report[stage].scenarios.push({ name: 'download-failed-and-retried', skipped: 'historical candidate explicitly selected' })
+    }
   } finally {
     await application.close()
   }
@@ -252,7 +342,8 @@ async function main() {
     const preserved = JSON.parse(await readFile(settings, 'utf8'))
     assert.ok(preserved.language === 'en-US' && preserved.theme === 'dark' && preserved.betaUpdate === true,
       'In-place installation changed the seeded profile')
-    await probe(candidateExe, candidate.version, profile, { stable, beta }, report, output, 'candidate', true)
+    await probe(candidateExe, candidate.version, profile, { stable, beta }, report, output, 'candidate', true,
+      process.env.CANDIDATE_CHECK_ONLY !== 'true')
     report.passed = true
   } catch (error) {
     report.error = String(error)

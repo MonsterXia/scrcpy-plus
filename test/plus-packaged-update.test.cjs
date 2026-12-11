@@ -36,14 +36,16 @@ test('current packaged update workflow uses CI artifacts and keeps the historica
   const workflow = yaml.load(await fs.readFile('.github/workflows/plus-update-acceptance.yml', 'utf8'))
   assert.deepEqual(workflow.permissions, { actions: 'read', contents: 'read' })
   assert.deepEqual(Object.keys(workflow.on.workflow_dispatch.inputs), [
-    'baseline_run', 'candidate_run', 'stable_version', 'beta_version',
+    'baseline_run', 'candidate_run', 'stable_version', 'beta_version', 'candidate_check_only',
   ])
   const { strategy, steps } = workflow.jobs.update
   assert.deepEqual(strategy.matrix.include.map(row => row.target), ['win-x64', 'mac-arm64'])
   const downloads = steps.filter(step => step.uses?.startsWith('actions/download-artifact@'))
   assert.deepEqual(downloads.map(step => step.with['run-id']), ['${{ inputs.baseline_run }}', '${{ inputs.candidate_run }}'])
   assert.match(steps.find(step => step.name === 'Validate Release Build inputs').run, /head_branch.*master/)
-  assert.ok(steps.some(step => step.run?.includes('script/check-plus-packaged-update.mjs')))
+  const acceptance = steps.find(step => step.run?.includes('script/check-plus-packaged-update.mjs'))
+  assert.equal(workflow.on.workflow_dispatch.inputs.candidate_check_only.default, false)
+  assert.equal(acceptance.env.CANDIDATE_CHECK_ONLY, '${{ inputs.candidate_check_only }}')
   assert.ok((await fs.readFile('.github/workflows/update-acceptance.yml', 'utf8')).includes('1.0.1'))
 })
 

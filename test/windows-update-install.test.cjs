@@ -1,0 +1,103 @@
+const assert = require('node:assert/strict')
+const { test } = require('node:test')
+const { EventEmitter } = require('node:events')
+const { createHash } = require('node:crypto')
+const { readFileSync } = require('node:fs')
+const { mkdtemp, rm, unlink, writeFile } = require('node:fs/promises')
+const { tmpdir } = require('node:os')
+const path = require('node:path')
+const vm = require('node:vm')
+const { transformSync } = require('esbuild')
+
+async function fixture(t) {
+  const directory = await mkdtemp(path.join(tmpdir(), 'plus-windows-update-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const file = path.join(directory, 'Scrcpy Plus setup.exe')
+  const contents = 'verified download'
+  await writeFile(file, contents)
+  const info = { size: contents.length, sha512: createHash('sha512').update(contents).digest('base64') }
+  const app = new EventEmitter()
+  let quits = 0, relaunches = 0
+  app.quit = () => { quits++ }
+  app.relaunch = () => { relaunches++ }
+  const starts = []
+  let notifySpawn
+  const spawned = new Promise(resolve => { notifySpawn = resolve })
+  const spawn = (...args) => {
+    starts.push(args)
+    const child = new EventEmitter()
+    child.unref = () => { child.unreferenced = true }
+    notifySpawn(child)
+    return child
+  }
+  const module = { exports: {} }
+  vm.runInNewContext(transformSync(readFileSync('src/main/lib/installWindowsUpdate.ts', 'utf8'), { loader: 'ts', format: 'cjs' }).code, {
+    module, exports: module.exports, process: { resourcesPath: directory }, setImmediate, console,
+    require: id => id === 'electron' ? { app } : id === 'node:child_process' ? { spawn } : require(id),
+  })
+  function willQuit(prevented = false) {
+    const event = { defaultPrevented: prevented, preventDefault() { this.defaultPrevented = true } }
+    app.emit('will-quit', event)
+    return event.defaultPrevented
+  }
+  return { file, info, app, spawned, starts, willQuit, quits: () => quits, relaunches: () => relaunches,
+    start: () => module.exports.installWindowsUpdate(file, info) }
+}
+
+async function waitForShutdown(fixture) {
+  for (let i = 0; !fixture.quits() && i < 100; i++) await new Promise(resolve => setTimeout(resolve, 5))
+  assert.equal(fixture.quits(), 1)
+}
+
+test('Windows holds launch until cleanup has allowed will-quit and the installer process has started', async t => {
+  const f = await fixture(t)
+  const result = f.start()
+  await waitForShutdown(f)
+  assert.equal(f.willQuit(true), true)
+  assert.deepEqual(f.starts, [])
+  assert.equal(f.willQuit(), true)
+  const child = await f.spawned
+  assert.deepEqual(Array.from(f.starts[0][1]), ['--updated', '/S', '--force-run'])
+  assert.equal(f.starts[0][0], f.file)
+  assert.equal(f.quits(), 1)
+  assert.equal(f.willQuit(), true)
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.equal(f.starts.length, 1, 'a repeated quit must join the active installer launch')
+  child.emit('spawn')
+  await result
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(child.unreferenced, true)
+  assert.equal(f.quits(), 2)
+  assert.equal(f.relaunches(), 0)
+})
+
+test('Windows keeps the app open if the installer disappeared before confirmation', async t => {
+  const f = await fixture(t)
+  await unlink(f.file)
+  await assert.rejects(f.start(), /ENOENT/)
+  assert.equal(f.quits(), 0)
+  assert.deepEqual(f.starts, [])
+})
+
+test('Windows checks the cached SHA-512 after cleanup before starting the installer', async t => {
+  const f = await fixture(t)
+  const result = f.start()
+  await waitForShutdown(f)
+  await writeFile(f.file, Buffer.alloc(f.info.size))
+  f.willQuit()
+  await assert.rejects(result, /checksum/)
+  assert.deepEqual(f.starts, [])
+  assert.equal(f.relaunches(), 1)
+})
+
+test('a failed Windows process launch reports the error and schedules the current version to reopen', async t => {
+  const f = await fixture(t)
+  const result = f.start()
+  await waitForShutdown(f)
+  f.willQuit()
+  const child = await f.spawned
+  child.emit('error', new Error('process could not start'))
+  await assert.rejects(result, /process could not start/)
+  assert.equal(f.quits(), 1)
+  assert.equal(f.relaunches(), 1)
+})

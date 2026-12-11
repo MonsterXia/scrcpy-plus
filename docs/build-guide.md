@@ -70,6 +70,9 @@ npm run pack -- --no-publish
 | `dist/LICENSE`、`dist/THIRD_PARTY_NOTICES.txt` | 应用许可证与本地依赖来源/授权声明，随安装包分发 |
 | `release/<版本>/Scrcpy Plus-<版本>-win-x64.exe` | Windows NSIS 安装包 |
 | `release/<版本>/Scrcpy Plus-<版本>-mac-<架构>.dmg` | macOS 原生架构安装包 |
+| `release/<版本>/Scrcpy Plus-<版本>-mac-<架构>.zip` | 签名 macOS 应用内更新包，由 `--release` 生成，`--adhoc-sign` 也可用于本地验证制品 |
+
+发布 macOS 版本时同时上传 DMG、ZIP、两者的 `.blockmap` 及 `latest-mac.yml`。元数据记录两种制品的尺寸和 SHA-512，`path` 指向更新 ZIP。ZIP 中的应用与 DMG 中的应用使用相同签名。旧版仅含 DMG 的发布仍可通过发布页手动升级。
 
 本地文件名含空格，公开 v1.0.3 的安装包名使用连字符；不要据此误判缺包。该 Release 的 `latest.yml`、`latest-mac.yml`、`latest-x64-mac.yml` 分别对应 Windows x64、macOS arm64、macOS x64；`release-validation.json` 与 `SHA256SUMS.txt` 记录已发布文件的名称、大小或校验值，不应拿它们校验不同提交生成的本地包。打包按当前系统/Node 架构生成，请在目标平台的原生架构环境执行。`--no-publish` 禁止发布，打包完成不等于已经签名、公证或通过真机验收。
 

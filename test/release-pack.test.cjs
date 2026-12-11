@@ -257,6 +257,7 @@ test('release packaging requires Developer ID, notarization and DMG finalization
   assert.equal(config.mac.type, 'distribution')
   assert.equal(config.mac.hardenedRuntime, true)
   assert.equal(config.mac.notarize, true)
+  assert.deepEqual(JSON.parse(JSON.stringify(config.mac.target)), [{ target: 'dmg' }, { target: 'zip' }])
   assert.equal(config.dmg.sign, true)
   assert.equal(typeof config.afterSign, 'function')
   assert.equal(typeof config.artifactBuildCompleted, 'function')

@@ -14,7 +14,9 @@ test('workspace routes both mirror backends and keeps its process bindings acros
   const native = { list: () => ['a'], getWindows: () => ['android'], getSources: () => ['native source'] }
   const capture = { hasWindows: () => false, getWindows: () => ['harmony'], getSources: () => ['capture source'] }
   let headerHook
+  const updateQuit = load('src/main/lib/updateQuit.ts')
   const api = load('src/main/window/main.ts', {
+    '../lib/updateQuit': updateQuit,
     electron: { app, screen: { getDisplayMatching: () => ({ workArea: area }) },
       session: { defaultSession: { webRequest: { onBeforeSendHeaders: (filter, fn) => { headerHook = { filter, fn } } } } } },
     '../lib/store': { getMainStore: () => store, getSettingsStore: () => new EventEmitter() },
@@ -67,6 +69,10 @@ test('workspace routes both mirror backends and keeps its process bindings acros
   api.showWin()
   assert.equal(windows.length, 2)
   assert.equal(store.listenerCount('change'), 1)
+  updateQuit.setClosingForUpdate(true)
+  windows[1].emit('close', event)
+  assert.equal(prevented, 1, 'native update must be able to close the workspace before before-quit')
+  updateQuit.setClosingForUpdate(false)
   app.emit('before-quit')
   windows[1].emit('close', event)
   assert.equal(prevented, 1)

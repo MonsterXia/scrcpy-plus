@@ -1,7 +1,9 @@
 import { autoUpdater } from 'electron-updater'
+import { autoUpdater as nativeUpdater } from 'electron'
 import isMac from 'licia/isMac'
 import { ReleaseProvider } from './ReleaseProvider'
 import { getSettingsStore } from './store'
+import { setClosingForUpdate } from './updateQuit'
 
 // Shared startup registers error handling before the application configures its feed.
 export function init() {
@@ -15,9 +17,15 @@ export function init() {
     if (name === 'betaUpdate') autoUpdater.allowPrerelease = value === true
   })
   autoUpdater.allowDowngrade = false
-  // This app only checks metadata and opens Releases for manual installation.
   // The explicit feed above also works for local builds without a dev YAML file.
   autoUpdater.forceDevUpdateConfig = true
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = false
+  autoUpdater.disableWebInstaller = true
+  // The pinned updater does not abort an in-flight differential range request.
+  autoUpdater.disableDifferentialDownload = true
+  if (isMac) {
+    nativeUpdater.on('before-quit-for-update', () => setClosingForUpdate(true))
+    nativeUpdater.on('error', () => setClosingForUpdate(false))
+  }
 }

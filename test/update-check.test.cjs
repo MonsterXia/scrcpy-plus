@@ -1,40 +1,57 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { EventEmitter } = require('node:events')
+const { createHash } = require('node:crypto')
 const { transformSync } = require('esbuild')
 const fs = require('node:fs')
 const vm = require('node:vm')
 
-function fixture(check) {
+function fixture(check, { platform = 'win32', arch = 'x64', packaged = true, download, installWindows } = {}) {
   const states = [], opened = []
   const autoUpdater = new EventEmitter()
   let checks = 0, action, closes = 0, cancellations = 0, focused = 0
+  let windowOpen = false, windows = 0
   autoUpdater.setFeedURL = () => {}
   autoUpdater.checkForUpdates = () => { checks++; return check(autoUpdater) }
+  autoUpdater.downloadUpdate = token => download(token)
+  const installs = []
+  autoUpdater.quitAndInstall = (...options) => installs.push(options)
   const module = { exports: {} }
   vm.runInNewContext(transformSync(fs.readFileSync('src/share/main/lib/updater.ts', 'utf8'), { loader: 'ts', format: 'cjs' }).code, {
-    module, exports: module.exports, process: { arch: 'arm64' }, console, URL,
+    module, exports: module.exports, process: { platform, arch }, console, URL,
     require(id) {
-      if (id === 'electron') return { shell: { openExternal: async url => { opened.push(url) } } }
+      if (id === 'electron') return { app: { isPackaged: packaged }, shell: { openExternal: async url => { opened.push(url) } } }
       if (id === 'electron-updater') return { autoUpdater }
       if (id.endsWith('/window/update')) return {
-        showUpdateWindow: (state, callback) => { states.push(state); action = callback },
-        setUpdateState: state => states.push(state),
+        showUpdateWindow: (state, callback) => { states.push(state); action = callback; windowOpen = true; windows++ },
+        setUpdateState: state => {
+          if (!windowOpen) return false
+          states.push(state)
+          return true
+        },
         closeUpdateWindow: () => { closes++; action('close') },
         focusUpdateWindow: () => focused++,
       }
+      if (id.endsWith('/installWindowsUpdate')) return {
+        installWindowsUpdate: async (...args) => { installs.push(args); await installWindows?.() },
+      }
       if (id.endsWith('/ReleaseProvider')) return { beginReleaseCheck: () => () => {}, cancelReleaseChecks: () => cancellations++ }
-      if (id === 'semver') return require('semver')
+      if (id === 'semver' || id === 'builder-util-runtime') return require(id)
       if (id === 'licia/isMac') return true
       if (id.endsWith('package.json')) return require('../package.json')
       throw new Error(`Unexpected import ${id}`)
     },
   })
   module.exports.init()
-  return { api: module.exports, states, opened, action: value => action(value), checks: () => checks, closes: () => closes, cancellations: () => cancellations, focused: () => focused }
+  return { api: module.exports, states, opened, installs, autoUpdater, action: value => action(value),
+    destroyWindow: () => { windowOpen = false; return action('close') }, windows: () => windows,
+    checks: () => checks, closes: () => closes, cancellations: () => cancellations, focused: () => focused }
 }
 const flush = () => new Promise(resolve => setImmediate(resolve))
 const result = (available = false) => ({ isUpdateAvailable: available, updateInfo: { version: available ? '1.0.5-rc.1' : require('../package.json').version, tag: available ? 'v1.0.5-rc.1' : 'v1.0.4-dev.0' } })
+const asset = url => ({ url, sha512: createHash('sha512').update('fixture').digest('base64'), size: 7 })
+const installable = (...files) => ({ ...result(true), updateInfo: { ...result(true).updateInfo, files } })
+const windowsInstaller = asset('Scrcpy-Plus-1.0.5-rc.1-win-x64.exe')
 
 for (const [available, status] of [[false, 'upToDate'], [true, 'available']]) {
   test(`immediate progress is replaced by ${status} in the same presentation`, async () => {
@@ -122,4 +139,107 @@ test('a newer but incompatible or staged-out release is not described as no newe
   const task = f.api.checkUpdate(); await flush()
   assert.equal(f.states.at(-1).status, 'unavailable')
   f.action('close'); await task
+})
+
+test('a supported installer downloads once, reports progress, and installs only on confirmation', async () => {
+  let finish
+  let downloads = 0
+  const f = fixture(async () => installable(windowsInstaller), {
+    download: () => { downloads++; return new Promise(resolve => { finish = resolve }) },
+    installWindows: async () => { throw new Error('installer unavailable') },
+  })
+  const task = f.api.checkUpdate(); await flush()
+  assert.equal(f.states.at(-1).canDownload, true)
+  await f.action('install')
+  await f.action('download')
+  await f.action('download')
+  assert.equal(downloads, 1)
+  assert.equal(f.states.at(-1).status, 'downloading')
+  f.autoUpdater.emit('download-progress', { percent: 41.8 })
+  assert.equal(f.states.at(-1).progress, 41)
+  await f.action('install')
+  finish(['/cache/installer.exe']); await flush()
+  assert.equal(f.states.at(-1).status, 'ready')
+  assert.deepEqual(f.installs, [])
+  const install = f.action('install')
+  assert.equal(f.states.at(-1).status, 'installing')
+  await f.action('install')
+  await install
+  assert.deepEqual(f.installs, [['/cache/installer.exe', windowsInstaller]])
+  assert.equal(f.states.at(-1).status, 'installFailed')
+  f.action('close'); await task
+})
+
+test('closing during download cancels it and a new check waits for stale progress and completion to drain', async () => {
+  let token, finish
+  const f = fixture(async () => installable(windowsInstaller), {
+    download: value => { token = value; return new Promise(resolve => { finish = resolve }) },
+  })
+  const first = f.api.checkUpdate(); await flush()
+  await f.action('download')
+  f.action('close'); await first
+  assert.equal(token.cancelled, true)
+  const second = f.api.checkUpdate()
+  f.autoUpdater.emit('download-progress', { percent: 100 })
+  assert.equal(f.checks(), 1)
+  assert.equal(f.states.at(-1).status, 'checking')
+  finish([]); await flush()
+  assert.equal(f.states.at(-1).status, 'available')
+  assert.equal(f.autoUpdater.listenerCount('download-progress'), 0)
+  f.action('close'); await second
+})
+
+test('failed downloads can be retried and native installation errors leave the release-page action available', async () => {
+  let attempts = 0
+  const f = fixture(async () => installable(windowsInstaller), {
+    download: async () => { if (++attempts === 1) throw new Error('checksum mismatch'); return ['/cache/installer.exe'] },
+    installWindows: async () => { throw new Error('installer could not launch') },
+  })
+  const task = f.api.checkUpdate(); await flush()
+  await f.action('download'); await flush()
+  assert.equal(f.states.at(-1).status, 'downloadFailed')
+  await f.action('download'); await flush()
+  assert.equal(f.states.at(-1).status, 'ready')
+  await f.action('install')
+  assert.equal(f.states.at(-1).status, 'installFailed')
+  await f.action('openRelease'); await task
+  assert.deepEqual(f.opened, ['https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-rc.1'])
+})
+
+test('source builds, DMG-only releases, wrong architectures and unsafe asset names use the release page', async () => {
+  for (const [options, files] of [
+    [{ packaged: false }, [windowsInstaller]],
+    [{ platform: 'darwin', arch: 'arm64' }, [asset('Scrcpy-Plus-1.0.5-rc.1-mac-arm64.dmg')]],
+    [{ platform: 'darwin', arch: 'arm64' }, [asset('Scrcpy-Plus-1.0.5-rc.1-mac-x64.zip')]],
+    [{}, [asset('../Scrcpy-Plus-1.0.5-rc.1-win-x64.exe')]],
+    [{}, [{ ...windowsInstaller, sha512: 'invalid' }]],
+    [{}, [asset('other-win-x64.exe'), windowsInstaller]],
+  ]) {
+    const f = fixture(async () => installable(...files), options)
+    const task = f.api.checkUpdate(); await flush()
+    assert.equal(f.states.at(-1).canDownload, false)
+    await f.action('download')
+    assert.equal(f.states.at(-1).status, 'available')
+    await f.action('openRelease'); await task
+    assert.equal(f.opened.length, 1)
+  }
+})
+
+test('a macOS update uses its architecture ZIP and a failed native handoff is left to the release page', async () => {
+  const f = fixture(async () => installable(
+    asset('Scrcpy Plus-1.0.5-rc.1-mac-arm64.zip'), asset('Scrcpy-Plus-1.0.5-rc.1-mac-arm64.dmg')
+  ), { platform: 'darwin', arch: 'arm64', download: async () => [] })
+  const task = f.api.checkUpdate(); await flush()
+  assert.equal(f.states.at(-1).canDownload, true)
+  await f.action('download'); await flush()
+  await f.action('install')
+  await f.destroyWindow()
+  assert.strictEqual(f.api.checkUpdate(), task, 'a closed window cannot release the native installation in progress')
+  f.autoUpdater.emit('error', new Error('signature rejected by macOS'))
+  assert.equal(f.windows(), 2, 'show the fallback even if native installation already closed its window')
+  assert.equal(f.states.at(-1).status, 'installFailed')
+  await f.action('openRelease'); await task
+  const reopened = f.api.checkUpdate(); await flush()
+  assert.equal(f.states.at(-1).canDownload, false)
+  f.action('close'); await reopened
 })

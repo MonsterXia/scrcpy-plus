@@ -201,10 +201,14 @@ export type IpcResumeHilog = IpcCloseHilog
 
 export interface UpdateState {
   status: 'checking' | 'upToDate' | 'available' | 'unavailable' | 'error'
+    | 'downloading' | 'downloadFailed' | 'ready' | 'installing' | 'installFailed'
   productName: string
   currentVersion: string
   latestVersion?: string
+  canDownload?: boolean
+  progress?: number
+  releaseOpenFailed?: boolean
 }
-export type UpdateAction = 'cancel' | 'close' | 'openRelease'
+export type UpdateAction = 'cancel' | 'close' | 'openRelease' | 'download' | 'install'
 export type IpcGetUpdateState = () => Promise<UpdateState>
 export type IpcUpdateAction = (action: UpdateAction) => Promise<void>

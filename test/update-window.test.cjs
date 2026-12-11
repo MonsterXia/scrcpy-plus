@@ -39,6 +39,37 @@ function fixture(deferClose = false, platform = 'win32') {
   return {api:module.exports,parent,instances,handlers,events,restored:()=>restored}
 }
 const state={status:'checking',productName:'Scrcpy Harmony',currentVersion:'1.0.4-dev.0'}
+
+test('theme changes reach the standalone update window through the shared preload event', () => {
+  const f = fixture()
+  const settings = new EventEmitter()
+  settings.get = () => 'dark'
+  const nativeTheme = new EventEmitter()
+  const module = { exports: {} }
+  const windows = []
+  const deps = {
+    electron: { nativeTheme },
+    '../../../main/lib/store': { getSettingsStore: () => settings },
+    '../../../main/window/update': f.api,
+    './util': { getTheme: () => nativeTheme.themeSource, handleEvent() {} },
+    './window': { sendAll: (...args) => windows.push(args) },
+  }
+  vm.runInNewContext(transformSync(fs.readFileSync('src/share/main/lib/theme.ts', 'utf8'), { loader: 'ts', format: 'cjs' }).code, {
+    module, exports: module.exports, require: id => deps[id],
+  })
+  module.exports.init()
+  f.api.showUpdateWindow(state, () => {})
+  settings.emit('change', 'theme', 'light')
+  assert.deepEqual(windows, [['updateTheme']])
+  assert.deepEqual(f.events, [['updateTheme']])
+  settings.emit('change', 'theme', 'system')
+  nativeTheme.emit('updated')
+  assert.deepEqual(f.events, [['updateTheme'], ['updateTheme'], ['updateTheme']])
+  f.api.closeUpdateWindow()
+  settings.emit('change', 'theme', 'dark')
+  assert.equal(f.events.length, 3)
+})
+
 test('update window restores a minimized parent and keeps progress/results in one pinned child',()=>{
   const f=fixture();f.api.showUpdateWindow(state,()=>{})
   const w=f.instances[0]

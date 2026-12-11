@@ -11,10 +11,12 @@ test('theme preference writes notify windows even if the effective color stays t
   const store = new EventEmitter()
   store.get = () => 'obsolete'
   const events = [], handlers = {}
+  const updateWindowEvents = []
   const getTheme = () => nativeTheme.themeSource === 'system' ? 'light' : nativeTheme.themeSource
   const imports = {
     electron: { nativeTheme },
     '../../../main/lib/store': { getSettingsStore: () => store },
+    '../../../main/window/update': { notifyUpdateWindowTheme: () => updateWindowEvents.push(getTheme()) },
     './util': { getTheme, handleEvent: (key, handler) => { handlers[key] = handler } },
     './window': { sendAll: channel => events.push(channel) },
   }
@@ -36,6 +38,7 @@ test('theme preference writes notify windows even if the effective color stays t
   store.emit('change', 'theme', 'system')
   nativeTheme.emit('updated')
   assert.deepEqual(events, Array(4).fill('updateTheme'))
+  assert.deepEqual(updateWindowEvents, ['light', 'dark', 'light', 'light'])
 })
 
 test('named loggers share the level and preserve severity, arguments and filtered events', () => {

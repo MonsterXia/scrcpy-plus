@@ -20,8 +20,7 @@ test('update view ignores stale initial state, supports keyboard action and unsu
         return loadRenderer('src/' + id + '.tsx')
       }
       if(id==='common/util')return{t:key=>key}
-      if(id.endsWith('.png'))return 'icon.png'
-      if(id.endsWith('.scss'))return {panel:'panel',checking:'checking',result:'result'}
+      if(id.endsWith('.scss'))return {panel:'panel',checking:'checking',result:'result',determinate:'determinate'}
       return require(id)
     },
   })
@@ -33,6 +32,24 @@ test('update view ignores stale initial state, supports keyboard action and unsu
   assert.equal(document.querySelector('h1').textContent,'updateFoundTitle')
   await act(async()=>document.querySelector('[role=dialog]').dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',bubbles:true})))
   assert.deepEqual(actions,['openRelease'])
+  const available = {status:'available',productName:'Scrcpy Plus',currentVersion:'1.0.5',latestVersion:'2.0.0',canDownload:true}
+  const press = key => document.querySelector('[role=dialog]').dispatchEvent(new window.KeyboardEvent('keydown',{key,bubbles:true}))
+  await act(async()=>receive(available))
+  await act(async()=>press('Enter'))
+  assert.equal(actions.at(-1),'download')
+  await act(async()=>receive({...available,status:'downloading'}))
+  const fill = document.querySelector('.determinate')
+  await act(async()=>receive({...available,status:'downloading',progress:42}))
+  assert.equal(document.querySelector('[role=progressbar]').getAttribute('aria-valuenow'),'42')
+  assert.strictEqual(document.querySelector('.determinate'),fill,'keep the fill mounted across progress updates')
+  assert.equal(fill.style.transform,'scaleX(0.42)')
+  await act(async()=>press('Escape'))
+  assert.equal(actions.at(-1),'cancel')
+  await act(async()=>receive({...available,status:'ready'}))
+  await act(async()=>press('Enter'))
+  assert.equal(actions.at(-1),'cancel','restart must activate the explicit install button')
+  await act(async()=>document.querySelector('button[data-tone=primary]').click())
+  assert.equal(actions.at(-1),'install')
   await act(async()=>root.unmount())
   assert.equal(unsubscribed,1)
 })

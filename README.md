@@ -23,7 +23,7 @@ Download Windows x64 and Apple Silicon Mac installers from [GitHub Releases](htt
 | [v1.0.5-dev.6](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6) | Improves USB iPhone input and recovery, adds filters and plain-text export to Application Logs, and temporarily disables wireless AirPlay reception. [Release notes](docs/releases/prereleases.md#v105-dev6) |
 | [v1.0.5-dev.5](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5) | Adds USB iPhone workspace tools and merged-window PNG capture. The standalone CLI and MCP client expose 44 operations and include the agent command reference. [Release notes](docs/releases/prereleases.md#v105-dev5) |
 
-Enable **Beta Update** to check for prereleases. The updater opens the release page for manual installation. The standalone CLI/MCP client requires Node.js 22.12 or later and a matching desktop app running on the same computer. See the [prerelease archive](docs/releases/prereleases.md) for earlier changes and verification records.
+Enable **Beta Update** to check for prereleases. The published builds listed above open the release page for manual installation. The standalone CLI/MCP client requires Node.js 22.12 or later and a matching desktop app running on the same computer. See the [prerelease archive](docs/releases/prereleases.md) for earlier changes and verification records.
 
 **Moving from Harmony to Plus:** Plus uses its own profile (`~/Library/Application Support/Scrcpy Plus` on macOS, `%APPDATA%\Scrcpy Plus` on Windows). Harmony settings require manual setup in Plus. Existing Plus installations continue using their Plus profile.
 
@@ -93,7 +93,7 @@ Version 1.0.4 supports English and Simplified Chinese throughout the app. In **S
 
 - **The device list is empty:** Make sure your cable supports data transfer and debugging is authorized on the device, then refresh the list. If you use a custom HDC, check that its configured path is valid.
 - **The device appears, but screencasting or layout inspection fails:** These features also depend on compatibility between the device system and uitestkit. Include your device model, system version, and the exact error when reporting a problem.
-- **How do I install an update?** The app prompts you to open this repository's Releases page. Download and install the new version manually.
+- **How do I install an update?** In the app menu, choose **Check for Updates → Download update**. When the download finishes, choose **Restart and install**. The release page is also available for manual installation. macOS in-app installation requires a signed release with an update ZIP.
 
 Report other problems through [Issues](https://github.com/MonsterXia/scrcpy-plus/issues) or **Help → Report Issue** (帮助 → 报告问题) in the app menu. Include the app version, desktop operating system, device model, HarmonyOS/HDC versions, reproduction steps, and expected and actual behavior. Remove device identifiers and personal information before uploading logs or screenshots.
 
