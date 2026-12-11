@@ -132,7 +132,7 @@ Windows 中文字体与界面素材验收：手动 CI 勾选 `verify_ui_assets`�
 
 `test/build.test.cjs` 在带空格及 `&` 的临时路径中运行真实构建脚本，以 npm 替身验证发行目录、资源复制、元数据和子构建失败时立即停止；它不替代实际 Vite 构建、安装包生成及安装启动检查。
 
-`test/updater.test.cjs` 验证三平台元数据通道、真实 AppUpdater 的自定义 Provider/不降级行为及 FileStore 写盘重读。`test/release-provider.test.cjs`、`test/release-page.test.cjs` 验证正式/预发布筛选、SemVer 顺序、完整分页、限流备用路径、取消和元数据 tag 一致性。`test/update-check.test.cjs` 验证即时进度、重复检查、初始化前取消/迟到结果/排空后重试、错误和不可适用版本。`test/update-window.test.cjs` 验证父窗口恢复、尺寸及 IPC frame 权限；`test/update-view.test.cjs` 验证 React 初始状态竞态、键盘操作和退订；`test/update-menu.test.cjs` 验证 Windows 菜单刷新及 Beta 勾选状态。网络与窗口替身不能冒充实机/实际网络验收；隔离 Electron 在线与样式验证见 `docs/maintenance/beta-update-ui.md`。早期更新修复证据仍保留在 `update-check-recovery.md`。
+`test/updater.test.cjs` 验证三平台元数据通道、真实 AppUpdater 的自定义 Provider/不降级行为及 FileStore 写盘重读。`test/release-provider.test.cjs`、`test/release-page.test.cjs` 验证正式/预发布筛选、SemVer 顺序、完整分页、限流备用路径、取消和元数据 tag 一致性。`test/update-check.test.cjs` 验证即时进度、重复检查、初始化前取消/迟到结果/排空后重试、错误和不可适用版本。`test/update-download.test.cjs` 验证并行分段、取消与重新加载下载器后的续传、超时重试、整包回退、范围与摘要校验，以及 NSIS 更新器与签名检查回调、缓存的交接。`test/update-window.test.cjs` 验证父窗口恢复、尺寸及 IPC frame 权限；`test/update-view.test.cjs` 验证 React 初始状态竞态、键盘操作和退订；`test/update-menu.test.cjs` 验证 Windows 菜单刷新及 Beta 勾选状态。网络与窗口替身不能冒充实机/实际网络验收；隔离 Electron 在线与样式验证见 `docs/maintenance/beta-update-ui.md`。早期更新修复证据仍保留在 `update-check-recovery.md`。
 
 | 修改类别 | 有意义的验证 |
 | --- | --- |

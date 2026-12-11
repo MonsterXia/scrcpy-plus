@@ -199,6 +199,13 @@ export type IpcCloseHilog = (hilogId: string) => Promise<void>
 export type IpcPauseHilog = IpcCloseHilog
 export type IpcResumeHilog = IpcCloseHilog
 
+export interface UpdateDownload {
+  phase: 'downloading' | 'waiting' | 'retrying' | 'verifying'
+  transferred: number
+  total: number
+  bytesPerSecond: number
+}
+
 export interface UpdateState {
   status: 'checking' | 'upToDate' | 'available' | 'unavailable' | 'error'
     | 'downloading' | 'downloadFailed' | 'ready' | 'installing' | 'installFailed'
@@ -207,6 +214,7 @@ export interface UpdateState {
   latestVersion?: string
   canDownload?: boolean
   progress?: number
+  download?: UpdateDownload
   releaseOpenFailed?: boolean
 }
 export type UpdateAction = 'cancel' | 'close' | 'openRelease' | 'download' | 'install'

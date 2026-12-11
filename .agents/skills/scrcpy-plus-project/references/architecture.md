@@ -10,11 +10,13 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 
 `ReleaseProvider.ts` 完整分页读取 GitHub Releases。API 403/429 时改读公开 Release 页，`releasePage.ts` 解析发布卡片标题与标记，并用当前 GitHub 页面内嵌的目录核对仓库、页码、筛选状态和卡片完整性。恰好 10 条且没有分页控件时继续请求下一页，核对空列表后确认结束。未知、截断或达到上限仍无法确认完整的清单会报错。请求共用 30 秒网络取消预算，API 最多 10 页各 100 条，网页最多 10 页。选中 tag 后读取 Windows `latest.yml`、macOS arm64 `latest-mac.yml`、macOS x64 `latest-x64-mac.yml`，核对元数据版本与 tag 一致。名称与 `script/pack.mjs` 对齐。
 
-共享更新协调器在网络前打开 `src/main/window/update.ts` 的独立窗口，合并重复检查。检查和下载均可取消，立即关闭窗口并等待旧操作排空后再发新请求。全量下载使用可中止的请求。系统或灰度条件会单独影响检查结果。安装版只有在选中 Release 的元数据列出当前平台、版本和架构对应的 NSIS EXE 或 macOS ZIP，以及尺寸和 SHA-512 时，才可在窗内下载。下载失败可重试，下载完成后需点击「重启并安装」。
+共享更新协调器在网络前打开 `src/main/window/update.ts` 的独立窗口，合并重复检查。检查和下载均可取消，立即关闭窗口并等待旧操作排空后再发新请求。系统或灰度条件会单独影响检查结果。安装版只有在选中 Release 的元数据列出当前平台、版本和架构对应的 NSIS EXE 或 macOS ZIP，以及尺寸和 SHA-512 时，才可在窗内下载。下载失败可重试，下载完成后需点击「重启并安装」。
+
+安装包下载由 `src/main/lib/updateDownload.ts` 在本次 `downloadUpdate` 期间接管所选文件的传输。使用更新器的 Electron 会话，确认 HTTP 206 和 Content-Range 后，以最多四路并发从队列领取分段（通常每段 4 MiB）。首个请求收到 200 时改为单路整包下载。每段连续 15 秒没有数据就中止请求，暂时性错误最多重试三次，重试时将剩余请求缩小至最多 512 KiB。更新器失败时会清空 `pending/`，分段单独保存在同级 `segments-v1/`，按 URL、大小、SHA-512 和分段大小隔离。取消、断网或重启后按每个文件的长度续传。切换包会清理旧缓存，按顺序合并并核对总大小与 SHA-512 后清理分段，摘要不符时也丢弃分段。平台签名检查、完整包缓存与安装流程仍由原有更新器负责。
 
 Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前程序目录以区分全机安装与当前用户安装。在 `will-quit` 确认现有退出清理已完成，复核缓存文件的 SHA-512 并等待 NSIS 进程启动。全机安装经 `elevate.exe` 启动，等到助手返回 ShellExecuteEx 的结果才确认已启动。macOS 通过 electron-updater 调用原生安装，`src/main/lib/updateQuit.ts` 放行通常会被工作区或自动化保留的窗口。在原生安装关闭窗口期间，由 Squirrel 发起退出。交接报错时重新显示独立更新窗口，关闭提示后退出并重新启动旧版本以恢复工作区。发布页入口始终使用所选 tag。
 
-`getUpdateState`、`updateAction` 仅接受更新窗口的 main frame，状态通过 `updateState` 发送，renderer 用 `main.on` 的返回值退订。macOS 更新窗口通过发起窗口的事件同步显隐、前置和关闭，保留独立拖动。更新窗口恢复最小化的父窗口并跟随置顶。下载进度更新无需调整窗口边界。
+`getUpdateState`、`updateAction` 仅接受更新窗口的 main frame，状态通过 `updateState` 发送，renderer 用 `main.on` 的返回值退订。macOS 更新窗口通过发起窗口的事件同步显隐、前置和关闭，保留独立拖动。更新窗口恢复最小化的父窗口并跟随置顶。下载期间每 500 毫秒发送一次进度。`UpdateState.download` 提供已下载字节、总字节、实时字节速率和下载、等待、重试、校验状态。已缓存的字节不计入速度，百分比不变时仍刷新数据，无需调整窗口边界。
 
 独立更新窗口接收共享主题通知。preload 依据 `getTheme` 更新标题栏和正文的主题类，更新页的背景、按钮、图标和进度轨道沿用同一主题。
 

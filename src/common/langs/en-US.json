@@ -1,6 +1,10 @@
 {
   "updateDownload": "Download update",
   "updateDownloading": "Downloading version {{version}}…",
+  "updateSpeed": "{{speed}}/s",
+  "updateWaiting": "Waiting for a network response…",
+  "updateRetrying": "Retrying download…",
+  "updateVerifying": "Verifying update…",
   "updateDownloadFailedTitle": "Couldn’t download the update",
   "updateDownloadFailedDescription": "Check your connection and try again, or download the installer from the release page.",
   "updateRetryDownload": "Retry download",

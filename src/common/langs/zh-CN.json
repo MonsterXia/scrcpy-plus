@@ -1,6 +1,10 @@
 {
   "updateDownload": "下载更新",
   "updateDownloading": "正在下载 {{version}}…",
+  "updateSpeed": "{{speed}}/s",
+  "updateWaiting": "正在等待网络响应…",
+  "updateRetrying": "正在重试下载…",
+  "updateVerifying": "正在校验更新包…",
   "updateDownloadFailedTitle": "下载更新失败",
   "updateDownloadFailedDescription": "请检查网络后重试，或前往发布页下载安装包。",
   "updateRetryDownload": "重试下载",

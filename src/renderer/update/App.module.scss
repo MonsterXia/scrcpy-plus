@@ -70,6 +70,14 @@
   margin-top: 13px;
   font-variant-numeric: tabular-nums;
 }
+.metrics {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: .78;
+}
 .progress {
   flex: 1;
   position: relative;

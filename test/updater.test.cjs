@@ -68,6 +68,7 @@ test('shared startup leaves the feed, channel and download policy to the applica
     'electron-updater': { autoUpdater: updater },
     electron: {},
     '../../../main/lib/ReleaseProvider': {},
+    '../../../main/lib/updateDownload': {},
     '../../../main/lib/installWindowsUpdate': {},
     '../../../main/window/update': {},
   })
