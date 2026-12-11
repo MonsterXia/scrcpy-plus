@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>public_key</key>
+	<data>
+	IVL40Zt5HSRFMkLhXy6rbLfP+ntqXtMAl5YOBpiB2xI=
+	</data>
+	<key>private_key</key>
+	<data>
+	QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=
+	</data>
+	<key>identifier</key>
+	<string>test-host</string>
+	<key>alt_irk</key>
+	<data>
+	VVVVVVVVVVVVVVVVVVVVVQ==
+	</data>
+</dict>
+</plist>

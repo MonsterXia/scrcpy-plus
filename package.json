@@ -116,15 +116,16 @@
     "builder-util-runtime": "9.7.0",
     "chai": "4.5.0",
     "concurrently": "^9.1.2",
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^7.1.2",
     "custom-electron-titlebar": "^4.4.1",
     "electron": "45.0.0",
     "electron-builder": "^26.0.12",
     "electron-updater": "^6.6.2",
-    "esbuild": "^0.21.5",
+    "esbuild": "^0.25.0",
     "eslint": "^9.21.0",
     "eslint-config-prettier": "^10.0.2",
     "fs-extra": "^11.3.0",
+    "glob": "file:vendor/glob-legacy-api",
     "globals": "^16.0.0",
     "hdckit": "file:vendor/packages/hdckit",
     "js-yaml": "4.3.2",
@@ -148,7 +149,7 @@
     "luna-virtual-list": "file:vendor/packages/luna-virtual-list",
     "mobx": "^6.13.6",
     "mobx-react-lite": "^4.1.0",
-    "mocha": "11.8.0",
+    "mocha": "12.0.3",
     "parse5": "7.3.0",
     "playwright-core": "1.64.1",
     "plist": "^5.0.0",
@@ -162,11 +163,19 @@
     "semver": "7.7.4",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.26.0",
-    "vite": "^5.4.14",
-    "ws": "8.22.0",
+    "vite": "^6.4.6",
+    "ws": "8.23.2",
     "zx": "^8.4.1"
   },
   "dependencies": {
     "usb": "2.19.1"
+  },
+  "overrides": {
+    "glob@^7": "$glob",
+    "glob@^13": "14.0.9",
+    "tar@^7": "8.1.7",
+    "minimatch@^3": "3.1.5",
+    "minimatch@^5": "5.1.9",
+    "minimatch": "11.0.12"
   }
 }

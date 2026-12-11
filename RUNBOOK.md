@@ -1,5 +1,15 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 依赖安全修复（2026-12-11）
+
+以 `c359ac65` 上 GitHub Dependabot 的 44 条开放告警为基线，逐条比对两个锁文件。npm 占 38 条，iOS 签名助手占 6 条。修订后的版本均已移出告警范围，含 2 条严重和 26 条高危。GitHub 侧的关闭状态需在默认分支合入后复查。
+
+桌面构建采用 Vite 6.4.6、esbuild 0.25.12、cross-spawn 7.1.2 和 tar 8.1.7。ASAR 3 和 rimraf 2 通过回调适配器调用 glob 14.0.9。根目录 `npm ci`、`npm audit`（0 项）、类型检查和 lint 通过。独立 PR 工作树的应用测试 2,668 项通过、6 项跳过，Licia 两种模式各 606 项通过、4 项待定。并行编译时有 3 个 HDC 时序用例超时。停止编译后，72 项定向测试及全量测试复跑通过。
+
+签名链共用 RustCrypto RSA 0.10.0，IPA 处理使用 zip 9.9.0。本地维护的四个 crate 及来源位于 [forks](native/ios-sign/forks/)。额外核对 RustSec 后，更新了 serde_json、url 和 Curve25519。对锁文件中 371 个注册表包的 OSV 检查仅返回 chrono 的停止维护通知。使用测试密钥验证了旧密钥和配对记录兼容性、CSR 与 Mach-O CMS 签名，SRP 协议向量通过。Windows 安装和 iOS 真机签装待验收。
+
+合并前的开发工作区在 macOS arm64 完成生产构建和 DMG 打包。只读挂载 DMG 后，核对包内签名器与源码包构建产物一致。在解包后的源码中替换签名库，以离线模式重新链接并通过协议冒烟测试。Node 22.12.0 下的 10 项依赖与资源缓存回归通过。
+
 ## 预发布流程更新（2026-12-11）
 
 取消公开预发布的数量限制。后续发布按[预发布流程](.agents/skills/scrcpy-plus-project/references/development.md#预发布流程)完成草稿与更新通道验收，版本说明、附件摘要和验收记录继续统一追加到[预发布记录](docs/releases/prereleases.md)。

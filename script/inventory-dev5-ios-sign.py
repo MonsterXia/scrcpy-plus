@@ -4,6 +4,7 @@ import argparse
 import csv
 import hashlib
 import re
+import subprocess
 import sys
 import tomllib
 import zipfile
@@ -67,8 +68,10 @@ def main():
     parser.add_argument("logs", type=Path, help="Actions run 46350485773 logs ZIP")
     parser.add_argument("output", type=Path, help="output TSV file")
     args = parser.parse_args()
-    with (REPO / "native/ios-sign/Cargo.lock").open("rb") as stream:
-        locked = {(pkg["name"], pkg["version"]) for pkg in tomllib.load(stream)["package"]}
+    release_lock = subprocess.check_output(
+        ["git", "show", "v1.0.5-dev.5:native/ios-sign/Cargo.lock"], cwd=REPO, encoding="utf-8"
+    )
+    locked = {(pkg["name"], pkg["version"]) for pkg in tomllib.loads(release_lock)["package"]}
     with (REPO / "docs/maintenance/dev5-native.tsv").open(encoding="utf-8") as stream:
         inventory = {(r["platform"], Path(r["member"]).name): r["sha256"]
                      for r in csv.DictReader(stream, delimiter="\t") if "/ios-provisioning/" in r["member"]}

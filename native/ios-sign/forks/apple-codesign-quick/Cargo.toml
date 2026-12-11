@@ -1,0 +1,25 @@
+# Modified by Scrcpy Plus on 2026-12-11 for the RustCrypto 0.10 RSA stack.
+[package]
+name = "apple-codesign-quick"
+version = "0.1.0"
+description = "A quick and probably quirky crate to codesign Apple application bundles; based on Sideloader's D code"
+edition = "2024"
+publish = false
+repository = "https://github.com/Dadoum/apple-crates"
+license = "LGPL-2.1-or-later"
+
+[dependencies]
+plist = "1"
+thiserror = "2"
+sha1 = "0.11"
+sha2 = { version = "0.11", features = ["oid"] }
+byteorder = "1.5"
+cms = { version = "=0.3.0-rc.2", features = ["builder"] }
+const-oid = { version = "0.10", features = ["db"] }
+der = { version = "0.8", features = ["alloc", "derive", "std"] }
+memmap2 = "0.9"
+pem-rfc7468 = { version = "0.7", features = ["alloc"] }
+rayon = "1.12"
+rsa = { version = "0.10", features = ["pkcs1v15"] }
+spki = "0.8"
+x509-cert = "0.3"
