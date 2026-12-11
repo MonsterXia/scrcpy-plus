@@ -12,6 +12,8 @@
 
 [PR #328 打包补跑](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48695890874)发现两个宿主工具链问题。macOS 在空缓存下载头文件时触发 node-gyp 12 与 tar 8 的接口不兼容，升至 node-gyp 13.2.0 并保留 tar 8.1.7 后，通过了官方头文件的空缓存安装、隔离镜像回归及 `npm audit`。Windows 的 Visual Studio 2026 为旧 Nsis7z 项目回退到 v100，重建时现明确传入所选 MSBuild 对应的 VC 工具集。四个 MSBuild 大版本的本地映射检查通过。两平台实际打包和 dev.5 原位升级证据在 [PR #328](https://github.com/MonsterXia/scrcpy-plus/pull/328)跟踪。
 
+PR 复审修正 Windows 提权交接。现在根据 `elevate.exe` 的退出状态判断安装器是否启动，取消或启动失败时保留恢复窗口，关闭提示后结束旧进程以完成重启。定向测试覆盖提权成功、取消、退出清理和失败后的重启。现有 macOS 测试再次验证原窗口销毁后仍可从恢复窗口打开发布页，界面测试补齐待安装状态下按 Enter 不派发动作的断言。
+
 Windows 原生验收仍需覆盖当前用户和全机安装、UAC 取消及自动重启。macOS Developer ID 正式发行包需复验升级。发包和安装版验收步骤见[开发与验证](.agents/skills/scrcpy-plus-project/references/development.md)。
 
 ## 依赖安全修复（2026-12-11）

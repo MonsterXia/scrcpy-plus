@@ -21,13 +21,13 @@ async function fixture(t) {
   app.quit = () => { quits++ }
   app.relaunch = () => { relaunches++ }
   const starts = []
-  let notifySpawn
-  const spawned = new Promise(resolve => { notifySpawn = resolve })
+  const children = []
+  const nextChild = index => children[index] ??= Promise.withResolvers()
   const spawn = (...args) => {
     starts.push(args)
     const child = new EventEmitter()
     child.unref = () => { child.unreferenced = true }
-    notifySpawn(child)
+    nextChild(starts.length - 1).resolve(child)
     return child
   }
   const module = { exports: {} }
@@ -40,7 +40,8 @@ async function fixture(t) {
     app.emit('will-quit', event)
     return event.defaultPrevented
   }
-  return { file, info, app, spawned, starts, willQuit, quits: () => quits, relaunches: () => relaunches,
+  return { file, info, app, spawned: nextChild(0).promise, child: index => nextChild(index).promise, starts, willQuit,
+    quits: () => quits, relaunches: () => relaunches,
     start: () => module.exports.installWindowsUpdate(file, info) }
 }
 
@@ -100,4 +101,43 @@ test('a failed Windows process launch reports the error and schedules the curren
   await assert.rejects(result, /process could not start/)
   assert.equal(f.quits(), 1)
   assert.equal(f.relaunches(), 1)
+  f.app.emit('window-all-closed')
+  assert.equal(f.quits(), 2, 'closing the recovery window quits so the relaunch can start')
+})
+
+test('Windows waits for the elevation result and recovers when the user declines', async t => {
+  const f = await fixture(t)
+  f.info.isAdminRightsRequired = true
+  const result = f.start()
+  const rejected = assert.rejects(result, /elevation.*1/i)
+  await waitForShutdown(f)
+  f.willQuit()
+  const helper = await f.spawned
+  assert.equal(f.starts[0][0], path.join(path.dirname(f.file), 'elevate.exe'))
+  assert.deepEqual(Array.from(f.starts[0][1]), [f.file, '--updated', '/S', '--force-run'])
+  helper.emit('spawn')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(f.quits(), 1, 'the UAC prompt may still be open')
+  helper.emit('exit', 1, null)
+  await rejected
+  assert.equal(f.relaunches(), 1)
+  f.app.emit('window-all-closed')
+  assert.equal(f.quits(), 2)
+})
+
+test('Windows quits after the elevated helper confirms the installer launch', async t => {
+  const f = await fixture(t)
+  const result = f.start()
+  await waitForShutdown(f)
+  f.willQuit()
+  const direct = await f.spawned
+  direct.emit('error', Object.assign(new Error('elevation required'), { code: 'EACCES' }))
+  const helper = await f.child(1)
+  helper.emit('spawn')
+  assert.equal(f.quits(), 1)
+  helper.emit('exit', 0, null)
+  await result
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(f.quits(), 2)
+  assert.equal(f.relaunches(), 0)
 })

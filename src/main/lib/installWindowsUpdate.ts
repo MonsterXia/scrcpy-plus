@@ -17,6 +17,21 @@ function launch(file: string, args: string[], cwd: string) {
   })
 }
 
+function launchElevated(file: string, args: string[], cwd: string) {
+  return new Promise<void>((resolve, reject) => {
+    const helper = spawn(path.join(process.resourcesPath, 'elevate.exe'), [file, ...args], {
+      cwd, windowsHide: true, stdio: 'ignore',
+    })
+    helper.once('error', reject)
+    // Without -w, elevate.exe returns ShellExecuteEx's launch result as soon
+    // as the user responds to UAC. It does not wait for NSIS to finish.
+    helper.once('exit', (code, signal) => {
+      if (code === 0) resolve()
+      else reject(new Error(`Update installer elevation failed (${code ?? signal})`))
+    })
+  })
+}
+
 async function launchVerifiedInstaller(file: string, info: UpdateFileInfo) {
   const hash = createHash('sha512')
   for await (const block of createReadStream(file)) hash.update(block)
@@ -32,7 +47,7 @@ async function launchVerifiedInstaller(file: string, info: UpdateFileInfo) {
       if (code !== 'EACCES' && code !== 'UNKNOWN') throw error
     }
   }
-  await launch(path.join(process.resourcesPath, 'elevate.exe'), [file, ...args], cwd)
+  await launchElevated(file, args, cwd)
 }
 
 export async function installWindowsUpdate(file: string, info: UpdateFileInfo) {
@@ -58,6 +73,7 @@ export async function installWindowsUpdate(file: string, info: UpdateFileInfo) {
         // The workspace and its services are already closed. Restart the
         // current version after the user dismisses the update error.
         app.relaunch()
+        app.once('window-all-closed', () => app.quit())
         reject(error)
       })
     }

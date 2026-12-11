@@ -12,7 +12,7 @@ Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`�
 
 共享更新协调器在网络前打开 `src/main/window/update.ts` 的独立窗口，合并重复检查。检查和下载均可取消，立即关闭窗口并等待旧操作排空后再发新请求。全量下载使用可中止的请求。系统或灰度条件会单独影响检查结果。安装版只有在选中 Release 的元数据列出当前平台、版本和架构对应的 NSIS EXE 或 macOS ZIP，以及尺寸和 SHA-512 时，才可在窗内下载。下载失败可重试，下载完成后需点击「重启并安装」。
 
-Windows 在 `will-quit` 确认现有退出清理已完成，复核缓存文件的 SHA-512 并等待 NSIS 进程启动。macOS 通过 electron-updater 调用原生安装，`src/main/lib/updateQuit.ts` 放行通常会被工作区或自动化保留的窗口。在原生安装关闭窗口期间，由 Squirrel 发起退出。交接报错时重新显示独立更新窗口，关闭提示后重启当前版本以恢复工作区。发布页入口始终使用所选 tag。
+Windows 在 `will-quit` 确认现有退出清理已完成，复核缓存文件的 SHA-512 并等待 NSIS 进程启动。经 `elevate.exe` 启动时，等到助手返回 ShellExecuteEx 的结果才确认已启动。macOS 通过 electron-updater 调用原生安装，`src/main/lib/updateQuit.ts` 放行通常会被工作区或自动化保留的窗口。在原生安装关闭窗口期间，由 Squirrel 发起退出。交接报错时重新显示独立更新窗口，关闭提示后退出并重新启动旧版本以恢复工作区。发布页入口始终使用所选 tag。
 
 `getUpdateState`、`updateAction` 仅接受更新窗口的 main frame，状态通过 `updateState` 发送，renderer 用 `main.on` 的返回值退订。macOS 更新窗口通过发起窗口的事件同步显隐、前置和关闭，保留独立拖动。更新窗口恢复最小化的父窗口并跟随置顶。下载进度更新无需调整窗口边界。
 
