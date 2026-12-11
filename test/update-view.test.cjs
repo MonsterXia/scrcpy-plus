@@ -19,7 +19,7 @@ test('update view ignores stale initial state, supports keyboard action and unsu
       if (id.startsWith('share/renderer/dialog/')) {
         return loadRenderer('src/' + id + '.tsx')
       }
-      if(id==='common/util')return{t:key=>key}
+      if(id==='common/util')return{t:(key,values)=>key==='updateSpeed'?values.speed+'/s':key}
       if(id.endsWith('.scss'))return {panel:'panel',checking:'checking',result:'result',determinate:'determinate'}
       return require(id)
     },
@@ -43,6 +43,12 @@ test('update view ignores stale initial state, supports keyboard action and unsu
   assert.equal(document.querySelector('[role=progressbar]').getAttribute('aria-valuenow'),'42')
   assert.strictEqual(document.querySelector('.determinate'),fill,'keep the fill mounted across progress updates')
   assert.equal(fill.style.transform,'scaleX(0.42)')
+  for (const [phase, title] of Object.entries({downloading:'updateDownloading',waiting:'updateWaiting',retrying:'updateRetrying',verifying:'updateVerifying'})) {
+    await act(async()=>receive({...available,status:'downloading',progress:42,download:{phase,transferred:4200000,total:10000000,bytesPerSecond:125000}}))
+    assert.equal(document.querySelector('h1').textContent,title)
+    assert.match(document.body.textContent,/4.20 MB \/ 10.00 MB/)
+    if (phase === 'downloading') assert.match(document.body.textContent,/125 KB\/s/)
+  }
   await act(async()=>press('Escape'))
   assert.equal(actions.at(-1),'cancel')
   await act(async()=>receive({...available,status:'ready'}))

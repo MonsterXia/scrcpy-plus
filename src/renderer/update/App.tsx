@@ -5,6 +5,13 @@ import type { UpdateAction, UpdateState } from 'common/types'
 import { t } from 'common/util'
 import Style from './App.module.scss'
 
+function formatBytes(bytes: number) {
+  if (bytes < 1000) return `${bytes} B`
+  if (bytes < 1e6) return `${Math.round(bytes / 1000)} KB`
+  if (bytes < 1e9) return `${(bytes / 1e6).toFixed(2)} MB`
+  return `${(bytes / 1e9).toFixed(2)} GB`
+}
+
 function updateContent(state: UpdateState): { title: string, description?: string, label?: string, action?: UpdateAction } {
   const release = { label: t('updateOpenReleases'), action: 'openRelease' as const }
   const done = { label: t('updateOK'), action: 'close' as const }
@@ -17,7 +24,14 @@ function updateContent(state: UpdateState): { title: string, description?: strin
       description: t('updateFoundDescription', { name: state.productName, version }),
       ...(state.canDownload ? { label: t('updateDownload'), action: 'download' } : release),
     }
-    case 'downloading': return { title: t('updateDownloading', { version }), ...cancel }
+    case 'downloading': {
+      switch (state.download?.phase) {
+        case 'waiting': return { title: t('updateWaiting'), ...cancel }
+        case 'retrying': return { title: t('updateRetrying'), ...cancel }
+        case 'verifying': return { title: t('updateVerifying'), ...cancel }
+        default: return { title: t('updateDownloading', { version }), ...cancel }
+      }
+    }
     case 'downloadFailed': return {
       title: t('updateDownloadFailedTitle'), description: t('updateDownloadFailedDescription'),
       label: t('updateRetryDownload'), action: 'download',
@@ -74,6 +88,7 @@ export default observer(function UpdateApp() {
   const transfer = state.status === 'checking' || state.status === 'downloading'
   const busy = transfer || state.status === 'installing'
   const showLater = action === 'download' || action === 'install' || action === 'openRelease'
+  const download = state.status === 'downloading' ? state.download : undefined
   const progress = state.status === 'downloading' ? state.progress : undefined
 
   return <div
@@ -106,6 +121,10 @@ export default observer(function UpdateApp() {
             <span className={Style.determinate} style={{ transform: `scaleX(${(progress ?? 0) / 100})` }} />
           </div>
           {progress !== undefined && <span aria-hidden="true">{`${progress}%`}</span>}
+        </div>}
+        {download && <div className={Style.metrics}>
+          <span>{formatBytes(download.transferred)} / {formatBytes(download.total)}</span>
+          {download.phase !== 'verifying' && <span>{t('updateSpeed', { speed: formatBytes(download.bytesPerSecond) })}</span>}
         </div>}
       </section>
     </div>

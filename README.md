@@ -94,7 +94,7 @@ Version 1.0.4 supports English and Simplified Chinese throughout the app. In **S
 
 - **The device list is empty:** Make sure your cable supports data transfer and debugging is authorized on the device, then refresh the list. If you use a custom HDC, check that its configured path is valid.
 - **The device appears, but screencasting or layout inspection fails:** These features also depend on compatibility between the device system and uitestkit. Include your device model, system version, and the exact error when reporting a problem.
-- **How do I install an update?** In the app menu, choose **Check for Updates → Download update**. When the download finishes, choose **Restart and install**. The release page is also available for manual installation. macOS in-app installation requires a signed release with an update ZIP.
+- **How do I install an update?** In the app menu, choose **Check for Updates → Download update**. When the download finishes, choose **Restart and install**. Builds from the current development branch show the downloaded size, total size, and live speed. If the server supports range requests, downloading the same update again resumes from where it stopped, even after cancellation. You can also install manually from the release page. macOS in-app installation requires a signed release with an update ZIP.
 
 Report other problems through [Issues](https://github.com/MonsterXia/scrcpy-plus/issues) or **Help → Report Issue** (帮助 → 报告问题) in the app menu. Include the app version, desktop operating system, device model, HarmonyOS/HDC versions, reproduction steps, and expected and actual behavior. Remove device identifiers and personal information before uploading logs or screenshots.
 

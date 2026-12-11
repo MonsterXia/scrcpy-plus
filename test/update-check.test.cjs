@@ -35,7 +35,8 @@ function fixture(check, { platform = 'win32', arch = 'x64', packaged = true, dow
       if (id.endsWith('/installWindowsUpdate')) return {
         installWindowsUpdate: async (...args) => { installs.push(args); await installWindows?.() },
       }
-      if (id.endsWith('/ReleaseProvider')) return { beginReleaseCheck: () => () => {}, cancelReleaseChecks: () => cancellations++ }
+      if (id.endsWith('/updateDownload')) return { downloadInstaller: (updater, executor, installer, token) => updater.downloadUpdate(token) }
+      if (id.endsWith('/ReleaseProvider')) return { getReleaseExecutor: () => ({}), beginReleaseCheck: () => () => {}, cancelReleaseChecks: () => cancellations++ }
       if (id === 'semver' || id === 'builder-util-runtime') return require(id)
       if (id === 'licia/isMac') return true
       if (id.endsWith('package.json')) return require('../package.json')
@@ -157,6 +158,9 @@ test('a supported installer downloads once, reports progress, and installs only 
   assert.equal(f.states.at(-1).status, 'downloading')
   f.autoUpdater.emit('download-progress', { percent: 41.8 })
   assert.equal(f.states.at(-1).progress, 41)
+  f.autoUpdater.emit('download-progress', { percent: 41.9, transferred: 419, total: 1000, bytesPerSecond: 14, phase: 'downloading' })
+  assert.equal(f.states.at(-1).download.transferred, 419)
+  assert.equal(f.states.at(-1).download.bytesPerSecond, 14)
   await f.action('install')
   finish(['/cache/installer.exe']); await flush()
   assert.equal(f.states.at(-1).status, 'ready')

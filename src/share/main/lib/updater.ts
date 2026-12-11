@@ -2,9 +2,10 @@ import { autoUpdater } from 'electron-updater'
 import pkg from '../../../../package.json'
 import { app, shell } from 'electron'
 import { CancellationToken, type ProgressInfo, type UpdateFileInfo, type UpdateInfo } from 'builder-util-runtime'
-import type { UpdateAction, UpdateState } from 'common/types'
+import type { UpdateAction, UpdateDownload, UpdateState } from 'common/types'
 import { gt } from 'semver'
-import { beginReleaseCheck, cancelReleaseChecks } from '../../../main/lib/ReleaseProvider'
+import { beginReleaseCheck, cancelReleaseChecks, getReleaseExecutor } from '../../../main/lib/ReleaseProvider'
+import { downloadInstaller } from '../../../main/lib/updateDownload'
 import { installWindowsUpdate } from '../../../main/lib/installWindowsUpdate'
 import {
   showUpdateWindow,
@@ -46,6 +47,7 @@ export function checkUpdate() {
   let installer: UpdateFileInfo | undefined
   let downloadedPath: string | undefined
   let progress: number | undefined
+  let metrics: UpdateDownload | undefined
   let downloadToken: CancellationToken | undefined
   let openingRelease = false
   let releaseOpenFailed = false
@@ -58,6 +60,7 @@ export function checkUpdate() {
     latestVersion: selected?.version,
     canDownload: !!installer,
     progress,
+    download: status === 'downloading' ? metrics : undefined,
     releaseOpenFailed,
   })
   const present = (next: UpdateState['status']) => {
@@ -88,20 +91,22 @@ export function checkUpdate() {
     const token = new CancellationToken()
     downloadToken = token
     progress = undefined
+    metrics = undefined
     releaseOpenFailed = false
     present('downloading')
-    const reportProgress = ({ percent }: ProgressInfo) => {
+    const reportProgress = ({ percent, total, transferred, bytesPerSecond, phase = 'downloading' }: ProgressInfo & Partial<UpdateDownload>) => {
       if (closed || !Number.isFinite(percent)) return
-      const next = Math.max(0, Math.min(100, Math.floor(percent)))
-      if (next === progress) return
-      progress = next
+      progress = Math.max(0, Math.min(100, Math.floor(percent)))
+      if (total > 0 && Number.isFinite(transferred) && Number.isFinite(bytesPerSecond)) {
+        metrics = { total, transferred, bytesPerSecond, phase }
+      }
       setUpdateState(state())
     }
     const operation = Promise.resolve().then(async () => {
       autoUpdater.on('download-progress', reportProgress)
       try {
-        if (token.cancelled) return
-        const files = await autoUpdater.downloadUpdate(token)
+        if (token.cancelled || !installer) return
+        const files = await downloadInstaller(autoUpdater, getReleaseExecutor(autoUpdater), installer, token)
         downloadedPath = files[0]
         if (process.platform === 'win32' && !downloadedPath) throw new Error('Update installer was not downloaded')
         present('ready')

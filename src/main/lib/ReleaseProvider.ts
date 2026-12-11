@@ -9,6 +9,14 @@ import { parseReleasePage, ReleaseRecord } from './releasePage'
 
 const { owner, repo } = pkg.publish
 const repository = `${owner}/${repo}`
+const executors = new WeakMap<AppUpdater, ProviderRuntimeOptions['executor']>()
+
+export function getReleaseExecutor(updater: AppUpdater) {
+  const executor = executors.get(updater)
+  if (!executor) throw new Error('Release provider is not initialized')
+  return executor
+}
+
 const activeChecks = new Set<CancellationToken>()
 let scheduledCheck: CancellationToken | undefined
 
@@ -38,6 +46,7 @@ export class ReleaseProvider extends GitHubProvider {
   constructor(_options: unknown, updater: AppUpdater, runtime: ProviderRuntimeOptions) {
     const channel = updater.channel || 'latest'
     super({ provider: 'github', owner, repo, channel }, updater, runtime)
+    executors.set(updater, runtime.executor)
     this.includePrerelease = () => updater.allowPrerelease
     this.metadataChannel = this.getCustomChannelName(channel)
   }
