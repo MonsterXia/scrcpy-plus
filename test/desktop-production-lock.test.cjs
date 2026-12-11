@@ -40,10 +40,10 @@ test('ASAR creation and legacy cleanup use the patched glob implementation', asy
   assert.equal(asar.extractFile(archive, '.asset').toString(), 'packed')
   assert.deepEqual(asar.listPackage(archive).map(file => path.basename(file)), ['.asset', 'a.asset', 'z.asset'])
 
-  const options = { glob: { cwd: source, absolute: true, dot: true } }
-  await require('node:util').promisify(rimraf)('*.asset', options)
+  const options = { glob: { dot: true } }
+  await require('node:util').promisify(rimraf)(path.join(source, '*.asset'), options)
   assert.deepEqual(await fs.readdir(source), [])
   await fs.writeFile(path.join(source, 'cached.tmp'), '')
-  rimraf.sync('*.tmp', options)
+  rimraf.sync(path.join(source, '*.tmp'), options)
   assert.deepEqual(await fs.readdir(source), [])
 })

@@ -14,5 +14,5 @@ const match = callbackify(async (pattern, options) =>
 module.exports = Object.assign(match, {
   glob: match,
   sync: (pattern, options) => ordered(globSync(pattern, legacyOptions(options)), options),
-  hasMagic: pattern => hasMagic(pattern, { magicalBraces: true }),
+  hasMagic: (pattern, options) => hasMagic(pattern, legacyOptions({ magicalBraces: true, ...options })),
 })
