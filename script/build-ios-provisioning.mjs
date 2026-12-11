@@ -24,13 +24,23 @@ if(process.env.IOS_WDA_IPA) {
  }
  run(python,['native/ios-device/package_wda.py',app,ipa])
 }
-const isideloadLicense = 'vendor/ios-sign/isideload-0.5.2-LICENSE'
-const lgplLicense = 'vendor/ios-sign/LGPL-2.1.txt'
-const sources=[lgplLicense,isideloadLicense,'LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-sign/src/main.rs','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/ios-device.spec','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-provisioning-resources.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch','vendor/ios-wda/LICENSE']
+const sources=['LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-sign/src/main.rs','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/ios-device.spec','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-provisioning-resources.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch','vendor/ios-wda/LICENSE']
+// Cargo path dependencies have no registry checksum in the lockfile.
+const forkDigest = createHash('sha256')
+async function hashForkDirectory(directory) {
+  const entries = await fs.readdir(directory, { withFileTypes: true })
+  for (const entry of entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
+    if (entry.name === 'target' || entry.name === 'Cargo.lock') continue
+    const file = directory + '/' + entry.name
+    if (entry.isDirectory()) await hashForkDirectory(file)
+    else if (entry.isFile()) forkDigest.update(file).update('\0').update(hash(await fs.readFile(file)))
+  }
+}
+await hashForkDirectory('native/ios-sign/forks')
 const signerName = 'ios-sign' + (process.platform === 'win32' ? '.exe' : '')
 const releaseDir = process.env.IOS_SIGN_RELEASE_DIR
 const signerPath = releaseDir ? path.join(releaseDir, signerName) : path.join(root, 'native/ios-sign/target/release', 'scrcpy-plus-' + signerName)
-const stamp=hash(Buffer.concat([Buffer.from(process.platform+process.arch),...await Promise.all(sources.map(f=>fs.readFile(f))),await fs.readFile(ipa), ...(releaseDir ? [await fs.readFile(signerPath)] : [])]))
+const stamp=hash(Buffer.concat([Buffer.from(process.platform+process.arch),forkDigest.digest(),...await Promise.all(sources.map(f=>fs.readFile(f))),await fs.readFile(ipa), ...(releaseDir ? [await fs.readFile(signerPath)] : [])]))
 const old=await validateIosProvisioning(output).catch(()=>undefined)
 if(old?.stamp===stamp){console.log('iOS provisioning resources already current');process.exit(0)}
 if (!releaseDir) run('cargo',['build','--release','--locked','--manifest-path','native/ios-sign/Cargo.toml'])
@@ -49,21 +59,18 @@ let notices='\nScrcpy Plus paired USB services (usb_services.py)\n'+await fs.rea
 notices+='\nRust signing component dependencies\n'
 for(const pkg of JSON.parse(metadata.stdout).packages) {
  notices+=`\n${pkg.name} ${pkg.version} — ${pkg.license || 'see included license'}\n${pkg.repository || ''}\n`
- if (pkg.name === 'isideload') {
-   // Upstream keeps LICENSE at the workspace root, outside the Cargo package.
-   const rev = '326e56229d0727cb6e7b34c8cf03e37e2cd3e17d'
-   if (pkg.version !== '0.5.2' || pkg.source !== `git+https://github.com/nab138/isideload?rev=${rev}#${rev}`) {
-     throw Error('Review the bundled isideload license for the new Cargo source')
-   }
-   notices += await fs.readFile(isideloadLicense, 'utf8') + '\n'
- }
- if (pkg.name === 'apple-codesign-quick') {
-   if (pkg.version !== '0.1.0' || pkg.license !== 'LGPL-2.1-or-later' || pkg.source !== 'registry+https://github.com/rust-lang/crates.io-index') {
-     throw Error('Review the apple-codesign-quick notice for the new Cargo source or license')
-   }
-   notices += await fs.readFile(lgplLicense, 'utf8') + '\n'
- }
  const dir=path.dirname(pkg.manifest_path)
+ if (pkg.name === 'isideload' || pkg.name === 'apple-codesign-quick') {
+   const signingLibrary = pkg.name === 'apple-codesign-quick'
+   const version = signingLibrary ? '0.1.0' : '0.5.2'
+   const license = signingLibrary ? 'LGPL-2.1-or-later' : 'MIT'
+   const localDirectory = path.resolve('native/ios-sign/forks', pkg.name)
+   if (pkg.source !== null || pkg.version !== version || pkg.license !== license ||
+       await fs.realpath(dir) !== await fs.realpath(localDirectory)) {
+     throw Error(`Review the bundled ${pkg.name} license for the new Cargo source`)
+   }
+   await fs.access(path.join(dir, 'LICENSE'))
+ }
  for(const f of await fs.readdir(dir))if(/^(LICENSE|COPYING|NOTICE)/i.test(f)&&(await fs.stat(path.join(dir,f))).isFile())notices+=(await fs.readFile(path.join(dir,f),'utf8'))+'\n'
 }
 notices+='\nWDA\n'+await fs.readFile('vendor/ios-wda/LICENSE','utf8')

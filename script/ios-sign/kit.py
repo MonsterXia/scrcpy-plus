@@ -37,13 +37,13 @@ def prepare(work):
     source = work / "source"
     source.mkdir(parents=True)
     native = ROOT / "native/ios-sign"
-    for directory in ["src", "tests"]:
-        shutil.copytree(native / directory, source / directory)
+    for directory in ["src", "tests", "forks"]:
+        shutil.copytree(native / directory, source / directory, ignore=shutil.ignore_patterns("target", "Cargo.lock"))
     (source / "LICENSES").mkdir()
     shutil.copyfile(ROOT / "LICENSES/MIT.txt", source / "LICENSES/MIT.txt")
     for file in ["Cargo.toml", "Cargo.lock"]:
         shutil.copyfile(native / file, source / file)
-    for file in ["LICENSE", "vendor/ios-sign/LGPL-2.1.txt", "vendor/ios-sign/isideload-0.5.2-LICENSE",
+    for file in ["LICENSE", "vendor/ios-sign/LGPL-2.1.txt",
                  "script/ios-sign/rebuild.py", "script/ios-sign/README.md"]:
         shutil.copy(ROOT / file, source)
     (source / ".cargo").mkdir()
@@ -114,7 +114,7 @@ def verify(archive):
         # Use only the kit and the installed SDK/toolchain, including on a runner with a warm cache.
         os.environ["CARGO_HOME"] = str(root / "cargo")
         library = root / "modified"
-        shutil.copytree(source / "vendor/apple-codesign-quick-0.1.0", library)
+        shutil.copytree(source / "forks/apple-codesign-quick", library)
         rs = library / "src/macho.rs"
         before, marker = "invalid fat arch alignment", "RELINK_VERIFIED fat arch alignment"
         content = rs.read_text(encoding="utf-8")

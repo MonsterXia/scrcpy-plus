@@ -25,6 +25,10 @@ Test-Path resources/uitestkit_sdk
 
 发行目录以根锁文件为基准生成与精简清单配套的 `dist/package-lock.json`，并执行 `npm ci --omit=dev`。应用类型检查运行 `npm run check:types`，由 CI 和本地验证共用。Scrcpy Plus 的安装版更新验收使用 `.github/workflows/plus-update-acceptance.yml`，输入两次成功的发行构建及稳定、Beta 期望版本。
 
+根包的 npm overrides 用于开发和打包工具。`vendor/glob-legacy-api` 将 ASAR 与旧版 rimraf 的回调接口接到修复版 glob。修改解析规则后运行 `npm ci`、`npm audit`、`node --test test/desktop-production-lock.test.cjs` 和完整构建。发行清单省略这些开发期覆盖规则。
+
+iOS 签名器的本地 Rust 依赖位于 `native/ios-sign/forks/`，各目录的 `UPSTREAM.md` 记录上游来源和本地改动。更新时核对 `cargo tree --locked -i rsa --manifest-path native/ios-sign/Cargo.toml`，验证签名器测试及离线重新链接。构建缓存指纹和重新链接附件均包含这些源码。
+
 iOS 签名和设备助手的资源清单记录普通文件的摘要、框架符号链接及空目录。复用构建缓存、复制到发行目录和封装签名前都核对成员集合。WDA 压缩包只有在摘要校验成功后才替换本地缓存。CLI 独立包每次重建所带的自动化技能目录，以免旧文档随增量构建发布。
 
 ## 首次准备与启动

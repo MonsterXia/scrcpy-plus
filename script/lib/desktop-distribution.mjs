@@ -21,7 +21,9 @@ export function npmRunner(npmCli, directory) {
 }
 
 export async function readDesktopManifest(projectDirectory) {
-  const { devDependencies, scripts, ...metadata } = await fs.readJson(path.join(projectDirectory, 'package.json'))
+  // The repository overrides resolve build tools, including a local glob
+  // adapter. These references have no corresponding dependency in dist.
+  const { devDependencies, overrides, scripts, ...metadata } = await fs.readJson(path.join(projectDirectory, 'package.json'))
   return {
     ...metadata,
     main: entry,

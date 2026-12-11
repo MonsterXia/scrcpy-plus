@@ -6,8 +6,8 @@ const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
-const lgplLicense = 'vendor/ios-sign/LGPL-2.1.txt'
-const isideloadLicense = 'vendor/ios-sign/isideload-0.5.2-LICENSE'
+const lgplLicense = 'native/ios-sign/forks/apple-codesign-quick/LICENSE'
+const isideloadLicense = 'native/ios-sign/forks/isideload/LICENSE'
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ios-build-cache-'))
@@ -121,11 +121,10 @@ test('provisioning associates cached resources with the prepared release signer'
 
 test('provisioning ships the complete pinned isideload workspace notice', t => {
   const { root, write, build, output } = provisioningBuild(t)
-  const rev = '326e56229d0727cb6e7b34c8cf03e37e2cd3e17d'
   const repository = 'https://github.com/nab138/isideload'
-  write('checkout/isideload/Cargo.toml', '')
+  write('native/ios-sign/forks/isideload/Cargo.toml', '')
   const pkg = { name: 'isideload', version: '0.5.2', license: 'MIT', repository,
-    source: `git+${repository}?rev=${rev}#${rev}`, manifest_path: path.join(root, 'checkout/isideload/Cargo.toml') }
+    source: null, manifest_path: path.join(root, 'native/ios-sign/forks/isideload/Cargo.toml') }
   write('metadata.json', JSON.stringify({ packages: [pkg] }))
   const result = build()
   assert.equal(result.status, 0, result.stderr)
@@ -150,10 +149,10 @@ test('provisioning ships the complete pinned isideload workspace notice', t => {
 
 test('provisioning includes the LGPL text for the locked signing library', t => {
   const { write, build, output } = provisioningBuild(t)
-  write('crate/Cargo.toml', '')
+  write('native/ios-sign/forks/apple-codesign-quick/Cargo.toml', '')
   const pkg = { name: 'apple-codesign-quick', version: '0.1.0', license: 'LGPL-2.1-or-later',
-    repository: 'https://github.com/Dadoum/apple-crates', source: 'registry+https://github.com/rust-lang/crates.io-index',
-    manifest_path: path.resolve(output, '../../crate/Cargo.toml') }
+    repository: 'https://github.com/Dadoum/apple-crates', source: null,
+    manifest_path: path.resolve(output, '../../native/ios-sign/forks/apple-codesign-quick/Cargo.toml') }
   write('metadata.json', JSON.stringify({ packages: [pkg] }))
   const result = build()
   assert.equal(result.status, 0, result.stderr)
@@ -163,7 +162,7 @@ test('provisioning includes the LGPL text for the locked signing library', t => 
   assert.ok(notices.includes(`apple-codesign-quick 0.1.0 — LGPL-2.1-or-later\n${pkg.repository}\n${license}`))
   write(lgplLicense, license + 'fixture edit\n')
   write('metadata.json', JSON.stringify({ packages: [{ ...pkg, license: 'changed' }] }))
-  assert.match(build().stderr, /Review the apple-codesign-quick notice/)
+  assert.match(build().stderr, /Review the bundled apple-codesign-quick license/)
 })
 
 test('provisioning manifest hashes framework files without reading directory symlinks', t => {
