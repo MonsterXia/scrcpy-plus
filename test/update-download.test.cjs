@@ -218,3 +218,25 @@ test('a failing large range is retried in smaller requests without gaps', async 
   assert.deepEqual(requests, [[0, 1048576], [0, 524287], [524288, 1048575], [1048576, 1048576]])
   assert.deepEqual(await fs.readFile(destination), data)
 })
+
+test('a connection reset after the last byte proceeds to verification without an empty range request', async t => {
+  for (const corrupt of [false, true]) {
+    const { run, options, requests, destination } = await fixture(t)
+    options.partSize = bytes.length
+    const result = run(({ start, respond }) => {
+      if (start >= bytes.length) return new Response(null, { status: 416 })
+      return respond(new ReadableStream({
+        start(controller) { controller.enqueue(corrupt ? Buffer.alloc(bytes.length) : bytes) },
+        pull(controller) { controller.error(new Error('connection reset before EOF')) },
+      }))
+    })
+    if (corrupt) {
+      await assert.rejects(result, /SHA-512/)
+      await assert.rejects(fs.access(destination))
+    } else {
+      await result
+      assert.deepEqual(await fs.readFile(destination), bytes)
+    }
+    assert.deepEqual(requests, [[0, bytes.length - 1]])
+  }
+})

@@ -190,7 +190,11 @@ export async function downloadSegments(options: DownloadOptions) {
         signal.throwIfAborted()
         // A filesystem failure can leave a short write. Only retry network faults here.
         const diskError = (error as NodeJS.ErrnoException).syscall
-        if (attempt >= 3 || diskError || error instanceof InvalidResponse || String(error).includes('ERR_BLOCKED_BY_CLIENT')) throw error
+        if (diskError || error instanceof InvalidResponse || String(error).includes('ERR_BLOCKED_BY_CLIENT')) throw error
+        // The stream can reset after its final bytes were written but before EOF.
+        // A complete part needs only the usual whole-file size and SHA-512 checks.
+        if (part.start + part.written === part.end + 1) return
+        if (attempt >= 3) throw error
         // A slow initial range must not monopolize the next connection.
         if (!started && pending.length) {
           pending.push(part)
