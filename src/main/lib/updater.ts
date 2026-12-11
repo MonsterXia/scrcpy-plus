@@ -1,9 +1,9 @@
 import { autoUpdater } from 'electron-updater'
-import { autoUpdater as nativeUpdater } from 'electron'
+import { app, autoUpdater as nativeUpdater } from 'electron'
 import isMac from 'licia/isMac'
 import { ReleaseProvider } from './ReleaseProvider'
 import { getSettingsStore } from './store'
-import { setClosingForUpdate } from './updateQuit'
+import { beginUpdateRecovery, closingForUpdate, setClosingForUpdate } from './updateQuit'
 
 // Shared startup registers error handling before the application configures its feed.
 export function init() {
@@ -26,6 +26,16 @@ export function init() {
   autoUpdater.disableDifferentialDownload = true
   if (isMac) {
     nativeUpdater.on('before-quit-for-update', () => setClosingForUpdate(true))
-    nativeUpdater.on('error', () => setClosingForUpdate(false))
+    app.on('window-all-closed', () => {
+      // Squirrel owns the quit once it has closed the windows for an update.
+      if (!closingForUpdate) app.quit()
+    })
+    nativeUpdater.prependListener('error', () => {
+      if (!closingForUpdate) return
+      setClosingForUpdate(false)
+      // The workspace IPC belongs to the original window. Reopen the current
+      // version after the standalone error window closes and the app quits.
+      if (beginUpdateRecovery()) app.relaunch()
+    })
   }
 }

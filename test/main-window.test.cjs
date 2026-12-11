@@ -15,8 +15,12 @@ test('workspace routes both mirror backends and keeps its process bindings acros
   const capture = { hasWindows: () => false, getWindows: () => ['harmony'], getSources: () => ['capture source'] }
   let headerHook
   const updateQuit = load('src/main/lib/updateQuit.ts')
+  let recoveringFromUpdate = false
   const api = load('src/main/window/main.ts', {
-    '../lib/updateQuit': updateQuit,
+    '../lib/updateQuit': {
+      get closingForUpdate() { return updateQuit.closingForUpdate },
+      get recoveringFromUpdate() { return recoveringFromUpdate },
+    },
     electron: { app, screen: { getDisplayMatching: () => ({ workArea: area }) },
       session: { defaultSession: { webRequest: { onBeforeSendHeaders: (filter, fn) => { headerHook = { filter, fn } } } } } },
     '../lib/store': { getMainStore: () => store, getSettingsStore: () => new EventEmitter() },
@@ -73,6 +77,11 @@ test('workspace routes both mirror backends and keeps its process bindings acros
   windows[1].emit('close', event)
   assert.equal(prevented, 1, 'native update must be able to close the workspace before before-quit')
   updateQuit.setClosingForUpdate(false)
+  windows[1].emit('closed')
+  recoveringFromUpdate = true
+  app.emit('activate')
+  app.emit('second-instance')
+  assert.equal(windows.length, 2, 'activation must not recreate the workspace before recovery relaunch')
   app.emit('before-quit')
   windows[1].emit('close', event)
   assert.equal(prevented, 1)

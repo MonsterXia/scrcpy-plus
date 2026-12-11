@@ -14,27 +14,51 @@ function load(file, deps = {}, globals = {}) {
   return module.exports
 }
 const { ReleaseProvider } = load('src/main/lib/ReleaseProvider.ts', { './releasePage': load('src/main/lib/releasePage.ts') })
-function configure(updater, mac, arch, beta = false) {
+function configure(updater, mac, arch, beta = false, runtime = {}) {
   const store = new EventEmitter()
   store.get = () => beta
   const nativeUpdater = new EventEmitter()
+  const app = new EventEmitter()
+  let quitting = 0, relaunches = 0
+  app.quit = () => { quitting++ }
+  app.relaunch = () => { relaunches++ }
+  app.on('window-all-closed', () => {
+    if (app.listenerCount('window-all-closed') === 1) app.quit()
+  })
   const updateQuit = load('src/main/lib/updateQuit.ts')
   load('src/main/lib/updater.ts', {
     'electron-updater': { autoUpdater: updater },
-    electron: { autoUpdater: nativeUpdater },
+    electron: { app, autoUpdater: nativeUpdater },
     'licia/isMac': mac,
     './ReleaseProvider': { ReleaseProvider },
     './store': { getSettingsStore: () => store },
     './updateQuit': updateQuit,
   }, { process: { arch } }).init()
-  if (mac) {
-    nativeUpdater.emit('before-quit-for-update')
-    assert.equal(updateQuit.closingForUpdate, true)
-    nativeUpdater.emit('error', new Error('native update rejected'))
-    assert.equal(updateQuit.closingForUpdate, false)
-  }
+  Object.assign(runtime, { app, nativeUpdater, updateQuit, quitting: () => quitting, relaunches: () => relaunches })
   return store
 }
+
+test('macOS preserves the process during native window teardown and schedules an app relaunch on a late error', () => {
+  const runtime = {}
+  configure({ setFeedURL() {} }, true, 'arm64', false, runtime)
+  const { app, nativeUpdater, updateQuit, quitting, relaunches } = runtime
+  app.emit('window-all-closed')
+  assert.equal(quitting(), 1)
+  nativeUpdater.emit('error', new Error('early native check error'))
+  assert.equal(relaunches(), 0)
+  nativeUpdater.emit('before-quit-for-update')
+  assert.equal(updateQuit.closingForUpdate, true)
+  app.emit('window-all-closed')
+  assert.equal(quitting(), 1, 'the native installer owns quit after all windows close')
+  nativeUpdater.emit('error', new Error('relaunch preparation failed'))
+  assert.equal(updateQuit.closingForUpdate, false)
+  assert.equal(relaunches(), 1)
+  nativeUpdater.emit('before-quit-for-update')
+  nativeUpdater.emit('error', new Error('repeated relaunch preparation error'))
+  assert.equal(relaunches(), 1)
+  app.emit('window-all-closed')
+  assert.equal(quitting(), 2)
+})
 
 test('shared startup leaves the feed, channel and download policy to the application updater', () => {
   const updater = new EventEmitter()

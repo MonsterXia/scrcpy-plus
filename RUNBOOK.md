@@ -8,6 +8,8 @@
 
 应用回归 2,678 项通过、6 项跳过，Licia 两种模式各 606 项通过、4 项待定。生产构建、macOS 本地打包、lint、国际化、类型检查和 `git diff --check` 通过。
 
+发起 PR 前的复审补齐了 macOS 原生交接期间的退出顺序。隔离的本地签名测试包在 Squirrel 关闭所有窗口后模拟交接失败，能重新显示发布页入口，关闭提示后从原路径重新启动旧版。定向回归覆盖原生交接期间的默认退出、重复错误，以及恢复过程中从 Dock 或第二个实例激活应用的情况。
+
 Windows 原生验收仍需覆盖当前用户和全机安装、UAC 取消及自动重启。macOS Developer ID 正式发行包需复验升级。发包和安装版验收步骤见[开发与验证](.agents/skills/scrcpy-plus-project/references/development.md)。
 
 ## 依赖安全修复（2026-12-11）
