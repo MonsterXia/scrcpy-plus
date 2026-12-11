@@ -1,5 +1,13 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 开发预发布 v1.0.5-dev.7（2026-12-11）
+
+以 `8a99f671` 为功能基线，准备 [dev.7 双语说明](docs/releases/prereleases.md#v105-dev7)。本版覆盖 Android 和鸿蒙文件管理、应用内更新、鸿蒙重连、Android 日志及依赖修复。稳定 Latest 保留 `v1.0.4`，保留已公开的预发布。
+
+1. 核对版本、锁文件、回归和独立审查。准备 PR 的 Windows x64、macOS arm64 安装与启动检查通过后合入。
+2. 固定合入提交，检查主干 CI 和 Release Build 的两平台安装包、Mac 签名与公证、更新元数据、CLI/MCP 和两份 iOS 签名器重链接包。用 dev.6 与候选安装包验收更新通道及下载失败恢复。
+3. 按[预发布流程](.agents/skills/scrcpy-plus-project/references/development.md#预发布流程)持锁验证草稿附件，再公开为 Pre-release。回读标签、附件和稳定版，复验 Beta 通道，归档摘要与验证证据。另记真机、Windows 提权和实际跨版本自动重启的验证边界。
+
 ## 应用内更新独立审查与深色适配（2026-12-11）
 
 独立审查确认旧版 electron-updater 的差分下载可能卡住取消，Windows NSIS 可能抢在退出清理前启动，macOS 安装错误可能在原窗口关闭后丢失。全量下载已使用可中止的请求。Windows 等待退出清理、重算缓存文件的 SHA-512，并在确认安装器进程启动后退出。安装交接出错时可以重开更新窗口，仍可前往所选发布页。复审未发现新的阻塞问题。
