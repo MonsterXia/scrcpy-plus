@@ -1,4 +1,3 @@
-import { verifyMacUpdateMetadata } from '../lib/macos-release.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
@@ -34,6 +33,14 @@ async function record(file, name = path.basename(file)) {
   return { name, size, sha256: await digest(file, 'sha256', 'hex') }
 }
 
+// Gzip encoding can differ across platforms. Compare all uncompressed bytes.
+async function verifyMap(input) {
+  const rebuilt = path.join(root, path.basename(input) + '.rebuilt.blockmap')
+  await buildBlockMap(input, 'gzip', rebuilt)
+  const [actual, expected] = await Promise.all([readFile(input + '.blockmap'), readFile(rebuilt)])
+  assert.ok(gunzipSync(actual).equals(gunzipSync(expected)), 'Blockmap content mismatch: ' + input)
+  console.log('Matching uncompressed blockmap', path.basename(input), actual.equals(expected) ? 'same gzip' : 'different gzip')
+}
 const files = []
 const platformRecords = []
 async function stage(file, name = path.basename(file)) {
@@ -68,9 +75,18 @@ for (const [arch, artifact, ext, yml, target] of [
   assert.equal(entry.sha512, sha512)
   assert.equal(metadata.files.length, mac ? 2 : 1)
   if (mac) {
-    const verified = await verifyMacUpdateMetadata(installer, version)
-    assert.deepEqual(installerReport.updateArchive, verified.updateArchive)
-    const archive = verified.updateArchive.file
+    const archive = original.replace(/\.dmg$/, '.zip')
+    const zip = path.join(dir, archive)
+    const zipSha512 = await digest(zip, 'sha512', 'base64')
+    const zipEntry = metadata.files.find(f => f.url === archive.replaceAll(' ', '-'))
+    assert.equal(zipEntry.size, (await stat(zip)).size)
+    assert.equal(zipEntry.sha512, zipSha512)
+    assert.equal(metadata.path, zipEntry.url)
+    assert.equal(metadata.sha512, zipSha512)
+    assert.deepEqual(installerReport.updateArchive, {
+      file: archive, size: zipEntry.size, sha256: await digest(zip, 'sha256', 'hex'), sha512: zipSha512,
+    })
+    await verifyMap(zip)
     for (const suffix of ['', '.blockmap']) await stage(path.join(dir, archive + suffix), archive.replaceAll(' ', '-') + suffix)
   } else {
     assert.equal(metadata.path, publicName)
@@ -78,13 +94,7 @@ for (const [arch, artifact, ext, yml, target] of [
     assert.match(installerReport.nsis7zSha256, /^[0-9a-f]{64}$/)
   }
   const blockmap = installer + '.blockmap'
-  const rebuiltMap = path.join(root, arch + '.rebuilt.blockmap')
-  await buildBlockMap(installer, 'gzip', rebuiltMap)
-  assert.deepEqual(
-    JSON.parse(gunzipSync(await readFile(blockmap))),
-    JSON.parse(gunzipSync(await readFile(rebuiltMap))),
-    'Blockmap differs from verified installer bytes',
-  )
+  await verifyMap(installer)
   const kitName = 'ios-sign-relink-' + target + '.tar.gz'
   const kit = path.join(dir, kitName)
   const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar'
