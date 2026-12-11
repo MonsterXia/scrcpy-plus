@@ -114,7 +114,7 @@ macOS 需要 **13 或更新版本**。当前未提供 Linux 安装包。
 
 ## 本地开发
 
-项目使用 Electron、React 和 TypeScript，需要 **Node.js 22.12.0 或更新版本**及 Git。设备资源准备使用 `curl` 和 npm 安装的 ZIP 解包器。
+项目使用 Electron、React 和 TypeScript。从源码构建需要 Git，以及 **Node.js 22.22.2 或更新的 22.x**、24.15.0 或更新的 24.x，或 26 及以上版本。设备资源准备使用 `curl` 和 npm 安装的 ZIP 解包器。
 
 ```sh
 git clone https://github.com/MonsterXia/scrcpy-plus.git

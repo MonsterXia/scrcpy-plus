@@ -80,6 +80,6 @@ await fs.rm(skillOutput, { recursive: true, force: true })
 await fs.cp(path.join(root, '.agents', skill), skillOutput, { recursive: true })
 await fs.writeFile(path.join(directory, 'package.json'), JSON.stringify({
   name: 'scrcpy-plus-cli', version: pkg.version, description: 'Local automation client for Scrcpy Plus',
-  license: pkg.license, engines: pkg.engines, bin: { 'scrcpy-plus': 'index.cjs', 'scrcpy-plus-mcp': 'mcp.cjs' },
+  license: pkg.license, engines: { node: '>=22.12.0' }, bin: { 'scrcpy-plus': 'index.cjs', 'scrcpy-plus-mcp': 'mcp.cjs' },
   files: ['index.cjs', 'mcp.cjs', skill, 'LICENSE', 'THIRD_PARTY_LICENSES.txt'],
 }, null, 2) + '\n')

@@ -10,6 +10,8 @@
 
 发起 PR 前的复审补齐了 macOS 原生交接期间的退出顺序。隔离的本地签名测试包在 Squirrel 关闭所有窗口后模拟交接失败，能重新显示发布页入口，关闭提示后从原路径重新启动旧版。定向回归覆盖原生交接期间的默认退出、重复错误，以及恢复过程中从 Dock 或第二个实例激活应用的情况。
 
+[PR #328 打包补跑](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48695890874)发现两个宿主工具链问题。macOS 在空缓存下载头文件时触发 node-gyp 12 与 tar 8 的接口不兼容，升至 node-gyp 13.2.0 并保留 tar 8.1.7 后，通过了官方头文件的空缓存安装、隔离镜像回归及 `npm audit`。Windows 的 Visual Studio 2026 为旧 Nsis7z 项目回退到 v100，重建时现明确传入所选 MSBuild 对应的 VC 工具集。四个 MSBuild 大版本的本地映射检查通过。两平台实际打包和 dev.5 原位升级证据在 [PR #328](https://github.com/MonsterXia/scrcpy-plus/pull/328)跟踪。
+
 Windows 原生验收仍需覆盖当前用户和全机安装、UAC 取消及自动重启。macOS Developer ID 正式发行包需复验升级。发包和安装版验收步骤见[开发与验证](.agents/skills/scrcpy-plus-project/references/development.md)。
 
 ## 依赖安全修复（2026-12-11）

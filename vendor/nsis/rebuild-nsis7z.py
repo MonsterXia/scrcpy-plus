@@ -35,11 +35,21 @@ def msbuild():
                        "or run from a configured Developer Command Prompt")
 
 
+def platform_toolset(compiler):
+    version = subprocess.check_output([compiler, "-nologo", "-version"], encoding="utf-8-sig").strip()
+    major = version.split(".", 1)[0]
+    toolset = {"15": "v141", "16": "v142", "17": "v143", "18": "v145"}.get(major)
+    if not toolset:
+        raise RuntimeError(f"Unsupported MSBuild version for Nsis7z: {version}")
+    return toolset
+
+
 def build(output):
     archive = HERE / "nsis7z-19.00-source.zip"
     if hashlib.sha256(archive.read_bytes()).hexdigest() != SOURCE_SHA256:
         raise ValueError("Unexpected Nsis7z source archive")
     compiler = msbuild()
+    toolset = platform_toolset(compiler)
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         with zipfile.ZipFile(archive) as source:
@@ -47,10 +57,10 @@ def build(output):
         subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", str(HERE / "nsis7z-local-rebuild.patch")],
                        cwd=root, check=True)
         project = root / "CPP/7zip/Bundles/Nsis7z/Nsis7z.vcxproj"
-        # Let the selected Visual Studio installation choose its native VC toolset.
-        project.write_bytes(project.read_bytes().replace(b"<PlatformToolset>v141</PlatformToolset>", b""))
+        # MSBuild can default this legacy project to v100 when no toolset is specified.
         subprocess.run([compiler, str(project), "-nologo", "-verbosity:minimal",
                         "-p:Configuration=Release Unicode", "-p:Platform=Win32",
+                        f"-p:PlatformToolset={toolset}",
                         "-p:WindowsTargetPlatformVersion=10.0", "-p:OutDir=rebuilt/"],
                        cwd=project.parent, check=True)
         output.parent.mkdir(parents=True, exist_ok=True)

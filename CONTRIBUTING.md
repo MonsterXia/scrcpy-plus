@@ -18,9 +18,9 @@ If the app cannot start, the log window is inaccessible or the failure produces 
 
 ## Local development · 本地开发
 
-Fork or clone the repository and start a branch from `master`. Use Node.js 22.12 or later and the checked-in npm lockfile. The build guide lists OS-specific tools and the Android and iOS build prerequisites. [Build guide](docs/build-guide.md) · [Source layout](docs/repository-guide.md)
+Fork or clone the repository and start a branch from `master`. Use a supported Node.js version and the checked-in npm lockfile. The build guide lists the Node.js versions, OS-specific tools, and Android and iOS prerequisites. [Build guide](docs/build-guide.md) · [Source layout](docs/repository-guide.md)
 
-从 `master` 建立工作分支。使用 Node.js 22.12 或更高版本及仓库锁文件。按构建指南准备对应平台工具链，在仓库根目录依次安装依赖、准备设备资源并构建应用。
+从 `master` 建立工作分支。按构建指南选择受支持的 Node.js 版本并准备对应平台工具链，使用仓库锁文件依次安装依赖、准备设备资源并构建应用。
 
 ```sh
 npm ci

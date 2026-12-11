@@ -23,7 +23,7 @@ try {
   const base=path.join(install,'node_modules','scrcpy-plus-cli'),profile=path.join(directory,'profile')
   const installed = JSON.parse(await fs.readFile(path.join(base, 'package.json'), 'utf8'))
   assert.equal(installed.license, project.license)
-  assert.deepEqual(installed.engines, project.engines)
+  assert.deepEqual(installed.engines, { node: '>=22.12.0' })
   assert.deepEqual(await fs.readFile(path.join(base, 'LICENSE')), await fs.readFile('LICENSE'))
   const schema=JSON.parse(execFileSync(process.execPath,[path.join(base,'index.cjs'),'schema','--json'],{encoding:'utf8',cwd:directory}));assert.equal(schema.ok,true)
   const missing=spawnSync(process.execPath,[path.join(base,'index.cjs'),'doctor','--profile',profile,'--json'],{encoding:'utf8',cwd:directory});assert.equal(missing.status,4);assert.equal(JSON.parse(missing.stdout).error.code,'UNAVAILABLE')

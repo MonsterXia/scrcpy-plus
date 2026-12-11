@@ -114,7 +114,7 @@ Report other problems through [Issues](https://github.com/MonsterXia/scrcpy-plus
 
 ## Local development
 
-The project uses Electron, React, and TypeScript. You need **Node.js 22.12.0 or later** and Git. Device resource preparation uses `curl` and the ZIP extractor installed by npm.
+The project uses Electron, React, and TypeScript. To build from source, use **Node.js 22.22.2 or later in the 22.x series**, Node.js 24.15.0 or later in the 24.x series, or Node.js 26 or later, plus Git. Device resource preparation uses `curl` and the ZIP extractor installed by npm.
 
 ```sh
 git clone https://github.com/MonsterXia/scrcpy-plus.git
