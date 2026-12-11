@@ -31,7 +31,7 @@ permissions:
 jobs:
   update:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -84,6 +84,7 @@ jobs:
           name: ${{ matrix.artifact }}
           path: release/plus-update-input/candidate
       - name: Verify in-place upgrade and installed update checks
+        timeout-minutes: 11
         env:
           UPDATE_TARGET: ${{ matrix.target }}
           BASELINE_SHA: ${{ steps.provenance.outputs.baseline }}

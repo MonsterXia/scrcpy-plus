@@ -115,6 +115,7 @@ async function startDownloadFixture(version) {
 
 export async function probe(executable, version, profile, expectations, report, output, stage, expectedBeta,
   checkCandidateDownload = true) {
+  console.log(stage, 'start desktop', version)
   const application = await electron.launch({
     executablePath: executable,
     env: { ...process.env, SCRCPY_PLUS_PROFILE: profile },
@@ -122,7 +123,8 @@ export async function probe(executable, version, profile, expectations, report, 
     timeout: 30_000,
   })
   try {
-    await application.firstWindow()
+    await application.firstWindow({ timeout: 30000 })
+    console.log(stage, 'visible')
     let updateWindows = 0
     application.on('window', () => { updateWindows++ })
     const runtime = await application.evaluate(({ app, Menu, session, shell }) => {
@@ -184,6 +186,7 @@ export async function probe(executable, version, profile, expectations, report, 
     report[stage] = { runtime, scenarios: [] }
 
     async function open(beta, mode) {
+      console.log(stage, 'opening', mode, beta)
       await setInstalledBeta(application, profile, beta)
       const window = application.waitForEvent('window', { timeout: 15_000 })
       const invokeMenu = application.evaluate(({ BrowserWindow }, mode) => {
@@ -307,7 +310,16 @@ export async function probe(executable, version, profile, expectations, report, 
       report[stage].scenarios.push({ name: 'download-failed-and-retried', skipped: 'historical candidate explicitly selected' })
     }
   } finally {
+    console.log(stage, 'closing')
+    const child = application.process()
     await application.close()
+    assert.equal(child.exitCode, 0)
+    console.log(stage, 'closed')
+    if (process.platform === 'win32' && process.env.RUNNER_ENVIRONMENT === 'github-hosted') {
+      const hdc = path.join(path.dirname(executable), 'resources', 'hdc', 'hdc.exe')
+      execFileSync(hdc, ['kill'], {timeout: 15000, stdio: 'inherit'})
+      console.log(stage, 'released installer files')
+    }
   }
 }
 
@@ -335,8 +347,10 @@ async function main() {
     report.installers = [baseline, candidate].map(({ installer, ...entry }) => ({ file: path.basename(installer), ...entry }))
     await mkdir(path.dirname(settings), { recursive: true })
     await writeFile(settings, JSON.stringify({ language: 'en-US', theme: 'dark', betaUpdate: false }))
+    console.log('Install baseline')
     const baselineExe = await install(baseline.installer, root, false)
     await probe(baselineExe, baseline.version, profile, { stable, beta }, report, output, 'baseline', false)
+    console.log('Upgrade in place')
     const candidateExe = await install(candidate.installer, root, true)
     assert.equal(candidateExe, baselineExe)
     const preserved = JSON.parse(await readFile(settings, 'utf8'))
@@ -344,14 +358,20 @@ async function main() {
       'In-place installation changed the seeded profile')
     await probe(candidateExe, candidate.version, profile, { stable, beta }, report, output, 'candidate', true,
       process.env.CANDIDATE_CHECK_ONLY !== 'true')
+    console.log('All upgrade and update checks passed')
     report.passed = true
   } catch (error) {
     report.error = String(error)
     throw error
   } finally {
     await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n')
+    console.log('Wrote verification report')
     await rm(root, { recursive: true, force: true, maxRetries: 5 })
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main()
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const timer = setTimeout(() => { console.error('Update acceptance exceeded 9 minutes'); process.exit(1) }, 540000)
+  try { await main() } finally { clearTimeout(timer) }
+  console.log('Cleaned up install and profile')
+}
