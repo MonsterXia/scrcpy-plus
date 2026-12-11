@@ -4,6 +4,7 @@
 
 ## 版本索引
 
+- [v1.0.5-dev.7](#v105-dev7)
 - [v1.0.5-dev.6](#v105-dev6)
 - [v1.0.5-dev.5](#v105-dev5)
 - [v1.0.5-dev.4](#v105-dev4)
@@ -15,6 +16,24 @@
 - [v1.0.4-dev.2](#v104-dev2)
 - [v1.0.4-dev.1](#v104-dev1)
 - [v1.0.4-dev.0](#v104-dev0)
+
+## v1.0.5-dev.7
+
+候选版本，尚未公开。[自 dev.6 以来的变更](https://github.com/MonsterXia/scrcpy-plus/compare/v1.0.5-dev.6...8a99f671) · [发布计划](../../RUNBOOK.md#开发预发布-v105-dev72026-12-11)
+
+### 中文
+
+- Android 和鸿蒙新增「设备 → 文件」。可以浏览目录、上传和下载单个文件、新建文件夹、重命名普通文件、删除文件或空目录。遇到同名文件会保留原文件。鸿蒙默认打开 `/data/local/tmp`，文档目录的写入权限取决于设备。
+- 从本版开始，发现新版本后可在应用内下载、取消、重试并启动安装。更新窗口跟随应用主题，安装交接失败时可打开对应发行页。使用 dev.6 或更早版本的用户请先从本页下载安装包。
+- 修复鸿蒙设备在 HDC 重连后投屏重试可能仍使用旧连接的问题。Android Logcat 支持切换自动换行，复制或导出时保留原始堆栈。同步更新桌面端和 iOS 签名助手的依赖。
+- 无线 AirPlay 接收仍暂停。USB iPhone 远程控制需要已签名且正在运行的 WDA。独立 CLI/MCP 需要 Node.js 22.12 或更高版本及同机运行的匹配桌面版。
+
+### English
+
+- Open Device → Files on Android or HarmonyOS to browse folders, transfer one file at a time, create folders, rename regular files, or delete files and empty folders. Transfers preserve existing files with the same name. HarmonyOS opens `/data/local/tmp` by default. Write access to Documents depends on the device.
+- Starting with this build, you can download future updates in the app, cancel or retry a download, and start installation. The updater follows the app theme and offers the release page if installation fails to start. If you use dev.6 or earlier, download this installer from the release page.
+- HarmonyOS mirroring retries now use the current connection after HDC reconnects. Android Logcat lets you toggle line wrapping and preserves stack traces when copying or exporting. This build also updates desktop and iOS signing dependencies.
+- Wireless AirPlay reception remains disabled. USB iPhone control requires a signed, running WDA Runner. The standalone CLI/MCP client requires Node.js 22.12 or later and the matching desktop app running on the same computer.
 
 ## v1.0.5-dev.6
 

@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-11 用户要求规划并发布下一个开发版本。以上一版 [dev.6](../releases/prereleases.md#v105-dev6) 为起点，按 [dev.7 发布计划](../../RUNBOOK.md#开发预发布-v105-dev72026-12-11)跟踪准备、构建和公开验收。
+
 2026-12-11 用户要求修复 GitHub 依赖告警，并将第三方 iOS 签名链迁移纳入本次修复。基线为 [Dependabot 告警](https://github.com/MonsterXia/scrcpy-plus/security/dependabot)和 [RSA 上游公告](https://rustsec.org/advisories/RUSTSEC-2023-0071.html)，验证结果见[主 Runbook](../../RUNBOOK.md#依赖安全修复2026-12-11)。
 
 2026-12-11 用户要求取消公开预发布的数量限制，继续将版本说明和验收证据集中归档。见[预发布流程更新](../../RUNBOOK.md#预发布流程更新2026-12-11)。
