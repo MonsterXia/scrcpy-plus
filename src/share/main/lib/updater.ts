@@ -1,10 +1,11 @@
 import { autoUpdater } from 'electron-updater'
 import pkg from '../../../../package.json'
-import { shell } from 'electron'
-import type { UpdateInfo } from 'builder-util-runtime'
-import type { UpdateState } from 'common/types'
+import { app, shell } from 'electron'
+import { CancellationToken, type ProgressInfo, type UpdateFileInfo, type UpdateInfo } from 'builder-util-runtime'
+import type { UpdateAction, UpdateState } from 'common/types'
 import { gt } from 'semver'
 import { beginReleaseCheck, cancelReleaseChecks } from '../../../main/lib/ReleaseProvider'
+import { installWindowsUpdate } from '../../../main/lib/installWindowsUpdate'
 import {
   showUpdateWindow,
   setUpdateState,
@@ -15,6 +16,24 @@ import {
 type ReleaseInfo = UpdateInfo & { tag?: string }
 let checking: Promise<void> | undefined
 let pendingCheck: ReturnType<typeof autoUpdater.checkForUpdates> | undefined
+let pendingDownload: Promise<void> | undefined
+let installationStarted = false
+
+function selectInstaller(info: ReleaseInfo): UpdateFileInfo | undefined {
+  if (!app.isPackaged || installationStarted || 'packages' in info || !Array.isArray(info.files)) return
+  const platform = process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'win' : undefined
+  if (!platform) return
+  const extension = platform === 'mac' ? '.zip' : '.exe'
+  // The provider resolves these basenames against the selected GitHub tag.
+  // Require a single matching installer for this build's platform and architecture.
+  if (info.files.some(file => !file || typeof file.url !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9 ._+-]*$/.test(file.url))) return
+  const installers = info.files.filter(file => file.url.toLowerCase().endsWith(extension))
+  const [installer] = installers
+  if (installers.length === 1 &&
+    installer.url.replaceAll(' ', '-') === `${pkg.productName.replaceAll(' ', '-')}-${info.version}-${platform}-${process.arch}${extension}` &&
+    typeof installer.sha512 === 'string' && /^[A-Za-z0-9+/]{86}==$/.test(installer.sha512) &&
+    Number.isSafeInteger(installer.size) && installer.size! > 0) return installer
+}
 
 export function checkUpdate() {
   if (checking) {
@@ -24,6 +43,12 @@ export function checkUpdate() {
   let closed = false
   let selected: ReleaseInfo | undefined
   let status: UpdateState['status'] = 'checking'
+  let installer: UpdateFileInfo | undefined
+  let downloadedPath: string | undefined
+  let progress: number | undefined
+  let downloadToken: CancellationToken | undefined
+  let openingRelease = false
+  let releaseOpenFailed = false
   let dismiss!: () => void
   const dismissed = new Promise<void>((resolve) => { dismiss = resolve })
   const state = (): UpdateState => ({
@@ -31,19 +56,94 @@ export function checkUpdate() {
     productName: pkg.productName,
     currentVersion: pkg.version,
     latestVersion: selected?.version,
+    canDownload: !!installer,
+    progress,
+    releaseOpenFailed,
   })
+  const present = (next: UpdateState['status']) => {
+    if (closed) return
+    status = next
+    return setUpdateState(state())
+  }
+  const installFailed = (error: unknown) => {
+    autoUpdater.removeListener('error', installFailed)
+    console.error('Update installation failed', error)
+    // MacUpdater can still have a native update-downloaded callback registered
+    // after a failed handoff. Keep subsequent checks manual until relaunch.
+    if (process.platform !== 'darwin') installationStarted = false
+    // Native installation can close the update window before reporting an error.
+    if (!present('installFailed')) showUpdateWindow(state(), onAction)
+  }
   const close = () => {
     if (closed) return
     closed = true
-    cancelReleaseChecks()
+    if (status === 'checking') cancelReleaseChecks()
+    downloadToken?.cancel()
+    autoUpdater.removeListener('error', installFailed)
     closeUpdateWindow()
     dismiss()
   }
-  showUpdateWindow(state(), async (action) => {
-    if (closed) return
+
+  const download = () => {
+    const token = new CancellationToken()
+    downloadToken = token
+    progress = undefined
+    releaseOpenFailed = false
+    present('downloading')
+    const reportProgress = ({ percent }: ProgressInfo) => {
+      if (closed || !Number.isFinite(percent)) return
+      const next = Math.max(0, Math.min(100, Math.floor(percent)))
+      if (next === progress) return
+      progress = next
+      setUpdateState(state())
+    }
+    const operation = Promise.resolve().then(async () => {
+      autoUpdater.on('download-progress', reportProgress)
+      try {
+        if (token.cancelled) return
+        const files = await autoUpdater.downloadUpdate(token)
+        downloadedPath = files[0]
+        if (process.platform === 'win32' && !downloadedPath) throw new Error('Update installer was not downloaded')
+        present('ready')
+      } catch (error) {
+        if (!closed) console.error('Update download failed', error)
+        present('downloadFailed')
+      } finally {
+        autoUpdater.removeListener('download-progress', reportProgress)
+        token.dispose()
+        downloadToken = undefined
+        if (pendingDownload === operation) pendingDownload = undefined
+      }
+    })
+    pendingDownload = operation
+  }
+
+  const onAction = async (action: UpdateAction) => {
+    if (closed || status === 'installing') return
     if (action === 'cancel' || action === 'close') {
       close()
-    } else if (action === 'openRelease' && status === 'available' && selected) {
+    } else if (action === 'download' && !openingRelease && installer && (status === 'available' || status === 'downloadFailed')) {
+      download()
+    } else if (action === 'install' && !openingRelease && status === 'ready' && installer && !installationStarted) {
+      installationStarted = true
+      present('installing')
+      if (process.platform === 'win32') {
+        try {
+          await installWindowsUpdate(downloadedPath!, installer)
+        } catch (error) {
+          installFailed(error)
+        }
+      } else {
+        autoUpdater.once('error', installFailed)
+        try {
+          autoUpdater.quitAndInstall()
+        } catch (error) {
+          if (autoUpdater.listeners('error').includes(installFailed)) installFailed(error)
+        }
+      }
+    } else if (action === 'openRelease' && !openingRelease && selected &&
+      (status === 'available' || status === 'downloadFailed' || status === 'installFailed')) {
+      openingRelease = true
       try {
         const releases = new URL(pkg.homepage)
         releases.hash = ''
@@ -53,15 +153,20 @@ export function checkUpdate() {
         await shell.openExternal(releases.href)
         close()
       } catch {
-        if (!closed) { status = 'error'; setUpdateState(state()) }
+        releaseOpenFailed = true
+        present(status)
+      } finally {
+        openingRelease = false
       }
     }
-  })
+  }
+  showUpdateWindow(state(), onAction)
   const request = async () => {
     // A cancelled AppUpdater may still be finishing filesystem initialization.
     // Show the new progress UI immediately, but drain that operation before
     // starting another so the library cannot reuse its cancelled Promise.
     if (pendingCheck) await pendingCheck.catch(() => {})
+    if (pendingDownload) await pendingDownload
     if (closed) return null
     const end = beginReleaseCheck()
     let result: ReturnType<typeof autoUpdater.checkForUpdates>
@@ -79,12 +184,15 @@ export function checkUpdate() {
       const result = await Promise.race([request(), dismissed.then(() => null)])
       if (!closed) {
         selected = result?.updateInfo
-        status = !selected ? 'error' : result?.isUpdateAvailable ? 'available'
-          : gt(selected.version, pkg.version) ? 'unavailable' : 'upToDate'
-        setUpdateState(state())
+        if (selected && result?.isUpdateAvailable) {
+          installer = selectInstaller(selected)
+          present('available')
+        } else {
+          present(!selected ? 'error' : gt(selected.version, pkg.version) ? 'unavailable' : 'upToDate')
+        }
       }
     } catch {
-      if (!closed) { status = 'error'; setUpdateState(state()) }
+      present('error')
     }
     await dismissed
   })()
@@ -95,7 +203,7 @@ export function checkUpdate() {
 
 export function init() {
   // The application updater owns the feed, channel and download policy.
-  // The request Promise owns presentation, including cancellation. Listening
-  // prevents EventEmitter's error throw without displaying duplicate/late UI.
+  // Checks and downloads handle rejected promises. Installation failures are
+  // reported as events. Keep an error listener even between these operations.
   autoUpdater.on('error', () => {})
 }

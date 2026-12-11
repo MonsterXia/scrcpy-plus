@@ -12,15 +12,19 @@
 }
 
 .panel {
-  --panel-background: rgba(52, 52, 54, .94);
-  --panel-text: #ededee;
-  --button-background: rgba(255, 255, 255, .09);
+  --panel-background: rgba(246, 246, 247, .94);
+  --panel-text: #202022;
+  --panel-border: rgba(0, 0, 0, .15);
+  --button-background: rgba(0, 0, 0, .07);
+  --progress-track: rgba(0, 0, 0, .09);
+  --update-icon: url('../assets/icon.png');
+  color-scheme: light;
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, .17);
+  border: 1px solid var(--panel-border);
   background: var(--panel-background);
   color: var(--panel-text);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -36,29 +40,61 @@
   .actions { flex: none; margin: 0 15px 15px; padding: 0; }
 }
 
-.iconPicture { display: contents; }
-.icon { width: 52px; height: 52px; object-fit: contain; flex-shrink: 0; filter: drop-shadow(0 3px 3px #0003); }
+:global(body.-theme-with-dark-background) .panel {
+  --panel-background: rgba(52, 52, 54, .94);
+  --panel-text: #ededee;
+  --panel-border: rgba(255, 255, 255, .17);
+  --button-background: rgba(255, 255, 255, .09);
+  --progress-track: rgba(255, 255, 255, .08);
+  --update-icon: url('../assets/icon-dark.png');
+  color-scheme: dark;
+}
+
+.icon {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  background: center / contain no-repeat var(--update-icon);
+  filter: drop-shadow(0 3px 3px #0003);
+}
 .checking {
   border-radius: 15px;
   .content { display: flex; align-items: center; gap: 8px; padding: 0 19px; }
   section { flex: 1; min-width: 0; }
   .icon { width: 56px; height: 56px; }
 }
+.transfer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 13px;
+  font-variant-numeric: tabular-nums;
+}
 .progress {
+  flex: 1;
+  position: relative;
   height: 8px;
   border-radius: 5px;
   overflow: hidden;
-  margin-top: 13px;
-  background: rgba(255, 255, 255, .08);
+  background: var(--progress-track);
   span {
-    display: block;
-    height: 100%;
-    width: 42%;
+    position: absolute;
+    inset: 0;
     border-radius: inherit;
-    background: linear-gradient(90deg, transparent, #007aff 85%);
-    animation: check-progress 1.15s ease-in-out infinite;
   }
 }
+.indeterminate {
+  width: 42%;
+  background: linear-gradient(90deg, transparent, #007aff 85%);
+  animation: check-progress 1.15s ease-in-out infinite;
+  transition: opacity 180ms ease-out;
+}
+.determinate {
+  background: #007aff;
+  transform-origin: left center;
+  transition: transform 320ms cubic-bezier(.2, .65, .3, 1);
+}
+.progress[data-determinate='true'] .indeterminate { opacity: 0; animation-play-state: paused; }
 .result {
   border-radius: 29px;
   .content { padding: 19px 21px 13px; display: flex; flex-direction: column; }
@@ -71,13 +107,7 @@
   border-radius: 0;
 }
 @keyframes check-progress { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
-@media (prefers-reduced-motion: reduce) { .progress span { animation: none; width: 100%; background: #007aff; } }
-@media (prefers-color-scheme: light) {
-  .panel {
-    --panel-background: rgba(246, 246, 247, .94);
-    --panel-text: #202022;
-    --button-background: rgba(0, 0, 0, .07);
-    border-color: rgba(0, 0, 0, .15);
-  }
-  .progress { background: rgba(0, 0, 0, .09); }
+@media (prefers-reduced-motion: reduce) {
+  .indeterminate { animation: none; width: 100%; background: #007aff; }
+  .indeterminate, .determinate { transition: none; }
 }

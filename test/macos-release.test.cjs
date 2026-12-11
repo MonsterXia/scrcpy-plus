@@ -74,18 +74,26 @@ test('auxiliary artifact events do not invoke Apple services', async () => {
   })
 })
 
-test('release metadata verification rejects a stale hash and a stale blockmap', async t => {
+test('release metadata binds both macOS artifacts and rejects a stale hash or blockmap', async t => {
   const { verifyMacUpdateMetadata } = await import('../script/lib/macos-release.mjs')
   const { buildBlockMap } = await import('app-builder-lib/out/targets/blockmap/blockmap.js')
   const { root, file } = await fixture(t)
+  const archive = path.join(root, 'App with spaces.zip')
+  const zipBytes = Buffer.from('signed app archive fixture')
+  await fs.writeFile(archive, zipBytes)
+  await buildBlockMap(archive, 'gzip', archive + '.blockmap')
   await buildBlockMap(file, 'gzip', file + '.blockmap')
-  const writeMetadata = async digest => fs.writeFile(path.join(root, 'latest-mac.yml'),
-    `version: 1.2.3\nfiles:\n  - url: App-with-spaces.dmg\n    sha512: ${digest}\n    size: 19\npath: App-with-spaces.dmg\nsha512: ${digest}\n`)
+  const zipDigest = crypto.createHash('sha512').update(zipBytes).digest('base64')
+  const writeMetadata = async (digest, zip = zipDigest) => fs.writeFile(path.join(root, 'latest-mac.yml'),
+    `version: 1.2.3\nfiles:\n  - url: App-with-spaces.zip\n    sha512: ${zip}\n    size: 26\n  - url: App-with-spaces.dmg\n    sha512: ${digest}\n    size: 19\npath: App-with-spaces.zip\nsha512: ${zip}\n`)
   await writeMetadata('stale')
   await assert.rejects(verifyMacUpdateMetadata(file, '1.2.3'), /hash/)
   const digest = crypto.createHash('sha512').update(await fs.readFile(file)).digest('base64')
+  await writeMetadata(digest, 'stale-zip-digest')
+  await assert.rejects(verifyMacUpdateMetadata(file, '1.2.3'), /hash/)
   await writeMetadata(digest)
-  await verifyMacUpdateMetadata(file, '1.2.3')
-  await fs.writeFile(file + '.blockmap', 'stale blockmap')
+  const report = await verifyMacUpdateMetadata(file, '1.2.3')
+  assert.equal(report.updateArchive.sha512, zipDigest)
+  await fs.writeFile(archive + '.blockmap', 'stale blockmap')
   await assert.rejects(verifyMacUpdateMetadata(file, '1.2.3'), /blockmap/)
 })

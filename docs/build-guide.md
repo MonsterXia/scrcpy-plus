@@ -10,7 +10,7 @@ Windows 打包还需 Python 3.11+、Git、Visual Studio 的 MSVC x86/x64 C++ 工
 
 当前布局的干净检出、完整测试、本地 Windows 打包启动和三平台 CI 证据见[依赖源码迁移记录](maintenance/dependency-sources.md)。当前 Plus 仅由原生 arm64 runner 验证 macOS 构建、DMG 安装与启动，Intel Mac 不再支持；没有新增 macOS 本机人工走读或真机验收。迁移前的 [M3-3](maintenance/M3-3.md)及[复核记录](maintenance/M3-3-release-guide.md)保留为历史记录，不作为当前目录和命令的操作入口。
 
-准备 Git、Node.js **22.12.0 或更新版本**及 npm（CI 使用 Node 22）。设备资源准备使用 PATH 中的 curl 和锁文件中的 ZIP 解包器。构建需要联网获取通用 npm 工具链、HDC/uitestkit 和打包所需 Electron 资源。资源脚本只有 Windows/macOS 分支，没有 Linux 设备资源流程；Linux 上的 test/lint CI 不等于支持 Linux 桌面安装包。
+准备 Git、npm，以及 Node.js **22.22.2 或更新的 22.x**、24.15.0 或更新的 24.x，或 26 及以上版本。CI 使用 Node 22。设备资源准备使用 PATH 中的 curl 和锁文件中的 ZIP 解包器。构建需要联网获取通用 npm 工具链、HDC/uitestkit 和打包所需 Electron 资源。资源脚本提供 Windows 和 macOS 两条流程。Linux CI 运行测试和 lint。
 
 在独立目录执行以下操作，保留本仓库锁文件及 vendor 源码。不要共用其他任务的可写 `node_modules`、`dist` 或 `release`。
 
@@ -70,6 +70,9 @@ npm run pack -- --no-publish
 | `dist/LICENSE`、`dist/THIRD_PARTY_NOTICES.txt` | 应用许可证与本地依赖来源/授权声明，随安装包分发 |
 | `release/<版本>/Scrcpy Plus-<版本>-win-x64.exe` | Windows NSIS 安装包 |
 | `release/<版本>/Scrcpy Plus-<版本>-mac-<架构>.dmg` | macOS 原生架构安装包 |
+| `release/<版本>/Scrcpy Plus-<版本>-mac-<架构>.zip` | 签名 macOS 应用内更新包，由 `--release` 生成，`--adhoc-sign` 也可用于本地验证制品 |
+
+发布 macOS 版本时同时上传 DMG、ZIP、两者的 `.blockmap` 及 `latest-mac.yml`。元数据记录两种制品的尺寸和 SHA-512，`path` 指向更新 ZIP。ZIP 中的应用与 DMG 中的应用使用相同签名。旧版仅含 DMG 的发布仍可通过发布页手动升级。
 
 本地文件名含空格，公开 v1.0.3 的安装包名使用连字符；不要据此误判缺包。该 Release 的 `latest.yml`、`latest-mac.yml`、`latest-x64-mac.yml` 分别对应 Windows x64、macOS arm64、macOS x64；`release-validation.json` 与 `SHA256SUMS.txt` 记录已发布文件的名称、大小或校验值，不应拿它们校验不同提交生成的本地包。打包按当前系统/Node 架构生成，请在目标平台的原生架构环境执行。`--no-publish` 禁止发布，打包完成不等于已经签名、公证或通过真机验收。
 

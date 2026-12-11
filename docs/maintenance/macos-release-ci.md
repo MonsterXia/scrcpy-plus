@@ -12,7 +12,7 @@
 
 1. 在同仓库的 `codex/release-<版本>` 发包预备 PR 中提交版本变更。确认最新提交的 `test`、`windows-package` 和 `macos-package-arm64` 通过后合入 `master`。
 2. GitHub → Actions → **Release Build** → Run workflow → 选择 `master`；或 `gh workflow run build.yml --ref master`。
-3. 两个平台各自将已安装的签名助手与可离线重建的源码附件配对，详见[签名器交付材料](ios-signing-migration.md#发行构建的重链接附件)。等待两个平台成功，下载 `macos-release-arm64` 和 `windows-release-x64` artifacts。Mac 附带 DMG、最终 `.blockmap`、更新 YAML、独立 CLI tgz、DMG 公证结果和安装验证 JSON。
+3. 两个平台各自将已安装的签名助手与可离线重建的源码附件配对，详见[签名器交付材料](ios-signing-migration.md#发行构建的重链接附件)。等待两个平台成功，下载 `macos-release-arm64` 和 `windows-release-x64` artifacts。Mac 附带 DMG、更新 ZIP、两者的 `.blockmap`、更新 YAML、独立 CLI tgz、DMG 公证结果和安装验证 JSON。
 4. 后续发布时使用同一次运行的附件，将两个平台各自的 `ios-sign-relink-<Rust target>.tar.gz` 一并交付并计入发行校验和。GitHub 更新 YAML 中安装包 URL 使用安全文件名（空格替换为 `-`），上传安装包和 blockmap 时按该 URL 命名，保持文件字节不变；不得混用旧构建的 YAML/blockmap。公开 Release 仍是单独操作。
 
 缺少凭据、签名错误、公证拒绝/超时、票据缺失、Gatekeeper 拒绝、元数据不匹配或安装启动失败均阻止 Mac 产物上传。修复原因后重跑任务；不通过关闭公证或更改为 ad-hoc 绕过。
@@ -39,7 +39,7 @@
 
 装订会改变 DMG 字节。finalizer 使用锁文件对应的 `app-builder-lib` 重新生成 blockmap 和 `event.updateInfo`，随后 builder 才生成更新 YAML。发布模式禁止打包时直接上传，避免 builder 提前发出的旧 blockmap 事件上传旧字节。
 
-`check-macos-install.mjs --release` 在一次性 runner 中挂载 DMG、复制 app、卸载镜像，检查复制后的 app 与 DMG 信任状态、最终文件 hash/size/blockmap，并运行真实 Electron 隔离配置启动检查。报告 `verification-mac-arm64.json` 包含源 SHA、运行链接、版本、架构、团队、SHA-256、SHA-512、尺寸和各项结果。无设备测试与启动检查不替代其他 Mac 的下载体验或真机投屏。
+`check-macos-install.mjs --release` 在一次性 runner 上挂载 DMG、复制应用、卸载镜像，检查应用和 DMG 的信任状态，并运行隔离配置启动检查。脚本核对 DMG、更新 ZIP 的哈希、大小和 blockmap，解开 ZIP 并校验其中的签名及其与 DMG 应用的 CDHash 一致性。`verification-mac-arm64.json` 同时记录 DMG 和更新 ZIP 的摘要及尺寸。实际重启升级需要使用同一签名身份的两个安装版单独验证。
 
 本机复现已有钥匙串身份时，完整 build 后设置 `CSC_NAME`、`APPLE_TEAM_ID`、`APPLE_KEYCHAIN_PROFILE`（独立钥匙串时另设 `APPLE_KEYCHAIN`），运行 `npm run pack -- --no-publish --release`。本机不运行限定 GitHub 托管 runner 的安装脚本，以免清理日常 HDC 服务。
 

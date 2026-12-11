@@ -6,7 +6,7 @@
   "description": "Android, HarmonyOS and iOS device mirroring",
   "main": "dist/main/index.js",
   "engines": {
-    "node": ">=22.12.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "test": "node --test test/*.test.cjs && node script/test-licia.mjs && node script/test-licia.mjs --fallback",
@@ -173,7 +173,8 @@
   "overrides": {
     "glob@^7": "$glob",
     "glob@^13": "14.0.9",
-    "tar@^7": "8.1.7",
+    "node-gyp": "13.2.0",
+    "tar": "8.1.7",
     "minimatch@^3": "3.1.5",
     "minimatch@^5": "5.1.9",
     "minimatch": "11.0.12"

@@ -89,7 +89,7 @@
   "updateErr": "检查更新失败",
   "updateFailedDescription": "请确认网络连接正常后再次检查更新。",
   "updateFailedTitle": "检查更新失败",
-  "updateFoundDescription": "{{name}} {{version}} 已发布。可前往发布页面下载。",
+  "updateFoundDescription": "{{name}} {{version}} 已发布，可以下载。",
   "updateFoundTitle": "发现新版本",
   "updateLater": "稍后再说",
   "updateNoNewerDescription": "此渠道最新发布的版本为 {{version}}。当前安装的版本无需更新。",

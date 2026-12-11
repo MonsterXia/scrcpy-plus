@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -51,32 +52,47 @@ export async function finalizeMacArtifact(event, { profile, keychain, teamId, ru
   event.updateInfo = await buildBlockMap(file, 'gzip', `${file}.blockmap`)
 }
 
-export async function verifyMacUpdateMetadata(file, version) {
-  const directory = path.dirname(file)
-  const names = (await readdir(directory)).filter(name => name.endsWith('-mac.yml'))
-  assert.ok(names.length > 0, 'Missing macOS update metadata')
-  const bytes = await readFile(file)
-  const sha512 = createHash('sha512').update(bytes).digest('base64')
-  const artifactName = path.basename(file).replaceAll(' ', '-')
-  for (const name of names) {
-    const metadata = yaml.load(await readFile(path.join(directory, name), 'utf8'))
-    assert.equal(metadata.version, version, 'Update metadata version mismatch')
-    const entry = metadata.files?.find(item => item.url === artifactName)
-    assert.ok(entry, `Missing DMG entry in ${name}`)
-    assert.equal(entry.sha512, sha512, 'Update metadata hash mismatch')
-    assert.equal(entry.size, bytes.length, 'Update metadata size mismatch')
-    assert.equal(metadata.path, artifactName, 'Legacy update metadata path mismatch')
-    assert.equal(metadata.sha512, sha512, 'Legacy update metadata hash mismatch')
+async function verifyUpdateArtifact(file) {
+  const sha256 = createHash('sha256')
+  const sha512 = createHash('sha512')
+  let size = 0
+  for await (const bytes of createReadStream(file)) {
+    sha256.update(bytes)
+    sha512.update(bytes)
+    size += bytes.length
   }
   const temporary = await mkdtemp(path.join(os.tmpdir(), 'plus-blockmap-check-'))
   try {
     const expected = path.join(temporary, 'expected.blockmap')
     await buildBlockMap(file, 'gzip', expected)
-    assert.ok((await readFile(`${file}.blockmap`)).equals(await readFile(expected)), 'Stale or corrupt DMG blockmap')
+    assert.ok((await readFile(`${file}.blockmap`)).equals(await readFile(expected)), `Stale or corrupt blockmap for ${path.basename(file)}`)
   } finally {
     await rm(temporary, { recursive: true, force: true })
   }
-  return { sha256: createHash('sha256').update(bytes).digest('hex'), sha512, size: bytes.length, metadata: names }
+  return { sha256: sha256.digest('hex'), sha512: sha512.digest('base64'), size }
+}
+
+export async function verifyMacUpdateMetadata(file, version) {
+  const directory = path.dirname(file)
+  const names = (await readdir(directory)).filter(name => name.endsWith('-mac.yml'))
+  assert.ok(names.length > 0, 'Missing macOS update metadata')
+  const diskImage = { file: path.basename(file), ...await verifyUpdateArtifact(file) }
+  const archive = file.replace(/\.dmg$/, '.zip')
+  const updateArchive = { file: path.basename(archive), ...await verifyUpdateArtifact(archive) }
+  for (const name of names) {
+    const metadata = yaml.load(await readFile(path.join(directory, name), 'utf8'))
+    assert.equal(metadata.version, version, 'Update metadata version mismatch')
+    for (const artifact of [diskImage, updateArchive]) {
+      const assetName = artifact.file.replaceAll(' ', '-')
+      const entries = metadata.files?.filter(item => item.url === assetName)
+      assert.equal(entries?.length, 1, `Expected one entry for ${assetName} in ${name}`)
+      assert.equal(entries[0].sha512, artifact.sha512, `Update metadata hash mismatch for ${assetName}`)
+      assert.equal(entries[0].size, artifact.size, `Update metadata size mismatch for ${assetName}`)
+    }
+    assert.equal(metadata.path, updateArchive.file.replaceAll(' ', '-'), 'Legacy update metadata path mismatch')
+    assert.equal(metadata.sha512, updateArchive.sha512, 'Legacy update metadata hash mismatch')
+  }
+  return { sha256: diskImage.sha256, sha512: diskImage.sha512, size: diskImage.size, metadata: names, updateArchive }
 }
 
 export function macReleaseConfig({ argv, env, platform }) {

@@ -3,9 +3,46 @@ import { observer } from 'mobx-react-lite'
 import { useEffect, useRef, useState } from 'react'
 import type { UpdateAction, UpdateState } from 'common/types'
 import { t } from 'common/util'
-import icon from '../assets/icon.png'
-import darkIcon from '../assets/icon-dark.png'
 import Style from './App.module.scss'
+
+function updateContent(state: UpdateState): { title: string, description?: string, label?: string, action?: UpdateAction } {
+  const release = { label: t('updateOpenReleases'), action: 'openRelease' as const }
+  const done = { label: t('updateOK'), action: 'close' as const }
+  const cancel = { label: t('updateCancel'), action: 'cancel' as const }
+  const version = state.latestVersion
+  switch (state.status) {
+    case 'checking': return { title: t('checkingForUpdates'), ...cancel }
+    case 'available': return {
+      title: t('updateFoundTitle'),
+      description: t('updateFoundDescription', { name: state.productName, version }),
+      ...(state.canDownload ? { label: t('updateDownload'), action: 'download' } : release),
+    }
+    case 'downloading': return { title: t('updateDownloading', { version }), ...cancel }
+    case 'downloadFailed': return {
+      title: t('updateDownloadFailedTitle'), description: t('updateDownloadFailedDescription'),
+      label: t('updateRetryDownload'), action: 'download',
+    }
+    case 'ready': return {
+      title: t('updateReadyTitle'), description: t('updateReadyDescription', { name: state.productName }),
+      label: t('updateRestartAndInstall'), action: 'install',
+    }
+    case 'installing': return { title: t('updateInstalling'), description: t('updateInstallingDescription') }
+    case 'installFailed': return {
+      title: t('updateInstallFailedTitle'), description: t('updateInstallFailedDescription'), ...release,
+    }
+    case 'error': return { title: t('updateFailedTitle'), description: t('updateFailedDescription'), ...done }
+    case 'unavailable': return {
+      title: t('updateUnsupportedTitle'), description: t('updateUnsupportedDescription', { version }), ...done,
+    }
+    case 'upToDate': return {
+      title: t('updateCurrentTitle'),
+      description: version && version !== state.currentVersion
+        ? t('updateNoNewerDescription', { version })
+        : t('updateCurrentDescription', { name: state.productName, version: state.currentVersion }),
+      ...done,
+    }
+  }
+}
 
 export default observer(function UpdateApp() {
   const [state, setState] = useState<UpdateState>({ status: 'checking', productName: PRODUCT_NAME, currentVersion: VERSION })
@@ -19,7 +56,7 @@ export default observer(function UpdateApp() {
     void main.getUpdateState().then((value) => {
       if (active && !received) setState(value)
     }).catch(() => {
-      if (active) setState(value => ({ ...value, status: 'error' }))
+      if (active && !received) setState(value => ({ ...value, status: 'error' }))
     })
     return () => { active = false; unsubscribe() }
   }, [])
@@ -33,46 +70,49 @@ export default observer(function UpdateApp() {
     finally { setActing(false) }
   }
 
-  const checking = state.status === 'checking'
-  const available = state.status === 'available'
-  const title = checking ? t('checkingForUpdates') : t(available ? 'updateFoundTitle' : state.status === 'error' ? 'updateFailedTitle' : state.status === 'unavailable' ? 'updateUnsupportedTitle' : 'updateCurrentTitle')
-  const description = state.status === 'error' ? t('updateFailedDescription')
-    : state.status === 'unavailable' ? t('updateUnsupportedDescription', { version: state.latestVersion }) : available
-    ? t('updateFoundDescription', { name: state.productName, version: state.latestVersion })
-    : state.latestVersion && state.latestVersion !== state.currentVersion
-      ? t('updateNoNewerDescription', { version: state.latestVersion })
-      : t('updateCurrentDescription', { name: state.productName, version: state.currentVersion })
+  const { title, description, label, action } = updateContent(state)
+  const transfer = state.status === 'checking' || state.status === 'downloading'
+  const busy = transfer || state.status === 'installing'
+  const showLater = action === 'download' || action === 'install' || action === 'openRelease'
+  const progress = state.status === 'downloading' ? state.progress : undefined
 
   return <div
     ref={panel}
     tabIndex={-1}
-    className={`${Style.panel} ${checking ? Style.checking : Style.result}`}
+    className={`${Style.panel} ${busy ? Style.checking : Style.result}`}
     role="dialog"
     aria-labelledby="update-heading"
     onKeyDown={event => {
-      if (event.key === 'Escape') { event.preventDefault(); void act(checking ? 'cancel' : 'close') }
-      else if (event.key === 'Enter' && event.target === event.currentTarget) {
-        event.preventDefault(); void act(checking ? 'cancel' : available ? 'openRelease' : 'close')
+      if (event.key === 'Escape' && action) {
+        event.preventDefault()
+        void act(transfer ? 'cancel' : 'close')
+      } else if (event.key === 'Enter' && event.target === event.currentTarget && action && action !== 'install') {
+        event.preventDefault()
+        void act(action)
       }
     }}
   >
     <div className={Style.content}>
-      <picture className={Style.iconPicture}>
-        <source media="(prefers-color-scheme: dark)" srcSet={darkIcon} />
-        <img className={Style.icon} src={icon} alt="" />
-      </picture>
-      <section aria-live="polite">
-        <h1 id="update-heading">{title}</h1>
-        {checking ? <div className={Style.progress} role="progressbar" aria-label={t('checkingForUpdates')}><span /></div>
-          : <p>{description}</p>}
+      <span className={Style.icon} aria-hidden="true" />
+      <section>
+        <div aria-live="polite">
+          <h1 id="update-heading">{title}</h1>
+          {description && <p>{description}</p>}
+          {state.releaseOpenFailed && <p>{t('updateReleaseOpenFailed')}</p>}
+        </div>
+        {transfer && <div className={Style.transfer}>
+          <div className={Style.progress} role="progressbar" aria-labelledby="update-heading" aria-valuenow={progress} data-determinate={progress !== undefined}>
+            <span className={Style.indeterminate} />
+            <span className={Style.determinate} style={{ transform: `scaleX(${(progress ?? 0) / 100})` }} />
+          </div>
+          {progress !== undefined && <span aria-hidden="true">{`${progress}%`}</span>}
+        </div>}
       </section>
     </div>
-    <DialogFooter className={Style.actions}>
-      {checking ? <button disabled={acting} onClick={() => void act('cancel')}>{t('updateCancel')}</button>
-        : <>
-          <button data-tone="primary" disabled={acting} onClick={() => void act(available ? 'openRelease' : 'close')}>{t(available ? 'updateOpenReleases' : 'updateOK')}</button>
-          {available && <button disabled={acting} onClick={() => void act('close')}>{t('updateLater')}</button>}
-        </>}
-    </DialogFooter>
+    {action && <DialogFooter className={Style.actions}>
+      <button type="button" data-tone={transfer ? undefined : 'primary'} disabled={acting} onClick={() => void act(action)}>{label}</button>
+      {action === 'download' && <button type="button" disabled={acting} onClick={() => void act('openRelease')}>{t('updateOpenReleases')}</button>}
+      {showLater && <button type="button" disabled={acting} onClick={() => void act('close')}>{t('updateLater')}</button>}
+    </DialogFooter>}
   </div>
 })

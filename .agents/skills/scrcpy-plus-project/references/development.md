@@ -21,11 +21,11 @@ Test-Path resources/uitestkit_sdk
 
 `src/share` 来源见 `vendor/manifest.json`。界面图标维护在 `src/renderer/icon`，生成器只依赖 Node。只有检出 v1.0.3 或更早 tag 才需要按该版本指南初始化子模块。
 
-仓库要求 Node >=22.12.0，CI 使用 Node 22。`package-lock.json` 随仓库跟踪，日常安装使用 `npm ci`，postinstall 自动编译本地 HDC/Licia/Luna；更改依赖时使用 `npm install` 并同时提交锁文件。Electron 固定为 45.0.0，标题栏依赖使用兼容它的 4.4.1 系列。
+源码工具链支持 Node 22.22.2 或更新的 22.x、24.15.0 或更新的 24.x，以及 26 及以上版本。CI 使用 Node 22。`package-lock.json` 随仓库跟踪，日常安装使用 `npm ci`，postinstall 自动编译本地 HDC/Licia/Luna。更改依赖时使用 `npm install` 并同时提交锁文件。Electron 固定为 45.0.0，标题栏依赖使用兼容它的 4.4.1 系列。
 
-发行目录以根锁文件为基准生成与精简清单配套的 `dist/package-lock.json`，并执行 `npm ci --omit=dev`。应用类型检查运行 `npm run check:types`，由 CI 和本地验证共用。Scrcpy Plus 的安装版更新验收使用 `.github/workflows/plus-update-acceptance.yml`，输入两次成功的发行构建及稳定、Beta 期望版本。
+发行目录以根锁文件为基准生成与精简清单配套的 `dist/package-lock.json`，并执行 `npm ci --omit=dev`。应用类型检查运行 `npm run check:types`，由 CI 和本地验证共用。Scrcpy Plus 的安装版更新验收使用 `.github/workflows/plus-update-acceptance.yml`，输入两次成功的发行构建及稳定、Beta 期望版本。候选版还会通过本地夹具检查下载失败、重试和发布页交接。验收早于应用内下载功能的历史候选版时，勾选 `candidate_check_only`。
 
-根包的 npm overrides 用于开发和打包工具。`vendor/glob-legacy-api` 将 ASAR 与旧版 rimraf 的回调接口接到修复版 glob。修改解析规则后运行 `npm ci`、`npm audit`、`node --test test/desktop-production-lock.test.cjs` 和完整构建。发行清单省略这些开发期覆盖规则。
+根包的 npm overrides 用于开发和打包工具。`vendor/glob-legacy-api` 将 ASAR 与旧版 rimraf 的回调接口接到修复版 glob。Electron 原生模块重建使用支持 tar 8 流式 API 的 node-gyp，锁文件测试通过本地镜像验证空缓存下载和解包 Electron 头文件。修改解析规则后运行 `npm ci`、`npm audit`、`node --test test/desktop-production-lock.test.cjs` 和完整构建。发行清单省略这些开发期覆盖规则。
 
 iOS 签名器的本地 Rust 依赖位于 `native/ios-sign/forks/`，各目录的 `UPSTREAM.md` 记录上游来源和本地改动。更新时核对 `cargo tree --locked -i rsa --manifest-path native/ios-sign/Cargo.toml`，验证签名器测试及离线重新链接。构建缓存指纹和重新链接附件均包含这些源码。
 

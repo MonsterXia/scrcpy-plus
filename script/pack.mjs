@@ -17,7 +17,7 @@ const keepUsbPrebuild = directory => [`!${usbModule}/prebuilds/!(${directory})/*
 function desktopConfiguration(manifest, { output, channel, release, adhoc, swapUsb }) {
   const mac = {
     ...release.mac,
-    target: [{ target: 'dmg' }],
+    target: [{ target: 'dmg' }, ...(release.forceCodeSigning || adhoc ? [{ target: 'zip' }] : [])],
     icon: 'mac-icon/icon.icns',
     extendInfo: { CFBundleIconName: 'Icon' },
     electronLanguages: ['zh_CN', 'en'],

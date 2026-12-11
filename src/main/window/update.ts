@@ -12,6 +12,10 @@ let registered = false
 
 function size(state: UpdateState) {
   if (state.status === 'checking') return { width: 400, height: 146 }
+  if (state.status === 'downloading') return { width: 400, height: 176 }
+  if (state.status === 'installing') return { width: 400, height: 128 }
+  if (state.status === 'downloadFailed' || (state.status === 'available' && state.canDownload)) return { width: 310, height: 340 }
+  if (state.status === 'ready' || state.status === 'installFailed') return { width: 310, height: 294 }
   if (state.status === 'available') return { width: 280, height: 286 }
   return { width: 260, height: state.status === 'error' || state.status === 'unavailable' ? 250 : 234 }
 }
@@ -38,7 +42,7 @@ export function showUpdateWindow(state: UpdateState, action: typeof onAction) {
     ipcMain.handle('getUpdateState', (event) => { guard(event); return current })
     ipcMain.handle('updateAction', async (event, value: unknown) => {
       guard(event)
-      if (!['cancel', 'close', 'openRelease'].includes(value as string)) throw new Error('Invalid update action')
+      if (!['cancel', 'close', 'openRelease', 'download', 'install'].includes(value as string)) throw new Error('Invalid update action')
       await onAction(value as UpdateAction)
     })
   }
@@ -121,15 +125,23 @@ export function showUpdateWindow(state: UpdateState, action: typeof onAction) {
 }
 
 export function setUpdateState(state: UpdateState) {
+  const resized = state.status !== current?.status
   current = state
-  if (!win || win.isDestroyed()) return
-  const { width, height } = size(state)
-  win.setBounds(bounds(width, height, win))
+  if (!win || win.isDestroyed()) return false
+  if (resized) {
+    const { width, height } = size(state)
+    win.setBounds(bounds(width, height, win))
+  }
   win.webContents.send('updateState', state)
+  return true
 }
 
 export function focusUpdateWindow() {
   present?.()
+}
+
+export function notifyUpdateWindowTheme() {
+  if (win && !win.isDestroyed()) win.webContents.send('updateTheme')
 }
 
 export function closeUpdateWindow() {

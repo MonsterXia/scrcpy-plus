@@ -6,6 +6,7 @@ import { create, getWin, loadPage, type MirrorWindow } from 'share/main/lib/wind
 import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
 import { closeCaptureWindow, registerCaptureWindow, setCaptureServerPort } from '../lib/hdc/captureSessions'
 import { getScreencastStore } from '../lib/store'
+import { closingForUpdate } from '../lib/updateQuit'
 import { createMirrorTarget } from './mirrorTitle'
 import { fitScreencast, restoreScreencastBounds } from './screencastBounds'
 
@@ -161,7 +162,7 @@ export function showWin(target: ITarget, gui = true) {
     release = undefined
   }
   win.on('close', event => {
-    if (entry.observer?.closeRequested()) {
+    if (!closingForUpdate && entry.observer?.closeRequested()) {
       event.preventDefault()
       return
     }

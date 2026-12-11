@@ -116,6 +116,7 @@ for (const [target, files] of [
   ['mac-arm64', [
     'Fixture App-1.2.3-dev.4-mac-arm64.dmg', 'Fixture App-1.2.3-dev.4-mac-arm64.dmg.blockmap',
     'latest-mac.yml', 'verification-mac-arm64.json', 'ios-sign-relink-aarch64-apple-darwin.tar.gz',
+    'Fixture App-1.2.3-dev.4-mac-arm64.zip', 'Fixture App-1.2.3-dev.4-mac-arm64.zip.blockmap',
     'verification-notary-mac-arm64.json', 'scrcpy-plus-cli-1.2.3-dev.4.tgz',
   ]],
 ]) {

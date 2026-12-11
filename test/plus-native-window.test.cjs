@@ -26,6 +26,7 @@ function fixture(provisioning = {}, clock = Date) {
     return module.exports
   }
   const api = load('src/main/window/nativeMirror.ts', {
+    '../lib/updateQuit': load('src/main/lib/updateQuit.ts', {}),
     './mirrorTitle': load('src/main/window/mirrorTitle.ts', {}),
     '../lib/ios-provisioning/manager': require('./helpers/load-ios.cjs')('src/main/lib/ios-provisioning/manager.ts'),
     '../lib/ios-provisioning': { setIosProvisioningBusy() {}, prepareManagedIos: async () => {}, cancelIosSetup() {}, iosSetup: async (_udid, action) => ({phase:'idle', action:action.action}), ...provisioning },

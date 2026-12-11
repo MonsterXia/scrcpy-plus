@@ -19,6 +19,10 @@ on:
         description: Expected highest eligible public release version with Beta Update on
         required: true
         type: string
+      candidate_check_only:
+        description: Candidate predates in-app downloads
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -86,6 +90,7 @@ jobs:
           CANDIDATE_SHA: ${{ steps.provenance.outputs.candidate }}
           STABLE_VERSION: ${{ inputs.stable_version }}
           BETA_VERSION: ${{ inputs.beta_version }}
+          CANDIDATE_CHECK_ONLY: ${{ inputs.candidate_check_only }}
         run: |
           node script/check-plus-packaged-update.mjs \
             "$UPDATE_TARGET" "$BASELINE_SHA" "$CANDIDATE_SHA" "$STABLE_VERSION" "$BETA_VERSION"

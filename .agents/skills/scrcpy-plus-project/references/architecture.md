@@ -6,11 +6,17 @@
 
 Scrcpy Plus 的包名为 `scrcpy-plus`，应用 ID 为 `io.scrcpyplus.desktop`，产品名与发布仓库以 `package.json` 为准。仓库、反馈和发行入口位于 [MonsterXia/scrcpy-plus](https://github.com/MonsterXia/scrcpy-plus)。Plus 使用独立的配置目录。旧版 Scrcpy Harmony 的项目沿革与安装迁移见[更名记录](../../../../docs/maintenance/scrcpy-plus-rename.md)。
 
-共享模块在 ready 时注册更新错误监听。`src/main/index.ts` 调用 `src/main/lib/updater.ts`，由应用的 `ReleaseProvider` 配置本仓库更新源、发布通道及下载策略。菜单的 **Beta Update** 默认关闭，使用 settings.json 的 `betaUpdate` 布尔值持久化；关闭只选正式版，开启将所有正式版与预发布版按 SemVer 取最高版本，检查中改选项仅影响下一次检查。始终禁用降级、自动下载和退出安装，本地构建也可显式检查。
+共享模块在 ready 时注册更新错误监听。`src/main/index.ts` 调用 `src/main/lib/updater.ts`，由应用的 `ReleaseProvider` 配置更新源、发布通道及下载策略。菜单的 **Beta Update** 默认关闭，使用 settings.json 的 `betaUpdate` 布尔值持久化；关闭只选正式版，开启将所有正式版与预发布版按 SemVer 取最高版本，检查中改选项仅影响下一次检查。降级、后台自动下载、退出时自动安装和 Windows Web 安装器均已禁用。本地构建也可显式检查更新。
 
 `ReleaseProvider.ts` 完整分页读取 GitHub Releases。API 403/429 时改读公开 Release 页，`releasePage.ts` 解析发布卡片标题与标记，并用当前 GitHub 页面内嵌的目录核对仓库、页码、筛选状态和卡片完整性。恰好 10 条且没有分页控件时继续请求下一页，核对空列表后确认结束。未知、截断或达到上限仍无法确认完整的清单会报错。请求共用 30 秒网络取消预算，API 最多 10 页各 100 条，网页最多 10 页。选中 tag 后读取 Windows `latest.yml`、macOS arm64 `latest-mac.yml`、macOS x64 `latest-x64-mac.yml`，核对元数据版本与 tag 一致。名称与 `script/pack.mjs` 对齐。
 
-共享更新协调器在网络前立即打开 `src/main/window/update.ts` 的独立更新窗口，合并重复检查；`src/renderer/update` 显示 400×146 进度窗口及约 260×234 结果卡。取消在 AppUpdater 异步初始化前登记，立即关闭展示并抑制迟到结果；旧请求排空后才允许下一次实际请求，以免复用取消中的库 Promise。初始化中的文件操作本身无法强制中断，取消后的窗口可重开显示等待并再次取消。新的版本不适用于系统/灰度时单独提示，不称为没有更高版本。`getUpdateState`、`updateAction` 仅接受该窗口的 main frame，状态通过 `updateState` 发送；renderer 用 `main.on` 返回值退订。macOS 更新窗口单独拖动，通过发起窗口的事件同步显隐、前置和关闭，避免原生子窗口拖动时落后于指针。更新窗口恢复最小化父窗口，跟随置顶，支持 Cancel/Escape/Enter；仅明确点击下载按钮时打开选中 tag 的 Releases 页面。
+共享更新协调器在网络前打开 `src/main/window/update.ts` 的独立窗口，合并重复检查。检查和下载均可取消，立即关闭窗口并等待旧操作排空后再发新请求。全量下载使用可中止的请求。系统或灰度条件会单独影响检查结果。安装版只有在选中 Release 的元数据列出当前平台、版本和架构对应的 NSIS EXE 或 macOS ZIP，以及尺寸和 SHA-512 时，才可在窗内下载。下载失败可重试，下载完成后需点击「重启并安装」。
+
+Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前程序目录以区分全机安装与当前用户安装。在 `will-quit` 确认现有退出清理已完成，复核缓存文件的 SHA-512 并等待 NSIS 进程启动。全机安装经 `elevate.exe` 启动，等到助手返回 ShellExecuteEx 的结果才确认已启动。macOS 通过 electron-updater 调用原生安装，`src/main/lib/updateQuit.ts` 放行通常会被工作区或自动化保留的窗口。在原生安装关闭窗口期间，由 Squirrel 发起退出。交接报错时重新显示独立更新窗口，关闭提示后退出并重新启动旧版本以恢复工作区。发布页入口始终使用所选 tag。
+
+`getUpdateState`、`updateAction` 仅接受更新窗口的 main frame，状态通过 `updateState` 发送，renderer 用 `main.on` 的返回值退订。macOS 更新窗口通过发起窗口的事件同步显隐、前置和关闭，保留独立拖动。更新窗口恢复最小化的父窗口并跟随置顶。下载进度更新无需调整窗口边界。
+
+独立更新窗口接收共享主题通知。preload 依据 `getTheme` 更新标题栏和正文的主题类，更新页的背景、按钮、图标和进度轨道沿用同一主题。
 
 | 路径 | 职责 |
 | --- | --- |
