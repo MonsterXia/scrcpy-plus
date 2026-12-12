@@ -416,8 +416,8 @@ async def operate(request, emit_row, on_log_ready=None, on_install_dispatch=None
             else:
                 raise ValueError('app-unavailable')
         return
-    from pymobiledevice3.lockdown import create_using_usbmux
-    async with await create_using_usbmux(serial=request['udid'], connection_type='USB', autopair=False) as lockdown:
+    from developer_lockdown import developer_device
+    async with developer_device(request['udid']) as lockdown:
         if op == 'processes':
             async for row in process_rows(lockdown, request['udid']):
                 emit_row(row)

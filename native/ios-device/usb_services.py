@@ -26,6 +26,10 @@ class DeviceServiceError(Exception):
     """Error code for the desktop helper protocol, without device-supplied details."""
 
 
+class DeveloperServiceUnavailable(OSError, ValueError):
+    """Permit the read-only PID fallback and preserve the workspace action error code."""
+
+
 def dictionary(raw):
     value = plistlib.loads(raw)
     if not isinstance(value, dict):
@@ -158,9 +162,14 @@ class LockdownSession:
         await self.tls.upgrade(writer)
 
     @asynccontextmanager
-    async def service(self, name):
-        endpoint = lockdown_reply(await self.lockdown.request({
-            'Label': 'scrcpy-plus', 'Request': 'StartService', 'Service': name}))
+    async def service(self, name, *, developer=False):
+        endpoint = await self.lockdown.request({
+            'Label': 'scrcpy-plus', 'Request': 'StartService', 'Service': name})
+        if developer and endpoint.get('Error') in ('InvalidService', 'DeveloperModeIsNotEnabled', 'NotMounted'):
+            raise DeveloperServiceUnavailable('developer-services')
+        lockdown_reply(endpoint)
+        if developer and ('Error' in endpoint or type(endpoint.get('EnableServiceSSL', False)) is not bool):
+            raise DeviceServiceError('device-error')
         port = endpoint.get('Port')
         if type(port) is not int or not 0 < port <= 65535:
             raise DeviceServiceError('device-error')

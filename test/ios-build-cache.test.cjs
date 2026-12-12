@@ -73,7 +73,7 @@ test('provisioning refreshes an existing default unsigned app before packaging i
   // orchestration, filesystem, packaging selection and cache hashing execute.
   write('script/ios-wda.mjs', `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(app)}, 'current Runner')`)
   write('native/ios-device/package_wda.py', "require('node:fs').copyFileSync(process.argv[2], process.argv[3])")
-  for (const file of ['LICENSES/MIT.txt', 'native/ios-sign/Cargo.toml', 'native/ios-sign/Cargo.lock', 'native/ios-sign/src/main.rs', 'native/ios-device/device.py', 'native/ios-device/usb_services.py', 'native/ios-device/usb_rsd.py', 'native/ios-device/core_launch.py', 'native/ios-device/dtx_connection.py', 'native/ios-device/dtx_archive.py', 'native/ios-device/dtx_wire.py', 'native/ios-device/instruments.py', 'native/ios-device/trace_record.py', 'native/ios-device/workspace.py', 'native/ios-device/web_inspection.py', 'native/ios-device/ios-device.spec', 'native/ios-device/requirements.lock', 'native/ios-device/validate_ipa.py', 'native/ios-device/notices.py', 'vendor/ios-wda/manifest.json', 'vendor/ios-wda/session-ownership.patch']) write(file, 'fixture')
+  for (const file of ['LICENSES/MIT.txt', 'native/ios-sign/Cargo.toml', 'native/ios-sign/Cargo.lock', 'native/ios-sign/src/main.rs', 'native/ios-device/device.py', 'native/ios-device/usb_services.py', 'native/ios-device/usb_rsd.py', 'native/ios-device/developer_lockdown.py', 'native/ios-device/rsd_session.py', 'native/ios-device/core_launch.py', 'native/ios-device/dtx_connection.py', 'native/ios-device/dtx_archive.py', 'native/ios-device/dtx_wire.py', 'native/ios-device/instruments.py', 'native/ios-device/trace_record.py', 'native/ios-device/workspace.py', 'native/ios-device/web_inspection.py', 'native/ios-device/ios-device.spec', 'native/ios-device/requirements.lock', 'native/ios-device/validate_ipa.py', 'native/ios-device/notices.py', 'vendor/ios-wda/manifest.json', 'vendor/ios-wda/session-ownership.patch']) write(file, 'fixture')
   write('preload.cjs', `const cp = require('node:child_process'); const real = cp.spawnSync;
     cp.spawnSync = (file, args, options) => file === 'cargo' ? {status: 23} : real(file, args, options);
     require('node:module').syncBuiltinESMExports(); Object.defineProperty(process, 'platform', {value:'darwin'});`)
@@ -90,7 +90,7 @@ function provisioningBuild(t) {
   write(lgplLicense, fs.readFileSync(lgplLicense))
   write('script/build-ios-provisioning.mjs', fs.readFileSync('script/build-ios-provisioning.mjs'))
   write('script/ios-provisioning-resources.mjs', fs.readFileSync('script/ios-provisioning-resources.mjs'))
-  for (const file of ['LICENSES/MIT.txt', 'native/ios-sign/Cargo.toml', 'native/ios-sign/Cargo.lock', 'native/ios-sign/src/main.rs', 'native/ios-device/device.py', 'native/ios-device/usb_services.py', 'native/ios-device/usb_rsd.py', 'native/ios-device/core_launch.py', 'native/ios-device/dtx_connection.py', 'native/ios-device/dtx_archive.py', 'native/ios-device/dtx_wire.py', 'native/ios-device/instruments.py', 'native/ios-device/trace_record.py', 'native/ios-device/workspace.py', 'native/ios-device/web_inspection.py', 'native/ios-device/ios-device.spec', 'native/ios-device/requirements.lock', 'native/ios-device/package_wda.py', 'native/ios-device/validate_ipa.py', 'native/ios-device/notices.py', 'script/ios-wda.mjs', 'vendor/ios-wda/session-ownership.patch', 'vendor/ios-wda/LICENSE']) write(file, 'fixture')
+  for (const file of ['LICENSES/MIT.txt', 'native/ios-sign/Cargo.toml', 'native/ios-sign/Cargo.lock', 'native/ios-sign/src/main.rs', 'native/ios-device/device.py', 'native/ios-device/usb_services.py', 'native/ios-device/usb_rsd.py', 'native/ios-device/developer_lockdown.py', 'native/ios-device/rsd_session.py', 'native/ios-device/core_launch.py', 'native/ios-device/dtx_connection.py', 'native/ios-device/dtx_archive.py', 'native/ios-device/dtx_wire.py', 'native/ios-device/instruments.py', 'native/ios-device/trace_record.py', 'native/ios-device/workspace.py', 'native/ios-device/web_inspection.py', 'native/ios-device/ios-device.spec', 'native/ios-device/requirements.lock', 'native/ios-device/package_wda.py', 'native/ios-device/validate_ipa.py', 'native/ios-device/notices.py', 'script/ios-wda.mjs', 'vendor/ios-wda/session-ownership.patch', 'vendor/ios-wda/LICENSE']) write(file, 'fixture')
   write('vendor/ios-wda/manifest.json', JSON.stringify({ commit: 'fixture' }))
   write('input.ipa', 'unsigned Runner')
   const windows = process.platform === 'win32'
@@ -110,7 +110,7 @@ test('provisioning rebuilds the helper after a workspace module changes', t => {
   const { write, build, output } = provisioningBuild(t)
   assert.equal(build().status, 0)
   const notices = fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
-  for (const name of ['instruments', 'core_launch', 'dtx_connection', 'dtx_archive', 'dtx_wire', 'usb_rsd', 'trace_record', 'web_inspection']) {
+  for (const name of ['instruments', 'core_launch', 'dtx_connection', 'dtx_archive', 'dtx_wire', 'usb_rsd', 'developer_lockdown', 'rsd_session', 'trace_record', 'web_inspection']) {
     assert.ok(notices.includes(name + '.py'))
     assert.match(build().stdout, /already current/)
     write('native/ios-device/' + name + '.py', 'replacement ' + name)

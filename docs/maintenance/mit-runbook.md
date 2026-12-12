@@ -6,7 +6,9 @@
 
 2026-12-12，[#334](https://github.com/MonsterXia/scrcpy-plus/pull/334) 已合入 `e0779695`，替换 USB iOS 日志解码、网页协议、进程命令与安装代理查询，[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48953881348) 通过。[该批冻结实物](ios-frozen-audit.md#集成候选)剩 7 个受限导入根和 1 个声明冲突包。
 
-[#335](https://github.com/MonsterXia/scrcpy-plus/pull/335) 的[配对 USB 隧道](ios-usb-rsd.md)已合入 `9c11adf8`，macOS arm64 实测，冻结助手剩 6 个受限导入根，原声明冲突包已退出该助手。后续候选接入[DTX 及 CoreDevice 启动](ios-dtx.md#接入与实物核对)，仍需替换用户态 TCP、RSD、RemoteXPC 和镜像服务，处理[签名器的许可材料](ios-signing-migration.md#暂存样本与-notices-缺口)和原生材料。桌面、CLI/MCP 和 Rust 签名器根包仍为 AGPL-3.0。Windows、安装版与真机矩阵及[同一提交发行验收](#mit-发行收口)尚未完成。
+[#335](https://github.com/MonsterXia/scrcpy-plus/pull/335) 的[配对 USB 隧道](ios-usb-rsd.md)已合入 `9c11adf8`，macOS arm64 实测，冻结助手剩 6 个受限导入根，原声明冲突包已退出该助手。[#337](https://github.com/MonsterXia/scrcpy-plus/pull/337) 的 [DTX 及 CoreDevice 启动](ios-dtx.md#接入与实物核对)已合入 `6c7f24cc`。后续候选接入[开发者连接与 RSD 目录](ios-developer-lockdown.md#集成复验)，仍需替换用户态 TCP、旧版 TLS、RemoteXPC 和镜像服务，处理[签名器的许可材料](ios-signing-migration.md#暂存样本与-notices-缺口)和原生材料。桌面、CLI/MCP 和 Rust 签名器根包仍为 AGPL-3.0。Windows、安装版与真机矩阵及[同一提交发行验收](#mit-发行收口)尚未完成。
+
+截至 `99ac6bcc` 已合入[鸿蒙原生审计](harmony-native-audit.md)、[助手清点](ios-frozen-inventory.md)、[Electron 对照](electron-runtime.md)、[WDA 材料](wda-apple-materials.md)及 [Android 服务端重建核验](android-delivery-audit.md)。继续按实际发行包复验 Windows 与 macOS，材料核对不代替来源与授权核准。
 
 ### 上次主干核查
 

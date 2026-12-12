@@ -185,7 +185,7 @@ async def _operate(r):
 
 async def start_runner(udid, bid, recovering=False, *, mount_over_rsd=False, expected=None):
     from usb_rsd import runner_rsd
-    async with runner_rsd(udid) as rsd:
+    async with runner_rsd(udid, mount_over_rsd=mount_over_rsd) as rsd:
         if mount_over_rsd:
             await ensure_developer_image(rsd)
         emit({'event':'phase','phase':'starting'})

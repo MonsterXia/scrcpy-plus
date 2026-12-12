@@ -1,5 +1,11 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## MIT 迁移开发者 USB 连接（2026-12-12）
+
+基于 `99ac6bcc`。[进程服务](docs/maintenance/ios-dtx.md)已随 [#337](https://github.com/MonsterXia/scrcpy-plus/pull/337) 合入。工作区与 Runner 的常用开发者服务现接入[配对 USB 连接与 RSD](docs/maintenance/ios-developer-lockdown.md#集成复验)。macOS arm64 冻结实物有 6 个受限导入根，iOS 27.2.1 验证进程和 Safari，另有一次只返回 PID 和名称。Python 193 项及 Node 定向 129 项通过。下一步替换 RemoteXPC、镜像与 TCP 后端，补测旧系统及 Windows。
+
+[鸿蒙原生资源](docs/maintenance/harmony-native-audit.md)、[助手清点](docs/maintenance/ios-frozen-inventory.md)、[Electron](docs/maintenance/electron-runtime.md)、[WDA](docs/maintenance/wda-apple-materials.md)和 [Android 服务端](docs/maintenance/android-delivery-audit.md)的核验工具已合入。验收范围见各专题，授权与正式发行仍有待核实事项。
+
 ## MIT 迁移 iOS 进程连接（2026-12-12）
 
 [#335](https://github.com/MonsterXia/scrcpy-plus/pull/335) 已合入 `9c11adf8`。[DTX 会话](docs/maintenance/ios-dtx.md)与 [iOS 26 启动](docs/maintenance/ios-core-launch.md)接入工作区和 Runner。macOS 冻结实物确认旧 DVT、DTX 和 CoreDevice 子包均退出。iOS 27.2.1 真机进程读取保留用户应用绑定。复审修正并发重启和错误提示，重建后再次读取进程并启动 Safari。Python 163 项、Node 定向 129 项通过。下一步推进镜像、配对开发者连接和 RSD，补 iOS 26、冷挂载、Windows 和安装版验证。

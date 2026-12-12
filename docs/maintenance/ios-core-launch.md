@@ -17,7 +17,7 @@
 
 ## 无设备验证
 
-macOS arm64，Python 3.13.9。以下命令在已安装锁定依赖的环境中执行。正常和屏蔽旧子包两次均通过 58 项，其中[直接契约测试](../../native/ios-device/test_core_launch.py) 8 项。测试用合成 RSD 服务清单驱动真实服务发现类，在连接、收发和关闭处使用替身，覆盖能力缺失、拒绝、损坏回复、取消、关闭异常和不重发。[Runner 测试](../../native/ios-device/test_device.py)及[工作区测试](../../native/ios-device/test_workspace.py)核对实际交给传输层的请求和调用方行为。
+macOS arm64，Python 3.13.9。以下命令在已安装锁定依赖的环境中执行。早期独立批次正常和屏蔽旧子包两次均通过 58 项，`a29fa69a` 复审时组合为 61 项，其中[直接契约测试](../../native/ios-device/test_core_launch.py) 8 项。测试用合成 RSD 服务清单驱动真实服务发现类，在连接、收发和关闭处使用替身，覆盖能力缺失、拒绝、损坏回复、取消、关闭异常和不重发。[Runner 测试](../../native/ios-device/test_device.py)及[工作区测试](../../native/ios-device/test_workspace.py)核对实际交给传输层的请求和调用方行为。
 
 ```sh
 cd native/ios-device

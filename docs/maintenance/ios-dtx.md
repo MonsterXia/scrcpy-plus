@@ -36,7 +36,7 @@ async with DvtProvider(provider) as dvt:
 
 ## 定向复验
 
-macOS 27.2.1 arm64、Python 3.13.9。在仓库根目录用助手环境执行，`-S` 禁用第三方包。25 项新测试通过，涵盖两类提供方、旧 TLS 参数、握手失败、进程命令、错误链、断连、取消、并发和[异常输入](../../native/ios-device/test_dtx_wire.py)。本机成对套接字送入 1,500 条模拟记录，归档 190,820 字节，含声明共 13 片，逐项核对返回值和流结束。
+macOS 27.2.1 arm64、Python 3.13.9。在仓库根目录用助手环境执行，`-S` 禁用第三方包。早期独立批次 25 项通过，`a29fa69a` 复审时为 26 项，涵盖两类提供方、旧 TLS 参数、握手失败、进程命令、错误链、断连、取消、并发和[异常输入](../../native/ios-device/test_dtx_wire.py)。本机成对套接字送入 1,500 条模拟记录，归档 190,820 字节，含声明共 13 片，逐项核对返回值和流结束。
 
 ```sh
 python -B -S -X dev -W error -m unittest discover -s native/ios-device -p 'test_dtx*.py'
