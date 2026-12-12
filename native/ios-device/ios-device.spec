@@ -6,20 +6,20 @@ from pathlib import Path
 from PyInstaller.archive.readers import CArchiveReader
 from PyInstaller.utils.hooks import collect_all, copy_metadata, is_module_or_submodule
 
-unused_packages = {'pyiosbackup', 'pycrashreport', 'ipsw_parser', 'remotezip2'}
+unused_packages = {'pyiosbackup', 'pycrashreport', 'ipsw_parser', 'remotezip2', 'opack2', 'pytun_pmd3'}
 unused_sources = [
+    'remote/tunnel_service.py', 'remote/userspace_tunnel.py', 'remote/rsd_tunnel.py',
+    'remote/native_tunnel.py', 'remote/module_imports.py', 'tunneld', 'doctor.py',
     '__main__.py', 'cli', 'services/mobilebackup2.py', 'services/crash_reports.py',
     'services/os_trace.py', 'services/webinspector.py', 'services/web_protocol',
-    'services/dvt/instruments/process_control.py', 'services/dvt/instruments/device_info.py',
-    'services/dvt/instruments/core_profile_session_tap.py', 'services/dvt/instruments/sysmontap.py',
-    'services/dvt/instruments/stackshot.py', 'services/dvt/instruments/device_support_symbols.py',
-    'services/dvt/instruments/kernel_symbols.py', 'restore/base_restore.py', 'restore/preflight.py',
+    'remote/core_device', 'dtx', 'dtx_proxy_service.py', 'dtx_service.py', 'dtx_service_provider.py',
+    'services/dvt', 'services/accessibilityaudit.py', 'services/simulate_location.py',
+    'restore/base_restore.py', 'restore/preflight.py',
     'restore/recovery.py', 'restore/restore.py', 'restore/restore_options.py', 'restore/restored_client.py',
 ]
 # Let Analysis follow actual service imports. In particular, a workspace
 # using the upstream installation proxy still needs AFC and pygnuutils.
-on_demand = ['services/afc.py', 'services/house_arrest.py', 'services/installation_proxy.py',
-             'services/dvt/testmanaged']
+on_demand = ['services/afc.py', 'services/house_arrest.py', 'services/installation_proxy.py']
 
 
 def module_names(paths):

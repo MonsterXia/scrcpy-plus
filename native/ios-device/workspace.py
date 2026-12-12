@@ -15,7 +15,7 @@ import uuid
 from contextlib import asynccontextmanager, contextmanager, redirect_stdout
 from pathlib import Path
 
-from instruments import ProcessChannel, running_processes
+from instruments import ProcessChannel, launch_rejection, running_processes
 from trace_record import decode_log_record, start_activity_request
 from usb_services import (
     MAX_SERVICE, AfcFiles, DeviceServiceError, InstallationProxy, PlistService, media_files, paired_service, pid_list,
@@ -259,13 +259,8 @@ async def developer_provider(lockdown):
     if major < 17:
         yield lockdown
         return
-    from pymobiledevice3.remote.tunnel_service import CoreDeviceTunnelProxy
-    from pymobiledevice3.remote.userspace_tunnel import TunnelProvider, UserspaceRsdTunnel
-
-    async def provider():
-        return TunnelProvider(await CoreDeviceTunnelProxy.create(lockdown))
-
-    async with UserspaceRsdTunnel(provider_factory=provider) as rsd:
+    from usb_rsd import usb_rsd
+    async with usb_rsd(lockdown) as rsd:
         yield rsd
 
 
@@ -280,7 +275,7 @@ async def process_apps(lockdown, bundle=None):
 
 async def process_rows(lockdown, udid):
     from pymobiledevice3.exceptions import PyMobileDevice3Exception
-    from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
+    from dtx_connection import DvtProvider
     try:
         async with asyncio.timeout(10):
             async with developer_provider(lockdown) as provider, DvtProvider(provider) as dvt:
@@ -307,14 +302,14 @@ async def process_rows(lockdown, udid):
 
 
 async def control_app(lockdown, request):
-    from pymobiledevice3.remote.core_device.app_service import AppServiceService
-    from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
     bundle = request['bundleId']
     async with developer_provider(lockdown) as provider:
         if request['op'] == 'launch' and lockdown.product_version.split('.')[0] == '26':
-            async with AppServiceService(provider) as service:
-                await service.launch_application(bundle, kill_existing=False)
+            from core_launch import app_launcher
+            async with app_launcher(provider) as launch:
+                await launch(bundle, kill_existing=False)
             return
+        from dtx_connection import DvtProvider
         async with DvtProvider(provider) as dvt:
             service = await ProcessChannel.open(dvt.dtx)
             if request['op'] == 'launch':
@@ -448,6 +443,10 @@ def error_code(error, op):
         if op in ('install', 'uninstall') and isinstance(error, OSError):
             return op + '-failed'
         return 'device-error'
+    if op in ('launch', 'terminate'):
+        reason = launch_rejection(getattr(getattr(error, 'error', error), 'user_info', None))
+        if reason:
+            return reason
     from pymobiledevice3 import exceptions as e
     if isinstance(error, (e.PasswordRequiredError, e.DeviceHasPasscodeSetError)):
         return 'device-locked'

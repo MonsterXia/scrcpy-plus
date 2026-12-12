@@ -1,12 +1,15 @@
 """Private stdio device helper for WDA provisioning and USB workspace services."""
 import asyncio
+import hashlib
 import json
 import logging
+import os
 import re
 import sys
 from datetime import timezone
+from pathlib import Path
 
-from instruments import ProcessChannel
+from instruments import ProcessChannel, launch_rejection
 from usb_services import (
     DeviceServiceError, InstallationProxy, has_mounted_personalized_image, installed_profile_data, paired_device,
 )
@@ -125,7 +128,23 @@ def restart_needed(status, bid, expected):
         raise ValueError('session-changed')
     return True
 
+def runner_lock_root():
+    base = Path(os.environ['LOCALAPPDATA']) if sys.platform == 'win32' else Path.home() / 'Library' / 'Application Support'
+    return base / 'Scrcpy Plus' / 'runner-locks'
+
+
 async def operate(r):
+    if r['op'] in ('restart', 'recover'):
+        # A helper handles a single request. Hold the OS lock across the last
+        # identity check, replacement launch and observation of the new Runner.
+        from workspace import lock_staging
+        device_key = hashlib.sha256(r['udid'].lower().encode('ascii')).hexdigest()
+        with lock_staging(runner_lock_root() / device_key):
+            return await _operate(r)
+    return await _operate(r)
+
+
+async def _operate(r):
     result = await inspect(r)
     if r['op'] == 'inspect':
         return result
@@ -165,8 +184,8 @@ async def operate(r):
     return {**result, **await start_runner(r['udid'], r['bundleId'], recovering, mount_over_rsd=mount_over_rsd, expected=expected)}
 
 async def start_runner(udid, bid, recovering=False, *, mount_over_rsd=False, expected=None):
-    from pymobiledevice3.remote.userspace_tunnel import UserspaceRsdTunnel
-    async with UserspaceRsdTunnel(serial=udid,autopair=False,remotepairing_fallback=False) as rsd:
+    from usb_rsd import runner_rsd
+    async with runner_rsd(udid) as rsd:
         if mount_over_rsd:
             await ensure_developer_image(rsd)
         emit({'event':'phase','phase':'starting'})
@@ -185,20 +204,19 @@ async def start_runner(udid, bid, recovering=False, *, mount_over_rsd=False, exp
                 status = await wda_status(udid)
         environment = {'USE_IP':'127.0.0.1','USE_PORT':'8100'}
         if rsd.product_version.split('.')[0] == '26':
-            from pymobiledevice3.exceptions import CoreDeviceError
-            from pymobiledevice3.remote.core_device.app_service import AppServiceService
-            async with AppServiceService(rsd) as service:
+            from core_launch import LaunchDenied, app_launcher
+            async with app_launcher(rsd) as launch:
+                if expected:
+                    latest = await wda_status(udid)
+                    if not restart_needed(latest, bid, expected): return latest
                 try:
-                    if expected:
-                        latest = await wda_status(udid)
-                        if not restart_needed(latest, bid, expected): return latest
-                    await service.launch_application(bid, kill_existing=recovering or bool(expected), environment=environment)
-                except CoreDeviceError as error:
+                    await launch(bid, kill_existing=recovering or bool(expected), environment=environment)
+                except LaunchDenied as error:
                     reason = core_launch_error(error)
                     if reason: raise ValueError(reason) from error
                     raise
         else:
-            from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
+            from dtx_connection import DvtProvider
             async with DvtProvider(rsd) as dvt:
                 process = await ProcessChannel.open(dvt.dtx)
                 if expected:
@@ -219,18 +237,9 @@ async def start_runner(udid, bid, recovering=False, *, mount_over_rsd=False, exp
         raise ValueError('start-timeout')
 
 def core_launch_error(error):
-    if error.code != 10002: return None
-    info = error.user_info
-    for _ in range(8):
-        if not isinstance(info, dict): break
-        reason = info.get('BSErrorCodeDescription')
-        detail = str(info.get('NSLocalizedFailureReason', '')).lower()
-        if reason == 'Security' or 'not been explicitly trusted' in detail: return 'developer-trust'
-        if reason == 'Locked' or 'device is locked' in detail: return 'device-locked'
-        inner = info.get('NSUnderlyingError')
-        if not isinstance(inner, dict): break
-        info = inner.get('userInfo', inner)
-    return 'launch-failed'
+    reason = launch_rejection(error.user_info)
+    return reason or ('launch-failed' if error.code == 10002 else None)
+
 
 def error_code(e):
     if isinstance(e, DeviceServiceError):
@@ -238,13 +247,9 @@ def error_code(e):
     if isinstance(e, (EOFError, ConnectionError)):
         return 'device-unavailable'
     if isinstance(e, ValueError) and str(e) in ('protocol','session-changed','runner-mismatch','status-unknown','busy','not-installed','developer-mode','start-timeout','developer-trust','device-locked','launch-failed'): return str(e)
-    cause = getattr(e, 'error', None)
-    for _ in range(8):
-        info = getattr(cause, 'user_info', None)
-        if not isinstance(info, dict): break
-        if getattr(cause, 'domain', None) == 'FBSOpenApplicationErrorDomain' and info.get('BSErrorCodeDescription') == 'Security':
-            return 'developer-trust'
-        cause = info.get('NSUnderlyingError')
+    reason = launch_rejection(getattr(getattr(e, 'error', None), 'user_info', None))
+    if reason:
+        return reason
     text = str(e).lower()
     if 'security' in text or 'not been explicitly trusted' in text: return 'developer-trust'
     if 'locked' in text: return 'device-locked'

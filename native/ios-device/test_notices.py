@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 class NoticesTests(unittest.TestCase):
     def test_frozen_code_or_loose_metadata_keeps_the_corresponding_notice(self):
-        names = ['pyiosbackup', 'pycrashreport', 'pygnuutils', 'pymobiledevice3', 'ipsw-parser', 'remotezip2']
+        names = ['pyiosbackup', 'pycrashreport', 'pygnuutils', 'pymobiledevice3', 'ipsw-parser', 'remotezip2', 'opack2', 'pytun-pmd3']
         distributions = [SimpleNamespace(metadata={'Name': name}, version='1', files=[]) for name in names]
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'THIRD_PARTY_NOTICES.txt'
@@ -21,15 +21,17 @@ class NoticesTests(unittest.TestCase):
                  patch.object(sys, 'base_prefix', directory), \
                  patch('PyInstaller.archive.readers.CArchiveReader') as reader:
                 archive = reader.return_value.open_embedded_archive.return_value
-                for modules in [[], ['pygnuutils.cli.ls', 'ipsw_parser.build_identity', 'remotezip2']]:
-                    archive.toc = dict.fromkeys(modules)
+                samples = {'pygnuutils': 'pygnuutils.cli.ls', 'ipsw-parser': 'ipsw_parser.build_identity',
+                           'remotezip2': 'remotezip2', 'opack2': 'opack2', 'pytun-pmd3': 'pytun_pmd3.wintun'}
+                for package in (None, *samples):
+                    archive.toc = {} if package is None else {samples[package]: None}
                     runpy.run_path(str(Path(__file__).with_name('notices.py')))
                     notices = output.read_text(encoding='utf-8')
                     self.assertIn('pycrashreport 1\n', notices)
                     self.assertIn('pymobiledevice3 1\n', notices)
                     self.assertNotIn('pyiosbackup 1\n', notices)
-                    for name in ('pygnuutils', 'ipsw-parser', 'remotezip2'):
-                        self.assertEqual(name + ' 1\n' in notices, bool(modules))
+                    for name in samples:
+                        self.assertEqual(name + ' 1\n' in notices, name == package)
 
     def test_excludes_only_removed_distributions(self):
         names = ['PyCrashReport', 'pyiosbackup', 'pycrashreporting', 'pygnuutils',

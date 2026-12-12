@@ -16,11 +16,26 @@ from pymobiledevice3.exceptions import InvalidServiceError, PasswordRequiredErro
 SERIAL = '01234567'
 BUNDLE = 'com.example.Reader'
 AFC = 'workspace.media_files'
-DVT = 'pymobiledevice3.services.dvt.instruments.dvt_provider.DvtProvider'
+DVT = 'dtx_connection.DvtProvider'
 CONNECTION = 'pymobiledevice3.lockdown.create_using_usbmux'
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_process_errors_distinguish_developer_trust_from_pairing(self):
+        from core_launch import LaunchDenied
+        from dtx_archive import NSError
+        from dtx_connection import RemoteError
+        from pymobiledevice3.exceptions import NotTrustedError
+
+        for op in ('launch', 'terminate'):
+            self.assertEqual(workspace.error_code(NotTrustedError(), op), 'trust-computer')
+            for reason, code in [('Locked', 'device-locked'), ('Security', 'developer-trust')]:
+                info = {'BSErrorCodeDescription': reason}
+                nested = NSError('Launch', 3, info)
+                self.assertEqual(workspace.error_code(RemoteError(NSError(
+                    'Request', 1, {'NSUnderlyingError': nested})), op), code)
+                self.assertEqual(workspace.error_code(LaunchDenied({'userInfo': info}), op), code)
+
     def test_workspace_mode_cannot_run_commands_or_select_other_transports(self):
         for fields in [
             {'op': 'shell'}, {'op': 'apps', 'port': 1234},
@@ -124,6 +139,57 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, 'app-unavailable'):
             await self.run_op('terminate', bundleId=BUNDLE, pid=88)
         self.assertEqual(control.invoke.await_count, 3)
+
+    def ios26_provider(self):
+        self.lockdown.product_version = '26.4.2'
+        provider = self.stack.enter_context(patch('workspace.developer_provider'))
+        rsd = Mock()
+        provider.return_value.__aenter__.return_value = rsd
+        rsd.start_remote_service.return_value = AsyncMock()
+        return provider, rsd.start_remote_service.return_value
+
+    async def test_ios26_launch_uses_selected_provider_without_replacing_running_app(self):
+        provider, connection = self.ios26_provider()
+        connection.send_receive_request.return_value = {'CoreDevice.output': {}}
+        dvt = self.stack.enter_context(patch(DVT))
+        await self.run_op('launch', bundleId=BUNDLE)
+        self.assertEqual(self.proxy.lookup.await_args.args[0]['BundleIDs'], [BUNDLE])
+        provider.assert_called_once_with(self.lockdown)
+        connection.send_receive_request.assert_awaited_once()
+        request = connection.send_receive_request.await_args.args[0]['CoreDevice.input']
+        self.assertEqual(request['applicationSpecifier'], {'bundleIdentifier': {'_0': BUNDLE}})
+        self.assertIs(request['options']['terminateExisting'], False)
+        self.assertEqual(request['options']['environmentVariables'], {})
+        connection.close.assert_awaited_once()
+        provider.return_value.__aexit__.assert_awaited_once()
+        dvt.assert_not_called()
+
+        control = dvt.return_value.__aenter__.return_value.dtx.open_channel.return_value
+        control.invoke.return_value = 88
+        await self.run_op('terminate', bundleId=BUNDLE, pid=88)
+        self.assertEqual([call.args for call in control.invoke.await_args_list], [
+            ('processIdentifierForBundleIdentifier:', BUNDLE), ('sendSignal:toPid:', 9, 88)])
+        connection.send_receive_request.assert_awaited_once()
+
+    async def test_ios26_launch_does_not_retry_or_switch_services_on_failure(self):
+        from core_launch import LaunchDenied
+        provider, connection = self.ios26_provider()
+        dvt = self.stack.enter_context(patch(DVT))
+        denial = {'CoreDevice.error': {'code': 10002, 'userInfo': {'BSErrorCodeDescription': 'Security'}}}
+        for reply, error, code in [(denial, LaunchDenied, 'developer-trust'), ({}, ValueError, 'launch-failed'),
+                                   (TimeoutError(), TimeoutError, 'timeout'),
+                                   (ConnectionResetError(), ConnectionResetError, 'disconnected')]:
+            with self.subTest(reply=reply):
+                connection.send_receive_request.side_effect = [reply]
+                with self.assertRaises(error) as failure:
+                    await self.run_op('launch', bundleId=BUNDLE)
+                self.assertEqual(workspace.error_code(failure.exception, 'launch'), code)
+                connection.send_receive_request.assert_awaited_once()
+                connection.close.assert_awaited_once()
+                provider.return_value.__aexit__.assert_awaited_once()
+                dvt.assert_not_called()
+                connection.reset_mock()
+                provider.reset_mock()
 
     async def test_process_actions_reject_invalid_replies_without_retrying(self):
         provider = self.stack.enter_context(patch(DVT)).return_value.__aenter__.return_value
@@ -326,7 +392,7 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(list(directory.glob('*.ipa')))
 
     async def test_ios_17_before_usb_proxy_explains_launch_and_keeps_readonly_pid_list(self):
-        proxy = self.stack.enter_context(patch('pymobiledevice3.remote.tunnel_service.CoreDeviceTunnelProxy.create'))
+        proxy = self.lockdown.start_lockdown_service
         trace = self.stack.enter_context(patch('workspace.pid_list', return_value={'42': {'ProcessName': 'App'}}))
         for version in ('17', '17.0.1', '17.3.1'):
             self.lockdown.product_version = version
@@ -335,12 +401,13 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         await self.run_op('processes')
         self.assertEqual(self.rows, [{'name': 'App', 'pid': 42}])
         trace.assert_awaited_once_with(SERIAL)
-        proxy.assert_not_called()
+        self.assertFalse(any('CoreDeviceProxy' in call.args[0] for call in proxy.await_args_list))
         self.lockdown.product_version = '17.4.0'
-        proxy.side_effect = InvalidServiceError('missing', SERIAL, '17.4.0')
+        proxy.reset_mock()
+        proxy.side_effect = [proxy.return_value, InvalidServiceError('missing', SERIAL, '17.4.0')]
         with self.assertRaises(InvalidServiceError):
             await self.run_op('launch', bundleId=BUNDLE)
-        proxy.assert_awaited_once()
+        proxy.assert_awaited_with('com.apple.internal.devicecompute.CoreDeviceProxy')
 
     async def test_process_rows_join_by_device_bundle_id_never_executable_name(self):
         provider = self.stack.enter_context(patch(DVT)).return_value.__aenter__.return_value
