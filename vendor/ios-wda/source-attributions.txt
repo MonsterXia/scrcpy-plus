@@ -1,0 +1,56 @@
+Additional WebDriverAgent copyright notices under the BSD license above
+Copyright (c) 2018-present, Facebook, Inc. All rights reserved.
+Copyright (c) 2026-present, Droidrun. All rights reserved.
+
+CocoaAsyncSocket
+WebDriverAgentLib/Vendor/CocoaAsyncSocket/GCDAsyncSocket.h
+This class is in the public domain.
+Originally created by Robbie Hanson in Q3 2010.
+Updated and maintained by Deusty LLC and the Apple development community.
+https://github.com/robbiehanson/CocoaAsyncSocket
+
+WebDriverAgentLib/Vendor/CocoaAsyncSocket/GCDAsyncSocket.m
+This class is in the public domain.
+Originally created by Robbie Hanson in Q4 2010.
+Updated and maintained by Deusty LLC and the Apple development community.
+https://github.com/robbiehanson/CocoaAsyncSocket
+
+LRUCache (Apache-2.0)
+WebDriverAgentLib/Utilities/LRUCache/LRUCache.h
+WebDriverAgentLib/Utilities/LRUCache/LRUCache.m
+WebDriverAgentLib/Utilities/LRUCache/LRUCacheNode.h
+WebDriverAgentLib/Utilities/LRUCache/LRUCacheNode.m
+The following header is common to these four files. The pinned WDA archive
+contains no separate NOTICE file.
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * See the NOTICE file distributed with this work for additional
+ * information regarding copyright ownership.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+WebDriverAgentLib/Routing/FBHTTPStatusCodes.h (Apache-2.0)
+/*
+ * Copyright (C) 2013 Neo Visionaries Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */

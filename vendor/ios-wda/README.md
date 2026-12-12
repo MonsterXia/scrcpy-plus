@@ -7,3 +7,9 @@
 The manifest records the patch, original target and patched target SHA-256 values. Preparation verifies those hashes and applies the patch once; unexpected source modifications fail rather than being overwritten. Rebuild and reinstall the dedicated signed Runner when upgrading from an unpatched version. The desktop rejects an older Runner before session creation.
 
 The existing `localPatch` separately restricts FBTCPSocket media listeners to loopback; HTTP uses the scheme’s `USE_IP=127.0.0.1`. Both patches are applied and verified.
+
+## Desktop notices
+
+[`source-attributions.txt`](source-attributions.txt) collects additional BSD copyright lines, the CocoaAsyncSocket attributions and the Apache-2.0 headers in the pinned source. The LRUCache header mentions a NOTICE file. The archive contains no such file.
+
+[`ios-wda-notices.mjs`](../../script/ios-wda-notices.mjs) checks these materials and appends the source notices, both local changes and the full BSD and Apache-2.0 terms to the WDA section of the desktop helper notices. On source or patch upgrades, [review the compiled inputs and distribution materials](../../docs/maintenance/wda-distribution-provenance.md) before updating the digests. Verify the build provenance of any externally supplied IPA separately.

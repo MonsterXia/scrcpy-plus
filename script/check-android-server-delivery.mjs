@@ -35,6 +35,15 @@ export function checkVendorTree(files) {
   assert.equal(fingerprint(files), vendorTree, 'Unexpected patched server')
 }
 
+export function checkUpstream(original, installed) {
+  // Installation checks already bind the packaged bytes to the pinned 3.3.3 LICENSE.
+  const upstreamLicenseSha256 = digest(path.join(original, 'LICENSE'))
+  const licenseIdentical = upstreamLicenseSha256 === installed.licenseSha256
+  assert.ok(licenseIdentical, 'Upstream and packaged scrcpy-server LICENSE differ')
+  assert.equal(fingerprint(inventory(path.join(original, 'server'))), upstreamTree, 'Unexpected upstream server')
+  return { upstreamLicenseSha256, licenseIdentical }
+}
+
 export function replayServerPatch(root) {
   const original = path.join(root, 'upstream/server')
   const candidate = path.join(root, 'candidate/server')
@@ -86,10 +95,7 @@ async function audit(resources, upstream, root) {
   const original = path.join(root, 'upstream')
   await extract(zip, { dir: original })
   fs.unlinkSync(zip)
-  const upstreamLicenseSha256 = digest(path.join(original, 'LICENSE'))
-  assert.equal(upstreamLicenseSha256, '5e6597827749877cca06765747bf29ed9205ed5021c6aec1ad42373711bcda05',
-    'Unexpected upstream LICENSE')
-  assert.equal(fingerprint(inventory(path.join(original, 'server'))), upstreamTree, 'Unexpected upstream server')
+  const { upstreamLicenseSha256, licenseIdentical } = checkUpstream(original, installed)
   const candidate = path.join(root, 'candidate')
   fs.cpSync(path.join(vendor, 'server'), path.join(candidate, 'server'), { recursive: true })
   const patch = replayServerPatch(root)
@@ -99,7 +105,7 @@ async function audit(resources, upstream, root) {
   // Use the repository's real build entry point in a fresh, self-contained source tree.
   const rebuild = path.join(root, 'rebuild')
   const inputs = ['script/build-platform-backends.mjs', 'script/lib/android-server-build.mjs',
-    vendor + '/SOURCE.json', vendor + '/LICENSE']
+    vendor + '/SOURCE.json', vendor + '/LICENSE', vendor + '/ATTRIBUTION.txt']
   for (const file of inputs) fs.cpSync(file, path.join(rebuild, file))
   const sdk = path.resolve(process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT ||
     path.join(os.homedir(), process.platform === 'darwin' ? 'Library/Android/sdk' : 'Android/Sdk'))
@@ -108,11 +114,14 @@ async function audit(resources, upstream, root) {
     cwd: rebuild, env: { ...process.env, ANDROID_HOME: sdk }, stdio: ['ignore', 'inherit', 'inherit'],
   })
   const rebuilt = fs.readFileSync(path.join(rebuild, 'resources/android/scrcpy-server'))
+  const inputDigests = Object.fromEntries(inputs.map(file => [file, digest(path.join(rebuild, file))]))
+  assert.equal(inputDigests[vendor + '/LICENSE'], upstreamLicenseSha256, 'Unexpected rebuild LICENSE')
+  assert.equal(inputDigests[vendor + '/ATTRIBUTION.txt'], installed.attributionSha256, 'Unexpected rebuild ATTRIBUTION.txt')
+  assert.equal(digest(path.join(rebuild, 'resources/android/LICENSE')), upstreamLicenseSha256, 'Unexpected rebuilt Android LICENSE')
   return {
     installed, asarSha256: digest(path.join(resources, 'app.asar')),
-    upstreamLicenseSha256, licenseIdentical: upstreamLicenseSha256 === installed.licenseSha256,
-    upstreamTree, vendorTree, patch, compiler,
-    inputs: Object.fromEntries(inputs.map(file => [file, digest(path.join(rebuild, file))])),
+    upstreamLicenseSha256, licenseIdentical,
+    upstreamTree, vendorTree, patch, compiler, inputs: inputDigests,
     rebuiltSha256: verifyRebuild(installed.android, rebuilt),
   }
 }
@@ -127,7 +136,6 @@ if (import.meta.main) {
     const report = path.join(root, 'verified.json')
     fs.writeFileSync(report, JSON.stringify(result, null, 2) + '\n', { flag: 'wx' })
     console.log('Reproduced scrcpy-server SHA-256 ' + result.rebuiltSha256)
-    if (!result.licenseIdentical) console.warn('Upstream and packaged LICENSE differ. Review both copies.')
     console.log('Android server evidence: ' + report)
   } catch (error) {
     fs.rmSync(root, { recursive: true, force: true })

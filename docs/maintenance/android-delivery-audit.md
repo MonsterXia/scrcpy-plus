@@ -1,10 +1,26 @@
 # Android 设备端服务交付核验
 
-本次基线为 `e0779695`。检查范围是桌面包里的 `android/scrcpy-server`、来源声明、许可原文和 ASAR 内的署名。主机端 USB binding 继续按[分发检查](android-usb-distribution.md)和[重链接记录](android-usb-relink.md)验收。
+检查范围是桌面包里的 `android/scrcpy-server`、来源声明、许可原文和 ASAR 内的署名。主机端 USB binding 继续按[分发检查](android-usb-distribution.md)和[重链接记录](android-usb-relink.md)验收。
+
+## 固定版本的许可与署名
+
+2026-12-12，基线 `c1078a43`。按 [SOURCE.json](../../vendor/scrcpy-server/SOURCE.json) 选择 Genymobile 3.3.3。重新取得[固定提交归档](https://codeload.github.com/Genymobile/scrcpy/tar.gz/e5e58b1b307d92cbe3432431a9e22cd648f8d4d1)，摘要与下方 Windows 记录相同。归档中只有根目录的 LICENSE，未发现独立 NOTICE。上游 `server/` 与首次导入的 100 个文件逐项相同。重放 7 个路径的变更后，101 个文件与基线及工作区对应文件一致，补丁摘要仍为 `52f2f11e…`。
+
+| 材料 | SHA-256 | 用途 |
+| --- | --- | --- |
+| [3.3.3 LICENSE](https://github.com/Genymobile/scrcpy/blob/e5e58b1b307d92cbe3432431a9e22cd648f8d4d1/LICENSE) | `5e6597827749877cca06765747bf29ed9205ed5021c6aec1ad42373711bcda05` | [仓内 LICENSE](../../vendor/scrcpy-server/LICENSE)、随包 `android/LICENSE` 和 ASAR 同名段均使用这份 Apache-2.0 原文。Git blob 为 `1196b3dae0a3b16c21457f7a923417a3ee6fbc58`。 |
+| 首次导入的 LICENSE | `01c12035bf35af37241298dc7ad538eb2a07e5c940437bc6876feeaa9d1951d0` | 第 191 行 Romain Vimont 的年份为 2018–2026，3.3.3 为 2018–2025。这是唯一字节差异。旧副本与 [v4.0](https://github.com/Genymobile/scrcpy/blob/2322868e9e256eb5fce0b3d659ab2a409f29bae1/LICENSE) 相同，无法据此推断首次导入的下载来源。 |
+| [ATTRIBUTION.txt](../../vendor/scrcpy-server/ATTRIBUTION.txt) | `e600873f1f7a0db9ac2b587297e1a83d12c798be719fa653e4edba77e7792e18` | 单独保留首次导入的两条署名、两份 Android 开源项目 AIDL 的版权行和本地修改清单。作为 ASAR 独立段收录，保持 `android/` 的三个成员不变。 |
+
+**验证范围。** Windows x64、Node 22.21.1，在干净副本运行 `node --test --test-skip-pattern="the CLI refuses a missing upstream commit" test/android-server-delivery.test.cjs test/android-server-build.test.cjs`，20 项交付测试与 2 项编译器测试通过。对会初始化裸仓库的 CLI 用例，另用缺少上游对象的本地仓库只读验证，命令按预期拒绝且未留下成功报告。
+
+使用合成服务端和真实暂存逻辑验证了缺少署名时安装检查会失败。[共享声明生成器](../../script/lib/vendor-notices.mjs)接入两份材料后，重新用其实际输出与原生声明生成测试 ASAR。`inspectAndroidServer` 通过，`checkUpstream` 对固定归档返回 `licenseIdentical: true`。此轮未编译服务端或验收正式安装包。下一步用干净源码重建并复验 Windows x64 和 macOS arm64 成品。
+
+本次只校正许可来源和交付材料，未改设备源码。分发修改后的源码时，还应按 [Apache-2.0 第 4 条](https://www.apache.org/licenses/LICENSE-2.0)逐文件复核变更标记。
 
 ## Windows 源码复验
 
-2026-12-12，主干 `bd2aa676`，Git for Windows 2.51.0。重新下载 [Genymobile v3.3.3 对应归档](https://codeload.github.com/Genymobile/scrcpy/tar.gz/e5e58b1b307d92cbe3432431a9e22cd648f8d4d1)，465,194 字节，SHA-256 为 `6cfeed420b106e8449415c8e9adc2724fcc367f8a25822e3397d17f1195b15c7`。上游 100 个文件与 `5dc17797:vendor/scrcpy-server/server` 逐字节相同。下方登记的版权年份差异位于 LICENSE 第 191 行。[v4.0 的 LICENSE](https://github.com/Genymobile/scrcpy/blob/2322868e9e256eb5fce0b3d659ab2a409f29bae1/LICENSE) 与本仓副本相同，Git blob 均为 `3325e9f36a470805cf20e3088d63669bf2a527b9`。该结果确认上游存在相同文本，无法据此确定首次导入者取用的版本。
+2026-12-12，主干 `bd2aa676`，Git for Windows 2.51.0。重新下载 Genymobile v3.3.3 对应归档，465,194 字节，SHA-256 为 `6cfeed420b106e8449415c8e9adc2724fcc367f8a25822e3397d17f1195b15c7`。上游 100 个文件与 `5dc17797:vendor/scrcpy-server/server` 逐字节相同。v4.0 的 LICENSE 与当时仓内副本的 Git blob 均为 `3325e9f36a470805cf20e3088d63669bf2a527b9`。
 
 本机直接扫描工作目录会额外计入 `server/.gradle/` 的 12 个忽略文件，113 项摘要检查会失败。本次保留本地缓存，分别用 `git -c core.autocrlf=false archive --format=zip` 导出 `5dc17797:vendor/scrcpy-server` 和 `bd2aa676:vendor/scrcpy-server` 下的 `server` 至临时根的 `upstream` 和 `candidate`。工具仍按精确目录核查，不忽略任何多余文件。
 
@@ -12,8 +28,8 @@ Windows 下 Git 拒绝了 Node 提供的空设备路径。将[核验脚本](../.
 
 ## 两层检查
 
-1. [安装检查](../../script/check-android-usb-package.mjs)调用[服务端检查](../../script/lib/android-server-delivery.mjs)。在原有成员和内容校验之上，要求 `platform-backends.json` 的 `sourceCommit` 和随包 `SOURCE.json` 指向固定的 Genymobile 修订，检查随包 LICENSE 摘要和 ASAR 中唯一的同名许可段落。日志输出来源、服务端和声明摘要。这一步无需 SDK，只证明随包数据相互吻合。
-2. [交付核验](../../script/check-android-server-delivery.mjs)从本地 Git 对象导出固定提交，核对上游和仓内两棵 `server/` 文件树。它生成差异补丁，在独立副本上应用补丁，逐文件复核结果，用现有[构建入口](../../script/build-platform-backends.mjs)和[编译器调用脚本](../../script/lib/android-server-build.mjs)从头构建。完整 ZIP 字节的 SHA-256 必须与随包服务端一致。失败时退出非零并清理本次输出。此步骤需单独执行。
+1. [安装检查](../../script/check-android-usb-package.mjs)调用[服务端检查](../../script/lib/android-server-delivery.mjs)。在原有成员和内容校验之上，要求 `platform-backends.json` 的 `sourceCommit` 和随包 `SOURCE.json` 指向固定的 Genymobile 修订。随包 LICENSE 和仓内 ATTRIBUTION.txt 各有独立固定摘要，ASAR 中以各自仓内路径为标题的段落必须各出现一次，正文须逐字节一致。日志输出来源、服务端和声明摘要。这一步无需 SDK，不能证明二进制由所列源码构建。
+2. [交付核验](../../script/check-android-server-delivery.mjs)从本地 Git 对象导出固定提交。上游 LICENSE 与随包原文不一致时立即失败。核对上游和仓内两棵 `server/` 文件树，生成差异补丁，在独立副本上应用补丁，逐文件复核结果，用现有[构建入口](../../script/build-platform-backends.mjs)和[编译器调用脚本](../../script/lib/android-server-build.mjs)从头构建。复核重建输入的许可和署名、重建输出的 LICENSE，完整 ZIP 字节的 SHA-256 必须与随包服务端一致。失败时退出非零并清理本次输出。此步骤需单独执行。
 
 ### 复验命令
 
@@ -38,15 +54,15 @@ node --test test/android-server-delivery.test.cjs test/android-server-build.test
 
 - `verified.json` 包含两个来源树的逐文件 SHA-256、变化路径、补丁摘要、ASAR 和随包材料摘要、重建结果、构建脚本及 SDK 文件摘要、Node 和 Java 版本。树摘要取相对路径按字典序排列、以正斜杠分隔的路径到文件摘要映射，经 `JSON.stringify` 后计算 SHA-256。忽略空目录和权限位，拒绝链接。升级上游或修改补丁时应重新核对两棵树的差异后更新固定值。
 - `upstream/` 保留导出的原始 server 和 LICENSE。`server.patch` 只涉及 `server/`。将 `upstream/server` 复制到空目录下的 `server/`，在包含 `server/` 的父目录执行 `git -c core.autocrlf=false apply -p1 /绝对路径/server.patch` 可独立重放。
-- `rebuild/` 包含重放后源码、仓内 SOURCE 和 LICENSE、两个构建脚本及输出。使用相同的 `JAVA_HOME`、`ANDROID_HOME`、`ANDROID_BUILD_TOOLS` 和 `ANDROID_PLATFORM`，进入该目录执行 `node script/build-platform-backends.mjs` 可再编译。JDK、SDK 和桌面安装器需另行保留。
+- `rebuild/` 包含重放后源码、仓内 SOURCE.json、LICENSE 和 ATTRIBUTION.txt、两个构建脚本及输出。使用相同的 `JAVA_HOME`、`ANDROID_HOME`、`ANDROID_BUILD_TOOLS` 和 `ANDROID_PLATFORM`，进入该目录执行 `node script/build-platform-backends.mjs` 可再编译。JDK、SDK 和桌面安装器需另行保留。
 
 ## 来源与差异
 
 [上游 3.3.3 固定提交](https://github.com/Genymobile/scrcpy/tree/e5e58b1b307d92cbe3432431a9e22cd648f8d4d1)的 `server/` Git 树为 `099dc61507f741708df8fc3637ff6a92d746de5d`，与本仓首次导入 `5dc17797` 的同目录相同。当前 101 个常规文件相对上游 100 个文件新增 `WorkspaceApps.java`，修改 `Server.java`、`AudioDirectCapture.java`、`DesktopConnection.java`、`CameraCapture.java`、`SurfaceEncoder.java` 和 `build_without_gradle.sh`。变更来自 `89a3b742` 和 `6cc0f6dd`。桌面构建运行 Node 脚本，未调用该 shell 脚本。
 
-**许可差异待核实。** [上游 LICENSE](https://github.com/Genymobile/scrcpy/blob/e5e58b1b307d92cbe3432431a9e22cd648f8d4d1/LICENSE)（SHA-256 `5e6597827749877cca06765747bf29ed9205ed5021c6aec1ad42373711bcda05`）和[仓内 LICENSE](../../vendor/scrcpy-server/LICENSE)（`01c12035bf35af37241298dc7ad538eb2a07e5c940437bc6876feeaa9d1951d0`）仅 Romain Vimont 的版权年份不同。上游为 2018–2025，仓内首次导入时已为 2018–2026。随包文件和 ASAR 该段均与仓内版本一致。工具分别固定两份摘要、保留两份原文，输出 `licenseIdentical: false` 并警告。仍需查明年份差异来源和正式分发处理方式。本次未修改任何许可或确认授权结论。
-
 ## 本地实物与对照（2026-12-12）
+
+以下为 `e0779695` 基线的历史验证。旧样本随包和 ASAR 内的许可均为首次导入的版本，旧工具记录了 `licenseIdentical: false` 并警告。该样本无法通过当前校验。
 
 macOS 27.2.1 arm64，Node 22.22.3，Git 2.54.0，OpenJDK 21.0.11，Android 35、build-tools 35.0.0。使用已有 `local-master-8a99f671` 构建目录与其中的 `Scrcpy Plus-1.0.5-dev.6-mac-arm64.zip`。该目录标记的提交至本次基线之间，设备端源码和两个编译脚本无差异。本地样本不代表同名公开附件。
 

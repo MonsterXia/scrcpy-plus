@@ -37,9 +37,28 @@
 
 [重建脚本](../../vendor/harmony-host/libusb/rebuild-libusb.py)只在 Windows 编译前替换 `libusb/os/windows_winusb.c` 中唯一匹配的分配语句。在内存复算，修改前 SHA-256 为 `d021cb2d038e8331f57c8dc6d3a0a75bdfbb3569a238fa3e8e7b53236084fbdf`，修改后为 `c2a39189e574c1ab1499ace8309cd6c1e43398e31636af8618c2217699ff218c`。修改说明、日期和替换方法见[随包说明](../../vendor/harmony-host/libusb/libusb-README.md)。本次未重新编译。
 
+## 镜像里的目标文件与随包声明
+
+2026-12-12 在 `c1078a43` 基线上重取三个固定镜像 ZIP，复核全部六个成员。对两个 macOS HDC 直接读原始 Mach-O 的 `LC_SYMTAB`，按 `N_OSO` 记录统计目标文件。对照上表的主机构建目标，实际镜像有四组第三方静态依赖。下表两行记录均无重复。Windows PE 只核对了 ZIP 和文件摘要，没有把 Mach-O 清单套用到 Windows。
+
+| 镜像 | HDC | libsec | libuv | LZ4 | libcrypto | 合计 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| macOS arm64 | 32 | 9 | 32 | 1 | 646 | 720 |
+| macOS x64 | 34 | 9 | 32 | 1 | 659 | 735 |
+
+两份镜像的记录都能定位到 `libsec_static.a(memcpy_s.o)`、`libuv_source/inet.o`、`liblz4_static.a(lz4.o)` 和 `libcrypto_static.a(aria.o)` 等输入。记录可证明目标文件名及其归属项目，仍缺每个目标的源码修订、补丁、编译参数和供应方分发依据。HDC 版本号沿用[原始工具运行记录](harmony-host-provenance.md#与官方-toolchains-逐平台比对)。
+
+本次读取上表 HDC 与四项静态依赖的八份固定源码归档。对同一项目有两个修订的，所取的每份声明都逐字节相同。[对照原文汇编](../../vendor/harmony-host/hdc-reference-notices.txt)保留原始文件或开头的完整许可注释，另加上游链接、组件及路径标题。包括 HDC 四个年份的版权行和许可证、libsec 的华为署名及木兰宽松许可证第二版、libuv 的 LICENSE 和 LICENSE-extra 及树结构、地址转换、堆和其他文件头、[LZ4 库目录的许可](https://github.com/openharmony/third_party_lz4/blob/7beb6949241a883870eb6b955610fd67497b9e80/lib/LICENSE)、OpenSSL 的 AUTHORS.md 和 COPYRIGHT.OpenSource。OpenSSL 的 LICENSE.txt 与 NOTICE 字节相同，合并展示并标出两个文件名。汇编为 58,567 字节，SHA-256 为 `bb2f3ebaf230a810215c3ab831469c8180a8dc459f85d37c8f27afbaa7982ec1`。
+
+[声明生成器](../../script/lib/harmony-native-notices.mjs)按目标写入镜像 URL、ZIP 和签名前 HDC 摘要，明确这些对照材料的范围。主机 libusb 的来源与 LGPL 原文仍由[桌面声明](../../script/lib/vendor-notices.mjs)单列。配套的设备材料及构建验证见[设备端声明](harmony-device-provenance.md#桌面随包声明)。
+
+### 离线复验
+
+按[源码修订表](#sdk-清单与发布标签)取 HDC 与四项静态依赖的源码，下载地址为 `https://codeload.github.com/openharmony/<项目>/tar.gz/<提交>`，存成 `<项目>-<提交>.tar.gz`。三个[固定 ZIP](https://github.com/liriliri/electron-resources/tree/442ef8604df6707cb7ddb5cb3f8dd63e5fd796b8/hdc)保留原文件名并放入同一目录。从仓库根运行 `python -B docs/maintenance/evidence/check-hdc-notices.py <目录>`。[脚本](evidence/check-hdc-notices.py)先核对镜像与成员摘要，去掉目标文件路径的 `/obj/` 及之前的构建机前缀，按名称排序，每项追加一个 LF 后核对完整清单摘要。然后从源码归档重新拼出汇编并逐字节比较。脚本不执行归档内容，源码比对范围限于列出的声明。
+
 ## 分发判定
 
-- [Apache-2.0 第 2、4 条](https://www.apache.org/licenses/LICENSE-2.0)涵盖按条件分发对应源码及目标形式，需附许可、标注修改并保留适用的署名和 NOTICE。两版 HDC 源码 LICENSE 的 SHA-256 同为 `0cec06e0e55fbc3dc5cee4fca9b607f66cb8f4e4dbcf3b3c013594dd156732e9`。当前桌面声明单列了主机 libusb，未单列镜像 HDC 与其静态依赖的来源和对应声明。
+- [Apache-2.0 第 2、4 条](https://www.apache.org/licenses/LICENSE-2.0)涵盖按条件分发对应源码及目标形式，需附许可、标注修改并保留适用的署名和 NOTICE。两版 HDC 源码 LICENSE 的 SHA-256 同为 `0cec06e0e55fbc3dc5cee4fca9b607f66cb8f4e4dbcf3b3c013594dd156732e9`。镜像与上述源码修订的精确对应关系仍待供应方确认。
 - 重取 [OpenAtom SDK 协议](https://contentcenter-drcn.dbankcdn.com/pub_1/DevEcoSpace_1_900_9/30/v3/YWtkd1clTSeXoP6f2HhheQ/ywexRYlMTKOCoFHsH7uoKQ.txt)，SHA-256 `24e7fd9dd6c90c4c7162955ea7a4f33e22f4a68fc7ce9e685859cf02a3c9720e`。第 1.2 条纳入工具链，第 2.1 条限定兼容设备应用开发用途，第 3.3 条限制 SDK 及部分组件的再分发等行为，例外限于适用第三方许可要求的范围，第 3.4 条要求保留权利声明。协议适用于哪一批镜像、是否覆盖拆分与重签仍无确证。重新查询[官方元数据服务](https://repo.harmonyos.com/sdkmanager/v5/ohos/getSdkList)的三组平台，5.0 系列均只列出 5.0.0.71、5.0.1.111、5.0.2.123、5.0.3.135 的 Release。沿用[原始 SDK 实物对比](harmony-host-provenance.md#与官方-toolchains-逐平台比对)，没有找到完整摘要相同的官方 HDC。
 - 依[随库 LGPL 2.1](../../vendor/harmony-host/libusb-COPYING)和 [GNU 第 2、4、6 条](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.dbk)，发行时逐项验证修改说明、对应源码、许可和署名、允许用户为自用修改及为调试修改而逆向的条款、兼容替换库的加载路径。现已核实本项目重建材料的来源。仍要在实际签名产品核验材料随包及替换行为，保留原装库的版本需单独核对。
 

@@ -1,0 +1,37 @@
+Android scrcpy-server 3.3.3
+https://github.com/Genymobile/scrcpy/tree/e5e58b1b307d92cbe3432431a9e22cd648f8d4d1/server
+
+The accompanying LICENSE is the unmodified Apache License 2.0 file from
+that revision. The following additional notices are from the AIDL sources
+used to build the server under the same license.
+
+server/src/main/aidl/android/content/IOnPrimaryClipChangedListener.aidl
+Copyright (c) 2008, The Android Open Source Project
+
+server/src/main/aidl/android/view/IDisplayWindowListener.aidl
+Copyright (C) 2019 The Android Open Source Project
+
+Historical attribution
+
+The LICENSE in the first import (5dc17797) matches the scrcpy v4.0 text.
+https://github.com/Genymobile/scrcpy/blob/2322868e9e256eb5fce0b3d659ab2a409f29bae1/LICENSE
+We retain its copyright lines here as part of the import history.
+
+   Copyright (C) 2018 Genymobile
+   Copyright (C) 2018-2026 Romain Vimont
+
+Scrcpy Plus modifications (89a3b742 and 6cc0f6dd)
+
+Scrcpy Plus changed server/build_without_gradle.sh to isolate build
+outputs and include generated classes. Scrcpy Plus modified the following
+files under server/src/main/java/com/genymobile/scrcpy/ for shutdown,
+timeouts and resource cleanup.
+
+  Server.java
+  audio/AudioDirectCapture.java
+  device/DesktopConnection.java
+  video/CameraCapture.java
+  video/SurfaceEncoder.java
+
+Scrcpy Plus added WorkspaceApps.java in the same package to read app
+metadata for the desktop applications panel.

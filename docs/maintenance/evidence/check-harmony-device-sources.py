@@ -51,6 +51,8 @@ def checked_wheel(archive):
     check(not remaining and len(files) == len(archive.infolist()) == 74, "wheel members")
     check(b"License-File: LICENSE" in files[prefix + "METADATA"], "METADATA")
     check(sha(files[prefix + "licenses/LICENSE"]) == LICENSE, "wheel license")
+    check(files[prefix + "licenses/LICENSE"] == (ROOT / "vendor/native-video/xdevice-devicetest-LICENSE").read_bytes(),
+          "wheel license in desktop notices")
     return files
 
 

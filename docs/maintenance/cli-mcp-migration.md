@@ -1,5 +1,37 @@
 # 独立 CLI / MCP 输入与随包声明
 
+## 2026-12-12 独立包的 MIT 授权与复验
+
+基线 `c1078a43`。按本次对 Scrcpy Plus 自有实现和文档的授权，`scrcpy-plus-cli` 的两个入口、自有协议实现、随包自动化文档和生成的包元数据采用 MIT。[构建脚本](../../script/build-cli.mjs)将 [LICENSES/MIT.txt](../../LICENSES/MIT.txt) 原文写入包内 `LICENSE`，固定 `license` 为 `MIT`。根清单只提供发行版本号，esbuild 加载该清单时也只暴露 `version`。桌面组合发行许可、历史包及第三方材料的授权范围不变。
+
+### 自有输入的来源
+
+两张输出图与[此前清点](#两条入口的实际输入)的路径一致。剔除零字节重导出后，CLI 有 11 个自有源文件，MCP 有 11 个自有源文件和一项版本值。15 个不同源文件和两份随包文档的引入记录如下。
+
+| 初次引入 | 核对的路径 |
+| --- | --- |
+| `268fe693` | `src/cli/{client,index,output,start}.ts`、`src/common/automation/{descriptions.json,protocol.ts}`、`src/main/automation/discovery.ts` |
+| `34363ca7`、`587d366b`、`a961d971` | `src/cli/{files,profile}.ts`、`src/mcp/index.ts`、`.agents/skills/scrcpy-plus-automation/{SKILL.md,references/commands.md}` |
+| `5b9e91ca`、`b43d74ca`、`ddd368dd`、`c74d7e4b`、`783c91f0` | 带 MIT 文件头的 `src/mcp/{base64-format,tools-only-shim,iso-formats}.mjs`、`src/common/automation/wireReader.ts`、`src/main/lib/devices/deviceFileSave.ts` |
+
+上述 17 份文件与已做跨文件 blame 的 `9c11adf8` 逐路径 Git blob 一致。相关 20 次提交的作者字段均为 MonsterXia。该字段仅用于追踪来源。本机缺少部分中间 Git 对象，未完整重跑旧版 blame。另将这 17 份文件去掉行内空白和空行，与 Echo `2b1439ff` 的 `src/`、`script/` 文本，`3d0720b6` 的共享库和图标文本，以及 [#87 与 #109 的七次提交](external-contributions.md)中新增或修改的项目文本逐行比对。历史依赖目录与截图证据目录另计。
+
+单行至少 30 字符的匹配仅见 Node 导入、Windows 条件、计时器类型和 Promise 写法。`src/cli/files.ts` 中的 `Promise.race` 在 `fc00e0c8^` 已存在。连续三个非空行合计至少 50 字符的窗口未命中。未发现需从本次自有授权中排除的历史片段。该检查只能定位相同文本，不能判定改写来源。
+
+### 发行检查与结果
+
+本地声明按两图实际写入的自有源文件去重，列出全部 15 项。十个无文件头的自有路径在构建脚本中逐项登记。原五个模块仍须带 MIT 标记且实际写入 MCP。新增未登记且无 MIT 标记的输入或冲突的 SPDX 声明会中断构建。根清单的版本值单独出现在检查报告的 `local` 中，不将整份桌面清单列为 MIT 源文件。
+
+按[离线复验命令](#离线复验与剩余工作)重建。[安装检查](../../script/check-automation-package.mjs)先调用[归档校验器](../../script/check-cli-notices.mjs)核对全部七个成员、MIT 元数据和正文、输入图、依赖与嵌套声明，再离线安装并复核两个入口。Windows x64，Node 24.24.0、npm 10.9.4，使用隔离目录和与根锁版本一致的依赖，MIT 正文为 LF，技能文档为 CRLF。
+
+- 定向测试 68/68 通过，包含桌面 AGPL 夹具、未核准来源、冲突标记、等长替换许可及包元数据、真实回环服务和两代 stdio 协议。离线安装核对 44 个工具及两端的无服务错误。`missing`、`stale` 均为空。
+- 两次打包的 `scrcpy-plus-cli-1.0.5-dev.7.tgz` 均为 147,990 字节，SHA-256 为 `c2f9401ef4f1fe236b33095551d6a4edbe94a8cc3776561555d0b6177959cec5`。包内 `LICENSE` 为 `b013fd50de3feefcfd287b2d195d32db6ddaef47ef3f042d848c3f99efde4841`。
+- 对照同机同依赖基线，两个 bin 和两份技能文档逐字节一致。SDK server/core 2.4.0、Zod 4.6.7、esbuild 0.25.12 以及嵌套许可与历史说明全文一致。
+
+[发行流程](../../.github/workflows/build.yml)会再次核对实际上传的 tgz。在以 LF 导出的隔离副本上，重新运行 `npm pack ./dist/cli` 和 `node script/check-cli-notices.mjs <tgz>`，7 个成员均符合构建结果。该副本的技能文档为 LF，压缩包 SHA-256 为 `7f62697b48d72fcc5ce9199c7d7ec116cd8e2afc80032b6862a60bccae94e585`，MIT 原文摘要同上。
+
+本次未发布。旧 Windows profile 与安装版双向互通、macOS 以及同提交正式制品仍需复验。以下各节保留对应批次当时的许可及验证结果。
+
 ## 2026-12-12 从两条入口生成本地 MIT 清单
 
 `fc0bd117` 的五条路径覆盖当时的成品，但在 MCP 分支手动维护。新增只写入 CLI 的 MIT 模块时，直接加到该名单会触发 MCP 缺失检查。现在[构建脚本](../../script/build-cli.mjs)合并 `index.cjs` 和 `mcp.cjs` 输出图中 `bytesInOutput > 0` 的本地路径，去重并排序。源文件中有完整一行 `// SPDX-License-Identifier: MIT` 才列入本地段，随后仍是项目 MIT 正文、npm 依赖及嵌套声明、esbuild 声明。

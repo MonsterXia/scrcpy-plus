@@ -129,6 +129,7 @@ jobs:
         mkdir -p "release/$version"
         npm pack ./dist/cli --pack-destination "release/$version"
         test -s "release/$version/scrcpy-plus-cli-$version.tgz"
+        node script/check-cli-notices.mjs "release/$version/scrcpy-plus-cli-$version.tgz"
     - name: Verify trust, update metadata and installed app startup
       timeout-minutes: 10
       run: node script/check-macos-install.mjs --release

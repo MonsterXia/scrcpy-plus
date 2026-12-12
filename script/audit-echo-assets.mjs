@@ -55,7 +55,7 @@ for (const [file, data] of originals) console.log(file, createHash('sha256').upd
 await verifyIconSet(JSON.parse(readFileSync('build/mac-icon/manifest.json', 'utf8')))
 
 // SVG Git blob IDs at simple-icons/simple-icons@1b5de1079691ffd4b0f59376f8d02d30a96203b9.
-// Reconstruct the upstream wrapper around each local path to verify it offline.
+// Reconstruct each upstream SVG from the historical import, never from production inputs.
 const brandBlobs = {
   Apple: 'de4b0d17b3335578db017fe2f6f803d417732906',
   ASUS: '18ef199da83bfee3366ba9abe6aece5139c823ac',
@@ -72,9 +72,13 @@ const brandBlobs = {
 }
 const brandFile = 'src/renderer/main/components/devices/brandArtwork.ts'
 const sources = JSON.parse(readFileSync('vendor/manifest.json', 'utf8')).sharedSources
-assert.equal(sources.find(source => source.path === brandFile)?.commit, '1b5de1079691ffd4b0f59376f8d02d30a96203b9')
-const artwork = readFileSync(brandFile, 'utf8')
+const source = sources.find(item => item.path === brandFile)
+assert.equal(source?.commit, '1b5de1079691ffd4b0f59376f8d02d30a96203b9')
+assert.equal(source.scope, 'historical')
+assert.ok(!tracked.has(brandFile) && !existsSync(brandFile), 'Historical artwork restored: ' + brandFile)
+const artwork = git('show', '89a3b7425a9ab36bb07343f7444c249e1e513a91:' + brandFile).toString()
 const brands = [...artwork.matchAll(/(\w+): \{\s+color:.*?\s+path: '([^']+)'/g)]
+assert.equal(brands.length, 12)
 assert.deepEqual(brands.map(m => m[1]).sort(), Object.keys(brandBlobs).map(name => name.toLowerCase()).sort())
 for (const [title, expected] of Object.entries(brandBlobs)) {
   const d = brands.find(m => m[1] === title.toLowerCase())[2]
@@ -82,10 +86,20 @@ for (const [title, expected] of Object.entries(brandBlobs)) {
   assert.equal(createHash('sha1').update(`blob ${Buffer.byteLength(svg)}\0${svg}`).digest('hex'), expected, title)
 }
 
+function rejectBrandPaths(data, output) {
+  for (const [, name, d] of brands) {
+    assert.ok(!data.includes(d) && !data.includes(encodeURIComponent(d)), name + ' artwork in ' + output)
+  }
+  if (!data.includes('data:image/svg+xml')) return
+  for (const [, encoded] of data.toString().matchAll(/data:image\/svg\+xml(?:;charset=[\w-]+)?;base64,([\w+/=]+)/g)) {
+    const svg = Buffer.from(encoded, 'base64')
+    for (const [, name, d] of brands) assert.ok(!svg.includes(d), name + ' SVG in ' + output)
+  }
+}
+
 // Vite can change whitespace and quote style in percent-encoded SVG data URLs.
 const normalize = svg => svg.replaceAll("'", '"').replace(/\s+/g, ' ').replace(/> </g, '><').trim()
 const masks = new Set()
-const bundledBrands = new Set()
 const fallback = readFileSync('src/renderer/assets/default-icon.svg')
 let fallbackFound = false
 const configs = { main: 'vite.main.ts', preload: 'vite.preload.ts', renderer: 'vite.config.ts' }
@@ -94,8 +108,10 @@ for (const [target, configFile] of Object.entries(configs)) {
   const resolved = new Set()
   const rendered = new Set()
   for (const entry of [result].flat().flatMap(item => item.output)) {
-    if (entry.fileName.endsWith('.map')) continue
     const output = target + '/' + entry.fileName
+    const data = Buffer.from(entry.type === 'chunk' ? entry.code : entry.source)
+    rejectBrandPaths(data, output)
+    if (entry.fileName.endsWith('.map')) continue
     if (entry.type === 'chunk') {
       for (const [id, module] of Object.entries(entry.modules)) {
         const file = path.relative('.', id).split(path.sep).join('/')
@@ -107,13 +123,11 @@ for (const [target, configFile] of Object.entries(configs)) {
         }
       }
     }
-    const data = Buffer.from(entry.type === 'chunk' ? entry.code : entry.source)
     for (const [file, bytes] of originals) {
       assert.ok(!data.includes(bytes) && !data.includes(bytes.toString('base64')), file + ' in ' + output)
     }
     if (target !== 'renderer') continue
     if (data.equals(fallback)) fallbackFound = true
-    for (const [, name, d] of brands) if (data.includes(d)) bundledBrands.add(name)
     if (!entry.fileName.endsWith('.css')) continue
     const rule = /\.icon-([\w-]+)\s*\{\s*--scrcpy-icon:\s*url\((["']?)data:image\/svg\+xml,(.*?)\2\)/gs
     for (const [, name, , url] of data.toString().matchAll(rule)) {
@@ -128,7 +142,7 @@ for (const [target, configFile] of Object.entries(configs)) {
     !retained.has(file) && !hasMarker(file) && !(tracked.has(file + '.license') && hasMarker(file + '.license'))))
 }
 assert.deepEqual(masks, new Set([...tracked.keys()].filter(file => /^src\/renderer\/icon\/[^/]+\.svg$/.test(file))))
-assert.equal(bundledBrands.size, brands.length)
+assert.ok(masks.has('src/renderer/icon/phone.svg'), 'Missing generic phone icon')
 assert.ok(fallbackFound, 'Missing default application SVG')
 assert.equal(retained.size, 0, 'Unchanged snapshot files: ' + [...retained].join(', '))
-console.log('Production inputs verified', { masks: masks.size, brandPaths: bundledBrands.size, fallbackFound })
+console.log('Production inputs verified', { masks: masks.size, excludedBrandPaths: brands.length, fallbackFound })

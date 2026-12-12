@@ -1,4 +1,5 @@
 import { harmonyMembers, stageHarmonyResources } from './lib/harmony-host-resources.mjs'
+import { harmonyNativeNotices } from './lib/harmony-native-notices.mjs'
 import fs from 'fs-extra'
 import { cp } from 'node:fs/promises'
 import { verifyIconSet } from './lib/app-icon-manifest.mjs'
@@ -56,8 +57,9 @@ await fs.ensureDir(nativeOutput)
 for (const file of [...nativeManifest.libraries.map(entry => entry.file), 'LICENSE', 'README.md', 'manifest.json']) {
   await fs.copyFile(path.join('resources/native-video', file), path.join(nativeOutput, file))
 }
-await fs.copy('LICENSE', 'dist/LICENSE')
-const nativeNotices = await fs.readFile('vendor/native-video/README.md', 'utf8') + '\n' + await fs.readFile('vendor/native-video/LICENSE', 'utf8')
+// The repository also contains independently licensed CLI and signer projects.
+await fs.copy('LICENSES/AGPL-3.0.txt', 'dist/LICENSE')
+const nativeNotices = await harmonyNativeNotices(workspaceRoot)
 await fs.writeFile('dist/THIRD_PARTY_NOTICES.txt', await vendorNotices(process.cwd()) + '\n' + nativeNotices)
 await stageDesktopPackage(workspaceRoot, distRoot, manifest)
 npmRunner(npmCli, distRoot)('ci', '--omit=dev', '--no-audit', '--no-fund')

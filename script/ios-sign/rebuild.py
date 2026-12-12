@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Build the supplied signing helper from local sources using the recorded Rust toolchain."""
 import argparse
 import json

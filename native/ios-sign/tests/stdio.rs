@@ -14,8 +14,12 @@ fn public_failure_frames_do_not_echo_inputs_or_read_an_account() {
     for (key, value) in [
         ("op", json!("unknown")),
         ("scope", json!("invalid")),
+        ("scope", json!("g".repeat(64))),
         ("teamId", json!("bad")),
+        ("teamId", json!("team123456")),
         ("udid", json!("USB")),
+        ("udid", json!("f".repeat(65))),
+        ("udid", json!("0123456Z")),
         ("ipa", json!(null)),
     ] {
         let mut request = install.clone();
@@ -24,7 +28,24 @@ fn public_failure_frames_do_not_echo_inputs_or_read_an_account() {
         cases.push((format!("{request}\n").into_bytes(), "protocol"));
     }
     cases.push((format!("{install}\n").into_bytes(), "protocol"));
+    let login = json!({
+        "op":"login", "scope":"A".repeat(64), "email":"fixture@example.invalid",
+        "password":"synthetic-sensitive-value"
+    });
+    for (key, value) in [
+        ("email", json!("invalid")),
+        ("email", json!(format!("{}@x", "a".repeat(253)))),
+        ("password", json!(null)),
+        ("password", json!({"value":"synthetic-sensitive-value"})),
+    ] {
+        let mut request = login.clone();
+        request[key] = value;
+        cases.push((format!("{request}\n").into_bytes(), "protocol"));
+    }
     cases.extend([
+        (b"null\n".to_vec(), "protocol"),
+        (b"[]\n".to_vec(), "protocol"),
+        (b"{}\r\n{\"action\":\"install\"}\n".to_vec(), "protocol"),
         (b"{}".to_vec(), "protocol"),
         ([vec![b' '; 65536], vec![b'\n']].concat(), "protocol"),
         ([vec![b' '; 65535], vec![b'\n']].concat(), "signing-failed"),

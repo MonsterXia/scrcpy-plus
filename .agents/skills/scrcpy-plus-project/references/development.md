@@ -27,7 +27,9 @@ Test-Path resources/uitestkit_sdk
 
 根包的 npm overrides 用于开发和打包工具。`vendor/glob-legacy-api` 将 ASAR 与旧版 rimraf 的回调接口接到修复版 glob。Electron 原生模块重建使用支持 tar 8 流式 API 的 node-gyp，锁文件测试通过本地镜像验证空缓存下载和解包 Electron 头文件。修改解析规则后运行 `npm ci`、`npm audit`、`node --test test/desktop-production-lock.test.cjs` 和完整构建。发行清单省略这些开发期覆盖规则。
 
-iOS 签名器的本地 Rust 依赖位于 `native/ios-sign/forks/`，各目录的 `UPSTREAM.md` 记录上游来源和本地改动。更新时核对 `cargo tree --locked -i rsa --manifest-path native/ios-sign/Cargo.toml`，验证签名器测试及离线重新链接。构建缓存指纹和重新链接附件均包含这些源码。
+桌面整体沿用 `LICENSES/AGPL-3.0.txt`。独立 CLI/MCP、iOS 签名器主包与自有实现采用 `LICENSES/MIT.txt`，详见[根许可](../../../../LICENSE)。发行流程用 `node script/check-cli-notices.mjs <tgz>` 复查实际上传包。桌面声明还包括 Android 服务端署名、鸿蒙原生材料及 WDA 许可，核对范围见[来源记录](../../../../docs/maintenance/mit-source-audit.md)。
+
+iOS 签名器的 `src/main.rs` 分发请求，协议读写、请求解析、账号、会话、交互确认、签装和错误映射分别由同目录模块处理。预制助手的 `build-info.json` 保存主包、许可和本地依赖的输入摘要，复用前与工作区和附件对照。本地 Rust 依赖位于 `native/ios-sign/forks/`，各目录的 `UPSTREAM.md` 记录上游来源和本地改动。更新时核对 `cargo tree --locked -i rsa --manifest-path native/ios-sign/Cargo.toml`，验证签名器测试及离线重新链接。
 
 iOS 签名和设备助手的资源清单记录普通文件的摘要、框架符号链接及空目录。复用构建缓存、复制到发行目录和封装签名前都核对成员集合。WDA 压缩包只有在摘要校验成功后才替换本地缓存。CLI 独立包每次重建所带的自动化技能目录，以免旧文档随增量构建发布。
 

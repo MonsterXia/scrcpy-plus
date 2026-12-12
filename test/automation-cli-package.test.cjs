@@ -13,8 +13,8 @@ const requiredMcpInputs = [
 test('standalone notices include CLI-only and shared MIT inputs once and omit zero-byte re-exports', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plus-cli-notices-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  for (const file of ['script/build-cli.mjs', 'script/lib/cli-zod-formats.mjs', 'package.json',
-    'LICENSE', 'LICENSES/MIT.txt', '.agents/skills/scrcpy-plus-automation']) {
+  for (const file of ['script/build-cli.mjs', 'script/lib/cli-zod-formats.mjs',
+    'LICENSES/MIT.txt', '.agents/skills/scrcpy-plus-automation']) {
     fs.cpSync(file, path.join(root, file), { recursive: true })
   }
   fs.symlinkSync(path.resolve('node_modules'), path.join(root, 'node_modules'), 'junction')
@@ -22,6 +22,9 @@ test('standalone notices include CLI-only and shared MIT inputs once and omit ze
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
     fs.writeFileSync(path.join(root, file), source)
   }
+  // Keep this fixture independent of any future change to the desktop license.
+  write('package.json', JSON.stringify({ version: '1.2.3', license: 'AGPL-3.0' }))
+  write('LICENSE', 'Desktop-only license')
   const marker = '// SPDX-License-Identifier: MIT\n'
   const shared = 'src/common/shared.ts'
   const cliOnly = 'src/cli/only.ts'
@@ -31,12 +34,13 @@ test('standalone notices include CLI-only and shared MIT inputs once and omit ze
   for (const file of mcpSources) write(file, marker + 'console.log("included")')
   write(cliOnly, '// SPDX-License-Identifier: MIT\r\nexport const value = 42')
   write(zero, marker + "export { value } from './only'\nexport function unused() {}")
-  write('src/cli/index.ts', `// SPDX-License-Identifier: MIT-0
+  const entry = `
     import '../common/shared'
     import { value } from './reexport'
-    console.log(value)`)
+    console.log(value)`
+  write('src/cli/index.ts', entry)
   const imports = mcpSources.map(file => `import '../${file.slice(4)}'`)
-  write('src/mcp/index.ts', imports.join('\n') + '\nconsole.log("mcp")')
+  write('src/mcp/index.ts', imports.join('\n') + "\nimport pkg from '../../package.json'\nconsole.log(pkg)")
   const build = () => execFileSync(process.execPath, ['script/build-cli.mjs', '--metafile-dir', 'audit'],
     { cwd: root, stdio: 'pipe' })
   build()
@@ -52,8 +56,23 @@ test('standalone notices include CLI-only and shared MIT inputs once and omit ze
   assert.equal(cli[zero].bytesInOutput, 0)
   const notices = fs.readFileSync(path.join(root, 'dist/cli/THIRD_PARTY_LICENSES.txt'), 'utf8')
   const license = fs.readFileSync('LICENSES/MIT.txt', 'utf8')
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'dist/cli/package.json'), 'utf8'))
+  assert.equal(pkg.license, 'MIT')
+  assert.equal(pkg.version, '1.2.3')
+  assert.equal(fs.readFileSync(path.join(root, 'dist/cli/LICENSE'), 'utf8'), license)
+  const bundled = fs.readFileSync(path.join(root, 'dist/cli/mcp.cjs'), 'utf8')
+  assert.match(bundled, /1\.2\.3/)
+  assert.doesNotMatch(bundled, /AGPL/)
   const listed = notices.split(license)[0].trimEnd().split('\n')
-  assert.deepEqual(listed, [...requiredMcpInputs, cliOnly, mcpOnly, shared].sort())
+  assert.deepEqual(listed, [...requiredMcpInputs, cliOnly, mcpOnly, shared, 'src/cli/index.ts', 'src/mcp/index.ts'].sort())
+  for (const id of ['MIT-0', 'AGPL-3.0-only']) {
+    write('src/cli/index.ts', `// SPDX-License-Identifier: ${id}\n${entry}`)
+    assert.throws(build, /Review standalone CLI license: src\/cli\/index\.ts/)
+  }
+  write('src/cli/index.ts', entry)
+  write(shared, 'console.log("unreviewed")')
+  assert.throws(build, /Review standalone CLI license: src\/common\/shared\.ts/)
+  write(shared, marker + 'console.log("included")')
   write(requiredMcpInputs[0], 'console.log("unmarked")')
   assert.throws(build, /Missing standalone MCP MIT marker: src\/common\/automation\/wireReader\.ts/)
   // A required input in the CLI alone must not satisfy the MCP guard.
@@ -68,7 +87,7 @@ test('built CLI package runs outside repository with no application or native de
   const audit = path.join(directory, 'audit')
   execFileSync(process.execPath, ['script/build-cli.mjs', '--out', directory, '--metafile-dir', audit], { stdio: 'pipe' })
   const notices = fs.readFileSync(path.join(directory, 'THIRD_PARTY_LICENSES.txt'), 'utf8')
-  const { auditCliInputs } = await import('../script/check-cli-notices.mjs')
+  const { auditCliInputs, checkArchive } = await import('../script/check-cli-notices.mjs')
   const report = auditCliInputs(audit, notices)
   assert.deepEqual(Object.keys(report.dependencies).sort(), [
     '@modelcontextprotocol/core', '@modelcontextprotocol/server', 'esbuild', 'zod',
@@ -81,6 +100,11 @@ test('built CLI package runs outside repository with no application or native de
     assert.ok(report.local[save][bin] > 0)
   }
   assert.equal(report.local[encoder], undefined)
+  assert.deepEqual(report.mit.sort(), [...requiredMcpInputs,
+    'src/cli/client.ts', 'src/cli/files.ts', 'src/cli/index.ts', 'src/cli/output.ts',
+    'src/cli/profile.ts', 'src/cli/start.ts', 'src/common/automation/descriptions.json',
+    'src/common/automation/protocol.ts', 'src/main/automation/discovery.ts', 'src/mcp/index.ts',
+  ].sort())
   assert.deepEqual(report.stale, [])
   assert.deepEqual(report.missing, [], 'Unlisted MIT inputs in the current build')
   await t.test('notice audit detects missing shared inputs, stale paths and duplicate entries', () => {
@@ -98,6 +122,20 @@ test('built CLI package runs outside repository with no application or native de
     assert.throws(() => execFileSync(process.execPath, ['script/check-cli-notices.mjs', file], { stdio: 'pipe' }),
       /Unexpected member package\/audit\/index\.cjs\.json/)
   })
+  await t.test('archive audit rejects altered license text and non-MIT metadata of the same size', async () => {
+    const { create } = await import('tar')
+    const cwd = fs.mkdtempSync(path.join(directory, 'changed-'))
+    for (const [name, error] of [
+      ['LICENSE', /Different from clean build: LICENSE/],
+      ['package.json', /Expected standalone MIT metadata/],
+    ]) {
+      const original = fs.readFileSync(path.join(directory, name), 'utf8')
+      fs.writeFileSync(path.join(cwd, name), original.replace('MIT', 'ISC'))
+      const file = path.join(cwd, name + '.tgz')
+      await create({ cwd, file, gzip: true, prefix: 'package' }, [name])
+      await assert.rejects(checkArchive(file), error)
+    }
+  })
   const { base64 } = await import('../src/mcp/base64-format.mjs')
   const { regexes } = await import('zod/v4/core')
   const mcp = fs.readFileSync(path.join(directory, 'mcp.cjs'), 'utf8')
@@ -107,11 +145,12 @@ test('built CLI package runs outside repository with no application or native de
   assert.match(nested, /content-type@1\.0\.5[\s\S]+Douglas Christopher Wilson/)
   assert.match(nested, /rolldown@1\.0\.0-beta\.57[\s\S]+VoidZero/)
   const pkg = JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'))
+  assert.equal(pkg.license, 'MIT')
   assert.equal(pkg.bin['scrcpy-plus'], 'index.cjs')
   assert.equal(pkg.dependencies, undefined)
   const result = execFileSync(process.execPath, [path.join(directory, pkg.bin['scrcpy-plus']), 'schema', '--json'], { cwd: os.tmpdir(), encoding: 'utf8' })
   assert.equal(JSON.parse(result).data.apiVersion, 1)
-  assert.ok(fs.readFileSync(path.join(directory, 'LICENSE'), 'utf8').length > 100)
+  assert.deepEqual(fs.readFileSync(path.join(directory, 'LICENSE')), fs.readFileSync('LICENSES/MIT.txt'))
 
   const load = require('./helpers/load-automation.cjs')
   const { checkServiceStatus } = await import('../script/lib/automation-package-check.mjs')

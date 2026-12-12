@@ -2283,6 +2283,7 @@
   "sharedSources": [
     {
       "path": "src/renderer/main/components/devices/brandArtwork.ts",
+      "scope": "historical",
       "repository": "https://github.com/simple-icons/simple-icons",
       "commit": "1b5de1079691ffd4b0f59376f8d02d30a96203b9",
       "license": "Simple Icons 11.15.0 (CC0-1.0). Brand marks belong to their respective owners."

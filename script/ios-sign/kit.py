@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Prepare, pair with the installed helper, and verify the release source kit."""
 import argparse
 import hashlib
@@ -7,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 from rebuild import build
@@ -33,6 +35,28 @@ def save(path, value):
     path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
+def check_signer_license(source):
+    manifest = tomllib.loads((source / "Cargo.toml").read_text(encoding="utf-8"))
+    expected = (ROOT / "LICENSES/MIT.txt").read_bytes()
+    if (manifest["package"].get("license") != "MIT" or
+            (source / "LICENSE").read_bytes() != expected or
+            (source / "LICENSES/MIT.txt").read_bytes() != expected):
+        raise ValueError("Signer kit must carry the matching MIT declaration and license")
+
+
+def signer_inputs(source):
+    files = [source / name for name in ("Cargo.toml", "Cargo.lock", "LICENSE")]
+    for name in ("src", "forks"):
+        files.extend(p for p in (source / name).rglob("*") if p.is_file())
+    return {p.relative_to(source).as_posix(): sha(p) for p in sorted(files)}
+
+
+def check_source_kit(source, info):
+    check_signer_license(source)
+    if info.get("signerInputs") != signer_inputs(source):
+        raise ValueError("Signer sources differ from the recorded build inputs")
+
+
 def prepare(work):
     source = work / "source"
     source.mkdir(parents=True)
@@ -41,9 +65,10 @@ def prepare(work):
         shutil.copytree(native / directory, source / directory, ignore=shutil.ignore_patterns("target", "Cargo.lock"))
     (source / "LICENSES").mkdir()
     shutil.copyfile(ROOT / "LICENSES/MIT.txt", source / "LICENSES/MIT.txt")
-    for file in ["Cargo.toml", "Cargo.lock"]:
+    for file in ["Cargo.toml", "Cargo.lock", "LICENSE"]:
         shutil.copyfile(native / file, source / file)
-    for file in ["LICENSE", "vendor/ios-sign/LGPL-2.1.txt",
+    check_signer_license(source)
+    for file in ["vendor/ios-sign/LGPL-2.1.txt",
                  "script/ios-sign/rebuild.py", "script/ios-sign/README.md"]:
         shutil.copy(ROOT / file, source)
     (source / ".cargo").mkdir()
@@ -54,7 +79,8 @@ def prepare(work):
     if target not in {"x86_64-pc-windows-msvc", "aarch64-apple-darwin"}:
         raise ValueError(f"Unsupported release host: {target}")
     info = dict(sourceCommit=text("git", "rev-parse", "HEAD"), target=target, rustc=compiler,
-                cargo=text("cargo", "-V"), lockSha256=sha(source / "Cargo.lock"))
+                cargo=text("cargo", "-V"), lockSha256=sha(source / "Cargo.lock"),
+                signerInputs=signer_inputs(source))
     if sys.platform == "darwin":
         info.update(clang=text("xcrun", "clang", "--version"), sdk=text("xcrun", "--show-sdk-version"),
                     deploymentTarget=os.environ.get("MACOSX_DEPLOYMENT_TARGET"))
@@ -72,6 +98,7 @@ def prepare(work):
 def seal(work, installed, installer):
     source = work / "source"
     info = json.loads((source / "build-info.json").read_text(encoding="utf-8"))
+    check_source_kit(source, info)
     helper = installed / SIGNER
     original = work / SIGNER
     if sha(original) != info["buildSignerSha256"]:
@@ -94,8 +121,12 @@ def seal(work, installed, installer):
                 raise ValueError("Installed signer differs after normalizing signatures")
     notices = installed / "THIRD_PARTY_NOTICES.txt"
     lgpl = (source / "LGPL-2.1.txt").read_text(encoding="utf-8")
-    if lgpl not in notices.read_text(encoding="utf-8"):
+    installed_text = notices.read_text(encoding="utf-8")
+    if lgpl not in installed_text:
         raise ValueError("Installed notices omit LGPL text")
+    header = "scrcpy-plus-ios-sign 0.1.0 — MIT\n\n"
+    if header + (source / "LICENSE").read_text(encoding="utf-8") not in installed_text:
+        raise ValueError("Installed notices omit the signer's MIT declaration or text")
     shutil.copyfile(notices, source / notices.name)
     info.update(installedSignerSha256=installed_hash, installer=installer.name,
                 installerSha256=sha(installer), noticesSha256=sha(notices))
@@ -111,6 +142,10 @@ def verify(archive):
         source = root / "source"
         source.mkdir()
         subprocess.run([TAR, "-xzf", archive.resolve(), "-C", source], check=True)
+        info = json.loads((source / "build-info.json").read_text(encoding="utf-8"))
+        check_source_kit(source, info)
+        if sha(source / "THIRD_PARTY_NOTICES.txt") != info["noticesSha256"]:
+            raise ValueError("Archived signer notices differ from the installed copy")
         # Use only the kit and the installed SDK/toolchain, including on a runner with a warm cache.
         os.environ["CARGO_HOME"] = str(root / "cargo")
         library = root / "modified"
@@ -124,7 +159,6 @@ def verify(archive):
         # Execute the recipient's build entry point from the extracted kit.
         subprocess.run([sys.executable, source / "rebuild.py", "--library", library,
                         "--output", root / "target"], cwd=source, check=True)
-        info = json.loads((source / "build-info.json").read_text(encoding="utf-8"))
         exe = root / "target" / info["target"] / "release" / ("scrcpy-plus-" + SIGNER)
         if marker.encode() not in exe.read_bytes():
             raise ValueError("Relinked helper did not include the modified signing library")

@@ -6,6 +6,7 @@ import path from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright-core'
 import { runtimeMaterials } from './lib/electron-runtime-notices.mjs'
+import { harmonyNativeNotices } from './lib/harmony-native-notices.mjs'
 import { vendorNotices } from './lib/vendor-notices.mjs'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -126,10 +127,9 @@ try {
     }
   })
   assert.equal(packagedMetadata.author, pkg.author)
-  assert.equal(packagedMetadata.license, createHash('sha256').update(await readFile(new URL('../LICENSE', import.meta.url))).digest('hex'))
+  assert.equal(packagedMetadata.license, createHash('sha256').update(await readFile(new URL('../LICENSES/AGPL-3.0.txt', import.meta.url))).digest('hex'))
   const sourceRoot = path.dirname(fileURLToPath(new URL('../package.json', import.meta.url)))
-  const nativeNotices = await readFile(path.join(sourceRoot, 'vendor/native-video/README.md'), 'utf8') + '\n' +
-    await readFile(path.join(sourceRoot, 'vendor/native-video/LICENSE'), 'utf8')
+  const nativeNotices = await harmonyNativeNotices(sourceRoot)
   const expectedNotices = await vendorNotices(sourceRoot) + '\n' + nativeNotices
   assert.equal(packagedMetadata.notices, createHash('sha256').update(expectedNotices).digest('hex'))
 
