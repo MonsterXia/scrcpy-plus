@@ -36,3 +36,35 @@ unzip -p "$ELECTRON_ZIP" LICENSES.chromium.html | cmp - "$NOTICE_DIR/LICENSES.ch
 - 在 macOS arm64 上从同一 FFmpeg 修订重建精简 dylib。Electron 45 官方库解码 WAV、FLAC 均得到 8192 帧单声道，首样本约 0.0625。只更换共享库后 WAV 输出一致，FLAC 按构建配置返回 EncodingError。复验命令为 `python3 script/check-electron-replacement.py "$ELECTRON_ZIP" "$REBUILT_LIBRARY"`，Python 3.11+。脚本先校验整 ZIP，仅在私有临时目录替换，再次启动真实 Electron 渲染进程。CI 的 verify_electron_runtime 输入在两套原生系统上从源码重做该试验。
 
 官方产物的 GN 目标及实际版本可以追溯。精简库用各宿主的编译器和不同的配置构建，验证了同源替换的行为。供应商完整编译命令、PGO 输入和逐字节重建，DXC、SwiftShader、Vulkan 的本地编译产物比对，以及修改后正式签名产品的验收须分项记录。本项回退会移除随包重建材料和对应断言，保留 #203 的两份上游声明。
+
+## 安装版 FFmpeg 与官方 ZIP 配对核验（2026-12-12）
+
+以 `e0779695` 为基线。[替换探针](../../script/check-electron-replacement.py)新增只读的 `--installed` 模式。此前的安装 smoke 核对声明和重建材料，解码试验使用独立解开的 Electron。现在还可直接从安装目录读回共享库，检查它与同一份官方 ZIP 的关系。使用 Python 3.11+，不启动应用。将 `ELECTRON_ZIP` 指向上表中对应平台的完整 Electron ZIP，另发的独立 FFmpeg ZIP 无法通过此检查。
+
+```sh
+# macOS arm64
+python3 script/check-electron-replacement.py "$ELECTRON_ZIP" --installed "/Applications/Scrcpy Plus.app"
+# Windows x64，Git Bash 中将 INSTALL_DIR 指向含 ffmpeg.dll 的安装目录
+python script/check-electron-replacement.py "$ELECTRON_ZIP" --installed "$INSTALL_DIR"
+# 安装 npm 依赖后运行离线回归
+node --test test/electron-runtime.test.cjs
+```
+
+脚本核对根包与锁文件中的 Electron 版本。两种模式都在私有临时目录保存 ZIP 快照，按写入快照的字节计算 SHA-256，后续只读这份快照。需预留一份压缩包的临时空间。安装核验读取 ZIP 的 version、LICENSE、LICENSES.chromium.html 和 FFmpeg。安装目录中的声明须逐字节匹配。仓库与安装目录的四份[重建材料](../../vendor/electron-runtime/SOURCES.md)分别对照脚本中固定的 SHA-256。安装文件通过同一描述符验明类型并读取。POSIX 按目录逐级禁止跟随链接，Windows 用 [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) 打开重解析点本身并拒绝此类文件，另核对解析路径和句柄对应的文件身份。核验期间应暂停安装或升级，各文件的读取时间可能不同。
+
+- Windows 比对 DLL 全部字节，同时核对 `Scrcpy Plus.exe` 与 ZIP 中 `electron.exe` 的 [PE](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) 代码段 `.text` 和只读数据段 `.rdata` 的 SHA-256。electron-builder 的 winPackager 和 resEdit 会在资源段写入应用自身的 FileVersion、ProductVersion 和图标。通过匹配两段内容检查 Electron 构建，允许应用资源与签名不同。JSON 的 `executableSectionSha256` 记录两段摘要。
+- macOS 核对 Electron Framework 的 CFBundleVersion，对两份 dylib 的临时副本执行 `codesign --verify --strict`，移除签名后用相同标识 `ffmpeg` 作 ad-hoc 签名，再对比全文件摘要。这一步消除了签名长度对 `__LINKEDIT` 的影响。输出 JSON 包含平台、版本、ZIP、四份材料及库的摘要。
+
+在 macOS 27.2.1 arm64 上，现有 Scrcpy Plus `1.0.5-dev.7` 安装版与本机缓存的 Electron 45.0.0 macOS ZIP 通过核验。另对安装的 .app 执行 `codesign --verify --deep --strict` 通过。两份声明与上表相符，四份材料均与基线一致。
+
+| libffmpeg.dylib | SHA-256 |
+| --- | --- |
+| 官方 ZIP 原件 | `12a01fa5453c31f492e4570d9a7cda17d3d547e2c93039b84a226acdf29887b0` |
+| dev.7 安装原件 | `d99920b9fb3b524a464fae4f35589dc274853d8d9f0f0e98bd3a56355adde1f0` |
+| 本机统一签名后的两个副本 | `a573647edd5ac4776f9d85a8badc20bf5eed540b983e60663233975a198f279c` |
+
+在临时目录对 ZIP 原库重新签名，核验通过。将版本串 `git-2026-08-25-e5441fe421` 的末字节改成 `0` 后重新签名，系统验签通过，配对核验拒绝。两次核验前后输入均未变化。实现依据仓内安装路径、ZIP 实物及[签名器副本比对方法](../../script/ios-sign/kit.py)。[离线回归](../../test/electron-runtime.test.cjs)将两份 ZIP 摘要与 npm 包的 checksums.json 核对，检查[重建工作流](../../.github/workflows/electron-runtime-probe.yml)选用的版本和 FFmpeg 修订，并执行[合成输入测试](../../test/test_electron_runtime.py)。更新运行库或随包材料时应先复核来源、补丁、构建配置与实物，再更新固定值。
+
+复审时用合成 PE 复现了 DLL 相同、EXE 混用版本的误判，另复现了校验后替换 ZIP、打开前换入符号链接两种竞态。新回归覆盖上述情形和原地改写 ZIP。临时删除重签调用时，原测试通过，新测试能捕获遗漏。另在 macOS 上用本机 app-builder-lib 的 `editWindowsResources` 改写 `electron-winstaller/vendor/7z-x64.exe` 临时副本的版本资源，整文件摘要改变，两个目标段的摘要保持一致。
+
+本次 Windows 证据限于 npm 摘要、合成安装目录及上述 PE 样本。Windows 原生文件句柄、实际 Electron EXE 和两平台目标提交的正式包仍需复验。库内容匹配不证明供应商源码可逐字节重建，也不替代整包签名身份、公证和许可审查。未重编 Electron 或 Chromium，未重跑替换解码试验。

@@ -42,10 +42,10 @@ class FrozenPayloadTests(unittest.TestCase):
             return collect.call_args_list[0].kwargs
 
     def test_filters_cli_and_unused_services_but_keeps_desktop_services(self):
-        keep = ['pymobiledevice3.remote.core_device.app_service',
+        keep = ['pymobiledevice3.remote.xpc_message',
                 'pymobiledevice3.restore.img4', 'pymobiledevice3.restore.tss',
                 'pymobiledevice3.remote.remote_service_discovery',
-                'pymobiledevice3.services.dvt.instruments.dvt_provider',
+                'pymobiledevice3.service_connection',
                 'pymobiledevice3.services.mobile_image_mounter']
         hooks = self.run_spec([*keep, 'pycrashreporting'])
         self.assertTrue({'cli', '__main__.py', 'services/crash_reports.py', 'services/mobilebackup2.py',
@@ -90,9 +90,9 @@ import sys
 sys.modules.update(dict.fromkeys(sys.argv[1:]))
 import device, workspace, web_inspection
 from pymobiledevice3.lockdown import create_using_usbmux
-from pymobiledevice3.remote.core_device.app_service import AppServiceService
+from core_launch import app_launcher
 from usb_rsd import runner_rsd, usb_rsd
-from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
+from dtx_connection import DvtProvider
 from pymobiledevice3.services.mobile_image_mounter import auto_mount
 """
         result = subprocess.run([sys.executable, '-c', probe, *blocked], cwd=Path(__file__).parent,
@@ -100,7 +100,8 @@ from pymobiledevice3.services.mobile_image_mounter import auto_mount
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_rejects_pyz_residue(self):
-        for module in ['opack2', 'pytun_pmd3.wintun', 'pymobiledevice3.remote.tunnel_service',
+        for module in ['pymobiledevice3.remote.core_device.app_service', 'pymobiledevice3.dtx',
+                       'pymobiledevice3.services.dvt.instruments.dvt_provider', 'opack2', 'pytun_pmd3.wintun', 'pymobiledevice3.remote.tunnel_service',
                        'pymobiledevice3.remote.userspace_tunnel', 'pyiosbackup', 'pycrashreport.crash_report', 'pygnuutils.cli.ls',
                        'ipsw_parser.ipsw', 'remotezip2', 'pymobiledevice3.services.webinspector',
                        'pymobiledevice3.cli.developer.core_device', 'pymobiledevice3.services.afc',
@@ -109,7 +110,9 @@ from pymobiledevice3.services.mobile_image_mounter import auto_mount
                 self.run_spec([module])
 
     def test_rejects_loose_sources_bytecode_and_metadata(self):
-        for entry in ['opack2-0.2.0.dist-info', 'pytun_pmd3-3.0.3.dist-info', 'pytun_pmd3/wintun',
+        for entry in ['pymobiledevice3/remote/core_device/app_service.py', 'pymobiledevice3/dtx',
+                      'pymobiledevice3/services/dvt/instruments/__pycache__/dvt_provider.cpython-313.pyc',
+                      'opack2-0.2.0.dist-info', 'pytun_pmd3-3.0.3.dist-info', 'pytun_pmd3/wintun',
                       'pymobiledevice3/remote/tunnel_service.py', 'pyiosbackup-0.2.4.dist-info', 'pycrashreport-2.0.0.dist-info',
                       'ipsw_parser-1.9.1.dist-info', 'remotezip2.py', 'pymobiledevice3/services/os_trace.py',
                       'pygnuutils-0.1.1.dist-info', 'pymobiledevice3/services/installation_proxy.py',

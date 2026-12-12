@@ -521,6 +521,7 @@
   "iosLayoutBounds": "x {{x}}，y {{y}} · {{width}} × {{height}} 点",
   "iosDeviceFiles": "文件",
   "iosDeviceLogs": "设备日志",
+  "iosToolsDeveloperTrust": "iPhone 拒绝运行此 App，请检查 App 的签名和开发者信任状态。",
   "iosToolsTrust": "请解锁 iPhone，选择信任这台电脑后重试。",
   "iosToolsLocked": "请解锁 iPhone 后重试。",
   "iosToolsDisconnected": "iPhone 已断开，请重新连接并刷新。",

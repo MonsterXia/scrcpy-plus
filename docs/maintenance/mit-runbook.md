@@ -6,7 +6,7 @@
 
 2026-12-12，[#334](https://github.com/MonsterXia/scrcpy-plus/pull/334) 已合入 `e0779695`，替换 USB iOS 日志解码、网页协议、进程命令与安装代理查询，[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48953881348) 通过。[该批冻结实物](ios-frozen-audit.md#集成候选)剩 7 个受限导入根和 1 个声明冲突包。
 
-基于这一主干的[配对 USB 隧道](ios-usb-rsd.md)候选已在 macOS arm64 实测，冻结助手剩 6 个受限导入根，原声明冲突包已退出该助手。仍需替换用户态 TCP、RSD、DDI、DTX 和 CoreDevice，处理[签名器的许可材料](ios-signing-migration.md#暂存样本与-notices-缺口)和原生材料。桌面、CLI/MCP 和 Rust 签名器根包仍为 AGPL-3.0。Windows、安装版与真机矩阵及[同一提交发行验收](#mit-发行收口)尚未完成。
+[#335](https://github.com/MonsterXia/scrcpy-plus/pull/335) 的[配对 USB 隧道](ios-usb-rsd.md)已合入 `9c11adf8`，macOS arm64 实测，冻结助手剩 6 个受限导入根，原声明冲突包已退出该助手。后续候选接入[DTX 及 CoreDevice 启动](ios-dtx.md#接入与实物核对)，仍需替换用户态 TCP、RSD、RemoteXPC 和镜像服务，处理[签名器的许可材料](ios-signing-migration.md#暂存样本与-notices-缺口)和原生材料。桌面、CLI/MCP 和 Rust 签名器根包仍为 AGPL-3.0。Windows、安装版与真机矩阵及[同一提交发行验收](#mit-发行收口)尚未完成。
 
 ### 上次主干核查
 
@@ -43,8 +43,8 @@
 | --- | --- | --- | --- |
 | Android USB、ADB 与投屏 | 已裁去 libusb 示例、测试和非目标预构建；双平台安装后重链接探针通过。macOS arm64 真机已验证直连、复用已有 ADB 和物理拔插。见[分发](android-usb-distribution.md)和[重链接](android-usb-relink.md)记录。 | Android 继续使用 Tango ADB/scrcpy、node-usb/libusb，以及由上游 3.3.3 源码加本仓补丁编译的设备端服务。见[后端集成](../scrcpy-plus/integration.md)。 | Windows x64 真机直连、ADB 复用和拔插；封存正式包对应的源码、补丁与重链接材料。 |
 | iOS 已配对读取、文件与 IPA 安装 | USB 配对会话、应用与描述文件查询、文件浏览、上传、安装/卸载及暂存恢复已迁移。Windows 与 macOS 有已配对真机证据，Windows [#305](https://github.com/MonsterXia/scrcpy-plus/pull/305) 补齐用 `057121ad` 冻结助手安装有效签名 IPA、精确查询、卸载及清理。见[配对读取](ios-usb-paired-reads.md)、[应用写入](ios-usb-app-writes.md)和[Windows 补验](ios-usb-windows-acceptance.md#有效签名-ipa-2026-12-04)。 | 首次信任仍由系统完成，配对路径使用已有系统记录。 | 从最终安装版走一遍首次信任和免配置 USB 流程。 |
-| iOS DDI 挂载与 Runner 启动 | 已迁移 iOS 17–26 已挂载个性化 DDI 的确认和 Runner 就绪探测；iOS 27.2.1 有旧批次安装版首帧与原会话拔插恢复证据。见[启动与冻结助手](ios-frozen-device-services.md)。 | 实际挂载、镜像下载与个性化、RSD 用户态隧道、CoreDevice/DVT 启动仍用 `pymobiledevice3`。 | 迁移剩余后端；实测 17–26 已挂载快速路径、未挂载冷启动及 27 的同隧道挂载。 |
-| iOS 工作区进程、日志与 Web Inspector | [#334](https://github.com/MonsterXia/scrcpy-plus/pull/334) 已替换[进程命令](ios-frozen-device-services.md#工作区与-runner-进程命令)、[日志解码](ios-trace-record.md)和[网页协议](ios-wir.md)。macOS 已经 USB 真机验证进程、Safari 启动、日志和测试页 DOM。 | 进程与 Runner 的连接、DTX 传输及 iOS 26 的 CoreDevice 启动仍用旧库。 | 补测 Windows、真实 PID 降级、安全终止、WKWebView、拔插及 Runner 重启。 |
+| iOS DDI 挂载与 Runner 启动 | 已迁移 iOS 17–26 已挂载个性化 DDI 的确认和 Runner 就绪探测；iOS 27.2.1 有旧批次安装版首帧与原会话拔插恢复证据。见[启动与冻结助手](ios-frozen-device-services.md)。 | 镜像下载与个性化、实际挂载、lockdown、RSD 和 RemoteXPC 仍依赖 `pymobiledevice3`。 | 迁移剩余后端；实测 17–26 已挂载快速路径、未挂载冷启动及 27 的同隧道挂载。 |
+| iOS 工作区进程、日志与 Web Inspector | [#334](https://github.com/MonsterXia/scrcpy-plus/pull/334) 已替换[进程命令](ios-frozen-device-services.md#工作区与-runner-进程命令)、[日志解码](ios-trace-record.md)和[网页协议](ios-wir.md)。macOS 已经 USB 真机验证进程、Safari 启动、日志和测试页 DOM。 | [DTX](ios-dtx.md) 和 [iOS 26 启动](ios-core-launch.md)已接入仓内实现，底层通信与镜像服务仍使用旧依赖。 | 补测 Windows、真实 PID 降级、安全终止、WKWebView、拔插及 Runner 重启。 |
 | iOS WDA、ReplayKit 与截图 | Windows 冻结助手已裁剪 PyAV 二进制。ReplayKit 在 Windows USB 真机有安装版基线及新版解包构建证据。见[媒体依赖](windows-ios-media.md)和[最新真机记录](ios-usb-wda.md#桌面拖动响应2026-12-04)。 | WDA/ReplayKit 仍随 IPA 分发，Apple 模板与框架材料待核；历史 Windows 包仍有 PyAV 元数据和 notices。见 [WDA 材料](wda-apple-materials.md)。 | 同一候选安装版实测首张 PNG、连续视频、视频回退和拔插重连，并核对助手 DLL 和 IPA。 |
 | iOS 账号、签装与续签 | 根签名器的输入协议、账号、票据和签装业务已重写。已接入分平台重链接附件，Windows 有安装后离线验证，macOS arm64 有本地替换库演练。见[签名器](ios-signing-migration.md)。 | Cargo 根包仍声明 AGPL-3.0；第三方签名库继续按各自许可分发。 | 核准根包授权及声明，验证正式包与公开重链接附件配对，实测 Apple 登录、签装、恢复和真实七天续签。 |
 | iOS 冻结依赖 | [#238](https://github.com/MonsterXia/scrcpy-plus/pull/238) 已排除 `pyiosbackup`；[macOS 本地候选](ios-frozen-audit.md#集成候选)另排除 `pycrashreport`、`pygnuutils`、`ipsw_parser`、`remotezip2`。 | 仍有 7 个受限导入根及 1 个声明冲突包。 | 在同提交双平台安装版复验 PYZ、散装文件、元数据、notices 和 DLL。 |

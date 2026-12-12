@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## MIT 迁移 iOS 进程连接（2026-12-12）
+
+[#335](https://github.com/MonsterXia/scrcpy-plus/pull/335) 已合入 `9c11adf8`。[DTX 会话](docs/maintenance/ios-dtx.md)与 [iOS 26 启动](docs/maintenance/ios-core-launch.md)接入工作区和 Runner。macOS 冻结实物确认旧 DVT、DTX 和 CoreDevice 子包均退出。iOS 27.2.1 真机进程读取保留用户应用绑定。复审修正并发重启和错误提示，重建后再次读取进程并启动 Safari。Python 163 项、Node 定向 129 项通过。下一步推进镜像、配对开发者连接和 RSD，补 iOS 26、冷挂载、Windows 和安装版验证。
+
 ## MIT 迁移配对 USB 隧道（2026-12-12）
 
 [#334](https://github.com/MonsterXia/scrcpy-plus/pull/334) 已合入 `e0779695`，主干测试和 lint 通过。新[USB 隧道](docs/maintenance/ios-usb-rsd.md)替换旧代理，macOS 冻结实物排除 opack2 与 pytun-pmd3，iOS 27.2.1 真机进程查询连续两次有用户应用绑定。Python 123 项、Node 定向 128 项通过。后续工作见 [MIT 进度](docs/maintenance/mit-runbook.md#当前进度)，Windows、安装版和冷挂载未验。
