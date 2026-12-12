@@ -5,6 +5,47 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
+test('HDC libusb AUTHORS and COPYING match the source ZIP and its own desktop section', async t => {
+  const { installHostUsb, inspectHostUsbNotices } = await import('../script/lib/host-libusb.mjs')
+  const { vendorNotices } = await import('../script/lib/vendor-notices.mjs')
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hdc-notices-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  const notices = await vendorNotices(process.cwd(), {
+    target: 'win32-x64', electron: require('../package-lock.json').packages['node_modules/electron'].version,
+  }, [])
+  const separator = '\n\n' + '='.repeat(72) + '\n\n'
+  const section = notices.split(separator).find(part => part.startsWith('HDC host USB library'))
+  for (const target of ['mac-arm64', 'mac-x64', 'win-x64']) {
+    await installHostUsb(tmp, target)
+    const result = await inspectHostUsbNotices(tmp, notices)
+    assert.equal(result.sourceSha256, require('../vendor/harmony-host/libusb/manifest.json').materials['libusb-source.zip'])
+  }
+  for (const text of [notices.replace(section, ''), notices + separator + section, notices.replace(section, section + '!')]) {
+    await assert.rejects(inspectHostUsbNotices(tmp, text), /HDC libusb notice/)
+  }
+  fs.writeFileSync(path.join(tmp, 'libusb-source.zip'), 'missing sources')
+  await assert.rejects(inspectHostUsbNotices(tmp, notices), /ZIP/)
+})
+
+test('the Windows HDC build marks its only patched source before compiling', t => {
+  const python = process.platform === 'win32' ? 'python' : 'python3'
+  if (spawnSync(python, ['--version']).status !== 0) return t.skip('requires Python 3')
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hdc-source-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  // Capture the real compilation input without installing a cross-compiler.
+  const source = execFileSync(python, ['-B', '-c', `
+import pathlib, runpy, subprocess, sys
+def capture(command, cwd, **kwargs):
+    file = 'libusb/os/windows_winusb.c'
+    assert file in command
+    sys.stdout.buffer.write(pathlib.Path(cwd, file).read_bytes())
+subprocess.run = capture
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+`, 'vendor/harmony-host/libusb/rebuild-libusb.py', 'win-x64', tmp], { encoding: 'utf8' })
+  assert.match(source, /Scrcpy Plus, 2026-12-12: zero-initialize.*priv->config_descriptor = calloc\(1,/)
+})
+
 test('WinUSB root hub frees only initialized descriptors on either allocation failure and on success', t => {
   if (process.platform === 'win32' || spawnSync('cc', ['--version']).status !== 0)
     return t.skip('requires a POSIX host C compiler')

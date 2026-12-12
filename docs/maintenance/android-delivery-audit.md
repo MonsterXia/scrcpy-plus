@@ -2,6 +2,71 @@
 
 检查范围是桌面包里的 `android/scrcpy-server`、来源声明、许可原文和 ASAR 内的署名。主机端 USB binding 继续按[分发检查](android-usb-distribution.md)和[重链接记录](android-usb-relink.md)验收。
 
+## 任务 F 交接
+
+2026-12-13，工作树 `a844/scrcpy-harmony`，本地分支 `codex/mit-f-android-runtime`，基线 `10fcf956cfa9c56514207d279e474036fed1626b`。各专题保留复验命令和样本摘要。Windows 只读核对已装 dev.5 及公开 dev.7 EXE 的解包数据，Mac 取 dev.7 arm64 ZIP 在 Windows 检查。未构建同提交的签名安装包。
+
+| 本地提交 | 复核范围 | 未验或待核准 |
+| --- | --- | --- |
+| `075d4dde` | [Android 服务端重放、标记与重建](#逐文件标记和重建) | 在正式包重验新声明与二进制。 |
+| `1a408633` | [Android USB 源码附件](android-usb-relink.md#随包源码和安装检查)和 [HDC 动态库](harmony-native-audit.md#主机-libusb-的声明与替换) | 以锁定 npm 输入和仓内源码 ZIP 复验。未重取两份 libusb 上游全树，GCC 试验未复现 LLVM-MinGW 随包 DLL。待验 Mac 原生重链接、签名和真机。 |
+| `448b4f9f` | [StdUtils 的 75 个源码成员、5 份声明、6 个对象和替换试编](nsis-distribution.md#stdutils-和-vc6-对象复核) | 需确认实际 CRT 链接及再分发依据，或核准替换构建并验安装、升级和卸载。 |
+| `3ee5ed0a` | [Electron、FFmpeg 和 D3DCompiler](electron-runtime.md#实物源码与替换) | 需确认 SDK 许可及下游条款，或在支持的 Windows 环境完成系统 DLL 回退验收。Mac 签名和替换仍需原生复验。 |
+
+Windows x64 使用 Node 24.24.0 和 npm 11.6.1。按锁安装后执行下列命令。定向 Node 88 项通过、2 项需 POSIX。Python 两组共 18 项通过、2 项跳过。`npm test` 最终应用 2,926 项通过、25 项跳过，Licia 两种模式各通过 606 项、4 项待测。一次全量运行的回环测试出现 `ECONNRESET`，单跑 `test/automation-server.test.cjs` 通过 10 项、跳过 1 项，整套重跑通过。lint、国际化、类型和差异格式检查通过。
+
+```sh
+node --test test/android-server-delivery.test.cjs test/android-server-build.test.cjs test/android-usb-sources.test.cjs test/host-libusb.test.cjs test/device-archive-preparation.test.cjs test/build.test.cjs test/release-pack.test.cjs test/electron-runtime.test.cjs test/audit-harmony-native.test.cjs
+python -B test/test_electron_runtime.py
+python -B test/test_nsis_stdutils.py
+npm test
+npm run lint
+npm run check:types
+git diff --check 10fcf956
+```
+
+## 逐文件标记和重建
+
+2026-12-13，任务 F，基线 `10fcf956`。直接浅取 [Genymobile 固定提交](https://github.com/Genymobile/scrcpy/tree/e5e58b1b307d92cbe3432431a9e22cd648f8d4d1)。其 `server` 树和首次导入的目录同为 `099dc61507f741708df8fc3637ff6a92d746de5d`。该提交有根 LICENSE，无独立 NOTICE。按 [Apache-2.0 第 4 条](https://www.apache.org/licenses/LICENSE-2.0)保留许可及原署名，在下列文件第二行写明 Scrcpy Plus 的修改或新增内容。替换原空行或注释分隔行，保留脚本首行和 Java 行号。
+
+| 相对上游的变化 | 文件及用途 |
+| --- | --- |
+| 修改 6 项 | `build_without_gradle.sh` 隔离输出并收集生成类，`Server.java` 关闭连接，`AudioDirectCapture.java` 处理录音失败，`DesktopConnection.java` 清理套接字，`CameraCapture.java` 限制启动等待，`SurfaceEncoder.java` 释放采集资源。 |
+| 新增 1 项 | `WorkspaceApps.java` 读取应用面板的元数据。 |
+
+[集中署名](../../vendor/scrcpy-server/ATTRIBUTION.txt)列出完整相对路径。交付脚本从上游和候选逐文件摘要得出变化清单，在补丁重放后的副本检查每个文件的标记及集中清单。新增、修改分开校验，删除须重新审查。缺项、重复、只在文件末尾追加标记均会失败。完整路径和说明写入 `verified.json` 的 `changeNotices`。
+
+Windows x64、Node 24.24.0、npm 11.6.1 按锁安装。[Temurin 17.0.21.1+2](https://github.com/adoptium/temurin17-binaries/releases/tag/jdk-17.0.21.1%2B2)、[Android Platform 35 r02](https://dl.google.com/android/repository/platform-35_r02.zip) 和 [Build Tools 35.0.0](https://dl.google.com/android/repository/build-tools_r35_windows.zip) 对应 [CI 的主版本](../../.github/actions/platform-toolchain/action.yml)。直接构建后，以当前生成器的声明和本机锁定的 USB 输入搭建临时 ASAR，执行[交付核验](#复验命令)。100 个上游文件重放为 101 个，重建 ZIP 与直接构建逐字节相等。另用 JDK 21 和 Android 36 构建的输出不同，复验需保留工具链。
+
+| 项目 | SHA-256 |
+| --- | --- |
+| 上游树 / 补丁后树 | `3b2e355ffcab2fa8ebe8382c1b8287066511e749b514462ba111bad84f7ff739` / `1b284ebc72bbdda5f1d5749a07742c06351510f5ca473acb23efba124ad488a2` |
+| Windows 生成的 server.patch | `223e4f4ec3880e927fe4ae45f73f8155ffa8df8b9566f01de9ddcff403fdca66` |
+| 本批 ATTRIBUTION.txt | `bb6b3db267351798c84dfcd88def763c663452127908a750778c11ecb5c4f0ee` |
+| scrcpy-server 全部 92,582 字节 | `7209111243f7926c5203481b55fc57a3a7b2fe342899cb4afc530758759f71b1` |
+
+**历史成品。** 按[公开 dev.7 清单](../releases/prereleases.md#v105-dev7)核对 Windows EXE 和 macOS arm64 ZIP，再解开资源目录。两包来自 `889245ceb737c34f9e80354acaf4fe686778d368`。两份服务端均与上表相同，`SOURCE.json` 均为 `cf9b1891…`。ASAR 分别为 `fe01bafc…` 和 `fc5f3f74…`。两包的 LICENSE 仍为首次导入的 `01c12035…`，声明中只有旧 LICENSE 段，均被当前安装检查拒绝。未改写历史包。临时 ASAR 只验证组件装配，仍须对同提交的正式安装目录执行下方全套命令。
+
+### 无安装包时复验源码
+
+按下文先准备 `UPSTREAM`、SDK 与 JDK。在仓库根目录的 Git Bash 中运行。先运行 `npm run check:desktop-notices`，将输出的 `Isolated desktop stages` 路径按 Git Bash 格式设为 `DESKTOP_CHECK`，使用其中已验过的 Windows 目标 ASAR。用 `sha256sum` 将报告的 `rebuiltSha256` 与另行解出的两份历史 `android/scrcpy-server` 比较，保留原安装包检查结果。
+
+```sh
+set -e
+npm run build:backends
+mkdir -p release/android-audit
+STAGE=$(mktemp -d release/android-audit/stage-XXXXXXXX)
+node --input-type=module - "$STAGE" "${DESKTOP_CHECK:?}/win32-x64/desktop-audit/isolated/app.asar" <<'JS'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { stagePlatformBackends } from './script/platform-backend-resources.mjs'
+const stage = path.resolve(process.argv[2])
+await stagePlatformBackends('resources', stage)
+await fs.copyFile(process.argv[3], path.join(stage, 'app.asar'))
+JS
+node script/check-android-server-delivery.mjs "$STAGE" "$UPSTREAM" release/android-audit
+```
+
 ## 固定版本的许可与署名
 
 2026-12-12，基线 `c1078a43`。按 [SOURCE.json](../../vendor/scrcpy-server/SOURCE.json) 选择 Genymobile 3.3.3。重新取得[固定提交归档](https://codeload.github.com/Genymobile/scrcpy/tar.gz/e5e58b1b307d92cbe3432431a9e22cd648f8d4d1)，摘要与下方 Windows 记录相同。归档中只有根目录的 LICENSE，未发现独立 NOTICE。上游 `server/` 与首次导入的 100 个文件逐项相同。重放 7 个路径的变更后，101 个文件与基线及工作区对应文件一致，补丁摘要仍为 `52f2f11e…`。
@@ -16,7 +81,7 @@
 
 使用合成服务端和真实暂存逻辑验证了缺少署名时安装检查会失败。[共享声明生成器](../../script/lib/vendor-notices.mjs)接入两份材料后，重新用其实际输出与原生声明生成测试 ASAR。`inspectAndroidServer` 通过，`checkUpstream` 对固定归档返回 `licenseIdentical: true`。此轮未编译服务端或验收正式安装包。下一步用干净源码重建并复验 Windows x64 和 macOS arm64 成品。
 
-本次只校正许可来源和交付材料，未改设备源码。分发修改后的源码时，还应按 [Apache-2.0 第 4 条](https://www.apache.org/licenses/LICENSE-2.0)逐文件复核变更标记。
+本批只校正许可来源和交付材料，后续记录见[逐文件标记和重建](#逐文件标记和重建)。
 
 ## Windows 源码复验
 

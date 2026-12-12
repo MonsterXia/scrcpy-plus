@@ -6,16 +6,24 @@
 
 | 里程碑 | 下一步 | 完成依据 |
 | --- | --- | --- |
-| [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | 优先处理 `CopyButton.tsx` 和共享类型，核对仓内截图、品牌资产、Apple 证书和第三方源码。 | 候选源码树有逐项许可依据，根许可和双语 README 清楚列出例外，桌面包沿用其当时的实际许可。 |
+| [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | [任务 A（#364）](docs/maintenance/electron-share-review.md) 已移除闲置控件并重写共享类型。集成后复跑源码核查，继续核对仓内截图、品牌资产、Apple 证书和第三方源码。 | 候选源码树有逐项许可依据，根许可和双语 README 清楚列出例外，桌面包沿用其当时的实际许可。 |
 | [二、完整桌面产品发行](docs/maintenance/mit-runbook.md#里程碑二-桌面产品) | 复验[桌面声明与 ASAR](docs/maintenance/desktop-notices.md)的双平台实际安装结果，核准或替换随包二进制。 | 同一提交的 Windows x64、macOS arm64 安装包及 CLI tgz 均完成[发行验收](docs/maintenance/mit-runbook.md#mit-发行收口)。 |
 
 本轮逐行复核发现，整文件匹配数为零仍可能保留历史实现。见[六项并行任务和复验方法](docs/maintenance/mit-runbook.md#待处理的许可事项)。
 
-任务 B 的本地候选 `31fc8d1c` 已补齐 `fs-extra`、`plist`、`@xmldom/xmldom` 的许可及署名，主进程用自有缓存替换 `lazy-val`，并独立重写 [Tango 的模逆元](docs/maintenance/desktop-notices.md#tango-的模逆元)。锁定 Vite 三路输出、双目标隔离 ASAR 和缺件回归已核对。还需同提交未签名 WDA、Windows 与 macOS 安装验收及[补充来源复核](docs/maintenance/desktop-notices.md)。未切换许可或发布版本。
+[任务 B 的桌面声明核查](https://github.com/MonsterXia/scrcpy-plus/pull/367)已补齐 `fs-extra`、`plist`、`@xmldom/xmldom` 的许可及署名，主进程用自有缓存替换 `lazy-val`，并独立重写 [Tango 的模逆元](docs/maintenance/desktop-notices.md#tango-的模逆元)。锁定 Vite 三路输出、双目标隔离 ASAR 和缺件回归已核对。还需同提交未签名 WDA、Windows 与 macOS 安装验收及[补充来源复核](docs/maintenance/desktop-notices.md)。未切换许可或发布版本。
+
+### 任务 F · Android 与桌面运行库
+
+基线 `10fcf956`。[Android 重建](docs/maintenance/android-delivery-audit.md#逐文件标记和重建)与两平台 dev.7 服务端一致。已补逐文件标记和 USB 源码附件，在 Windows 验证重链接、替换库与安装器插件。历史成品仍缺新材料。[任务 F 交接](docs/maintenance/android-delivery-audit.md#任务-f-交接)记录本地提交和回归。下一步核准 StdUtils 运行库及 D3DCompiler 分发条件或验证替代路线，再验同提交签名包。桌面组合许可未变。
 
 ## 鸿蒙主机与设备资源核查（2026-12-13）
 
 任务 C 已切换到 [OpenHarmony 官方 SDK Toolchains 26.0.0.38](docs/maintenance/hdc-distribution-provenance.md#官方预编译-hdc)。三平台 ZIP、原件及声明比对通过，[本地缓存](docs/build-guide.md)可离线恢复 HDC。Windows 实测 HDC 3.2.0f 加载项目重建库，CLI 与 hdckit 均返回空列表。Node 24.24.0 下定向回归 469 项通过、10 项跳过。三平台离线并发恢复与装配核验通过，两份 macOS 原件均通过签名区外字节自比对。下一步核准 SDK 拆分分发和重签范围，复验 macOS、USB 真机、转发与安装升级。
+
+### 任务 D 鸿蒙代理与视频
+
+2026-12-13，`f1e4195b` 将生产代理切到[华为云 ARM64 Hypium 1.1.3](docs/maintenance/hypium-provenance.md)，保留 wheel 许可、cJSON 署名和[原六库](docs/maintenance/hoscrcpy-provenance.md#头文件和内嵌函数)。Windows [真实文件离线回放](docs/maintenance/harmony-native-audit.md#任务-d-设备组件复验) 53 项通过，全量应用测试 2,931 项通过、18 项跳过。HDC 枚举 0 台设备。仍需核准拆分分发及设备复制范围，补真机、两平台安装升级和断连恢复验收。
 
 ### 切换前的核查
 

@@ -182,7 +182,7 @@ Canvas pointer 事件
   → src/main/lib/hdc/uitest.ts → UiDriver
 ```
 
-`getUiDriver()` 将资源 `uitestkit_sdk/uitest_agent_v1.1.0.so` 和版本 `1.1.0` 传给 CaptureUiDriver（继承真实 UiDriver）构造器，按设备缓存并合并并发初始化。资源版本与调用参数需要保持匹配。
+`getUiDriver()` 通过 `ScopedCaptureUiDriver` 向 `CaptureUiDriver` 传入 `uitestkit_sdk/uitest_agent_v1.1.3.so`、版本和 SHA-256，按设备缓存并合并并发初始化。文件名、版本和摘要由 `UiDriver.bundledAgentFile`、`bundledAgentVersion` 和 `bundledAgentSha256` 统一提供。待升级的活动守护先核对本地文件再进入前台恢复，发送前再次核对。
 
 `captureSessions.ts` 的每设备队列等待真实 UiDriver 操作完成，不因 renderer 消失或超时 race 提前放行。`CaptureUiDriver` 通过公共 on/off 精确管理自身捕获监听；关闭、导航、崩溃和 stop 请求立即本地退订，迟到启动完成后再补偿停止。stop 拒绝保留待确认 lease；前台下一 start 遇到明确控制传输错误时可尝试一次受限恢复，其他错误继续保留 lease。stop 的 stopped/released/obsolete 分别表示本 lease 停止已确认、仅释放无 lease token、旧 token 已失效，不能混称设备已停。`test/capture-sessions.test.cjs` 与 handler 回归保留真实依赖方法验证这些边界。
 

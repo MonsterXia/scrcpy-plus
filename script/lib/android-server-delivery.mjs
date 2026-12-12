@@ -12,7 +12,7 @@ const upstream = {
   version: '3.3.3',
 }
 const upstreamLicense = '5e6597827749877cca06765747bf29ed9205ed5021c6aec1ad42373711bcda05'
-const attributionDigest = 'e600873f1f7a0db9ac2b587297e1a83d12c798be719fa653e4edba77e7792e18'
+const attributionDigest = 'bb6b3db267351798c84dfcd88def763c663452127908a750778c11ecb5c4f0ee'
 
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 

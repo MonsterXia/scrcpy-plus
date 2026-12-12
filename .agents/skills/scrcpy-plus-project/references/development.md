@@ -35,6 +35,8 @@ iOS 签名和设备助手的资源清单记录普通文件的摘要、框架符�
 
 运行时 `IosHelper` 和构建共用 `script/ios-provisioning-resources.mjs`，始终校验成员类型、相对链接、空目录和 WDA 摘要，安装版允许签名后的原生文件摘要变化。`script/platform-backend-resources.mjs` 只把 Android 的 `scrcpy-server`、`SOURCE.json` 和 `LICENSE` 写入干净的暂存目录，封装和安装验收重验成员、服务端摘要及两份来源文件。Windows HDC 的重建脚本在解包后对 WinUSB 根集线器描述符表应用清零补丁，更新旧 Windows 缓存需重跑 `npm run init`。
 
+Android 主机 USB 另由 `script/lib/android-usb-sources.mjs` 从根锁文件对应的依赖生成 `resources/android-usb-source.tar.gz` 和 `resources/android-usb-NOTICE.txt`，保留 node-usb 的 C++ 封装、两平台 libusb 输入及 node-addon-api 头文件。封装前和安装后核验附件。`script/check-android-usb-relink.cjs` 从附件重建并替换测试副本的静态库。设备端的[交付核验](../../../../docs/maintenance/android-delivery-audit.md)另从固定上游重放补丁，逐文件检查修改标记并比对完整服务端。
+
 ## 首次准备与启动
 
 需要实际启动/构建时，在仓库根目录执行：
@@ -44,7 +46,7 @@ npm ci
 npm run init
 ```
 
-`npm run init` 调用 `npm run resources`，运行 `script/resources.mjs`。Windows/macOS 优先复用校验通过的 `resources/hdc` 或 `resources/hdc-cache/<目标>`。两处均不可用时通过 curl 自动下载[固定版本的 OpenHarmony 官方 SDK Toolchains](../../../../vendor/harmony-host/sdk.json)。HDC 与配套 libusb 由 `script/lib/pinned-zip.mjs` 按成员大小和摘要提取。Windows 初始化及 macOS 显式签名封装使用项目重建的 libusb。uitestkit 从单独的 ZIP 安装。仓内 hdckit 的默认路径与开发版共用 `resources/uitestkit_sdk`，不再内置另一份代理。桌面和投屏探针显式传入路径与 `UiDriver.bundledAgentSha256`。若需离线准备 HOScrcpy，运行 `node script/native-video-resources.mjs --archive <路径>`，支持[清单](../../../../vendor/native-video/manifest.json)固定的华为云 wheel（默认下载源）和 SDK JAR。升级旧缓存重跑 init。旧版升级基线按对应 tag 准备。[设备资源准备](../../../../docs/maintenance/echo-migration.md#设备资源准备)
+`npm run init` 调用 `npm run resources`，运行 `script/resources.mjs`。Windows/macOS 优先复用校验通过的 `resources/hdc` 或 `resources/hdc-cache/<目标>`。两处均不可用时通过 curl 自动下载[固定版本的 OpenHarmony 官方 SDK Toolchains](../../../../vendor/harmony-host/sdk.json)。HDC 与配套 libusb 由 `script/lib/pinned-zip.mjs` 按成员大小和摘要提取。Windows 初始化及 macOS 显式签名封装使用项目重建的 libusb。Hypium ARM64 1.1.3 与视频共用华为云 xdevice-devicetest 26.0.0.500 wheel。初始化按完整成员路径、长度和摘要提取代理与 wheel 许可，视频准备器独立核验六库。SDK JAR 仅用于视频。设备归档与离线升级回放见[设备交付核验](../../../../docs/maintenance/harmony-native-audit.md#任务-d-设备组件复验)。仓内 hdckit 的默认路径与开发版共用 `resources/uitestkit_sdk`，不再内置另一份代理。桌面和投屏探针显式传入路径与 `UiDriver.bundledAgentSha256`。若需离线准备 HOScrcpy，运行 `node script/native-video-resources.mjs --archive <路径>`，支持[清单](../../../../vendor/native-video/manifest.json)固定的华为云 wheel（默认下载源）和 SDK JAR。升级旧缓存重跑 init，单独使用探针前执行 `npm run build:vendor`。旧版升级基线按对应 tag 准备。[设备资源准备](../../../../docs/maintenance/echo-migration.md#设备资源准备)
 
 开发需要两个终端：
 

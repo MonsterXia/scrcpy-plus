@@ -1,62 +1,60 @@
-import {
-  OpenDialogOptions,
-  OpenDialogReturnValue,
-  SaveDialogOptions,
-  SaveDialogReturnValue,
-} from 'electron'
+// SPDX-License-Identifier: MIT
+import type * as Electron from 'electron'
 
 export interface IModalProps {
   visible: boolean
   onClose: () => void
 }
 
+// IPC signatures describe the main side. Preload's invoke wraps synchronous results.
+type Command<Args extends unknown[]> = (...args: Args) => void
+type FileDialog<Options, Selection> = (options: Options) => Promise<Selection>
+
 export type IpcGetLanguage = () => string
 export type IpcGetTheme = () => string
-export type IpcGetStore = (name: string) => any
-export type IpcSetStore = (name: string, val: any) => void
-export type IpcShowContextMenu = (x: number, y: number, template: any) => void
-export type IpcShowOpenDialog = (
-  options: OpenDialogOptions
-) => Promise<OpenDialogReturnValue>
-export type IpcShowSaveDialog = (
-  options: SaveDialogOptions
-) => Promise<SaveDialogReturnValue>
-export type IpcSendToWindow = (
-  name: string,
-  channel: string,
-  ...args: any[]
-) => void
-export type IpcOpenExternal = (url: string) => void
-export type IpcOpenPath = (path: string) => void
-export type IpcShowItemInFolder = IpcOpenPath
-export type IpcOpenWindow = (
-  url: string,
-  name?: string,
-  options?: {
-    width?: number
-    height?: number
-    minWidth?: number
-    minHeight?: number
-  }
-) => void
-export type IpcGetLogs = (requestId?: string) => string[]
 export type IpcIsCustomTitlebar = () => boolean
-export type IpcGetOpenFile = (ext: string) => string | void
-export type IpcResolveResources = (p: string) => string
+// The marker orders the snapshot relative to live output. Filtering happens in the viewer.
+export type IpcGetLogs = (requestId?: string) => string[]
 
-export interface IProcess {
-  name: string
-  pid: number
+// The same store bridge serves multiple windows with different value schemas.
+export type IpcGetStore = (key: string) => any
+export type IpcSetStore = Command<[key: string, value: any]>
+
+type WindowDimensions = Pick<
+  Electron.BrowserWindowConstructorOptions,
+  'width' | 'height' | 'minWidth' | 'minHeight'
+>
+
+export type IpcOpenWindow = Command<[url: string, name?: string, dimensions?: WindowDimensions]>
+export type IpcSendToWindow = Command<[name: string, channel: string, ...payload: any[]]>
+export type IpcShowContextMenu = Command<[x: number, y: number, template: any]>
+export type IpcShowVideo = Command<[url: string]>
+export type IpcOpenExternal = Command<[url: string]>
+
+export type IpcShowOpenDialog = FileDialog<Electron.OpenDialogOptions, Electron.OpenDialogReturnValue>
+export type IpcShowSaveDialog = FileDialog<Electron.SaveDialogOptions, Electron.SaveDialogReturnValue>
+export type IpcGetOpenFile = (extension: string) => string | void
+export type IpcGetFileIcon = (extension: string) => Promise<string>
+export type IpcResolveResources = (relativePath: string) => string
+export type IpcOpenPath = Command<[file: string]>
+export type IpcShowItemInFolder = Command<[file: string]>
+
+// Desktop process monitor. Extra samplers may supply only identity and usage.
+type ProcessUsage = {
   cpu: number
   memory: number
+}
+
+export interface IProcess extends ProcessUsage {
+  pid: number
   type: string
-  webContentsId?: number
+  name: string
   managed?: boolean
   creationTime?: number
+  webContentsId?: number
 }
-export type IpcGetProcessData = () => Promise<Array<IProcess>>
-export type IpcKillProcess = (pid: number, creationTime?: number) => void
-export type IpcOpenDevtools = (webContentsId: number) => void
-export type IpcGetCpuAndMem = () => Promise<{ cpu: number; memory: number }>
-export type IpcGetFileIcon = (ext: string) => Promise<string>
-export type IpcShowVideo = (url: string) => void
+
+export type IpcGetCpuAndMem = () => Promise<ProcessUsage>
+export type IpcGetProcessData = () => Promise<IProcess[]>
+export type IpcKillProcess = Command<[pid: number, creationTime?: number]>
+export type IpcOpenDevtools = Command<[webContentsId: number]>

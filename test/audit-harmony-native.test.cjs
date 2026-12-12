@@ -9,7 +9,7 @@ const { test } = require('node:test')
 
 const script = path.resolve(__dirname, '../script/audit-harmony-native.mjs')
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
-const agent = 'uitest_agent_v1.1.0.so'
+const agent = 'uitest_agent_v1.1.3.so'
 const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' })
 const checksPermissions = process.platform !== 'win32' && process.getuid() !== 0
 
@@ -112,7 +112,7 @@ async function fixture(t, target, signed = false) {
   const binary = windows ? 'hdc.exe' : 'hdc'
   const library = windows ? 'libusb_shared.dll' : 'libusb_shared.dylib'
   const original = windows ? Buffer.from('windows') : image(48)
-  const kit = { 'README.md': 'Hypium', 'minUiTestVersion.txt': '4.1.4.0', [agent]: 'agent' }
+  const kit = { 'xdevice-devicetest-LICENSE': 'wheel notice', [agent]: 'agent' }
   const pins = {
     [host.sha256]: { [binary]: digest(original), [library]: digest('vendor') },
     [sdk.sha256]: Object.fromEntries(Object.entries(kit).map(([name, bytes]) => [name, digest(bytes)])),
@@ -158,7 +158,7 @@ for (const target of ['darwin-arm64', 'darwin-x64', 'win32-x64']) {
     assert.equal(report.ok, true)
     assert.equal(report.redistribution, 'unverified')
     const windows = target === 'win32-x64'
-    assert.equal(report.files.length, windows ? 14 : 15)
+    assert.equal(report.files.length, windows ? 13 : 14)
     assert.equal(report.separateLibusbCheck.length, windows ? 4 : 0)
     assert.ok(report.files.every(item => item.match === 'exact' && item.sha256 === item.expectedSha256))
     assert.equal(report.files.filter(item => item.source.startsWith('devicetest/res/recorder/') &&
@@ -167,7 +167,8 @@ for (const target of ['darwin-arm64', 'darwin-x64', 'win32-x64']) {
     assert.equal(report.archivePins['native-video-sdk'].sha256, digest('jar'))
     assert.equal(report.archivePins.hdc.target, target.replace('darwin', 'mac').replace('win32', 'win'))
     assert.ok(report.files.some(item => item.source === (windows ? 'toolchains/hdc.exe' : 'toolchains/hdc')))
-    assert.ok(report.files.some(item => item.source === agent))
+    assert.ok(report.files.some(item => item.source === 'devicetest/res/prototype/native/' + agent))
+    assert.ok(report.files.some(item => item.source === 'xdevice_devicetest-26.0.0.500.dist-info/licenses/LICENSE'))
     if (windows) {
       await fs.unlink(resolve('hdc/libusb-source.zip'))
       assert.equal((await audit()).problems[0].path, 'hdc/libusb-source.zip')

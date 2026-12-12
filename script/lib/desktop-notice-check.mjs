@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { lstat, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { inspectDesktopAsar } from './desktop-asar.mjs'
+import { inspectAndroidUsbSources } from './android-usb-sources.mjs'
 import { desktopInventory, digest, readJson } from './desktop-inventory.mjs'
 import { desktopMaterials, materialPins, verifyMaterials } from './desktop-materials.mjs'
 import { deviceArchives } from '../resources.mjs'
@@ -58,7 +59,7 @@ async function verifyCredits(root, target, notices) {
   const windows = target.startsWith('win32-')
   for (const file of ['scrcpy-server/LICENSE', 'scrcpy-server/ATTRIBUTION.txt',
     'harmony-host/libusb-AUTHORS', 'harmony-host/libusb-COPYING', 'harmony-host/sdk-notices.txt',
-    'harmony-host/hdc-reference-notices.txt', 'native-video/LICENSE', 'native-video/README.md',
+    'harmony-host/hdc-reference-notices.txt', 'harmony-host/hypium-cjson-LICENSE', 'native-video/LICENSE', 'native-video/README.md',
     'native-video/xdevice-devicetest-LICENSE', 'native-video/embedded-reference-notices.txt']) {
     const text = await original('vendor/' + file)
     assert.ok(text.trim() && notices.includes(text), 'Missing platform notice: ' + file)
@@ -70,7 +71,7 @@ async function verifyCredits(root, target, notices) {
   for (const [heading, scope] of [
     ['OpenHarmony Device Connector (HDC) — ' + archives[0].target, 'Redistribution and re-signing rights remain unverified'],
     ['OpenHarmony SDK Toolchains ' + sdk.version, 'HDC ' + sdk.hdcVersion],
-    ['Hypium UITest device agent 1.1.0', 'Permission to redistribute this build and copy it to devices remains unverified.'],
+    [`Hypium UITest device agent ${archives[1].version} (ARM64)`, 'Permission to redistribute this build and copy it to devices remains unverified.'],
     ['HOScrcpy project LICENSE', 'embedded components and deployment to devices remains unverified.'],
   ]) {
     assert.ok(sections.some(item => item.includes(heading) && item.includes(scope)), 'Missing attribution or scope for ' + heading)
@@ -85,9 +86,15 @@ async function verifyCredits(root, target, notices) {
 // checks). Bind the loose, unchanged distribution materials to this build.
 async function copyInventory(root, stage, target, resources) {
   const base = path.join(stage, 'resources')
-  const expected = ['android', 'hdc', 'ios-provisioning', 'native-video', 'platform-backends.json', 'uitestkit_sdk']
+  const expected = ['android', 'android-usb-NOTICE.txt', 'android-usb-source.tar.gz', 'hdc', 'ios-provisioning',
+    'native-video', 'platform-backends.json', 'uitestkit_sdk']
   assert.deepEqual((await readdir(base)).sort(), expected, 'Unknown or missing staged resources')
-  const copies = {}
+  const kit = await inspectAndroidUsbSources(base)
+  if (resources) assert.deepEqual(await inspectAndroidUsbSources(resources), kit, 'Installed USB source kit differs')
+  const copies = {
+    'android-usb-NOTICE.txt': kit.noticeSha256,
+    'android-usb-source.tar.gz': kit.archiveSha256,
+  }
   async function compare(file, source, staged = path.join(base, file)) {
     const bytes = await readFile(path.join(source, file))
     assert.ok(bytes.length && (await lstat(staged)).isFile() && bytes.equals(await readFile(staged)), 'Invalid staged copy: ' + file)
@@ -97,8 +104,8 @@ async function copyInventory(root, stage, target, resources) {
     }
     copies[file] = digest(bytes)
   }
-  for (const file of ['android/LICENSE', 'android/SOURCE.json', 'platform-backends.json', 'uitestkit_sdk/README.md',
-    'uitestkit_sdk/minUiTestVersion.txt', 'ios-provisioning/THIRD_PARTY_NOTICES.txt']) {
+  for (const file of ['android/LICENSE', 'android/SOURCE.json', 'platform-backends.json',
+    'uitestkit_sdk/xdevice-devicetest-LICENSE', 'ios-provisioning/THIRD_PARTY_NOTICES.txt']) {
     await compare(file, path.join(root, 'resources'))
   }
   for (const name of ['LICENSE', 'xdevice-devicetest-LICENSE', 'README.md', 'manifest.json']) {

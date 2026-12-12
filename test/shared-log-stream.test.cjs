@@ -28,7 +28,8 @@ async function update(callback) {
   })
 }
 
-async function mount(t, useClipboardApi = true) {
+async function mount(t, useClipboardApi = true, translations = { t: key => key }) {
+  let theme = 'dark'
   const subscriptions = new Map()
   const reads = [], clears = [], copies = [], exports = []
   const clipboard = useClipboardApi ? { writeText: async text => copies.push(text) } : undefined
@@ -39,13 +40,14 @@ async function mount(t, useClipboardApi = true) {
     return true
   }
   const Component = load('src/share/renderer/terminal/components/Terminal.tsx', {
-    '../store': { theme: 'dark' },
-    '../../../common/i18n': { t: key => key },
-    '../../common/i18n': { t: key => key },
+    '../../../common/i18n': translations,
+    '../../common/i18n': translations,
     'common/theme': { fontFamilyCode: 'monospace' },
   }, {
     navigator: window.navigator,
     main: {
+      async getTheme() { return theme },
+      async getLanguage() { return 'en-US' },
       on(name, fn) { subscriptions.set(name, fn); return () => subscriptions.delete(name) },
       getLogs(id) { const req = deferred(id); reads.push(req); return req.promise },
       clearLogs(id) { const req = deferred(id); clears.push(req); return req.promise },
@@ -81,11 +83,42 @@ async function mount(t, useClipboardApi = true) {
   })
   return {
     host, reads, clears, copies, exports, click, search, filterLevel,
+    setTheme: value => update(() => {
+      theme = value
+      return subscriptions.get('updateTheme')()
+    }),
     marker: id => update(() => subscriptions.get('terminalLogBoundary')(id)),
     log: value => update(() => subscriptions.get('addLog')(value)),
     output: () => host.querySelector('[aria-label=applicationLogsOutput] pre')?.textContent ?? '',
   }
 }
+
+test('log results and search survive changes of language and window theme', async t => {
+  const translations = load('src/share/common/i18n.ts', {
+    './langs/en-US.json': require('../src/share/common/langs/en-US.json'),
+    './langs/zh-CN.json': require('../src/share/common/langs/zh-CN.json'),
+  })
+  const f = await mount(t, true, translations)
+  await f.marker(f.reads[0].id)
+  await update(() => f.reads[0].resolve(['first\nsecond']))
+  await f.search('second')
+  for (const [locale, title, copy, feedback] of [
+    ['en-US', 'Application Logs', 'Copy results', 'Copied'],
+    ['zh-CN', '应用日志', '复制结果', '已复制'],
+  ]) {
+    await update(() => translations.i18n.locale(locale))
+    for (const theme of ['light', 'dark']) {
+      await f.setTheme(theme)
+      assert.equal(f.host.querySelector('[data-tool-window]').dataset.theme, theme)
+      assert.equal(f.host.querySelector('h1').textContent, title)
+      assert.equal(f.host.querySelector('input[type=search]').value, 'second')
+      await f.click(copy)
+      assert.equal(f.host.querySelector('[role=status]').textContent, feedback)
+    }
+  }
+  assert.deepEqual(f.copies, Array(4).fill('second'))
+  assert.equal(f.reads.length, 1)
+})
 
 for (const first of ['marker', 'reply']) {
   test('equal live chunks crossing snapshot, ' + first + ' arrives first', async t => {

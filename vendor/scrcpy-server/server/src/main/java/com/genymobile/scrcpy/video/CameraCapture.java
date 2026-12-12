@@ -1,5 +1,5 @@
 package com.genymobile.scrcpy.video;
-
+// Modified by Scrcpy Plus to limit startup waits and close cameras and sessions that arrive late.
 import com.genymobile.scrcpy.AndroidVersions;
 import com.genymobile.scrcpy.Options;
 import com.genymobile.scrcpy.device.ConfigurationException;

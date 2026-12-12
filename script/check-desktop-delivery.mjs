@@ -11,6 +11,7 @@ import { Platform } from 'app-builder-lib/out/core.js'
 import { doMergeConfigs } from 'app-builder-lib/out/util/config/config.js'
 import { computeFileSets, computeNodeModuleFileSets, transformFiles } from 'app-builder-lib/out/util/appFileCopier.js'
 import { desktopFiles } from './lib/desktop-files.mjs'
+import { inspectAndroidUsbNotices } from './lib/android-usb-sources.mjs'
 import { npmRunner, readDesktopManifest, stageDesktopPackage } from './lib/desktop-distribution.mjs'
 import { writeDesktopNotices } from './lib/desktop-notices.mjs'
 import { checkDesktopNotices } from './lib/desktop-notice-check.mjs'
@@ -72,6 +73,7 @@ if (process.argv.includes('--review-inputs')) {
     const resources = path.join(stage, 'desktop-audit/isolated')
     await mkdir(resources)
     await assemble(stage, resources, target, manifest)
+    inspectAndroidUsbNotices(path.join(resources, 'app.asar'))
     console.log('Isolated ASAR', await checkDesktopNotices({ root, stage, target, resources, isolated: true }))
   }
 }

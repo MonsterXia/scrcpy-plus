@@ -1,5 +1,5 @@
 package com.genymobile.scrcpy;
-
+// Modified by Scrcpy Plus to close the desktop connection even if shutdown or joining fails.
 import com.genymobile.scrcpy.audio.AudioCapture;
 import com.genymobile.scrcpy.audio.AudioCodec;
 import com.genymobile.scrcpy.audio.AudioDirectCapture;

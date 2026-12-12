@@ -1,5 +1,5 @@
 package com.genymobile.scrcpy.device;
-
+// Modified by Scrcpy Plus to clean up sockets on failure and retain suppressed exceptions.
 import com.genymobile.scrcpy.control.ControlChannel;
 import com.genymobile.scrcpy.util.IO;
 import com.genymobile.scrcpy.util.StringUtils;

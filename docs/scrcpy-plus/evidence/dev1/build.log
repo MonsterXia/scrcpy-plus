@@ -111,53 +111,26 @@ More info: https://sass-lang.com/d/if-function
 
 DEPRECATION WARNING [if-function]: The Sass if() syntax is deprecated in favor of the modern CSS syntax.
 
-Suggestion: if(sass($class == ":root"): (color-primary-bg: color.adjust($color-primary, $lightness: 25%), color-bg-container-darker: color.adjust($color-bg-container, $lightness: -5%), color-bg-container-lighter: color.adjust($color-bg-container, $lightness: 5%)); else: (color-primary-bg: color.adjust($color-primary, $lightness: -25%), color-bg-container-darker: color.adjust($color-bg-container-dark, $lightness: -5%), color-bg-container-lighter: color.adjust($color-bg-container-dark, $lightness: 5%)))
+[Sass source and suggestion omitted. Original: 10fcf956 docs/scrcpy-plus/evidence/dev1/build.log lines 114-136]
 
 More info: https://sass-lang.com/d/if-function
 
-   ╷
-36 │ ┌         if(
-37 │ │           $class == ':root',
-38 │ │           (
-39 │ │             color-primary-bg: color.adjust($color-primary, $lightness: 25%),
-40 │ │             color-bg-container-darker:
-41 │ │               color.adjust($color-bg-container, $lightness: -5%),
-42 │ │             color-bg-container-lighter:
-43 │ │               color.adjust($color-bg-container, $lightness: 5%),
-44 │ │           ),
-45 │ │           (
-46 │ │             color-primary-bg: color.adjust($color-primary, $lightness: -25%),
-47 │ │             color-bg-container-darker:
-48 │ │               color.adjust($color-bg-container-dark, $lightness: -5%),
-49 │ │             color-bg-container-lighter:
-50 │ │               color.adjust($color-bg-container-dark, $lightness: 5%),
-51 │ │           )
-52 │ └         )
-   ╵
     src/share/renderer/main.scss 36:9  root stylesheet
 
 DEPRECATION WARNING [if-function]: The Sass if() syntax is deprecated in favor of the modern CSS syntax.
 
-Suggestion: if(sass($class == ":root"): "light"; else: "dark")
+[Sass source and suggestion omitted. Original: 10fcf956 docs/scrcpy-plus/evidence/dev1/build.log lines 141-148]
 
 More info: https://sass-lang.com/d/if-function
 
-   ╷
-54 │       if($class == ':root', 'light', 'dark')
-   │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   ╵
     src/share/renderer/main.scss 54:7  root stylesheet
 
 DEPRECATION WARNING [if-function]: The Sass if() syntax is deprecated in favor of the modern CSS syntax.
 
-Suggestion: if(sass($theme == "dark"): "-dark"; else: "")
+[Sass source and suggestion omitted. Original: 10fcf956 docs/scrcpy-plus/evidence/dev1/build.log lines 153-160]
 
 More info: https://sass-lang.com/d/if-function
 
-  ╷
-7 │   $suffix: if($theme == 'dark', '-dark', '');
-  │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  ╵
     src/share/renderer/mixin.scss 7:12  @use
     src/share/renderer/main.scss 2:1    root stylesheet
 

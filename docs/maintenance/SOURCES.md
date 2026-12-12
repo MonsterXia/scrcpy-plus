@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-13，任务 A [#360](https://github.com/MonsterXia/scrcpy-plus/issues/360) 以 `10fcf956` 为基线。[共享源码复核](electron-share-review.md)记录本地候选 `66663608` 的[上游固定修订](https://github.com/liriliri/electron-share/tree/f9898acb070bbadb7d9b9ea2b72ec2e40c26e943)、[62 项处置](evidence/electron-share.tsv)、[跨文件复验](evidence/check-electron-share.py)、[调用样例](../../test/fixtures/shared-ipc.ts)与[双语窗口复验](evidence/check-shared-windows.cjs)。保留 Echo / surunzi 署名，未取得 electron-share 快照的单独 MIT 授权。
+
 2026-12-13，按 [OpenHarmony SDK Manager](https://repo.harmonyos.com/sdkmanager/v5/ohos/getSdkList) 的 API 26 正式通道固定[三平台 Toolchains 26.0.0.38](../../vendor/harmony-host/sdk.json)。[取件与验证](hdc-distribution-provenance.md#官方预编译-hdc)记录预编译 HDC 3.2.0f、两种 libusb 及安装验收范围。[离线脚本](evidence/check-hdc-sdk.py)核对归档及对应的 [SDK 声明](../../vendor/harmony-host/sdk-notices.txt)。
 
 2026-12-13，维护方明确以 MIT 作为 Scrcpy Plus 主许可，保留合规第三方组件及其原有条款。[迁移手册](mit-runbook.md#待处理的许可事项)分开记录公开源码和桌面产品的验收范围。对照 [`3d0720b` 导入快照](echo-migration.md#两个外部-gitlink-的来源核对)和[主干 `94cc7ae0`](https://github.com/MonsterXia/scrcpy-plus/commit/94cc7ae0da1fc5a1ece146b1acc3764e6ccf4c2d)，复核[闲置控件](shared-toolbar-icon-migration.md)、[编译期类型](shared-preload-migration.md)、[外部贡献及截图](external-contributions.md#分开处理的来源)及[签名器证书](ios-signing-migration.md)。#87、#109 的原创部分已获维护方确认，根许可及桌面署名更新见 [#362](https://github.com/MonsterXia/scrcpy-plus/pull/362)。
@@ -7,6 +9,7 @@
 同日，按[构建入口](../../script/build.mjs)在内存中组合[桌面声明](../../script/lib/vendor-notices.mjs)与[鸿蒙声明](../../script/lib/harmony-native-notices.mjs)，逐项对照[锁定依赖](../../package-lock.json)的许可原件。三项缺失及验证边界见[复验记录](mit-runbook.md#源码与声明复验)。另见 [MIT 正文](../../LICENSES/MIT.txt)、[AGPL 第 5 条](https://opensource.org/license/agpl-3.0)、[Apache-2.0 第 4 条](https://www.apache.org/licenses/LICENSE-2.0)、[LGPL-2.1 第 6 条](https://opensource.org/license/lgpl-2-1)及 [GitHub 许可识别说明](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)。各组件适用范围仍按来源和实际交付内容核对。
 
 2026-12-13，任务 B 按 [#361](https://github.com/MonsterXia/scrcpy-plus/issues/361) 在 `10fcf956` 复现并补齐三项声明。[桌面核查记录](desktop-notices.md)索引[更新器惰性缓存替换](desktop-notices.md#更新器的惰性缓存)、[Tango 求逆实现](desktop-notices.md#tango-的模逆元)、实际 Vite 输出、外置包、[原文摘要](../../vendor/desktop-notices/reviewed.json)、补充来源和双目标隔离 ASAR。尚待同提交双平台实际安装复验。
+2026-12-13，任务 D，`3833513d`、`f1e4195b`。现用 ARM64 Hypium 1.1.3 与六库共用[华为云 xdevice-devicetest 26.0.0.500 wheel](https://mirrors.huaweicloud.com/repository/pypi/xdevice-devicetest/26.0.0.500/xdevice_devicetest-26.0.0.500-py3-none-any.whl)。[离线程序](evidence/check-harmony-device-sources.py)按 RECORD 和成员清单核验代理与许可，另验 dev.5 旧 ZIP。对照[华为安装指南](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/hypium-python-guidelines/)及[开发者服务协议](https://developer.huawei.com/consumer/en/doc/start/agreement-0000001052728169/)，核查[代理的 cJSON 声明与版本参数](hypium-provenance.md#内嵌-cjson)、[六库的 SDK 与 wheel 部署证据](hoscrcpy-provenance.md#sdk-与桌面部署对照)及 [OpenHarmony 固定原件](evidence/hoscrcpy-references.tsv)。[设备组件复验](harmony-native-audit.md#任务-d-设备组件复验)区分实际文件、模拟传输和待核准的分发范围。
 
 2026-12-13，基线 `94cc7ae0`。补核 [HDC 三个平台的源码目标及 Winpthreads](hdc-distribution-provenance.md#主机源码构建与-windows-运行库)、[Hypium 32 份归档](hypium-provenance.md)、[HOScrcpy 上游加载逻辑和内嵌函数](hoscrcpy-provenance.md)。离线材料见 [HDC 清单](evidence/hdc-sources.tsv)、[Hypium 清单](evidence/hypium-sources.tsv)、[原有设备清单](evidence/harmony-device-sources.tsv)和[视频库复验程序](evidence/hoscrcpy-wheel.py)。[交付核对](harmony-native-audit.md#当前构建和安装)记录本轮实测范围和剩余工作。
 
@@ -17,6 +20,8 @@
 2026-12-12，基线 [#358](https://github.com/MonsterXia/scrcpy-plus/pull/358) 的 `c1078a43`。维护方授权调整项目自有实现的许可，范围见[根许可](../../LICENSE)。保留原版 [AGPL](../../LICENSES/AGPL-3.0.txt) 和适用的第三方条款。依据七次提交、路径沿革和实质留存登记[外部贡献](external-contributions.md)。[GitHub 的改授说明](https://opensource.guide/legal/)用于区分项目授权与其他权利人的贡献。未将 Git 账号视作权属凭据。
 
 本次并行复核[七模块签名器及附件](ios-signing-migration.md)、[独立 CLI/MCP 输入](cli-mcp-migration.md)、[Android 3.3.3 原文及署名](android-delivery-audit.md)、[设备列表品牌图案](echo-asset-provenance.md#设备列表的第三方图案)，并补充[随包原生声明](mit-source-audit.md#本次处置)。核验边界、结果和下一步见 [MIT 手册](mit-runbook.md#当前进度)。
+
+2026-12-13，任务 F 以 `10fcf956` 和[公开 dev.7 两平台附件](../releases/prereleases.md#v105-dev7)复核 [Genymobile 补丁与重建](android-delivery-audit.md#逐文件标记和重建)、[node-usb 静态重链接](android-usb-relink.md#随包源码和安装检查)、[HDC 动态库](harmony-native-audit.md#主机-libusb-的声明与替换)、[StdUtils 上游归档与 CRT 对象](nsis-distribution.md#stdutils-和-vc6-对象复核)、[Electron、Chromium FFmpeg 和微软 SDK](electron-runtime.md#microsoft-d3dcompiler-的范围)。[交接记录](android-delivery-audit.md#任务-f-交接)区分历史实物、试验和仍需核准的发行条件。
 
 2026-12-12，按用户要求[清理四份非运行时文件](echo-shared-runtime.md#四份非运行时文件清理)。按应用构建配置保留 Vite 类型，确认两个旧组件只供测试或已无引用。目录表单改由[独立夹具](../../test/fixtures/luna-styles/setting-path.tsx)提供。复验 199 个上游文件、41 个生产输出及 Windows Electron 双语、双主题交互。
 

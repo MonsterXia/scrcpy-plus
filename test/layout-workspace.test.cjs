@@ -86,7 +86,6 @@ async function fixture(t, realSplit = false) {
       },
       'share/renderer/components/ToolbarIcon': ({ title, disabled, onClick }) =>
         h('button', { disabled, onClick }, title),
-      'share/renderer/components/CopyButton': () => null,
       'common/util': { t: (key) => key },
       'share/renderer/lib/util': { notify() {} },
       'licia/download': (...args) => downloaded.push(args),

@@ -36,7 +36,7 @@ async function fixture(t) {
     'LICENSES/MIT.txt', 'LICENSES/AGPL-3.0.txt', 'src/renderer/icon/LICENSE',
     'vendor/scrcpy-server/LICENSE', 'vendor/scrcpy-server/ATTRIBUTION.txt',
     ...['members.json', 'sdk.json', 'notice-inputs.json', 'libusb-COPYING', 'libusb-AUTHORS', 'sdk-notices.txt',
-      'hdc-reference-notices.txt', 'hdc-winpthreads-reference.txt'].map(name => 'vendor/harmony-host/' + name),
+      'hdc-reference-notices.txt', 'hdc-winpthreads-reference.txt', 'hypium-cjson-LICENSE'].map(name => 'vendor/harmony-host/' + name),
     ...['manifest.json', 'README.md', 'LICENSE', 'embedded-reference-notices.txt', 'xdevice-devicetest-LICENSE']
       .map(name => 'vendor/native-video/' + name),
   ]) write(file, fs.readFileSync(file))

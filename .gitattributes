@@ -11,6 +11,7 @@ vendor/native-video/embedded-reference-notices.txt whitespace=-blank-at-eol conf
 # OpenSSL AUTHORS.md uses a seven-character heading underline.
 vendor/harmony-host/hdc-reference-notices.txt whitespace=cr-at-eol conflict-marker-size=8
 vendor/harmony-host/sdk-notices.txt whitespace=-blank-at-eol,-blank-at-eof
+vendor/harmony-host/hypium-cjson-LICENSE whitespace=-blank-at-eof
 # Preserve whitespace and final blank lines in the upstream libusb license.
 vendor/harmony-host/libusb-COPYING whitespace=-blank-at-eol,-blank-at-eof
 

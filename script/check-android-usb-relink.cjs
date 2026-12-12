@@ -62,22 +62,15 @@ function wrapperObjects() {
   return Object.fromEntries(objects.map(file => [file, digest(path.join(wrapperDir, file))]))
 }
 
-try {
+async function verify() {
+  const { inspectAndroidUsbNotices, inspectAndroidUsbSources } = await import('./lib/android-usb-sources.mjs')
+  const licenses = inspectAndroidUsbNotices(archive)
+  const kit = await inspectAndroidUsbSources(resources, temporary)
   probe('', false, 0)
   probe('', true, 0)
-  for (const name of ['node-addon-api', 'usb']) {
-    const source = path.resolve('node_modules', name)
-    assert.equal(require(path.join(source, 'package.json')).version, lock.packages['node_modules/' + name].version)
-    fs.cpSync(source, path.join(modules, name), { recursive: true,
-      filter: file => !['build', 'prebuilds'].includes(path.relative(source, file).split(path.sep)[0]) })
-  }
-  for (const file of ['libusb.gypi', 'libusb/libusb/core.c', 'dist/usb/bindings.js']) {
-    assert.ok(asar.extractFile(archive, path.join('node_modules', 'usb', file)).equals(fs.readFileSync(path.join(usb, file))),
-      'Installed USB source differs: ' + file)
-  }
   const args = ['configure', '--release', '--target=' + version]
   if (headers) args.push('--nodedir=' + fs.realpathSync(headers))
-  else args.push('--dist-url=https://electronjs.org/headers', '--devdir=' + path.join(os.homedir(), '.electron-gyp'))
+  else args.push('--dist-url=https://electronjs.org/headers', '--devdir=' + path.join(temporary, 'headers'))
   build(...args)
   build('build', '--release')
   const control = wrapperObjects()
@@ -90,7 +83,9 @@ try {
   if (keepIn) fs.writeFileSync(path.join(temporary, 'stock-core.c'), source)
   const signature = /int API_EXPORTED libusb_has_capability\(uint32_t capability\)\r?\n\{/g
   assert.equal([...source.matchAll(signature)].length, 1)
-  fs.writeFileSync(core, source.replace(signature, '$&\n\tif (capability == 0x7153) return 1;'))
+  const date = new Date().toISOString().slice(0, 10)
+  fs.writeFileSync(core, source.replace(signature,
+    '$&\n\t/* Scrcpy Plus ' + date + ': local relink probe. */\n\tif (capability == 0x7153) return 1;'))
   build('build', '--release')
   assert.deepEqual(wrapperObjects(), control, 'node-usb wrapper objects changed')
   const after = digest(binary)
@@ -102,11 +97,13 @@ try {
       const { version, resolved, integrity } = lock.packages['node_modules/' + name]
       return [name, { version, resolved, integrity }]
     })),
-    packaged, wrapperObjects: control, before, after,
+    licenses, kit, packaged, wrapperObjects: control, before, after,
   }
   console.log(JSON.stringify(report, null, 2))
   if (keepIn) fs.writeFileSync(path.join(temporary, 'verified.json'), JSON.stringify(report, null, 2) + '\n')
-} finally {
+}
+
+verify().finally(() => {
   if (keepIn) console.log('Retained USB build directory: ' + temporary)
   else fs.rmSync(temporary, { recursive: true, force: true })
-}
+})

@@ -13,10 +13,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-AGENT = "uitest_agent_v1.1.0.so"
+AGENT = "uitest_agent_v1.1.3.so"
+AGENT_SHA = "6a76d6047b367b0e00be627daf212d3baa5b20566131cbe298abe7cdf6639b53"
+OLD_AGENT = "uitest_agent_v1.1.0.so"
 ZIP = "uitestkit_sdk-1.1.0.zip"
 JAR = "hosScrcpy-1.0.18-beta.jar"
 WHEEL = "xdevice_devicetest-26.0.0.500-py3-none-any.whl"
+DIST_INFO = "xdevice_devicetest-26.0.0.500.dist-info/"
 LICENSE = "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
 
 
@@ -36,7 +39,7 @@ def rows(path):
 
 def checked_wheel(archive):
     """Check every RECORD digest and length, including the license and ELF files."""
-    prefix = "xdevice_devicetest-26.0.0.500.dist-info/"
+    prefix = DIST_INFO
     index = prefix + "RECORD"
     files = {name: archive.read(name) for name in archive.namelist()}
     remaining = set(files)
@@ -69,59 +72,75 @@ def compare(directory, resources):
     history = rows(HERE.parent / "dev5-native.tsv")
 
     def compare_history(component, relative, data):
-        check((resources / relative).read_bytes() == data, relative)
         matches = [row for row in history if row["component"] == component
                    and row["member"].endswith("/" + relative)]
         check(sorted(row["platform"] for row in matches) == ["macos-arm64", "windows-x64"], relative)
         for row in matches:
             check((row["sha256"], int(row["bytes"])) == (sha(data), len(data)), row["member"])
 
-    members = json.loads((ROOT / "vendor/harmony-host/members.json").read_text())[hashes[ZIP]]
+    # dev.5 shipped all three mirror members. None belong to the current resource directory.
     with zipfile.ZipFile(verified(ZIP)) as mirror:
-        check(sorted(mirror.namelist()) == sorted(members), ZIP)
-        for name, digest in members.items():
-            check(sha(mirror.read(name)) == digest, name)
-        agent = mirror.read(AGENT)
-    compare_history("Hypium", "uitestkit_sdk/" + AGENT, agent)
-    check(not (ROOT / "vendor/packages/hdckit/uitestkit_sdk" / AGENT).exists(), "duplicate hdckit agent")
+        check(sorted(mirror.namelist()) == ["README.md", "minUiTestVersion.txt", OLD_AGENT], ZIP)
+        for name in mirror.namelist():
+            compare_history("Hypium", "uitestkit_sdk/" + name, mirror.read(name))
+        historical = mirror.read(OLD_AGENT)
+
+    with zipfile.ZipFile(verified(WHEEL)) as archive:
+        files = checked_wheel(archive)
+    agent = files["devicetest/res/prototype/native/" + AGENT]
+    check(sha(agent) == AGENT_SHA, "production 1.1.3")
+    selected = {AGENT: agent, "xdevice-devicetest-LICENSE": files[DIST_INFO + "licenses/LICENSE"]}
+    members = json.loads((ROOT / "vendor/harmony-host/members.json").read_bytes())
+    check(hashes[ZIP] not in members, "historical ZIP in current index")
+    check(members.get(hashes[WHEEL]) == {name: sha(data) for name, data in selected.items()},
+          "production Hypium members")
+    sdk = resources / "uitestkit_sdk"
+    check(not sdk.is_symlink() and {path.name for path in sdk.iterdir()} == set(selected), sdk)
+    for name, data in selected.items():
+        path = sdk / name
+        check(not path.is_symlink() and path.is_file() and path.read_bytes() == data, path)
+    for name in (OLD_AGENT, AGENT):
+        check(not (ROOT / "vendor/packages/hdckit/uitestkit_sdk" / name).exists(), "duplicate hdckit agent")
 
     # Check even renamed files of the same length in the other top-level archives.
-    candidate = "6a76d6047b367b0e00be627daf212d3baa5b20566131cbe298abe7cdf6639b53"
     matching_packages = []
 
     def compare_member(name, member, data):
-        check(data != agent, (name, member))
-        if member.endswith(("uitest_agent_v1.1.3.so", "uitest_agent_1.1.3.so")) and sha(data) == candidate:
+        check(data != historical, (name, member))
+        if data == agent:
+            check(member.endswith((AGENT, "uitest_agent_1.1.3.so")), (name, member))
             matching_packages.append(name)
 
+    sizes = {len(historical), len(agent)}
     for name in sorted(hashes.keys() - {ZIP}):
         if name.endswith(".tar.gz"):
             with tarfile.open(fileobj=verified(name), mode="r:gz") as tar:
                 for item in tar:
-                    if item.isfile() and (item.size == len(agent) or item.name.endswith("1.1.3.so")):
+                    if item.isfile() and (item.size in sizes or item.name.endswith("1.1.3.so")):
                         compare_member(name, item.name, tar.extractfile(item).read())
         else:
             with zipfile.ZipFile(verified(name)) as archive:
                 for item in archive.infolist():
-                    if item.file_size == len(agent) or item.filename.endswith("1.1.3.so"):
+                    if item.file_size in sizes or item.filename.endswith("1.1.3.so"):
                         compare_member(name, item.filename, archive.read(item))
     expected = [row["file"] for row in pins if row["url"].startswith("https://mirrors.huaweicloud.com/")]
     check(len(expected) == 7 and matching_packages == sorted(expected + ["hosScrcpy-1.0.10-beta.jar"]),
-          "1.1.3 candidate")
+          "production 1.1.3 sources")
 
     old = "raw.githubusercontent.com-5.0.7.200.tar.gz"
     check(hashes[old] == hashes["public.uiauto.devsleep.com-5.0.7.200.tar.gz"], "5.0.7 copies")
     with tarfile.open(fileobj=verified(old), mode="r:gz") as tar:
         prefix = "xdevice-devicetest-5.0.7.200/"
-        different = tar.extractfile(prefix + "res/prototype/native/" + AGENT).read()
+        different = tar.extractfile(prefix + "res/prototype/native/" + OLD_AGENT).read()
         check(sha(tar.extractfile(prefix + "LICENSE").read()) == LICENSE, old)
     check(sha(different) == "950df1c67e0e611808c05a6f85589e93488278a5e4e20b6573665b247fe2da27", old)
     for version in ("4", "9"):
         with zipfile.ZipFile(verified(f"hosscrcpy-1.0.{version}-beta.jar")) as jar:
             check(jar.read("uitest_agent.so") == different, version)
-    for data in (agent, different):
+    for label, data in (("dev.5 " + OLD_AGENT, historical), ("5.0.7.200 " + OLD_AGENT, different),
+                        ("production " + AGENT, agent)):
         note = data.index(bytes.fromhex("040000001000000003000000474e5500")) + 16
-        print(AGENT, len(data), sha(data), "GNU build ID", data[note:note + 16].hex())
+        print(label, len(data), sha(data), "GNU build ID", data[note:note + 16].hex())
 
     video = json.loads((ROOT / "vendor/native-video/manifest.json").read_text())
     check(hashes[JAR] == video["sha256"] and hashes[WHEEL] == video["wheel"]["sha256"]
@@ -129,8 +148,6 @@ def compare(directory, resources):
           and len({lib["file"] for lib in video["libraries"]}) == 6, "SDK manifest")
     with zipfile.ZipFile(verified("HOScrcpy.zip")) as bundle:
         check(sha(bundle.read("HOScrcpy/libs/hosScrcpy-1.0.15-beta.jar")) == hashes[JAR], "nested SDK")
-    with zipfile.ZipFile(verified(WHEEL)) as archive:
-        files = checked_wheel(archive)
     with zipfile.ZipFile(verified(JAR)) as jar:
         check(sha(jar.read("uitest_agent_1.1.3.so")) ==
               "aa9b11f0bf7d2118f3fa323f1bf3961c19ebe12bdf544a90dc0f6ccdd72b482b", "SDK 1.1.3 variant")
@@ -139,10 +156,12 @@ def compare(directory, resources):
             data = jar.read(lib["entry"])
             check((len(data), sha(data)) == (lib["size"], lib["sha256"]), name)
             check(data == files[video["wheel"]["prefix"] + name], name)
+            check((resources / "native-video" / name).read_bytes() == data, name)
             compare_history("HOScrcpy", "native-video/" + name, data)
             print(name, sha(data))
     print("18 archives checked. 6 video libraries matched.")
-    print("Only the mirror ZIP contained the exact production 1.1.0 bytes among direct members.")
+    print("Production 1.1.3 and its package license matched the wheel and current resources.")
+    print("Only the mirror ZIP contained the exact dev.5 1.1.0 bytes among direct members.")
 
 
 if __name__ == "__main__":

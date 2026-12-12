@@ -1,0 +1,63 @@
+path	status	consumer	basis
+README.md	removed	旧共享库介绍	5ecdb184 已由项目指南替代
+common/i18n.ts	replaced	菜单和窗口翻译	#118 语言、键路径及插值
+common/langs/en-US.json	replaced	英文菜单及窗口	#118、3ba07002、bd5dfc63，本批移除 5 个闲置键，见词典对照
+common/langs/zh-CN.json	replaced	简中菜单及窗口	#118、3ba07002、bd5dfc63，本批移除 5 个闲置键，见词典对照
+common/log.ts	replaced	主进程和窗口日志	#118 阈值、时间及级别，Licia Logger 另计
+common/types.ts	replaced	两层 preload、主进程、弹窗和进程采样	本批按桌面契约重建 24 项编译期导出
+common/util.ts	replaced	开发开关、平台样式	#118 Vite 模式和 Licia detectOs 平台值
+main/index.ts	replaced	主进程启动	#358 单实例与初始化顺序
+main/lib/autoLaunch.ts	removed	旧登录启动模块	fb48b8da 清理未注册入口
+main/lib/contextMenu.ts	replaced	主进程原生菜单	#162 宿主坐标、发起页与事件标识
+main/lib/ipc.ts	replaced	共享请求注册	#308 原生文件、跨窗和存储请求
+main/lib/language.ts	replaced	语言读取和切换	#118 设置优先、系统回退
+main/lib/store.ts	replaced	临时数据和窗口存储	#308 内存事件及本地设置
+main/lib/theme.ts	replaced	主题读取和切换	#118 系统与窗口通知
+main/lib/updater.ts	replaced	应用更新	30857ba2、3ba07002、7fe0e246，见 #358 复核
+main/lib/util.ts	replaced	资源定位、IPC 与主题	#358 开发路径、解包路径与应答
+main/lib/window.ts	replaced	桌面窗口工厂	#127 生命周期与显示器边界
+main/window/about.ts	replaced	关于窗口	#139 复用和聚焦
+main/window/process.ts	replaced	进程工具窗口	#140 采样、管理权限与进程身份
+main/window/terminal.ts	replaced	日志工具窗口	#136 缓存、边界事件与窗口重开
+main/window/video.ts	replaced	媒体预览窗口	#137 会话和 URL 更新
+preload/main.ts	replaced	共享 IPC 桥	#120 同名请求及事件清理
+preload/node.ts	replaced	文件与本地服务桥	#120 Node 方法参数与返回值
+preload/preload.ts	replaced	标题栏与拖放	#120 文档初始化、主题和文件路径
+preload/util.ts	replaced	两层预加载的 invoke	#120 保留泛型和异步结果
+renderer/about/App.module.scss	replaced	关于页面	#139 图标和版本布局
+renderer/about/App.tsx	replaced	关于路由	#139 产品信息与明暗图标，图案授权另核
+renderer/assets/MiSans-Regular.ttf	removed	旧字体	970c9f0e 改用系统字体
+renderer/components/CopyButton.tsx	removed	无生产调用	本批清除旧定义与三个测试替身
+renderer/components/FilePreview.module.scss	replaced	文件预览	#137 预览和错误状态布局
+renderer/components/FilePreview.tsx	replaced	文件面板	#137 按文件类别处理预览
+renderer/components/SettingPath.module.scss	removed	旧目录选择控件	#358 仅保留独立样式验收夹具
+renderer/components/SettingPath.tsx	removed	旧目录选择控件	#358 仅保留独立样式验收夹具
+renderer/components/ToolbarIcon.tsx	replaced	鸿蒙和原生投屏工具栏	#145 禁用、键盘及无障碍名称
+renderer/components/loading.tsx	removed	旧加载提示	89a3b742 移除，工作区另用状态图标
+renderer/components/setting.module.scss	removed	旧设置表单	#358 无生产导入
+renderer/components/setting.tsx	removed	旧设置表单	#358 无生产导入
+renderer/lib/contextMenu.ts	replaced	右键菜单与回调	#169 递归序列化、事件标识与回调管理
+renderer/lib/hooks.ts	replaced	尺寸变化监听	346f1781 更换监听与卸载逻辑，见 #358
+renderer/lib/util.ts	replaced	通知和文件拖放	#358 全屏宿主、字节范围与标题栏高度
+renderer/luna.scss	replaced	共享控件	#358 叠层、通知及日志色阶
+renderer/main.scss	replaced	全部桌面窗口	#358 主题变量、滚动条与工具栏
+renderer/main.ts	replaced	窗口入口	#358 平台类及开发快捷键
+renderer/mixin.scss	replaced	颜色变量发布	346f1781 由主题表输出两组变量
+renderer/process/App.module.scss	replaced	进程窗口布局	#140 工具窗内容区
+renderer/process/App.tsx	replaced	进程路由	#140 工具栏、表格和图表
+renderer/process/components/Graph.module.scss	replaced	CPU 和内存图	#140 指标面板布局
+renderer/process/components/Graph.tsx	replaced	CPU 和内存图	#140 采样周期、失败和卸载
+renderer/process/components/ProcessManager.module.scss	replaced	进程表	#140 表格与状态布局
+renderer/process/components/ProcessMananger.tsx	replaced	进程表	#140 选择及列排序，沿用历史路径拼写
+renderer/process/components/Toolbar.module.scss	replaced	进程操作区	#140 筛选及按钮布局
+renderer/process/components/Toolbar.tsx	replaced	进程操作区	#140 选中行身份与确认
+renderer/process/store.ts	replaced	桌面进程状态	#140 轮询和过期应答
+renderer/store/BaseStore.ts	replaced	窗口偏好	#358 分开排序主题和语言请求
+renderer/terminal/App.tsx	replaced	日志路由	#136 导出日志组件
+renderer/terminal/components/Terminal.module.scss	replaced	日志窗口	#136、bd5dfc63 工具栏、输出和筛选布局
+renderer/terminal/components/Terminal.tsx	replaced	日志窗口	#136、bd5dfc63 快照与筛选，本批在组件模块持有窗口偏好
+renderer/terminal/store.ts	removed	日志窗口偏好	本批移除旧转接模块，使用 #358 的 BaseStore
+renderer/types/vite-env.d.ts	removed	旧环境声明	#358 由项目 tsconfig 加载 vite/client
+renderer/video/App.module.scss	replaced	视频页面	#137 播放器布局
+renderer/video/App.tsx	replaced	视频路由	#137 播放与错误状态
+renderer/video/store.ts	replaced	视频会话	#137 初始 URL 和事件清理
