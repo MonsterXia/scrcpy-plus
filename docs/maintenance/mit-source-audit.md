@@ -14,7 +14,7 @@
 | [Hypium](hypium-provenance.md) | 补查 28 份归档。hdckit 不再携带代理，桌面及默认调用核对实际部署的摘要。 | 生产 1.1.0 仍缺匹配原件和授权。候选 1.1.3 还需核准分发、真机与升级路径。 |
 | [HOScrcpy](hoscrcpy-provenance.md) | 默认由华为云 wheel 提供六库，SDK 离线兼容。附两份许可，另附 gRPC、protobuf、Abseil 源码对照声明。 | 尚缺对应构建清单，以及六个 ELF 和内嵌代码拆分交付、复制到设备的授权依据。 |
 | [WDA](wda-distribution-provenance.md#wda-随包声明) | 按 139 个编译输入补随包署名、两处补丁、BSD 和 Apache 文本，加入构建缓存检查。 | Mobilerun 标识及 Apple 交付材料的分发依据。 |
-| [Android](android-delivery-audit.md) | 恢复固定 3.3.3 的许可原文，保留历史署名和 AOSP 版权。打包和检查同时覆盖两份材料。 | 实际重建、源码修改标记以及同源的成品核对。 |
+| [Android](android-delivery-audit.md#逐文件标记和重建) | 恢复 3.3.3 原许可，保留历史署名和 AOSP 版权。6 项修改、1 项新增均有文件标记，重建与两平台 dev.7 的服务端一致。 | 历史包保留旧声明。复验同提交成品的许可、署名和重建结果。 |
 | [iOS 签名器](ios-signing-migration.md)、[CLI/MCP](cli-mcp-migration.md) | 自有实现对应的许可与成品生成路径改为 MIT。 | 验正式附件及安装后的重链接。 |
 | [#87、#109](external-contributions.md) | 维护方确认两批原创贡献已获 MIT 改授授权，已同步根许可及随包署名。 | 在正式安装版核对署名、MIT 正文和第三方材料的独立声明。 |
 

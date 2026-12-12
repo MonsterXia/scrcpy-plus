@@ -22,16 +22,16 @@ We retain its copyright lines here as part of the import history.
 
 Scrcpy Plus modifications (89a3b742 and 6cc0f6dd)
 
-Scrcpy Plus changed server/build_without_gradle.sh to isolate build
-outputs and include generated classes. Scrcpy Plus modified the following
-files under server/src/main/java/com/genymobile/scrcpy/ for shutdown,
-timeouts and resource cleanup.
+Modified from scrcpy 3.3.3 for isolated builds, generated classes,
+shutdown, timeouts and resource cleanup:
 
-  Server.java
-  audio/AudioDirectCapture.java
-  device/DesktopConnection.java
-  video/CameraCapture.java
-  video/SurfaceEncoder.java
+  server/build_without_gradle.sh
+  server/src/main/java/com/genymobile/scrcpy/Server.java
+  server/src/main/java/com/genymobile/scrcpy/audio/AudioDirectCapture.java
+  server/src/main/java/com/genymobile/scrcpy/device/DesktopConnection.java
+  server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
+  server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
 
-Scrcpy Plus added WorkspaceApps.java in the same package to read app
-metadata for the desktop applications panel.
+Added by Scrcpy Plus to read application metadata for the desktop panel:
+
+  server/src/main/java/com/genymobile/scrcpy/WorkspaceApps.java

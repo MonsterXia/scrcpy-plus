@@ -10,7 +10,7 @@ const vendor = 'vendor/scrcpy-server'
 const digest = file => sha256(fs.readFileSync(file))
 const fingerprint = files => sha256(JSON.stringify(files))
 const upstreamTree = '3b2e355ffcab2fa8ebe8382c1b8287066511e749b514462ba111bad84f7ff739'
-const vendorTree = '5aa74c0449afd653a23a39b31180c9cbd951862cb3cb15186299bacdfb04dc2a'
+const vendorTree = '1b284ebc72bbdda5f1d5749a07742c06351510f5ca473acb23efba124ad488a2'
 
 // Git archive and the working copy may have different executable bits on Windows.
 // Hash the sorted POSIX paths and exact contents of all regular files.
@@ -33,6 +33,24 @@ export function inventory(directory) {
 
 export function checkVendorTree(files) {
   assert.equal(fingerprint(files), vendorTree, 'Unexpected patched server')
+}
+
+// Derive the list from the replay, independently of the attribution in the ASAR.
+export function checkChangeNotices(directory, { before, after, changed }) {
+  const attribution = fs.readFileSync(path.join(directory, 'ATTRIBUTION.txt'), 'utf8')
+  const listed = attribution.split('\n').filter(line => line.startsWith('  server/'))
+  const notices = {}
+  for (const name of changed) {
+    assert.ok(Object.hasOwn(after, name), 'Review removed Android source: ' + name)
+    const action = Object.hasOwn(before, name) ? 'Modified' : 'Added'
+    const [first, marker] = fs.readFileSync(path.join(directory, 'server', name), 'utf8').split('\n', 2)
+    const comment = first.startsWith('#!') ? '# ' : '// '
+    assert.ok(marker?.startsWith(comment + action + ' by Scrcpy Plus to ') && marker.endsWith('.'),
+      'Missing Android change notice: ' + name)
+    notices[name] = marker.slice(comment.length)
+  }
+  assert.deepEqual(listed.sort(), changed.map(name => '  server/' + name), 'Unexpected Android attribution paths')
+  return notices
 }
 
 export function checkUpstream(original, installed) {
@@ -107,6 +125,7 @@ async function audit(resources, upstream, root) {
   const inputs = ['script/build-platform-backends.mjs', 'script/lib/android-server-build.mjs',
     vendor + '/SOURCE.json', vendor + '/LICENSE', vendor + '/ATTRIBUTION.txt']
   for (const file of inputs) fs.cpSync(file, path.join(rebuild, file))
+  const changeNotices = checkChangeNotices(path.join(rebuild, vendor), patch)
   const sdk = path.resolve(process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT ||
     path.join(os.homedir(), process.platform === 'darwin' ? 'Library/Android/sdk' : 'Android/Sdk'))
   const compiler = toolchain(sdk, process.env.ANDROID_BUILD_TOOLS || '35.0.0', process.env.ANDROID_PLATFORM || '35')
@@ -121,7 +140,7 @@ async function audit(resources, upstream, root) {
   return {
     installed, asarSha256: digest(path.join(resources, 'app.asar')),
     upstreamLicenseSha256, licenseIdentical,
-    upstreamTree, vendorTree, patch, compiler, inputs: inputDigests,
+    upstreamTree, vendorTree, patch, changeNotices, compiler, inputs: inputDigests,
     rebuiltSha256: verifyRebuild(installed.android, rebuilt),
   }
 }

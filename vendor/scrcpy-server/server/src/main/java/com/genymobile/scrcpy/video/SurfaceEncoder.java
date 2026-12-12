@@ -1,5 +1,5 @@
 package com.genymobile.scrcpy.video;
-
+// Modified by Scrcpy Plus to clean up after capture initialization or codec release failures.
 import com.genymobile.scrcpy.AndroidVersions;
 import com.genymobile.scrcpy.AsyncProcessor;
 import com.genymobile.scrcpy.Options;

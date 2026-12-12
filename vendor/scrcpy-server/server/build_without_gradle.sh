@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#
+# Modified by Scrcpy Plus to isolate builds and include nested and generated classes.
 # This script generates the scrcpy binary "manually" (without gradle).
 #
 # Adapt Android platform and build tools versions (via ANDROID_PLATFORM and
