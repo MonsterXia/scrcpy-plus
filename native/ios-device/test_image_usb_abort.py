@@ -22,6 +22,7 @@ from xpc_values import XpcUInt64Type, encode_frame
 DISCOVERY = LINK['port']
 IMAGE = DISCOVERY + 1
 RX_RING = 16 << 10  # native/ios-usb-stream/src/lib.rs socket buffer
+UPLOAD_ACK = {'Status': 'ReceiveBytesAck'}
 
 
 def frame(message):
@@ -69,7 +70,7 @@ class ImageUsbAbortTests(unittest.IsolatedAsyncioTestCase):
         self.mount.cancel()
         await asyncio.gather(self.mount, return_exceptions=True)
 
-    async def exchange(self, request, *replies, pause=False):
+    async def expect_request(self, request):
         expected = request if isinstance(request, bytes) else frame(request)
         end = self.offset + len(expected)
         await until(lambda: len(self.received) >= end or self.mount.done())
@@ -79,6 +80,9 @@ class ImageUsbAbortTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.received), end)
         self.assertEqual(self.received[self.offset:end], expected)
         self.offset = end
+
+    async def exchange(self, request, *replies, pause=False):
+        await self.expect_request(request)
         if pause:
             # Close the TCP window in the same segment that authorizes the next write.
             self.peer.paused.add(IMAGE)
@@ -140,7 +144,7 @@ class ImageUsbAbortTests(unittest.IsolatedAsyncioTestCase):
         await self.lookup(pause=True, receipt_offset=receipt_offset)
         await self.wait_for_blocked_command()
 
-    async def block_write(self, *, upload=False, receipt_offset=None):
+    async def prepare_upload(self):
         await self.start_image(ensure_developer_image(self.rsd))
         for _ in range(2):  # Route preflight, then the mounter rechecks after fetching.
             await self.lookup()
@@ -151,8 +155,11 @@ class ImageUsbAbortTests(unittest.IsolatedAsyncioTestCase):
                              'PersonalizedImageType': 'DeveloperDiskImage', 'ImageSignature': IMAGE_HASH},
                             {'ImageSignature': fields['ImageSignature']})
         await self.lookup()
-        await self.exchange({'Command': 'ReceiveBytes', 'ImageSize': len(DATA), **fields},
-                            {'Status': 'ReceiveBytesAck'}, pause=upload)
+        return {'Command': 'ReceiveBytes', 'ImageSize': len(DATA), **fields}
+
+    async def block_write(self, *, upload=False, receipt_offset=None):
+        request = await self.prepare_upload()
+        await self.exchange(request, UPLOAD_ACK, pause=upload)
         if not upload:
             await self.exchange(DATA, COMPLETE)
             await self.lookup(pause=True, receipt_offset=receipt_offset)
@@ -241,6 +248,46 @@ class ImageUsbAbortTests(unittest.IsolatedAsyncioTestCase):
     async def test_personalized_mount_rejects_complete_split_at_receive_ring_boundary(self):
         await self.check_premature_receipt(reopen=True, receipt_offset=RX_RING - 15)
 
+    async def assert_upload_rejected(self):
+        errors = (ConnectionError, ImageServiceError, DeviceServiceError, asyncio.IncompleteReadError)
+        with self.assertRaises(errors):
+            await self.mount
+        await self.assert_no_delivery('early DMG reply')
+
+    async def check_early_reply_with_ack(self, reply, *, separate=False):
+        async with asyncio.timeout(5):
+            request = await self.prepare_upload()
+            await self.expect_request(request)
+            self.assertNotIn(IMAGE, self.peer.paused)
+            ack = frame(UPLOAD_ACK)
+            payload, flags = (b'', 0x11) if reply is None else (frame(reply), 0x10)
+            # No scheduler turn between packets. Both arrive before the sender
+            # can act on ReceiveBytesAck, even with an open TCP window.
+            if separate:
+                self.peer.reply(IMAGE, ack)
+                self.peer.reply(IMAGE, payload, flags=flags)
+            else:
+                self.peer.reply(IMAGE, ack + payload, flags=flags)
+            await self.assert_upload_rejected()
+
+    async def test_upload_ack_with_complete_discards_body(self):
+        await self.check_early_reply_with_ack(COMPLETE)
+
+    async def test_upload_ack_with_error_discards_body(self):
+        await self.check_early_reply_with_ack({'Error': 'Rejected'})
+
+    async def test_upload_ack_with_fin_discards_body(self):
+        await self.check_early_reply_with_ack(None)
+
+    async def test_upload_ack_immediately_followed_by_complete_discards_body(self):
+        await self.check_early_reply_with_ack(COMPLETE, separate=True)
+
+    async def test_upload_ack_immediately_followed_by_error_discards_body(self):
+        await self.check_early_reply_with_ack({'Error': 'Rejected'}, separate=True)
+
+    async def test_upload_ack_immediately_followed_by_fin_discards_body(self):
+        await self.check_early_reply_with_ack(None, separate=True)
+
     async def early_upload_reply(self, payload, *, delayed=False, eof=False):
         async with asyncio.timeout(5):
             await self.block_write(upload=True)
@@ -253,10 +300,7 @@ class ImageUsbAbortTests(unittest.IsolatedAsyncioTestCase):
             else:
                 self.peer.paused.remove(IMAGE)
                 self.peer.reply(IMAGE, payload, flags=0x11 if eof else 0x10)
-            errors = (ConnectionError, ImageServiceError, DeviceServiceError, asyncio.IncompleteReadError)
-            with self.assertRaises(errors):
-                await self.mount
-            await self.assert_no_delivery('early DMG reply')
+            await self.assert_upload_rejected()
 
     async def test_upload_complete_reopening_window_discards_body(self):
         await self.early_upload_reply(frame(COMPLETE))
@@ -276,17 +320,26 @@ class ImageUsbAbortTests(unittest.IsolatedAsyncioTestCase):
     async def test_truncated_reply_and_eof_during_upload_discard_body(self):
         await self.early_upload_reply(frame(COMPLETE)[:-1], eof=True)
 
+    async def complete_upload(self):
+        await self.exchange(DATA, COMPLETE)
+        await self.lookup()
+        await self.exchange(self.command, COMPLETE)
+        await self.mount
+        self.assertEqual(len(self.received), self.offset)
+        self.assertTrue(self.peer.streams[IMAGE].fin)
+
+    async def test_upload_ack_alone_on_open_window_delivers_full_image(self):
+        async with asyncio.timeout(5):
+            request = await self.prepare_upload()
+            await self.exchange(request, UPLOAD_ACK)
+            await self.complete_upload()
+
     async def test_blocked_upload_resumes_when_window_reopens_without_reply(self):
         async with asyncio.timeout(5):
             await self.block_write(upload=True)
             self.peer.paused.remove(IMAGE)
             self.peer.reply(IMAGE)
-            await self.exchange(DATA, COMPLETE)
-            await self.lookup()
-            await self.exchange(self.command, COMPLETE)
-            await self.mount
-            self.assertEqual(len(self.received), self.offset)
-            self.assertTrue(self.peer.streams[IMAGE].fin)
+            await self.complete_upload()
 
     async def test_window_reopens_before_delivery_and_correct_receipt(self):
         async with asyncio.timeout(5):

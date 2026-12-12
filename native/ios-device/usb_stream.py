@@ -287,7 +287,7 @@ class _Stream(asyncio.Transport):
         self.set_write_buffer_limits()
 
     def attach(self, limit):
-        reader = asyncio.StreamReader(limit=limit)
+        reader = self._reader = asyncio.StreamReader(limit=limit)
         self._protocol = asyncio.StreamReaderProtocol(reader)
         self._protocol.connection_made(self)
         self.net._wake.set()
@@ -349,6 +349,11 @@ class _Stream(asyncio.Transport):
     def expect_reply_after(self, size):
         # Only for sequential request/reply protocols. HTTP/2 can send
         # control frames during an upload and handles them in its reader.
+        # A complete prior acknowledgement can be followed by extra data or
+        # FIN in the same poll. StreamReader has no public nonblocking peek
+        # on CPython 3.13. Inspect its buffer without consuming any bytes.
+        if self._closed or self._read_eof or self._reader._buffer:
+            raise ConnectionError('Unexpected input before USB service request')
         self._request_left = size
 
     def write(self, data):
@@ -395,6 +400,7 @@ class _Stream(asyncio.Transport):
         if self._close_timer:
             self._close_timer.cancel()
         self._pending.clear()
+        self._reader = None
         if not self.ready.done():
             self.ready.set_exception(error or ConnectionError('USB stream did not connect'))
         if self._protocol:
@@ -431,8 +437,10 @@ class _Stream(asyncio.Transport):
         # frames. Cap the batch at one ring to preserve stream fairness.
         received = 0
         eof = False
-        while received < _CHUNK and self.is_reading():
-            room = _CHUNK - received
+        while self.is_reading() and (received < _CHUNK or state == 3):
+            # After FIN, always probe for EOF, even at the exact end of
+            # the ring. A paused reader resumes before the next probe.
+            room = _CHUNK if state == 3 else _CHUNK - received
             count = api.read(ctx, self.id, net._buffer, room)
             if not 0 <= count <= room:
                 raise ConnectionError('Invalid USB stream read')

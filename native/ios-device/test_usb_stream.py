@@ -284,6 +284,23 @@ class UsbStreamTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(sibling.is_closing())
             sibling.transport.abort()
 
+    async def test_sequential_writes_reject_unsolicited_input_and_eof_between_requests(self):
+        async with self.network:
+            for index, extra in enumerate((b'extra', b''), 1):
+                reader, writer = await self.dial()
+                stream = self.lib.streams[index]
+                writer.transport.expect_reply_after(1)
+                writer.write(b'q')
+                stream.input.extend(b'ack' + extra)
+                if not extra:
+                    stream.state = 3
+                self.notify()
+                self.assertEqual(await asyncio.wait_for(reader.readexactly(3), 1), b'ack')
+                with self.assertRaises(ConnectionError):
+                    writer.transport.expect_reply_after(1024)
+                self.assertEqual(stream.output, b'q')
+                writer.transport.abort()
+
     async def test_reply_during_native_backpressure_never_reaches_the_reader(self):
         async with self.network:
             reader, writer = await self.dial()

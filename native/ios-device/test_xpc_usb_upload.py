@@ -175,6 +175,70 @@ class NativeUploadTests(unittest.IsolatedAsyncioTestCase):
                 await self.client.receive_response()
             await self.assert_no_tail()
 
+    async def send_fin_batch(self, size, *, header_first=False):
+        # Start with a valid maximum-sized DATA payload. For a complete reply
+        # send the nine-byte HTTP/2 header before the final receive batch.
+        reply = {'error': XpcInt64Type(0), 'padding': b''}
+        reply['padding'] = bytes(16384 + 9 - len(data(reply, stream=3)))
+        frame = data(reply, stream=3)
+        self.assertEqual(len(frame), 16384 + 9)
+        start = 9 if header_first else 0
+
+        # The preceding stream update reduced the advertised TCP window by 13.
+        # Consume enough input for the stack to advertise a full 16 KiB again.
+        credit = self.client._credit[0]
+        updates = WindowUpdateFrame(0, window_increment=1).serialize() * 1000
+        self.peer.reply(PORT, updates + frame[:start])
+        await until(lambda: self.client._credit[0] == credit + 1000)
+        if PORT in self.peer.paused:
+            self.assertEqual(self.writer.get_extra_info('usb_pending_bytes'), 146)
+            self.peer.paused.remove(PORT)
+
+        # Both segments must be present in one poll, with FIN on the second.
+        batch = frame[start:start + size]
+        self.peer.reply(PORT, batch[:8192])
+        self.peer.reply(PORT, batch[8192:], flags=0x11)
+        return reply
+
+    async def check_truncated_reply_with_fin(self, size):
+        async with asyncio.timeout(5):
+            await self.queue_native_tail()
+            await self.send_fin_batch(size)
+            with self.assertRaises(ConnectionError) as rejected:
+                await self.client.receive_response()
+            # A smaller TCP window could accidentally turn the full-ring test
+            # into a passing short read. Check the actual payload delivered.
+            partial = rejected.exception.__cause__
+            self.assertIsInstance(partial, asyncio.IncompleteReadError)
+            self.assertEqual((len(partial.partial), partial.expected), (size - 9, 16384))
+            await self.assert_no_tail()
+
+    async def test_truncated_reply_with_fin_one_byte_short_of_ring_discards_tail(self):
+        await self.check_truncated_reply_with_fin(16383)
+
+    async def test_truncated_reply_with_fin_filling_ring_discards_tail(self):
+        await self.check_truncated_reply_with_fin(16384)
+
+    async def test_complete_maximum_payload_with_fin_rejects_unconfirmed_tail(self):
+        async with asyncio.timeout(5):
+            await self.queue_native_tail()
+            await self.send_fin_batch(16384, header_first=True)
+            with self.assertRaisesRegex(ConnectionError, 'before all files were sent'):
+                await self.client.receive_response()
+            await self.assert_no_tail()
+
+    async def test_complete_maximum_payload_with_fin_after_tail_acknowledgement(self):
+        async with asyncio.timeout(5):
+            tail = await self.queue_native_tail()
+            self.reopen()
+            await until(lambda: self.writer.get_extra_info('usb_pending_bytes') == 0)
+            final = DataFrame(7, data=tail).serialize() + DataFrame(7, flags=['END_STREAM']).serialize()
+            self.assertEqual(self.stream.received, self.before + final)
+            reply = await self.send_fin_batch(16384, header_first=True)
+            self.assertEqual(await self.client.receive_response(), reply)
+            self.assertTrue(self.stream.fin)
+            self.assertFalse(self.net._streams)
+
     async def test_complete_reply_wrapping_native_receive_ring_discards_tail(self):
         async with asyncio.timeout(5):
             await self.queue_native_tail()
