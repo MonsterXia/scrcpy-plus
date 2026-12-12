@@ -58,4 +58,6 @@ $python = '.\build\ios-provisioning\venv\Scripts\python.exe'
 
 [直接回归](../../test/test_inventory_ios_helper.py)使用 PyInstaller 的归档写入接口、Python ZipFile、自制占位模块和文本。Windows 布局复现[历史清点](ios-helper-inventory-0288bcec.json)中的两类不一致，ioregistry 有 PYZ 和声明却缺元数据，av 只剩元数据和声明。另覆盖只出现在 PYZ 或基础库的根、散装文件、同名前缀、缺失或重复记录、错误版本和损坏输入。
 
+首轮审查复现了 `av.old.py` 一类备份文件掩盖代码缺失，以及非 ASCII 元数据字段导致报告中断。修复后只去掉已识别的 CPython 缓存及扩展标签，异常字段进入 `metadataIssues`。10 项回归通过，以上实物的 JSON 报告与修复前逐字节相同。
+
 尚需在同一候选提交的 Windows x64 和 macOS arm64 安装版上复验。清点不验证二进制来源、签名、manifest 成员、归档内每个模块的完整性、动态导入、[DLL 依赖](windows-ios-media.md)或真机行为。安装器哈希对应传入的文件，安装目录来源仍由安装过程取证。

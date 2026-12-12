@@ -150,6 +150,31 @@ class InventoryTest(unittest.TestCase):
             'pycrashreport': ['missingCode', 'missingMetadata'],
         })
 
+    def test_dotted_backup_files_cannot_hide_missing_code(self):
+        self.freeze('other')
+        self.write_zip('encodings/__init__.pyc', 'remotezip2.backup.py', 'av.event.pyc',
+                       '__pycache__/pygnuutils.copy.pyc', '__pycache__/opack2.cpython-313.opt-1.pyc')
+        for name in ('pygnuutils.disabled.py', 'av.old.pyd', 'remotezip2.copy.so',
+                     'ipsw_parser.cpython-313-darwin.so', 'pyiosbackup.abi3.so'):
+            (self.internal / name).touch()
+        self.metadata('av', '19.0.2')
+        self.write_notices('av 19.0.2')
+        report = self.scan('--fail-on-drift', status=1)
+        self.assertEqual(report['drift']['av'], ['missingCode'])
+        self.assertEqual(report['restrictedRoots'], ['ipsw_parser', 'opack2', 'pyiosbackup'])
+        self.assertNotIn('remotezip2', report['drift'])
+        self.assertEqual(report['baseLibraryModules'], 2)
+        self.assertEqual(report['looseModules'], 2)
+
+    def test_non_ascii_metadata_fields_are_reported_without_losing_json(self):
+        self.freeze('pyiosbackup')
+        folder = self.metadata('pyiosbackup', '1.0')
+        (folder / 'METADATA').write_bytes(b'Name: pyiosbackup\nVersion: 1.0\xff\n')
+        self.write_notices('pyiosbackup 1.0')
+        report = self.scan('--fail-on-drift', status=1)
+        self.assertEqual(report['drift'], {'pyiosbackup': ['missingMetadata']})
+        self.assertEqual(report['metadataIssues'][0]['issue'], 'missingOrAmbiguousFields')
+
     def test_incomplete_or_misnamed_dist_info_does_not_silently_disappear(self):
         self.freeze('other')
         (self.internal / 'pyiosbackup-1.0.dist-info').mkdir()
@@ -165,6 +190,7 @@ class InventoryTest(unittest.TestCase):
 
     def test_missing_or_corrupt_input_never_reports_zero_matches(self):
         self.freeze('example')
+
         def invalid(error):
             self.assertEqual(self.invoke('--onedir', self.device, self.notices, status=2, error=error), '')
 

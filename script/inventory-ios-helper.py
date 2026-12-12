@@ -55,11 +55,16 @@ def read_metadata(internal, root):
             continue
         with file.open('rb') as stream:
             fields = BytesParser().parse(stream, headersonly=True)
-        if any(len(fields.get_all(key, [])) != 1 or not fields[key] for key in ('Name', 'Version')):
+        # BytesParser can return Header objects for invalid bytes. Keep the
+        # rest of the inventory usable even when one distribution is broken.
+        names = fields.get_all('Name', [])
+        versions = fields.get_all('Version', [])
+        if len(names) != 1 or len(versions) != 1 or not all(
+                isinstance(v, str) and v and v.isascii() for v in names + versions):
             issues.append({'path': path, 'issue': 'missingOrAmbiguousFields'})
             continue
-        name = canonicalize_name(fields['Name'])
-        version = fields['Version']
+        name = canonicalize_name(names[0])
+        version = versions[0]
         folder_name, _, folder_version = directory.stem.rpartition('-')
         if (canonicalize_name(folder_name), folder_version) != (name, version):
             issues.append({'path': path, 'issue': 'directoryMismatch', 'name': name, 'version': version})
@@ -68,15 +73,20 @@ def read_metadata(internal, root):
 
 
 def module_root(path):
-    if path.suffix.lower() not in {'.py', '.pyc', '.pyo', '.so', '.pyd'}:
+    suffix = path.suffix.lower()
+    if suffix not in {'.py', '.pyc', '.pyo', '.so', '.pyd'}:
         return None
-    parts = path.parts
-    if parts[0] == '__pycache__':
-        parts = parts[1:]
-    if not parts or parts[0].lower().endswith('.dist-info'):
+    # Only strip recognized CPython tags. A backup like av.old.py is not av.
+    stem = path.stem.lower()
+    if suffix in {'.so', '.pyd'}:
+        stem = re.sub(r'\.(?:abi3|(?:cpython-|cp)\d+[a-z]*(?:-[\w-]+)?)$', '', stem)
+    if path.parent.name == '__pycache__' and suffix == '.pyc':
+        stem = re.sub(r'\.cpython-\d+[a-z]*(?:\.opt-\d+)?$', '', stem)
+    if '.' in stem or path.parts[0].lower().endswith('.dist-info'):
         return None
-    # Top-level bytecode caches and native extensions can have ABI tags.
-    return (parts[0] if len(parts) > 1 else parts[0].partition('.')[0]).lower()
+    if len(path.parts) == 1 or path.parts[0] == '__pycache__':
+        return stem
+    return path.parts[0].lower()
 
 
 def base_modules(file):
