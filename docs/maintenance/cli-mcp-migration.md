@@ -1,8 +1,66 @@
 # 独立 CLI / MCP 输入与随包声明
 
+## 2026-12-12 本地发行输入复核
+
+基线 `9c11adf8`，macOS 27.2.1 arm64、Node 22.22.3、npm 10.9.8。**独立包可离线安装，MIT 路径清单漏列一项。** `783c91f0` 引入的 [deviceFileSave.ts](../../src/main/lib/devices/deviceFileSave.ts) 首行标有 MIT。`6cc0f6dd` 将它接入 CLI 的 `files.ts`、`client.ts` 和共享的 `discovery.ts`。两条 bin 都实际包含该文件，分别写入 5,212 与 5,220 字节。[构建脚本](../../script/build-cli.mjs) 在 MCP 分支手列四个本地模块。tgz 内的 `THIRD_PARTY_LICENSES.txt` 有完整的项目 MIT 正文，路径列表缺少上述第五个模块。现有安装检查能确认 notices 与构建目录一致，两处会一起漏列。
+
+### 两条入口的实际输入
+
+| bin 与源入口 | esbuild 解析 | 实际写入的仓库输入 | 实际写入的 npm 输入 |
+| --- | ---: | ---: | --- |
+| `scrcpy-plus` · `src/cli/index.ts` → `index.cjs` | 12 | 11 | 0 |
+| `scrcpy-plus-mcp` · `src/mcp/index.ts` → `mcp.cjs` | 120 | 12 | 30（server 7、core 2、Zod 21） |
+
+只计 `bytesInOutput > 0`。两图中 `wire.ts` 均为 0 字节，外部导入都是 Node 内置模块。仓库输入取并集共 16 项，未见 Echo、electron-share、Licia、Luna 或 hdckit 包路径。
+
+| 写入范围 | 带 MIT 文件标记 | 其余输入 |
+| --- | --- | --- |
+| 共有 | `src/common/automation/wireReader.ts`、`src/main/lib/devices/deviceFileSave.ts` | `src/cli/{client,profile}.ts`、`src/common/automation/{descriptions.json,protocol.ts}`、`src/main/automation/discovery.ts` |
+| 仅 CLI | 无 | `src/cli/{index,files,output,start}.ts` |
+| 仅 MCP | `src/mcp/{base64-format,iso-formats,tools-only-shim}.mjs` | `src/mcp/index.ts`、根 `package.json` 的版本值 |
+
+对 15 个业务源文件和两份随包文档执行 `git blame -w -M -C -C --line-porcelain 2b1439ff..9c11adf8 -- <路径>`，未命中起点边界。两份文档最后改动分别为 `2905e7c1` 和 `a961d971`，版本值来自 `63326453`。历史追踪不能确认改授范围。仍需逐路径核准未标记的 10 个业务文件、两份文档和生成元数据。包声明沿用根包 AGPL-3.0。
+
+对照[读侧批次](#协议-v1-响应读侧)的 `c74d7e4b`，SDK server/core 2.4.0 和 Zod 4.6.7 的锁文件 integrity 不变。两份 SDK 许可及 Zod 原文、[SDK 嵌套材料](../../vendor/cli-notices/mcp-server-2.4.0.txt)和 [Zod 片段说明](../../vendor/cli-notices/zod-4.6.7.txt)均与包内对应段落一致。SDK 输入 `src-DdvbAHrR.mjs` 的 source map 指向 content-type 1.0.5，成品可见 `require_content_type`。`chunk-vYduTEsO.mjs` 含 Rolldown runtime。未打入 Ajv 或 cfWorker provider。Zod `regexes.js?upstream` 贡献 2,644 字节，保留 emoji 和 e164。`641a7d93` 将 esbuild 从 0.21.5 升至锁定的 0.25.12，两条入口均有生成辅助代码，随包版本及 `LICENSE.md` 已跟进。
+
+### 离线复验与剩余工作
+
+在已按根锁离线安装依赖的检出中，从仓库根目录执行。最后一条命令读取指定 tgz，在临时目录重新构建两条入口，校验成员集合、文件字节、依赖许可及本地 MIT 清单。它按仓库当前的单行 `// SPDX-License-Identifier: MIT` 标记识别文件。此基线的输出为 `missing: ["src/main/lib/devices/deviceFileSave.ts"]`、`stale: []`，退出码 1。
+
+```sh
+export npm_config_offline=true GOMAXPROCS=1
+npm run build:cli -- --metafile-dir dist/cli-audit
+npm run check:automation-package
+npm pack ./dist/cli --ignore-scripts --pack-destination dist/cli-audit
+tgz="dist/cli-audit/scrcpy-plus-cli-$(node -p 'require("./package.json").version').tgz"
+node script/check-cli-notices.mjs "$tgz"
+```
+
+`scrcpy-plus-cli-1.0.5-dev.7.tgz` 共 158,934 字节，SHA-256 为 `3d42ac0268c39a9568c95883215ddc4138e7fc56d4a4325cc4d32da8b153ba23`。下表省略归档前缀 `package/`。解包后与构建目录、空缓存下直接离线安装该 tgz 的包目录逐文件一致。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| `index.cjs` | `946ad81555a5e397e6d6b96afd0be613d156d2f0498d25d566df287f14363ff2` |
+| `mcp.cjs` | `cb2be171b3bb003c01807069be5cc682ec1d5871828a0461ce39a24e5d506a5d` |
+| `package.json` | `8949fe304c33265bd721826c67ae195a27785a795bd35fe383cc2975dda9ed75` |
+| `LICENSE` | `20b067f86de375aae6db0f283ab2e65de24d537733b89bd58432c101259d84cf` |
+| `THIRD_PARTY_LICENSES.txt` | `f7c82cb3a8c17e685f7ae49ad04cafb4724559a0807410d083cc198f84bfb08c` |
+| `skills/scrcpy-plus-automation/SKILL.md` | `c04222fbb63222c8d2a66684788152c9e66caeb0211614c803f9089eefd53aff` |
+| `skills/scrcpy-plus-automation/references/commands.md` | `14d74aa7ccfa2da107d7f65828a24bdcbf75e456b92b5596c23571937745bfda` |
+
+安装后从两个 `.bin` 入口运行，CLI schema 与 MCP stdio 的 44 个工具名一致，均可离线读取 schema。空 profile 下两端 doctor 都返回 `UNAVAILABLE`，CLI 退出 4。以下单作业定向回归 66/66 通过，覆盖本机模拟服务、漏列、多列、重复路径、嵌套材料缺失及多余归档成员。
+
+```sh
+node --test --test-concurrency=1 test/automation-{cli,cli-package,client-outcomes,cli-files,protocol,mcp,binary,iso-formats,artifacts}.test.cjs test/cli-skill-stage.test.cjs
+```
+
+下一步在声明维护批次补齐两条入口实际写入的 MIT 路径，重打 tgz 后要求[独立校验](../../script/check-cli-notices.mjs)退出 0，并复核新哈希。本批未修改许可、版本或发行流程，未发布附件。Windows 旧 profile 互通、桌面与设备验证、同提交正式成品验收仍待完成。
+
+## 历史基线
+
 本批基线为 `11c9e42`，构建入口为 `script/build-cli.mjs`。范围是独立 npm 包的来源清单、第三方声明和安装验收。本批沿用 AGPL-3.0。两个可执行文件均与同机、同依赖的基线逐字节相同。回退本批提交即可恢复原构建脚本和声明生成方式。
 
-## 两个实际入口
+### 两个实际入口
 
 | bin | 入口与成品 | esbuild 解析输入 | 写入成品的输入（bytesInOutput > 0） |
 | --- | --- | ---: | ---: |
@@ -25,7 +83,7 @@
 
 可用 `git log --follow -- <路径>` 追踪各轮修改。`git blame -w -M -C -C --line-porcelain 2b1439f..11c9e42 -- <路径>` 在上表 TS/JSON 业务源码中未命中 Echo 边界；跨文件匹配包括 Node 导入、定时器类型和错误转抛。两个入口均未编入 electron-share、设备后端或原生 AirPlay 接收器。设备能力仍由所连接桌面返回。初次实现来自 [PR #88](https://github.com/MonsterXia/scrcpy-plus/pull/88)，原 PR 的 CLI、MCP 引入提交分别为 `f1605ce`、`1925a3e`，相应入口的内容与主干引入点一致。提交账号和 blame 提供来源线索，仓库仍待上述贡献的明确 MIT 授权范围，再决定需按公开协议重写哪些实现。AirPlay 批次后的发行单元复核见下文。
 
-## 第三方材料
+### 第三方材料
 
 - 构建从实际输出图定位 npm 包，复制 server/core 2.4.0 和 Zod 4.6.7 的完整 LICENSE。SDK 保留按贡献适用的 Apache-2.0、MIT 与文档说明。两个可执行文件还带有 esbuild 0.21.5 生成的模块辅助代码，声明取自该版本 LICENSE.md。
 - server 的 `src-*.mjs.map` 列出 content-type 1.0.5。`ajvProvider-*.mjs.map` 列出 ajv 8.18.0、ajv-formats 3.0.1、fast-deep-equal 3.1.3、fast-uri 3.1.8、json-schema-traverse 1.0.0。依据上游锁文件的 SHA-512 校验六份 npm tarball，在 `vendor/cli-notices/mcp-server-2.4.0.txt` 保留各自的 package/LICENSE。fast-uri 保留 Gary Court 与 Fastify 的 BSD 三条款声明，其余五包为 MIT。[SDK v2.4.0 锁文件](https://github.com/modelcontextprotocol/typescript-sdk/blob/v2.4.0/pnpm-lock.yaml)
@@ -33,7 +91,7 @@
 - 更换 SDK 时，从新版本实际写入输出的 chunk、source map、内嵌资源和上游锁文件重做核对。ajv-formats 的 URL、byte、快速 URI 和 Ajv 的 ucs2length 所引片段补入 Diego Perini、Miguel Mota、Mathias Buus 和 Mathias Bynens 的原始 MIT 声明。完整 URI 对应 Jeff Roberson 的正则，IPv4 对应《Regular Expressions Cookbook》，快速 email 引用了 HTML 及 Stack Overflow。
 - Zod 的 base64、datetime、emoji、e164 确实保留在 mcp.cjs，随包条目列明作者、原始回答或文章及变动。两个 Stack Overflow 回答的原始版本分别适用 CC BY-SA 3.0 和 2.5。最终发行仍须核对实际改编片段的相同方式共享义务，以及书籍、URI、HTML 与博客引用的适用范围，或替换相关实现。[回答版本的许可规则](https://stackoverflow.com/help/licensing)
 
-## 复验
+### 复验
 
 在已按锁安装的检出中执行：
 

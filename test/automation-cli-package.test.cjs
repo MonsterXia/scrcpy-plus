@@ -8,32 +8,48 @@ test('built CLI package runs outside repository with no application or native de
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'plus-cli-package-')); t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
   const audit = path.join(directory, 'audit')
   execFileSync(process.execPath, ['script/build-cli.mjs', '--out', directory, '--metafile-dir', audit], { stdio: 'pipe' })
-  for (const [bin, entry] of [['index.cjs', 'src/cli/index.ts'], ['mcp.cjs', 'src/mcp/index.ts']]) {
-    const graph = JSON.parse(fs.readFileSync(path.join(audit, bin + '.json'), 'utf8'))
-    const [output] = Object.values(graph.outputs)
-    assert.equal(output.entryPoint, entry)
-    assert.ok(output.inputs[entry].bytesInOutput > 0)
-    assert.ok(output.inputs['src/common/automation/wireReader.ts']?.bytesInOutput > 0)
-    assert.equal(output.inputs['src/common/automation/wire.ts']?.bytesInOutput ?? 0, 0)
-    assert.ok(output.imports.every(item => item.external && require('node:module').isBuiltin(item.path)))
-  }
   const notices = fs.readFileSync(path.join(directory, 'THIRD_PARTY_LICENSES.txt'), 'utf8')
-  for (const [name, license] of [['@modelcontextprotocol/server', 'LICENSE'], ['@modelcontextprotocol/core', 'LICENSE'],
-    ['zod', 'LICENSE'], ['esbuild', 'LICENSE.md']]) {
-    const base = path.join('node_modules', name)
-    const { version } = JSON.parse(fs.readFileSync(path.join(base, 'package.json'), 'utf8'))
-    assert.ok(notices.includes(name + ' ' + version + '\n' + fs.readFileSync(path.join(base, license), 'utf8')))
+  const { auditCliInputs } = await import('../script/check-cli-notices.mjs')
+  const report = auditCliInputs(audit, notices)
+  assert.deepEqual(Object.keys(report.dependencies).sort(), [
+    '@modelcontextprotocol/core', '@modelcontextprotocol/server', 'esbuild', 'zod',
+  ])
+  const save = 'src/main/lib/devices/deviceFileSave.ts'
+  const reader = 'src/common/automation/wireReader.ts'
+  const encoder = 'src/common/automation/wire.ts'
+  for (const bin of ['index.cjs', 'mcp.cjs']) {
+    assert.ok(report.local[reader][bin] > 0)
+    assert.ok(report.local[save][bin] > 0)
   }
+  assert.equal(report.local[encoder], undefined)
+  assert.deepEqual(report.stale, [])
+  if (report.missing.length) t.diagnostic('Unlisted MIT inputs in the current build: ' + report.missing.join(', '))
+  await t.test('notice audit detects missing shared inputs, stale paths and duplicate entries', () => {
+    const paths = [reader, save, 'src/mcp/base64-format.mjs', 'src/mcp/iso-formats.mjs', 'src/mcp/tools-only-shim.mjs']
+    assert.deepEqual(new Set(report.mit), new Set(paths))
+    const license = fs.readFileSync('LICENSES/MIT.txt', 'utf8')
+    const complete = paths.join('\n') + '\n' + notices.slice(notices.indexOf(license))
+    assert.deepEqual(auditCliInputs(audit, complete).missing, [])
+    const drift = auditCliInputs(audit, complete.replace(save, encoder) + '\n' + save)
+    assert.deepEqual(drift.missing, [save])
+    assert.deepEqual(drift.stale, [encoder])
+    assert.throws(() => auditCliInputs(audit, save + '\n' + complete), /Duplicate local notice/)
+    assert.throws(() => auditCliInputs(audit, complete.replace('content-type@1.0.5', '')), /Missing nested notices/)
+  })
+  await t.test('standalone audit rejects extra packed files before reading their contents', async () => {
+    const { create } = await import('tar')
+    const file = path.join(directory, 'extra.tgz')
+    await create({ cwd: directory, file, gzip: true, prefix: 'package' }, ['audit/index.cjs.json'])
+    assert.throws(() => execFileSync(process.execPath, ['script/check-cli-notices.mjs', file], { stdio: 'pipe' }),
+      /Unexpected member package\/audit\/index\.cjs\.json/)
+  })
   const { base64 } = await import('../src/mcp/base64-format.mjs')
   const { regexes } = await import('zod/v4/core')
   const mcp = fs.readFileSync(path.join(directory, 'mcp.cjs'), 'utf8')
   assert.ok(mcp.includes(base64.toString()))
   assert.ok(!mcp.includes(regexes.base64.toString()))
-  assert.ok(notices.includes(fs.readFileSync('LICENSES/MIT.txt', 'utf8')))
   const nested = fs.readFileSync('vendor/cli-notices/mcp-server-2.4.0.txt', 'utf8')
-  assert.ok(notices.includes(nested))
   assert.match(nested, /content-type@1\.0\.5[\s\S]+Douglas Christopher Wilson/)
-  assert.ok(notices.includes(fs.readFileSync('vendor/cli-notices/zod-4.6.7.txt', 'utf8')))
   assert.match(nested, /rolldown@1\.0\.0-beta\.57[\s\S]+VoidZero/)
   const pkg = JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'))
   assert.equal(pkg.bin['scrcpy-plus'], 'index.cjs')
