@@ -67,6 +67,15 @@ const usbInputs = [
   'native/ios-usb-stream/src/lib.rs', 'native/ios-usb-stream/src/ffi.rs', 'native/ios-usb-stream/src/frames.rs',
 ]
 
+const wdaInputs = [
+  'vendor/ios-wda/manifest.json', 'vendor/ios-wda/session-ownership.patch', 'vendor/ios-wda/LICENSE',
+  'vendor/ios-wda/source-attributions.txt', 'vendor/ios-sign/registry/Apache-2.0.txt',
+]
+
+function writeWdaInputs(write) {
+  for (const file of ['script/ios-wda-notices.mjs', ...wdaInputs]) write(file, fs.readFileSync(file))
+}
+
 function writeUsbInputs(root, write) {
   write('native/ios-device/usb_stream.py', 'fixture')
   for (const file of usbInputs) write(file, fs.readFileSync(file))
@@ -82,14 +91,15 @@ test('provisioning refreshes an existing default unsigned app before packaging i
   write(lgplLicense, fs.readFileSync(lgplLicense))
   write('script/build-ios-provisioning.mjs', fs.readFileSync('script/build-ios-provisioning.mjs'))
   write('script/ios-provisioning-resources.mjs', fs.readFileSync('script/ios-provisioning-resources.mjs'))
-  write('vendor/ios-wda/LICENSE', 'fixture')
+  writeWdaInputs(write)
+  write('native/ios-sign/LICENSE', 'fixture')
   const app = 'build/ios-wda/unsigned/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app'
   write(app, 'previous Runner')
   // Only the expensive/external compilation boundary is replaced. Real build
   // orchestration, filesystem, packaging selection and cache hashing execute.
   write('script/ios-wda.mjs', `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(app)}, 'current Runner')`)
   write('native/ios-device/package_wda.py', "require('node:fs').copyFileSync(process.argv[2], process.argv[3])")
-  for (const file of ['LICENSES/MIT.txt', 'native/ios-sign/Cargo.toml', 'native/ios-sign/Cargo.lock', 'native/ios-sign/src/main.rs', 'native/ios-device/device.py', 'native/ios-device/usb_services.py', 'native/ios-device/usb_rsd.py', 'native/ios-device/developer_lockdown.py', 'native/ios-device/rsd_session.py', 'native/ios-device/xpc_values.py', 'native/ios-device/xpc_transport.py', 'native/ios-device/ddi_mount.py', 'native/ios-device/ddi_images.py', 'native/ios-device/image_service.py', 'native/ios-device/ddi_ticket.py', 'native/ios-device/cryptex_service.py', 'native/ios-device/core_launch.py', 'native/ios-device/dtx_connection.py', 'native/ios-device/dtx_archive.py', 'native/ios-device/dtx_wire.py', 'native/ios-device/instruments.py', 'native/ios-device/trace_record.py', 'native/ios-device/workspace.py', 'native/ios-device/web_inspection.py', 'native/ios-device/ios-device.spec', 'native/ios-device/requirements.lock', 'native/ios-device/validate_ipa.py', 'native/ios-device/notices.py', 'vendor/ios-wda/manifest.json', 'vendor/ios-wda/session-ownership.patch']) write(file, 'fixture')
+  for (const file of ['LICENSES/MIT.txt', 'native/ios-sign/Cargo.toml', 'native/ios-sign/Cargo.lock', 'native/ios-sign/src/main.rs', 'native/ios-device/device.py', 'native/ios-device/usb_services.py', 'native/ios-device/usb_rsd.py', 'native/ios-device/developer_lockdown.py', 'native/ios-device/rsd_session.py', 'native/ios-device/xpc_values.py', 'native/ios-device/xpc_transport.py', 'native/ios-device/ddi_mount.py', 'native/ios-device/ddi_images.py', 'native/ios-device/image_service.py', 'native/ios-device/ddi_ticket.py', 'native/ios-device/cryptex_service.py', 'native/ios-device/core_launch.py', 'native/ios-device/dtx_connection.py', 'native/ios-device/dtx_archive.py', 'native/ios-device/dtx_wire.py', 'native/ios-device/instruments.py', 'native/ios-device/trace_record.py', 'native/ios-device/workspace.py', 'native/ios-device/web_inspection.py', 'native/ios-device/ios-device.spec', 'native/ios-device/requirements.lock', 'native/ios-device/validate_ipa.py', 'native/ios-device/notices.py']) write(file, 'fixture')
   write('preload.cjs', `const cp = require('node:child_process'); const real = cp.spawnSync;
     cp.spawnSync = (file, args, options) => file === 'cargo' ? {status: 23} : real(file, args, options);
     require('node:module').syncBuiltinESMExports(); Object.defineProperty(process, 'platform', {value:'darwin'});`)
@@ -161,8 +171,8 @@ function provisioningBuild(t, windows = process.platform === 'win32') {
   write(lgplLicense, fs.readFileSync(lgplLicense))
   write('script/build-ios-provisioning.mjs', fs.readFileSync('script/build-ios-provisioning.mjs'))
   write('script/ios-provisioning-resources.mjs', fs.readFileSync('script/ios-provisioning-resources.mjs'))
-  for (const file of ['LICENSES/MIT.txt', 'native/ios-sign/Cargo.toml', 'native/ios-sign/Cargo.lock', 'native/ios-sign/src/main.rs', 'native/ios-device/device.py', 'native/ios-device/usb_services.py', 'native/ios-device/usb_rsd.py', 'native/ios-device/developer_lockdown.py', 'native/ios-device/rsd_session.py', 'native/ios-device/xpc_values.py', 'native/ios-device/xpc_transport.py', 'native/ios-device/ddi_mount.py', 'native/ios-device/ddi_images.py', 'native/ios-device/image_service.py', 'native/ios-device/ddi_ticket.py', 'native/ios-device/cryptex_service.py', 'native/ios-device/core_launch.py', 'native/ios-device/dtx_connection.py', 'native/ios-device/dtx_archive.py', 'native/ios-device/dtx_wire.py', 'native/ios-device/instruments.py', 'native/ios-device/trace_record.py', 'native/ios-device/workspace.py', 'native/ios-device/web_inspection.py', 'native/ios-device/ios-device.spec', 'native/ios-device/requirements.lock', 'native/ios-device/package_wda.py', 'native/ios-device/validate_ipa.py', 'native/ios-device/notices.py', 'script/ios-wda.mjs', 'vendor/ios-wda/session-ownership.patch', 'vendor/ios-wda/LICENSE']) write(file, 'fixture')
-  write('vendor/ios-wda/manifest.json', JSON.stringify({ commit: 'fixture' }))
+  for (const file of ['LICENSES/MIT.txt', 'native/ios-sign/Cargo.toml', 'native/ios-sign/Cargo.lock', 'native/ios-sign/src/main.rs', 'native/ios-device/device.py', 'native/ios-device/usb_services.py', 'native/ios-device/usb_rsd.py', 'native/ios-device/developer_lockdown.py', 'native/ios-device/rsd_session.py', 'native/ios-device/xpc_values.py', 'native/ios-device/xpc_transport.py', 'native/ios-device/ddi_mount.py', 'native/ios-device/ddi_images.py', 'native/ios-device/image_service.py', 'native/ios-device/ddi_ticket.py', 'native/ios-device/cryptex_service.py', 'native/ios-device/core_launch.py', 'native/ios-device/dtx_connection.py', 'native/ios-device/dtx_archive.py', 'native/ios-device/dtx_wire.py', 'native/ios-device/instruments.py', 'native/ios-device/trace_record.py', 'native/ios-device/workspace.py', 'native/ios-device/web_inspection.py', 'native/ios-device/ios-device.spec', 'native/ios-device/requirements.lock', 'native/ios-device/package_wda.py', 'native/ios-device/validate_ipa.py', 'native/ios-device/notices.py', 'script/ios-wda.mjs']) write(file, 'fixture')
+  writeWdaInputs(write)
   write('input.ipa', 'unsigned Runner')
   const target = windows ? 'x86_64-pc-windows-msvc' : 'aarch64-apple-darwin'
   const filename = windows ? 'ios_usb_stream.dll' : 'libios_usb_stream.dylib'
@@ -172,13 +182,97 @@ function provisioningBuild(t, windows = process.platform === 'win32') {
   write('build/ios-provisioning/venv/' + (windows ? 'Scripts/python.exe' : 'bin/python'), 'python')
   const frozen = 'build/ios-provisioning/frozen/ios-device'
   write(frozen + (windows ? '/ios-device.exe' : '/ios-device'), 'helper')
-  write('metadata.json', JSON.stringify({ packages: [] }))
+  const signer = { name: 'scrcpy-plus-ios-sign', version: '0.1.0', source: null,
+    license: 'MIT', manifest_path: path.join(root, 'native/ios-sign/Cargo.toml') }
+  write('LICENSES/MIT.txt', fs.readFileSync('LICENSES/MIT.txt'))
+  write('native/ios-sign/LICENSE', fs.readFileSync('native/ios-sign/LICENSE'))
+  write('metadata.json', JSON.stringify({ packages: [signer] }))
   write('preload.cjs', `(${mockProvisioningTools})(${windows})`)
   const env = { ...process.env, FIXTURE_GIT_HEAD: fixtureHead, IOS_WDA_IPA: path.join(root, 'input.ipa'), CARGO_TARGET_DIR: path.join(root, 'cargo output') }
   delete env.IOS_SIGN_RELEASE_DIR
   const build = (extraEnv = {}) => spawnSync(process.execPath, ['--require', './preload.cjs', 'script/build-ios-provisioning.mjs'], { cwd: root, env: { ...env, ...extraEnv }, encoding: 'utf8' })
-  return { root, write, frozen, build, library, target, filename, output: path.join(root, 'resources/ios-provisioning') }
+  return { root, write, signer, frozen, build, library, target, filename, output: path.join(root, 'resources/ios-provisioning') }
 }
+
+test('provisioning refreshes nested signer modules and enforces one local MIT root', t => {
+  const { build, write, signer, output } = provisioningBuild(t)
+  const first = build()
+  assert.equal(first.status, 0, first.stderr)
+  const stamp = () => JSON.parse(fs.readFileSync(path.join(output, 'manifest.json'))).stamp
+  const original = stamp()
+  write('native/ios-sign/src/protocol/input.rs', 'module')
+  const second = build()
+  assert.equal(second.status, 0, second.stderr)
+  assert.notEqual(stamp(), original)
+  const current = stamp()
+  write('native/ios-sign/LICENSE', 'stale notice')
+  assertNoticeFailure(build(), /signer LICENSE/)
+  write('native/ios-sign/LICENSE', fs.readFileSync('native/ios-sign/LICENSE'))
+  write('native/ios-sign/src/protocol/input.rs', 'changed')
+  for (const packages of [[], [signer, signer], [{ ...signer, license: 'AGPL-3.0' }],
+    [{ ...signer, source: registrySource }]]) {
+    write('metadata.json', JSON.stringify({ packages }))
+    assertNoticeFailure(build(), /scrcpy-plus-ios-sign/)
+    assert.equal(stamp(), current)
+  }
+})
+
+test('provisioning ships the reviewed WDA attributions and licenses on both targets', t => {
+  const source = JSON.parse(fs.readFileSync('vendor/ios-wda/manifest.json'))
+  const socket = source.localPatch, session = source.sessionOwnershipPatch
+  for (const windows of [true, false]) {
+    const { build, output } = provisioningBuild(t, windows)
+    const result = build()
+    assert.equal(result.status, 0, result.stderr)
+    const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json')))
+    assert.equal(manifest.wdaCommit, source.commit)
+    const notices = fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
+    assert.equal(manifest.files.find(entry => entry.file === 'THIRD_PARTY_NOTICES.txt').sha256, hash(notices))
+    const parts = notices.split('\nWDA\n')
+    assert.equal(parts.length, 2)
+    const wda = parts[1]
+    for (const expected of [
+      source.repository + '/tree/' + source.commit, source.sha256,
+      socket.file, socket.sha256, socket.patchedSha256, session.target, session.file,
+      session.sha256, session.sourceSha256, session.patchedSha256,
+      fs.readFileSync('vendor/ios-wda/LICENSE', 'utf8'),
+      'Copyright (c) 2018-present, Facebook, Inc. All rights reserved.',
+      'Copyright (c) 2026-present, Droidrun. All rights reserved.',
+      'CocoaAsyncSocket/GCDAsyncSocket.h', 'CocoaAsyncSocket/GCDAsyncSocket.m',
+      'This class is in the public domain.', 'Robbie Hanson in Q3 2010', 'Robbie Hanson in Q4 2010',
+      'Deusty LLC and the Apple development community',
+      'LRUCache/LRUCache.h', 'LRUCache/LRUCache.m', 'LRUCache/LRUCacheNode.h', 'LRUCache/LRUCacheNode.m',
+      'See the NOTICE file distributed with this work', 'contains no separate NOTICE file.',
+      'Routing/FBHTTPStatusCodes.h', 'Copyright (C) 2013 Neo Visionaries Inc.',
+      fs.readFileSync('vendor/ios-sign/registry/Apache-2.0.txt', 'utf8'),
+    ]) assert.ok(wda.includes(expected), expected)
+    assert.doesNotMatch(wda, /GCDWebServer|GCDAsyncUdpSocket|Tun2SocksKit/)
+  }
+})
+
+test('provisioning verifies WDA inputs before cache reuse and tracks changes to the generator', t => {
+  const { build, output, write } = provisioningBuild(t)
+  const result = build()
+  assert.equal(result.status, 0, result.stderr)
+  const existing = fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'))
+  assert.match(build().stdout, /already current/)
+  for (const file of wdaInputs) {
+    const original = fs.readFileSync(file)
+    write(file, original.subarray(0, -1))
+    const failure = build()
+    assert.equal(failure.status, 1)
+    assert.ok(failure.stderr.includes('Review WDA notices for changed input: ' + file.slice('vendor/'.length)), failure.stderr)
+    assert.doesNotMatch(failure.stdout, /already current|cargo invoked/)
+    write(file, original)
+  }
+  assert.deepEqual(fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt')), existing)
+  assert.match(build().stdout, /already current/)
+  const generator = 'script/ios-wda-notices.mjs'
+  write(generator, fs.readFileSync(generator, 'utf8') + '\n// fixture change\n')
+  const rebuilt = build()
+  assert.equal(rebuilt.status, 0, rebuilt.stderr)
+  assert.match(rebuilt.stdout, /cargo invoked/)
+})
 
 test('provisioning rebuilds the helper after a workspace module changes', t => {
   const { write, build, output } = provisioningBuild(t)
@@ -194,6 +288,17 @@ test('provisioning rebuilds the helper after a workspace module changes', t => {
   }
 })
 
+function prepareSignerInputs(root, write) {
+  const entries = {}
+  for (const name of ['Cargo.toml', 'Cargo.lock', 'LICENSE', 'src/main.rs',
+    'forks/isideload/LICENSE', 'forks/apple-codesign-quick/LICENSE']) {
+    const data = fs.readFileSync(path.join(root, 'native/ios-sign', name))
+    write('prepared/source/' + name, data)
+    entries[name] = hash(data)
+  }
+  return entries
+}
+
 for (const windows of [false, true]) {
   test(`provisioning builds the ${windows ? 'Windows' : 'macOS'} USB stream even with a prepared signer`, t => {
     const { root, write, build, output, target, filename } = provisioningBuild(t, windows)
@@ -201,6 +306,7 @@ for (const windows of [false, true]) {
     write('prepared/' + (windows ? 'ios-sign.exe' : 'ios-sign'), 'prepared signer')
     write('prepared/source/build-info.json', JSON.stringify({
       sourceCommit: fixtureHead, target, lockSha256: hash('fixture'), buildSignerSha256: hash('prepared signer'),
+      signerInputs: prepareSignerInputs(root, write),
     }))
     const result = build(env)
     assert.equal(result.status, 0, result.stderr)
@@ -263,7 +369,8 @@ test('provisioning associates cached resources with the prepared release signer'
   const env = { IOS_SIGN_RELEASE_DIR: path.join(root, 'prepared') }
   for (const content of ['first helper', 'replacement helper']) {
     write('prepared/' + name, content)
-    const info = { sourceCommit: fixtureHead, target, lockSha256: hash('fixture'), buildSignerSha256: hash(content) }
+    const info = { sourceCommit: fixtureHead, target, lockSha256: hash('fixture'), buildSignerSha256: hash(content),
+      signerInputs: prepareSignerInputs(root, write) }
     const metadata = 'prepared/source/build-info.json'
     write(metadata, JSON.stringify(info))
     const result = build(env)
@@ -281,7 +388,8 @@ test('a prepared signer must match Git HEAD and the host target before cache reu
   const { root, write, build, output, target } = provisioningBuild(t, false)
   const env = { IOS_SIGN_RELEASE_DIR: path.join(root, 'prepared') }
   const metadata = 'prepared/source/build-info.json'
-  const info = { sourceCommit: fixtureHead, target, lockSha256: hash('fixture'), buildSignerSha256: hash('signer') }
+  const info = { sourceCommit: fixtureHead, target, lockSha256: hash('fixture'), buildSignerSha256: hash('signer'),
+    signerInputs: prepareSignerInputs(root, write) }
   write('prepared/ios-sign', 'signer')
   write(metadata, JSON.stringify(info))
   const first = build(env)
@@ -293,6 +401,7 @@ test('a prepared signer must match Git HEAD and the host target before cache reu
     [{}, /Prepared signer sourceCommit/, 'b'.repeat(40)],
     [{}, /Cannot verify Git HEAD/, ''],
     [{ sourceCommit: undefined }, /Prepared signer sourceCommit/],
+    [{ signerInputs: undefined }, /Prepared signer inputs/],
     [{ target: undefined }, /Prepared signer target/],
     [{ target: 'x86_64-pc-windows-msvc' }, /Prepared signer target/],
   ]) {
@@ -304,15 +413,23 @@ test('a prepared signer must match Git HEAD and the host target before cache reu
   assert.deepEqual(fs.readFileSync(manifest), previous)
   write(metadata, JSON.stringify(info))
   assert.match(build(env).stdout, /already current/)
+  for (const file of ['prepared/source/LICENSE', 'prepared/source/src/main.rs',
+    'native/ios-sign/Cargo.toml', 'native/ios-sign/src/main.rs', isideloadLicense]) {
+    const saved = fs.readFileSync(path.join(root, file))
+    write(file, 'same HEAD, changed signer inputs')
+    assertNoticeFailure(build(env), /Prepared signer inputs/)
+    assert.deepEqual(fs.readFileSync(manifest), previous)
+    write(file, saved)
+  }
 })
 
 test('provisioning ships the complete pinned isideload workspace notice', t => {
-  const { root, write, build, output } = provisioningBuild(t)
+  const { root, write, build, output, signer } = provisioningBuild(t)
   const repository = 'https://github.com/nab138/isideload'
   write('native/ios-sign/forks/isideload/Cargo.toml', '')
   const pkg = { name: 'isideload', version: '0.5.2', license: 'MIT', repository,
     source: null, manifest_path: path.join(root, 'native/ios-sign/forks/isideload/Cargo.toml') }
-  write('metadata.json', JSON.stringify({ packages: [pkg] }))
+  write('metadata.json', JSON.stringify({ packages: [signer, pkg] }))
   const result = build()
   assert.equal(result.status, 0, result.stderr)
   const license = fs.readFileSync(isideloadLicense, 'utf8')
@@ -328,19 +445,19 @@ test('provisioning ships the complete pinned isideload workspace notice', t => {
   assert.ok(fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8').includes('fixture edit\n'))
 
   write('native/ios-sign/Cargo.lock', 'fixture source change')
-  write('metadata.json', JSON.stringify({ packages: [{ ...pkg, source: 'registry+https://github.com/rust-lang/crates.io-index' }] }))
+  write('metadata.json', JSON.stringify({ packages: [signer, { ...pkg, source: 'registry+https://github.com/rust-lang/crates.io-index' }] }))
   const changed = build()
   assert.notEqual(changed.status, 0)
   assert.match(changed.stderr, /Review the bundled isideload license/)
 })
 
 test('provisioning includes the LGPL text for the locked signing library', t => {
-  const { write, build, output } = provisioningBuild(t)
+  const { write, build, output, signer } = provisioningBuild(t)
   write('native/ios-sign/forks/apple-codesign-quick/Cargo.toml', '')
   const pkg = { name: 'apple-codesign-quick', version: '0.1.0', license: 'LGPL-2.1-or-later',
     repository: 'https://github.com/Dadoum/apple-crates', source: null,
     manifest_path: path.resolve(output, '../../native/ios-sign/forks/apple-codesign-quick/Cargo.toml') }
-  write('metadata.json', JSON.stringify({ packages: [pkg] }))
+  write('metadata.json', JSON.stringify({ packages: [signer, pkg] }))
   const result = build()
   assert.equal(result.status, 0, result.stderr)
   const license = fs.readFileSync(lgplLicense, 'utf8')
@@ -348,7 +465,7 @@ test('provisioning includes the LGPL text for the locked signing library', t => 
   const notices = fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
   assert.ok(notices.includes(`apple-codesign-quick 0.1.0 — LGPL-2.1-or-later\n${pkg.repository}\n${license}`))
   write(lgplLicense, license + 'fixture edit\n')
-  write('metadata.json', JSON.stringify({ packages: [{ ...pkg, license: 'changed' }] }))
+  write('metadata.json', JSON.stringify({ packages: [signer, { ...pkg, license: 'changed' }] }))
   assert.match(build().stderr, /Review the bundled apple-codesign-quick license/)
 })
 
@@ -477,26 +594,24 @@ function registryBuild(t) {
     write(dir + '/Cargo.toml', '')
     packages.push({ name, version, license, source: null, manifest_path: path.join(root, dir, 'Cargo.toml') })
   }
+  packages.push(fixture.signer)
   const metadata = () => write('metadata.json', JSON.stringify({ packages }))
   metadata()
   return { ...fixture, pins, lock, packages, metadata }
 }
 
 test('signer ships pinned crate notices in their own sections and preserves the root declaration', t => {
-  const { build, output, pins, packages, write, root, metadata, lock } = registryBuild(t)
+  const { build, output, pins, write, lock } = registryBuild(t)
   // Review both the text hashes and their package assignments on upgrades.
   assert.equal(hash(fs.readFileSync(registry + '/manifest.json')), 'bd6dc7e0589fbdee7294d3f10c7e4f723265baca5665e744c161ab529debf618')
   write(lockFile, lock.replace(/\r?\n/g, '\r\n'))
-  write('native/ios-sign/Cargo.toml', '')
-  packages.push({ name: 'scrcpy-plus-ios-sign', version: '0.1.0', source: null,
-    license: 'AGPL-3.0', manifest_path: path.join(root, 'native/ios-sign/Cargo.toml') })
   write('registry/plist-1.10.4/NOTICE.extra', 'additional notice')
-  metadata()
   const result = build()
   assert.equal(result.status, 0, result.stderr)
   const text = fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
   const rust = text.split('\nRust signing component dependencies\n')[1].split('\nWDA\n')[0]
-  assert.equal(rust.match(/^scrcpy-plus-ios-sign 0\.1\.0 — AGPL-3\.0$/gm)?.length, 1)
+  assert.equal(rust.match(/^scrcpy-plus-ios-sign 0\.1\.0 — MIT$/gm)?.length, 1)
+  assert.ok(rust.includes('scrcpy-plus-ios-sign 0.1.0 — MIT\n\n' + fs.readFileSync('LICENSES/MIT.txt', 'utf8')))
   const sections = rust.trimStart().split(/\n(?=[\w-]+ [\w.+-]+ — )/)
   assert.equal(sections.length, 14)
   for (const [name, pin] of Object.entries(pins)) {

@@ -62,13 +62,14 @@ export function auditCliInputs(directory, notices) {
   assert.notEqual(start, -1, 'Missing local MIT license')
   const listed = notices.slice(0, start).split(/\r?\n/).filter(Boolean)
   assert.equal(new Set(listed).size, listed.length, 'Duplicate local notice')
-  const mit = [...local.keys()].filter(file => /^\/\/ SPDX-License-Identifier: MIT\r?$/m.test(read(file)))
+  // package.json supplies only the release version. Every bundled local source must be listed.
+  const mit = [...local.keys()].filter(file => file !== 'package.json')
   const missing = mit.filter(file => !listed.includes(file))
   const stale = listed.filter(file => !mit.includes(file))
   return { local: Object.fromEntries(local), dependencies, mit, missing, stale }
 }
 
-async function checkArchive(file) {
+export async function checkArchive(file) {
   const tgz = readFileSync(file)
   const directory = mkdtempSync(path.join(tmpdir(), 'scrcpy-cli-audit-'))
   try {
@@ -80,10 +81,14 @@ async function checkArchive(file) {
       assert.equal(entry.type, 'File')
       assert.ok(!hashes.has(name), 'Duplicate member ' + name)
       if (name in entries) assert.ok(entry.mode & 0o111, 'Missing executable bit for ' + name)
-      const source = name === 'LICENSE' ? name : path.join(name.startsWith('skills/') ? '.agents' : directory, name)
+      const source = name === 'LICENSE' ? 'LICENSES/MIT.txt' : path.join(name.startsWith('skills/') ? '.agents' : directory, name)
       const expected = readFileSync(source)
       assert.equal(entry.size, expected.length, 'Unexpected size for ' + name)
       const bytes = await entry.bytes()
+      if (name === 'package.json') {
+        const pkg = JSON.parse(Buffer.from(bytes).toString('utf8'))
+        assert.equal(pkg.license, 'MIT', 'Expected standalone MIT metadata')
+      }
       assert.ok(expected.equals(bytes), 'Different from clean build: ' + name)
       hashes.set(name, sha256(bytes))
     } })

@@ -1,12 +1,10 @@
-import type { CSSProperties } from 'react'
 import { observer } from 'mobx-react-lite'
-import { brandArtwork } from './brandArtwork'
+import type { ITarget } from 'common/types'
 import Style from './Devices.module.scss'
 
-type Brand = keyof typeof brandArtwork
-type DeviceIdentity = { platform?: string; brand?: string; name: string }
+type DeviceIdentity = Pick<ITarget, 'platform' | 'brand' | 'model' | 'name'>
 
-const brands: [Brand, RegExp][] = [
+const brands = [
   ['xiaomi', /^(?:xiaomi|redmi|poco)(?:\b|\d)|^(?:小米|红米)/],
   ['huawei', /^huawei\b|^华为/],
   ['honor', /^honor(?:\b|\d)|^荣耀/],
@@ -18,12 +16,19 @@ const brands: [Brand, RegExp][] = [
   ['motorola', /^(?:motorola|moto)\b|^摩托罗拉/],
   ['sony', /^sony\b|^索尼/],
   ['asus', /^asus\b|^华硕/],
-]
+] as const
+
+type Brand = 'apple' | (typeof brands)[number][0]
+const brandNames: Record<Brand, string> = {
+  apple: 'Apple', asus: 'ASUS', google: 'Google', honor: 'HONOR',
+  huawei: 'HUAWEI', motorola: 'Motorola', oneplus: 'OnePlus', oppo: 'OPPO',
+  samsung: 'Samsung', sony: 'Sony', vivo: 'vivo', xiaomi: 'Xiaomi',
+}
 
 const models: [Brand, RegExp][] = [
   ['xiaomi', /^mi\s*(?:\d|mix\b|max\b|note\b|pad\b)/],
-  ['samsung', /^(?:galaxy\b|sm [a-z]\d{3})/],
-  ['google', /^pixel(?:\b|\d)/],
+  ['samsung', /^sm [a-z]\d{3}|^galaxy\s*(?:[a-z]\s*\d|note\b|tab\b|(?:z\s*)?(?:fold|flip)(?:\d|\b))/],
+  ['google', /^pixel\s*(?:$|\d|xl\b|fold\b|tablet\b)/],
   ['huawei', /^(?:mate|nova|pura)\s*\d/],
   ['sony', /^xperia\b/],
   ['asus', /^(?:zenfone|rog phone)(?:\b|\d)/],
@@ -33,21 +38,20 @@ function normalize(value: string) {
   return value.normalize('NFKC').trim().toLowerCase().replace(/[_-]+/g, ' ')
 }
 
-export function deviceBrand({ platform, brand, name }: DeviceIdentity): Brand | undefined {
+export function deviceBrand({ platform, brand, model, name }: DeviceIdentity): Brand | undefined {
   if (platform === 'ios') return 'apple'
   const manufacturer = normalize(brand || '')
-  const model = normalize(name)
-  return brands.find(([, pattern]) => pattern.test(manufacturer))?.[0]
-    ?? brands.find(([, pattern]) => pattern.test(model))?.[0]
-    ?? models.find(([, pattern]) => pattern.test(model))?.[0]
+  // A nickname must not override an unrecognized manufacturer or hardware model.
+  if (manufacturer) return brands.find(([, pattern]) => pattern.test(manufacturer))?.[0]
+  const product = normalize(model?.trim() || name)
+  return brands.find(([, pattern]) => pattern.test(product))?.[0]
+    ?? models.find(([, pattern]) => pattern.test(product))?.[0]
 }
 
-export default observer(function DeviceIcon({ device }: { device: DeviceIdentity }) {
-  const brand = deviceBrand(device)
-  const artwork = brand && brandArtwork[brand]
-  return <span className={Style.deviceIcon} aria-hidden="true" data-brand={brand}>
-    {artwork ? <svg viewBox="0 0 24 24" style={{ '--brand-ink': artwork.color } as CSSProperties}>
-      <path d={artwork.path} />
-    </svg> : <span className="icon-phone" />}
+export default observer(function DeviceIcon({ device }: { device?: DeviceIdentity }) {
+  const brand = device && deviceBrand(device)
+  return <span className={Style.deviceIcon} data-brand={brand}>
+    <span className="icon-phone" aria-hidden="true" />
+    {brand && <span className={Style.brandName}>{brandNames[brand]}</span>}
   </span>
 })

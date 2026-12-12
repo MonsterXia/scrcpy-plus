@@ -173,7 +173,9 @@ npm run pack -- --no-publish
 
 ## 项目来源与维护
 
-本项目基于 [liriliri/echo](https://github.com/liriliri/echo)，由 MonsterXia 独立维护，保留原作者 surunzi 的署名与上游提交历史，遵循 [AGPL-3.0 许可证](LICENSE)。
+本项目基于 [liriliri/echo](https://github.com/liriliri/echo)，由 MonsterXia 独立维护，保留原作者 surunzi 的署名与上游提交历史。
+
+依照[根许可](LICENSE)，Scrcpy Plus 有权授权的自有实现采用 [MIT](LICENSES/MIT.txt)，包括独立 CLI/MCP 和 iOS 签名器主包。桌面应用整体仍按 [AGPL-3.0](LICENSES/AGPL-3.0.txt) 分发。[外部贡献](docs/maintenance/external-contributions.md)、依赖和图案保留各自条款。
 
 核心依赖包括 [hdckit](https://github.com/liriliri/hdckit)（HDC 客户端）、[Luna](https://github.com/liriliri/luna)（UI 组件）和 [Licia](https://github.com/liriliri/licia)（工具库）。
 

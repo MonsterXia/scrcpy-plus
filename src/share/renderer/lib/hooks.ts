@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { useEffect, useLayoutEffect, useRef } from 'react'
 
 export function useWindowResize(resizeCallback: () => void) {

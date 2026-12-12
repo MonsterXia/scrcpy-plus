@@ -7,8 +7,11 @@ export async function vendorNotices(root) {
   sections.push('Scrcpy Plus is based on Echo by surunzi (AGPL-3.0).\n' +
     'Upstream commit: https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b\n' +
     'The desktop WebView panel was reimplemented against its existing interface and behavior. The desktop distribution remains under AGPL-3.0 and retains the above historical attribution.')
+  sections.push('The desktop includes contributions by Zzzzzzzjk (MonsterXia/scrcpy-plus #87 and #109) under AGPL-3.0. See LICENSE.\n' +
+    'The MIT grant applies to original work that Scrcpy Plus has the rights to license. Third-party materials retain their own terms.')
   sections.push('Scrcpy Plus shared Electron preload, window manager, locale, logging, platform and appearance preferences\n' +
     'Scrcpy Plus shared startup and main utilities (src/share/main/index.ts, src/share/main/lib/util.ts)\n' +
+    'Scrcpy Plus application updates and window resize handling (src/share/main/lib/updater.ts, src/share/renderer/lib/hooks.ts)\n' +
     'Scrcpy Plus shared window runtime (src/share/renderer/main.ts, src/share/renderer/lib/util.ts, src/share/renderer/store/BaseStore.ts)\n' +
     'Scrcpy Plus shared window styles (src/share/renderer/main.scss, src/share/renderer/luna.scss)\n' +
     'Scrcpy Plus Licia-compatible event and readiness modules (Emitter, Readiness, Dispatcher, State)\n' +
@@ -130,7 +133,8 @@ export async function vendorNotices(root) {
     sections.push(`${pkg.name} ${pkg.version}\n${pkg.repository}\nSource commit: ${pkg.gitHead}\n\n${license}`)
   }
   for (const source of manifest.sharedSources) {
-    sections.push(`${source.path}\n${source.repository}\nSource commit: ${source.commit}\n${source.license}`)
+    const prefix = source.scope === 'historical' ? 'Historical attribution for retired material: ' : ''
+    sections.push(`${prefix}${source.path}\n${source.repository}\nSource commit: ${source.commit}\n${source.license}`)
   }
   const hostUsb = path.join(root, 'vendor/harmony-host')
   sections.push('HDC host USB library (hdc/libusb_shared.dll or hdc/libusb_shared.dylib)\n' +
@@ -139,9 +143,13 @@ export async function vendorNotices(root) {
     'OpenHarmony reference sources and build files: https://github.com/openharmony/third_party_libusb/tree/db68b08abad0202c528766dc9eb9b8881d74e221\n\n' +
     await fs.readFile(path.join(hostUsb, 'libusb-AUTHORS'), 'utf8') + '\n' +
     await fs.readFile(path.join(hostUsb, 'libusb-COPYING'), 'utf8'))
+  // The bundled Android server always ships with both upstream source notices.
+  for (const file of ['vendor/scrcpy-server/LICENSE', 'vendor/scrcpy-server/ATTRIBUTION.txt']) {
+    sections.push(`${file}\n\n` + await fs.readFile(path.join(root, file), 'utf8'))
+  }
   const sourceNotices = [
     'src/renderer/icon/LICENSE',
-    'vendor/scrcpy-server/LICENSE', 'node_modules/node-addon-api/LICENSE.md',
+    'node_modules/node-addon-api/LICENSE.md',
     'node_modules/usb/LICENSE', 'node_modules/usb/libusb/COPYING', 'node_modules/ws/LICENSE',
   ]
   const tango = path.join(root, 'vendor/tango/SOURCE.json')

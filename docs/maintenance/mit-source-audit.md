@@ -2,6 +2,18 @@
 
 2026-12-12，核查提交 [bd2aa676](https://github.com/MonsterXia/scrcpy-plus/commit/bd2aa676a481dbaf7d14a4094954dd0d794ff254)，Windows x64。**本轮已核对公开来源、项目输入和可取得的构建实物。现有证据仍不足以批准 MIT 候选发行。** 核查分别记录文件的取得途径、实际构建输入和覆盖交付方式的许可条款。哈希一致只回答文件是否相同。
 
+## 本次处置
+
+[#357](https://github.com/MonsterXia/scrcpy-plus/pull/357) 已在 `7ed747c0` 合入来源基线。其后在 `c1078a43` 的工作区处理下列声明缺口。下文的原核查记录保留当时结论。
+
+| 材料 | 已落实 | 仍需核准或复验 |
+| --- | --- | --- |
+| [HDC](hdc-distribution-provenance.md#镜像里的目标文件与随包声明) | 桌面声明按镜像摘要附四组依赖对照材料。两个 macOS 镜像的对象表提供了静态链接证据。 | 缺对应构建记录和拆分重签依据。Windows 组件版本仍待核实。 |
+| [Hypium、HOScrcpy](harmony-device-provenance.md#桌面随包声明) | 代理及六个库绑定实际输入摘要，附华为云 wheel 中的许可原文。 | 生产代理 1.1.0 的适用授权，视频库拆分交付和设备部署的许可范围。 |
+| [WDA](wda-distribution-provenance.md#wda-随包声明) | 按 139 个编译输入补随包署名、两处补丁、BSD 和 Apache 文本，加入构建缓存检查。 | Mobilerun 标识及 Apple 交付材料的分发依据。 |
+| [Android](android-delivery-audit.md) | 恢复固定 3.3.3 的许可原文，保留历史署名和 AOSP 版权。打包和检查同时覆盖两份材料。 | 实际重建、源码修改标记以及同源的成品核对。 |
+| [iOS 签名器](ios-signing-migration.md)、[CLI/MCP](cli-mcp-migration.md) | 自有实现对应的许可与成品生成路径改为 MIT。 | 验正式附件及安装后的重链接，核对[外部贡献](external-contributions.md)。 |
+
 ## 逐项结论
 
 | 对象 | 本次已核实 | 发行前的具体处置 |
@@ -30,4 +42,4 @@
 | Windows 资源 | `node script/audit-harmony-native.mjs resources win32-x64` 的 13 项摘要均吻合，但旧缓存另缺三份 libusb 材料且 DLL 为镜像版。在临时目录复制三个资源目录，调用 [installHostUsb](../../script/lib/host-libusb.mjs) 的 `win-x64` 分支，逐一复算 DLL 与三份材料摘要，再调用 [auditHarmonyNative](../../script/audit-harmony-native.mjs) 通过。原缓存未动。 |
 | 定向回归 | Node 22.21.1 下 `android-server-delivery` 在干净导出通过 14 项。`audit-harmony-native`、`host-libusb`、`electron-runtime`、`ios-usb-stream-notices` 共通过 16 项，另有 2 项需要 POSIX。Python 的 `test_audit_wda_materials.py` 及 `test_package.py` 共通过 15 项。 |
 
-本轮没有改动产品文件、随包许可或发行配置，未进行真机、完整安装、签名或公证验收。正式发行还需按[同一提交的验收要求](mit-runbook.md#mit-发行收口)核对桌面、CLI 和各类原生交付物。
+原核查批次没有改动产品文件、随包许可或发行配置。后续改动见[本次处置](#本次处置)。未进行真机、完整安装、签名或公证验收。正式发行还需按[同一提交的验收要求](mit-runbook.md#mit-发行收口)核对桌面、CLI 和各类原生交付物。

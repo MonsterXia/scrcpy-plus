@@ -69,7 +69,9 @@ test('desktop release preserves its protected runner and platform verification s
   assert.match(byName(windows.steps, 'Record Windows signature and hash').run, /Get-AuthenticodeSignature[\s\S]+Get-FileHash/)
   assert.equal(mac.environment, 'macos-release')
   assert.match(byName(mac.steps, 'Prepare temporary notarization keychain').run, /notarytool store-credentials/)
-  assert.match(byName(mac.steps, 'Verify and package standalone CLI and MCP client').run, /check:automation-package[\s\S]+npm pack .\/dist\/cli/)
+  const cli = byName(mac.steps, 'Verify and package standalone CLI and MCP client').run
+  assert.match(cli, /check:automation-package[\s\S]+npm pack .\/dist\/cli/)
+  assert.ok(cli.trimEnd().endsWith('node script/check-cli-notices.mjs "release/$version/scrcpy-plus-cli-$version.tgz"'))
   assert.equal(mac.steps.at(-1).if, 'always()')
   assert.match(mac.steps.at(-1).run, /security delete-keychain/)
 })

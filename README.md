@@ -173,7 +173,9 @@ See the [build guide](docs/build-guide.md) for a clean checkout, Windows shell c
 
 ## Origins and maintenance
 
-This project is based on [liriliri/echo](https://github.com/liriliri/echo) and is independently maintained by MonsterXia. It retains attribution to the original author, surunzi, and the upstream commit history, and is licensed under [AGPL-3.0](LICENSE).
+Scrcpy Plus is based on [liriliri/echo](https://github.com/liriliri/echo) by surunzi. MonsterXia maintains it independently and preserves the upstream history.
+
+The [root license](LICENSE) covers original Scrcpy Plus work under [MIT](LICENSES/MIT.txt), including the standalone CLI/MCP implementation and the iOS signer crate. The combined desktop application remains under [AGPL-3.0](LICENSES/AGPL-3.0.txt). [External contributions](docs/maintenance/external-contributions.md), dependencies and artwork retain their own terms.
 
 Core dependencies include [hdckit](https://github.com/liriliri/hdckit) (HDC client), [Luna](https://github.com/liriliri/luna) (UI components), and [Licia](https://github.com/liriliri/licia) (utilities).
 

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { assertInstalledClient, checkServiceStatus } from './lib/automation-package-check.mjs'
+import { checkArchive } from './check-cli-notices.mjs'
 const { values } = parseArgs({ options: { 'desktop-profile': { type: 'string' } } })
 const desktopProfile = values['desktop-profile']
 if (desktopProfile !== undefined && !path.isAbsolute(desktopProfile))
@@ -18,13 +19,17 @@ if(!npm)throw Error('Run through npm: npm run check:automation-package')
 const run=(args,options={})=>execFileSync(process.execPath,[npm,...args],{encoding:'utf8',...options})
 try {
   const packed=JSON.parse(run(['pack','--json','--pack-destination',directory],{cwd:path.resolve('dist/cli')}))
+  const archive = path.join(directory, packed[0].filename)
+  const audit = await checkArchive(archive)
+  assert.deepEqual(audit.missing, [])
+  assert.deepEqual(audit.stale, [])
   const install=path.join(directory,'install')
-  run(['install','--prefix',install,path.join(directory,packed[0].filename),'--ignore-scripts','--no-audit','--no-fund'])
+  run(['install','--prefix',install,archive,'--ignore-scripts','--no-audit','--no-fund'])
   const base=path.join(install,'node_modules','scrcpy-plus-cli'),profile=path.join(directory,'profile')
   const installed = JSON.parse(await fs.readFile(path.join(base, 'package.json'), 'utf8'))
-  assert.equal(installed.license, project.license)
+  assert.equal(installed.license, 'MIT')
   assert.deepEqual(installed.engines, { node: '>=22.12.0' })
-  assert.deepEqual(await fs.readFile(path.join(base, 'LICENSE')), await fs.readFile('LICENSE'))
+  assert.deepEqual(await fs.readFile(path.join(base, 'LICENSE')), await fs.readFile('LICENSES/MIT.txt'))
   const schema=JSON.parse(execFileSync(process.execPath,[path.join(base,'index.cjs'),'schema','--json'],{encoding:'utf8',cwd:directory}));assert.equal(schema.ok,true)
   const missing=spawnSync(process.execPath,[path.join(base,'index.cjs'),'doctor','--profile',profile,'--json'],{encoding:'utf8',cwd:directory});assert.equal(missing.status,4);assert.equal(JSON.parse(missing.stdout).error.code,'UNAVAILABLE')
   const shim=path.join(install,'node_modules','.bin','scrcpy-plus')

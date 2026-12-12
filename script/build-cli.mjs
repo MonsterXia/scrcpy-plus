@@ -16,7 +16,17 @@ const audit = values['metafile-dir']
 await fs.mkdir(directory, { recursive: true })
 if (audit) await fs.mkdir(audit, { recursive: true })
 
-const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
+const manifest = path.join(root, 'package.json')
+const { version } = JSON.parse(await fs.readFile(manifest, 'utf8'))
+// Only the release version is shared with the desktop manifest.
+const cliVersion = {
+  name: 'cli-version',
+  setup(build) {
+    build.onLoad({ filter: /[/\\]package\.json$/ }, ({ path }) => {
+      if (path === manifest) return { contents: JSON.stringify({ version }), loader: 'json' }
+    })
+  },
+}
 // _shims is SDK-internal. Review every consumer and the nested notices
 // before enabling the tools-only replacement for another SDK release.
 const sdkPackage = JSON.parse(await fs.readFile(path.join(root, 'node_modules/@modelcontextprotocol/server/package.json'), 'utf8'))
@@ -30,11 +40,17 @@ const requiredMcpInputs = [
   'src/common/automation/wireReader.ts', 'src/main/lib/devices/deviceFileSave.ts',
   'src/mcp/base64-format.mjs', 'src/mcp/iso-formats.mjs', toolsShim,
 ]
+// Scrcpy Plus inputs without file-level markers. See docs/maintenance/cli-mcp-migration.md.
+const reviewedSources = new Set([
+  'src/cli/client.ts', 'src/cli/files.ts', 'src/cli/index.ts', 'src/cli/output.ts',
+  'src/cli/profile.ts', 'src/cli/start.ts', 'src/common/automation/descriptions.json',
+  'src/common/automation/protocol.ts', 'src/main/automation/discovery.ts', 'src/mcp/index.ts',
+])
 const localInputs = new Set()
 const notices = new Map()
 for (const [entry, output] of [['src/cli/index.ts', 'index.cjs'], ['src/mcp/index.ts', 'mcp.cjs']]) {
   const { metafile } = await build({
-    absWorkingDir: root, entryPoints: [entry], plugins: [cliZodFormats], bundle: true, platform: 'node',
+    absWorkingDir: root, entryPoints: [entry], plugins: [cliZodFormats, cliVersion], bundle: true, platform: 'node',
     alias: entry === 'src/mcp/index.ts' ? { '@modelcontextprotocol/server/_shims': path.join(root, toolsShim) } : {},
     target: 'node22', format: 'cjs', outfile: path.join(directory, output),
     banner: { js: '#!/usr/bin/env node' }, metafile: true,
@@ -54,7 +70,7 @@ for (const [entry, output] of [['src/cli/index.ts', 'index.cjs'], ['src/mcp/inde
     if (!(bytesInOutput > 0)) continue
     const match = input.match(/^((?:.*\/)?node_modules\/((?:@[^/]+\/)?[^/]+))\//)
     if (!match) {
-      localInputs.add(input)
+      if (input !== 'package.json') localInputs.add(input)
       continue
     }
     if (notices.has(match[1])) continue
@@ -74,18 +90,21 @@ for (const [entry, output] of [['src/cli/index.ts', 'index.cjs'], ['src/mcp/inde
   }
 }
 // Keep the local section first, independent of entry order and shared imports.
-const mitInputs = []
-for (const input of [...localInputs].sort()) {
+const mitInputs = [...localInputs].sort()
+for (const input of mitInputs) {
   const source = await fs.readFile(path.join(root, input), 'utf8')
-  if (/^\/\/ SPDX-License-Identifier: MIT\r?$/m.test(source)) mitInputs.push(input)
-  else if (requiredMcpInputs.includes(input)) throw new Error('Missing standalone MCP MIT marker: ' + input)
+  const marked = /^\/\/ SPDX-License-Identifier: MIT\r?$/m.test(source)
+  if (!marked && requiredMcpInputs.includes(input)) throw new Error('Missing standalone MCP MIT marker: ' + input)
+  if ((!marked && !reviewedSources.has(input)) || /SPDX-License-Identifier:(?! MIT\r?$)/m.test(source))
+    throw new Error('Review standalone CLI license: ' + input)
 }
-const localNotice = mitInputs.join('\n') + '\n' + await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8')
+const license = await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8')
+const localNotice = mitInputs.join('\n') + '\n' + license
 // esbuild emits its own module interop helpers into both Node executables.
 notices.set('esbuild', 'esbuild ' + esbuildVersion + '\n' +
   await fs.readFile(path.join(root, 'node_modules/esbuild/LICENSE.md'), 'utf8'))
 await fs.writeFile(path.join(directory, 'THIRD_PARTY_LICENSES.txt'), [localNotice, ...notices.values()].join('\n'))
-await fs.copyFile(path.join(root, 'LICENSE'), path.join(directory, 'LICENSE'))
+await fs.writeFile(path.join(directory, 'LICENSE'), license)
 const skill = 'skills/scrcpy-plus-automation'
 const skillsDirectory = path.join(directory, 'skills')
 await fs.mkdir(skillsDirectory, { recursive: true })
@@ -94,7 +113,7 @@ const skillOutput = path.join(directory, skill)
 await fs.rm(skillOutput, { recursive: true, force: true })
 await fs.cp(path.join(root, '.agents', skill), skillOutput, { recursive: true })
 await fs.writeFile(path.join(directory, 'package.json'), JSON.stringify({
-  name: 'scrcpy-plus-cli', version: pkg.version, description: 'Local automation client for Scrcpy Plus',
-  license: pkg.license, engines: { node: '>=22.12.0' }, bin: { 'scrcpy-plus': 'index.cjs', 'scrcpy-plus-mcp': 'mcp.cjs' },
+  name: 'scrcpy-plus-cli', version, description: 'Local automation client for Scrcpy Plus',
+  license: 'MIT', engines: { node: '>=22.12.0' }, bin: { 'scrcpy-plus': 'index.cjs', 'scrcpy-plus-mcp': 'mcp.cjs' },
   files: ['index.cjs', 'mcp.cjs', skill, 'LICENSE', 'THIRD_PARTY_LICENSES.txt'],
 }, null, 2) + '\n')
