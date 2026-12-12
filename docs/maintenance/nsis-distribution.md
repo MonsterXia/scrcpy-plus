@@ -55,9 +55,54 @@ unzip -p nsis-3.04-strlen_8192.zip Stubs/zlib-x86-unicode | shasum -a 256
 
 目标 Windows 包在应用安装目录的 licenses/nsis 下提供可读声明、固定归档索引及两个离线插件源码 ZIP。StdUtils 保留 VS 工程、源文件、头文件和 Unicode 插件 API 库。上游发行打包用的 Date.exe、Zip.exe、非目标 ANSI 库和 VC6 开发库均排除。包内补入 Unicode NSIS 2.46 的 ExDLL/pluginapi.c、关联头文件、SConscript 与 COPYING。将固定 setup.exe 的 Examples/Plugin/nsis/pluginapi.lib 与 StdUtils 的 nsis_pluginapi_unicode.lib 各自提取唯一 COFF 对象，`llvm-objdump -dr` 比对所有指令与重定位目标一致；pluginapi.h 与 nsis_tchar.h 逐字节一致。两个 .lib 的整文件哈希不同。
 
-**StdUtils 的 CRT 待核项。** 固定源包中的 msvcrt_vc6.lib 同时含导入记录和有机器码的 COFF 对象。chkstk、ulldiv、lldiv、ullshr、llshr、llshl 的 .text 原始字节均在原版 Unicode DLL 内连续匹配，分别为 47、104、104、31、31、31 字节。相同代码可能跨工具链版本，尚缺实际链接图及涵盖所用对象的再分发授权。源码 ZIP 排除了整份开发库；有相应工具链使用权的构建者可按[随包说明](../../vendor/nsis/README.md)在本机恢复。目标发行需核实历史运行库条款，或用许可明确的工具链重建、复验替换 DLL。
+**StdUtils 的 CRT 待核项。** 固定源包中的 `msvcrt_vc6.lib` 同时含导入记录和有机器码的 COFF 对象。按完整成员名[复验六项记录](#stdutils-和-vc6-对象复核)后，四项与原版 Unicode DLL 匹配。源码 ZIP 排除了整份开发库，有相应工具链使用权的构建者可按[随包说明](../../vendor/nsis/README.md)在本机恢复。尚缺实际链接图及涵盖所用对象的再分发依据。
 
 nsis7z 按作者 19.00 说明合并插件与 SDK 的 C、CPP，保留两个上游目录的原始文件内容。对已缓存归档运行 `python3 script/prepare-nsis-sources.py "$AUDIT" "$AUDIT/rebuilt"` 可重建两份 ZIP，解开后可逐成员比对。
+
+## StdUtils 和 VC6 对象复核
+
+2026-12-13，任务 F 基线 `10fcf956`，Windows x64。**正式打包仍使用原版 StdUtils 1.14。** [作者发行页](https://github.com/lordmulder/StdUtils/releases/tag/1.14)列出的插件许可为 LGPL-2.1-or-later。[作者补充说明](../../vendor/nsis/StdUtils-Clarification.txt)讨论通过插件接口使用原版 DLL 的情形。上游 `Release_Unicode|Win32` 工程显式引用 `msvcrt_vc6.lib`，未随源码归档提供该开发库的微软再分发条款。微软的 [VC6 文档](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-activex-controls?view=msvc-140)指向光盘的 `Common\Redist\Redist.txt`，该页说明的是 ActiveX 控件。[当前再分发说明](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files)和 [VS 2022 清单](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)也不能用于确认 VC6 对象的许可。需取得实际工具链对应的授权文件及发行范围，或核准替代构建。
+
+**历史 dev.7。** [发行记录](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.7)对应 `889245ceb737c34f9e80354acaf4fe686778d368`。EXE 共 220750228 字节，SHA-256 为 `c0ee1d8e51b67cf6c90da8318ab35a9f3f815c1d4672ffae064cc9456fac5335`。按 `release-validation.json` 的 `nsis7zSha256` 运行[成品检查](../../script/check-nsis-package.py)，外层 6 个、卸载器 5 个 DLL 摘要及两层 stub 代码均通过。内嵌卸载器 SHA-256 为 `e59a12aba3b33738f5305746a29404c81d57eebe1d4866ab0e33fdc1550b7e63`。解开应用数据，`licenses/nsis` 的 18 个文件与基线一致。未运行该安装器。
+
+- 两层 StdUtils DLL、作者 ZIP 的 Unicode 版本和 `nsis-resources-3.4.1.7z` 的 x86-unicode 成员均为 `b72e9013a6204e9f01076dc38dabbf30870d44dfc66962adbf73619d4331601e`。
+- [来源检查](../../script/check-nsis-stdutils.py)核对三个固定归档与离线源码 ZIP 的摘要。75 个文件中 69 个逐字节匹配作者源码，6 个匹配 Unicode NSIS 2.46 源码。LGPL、作者补充说明、Apache、BLAKE2、RHash 五份随包声明均与仓内副本逐字节相同。对照上游原文时按空白分词，Apache 段从 `Base64.cpp` 提取。
+- 按[微软 COFF 格式](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#archive-library-file-format)解析长文件名表，另用 VS 2022 `lib /extract:build\intel\dll_obj\<名称>.obj` 和 `dumpbin /headers` 复核长度。只比文件名后缀会把 `ulldiv` 也算作 `lldiv`，同理会混淆 `ullshr` 与 `llshr`。此前的两项有符号对象记录已更正。
+
+| VC6 对象 | 完整 .text 字节数 | 原版 DLL 文件偏移 | 下述 v143 试编 DLL 文件偏移 |
+| --- | ---: | --- | --- |
+| chkstk | 47 | `0x12ce0` | 未命中 |
+| ulldiv | 104 | `0x12c70` | `0x32b90` |
+| lldiv | 170 | 未命中 | `0x32ca0` |
+| ullshr | 31 | `0x12c30` | `0x32c80` |
+| llshr | 33 | 未命中 | 未命中 |
+| llshl | 31 | `0x12c50` | `0x32b70` |
+
+### 不使用 VC6 开发库的替换试验
+
+[重建脚本](../../script/nsis/rebuild-stdutils.py)仅在新目录展开固定离线 ZIP，保留改动标记和源码。使用当前工具链的 `/MT`、默认 DLL 入口及 SDK 资源头，命令行参数通过 [CommandLineToArgvW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-commandlinetoargvw) 读取并一次释放。VS 2022 Build Tools 14.44.35207、SDK 10.0.26100.0 生成的 DLL 共 280576 字节，SHA-256 为 `e49e1bdb21af6c10dab2be70ea662b11eb043231c8545b6305bbf35db6c808e4`。本次链接图中 `chkstk`、`llshl`、`ullshr`、`ulldiv` 和 `lldiv` 指向 `LIBCMT`。试编时没有 VC6 开发库，仍有三项与原 DLL 及该库的对象同时匹配。单凭匹配字节不能认定历史链接来源。试编摘要及偏移只代表这次本地构建。
+
+复验时按上节准备并校验归档。下例中 `$audit` 为归档目录的绝对路径，`$notices` 指向解出的 `licenses/nsis`。将固定的 `nsis-3.0.4.1.7z` 和 `StdUtils.2018-10-27.zip` 分别解至其下的 `tool` 和 `original`，在按锁文件安装依赖的仓库根目录运行。
+
+```powershell
+python script/check-nsis-package.py $installer --nsis7z-sha256 4279578017a88c5a27388ae4fa0817427892000c107e9a8c334a296d085ce851
+python test/test_nsis_stdutils.py
+python script/nsis/rebuild-stdutils.py "$audit/rebuilt"
+$trial = "$audit/rebuilt/Contrib/StdUtils/trial"
+python script/check-nsis-stdutils.py $audit --notices $notices --compare "$trial/StdUtils.dll"
+$header = "$PWD/node_modules/app-builder-lib/templates/nsis/include/StdUtils.nsh"
+foreach ($plugin in @("$audit/original/Plugins/Unicode", $trial)) {
+  $exe = "$plugin/probe.exe"
+  & "$audit/tool/Bin/makensis.exe" /V2 "/DOUT=$exe" "/DPLUGIN=$plugin" "/DHEADER=$header" script/nsis/stdutils-probe.nsi
+  if ($LASTEXITCODE) { throw 'probe compilation failed' }
+  $run = Start-Process -FilePath $exe -ArgumentList '--updated /currentuser /D=C:\Path With Spaces' -WindowStyle Hidden -Wait -PassThru
+  if ($run.ExitCode) { throw "probe failed $($run.ExitCode)" }
+}
+```
+
+[离线回归](../../test/test_nsis_stdutils.py) 6 项通过。两版 DLL 的 59 个导出名称一致。[无安装操作的探针](../../script/nsis/stdutils-probe.nsi)各通过 6 项断言，覆盖参数有无、带空格的 `/D=`、父路径与空目标启动错误。用 7-Zip 解出两个探针的 `$PLUGINSDIR/StdUtils.dll`，分别与所指定 DLL 一致。编译器仍报告上游 `CleanUp.h` 的 C4081 和进程句柄格式的 C4477。未测真实提权、降权启动、安装升级或卸载。
+
+若采用试编路线，需核准使用的 MSVC 静态运行库分发条件，处理编译警告，随修改版提供对应源代码、修改说明与适用的 LGPL 材料，更新两层插件摘要检查，最后在一次性 Windows 运行器以同提交安装包复验。当前试验不接入正式打包，历史成品和试编探针都不能计为候选验收。
 
 ## 目标制品实测
 
