@@ -22,6 +22,43 @@ class PackageTests(unittest.TestCase):
             (app/'embedded.mobileprovision').write_text('private')
             with self.assertRaises(ValueError): package(app,output)
 
+    def test_packaging_omits_symbol_bundles_but_preserves_diagnostics_and_legacy_ipas(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / 'WebDriverAgentRunner-Runner.app'
+            output = Path(tmp) / 'WDA.ipa'
+            plugin = 'PlugIns/WebDriverAgentRunner.xctest'
+            prefix = 'Payload/' + app.name + '/'
+            bundle = 'io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner'
+            files = {
+                'Info.plist': plistlib.dumps({'CFBundleIdentifier': bundle}),
+                plugin + '/Info.plist': plistlib.dumps({'CFBundleIdentifier': bundle + '.tests'}),
+                plugin + '/WebDriverAgentRunner': b'test plugin',
+                'PlugIns/WebDriverAgentBroadcast.appex/Info.plist': plistlib.dumps({}),
+                'Frameworks/Testing.framework/Testing': b'framework',
+                'Resources/notes.dSYM.txt': b'not a symbol bundle',
+            }
+            symbols = {
+                plugin + '.dSYM/Contents/Info.plist': plistlib.dumps({'CFBundlePackageType': 'dSYM'}),
+                plugin + '.dSYM/Contents/Resources/DWARF/WebDriverAgentRunner': b'debug symbols',
+                'Frameworks/Testing.framework.dSYM/Contents/Resources/DWARF/Testing': b'more symbols',
+            }
+            for name, data in {**files, **symbols}.items():
+                path = app / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+            package(app, output)
+            with zipfile.ZipFile(output) as archive:
+                self.assertEqual(archive.namelist(), [prefix + name for name in sorted(files)])
+                for name, data in files.items():
+                    self.assertEqual(archive.read(prefix + name), data)
+            validator = Path(__file__).with_name('validate_ipa.py')
+            subprocess.run([sys.executable, validator, output], check=True)
+            with zipfile.ZipFile(output, 'a') as legacy:
+                for name, data in symbols.items():
+                    self.assertEqual((app / name).read_bytes(), data)
+                    legacy.writestr(prefix + name, data)
+            subprocess.run([sys.executable, validator, output], check=True)
+
     def test_failed_rebuild_keeps_existing_package(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
