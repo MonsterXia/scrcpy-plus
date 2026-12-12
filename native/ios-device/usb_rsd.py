@@ -91,7 +91,11 @@ class Network:
             interface, self.wire = packet_pair(self.resources)
             io_backend.register_interface_fd(interface)
             self.resources.callback(io_backend.unregister_interface_fd, interface)
+            # A proxy can negotiate 16 KiB yet silently drop large uploads.
+            # Start small and increase the segment size only after delivery.
             stack.init(fd=interface.fileno(), layer=stack.InterfaceLayer.L2,
+                       sysctls={'tcp.default.mtu_probing': 2, 'tcp.default.base_mss': 1400,
+                                'tcp.plpmtud.default.probe_timer_ms': 1500},
                        mac_address=stack.MacAddress(LOCAL), mtu=self.link.mtu,
                        ip4_support=False, ip4_dhcp=False, ip6_lla_autoconfig=False,
                        ip6_gua_autoconfig=False)

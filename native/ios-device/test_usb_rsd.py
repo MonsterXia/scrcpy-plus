@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 import asyncio
 import json
+import struct
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -21,6 +22,23 @@ def stream(data):
     connection.reader.feed_data(data)
     connection.reader.feed_eof()
     return connection
+
+
+def acknowledge(packet, next_sequence, *, handshake=False):
+    """In-memory TCP peer. Advertise a full-size segment despite a narrower USB path."""
+    remote, local = packet[8:24], packet[24:40]
+    source, destination = struct.unpack_from('!HH', packet, 40)
+    options = struct.pack('!BBH', 2, 4, 15940) if handshake else b''
+    segment = bytearray(struct.pack(
+        '!HHIIBBHHH', destination, source, 100 if handshake else 101,
+        next_sequence, 0x60 if handshake else 0x50, 0x12 if handshake else 0x10, 65535, 0, 0
+    ) + options)
+    pseudo = local + remote + struct.pack('!II', len(segment), 6)
+    total = sum(word for word, in struct.iter_unpack('!H', pseudo + segment))
+    while total >> 16:
+        total = (total & 65535) + (total >> 16)
+    struct.pack_into('!H', segment, 16, 65535 - total)
+    return struct.pack('!IHBB', 6 << 28, len(segment), 6, 64) + local + remote + segment
 
 
 class UsbRsdTests(unittest.IsolatedAsyncioTestCase):
@@ -80,6 +98,40 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.service = AsyncMock()
         self.service.reader = asyncio.StreamReader()
         self.net = usb_rsd.Network(self.service, self.link)
+
+    async def test_upload_survives_silent_drop_of_large_packets(self):
+        payload = bytes(range(256)) * 64 + b'123456789'
+        received = bytearray()
+        finished = asyncio.Event()
+        expected = None
+
+        async def peer(packet):
+            nonlocal expected
+            if packet[6] != 6 or len(packet) > 8192:
+                return
+            seq, = struct.unpack_from('!I', packet, 44)
+            data = packet[40 + (packet[52] >> 4) * 4:]
+            if packet[53] & 2:
+                expected = (seq + 1) % 2**32
+                self.service.reader.feed_data(acknowledge(packet, expected, handshake=True))
+            elif data and seq == expected:
+                received.extend(data)
+                expected = (seq + len(data)) % 2**32
+                self.service.reader.feed_data(acknowledge(packet, expected))
+                if len(received) >= len(payload):
+                    finished.set()
+
+        self.service.sendall.side_effect = peer
+        async with self.net:
+            _, writer = await asyncio.wait_for(self.net.dial(self.link.peer, self.link.port), 3)
+            try:
+                writer.write(payload)
+                await writer.drain()
+                await asyncio.wait_for(finished.wait(), 3)
+                self.assertEqual(received, payload)
+            finally:
+                writer.close()
+                await writer.wait_closed()
 
     async def test_full_frames_survive_split_reads_and_datagram_boundaries(self):
         from contextlib import AsyncExitStack
