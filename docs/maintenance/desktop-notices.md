@@ -1,0 +1,63 @@
+# 桌面依赖声明和 ASAR 核对
+
+2026-12-13，MIT 任务 B 对应 [#361](https://github.com/MonsterXia/scrcpy-plus/issues/361)。基线 `10fcf956cfa9c56514207d279e474036fed1626b`，本地分支 `codex/mit-b-desktop-notices`，实现 `af36d7958bab596dc8c1cafb2eb79d4594b6446c`。**三路生产构建和双目标隔离 ASAR 已验证，两平台实际安装仍待验收。** 桌面组合许可保持 AGPL-3.0，独立 CLI 和签名流程未改。
+
+## 从缺件到成品
+
+在干净工作树按锁安装，先用基线的 `vendorNotices` 和 `harmonyNativeNotices` 组合 Windows x64、macOS arm64 文本。两份均缺下表前三项的完整 LICENSE 和相应版权行。锁定 Vite 6.4.6 用三个生产配置和 `write: false` 核对实际贡献，修复后又按这三个配置落盘。没有由早期生成文本推断历史安装包缺件。
+
+由 `@electron/asar` 提取两目标的 `app.asar/THIRD_PARTY_NOTICES.txt`，在各自的组件段落查找对应 npm 包的完整原文。行号仅用于定位本次结果。下表的渲染端分块是动态入口。
+
+| 组件 | 生产文件 | 本轮声明起始行 | 独立原件 |
+| --- | --- | ---: | --- |
+| fs-extra 11.4.1 | `main/index.js` | 3034 | `node_modules/fs-extra/LICENSE`，JP Richardson，2011–2024 |
+| plist 5.0.0 | `main/index.js` | 5029 | `node_modules/plist/LICENSE`，Nathan Rajlich |
+| @xmldom/xmldom 0.9.12 | `main/index.js`、`renderer/assets/App-ZSwEHpWq.js` | 1167 | `node_modules/@xmldom/xmldom/LICENSE`，Christopher J. Brody、@jindw 及贡献者 |
+| fs-extra 10.1.0 | `main/index.js` | 2967 | `node_modules/electron-updater/node_modules/fs-extra/LICENSE`，JP Richardson，2011–2017 |
+
+两次构建的 `custom-electron-titlebar` 均由 main 和 preload 引入，同版声明只展示一次。清单含 109 个包路径、41 个输出文件、8 个动态入口。外置 `usb@2.19.1` 来自主进程的 `createRequire`，发行依赖还带入 `node-addon-api@8.9.2`、`node-gyp-build@4.8.4` 和 `@types/w3c-web-usb@1.0.14`。最后一项实际随附许可和包元数据。各目标归档共 227 个文件条目，其中 156 个对应磁盘上的 `app.asar.unpacked`。USB 的 libusb 1.0.30 单列 AUTHORS 和 COPYING，与鸿蒙主机所用的库区分。
+
+## 生成与复验
+
+1. [构建插件](../../script/lib/desktop-output.mjs)在 Vite 写出产物后记录各块的贡献模块、动态引用、资源和摘要，另存 `desktop-audit/{main,preload,renderer}.json`。包含 CommonJS 代理对应源、别名、链接包和 CSS 处理器解析的资源。用 `removed` 标注无输出贡献的输入。UI 图标由 [45 个 SVG、掩模样式及默认图](../../src/renderer/icon/README.md)对应的 MIT 原文覆盖。品牌图由[图标清单](../../build/mac-icon/manifest.json)核对，未赋予新的商标使用权。
+2. [构建入口](../../script/build.mjs)在发行目录执行 `npm ci --omit=dev` 后，[清点程序](../../script/lib/desktop-inventory.mjs)逐级解析外置模块、实际筛入的文件与锁定来源。`noDesktopInput` 列出没有进入桌面输出或生产安装的锁条目，包括仅构建工具。Node 内置模块和 Electron API 另列，参照 [Electron 运行库记录](electron-runtime.md)。Vite 注入的运行时辅助代码使用其核心和 CommonJS 插件的许可段落。
+3. [原文核对](../../script/lib/desktop-materials.mjs)按实际包读取许可、版权、NOTICE、样式及代码内附加声明。与[复核摘要](../../vendor/desktop-notices/reviewed.json)逐文件比较并核对版本、来源和锁定完整性。缺件、改动或新增未核准的交付项会阻止构建。相同来源、版本、声明和修改说明才合并，保留输入目录和各入口。原有 Echo、surunzi、[历史来源](../../vendor/manifest.json)、自有实现、[#362](https://github.com/MonsterXia/scrcpy-plus/pull/362)、Android 与鸿蒙段落继续随包。
+4. [验包程序](../../script/lib/desktop-notice-check.mjs)不调用声明生成器。它重新读取图、发行依赖和上游原文，按段落核对，另将[实际 ASAR](../../script/lib/desktop-asar.mjs)与同次暂存逐文件比较。核实外置包版本、目标预构建和解包文件集合。仅接受原始元数据或锁定打包器的精简结果。macOS 重签的 binding 还要核对签名前摘要、同次签名副本和系统验签。普通检查报告在 `dist/desktop-audit/`，不随安装包分发。
+5. 完整构建和安装复查独立复制的 Android、鸿蒙、iOS 声明与平台图标。继续使用原生专项检查核对可执行文件、安装器和运行库。[Windows 安装检查](../../script/check-windows-install.ps1)和 [macOS 安装检查](../../script/check-macos-install.mjs)在当前包安装后运行验包，历史升级基线不套用本次来源。冒烟流程再比对运行中读取的声明和同次构建文件。
+
+普通 [CI](../../.github/workflows/ci.yml) 在应用测试后进行双目标隔离装配。使用锁定的 electron-builder 文件过滤、包元数据转换和 ASAR 写入器，保留各目标单独的暂存目录。两目标共用本次生产安装的副本，使用各自的 USB 预构建。未启动 Electron，也不包含 WDA、设备资源、签名或完整安装器。完整打包任务和 [Release Build](../../.github/workflows/build.yml) 通过安装入口复查成品。
+
+```sh
+npm ci --no-audit --no-fund
+npm run check:desktop-notices
+# 用上步输出的目录替换 <session>，每个目标单独复验
+node script/check-desktop-notices.mjs <session>/win32-x64/desktop-audit/isolated win32-x64 <session>/win32-x64 --isolated
+node script/check-desktop-notices.mjs <session>/darwin-arm64/desktop-audit/isolated darwin-arm64 <session>/darwin-arm64 --isolated
+# 同提交实际安装后，不加 --isolated
+node script/check-desktop-notices.mjs <安装资源目录> <win32-x64或darwin-arm64>
+```
+
+依赖变更时可运行 `npm run check:desktop-notices -- --review-inputs`，只在隔离目录生成待复核的 `review-candidate.json`。检查对应的三路图、包内文本、嵌入源码和上游修订，确认新增、删除与修改原因后再更新复核摘要。此命令不能替代正常检查，不自动接受新材料。
+
+## 许可原文和待核事项
+
+- `bplist-parser`、`https-proxy-agent` 和后者的嵌套 `agent-base` 从各自的 README 提取完整 MIT 段。两个 fs-extra 版本保留 make-dir 和 mz 的原署名及修改头。[mz 对照原文](../../vendor/desktop-notices/mz-LICENSE)来自[固定修订](https://github.com/normalize/mz/blob/f3d4c7933ab03ad60353bacd70663614ab4482e9/LICENSE)，未确定实际采用的修订。
+- `lazy-val@1.0.5` 的五个发行文件与锁定压缩包一致。包元数据标注 MIT 和作者 Vladimir Krivosheev，源码映射与[对应修订](https://github.com/develar/lazy-val/tree/b69ad4119f1b19bdab13c61ee2fcc88d46b89071)一致。发行包无独立版权行、NOTICE 或完整条文。[补充件](../../vendor/desktop-notices/lazy-val-1.0.5.txt)用 [SPDX 的 MIT 标准文本](https://github.com/spdx/license-list-data/blob/v3.26.0/text/MIT.txt)，保留占位符，不推定年份、权利人或额外授权。
+- [额外署名](../../vendor/desktop-notices/embedded/)保留 xterm、标题栏、MobX、entities、get-intrinsic、ws 和 bplist-parser 的源码或源码映射标注。VS Code、async-limiter、dd-plist 的许可来自固定参考修订，实际采用范围仍待确认。xterm 样式头另按 `css/xterm.css` 全段核对，含 Fabrice Bellard 的署名。
+- [Tango](../../vendor/tango/SOURCE.json) 的 [modInverse](../../vendor/tango/adb/src/daemon/crypto.ts) 在主进程有输出，源码指向 [Dipu 的回答](https://stackoverflow.com/a/51562038)。按 [Stack Overflow 的贡献日期规则](https://stackoverflow.com/help/licensing)保留[改编与出处说明](../../vendor/desktop-notices/adb-modInverse.txt)及 [CC BY-SA 4.0 原文](https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt)。仍须核定改编范围和分发条件，不能仅凭包级 MIT 认定这段来源已改授。
+- 原生材料沿用[现有审计范围](mit-source-audit.md)。任务 D、F 的供应商二进制、运行库和再分发权限不由本次文本检查决定。
+
+## 本地证据与下一步
+
+Windows x64，Node 24.24.0 直接启动 npm 10.9.4，隔离 npm、Electron 和构建器缓存。根锁文件 Git blob 为 `b662c6c779c0b2d111923ced9044c40bffb1106a`。锁定 Vite 6.4.6、Rollup 4.64.12、electron-builder 26.15.3、@electron/asar 3.4.1。以下为隔离装配摘要，不是安装器摘要。
+
+| 目标 | THIRD_PARTY_NOTICES.txt SHA-256 | app.asar SHA-256 |
+| --- | --- | --- |
+| Windows x64 | `cedab0a203c0c094a28d0d0718310a67312977d075c7691a45686c378ab30b85` | `1cd6f68fc7bfaf6ee01d3529a6ee1b4cae059ee652930a1c37d8f29cf4e40e8c` |
+| macOS arm64 | `9ade94399022b931753e2c8d901eafc4af8ba62c6187f33fb5decfd1266a8fed` | `bd8fe762a9d48f7caec884a6ba56a056ee32a251c95bf021913555dc380d983b` |
+
+- 在不同暂存路径两次执行 `npm run check:desktop-notices`，每个目标的声明和 ASAR 摘要均重复得到上表数值。第二次在实现提交 `af36d795` 上执行，工作区只另有维护文档变更。
+- `npm test` 最终应用测试通过 2,931 项、跳过 25 项。Licia 生产和 fallback 各通过 606 项、各有 4 项外部夹具待测。一次中间运行的 `test/automation-server.test.cjs` 报 `ECONNRESET`，单独复测和完整重跑均通过。未改该模块。
+- `npm run lint`（含国际化）、`npm run check:types`、`tsc -b tsconfig.node.json` 通过。[受控构建与篡改回归](../../test/desktop-notices.test.cjs)和 [ASAR 回归](../../test/desktop-asar.test.cjs)覆盖只在 preload 使用的包、动态块、链接包、同名不同版本和署名、不同目录、裁剪项、外置依赖、缺件、版本错配、双份同时漏整段和仅篡改归档。两目标另执行 `node script/check-luna-package.mjs <资源目录> <对应暂存目录>`，均识别 16 份 Luna 声明，未检出旧字体。
+- `npm run build` 到 `build:ios` 时明确要求由 macOS 提供同提交的未签名 `IOS_WDA_IPA`。本机没有该输入。未运行远端 CI、Windows NSIS 实际安装、macOS DMG 实际安装、签名公证或真机验证。未推送、合并或发布。
+- 下一步由同提交的 macOS 作业构建 WDA，在两台对应的托管 runner 上走完整 build、pack、安装和冒烟流程。留存提交、锁文件、两份安装器 SHA-256、验包报告和 CI 链接。复核上列补充来源后再更新产品里程碑。

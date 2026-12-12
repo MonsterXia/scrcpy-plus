@@ -6,6 +6,8 @@
 
 同日，按[构建入口](../../script/build.mjs)在内存中组合[桌面声明](../../script/lib/vendor-notices.mjs)与[鸿蒙声明](../../script/lib/harmony-native-notices.mjs)，逐项对照[锁定依赖](../../package-lock.json)的许可原件。三项缺失及验证边界见[复验记录](mit-runbook.md#源码与声明复验)。另见 [MIT 正文](../../LICENSES/MIT.txt)、[AGPL 第 5 条](https://opensource.org/license/agpl-3.0)、[Apache-2.0 第 4 条](https://www.apache.org/licenses/LICENSE-2.0)、[LGPL-2.1 第 6 条](https://opensource.org/license/lgpl-2-1)及 [GitHub 许可识别说明](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)。各组件适用范围仍按来源和实际交付内容核对。
 
+2026-12-13，任务 B 按 [#361](https://github.com/MonsterXia/scrcpy-plus/issues/361) 在 `10fcf956` 复现并补齐三项声明。[桌面核查记录](desktop-notices.md)索引实际 Vite 输出、外置包、[原文摘要](../../vendor/desktop-notices/reviewed.json)、补充来源和双目标隔离 ASAR。尚待同提交双平台实际安装复验。
+
 2026-12-13，基线 `94cc7ae0`。补核 [HDC 三个平台的源码目标及 Winpthreads](hdc-distribution-provenance.md#主机源码构建与-windows-运行库)、[Hypium 32 份归档](hypium-provenance.md)、[HOScrcpy 上游加载逻辑和内嵌函数](hoscrcpy-provenance.md)。离线材料见 [HDC 清单](evidence/hdc-sources.tsv)、[Hypium 清单](evidence/hypium-sources.tsv)、[原有设备清单](evidence/harmony-device-sources.tsv)和[视频库复验程序](evidence/hoscrcpy-wheel.py)。[交付核对](harmony-native-audit.md#当前构建和安装)记录本轮实测范围和剩余工作。
 
 2026-12-12，维护方确认已取得 [#87](https://github.com/MonsterXia/scrcpy-plus/pull/87) 与 [#109](https://github.com/MonsterXia/scrcpy-plus/pull/109) 两批原创贡献的 MIT 改授授权。对照 GitHub 合并记录与 `94cc7ae0` 的祖先，核验七对开发提交和两对合并提交的文件树。[对应表及授权边界](external-contributions.md)记录了来源与例外，[随包声明](../../script/lib/vendor-notices.mjs)保留作者署名。授权原件未入库。

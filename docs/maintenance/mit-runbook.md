@@ -103,7 +103,7 @@
 | 任务 | 目前的缺口 | 完成依据 |
 | --- | --- | --- |
 | A · 共享源码 [#360](https://github.com/MonsterXia/scrcpy-plus/issues/360) | [两份历史文件](#源码与声明复验)仍有大段相同内容。 | 确认无引用后移除 `CopyButton`，依 IPC 契约独立重写共享类型或补授权。复查词典、样式及跨文件片段，记录类型检查、双语检查和生产输入。 |
-| B · 桌面依赖声明 [#361](https://github.com/MonsterXia/scrcpy-plus/issues/361) | [三项声明未收入生成文本](#源码与声明复验)。[生成器](../../script/lib/vendor-notices.mjs)手列依赖，部分缺件会跳过。 | 按 main、preload、renderer 的实际 Vite 模块、外置依赖及静态资源收集许可和署名。增加缺件失败测试，在 CI 和成品 ASAR 中核对。 |
+| B · 桌面依赖声明 [#361](https://github.com/MonsterXia/scrcpy-plus/issues/361) | [本地候选](desktop-notices.md)已复现并补齐三项，按三路实际输出、外置依赖和静态资源核对。缺件回归及双目标隔离 ASAR 通过。 | 已接入 CI 与安装检查。待核补充来源及同提交 Windows x64、macOS arm64 实际安装包。 |
 | C · HDC | 已切换[官方 SDK Toolchains 26.0.0.38](hdc-distribution-provenance.md#官方预编译-hdc)，三平台已核验成员、声明及[离线缓存恢复](../build-guide.md)。Windows HDC 3.2.0f 加载重建库及空设备枚举通过。 | 核实所选 SDK 拆分分发、重签和静态依赖范围。复验 macOS 原配及重签组合、双平台真机 USB、端口转发、安装及升级。 |
 | D · 鸿蒙代理与视频 | [Hypium 1.1.0](hypium-provenance.md) 缺同摘要原件的授权。[HOScrcpy 六库](hoscrcpy-provenance.md) 的 wheel 和 SDK 字节一致，拆分部署及内嵌组件仍待核准。 | 核准现用代理或验证已获授权的替代版本，1.1.3 仅为候选。逐库核实来源及复制到设备的依据或替换。验证真机控制、投屏、升级和断连恢复。 |
 | E · iOS | [签名器](ios-signing-migration.md)两个 fork 嵌入 Apple Root、WWDR G3，共四份仓内文件。[WDA](wda-distribution-provenance.md) 含 Mobilerun 标识和 Apple 模板、框架及支持库。 | 核实证书及标识的分发范围或替换，确认两平台随包交付未签 IPA 及用户签装的依据。核对签名器重链接附件，验证首次 USB 配置与签装。 |
@@ -124,7 +124,7 @@
 | `plist@5.0.0` | [ios-usbmux.ts](../../src/main/lib/devices/ios-usbmux.ts) |
 | `@xmldom/xmldom@0.9.12` | [layoutHierarchy.ts](../../src/renderer/main/lib/layoutHierarchy.ts) |
 
-本机 Vite 5.4.21 内存构建确认前两项进入主进程。第三项已核对渲染入口的值导入。需用锁定的 Vite 6.4.6 重验三路实际输出，检查声明是否另存于成品内。这里没有据生成文本推定正式安装包缺件。
+早期 Vite 5.4.21 内存构建确认前两项进入主进程。后在 `10fcf956` 用锁定 Vite 6.4.6 证实三项均进入主进程，XML 解析器同时进入动态块。三项原文和另一个 `fs-extra@10.1.0` 已在[本地候选的隔离 ASAR](desktop-notices.md)逐项核对。正式安装包仍待验收。
 
 ### 历史交付物对照
 
@@ -295,6 +295,7 @@ npm run build:main
 
 | 日期 | 组件 / 基线 | 已有证据 | 状态与下一步 |
 | --- | --- | --- | --- |
+| 2026-12-13 | B · 桌面声明 / `10fcf956` → `af36d795` | [三路产物、独立原文核查与隔离 ASAR 摘要](desktop-notices.md) | 待两平台实际安装、CI 证据和补充来源核准，保持现有许可。 |
 | 2026-12-13 | 公开源码与桌面产品 / `94cc7ae0` 加本地改动 | [源码逐行对照与两平台声明复验](#源码与声明复验)、[鸿蒙交付核对](harmony-native-audit.md#当前构建和安装) | 尚未切换。先处理 A、B，C 至 F 并行。#87、#109 的授权与署名见 [#362](https://github.com/MonsterXia/scrcpy-plus/pull/362)。 |
 | 2026-12-12 | 共享目录非运行时文件 / `bd2aa676` 加七份重写 | [快照检查、41 项输出对照和目录选择验收](echo-shared-runtime.md#清理复验) | 工作区原样匹配已清零。仍需核准其他材料及正式包。 |
 | 2026-12-12 | Echo 共享入口与样式 / `bd2aa676` | [7 份候选、双语界面与生产构建](echo-shared-runtime.md) | 工作区验证通过。合入后在正式包复查来源与声明。 |

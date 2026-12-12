@@ -43,7 +43,7 @@ scrcpy-plus/
 | `vendor/packages/hdckit/src/` | 该包的 `dist/`，保留公共与应用使用的内部导入路径 |
 | `vendor/packages/licia/src/*.{js,ts}` | 包根目录 CommonJS、声明与 Node/browser 索引。独立 TS 直接生成类型，遗留 JS 从类型片段生成。测试在包内 `test/`。 |
 | `vendor/packages/luna-*/src/` | 对应包的 `cjs/`、`esm/`、声明及 `luna-*.css`；各版本共享源码分别保留 |
-| `LICENSE`、`vendor/manifest.json` 与各包 LICENSE | `dist/LICENSE`、`dist/THIRD_PARTY_NOTICES.txt`，随安装包分发 |
+| `LICENSES/AGPL-3.0.txt`、三路生产图、发行依赖、各包原文及 `vendor/desktop-notices/` | `dist/LICENSE`、`dist/THIRD_PARTY_NOTICES.txt` 随包分发。[复核清单](maintenance/desktop-notices.md)在 `dist/desktop-audit/`，不进入 ASAR。 |
 
 依赖生成文件、`node_modules/`、`dist/`、`release/`、下载的 `resources/` 均不提交。修改原始文件和对应测试，再执行生成流程。`vendor/.build-stamp` 是开发服务器识别编译完成的内部标记，也不提交。
 
@@ -60,7 +60,7 @@ npm ci → postinstall → build:vendor
 npm run build
   ├─ build:main / build:preload / build:renderer
   │    └─ 各自 prebuild 先执行 build:vendor
-  └─ 复制资源、图标、许可证 → dist/ → 安装发行目录依赖
+  └─ 复制资源、图标和桌面许可 → 安装发行目录依赖 → 生成并复核第三方声明
 
 npm run pack -- --no-publish → 使用 dist/ → release/<version>/安装包
 ```
