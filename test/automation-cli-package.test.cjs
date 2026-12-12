@@ -23,18 +23,15 @@ test('built CLI package runs outside repository with no application or native de
   }
   assert.equal(report.local[encoder], undefined)
   assert.deepEqual(report.stale, [])
-  if (report.missing.length) t.diagnostic('Unlisted MIT inputs in the current build: ' + report.missing.join(', '))
+  assert.deepEqual(report.missing, [], 'Unlisted MIT inputs in the current build')
   await t.test('notice audit detects missing shared inputs, stale paths and duplicate entries', () => {
     const paths = [reader, save, 'src/mcp/base64-format.mjs', 'src/mcp/iso-formats.mjs', 'src/mcp/tools-only-shim.mjs']
     assert.deepEqual(new Set(report.mit), new Set(paths))
-    const license = fs.readFileSync('LICENSES/MIT.txt', 'utf8')
-    const complete = paths.join('\n') + '\n' + notices.slice(notices.indexOf(license))
-    assert.deepEqual(auditCliInputs(audit, complete).missing, [])
-    const drift = auditCliInputs(audit, complete.replace(save, encoder) + '\n' + save)
+    const drift = auditCliInputs(audit, notices.replace(save, encoder) + '\n' + save)
     assert.deepEqual(drift.missing, [save])
     assert.deepEqual(drift.stale, [encoder])
-    assert.throws(() => auditCliInputs(audit, save + '\n' + complete), /Duplicate local notice/)
-    assert.throws(() => auditCliInputs(audit, complete.replace('content-type@1.0.5', '')), /Missing nested notices/)
+    assert.throws(() => auditCliInputs(audit, save + '\n' + notices), /Duplicate local notice/)
+    assert.throws(() => auditCliInputs(audit, notices.replace('content-type@1.0.5', '')), /Missing nested notices/)
   })
   await t.test('standalone audit rejects extra packed files before reading their contents', async () => {
     const { create } = await import('tar')

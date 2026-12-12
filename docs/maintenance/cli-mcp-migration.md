@@ -2,7 +2,9 @@
 
 ## 2026-12-12 本地发行输入复核
 
-基线 `9c11adf8`，macOS 27.2.1 arm64、Node 22.22.3、npm 10.9.8。**独立包可离线安装，MIT 路径清单漏列一项。** `783c91f0` 引入的 [deviceFileSave.ts](../../src/main/lib/devices/deviceFileSave.ts) 首行标有 MIT。`6cc0f6dd` 将它接入 CLI 的 `files.ts`、`client.ts` 和共享的 `discovery.ts`。两条 bin 都实际包含该文件，分别写入 5,212 与 5,220 字节。[构建脚本](../../script/build-cli.mjs) 在 MCP 分支手列四个本地模块。tgz 内的 `THIRD_PARTY_LICENSES.txt` 有完整的项目 MIT 正文，路径列表缺少上述第五个模块。现有安装检查能确认 notices 与构建目录一致，两处会一起漏列。
+**独立包现已列出实际写入两条入口的全部五个 MIT 模块。** 在 `9c11adf8` 发现漏列，同步主干 `3e87e037` 后复现并修复。验证平台为 macOS 27.2.1 arm64、Node 22.22.3、npm 10.9.8。
+
+`783c91f0` 引入的 [deviceFileSave.ts](../../src/main/lib/devices/deviceFileSave.ts) 首行标有 MIT。`6cc0f6dd` 将它接入 CLI 的 `files.ts`、`client.ts` 和共享的 `discovery.ts`。两条 bin 都实际包含该文件，分别写入 5,212 与 5,220 字节。旧版 [构建脚本](../../script/build-cli.mjs) 在 MCP 分支手列四个本地模块。tgz 内的 `THIRD_PARTY_LICENSES.txt` 有完整的项目 MIT 正文，路径列表缺少上述第五个模块。原安装检查只比对构建目录和安装目录的 notices，两处会一起漏列。现在构建清单补入该路径，[包测试](../../test/automation-cli-package.test.cjs) 从两张构建图交叉核对路径清单。
 
 ### 两条入口的实际输入
 
@@ -25,7 +27,7 @@
 
 ### 离线复验与剩余工作
 
-在已按根锁离线安装依赖的检出中，从仓库根目录执行。最后一条命令读取指定 tgz，在临时目录重新构建两条入口，校验成员集合、文件字节、依赖许可及本地 MIT 清单。它按仓库当前的单行 `// SPDX-License-Identifier: MIT` 标记识别文件。此基线的输出为 `missing: ["src/main/lib/devices/deviceFileSave.ts"]`、`stale: []`，退出码 1。
+在已按根锁离线安装依赖的检出中，从仓库根目录执行。最后一条命令读取指定 tgz，在临时目录重新构建两条入口，校验成员集合、文件字节、依赖许可及本地 MIT 清单。它按仓库当前的单行 `// SPDX-License-Identifier: MIT` 标记识别文件。修复前包测试的新增断言仅报告 `deviceFileSave.ts` 漏列，[独立校验](../../script/check-cli-notices.mjs)对旧包退出 1。修复后 `missing` 和 `stale` 均为空，退出 0。复验须使用生成该包的源码与依赖。
 
 ```sh
 export npm_config_offline=true GOMAXPROCS=1
@@ -36,7 +38,7 @@ tgz="dist/cli-audit/scrcpy-plus-cli-$(node -p 'require("./package.json").version
 node script/check-cli-notices.mjs "$tgz"
 ```
 
-`scrcpy-plus-cli-1.0.5-dev.7.tgz` 共 158,934 字节，SHA-256 为 `3d42ac0268c39a9568c95883215ddc4138e7fc56d4a4325cc4d32da8b153ba23`。下表省略归档前缀 `package/`。解包后与构建目录、空缓存下直接离线安装该 tgz 的包目录逐文件一致。
+`scrcpy-plus-cli-1.0.5-dev.7.tgz` 修复前为 158,934 字节，SHA-256 为 `3d42ac0268c39a9568c95883215ddc4138e7fc56d4a4325cc4d32da8b153ba23`，旧 notices 为 `f7c82cb3a8c17e685f7ae49ad04cafb4724559a0807410d083cc198f84bfb08c`。修复后为 158,948 字节，SHA-256 为 `f19b360a3aa87a32e08c4add77a727058d72c2cd378a1b00cc162601f124c5bc`。解包后仅 notices 多出一行文件路径，其余六项逐字节相同。下表为修复后的文件，省略归档前缀 `package/`。空缓存下离线安装该 tgz 后，七项均与构建目录一致。
 
 | 文件 | SHA-256 |
 | --- | --- |
@@ -44,7 +46,7 @@ node script/check-cli-notices.mjs "$tgz"
 | `mcp.cjs` | `cb2be171b3bb003c01807069be5cc682ec1d5871828a0461ce39a24e5d506a5d` |
 | `package.json` | `8949fe304c33265bd721826c67ae195a27785a795bd35fe383cc2975dda9ed75` |
 | `LICENSE` | `20b067f86de375aae6db0f283ab2e65de24d537733b89bd58432c101259d84cf` |
-| `THIRD_PARTY_LICENSES.txt` | `f7c82cb3a8c17e685f7ae49ad04cafb4724559a0807410d083cc198f84bfb08c` |
+| `THIRD_PARTY_LICENSES.txt` | `d2a7c47e7798b8751d8778b199b54af12f32720cfca3bfd6111c3021eee4b3a3` |
 | `skills/scrcpy-plus-automation/SKILL.md` | `c04222fbb63222c8d2a66684788152c9e66caeb0211614c803f9089eefd53aff` |
 | `skills/scrcpy-plus-automation/references/commands.md` | `14d74aa7ccfa2da107d7f65828a24bdcbf75e456b92b5596c23571937745bfda` |
 
@@ -54,7 +56,7 @@ node script/check-cli-notices.mjs "$tgz"
 node --test --test-concurrency=1 test/automation-{cli,cli-package,client-outcomes,cli-files,protocol,mcp,binary,iso-formats,artifacts}.test.cjs test/cli-skill-stage.test.cjs
 ```
 
-下一步在声明维护批次补齐两条入口实际写入的 MIT 路径，重打 tgz 后要求[独立校验](../../script/check-cli-notices.mjs)退出 0，并复核新哈希。本批未修改许可、版本或发行流程，未发布附件。Windows 旧 profile 互通、桌面与设备验证、同提交正式成品验收仍待完成。
+本批保留所有许可原文、版本和发行流程，未发布附件。下一步核准其余自有输入，复验 Windows 旧 profile 互通、桌面与设备，并在同提交正式成品上重新核对 tgz 和哈希。
 
 ## 历史基线
 
