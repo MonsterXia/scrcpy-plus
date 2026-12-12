@@ -1,0 +1,575 @@
+{
+  "node_modules/@types/w3c-web-usb": {
+    "id": "@types/w3c-web-usb@1.0.14",
+    "resolution": "7584e668fb5ebe620c796ee077e62b6c36f8cdf605c05e394d1ec53db58a9bce",
+    "LICENSE": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+  },
+  "node_modules/@xmldom/xmldom": {
+    "id": "@xmldom/xmldom@0.9.12",
+    "resolution": "81380342bc02b17fe6d85f8e9f03d27dabd4bfe82e854e6dd8346ebabb9a17cf",
+    "LICENSE": "4da724fc305d81606b245b324d4d2586916b9d248b23d82183df753ace0fdf71"
+  },
+  "node_modules/@xterm/addon-canvas": {
+    "id": "@xterm/addon-canvas@0.7.0",
+    "resolution": "090146fa2442a03dff79fda32b5d558997a3f730a02df211da7b417612af39b4",
+    "LICENSE": "689ceb10716bd7a87a804c14951d7c2b818cbd60aab83d540902470ce3b13444",
+    "vendor/desktop-notices/embedded/@xterm+addon-canvas@0.7.0.txt": "d9cd3ab11066e77ac1f87e8083d8fbf5cd6ffe330de6ddae76d4e359be775804"
+  },
+  "node_modules/@xterm/addon-fit": {
+    "id": "@xterm/addon-fit@0.10.0",
+    "resolution": "d8cb62a190353cba8e64d8b13d5de35455e5e4b9134f955c5ea0d31c2810ec61",
+    "LICENSE": "e256f01188af527e4d06d21d06fbf785ae9c50d4b328bf03cbe0ba7f0aa4228f",
+    "vendor/desktop-notices/embedded/@xterm+addon-fit@0.10.0.txt": "5a387d3872284bca3eea4863885081628c308ad31ca777e5317bbb620312be90"
+  },
+  "node_modules/@xterm/addon-unicode11": {
+    "id": "@xterm/addon-unicode11@0.8.0",
+    "resolution": "a390b78c55ae3ae9877a594431ff802a450eff8483d4733b7d469dc6820a4e72",
+    "LICENSE": "e256f01188af527e4d06d21d06fbf785ae9c50d4b328bf03cbe0ba7f0aa4228f",
+    "vendor/desktop-notices/embedded/@xterm+addon-unicode11@0.8.0.txt": "8190d9ef59c132079db3c64336e208fd597a38953eb09d716acf93bfd4162a6e"
+  },
+  "node_modules/@xterm/addon-webgl": {
+    "id": "@xterm/addon-webgl@0.18.0",
+    "resolution": "3908870a5acd82c49b5f47ef49b3b4fa35263b3a187d656f962f8c7271553d53",
+    "LICENSE": "21b975c39532001d431dc3b2c29fbff691d83f370833a66b54698bda290fde0e",
+    "vendor/desktop-notices/embedded/@xterm+addon-webgl@0.18.0.txt": "1294a76253ce17eecb7662ce24b4961ac0f09d5d649ee0a987c3ef3edca9ec8b"
+  },
+  "node_modules/@xterm/xterm": {
+    "id": "@xterm/xterm@5.5.0",
+    "resolution": "efcd61add8230dbf2ff8b3fa411af7d4d198bbf1ed88569834fc7b7cbdca04a7",
+    "LICENSE": "b569f629d00f2626a8100df2a1798210535621e42164dfd426a6fe5aac7b0ccd",
+    "css/xterm.css#notice": "0c6a0e06b7895d779071431d743fed7ec562870eac01450415ce714488b39836",
+    "vendor/desktop-notices/embedded/@xterm+xterm@5.5.0.txt": "4d1992912ea10e5b0870954cafa7374ce3db11b4bd59cda6cb84cd51ac5eaeb9"
+  },
+  "node_modules/asynckit": {
+    "id": "asynckit@0.4.0",
+    "resolution": "55018e3e2df64683cfd218fb178e5f52a21b8a39fae8ec56e40d4b36871d2944",
+    "LICENSE": "1953150d5d4b10c7542cee6f6e0c613b2682545233f069d75cfff1936386ce10"
+  },
+  "node_modules/axios": {
+    "id": "axios@1.20.0",
+    "resolution": "1d78fcc7a5d780520b9609cb923b3ae0878ca2f87a40e3dfa14c72ef425960a3",
+    "LICENSE": "82761059eaedacb3356803aea8a170d8298609f91b14fc32ee1bfb40d690183c"
+  },
+  "node_modules/bplist-parser": {
+    "id": "bplist-parser@0.5.0",
+    "resolution": "c3bfe8fe7915b924a28f3659243a81d0a93c53d891220d932f35706db7455ed4",
+    "README.md#License": "ef5cff86df10e1799474cd73bbe77763ae91533e484906d00042558037ae75ba",
+    "vendor/desktop-notices/embedded/bplist-parser@0.5.0.txt": "676154045b3ff6d82b6a9f73d1762d74b288d656c64cd2ce83a5908b4f99ef7a"
+  },
+  "node_modules/builder-util-runtime": {
+    "id": "builder-util-runtime@9.7.0",
+    "resolution": "ec76040450245af9a802d05794aaa7010e090efa83c8604e189ef0ab2133f09b",
+    "LICENSE": "bed8d0ab3e6031817f775a641ff37313b0f5591bc8ba0ed79b978dafbd4231ce"
+  },
+  "node_modules/call-bind-apply-helpers": {
+    "id": "call-bind-apply-helpers@1.0.2",
+    "resolution": "783018ec24608948fbebdd86e714fbe2a543a66d21f983602e4cbb68c1896fe4",
+    "LICENSE": "5e325595b4ea8cfec3802f545b1def5d7b73e4a5b8e9ba63e32a320f67732292"
+  },
+  "node_modules/combined-stream": {
+    "id": "combined-stream@1.0.8",
+    "resolution": "a50d2fd86dc9a51455ae9a064509a70a9faf1516b04e203a119fedd0b7dd77f6",
+    "License": "47eb8ca82c798246774946d1be0f9aa08f025fa8325ced0947aeeb4c05fe5547"
+  },
+  "node_modules/cross-spawn": {
+    "id": "cross-spawn@7.1.2",
+    "resolution": "e7f9eabc5fefb7fa1e5a7b74fd7b9f5be40222ad029b68cc3a8219e2bdf7a53c",
+    "LICENSE": "aaa78451b6fecd1b9c4594c796c133c0e90cad100372ff8bc6de615e9ef9adf1"
+  },
+  "node_modules/cross-spawn/node_modules/isexe": {
+    "id": "isexe@2.0.0",
+    "resolution": "28e2058621722160e958acb256fc5234a35883df893e87a13aa37befca10a960",
+    "LICENSE": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
+  },
+  "node_modules/cross-spawn/node_modules/which": {
+    "id": "which@2.0.2",
+    "resolution": "048bfc2fd2ca91bd7b7444f33d3003c3c02771cc8b5fe78122a0230c3aac1fc4",
+    "LICENSE": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
+  },
+  "node_modules/custom-electron-titlebar": {
+    "id": "custom-electron-titlebar@4.4.1",
+    "resolution": "eacb5a2f5345d864d3c7614ed7301689361905f106fe8b497087a3f3053bcd18",
+    "LICENSE": "041cafa23798917e2dde715d9c3b849bb41ad25efe52a5a984d5955e9dbf11c3",
+    "vendor/desktop-notices/embedded/custom-electron-titlebar@4.4.1.txt": "47b52dcc58e04244846477d79759c6f46c935402367d0f628875c3abcbc4df0c"
+  },
+  "node_modules/debug": {
+    "id": "debug@4.4.3",
+    "resolution": "1c866878587f3a58eb1a14f79c441c24d032929d89703dc2eef76cade45cc89e",
+    "LICENSE": "3a61c6c96caf5c1d9b623fb9b04c822b783dfcb78aa7e49c76a3f643e6ed7f95"
+  },
+  "node_modules/delayed-stream": {
+    "id": "delayed-stream@1.0.0",
+    "resolution": "733da3ce15d2386e26ab2c307d8d043c8719bc1412afe3cb10c2d02068a367d4",
+    "License": "47eb8ca82c798246774946d1be0f9aa08f025fa8325ced0947aeeb4c05fe5547"
+  },
+  "node_modules/dunder-proto": {
+    "id": "dunder-proto@1.0.1",
+    "resolution": "60103a65d06c1f2e26b24eb0aaa29f313f9cb543b09baedc50ca69f7f6059502",
+    "LICENSE": "2b770a704c15de238c3f622b01b0044ddd60b49ee30608ea6991ebf19db7a7a1"
+  },
+  "node_modules/electron-updater": {
+    "id": "electron-updater@6.8.9",
+    "resolution": "385525cf66a51191a152890aecede7852b91f9d35e1261f343d8f3cc9a27f116",
+    "LICENSE": "bed8d0ab3e6031817f775a641ff37313b0f5591bc8ba0ed79b978dafbd4231ce"
+  },
+  "node_modules/electron-updater/node_modules/fs-extra": {
+    "id": "fs-extra@10.1.0",
+    "resolution": "d6bc9421fb856d353009b7824e24f06b6e7dcb2fd3c4d28493c509774d5fa933",
+    "LICENSE": "1e76029602ae9b21cc4e612db2496d92febed882ba13ba745f8b3309e85f9d39",
+    "lib/fs/index.js#notice": "2fe46ebf5d0b075ac4e5eef790aa42c6eddae834dca74ed7a2e2e03336fa52d3",
+    "lib/mkdirs/utils.js#notice": "6531998ad86614e79673a704cf335f29d4e508c01675e448a52ce67294e97257",
+    "vendor/desktop-notices/mz-LICENSE": "b54cad06af80663a692483d407ea7d3fbec77fc12f4d7eed3f9f511ad87fca6a",
+    "mz reference": "e2b5f7b6fa1feeea4026e50d00e824543da50096c5940e2ccd0969942ae544eb"
+  },
+  "node_modules/entities": {
+    "id": "entities@6.0.1",
+    "resolution": "a370179941be8bf9feefd5b456ad6f77fbdf27d30d6672d63b149469351f3727",
+    "LICENSE": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164",
+    "vendor/desktop-notices/embedded/entities@6.0.1.txt": "a5ee81a44556db3b7c38bf2b8d62ccd5eed843090bf14861da83334bea010fe6"
+  },
+  "node_modules/es-define-property": {
+    "id": "es-define-property@1.0.1",
+    "resolution": "fda1e8bae377ba0d760b79158311dbacafdce8bca66c549c9f9ff72e57a60226",
+    "LICENSE": "5e325595b4ea8cfec3802f545b1def5d7b73e4a5b8e9ba63e32a320f67732292"
+  },
+  "node_modules/es-errors": {
+    "id": "es-errors@1.3.0",
+    "resolution": "18eae5d98faa5e13fe44e27e73c63983fe657b3e0bdfd73f0f67a4d21d25bc9c",
+    "LICENSE": "5e325595b4ea8cfec3802f545b1def5d7b73e4a5b8e9ba63e32a320f67732292"
+  },
+  "node_modules/es-object-atoms": {
+    "id": "es-object-atoms@1.1.2",
+    "resolution": "41a9299ef7f23d2680f6903c00a9d5902f1e567b6dc6b27ab51580363cfe5fd3",
+    "LICENSE": "5e325595b4ea8cfec3802f545b1def5d7b73e4a5b8e9ba63e32a320f67732292"
+  },
+  "node_modules/es-set-tostringtag": {
+    "id": "es-set-tostringtag@2.1.0",
+    "resolution": "7cdba96923fa546d4e513ba58164d7907b174ccb5da9e846f8c69d240cb2bfc1",
+    "LICENSE": "1a3aeb1f1398bd697d57c3c585faadf59d825aca6e3162cd7eeb72ff76eb2466"
+  },
+  "node_modules/execa": {
+    "id": "execa@5.1.1",
+    "resolution": "e3729af1eaf264fb1f05c21c057aec286b9f47f720b082d008b2525efe0df830",
+    "license": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+  },
+  "node_modules/follow-redirects": {
+    "id": "follow-redirects@1.16.3",
+    "resolution": "12e5cb37ffe14782b09f7e3c4de2641e08c86b75e3e4b07731f9d2eaafb49453",
+    "LICENSE": "bfa8a54bb952ccda79f0f1889721d108f5b605babbb2b8a3705ffb52f4132eb7"
+  },
+  "node_modules/form-data": {
+    "id": "form-data@4.0.6",
+    "resolution": "6a552e53dd20e4e5d9213faf4f7dbf684159e9295ef323d628413c3d9f7fc6ba",
+    "License": "e5b780d4f38d1d3328e3e53186c4e62d3fa149ea6f2bacd5de5ad0c30ac85343"
+  },
+  "node_modules/fs-extra": {
+    "id": "fs-extra@11.4.1",
+    "resolution": "820ed35fef2b9c82741d2c78b74f83d965c87b913cf0ccb2ecd7953116c37105",
+    "LICENSE": "c6a7de1428955aa5a692f4d3a3d3ede658d959616944713337cda296736442e1",
+    "lib/fs/index.js#notice": "2fe46ebf5d0b075ac4e5eef790aa42c6eddae834dca74ed7a2e2e03336fa52d3",
+    "lib/mkdirs/utils.js#notice": "6531998ad86614e79673a704cf335f29d4e508c01675e448a52ce67294e97257",
+    "vendor/desktop-notices/mz-LICENSE": "b54cad06af80663a692483d407ea7d3fbec77fc12f4d7eed3f9f511ad87fca6a",
+    "mz reference": "e2b5f7b6fa1feeea4026e50d00e824543da50096c5940e2ccd0969942ae544eb"
+  },
+  "node_modules/function-bind": {
+    "id": "function-bind@1.1.2",
+    "resolution": "30ae1ac70278dbbaea0f777a6d76e679b94b04bdfce766ffa7ed079aa1633a1c",
+    "LICENSE": "773e131a7684726005a7e4688a80b4620033bc08499bc1404dd1a1eb3bca725e"
+  },
+  "node_modules/get-intrinsic": {
+    "id": "get-intrinsic@1.3.0",
+    "resolution": "47e452f225b23c5e0bd13b5a8be56f301025b5c00dbd3bf552d29e10eb253778",
+    "LICENSE": "39c5ec504cf6bd5cd782a7c695828e09189df79f5d94840e4f08feb97b9fd416",
+    "vendor/desktop-notices/embedded/get-intrinsic@1.3.0.txt": "6ea15a77f32482f732295768bae8f48d8a0e48216202f5416f043d730ffb9aa5"
+  },
+  "node_modules/get-proto": {
+    "id": "get-proto@1.0.1",
+    "resolution": "4aaf38c1578bd782e4e9591ab5ee4af4a964a19997a635e30b815a4e13715219",
+    "LICENSE": "be46ce1e3b0479af9ce82d22b465a6d7d2ff084fca0aaf3d54172da2b5eb5781"
+  },
+  "node_modules/get-stream": {
+    "id": "get-stream@6.0.1",
+    "resolution": "2d2f1a6136f4f6777397bac3c908223886bd5c5317d0322b1c800da126f264d7",
+    "license": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+  },
+  "node_modules/gopd": {
+    "id": "gopd@1.2.0",
+    "resolution": "62d3676d94c5981c5a874f2d2144ef5ee2105386602033157e3b57338903cf7a",
+    "LICENSE": "d90bf0a089da4cf43d644ed240a0b3825dcdb705e64e38371d56995a4cc9e4c5"
+  },
+  "node_modules/graceful-fs": {
+    "id": "graceful-fs@4.2.11",
+    "resolution": "d0fd9c2cedd4f5d78024a306cf0de752093d8cea08fdf93f9b35909fafc99fef",
+    "LICENSE": "f65c5d9f22a317b2a10803bd1868461ce6499c2ed7217bc80c0cc772a748789c"
+  },
+  "node_modules/has-flag": {
+    "id": "has-flag@4.0.0",
+    "resolution": "08cb9dc5b4e87eae29a71cdc4b056fd1b7c69d894d48a10e85e94376bb90906d",
+    "license": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+  },
+  "node_modules/has-symbols": {
+    "id": "has-symbols@1.1.0",
+    "resolution": "d8504ea6ecc30fe0b43ea524c69ae51c61acf1f2561802bc7828027d7d8d1ad8",
+    "LICENSE": "206c1adcf206dc0031b11232f5b054ec5f1662407ab1ca415247921cab2068ab"
+  },
+  "node_modules/has-tostringtag": {
+    "id": "has-tostringtag@1.0.2",
+    "resolution": "43c9840a5679eb46d2d500c494200a68cdde49b2ca76a488db462c886a94a755",
+    "LICENSE": "e2560e002e13281578c75c850061d9255c33d16d732939e8c2db64c2506642fa"
+  },
+  "node_modules/hasown": {
+    "id": "hasown@2.0.4",
+    "resolution": "01f2358bfac684869c92beca233c7495015c9e3a50e3850bbf1a9dfaa414387d",
+    "LICENSE": "bf9b0d665be2a689851eea667ca9f42066ea1d903b38349c51e6a44b2577680a"
+  },
+  "node_modules/https-proxy-agent": {
+    "id": "https-proxy-agent@5.0.1",
+    "resolution": "74833598e9ccdc38f6fba5b85882b5205690e72ac7f5a57851992d617d9f02ba",
+    "README.md#License": "ab672126b3ed9cb54d8daa42e04c5d64ea2ffccd51f106f3999b8164fc9d3c76"
+  },
+  "node_modules/https-proxy-agent/node_modules/agent-base": {
+    "id": "agent-base@6.0.2",
+    "resolution": "dbaa02fdd7b88325358c36d7358687708a8792d6e629f388bdd7d6a61741a963",
+    "README.md#License": "ab672126b3ed9cb54d8daa42e04c5d64ea2ffccd51f106f3999b8164fc9d3c76"
+  },
+  "node_modules/human-signals": {
+    "id": "human-signals@2.1.0",
+    "resolution": "eb7c208650025e7716c76026a36b6fd75852ca2fccc895810930164280d8ab7e",
+    "LICENSE": "0f2c1c521a08ca2e202316a29c57cba39077ebe2618cf10f23df410f4047f60a"
+  },
+  "node_modules/is-stream": {
+    "id": "is-stream@2.0.1",
+    "resolution": "4dd33ff01d50880fea8b3c72058c6af8b11ed57eb544a746958d57941eba21fa",
+    "license": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+  },
+  "node_modules/js-yaml": {
+    "id": "js-yaml@4.3.2",
+    "resolution": "19b326642916cc3d53b0c4371c45fd40b37853dc7408dad64ccd620eb7973d6e",
+    "LICENSE": "a07bc24468b9654ce76a547d47a2db282d07733b715db4c73a98bd63961f9550"
+  },
+  "node_modules/jsonfile": {
+    "id": "jsonfile@6.2.1",
+    "resolution": "e63df98ccfaa634f0bbc115a39c2ab723c08e58dfc2b3297e6a2f5f78acfa916",
+    "LICENSE": "a9801fb52ba22ef808682a094da8a7a480584b7ed0dfd0d888ab543616335031"
+  },
+  "node_modules/lodash.escaperegexp": {
+    "id": "lodash.escaperegexp@4.1.2",
+    "resolution": "8fe05e1cc5ee08fb7ccec788e179b60f2b32d746fe458c919cec8f9347415dc1",
+    "LICENSE": "ffd8b33b354585f4ce119f19c53728281e48a97b074491eb6bf6d5c5ff305272",
+    "index.js#notice": "d5402cce61a478abad1a6802b9939b2ffacb9ad86e44d805221aa364deafd0c2"
+  },
+  "node_modules/lodash.isequal": {
+    "id": "lodash.isequal@4.5.0",
+    "resolution": "6fd956481c57ca4aec63993713528f0a507def1d6581bd743b4d8aa2712dfdd1",
+    "LICENSE": "e159c6d48c989185448658f276375bfb2300362ec6d4ae5525a2d49c4bcb947d",
+    "index.js#notice": "91e218ab086d9542ccdf524581e5018da0587df4d62d0afe1c66d390c50d55e5"
+  },
+  "node_modules/math-intrinsics": {
+    "id": "math-intrinsics@1.1.0",
+    "resolution": "6d3e60e248f2f6f2ac972aa9a19b17c3febd0fec70b3203139bf579fe992b3b4",
+    "LICENSE": "2b770a704c15de238c3f622b01b0044ddd60b49ee30608ea6991ebf19db7a7a1"
+  },
+  "node_modules/merge-stream": {
+    "id": "merge-stream@2.0.0",
+    "resolution": "2c55a43db9ec90cf120e21339de90f13dc0d90b700257d642f025d3d8cd45528",
+    "LICENSE": "2cee71bf4612fc2efe1c6261e3f2b21f3c7259ef8a4f3593b095ae7a7bd65ad9"
+  },
+  "node_modules/mime-db": {
+    "id": "mime-db@1.52.0",
+    "resolution": "c31eedbe805fb33e02c226d2a97af11d2c99594b47d3da83c8c97aab33418e5f",
+    "LICENSE": "cc1dfd4dafa27271e8212cd3b274eeb3f262e40a6fdab36ddc3f9696f706f58b",
+    "index.js#notice": "5da4fdc5b3d59f7d27a04f79680bfbcf97033be83d3b7570e772c1499b01973b"
+  },
+  "node_modules/mime-types": {
+    "id": "mime-types@2.1.35",
+    "resolution": "4cc0a95bba9b7de62b3432c2f63468a2f7faab98fd2e8899211682fd01062ea2",
+    "LICENSE": "71f83c4c0621102a56d9853812777b85751bce7e9726f686f5b056c1f8a4b0e6",
+    "index.js#notice": "d01bddb29cb0bbbeae4039bf8494ef8237e272fb3a58f50cf092deee45f7c4f2"
+  },
+  "node_modules/mimic-fn": {
+    "id": "mimic-fn@2.1.0",
+    "resolution": "e001e61579e27b3537d469e36a3aa6969cb6ad6ed671f90e63956879ac1db5e5",
+    "license": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+  },
+  "node_modules/mobx": {
+    "id": "mobx@6.16.1",
+    "resolution": "ed02a7038de1616079692728ea06ef187ac5e0ff08fa48f7b304be53324a98d2",
+    "LICENSE": "8fc7f323662b01cdbfcae37b82644cfb52dceb3101afb2ce8c50c78b0fb47d42",
+    "vendor/desktop-notices/embedded/mobx@6.16.1.txt": "ec671a9f5bc01b23cb197c91e5b345f8cd9d111b2ce5298819f4bb23fcff44f0"
+  },
+  "node_modules/mobx-react-lite": {
+    "id": "mobx-react-lite@4.1.1",
+    "resolution": "3ab110050ee3bcbaa2ae277f6fc19326bf61e22caacdb7cf6de5061487b20d16",
+    "LICENSE": "8fc7f323662b01cdbfcae37b82644cfb52dceb3101afb2ce8c50c78b0fb47d42"
+  },
+  "node_modules/ms": {
+    "id": "ms@2.1.3",
+    "resolution": "4d310fc078b874e584cb1ccb4e86ce02a40080b21ea9470ba3662fb22b15cd0c",
+    "license.md": "1662fae9b5314d11cf51284e2dcd1f006a354f7343f08712a730fcff9a359801"
+  },
+  "node_modules/node-addon-api": {
+    "id": "node-addon-api@8.9.2",
+    "resolution": "1530d4ab145628bc26f48034eda7ebeab4211a8c797b1ee927fa2c3c0640f66a",
+    "LICENSE.md": "89024017b88a9f2b763f79b941a4f2db3b4428edfcacdc0b23866b2da633ad0c"
+  },
+  "node_modules/node-gyp-build": {
+    "id": "node-gyp-build@4.8.4",
+    "resolution": "593de383af8ab88cef0125561c23247eb14c41ef111e740c81631728e167b67c",
+    "LICENSE": "7b3638496004b2daed183a91c4ba45d3ef6331db6c9d0eb1dd882a505630c172"
+  },
+  "node_modules/npm-run-path": {
+    "id": "npm-run-path@4.0.1",
+    "resolution": "56520db77a127d3af8550c3cf3339bea9de400bf90cb963e103a55c92833d0e4",
+    "license": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+  },
+  "node_modules/onetime": {
+    "id": "onetime@5.1.2",
+    "resolution": "093b44583d4455c1909ccfb3c508b43b460f065beea6a7d1c6ec6ce3be81aff8",
+    "license": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+  },
+  "node_modules/parse5": {
+    "id": "parse5@7.3.0",
+    "resolution": "a3256a07154488e851095187614600b23b38fc8762e368b2e784d0eb6df57d0f",
+    "LICENSE": "8c535800331e1e4439835555b3f9edc7fe9dee2fab0d8bbbd5a982e8b8343d4d"
+  },
+  "node_modules/path-key": {
+    "id": "path-key@3.1.1",
+    "resolution": "30e7614ad1729960e3ccddd4081768e79791e5f56975f0b5d9fb4c24d9f8f270",
+    "license": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+  },
+  "node_modules/plist": {
+    "id": "plist@5.0.0",
+    "resolution": "56e45c81560c5c79eb6defc6d6b70b7342fde7ed4fd9c70d26356f225ed0061f",
+    "LICENSE": "3677dc86e6e5f119b500c308cc24cf533e2eb44c41050ea64584e049e5b70161"
+  },
+  "node_modules/proxy-from-env": {
+    "id": "proxy-from-env@2.1.0",
+    "resolution": "4bdefab01e3216284ea8be7a5a28a3660ff23d498cecbd7cdd7246a5519faa2f",
+    "LICENSE": "f55828df4b8752c48e765a806465b76a103e3cb363379c569b15a1df2ba2d79e"
+  },
+  "node_modules/react": {
+    "id": "react@19.3.1",
+    "resolution": "ac7578841c7926f524e7f2d8fbc79a72c37fb7cfbe081cb58b83692b8ae4472e",
+    "LICENSE": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+    "cjs/react-jsx-runtime.production.js#notice": "f29b5902fdc1d4d28ee16330e88e90dd6ab64f5c77eb3ad8e9e66becbbfdbd4c",
+    "cjs/react.production.js#notice": "90eea83eadca9ee07f21d69c4d3e0f5636befedee93d5a1c22410020b8d57fb2"
+  },
+  "node_modules/react-dom": {
+    "id": "react-dom@19.3.1",
+    "resolution": "e946f2fcd2e08512674fb4e272ec9540913396290916b191882eb8e1f572e4bd",
+    "LICENSE": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+    "cjs/react-dom-client.production.js#notice": "8df43d653f4e427cd91a2261b863f65e21efba119509d0bd8da289016b5bff4e",
+    "cjs/react-dom.production.js#notice": "3a03c6e30fda3608e9e50224e4d3d0d859d8eebacbfc0452c9388cba839025f8"
+  },
+  "node_modules/sax": {
+    "id": "sax@1.6.1",
+    "resolution": "c99f97ca8eb72a74c7144f93ba9979216c606fa264f36471d4e1ffccca5f6233",
+    "LICENSE.md": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
+  },
+  "node_modules/scheduler": {
+    "id": "scheduler@0.28.0",
+    "resolution": "d9042106985b8d287b6b0bbcc28b7b4c969ad03f7b610a78e064085d40f0b9cb",
+    "LICENSE": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+    "cjs/scheduler.production.js#notice": "1259fe974cb4fccd7b27ba88b46817541f1786b86ae6d463c3ce1a805cc19eda"
+  },
+  "node_modules/semver": {
+    "id": "semver@7.7.4",
+    "resolution": "d12e247ede2f5f3857bc56573bfddff7d8e0715805a57aedf9333f175395f883",
+    "LICENSE": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
+  },
+  "node_modules/shebang-command": {
+    "id": "shebang-command@2.0.0",
+    "resolution": "6b0f8521f4306814ce1bd6d1015e64b8e9af1dbb040dbd59dd94efb98b8a5902",
+    "license": "69dee148a2cc470554dfa7142e830662062394d0fe67cddd379aba90dc60d6b3"
+  },
+  "node_modules/shebang-regex": {
+    "id": "shebang-regex@3.0.0",
+    "resolution": "f075eb9864007f56839bd7c25e4af794818d8e8b083e8b2a73b67a7bc32ee46f",
+    "license": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+  },
+  "node_modules/signal-exit": {
+    "id": "signal-exit@3.0.7",
+    "resolution": "04c50dc267b128250a2607601dc37929e9ec9734dcef31ea6d5330d457ef62ea",
+    "LICENSE.txt": "e05b1eaf5b5f99b7ad75cd1f38858ff9a311780b97715ead67936d60bf96aa7e"
+  },
+  "node_modules/strip-final-newline": {
+    "id": "strip-final-newline@2.0.0",
+    "resolution": "a4669ddfc241ecb6192e9e0867478dfccd1c78f771acbcb0c28fb7047efb361e",
+    "license": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+  },
+  "node_modules/supports-color": {
+    "id": "supports-color@8.1.1",
+    "resolution": "f4d8c9092ba95ee7409224fd5f1c40e09237db754b26336e2bb71bf022cd977a",
+    "license": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+  },
+  "node_modules/universalify": {
+    "id": "universalify@2.0.1",
+    "resolution": "1f577ab6bb62e89a23c8bf4994930f5e67625d042d6d2f20d918805016caeae2",
+    "LICENSE": "3fda5977c0904e226190b4e21d64340c1731e2142d6fe5f3dee0090a216b8b63"
+  },
+  "node_modules/usb": {
+    "id": "usb@2.19.1",
+    "resolution": "10547444bef83bfc8147a8148cc05faaa92b848ae69cc09cbb15feef0af1d3dc",
+    "LICENSE": "9bc0713c266489e7691ceb08cc173d1d99b794e3a2684ff1d82facb05d129d24",
+    "libusb 1.0.30 (LGPL-2.1-or-later) libusb/AUTHORS": "27fd82b016838197d5276ba98d2187ed5a1ad0e171767322f356f0a9f6395941",
+    "libusb 1.0.30 (LGPL-2.1-or-later) libusb/COPYING": "5df07007198989c622f5d41de8d703e7bef3d0e79d62e24332ee739a452af62a"
+  },
+  "node_modules/use-sync-external-store": {
+    "id": "use-sync-external-store@1.7.0",
+    "resolution": "a8774ccfb5cf7badfa1ae8301e0f4d2372591c961d3751b02e93b8e5b55cb2ed",
+    "LICENSE": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+    "cjs/use-sync-external-store-shim.production.js#notice": "6cc1fe93088718486eb67c3f2578891cdfd6b5bfa229521fac6340d068cc2d35"
+  },
+  "node_modules/vite": {
+    "id": "vite@6.4.6",
+    "resolution": "6a766c7468bbe8d5c52c6d6806f280c1184fd5af96475a0aacae371949f0814d",
+    "LICENSE.md#Vite core": "e373c2e74cd342b9e74d0b8813a8fddf3c9788515669a79c2ac238195673d38b",
+    "LICENSE.md#@rollup/plugin-commonjs": "8dd17a09fcfc0caa4d13df89cc39a6c96e163f72a85116aa387c51c408d1fee9"
+  },
+  "node_modules/ws": {
+    "id": "ws@8.23.2",
+    "resolution": "f4ab596735ac57e10c847abf3efba710129200767cbd8feaf9f2b3f4f21422d9",
+    "LICENSE": "2b29dcfe0d6471f7e8c92c5fb38c9f93edee10330937055440192f1832b1ecef",
+    "vendor/desktop-notices/embedded/ws@8.23.2.txt": "d3b28ff1630a4ce45df7fe522e064b2b6dea72e0d2f6df37fcae523b9b8f048c"
+  },
+  "node_modules/xmlbuilder": {
+    "id": "xmlbuilder@15.1.1",
+    "resolution": "a263a6feac0009e6f4ce772f19c0900aabcc5d299610449634492682337c63be",
+    "LICENSE": "e368bc4263b466cf98c225af15e300549e00da8859416a4536109e9654d434a8"
+  },
+  "vendor/packages/hdckit": {
+    "id": "hdckit@0.12.1",
+    "resolution": "2794eee2350f87dc3e50fdb51610cdad4e99e861881849570fae4b08db73210e",
+    "LICENSE": "f139aa6bc5c4f5f17c50d382bd8d01772f4dbc188732fb1df853374631925dc4"
+  },
+  "vendor/packages/licia": {
+    "id": "licia@1.49.0",
+    "resolution": "2e9d2b3fa5578784b1f532290465fa65a9ed88d49c353271f76ab2e02aa50ba6",
+    "LICENSE": "728c98457e88771aa0dd5124d5d21887e67760b26daa9b512ed20a9aae309c50"
+  },
+  "vendor/packages/luna-command-palette": {
+    "id": "luna-command-palette@0.3.1",
+    "resolution": "7a039681864349dee404440af2c58fa8f160be18dd5dd60d326e7c029dcb0fd1",
+    "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
+  },
+  "vendor/packages/luna-data-grid": {
+    "id": "luna-data-grid@2.1.1",
+    "resolution": "fb596aaebb3e1a72859d709b083438a88163afe5942a33c911da058f754a3e5e",
+    "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
+  },
+  "vendor/packages/luna-dom-viewer": {
+    "id": "luna-dom-viewer@1.8.4",
+    "resolution": "b8b2358a589e304e3701799905825208958fa2424c55c238032952d9e88b6146",
+    "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
+  },
+  "vendor/packages/luna-drag-selector": {
+    "id": "luna-drag-selector@0.1.0",
+    "resolution": "750f03326b8101f959af2610177c0e4b7d6b7d307fbe3a9d48126dd51967d71d",
+    "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
+  },
+  "vendor/packages/luna-icon-list": {
+    "id": "luna-icon-list@0.2.12",
+    "resolution": "3edd3481bdd9f6d944e2da39fbed96af20e0dd081b9caf05b1cc811d26622eb8",
+    "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
+  },
+  "vendor/packages/luna-image-viewer": {
+    "id": "luna-image-viewer@1.1.0",
+    "resolution": "5076fb64938a1b97b4898e63aecb9108a0165a867e5c86453f1c2d11badcd082",
+    "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
+  },
+  "vendor/packages/luna-logcat": {
+    "id": "luna-logcat@0.6.3",
+    "resolution": "b2089723db8788212f3e9e86ca0d38ca4f9a6b8f0ecfd30ba6002f0b54f7d899",
+    "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
+  },
+  "vendor/packages/luna-menu": {
+    "id": "luna-menu@0.2.0",
+    "resolution": "41cd233c1a84ad61d01573c96f840989de70dd35e4f9b9c8ff4c305b79ca91bf",
+    "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
+  },
+  "vendor/packages/luna-modal": {
+    "id": "luna-modal@1.3.3",
+    "resolution": "526f0d73804a2f6821a7e60af5c220aeac45c28ec71ae82126971f81a4d8e288",
+    "LICENSE": "d213293b0ad49be5757324cb7f9e53f4d454283741db49f2af4a6b8489c46150"
+  },
+  "vendor/packages/luna-notification": {
+    "id": "luna-notification@0.3.3",
+    "resolution": "1cc25f8758380d45daa404bac4b26fc3f54efe7d77b175d95f408cbca2cd1095",
+    "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
+  },
+  "vendor/packages/luna-performance-monitor": {
+    "id": "luna-performance-monitor@1.2.2",
+    "resolution": "c2b28ce7b9654dd650d66cd5862b325b128adf1cc082367d670569e69b6982f6",
+    "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
+  },
+  "vendor/packages/luna-setting": {
+    "id": "luna-setting@2.0.2",
+    "resolution": "bfdac04bebf4e9e1702dd7cc62da5d4c227147e9b1a02c9705f209d13e39afe6",
+    "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
+  },
+  "vendor/packages/luna-split-pane": {
+    "id": "luna-split-pane@0.4.1",
+    "resolution": "b05d5c250b0100f909be5dd6acf2d56c13b301e818b9ebae1cecdcbe23ae28b1",
+    "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
+  },
+  "vendor/packages/luna-tab": {
+    "id": "luna-tab@0.4.3",
+    "resolution": "11f4a604a63a6bfe53bd4327e35d97423b8d86ba67088004a2bf5cba9c24bef6",
+    "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
+  },
+  "vendor/packages/luna-toolbar": {
+    "id": "luna-toolbar@0.9.2",
+    "resolution": "8ddd3ff1d159f6b1c3fd6e04b65a25ee21392a9cb3b54b6951fd7e3ef02c8ae5",
+    "LICENSE": "d213293b0ad49be5757324cb7f9e53f4d454283741db49f2af4a6b8489c46150"
+  },
+  "vendor/packages/luna-virtual-list": {
+    "id": "luna-virtual-list@0.1.1",
+    "resolution": "edf9acf080a12f7000ca1aa02d8bc6f52903bc11a7a9c4ff982c0c2fe0013725",
+    "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
+  },
+  "vendor/tango/adb": {
+    "id": "@yume-chan/adb@2.6.4",
+    "resolution": "caf93c8bee2d409ec26507a486223f92d76458a71db802c27232f220269b7773",
+    "LICENSE": "8805ba6efde344f40aea84a3276f5c50fc58a0a2810a7de7f2f315b23ad236df"
+  },
+  "vendor/tango/adb-daemon-webusb": {
+    "id": "@yume-chan/adb-daemon-webusb@2.3.2",
+    "resolution": "05da583350ec26364f37be35894db05e2e4edc00fd8ec3c60f5ecac4d5250e4c",
+    "LICENSE": "8805ba6efde344f40aea84a3276f5c50fc58a0a2810a7de7f2f315b23ad236df"
+  },
+  "vendor/tango/adb-scrcpy": {
+    "id": "@yume-chan/adb-scrcpy@2.3.2",
+    "resolution": "b313c19c13b9f7290579777998a54aa97ae5be016e5c026b4b5a6b1aa443c0a4",
+    "LICENSE": "8805ba6efde344f40aea84a3276f5c50fc58a0a2810a7de7f2f315b23ad236df"
+  },
+  "vendor/tango/async": {
+    "id": "@yume-chan/async@4.1.3",
+    "resolution": "e063897ca7137c31aea985573df2c8f578a0621c70a55681eb3e7f2b4bb7ec9a",
+    "LICENSE": "5d17232df5b41080dbf0882100aeaa3ece67afd07f20dc6439e17bdb5b459cb7"
+  },
+  "vendor/tango/event": {
+    "id": "@yume-chan/event@2.0.0",
+    "resolution": "89a60beccb8c0c493c6f59e4962d878d1501828477324e5de9c5817368265a5d",
+    "LICENSE": "8805ba6efde344f40aea84a3276f5c50fc58a0a2810a7de7f2f315b23ad236df"
+  },
+  "vendor/tango/no-data-view": {
+    "id": "@yume-chan/no-data-view@2.0.0",
+    "resolution": "2e0a3ab251199fc893940d0aac5f1b7af355f1fdc395baa701fc67a4afdd80a2",
+    "LICENSE": "8805ba6efde344f40aea84a3276f5c50fc58a0a2810a7de7f2f315b23ad236df"
+  },
+  "vendor/tango/scrcpy": {
+    "id": "@yume-chan/scrcpy@2.3.0",
+    "resolution": "1a40fb87ad88e7415d10dd56c0c668542d0c29c7f1dbd2b703c5bc08e50e4b10",
+    "LICENSE": "8805ba6efde344f40aea84a3276f5c50fc58a0a2810a7de7f2f315b23ad236df"
+  },
+  "vendor/tango/stream-extra": {
+    "id": "@yume-chan/stream-extra@2.6.1",
+    "resolution": "b6a1fb3dc1dd858f289972a721ce8d8e705f13e76371c34ef181a9201e5da8ee",
+    "LICENSE": "8805ba6efde344f40aea84a3276f5c50fc58a0a2810a7de7f2f315b23ad236df"
+  },
+  "vendor/tango/struct": {
+    "id": "@yume-chan/struct@2.3.2",
+    "resolution": "bfb5efaf89f97066dbcb453d33cc587ce54aeb318fef7e7c98c2620713d8bf96",
+    "LICENSE": "8805ba6efde344f40aea84a3276f5c50fc58a0a2810a7de7f2f315b23ad236df"
+  }
+}

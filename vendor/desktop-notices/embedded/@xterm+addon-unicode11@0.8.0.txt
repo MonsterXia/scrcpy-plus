@@ -1,0 +1,6 @@
+Source header credits for @xterm/addon-unicode11@0.8.0
+
+The following credits come from the original sources in the npm package's
+lib/addon-unicode11.js.map. See the package notice for the MIT terms.
+
+Copyright (c) 2019 The xterm.js authors. All rights reserved.

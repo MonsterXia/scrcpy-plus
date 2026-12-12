@@ -49,28 +49,20 @@ Windows x64、Node 24.24.0、npm 11.6.1 按锁安装。[Temurin 17.0.21.1+2](htt
 
 ### 无安装包时复验源码
 
-按下文先准备 `UPSTREAM`、SDK 与 JDK。在仓库根目录的 Git Bash 中运行。仅为核对服务端，临时 ASAR 只装入实际生成的声明。用 `sha256sum` 将报告的 `rebuiltSha256` 与另行解出的两份历史 `android/scrcpy-server` 比较，保留原安装包检查结果。
+按下文先准备 `UPSTREAM`、SDK 与 JDK。在仓库根目录的 Git Bash 中运行。先运行 `npm run check:desktop-notices`，将输出的 `Isolated desktop stages` 路径按 Git Bash 格式设为 `DESKTOP_CHECK`，使用其中已验过的 Windows 目标 ASAR。用 `sha256sum` 将报告的 `rebuiltSha256` 与另行解出的两份历史 `android/scrcpy-server` 比较，保留原安装包检查结果。
 
 ```sh
 set -e
 npm run build:backends
 mkdir -p release/android-audit
 STAGE=$(mktemp -d release/android-audit/stage-XXXXXXXX)
-node --input-type=module - "$STAGE" <<'JS'
+node --input-type=module - "$STAGE" "${DESKTOP_CHECK:?}/win32-x64/desktop-audit/isolated/app.asar" <<'JS'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import asar from '@electron/asar'
 import { stagePlatformBackends } from './script/platform-backend-resources.mjs'
-import { vendorNotices } from './script/lib/vendor-notices.mjs'
-import { harmonyNativeNotices } from './script/lib/harmony-native-notices.mjs'
-const root = process.cwd()
 const stage = path.resolve(process.argv[2])
-const input = path.join(stage, 'input')
-await fs.mkdir(input)
 await stagePlatformBackends('resources', stage)
-await fs.writeFile(path.join(input, 'THIRD_PARTY_NOTICES.txt'),
-  await vendorNotices(root) + '\n' + await harmonyNativeNotices(root))
-await asar.createPackage(input, path.join(stage, 'app.asar'))
+await fs.copyFile(process.argv[3], path.join(stage, 'app.asar'))
 JS
 node script/check-android-server-delivery.mjs "$STAGE" "$UPSTREAM" release/android-audit
 ```

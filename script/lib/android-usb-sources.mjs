@@ -156,11 +156,29 @@ export function inspectAndroidUsbNotices(app) {
     const name = 'node_modules/usb/' + file
     assert.ok(extract(name).equals(fs.readFileSync(path.join(repository, name))), 'Different USB entry: ' + name)
   }
-  for (const name of ['node_modules/usb/LICENSE', 'node_modules/usb/libusb/COPYING', 'node_modules/node-addon-api/LICENSE.md']) {
-    const matches = sections.filter(section => section.split('\n', 1)[0].trim() === name)
-    assert.equal(matches.length, 1, 'Missing or duplicate USB notice: ' + name)
-    assert.equal(matches[0], name + '\n\n' + files.get(name), 'Different USB notice: ' + name)
-    licenses[name] = digest(files.get(name))
+  for (const [pkg, primary] of [['usb', 'LICENSE'], ['node-addon-api', 'LICENSE.md']]) {
+    const directory = 'node_modules/' + pkg
+    const { version, resolved } = lock.packages[directory]
+    const heading = pkg + ' ' + version + '\n'
+    const matches = sections.filter(section => section.startsWith(heading) &&
+      section.split('\n').some(line => line.startsWith('Inputs: ') && line.slice(8).split(', ').includes(directory)))
+    assert.equal(matches.length, 1, 'Missing or duplicate USB notice: ' + directory)
+    const section = matches[0]
+    const file = directory + '/' + primary
+    const license = files.get(file)
+    assert.ok(section.startsWith(heading + resolved + '\n\n' + license + '\nOriginal text: ' + primary + '\n'),
+      'Different USB notice: ' + file)
+    licenses[file] = digest(license)
+    if (pkg === 'usb') {
+      // HDC uses the same LGPL text, so require it under node-usb's own label.
+      const copy = directory + '/libusb/COPYING'
+      const label = '\nlibusb 1.0.30 (LGPL-2.1-or-later) libusb/COPYING\n'
+      const parts = section.split(label)
+      assert.equal(parts.length, 2, 'Missing or duplicate USB notice: ' + copy)
+      assert.ok(parts[1].startsWith(files.get(copy) + '\n') || parts[1] === files.get(copy).toString(),
+        'Different USB notice: ' + copy)
+      licenses[copy] = digest(files.get(copy))
+    }
   }
   for (const [name, bytes] of files) {
     if (name.startsWith('node_modules/usb/') && !/\.(?:json|cc|gyp)$/.test(name)) {

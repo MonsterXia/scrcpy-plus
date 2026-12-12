@@ -37,6 +37,7 @@ async function releasePack(argv, {
   verify = async () => {},
   verifyIos = async () => {},
   verifyAndroid = async () => {},
+  verifyNotices = async () => {},
   verifyUsb = async () => {},
   prepare = async () => nsisInclude,
   build = async () => {},
@@ -52,6 +53,13 @@ async function releasePack(argv, {
   const members = { hdc: { file: 'fixture-hash' } }
   const source = fs.readFileSync('script/pack.mjs', 'utf8').replace(/^import .*$/gm, '')
   await vm.runInNewContext(`(async () => { ${source} })()`, {
+    desktopFiles: (await import('../script/lib/desktop-files.mjs')).desktopFiles,
+    checkDesktopNotices: async options => {
+      assert.equal(options.stage, stage)
+      assert.equal(options.root, process.cwd())
+      assert.equal(options.target, platform + '-' + arch)
+      await verifyNotices()
+    },
     harmonyMembers: async repository => {
       assert.equal(repository, process.cwd())
       calls.push('harmonyMembers')
@@ -122,6 +130,13 @@ async function releasePack(argv, {
   })
   return options
 }
+
+test('pack blocks incomplete desktop notices before building', async () => {
+  await assert.rejects(releasePack([], {
+    verifyNotices: async () => { throw new Error('Missing desktop notice') },
+    build: async () => assert.fail('packager ran with incomplete notices'),
+  }), /Missing desktop notice/)
+})
 
 test('pack refuses changed Android staging before launching the packager', async () => {
   await assert.rejects(releasePack([], {

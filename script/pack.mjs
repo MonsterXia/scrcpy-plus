@@ -5,6 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { inspectAndroidUsbSources } from './lib/android-usb-sources.mjs'
 import { retainElectronNotices } from './lib/electron-runtime-notices.mjs'
+import { checkDesktopNotices } from './lib/desktop-notice-check.mjs'
+import { desktopFiles } from './lib/desktop-files.mjs'
 import { harmonyMembers, verifyStagedHarmonyResources } from './lib/harmony-host-resources.mjs'
 import { installMacPackageUsb } from './lib/host-libusb.mjs'
 import { checkInstallerLicense } from './lib/installer-license.mjs'
@@ -13,10 +15,7 @@ import { buildNsisExtractor, prepareShortcutTemplates, verifyNsisInstaller } fro
 import { validateIosProvisioning } from './ios-provisioning-resources.mjs'
 import { validatePlatformBackends } from './platform-backend-resources.mjs'
 
-const usbModule = 'node_modules/usb'
-
 function desktopConfiguration(manifest, { output, channel, release, adhoc, swapUsb, platform }) {
-  const usbPrebuild = { darwin: 'darwin-x64+arm64', win32: 'win32-${arch}' }[platform]
   const mac = {
     ...release.mac,
     target: [{ target: 'dmg' }, ...(release.forceCodeSigning || adhoc ? [{ target: 'zip' }] : [])],
@@ -47,16 +46,7 @@ function desktopConfiguration(manifest, { output, channel, release, adhoc, swapU
     nsis: { oneClick: false, allowToChangeInstallationDirectory: true },
     // A separate platform files list of exclusions makes electron-builder
     // include every other file in dist, including old local diagnostics.
-    files: [
-      'main',
-      'preload',
-      'renderer',
-      'LICENSE',
-      'THIRD_PARTY_NOTICES.txt',
-      `!${usbModule}/libusb/examples/{ezusb.c,ezusb.h,fxload.c}`,
-      `!${usbModule}/{test,libusb/tests}/**`,
-      ...(usbPrebuild ? [`!${usbModule}/prebuilds/!(${usbPrebuild})/**`] : []),
-    ],
+    files: desktopFiles(platform),
     asarUnpack: ['node_modules/**/*.node'],
     extraResources: {
       from: 'resources',
@@ -107,6 +97,7 @@ await verifyStagedHarmonyResources(path.join(staged, 'resources'), members)
 await validatePlatformBackends(path.join(staged, 'resources'), workspace)
 await inspectAndroidUsbSources(path.join(staged, 'resources'))
 await validateIosProvisioning(path.join(staged, 'resources/ios-provisioning'))
+await checkDesktopNotices({ root: workspace, stage: staged, target: platform + '-' + arch })
 
 const adhoc = flags.has('--adhoc-sign')
 const mac = platform === 'darwin'

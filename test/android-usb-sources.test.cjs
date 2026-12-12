@@ -123,17 +123,36 @@ test('installed Android USB sources and the three named notices must match indep
     await asar.createPackage(app, archive)
     return inspectAndroidUsbNotices(archive)
   }
-  const notices = await vendorNotices(process.cwd())
+  const lock = require('../package-lock.json').packages
+  const groups = ['usb', 'node-addon-api'].map(name => {
+    const dir = 'node_modules/' + name
+    const pin = lock[dir]
+    const primary = name === 'usb' ? 'LICENSE' : 'LICENSE.md'
+    const texts = { [primary]: fs.readFileSync(dir + '/' + primary, 'utf8') }
+    if (name === 'usb') texts['libusb 1.0.30 (LGPL-2.1-or-later) libusb/COPYING'] = fs.readFileSync(dir + '/libusb/COPYING', 'utf8')
+    return { pkg: { name, version: pin.version, source: pin.resolved, license: pin.license, locations: [dir], via: ['external'] }, texts }
+  })
+  const notices = await vendorNotices(process.cwd(), { target: 'win32-x64', electron: lock['node_modules/electron'].version }, groups)
   const separator = '\n\n' + '='.repeat(72) + '\n\n'
   assert.equal(Object.keys(await audit(notices)).length, 3)
-  const heading = 'node_modules/usb/libusb/COPYING'
-  const section = heading + '\n\n' + fs.readFileSync(heading)
-  const missing = notices.replace(section, '')
-  assert.ok(missing.includes(fs.readFileSync(heading, 'utf8')), 'HDC still has the same LGPL text')
+  const section = notices.split(separator).find(part => part.startsWith('usb '))
+  const heading = 'libusb 1.0.30 (LGPL-2.1-or-later) libusb/COPYING'
+  const duplicate = heading + '\n' + fs.readFileSync('node_modules/usb/libusb/COPYING')
+  const missing = notices.replace(duplicate, '')
+  assert.ok(missing.includes(fs.readFileSync('node_modules/usb/libusb/COPYING', 'utf8')), 'HDC still has the same LGPL text')
   await assert.rejects(audit(missing), /Missing or duplicate USB notice/)
   await assert.rejects(audit(notices + separator + section), /Missing or duplicate USB notice/)
-  await assert.rejects(audit(notices.replace('node_modules/node-addon-api/LICENSE.md', 'wrong')), /USB notice/)
+  for (const [from, to] of [
+    [heading, 'misplaced'],
+    [heading + '\n', heading + '\nmodified'],
+    ['Inputs: node_modules/usb', 'Inputs: node_modules/other'],
+    ['Original text: LICENSE.md', 'Original text: wrong'],
+    ['node-addon-api ' + lock['node_modules/node-addon-api'].version, 'node-addon-api 0.0.0'],
+    [lock['node_modules/usb'].resolved, 'other source'],
+  ]) {
+    await assert.rejects(audit(notices.replace(from, to)), /USB notice/)
+  }
   fs.appendFileSync(path.join(app, 'node_modules/usb/LICENSE'), 'modified')
-  await assert.rejects(audit(notices.replace('node_modules/usb/LICENSE\n\n', 'node_modules/usb/LICENSE\n\nmodified')), /Different USB notice/)
+  await assert.rejects(audit(notices.replace(section, section.replace('\n\n', '\n\nmodified'))), /Different USB notice/)
   await assert.rejects(audit(notices), /Different packaged USB source/)
 })

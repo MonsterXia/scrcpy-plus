@@ -6,7 +6,7 @@
 
 2026-12-13，两个里程碑均未完成。[主干 `94cc7ae0`](https://github.com/MonsterXia/scrcpy-plus/commit/94cc7ae0da1fc5a1ece146b1acc3764e6ccf4c2d) 已对有权授权的自有实现、独立 CLI/MCP 和签名器主包采用 MIT。桌面组合应用仍沿用 [AGPL-3.0](../../LICENSES/AGPL-3.0.txt)。维护方确认已取得 #87、#109 两批原创贡献的改授授权。[#362](https://github.com/MonsterXia/scrcpy-plus/pull/362) 的 `e5459182` 已将其纳入根许可和桌面署名。
 
-任务 A 的[共享源码候选](electron-share-review.md)已完成本地验证，待集成复核。[任务 B](#六项并行任务)负责桌面依赖声明。C 至 F 可按组件并行。对仓内文件和构建时才下载的文件分别记录处置，核对范围见[源码与声明复验](#源码与声明复验)。
+[任务 A](electron-share-review.md) 和[任务 D](harmony-native-audit.md#任务-d-设备组件复验) 已分别通过 [#364](https://github.com/MonsterXia/scrcpy-plus/pull/364) 和 [#365](https://github.com/MonsterXia/scrcpy-plus/pull/365) 合入主干。[任务 B](desktop-notices.md) 对照三路生产构建与实际交付文件核验声明。对仓内文件和构建时才下载的文件分别记录处置，核对范围见[源码与声明复验](#源码与声明复验)。
 
 ### 工作区与已合入批次
 
@@ -102,8 +102,8 @@
 
 | 任务 | 目前的缺口 | 完成依据 |
 | --- | --- | --- |
-| A · 共享源码 [#360](https://github.com/MonsterXia/scrcpy-plus/issues/360) | 本地候选 `66663608` 移除闲置控件与日志转接模块，按契约重写共享类型，清理失效替身、词条和日志内的旧样式。 | [62 项来源、跨文件片段、双语与三路生产验证](electron-share-review.md)已登记。集成后在公开源码候选复跑，保留上游署名。 |
-| B · 桌面依赖声明 [#361](https://github.com/MonsterXia/scrcpy-plus/issues/361) | [三项声明未收入生成文本](#源码与声明复验)。[生成器](../../script/lib/vendor-notices.mjs)手列依赖，部分缺件会跳过。 | 按 main、preload、renderer 的实际 Vite 模块、外置依赖及静态资源收集许可和署名。增加缺件失败测试，在 CI 和成品 ASAR 中核对。 |
+| A · 共享源码 [#360](https://github.com/MonsterXia/scrcpy-plus/issues/360) | [#364](https://github.com/MonsterXia/scrcpy-plus/pull/364) 已移除闲置控件与日志转接模块，按契约重写共享类型，清理失效替身、词条和日志内的旧样式。 | [62 项来源、跨文件片段、双语与三路生产验证](electron-share-review.md)已登记。集成后在公开源码候选复跑，保留上游署名。 |
+| B · 桌面依赖声明 [#361](https://github.com/MonsterXia/scrcpy-plus/issues/361) | [本地候选](desktop-notices.md)已复现并补齐三项，按三路实际输出、外置依赖和静态资源核对。已替换随包 `lazy-val` 并独立重写 Tango 的 `modInverse`。缺件回归及双目标隔离 ASAR 通过。 | 已接入 CI 与安装检查。待核补充来源及同提交 Windows x64、macOS arm64 实际安装包。 |
 | C · HDC | 已切换[官方 SDK Toolchains 26.0.0.38](hdc-distribution-provenance.md#官方预编译-hdc)，三平台已核验成员、声明及[离线缓存恢复](../build-guide.md)。Windows HDC 3.2.0f 加载重建库及空设备枚举通过。 | 核实所选 SDK 拆分分发、重签和静态依赖范围。复验 macOS 原配及重签组合、双平台真机 USB、端口转发、安装及升级。 |
 | D · 鸿蒙代理与视频 | `f1e4195b` 切到[华为云 ARM64 Hypium 1.1.3](hypium-provenance.md)，同步部署、声明和升级保护。保留[六库内嵌组件对照声明](hoscrcpy-provenance.md#头文件和内嵌函数)。[真实原件与离线回放](harmony-native-audit.md#任务-d-设备组件复验)通过。旧镜像 1.1.0 只作历史对照。 | 确认代理、六库及内嵌材料的构建来源和拆分分发、复制到设备的依据。补验两平台正式包及真机控制、投屏、升级和断连恢复。 |
 | E · iOS | [签名器](ios-signing-migration.md)两个 fork 嵌入 Apple Root、WWDR G3，共四份仓内文件。[WDA](wda-distribution-provenance.md) 含 Mobilerun 标识和 Apple 模板、框架及支持库。 | 核实证书及标识的分发范围或替换，确认两平台随包交付未签 IPA 及用户签装的依据。核对签名器重链接附件，验证首次 USB 配置与签装。 |
@@ -124,7 +124,7 @@
 | `plist@5.0.0` | [ios-usbmux.ts](../../src/main/lib/devices/ios-usbmux.ts) |
 | `@xmldom/xmldom@0.9.12` | [layoutHierarchy.ts](../../src/renderer/main/lib/layoutHierarchy.ts) |
 
-本机 Vite 5.4.21 内存构建确认前两项进入主进程。第三项已核对渲染入口的值导入。需用锁定的 Vite 6.4.6 重验三路实际输出，检查声明是否另存于成品内。这里没有据生成文本推定正式安装包缺件。
+早期 Vite 5.4.21 内存构建确认前两项进入主进程。后在 `10fcf956` 用锁定 Vite 6.4.6 证实三项均进入主进程，XML 解析器同时进入动态块。三项原文和另一个 `fs-extra@10.1.0` 已在[本地候选的隔离 ASAR](desktop-notices.md)逐项核对。正式安装包仍待验收。
 
 ### 历史交付物对照
 
@@ -295,8 +295,9 @@ npm run build:main
 
 | 日期 | 组件 / 基线 | 已有证据 | 状态与下一步 |
 | --- | --- | --- | --- |
+| 2026-12-13 | B · 桌面声明 / `10fcf956` → `31fc8d1c` | [三路产物、更新器和 Tango 替换、独立原文核查与隔离 ASAR 摘要](desktop-notices.md) | 待两平台实际安装、CI 证据和补充来源核准，保持现有许可。 |
 | 2026-12-13 | F · Android 和桌面运行库 / `10fcf956` | [四个组件提交、命令与结果](android-delivery-audit.md#任务-f-交接)，Windows 定向 88 项通过、2 项跳过。 | 已复核历史样本。待核准 Windows 运行库、同源正式包及真机，未切换许可。 |
-| 2026-12-13 | 任务 A 共享源码 / `10fcf956` | [本地候选 `66663608`、复验命令与边界](electron-share-review.md#复验与交接)。Windows 177 项定向通过，Electron 两页 8 组通过。 | 尚未合入。集成后复查来源与生产输入，正式包由发行批次验收。 |
+| 2026-12-13 | 任务 A 共享源码 / `10fcf956` | [本地候选 `66663608`、复验命令与边界](electron-share-review.md#复验与交接)。Windows 177 项定向通过，Electron 两页 8 组通过。 | [#364](https://github.com/MonsterXia/scrcpy-plus/pull/364) 已合入 `42c084f1`。集成后复查来源与生产输入，正式包由发行批次验收。 |
 | 2026-12-13 | 公开源码与桌面产品 / `94cc7ae0` 加本地改动 | [源码逐行对照与两平台声明复验](#源码与声明复验)、[鸿蒙交付核对](harmony-native-audit.md#当前构建和安装) | 尚未切换。先处理 A、B，C 至 F 并行。#87、#109 的授权与署名见 [#362](https://github.com/MonsterXia/scrcpy-plus/pull/362)。 |
 | 2026-12-12 | 共享目录非运行时文件 / `bd2aa676` 加七份重写 | [快照检查、41 项输出对照和目录选择验收](echo-shared-runtime.md#清理复验) | 工作区原样匹配已清零。仍需核准其他材料及正式包。 |
 | 2026-12-12 | Echo 共享入口与样式 / `bd2aa676` | [7 份候选、双语界面与生产构建](echo-shared-runtime.md) | 工作区验证通过。合入后在正式包复查来源与声明。 |

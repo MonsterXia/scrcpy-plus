@@ -6,10 +6,12 @@
 
 | 里程碑 | 下一步 | 完成依据 |
 | --- | --- | --- |
-| [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | [任务 A 的本地候选 `66663608`](docs/maintenance/electron-share-review.md) 已移除闲置控件并重写共享类型。集成后复跑源码核查，继续核对仓内截图、品牌资产、Apple 证书和第三方源码。 | 候选源码树有逐项许可依据，根许可和双语 README 清楚列出例外，桌面包沿用其当时的实际许可。 |
-| [二、完整桌面产品发行](docs/maintenance/mit-runbook.md#里程碑二-桌面产品) | 并行补齐三项桌面依赖声明，核准或替换随包二进制。 | 同一提交的 Windows x64、macOS arm64 安装包及 CLI tgz 均完成[发行验收](docs/maintenance/mit-runbook.md#mit-发行收口)。 |
+| [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | [任务 A（#364）](docs/maintenance/electron-share-review.md) 已移除闲置控件并重写共享类型。集成后复跑源码核查，继续核对仓内截图、品牌资产、Apple 证书和第三方源码。 | 候选源码树有逐项许可依据，根许可和双语 README 清楚列出例外，桌面包沿用其当时的实际许可。 |
+| [二、完整桌面产品发行](docs/maintenance/mit-runbook.md#里程碑二-桌面产品) | 复验[桌面声明与 ASAR](docs/maintenance/desktop-notices.md)的双平台实际安装结果，核准或替换随包二进制。 | 同一提交的 Windows x64、macOS arm64 安装包及 CLI tgz 均完成[发行验收](docs/maintenance/mit-runbook.md#mit-发行收口)。 |
 
-本轮逐行复核发现，整文件匹配数为零仍可能保留历史实现。两平台声明生成结果还缺 `fs-extra`、`plist`、`@xmldom/xmldom` 的许可原文及版权行。见[六项并行任务和复验方法](docs/maintenance/mit-runbook.md#待处理的许可事项)。本轮仅更新维护记录，未切换许可或发布版本。
+本轮逐行复核发现，整文件匹配数为零仍可能保留历史实现。见[六项并行任务和复验方法](docs/maintenance/mit-runbook.md#待处理的许可事项)。
+
+[任务 B 的桌面声明核查](https://github.com/MonsterXia/scrcpy-plus/pull/367)已补齐 `fs-extra`、`plist`、`@xmldom/xmldom` 的许可及署名，主进程用自有缓存替换 `lazy-val`，并独立重写 [Tango 的模逆元](docs/maintenance/desktop-notices.md#tango-的模逆元)。锁定 Vite 三路输出、双目标隔离 ASAR 和缺件回归已核对。还需同提交未签名 WDA、Windows 与 macOS 安装验收及[补充来源复核](docs/maintenance/desktop-notices.md)。未切换许可或发布版本。
 
 ### 任务 F · Android 与桌面运行库
 

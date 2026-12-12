@@ -11,7 +11,7 @@
 
 [生成器与核验器](../../script/lib/android-usb-sources.mjs)按相对路径排序，对“路径 → 文件 SHA-256”映射的 JSON 求摘要，锁定为 `ebeae2e2ee3c0fed4a5232eb1cc52d298916df32da14d71b08bbff83bf828292`。升级时先检查两个 gyp 文件、各平台编译输入和许可，再调整路径与摘要。归档按成员比较，拒绝多余、缺失、重复、改写及非常规文件。只在全部比对成功后把已读成员写入探针的临时目录。示例、测试和预编译文件不进入这份源码包。
 
-安装检查另读 ASAR 的包版本、两个 JS 入口、40 项源文件和许可。Android 与 HDC 用的 LGPL 原文字节相同，因此分别核对 `node_modules/usb/libusb/COPYING`、`node_modules/usb/LICENSE`、`node_modules/node-addon-api/LICENSE.md` 三个唯一标题及其完整正文。[HDC 单独核对](harmony-native-audit.md#主机-libusb-的声明与替换)。
+安装检查另读 ASAR 的包版本、两个 JS 入口、40 项源文件和许可。Android 与 HDC 用的 LGPL 原文字节相同，因此按锁定版本、来源及实际目录定位 `usb` 与 `node-addon-api` 的唯一组件段，分别核对 `node_modules/usb/libusb/COPYING`、`node_modules/usb/LICENSE`、`node_modules/node-addon-api/LICENSE.md` 的文件标识和完整正文。[HDC 单独核对](harmony-native-audit.md#主机-libusb-的声明与替换)。
 
 两平台的 ASAR 预构建索引摘要必须与下表所列 npm 原件一致。若应用还提供 `build/Release/usb_bindings.node`，则核对其索引和落盘路径同时存在。两件分别报告索引及磁盘摘要。Windows 还要求索引与磁盘摘要相同。macOS 签名会改变文件，记录实际摘要后仍需在目标机器核实签名和二进制对应关系。dev.7 Mac 预构建的签名前索引为 `f19b89ef3c49…`，另一件索引为 `e5f93fd00179…`。
 

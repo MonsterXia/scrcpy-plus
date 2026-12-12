@@ -1,0 +1,22 @@
+Queue and UTF-8 validation in ws@8.23.2
+
+lib/limiter.js credits its concurrency queue to STRML/async-limiter.
+The source cites https://github.com/STRML/async-limiter without a
+revision. The following MIT text is a pinned reference copy.
+https://github.com/STRML/async-limiter/blob/818bd7e9414734875afe503231550461d987cb6e/LICENSE
+
+The MIT License (MIT)
+Copyright (c) 2017 Samuel Reed <samuel.trace.reed@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+lib/validation.js credits its JavaScript port of utf8_check to
+Markus Kuhn, 2005-03-30. It checks a buffer and returns a boolean.
+The author offers a choice of licenses including MIT. The MIT terms
+are reproduced in the ws package notice.
+https://www.cl.cam.ac.uk/~mgk25/ucs/utf8_check.c
+https://www.cl.cam.ac.uk/~mgk25/short-license.html

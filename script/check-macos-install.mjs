@@ -79,6 +79,7 @@ try {
     '--signed-hdc', 'resources/hdc/hdc'])
   run(process.execPath, ['script/check-host-libusb.mjs', path.dirname(hdc)])
   verifiedHdc = true
+  run(process.execPath, ['script/check-desktop-notices.mjs', resources, 'darwin-' + process.arch])
   run(process.execPath, ['script/check-android-usb-package.mjs', resources, 'darwin-' + process.arch, dmg])
   run(process.execPath, ['script/check-luna-package.mjs', resources])
   if (process.env.IOS_SIGN_RELEASE_DIR) {

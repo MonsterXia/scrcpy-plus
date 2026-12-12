@@ -54,7 +54,7 @@ Remove-Item Env:SCRCPY_PLUS_HARMONY_DEVICE_ARCHIVES
 
 在独立目录用 `prepareArchive` 将同一固定 wheel 的 URL 指向本地文件，验证首次导入、过期文件替换和移除下载来源后的缓存复用。两种视频输入输出的十个文件逐项相同。用 [stageHarmonyResources 和 verifyStagedHarmonyResources](../../script/lib/harmony-host-resources.mjs) 装配 Windows 资源，[审计](../../script/audit-harmony-native.mjs)的 13 项通过，报告保留 `redistribution: unverified`。对暂存副本的七个 ELF 分别在偏移 4096 翻转一位，每次封装检查和审计都拒绝，恢复后再验通过。主机 USB 的四项内容由独立检查负责，本轮未复验。
 
-按 [build.mjs](../../script/build.mjs) 的拼接方式，将 `vendorNotices(root)`、换行及 `harmonyNativeNotices(root, platform, arch)` 写入临时目录的 `THIRD_PARTY_NOTICES.txt`。用锁定的 `@electron/asar` 的 `createPackage`、`extractFile` 逐目标封装读回，核对整份文本与代理、视频的四项原文。下表仅为本次 Windows 上模拟目标的声明文件，通用声明改变后摘要会变化。
+在任务 D 的历史提交 `f1e4195b`，按当时的构建入口将 `vendorNotices(root)`、换行及 `harmonyNativeNotices(root, platform, arch)` 写入临时目录的 `THIRD_PARTY_NOTICES.txt`。用锁定的 `@electron/asar` 的 `createPackage`、`extractFile` 逐目标封装读回，核对整份文本与代理、视频的四项原文。下表仅为本次 Windows 上模拟目标的声明文件，通用声明改变后摘要会变化。
 
 | 目标 | 字节 | SHA-256 |
 | --- | ---: | --- |

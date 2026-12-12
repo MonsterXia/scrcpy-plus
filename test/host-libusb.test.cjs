@@ -10,7 +10,9 @@ test('HDC libusb AUTHORS and COPYING match the source ZIP and its own desktop se
   const { vendorNotices } = await import('../script/lib/vendor-notices.mjs')
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hdc-notices-'))
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
-  const notices = await vendorNotices(process.cwd())
+  const notices = await vendorNotices(process.cwd(), {
+    target: 'win32-x64', electron: require('../package-lock.json').packages['node_modules/electron'].version,
+  }, [])
   const separator = '\n\n' + '='.repeat(72) + '\n\n'
   const section = notices.split(separator).find(part => part.startsWith('HDC host USB library'))
   for (const target of ['mac-arm64', 'mac-x64', 'win-x64']) {

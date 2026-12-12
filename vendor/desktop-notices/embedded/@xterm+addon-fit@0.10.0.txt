@@ -1,0 +1,6 @@
+Source header credits for @xterm/addon-fit@0.10.0
+
+The following credits come from the original sources in the npm package's
+lib/addon-fit.js.map. See the package notice for the MIT terms.
+
+Copyright (c) 2017 The xterm.js authors. All rights reserved.

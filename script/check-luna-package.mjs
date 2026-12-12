@@ -85,7 +85,7 @@ const packages = manifest.packages.filter(pkg => pkg.name.startsWith('luna-'))
 assert.equal(packages.length, 16)
 const mitText = (await readFile('LICENSES/MIT.txt', 'utf8')).trim().replaceAll('\r\n', '\n')
 const mitSection = text.split(/\n={72}\n/).find(section =>
-  section.startsWith('\nScrcpy Plus shared Electron preload') && section.trimEnd().endsWith(mitText))
+  section.includes('Scrcpy Plus shared Electron preload') && section.includes(mitText))
 assert.ok(mitSection, 'Missing Scrcpy Plus implementation notices and MIT license')
 const implementations = new Set()
 for (const match of mitSection.matchAll(/vendor\/packages\/luna-(?:\{([\w,-]+)\}|([\w-]+))\/src\//g)) {
