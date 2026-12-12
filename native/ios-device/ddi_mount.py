@@ -18,8 +18,8 @@ class RSDRequiredError(Exception):
         self.product_version = product_version
 
 
-async def ensure_developer_image(lockdown) -> None:
-    """Keep a mounted DDI. Let the Runner open and own any required tunnel."""
+async def ensure_developer_image(lockdown, *, rsd=None) -> None:
+    """Keep a mounted DDI. On USB, bind personalization to Runner's verified RSD."""
     from packaging.version import Version
 
     version = Version(lockdown.product_version)
@@ -39,7 +39,7 @@ async def ensure_developer_image(lockdown) -> None:
             return
 
         cryptex = None
-        async with image_service.PersonalizedImageMounter(lockdown=lockdown) as service:
+        async with image_service.PersonalizedImageMounter(lockdown=lockdown, rsd=rsd) as service:
             await service.raise_if_cannot_mount()
             if needs_rsd:
                 import cryptex_service

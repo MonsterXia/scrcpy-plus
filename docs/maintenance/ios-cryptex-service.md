@@ -11,7 +11,7 @@
 
 需要同一 RSD 的 `peer_info`、`udid`、`product_version`、`require_feature` 和 `start_remote_service`。预检与复查共用 [image_service](../../native/ios-device/image_service.py) 的 `PersonalizedImageMounter`，由它处理已握手和原始 shim 流。取消握手的清理修复见 `1424cc20`。Runner 保有隧道，安装服务只关闭自己打开的连接。
 
-构建指纹需覆盖 `cryptex_service.py` 和 `ddi_ticket.py`，保留 `h11`、`certifi` 和 CA 文件。`976c0386` 已改用仓内 XPC 整数、文件描述符和传输，需配套支持文件上传的 `xpc_transport`、`xpc_values` 及 RSD 会话。本服务仍用 [11.57.1 环境](../../native/ios-device/requirements.lock)的 `pymobiledevice3.exceptions`，已移除对 `pymobiledevice3.restore.tss` 和 `requests` 的直接导入。生产入口切换后仍需核查冻结实物、数据、元数据和 notices。此批没有证明旧包已退出发行物。
+构建指纹需覆盖 `cryptex_service.py` 和 `ddi_ticket.py`，保留 `h11`、`certifi`、CA 文件及[锁文件](../../native/ios-device/requirements.lock)中的 `asn1crypto` 和 `cryptography`。`f22805cb` 已使用仓内异常、XPC 整数、文件描述符、上传传输和 RSD 会话。生产入口和冻结复验见[组合记录](ios-ddi-images.md#接入与冻结复验)。
 
 ## 挂载保护和残留记录
 
@@ -27,6 +27,22 @@
 - 清单的 `Cryptex1,ChipID` 和 `Cryptex1,ProductClass` 转为整数。沿用清单的 Type、SubType、UseProductClass、NonceDomain、Version 和 PreauthorizationVersion。设备返回的芯片号和 ECID 按此顺序各编码为 8 字节无符号大端数，拼为 `Cryptex1,UDID`。ProductionMode 为布尔值，Nonce 为 48 字节，UniqueTagList 为空字节串。只取已校验的 GenericTrustCache、CryptexInfoPlist、GenericVolume 三个 Digest。
 - `ddi_ticket.fetch_ticket(..., cryptex=True)` 复用 XML plist 编码、固定 HTTPS 地址、证书链和主机名校验。请求限 1 MiB，应答正文限 4 MiB。要求 HTTP 200、完整报文、成功前缀和非空二进制 `Cryptex1,Ticket`。拒绝跳转、压缩、重复字段、携带 Error 的应答和仅含 AP 票据的应答。默认的 PersonalizedDMG 分支仍只取 `ApImg4Ticket`，保留 1 MiB 票据上限及镜像服务原有的 IM4M 检查。
 - 此路径改为直接建立 TLS 连接，不读取系统 HTTP 代理。依赖代理的网络需另行验证。TLS、HTTP 和票据解析失败对上层只报告静态 `TSSError`。超时和取消向上传递，已取得的流会关闭。首次取票失败时不进入卸载或上传。设备仍负责验证 Apple 签名和 nonce 的最终有效性。
+
+### 卸载和上传前的 IM4M 检查
+
+在 `f22805cb` 的合成残留 DDI 场景，HTTP 成功应答内的 `Cryptex1,Ticket = b'x'` 触发一次卸载、五次文件传输和六次进度回调。加固后同一探针抛出 `TSSError`，三项计数均为零。校验位于 `_sign` 返回后，覆盖首次取票和清理后 nonce 改变时的重新取票。卸载前和上传前再次读取同一域的 nonce，变动时停止写入。若清理已成功且改变了 nonce，只允许重新取票一次。新票据无效时不上传，也不再次卸载。
+
+- 复用 [image_service 的 DER 解析](ios-image-service.md#im4m-检查)核对单个不超过 1 MiB 的 IM4M、整数版本、非空签名、唯一 MANB、MANP 和组件集合，拒绝截断、尾随数据、重复字段及标签错位。证书序列必须非空，逐项用 `cryptography.x509.load_der_x509_certificate` 检查 DER 结构。设备收到原票据字节。结构检查无法证明证书链受信或签名有效，最终认证由设备完成。
+- 本机 `cryptexctl-personalize(1)` 描述 ECID、BNCH 等身份字段。原 11.57.1 公开的 `CryptexAssetType`、`CRYPTEX1_PAYLOAD_KEYS`、`CryptexdService.install` 和 `TSSRequest.add_cryptex1_tags` 说明提供了资产标签、请求标识和个性化组件的依据。仅使用本地公开接口和仓内请求数据，没有真实票据样本。这些资料不足以证明所有 iOS 27 设备的返回编码。
+- 本次仅支持可直接对照的格式。MANP 中的 BNCH 必须逐字节匹配提交的 48 字节 nonce，设备标识至少有一项可核对，UDID 按请求的 16 字节比对，ECID 按已核对的设备值比对。同时出现时不能冲突。若有 CHIP 或 CPRO，只接受与请求的 Cryptex 芯片号或生产模式对应的值。没有猜测其他 nonce 哈希转换或 AP 字段别名。分别要求 `gtcd`、`ginf`、`gtgv` 的 DGST 与请求的信任缓存、信息 plist、卷哈希三个摘要对应。无法按此格式核实的票据会被拒绝，包含可能由设备接受的其他编码。真实格式仍待授权集成验证。
+
+本批在 `f22805cb` 工作树中禁用联网、DNS 和旧设备库导入，直接回归 52/52，以下组合回归 202/202。覆盖每个截断位置、异常证书、单字节、摘要互换、标识和 nonce 冲突、清理后旧票据复用、签名期间 nonce 改变及五流正常传输。合成 IM4M 复用 `test_image_service.ticket`，证书和签名均为无效测试内容。`test_ddi_mount.py` 继续导入 `test_cryptex_service.TICKET` 即可。自定义测试设备或载荷时应使用 `cryptex_ticket(ticket_fields(...))` 构建匹配的合成数据。
+
+```sh
+cd native/ios-device
+python -B -X dev -W error -m unittest test_cryptex_service test_ddi_ticket test_image_service \
+  test_ddi_mount test_rsd_session test_xpc_transport test_xpc_values
+```
 
 ## 安装后版本确认
 

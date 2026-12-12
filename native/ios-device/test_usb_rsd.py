@@ -158,7 +158,7 @@ class UsbRsdTests(unittest.IsolatedAsyncioTestCase):
                             discover.assert_called_once_with()
                             self.assertIs(selected, rsd)
                         if prepare:
-                            mount.assert_awaited_once_with(lockdown)
+                            mount.assert_awaited_once_with(lockdown, rsd=None if version == '16.7' else selected)
                         else:
                             mount.assert_not_awaited()
                         create.return_value.__aexit__.assert_not_awaited()
@@ -211,7 +211,7 @@ class UsbRsdTests(unittest.IsolatedAsyncioTestCase):
                     process.return_value.launch.assert_awaited_once()
                     self.assertEqual([event.args[0]['phase'] for event in emit.call_args_list], ['mounting', 'starting'])
                 if target == 'target':
-                    mount.assert_called_once_with(lockdown=rsd)
+                    mount.assert_called_once_with(lockdown=rsd, rsd=None)
                     check.assert_awaited_once()
                 else:
                     mount.assert_not_called()
@@ -259,7 +259,12 @@ class RunnerCatalogTests(unittest.IsolatedAsyncioTestCase):
                 reader.feed_data(SettingsFrame().serialize() + DataFrame(1, data=encode_frame(payload)).serialize())
             return reader, writer
 
-        async def mount(provider):
+        async def mount(provider, *, rsd=None):
+            if provider is usb:
+                self.assertEqual(rsd.udid, UDID)
+                self.assertEqual(rsd.product_version, version)
+            else:
+                self.assertIsNone(rsd)
             if version == '27.2.1' and provider is usb:
                 # Let the real router signal that this release requires RSD.
                 return await ensure_developer_image(usb)

@@ -418,6 +418,18 @@ class DeveloperDiskImageMounter(_ImageMounter):
 class PersonalizedImageMounter(_ImageMounter):
     IMAGE_TYPE = 'Personalized'
 
+    def __init__(self, lockdown, *, rsd=None):
+        super().__init__(lockdown)
+        # On iOS 17–26 the service stays on USB. Keep discovery as a second
+        # identity source across downloads, service reconnects and signing.
+        self._rsd = rsd
+        self._rsd_target = device_identity(rsd) if rsd is not None else None
+
+    def _check_target(self):
+        super()._check_target()
+        if self._rsd_target is not None and device_identity(self._rsd) != self._rsd_target:
+            raise ImageServiceError('RSD identity changed')
+
     async def _cached_ticket(self, digest):
         async with asyncio.timeout(30):
             reply = await self.service.request({
@@ -447,18 +459,21 @@ class PersonalizedImageMounter(_ImageMounter):
             # A failed manifest lookup can end this service, not the paired session.
             await self._connect()
             await self._require_empty()
-        if ticket is None or ecid is None:
+        # A cached ticket matching discovery still needs a USB identity check.
+        if ticket is None or ecid is None or self._rsd_target is not None:
             reply = await self._query('QueryPersonalizationIdentifiers')
             ids = reply.get('PersonalizationIdentifiers')
             if not isinstance(ids, dict):
                 raise ImageServiceError('missing personalization identifiers')
             board, chip = _number(ids.get('BoardId')), _number(ids.get('ChipID'))
-            unique = _number(ids.get('UniqueChipID', ecid))
-            if ((ecid is not None and unique != ecid)
-                    or (self._target.chip is not None and chip != self._target.chip)
-                    or _number(ids.get('SecurityDomain', 1)) != 1):
+            if ecid is None and self._rsd_target is not None:
+                ecid = self._rsd_target.ecid
+            ecid = _number(ids.get('UniqueChipID', ecid))
+            for target in (self._target, self._rsd_target):
+                if target is not None and (target.ecid not in (None, ecid) or target.chip not in (None, chip)):
+                    raise ImageServiceError('inconsistent device identity')
+            if _number(ids.get('SecurityDomain', 1)) != 1:
                 raise ImageServiceError('inconsistent device identity')
-            ecid = unique
         ecid = _number(ecid)
         if not ecid:
             raise ImageServiceError('invalid ECID')

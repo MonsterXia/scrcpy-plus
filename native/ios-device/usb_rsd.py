@@ -299,7 +299,7 @@ async def runner_rsd(udid, *, prepare_image=False):
             from ddi_mount import RSDRequiredError, ensure_developer_image
 
             try:
-                await ensure_developer_image(lockdown)
+                await ensure_developer_image(lockdown, rsd=provider if provider is not lockdown else None)
             except RSDRequiredError:
                 if provider is lockdown:
                     raise ConnectionError('USB device does not support RSD mounting')

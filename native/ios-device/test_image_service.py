@@ -367,6 +367,107 @@ class ImageTests(unittest.IsolatedAsyncioTestCase):
         }}
         return server
 
+    async def prepare_runner(self, server, properties):
+        from contextlib import nullcontext
+        from usb_rsd import runner_rsd
+
+        server.udid = 'synthetic-peer'
+        version = server.product_version + '.0'
+        rsd = SimpleNamespace(udid=server.udid, product_version=version, ecid=properties.get('UniqueChipID'),
+                              peer_info={'Properties': {'UniqueDeviceID': server.udid, 'OSVersion': version,
+                                                        **properties}})
+        with (patch('usb_rsd.developer_device') as pair, patch('usb_rsd._usb_tunnel') as tunnel,
+              patch.object(ddi_images, 'fetch_personalized_ddi', return_value=(self.dmg, self.manifest, self.trust))):
+            pair.return_value.__aenter__.return_value = server
+            rsd.services = {'com.apple.instruments.dtservicehub': 123, 'com.apple.coredevice.appservice': 234}
+            tunnel.return_value.__aenter__.return_value = lambda: nullcontext(rsd)
+            try:
+                async with runner_rsd(server.udid, prepare_image=True) as selected:
+                    self.assertIs(selected, rsd)
+            finally:
+                tunnel.assert_called_once_with(server)
+                tunnel.return_value.__aexit__.assert_awaited_once()
+                pair.return_value.__aexit__.assert_awaited_once()
+                self.assertTrue(all(c.closed for c in server.channels))
+
+    async def test_runner_rejects_rsd_conflicts_with_usb_even_for_cached_tickets(self):
+        for properties in ({'UniqueChipID': 42}, {'ChipID': 0x8100}):
+            for cached in (True, False):
+                with self.subTest(properties=properties, cached=cached):
+                    server = Server('26.4')
+                    if not cached:
+                        server.replies['QueryPersonalizationManifest'] = COMPLETE
+                    with self.assertRaises(images.ImageServiceError):
+                        await self.prepare_runner(server, properties)
+                    self.assertEqual(server.commands[-1], 'QueryPersonalizationIdentifiers')
+                    self.assertNotIn('QueryNonce', server.commands)
+                    self.tss.assert_not_called()
+                    self.assert_no_upload(server)
+
+    async def test_runner_checks_usb_even_when_cached_ticket_matches_rsd(self):
+        server = Server('17.0')
+        server.ecid = 42
+        server.replies['QueryPersonalizationManifest'] = {'ImageSignature': ticket(ecid=42)}
+        with self.assertRaisesRegex(images.ImageServiceError, 'inconsistent device identity'):
+            await self.prepare_runner(server, {'UniqueChipID': 42})
+        self.assertEqual(server.commands[-1], 'QueryPersonalizationIdentifiers')
+        self.tss.assert_not_called()
+        self.assert_no_upload(server)
+
+    async def test_runner_cannot_take_missing_ecid_from_ticket(self):
+        server = Server('26.4')
+        ids = {key: value for key, value in IDS.items() if key != 'UniqueChipID'}
+        server.replies['QueryPersonalizationIdentifiers'] = {'PersonalizationIdentifiers': ids}
+        with self.assertRaises(images.ImageServiceError):
+            await self.prepare_runner(server, {})
+        self.tss.assert_not_called()
+        self.assert_no_upload(server)
+
+    async def test_runner_combines_optional_rsd_fields_with_usb_identifiers(self):
+        identity = {key: IDS[key] for key in ('UniqueChipID', 'ChipID')}
+        without_ecid = {key: value for key, value in IDS.items() if key != 'UniqueChipID'}
+        for properties, ids in (({}, IDS), ({'ChipID': IDS['ChipID']}, IDS),
+                                ({'UniqueChipID': IDS['UniqueChipID']}, without_ecid), (identity, IDS)):
+            for cached in (True, False):
+                with self.subTest(properties=properties, cached=cached):
+                    server = Server('17.0')
+                    server.replies['QueryPersonalizationIdentifiers'] = {'PersonalizationIdentifiers': ids}
+                    if not cached:
+                        server.replies['QueryPersonalizationManifest'] = COMPLETE
+                    self.tss.reset_mock()
+                    await self.prepare_runner(server, properties)
+                    self.assertEqual(server.opened, [SERVICE] if cached else [SERVICE, SERVICE])
+                    self.assertEqual(server.commands.count('QueryPersonalizationIdentifiers'), 1)
+                    self.assertEqual(self.tss.await_count, 0 if cached else 1)
+                    self.assertEqual(server.commands[-1], 'MountImage')
+                    self.assertEqual(b''.join(server.blocks), DATA)
+
+    async def test_runner_keeps_mounted_image_without_personalization(self):
+        server = Server('26.4')
+        server.replies['LookupImage'] = {'ImagePresent': True}
+        await self.prepare_runner(server, {'UniqueChipID': IDS['UniqueChipID']})
+        self.assertEqual(server.commands, ['LookupImage'])
+        self.tss.assert_not_called()
+        self.assert_no_upload(server)
+
+    async def test_usb_mount_rechecks_rsd_chip_after_signing(self):
+        server = Server('26.4')
+        rsd = self.remote_server()
+        server.udid = rsd.udid
+        rsd.peer_info['Properties']['OSVersion'] = rsd.product_version = server.product_version
+        server.replies['QueryPersonalizationManifest'] = COMPLETE
+
+        def sign(tags):
+            rsd.peer_info['Properties']['ChipID'] += 1
+            return ticket()
+
+        self.tss.side_effect = sign
+        async with images.PersonalizedImageMounter(server, rsd=rsd) as service:
+            with self.assertRaisesRegex(images.ImageServiceError, 'RSD identity changed'):
+                await service.mount(self.dmg, self.manifest, self.trust)
+        self.tss.assert_awaited_once()
+        self.assert_no_upload(server)
+
     async def test_catalog_identity_binds_cached_ticket_even_without_provider_ecid(self):
         for change in ({'ecid': 222}, {'chip': 33}):
             server = self.remote_server(**change)

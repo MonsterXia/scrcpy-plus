@@ -104,7 +104,7 @@ class MountTests(unittest.IsolatedAsyncioTestCase):
         for device in (provider('17.0'), provider('26.4', tunnel=True), provider('27.0b1')):
             with self.subTest(version=device.product_version):
                 await ensure_developer_image(device)
-                self.personal.assert_called_with(lockdown=device)
+                self.personal.assert_called_with(lockdown=device, rsd=None)
                 self.personal_service.mount.assert_awaited_with(*self.personal_files)
         self.assertEqual(self.personal_service.mount.await_count, 3)
         self.assertEqual(self.personal_fetch.call_count, 3)
@@ -125,7 +125,7 @@ class MountTests(unittest.IsolatedAsyncioTestCase):
         rsd = provider(usb.product_version, tunnel=True)
         await ensure_developer_image(rsd)
         rsd.require_feature.assert_called_once_with('com.apple.security.cryptexd.remote', 'CryptexInstall')
-        self.personal.assert_called_once_with(lockdown=rsd)
+        self.personal.assert_called_once_with(lockdown=rsd, rsd=None)
         self.personal_service.raise_if_cannot_mount.assert_awaited_once()
         self.personal_service.mount.assert_not_called()
         self.personal.return_value.__aexit__.assert_awaited_once()

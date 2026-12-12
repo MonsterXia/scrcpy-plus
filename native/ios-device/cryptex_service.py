@@ -281,11 +281,13 @@ class CryptexdService:
         if sender.writer.is_closing() or sender.reader.at_eof() or sender.reader.exception() is not None:
             raise ConnectionError('Cryptex upload stream closed')
 
-    async def _remove_stale(self, previous, sender):
+    async def _remove_stale(self, previous, sender, identity, nonce):
         args = {'remote-cryptex-identifier': _DDI, 'remote-cryptex-version': previous.version}
         async with _channel(self._connection()) as client:
             async with asyncio.timeout(15):
                 await client.connect()
+            if await self._nonce(identity) != nonce:
+                raise CryptexdError('Cryptex nonce changed before cleanup')
             await self._before_write(previous, sender)
             async with asyncio.timeout(15):
                 _check_reply(await client.send_receive_request({'routine': 'uninstall', 'argv': args}))
@@ -311,7 +313,15 @@ class CryptexdService:
         nonce = await self._nonce(identity)
         self._check_target()
         request = _ticket_request(identity, model, ecid, production, nonce)
-        return await _sign(request), nonce
+        ticket = await _sign(request)
+        self._check_target()
+        # Both the initial ticket and any replacement after a nonce change
+        # must pass before the caller can use the bytes for a device write.
+        try:
+            ddi_ticket.check_cryptex_ticket(ticket, request)
+        except ddi_ticket.TicketError:
+            raise TSSError('Unverified Cryptex personalization') from None
+        return ticket, nonce
 
     @staticmethod
     def _install_request(identity, files):
@@ -370,9 +380,13 @@ class CryptexdService:
                     encode_frame(self._install_request(identity, files), wanting_reply=True)
                 except (KeyError, TypeError, ValueError) as error:
                     raise CryptexdError('Invalid Cryptex file announcement') from error
-                await self._remove_stale(previous, client)
+                await self._remove_stale(previous, client, identity, nonce)
+            if await self._nonce(identity) != nonce:
+                if not previous:
+                    raise CryptexdError('Cryptex nonce changed before upload')
+                files['im4m'], nonce = await self._ticket(identity)
                 if await self._nonce(identity) != nonce:
-                    files['im4m'], _ = await self._ticket(identity)
+                    raise CryptexdError('Cryptex nonce changed after personalization')
             # Even a successful uninstall reply cannot prove the slot is empty.
             await self._before_write(None, client)
             total = await self._upload(client, identity, files, progress)

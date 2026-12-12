@@ -114,3 +114,10 @@ python -B -X dev -W error -m unittest test_ddi_images test_ddi_mount test_image_
 - 传输关闭或取消时丢弃未发出的数据，拒绝文件编号不匹配、文件未写完就返回成功的应答。RSD 镜像 check-in 明确失败或服务名不符时关闭流。镜像准备完成后，只有启动端点缺失才在原 USB 隧道内重新发现一次，同时复核目标身份，不重复挂载。
 - [上游 27B52 的元数据文件](https://github.com/doronz88/DeveloperDiskImage/blob/a9ae4c1c47105d195d860badf04c0e2a835b99d8/PersonalizedImages/Xcode_iOS_DDI_Cryptex/Image.dmg.cryptex_info)为 428 字节，SHA-384 与 `ddi_images.py` 固定值一致。[安装结果核对](ios-cryptex-service.md#安装后版本确认)从中读出 `com.apple.MobileAsset.DDI` 和 `27.2.52.0`。iOS 27.2.1 已挂载设备的只读清单与两字段一致。仅读取这份元数据和设备状态，未下载镜像或触发卸载。
 - [清点工具](ios-frozen-inventory.md)增加 `pyimg4` 与 `pylzss` 的核验。后者分别检查同名发行包与名为 `lzss` 的扩展。精简环境下助手 444 项、清点 12 项通过。
+
+### 复审修复
+
+- iOS 17–26 个性化流程同时核对 RSD 与 USB 返回的芯片身份，包括已缓存票据的情况。已知的 ECID 或 ChipID 有冲突时，在签票或传输前失败。缺失可选字段时仍检查实际可用的设备返回。
+- [Cryptex](ios-cryptex-service.md) 在清理残留和上传前检查 IM4M、请求中的设备标识、nonce 及组件摘要，拒绝单字节、截断或绑定不符的票据。仅支持能够核对这些字段的票据编码。未取得真实 TSS 返回，实际系统版本兼容性待验证。设备负责最终签名验证。
+- macOS arm64 的助手 456 项、清点 12 项与 Node 定向 137 项均通过。空目录重建后 PYZ 777 项、基础模块 154 项、独立源码 0 项、元数据 4 份，3 个受限导入根无变化，清点无漂移。助手 SHA-256 为 `63660dff4f93e61e2d422a3e73dbac864e5cd9f8861312d7309cbff9011f18aa`，PYZ 为 `5f11d273eb8a9f08505490fccf34a35de566248eb1d4269ea6c4d9845e0ed9e3`，Python 声明为 `01f295a18d3edd7475db3b13b6970a6e2dd8e8ef1f074800ac9f360f8a42a5a2`。
+- 复测同一台已配对的 iOS 27.2.1 设备。禁用下载、取票、清理和安装后，源码经已挂载检查拿到 535 条进程。冻结助手两次查询均有 535 条和 3 条用户应用绑定。冷挂载、安装和 Windows 仍待复验。

@@ -20,6 +20,7 @@ import ddi_ticket
 from cryptex_service import CryptexdError, DeveloperModeIsNotEnabledError, TSSError
 from ddi_mount import ensure_developer_image
 from image_service import AlreadyMountedError
+from test_image_service import ticket as im4m
 from usb_services import DeviceFeatureNotSupportedError, DeviceServiceError, InvalidServiceError
 from xpc_transport import RemoteXPCConnection
 from xpc_values import FileTransferType, XpcFlags, XpcInt64Type, XpcUInt64Type, decode_frame, encode_frame
@@ -29,7 +30,6 @@ SERVICE = 'com.apple.security.cryptexd.remote'
 MOUNTER = 'com.apple.mobile.mobile_image_mounter.shim.remote'
 DDI = 'com.apple.MobileAsset.DDI'
 INFO = plistlib.dumps({'CFBundleIdentifier': DDI, 'CFBundleVersion': '1.0'}, fmt=plistlib.FMT_BINARY)
-TICKET = b'offline-ticket'
 SUCCESS = b'STATUS=0&MESSAGE=SUCCESS&REQUEST_STRING='
 NONCE = bytes(range(48))
 COMPONENTS = {
@@ -38,6 +38,42 @@ COMPONENTS = {
     'Cryptex1,CryptexInfoPlist': ('Image.dmg.cryptex_info', INFO),
     'Cryptex1,GenericVolume': ('Image.dmg.root_hash', b'hash-of-volume'),
 }
+
+
+def synthetic_certificate():
+    # Parseable X.509 envelope with inert test bytes. No keys or signing.
+    from asn1crypto import x509
+    name = x509.Name.build({'common_name': 'Offline fixture'})
+    algorithm = {'algorithm': 'ed25519'}
+    return x509.Certificate({
+        'tbs_certificate': {
+            'serial_number': 1, 'signature': algorithm, 'issuer': name, 'subject': name,
+            'validity': {'not_before': x509.Time({'utc_time': '240101000000Z'}),
+                         'not_after': x509.Time({'utc_time': '300101000000Z'})},
+            'subject_public_key_info': {'algorithm': algorithm, 'public_key': bytes(32)},
+        },
+        'signature_algorithm': algorithm, 'signature_value': bytes(64),
+    }).dump()
+
+
+CERTIFICATE = synthetic_certificate()
+
+
+def ticket_fields(*, chip=7654, ecid=123456, nonce=NONCE, info=INFO):
+    return {
+        'MANP': {'UDID': chip.to_bytes(8, 'big') + ecid.to_bytes(8, 'big'), 'BNCH': nonce},
+        'gtcd': {'DGST': hashlib.sha384(b'cache').digest()},
+        'ginf': {'DGST': hashlib.sha384(info).digest()},
+        'gtgv': {'DGST': hashlib.sha384(b'hash-of-volume').digest()},
+    }
+
+
+def cryptex_ticket(fields=None, **options):
+    options.setdefault('certificate', CERTIFICATE)
+    return im4m(body={'MANB': ticket_fields() if fields is None else fields}, **options)
+
+
+TICKET = cryptex_ticket()
 
 
 def make_restore(folder):
@@ -213,6 +249,7 @@ class CryptexTests(unittest.IsolatedAsyncioTestCase):
         entry = self.manifest['BuildIdentities'][-1]['Manifest']['Cryptex1,CryptexInfoPlist']
         entry['Digest'] = hashlib.sha384(data).digest()
         self.pin_manifest()
+        self.reply = SUCCESS + plistlib.dumps({'Cryptex1,Ticket': cryptex_ticket(ticket_fields(info=data))})
 
     async def install(self):
         service = cryptex.CryptexdService(self.rsd)
@@ -297,6 +334,14 @@ assert not any(module.startswith(blocked) for module in sys.modules)
                              img4_chip_cpro=XpcUInt64Type(0), img4_chip_bord=999)
         self.rsd.inventory = [inventory('previous'), inventory('previous'), inventory(), inventory('1.0')]
         self.rsd.replacement_nonce = self.rsd.nonce.replace(NONCE, NONCE[::-1])
+        original = self.tss_stream
+
+        async def reply(*args, **kwargs):
+            fields = ticket_fields(chip=chip, ecid=ecid, nonce=self.rsd.nonce[2:50])
+            self.reply = SUCCESS + plistlib.dumps({'Cryptex1,Ticket': cryptex_ticket(fields)})
+            return await original(*args, **kwargs)
+
+        self.connect.side_effect = reply
         await self.install()
         self.assertEqual(self.connect.await_count, 2)
         first, second = (plistlib.loads(self.ticket_xml(i)) for i in range(2))
@@ -621,12 +666,13 @@ assert not any(module.startswith(blocked) for module in sys.modules)
 
     async def test_wire_concurrent_mount_during_connect_blocks_cleanup(self):
         routines, uploads = await self.wire_install(concurrent_mount=True)
-        self.assertEqual(routines, ['copy-installed', 'read-personalization-id', 'get-nonce', 'copy-installed'])
+        self.assertEqual(routines, ['copy-installed', 'read-personalization-id', 'get-nonce', 'get-nonce',
+                                    'copy-installed'])
         self.assertFalse(uploads)
 
     async def test_wire_stale_cleanup_and_five_transfers(self):
         routines, uploads = await self.wire_install()
-        self.assertEqual(routines, ['copy-installed', 'read-personalization-id', 'get-nonce', 'copy-installed',
+        self.assertEqual(routines, ['copy-installed', 'read-personalization-id', 'get-nonce', 'get-nonce', 'copy-installed',
                                     'uninstall', 'get-nonce', 'copy-installed', 'install', 'copy-installed'])
         self.assertEqual(len(uploads), 5)
 
@@ -646,11 +692,12 @@ assert not any(module.startswith(blocked) for module in sys.modules)
     async def test_nonce_changed_by_stale_cleanup_requires_fresh_ticket(self):
         self.rsd.inventory = [inventory('previous'), inventory('previous'), inventory(), inventory('1.0')]
         self.rsd.replacement_nonce = self.rsd.nonce.replace(NONCE, NONCE[::-1])
-        with patch.object(cryptex, '_sign', side_effect=[b'old', b'new-ticket']) as sign:
+        fresh = cryptex_ticket(ticket_fields(nonce=NONCE[::-1]), signature=b'fresh-test-signature')
+        with patch.object(cryptex, '_sign', side_effect=[TICKET, fresh]) as sign:
             await self.install()
         self.assertEqual([call.args[0]['Cryptex1,Nonce'] for call in sign.call_args_list], [NONCE, NONCE[::-1]])
-        self.assertEqual(self.rsd.install['im4m'].transfer_size, len(b'new-ticket'))
-        self.assertEqual(self.rsd.transfer.await_args_list[2].args, (3, b'new-ticket'))
+        self.assertEqual(self.rsd.install['im4m'].transfer_size, len(fresh))
+        self.assertEqual(self.rsd.transfer.await_args_list[2].args, (3, fresh))
 
     async def test_concurrent_mount_during_signing_is_preserved(self):
         self.rsd.inventory = [inventory('old'), inventory('old')]
@@ -745,6 +792,93 @@ assert not any(module.startswith(blocked) for module in sys.modules)
         self.assertNotIn('uninstall', self.rsd.routines)
         self.assertIsNone(self.rsd.install)
         self.assertFalse(self.events)
+
+    async def test_invalid_im4m_stops_before_uninstall_or_file_announcement(self):
+        swapped = ticket_fields()
+        swapped['gtcd'], swapped['gtgv'] = swapped['gtgv'], swapped['gtcd']
+        for value in (b'x', TICKET[:-1], TICKET + b'x', im4m(), cryptex_ticket(swapped),
+                      cryptex_ticket(ticket_fields(ecid=8)), cryptex_ticket(ticket_fields(nonce=NONCE[::-1])),
+                      cryptex_ticket(ticket_fields(info=b'other')), cryptex_ticket(certificate=b'not a certificate')):
+            self.rsd.inventory = [inventory('old'), inventory('old'), inventory(), inventory('1.0')]
+            self.reply = SUCCESS + plistlib.dumps({'Cryptex1,Ticket': value})
+            with self.subTest(size=len(value)), self.assertRaises(TSSError):
+                await self.install()
+            self.assertEqual(self.rsd.routines[-1], 'get-nonce')
+            self.assertNotIn('uninstall', self.rsd.routines)
+            self.assertIsNone(self.rsd.install)
+            self.rsd.transfer.assert_not_called()
+            self.assertFalse(self.events)
+
+    async def test_unverified_ticket_from_signer_cannot_start_a_cold_upload(self):
+        with patch.object(cryptex, '_sign', return_value=b'x'), self.assertRaises(TSSError):
+            await self.route()
+        self.assertIsNone(self.rsd.install)
+        self.rsd.transfer.assert_not_called()
+
+    async def test_nonce_changed_during_signing_stops_before_either_write(self):
+        async def sign(request):
+            self.rsd.nonce = self.rsd.nonce.replace(NONCE, NONCE[::-1])
+            return TICKET
+
+        for old in ('old', None):
+            self.rsd.inventory = [inventory(old), inventory(old), inventory(), inventory('1.0')]
+            self.rsd.nonce = b'ab' + NONCE + b'cd' + (48).to_bytes(4, 'little')
+            with patch.object(cryptex, '_sign', sign), self.assertRaisesRegex(CryptexdError, 'nonce changed'):
+                await self.install()
+            self.assertNotIn('uninstall', self.rsd.routines)
+            self.assertIsNone(self.rsd.install)
+            self.rsd.transfer.assert_not_called()
+
+    async def test_nonce_change_cannot_reuse_the_old_ticket_after_cleanup(self):
+        self.rsd.inventory = [inventory('old'), inventory('old'), inventory(), inventory('1.0')]
+        self.rsd.replacement_nonce = self.rsd.nonce.replace(NONCE, NONCE[::-1])
+        with self.assertRaises(TSSError):
+            await self.install()
+        self.assertEqual(self.connect.await_count, 2)
+        self.assertEqual(self.rsd.routines.count('uninstall'), 1)
+        self.assertIsNone(self.rsd.install)
+        self.rsd.transfer.assert_not_called()
+        self.assertFalse(self.events)
+
+    def test_im4m_boundaries_and_certificate_envelope(self):
+        from asn1crypto import parser
+        tags = cryptex._ticket_request(self.manifest['BuildIdentities'][-1], 7654, 123456, True, NONCE)
+        ddi_ticket.check_cryptex_ticket(TICKET, tags)
+        # A sequence of DER certificates can also carry the certificate directly.
+        content = parser.parse(TICKET)[4]
+        octets = parser.emit(0, 1, 16, parser.emit(0, 0, 4, CERTIFICATE))
+        self.assertTrue(content.endswith(octets))
+        direct = parser.emit(0, 1, 16, content[:-len(octets)] + parser.emit(0, 1, 16, CERTIFICATE))
+        ddi_ticket.check_cryptex_ticket(direct, tags)
+        for end in range(len(TICKET)):
+            with self.subTest(end=end), self.assertRaises(ddi_ticket.TicketError):
+                ddi_ticket.check_cryptex_ticket(TICKET[:end], tags)
+        for value in (None, bytearray(TICKET), TICKET * 2, bytes((1 << 20) + 1),
+                      TICKET.replace(b'IM4M', b'IM4P'), TICKET.replace(b'ginf', b'gtcd'),
+                      cryptex_ticket(signature=b''), cryptex_ticket(certificate=None),
+                      cryptex_ticket(certificate=CERTIFICATE[:-1])):
+            with self.assertRaises(ddi_ticket.TicketError):
+                ddi_ticket.check_cryptex_ticket(value, tags)
+
+    def test_required_ticket_bindings_and_conflicts(self):
+        tags = cryptex._ticket_request(self.manifest['BuildIdentities'][-1], 7654, 123456, True, NONCE)
+        base = ticket_fields()
+        complete = {**base['MANP'], 'ECID': 123456, 'CHIP': 0xff10, 'CPRO': True}
+        for device in (complete, {'ECID': 123456, 'BNCH': NONCE}):
+            ddi_ticket.check_cryptex_ticket(cryptex_ticket({**base, 'MANP': device}), tags)
+        bad = [{key: value for key, value in base.items() if key != omit} for omit in base]
+        for key in ('ginf', 'gtcd', 'gtgv'):
+            bad.extend([{**base, key: {'DGST': bytes(48)}}, {**base, key: {'DGST': b'x'}},
+                        {**base, key: list(base[key].items()) * 2}])
+        bad.extend([{**base, 'MANP': {'BNCH': NONCE}}, {**base, 'MANP': {'ECID': 123456}},
+                    {**base, 'MANP': list(complete.items()) * 2}, {**base, 'gdmg': base['ginf']},
+                    list(base.items()) * 2])
+        for key, value in [('UDID', b'x' * 16), ('BNCH', b'x' * 48), ('CHIP', 1), ('CPRO', False),
+                           ('ECID', 0), ('ECID', b'123456')]:
+            bad.append({**base, 'MANP': {**complete, key: value}})
+        for index, fields in enumerate(bad):
+            with self.subTest(index=index), self.assertRaises(ddi_ticket.TicketError):
+                ddi_ticket.check_cryptex_ticket(cryptex_ticket(fields), tags)
 
     async def test_reject_oversized_signing_response(self):
         self.rsd.inventory = [inventory('old')]

@@ -64,13 +64,66 @@ def _ticket(body, *, cryptex=False):
     reply = plistlib.loads(bytes(body[len(_SUCCESS):]), dict_type=_UniqueKeys)
     if not isinstance(reply, dict) or 'Error' in reply:
         raise TicketError('invalid TSS response')
-    # Cryptex tickets were bounded by the whole response. Keep the tighter
-    # AP-specific limit and never substitute one kind of ticket for the other.
+    # Both callers use the bounded IM4M reader, independent of HTTP framing.
     ticket = reply.get('Cryptex1,Ticket' if cryptex else 'ApImg4Ticket')
-    limit = _MAX_RESPONSE if cryptex else _MAX_TICKET
-    if not isinstance(ticket, bytes) or not 0 < len(ticket) <= limit:
+    if not isinstance(ticket, bytes) or not 0 < len(ticket) <= _MAX_TICKET:
         raise TicketError('invalid Cryptex1 ticket' if cryptex else 'invalid AP ticket')
     return ticket
+
+
+def check_cryptex_ticket(ticket, request):
+    """Check the directly comparable Cryptex bindings. iOS authenticates the original bytes."""
+    from asn1crypto.parser import emit
+    from cryptography.x509 import load_der_x509_certificate
+    from image_service import _IA5, _OCTETS, _SEQUENCE, _content, _der_items, _im4m_fields, _unsigned
+
+    if not isinstance(ticket, bytes) or not 0 < len(ticket) <= _MAX_TICKET:
+        raise TicketError('invalid Cryptex1 ticket')
+    try:
+        root, = _der_items(ticket)
+        name, version, manifest, signature, chain = _der_items(_content(root, _SEQUENCE))
+        if _content(name, _IA5) != b'IM4M':
+            raise ValueError
+        _unsigned(version)
+        _content(signature, _OCTETS)
+        for kind, data in _der_items(_content(chain, _SEQUENCE)):
+            if kind not in (_SEQUENCE, _OCTETS):
+                raise ValueError
+            load_der_x509_certificate(emit(*kind, data) if kind == _SEQUENCE else data)
+
+        fields = _im4m_fields(manifest)
+        if fields.keys() != {b'MANB'}:
+            raise ValueError
+        body = _im4m_fields(fields[b'MANB'])
+        device = _im4m_fields(body.pop(b'MANP'))
+        # Support only identifiers and nonce bytes we can compare directly.
+        # Do not derive an AP nonce or guess a hash transformation.
+        udid = request['Cryptex1,UDID']
+        nonce = request['Cryptex1,Nonce']
+        if (len(udid) != 16 or len(nonce) != 48 or _content(device[b'BNCH'], _OCTETS) != nonce
+                or not ({b'UDID', b'ECID'} & device.keys())):
+            raise ValueError
+        if b'UDID' in device and _content(device[b'UDID'], _OCTETS) != udid:
+            raise ValueError
+        if b'ECID' in device and _unsigned(device[b'ECID']) != int.from_bytes(udid[8:], 'big'):
+            raise ValueError
+        if b'CHIP' in device and _unsigned(device[b'CHIP']) != request['Cryptex1,ChipID']:
+            raise ValueError
+        if b'CPRO' in device and _content(device[b'CPRO'], (0, 0, 1)) != (
+                b'\xff' if request['Cryptex1,ProductionMode'] else b'\x00'):
+            raise ValueError
+
+        # The pinned DDI signs just these three assets. Binding by tag also
+        # rejects swapped digests, extra AP payloads and a generic DMG.
+        for tag, component in ((b'gtcd', 'GenericTrustCache'), (b'ginf', 'CryptexInfoPlist'),
+                               (b'gtgv', 'GenericVolume')):
+            digest = _content(_im4m_fields(body.pop(tag))[b'DGST'], _OCTETS)
+            if len(digest) != 48 or digest != request['Cryptex1,' + component]['Digest']:
+                raise ValueError
+        if body:
+            raise ValueError
+    except (KeyError, TypeError, ValueError, OverflowError):
+        raise TicketError('invalid or mismatched Cryptex1 ticket') from None
 
 
 async def _receive(http, reader):

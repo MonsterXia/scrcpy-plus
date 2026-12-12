@@ -166,7 +166,8 @@ class DeveloperImageTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(type(failure)) as caught:
                     await device.operate(dict(op='start', udid='01234567', bundleId='runner'))
                 self.assertIs(caught.exception, failure)
-                mount.assert_awaited_once_with(lockdown)
+                remote = None if version == '16.7' else rsd
+                mount.assert_awaited_once_with(lockdown, rsd=remote)
                 connect.return_value.__aexit__.assert_awaited_once()
                 emit.assert_called_once_with({'event': 'phase', 'phase': 'mounting'})
                 if version == '16.7':
