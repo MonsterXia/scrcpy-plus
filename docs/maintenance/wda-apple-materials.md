@@ -1,5 +1,58 @@
 # WDA IPA 内的 Apple 与 XCTest 材料
 
+## dev.7 安装版与本地暂存版（2026-12-12）
+
+在 macOS 27.2.1 arm64 上，只读检查已安装的 Scrcpy Plus（应用 plist 版本 `1.0.5-dev.7`）和本地 `resources/ios-provisioning`。以 `e0779695` 为源码基线。[dev.7 记录](../releases/prereleases.md#v105-dev7)中的 `889245ce` 至该基线，`vendor/ios-wda/`、[WDA 构建入口](../../script/ios-wda.mjs)、[IPA 打包器](../../native/ios-device/package_wda.py)和[生成 unsigned-wda 的工作流](../../.github/workflows/ios-wda-artifact.yml)均无变化。工作流在 macos-15 上选用当时的 `xcode-select -p`。同一 WDA 提交可以产生不同的材料组合。
+
+| 实测位置 | WDA.ipa 字节 / 文件数 | WDA.ipa SHA-256 | 同目录 manifest.json SHA-256 |
+| --- | --- | --- | --- |
+| 已安装 dev.7 的 `Contents/Resources/ios-provisioning` | 3,607,788 / 22 | `6218593cec103d99e46495f585ab3e774f5f74558fc750a7d8b61f284ee36ff9` | `5fb7081a473f3b2c3cfbd7112311eda57f2215d5b4ba5181240fdba5fd16349c` |
+| 本地暂存目录 | 1,267,959 / 18 | `ffe4034af724f77b9a39e3aab8669002491c8a123d064ed53c6ed1719017627a` | `b1e68fbf9659beb553e551f8dac6e85fe09ad9dc69855a1562cd15931754be15` |
+
+两份随包清单均为 v1、darwin/arm64，各自的 `files[].sha256` 与对应 IPA 匹配，`wdaCommit` 均等于[源码清单](../../vendor/ios-wda/manifest.json)的 `8ce9d6f528e6f6c01bc0fa903b33555842d43571`。源码清单自身 SHA-256 为 `5ba4799d8b8afa6ed99c35aa94552cb40fdcd519ef8efa8fccd460e980e31aa1`。其 `sha256` 对应上游源码 tar.gz，本地缓存实测为 `66e1e8b3bbc8c1bbf5d7a0a62627fed8d2a9987447efd5bd7f26a9f87a4ba64f`。单独核对的 `session-ownership.patch` 摘要与清单一致。随包清单由[资源生成脚本](../../script/build-ios-provisioning.mjs)写入，未给出各个 IPA 成员的预期摘要。仅凭这些摘要无法证明构建时确实使用了该源码和两处补丁。
+
+### dev.7 包内读数
+
+以下路径相对 `Payload/WebDriverAgentRunner-Runner.app/`。Runner 与 Testing 的 Info.plist 均为 `iphoneos18.4.internal`、`16F1t`，WDA 插件、库及广播扩展均为 `iphoneos18.5`、`16F6`。插件的 `LC_LOAD_DYLIB` 含 `@rpath/libXCTestSwiftSupport.dylib`，该库的两个切片均有 `@rpath/Testing.framework/Testing`。
+
+| 成员 | 读数 | SHA-256 |
+| --- | --- | --- |
+| WebDriverAgentRunner-Runner | 单个 arm64 切片，UUID `F833C771-E5AE-3FDE-B622-0CC54D78A1C4`，内嵌 `XCTest-23796` | `af16c8b28b15cbe6074c5b4a746c901348236429eccd1ec316d6941aa9c9d131` |
+| Info.plist | 1.0 (1)，最低 iOS 13.0 | `6c75cc1d991d402e9fe5af30bde4882ef11d79917668302976e41c97c747d8de` |
+| PkgInfo | 8 字节 | `82502191c9484b04d685374f9879a0066069c49b8acae7a04b01d38d07e8eca0` |
+| Frameworks/Testing.framework/Testing | arm64 和 arm64e | `af3de908dc94702261f06bfd1eb8d63b1ff39eed08e19918263d386aa91dd2ac` |
+| Frameworks/Testing.framework/Info.plist | `com.apple.dt.swift-testing`，1.0 (124.4) | `570278089b319132772dc063055df60694c6e081eb9e2ff6da16023a9dc3ea9a` |
+| Frameworks/Testing.framework/version.plist | 1.0 (124.4)，Citrine_iOS / 124004000000000 | `857ab60f74358944333d2220304e3ced03b2fa31ac219772f5a0c7e495846757` |
+| Frameworks/libXCTestSwiftSupport.dylib | arm64 和 arm64e，`LC_ID_DYLIB` 版本 23796.0.0，内嵌 `XCTest-23796` | `2a2576230f0ad467f145ce905fc3cc8b9c232df1d4b5c07c32fb07ccbab035a8` |
+
+与 [dev.5 双平台清单](dev5-native.tsv)逐平台按路径比较，13 项 `WDA nested` 各有 12 项相同。只有 `WebDriverAgentLib.framework/WebDriverAgentLib` 从 `ba0f43a7b020a1fa12db549d495614d338e2c5b369702e22822346aeef8ad0a1` 变为 `67e0adc288393d28685f7cbb99968ac4ead861e406cee81875aa840b2f088b3c`，其 plist 仍匹配，版本为 16.8.0。整包字节数相同但摘要不同。旧 TSV 未列 PkgInfo、Testing 的 version.plist 等另外 9 项，不能据此断言两包仅一处变化。
+
+### 本地暂存版的差异
+
+以已安装 dev.7 为参照，本地 IPA 少了表中 Testing 的 3 个文件及 dylib，新增 0 项，12 项内容变化，6 项相同。WDA 插件仍有上述 dylib 的加载命令。插件、库和广播扩展均为 `iphoneos27.2`、`27B52`，根 plist 为 `iphoneos27.2.internal`、`27B49`，最低 iOS 17.0，摘要 `d93bfe5217df128126238b071ee15b40f22645b105cc8239073b085818225e6b`。
+
+本地 Runner 是单切片通用二进制文件，含头部的 SHA-256 为 `214b052706a4de6369930c0976498ae06af0115d0c2c965898131cdfaef3d3a8`。剥离该头后的 arm64 部分与本机 Xcode 27.2 (27B52) 的 `iPhoneOS.platform/Developer/Library/Xcode/Agents/XCTRunner.app/XCTRunner` 中 arm64 部分相同，均为 130,624 字节，SHA-256 为 `af04be357937295c376760b710f8a44ba7a54e357b7f8048db8399cdfe8a47ee`，UUID 为 `257AB317-7290-3053-BAA8-2BC6A57C4733`，内嵌 `XCTest-25435`。PkgInfo 也与模板一致。
+
+本轮未下载公开安装器或重建 Xcode 16.4 环境，未核对 dev.7 Windows 包。暂存版仅代表本机已有文件。尚需用同一候选提交的 CI 原件、Windows 与 macOS 实际安装目录逐一对照，另验设备能否解析加载路径、启动与投屏。上述检查不判定再分发授权。
+
+## 只读清点工具
+
+[脚本](../../script/audit-wda-materials.py)使用 Python 3.9+ 标准库，不解压到磁盘，不运行包内文件。按仓库的 IPA 路径和清单格式读数，按 SDK 公开头文件 `mach-o/fat.h`、`mach-o/loader.h` 和 `mach/machine.h` 读取已见的 FAT_MAGIC、64 位小端 ARM 切片及加载命令。只记录 `LC_LOAD_DYLIB` 中以 `@rpath/` 开头的路径，`xctestMarkers` 是二进制中可见的版本字串。完整链接分析仍需下文的 `otool` 等工具。
+
+```sh
+installed="/Applications/Scrcpy Plus.app/Contents/Resources/ios-provisioning/WDA.ipa"
+python3 -B script/audit-wda-materials.py "$installed"
+python3 -B script/audit-wda-materials.py resources/ios-provisioning/WDA.ipa --baseline "$installed"
+python3 -B script/audit-wda-materials.py build/ios-wda/WDA.ipa --ipa-only
+python3 -B test/test_audit_wda_materials.py
+```
+
+默认读取 IPA 同目录下的 `manifest.json`，可用 `--manifest` 指定随包清单。独立 CI 原件用 `--ipa-only` 跳过这一步，报告中 `manifest` 为 null。JSON 的 `ipa.files` 逐项列出字节数和 SHA-256。默认对照上述 dev.7 结构检查 5 个 bundle 及可执行文件、PkgInfo、Testing 版本对应、dylib 和额外框架材料。未给基线时不锁定各成员的历史摘要。`--baseline` 另对比整包和所有文件，`changed` 记录变化前的成员摘要，`added` 和 `removed` 记录增减路径。该参数只读取参照 IPA。
+
+退出码 0 表示所选检查未发现差异，1 表示有缺件、清单不符或基线差异，2 表示输入无法解析或超出边界。拒绝重复或不安全路径、归档内符号链接和签名目录，ZIP 与总展开大小各限 128 MiB，最多 4,096 项。工具只核对 WDA 对应项，整套助手另用[原有资源检查](../../script/ios-provisioning-resources.mjs)。本次前两条命令分别返回 0、1。[合成 IPA 回归](../../test/test_audit_wda_materials.py)在 Python 3.9.6 和 3.13.9 各通过 11 项，覆盖异常 plist、重叠切片和清单版本类型。
+
+## dev.5 历史样本
+
 核查基线 `131d2aed`，发行样本为 dev.5（`8101b7d1`）。从[原 WDA 作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46350485773/job/141622676094)取回 unsigned-wda 制品 15345993328。IPA 共 22 个文件、3,607,788 字节，SHA-256 为 `4572ef383e32b57e9a21cc3ff11fa5c6eaf202138b23e71bb3bfe41a5c33dc12`，与 [Windows x64 和 macOS arm64 桌面包的记录](dev5-native.tsv)相同。
 
 ## 逐项对应
