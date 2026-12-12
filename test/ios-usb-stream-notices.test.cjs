@@ -14,7 +14,7 @@ const lock = fs.readFileSync(crate + '/Cargo.lock', 'utf8')
 
 // Both targets produce these normal/build edges. byteorder occurs twice.
 // Mock just Cargo so the package tests also run on Node-only CI workers.
-async function fixture(t) {
+async function fixture(t, localLicense = 'MIT') {
   const { iosUsbStreamNotices } = await import('../script/ios-usb-stream-notices.mjs')
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'stream-notices-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
@@ -39,20 +39,26 @@ async function fixture(t) {
     assert.equal(path.resolve(options.cwd, args[args.indexOf('--manifest-path') + 1]),
       path.join(root, crate, 'Cargo.toml'))
     targets.push(args[args.indexOf('--target') + 1])
-    return ['ios-usb-stream-probe v0.0.0 (' + root + ')||', ...rows, ''].join('\r\n')
+    return ['scrcpy-plus-ios-usb-stream v0.1.0 (' + root + ')|' + localLicense + '|', ...rows, ''].join('\r\n')
   })
   return { generate: target => iosUsbStreamNotices(target, root), write, rows, targets, root }
 }
 
-test('USB stream notices cover only the eight production crates and preserve all original bytes', async t => {
+test('USB stream notices reject an unexpected local license', async t => {
+  const { generate } = await fixture(t, 'AGPL-3.0')
+  await assert.rejects(generate(mac), /USB stream root package and license/)
+})
+
+test('USB stream notices identify the local crate and eight third-party production crates', async t => {
   const { generate, targets, root } = await fixture(t)
   for (const target of [mac, win]) {
     const text = await generate(target)
-    assert.ok(text.startsWith('\nRust USB stream dependencies (' + target + ')\n'))
+    const heading = '\nscrcpy-plus-ios-usb-stream 0.1.0 — MIT\n\nRust USB stream dependencies (' + target + ')\n'
+    assert.ok(text.startsWith(heading))
     assert.ok(text.endsWith('\n'))
     assert.ok(!text.includes(root))
     assert.doesNotMatch(text, /ios-usb-stream-probe|defmt|unicode-ident|proc-macro2|thiserror/)
-    const sections = text.split(/\n(?=[\w-]+ \d+\.\d+\.\d+ — )/).slice(1)
+    const sections = text.slice(heading.length).split(/\n(?=[\w-]+ \d+\.\d+\.\d+ — )/).slice(1)
     assert.equal(sections.length, 8)
     for (const [name, pin] of Object.entries(pins)) {
       const section = sections.find(s => s.startsWith(name + ' ' + pin.version + ' — ' + pin.license + '\n'))

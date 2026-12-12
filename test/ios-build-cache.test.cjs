@@ -121,7 +121,7 @@ function mockProvisioningTools(windows) {
     if (args[0] === 'tree') {
       const pins = JSON.parse(fs.readFileSync('vendor/ios-usb-stream/manifest.json'))
       const rows = Object.entries(pins).map(([name, pin]) => name + ' v' + pin.version + '|' + pin.license + '|' + pin.repository)
-      return ['ios-usb-stream-probe v0.0.0 (' + options.cwd + ')||', ...rows].join('\n')
+      return ['scrcpy-plus-ios-usb-stream v0.1.0 (' + options.cwd + ')|MIT|', ...rows].join('\n')
     }
     assert.equal(args[0], 'build')
     assert.ok(args.includes('--release'))

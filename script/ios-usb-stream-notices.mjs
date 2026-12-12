@@ -27,9 +27,11 @@ export async function iosUsbStreamNotices(target, root = process.cwd()) {
     '--format', '{p}|{l}|{r}',
   ], { cwd: root, encoding: 'utf8' })
   const [local, ...rows] = tree.trimEnd().split(/\r?\n/)
-  if (!/^\S+ v\S+ \(.+\)\|/.test(local)) throw Error('Expected a local USB stream root')
+  const own = /^scrcpy-plus-ios-usb-stream v(\d+\.\d+\.\d+) \(.+\)\|MIT\|$/.exec(local)
+  if (!own) throw Error('Review USB stream root package and license')
   const dependencies = new Set(rows)
-  let text = `\nRust USB stream dependencies (${target})\n`
+  let text = `\nscrcpy-plus-ios-usb-stream ${own[1]} — MIT\n`
+  text += `\nRust USB stream dependencies (${target})\n`
   for (const [name, pin] of Object.entries(JSON.parse(manifest))) {
     const header = `name = "${name}"\nversion = "${pin.version}"\nsource = "${registry}"\nchecksum = "${pin.checksum}"`
     if (!headers.has(header) || !dependencies.delete(`${name} v${pin.version}|${pin.license}|${pin.repository}`)) {

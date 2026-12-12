@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Exercise both frozen layouts without launching any device operations."""
 import os
-from contextlib import chdir
+from contextlib import chdir, contextmanager
+from importlib import machinery
 from pathlib import Path
 from runpy import run_path
 import sys
@@ -15,6 +16,16 @@ import notices
 LIBRARIES = {'darwin': 'libios_usb_stream.dylib', 'win32': 'ios_usb_stream.dll', 'linux': 'libios_usb_stream.so'}
 NETWORK = ('pmd_net_addr', 'pmd_net_proto', 'pmd_pytcp')
 RETIRED = (*NETWORK, 'typing_extensions')
+SUBMODULES = {
+    'asn1crypto.cms', 'asn1crypto.parser', 'certifi.core',
+    'cryptography.hazmat.bindings', 'cryptography.hazmat.primitives.serialization',
+    'h11._connection', 'h11._events', 'hyperframe.exceptions', 'hyperframe.frame', 'packaging.version',
+}
+EXTENSIONS = {
+    'darwin': ('_cffi_backend.cpython-313-darwin.so', '_rust.abi3.so'),
+    'win32': ('_cffi_backend.cp313-win_amd64.pyd', '_rust.pyd'),
+    'linux': ('_cffi_backend.so', '_rust.abi3.so'),
+}
 
 
 class FrozenPayloadTests(unittest.TestCase):
@@ -30,17 +41,18 @@ class FrozenPayloadTests(unittest.TestCase):
         self.library = self.internal / 'base_library.zip'
         with ZipFile(self.library, 'w') as z:
             z.writestr('encodings/ascii.pyc', b'')
-        info = self.internal / 'cryptography-1.0.dist-info'
-        info.mkdir()
-        (info / 'METADATA').write_text('Name: cryptography\nVersion: 1.0\n', encoding='utf-8')
+        self.info = self.internal / 'cryptography-1.0.dist-info'
+        self.info.mkdir()
+        (self.info / 'METADATA').write_text('Name: cryptography\nVersion: 1.0\n', encoding='utf-8')
         self.stream = self.internal / LIBRARIES[sys.platform]
         self.stream.write_bytes(b'USB cdylib')
-        self.backend = self.internal / '_cffi_backend.cpython-313-darwin.so'
-        self.backend.touch()
-        self.rust = self.internal / 'cryptography' / 'hazmat' / 'bindings' / '_rust.abi3.so'
+        backend, rust = EXTENSIONS[sys.platform]
+        self.backend = self.internal / backend
+        self.backend.write_bytes(b'cffi')
+        self.rust = self.internal / 'cryptography' / 'hazmat' / 'bindings' / rust
         self.rust.parent.mkdir(parents=True)
-        self.rust.touch()
-        self.modules = notices.LOCAL | notices.REQUIRED
+        self.rust.write_bytes(b'bindings')
+        self.modules = notices.LOCAL | notices.REQUIRED | SUBMODULES
         reader = patch('PyInstaller.archive.readers.CArchiveReader')
         self.reader = reader.start()
         self.addCleanup(reader.stop)
@@ -49,17 +61,56 @@ class FrozenPayloadTests(unittest.TestCase):
         versions.start()
         self.addCleanup(versions.stop)
 
-    def test_windows_archive_and_native_extension(self):
-        self.backend.rename(self.internal / '_cffi_backend.cp313-win_amd64.pyd')
-        self.rust.rename(self.rust.with_name('_rust.pyd'))
-        if self.stream.name != LIBRARIES['win32']:
-            self.stream.rename(self.internal / LIBRARIES['win32'])
-        with patch.object(sys, 'platform', 'win32'):
-            names = notices.audit(self.device)
-        self.reader.assert_called_once_with(str(self.device / 'ios-device.exe'))
-        self.assertIn('cffi', names)
-        self.assertNotIn('pycparser', names)
-        self.assertTrue({name.replace('_', '-') for name in RETIRED}.isdisjoint(names))
+    @contextmanager
+    def layout(self, platform):
+        backend, rust = EXTENSIONS[platform]
+        for attr, name in [('backend', backend), ('rust', rust), ('stream', LIBRARIES[platform])]:
+            path = getattr(self, attr)
+            if path.name != name:
+                setattr(self, attr, path.rename(path.with_name(name)))
+        suffixes = [backend.removeprefix('_cffi_backend'), rust.removeprefix('_rust'), self.backend.suffix]
+        with patch.object(sys, 'platform', platform), patch.object(machinery, 'EXTENSION_SUFFIXES', suffixes):
+            yield
+
+    def test_platform_layouts_allow_standard_library_and_runtime_files(self):
+        for platform, executable, extra in [
+            ('win32', 'ios-device.exe', ['_overlapped.pyd', '_ssl.pyd', 'python313.dll', 'VCRUNTIME140.dll']),
+            ('darwin', 'ios-device', ['python3.13/lib-dynload/_ssl.cpython-313-darwin.so', 'libffi.8.dylib']),
+        ]:
+            with self.subTest(platform=platform), self.layout(platform):
+                for name in extra:
+                    path = self.internal / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(b'runtime')
+                names = notices.audit(self.device)
+                self.reader.assert_called_with(str(self.device / executable))
+                self.assertIn('cffi', names)
+                self.assertNotIn('pycparser', names)
+                self.assertTrue({name.replace('_', '-') for name in RETIRED}.isdisjoint(names))
+                for name in extra:
+                    (self.internal / name).unlink()
+
+    def test_empty_foreign_or_unreviewed_extensions_fail_on_each_platform(self):
+        for platform, foreign in [('win32', 'darwin'), ('darwin', 'win32')]:
+            with self.subTest(platform=platform), self.layout(platform):
+                for path, wrong in zip((self.backend, self.rust), EXTENSIONS[foreign]):
+                    path.write_bytes(b'')
+                    with self.subTest(empty=path.name), self.assertRaises(ValueError):
+                        notices.audit(self.device)
+                    path.write_bytes(b'extension')
+                    swapped = path.rename(path.with_name(wrong))
+                    with self.subTest(foreign=wrong), self.assertRaises(ValueError):
+                        notices.audit(self.device)
+                    swapped.rename(path)
+                    backup = path.rename(path.with_name(path.stem + '.backup' + path.suffix))
+                    with self.subTest(backup=backup.name), self.assertRaises(ValueError):
+                        notices.audit(self.device)
+                    backup.rename(path)
+                extra = self.internal / ('unlisted' + self.backend.suffix)
+                extra.write_bytes(b'unreviewed wheel')
+                with self.assertRaisesRegex(ValueError, 'unlisted'):
+                    notices.audit(self.device)
+                extra.unlink()
 
     def test_missing_route_or_unexpected_pyz(self):
         for name in sorted(self.modules):
@@ -109,6 +160,20 @@ class FrozenPayloadTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'certifi'):
             notices.audit(self.device)
 
+    def test_metadata_folder_and_single_headers_must_match_the_build(self):
+        renamed = self.info.rename(self.internal / 'cryptography-999.dist-info')
+        with self.assertRaisesRegex(ValueError, 'metadata'):
+            notices.audit(self.device)
+        renamed.rename(self.info)
+        record = self.info / 'METADATA'
+        for extra in [b'Name: different\n', b'Version: 999\n']:
+            record.write_bytes(b'Name: cryptography\nVersion: 1.0\n' + extra)
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, 'metadata'):
+                notices.audit(self.device)
+        self.info.rename(self.internal / 'unrelated')
+        with self.assertRaisesRegex(ValueError, 'metadata'):
+            notices.audit(self.device)
+
     def test_requires_usb_stream_and_one_nonempty_top_level_library(self):
         self.assertIn('usb_stream', self.modules)
         nested = self.internal / 'usb_stream' / self.stream.name
@@ -146,11 +211,9 @@ class FrozenPayloadTests(unittest.TestCase):
 
     def test_spec_bundles_the_platform_library_and_audits_output(self):
         for platform, name in LIBRARIES.items():
-            with self.subTest(platform=platform), patch.object(sys, 'platform', platform):
+            with self.subTest(platform=platform), self.layout(platform):
                 source = self.root / name
                 source.write_bytes(b'USB cdylib')
-                if self.stream.name != name:
-                    self.stream = self.stream.rename(self.internal / name)
                 options = self.run_spec(source)
                 self.assertEqual(options['binaries'], [(str(source), '.')])
                 self.assertFalse(options.get('datas'))

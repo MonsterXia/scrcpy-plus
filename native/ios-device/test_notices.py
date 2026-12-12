@@ -54,7 +54,8 @@ class NoticesTests(unittest.TestCase):
                  patch('PyInstaller.archive.readers.CArchiveReader') as reader, \
                  patch.object(notices, 'license_texts', return_value=['fixture']), \
                  patch.object(notices.metadata, 'distribution', side_effect=package):
-                reader.return_value.open_embedded_archive.return_value.toc = notices.LOCAL | notices.REQUIRED
+                reader.return_value.open_embedded_archive.return_value.toc = (
+                    notices.LOCAL | notices.REQUIRED | notices.REQUIRED_SUBMODULES)
                 notices.write_notices(output, root)
             self.assertIn('cryptography', wheels)
             self.assertTrue(removed.isdisjoint(wheels))
@@ -65,3 +66,18 @@ class NoticesTests(unittest.TestCase):
     def test_unverified_text_must_not_be_silently_omitted(self):
         with self.assertRaisesRegex(ValueError, 'Missing distribution license'):
             notices.license_texts(SimpleNamespace(name='fixture', version='1', files=[]))
+
+    def test_credits_supplement_but_cannot_replace_the_license(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = SimpleNamespace(name='fixture', version='1', files=['AUTHORS'], locate_file=root.joinpath)
+            (root / 'AUTHORS').write_text('Contributors', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'Missing distribution license'):
+                notices.license_texts(package)
+            package.files.extend(['NOTICE', 'COPYING.txt'])
+            (root / 'NOTICE').write_text('Attribution', encoding='utf-8')
+            (root / 'COPYING.txt').write_text('  ', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'Missing distribution license'):
+                notices.license_texts(package)
+            (root / 'COPYING.txt').write_text('Terms', encoding='utf-8')
+            self.assertCountEqual(notices.license_texts(package), ['Contributors', 'Attribution', 'Terms'])
