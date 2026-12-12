@@ -21,8 +21,9 @@
 - 同一检出优先复用核验通过的 `resources/hdc`，其次从[本地缓存](../build-guide.md)恢复，最后自动下载。三平台各缓存两份 SDK 原件，共 19,206,592 字节。用不可用的下载地址在三个空目录并发初始化，均从缓存恢复并通过暂存及审计，暂存目录未带入缓存。另验证缓存损坏时重新下载及下载失败时保留原目录。
 - 按表将三个归档存为 `windows-x64.zip`、`darwin-arm64.zip`、`darwin-x64.zip`，在仓库根运行 `python -B docs/maintenance/evidence/check-hdc-sdk.py <归档目录>`。三份归档、六个二进制、架构及三份 SDK NOTICE 已核对。脚本还逐字节比较 [SDK 声明](../../vendor/harmony-host/sdk-notices.txt)。升级时加 `--write` 可重新汇编。只合并三个目标中正文完全相同的 HDC 和 libusb 分组，保留原始许可正文。
 - SDK 的 HDC 分组列 Apache-2.0，原配 libusb 为 1.0.28。Windows 初始化与 macOS 显式签名封装继续采用[本项目可重建的 libusb 1.0.26](../../vendor/harmony-host/libusb/libusb-README.md)。macOS 开发缓存保留 SDK 原配。用 LIEF 0.16.4 对照 PE 导入和 Mach-O 绑定，Windows 使用 24 个 libusb 符号，两种 Mac 各 25 个。原配 99 个导出、重建库 90 个导出都覆盖所用符号。此项只验证符号覆盖。
-- Windows x64、Node 24.24.0，三目标隔离初始化、暂存、审计与临时 ASAR 声明读回一致。本地 `resources/hdc` 已通过真实官方下载更新。运行 `node script/check-host-libusb.mjs resources/hdc` 返回 `Ver: 3.2.0f`。隔离端口 28710 上核对服务进程及加载的 DLL，重建库摘要为 `08ffa236129f…`，原生 CLI 与 hdckit 均枚举到零台设备。测试服务已关闭。Mac 两架构按版本函数的参数核对为 3.2.0f，尚未在 macOS 执行。
-- 仍需核实本批 SDK 的拆分分发、签名处置及静态依赖范围。[OpenAtom SDK 协议](https://contentcenter-drcn.dbankcdn.com/pub_1/DevEcoSpace_1_900_9/30/v3/YWtkd1clTSeXoP6f2HhheQ/ywexRYlMTKOCoFHsH7uoKQ.txt)第 2.1、3.3 和 3.4 条涉及用途、再分发限制、第三方许可例外与权利声明。旧源码的署名作为历史参考保留。正式发布前复验 macOS 加载与重签、双平台安装升级、USB 及端口转发。当前未放行 MIT 桌面发行。
+- Windows x64、Node 24.24.0，三目标隔离初始化、暂存、审计与临时 ASAR 声明读回一致。本地 `resources/hdc` 已通过真实官方下载更新。运行 `node script/check-host-libusb.mjs resources/hdc` 返回 `Ver: 3.2.0f`。隔离端口 28710 上核对服务进程及加载的 DLL，重建库摘要为 `08ffa236129f…`，原生 CLI 与 hdckit 均枚举到零台设备。测试服务已关闭。Mac 两架构按版本函数的参数核对为 3.2.0f。
+- [#363 的 macOS arm64 作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49006850265/job/150736363605)在 `9ebac4aa` 验证 SDK 原配 HDC 与 libusb 的签名、读取 HDC 版本。换入项目重建库后对两件文件执行 `codesign --force --sign -` 临时签名。检查报告为 `Ver: 3.2.0f`，设备枚举返回 `[Empty]`。此项未使用正式分发签名或 USB 真机。
+- 仍需核实本批 SDK 的拆分分发、签名处置及静态依赖范围。[OpenAtom SDK 协议](https://contentcenter-drcn.dbankcdn.com/pub_1/DevEcoSpace_1_900_9/30/v3/YWtkd1clTSeXoP6f2HhheQ/ywexRYlMTKOCoFHsH7uoKQ.txt)第 2.1、3.3 和 3.4 条涉及用途、再分发限制、第三方许可例外与权利声明。旧源码的署名作为历史参考保留。正式发布前复验 macOS 正式签名与加载、双平台安装升级、USB 及端口转发。当前未放行 MIT 桌面发行。
 
 ## 历史镜像记录
 

@@ -41,8 +41,17 @@
 
 ## 分开处理的来源
 
-- `5dc17797` 导入的 [Tango](../../vendor/tango/SOURCE.json) 794 个路径和 [scrcpy-server](android-delivery-audit.md) 102 个路径仍在，分别有 752 和 96 个 blob 未变。保留各包 MIT 和服务端 Apache-2.0 材料，另核本仓改动与服务端导入版本。`vendor/airplay` 原 141 个路径已移除。历史发行物按原版记录处理。
-- `bcadc50f` 的 `docs/scrcpy-plus/evidence/` 下 82 张 PNG、34 份 JSON 和 2 份日志均按原 blob 留存。单独保留历史来源，截图内的图标、界面等素材仍需分别溯源。
+用 `git ls-tree -r <提交> -- <目录>` 读取导入提交、旧基线及本轮主干，按导入时的相同路径比较 blob ID。表内只统计导入时已有的路径，后续新增文件另计。
+
+| 来源与导入提交 | 原路径数 | `c1078a43` 原样 | `5756b8b7` 原样 |
+| --- | ---: | ---: | ---: |
+| [Tango](../../vendor/tango/SOURCE.json) · `5dc17797` | 794 | 752 | 751 |
+| [scrcpy-server](android-delivery-audit.md) · `5dc17797` | 102 | 96 | 95 |
+| `vendor/airplay` · `5dc17797` | 141 | 0 | 0 |
+| `docs/scrcpy-plus/evidence/` · `bcadc50f` | 118 | 118 | 116 |
+
+- Tango 和 scrcpy-server 的原路径仍在。分别保留各包 MIT 和服务端 Apache-2.0 材料，另核本仓改动和导入版本。`vendor/airplay` 的原路径均已移除。历史发行物按原版记录处理。
+- 82 张 PNG 和 34 份 JSON 仍与导入时一致。[#364](https://github.com/MonsterXia/scrcpy-plus/pull/364) 更新了 `dev1/build.log` 和 `mac-local/build.log`。截图中的图标和界面素材仍需分别溯源。
 
 ## 复验和处置
 
