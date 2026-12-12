@@ -2,6 +2,29 @@
 
 检查范围是桌面包里的 `android/scrcpy-server`、来源声明、许可原文和 ASAR 内的署名。主机端 USB binding 继续按[分发检查](android-usb-distribution.md)和[重链接记录](android-usb-relink.md)验收。
 
+## 任务 F 交接
+
+2026-12-13，工作树 `a844/scrcpy-harmony`，本地分支 `codex/mit-f-android-runtime`，基线 `10fcf956cfa9c56514207d279e474036fed1626b`。各专题保留复验命令和样本摘要。Windows 只读核对已装 dev.5 及公开 dev.7 EXE 的解包数据，Mac 取 dev.7 arm64 ZIP 在 Windows 检查。未构建同提交的签名安装包。
+
+| 本地提交 | 复核范围 | 未验或待核准 |
+| --- | --- | --- |
+| `075d4dde` | [Android 服务端重放、标记与重建](#逐文件标记和重建) | 在正式包重验新声明与二进制。 |
+| `1a408633` | [Android USB 源码附件](android-usb-relink.md#随包源码和安装检查)和 [HDC 动态库](harmony-native-audit.md#主机-libusb-的声明与替换) | 以锁定 npm 输入和仓内源码 ZIP 复验。未重取两份 libusb 上游全树，GCC 试验未复现 LLVM-MinGW 随包 DLL。待验 Mac 原生重链接、签名和真机。 |
+| `448b4f9f` | [StdUtils 的 75 个源码成员、5 份声明、6 个对象和替换试编](nsis-distribution.md#stdutils-和-vc6-对象复核) | 需确认实际 CRT 链接及再分发依据，或核准替换构建并验安装、升级和卸载。 |
+| `3ee5ed0a` | [Electron、FFmpeg 和 D3DCompiler](electron-runtime.md#实物源码与替换) | 需确认 SDK 许可及下游条款，或在支持的 Windows 环境完成系统 DLL 回退验收。Mac 签名和替换仍需原生复验。 |
+
+Windows x64 使用 Node 24.24.0 和 npm 11.6.1。按锁安装后执行下列命令。定向 Node 88 项通过、2 项需 POSIX。Python 两组共 18 项通过、2 项跳过。`npm test` 最终应用 2,926 项通过、25 项跳过，Licia 两种模式各通过 606 项、4 项待测。一次全量运行的回环测试出现 `ECONNRESET`，单跑 `test/automation-server.test.cjs` 通过 10 项、跳过 1 项，整套重跑通过。lint、国际化、类型和差异格式检查通过。
+
+```sh
+node --test test/android-server-delivery.test.cjs test/android-server-build.test.cjs test/android-usb-sources.test.cjs test/host-libusb.test.cjs test/device-archive-preparation.test.cjs test/build.test.cjs test/release-pack.test.cjs test/electron-runtime.test.cjs test/audit-harmony-native.test.cjs
+python -B test/test_electron_runtime.py
+python -B test/test_nsis_stdutils.py
+npm test
+npm run lint
+npm run check:types
+git diff --check 10fcf956
+```
+
 ## 逐文件标记和重建
 
 2026-12-13，任务 F，基线 `10fcf956`。直接浅取 [Genymobile 固定提交](https://github.com/Genymobile/scrcpy/tree/e5e58b1b307d92cbe3432431a9e22cd648f8d4d1)。其 `server` 树和首次导入的目录同为 `099dc61507f741708df8fc3637ff6a92d746de5d`。该提交有根 LICENSE，无独立 NOTICE。按 [Apache-2.0 第 4 条](https://www.apache.org/licenses/LICENSE-2.0)保留许可及原署名，在下列文件第二行写明 Scrcpy Plus 的修改或新增内容。替换原空行或注释分隔行，保留脚本首行和 Java 行号。

@@ -16,6 +16,8 @@
 
 本次并行复核[七模块签名器及附件](ios-signing-migration.md)、[独立 CLI/MCP 输入](cli-mcp-migration.md)、[Android 3.3.3 原文及署名](android-delivery-audit.md)、[设备列表品牌图案](echo-asset-provenance.md#设备列表的第三方图案)，并补充[随包原生声明](mit-source-audit.md#本次处置)。核验边界、结果和下一步见 [MIT 手册](mit-runbook.md#当前进度)。
 
+2026-12-13，任务 F 以 `10fcf956` 和[公开 dev.7 两平台附件](../releases/prereleases.md#v105-dev7)复核 [Genymobile 补丁与重建](android-delivery-audit.md#逐文件标记和重建)、[node-usb 静态重链接](android-usb-relink.md#随包源码和安装检查)、[HDC 动态库](harmony-native-audit.md#主机-libusb-的声明与替换)、[StdUtils 上游归档与 CRT 对象](nsis-distribution.md#stdutils-和-vc6-对象复核)、[Electron、Chromium FFmpeg 和微软 SDK](electron-runtime.md#microsoft-d3dcompiler-的范围)。[交接记录](android-delivery-audit.md#任务-f-交接)区分历史实物、试验和仍需核准的发行条件。
+
 2026-12-12，按用户要求[清理四份非运行时文件](echo-shared-runtime.md#四份非运行时文件清理)。按应用构建配置保留 Vite 类型，确认两个旧组件只供测试或已无引用。目录表单改由[独立夹具](../../test/fixtures/luna-styles/setting-path.tsx)提供。复验 199 个上游文件、41 个生产输出及 Windows Electron 双语、双主题交互。
 
 2026-12-12，按用户要求重写 [Echo 来源核查](echo-asset-provenance.md)中的 7 个共享输入。以 `bd2aa676` 的调用方、行为要求、组件接口和主题数据为依据，分开实现主进程、渲染逻辑和样式。文件标识、[回归和构建对照](echo-shared-runtime.md#复验)、[声明生成器](../../script/lib/vendor-notices.mjs)及剩余范围已登记。保留历史来源与许可。

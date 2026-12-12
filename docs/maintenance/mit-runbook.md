@@ -107,7 +107,7 @@
 | C · HDC | 已切换[官方 SDK Toolchains 26.0.0.38](hdc-distribution-provenance.md#官方预编译-hdc)，三平台已核验成员、声明及[离线缓存恢复](../build-guide.md)。Windows HDC 3.2.0f 加载重建库及空设备枚举通过。 | 核实所选 SDK 拆分分发、重签和静态依赖范围。复验 macOS 原配及重签组合、双平台真机 USB、端口转发、安装及升级。 |
 | D · 鸿蒙代理与视频 | [Hypium 1.1.0](hypium-provenance.md) 缺同摘要原件的授权。[HOScrcpy 六库](hoscrcpy-provenance.md) 的 wheel 和 SDK 字节一致，拆分部署及内嵌组件仍待核准。 | 核准现用代理或验证已获授权的替代版本，1.1.3 仅为候选。逐库核实来源及复制到设备的依据或替换。验证真机控制、投屏、升级和断连恢复。 |
 | E · iOS | [签名器](ios-signing-migration.md)两个 fork 嵌入 Apple Root、WWDR G3，共四份仓内文件。[WDA](wda-distribution-provenance.md) 含 Mobilerun 标识和 Apple 模板、框架及支持库。 | 核实证书及标识的分发范围或替换，确认两平台随包交付未签 IPA 及用户签装的依据。核对签名器重链接附件，验证首次 USB 配置与签装。 |
-| F · Android 和桌面运行库 | [Android 3.3.3](android-delivery-audit.md) 已有集中署名，逐文件修改标记待核。[NSIS StdUtils](nsis-distribution.md) 的 VC6 运行库对象和 [Windows D3DCompiler](electron-runtime.md) 的分发条件待确认。 | 复核 Android 修改文件并重建比对。核准工具链和运行库条款或更换来源。按成品验证 Electron/FFmpeg、[Android USB](android-usb-relink.md) 和 [HDC libusb](harmony-native-audit.md) 的许可、源码及适用的替换或重链接材料。 |
+| F · Android 和桌面运行库 | [Android 3.3.3](android-delivery-audit.md#逐文件标记和重建) 已补 6 处修改及 1 处新增标记，重建匹配 dev.7。已补 [Android USB 附件](android-usb-relink.md)并实测 Windows 重链接、[HDC libusb](harmony-native-audit.md) 和 FFmpeg 替换。 | 核准 [StdUtils CRT](nsis-distribution.md#stdutils-和-vc6-对象复核) 和 [D3DCompiler](electron-runtime.md#microsoft-d3dcompiler-的范围) 分发条件或验证替代方案。在同一提交的双平台正式安装版复验声明、源码及重链接，见[任务 F 交接](android-delivery-audit.md#任务-f-交接)。 |
 
 ### 源码与声明复验
 
@@ -295,6 +295,7 @@ npm run build:main
 
 | 日期 | 组件 / 基线 | 已有证据 | 状态与下一步 |
 | --- | --- | --- | --- |
+| 2026-12-13 | F · Android 和桌面运行库 / `10fcf956` | [四个组件提交、命令与结果](android-delivery-audit.md#任务-f-交接)，Windows 定向 88 项通过、2 项跳过。 | 已复核历史样本。待核准 Windows 运行库、同源正式包及真机，未切换许可。 |
 | 2026-12-13 | 公开源码与桌面产品 / `94cc7ae0` 加本地改动 | [源码逐行对照与两平台声明复验](#源码与声明复验)、[鸿蒙交付核对](harmony-native-audit.md#当前构建和安装) | 尚未切换。先处理 A、B，C 至 F 并行。#87、#109 的授权与署名见 [#362](https://github.com/MonsterXia/scrcpy-plus/pull/362)。 |
 | 2026-12-12 | 共享目录非运行时文件 / `bd2aa676` 加七份重写 | [快照检查、41 项输出对照和目录选择验收](echo-shared-runtime.md#清理复验) | 工作区原样匹配已清零。仍需核准其他材料及正式包。 |
 | 2026-12-12 | Echo 共享入口与样式 / `bd2aa676` | [7 份候选、双语界面与生产构建](echo-shared-runtime.md) | 工作区验证通过。合入后在正式包复查来源与声明。 |

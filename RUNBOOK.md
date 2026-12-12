@@ -11,6 +11,10 @@
 
 本轮逐行复核发现，整文件匹配数为零仍可能保留历史实现。两平台声明生成结果还缺 `fs-extra`、`plist`、`@xmldom/xmldom` 的许可原文及版权行。见[六项并行任务和复验方法](docs/maintenance/mit-runbook.md#待处理的许可事项)。本轮仅更新维护记录，未切换许可或发布版本。
 
+### 任务 F · Android 与桌面运行库
+
+基线 `10fcf956`。[Android 重建](docs/maintenance/android-delivery-audit.md#逐文件标记和重建)与两平台 dev.7 服务端一致。已补逐文件标记和 USB 源码附件，在 Windows 验证重链接、替换库与安装器插件。历史成品仍缺新材料。[任务 F 交接](docs/maintenance/android-delivery-audit.md#任务-f-交接)记录本地提交和回归。下一步核准 StdUtils 运行库及 D3DCompiler 分发条件或验证替代路线，再验同提交签名包。桌面组合许可未变。
+
 ## 鸿蒙主机与设备资源核查（2026-12-13）
 
 任务 C 已切换到 [OpenHarmony 官方 SDK Toolchains 26.0.0.38](docs/maintenance/hdc-distribution-provenance.md#官方预编译-hdc)。三平台 ZIP、原件及声明比对通过，[本地缓存](docs/build-guide.md)可离线恢复 HDC。Windows 实测 HDC 3.2.0f 加载项目重建库，CLI 与 hdckit 均返回空列表。Node 24.24.0 下定向回归 469 项通过、10 项跳过。三平台离线并发恢复与装配核验通过，两份 macOS 原件均通过签名区外字节自比对。下一步核准 SDK 拆分分发和重签范围，复验 macOS、USB 真机、转发与安装升级。
