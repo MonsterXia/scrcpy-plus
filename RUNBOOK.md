@@ -2,9 +2,9 @@
 
 ## 自有实现许可与签名器重构（2026-12-12）
 
-来源核查 [#357](https://github.com/MonsterXia/scrcpy-plus/pull/357) 和共享重写 [#358](https://github.com/MonsterXia/scrcpy-plus/pull/358) 已合入，基线为 `c1078a43`。本次工作区按维护方授权调整[根许可](LICENSE)。自有实现、[独立 CLI/MCP](docs/maintenance/cli-mcp-migration.md) 和 [iOS 签名器主包](docs/maintenance/ios-signing-migration.md)采用 MIT。桌面组合应用仍按 AGPL-3.0 分发。下一步按[外部贡献表](docs/maintenance/external-contributions.md)核准或替换 #87、#109 的留存实现，并处理[原生交付材料](docs/maintenance/mit-source-audit.md#本次处置)。
+来源核查 [#357](https://github.com/MonsterXia/scrcpy-plus/pull/357) 和共享重写 [#358](https://github.com/MonsterXia/scrcpy-plus/pull/358) 已合入，基线为 `c1078a43`。[#359](https://github.com/MonsterXia/scrcpy-plus/pull/359) 按维护方授权调整[根许可](LICENSE)。自有实现、[独立 CLI/MCP](docs/maintenance/cli-mcp-migration.md) 和 [iOS 签名器主包](docs/maintenance/ios-signing-migration.md)采用 MIT。桌面组合应用仍按 AGPL-3.0 分发。下一步按[外部贡献表](docs/maintenance/external-contributions.md)核准或替换 #87、#109 的留存实现，并处理[原生交付材料](docs/maintenance/mit-source-audit.md#本次处置)。
 
-Windows x64 干净导出叠加工作区变更，按锁文件安装，应用测试通过 2,910 项，跳过 25 项。Licia 两种路径各通过 606 项、4 项待测。lint、国际化、类型检查及三路生产输入核对通过。Linux x64 离线 Rust 测试 20 项通过。用真实 Cargo 数据、模拟原生编译分别运行双目标打包预检，均只报告 `desktop (AGPL-3.0)`。这是自动预检范围，未授权发行。未验证真机签装、双平台正式安装包、签名及公证。详见[当前进度](docs/maintenance/mit-runbook.md#当前进度)。
+在 `029f6878` 上补充[设备品牌文字及断线处理](docs/maintenance/echo-asset-provenance.md#设备列表的第三方图案)。Windows x64 干净导出叠加变更，按锁文件安装，应用测试通过 2,912 项，跳过 25 项。Licia 两种路径各通过 606 项、4 项待测。lint、国际化、类型检查及三路生产输入核对通过。签名器在 Linux x64 和 Windows x64 Release 离线测试各通过 20 项，桌面端模拟测试 47 项通过。用真实 Cargo 数据、模拟原生编译分别运行双目标打包预检，均只报告 `desktop (AGPL-3.0)`。这是自动预检范围，未授权发行。未验证真机签装、双平台正式安装包、签名及公证。详见[当前进度](docs/maintenance/mit-runbook.md#当前进度)。
 
 ## MIT 迁移 Echo 共享入口与样式重写（2026-12-12）
 

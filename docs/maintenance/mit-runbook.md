@@ -6,8 +6,8 @@
 
 2026-12-12，基线 `c1078a43`。项目维护方已授权调整自有实现的许可。保留 Echo 历史署名、既有版本和第三方条款。[#87、#109 的逐路径检查](external-contributions.md)确认桌面输入仍含外部实现。桌面 `package.json` 和根锁描述同一组合应用，随包 `LICENSE` 取自原版 AGPL。不能把自有部分的授权外推到这两批贡献或供应商二进制。
 
-- [签名器](ios-signing-migration.md)拆分七个模块，运行 20 项 Rust 测试。预制助手同时核对附件、工作区和构建信息。[独立 CLI/MCP](cli-mcp-migration.md)分开生成 MIT 元数据和声明，发行流程复核上传的 tgz。
-- [原生材料](mit-source-audit.md#本次处置)补 HDC 对照声明、wheel 许可、WDA 编译来源、Android 固定版本许可及署名。[品牌图案](echo-asset-provenance.md#设备列表的第三方图案)改用既有通用图标。
+- [签名器](ios-signing-migration.md)拆分七个模块，Linux x64 及 Windows x64 Release 各通过 20 项 Rust 测试。预制助手同时核对附件、工作区和构建信息。[独立 CLI/MCP](cli-mcp-migration.md)分开生成 MIT 元数据和声明，发行流程复核上传的 tgz。
+- [原生材料](mit-source-audit.md#本次处置)补 HDC 对照声明、wheel 许可、WDA 编译来源、Android 固定版本许可及署名。[设备图标](echo-asset-provenance.md#设备列表的第三方图案)使用通用手机图标。识别到就绪设备时显示普通文字品牌名，运行中的会话按设备键匹配，断开时隐藏。
 - 下一步取得外部贡献改授依据或独立替换对应实现。补齐供应商交付授权，按[发行验收](#mit-发行收口)重检两平台成品。
 
 2026-12-12，已[清理剩余四份原样快照文件](echo-shared-runtime.md#四份非运行时文件清理)。工作区与 electron-share 和 icon-share 两个快照的整文件匹配数为 0。保留构建类型及目录选择验收，清理前后 41 个生产输出逐项一致。其他共享代码、标识和正式包仍须核对。

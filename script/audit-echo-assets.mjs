@@ -73,8 +73,11 @@ const brandBlobs = {
 const brandFile = 'src/renderer/main/components/devices/brandArtwork.ts'
 const sources = JSON.parse(readFileSync('vendor/manifest.json', 'utf8')).sharedSources
 const source = sources.find(item => item.path === brandFile)
-assert.equal(source?.commit, '1b5de1079691ffd4b0f59376f8d02d30a96203b9')
+assert.equal(source?.repository, 'https://github.com/simple-icons/simple-icons')
+assert.equal(source.commit, '1b5de1079691ffd4b0f59376f8d02d30a96203b9')
 assert.equal(source.scope, 'historical')
+assert.match(source.license, /CC0-1\.0/)
+assert.ok(source.license.includes(`${source.repository}/blob/${source.commit}/DISCLAIMER.md`), 'Missing per-icon terms')
 assert.ok(!tracked.has(brandFile) && !existsSync(brandFile), 'Historical artwork restored: ' + brandFile)
 const artwork = git('show', '89a3b7425a9ab36bb07343f7444c249e1e513a91:' + brandFile).toString()
 const brands = [...artwork.matchAll(/(\w+): \{\s+color:.*?\s+path: '([^']+)'/g)]

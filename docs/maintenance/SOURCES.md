@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-12，补充 [#359](https://github.com/MonsterXia/scrcpy-plus/pull/359) 的两项并行结果。[设备品牌核查](echo-asset-provenance.md#设备列表的第三方图案)记录 Simple Icons 逐图说明、品牌方资料、文字标签规则和中英文界面复验。[iOS 签名器](ios-signing-migration.md#mit-4-签名器现状)新增 Windows x64 原生 Release 构建及模拟测试结果。仍需核对正式安装版声明与真机行为。
+
 2026-12-12，基线 [#358](https://github.com/MonsterXia/scrcpy-plus/pull/358) 的 `c1078a43`。维护方授权调整项目自有实现的许可，范围见[根许可](../../LICENSE)。保留原版 [AGPL](../../LICENSES/AGPL-3.0.txt) 和适用的第三方条款。依据七次提交、路径沿革和实质留存登记[外部贡献](external-contributions.md)。[GitHub 的改授说明](https://opensource.guide/legal/)用于区分项目授权与其他权利人的贡献。未将 Git 账号视作权属凭据。
 
 本次并行复核[七模块签名器及附件](ios-signing-migration.md)、[独立 CLI/MCP 输入](cli-mcp-migration.md)、[Android 3.3.3 原文及署名](android-delivery-audit.md)、[设备列表品牌图案](echo-asset-provenance.md#设备列表的第三方图案)，并补充[随包原生声明](mit-source-audit.md#本次处置)。核验边界、结果和下一步见 [MIT 手册](mit-runbook.md#当前进度)。

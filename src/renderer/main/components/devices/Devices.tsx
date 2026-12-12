@@ -39,6 +39,8 @@ export default observer(function Devices() {
   const alive = useRef(false), operation = useRef(false), revision = useRef(0)
   const lastStopId = useRef('')
   const activePanel = store.panel === 'devices'
+  // A session can outlive its device. Only identify hardware still present and ready.
+  const connected = new Map(store.targets.filter(ready).map(device => [device.key, device]))
   const available = store.targets.filter(device => device.transport !== 'receiver' && !sessions.some(session => session.deviceKey === device.key))
   const selectable = available.filter(ready).map(device => device.key)
   const selection = selected.filter(key => selectable.includes(key))
@@ -144,7 +146,7 @@ export default observer(function Devices() {
         {available.map(device => <div key={device.key} className={`${Style.deviceRow} ${selection.includes(device.key) ? Style.selected : ''}`} data-device-row={device.key}>
           <input type="checkbox" checked={selection.includes(device.key)} disabled={!!busy || !ready(device)}
             aria-label={t('plusSelectDevice', { name: device.name })} onChange={() => toggle(device.key)} />
-          <DeviceIcon device={device} />
+          <DeviceIcon device={connected.get(device.key)} />
           <div className={Style.identity}><strong>{device.name}</strong><small>{platformName(device.platform)}{device.transport ? ` · ${device.transport === 'usb' ? 'USB' : t('plusWireless')}` : ''}</small>
             {failures.includes(device.key) && <small className={Style.error} role="alert">{t('plusDeviceStartFailed')}</small>}
           </div>
@@ -172,7 +174,7 @@ export default observer(function Devices() {
       </div>
       {!sessions.length && <p className={Style.empty}>{t('plusNoSessions')}</p>}
       {sessions.map(session => <div className={Style.sessionRow} key={session.id} data-session-row={session.deviceKey}>
-        <DeviceIcon device={session} />
+        <DeviceIcon device={session.state === 'running' ? connected.get(session.deviceKey) : undefined} />
         <div className={Style.identity}><strong>{session.name}</strong><small>{platformName(session.platform)}</small>
           {failures.includes(session.deviceKey) && <small className={Style.error} role="alert">{t('plusDeviceStartFailed')}</small>}
         </div>

@@ -8,7 +8,9 @@
 - [构建](../../script/build-ios-provisioning.mjs)按整个 `src/`、`forks/`、清单、锁和许可计算输入摘要。只接受一个本地的 `scrcpy-plus-ios-sign 0.1.0 — MIT`，正文须与 `LICENSES/MIT.txt` 一致。[制包脚本](../../script/ios-sign/kit.py)记录 `signerInputs`，预制助手复用前同时比对当前检出、构建记录和附件源码，防止同一 HEAD 下复用不同实现。安装版与重链接包继续提供 LGPL 原文。
 - 官方 Rust 1.95.0 Linux x64 容器内，`cargo test --locked --offline` 通过 20 项，`cargo fmt -- --check` 通过，Cargo metadata 返回 `MIT`。Windows 侧使用模拟工具覆盖双目标构建和预检查。Python 3.13.5 在隔离副本核对 222 项输入，以测试文件通过封装并拒绝 7 种缺件或篡改。该测试未执行发行版链接、签名或真机操作。
 
-在 Windows x64 导出副本使用 Cargo 1.95.0 的 `metadata --offline --locked --format-version 1`，实际解析 376 个包。以[构建测试](../../test/ios-build-cache.test.cjs)模拟两平台编译、IPA 和冻结步骤，使用真实的 222 个输入摘要、Cargo 输出及许可文件。两次生成的 Rust 声明均含本地主包 MIT 全文，[预检](../../script/lib/installer-license.mjs)均只报 `desktop (AGPL-3.0)`。未构建 Windows 或 macOS 原生签名器，旧版 Windows `dist` 缺平台清单，不作为本次候选。
+在 Windows x64 导出副本使用 Cargo 1.95.0 的 `metadata --offline --locked --format-version 1`，实际解析 376 个包。以[构建测试](../../test/ios-build-cache.test.cjs)模拟两平台编译、IPA 和冻结步骤，使用真实的 222 个输入摘要、Cargo 输出及许可文件。两次生成的 Rust 声明均含本地主包 MIT 全文，[预检](../../script/lib/installer-license.mjs)均只报 `desktop (AGPL-3.0)`。该次模拟未执行原生编译。旧版 Windows `dist` 缺平台清单，不作为本次候选。
+
+随后在 Windows x64 安装 C++ Build Tools 2022 与 Windows SDK 26100，使用 Rust 1.95.0 完成原生 Release 编译。仓库根目录运行 `cargo +1.95.0 test --release --locked --offline --manifest-path native/ios-sign/Cargo.toml`，20 项通过，格式检查通过，锁文件未变。`node --test test/ios-helper-protocol.test.cjs test/ios-install-reservation.test.cjs test/ios-provisioning.test.cjs` 的 47 项模拟测试也通过。未接入 Apple 账号或真机，macOS 原生构建及双平台正式安装、重链接和续签仍待复验。
 
 ### 改授前的记录
 

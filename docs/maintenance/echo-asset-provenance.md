@@ -51,11 +51,29 @@
 
 ## 设备列表的第三方图案
 
-**现状。** [设备图标](../../src/renderer/main/components/devices/DeviceIcon.tsx) 对所有设备和会话统一使用项目的 [`phone.svg`](../../src/renderer/icon/phone.svg)，适用[图标目录的 MIT 声明](../../src/renderer/icon/README.md)。保留原有 42 × 42 像素容器、设备名、平台和选择控件。制造商与型号匹配只写入 `data-brand` 文本属性。已移除品牌路径表和专用配色、尺寸规则。
+**现状。** [设备列表](../../src/renderer/main/components/devices/Devices.tsx) 在原有 42 × 42 像素位置使用项目的 [`phone.svg`](../../src/renderer/icon/phone.svg)，适用[图标目录的 MIT 声明](../../src/renderer/icon/README.md)。已就绪的设备可在图标下方显示 12 个品牌的普通文字名称。投屏会话还须处于运行状态，并按设备键匹配当前就绪设备。无法识别、未授权、离线或已断开时只显示通用手机图标。保留设备名、平台和选择控件。
+
+[品牌匹配](../../src/renderer/main/components/devices/DeviceIcon.tsx) 依据 iOS 平台或设备上报的制造商，缺少制造商时使用型号，再缺少型号才匹配设备名。只显示预设的品牌名称，按系统字体和统一颜色排版。型号和名称匹配依赖已有规则，不能验证设备真伪。未恢复第三方路径、专用字体或品牌配色。
 
 **历史来源。** `89a3b7425a9ab36bb07343f7444c249e1e513a91` 引入 `src/renderer/main/components/devices/brandArtwork.ts`（Git blob `8aa83727446c097b1464723633a219f60c047745`）。与 [Simple Icons 11.15.0 固定提交](https://github.com/simple-icons/simple-icons/tree/1b5de1079691ffd4b0f59376f8d02d30a96203b9/icons) 的原始 SVG 逐项比对，Apple、ASUS、Google、Honor、Huawei、Motorola、OnePlus、OPPO、Samsung、Sony、vivo 和 Xiaomi 共 12 个 `path d` 全部相同，在 `bd2aa676` 的生产输出中也全部检出。比对范围不包括颜色，例如 Huawei 的本地颜色是 `#cf0a2c`，上游记录是 `#FF0000`。
 
-上游[数据文件](https://github.com/simple-icons/simple-icons/blob/1b5de1079691ffd4b0f59376f8d02d30a96203b9/_data/simple-icons.json) 的 Git blob 为 `ecf72d50ee5672bacaf0dede8ecb382cb4a5ebdc`。12 个条目均无单独的 `license` 字段。集合的 [CC0](https://github.com/simple-icons/simple-icons/blob/1b5de1079691ffd4b0f59376f8d02d30a96203b9/LICENSE.md) 与[逐图说明](https://github.com/simple-icons/simple-icons/blob/1b5de1079691ffd4b0f59376f8d02d30a96203b9/DISCLAIMER.md)应一起阅读。品牌许可需按具体用法确认，参见 [Apple](https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html)、[Google](https://about.google/brand-resource-center/brand-elements/) 和 [Samsung](https://www.samsung.com/us/about-us/brand-identity/logo/) 的说明。当前[清单](../../vendor/manifest.json)保留集合来源和品牌归属，未见覆盖这 12 项的单独许可证明。
+上游[原版数据文件](https://github.com/simple-icons/simple-icons/blob/1b5de1079691ffd4b0f59376f8d02d30a96203b9/_data/simple-icons.json) 的 Git blob 为 `ecf72d50ee5672bacaf0dede8ecb382cb4a5ebdc`，本次复核的 [develop 数据文件](https://github.com/simple-icons/simple-icons/blob/develop/data/simple-icons.json) 为 `d26aade46debcb68c727bd32eb7c740f129cbfaa`。两份文件都收录了这 12 个品牌，均无单独的 `license` 字段。[Simple Icons 逐图说明](https://github.com/simple-icons/simple-icons/blob/1b5de1079691ffd4b0f59376f8d02d30a96203b9/DISCLAIMER.md)提醒使用者核对各图形的许可。集合采用的 [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.zh-hans) 允许在权利人授权范围内复制、修改和分发素材，未授予商标权。[清单](../../vendor/manifest.json)和随包历史声明保留来源、集合许可、品牌归属及逐图说明链接。第三方图形不纳入[项目自有部分的 MIT 授权](../../LICENSE)。
+
+**指示性使用评估（2026-12-12）。** 设备列表只说明用户接入的硬件来源，不把制造商品牌用于应用名称、宣传或认证。以下依据支持在具体场景中评估指示性使用。普通文字已能说明来源，本项目选择保留文字并避免复制图形。这个取舍不意味着所有地区都禁止以图形指示商品。
+
+- 香港[《商标条例》第 21 条](https://www.wipo.int/wipolex/en/text/202999)涉及识别权利人或获许可人的商品与服务，要求符合诚实商业惯例。欧盟[商标条例第 14 条](https://eur-lex.europa.eu/eli/reg/2017/1001/oj/eng#art_14)也规定了识别或指称权利人商品与服务的情形及诚实惯例要求。
+- 美联邦第九巡回上诉法院在 [Toyota v. Tabari，第 5、14–15 页](https://cdn.ca9.uscourts.gov/datastore/opinions/2010/07/08/07-55344.pdf#page=15)区分了文字指称与使用特制字样、图形标识。该案中，额外的视觉元素可能暗示官方关联。图形作品还需独立核对[著作权](https://www.copyright.gov/help/faq/faq-protect.html)。
+- 中国内地在本次核查日适用[2019 年修正的《商标法》](https://www.cnipa.gov.cn/art/2019/6/25/art_104_67808.html)，需结合第 48、57、59 条看实际用法。[2026 年修订文本](https://www.cnipa.gov.cn/art/2026/6/26/art_95_206942.html)第 73 条明确提及指示用途、适用对象及真实来源的正当使用，并排除容易混淆的情形。依第 87 条，修订文本自 **2027 年 1 月 1 日**起施行，本轮未将其当作现行依据。
+
+**品牌方公开条款。** 以下文件未明确授权把对应图形随第三方桌面应用分发用于本场景。网站条款只说明相应网站提供的材料。
+
+| 品牌方资料 | 与本场景相关的内容 |
+| --- | --- |
+| [Apple](https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html)、[vivo](https://www.vivo.com/en/activity/termsofuse)、[Xiaomi](https://www.mi.com/global/about/agreement/) | 对相应图形标识的使用提出书面许可要求。 |
+| [Google](https://about.google/brand-resource-center/guidance/) | 区分纯文字说明和图形使用。未见可用 Google G 代表第三方应用中的已连接手机的条款。 |
+| [ASUS](https://channel.asus.com/guideline/inner?index=asusTrademark)、[HONOR](https://www.honor.com/global/company-trademark-policy/)、[HUAWEI](https://consumer.huawei.com/en/legal/intellectual-property/huawei-trademark-policy/) | ASUS 渠道指南面向已获许可者。荣耀和华为说明了商标授权流程及使用限制。 |
+| [Motorola](https://www.motorola.com/us/en/legal/terms-of-use)、[Samsung](https://sra.samsung.com/legal/)、[Sony](https://www.sony.com/en/copyright/)、[OPPO](https://www.oppo.com/en/terms/) | 网站公开展示标识，相关条款保留权利或限制材料的使用及再分发。 |
+| [OnePlus](https://www.oneplus.com/global/legal/copyright) | [媒体资源页](https://www.oneplus.com/global/press-resources)提供下载。知识产权政策限定了个人非商业使用，其他用途需另核。 |
 
 [核查脚本](../../script/audit-echo-assets.mjs) 要求清单在原路径标记 `scope: "historical"`，拒绝恢复路径表。脚本从上述固定提交读取历史文件，用标题和路径重建 12 份 SVG，逐一校验上游 Git blob ID。在 main、preload 和 renderer 产物中检出任一完整旧路径即失败，检查原文、`encodeURIComponent` 编码和内嵌 Base64 SVG 数据 URL。生产 CSS 还须包含与源文件相符的手机掩模。检查不覆盖重新描绘、坐标变换或栅格化的标识。
 
@@ -71,6 +89,10 @@
 **设备图标复验。** 在 `c1078a43` 工作区使用 Node 24.24.0，运行 `node script/audit-echo-assets.mjs --worktree`，45 个掩模匹配，12 个历史 SVG 校验通过，三路输出均未检出旧路径。另用内存夹具将每个路径分别作为原文、URL 编码和 Base64 SVG 注入三路模拟产物，36 例均触发拒绝。首轮本机 Vite 为 5.4.21。随后在 `git archive c1078a43` 的隔离副本叠加本轮改动，按锁文件安装 Vite 6.4.6 后重跑同一命令。199 个快照文件匹配数为零，45 个掩模、12 个排除路径和通用手机图标检查通过。三路导入的改写文件均检出许可标记。正式成品仍须复验。
 
 运行 `node --test test/plus-mirror-workspace.test.cjs test/plus-mirror-modes.test.cjs test/i18n*.test.cjs`，18 项通过。类型、词条及定向 ESLint 检查通过。Chrome 158 无头模式加载实际组件、词典及样式，模拟设备和会话，按简中与英文、960 与 1280 像素宽、浅色与深色组合检查 8 种情形。设备行和会话行无横向溢出，手机掩模为 23 × 23 像素，切换语言保留选择。未验证真机、Electron 整窗或安装包。
+
+**逐品牌复验。** 在 `029f6878` 工作区增加[全部 12 个品牌的渲染及断线回归](../../test/plus-mirror-workspace.test.cjs)，连同 `test/plus-mirror-modes.test.cjs`、`test/i18n*.test.cjs` 和 `test/workspace-navigation.test.cjs` 共 33 项通过。Chrome 158 无头模式中用 12 个品牌及一个未知设备复验上述 8 种组合，设备和会话行无横向溢出，文字与复选框、设备名无重叠。类型、词条及定向 ESLint 检查通过。
+
+`node --test test/build.test.cjs` 在非重定向临时目录中 15 项通过。用真实清单调用 [vendorNotices](../../script/lib/vendor-notices.mjs)，确认 Simple Icons 只在历史归属段出现一次，保留固定版本的逐图说明链接，项目图标许可独立列出。旧清单缺少该链接时审计按预期失败，补齐后使用 Node 24.24.0 和本机 Vite 5.4.21 重跑工作区审计通过。随后在 `git archive 029f6878` 的干净导出上叠加上述改动，按锁文件安装依赖并使用 Vite 6.4.6 复验三路生产入口。199 份原始快照均未整文件匹配，45 个掩模、通用图标和 12 个旧图案排除检查通过。仍需从正式安装包读回声明。
 
 ## 复验与处置
 
