@@ -126,7 +126,7 @@
 - `src/share` 在导入树与当前树保有 60 个同名路径，11 个当前 blob 与导入内容相同，包括 `main/lib/{autoLaunch,store}.ts`、`renderer/lib/{contextMenu,hooks}.ts`、`renderer/mixin.scss`、两份设置样式和入口/说明/类型文件。[共享 preload](shared-preload-migration.md)、[语言/日志/偏好](shared-preferences-migration.md)、[工厂](shared-window-manager-migration.md)、[弹窗](shared-dialog-migration.md)、[终端](shared-log-terminal-migration.md)、[预览](shared-preview-migration.md)、[关于](shared-about-migration.md)、[进程](shared-process-migration.md)、[工具窗](shared-tool-window-migration.md)、[投屏按钮](shared-toolbar-icon-migration.md)各自有组件记录。仍需核查的输入还包括主进程 IPC、更新器、两端 contextMenu、共享 renderer 工具与样式。
 - `src/renderer/icon` 当前 47 个文件与 `3d0720b` 导入的 137 个条目没有相同 blob。#122 提供 SVG 来源、生成 CSS、两平台安装验证和字形结果。本批另核 Windows 构建的回退 SVG 及旧字体指纹。Luna 字形、Simple Icons 品牌图案和应用入口品牌图标按各自来源记录。
 
-可用以下命令复核历史，两个 gitlink 的提交对象由第一条命令列出。
+可用以下命令复核历史，两个 gitlink 的提交号由第一条命令列出。
 
 ```sh
 git ls-tree -r 2b1439f
@@ -135,6 +135,76 @@ git blame -w -M -C -C 2b1439f..87e36e54 -- src/main/lib/hdc/hilog.ts
 git show --find-renames eff5807 db27331 f13c952 -- src/renderer/main
 git diff --name-status 3d0720b 87e36e54 -- src/share src/renderer/icon
 ```
+
+### Echo 历史对象复验
+
+2026-12-12 在本机非浅克隆中复查。原审计（`898bca5b`）在 `4c0fdf97` 的 73 个同名文本路径中读到 38 个，另 35 个因缺少中间历史对象未能核对。本次对同一提交和 `fc0bd117` 分别执行 `git blame -w -M --line-porcelain`，两次均完整读到 73 个路径（`src/` 69、`script/` 3、工作流 1），分别为 9,545 行和 10,736 行。原 35 项中仍不可读的有 **0 项**。本地 `master`、`origin/master` 和标签 `v1.0.5-dev.6`、`v1.0.5-dev.7` 均包含 `4c0fdf97`。`git rev-list --objects --missing=print --all` 未列出缺失对象。
+
+Echo 的 109 项中，107 个普通文件在 `fc0bd117` 有 2 个同路径同内容（`LICENSE`、`.github/FUNDING.yml`）、87 个同路径有变化、18 个原路径已移除。另 2 项是外部 gitlink，主仓只记录提交号。本机主仓没有上表所列的 `electron-share@f9898acb` 和 `icon-share@b463613b` 提交对象。`3d0720b` 可提供 62 和 137 个导入文件供比对，外部原提交和来源仍待独立核实。
+
+**跨文件匹配。** 按上节范围复跑 `87e36e54`，323 个文件均可读，重现 8 组、21 行。相同规则在 `fc0bd117` 读到 424 个文件，按来源和目标路径配对得到 **17 组、32 行**，涉及 16 个目标文件。表中应用路径相对 `src/`，工作流和脚本相对仓库根目录。行号按两个固定提交分别列出，空行也计入。
+
+| Echo 来源（`2b1439ff`） | 目标（`fc0bd117`） | 行数 | 匹配内容 |
+| --- | --- | ---: | --- |
+| `.github/workflows/build.yml` 11–12 | `.github/workflows/update-acceptance.yml` 14、16 | 2 | 工作流的 `strategy`、`matrix` 键 |
+| `.github/workflows/build.yml` 11–12 | `.github/workflows/plus-update-acceptance.yml` 35、37 | 2 | 同样的两个矩阵配置键 |
+| `script/resources.mjs` 33 | `script/audit-harmony-native.mjs` 149 | 1 | 空行 |
+| `main/lib/hdc/bundle.ts` 52–56 | `main/lib/hdc/bundleList.ts` 7–11 | 5 | 五个系统包名，枚举与过滤实现见 #134 |
+| `main/lib/hdc/bundle.ts` 129 | `main/lib/hdc/onlineBundleInfo.ts` 5 | 1 | 应用信息服务的 URL 常量 |
+| `main/lib/hdc/uitest.ts` 21 | `main/lib/hdc/uitestDriverPool.ts` 146 | 1 | 按连接键调用 `client.getTarget` |
+| `main/lib/hdc/webview.ts` 9、26–27、31 | `main/lib/hdc/webviewTargets.ts` 2、13–14、22 | 4 | 两个空行和两个右花括号 |
+| `renderer/main/components/application/BundleInfoModal.tsx` 4 | `renderer/main/components/application/ApplicationActions.tsx` 5 | 1 | 弹窗样式导入 |
+| `renderer/main/components/application/Application.tsx` 8、28 | `renderer/main/components/application/ApplicationCollection.tsx` 3、10 | 2 | `observer` 和日期格式化函数导入 |
+| `renderer/main/components/process/Process.tsx` 24、3 | `renderer/main/components/application/ApplicationCollection.tsx` 14–15 | 2 | 窗口尺寸钩子和 store 导入 |
+| `renderer/main/components/shell/Term.tsx` 2 | `renderer/main/components/hilog/useLogStream.ts` 3 | 1 | store 导入 |
+| `renderer/main/components/screenshot/Screenshot.tsx` 17 | `renderer/main/components/layout/LayoutPreview.tsx` 5 | 1 | Luna 图片查看器导入 |
+| `renderer/main/components/overview/Overview.module.scss` 49–51 | `renderer/main/components/workspace/Workspace.module.scss` 108–110 | 3 | 单行文字溢出省略样式 |
+| `renderer/main/store/settings.ts` 1 | `renderer/main/store/index.ts` 1 | 1 | MobX 导入 |
+| `renderer/main/components/application/Application.tsx` 32 | `renderer/native-mirror/App.tsx` 7 | 1 | 文件拖放判断和通知函数导入 |
+| `renderer/screencast/components/Toolbar.tsx` 1、8 | `renderer/native-mirror/Toolbar.tsx` 1、4 | 2 | `observer` 和工具栏图标导入 |
+| `renderer/screencast/components/Toolbar.tsx` 9–10 | `renderer/screencast/components/ToolbarToggle.tsx` 3–4 | 2 | 翻译函数和工具栏样式导入 |
+
+<details>
+<summary>在仓库根目录离线复验（Git 2.54.0、Python 3）</summary>
+
+前两行输出提交、同名路径数和行数。第三行输出提交、扫描文件数、跨文件组数和行数，随后列出每组的来源行与目标行。将单独赋值的 `ref` 改为 `87e36e54` 可复跑旧表。任一 Git 命令失败时脚本中止。
+
+```sh
+GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL='' python3 -B - <<'PY'
+import collections, re, subprocess
+def git(*args):
+    return subprocess.check_output(['git', *args]).decode()
+def paths(ref):
+    return set(git('ls-tree', '-r', '--name-only', ref).splitlines())
+start = git('rev-parse', '2b1439ff').strip()
+for ref in ('4c0fdf97', 'fc0bd117'):
+    same = sorted(p for p in paths(start) & paths(ref)
+                  if p.startswith(('src/', 'script/', '.github/workflows/'))
+                  and re.search(r'\.(tsx?|mjs|s?css|json|yml)$', p))
+    lines = sum(git('blame', '-w', '-M', '--line-porcelain', ref, '--', p).count('\n\t') for p in same)
+    print(ref, len(same), lines)
+
+ref = 'fc0bd117'
+files = sorted(p for p in paths(ref) if ('/' not in p or p.startswith(('src/', 'script/', '.github/')))
+               and not p.startswith(('src/share/', 'src/renderer/icon/')) and p != 'package-lock.json'
+               and re.search(r'\.(tsx?|js|cjs|mjs|s?css|ya?ml|html|json|ps1|py)$', p))
+hits = collections.defaultdict(list)
+for dst in files:
+    data = git('blame', '-w', '-M', '-C', '-C', '--line-porcelain', start + '..' + ref, '--', dst)
+    for line in data.split('\n'):
+        if re.match(r'^[0-9a-f]{40} ', line):
+            commit, old, new, *_ = line.split()
+        elif line.startswith('filename ') and commit == start and line[9:] != dst:
+            hits[line[9:], dst].append((int(old), int(new)))
+print(ref, len(files), len(hits), sum(map(len, hits.values())))
+for pair, rows in sorted(hits.items()):
+    print(*pair, rows)
+PY
+```
+
+</details>
+
+上述行归属只用于定位。还需结合各批独立实现记录复核改名、拆分与复制，并对正式候选逐项核对素材来源和实际随包路径。[桌面输入审计](../../script/audit-desktop-inputs.mjs)的 25 个历史提交均可解析，按 `fc0bd117` 的路径清单复跑其 155 条历史 blame 查询均成功。该工具的历史基线固定为 `87e36e54`，完整运行会生成三份 Vite 构建和输入清单。本次只复验 Git 历史，未重建或验收安装包，未变更授权结论。
 
 ## Renderer 包安装与设置写入
 
