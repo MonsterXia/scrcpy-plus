@@ -1,0 +1,55 @@
+# Android 设备端服务交付核验
+
+本次基线为 `e0779695`。检查范围是桌面包里的 `android/scrcpy-server`、来源声明、许可原文和 ASAR 内的署名。主机端 USB binding 继续按[分发检查](android-usb-distribution.md)和[重链接记录](android-usb-relink.md)验收。
+
+## 两层检查
+
+1. [安装检查](../../script/check-android-usb-package.mjs)调用[服务端检查](../../script/lib/android-server-delivery.mjs)。在原有成员和内容校验之上，要求 `platform-backends.json` 的 `sourceCommit` 和随包 `SOURCE.json` 指向固定的 Genymobile 修订，检查随包 LICENSE 摘要和 ASAR 中唯一的同名许可段落。日志输出来源、服务端和声明摘要。这一步无需 SDK，只证明随包数据相互吻合。
+2. [交付核验](../../script/check-android-server-delivery.mjs)从本地 Git 对象导出固定提交，核对上游和仓内两棵 `server/` 文件树。它生成差异补丁，在独立副本上应用补丁，逐文件复核结果，用现有[构建入口](../../script/build-platform-backends.mjs)和[编译器调用脚本](../../script/lib/android-server-build.mjs)从头构建。完整 ZIP 字节的 SHA-256 必须与随包服务端一致。失败时退出非零并清理本次输出。此步骤需单独执行。
+
+### 复验命令
+
+在仓库根目录按锁文件安装依赖。准备 Git、与待核对包一致的 JDK 和 Android SDK。本地样本使用 JDK 21，当前 [CI 工具链](../../.github/actions/platform-toolchain/action.yml)使用 JDK 17。首次获取上游对象需要联网，也可以直接指定已有的本地 Git 仓库。
+
+```sh
+UPSTREAM=$(mktemp -d)
+git init --bare "$UPSTREAM"
+git -C "$UPSTREAM" fetch --depth=1 --no-tags https://github.com/Genymobile/scrcpy.git e5e58b1b307d92cbe3432431a9e22cd648f8d4d1
+```
+
+将 `APP_RESOURCES` 设为 macOS 的 `.app/Contents/Resources` 或 Windows 的安装目录 `resources`，将 `TARGET` 设为 `darwin-arm64` 或 `win32-x64`。使用本地对象和已安装工具即可离线执行。保存结果的目录须已存在。
+
+```sh
+node script/check-android-usb-package.mjs "$APP_RESOURCES" "$TARGET"
+mkdir -p release/android-audit
+node script/check-android-server-delivery.mjs "$APP_RESOURCES" "$UPSTREAM" release/android-audit
+node --test test/android-server-delivery.test.cjs test/android-server-build.test.cjs test/build.test.cjs test/release-pack.test.cjs
+```
+
+每次成功产生独立的 `android-server-*/` 目录。将整个目录与目标安装器、安装器摘要和对应仓库提交一起封存。
+
+- `verified.json` 包含两个来源树的逐文件 SHA-256、变化路径、补丁摘要、ASAR 和随包材料摘要、重建结果、构建脚本及 SDK 文件摘要、Node 和 Java 版本。树摘要取相对路径按字典序排列、以正斜杠分隔的路径到文件摘要映射，经 `JSON.stringify` 后计算 SHA-256。忽略空目录和权限位，拒绝链接。升级上游或修改补丁时应重新核对两棵树的差异后更新固定值。
+- `upstream/` 保留导出的原始 server 和 LICENSE。`server.patch` 只涉及 `server/`。将 `upstream/server` 复制到空目录下的 `server/`，在该目录执行 `git apply -p1 /绝对路径/server.patch` 可独立重放。
+- `rebuild/` 包含重放后源码、仓内 SOURCE 和 LICENSE、两个构建脚本及输出。使用相同的 `JAVA_HOME`、`ANDROID_HOME`、`ANDROID_BUILD_TOOLS` 和 `ANDROID_PLATFORM`，进入该目录执行 `node script/build-platform-backends.mjs` 可再编译。JDK、SDK 和桌面安装器需另行保留。
+
+## 来源与差异
+
+[上游 3.3.3 固定提交](https://github.com/Genymobile/scrcpy/tree/e5e58b1b307d92cbe3432431a9e22cd648f8d4d1)的 `server/` Git 树为 `099dc61507f741708df8fc3637ff6a92d746de5d`，与本仓首次导入 `5dc17797` 的同目录相同。当前 101 个常规文件相对上游 100 个文件新增 `WorkspaceApps.java`，修改 `Server.java`、`AudioDirectCapture.java`、`DesktopConnection.java`、`CameraCapture.java`、`SurfaceEncoder.java` 和 `build_without_gradle.sh`。变更来自 `89a3b742` 和 `6cc0f6dd`。桌面构建运行 Node 脚本，未调用该 shell 脚本。
+
+**许可差异待核实。** [上游 LICENSE](https://github.com/Genymobile/scrcpy/blob/e5e58b1b307d92cbe3432431a9e22cd648f8d4d1/LICENSE)（SHA-256 `5e6597827749877cca06765747bf29ed9205ed5021c6aec1ad42373711bcda05`）和[仓内 LICENSE](../../vendor/scrcpy-server/LICENSE)（`01c12035bf35af37241298dc7ad538eb2a07e5c940437bc6876feeaa9d1951d0`）仅 Romain Vimont 的版权年份不同。上游为 2018–2025，仓内首次导入时已为 2018–2026。随包文件和 ASAR 该段均与仓内版本一致。工具分别固定两份摘要、保留两份原文，输出 `licenseIdentical: false` 并警告。仍需查明年份差异来源和正式分发处理方式。本次未修改任何许可或确认授权结论。
+
+## 本地实物与对照（2026-12-12）
+
+macOS 27.2.1 arm64，Node 22.22.3，Git 2.54.0，OpenJDK 21.0.11，Android 35、build-tools 35.0.0。使用已有 `local-master-8a99f671` 构建目录与其中的 `Scrcpy Plus-1.0.5-dev.6-mac-arm64.zip`。该目录标记的提交至本次基线之间，设备端源码和两个编译脚本无差异。本地样本不代表同名公开附件。
+
+| 核对项 | SHA-256 |
+| --- | --- |
+| 本地 ZIP | `3980c542e5c1757fca0acb5bdb925e176926d9f8358f6c6157f3b97d6e71cb06` |
+| app.asar | `48f5422ed305b17b0983977da05381bf39b490ebf60f4b525a656b6629a19af8` |
+| THIRD_PARTY_NOTICES.txt | `0e534f9f14e84151d4ac7ff9d17f9410d400f5664c2336ee364bd9483e15c515` |
+| 本次生成的 server.patch | `f1d9566c0d7637b3c6826872dff53d5ca658b7bf3b67c66293796489d044a8c3` |
+| 随包和重建的 scrcpy-server，92,722 字节 | `13a028e7cff3bebd4399d2a41feec476621dfbcdeb7049c7e70d70ac517738d6` |
+
+构建目录通过 USB 安装检查。从 ZIP 单独解出的 ASAR、`platform-backends.json` 和 `android/` 三个文件与构建目录逐项一致。使用解出的文件独立通过补丁重放和服务端重建。另在临时副本中翻转服务端一个字节并同步重算清单摘要，随包元数据检查仍通过，重建比对拒绝该副本并清理输出。52 项定向回归通过，含合成 ASAR、伪造修订和许可、补丁增删改、错误上游和编译参数夹具。
+
+本轮未操作设备，未验证 Windows 原生包、正式签名包、公开附件或跨 JDK 复现。重建差异须在相同工具链下排查，不应放宽为只比较文件名或解压后的单个成员。
