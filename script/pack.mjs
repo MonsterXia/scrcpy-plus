@@ -3,6 +3,7 @@ import builder from 'electron-builder'
 import fs from 'fs-extra'
 import os from 'node:os'
 import path from 'node:path'
+import { inspectAndroidUsbSources } from './lib/android-usb-sources.mjs'
 import { retainElectronNotices } from './lib/electron-runtime-notices.mjs'
 import { harmonyMembers, verifyStagedHarmonyResources } from './lib/harmony-host-resources.mjs'
 import { installMacPackageUsb } from './lib/host-libusb.mjs'
@@ -104,6 +105,7 @@ if (candidate || manifest.license === 'MIT') await checkInstallerLicense(staged)
 const members = await harmonyMembers(workspace)
 await verifyStagedHarmonyResources(path.join(staged, 'resources'), members)
 await validatePlatformBackends(path.join(staged, 'resources'), workspace)
+await inspectAndroidUsbSources(path.join(staged, 'resources'))
 await validateIosProvisioning(path.join(staged, 'resources/ios-provisioning'))
 
 const adhoc = flags.has('--adhoc-sign')

@@ -2,7 +2,7 @@
   "materials": {
     "libusb-README.md": "91808ceb0484421b5b7374a39f8f426f5001d705ffd599015809477080f037a1",
     "libusb-source.zip": "e93f5d98f7612f2faf8808297a5c5589339c6a94570adb9f2d54dd0ef94ecf06",
-    "rebuild-libusb.py": "d85f91a88406321731f7b42201130460dcac5ea81643e47b3ea359b4cd47afd2"
+    "rebuild-libusb.py": "8eb9334a6a5a478047762a8971cca9ec5eba1bb1ef96e38c037185a7b53ee9e3"
   },
   "targets": {
     "mac-arm64": {

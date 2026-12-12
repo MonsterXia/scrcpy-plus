@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { hostUsbInputs } from './lib/host-libusb.mjs'
+import { hostUsbInputs, inspectHostUsbNotices } from './lib/host-libusb.mjs'
 import sdk from '../vendor/harmony-host/sdk.json' with { type: 'json' }
 
 const directory = path.resolve(process.argv[2])
@@ -39,6 +39,16 @@ for (const { name, sha256, source } of inputs) {
   } else {
     assert.equal(createHash('sha256').update(await readFile(installed)).digest('hex'), sha256, name)
   }
+}
+// Standalone SDK checks have no desktop ASAR.
+const archive = path.resolve(directory, '../app.asar')
+const packaged = await stat(archive).catch(error => {
+  if (error.code !== 'ENOENT') throw error
+})
+if (packaged) {
+  const { default: asar } = await import('@electron/asar')
+  const notices = asar.extractFile(archive, 'THIRD_PARTY_NOTICES.txt', false).toString()
+  console.log('HDC libusb notices: ' + JSON.stringify(await inspectHostUsbNotices(directory, notices)))
 }
 const version = execFileSync(path.join(directory, windows ? 'hdc.exe' : 'hdc'), ['-v'], {
   encoding: 'utf8', timeout: 10000,

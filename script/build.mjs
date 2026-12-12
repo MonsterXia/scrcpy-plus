@@ -7,6 +7,7 @@ import { npmRunner, readDesktopManifest, stageBuildInputs, stageDesktopPackage }
 import { vendorNotices } from './lib/vendor-notices.mjs'
 import path from 'node:path'
 import { stagePlatformBackends } from './platform-backend-resources.mjs'
+import { stageAndroidUsbSources } from './lib/android-usb-sources.mjs'
 import { validateIosProvisioning } from './ios-provisioning-resources.mjs'
 
 const npmCli = process.env.npm_execpath
@@ -43,6 +44,7 @@ await cp('resources/ios-provisioning', 'dist/resources/ios-provisioning', { recu
 await validateIosProvisioning('dist/resources/ios-provisioning')
 await verifyIconSet(iconManifest, true)
 await stagePlatformBackends('resources', outputRoot, workspaceRoot)
+await stageAndroidUsbSources(outputRoot)
 await fs.remove('dist/resources/airplay')
 await stageHarmonyResources('resources', outputRoot, await harmonyMembers(workspaceRoot))
 // The repository also contains independently licensed CLI and signer projects.

@@ -35,6 +35,8 @@ iOS 签名和设备助手的资源清单记录普通文件的摘要、框架符�
 
 运行时 `IosHelper` 和构建共用 `script/ios-provisioning-resources.mjs`，始终校验成员类型、相对链接、空目录和 WDA 摘要，安装版允许签名后的原生文件摘要变化。`script/platform-backend-resources.mjs` 只把 Android 的 `scrcpy-server`、`SOURCE.json` 和 `LICENSE` 写入干净的暂存目录，封装和安装验收重验成员、服务端摘要及两份来源文件。Windows HDC 的重建脚本在解包后对 WinUSB 根集线器描述符表应用清零补丁，更新旧 Windows 缓存需重跑 `npm run init`。
 
+Android 主机 USB 另由 `script/lib/android-usb-sources.mjs` 从根锁文件对应的依赖生成 `resources/android-usb-source.tar.gz` 和 `resources/android-usb-NOTICE.txt`，保留 node-usb 的 C++ 封装、两平台 libusb 输入及 node-addon-api 头文件。封装前和安装后核验附件。`script/check-android-usb-relink.cjs` 从附件重建并替换测试副本的静态库。设备端的[交付核验](../../../../docs/maintenance/android-delivery-audit.md)另从固定上游重放补丁，逐文件检查修改标记并比对完整服务端。
+
 ## 首次准备与启动
 
 需要实际启动/构建时，在仓库根目录执行：
