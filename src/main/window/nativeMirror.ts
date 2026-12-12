@@ -365,7 +365,10 @@ class NativeMirrors {
     const session = [...this.sessions.values()].find(session => session.info.deviceKey === key)
     if (!session || !session.ready || session.stopping || !(session.backend instanceof AndroidMirror)) throw new Error('Control unavailable')
     const backend = session.backend
-    return (input: NativeMirrorInput, signal: AbortSignal) => { validateNativeInput(input); return backend.input(input, geometry, signal) }
+    return (input: NativeMirrorInput, signal: AbortSignal, onDispatch?: () => void) => {
+      validateNativeInput(input)
+      return backend.input(input, geometry, signal, onDispatch)
+    }
   }
   iosInput(key: string, action: InputAction, geometry: { width: number; height: number; rotation?: number } | undefined, signal: AbortSignal) {
     const session = [...this.sessions.values()].find(session => session.info.deviceKey === key)

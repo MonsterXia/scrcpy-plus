@@ -58,8 +58,10 @@ export function createAutomationRuntime(instanceId: string, version: string) {
         const endpoint = captureInputEndpoint()
         const backend = harmonyInput(lease,size,{
           size: () => waitForRead(current, () => lease.driver.getDisplaySize()),
-          text: (text,signal) => sendScreencastInput(key,{type:'text',text},endpoint,signal),
-          key: (name,signal) => systemKeys[name] ? sendScreencastSystemKey(key,systemKeys[name],endpoint,signal) : sendScreencastInput(key,{type:'keys',keys:[typingKeys[name]]},endpoint,signal),
+          text: (text,signal,onDispatch) => sendScreencastInput(key,{type:'text',text},endpoint,signal,onDispatch),
+          key: (name,signal,onDispatch) => systemKeys[name]
+            ? sendScreencastSystemKey(key,systemKeys[name],endpoint,signal,onDispatch)
+            : sendScreencastInput(key,{type:'keys',keys:[typingKeys[name]]},endpoint,signal,onDispatch),
         },geometry)
         // Harmony wheel deltas are emulated by a 250 ms finger swipe, clamped
         // within the selected screenshot. Positive deltas move the finger right/down.

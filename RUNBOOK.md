@@ -2,9 +2,9 @@
 
 ## 全量代码审查（2026-12-12）
 
-[PR #332](https://github.com/MonsterXia/scrcpy-plus/pull/332) 针对 `40db0801` 登记的 32 项问题均已修改，含 4 项 P1、19 项 P2 和 9 项 P3。复核时又补上 HDC 首次跟踪失败、应用页拖放用户切换、ADB 并发断开和旧诊断文件混入安装包的回归。见[逐项修复与验收记录](docs/maintenance/code-review-2026-12-12/fixes.md)。[审查总表](docs/maintenance/code-review-2026-12-12/README.md)保留原始复现，[清单](docs/maintenance/code-review-2026-12-12/coverage.tsv)的 3,971 个 Git 文件和 704 个归档成员已对照固定提交核验。
+[PR #332](https://github.com/MonsterXia/scrcpy-plus/pull/332) 针对 `40db0801` 登记的 32 项问题均已修改，含 4 项 P1、19 项 P2 和 9 项 P3。复核时又补上 HDC 首次跟踪失败、应用页拖放用户切换、ADB 并发断开和旧诊断文件混入安装包的回归。[修复 PR #333](https://github.com/MonsterXia/scrcpy-plus/pull/333) 首轮独立审查另复现了未派发输入锁定共享会话、安装授权前失败阻止续期两项问题，均已补修。见[逐项修复与验收记录](docs/maintenance/code-review-2026-12-12/fixes.md)。[审查总表](docs/maintenance/code-review-2026-12-12/README.md)保留原始复现，[清单](docs/maintenance/code-review-2026-12-12/coverage.tsv)的 3,971 个 Git 文件和 704 个归档成员已对照固定提交核验。
 
-应用测试 2,796 项通过、4 项 Windows 专用测试跳过，Licia 两种模式各 606 项通过、4 项待定，Python 70 项、Rust 10 项通过。lint、国际化、类型检查通过。Windows x64 libusb 已交叉重建并验证可复现。macOS arm64 增量构建、临时签名打包、应用启动与退出、包内 iOS 助手启动和离线 CLI/MCP 检查通过。
+应用测试 2,807 项通过、4 项 Windows 专用测试跳过，Licia 两种模式各 606 项通过、4 项待定，Python 70 项、Rust 10 项通过。lint、国际化、类型检查通过。Windows x64 libusb 已交叉重建并验证可复现。macOS arm64 增量构建、临时签名打包、应用启动与退出、包内 iOS 助手启动和离线 CLI/MCP 检查通过。
 
 下一步用正式签名包检查安装和升级，在 Windows 本机补跑 HDC、NSIS 和 USB 测试，在真机核对多用户安装、重连、文件恢复、触控、ReplayKit 旋转、WDA 暂存与续期。以上现场项目尚未验收。
 

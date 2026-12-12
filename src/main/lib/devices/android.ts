@@ -576,7 +576,8 @@ export class AndroidMirror {
     this.installs.add(install)
     return install.finally(() => this.installs.delete(install))
   }
-  input(message: NativeMirrorInput, expectedGeometry?: { width: number; height: number; geometryEpoch?: number }, signal?: AbortSignal) {
+  input(message: NativeMirrorInput, expectedGeometry?: { width: number; height: number; geometryEpoch?: number },
+    signal?: AbortSignal, onDispatch?: () => void) {
     if (this.closed || !this.client?.controller) return Promise.reject(new Error('Android control unavailable'))
     if (this.pendingInput >= 64 && message.type === 'touch' && message.action === 'move') return Promise.resolve()
     const release = message.type === 'touch' && message.action === 'up'
@@ -591,8 +592,10 @@ export class AndroidMirror {
       this.check()
       const controller = this.client!.controller!
       if (message.type === 'text') {
+        onDispatch?.()
         await controller.setClipboard({ sequence: 0n, paste: true, content: message.text })
       } else if (message.type === 'key') {
+        onDispatch?.()
         try { await controller.injectKeyCode({ action: 0, keyCode: message.keyCode as AndroidKeyCode, repeat: 0, metaState: 0 }) }
         finally { await controller.injectKeyCode({ action: 1, keyCode: message.keyCode as AndroidKeyCode, repeat: 0, metaState: 0 }) }
       } else {
@@ -610,6 +613,7 @@ export class AndroidMirror {
         const { x, y } = release ? this.activeTouch! : message
         const point = { pointerX: Math.min(this.width - 1, Math.round(x * this.width)),
           pointerY: Math.min(this.height - 1, Math.round(y * this.height)), videoWidth: this.width, videoHeight: this.height }
+        onDispatch?.()
         if (message.type === 'touch') {
           if (release) this.activeTouch = undefined
           else this.activeTouch = { epoch: this.geometryEpoch, x, y }

@@ -334,6 +334,33 @@ test('Android checks automation cancellation after its backend queue drains', as
   assert.deepEqual(sent, [0, 1])
   await mirror.close()
 })
+test('cancelling before the Android queue dispatches a key leaves other owners able to write', async t => {
+  const loadAutomation = require('./helpers/load-automation.cjs')
+  const { executeInput, DeviceInputQueue } = loadAutomation('src/main/automation/input.ts')
+  const { androidInput } = loadAutomation('src/main/automation/adapters/android.ts')
+  const mirrorFixture = androidFixture(directory(t))
+  const mirror = new mirrorFixture.AndroidMirror({ key: 'android:a', connectionId: 'a' })
+  await mirror.start(() => {}, () => {})
+  const blocked = Promise.withResolvers(), entered = Promise.withResolvers()
+  const abort = new AbortController(), queue = new DeviceInputQueue(), writes = []
+  mirror.inputTail = blocked.promise
+  mirrorFixture.clients[0].controller.injectKeyCode = async value => { writes.push(value.action) }
+  const backend = androidInput((input, signal, onDispatch) => {
+    entered.resolve()
+    return mirror.input(input, undefined, signal, onDispatch)
+  })
+  const caller = { clientId: 'a', signal: abort.signal, deadline: Date.now() + 2000 }
+  try {
+    const key = queue.automatic('android:a', caller, ctx => executeInput({ type: 'key', key: 'home' }, undefined, backend, ctx))
+    await entered.promise
+    abort.abort()
+    await assert.rejects(key, { code: 'CANCELLED', outcome: 'not-started' })
+    blocked.resolve()
+    await queue.gui('android:a', undefined, () => mirror.input({ type: 'key', keyCode: 66 }))
+    assert.deepEqual(writes, [0, 1])
+  } finally { blocked.resolve(); await mirror.close() }
+})
+
 test('automation geometry is rechecked inside Android input queue while release remains possible',async t=>{
  const f=androidFixture(directory(t)),mirror=new f.AndroidMirror({key:'android:a',connectionId:'a'})
  await mirror.start(()=>{},()=>{});await new Promise(setImmediate)

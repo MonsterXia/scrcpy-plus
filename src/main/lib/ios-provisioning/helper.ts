@@ -85,6 +85,8 @@ export class IosHelper {
             if (status.ready) release=await reserveWda(new WdaClient(udid),signal,this.journal(udid),`io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner.${payload.teamId}`)
             signal.throwIfAborted()
             if (child.killed || child.exitCode !== null) throw Error('cancelled')
+            // Once the write starts, installation is possible even if the signer never replies.
+            event({ event: 'install-authorized' })
             child.stdin.end(JSON.stringify({action:'install'})+'\n')
           })().catch(error=>stop(error.message === 'busy' ? 'busy' : 'status-unknown'))
         } else {

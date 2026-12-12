@@ -9,10 +9,13 @@ export type InputAction =
   | { type: 'text'; text: string }
   | { type: 'key'; key: string }
 export interface InputBackend {
-  touch(action: 'down' | 'move' | 'up', x: number, y: number, signal: AbortSignal): Promise<void>
-  scroll(x: number, y: number, dx: number, dy: number, signal: AbortSignal): Promise<void>
-  text(text: string, signal: AbortSignal): Promise<void>
-  key(key: string, signal: AbortSignal): Promise<void>
+  // Opt in only if every first write calls onDispatch synchronously just
+  // before sending, and a thrown error prevents the write.
+  reportsDispatch?: true
+  touch(action: 'down' | 'move' | 'up', x: number, y: number, signal: AbortSignal, onDispatch?: () => void): Promise<void>
+  scroll(x: number, y: number, dx: number, dy: number, signal: AbortSignal, onDispatch?: () => void): Promise<void>
+  text(text: string, signal: AbortSignal, onDispatch?: () => void): Promise<void>
+  key(key: string, signal: AbortSignal, onDispatch?: () => void): Promise<void>
 }
 export class UnsafeInputFault extends AutomationFault {
   readonly unsafeInput = true
@@ -50,21 +53,35 @@ export async function executeInput(action: InputAction, geometry: { width: numbe
     return { x: x / geometry.width, y: y / geometry.height }
   }
   if (!action || typeof action !== 'object') return invalid()
+  // Cancellation can win while the adapter is only reading geometry or
+  // waiting for a connection. That must not quarantine the other owners.
+  let dispatched = !backend.reportsDispatch
+  const onDispatch = () => {
+    checkContext(context)
+    dispatched = true
+  }
+  async function firstWrite(operation: () => Promise<void>) {
+    try { await writeInput(operation, context) }
+    catch (error) {
+      if (!dispatched) checkContext(context)
+      if (action.type === 'key') throw new UnsafeInputFault()
+      throw error
+    }
+  }
   if (action.type === 'text') {
     if (typeof action.text !== 'string' || action.text.length > 16384 || action.text.includes('\0')) return invalid()
-    await writeInput(() => backend.text(action.text, context.signal), context); return
+    await firstWrite(() => backend.text(action.text, context.signal, onDispatch)); return
   }
   if (action.type === 'key') {
     if (!['home','back','enter','backspace','tab','up','down','left','right','power','volume-up','volume-down'].includes(action.key)) return invalid()
-    try { await writeInput(() => backend.key(action.key, context.signal), context) }
-    catch { throw new UnsafeInputFault() }
+    await firstWrite(() => backend.key(action.key, context.signal, onDispatch))
     return
   }
   if (!['tap','swipe','scroll'].includes(action.type)) return invalid()
   const start = point(action.x, action.y)
   if (action.type === 'scroll') {
     if (![action.dx, action.dy].every(n => Number.isFinite(n) && Math.abs(n) <= 1)) return invalid()
-    await writeInput(() => backend.scroll(start.x, start.y, action.dx, action.dy, context.signal), context); return
+    await firstWrite(() => backend.scroll(start.x, start.y, action.dx, action.dy, context.signal, onDispatch)); return
   }
   const end = action.type === 'swipe' ? point(action.toX, action.toY) : start
   if (action.type === 'swipe' && (!Number.isInteger(action.durationMs) || action.durationMs < 1 || action.durationMs > 10000)) return invalid()
@@ -72,7 +89,7 @@ export async function executeInput(action: InputAction, geometry: { width: numbe
   let operationError: unknown, failed = false
   try {
     // A rejected press can still have reached the device; always try to release it.
-    await writeInput(() => backend.touch('down', start.x, start.y, context.signal), context)
+    await firstWrite(() => backend.touch('down', start.x, start.y, context.signal, onDispatch))
     checkContext(context)
     if (action.type === 'swipe') {
       const steps = Math.max(1, Math.ceil(action.durationMs / 16))
@@ -84,7 +101,11 @@ export async function executeInput(action: InputAction, geometry: { width: numbe
         await writeInput(() => backend.touch('move', last.x, last.y, context.signal), context)
       }
     }
-  } catch (error) { operationError = error; failed = true }
+  } catch (error) {
+    if (!dispatched) throw error
+    operationError = error
+    failed = true
+  }
   // Release failure takes priority over the original operation error because it
   // changes whether subsequent input is safe. Never throw from a finally block.
   const controller = new AbortController()

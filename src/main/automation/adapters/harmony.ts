@@ -5,13 +5,15 @@ interface TouchLease {
   touch?: { x: number; y: number }
   driver: { touchDown: TouchOperation; touchMove: TouchOperation; touchUp: TouchOperation }
 }
-export function harmonyInput(lease: TouchLease, size: { width: number; height: number }, send: { text(text: string,signal: AbortSignal): Promise<void>; key(key: string,signal: AbortSignal): Promise<void>; size?(): Promise<{width:number;height:number}> }, expected?: {width:number;height:number}): InputBackend {
+type HarmonyCommands = Pick<InputBackend, 'text' | 'key'> & { size?(): Promise<{ width: number; height: number }> }
+export function harmonyInput(lease: TouchLease, size: { width: number; height: number }, send: HarmonyCommands, expected?: {width:number;height:number}): InputBackend {
   if (![size.width,size.height].every(n => Number.isInteger(n) && n > 0 && n <= 16384)) throw new AutomationFault('UNAVAILABLE', 'Device display dimensions are unavailable')
   // Capture may be scaled, so compare aspect ratios with two source pixels
   // of rounding tolerance rather than requiring physical dimensions to match.
   if (expected && (Math.sign(size.width-size.height)!==Math.sign(expected.width-expected.height) || Math.abs(size.width*expected.height-size.height*expected.width)>2*Math.max(size.width,size.height))) throw new AutomationFault('UNAVAILABLE','Display geometry changed; capture a new frame')
   return {
-    async touch(action,x,y,signal) {
+    reportsDispatch: true,
+    async touch(action,x,y,signal,onDispatch) {
       signal.throwIfAborted()
       if (action === 'up' && !lease.touch) return
       if (action !== 'up' && expected && send.size) {
@@ -23,6 +25,7 @@ export function harmonyInput(lease: TouchLease, size: { width: number; height: n
       // UiDriver may have to open its control connection before writing.
       await lease.driver[action === 'down' ? 'touchDown' : action === 'move' ? 'touchMove' : 'touchUp'](point.x,point.y, () => {
         signal.throwIfAborted()
+        onDispatch?.()
         if (action === 'down' || lease.touch) lease.touch = point
       })
       if (action === 'up') lease.touch = undefined

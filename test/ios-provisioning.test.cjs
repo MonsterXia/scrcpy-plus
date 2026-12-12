@@ -381,3 +381,56 @@ test('cancellation while persisting the renewal guard restores the prior binding
   assert.equal(disk, before)
   assert.equal(JSON.stringify(f.data), before)
 })
+
+test('a busy install-ready check allows automatic renewal after backoff', async () => {
+  const udid = '01234567'
+  let busy = true, installed = false
+  const f = fixture({ run: async (_kind, request, emit) => {
+    if (request.op === 'inspect') return { installed: true, expiresAt: installed ? 9e12 : 1, ready: true }
+    assert.equal(f.saved().devices[udid].installPending, true)
+    emit({ event: 'phase', phase: 'installing' })
+    if (busy) throw Error('busy')
+    emit({ event: 'install-authorized' })
+    installed = true
+  } })
+  await f.manager.renew([udid])
+  assert.equal(f.manager.status(udid).error, 'busy')
+  assert.equal(f.saved().devices[udid].installPending, undefined)
+  busy = false
+  f.advance(16 * 60000)
+  await f.manager.renew([udid])
+  assert.deepEqual(f.calls.map(([, op]) => op), ['inspect', 'install', 'inspect', 'install', 'inspect'])
+  assert.equal(f.manager.status(udid).phase, 'ready')
+  assert.equal(f.saved().devices[udid].installPending, undefined)
+})
+
+for (const [code, authorized] of [
+  ['team-unavailable', false], ['certificate-limit', false], ['cancelled', false],
+  ['cancelled', true], ['timeout', true], ['auth-required', true],
+]) {
+  test(`${code} ${authorized ? 'after' : 'before'} install permission ${authorized ? 'keeps' : 'clears'} the new pending flag`, async () => {
+    const udid = '01234567'
+    const f = fixture({ run: async (_kind, request, emit) => {
+      if (request.op === 'inspect') return { installed: true, expiresAt: 1, ready: true }
+      if (authorized) emit({ event: 'install-authorized' })
+      if (code === 'cancelled') f.manager.cancel(udid)
+      throw Error(code)
+    } })
+    await assert.rejects(f.manager.prepare(udid), { message: code })
+    assert.equal(f.saved().devices[udid].installPending, authorized ? true : undefined)
+    assert.equal(JSON.stringify(f.data), JSON.stringify(f.saved()))
+    if (authorized) await assert.rejects(f.manager.prepare(udid, false), /binding-unconfirmed/)
+  })
+}
+
+test('a failed manual retry before permission preserves an earlier pending installation', async () => {
+  const udid = '01234567'
+  const f = fixture({ run: async (_kind, request) => {
+    if (request.op === 'inspect') return { installed: false }
+    throw Error('busy')
+  } })
+  f.data.devices[udid] = { ...f.binding, installPending: true }
+  await assert.rejects(f.manager.prepare(udid), /busy/)
+  assert.equal(f.saved(), undefined)
+  await assert.rejects(f.manager.prepare(udid, false), /binding-unconfirmed/)
+})

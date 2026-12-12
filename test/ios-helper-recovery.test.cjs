@@ -35,11 +35,11 @@ test('install-ready prompts a fresh inspection before the signer gets permission
    })
    const helper = new IosHelper(root, scope, true, journal)
    helper.verified = Promise.resolve()
-   const install = helper.run('sign', {op:'install', udid, teamId}, () => {}, new AbortController().signal)
+   const install = helper.run('sign', {op:'install', udid, teamId}, event => messages.push({...event}), new AbortController().signal)
    const expected = [{op:'install', udid, teamId, scope, ipa:path.join(root,'WDA.ipa')}, {op:'inspect', udid, bundleId, scope}]
    if (status.availability === 'absent') {
      assert.equal((await install).bundleId, bundleId)
-     expected.push({action:'install'})
+     expected.push({event:'install-authorized'}, {action:'install'})
    } else {
      await assert.rejects(install, {message:status.busy ? 'busy' : 'status-unknown'})
    }

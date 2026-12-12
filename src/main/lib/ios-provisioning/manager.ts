@@ -140,9 +140,10 @@ export class IosProvisioning {
     if (consent && consent.bundleId !== binding.bundleId) return Promise.reject(Error('session-changed'))
     if (this.adapter.isBusy(udid)) { this.set(udid, { phase: 'deferred' }); return Promise.resolve() }
     const controller = new AbortController(), signal = caller ? AbortSignal.any([controller.signal, caller]) : controller.signal
-    const run = async (kind: 'sign' | 'device', payload: Record<string, unknown>) => {
+    const onEvent = this.event(udid, signal)
+    const run = async (kind: 'sign' | 'device', payload: Record<string, unknown>, event = onEvent) => {
       signal.throwIfAborted()
-      const result = await this.adapter.run(kind, payload, this.event(udid, signal), signal)
+      const result = await this.adapter.run(kind, payload, event, signal)
       signal.throwIfAborted(); return result
     }
     let restartRequested = false
@@ -191,16 +192,17 @@ export class IosProvisioning {
             ...this.data.devices, [udid]: { ...previousBinding, installPending: true },
           } })
         }
-        let started = false
+        let installAuthorized = false
         try {
           signal.throwIfAborted()
           this.set(udid, { phase: 'signing' })
-          signal.throwIfAborted()
-          started = true
-          await run('sign', { op: 'install', udid, teamId: binding.teamId })
+          await run('sign', { op: 'install', udid, teamId: binding.teamId }, event => {
+            if (event.event === 'install-authorized') installAuthorized = true
+            else onEvent(event)
+          })
         }
         catch (error) {
-          if (previousBinding && !previousBinding.installPending && (!started || (error as Error).message === 'auth-required')) {
+          if (previousBinding && !previousBinding.installPending && !installAuthorized) {
             await this.commit({ ...this.data, devices: { ...this.data.devices, [udid]: previousBinding } })
           }
           throw error

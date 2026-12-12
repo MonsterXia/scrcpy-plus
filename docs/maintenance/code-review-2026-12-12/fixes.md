@@ -17,8 +17,8 @@
 
 | 编号 | 处理与核验 | 回归测试 |
 | --- | --- | --- |
-| CORE-02 | 让撤销信号跟随原租约直至设备派发。排队、等待帧尺寸、等待连接时释放或重取租约，旧输入都不再送达。保留已经按下的触点清理。 | `automation-controller`、`automation-adapters`、`plus-devices` |
-| CORE-03 | 保存成功才发布配置。首次绑定失败不进入托管列表。旧绑定重装前持久化待核对标记，取消派发时回滚。安装成功而保存失败时暂停自动续期，重试先检查现有安装。 | `ios-provisioning`、`ios-setup-lifecycle`，见[签名迁移说明](../ios-signing-migration.md) |
+| CORE-02 | 让撤销信号跟随原租约直至设备派发。排队、等待帧尺寸、等待连接时释放或重取租约，旧输入都不再送达。首次写入前撤销不锁定整个会话。已经按下的触点仍须清理，无法确认写入结果时拒绝后续输入。 | `automation-controller`、`automation-adapters`、`plus-devices` |
+| CORE-03 | 保存成功才发布配置。首次绑定失败不进入托管列表。旧绑定重装前持久化待核对标记。授权前失败或取消时，仅回滚本次新增标记。安装成功而保存失败时暂停自动续期，重试先检查现有安装。 | `ios-provisioning`、`ios-setup-lifecycle`，见[签名迁移说明](../ios-signing-migration.md) |
 | CORE-04 | 接受更新检查时固定 Beta 偏好。等待旧下载、读取灰度 ID 和请求期间双向切换均只影响下一次检查。 | `update-check`、`release-provider` |
 
 ## 设备与原生助手
@@ -81,13 +81,22 @@ electron-builder 将平台级的纯排除列表当作新的匹配器，隐式加
 2026-12-12 在 macOS arm64、Node.js 22.22.3、npm 10.9.8 下验证。以下为修复工作区的结果。基线运行数据保留在[原始验证记录](validation.md)。
 
 - `npm run lint`（含翻译、可见文案和占位符）、`npm run check:types` 和 `git diff --check` 通过。
-- `LICIA_TEST_CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" npm test` 共 2,800 项应用用例，2,796 项通过，4 项 Windows HDC 专用测试跳过，失败和取消均为 0。Licia 正常与兼容两种模式各 606 项通过、4 项外部夹具待定。
+- `LICIA_TEST_CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" npm test` 补修后共 2,811 项应用用例，2,807 项通过，4 项 Windows HDC 专用测试跳过，失败和取消均为 0。Licia 正常与兼容两种模式各 606 项通过、4 项外部夹具待定。
 - Python 通过 `build/ios-provisioning/venv/bin/python -B -m unittest discover -s native/ios-device` 运行，70 项通过。Rust 通过 `cargo test --manifest-path native/ios-sign/Cargo.toml --locked --offline -j 2` 运行，10 项通过。
 - Chrome 无头模式用模拟 IPC 和设备验证中英切换、深浅主题、更新窗口的标题和焦点、iOS 目录失效后的回退、iOS 和鸿蒙 Tab 与 Shift+Tab。包含 310×340 和 320×400 窄窗口。鸿蒙键盘导航使用独立挂载的工具栏控件。
 - `python3 -B docs/maintenance/code-review-2026-12-12/verify.py` 对固定基线的 3,971 个 Git 文件与 704 个归档成员核对摘要通过。
 - `node docs/maintenance/code-review-2026-12-12/probes.cjs dist/resources/ios-provisioning` 检查 7,294 项资源，含 18 个相对链接。构建、开发、安装三种检查均通过。释放后和重新获取租约后的旧输入各派发 0 次，保存失败未切换团队也未把新设备标为托管，关闭 Beta 发起的检查仍选中稳定版 `1.0.1`。
 
-### 最终构建与应用包
+### PR #333 独立审查与复验
+
+[PR #333](https://github.com/MonsterXia/scrcpy-plus/pull/333) 的首轮审查基于 `72389f88`。三名未参与实现的审查者分工检查运行时、桌面和构建依赖。运行时审查复现两项需要补修的问题。
+
+- **CORE-02**　共享会话中，A 等待鸿蒙触控连接时释放租约，实际写入 0 次却让 B 和 GUI 都无法继续操作。鸿蒙触控、键盘、文本及 Android 后端在首次写入前回报派发状态。新增控制器与实际适配器的组合测试，确认撤销未派发动作后其他所有者仍可输入，派发后未确认时仍抬起触点并隔离队列。
+- **CORE-03**　签名助手已启动但还未取得安装许可，设备忙或签名失败会导致后续自动续期被跳过。现以助手写出安装许可为界。回归覆盖等待期后重新续期、授权前后取消、授权后丢失回执和保留历史待核对标记。
+
+首版的 [Linux CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48925025075) 与 [Windows HDC 测试](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48925025068) 通过。Windows 托管环境实测了 HDC 加载随包 DLL 并枚举空清单，未接入物理 USB 设备。
+
+### 构建与应用包
 
 - 复用未签名 WDA、Android SDK 及本地依赖缓存，运行 `npm run build`。第二轮构建前在 `dist/resources/android` 放入旧文件和空目录，构建后两者均已清除。最后一轮构建包含独立复核后的修改。编译仍提示 Java 8 目标过旧和 Vite 部分分块超过 500 kB。
 - 设置独立的 `SCRCPY_PLUS_PACK_OUTPUT`，用 `CSC_IDENTITY_AUTO_DISCOVERY=false npm run pack -- --adhoc-sign --no-publish` 生成 macOS arm64 应用、DMG 和 ZIP。仅使用临时签名。`codesign --verify --deep --strict` 通过。打包工具提示的 `disable-library-validation` 权限已在临时签名中核对。
@@ -100,6 +109,6 @@ electron-builder 将平台级的纯排除列表当作新的匹配器，隐式加
 ## 仍需现场验收
 
 1. 在 Apple Developer ID 签名并公证的 macOS 包上检查安装、升级、设备助手和签名链。未使用真实 Apple 账号或发行凭证。
-2. 在 Windows 本机补跑 4 项 HDC 测试、实际加载补丁 DLL、USB 设备枚举、分配失败清理、NSIS 安装与退出重启。
+2. 在 Windows 本机补跑 4 项 HDC 测试，验证真实 USB 设备枚举、分配失败清理、NSIS 安装与退出重启。
 3. 在 Android 和鸿蒙真机验证 USB 断连、同键设备替换、多用户安装、重命名时丢失回执、慢读、首帧触控和多指操作。
 4. 在 iOS 真机验证首帧前旋转、WDA 上传和安装中断、残留目录复核、团队切换与重启后续期。对结果未知的安装保留记录，核实设备状态再决定是否清理。
