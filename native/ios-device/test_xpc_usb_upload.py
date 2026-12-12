@@ -3,7 +3,7 @@ import asyncio
 from types import SimpleNamespace
 import unittest
 
-from hyperframe.frame import DataFrame, SettingsFrame, WindowUpdateFrame
+from hyperframe.frame import DataFrame, PingFrame, SettingsFrame, WindowUpdateFrame
 
 from test_usb_stream import LINK, PEER, MemoryPeer, until, use_native_library
 from test_xpc_transport import data, decode_frames
@@ -37,11 +37,11 @@ class NativeUploadTests(unittest.IsolatedAsyncioTestCase):
         self.writer = self.client.writer
         self.stream = self.peer.streams[PORT]
 
-    async def start_last_block(self, group, tail):
+    async def start_last_block(self, create_task, tail):
         files = {'image': FileTransferType(5, 1), 'info': FileTransferType(len(PREFIX) + len(tail), 2)}
         await self.client.send_request({'routine': 'install', 'argv': files}, wanting_reply=True)
         await self.client.send_file_transfer(1, b'image')
-        task = group.create_task(self.client.send_file_transfer(2, PREFIX + tail))
+        task = create_task(self.client.send_file_transfer(2, PREFIX + tail))
         await until(lambda: self.stream.received.endswith(PREFIX))
         self.before = bytes(self.stream.received)
         # One segment grants the remaining HTTP/2 credit and closes the TCP
@@ -52,7 +52,7 @@ class NativeUploadTests(unittest.IsolatedAsyncioTestCase):
 
     async def queue_last_block(self, tail):
         async with asyncio.TaskGroup() as group:
-            await self.start_last_block(group, tail)
+            await self.start_last_block(group.create_task, tail)
         self.assertEqual(self.stream.received, self.before)
 
     def reopen(self):
@@ -83,7 +83,7 @@ class NativeUploadTests(unittest.IsolatedAsyncioTestCase):
     async def test_cancel_while_draining_last_block(self):
         async with asyncio.timeout(5), asyncio.TaskGroup() as group:
             self.writer.transport.set_write_buffer_limits(high=1024, low=0)
-            upload = await self.start_last_block(group, b'x' * 16384)
+            upload = await self.start_last_block(group.create_task, b'x' * 16384)
             await until(lambda: 0 < self.writer.transport.get_write_buffer_size() < 16384)
             self.assertFalse(upload.done())
             upload.cancel()
@@ -118,12 +118,17 @@ class NativeUploadTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.wait_for(self.client.receive_response(), 1)
             await self.assert_discarded()
 
+    async def queue_native_tail(self):
+        tail = b'x' * 128
+        await self.queue_last_block(tail)
+        await until(lambda: self.writer.transport.get_write_buffer_size() == 0)
+        # The native queue owns the tail and both HTTP/2 DATA headers.
+        self.assertEqual(self.writer.get_extra_info('usb_pending_bytes'), len(tail) + 9 + 9)
+        return tail
+
     async def check_premature_reply_on_reopen(self, *, separate):
         async with asyncio.timeout(5):
-            await self.queue_last_block(b'x' * 128)
-            await until(lambda: self.writer.transport.get_write_buffer_size() == 0)
-            # The native queue owns the tail and both HTTP/2 DATA headers.
-            self.assertEqual(self.writer.get_extra_info('usb_pending_bytes'), 128 + 9 + 9)
+            await self.queue_native_tail()
             if separate:
                 # Keep both segments in the same event-loop turn.
                 self.peer.reply(PORT, SUCCESS)
@@ -140,6 +145,70 @@ class NativeUploadTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_premature_reply_then_immediate_window_update_does_not_flush_native_tail(self):
         await self.check_premature_reply_on_reopen(separate=True)
+
+    async def test_ping_ack_drain_cannot_block_rejection_of_premature_reply(self):
+        async with asyncio.timeout(5):
+            # Pause drain on the third 16 KiB DATA frame and keep it paused
+            # until the Python queue is empty. Only TCP should limit this write.
+            self.writer.transport.set_write_buffer_limits(high=2 * (16384 + 9), low=0)
+            tail = b'x' * (3 * 16384)
+            upload = await self.start_last_block(asyncio.create_task, tail)
+            self.peer.reply(PORT, WindowUpdateFrame(0, window_increment=len(tail)).serialize())
+            await until(lambda: self.writer.get_extra_info('usb_pending_bytes') == 16384
+                        and self.writer.transport.get_write_buffer_size() > 0)
+            self.assertFalse(upload.done())
+            self.peer.reply(PORT, PingFrame(opaque_data=b'pingtest').serialize() + SUCCESS)
+            # A timeout must not cancel the sender and discard the evidence.
+            done, _ = await asyncio.wait((upload,), timeout=1)
+            self.reopen()
+            with self.assertRaisesRegex(ConnectionError, 'before all files were sent'):
+                await upload
+            await self.assert_no_tail()
+            self.assertIn(upload, done, 'Rejection waited for the TCP window to reopen')
+
+    async def test_eof_reopening_window_discards_unconfirmed_tail(self):
+        async with asyncio.timeout(5):
+            await self.queue_native_tail()
+            self.peer.paused.remove(PORT)
+            self.peer.reply(PORT, flags=0x11)
+            with self.assertRaises(ConnectionError):
+                await self.client.receive_response()
+            await self.assert_no_tail()
+
+    async def test_complete_reply_wrapping_native_receive_ring_discards_tail(self):
+        async with asyncio.timeout(5):
+            await self.queue_native_tail()
+            # SETTINGS (15) + stream credit (13) + 1,257 connection updates
+            # (13 each) leave 15 bytes before the end of the 16 KiB RX ring.
+            credit = self.client._credit[0]
+            update = WindowUpdateFrame(0, window_increment=1).serialize()
+            for start in range(0, 1257, 100):
+                self.peer.reply(PORT, update * min(100, 1257 - start))
+            await until(lambda: self.client._credit[0] == credit + 1257)
+            self.assertEqual(self.writer.get_extra_info('usb_pending_bytes'), 146)
+
+            # All 73 bytes arrive in the same TCP segment that opens the window.
+            self.peer.paused.remove(PORT)
+            self.peer.reply(PORT, SUCCESS)
+            with self.assertRaisesRegex(ConnectionError, 'before all files were sent'):
+                await asyncio.wait_for(self.client.receive_response(), 1)
+            await self.assert_no_tail()
+
+    async def test_split_reply_completed_only_after_tail_acknowledgement(self):
+        async with asyncio.timeout(5):
+            tail = await self.queue_native_tail()
+            self.peer.paused.remove(PORT)
+            self.peer.reply(PORT, SUCCESS[:15])
+            # Unlike ring wrap, the peer withholds the rest of the reply until
+            # it has actually received and acknowledged the file and END_STREAM.
+            final = DataFrame(7, data=tail).serialize() + DataFrame(7, flags=['END_STREAM']).serialize()
+            await until(lambda: self.stream.received.endswith(final)
+                        and self.writer.get_extra_info('usb_pending_bytes') == 0)
+            self.peer.reply(PORT, SUCCESS[15:])
+            self.assertEqual(await self.client.receive_response(), {'error': 0})
+            self.assertEqual(self.stream.received, self.before + final)
+            self.assertTrue(self.stream.fin)
+            self.assertFalse(self.net._streams)
 
     async def test_cancel_while_waiting_for_fin_after_acknowledged_upload(self):
         async with asyncio.timeout(5):

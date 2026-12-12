@@ -268,6 +268,36 @@ class UsbStreamTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([call.args[0] for call in self.service.sendall.await_args_list], [outbound] * 2)
             self.assertEqual(self.lib.times, sorted(self.lib.times))
 
+    async def test_reply_before_the_whole_request_is_queued_discards_this_stream(self):
+        async with self.network:
+            reader, writer = await self.dial()
+            _, sibling = await self.dial(62001)
+            writer.transport.expect_reply_after(200000)
+            writer.write(b'x' * 32)
+            self.lib.streams[1].input.extend(b'early response')
+            self.notify()
+            with self.assertRaisesRegex(ConnectionError, 'before write acknowledgement'):
+                await asyncio.wait_for(reader.readexactly(1), 1)
+            with self.assertRaises(ConnectionError):
+                await writer.wait_closed()
+            self.assertEqual(self.lib.released, [1])
+            self.assertFalse(sibling.is_closing())
+            sibling.transport.abort()
+
+    async def test_reply_during_native_backpressure_never_reaches_the_reader(self):
+        async with self.network:
+            reader, writer = await self.dial()
+            writer.transport.expect_reply_after(1)
+            writer.write(b'x')
+            stream = self.lib.streams[1]
+            stream.pending = 1
+            stream.input.extend(b'early response')
+            self.notify()
+            with self.assertRaisesRegex(ConnectionError, 'before write acknowledgement'):
+                await asyncio.wait_for(reader.readexactly(1), 1)
+            with self.assertRaises(ConnectionError):
+                await writer.wait_closed()
+
     async def test_partial_writes_backpressure_and_half_close_then_reply(self):
         async with self.network:
             reader, writer = await self.dial()

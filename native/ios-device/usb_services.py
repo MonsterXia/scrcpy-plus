@@ -101,6 +101,11 @@ async def write_chunks(writer, data):
     """Write one logical payload, retaining backpressure between bounded writes."""
     is_closing = getattr(writer, 'is_closing', None)
     info = getattr(writer, 'get_extra_info', None)
+    # A sequential service cannot reply until the entire plist or image
+    # has arrived. Let the native transport enforce this even during drain.
+    expect = getattr(getattr(writer, 'transport', None), 'expect_reply_after', None)
+    if expect is not None:
+        expect(len(data))
     offset = 0
     while offset < len(data):
         if is_closing is not None and is_closing() is True:

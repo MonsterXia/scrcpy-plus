@@ -6,7 +6,7 @@ from contextlib import suppress
 from ipaddress import IPv6Address
 from typing import NamedTuple
 
-from usb_services import LENGTH, MAX_SERVICE, DeviceFeatureNotSupportedError, InvalidServiceError, PlistService
+from usb_services import LENGTH, MAX_SERVICE, DeviceFeatureNotSupportedError, InvalidServiceError, PlistService, write_chunks
 from xpc_transport import RemoteXPCConnection
 
 
@@ -51,12 +51,13 @@ class _ServiceStream:
             if self._closed or self.writer.is_closing():
                 raise ConnectionError('RSD service stream closed')
             try:
-                self.writer.write(packet)
-                await self.writer.drain()
                 if plist_reply:
+                    await write_chunks(self.writer, packet)
                     reply = await PlistService((self.reader, self.writer)).receive()
                     check_service_delivery(self.writer)
                     return reply
+                self.writer.write(packet)
+                await self.writer.drain()
             except BaseException:
                 # A failed drain or cancelled read leaves the next reply ambiguous.
                 abort_service_writer(self.writer)

@@ -314,9 +314,14 @@ class RemoteXPCConnection:
             raise ConnectionError('RemoteXPC connection closed')
         raw = frame.serialize()
         self.writer.write(raw)
-        if self._file_reply is not None and not self._files and frame.stream_id in (0, _ROOT, _REPLY):
-            # A PING or window update can still be queued after the last END_STREAM.
-            self._control_tail += len(raw)
+        if self._file_reply is not None and frame.stream_id in (0, _ROOT, _REPLY):
+            # The upload reader must keep parsing buffered replies even when
+            # a PING/SETTINGS acknowledgement shares a blocked send queue.
+            # The bounded USB transport rejects overflow. Only the producer
+            # waits on the high watermark, and final close drains the tail.
+            if not self._files:
+                self._control_tail += len(raw)
+            return
         await self.writer.drain()
 
     async def _receive(self):

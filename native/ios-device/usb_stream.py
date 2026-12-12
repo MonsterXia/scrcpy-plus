@@ -230,7 +230,7 @@ class Network:
             if not 0 <= delay <= 1000:
                 raise ConnectionError('Invalid USB poll interval')
             self._polled.set()
-            # One read and write per stream per turn keeps slow peers isolated.
+            # One bounded receive batch and one write per stream per turn.
             delivered = False
             for stream in tuple(self._streams.values()):
                 if self.closed.is_set():
@@ -279,6 +279,7 @@ class _Stream(asyncio.Transport):
         self.ready = network._loop.create_future()
         self._protocol = None
         self._pending = bytearray()
+        self._request_left = None
         self._reading = True
         self._paused = self._closing = self._closed = False
         self._read_eof = self._write_eof = self._finished = False
@@ -345,12 +346,19 @@ class _Stream(asyncio.Transport):
             self._paused = False
             self._protocol.resume_writing()
 
+    def expect_reply_after(self, size):
+        # Only for sequential request/reply protocols. HTTP/2 can send
+        # control frames during an upload and handles them in its reader.
+        self._request_left = size
+
     def write(self, data):
         if self._closing or self._write_eof:
             raise ConnectionError('USB stream write side closed')
         view = memoryview(data).cast('B')
         if len(view) > _MAX_PENDING - len(self._pending):
             raise BufferError('USB stream buffer full')
+        if self._request_left is not None:
+            self._request_left -= len(view)
         self._pending.extend(view)
         self._flow()
         self.net._wake.set()
@@ -393,7 +401,7 @@ class _Stream(asyncio.Transport):
             self._protocol.connection_lost(error)
 
     def advance(self):
-        """Return true if a reader was given data in this poll."""
+        """Return true if a reader was given data or EOF in this poll."""
         net = self.net
         api, ctx = net._api, net._ctx
         state = api.state(ctx, self.id)
@@ -418,17 +426,31 @@ class _Stream(asyncio.Transport):
                 del self._pending[:used]
                 self._flow()
                 net._wake.set()
-        count = 0
-        if self.is_reading():
-            count = api.read(ctx, self.id, net._buffer, _CHUNK)
-            if not 0 <= count <= _CHUNK:
+        # A native read stops at the end of the contiguous part of the
+        # receive ring. Give the reader both parts before sending queued
+        # frames. Cap the batch at one ring to preserve stream fairness.
+        received = 0
+        eof = False
+        while received < _CHUNK and self.is_reading():
+            room = _CHUNK - received
+            count = api.read(ctx, self.id, net._buffer, room)
+            if not 0 <= count <= room:
                 raise ConnectionError('Invalid USB stream read')
-            if count:
-                self._protocol.data_received(c.string_at(net._buffer, count))
-                net._wake.set()
-            elif state == 3:
-                self._read_eof = True
+            if not count and state != 3:
+                break
+            if self._request_left is not None:
+                # The producer may be blocked in drain(), unable to read a
+                # rejection. Release its queued frames before USB egress.
+                if self._request_left or self._pending or self.get_extra_info('usb_pending_bytes'):
+                    raise ConnectionError('RSD service replied before write acknowledgement')
+                self._request_left = None
+            if not count:
+                eof = self._read_eof = True
                 self._protocol.eof_received()
+                break
+            self._protocol.data_received(c.string_at(net._buffer, count))
+            received += count
+            net._wake.set()
         if self._write_eof and not self._pending and not self._finished:
             if api.finish(ctx, self.id) != 0:
                 raise ConnectionError('USB stream finish failed')
@@ -436,4 +458,4 @@ class _Stream(asyncio.Transport):
             net._wake.set()
         if self._write_eof and self._read_eof:
             self._bound_close()
-        return count > 0
+        return received > 0 or eof

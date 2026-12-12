@@ -10,17 +10,18 @@ from unittest.mock import patch
 from hyperframe.frame import DataFrame, SettingsFrame
 
 from ddi_mount import ensure_developer_image
-from image_service import ImageServiceError
+from image_service import ImageServiceError, open_image_stream
 from rsd_session import RemoteServiceDiscoveryService
 from test_image_service import COMPLETE, DATA, EMPTY, IDS, IMAGE_HASH, SERVICE, TRUST, build, ticket
 from test_usb_stream import LINK, PEER, MemoryPeer, until, use_native_library
-from usb_services import LENGTH
+from usb_services import DeviceServiceError, LENGTH
 from usb_stream import Network
 from xpc_values import XpcUInt64Type, encode_frame
 
 
 DISCOVERY = LINK['port']
 IMAGE = DISCOVERY + 1
+RX_RING = 16 << 10  # native/ios-usb-stream/src/lib.rs socket buffer
 
 
 def frame(message):
@@ -81,14 +82,26 @@ class ImageUsbAbortTests(unittest.IsolatedAsyncioTestCase):
         if pause:
             # Close the TCP window in the same segment that authorizes the next write.
             self.peer.paused.add(IMAGE)
-        self.peer.reply(IMAGE, b''.join(frame(reply) for reply in replies))
+        payload = b''.join(frame(reply) for reply in replies)
+        self.peer.reply(IMAGE, payload)
+        self.reply_bytes += len(payload)
 
-    async def lookup(self, *, pause=False):
+    async def lookup(self, *, pause=False, receipt_offset=None):
         await self.exchange({'Command': 'LookupImage', 'ImageType': 'Personalized'}, EMPTY)
-        await self.exchange({'Command': 'CopyDevices'}, {'EntryList': []}, pause=pause)
+        devices = {'EntryList': []}
+        if receipt_offset is not None:
+            # Align the next frame by padding a valid preceding reply. The
+            # Complete frame itself will still arrive in one TCP segment.
+            devices['Padding'] = ''
+            padding = receipt_offset - self.reply_bytes - len(frame(devices))
+            self.assertGreaterEqual(padding, 0)
+            devices['Padding'] = 'x' * padding
+        await self.exchange({'Command': 'CopyDevices'}, devices, pause=pause)
+        if receipt_offset is not None:
+            self.assertEqual(self.reply_bytes, receipt_offset)
 
-    async def block_write(self, *, upload=False):
-        self.mount = asyncio.create_task(ensure_developer_image(self.rsd))
+    async def start_image(self, operation):
+        self.mount = asyncio.create_task(operation)
         self.addAsyncCleanup(self.stop_mount)
         await until(lambda: IMAGE in self.peer.streams or self.mount.done())
         if self.mount.done():
@@ -96,12 +109,44 @@ class ImageUsbAbortTests(unittest.IsolatedAsyncioTestCase):
             self.fail('image service was not opened')
         self.received = self.peer.streams[IMAGE].received
         self.offset = 0
+        self.reply_bytes = 0
         await self.exchange({'Request': 'RSDCheckin', 'Label': 'scrcpy-plus', 'ProtocolVersion': '2'},
                             {'Request': 'RSDCheckin'}, {'Request': 'StartService'})
+
+    async def wait_for_blocked_command(self):
+        # The entire command left Python's buffer, but none of it reached iOS.
+        await until(lambda: self.mount.done() or self.writer.get_extra_info('usb_pending_bytes') == len(self.command))
+        self.assertEqual(self.writer.transport.get_write_buffer_size(), 0)
+        self.assertFalse(self.mount.done())
+        self.assertEqual(len(self.received), self.offset)
+
+    async def block_raw_mount(self, receipt_offset):
+        # A short raw request fits in one segment, so its full ACK can arrive
+        # before the reader consumes the second part of a wrapped receipt.
+        command = {'Command': 'MountImage', 'ImageType': 'Personalized',
+                   'ImageSignature': b'ticket', 'ImageTrustCache': b'trust'}
+        self.command = frame(command)
+
+        async def raw_mount():
+            stream = await open_image_stream(self.rsd)
+            try:
+                await stream.send_recv_plist({'Command': 'LookupImage', 'ImageType': 'Personalized'})
+                await stream.send_recv_plist({'Command': 'CopyDevices'})
+                return await stream.send_recv_plist(command)
+            finally:
+                await stream.close()
+
+        await self.start_image(raw_mount())
+        await self.lookup(pause=True, receipt_offset=receipt_offset)
+        await self.wait_for_blocked_command()
+
+    async def block_write(self, *, upload=False, receipt_offset=None):
+        await self.start_image(ensure_developer_image(self.rsd))
         for _ in range(2):  # Route preflight, then the mounter rechecks after fetching.
             await self.lookup()
             await self.exchange({'Command': 'QueryDeveloperModeStatus'}, {'DeveloperModeStatus': True})
         fields = {'ImageType': 'Personalized', 'ImageSignature': ticket()}
+        self.command = frame({'Command': 'MountImage', 'ImageTrustCache': TRUST, **fields})
         await self.exchange({'Command': 'QueryPersonalizationManifest', 'ImageType': 'DeveloperDiskImage',
                              'PersonalizedImageType': 'DeveloperDiskImage', 'ImageSignature': IMAGE_HASH},
                             {'ImageSignature': fields['ImageSignature']})
@@ -110,19 +155,14 @@ class ImageUsbAbortTests(unittest.IsolatedAsyncioTestCase):
                             {'Status': 'ReceiveBytesAck'}, pause=upload)
         if not upload:
             await self.exchange(DATA, COMPLETE)
-            await self.lookup(pause=True)
+            await self.lookup(pause=True, receipt_offset=receipt_offset)
+            return await self.wait_for_blocked_command()
 
         # A nonzero native count alone could still belong to the previous
         # request until the peer's ACK has been processed.
-        if upload:
-            await until(lambda: self.mount.done() or (
-                self.writer.transport.get_write_buffer_size() > 0
-                and self.writer.get_extra_info('usb_pending_bytes') > 0))
-        else:
-            # The entire command left Python's buffer, but none of it reached iOS.
-            self.command = frame({'Command': 'MountImage', 'ImageTrustCache': TRUST, **fields})
-            await until(lambda: self.mount.done() or self.writer.get_extra_info('usb_pending_bytes') == len(self.command))
-            self.assertEqual(self.writer.transport.get_write_buffer_size(), 0)
+        await until(lambda: self.mount.done() or (
+            self.writer.transport.get_write_buffer_size() > 0
+            and self.writer.get_extra_info('usb_pending_bytes') > 0))
         self.assertFalse(self.mount.done())
         self.assertEqual(len(self.received), self.offset)
 
@@ -135,11 +175,14 @@ class ImageUsbAbortTests(unittest.IsolatedAsyncioTestCase):
         self.peer.reply(IMAGE)
         with self.assertRaises(asyncio.CancelledError):
             await self.mount
+        await self.assert_no_delivery('cancellation')
+
+    async def assert_no_delivery(self, reason):
         # Advance the same native link through a sibling TCP exchange.
         _, sibling = await self.net.dial(PEER, IMAGE + 1)
         sibling.close()
         await sibling.wait_closed()
-        self.assertEqual(len(self.received) - self.offset, 0, 'image bytes delivered after cancellation')
+        self.assertEqual(len(self.received) - self.offset, 0, f'image bytes delivered after {reason}')
 
     async def test_cancel_during_dmg_upload_discards_pending_bytes(self):
         async with asyncio.timeout(5):
@@ -151,21 +194,99 @@ class ImageUsbAbortTests(unittest.IsolatedAsyncioTestCase):
             await self.block_write()
             await self.cancel_and_reopen()
 
-    async def check_premature_receipt(self, *, reopen):
+    async def check_premature_receipt(self, *, reopen, receipt_offset=None, raw=False):
         async with asyncio.timeout(5):
-            await self.block_write()
+            if raw:
+                await self.block_raw_mount(receipt_offset)
+            else:
+                await self.block_write(receipt_offset=receipt_offset)
             if reopen:
                 self.peer.paused.remove(IMAGE)
             self.peer.reply(IMAGE, frame(COMPLETE))
-            with self.assertRaises((ConnectionError, ImageServiceError)):
+            try:
                 await self.mount
-            self.assertEqual(len(self.received) - self.offset, 0)
+            except (ConnectionError, ImageServiceError):
+                pass
+            else:
+                self.fail(f'premature Complete accepted, {len(self.received) - self.offset} command bytes sent')
+            await self.assert_no_delivery('premature MountImage receipt')
 
     async def test_complete_before_mount_image_delivery_cannot_confirm_mount(self):
         await self.check_premature_receipt(reopen=False)
 
     async def test_premature_complete_reopening_the_window_discards_command(self):
         await self.check_premature_receipt(reopen=True)
+
+    async def test_raw_complete_starting_at_receive_ring_boundary(self):
+        await self.check_premature_receipt(reopen=True, raw=True, receipt_offset=RX_RING)
+
+    async def test_raw_complete_ending_at_receive_ring_boundary(self):
+        await self.check_premature_receipt(reopen=True, raw=True, receipt_offset=RX_RING - len(frame(COMPLETE)))
+
+    async def test_raw_complete_one_byte_past_receive_ring_boundary(self):
+        await self.check_premature_receipt(reopen=True, raw=True, receipt_offset=RX_RING - len(frame(COMPLETE)) + 1)
+
+    async def test_raw_complete_split_after_first_fifteen_bytes(self):
+        await self.check_premature_receipt(reopen=True, raw=True, receipt_offset=RX_RING - 15)
+
+    async def test_raw_complete_split_after_first_fifteen_bytes_after_delivery_succeeds(self):
+        async with asyncio.timeout(5):
+            await self.block_raw_mount(RX_RING - 15)
+            self.peer.paused.remove(IMAGE)
+            self.peer.reply(IMAGE)
+            await self.exchange(self.command, COMPLETE)
+            self.assertEqual(await self.mount, COMPLETE)
+            self.assertEqual(len(self.received), self.offset)
+
+    async def test_personalized_mount_rejects_complete_split_at_receive_ring_boundary(self):
+        await self.check_premature_receipt(reopen=True, receipt_offset=RX_RING - 15)
+
+    async def early_upload_reply(self, payload, *, delayed=False, eof=False):
+        async with asyncio.timeout(5):
+            await self.block_write(upload=True)
+            if delayed:
+                self.peer.reply(IMAGE, payload)
+                await asyncio.sleep(0.05)
+                self.assertEqual(len(self.received), self.offset)
+                self.peer.paused.remove(IMAGE)
+                self.peer.reply(IMAGE)
+            else:
+                self.peer.paused.remove(IMAGE)
+                self.peer.reply(IMAGE, payload, flags=0x11 if eof else 0x10)
+            errors = (ConnectionError, ImageServiceError, DeviceServiceError, asyncio.IncompleteReadError)
+            with self.assertRaises(errors):
+                await self.mount
+            await self.assert_no_delivery('early DMG reply')
+
+    async def test_upload_complete_reopening_window_discards_body(self):
+        await self.early_upload_reply(frame(COMPLETE))
+
+    async def test_upload_error_reopening_window_discards_body(self):
+        await self.early_upload_reply(frame({'Error': 'Rejected'}))
+
+    async def test_upload_complete_before_delayed_reopen_discards_body(self):
+        await self.early_upload_reply(frame(COMPLETE), delayed=True)
+
+    async def test_upload_error_before_delayed_reopen_discards_body(self):
+        await self.early_upload_reply(frame({'Error': 'Rejected'}), delayed=True)
+
+    async def test_eof_reopening_window_discards_unconfirmed_body(self):
+        await self.early_upload_reply(b'', eof=True)
+
+    async def test_truncated_reply_and_eof_during_upload_discard_body(self):
+        await self.early_upload_reply(frame(COMPLETE)[:-1], eof=True)
+
+    async def test_blocked_upload_resumes_when_window_reopens_without_reply(self):
+        async with asyncio.timeout(5):
+            await self.block_write(upload=True)
+            self.peer.paused.remove(IMAGE)
+            self.peer.reply(IMAGE)
+            await self.exchange(DATA, COMPLETE)
+            await self.lookup()
+            await self.exchange(self.command, COMPLETE)
+            await self.mount
+            self.assertEqual(len(self.received), self.offset)
+            self.assertTrue(self.peer.streams[IMAGE].fin)
 
     async def test_window_reopens_before_delivery_and_correct_receipt(self):
         async with asyncio.timeout(5):

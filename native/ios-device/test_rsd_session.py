@@ -39,7 +39,8 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
                 writer = Mock(spec=asyncio.StreamWriter)
                 writer.is_closing.return_value = False
                 writer.transport.get_write_buffer_size.return_value = queued
-                writer.get_extra_info.return_value = native
+                writer.get_extra_info.side_effect = lambda name, default=None: (
+                    native if name == 'usb_pending_bytes' else default)
                 stream = _ServiceStream(reader, writer)
                 events = []
                 writer.transport.abort.side_effect = lambda: events.append('abort')
@@ -48,6 +49,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
                 def later():
                     events.append('next turn')
                     writer.transport.get_write_buffer_size.return_value = 0
+                    writer.get_extra_info.side_effect = None
                     writer.get_extra_info.return_value = 0
 
                 def drain():
@@ -60,7 +62,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
                     await stream.send_recv_plist({'Command': 'MountImage'})
                 await asyncio.sleep(0)
                 self.assertEqual(events, ['abort', 'close', 'next turn'])
-                writer.get_extra_info.assert_called_once_with('usb_pending_bytes', 0)
+                writer.get_extra_info.assert_called_with('usb_pending_bytes', 0)
                 with self.assertRaises(ConnectionError):
                     await stream.sendall(b'never replay')
                 writer.write.assert_called_once()
@@ -71,7 +73,9 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         writer.is_closing.return_value = False
         stream = _ServiceStream(reader, writer)
         for value in (Mock(), None, 0):
-            writer.get_extra_info.return_value = writer.transport.get_write_buffer_size.return_value = value
+            writer.get_extra_info.side_effect = lambda name, default=None: (
+                value if name == 'usb_pending_bytes' else default)
+            writer.transport.get_write_buffer_size.return_value = value
             body = plistlib.dumps({'ImagePresent': False})
             reader.feed_data(len(body).to_bytes(4, 'big') + body)
             reply = await stream.send_recv_plist({'Command': 'LookupImage'})

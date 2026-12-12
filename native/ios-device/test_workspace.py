@@ -472,7 +472,10 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         from usb_services import InstallationProxy
         self.proxy_factory.side_effect = InstallationProxy
         stream = self.lockdown.start_lockdown_service.return_value.__aenter__.return_value
-        stream.writer.write = Mock()
+        stream.writer = Mock(spec=asyncio.StreamWriter)
+        stream.writer.is_closing.return_value = False
+        stream.writer.get_extra_info.side_effect = lambda name, default=None: default
+        stream.writer.transport = Mock(spec=asyncio.Transport)
         provider = self.stack.enter_context(patch(DVT)).return_value.__aenter__.return_value
         provider.dtx.open_channel.return_value.invoke.return_value = [
             {'pid': 42, 'name': 'Reader', 'bundleIdentifier': BUNDLE}]
