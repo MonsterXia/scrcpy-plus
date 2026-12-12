@@ -16,6 +16,7 @@ MUX = struct.Struct('<4I')
 LENGTH = struct.Struct('>I')
 MAX_MUX = 1 << 20
 MAX_SERVICE = 16 << 20
+LEGACY_INSTRUMENTS = 'com.apple.instruments.remoteserver'
 
 
 class UsbPortRefused(ConnectionError):
@@ -145,8 +146,42 @@ class PairedTLS:
 
     async def upgrade(self, writer):
         await writer.start_tls(self.context, ssl_handshake_timeout=5)
-        if writer.get_extra_info('ssl_object').getpeercert(binary_form=True) != self.peer:
+        self._verify(writer.get_extra_info('ssl_object'))
+
+    def _verify(self, tls):
+        if tls.getpeercert(binary_form=True) != self.peer:
             raise DeviceServiceError('trust-computer')
+
+    async def authenticate_instruments(self, reader, writer):
+        # Legacy Instruments starts DTX immediately after Finished, with no
+        # TLS shutdown. Feed OpenSSL one record at a time so a coalesced DTX
+        # header stays on the very same StreamReader.
+        incoming, outgoing = ssl.MemoryBIO(), ssl.MemoryBIO()
+        tls = self.context.wrap_bio(incoming, outgoing)
+        async with asyncio.timeout(5):
+            while True:
+                try:
+                    tls.do_handshake()
+                    break
+                except ssl.SSLWantReadError:
+                    if outgoing.pending:
+                        writer.write(outgoing.read())
+                        await writer.drain()
+                    header = await reader.readexactly(5)
+                    size = int.from_bytes(header[3:], 'big')
+                    # RFC 5246 §6.2.3, including ciphertext expansion.
+                    if header[0] not in (20, 21, 22, 23) or not 0 < size <= (1 << 14) + 2048:
+                        raise DeviceServiceError('device-error')
+                    incoming.write(header)
+                    incoming.write(await reader.readexactly(size))
+                except ssl.SSLError as error:
+                    raise DeviceServiceError('device-error') from error
+        self._verify(tls)
+        # Require a full TLS 1.2 handshake ending with the server's Finished.
+        # In TLS 1.3 the peer can still reject the client or send tickets.
+        # Never lower the negotiated version or retry.
+        if tls.version() != 'TLSv1.2' or tls.session_reused or outgoing.pending or incoming.pending:
+            raise DeviceServiceError('device-error')
 
 
 class LockdownSession:
@@ -176,11 +211,16 @@ class LockdownSession:
                 or endpoint.get('Result', 'Success') != 'Success' or 'Error' in endpoint
                 or type(endpoint.get('EnableServiceSSL', False)) is not bool):
             raise DeviceServiceError('device-error')
+        legacy = developer and name == LEGACY_INSTRUMENTS
+        if legacy and (endpoint.get('EnableServiceSSL') is not True or self.tls is None):
+            raise DeviceServiceError('device-error')
         port = endpoint.get('Port')
         if type(port) is not int or not 0 < port <= 65535:
             raise DeviceServiceError('device-error')
         async with device_port(self.device_id, port) as stream:
-            if endpoint.get('EnableServiceSSL'):
+            if legacy:
+                await self.tls.authenticate_instruments(*stream)
+            elif endpoint.get('EnableServiceSSL'):
                 await self.enable_tls(stream[1])
             yield PlistService(stream)
 

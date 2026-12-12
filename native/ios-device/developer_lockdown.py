@@ -5,7 +5,9 @@ import re
 from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from xml.parsers.expat import ExpatError
 
-from usb_services import DeveloperServiceUnavailable, DeviceServiceError, lockdown_reply, paired_device
+from usb_services import (
+    LEGACY_INSTRUMENTS, DeveloperServiceUnavailable, DeviceServiceError, lockdown_reply, paired_device,
+)
 
 
 @contextmanager
@@ -53,6 +55,8 @@ class _DeveloperDevice:
         self._closed = False
 
     async def start_lockdown_service(self, name):
+        if name == LEGACY_INSTRUMENTS and int(self.product_version.split('.')[0]) >= 14:
+            raise DeviceServiceError('device-error')
         # StartService shares the lockdown request stream. The returned data
         # streams are independent and must outlive this critical section.
         async with self._opening:
@@ -88,18 +92,8 @@ async def developer_device(udid):
                 or 'Error' in reply or not isinstance(version, str)
                 or not re.fullmatch(r'[1-9][0-9]?(?:\.(?:0|[1-9][0-9]{0,2})){0,2}', version)):
             raise DeviceServiceError('device-error')
-        if int(version.split('.')[0]) >= 14:
-            device = _DeveloperDevice(udid, version, session, resources)
-            try:
-                yield device
-            finally:
-                device._closed = True
-            return
-
-    # Only the pre-14 Instruments handshake needs the old TLS stripping
-    # backend. Release the probe session before reopening the exact USB target.
-    from pymobiledevice3.lockdown import create_using_usbmux
-    async with await create_using_usbmux(serial=udid, connection_type='USB', autopair=False) as legacy:
-        if legacy.udid != udid or legacy.product_version != version:
-            raise ConnectionError('USB device changed')
-        yield legacy
+        device = _DeveloperDevice(udid, version, session, resources)
+        try:
+            yield device
+        finally:
+            device._closed = True

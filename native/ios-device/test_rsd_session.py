@@ -10,7 +10,7 @@ from pymobiledevice3.exceptions import DeviceFeatureNotSupportedError, InvalidSe
 
 from core_launch import app_launcher
 from rsd_session import RemoteServiceDiscoveryService
-from xpc_values import XpcUInt64Type, encode_frame
+from xpc_values import XpcInt64Type, XpcUInt64Type, encode_frame
 
 ADDRESS = ('fd00::1', 2222)
 UDID = '00000000-1111111111111111'
@@ -58,6 +58,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             offer(2222, table)
             async with RemoteServiceDiscoveryService(ADDRESS, open_connection=dial) as rsd:
                 self.assertEqual((rsd.udid, rsd.product_version), (UDID, '26.4'))
+                self.assertIsNone(rsd.ecid)
                 self.assertEqual(rsd.peer_info['Services'], table['Services'])
                 self.assertEqual(rsd.services[DTX], 50011)
                 self.assertEqual(routes, [ADDRESS])  # No second, implicit lockdown connection.
@@ -144,6 +145,8 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.rsd.close)
 
     async def test_handshake_order_and_frozen_catalog(self):
+        self.assertIsNone(self.rsd.ecid)
+        self.reply['Properties']['UniqueChipID'] = XpcUInt64Type(2**64 - 1)
         self.reply['Services'][DTX]['Port'] = XpcUInt64Type(1234)
         await self.rsd.connect()
         self.assertEqual(self.control.mock_calls, [call.connect(), call.send_device_handshake(None),
@@ -153,13 +156,43 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.rsd.get_service_port(DTX), 1234)
         self.assertEqual(self.rsd.get_service_features(APP), frozenset([LAUNCH]))
         self.reply['Properties']['UniqueDeviceID'] = 'other'
+        self.reply['Properties']['UniqueChipID'] = 1
         self.reply['Services'][APP]['Port'] = '123'
         self.reply['Services'][APP]['Properties']['Features'].clear()
         self.rsd.services.clear()
         self.assertEqual(self.rsd.udid, UDID)
+        self.assertIs(type(self.rsd.ecid), int)
+        self.assertEqual(self.rsd.ecid, 2**64 - 1)
+        with self.assertRaises(AttributeError):
+            self.rsd.ecid = 1
         self.assertEqual(self.rsd.get_service_features(APP), frozenset([LAUNCH]))
         self.rsd.start_remote_service(APP)
         self.assertEqual(self.factory.call_args.args, (('fd00::1', 50010),))
+
+    async def test_missing_ecid_stays_absent_even_if_the_public_catalog_changes(self):
+        self.reply['Properties']['ChipID'] = XpcUInt64Type(7654)
+        await self.rsd.connect()
+        self.rsd.peer_info['Properties']['UniqueChipID'] = 42
+        self.assertIsNone(self.rsd.ecid)
+        self.assertEqual(self.rsd.get_service_port(DTX), 50011)
+        self.dial.assert_not_awaited()
+
+    async def test_invalid_advertised_ecid_never_publishes_a_partial_identity(self):
+        for value in (None, True, False, 0, -1, 2**64, 1.0, '123', '0x7b', b'123'):
+            with self.subTest(ecid=value):
+                control = self.factory.return_value = AsyncMock()
+                reply = control.receive_response.return_value = catalog()
+                reply['Properties']['UniqueChipID'] = value
+                rsd = RemoteServiceDiscoveryService(ADDRESS, open_connection=self.dial)
+                with self.assertRaises(ConnectionError):
+                    await rsd.connect()
+                self.assertIsNone(rsd.ecid)
+                self.assertIsNone(rsd.udid)
+                self.assertIsNone(rsd.product_version)
+                self.assertIsNone(rsd.peer_info)
+                self.assertEqual(rsd.services, {})
+                control.close.assert_awaited_once()
+        self.dial.assert_not_awaited()
 
     async def test_unknown_service_feature_and_wrong_transport_never_dial(self):
         await self.rsd.connect()
@@ -200,22 +233,28 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
     async def test_same_virtual_address_on_two_usb_routes_keeps_identities_and_dialers_separate(self):
         self.dial.side_effect = None
         self.dial.return_value = (Mock(), Mock())
+        self.reply['Properties']['UniqueChipID'] = XpcInt64Type(1)
         await self.rsd.connect()
         self.rsd.start_remote_service(APP)
         first_route = self.factory.call_args.kwargs['open_connection']
         other_control = self.factory.return_value = AsyncMock()
         reply = other_control.receive_response.return_value = catalog()
         reply['Properties']['UniqueDeviceID'] = '00000000-2222222222222222'
+        reply['Properties']['UniqueChipID'] = 2
         other_dial = AsyncMock(return_value=(Mock(), Mock()))
         async with RemoteServiceDiscoveryService(ADDRESS, open_connection=other_dial) as other:
             self.assertNotEqual(other.udid, self.rsd.udid)
+            self.assertEqual((self.rsd.ecid, other.ecid), (1, 2))
             other.start_remote_service(APP)
             other_route = self.factory.call_args.kwargs['open_connection']
             await first_route('fd00::1', 50010)
             other_dial.assert_not_awaited()
             await self.rsd.close()
+            self.assertIsNone(self.rsd.ecid)
+            self.assertEqual(other.ecid, 2)
             await other_route('fd00::1', 50010)
             self.assertEqual(other.get_service_port(APP), 50010)
+        self.assertIsNone(other.ecid)
         self.dial.assert_awaited_once_with('fd00::1', 50010)
         other_dial.assert_awaited_once_with('fd00::1', 50010)
 
@@ -269,7 +308,8 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_invalid_service_tables_never_publish_identity(self):
         cases = [None, [], {}, {'Properties': {}, 'Services': {}},
-                 {**catalog(), 'Services': []}, {**catalog(), 'Services': {'x': None}},
+                 {**catalog(), 'Services': []},
+                 {'Properties': {**catalog()['Properties'], 'UniqueChipID': 42}, 'Services': {'x': None}},
                  {**catalog(), 'Services': dict.fromkeys(range(4097))}]
         for field, value in [('OSVersion', '26bad'), ('OSVersion', None), ('UniqueDeviceID', ''),
                              ('UniqueDeviceID', 'one\ntwo'), ('UniqueDeviceID', True)]:
@@ -289,6 +329,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(ConnectionError):
                     await rsd.connect()
                 self.assertIsNone(rsd.udid)
+                self.assertIsNone(rsd.ecid)
                 self.assertEqual(rsd.services, {})
                 control.close.assert_awaited_once()
 
