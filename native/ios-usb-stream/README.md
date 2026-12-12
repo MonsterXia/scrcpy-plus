@@ -2,7 +2,7 @@
 
 [scrcpy-plus-ios-usb-stream](Cargo.toml) 提供可由 ctypes 加载的 Rust 动态库 `ios_usb_stream`，在一个上下文中处理同一 USB 对端的多条 TCP 流。依据[仓内 USB 契约](../ios-device/usb_rsd.py)与 smoltcp 的 [Device 接口](https://docs.rs/smoltcp/0.14.0/smoltcp/phy/trait.Device.html)独立实现。仅在内存中交换完整 IPv6 包，客户端没有宿主机网络接口、系统 socket、监听、转发、发现、磁盘 I/O 或目标选择入口。只有[合成对端](src/tests.rs)使用栈内监听。
 
-本次独立编写的 Rust 组件采用仓库的[组件 MIT 文本](../../LICENSES/MIT.txt)，仅覆盖本目录自有实现。第三方 crate 各自的声明与校验材料见[清单](../../vendor/ios-usb-stream/manifest.json)。桌面、CLI/MCP 和原签名器的根包许可未变。配对、CDTunnel 握手、设备身份核验和拆帧由调用方负责。三个 pmd 包是否退出仍以[冻结助手实物](../../docs/maintenance/ios-usb-rsd.md)为准。
+本次独立编写的 Rust 组件采用仓库的[组件 MIT 文本](../../LICENSES/MIT.txt)，仅覆盖本目录自有实现。第三方 crate 各自的声明与校验材料见[清单](../../vendor/ios-usb-stream/manifest.json)。桌面、CLI/MCP 和原签名器的根包许可未变。配对、CDTunnel 握手、设备身份核验和拆帧由调用方负责。三个 pmd 包是否退出仍以[冻结助手实物](../../docs/maintenance/ios-usb-stream.md#构建与实物)为准。
 
 ## 私有 C ABI v1
 

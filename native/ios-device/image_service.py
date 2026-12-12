@@ -8,12 +8,11 @@ from pathlib import Path
 from typing import NamedTuple
 
 import ddi_images
-from usb_services import LockdownSession, PlistService, lockdown_reply
+from usb_services import LockdownSession, PlistService, lockdown_reply, write_chunks
 
 
 _SERVICE = 'com.apple.mobile.mobile_image_mounter'
 _DDI = 'DeveloperDiskImage'
-_CHUNK = 256 << 10
 # The normalized Personalized manifest pinned by ddi_images for 27B52.
 _MANIFEST_SHA256 = '3c4eee2be4a0a853044dc32dbbd62699302b1dfd317aaf4f1cf36368b7639bb0'
 
@@ -387,12 +386,7 @@ class _ImageMounter:
         async with asyncio.timeout(120):
             ack = await self.service.request({'Command': 'ReceiveBytes', 'ImageSize': len(image), **fields})
             _check_reply(ack, 'ReceiveBytes', 'ReceiveBytesAck')
-            writer = self.service.writer
-            for start in range(0, len(image), _CHUNK):
-                if writer.is_closing():
-                    raise ConnectionError('image stream closed')
-                writer.write(image[start:start + _CHUNK])
-                await writer.drain()
+            await write_chunks(self.service.writer, image)
             _check_reply(await self.service.receive(), 'upload', 'Complete')
         await self._require_empty()
         async with asyncio.timeout(60):

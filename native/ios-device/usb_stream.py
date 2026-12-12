@@ -286,6 +286,8 @@ class _Stream(asyncio.Transport):
         return self._protocol
 
     def get_extra_info(self, name, default=None):
+        if name == 'usb_write_room':
+            return _MAX_PENDING - len(self._pending)
         # The legacy raw RSD adapter requires a non-null stream handle even
         # with keep_alive=False. This handle has no host file descriptor.
         return {'peername': self._peer, 'socket': self}.get(name, default)

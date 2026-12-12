@@ -393,6 +393,86 @@ test('MIT candidate preflight reports the packaged signer license independently 
   await assert.rejects(checkInstallerLicense(root), /signer license declaration/)
 })
 
+test('MIT candidates require one matching USB stream declaration before the target dependencies', async t => {
+  const { checkInstallerLicense } = await import('../script/lib/installer-license.mjs')
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'installer-usb-stream-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const helper = path.join(root, 'resources', 'ios-provisioning')
+  const internal = path.join(helper, 'device', '_internal')
+  fs.mkdirSync(internal, { recursive: true })
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ license: 'MIT' }))
+  fs.writeFileSync(path.join(root, 'resources', 'platform-backends.json'), '{}')
+  const notices = path.join(helper, 'THIRD_PARTY_NOTICES.txt')
+  const manifest = (files, platform, arch) => fs.writeFileSync(path.join(helper, 'manifest.json'),
+    JSON.stringify({ platform, arch, files: files.map(file => ({ file })) }))
+  const current = 'scrcpy-plus-ios-usb-stream 0.1.0 — MIT'
+  const old = 'scrcpy-plus-ios-usb-stream 0.1.0 — AGPL-3.0'
+  const blocked = () => assert.rejects(checkInstallerLicense(root), /USB stream license declaration/)
+  const mac = 'aarch64-apple-darwin'
+  const win = 'x86_64-pc-windows-msvc'
+  manifest(['device/ios_usb_stream.dll/metadata', 'device/_internal/ios_usb_stream.dll.old'])
+  await checkInstallerLicense(root)
+  for (const [file, platform, arch, target, other, newline] of [
+    ['libios_usb_stream.dylib', 'darwin', 'arm64', mac, win, '\n'],
+    ['ios_usb_stream.dll', 'win32', 'x64', win, mac, '\r\n'],
+  ]) {
+    const library = path.join(internal, file)
+    const listed = platform === 'win32' ? 'device\\_internal\\IOS_USB_STREAM.DLL' : 'device/_internal/' + file
+    const heading = 'Rust USB stream dependencies (' + target + ')'
+    const wrong = 'Rust USB stream dependencies (' + other + ')'
+    const write = (...lines) => fs.writeFileSync(notices, [...lines, ''].join(newline))
+    const valid = () => write('Python notices', '', current, '', heading, 'smoltcp 0.14.0 — 0BSD',
+      'Rust signing component dependencies', 'scrcpy-plus-ios-sign 0.1.0 — MIT', 'WDA')
+
+    // A manifest entry alone must trigger the check, including Windows paths on a Mac host.
+    manifest([listed], platform, arch)
+    await blocked()
+    for (const lines of [
+      [heading], [current], [heading, current], [current, wrong], [current, heading, wrong],
+      [current, heading, heading], [current, current, heading], [old, heading],
+      [current.replace('0.1.0', '0.2.0'), heading], [current + ' OR Apache-2.0', heading],
+      ['prefix ' + current, heading], [old, current, heading], [current, heading, 'WDA', old],
+      [current, heading, 'Rust signing component dependencies', current],
+    ]) {
+      write(...lines)
+      await blocked()
+    }
+    valid()
+    await checkInstallerLicense(root)
+    manifest([listed], platform, 'wrong')
+    await blocked()
+    manifest([listed], platform === 'win32' ? 'darwin' : 'win32', arch)
+    await blocked()
+
+    // The staged copy and manifest describe the same component, not two declarations.
+    fs.writeFileSync(library, 'library')
+    manifest([listed, platform === 'win32' ? 'ios-sign.exe' : 'ios-sign'], platform, arch)
+    await checkInstallerLicense(root)
+    manifest([])
+    await checkInstallerLicense(root)
+    write(old, heading)
+    await blocked()
+    fs.unlinkSync(notices)
+    await blocked()
+    valid()
+    manifest([platform === 'win32' ? 'libios_usb_stream.dylib' : 'ios_usb_stream.dll'])
+    await blocked()
+    fs.unlinkSync(library)
+    fs.unlinkSync(notices)
+  }
+
+  manifest(['ios-sign', 'device/_internal/libios_usb_stream.dylib'])
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ license: 'AGPL-3.0' }))
+  fs.writeFileSync(notices, [old, 'Rust USB stream dependencies (' + mac + ')',
+    'Rust signing component dependencies', 'scrcpy-plus-ios-sign 0.1.0 — AGPL-3.0', 'WDA'].join('\n'))
+  await assert.rejects(checkInstallerLicense(root), error => {
+    assert.match(error.message, /desktop \(AGPL-3\.0\)/)
+    assert.match(error.message, /scrcpy-plus-ios-sign 0\.1\.0 \(AGPL-3\.0\)/)
+    assert.match(error.message, /scrcpy-plus-ios-usb-stream 0\.1\.0 \(AGPL-3\.0\)/)
+    return true
+  })
+})
+
 test('MIT candidate checks unlisted staged helper entries alongside the historical manifest', async t => {
   const { checkInstallerLicense } = await import('../script/lib/installer-license.mjs')
   const path = require('node:path')

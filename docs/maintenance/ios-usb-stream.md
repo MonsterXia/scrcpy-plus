@@ -1,10 +1,10 @@
-# 配对 USB 的 Python 流桥接原型
+# 配对 USB 的原生 TCP 流与 Python 桥接
 
-2026-12-12，基线 `89d8f004`，分支 `codex/mit-usb-stream-bridge`。新增[桥接模块](../../native/ios-device/usb_stream.py)和[合成测试](../../native/ios-device/test_usb_stream.py)。生产入口、构建、依赖与许可声明均未改动。
+2026-12-12，原型基线 `89d8f004`。已将[桥接模块](../../native/ios-device/usb_stream.py)和 [Rust 动态库](../../native/ios-usb-stream/README.md)接入开发者服务。源代码和[合成测试](../../native/ios-device/test_usb_stream.py)沿用现有握手参数，替换三个 pmd 网络依赖。验证范围见[构建与实物](#构建与实物)。
 
 ## 接入边界
 
-保留 [usb_rsd.py](../../native/ios-device/usb_rsd.py) 的配对设备选择、CoreDeviceProxy 握手及发现后的 UDID 比对。集成时可将原 `Network` 换为 `from usb_stream import Network`，仍在 `async with Network(service, link) as network` 内把 `network.dial` 传给 RSD。RSD 负责逐项校验服务目录与端口。桥接只接受握手时记录的对端字符串和 1 至 65535 的整数端口。每次进入创建一个独立原生上下文，退出释放，外层继续负责关闭 USB 服务。
+保留 [usb_rsd.py](../../native/ios-device/usb_rsd.py) 的配对设备选择、CoreDeviceProxy 握手及发现后的 UDID 比对。当前使用 `from usb_stream import Network`，仍在 `async with Network(service, link) as network` 内把 `network.dial` 传给 RSD。RSD 负责逐项校验服务目录与端口。桥接只接受握手时记录的对端字符串和 1 至 65535 的整数端口。每次进入创建一个独立原生上下文，退出释放，外层继续负责关闭 USB 服务。
 
 源码运行从模块所在目录加载 `libios_usb_stream.dylib`、`ios_usb_stream.dll` 或 `libios_usb_stream.so`。[PyInstaller onedir](https://pyinstaller.org/en/stable/runtime-information.html) 冻结运行只从 `sys._MEIPASS` 指向的 `_internal` 顶层加载。传给 ctypes 的路径必须为绝对路径。缺库、路径指向目录外或冻结根目录为相对路径时，在调用加载器前失败。没有按库名搜索系统路径或回退到当前目录。版本不符或创建失败会终止建连。
 
@@ -18,23 +18,24 @@
 
 ## 离线证据
 
-macOS arm64、Python 3.13.9，执行以下命令可独立运行合成测试，无需原生库。
+macOS arm64、Python 3.13.9，从仓库根目录构建真实库，再执行桥接测试。
 
 ```sh
+cargo build --release --locked --manifest-path native/ios-usb-stream/Cargo.toml
 cd native/ios-device
-python -B -X dev -W error -m unittest -v test_usb_stream
+python -B -X dev -W error -m unittest -v test_usb_stream test_usb_rsd
 ```
 
-- 不带库时 17 项通过，4 项原生联调跳过。用 `ctypes.CFUNCTYPE` 构造 v1 函数表，模拟超过 32 位的上下文地址并核对线程、调用次序与释放次数。覆盖双向整包、输入反压与短写、慢读暂停、两条流互不阻塞、先关一端再回包、单流失败、16 条待拨号取消、链路失联、发送阻塞时退出、非法长度和非目标拒绝。另以临时目录模拟 Windows 和 macOS 的库名与嵌套模块，核对缺库和相对路径不会触发系统加载。
+- 原型不带库时 17 项通过，4 项原生联调跳过。当前集成验证缺库即失败。用 `ctypes.CFUNCTYPE` 构造 v1 函数表，模拟超过 32 位的上下文地址并核对线程、调用次序与释放次数。覆盖双向整包、输入反压与短写、慢读暂停、两条流互不阻塞、先关一端再回包、单流失败、16 条待拨号取消、链路失联、发送阻塞时退出、非法长度和非目标拒绝。另以临时目录模拟 Windows 和 macOS 的库名与嵌套模块，核对缺库和相对路径不会触发系统加载。
 - 基线 `89d8f004` 的 RSD 原始服务通过合成库完成一次请求、回复和关闭。另在隔离临时目录组合 `c6a6acc4` 的 USB、RSD、RemoteXPC 与 CoreDevice 模块，只注入此桥接和合成对端。目标匹配时依次使用目录、应用和原始 DTX 服务端口 2222、50010、50011，核对一次设备握手、一条合成启动请求及原始流双向字节，三个 ID 全部释放。目标不符时只打开并释放发现流。
 
 ### 与 Rust 动态库的组合验证
 
-从仓库根目录导出 `ceaf8ee4` 到隔离临时目录。在已缓存依赖的 macOS 上可按以下步骤复验。
+早期原型的独立复验方法如下。当前生产构建见下方，实际使用本分支 Rust 源码。
 
 ```sh
 case_dir=$(mktemp -d)
-git archive ceaf8ee4 native/ios-usb-stream | tar -x -C "$case_dir"
+git archive HEAD native/ios-usb-stream | tar -x -C "$case_dir"
 cp native/ios-device/{usb_stream,test_usb_stream}.py "$case_dir/"
 (cd "$case_dir/native/ios-usb-stream" && cargo build --frozen --release -j 1)
 cp "$case_dir/native/ios-usb-stream/target/release/libios_usb_stream.dylib" "$case_dir/"
@@ -47,3 +48,14 @@ cp "$case_dir/native/ios-usb-stream/target/release/libios_usb_stream.dylib" "$ca
 - 额外延长零窗口至 12 秒。另一上下文在此期间完成并断开，受阻流仍保留 245,760 字节 Python 队列和 16,384 字节原生队列。恢复后收到完整 262,144 字节和 FIN，两端上下文均无残留流。
 
 本次使用真实 Rust 库与内存合成对端，未操作设备，未构建或签名冻结包。Windows 实际加载、完整 PyInstaller 产物和改动后的真机仍待集成方验证。原有 TCP 依赖的退出须以生产接线和制品核查为准。
+
+## 构建与实物
+
+2026-12-12，基于 [#348](https://github.com/MonsterXia/scrcpy-plus/pull/348) 的 `fc0bd117`。镜像候选 `8351cd41` 的旧转发层在模拟上传取消后仍会补发 23 字节。当前 USB 栈没有该转发层，不创建本地中继套接字。原生栈与挂载入口在 [#349](https://github.com/MonsterXia/scrcpy-plus/pull/349) 一起接受验证。已挂载检查、挂载和启动保持同一设备选择，启动端点缺失时只刷新一次目录。
+
+- [构建脚本](../../script/build-ios-provisioning.mjs)分别处理签名器与流库。即使设置了 `IOS_SIGN_RELEASE_DIR`，也运行[锁定构建](../../script/build-ios-usb-stream.mjs)，从 Cargo 输出取本次生成的文件。构建指纹包含 Rust 输入、桥接源码和供应商材料。动态库由 [spec](../../native/ios-device/ios-device.spec) 收入 `_internal` 顶层。原生扩展、PYZ、证书及声明由[清点代码](../../native/ios-device/notices.py)核验。Python 3.13 的锁文件共 15 行，未安装 pmd 网络包。
+- [独立 Rust 组件](../../native/ios-usb-stream/Cargo.toml)使用[组件 MIT 文本](../../LICENSES/MIT.txt)。随包声明写入本组件名称、版本和许可。[材料生成器](../../script/ios-usb-stream-notices.mjs)核对两个目标的 8 个生产依赖、Cargo 锁定摘要及[许可正文](../../vendor/ios-usb-stream/manifest.json)。[候选打包检查](../../script/lib/installer-license.mjs)同时看实际文件和 manifest，遇到根包许可不明、重复或目标平台不合时拒绝通过。
+- 原审查复现了第二个 256 KiB 块超过剩余写入空间。镜像和 plist 写入现在按剩余容量和 64 KiB 上限分段等待。使用实际 cdylib 和模拟 USB 对端，对 525,056 字节镜像和大型挂载参数逐字节比对，并覆盖写入中断、断开与非默认水位。Rust 调试版和 release 各通过 13 项测试。
+- macOS 27.2.1 arm64，以本机原未签名 Runner 构建产物重新生成 IPA，运行 `npm run build:ios`，再次执行命中缓存。完整发布资源目录的 78 项清单验证通过。`device/ios-device --check-usb-stream` 在不连接设备的情况下验证 ABI v1 和必需符号。macOS 和 Windows 安装验收脚本均调用该检查，未执行真实安装。
+- 生产助手 SHA-256 为 `ca549ae31d06aad5f602a5926d12d9fa665c43ba741f845d751e994943f69fb4`，PYZ 为 `229998559a840751e20d6d3a68f52c943999d746a82fc95385a369e1108a1020`，完整声明为 `e4ec49d201b984ace3f7f1fbd37fe39ac613c3d3b67a9da3553fa9b28c6cd0b2`。运行 `inventory-ios-helper.py --onedir --json --fail-on-drift`，PYZ 316 项、基础模块 154 项、独立源码 0 项、元数据 1 份，历史受限根和声明冲突包均为 0，无漂移。用本机平台清单和助手实物执行许可预检，仍报告桌面和签名器的 AGPL-3.0 声明。
+- iOS 27.2.1 已配对 USB iPhone，完整生产助手连续三次均返回 536 条进程和 3 条用户应用绑定，普通启动 Safari 成功。Windows x64 只核对目标依赖图、交叉检查和合成夹具，未运行原生构建或安装验证。macOS 安装版、真实签票与冷挂载、旧版设备、拔插、升级和跨版本回退仍需验收。回退应同时恢复旧流、镜像入口、锁定依赖、声明和构建检查，再重建助手。

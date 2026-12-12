@@ -5,6 +5,7 @@ import ctypes as c
 import os
 from ipaddress import IPv6Address
 from pathlib import Path
+import plistlib
 import struct
 import sys
 import tempfile
@@ -552,6 +553,79 @@ class NativeStreamTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.peer = MemoryPeer()
         self.net = await self.enterAsyncContext(usb_stream.Network(self.peer, SimpleNamespace(**LINK)))
+
+    async def test_image_upload_and_large_mount_plists_with_nonempty_write_queue(self):
+        from image_service import PersonalizedImageMounter
+
+        def frame(fields):
+            body = plistlib.dumps(fields)
+            return struct.pack('>I', len(body)) + body
+
+        image = bytes(range(256)) * 2051
+        complete = {'Status': 'Complete'}
+        lookup = [
+            (frame({'Command': 'LookupImage', 'ImageType': 'Personalized'}), {'ImageSignature': []}),
+            (frame({'Command': 'CopyDevices'}), {'EntryList': []}),
+        ]
+        for port, signature, trust in [(62000, b'ticket', b'trust'),
+                                       (62001, b't' * (1 << 20), b'c' * (4 << 20))]:
+            with self.subTest(port=port):
+                reader, writer = await self.net.dial(PEER, port)
+                if port == 62001:
+                    writer.transport.set_write_buffer_limits(high=252 << 10, low=240 << 10)
+                fields = {'ImageType': 'Personalized', 'ImageSignature': signature}
+                receive = frame({'Command': 'ReceiveBytes', 'ImageSize': len(image), **fields})
+                mount = frame({'Command': 'MountImage', 'ImageTrustCache': trust, **fields})
+
+                async def respond():
+                    received = self.peer.streams[port].received
+                    offset = 0
+                    for expected, reply in [*lookup, (receive, {'Status': 'ReceiveBytesAck'}),
+                                            (image, complete), *lookup, (mount, complete)]:
+                        end = offset + len(expected)
+                        while len(received) < end:
+                            await asyncio.sleep(0)
+                        self.assertEqual(len(received), end)
+                        self.assertEqual(received[offset:end], expected)
+                        offset = end
+                        self.peer.reply(port, frame(reply))
+
+                async def close():
+                    writer.close()
+                    await writer.wait_closed()
+
+                stream = SimpleNamespace(reader=reader, writer=writer, close=close)
+                device = SimpleNamespace(udid='paired-test', product_version='17.0',
+                                         start_lockdown_service=AsyncMock(return_value=stream))
+                async with asyncio.timeout(20), asyncio.TaskGroup() as group:
+                    group.create_task(respond())
+                    async with PersonalizedImageMounter(device) as mounter:
+                        await mounter._upload_and_mount(image, signature, ImageTrustCache=trust)
+                self.assertTrue(self.peer.streams[port].fin)
+
+    async def test_large_plist_cancellation_and_disconnect_stop_the_blocked_write(self):
+        from usb_services import PlistService
+
+        for port in (62000, 62001):
+            self.peer.paused.add(port)
+            reader, writer = await self.net.dial(PEER, port)
+            channel = PlistService((reader, writer))
+            task = asyncio.create_task(channel.send({'Command': 'MountImage', 'ImageSignature': bytes(1 << 20)}))
+            try:
+                await until(lambda: task.done() or writer.transport.get_write_buffer_size() > 65536)
+                self.assertFalse(task.done())
+                if port == 62000:
+                    task.cancel()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await task
+                else:
+                    self.peer.reader.feed_eof()
+                    with self.assertRaises(ConnectionError):
+                        await asyncio.wait_for(task, 2)
+                self.assertFalse(self.peer.streams[port].received)
+            finally:
+                writer.transport.abort()
+                await asyncio.gather(task, return_exceptions=True)
 
     async def test_close_preserves_native_queue_across_zero_window(self):
         self.peer.paused.add(62000)
