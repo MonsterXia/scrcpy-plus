@@ -1,5 +1,13 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 全量代码审查（2026-12-12）
+
+已完成 `master` 的 `40db0801` 全量审查。8 批共登记 3,971 个 Git 文件和 704 个 ZIP 成员。[审查总表](docs/maintenance/code-review-2026-12-12/README.md)汇总 4 项 P1、19 项 P2 和 9 项 P3，均待修复。31 项有本地复现，Windows libusb 的 BUILD-02 为静态推断。[逐文件清单](docs/maintenance/code-review-2026-12-12/coverage.tsv)已对照固定提交核验。
+
+应用测试 2,699 项通过、4 项 Windows 专用测试跳过。Python 70 项、Rust 9 项通过。项目 lint、国际化、类型、Android 服务端编译、macOS arm64 构建与本地未签名打包通过。[验证记录](docs/maintenance/code-review-2026-12-12/validation.md)列出额外检查的告警及现场验收范围。
+
+下一步先统一 macOS 的 iOS 助手清单校验，固定鸿蒙 HAP 安装的连接代际和 Android 批量安装的目标用户，保留 Android 重命名与关闭同时失败时的恢复路径。将四项复现纳入回归，再用签名包、Windows 本机和真机验收。
+
 ## 开发预发布 v1.0.5-dev.7（2026-12-11）
 
 [v1.0.5-dev.7](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.7) 已于 2026-12-11 12:53:13（UTC+8）公开。以 `8a99f671` 为功能基线，经[独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/329#issuecomment-7608950034)和两平台安装检查后，由 [PR #329](https://github.com/MonsterXia/scrcpy-plus/pull/329) 合入。标签与发行构建均固定为 `889245ce`。16 项附件通过草稿下载及公开回读，Beta 指向 dev.7，稳定 Latest 仍为 v1.0.4。已释放发布锁，历史公开版本均保留。[说明、摘要与验收记录](docs/releases/prereleases.md#v105-dev7)
