@@ -36,7 +36,9 @@
 
 [构建脚本](../../script/build-ios-provisioning.mjs)在检查缓存前读取补充清单，逐条比对 Cargo.lock v4 中的包名、版本、注册表和校验值，验证正文为普通文件且摘要相符。清单字节参与缓存指纹。更改正文而未同步摘要会报错，更新已核准的清单会失效旧缓存。热缓存仍由[资源校验](../../script/ios-provisioning-resources.mjs)核对产物成员和摘要，命中时不调用 Cargo。
 
-所有构建在复用缓存前检查锁文件，拒绝重新引入 `plist-macro 0.1.6`，清单不再接受无正文条目。使用 `IOS_SIGN_RELEASE_DIR` 时，对照 [kit.py](../../script/ios-sign/kit.py) 生成的 `source/build-info.json` 核对原始锁文件及签名器的 SHA-256，暂存同一份已验证的二进制。旧的预编译文件不能直接配上新声明。现行安装包预检仍会阻止 AGPL 根包作为 MIT 候选交付。
+所有构建在复用缓存前检查锁文件，拒绝重新引入 `plist-macro 0.1.6`，清单不再接受无正文条目。现行安装包预检仍会阻止 AGPL 根包作为 MIT 候选交付。
+
+设置 `IOS_SIGN_RELEASE_DIR` 时，构建脚本在复用缓存前读取 [kit.py](../../script/ios-sign/kit.py) 生成的 `source/build-info.json`。`sourceCommit` 必须与当前检出的 `git rev-parse --verify HEAD` 一致，`target` 必须对应 macOS arm64 的 `aarch64-apple-darwin` 或 Windows x64 的 `x86_64-pc-windows-msvc`。字段缺失、目标不符或无法确认提交均中止构建。脚本仍核对原始锁文件和签名器的 SHA-256，暂存同一份已验证的二进制。提交号无法识别同一 HEAD 下的未提交改动，发行验收仍须核对源码附件与安装版。不提供预编译签名器时，这一步无需 Git。
 
 同一工作树的并发构建在写入 WDA 缓存前互斥。进程异常终止且无法执行退出清理时，锁在一小时后失效。先校验签名器材料，再在构建缓存下的独立目录生成并校验全套资源，最后通过目录改名替换旧输出。最后一步失败会尝试回滚，若回滚也失败，保留暂存中的 `previous` 目录。替换需要缓存和资源目录在同一文件系统，两个改名操作间中断仍可能需要手动恢复。
 
@@ -50,6 +52,8 @@ macOS 27.2.1 arm64、Node 22.22.3、Python 3.13.9、Cargo 1.95.0。前一轮在�
 - THIRD_PARTY_NOTICES.txt SHA-256 为 `68b16a19b63f3ffef505dc39c948f7803aadeb31aa46b57b7186fbe86127b6c5`。其中 Rust 段 SHA-256 为 `8473f203478c12b14a32fc202e7c223505cc906751df214e1965a73f0be3304d`。完整摘要包含本机 Python 声明和当时的 USB 模块清单。
 
 [构建回归](../../test/ios-build-cache.test.cjs)在修正前复现旧预编译签名器与已移除依赖仍可通过的问题。修正后 42 项定向测试通过，覆盖热缓存、声明缺失、二进制错配、并发写入及最终改名失败。签名器离线测试 14 项通过。此前全量检查的具体提交与结果见 [PR #336](https://github.com/MonsterXia/scrcpy-plus/pull/336)。以下命令在已准备本地依赖的仓库根目录运行。
+
+后续以 `fe59f3f3` 为基线，夹具复现了锁文件和二进制相同、仅 HEAD 改变时仍命中旧缓存的问题。增加提交与目标校验后，下列三份 Node 定向测试以 `--test-concurrency=1` 运行，49 项通过。覆盖模拟的 macOS 与 Windows 构建、提交变化、Git 查询失败、字段缺失和目标错配。未生成真实发行材料。
 
 [根属性](../../.gitattributes)对 `vendor/**` 设为 `-text`。本机通过 `git check-attr text` 确认清单及正文全部为 `unset`，再用 `git -c core.autocrlf=true checkout-index` 检出到空目录，逐文件核对所有字节。这项回归覆盖换行设置，Windows 原生构建仍待验收。
 
