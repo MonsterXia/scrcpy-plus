@@ -68,7 +68,7 @@
 | BUILD-01 | 每次重新创建 Android 暂存目录，只复制通过校验的 `scrcpy-server`、`SOURCE.json` 和 `LICENSE`。封装前与安装检查均核对成员和内容。 | `build`、`release-pack` |
 | BUILD-02 | 保留来源 ZIP，在 Windows 重建步骤对 WinUSB 根集线器配置指针表使用零初始化。用实际编译输入提取分配与释放代码，在本机 C 测试中注入首、次分配失败及成功析构。 | `host-libusb`、[来源与摘要](../harmony-host-provenance.md) |
 
-使用 LLVM-MinGW 20250114 UCRT 先复现旧 DLL，再连续两次生成相同的新 DLL，SHA-256 为 `08ffa236129f7d2812f4967595cb292f46d742c3833c34a14ec7c5b18ae07137`。对比导出符号和依赖模块，90 个 `libusb_*` 导出均保留。尚未在 Windows 加载该 DLL。
+使用 LLVM-MinGW 20250114 UCRT 先复现旧 DLL，再连续两次生成相同的新 DLL，SHA-256 为 `08ffa236129f7d2812f4967595cb292f46d742c3833c34a14ec7c5b18ae07137`。对比导出符号和依赖模块，90 个 `libusb_*` 导出均保留。[Windows 托管机复验](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48925597495)确认 HDC 能加载新 DLL 并枚举空清单，物理 USB 设备仍待验收。
 
 ### 增量打包复核
 
@@ -93,6 +93,8 @@ electron-builder 将平台级的纯排除列表当作新的匹配器，隐式加
 
 - **CORE-02**　共享会话中，A 等待鸿蒙触控连接时释放租约，实际写入 0 次却让 B 和 GUI 都无法继续操作。鸿蒙触控、键盘、文本及 Android 后端在首次写入前回报派发状态。新增控制器与实际适配器的组合测试，确认撤销未派发动作后其他所有者仍可输入，派发后未确认时仍抬起触点并隔离队列。
 - **CORE-03**　签名助手已启动但还未取得安装许可，设备忙或签名失败会导致后续自动续期被跳过。现以助手写出安装许可为界。回归覆盖等待期后重新续期、授权前后取消、授权后丢失回执和保留历史待核对标记。
+
+补修提交 `eefe3638` 新增 11 项回归，原运行时审查者重放两项复现，确认阻塞均已解除。
 
 首版的 [Linux CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48925025075) 与 [Windows HDC 测试](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48925025068) 通过。Windows 托管环境实测了 HDC 加载随包 DLL 并枚举空清单，未接入物理 USB 设备。
 
