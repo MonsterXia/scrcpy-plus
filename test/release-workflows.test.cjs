@@ -16,7 +16,10 @@ const uses = (steps, name) => steps.find(step => step.uses?.startsWith(name + '@
 test('desktop builds restore only the optional HDC cache before verified initialization', () => {
   const [cache] = action('hdc-cache')
   assert.match(cache.uses, /^actions\/cache@[a-f0-9]{40}$/)
-  assert.equal(cache.if, "vars.CACHE_OPENHARMONY_HDC == 'true'")
+  assert.equal(cache.if, "env.CACHE_OPENHARMONY_HDC == 'true'")
+  for (const name of ['ci', 'build', 'hdc-libusb']) {
+    assert.equal(workflow(name).env.CACHE_OPENHARMONY_HDC, '${{ vars.CACHE_OPENHARMONY_HDC }}')
+  }
   assert.equal(cache.with.path, 'resources/hdc-cache')
   for (const key of ['runner.os', 'runner.arch', 'vendor/harmony-host/sdk.json', 'vendor/harmony-host/members.json']) {
     assert.ok(cache.with.key.includes(key))

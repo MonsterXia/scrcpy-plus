@@ -220,6 +220,19 @@ test('resigning can only change the trailing signature and its derived lengths',
   assert.throws(() => compareSignedHdc(original, Buffer.concat([signed, Buffer.of(1)])), /outside/)
 })
 
+test('Intel HDC accepts the SDK 16 KiB alignment and a 4 KiB re-signature', async () => {
+  const { compareSignedHdc } = await import('../script/audit-harmony-native.mjs')
+  const original = image(8000)
+  original.writeUInt32LE(0x01000007, 4)
+  assert.equal(compareSignedHdc(original, original), 16384)
+  const signed = image(9000)
+  signed.writeUInt32LE(0x01000007, 4)
+  signed.writeBigUInt64LE(24576n, 64)
+  assert.equal(compareSignedHdc(original, signed), 16384)
+  signed.writeBigUInt64LE(28672n, 64)
+  assert.throws(() => compareSignedHdc(original, signed), /outside its signature/)
+})
+
 test('signed mode requires a pinned original, unchanged content and a passing system verification', async t => {
   const { audit, resolve, originalHdc } = await fixture(t, 'darwin-arm64', true)
   const signed = image(8000)

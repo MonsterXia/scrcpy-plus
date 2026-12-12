@@ -12,6 +12,10 @@ on:
       - '.github/workflows/hdc-libusb.yml'
 permissions:
   contents: read
+
+env:
+  CACHE_OPENHARMONY_HDC: ${{ vars.CACHE_OPENHARMONY_HDC }}
+
 jobs:
   windows:
     runs-on: windows-latest

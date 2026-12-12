@@ -2,7 +2,7 @@
 
 ## MIT 主许可迁移（2026-12-13）
 
-**两个里程碑均待验收。** [主干 `94cc7ae0`](https://github.com/MonsterXia/scrcpy-plus/commit/94cc7ae0da1fc5a1ece146b1acc3764e6ccf4c2d) 已对项目有权授权的自有实现、独立 CLI/MCP 和 iOS 签名器主包采用 MIT。桌面组合应用仍按 AGPL-3.0 分发。[#362](https://github.com/MonsterXia/scrcpy-plus/pull/362) 在 `e5459182` 同步 #87、#109 原创部分的 MIT 授权及署名。
+**两个里程碑均待验收。** [主干 `94cc7ae0`](https://github.com/MonsterXia/scrcpy-plus/commit/94cc7ae0da1fc5a1ece146b1acc3764e6ccf4c2d) 已对项目有权授权的自有实现、独立 CLI/MCP 和 iOS 签名器主包采用 MIT。桌面组合应用仍按 AGPL-3.0 分发。[#362](https://github.com/MonsterXia/scrcpy-plus/pull/362) 已合入主干（`775d7142`），同步 #87、#109 原创部分的 MIT 授权及署名。
 
 | 里程碑 | 下一步 | 完成依据 |
 | --- | --- | --- |
@@ -13,7 +13,7 @@
 
 ## 鸿蒙主机与设备资源核查（2026-12-13）
 
-任务 C 已在工作区切换到 [OpenHarmony 官方 SDK Toolchains 26.0.0.38](docs/maintenance/hdc-distribution-provenance.md#官方预编译-hdc)。三平台 ZIP、原件及声明比对通过，[本地缓存](docs/build-guide.md)可离线恢复 HDC。Windows 实测 HDC 3.2.0f 加载项目重建库，CLI 与 hdckit 均返回空列表。Node 24.24.0 下定向回归 468 项通过、10 项跳过。下一步核准 SDK 拆分分发和重签范围，复验 macOS、USB 真机、转发与安装升级。
+任务 C 已切换到 [OpenHarmony 官方 SDK Toolchains 26.0.0.38](docs/maintenance/hdc-distribution-provenance.md#官方预编译-hdc)。三平台 ZIP、原件及声明比对通过，[本地缓存](docs/build-guide.md)可离线恢复 HDC。Windows 实测 HDC 3.2.0f 加载项目重建库，CLI 与 hdckit 均返回空列表。Node 24.24.0 下定向回归 469 项通过、10 项跳过。三平台离线并发恢复与装配核验通过，两份 macOS 原件均通过签名区外字节自比对。下一步核准 SDK 拆分分发和重签范围，复验 macOS、USB 真机、转发与安装升级。
 
 ### 切换前的核查
 
