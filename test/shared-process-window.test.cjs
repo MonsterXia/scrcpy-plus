@@ -148,11 +148,13 @@ test('list and totals share a pending sample, preserve provider order and retry 
   const rows = await list
   assert.deepEqual(providerEvents, ['begin', 'end', 'extra'])
   assert.deepEqual(
-    Array.from(rows, row => [row.pid, row.name, row.cpu, row.memory, row.webContentsId]),
+    Array.from(rows, row => [
+      row.pid, row.name, row.cpu, row.memory, row.webContentsId, row.managed, row.creationTime,
+    ]),
     [
-      [10, 'mainProcess', 10, 4096, undefined],
-      [25, 'Selected window', 16, 1024, 5],
-      [30, 'Worker', 2, 128, undefined],
+      [10, 'mainProcess', 10, 4096, undefined, true, 50],
+      [25, 'Selected window', 16, 1024, 5, true, 100],
+      [30, 'Worker', 2, 128, undefined, false, undefined],
     ],
   )
   assert.deepEqual({ ...await totals }, { cpu: 7, memory: 5248 })

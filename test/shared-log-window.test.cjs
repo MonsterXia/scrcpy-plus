@@ -201,20 +201,34 @@ test('opening the tool directly makes its read and clear handlers available', ()
   assert.equal(channels.get('clearLogs')(), 0)
 })
 
-test('only the requesting log window receives its stream ordering marker', () => {
-  const { terminal, windows, events, channels } = fixture()
+test('desktop bridge reads the same history with or without a private stream marker', async () => {
+  const { terminal, windows, process, channels } = fixture()
   terminal.init()
+  process.stdout.write('first\n')
+  process.stderr.write('第二条\n')
   terminal.showWin()
   const sender = windows[0].webContents
+  const ipcRenderer = new EventEmitter()
+  ipcRenderer.invoke = async (channel, ...args) => channels.get(channel)({ sender }, ...args)
+  sender.send = (channel, ...args) => ipcRenderer.emit(channel, {}, ...args)
+  const electron = { ipcRenderer }
+  const main = load('src/preload/main.ts', {
+    electron,
+    'share/preload/main': load('src/share/preload/main.ts', { electron }),
+    'share/preload/util': load('src/share/preload/util.ts', { electron }),
+  }).default
+  const markers = []
+  const unsubscribe = main.on('terminalLogBoundary', (...args) => markers.push(args))
   const other = { send() { assert.fail('another window received a private stream marker') } }
-  channels.get('getLogs')({sender: other}, 'not-a-log-read')
-  channels.get('getLogs')({sender})
-  channels.get('getLogs')({sender}, 'read-snapshot')
-  channels.get('clearLogs')({sender}, 'clear-snapshot')
-  assert.deepEqual(events, [
-    ['terminal', 'terminalLogBoundary', 'read-snapshot'],
-    ['terminal', 'terminalLogBoundary', 'clear-snapshot'],
-  ])
+  channels.get('getLogs')({ sender: other }, 'not-a-log-read')
+  const history = ['first\n', '第二条\n']
+  assert.deepEqual(Array.from(await main.getLogs()), history)
+  assert.deepEqual(markers, [])
+  assert.deepEqual(Array.from(await main.getLogs('read-snapshot')), history)
+  assert.equal(await main.clearLogs('clear-snapshot'), 0)
+  unsubscribe()
+  assert.deepEqual(Array.from(await main.getLogs('after-unsubscribe')), [])
+  assert.deepEqual(markers, [['read-snapshot'], ['clear-snapshot']])
 })
 
 test('a show requested during a close is replayed only after the old window closes', () => {
