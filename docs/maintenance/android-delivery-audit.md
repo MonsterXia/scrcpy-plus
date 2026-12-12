@@ -2,6 +2,14 @@
 
 本次基线为 `e0779695`。检查范围是桌面包里的 `android/scrcpy-server`、来源声明、许可原文和 ASAR 内的署名。主机端 USB binding 继续按[分发检查](android-usb-distribution.md)和[重链接记录](android-usb-relink.md)验收。
 
+## Windows 源码复验
+
+2026-12-12，主干 `bd2aa676`，Git for Windows 2.51.0。重新下载 [Genymobile v3.3.3 对应归档](https://codeload.github.com/Genymobile/scrcpy/tar.gz/e5e58b1b307d92cbe3432431a9e22cd648f8d4d1)，465,194 字节，SHA-256 为 `6cfeed420b106e8449415c8e9adc2724fcc367f8a25822e3397d17f1195b15c7`。上游 100 个文件与 `5dc17797:vendor/scrcpy-server/server` 逐字节相同。下方登记的版权年份差异位于 LICENSE 第 191 行。[v4.0 的 LICENSE](https://github.com/Genymobile/scrcpy/blob/2322868e9e256eb5fce0b3d659ab2a409f29bae1/LICENSE) 与本仓副本相同，Git blob 均为 `3325e9f36a470805cf20e3088d63669bf2a527b9`。该结果确认上游存在相同文本，无法据此确定首次导入者取用的版本。
+
+本机直接扫描工作目录会额外计入 `server/.gradle/` 的 12 个忽略文件，113 项摘要检查会失败。本次保留本地缓存，分别用 `git -c core.autocrlf=false archive --format=zip` 导出 `5dc17797:vendor/scrcpy-server` 和 `bd2aa676:vendor/scrcpy-server` 下的 `server` 至临时根的 `upstream` 和 `candidate`。工具仍按精确目录核查，不忽略任何多余文件。
+
+Windows 下 Git 拒绝了 Node 提供的空设备路径。将[核验脚本](../../script/check-android-server-delivery.mjs)的 `GIT_CONFIG_GLOBAL` 改用 Git 识别的 `/dev/null`，不改变用户配置。调用 `replayServerPatch(root)` 和 `checkVendorTree(result.after)`，新增 1 项、修改 6 项，重放后的 101 个文件完全匹配。Windows 补丁 SHA-256 为 `52f2f11e332754907ca2b62f67b95ff355bc4317c30061fe53b2e48ce21235fb`。仅在内存中将补丁第一条 index 行的文件模式从 `100644` 还原为 Git 记录的 `100755`，就得到[此前 macOS 补丁](#本地实物与对照2026-12-12)的 `f1d9566c…`。干净副本使用本次脚本复跑 `node --test test/android-server-delivery.test.cjs`，14 项通过。没有重新编译 Android 服务端或验收安装包。
+
 ## 两层检查
 
 1. [安装检查](../../script/check-android-usb-package.mjs)调用[服务端检查](../../script/lib/android-server-delivery.mjs)。在原有成员和内容校验之上，要求 `platform-backends.json` 的 `sourceCommit` 和随包 `SOURCE.json` 指向固定的 Genymobile 修订，检查随包 LICENSE 摘要和 ASAR 中唯一的同名许可段落。日志输出来源、服务端和声明摘要。这一步无需 SDK，只证明随包数据相互吻合。

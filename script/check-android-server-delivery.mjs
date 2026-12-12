@@ -43,8 +43,9 @@ export function replayServerPatch(root) {
   const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])]
     .filter(name => before[name] !== after[name]).sort()
   // Keep git apply independent of a surrounding checkout, including release/ inside this repo.
+  // Git for Windows accepts /dev/null here, but rejects Node's Win32 device path.
   const env = { ...process.env, GIT_CEILING_DIRECTORIES: root, GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: os.devNull, GIT_ATTR_NOSYSTEM: '1' }
+    GIT_CONFIG_GLOBAL: '/dev/null', GIT_ATTR_NOSYSTEM: '1' }
   const git = ['-c', 'core.autocrlf=false']
   const diff = spawnSync('git', [
     ...git, 'diff', '--no-index', '--no-prefix', '--binary', '--full-index', '--no-renames',

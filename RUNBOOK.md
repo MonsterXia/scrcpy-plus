@@ -4,6 +4,10 @@
 
 [#349](https://github.com/MonsterXia/scrcpy-plus/pull/349) 将[开发者镜像](docs/maintenance/ios-ddi-images.md#接入与冻结复验)与[原生 USB 流](docs/maintenance/ios-usb-stream.md#构建与实物)合并验收。原转发层可能在取消后补发数据，因此两项随同一 PR 交付。合入点 `73880b57`。[签名器来源](https://github.com/MonsterXia/scrcpy-plus/pull/354)与[安装清点](https://github.com/MonsterXia/scrcpy-plus/pull/355)也已合入。Windows x64 和 macOS arm64 的[开发安装包](docs/maintenance/ios-frozen-inventory.md#两平台干净安装与升级结果)均未检出历史 11 个受限 Python 根或两份冲突版本，另一次 dev.5 升级通过。已配对 iOS 27.2.1 真机通过进程查询和 Safari 启动。桌面及签名器仍阻止 MIT 候选打包。下一步补真实冷挂载、旧设备、升级回退和同一发行提交的正式成品复验，继续核准历史来源与发行材料。根许可不变。
 
+## MIT 迁移来源核查（2026-12-12）
+
+基线 `bd2aa676`。[来源核查表](docs/maintenance/mit-source-audit.md)记录 HDC、Hypium、HOScrcpy、WDA 和关联交付材料。六个视频库在华为云 wheel 中均找到相同字节，生产代理与取得的同名旧版不同。HDC 镜像和 WDA 的实际构建材料已核对，授权与随包声明仍有缺口。Windows 补丁重放兼容性已修复，干净导出的 Android 101 个文件均匹配。定向 Node 30 项通过、2 项按平台跳过，WDA Python 15 项通过。下一步核准或替换原生文件和标识、补声明并复验同提交正式包。根许可不变。
+
 ## MIT 迁移开发者镜像（2026-12-12）
 
 基线 [#348](https://github.com/MonsterXia/scrcpy-plus/pull/348) 的 `fc0bd117`。Runner 改用[本地镜像服务与票据客户端](docs/maintenance/ios-ddi-images.md#接入与冻结复验)。macOS arm64 助手的受限导入根由 6 个降到 3 个。已验证 iOS 27.2.1 真机已挂载路径，冷挂载只经合成服务测试。下一步替换 USB 隧道的 TCP 实现，补测多版本冷挂载、Windows、安装版与升级回退。
