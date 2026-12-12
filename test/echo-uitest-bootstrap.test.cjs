@@ -58,7 +58,7 @@ async function bootstrap(t, pause, fail, { target, rpc, nativeStop, afterDispatc
         if (result !== undefined) return result
         if (command.startsWith('if [ -f /data/local/tmp/agent.so ]')) {
           if (pause === 'inventory') { started.resolve(); await resume.promise }
-          return 'UITEST_AGENT_LIBRARY@v1.1.0\nUITEST_AGENT_INSPECTED'
+          return 'UITEST_AGENT_LIBRARY@v1.1.3\nUITEST_AGENT_INSPECTED'
         }
         return ''
       },

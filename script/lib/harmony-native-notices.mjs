@@ -26,8 +26,13 @@ export async function harmonyNativeNotices(root, platform = process.platform, ar
   }
   const hdcFile = platform === 'win32' ? 'hdc.exe' : 'hdc'
   const usbFile = platform === 'win32' ? 'libusb_shared.dll' : 'libusb_shared.dylib'
-  const agentFile = 'uitest_agent_v1.1.0.so'
+  const agentFile = `uitest_agent_v${agent.version}.so`
+  const wheelLicense = 'xdevice-devicetest-LICENSE'
   const manifest = JSON.parse(await checked(video, 'manifest.json', pins.videoManifest))
+  if (agent.sha256 !== manifest.wheel.sha256 || !members[agent.sha256]?.[agentFile] ||
+      members[agent.sha256][wheelLicense] !== pins.wheelLicense) {
+    throw new Error('Hypium wheel or members differ from the notice inputs')
+  }
   const sections = [
     [
       `OpenHarmony Device Connector (HDC) — ${hdc.target}`,
@@ -52,16 +57,18 @@ export async function harmonyNativeNotices(root, platform = process.platform, ar
       ] : []),
     ].join('\n'),
     [
-      'Hypium UITest device agent 1.1.0',
+      `Hypium UITest device agent ${agent.version} (ARM64)`,
       agent.url,
-      `Archive SHA-256 ${agent.sha256}`,
+      `Wheel SHA-256 ${agent.sha256}`,
+      agent.sourcePaths[agentFile],
       `uitestkit_sdk/${agentFile} SHA-256 ${members[agent.sha256][agentFile]}`,
-      'The mirror README identifies https://developer.huawei.com/consumer/cn/download/deveco-testing-hypium',
+      `uitestkit_sdk/${wheelLicense} SHA-256 ${pins.wheelLicense}`,
+      `The wheel license is reproduced below from ${agent.sourcePaths[wheelLicense]}.`,
       'The desktop may install this agent as /data/local/tmp/agent.so via HDC.',
-      'The mirror ZIP contains no license. Permission to redistribute this build and copy it to devices remains unverified.',
+      'Permission to redistribute this build and copy it to devices remains unverified.',
       '',
-      'Embedded cJSON — version arguments 1.7.15, exact build and patches unknown',
-      'https://github.com/DaveGamble/cJSON/blob/d348621ca93571343a56862df7de4ff3bc9b5667/LICENSE',
+      'Embedded cJSON — version arguments 1.7.18, exact build and patches unknown',
+      'https://github.com/DaveGamble/cJSON/blob/acc76239bee01d8e9c858ae2cab296704e52d916/LICENSE',
       'This notice covers cJSON only. It grants no rights to the rest of the agent.',
       await checked(host, 'hypium-cjson-LICENSE', pins.hypiumCjson),
     ].join('\n'),
@@ -83,10 +90,10 @@ export async function harmonyNativeNotices(root, platform = process.platform, ar
       await checked(video, 'LICENSE', pins.videoLicense),
       '',
       `The files listed above match the wheel members under ${manifest.wheel.prefix} byte for byte.`,
-      'The following license accompanies the wheel. Its scope for the extracted video libraries,',
-      'embedded components and deployment to devices remains unverified. It does not document the Hypium agent above.',
-      'xdevice_devicetest-26.0.0.500.dist-info/licenses/LICENSE',
-      await checked(video, 'xdevice-devicetest-LICENSE', pins.wheelLicense),
+      'The following license accompanies the wheel. Its scope for the extracted Hypium agent,',
+      'video libraries, embedded components and deployment to devices remains unverified.',
+      agent.sourcePaths[wheelLicense],
+      await checked(video, wheelLicense, pins.wheelLicense),
       '',
       await checked(video, 'embedded-reference-notices.txt', pins.videoReferences),
     ].join('\n'),

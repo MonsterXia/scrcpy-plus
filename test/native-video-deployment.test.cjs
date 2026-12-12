@@ -38,6 +38,36 @@ async function fixture({ hashFails = false, firstFails = true, resourcesDir } = 
 
 // Real archive bytes, simulated device and stream. No ELF is loaded.
 const archives = process.env.SCRCPY_PLUS_HARMONY_DEVICE_ARCHIVES
+if (archives) test('cold init shares one verified wheel and rejects a different input for either component', async t => {
+  const fs = require('node:fs/promises')
+  const { pathToFileURL } = require('node:url')
+  const { deviceArchives, prepareArchive } = await import('../script/resources.mjs')
+  const { prepareNativeResources, validateNativeResources } = await import('../script/native-video-resources.mjs')
+  const manifest = require('../vendor/native-video/manifest.json')
+  const root = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'device wheel '))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  const [, kit] = deviceArchives('win32', 'x64')
+  const input = pin => path.join(archives, path.basename(pin.url))
+  const local = { ...kit, url: pathToFileURL(input(kit)).href }
+  const wheel = await prepareArchive(root, local)
+  const dir = path.join(root, 'native-video')
+  const changed = Buffer.from(wheel)
+  changed[4096] ^= 1
+  const other = path.join(root, 'changed.whl')
+  await fs.writeFile(other, changed)
+  await assert.rejects(prepareArchive(path.join(root, 'other'),
+    { ...kit, url: pathToFileURL(other).href }), /checksum mismatch/)
+  for (const invalid of [changed, await fs.readFile(input(manifest))]) {
+    await assert.rejects(prepareNativeResources(undefined, dir, { wheel: invalid }), /archive integrity/)
+  }
+  await prepareNativeResources(undefined, dir, { wheel })
+  await validateNativeResources(dir, manifest)
+  const agentDir = path.join(root, kit.directory)
+  assert.deepEqual((await fs.readdir(agentDir)).sort(), Object.keys(kit.sourcePaths).sort())
+  const license = 'xdevice-devicetest-LICENSE'
+  assert.deepEqual(await fs.readFile(path.join(agentDir, license)), await fs.readFile(path.join(dir, license)))
+})
+
 if (archives) for (const source of ['wheel', 'sdk']) {
   test(`${source} deploys all six reviewed files one at a time and cleans each failed attempt`, async t => {
     const fs = require('node:fs/promises')

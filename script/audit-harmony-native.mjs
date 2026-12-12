@@ -125,7 +125,8 @@ export async function auditHarmonyNative(resources, target, { originalHdc, works
           continue
         }
         const library = group === 'native-video' && libraries.get(name)
-        const source = group === 'hdc' ? 'toolchains/' + name : group !== 'native-video' ? name :
+        const source = group === 'hdc' ? 'toolchains/' + name :
+          group === 'uitestkit_sdk' ? archivePins[group].sourcePaths[name] :
           library ? archivePins['native-video'].prefix + name : 'vendor/' + relative
         const bytes = await readRegular(file)
         const record = { path: relative, source, expectedSha256, size: bytes.length, sha256: sha256(bytes) }

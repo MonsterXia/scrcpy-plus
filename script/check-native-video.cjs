@@ -78,8 +78,8 @@ if (!process.versions.electron) {
     }
     target = client.getTarget(keys[0])
     initialForwards = await target.listForwards()
-    driver = new CaptureUiDriver(target, path.join(root, 'resources/uitestkit_sdk/uitest_agent_v1.1.0.so'),
-      '1.1.0', CaptureUiDriver.bundledAgentSha256)
+    driver = new CaptureUiDriver(target, path.join(root, 'resources/uitestkit_sdk', CaptureUiDriver.bundledAgentFile),
+      CaptureUiDriver.bundledAgentVersion, CaptureUiDriver.bundledAgentSha256)
     driver.nativeVideo = native
     ipcMain.handle('probe-create', () => 'probe-session')
     ipcMain.handle('probe-size', () => driver.getDisplaySize())

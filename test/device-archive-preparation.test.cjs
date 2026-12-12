@@ -26,10 +26,19 @@ test('resource selection follows the existing HDC platform and architecture mapp
     assert.deepEqual(Object.keys(hdc.sizes).sort(), pair)
     assert.deepEqual(Object.keys(hdc.members).sort(), pair)
     assert.equal(sdk.directory, 'uitestkit_sdk')
-    assert.equal(sdk.size, 56917)
+    const { wheel } = require('../vendor/native-video/manifest.json')
+    const { UiDriver } = require('hdckit')
+    assert.equal(sdk.size, wheel.size)
+    assert.equal(sdk.url, wheel.url)
+    assert.equal(sdk.sha256, wheel.sha256)
+    assert.equal(sdk.version, UiDriver.bundledAgentVersion)
+    assert.equal(require('../vendor/harmony-host/members.json')[sdk.sha256][UiDriver.bundledAgentFile],
+      UiDriver.bundledAgentSha256)
     assert.deepEqual(Object.keys(sdk.sizes).sort(), Object.keys(require('../vendor/harmony-host/members.json')[sdk.sha256]).sort())
-    assert.ok(sdk.url.endsWith('/echo/uitestkit_sdk-1.1.0.zip'))
-    assert.match(sdk.url, /\/[a-f0-9]{40}\//)
+    assert.deepEqual(sdk.sourcePaths, {
+      'uitest_agent_v1.1.3.so': 'devicetest/res/prototype/native/uitest_agent_v1.1.3.so',
+      'xdevice-devicetest-LICENSE': 'xdevice_devicetest-26.0.0.500.dist-info/licenses/LICENSE',
+    })
     for (const archive of [hdc, sdk]) {
       assert.match(archive.sha256, /^[a-f0-9]{64}$/)
     }
@@ -139,11 +148,11 @@ test('Hypium verifies every selected member before replacing a cached agent', as
   t.after(() => fs.rm(root, { recursive: true, force: true }))
   const zip = path.join(root, 'kit.zip')
   const directory = path.join(root, kit.directory)
-  const agent = 'uitest_agent_v1.1.0.so'
-  const selected = [[agent, 'current'], ['README.md', 'source'], ['minUiTestVersion.txt', '4.1.4.0']]
+  const agent = 'uitest_agent_v1.1.3.so'
+  const selected = [[agent, 'current'], ['xdevice-devicetest-LICENSE', 'license']]
   const sha = bytes => createHash('sha256').update(bytes).digest('hex')
   const install = async (entries, overrides = {}) => {
-    const data = toolchainsZip(entries, '')
+    const data = toolchainsZip(entries.map(([file, text]) => [kit.sourcePaths[file] ?? file, text]), '')
     await fs.writeFile(zip, data)
     return prepareArchive(root, {
       ...kit, url: pathToFileURL(zip).href, size: data.length, sha256: sha(data),
@@ -155,17 +164,30 @@ test('Hypium verifies every selected member before replacing a cached agent', as
   await fs.mkdir(directory)
   const output = path.join(directory, agent)
   await fs.writeFile(output, 'previous')
+  const minimum = path.join(directory, 'minUiTestVersion.txt')
+  const readme = path.join(directory, 'README.md')
+  await fs.writeFile(minimum, '4.1.4.0')
+  await fs.writeFile(readme, 'user notes')
   await assert.rejects(install(selected, { sizes: {} }), /member pins/)
+  await assert.rejects(install(selected, { sourcePaths: { [agent]: agent } }), /member pins/)
+  await assert.rejects(install(selected, { sourcePaths: { [agent]: agent, 'xdevice-devicetest-LICENSE': agent } }), /member pins/)
   await assert.rejects(install(selected, { members: { [agent]: sha('current') } }), /member pins/)
-  await assert.rejects(install(selected.slice(0, 2)), /missing/)
+  await assert.rejects(install(selected.slice(0, 1)), /missing/)
+  await assert.rejects(install([['other/' + agent, 'current'], selected[1]]), /missing/)
   await assert.rejects(install([...selected, selected[0]]), /Duplicate/)
   for (const [name] of selected) {
     await assert.rejects(install(selected.map(([file, text]) => [file, file === name ? 'x'.repeat(text.length) : text])), /integrity/)
     assert.equal(await fs.readFile(output, 'utf8'), 'previous')
   }
-  await install([...selected, ['uitest_agent_v1.1.3.so', 'unused']])
-  assert.deepEqual((await fs.readdir(directory)).sort(), selected.map(([file]) => file).sort())
+  assert.equal(await fs.readFile(minimum, 'utf8'), '4.1.4.0')
+  const wheel = await install([...selected, ['uitest_agent_v1.1.0.so', 'unused'], ['other/' + agent, 'wrong']])
+  assert.deepEqual(wheel, await fs.readFile(zip))
+  assert.deepEqual((await fs.readdir(directory)).sort(), ['README.md', ...selected.map(([file]) => file)].sort())
   assert.equal(await fs.readFile(output, 'utf8'), 'current')
+  await fs.writeFile(minimum, '4.1.4.0')
+  await install(selected, { url: pathToFileURL(path.join(root, 'absent.whl')).href })
+  await assert.rejects(fs.stat(minimum), { code: 'ENOENT' })
+  assert.equal(await fs.readFile(readme, 'utf8'), 'user notes')
 })
 
 test('preparation verifies before installation and cleans up after failure or retry', async t => {

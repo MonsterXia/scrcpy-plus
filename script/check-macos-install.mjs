@@ -55,7 +55,8 @@ try {
   }
   for (const file of [executable, path.join(application, 'Contents/Info.plist'),
     path.join(resources, 'app.asar'), hdc,
-    path.join(resources, 'uitestkit_sdk/uitest_agent_v1.1.0.so')]) {
+    path.join(resources, 'uitestkit_sdk/uitest_agent_v1.1.3.so'),
+    path.join(resources, 'uitestkit_sdk/xdevice-devicetest-LICENSE')]) {
     assert.ok((await stat(file)).size > 0, `Missing or empty installed file: ${file}`)
   }
   for (const name of ['Assets.car', 'icon.icns']) {

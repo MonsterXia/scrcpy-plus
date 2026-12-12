@@ -16,9 +16,9 @@ OLD = "raw.githubusercontent.com-5.0.7.200.tar.gz"
 SDIST = "xdevice-devicetest-6.0.5.200.tar.gz"
 WHEEL = "xdevice_devicetest-26.0.0.500-py3-none-any.whl"
 OHOS = "xdevice_ohos-26.0.0.500-py3-none-any.whl"
-CURRENT = "ab6ce651dea56af00cff98907856a6a640ab0f63f0c911ed1c67be957fa91c5b"
+HISTORICAL = "ab6ce651dea56af00cff98907856a6a640ab0f63f0c911ed1c67be957fa91c5b"
 OTHER = "950df1c67e0e611808c05a6f85589e93488278a5e4e20b6573665b247fe2da27"
-CANDIDATE = "6a76d6047b367b0e00be627daf212d3baa5b20566131cbe298abe7cdf6639b53"
+CURRENT = "6a76d6047b367b0e00be627daf212d3baa5b20566131cbe298abe7cdf6639b53"
 CJSON_LICENSE = "a36dda207c36db5818729c54e7ad4e8b0c6fba847491ba64f372c1a2037b6d5c"
 CJSON_NAMES = "a914ad2c3b03f94fb7ce9912334a677d3e28d9b82933f6fd0e8615330e964c14"
 # Reference sources only. The 1.7.15 files also match OpenHarmony-v4.0-Release.
@@ -204,15 +204,18 @@ def compare(directory, cjson_directory=None):
     for archive in (package, sdist):
         notices = [data for name, data in archive.items() if re.search("license|notice|copyright", name, re.I)]
         check(notices == [license_text], "package license")
-    current = dict(members(directory / MIRROR))["uitest_agent_v1.1.0.so"]
+    historical = dict(members(directory / MIRROR))["uitest_agent_v1.1.0.so"]
     old_path = "xdevice-devicetest-5.0.7.200/res/prototype/native/uitest_agent_v1.1.0.so"
     other = dict(members(directory / OLD))[old_path]
     path = "res/prototype/native/uitest_agent_v1.1.3.so"
-    candidate = package["devicetest/" + path]
-    check(candidate == sdist["xdevice-devicetest-6.0.5.200/" + path], "candidate")
-    baseline = elf(current, CURRENT, 80024, b"240809070518Z", "1.7.15")
+    current = package["devicetest/" + path]
+    check(current == sdist["xdevice-devicetest-6.0.5.200/" + path], "production 1.1.3")
+    print("Production 1.1.3 from", WHEEL)
+    baseline = elf(current, CURRENT, 80796, b"241127013306Z", "1.7.18")
+    print("Historical dev.5 1.1.0 from", MIRROR)
+    check(elf(historical, HISTORICAL, 80024, b"240809070518Z", "1.7.15") == baseline, "dev.5 names")
+    print("Other 1.1.0 from the 5.0.7.200 copy")
     check(elf(other, OTHER, 80020, b"240809083101Z", "1.7.15") == baseline, "5.0.7 names")
-    check(elf(candidate, CANDIDATE, 80796, b"241127013306Z", "1.7.18") == baseline, "candidate names")
     check(tuple(map(len, baseline)) == (8, 122, 222), "dynamic name counts")
     print("32 archives checked. Matching names: 8 libraries, 122 imports, 222 exports.")
 

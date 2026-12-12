@@ -20,8 +20,12 @@ function fixture(t) {
   }
   const harmony = structuredClone(require('../vendor/harmony-host/members.json'))
   for (const members of Object.values(harmony)) {
-    const group = Object.hasOwn(members, 'minUiTestVersion.txt') ? 'uitestkit_sdk' : 'hdc'
+    const group = Object.hasOwn(members, 'xdevice-devicetest-LICENSE') ? 'uitestkit_sdk' : 'hdc'
     for (const name of Object.keys(members)) {
+      if (name === 'xdevice-devicetest-LICENSE') {
+        fs.copyFileSync(path.resolve(__dirname, '../vendor/native-video', name), path.join(root, 'resources', group, name))
+        continue
+      }
       fs.writeFileSync(path.join(root, 'resources', group, name), name)
       members[name] = require('node:crypto').createHash('sha256').update(name).digest('hex')
     }
@@ -101,7 +105,7 @@ function fixture(t) {
   const sha256 = bytes => require('node:crypto').createHash('sha256').update(bytes).digest('hex')
   const nativeManifest = JSON.stringify({
     url: 'https://example.test/sdk.jar', sha256: sha256('sdk'),
-    wheel: { url: 'https://example.test/sample.whl', sha256: sha256('wheel'), prefix: 'recorder/' },
+    wheel: require('../vendor/native-video/manifest.json').wheel,
     libraries: [{ file: 'fixture.so', entry: 'libscrcpy/fixture.so', size: native.length, sha256: sha256(native) }],
   })
   const noticeInputs = {
@@ -189,7 +193,7 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
     'harmony-host/hypium-cjson-LICENSE', 'native-video/xdevice-devicetest-LICENSE']) {
     assert.ok(Buffer.from(notices).includes(fs.readFileSync(path.join(f.root, 'vendor', file))), file)
   }
-  assert.ok(notices.includes('Hypium UITest device agent 1.1.0'))
+  assert.ok(notices.includes('Hypium UITest device agent 1.1.3'))
   assert.ok(notices.includes('native-video/fixture.so SHA-256'))
   const hostUsbNotice = notices.slice(notices.indexOf('HDC host USB library')).split('='.repeat(72))[0]
   for (const name of ['libusb-AUTHORS', 'libusb-COPYING']) {
@@ -270,7 +274,8 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   }
   const hdc = process.platform === 'win32' ? 'hdc.exe' : 'hdc'
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/hdc', hdc), 'utf8'), hdc)
-  assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/uitestkit_sdk/minUiTestVersion.txt'), 'utf8'), 'minUiTestVersion.txt')
+  assert.deepEqual(fs.readdirSync(path.join(f.root, 'dist/resources/uitestkit_sdk')).sort(),
+    ['uitest_agent_v1.1.3.so', 'xdevice-devicetest-LICENSE'])
   assert.equal(fs.readFileSync(path.join(f.root, 'dist/resources/native-video/fixture.so'), 'utf8'), 'native fixture')
   assert.match(fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /native upstream license fixture/)
   assert.deepEqual(fs.readdirSync(path.join(f.root, 'dist/resources/native-video')).sort(),
@@ -296,13 +301,17 @@ test('Harmony notices bind the reviewed references to each target and the exact 
       assert.ok(notices.includes(archive.sha256))
     }
     assert.ok(notices.includes(members[hdc.sha256][platform === 'win32' ? 'hdc.exe' : 'hdc']))
-    assert.ok(notices.includes(members[agent.sha256]['uitest_agent_v1.1.0.so']))
+    assert.ok(notices.includes(members[agent.sha256]['uitest_agent_v1.1.3.so']))
     const agentSection = notices.slice(notices.indexOf('Hypium UITest device agent')).split('='.repeat(72))[0]
     assert.ok(agentSection.includes('/data/local/tmp/agent.so'))
     assert.match(agentSection, /Permission to redistribute this build and copy it to devices remains unverified/)
     assert.ok(agentSection.includes(fs.readFileSync('vendor/harmony-host/hypium-cjson-LICENSE', 'utf8')))
     assert.match(agentSection, /Copyright \(c\) 2009-2017 Dave Gamble and cJSON contributors/)
-    assert.doesNotMatch(agentSection, /xdevice_devicetest|1\.1\.3/)
+    assert.ok(agentSection.includes('devicetest/res/prototype/native/uitest_agent_v1.1.3.so'))
+    assert.ok(agentSection.includes('xdevice_devicetest-26.0.0.500.dist-info/licenses/LICENSE'))
+    assert.ok(agentSection.includes(members[agent.sha256]['xdevice-devicetest-LICENSE']))
+    assert.ok(agentSection.includes('version arguments 1.7.18'))
+    assert.doesNotMatch(agentSection, /mirror ZIP|1\.1\.0|1\.7\.15/)
     assert.ok(notices.includes('OpenHarmony SDK Toolchains 26.0.0.38 (API 26, Release) — HDC 3.2.0f'))
     assert.ok(notices.includes('toolchains/NOTICE.txt SHA-256 ' + hdc.noticeSha256))
     assert.ok(notices.includes(fs.readFileSync('vendor/harmony-host/sdk-notices.txt', 'utf8')))
@@ -457,10 +466,10 @@ test('distribution rejects a changed Harmony library or missing SDK member', t =
   assert.notEqual(corrupt.status, 0)
   assert.match(corrupt.stderr, /Harmony resource checksum mismatch/)
   fs.writeFileSync(file, original)
-  fs.unlinkSync(path.join(f.root, 'resources/uitestkit_sdk/minUiTestVersion.txt'))
+  fs.unlinkSync(path.join(f.root, 'resources/uitestkit_sdk/xdevice-devicetest-LICENSE'))
   const missing = f.run()
   assert.notEqual(missing.status, 0)
-  assert.match(missing.stderr, /minUiTestVersion\.txt/)
+  assert.match(missing.stderr, /xdevice-devicetest-LICENSE/)
   assert.equal(fs.existsSync(path.join(f.root, 'dist/package.json')), false)
 })
 
@@ -495,12 +504,12 @@ test('pack input inspection rejects drift after a successful build', async t => 
   fs.writeFileSync(extra, 'old build')
   await assert.rejects(verify, /Unexpected staged members/)
   fs.unlinkSync(extra)
-  const agent = path.join(staged, 'uitestkit_sdk', 'uitest_agent_v1.1.0.so')
+  const agent = path.join(staged, 'uitestkit_sdk', 'uitest_agent_v1.1.3.so')
   fs.writeFileSync(agent, 'changed after staging')
   await assert.rejects(verify, /Harmony resource checksum mismatch/)
   fs.unlinkSync(agent)
   if (process.platform !== 'win32') {
-    fs.symlinkSync(path.join(f.root, 'resources/uitestkit_sdk/uitest_agent_v1.1.0.so'), agent)
+    fs.symlinkSync(path.join(f.root, 'resources/uitestkit_sdk/uitest_agent_v1.1.3.so'), agent)
     await assert.rejects(verify, /Expected a regular file/)
   }
 })

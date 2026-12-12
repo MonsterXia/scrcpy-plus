@@ -21,16 +21,19 @@ async function sample(version) {
   if (!archives) return Buffer.from(`UITEST_AGENT_LIBRARY@v${version}\n`)
   const { extractPinnedMembers } = await import('../script/lib/pinned-zip.mjs')
   const { deviceArchives } = await import('../script/resources.mjs')
-  const [, kit] = deviceArchives('win32', 'x64')
-  const wheel = require('../vendor/native-video/manifest.json').wheel
-  const current = version === '1.1.0'
-  const pin = current ? kit : wheel
   const file = `uitest_agent_v${version}.so`
-  const member = current ? file : 'devicetest/res/prototype/native/' + file
-  const sha256 = current ? UiDriver.bundledAgentSha256 : '6a76d6047b367b0e00be627daf212d3baa5b20566131cbe298abe7cdf6639b53'
+  // The old mirror is an upgrade fixture only. The current input follows init.
+  const old = version === '1.1.0'
+  const pin = old ? {
+    url: 'uitestkit_sdk-1.1.0.zip',
+    sha256: '6788c9859eab844adc70b80368fc45639aa73d3d551728913bf570d16f4b6187',
+  } : deviceArchives('win32', 'x64')[1]
+  const member = old ? file : pin.sourcePaths[file]
+  const sha256 = old ? 'ab6ce651dea56af00cff98907856a6a640ab0f63f0c911ed1c67be957fa91c5b' : UiDriver.bundledAgentSha256
   const data = await fs.readFile(path.join(archives, path.basename(pin.url)))
   assert.equal(createHash('sha256').update(data).digest('hex'), pin.sha256)
-  return extractPinnedMembers(data, new Map([[member, { file, size: 149685, sha256 }]]))[0].bytes
+  const size = old ? 149685 : pin.sizes[file]
+  return extractPinnedMembers(data, new Map([[member, { file, size, sha256 }]]))[0].bytes
 }
 
 async function fixture(t) {
@@ -47,7 +50,7 @@ async function fixture(t) {
       await fs.copyFile(local, destination)
     },
   }
-  const driver = new UiDriver(target, candidate, '1.1.3')
+  const driver = new UiDriver(target, candidate, undefined, archives ? UiDriver.bundledAgentSha256 : undefined)
   driver.shell = async command => {
     // Use the fixture as the working directory so Git sh needs no Windows path conversion.
     const local = command.replaceAll('/data/local/tmp', '.')
@@ -62,11 +65,28 @@ async function fixture(t) {
 
 test('a changed cached agent is rejected before staging or transferring it', async () => {
   const target = { sendFile: () => assert.fail('unexpected transfer') }
-  const driver = new UiDriver(target, __filename, '1.1.0', UiDriver.bundledAgentSha256)
+  const driver = new UiDriver(target, __filename, undefined, UiDriver.bundledAgentSha256)
   const replies = ['absent', 'UITEST_AGENT_MISSING']
   await assert.rejects(driver.updateSdk(async () => replies.shift(),
     () => assert.fail('unexpected staging')), /Unexpected cached UITest agent/)
 })
+
+for (const allowRestart of [true, false]) {
+  test(`a stale replacement cannot interrupt a running 1.1.0 daemon (allowRestart=${allowRestart})`, async () => {
+    const driver = new UiDriver({}, __filename, undefined, UiDriver.bundledAgentSha256)
+    driver.allowDaemonRestart = allowRestart
+    const calls = []
+    driver.shell = async command => {
+      calls.push(command)
+      return command === 'pidof uitest' ? '42' : 'UITEST_AGENT_LIBRARY@v1.1.0\nUITEST_AGENT_INSPECTED'
+    }
+    await assert.rejects(driver.start(), /Unexpected cached UITest agent/)
+    assert.equal(calls.length, 2)
+    assert.equal(calls[0], 'pidof uitest')
+    assert.match(calls[1], /grep -a UITEST_AGENT_LIBRARY/)
+    assert.equal(driver.port, 0)
+  })
+}
 
 test('cold installation publishes the requested bytes and releases staging', posix, async t => {
   const f = await fixture(t)

@@ -5,7 +5,7 @@ const { UiDriver } = require('hdckit')
 
 const agent = '/data/local/tmp/agent.so'
 const sdkPath = __filename
-const current = 'UITEST_AGENT_LIBRARY@v1.1.1\nUITEST_AGENT_INSPECTED\n'
+const current = 'UITEST_AGENT_LIBRARY@v1.1.3\nUITEST_AGENT_INSPECTED\n'
 const old = 'UITEST_AGENT_LIBRARY@v1.1.0\nUITEST_AGENT_INSPECTED\n'
 const cold = ['test mode', 'launch']
 const writing = ['snapshot', 'inspect again', 'stage agent', 'upload agent', 'publish agent', 'cleanup']
@@ -66,7 +66,7 @@ function fixture({ pids = '', inspection = current, failAt, stagingReply = 'UITE
       return [{ local: 'tcp:65001', remote: 'tcp:8012' }]
     },
   }
-  const driver = new UiDriver(target, sdkPath, '1.1.1')
+  const driver = new UiDriver(target, sdkPath)
   return { driver, calls, failure }
 }
 

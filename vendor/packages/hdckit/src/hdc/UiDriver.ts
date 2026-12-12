@@ -1,6 +1,6 @@
 import path from 'path'
 import { inspectAgentCommand, requiresAgentUpdate } from './agentCompatibility'
-import { replaceAgentFile } from './agentInstall'
+import { checkedAgentDigest, replaceAgentFile } from './agentInstall'
 import Target from './Target'
 import { controlPort, type ControlForward } from './controlPort'
 import { readDaemonPids } from './daemonInventory'
@@ -30,16 +30,10 @@ function hypiumCall(api: string, receiver: string | null, args: object) {
   }
 }
 
-// This private package builds to vendor/packages/hdckit/dist/hdc. Share the
-// verified init cache. The packaged desktop supplies its own resource path.
-const SDK_PATH = path.resolve(
-  __dirname,
-  '../../../../../resources/uitestkit_sdk/uitest_agent_v1.1.0.so'
-)
-const SDK_VERSION = '1.1.0'
-
 export default class UiDriver extends Emitter {
-  static readonly bundledAgentSha256 = 'ab6ce651dea56af00cff98907856a6a640ab0f63f0c911ed1c67be957fa91c5b'
+  static readonly bundledAgentVersion = '1.1.3'
+  static readonly bundledAgentFile = `uitest_agent_v${UiDriver.bundledAgentVersion}.so`
+  static readonly bundledAgentSha256 = '6a76d6047b367b0e00be627daf212d3baa5b20566131cbe298abe7cdf6639b53'
   protected allowDaemonRestart = true
   private connection: Connection = null
   #opening?: Promise<Connection>
@@ -59,8 +53,12 @@ export default class UiDriver extends Emitter {
     private readonly sdkSha256 = sdkPath ? undefined : UiDriver.bundledAgentSha256,
   ) {
     super()
-    this.sdkPath = sdkPath || SDK_PATH
-    this.sdkVersion = sdkVersion || SDK_VERSION
+    // This private package builds to vendor/packages/hdckit/dist/hdc. The
+    // packaged desktop supplies its own path to the same verified agent.
+    this.sdkPath = sdkPath || path.resolve(
+      __dirname, '../../../../../resources/uitestkit_sdk', UiDriver.bundledAgentFile
+    )
+    this.sdkVersion = sdkVersion || UiDriver.bundledAgentVersion
   }
   async start(bootstrap?: Bootstrap) {
     const read: ReadCommand = bootstrap
@@ -74,7 +72,13 @@ export default class UiDriver extends Emitter {
       : read
     const pids = await readDaemonPids(read)
     const launched = await prepareDaemon(pids, {
-      needsAgentUpdate: running => this.shouldUpdateSdk(running, read),
+      needsAgentUpdate: async running => {
+        const update = await this.shouldUpdateSdk(running, read)
+        // Do not interrupt an older daemon for a missing or stale replacement.
+        // Installation verifies the input again before sending it.
+        if (running && update && this.sdkSha256) await checkedAgentDigest(this.sdkPath, this.sdkSha256)
+        return update
+      },
       canRestart: () => this.allowDaemonRestart,
       run: write,
       installAgent: () => this.updateSdk(read, write, bootstrap?.check),
