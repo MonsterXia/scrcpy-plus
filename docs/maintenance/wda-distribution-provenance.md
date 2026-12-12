@@ -19,13 +19,21 @@
 | [图标输入](https://github.com/droidrun/WebDriverAgent/commit/8c7a31488b631a538034569e054b7c372df85d1d) | 上游明确用 Mobilerun 标识替换占位图。该提交与锁定版的 `icon-1024.png` 同为 Git blob `d8e0b481feab9adcbb46e2521a085cc9e5ea5e9d`，源图 SHA-256 为 `b1c748818ca6d5569cdf5ae37c95e9625069535db15c9ece2f0b915bd5bdf32e`。作业编译了所在的 Assets.xcassets，两处同名产物摘要一致。未找到单列的品牌许可，发版前核准用途或换成有明确授权的图标并复核两处输出。 |
 | [Tunnel 目标](https://github.com/droidrun/WebDriverAgent/blob/8ce9d6f528e6f6c01bc0fa903b33555842d43571/ThirdParty/README.md) | `FBTunFdFinder.m` 标注改编自 MIT 的 Tun2SocksKit，归档的 ThirdParty 下只有说明文件。两次均未见该目标的编译任务，本次 IPA 无该扩展。库内另有管理代码，不能据此把引擎或嵌套子模块计入本次包。 |
 
-在基线 `bd2aa676`，[生成器](../../script/build-ios-provisioning.mjs)的 WDA 段仅附根 LICENSE。应补列实际署名与以上内嵌组件，让接收人取得 [Apache-2.0 第 4 节](https://www.apache.org/licenses/LICENSE-2.0#redistribution)要求的许可副本。第 4(d) 项涉及作品实际包含的 NOTICE。这里未收到独立 NOTICE，若以后取得则核对其适用内容。现有两份本仓补丁均未修改上述 Apache 文件。
+在基线 `bd2aa676`，WDA 段仅附根 LICENSE，缺少以上内嵌组件的署名及 [Apache-2.0 第 4 节](https://www.apache.org/licenses/LICENSE-2.0#redistribution)要求的许可副本。第 4(d) 项涉及作品实际包含的 NOTICE。这里未收到独立 NOTICE，若以后取得则核对其适用内容。现有两份本仓补丁均未修改上述 Apache 文件。
 
-补充声明应与现有 `vendor/ios-wda/LICENSE` 全文一起交付，覆盖以下来源。这里只记录核对结果，未修改产品声明或打包行为。
+## WDA 随包声明
 
-- WDA 需补列两条版权声明  `Copyright (c) 2018-present, Facebook, Inc.`、`Copyright (c) 2026-present, Droidrun.`，保留原有权利声明及 BSD 条件。标明 Scrcpy Plus 对媒体监听和会话所有权的两处本地修改。
-- 将 `WebDriverAgentLib/Utilities/LRUCache/{LRUCache,LRUCacheNode}.{h,m}` 和 `WebDriverAgentLib/Routing/FBHTTPStatusCodes.h` 对应到 Apache-2.0 全文。后者保留 `Copyright (C) 2013 Neo Visionaries Inc.`。
-- `WebDriverAgentLib/Vendor/CocoaAsyncSocket/GCDAsyncSocket.{h,m}` 对应上述原作者、维护者及 public domain 声明。素材与 Xcode 成品单独处理。
+2026-12-12，在 `c1078a43` 基线上重新下载并校验上述源码归档，逐项比对 139 个编译输入与清单摘要，使用 `node script/ios-wda.mjs fetch` 重放两处补丁并核对产出。[桌面构建](../../script/build-ios-provisioning.mjs)现在将[来源声明](../../vendor/ios-wda/source-attributions.txt)与原版 BSD 及 Apache-2.0 全文写入 `resources/ios-provisioning/THIRD_PARTY_NOTICES.txt` 的 WDA 段。原有 IPA、图标和 Apple 组件均未变动。
+
+- 根 BSD 全文外，保留 Facebook 2018 起及 Droidrun 2026 起的两条版权声明和权利保留行。列明两处修改的文件路径、用途、修改前后摘要和会话补丁摘要。
+- 四份 LRUCache 文件共享同一头注，按原文列一次。另附 Neo Visionaries 的头注。[Apache 官方许可原文](https://www.apache.org/licenses/LICENSE-2.0.txt)共 11,358 字节，与[仓内现有副本](../../vendor/ios-sign/registry/Apache-2.0.txt)逐字节相同，SHA-256 为 `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`。WDA 独立校验这份副本。
+- CocoaAsyncSocket 的头文件和实现文件分别保留原作者注明的 2010 年第三、第四季度，及维护者和 public domain 声明。锁定归档的文件名及内容均未检出 GCDWebServer。
+
+[生成器](../../script/ios-wda-notices.mjs)在复用缓存之前核对来源清单、补丁、两份许可及来源声明的摘要。声明正文与生成器均计入缓存标识。升级 WDA 时，先按上表复核实际编译的文件、引用头、资源与许可，再同步来源声明和摘要。外部 `IOS_WDA_IPA` 的构建来源仍需另验。
+
+[构建回归](../../test/ios-build-cache.test.cjs)在 Windows x64 与 macOS arm64 两种模拟目标上回读 WDA 段及文件清单。逐一截短五份输入均在命中缓存前失败，完整旧输出仍可复用，生成器变更触发重建。回归使用模拟编译和冻结工具。安装版还需从同一提交的两平台产物核对 IPA、WDA 段和整个声明文件的清单摘要。
+
+Windows x64 上两项新回归均通过。工作区两份签名器许可的 CRLF 换行导致既有摘要断言失败。用 `git -c core.autocrlf=false archive` 导出基线输入，确认两份原文与 Git 对象一致，覆盖本次 WDA 相关改动后运行 `node --test test/ios-build-cache.test.cjs test/ios-wda-setup.test.cjs test/ios-usb-stream-notices.test.cjs`，30 项通过，2 项 macOS 专用测试跳过。另复跑文末两组 Python 测试，15 项通过。
 
 ## CI 原件的 19 个文件
 

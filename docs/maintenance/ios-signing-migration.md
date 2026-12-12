@@ -2,6 +2,16 @@
 
 ## MIT-4 签名器现状
 
+2026-12-12，基线 `c1078a43`。依据本次对 Scrcpy Plus 自有实现的授权，[主包](../../native/ios-sign/Cargo.toml)、测试和[重建脚本](../../script/ios-sign/README.md)按[项目 MIT 原文](../../native/ios-sign/LICENSE)提供。四个本地依赖及其他第三方组件各自保留原条款。旧版与既有安装包声明不变。
+
+- [入口](../../native/ios-sign/src/main.rs)只负责初始化和分派。请求解析、协议读写、错误映射、账号、票据、交互确认和签装各有独立模块。保留原有四个操作、旧票据格式、安装前确认和中断恢复。
+- [构建](../../script/build-ios-provisioning.mjs)按整个 `src/`、`forks/`、清单、锁和许可计算输入摘要。只接受一个本地的 `scrcpy-plus-ios-sign 0.1.0 — MIT`，正文须与 `LICENSES/MIT.txt` 一致。[制包脚本](../../script/ios-sign/kit.py)记录 `signerInputs`，预制助手复用前同时比对当前检出、构建记录和附件源码，防止同一 HEAD 下复用不同实现。安装版与重链接包继续提供 LGPL 原文。
+- 官方 Rust 1.95.0 Linux x64 容器内，`cargo test --locked --offline` 通过 20 项，`cargo fmt -- --check` 通过，Cargo metadata 返回 `MIT`。Windows 侧使用模拟工具覆盖双目标构建和预检查。Python 3.13.5 在隔离副本核对 222 项输入，以测试文件通过封装并拒绝 7 种缺件或篡改。该测试未执行发行版链接、签名或真机操作。
+
+在 Windows x64 导出副本使用 Cargo 1.95.0 的 `metadata --offline --locked --format-version 1`，实际解析 376 个包。以[构建测试](../../test/ios-build-cache.test.cjs)模拟两平台编译、IPA 和冻结步骤，使用真实的 222 个输入摘要、Cargo 输出及许可文件。两次生成的 Rust 声明均含本地主包 MIT 全文，[预检](../../script/lib/installer-license.mjs)均只报 `desktop (AGPL-3.0)`。未构建 Windows 或 macOS 原生签名器，旧版 Windows `dist` 缺平台清单，不作为本次候选。
+
+### 改授前的记录
+
 以 `56eb1481` 为准。**根签名器的输入、账号、票据和签装已有独立重写记录，包级许可仍待核准。** [Cargo.toml](../../native/ios-sign/Cargo.toml) 和 Cargo metadata 仍将 `scrcpy-plus-ios-sign 0.1.0` 列为 `AGPL-3.0`。[安装包预检](../../script/lib/installer-license.mjs)读取 notices 的 Rust 段，已在本机暂存目录复现独立阻断 `scrcpy-plus-ios-sign 0.1.0 (AGPL-3.0)`。本次仅核对仓内记录、源码、本机缓存和暂存样本，未变更许可。
 
 ### 根包源码与授权边界
@@ -52,8 +62,8 @@ isideload 和 apple-codesign-quick 各以 `include_bytes!` 引用两张 Apple �
 
 ### MIT-4 剩余工作
 
-1. 请权利人核准根包、历史贡献和后续增量的授权与署名，明确清单、测试、附件说明及重建脚本的适用范围。保留旧版许可和第三方声明。待核准后，在专门的切换批次同步 Cargo 元数据、附件说明、实际装入的许可文本和 notices，再核对安装包预检。
-2. 逐项处理上述 11 个注册表包的材料缺口、四个 fork 的来源与修改、随附证书。把源码附件和可执行文件分开核验。按[重链接路径](#发行构建的重链接附件)从同一候选提交生成双平台附件，配对安装版和公开文件，保存哈希、对象映射及空缓存重建结果。
+1. 在两平台正式安装包内读回签名器主包的 MIT 段及许可原文，核对安装包预检和随包路径。保留旧版许可和第三方声明。
+2. 结合[后续补充清单](ios-sign-notices.md)复核实际注册表依赖、四个 fork 的来源与修改、随附证书。按[重链接路径](#发行构建的重链接附件)从同一候选提交生成双平台附件，配对安装版和公开文件，保存哈希、对象映射及空缓存重建结果。
 3. 使用专用账号和 iPhone，在 Windows x64、macOS arm64 上补验 Apple 登录和 2FA、钥匙串与证书复用、首次签装、拒绝或拔线后重连、#333 的暂存与绑定恢复、旧票据回退和真实七天续签。历史[受控时钟真机续签](ios-desktop-provisioning.md)只覆盖当时的构建及指定时间点。
 
 ### 本轮离线复验

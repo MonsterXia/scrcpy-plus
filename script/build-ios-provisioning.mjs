@@ -3,9 +3,11 @@ import path from 'node:path'
 import lockfile from 'proper-lockfile'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { readIosProvisioningMembers, validateIosProvisioning } from './ios-provisioning-resources.mjs'
 import { buildUsbStream, usbStreamBuildInputs } from './build-ios-usb-stream.mjs'
 import { iosUsbStreamNotices } from './ios-usb-stream-notices.mjs'
+import { iosWdaNotices } from './ios-wda-notices.mjs'
 const root=process.cwd(), cache=path.join(root,'build/ios-provisioning'), destination=path.join(root,'resources/ios-provisioning')
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
 function run(file, args, env = process.env) {
@@ -39,24 +41,42 @@ if(process.env.IOS_WDA_IPA) {
  }
  run(python,['native/ios-device/package_wda.py',app,ipa])
 }
-const sources=['LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-sign/src/main.rs','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/usb_rsd.py','native/ios-device/developer_lockdown.py','native/ios-device/rsd_session.py','native/ios-device/xpc_values.py','native/ios-device/xpc_transport.py','native/ios-device/ddi_mount.py','native/ios-device/ddi_images.py','native/ios-device/image_service.py','native/ios-device/ddi_ticket.py','native/ios-device/cryptex_service.py','native/ios-device/core_launch.py','native/ios-device/dtx_connection.py','native/ios-device/dtx_archive.py','native/ios-device/dtx_wire.py','native/ios-device/instruments.py','native/ios-device/trace_record.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/ios-device.spec','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-provisioning-resources.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch','vendor/ios-wda/LICENSE']
+const sources=['LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/usb_rsd.py','native/ios-device/developer_lockdown.py','native/ios-device/rsd_session.py','native/ios-device/xpc_values.py','native/ios-device/xpc_transport.py','native/ios-device/ddi_mount.py','native/ios-device/ddi_images.py','native/ios-device/image_service.py','native/ios-device/ddi_ticket.py','native/ios-device/cryptex_service.py','native/ios-device/core_launch.py','native/ios-device/dtx_connection.py','native/ios-device/dtx_archive.py','native/ios-device/dtx_wire.py','native/ios-device/instruments.py','native/ios-device/trace_record.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/ios-device.spec','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-provisioning-resources.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch','vendor/ios-wda/LICENSE']
 const inputDigest = createHash('sha256')
 async function hashInput(file) {
   inputDigest.update(file).update('\0').update(hash(await fs.readFile(file)))
 }
-async function hashInputDirectory(directory) {
+async function hashInputDirectory(directory, visit = hashInput) {
   const entries = await fs.readdir(directory, { withFileTypes: true })
   for (const entry of entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
     if (entry.name === 'target' || entry.name === 'Cargo.lock') continue
     const file = directory + '/' + entry.name
-    if (entry.isDirectory()) await hashInputDirectory(file)
-    else if (entry.isFile()) await hashInput(file)
+    if (entry.isDirectory()) await hashInputDirectory(file, visit)
+    else if (entry.isFile()) await visit(file)
+    else throw Error(`Unexpected input type: ${file}`)
   }
 }
-// Cargo path dependencies have no registry checksum in the lockfile.
-await hashInputDirectory('native/ios-sign/forks')
+// Keep in sync with kit.py. Cargo.lock omits the content of local crates.
+async function signerInputs(base) {
+  const inputs = {}
+  const record = async file => {
+    inputs[file.slice(base.length + 1)] = hash(await fs.readFile(file))
+  }
+  for (const name of ['Cargo.toml', 'Cargo.lock', 'LICENSE']) await record(base + '/' + name)
+  for (const name of ['src', 'forks']) await hashInputDirectory(base + '/' + name, record)
+  return inputs
+}
+const signerSources = await signerInputs('native/ios-sign')
+inputDigest.update(JSON.stringify(signerSources))
+if (signerSources.LICENSE !== hash(await fs.readFile('LICENSES/MIT.txt'))) {
+  throw Error('The iOS signer LICENSE does not match LICENSES/MIT.txt')
+}
 // Include all pinned notice bytes so a cache hit needs no Cargo invocation.
 await hashInputDirectory('vendor/ios-usb-stream')
+// Verify the reviewed WDA materials even on cache hits. Emit the same bytes.
+const wda = await iosWdaNotices()
+await hashInput('script/ios-wda-notices.mjs')
+inputDigest.update(hash(wda.text))
 for (const file of [...usbStreamBuildInputs, 'native/ios-device/usb_stream.py', 'script/ios-usb-stream-notices.mjs']) {
   await hashInput(file)
 }
@@ -132,6 +152,10 @@ if (prepared) {
   if (info.lockSha256 !== hash(lockBytes) || info.buildSignerSha256 !== hash(prepared)) {
     throw Error('Prepared signer does not match its build metadata and current Cargo.lock')
   }
+  if (!isDeepStrictEqual(info.signerInputs, signerSources) ||
+      !isDeepStrictEqual(info.signerInputs, await signerInputs(path.join(releaseDir, 'source')))) {
+    throw Error('Prepared signer inputs differ from the source kit or current checkout')
+  }
 }
 const stamp=hash(Buffer.concat([Buffer.from(process.platform+process.arch),inputDigest.digest(),...await Promise.all(sources.map(f=>fs.readFile(f))),await fs.readFile(ipa), ...(prepared ? [prepared] : [])]))
 const old=await validateIosProvisioning(destination).catch(()=>undefined)
@@ -145,22 +169,26 @@ if (!releaseDir) run('cargo',['build','--release','--locked','--manifest-path','
 const metadata=spawnSync('cargo',['metadata','--locked','--format-version','1','--manifest-path','native/ios-sign/Cargo.toml'],{encoding:'utf8',maxBuffer:16*1024*1024})
 if(metadata.status!==0)throw Error('Cannot collect Rust dependency licenses')
 let signerNotices = '\nRust signing component dependencies\n'
+const rootCrate = 'scrcpy-plus-ios-sign'
 const localSigners = new Map([
+  [rootCrate, ['0.1.0', 'MIT']],
   ['apple-codesign-quick', ['0.1.0', 'LGPL-2.1-or-later']],
   ['isideload', ['0.5.2', 'MIT']],
   ['scrcpy-plus-plist', ['0.1.0', 'MIT']],
 ])
 for (const name of localSigners.keys()) {
-  if (lock.includes(`\nname = "${name}"\n`)) pending.add(name)
+  if (name === rootCrate || lock.includes(`\nname = "${name}"\n`)) pending.add(name)
 }
 for(const pkg of JSON.parse(metadata.stdout).packages) {
  signerNotices += `\n${pkg.name} ${pkg.version} — ${pkg.license || 'see included license'}\n${pkg.repository || ''}\n`
  const dir=path.dirname(pkg.manifest_path)
  if (localSigners.has(pkg.name)) {
-   pending.delete(pkg.name)
+   const expected = pending.delete(pkg.name)
    const [version, license] = localSigners.get(pkg.name)
-   const localDirectory = path.resolve('native/ios-sign/forks', pkg.name)
-   if (pkg.source !== null || pkg.version !== version || pkg.license !== license ||
+   const localDirectory = pkg.name === rootCrate
+     ? path.resolve('native/ios-sign')
+     : path.resolve('native/ios-sign/forks', pkg.name)
+   if ((pkg.name === rootCrate && !expected) || pkg.source !== null || pkg.version !== version || pkg.license !== license ||
        await fs.realpath(dir) !== await fs.realpath(localDirectory)) {
      throw Error(`Review the bundled ${pkg.name} license for the new Cargo source`)
    }
@@ -209,10 +237,10 @@ try {
   run(vpy,['native/ios-device/notices.py',path.join(output,'THIRD_PARTY_NOTICES.txt')])
   let notices='\nScrcpy Plus USB services (usb_services.py, usb_rsd.py, usb_stream.py, developer_lockdown.py, rsd_session.py, xpc_values.py, xpc_transport.py, ddi_mount.py, ddi_images.py, image_service.py, ddi_ticket.py, cryptex_service.py, trace_record.py, web_inspection.py, instruments.py, core_launch.py, dtx_connection.py, dtx_archive.py, dtx_wire.py)\n'+await fs.readFile('LICENSES/MIT.txt','utf8')
   notices += usbStreamNotices + signerNotices
-  notices+='\nWDA\n'+await fs.readFile('vendor/ios-wda/LICENSE','utf8')
+  notices += wda.text
   await fs.appendFile(path.join(output,'THIRD_PARTY_NOTICES.txt'),notices)
   const entries=await readIosProvisioningMembers(output)
-  await fs.writeFile(path.join(output,'manifest.json'),JSON.stringify({version:1,platform:process.platform,arch:process.arch,stamp,wdaCommit:JSON.parse(await fs.readFile('vendor/ios-wda/manifest.json','utf8')).commit,files:entries},null,2)+'\n')
+  await fs.writeFile(path.join(output,'manifest.json'),JSON.stringify({version:1,platform:process.platform,arch:process.arch,stamp,wdaCommit:wda.commit,files:entries},null,2)+'\n')
   await validateIosProvisioning(output)
   await fs.rename(destination, previous)
   displaced = true
