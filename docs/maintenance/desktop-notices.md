@@ -1,6 +1,6 @@
 # 桌面依赖声明和 ASAR 核对
 
-2026-12-13，MIT 任务 B 对应 [#361](https://github.com/MonsterXia/scrcpy-plus/issues/361)。基线 `10fcf956cfa9c56514207d279e474036fed1626b`，本地分支 `codex/mit-b-desktop-notices`。声明核查实现 `af36d7958bab596dc8c1cafb2eb79d4594b6446c`，更新器替换 `87fcf376bce6f15e24747e3ac8fe7e8893e52067`，Tango 求逆替换 `31fc8d1c6c33dfc8f2952edb06cd9c5a9d7c080c`。**三路生产构建和双目标隔离 ASAR 已验证，两平台实际安装仍待验收。** 桌面组合许可保持 AGPL-3.0，独立 CLI 和签名流程未改。
+2026-12-13，MIT 任务 B 对应 [#361](https://github.com/MonsterXia/scrcpy-plus/issues/361)。基线 `10fcf956cfa9c56514207d279e474036fed1626b`，原实现分支 `codex/mit-b-desktop-notices`。声明核查实现 `af36d7958bab596dc8c1cafb2eb79d4594b6446c`，更新器替换 `87fcf376bce6f15e24747e3ac8fe7e8893e52067`，Tango 求逆替换 `31fc8d1c6c33dfc8f2952edb06cd9c5a9d7c080c`。[#367](https://github.com/MonsterXia/scrcpy-plus/pull/367) 已合入 `5756b8b7`。**三路生产构建和双目标隔离 ASAR 已验证，两平台实际安装仍待验收。** 桌面组合许可保持 AGPL-3.0，独立 CLI 和签名流程未改。
 
 ## 从缺件到成品
 
@@ -55,7 +55,7 @@ npm run check:desktop-notices
 node script/check-desktop-notices.mjs <session>/win32-x64/desktop-audit/isolated win32-x64 <session>/win32-x64 --isolated
 node script/check-desktop-notices.mjs <session>/darwin-arm64/desktop-audit/isolated darwin-arm64 <session>/darwin-arm64 --isolated
 # 同提交实际安装后，不加 --isolated
-node script/check-desktop-notices.mjs <安装资源目录> <win32-x64或darwin-arm64>
+node script/check-desktop-notices.mjs <安装资源目录> <win32-x64或darwin-arm64> <同次构建的暂存目录>
 ```
 
 依赖变更时可运行 `npm run check:desktop-notices -- --review-inputs`，只在隔离目录生成待复核的 `review-candidate.json`。检查对应的三路图、包内文本、嵌入源码和上游修订，确认新增、删除与修改原因后再更新复核摘要。此命令不能替代正常检查，不自动接受新材料。
@@ -68,7 +68,7 @@ node script/check-desktop-notices.mjs <安装资源目录> <win32-x64或darwin-a
 
 ## 本地证据与下一步
 
-Windows x64，Node 24.24.0 直接启动 npm 10.9.4，隔离 npm、Electron 和构建器缓存。根锁文件 Git blob 为 `b662c6c779c0b2d111923ced9044c40bffb1106a`。锁定 Vite 6.4.6、Rollup 4.64.12、electron-builder 26.15.3、@electron/asar 3.4.1。以下为隔离装配摘要，不是安装器摘要。
+以下为合入前 `31fc8d1c` 的本地记录。Windows x64，Node 24.24.0 直接启动 npm 10.9.4，隔离 npm、Electron 和构建器缓存。根锁文件 Git blob 为 `b662c6c779c0b2d111923ced9044c40bffb1106a`。锁定 Vite 6.4.6、Rollup 4.64.12、electron-builder 26.15.3、@electron/asar 3.4.1。以下为隔离装配摘要，不是安装器摘要。
 
 | 目标 | THIRD_PARTY_NOTICES.txt SHA-256 | app.asar SHA-256 |
 | --- | --- | --- |
@@ -78,5 +78,17 @@ Windows x64，Node 24.24.0 直接启动 npm 10.9.4，隔离 npm、Electron 和�
 - 在实现提交 `31fc8d1c` 上两次执行 `npm run check:desktop-notices`，每个目标的声明和 ASAR 摘要均重复得到上表数值。第二次另用独立命令复验两个归档。
 - `npm test` 最终应用测试通过 2,937 项、跳过 25 项。Licia 生产和 fallback 各通过 606 项、各有 4 项外部夹具待测。此前更新器替换期间，`test/automation-server.test.cjs` 报 `ECONNRESET`，单独复测和完整重跑均通过。未改该模块。
 - `npm run lint`（含国际化）、`npm run check:types`、`tsc -b tsconfig.node.json` 通过。[受控构建与篡改回归](../../test/desktop-notices.test.cjs)和 [ASAR 回归](../../test/desktop-asar.test.cjs)覆盖只在 preload 使用的包、动态块、链接包、同名不同版本和署名、不同目录、裁剪项、外置依赖、缺件、版本错配、双份同时漏整段和仅篡改归档。两目标另执行 `node script/check-luna-package.mjs <资源目录> <对应暂存目录>`，均识别 16 份 Luna 声明，未检出旧字体。
-- 替换前的 `npm run build` 到 `build:ios` 时明确要求由 macOS 提供同提交的未签名 `IOS_WDA_IPA`。本机没有该输入，替换后只重复桌面隔离装配。未运行远端 CI、Windows NSIS 实际安装、macOS DMG 实际安装、签名公证或真机验证。未推送、合并或发布。
-- 下一步由同提交的 macOS 作业构建 WDA，在两台对应的托管 runner 上走完整 build、pack、安装和冒烟流程。留存提交、锁文件、两份安装器 SHA-256、验包报告和 CI 链接。复核上列补充来源后再更新产品里程碑。
+- 替换前的 `npm run build` 到 `build:ios` 时明确要求由 macOS 提供同提交的未签名 `IOS_WDA_IPA`。本机没有该输入，替换后只重复桌面隔离装配。该阶段尚无远端 CI 或实际安装证据。
+
+## 主干集成复验
+
+2026-12-13，`5756b8b7` 与 [#367](https://github.com/MonsterXia/scrcpy-plus/pull/367) 的 `b04d0a8c` 对应同一 Git 树 `13046644`。在 Windows x64 用 Node 24.24.0、npm 10.9.4 和锁定的 Vite 6.4.6 重跑 `npm run check:desktop-notices`。每个目标均核对 108 个包位置、4 个外置项、41 个生产输出和 8 个动态块。归档有 227 个成员，解包目录有 156 个成员。从 ASAR 直接提取声明并计算 SHA-256，和检查报告一致。
+
+| 隔离目标 | THIRD_PARTY_NOTICES.txt SHA-256 | app.asar SHA-256 |
+| --- | --- | --- |
+| Windows x64 | `4e5970dd2aa6a0f2b476b098b00f5ce510ec8634fdb9c1557738cfe9a9e99206` | `ec6a9875c9afec614d6a4bc4e1feb98915279a3f3c7e0e0883099d306417f649` |
+| macOS arm64 | `e2003b89f447f5acfceb79b01f96f0c9a53e01089271c3a31c8af5d1e4f09784` | `5b6d6e8ab3b568854ea6ce4fe6bc7180d09985a107e3e1e55f09ea57d6fda433` |
+
+[PR 的 Linux 作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49015594798/job/150764880033)应用测试 2,972 项通过、6 项跳过，两个隔离目标也通过。[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49016096266) 通过。Linux 作业的两组声明与 ASAR 摘要均与上表不同，差异原因待核。上表只用于追溯这次 Windows 主机的隔离装配。发布验收应对照各平台同次暂存和实际安装内容。
+
+下一步由同提交的 macOS 作业构建 WDA，在两台对应的托管 runner 上走完整 build、pack、安装和冒烟流程。留存提交、锁文件、两份安装器 SHA-256、验包报告和 CI 链接。复核上列补充来源后再更新产品里程碑。

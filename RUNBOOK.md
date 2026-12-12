@@ -2,28 +2,26 @@
 
 ## MIT 主许可迁移（2026-12-13）
 
-**两个里程碑均待验收。** [主干 `94cc7ae0`](https://github.com/MonsterXia/scrcpy-plus/commit/94cc7ae0da1fc5a1ece146b1acc3764e6ccf4c2d) 已对项目有权授权的自有实现、独立 CLI/MCP 和 iOS 签名器主包采用 MIT。桌面组合应用仍按 AGPL-3.0 分发。[#362](https://github.com/MonsterXia/scrcpy-plus/pull/362) 已合入主干（`775d7142`），同步 #87、#109 原创部分的 MIT 授权及署名。
+**自有实现已采用 MIT，公开源码主许可和桌面发行仍分两步验收。** 截至[主干 `5756b8b7`](https://github.com/MonsterXia/scrcpy-plus/commit/5756b8b7a8ecfd0b4e1931d77f973f6259ea11a0)，[根许可](LICENSE)覆盖项目有权授权的代码、测试、脚本和文档，包括独立 CLI/MCP、iOS 签名器主包和 [#87、#109 的原创贡献](docs/maintenance/external-contributions.md)。Echo 等上游材料保留原条款。桌面组合应用继续按 AGPL-3.0 分发。
 
-| 里程碑 | 下一步 | 完成依据 |
+| 里程碑 | 本轮已验证 | 下一步 |
 | --- | --- | --- |
-| [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | [任务 A（#364）](docs/maintenance/electron-share-review.md) 已移除闲置控件并重写共享类型。集成后复跑源码核查，继续核对仓内截图、品牌资产、Apple 证书和第三方源码。 | 候选源码树有逐项许可依据，根许可和双语 README 清楚列出例外，桌面包沿用其当时的实际许可。 |
-| [二、完整桌面产品发行](docs/maintenance/mit-runbook.md#里程碑二-桌面产品) | 复验[桌面声明与 ASAR](docs/maintenance/desktop-notices.md)的双平台实际安装结果，核准或替换随包二进制。 | 同一提交的 Windows x64、macOS arm64 安装包及 CLI tgz 均完成[发行验收](docs/maintenance/mit-runbook.md#mit-发行收口)。 |
+| [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | [任务 A](docs/maintenance/electron-share-review.md) 已合入。集成后复查 4,177 个文件，跨文件匹配与 A 合入时一致。 | 优先核对 82 张历史截图中的第三方元素、品牌母版、签名器内的 Apple 证书及仓内第三方材料。逐项记录保留依据、替换或移除结果，再复核公开声明。 |
+| [二、完整桌面产品发行](docs/maintenance/mit-runbook.md#里程碑二-桌面产品) | [任务 B](docs/maintenance/desktop-notices.md#主干集成复验) 已补齐三项声明，Windows 主机上两种目标的隔离 ASAR 均通过。C、D、F 的来源与交付改动已合入。 | 核准二进制拆分、重签和设备复制范围，补齐任务 E 的 WDA 与 Apple 材料。用同一提交的 Windows x64、macOS arm64 安装包及 CLI tgz 做[发行验收](docs/maintenance/mit-runbook.md#mit-发行收口)。 |
 
-本轮逐行复核发现，整文件匹配数为零仍可能保留历史实现。见[六项并行任务和复验方法](docs/maintenance/mit-runbook.md#待处理的许可事项)。
-
-[任务 B 的桌面声明核查](https://github.com/MonsterXia/scrcpy-plus/pull/367)已补齐 `fs-extra`、`plist`、`@xmldom/xmldom` 的许可及署名，主进程用自有缓存替换 `lazy-val`，并独立重写 [Tango 的模逆元](docs/maintenance/desktop-notices.md#tango-的模逆元)。锁定 Vite 三路输出、双目标隔离 ASAR 和缺件回归已核对。还需同提交未签名 WDA、Windows 与 macOS 安装验收及[补充来源复核](docs/maintenance/desktop-notices.md)。未切换许可或发布版本。
+[六项任务](docs/maintenance/mit-runbook.md#六项并行任务)列出剩余工作。[交接记录](docs/maintenance/mit-runbook.md#交接记录)列出 #362 至 #367 的独立审查、合入提交和主干 CI。
 
 ### 任务 F · Android 与桌面运行库
 
-基线 `10fcf956`。[Android 重建](docs/maintenance/android-delivery-audit.md#逐文件标记和重建)与两平台 dev.7 服务端一致。已补逐文件标记和 USB 源码附件，在 Windows 验证重链接、替换库与安装器插件。历史成品仍缺新材料。[任务 F 交接](docs/maintenance/android-delivery-audit.md#任务-f-交接)记录本地提交和回归。下一步核准 StdUtils 运行库及 D3DCompiler 分发条件或验证替代路线，再验同提交签名包。桌面组合许可未变。
+[#366](https://github.com/MonsterXia/scrcpy-plus/pull/366) 已合入 `03175640`。[Android 重建](docs/maintenance/android-delivery-audit.md#逐文件标记和重建)与两平台 dev.7 服务端一致。已补逐文件标记和 USB 源码附件，在 Windows 验证重链接、替换库与安装器插件。历史成品仍缺新材料。[任务 F 交接](docs/maintenance/android-delivery-audit.md#任务-f-交接)记录本地提交和回归。下一步核准 StdUtils 运行库及 D3DCompiler 分发条件或验证替代路线，再验同提交签名包。桌面组合许可未变。
 
 ## 鸿蒙主机与设备资源核查（2026-12-13）
 
-任务 C 已切换到 [OpenHarmony 官方 SDK Toolchains 26.0.0.38](docs/maintenance/hdc-distribution-provenance.md#官方预编译-hdc)。三平台 ZIP、原件及声明比对通过，[本地缓存](docs/build-guide.md)可离线恢复 HDC。Windows 实测 HDC 3.2.0f 加载项目重建库，CLI 与 hdckit 均返回空列表。Node 24.24.0 下定向回归 469 项通过、10 项跳过。三平台离线并发恢复与装配核验通过，两份 macOS 原件均通过签名区外字节自比对。下一步核准 SDK 拆分分发和重签范围，复验 macOS、USB 真机、转发与安装升级。
+任务 C 随 [#363](https://github.com/MonsterXia/scrcpy-plus/pull/363) 合入 `10fcf956`，已切换到 [OpenHarmony 官方 SDK Toolchains 26.0.0.38](docs/maintenance/hdc-distribution-provenance.md#官方预编译-hdc)。三平台 ZIP、原件及声明比对通过，[本地缓存](docs/build-guide.md)可离线恢复 HDC。Windows 实测 HDC 3.2.0f 加载项目重建库，CLI 与 hdckit 均返回空列表。Node 24.24.0 下定向回归 469 项通过、10 项跳过。三平台离线并发恢复与装配核验通过，两份 macOS 原件均通过签名区外字节自比对。[macOS CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49006850265) 已验证临时签名换库。下一步核准 SDK 拆分分发和重签范围，复验正式签名、USB 真机、转发与安装升级。
 
 ### 任务 D 鸿蒙代理与视频
 
-2026-12-13，`f1e4195b` 将生产代理切到[华为云 ARM64 Hypium 1.1.3](docs/maintenance/hypium-provenance.md)，保留 wheel 许可、cJSON 署名和[原六库](docs/maintenance/hoscrcpy-provenance.md#头文件和内嵌函数)。Windows [真实文件离线回放](docs/maintenance/harmony-native-audit.md#任务-d-设备组件复验) 53 项通过，全量应用测试 2,931 项通过、18 项跳过。HDC 枚举 0 台设备。仍需核准拆分分发及设备复制范围，补真机、两平台安装升级和断连恢复验收。
+[#365](https://github.com/MonsterXia/scrcpy-plus/pull/365) 合入 `f99056f4`，将生产代理切到[华为云 ARM64 Hypium 1.1.3](docs/maintenance/hypium-provenance.md)，保留 wheel 许可、cJSON 署名和[原六库](docs/maintenance/hoscrcpy-provenance.md#头文件和内嵌函数)。Windows [真实文件离线回放](docs/maintenance/harmony-native-audit.md#任务-d-设备组件复验) 53 项通过，全量应用测试 2,931 项通过、18 项跳过。HDC 枚举 0 台设备。仍需核准拆分分发及设备复制范围，补真机、两平台安装升级和断连恢复验收。
 
 ### 切换前的核查
 
@@ -31,7 +29,7 @@
 
 Windows x64，Node 24.24.0，隔离副本按锁文件安装。定向测试 74 项通过、8 项跳过。`npm test` 应用测试 2,915 项通过、25 项跳过，Licia 两种模式各通过 606 项、4 项待测。lint、国际化、类型检查通过。隔离装配和四个篡改样本通过预期检查。尚未重建 HDC，未验同提交双平台正式安装包、签名或真机。下一步按 [MIT 手册](docs/maintenance/mit-runbook.md#当前进度)核准三类供应商二进制的权利范围，或替换并重新验收。
 
-已定位 [HDC 5.0.3 两份清单的差异](docs/maintenance/hdc-distribution-provenance.md#可复验的构建输入)，仅两行顺序变化，445 个项目修订一致。`npm run build:main` 通过，产物包含生产代理的固定摘要及拒绝逻辑。独立复审核对了显式代理路径、安装审计失败处理与升级检查。三种目标的临时 ASAR 声明写入及解出比对通过。
+旧镜像核查已定位 [HDC 5.0.3 两份清单的差异](docs/maintenance/hdc-distribution-provenance.md#可复验的构建输入)，仅两行顺序变化，445 个项目修订一致。此结果仅适用于切换前的候选来源。`npm run build:main` 通过，产物包含生产代理的固定摘要及拒绝逻辑。独立复审核对了显式代理路径、安装审计失败处理与升级检查。三种目标的临时 ASAR 声明写入及解出比对通过。
 
 ## 两批历史贡献的 MIT 授权（2026-12-12）
 
