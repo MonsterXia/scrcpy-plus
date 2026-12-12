@@ -62,6 +62,8 @@ test('WDA patch upgrades use a new source cache and preserve legacy or edited so
 
 test('provisioning refreshes an existing default unsigned app before packaging it', t => {
   const { root, write } = fixture(t)
+  fs.symlinkSync(path.resolve('node_modules'), path.join(root, 'node_modules'), 'junction')
+  write('vendor/ios-sign/registry/manifest.json', '{}')
   write(isideloadLicense, fs.readFileSync(isideloadLicense))
   write(lgplLicense, fs.readFileSync(lgplLicense))
   write('script/build-ios-provisioning.mjs', fs.readFileSync('script/build-ios-provisioning.mjs'))
@@ -86,6 +88,8 @@ test('provisioning refreshes an existing default unsigned app before packaging i
 
 function provisioningBuild(t) {
   const { root, write } = fixture(t)
+  fs.symlinkSync(path.resolve('node_modules'), path.join(root, 'node_modules'), 'junction')
+  write('vendor/ios-sign/registry/manifest.json', '{}')
   write(isideloadLicense, fs.readFileSync(isideloadLicense))
   write(lgplLicense, fs.readFileSync(lgplLicense))
   write('script/build-ios-provisioning.mjs', fs.readFileSync('script/build-ios-provisioning.mjs'))
@@ -126,10 +130,17 @@ test('provisioning associates cached resources with the prepared release signer'
   const env = { IOS_SIGN_RELEASE_DIR: path.join(root, 'prepared') }
   for (const content of ['first helper', 'replacement helper']) {
     write('prepared/' + name, content)
+    const info = { lockSha256: hash('fixture'), buildSignerSha256: hash(content) }
+    const metadata = 'prepared/source/build-info.json'
+    write(metadata, JSON.stringify(info))
     const result = build(env)
     assert.equal(result.status, 0, result.stderr)
     assert.equal(fs.readFileSync(path.join(output, name), 'utf8'), content)
     assert.match(build(env).stdout, /already current/)
+    for (const key of Object.keys(info)) {
+      write(metadata, JSON.stringify({ ...info, [key]: hash('stale') }))
+      assertNoticeFailure(build(env), /Prepared signer/)
+    }
   }
 })
 
@@ -260,4 +271,248 @@ test('runtime accepts the built framework and empty directories and checks insta
   fs.unlinkSync(path.join(output, 'device/empty/stale'))
   fs.writeFileSync(path.join(output, 'WDA.ipa'), 'changed')
   await assert.rejects(verify(false), /helper-unavailable/)
+})
+
+const registry = 'vendor/ios-sign/registry'
+const lockFile = 'native/ios-sign/Cargo.lock'
+const registrySource = 'registry+https://github.com/rust-lang/crates.io-index'
+
+function assertNoticeFailure(result, pattern, label) {
+  assert.equal(result.status, 1, label)
+  assert.match(result.stderr, pattern, label)
+}
+
+function registryBuild(t) {
+  const fixture = provisioningBuild(t)
+  const { root, write } = fixture
+  fs.cpSync(registry, path.join(root, registry), { recursive: true })
+  const pins = JSON.parse(fs.readFileSync(registry + '/manifest.json'))
+  const lock = fs.readFileSync(lockFile, 'utf8')
+  write(lockFile, lock)
+  const packages = Object.entries(pins).map(([name, pin]) => {
+    const dir = 'registry/' + name + '-' + pin.version
+    write(dir + '/Cargo.toml', '')
+    write(dir + '/.cargo_vcs_info.json', JSON.stringify({ git: { sha1: pin.revision }, path_in_vcs: pin.path }))
+    return { name, version: pin.version, repository: pin.repository, license: pin.license,
+      authors: pin.authors, source: registrySource, manifest_path: path.join(root, dir, 'Cargo.toml') }
+  })
+  for (const [name, version, license] of [
+    ['apple-codesign-quick', '0.1.0', 'LGPL-2.1-or-later'],
+    ['isideload', '0.5.2', 'MIT'],
+    ['scrcpy-plus-plist', '0.1.0', 'MIT'],
+  ]) {
+    const dir = 'native/ios-sign/forks/' + name
+    write(dir + '/LICENSE', fs.readFileSync(dir + '/LICENSE'))
+    write(dir + '/Cargo.toml', '')
+    packages.push({ name, version, license, source: null, manifest_path: path.join(root, dir, 'Cargo.toml') })
+  }
+  const metadata = () => write('metadata.json', JSON.stringify({ packages }))
+  metadata()
+  return { ...fixture, pins, lock, packages, metadata }
+}
+
+test('signer ships pinned crate notices in their own sections and preserves the root declaration', t => {
+  const { build, output, pins, packages, write, root, metadata, lock } = registryBuild(t)
+  // Review both the text hashes and their package assignments on upgrades.
+  assert.equal(hash(fs.readFileSync(registry + '/manifest.json')), 'bd6dc7e0589fbdee7294d3f10c7e4f723265baca5665e744c161ab529debf618')
+  write(lockFile, lock.replace(/\r?\n/g, '\r\n'))
+  write('native/ios-sign/Cargo.toml', '')
+  packages.push({ name: 'scrcpy-plus-ios-sign', version: '0.1.0', source: null,
+    license: 'AGPL-3.0', manifest_path: path.join(root, 'native/ios-sign/Cargo.toml') })
+  write('registry/plist-1.10.4/NOTICE.extra', 'additional notice')
+  metadata()
+  const result = build()
+  assert.equal(result.status, 0, result.stderr)
+  const text = fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
+  const rust = text.split('\nRust signing component dependencies\n')[1].split('\nWDA\n')[0]
+  assert.equal(rust.match(/^scrcpy-plus-ios-sign 0\.1\.0 — AGPL-3\.0$/gm)?.length, 1)
+  const sections = rust.trimStart().split(/\n(?=[\w-]+ [\w.+-]+ — )/)
+  assert.equal(sections.length, 14)
+  for (const [name, pin] of Object.entries(pins)) {
+    const section = sections.find(s => s.startsWith(name + ' ' + pin.version + ' — ' + pin.license + '\n'))
+    assert.ok(section?.includes(pin.revision), name)
+    if (pin.repository) assert.ok(section.includes(pin.repository))
+    for (const author of pin.authors) assert.ok(section.includes(author), name)
+    for (const [file, digest] of Object.entries(pin.files)) {
+      const bytes = fs.readFileSync(registry + '/' + file)
+      assert.equal(hash(bytes), digest)
+      assert.ok(section.includes(bytes.toString()), name + ' ' + file)
+    }
+    if (['isideload-p12-keystore', 'isideload-vfs', 'linux-keyutils'].includes(name)) {
+      assert.match(section, /https:\/\/www.apache.org\/licenses\/LICENSE-2.0.txt/)
+      assert.match(section, /END OF TERMS AND CONDITIONS/)
+      assert.doesNotMatch(section, /Permission is hereby granted/)
+    } else {
+      assert.match(section, /Permission is hereby granted/)
+      assert.match(section, /Copyright \([cC]\)/)
+      if (name === 'plist') assert.match(section, /additional notice/)
+      else if (name !== 'r-efi') assert.match(section, /END OF TERMS AND CONDITIONS/)
+    }
+  }
+})
+
+test('signer rejects altered or missing notice bytes even with a valid warm cache', t => {
+  const { build, write, root, pins, output } = registryBuild(t)
+  const first = build()
+  assert.equal(first.status, 0, first.stderr)
+  assert.match(build().stdout, /already current/)
+  const file = registry + '/plist-LICENCE'
+  const original = fs.readFileSync(file, 'utf8')
+  write(file, original.slice(0, -1))
+  assertNoticeFailure(build(), /plist-LICENCE/)
+  fs.unlinkSync(path.join(root, file))
+  assertNoticeFailure(build(), /plist-LICENCE/)
+  write(file, original)
+  assert.match(build().stdout, /already current/)
+  write(registry + '/manifest.json', JSON.stringify(pins))
+  assert.match(build().stdout, /cargo invoked/)
+  const changed = original + '\nfixture replacement\n'
+  write(file, changed)
+  pins.plist.files['plist-LICENCE'] = hash(changed)
+  write(registry + '/manifest.json', JSON.stringify(pins))
+  const rebuilt = build()
+  assert.equal(rebuilt.status, 0, rebuilt.stderr)
+  assert.ok(fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8').includes(changed))
+})
+
+test('signer refuses mismatched registry metadata, lock entries or source revisions', t => {
+  const { build, write, packages, pins, metadata, lock } = registryBuild(t)
+  const pkg = packages.find(p => p.name === 'isideload-vfs')
+  const original = { ...pkg }
+  function rejected(label) {
+    metadata()
+    assertNoticeFailure(build(), /isideload-vfs/, label)
+  }
+  for (const [key, value] of Object.entries({ version: '0.0.2', repository: 'https://example.invalid',
+    authors: ['someone else'], source: null, license: 'MIT' })) {
+    pkg[key] = value
+    rejected(key)
+    Object.assign(pkg, original)
+  }
+  const pin = pins[pkg.name]
+  packages.push({ ...pkg, source: null })
+  rejected('duplicate package from another source')
+  packages.pop()
+  write(lockFile, lock.replace(pin.checksum, pins.jni.checksum))
+  rejected('changed checksum')
+  write(lockFile, lock.replace(pins.jni.checksum, 'placeholder').replace(pin.checksum, pins.jni.checksum).replace('placeholder', pin.checksum))
+  rejected('checksum elsewhere')
+  write(lockFile, lock)
+  const vcs = 'registry/isideload-vfs-0.0.1/.cargo_vcs_info.json'
+  for (const [git, dir] of [[{ sha1: pins.jni.revision }, pin.path], [{ sha1: pin.revision, dirty: true }, pin.path],
+    [{ sha1: pin.revision }, 'other']]) {
+    write(vcs, JSON.stringify({ git, path_in_vcs: dir }))
+    rejected('changed VCS metadata')
+  }
+  packages.splice(packages.indexOf(pkg), 1)
+  rejected('missing package')
+})
+
+test('signer rejects new gaps and a removed text mapping instead of emitting metadata alone', t => {
+  const { build, write, root, pins, packages, metadata } = registryBuild(t)
+  write('registry/new-crate/Cargo.toml', '')
+  packages.push({ name: 'new-crate', version: '1.0.0', license: 'MIT', source: registrySource,
+    manifest_path: path.join(root, 'registry/new-crate/Cargo.toml') })
+  metadata()
+  assertNoticeFailure(build(), /new-crate/)
+  write('registry/new-crate/NOTICE', 'Acknowledgements only')
+  write('registry/new-crate/LICENSE', ' \n')
+  assertNoticeFailure(build(), /new-crate/)
+  packages.pop()
+  metadata()
+  pins.jni.files = {}
+  write(registry + '/manifest.json', JSON.stringify(pins))
+  assertNoticeFailure(build(), /jni/)
+})
+
+test('the signer replaces plist-macro and rejects a return to the unverified crate before cache reuse', t => {
+  const { build, write, lock, packages, metadata, output } = registryBuild(t)
+  assert.doesNotMatch(lock, /"plist-macro"/)
+  assert.match(lock, /name = "scrcpy-plus-plist"/)
+  const dir = 'native/ios-sign/forks/scrcpy-plus-plist'
+  const license = fs.readFileSync(dir + '/LICENSE', 'utf8')
+  assert.equal(license, fs.readFileSync('LICENSES/MIT.txt', 'utf8'))
+  const restored = lock + '\n[[package]]\nname = "plist-macro"\nversion = "0.1.6"\n'
+  write(lockFile, restored)
+  assertNoticeFailure(build(), /plist-macro 0\.1\.6/)
+  write(lockFile, lock)
+  const first = build()
+  assert.equal(first.status, 0, first.stderr)
+  const text = fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
+  assert.ok(text.includes('scrcpy-plus-plist 0.1.0 — MIT\n\n' + license))
+  assert.doesNotMatch(text, /plist-macro/)
+  assert.match(build().stdout, /already current/)
+  write(lockFile, restored)
+  assertNoticeFailure(build(), /plist-macro 0\.1\.6/)
+  write(lockFile, lock)
+  write(dir + '/LICENSE', '')
+  assertNoticeFailure(build(), /scrcpy-plus-plist/)
+  write(dir + '/LICENSE', license)
+  const pkg = packages.find(p => p.name === 'scrcpy-plus-plist')
+  pkg.source = registrySource
+  metadata()
+  write('input.ipa', 'new build')
+  assertNoticeFailure(build(), /scrcpy-plus-plist/)
+  packages.splice(packages.indexOf(pkg), 1)
+  metadata()
+  assertNoticeFailure(build(), /Missing Cargo packages for signer notices: scrcpy-plus-plist/)
+})
+
+test('a failed signer notice review preserves the last complete helper resources', t => {
+  const { build, write, packages, metadata, output } = registryBuild(t)
+  const first = build()
+  assert.equal(first.status, 0, first.stderr)
+  const previous = fs.readFileSync(path.join(output, 'manifest.json'))
+  write('input.ipa', 'updated Runner')
+  packages.find(pkg => pkg.name === 'jni').license = 'changed'
+  metadata()
+  assertNoticeFailure(build(), /bundled jni notice/)
+  assert.deepEqual(fs.readFileSync(path.join(output, 'manifest.json')), previous)
+  write('input.ipa', 'unsigned Runner')
+  assert.match(build().stdout, /already current/)
+})
+
+test('provisioning excludes concurrent writers and keeps the previous output on late failure', async t => {
+  const { default: lockfile } = await import('proper-lockfile')
+  const { root, write, build, output, frozen } = provisioningBuild(t)
+  const first = build()
+  assert.equal(first.status, 0, first.stderr)
+  const previous = fs.readFileSync(path.join(output, 'manifest.json'))
+  const cache = path.join(root, 'build/ios-provisioning')
+  const release = await lockfile.lock(cache, { lockfilePath: path.join(cache, 'build.lock') })
+  write('input.ipa', 'different input')
+  try {
+    assertNoticeFailure(build(), /ELOCKED/)
+    assert.equal(fs.readFileSync(path.join(cache, 'WDA.ipa'), 'utf8'), 'unsigned Runner')
+  } finally {
+    await release()
+  }
+  const helper = frozen + (process.platform === 'win32' ? '/ios-device.exe' : '/ios-device')
+  fs.unlinkSync(path.join(root, helper))
+  assertNoticeFailure(build(), /iOS helper resources incomplete/)
+  assert.deepEqual(fs.readFileSync(path.join(output, 'manifest.json')), previous)
+  write(helper, 'replacement')
+  const next = build()
+  assert.equal(next.status, 0, next.stderr)
+  assert.equal(fs.readFileSync(path.join(output, 'WDA.ipa'), 'utf8'), 'different input')
+  assert.match(build().stdout, /already current/)
+})
+
+test('provisioning restores the previous directory if the final rename fails', t => {
+  const { build, write, root, output } = provisioningBuild(t)
+  assert.equal(build().status, 0)
+  const previous = fs.readFileSync(path.join(output, 'manifest.json'))
+  const preload = path.join(root, 'preload.cjs')
+  fs.appendFileSync(preload, `
+    const fs = require('node:fs/promises')
+    const rename = fs.rename
+    fs.rename = async (from, to) => {
+      if (require('node:path').basename(from) === 'next') throw Error('injected publish failure')
+      return rename(from, to)
+    }`)
+  write('input.ipa', 'different input')
+  assertNoticeFailure(build(), /injected publish failure/)
+  assert.deepEqual(fs.readFileSync(path.join(output, 'manifest.json')), previous)
+  write('input.ipa', 'unsigned Runner')
+  assert.match(build().stdout, /already current/)
 })

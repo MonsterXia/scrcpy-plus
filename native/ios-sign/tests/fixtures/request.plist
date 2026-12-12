@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Header</key>
+	<dict>
+		<key>Version</key>
+		<string>1.0.1</string>
+	</dict>
+	<key>Request</key>
+	<dict>
+		<key>u</key>
+		<string>a&amp;b&lt;xyz&gt;</string>
+		<key>A2k</key>
+		<data>
+		AAH+/w==
+		</data>
+		<key>ps</key>
+		<array>
+			<string>s2k</string>
+			<string>s2k_fo</string>
+		</array>
+		<key>cpd</key>
+		<dict>
+			<key>enabled</key>
+			<false/>
+			<key>Body</key>
+			<data>
+			AQID
+			</data>
+			<key>strs</key>
+			<array>
+				<string>abc</string>
+				<string>def</string>
+			</array>
+		</dict>
+	</dict>
+	<key>options</key>
+	<dict>
+		<key>PackageType</key>
+		<string>Developer</string>
+		<key>opt</key>
+		<true/>
+		<key>opt2</key>
+		<false/>
+	</dict>
+	<key>nonce</key>
+	<integer>27</integer>
+	<key>emptyArr</key>
+	<array/>
+	<key>blob</key>
+	<data>
+	</data>
+	<key>emptyObj</key>
+	<dict/>
+</dict>
+</plist>
