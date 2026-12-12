@@ -99,7 +99,6 @@ async function screenshotFixture(t) {
           disabled: props.disabled,
           onClick: props.onClick,
         }),
-      'share/renderer/components/CopyButton': () => null,
       'luna-image-viewer/react': (props) =>
         React.createElement('img', { 'data-viewer': true, src: props.image }),
       'licia/loadImg': (url, callback) => decodes.push({ url, callback }),

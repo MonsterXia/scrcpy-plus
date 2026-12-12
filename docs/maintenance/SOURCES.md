@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-13，任务 A [#360](https://github.com/MonsterXia/scrcpy-plus/issues/360) 以 `10fcf956` 为基线。[共享源码复核](electron-share-review.md)记录本地候选 `66663608` 的[上游固定修订](https://github.com/liriliri/electron-share/tree/f9898acb070bbadb7d9b9ea2b72ec2e40c26e943)、[62 项处置](evidence/electron-share.tsv)、[跨文件复验](evidence/check-electron-share.py)、[调用样例](../../test/fixtures/shared-ipc.ts)与[双语窗口复验](evidence/check-shared-windows.cjs)。保留 Echo / surunzi 署名，未取得 electron-share 快照的单独 MIT 授权。
+
 2026-12-13，按 [OpenHarmony SDK Manager](https://repo.harmonyos.com/sdkmanager/v5/ohos/getSdkList) 的 API 26 正式通道固定[三平台 Toolchains 26.0.0.38](../../vendor/harmony-host/sdk.json)。[取件与验证](hdc-distribution-provenance.md#官方预编译-hdc)记录预编译 HDC 3.2.0f、两种 libusb 及安装验收范围。[离线脚本](evidence/check-hdc-sdk.py)核对归档及对应的 [SDK 声明](../../vendor/harmony-host/sdk-notices.txt)。
 
 2026-12-13，维护方明确以 MIT 作为 Scrcpy Plus 主许可，保留合规第三方组件及其原有条款。[迁移手册](mit-runbook.md#待处理的许可事项)分开记录公开源码和桌面产品的验收范围。对照 [`3d0720b` 导入快照](echo-migration.md#两个外部-gitlink-的来源核对)和[主干 `94cc7ae0`](https://github.com/MonsterXia/scrcpy-plus/commit/94cc7ae0da1fc5a1ece146b1acc3764e6ccf4c2d)，复核[闲置控件](shared-toolbar-icon-migration.md)、[编译期类型](shared-preload-migration.md)、[外部贡献及截图](external-contributions.md#分开处理的来源)及[签名器证书](ios-signing-migration.md)。#87、#109 的原创部分已获维护方确认，根许可及桌面署名更新见 [#362](https://github.com/MonsterXia/scrcpy-plus/pull/362)。
