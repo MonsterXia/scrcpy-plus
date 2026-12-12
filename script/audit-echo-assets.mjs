@@ -106,13 +106,34 @@ const masks = new Set()
 const fallback = readFileSync('src/renderer/assets/default-icon.svg')
 let fallbackFound = false
 const configs = { main: 'vite.main.ts', preload: 'vite.preload.ts', renderer: 'vite.config.ts' }
+const outputs = []
 for (const [target, configFile] of Object.entries(configs)) {
-  const result = await build({ configFile, logLevel: 'error', build: { write: false } })
+  // Include modules dropped before chunk emission and styles loaded by preprocessors.
+  const inputs = new Set()
+  const result = await build({
+    configFile, logLevel: 'error', build: { write: false },
+    plugins: [{
+      name: 'audit-shared-inputs',
+      generateBundle() {
+        for (const id of [...this.getModuleIds(), ...this.getWatchFiles()]) {
+          const file = id.replace(/^\0/, '').split('?')[0]
+          inputs.add(path.relative('.', file).split(path.sep).join('/'))
+        }
+      },
+    }],
+  })
+  const paths = [...inputs].filter(file => file.startsWith('src/share/'))
+  console.log(target, 'shared inputs', paths.length)
+  for (const file of paths) {
+    assert.doesNotMatch(file, /\/(?:components\/CopyButton|common\/types|terminal\/store)\.[jt]sx?$/i,
+      'Unexpected shared runtime input in ' + target + ': ' + file)
+  }
   const resolved = new Set()
   const rendered = new Set()
   for (const entry of [result].flat().flatMap(item => item.output)) {
     const output = target + '/' + entry.fileName
     const data = Buffer.from(entry.type === 'chunk' ? entry.code : entry.source)
+    outputs.push(createHash('sha256').update(data).digest('hex') + '  ' + output)
     rejectBrandPaths(data, output)
     if (entry.fileName.endsWith('.map')) continue
     if (entry.type === 'chunk') {
@@ -144,6 +165,8 @@ for (const [target, configFile] of Object.entries(configs)) {
   console.log('Changed paths without detected MIT marker', [...rendered].filter(file =>
     !retained.has(file) && !hasMarker(file) && !(tracked.has(file + '.license') && hasMarker(file + '.license'))))
 }
+const manifest = outputs.sort().join('\n') + '\n'
+console.log('Production outputs', outputs.length, createHash('sha256').update(manifest).digest('hex'))
 assert.deepEqual(masks, new Set([...tracked.keys()].filter(file => /^src\/renderer\/icon\/[^/]+\.svg$/.test(file))))
 assert.ok(masks.has('src/renderer/icon/phone.svg'), 'Missing generic phone icon')
 assert.ok(fallbackFound, 'Missing default application SVG')

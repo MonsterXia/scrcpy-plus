@@ -7,10 +7,12 @@ import { t } from '../../../common/i18n'
 import ConfirmDialog from '../../dialog/ConfirmDialog'
 import { copyText } from '../../lib/clipboard'
 import contextMenu from '../../lib/contextMenu'
+import BaseStore from '../../store/BaseStore'
 import ToolWindow from '../../tool-window/ToolWindow'
-import store from '../store'
 import { logSearch, parseLogLines, renderLogLines } from './logLines'
 import Style from './Terminal.module.scss'
+
+const appearance = new BaseStore()
 
 interface PendingRead {
   id: string
@@ -187,7 +189,7 @@ export default observer(function ApplicationLogs() {
   return (
     <ToolWindow
       className={Style.window}
-      theme={store.theme}
+      theme={appearance.theme}
       title={t('applicationLogs')}
       description={t('applicationLogsDescription')}
       actions={

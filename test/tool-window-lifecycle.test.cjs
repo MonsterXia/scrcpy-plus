@@ -19,7 +19,8 @@ test('application log unmount removes its subscription and ignores queued work',
   window.requestAnimationFrame = callback => { frames.add(callback); return callback }
   window.cancelAnimationFrame = callback => frames.delete(callback)
   const Component = load('src/share/renderer/terminal/components/Terminal.tsx', {
-    '../store': { theme: 'dark' }, '../../lib/contextMenu': (_, items) => menus.push(items),
+    '../../store/BaseStore': class { theme = 'dark' },
+    '../../lib/contextMenu': (_, items) => menus.push(items),
     '../../../common/i18n': { t: key => key }, '../../common/i18n': { t: key => key },
     'common/theme': { fontFamilyCode: 'monospace' },
   }, {
