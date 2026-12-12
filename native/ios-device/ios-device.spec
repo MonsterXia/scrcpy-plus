@@ -6,8 +6,10 @@ from pathlib import Path
 from PyInstaller.archive.readers import CArchiveReader
 from PyInstaller.utils.hooks import collect_all, copy_metadata, is_module_or_submodule
 
-unused_packages = {'pyiosbackup', 'pycrashreport', 'ipsw_parser', 'remotezip2'}
+unused_packages = {'pyiosbackup', 'pycrashreport', 'ipsw_parser', 'remotezip2', 'opack2', 'pytun_pmd3'}
 unused_sources = [
+    'remote/tunnel_service.py', 'remote/userspace_tunnel.py', 'remote/rsd_tunnel.py',
+    'remote/native_tunnel.py', 'remote/module_imports.py', 'tunneld', 'doctor.py',
     '__main__.py', 'cli', 'services/mobilebackup2.py', 'services/crash_reports.py',
     'services/os_trace.py', 'services/webinspector.py', 'services/web_protocol',
     'services/dvt/instruments/process_control.py', 'services/dvt/instruments/device_info.py',

@@ -165,8 +165,8 @@ async def operate(r):
     return {**result, **await start_runner(r['udid'], r['bundleId'], recovering, mount_over_rsd=mount_over_rsd, expected=expected)}
 
 async def start_runner(udid, bid, recovering=False, *, mount_over_rsd=False, expected=None):
-    from pymobiledevice3.remote.userspace_tunnel import UserspaceRsdTunnel
-    async with UserspaceRsdTunnel(serial=udid,autopair=False,remotepairing_fallback=False) as rsd:
+    from usb_rsd import runner_rsd
+    async with runner_rsd(udid) as rsd:
         if mount_over_rsd:
             await ensure_developer_image(rsd)
         emit({'event':'phase','phase':'starting'})

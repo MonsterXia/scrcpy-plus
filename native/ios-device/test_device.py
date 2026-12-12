@@ -147,9 +147,15 @@ class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
         from types import SimpleNamespace
         tunnel=AsyncMock();tunnel.__aenter__.return_value=SimpleNamespace(product_version=version)
         dvt=AsyncMock()
-        with patch('pymobiledevice3.remote.core_device.app_service.AppServiceService',return_value=process), patch('pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel',return_value=tunnel), patch('pymobiledevice3.services.dvt.instruments.dvt_provider.DvtProvider',return_value=dvt), patch('device.ProcessChannel.open',return_value=process), patch('device.wda_status',new=AsyncMock(side_effect=statuses)), patch('device.asyncio.sleep',new=AsyncMock()):
+        with patch('pymobiledevice3.remote.core_device.app_service.AppServiceService',return_value=process), patch('usb_rsd.runner_rsd',return_value=tunnel) as connect, patch('pymobiledevice3.services.dvt.instruments.dvt_provider.DvtProvider',return_value=dvt) as make_dvt, patch('device.ProcessChannel.open',return_value=process), patch('device.wda_status',new=AsyncMock(side_effect=statuses)), patch('device.asyncio.sleep',new=AsyncMock()):
             try: result=await device.start_runner('01234567','runner',recovering,mount_over_rsd=mount_over_rsd,expected=expected)
             except Exception as e: result=e
+        connect.assert_called_once_with('01234567')
+        tunnel.__aenter__.assert_awaited_once()
+        self.rsd = tunnel.__aenter__.return_value
+        if version.split('.')[0] != '26' and process.launch.await_count:
+            make_dvt.assert_called_once_with(self.rsd)
+            self.assertIs(make_dvt.call_args.args[0], self.rsd)
         return result,process
 
     async def test_mount_required_over_rsd_uses_the_launch_tunnel(self):
@@ -160,7 +166,7 @@ class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
             result, process = await self.run_launch([absent, ready], mount_over_rsd=True)
         self.assertTrue(result['ready'])
         mount.assert_awaited_once()
-        self.assertEqual(mount.await_args.args[0].product_version, '27.0')
+        self.assertIs(mount.await_args.args[0], self.rsd)
         process.launch.assert_awaited_once()
 
     async def test_ios26_waits_for_phone_auth_without_replacing_the_process(self):
