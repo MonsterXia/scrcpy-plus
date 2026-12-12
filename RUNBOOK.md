@@ -11,7 +11,7 @@
 
 本轮逐行复核发现，整文件匹配数为零仍可能保留历史实现。见[六项并行任务和复验方法](docs/maintenance/mit-runbook.md#待处理的许可事项)。
 
-任务 B 的本地候选 `87fcf376` 已补齐 `fs-extra`、`plist`、`@xmldom/xmldom` 的许可及署名，主进程改用自有缓存，桌面交付不再包含 `lazy-val`。锁定 Vite 三路输出、双目标隔离 ASAR 和缺件回归已核对。还需同提交未签名 WDA、Windows 与 macOS 安装验收及[补充来源复核](docs/maintenance/desktop-notices.md)。未切换许可或发布版本。
+任务 B 的本地候选 `31fc8d1c` 已补齐 `fs-extra`、`plist`、`@xmldom/xmldom` 的许可及署名，主进程用自有缓存替换 `lazy-val`，并独立重写 [Tango 的模逆元](docs/maintenance/desktop-notices.md#tango-的模逆元)。锁定 Vite 三路输出、双目标隔离 ASAR 和缺件回归已核对。还需同提交未签名 WDA、Windows 与 macOS 安装验收及[补充来源复核](docs/maintenance/desktop-notices.md)。未切换许可或发布版本。
 
 ## 鸿蒙主机与设备资源核查（2026-12-13）
 
