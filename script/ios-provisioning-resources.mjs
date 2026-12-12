@@ -81,9 +81,20 @@ export async function validateIosProvisioning(directory, { verifyNative = true }
     if (!expected.get(name)?.sha256) throw new Error('iOS helper resources incomplete: ' + name)
   }
 
+  // macOS signs the embedded Python framework after the staging manifest is
+  // frozen. Only this framework's seal may be new in the installed package.
+  const framework = 'device/_internal/Python.framework/Versions/3.13'
+  const allowSeal = verifyNative === false && process.platform === 'darwin' && process.arch === 'arm64' &&
+    expected.get(framework + '/Python')?.sha256 && expected.get(framework + '/Resources/Info.plist')?.sha256
   for (const actual of await readIosProvisioningMembers(directory, { verifyNative })) {
     const entry = expected.get(actual.file)
-    if (!entry) throw new Error('Unexpected iOS helper member: ' + actual.file)
+    if (!entry) {
+      if (allowSeal && actual.file === framework + '/_CodeSignature/CodeResources' && actual.type === undefined) {
+        const stat = await fs.lstat(path.join(directory, actual.file))
+        if (stat.isFile() && stat.size > 0) continue
+      }
+      throw new Error('Unexpected iOS helper member: ' + actual.file)
+    }
     if (entry.type !== actual.type || entry.target !== actual.target ||
         (actual.sha256 !== undefined && entry.sha256 !== actual.sha256)) {
       throw new Error('iOS helper integrity failed: ' + actual.file)
