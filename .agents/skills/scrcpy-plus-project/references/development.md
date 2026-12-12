@@ -89,6 +89,7 @@ npm start
 | `npm run gen:theme` / `npm run gen:icon` | 重新生成主题或图标；详见架构参考的生成文件说明 |
 
 三个 Vite 入口共用 `script/lib/desktop-vite.ts` 中的源目录别名。main/preload 各生成一个 CommonJS 入口，renderer 从本地 HTML 加载页面分块。先执行 `npm run build:vendor`，再用 `node --test test/desktop-vite.test.cjs` 复核各进程的生产输出图。
+main 的开发监听和生产构建都用精确别名将 `electron-updater` 的 `lazy-val` 引用重定向到 [自有缓存](../../../../src/main/lib/updaterLazy.ts)。Node 直接加载更新器会绕过该别名。升级更新器后用 `node --test test/desktop-vite.test.cjs test/updater.test.cjs` 核对打包后的配置和灰度 ID 读取，再复查交付清单。
 生产构建把实际模块、动态块、样式和资源写入 `dist/desktop-audit/`。发行目录完成 `npm ci --omit=dev` 后，按产物图、外置包及 `vendor/desktop-notices/reviewed.json` 核对原文并生成声明。打包前复查，安装后用 `script/check-desktop-notices.mjs` 核对 ASAR 和包外文件。普通 CI 用 `npm run check:desktop-notices` 装配两个目标的隔离 ASAR，不能代替实际安装。更新依赖和复验方法见[桌面声明记录](../../../../docs/maintenance/desktop-notices.md)。
 
 完整 `build` 会在生成的 dist 内执行安装命令，不能当作纯离线编译。三个 `build:*` 不负责下载或复制设备资源。Electron 45 的 npm 包在首次调用运行时按需下载二进制，单测和 lint 不触发下载；需要预先下载时运行 `node node_modules/electron/install.js`。

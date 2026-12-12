@@ -42,7 +42,8 @@ async function verifyCredits(root, target, notices) {
   const implementation = sections.filter(part => part.includes('Scrcpy Plus shared Electron preload'))
   assert.equal(implementation.length, 1, 'Missing or duplicate implementation credits')
   const mit = await original('LICENSES/MIT.txt')
-  for (const text of [mit, 'Original contributions by Zzzzzzzjk (MonsterXia/scrcpy-plus #87 and #109) are licensed under MIT.',
+  for (const text of [mit, 'src/main/lib/updaterLazy.ts',
+    'Original contributions by Zzzzzzzjk (MonsterXia/scrcpy-plus #87 and #109) are licensed under MIT.',
     'Third-party materials in these pull requests retain their own terms.']) {
     assert.ok(implementation[0].includes(text), 'Missing Scrcpy Plus MIT credit: ' + text.slice(0, 64))
   }

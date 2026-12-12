@@ -185,6 +185,7 @@ test('independent CLI rejects incomplete notices even when ASAR and staged copie
     [f.text.replace('Independent styles', ''), /linked 3.0.0.*widget.css/],
     [f.text.replace('Final line.', ''), /changed original LICENSE/],
     [f.text.replace('Zzzzzzzjk', ''), /Missing Scrcpy Plus MIT credit/],
+    [f.text.replace('src/main/lib/updaterLazy.ts', ''), /Missing Scrcpy Plus MIT credit/],
     [f.text.replace('Permission to redistribute this build', ''), /scope for Hypium/],
     [f.text.replace('Embedded dependency terms', ''), /outside 1.0.0.*NOTICE.txt/],
   ]) {

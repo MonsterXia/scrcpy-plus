@@ -4,15 +4,16 @@ const fs = require('node:fs')
 const { isBuiltin } = require('node:module')
 const path = require('node:path')
 const { test } = require('node:test')
+const { compileFunction } = require('node:vm')
 
 const root = path.resolve(__dirname, '..')
 
-async function buildOutput(configFile, target) {
+async function buildOutput(configFile, target, entry) {
   const { build } = await import('vite')
   const result = await build({
     configFile: path.join(root, configFile),
     logLevel: 'silent',
-    build: { write: false },
+    build: { write: false, ...(entry && { lib: { entry } }) },
     plugins: [{
       name: 'check-desktop-output-directory',
       configResolved(config) {
@@ -38,6 +39,11 @@ for (const target of ['main', 'preload']) {
     assert.ok(entry.imports.some(isBuiltin))
     assert.ok(entry.imports.every(id => isBuiltin(id) || id === 'electron' || (target === 'main' && id === 'usb')))
     if (target === 'main') {
+      assert.ok(hasModule(entry, 'node_modules/electron-updater/out/AppUpdater.js'))
+      assert.ok(Object.entries(entry.modules).some(([id, info]) =>
+        id.endsWith('/src/main/lib/updaterLazy.ts') && info.renderedLength > 0))
+      assert.ok(!entry.moduleIds.some(id => id.includes('/node_modules/lazy-val/')))
+      assert.doesNotMatch(entry.code, /["']lazy-val(?:\/[^"']*)?["']/)
       for (const module of ['fs-extra/lib/fs/index.js', 'electron-updater/node_modules/fs-extra/lib/fs/index.js',
         'plist/dist/parse.js', '@xmldom/xmldom/lib/dom-parser.js']) {
         const input = path.join(root, 'node_modules', module).replaceAll('\\', '/')
@@ -53,6 +59,36 @@ for (const target of ['main', 'preload']) {
     }
   })
 }
+
+test('bundled AppUpdater shares concurrent config and rollout reads and reloads a changed config', async () => {
+  // Direct Node imports bypass the desktop alias. Exercise the actual CJS consumer through Vite.
+  const [entry] = await buildOutput('vite.main.ts', 'main', require.resolve('electron-updater/out/AppUpdater'))
+  assert.ok(hasModule(entry, 'src/main/lib/updaterLazy.ts'))
+  const mod = { exports: {} }
+  const run = compileFunction(entry.code, ['module', 'exports', 'require', '__filename', '__dirname'])
+  run(mod, mod.exports, id => id === 'electron' ? {} : require(id), __filename, __dirname)
+  const updater = new mod.exports.AppUpdater(undefined, { version: '1.0.0', whenReady: async () => {} })
+  let configs = 0, ids = 0
+  class Provider {
+    setRequestHeaders(headers) { this.headers = headers }
+    async getLatestVersion() { return this.headers['x-user-staging-id'] }
+  }
+  updater.loadUpdateConfig = async () => {
+    configs++
+    return { provider: 'custom', updateProvider: Provider }
+  }
+  updater.getOrCreateStagingUserId = async () => 'user-' + ++ids
+  assert.equal(updater.configOnDisk.hasValue, false)
+  assert.equal(updater.stagingUserIdPromise.hasValue, false)
+  const check = async () => (await updater.getUpdateInfoAndProvider()).info
+  assert.deepEqual(await Promise.all([check(), check()]), ['user-1', 'user-1'])
+  assert.equal(configs, 1)
+  updater.updateConfigPath = 'changed.yml'
+  assert.equal(updater.configOnDisk.hasValue, false)
+  assert.equal(await check(), 'user-1')
+  assert.equal(configs, 2)
+  assert.equal(ids, 1)
+})
 
 test('production renderer loads its HTML, lazy pages and styles from local files', async () => {
   const output = await buildOutput('vite.config.ts', 'renderer')

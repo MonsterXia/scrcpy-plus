@@ -104,6 +104,7 @@ export async function vendorNotices(root, inventory, groups) {
     'Scrcpy Plus renderer Settings preference store (src/renderer/main/store/settings.ts)\n' +
     'Scrcpy Plus tab, setting and command palette controls, React wrappers and styles (vendor/luna-controls/, vendor/packages/luna-{tab,setting,command-palette}/src/ and src/renderer/_lunaControls.scss)\n' +
     'Scrcpy Plus desktop profile store registry (src/main/lib/store.ts)\n' +
+    'Scrcpy Plus lazy cache for update configuration and rollout ID (src/main/lib/updaterLazy.ts)\n' +
     'Scrcpy Plus Harmony screencast window and geometry (src/main/window/screencast.ts and screencastBounds.ts)\n' +
     'Scrcpy Plus desktop workspace window (src/main/window/main.ts)\n' +
     'Scrcpy Plus desktop startup and shutdown wiring (src/main/index.ts)\n' +

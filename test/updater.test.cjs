@@ -38,6 +38,31 @@ function configure(updater, mac, arch, beta = false, runtime = {}) {
   return store
 }
 
+test('updater lazy reads reuse the original promise, including rejection, until explicitly replaced', async () => {
+  const { Lazy } = load('src/main/lib/updaterLazy.ts')
+  let calls = 0
+  const cached = new Lazy(() => {
+    if (++calls === 1) throw new Error('synchronous failure')
+    return Promise.reject(new Error('asynchronous failure'))
+  })
+  assert.equal(calls, 0)
+  assert.throws(() => cached.value, /synchronous failure/)
+  assert.equal(cached.hasValue, false)
+  const pending = cached.value
+  assert.equal(cached.hasValue, true)
+  assert.equal(cached.value, pending)
+  await assert.rejects(pending, /asynchronous failure/)
+  assert.equal(cached.value, pending)
+  const replacement = Promise.resolve('override')
+  cached.value = replacement
+  assert.equal(cached.value, replacement)
+  assert.equal(calls, 2)
+  const preset = new Lazy(() => assert.fail('unexpected initialization'))
+  preset.value = replacement
+  assert.equal(preset.hasValue, true)
+  assert.equal(preset.value, replacement)
+})
+
 test('macOS preserves the process during native window teardown and schedules an app relaunch on a late error', () => {
   const runtime = {}
   configure({ setFeedURL() {} }, true, 'arm64', false, runtime)

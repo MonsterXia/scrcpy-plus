@@ -18,7 +18,7 @@ function original(root, file) {
 }
 
 function textsFor(root, stage, pkg) {
-  const { name, version, directory, external, files, integrity } = pkg
+  const { name, version, directory, external, files } = pkg
   const id = name + '@' + version
   const texts = {}
   const folder = path.join(external ? stage : root, directory)
@@ -44,10 +44,6 @@ function textsFor(root, stage, pkg) {
     const text = original(folder, 'README.md').match(/\(The MIT License\)[\s\S]*?THE SOFTWARE\./)?.[0]
     assert.ok(text, 'Missing README.md MIT license')
     texts['README.md#License'] = text
-  } else if (id === 'lazy-val@1.0.5') {
-    const file = 'lazy-val-1.0.5.txt'
-    supplement(file)
-    assert.ok(texts['vendor/desktop-notices/' + file].includes(integrity), 'Unreviewed lazy-val archive')
   } else assert.ok(members.some(file => licenseFile.test(file)), 'Missing LICENSE or reviewed substitute')
 
   if (name === 'usb') {

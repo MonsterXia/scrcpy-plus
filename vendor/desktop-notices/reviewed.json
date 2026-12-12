@@ -252,11 +252,6 @@
     "resolution": "e63df98ccfaa634f0bbc115a39c2ab723c08e58dfc2b3297e6a2f5f78acfa916",
     "LICENSE": "a9801fb52ba22ef808682a094da8a7a480584b7ed0dfd0d888ab543616335031"
   },
-  "node_modules/lazy-val": {
-    "id": "lazy-val@1.0.5",
-    "resolution": "769ed12bbb0cf9a250da7b42505dd80e624316be5658139717996ef179c713a2",
-    "vendor/desktop-notices/lazy-val-1.0.5.txt": "6058b6db2da70d647f3840c2160ebb1c7b9888032f0d9b7415a4796039a25300"
-  },
   "node_modules/lodash.escaperegexp": {
     "id": "lodash.escaperegexp@4.1.2",
     "resolution": "8fe05e1cc5ee08fb7ccec788e179b60f2b32d746fe458c919cec8f9347415dc1",
