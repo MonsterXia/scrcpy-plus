@@ -35,10 +35,17 @@ libs = $(EXTRALIBS-avformat) $(EXTRALIBS-avcodec) $(EXTRALIBS-avutil) $(EXTRALIB
 libffmpeg.dylib: $(archives)
 	$(CC) -dynamiclib -Wl,-install_name,@loader_path/libffmpeg.dylib -Wl,-all_load $^ $(libs) -o $@
 ffmpeg.dll: $(archives)
-	$(CC) -shared -static-libgcc -Wl,--export-all-symbols -Wl,--whole-archive $^ -Wl,--no-whole-archive $(libs) -o $@
+	$(CC) -shared -static -Wl,--export-all-symbols -Wl,--whole-archive $^ -Wl,--no-whole-archive $(libs) -o $@
 MAKE
 if [[ $(uname -s) == Darwin ]]; then
   make -f replacement.mk libffmpeg.dylib
 else
   make -f replacement.mk ffmpeg.dll
+  # The replacement must also load outside the MinGW shell and its DLL search path.
+  imports=$(LC_ALL=C objdump -p ffmpeg.dll | grep 'DLL Name:')
+  printf '%s\n' "$imports"
+  if grep -Eqi 'DLL Name: (libwinpthread|libatomic|libgcc_s|libstdc\+\+|msys-)' <<< "$imports"; then
+    echo 'Unexpected toolchain DLL in the FFmpeg replacement' >&2
+    exit 1
+  fi
 fi

@@ -7,6 +7,8 @@ from pathlib import Path
 import plistlib
 import shutil
 import struct
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -44,16 +46,19 @@ class ElectronRuntimeTest(unittest.TestCase):
         (self.app / 'LICENSE.electron.txt').write_bytes(b'license')
         (self.app / 'LICENSES.chromium.html').write_bytes(b'credits')
         (self.app / 'ffmpeg.dll').write_bytes(b'release')
+        (self.app / probe.D3D_DLL).write_bytes(b'redist')
         (self.app / 'Scrcpy Plus.exe').write_bytes(windows_exe())
         with zipfile.ZipFile(self.zip, 'w') as archive:
             archive.writestr('version', probe.VERSION)
             archive.writestr('LICENSE', b'license')
             archive.writestr('LICENSES.chromium.html', b'credits')
             archive.writestr('ffmpeg.dll', b'release')
+            archive.writestr(probe.D3D_DLL, b'redist')
             archive.writestr('electron.exe', windows_exe(resources=b'original version'))
         pins = patch.dict(probe.ARCHIVES, {'win32-x64': probe.sha256(self.zip)})
         pins.start()
         self.addCleanup(pins.stop)
+        self.enterContext(patch.object(probe, 'D3D_SHA256', hashlib.sha256(b'redist').hexdigest()))
 
     def test_installed_dll_and_materials(self):
         report = probe.audit_installation(self.zip, self.app)
@@ -64,7 +69,11 @@ class ElectronRuntimeTest(unittest.TestCase):
         })
         self.assertEqual(report['installedSha256'], probe.sha256(self.app / 'ffmpeg.dll'))
         self.assertEqual(report['installedSha256'], report['officialSha256'])
-        for file in [self.app / 'ffmpeg.dll', self.app / 'LICENSE.electron.txt',
+        self.assertEqual(report['d3dCompilerSha256'], probe.sha256(self.app / probe.D3D_DLL))
+        self.assertNotIn('windowsSdk', report)
+        self.assertNotIn('ffmpegSource', report)
+        self.assertEqual(report['noticeSha256']['LICENSES.chromium.html'], hashlib.sha256(b'credits').hexdigest())
+        for file in [self.app / 'ffmpeg.dll', self.app / probe.D3D_DLL, self.app / 'LICENSE.electron.txt',
                      self.app / 'LICENSES.chromium.html', *(self.materials / name for name in probe.MATERIALS)]:
             with self.subTest(file=file.name):
                 original = file.read_bytes()
@@ -72,6 +81,96 @@ class ElectronRuntimeTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, file.name):
                     probe.audit_installation(self.zip, self.app)
                 file.write_bytes(original)
+
+    def test_sdk_requires_pinned_package_redist_member_and_terms(self):
+        package = self.root / 'sdk.nupkg'
+        terms = self.root / 'sdk.rtf'
+        terms.write_bytes(b'reviewed terms')
+        with zipfile.ZipFile(package, 'w') as archive:
+            archive.writestr(probe.D3D_REDIST, b'redist')
+            archive.writestr('c/bin/10.0.28000.0/x64/' + probe.D3D_DLL, b'bin!!!')
+        with patch.object(probe, 'SDK_PACKAGE', probe.sha256(package)), \
+                patch.object(probe, 'SDK_TERMS', probe.sha256(terms)):
+            sdk = (package, terms)
+            report = probe.audit_installation(self.zip, self.app, windows_sdk=sdk)
+            self.assertEqual(report['windowsSdk']['member'], 'c/Redist/D3D/x64/d3dcompiler_47.dll')
+            with patch.object(probe, 'D3D_SHA256', hashlib.sha256(b'bin!!!').hexdigest()):
+                with self.assertRaisesRegex(ValueError, 'SDK member'):
+                    probe.verify_sdk(*sdk)
+                with self.assertRaisesRegex(ValueError, 'd3dcompiler_47.dll'):
+                    probe.audit_installation(self.zip, self.app)
+            terms.write_bytes(b'other terms')
+            with self.assertRaisesRegex(ValueError, 'terms'):
+                probe.verify_sdk(*sdk)
+            package.write_bytes(b'other package')
+            with self.assertRaisesRegex(ValueError, 'nupkg'):
+                probe.verify_sdk(*sdk)
+
+    def test_system_probe_requires_both_locations_and_the_rendered_pixel(self):
+        system = self.root / 'System32'
+        system.mkdir()
+        (system / probe.D3D_DLL).write_bytes(b'system copy')
+        archive = self.zip.read_bytes()
+        self.enterContext(patch.object(sys, 'argv', ['probe', str(self.zip), '--probe-system-d3d']))
+        self.enterContext(patch.object(probe.platform, 'system', return_value='Windows'))
+        self.enterContext(patch.object(probe.platform, 'machine', return_value='AMD64'))
+        self.enterContext(patch.dict(os.environ, SystemRoot=str(self.root)))
+        self.enterContext(patch('builtins.print'))
+
+        def render(command, **kwargs):
+            temp = command[0].parent
+            report = Path(command[2].split('=', 1)[1])
+            bundled = report.stem == 'bundled'
+            self.assertEqual((temp / probe.D3D_DLL).exists(), bundled)
+            lib = temp if bundled or fault == 'path' else system
+            color = [0, 0, 0, 0] if fault == 'pixel' else [0, 255, 0, 255]
+            report.write_text(json.dumps(dict(library=str(lib / probe.D3D_DLL), color=color)), encoding='utf-8')
+
+        self.enterContext(patch.object(probe.subprocess, 'run', side_effect=render))
+        fault = None
+        probe.main()
+        for fault in ['path', 'pixel']:
+            with self.assertRaisesRegex(ValueError, 'D3DCompiler'):
+                probe.main()
+        self.assertEqual(archive, self.zip.read_bytes())
+
+    def test_ffmpeg_git_objects_notice_config_and_patch(self):
+        source = self.root / 'source'
+        subprocess.run(['git', 'init', '-q', source], check=True)
+        config = source / 'chromium/config/Chrome/win/x64/config.h'
+        config.parent.mkdir(parents=True)
+        config.write_bytes(b'#define CONFIG_GPL 0\n#define CONFIG_NONFREE 0\n#define CONFIG_VERSION3 0\n')
+        shutil.copyfile(self.materials / 'COPYING.LGPLv2.1', source / 'COPYING.LGPLv2.1')
+        (source / 'CREDITS.chromium').write_bytes(b'MIT & LGPL\n')
+        build = source / 'BUILD.gn'
+        build.write_bytes(b'before\n')
+        subprocess.run(['git', '-C', source, '-c', 'core.autocrlf=false', 'add', '.'], check=True)
+        tree = subprocess.check_output(['git', '-C', source, 'write-tree']).decode().strip()
+        build.write_bytes(b'local edits')
+        page = b'<span class="title">ffmpeg</span><pre>MIT &amp; LGPL\r\n</pre>'
+        diff = b'--- a/BUILD.gn\n+++ b/BUILD.gn\n@@ -1 +1 @@\n-before\n+after\n'
+        with patch.object(probe, 'FFMPEG_COMMIT', tree), patch.object(probe, 'FFMPEG_TREE', tree), \
+                patch.object(probe, 'PATCHED_BUILD', hashlib.sha256(b'after\n').hexdigest()):
+            def verify(content=page):
+                return probe.verify_ffmpeg_source(source, 'win32-x64', content, diff)
+
+            self.assertEqual(verify()['files'], 4)
+            self.assertEqual(build.read_bytes(), b'local edits')
+            for malformed in [page * 2, page.replace(b'MIT', b'other'), page.replace(b'</pre>', b'')]:
+                with self.assertRaisesRegex(ValueError, 'FFmpeg'):
+                    verify(malformed)
+            with patch.object(probe, 'PATCHED_BUILD', 'changed'):
+                with self.assertRaisesRegex(ValueError, 'BUILD.gn'):
+                    verify()
+            with patch.object(probe, 'FFMPEG_TREE', 'other'):
+                with self.assertRaisesRegex(ValueError, 'tree'):
+                    verify()
+            config.write_bytes(config.read_bytes().replace(b'GPL 0', b'GPL 1'))
+            subprocess.run(['git', '-C', source, '-c', 'core.autocrlf=false', 'add', 'chromium'], check=True)
+            changed = subprocess.check_output(['git', '-C', source, 'write-tree']).decode().strip()
+            with patch.object(probe, 'FFMPEG_COMMIT', changed), patch.object(probe, 'FFMPEG_TREE', changed):
+                with self.assertRaisesRegex(ValueError, 'CONFIG_GPL'):
+                    verify()
 
     def test_missing_or_external_dll(self):
         library = self.app / 'ffmpeg.dll'
