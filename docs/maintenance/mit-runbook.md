@@ -6,6 +6,8 @@
 
 2026-12-12，[#334](https://github.com/MonsterXia/scrcpy-plus/pull/334) 已合入 `e0779695`，替换 USB iOS 日志解码、网页协议、进程命令与安装代理查询，[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48953881348) 通过。[该批冻结实物](ios-frozen-audit.md#集成候选)剩 7 个受限导入根和 1 个声明冲突包。
 
+2026-12-12，已[核对原生文件来源](mit-source-audit.md)。HDC 镜像与重建 libusb 已逐项比对。六个 HOScrcpy 视频库均在华为云发行包中找到同字节成员，Hypium 生产代理仍缺匹配的原始华为包。已追到 WDA 编译输入、Mobilerun 图标和 Apple 预编译件。下一步核准保留材料与声明，继续保留现行许可。
+
 [#335](https://github.com/MonsterXia/scrcpy-plus/pull/335) 的[配对 USB 隧道](ios-usb-rsd.md)已合入 `9c11adf8`，macOS arm64 实测，冻结助手剩 6 个受限导入根，原声明冲突包已退出该助手。[#337](https://github.com/MonsterXia/scrcpy-plus/pull/337) 的 [DTX 及 CoreDevice 启动](ios-dtx.md#接入与实物核对)已合入 `6c7f24cc`。[开发者连接与 RSD 目录](ios-developer-lockdown.md#集成复验)已接入。[#346](https://github.com/MonsterXia/scrcpy-plus/pull/346) 的[普通 RemoteXPC 与服务流](ios-xpc-route.md#组合与实物)已合入 `9d9e66d5`。[旧版 Instruments 握手](ios-developer-lockdown.md#旧版连接集成复验)已改用同一次 USB 配对会话，旧机待真机确认。[#348](https://github.com/MonsterXia/scrcpy-plus/pull/348) 已合入 `fc0bd117`。[#349](https://github.com/MonsterXia/scrcpy-plus/pull/349) 在 `73880b57` 合入[镜像路由和冻结](ios-ddi-images.md#接入与冻结复验)，替换旧设备库、镜像服务和异常引用。[USB 原生流库](ios-usb-stream.md#构建与实物)已接入两平台助手。[#354](https://github.com/MonsterXia/scrcpy-plus/pull/354) 和 [#355](https://github.com/MonsterXia/scrcpy-plus/pull/355) 已合入。双平台开发构建的[全新安装与 dev.5 升级](ios-frozen-inventory.md#两平台干净安装与升级结果)分别通过。桌面、CLI/MCP 和 Rust 签名器根包仍为 AGPL-3.0。真机矩阵及[同一提交发行验收](#mit-发行收口)尚未完成。
 
 [#345](https://github.com/MonsterXia/scrcpy-plus/pull/345) 补齐 [CLI/MCP 声明](cli-mcp-migration.md)。[#336](https://github.com/MonsterXia/scrcpy-plus/pull/336) 补入[签名器材料](ios-sign-notices.md)并移除缺证依赖。[#344](https://github.com/MonsterXia/scrcpy-plus/pull/344) 排除 WDA 调试符号，需验证旧绑定的重新签装。此前已合入[鸿蒙原生审计](harmony-native-audit.md)、[助手清点](ios-frozen-inventory.md)、[Electron 对照](electron-runtime.md)、[WDA 材料](wda-apple-materials.md)及 [Android 服务端重建核验](android-delivery-audit.md)。继续按实际发行包复验 Windows 与 macOS，材料核对不代替来源与授权核准。
@@ -64,7 +66,7 @@
 
 - **自有代码与历史来源。** 核准桌面和 CLI/MCP 的逐路径授权，核准 iOS 签名器 Cargo 根包声明。Echo 的历史核对、素材和实际构建输入见 [Echo 剩余范围与验收](#echo-剩余范围与验收)。
 - **iOS 冻结助手。** [两平台安装清点](ios-frozen-inventory.md#两平台干净安装与升级结果)已验证开发构建 `900b0ce9` 排除下述历史目标。[历史成品](mit-migration.md#同一提交的已安装-ios-助手清点)曾命中 11 个受限导入根。2026-12-12 的 `e0779695` 冻结实物剩余 `pymobiledevice3`、`developer_disk_image`、`ioregistry`、`opack2`、`pmd_net_addr`、`pmd_net_proto`、`pmd_pytcp` 和声明冲突的 `pytun-pmd3==3.0.3`。后续[USB 隧道候选](ios-usb-rsd.md)已退出 `opack2` 和 `pytun_pmd3`。后续镜像服务与原生流库替换了余下的调用。历史包的许可和声明保持原样，正式发行时按实际产物重新核验。见[两包溯源](ios-helper-dependency-provenance.md)。
-- **原生材料。** 核对 HDC、Hypium、HOScrcpy 和 WDA 内含材料的实际来源与再分发范围。确认 Android USB、HDC 共享 libusb、Electron/FFmpeg 和 iOS 签名器的源码或重链接材料与实际发出的包一致。各项证据见[按功能核对](#按功能核对)。
+- **原生材料。** 按[来源核查表](mit-source-audit.md#逐项结论)补 HDC 完整构建来源、Hypium 对应原件、HOScrcpy 拆分部署依据、WDA 声明与 Apple 材料及品牌授权。确认 Android USB、HDC 共享 libusb、Electron/FFmpeg 和 iOS 签名器的源码或重链接材料与实际发出的包一致。各项证据见[按功能核对](#按功能核对)。
 - **分发核对。** 对照 [dev.5 历史解包清单](mit-migration.md#已解包的制品)，用最终候选产物逐项记录替换、移除或保留的路径、哈希、许可证与 notices。
 
 <details>
@@ -230,6 +232,7 @@ npm run build:main
 | --- | --- | --- | --- |
 | 2026-12-01 | Echo 鸿蒙 HiLog / `87e36e54` | [109 项来源、会话回归与 ASAR 署名](echo-migration.md) | [#159](https://github.com/MonsterXia/scrcpy-plus/pull/159) 合入 `34bd4eb9`。待用两台授权设备验证断连、关闭与重开。 |
 | 2026-12-01 | 桌面右键菜单 / `87e36e54` | [主进程 IPC、来源映射与 Windows 原生菜单验收](desktop-context-menu-migration.md) | [#162](https://github.com/MonsterXia/scrcpy-plus/pull/162) 合入 `33995242`。renderer 菜单桥的后续合入与验证见 [#169](https://github.com/MonsterXia/scrcpy-plus/pull/169)。 |
+| 2026-12-12 | 跨平台来源核查 / `bd2aa676` | [18 份归档、双版本 WDA 和 Android 重放](mit-source-audit.md) | 来源差异已登记。按组件处理剩余授权和声明，尚未进行正式发行验收。 |
 | 2026-12-01 | hdckit 设备发现 / `87e36e54` | [设备列表、跟踪事件与 Windows 验证](hdckit-migration.md) | [#153](https://github.com/MonsterXia/scrcpy-plus/pull/153) 合入 `dc324072`。握手与连接层后续由 [#172](https://github.com/MonsterXia/scrcpy-plus/pull/172) 合入，真机拔插待验。 |
 | 2026-12-01 | Luna 通知组件 / `87e36e54` | [组件契约、图标与 Windows 实窗验证](luna-migration.md) | [#163](https://github.com/MonsterXia/scrcpy-plus/pull/163) 合入 `e196a843`。本批覆盖通知组件及其样式。 |
 | 2026-12-01 | Licia 平台检测与类型标签 / `87e36e54` | [六个模块、生成入口与常规及 fallback 回归](licia-platform-migration.md) | [#164](https://github.com/MonsterXia/scrcpy-plus/pull/164) 合入 `5282d0a5`。其他模块按调用方继续拆批。 |

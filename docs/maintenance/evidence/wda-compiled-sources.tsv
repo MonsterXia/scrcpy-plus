@@ -1,0 +1,140 @@
+archive_path	xcode_targets	upstream_sha256	license_header	attribution_or_note
+WebDriverAgentBroadcast/FBBroadcastSampleHandler.m	WebDriverAgentBroadcast	7992371e9f1b3d50449fb473f5eebe32bb75b35cfe4aa4de49f4a852c1a6221e	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentBroadcast/FBExtAudioPipeline.m	WebDriverAgentBroadcast	6d4a31990fe506215a2ce6a1ffaaee43c3837bf04c0659ee21f8060f6dfba368	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentBroadcast/FBExtBroadcastClient.m	WebDriverAgentBroadcast	ce38fac7da602bd2ec01669d3cdd4ff79a9922a419c36ed64ba2f7ef9848bf96	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentBroadcast/FBExtSessionPipeline.m	WebDriverAgentBroadcast	cd8c084e0aae1f07c8936343790f9d5686959e22cecddc3c3caf9415f816d166	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Categories/FBXCElementSnapshotWrapper+Helpers.m	WebDriverAgentLib	cb45a77c3d27d72b8efc55761c9cf6ed2c4cb7c8a37365bae8d5c1f98962d08e	BSD-3-Clause	Copyright (c) 2018-present, Facebook, Inc.
+WebDriverAgentLib/Categories/NSDictionary+FBUtf8SafeDictionary.m	WebDriverAgentLib	dc9d0d292abbe249f26cfb8d20da10c2fe9761a8af1017118a28dd3e4dbac42a	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/NSExpression+FBFormat.m	WebDriverAgentLib	da4fcd3ca48fe5d8061a07efb4820afbd870d9fc802ed34d0d1bb78003e10ec8	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/NSString+FBVisualLength.m	WebDriverAgentLib	3a5c13d8a90aa671fabe65264d220be27967610c3718e03d610c17e187c63650	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/NSString+FBXMLSafeString.m	WebDriverAgentLib	3e63150fde35c361d09e7194d967bf8f4e46cf29ea333c49b6c88105dc78880d	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCAXClient_iOS+FBSnapshotReqParams.m	WebDriverAgentLib	bdcfca9d50ff2e50873a701f84b2ba93636b9057d690666b5fc00e54a1d6c736	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCTIssue+FBPatcher.m	WebDriverAgentLib	7c40470c056a6ec2a02e594fd330dd9ab07730c0df67b334734a898fc0f68353	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIApplication+FBAlert.m	WebDriverAgentLib	ed2196966b69e45daebee336334be3654adf9cf25cd21f4caad1f1306305d7c9	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIApplication+FBHelpers.m	WebDriverAgentLib	60db8c0c76c723717f55102aa1a7b96f92d7a12b7ab3774e2b7a4675cdf383bc	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIApplication+FBQuiescence.m	WebDriverAgentLib	a28597280316e90ef8d875b432d1555035f004997c7e8fe4e147225377e1ad5e	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIApplication+FBTouchAction.m	WebDriverAgentLib	a387baf68874b04b31d0bb20baa6ee657cd914d9947f37279d539af4512b0fbe	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIApplication+FBUIInterruptions.m	WebDriverAgentLib	9e0bf2e592c37d18282aaa601478fbfb83cb97526c593112b2491f8b9f781263	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIApplicationProcess+FBQuiescence.m	WebDriverAgentLib	cecc3ec7155ec4b90d2ebee23d613891acb28642278dfec0f289dab0b3fad996	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIDevice+FBHealthCheck.m	WebDriverAgentLib	f5e6d33c9fca7f51a8da94bf63428e28a20267f9f388f3790c543c06dcf82a21	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIDevice+FBHelpers.m	WebDriverAgentLib	ecd4ffce2bee99210c3e2370f1462a42645e8440d6f86c059c39c96d03d8119d	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIDevice+FBRotation.m	WebDriverAgentLib	ac787ff262a5f389a2454a629657e1538a35220cadba8ff0cb03fc60231fb1da	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIDevice+FBVoiceOver.m	WebDriverAgentLib	c7811c297de690852fdce117ccdb6d8932821e40902940eab04049bce4a891b3	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBAccessibility.m	WebDriverAgentLib	db17ce860ca4b442c8c355da8f711fec2f67a3ec77e19b943aba059449e60dad	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBCaching.m	WebDriverAgentLib	205973bca09625f638b555f2618453528e2ef8458377cf30caa19c95803ce618	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBClassChain.m	WebDriverAgentLib	cf315556dde6b8e6b359170046784b12bda6c02c5270c8b2e53cf2d5dbac33c6	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBCustomActions.m	WebDriverAgentLib	dc47adc4b48c4e2fbf82f72f98eb26539b78e665c102f17db31d00dec7a34e8d	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBFind.m	WebDriverAgentLib	a2584688a9dbf5b04b04c8e9a181b9ef18dbe69a148407549fbaa01978bb6f4f	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBForceTouch.m	WebDriverAgentLib	0a379d46ee3c54c7a92a19402b665990dd38ea3c9a3753f5b8c967754d1c8cb0	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBIsVisible.m	WebDriverAgentLib	48534e25486feef066b01b76a9ee71e731146cbdfc13e93cda27a2756b7df7bb	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBMinMax.m	WebDriverAgentLib	d618f788ee41d6b37309cc2a2d810e2d3e4cddc58e1f233e5e00b1e196465e1f	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBPickerWheel.m	WebDriverAgentLib	c8d724900475b15419688984e4e1a4f9acad76fb2cb2bd75d99aaf0735f9a294	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBResolve.m	WebDriverAgentLib	80750fca176f3f04190dbf6b61cba6ce5a54e96d7616e4cd420b1893c0bb9818	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBScrolling.m	WebDriverAgentLib	960dc1e1f54e088d11a14d9325f8dc2dba298ea6a98f7848310c780dc1c6bb85	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBSwiping.m	WebDriverAgentLib	3db2d90d298025078680a557d791803948ad29b01a5e84d5c542a9c57000ea3a	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBTVFocuse.m	WebDriverAgentLib	41c7b2301267e7fd13cdc85e90dedbe916ebb260e974fffb26118122713e4b02	BSD-3-Clause	Copyright (c) 2018-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBTyping.m	WebDriverAgentLib	1515e05ef05d7a0eaee2c7380ec4aa20d979ae55f4c5d13775c8650eebc8dc5f	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBUID.m	WebDriverAgentLib	8589876b7b92b403c6ef7a0e2d958f3efa11d037ee897c2f1868226428c079a1	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBUtilities.m	WebDriverAgentLib	7fd41f48cbb079875bf73a4347423b457df9637354b472c11280c90b72895f20	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBVisibleFrame.m	WebDriverAgentLib	391eeca297cbd8336f39b68c07f87859ba2f5a0a515fbbe5e542a8e3a18c908f	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElement+FBWebDriverAttributes.m	WebDriverAgentLib	be194328adf25f69d9f785b789f443b43b371eaba3f577628cbf7bc86ae79036	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Categories/XCUIElementQuery+FBHelpers.m	WebDriverAgentLib	64cc4a9127ec47aba48af541ea655c224b959a269c52b2807ccc7616b13b5cc5	BSD-3-Clause	Copyright (c) 2018-present, Facebook, Inc.
+WebDriverAgentLib/Commands/FBAlertViewCommands.m	WebDriverAgentLib	f4ac419a490861248133ecf1bc65d264b27153d3e796aac74f92fd31b9563485	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Commands/FBAudioCaptureCommands.m	WebDriverAgentLib	10e2459e7d9f836c03420e07ac7ac2ee5ac8bcbc53b0cbf96cf770bcbdff4841	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Commands/FBCustomCommands.m	WebDriverAgentLib	e7163522e2ea87f481cbb3dd1885347d19d268ecef89e6f9277162df4588a9c3	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Commands/FBDebugCommands.m	WebDriverAgentLib	356fb561a144c69236e7b1e8c6fdccd92e249bb1715b86569e4f45f5cae8c9df	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Commands/FBElementCommands.m	WebDriverAgentLib	27e2d0b936664d42fada9b63b604b8985409ba371e02cdda0c820c185843bb5e	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Commands/FBFindElementCommands.m	WebDriverAgentLib	13fde59eba40704857199cab88ba1cd271c7ffe9e21b7c9063c04fde9989a1a4	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Commands/FBMobilerunA11yCommands.m	WebDriverAgentLib	c624fcdcf2da070d2eb2ed52ab1a5834541fd04edff4fc971a6eda1aeca669d3	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Commands/FBMobilerunActionsCommands.m	WebDriverAgentLib	4b8f35b4c6fcf16d88b850fdeaaf54f8fca5d0ae6e088929d86d9bc53ba19735	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Commands/FBMobilerunSocks5Commands.m	WebDriverAgentLib	c23553a2527979242733bc9fb47fd69f92603bed881c5e81aa40d7d26782efa6	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Commands/FBOrientationCommands.m	WebDriverAgentLib	d8dfd1627e7b5b3fbe09c0496641ba59af87a0d8ab508679ff9beb9e4e8797a6	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Commands/FBScreenCaptureCommands.m	WebDriverAgentLib	863069cb2af39b80815c14b81bcadc9f1006f0e63b27096b208da669d2bc99f4	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Commands/FBScreenshotCommands.m	WebDriverAgentLib	8c1835c1ba2027832e3427d8d8ca861463460dcf544e85b321294168c1c26f87	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Commands/FBSessionCommands.m	WebDriverAgentLib	7740092968e6b97b4f67990f74976b8be1d7b77727a3c9a4eb8d52951a4f935f	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Commands/FBTouchActionCommands.m	WebDriverAgentLib	796f24332670b544940542e099013254c5a1903e4708f92a7176fdb494e4815c	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Commands/FBTouchIDCommands.m	WebDriverAgentLib	c271b44a1bdfd1ff63827e16a0d8ab0ea187596cdfb0dafed12ccb021e4391a1	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Commands/FBUnknownCommands.m	WebDriverAgentLib	931e3ad03273e72f005d65fad2b7930c53bf79d4dd72af47a51c51ec34687108	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Commands/FBVideoCommands.m	WebDriverAgentLib	a7cfd8de486748cd5ce3a4b0e25a96e1cb5fe9da0e53a3acc097a284ab6bdc14	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/FBAlert.m	WebDriverAgentLib	a91fa4d6a837d0205ccec6615767bbb4777497663fee207dd086f12918fd24e0	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBCommandStatus.m	WebDriverAgentLib	bbeee43482408bb3804baf084d95d832657953996e8abe521ebf4ce3f4b3a1fb	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBElementCache.m	WebDriverAgentLib	8a1e503781432dd07552e8938327a9d4abb32eec26e7311d09a2b4f410b3ca43	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBElementUtils.m	WebDriverAgentLib	a12b2bfbe8bb6139700254749d5e429df1f9e5c339623cfe7186dbc3670b5a62	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBExceptionHandler.m	WebDriverAgentLib	8cae0285d68659718698dcb2b63a1001fe56eb6c60412ae4d0ff40dfa62552b4	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBExceptions.m	WebDriverAgentLib	14be7b5046ac8d358556aa9b16e657eb07da3fbf8fb67aa969dfa3b01edaf725	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBHTTPServer.m	WebDriverAgentLib	f2bd8fcb1363ed03c96875d981e0d2386f8a3ef803c7219f83a9bdd27b900111	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBResponseJSONPayload.m	WebDriverAgentLib	17dd9cc15a431f1c510b2b6ec9eb49b4060404a8003284c3f01c1ed4fa56864f	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBResponsePayload.m	WebDriverAgentLib	57e85700852310ffb2638387abe8e58eac749cdb82164c736dec2de478022a89	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBRoute.m	WebDriverAgentLib	2c1432e9aabb58f9b09ce2da12eff41c1897eda6298458612c6f1a0cf463c976	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBRouteRequest.m	WebDriverAgentLib	850335f34523684499f1e8def679c067d93a271c3f037128a8c5a2aaf65e1ee6	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBScreenRecordingContainer.m	WebDriverAgentLib	2c5e17c72de375c339d8c6ebd23427fe3cc81dcb60e18c092e6eda88ad7f0e19	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBScreenRecordingPromise.m	WebDriverAgentLib	50ed8baff3e8d14b6d1983f754e169330b2f040e4eea509a720b1376edbcb4a4	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBScreenRecordingRequest.m	WebDriverAgentLib	8eb720154981a4291322654c53ce8b0906c5c031ed421fe3b532d834eb426074	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBSession.m	WebDriverAgentLib	247d0ee0f310c19dba45220b9f87968059403b93dbc69a7ff80e7ca7723ec360	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBTCPSocket.m	WebDriverAgentLib	d897961fd5dcb232665f7a80a2614f26a0df028cf5f590e4ed00e1147bf566b9	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBWebServer.m	WebDriverAgentLib	fef6892779a21eb2962dd06cc1a2289fc958e0b7213b14834aba2bb23833560e	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBXCAccessibilityElement.m	WebDriverAgentLib	ee5ff5ca5ecdc967d562265efa97a112809ffb2acdd33d6d64a07475d4997627	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBXCDeviceEvent.m	WebDriverAgentLib	a3e03603ce00b23f3f47c5225a22b74597edbd4e90bcb13c4f4356c45f446658	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBXCElementSnapshot.m	WebDriverAgentLib	6c69d3618240be727e34cc062bedfbe5156bc3c6b5668daf0cf809bbc03d9349	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/FBXCElementSnapshotWrapper.m	WebDriverAgentLib	874931388b2d3164fa3d6438ce809a857eda2708d24001e3828bfd6e6524e306	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/RouteRequest.m	WebDriverAgentLib	2482ddc6539c51b57473d5946d49aa89ef8c12714d8ec283344f9bb11f8eebbb	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Routing/RouteResponse.m	WebDriverAgentLib	beb52c0546d28b0a270cf0c89928f85394d36db9cf4807b316a4d24c462562fc	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBAccessibilityTraits.m	WebDriverAgentLib	6773f4559fa6733c6a6ff6a9c755dd7a9d856b985cf1ed11911ea6b24f2ec178	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBActiveAppDetectionPoint.m	WebDriverAgentLib	c2b384a995110d3704dc36bcea12e57b09f7b745acdea607613a98d00333bc87	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBAlertsMonitor.m	WebDriverAgentLib	f1777ce9321b7057f5c6a8609236b6abc305132a3fb4ebab27e9b8850512f0fc	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBAudioStreamManager.m	WebDriverAgentLib	20e75554215731959aceece5bc5ebe556139ff38ef3fa401021a1d5dea667d2f	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Utilities/FBAudioStreamSession.m	WebDriverAgentLib	1fadac9e2e7a375d751e8068008547e080ec3106b605f28ddec29479012b07b6	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Utilities/FBBaseActionsSynthesizer.m	WebDriverAgentLib	46bdc086fcbbaed1e1ff3021d57a05987886e98ac3798cedb7eac73c75690891	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBBroadcastControlServer.m	WebDriverAgentLib	607ae6713c0f364a2f0a66c37fa3b122d38259ea748eba4be2f2de4df9a07a62	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Utilities/FBBroadcastManager.m	WebDriverAgentLib	c1461fb42eacc2f1235f87eec57b39c4db242e334c6753ace028be2aefeedcd2	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Utilities/FBBroadcastPickerHost.m	WebDriverAgentLib	05b30029bbce2143142e66b1b0a95e231e08be30bf76587bec221f958986e400	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Utilities/FBBroadcastProtocol.m	WebDriverAgentBroadcast;WebDriverAgentLib	3038d4cb59af91817d6a46283bab1311bcd34468fb4db555cd2259fed8e50dac	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Utilities/FBCapabilities.m	WebDriverAgentLib	faa6c9571892457a1d23bee97dd7625cffd0a1e112845e29f0ec19a070cf2b6d	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBClassChainQueryParser.m	WebDriverAgentLib	f378be59e2067cddb221790fb4f204fb117a1f15adb4022b23b19a6624719b80	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBConfiguration.m	WebDriverAgentLib	3477a9c4eb142502775b29bc5eb556e72a00fd5bb53b90585a66e3da85cc78c8	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBDebugLogDelegateDecorator.m	WebDriverAgentLib	76cfbacdd24ada206a0ff6bcd17d62ad46a68f2262035e82790069c7138588e3	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBElementHelpers.m	WebDriverAgentLib	a320c22239cb6caf99ecc56b7c1d473b14edf5c8ea87c6b900905b50e7bc4f78	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBElementTypeTransformer.m	WebDriverAgentLib	950afaedd03f6e670e2acb6e747812def98c04a467808936cc217596b54a704f	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBErrorBuilder.m	WebDriverAgentLib	79eb2022f4c152e090a0732a96f780ee454ba5e4e2e711fdf9bd97779222275b	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBFailureProofTestCase.m	WebDriverAgentLib	b5dab473bdad54be6c93455800ed223cba5ca11d0b49d81d707571952f0d6bd2	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBImageProcessor.m	WebDriverAgentLib	340ccf81ac7a0d4dcc5e5dc642ac1e5aef61fad3cc032ca9d37cd919a85fb2b3	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBImageUtils.m	WebDriverAgentLib	d6923574aef18d74bc8f830efb1957b2cb1ed5b946f662f4723730bbdb33fd64	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBKeyboard.m	WebDriverAgentLib	1ddffbff96745928038a0c80213e4329f94d65ec41b41bbbd319c3336dd3004b	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBLogger.m	WebDriverAgentLib	a16b69bb7512570357a46cef0e798d6632bdc28488f283a0732f6253db07eb18	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBMathUtils.m	WebDriverAgentLib	93b20021e6091507a28637121e5da485d74b2817adb49fbf5855f1b9a0ae5ee1	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBMjpegServer.m	WebDriverAgentLib	ab7d987ebe07ffe3d75ca0e2b083cf7c90e48a5b8013a82babb935e12dafd798	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBNotificationsHelper.m	WebDriverAgentLib	54b0a10a2154b8ae590be323c37876814a0591af28683a6bec4919ff67f90895	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBPasteboard.m	WebDriverAgentLib	62a15b19e02f8357df0d9ce6d91826ba9b7ef138d535ca4cb4bca2351bda8bf0	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBPixelBufferConverter.m	WebDriverAgentLib	7f6d99d8df072ee857f918cc80466479513f83b9f29b44d32397854dba0c3615	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Utilities/FBProtocolHelpers.m	WebDriverAgentLib	f5783dbd35b12b30e18712d6f497063ce0f6c83df241bba64e7ee5cbfc318bb5	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBReflectionUtils.m	WebDriverAgentLib	a2b05e79705f1a5fc84a79cb552192e6712f8bdcd48d72dca105ad6519891f50	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBRunLoopSpinner.m	WebDriverAgentLib	4a0cf2ddb732df61072be91ebf40e9ed22e223bcfea7ef7bc672360d45bfe5d3	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBRuntimeUtils.m	WebDriverAgentLib	6d4a9178f4353769500f535610528cba17896bcd8e5a9120e08b12a0723371ab	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBScrcpyPacket.m	WebDriverAgentLib	be7ec07be99d8fa07589a283dc1f31cf8590784c95464338471b8140d635be09	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Utilities/FBScreen.m	WebDriverAgentLib	5bc6e5e8d288749a3b2dcf866ffbc102c44a177ca86b12851d167a97b4cf4697	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBScreenshot.m	WebDriverAgentLib	00e768f45a7b974bc35ca206c03a8fb0ccf1516f9e3a6ec4ec186cae7b3c645e	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBSettings.m	WebDriverAgentLib	ed9fabc72c31d3af04ee58db146a872a0ba9eb31b1fae26087374ea48f448eae	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBSettingsHandler.m	WebDriverAgentLib	139e532d8e05dc673253b7005c7dafbf11d8c7629967b58998f1f7b4b0ad1d03	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBSocks5TunnelManager.m	WebDriverAgentLib	60ffe416d83b77f1aed0fe7609036daa3b8c0ecce4f11b2d1dd669eccc19e110	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Utilities/FBSocks5TunnelProtocol.m	WebDriverAgentLib	d4285215b8388d349cf994430609b7ccca9c51f3c30943da5bd023c7f74cda3b	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Utilities/FBSocks5URI.m	WebDriverAgentLib	7504f4014fa3e176b3f06177f78f5d85d42e7209581d09c234b6c70bf3575998	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Utilities/FBTVNavigationTracker.m	WebDriverAgentLib	a4f40d3f689b21a453e9fd1ddf1cf96234bacb9c9d78f355e25a85e9bab292ff	BSD-3-Clause	Copyright (c) 2018-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBUnattachedAppLauncher.m	WebDriverAgentLib	d10786cac13b5018c3ecfd64ccd0918469f040bc37d941df303d82c1b3dbb7eb	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBVideoEncoder.m	WebDriverAgentBroadcast;WebDriverAgentLib	dc069877e9841525d20f9e050f057382011ea01ff116c6ed6601634b230c295b	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Utilities/FBVideoStreamManager.m	WebDriverAgentLib	a184d65ac20b8aef83dd034b9fcd73871b0c8f95e9e252994034fd6f6f955c9a	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Utilities/FBVideoStreamSession.m	WebDriverAgentLib	65346a2dcff412e4cc1e32f45bbb5c7bfa477ea0507999e48806a69400bccb5f	BSD-3-Clause	Copyright (c) 2026-present, Droidrun.
+WebDriverAgentLib/Utilities/FBW3CActionsHelpers.m	WebDriverAgentLib	651fedbdb44b476a0ca6e16af6dd7c3c0702291faa0c757a30c7fae4fb007157	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBW3CActionsSynthesizer.m	WebDriverAgentLib	8153aadc1e519784959e923bab18f15248ba22fdcecf88d627c097dd23e6a2e6	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBXCAXClientProxy.m	WebDriverAgentLib	53a9dcbb1c0875201509be9fd5a834af34db6985f04600c31a950890475e22d0	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBXCTestDaemonsProxy.m	WebDriverAgentLib	8ddf8c44a3ec8833dc5fce820a6efd3e8620abf765c272fb40b7e571e3d828be	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBXCodeCompatibility.m	WebDriverAgentLib	14b649a7445484ee67222e7db704aa00610454d9ec57373474bfa2dea6c6c622	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBXMLGenerationOptions.m	WebDriverAgentLib	3656e71616a935f12cb0e1662e6e2fb30cad4ba7c46b175007db3cab3baf4b0a	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBXPath.m	WebDriverAgentLib	5a46113fae65a92e005707127a4249a0ed1c307d4d2dc3100a72ae55b7d831e0	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/FBXPathExtensions.m	WebDriverAgentLib	885dad588e50b7d859a72d081a9ddf1af29fb07162fc90e5af43def2e3cbc589	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/LRUCache/LRUCache.m	WebDriverAgentLib	a0831fb757f558a5284e9d1a9fcf6d37e7d5b051d62e2ecdd532983fbd44b1e3	Apache-2.0	See file header (NOTICE referenced, absent from archive)
+WebDriverAgentLib/Utilities/LRUCache/LRUCacheNode.m	WebDriverAgentLib	f558565efe3b4884c6b9a1a25223ebef5a7a3b5c49e5a09258ac67a9e36fd1ab	Apache-2.0	See file header (NOTICE referenced, absent from archive)
+WebDriverAgentLib/Utilities/NSPredicate+FBFormat.m	WebDriverAgentLib	6482f43aca730c41a993179ac7a995c00172d5311586b295bc2a9688f6f110e2	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/XCTestPrivateSymbols.m	WebDriverAgentLib	5827755d91600693f981c0fabe9e9d28e86e49740a4b926c13cc9767eb431c59	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Utilities/XCUIApplicationProcessDelay.m	WebDriverAgentLib	22b3b3c18867f82f3a50ce20ecc633b7436bc23407b9fed4eaa0917b59f5d7bb	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.
+WebDriverAgentLib/Vendor/CocoaAsyncSocket/GCDAsyncSocket.m	WebDriverAgentBroadcast;WebDriverAgentLib	637a60add79acdd36c947c38a5f31e2e9b1ab748f1932f87590fbcfc97081b2e	Public domain	Robbie Hanson / Deusty LLC / Apple development community
+WebDriverAgentRunner/UITestingUITests.m	WebDriverAgentRunner	43fa070535c670b0e66007fc60aa6ef74cfab71f40ac72ae6e99fdfd26ef5835	BSD-3-Clause	Copyright (c) 2015-present, Facebook, Inc.

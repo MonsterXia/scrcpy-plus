@@ -2,6 +2,8 @@
 
 2026-12-12 依照多会话并行推进 MIT 重构的要求，整合独立的 [USB 流库](../../native/ios-usb-stream/README.md)、[Python 桥与构建](ios-usb-stream.md)、[第三方材料](../../vendor/ios-usb-stream/manifest.json)和[清点规则](ios-frozen-inventory.md)，验证配对 USB 会话与安装验收入口。下一步见 [MIT 手册](mit-runbook.md#当前进度)。
 
+2026-12-12，按用户要求核查 MIT 迁移的原生文件来源。基线 `bd2aa676`。取证见 [HDC 与 libusb](hdc-distribution-provenance.md)、[18 份设备端归档](evidence/harmony-device-sources.tsv)及[比对结果](harmony-device-provenance.md)、[WDA 两次 CI 与 IPA](wda-distribution-provenance.md)、[Android 源码重放](android-delivery-audit.md#windows-源码复验)。声明缺口、验证边界和后续处置见[汇总](mit-source-audit.md)。
+
 2026-12-12 从 [#348](https://github.com/MonsterXia/scrcpy-plus/pull/348) 开始，整合独立会话提供的[镜像定位与缓存](ios-ddi-images.md)、[个性化与票据](ios-image-service.md)、[Cryptex](ios-cryptex-service.md)、[文件传输](ios-xpc-transport.md)、Runner 接入、服务错误和冻结核验。见[复验和待办](ios-ddi-images.md#接入与冻结复验)。
 
 2026-12-12 按持续并行推进 MIT 重构的要求，在 `9d9e66d5` 上整合两条独立工作线的[旧版配对握手](ios-developer-lockdown.md#旧版连接集成复验)和 [RSD 设备身份](ios-rsd-session.md)，保留冷挂载边界。[CLI/MCP 声明核验](cli-mcp-migration.md)随 [#345](https://github.com/MonsterXia/scrcpy-plus/pull/345) 合入。
