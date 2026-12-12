@@ -5,6 +5,10 @@ import { createHash } from 'node:crypto'
 const maxMembers = 20_000
 const manifestName = 'manifest.json'
 const sha256 = /^[a-f0-9]{64}$/
+const streamLibraries = {
+  darwin: 'device/_internal/libios_usb_stream.dylib',
+  win32: 'device/_internal/ios_usb_stream.dll',
+}
 
 function inside(root, candidate) {
   const relative = path.relative(root, candidate)
@@ -70,8 +74,11 @@ export async function validateIosProvisioning(directory, { verifyNative = true }
     expected.set(entry.file, entry)
   }
   const ext = process.platform === 'win32' ? '.exe' : ''
-  for (const name of ['ios-sign' + ext, 'device/ios-device' + ext, 'WDA.ipa', 'THIRD_PARTY_NOTICES.txt']) {
-    if (!expected.get(name)?.sha256) throw new Error('iOS helper resources incomplete')
+  const streamLibrary = streamLibraries[process.platform]
+  const required = ['ios-sign' + ext, 'device/ios-device' + ext, 'WDA.ipa', 'THIRD_PARTY_NOTICES.txt']
+  if (streamLibrary) required.push(streamLibrary)
+  for (const name of required) {
+    if (!expected.get(name)?.sha256) throw new Error('iOS helper resources incomplete: ' + name)
   }
 
   for (const actual of await readIosProvisioningMembers(directory, { verifyNative })) {
@@ -80,6 +87,11 @@ export async function validateIosProvisioning(directory, { verifyNative = true }
     if (entry.type !== actual.type || entry.target !== actual.target ||
         (actual.sha256 !== undefined && entry.sha256 !== actual.sha256)) {
       throw new Error('iOS helper integrity failed: ' + actual.file)
+    }
+    // Re-signing can change the digest. Always reject an empty library.
+    if (actual.file === streamLibrary) {
+      const stat = await fs.lstat(path.join(directory, actual.file))
+      if (!stat.isFile() || stat.size === 0) throw new Error('Invalid iOS helper library: ' + actual.file)
     }
     expected.delete(actual.file)
   }

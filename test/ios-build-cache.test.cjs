@@ -60,8 +60,21 @@ test('WDA patch upgrades use a new source cache and preserve legacy or edited so
   assert.equal(fs.readFileSync(path.join(secondSource, 'session.m'), 'utf8'), 'unknown edits')
 })
 
+const usbInputs = [
+  'script/build-ios-usb-stream.mjs', 'script/ios-usb-stream-notices.mjs',
+  'native/ios-usb-stream/Cargo.toml', 'native/ios-usb-stream/Cargo.lock', 'native/ios-usb-stream/ios_usb_stream.h',
+  'native/ios-usb-stream/src/lib.rs', 'native/ios-usb-stream/src/ffi.rs', 'native/ios-usb-stream/src/frames.rs',
+]
+
+function writeUsbInputs(root, write) {
+  write('native/ios-device/usb_stream.py', 'fixture')
+  for (const file of usbInputs) write(file, fs.readFileSync(file))
+  fs.cpSync('vendor/ios-usb-stream', path.join(root, 'vendor/ios-usb-stream'), { recursive: true })
+}
+
 test('provisioning refreshes an existing default unsigned app before packaging it', t => {
   const { root, write } = fixture(t)
+  writeUsbInputs(root, write)
   fs.symlinkSync(path.resolve('node_modules'), path.join(root, 'node_modules'), 'junction')
   write('vendor/ios-sign/registry/manifest.json', '{}')
   write(isideloadLicense, fs.readFileSync(isideloadLicense))
@@ -80,14 +93,61 @@ test('provisioning refreshes an existing default unsigned app before packaging i
     cp.spawnSync = (file, args, options) => file === 'cargo' ? {status: 23} : real(file, args, options);
     require('node:module').syncBuiltinESMExports(); Object.defineProperty(process, 'platform', {value:'darwin'});`)
   const env = { ...process.env, IOS_PYTHON: process.execPath }
-  delete env.IOS_WDA_APP; delete env.IOS_WDA_IPA
+  delete env.IOS_WDA_APP; delete env.IOS_WDA_IPA; delete env.IOS_SIGN_RELEASE_DIR
   const result = spawnSync(process.execPath, ['--require', './preload.cjs', 'script/build-ios-provisioning.mjs'], { cwd: root, env, encoding: 'utf8' })
   assert.match(result.stderr, /cargo failed/)
   assert.equal(fs.readFileSync(path.join(root, 'build/ios-provisioning/WDA.ipa'), 'utf8'), 'current Runner')
 })
 
-function provisioningBuild(t) {
+// Run in the fixture's child process. Keep the real build and notice modules
+// so that the tests cross both Cargo boundaries and the PyInstaller handoff.
+function mockProvisioningTools(windows) {
+  const cp = require('node:child_process')
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const assert = require('node:assert/strict')
+  Object.defineProperty(process, 'platform', { value: windows ? 'win32' : 'darwin' })
+  Object.defineProperty(process, 'arch', { value: windows ? 'x64' : 'arm64' })
+  const filename = windows ? 'ios_usb_stream.dll' : 'libios_usb_stream.dylib'
+  const inherited = process.env.IOS_USB_STREAM_LIBRARY
+  let library
+  cp.execFileSync = (file, args, options) => {
+    assert.equal(file, 'cargo')
+    assert.ok(args.includes('--locked'))
+    const target = args[args.indexOf('--target') + 1]
+    const manifest = args[args.indexOf('--manifest-path') + 1]
+    assert.equal(manifest, 'native/ios-usb-stream/Cargo.toml')
+    console.log('USB cargo', args[0], target)
+    if (args[0] === 'tree') {
+      const pins = JSON.parse(fs.readFileSync('vendor/ios-usb-stream/manifest.json'))
+      const rows = Object.entries(pins).map(([name, pin]) => name + ' v' + pin.version + '|' + pin.license + '|' + pin.repository)
+      return ['ios-usb-stream-probe v0.0.0 (' + options.cwd + ')||', ...rows].join('\n')
+    }
+    assert.equal(args[0], 'build')
+    assert.ok(args.includes('--release'))
+    library = path.join(options.env.CARGO_TARGET_DIR, target, 'release', filename)
+    return JSON.stringify({ reason: 'compiler-artifact', manifest_path: path.join(options.cwd, manifest),
+      target: { name: 'ios_usb_stream', crate_types: ['cdylib'] }, filenames: [library] })
+  }
+  cp.spawnSync = (file, args, options) => {
+    if (file === 'cargo') console.log('cargo invoked', args[0])
+    if (args[1] === 'PyInstaller') {
+      assert.ok(library && path.isAbsolute(library), 'Build the USB library before freezing the helper')
+      assert.equal(options.env.IOS_USB_STREAM_LIBRARY, library)
+      const internal = path.join(args[args.indexOf('--distpath') + 1], 'ios-device', '_internal')
+      fs.mkdirSync(internal, { recursive: true })
+      fs.copyFileSync(library, path.join(internal, filename))
+    } else {
+      assert.equal((options.env || process.env).IOS_USB_STREAM_LIBRARY, inherited)
+    }
+    return { status: 0, stdout: fs.readFileSync('metadata.json', 'utf8') }
+  }
+  require('node:module').syncBuiltinESMExports()
+}
+
+function provisioningBuild(t, windows = process.platform === 'win32') {
   const { root, write } = fixture(t)
+  writeUsbInputs(root, write)
   fs.symlinkSync(path.resolve('node_modules'), path.join(root, 'node_modules'), 'junction')
   write('vendor/ios-sign/registry/manifest.json', '{}')
   write(isideloadLicense, fs.readFileSync(isideloadLicense))
@@ -97,24 +157,27 @@ function provisioningBuild(t) {
   for (const file of ['LICENSES/MIT.txt', 'native/ios-sign/Cargo.toml', 'native/ios-sign/Cargo.lock', 'native/ios-sign/src/main.rs', 'native/ios-device/device.py', 'native/ios-device/usb_services.py', 'native/ios-device/usb_rsd.py', 'native/ios-device/developer_lockdown.py', 'native/ios-device/rsd_session.py', 'native/ios-device/xpc_values.py', 'native/ios-device/xpc_transport.py', 'native/ios-device/ddi_mount.py', 'native/ios-device/ddi_images.py', 'native/ios-device/image_service.py', 'native/ios-device/ddi_ticket.py', 'native/ios-device/cryptex_service.py', 'native/ios-device/core_launch.py', 'native/ios-device/dtx_connection.py', 'native/ios-device/dtx_archive.py', 'native/ios-device/dtx_wire.py', 'native/ios-device/instruments.py', 'native/ios-device/trace_record.py', 'native/ios-device/workspace.py', 'native/ios-device/web_inspection.py', 'native/ios-device/ios-device.spec', 'native/ios-device/requirements.lock', 'native/ios-device/package_wda.py', 'native/ios-device/validate_ipa.py', 'native/ios-device/notices.py', 'script/ios-wda.mjs', 'vendor/ios-wda/session-ownership.patch', 'vendor/ios-wda/LICENSE']) write(file, 'fixture')
   write('vendor/ios-wda/manifest.json', JSON.stringify({ commit: 'fixture' }))
   write('input.ipa', 'unsigned Runner')
-  const windows = process.platform === 'win32'
+  const target = windows ? 'x86_64-pc-windows-msvc' : 'aarch64-apple-darwin'
+  const filename = windows ? 'ios_usb_stream.dll' : 'libios_usb_stream.dylib'
+  const library = `cargo output/${target}/release/${filename}`
+  write(library, 'stream library')
   write('native/ios-sign/target/release/scrcpy-plus-ios-sign' + (windows ? '.exe' : ''), 'signer')
   write('build/ios-provisioning/venv/' + (windows ? 'Scripts/python.exe' : 'bin/python'), 'python')
   const frozen = 'build/ios-provisioning/frozen/ios-device'
   write(frozen + (windows ? '/ios-device.exe' : '/ios-device'), 'helper')
   write('metadata.json', JSON.stringify({ packages: [] }))
-  write('preload.cjs', `const cp = require('node:child_process');
-    cp.spawnSync = (file, args) => { if (file === 'cargo') console.log('cargo invoked'); return {status:0, stdout:require('node:fs').readFileSync('metadata.json','utf8')} };
-    require('node:module').syncBuiltinESMExports();`)
-  const build = (extraEnv = {}) => spawnSync(process.execPath, ['--require', './preload.cjs', 'script/build-ios-provisioning.mjs'], { cwd: root, env: { ...process.env, IOS_WDA_IPA: path.join(root, 'input.ipa'), ...extraEnv }, encoding: 'utf8' })
-  return { root, write, frozen, build, output: path.join(root, 'resources/ios-provisioning') }
+  write('preload.cjs', `(${mockProvisioningTools})(${windows})`)
+  const env = { ...process.env, IOS_WDA_IPA: path.join(root, 'input.ipa'), CARGO_TARGET_DIR: path.join(root, 'cargo output') }
+  delete env.IOS_SIGN_RELEASE_DIR
+  const build = (extraEnv = {}) => spawnSync(process.execPath, ['--require', './preload.cjs', 'script/build-ios-provisioning.mjs'], { cwd: root, env: { ...env, ...extraEnv }, encoding: 'utf8' })
+  return { root, write, frozen, build, library, target, filename, output: path.join(root, 'resources/ios-provisioning') }
 }
 
 test('provisioning rebuilds the helper after a workspace module changes', t => {
   const { write, build, output } = provisioningBuild(t)
   assert.equal(build().status, 0)
   const notices = fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
-  for (const name of ['instruments', 'core_launch', 'dtx_connection', 'dtx_archive', 'dtx_wire', 'usb_rsd', 'developer_lockdown', 'rsd_session', 'xpc_values', 'xpc_transport', 'ddi_mount', 'ddi_images', 'image_service', 'ddi_ticket', 'cryptex_service', 'trace_record', 'web_inspection']) {
+  for (const name of ['instruments', 'core_launch', 'dtx_connection', 'dtx_archive', 'dtx_wire', 'usb_rsd', 'usb_stream', 'developer_lockdown', 'rsd_session', 'xpc_values', 'xpc_transport', 'ddi_mount', 'ddi_images', 'image_service', 'ddi_ticket', 'cryptex_service', 'trace_record', 'web_inspection']) {
     assert.ok(notices.includes(name + '.py'))
     assert.match(build().stdout, /already current/)
     write('native/ios-device/' + name + '.py', 'replacement ' + name)
@@ -122,6 +185,69 @@ test('provisioning rebuilds the helper after a workspace module changes', t => {
     assert.equal(rebuilt.status, 0, rebuilt.stderr)
     assert.match(rebuilt.stdout, /cargo invoked/)
   }
+})
+
+for (const windows of [false, true]) {
+  test(`provisioning builds the ${windows ? 'Windows' : 'macOS'} USB stream even with a prepared signer`, t => {
+    const { root, write, build, output, target, filename } = provisioningBuild(t, windows)
+    const env = { IOS_SIGN_RELEASE_DIR: path.join(root, 'prepared'), IOS_USB_STREAM_LIBRARY: 'stale-library' }
+    write('prepared/' + (windows ? 'ios-sign.exe' : 'ios-sign'), 'prepared signer')
+    write('prepared/source/build-info.json', JSON.stringify({
+      lockSha256: hash('fixture'), buildSignerSha256: hash('prepared signer'),
+    }))
+    const result = build(env)
+    assert.equal(result.status, 0, result.stderr)
+    assert.doesNotMatch(result.stdout, /cargo invoked build/)
+    assert.ok(result.stdout.includes('USB cargo build ' + target))
+    assert.ok(result.stdout.includes('USB cargo tree ' + target))
+    const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json')))
+    assert.equal(manifest.platform, windows ? 'win32' : 'darwin')
+    assert.equal(manifest.arch, windows ? 'x64' : 'arm64')
+    const member = 'device/_internal/' + filename
+    assert.equal(manifest.files.find(entry => entry.file === member)?.sha256, hash('stream library'))
+    const notices = fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
+    const usb = notices.split('\nRust signing component dependencies\n')[0]
+    assert.ok(usb.includes('Rust USB stream dependencies (' + target + ')'))
+    assert.ok(usb.includes(fs.readFileSync('vendor/ios-usb-stream/smoltcp-LICENSE-0BSD.txt', 'utf8')))
+    const cached = build(env)
+    assert.match(cached.stdout, /already current/)
+    assert.doesNotMatch(cached.stdout, /cargo/)
+    fs.unlinkSync(path.join(output, member))
+    const repaired = build(env)
+    assert.equal(repaired.status, 0, repaired.stderr)
+    assert.ok(repaired.stdout.includes('USB cargo build ' + target))
+    assert.equal(fs.readFileSync(path.join(output, member), 'utf8'), 'stream library')
+  })
+}
+
+test('provisioning invalidates the USB stream cache on source and notice changes', t => {
+  const { build, write, root, output, library } = provisioningBuild(t)
+  const first = build()
+  assert.equal(first.status, 0, first.stderr)
+  for (const file of usbInputs) {
+    fs.appendFileSync(path.join(root, file), '\n')
+    const rebuilt = build()
+    assert.equal(rebuilt.status, 0, rebuilt.stderr)
+    assert.match(rebuilt.stdout, /USB cargo build/, file)
+  }
+  const manifest = path.join(output, 'manifest.json')
+  const previous = fs.readFileSync(manifest)
+  for (const [file, error] of [
+    ['vendor/ios-usb-stream/manifest.json', /Review USB stream notice manifest/],
+    ['vendor/ios-usb-stream/smoltcp-LICENSE-0BSD.txt', /USB stream notice checksum mismatch/],
+  ]) {
+    fs.appendFileSync(path.join(root, file), '\n')
+    assertNoticeFailure(build(), error)
+    fs.unlinkSync(path.join(root, file))
+    assertNoticeFailure(build(), /ENOENT/)
+    assert.deepEqual(fs.readFileSync(manifest), previous)
+    write(file, fs.readFileSync(file))
+    assert.match(build().stdout, /already current/)
+  }
+  write(library, '')
+  write('native/ios-device/usb_stream.py', 'new wrapper')
+  assertNoticeFailure(build(), /Invalid USB stream library/)
+  assert.deepEqual(fs.readFileSync(manifest), previous)
 })
 
 test('provisioning associates cached resources with the prepared release signer', t => {
@@ -254,6 +380,15 @@ test('runtime accepts the built framework and empty directories and checks insta
   fs.symlinkSync('Versions/Current/runtime', path.join(root, frozen, 'lib/runtime'))
   const result = build()
   assert.equal(result.status, 0, result.stderr)
+  // The runtime runs on the real test host, including Linux CI, while the
+  // framework fixture was built for the supported macOS arm64 target.
+  if (process.platform !== 'darwin' || process.arch !== 'arm64') {
+    const manifest = path.join(output, 'manifest.json')
+    const built = JSON.parse(fs.readFileSync(manifest))
+    assert.equal(built.platform, 'darwin')
+    assert.equal(built.arch, 'arm64')
+    fs.writeFileSync(manifest, JSON.stringify({ ...built, platform: process.platform, arch: process.arch }))
+  }
   const executable = path.join(output, 'device/ios-device')
   const verify = native => new IosHelper(output, 'fixture', native).deviceExecutable()
   for (const native of [true, false]) assert.equal(await verify(native), executable)

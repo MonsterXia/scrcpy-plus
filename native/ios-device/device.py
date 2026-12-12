@@ -250,7 +250,10 @@ def main():
         sys.exit(1)
 
 if __name__ == '__main__':
-    if sys.argv[1:] in (['--workspace'], ['--workspace', '--cancel-on-eof']):
+    if sys.argv[1:] == ['--check-usb-stream']:
+        from usb_stream import load_api
+        load_api()
+    elif sys.argv[1:] in (['--workspace'], ['--workspace', '--cancel-on-eof']):
         from workspace import main as workspace_main
         workspace_main(cancel_on_eof='--cancel-on-eof' in sys.argv[2:])
     else:

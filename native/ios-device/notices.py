@@ -12,18 +12,23 @@ from packaging.utils import canonicalize_name
 LOCAL = set("""
 core_launch cryptex_service ddi_images ddi_mount ddi_ticket developer_lockdown
 dtx_archive dtx_connection dtx_wire image_service instruments rsd_session
-trace_record usb_rsd usb_services web_inspection workspace xpc_transport xpc_values
+trace_record usb_rsd usb_services usb_stream web_inspection workspace xpc_transport xpc_values
 """.split())
-# These three GPL distributions still implement the paired USB tunnel.
-NETWORK = {'pmd-net-addr', 'pmd-net-proto', 'pmd-pytcp'}
-REQUIRED = {'asn1crypto', 'certifi', 'cryptography', 'h11', 'hyperframe', 'packaging', 'typing_extensions'}
-REQUIRED.update(name.replace('-', '_') for name in NETWORK)
+REQUIRED = {'asn1crypto', 'certifi', 'cryptography', 'h11', 'hyperframe', 'packaging'}
 FORBIDDEN = set("""
 pymobiledevice3 developer_disk_image ioregistry pyiosbackup pycrashreport
+pmd_net_addr pmd_net_proto pmd_pytcp typing_extensions
 ipsw_parser pygnuutils opack2 remotezip2 pytun_pmd3 av requests click
 typer setuptools _distutils_hack readline sitecustomize
 pyimg4 crypto asn1 enum_compat lzss pylzss lzfse apple_compress loguru pycryptodome
 """.split())
+USB_LIBRARIES = {'darwin': 'libios_usb_stream.dylib', 'win32': 'ios_usb_stream.dll', 'linux': 'libios_usb_stream.so'}
+
+
+def usb_library_name():
+    if sys.platform not in USB_LIBRARIES:
+        raise ValueError(f'Unsupported USB stream platform: {sys.platform}')
+    return USB_LIBRARIES[sys.platform]
 
 
 def helper_sources(directory):
@@ -62,6 +67,10 @@ def root_name(member):
 
 
 def audit_data(internal, names):
+    library_name = usb_library_name()
+    stream = internal / library_name
+    if stream.is_symlink() or not stream.is_file() or not stream.stat().st_size:
+        raise ValueError(f'Missing or invalid USB stream library: {library_name}')
     ca = internal / 'certifi' / 'cacert.pem'
     if not ca.is_file() or not ca.stat().st_size:
         raise ValueError('Missing certifi CA data')
@@ -71,7 +80,10 @@ def audit_data(internal, names):
                 raise ValueError(f'Unexpected frozen helper file in base_library.zip: {member}')
     for entry in internal.rglob('*'):
         member = entry.relative_to(internal).as_posix()
-        if root_name(member) in FORBIDDEN:
+        if entry.name.lower() in USB_LIBRARIES.values() and member != library_name:
+            raise ValueError(f'Unexpected USB stream library: {member}')
+        # rglob visits the package directory even for nested or vendored wheels.
+        if root_name(entry.name) in FORBIDDEN:
             raise ValueError(f'Unexpected frozen helper file: {member}')
     # cryptography uses the cffi extension without its Python build helpers.
     if not any(p.is_file() and p.suffix.lower() in ('.so', '.pyd') for p in internal.glob('_cffi_backend.*')):
@@ -90,8 +102,6 @@ def audit_data(internal, names):
                 or fields.get('Version') != metadata.version(name)):
             raise ValueError(f'Unexpected or mismatched metadata: {path.name}')
         found.add(name)
-    if not NETWORK <= found:
-        raise ValueError(f'Missing metadata: {sorted(NETWORK - found)}')
 
 
 def audit(device):
@@ -105,7 +115,7 @@ def audit(device):
     local = {path.stem for path in helper_sources(Path(__file__).parent)}
     unknown = roots - sys.stdlib_module_names - local - LOCAL - REQUIRED
     unexpected = {name for name in unknown if not name.startswith('_sysconfigdata_')}
-    unexpected.update(name for name in roots if name.lower() in FORBIDDEN)
+    unexpected.update(name for name in modules if any(part.lower() in FORBIDDEN for part in name.split('.')))
     if unexpected:
         raise ValueError(f'Unreviewed PYZ imports: {sorted(unexpected)}')
     names = {canonicalize_name(name) for name in REQUIRED} | {'cffi'}

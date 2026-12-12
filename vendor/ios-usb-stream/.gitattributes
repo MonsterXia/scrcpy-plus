@@ -1,0 +1,2 @@
+# Keep the final empty line from the smoltcp 0.14.0 archive.
+smoltcp-LICENSE-0BSD.txt whitespace=-blank-at-eof

@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: MIT
 import asyncio
 from contextlib import ExitStack, nullcontext
+import ctypes
 import json
+from pathlib import Path
 import struct
 from types import SimpleNamespace
+import tempfile
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 import usb_rsd
+import usb_stream
 
 
 def reply(**changes):
@@ -26,17 +30,17 @@ def stream(data):
     return connection
 
 
-def acknowledge(packet, next_sequence, *, handshake=False):
+def acknowledge(packet, next_sequence, *, handshake=False, sequence=101, data=b'', fin=False):
     """In-memory TCP peer. Advertise a full-size segment despite a narrower USB path."""
     remote, local = packet[8:24], packet[24:40]
     source, destination = struct.unpack_from('!HH', packet, 40)
     options = struct.pack('!BBH', 2, 4, 15940) if handshake else b''
     segment = bytearray(struct.pack(
-        '!HHIIBBHHH', destination, source, 100 if handshake else 101,
-        next_sequence, 0x60 if handshake else 0x50, 0x12 if handshake else 0x10, 65535, 0, 0
-    ) + options)
+        '!HHIIBBHHH', destination, source, 100 if handshake else sequence,
+        next_sequence, 0x60 if handshake else 0x50, 0x12 if handshake else (0x10 | int(fin)), 65535, 0, 0
+    ) + options + data)
     pseudo = local + remote + struct.pack('!II', len(segment), 6)
-    total = sum(word for word, in struct.iter_unpack('!H', pseudo + segment))
+    total = sum(word for word, in struct.iter_unpack('!H', pseudo + segment + bytes(len(segment) % 2)))
     while total >> 16:
         total = (total & 65535) + (total >> 16)
     struct.pack_into('!H', segment, 16, 65535 - total)
@@ -44,6 +48,22 @@ def acknowledge(packet, next_sequence, *, handshake=False):
 
 
 class UsbRsdTests(unittest.IsolatedAsyncioTestCase):
+    async def test_missing_adjacent_library_stops_before_discovery_without_fallback(self):
+        usb = AsyncMock(udid='target', product_version='27.2.1')
+        proxy = usb.start_lockdown_service.return_value
+        service = proxy.__aenter__.return_value = stream(reply())
+        with (tempfile.TemporaryDirectory() as empty,
+              patch.object(usb_stream, '__file__', str(Path(empty, 'usb_stream.py'))),
+              patch.object(ctypes, 'CDLL', wraps=ctypes.CDLL) as load,
+              patch('usb_rsd.RemoteServiceDiscoveryService') as discovery):
+            with self.assertRaisesRegex(FileNotFoundError, 'Missing bundled USB stream library'):
+                async with usb_rsd.usb_rsd(usb):
+                    self.fail('missing USB library')
+            load.assert_not_called()
+            discovery.assert_not_called()
+            service.sendall.assert_awaited_once()
+            proxy.__aexit__.assert_awaited_once()
+
     async def test_exact_handshake_leaves_first_packet_untouched(self):
         conn = stream(reply() + b'first')
         link = await usb_rsd.handshake(conn)
@@ -405,124 +425,139 @@ class RunnerCatalogTests(unittest.IsolatedAsyncioTestCase):
 
 
 class TransportTests(unittest.IsolatedAsyncioTestCase):
+    """Use the actual cdylib, with an in-memory peer as the only source of USB bytes."""
+
+    @classmethod
+    def setUpClass(cls):
+        from test_usb_stream import use_native_library
+        use_native_library(cls)
+
     async def asyncSetUp(self):
+        self.assertIs(usb_rsd.Network, usb_stream.Network)
         self.link = usb_rsd.Link('fd00::2', 'fd00::1', 1234, 16000)
         self.service = AsyncMock()
         self.service.reader = asyncio.StreamReader()
+        self.service.sendall.side_effect = self.peer
         self.net = usb_rsd.Network(self.service, self.link)
+        self.received = bytearray()
+        self.largest = 0
+        self.sequence = 101
+        self.final_reply = b''
+
+    def response(self, data, *, fin=False):
+        frame = acknowledge(self.syn, self.expected, sequence=self.sequence, data=data, fin=fin)
+        self.sequence += len(data) + fin
+        return frame
+
+    def peer(self, packet):
+        self.largest = max(self.largest, len(packet))
+        if packet[6] != 6 or len(packet) > 8192:
+            return  # A narrower USB path silently drops large uploads.
+        seq, = struct.unpack_from('!I', packet, 44)
+        data = packet[40 + (packet[52] >> 4) * 4:]
+        fin = bool(packet[53] & 1)
+        if packet[53] & 2:
+            self.syn = packet
+            self.expected = (seq + 1) % 2**32
+            self.service.reader.feed_data(acknowledge(packet, self.expected, handshake=True))
+        elif (data or fin) and seq == self.expected:
+            self.received.extend(data)
+            self.expected = (seq + len(data) + fin) % 2**32
+            self.service.reader.feed_data(self.response(self.final_reply if fin else b'', fin=fin))
+
+    async def test_discovery_uses_the_handshaken_link_and_native_stream(self):
+        from hyperframe.frame import DataFrame, SettingsFrame
+        from test_rsd_session import catalog
+        from xpc_values import encode_frame
+
+        table = catalog()
+        usb = AsyncMock(udid=table['Properties']['UniqueDeviceID'], product_version=table['Properties']['OSVersion'])
+        proxy = usb.start_lockdown_service.return_value
+        proxy.__aenter__.return_value = self.service
+
+        def tunnel(packet):
+            if packet.startswith(b'CDTunnel'):
+                self.service.reader.feed_data(reply())
+                return
+            first = not self.received
+            self.peer(packet)
+            if first and self.received:
+                settings = SettingsFrame().serialize()
+                services = DataFrame(1, data=encode_frame(table)).serialize()
+                self.service.reader.feed_data(self.response(settings + services))
+
+        self.service.sendall.side_effect = tunnel
+        async with asyncio.timeout(5), usb_rsd.usb_rsd(usb) as rsd:
+            self.assertEqual(rsd.peer_info, table)
+            self.assertEqual(struct.unpack_from('!H', self.syn, 42)[0], 2222)
+        self.assertTrue(self.received.startswith(b'PRI * HTTP/2.0'))
+        self.assertEqual(self.received.count(b'Handshake'), 1)
+        proxy.__aexit__.assert_awaited_once()
 
     async def test_upload_survives_silent_drop_of_large_packets(self):
         payload = bytes(range(256)) * 64 + b'123456789'
-        received = bytearray()
-        finished = asyncio.Event()
-        expected = None
+        async with asyncio.timeout(5), self.net:
+            reader, writer = await self.net.dial(self.link.peer, self.link.port)
+            writer.write(payload)
+            writer.write_eof()
+            await writer.drain()
+            self.assertEqual(await reader.read(), b'')
+            self.assertEqual(self.received, payload)
+            self.assertLessEqual(self.largest, 1460)
+            writer.close()
+            await writer.wait_closed()
 
-        async def peer(packet):
-            nonlocal expected
-            if packet[6] != 6 or len(packet) > 8192:
-                return
-            seq, = struct.unpack_from('!I', packet, 44)
-            data = packet[40 + (packet[52] >> 4) * 4:]
-            if packet[53] & 2:
-                expected = (seq + 1) % 2**32
-                self.service.reader.feed_data(acknowledge(packet, expected, handshake=True))
-            elif data and seq == expected:
-                received.extend(data)
-                expected = (seq + len(data)) % 2**32
-                self.service.reader.feed_data(acknowledge(packet, expected))
-                if len(received) >= len(payload):
-                    finished.set()
-
-        self.service.sendall.side_effect = peer
-        async with self.net:
-            _, writer = await asyncio.wait_for(self.net.dial(self.link.peer, self.link.port), 3)
-            try:
-                writer.write(payload)
-                await writer.drain()
-                await asyncio.wait_for(finished.wait(), 3)
-                self.assertEqual(received, payload)
-            finally:
-                writer.close()
-                await writer.wait_closed()
-
-    async def test_full_frames_survive_split_reads_and_datagram_boundaries(self):
-        from contextlib import AsyncExitStack
-        async with AsyncExitStack() as resources:
-            interface, self.net.wire = usb_rsd.packet_pair(resources)
-            loop = asyncio.get_running_loop()
-            payload = bytes(15960)
-            header = struct.pack('!IHBB16s16s', 6 << 28, len(payload), 6, 64, bytes(16), bytes(16))
-            packet = header + payload
-            self.service.reader.feed_data(packet[:41])
-            receiver = asyncio.create_task(self.net._receive())
+    async def test_full_frame_survives_split_reads_and_coalesced_next_frame(self):
+        async with asyncio.timeout(5), self.net:
+            reader, writer = await self.net.dial(self.link.peer, self.link.port)
+            payload = bytes(i % 251 for i in range(self.link.mtu - 60))
+            full = self.response(payload)
+            self.assertEqual(len(full), self.link.mtu)
+            following = self.response(b'end')
+            self.service.reader.feed_data(full[:41])
             await asyncio.sleep(0)
-            self.service.reader.feed_data(packet[41:] + packet)
-            self.service.reader.feed_eof()
-            with self.assertRaises(EOFError):
-                await asyncio.wait_for(receiver, 2)
-            for _ in range(2):
-                data = await asyncio.wait_for(loop.sock_recv(interface, 65536), 2)
-                self.assertEqual(data, usb_rsd.LOCAL + usb_rsd.REMOTE + usb_rsd.IPV6 + packet)
-            sent = asyncio.Event()
-            self.service.sendall.side_effect = lambda data: sent.set()
-            await loop.sock_sendall(interface, bytes(100))
-            await loop.sock_sendall(interface, usb_rsd.REMOTE + usb_rsd.LOCAL + usb_rsd.IPV6 + packet)
-            sender = asyncio.create_task(self.net._transmit())
-            try:
-                await asyncio.wait_for(sent.wait(), 2)
-                self.service.sendall.assert_awaited_once_with(packet)
-            finally:
-                sender.cancel()
-                await asyncio.gather(sender, return_exceptions=True)
+            self.service.reader.feed_data(full[41:] + following)
+            self.assertEqual(await reader.readexactly(len(payload) + 3), payload + b'end')
+            writer.close()
+            await writer.wait_closed()
 
     async def test_malformed_or_oversize_packet_fails_before_reading_body(self):
         for head in (bytes(40), b'\x60\0\0\0\xff\xff' + bytes(34)):
-            self.service.reader.feed_data(head)
-            with self.assertRaises(ConnectionError):
-                await asyncio.wait_for(self.net._receive(), 1)
+            async with usb_rsd.Network(self.service, self.link) as net:
+                self.service.reader.feed_data(head)
+                await asyncio.wait_for(net.closed.wait(), 2)
+                self.assertIsInstance(net.failure, ConnectionError)
+                self.service.sendall.assert_not_awaited()
+            self.assertFalse(net.tasks)
 
     async def test_tunnel_loss_aborts_pending_connect_and_releases_stack(self):
-        async with self.net:
+        sent = asyncio.Event()
+        self.service.sendall.side_effect = lambda packet: sent.set()
+        async with asyncio.timeout(5), self.net:
             for host, port in [('localhost', 1234), ('fd00::1', 0), ('fd00::1', 70000)]:
                 with self.assertRaises(ConnectionError):
                     await self.net.dial(host, port)
+            self.service.sendall.assert_not_awaited()
             pending = asyncio.create_task(self.net.dial(self.link.peer, self.link.port))
-            await asyncio.sleep(0)
+            await sent.wait()
             self.service.reader.feed_eof()
             with self.assertRaises(ConnectionError) as failure:
-                await asyncio.wait_for(pending, 2)
+                await pending
             self.assertIsInstance(failure.exception.__cause__, asyncio.IncompleteReadError)
-        self.assertFalse(usb_rsd.stack.stack_running)
         self.assertFalse(self.net.tasks)
+        self.assertIsNone(self.net._ctx)
 
     async def test_partial_writes_and_closing_active_streams(self):
-        client = AsyncMock()
-        client.close = Mock()
-        client.shutdown = Mock()
-        sent = bytearray()
-        finished = asyncio.Event()
-        def send(data):
-            sent.extend(data[:2])
-            return min(2, len(data))
-
-        async def recv(size):
-            await finished.wait()
-            return b'ack' if client.recv.await_count == 1 else b''
-
-        client.send.side_effect = send
-        client.recv.side_effect = recv
-        client.shutdown.side_effect = lambda how: finished.set()
-        async with self.net:
-            with patch('usb_rsd.tcp.socket', return_value=client):
-                reader, writer = await self.net.dial(self.link.peer, self.link.port)
-                try:
-                    writer.write(b'hello')
-                    await writer.drain()
-                    writer.write_eof()
-                    self.assertEqual(await asyncio.wait_for(reader.read(), 2), b'ack')
-                finally:
-                    writer.close()
-                    await writer.wait_closed()
-            self.assertEqual(sent, b'hello')
-        client.shutdown.assert_called_once_with(usb_rsd.tcp.ShutdownHow.SHUT_WR)
-        client.close.assert_called_once()
+        self.final_reply = b'ack'
+        # Several native send buffers plus a tail. FIN must follow all queued bytes.
+        payload = bytes(range(256)) * 256 + b'tail'
+        async with asyncio.timeout(5), self.net:
+            reader, writer = await self.net.dial(self.link.peer, self.link.port)
+            writer.write(payload)
+            writer.write_eof()
+            await writer.drain()
+            self.assertEqual(await reader.read(), self.final_reply)
+            self.assertEqual(self.received, payload)
+            writer.close()
+            await writer.wait_closed()
+        self.assertFalse(self.net.tasks)
