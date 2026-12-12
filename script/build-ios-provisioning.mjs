@@ -37,6 +37,57 @@ async function hashForkDirectory(directory) {
   }
 }
 await hashForkDirectory('native/ios-sign/forks')
+
+// The pinned registry supplements are also signer inputs. Verify the bytes
+// before reusing a cache and emit those same bytes if a rebuild is needed.
+const registry = 'registry+https://github.com/rust-lang/crates.io-index'
+const noticeDir = 'vendor/ios-sign/registry'
+const noticeManifest = await fs.readFile(path.join(noticeDir, 'manifest.json'))
+forkDigest.update(hash(noticeManifest))
+const supplements = new Map(Object.entries(JSON.parse(noticeManifest)))
+// Cargo metadata v1 omits checksums. Match the canonical v4 package header
+// as one unit so a checksum from a different lock entry cannot qualify.
+const lock = (await fs.readFile('native/ios-sign/Cargo.lock', 'utf8')).replaceAll('\r\n', '\n')
+const headers = new Set(lock.split(/^\[\[package\]\]\n/m).slice(1).map(entry => entry.split('\n', 4).join('\n')))
+for (const [name, pin] of supplements) {
+  const header = `name = "${name}"\nversion = "${pin.version}"\nsource = "${registry}"\nchecksum = "${pin.checksum}"`
+  if (!headers.has(header)) throw Error(`Review the locked ${name} crate for signing notices`)
+  pin.text = ''
+  for (const [file, digest] of Object.entries(pin.files)) {
+    const source = path.join(noticeDir, file)
+    if (!/^[\w-][\w.-]*$/.test(file) || !(await fs.lstat(source)).isFile()) {
+      throw Error(`Invalid signer notice file: ${file}`)
+    }
+    const bytes = await fs.readFile(source)
+    if (!bytes.length || hash(bytes) !== digest) throw Error(`Signer notice checksum mismatch: ${file}`)
+    if (file === 'Apache-2.0.txt') {
+      pin.text += 'Apache-2.0 option (https://www.apache.org/licenses/LICENSE-2.0.txt)\n'
+    }
+    pin.text += bytes.toString('utf8') + '\n'
+  }
+  if (!pin.text) {
+    // This exact revision declares MIT but supplies neither a text nor a
+    // copyright line. Do not turn a Cargo author into a copyright holder.
+    if (name !== 'plist-macro' || pin.version !== '0.1.6') throw Error(`Missing signer notice for ${name}`)
+    console.warn('plist-macro 0.1.6 has no upstream MIT text or copyright notice')
+  }
+}
+
+const pending = new Set(supplements.keys())
+async function registryNotice(pkg, dir) {
+  const pin = supplements.get(pkg.name)
+  if (!pin) return ''
+  const error = `Review the bundled ${pkg.name} notice for the new Cargo source`
+  if (!pending.delete(pkg.name) || pkg.source !== registry || pkg.version !== pin.version || pkg.license !== pin.license ||
+      pkg.repository !== pin.repository || JSON.stringify(pkg.authors) !== JSON.stringify(pin.authors)) {
+    throw Error(error)
+  }
+  const vcs = JSON.parse(await fs.readFile(path.join(dir, '.cargo_vcs_info.json'), 'utf8'))
+  if (vcs.git?.sha1 !== pin.revision || vcs.git?.dirty || vcs.path_in_vcs !== pin.path) throw Error(error)
+  const authors = pkg.authors.length ? `Cargo authors: ${pkg.authors.join(', ')}\n` : ''
+  return `Upstream revision: ${pin.revision}\n` + authors + pin.text
+}
+
 const signerName = 'ios-sign' + (process.platform === 'win32' ? '.exe' : '')
 const releaseDir = process.env.IOS_SIGN_RELEASE_DIR
 const signerPath = releaseDir ? path.join(releaseDir, signerName) : path.join(root, 'native/ios-sign/target/release', 'scrcpy-plus-' + signerName)
@@ -71,8 +122,16 @@ for(const pkg of JSON.parse(metadata.stdout).packages) {
    }
    await fs.access(path.join(dir, 'LICENSE'))
  }
- for(const f of await fs.readdir(dir))if(/^(LICENSE|COPYING|NOTICE)/i.test(f)&&(await fs.stat(path.join(dir,f))).isFile())notices+=(await fs.readFile(path.join(dir,f),'utf8'))+'\n'
+ let text = await registryNotice(pkg, dir)
+ for (const file of await fs.readdir(dir)) {
+   if (!/^(LICENSE|COPYING|NOTICE)/i.test(file)) continue
+   const source = path.join(dir, file)
+   if ((await fs.stat(source)).isFile()) text += await fs.readFile(source, 'utf8') + '\n'
+ }
+ if (!text.trim() && pkg.source?.startsWith('registry+')) throw Error(`Missing signer notice for ${pkg.name} ${pkg.version}`)
+ notices += text
 }
+if (pending.size) throw Error('Missing Cargo packages for signer notices: ' + [...pending].join(', '))
 notices+='\nWDA\n'+await fs.readFile('vendor/ios-wda/LICENSE','utf8')
 await fs.appendFile(path.join(output,'THIRD_PARTY_NOTICES.txt'),notices)
 const entries=await readIosProvisioningMembers(output)

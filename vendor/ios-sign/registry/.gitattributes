@@ -1,0 +1,2 @@
+# Preserve the final blank line in jni-sys's SHA-256 pinned license.
+jni-sys-LICENSE-APACHE whitespace=-blank-at-eof
