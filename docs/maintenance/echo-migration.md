@@ -140,7 +140,7 @@ git diff --name-status 3d0720b 87e36e54 -- src/share src/renderer/icon
 
 2026-12-12 在本机非浅克隆中复查。原审计（`898bca5b`）在 `4c0fdf97` 的 73 个同名文本路径中读到 38 个，另 35 个因缺少中间历史对象未能核对。本次对同一提交和 `fc0bd117` 分别执行 `git blame -w -M --line-porcelain`，两次均完整读到 73 个路径（`src/` 69、`script/` 3、工作流 1），分别为 9,545 行和 10,736 行。原 35 项中仍不可读的有 **0 项**。本地 `master`、`origin/master` 和标签 `v1.0.5-dev.6`、`v1.0.5-dev.7` 均包含 `4c0fdf97`。`git rev-list --objects --missing=print --all` 未列出缺失对象。
 
-Echo 的 109 项中，107 个普通文件在 `fc0bd117` 有 2 个同路径同内容（`LICENSE`、`.github/FUNDING.yml`）、87 个同路径有变化、18 个原路径已移除。另 2 项是外部 gitlink，主仓只记录提交号。本机主仓没有上表所列的 `electron-share@f9898acb` 和 `icon-share@b463613b` 提交对象。`3d0720b` 可提供 62 和 137 个导入文件供比对，外部原提交和来源仍待独立核实。
+Echo 的 109 项中，107 个普通文件在 `fc0bd117` 有 2 个同路径同内容（`LICENSE`、`.github/FUNDING.yml`）、87 个同路径有变化、18 个原路径已移除。另 2 项是外部 gitlink，主仓只记录提交号。此次离线复验时本机主仓没有上表所列的 `electron-share@f9898acb` 和 `icon-share@b463613b` 提交对象。后续已用上游提交与 `3d0720b` 的导入快照完成[来源核对](#两个外部-gitlink-的来源核对)。
 
 **跨文件匹配。** 按上节范围复跑 `87e36e54`，323 个文件均可读，重现 8 组、21 行。相同规则在 `fc0bd117` 读到 424 个文件，按来源和目标路径配对得到 **17 组、32 行**，涉及 16 个目标文件。表中应用路径相对 `src/`，工作流和脚本相对仓库根目录。行号按两个固定提交分别列出，空行也计入。
 
@@ -205,6 +205,40 @@ PY
 </details>
 
 上述行归属只用于定位。还需结合各批独立实现记录复核改名、拆分与复制，并对正式候选逐项核对素材来源和实际随包路径。[桌面输入审计](../../script/audit-desktop-inputs.mjs)的 25 个历史提交均可解析，按 `fc0bd117` 的路径清单复跑其 155 条历史 blame 查询均成功。该工具的历史基线固定为 `87e36e54`，完整运行会生成三份 Vite 构建和输入清单。本次只复验 Git 历史，未重建或验收安装包，未变更授权结论。
+
+### 两个外部 gitlink 的来源核对
+
+2026-12-12，以 `5046fe9e` 为基线。Echo `2b1439ff` 的 `.gitmodules` 给出下表 URL，两项 gitlink（模式 `160000`）在导入前的 `3d0720b^` 仍指向相同提交。分别读取这两个上游提交，返回的提交号均与 gitlink 一致，根树 ID 均与 `3d0720b` 将对应路径转为普通目录（模式 `040000`）后的子树 ID 一致。
+
+| 导入路径与原始 URL | Gitlink 指向的上游提交 | 上游根树与导入子树共用的 Git ID | 文件数 |
+| --- | --- | --- | ---: |
+| `src/share` · `https://github.com/liriliri/electron-share.git` | [`f9898acb070bbadb7d9b9ea2b72ec2e40c26e943`](https://github.com/liriliri/electron-share/commit/f9898acb070bbadb7d9b9ea2b72ec2e40c26e943) | `f80d3edd705bd9666bb6c61e15a053c29a4ef64a` | 62 |
+| `src/renderer/icon` · `https://github.com/liriliri/icon-share.git` | [`b463613b5ad5829131ab73268cfdc8910869a1d5`](https://github.com/liriliri/icon-share/commit/b463613b5ad5829131ab73268cfdc8910869a1d5) | `9a5e2ef11c2cc6bf68c676e41cd626bb93af8123` | 137 |
+
+在仓库根目录运行以下命令。每个快照依次输出本地文件数、上游提交号及其根树 ID、上游递归清单的树 ID 和统计。两份清单均未截断（`false`），blob 数与本地一致，末列根目录 LICENSE 文件数均为 0。
+
+```sh
+git show 2b1439ff:.gitmodules
+git ls-tree 2b1439ff -- src/share src/renderer/icon
+git ls-tree 3d0720b^ -- src/share src/renderer/icon
+git ls-tree 3d0720b -- src/share src/renderer/icon
+
+check_echo_snapshot() {
+  repo=$1
+  dir=$2
+  commit=$(git rev-parse "2b1439ff:$dir") || return 1
+  tree=$(git rev-parse "3d0720b:$dir") || return 1
+  git ls-tree -r "$tree" | awk '$2 == "blob" {n++} END {print n}'
+  gh api "repos/liriliri/$repo/git/commits/$commit" --jq '[.sha, .tree.sha] | @tsv' || return 1
+  gh api "repos/liriliri/$repo/git/trees/$tree?recursive=1" --jq '
+    [.sha, .truncated, ([.tree[] | select(.type == "blob")] | length),
+     ([.tree[] | select(.path | test("^LICENSE([.]|$)"; "i"))] | length)] | @tsv'
+}
+check_echo_snapshot electron-share src/share
+check_echo_snapshot icon-share src/renderer/icon
+```
+
+本次确认的是两个固定提交与导入时的完整目录内容。两个快照根目录均无独立 LICENSE，树 ID 一致不能证明获得改授 MIT 的许可。继续保留原署名和历史声明，按实际使用的代码、图标、默认图和字体核对来源、授权及正式成品中的路径。
 
 ## Renderer 包安装与设置写入
 

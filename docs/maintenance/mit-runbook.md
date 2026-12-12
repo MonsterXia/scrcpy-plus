@@ -107,7 +107,7 @@
 
 历史源从 Echo 的 `2b1439ff` 起步，按 [109 项及跨文件沿革](echo-migration.md#109-项逐路径登记)核对。原审计在 `4c0fdf97` 的 73 个同名文本路径中读到 38 项，35 项缺少中间历史对象。2026-12-12 [本机复验](echo-migration.md#echo-历史对象复验)在该基线和 `fc0bd117` 均读到全部 73 项，原 35 项已可核对。`fc0bd117` 的 424 个文本输入中有 17 组跨文件匹配，共 32 行，逐组内容与复跑命令见复验记录。
 
-仍需核实 electron-share、icon-share 两个外部 gitlink 的原提交和来源，分别追踪图标、默认图和字体的生成输入。对正式候选用 Vite source map、ASAR 和解包资源核对改名、复制、拆分及实际随包内容，保留 Echo / surunzi 署名和旧版许可。
+2026-12-12 已[核对两个外部 gitlink 的来源](echo-migration.md#两个外部-gitlink-的来源核对)。在 `3d0720b` 中，`src/share`（62 个文件）和 `src/renderer/icon`（137 个文件）的目录树分别与 electron-share 和 icon-share 固定提交的根树一致。两个快照根目录均无独立 LICENSE，仍需核对保留材料的授权及图标、默认图和字体的生成输入。对正式候选用 Vite source map、ASAR 和解包资源核对改名、复制、拆分及实际随包内容，保留 Echo / surunzi 署名和旧版许可。
 
 ## 分支与交付节奏
 
