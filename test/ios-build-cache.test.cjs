@@ -62,6 +62,7 @@ test('WDA patch upgrades use a new source cache and preserve legacy or edited so
 
 test('provisioning refreshes an existing default unsigned app before packaging it', t => {
   const { root, write } = fixture(t)
+  fs.symlinkSync(path.resolve('node_modules'), path.join(root, 'node_modules'), 'junction')
   write('vendor/ios-sign/registry/manifest.json', '{}')
   write(isideloadLicense, fs.readFileSync(isideloadLicense))
   write(lgplLicense, fs.readFileSync(lgplLicense))
@@ -87,6 +88,7 @@ test('provisioning refreshes an existing default unsigned app before packaging i
 
 function provisioningBuild(t) {
   const { root, write } = fixture(t)
+  fs.symlinkSync(path.resolve('node_modules'), path.join(root, 'node_modules'), 'junction')
   write('vendor/ios-sign/registry/manifest.json', '{}')
   write(isideloadLicense, fs.readFileSync(isideloadLicense))
   write(lgplLicense, fs.readFileSync(lgplLicense))
@@ -276,6 +278,7 @@ function assertNoticeFailure(result, pattern, label) {
 function registryBuild(t) {
   const fixture = provisioningBuild(t)
   const { root, write } = fixture
+  write('package.json', JSON.stringify({ license: 'AGPL-3.0' }))
   fs.cpSync(registry, path.join(root, registry), { recursive: true })
   const pins = JSON.parse(fs.readFileSync(registry + '/manifest.json'))
   const lock = fs.readFileSync(lockFile, 'utf8')
@@ -408,4 +411,74 @@ test('signer rejects new gaps and a removed text mapping instead of emitting met
   pins.jni.files = {}
   write(registry + '/manifest.json', JSON.stringify(pins))
   assertNoticeFailure(build(), /jni/)
+})
+
+test('an unresolved signer notice blocks an MIT desktop even with a warm AGPL cache', t => {
+  const { build, write } = registryBuild(t)
+  write('package.json', JSON.stringify({ license: 'MIT' }))
+  assertNoticeFailure(build(), /plist-macro 0\.1\.6/)
+  write('package.json', JSON.stringify({ license: 'AGPL-3.0' }))
+  const first = build()
+  assert.equal(first.status, 0, first.stderr)
+  assert.match(build().stdout, /already current/)
+  write('package.json', JSON.stringify({ license: 'MIT' }))
+  assertNoticeFailure(build(), /plist-macro 0\.1\.6/)
+})
+
+test('a failed signer notice review preserves the last complete helper resources', t => {
+  const { build, write, packages, metadata, output } = registryBuild(t)
+  const first = build()
+  assert.equal(first.status, 0, first.stderr)
+  const previous = fs.readFileSync(path.join(output, 'manifest.json'))
+  write('input.ipa', 'updated Runner')
+  packages.find(pkg => pkg.name === 'jni').license = 'changed'
+  metadata()
+  assertNoticeFailure(build(), /bundled jni notice/)
+  assert.deepEqual(fs.readFileSync(path.join(output, 'manifest.json')), previous)
+  write('input.ipa', 'unsigned Runner')
+  assert.match(build().stdout, /already current/)
+})
+
+test('provisioning excludes concurrent writers and keeps the previous output on late failure', t => {
+  const { root, write, build, output, frozen } = provisioningBuild(t)
+  const first = build()
+  assert.equal(first.status, 0, first.stderr)
+  const previous = fs.readFileSync(path.join(output, 'manifest.json'))
+  const cache = path.join(root, 'build/ios-provisioning')
+  const release = require('proper-lockfile').lockSync(cache, { lockfilePath: path.join(cache, 'build.lock') })
+  write('input.ipa', 'different input')
+  try {
+    assertNoticeFailure(build(), /ELOCKED/)
+    assert.equal(fs.readFileSync(path.join(cache, 'WDA.ipa'), 'utf8'), 'unsigned Runner')
+  } finally {
+    release()
+  }
+  const helper = frozen + (process.platform === 'win32' ? '/ios-device.exe' : '/ios-device')
+  fs.unlinkSync(path.join(root, helper))
+  assertNoticeFailure(build(), /iOS helper resources incomplete/)
+  assert.deepEqual(fs.readFileSync(path.join(output, 'manifest.json')), previous)
+  write(helper, 'replacement')
+  const next = build()
+  assert.equal(next.status, 0, next.stderr)
+  assert.equal(fs.readFileSync(path.join(output, 'WDA.ipa'), 'utf8'), 'different input')
+  assert.match(build().stdout, /already current/)
+})
+
+test('provisioning restores the previous directory if the final rename fails', t => {
+  const { build, write, root, output } = provisioningBuild(t)
+  assert.equal(build().status, 0)
+  const previous = fs.readFileSync(path.join(output, 'manifest.json'))
+  const preload = path.join(root, 'preload.cjs')
+  fs.appendFileSync(preload, `
+    const fs = require('node:fs/promises')
+    const rename = fs.rename
+    fs.rename = async (from, to) => {
+      if (require('node:path').basename(from) === 'next') throw Error('injected publish failure')
+      return rename(from, to)
+    }`)
+  write('input.ipa', 'different input')
+  assertNoticeFailure(build(), /injected publish failure/)
+  assert.deepEqual(fs.readFileSync(path.join(output, 'manifest.json')), previous)
+  write('input.ipa', 'unsigned Runner')
+  assert.match(build().stdout, /already current/)
 })

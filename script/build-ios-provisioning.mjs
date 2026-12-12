@@ -1,13 +1,23 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import lockfile from 'proper-lockfile'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readIosProvisioningMembers, validateIosProvisioning } from './ios-provisioning-resources.mjs'
-const root=process.cwd(), cache=path.join(root,'build/ios-provisioning'), output=path.join(root,'resources/ios-provisioning')
+const root=process.cwd(), cache=path.join(root,'build/ios-provisioning'), destination=path.join(root,'resources/ios-provisioning')
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
 function run(file,args) { const result=spawnSync(file,args,{stdio:'inherit',env:process.env}); if(result.status!==0) throw Error(`${path.basename(file)} failed`) }
 async function exists(file){return !!(await fs.stat(file).catch(()=>null))}
-await fs.mkdir(cache,{recursive:true}); await fs.mkdir(output,{recursive:true})
+await fs.mkdir(cache, { recursive: true })
+// WDA, Cargo and PyInstaller share this checkout's build directories. Allow
+// for synchronous compiler calls that can delay the lock's update timer.
+// proper-lockfile also releases on early exit or an uncaught build error.
+const unlock = await lockfile.lock(cache, {
+  lockfilePath: path.join(cache, 'build.lock'),
+  stale: 60 * 60 * 1000,
+  update: 10_000,
+})
+await fs.mkdir(destination, { recursive: true })
 // A macOS CI job supplies this unsigned IPA to the Windows build from the same commit.
 const python=process.env.IOS_PYTHON || 'python3'
 const ipa=path.join(cache,'WDA.ipa')
@@ -69,7 +79,12 @@ for (const [name, pin] of supplements) {
     // This exact revision declares MIT but supplies neither a text nor a
     // copyright line. Do not turn a Cargo author into a copyright holder.
     if (name !== 'plist-macro' || pin.version !== '0.1.6') throw Error(`Missing signer notice for ${name}`)
-    console.warn('plist-macro 0.1.6 has no upstream MIT text or copyright notice')
+    const missing = 'plist-macro 0.1.6 has no upstream MIT text or copyright notice'
+    // Only retain the existing desktop build while migration is in progress.
+    // Check before a warm cache can return resources from the old license.
+    const desktop = JSON.parse(await fs.readFile('package.json', 'utf8'))
+    if (desktop.license !== 'AGPL-3.0') throw Error(missing)
+    console.warn(missing)
   }
 }
 
@@ -92,24 +107,19 @@ const signerName = 'ios-sign' + (process.platform === 'win32' ? '.exe' : '')
 const releaseDir = process.env.IOS_SIGN_RELEASE_DIR
 const signerPath = releaseDir ? path.join(releaseDir, signerName) : path.join(root, 'native/ios-sign/target/release', 'scrcpy-plus-' + signerName)
 const stamp=hash(Buffer.concat([Buffer.from(process.platform+process.arch),forkDigest.digest(),...await Promise.all(sources.map(f=>fs.readFile(f))),await fs.readFile(ipa), ...(releaseDir ? [await fs.readFile(signerPath)] : [])]))
-const old=await validateIosProvisioning(output).catch(()=>undefined)
-if(old?.stamp===stamp){console.log('iOS provisioning resources already current');process.exit(0)}
+const old=await validateIosProvisioning(destination).catch(()=>undefined)
+if (old?.stamp === stamp) {
+  await unlock()
+  console.log('iOS provisioning resources already current')
+  process.exit(0)
+}
 if (!releaseDir) run('cargo',['build','--release','--locked','--manifest-path','native/ios-sign/Cargo.toml'])
-const venv=path.join(cache,'venv'), vpy=path.join(venv,process.platform==='win32'?'Scripts/python.exe':'bin/python')
-if(!await exists(vpy))run(python,['-m','venv',venv])
-run(vpy,['-m','pip','install','--disable-pip-version-check','-r','native/ios-device/requirements.lock'])
-run(vpy,['-m','PyInstaller','--noconfirm','--clean','--distpath',path.join(cache,'frozen'),'--workpath',path.join(cache,'pyinstaller'),'native/ios-device/ios-device.spec'])
-await fs.rm(output,{recursive:true,force:true}); await fs.mkdir(output,{recursive:true})
-await fs.cp(path.join(cache,'frozen/ios-device'),path.join(output,'device'),{recursive:true,verbatimSymlinks:true})
-await fs.copyFile(signerPath,path.join(output,signerName))
-await fs.copyFile(ipa,path.join(output,'WDA.ipa'))
-run(vpy,['native/ios-device/notices.py',path.join(output,'THIRD_PARTY_NOTICES.txt')])
+// Check all signer inputs before replacing any previously validated output.
 const metadata=spawnSync('cargo',['metadata','--locked','--format-version','1','--manifest-path','native/ios-sign/Cargo.toml'],{encoding:'utf8',maxBuffer:16*1024*1024})
 if(metadata.status!==0)throw Error('Cannot collect Rust dependency licenses')
-let notices='\nScrcpy Plus USB services (usb_services.py, trace_record.py, web_inspection.py, instruments.py)\n'+await fs.readFile('LICENSES/MIT.txt','utf8')
-notices+='\nRust signing component dependencies\n'
+let signerNotices = '\nRust signing component dependencies\n'
 for(const pkg of JSON.parse(metadata.stdout).packages) {
- notices+=`\n${pkg.name} ${pkg.version} — ${pkg.license || 'see included license'}\n${pkg.repository || ''}\n`
+ signerNotices += `\n${pkg.name} ${pkg.version} — ${pkg.license || 'see included license'}\n${pkg.repository || ''}\n`
  const dir=path.dirname(pkg.manifest_path)
  if (pkg.name === 'isideload' || pkg.name === 'apple-codesign-quick') {
    const signingLibrary = pkg.name === 'apple-codesign-quick'
@@ -123,7 +133,7 @@ for(const pkg of JSON.parse(metadata.stdout).packages) {
    await fs.access(path.join(dir, 'LICENSE'))
  }
  const supplement = await registryNotice(pkg, dir)
- notices += supplement
+ signerNotices += supplement
  let hasLicense = false
  for (const file of await fs.readdir(dir)) {
    if (!/^(LICENSE|COPYING|NOTICE)/i.test(file)) continue
@@ -131,15 +141,44 @@ for(const pkg of JSON.parse(metadata.stdout).packages) {
    if (!(await fs.stat(source)).isFile()) continue
    const text = await fs.readFile(source, 'utf8')
    if (!/^NOTICE/i.test(file) && text.trim()) hasLicense = true
-   notices += text + '\n'
+   signerNotices += text + '\n'
  }
  if (!supplement && !hasLicense && pkg.source?.startsWith('registry+')) {
    throw Error(`Missing signer notice for ${pkg.name} ${pkg.version}`)
  }
 }
 if (pending.size) throw Error('Missing Cargo packages for signer notices: ' + [...pending].join(', '))
-notices+='\nWDA\n'+await fs.readFile('vendor/ios-wda/LICENSE','utf8')
-await fs.appendFile(path.join(output,'THIRD_PARTY_NOTICES.txt'),notices)
-const entries=await readIosProvisioningMembers(output)
-await fs.writeFile(path.join(output,'manifest.json'),JSON.stringify({version:1,platform:process.platform,arch:process.arch,stamp,wdaCommit:JSON.parse(await fs.readFile('vendor/ios-wda/manifest.json','utf8')).commit,files:entries},null,2)+'\n')
+
+const venv=path.join(cache,'venv'), vpy=path.join(venv,process.platform==='win32'?'Scripts/python.exe':'bin/python')
+if(!await exists(vpy))run(python,['-m','venv',venv])
+run(vpy,['-m','pip','install','--disable-pip-version-check','-r','native/ios-device/requirements.lock'])
+run(vpy,['-m','PyInstaller','--noconfirm','--clean','--distpath',path.join(cache,'frozen'),'--workpath',path.join(cache,'pyinstaller'),'native/ios-device/ios-device.spec'])
+
+const stage = await fs.mkdtemp(path.join(cache, 'publish-'))
+const output = path.join(stage, 'next')
+const previous = path.join(stage, 'previous')
+let displaced = false
+try {
+  await fs.mkdir(output)
+  await fs.cp(path.join(cache,'frozen/ios-device'),path.join(output,'device'),{recursive:true,verbatimSymlinks:true})
+  await fs.copyFile(signerPath,path.join(output,signerName))
+  await fs.copyFile(ipa,path.join(output,'WDA.ipa'))
+  run(vpy,['native/ios-device/notices.py',path.join(output,'THIRD_PARTY_NOTICES.txt')])
+  let notices='\nScrcpy Plus USB services (usb_services.py, trace_record.py, web_inspection.py, instruments.py)\n'+await fs.readFile('LICENSES/MIT.txt','utf8')
+  notices += signerNotices
+  notices+='\nWDA\n'+await fs.readFile('vendor/ios-wda/LICENSE','utf8')
+  await fs.appendFile(path.join(output,'THIRD_PARTY_NOTICES.txt'),notices)
+  const entries=await readIosProvisioningMembers(output)
+  await fs.writeFile(path.join(output,'manifest.json'),JSON.stringify({version:1,platform:process.platform,arch:process.arch,stamp,wdaCommit:JSON.parse(await fs.readFile('vendor/ios-wda/manifest.json','utf8')).commit,files:entries},null,2)+'\n')
+  await validateIosProvisioning(output)
+  await fs.rename(destination, previous)
+  displaced = true
+  await fs.rename(output, destination)
+  displaced = false
+} finally {
+  // If rollback itself fails, keep the previous tree in the staging directory.
+  if (displaced) await fs.rename(previous, destination)
+  await fs.rm(stage, { recursive: true, force: true })
+}
+await unlock()
 console.log('Built self-contained iOS signing and device helpers')
