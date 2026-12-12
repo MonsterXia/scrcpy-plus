@@ -49,6 +49,8 @@ if ((Get-Item -LiteralPath $executable).VersionInfo.CompanyName -ne $pkg.author)
 
 try {
   Assert-InstalledUsbStream
+  & ./build/ios-provisioning/venv/Scripts/python.exe -IB script/inventory-ios-helper.py --fail-on-drift --fail-on-blockers (Join-Path $installDir 'resources/ios-provisioning') $installer
+  if ($LASTEXITCODE -ne 0) { throw 'Installed iOS helper inventory failed' }
   node script/check-host-libusb.mjs (Join-Path $installDir 'resources/hdc')
   if ($LASTEXITCODE -ne 0) { throw 'Installed HDC and libusb check failed' }
   node script/check-android-usb-package.mjs (Join-Path $installDir 'resources') win32-x64 $installer

@@ -97,6 +97,41 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(report['restrictedRoots'], [])
         self.assertEqual(report['drift'], {})
 
+    def test_consistent_restricted_package_is_not_drift_but_fails_the_installed_check(self):
+        self.freeze('ioregistry', windows=True)
+        self.metadata('ioregistry', '0.0.6')
+        self.write_notices('ioregistry 0.0.6')
+        (self.root / 'manifest.json').write_text('{"platform":"win32","arch":"x64"}')
+        installer = self.root / 'setup.exe'
+        installer.write_bytes(b'installer')
+        args = (self.root, installer)
+        baseline = self.invoke('--fail-on-drift', *args)
+        blocked = self.invoke('--fail-on-drift', '--fail-on-blockers', *args, status=1)
+        self.assertEqual(baseline, blocked)
+        report = json.loads(blocked.removeprefix('Installed iOS helper inventory: '))
+        self.assertEqual(report['restrictedRoots'], ['ioregistry'])
+        self.assertEqual(report['drift'], {})
+
+    def test_blocker_check_rejects_conflict_versions_and_partial_scans(self):
+        self.freeze('remotezip2')
+        self.metadata('remotezip2', '0.0.2')
+        self.write_notices('remotezip2 0.0.2')
+        blocked = self.scan('--fail-on-blockers', status=1)
+        self.assertEqual(blocked['unresolvedReleases'], ['remotezip2==0.0.2'])
+        self.assertEqual(blocked['restrictedRoots'], [])
+        self.assertEqual(blocked['drift'], {})
+        self.invoke('--onedir', '--fail-on-blockers', self.device, self.notices, 'av',
+                    status=2, error='requires all default targets')
+
+    def test_blocker_check_allows_other_versions_and_does_not_replace_drift_check(self):
+        self.freeze('remotezip2', 'av')
+        self.metadata('remotezip2', '0.0.3')
+        self.write_notices('remotezip2 0.0.3')
+        report = self.scan('--fail-on-blockers')
+        self.assertEqual(report['unresolvedReleases'], [])
+        self.assertEqual(report['drift'], {'av': ['missingMetadata', 'missingNotice']})
+        self.assertEqual(self.scan('--fail-on-drift', '--fail-on-blockers', status=1), report)
+
     def test_mac_ddi_parser_and_native_extension_are_observations(self):
         self.freeze('pyimg4', 'pyimg4.parser', 'pyimg4_extra')
         (self.internal / 'lzss.cpython-313-darwin.so').touch()
