@@ -60,7 +60,8 @@ python -B -S -c "import developer_lockdown"
 
 将 `94973528..89d8f004` 的接线应用于 `99ac6bcc`。保留 [#337](https://github.com/MonsterXia/scrcpy-plus/pull/337) 的重启互斥和错误提示，补入仅含 `Device locked.` 的拒绝与解锁反例。以下为本批验证。
 
-- macOS 27.2.1 arm64、Python 3.13.9。助手目录执行 `python -m unittest discover` 通过 193 项。根目录执行 `node --test test/ios-*.test.cjs test/automation-ios-tools.test.cjs test/release-pack.test.cjs test/release-workflows.test.cjs` 通过 129 项。
-- 在空目录按生产 spec 重建并运行[实物清点](ios-frozen-inventory.md#复验)的 onedir 模式。助手 SHA-256 为 `fd958059654a9e0f50cd9129b89e31661a9eb1096b3455c7783e73e1df917e1b`，PYZ 为 `cdf15cb075116288e5a84fe89a7667bc9cc20b841a0a5a3e4308434586c19795`，notices 为 `c7d43491aeb16dbac836464574b9bb33e42a04e70aa4e7b978ac209c48143bc6`。PYZ 2,724 个模块，基础库 154 个，散装源码 111 份，元数据 83 份。新连接和目录均在 PYZ，6 个受限根未变，未发现声明漂移。
-- 已配对 iOS 27.2.1 USB 真机，直接从源码建立三次独立连接，每次都核对当前设备身份并查询到 535 行进程、3 个用户应用绑定。冻结助手首次读取同样返回 535 行与 3 个绑定，紧接一次只返回 534 行且无绑定。原因未确定，前一版也观察到同类现象。仅 PID 和名称不足以确认终止对象。间隔两秒再次读取四次，普通启动 Safari 成功后另读两次，六次均为 535 行与 3 个绑定。未放宽产品时限，未改写自动重试策略。
+- macOS 27.2.1 arm64、Python 3.13.9。助手目录执行 `python -m unittest discover` 通过 195 项。根目录执行 `node --test test/ios-*.test.cjs test/automation-ios-tools.test.cjs test/release-pack.test.cjs test/release-workflows.test.cjs` 通过 129 项。
+- 在空目录按生产 spec 重建并运行[实物清点](ios-frozen-inventory.md#复验)的 onedir 模式。助手 SHA-256 为 `bb79227fe9290bc32b155cd40c8836013b5adcbc734ca3ffcd6c7a8dfe8d886e`，PYZ 为 `2677d47920ac7956fc291f90823c7fee6b4513098c40b18cbc9b9398f72a021c`，notices 为 `c7d43491aeb16dbac836464574b9bb33e42a04e70aa4e7b978ac209c48143bc6`。PYZ 2,724 个模块，基础库 154 个，散装源码 111 份，元数据 83 份。新连接和目录均在 PYZ，6 个受限根未变，未发现声明漂移。
+- 已配对 iOS 27.2.1 USB 真机，直接从源码建立三次独立连接，每次都核对当前设备身份并查询到 535 行进程、3 个用户应用绑定。初审前的冻结助手首次读取同样返回 535 行与 3 个绑定，紧接一次只返回 534 行且无绑定。原因未确定，前一版也观察到同类现象。仅 PID 和名称不足以确认终止对象。间隔两秒再次读取四次，普通启动 Safari 成功后另读两次，六次均为 535 行与 3 个绑定。未放宽产品时限，未改写自动重试策略。
+- [初审](https://github.com/MonsterXia/scrcpy-plus/pull/343#issuecomment-7649431584)后，开发者连接逐次核对版本和端口应答的 Request、可选 Result 和可选服务名。错序或失败回复即使有端口也不会拨号。服务受限时恢复只读 PID 列表，写操作不降级。使用上面所列摘要的新冻结助手再次查询 3 次，均为 535 行与 3 个绑定，普通启动 Safari 成功。应用全量通过 2,834 项、跳过 6 项，Licia 两种模式各通过 606 项、待定 4 项。
 - 尚未验证 iOS 14 前的 TLS 分支、iOS 26 启动、实际冷挂载、重启、拔插、多设备和 Windows 安装版。旧挂载、RemoteXPC、底层服务流与 TCP 依赖仍在。回退应同时恢复 USB 接线、spec 和构建缓存输入。

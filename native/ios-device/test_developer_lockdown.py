@@ -32,7 +32,7 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_version_is_read_from_the_selected_session_without_guessing(self):
         for version in ['14', '16.7.1', '17', '17.3', '17.4.0', '26.4.2', '27.2']:
-            self.control.request.return_value = {'Value': version}
+            self.control.request.return_value = {'Request': 'GetValue', 'Value': version}
             async with developer_device(UDID) as provider:
                 self.assertEqual((provider.product_version, provider.udid), (version, UDID))
                 self.assertFalse(hasattr(provider, 'start_lockdown_service_without_checkin'))
@@ -42,7 +42,7 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
         self.port.assert_not_called()
 
     async def test_pre_14_releases_probe_and_reopens_only_the_same_device_and_version(self):
-        self.control.request.return_value = {'Value': '13.7'}
+        self.control.request.return_value = {'Request': 'GetValue', 'Value': '13.7'}
         for serial, version in [(UDID, '13.7'), ('other', '13.7'), (UDID, '14.0')]:
             self.pair.reset_mock()
             with self.subTest(serial=serial, version=version), patch(
@@ -67,8 +67,8 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_modern_failure_never_reopens_via_legacy_lockdown(self):
         with patch('pymobiledevice3.lockdown.create_using_usbmux') as legacy:
-            for replies in [[{'Value': 'bad'}], [{'Error': 'PasswordProtected'}],
-                            [{'Value': '14.0'}, {'Error': 'InvalidService'}]]:
+            for replies in [[{'Request': 'GetValue', 'Value': 'bad'}], [{'Error': 'PasswordProtected'}],
+                            [{'Request': 'GetValue', 'Value': '14.0'}, {'Error': 'InvalidService'}]]:
                 self.control.request.side_effect = replies
                 with self.assertRaises((usb.DeviceServiceError, usb.DeveloperServiceUnavailable)):
                     async with developer_device(UDID) as provider:
@@ -77,7 +77,7 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_malformed_version_never_selects_a_transport(self):
         for value in [None, 26, True, {}, '', '0', '026', '17.-1', '17.', '17..4', '26.4 beta', '２６', '1' * 5000]:
-            self.control.request.return_value = {'Value': value}
+            self.control.request.return_value = {'Request': 'GetValue', 'Value': value}
             with self.subTest(value=value), self.assertRaisesRegex(usb.DeviceServiceError, 'device-error'):
                 async with developer_device(UDID):
                     self.fail('invalid product version accepted')
@@ -85,7 +85,7 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unsupported_17_versions_keep_read_only_pid_fallback(self):
         for version in ['17', '17.0.1', '17.3.1']:
-            self.control.request.return_value = {'Value': version}
+            self.control.request.return_value = {'Request': 'GetValue', 'Value': version}
             with self.subTest(version=version), patch('workspace.pid_list', return_value={
                     '42': {'ProcessName': 'Reader'}}) as fallback:
                 async with developer_device(UDID) as provider:
@@ -119,9 +119,9 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
 
                 async def request(packet):
                     if packet['Request'] == 'GetValue':
-                        return {'Value': '27.2.1'}
+                        return {'Request': 'GetValue', 'Value': '27.2.1'}
                     services.append(packet['Service'])
-                    return {'Port': {PROXY: 12345, INSTALLATION: 12346}[packet['Service']]}
+                    return {'Request': 'StartService', 'Port': {PROXY: 12345, INSTALLATION: 12346}[packet['Service']]}
 
                 @asynccontextmanager
                 async def port(device_id, number):
@@ -167,7 +167,7 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
                                ('InvalidPairRecord', 'trust-computer'), ('UserDeniedPairing', 'trust-computer'),
                                ('Unknown', 'device-error')]:
             for start in (False, True):
-                self.control.request.side_effect = ([{'Value': '16.7'}] if start else []) + [{'Error': code}]
+                self.control.request.side_effect = ([{'Request': 'GetValue', 'Value': '16.7'}] if start else []) + [{'Error': code}]
                 with self.subTest(code=code, start=start), self.assertRaises(usb.DeviceServiceError) as failure:
                     async with developer_device(UDID) as provider:
                         await provider.start_lockdown_service(INSTRUMENTS)
@@ -176,8 +176,8 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
         self.port.assert_not_called()
 
     async def test_missing_service_allows_only_the_read_fallback(self):
-        for code in ['InvalidService', 'DeveloperModeIsNotEnabled', 'NotMounted']:
-            self.control.request.side_effect = [{'Value': '17.4'}, {'Error': code}]
+        for code in ['InvalidService', 'DeveloperModeIsNotEnabled', 'NotMounted', 'ServiceLimit', 'ServiceProhibited']:
+            self.control.request.side_effect = [{'Request': 'GetValue', 'Value': '17.4'}, {'Error': code}]
             async with developer_device(UDID) as provider:
                 with self.assertRaises(OSError) as failure:
                     await provider.start_lockdown_service(PROXY)
@@ -186,6 +186,41 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(device.error_code(failure.exception), 'device-error')
         self.port.assert_not_called()
 
+    async def test_service_limits_allow_pid_lookup_but_never_a_write(self):
+        for code in ('ServiceLimit', 'ServiceProhibited'):
+            with self.subTest(code=code), patch('workspace.pid_list', return_value={
+                    '42': {'ProcessName': 'Reader'}}) as fallback:
+                for op in ('processes', 'launch'):
+                    self.control.request.side_effect = [
+                        {'Request': 'GetValue', 'Value': '16.7'},
+                        {'Request': 'StartService', 'Error': code, 'Result': 'Failure'}]
+                    async with developer_device(UDID) as provider:
+                        if op == 'processes':
+                            rows = [row async for row in workspace.process_rows(provider, UDID)]
+                            self.assertEqual(rows, [{'name': 'Reader', 'pid': 42}])
+                        else:
+                            with self.assertRaisesRegex(usb.DeveloperServiceUnavailable, 'developer-services'):
+                                await workspace.control_app(provider, {'op': op, 'bundleId': 'com.example.Reader'})
+                fallback.assert_awaited_once_with(UDID)
+        self.port.assert_not_called()
+
+    async def test_contradictory_replies_cannot_dispatch_a_launch(self):
+        version = {'Request': 'GetValue', 'Result': 'Success', 'Value': '16.7'}
+        service = {'Request': 'StartService', 'Port': 12002}
+        for replies in [
+            [dict(version, Result='Failure')], [dict(version, Request='StartService')], [{'Value': '16.7'}],
+            [version, dict(service, Result='Failure')], [version, dict(service, Result=False)],
+            [version, dict(service, Request='GetValue')], [version, {'Port': 12002}],
+            [version, dict(service, Service=INSTALLATION)],
+        ]:
+            self.control.request.side_effect = replies
+            with self.subTest(replies=replies), patch('workspace.ProcessChannel.open') as opened:
+                with self.assertRaisesRegex(usb.DeviceServiceError, 'device-error'):
+                    async with developer_device(UDID) as provider:
+                        await workspace.control_app(provider, {'op': 'launch', 'bundleId': 'com.example.Reader'})
+                opened.assert_not_called()
+                self.port.assert_not_called()
+
     async def test_non_developer_services_keep_their_original_error(self):
         self.control.request.return_value = {'Error': 'InvalidService'}
         with self.assertRaisesRegex(usb.DeviceServiceError, 'device-error'):
@@ -193,10 +228,10 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
                 self.fail('invalid service opened')
 
     async def test_unusable_port_or_eof_does_not_dispatch_or_retry(self):
-        for reply in [{}, {'Port': True}, {'Port': 0}, {'Port': 65536}, {'Port': '60000'},
-                      {'Port': 12000, 'EnableServiceSSL': ''}, {'Port': 12000, 'Error': False},
+        for reply in [{}, {'Request': 'StartService', 'Port': True}, {'Request': 'StartService', 'Port': 0}, {'Request': 'StartService', 'Port': 65536}, {'Request': 'StartService', 'Port': '60000'},
+                      {'Request': 'StartService', 'Port': 12000, 'EnableServiceSSL': ''}, {'Request': 'StartService', 'Port': 12000, 'Error': False},
                       asyncio.IncompleteReadError(b'partial', 20), TimeoutError()]:
-            self.control.request.side_effect = [{'Value': '26.4'}, reply]
+            self.control.request.side_effect = [{'Request': 'GetValue', 'Value': '26.4'}, reply]
             async with developer_device(UDID) as provider:
                 if isinstance(reply, TimeoutError):
                     error, workspace_code, runner_code = TimeoutError, 'timeout', 'timeout'
@@ -219,7 +254,7 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
 
         async def request(packet):
             if packet['Request'] == 'GetValue':
-                return {'Value': '26.4'}
+                return {'Request': 'GetValue', 'Value': '26.4'}
             started.set()
             await asyncio.Future()
 
@@ -239,7 +274,7 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
         self.port.assert_not_called()
 
     async def test_device_exit_releases_unclaimed_service_after_cancellation(self):
-        self.control.request.side_effect = [{'Value': '16.7'}, {'Port': 12002}]
+        self.control.request.side_effect = [{'Request': 'GetValue', 'Value': '16.7'}, {'Request': 'StartService', 'Port': 12002}]
         self.port.return_value.__aenter__.return_value = (object(), object())
         with self.assertRaises(asyncio.CancelledError):
             async with developer_device(UDID) as provider:
@@ -250,7 +285,7 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
         self.pair.return_value.__aexit__.assert_awaited_once()
 
     async def test_service_tls_failure_closes_port_without_delivering_stream(self):
-        self.control.request.side_effect = [{'Value': '16.7'}, {'Port': 12345, 'EnableServiceSSL': True}]
+        self.control.request.side_effect = [{'Request': 'GetValue', 'Value': '16.7'}, {'Request': 'StartService', 'Port': 12345, 'EnableServiceSSL': True}]
         self.port.return_value.__aenter__.return_value = (object(), object())
         self.session.enable_tls = AsyncMock(side_effect=usb.DeviceServiceError('trust-computer'))
         with self.assertRaisesRegex(usb.DeviceServiceError, 'trust-computer'):
@@ -325,14 +360,14 @@ class PairedDeveloperTests(unittest.IsolatedAsyncioTestCase):
                 await stream.send({'SessionID': 'session', 'EnableSessionSSL': True})
                 await writer.start_tls(self.tls)
                 self.assertEqual((await stream.receive())['Key'], 'ProductVersion')
-                await stream.send({'Value': '16.7.1'})
+                await stream.send({'Request': 'GetValue', 'Value': '16.7.1'})
                 ports = {INSTALLATION: 12001, INSTRUMENTS: 12002, PROXY: 12003}
                 for _ in ports:
                     request = await stream.receive()
                     self.assertEqual(request['Request'], 'StartService')
                     name = request['Service']
                     self.services.append(name)
-                    await stream.send({'Port': ports[name], 'EnableServiceSSL': name != PROXY})
+                    await stream.send({'Request': 'StartService', 'Port': ports[name], 'EnableServiceSSL': name != PROXY})
                 self.assertEqual(await reader.read(), b'')
             elif port == 12001:
                 await writer.start_tls(self.tls)

@@ -84,7 +84,8 @@ async def developer_device(udid):
             reply = lockdown_reply(await session.lockdown.request({
                 'Label': 'scrcpy-plus', 'Request': 'GetValue', 'Key': 'ProductVersion'}))
         version = reply.get('Value')
-        if ('Error' in reply or not isinstance(version, str)
+        if (reply.get('Request') != 'GetValue' or reply.get('Result', 'Success') != 'Success'
+                or 'Error' in reply or not isinstance(version, str)
                 or not re.fullmatch(r'[1-9][0-9]?(?:\.(?:0|[1-9][0-9]{0,2})){0,2}', version)):
             raise DeviceServiceError('device-error')
         if int(version.split('.')[0]) >= 14:

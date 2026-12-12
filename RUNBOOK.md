@@ -2,7 +2,7 @@
 
 ## MIT 迁移开发者 USB 连接（2026-12-12）
 
-基于 `99ac6bcc`。[进程服务](docs/maintenance/ios-dtx.md)已随 [#337](https://github.com/MonsterXia/scrcpy-plus/pull/337) 合入。工作区与 Runner 的常用开发者服务现接入[配对 USB 连接与 RSD](docs/maintenance/ios-developer-lockdown.md#集成复验)。macOS arm64 冻结实物有 6 个受限导入根，iOS 27.2.1 验证进程和 Safari，另有一次只返回 PID 和名称。Python 193 项及 Node 定向 129 项通过。下一步替换 RemoteXPC、镜像与 TCP 后端，补测旧系统及 Windows。
+基于 `99ac6bcc`。[进程服务](docs/maintenance/ios-dtx.md)已随 [#337](https://github.com/MonsterXia/scrcpy-plus/pull/337) 合入。工作区与 Runner 的常用开发者服务现接入[配对 USB 连接与 RSD](docs/maintenance/ios-developer-lockdown.md#集成复验)。macOS arm64 冻结实物有 6 个受限导入根，iOS 27.2.1 验证进程和 Safari，另有一次只返回 PID 和名称。审查修复了失败或错序回复仍可能打开端口的问题，恢复服务受限时的只读降级。Python 195 项及 Node 定向 129 项通过。下一步替换 RemoteXPC、镜像与 TCP 后端，补测旧系统及 Windows。
 
 [鸿蒙原生资源](docs/maintenance/harmony-native-audit.md)、[助手清点](docs/maintenance/ios-frozen-inventory.md)、[Electron](docs/maintenance/electron-runtime.md)、[WDA](docs/maintenance/wda-apple-materials.md)和 [Android 服务端](docs/maintenance/android-delivery-audit.md)的核验工具已合入。验收范围见各专题，授权与正式发行仍有待核实事项。
 

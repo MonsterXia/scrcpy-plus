@@ -165,10 +165,16 @@ class LockdownSession:
     async def service(self, name, *, developer=False):
         endpoint = await self.lockdown.request({
             'Label': 'scrcpy-plus', 'Request': 'StartService', 'Service': name})
-        if developer and endpoint.get('Error') in ('InvalidService', 'DeveloperModeIsNotEnabled', 'NotMounted'):
+        if developer and endpoint.get('Error') in (
+                'InvalidService', 'DeveloperModeIsNotEnabled', 'NotMounted', 'ServiceLimit', 'ServiceProhibited'):
             raise DeveloperServiceUnavailable('developer-services')
         lockdown_reply(endpoint)
-        if developer and ('Error' in endpoint or type(endpoint.get('EnableServiceSSL', False)) is not bool):
+        # A failed or out-of-order reply can still carry a plausible port.
+        # Verify the current operation before opening the service stream.
+        if developer and (
+                endpoint.get('Request') != 'StartService' or endpoint.get('Service', name) != name
+                or endpoint.get('Result', 'Success') != 'Success' or 'Error' in endpoint
+                or type(endpoint.get('EnableServiceSSL', False)) is not bool):
             raise DeviceServiceError('device-error')
         port = endpoint.get('Port')
         if type(port) is not int or not 0 < port <= 65535:
