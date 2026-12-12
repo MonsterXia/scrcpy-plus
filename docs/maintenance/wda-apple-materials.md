@@ -1,5 +1,13 @@
 # WDA IPA 内的 Apple 与 XCTest 材料
 
+## 新打包的 IPA 排除 dSYM（2026-12-12）
+
+[打包器](../../native/ios-device/package_wda.py)仅在收集文件时跳过 `.dSYM` 目录下的成员。符号仍留在原构建目录中，排查崩溃时应另存与插件 UUID 对应的 dSYM。没有新增符号上传。已有 `IOS_WDA_IPA` 仍按[原流程](../../script/build-ios-provisioning.mjs)验证并原样复制，历史包可继续包含符号。下文 dev.5 的 `dwarfdump` 命令适用于带符号的旧包。
+
+在临时目录还原本机 dev.7 IPA 的成员和权限，另以已有的未签名 Xcode 27.2 构建目录为输入。`52877a11` 的打包器分别复现下表两份原始 IPA。新打包器各排除 `PlugIns/WebDriverAgentRunner.xctest.dSYM/` 下 3 个文件，保留成员的内容、压缩数据、权限及顺序逐项一致，原构建目录不变。dev.7 从 22 项减至 19 项（3,184,632 字节），本地暂存版从 18 项减至 15 项（812,624 字节）。新旧样本均通过 `validate_ipa.py`。用 `python3 -B native/ios-device/test_package.py` 复跑[打包回归](../../native/ios-device/test_package.py)。
+
+整包摘要变化可能触发[旧绑定重新签装](../../src/main/lib/ios-provisioning/manager.ts)。本轮仅核对本地归档，未重签或验证设备升级。Runner、Testing 及 dylib 的材料范围不变。
+
 ## dev.7 安装版与本地暂存版（2026-12-12）
 
 在 macOS 27.2.1 arm64 上，只读检查已安装的 Scrcpy Plus（应用 plist 版本 `1.0.5-dev.7`）和本地 `resources/ios-provisioning`。以 `e0779695` 为源码基线。[dev.7 记录](../releases/prereleases.md#v105-dev7)中的 `889245ce` 至该基线，`vendor/ios-wda/`、[WDA 构建入口](../../script/ios-wda.mjs)、[IPA 打包器](../../native/ios-device/package_wda.py)和[生成 unsigned-wda 的工作流](../../.github/workflows/ios-wda-artifact.yml)均无变化。工作流在 macos-15 上选用当时的 `xcode-select -p`。同一 WDA 提交可以产生不同的材料组合。

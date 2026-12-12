@@ -25,6 +25,9 @@ def write_package(app, files, info, output):
             ): continue
             if p.is_symlink(): raise ValueError('WDA symlink is not allowed')
             if not p.is_file() or any(x.startswith('._') or x in ('__MACOSX','_CodeSignature') for x in relative.parts): continue
+            # Keep Xcode's diagnostic bundles in the build tree, outside the IPA.
+            if any(part.endswith('.dSYM') for part in relative.parts[:-1]):
+                continue
             data=p.read_bytes()
             if relative.as_posix()=='PlugIns/WebDriverAgentRunner.xctest/Info.plist':
                 test=plistlib.loads(data); test['CFBundleIdentifier']=info['CFBundleIdentifier']+'.tests'; data=plistlib.dumps(test)
