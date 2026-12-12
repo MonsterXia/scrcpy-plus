@@ -12,7 +12,7 @@ function fixture(reply) {
       commands.push(command)
       return { readAll: async () => Buffer.from(await reply(command), 'utf8') }
     },
-  })
+  }, __filename)
   return { driver, commands }
 }
 

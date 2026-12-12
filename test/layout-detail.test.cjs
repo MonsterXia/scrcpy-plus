@@ -5,17 +5,26 @@ const { setup, load, React } = require('./helpers/workspace-renderer.cjs')
 const createRoot = setup()
 const { act } = React
 
+function clipboardWrites(t) {
+  const writes = []
+  Object.defineProperty(window.navigator, 'clipboard', {
+    configurable: true,
+    value: { async writeText(text) { writes.push(text) } },
+  })
+  t.after(() => { delete window.navigator.clipboard })
+  return writes
+}
+
 test('layout properties expose literal attribute values through native copy controls', async (t) => {
   const host = document.body.appendChild(document.createElement('div'))
-  const root = createRoot(host),
-    copied = []
+  const root = createRoot(host)
+  const copied = clipboardWrites(t)
   const node = new DOMParser().parseFromString(
     '<Node text="&lt;external&gt;" enabled="true" />',
     'text/xml',
   ).documentElement
   const Detail = load('src/renderer/main/components/layout/Detail.tsx', {
     'common/util': { t: (key) => key },
-    '../../lib/util': { copyPanelText: (value) => copied.push(value) },
   }).default
   await act(async () =>
     root.render(React.createElement(Detail, { selected: node })),
@@ -36,14 +45,13 @@ test('layout properties expose literal attribute values through native copy cont
 test('layout properties preserve bounds, booleans, empty selection and independent copy targets', async (t) => {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
-  const copies = []
+  const copies = clipboardWrites(t)
   const selected = new DOMParser().parseFromString(
     '<Node class="Title" x="-2" y="1" width="20" height="30" bounds="[-2,1][18,31]" clickable="false" enabled="true" text="payload" empty="" />',
     'text/xml',
   ).documentElement
   const Detail = load('src/renderer/main/components/layout/Detail.tsx', {
     'common/util': { t: (key) => key },
-    '../../lib/util': { copyPanelText: (value) => copies.push(value) },
   }).default
   t.after(async () => {
     await act(async () => root.unmount())

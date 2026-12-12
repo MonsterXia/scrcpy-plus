@@ -11,7 +11,7 @@
 | 材料 | 已落实 | 仍需核准或复验 |
 | --- | --- | --- |
 | [HDC](hdc-distribution-provenance.md#官方预编译-hdc) | 已切换官方 SDK Toolchains 26.0.0.38。三个目标的 ZIP、六个二进制和两组声明均经校验，Windows 验证重建库与空设备枚举。 | 核实该 SDK 的静态链接输入及拆分、重签依据，补签名包及真机验证。 |
-| [Hypium](hypium-provenance.md) | 补查 28 份归档。hdckit 不再携带代理，桌面及默认调用核对实际部署的摘要。 | 生产 1.1.0 仍缺匹配原件和授权。候选 1.1.3 还需核准分发、真机与升级路径。 |
+| [Hypium](hypium-provenance.md) | 任务 D 已把生产代理切至华为云 wheel 的 ARM64 1.1.3，随包保留 wheel 许可和 cJSON 署名。已核对原件、旧版升级和断连重试的[离线记录](harmony-native-audit.md#任务-d-设备组件复验)。 | 需核准独立 ELF 及内嵌材料随桌面分发、复制到设备的范围，补真机和两平台安装升级验收。 |
 | [HOScrcpy](hoscrcpy-provenance.md) | 默认由华为云 wheel 提供六库，SDK 离线兼容。附两份许可，另附 gRPC、protobuf、Abseil 源码对照声明。 | 尚缺对应构建清单，以及六个 ELF 和内嵌代码拆分交付、复制到设备的授权依据。 |
 | [WDA](wda-distribution-provenance.md#wda-随包声明) | 按 139 个编译输入补随包署名、两处补丁、BSD 和 Apache 文本，加入构建缓存检查。 | Mobilerun 标识及 Apple 交付材料的分发依据。 |
 | [Android](android-delivery-audit.md#逐文件标记和重建) | 恢复 3.3.3 原许可，保留历史署名和 AOSP 版权。6 项修改、1 项新增均有文件标记，重建与两平台 dev.7 的服务端一致。 | 历史包保留旧声明。复验同提交成品的许可、署名和重建结果。 |

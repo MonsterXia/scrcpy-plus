@@ -25,6 +25,14 @@ async function confirmed(run: Shell, command: string, stage: string) {
   }
 }
 
+export async function checkedAgentDigest(local: string, expectedSha256?: string): Promise<string> {
+  const digest = createHash('sha256').update(await readFile(local)).digest('hex')
+  if (expectedSha256 && digest !== expectedSha256) {
+    throw new Error('Unexpected cached UITest agent. Run npm run init to refresh device resources.')
+  }
+  return digest
+}
+
 export async function replaceAgentFile(
   target: Pick<Target, 'sendFile'>,
   local: string,
@@ -37,10 +45,7 @@ export async function replaceAgentFile(
   if (!/^(?:absent|[0-9a-f]{64})$/.test(original)) throw new Error('UITest agent snapshot unconfirmed')
   if (version !== undefined && !requiresAgentUpdate(await reply(run, inspectAgentCommand), version, false)) return
 
-  const digest = createHash('sha256').update(await readFile(local)).digest('hex')
-  if (expectedSha256 && digest !== expectedSha256) {
-    throw new Error('Unexpected cached UITest agent. Run npm run init to refresh device resources.')
-  }
+  const digest = await checkedAgentDigest(local, expectedSha256)
   const directory = '/data/local/tmp/.scrcpy-plus-agent-' + randomUUID()
   const staged = directory + '/agent.so'
   await confirmed(write, `umask 077 && mkdir ${directory}`, 'staging')

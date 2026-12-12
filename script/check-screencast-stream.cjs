@@ -36,8 +36,10 @@ async function run() {
   if (keys.length !== 1) throw new Error('Exactly one connected device is required')
   target = client.getTarget(keys[0])
   forwards = await target.listForwards()
-  driver = new UiDriver(target, path.join(root, 'resources/uitestkit_sdk/uitest_agent_v1.1.0.so'),
-    '1.1.0', UiDriver.bundledAgentSha256)
+  driver = new UiDriver(target, path.join(root, 'resources/uitestkit_sdk', UiDriver.bundledAgentFile),
+    UiDriver.bundledAgentVersion, UiDriver.bundledAgentSha256)
+  // A transport probe must not stop an older daemon owned by another session.
+  driver.allowDaemonRestart = false
   connection = await driver.getConnection()
   report.displaySize = await driver.getDisplaySize()
   connection.socket.prependListener('data', (chunk) => {

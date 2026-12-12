@@ -3,13 +3,13 @@ const assert = require('node:assert/strict')
 const path = require('node:path')
 const Module = require('node:module')
 const { build } = require('esbuild')
-async function fixture({ hashFails = false, firstFails = true } = {}) {
+async function fixture({ hashFails = false, firstFails = true, resourcesDir } = {}) {
   const file = path.resolve(__dirname, '../src/main/lib/hdc/nativeVideo.ts')
   const output = await build({ entryPoints: [file], bundle: true, platform: 'node', format: 'cjs', write: false })
   const compiled = new Module(file, module); compiled._compile(output.outputFiles[0].text, file)
-  const native = new compiled.exports.NativeVideo({ port: 8710, connectKey: 'synthetic', resourcesDir: 'fixture' })
+  const native = new compiled.exports.NativeVideo({ port: 8710, connectKey: 'synthetic', resourcesDir: resourcesDir || 'fixture' })
   const libraries = ['newest.so', 'compatible.so'].map(file => ({ file, path: path.resolve('fixture with spaces', file), sha256: 'a'.repeat(64) }))
-  native.candidates = async () => libraries.slice().sort((a, b) => Number(b.file === native.preferred) - Number(a.file === native.preferred))
+  if (!resourcesDir) native.candidates = async () => libraries.slice().sort((a, b) => Number(b.file === native.preferred) - Number(a.file === native.preferred))
   const calls = []
   let selected, running = false, attempted = false, launch
   native.run = async args => {
@@ -34,6 +34,83 @@ async function fixture({ hashFails = false, firstFails = true } = {}) {
   }
   native.openStream = async receive => { receive({ data: Buffer.from([1]), timestamp: 1, keyFrame: true }); return { stop: async () => {} } }
   return { native, calls, libraries, attempted: () => attempted }
+}
+
+// Real archive bytes, simulated device and stream. No ELF is loaded.
+const archives = process.env.SCRCPY_PLUS_HARMONY_DEVICE_ARCHIVES
+if (archives) test('cold init shares one verified wheel and rejects a different input for either component', async t => {
+  const fs = require('node:fs/promises')
+  const { pathToFileURL } = require('node:url')
+  const { deviceArchives, prepareArchive } = await import('../script/resources.mjs')
+  const { prepareNativeResources, validateNativeResources } = await import('../script/native-video-resources.mjs')
+  const manifest = require('../vendor/native-video/manifest.json')
+  const root = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'device wheel '))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  const [, kit] = deviceArchives('win32', 'x64')
+  const input = pin => path.join(archives, path.basename(pin.url))
+  const local = { ...kit, url: pathToFileURL(input(kit)).href }
+  const wheel = await prepareArchive(root, local)
+  const dir = path.join(root, 'native-video')
+  const changed = Buffer.from(wheel)
+  changed[4096] ^= 1
+  const other = path.join(root, 'changed.whl')
+  await fs.writeFile(other, changed)
+  await assert.rejects(prepareArchive(path.join(root, 'other'),
+    { ...kit, url: pathToFileURL(other).href }), /checksum mismatch/)
+  for (const invalid of [changed, await fs.readFile(input(manifest))]) {
+    await assert.rejects(prepareNativeResources(undefined, dir, { wheel: invalid }), /archive integrity/)
+  }
+  await prepareNativeResources(undefined, dir, { wheel })
+  await validateNativeResources(dir, manifest)
+  const agentDir = path.join(root, kit.directory)
+  assert.deepEqual((await fs.readdir(agentDir)).sort(), Object.keys(kit.sourcePaths).sort())
+  const license = 'xdevice-devicetest-LICENSE'
+  assert.deepEqual(await fs.readFile(path.join(agentDir, license)), await fs.readFile(path.join(dir, license)))
+})
+
+if (archives) for (const source of ['wheel', 'sdk']) {
+  test(`${source} deploys all six reviewed files one at a time and cleans each failed attempt`, async t => {
+    const fs = require('node:fs/promises')
+    const { createHash } = require('node:crypto')
+    const { prepareNativeResources } = await import('../script/native-video-resources.mjs')
+    const manifest = require('../vendor/native-video/manifest.json')
+    const dir = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'recorder fixture '))
+    t.after(() => fs.rm(dir, { recursive: true, force: true }))
+    const pin = source === 'wheel' ? manifest.wheel : manifest
+    await prepareNativeResources(path.join(archives, path.basename(pin.url)), dir)
+    const { native } = await fixture({ resourcesDir: dir })
+    const run = native.run
+    const transfers = [], checked = [], launched = [], removed = []
+    native.run = async args => {
+      const cmd = args[1]
+      if (cmd === 'uname -m') return 'aarch64'
+      if (cmd === 'uitest --version') return '6.0.2.3'
+      if (args[0] === 'file') {
+        assert.equal(removed.length, transfers.length)
+        assert.match(args[3], /^\/data\/local\/tmp\/scrcpy_harmony_[a-f0-9]{16}\.so$/)
+        const digest = createHash('sha256').update(await fs.readFile(args[2])).digest('hex')
+        transfers.push({ file: path.basename(args[2]), digest, remote: args[3] })
+      }
+      if (cmd.startsWith('sha256sum ')) {
+        checked.push(cmd.slice('sha256sum '.length))
+        return transfers.at(-1).digest + ' file'
+      }
+      if (cmd.startsWith('rm -f ')) removed.push(cmd.slice(6))
+      const result = await run(args)
+      if (cmd.startsWith('uitest start-daemon')) {
+        launched.push(cmd.match(/--extension-name (\S+)/)?.[1])
+        if (transfers.length < 6) throw new Error('simulated incompatible extension')
+      }
+      return result
+    }
+    assert.equal(await native.start(0.5, () => {}, () => {}), true)
+    await native.stop()
+    assert.deepEqual(transfers.map(x => [x.file, x.digest]), manifest.libraries.map(x => [x.file, x.sha256]))
+    assert.deepEqual(checked, transfers.map(x => x.remote))
+    assert.deepEqual(launched, transfers.map(x => path.posix.basename(x.remote)))
+    assert.equal(new Set(removed).size, 6)
+    assert.deepEqual(removed, transfers.map(x => x.remote))
+  })
 }
 test('cold device deploys candidates without reading preinstalled library and cleans failed attempt before retry', async () => {
   const f = await fixture()

@@ -46,17 +46,22 @@ for (const marker of ['UITEST_AGENT_LIBRARY@v0.0.0#1.2.5', 'UITEST_AGENT_LIBRARY
   }
 }
 
-test('foreground capture initialization cannot recover an incompatible active Unix daemon', async () => {
+function loadHdcModule(name) {
   const fs = require('node:fs'), path = require('node:path'), Module = require('node:module')
   const { transformSync } = require('esbuild')
   const Driver = loadTransport().default
-  const file = path.resolve(__dirname, '../src/main/lib/hdc/captureDriver.ts')
+  const file = path.resolve(__dirname, '../src/main/lib/hdc', name + '.ts')
   const mod = new Module(file, module)
   mod.paths = Module._nodeModulePaths(path.dirname(file))
   const originalRequire = mod.require.bind(mod)
   mod.require = name => name === 'hdckit' ? { UiDriver: Driver } : originalRequire(name)
   mod._compile(transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' }).code, file)
-  const driver = new mod.exports.CaptureUiDriver({})
+  return mod.exports
+}
+
+test('foreground capture initialization cannot recover an incompatible active Unix daemon', async () => {
+  const { CaptureUiDriver } = loadHdcModule('captureDriver')
+  const driver = new CaptureUiDriver({})
   let resets = 0, uploads = 0
   const commands = []
   driver.shell = async command => {
@@ -70,6 +75,78 @@ test('foreground capture initialization cannot recover an incompatible active Un
   assert.equal(resets, 0)
   assert.equal(uploads, 0)
   assert.equal(commands.some(command => /^(kill|rm |param set|uitest start)/.test(command)), false)
+})
+
+test('missing 1.1.3 resources do not trigger foreground recovery of a running 1.1.0 daemon', async () => {
+  const { CaptureUiDriver } = loadHdcModule('captureDriver')
+  const driver = new CaptureUiDriver({}, __filename + '.missing', undefined, CaptureUiDriver.bundledAgentSha256)
+  driver.controlRecovery = {
+    async remember() {},
+    async reset() { assert.fail('unexpected daemon reset') },
+  }
+  driver.shell = async command => {
+    if (command === 'pidof uitest') return '42'
+    assert.match(command, /^if \[ -f /)
+    return 'UITEST_AGENT_LIBRARY@v1.1.0\nUITEST_AGENT_INSPECTED'
+  }
+  await assert.rejects(driver.initializeControl(), { code: 'ENOENT' })
+  assert.equal(driver.port, 0)
+})
+
+test('1.1.0 upgrade waits for exclusive foreground recovery and keeps the existing control route', async () => {
+  const { CaptureUiDriver } = loadHdcModule('captureDriver')
+  const { ControlRecovery } = loadHdcModule('controlRecovery')
+  const digest = require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(__filename)).digest('hex')
+  const changes = []
+  let running = true, peer = true, version = '1.1.0'
+  const driver = new CaptureUiDriver({
+    async listForwards() {
+      changes.push('reuse route')
+      return [{ local: 'tcp:61000', remote: 'tcp:8012' }]
+    },
+  }, __filename, undefined, digest)
+  driver.controlRecovery = new ControlRecovery(async (command, beforeWrite) => {
+    if (command === 'ps -ef && echo CONTROL_READ_COMPLETE') {
+      const row = running ? 'shell 42 1 0 00:00 ? 00:00:00 uitest start-daemon singleness\n' : ''
+      return 'UID PID PPID C STIME TTY TIME CMD\n' + row + 'CONTROL_READ_COMPLETE'
+    }
+    if (command === 'cat /proc/42/stat') return '42 (uitest) S ' + '0 '.repeat(18) + '123 0'
+    if (command.startsWith('cat /proc/net/tcp')) {
+      const active = peer && command.includes('/tcp ') ? '0: 00000000:1F4C 0100007F:ABCD 01\n' : ''
+      return 'sl local_address rem_address st\n' + active + 'CONTROL_READ_COMPLETE'
+    }
+    assert.match(command, /kill -9 42 && echo stopped/)
+    beforeWrite()
+    changes.push('stop recorded daemon')
+    running = false
+    return 'stopped'
+  })
+  // Exercise both startup attempts without connecting to a device or starting an RPC server.
+  driver.getDisplaySize = () => driver.start()
+  driver.shell = async command => {
+    if (command === 'pidof uitest') return running ? '42' : ''
+    if (command.startsWith('if [ -f ')) return 'UITEST_AGENT_LIBRARY@v' + version + '\nUITEST_AGENT_INSPECTED'
+    if (command === 'uitest start-daemon singleness') running = true
+    changes.push(command)
+    return ''
+  }
+  driver.updateSdk = async () => {
+    assert.equal(running, false)
+    version = driver.sdkVersion
+    changes.push('install ' + version)
+  }
+  await assert.rejects(driver.initializeControl(true), { code: 'UITEST_SDK_UPDATE_REQUIRED' })
+  await assert.rejects(driver.initializeControl(), /in use by another connection/)
+  assert.deepEqual(changes, [])
+  assert.equal(driver.port, 0)
+  peer = false
+  await driver.initializeControl()
+  assert.deepEqual(changes, ['stop recorded daemon', 'param set persist.ace.testmode.enabled 1',
+    'install 1.1.3', 'uitest start-daemon singleness', 'reuse route'])
+  assert.equal(driver.port, 61000)
+  changes.length = 0
+  await driver.initializeControl()
+  assert.deepEqual(changes, ['reuse route'])
 })
 
 for (const marker of [

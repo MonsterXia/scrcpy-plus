@@ -15,7 +15,7 @@
 
 ## HDC 与 Hypium 的发行输入
 
-从固定镜像的三个 HDC ZIP 和同一份 Hypium ZIP 复算全部成员。新增的历史兼容包 `hdc-mac-x64.zip` 的 SHA-256 为 `aac3ac6c735f3b26fb324f70f3835f91f1619306d9167c543520800b707d0df4`。每个目标收集 HDC 可执行文件、共享 libusb、Hypium README、最低版本文件和 agent，共五个普通文件。逐成员摘要见[历史 HDC 清单](../../vendor/harmony-host/mirror-members.json)和 [Hypium 清单](../../vendor/harmony-host/members.json)。
+从固定镜像的三个 HDC ZIP 和同一份 Hypium ZIP 复算全部成员。新增的历史兼容包 `hdc-mac-x64.zip` 的 SHA-256 为 `aac3ac6c735f3b26fb324f70f3835f91f1619306d9167c543520800b707d0df4`。每个目标收集 HDC 可执行文件、共享 libusb、Hypium README、最低版本文件和 agent，共五个普通文件。逐成员摘要见[历史 HDC 清单](../../vendor/harmony-host/mirror-members.json)和 [历史 Hypium 1.1.0 清单](https://github.com/MonsterXia/scrcpy-plus/blob/10fcf956cfa9c56514207d279e474036fed1626b/vendor/harmony-host/members.json)。
 
 三个目标的原始归档分别解到临时资源目录，向输入和旧 dist 注入额外文件后重新暂存，输出均只有清单中的五个文件。以另一架构 HDC 代替目标输入、改动 agent 一个字节，分别在暂存或封装前检查中被拒绝。仓库回归另覆盖缺少最低版本文件及封装前新增文件。macOS 最终签名会改变 Mach-O 字节，签后检查仍按上表的方法。源码与授权核验继续按组件推进。
 

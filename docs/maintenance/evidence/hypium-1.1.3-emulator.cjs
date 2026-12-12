@@ -6,7 +6,7 @@ const { execFileSync } = require('node:child_process')
 const { tmpdir } = require('node:os')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
-const { Client } = require('hdckit')
+const { Client, UiDriver } = require('hdckit')
 
 const [key, agent, bin] = process.argv.slice(2)
 const digest = '6a76d6047b367b0e00be627daf212d3baa5b20566131cbe298abe7cdf6639b53'
@@ -45,7 +45,7 @@ async function run() {
   assert.deepEqual(await forwards(), [])
   const started = await shell('aa start -b com.huawei.hmos.settings -a com.huawei.hmos.settings.MainAbility')
   assert.match(started, /start ability successfully/)
-  const driver = await target.createUiDriver(agent, '1.1.3')
+  const driver = new UiDriver(target, agent, '1.1.3', digest)
   const node = (predicate, label) => until(async () => find(await driver.captureLayout(), predicate), label)
   const byKey = key => node(a => a.key === key, key)
   const tap = async ({ bounds }) => {
