@@ -3,13 +3,14 @@ Scrcpy Plus licensing
 The MIT License below applies to original Scrcpy Plus code, tests, build
 scripts and documentation to the extent that the project holds the rights
 to license them. This includes the standalone CLI/MCP implementation and
-the Scrcpy Plus iOS signer crate.
+the Scrcpy Plus iOS signer crate. The MIT License also covers the original
+contributions by Zzzzzzzjk in MonsterXia/scrcpy-plus pull requests #87
+and #109. See docs/maintenance/external-contributions.md for their scope.
 
 The combined desktop application remains under the GNU Affero General
 Public License version 3. See LICENSES/AGPL-3.0.txt for its complete terms.
-Retained contributions from pull requests #87 and #109, Echo and other
-upstream material are excluded from this MIT grant. See
-docs/maintenance/external-contributions.md and vendor/manifest.json.
+Echo and other upstream material are excluded from this MIT grant.
+See vendor/manifest.json for source attribution.
 
 Third-party code, forks, binaries, artwork and other materials retain
 their own terms and notices. The MIT grant does not grant trademark rights.

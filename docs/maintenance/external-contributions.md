@@ -1,6 +1,19 @@
 # 两批历史贡献的 MIT 授权边界
 
-2026-12-12 核对 `master` 的 `c1078a43`。**设备连接、投屏窗口和导航仍含下列提交的实现，暂不将这些片段列入自有 MIT 范围。** 七次提交均早于 `bd2aa676`。Git 作者字段 `Zzzzzzzjk` 只用于定位记录。七次提交的根 `LICENSE` 均为 AGPL v3（blob `29ebfa54`），[首次集成说明](https://github.com/MonsterXia/scrcpy-plus/blob/5dc17797b1188d1dd6ed8d32219fe31023d2b8da/docs/scrcpy-plus/integration.md)也记录保留上游许可。本次核查未取得实际权利人允许改授 MIT 的证明。
+**2026-12-12，维护方确认已取得 [#87](https://github.com/MonsterXia/scrcpy-plus/pull/87) 和 [#109](https://github.com/MonsterXia/scrcpy-plus/pull/109) 两批原创贡献的 MIT 改授授权。** [根许可](../../LICENSE)及[随包声明](../../script/lib/vendor-notices.mjs)将这些原创贡献列入 [MIT](../../LICENSES/MIT.txt) 范围，保留 `Zzzzzzzjk` 署名。这两批贡献无需再为改授而重写。
+
+授权依据为维护方在本次迁移中的确认。仓内未附授权原件，也未独立核验原件。授权范围限于两批贡献中的原创部分，不扩展到混合文件中的其他来源、导入的依赖、截图中的第三方素材或 Echo 上游。既有版本按其随附条款处理。
+
+## 提交对应关系
+
+在 `94cc7ae0` 复核。GitHub 所列两个 PR 的合并提交与当前主干历史中的提交号不同。按各自分支顺序逐一比对，两组共七对提交的 Git 树对象逐对相同，两对合并提交的树对象也相同。该核对用于定位授权涉及的内容。
+
+| PR | GitHub 合并提交 → 主干合并提交 | GitHub 原始提交 → 主干历史中的对应提交 |
+| --- | --- | --- |
+| #87 | `fb476c60` → `c1d1b189` | `eb1c5bcf` → `5dc17797`、`63d0fa45` → `d57b6b39`、`ebd6c6b3` → `91184973`、`d50c62fa` → `5a5852d3`、`0afafb56` → `bcadc50f` |
+| #109 | `e9bb9429` → `382b3e3e` | `9bc6ee86` → `fc00e0c8`、`961921e4` → `5fa5a0f8` |
+
+以下保留 `c1078a43` 的来源基线。七次提交均早于 `bd2aa676`，当时的根 `LICENSE` 均为 AGPL v3（blob `29ebfa54`），[首次集成说明](https://github.com/MonsterXia/scrcpy-plus/blob/5dc17797b1188d1dd6ed8d32219fe31023d2b8da/docs/scrcpy-plus/integration.md)也记录保留上游许可。
 
 | 来源 | 在核查版本中可复验的留存 |
 | --- | --- |
@@ -12,7 +25,7 @@
 
 七次提交涉及 1,251 个不同路径。先单列下文的 1,037 个依赖路径和 118 个历史证据路径。余下 96 个路径中，84 个同名存在，71 个由 `git blame` 追到至少一行。下表按目录合并列出，花括号表示并列文件名。计数含空行，不能据此推定整份文件的权属。
 
-| 范围 | 需核准来源或独立替换的主要内容 |
+| 范围 | 历史贡献留存的主要位置 |
 | --- | --- |
 | 设备与输入 | `src/main/lib/devices/{android,androidServer,index,ios-usbmux,media}.ts`。其中 `android.ts` 命中 246 行，含 USB 读写和发现逻辑。`ios-usbmux.ts` 命中 78 行，`media.ts` 命中 54 行，涉及 USB 查询、H.264 分帧及流量控制。另查 `src/main/automation/controller.ts`、`src/main/lib/{hdc/captureSessions,screencastPreparation}.ts`。 |
 | 窗口和界面 | `src/main/window/{arrangeMirrors,mirrorLayout,nativeMirror}.ts`、`src/renderer/native-mirror/App.{tsx,module.scss}`、`src/renderer/main/components/devices/Devices.tsx`、同级 `workspace/{MultiMirrorIcon.tsx,Workspace.tsx,Workspace.module.scss}`。窗口与渲染端的 `nativeMirror.ts`、`App.tsx` 分别命中 122、100 行。另查 `src/common/types.ts` 和 `src/common/langs/{en-US,zh-CN}.json`（各 49 行）。 |
@@ -39,6 +52,7 @@
 git log --no-merges --no-renames --format=%h --name-only --author=Zzzzzzzjk 2b1439ff..c1078a43
 git blame --no-follow 10e6f7b9..c1078a43 -- src/main/lib/devices/android.ts
 git rev-parse 5dc17797:src/renderer/main/components/workspace/MultiMirrorIcon.tsx c1078a43:src/renderer/main/components/workspace/MultiMirrorIcon.tsx
+git rev-parse 'eb1c5bcf^{tree}' '5dc17797^{tree}'
 ```
 
-同名路径复核不能排除复制、拆分和改写。对拟纳入 MIT 的片段，登记实际权利人、授权覆盖的版本与路径及凭据。无法核准时，按行为和接口独立实现或移除，测试及图形素材分别处理。再查跨文件复用、构建输入和发行包，保留独立第三方声明。其他上游来源见 [MIT 迁移记录](mit-migration.md)。
+第四条命令示范比对一对提交的树对象，需本地同时有两段历史。同名路径复核不能排除复制、拆分和改写。发行时仍要复核跨文件复用、构建输入和安装版中的第三方声明。其他上游来源见 [MIT 迁移记录](mit-migration.md)。

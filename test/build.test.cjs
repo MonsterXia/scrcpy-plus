@@ -190,7 +190,20 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
     assert.ok(notices.includes(file))
   }
   assert.ok(notices.includes('Historical attribution for retired material: retired.ts\nfixture\nSource commit: id\noriginal'))
-  assert.ok(notices.includes('Zzzzzzzjk (MonsterXia/scrcpy-plus #87 and #109) under AGPL-3.0'))
+  const attribution = 'Original contributions by Zzzzzzzjk (MonsterXia/scrcpy-plus #87 and #109)'
+  const sections = notices.split('\n\n' + '='.repeat(72) + '\n\n')
+  const contributions = sections.filter(section => section.includes(attribution))
+  assert.equal(contributions.length, 1)
+  // The Luna installed-package verifier locates the shared implementation section by its heading.
+  assert.ok(contributions[0].startsWith('Scrcpy Plus shared Electron preload'))
+  assert.ok(contributions[0].includes(attribution + ' are licensed under MIT.'))
+  assert.ok(contributions[0].includes('Third-party materials in these pull requests retain their own terms.'))
+  const mit = fs.readFileSync(path.join(f.root, 'LICENSES/MIT.txt'), 'utf8')
+  assert.ok(contributions[0].includes(mit))
+  const repositoryLicense = fs.readFileSync('LICENSE', 'utf8').replace(/\s+/g, ' ')
+  assert.match(repositoryLicense, /MIT License also covers the original contributions by Zzzzzzzjk in MonsterXia\/scrcpy-plus pull requests #87 and #109\./)
+  assert.ok(repositoryLicense.endsWith(mit.replace(/\s+/g, ' ')))
+  assert.ok(notices.includes('The desktop distribution remains under AGPL-3.0'))
   for (const file of ['vendor/scrcpy-server/LICENSE', 'vendor/scrcpy-server/ATTRIBUTION.txt']) {
     assert.ok(notices.includes(file + '\n\n' + fs.readFileSync(file, 'utf8')))
   }
@@ -224,7 +237,6 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   for (const entry of ['application', 'layout', 'process', 'panelPreferences']) {
     assert.ok(notices.includes(`src/renderer/main/store/${entry}.ts`))
   }
-  assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'LICENSES/MIT.txt'), 'utf8')))
   assert.match(notices, /Scrcpy Plus shared Electron preload, window manager/)
   for (const file of ['index.ts', 'main.ts', 'deviceTools.ts']) {
     assert.ok(notices.includes('src/preload/' + file))
