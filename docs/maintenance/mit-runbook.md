@@ -56,7 +56,7 @@
 
 | 功能 | 已重构或已处置 | 仍沿用 | 待补工作与验收 |
 | --- | --- | --- | --- |
-| 独立 CLI/MCP 与自动化协议 | 快速 email、emoji、Base64、URI 已完成来源或制品处置；[#255](https://github.com/MonsterXia/scrcpy-plus/pull/255)（`899d2560`）独立实现日期、时间与 datetime，macOS 定向 47/47，tgz 解包及离线安装通过。见[独立包记录](cli-mcp-migration.md)。 | 双入口仍服务现有桌面协议，MCP SDK 与 Zod 仍随 tgz 分发。Base64 已替换 JSON Schema 正则，运行时校验沿用 Zod。tgz 继承根包 AGPL-3.0。 | 核对自有代码和文档逐路径授权，复验旧客户端反向使用 Windows profile 的 ACL 和最终 tgz。 |
+| 独立 CLI/MCP 与自动化协议 | 快速 email、emoji、Base64、URI 已完成来源或制品处置；[#255](https://github.com/MonsterXia/scrcpy-plus/pull/255)（`899d2560`）独立实现日期、时间与 datetime，macOS 定向 47/47，tgz 解包及离线安装通过。[本地 MIT 清单](cli-mcp-migration.md#2026-12-12-从两条入口生成本地-mit-清单)改由两个输出图去重生成。定向 67 项通过，当前 tgz 与改动前逐字节相同。 | 双入口仍服务现有桌面协议，MCP SDK 与 Zod 仍随 tgz 分发。Base64 已替换 JSON Schema 正则，运行时校验沿用 Zod。tgz 继承根包 AGPL-3.0。 | 核对自有代码和文档逐路径授权，复验旧客户端反向使用 Windows profile 的 ACL 和最终 tgz。 |
 | 安装器与运行库 | NSIS 已替换 WinShell，Electron/FFmpeg 已登记配套来源及重建材料。见 [NSIS](nsis-distribution.md)和 [Electron](electron-runtime.md)。 | Electron、FFmpeg 和其余安装器插件仍随桌面包。 | 从新候选安装版读回运行库、插件、许可证和重建材料，复验升级及卸载。 |
 | Windows、macOS 与 CLI 同源发行 | 桌面构建、封装和发行工作流已重写，MIT 打包预检已接入，历史同源开发包通过升级安装及 CLI 离线验收。见[桌面封装](echo-migration.md#桌面封装配置与调度)和[同提交验收](#两平台安装包与-cli-的同提交复验)。 | 桌面及 CLI/MCP 的发行许可仍为 AGPL-3.0。 | 在同一候选提交上核对双平台正式签名、macOS 公证与 Gatekeeper、发布渠道和更新附件，以及 CLI tgz 的逐文件许可。见[发行收口](#mit-发行收口)。 |
 

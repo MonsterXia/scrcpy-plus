@@ -4,6 +4,65 @@ const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+
+const requiredMcpInputs = [
+  'src/common/automation/wireReader.ts', 'src/main/lib/devices/deviceFileSave.ts',
+  'src/mcp/base64-format.mjs', 'src/mcp/iso-formats.mjs', 'src/mcp/tools-only-shim.mjs',
+]
+
+test('standalone notices include CLI-only and shared MIT inputs once and omit zero-byte re-exports', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plus-cli-notices-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  for (const file of ['script/build-cli.mjs', 'script/lib/cli-zod-formats.mjs', 'package.json',
+    'LICENSE', 'LICENSES/MIT.txt', '.agents/skills/scrcpy-plus-automation']) {
+    fs.cpSync(file, path.join(root, file), { recursive: true })
+  }
+  fs.symlinkSync(path.resolve('node_modules'), path.join(root, 'node_modules'), 'junction')
+  function write(file, source) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
+    fs.writeFileSync(path.join(root, file), source)
+  }
+  const marker = '// SPDX-License-Identifier: MIT\n'
+  const shared = 'src/common/shared.ts'
+  const cliOnly = 'src/cli/only.ts'
+  const mcpOnly = 'src/mcp/extra.ts'
+  const zero = 'src/cli/reexport.ts'
+  const mcpSources = [...requiredMcpInputs, shared, mcpOnly]
+  for (const file of mcpSources) write(file, marker + 'console.log("included")')
+  write(cliOnly, '// SPDX-License-Identifier: MIT\r\nexport const value = 42')
+  write(zero, marker + "export { value } from './only'\nexport function unused() {}")
+  write('src/cli/index.ts', `// SPDX-License-Identifier: MIT-0
+    import '../common/shared'
+    import { value } from './reexport'
+    console.log(value)`)
+  const imports = mcpSources.map(file => `import '../${file.slice(4)}'`)
+  write('src/mcp/index.ts', imports.join('\n') + '\nconsole.log("mcp")')
+  const build = () => execFileSync(process.execPath, ['script/build-cli.mjs', '--metafile-dir', 'audit'],
+    { cwd: root, stdio: 'pipe' })
+  build()
+
+  function inputs(bin) {
+    const graph = JSON.parse(fs.readFileSync(path.join(root, 'audit', bin + '.json'), 'utf8'))
+    return Object.values(graph.outputs)[0].inputs
+  }
+  const cli = inputs('index.cjs'), mcp = inputs('mcp.cjs')
+  assert.ok(cli[cliOnly].bytesInOutput > 0 && !mcp[cliOnly])
+  assert.ok(mcp[mcpOnly].bytesInOutput > 0 && !cli[mcpOnly])
+  assert.ok(cli[shared].bytesInOutput > 0 && mcp[shared].bytesInOutput > 0)
+  assert.equal(cli[zero].bytesInOutput, 0)
+  const notices = fs.readFileSync(path.join(root, 'dist/cli/THIRD_PARTY_LICENSES.txt'), 'utf8')
+  const license = fs.readFileSync('LICENSES/MIT.txt', 'utf8')
+  const listed = notices.split(license)[0].trimEnd().split('\n')
+  assert.deepEqual(listed, [...requiredMcpInputs, cliOnly, mcpOnly, shared].sort())
+  write(requiredMcpInputs[0], 'console.log("unmarked")')
+  assert.throws(build, /Missing standalone MCP MIT marker: src\/common\/automation\/wireReader\.ts/)
+  // A required input in the CLI alone must not satisfy the MCP guard.
+  write(requiredMcpInputs[0], marker + 'console.log("included")')
+  write('src/cli/index.ts', imports[0])
+  write('src/mcp/index.ts', imports.slice(1).join('\n'))
+  assert.throws(build, /Missing standalone MCP input: src\/common\/automation\/wireReader\.ts/)
+})
+
 test('built CLI package runs outside repository with no application or native dependencies', async t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'plus-cli-package-')); t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
   const audit = path.join(directory, 'audit')
@@ -25,8 +84,7 @@ test('built CLI package runs outside repository with no application or native de
   assert.deepEqual(report.stale, [])
   assert.deepEqual(report.missing, [], 'Unlisted MIT inputs in the current build')
   await t.test('notice audit detects missing shared inputs, stale paths and duplicate entries', () => {
-    const paths = [reader, save, 'src/mcp/base64-format.mjs', 'src/mcp/iso-formats.mjs', 'src/mcp/tools-only-shim.mjs']
-    assert.deepEqual(new Set(report.mit), new Set(paths))
+    for (const file of requiredMcpInputs) assert.ok(report.mit.includes(file), file)
     const drift = auditCliInputs(audit, notices.replace(save, encoder) + '\n' + save)
     assert.deepEqual(drift.missing, [save])
     assert.deepEqual(drift.stale, [encoder])

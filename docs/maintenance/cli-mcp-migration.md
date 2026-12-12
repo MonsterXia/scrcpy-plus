@@ -1,5 +1,15 @@
 # 独立 CLI / MCP 输入与随包声明
 
+## 2026-12-12 从两条入口生成本地 MIT 清单
+
+`fc0bd117` 的五条路径覆盖当时的成品，但在 MCP 分支手动维护。新增只写入 CLI 的 MIT 模块时，直接加到该名单会触发 MCP 缺失检查。现在[构建脚本](../../script/build-cli.mjs)合并 `index.cjs` 和 `mcp.cjs` 输出图中 `bytesInOutput > 0` 的本地路径，去重并排序。源文件中有完整一行 `// SPDX-License-Identifier: MIT` 才列入本地段，随后仍是项目 MIT 正文、npm 依赖及嵌套声明、esbuild 声明。
+
+[现有五个 MIT 模块](#两条入口的实际输入)仍须实际写入 MCP，并保留各自的 MIT 标记。缺少任何一个时构建失败。[独立校验器](../../script/check-cli-notices.mjs)继续自行从两张图核对源码与 tgz。
+
+[包测试](../../test/automation-cli-package.test.cjs)在临时目录运行真实构建，直接核对两图的字节数和清单原文。旧脚本漏列夹具的 CLI 独有与新增共享模块。新脚本覆盖两端各自独有的模块，共享路径只列一次，零字节重导出和 `MIT-0` 不列入。夹具还验证必需模块丢失标记或仅写入 CLI 时构建失败。
+
+macOS 27.2.1 arm64、Node 22.22.3、npm 10.9.8，按[离线复验步骤](#离线复验与剩余工作)对基线和候选分别使用空输出目录。定向回归 67/67 通过，独立校验的 `missing`、`stale` 均为空。两个 tgz 逐字节相同，SHA-256 为 `f19b360a3aa87a32e08c4add77a727058d72c2cd378a1b00cc162601f124c5bc`。空缓存离线安装后，CLI schema 与 MCP stdio 的 44 个工具名一致，两端在空 profile 下均返回 `UNAVAILABLE`。包仍为 AGPL-3.0，授权核准及 Windows 互通待验。
+
 ## 2026-12-12 本地发行输入复核
 
 **独立包现已列出实际写入两条入口的全部五个 MIT 模块。** 在 `9c11adf8` 发现漏列，同步主干 `3e87e037` 后复现并修复。验证平台为 macOS 27.2.1 arm64、Node 22.22.3、npm 10.9.8。
