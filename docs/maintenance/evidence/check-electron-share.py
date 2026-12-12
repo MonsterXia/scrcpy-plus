@@ -6,7 +6,6 @@ import re
 import subprocess
 import sys
 from collections import defaultdict
-from pathlib import Path
 
 IMPORT = "3d0720b65ff2c9cfe3f507f88f0e0be1a0f021b2"
 PREFIX = "src/share/"
@@ -63,7 +62,7 @@ def fragments(snapshot, candidate):
         if text is None:
             binary += 1
             continue
-        if dest.startswith(("src/", "test/")) and "CopyButton" in text:
+        if dest.startswith(("src/", "test/")) and re.search(r"\bCopyButton\b", text):
             raise ValueError(f"Review retired component reference: {dest}")
         target, numbers = tokens(text)
         for j in range(len(target) - WIDTH + 1):
@@ -72,24 +71,32 @@ def fragments(snapshot, candidate):
                 if i and j and source[i - 1] == target[j - 1]:
                     continue
                 n = WIDTH
-                while i+n < len(source) and j+n < len(target) and source[i+n] == target[j+n]:
+                while (i + n < len(source) and j + n < len(target)
+                       and source[i + n] == target[j + n]):
                     n += 1
-                print(f"{path}:{lines[i]}-{lines[i+n-1]}\t{dest}:{numbers[j]}-{numbers[j+n-1]}\t{n}")
+                print(f"{path}:{lines[i]}-{lines[i + n - 1]}\t"
+                      f"{dest}:{numbers[j]}-{numbers[j + n - 1]}\t{n}")
                 hits += 1
     print(f"Blobs {total}, text {total-binary}, binary/non-UTF8 {binary}, matches {hits}")
 
 
 def check(ref):
+    ref = subprocess.check_output(
+        ["git", "rev-parse", "--verify", "--end-of-options", ref + "^{commit}"],
+        text=True,
+    ).strip()
+    print("Candidate", ref)
     snapshot = {name.removeprefix(PREFIX): raw for name, raw in files(IMPORT, PREFIX)}
     current = {name.removeprefix(PREFIX): raw for name, raw in files(ref, PREFIX)}
-    with Path(__file__).with_name("electron-share.tsv").open(encoding="utf-8", newline="") as f:
-        records = list(csv.DictReader(f, delimiter="\t"))
+    inventory = "docs/maintenance/evidence/electron-share.tsv"
+    table = dict(files(ref, inventory)).get(inventory, b"")
+    records = list(csv.DictReader(table.decode().splitlines(), delimiter="\t"))
     if len(records) != len(snapshot) or {r["path"] for r in records} != snapshot.keys():
         raise ValueError("Each imported path needs exactly one disposition")
     for r in records:
         name = r["path"]
         status = "replaced" if name in current else "removed"
-        if r["status"] != status or not r["consumer"] or not r["basis"]:
+        if r["status"] != status or not all((r[k] or "").strip() for k in ("consumer", "basis")):
             raise ValueError(f"Review disposition for {name}")
     for locale in ("en-US", "zh-CN"):
         path = f"common/langs/{locale}.json"
@@ -97,7 +104,7 @@ def check(ref):
         same = {k for k in before if before[k] == after.get(k)}
         print(locale, "original", len(before), "current", len(after))
         print("Same", *sorted(same))
-        print("Changed", *sorted(before.keys() & after.keys() - same))
+        print("Changed", *sorted((before.keys() & after.keys()) - same))
         print("Removed", *sorted(before.keys() - after.keys()))
         print("Added", *sorted(after.keys() - before.keys()))
     print("Imported", len(snapshot), "removed", len(snapshot.keys() - current.keys()))

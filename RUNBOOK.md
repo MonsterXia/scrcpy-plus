@@ -6,7 +6,7 @@
 
 | 里程碑 | 下一步 | 完成依据 |
 | --- | --- | --- |
-| [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | 优先处理 `CopyButton.tsx` 和共享类型，核对仓内截图、品牌资产、Apple 证书和第三方源码。 | 候选源码树有逐项许可依据，根许可和双语 README 清楚列出例外，桌面包沿用其当时的实际许可。 |
+| [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | [任务 A 的本地候选 `66663608`](docs/maintenance/electron-share-review.md) 已移除闲置控件并重写共享类型。集成后复跑源码核查，继续核对仓内截图、品牌资产、Apple 证书和第三方源码。 | 候选源码树有逐项许可依据，根许可和双语 README 清楚列出例外，桌面包沿用其当时的实际许可。 |
 | [二、完整桌面产品发行](docs/maintenance/mit-runbook.md#里程碑二-桌面产品) | 并行补齐三项桌面依赖声明，核准或替换随包二进制。 | 同一提交的 Windows x64、macOS arm64 安装包及 CLI tgz 均完成[发行验收](docs/maintenance/mit-runbook.md#mit-发行收口)。 |
 
 本轮逐行复核发现，整文件匹配数为零仍可能保留历史实现。两平台声明生成结果还缺 `fs-extra`、`plist`、`@xmldom/xmldom` 的许可原文及版权行。见[六项并行任务和复验方法](docs/maintenance/mit-runbook.md#待处理的许可事项)。本轮仅更新维护记录，未切换许可或发布版本。

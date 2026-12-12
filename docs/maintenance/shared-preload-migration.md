@@ -16,9 +16,11 @@
 | openExternal、openPath、showItemInFolder | URL 或路径 → void | 外部链接和访达定位 |
 | getOpenFile、resolveResources、getFileIcon | 扩展名 → 启动文件（可能为空），资源相对路径 → 完整路径，扩展名 → 图标 data URL | 文件打开、资源定位及预览 |
 | showTerminal、showProcess、showVideo | 前两项无参，视频项接收 URL → void | 打开或聚焦工具窗 |
-| getLogs、clearLogs | 无 → 字符串数组或清空结果（当前 handler 返回 0，调用者忽略） | 应用日志 |
+| getLogs、clearLogs | 可选字符串请求标识 → 全部保留文本块或清空结果 0 | [日志窗口](shared-log-terminal-migration.md)用标识区分快照与实时输出，在页面按级别和文本筛选 |
 | getProcessData、getCpuAndMem | 无 → 进程记录数组或含 cpu、memory 的对象 | 进程表和曲线 |
-| killProcess、openDevtools、debugMainProcess、toggleDevTools、relaunch | 前两项接收 pid、webContentsId，后三项无参。用于执行操作 | 进程操作、开发版 F12 切换发起窗口的 DevTools、重新启动 |
+| killProcess、openDevtools、debugMainProcess、toggleDevTools、relaunch | 停止接收数字 pid 和可选创建时间，检查接收数字 webContentsId，后三项无参。应答为 void | 进程操作、开发版 F12 切换发起窗口的 DevTools、重新启动 |
+
+2026-12-13，[任务 A](electron-share-review.md#调用契约)按现有处理器和调用方独立编写共享声明，保留公开方法名、请求顺序及应答类型。设备进程沿用 `common/types`，桌面进程使用 `share/common/types`。
 
 `window.node` 的 existsSync(path)、tmpdir() 同步返回布尔值或路径。mkdir、rmdir、readFile、writeFile 保留 Node 的参数与应答；isDir、isEmptyDir 返回 Promise<boolean>，保留文件系统错误。createServer(callback) 返回含 listen(port)、close() 的普通对象；连接回调收到含 on(event, handler)、write(data, callback?) 的对象；write 返回背压布尔值。只代理这些操作，使跨世界的调用不依赖 Node 原型。
 
