@@ -50,7 +50,10 @@ python script/check-electron-replacement.py "$ELECTRON_ZIP" --installed "$INSTAL
 node --test test/electron-runtime.test.cjs
 ```
 
-脚本核对根包与锁文件中的 Electron 版本，按完整 ZIP 的 SHA-256 选择平台，读取 ZIP 的 version、LICENSE、LICENSES.chromium.html 和 FFmpeg。安装目录中的声明须逐字节匹配。仓库与安装目录的四份[重建材料](../../vendor/electron-runtime/SOURCES.md)分别对照脚本中固定的 SHA-256，防止两处同时混入旧材料。Windows 直接比对 DLL 全部字节。macOS 另核对 Electron Framework 的 CFBundleVersion，对两份 dylib 的临时副本执行 `codesign --verify --strict`，移除签名后用相同标识 `ffmpeg` 作 ad-hoc 签名，再对比全文件摘要。这一步消除了签名长度对 `__LINKEDIT` 的影响。输出 JSON 包含平台、版本、ZIP、四份材料及库的摘要。
+脚本核对根包与锁文件中的 Electron 版本。两种模式都在私有临时目录保存 ZIP 快照，按写入快照的字节计算 SHA-256，后续只读这份快照。需预留一份压缩包的临时空间。安装核验读取 ZIP 的 version、LICENSE、LICENSES.chromium.html 和 FFmpeg。安装目录中的声明须逐字节匹配。仓库与安装目录的四份[重建材料](../../vendor/electron-runtime/SOURCES.md)分别对照脚本中固定的 SHA-256。安装文件通过同一描述符验明类型并读取。POSIX 按目录逐级禁止跟随链接，Windows 用 [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) 打开重解析点本身并拒绝此类文件，另核对解析路径和句柄对应的文件身份。核验期间应暂停安装或升级，各文件的读取时间可能不同。
+
+- Windows 比对 DLL 全部字节，同时核对 `Scrcpy Plus.exe` 与 ZIP 中 `electron.exe` 的 [PE](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) 代码段 `.text` 和只读数据段 `.rdata` 的 SHA-256。electron-builder 的 winPackager 和 resEdit 会在资源段写入应用自身的 FileVersion、ProductVersion 和图标。通过匹配两段内容检查 Electron 构建，允许应用资源与签名不同。JSON 的 `executableSectionSha256` 记录两段摘要。
+- macOS 核对 Electron Framework 的 CFBundleVersion，对两份 dylib 的临时副本执行 `codesign --verify --strict`，移除签名后用相同标识 `ffmpeg` 作 ad-hoc 签名，再对比全文件摘要。这一步消除了签名长度对 `__LINKEDIT` 的影响。输出 JSON 包含平台、版本、ZIP、四份材料及库的摘要。
 
 在 macOS 27.2.1 arm64 上，现有 Scrcpy Plus `1.0.5-dev.7` 安装版与本机缓存的 Electron 45.0.0 macOS ZIP 通过核验。另对安装的 .app 执行 `codesign --verify --deep --strict` 通过。两份声明与上表相符，四份材料均与基线一致。
 
@@ -62,4 +65,6 @@ node --test test/electron-runtime.test.cjs
 
 在临时目录对 ZIP 原库重新签名，核验通过。将版本串 `git-2026-08-25-e5441fe421` 的末字节改成 `0` 后重新签名，系统验签通过，配对核验拒绝。两次核验前后输入均未变化。实现依据仓内安装路径、ZIP 实物及[签名器副本比对方法](../../script/ios-sign/kit.py)。[离线回归](../../test/electron-runtime.test.cjs)将两份 ZIP 摘要与 npm 包的 checksums.json 核对，检查[重建工作流](../../.github/workflows/electron-runtime-probe.yml)选用的版本和 FFmpeg 修订，并执行[合成输入测试](../../test/test_electron_runtime.py)。更新运行库或随包材料时应先复核来源、补丁、构建配置与实物，再更新固定值。
 
-本次 Windows 仅核对 npm 摘要和合成样本。仍需用目标提交的 Windows 安装版和 macOS 正式包复验。库内容匹配不证明供应商源码可逐字节重建，也不替代整包签名身份、公证和许可审查。未重编 Electron 或 Chromium，未重跑替换解码试验。
+复审时用合成 PE 复现了 DLL 相同、EXE 混用版本的误判，另复现了校验后替换 ZIP、打开前换入符号链接两种竞态。新回归覆盖上述情形和原地改写 ZIP。临时删除重签调用时，原测试通过，新测试能捕获遗漏。另在 macOS 上用本机 app-builder-lib 的 `editWindowsResources` 改写 `electron-winstaller/vendor/7z-x64.exe` 临时副本的版本资源，整文件摘要改变，两个目标段的摘要保持一致。
+
+本次 Windows 证据限于 npm 摘要、合成安装目录及上述 PE 样本。Windows 原生文件句柄、实际 Electron EXE 和两平台目标提交的正式包仍需复验。库内容匹配不证明供应商源码可逐字节重建，也不替代整包签名身份、公证和许可审查。未重编 Electron 或 Chromium，未重跑替换解码试验。
