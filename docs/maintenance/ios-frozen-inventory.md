@@ -15,6 +15,7 @@
 
 ```sh
 "$PYTHON" -IB script/inventory-ios-helper.py --onedir --json --fail-on-drift "$D/dist/ios-device" "$D/notices.txt"
+"$PYTHON" -IB script/inventory-ios-helper.py --onedir --json --fail-on-drift "$D/dist/ios-device" "$D/notices.txt" pyimg4 pylzss
 "$PYTHON" -IB test/test_inventory_ios_helper.py -v
 ```
 
@@ -28,7 +29,8 @@ $python = '.\build\ios-provisioning\venv\Scripts\python.exe'
 
 ## 如何读报告
 
-- 省略导入根时，按[安装包预检](../../script/lib/installer-license.mjs)的 11 个受限根、[两项声明冲突](ios-helper-dependency-provenance.md)和历史 Windows PyAV 样本 `av` 核对。回归对照预检名单和精确版本。只有导入根与发行名归一化后相同的包适用。
+- 默认核对[安装包预检](../../script/lib/installer-license.mjs)的 11 个受限根、[两项声明冲突](ios-helper-dependency-provenance.md)，另观察历史 Windows PyAV 样本 `av`、DDI 解析器 `pyimg4` 和原生扩展发行包 `pylzss`。后者的 [LGPL-3.0-only 声明](mit-migration.md#python-和原生库的逐项结果)单独核对。三项观察均不增加 `restrictedRoots` 或 `unresolvedReleases`。
+- 单独核对扩展时传 `pylzss`。`packages.pylzss` 按导入根 `lzss` 统计代码，按发行名 `pylzss` 查找 METADATA 和 notices。显式传 `lzss` 仍查同名发行包。其余目标仍要求导入根与发行名归一化后相同。
 - `pyzModules` 按内嵌 PYZ 的顶层名及子模块计数。`baseLibraryModules` 按 `_internal/base_library.zip` 的成员路径计数。`looseModules` 按 `_internal` 下散装文件计数，`looseSources` 是其中的 `.py` 数。后两类代码范围为 `.py`、`.pyc`、`.pyo`、`.pyd`、`.so`，不递归目录链接和 dist-info。同一模块的不同副本分别计数。顶层为全助手总数，`packages` 分列每个目标。
 - `metadataFiles` 统计顶层 dist-info 里能读出唯一 Name 和 Version 的 METADATA。`metadataIssues` 记录缺件、链接、字段异常和目录名不符。`noticeEntries` 统计[Python 依赖节](../../native/ios-device/notices.py)内匹配的版本行，`noticeVersions` 保留去重后的值。发行名按大小写及连字符、点、下划线归一化，版本按原文比较。版本行只用于定位，许可正文也可能出现类似文本。
 - `drift` 按目标列出缺代码、缺元数据、缺声明、重复记录和版本不一致。三类证据都没有时无漂移。`restrictedRoots` 只统计有代码的受限根。`unresolvedReleases` 列出元数据或声明命中确切冲突版本的包。只有代码时版本未知，仍可在 `packages` 和 `drift` 查到。
@@ -47,7 +49,7 @@ $python = '.\build\ios-provisioning\venv\Scripts\python.exe'
 | pmd_pytcp | 175 | 0 | 0 | 0.3.9 |
 | pymobiledevice3 | 159 | 0 | 159 | 11.57.1 |
 
-其余 8 项未见代码、元数据或版本行，未命中两项冲突版本。该样本的 `drift` 和 `metadataIssues` 均为空，仍含上述 6 个受限根。
+当时核对的 14 项中，其余 8 项未见代码、元数据或版本行，未命中两项冲突版本。该样本的 `drift` 和 `metadataIssues` 均为空，仍含上述 6 个受限根。该轮未统计 `pyimg4` 和 `pylzss`。
 
 | 实物 | SHA-256 |
 | --- | --- |
@@ -60,4 +62,13 @@ $python = '.\build\ios-provisioning\venv\Scripts\python.exe'
 
 首轮审查复现了 `av.old.py` 一类备份文件掩盖代码缺失，以及非 ASCII 元数据字段导致报告中断。修复后只去掉已识别的 CPython 缓存及扩展标签，异常字段进入 `metadataIssues`。10 项回归通过，以上实物的 JSON 报告与修复前逐字节相同。
 
-尚需在同一候选提交的 Windows x64 和 macOS arm64 安装版上复验。清点不验证二进制来源、签名、manifest 成员、归档内每个模块的完整性、动态导入、[DLL 依赖](windows-ios-media.md)或真机行为。安装器哈希对应传入的文件，安装目录来源仍由安装过程取证。
+## DDI 依赖的受控复验
+
+以 `fc0bd117` 为基线，原脚本默认遗漏两个目标。显式检查 `pylzss` 时，即使只有 Windows 原生扩展、缺少对应声明和元数据，加 `--fail-on-drift` 仍返回 0。补齐映射后该例返回 1，12 项回归通过。
+
+- macOS onedir 夹具含 `pyimg4`、`pyimg4.parser` 两个 PYZ 条目及 `lzss.cpython-313-darwin.so`。分别匹配 `pyimg4 0.8.9` 和 `pylzss 0.3.9`，无漂移。
+- Windows 安装目录夹具含 `lzss.cp313-win_amd64.pyd`。仅有名为 `lzss` 的声明和元数据时，报告 `pylzss` 缺元数据和声明。另验证版本不一致及移除扩展后仅剩备份、前缀近似或发行名同名文件时的代码缺失。
+
+在两种平台布局的安装版与 onedir 夹具上，显式查询 `ioregistry av custom_name lzss` 的输出与基线逐字节相同。两项新增观察均有完整记录时，默认 JSON 去除这两项后与基线一致。
+
+两组扩展均为空占位文件，仅验证文件名、归档索引和版本记录的对应关系。同名导入根无法证明代码来自指定发行包。尚需在同一候选提交的 Windows x64 和 macOS arm64 安装版上复验。清点不验证二进制来源、签名、manifest 成员、归档内每个模块的完整性、动态导入、[DLL 依赖](windows-ios-media.md)或真机行为。安装器哈希对应传入的文件，安装目录来源仍由安装过程取证。

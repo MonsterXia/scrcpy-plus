@@ -8,7 +8,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -150,10 +150,11 @@ class MountTests(unittest.IsolatedAsyncioTestCase):
               patch.object(device, 'has_mounted_personalized_image', return_value=False),
               patch.object(device, 'wda_status', side_effect=[status, ready]),
               patch('usb_rsd.developer_device', return_value=connection) as connect,
-              patch('usb_rsd.usb_rsd') as tunnel,
+              patch('usb_rsd._usb_tunnel') as tunnel,
               patch('dtx_connection.DvtProvider') as dvt,
               patch.object(device.ProcessChannel, 'open') as channel):
-            tunnel.return_value.__aenter__.return_value = rsd
+            rsd.services = {'com.apple.instruments.dtservicehub': 50011}
+            tunnel.return_value.__aenter__.return_value = MagicMock(return_value=nullcontext(rsd))
             result = await device.operate(request)
         self.assertTrue(result['ready'])
         connection.__aexit__.assert_awaited_once()
@@ -483,6 +484,23 @@ class ShimTests(unittest.IsolatedAsyncioTestCase):
                 stream.close.assert_awaited_once()
                 rsd.close.assert_not_called()
 
+    async def test_failed_or_mismatched_shim_never_reaches_lookup(self):
+        for index, greeting in enumerate(GREETING):
+            for change in ({'Result': 'Failure'}, {'Result': False}, {'Result': 0}, {'Result': 'Pending'},
+                           {'Service': SHIM.removesuffix('.shim.remote')}, {'Service': ''}, {'Service': False}):
+                with self.subTest(request=greeting['Request'], change=change):
+                    replies = [*GREETING, MOUNTED]
+                    replies[index] = {**greeting, **change}
+                    stream = ShimStream(replies)
+                    rsd = raw_route(stream)
+                    with self.assertRaises(image_service.ImageServiceError):
+                        await ensure_developer_image(rsd)
+                    self.assertEqual([packet.get('Request') for packet in stream.sent], ['RSDCheckin'])
+                    stream.close.assert_awaited_once()
+                    rsd.start_remote_service.assert_not_called()
+                    rsd.close.assert_not_called()
+        self.fetch.assert_not_called()
+
     async def test_checkin_preserves_locked_device_error(self):
         from usb_services import DeviceServiceError
         stream = ShimStream([{'Request': 'RSDCheckin', 'Error': 'PasswordProtected'}])
@@ -587,11 +605,12 @@ class IntegratedImageTests(unittest.IsolatedAsyncioTestCase):
         with (patch('device.inspect', return_value=absent), patch('device.emit'),
               patch('device.has_mounted_personalized_image', return_value=False),
               patch('developer_lockdown.paired_device') as pair, patch('usb_services.device_port', port),
-              patch('usb_rsd.usb_rsd') as tunnel, patch('device.wda_status', side_effect=[absent, ready]),
+              patch('usb_rsd._usb_tunnel') as tunnel, patch('device.wda_status', side_effect=[absent, ready]),
               patch('dtx_connection.DvtProvider') as dvt, patch('device.ProcessChannel.open') as process):
             pair.return_value.__aenter__.return_value = LockdownSession(17, control, {})
-            tunnel.return_value.__aenter__.return_value = SimpleNamespace(udid='01234567',
-                                                                        product_version=server.product_version)
+            rsd = SimpleNamespace(udid='01234567', product_version=server.product_version,
+                                  services={'com.apple.instruments.dtservicehub': 50011})
+            tunnel.return_value.__aenter__.return_value = MagicMock(return_value=nullcontext(rsd))
             process.return_value.launch.side_effect = on_launch
             result = await device.operate(dict(op='start', udid='01234567', bundleId='runner'))
         self.assertTrue(result['ready'])
@@ -603,7 +622,7 @@ class IntegratedImageTests(unittest.IsolatedAsyncioTestCase):
         else:
             tunnel.assert_called_once()
             self.assertEqual(tunnel.call_args.args[0].udid, '01234567')
-            dvt.assert_called_once_with(tunnel.return_value.__aenter__.return_value)
+            dvt.assert_called_once_with(rsd)
         process.return_value.launch.assert_awaited_once()
 
     async def test_legacy_download_and_usb_upload_use_same_pair(self):

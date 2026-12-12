@@ -52,6 +52,20 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.raw.clear()
         return frames
 
+    def buffer_writes(self):
+        # A short write can stay queued even after drain() returns.
+        pending = bytearray()
+        self.output.write.side_effect = pending.extend
+        self.output.transport.get_write_buffer_size.side_effect = lambda: len(pending)
+        self.output.transport.abort.side_effect = pending.clear
+
+        def flush_on_close():
+            self.raw.extend(pending)
+            self.input.feed_eof()
+
+        self.output.close.side_effect = flush_on_close
+        return pending
+
     async def test_http2_startup_and_device_handshake(self):
         frames = await self.connect()
         self.assertEqual([(type(f), f.stream_id) for f in frames], [
@@ -153,8 +167,11 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_normal_close_waits_without_aborting(self):
         await self.connect()
+        self.buffer_writes()
+        await self.client.send_request({'one': True})
         await self.client.close()
         await self.client.close()
+        self.assertEqual(decode_frame(decode_frames(self.raw)[0].data).payload, {'one': True})
         self.output.close.assert_called_once()
         self.output.wait_closed.assert_awaited_once()
         self.output.transport.abort.assert_not_called()
@@ -198,6 +215,29 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(decode_frames(self.raw)), 1)
         self.output.close.assert_called_once()
         self.output.wait_closed.assert_awaited_once()
+
+    async def test_cancelled_call_does_not_flush_a_buffered_request(self):
+        await self.connect()
+        pending = self.buffer_writes()
+        call = asyncio.create_task(self.client.send_receive_request({'launch': 'demo'}))
+        await asyncio.sleep(0)
+        self.assertTrue(pending)
+        call.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await call
+        self.output.transport.abort.assert_called_once()
+        self.assertFalse(self.raw)
+
+    async def test_failed_context_aborts_between_exchanges(self):
+        self.input.feed_data(SettingsFrame().serialize())
+        with self.assertRaisesRegex(RuntimeError, 'interrupted'):
+            async with self.client:
+                self.raw.clear()
+                self.buffer_writes()
+                await self.client.send_request({'one': True})
+                raise RuntimeError('interrupted')
+        self.output.transport.abort.assert_called_once()
+        self.assertFalse(self.raw)
 
     async def test_loss_after_dispatch_never_replays_the_write(self):
         await self.connect()
@@ -253,6 +293,104 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.output.transport.abort.assert_called_once()
         self.output.close.assert_called_once()
         self.assertFalse(asyncio.all_tasks() - before)
+
+    async def test_explicit_close_aborts_a_blocked_file_before_closing_writer(self):
+        task = await self.blocked_drain()
+        self.output.close.side_effect = self.output.transport.abort.assert_called_once
+        await self.client.close()
+        with self.assertRaises(ConnectionError):
+            await asyncio.wait_for(task, 2)
+        self.output.transport.abort.assert_called_once()
+
+    async def buffered_file(self):
+        await self.connect()
+        await self.client.send_request({'image': FileTransferType(3, 1)}, wanting_reply=True)
+        self.raw.clear()
+        pending = self.buffer_writes()
+        await self.client.send_file_transfer(1, b'abc')
+        self.assertIn('END_STREAM', decode_frames(pending)[-1].flags)
+        return pending
+
+    async def test_cancelled_receipt_discards_a_buffered_file(self):
+        await self.buffered_file()
+        receipt = asyncio.create_task(self.client.receive_response())
+        await asyncio.sleep(0)
+        receipt.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await receipt
+        self.output.transport.abort.assert_called_once()
+        self.assertFalse(self.raw)
+
+    async def test_bad_ack_discards_buffered_file_even_with_success(self):
+        await self.buffered_file()
+        self.input.feed_data(data(None, stream=5, flags=0x200001, message_id=2)
+                             + data({'error': XpcInt64Type(0)}, stream=3))
+        with self.assertRaisesRegex(ConnectionError, 'acknowledgement'):
+            await self.client.receive_response()
+        self.output.transport.abort.assert_called_once()
+        self.assertFalse(self.raw)
+
+    async def test_success_while_end_stream_is_buffered_is_premature(self):
+        pending = await self.buffered_file()
+        del pending[:-1]
+        self.input.feed_data(data({'error': XpcInt64Type(0)}, stream=3))
+        with self.assertRaises(ConnectionError):
+            await self.client.receive_response()
+        self.output.transport.abort.assert_called_once()
+        self.assertFalse(self.raw)
+
+    async def test_queued_ping_reply_after_file_does_not_require_a_file_ack(self):
+        pending = await self.buffered_file()
+        pending.clear()
+        self.input.feed_data(PingFrame(opaque_data=b'12345678').serialize()
+                             + data({'error': XpcInt64Type(0)}, stream=3))
+        self.assertEqual(await self.client.receive_response(), {'error': 0})
+        await self.client.close()
+        ping, = decode_frames(self.raw)
+        self.assertIn('ACK', ping.flags)
+        self.output.transport.abort.assert_not_called()
+
+    async def finishing_upload(self):
+        pending = await self.buffered_file()
+        pending.clear()  # The native send queue now owns the file.
+        started, flushed = asyncio.Event(), asyncio.Event()
+
+        async def finish():
+            started.set()
+            await flushed.wait()
+
+        self.output.wait_closed.side_effect = finish
+        self.input.feed_data(data({'error': XpcInt64Type(0)}, stream=3))
+        receipt = asyncio.create_task(self.client.receive_response())
+        await asyncio.wait_for(started.wait(), 1)
+        self.assertFalse(receipt.done())
+        return receipt, flushed
+
+    async def test_upload_result_waits_for_underlying_stream_to_finish(self):
+        receipt, flushed = await self.finishing_upload()
+        flushed.set()
+        self.assertEqual(await receipt, {'error': 0})
+        await self.client.close()
+        self.output.close.assert_called_once()
+        self.output.transport.abort.assert_not_called()
+
+    async def test_cancellation_while_finishing_upload_aborts_writer(self):
+        receipt, _ = await self.finishing_upload()
+        receipt.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await receipt
+        await self.client.close()
+        self.output.close.assert_called_once()
+        self.output.transport.abort.assert_called_once()
+
+    async def test_underlying_flush_failure_cannot_be_reported_as_success(self):
+        pending = await self.buffered_file()
+        pending.clear()
+        self.output.wait_closed.side_effect = ConnectionError('native write failed')
+        self.input.feed_data(data({'error': XpcInt64Type(0)}, stream=3))
+        with self.assertRaisesRegex(ConnectionError, 'native write failed'):
+            await self.client.receive_response()
+        self.output.transport.abort.assert_called_once()
 
     async def test_invalid_file_declarations_never_reach_the_wire(self):
         for fields in [

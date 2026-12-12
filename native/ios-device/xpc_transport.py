@@ -26,6 +26,16 @@ def _abort(writer):
             writer.transport.abort()
 
 
+async def _finish_writer(writer):
+    try:
+        writer.close()
+        async with asyncio.timeout(2):
+            await writer.wait_closed()
+    except BaseException:
+        _abort(writer)
+        raise
+
+
 def _file_sizes(request):
     """Snapshot the declarations after the value codec has bounded the graph."""
     sizes = {}
@@ -88,6 +98,7 @@ class RemoteXPCConnection:
         self._file_streams = {}
         self._window_changed = asyncio.Event()
         self._file_reply = None
+        self._control_tail = 0
 
     async def connect(self):
         if self._state != 'new':
@@ -115,6 +126,14 @@ class RemoteXPCConnection:
             raise
 
     async def close(self):
+        await self._close(interrupted=False)
+
+    async def _close(self, *, interrupted):
+        # An exchange still owns the lock on failure. An explicit close can
+        # also interrupt an upload between calls, including during its reply.
+        if (interrupted or self._state == 'connecting' or self._operation.locked()
+                or self._files or self._file_reply is not None):
+            _abort(self.writer)
         self._state = 'closed'
         writer, self.writer = self.writer, None
         self._ready.clear()
@@ -127,16 +146,8 @@ class RemoteXPCConnection:
             reply.cancel()
         try:
             if writer is not None:
-                writer.close()
-                async with asyncio.timeout(2):
-                    await writer.wait_closed()
-        except TimeoutError:
-            _abort(writer)
-        except asyncio.CancelledError:
-            _abort(writer)
-            raise
-        except OSError:
-            pass
+                with suppress(OSError):
+                    await _finish_writer(writer)
         finally:
             if reply is not None:
                 await asyncio.gather(reply, return_exceptions=True)
@@ -145,8 +156,8 @@ class RemoteXPCConnection:
         await self.connect()
         return self
 
-    async def __aexit__(self, *unused):
-        await self.close()
+    async def __aexit__(self, exc_type, *unused):
+        await self._close(interrupted=exc_type is not None)
 
     @asynccontextmanager
     async def _exchange(self, timeout=30):
@@ -187,6 +198,19 @@ class RemoteXPCConnection:
             if self._file_reply is not None:
                 reply = await self._file_reply
                 self._file_reply = None
+                # This dedicated connection has no further requests. A USB
+                # stream can still have native writes after its Python queue
+                # empties. Propagate failures before reporting the result.
+                writer = self.writer
+                if writer is None:
+                    raise ConnectionError('Cryptex upload closed')
+                try:
+                    await _finish_writer(writer)
+                    if self.writer is None:
+                        raise ConnectionError('Cryptex upload closed')
+                finally:
+                    self.writer = None
+                    self._state = 'closed'
                 return reply
             return await self._receive()
 
@@ -234,8 +258,9 @@ class RemoteXPCConnection:
             finally:
                 if not sender.done():
                     sender.cancel()
-                    # close() would keep flushing a cancelled file if the peer resumed reading.
-                    _abort(self.writer)
+                    # Drop pending writes before yielding to the cancelled sender.
+                    with suppress(Exception):
+                        await self.close()
                 await asyncio.gather(sender, return_exceptions=True)
 
     async def _upload(self, stream, transfer_id, data):
@@ -272,7 +297,11 @@ class RemoteXPCConnection:
     async def _write(self, frame):
         if self.writer is None:
             raise ConnectionError('RemoteXPC connection closed')
-        self.writer.write(frame.serialize())
+        raw = frame.serialize()
+        self.writer.write(raw)
+        if self._file_reply is not None and not self._files and frame.stream_id in (0, _ROOT, _REPLY):
+            # A PING or window update can still be queued after the last END_STREAM.
+            self._control_tail += len(raw)
         await self.writer.drain()
 
     async def _receive(self):
@@ -367,6 +396,11 @@ class RemoteXPCConnection:
             if message.flags & (XpcFlags.FILE_TX_STREAM_REQUEST | XpcFlags.FILE_TX_STREAM_RESPONSE):
                 raise ConnectionError('Unexpected file marker on a RemoteXPC control stream')
             if message.payload or (message.payload == {} and message.flags & XpcFlags.REPLY):
+                # drain() can return while the end of a short file is still
+                # buffered. Check when the reply arrives, before queuing it.
+                if self._file_reply is not None and (
+                        self._files or self.writer.transport.get_write_buffer_size() > self._control_tail):
+                    raise ConnectionError('Cryptex replied before all files were sent')
                 if len(self._ready) >= 64:
                     raise ConnectionError('Too many pending RemoteXPC messages')
                 self._ready.append((size, message.payload))

@@ -427,6 +427,9 @@ class ImageTests(unittest.IsolatedAsyncioTestCase):
         route.close.assert_not_called()
 
     async def test_dual_rsd_prefers_raw_and_hands_off_only_after_both_replies(self):
+        self.server.shim_replies = [
+            {'Request': request, 'Result': 'Success', 'Service': SERVICE + '.shim.remote'}
+            for request in ('RSDCheckin', 'StartService')]
         route = SimpleNamespace(start_remote_service=AsyncMock(), close=AsyncMock(),
                                 start_lockdown_service=AsyncMock(),
                                 start_lockdown_service_without_checkin=self.server.start_lockdown_service)
@@ -490,6 +493,8 @@ class ImageTests(unittest.IsolatedAsyncioTestCase):
     async def test_raw_shim_error_eof_or_cancellation_never_starts_lookup(self):
         for frames, error in [
                 ([{'Request': 'Wrong'}], images.ImageServiceError),
+                ([{'Request': 'RSDCheckin', 'Result': 'Failure'}, None], images.ImageServiceError),
+                ([{'Request': 'RSDCheckin', 'Service': 'other'}, None], images.ImageServiceError),
                 ([{'Request': 'RSDCheckin'}, {}], images.ImageServiceError),
                 ([{'Request': 'RSDCheckin'}, {'Error': 'PasswordProtected'}], usb.DeviceServiceError),
                 ([{'Request': 'RSDCheckin'}, None], asyncio.IncompleteReadError),

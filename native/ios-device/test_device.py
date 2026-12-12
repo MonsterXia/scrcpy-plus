@@ -147,7 +147,8 @@ class DeveloperImageTests(unittest.IsolatedAsyncioTestCase):
     async def test_cold_usb_mount_failure_closes_the_selected_route_without_launch(self):
         import asyncio
         import device
-        from unittest.mock import patch
+        from contextlib import nullcontext
+        from unittest.mock import Mock, patch
 
         status = dict(availability='absent', busy=False, ready=False, installed=True, developerMode=True)
         for version, failure in [('16.7', RuntimeError('mount failed')), ('17.4', asyncio.CancelledError()),
@@ -155,11 +156,13 @@ class DeveloperImageTests(unittest.IsolatedAsyncioTestCase):
             with (self.subTest(version=version, failure=failure), patch('device.emit') as emit,
                   patch('device.inspect', return_value=status),
                   patch('device.has_mounted_personalized_image', return_value=False),
-                  patch('usb_rsd.developer_device') as connect, patch('usb_rsd.usb_rsd') as tunnel,
+                  patch('usb_rsd.developer_device') as connect, patch('usb_rsd._usb_tunnel') as tunnel,
                   patch('ddi_mount.ensure_developer_image', side_effect=failure) as mount,
                   patch('device.wda_status') as probe, patch('dtx_connection.DvtProvider') as dvt):
                 lockdown = connect.return_value.__aenter__.return_value
                 lockdown.product_version = version
+                rsd = Mock(services={'com.apple.instruments.dtservicehub': 123, 'com.apple.coredevice.appservice': 234})
+                tunnel.return_value.__aenter__.return_value = Mock(return_value=nullcontext(rsd))
                 with self.assertRaises(type(failure)) as caught:
                     await device.operate(dict(op='start', udid='01234567', bundleId='runner'))
                 self.assertIs(caught.exception, failure)

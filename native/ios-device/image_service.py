@@ -268,7 +268,8 @@ async def open_image_stream(provider):
             await channel.send({'Label': 'scrcpy-plus', 'ProtocolVersion': '2', 'Request': 'RSDCheckin'})
             for request in ('RSDCheckin', 'StartService'):
                 reply = _check_reply(await channel.receive(), request)
-                if reply.get('Request') != request:
+                if (reply.get('Request') != request or reply.get('Result', 'Success') != 'Success'
+                        or reply.get('Service', name) != name):
                     raise ImageServiceError('invalid RSD check-in')
             return stream
         except BaseException:

@@ -106,3 +106,11 @@ python -B -X dev -W error -m unittest test_ddi_images test_ddi_mount test_image_
 - macOS 27.2.1 arm64 初次组合，`python -m unittest discover -s native/ios-device` 425 项通过，iOS 和发行相关 Node 定向 137 项通过。PyInstaller 导出独立目录后运行 `notices.py` 和 [inventory-ios-helper.py](../../script/inventory-ios-helper.py) 的 `--onedir --json --fail-on-drift`。PYZ 从 2,387 项降至 762 项，基础模块 154 项、独立源码 0 项、元数据 4 份。仅剩 `pmd_net_addr`、`pmd_net_proto` 与 `pmd_pytcp`，未发现声明漂移。
 - USB iPhone（iOS 27.2.1）实际处于已挂载状态。源码验证时拦截下载、签票、上传及安装，执行 `runner_rsd(udid, prepare_image=True)` 查询已挂载镜像后，从同一 RSD 读取了 535 条进程。初版冻结助手另两次返回 535 条进程，每次有 3 条用户应用绑定。没有执行真实冷挂载、签票、清理、Runner 重启或应用安装。
 - Windows 与双平台安装版、多设备和拔插未测。冷挂载需分别验证传统、个性化和 Cryptex 路径，包括网络中断和升级后回退。回退应恢复原 Runner 入口、异常映射、冻结规则、依赖锁、构建缓存输入和声明，重新构建助手。保留原缓存、配对记录与已挂载镜像。
+
+### 组合审查与补测
+
+首版 `f22805cb` 之后新增以下验证。
+
+- 传输关闭或取消时丢弃未发出的数据，拒绝文件编号不匹配、文件未写完就返回成功的应答。RSD 镜像 check-in 明确失败或服务名不符时关闭流。镜像准备完成后，只有启动端点缺失才在原 USB 隧道内重新发现一次，同时复核目标身份，不重复挂载。
+- [上游 27B52 的元数据文件](https://github.com/doronz88/DeveloperDiskImage/blob/a9ae4c1c47105d195d860badf04c0e2a835b99d8/PersonalizedImages/Xcode_iOS_DDI_Cryptex/Image.dmg.cryptex_info)为 428 字节，SHA-384 与 `ddi_images.py` 固定值一致。[安装结果核对](ios-cryptex-service.md#安装后版本确认)从中读出 `com.apple.MobileAsset.DDI` 和 `27.2.52.0`。iOS 27.2.1 已挂载设备的只读清单与两字段一致。仅读取这份元数据和设备状态，未下载镜像或触发卸载。
+- [清点工具](ios-frozen-inventory.md)增加 `pyimg4` 与 `pylzss` 的核验。后者分别检查同名发行包与名为 `lzss` 的扩展。精简环境下助手 444 项、清点 12 项通过。

@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: MIT
 import asyncio
+from contextlib import ExitStack, nullcontext
 import json
 import struct
+from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -126,8 +128,9 @@ class UsbRsdTests(unittest.IsolatedAsyncioTestCase):
                     create.return_value.__aexit__.assert_awaited_once()
 
     async def test_runner_selects_only_paired_usb_and_closes_on_cancel(self):
-        with patch('usb_rsd.developer_device') as create, patch('usb_rsd.usb_rsd') as connect:
+        with patch('usb_rsd.developer_device') as create, patch('usb_rsd._usb_tunnel') as connect:
             create.return_value.__aenter__.return_value.product_version = '27.2.1'
+            connect.return_value.__aenter__.return_value = Mock(return_value=nullcontext(Mock()))
             with self.assertRaises(asyncio.CancelledError):
                 async with usb_rsd.runner_rsd('target'):
                     raise asyncio.CancelledError
@@ -140,16 +143,20 @@ class UsbRsdTests(unittest.IsolatedAsyncioTestCase):
         for version in ('16.7', '17.0', '26.4'):
             for prepare in (False, True):
                 with (self.subTest(version=version, prepare=prepare), patch('usb_rsd.developer_device') as create,
-                      patch('usb_rsd.usb_rsd') as connect, patch('ddi_mount.ensure_developer_image') as mount):
+                      patch('usb_rsd._usb_tunnel') as connect, patch('ddi_mount.ensure_developer_image') as mount):
                     lockdown = create.return_value.__aenter__.return_value
                     lockdown.product_version = version
+                    rsd = Mock(services={'com.apple.instruments.dtservicehub': 50011,
+                                         'com.apple.coredevice.appservice': 50010})
+                    discover = connect.return_value.__aenter__.return_value = Mock(return_value=nullcontext(rsd))
                     async with usb_rsd.runner_rsd('target', prepare_image=prepare) as selected:
                         if version == '16.7':
                             self.assertIs(selected, lockdown)
                             connect.assert_not_called()
                         else:
                             connect.assert_called_once_with(lockdown)
-                            self.assertIs(selected, connect.return_value.__aenter__.return_value)
+                            discover.assert_called_once_with()
+                            self.assertIs(selected, rsd)
                         if prepare:
                             mount.assert_awaited_once_with(lockdown)
                         else:
@@ -186,6 +193,7 @@ class UsbRsdTests(unittest.IsolatedAsyncioTestCase):
                 service = proxy.__aenter__.return_value = stream(reply())
                 service.writer = Mock(drain=AsyncMock(), is_closing=Mock(return_value=False))
                 rsd = discovery.return_value = Mock(udid=target, product_version='27.2.1',
+                                                    services={'com.apple.instruments.dtservicehub': 50011},
                                                     connect=AsyncMock(), close=AsyncMock())
                 check = mount.return_value.__aenter__.return_value.raise_if_cannot_mount
                 check.side_effect = failure or image_service.AlreadyMountedError()
@@ -217,6 +225,178 @@ class UsbRsdTests(unittest.IsolatedAsyncioTestCase):
                 network.return_value.__aexit__.assert_awaited_once()
                 proxy.__aexit__.assert_awaited_once()
                 pair.return_value.__aexit__.assert_awaited_once()
+
+
+class RunnerCatalogTests(unittest.IsolatedAsyncioTestCase):
+    """Only the synthetic peer's directory changes when the DDI is installed."""
+
+    def setup_route(self, version, *, published=False, update=None, stack=None):
+        from ddi_mount import ensure_developer_image
+        from hyperframe.frame import DataFrame, SettingsFrame
+        from test_rsd_session import APP, DTX, UDID, catalog
+        from xpc_values import XpcUInt64Type, encode_frame
+
+        endpoint = APP if version == '26.4' else DTX
+        table = catalog()
+        table['Properties'].update(OSVersion=version, UniqueChipID=XpcUInt64Type(123), ChipID=XpcUInt64Type(456))
+        entry = table['Services'][endpoint]
+        if not published:
+            del table['Services'][endpoint]
+        self.ports, self.writers = [], []
+
+        async def dial(host, port):
+            self.assertEqual(host, 'fd00::1')
+            if port == 2222 and self.writers:
+                self.writers[0].close.assert_called_once()
+                self.writers[0].wait_closed.assert_awaited_once()
+            self.ports.append(port)
+            reader = asyncio.StreamReader()
+            writer = Mock(spec=asyncio.StreamWriter)
+            writer.is_closing.return_value = False
+            self.writers.append(writer)
+            if port in (2222, 50010):
+                payload = table if port == 2222 else {'CoreDevice.output': {}}
+                reader.feed_data(SettingsFrame().serialize() + DataFrame(1, data=encode_frame(payload)).serialize())
+            return reader, writer
+
+        async def mount(provider):
+            if version == '27.2.1' and provider is usb:
+                # Let the real router signal that this release requires RSD.
+                return await ensure_developer_image(usb)
+            self.assertEqual(provider is usb, version != '27.2.1')
+            self.assertEqual(self.ports, [2222])
+            if update:
+                update(table)
+            else:
+                table['Services'][endpoint] = entry
+
+        usb = SimpleNamespace(udid=UDID, product_version=version, start_lockdown_service=AsyncMock())
+        usb.start_lockdown_service.return_value.__aenter__.return_value = stream(reply())
+        if stack is None:
+            stack = self.enterContext(ExitStack())
+        pair = stack.enter_context(patch('usb_rsd.developer_device'))
+        pair.return_value.__aenter__.return_value = usb
+        network = stack.enter_context(patch('usb_rsd.Network'))
+        network.return_value.__aenter__.return_value.dial = dial
+        self.mount = stack.enter_context(patch('ddi_mount.ensure_developer_image', side_effect=mount))
+
+        def check_cleanup():
+            pair.assert_called_once_with(UDID)
+            usb.start_lockdown_service.assert_awaited_once_with('com.apple.internal.devicecompute.CoreDeviceProxy')
+            network.assert_called_once()
+            network.return_value.__aexit__.assert_awaited_once()
+            usb.start_lockdown_service.return_value.__aexit__.assert_awaited_once()
+            pair.return_value.__aexit__.assert_awaited_once()
+            for writer in self.writers:
+                writer.close.assert_called_once()
+                writer.wait_closed.assert_awaited_once()
+
+        stack.callback(check_cleanup)
+        return UDID
+
+    async def test_dtx_published_by_mount_is_opened_on_the_original_tunnel(self):
+        from dtx_connection import _instruments_service
+
+        udid = self.setup_route('17.4')
+        async with usb_rsd.runner_rsd(udid, prepare_image=True) as rsd:
+            connection = await _instruments_service(rsd)
+            await connection.close()
+        self.mount.assert_awaited_once()
+        self.assertEqual(self.ports, [2222, 2222, 50011])
+
+    async def test_coredevice_published_by_mount_launches_once_after_rediscovery(self):
+        import device
+        from core_launch import FEATURE
+
+        udid = self.setup_route('26.4')
+        statuses = [dict(availability='absent', busy=False, ready=False),
+                    dict(ready=True, busy=False, runnerBundleId='runner')]
+        with patch('device.wda_status', side_effect=statuses), patch('device.emit'):
+            result = await device.start_runner(udid, 'runner', prepare_image=True)
+        self.assertTrue(result['ready'])
+        self.mount.assert_awaited_once()
+        self.assertEqual(self.ports, [2222, 2222, 50010])
+        sent = b''.join(call.args[0] for call in self.writers[-1].write.call_args_list)
+        self.assertEqual(sent.count(FEATURE.encode()), 1)
+
+    async def test_rsd_install_is_not_repeated_on_the_new_directory(self):
+        from test_rsd_session import DTX
+
+        udid = self.setup_route('27.2.1')
+        async with usb_rsd.runner_rsd(udid, prepare_image=True) as rsd:
+            self.assertEqual(self.mount.await_count, 2)  # USB routing, then one RSD install.
+            first = self.mount.await_args_list[1].args[0]
+            self.assertIsNone(first.peer_info)
+            self.assertIsNot(first, rsd)
+            self.assertEqual(rsd.get_service_port(DTX), 50011)
+        self.assertEqual(self.ports, [2222, 2222])
+
+    async def test_advertised_endpoint_keeps_the_original_catalog(self):
+        udid = self.setup_route('26.4', published=True)
+        async with usb_rsd.runner_rsd(udid, prepare_image=True):
+            self.writers[0].close.assert_not_called()
+        self.mount.assert_awaited_once()
+        self.assertEqual(self.ports, [2222])
+
+    async def test_fast_path_does_not_refresh_or_prepare_an_image(self):
+        udid = self.setup_route('26.4')
+        async with usb_rsd.runner_rsd(udid):
+            self.writers[0].close.assert_not_called()
+        self.mount.assert_not_awaited()
+        self.assertEqual(self.ports, [2222])
+
+    async def test_missing_endpoint_after_one_refresh_never_retries_the_mount(self):
+        import device
+        from rsd_session import InvalidServiceError
+
+        udid = self.setup_route('17.4', update=lambda table: None)
+        with (patch('device.wda_status') as probe, patch('device.emit') as emit,
+              self.assertRaises(InvalidServiceError)):
+            await device.start_runner(udid, 'runner', prepare_image=True)
+        emit.assert_not_called()
+        probe.assert_not_awaited()
+        self.mount.assert_awaited_once()
+        self.assertEqual(self.ports, [2222, 2222])
+
+    async def test_changed_identity_on_rediscovery_prevents_launch(self):
+        import device
+        from test_rsd_session import DTX, catalog
+        from xpc_values import XpcUInt64Type
+
+        for field, value in [('UniqueDeviceID', 'other'), ('OSVersion', '26.4'), ('ChipID', XpcUInt64Type(457)),
+                             ('UniqueChipID', XpcUInt64Type(124)), ('UniqueChipID', None)]:
+            def update(table):
+                table['Services'][DTX] = catalog()['Services'][DTX]
+                if value is None:
+                    del table['Properties'][field]
+                else:
+                    table['Properties'][field] = value
+
+            with (self.subTest(field=field, value=value), ExitStack() as stack,
+                  patch('device.wda_status') as probe, patch('device.emit') as emit):
+                udid = self.setup_route('17.4', update=update, stack=stack)
+                with self.assertRaises(ConnectionError):
+                    await device.start_runner(udid, 'runner', prepare_image=True)
+                emit.assert_not_called()
+                probe.assert_not_awaited()
+                self.mount.assert_awaited_once()
+                self.assertEqual(self.ports, [2222, 2222])
+
+    async def test_cancel_while_reopening_directory_does_not_repeat_image_preparation(self):
+        udid = self.setup_route('17.4')
+        original = usb_rsd.RemoteServiceDiscoveryService.connect
+
+        async def connect(rsd):
+            if self.ports:
+                raise asyncio.CancelledError
+            await original(rsd)
+
+        with (patch.object(usb_rsd.RemoteServiceDiscoveryService, 'connect', connect),
+              self.assertRaises(asyncio.CancelledError)):
+            async with usb_rsd.runner_rsd(udid, prepare_image=True):
+                self.fail('cancelled refresh yielded a session')
+        self.mount.assert_awaited_once()
+        self.assertEqual(self.ports, [2222])
 
 
 class TransportTests(unittest.IsolatedAsyncioTestCase):
