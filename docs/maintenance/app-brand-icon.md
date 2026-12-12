@@ -59,7 +59,7 @@ npm run gen:app-icons # 作者机器需 Chrome，或设置 BROWSER_EXECUTABLE
 node script/compile-mac-app-icon.mjs # 更改图标分层后在 Mac 上重新编译
 npm run build
 npm run lint
-node script/check-app-icon-ui.mjs
+node script/check-app-icon-ui.mjs "$(mktemp -d)" dist/renderer/index.html
 SCRCPY_PLUS_PACK_OUTPUT="$PWD/release/app-icon-20261118" npm run pack -- --no-publish --adhoc-sign
 node script/check-macos-app-icon.mjs 'release/app-icon-20261118/mac-arm64/Scrcpy Plus.app'
 SCRCPY_PLUS_PACK_OUTPUT="$PWD/release/app-icon-20261118" node script/smoke-app.mjs "$PWD/release/app-icon-20261118/mac-arm64/Scrcpy Plus.app/Contents/MacOS/Scrcpy Plus"
