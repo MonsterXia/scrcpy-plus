@@ -5,14 +5,14 @@ import { createReadStream } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import asar from '@electron/asar'
-import { validatePlatformBackends } from './platform-backend-resources.mjs'
+import { inspectAndroidServer } from './lib/android-server-delivery.mjs'
 
 const [resources, target, installer] = process.argv.slice(2)
 const prebuilds = { 'win32-x64': 'win32-x64', 'darwin-arm64': 'darwin-x64+arm64', 'darwin-x64': 'darwin-x64+arm64' }
 assert.ok(resources && Object.hasOwn(prebuilds, target), 'Usage: node script/check-android-usb-package.mjs <resources> <win32-x64|darwin-arm64|darwin-x64> [installer]')
 
 const archive = path.join(resources, 'app.asar')
-await validatePlatformBackends(resources)
+const server = await inspectAndroidServer(resources)
 const unpacked = archive + '.unpacked'
 const forbidden = /(?:^|[/\\])(?:ezusb\.c|ezusb\.h|fxload\.c)$/i
 const usb = 'node_modules/usb'
@@ -41,6 +41,7 @@ for (const file of ['LICENSE', 'libusb/COPYING']) {
 const binding = path.join(usb, 'prebuilds', prebuilds[target], 'node.napi.node')
 assert.equal(asar.statFile(archive, binding).unpacked, true, 'Missing unpacked binding entry for ' + target)
 assert.ok((await readFile(path.join(unpacked, binding))).length, 'Empty ' + binding)
+console.log(target + ' Android server metadata: ' + JSON.stringify(server))
 console.log(target + ' Android USB package passed: ASAR and unpacked clear, runtime, core and notices present')
 for (const file of [archive, installer].filter(Boolean)) {
   const sha256 = createHash('sha256')

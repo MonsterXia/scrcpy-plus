@@ -38,7 +38,7 @@ Android 文件操作分别记录业务结果和连接关闭错误。若重命名
 
 应用、文件、日志、进程和网页使用主窗口专用 IPC `ios:workspace` 与 `ios:cancelWorkspace`；主进程验证所选 USB 设备，再为每个操作启动随包的 `ios-device --workspace --cancel-on-eof`。日志分批发送。截屏与布局使用 `ios:wdaSnapshot` 与 `ios:cancelWdaSnapshot`。
 
-助手的 `workspace.py` 通过 `usb_services.py` 打开选定设备的已配对 USB 服务，日志记录交给 `trace_record.py`，网页列举与只读 DOM 交给 `web_inspection.py`。工作区和 Runner 共用 `instruments.py` 的进程命令。[usb_rsd.py](../maintenance/ios-usb-rsd.md) 管理配对 USB 开发者隧道。lockdown、RSD 会话、用户态 TCP 栈、DTX 传输及 iOS 26 的 CoreDevice 启动仍依赖旧后端。构建输入、裁剪及复验见[助手清单](../maintenance/ios-frozen-audit.md#集成候选)。
+助手的 `workspace.py` 通过 `usb_services.py` 打开选定设备的已配对 USB 服务，日志记录交给 `trace_record.py`，网页列举与只读 DOM 交给 `web_inspection.py`。工作区和 Runner 共用 `instruments.py` 的进程命令。[usb_rsd.py](../maintenance/ios-usb-rsd.md) 管理配对 USB 开发者隧道。[DTX 会话](../maintenance/ios-dtx.md)处理 Instruments 服务，[CoreDevice 启动](../maintenance/ios-core-launch.md)用于 iOS 26。lockdown、RSD、RemoteXPC 和用户态 TCP 栈仍依赖旧后端。构建输入、裁剪及复验见[助手清单](../maintenance/ios-frozen-audit.md#集成候选)。
 
 导航入口为 `workspace/Workspace.tsx`；设备选择为 `workspace/DeviceSwitcher.tsx`；状态与生命周期见 `store/index.ts`、`overview/Overview.tsx`、`main/lib/devices/androidOverview.ts`。此次模拟设备的 Electron、中英文、宽窄窗口与明暗主题证据见 [工作区验证](evidence/mirror-workspace-2026-11-16/ui.json)。早期独立选择/九种组合记录是历史实现证据，不代表当前 UI。
 

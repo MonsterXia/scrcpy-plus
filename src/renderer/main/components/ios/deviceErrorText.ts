@@ -5,6 +5,7 @@ export function deviceErrorText(error: string) {
   switch (error.split(': ').pop()) {
     case 'cancelled': return ''
     case 'device-locked': return t('iosToolsLocked')
+    case 'developer-trust': return t('iosToolsDeveloperTrust')
     case 'trust-computer': return t('iosToolsTrust')
     case 'disconnected': return t('iosToolsDisconnected')
     case 'developer-usb-version': return t('iosToolsDeveloperUsbVersion')

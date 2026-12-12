@@ -169,6 +169,14 @@ test('stop rechecks a user PID + bundle and no write is replayed after disconnec
   assert.deepEqual(await f.call('apps.uninstall', { bundle: 'me.demo' }), { completed: true })
 })
 
+test('developer trust errors keep app-specific guidance without replaying a dispatched launch', async () => {
+  const f = fixture({ helper: async () => { throw Error('developer-trust') } })
+  await assert.rejects(f.call('apps.start', { bundle: 'me.demo' }), {
+    code: 'OUTCOME_UNKNOWN', outcome: 'unknown', message: /developer trust/,
+  })
+  assert.equal(f.requests.length, 1)
+})
+
 test('bounded logs stop the helper on duration, byte cap, cancellation and deadline', async () => {
   let output, ready
   const f = fixture({ helper: async (_req, signal, row, _root, logReady) => {
