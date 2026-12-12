@@ -32,6 +32,7 @@ interface CaptureRun {
   sawVideoPicture: boolean
   codec: Codec | null
   painted: number
+  gesture?: { pointerId: number; last: NonNullable<ReturnType<typeof pointerPosition>> }
   retry?: Timer
   stream?: number
   promotion?: Promotion
@@ -216,13 +217,17 @@ export default class ScreencastClient {
       this.attempts = 0
       if (!run.sawVideoPicture || run.codec === 'H.264') return
     }
-    if (this.attempts >= START_LIMIT) {
+    if (!run.accepting && this.attempts >= START_LIMIT) {
       this.setState('failed')
       return
     }
     run.retry = setTimeout(() => {
       run.retry = undefined
       if (this.run !== run) return
+      if (this.attempts >= START_LIMIT) {
+        this.setState('failed')
+        return
+      }
       if (run.sawVideoPacket) this.preferVideo = false
       void this.start(true)
     }, FIRST_PICTURE_TIMEOUT)
@@ -235,6 +240,8 @@ export default class ScreencastClient {
 
   private retire(run: CaptureRun) {
     run.accepting = false
+    // The main process releases any held touch with the old capture lease.
+    run.gesture = undefined
     this.clearRetry(run)
     clearTimeout(run.promotion?.timeout)
     run.promotion = undefined
@@ -375,7 +382,7 @@ export default class ScreencastClient {
     codec: Codec, ownsFrame = () => true) {
     if (!run.accepting || !ownsFrame()) return
     const { canvas, ctx } = this
-    if (!this.displaySize || canvas.width !== width || canvas.height !== height) {
+    if (!run.painted || !this.displaySize || canvas.width !== width || canvas.height !== height) {
       // The input surface has its own dimensions, independent of JPEG scale
       // and of the window. Refresh them when a different frame size arrives.
       const size = await main.getDisplaySize(this.connectKey)
@@ -389,7 +396,8 @@ export default class ScreencastClient {
     if (canvas.height !== height) canvas.height = height
     ctx.clearRect(0, 0, width, height)
     ctx.drawImage(image, 0, 0)
-    if (run.codec && run.codec !== codec) this.frames?.reset()
+    // A late first frame can still recover a live stream after the timeout.
+    if (this.state === 'failed' || (run.codec && run.codec !== codec)) this.frames?.reset()
     this.frames?.presented()
     run.codec = codec
     run.painted++
@@ -406,13 +414,14 @@ export default class ScreencastClient {
 
   private bindPointer() {
     const { canvas, connectKey } = this
-    let last: ReturnType<typeof pointerPosition>
     const position = (event: PointerEvent) => pointerPosition(canvas, this.displaySize, event)
     const release = (event: PointerEvent) => {
-      if (!last) return
-      const previous = last
-      last = null
-      const point = (event.type === 'pointercancel' ? null : position(event)) ?? previous
+      const run = this.run
+      if (!run?.gesture || event.pointerId !== run.gesture.pointerId) return
+      const previous = run.gesture.last
+      run.gesture = undefined
+      const cancelled = event.type === 'pointercancel' || event.type === 'lostpointercapture'
+      const point = (cancelled ? null : position(event)) ?? previous
       if (event.type === 'pointerup' && (point.pointerX !== previous.pointerX || point.pointerY !== previous.pointerY)) {
         void Promise.resolve(main.touchMove(connectKey, point.pointerX, point.pointerY)).catch(console.error)
       }
@@ -420,22 +429,26 @@ export default class ScreencastClient {
     }
     const handlers = {
       pointerdown: (event: PointerEvent) => {
+        const run = this.run
+        if (!run?.accepting || !run.painted || run.gesture || event.isPrimary === false) return
         if (event.button !== 0 && event.button !== undefined) return
         const point = position(event)
         if (!point) return
-        last = point
+        run.gesture = { pointerId: event.pointerId, last: point }
         void Promise.resolve(main.touchDown(connectKey, point.pointerX, point.pointerY)).catch(console.error)
       },
       pointermove: (event: PointerEvent) => {
-        if (!last) return
+        const gesture = this.run?.gesture
+        if (!gesture || gesture.pointerId !== event.pointerId) return
         const point = position(event)
         if (!point) return
-        last = point
+        gesture.last = point
         void Promise.resolve(main.touchMove(connectKey, point.pointerX, point.pointerY)).catch(console.error)
       },
       pointerup: release,
       pointerleave: release,
       pointercancel: release,
+      lostpointercapture: release,
     }
     for (const [type, handler] of Object.entries(handlers)) canvas.addEventListener(type, handler as EventListener)
     return () => {

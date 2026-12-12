@@ -57,6 +57,12 @@ function fixture(t) {
   const server = Buffer.from('android source-built fixture')
   fs.mkdirSync(path.join(root, 'resources/android'), { recursive: true })
   fs.writeFileSync(path.join(root, 'resources/android/scrcpy-server'), server)
+  fs.mkdirSync(path.join(root, 'vendor/scrcpy-server'), { recursive: true })
+  for (const name of ['LICENSE', 'SOURCE.json']) {
+    for (const directory of ['vendor/scrcpy-server', 'resources/android']) {
+      fs.copyFileSync(path.join('vendor/scrcpy-server', name), path.join(root, directory, name))
+    }
+  }
   const platformManifest = { android: {
     version: '3.3.3', size: server.length,
     sha256: require('node:crypto').createHash('sha256').update(server).digest('hex'),
@@ -277,6 +283,31 @@ test('a failed build stops before packaging incomplete output', (t) => {
     ['run', 'build:ios'], ['run', 'build:backends'], ['run', 'build:main'], ['run', 'build:preload'],
   ])
   assert.equal(fs.existsSync(path.join(f.root, 'dist/package.json')), false)
+})
+
+test('incremental builds stage only verified Android files and reject subsequent changes', async t => {
+  const f = fixture(t)
+  const staged = path.join(f.root, 'dist/resources')
+  const android = path.join(staged, 'android')
+  const { validatePlatformBackends } = await import('../script/platform-backend-resources.mjs')
+  for (const stale of [path.join(f.root, 'resources/android'), android]) {
+    fs.mkdirSync(path.join(stale, 'obsolete'))
+    fs.writeFileSync(path.join(stale, 'unused.txt'), 'stale')
+    const result = f.run()
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(fs.readdirSync(android).sort(), ['LICENSE', 'SOURCE.json', 'scrcpy-server'])
+    await validatePlatformBackends(staged, f.root)
+  }
+  fs.mkdirSync(path.join(android, 'empty'))
+  await assert.rejects(validatePlatformBackends(staged, f.root), /Unexpected staged Android/)
+  fs.rmdirSync(path.join(android, 'empty'))
+  for (const name of fs.readdirSync(android)) {
+    const file = path.join(android, name)
+    const original = fs.readFileSync(file)
+    fs.writeFileSync(file, 'corrupt')
+    await assert.rejects(validatePlatformBackends(staged, f.root), /differs from source|integrity failed/)
+    fs.writeFileSync(file, original)
+  }
 })
 
 test('distribution rejects corrupted or wrong-architecture platform backends', t => {

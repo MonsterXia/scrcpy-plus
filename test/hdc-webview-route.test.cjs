@@ -118,11 +118,11 @@ async function fixture() {
       ctx.signal.throwIfAborted()
       const [, verb, local, destination] = args
       calls.push(['host', endpoint.bin, ...args])
-      if (verb === 'ls') return inventory.get(endpoint.bin) || ''
+      if (verb === 'ls') return inventory.get(endpoint.bin) ?? '[Empty]'
       if (verb === 'rm') {
         assert.equal(inventory.get(endpoint.bin), key + ' ' + local + ' ' + destination + ' [Forward]')
         inventory.delete(endpoint.bin)
-        return 'success'
+        return hooks.removeReply ?? 'success'
       }
       await hooks.beforeAdd?.()
       if (hooks.failAdd) throw new Error('unconfirmed fixture forward')
@@ -459,4 +459,22 @@ test('a definitive WebView forward rejection releases the unused lease', async (
   const next = await f.base.reserveWebviewPort()
   assert.equal(next.port, 44000)
   next.release()
+})
+
+test('a silent inventory cannot release a confirmed forward after a lost removal reply', async () => {
+  const f = await fixture()
+  f.hooks.removeReply = ''
+  await assert.rejects(f.list(), /Port operation success was not confirmed/)
+  f.inventory.set('old-hdc', '')
+  await assert.rejects(f.list(), { code: 'BUSY' })
+  assert.deepEqual(f.calls.at(-1), ['host', 'old-hdc', 'fport', 'ls'])
+  const proposals = [44000, 44001]
+  f.hooks.allocate = () => proposals.shift()
+  const reserved = await f.base.reserveWebviewPort()
+  assert.equal(reserved.port, 44001)
+  reserved.release()
+  f.hooks.removeReply = undefined
+  f.hooks.allocate = () => 44000
+  f.inventory.set('old-hdc', '[Empty]')
+  assert.deepEqual(await f.list(), [page('page-44000')])
 })

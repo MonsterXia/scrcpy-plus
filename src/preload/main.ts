@@ -63,6 +63,7 @@ const named = bindNamed({
   nativeMirrorInput: invoke<Desktop.IpcNativeMirrorInput>,
   nativeMirrorAck: invoke<Desktop.IpcNativeMirrorAck>,
   nativeMirrorFit: invoke<Desktop.IpcNativeMirrorFit>,
+  nativeMirrorInstallUser: invoke<() => Promise<string>>,
   nativeMirrorInstallApk: invoke<Desktop.IpcNativeMirrorInstallApk>,
 
   showScreencast: invoke<Command>,
@@ -95,6 +96,7 @@ export default {
   saveIosWdaScreenshot: invoke<IpcSaveIosWdaScreenshot>('ios:saveWdaScreenshot'),
   cancelIosWdaSnapshot: invoke<IpcCancelIosWdaSnapshot>('ios:cancelWdaSnapshot'),
   selectAndroidTools: invoke<(key: string | null) => Promise<void>>('android:selectTools'),
+  getAndroidInstallUser: invoke<(key: string) => Promise<string>>('android:getInstallUser'),
   resizeAndroidShell: invoke<Desktop.IpcResizeAndroidShell>('android:resizeShell'),
   inspectAndroidWebview: invoke<(key: string, pid: number, pageId: string) => Promise<void>>('android:inspectWebview'),
 }

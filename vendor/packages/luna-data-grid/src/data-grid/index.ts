@@ -209,6 +209,7 @@ export default class DataGrid {
   }
 
   getSelected() { return this.selected.slice() }
+  clearSelection() { this.changeSelection([]) }
   getActiveNode(): DataGridNode | null { return this.selected[this.selected.length - 1] ?? null }
   selectSingle(node: DataGridNode) {
     if (!node?.selectable || !this.view.includes(node)) return

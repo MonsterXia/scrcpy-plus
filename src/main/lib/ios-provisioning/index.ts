@@ -45,6 +45,7 @@ async function getManager() {
       releaseOccupant: (udid, bundleId, expected, signal) => releaseOccupant(new WdaClient(udid), bundleId, expected, signal),
       save: value => {
         const serialized = JSON.stringify(value)
+        if (serialized.length > 65536) throw Error('protocol')
         saveTail = saveTail.catch(() => {}).then(async () => {
           await fs.mkdir(userData,{recursive:true})
           await fs.writeFile(file+'.tmp',serialized,{mode:0o600}); await fs.rename(file+'.tmp',file)
@@ -94,7 +95,7 @@ export async function iosSetup(udid: string, value: IosSetupAction, signal?: Abo
   } catch (error) {
     const code = signal?.aborted ? 'cancelled' : (error as Error).message
     const status = m.status(udid), errorCode = setupErrors.has(code) ? code : 'device-error'
-    if (status.phase === 'login' && status.error === errorCode) return status
+    if ((status.phase === 'login' && status.error === errorCode) || status.error === 'binding-unconfirmed') return status
     return { ...status, phase: code === 'cancelled' ? 'cancelled' : code === 'auth-required' ? 'login' : 'error', error: errorCode }
   }
   return m.status(udid)

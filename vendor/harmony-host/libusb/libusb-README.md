@@ -4,7 +4,9 @@ The shared library uses libusb under LGPL-2.1-or-later. The source ZIP contains 
 
 Upstream OpenHarmony third_party_libusb revision `db68b08abad0202c528766dc9eb9b8881d74e221` supplies libusb-1.0.26.tar.bz2 (SHA-256 `12ce7a61fc9854d1d2a1ffe095f7b5fac19ddba095c259e6067a46500381b5a5`) and darwin/config.h and windows/config.h. Files under libusb/ and the two notices are unchanged archive members. [Upstream source and build definitions](https://github.com/openharmony/third_party_libusb/tree/db68b08abad0202c528766dc9eb9b8881d74e221)
 
-With Python 3 and Apple Clang or LLVM-MinGW installed, run the corresponding command from this directory. The source ZIP can be unpacked, modified and zipped again with the same member paths before rebuilding.
+Scrcpy Plus modified the Windows build on 2026-12-12. After extracting the unchanged source ZIP, `rebuild-libusb.py` patches `alloc_root_hub_config_desc` in `libusb/os/windows_winusb.c` to zero-initialize the descriptor table with `calloc`. Cleanup can then safely skip the empty slot if the second allocation fails. The Darwin builds do not apply this change.
+
+With Python 3 and Apple Clang or LLVM-MinGW installed, run the corresponding command from this directory. The source ZIP can be unpacked, modified and zipped again with the same member paths before rebuilding. If you change the patched line, adjust the replacement in the script as well.
 
 ```sh
 python3 rebuild-libusb.py mac-arm64 output

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import Command from '../Command'
-import Tracker from '../Tracker'
+import Tracker, { type BeginTargetPoll } from '../Tracker'
 import { requestTargetList } from '../targetList'
 
 export class ListTargetsCommand extends Command<string[]> {
@@ -10,7 +10,7 @@ export class ListTargetsCommand extends Command<string[]> {
 }
 
 export class TrackTargetsCommand extends Command<Tracker> {
-  execute() {
-    return Tracker.start(this)
+  execute(beginPoll?: BeginTargetPoll) {
+    return Tracker.start(this, beginPoll)
   }
 }

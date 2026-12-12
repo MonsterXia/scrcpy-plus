@@ -45,6 +45,7 @@ class Store extends BaseStore {
   ready = false
   private latestDiscovery = 0
   private preferencesRestored = false
+  private readonly unreadPreferences = new Set<string>()
   private panelSelected = false
   private iosToolsRoute: { key: string; interrupted: boolean } | undefined = undefined
   private readonly pendingTargets: Partial<Record<TargetSlot, ITarget>> = {}
@@ -154,7 +155,7 @@ class Store extends BaseStore {
 
       this.reconcileTargets(devices, inventory?.errors)
       if (!this.ready) {
-        if (!this.panelSelected) void persistSelection('panel', this.panel)
+        if (!this.panelSelected && !this.unreadPreferences.has('panel')) void persistSelection('panel', this.panel)
         this.ready = true
       }
     })
@@ -211,11 +212,13 @@ class Store extends BaseStore {
     return typeof target === 'string' ? this.targets.find((device) => device.key === target) : target
   }
 
-  private saveSelection(slot: TargetSlot, device: ITarget | null) {
+  private saveSelection(slot: TargetSlot, device: ITarget | null, automatic = false) {
     delete this.pendingTargets[slot]
     if (slot === 'mirrorTarget') this.migrateMirror = false
     this[slot] = device
-    void persistSelection(selectionKeys[slot], this[slot])
+    const key = selectionKeys[slot]
+    if (!automatic) this.unreadPreferences.delete(key)
+    if (!this.unreadPreferences.has(key)) void persistSelection(key, this[slot])
   }
 
   private reconcile(
@@ -254,29 +257,42 @@ class Store extends BaseStore {
     if (matched) {
       this[slot] = matched
     } else if (preferred || fallback) {
-      this.saveSelection(slot, fallback)
+      this.saveSelection(slot, fallback, true)
       if (slot === 'overviewTarget' && fallback && isHarmonyDevice(fallback) && !this.pendingTargets.harmonyTarget) {
-        this.selectTarget(fallback)
+        this.saveSelection('harmonyTarget', fallback, true)
       }
     }
   }
 
   private async restorePreferences() {
-    const panel = await main.getMainStore('panel')
+    // Failed reads must neither prevent discovery nor turn a temporary fallback
+    // into a write over an unknown saved preference.
+    const read = async (key: string) => {
+      try { return await main.getMainStore(key) }
+      catch {
+        this.unreadPreferences.add(key)
+        console.warn('Could not load the workspace preference', key)
+        return null
+      }
+    }
+    const panel = await read('panel')
     if (panel && !this.panelSelected) runInAction(() => { this.panel = restorePage(panel) })
 
-    const legacyTarget: ITarget | null = await main.getMainStore('target')
-    const mirror: ITarget | null = await main.getMainStore('mirrorTarget')
-    const overview: ITarget | null = await main.getMainStore('overviewTarget')
+    const legacyTarget: ITarget | null = await read('target')
+    const mirror: ITarget | null = await read('mirrorTarget')
+    const overview: ITarget | null = await read('overviewTarget')
     const harmony = legacyTarget && isHarmonyDevice(legacyTarget) ? legacyTarget : null
+    const mirrorRead = !this.unreadPreferences.has('mirrorTarget')
+    // Retain the only possible copy of an unmigrated mirror preference.
+    if (!mirrorRead && legacyTarget && !harmony) this.unreadPreferences.add('target')
 
     // Keep persisted choices private until the newest discovery can reconcile them.
     runInAction(() => {
       this.pendingTargets.harmonyTarget = harmony ?? undefined
       this.pendingTargets.mirrorTarget = mirror || legacyTarget || undefined
       this.pendingTargets.overviewTarget = overview && isOverviewDevice(overview) ? overview : harmony ?? undefined
-      this.migrateMirror = !mirror && !!legacyTarget
-      this.clearLegacyTarget = !!legacyTarget && !harmony
+      this.migrateMirror = mirrorRead && !mirror && !!legacyTarget
+      this.clearLegacyTarget = mirrorRead && !!legacyTarget && !harmony
       this.preferencesRestored = true
     })
 

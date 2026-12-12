@@ -5,7 +5,7 @@ import { verifyIconSet } from './lib/app-icon-manifest.mjs'
 import { npmRunner, readDesktopManifest, stageBuildInputs, stageDesktopPackage } from './lib/desktop-distribution.mjs'
 import { vendorNotices } from './lib/vendor-notices.mjs'
 import path from 'node:path'
-import { validatePlatformBackends } from './platform-backend-resources.mjs'
+import { stagePlatformBackends } from './platform-backend-resources.mjs'
 import { validateNativeResources } from './native-video-resources.mjs'
 import { validateIosProvisioning } from './ios-provisioning-resources.mjs'
 
@@ -24,7 +24,6 @@ await verifyIconSet(iconManifest)
 runNpm('run', 'build:ios')
 await validateIosProvisioning('resources/ios-provisioning')
 runNpm('run', 'build:backends')
-await validatePlatformBackends('resources')
 for (const entry of ['main', 'preload', 'renderer', 'cli']) {
   runNpm('run', `build:${entry}`)
 }
@@ -43,9 +42,8 @@ await fs.remove('dist/resources/ios-provisioning')
 await cp('resources/ios-provisioning', 'dist/resources/ios-provisioning', { recursive: true, verbatimSymlinks: true })
 await validateIosProvisioning('dist/resources/ios-provisioning')
 await verifyIconSet(iconManifest, true)
-await fs.copy('resources/android', 'dist/resources/android')
+await stagePlatformBackends('resources', outputRoot, workspaceRoot)
 await fs.remove('dist/resources/airplay')
-await fs.copyFile('resources/platform-backends.json', 'dist/resources/platform-backends.json')
 await stageHarmonyResources('resources', outputRoot, await harmonyMembers(workspaceRoot))
 const nativeManifest = await fs.readJson('vendor/native-video/manifest.json')
 await validateNativeResources('resources/native-video', nativeManifest, path.resolve('vendor/native-video'))

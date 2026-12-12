@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { access, mkdir, mkdtemp, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import path from 'node:path'
+import { validateIosProvisioning } from './ios-provisioning-resources.mjs'
 import { runSigningCommand, verifyTrustedMacArtifact, verifyMacUpdateMetadata } from './lib/macos-release.mjs'
 
 assert.ok(
@@ -64,6 +65,10 @@ try {
     path.join(application, 'Contents/Info.plist')], { encoding: 'utf8' }).trim(), 'Icon')
   await access(executable, constants.X_OK)
   await access(hdc, constants.X_OK)
+  const helpers = path.join(resources, 'ios-provisioning')
+  await validateIosProvisioning(helpers, { verifyNative: false })
+  await access(path.join(helpers, 'device/ios-device'), constants.X_OK)
+  await access(path.join(helpers, 'ios-sign'), constants.X_OK)
   run(process.execPath, ['script/check-host-libusb.mjs', path.dirname(hdc)])
   run(process.execPath, ['script/check-android-usb-package.mjs', resources, 'darwin-' + process.arch, dmg])
   run(process.execPath, ['script/check-luna-package.mjs', resources])

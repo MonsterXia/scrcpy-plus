@@ -38,6 +38,14 @@ TypeScript 编译使用 `noCheck` 生成模块与声明。Luna 重写沿用项�
 
 `luna-data-grid` 的可选 `rowHeight` 同时驱动单元格 CSS、高度/总空间与虚拟滚动偏移，默认仍为 20px。只接受 16–80 的有限数值并取整；无效输入恢复 20px。React 包装支持创建与后续属性更新。主工作区显式采用应用列表 32px、进程/WebView/端口列表 28px，独立进程工具窗口采用 28px；其他使用者保持原默认，不得仅用 CSS 拉高虚拟行。表头继续使用引擎测量值。`columns` 选项更新会按 id 同步 title，供运行时语言切换使用，无需重建网格、数据行或选择。回归见 `test/data-grid-height.test.cjs`，包含真实引擎的非默认高度滚动、动态切换与默认兼容性；`npm run build:vendor` 重建生成入口与样式。
 
+进程页在失活、读取失败或目标身份失效时调用 `clearSelection()`，使复用行的高亮和 React 保存的选择同步。恢复后可直接重新选择同一进程。回归见 `test/debug-workspaces.test.cjs`。
+
+## Tango 与 Licia 本地适配
+
+Tango 的来源版本见 [SOURCE.json](tango/SOURCE.json)。修改 `tango/*/src/` 后运行 `npm run build:tango`，导出契约变更需同步跟踪的 `esm/*.d.ts` 声明。直连 ADB 在收到 OKAY 时登记通道，同时等待本地 OPEN 写入完成。远端关闭保留已接收的排队数据，本地关闭或取消会唤醒等待者。分片写入在等待额度前后检查取消和关闭状态。SYNC 的 LIST、LIS2 提前退出时先读完本次响应，无法恢复协议边界时关闭通道。共享 ADB 按订阅状态计算可见设备变化，旧版服务的断开等待检查初始清单并响应取消。回归见 `test/tango-delivery.test.cjs`。
+
+Licia 的 `cacheRequire` 为每份编译缓存附加包装源码、编译选项、Node 版本和 V8 缓存版本的 SHA-256 摘要。可选的源文本缓存 `code` 保持独立。加权轮询器 `Wrr` 使用非负安全整数，存在小数权重时统一按百万分之一换算，不能精确换算或换算后超出安全整数范围的更新会抛出 `RangeError` 并保留原轮转状态。回归见 `test/licia-platform-rewrite.test.cjs` 和 `test/licia-structures-rewrite.test.cjs`。
+
 ## 来源、许可证与更新
 
 本地 `hdckit/UiDriver.ts` 已修复 TCP 粘包消费及控制请求生命周期：RPC 默认 10 秒、捕获停止回复 3 秒、TCP 连接 3 秒截止，断开/超时结束全部等待并丢弃旧连接；采用递增请求 ID，禁止因未知回复自动重发输入。测试入口为 `test/uitest-stream.test.cjs`、`test/uitest-connection.test.cjs`，动机和真机边界见[首帧恢复记录](../docs/maintenance/screencast-first-frame-recovery.md)。SDK检查兼容旧`UITEST_AGENT_LIBRARY@v1.1.0`及新`@v0.0.0#1.2.5`标记，后者使用`#`后的实际版本；按主/次版本匹配协议族，当前1.1 TCP客户端不因1.2 Unix agent数字更大而直接复用。同族较新补丁保留，畸形/重复标记拒绝，升级仍经过现有控制进程保护。这些是本地适配，不修改原始导入 manifest 哈希。 若有活动 UITest daemon 且协议族不同，拒绝自动恢复/替换并提示关闭其他调试工具；无 daemon 时才切换异族代理。

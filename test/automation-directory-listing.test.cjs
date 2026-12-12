@@ -17,6 +17,7 @@ test('Harmony directory listing defaults to its readable shell workspace and hon
   const { createDeviceToolHandlers } = require('./helpers/load-automation.cjs')('src/main/automation/adapters/harmonyTools.ts')
   const commands = []
   const handlers = createDeviceToolHandlers({
+    bindRoute: () => ({ signal: new AbortController().signal, assertCurrent() {} }),
     discover: async () => ({ targets: [{ key: 'h', platform: 'harmony', state: 'ready' }], errors: [] }),
     shell: async (_key, command) => { commands.push(command); return 'END' },
   })

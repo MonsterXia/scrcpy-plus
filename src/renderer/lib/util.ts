@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { t } from 'common/util'
-import type { IAppDeviceScope } from 'common/types'
+import type { IAppDeviceScope, InstallResult } from 'common/types'
 import { isObservable, toJS } from 'mobx'
 import { notify } from 'share/renderer/lib/util'
 
@@ -30,7 +30,7 @@ function escapeNotification(text: string) {
   return text.replace(/[&<>"'`]/g, (character) => notificationEntities[character])
 }
 
-export async function installDroppedBundles(connectKey: string | undefined, files: Iterable<File>, scope?: IAppDeviceScope) {
+export async function installDroppedBundles(connectKey: string | undefined, files: Iterable<File>, scope?: IAppDeviceScope | null) {
   if (!connectKey) {
     notify(t('installDropNoDevice'), { icon: 'error' })
     return false
@@ -54,7 +54,12 @@ export async function installDroppedBundles(connectKey: string | undefined, file
   } else if (paths.length === 0) {
     notify(t(extension === 'apk' ? 'apkDropUnsupported' : 'installDropUnsupported'), { icon: 'error' })
   }
-  return paths.length > 0 ? installBundles(connectKey, paths, scope) : false
+  if (!paths.length) return false
+  if (scope === null) {
+    notify(t('installBundleErr'), { icon: 'error' })
+    return false
+  }
+  return installBundles(connectKey, paths, scope)
 }
 
 export async function setMainStore(name: string, value: unknown) {
@@ -63,23 +68,57 @@ export async function setMainStore(name: string, value: unknown) {
 }
 
 export async function installBundles(connectKey: string, packagePaths?: string[], scope?: IAppDeviceScope) {
+  const android = packageExtension(connectKey) === 'apk'
+  if (packagePaths && !packagePaths.length) return false
   let paths = packagePaths
-  if (!paths) {
-    try { paths = (await choosePackageFiles(connectKey)).filePaths }
-    catch { notify(t('installBundleErr'), { icon: 'error' }); return false }
+  try {
+    // Resolve once, before opening the chooser. Catalog clicks and drops
+    // already carry the user whose applications were displayed.
+    if (android) {
+      const androidUserId = scope?.androidUserId ?? await main.getAndroidInstallUser(connectKey)
+      scope = { ...scope, androidUserId }
+    }
+    if (!paths) paths = (await choosePackageFiles(connectKey)).filePaths
+  } catch {
+    notify(t('installBundleErr'), { icon: 'error' })
+    return false
   }
   if (!paths?.length) return false
+  return installPackages(paths, android, path =>
+    scope ? main.installBundle(connectKey, path, scope) : main.installBundle(connectKey, path))
+}
 
+export async function installDroppedApks(files: File[]) {
+  let user: string
+  try {
+    user = await main.nativeMirrorInstallUser()
+  } catch {
+    notify(t('installBundleErr'), { icon: 'error' })
+    return false
+  }
+  return installPackages(files, true, file => {
+    const path = preload.getPathForFile(file)
+    if (!path) throw Error('Missing local file')
+    return main.nativeMirrorInstallApk(path, user)
+  })
+}
+
+async function installPackages<T extends string | File>(files: T[], android: boolean, install: (file: T) => Promise<InstallResult>) {
+  const name = (file: T) => typeof file === 'string' ? file : file.name
   let installed = 0
-  for (const path of paths) {
+  for (const [index, file] of files.entries()) {
+    const path = name(file)
     notify(escapeNotification(t('bundleInstalling', { path })), { icon: 'info' })
     try {
-      if (scope) await main.installBundle(connectKey, path, scope)
-      else await main.installBundle(connectKey, path)
+      if (await install(file) === 'user-changed') {
+        const skipped = files.slice(index).map(name).join(', ')
+        notify(escapeNotification(t('apkUserChanged', { path: skipped })), { icon: 'error' })
+        break
+      }
       installed++
       notify(escapeNotification(t('bundleInstalled', { path })), { icon: 'success' })
     } catch {
-      notify(t('installBundleErr'), { icon: 'error' })
+      notify(android ? escapeNotification(t('apkInstallFailed', { name: path })) : t('installBundleErr'), { icon: 'error' })
     }
   }
 

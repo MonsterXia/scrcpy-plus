@@ -327,6 +327,25 @@ test('cacheRequire enables hooks only in a test child and persists code and comp
     }
 })
 
+test('cacheRequire refreshes stale bytecode even when the wrapped source length is unchanged', t => {
+    const { dir, file } = fixtures(t)
+    const driver = file('driver.cjs', `
+        const enable = require(${JSON.stringify(path.join(packageDir, 'cacheRequire.js'))})
+        enable({ dir: './cache', requirePath: false })
+        console.log(require('./value.js'))
+    `)
+    let previous
+    for (const value of [42, 43, 777, 777]) {
+        file('value.js', 'module.exports = ' + value)
+        const result = spawnSync(process.execPath, [driver], { cwd: dir, encoding: 'utf8', timeout: 8000 })
+        assert.equal(result.status, 0, result.error?.message || result.stderr)
+        assert.equal(result.stdout.trim(), String(value))
+        const bytes = fs.readFileSync(path.join(dir, 'cache', 'compile-cache'))
+        if (previous) assert.equal(previous.bytes.equals(bytes), value === previous.value)
+        previous = { value, bytes }
+    }
+})
+
 test('openFile appends a hidden input, removes it on change and resolves the same FileList', async () => {
     const dom = new JSDOM('<!doctype html><body></body>')
     const { window } = dom

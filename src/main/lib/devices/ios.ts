@@ -32,6 +32,8 @@ export class IosMirror {
   private gesture?: Gesture
   private geometry?: IosGeometry
   private video?: IosVideo
+  private videoGeometry?: IosGeometry
+  private onVideoGeometryChange?: () => void
   private videoWork?: Promise<void>
   private frame?: (frame: NativeFrame) => void
   private state?: (state: string) => void
@@ -128,6 +130,7 @@ export class IosMirror {
       if (this.video?.rendered) return
       const rotation = geometry.rotation
       this.geometry = geometry
+      if (this.videoGeometry && !same(this.videoGeometry, geometry)) this.onVideoGeometryChange?.()
       this.frame?.({ data, timestamp: Date.now() * 1000, format: 'png', rotation })
       this.report('connected')
     })().finally(() => { this.readWork = undefined })
@@ -137,7 +140,7 @@ export class IosMirror {
     if (this.closed) return
     clearTimeout(this.timer)
     this.timer = setTimeout(() => {
-      const video = this.videoWork ? undefined : this.video, geometry = this.geometry
+      const video = this.videoWork ? undefined : this.video, geometry = this.videoGeometry
       let switchingToScreenshots = false
       const read = video && geometry ? (this.fixedPhoneDisplay
         ? this.readRotation().then(rotation => rotation !== geometry.rotation)
@@ -201,8 +204,13 @@ export class IosMirror {
         throw Object.assign(new Error('iOS display changed; capture again', { cause: error }), { code: 'IOS_VIDEO_GEOMETRY_CHANGED' })
       }
       this.report('video-starting')
-      const video = new IosVideo(this.client, this.sessionId, this.geometry, frame => {
-        if (!this.closed && this.video === video) this.frame?.(frame)
+      // Preview polling may update this.geometry while broadcast setup waits
+      // for a painted keyframe. Keep the capture's original basis immutable.
+      const geometry = this.geometry
+      const changed = Promise.withResolvers<never>()
+      const displayChanged = () => Object.assign(new Error('iOS display changed; capture again'), { code: 'IOS_VIDEO_GEOMETRY_CHANGED' })
+      const video = new IosVideo(this.client, this.sessionId, geometry, frame => {
+        if (!this.closed && this.video === video && this.geometry && same(this.geometry, geometry)) this.frame?.(frame)
       }, () => {
         void Promise.resolve().then(async () => {
           await this.videoWork?.catch(() => {})
@@ -212,9 +220,17 @@ export class IosMirror {
         })
       }, this.runnerId!)
       this.video = video
+      this.videoGeometry = geometry
+      this.onVideoGeometryChange = () => changed.reject(displayChanged())
       this.schedule()
-      try { await video.start(); this.check(); this.report('video') }
-      catch (error) {
+      try {
+        await Promise.race([video.start(), changed.promise])
+        this.check()
+        const current = await this.readGeometry()
+        this.check()
+        if (!same(current, geometry) || !same(this.geometry, geometry)) throw displayChanged()
+        this.report('video')
+      } catch (error) {
         try { await video.close() } catch (cleanupError) { this.report('error'); throw cleanupError }
         this.video = undefined
         if (!this.closed) {
@@ -223,7 +239,12 @@ export class IosMirror {
         }
         throw error
       }
-    })().finally(() => { this.videoWork = undefined; this.schedule() })
+    })().finally(() => {
+      this.onVideoGeometryChange = undefined
+      if (!this.video) this.videoGeometry = undefined
+      this.videoWork = undefined
+      this.schedule()
+    })
     return this.videoWork
   }
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {

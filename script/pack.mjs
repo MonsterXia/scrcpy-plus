@@ -10,11 +10,12 @@ import { checkInstallerLicense } from './lib/installer-license.mjs'
 import { macReleaseConfig } from './lib/macos-release.mjs'
 import { buildNsisExtractor, prepareShortcutTemplates, verifyNsisInstaller } from './lib/nsis-shortcuts.mjs'
 import { validateIosProvisioning } from './ios-provisioning-resources.mjs'
+import { validatePlatformBackends } from './platform-backend-resources.mjs'
 
 const usbModule = 'node_modules/usb'
-const keepUsbPrebuild = directory => [`!${usbModule}/prebuilds/!(${directory})/**`]
 
-function desktopConfiguration(manifest, { output, channel, release, adhoc, swapUsb }) {
+function desktopConfiguration(manifest, { output, channel, release, adhoc, swapUsb, platform }) {
+  const usbPrebuild = { darwin: 'darwin-x64+arm64', win32: 'win32-${arch}' }[platform]
   const mac = {
     ...release.mac,
     target: [{ target: 'dmg' }, ...(release.forceCodeSigning || adhoc ? [{ target: 'zip' }] : [])],
@@ -22,7 +23,6 @@ function desktopConfiguration(manifest, { output, channel, release, adhoc, swapU
     extendInfo: { CFBundleIconName: 'Icon' },
     electronLanguages: ['zh_CN', 'en'],
     extraResources: [{ from: 'build/mac-icon/Assets.car', to: 'Assets.car' }],
-    files: keepUsbPrebuild('darwin-x64+arm64'),
     // TZif data is covered by the bundle seal. Native helpers and libraries
     // still need individual signatures.
     signIgnore: ['/ios-provisioning/device/_internal/tzdata/'],
@@ -42,9 +42,10 @@ function desktopConfiguration(manifest, { output, channel, release, adhoc, swapU
     win: {
       target: [{ target: 'nsis' }],
       extraFiles: [{ from: '../vendor/nsis', to: 'licenses/nsis' }],
-      files: keepUsbPrebuild('win32-${arch}'),
     },
     nsis: { oneClick: false, allowToChangeInstallationDirectory: true },
+    // A separate platform files list of exclusions makes electron-builder
+    // include every other file in dist, including old local diagnostics.
     files: [
       'main',
       'preload',
@@ -53,6 +54,7 @@ function desktopConfiguration(manifest, { output, channel, release, adhoc, swapU
       'THIRD_PARTY_NOTICES.txt',
       `!${usbModule}/libusb/examples/{ezusb.c,ezusb.h,fxload.c}`,
       `!${usbModule}/{test,libusb/tests}/**`,
+      ...(usbPrebuild ? [`!${usbModule}/prebuilds/!(${usbPrebuild})/**`] : []),
     ],
     asarUnpack: ['node_modules/**/*.node'],
     extraResources: {
@@ -101,11 +103,13 @@ if (candidate || manifest.license === 'MIT') await checkInstallerLicense(staged)
 
 const members = await harmonyMembers(workspace)
 await verifyStagedHarmonyResources(path.join(staged, 'resources'), members)
+await validatePlatformBackends(path.join(staged, 'resources'), workspace)
 await validateIosProvisioning(path.join(staged, 'resources/ios-provisioning'))
 
 const adhoc = flags.has('--adhoc-sign')
 const mac = platform === 'darwin'
 const config = desktopConfiguration(manifest, {
+  platform,
   output: output ?? `../release/${manifest.version}`,
   channel: mac && arch !== 'arm64' ? 'latest-${arch}' : 'latest',
   release,

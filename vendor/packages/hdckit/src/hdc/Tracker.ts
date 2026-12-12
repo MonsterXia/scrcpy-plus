@@ -4,11 +4,15 @@ import type { Socket } from 'node:net'
 import type Command from './Command'
 import { requestTargetList } from './targetList'
 
+// The owner can order a poll against other sources of target inventories.
+// A superseded reply must not become the baseline for the next difference.
+export type BeginTargetPoll = () => (snapshot: string[]) => boolean
+
 export default class Tracker extends Emitter {
-  static async start(command: Command<Tracker>): Promise<Tracker> {
+  static async start(command: Command<Tracker>, beginPoll?: BeginTargetPoll): Promise<Tracker> {
     // Poll only after the host accepted the write that keeps this channel open.
     await command.send('alive')
-    return new Tracker(command)
+    return new Tracker(command, beginPoll)
   }
 
   private previous: string[] = []
@@ -16,7 +20,7 @@ export default class Tracker extends Emitter {
   private timer?: ReturnType<typeof setTimeout>
   private readonly socket: Socket
 
-  constructor(private readonly command: Command<Tracker>) {
+  constructor(private readonly command: Command<Tracker>, private readonly beginPoll?: BeginTargetPoll) {
     super()
     // Connection clears its socket on peer FIN. Keep the handle used to
     // subscribe so that we can detach even after that happens.
@@ -49,8 +53,13 @@ export default class Tracker extends Emitter {
 
   private async poll() {
     try {
+      const accept = this.beginPoll?.()
       const snapshot = await requestTargetList(this.command)
       if (this.stopped) return
+      if (accept && !accept(snapshot)) {
+        if (!this.stopped) this.timer = setTimeout(() => this.poll(), 1000)
+        return
+      }
       // Sets answer membership questions; arrays retain wire order and
       // multiplicity for add/remove callbacks.
       const before = new Set(this.previous)

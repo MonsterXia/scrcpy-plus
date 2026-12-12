@@ -1,8 +1,8 @@
-import type { StructValue } from "@yume-chan/struct";
+import type { StructDeserializer, StructValue } from "@yume-chan/struct";
 import { extend, string, u32 } from "@yume-chan/struct";
 
 import { AdbSyncRequestId, adbSyncWriteRequest } from "./request.js";
-import { AdbSyncResponseId, adbSyncReadResponses } from "./response.js";
+import { AdbSyncError, AdbSyncResponseId, adbSyncReadResponses } from "./response.js";
 import type { AdbSyncSocket } from "./socket.js";
 import type { AdbSyncStat } from "./stat.js";
 import {
@@ -27,28 +27,46 @@ export const AdbSyncEntry2Response = extend(AdbSyncStatResponse, {
 
 export type AdbSyncEntry2Response = StructValue<typeof AdbSyncEntry2Response>;
 
+async function* readDirectory<T>(
+    socket: AdbSyncSocket,
+    path: string,
+    request: number,
+    response: number,
+    type: StructDeserializer<T>,
+): AsyncGenerator<T, void, void> {
+    const locked = await socket.lock();
+    try {
+        await adbSyncWriteRequest(locked, request, path);
+        const entries = adbSyncReadResponses(locked, response, type);
+        // Keep the iterator open on early return so the next request starts
+        // after DONE. A for-await loop would close it before the finally.
+        try {
+            for (;;) {
+                const entry = await entries.next();
+                if (entry.done) return;
+                yield entry.value;
+            }
+        } finally {
+            for await (const entry of entries) void entry;
+        }
+    } catch (error) {
+        // A complete FAIL response is also a valid end of the request.
+        if (!(error instanceof AdbSyncError)) await locked.close().catch(() => {});
+        throw error;
+    } finally {
+        locked.release();
+    }
+}
+
 export async function* adbSyncOpenDirV2(
     socket: AdbSyncSocket,
     path: string,
 ): AsyncGenerator<AdbSyncEntry2Response, void, void> {
-    const locked = await socket.lock();
-    try {
-        await adbSyncWriteRequest(locked, AdbSyncRequestId.ListV2, path);
-        for await (const item of adbSyncReadResponses(
-            locked,
-            AdbSyncResponseId.Entry2,
-            AdbSyncEntry2Response,
-        )) {
-            // `LST2` can return error codes for failed `lstat` calls.
-            // `LIST` just ignores them.
-            // But they only contain `name` so still pretty useless.
-            if (item.error !== AdbSyncStatErrorCode.SUCCESS) {
-                continue;
-            }
-            yield item;
-        }
-    } finally {
-        locked.release();
+    for await (const item of readDirectory(
+        socket, path, AdbSyncRequestId.ListV2, AdbSyncResponseId.Entry2, AdbSyncEntry2Response,
+    )) {
+        // LIST omits entries whose lstat failed, LIS2 returns the error.
+        if (item.error === AdbSyncStatErrorCode.SUCCESS) yield item;
     }
 }
 
@@ -56,19 +74,9 @@ export async function* adbSyncOpenDirV1(
     socket: AdbSyncSocket,
     path: string,
 ): AsyncGenerator<AdbSyncEntryResponse, void, void> {
-    const locked = await socket.lock();
-    try {
-        await adbSyncWriteRequest(locked, AdbSyncRequestId.List, path);
-        for await (const item of adbSyncReadResponses(
-            locked,
-            AdbSyncResponseId.Entry,
-            AdbSyncEntryResponse,
-        )) {
-            yield item;
-        }
-    } finally {
-        locked.release();
-    }
+    yield* readDirectory(
+        socket, path, AdbSyncRequestId.List, AdbSyncResponseId.Entry, AdbSyncEntryResponse,
+    );
 }
 
 export async function* adbSyncOpenDir(

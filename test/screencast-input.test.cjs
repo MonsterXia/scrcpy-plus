@@ -154,6 +154,26 @@ test('focused screencast sends text, special keys and shift selection in order',
   f.input.destroy()
 })
 
+for (const fullscreen of [false, true]) test(`Shift+Tab returns to Harmony tools without a device write (fullscreen ${fullscreen})`, async () => {
+  const f = fixture(), document = f.dom.window.document
+  const button = document.querySelector('button')
+  button.setAttribute('aria-controls', 'screencast-tools')
+  if (fullscreen) {
+    document.fullscreenElement = f.area.parentElement
+    document.exitFullscreen = async () => { document.fullscreenElement = null }
+  }
+  assert.equal(f.key('Tab'), false)
+  await tick()
+  assert.equal(f.key('Tab', { shiftKey: true }), false)
+  await tick()
+  assert.equal(document.activeElement, button)
+  if (fullscreen) assert.equal(document.fullscreenElement, null)
+  assert.deepEqual(structuredClone(f.sends), [{ type: 'keys', keys: [2049] }])
+  f.input.focus()
+  assert.equal(document.activeElement, f.area)
+  f.input.destroy()
+})
+
 test('IME composition is committed once and never forwards composing Enter', async () => {
   const f = fixture(); assert.ok(!f.missing)
   f.area.dispatchEvent(new f.dom.window.CompositionEvent('compositionstart'))

@@ -20,11 +20,23 @@ test('port endpoint names cannot masquerade as direction markers',async()=>{
  const context=ctx('h tcp:1000 localabstract:Reverse [Forward]\nh localabstract:Forward tcp:2000 [Reverse]\n')
  assert.deepEqual(await api.listForwards('h',context),[{local:'tcp:1000',remote:'localabstract:Reverse'}])
  assert.deepEqual(await api.listReverses('h',context),[{local:'tcp:2000',remote:'localabstract:Forward'}])
- await assert.rejects(api.listForwards('h',ctx('h tcp:1000 tcp:2000 [NotForward]')),/Invalid port listing/)
+ await assert.rejects(api.listForwards('h',ctx('h tcp:1000 tcp:2000 [NotForward]')),/Invalid HDC port inventory/)
 })
 test('only the complete empty-list sentinel clears a port inventory',async()=>{
  const api=load('src/main/lib/hdc/port.ts',{'share/main/lib/util':{handleEvent(){}}})
  assert.deepEqual(await api.listForwards('h',ctx('h tcp:1000 localabstract:Empty [Forward]\n')),[{local:'tcp:1000',remote:'localabstract:Empty'}])
  assert.deepEqual(await api.listForwards('h',ctx(' \r\n[Empty]\r\n')),[])
- await assert.rejects(api.listForwards('h',ctx('[Fail] Empty response from host')),/Invalid port listing/)
+ await assert.rejects(api.listForwards('h',ctx('[Fail] Empty response from host')),/Invalid HDC port inventory/)
+})
+
+test('automation rejects silent inventories, error messages and wrong removal endpoints in both directions', async () => {
+  const api = load('src/main/lib/hdc/port.ts', { 'share/main/lib/util': { handleEvent() {} } })
+  for (const [list, add, remove] of [[api.listForwards, api.forward, api.removeForward],
+    [api.listReverses, api.reverse, api.removeReverse]]) {
+    await assert.rejects(list('h', ctx(' \n')), /inventory/)
+    await assert.rejects(add('h', 'tcp:1', 'tcp:2', ctx('[E000004] not OK')), /not confirmed/)
+    await assert.rejects(remove('h', 'tcp:1', 'tcp:2',
+      ctx('Remove forward ruler success, ruler:tcp:2 tcp:1.')), /not confirmed/)
+    await remove('h', 'tcp:1', 'tcp:2', ctx('Remove forward ruler success, ruler:tcp:1 tcp:2.'))
+  }
 })

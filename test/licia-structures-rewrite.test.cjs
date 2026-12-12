@@ -319,6 +319,29 @@ test('Wrr preserves weighted sequence, resets on updates, and distinguishes init
   assert.equal(scheduler.next(), undefined)
 })
 
+test('Wrr schedules decimal weights in exact units and rejects unrepresentable changes atomically', () => {
+  const scheduler = new Wrr()
+  scheduler.set('zero', 0)
+  assert.equal(scheduler.next(), undefined)
+  scheduler.set('a', 0.1)
+  scheduler.set('b', 0.7)
+  assert.equal(scheduler.get('a'), 0.1)
+  assert.equal(scheduler.next(), 'b')
+  for (const weight of [0.0000001, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => scheduler.set('a', weight), RangeError)
+    assert.equal(scheduler.get('a'), 0.1)
+  }
+  assert.deepEqual(Array.from({ length: 7 }, () => scheduler.next()), ['b', 'b', 'b', 'b', 'b', 'a', 'b'])
+  const counts = { a: 0, b: 0, zero: 0 }
+  for (let i = 0; i < 10000; i++) counts[scheduler.next()]++
+  assert.deepEqual(counts, { a: 1250, b: 8750, zero: 0 })
+  scheduler.remove('b')
+  scheduler.set('a', Number.MAX_SAFE_INTEGER)
+  assert.equal(scheduler.next(), 'a')
+  assert.throws(() => scheduler.set('b', 0.5), RangeError)
+  assert.equal(scheduler.size, 2)
+})
+
 test('missing constructor arguments ignore inherited argument slots', () => {
   let filter, table, heap, priority
   Object.defineProperties(Object.prototype, {

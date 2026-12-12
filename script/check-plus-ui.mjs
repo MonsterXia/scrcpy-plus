@@ -63,7 +63,7 @@ try {
       for (const channel of ['getDevices', 'showScreencast', 'getMirrorSessions', 'stopMirrorSession', 'applyMirrorLayout', 'getMirrorLayout', 'focusMirror', 'getDeviceOverview', 'ios:workspace', 'ios:cancelWorkspace', 'ios:wdaSnapshot']) ipcMain.removeHandler(channel)
       ipcMain.removeHandler('getBundles')
       ipcMain.removeHandler('getBundleInfos')
-      ipcMain.handle('getBundles', () => ['org.example.fallback'])
+      ipcMain.handle('getBundles', () => ({ names: ['org.example.fallback'], scope: {} }))
       ipcMain.handle('getBundleInfos', () => [{
         bundleName: 'org.example.fallback', label: 'Fallback fixture', icon: '', versionName: '1',
       }])

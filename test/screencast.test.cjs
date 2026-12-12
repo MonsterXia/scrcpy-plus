@@ -187,6 +187,43 @@ test('does not send touches before a frame and display size are available', asyn
   assert.deepEqual(f.calls, [])
 })
 
+test('a scale restart drops an old drag and blocks new touches until a frame is painted', async () => {
+  const f = await fixture()
+  await f.draw()
+  f.pointer('pointerdown')
+  f.context.testStore.scale = 0.5
+  await f.client.start()
+  f.pointer('pointermove')
+  f.pointer('pointerup')
+  f.pointer('pointerdown')
+  f.pointer('pointerup')
+  f.context.main.getDisplaySize = async () => ({ width: 542, height: 1206 })
+  await f.draw()
+  f.pointer('pointermove')
+  f.pointer('pointerup')
+  assert.deepEqual(f.calls, [['down', 'device', 542, 1206]])
+  f.pointer('pointerdown')
+  f.pointer('pointerup')
+  assert.deepEqual(f.calls.slice(1), [['down', 'device', 271, 603], ['up', 'device', 271, 603]])
+})
+
+test('only the owning pointer can move or release a gesture, even on lost capture', async () => {
+  const f = await fixture()
+  await f.draw()
+  const pointer = (type, id) => f.listeners[type]({
+    type, pointerId: id, isPrimary: id === 1, button: 0,
+    clientX: id === 1 ? 100 : 240, clientY: id === 1 ? 180 : 400,
+  })
+  pointer('pointerdown', 2)
+  pointer('pointerdown', 1)
+  for (const type of ['pointerdown', 'pointermove', 'pointercancel', 'pointerleave', 'pointerup', 'lostpointercapture']) {
+    pointer(type, 2)
+  }
+  f.listeners.lostpointercapture({ type: 'lostpointercapture', pointerId: 1, clientX: 0, clientY: 0 })
+  pointer('pointerup', 1)
+  assert.deepEqual(f.calls, [['down', 'device', 200, 596], ['up', 'device', 200, 596]])
+})
+
 test('does not send touches when device dimensions are invalid', async () => {
   const f = await fixture({ width: 0, height: 0 })
   await f.draw()

@@ -64,12 +64,19 @@ export async function changeMapping(
 ): Promise<void> {
   const request = [operation, source, destination].join(' ')
   const reply = await boundedExchange(command, request, acknowledgement?.timeoutMs ?? 10000, onDispatch)
+  const { accepted, rejected } = portAcknowledgement(reply, operation, source, destination)
+  acknowledgement?.onReply(accepted || rejected)
+  if (!accepted) throw new Error(reply || 'Unconfirmed HDC port operation')
+}
+
+export function portAcknowledgement(
+  reply: string, operation: 'fport' | 'rport' | 'fport rm', source: string, destination: string,
+) {
   const rejected = /^\s*(?:\[(?:Fail|E\d{6})\]|error:|failed\b)/im.test(reply)
   const text = reply.trim()
   const removed = `Remove forward ruler success, ruler:${source} ${destination}`
-  const accepted = !rejected && (operation === 'fport rm'
+  const accepted = operation === 'fport rm'
     ? text === 'success' || text === removed || text === removed + '.'
-    : /^(?:(?:Forwardport|Reverseport|fport|rport)\s+result:\s*)?OK[.!]?$/.test(text))
-  acknowledgement?.onReply(accepted || rejected)
-  if (!accepted) throw new Error(reply || 'Unconfirmed HDC port operation')
+    : /^(?:(?:Forwardport|Reverseport|fport|rport)\s+result:\s*)?[Oo][Kk][.!]?$/.test(text)
+  return { accepted, rejected }
 }

@@ -85,7 +85,7 @@ function androidFixture(directory, filesystem = fs.promises, localAdb = async ()
     'share/main/lib/util': { getUserDataPath: file => path.join(directory, file), resolveResources: () => path.join(directory, 'server') },
     ...sdkModules,
   }, globals)
-  return { ...api, devices, clients, authentications }
+  return { ...api, devices, clients, authentications, discoverAndroid: async () => (await api.discoverAndroid()).targets, android: api }
 }
 function directory(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plus-source-test-'))
@@ -194,7 +194,7 @@ test('a failed provider preserves devices from other protocols without creating 
   const { getDevices, startSelected } = load('src/main/lib/devices/index.ts', {
     electron: { app: {} }, 'share/main/lib/util': {},
     '../hdc': harmonyDiscovery(async () => { throw new Error('HDC unavailable') }),
-    './android': { discoverAndroid: async () => [{ key: 'android:a', name: 'Phone', platform: 'android', state: 'ready' }] },
+    './android': { discoverAndroid: async () => ({ targets: [{ key: 'android:a', name: 'Phone', platform: 'android', state: 'ready' }] }) },
     './ios-usbmux': { discoverIos: async () => { throw new Error('usbmux unavailable') } },
     '../../window/nativeMirror': { nativeMirrors: { list: () => [] } },
     '../../window/screencast': { listSessions: () => [] },
@@ -317,6 +317,22 @@ test('Android key injection attempts key-up even when key-down acknowledgement f
  f.clients[0].controller.injectKeyCode=async value=>{actions.push(value.action);if(value.action===0)throw Error('lost down response')}
  await assert.rejects(backend.input({type:'key',keyCode:66}),/lost down response/)
  assert.deepEqual(actions,[0,1]);await backend.close()
+})
+test('Android checks automation cancellation after its backend queue drains', async t => {
+  const f = androidFixture(directory(t))
+  const mirror = new f.AndroidMirror({key:'android:a',connectionId:'a'})
+  await mirror.start(() => {}, () => {})
+  const gate = Promise.withResolvers(), lease = new AbortController(), sent = []
+  mirror.inputTail = gate.promise
+  f.clients[0].controller.injectKeyCode = async value => { sent.push(value.action) }
+  const queued = mirror.input({type:'key',keyCode:66}, undefined, lease.signal)
+  lease.abort(Error('lease released'))
+  gate.resolve()
+  await assert.rejects(queued, /lease released/)
+  assert.deepEqual(sent, [])
+  await mirror.input({type:'key',keyCode:66})
+  assert.deepEqual(sent, [0, 1])
+  await mirror.close()
 })
 test('automation geometry is rechecked inside Android input queue while release remains possible',async t=>{
  const f=androidFixture(directory(t)),mirror=new f.AndroidMirror({key:'android:a',connectionId:'a'})
@@ -555,7 +571,7 @@ test('successful iOS discovery reconciles reconnectable windows instead of stopp
   const calls=[]
   const {getDevices}=load('src/main/lib/devices/index.ts',{
     electron:{app:{}},'share/main/lib/util':{},'../hdc':harmonyDiscovery(),
-    './android':{discoverAndroid:async()=>[]},'./ios-usbmux':{discoverIos:async()=>[]},
+    './android':{discoverAndroid:async()=>({targets:[]})},'./ios-usbmux':{discoverIos:async()=>[]},
     '../../window/nativeMirror':{nativeMirrors:{list:()=>[{id:'ios-window',deviceKey:'ios:01234567',platform:'ios'}],reconcileIos:async targets=>calls.push(['reconcile',targets]),stop:async()=>calls.push(['stop'])}},
     '../../window/screencast':{listSessions:()=>[]}
   })
@@ -568,7 +584,7 @@ test('overview IPC routes a USB iPhone to its metadata reader without invoking H
  const api=load('src/main/lib/devices/index.ts',{
    electron:{app:{on(){}}},'share/main/lib/util':{handleEvent:(name,fn)=>handlers.set(name,fn)},
    '../hdc':{...harmonyDiscovery(),deviceEvents:new (require('node:events').EventEmitter)(),getOverview:async()=>{throw Error('must not use HDC')}},
-   './android':{discoverAndroid:async()=>[]},'./ios-usbmux':{discoverIos:async()=>[phone],getIosOverview:async target=>{calls.push(target);return {osVersion:'iOS fixture'}}},
+   './android':{discoverAndroid:async()=>({targets:[]})},'./ios-usbmux':{discoverIos:async()=>[phone],getIosOverview:async target=>{calls.push(target);return {osVersion:'iOS fixture'}}},
    '../../window/nativeMirror':{nativeMirrors:{list:()=>[],reconcileIos:async()=>{}}},
    '../../window/screencast':{listSessions:()=>[]}
  })
@@ -694,6 +710,71 @@ test('cancelled APK phases release the install queue and close only their own ch
     assert.equal(killed, installs + cleaned)
     assert.equal(f.devices[0].closes, 0)
   }
+})
+
+test('desktop drop through Android IPC never installs the next APK for a replacement user', async t => {
+  const root = directory(t), android = androidFixture(root)
+  const lease = await android.acquireAndroidAdb('android:a')
+  t.after(() => lease.release())
+  let user = '12'
+  const sent = [], changed = [], notices = []
+  lease.adb.sync = async () => ({
+    async write({ file }) { for await (const chunk of file) assert.ok(chunk.length) }, async dispose() {},
+  })
+  lease.adb.subprocess = { noneProtocol: { async spawn(command) {
+    const result = packageUserOutput(command, user)
+    if (result) return result
+    if (command.startsWith('pm install')) sent.push(command.split(' ')[3])
+    if (command.startsWith('rm -f')) user = '24'
+    return { output: new ReadableStream({ start(c) { c.enqueue(Buffer.from('Success')); c.close() } }),
+      exited: Promise.resolve(), kill() {} }
+  } } }
+  const handlers = {}
+  const sender = Object.assign(new (require('node:events').EventEmitter)(), { mainFrame: { url: 'http://localhost:8080/' } })
+  load('src/main/lib/devices/androidTools.ts', {
+    electron: { ipcMain: { handle: (name, fn) => handlers[name] = fn } },
+    'share/common/util': { isDev: () => true }, 'share/main/lib/util': {},
+    'share/main/lib/window': { sendAll: (...args) => changed.push(args) },
+    './android': android, './androidApps': {}, './androidInspection': {}, './androidWebviews': {}, './androidStreams': {},
+  }).initAndroidTools(sender)
+  const invoke = name => (...args) => handlers['android:' + name]({ sender, senderFrame: sender.mainFrame }, ...args)
+  const main = { getAndroidInstallUser: invoke('getInstallUser'), installBundle: invoke('installBundle') }
+  const util = load('src/renderer/lib/util.ts', {
+    'common/util': { t: key => key }, 'share/renderer/lib/util': { notify: key => notices.push(key) },
+  }, { main, preload: { getPathForFile: file => file.path } })
+  const items = ['one.apk', 'two.apk', 'three.apk'].map(name => {
+    const file = path.join(root, name)
+    fs.writeFileSync(file, 'test')
+    return { path: file }
+  })
+  await assert.rejects(main.installBundle('android:a', items[0].path), /scope/)
+  assert.equal(await util.installDroppedBundles('android:a', items), true)
+  assert.deepEqual(sent, ['12'])
+  assert.deepEqual(changed, [['bundleInstalled', 'android:a']])
+  assert.deepEqual(notices, ['bundleInstalling', 'bundleInstalled', 'bundleInstalling', 'apkUserChanged'])
+})
+
+test('a last-lease close error preserves both a confirmed APK result and a user-change interruption', async t => {
+  const root = directory(t), file = path.join(root, 'sample.apk')
+  fs.writeFileSync(file, 'fixture')
+  const warnings = [], installs = []
+  let closes = 0
+  const android = androidFixture(root, fs.promises, async () => ({
+    async close() { if (++closes % 2 === 1) throw Error('cleanup failed') },
+    async sync() { return { async write({ file }) { for await (const chunk of file) assert.ok(chunk.length) }, async dispose() {} } },
+    subprocess: { noneProtocol: { async spawn(command) {
+      const result = packageUserOutput(command, '12')
+      if (result) return result
+      if (command.startsWith('pm install')) installs.push(command)
+      return { output: new ReadableStream({ start(c) { c.enqueue(Buffer.from('Success')); c.close() } }),
+        exited: Promise.resolve(), kill() {} }
+    } } },
+  }), { console: { warn: (...args) => warnings.push(args) } })
+  await android.installAndroidApk('android:a', file, undefined, undefined, '12')
+  await assert.rejects(android.installAndroidApk('android:a', file, undefined, undefined, '24'), android.AndroidUserChanged)
+  assert.equal(installs.length, 1)
+  assert.equal(closes, 3)
+  assert.equal(warnings.length, 2)
 })
 
 test('switching Android users during APK upload cancels dispatch and removes the staged APK', async t => {
@@ -867,7 +948,7 @@ test('switching from Harmony to an Android Studio USB device refreshes providers
       if (phase) throw Error('HDC unavailable after unplug')
       return [{ key: 'harmony-phone', name: 'Harmony' }]
     }),
-    './android': f,
+    './android': f.android,
     './ios-usbmux': { discoverIos: async () => [] },
     '../../window/nativeMirror': { nativeMirrors: {
       list: () => [], reconcileIos() {}, start: async target => assert.equal(target.key, 'android:windows'),
@@ -945,7 +1026,7 @@ test('switching HDC servers invalidates a live capture even if the new server li
     electron: { app: { on() {} } },
     'share/main/lib/util': { handleEvent() {} },
     '../hdc': { deviceEvents, ...harmonyDiscovery(async () => [target]) },
-    './android': { discoverAndroid: async () => [] },
+    './android': { discoverAndroid: async () => ({ targets: [] }) },
     './ios-usbmux': { discoverIos: async () => [] },
     '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos: async () => {} } },
     '../../window/screencast': capture,
@@ -990,7 +1071,7 @@ test('device discovery does not restore an old Harmony snapshot while another pl
         return { targets: startedOn ? [] : [target], isCurrent: () => startedOn === generation }
       },
     },
-    './android': { discoverAndroid: () => finishAndroid.promise },
+    './android': { discoverAndroid: async () => ({targets: await finishAndroid.promise}) },
     './ios-usbmux': { discoverIos: async () => [] },
     '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
     '../../window/screencast': { listSessions: () => [], changeServer() {} },
@@ -1025,7 +1106,7 @@ test('an expired Harmony discovery is aborted and cannot be reused by refresh', 
         return signals.length === 1 ? first.promise : snapshot('current-harmony')
       },
     },
-    './android': { discoverAndroid: async () => [] },
+    './android': { discoverAndroid: async () => ({ targets: [] }) },
     './ios-usbmux': { discoverIos: async () => [] },
     '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
     '../../window/screencast': { listSessions: () => [], changeServer() {} },
@@ -1066,7 +1147,7 @@ test('a tracker removal drops its target and preserves healthy peers through pen
         }
       },
     },
-    './android': { discoverAndroid: () => hold ? finishAndroid.promise : Promise.resolve([]) },
+    './android': { discoverAndroid: async () => ({targets: hold ? await finishAndroid.promise : []}) },
     './ios-usbmux': { discoverIos: async () => [] },
     '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
     '../../window/screencast': { listSessions: () => [] },
@@ -1086,4 +1167,45 @@ test('a tracker removal drops its target and preserves healthy peers through pen
   assert.deepEqual(Array.from(result.errors), [])
   assert.equal(api.getCurrentDevice(target.key), undefined)
   assert.equal(api.getCurrentDevice(healthy.key).key, healthy.key)
+})
+
+for (const source of ['usb', 'local']) test('partial Android discovery preserves a mirror missing from ' + source, async t => {
+  let phase = 'online'
+  const read = (which, entries) => {
+    if (which !== source) return entries
+    if (phase === 'failed') throw Error('Enumeration failed')
+    return phase === 'online' ? entries : []
+  }
+  const f = androidFixture(directory(t), fs.promises, undefined, {}, {
+    '@yume-chan/adb-daemon-webusb': { AdbDaemonWebUsbDeviceManager: class {
+      async getDevices() { return read('usb', [{ serial: 'usb', raw: {} }]) }
+    } },
+    './androidServer': { discoverLocalAdb: async () => read('local', [{ serial: 'local', state: 'device' }]) },
+  })
+  const sessions = [], stops = [], key = 'android:' + source
+  const api = load('src/main/lib/devices/index.ts', {
+    electron: { app: {} }, 'share/main/lib/util': {}, '../hdc': harmonyDiscovery(),
+    './android': f.android, './ios-usbmux': { discoverIos: async () => [] },
+    '../../window/nativeMirror': { nativeMirrors: {
+      list: () => sessions, stop: async id => { stops.push(id) }, reconcileIos() {},
+    } },
+    '../../window/screencast': { listSessions: () => [] },
+  })
+  assert.equal((await api.getDevices()).targets.length, 2)
+  sessions.push({ id: 'live', platform: 'android', deviceKey: key })
+  phase = 'failed'
+  for (let refresh = 0; refresh < 2; refresh++) {
+    const result = await api.getDevices()
+    assert.deepEqual(Array.from(result.errors), ['android'])
+    assert.equal(result.targets.length, 1)
+    assert.equal(api.getCurrentDevice(key), undefined)
+    await assert.rejects(api.startSelected(key), /Refresh devices/)
+    assert.deepEqual(stops, [])
+  }
+  phase = 'online'
+  assert.equal((await api.getDevices()).targets.length, 2)
+  assert.deepEqual(stops, [])
+  phase = 'absent'
+  assert.equal((await api.getDevices()).targets.length, 1)
+  assert.deepEqual(stops, ['live'])
 })

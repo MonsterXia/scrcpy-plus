@@ -40,14 +40,20 @@ export function getDevices(): Promise<DeviceDiscovery> {
 async function discover(): Promise<DeviceDiscovery> {
   const providers: {
     name: 'harmony' | 'android' | 'ios'
-    run: () => Promise<{ targets: ITarget[]; isCurrent?: () => boolean; ownsTarget?: (key: string) => boolean }>
+    run: () => Promise<{
+      targets: ITarget[]
+      isCurrent?: () => boolean
+      ownsTarget?: (key: string) => boolean
+      partial?: boolean
+      canConfirmAbsence?: (key: string) => boolean
+    }>
   }[] = [
     { name: 'harmony', async run() {
       const { targets, isCurrent, ownsTarget } = await harmonyTargets()
       return { isCurrent, ownsTarget, targets: targets.map(target => ({ ...target,
         platform: 'harmony' as const, connectionId: target.key, state: target.state || 'ready' as const })) }
     } },
-    { name: 'android', run: async () => ({ targets: await discoverAndroid() }) },
+    { name: 'android', run: discoverAndroid },
     { name: 'ios', run: async () => ({ targets: await discoverIos() }) },
   ]
   const results = await Promise.allSettled(providers.map(provider => provider.run()))
@@ -58,7 +64,8 @@ async function discover(): Promise<DeviceDiscovery> {
       errors.push(name)
       return
     }
-    const { targets: found, ownsTarget } = result.value
+    const { targets: found, ownsTarget, partial, canConfirmAbsence } = result.value
+    if (partial) errors.push(name)
     const items = ownsTarget ? found.filter(({ key }) => ownsTarget(key)) : found
     targets.push(...items)
     if (name === 'ios') {
@@ -67,7 +74,7 @@ async function discover(): Promise<DeviceDiscovery> {
     }
     const online = new Set(items.filter(target => target.state !== 'offline').map(target => target.key))
     for (const session of [...screencast.listSessions(), ...mirrorSessions.list()]) {
-      if (session.platform === name && !online.has(session.deviceKey)) {
+      if (session.platform === name && !online.has(session.deviceKey) && canConfirmAbsence?.(session.deviceKey) !== false) {
         if (session.platform === 'harmony') screencast.closeSession(session.id, true)
         else if (session.platform !== 'ios') void mirrorSessions.stop(session.id).catch(() => console.error('Disconnected session cleanup unconfirmed'))
       }

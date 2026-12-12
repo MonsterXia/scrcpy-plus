@@ -1,8 +1,9 @@
 import { AutomationFault } from '../../../common/automation/protocol'
 import type { InputBackend } from '../input'
+type TouchOperation = (x: number, y: number, onDispatch: () => void) => Promise<void>
 interface TouchLease {
   touch?: { x: number; y: number }
-  driver: { touchDown(x: number,y: number): Promise<void>; touchMove(x: number,y: number): Promise<void>; touchUp(x: number,y: number): Promise<void> }
+  driver: { touchDown: TouchOperation; touchMove: TouchOperation; touchUp: TouchOperation }
 }
 export function harmonyInput(lease: TouchLease, size: { width: number; height: number }, send: { text(text: string,signal: AbortSignal): Promise<void>; key(key: string,signal: AbortSignal): Promise<void>; size?(): Promise<{width:number;height:number}> }, expected?: {width:number;height:number}): InputBackend {
   if (![size.width,size.height].every(n => Number.isInteger(n) && n > 0 && n <= 16384)) throw new AutomationFault('UNAVAILABLE', 'Device display dimensions are unavailable')
@@ -12,14 +13,18 @@ export function harmonyInput(lease: TouchLease, size: { width: number; height: n
   return {
     async touch(action,x,y,signal) {
       signal.throwIfAborted()
+      if (action === 'up' && !lease.touch) return
       if (action !== 'up' && expected && send.size) {
         const current=await send.size()
         signal.throwIfAborted()
         if (current.width!==size.width || current.height!==size.height) throw new AutomationFault('UNAVAILABLE','Display geometry changed; capture a new frame')
       }
       const point = { x: Math.min(size.width-1,Math.round(x*size.width)), y: Math.min(size.height-1,Math.round(y*size.height)) }
-      if (action === 'down' || lease.touch) lease.touch = point
-      await lease.driver[action === 'down' ? 'touchDown' : action === 'move' ? 'touchMove' : 'touchUp'](point.x,point.y)
+      // UiDriver may have to open its control connection before writing.
+      await lease.driver[action === 'down' ? 'touchDown' : action === 'move' ? 'touchMove' : 'touchUp'](point.x,point.y, () => {
+        signal.throwIfAborted()
+        if (action === 'down' || lease.touch) lease.touch = point
+      })
       if (action === 'up') lease.touch = undefined
     },
     // Harmony has no wheel primitive in this driver. The runtime explicitly

@@ -20,7 +20,7 @@ async function loadTargets(client, detectServerPort = async () => undefined, con
   const generations = new Map()
   let latestGeneration = 0
   vm.runInNewContext(code, {
-    module, exports: module.exports, setTimeout: controls.schedule ?? setTimeout,
+    module, exports: module.exports, setTimeout: controls.schedule ?? setTimeout, clearTimeout,
     require(id) {
       if (id === '../../common/automation/protocol') return {}
       if (id === './hdc/serverPort') return { detectServerPort, stopLocalHdcServer: controls.stopServer }
@@ -286,6 +286,63 @@ test('tracker failure keeps the already queued removal notification for the same
   assert.deepEqual(f.notifications, [['main', 'changeTarget']])
 })
 
+test('a cancelled discovery stops waiting for a shared tracker without cancelling another reader', async () => {
+  const opening = Promise.withResolvers()
+  let starts = 0, lists = 0
+  const f = await loadTargets({
+    trackTargets() { starts++; return opening.promise },
+    async listTargets() { lists++; return ['same'] },
+    readParameters: () => parameters(),
+  })
+  const controller = new AbortController()
+  const cancelled = f.getSnapshot(controller.signal)
+  const manual = f.getTargets()
+  await new Promise(resolve => setImmediate(resolve))
+  controller.abort(Error('discovery cancelled'))
+  const result = await Promise.race([
+    cancelled.catch(error => error.message),
+    new Promise(resolve => setImmediate(() => resolve('still waiting'))),
+  ])
+  opening.resolve({ on() {}, end() {} })
+  assert.equal(result, 'discovery cancelled')
+  assert.equal((await manual)[0].key, 'same')
+  assert.deepEqual([starts, lists], [1, 1])
+})
+
+test('a silent tracker times out before the discovery budget and its late connection cannot own the retry', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const opening = Promise.withResolvers()
+  let starts = 0, lists = 0, ends = 0
+  const f = await loadTargets({
+    async trackTargets() { return ++starts === 1 ? opening.promise : { on() {}, end() {} } },
+    async listTargets() { lists++; return ['same'] },
+    readParameters: () => parameters(),
+  })
+  const { getDevices } = require('./helpers/load-automation.cjs')('src/main/lib/devices/index.ts', {
+    electron: {}, 'share/main/lib/util': {}, '../ios-provisioning': {},
+    '../hdc': { getHarmonyTargetSnapshot: f.getSnapshot },
+    './android': { discoverAndroid: async () => ({ targets: [{ key: 'android:ready', platform: 'android' }] }) },
+    './ios-usbmux': { discoverIos: async () => [] },
+    '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
+    '../../window/screencast': { listSessions: () => [] },
+  })
+  const discovery = getDevices()
+  const pending = f.getTargets()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(lists, 0)
+  t.mock.timers.tick(5000)
+  await assert.rejects(pending, /tracker unavailable/)
+  const partial = await discovery
+  assert.deepEqual(partial.errors, ['harmony'])
+  assert.deepEqual(partial.targets.map(item => item.key), ['android:ready'])
+  const replacement = await f.getSnapshot()
+  assert.equal(replacement.targets[0].key, 'same')
+  opening.resolve({ on() {}, end() { ends++ } })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual([starts, lists, ends], [2, 1, 1])
+  assert.ok(replacement.isCurrent())
+})
+
 test('a tracker transport error retires an inventory even when the server address is unchanged', async () => {
   const { EventEmitter } = require('node:events')
   const trackers = []
@@ -536,4 +593,59 @@ test('a foreground HDC daemon with no -s is recognized by its greeting among its
   const listeners = async () => [forwarded.address().port, shortReply.address().port, control.address().port]
   assert.equal(await resolveServerPort('hdc -m', listeners), control.address().port)
   assert.equal(await resolveServerPort('hdc -s 8710 list targets', listeners), undefined)
+})
+
+test('a delayed tracker inventory cannot retire a newer same-key connection', async t => {
+  const { EventEmitter } = require('node:events')
+  const { setImmediate: nextTurn } = require('node:timers/promises')
+  const { Hdc } = require('hdckit')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const client = Hdc.createClient()
+  const replies = []
+  client.connection = async () => ({
+    socket: Object.assign(new EventEmitter(), { destroy() {} }), end() {}, async send() {},
+    readValue() {
+      const pending = Promise.withResolvers()
+      replies.push(pending)
+      return pending.promise
+    },
+  })
+  let keys = ['same', 'keep']
+  const f = await loadTargets({
+    trackTargets: async begin => {
+      const tracker = await client.trackTargets(begin)
+      t.after(() => tracker.end())
+      return tracker
+    },
+    listTargets: async () => keys,
+    readParameters: () => parameters(),
+  }, undefined, { schedule() {} })
+  await nextTurn()
+  replies[0].resolve(Buffer.from(keys.join('\n')))
+  await nextTurn()
+  const removed = []
+  f.deviceEvents.on('remove', key => removed.push(key))
+  const first = await f.getSnapshot()
+  t.mock.timers.tick(1000)
+  await nextTurn()
+  assert.equal(replies.length, 2)
+  keys = ['keep']
+  await f.getSnapshot()
+  keys = ['same', 'keep']
+  const replacement = await f.getSnapshot()
+  assert.notEqual(first.targets[0].connectionGeneration, replacement.targets[0].connectionGeneration)
+  assert.equal(first.targets[1].connectionGeneration, replacement.targets[1].connectionGeneration)
+  replies[1].resolve(Buffer.from('[Empty]'))
+  await nextTurn()
+  assert.deepEqual(removed, ['same'])
+  assert.ok(replacement.ownsTarget('same'))
+  assert.ok(first.ownsTarget('keep'))
+  assert.equal((await f.getSnapshot()).targets[0].connectionGeneration, replacement.targets[0].connectionGeneration)
+  t.mock.timers.tick(1000)
+  await nextTurn()
+  replies[2].resolve(Buffer.from('keep'))
+  await nextTurn()
+  assert.deepEqual(removed, ['same', 'same'])
+  assert.equal(replacement.ownsTarget('same'), false)
+  assert.ok(first.ownsTarget('keep'))
 })

@@ -10,7 +10,8 @@ function fixture(){
    win.hook=controller.attach({target:t,window:win,gui,close:async()=>{win.destroyed=true;win.hook.closed()}});windows.push(win)
  },input:()=>({touch:async phase=>{calls.push(phase)},text:async()=>{},key:async()=>{},scroll:async()=>{}})})
  function present(win,sequence=1){win.meta={sequence,width:2,height:3,capturedAt:Date.now(),rotation:0,generation:1};handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state:'presented',metadata:win.meta})}
- return {controller,windows,present,calls}
+ function report(win,state){handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state})}
+ return {controller,windows,present,calls,report}
 }
 function png(meta){const b=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(b);b.write('IHDR',12);b.writeUInt32BE(meta.width,16);b.writeUInt32BE(meta.height,20);return b}
 test('controller shares GUI and automation ownership and only a presentation makes a session running',async()=>{
@@ -77,6 +78,43 @@ test('transport recovery waits for a fresh presentation and never revives a stop
  await f.controller.sessions.release(a.sessionId,a.leaseId,ctx())
 })
 
+for (const terminal of ['error', 'disconnected', 'stopping']) test(`late renderer restarts cannot override backend ${terminal}`, async () => {
+  const f = fixture(), { sessionId } = await f.controller.start(target.key, ctx()), win = f.windows[0]
+  f.present(win)
+  win.hook.state(terminal)
+  f.report(win, 'starting')
+  f.present(win, 2)
+  assert.equal(f.controller.sessions.get(sessionId).state, terminal)
+  f.report(win, 'error')
+  win.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  f.report(win, 'starting')
+  f.present(win, 3)
+  assert.equal(f.controller.sessions.get(sessionId).state, terminal)
+  await assert.rejects(f.controller.capture(sessionId, {}, ctx()), { code: 'UNAVAILABLE' })
+  if (terminal !== 'stopping') {
+    win.hook.state(terminal === 'error' ? 'starting' : 'connected')
+    assert.equal(f.controller.sessions.get(sessionId).state, 'starting')
+    f.present(win, 4)
+    assert.equal((await f.controller.capture(sessionId, {}, ctx())).frame.sequence, 4)
+  }
+})
+
+test('renderer-only recovery needs a reset, and cannot outlive an identical backend error', async () => {
+  const f = fixture(), { sessionId } = await f.controller.start(target.key, ctx()), win = f.windows[0]
+  f.present(win)
+  f.report(win, 'error')
+  f.present(win, 2)
+  assert.equal(f.controller.sessions.get(sessionId).state, 'error')
+  f.report(win, 'starting')
+  f.present(win, 3)
+  assert.equal((await f.controller.capture(sessionId, {}, ctx())).frame.sequence, 3)
+  f.report(win, 'error')
+  win.hook.state('error')
+  f.report(win, 'starting')
+  f.present(win, 4)
+  assert.equal(f.controller.sessions.get(sessionId).state, 'error')
+})
+
 for (const state of ['unauthorized', 'offline', 'unavailable']) test(`Android ${state} automation start is rejected before opening a session`, async () => {
  const {AutomationController}=load('src/main/automation/controller.ts')
  let opened=false
@@ -101,4 +139,57 @@ test('a capture acknowledgement cannot cross a main-frame navigation', async () 
   win.webContents.send = send
   f.present(win, 2)
   assert.equal((await f.controller.capture(session.sessionId, {}, ctx())).frame.sequence, 2)
+})
+
+for (const retained of ['other client', 'reacquired lease', 'GUI', 'none']) {
+  test(`releasing a lease cancels waiting and queued input with owner: ${retained}`, async () => {
+    const f = fixture()
+    const a = await f.controller.start(target.key, ctx())
+    const win = f.windows[0]
+    if (retained === 'GUI') win.hook.guiOpened()
+    if (retained === 'other client' || retained === 'reacquired lease') await f.controller.start(target.key, ctx('b'))
+    f.present(win)
+    const sent = []
+    const original = win.webContents.send
+    const dispatched = []
+    f.controller.options.perform = async (_, action) => { dispatched.push(action.key) }
+    win.webContents.send = (_, request) => sent.push(request)
+    const press = (key, client) => f.controller.input(a.sessionId, { type: 'key', key }, undefined, ctx(client))
+    const pending = Promise.all(['home', 'back'].map(key => assert.rejects(press(key), error =>
+      error.code === 'UNAUTHORIZED' || (retained === 'none' && error.code === 'UNAVAILABLE'))))
+    await new Promise(setImmediate)
+    assert.equal(sent.length, 1)
+    await f.controller.sessions.releaseLease(a.leaseId, ctx())
+    if (retained === 'reacquired lease') assert.notEqual((await f.controller.start(target.key, ctx())).leaseId, a.leaseId)
+    await pending
+    assert.deepEqual(dispatched, [])
+    assert.equal(sent.length, 1)
+    win.webContents.send = original
+    if (retained === 'other client' || retained === 'reacquired lease') {
+      await press('enter', retained === 'other client' ? 'b' : 'a')
+      assert.deepEqual(dispatched, ['enter'])
+    } else if (retained === 'GUI') await win.hook.input(undefined, async () => {})
+    else assert.equal(win.destroyed, true)
+  })
+}
+
+test('lease cancellation during a swipe still sends touch up and allows the next client', async () => {
+  const f = fixture()
+  const a = await f.controller.start(target.key, ctx())
+  await f.controller.start(target.key, ctx('b'))
+  f.present(f.windows[0])
+  const capture = await f.controller.capture(a.sessionId, {}, ctx())
+  const pressed = Promise.withResolvers()
+  f.controller.options.input = () => ({
+    touch: async (phase, _x, _y, signal) => {
+      f.calls.push([phase, signal.aborted])
+      if (phase === 'down') setImmediate(pressed.resolve)
+    },
+  })
+  const action = f.controller.input(a.sessionId, { type: 'swipe', x: 0, y: 1, toX: 1, toY: 2, durationMs: 500 }, capture.frame.frameId, ctx())
+  await pressed.promise
+  await f.controller.sessions.releaseLease(a.leaseId, ctx())
+  await assert.rejects(action, { code: 'UNAUTHORIZED', outcome: 'unknown' })
+  assert.deepEqual(f.calls, [['down', false], ['up', false]])
+  await f.controller.input(a.sessionId, { type: 'tap', x: 1, y: 1 }, capture.frame.frameId, ctx('b'))
 })

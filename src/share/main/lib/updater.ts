@@ -41,6 +41,7 @@ export function checkUpdate() {
     focusUpdateWindow()
     return checking
   }
+  const includePrerelease = autoUpdater.allowPrerelease
   let closed = false
   let selected: ReleaseInfo | undefined
   let status: UpdateState['status'] = 'checking'
@@ -173,7 +174,7 @@ export function checkUpdate() {
     if (pendingCheck) await pendingCheck.catch(() => {})
     if (pendingDownload) await pendingDownload
     if (closed) return null
-    const end = beginReleaseCheck()
+    const end = beginReleaseCheck(includePrerelease)
     let result: ReturnType<typeof autoUpdater.checkForUpdates>
     try { result = autoUpdater.checkForUpdates() }
     catch (error) { end(); throw error }

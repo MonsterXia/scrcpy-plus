@@ -17,7 +17,7 @@ function fixture({ releases = [], beta = false, platform = 'darwin', channel = '
   vm.runInNewContext(transformSync(fs.readFileSync('src/main/lib/ReleaseProvider.ts', 'utf8'), { loader: 'ts', format: 'cjs' }).code, {
     module, exports: module.exports, require: id => id === './releasePage' ? loadPageParser() : id.endsWith('package.json') ? require('../package.json') : require(id), URL, setTimeout, clearTimeout, ...clock,
   })
-  const updater = new AppUpdater(undefined, { version: current, isPackaged: false })
+  const updater = new AppUpdater(undefined, { version: current, isPackaged: false, whenReady: () => Promise.resolve() })
   updater.channel = channel
   updater.allowPrerelease = beta
   updater.allowDowngrade = false
@@ -103,6 +103,26 @@ test('malformed release records fail instead of being treated as stable', async 
   await assert.rejects(f.provider.getLatestVersion(), /Invalid release/)
 })
 
+for (const beta of [false, true]) test(`Beta=${beta} is fixed while AppUpdater waits for its staging ID`, async () => {
+  const f = fixture({ beta, releases: [release('v1.0.4'), release('v1.0.5-beta.1', true)] })
+  const gate = Promise.withResolvers()
+  f.updater.logger = null
+  f.updater.forceDevUpdateConfig = true
+  f.updater.autoDownload = false
+  f.updater.stagingUserIdPromise = { value: gate.promise }
+  f.updater.clientPromise = Promise.resolve(f.provider)
+  const end = f.begin(f.updater.allowPrerelease)
+  try {
+    const check = f.updater.checkForUpdates()
+    await new Promise(setImmediate)
+    assert.equal(f.requests.length, 0)
+    f.updater.allowPrerelease = !beta
+    gate.resolve('fixture')
+    assert.equal((await check).updateInfo.version, beta ? '1.0.5-beta.1' : '1.0.4')
+  } finally { end() }
+  assert.equal((await f.provider.getLatestVersion()).version, beta ? '1.0.4' : '1.0.5-beta.1')
+})
+
 test('changing Beta preference during a request cannot mix policies across release pages', async () => {
   const f = fixture({ pages: [Array.from({ length: 100 }, () => release('v1.0.3')), [release('v2.0.0-rc.1', true)]] })
   const task = f.provider.getLatestVersion()
@@ -150,7 +170,7 @@ for (const fail of [false, true]) {
 
 test('cancelling before AppUpdater enters the provider prevents any network request', async () => {
   const f = fixture({ releases: [release('v1.0.3')] })
-  const end = f.begin()
+  const end = f.begin(f.updater.allowPrerelease)
   f.cancel()
   await assert.rejects(f.provider.getLatestVersion(), /cancel/i)
   assert.equal(f.requests.length, 0)

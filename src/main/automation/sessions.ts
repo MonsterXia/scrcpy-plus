@@ -7,7 +7,7 @@ import type { AutomationContext } from '../../common/automation/protocol'
 export type SessionState = 'starting' | 'authorizing' | 'waiting' | 'running' | 'disconnected' | 'error' | 'stopping' | 'stopped'
 export interface SessionInfo { sessionId: string; deviceKey: string; platform: string; name: string; state: SessionState; revision: number }
 export interface SessionControls { close(): Promise<void>; hide(): void; show(): void }
-interface Lease { leaseId: string; clientId: string; active: boolean }
+interface Lease { leaseId: string; clientId: string; active: boolean; input: AbortController }
 interface Entry { info: SessionInfo; controls: SessionControls; gui: boolean; leases: Map<string, Lease>; released: Map<string, { lease: Lease; at: number }>; stoppedAt?: number; stopping?: Promise<void>; cleanup?: Promise<void> }
 export class AutomationSessions {
   private entries = new Map<string, Entry>()
@@ -72,9 +72,10 @@ export class AutomationSessions {
   }
   requireLease(id: string, clientId: string) {
     const entry = this.entry(id)
-    if (!entry.leases.get(clientId)?.active) throw new AutomationFault('UNAUTHORIZED', 'Client does not hold this session')
+    const lease = entry.leases.get(clientId)
+    if (!lease?.active) throw new AutomationFault('UNAUTHORIZED', 'Client does not hold this session')
     if (entry.info.state === 'stopping' || entry.info.state === 'stopped' || entry.cleanup) throw new AutomationFault('UNAVAILABLE', 'Session is not active')
-    return { ...entry.info }
+    return { ...entry.info, inputSignal: lease.input.signal }
   }
   async start(target: ITarget, context: AutomationContext, open: () => Promise<unknown>) {
     this.claimants.set(target.key, (this.claimants.get(target.key) || 0) + 1)
@@ -108,13 +109,18 @@ export class AutomationSessions {
     checkContext(context)
     if (['stopping','stopped'].includes(entry.info.state) || entry.stopping || entry.cleanup) throw new AutomationFault('BUSY', 'Session cleanup is in progress')
     let lease = entry.leases.get(context.clientId)
-    if (!lease?.active) { lease = { leaseId: randomUUID(), clientId: context.clientId, active: true }; entry.leases.set(context.clientId, lease) }
+    if (!lease?.active) {
+      lease = { leaseId: randomUUID(), clientId: context.clientId, active: true, input: new AbortController() }
+      entry.leases.set(context.clientId, lease)
+    }
     return { ...entry.info, leaseId: lease.leaseId, created }
   }
   terminate(id: string) { return this.closeEntry(this.entry(id)) }
   private closeEntry(entry: Entry) {
     if (entry.stopping) return entry.stopping
     this.setState(entry.info.sessionId, 'stopping')
+    // Keep ownership until close is confirmed, but stop input immediately.
+    for (const lease of entry.leases.values()) this.revokeInput(lease)
     // Retain an in-flight close after the caller's bounded wait expires. A
     // second release joins it; it must not overlap a second backend teardown.
     if (!entry.cleanup) {
@@ -131,11 +137,15 @@ export class AutomationSessions {
     }).finally(() => { clearTimeout(timer); entry.stopping = undefined })
     return entry.stopping
   }
+  private revokeInput(lease: Lease) {
+    lease.input.abort(new AutomationFault('UNAUTHORIZED', 'Input lease was released'))
+  }
   private retire(entry: Entry, lease: Lease) {
     if (!lease.active) return
     lease.active = false
     if (entry.leases.get(lease.clientId) === lease) entry.leases.delete(lease.clientId)
     entry.released.set(lease.leaseId, { lease, at: this.now() })
+    this.revokeInput(lease)
   }
   async release(id: string, leaseId: string, context: AutomationContext) {
     checkContext(context)

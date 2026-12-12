@@ -1,8 +1,4 @@
-import {
-    AsyncOperationManager,
-    PromiseResolver,
-    delay,
-} from "@yume-chan/async";
+import { PromiseResolver, delay } from "@yume-chan/async";
 import {
     getUint32LittleEndian,
     setUint32LittleEndian,
@@ -78,9 +74,11 @@ export interface AdbPacketDispatcherOptions {
     readTimeLimit?: number | undefined;
 }
 
-interface SocketOpenResult {
-    remoteId: number;
-    availableWriteBytes: number;
+interface PendingOpen {
+    service: string;
+    result: PromiseResolver<AdbSocket>;
+    sent: boolean;
+    socket?: AdbSocket;
 }
 
 /**
@@ -96,7 +94,8 @@ interface SocketOpenResult {
 export class AdbPacketDispatcher implements Closeable {
     // ADB socket id starts from 1
     // (0 means open failed)
-    readonly #initializers = new AsyncOperationManager(1);
+    #nextId = 1;
+    readonly #pending = new Map<number, PendingOpen>();
     /**
      * Socket local ID to the socket controller.
      */
@@ -141,7 +140,11 @@ export class AdbPacketDispatcher implements Closeable {
                     ) => {
                         switch (packet.command) {
                             case AdbCommand.Close:
-                                await this.#handleClose(packet);
+                                // A CLSE reply can queue behind a pending USB OUT.
+                                // Keep reading other sockets and transport EOF.
+                                this.#handleClose(packet).catch((e) => {
+                                    controller.error(e);
+                                });
                                 break;
                             case AdbCommand.Okay:
                                 await this.#handleOkay(packet);
@@ -194,18 +197,15 @@ export class AdbPacketDispatcher implements Closeable {
 
     async #handleClose(packet: AdbPacketData) {
         // If the socket is still pending
-        if (
-            packet.arg0 === 0 &&
-            this.#initializers.reject(
-                packet.arg1,
-                new Error("Socket open failed"),
-            )
-        ) {
+        const pending = this.#pending.get(packet.arg1);
+        if (packet.arg0 === 0 && pending && !pending.socket) {
             // Device failed to create the socket
             // (unknown service string, failed to execute command, etc.)
             // it doesn't break the connection,
             // so only reject the socket creation promise,
             // don't throw an error here.
+            this.#pending.delete(packet.arg1);
+            pending.result.reject(new Error("Socket open failed"));
             return;
         }
 
@@ -220,12 +220,11 @@ export class AdbPacketDispatcher implements Closeable {
         const socket = this.#sockets.get(packet.arg1);
         if (socket) {
             this.#sockets.delete(packet.arg1);
-            try {
-                await socket.close();
-            } finally {
-                socket.dispose();
-            }
-            return;
+            const reply = socket.close(true);
+            // close(true) starts draining already received WRTE packets
+            // synchronously. The peer has closed even if our reply stalls.
+            socket.dispose();
+            return reply;
         }
 
         // TODO: adb: is double closing an socket a catastrophic error?
@@ -251,13 +250,21 @@ export class AdbPacketDispatcher implements Closeable {
             ackBytes = Infinity;
         }
 
-        if (
-            this.#initializers.resolve(packet.arg1, {
+        const pending = this.#pending.get(packet.arg1);
+        if (pending && !pending.socket) {
+            // USB IN and OUT complete independently. Register synchronously
+            // so the very next WRTE (or CLSE) can find this socket.
+            const controller = new AdbDaemonSocketController({
+                dispatcher: this,
+                localId: packet.arg1,
                 remoteId: packet.arg0,
+                localCreated: true,
+                service: pending.service,
                 availableWriteBytes: ackBytes,
-            } satisfies SocketOpenResult)
-        ) {
-            // Device successfully created the socket
+            });
+            this.#sockets.set(packet.arg1, controller);
+            pending.socket = controller.socket;
+            if (pending.sent) pending.result.resolve(pending.socket);
             return;
         }
 
@@ -296,11 +303,7 @@ export class AdbPacketDispatcher implements Closeable {
     }
 
     async #handleOpen(packet: AdbPacketData) {
-        // Allocate a local ID for the socket from `#initializers`.
-        // `AsyncOperationManager` doesn't directly support returning the next ID,
-        // so use `add` + `resolve` to simulate this
-        const [localId] = this.#initializers.add<number>();
-        this.#initializers.resolve(localId, undefined);
+        const localId = this.#nextId++;
 
         const remoteId = packet.arg0;
         let availableWriteBytes = packet.arg1;
@@ -372,12 +375,14 @@ export class AdbPacketDispatcher implements Closeable {
 
         const promises: Promise<void>[] = [
             (async () => {
-                await socket.enqueue(packet.payload);
-                await this.#sendOkay(
-                    packet.arg1,
-                    packet.arg0,
-                    packet.payload.length,
-                );
+                const received = await socket.enqueue(packet.payload);
+                if (received && this.#sockets.get(packet.arg1) === socket) {
+                    await this.#sendOkay(
+                        packet.arg1,
+                        packet.arg0,
+                        packet.payload.length,
+                    );
+                }
                 handled = true;
             })(),
         ];
@@ -386,7 +391,7 @@ export class AdbPacketDispatcher implements Closeable {
             promises.push(
                 (async () => {
                     await delay(this.options.readTimeLimit!);
-                    if (!handled) {
+                    if (!handled && this.#sockets.get(packet.arg1) === socket) {
                         throw new Error(
                             `readable of \`${socket.service}\` has stalled for ${this.options.readTimeLimit} milliseconds`,
                         );
@@ -405,28 +410,35 @@ export class AdbPacketDispatcher implements Closeable {
             service += "\0";
         }
 
-        const [localId, initializer] =
-            this.#initializers.add<SocketOpenResult>();
+        const localId = this.#nextId++;
+        const result = new PromiseResolver<AdbSocket>();
+        const pending: PendingOpen = { service, result, sent: false };
+        this.#pending.set(localId, pending);
+        // Keep the request cancellable by transport teardown even if OKAY
+        // has arrived but the USB OUT completion is still pending.
+        void this.sendPacket(
+            AdbCommand.Open, localId, this.options.initialDelayedAckBytes, service,
+        ).then(() => {
+            if (!this.#pending.has(localId)) return;
+            pending.sent = true;
+            if (pending.socket) result.resolve(pending.socket);
+        }, result.reject);
         try {
-            const [{ remoteId, availableWriteBytes }] = await Promise.all([
-                initializer,
-                this.sendPacket(AdbCommand.Open, localId, this.options.initialDelayedAckBytes, service),
-            ]);
+            const socket = await result.promise;
             if (this.#closed || this.#closing) throw new Error("ADB transport closed");
-            const controller = new AdbDaemonSocketController({
-                dispatcher: this,
-                localId,
-                remoteId,
-                localCreated: true,
-                service,
-                availableWriteBytes,
-            });
-            this.#sockets.set(localId, controller);
-            return controller.socket;
+            return socket;
         } catch (error) {
-            this.#initializers.reject(localId, error instanceof Error ? error : new Error(String(error)));
+            this.#sockets.get(localId)?.dispose();
+            this.#sockets.delete(localId);
             throw error;
+        } finally {
+            this.#pending.delete(localId);
         }
+    }
+
+    #rejectPending(error: Error) {
+        for (const { result } of this.#pending.values()) result.reject(error);
+        this.#pending.clear();
     }
 
     addReverseTunnel(service: string, handler: AdbIncomingSocketHandler) {
@@ -475,7 +487,7 @@ export class AdbPacketDispatcher implements Closeable {
 
     async #close() {
         if (this.#closed) return;
-        this.#initializers.rejectAll(new Error("ADB transport closed"));
+        this.#rejectPending(new Error("ADB transport closed"));
         try {
             // Send CLSE on a live transport before releasing its output.
             await Promise.all(Array.from(this.#sockets.values(), (socket) => socket.close()));
@@ -493,7 +505,7 @@ export class AdbPacketDispatcher implements Closeable {
     #dispose(error?: unknown) {
         if (this.#closed) return;
         this.#closed = true;
-        this.#initializers.rejectAll(new Error("ADB transport disconnected", { cause: error }));
+        this.#rejectPending(new Error("ADB transport disconnected", { cause: error }));
         for (const socket of this.#sockets.values()) {
             socket.dispose();
         }

@@ -1,4 +1,4 @@
-// Read-only review probes for 40db0801. Run from the repository root.
+// Read-only probes for the 40db0801 review and its fixes. Run from the repository root.
 // All devices, account actions, windows and release requests are simulated.
 // Pass an iOS helper directory to additionally check its real manifest.
 const { EventEmitter } = require('node:events')
@@ -49,7 +49,8 @@ async function checkLease(reacquire) {
   const released = controller.sessions.leases('a').length === 0
   const newLease = reacquire && (await controller.start(target.key, ctx('a'))).leaseId !== a.leaseId
   while (requests.length) {
-    handlers.get('automationFrameResult')(event, requests.shift().requestId, { ok: true, metadata })
+    try { handlers.get('automationFrameResult')(event, requests.shift().requestId, { ok: true, metadata }) }
+    catch (error) { if (error.code !== 'NOT_FOUND') throw error } // A revoked lease expires pending IPC.
     await new Promise(setImmediate)
   }
   return { released, newLease, results: await Promise.all(work), actions }
@@ -102,7 +103,7 @@ async function checkChannel() {
       return 'version: ' + version + '\nfiles:\n  - url: fixture.zip\n    sha512: fixture\n'
     } },
   }))
-  const end = beginReleaseCheck()
+  const end = beginReleaseCheck(updater.allowPrerelease)
   try {
     const check = updater.checkForUpdates()
     await new Promise(setImmediate)

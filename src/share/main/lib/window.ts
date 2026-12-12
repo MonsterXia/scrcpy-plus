@@ -73,15 +73,14 @@ export function sendAll(channel: string, ...args: unknown[]) {
   for (const name of namedWindows.keys()) sendTo(name, channel, ...args)
 }
 
-export function loadPage(win: MirrorWindow, query: Record<string, string> = {}): void {
+export function loadPage(win: MirrorWindow, query: Record<string, string> = {}): Promise<void> {
   const contents = pageContents(win)
   if (isDev()) {
     // Renderer getUrlParam uses decodeURIComponent and expects spaces as %20.
     const search = new URLSearchParams(query).toString().replace(/\+/g, '%20')
-    void contents.loadURL('http://localhost:8080/' + (search ? '?' + search : ''))
-  } else {
-    void contents.loadFile(join(__dirname, '../renderer/index.html'), { query })
+    return contents.loadURL('http://localhost:8080/' + (search ? '?' + search : ''))
   }
+  return contents.loadFile(join(__dirname, '../renderer/index.html'), { query })
 }
 
 interface SavedWindow {

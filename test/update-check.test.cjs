@@ -7,7 +7,7 @@ const fs = require('node:fs')
 const vm = require('node:vm')
 
 function fixture(check, { platform = 'win32', arch = 'x64', packaged = true, download, installWindows } = {}) {
-  const states = [], opened = []
+  const states = [], opened = [], channels = []
   const autoUpdater = new EventEmitter()
   let checks = 0, action, closes = 0, cancellations = 0, focused = 0
   let windowOpen = false, windows = 0
@@ -36,7 +36,7 @@ function fixture(check, { platform = 'win32', arch = 'x64', packaged = true, dow
         installWindowsUpdate: async (...args) => { installs.push(args); await installWindows?.() },
       }
       if (id.endsWith('/updateDownload')) return { downloadInstaller: (updater, executor, installer, token) => updater.downloadUpdate(token) }
-      if (id.endsWith('/ReleaseProvider')) return { getReleaseExecutor: () => ({}), beginReleaseCheck: () => () => {}, cancelReleaseChecks: () => cancellations++ }
+      if (id.endsWith('/ReleaseProvider')) return { getReleaseExecutor: () => ({}), beginReleaseCheck: beta => { channels.push(beta); return () => {} }, cancelReleaseChecks: () => cancellations++ }
       if (id === 'semver' || id === 'builder-util-runtime') return require(id)
       if (id === 'licia/isMac') return true
       if (id.endsWith('package.json')) return require('../package.json')
@@ -44,7 +44,7 @@ function fixture(check, { platform = 'win32', arch = 'x64', packaged = true, dow
     },
   })
   module.exports.init()
-  return { api: module.exports, states, opened, installs, autoUpdater, action: value => action(value),
+  return { api: module.exports, states, opened, installs, channels, autoUpdater, action: value => action(value),
     destroyWindow: () => { windowOpen = false; return action('close') }, windows: () => windows,
     checks: () => checks, closes: () => closes, cancellations: () => cancellations, focused: () => focused }
 }
@@ -183,11 +183,14 @@ test('closing during download cancels it and a new check waits for stale progres
   await f.action('download')
   f.action('close'); await first
   assert.equal(token.cancelled, true)
+  f.autoUpdater.allowPrerelease = true
   const second = f.api.checkUpdate()
+  f.autoUpdater.allowPrerelease = false
   f.autoUpdater.emit('download-progress', { percent: 100 })
   assert.equal(f.checks(), 1)
   assert.equal(f.states.at(-1).status, 'checking')
   finish([]); await flush()
+  assert.equal(f.channels[1], true)
   assert.equal(f.states.at(-1).status, 'available')
   assert.equal(f.autoUpdater.listenerCount('download-progress'), 0)
   f.action('close'); await second

@@ -85,36 +85,47 @@ function Filter({ value, change }: { value: string; change: (value: string) => v
 const Files = observer(function Files({ deviceKey }: { deviceKey: string }) {
   const run = useDeviceRequests(deviceKey)
   const [apps, setApps] = useState<IosAppRow[]>([])
-  const [bundleId, setBundle] = useState('')
-  const [path, setPath] = useState('/')
+  const [location, setLocation] = useState({ bundleId: '', path: '/', removed: false })
+  const { bundleId, path } = location
+  const setPath = (path: string) => setLocation({ bundleId, path, removed: false })
   const [revision, setRevision] = useState(0)
-  const [files, setFiles] = useState<IosFileRow[]>([])
-  const [error, setError] = useState('')
+  const [listing, setListing] = useState<{ location: typeof location; revision: number; files: IosFileRow[]; error?: string }>()
+  const current = listing?.location === location && listing.revision === revision ? listing : undefined
+  const { files = [], error } = current ?? {}
+  const busy = !current
   const [appError, setAppError] = useState('')
-  const [busy, setBusy] = useState(true)
   useEffect(() => {
     let active = true
     setAppError('')
-    void run({ op: 'apps' }).then(list => { if (active) setApps(list.filter(app => app.fileSharing)) })
+    const id = window.crypto.randomUUID()
+    void run({ op: 'apps' }, id).then(list => {
+      if (!active) return
+      const shared = list.filter(app => app.fileSharing)
+      setApps(shared)
+      // The user may have changed folders while the catalog was in flight.
+      setLocation(selected => selected.bundleId && !shared.some(app => app.bundleId === selected.bundleId)
+        ? { bundleId: '', path: '/', removed: true } : selected)
+    })
       .catch(cause => { if (active) setAppError(String(cause)) })
-    return () => { active = false }
+    return () => { active = false; void main.cancelIosWorkspace(id).catch(() => {}) }
   }, [run, revision])
   useEffect(() => {
     let active = true
     const id = window.crypto.randomUUID()
-    setBusy(true)
-    setFiles([])
-    setError('')
+    const { bundleId, path } = location
     void run({ op: 'files', path, ...(bundleId ? { bundleId } : {}) }, id)
-      .then(list => { if (active) setFiles(list.sort((a, b) => Number(b.isDirectory) - Number(a.isDirectory) || a.name.localeCompare(b.name))) })
-      .catch(cause => { if (active) setError(String(cause)) })
-      .finally(() => { if (active) setBusy(false) })
+      .then(files => {
+        if (!active) return
+        files.sort((a, b) => Number(b.isDirectory) - Number(a.isDirectory) || a.name.localeCompare(b.name))
+        setListing({ location, revision, files })
+      })
+      .catch(cause => { if (active) setListing({ location, revision, files: [], error: String(cause) }) })
     return () => { active = false; void main.cancelIosWorkspace(id).catch(() => {}) }
-  }, [run, bundleId, path, revision])
+  }, [run, location, revision])
   return <section className={Style.page} data-ios-tool="shell">
     <h1>{t('iosDeviceFiles')}</h1><p>{t('iosToolsFilesHint')}</p>
     <div className={Style.toolbar}>
-      <select aria-label={t('iosToolsLocation')} value={bundleId} onChange={e => { setBundle(e.target.value); setPath('/') }}>
+      <select aria-label={t('iosToolsLocation')} value={bundleId} onChange={e => setLocation({ bundleId: e.target.value, path: '/', removed: false })}>
         <option value="">{t('iosToolsMedia')}</option>
         {apps.map(app => <option key={app.bundleId} value={app.bundleId}>{app.name} ({app.bundleId})</option>)}
       </select>
@@ -122,6 +133,7 @@ const Files = observer(function Files({ deviceKey }: { deviceKey: string }) {
       <button disabled={busy} onClick={() => setRevision(n => n + 1)}>{t('refresh')}</button>
     </div>
     <code>{path}</code>
+    {location.removed && <p role="status">{t('iosToolsLocationRemoved')}</p>}
     {(error || appError) && <p role="alert">{deviceErrorText(error || appError)}</p>}
     {busy ? <p role="status">{t('iosToolsLoading')}</p> : !error && !files.length ? <p>{t('iosToolsEmpty')}</p> :
       <ul>{files.map(file => <li key={file.name}>

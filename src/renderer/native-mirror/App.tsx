@@ -5,26 +5,13 @@ import type { MirrorSession, NativeMirrorFrame, NativeMirrorInfo, NativeMirrorIn
 import { t } from 'common/util'
 import H264Decoder from '../screencast/lib/H264Decoder'
 import { isFileDrop, notify } from 'share/renderer/lib/util'
-import escape from 'licia/escape'
+import { installDroppedApks } from '../lib/util'
 import Style from './App.module.scss'
 import StatusStyle from '../components/MirrorStatus.module.scss'
 import Toolbar from './Toolbar'
 import IosSetup from './IosSetup'
 import StatusCard, { StatusIcon } from '../components/MirrorStatus'
 import { NativeInputFlow } from './NativeInputFlow'
-
-async function installDroppedApk(file: File) {
-  try {
-    const filePath = preload.getPathForFile(file)
-    if (!filePath) throw new Error('Missing local file')
-    notify(escape(t('bundleInstalling', { path: file.name })), { icon: 'info' })
-    await main.nativeMirrorInstallApk(filePath)
-    notify(escape(t('bundleInstalled', { path: file.name })), { icon: 'success' })
-  } catch (error) {
-    console.error('APK installation failed', error)
-    notify(escape(t('apkInstallFailed', { name: file.name })), { icon: 'error' })
-  }
-}
 
 function statusLabel(state: string, issue?: MirrorSession['connectionIssue'], wasConnected = false) {
   switch (state) {
@@ -87,6 +74,7 @@ export default observer(function App() {
     let decoderGeometry: number | undefined
     let hasFrame = false, lastFit = '', format = '', rotation = 0
     let frameTail = Promise.resolve(), generation = 0
+    const terminal = () => ['error', 'disconnected', 'stopping'].includes(connectionState)
     const invalidate = (state: 'starting' | 'disconnected' | 'error') => {
       connectionState = state
       generation++; display.current = undefined; hasFrame = false; format = ''
@@ -108,13 +96,20 @@ export default observer(function App() {
     // Wrapped status text and platform titlebars change the non-video inset.
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(fitCanvas)
     if (canvas.current) observer?.observe(canvas.current)
+    const pausePresentation = () => {
+      // The stream can resume at its next keyframe without a transport reset.
+      // Invalidate old observations, but keep the live source eligible to present.
+      display.current = undefined
+      frames.reset()
+      setError('plusNativeDecodeError')
+    }
     const createDecoder = (geometryEpoch?: number) => {
       const epoch = generation
       let painted = false
-      return new H264Decoder(frame => {
+      const instance = new H264Decoder(frame => {
       try {
         const element = canvas.current
-        if (!active || epoch !== generation || geometryEpoch !== decoderGeometry || !element) return
+        if (!active || terminal() || epoch !== generation || instance !== decoder || !element) return
         if (element.width !== frame.displayWidth || element.height !== frame.displayHeight) {
           element.width = frame.displayWidth; element.height = frame.displayHeight
         }
@@ -138,17 +133,19 @@ export default observer(function App() {
       } finally { frame.close() }
     }, error => {
       console.error('Native video decode failed', error)
-      if (active && epoch === generation) {
-        display.current = undefined; frames.reset('error'); setError('plusNativeDecodeError')
+      if (active && !terminal() && epoch === generation && instance === decoder) {
+        painted = false
+        pausePresentation()
         if (usbInput) void main.nativeMirrorVideo(false, 'decode-error').catch(() => {})
       }
     })
+      return instance
     }
     const unsubscribeFrame = main.on('nativeMirrorFrame', (packet: NativeMirrorFrame) => {
       if (!active || packet.sessionId !== id) return
       const epoch = generation
       frameTail = frameTail.then(async () => {
-        if (!active || epoch !== generation) return
+        if (!active || terminal() || epoch !== generation) return
         const nextFormat = packet.format || 'h264'
         if (packet.format === 'png' && pendingVideoPaint && videoPainted) return
         if (format !== nextFormat) {
@@ -162,7 +159,7 @@ export default observer(function App() {
           const bitmap = await createImageBitmap(new Blob([new Uint8Array(packet.data)], { type: 'image/png' }))
           try {
             const element = canvas.current
-            if (!active || epoch !== generation || !element || (pendingVideoPaint && videoPainted)) return
+            if (!active || terminal() || epoch !== generation || !element || (pendingVideoPaint && videoPainted)) return
             element.width = bitmap.width; element.height = bitmap.height
             const context = element.getContext('2d')
             if (context) {
@@ -183,7 +180,7 @@ export default observer(function App() {
           // This native decoder uses the packet sequence as its output token.
           decoder.push(packet.data, { timestamp: packet.sequence, config: packet.config, keyFrame: packet.keyFrame })
         }
-      }).catch(() => { if (active && epoch === generation) { display.current = undefined; frames.reset('error'); setError('plusNativeDecodeError') } })
+      }).catch(() => { if (active && !terminal() && epoch === generation) pausePresentation() })
         .finally(() => { void main.nativeMirrorAck(packet.sequence).catch(() => {}) })
     })
     const unsubscribeState = main.on('nativeMirrorState', (session: MirrorSession) => {
@@ -209,6 +206,7 @@ export default observer(function App() {
       try {
         const value = await main.nativeMirrorInfo()
         if (!active) return
+        connectionState = value.state
         id = value.id; usbInput = value.target.platform === 'ios' && value.target.transport === 'usb'; androidInput = value.target.platform === 'android'; setInfo(value); setStatus(value.state); setConnectionIssue(value.connectionIssue)
         pendingVideoPaint = value.videoMode === 'video-starting'
         setVideoMode(value.videoMode || 'screenshot')
@@ -273,7 +271,7 @@ export default observer(function App() {
       const apks = Array.from(event.dataTransfer.files).filter(file => file.name.toLowerCase().endsWith('.apk'))
       if (!apks.length) notify(t('apkDropUnsupported'), { icon: 'error' })
       else if (status !== 'running') notify(t('apkDropNotConnected'), { icon: 'error' })
-      else apks.forEach(file => void installDroppedApk(file))
+      else void installDroppedApks(apks)
     }}>
     {iosUsb && setupDialog && <IosSetup repairing={connectionIssue === 'ios-wda-stalled'}
       dismissWhenIdle={setupDialog === 'recovery' && status === 'running'}
@@ -300,8 +298,8 @@ export default observer(function App() {
       }} onHome={() => send({ type: 'key', keyCode: 3 })} onSetup={() => setSetupDialog(status === 'running' ? 'settings' : 'recovery')} />}
     <canvas ref={canvas} width={480} height={800} className={Style.canvas} data-unavailable={status !== 'running'} tabIndex={interactive ? 0 : -1}
       aria-label={t(interactive ? 'plusInteractiveScreen' : 'plusViewOnly')}
-      aria-description={android ? t('plusAndroidToolbarShortcut') : undefined}
-      title={android ? t('plusAndroidToolbarShortcut') : undefined}
+      aria-description={interactive ? t('mirrorToolbarShortcut') : undefined}
+      title={interactive ? t('mirrorToolbarShortcut') : undefined}
       onPointerDown={event => {
         if (!interactive || status !== 'running' || !event.isPrimary || event.button !== 0) return
         const p = point(event); if (!p) return
@@ -323,7 +321,7 @@ export default observer(function App() {
       }}
       onKeyDown={event => {
         if (!interactive || event.nativeEvent.isComposing) return
-        if (android && event.key === 'Tab' && event.shiftKey) {
+        if (event.key === 'Tab' && event.shiftKey) {
           event.preventDefault()
           toolsToggle.current?.focus()
           return

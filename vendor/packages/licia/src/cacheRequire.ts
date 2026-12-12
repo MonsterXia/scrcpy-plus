@@ -30,15 +30,13 @@ interface ModuleHost {
     wrap(source: string): string
 }
 interface Script {
-    cachedData?: Uint8Array
-    cachedDataProduced?: boolean
+    createCachedData(): Uint8Array
     cachedDataRejected?: boolean
     runInThisContext(options: object): (...args: unknown[]) => unknown
 }
 interface BlobCache {
     get(key: string): Uint8Array | undefined
-    set(key: string, data: Uint8Array | undefined): void
-    delete(key: string): void
+    set(key: string, data: Uint8Array): void
     save(): void
 }
 
@@ -46,11 +44,15 @@ declare function require(id: 'module'): ModuleHost
 declare function require(id: 'fs'): { existsSync(path: string): boolean; readFileSync(path: string, encoding: 'utf8'): string }
 declare function require(id: 'path'): { resolve(...segments: string[]): string; dirname(path: string): string }
 declare function require(id: 'vm'): { Script: new (source: string, options: object) => Script }
+declare function require(id: 'node:crypto'): { createHash(name: string): {
+    update(text: string, encoding: string): { digest(): Uint8Array }
+} }
+declare function require(id: 'node:v8'): { cachedDataVersionTag(): number }
 declare function require(id: 'os'): { tmpdir(): string }
 declare const module: unknown
 declare const global: unknown
-declare const Buffer: unknown
-declare const process: { mainModule?: LoadedModule; once(event: 'exit', listener: () => void): void }
+declare const Buffer: { concat(parts: Uint8Array[]): Uint8Array }
+declare const process: { version: string; mainModule?: LoadedModule; once(event: 'exit', listener: () => void): void }
 
 const defaultOptions = { requirePath: true, code: false, compileCache: true }
 let enabled = false
@@ -104,6 +106,8 @@ const cacheRequire: (options?: {
 
     if (options.compileCache) {
         const store: BlobCache = new FileBlobStore(path.resolve(dir, 'compile-cache')) as unknown as BlobCache
+        const { createHash } = require('node:crypto')
+        const version = [process.version, require('node:v8').cachedDataVersionTag()]
         process.once('exit', () => store.save())
         Module.prototype._compile = function (this: LoadedModule, source, filename) {
             const mod = this
@@ -117,11 +121,17 @@ const cacheRequire: (options?: {
 
             const dirname = path.dirname(filename)
             const wrapper = Module.wrap(source)
-            const script = new vm.Script(wrapper, {
-                filename, lineOffset: 0, displayErrors: true, cachedData: store.get(filename), produceCachedData: true,
-            })
-            if (script.cachedDataProduced) store.set(filename, script.cachedData)
-            else if (script.cachedDataRejected) store.delete(filename)
+            const settings = { filename, lineOffset: 0, columnOffset: 0, displayErrors: true }
+            // V8 can accept bytecode for unrelated code of the same length.
+            // Store the tag with the payload, replacing the old entry in place.
+            const tag = createHash('sha256').update(JSON.stringify([version, settings, wrapper]), 'utf16le').digest()
+            const entry = store.get(filename)
+            const cachedData = entry && entry.length > tag.length && tag.every((byte, i) => entry[i] === byte)
+                ? entry.subarray(tag.length) : undefined
+            const script = new vm.Script(wrapper, { ...settings, cachedData })
+            if (!cachedData || script.cachedDataRejected) {
+                store.set(filename, Buffer.concat([tag, script.createCachedData()]))
+            }
             const run = script.runInThisContext({ filename, lineOffset: 0, columnOffset: 0, displayErrors: true })
             return run.apply(mod.exports, [mod.exports, require, mod, filename, dirname, process, global, Buffer])
         }

@@ -167,6 +167,8 @@ PY
 | --- | --- |
 | 账号与授权 | 每次调用启动一个 helper 子进程，通过换行 JSON 收发，单次输入上限 65,536 字节，凭据只走 stdin。四个入口为 `account`、`login`、`logout`、`install`。作用域为 Electron userData 路径的 SHA-256，keyring 服务名为 `io.scrcpyplus.signing.<scope>`。登录的 challenge 支持 code、sms、resend、devices，返回脱敏号码。退出仅删除 session，保留同一 scope 的签名 identity、Anisette 状态和设备绑定。 |
 | 签名与首次安装 | 主进程补上本包 `WDA.ipa` 路径，传入确定的 UDID、teamId。助手复查会话与团队，按 UDID 选 USB 设备、注册该设备，复用主包的扩展签名配置。达到证书额度即报错。签完先发 `install-ready`，桌面按同一设备和团队 bundle 复查 WDA。忙或状态未知时中止，已运行且空闲时先预约，确认可安装才回 `{"action":"install"}`。成功返回团队专属 `bundleId`，再次 inspect 确认安装且 profile 未过期，保存绑定和 IPA SHA，按需启动。 |
+| WDA 暂存 | 签名助手每次新建 `PublicStaging/scrcpy-plus-<UUID>/<原名>.app`。主进程用 `SCRCPY_PLUS_WDA_STAGING` 指定配置目录下的 `ios-reservations/wda-staging/<UDID 的 SHA-256>/`。上传前写入 `.uploading` 记录，派发前改为 `.pending`。未派发或已收到终态时只清理本次成功创建的父目录，确认清理后移除记录。安装回执丢失时保留暂存与记录供核对，重试使用新目录。 |
+| 绑定持久化 | 选择团队和设备绑定在配置保存成功后生效。已有绑定在重新安装前先写入 `installPending`。若新绑定未能落盘，重启后仍暂停该设备的自动续期，须在 iPhone 设置中重新准备。当前进程可复核刚安装的包标识、IPA 版本与到期时间，匹配时仅重试保存。首次绑定失败的设备不进入自动续期列表。 |
 | 续签 | 桌面每分钟取在线就绪的 USB iPhone，后台只操作已绑定、空闲、未在退避期的设备，沿用该设备的团队。安装缺失、IPA 修订改变、到期时间缺失或剩余 ≤ 24 小时时进入同一签装流程。准备任务结束后至少间隔 15 分钟再做后台检查。重复准备合并，共享任务的等待方可单独取消。 |
 | 应答和错误 | 成功为单个终态 `result`、退出码 0。助手失败为单个终态 `error`、退出码 1。桌面只接受约定事件和错误码。凭据拒绝为 `invalid-credentials`，授权过期为 `auth-required` 并回到登录；团队不符、设备消失、证书额度、钥匙串错误各有独立码。安装后 profile 无效则 `profile-invalid`，停止启动。忙、未知、取消、超时都应阻止继续安装。 |
 

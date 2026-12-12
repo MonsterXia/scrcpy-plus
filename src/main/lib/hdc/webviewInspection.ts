@@ -131,8 +131,14 @@ async function withForegroundPages<T>(
         return runHostCommand(owner.endpoint, key, args, cleanup)
       },
     }
-    const present = (justUsed && temporary.confirmed && !owner.signal.aborted) ||
-      (await listForwards(key, cleanup)).some(row => row.local === lease.local && row.remote === remote)
+    let present = justUsed && temporary.confirmed && !owner.signal.aborted
+    if (!present) {
+      // An unavailable or truncated inventory cannot settle an old write.
+      // Preserve the original failure and keep this lease reserved for retry.
+      const rows = await listForwards(key, cleanup).catch(() => undefined)
+      if (!rows) return false
+      present = rows.some(row => row.local === lease.local && row.remote === remote)
+    }
     if (!owner.canCleanUp()) return false
     if (present) {
       temporary.confirmed = true

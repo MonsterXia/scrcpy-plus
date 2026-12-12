@@ -29,11 +29,14 @@ const tick = () => new Promise(setImmediate)
 
 // Real Store, MobX and toolbar click handler. Only IPC, persistence and UI
 // widget boundaries are replaced; each request settles in an explicit order.
-async function fixture({ initialize = true, saved = {}, readPanel } = {}) {
+async function fixture({ initialize = true, saved = {}, readPanel, failedRead } = {}) {
   const requests = [], writes = [], notifications = [], events = new Map()
   const main = {
     getDevices: () => new Promise((resolve, reject) => requests.push({ resolve: (targets, errors = []) => resolve({ targets, errors }), reject })),
-    getMainStore: async key => key === 'panel' && readPanel ? readPanel : saved[key] || null,
+    getMainStore: async key => {
+      if (key === failedRead) throw Error('preference unavailable')
+      return key === 'panel' && readPanel ? readPanel : saved[key] || null
+    },
     on: (name, handler) => events.set(name, handler),
   }
   const store = load('src/renderer/main/store/index.ts', {
@@ -57,6 +60,36 @@ async function fixture({ initialize = true, saved = {}, readPanel } = {}) {
   const event = () => events.get('changeTarget')()
   return { store, requests, writes, notifications, manual, event }
 }
+
+for (const failedRead of ['panel', 'target', 'overviewTarget', 'mirrorTarget']) {
+  test(`an unavailable ${failedRead} does not block discovery or overwrite the unread preference`, async () => {
+    const saved = { panel: 'settings', target: target('saved'), overviewTarget: target('saved'), mirrorTarget: target('saved') }
+    const f = await fixture({ initialize: false, saved, failedRead })
+    f.requests[0].resolve([target('first'), target('saved')])
+    await tick()
+    assert.equal(f.store.ready, true)
+    assert.equal(f.store.panel, failedRead === 'panel' ? 'devices' : 'settings')
+    const refresh = f.event()
+    f.requests[1].resolve([target('new')])
+    assert.equal(await refresh, true)
+    assert.equal(f.store.targets[0].key, 'new')
+    assert.ok(!f.writes.some(([, key]) => key === failedRead))
+    f.store.selectPanel('overview')
+    f.store.selectOverviewTarget('new')
+    f.store.selectMirrorTarget('new')
+    assert.ok(f.writes.some(([, key]) => key === failedRead))
+  })
+}
+
+test('a failed mirror preference read cannot erase a legacy Android selection during migration', async () => {
+  const saved = { target: { key: 'legacy', platform: 'android' } }
+  const f = await fixture({ initialize: false, saved, failedRead: 'mirrorTarget' })
+  f.requests[0].resolve([target('harmony'), saved.target])
+  await tick()
+  assert.equal(f.store.ready, true)
+  assert.equal(f.store.mirrorTarget.key, 'legacy')
+  assert.ok(!f.writes.some(([, key]) => key === 'target' || key === 'mirrorTarget'))
+})
 
 for (const staleFails of [false, true]) {
   for (const latestFails of [false, true]) {

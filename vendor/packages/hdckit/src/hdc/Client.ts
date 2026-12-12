@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { BeginTargetPoll } from './Tracker'
 import type { ClientOptions } from '../types'
 import Connection from './Connection'
 import Target from './Target'
@@ -49,8 +50,9 @@ export default class Client {
     }
   }
 
-  trackTargets() {
-    return hostRequest(this, TrackTargetsCommand)
+  async trackTargets(beginPoll?: BeginTargetPoll) {
+    const channel = await this.connection()
+    return new TrackTargetsCommand(channel).execute(beginPoll)
   }
 
   listForwards(): Promise<IForward[]> {

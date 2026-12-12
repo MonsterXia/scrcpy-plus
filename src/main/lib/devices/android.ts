@@ -130,7 +130,12 @@ async function usbDevices() {
   // of starting another one after the display deadline.
   return deadline(enumeration, () => {}, 5000)
 }
-export async function discoverAndroid(): Promise<ITarget[]> {
+// Retain only provenance across a failed refresh. These keys never appear
+// in the selectable inventory unless a source actually reports them again.
+let usbKeys = new Set<string>()
+let localKeys = new Set<string>()
+
+export async function discoverAndroid() {
   const [usb, local] = await Promise.allSettled([usbDevices(), discoverLocalAdb()])
   if (local.status === 'rejected' && (local.reason as NodeJS.ErrnoException)?.code !== 'ECONNREFUSED') {
     console.warn('Local ADB discovery failed', local.reason)
@@ -143,7 +148,13 @@ export async function discoverAndroid(): Promise<ITarget[]> {
   }
   const shared = Array.from(bySerial.values())
   const native = usb.status === 'fulfilled' ? usb.value : []
-  if (usb.status === 'rejected' && !shared.length) throw usb.reason
+  if (usb.status === 'fulfilled') usbKeys = new Set(native.map(item => 'android:' + usbIdentity(item)))
+  if (local.status === 'fulfilled') localKeys = new Set(shared.map(item => 'android:' + item.serial))
+  const usbFailed = usb.status === 'rejected'
+  // A local server is optional until it has reported devices.
+  const localFailed = local.status === 'rejected' &&
+    (localKeys.size > 0 || (local.reason as NodeJS.ErrnoException)?.code !== 'ECONNREFUSED')
+  const unconfirmed = new Set([...(usbFailed ? usbKeys : []), ...(localFailed ? localKeys : [])])
   const targets: ITarget[] = shared.map(device => ({
     key: `android:${device.serial}`, connectionId: device.serial,
     name: device.model || device.serial, model: device.model,
@@ -163,7 +174,15 @@ export async function discoverAndroid(): Promise<ITarget[]> {
       platform: 'android', transport: 'usb', state: 'ready', ohosVersion: '', sdkVersion: '',
     })
   }
-  return targets
+  return {
+    targets,
+    partial: usbFailed || localFailed,
+    canConfirmAbsence(key: string) {
+      const source = connections.get(key)?.source
+      if (source) return source === 'usb' ? !usbFailed : !localFailed
+      return !unconfirmed.has(key)
+    },
+  }
 }
 
 async function deadline<T>(promise: Promise<T>, cancel: () => void, milliseconds = 30000): Promise<T> {
@@ -210,16 +229,26 @@ export async function acquireAndroidAdb(key: string, signal?: AbortSignal) {
   }
 }
 
-export async function withAndroidAdb<T>(key: string, operation: (adb: Adb) => Promise<T>, signal?: AbortSignal) {
+export async function withAndroidAdb<T>(
+  key: string, operation: (adb: Adb) => Promise<T>, signal?: AbortSignal, onCleanupError?: (error: unknown) => void,
+) {
   const lease = await acquireAndroidAdb(key, signal)
   try { signal?.throwIfAborted(); return await operation(lease.adb) }
-  finally { await lease.release() }
+  finally {
+    // close() retains the connection for retirement before the next lease.
+    // File operations must report their own outcome even if that close fails.
+    await lease.release().catch(onCleanupError)
+  }
 }
 
 export async function installAndroidApk(key: string, filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string) {
   const lease = await acquireAndroidAdb(key, signal)
   try { await lease.installApk(filePath, beforeInstall, signal, expectedUser) }
-  finally { await lease.release() }
+  finally {
+    // A failed close is retried before the next lease. It must not mask a
+    // user change or turn a confirmed package-manager success into a failure.
+    await lease.release().catch(error => console.warn('Android APK transport cleanup unconfirmed', error))
+  }
 }
 
 export function getAndroidOverview(target: ITarget) {
@@ -233,10 +262,17 @@ export function getAndroidOverview(target: ITarget) {
 const MAX_INSTALL_DURATION_MS = 600000
 const APK_CLEANUP_TIMEOUT_MS = 5000
 
+export class AndroidUserChanged extends Error {}
+
+export function getAndroidInstallUser(key: string) {
+  const signal = AbortSignal.timeout(30000)
+  return withAndroidAdb(key, adb => apkUser(adb, signal), signal)
+}
+
 async function apkUser(adb: Adb, signal: AbortSignal, expected?: string) {
   const user = (await readAndroidShellOutput(adb, 'am get-current-user', 4096, 15000, signal)).toString('utf8').trim()
   if (!/^\d+$/.test(user)) throw new Error('Cannot determine active Android user')
-  if (expected !== undefined && user !== expected) throw new Error('Active Android user changed')
+  if (expected !== undefined && user !== expected) throw new AndroidUserChanged('Active Android user changed')
   return user
 }
 
@@ -273,6 +309,7 @@ class AndroidConnection {
   private installTail = Promise.resolve()
   users = 0
   get connected() { return !!this.adb && !this.closed }
+  get source() { return this.device ? 'usb' : this.adb ? 'local' : undefined }
   closed = false
   constructor(private key: string) {}
   private check() { if (this.closed) throw new Error('Android connection closed') }
@@ -529,13 +566,17 @@ export class AndroidMirror {
     this.clearPaintDeadline()
     if (!this.closed) connected?.()
   }
-  installApk(filePath: string) {
+  getInstallUser() {
+    if (this.closed || !this.lease) throw new Error('Android session unavailable')
+    return apkUser(this.lease.adb, this.lifetime.signal)
+  }
+  installApk(filePath: string, expectedUser?: string) {
     if (this.closed || !this.lease) return Promise.reject(new Error('Android session unavailable'))
-    const install = this.lease.installApk(filePath, () => this.check(), this.lifetime.signal)
+    const install = this.lease.installApk(filePath, () => this.check(), this.lifetime.signal, expectedUser)
     this.installs.add(install)
     return install.finally(() => this.installs.delete(install))
   }
-  input(message: NativeMirrorInput, expectedGeometry?: { width: number; height: number; geometryEpoch?: number }) {
+  input(message: NativeMirrorInput, expectedGeometry?: { width: number; height: number; geometryEpoch?: number }, signal?: AbortSignal) {
     if (this.closed || !this.client?.controller) return Promise.reject(new Error('Android control unavailable'))
     if (this.pendingInput >= 64 && message.type === 'touch' && message.action === 'move') return Promise.resolve()
     const release = message.type === 'touch' && message.action === 'up'
@@ -546,6 +587,7 @@ export class AndroidMirror {
     if (release) this.releaseQueuedFor = generation
     this.pendingInput++
     const task = this.inputTail.catch(() => {}).then(async () => {
+      signal?.throwIfAborted()
       this.check()
       const controller = this.client!.controller!
       if (message.type === 'text') {

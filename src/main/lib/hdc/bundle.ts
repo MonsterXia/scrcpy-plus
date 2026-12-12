@@ -281,14 +281,7 @@ export function init(c: DeviceClient) {
   }
   handleEvent('getBundles', async (key: string, system?: boolean, scope?: IAppDeviceScope) => {
     const owner = route(key, scope)
-    const read = async (command: string) => {
-      const output = await owner.shell(command + `; printf '\\nSCRCPY_APP_EXIT:%s\\n' "$?"`)
-      const status = /\nSCRCPY_APP_EXIT:0\r?\n?$/.exec(output)
-      if (!status || /^\s*(?:\[Fail\]|\[E\d{6}\]|error:|failed(?:\s|$))/im.test(output))
-        throw new Error('HarmonyOS application inventory was not confirmed')
-      return output.slice(0, status.index)
-    }
-    return { names: await getBundles(key, system, undefined, read), scope: { connectionGeneration: owner.generation } }
+    return { names: await getBundles(key, system, undefined, owner.shell), scope: { connectionGeneration: owner.generation } }
   })
   handleEvent('installBundle', async (key: string, file: string, scope?: IAppDeviceScope) =>
     installBundle(key, file, undefined, route(key, scope)))

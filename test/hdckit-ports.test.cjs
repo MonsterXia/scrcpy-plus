@@ -44,10 +44,13 @@ test('target operations send ordered endpoints and list only their target', asyn
   assert.deepEqual(calls, ['fport l r', 'rport r l', 'fport rm l r', 'fport rm r l', 'fport ls', 'fport ls'])
 })
 
-test('command success markers remain case sensitive and failures retain the complete response', async () => {
+test('port commands require complete acknowledgements and preserve the failure response', async () => {
   for (const [Type, accepted, refused] of [
     [ForwardPortCommand, 'Forwardport result:OK', '[Fail] OK'], [ReversePortCommand, 'OK', 'prefixOKsuffix'],
+    [ForwardPortCommand, 'Forwardport result: ok', 'Forwardport result: OK but failed'],
+    [ReversePortCommand, 'rport result: ok', 'rport result: NOT OK'],
     [RemoveForwardPortCommand, 'Remove forward ruler success, ruler:a b', '[Fail] removal ended unsuccessfully'],
+    [RemoveForwardPortCommand, 'success', 'Remove forward ruler success, ruler:b a'],
   ]) {
     for (const [reply, ok] of [[accepted, true], [refused, false]]) {
       const cmd = new Type({ async send() {}, async readValue() { return Buffer.from(reply) } })

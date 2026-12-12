@@ -15,6 +15,7 @@ const phases = {
   mounting:() => t('iosSetupMounting'),starting:() => t('iosSetupStarting'),ready:() => t('iosSetupReady'),deferred:() => t('iosSetupDeferred'),error:() => t('iosSetupFailed'),cancelled:() => t('iosSetupCancelled'),
 }
 const errors: Record<string,() => string> = {
+  'binding-unconfirmed': () => t('iosSetupBindingUnconfirmed'),
   'release-unavailable': () => t('iosSetupReleaseUnavailable'),
   'release-failed': () => t('iosSetupReleaseFailed'),
   'session-changed': () => t('iosSetupSessionChanged'),

@@ -11,7 +11,7 @@ function inside(root, candidate) {
   return Boolean(relative) && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)
 }
 
-export async function readIosProvisioningMembers(directory) {
+export async function readIosProvisioningMembers(directory, { verifyNative = true } = {}) {
   if (!(await fs.lstat(directory)).isDirectory()) throw new Error('iOS helper resources must be a directory')
   const root = await fs.realpath(directory)
   const files = []
@@ -36,7 +36,11 @@ export async function readIosProvisioningMembers(directory) {
         // Do not follow framework aliases such as Versions/Current when walking.
         files.push({ file, type: 'symlink', target })
       } else if (member.isFile()) {
-        files.push({ file, sha256: createHash('sha256').update(await fs.readFile(source)).digest('hex') })
+        // Signing may change frozen executables after staging. The unsigned IPA
+        // must still match its digest in the installed application.
+        const digest = verifyNative || file === 'WDA.ipa'
+          ? createHash('sha256').update(await fs.readFile(source)).digest('hex') : undefined
+        files.push({ file, sha256: digest })
       } else {
         throw new Error('Unsupported iOS helper member: ' + file)
       }
@@ -47,7 +51,7 @@ export async function readIosProvisioningMembers(directory) {
   return files
 }
 
-export async function validateIosProvisioning(directory) {
+export async function validateIosProvisioning(directory, { verifyNative = true } = {}) {
   const manifestPath = path.join(directory, manifestName)
   if (!(await fs.lstat(manifestPath)).isFile()) throw new Error('Invalid iOS helper manifest file')
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
@@ -58,8 +62,9 @@ export async function validateIosProvisioning(directory) {
   for (const entry of manifest.files) {
     if (!entry || typeof entry.file !== 'string' || entry.file.includes('\\') || path.isAbsolute(entry.file) ||
         entry.file.split('/').some(part => !part || part === '.' || part === '..') || expected.has(entry.file) ||
-        !(entry.type === 'directory' || (entry.type === 'symlink' && typeof entry.target === 'string') ||
-          (entry.type === undefined && typeof entry.sha256 === 'string' && sha256.test(entry.sha256)))) {
+        !(entry.type === 'directory' && entry.sha256 === undefined && entry.target === undefined ||
+          entry.type === 'symlink' && entry.sha256 === undefined && typeof entry.target === 'string' ||
+          entry.type === undefined && entry.target === undefined && typeof entry.sha256 === 'string' && sha256.test(entry.sha256))) {
       throw new Error('Invalid iOS helper manifest')
     }
     expected.set(entry.file, entry)
@@ -69,10 +74,11 @@ export async function validateIosProvisioning(directory) {
     if (!expected.get(name)?.sha256) throw new Error('iOS helper resources incomplete')
   }
 
-  for (const actual of await readIosProvisioningMembers(directory)) {
+  for (const actual of await readIosProvisioningMembers(directory, { verifyNative })) {
     const entry = expected.get(actual.file)
     if (!entry) throw new Error('Unexpected iOS helper member: ' + actual.file)
-    if (entry.type !== actual.type || entry.target !== actual.target || entry.sha256 !== actual.sha256) {
+    if (entry.type !== actual.type || entry.target !== actual.target ||
+        (actual.sha256 !== undefined && entry.sha256 !== actual.sha256)) {
       throw new Error('iOS helper integrity failed: ' + actual.file)
     }
     expected.delete(actual.file)
