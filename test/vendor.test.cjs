@@ -29,7 +29,9 @@ test('shared sources are available without a submodule checkout', () => {
   assert.equal(fs.existsSync(path.join(root, '.gitmodules')), false)
   for (const dir of ['src/share', 'src/renderer/icon']) {
     assert.equal(fs.existsSync(path.join(root, dir, '.git')), false)
-    assert.ok(fs.existsSync(path.join(root, dir, 'README.md')))
+  }
+  for (const file of ['src/share/main/index.ts', 'src/share/renderer/main.ts', 'src/renderer/icon/add.svg']) {
+    assert.ok(fs.statSync(path.join(root, file)).isFile(), file)
   }
 })
 

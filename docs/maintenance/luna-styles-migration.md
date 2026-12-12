@@ -1,5 +1,7 @@
 # Luna 标签、设置和命令面板迁移
 
+2026-12-12 更新。下文的 SettingPath 和 macOS 记录对应当时的实现。[共享文件清理](echo-shared-runtime.md#四份非运行时文件清理)后，目录选择改由[独立 Luna 夹具](../../test/fixtures/luna-styles/setting-path.tsx)验收。当前生产入口通过 [window-controls.css](../../src/renderer/window-controls.css) 汇入包样式。新夹具已在 Windows 验证，尚未复测 macOS 原生选择器。
+
 三个私有包从 `87e36e54` 的公开接口、应用调用和可观察行为重新实现。共同的选项、事件、主题和销毁边界位于 `vendor/luna-controls/`（`e538605`）。生产仍由 `src/renderer/main.tsx` 导入三个包的 `/css`，应用自绘标题栏与设置行覆盖规则位于 `src/renderer/_lunaControls.scss`。集成提交 `3714a17`，与通知和 Licia 平台批次合流后为 `5297bde`。独立审查修复在 `10c8f37`，与主干 `dc32407` 同步后的集成为 `047fd84`。变更和 CI 见 [PR #168](https://github.com/MonsterXia/scrcpy-plus/pull/168)。
 
 | 包与实现提交 | 原包版本 / 上游 gitHead | 保留的契约 |

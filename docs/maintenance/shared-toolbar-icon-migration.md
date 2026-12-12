@@ -6,4 +6,4 @@
 
 可运行 `node --test test/shared-toolbar-icon.test.cjs test/text-input-toolbar.test.cjs test/plus-native-renderer.test.cjs` 复验按钮和两个生产工具栏。Windows 原生窗口、物理设备输入仍待各自平台抽查。单独回退这个 PR 并重建 renderer 可以恢复原按钮；未改变按键发送后端或持久化数据。
 
-按实际调用范围核对了其余通用控件。当前多页面 renderer 的模块图和仓库源码均没有生产入口引用 `CopyButton`、`SettingPath` 或 `components/setting`。这些历史源码继续由原声明覆盖，未纳入本批 MIT 文件。
+按实际调用范围核对了其余通用控件。当时的多页面 renderer 未通过生产入口引用 `CopyButton`、`SettingPath` 或 `components/setting`。这些历史源码未纳入本批 MIT 文件。后续已[清理两个设置组件与关联样式](echo-shared-runtime.md#四份非运行时文件清理)，保留历史声明。

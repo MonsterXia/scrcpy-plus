@@ -1,5 +1,9 @@
 # 维护来源记录
 
+2026-12-12，按用户要求[清理四份非运行时文件](echo-shared-runtime.md#四份非运行时文件清理)。按应用构建配置保留 Vite 类型，确认两个旧组件只供测试或已无引用。目录表单改由[独立夹具](../../test/fixtures/luna-styles/setting-path.tsx)提供。复验 199 个上游文件、41 个生产输出及 Windows Electron 双语、双主题交互。
+
+2026-12-12，按用户要求重写 [Echo 来源核查](echo-asset-provenance.md)中的 7 个共享输入。以 `bd2aa676` 的调用方、行为要求、组件接口和主题数据为依据，分开实现主进程、渲染逻辑和样式。文件标识、[回归和构建对照](echo-shared-runtime.md#复验)、[声明生成器](../../script/lib/vendor-notices.mjs)及剩余范围已登记。保留历史来源与许可。
+
 2026-12-12 依照多会话并行推进 MIT 重构的要求，整合独立的 [USB 流库](../../native/ios-usb-stream/README.md)、[Python 桥与构建](ios-usb-stream.md)、[第三方材料](../../vendor/ios-usb-stream/manifest.json)和[清点规则](ios-frozen-inventory.md)，验证配对 USB 会话与安装验收入口。下一步见 [MIT 手册](mit-runbook.md#当前进度)。
 
 2026-12-12，按用户要求核查 MIT 迁移的原生文件来源。基线 `bd2aa676`。取证见 [HDC 与 libusb](hdc-distribution-provenance.md)、[18 份设备端归档](evidence/harmony-device-sources.tsv)及[比对结果](harmony-device-provenance.md)、[WDA 两次 CI 与 IPA](wda-distribution-provenance.md)、[Android 源码重放](android-delivery-audit.md#windows-源码复验)。声明缺口、验证边界和后续处置见[汇总](mit-source-audit.md)。

@@ -1,51 +1,55 @@
-import { basename, dirname, resolve as absolute } from 'node:path'
+// SPDX-License-Identifier: MIT
+import { app, ipcMain, nativeTheme } from 'electron'
+import { basename, dirname, resolve as resolvePath } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { app, ipcMain, nativeTheme } from 'electron'
-import { isDev } from '../../common/util'
-import log from '../../common/log'
 import pkg from '../../../../package.json'
+import log from '../../common/log'
+import { isDev } from '../../common/util'
 
-const bundleDirectory = dirname(fileURLToPath(import.meta.url))
+// Development runs dist/main/index.js from the project. Distributions keep
+// main/index.js and renderer/ together under the application root.
+const development = isDev()
+const mainDirectory = dirname(fileURLToPath(import.meta.url))
+const appRoot = resolvePath(mainDirectory, development ? '../..' : '..')
+const unpackedRoot = !development && basename(appRoot) === 'app.asar'
+  ? appRoot + '.unpacked'
+  : appRoot
 
 export function resolve(relativePath: string) {
-  const root = isDev() ? '../..' : '..'
-  return absolute(bundleDirectory, root, relativePath)
+  return resolvePath(appRoot, relativePath)
 }
 
 export function resolveUnpack(relativePath: string) {
-  const file = resolve(relativePath)
-  return isDev() ? file : file.replace('app.asar', 'app.asar.unpacked')
+  return resolvePath(unpackedRoot, relativePath)
 }
 
 export function resolveResources(relativePath: string) {
-  const root = !isDev() && basename(app.getAppPath()) === 'app.asar'
+  const directory = !development && basename(app.getAppPath()) === 'app.asar'
     ? process.resourcesPath
     : resolve('resources')
-  return absolute(root, relativePath)
+  return resolvePath(directory, relativePath)
 }
 
 export function getUserDataPath(relativePath: string) {
-  const root = isDev() && !process.env.SCRCPY_PLUS_PROFILE
-    ? absolute(app.getPath('appData'), pkg.productName)
+  const directory = development && !process.env.SCRCPY_PLUS_PROFILE
+    ? resolvePath(app.getPath('appData'), pkg.productName)
     : app.getPath('userData')
-  return absolute(root, relativePath)
+  return resolvePath(directory, relativePath)
 }
 
 export function getTheme() {
-  if (nativeTheme.themeSource === 'system') {
-    return nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
-  }
-
-  return nativeTheme.themeSource
+  const selected = nativeTheme.themeSource
+  if (selected !== 'system') return selected
+  return nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
 }
 
-const logger = log('handleEvent')
+const requests = log('handleEvent')
 
-export function handleEvent(channel: string, listener: (...args: any[]) => unknown) {
-  ipcMain.handle(channel, (_sender, ...payload) => {
-    logger.debug(channel)
-    return listener(...payload)
+export function handleEvent(channel: string, handler: (...args: any[]) => unknown) {
+  ipcMain.handle(channel, (_event, ...args) => {
+    requests.debug(channel)
+    return handler(...args)
   })
 }
 

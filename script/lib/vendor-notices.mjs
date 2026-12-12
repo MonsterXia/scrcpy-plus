@@ -8,6 +8,9 @@ export async function vendorNotices(root) {
     'Upstream commit: https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b\n' +
     'The desktop WebView panel was reimplemented against its existing interface and behavior. The desktop distribution remains under AGPL-3.0 and retains the above historical attribution.')
   sections.push('Scrcpy Plus shared Electron preload, window manager, locale, logging, platform and appearance preferences\n' +
+    'Scrcpy Plus shared startup and main utilities (src/share/main/index.ts, src/share/main/lib/util.ts)\n' +
+    'Scrcpy Plus shared window runtime (src/share/renderer/main.ts, src/share/renderer/lib/util.ts, src/share/renderer/store/BaseStore.ts)\n' +
+    'Scrcpy Plus shared window styles (src/share/renderer/main.scss, src/share/renderer/luna.scss)\n' +
     'Scrcpy Plus Licia-compatible event and readiness modules (Emitter, Readiness, Dispatcher, State)\n' +
     'Scrcpy Plus Licia-compatible platform modules (detectOs, isBrowser, isMac, isNode, isWindows, objToStr)\n' +
     'Scrcpy Plus Licia-compatible string and path modules (endWith, isStrBlank, normalizePath, startWith, trim)\n' +
