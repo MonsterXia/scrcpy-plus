@@ -92,6 +92,7 @@ export async function auditHarmonyNative(resources, target, { originalHdc, works
   assert.ok(resources && ['darwin-arm64', 'darwin-x64', 'win32-x64'].includes(target), usage)
   assert.ok(!originalHdc || target.startsWith('darwin-'), usage)
   const { groups, libraries, archivePins, separateLibusbCheck } = await loadPins(workspace, target, !!originalHdc)
+  const original = originalHdc ? await readRegular(originalHdc) : undefined
   const files = []
   const problems = []
   const root = path.resolve(resources)
@@ -103,7 +104,13 @@ export async function auditHarmonyNative(resources, target, { originalHdc, works
       problems.push({ path: group, reason: 'Missing, redirected or ambiguous directory' })
       continue
     }
-    const names = await readdir(path.join(root, group))
+    let names
+    try {
+      names = await readdir(path.join(root, group))
+    } catch (error) {
+      problems.push({ path: group, reason: error.message })
+      continue
+    }
     for (const name of names.sort()) {
       if (!Object.hasOwn(pins, name)) problems.push({ path: group + '/' + name, reason: 'Unexpected member' })
     }
@@ -122,8 +129,7 @@ export async function auditHarmonyNative(resources, target, { originalHdc, works
         const record = { path: relative, source, expectedSha256, size: bytes.length, sha256: sha256(bytes) }
         files.push(record)
         if (library) assert.equal(bytes.length, library.size, 'Video library size mismatch')
-        if (relative === 'hdc/hdc' && originalHdc) {
-          const original = await readRegular(originalHdc)
+        if (relative === 'hdc/hdc' && original) {
           assert.equal(sha256(original), expectedSha256, 'Original HDC does not match the pinned archive member')
           record.signatureOffset = compareSignedHdc(original, bytes)
           assert.equal(process.platform, 'darwin', 'Signed HDC verification requires macOS')

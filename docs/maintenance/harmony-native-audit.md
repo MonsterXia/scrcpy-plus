@@ -15,7 +15,9 @@ node --test test/audit-harmony-native.test.cjs
 
 保留原装配对的 macOS 包和开发缓存沿用第一种调用，按实际目录替换 `dist/resources`。Intel Mac 初始化兼容目标为 `darwin-x64`。签名模式需要在 macOS 上运行，最后一个参数取自同架构的初始化缓存或签名前的暂存目录。原件必须匹配固定的完整 SHA-256。默认模式不接受重签差异。
 
-标准输出为 JSON。退出码 0 表示本次范围内的文件相符，1 表示发现差异或某项核对失败，2 表示调用参数、资源根或基准读取失败。检查 `problems` 和 `files` 获取差异路径、原因和已读取的实际摘要。`archivePins` 来自受信源码，记录 ZIP/JAR 的预期 URL 和摘要。本次不下载或解压归档、不运行 HDC、不写入被验文件。报告的 `redistribution` 始终为 `unverified`。
+退出码 0 表示本次范围内的文件相符，1 表示发现差异或某项核对失败。这两种情况均输出 JSON。资源子目录不可读时，脚本将原因记入 `problems`，继续核对其余目录。HDC 原件能读取但摘要不符也返回 1。调用参数无效、资源根或基准读取失败时返回 2，仅向标准错误输出原因。基准包括 `--signed-hdc` 指定的原件，缺失、不可读、非常规文件或超过 16 MiB 均无法使用。
+
+检查 `problems` 和 `files` 获取差异路径、原因和已读取的实际摘要。`archivePins` 来自受信源码，记录 ZIP/JAR 的预期 URL 和摘要。本次不下载或解压归档、不运行 HDC、不写入被验文件。报告的 `redistribution` 始终为 `unverified`。
 
 ## 比对边界
 

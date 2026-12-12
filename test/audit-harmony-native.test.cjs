@@ -10,6 +10,8 @@ const { test } = require('node:test')
 const script = path.resolve(__dirname, '../script/audit-harmony-native.mjs')
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 const agent = 'uitest_agent_v1.1.0.so'
+const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' })
+const checksPermissions = process.platform !== 'win32' && process.getuid() !== 0
 
 // Minimal thin arm64 image. Its signature bytes deliberately do not form a valid signature.
 function image(signatureSize) {
@@ -184,16 +186,63 @@ test('signed mode requires a pinned original, unchanged content and a passing sy
 
 test('CLI refuses an implicit platform, stray options and incomplete packages', async t => {
   const { resources } = await fixture(t, 'win32-x64')
-  const run = (...args) => spawnSync(process.execPath, [script, resources, ...args], { encoding: 'utf8' })
   for (const args of [['linux-x64'], ['win32-x64', '--signed-hdc', 'file'], ['darwin-arm64', '--signed-hdc']]) {
-    const invalid = run(...args)
+    const invalid = run(resources, ...args)
     assert.equal(invalid.status, 2)
     assert.match(invalid.stderr, /Usage:/)
   }
-  const result = run('win32-x64')
+  const result = run(resources, 'win32-x64')
   assert.equal(result.status, 1)
   const report = JSON.parse(result.stdout)
   assert.equal(report.ok, false)
   assert.ok(report.problems.some(item => item.path === 'hdc/hdc.exe'))
   assert.ok(report.problems.some(item => item.path === 'uitestkit_sdk/' + agent))
+})
+
+test('CLI retains other groups in the report when a package directory is unreadable', async t => {
+  if (!checksPermissions) return t.skip('requires POSIX access checks')
+  const { resources, resolve } = await fixture(t, 'darwin-arm64')
+  const kit = resolve('uitestkit_sdk')
+  await fs.chmod(kit, 0)
+  try {
+    const result = run(resources, 'darwin-arm64')
+    assert.equal(result.status, 1)
+    assert.equal(result.stderr, '')
+    const report = JSON.parse(result.stdout)
+    assert.equal(report.ok, false)
+    assert.match(report.problems.find(item => item.path === 'uitestkit_sdk').reason, /EACCES/)
+    assert.ok(report.files.some(item => item.path === 'hdc/hdc'))
+    assert.ok(report.files.some(item => item.path === 'native-video/LICENSE'))
+  } finally {
+    await fs.chmod(kit, 0o700)
+  }
+})
+
+test('CLI distinguishes original HDC read failures from a readable digest mismatch', async t => {
+  const { resources, originalHdc } = await fixture(t, 'darwin-arm64', true)
+  const audit = () => run(resources, 'darwin-arm64', '--signed-hdc', originalHdc)
+  const mismatch = audit()
+  assert.equal(mismatch.status, 1)
+  assert.match(JSON.parse(mismatch.stdout).problems[0].reason, /pinned archive member/)
+
+  const baselineFailure = pattern => {
+    const result = audit()
+    assert.equal(result.status, 2)
+    assert.equal(result.stdout, '')
+    assert.match(result.stderr, pattern)
+  }
+  if (checksPermissions) {
+    await fs.chmod(originalHdc, 0)
+    try {
+      baselineFailure(/EACCES/)
+    } finally {
+      await fs.chmod(originalHdc, 0o600)
+    }
+  }
+  await fs.truncate(originalHdc, 16 * 1024 * 1024 + 1)
+  baselineFailure(/exceeds 16 MiB/)
+  await fs.unlink(originalHdc)
+  baselineFailure(/ENOENT/)
+  await fs.mkdir(originalHdc)
+  baselineFailure(/regular file/)
 })
