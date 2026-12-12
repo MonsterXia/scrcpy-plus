@@ -41,6 +41,8 @@ for (const target of ['main', 'preload']) {
     if (target === 'main') {
       assert.ok(hasModule(entry, 'node_modules/electron-updater/out/AppUpdater.js'))
       assert.ok(Object.entries(entry.modules).some(([id, info]) =>
+        id.endsWith('/vendor/tango/adb/esm/daemon/mod-inverse.js') && info.renderedLength > 0))
+      assert.ok(Object.entries(entry.modules).some(([id, info]) =>
         id.endsWith('/src/main/lib/updaterLazy.ts') && info.renderedLength > 0))
       assert.ok(!entry.moduleIds.some(id => id.includes('/node_modules/lazy-val/')))
       assert.doesNotMatch(entry.code, /["']lazy-val(?:\/[^"']*)?["']/)

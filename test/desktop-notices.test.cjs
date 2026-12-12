@@ -166,6 +166,22 @@ test('required inputs fail closed on deletion, truncation, missing author, wrong
   await assert.rejects(f.generate(), /Unreviewed desktop package preload-only@1.0.0/)
 })
 
+test('desktop notices refuse a stale Tango crypto graph without the local inverse module', async t => {
+  const { desktopMaterials } = await import('../script/lib/desktop-materials.mjs')
+  const f = await fixture(t)
+  const adb = require('../vendor/tango/SOURCE.json').packages.find(pkg => pkg.name === '@yume-chan/adb')
+  f.write('vendor/tango/SOURCE.json', { packages: [adb] })
+  const directory = 'vendor/tango/adb'
+  const files = [directory + '/esm/daemon/crypto.js']
+  const collect = () => desktopMaterials(f.root, f.stage, { packages: [{ ...adb, directory, files }] })
+  assert.throws(collect, /Missing local modInverse/)
+  files.push(directory + '/esm/daemon/mod-inverse.js')
+  for (const file of [...files, directory + '/LICENSE']) f.write(file, fs.readFileSync(file))
+  const [record] = collect()
+  assert.match(record.pkg.modifications, /Scrcpy Plus implements modInverse .*mod-inverse\.ts/)
+  assert.deepEqual(record.texts, { LICENSE: fs.readFileSync(directory + '/LICENSE', 'utf8') })
+})
+
 test('independent CLI rejects incomplete notices even when ASAR and staged copies agree', async t => {
   const f = await fixture(t)
   const run = () => spawnSync(process.execPath, [path.resolve('script/check-desktop-notices.mjs'), f.resources, target, f.stage, '--isolated'],

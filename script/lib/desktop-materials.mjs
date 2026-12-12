@@ -83,11 +83,6 @@ function textsFor(root, stage, pkg) {
     supplement('mz-LICENSE')
     texts['mz reference'] = 'Matching attribution from https://github.com/normalize/mz/blob/f3d4c7933ab03ad60353bacd70663614ab4482e9/LICENSE. The precise revision adapted by fs-extra is unspecified.'
   }
-  if (name === '@yume-chan/adb' && files.some(file => file.endsWith('/daemon/crypto.js'))) {
-    assert.equal(version, '2.6.4', 'Review modInverse source')
-    supplement('adb-modInverse.txt')
-    supplement('CC-BY-SA-4.0.txt')
-  }
   const embedded = 'embedded/' + id.replace('/', '+') + '.txt'
   if (existsSync(path.join(root, 'vendor/desktop-notices', embedded))) supplement(embedded)
   return texts
@@ -111,6 +106,12 @@ export function desktopMaterials(root, stage, inventory) {
           protocol.repository.url + ' (' + (protocol.repository.directory || '.') + ')'
         pkg.modifications = source ? 'Local implementations and adaptations. See the Scrcpy Plus implementation credits and vendor/README.md.' :
           'Compiled from vendored TypeScript. Local ADB changes include channel lifetime, flow control and shared device tracking. See vendor/README.md.'
+        if (name === '@yume-chan/adb' && pkg.files.includes(directory + '/esm/daemon/crypto.js')) {
+          // Stale Tango output can still contain the retired inline implementation.
+          assert.ok(pkg.files.includes(directory + '/esm/daemon/mod-inverse.js'),
+            'Missing local modInverse in the production graph. Rebuild Tango and the desktop bundles.')
+          pkg.modifications += ' Scrcpy Plus implements modInverse in vendor/tango/adb/src/daemon/mod-inverse.ts under the Scrcpy Plus MIT license above.'
+        }
       }
       const texts = textsFor(root, stage, pkg)
       records.push({ pkg, texts })

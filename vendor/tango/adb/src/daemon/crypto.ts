@@ -4,6 +4,10 @@ import {
     setInt64LittleEndian,
 } from "@yume-chan/no-data-view";
 
+import { modInverse } from "./mod-inverse.js";
+
+export { modInverse };
+
 /**
  * Gets the `BigInt` value at the specified byte offset and length from the start of the view. There is
  * no alignment constraint; multi-byte values may be fetched from any offset.
@@ -141,44 +145,6 @@ export function rsaParsePrivateKey(key: Uint8Array): [n: bigint, d: bigint] {
     const n = getBigUint(key, nHeader.offset, nHeader.length);
     const d = getBigUint(key, dHeader.offset, dHeader.length);
     return [n, d];
-}
-
-function nonNegativeMod(m: number, d: number) {
-    const r = m % d;
-    if (r > 0) {
-        return r;
-    }
-    return r + (d > 0 ? d : -d);
-}
-
-// https://en.wikipedia.org/wiki/Modular_multiplicative_inverse
-// Solve for the smallest positive `x` in the equation `a * x ≡ 1 (mod m)`,
-// or in other words, `a * x % m = 1`
-// Taken from https://stackoverflow.com/a/51562038
-// Only used with numbers smaller than 2^32 so doesn't need BigInt
-export function modInverse(a: number, m: number) {
-    a = nonNegativeMod(a, m);
-    if (!a || m < 2) {
-        return NaN; // invalid input
-    }
-    // find the gcd
-    const s = [];
-    let b = m;
-    while (b) {
-        [a, b] = [b, a % b];
-        s.push({ a, b });
-    }
-    /* istanbul ignore next */
-    if (a !== 1) {
-        return NaN; // inverse does not exists
-    }
-    // find the inverse
-    let x = 1;
-    let y = 0;
-    for (let i = s.length - 2; i >= 0; i -= 1) {
-        [x, y] = [y, x - y * Math.floor(s[i]!.a / s[i]!.b)];
-    }
-    return nonNegativeMod(y, m);
 }
 
 const ModulusLengthInBytes = 2048 / 8;

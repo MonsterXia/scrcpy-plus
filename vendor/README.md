@@ -42,6 +42,8 @@ TypeScript 编译使用 `noCheck` 生成模块与声明。Luna 重写沿用项�
 
 ## Tango 与 Licia 本地适配
 
+Tango ADB 的 [modInverse](tango/adb/src/daemon/mod-inverse.ts) 是 Scrcpy Plus 自有 MIT 实现。[crypto.ts](tango/adb/src/daemon/crypto.ts) 保留原导出和公钥写入逻辑。函数接收安全整数，模数至少为 2，参数无效或逆元不存在时返回 `NaN`。ADB 使用模数 `2 ** 32`。更新 Tango 时保留此替换，重建后用 `node --test test/tango-mod-inverse.test.cjs test/desktop-vite.test.cjs` 核对公钥编码及实际主进程输入。
+
 Tango 的来源版本见 [SOURCE.json](tango/SOURCE.json)。修改 `tango/*/src/` 后运行 `npm run build:tango`，导出契约变更需同步跟踪的 `esm/*.d.ts` 声明。直连 ADB 在收到 OKAY 时登记通道，同时等待本地 OPEN 写入完成。远端关闭保留已接收的排队数据，本地关闭或取消会唤醒等待者。分片写入在等待额度前后检查取消和关闭状态。SYNC 的 LIST、LIS2 提前退出时先读完本次响应，无法恢复协议边界时关闭通道。共享 ADB 按订阅状态计算可见设备变化，旧版服务的断开等待检查初始清单并响应取消。回归见 `test/tango-delivery.test.cjs`。
 
 Licia 的 `cacheRequire` 为每份编译缓存附加包装源码、编译选项、Node 版本和 V8 缓存版本的 SHA-256 摘要。可选的源文本缓存 `code` 保持独立。加权轮询器 `Wrr` 使用非负安全整数，存在小数权重时统一按百万分之一换算，不能精确换算或换算后超出安全整数范围的更新会抛出 `RangeError` 并保留原轮转状态。回归见 `test/licia-platform-rewrite.test.cjs` 和 `test/licia-structures-rewrite.test.cjs`。

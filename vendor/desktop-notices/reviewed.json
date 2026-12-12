@@ -530,9 +530,7 @@
   "vendor/tango/adb": {
     "id": "@yume-chan/adb@2.6.4",
     "resolution": "caf93c8bee2d409ec26507a486223f92d76458a71db802c27232f220269b7773",
-    "LICENSE": "8805ba6efde344f40aea84a3276f5c50fc58a0a2810a7de7f2f315b23ad236df",
-    "vendor/desktop-notices/adb-modInverse.txt": "c897c18db3161b145cf593e013612c0808f895f3985151a527ecc265a60007d4",
-    "vendor/desktop-notices/CC-BY-SA-4.0.txt": "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5"
+    "LICENSE": "8805ba6efde344f40aea84a3276f5c50fc58a0a2810a7de7f2f315b23ad236df"
   },
   "vendor/tango/adb-daemon-webusb": {
     "id": "@yume-chan/adb-daemon-webusb@2.3.2",
