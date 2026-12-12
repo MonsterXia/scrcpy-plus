@@ -111,6 +111,11 @@ async function registryNotice(pkg, dir) {
 }
 
 const signerName = 'ios-sign' + (process.platform === 'win32' ? '.exe' : '')
+const host = `${process.platform}-${process.arch}`
+const target = {
+  'darwin-arm64': 'aarch64-apple-darwin',
+  'win32-x64': 'x86_64-pc-windows-msvc',
+}[host]
 const releaseDir = process.env.IOS_SIGN_RELEASE_DIR
 const signerPath = releaseDir ? path.join(releaseDir, signerName) : path.join(root, 'native/ios-sign/target/release', 'scrcpy-plus-' + signerName)
 // The release helper is compiled separately by script/ios-sign/kit.py.
@@ -118,6 +123,12 @@ const signerPath = releaseDir ? path.join(releaseDir, signerName) : path.join(ro
 const prepared = releaseDir ? await fs.readFile(signerPath) : null
 if (prepared) {
   const info = JSON.parse(await fs.readFile(path.join(releaseDir, 'source/build-info.json'), 'utf8'))
+  // Source and path dependency changes can leave Cargo.lock unchanged.
+  if (!target || info?.target !== target) throw Error(`Prepared signer target does not match ${host}`)
+  const git = spawnSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root, encoding: 'utf8' })
+  const head = git.stdout?.trim()
+  if (git.status !== 0 || !head) throw Error('Cannot verify Git HEAD for prepared signer')
+  if (info.sourceCommit !== head) throw Error('Prepared signer sourceCommit does not match Git HEAD')
   if (info.lockSha256 !== hash(lockBytes) || info.buildSignerSha256 !== hash(prepared)) {
     throw Error('Prepared signer does not match its build metadata and current Cargo.lock')
   }
@@ -177,7 +188,7 @@ if (pending.size) throw Error('Missing Cargo packages for signer notices: ' + [.
 // The prepared release directory supplies only the signer. The device helper
 // always needs its own library and notices for the same build target.
 const usbStreamLibrary = buildUsbStream()
-const usbStreamNotices = await iosUsbStreamNotices(process.platform === 'win32' ? 'x86_64-pc-windows-msvc' : 'aarch64-apple-darwin')
+const usbStreamNotices = await iosUsbStreamNotices(target)
 const venv=path.join(cache,'venv'), vpy=path.join(venv,process.platform==='win32'?'Scripts/python.exe':'bin/python')
 if(!await exists(vpy))run(python,['-m','venv',venv])
 run(vpy,['-m','pip','install','--disable-pip-version-check','-r','native/ios-device/requirements.lock'])

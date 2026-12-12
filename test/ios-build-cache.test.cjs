@@ -8,6 +8,7 @@ const { createHash } = require('node:crypto')
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 const lgplLicense = 'native/ios-sign/forks/apple-codesign-quick/LICENSE'
 const isideloadLicense = 'native/ios-sign/forks/isideload/LICENSE'
+const fixtureHead = 'a'.repeat(40)
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ios-build-cache-'))
@@ -130,6 +131,12 @@ function mockProvisioningTools(windows) {
       target: { name: 'ios_usb_stream', crate_types: ['cdylib'] }, filenames: [library] })
   }
   cp.spawnSync = (file, args, options) => {
+    if (file === 'git') {
+      assert.ok(process.env.IOS_SIGN_RELEASE_DIR, 'Local signer builds must not require Git')
+      assert.deepEqual(args, ['rev-parse', '--verify', 'HEAD'])
+      const head = process.env.FIXTURE_GIT_HEAD
+      return { status: head ? 0 : 128, stdout: (head || '') + '\r\n' }
+    }
     if (file === 'cargo') console.log('cargo invoked', args[0])
     if (args[1] === 'PyInstaller') {
       assert.ok(library && path.isAbsolute(library), 'Build the USB library before freezing the helper')
@@ -167,7 +174,7 @@ function provisioningBuild(t, windows = process.platform === 'win32') {
   write(frozen + (windows ? '/ios-device.exe' : '/ios-device'), 'helper')
   write('metadata.json', JSON.stringify({ packages: [] }))
   write('preload.cjs', `(${mockProvisioningTools})(${windows})`)
-  const env = { ...process.env, IOS_WDA_IPA: path.join(root, 'input.ipa'), CARGO_TARGET_DIR: path.join(root, 'cargo output') }
+  const env = { ...process.env, FIXTURE_GIT_HEAD: fixtureHead, IOS_WDA_IPA: path.join(root, 'input.ipa'), CARGO_TARGET_DIR: path.join(root, 'cargo output') }
   delete env.IOS_SIGN_RELEASE_DIR
   const build = (extraEnv = {}) => spawnSync(process.execPath, ['--require', './preload.cjs', 'script/build-ios-provisioning.mjs'], { cwd: root, env: { ...env, ...extraEnv }, encoding: 'utf8' })
   return { root, write, frozen, build, library, target, filename, output: path.join(root, 'resources/ios-provisioning') }
@@ -193,7 +200,7 @@ for (const windows of [false, true]) {
     const env = { IOS_SIGN_RELEASE_DIR: path.join(root, 'prepared'), IOS_USB_STREAM_LIBRARY: 'stale-library' }
     write('prepared/' + (windows ? 'ios-sign.exe' : 'ios-sign'), 'prepared signer')
     write('prepared/source/build-info.json', JSON.stringify({
-      lockSha256: hash('fixture'), buildSignerSha256: hash('prepared signer'),
+      sourceCommit: fixtureHead, target, lockSha256: hash('fixture'), buildSignerSha256: hash('prepared signer'),
     }))
     const result = build(env)
     assert.equal(result.status, 0, result.stderr)
@@ -251,23 +258,52 @@ test('provisioning invalidates the USB stream cache on source and notice changes
 })
 
 test('provisioning associates cached resources with the prepared release signer', t => {
-  const { root, write, build, output } = provisioningBuild(t)
+  const { root, write, build, output, target } = provisioningBuild(t)
   const name = process.platform === 'win32' ? 'ios-sign.exe' : 'ios-sign'
   const env = { IOS_SIGN_RELEASE_DIR: path.join(root, 'prepared') }
   for (const content of ['first helper', 'replacement helper']) {
     write('prepared/' + name, content)
-    const info = { lockSha256: hash('fixture'), buildSignerSha256: hash(content) }
+    const info = { sourceCommit: fixtureHead, target, lockSha256: hash('fixture'), buildSignerSha256: hash(content) }
     const metadata = 'prepared/source/build-info.json'
     write(metadata, JSON.stringify(info))
     const result = build(env)
     assert.equal(result.status, 0, result.stderr)
     assert.equal(fs.readFileSync(path.join(output, name), 'utf8'), content)
     assert.match(build(env).stdout, /already current/)
-    for (const key of Object.keys(info)) {
+    for (const key of ['lockSha256', 'buildSignerSha256']) {
       write(metadata, JSON.stringify({ ...info, [key]: hash('stale') }))
       assertNoticeFailure(build(env), /Prepared signer/)
     }
   }
+})
+
+test('a prepared signer must match Git HEAD and the host target before cache reuse', t => {
+  const { root, write, build, output, target } = provisioningBuild(t, false)
+  const env = { IOS_SIGN_RELEASE_DIR: path.join(root, 'prepared') }
+  const metadata = 'prepared/source/build-info.json'
+  const info = { sourceCommit: fixtureHead, target, lockSha256: hash('fixture'), buildSignerSha256: hash('signer') }
+  write('prepared/ios-sign', 'signer')
+  write(metadata, JSON.stringify(info))
+  const first = build(env)
+  assert.equal(first.status, 0, first.stderr)
+  const manifest = path.join(output, 'manifest.json')
+  const previous = fs.readFileSync(manifest)
+  // Keep the binary, lock and other cache inputs identical even when HEAD moves.
+  for (const [change, error, head = fixtureHead] of [
+    [{}, /Prepared signer sourceCommit/, 'b'.repeat(40)],
+    [{}, /Cannot verify Git HEAD/, ''],
+    [{ sourceCommit: undefined }, /Prepared signer sourceCommit/],
+    [{ target: undefined }, /Prepared signer target/],
+    [{ target: 'x86_64-pc-windows-msvc' }, /Prepared signer target/],
+  ]) {
+    write(metadata, JSON.stringify({ ...info, ...change }))
+    const result = build({ ...env, FIXTURE_GIT_HEAD: head })
+    assertNoticeFailure(result, error)
+    assert.doesNotMatch(result.stdout, /cargo|already current/)
+  }
+  assert.deepEqual(fs.readFileSync(manifest), previous)
+  write(metadata, JSON.stringify(info))
+  assert.match(build(env).stdout, /already current/)
 })
 
 test('provisioning ships the complete pinned isideload workspace notice', t => {

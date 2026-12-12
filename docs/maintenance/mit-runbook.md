@@ -48,7 +48,7 @@
 | iOS DDI 挂载与 Runner 启动 | 已接入仓内[镜像路由和服务](ios-ddi-images.md#接入与冻结复验)，iOS 17–26 快查与 Runner 就绪探测保留。 | 已配对 USB，按需读取镜像和请求 Apple 票据。 | 补验传统、个性化和 Cryptex 冷挂载，旧系统、iOS 26 和安装版 Runner 启动。 |
 | iOS 工作区进程、日志与 Web Inspector | [#334](https://github.com/MonsterXia/scrcpy-plus/pull/334) 已替换[进程命令](ios-frozen-device-services.md#工作区与-runner-进程命令)、[日志解码](ios-trace-record.md)和[网页协议](ios-wir.md)。macOS 已经 USB 真机验证进程、Safari 启动、日志和测试页 DOM。 | [DTX](ios-dtx.md) 和 [iOS 26 启动](ios-core-launch.md)已接入仓内实现，用户态 TCP 由仓内原生流库提供。 | 补测 Windows、真实 PID 降级、安全终止、WKWebView、拔插及 Runner 重启。 |
 | iOS WDA、ReplayKit 与截图 | Windows 冻结助手已裁剪 PyAV 二进制。ReplayKit 在 Windows USB 真机有安装版基线及新版解包构建证据。见[媒体依赖](windows-ios-media.md)和[最新真机记录](ios-usb-wda.md#桌面拖动响应2026-12-04)。 | WDA/ReplayKit 仍随 IPA 分发，Apple 模板与框架材料待核；历史 Windows 包仍有 PyAV 元数据和 notices。见 [WDA 材料](wda-apple-materials.md)。 | 同一候选安装版实测首张 PNG、连续视频、视频回退和拔插重连，并核对助手 DLL 和 IPA。 |
-| iOS 账号、签装与续签 | 根签名器的输入协议、账号、票据和签装业务已重写。已接入分平台重链接附件，Windows 有安装后离线验证，macOS arm64 有本地替换库演练。见[签名器](ios-signing-migration.md)。 | Cargo 根包仍声明 AGPL-3.0；第三方签名库继续按各自许可分发。 | 核准根包授权及声明，验证正式包与公开重链接附件配对，实测 Apple 登录、签装、恢复和真实七天续签。 |
+| iOS 账号、签装与续签 | 根签名器的输入协议、账号、票据和签装业务已重写。已接入分平台重链接附件，Windows 有安装后离线验证，macOS arm64 有本地替换库演练。[预编译签名器](ios-sign-notices.md)在复用缓存前核对提交、目标平台和两项摘要，模拟构建 49 项通过。见[重链接验收](ios-signing-migration.md)。 | Cargo 根包仍声明 AGPL-3.0；第三方签名库继续按各自许可分发。 | 核准根包授权及声明，验证正式包与公开重链接附件配对，实测 Apple 登录、签装、恢复和真实七天续签。 |
 | iOS 冻结依赖 | [镜像服务](ios-ddi-images.md#接入与冻结复验)与 [USB 流库](ios-usb-stream.md#构建与实物)替换后，macOS 助手已排除历史 11 个受限 Python 根与两份声明冲突包。 | 仍由 PyInstaller 冻结 CPython，原生流组件依赖 8 个目标 crate。 | 用同提交双平台安装包核验 PYZ、动态库、声明、源码和 ABI。 |
 | 无线 AirPlay | 接收功能已暂时下线，双平台已有干净安装及 dev.5 升级证据。见[退役记录](airplay-retirement.md)。 | 退役实现保留历史来源记录。 | 最终制品核验 UxPlay/PlayFair 和旧接收资源残留，并复验 USB iOS。 |
 
