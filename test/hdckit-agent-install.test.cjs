@@ -145,7 +145,8 @@ for (const scenario of ['corrupt transfer', 'changed destination', 'active daemo
     }
     if (scenario === 'active daemon' || scenario === 'unreadable process list') {
       const shell = f.driver.shell
-      const probe = scenario === 'active daemon' ? 'echo 77' : '(echo denied >&2; exit 1)'
+      // A leading subshell inside $(...) becomes $((...)) arithmetic in dash.
+      const probe = scenario === 'active daemon' ? 'echo 77' : '{ echo denied >&2; exit 1; }'
       f.driver.shell = command => shell(command.replace('pidof uitest', probe))
     }
     await assert.rejects(f.driver.updateSdk(), error => error.code === 1 && error.cmd.includes('mv -f '))
