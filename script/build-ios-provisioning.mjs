@@ -24,7 +24,7 @@ if(process.env.IOS_WDA_IPA) {
  }
  run(python,['native/ios-device/package_wda.py',app,ipa])
 }
-const sources=['LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-sign/src/main.rs','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/ios-device.spec','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-provisioning-resources.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch','vendor/ios-wda/LICENSE']
+const sources=['LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-sign/src/main.rs','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/instruments.py','native/ios-device/trace_record.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/ios-device.spec','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-provisioning-resources.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch','vendor/ios-wda/LICENSE']
 // Cargo path dependencies have no registry checksum in the lockfile.
 const forkDigest = createHash('sha256')
 async function hashForkDirectory(directory) {
@@ -55,7 +55,7 @@ await fs.copyFile(ipa,path.join(output,'WDA.ipa'))
 run(vpy,['native/ios-device/notices.py',path.join(output,'THIRD_PARTY_NOTICES.txt')])
 const metadata=spawnSync('cargo',['metadata','--locked','--format-version','1','--manifest-path','native/ios-sign/Cargo.toml'],{encoding:'utf8',maxBuffer:16*1024*1024})
 if(metadata.status!==0)throw Error('Cannot collect Rust dependency licenses')
-let notices='\nScrcpy Plus paired USB services (usb_services.py)\n'+await fs.readFile('LICENSES/MIT.txt','utf8')
+let notices='\nScrcpy Plus USB services (usb_services.py, trace_record.py, web_inspection.py, instruments.py)\n'+await fs.readFile('LICENSES/MIT.txt','utf8')
 notices+='\nRust signing component dependencies\n'
 for(const pkg of JSON.parse(metadata.stdout).packages) {
  notices+=`\n${pkg.name} ${pkg.version} — ${pkg.license || 'see included license'}\n${pkg.repository || ''}\n`

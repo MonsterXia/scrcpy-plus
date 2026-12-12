@@ -1,8 +1,178 @@
-# iOS 签名与续签组件验收（更新至 2026-12-02）
+# iOS 签名与续签组件验收（更新至 2026-12-12）
 
-基线为 master `87e36e54`（#152），[PR #156](https://github.com/MonsterXia/scrcpy-plus/pull/156) 的实现提交为 `f3f5920`。PR #156 补齐 isideload 0.5.2 的 MIT 署名，并从两个 dev.5 安装包、发行构建日志和 Cargo.lock 重建签名器输入清单。根助手 `scrcpy-plus-ios-sign` 0.1.0 仍按 AGPL-3.0 登记。macOS arm64 已完成 apple-codesign-quick 的本地替换库重链接。Windows x64 已从实际 NSIS 安装目录配对并验证离线源码附件，详见下节。下一次正式发行须核对两个公开附件及对应安装包；根助手授权仍待确认。
+## MIT-4 签名器现状
 
-## 根助手的贡献和授权
+以 `56eb1481` 为准。**根签名器的输入、账号、票据和签装已有独立重写记录，包级许可仍待核准。** [Cargo.toml](../../native/ios-sign/Cargo.toml) 和 Cargo metadata 仍将 `scrcpy-plus-ios-sign 0.1.0` 列为 `AGPL-3.0`。[安装包预检](../../script/lib/installer-license.mjs)读取 notices 的 Rust 段，已在本机暂存目录复现独立阻断 `scrcpy-plus-ios-sign 0.1.0 (AGPL-3.0)`。本次仅核对仓内记录、源码、本机缓存和暂存样本，未变更许可。
+
+### 根包源码与授权边界
+
+| 路径 | 沿革和当前声明 |
+| --- | --- |
+| [src/main.rs](../../native/ios-sign/src/main.rs) | 根包唯一生产入口。[#263](https://github.com/MonsterXia/scrcpy-plus/pull/263)（`3f233762` → `a08d2267`）先标明 [stdin 模块](#根助手的-stdin-输入边界)的 MIT 来源。[#278](https://github.com/MonsterXia/scrcpy-plus/pull/278)（`c2b76ae8` → `c1ca4472`）重写[账号、票据与签装](#根助手账号票据与签装实现2026-12-03)，将文件头改为 MIT，署名 `2026 Scrcpy Plus contributors`。[#333](https://github.com/MonsterXia/scrcpy-plus/pull/333)（`72389f88` → `56eb1481`）接入带设备记录的 AFC 暂存。 |
+| [tests/stdio.rs](../../native/ios-sign/tests/stdio.rs)、[tests/staging.rs](../../native/ios-sign/tests/staging.rs) | 分别由 #263、#333 引入，均标 `SPDX-License-Identifier: MIT`。前者带同一贡献者署名，后者只有 SPDX 行。两者是集成测试目标，随源码附件交付。 |
+| `Cargo.toml`、[Cargo.lock](../../native/ios-sign/Cargo.lock) | `9fa9e7cd` 引入，[#327](https://github.com/MonsterXia/scrcpy-plus/pull/327)（`641a7d93` → `f1fd0de7`）修改依赖和锁文件。根许可字段仍追到 `9fa9e7cd`。锁文件记录解析结果，不授予源码许可。 |
+| [附件说明](../../script/ios-sign/README.md)、[rebuild.py](../../script/ios-sign/rebuild.py)、[kit.py](../../script/ios-sign/kit.py) | [#211](https://github.com/MonsterXia/scrcpy-plus/pull/211) 引入，#327 更新说明和制包脚本。附件带 README 和 rebuild.py，kit.py 在构建端运行。三者无独立 SPDX 行。说明稿仍只提 stdin 模块的 MIT 范围，尚未反映 #278 和 #333。附件还复制仓库 [LICENSE](../../LICENSE) 和 [LICENSES/MIT.txt](../../LICENSES/MIT.txt)，应分开核对自有脚本、稿件、根包与第三方授权。 |
+
+`git blame -s` 对当前 `main.rs` 的 699 行分别归到 `3f233762` 71 行、`c2b76ae8` 594 行、`72389f88` 12 行，以及旧 `9fa9e7cd` 20 行、`5521612f` 2 行。旧 22 行为留白、闭合符号及 `#[tokio::main]`。用 `-w -M` 还会匹配函数签名、客户端配置、证书额度策略和 TLS 初始化等接口用法。行归属随算法变化，须结合重写记录和实际贡献复核。相关提交的 Git 作者均显示 MonsterXia。作者字段、历史设备操作授权、文件头和预发布记录均不足以单独确认整包改授范围。
+
+### 四个本地 fork 与锁文件
+
+自 #327 起，根包通过 `path` 引入 isideload，它再通过 `path` 引入 srp。根清单的 `[patch.crates-io]` 将 idevice 和 apple-codesign-quick 指向本地。根锁文件 SHA-256 为 `ddcceee82da858cd9dda9d536d033654ed4d5e3ffa83fe0db2fa158a0de437c1`。376 项中，本机缓存的 371 个注册表归档的 SHA-256 均与锁文件一致，根包和四个路径包均无注册表校验值。两个目标都解析到 `rsa 0.10.0`、`zip 9.9.0`，另有独立的注册表包 `idevice-srp 0.6.0`。
+
+下表按 Git 跟踪文件与本机缓存逐字节比对。三个 crate 先核对 `UPSTREAM.md` 中的归档 SHA-256 和归档内的源码修订，清单对照 `Cargo.toml.orig`。isideload 使用固定提交的子目录及仓库根 README、LICENSE。共 208 个本地文件，185 个相同。其余含各自的 `UPSTREAM.md`、补入的许可、修改和夹具。
+
+| 本地包及来源 | 声明 | 当前 Git tree 前缀 | 相同 / 跟踪 | 本地差异要点 |
+| --- | --- | --- | --- | --- |
+| [isideload 0.5.2](../../native/ios-sign/forks/isideload/UPSTREAM.md) · `a733f536` | MIT | `b36acc85` | 35 / 39 | 清单、证书身份适配、#333 的 `install_staged`。dev.5 使用的 `326e5622` 已退出当前依赖图。 |
+| [idevice 0.1.68](../../native/ios-sign/forks/idevice/UPSTREAM.md) · `d32c8189` | MIT | `a51c077a` | 128 / 139 | 清单、配对证书和错误处理、远程配对与兼容夹具，另有两个文件仅改动行尾空白。`LICENSE.txt` 按来源记录另取，本次未从上游仓库复核该副本。 |
+| [apple-codesign-quick 0.1.0](../../native/ios-sign/forks/apple-codesign-quick/UPSTREAM.md) · `91fad870` | LGPL-2.1-or-later | `a32ec3e4` | 10 / 14 | 清单和 `rustcrypto_cms.rs` 有修改。新增的 LICENSE 与 [LGPL 正文](../../vendor/ios-sign/LGPL-2.1.txt)字节相同。 |
+| [srp 0.7.0-rc.3](../../native/ios-sign/forks/srp/UPSTREAM.md) · `d40665b4` | MIT OR Apache-2.0 | `31ace17e` | 12 / 16 | 客户端与服务端证明比较适配，README 行尾空白变化。保留两份许可。 |
+
+isideload 和 apple-codesign-quick 各以 `include_bytes!` 引用两张 Apple 证书。两处根证书逐字节相同，两处 WWDR G3 也相同。上表记录代码包的声明，证书的来源及再分发范围仍须单列核对。
+
+### 暂存样本与 notices 缺口
+
+本机已有 `dist/resources/ios-provisioning`（darwin arm64）中的 `ios-sign` 和 `THIRD_PARTY_NOTICES.txt` 均与其 manifest 摘要一致，SHA-256 分别为 `22c24b99b06259d92b95cb7cb4d7d4397f7286f199dcc215764344fbb587856e` 和 `cf36d62c64751c4acc4454f2a1d09c7ecca871c404b2bca84713ccf25d56d302`。这是本地样本，未确定构建提交。Rust 段 376 个包名、版本及许可表达式与当前 metadata 一致，四个 fork 的五份许可原文均在对应段内。根包段仅列 AGPL 声明，前面 USB 服务段的 MIT 正文另有明确适用对象。
+
+[资源构建](../../script/build-ios-provisioning.mjs)收集每个 crate 顶层文件名以 `LICENSE`、`COPYING`、`NOTICE` 开始的普通文件。**11 个注册表包未匹配到文件**，本机 notices 对应段只有元数据。按 `cargo tree -e normal,build` 的包名和版本去重，含根包的 macOS arm64 图有 303 项，Windows x64 图有 308 项。
+
+- 两图共有 `asn1-rs-impl 0.2.0`（过程宏）、`isideload-p12-keystore 0.3.0-rc4`、`isideload-vfs 0.0.1`、`plist 1.10.4` 和 `plist-macro 0.1.6` 这五项缺口。逐包追溯相应版本的许可原文与署名，再对照实际构建和链接映射。
+- 两图均未列 `jni 0.22.4`、`jni-macros 0.22.4`、`jni-sys-macros 0.4.1`、`linux-keyutils 0.2.5`、`r-efi 6.0.0`、`rustls-platform-verifier-android 0.2.0`。`cargo vendor` 未按目标裁剪，仍须核对交付源码附件中的实际成员和对应材料。依赖图、编译输入和最终链接成员应分别计数。
+
+### dev.7 已验证的范围
+
+[预发布记录及附件摘要](../releases/prereleases.md#v105-dev7)将 `v1.0.5-dev.7` 固定到 `889245ce`，与 #327 合入点的 `native/ios-sign` 和 `script/ios-sign` 完全相同。[发行构建](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48711298352)已通过两平台安装、启动和签名器离线重链接。Mac 应用及 DMG 通过 Developer ID 签名、公证和 Gatekeeper 检查，Windows 安装包未签名。[草稿验收](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48716227344)核对了签名器配对。16 项附件已有草稿下载和公开后 ID、大小、摘要回读记录。以下为该记录中的源码附件 SHA-256，本次未下载或重验公开文件。
+
+| 配对安装包 | 源码附件 | SHA-256 |
+| --- | --- | --- |
+| macOS arm64 DMG | `ios-sign-relink-aarch64-apple-darwin.tar.gz` | `f19f54cc911b23c498304edec36759bda76ba0513bfcc25fe8dde0c6e246a56b` |
+| Windows x64 EXE | `ios-sign-relink-x86_64-pc-windows-msvc.tar.gz` | `6da8fb7e3416f7a57a7a08304ae4e9d88fdde07c31a176b3eda73b373fc34429` |
+
+**dev.7 的重链接证据止于该标签。** #333 保持根清单、锁文件和重链接脚本不变，但修改了 `src/main.rs`、`forks/isideload/{UPSTREAM.md,src/sideload/install.rs}` 并新增 `tests/staging.rs`。`native/ios-sign` 的 Git tree 从 `bf6ac6d4` 变为 `83e677ad`。即使版本和锁文件相同，也要为新候选重建附件。[#333 的本地打包与空请求验证](code-review-2026-12-12/fixes.md)未覆盖新候选的双平台公开附件。
+
+### MIT-4 剩余工作
+
+1. 请权利人核准根包、历史贡献和后续增量的授权与署名，明确清单、测试、附件说明及重建脚本的适用范围。保留旧版许可和第三方声明。待核准后，在专门的切换批次同步 Cargo 元数据、附件说明、实际装入的许可文本和 notices，再核对安装包预检。
+2. 逐项处理上述 11 个注册表包的材料缺口、四个 fork 的来源与修改、随附证书。把源码附件和可执行文件分开核验。按[重链接路径](#发行构建的重链接附件)从同一候选提交生成双平台附件，配对安装版和公开文件，保存哈希、对象映射及空缓存重建结果。
+3. 使用专用账号和 iPhone，在 Windows x64、macOS arm64 上补验 Apple 登录和 2FA、钥匙串与证书复用、首次签装、拒绝或拔线后重连、#333 的暂存与绑定恢复、旧票据回退和真实七天续签。历史[受控时钟真机续签](ios-desktop-provisioning.md)只覆盖当时的构建及指定时间点。
+
+### 本轮离线复验
+
+2026-12-12，macOS arm64，Rust/Cargo 1.95.0、Node 22.22.3、Python 3.13.9。根包 release 测试 10/10（8 项单测、1 项 stdio 集成测试含 11 个合成样本、1 项模拟 AFC 与安装服务测试），基线 Node 定向 87/87。并行批次在 `ios-build-cache` 新增一项工作区模块缓存测试后，同一组命令在共享工作区复跑 88/88。Windows 目标仅在 macOS 上解析依赖图并用夹具验证相关路径。未调用 Apple 账号、钥匙串或真机，未制作安装包。
+
+在 `56eb1481` 的仓库根目录用 Bash 或 zsh 运行，离线步骤需要预先具备锁定依赖和 Node 模块。
+
+```sh
+git log --no-merges --format='%h %an %s' 56eb1481 -- native/ios-sign script/ios-sign
+git blame -s 56eb1481 -- native/ios-sign/src/main.rs
+git blame -s -w -M 56eb1481 -- native/ios-sign/src/main.rs
+git ls-tree 56eb1481:native/ios-sign/forks
+git rev-parse 'v1.0.5-dev.7^{commit}'
+git diff --exit-code f1fd0de7 v1.0.5-dev.7 -- native/ios-sign script/ios-sign
+git diff --name-status v1.0.5-dev.7 56eb1481 -- native/ios-sign script/ios-sign
+shasum -a 256 native/ios-sign/Cargo.lock native/ios-sign/forks/*/LICENSE* vendor/ios-sign/*
+shasum -a 256 native/ios-sign/forks/{isideload/src,apple-codesign-quick}/assets/*.cer
+cargo test --offline --locked --release --manifest-path native/ios-sign/Cargo.toml --target-dir "$(mktemp -d)" -j 4
+node --test --test-reporter=spec test/ios-build-cache.test.cjs test/ios-helper-resources.test.cjs \
+  test/ios-helper-protocol.test.cjs test/ios-helper-recovery.test.cjs test/ios-install-reservation.test.cjs \
+  test/ios-provisioning.test.cjs test/release-pack.test.cjs test/release-workflows.test.cjs
+```
+
+<details>
+<summary>只读复算归档、目标依赖、fork 差异与暂存 notices</summary>
+
+以下按本机默认 crates.io 缓存布局执行。fork 比对另需三份原始 crate 和 isideload 的 Git 缓存，末段需要已有的未封装 `dist`。若缺少这些本地输入，可在对应注释前结束 Python 代码块。
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+import hashlib, json, os, re, subprocess, tomllib
+
+base = Path("native/ios-sign")
+home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+def cargo(cmd, *args):
+    return subprocess.check_output(["cargo", cmd, "--offline", "--locked",
+        "--manifest-path", base / "Cargo.toml", *args], text=True)
+def archive(name, version):
+    return next((home / "registry/cache").glob(f"index.crates.io-*/{name}-{version}.crate"))
+lock = tomllib.loads((base / "Cargo.lock").read_text())["package"]
+pkgs = json.loads(cargo("metadata", "--format-version", "1"))["packages"]
+assert {(p["name"], p["version"]) for p in pkgs} == {(p["name"], p["version"]) for p in lock}
+for p in lock:
+    if "source" in p:
+        assert hashlib.sha256(archive(p["name"], p["version"]).read_bytes()).hexdigest() == p["checksum"]
+missing = set()
+for p in pkgs:
+    directory = Path(p["manifest_path"]).parent
+    if not p["source"]:
+        print(p["name"], p["license"], directory.relative_to(Path.cwd()))
+    elif not any(f.is_file() and re.match("^(LICENSE|COPYING|NOTICE)", f.name, re.I)
+                 for f in directory.iterdir()):
+        missing.add((p["name"], p["version"]))
+print(len(lock), len(missing), sorted(missing))
+for target in ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"]:
+    tree = cargo("tree", "--target", target, "-e", "normal,build", "--prefix", "none")
+    keys = set(re.findall(r"^([\w-]+) v(\S+)", tree, re.M))
+    print(target, len(keys), sorted(keys & missing))
+    print(cargo("tree", "--target", target, "-i", "rsa"))
+
+# 核对四个 fork 的本地文件。
+import tarfile
+def git(*args):
+    return subprocess.check_output(["git", *args])
+for d in sorted((base / "forks").iterdir()):
+    source = (d / "UPSTREAM.md").read_text()
+    if d.name == "isideload":
+        repo = next((home / "git/checkouts").glob("isideload-*/a733f53"))
+        rev = "a733f536f4f24611a9971a62285bfbff869f92c9"
+        assert rev in source
+        paths = git("-C", repo, "ls-tree", "-r", "--name-only", rev, "isideload").decode().splitlines()
+        upstream = {f.removeprefix("isideload/"): git("-C", repo, "show", rev + ":" + f) for f in paths}
+        for f in ["README.md", "LICENSE"]:
+            upstream[f] = git("-C", repo, "show", rev + ":" + f)
+    else:
+        a = archive(d.name, tomllib.loads((d / "Cargo.toml").read_text())["package"]["version"])
+        assert hashlib.sha256(a.read_bytes()).hexdigest() in source
+        with tarfile.open(a) as tar:
+            upstream = {m.name.split("/", 1)[1]: tar.extractfile(m).read() for m in tar if m.isfile()}
+        assert json.loads(upstream[".cargo_vcs_info.json"])["git"]["sha1"] in source
+        upstream["Cargo.toml"] = upstream["Cargo.toml.orig"]
+    files = git("ls-files", str(d)).decode().splitlines()
+    local = {Path(f).relative_to(d).as_posix(): Path(f).read_bytes() for f in files}
+    delta = sorted(f for f in local if local[f] != upstream.get(f))
+    print(d.name, len(files) - len(delta), len(files), delta)
+
+# 核对本机既有的暂存样本。
+d = Path("dist/resources/ios-provisioning")
+files = {e["file"]: e.get("sha256") for e in json.loads((d / "manifest.json").read_text())["files"]}
+for f in ["ios-sign.exe" if os.name == "nt" else "ios-sign", "THIRD_PARTY_NOTICES.txt"]:
+    assert hashlib.sha256((d / f).read_bytes()).hexdigest() == files[f]
+    print(f, files[f])
+text = (d / "THIRD_PARTY_NOTICES.txt").read_text(encoding="utf-8")
+rust = text.split("\nRust signing component dependencies\n")[1].split("\nWDA\n")[0]
+headers = list(re.finditer(r"^([\w-]+) ([\w.+-]+) — (.+)$", rust, re.M))
+assert len(headers) == len(pkgs)
+assert {h.groups() for h in headers} == {(p["name"], p["version"], p["license"]) for p in pkgs}
+for i, h in enumerate(headers):
+    section = rust[h.end():headers[i+1].start() if i+1 < len(headers) else None]
+    for f in (base / "forks" / h[1]).glob("LICENSE*"):
+        assert f.read_text(encoding="utf-8") in section
+    if (h[1], h[2]) in missing or h[1] == "scrcpy-plus-ios-sign":
+        print(h[1], section.strip())
+PY
+node --input-type=module -e 'import { checkInstallerLicense } from "./script/lib/installer-license.mjs"
+await checkInstallerLicense("dist")'
+```
+
+最后一条为负向检查，预期抛出的阻断清单含签名器根包条目。它只读暂存目录，不会发起封装。
+
+</details>
+
+## 历史基线与 dev.5 取证
+
+以下记录以 master `87e36e54`（#152）为基线。[PR #156](https://github.com/MonsterXia/scrcpy-plus/pull/156) 的实现提交 `f3f5920` 补齐 isideload 0.5.2 的 MIT 署名，并从两个 dev.5 安装包、发行构建日志和当时的 Cargo.lock 重建签名器输入清单。下表的行数和授权待核范围对应重写前版本。
+
+### 根助手的贡献和授权
 
 | 文件 | 可追溯的来源 | 尚需确认 |
 | --- | --- | --- |
@@ -15,9 +185,9 @@ git blame -s 87e36e54 -- native/ios-sign/src/main.rs
 git diff --exit-code 8c6d9b5 87e36e54 -- native/ios-sign
 ```
 
-若拿不到改授权依据，可按下表的私有 stdio 接口独立实现或替换整份 `main.rs`。以调用方、依赖的公开 API 和黑盒结果为输入，保留既有设备绑定、keyring 服务名及键值格式。采用其他签名库时需重验 profile、扩展、团队选择、注册设备及安装应答。原助手仍可在其原许可下用于回退。
+后续已按[调用契约](#替换签名器须保持的调用契约)分两批独立实现根助手。旧版仍按当时的声明登记，本表仅用于追溯重写前的授权问题。
 
-## 两个平台实际分发了什么
+### 两个平台实际分发了什么
 
 对照公开附件 SHA-256 后取出 `ios-provisioning/ios-sign[.exe]` 和同目录 `THIRD_PARTY_NOTICES.txt`。发行构建来源为 `8101b7d`，Rust 1.95.0。逐包表列出两个 notices 中一致的许可字段，以及各平台日志中是否出现该版 crate 的 `Compiling` 记录。编译记录包括主机运行的构建依赖和过程宏，最终保留的对象成员仍需链接映射。[发行附件及校验值](../releases/1.0.5-dev.5-evidence.json) · [实际构建日志](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46350485773) · [388 项对照表](evidence/dev5-ios-sign-inputs.tsv)
 
@@ -26,24 +196,27 @@ git diff --exit-code 8c6d9b5 87e36e54 -- native/ios-sign
 | Windows x64 | `3f18e067ad354f3c3665fd1bb440a3668390c7c050ae8bbe3c07d79f8f84abfa` / `7c18e4b53f631e35ec94aee53bdb9b5390427b1fbef017afe546c03e8edf1843` | `x86_64-pc-windows-msvc` 编译 316 个锁定包，含 schannel、native-tls。PE 普通导入 19 个系统或 MSVC/UCRT DLL，延迟导入 0 个，复验脚本列出每个名称。 |
 | macOS arm64 | `91ca09feeb863076ad74b838b3a335eeae19bb5488c3d936b4b4e40a9536650e` / `b8312ca05213ae23d2b3d518ff3bc13a50acc35e7203ddfc1ec7a0aacdba8c67` | `aarch64-apple-darwin` 编译 310 个锁定包，含 security-framework、system-configuration。单架构 Mach-O 加载 Security、SystemConfiguration、CoreFoundation、libiconv.2 和 libSystem.B。 |
 
-- **isideload 和 idevice。** 两端均编译 MIT 的 isideload 0.5.2（Git `326e5622`）和 idevice 0.1.68。根包启用 idevice 的 usbmuxd、installation_proxy、afc，isideload 的默认 features 为 install、keyring-storage、tokio-mt。Windows 另启用 reqwest 的 native-tls。[根 manifest](../../native/ios-sign/Cargo.toml) · [固定上游 manifest](https://github.com/nab138/isideload/blob/326e56229d0727cb6e7b34c8cf03e37e2cd3e17d/isideload/Cargo.toml)
-- **本批修复。** 两端历史 notices 的 isideload 段只有包名、版本、MIT 和仓库地址，全文中 `Copyright (c) 2025 nab138` 出现 0 次。Cargo 子包位于 `isideload/`，LICENSE 位于上游工作区根。构建现将固定提交的完整 LICENSE 写入该包段落，并将原文计入缓存指纹。导入原文的 SHA-256 为 `c6e929e3490b6475e382b4f74aaddd068deb3bf27cca2109821591e692dfcb3b`。生产构建脚本的夹具验证了原文、manifest 哈希、缓存失效和来源变化时的处理。[上游原文](https://github.com/nab138/isideload/blob/326e56229d0727cb6e7b34c8cf03e37e2cd3e17d/LICENSE) · [随构建保存的原件](../../vendor/ios-sign/isideload-0.5.2-LICENSE)
-- **apple-codesign-quick 0.1.0。** Cargo.lock 中的路径为根包 → isideload → apple-codesign-quick，固定上游的 `sign.rs` 直接调用该库。两端日志均记录编译，两个可执行文件中均能定位该版本的 `src/macho.rs`、`src/signature.rs`，动态导入表均无此库。证据支持其签名代码已编入两个助手。crates.io 原始归档 SHA-256 与锁文件一致，为 `519defc726db80b8a43836bbd6f69eb606a42783db799716a103436042593f0b`，归档记录的源码修订为 `91fad87099663252dec23e4b5332a8ca979986f4`。归档没有独立 LICENSE，两个 notices 的该包段落只列 LGPL-2.1-or-later 和仓库地址。需针对选用的条款备齐许可原文、对应源码、修改和足以重新链接可执行文件的材料，并试做重新链接，或独立替换这条签名路径。[上游签名调用](https://github.com/nab138/isideload/blob/326e56229d0727cb6e7b34c8cf03e37e2cd3e17d/isideload/src/sideload/sign.rs) · [固定 crate](https://static.crates.io/crates/apple-codesign-quick/apple-codesign-quick-0.1.0.crate)
+- **isideload 和 idevice。** 两端均编译 MIT 的 isideload 0.5.2（Git `326e5622`）和 idevice 0.1.68。根包启用 idevice 的 usbmuxd、installation_proxy、afc，isideload 的默认 features 为 install、keyring-storage、tokio-mt。Windows 另启用 reqwest 的 native-tls。[dev.5 根 manifest](https://github.com/MonsterXia/scrcpy-plus/blob/v1.0.5-dev.5/native/ios-sign/Cargo.toml) · [固定上游 manifest](https://github.com/nab138/isideload/blob/326e56229d0727cb6e7b34c8cf03e37e2cd3e17d/isideload/Cargo.toml)
+- **本批修复。** 两端历史 notices 的 isideload 段只有包名、版本、MIT 和仓库地址，全文中 `Copyright (c) 2025 nab138` 出现 0 次。Cargo 子包位于 `isideload/`，LICENSE 位于上游工作区根。#156 将固定提交的完整 LICENSE 写入该包段落，并将原文计入缓存指纹。#327 之后读取[本地 fork 的 LICENSE](../../native/ios-sign/forks/isideload/LICENSE)，其内容与当时的副本相同。导入原文的 SHA-256 为 `c6e929e3490b6475e382b4f74aaddd068deb3bf27cca2109821591e692dfcb3b`。生产构建脚本的夹具验证了原文、manifest 哈希、缓存失效和来源变化时的处理。[上游原文](https://github.com/nab138/isideload/blob/326e56229d0727cb6e7b34c8cf03e37e2cd3e17d/LICENSE) · [随构建保存的原件](../../vendor/ios-sign/isideload-0.5.2-LICENSE)
+- **apple-codesign-quick 0.1.0。** Cargo.lock 中的路径为根包 → isideload → apple-codesign-quick，固定上游的 `sign.rs` 直接调用该库。两端日志均记录编译，两个可执行文件中均能定位该版本的 `src/macho.rs`、`src/signature.rs`，动态导入表均无此库。证据支持其签名代码已编入两个助手。crates.io 原始归档 SHA-256 与锁文件一致，为 `519defc726db80b8a43836bbd6f69eb606a42783db799716a103436042593f0b`，归档记录的源码修订为 `91fad87099663252dec23e4b5332a8ca979986f4`。归档没有独立 LICENSE，两个 notices 的该包段落只列 LGPL-2.1-or-later 和仓库地址。后续补入的[许可正文](#签名库的随包许可原文)与[重新链接材料](#发行构建的重链接附件)单列。[上游签名调用](https://github.com/nab138/isideload/blob/326e56229d0727cb6e7b34c8cf03e37e2cd3e17d/isideload/src/sideload/sign.rs) · [固定 crate](https://static.crates.io/crates/apple-codesign-quick/apple-codesign-quick-0.1.0.crate)
 - **r-efi 5.3.0 / 6.0.0。** 锁文件与两端 notices 都包含这两个版本，两个目标的实际编译日志都没有它们。声明为 `MIT OR Apache-2.0 OR LGPL-2.1-or-later`。最终链接验收按目标、features 和对象映射逐项核对。
 
 ## 发行构建的重链接附件
 
-[#199](https://github.com/MonsterXia/scrcpy-plus/pull/199) 合入 `387701b9` 后，两个平台的 Release Build 从锁文件运行 `cargo vendor`，以同一份完整源码、实际 host target 和 Rust 1.95.0 离线构建打包用助手。发行入口在两个平台现有的安装烟测中，从本次安装目录取回 signer 和 notices。Windows 比对 signer 字节；macOS 对两个 Mach-O 临时副本移除旧签名，再用相同标识加无时间戳的 ad-hoc 签名，逐字节比对。仅移除签名会留下不同的 `__LINKEDIT.vmsize`。源码附件内的 `build-info.json` 记录 Git 提交、锁文件、打包前及安装后助手、安装包和 notices 的 SHA-256，并附原始链接映射、rustc 报告的最终链接命令、Cargo feature 树、许可和离线构建入口。
+[#211](https://github.com/MonsterXia/scrcpy-plus/pull/211)（`1c1488b2`）接入重链接附件。#327 后的流程如下。
 
-Release Build 分别上传 `ios-sign-relink-x86_64-pc-windows-msvc.tar.gz` 和 `ios-sign-relink-aarch64-apple-darwin.tar.gz`，由发行维护者随同一次构建的安装包交付。CI 从附件重新解包到新目录，用空 Cargo 缓存替换签名库的一条诊断文本，离线编译，核对标记并以未知 op 验证协议退出。接收者可按[附件说明](../../script/ios-sign/README.md)修改库后重建；编译器、平台 SDK 和 C 工具链由接收者提供。
+1. [iOS 工具链](../../.github/actions/ios-toolchain/action.yml)固定 Rust 1.95.0，运行 [kit.py](../../script/ios-sign/kit.py) 的 `prepare`。它复制根包 `src/`、`tests/`、`forks/`（跳过嵌套 `target` 和 `Cargo.lock`）、根清单与锁文件，以及许可和重建材料。`cargo vendor --locked --versioned-dirs` 准备注册表源码。[rebuild.py](../../script/ios-sign/rebuild.py)按实际 host target 用 `--frozen` 编译并输出 `ios-sign.map` 和 `link-command.txt`。`kit.py` 另存 `cargo tree -e features` 的结果为 `features.txt`。
+2. [资源构建](../../script/build-ios-provisioning.mjs)从 `IOS_SIGN_RELEASE_DIR` 取用已编译的 signer，普通本地构建走 `cargo build --release --locked`。缓存指纹包含根生产源码、清单、锁文件及 fork 路径和文件摘要，发行构建还包括 signer 字节。notices 来自仓库清单的 `cargo metadata --locked`，因此须同时核对检出源码、源码附件和安装后的文本。
+3. [Windows 安装检查](../../script/check-windows-install.ps1)与 [macOS 安装检查](../../script/check-macos-install.mjs)在设置该变量时运行 `seal`。Windows 逐字节比对构建和安装后的助手。macOS 若摘要不同，对两个 Mach-O 临时副本移除签名，再加同一标识的无时间戳 ad-hoc 签名后比较，避免残留的 `__LINKEDIT.vmsize` 差异。`seal` 还检查安装后的 notices 含 LGPL 正文。`build-info.json` 记录 `sourceCommit`、目标和工具链，以及 `lockSha256`、`buildSignerSha256`、`installedSignerSha256`、`installerSha256` 和 `noticesSha256`。
+4. [Release Build](../../.github/workflows/build.yml) 对各自的 `ios-sign-relink-<target>.tar.gz` 运行 `python3 script/ios-sign/kit.py verify <附件路径>`。它用新目录和空 `CARGO_HOME`，在 `forks/apple-codesign-quick` 的临时副本改一条诊断，通过 `rebuild.py --library` 离线覆盖路径，检查新标记和未知 op 的协议应答。原始附件与安装器的摘要、源码树和 notices 仍需另行配对，`verify` 不检查全部授权材料。接收者按[附件说明](../../script/ios-sign/README.md)提供匹配的编译器、平台 SDK 和 C 工具链。
 
-本地验证使用 macOS arm64、Rust/Cargo 1.95.0 和 SDK 27.2，安装目录与安装包用夹具提供。Windows x64 的真实 MSVC 构建、NSIS 安装、附件解包、空缓存替换库编译及协议检查已通过，源码附件 SHA-256 为 `8e43517f4133e98b9bd3b4b9d3e5efe65849c7d4e2f281cdd431edb17db082b2`。[Windows 验收日志](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46845662229/job/143341512165) · [双平台 PR 与最终检查](https://github.com/MonsterXia/scrcpy-plus/pull/211)
+在 #211 中，本地验证使用 macOS arm64、Rust/Cargo 1.95.0 和 SDK 27.2，安装目录与安装包用夹具提供。Windows x64 的真实 MSVC 构建、NSIS 安装、附件解包、空缓存替换库编译及协议检查已通过，源码附件 SHA-256 为 `8e43517f4133e98b9bd3b4b9d3e5efe65849c7d4e2f281cdd431edb17db082b2`。[Windows 验收日志](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46845662229/job/143341512165) · [双平台 PR 与最终检查](https://github.com/MonsterXia/scrcpy-plus/pull/211)
 
-正式 Developer ID 签名包及公开附件的配对待下一次授权发行后读回复验。根助手授权、设备签装和真实七天续签仍开放。
+随后已有 [dev.7 双平台交付和公开回读记录](#dev7-已验证的范围)。
 
 ## 签名库的随包许可原文
 
-资源构建将 LGPL 2.1 全文写入 `THIRD_PARTY_NOTICES.txt` 的 apple-codesign-quick 0.1.0 段，并保留 crate 声明的 `LGPL-2.1-or-later`。原文字节计入资源缓存指纹。复验命令 `node --test test/ios-build-cache.test.cjs` 使用生产构建脚本核对全文及来源变化后的处理。历史 dev.5 制品仍按上表登记；下一次发行须从两个安装包提取新 notices 比对。[GNU 原文](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt) · [随包副本](../../vendor/ios-sign/LGPL-2.1.txt)
+[#199](https://github.com/MonsterXia/scrcpy-plus/pull/199)（`387701b9`）补入 LGPL 2.1 正文。#327 后，资源构建从 [apple-codesign-quick 的 LICENSE](../../native/ios-sign/forks/apple-codesign-quick/LICENSE)收录正文，保留 `LGPL-2.1-or-later` 声明。对该包和 isideload 都检查本地路径、版本、许可及 LICENSE 存在性。`node --test test/ios-build-cache.test.cjs` 用夹具核对原文及来源变化后的处理。`seal` 比对的是独立保留的 [LGPL 副本](../../vendor/ios-sign/LGPL-2.1.txt)。[GNU 原文](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt)
 
 ## macOS arm64 替换签名库后重新链接（2026-12-02）
 
@@ -56,12 +229,12 @@ Release Build 分别上传 `ios-sign-relink-x86_64-pc-windows-msvc.tar.gz` 和 `
 | 替换库 | 只在 crate 源码副本的 `src/macho.rs` 修改一条错误消息。复用原编译参数生成新 rlib，复用原助手对象、其他库和链接顺序生成第二个 Mach-O。原库 SHA-256 为 `f062d52def58ddc05672fb39e4e107d22281180ec73fb51045251a201cc88bf1`，替换库为 `98c15080045030dfb3767c0abf293cddcc4599265f118a1c4f65680dde4762a0`。 |
 | 验收结果 | 本次初建助手 SHA-256 为 `2a05da195bc9e1c243e71a85dbc7ea89c019043480803371b0f2b9c311a6849c`，重链接后为 `fd1490384d565c3e18b6eba9d9a99649a38e2d383fe5e93dd8e829f2f319bff3`。仅后者含新诊断标记。两者对未知 op 均输出一行 `{"error":"protocol"}`，退出 1，stderr 为空。 |
 
-摘要标识本次本地样本。复验以成员归属、诊断标记和协议应答为准，临时目录及 SDK 等输入可能改变摘要。演练依赖本机的 Rust sysroot、Cargo 缓存、target 目录及系统 SDK。发行时仍须封存与实际交付助手对应的输入和命令，整理许可原文、源码及修改，在干净环境验证交付材料。Windows MSVC 的最终链接和替换库演练、根助手授权及设备验收仍开放。
+摘要标识当时的本地样本。复验以成员归属、诊断标记和协议应答为准，临时目录及 SDK 等输入可能改变摘要。演练依赖本机的 Rust sysroot、Cargo 缓存、target 目录及系统 SDK。Windows 后续证据见[发行构建的重链接附件](#发行构建的重链接附件)。
 
 <details>
 <summary>在 macOS arm64 独立工作树复验</summary>
 
-从仓库根目录用 Bash 执行，需 rustup 的 1.95 工具链、Apple 命令行工具、Python 3，以及锁定依赖的本机 Cargo 缓存。首次缺依赖时可先运行 `cargo fetch --locked --manifest-path native/ios-sign/Cargo.toml`。每次使用新的临时目录；其中 `crate.json`、`link.json` 保留实际参数，`objects/` 保存 rustc 链接后会清理的输入，两个 `.map` 文件可查看符号和对象的对应关系。
+以下是 `0a0c8667` 的历史命令，仅适用于当时的注册表签名库布局。当前 fork 用上文的 `kit.py verify`。从历史仓库根目录用 Bash 执行，需 rustup 的 1.95 工具链、Apple 命令行工具、Python 3，以及锁定依赖的本机 Cargo 缓存。首次缺依赖时可先运行 `cargo fetch --locked --manifest-path native/ios-sign/Cargo.toml`。每次使用新的临时目录，其中 `crate.json`、`link.json` 保留实际参数，`objects/` 保存 rustc 链接后会清理的输入，两个 `.map` 文件可查看符号和对象的对应关系。
 
 ```bash
 set -eu
@@ -172,9 +345,9 @@ PY
 | 续签 | 桌面每分钟取在线就绪的 USB iPhone，后台只操作已绑定、空闲、未在退避期的设备，沿用该设备的团队。安装缺失、IPA 修订改变、到期时间缺失或剩余 ≤ 24 小时时进入同一签装流程。准备任务结束后至少间隔 15 分钟再做后台检查。重复准备合并，共享任务的等待方可单独取消。 |
 | 应答和错误 | 成功为单个终态 `result`、退出码 0。助手失败为单个终态 `error`、退出码 1。桌面只接受约定事件和错误码。凭据拒绝为 `invalid-credentials`，授权过期为 `auth-required` 并回到登录；团队不符、设备消失、证书额度、钥匙串错误各有独立码。安装后 profile 无效则 `profile-invalid`，停止启动。忙、未知、取消、超时都应阻止继续安装。 |
 
-实现与回退边界见[原助手](../../native/ios-sign/src/main.rs)、[子进程及安装预约](../../src/main/lib/ios-provisioning/helper.ts)、[准备与续签](../../src/main/lib/ios-provisioning/manager.ts)和[协议解析](../../src/main/lib/ios-provisioning/protocol.ts)。本批运行 Windows 历史 EXE，以未知 op、无效 scope、缺 IPA、非法团队、缺换行和超长行六个公开合成输入分别启动进程，六次均仅输出 `{"error":"protocol"}`、退出 1、stderr 为空，均在访问账号/设备前结束。
+实现与回退边界见[当前助手](../../native/ios-sign/src/main.rs)、[子进程及安装预约](../../src/main/lib/ios-provisioning/helper.ts)、[准备与续签](../../src/main/lib/ios-provisioning/manager.ts)和[协议解析](../../src/main/lib/ios-provisioning/protocol.ts)。#156 曾运行 Windows 历史 EXE，以未知 op、无效 scope、缺 IPA、非法团队、缺换行和超长行六个公开合成输入分别启动进程，六次均仅输出 `{"error":"protocol"}`、退出 1、stderr 为空，均在访问账号或设备前结束。
 
-## 复验
+## dev.5 历史复验
 
 在仓库根目录执行。静态取证使用 Python 3.13.5、LIEF 0.16.4、7-Zip 26.01。下例使用 Bash 和支持 NSIS/HFS 的完整版 7-Zip；Windows 下可将 `seven` 设为该程序的绝对路径。[两平台安装包路径和摘要](dev5-native.tsv)
 
@@ -212,11 +385,11 @@ node --test test/ios-build-cache.test.cjs test/ios-helper-resources.test.cjs tes
 
 Windows x64、Node 22.21.1，39 通过、0 失败、1 项 macOS framework 符号链接测试按平台跳过。新增署名断言先在原构建脚本上失败，再在候选上通过。安装握手测试用子进程替身验证重新检查和最终写入许可，续签测试用受控时钟跨过 24 小时边界，并验证登录失效停止流程。本机没有执行原生 Cargo 重建、Apple 登录、生产签名或设备写入。
 
-## 关闭条件与回退
+## 历史批次回退
 
-1. 取得覆盖所列源码的授权，或验收独立替换。按两个 Rust target 保存 features、编译器和实际链接器参数、对象映射、最终已签名制品哈希，演练适用的源码与重新链接交付。逐供应方核对仍缺的 notices。
-2. 在 Windows x64 和 macOS arm64 的干净构建中复核新 notices 原文和 manifest，再从各自最终安装包中提取比对。使用专用账号和 iPhone 验证登录/2FA、团队与证书复用、首次安装、安装拒绝或拔线后重连、真实七天窗口的续签和旧绑定回退。历史 macOS 的受控时钟真机续签及重启恢复见[桌面准备记录](ios-desktop-provisioning.md)和 [PR #97](https://github.com/MonsterXia/scrcpy-plus/pull/97)。
-3. 回退本候选的实现提交可恢复原 notices 生成路径，旧包会再次缺少 isideload 原文。该回退无需迁移设备绑定、钥匙串或手机上的 Runner。整体发包和三份同源制品联验由集成批次登记。
+以下回退说明只适用于相应批次。当前验收条件见 [MIT-4 剩余工作](#mit-4-剩余工作)。
+
+回退 #156 的实现提交会恢复当时的 notices 生成路径，再次缺少 isideload 原文。该批次不迁移设备绑定、钥匙串或手机上的 Runner。
 
 ## 根助手的 stdin 输入边界
 
@@ -224,7 +397,7 @@ Windows x64、Node 22.21.1，39 通过、0 失败、1 项 macOS framework 符号
 
 macOS arm64 上，旧助手 SHA-256 为 `cdc76d99bf2d05b8a226ff4c69caaef5664a23920960e200181aba74026fcae6`。用 Rust 1.95 从只读 release 依赖缓存编译候选根包。两者分别通过 `tests/stdio.rs` 中 11 个无账号子进程样本，逐字节断言 stdout、stderr 和退出码。含 LF 在内的 65,536 字节完整行可以进入 JSON 解码，超过上限或缺 LF 返回 `protocol`。完整行的 JSON 或 UTF-8 损坏返回旧版的 `signing-failed`。多次协议读取共享 stdin，覆盖 CRLF 和紧随首行的同管道回复。7 项 Rust 单测及父进程协议、预约、准备、取消相关的 41 项 Node 测试通过。标准复验命令为 `cargo test --locked --release --manifest-path native/ios-sign/Cargo.toml`。
 
-下一批核对账号、存储及签装业务的独立来源。双平台发行材料按 #211 联验；专用账号、证书复用、真机安装及真实七天续签仍待验收。
+账号、存储及签装业务随后由 #278 合入，见下节。
 
 ## 根助手账号、票据与签装实现（2026-12-03）
 

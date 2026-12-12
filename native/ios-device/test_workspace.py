@@ -8,18 +8,15 @@ import tempfile
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import workspace
 from pymobiledevice3.exceptions import InvalidServiceError, PasswordRequiredError
 
 SERIAL = '01234567'
 BUNDLE = 'com.example.Reader'
-PROXY = 'pymobiledevice3.services.installation_proxy.InstallationProxyService'
 AFC = 'workspace.media_files'
 DVT = 'pymobiledevice3.services.dvt.instruments.dvt_provider.DvtProvider'
-CONTROL = 'pymobiledevice3.services.dvt.instruments.process_control.ProcessControl'
 CONNECTION = 'pymobiledevice3.lockdown.create_using_usbmux'
 
 
@@ -62,11 +59,10 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.lockdown.__aenter__.return_value = self.lockdown
         self.lockdown.product_version = '16.7'
         self.connect = self.stack.enter_context(patch(CONNECTION, new=AsyncMock(return_value=self.lockdown)))
-        proxy_factory = self.stack.enter_context(patch(PROXY))
-        self.proxy = proxy_factory.return_value.__aenter__.return_value
+        self.proxy = AsyncMock()
         self.proxy.lookup.return_value = {BUNDLE: {'ApplicationType': 'User'}}
         self.stack.enter_context(patch('workspace.paired_service'))
-        self.stack.enter_context(patch('workspace.InstallationProxy', return_value=self.proxy))
+        self.proxy_factory = self.stack.enter_context(patch('workspace.InstallationProxy', return_value=self.proxy))
         self.rows = []
         journal = self.stack.enter_context(tempfile.TemporaryDirectory())
         self.stack.enter_context(patch.dict(os.environ, {'SCRCPY_PLUS_IOS_STAGING_ROOT': journal}))
@@ -75,8 +71,18 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         request = {'op': op, 'udid': SERIAL, **values}
         workspace.validate_request(request)
         await workspace.operate(request, self.rows.append)
-        if op not in ('uninstall', 'apps', 'files', 'install', 'cleanupStaging', 'logs'):
+        if op in ('launch', 'terminate', 'processes'):
             self.connect.assert_awaited_with(serial=SERIAL, connection_type='USB', autopair=False)
+
+    async def test_web_reads_use_selected_usb_without_developer_connection(self):
+        with patch.dict(sys.modules, {'pymobiledevice3': None}), patch('web_inspection.inspect_web') as inspect:
+            for op, fields in [('webPages', {}), ('webDom', {'targetId': 'PID:42:1'})]:
+                await self.run_op(op, **fields)
+                inspect.assert_awaited_with(SERIAL, {'op': op, 'udid': SERIAL, **fields}, self.rows.append)
+                self.assertEqual(workspace.error_code(EOFError(), op), 'disconnected')
+                self.assertEqual(workspace.error_code(ValueError('web-busy'), op), 'web-busy')
+                self.assertEqual(workspace.error_code(ValueError('malformed'), op), 'device-error')
+        self.connect.assert_not_awaited()
 
     async def test_uninstall_rechecks_user_classification_for_exact_bundle(self):
         service = self.stack.enter_context(patch('workspace.paired_service'))
@@ -94,20 +100,41 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.connect.assert_not_awaited()
 
     async def test_launch_preserves_running_app_and_termination_rechecks_live_pid(self):
-        self.stack.enter_context(patch(DVT))
-        control = self.stack.enter_context(patch(CONTROL)).return_value.__aenter__.return_value
+        provider = self.stack.enter_context(patch(DVT)).return_value.__aenter__.return_value
+        control = provider.dtx.open_channel.return_value
+        control.invoke.return_value = 88
         await self.run_op('launch', bundleId=BUNDLE)
-        control.launch.assert_awaited_once_with(BUNDLE, kill_existing=False)
-        control.process_identifier_for_bundle_identifier.return_value = 88
+        self.lockdown.start_lockdown_service.assert_awaited_once_with('com.apple.mobile.installation_proxy')
+        stream = self.lockdown.start_lockdown_service.return_value.__aenter__.return_value
+        self.assertIs(self.proxy_factory.call_args.args[0].reader, stream.reader)
+        self.assertIs(self.proxy_factory.call_args.args[0].writer, stream.writer)
+        self.lockdown.start_lockdown_service.return_value.__aexit__.assert_awaited_once()
+        provider.dtx.open_channel.assert_awaited_once_with('com.apple.instruments.server.services.processcontrol')
+        control.invoke.assert_awaited_once_with(
+            'launchSuspendedProcessWithDevicePath:bundleIdentifier:environment:arguments:options:',
+            '', BUNDLE, {}, [], {'KillExisting': False, 'StartSuspendedKey': False})
+        control.invoke.reset_mock()
         with self.assertRaisesRegex(ValueError, 'process-changed'):
             await self.run_op('terminate', bundleId=BUNDLE, pid=77)
-        control.kill.assert_not_awaited()
+        control.invoke.assert_awaited_once_with('processIdentifierForBundleIdentifier:', BUNDLE)
         await self.run_op('terminate', bundleId=BUNDLE, pid=88)
-        control.kill.assert_awaited_once_with(88)
+        self.assertEqual([call.args for call in control.invoke.await_args_list[1:]], [
+            ('processIdentifierForBundleIdentifier:', BUNDLE), ('sendSignal:toPid:', 9, 88)])
         self.proxy.lookup.return_value = {BUNDLE: {'ApplicationType': 'System'}}
         with self.assertRaisesRegex(ValueError, 'app-unavailable'):
             await self.run_op('terminate', bundleId=BUNDLE, pid=88)
-        self.assertEqual(control.kill.await_count, 1)
+        self.assertEqual(control.invoke.await_count, 3)
+
+    async def test_process_actions_reject_invalid_replies_without_retrying(self):
+        provider = self.stack.enter_context(patch(DVT)).return_value.__aenter__.return_value
+        invoke = provider.dtx.open_channel.return_value.invoke
+        for value in (None, False, 0, 1, '77', 77.0, 2**31):
+            invoke.return_value = value
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'launch-failed'):
+                await self.run_op('launch', bundleId=BUNDLE)
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'process-changed'):
+                await self.run_op('terminate', bundleId=BUNDLE, pid=77)
+        self.assertEqual(invoke.await_count, 14)
 
     async def test_local_ipa_removed_after_validation_reports_install_failed(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -316,16 +343,30 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         proxy.assert_awaited_once()
 
     async def test_process_rows_join_by_device_bundle_id_never_executable_name(self):
-        self.stack.enter_context(patch(DVT))
-        device = self.stack.enter_context(patch('pymobiledevice3.services.dvt.instruments.device_info.DeviceInfo'))
-        device.return_value.__aenter__.return_value.proclist.return_value = [
+        provider = self.stack.enter_context(patch(DVT)).return_value.__aenter__.return_value
+        device = provider.dtx.open_channel.return_value
+        device.invoke.return_value = [
             {'pid': 1, 'name': 'Reader', 'bundleIdentifier': BUNDLE},
             {'pid': 42, 'name': 'Reader', 'bundleIdentifier': BUNDLE},
             {'pid': 43, 'name': 'Reader', 'bundleIdentifier': 'system'},
             {'pid': 44, 'name': 'Reader'},
+            {'pid': True, 'name': 'Reader', 'bundleIdentifier': BUNDLE},
+            {'pid': 2**31, 'name': 'Reader', 'bundleIdentifier': BUNDLE},
+            None,
         ]
         await self.run_op('processes')
+        provider.dtx.open_channel.assert_awaited_once_with('com.apple.instruments.server.services.deviceinfo')
+        device.invoke.assert_awaited_once_with('runningProcesses')
         self.assertEqual([row.get('bundleId') for row in self.rows], [None, BUNDLE, None, None])
+
+    async def test_oversized_process_list_never_reaches_app_lookup(self):
+        provider = self.stack.enter_context(patch(DVT)).return_value.__aenter__.return_value
+        device = provider.dtx.open_channel.return_value
+        device.invoke.return_value = [{}] * (workspace.LIMIT + 1)
+        with self.assertRaisesRegex(ValueError, 'result-limit'):
+            await self.run_op('processes')
+        self.proxy.lookup.assert_not_awaited()
+        self.assertEqual(self.rows, [])
 
     async def test_process_list_without_developer_services_has_no_termination_targets(self):
         factory = self.stack.enter_context(patch(DVT))
@@ -334,6 +375,34 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         await self.run_op('processes')
         self.assertEqual(self.rows, [{'pid': 38, 'name': 'Reader'}])
         trace.assert_awaited_once_with(SERIAL)
+
+    async def test_process_proxy_eof_falls_back_for_reads_and_never_dispatches_writes(self):
+        from usb_services import InstallationProxy
+        self.proxy_factory.side_effect = InstallationProxy
+        stream = self.lockdown.start_lockdown_service.return_value.__aenter__.return_value
+        stream.writer.write = Mock()
+        provider = self.stack.enter_context(patch(DVT)).return_value.__aenter__.return_value
+        provider.dtx.open_channel.return_value.invoke.return_value = [
+            {'pid': 42, 'name': 'Reader', 'bundleIdentifier': BUNDLE}]
+        fallback = self.stack.enter_context(patch('workspace.pid_list', return_value={'42': {'ProcessName': 'Reader'}}))
+        control = self.stack.enter_context(patch('workspace.control_app'))
+        for prefix in (b'', b'\x00\x00', b'\x00\x00\x00\x10<'):
+            for op in ('processes', 'launch', 'terminate'):
+                with self.subTest(prefix=prefix, op=op):
+                    stream.reader = asyncio.StreamReader()
+                    stream.reader.feed_data(prefix)
+                    stream.reader.feed_eof()
+                    if op == 'processes':
+                        self.rows.clear()
+                        await self.run_op(op)
+                        self.assertEqual(self.rows, [{'pid': 42, 'name': 'Reader'}])
+                    else:
+                        with self.assertRaises(ConnectionError) as failure:
+                            await self.run_op(op, bundleId=BUNDLE, **({'pid': 42} if op == 'terminate' else {}))
+                        self.assertEqual(workspace.error_code(failure.exception, op), 'disconnected')
+        self.assertEqual(fallback.await_count, 3)
+        self.assertEqual(stream.writer.write.call_count, 9)
+        control.assert_not_awaited()
 
     async def test_house_arrest_only_vends_shared_documents_and_omits_links(self):
         connection = self.stack.enter_context(patch('workspace.paired_service')).return_value.__aenter__.return_value
@@ -373,20 +442,17 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_live_log_stream_maps_device_records_and_bounds_messages(self):
         from datetime import datetime
-        from pymobiledevice3.services.os_trace import (
-            OS_TRACE_RELAY_MESSAGE_FILTER_ALL, SyslogLogLevel, OsActivityStreamFlag,
-        )
+        from test_trace_record import record
         timestamp = datetime.fromtimestamp(1).replace(microsecond=123000)
 
-        entries = [SimpleNamespace(pid=41, message='a' * 8192, filename='/bin/demo', level=level,
-                                   timestamp=timestamp) for level in (SyslogLogLevel.NOTICE, SyslogLogLevel.ERROR, SyslogLogLevel.FAULT)]
-        self.stack.enter_context(patch('pymobiledevice3.services.os_trace.parse_syslog_entry', side_effect=entries))
         paired = self.stack.enter_context(patch('workspace.paired_service'))
         connection = paired.return_value.__aenter__.return_value
         ack = plistlib.dumps({'Status': 'RequestSuccessful'})
         reader = connection.reader = asyncio.StreamReader()
         reader.feed_data((2).to_bytes(4, 'little') + len(ack).to_bytes(2, 'little') + ack)
-        reader.feed_data((b'\x02' + (1).to_bytes(4, 'little') + b'x') * 3)
+        for level in (0, 16, 17):
+            body = record(path=b'/bin/demo', message=b'a' * 8192, pid=41, level=level, seconds=1, micros=123000)
+            reader.feed_data(b'\x02' + len(body).to_bytes(4, 'little') + body)
         reader.feed_eof()
         with self.assertRaises(asyncio.IncompleteReadError) as failure:
             await self.run_op('logs')
@@ -394,9 +460,7 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.connect.assert_not_awaited()
         paired.assert_called_once_with(SERIAL, 'com.apple.os_trace_relay')
         options = connection.send.await_args.args[0]
-        self.assertEqual(options['Request'], 'StartActivity')
-        self.assertFalse(options['StreamFlags'] & OsActivityStreamFlag.HISTORICAL)
-        self.assertEqual(options['MessageFilter'], OS_TRACE_RELAY_MESSAGE_FILTER_ALL)
+        self.assertEqual(options, {'Request': 'StartActivity', 'Pid': -1, 'MessageFilter': 65535, 'StreamFlags': 292})
         self.assertEqual([row['level'] for row in self.rows], ['NOTICE', 'ERROR', 'FAULT'])
         self.assertEqual((self.rows[0]['pid'], self.rows[0]['process']), (41, 'demo'))
         self.assertEqual(len(self.rows[0]['message']), 4096)
@@ -416,7 +480,7 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_locked_device_reports_unlock_for_every_service(self):
         for op in workspace.FIELDS:
-            if op in ('apps', 'uninstall', 'files', 'install', 'cleanupStaging', 'logs'):
+            if op not in ('launch', 'terminate', 'processes'):
                 with self.assertRaises(workspace.DeviceServiceError) as error:
                     from usb_services import lockdown_reply
                     lockdown_reply({'Error': 'PasswordProtected'})

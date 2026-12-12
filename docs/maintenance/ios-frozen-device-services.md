@@ -206,10 +206,18 @@ mkdir -p "$D"
 
 macOS arm64 在 `python -m unittest discover -s native/ios-device` 通过 67 项。环回 USB 夹具同时提供相同序列号的 USB 和网络条目，核对设备选择、已配对 TLS 服务、请求、正常返回与异常 Payload。工作区测试覆盖 iOS 17.0–17.3 及 DVT 不可用时的降级，按设备传递序列号且不产生可终止的 bundle 身份。现场 USB 枚举为零，本批尚待配对真机的 PidList 读回，之前的真机进程总数没有区分 DVT 与降级。回退本批并重建助手可恢复旧 PidList 调用。冻结包仍含 os_trace 日志解码器。
 
+## 工作区与 Runner 进程命令
+
+2026-12-12，基线 `56eb1481`。按该版本的调用契约和模拟 DTX 通道观测结果独立实现 [instruments.py](../../native/ios-device/instruments.py)，采用[仓内 MIT 文本](../../LICENSES/MIT.txt)。工作区经原 USB lockdown 会话打开安装代理，由仓内 `PlistService` 和 `InstallationProxy` 查询应用。进程列表只给已确认的用户应用标注可操作的 bundle，开发者服务不可用时的 PidList 仍只读。终止前再次查用户属性，在同一通道核对当前 PID，拒绝非整数、越界、已更换的目标。
+
+普通应用启动不替换已有进程。Runner 复用同一命令，保留后台选项、环境变量、恢复条件和发出启动前的身份复核。iOS 26 仍走 CoreDevice。用锁定版 11.57.1 的公共接口与新实现分别驱动模拟通道，核对两次开通道、列进程、普通启动、后台恢复、查 PID 和发信号共 7 次调用，参数与应答要求一致。实机只做读取及启动，没有终止进程。DTX 连接与编解码仍由旧库提供。
+
+构建脚本现把进程和日志模块纳入缓存摘要，随包 MIT 文本列出四个 USB 服务模块。回退进程、日志或网页入口须同步恢复相应冻结收集规则、测试、摘要和 notices，不能只回退调用方。详见[日志](ios-trace-record.md)、[网页](ios-wir.md)和[集成复验](ios-frozen-audit.md#集成候选)。
+
 ## 待验条件与交接
 
 1. Windows 测试机的 Apple USB 服务端口 `127.0.0.1:27015` 拒绝连接。下一步用已配对、已解锁且已部署专用 Runner 的 iOS 17–26 设备，在 Windows x64 和 macOS arm64 各用冻结助手验证已挂载 DDI：记录查询是否命中、启动后同一 Runner 的状态、首帧、拔插后重连。冷设备再走一次未挂载路径，并用 iOS 27 复验同隧道 RSD 挂载。记录系统版本、助手 SHA、结果和清理情况。首次信任、冷安装、到期续签与整包联验仍各需实测。
-2. 待镜像下载/个性化、RSD/CoreDevice/DVT、os_trace 和 Web Inspector 的调用方分别退出旧库后，再缩小冻结规则和锁文件，重查 PYZ、随包源码、dist-info 与 notices。两个冲突包由各自负责人判断。相关输入为 `ipsw_parser.ipsw → remotezip2` 与 `remote.tunnel_service → pytun_pmd3`，本批未移除它们。
+2. 继续替换镜像下载与个性化、RSD/CoreDevice、DTX 连接和旧 lockdown 入口。当前 macOS 候选已排除远端 IPSW 读取，仍有 `remote.tunnel_service → pytun_pmd3`。在 Windows 和最终安装包中复查 PYZ、随包源码、dist-info、DLL 与 notices；旧后端退出前保留构建锁。
 3. Rust 签名器继续交付账号、签名、安装和续签；签名器负责人的验收需用真实签名 IPA 与以上启动路径衔接。Windows PyAV 负责人另核 `remote.core_device.hevc_av`、`av.libs` 与实际 USB 视频路径。已配对读写沿用 #148。集成方仍需取得同源 WDA IPA，组装带签名器的资源，验收两平台安装包与 CLI tgz。
 
 真机可先单独运行只读探针，`$udid` 为所选测试机的 USB 序列号。输出 `True` 表示可复用已挂载 DDI，`False` 表示应交给完整后端判定。随后在桌面执行启动验收，以区分签名查询、实际启动与投屏三项结果。

@@ -36,4 +36,4 @@ runs:
       run: |
         python_bin=../../build/ios-provisioning/venv/bin/python
         if [[ "$RUNNER_OS" == "Windows" ]]; then python_bin=../../build/ios-provisioning/venv/Scripts/python.exe; fi
-        "$python_bin" -m unittest test_device test_usb_services test_workspace test_web_inspection
+        "$python_bin" -m unittest discover

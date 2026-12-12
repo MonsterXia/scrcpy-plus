@@ -1,42 +1,85 @@
-# The desktop helper does not expose the upstream CLI or service for device backups.
+# The desktop helper provides its own stdio protocol. The upstream CLI is
+# the only consumer of the backup and crash report services.
 import sys
 from pathlib import Path
 
 from PyInstaller.archive.readers import CArchiveReader
-from PyInstaller.utils.hooks import collect_all, copy_metadata
+from PyInstaller.utils.hooks import collect_all, copy_metadata, is_module_or_submodule
 
-backup_modules = ('pymobiledevice3.cli.backup', 'pymobiledevice3.services.mobilebackup2')
+unused_packages = {'pyiosbackup', 'pycrashreport', 'ipsw_parser', 'remotezip2'}
+unused_sources = [
+    '__main__.py', 'cli', 'services/mobilebackup2.py', 'services/crash_reports.py',
+    'services/os_trace.py', 'services/webinspector.py', 'services/web_protocol',
+    'services/dvt/instruments/process_control.py', 'services/dvt/instruments/device_info.py',
+    'services/dvt/instruments/core_profile_session_tap.py', 'services/dvt/instruments/sysmontap.py',
+    'services/dvt/instruments/stackshot.py', 'services/dvt/instruments/device_support_symbols.py',
+    'services/dvt/instruments/kernel_symbols.py', 'restore/base_restore.py', 'restore/preflight.py',
+    'restore/recovery.py', 'restore/restore.py', 'restore/restore_options.py', 'restore/restored_client.py',
+]
+# Let Analysis follow actual service imports. In particular, a workspace
+# using the upstream installation proxy still needs AFC and pygnuutils.
+on_demand = ['services/afc.py', 'services/house_arrest.py', 'services/installation_proxy.py',
+             'services/dvt/testmanaged']
+
+
+def module_names(paths):
+    return ['pymobiledevice3.' + path.removesuffix('.py').replace('/', '.') for path in paths]
+
+
+def matches(name, modules):
+    return any(is_module_or_submodule(name, module) for module in modules)
+
+
+skip_collection = unused_sources + on_demand
+skip_imports = module_names(skip_collection)
 datas, binaries, hiddenimports = collect_all(
     'pymobiledevice3',
-    filter_submodules=lambda name: name not in backup_modules,
-    exclude_datas=['cli/backup.py', 'services/mobilebackup2.py'],
+    filter_submodules=lambda name: not matches(name, skip_imports),
+    exclude_datas=skip_collection,
 )
-backup_metadata = set(copy_metadata('pyiosbackup'))
-datas.extend(entry for entry in copy_metadata('pymobiledevice3', recursive=True) if entry not in backup_metadata)
+unused_metadata = {entry for package in unused_packages for entry in copy_metadata(package)}
+datas.extend(entry for entry in copy_metadata('pymobiledevice3', recursive=True) if entry not in unused_metadata)
 for package in ('developer_disk_image', 'certifi'):
     data, libs, modules = collect_all(package)
     datas.extend(data)
     binaries.extend(libs)
     hiddenimports.extend(modules)
 
-excludes = ['pyiosbackup', *backup_modules]
+unused_modules = [*sorted(unused_packages), *module_names(unused_sources)]
+excludes = unused_modules.copy()
 if sys.platform == 'win32':
     # The upstream HEVC viewer uses PyAV. The desktop decodes USB video in Electron.
     excludes.append('av')
 
 analysis = Analysis(['device.py'], binaries=binaries, datas=datas, hiddenimports=hiddenimports, excludes=excludes)
+payload = analysis.datas
+if not any(is_module_or_submodule(entry[0], 'pygnuutils') for entry in analysis.pure):
+    unused_packages.add('pygnuutils')
+    unused_modules.extend(['pygnuutils', *module_names(on_demand)])
+    metadata_dirs = {dest for _, dest in copy_metadata('pygnuutils')}
+    payload = [entry for entry in payload if Path(entry[0]).parts[0] not in metadata_dirs]
 archive = PYZ(analysis.pure)
 interpreter_options = [('O', None, 'OPTION')] * sys.flags.optimize
 exe = EXE(archive, analysis.scripts, interpreter_options, exclude_binaries=True, name='ios-device', upx=True, console=True)
-COLLECT(exe, analysis.binaries, analysis.datas, name='ios-device', upx=True)
+COLLECT(exe, analysis.binaries, payload, name='ios-device', upx=True)
 
 # Audit the executable and its onedir data before producing distribution notices.
 root = Path(DISTPATH) / 'ios-device'
 executable = 'ios-device.exe' if sys.platform == 'win32' else 'ios-device'
 modules = CArchiveReader(str(root / executable)).open_embedded_archive('PYZ.pyz').toc
-if any(name == 'pyiosbackup' or name.startswith('pyiosbackup.') or name in backup_modules for name in modules):
-    raise ValueError('Backup code remains in the frozen iOS helper')
+for name in modules:
+    if matches(name, unused_modules):
+        raise ValueError(f'Excluded module remains in the frozen iOS helper PYZ: {name}')
 internal = root / '_internal'
-if any(internal.glob('pyiosbackup*')) or any((internal / (name.replace('.', '/') + '.py')).exists() for name in backup_modules):
-    raise ValueError('Backup package data remains in the frozen iOS helper')
-print('Verified frozen iOS helper: backup modules, loose sources and distribution metadata excluded.')
+if not internal.is_dir():
+    raise ValueError('Missing frozen iOS helper data directory')
+for path in internal.rglob('*'):
+    relative = path.relative_to(internal)
+    name = '.'.join(part for part in relative.parts if part != '__pycache__').lower()
+    if matches(name, unused_modules) or name.partition('-')[0] in unused_packages:
+        raise ValueError(f'Excluded package data remains in the frozen iOS helper: {relative}')
+if 'pygnuutils' not in unused_packages:
+    if 'pygnuutils' not in modules or not any(internal.glob('pygnuutils-*.dist-info/METADATA')):
+        raise ValueError('Missing pygnuutils code or metadata required by the frozen iOS helper')
+print('Verified frozen iOS helper: upstream CLI excluded. Removed code, data and metadata for',
+      ', '.join(sorted(unused_packages)))
