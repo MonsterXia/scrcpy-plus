@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## MIT 迁移 RemoteXPC（2026-12-12）
+
+普通 USB 服务目录和 iOS 26 启动改用[仓内 RemoteXPC 和原始服务流](docs/maintenance/ios-xpc-route.md#组合与实物)。macOS 冻结 PYZ 为 2,387 项，受限导入根仍为 6 个。Python 258 项及 Node 定向 137 项通过，iOS 27.2.1 三次进程查询和 Safari 启动通过。下一步替换镜像及其传输、早期 TLS 与 TCP，补 iOS 26、冷挂载、Windows 及安装版验收。[签名器材料](docs/maintenance/ios-sign-notices.md)及 [WDA 符号裁剪](docs/maintenance/wda-apple-materials.md)已合入，正式发行验收待完成。
+
 ## MIT 迁移开发者 USB 连接（2026-12-12）
 
 基于 `99ac6bcc`。[进程服务](docs/maintenance/ios-dtx.md)已随 [#337](https://github.com/MonsterXia/scrcpy-plus/pull/337) 合入。工作区与 Runner 的常用开发者服务现接入[配对 USB 连接与 RSD](docs/maintenance/ios-developer-lockdown.md#集成复验)。macOS arm64 冻结实物有 6 个受限导入根，iOS 27.2.1 验证进程和 Safari，另有一次只返回 PID 和名称。审查修复了失败或错序回复仍可能打开端口的问题，恢复服务受限时的只读降级。Python 195 项及 Node 定向 129 项通过。下一步替换 RemoteXPC、镜像与 TCP 后端，补测旧系统及 Windows。

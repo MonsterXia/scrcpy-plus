@@ -2,14 +2,26 @@
 import asyncio
 import plistlib
 import unittest
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock, call
 from uuid import UUID
 
-from pymobiledevice3.remote.xpc_message import (
-    XpcInt64Type, XpcUInt64Type, XpcWrapper, create_xpc_wrapper, decode_xpc_object,
-)
+from hyperframe.frame import DataFrame, SettingsFrame
+from pymobiledevice3.exceptions import DeviceFeatureNotSupportedError
 
 from core_launch import LaunchDenied, app_launcher
+from rsd_session import RemoteServiceDiscoveryService
+from xpc_values import XpcInt64Type, XpcUInt64Type, decode_frame, encode_frame
+
+
+def response_stream(stream, message):
+    reader = asyncio.StreamReader()
+    reader.feed_data(SettingsFrame().serialize())
+    if message:
+        # Split inside the XPC header, even when the final byte is missing.
+        for part in (message[:13], message[13:]):
+            reader.feed_data(DataFrame(stream, data=part).serialize())
+    reader.feed_eof()
+    return reader, Mock(spec=asyncio.StreamWriter)
 
 
 class CoreLaunchTests(unittest.IsolatedAsyncioTestCase):
@@ -35,8 +47,8 @@ class CoreLaunchTests(unittest.IsolatedAsyncioTestCase):
         self.rsd.close.assert_not_called()
 
         request = self.connection.send_receive_request.await_args.args[0]
-        wire = create_xpc_wrapper(request, wanting_reply=True)
-        decoded = decode_xpc_object(XpcWrapper.parse(wire).payload)
+        wire = encode_frame(request, wanting_reply=True)
+        decoded = decode_frame(wire).payload
         identifiers = [UUID(decoded.pop(key)) for key in
                        ('CoreDevice.deviceIdentifier', 'CoreDevice.invocationIdentifier')]
         self.assertEqual([value.version for value in identifiers], [4, 4])
@@ -85,33 +97,36 @@ class CoreLaunchTests(unittest.IsolatedAsyncioTestCase):
                 step.side_effect = None
                 self.connection.reset_mock()
 
-    async def test_real_rsd_checks_advertised_feature_before_dispatch(self):
-        from pymobiledevice3.exceptions import DeviceFeatureNotSupportedError
-        from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscoveryService
-        from pymobiledevice3.remote.remotexpc import RemoteXPCConnection
-
-        rsd = RemoteServiceDiscoveryService(('::1', 0))
-        features = ['com.apple.coredevice.feature.listapps']
-        rsd.peer_info = {
-            'Properties': {'OSVersion': '26.4', 'UniqueDeviceID': '00000000'},
-            'Services': {'com.apple.coredevice.appservice': {
-                'Port': '50010', 'Properties': {'UsesRemoteXPC': True, 'Features': features}}},
-        }
-        with (patch.object(RemoteXPCConnection, 'connect') as connect,
-              patch.object(RemoteXPCConnection, 'send_receive_request', return_value={'CoreDevice.output': {}}) as send,
-              patch.object(RemoteXPCConnection, 'close') as close):
-            with self.assertRaises(DeviceFeatureNotSupportedError):
-                async with app_launcher(rsd) as launch:
-                    await launch('org.example.reader')
-            connect.assert_awaited_once()
-            send.assert_not_awaited()
-            close.assert_awaited_once()
-
-            features.append('com.apple.coredevice.feature.launchapplication')
-            async with app_launcher(rsd) as launch:
-                await launch('org.example.reader')
-            send.assert_awaited_once()
-            self.assertEqual(close.await_count, 2)
+    async def test_real_rsd_and_app_streams_check_features_and_never_replay_a_lost_reply(self):
+        feature = 'com.apple.coredevice.feature.launchapplication'
+        nested = {'NSUnderlyingError': {'userInfo': {'BSErrorCodeDescription': 'Locked'}}}
+        denial = encode_frame({'CoreDevice.error': {'code': XpcInt64Type(10002), 'userInfo': nested}})
+        for advertised, reply, error, launches in [
+            ('com.apple.coredevice.feature.listapps', b'', DeviceFeatureNotSupportedError, 0),
+            (feature, denial, LaunchDenied, 1),
+            (feature, denial[:-1], ConnectionError, 1),
+        ]:
+            with self.subTest(error=error):
+                discovery = response_stream(1, encode_frame({
+                    'Properties': {'OSVersion': '26.4', 'UniqueDeviceID': '00000000'},
+                    'Services': {'com.apple.coredevice.appservice': {
+                        'Port': XpcUInt64Type(50010), 'Properties': {'UsesRemoteXPC': True, 'Features': [advertised]}}},
+                }))
+                app = response_stream(3, reply)
+                dial = AsyncMock(side_effect=[discovery, app])
+                async with RemoteServiceDiscoveryService(('fd00::1', 2222), open_connection=dial) as rsd:
+                    with self.assertRaises(error) as failure:
+                        async with app_launcher(rsd) as launch:
+                            await launch('org.example.reader', kill_existing=True)
+                    if error is LaunchDenied:
+                        self.assertEqual(failure.exception.code, 10002)
+                        self.assertEqual(failure.exception.user_info, nested)
+                self.assertEqual(dial.await_args_list, [call('fd00::1', 2222), call('fd00::1', 50010)])
+                written = b''.join(chunk.args[0] for chunk in app[1].write.call_args_list)
+                self.assertEqual(written.count(feature.encode()), launches)
+                for _, writer in (discovery, app):
+                    writer.close.assert_called_once()
+                    writer.wait_closed.assert_awaited_once()
 
     async def test_lost_reply_and_cancellation_close_once_without_replay(self):
         for error in [EOFError(), TimeoutError(), ConnectionResetError(), asyncio.CancelledError()]:

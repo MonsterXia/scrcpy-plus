@@ -36,6 +36,6 @@ PY
 
 ## 冻结集成
 
-`core_launch.py` 已纳入[构建指纹](../../script/build-ios-provisioning.mjs)和[缓存测试夹具](../../test/ios-build-cache.test.cjs)。[冻结规则](../../native/ios-device/ios-device.spec)已排除整个 `pymobiledevice3.remote.core_device` 目录。保留 `remote.xpc_message`、`remotexpc`、`remote_service_discovery` 及隧道的传输依赖。原有依赖的元数据和声明仍保留。[冻结测试](../../native/ios-device/test_frozen_payload.py)覆盖 PYZ、散装源码及字节码残留。
+`core_launch.py` 已纳入[构建指纹](../../script/build-ios-provisioning.mjs)和[缓存测试夹具](../../test/ios-build-cache.test.cjs)。[冻结规则](../../native/ios-device/ios-device.spec)已排除整个 `pymobiledevice3.remote.core_device` 目录。[RemoteXPC 接入](ios-xpc-route.md)后，普通启动使用仓内传输和整数类型，冷挂载继续保留 `remote.xpc_message`、`remotexpc` 和 `remote_service_discovery`。原有依赖的元数据和声明仍保留。[冻结测试](../../native/ios-device/test_frozen_payload.py)覆盖 PYZ、散装源码及字节码残留。
 
 [集成验证与回退](ios-dtx.md#接入与实物核对)记录了 macOS 助手和 iOS 27 的 DTX 真机结果。此设备不走 iOS 26 启动入口。仍需用 iOS 26 真机验证普通应用前置、Runner 首启、恢复、确认重启及断连。

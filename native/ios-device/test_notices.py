@@ -10,12 +10,17 @@ from unittest.mock import patch
 class NoticesTests(unittest.TestCase):
     def test_frozen_code_or_loose_metadata_keeps_the_corresponding_notice(self):
         names = ['pyiosbackup', 'pycrashreport', 'pygnuutils', 'pymobiledevice3', 'ipsw-parser', 'remotezip2', 'opack2', 'pytun-pmd3']
+        # These tools lose their import path, but recursive wheel metadata remains.
+        retained = ['typer', 'pydantic', 'pydantic_core', 'ASGIWebDAV', 'uvicorn', 'python-pcapng']
+        names.extend(retained)
         distributions = [SimpleNamespace(metadata={'Name': name}, version='1', files=[]) for name in names]
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'THIRD_PARTY_NOTICES.txt'
             internal = output.parent / 'device' / '_internal'
             internal.mkdir(parents=True)
             (internal / 'pycrashreport-1.dist-info').mkdir()
+            for name in retained:
+                (internal / (name.replace('-', '_') + '-1.dist-info')).mkdir()
             with patch('importlib.metadata.distributions', return_value=distributions), \
                  patch.object(sys, 'argv', ['notices.py', str(output)]), \
                  patch.object(sys, 'base_prefix', directory), \
@@ -29,6 +34,8 @@ class NoticesTests(unittest.TestCase):
                     notices = output.read_text(encoding='utf-8')
                     self.assertIn('pycrashreport 1\n', notices)
                     self.assertIn('pymobiledevice3 1\n', notices)
+                    for name in retained:
+                        self.assertIn(name + ' 1\n', notices)
                     self.assertNotIn('pyiosbackup 1\n', notices)
                     for name in samples:
                         self.assertEqual(name + ' 1\n' in notices, name == package)

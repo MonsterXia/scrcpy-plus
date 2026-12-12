@@ -6,10 +6,11 @@ from contextlib import AsyncExitStack
 from unittest.mock import AsyncMock, Mock, call, patch
 
 from hyperframe.frame import DataFrame, SettingsFrame
-from pymobiledevice3.exceptions import ConnectionTerminatedError, DeviceFeatureNotSupportedError, InvalidServiceError
-from pymobiledevice3.remote.xpc_message import XpcUInt64Type, create_xpc_wrapper
+from pymobiledevice3.exceptions import DeviceFeatureNotSupportedError, InvalidServiceError
 
+from core_launch import app_launcher
 from rsd_session import RemoteServiceDiscoveryService
+from xpc_values import XpcUInt64Type, encode_frame
 
 ADDRESS = ('fd00::1', 2222)
 UDID = '00000000-1111111111111111'
@@ -50,26 +51,22 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             def offer(port, message):
                 writer = sockets[port][2]
                 writer.write(SettingsFrame().serialize())
-                writer.write(DataFrame(stream_id=1, data=create_xpc_wrapper(message)).serialize())
+                writer.write(DataFrame(stream_id=1, data=encode_frame(message)).serialize())
 
-            offer(2222, catalog())
+            table = catalog()
+            table['Properties']['OSVersion'] = '26.4'
+            offer(2222, table)
             async with RemoteServiceDiscoveryService(ADDRESS, open_connection=dial) as rsd:
-                self.assertEqual((rsd.udid, rsd.product_version), (UDID, '27.2.1'))
-                self.assertEqual(rsd.peer_info['Services'], catalog()['Services'])
+                self.assertEqual((rsd.udid, rsd.product_version), (UDID, '26.4'))
+                self.assertEqual(rsd.peer_info['Services'], table['Services'])
                 self.assertEqual(rsd.services[DTX], 50011)
                 self.assertEqual(routes, [ADDRESS])  # No second, implicit lockdown connection.
-                app = rsd.start_remote_service(APP)
-                self.assertEqual(routes, [ADDRESS])
                 offer(50010, {'CoreDevice.output': {}})
-                try:
-                    await app.connect()
-                    rsd.require_feature(APP, LAUNCH)
-                    response = await app.send_receive_request({'CoreDevice.featureIdentifier': LAUNCH})
-                    self.assertEqual(response, {'CoreDevice.output': {}})
-                finally:
-                    await app.close()
+                async with app_launcher(rsd) as launch:
+                    await launch('org.example.reader')
                 request = await sockets[50010][1].read()
-                self.assertIn(LAUNCH.encode(), request)
+                self.assertEqual(request.count(LAUNCH.encode()), 1)
+                self.assertIn(b'org.example.reader', request)
                 self.assertNotIn(b'Handshake', request)
 
                 stream = await rsd.start_lockdown_service_without_checkin(DTX)
@@ -86,7 +83,8 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(control.count(b'Handshake'), 1)
 
     async def test_partial_or_cancelled_discovery_releases_the_underlying_socket(self):
-        for cancel in (False, True):
+        partial = DataFrame(stream_id=1, data=encode_frame(catalog())[:-1]).serialize()
+        for case in ('http2', 'xpc', 'cancel'):
             async with asyncio.timeout(3):
                 local, peer = socket.socketpair()
                 incoming, outgoing = await asyncio.open_connection(sock=peer)
@@ -98,13 +96,13 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
                 try:
                     task = asyncio.create_task(rsd.connect())
                     outgoing.write(SettingsFrame().serialize())
-                    outgoing.write(DataFrame(stream_id=1, data=create_xpc_wrapper(catalog())).serialize()[:18])
+                    outgoing.write(partial[:18] if case == 'http2' else partial)
                     await incoming.readuntil(b'Handshake')
-                    if cancel:
+                    if case == 'cancel':
                         task.cancel()
                     else:
                         outgoing.write_eof()
-                    with self.assertRaises(asyncio.CancelledError if cancel else ConnectionTerminatedError):
+                    with self.assertRaises(asyncio.CancelledError if case == 'cancel' else ConnectionError, msg=case):
                         await task
                     self.assertIsNone(rsd.peer_info)
                     await incoming.read()
