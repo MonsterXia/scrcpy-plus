@@ -33,7 +33,7 @@ class FrozenPayloadTests(unittest.TestCase):
             copy_metadata.side_effect = lambda name, recursive=False: [
                 (item, item + '-0.1.1.dist-info') for item in (
                     ['pymobiledevice3', 'pyiosbackup', 'pycrashreport', 'pygnuutils',
-                     'ipsw_parser', 'remotezip2'] if recursive else [name])]
+                     'ipsw_parser', 'remotezip2', 'opack2', 'pytun_pmd3'] if recursive else [name])]
             reader.return_value.open_embedded_archive.return_value.toc = dict.fromkeys(modules)
             runpy.run_path(str(Path(__file__).with_name('ios-device.spec')), init_globals={
                 'Analysis': self.analysis, 'PYZ': Mock(), 'EXE': Mock(), 'COLLECT': self.collect,
@@ -44,7 +44,7 @@ class FrozenPayloadTests(unittest.TestCase):
     def test_filters_cli_and_unused_services_but_keeps_desktop_services(self):
         keep = ['pymobiledevice3.remote.core_device.app_service',
                 'pymobiledevice3.restore.img4', 'pymobiledevice3.restore.tss',
-                'pymobiledevice3.remote.userspace_tunnel',
+                'pymobiledevice3.remote.remote_service_discovery',
                 'pymobiledevice3.services.dvt.instruments.dvt_provider',
                 'pymobiledevice3.services.mobile_image_mounter']
         hooks = self.run_spec([*keep, 'pycrashreporting'])
@@ -54,7 +54,7 @@ class FrozenPayloadTests(unittest.TestCase):
         self.assertEqual([entry[0] for entry in options['datas']], ['pymobiledevice3', 'pygnuutils'])
         self.assertEqual(self.collect.call_args.args[2], self.metadata[:1])
         self.assertEqual('av' in options['excludes'], sys.platform == 'win32')
-        for name in ['pycrashreport', 'pyiosbackup', 'ipsw_parser', 'remotezip2']:
+        for name in ['pycrashreport', 'pyiosbackup', 'ipsw_parser', 'remotezip2', 'opack2', 'pytun_pmd3']:
             self.assertIn(name, options['excludes'])
         for name in ['pymobiledevice3.__main__', 'pymobiledevice3.cli', 'pymobiledevice3.cli.crash',
                      'pymobiledevice3.restore.restore', 'pymobiledevice3.services.os_trace',
@@ -91,8 +91,7 @@ sys.modules.update(dict.fromkeys(sys.argv[1:]))
 import device, workspace, web_inspection
 from pymobiledevice3.lockdown import create_using_usbmux
 from pymobiledevice3.remote.core_device.app_service import AppServiceService
-from pymobiledevice3.remote.tunnel_service import CoreDeviceTunnelProxy
-from pymobiledevice3.remote.userspace_tunnel import TunnelProvider, UserspaceRsdTunnel
+from usb_rsd import runner_rsd, usb_rsd
 from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
 from pymobiledevice3.services.mobile_image_mounter import auto_mount
 """
@@ -101,7 +100,8 @@ from pymobiledevice3.services.mobile_image_mounter import auto_mount
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_rejects_pyz_residue(self):
-        for module in ['pyiosbackup', 'pycrashreport.crash_report', 'pygnuutils.cli.ls',
+        for module in ['opack2', 'pytun_pmd3.wintun', 'pymobiledevice3.remote.tunnel_service',
+                       'pymobiledevice3.remote.userspace_tunnel', 'pyiosbackup', 'pycrashreport.crash_report', 'pygnuutils.cli.ls',
                        'ipsw_parser.ipsw', 'remotezip2', 'pymobiledevice3.services.webinspector',
                        'pymobiledevice3.cli.developer.core_device', 'pymobiledevice3.services.afc',
                        'pymobiledevice3.services.crash_reports', 'pymobiledevice3.services.mobilebackup2']:
@@ -109,7 +109,8 @@ from pymobiledevice3.services.mobile_image_mounter import auto_mount
                 self.run_spec([module])
 
     def test_rejects_loose_sources_bytecode_and_metadata(self):
-        for entry in ['pyiosbackup-0.2.4.dist-info', 'pycrashreport-2.0.0.dist-info',
+        for entry in ['opack2-0.2.0.dist-info', 'pytun_pmd3-3.0.3.dist-info', 'pytun_pmd3/wintun',
+                      'pymobiledevice3/remote/tunnel_service.py', 'pyiosbackup-0.2.4.dist-info', 'pycrashreport-2.0.0.dist-info',
                       'ipsw_parser-1.9.1.dist-info', 'remotezip2.py', 'pymobiledevice3/services/os_trace.py',
                       'pygnuutils-0.1.1.dist-info', 'pymobiledevice3/services/installation_proxy.py',
                       'pycrashreport', 'pymobiledevice3/cli', 'pymobiledevice3/services/crash_reports.py',

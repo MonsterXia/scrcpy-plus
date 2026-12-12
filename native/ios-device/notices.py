@@ -10,7 +10,7 @@ def omitted_packages(device):
     roots = {name.partition('.')[0].lower() for name in modules}
     loose = {entry.name.lower().partition('-')[0].partition('.')[0]
              for entry in (device / '_internal').iterdir()}
-    return {'pyiosbackup', 'pycrashreport', 'pygnuutils', 'ipsw_parser', 'remotezip2'} - roots - loose
+    return {'pyiosbackup', 'pycrashreport', 'pygnuutils', 'ipsw_parser', 'remotezip2', 'opack2', 'pytun_pmd3'} - roots - loose
 
 
 output = Path(sys.argv[1])

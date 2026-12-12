@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-12 用户要求持续并行推进 MIT 迁移，CI 与审查通过后合入并自动继续。以 [#334](https://github.com/MonsterXia/scrcpy-plus/pull/334) 的 `e0779695` 为起点，主对话处理[已配对 USB 隧道](ios-usb-rsd.md)及集成复验。签名器声明、镜像获取、CoreDevice 和 DTX 分配至不同独立会话。各项以实际提交和验证记录为准。
+
 2026-12-12 用户要求同步最新 master 后通过多个独立对话并行推进 MIT 重构，并授权操作已连接的 iPhone 验证。基线 `56eb1481`。独立对话分别处理[日志](ios-trace-record.md)、[网页](ios-wir.md)、[冻结依赖](ios-frozen-audit.md)及[签名器核查](ios-signing-migration.md#mit-4-签名器现状)；主对话负责[进程服务与接入](ios-frozen-device-services.md#工作区与-runner-进程命令)、进一步裁剪和[真机复验](ios-frozen-audit.md#集成候选)。后续见 [MIT Runbook](mit-runbook.md#当前进度)。
 
 2026-12-12 用户要求并行修复 [PR #332](https://github.com/MonsterXia/scrcpy-plus/pull/332) 记录的问题。以合入审查报告的 `2935de16` 为修复起点。四个会话分别处理主进程与构建、桌面、设备和依赖库，合并验证见[逐项修复记录](code-review-2026-12-12/fixes.md)和[主 Runbook](../../RUNBOOK.md#全量代码审查2026-12-12)。
