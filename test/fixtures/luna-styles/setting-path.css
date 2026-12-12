@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: MIT */
+.directory-fixture {
+  display: flex;
+  gap: 8px;
+}
+
+.directory-fixture input {
+  min-width: 300px;
+}

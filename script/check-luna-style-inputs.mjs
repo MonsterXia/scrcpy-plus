@@ -24,8 +24,10 @@ await build({ logLevel: 'warn', plugins: [{
       if (out.type === 'asset' && out.fileName.endsWith('.css')) styles.push(String(out.source))
     }
     const css = styles.join('\n')
+    // Vite folds the @imports from window-controls.css into a single Rollup module.
+    const dependencies = new Set([...modules, ...this.getWatchFiles().map(file => file.replaceAll('\\', '/'))])
     for (const pkg of packages) {
-      const inputs = [...modules].filter(key => key.includes('/vendor/packages/' + pkg + '/')).map(key => path.relative(process.cwd(), key).replaceAll('\\', '/'))
+      const inputs = [...dependencies].filter(key => key.includes('/vendor/packages/' + pkg + '/')).map(key => path.relative(process.cwd(), key).replaceAll('\\', '/'))
       assert.deepEqual(inputs, ['vendor/packages/' + pkg + '/' + pkg + '.css'])
       assert.ok(css.includes('.' + pkg))
       report.renderer.push(...inputs)
@@ -40,7 +42,8 @@ await build({ logLevel: 'warn', plugins: [{
         }
       }
     })
-    assert.ok(![...modules].some(key => key.includes('/components/SettingPath.') || key.includes('/node_modules/micromark/') || key.includes('/vendor/luna-controls/')))
+    const excluded = ['/components/SettingPath.', '/test/fixtures/luna-styles/', '/node_modules/micromark/', '/vendor/luna-controls/']
+    for (const key of dependencies) assert.ok(!excluded.some(part => key.includes(part)), key)
     report.globalStyles = [...modules].filter(key => key.endsWith('/renderer/luna.scss')).map(key => path.relative(process.cwd(), key))
   },
 }] })

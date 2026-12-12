@@ -4,6 +4,10 @@
 
 ## 当前进度
 
+2026-12-12，已[清理剩余四份原样快照文件](echo-shared-runtime.md#四份非运行时文件清理)。工作区与 electron-share 和 icon-share 两个快照的整文件匹配数为 0。保留构建类型及目录选择验收，清理前后 41 个生产输出逐项一致。其他共享代码、标识和正式包仍须核对。
+
+2026-12-12，在 `bd2aa676` 基础上完成[七份共享文件的独立重写与工作区验证](echo-shared-runtime.md)。三路生产构建没有原样共享快照贡献 JS。定向 152 项和 Windows Electron 双语、双主题布局对照通过。尚未合入，未验正式包。保留原有项目许可。
+
 2026-12-12，[#334](https://github.com/MonsterXia/scrcpy-plus/pull/334) 已合入 `e0779695`，替换 USB iOS 日志解码、网页协议、进程命令与安装代理查询，[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48953881348) 通过。[该批冻结实物](ios-frozen-audit.md#集成候选)剩 7 个受限导入根和 1 个声明冲突包。
 
 [#335](https://github.com/MonsterXia/scrcpy-plus/pull/335) 的[配对 USB 隧道](ios-usb-rsd.md)已合入 `9c11adf8`，macOS arm64 实测，冻结助手剩 6 个受限导入根，原声明冲突包已退出该助手。[#337](https://github.com/MonsterXia/scrcpy-plus/pull/337) 的 [DTX 及 CoreDevice 启动](ios-dtx.md#接入与实物核对)已合入 `6c7f24cc`。[开发者连接与 RSD 目录](ios-developer-lockdown.md#集成复验)已接入。[#346](https://github.com/MonsterXia/scrcpy-plus/pull/346) 的[普通 RemoteXPC 与服务流](ios-xpc-route.md#组合与实物)已合入 `9d9e66d5`。[旧版 Instruments 握手](ios-developer-lockdown.md#旧版连接集成复验)已改用同一次 USB 配对会话，旧机待真机确认。[#348](https://github.com/MonsterXia/scrcpy-plus/pull/348) 已合入 `fc0bd117`。[#349](https://github.com/MonsterXia/scrcpy-plus/pull/349) 在 `73880b57` 合入[镜像路由和冻结](ios-ddi-images.md#接入与冻结复验)，替换旧设备库、镜像服务和异常引用。[USB 原生流库](ios-usb-stream.md#构建与实物)已接入两平台助手。[#354](https://github.com/MonsterXia/scrcpy-plus/pull/354) 和 [#355](https://github.com/MonsterXia/scrcpy-plus/pull/355) 已合入。双平台开发构建的[全新安装与 dev.5 升级](ios-frozen-inventory.md#两平台干净安装与升级结果)分别通过。桌面、CLI/MCP 和 Rust 签名器根包仍为 AGPL-3.0。真机矩阵及[同一提交发行验收](#mit-发行收口)尚未完成。
@@ -102,6 +106,8 @@
 组件负责人回填基线、替换或移除提交、验证命令、平台、成品路径或哈希以及待补测项。保留 surunzi 的历史署名、上游提交、原版许可和现存第三方材料声明。在对应组件及发行单元通过验收后，再按实际内容更新中英文 README 的当前依赖说明与随包 notices。
 
 ### Echo 剩余范围与验收
+
+在 `bd2aa676` 上复核了 [electron-share 和 icon-share 的实际生产输入](echo-asset-provenance.md)。其中两份入口、三份共享逻辑和两份样式已在[本地候选](echo-shared-runtime.md)重写，四份非运行时原件已清理。下一步复核其余共享文件、品牌图案及最终随包声明。下列历史完成记录仅指当时已登记的批次。
 
 最后一个已登记的应用源码批次为 [#311](https://github.com/MonsterXia/scrcpy-plus/pull/311)（`ee69f693`）。收尾记录 [#312](https://github.com/MonsterXia/scrcpy-plus/pull/312) 合入 `025d3b79`。各批实施和测试见[近期合入记录](echo-migration.md#近期合入记录)，桌面及鸿蒙真机待补项见[按功能核对](#按功能核对)。
 
@@ -228,6 +234,8 @@ npm run build:main
 
 | 日期 | 组件 / 基线 | 已有证据 | 状态与下一步 |
 | --- | --- | --- | --- |
+| 2026-12-12 | 共享目录非运行时文件 / `bd2aa676` 加七份重写 | [快照检查、41 项输出对照和目录选择验收](echo-shared-runtime.md#清理复验) | 工作区原样匹配已清零。仍需核准其他材料及正式包。 |
+| 2026-12-12 | Echo 共享入口与样式 / `bd2aa676` | [7 份候选、双语界面与生产构建](echo-shared-runtime.md) | 工作区验证通过。合入后在正式包复查来源与声明。 |
 | 2026-12-01 | Echo 鸿蒙 HiLog / `87e36e54` | [109 项来源、会话回归与 ASAR 署名](echo-migration.md) | [#159](https://github.com/MonsterXia/scrcpy-plus/pull/159) 合入 `34bd4eb9`。待用两台授权设备验证断连、关闭与重开。 |
 | 2026-12-01 | 桌面右键菜单 / `87e36e54` | [主进程 IPC、来源映射与 Windows 原生菜单验收](desktop-context-menu-migration.md) | [#162](https://github.com/MonsterXia/scrcpy-plus/pull/162) 合入 `33995242`。renderer 菜单桥的后续合入与验证见 [#169](https://github.com/MonsterXia/scrcpy-plus/pull/169)。 |
 | 2026-12-01 | hdckit 设备发现 / `87e36e54` | [设备列表、跟踪事件与 Windows 验证](hdckit-migration.md) | [#153](https://github.com/MonsterXia/scrcpy-plus/pull/153) 合入 `dc324072`。握手与连接层后续由 [#172](https://github.com/MonsterXia/scrcpy-plus/pull/172) 合入，真机拔插待验。 |

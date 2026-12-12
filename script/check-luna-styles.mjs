@@ -1,4 +1,7 @@
 // Builds the public browser entries and exercises them in an isolated Electron window.
+// Page callbacks run with DOM APIs and the globals provided by widgets.js and form.js.
+/* global window, document, getComputedStyle, KeyboardEvent, MouseEvent,
+   Tab, Setting, Palette, tabReact, settingReact, paletteReact, React, createRoot, flushSync, pathForm */
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import assert from 'node:assert/strict'
@@ -45,7 +48,7 @@ if (!process.argv.includes('--replay')) await viteBuild({ logLevel: 'warn', defi
 } })
 if (process.argv.includes('--prepare')) process.exit(0)
 const hasForm = await fs.access(path.join(dir, 'form/form.js')).then(() => true, () => false)
-if (nativePicker) assert.ok(hasForm, 'Build the SettingPath fixture first')
+if (nativePicker) assert.ok(hasForm, 'Build the directory picker fixture first')
 const formAssets = hasForm ? '<link rel=stylesheet href=form/form.css><script defer src=form/form.js></script>' : ''
 await fs.writeFile(path.join(dir, 'index.html'), '<meta charset=utf-8><link rel=stylesheet href=widgets.css><script defer src=widgets.js></script>' + formAssets + '<body class=custom-titlebar></body>')
 const entry = path.join(dir, 'main.cjs')
@@ -218,9 +221,9 @@ try {
       if (window.pathForm) {
         const unmountForm = pathForm.mount(shell, locale, theme, title)
         const browse = shell.querySelector('.luna-setting-control .button')
-        check(browse.textContent === (locale === 'zh-CN' ? '浏览' : 'Browse…'), 'SettingPath locale')
+        check(browse.textContent === (locale === 'zh-CN' ? '浏览' : 'Browse…'), 'Directory picker locale')
         const pathInput = shell.querySelector('input')
-        check(getComputedStyle(pathInput).minWidth === '300px', 'production SettingPath stylesheet')
+        check(getComputedStyle(pathInput).minWidth === '300px', 'Directory picker fixture stylesheet')
         let paths = []
         window.main = { async showOpenDialog(options) { check(options.properties[0] === 'openDirectory', 'picker options'); return { filePaths: paths } } }
         browse.click()
@@ -231,6 +234,11 @@ try {
         const pathDeadline = performance.now() + 2000
         while (pathInput.value !== paths[0] && performance.now() < pathDeadline) await new Promise(resolve => setTimeout(resolve, 10))
         check(pathInput.value === paths[0], 'accepted picker')
+        const previous = pathInput.value
+        paths = []
+        browse.click()
+        await new Promise(resolve => setTimeout(resolve, 0))
+        check(pathInput.value === previous, 'cancel preserves the selected directory')
         unmountForm()
       }
       key(document, 'p', 80, true)
@@ -285,7 +293,7 @@ async function checkNativePicker(app, page) {
       assert.deepEqual(result.filePaths, canceled ? [] : [folder])
       await page.waitForFunction(value => document.querySelector('main input').value === value, canceled ? initial : folder, { timeout: 10000 })
     }
-    console.log('SettingPath native cancel and directory selection passed')
+    console.log('Native directory picker cancellation and selection passed')
   } finally {
     await fs.rm(run, { recursive: true, force: true })
   }

@@ -1,31 +1,31 @@
-import { app, session } from 'electron'
-import isMac from 'licia/isMac'
-import * as theme from './lib/theme'
-import * as language from './lib/language'
-import * as ipc from './lib/ipc'
-import * as updater from './lib/updater'
-import pkg from '../../../package.json'
+// SPDX-License-Identifier: MIT
 import { setupTitlebar } from 'custom-electron-titlebar/main'
-import isWindows from 'licia/isWindows'
+import { app, session } from 'electron'
+import process from 'node:process'
+import pkg from '../../../package.json'
+import { init as initIpc } from './lib/ipc'
+import { init as initLanguage } from './lib/language'
+import { init as initTheme } from './lib/theme'
+import { init as initUpdater } from './lib/updater'
 
-if (!app.requestSingleInstanceLock()) {
-  app.quit()
-  process.exit(0)
-}
-
-if (!isMac) {
-  app.disableHardwareAcceleration()
-}
-
-app.setName(pkg.productName)
-
-app.on('ready', () => {
-  if (!isMac && !isWindows) {
+// Finish shared setup before the desktop entry's ready listener opens windows.
+function prepareDesktop() {
+  if (process.platform !== 'darwin' && process.platform !== 'win32') {
     session.defaultSession.setSpellCheckerLanguages([])
   }
   setupTitlebar()
-  language.init()
-  theme.init()
-  ipc.init()
-  updater.init()
-})
+  initLanguage()
+  initTheme()
+  initIpc()
+  initUpdater()
+}
+
+if (app.requestSingleInstanceLock()) {
+  // The desktop profile normally sets the name before stores are imported.
+  if (app.name !== pkg.productName) app.setName(pkg.productName)
+  if (process.platform !== 'darwin') app.disableHardwareAcceleration()
+  app.once('ready', prepareDesktop)
+} else {
+  app.quit()
+  process.exit(0)
+}

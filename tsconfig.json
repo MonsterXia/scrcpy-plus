@@ -14,7 +14,7 @@
     },
     "resolveJsonModule": true,
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
-    "types": ["node", "w3c-web-usb"],
+    "types": ["node", "w3c-web-usb", "vite/client"],
     "strict": true,
     "noImplicitAny": false,
     "skipLibCheck": true

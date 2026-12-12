@@ -1,37 +1,30 @@
+// SPDX-License-Identifier: MIT
 import { makeObservable, observable, runInAction } from 'mobx'
 
 export default class BaseStore {
   theme = 'light'
   language = 'en-US'
-  private themeRead = 0
-  private languageRead = 0
-  constructor() {
-    makeObservable(this, {
-      theme: observable,
-      language: observable,
-    })
 
-    void this.updateTheme()
-    void this.updateLanguage()
-    main.on('updateTheme', this.updateTheme)
-    main.on('updateLanguage', this.updateLanguage)
+  constructor() {
+    makeObservable(this, { theme: observable, language: observable })
+    this.watch('theme', 'updateTheme', () => main.getTheme())
+    this.watch('language', 'updateLanguage', () => main.getLanguage())
   }
-  private updateTheme = async () => {
-    const revision = ++this.themeRead
-    try {
-      const theme = await main.getTheme()
-      if (revision === this.themeRead) runInAction(() => (this.theme = theme))
-    } catch {
-      if (revision === this.themeRead) console.warn('Could not read the desktop theme')
+
+  private watch(field: 'theme' | 'language', channel: string, read: () => Promise<string>) {
+    // A new language request must not invalidate an in-flight theme read, or vice versa.
+    let revision = 0
+    const refresh = async () => {
+      const request = ++revision
+      try {
+        const value = await read()
+        if (request === revision) runInAction(() => { this[field] = value })
+      } catch {
+        if (request === revision) console.warn('Could not read the window preference', field)
+      }
     }
-  }
-  private updateLanguage = async () => {
-    const revision = ++this.languageRead
-    try {
-      const language = await main.getLanguage()
-      if (revision === this.languageRead) runInAction(() => (this.language = language))
-    } catch {
-      if (revision === this.languageRead) console.warn('Could not read the desktop language')
-    }
+
+    main.on(channel, refresh)
+    void refresh()
   }
 }
