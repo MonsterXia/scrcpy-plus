@@ -6,7 +6,7 @@
 
 | 里程碑 | 本轮已验证 | 下一步 |
 | --- | --- | --- |
-| [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | [任务 A](docs/maintenance/electron-share-review.md) 已合入。集成后复查 4,177 个文件，跨文件匹配与 A 合入时一致。 | 优先核对 82 张历史截图中的第三方元素、品牌母版、签名器内的 Apple 证书及仓内第三方材料。逐项记录保留依据、替换或移除结果，再复核公开声明。 |
+| [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | [任务 A](docs/maintenance/electron-share-review.md) 已合入。集成后复查 4,177 个文件，70 条片段匹配与 A 合入时一致。 | 优先核对 82 张历史截图中的第三方元素、品牌母版、签名器内的 Apple 证书及仓内第三方材料。逐项记录保留依据、替换或移除结果，再复核公开声明。 |
 | [二、完整桌面产品发行](docs/maintenance/mit-runbook.md#里程碑二-桌面产品) | [任务 B](docs/maintenance/desktop-notices.md#主干集成复验) 已补齐三项声明，Windows 主机上两种目标的隔离 ASAR 均通过。C、D、F 的来源与交付改动已合入。 | 核准二进制拆分、重签和设备复制范围，补齐任务 E 的 WDA 与 Apple 材料。用同一提交的 Windows x64、macOS arm64 安装包及 CLI tgz 做[发行验收](docs/maintenance/mit-runbook.md#mit-发行收口)。 |
 
 [六项任务](docs/maintenance/mit-runbook.md#六项并行任务)列出剩余工作。[交接记录](docs/maintenance/mit-runbook.md#交接记录)列出 #362 至 #367 的独立审查、合入提交和主干 CI。

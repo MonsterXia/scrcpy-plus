@@ -123,7 +123,7 @@ node script/audit-harmony-native.mjs resources win32-x64
 npm run check:desktop-notices
 ```
 
-- **共享源码与资源。** [62 个导入路径](evidence/electron-share.tsv)中 11 个已移除。扫描 4,177 个文件（3,900 个文本、277 个非文本），70 条跨文件匹配与 `42c084f1` 相同，按[逐项记录](electron-share-review.md)解释。主进程、预加载、渲染进程的共享输入分别为 21、4、43 项。41 个生产输出的汇总摘要为 `979ce49725f217d66824d89f6e699a7c2fba84e6545ed4d0d44e993706b6804a`。
+- **共享源码与资源。** [62 个导入路径](evidence/electron-share.tsv)中 11 个已移除。扫描 4,177 个文件（3,900 个文本、277 个非文本），共 70 条片段匹配（同路径 36 条、跨路径 34 条），与 `42c084f1` 逐条一致，按[逐项记录](electron-share-review.md)解释。主进程、预加载、渲染进程的共享输入分别为 21、4、43 项。41 个生产输出的汇总摘要为 `979ce49725f217d66824d89f6e699a7c2fba84e6545ed4d0d44e993706b6804a`。
 - **鸿蒙资源。** Windows x64 的 HDC 3.2.0f、重建 libusb 和配套源码通过检查。资源审计返回 `ok=true`，列出 13 项，另有 4 项由 libusb 专项核对。报告的 `redistribution` 仍为 `unverified`。
 - **桌面声明。** [双目标隔离 ASAR](desktop-notices.md#主干集成复验)均通过。正式安装版仍需按相同提交的暂存目录复验。
 
