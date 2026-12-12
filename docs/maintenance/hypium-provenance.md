@@ -1,18 +1,18 @@
 # Hypium 代理的补充核查
 
-2026-12-13，在[上轮归档核查](harmony-device-provenance.md)之外，补查了 28 份归档，并用原清单中的 4 份归档作对照。**仍未找到可把生产 1.1.0 与华为原始发行许可对应起来的归档。** 若评估替换，可固定下表中的 1.1.3 进行真机测试。此次未改动生产代理，也未验证新包或真机。
+2026-12-13，任务 D 按维护方选择将生产代理切换为 **ARM64 1.1.3**。取自[华为云 xdevice-devicetest 26.0.0.500 wheel](https://mirrors.huaweicloud.com/repository/pypi/xdevice-devicetest/26.0.0.500/xdevice_devicetest-26.0.0.500-py3-none-any.whl) 的 `devicetest/res/prototype/native/uitest_agent_v1.1.3.so`，长 149,685 字节，GNU build ID 为 `90c4e2000188d63fd54920055b0b1363`。下表列出完整 SHA-256。[交付核对](harmony-native-audit.md#任务-d-设备组件复验)区分当前离线结果、历史模拟器证据及待验真机。
 
-任务 D 在 `3833513d` 补上[内嵌 cJSON](#内嵌-cjson)的许可及核验。生产 ZIP、ELF 和设备路径未变。历史模拟器结果、此次[真实文件离线回放](harmony-native-audit.md#任务-d-设备组件复验)和待验真机分开记录。
+在[上轮归档核查](harmony-device-provenance.md)之外，补查 28 份归档，并用原清单中的 4 份作对照。旧镜像 1.1.0 仍缺与其摘要相符的华为发行原件，仅用于历史和升级对照。现用 1.1.3 的发行原件已核对，拆分再分发和设备部署权限仍待确认。
 
 ## 来源和文件身份
 
 按[华为安装指南](https://developer.huawei.com/consumer/cn/doc/doccenter-testing/hypium-python-guidelines/)所列渠道，核对华为云 [hypium](https://mirrors.huaweicloud.com/repository/pypi/simple/hypium/) 的 8 个文件、[xdevice](https://mirrors.huaweicloud.com/repository/pypi/simple/xdevice/) 的 10 个文件及 [xdevice-ohos](https://mirrors.huaweicloud.com/repository/pypi/simple/xdevice-ohos/) 的 7 个文件。25 份归档共 2,111 个直接文件成员，均无 ELF 文件头。[xdevice-devicetest](https://mirrors.huaweicloud.com/repository/pypi/simple/xdevice-devicetest/) 的 7 份归档已列入[原清单](evidence/harmony-device-sources.tsv)，[PyPI 发行记录](https://pypi.org/project/xdevice-devicetest/#history)也没有更早的 5.x 版本。[华为历史下载入口](https://developer.huawei.com/consumer/cn/download/deveco-testing-hypium)在本次访问时要求登录，未取得历史原件。
 
-[hmdriver2](https://pypi.org/project/hmdriver2/#history) 的 1.0.1 wheel 中 `agent.so` 长 149,685 字节，与生产文件等长，摘要却以 `e103dc14bf5f` 开头。1.2.11 和 1.4.3 两个 wheel 将它命名为 `uitest_agent_v1.0.7.so`，另附的 `uitest_agent_v1.1.0.so` 均与 5.0.7.200 副本匹配。第三方包的项目许可不能证明这些预构建文件的原始授权。
+[hmdriver2](https://pypi.org/project/hmdriver2/#history) 的 1.0.1 wheel 中 `agent.so` 长 149,685 字节，与旧镜像文件等长，摘要却以 `e103dc14bf5f` 开头。1.2.11 和 1.4.3 两个 wheel 将它命名为 `uitest_agent_v1.0.7.so`，另附的 `uitest_agent_v1.1.0.so` 均与 5.0.7.200 副本匹配。第三方包的项目许可不能证明这些预构建文件的原始授权。
 
 | ARM64 来源 | ELF SHA-256 | CMS `signingTime`（UTC） | `.text` 字节 |
 | --- | --- | --- | ---: |
-| 生产镜像 1.1.0 | `ab6ce651dea56af00cff98907856a6a640ab0f63f0c911ed1c67be957fa91c5b` | 2024-08-09 07:05:18 | 80,024 |
+| 历史镜像 1.1.0 | `ab6ce651dea56af00cff98907856a6a640ab0f63f0c911ed1c67be957fa91c5b` | 2024-08-09 07:05:18 | 80,024 |
 | 5.0.7.200 副本 1.1.0 | `950df1c67e0e611808c05a6f85589e93488278a5e4e20b6573665b247fe2da27` | 2024-08-09 08:31:01 | 80,020 |
 | 华为云 6.0.5.200 和 26.0.0.500 的 1.1.3 | `6a76d6047b367b0e00be627daf212d3baa5b20566131cbe298abe7cdf6639b53` | 2024-11-27 01:33:06 | 80,796 |
 
@@ -30,7 +30,7 @@
 | `DevecoTesting-Hypium/lib/uitestkit_sdk.jar` | `45496a7eb2e795bd73a6b7a8d78b1c769a6dbbc0cf545e8fea2ef9a0c16f02c6` |
 | JAR 内 `uitest_agent_v1.1.3.so` | `384379913d817633618de9d329ae4beac5eb65b15f8b64c3b6a368cfa4ac3f18` |
 
-这个 JAR 也标注最低 UITest 为 4.1.4.0，但未含 1.1.0。此处的 1.1.3 与华为云候选、[SDK 内的另一份同名版本](harmony-device-provenance.md#同名的两份-hypium-110)均不同。追溯生产原件时优先取 2024 年对应插件内的同名 JAR，复核内层成员、外层原包及该版随附条款。
+这个 JAR 也标注最低 UITest 为 4.1.4.0，但未含 1.1.0。此处的 1.1.3 与现用华为云文件、[SDK 内的另一份同名版本](harmony-device-provenance.md#同名的两份-hypium-110)均不同。追溯旧版 1.1.0 时优先取 2024 年对应插件内的同名 JAR，复核内层成员、外层原包及该版随附条款。
 
 [华为开发者服务协议第 4.3–4.5 条](https://developer.huawei.com/consumer/en/doc/start/agreement-0000001052728169/)区分华为内容的书面许可与开源组件的适用许可。该通用协议没有逐个标识本项目的 ELF。需另查取得该版本时适用的具体协议、附件和开源范围。下载可用、签名一致、插件来源及上游自行推送均不足以核定第三方桌面捆绑和向用户设备复制的权利。
 
@@ -40,12 +40,12 @@
 
 | ELF | 版本参数 | 参考源码 |
 | --- | --- | --- |
-| 生产 1.1.0、5.0.7.200 副本中的 1.1.0 | 1.7.15 | [cJSON v1.7.15](https://github.com/DaveGamble/cJSON/blob/d348621ca93571343a56862df7de4ff3bc9b5667/cJSON.c#L120-L127) 与 [OpenHarmony 4.0](https://github.com/openharmony/third_party_cJSON/blob/008d9b4f83db8acf147b65fcefd0f82d8b44d7c2/README.OpenSource) 的 `cJSON.c`、`cJSON.h` 各自相同。 |
-| 华为云 1.1.3 候选 | 1.7.18 | [cJSON v1.7.18](https://github.com/DaveGamble/cJSON/blob/acc76239bee01d8e9c858ae2cab296704e52d916/cJSON.h#L82-L84) 的公开函数集合相同，版本参数有别。 |
+| 旧镜像 1.1.0、5.0.7.200 副本中的 1.1.0 | 1.7.15 | [cJSON v1.7.15](https://github.com/DaveGamble/cJSON/blob/d348621ca93571343a56862df7de4ff3bc9b5667/cJSON.c#L120-L127) 与 [OpenHarmony 4.0](https://github.com/openharmony/third_party_cJSON/blob/008d9b4f83db8acf147b65fcefd0f82d8b44d7c2/README.OpenSource) 的 `cJSON.c`、`cJSON.h` 各自相同。 |
+| 现用华为云 1.1.3 | 1.7.18 | [cJSON v1.7.18](https://github.com/DaveGamble/cJSON/blob/acc76239bee01d8e9c858ae2cab296704e52d916/cJSON.h#L82-L84) 的公开函数集合相同，版本参数有别。 |
 
 三处 LICENSE 均为 1,084 字节，SHA-256 为 `a36dda207c36db5818729c54e7ad4e8b0c6fba847491ba64f372c1a2037b6d5c`。将 [Dave Gamble 与 cJSON 贡献者的原文](../../vendor/harmony-host/hypium-cjson-LICENSE)连同版权行纳入 [Hypium 随包声明](../../script/lib/harmony-native-notices.mjs)。版本参数不能确定补丁或工具链。该 MIT 文本仅对应 cJSON，未用来推定其余代理代码的授权。
 
-## 候选代理的适用范围
+## 生产代理的适用范围
 
 [26.0.0.500 的 xdevice-ohos](https://mirrors.huaweicloud.com/repository/pypi/xdevice-ohos/26.0.0.500/xdevice_ohos-26.0.0.500-py3-none-any.whl) 在 `ohos/proxy/proxy_base.py` 第 357–415 行选择代理并判断是否更新，`ohos/environment/device.py` 第 338 行起决定默认传输方式。版本比较见[同版 xdevice-devicetest](https://mirrors.huaweicloud.com/repository/pypi/xdevice-devicetest/26.0.0.500/xdevice_devicetest-26.0.0.500-py3-none-any.whl) 的 `devicetest/utils/util.py` 第 186–203 行。上游按字符串元组比较，以下只列具体输入和初次选择结果。
 
@@ -57,9 +57,9 @@
 | ARM64 | 6.0.2.3 | 1.2.3，Unix socket |
 | x86_64 | 6.0.2.3 | 1.1.12，专用 x86_64 文件 |
 
-[既有模拟器记录](hypium-device-agent.md#arm64-113-在-uitest-6023-上的实测)在 6.0.2.3 上显式选用 TCP 和 1.1.3。替换前需在目标真机实测触控、文字、布局、连续帧与重连，并覆盖已运行服务和旧版本升级。仅凭该次模拟器结果无法确认这些场景。
+[既有模拟器记录](hypium-device-agent.md#arm64-113-在-uitest-6023-上的实测)在 6.0.2.3 上显式选用 TCP 和 1.1.3。本项目沿用 TCP 8012。wheel 未提供 `minUiTestVersion.txt`，不能将旧 ZIP 的 4.1.4.0 作为这份 ELF 的最低版本承诺。仍需在目标真机实测触控、文字、布局、连续帧与重连，并覆盖已运行服务和旧版本升级。仅凭该次模拟器结果无法确认这些场景。
 
-两个含候选文件的对照包中，名称含 license、notice 或 copyright 的文件均只有一份，与[仓内原文](../../vendor/native-video/xdevice-devicetest-LICENSE)逐字节相同。结合[打包规则和元数据](hypium-device-agent.md#可分发范围与后续验收)，可确认候选随含 Apache-2.0 文本的包发布。[Apache-2.0 第 1、2、4 节](https://www.apache.org/licenses/LICENSE-2.0)将授权及再分发条件限定于受该许可覆盖的作品。仍需确定拆出 ELF 随桌面应用交付及内含第三方材料的适用条款，并在交付包中核实相应声明。保留 1.1.0 则需取得覆盖生产摘要的原始许可或权利人授权。
+6.0.5.200 和 26.0.0.500 两个对照包中，名称含 license、notice 或 copyright 的文件均只有一份，与[仓内原文](../../vendor/native-video/xdevice-devicetest-LICENSE)逐字节相同。结合[打包规则和元数据](hypium-device-agent.md#可分发范围与后续验收)，可确认 1.1.3 随含 Apache-2.0 文本的包发布。[Apache-2.0 第 1、2、4 节](https://www.apache.org/licenses/LICENSE-2.0)将授权及再分发条件限定于受该许可覆盖的作品。仍需确定拆出 ELF 随桌面应用交付及内含第三方材料的适用条款，并在交付包中核实相应声明。新目录包含 wheel 的 `xdevice_devicetest-26.0.0.500.dist-info/licenses/LICENSE` 原文，`METADATA` 的 `License-File` 指向该许可，未见 `License-Expression`。
 
 ## 离线复验
 

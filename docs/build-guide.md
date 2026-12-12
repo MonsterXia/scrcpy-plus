@@ -49,7 +49,9 @@ Windows x64 的 `resources/hdc` 使用官方 `hdc.exe` 加项目重建的 DLL �
 
 GitHub Actions 的[跨作业缓存](../.github/actions/hdc-cache/action.yml)默认关闭。[GitHub 缓存访问规则](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)允许来自 fork 的 PR 读取基分支缓存。确认共享范围后，维护者可设置仓库变量 `CACHE_OPENHARMONY_HDC=true`。缓存按系统、架构和锁定清单区分，恢复后仍逐文件校验。
 
-UITest 代理 `uitest_agent_v1.1.0.so` 从单独的固定归档安装到 `resources/uitestkit_sdk`。初始化先核对 ZIP 的长度与 SHA-256，再按同样两项核对代理、`minUiTestVersion.txt` 和 `README.md`，只提取这三个成员。旧检出更新后请重新执行 `npm run init`。下载、校验或解包失败时脚本退出，保留该目录的旧缓存。检查网络和代理配置后重试，构建会拒绝过期文件。代理及视频库的来源、声明和离线回放见[设备组件复验](maintenance/harmony-native-audit.md#任务-d-设备组件复验)。
+`npm run init` 从[华为云 xdevice-devicetest 26.0.0.500 wheel](../vendor/native-video/manifest.json)准备 ARM64 代理 `uitest_agent_v1.1.3.so` 和 `xdevice-devicetest-LICENSE`，写入 `resources/uitestkit_sdk`。先核对归档长度和 SHA-256，再逐项核对路径、长度和摘要。首次初始化将同一份下载交给视频准备器独立核验。HOScrcpy SDK 中同版本号的另一份代理不会被采用。
+
+旧检出更新后请重跑 `npm run init`，单独使用投屏探针前还需 `npm run build:vendor`。下载或核验失败会保留原缓存，构建拒绝缺失或过期的资源。升级时只清理与旧 ZIP 原件相符的三项遗留文件。其他本地文件不进入随包目录。代理及视频库的来源、声明和离线回放见[设备组件复验](maintenance/harmony-native-audit.md#任务-d-设备组件复验)。
 
 ## 编译、检查与打包
 

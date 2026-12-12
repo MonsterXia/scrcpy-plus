@@ -1,10 +1,10 @@
-# Hypium 设备代理 1.1.0
+# Hypium 设备代理 1.1.3 和历史 1.1.0
 
-2026-12-13，[补充核查](hypium-provenance.md)未能为 1.1.0 找到同摘要的华为原件。hdckit 的重复副本已移除。默认路径改用初始化缓存，生产文件和版本不变。下文所述仓内副本对应历史基线，当前验证命令比对固定 ZIP 和实际资源。
+2026-12-13，任务 D 将生产代理切到[华为云 wheel 中的 ARM64 1.1.3](hypium-provenance.md)，与下文模拟器测试的 `6a76d604…` 文件逐字节一致。`npm run init` 安装代理和 wheel 许可。旧镜像 1.1.0 仅用于历史交付与升级验证。
 
-任务 D 已核对[内嵌 cJSON 版本参数与许可](hypium-provenance.md#内嵌-cjson)，并在 Windows 用两个固定 ELF [离线回放升级中断与回退](harmony-native-audit.md#任务-d-设备组件复验)。[模拟器探针](evidence/hypium-1.1.3-emulator.cjs)现在还把候选摘要交给 `UiDriver`，在实际传输前复查本地输入。本次只做探针语法检查，下文模拟器实测均为历史记录。
+任务 D 已核对[内嵌 cJSON 版本参数与许可](hypium-provenance.md#内嵌-cjson)，并在 Windows 用两个固定 ELF [离线回放升级中断与回退](harmony-native-audit.md#任务-d-设备组件复验)。[模拟器探针](evidence/hypium-1.1.3-emulator.cjs)现在还把1.1.3 摘要交给 `UiDriver`，在实际传输前复查本地输入。本次只做探针语法检查，下文模拟器实测均为历史记录。
 
-基线 `bf584cf4`。桌面在设备缺少兼容版本时通过 HDC 部署 `/data/local/tmp/agent.so`。本次核对的是设备载荷及其权利来源。主机下载器、HDC 二进制及 hdckit 客户端另行维护。
+以下为历史记录。基线 `bf584cf4`。桌面在设备缺少兼容版本时通过 HDC 部署 `/data/local/tmp/agent.so`。本次核对的是设备载荷及其权利来源。主机下载器、HDC 二进制及 hdckit 客户端另行维护。
 
 ## 已分发的文件
 
@@ -24,15 +24,15 @@ macOS 实测 ZIP 成员、仓库内 hdckit 默认资源、本机安装包三者�
 | 1.1.10 | 1c9286456fb003ee15d86fef04e8c93f004027349e6dd2ef972c792e0a6d4bf8 |
 | 1.2.1 | 0fee80fcc748ed6a76978771bc196d8e1c96a8e7025d238b720bf83731ab2403 |
 
-本机 DevEco Testing for App 自带的 xdevice-devicetest 6.0.7.210 另查到同四个 1.1.x 文件以及 1.2.2。两份清单均未找到 1.1.0。要确认当前二进制可随第三方桌面应用分发，仍需能匹配其哈希的原始华为包、该版本对应的协议和通知，或权利人覆盖拆出、随包提供和部署该 ELF 的明确授权。
+本机 DevEco Testing for App 自带的 xdevice-devicetest 6.0.7.210 另查到同四个 1.1.x 文件以及 1.2.2。两份清单均未找到 1.1.0。要确认旧版 1.1.0可随第三方桌面应用分发，仍需能匹配其哈希的原始华为包、该版本对应的协议和通知，或权利人覆盖拆出、随包提供和部署该 ELF 的明确授权。
 
 ## 替代和验收
 
-若保留同族协议，优先评估 6.0.5.200 的 ARM64 1.1.3。应确认该发行包的许可覆盖拆出该预构建以及其中第三方代码，保留随附原文和署名，再按目标固件验证。主机端按主、次版本区分协议族；1.2.x 与现有 TCP 8012 握手的兼容性仍待逐版本验证。[UiDriver](../../vendor/packages/hdckit/src/hdc/UiDriver.ts) 现有 TCP 8012 路径需要 Driver.create、分阶段触控、文字、布局、尺寸与连续 JPEG 帧；已有活跃服务时还要保持协议兼容性和所有权。完全去掉随包 agent 的另一条候选是复用系统命令。主干已有单张截图与焦点文字输入；仍需提供等效的连续帧、拖动、布局、超时、停止重开和双设备隔离。两路线均待真机及两平台干净安装和升级验收。本次在 macOS 运行 `node --test test/screencast-input-main.test.cjs`，9/9 通过。该测试使用模拟设备传输检查文字引用、会话归属和取消；设备端 agent 仍待真机验证。
+当时优先评估 6.0.5.200 的 ARM64 1.1.3。应确认该发行包的许可覆盖拆出该预构建以及其中第三方代码，保留随附原文和署名，再按目标固件验证。主机端按主、次版本区分协议族；1.2.x 与现有 TCP 8012 握手的兼容性仍待逐版本验证。[UiDriver](../../vendor/packages/hdckit/src/hdc/UiDriver.ts) 现有 TCP 8012 路径需要 Driver.create、分阶段触控、文字、布局、尺寸与连续 JPEG 帧；已有活跃服务时还要保持协议兼容性和所有权。完全去掉随包 agent 的另一条候选是复用系统命令。主干已有单张截图与焦点文字输入；仍需提供等效的连续帧、拖动、布局、超时、停止重开和双设备隔离。两路线均待真机及两平台干净安装和升级验收。本次在 macOS 运行 `node --test test/screencast-input-main.test.cjs`，9/9 通过。该测试使用模拟设备传输检查文字引用、会话归属和取消；设备端 agent 仍待真机验证。
 
 ## 复验
 
-在仓库根运行。SDK_ZIP 和 SDIST 分别取自上述两个固定来源，APP_AGENT 指向已解包应用的 uitestkit_sdk/uitest_agent_v1.1.0.so。
+以下仅重验历史包。SDK_ZIP 和 SDIST 分别取自上述两个固定来源，APP_AGENT 指向已解包 dev.5 应用的 uitestkit_sdk/uitest_agent_v1.1.0.so。
 
 ```sh
 python3 - "$SDK_ZIP" "$SDIST" "$APP_AGENT" <<'PY'
@@ -118,4 +118,4 @@ node docs/maintenance/evidence/hypium-1.1.3-emulator.cjs "$KEY" "$TMP/candidate.
 
 ### 可分发范围与后续验收
 
-复核 6.0.5.200 的 `setup.py` 第 67–70 行，`package_data` 指定 `res/prototype/native/*.so`。归档成员名中匹配 license、notice 或 copyright 的文件只有根 LICENSE。第 4 节允许按条件分发所定义的 Work，包括 “in Source or Object form”，并要求向接收方提供许可副本。现有材料将 1.1.3 定位到含该许可的发行包；仍缺将独立 ELF 及其内含第三方材料逐项关联到适用条款的说明。候选用于本次本机复验；随桌面包分发仍待权利范围确认。真机目标固件、物理断连及已有服务的升级处置需要独占设备时段。候选还未接入两平台发行包。
+复核 6.0.5.200 的 `setup.py` 第 67–70 行，`package_data` 指定 `res/prototype/native/*.so`。归档成员名中匹配 license、notice 或 copyright 的文件只有根 LICENSE。第 4 节允许按条件分发所定义的 Work，包括 “in Source or Object form”，并要求向接收方提供许可副本。现有材料将 1.1.3 定位到含该许可的发行包；仍缺将独立 ELF 及其内含第三方材料逐项关联到适用条款的说明。此处记录历史模拟器复验；随桌面包分发仍待权利范围确认。真机目标固件、物理断连及已有服务的升级处置需要独占设备时段。当前代码已切换，两个平台的正式安装包尚未验收。

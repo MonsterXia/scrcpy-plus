@@ -17,7 +17,7 @@
 
 ### 任务 D 鸿蒙代理与视频
 
-2026-12-13，`3833513d` 补核 [Hypium 内嵌 cJSON](docs/maintenance/hypium-provenance.md#内嵌-cjson) 与 [HOScrcpy 六库](docs/maintenance/hoscrcpy-provenance.md#头文件和内嵌函数)，更新专用声明及代理归档校验。Windows [真实文件离线回放](docs/maintenance/harmony-native-audit.md#任务-d-设备组件复验) 50 项通过，全量应用测试 2,927 项通过、18 项跳过。HDC 未发现设备。保留 1.1.0 和原六库，待取得覆盖拆分分发及设备复制的依据并复验真机、升级和断连恢复。
+2026-12-13，`f1e4195b` 将生产代理切到[华为云 ARM64 Hypium 1.1.3](docs/maintenance/hypium-provenance.md)，保留 wheel 许可、cJSON 署名和[原六库](docs/maintenance/hoscrcpy-provenance.md#头文件和内嵌函数)。Windows [真实文件离线回放](docs/maintenance/harmony-native-audit.md#任务-d-设备组件复验) 53 项通过，全量应用测试 2,931 项通过、18 项跳过。HDC 枚举 0 台设备。仍需核准拆分分发及设备复制范围，补真机、两平台安装升级和断连恢复验收。
 
 ### 切换前的核查
 
