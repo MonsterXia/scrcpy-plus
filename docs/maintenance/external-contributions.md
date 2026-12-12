@@ -1,0 +1,44 @@
+# 两批历史贡献的 MIT 授权边界
+
+2026-12-12 核对 `master` 的 `c1078a43`。**设备连接、投屏窗口和导航仍含下列提交的实现，暂不将这些片段列入自有 MIT 范围。** 七次提交均早于 `bd2aa676`。Git 作者字段 `Zzzzzzzjk` 只用于定位记录。七次提交的根 `LICENSE` 均为 AGPL v3（blob `29ebfa54`），[首次集成说明](https://github.com/MonsterXia/scrcpy-plus/blob/5dc17797b1188d1dd6ed8d32219fe31023d2b8da/docs/scrcpy-plus/integration.md)也记录保留上游许可。本次核查未取得实际权利人允许改授 MIT 的证明。
+
+| 来源 | 在核查版本中可复验的留存 |
+| --- | --- |
+| [#87](https://github.com/MonsterXia/scrcpy-plus/pull/87) · `5dc17797` | 跨平台设备、窗口、界面、构建及测试，详见下表。手绘三屏图标 `MultiMirrorIcon.tsx` 的 blob 仍为 `f1e67276`，`Workspace.tsx` 仍引用它。`test/plus-arrange.test.cjs` 与 `.npmrc` 也保持原样。 |
+| #87 · `d57b6b39`、`91184973`、`5a5852d3`、`bcadc50f` | `script/smoke-app.mjs` 仍有第一项的安装入口及清单检查、第四项的 Windows 环境处理。中间两项可见于[验证记录](../scrcpy-plus/evidence/upstream-sync-2026-11-05/verification.json)。旧 AirPlay 原生目录已移除。 |
+| [#109](https://github.com/MonsterXia/scrcpy-plus/pull/109) · `fc00e0c8`、`5fa5a0f8` | 本机 ADB 发现、设备合并、活跃连接与自动化状态检查。`androidServer.ts` 第 49–58 行和 `automation/controller.ts` 第 105–106 行分别来自这两次提交。`test/android-local-server.test.cjs` 与第二次提交同版，其中两次共命中 42 行。 |
+
+## 按路径复核
+
+七次提交涉及 1,251 个不同路径。先单列下文的 1,037 个依赖路径和 118 个历史证据路径。余下 96 个路径中，84 个同名存在，71 个由 `git blame` 追到至少一行。下表按目录合并列出，花括号表示并列文件名。计数含空行，不能据此推定整份文件的权属。
+
+| 范围 | 需核准来源或独立替换的主要内容 |
+| --- | --- |
+| 设备与输入 | `src/main/lib/devices/{android,androidServer,index,ios-usbmux,media}.ts`。其中 `android.ts` 命中 246 行，含 USB 读写和发现逻辑。`ios-usbmux.ts` 命中 78 行，`media.ts` 命中 54 行，涉及 USB 查询、H.264 分帧及流量控制。另查 `src/main/automation/controller.ts`、`src/main/lib/{hdc/captureSessions,screencastPreparation}.ts`。 |
+| 窗口和界面 | `src/main/window/{arrangeMirrors,mirrorLayout,nativeMirror}.ts`、`src/renderer/native-mirror/App.{tsx,module.scss}`、`src/renderer/main/components/devices/Devices.tsx`、同级 `workspace/{MultiMirrorIcon.tsx,Workspace.tsx,Workspace.module.scss}`。窗口与渲染端的 `nativeMirror.ts`、`App.tsx` 分别命中 122、100 行。另查 `src/common/types.ts` 和 `src/common/langs/{en-US,zh-CN}.json`（各 49 行）。 |
+| 构建与检查 | `.github/actions/platform-toolchain/action.yml`、`.github/workflows/ci.yml`、`script/{build-tango,check-plus-ui,lib/android-server-build,lib/vendor-notices,smoke-app}.mjs`、`script/ui-preview/preload.cjs`。 |
+| 测试 | `test/{android-local-server,android-server-build,automation-controller,build,plus-arrange,plus-devices,plus-mirror-modes,plus-native-renderer,plus-native-window,plus-usbmux,screencast-window-lifecycle,settings-page,target-refresh-order,target-refresh,workspace-navigation}.test.cjs`。其中 `plus-devices` 命中 374 行。 |
+| 说明和记录 | `RUNBOOK.md`、`docs/{repository-guide,scrcpy-plus/integration}.md`、`.agents/skills/scrcpy-plus-project/references/architecture.md`。历史记录保留出处，改写现行说明时分开核对。 |
+
+其余命中以接口、导入、配置、夹具或排版为主，逐段复核，避免按文件名整批归属。
+
+- `src/main/window/{main,mergedMirrors,screencast}.ts`、`src/renderer/{main/App.tsx,main/store/index.ts,screencast/store.ts}`。
+- `script/{build-platform-backends,build,platform-backend-resources}.mjs`、`.gitignore`、`.npmrc`、`package{,-lock}.json`、`README{,_ZH}.md`、`docs/build-guide.md`。
+- `test/helpers/screencast-main.cjs`、`test/{network-targets,plus-merged-mirrors,plus-merged-renderer,screencast-layout,screencast-quality,settings-sync,target-parameters}.test.cjs`。两个 `plus-merged-*` 测试仅命中标点或空行。
+
+## 分开处理的来源
+
+- `5dc17797` 导入的 [Tango](../../vendor/tango/SOURCE.json) 794 个路径和 [scrcpy-server](android-delivery-audit.md) 102 个路径仍在，分别有 752 和 96 个 blob 未变。保留各包 MIT 和服务端 Apache-2.0 材料，另核本仓改动与服务端导入版本。`vendor/airplay` 原 141 个路径已移除。历史发行物按原版记录处理。
+- `bcadc50f` 的 `docs/scrcpy-plus/evidence/` 下 82 张 PNG、34 份 JSON 和 2 份日志均按原 blob 留存。单独保留历史来源，截图内的图标、界面等素材仍需分别溯源。
+
+## 复验和处置
+
+在仓库根目录用完整历史复核。对第一条命令列出的路径去重，排除上述依赖和证据目录，在 `c1078a43` 同名文件上执行第二条命令，按七个提交 ID 筛选。第三条命令可比对任一文件的历史 blob。
+
+```sh
+git log --no-merges --no-renames --format=%h --name-only --author=Zzzzzzzjk 2b1439ff..c1078a43
+git blame --no-follow 10e6f7b9..c1078a43 -- src/main/lib/devices/android.ts
+git rev-parse 5dc17797:src/renderer/main/components/workspace/MultiMirrorIcon.tsx c1078a43:src/renderer/main/components/workspace/MultiMirrorIcon.tsx
+```
+
+同名路径复核不能排除复制、拆分和改写。对拟纳入 MIT 的片段，登记实际权利人、授权覆盖的版本与路径及凭据。无法核准时，按行为和接口独立实现或移除，测试及图形素材分别处理。再查跨文件复用、构建输入和发行包，保留独立第三方声明。其他上游来源见 [MIT 迁移记录](mit-migration.md)。

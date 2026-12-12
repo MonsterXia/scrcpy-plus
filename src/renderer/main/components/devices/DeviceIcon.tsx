@@ -1,12 +1,9 @@
-import type { CSSProperties } from 'react'
 import { observer } from 'mobx-react-lite'
-import { brandArtwork } from './brandArtwork'
 import Style from './Devices.module.scss'
 
-type Brand = keyof typeof brandArtwork
 type DeviceIdentity = { platform?: string; brand?: string; name: string }
 
-const brands: [Brand, RegExp][] = [
+const brands = [
   ['xiaomi', /^(?:xiaomi|redmi|poco)(?:\b|\d)|^(?:小米|红米)/],
   ['huawei', /^huawei\b|^华为/],
   ['honor', /^honor(?:\b|\d)|^荣耀/],
@@ -18,8 +15,9 @@ const brands: [Brand, RegExp][] = [
   ['motorola', /^(?:motorola|moto)\b|^摩托罗拉/],
   ['sony', /^sony\b|^索尼/],
   ['asus', /^asus\b|^华硕/],
-]
+] as const
 
+type Brand = 'apple' | (typeof brands)[number][0]
 const models: [Brand, RegExp][] = [
   ['xiaomi', /^mi\s*(?:\d|mix\b|max\b|note\b|pad\b)/],
   ['samsung', /^(?:galaxy\b|sm [a-z]\d{3})/],
@@ -43,11 +41,7 @@ export function deviceBrand({ platform, brand, name }: DeviceIdentity): Brand | 
 }
 
 export default observer(function DeviceIcon({ device }: { device: DeviceIdentity }) {
-  const brand = deviceBrand(device)
-  const artwork = brand && brandArtwork[brand]
-  return <span className={Style.deviceIcon} aria-hidden="true" data-brand={brand}>
-    {artwork ? <svg viewBox="0 0 24 24" style={{ '--brand-ink': artwork.color } as CSSProperties}>
-      <path d={artwork.path} />
-    </svg> : <span className="icon-phone" />}
+  return <span className={Style.deviceIcon} aria-hidden="true" data-brand={deviceBrand(device)}>
+    <span className="icon-phone" />
   </span>
 })

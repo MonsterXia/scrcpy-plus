@@ -6,7 +6,7 @@ const createRoot = setup()
 const { act } = React
 const tick = () => new Promise(resolve => setTimeout(resolve, 0))
 
-test('device badges prefer the reported manufacturer and recognize model families without matching arbitrary text', () => {
+test('device metadata prefers the reported manufacturer and recognizes model families without matching arbitrary text', () => {
   const { deviceBrand } = load('src/renderer/main/components/devices/DeviceIcon.tsx')
   assert.equal(deviceBrand({ platform: 'ios', name: 'Work phone' }), 'apple')
   assert.equal(deviceBrand({ brand: 'SAMSUNG Electronics', name: 'Pixel 8' }), 'samsung')
@@ -21,9 +21,10 @@ test('device badges prefer the reported manufacturer and recognize model familie
 })
 
 test('device selection, partial failure, focus, retry and layout have independent scopes', async () => {
+  const language = require('./helpers/load-automation.cjs')('src/common/util.ts', { mobx: require('mobx') })
   const targets = [
     { key: 'a', name: 'Mi 10 Ultra', platform: 'android', state: 'ready', transport: 'usb' },
-    { key: 'h', name: 'Harmony', platform: 'harmony', state: 'ready', transport: 'usb' },
+    { key: 'h', name: '华为 Mate 70', platform: 'harmony', state: 'ready', transport: 'usb' },
     { key: 'locked', name: 'Locked', platform: 'android', state: 'unauthorized' },
     { key: 'iphone', name: 'iPhone', platform: 'ios', state: 'ready', transport: 'usb' },
     { key: 'ios:airplay-receiver', name: 'AirPlay', platform: 'ios', transport: 'receiver', state: 'waiting' },
@@ -36,37 +37,51 @@ test('device selection, partial failure, focus, retry and layout have independen
     showScreencast: async key => {
       started.push(key)
       if (key === 'h' && failure) throw Error('failed')
-      sessions.push({ id: key, deviceKey: key, name: key, brand: key === 'a' ? 'Xiaomi' : undefined, platform: key === 'ios:airplay-receiver' ? 'ios' : 'android', state: key === 'ios:airplay-receiver' ? 'waiting' : 'running' })
+      const { name, platform, transport } = targets.find(target => target.key === key)
+      sessions.push({ id: key, deviceKey: key, name, brand: key === 'a' ? 'Xiaomi' : undefined, platform, state: transport === 'receiver' ? 'waiting' : 'running' })
     },
     focusMirror: async key => focused.push(key),
     applyMirrorLayout: async request => { layouts.push(request); layout = request.layout },
     stopMirrorSession: async id => { sessions = sessions.filter(s => s.id !== id) },
   }
   const Devices = load('src/renderer/main/components/devices/Devices.tsx', {
-    '../../store': store, 'common/util': { t: (key, args) => key + (args ? JSON.stringify(args) : '') },
+    '../../store': store, 'common/util': language,
   }, { main, setInterval, clearInterval }).default
   const container = document.createElement('div'); document.body.append(container)
   const root = createRoot(container)
   const query = s => container.querySelector(s)
+  function checkIdentity(selector, name, platform) {
+    const row = query(selector)
+    assert.ok(row.querySelector('[aria-hidden="true"] > .icon-phone'), selector)
+    assert.equal(row.querySelector('svg, img'), null, selector)
+    assert.equal(row.querySelector('strong').textContent, name)
+    assert.equal(row.querySelector('small').textContent, platform)
+  }
   const click = async s => { assert.ok(query(s), s); await act(async () => { query(s).click(); await tick() }) }
   try {
     await act(async () => { root.render(React.createElement(Devices)); await tick() })
     assert.deepEqual(Array.from(container.querySelectorAll('[data-layout]'), button => button.dataset.layout), ['independent', 'merged'])
     assert.equal(query('[data-layout="independent"]').getAttribute('aria-pressed'), 'true')
     assert.equal(container.querySelectorAll('[data-device-row]').length, 4)
-    assert.ok(query('[data-device-row="a"] [data-brand="xiaomi"] svg'))
-    assert.ok(query('[data-device-row="iphone"] [data-brand="apple"] svg'))
-    assert.ok(query('[data-device-row="h"] .icon-phone'))
+    checkIdentity('[data-device-row="a"]', 'Mi 10 Ultra', 'Android · USB')
+    checkIdentity('[data-device-row="iphone"]', 'iPhone', 'iOS · USB')
+    checkIdentity('[data-device-row="locked"]', 'Locked', 'Android')
     assert.equal(query('[data-device-row="locked"] input').disabled, true)
     assert.equal(query('[data-device-row="iphone"] input').disabled, false)
     assert.equal(query('[data-action="start-selected"]').disabled, true)
     await click('[data-device-row="a"] input')
     await click('[data-device-row="h"] input')
+    for (const locale of ['en-US', 'zh-CN']) {
+      await act(async () => language.i18n.locale(locale))
+      checkIdentity('[data-device-row="h"]', '华为 Mate 70', 'HarmonyOS · USB')
+      const checkbox = query('[data-device-row="h"] input')
+      assert.equal(checkbox.getAttribute('aria-label'), locale === 'zh-CN' ? '选择 华为 Mate 70' : 'Select 华为 Mate 70')
+      assert.equal(checkbox.checked, true)
+    }
     await click('[data-action="start-selected"]')
     assert.deepEqual(started, ['a', 'h'])
     assert.equal(store.target.key, 'h')
-    assert.ok(query('[data-session-row="a"]'))
-    assert.ok(query('[data-session-row="a"] [data-brand="xiaomi"] svg'))
+    checkIdentity('[data-session-row="a"]', 'Mi 10 Ultra', 'Android')
     assert.ok(query('[data-device-row="h"] [role="alert"]'))
     assert.equal(query('[data-device-row="h"] input').checked, true)
     await click('[data-session-row="a"] [data-action="focus"]')
@@ -76,18 +91,19 @@ test('device selection, partial failure, focus, retry and layout have independen
     failure = false
     await click('[data-action="start-selected"]')
     assert.deepEqual(started, ['a', 'h', 'h']); assert.equal(sessions.length, 2)
+    checkIdentity('[data-session-row="h"]', '华为 Mate 70', 'HarmonyOS')
     assert.equal(query('[data-action="start-receiver"]'), null)
     // USB cleanup can finish between a failed stop IPC and the next session read.
     const stop = main.stopMirrorSession
     main.stopMirrorSession = async () => { throw Error('cleanup pending') }
     await click('[data-session-row="a"] [data-action="stop"]')
-    assert.equal(query('[role="alert"]').textContent, 'plusStopFailed')
+    assert.equal(query('[role="alert"]').textContent, language.t('plusStopFailed'))
     assert.ok(query('[data-session-row="a"]'))
     await stop('a')
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 1600)) })
     assert.equal(query('[role="alert"]'), null)
     await click('[data-session-row="h"] [data-action="stop"]')
-    assert.equal(query('[role="alert"]').textContent, 'plusStopFailed')
+    assert.equal(query('[role="alert"]').textContent, language.t('plusStopFailed'))
     assert.equal(sessions.length, 1); assert.ok(query('[data-device-row="a"]'))
     await click('[data-device-row="a"] input')
     await act(async () => { runInAction(() => { store.targets = store.targets.filter(t => t.key !== 'a') }); await tick() })

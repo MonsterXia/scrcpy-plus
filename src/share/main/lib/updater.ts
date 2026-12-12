@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { autoUpdater } from 'electron-updater'
 import pkg from '../../../../package.json'
 import { app, shell } from 'electron'

@@ -1,6 +1,6 @@
 # Echo 历史素材与共享入口来源核查
 
-2026-12-12，Windows x64。**工作区已重写 7 个共享文件并[清理四份非运行时文件](echo-shared-runtime.md#四份非运行时文件清理)，与两个快照完全相同的文件已清零。** 下文记录重写前的主干 `bd2aa676`。该基线的生产构建未检出旧图像和字体，两个来自 electron-share 的原始入口仍参与打包。设备列表沿用 12 个第三方品牌图案，仍需确认使用依据。
+2026-12-12，Windows x64。**工作区已重写 7 个共享文件并[清理四份非运行时文件](echo-shared-runtime.md#四份非运行时文件清理)，与两个快照完全相同的文件已清零。设备列表和投屏会话已换用[通用手机图标](#设备列表的第三方图案)。** 下文记录重写前的主干 `bd2aa676`。该基线的生产构建未检出旧图像和字体，两个来自 electron-share 的原始入口和 12 个第三方品牌图案当时仍参与打包。
 
 ## Echo 与两个外部快照
 
@@ -51,9 +51,26 @@
 
 ## 设备列表的第三方图案
 
-[设备图标](../../src/renderer/main/components/devices/DeviceIcon.tsx) 调用[品牌路径表](../../src/renderer/main/components/devices/brandArtwork.ts)。本次逐项读取 [Simple Icons 11.15.0 固定提交](https://github.com/simple-icons/simple-icons/tree/1b5de1079691ffd4b0f59376f8d02d30a96203b9/icons) 的原始 SVG。Apple、ASUS、Google、Honor、Huawei、Motorola、OnePlus、OPPO、Samsung、Sony、vivo 和 Xiaomi 共 12 个 `path d` 全部相同，全部出现在生产输出中。脚本固定了上游 12 个 Git blob，能从路径和标题离线还原并验证。比对范围不包括颜色，例如 Huawei 的本地颜色是 `#cf0a2c`，上游记录是 `#FF0000`。
+**现状。** [设备图标](../../src/renderer/main/components/devices/DeviceIcon.tsx) 对所有设备和会话统一使用项目的 [`phone.svg`](../../src/renderer/icon/phone.svg)，适用[图标目录的 MIT 声明](../../src/renderer/icon/README.md)。保留原有 42 × 42 像素容器、设备名、平台和选择控件。制造商与型号匹配只写入 `data-brand` 文本属性。已移除品牌路径表和专用配色、尺寸规则。
+
+**历史来源。** `89a3b7425a9ab36bb07343f7444c249e1e513a91` 引入 `src/renderer/main/components/devices/brandArtwork.ts`（Git blob `8aa83727446c097b1464723633a219f60c047745`）。与 [Simple Icons 11.15.0 固定提交](https://github.com/simple-icons/simple-icons/tree/1b5de1079691ffd4b0f59376f8d02d30a96203b9/icons) 的原始 SVG 逐项比对，Apple、ASUS、Google、Honor、Huawei、Motorola、OnePlus、OPPO、Samsung、Sony、vivo 和 Xiaomi 共 12 个 `path d` 全部相同，在 `bd2aa676` 的生产输出中也全部检出。比对范围不包括颜色，例如 Huawei 的本地颜色是 `#cf0a2c`，上游记录是 `#FF0000`。
 
 上游[数据文件](https://github.com/simple-icons/simple-icons/blob/1b5de1079691ffd4b0f59376f8d02d30a96203b9/_data/simple-icons.json) 的 Git blob 为 `ecf72d50ee5672bacaf0dede8ecb382cb4a5ebdc`。12 个条目均无单独的 `license` 字段。集合的 [CC0](https://github.com/simple-icons/simple-icons/blob/1b5de1079691ffd4b0f59376f8d02d30a96203b9/LICENSE.md) 与[逐图说明](https://github.com/simple-icons/simple-icons/blob/1b5de1079691ffd4b0f59376f8d02d30a96203b9/DISCLAIMER.md)应一起阅读。品牌许可需按具体用法确认，参见 [Apple](https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html)、[Google](https://about.google/brand-resource-center/brand-elements/) 和 [Samsung](https://www.samsung.com/us/about-us/brand-identity/logo/) 的说明。当前[清单](../../vendor/manifest.json)保留集合来源和品牌归属，未见覆盖这 12 项的单独许可证明。
+
+[核查脚本](../../script/audit-echo-assets.mjs) 要求清单在原路径标记 `scope: "historical"`，拒绝恢复路径表。脚本从上述固定提交读取历史文件，用标题和路径重建 12 份 SVG，逐一校验上游 Git blob ID。在 main、preload 和 renderer 产物中检出任一完整旧路径即失败，检查原文、`encodeURIComponent` 编码和内嵌 Base64 SVG 数据 URL。生产 CSS 还须包含与源文件相符的手机掩模。检查不覆盖重新描绘、坐标变换或栅格化的标识。
+
+**替代图形调查（2026-12-12）。** 下表是候选来源，均未引入项目。逐项比对完整的历史 `path d`，不据图标库的许可推定品牌方已授权使用商标。例如 [Apple 第三方指南](https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html)明确要求使用其图形标识需取得书面商标许可。
+
+| 品牌 | 来源及比对结果 |
+| --- | --- |
+| [Apple](https://github.com/designmonks-llc/icon-monks/blob/main/svg/regular/apple-logo.svg)、[Google](https://github.com/designmonks-llc/icon-monks/blob/main/svg/regular/google-logo.svg)、[Motorola](https://github.com/designmonks-llc/icon-monks/blob/main/svg/regular/motorola-logo.svg)、[OnePlus](https://github.com/designmonks-llc/icon-monks/blob/main/svg/regular/oneplus-logo.svg)、[Xiaomi](https://github.com/designmonks-llc/icon-monks/blob/main/svg/regular/xiaomi-logo.svg) | [Icon Monks 品牌页](https://www.iconmonks.co/categories/brands/)明确列出 MIT 和商标限制。[许可](https://github.com/designmonks-llc/icon-monks/blob/main/LICENSE.md)要求保留相关声明。五份常规字重 SVG 均未检出对应的旧路径。 |
+| [Huawei](https://github.com/lobehub/lobe-icons/blob/master/packages/static-svg/icons/huawei.svg) | Lobe Icons 的 SVG 路径不同。查到[仓库 MIT 声明](https://github.com/lobehub/lobe-icons/blob/master/LICENSE)，未查到华为针对这一图形的单独 MIT 授权。 |
+| [ASUS](https://www.svgnexus.com/en/icons/3d-svg-icons/brand-asus)、[Samsung](https://www.svgnexus.com/en/icons/3d-svg-icons/brand-samsung)、[Sony](https://www.svgnexus.com/en/icons/3d-svg-icons/brand-sony) | SVG Nexus 的 3D Vector Icons 标为 MIT，三个页面所示 SVG 路径均与旧表完全相同。[网站许可页](https://www.svgnexus.com/en/licenses)也单列品牌限制。 |
+| [Honor](https://www.svgnexus.com/en/icons/authentic-brand-logos/honor)、[OPPO](https://www.svgnexus.com/en/icons/authentic-brand-logos/oppo)、[vivo](https://www.svgnexus.com/en/icons/authentic-brand-logos/vivo) | SVG Nexus 收录的 theSVG 版本标注 CC0-1.0，路径均与旧表完全相同。本次未找到能核实的不同路径 MIT 版本。 |
+
+**设备图标复验。** 在 `c1078a43` 工作区使用 Node 24.24.0，运行 `node script/audit-echo-assets.mjs --worktree`，45 个掩模匹配，12 个历史 SVG 校验通过，三路输出均未检出旧路径。另用内存夹具将每个路径分别作为原文、URL 编码和 Base64 SVG 注入三路模拟产物，36 例均触发拒绝。首轮本机 Vite 为 5.4.21。随后在 `git archive c1078a43` 的隔离副本叠加本轮改动，按锁文件安装 Vite 6.4.6 后重跑同一命令。199 个快照文件匹配数为零，45 个掩模、12 个排除路径和通用手机图标检查通过。三路导入的改写文件均检出许可标记。正式成品仍须复验。
+
+运行 `node --test test/plus-mirror-workspace.test.cjs test/plus-mirror-modes.test.cjs test/i18n*.test.cjs`，18 项通过。类型、词条及定向 ESLint 检查通过。Chrome 158 无头模式加载实际组件、词典及样式，模拟设备和会话，按简中与英文、960 与 1280 像素宽、浅色与深色组合检查 8 种情形。设备行和会话行无横向溢出，手机掩模为 23 × 23 像素，切换语言保留选择。未验证真机、Electron 整窗或安装包。
 
 ## 复验与处置
 
@@ -69,4 +86,4 @@ git diff 3d0720b bd2aa676 -- src/share/renderer/lib/util.ts src/share/renderer/t
 
 确认隔离目录实际解析到 Vite 6.4.6 后，三路生产构建、上述映射复核和脚本定向 ESLint 均通过。主入口的 `renderedLength` 由首轮 436 变为 418，渲染入口为 57，分块文件名变化。两轮原行映射交集、未标记输入、45 个掩模、17 项品牌资源、12 个品牌路径、新默认图和旧素材检查结果一致。正式候选仍须读回两平台成品。
 
-工作区候选可用 `node script/audit-echo-assets.mjs --worktree` 重跑。对照[重写结果](echo-shared-runtime.md#后续与回退)，继续逐项核对剩余共享文件和品牌母版。设备品牌图案按各自依据保留，缺证时可采用已有的 `icon-phone` 回退，并在构建中移除对应路径数据。正式切换前保留 Echo 和两个快照的历史记录。
+工作区候选可用 `node script/audit-echo-assets.mjs --worktree` 重跑。对照[重写结果](echo-shared-runtime.md#后续与回退)，继续逐项核对剩余共享文件和品牌母版。保留 Echo、两个快照和设备品牌图案的历史记录。

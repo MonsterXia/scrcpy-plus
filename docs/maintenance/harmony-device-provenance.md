@@ -22,7 +22,7 @@
 - [标签树](https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy/tree/cf6603b38586d457801ee93203e1a09a846b943e)递归清单 71 项，未见对应原生源码或构建配方。根 LICENSE 与[本仓副本](../../vendor/native-video/LICENSE)相同，版权占位符未填写。SDK 的 `META-INF/LICENSE.txt` 明指 Checker Framework qualifiers。上游对[版权信息](https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy/issues/34)和[原生源码](https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy/issues/40)的两个公开问题本次均未见回复。
 - 读取 ELF 的 `DT_NEEDED`，六库均引用 gRPC、protobuf、系统媒体编码等共享库。5.10 另列 `libabsl_status.z.so`，6.3.1 至 6.6 四月版另列 `librender_service_base.z.so`。可用 `llvm-readelf -d <文件>` 复验。设备运行时引用的库与桌面实际复制的六个文件分别清点。动态依赖表不能识别全部静态并入的代码。
 
-**处置。** 可把华为云 wheel 作为逐文件交叉来源及许可审查依据。仍需将[Apache-2.0 第 1、2、4 条](https://www.apache.org/licenses/LICENSE-2.0)定义的作品范围与六个预构建、其内嵌材料和拆出后随桌面分发的用途对应。若据此分发，保留适用全文、署名、修改记录和通知。目前 `native-video` 的声明只有 GitCode 侧说明和原文，尚未按该 wheel 建立声明。旧有[证书链及载荷签名记录](hoscrcpy-device-libraries.md#载荷签名与证书链复验)证明的范围不含再分发授权。
+**处置。** 可把华为云 wheel 作为逐文件交叉来源及许可审查依据。仍需将[Apache-2.0 第 1、2、4 条](https://www.apache.org/licenses/LICENSE-2.0)定义的作品范围与六个预构建、其内嵌材料和拆出后随桌面分发的用途对应。若据此分发，保留适用全文、署名、修改记录和通知。已补[桌面随包声明](#桌面随包声明)。旧有[证书链及载荷签名记录](hoscrcpy-device-libraries.md#载荷签名与证书链复验)证明的范围不含再分发授权。
 
 ## 同名的两份 Hypium 1.1.0
 
@@ -38,6 +38,14 @@
 两者都有 `UITEST_AGENT_LIBRARY@v1.1.0`，叶证书摘要均为 `f4e10fb803d703e6a5aec6868406aa5100ced7c37a5717c777563ac870e6195b`。从偏移 152 已出现差异，早于签名块。副本 `setup.py` 第 71 行包含 `res/prototype/native/*`，根 LICENSE 与上方 wheel 相同。**不能将这份许可直接套到生产代理。**
 
 华为云索引列出的 6.0.5.200、6.0.6.210、6.0.7.200、6.0.7.202、6.0.7.210、6.1.0.210 和 26.0.0.500 均未找到生产文件。七包都包含同一份 ARM64 1.1.3，摘要 `6a76d6047b367b0e00be627daf212d3baa5b20566131cbe298abe7cdf6639b53`，与旧 SDK 1.0.10 和[模拟器候选](hypium-device-agent.md#arm64-113-在-uitest-6023-上的实测)相符。当前 SDK 1.0.18 中同名版本的摘要则为 `aa9b11f0bf7d2118f3fa323f1bf3961c19ebe12bdf544a90dc0f6ccdd72b482b`。替换时必须明确具体摘要。保留生产代理须补原始归档和适用授权，换用候选还要验证该 ELF 的授权、目标真机和升级路径。
+
+## 桌面随包声明
+
+2026-12-12 在 `c1078a43` 基线上重新取得生产 Hypium ZIP、HOScrcpy SDK 及华为云 26.0.0.500 wheel。复核三个归档的 SHA-256、ZIP 全部三个成员、wheel 的 74 条 RECORD、SDK 和 wheel 中六个视频库与本机缓存的逐字节一致性。保留了[wheel 许可原件](../../vendor/native-video/xdevice-devicetest-LICENSE)的全部 10,174 字节，摘要见上文。此次只复核上述三个设备端归档，18 份归档的历史结论见前文。
+
+[构建](../../script/build.mjs)将[鸿蒙声明](../../script/lib/harmony-native-notices.mjs)合入 `dist/THIRD_PARTY_NOTICES.txt`。[封装器](../../script/pack.mjs)把该文件置于桌面 `app.asar` 根目录，[安装烟测](../../script/smoke-app.mjs)核对整份声明。内容分别列出[主机工具](hdc-distribution-provenance.md#镜像里的目标文件与随包声明)、生产代理、SDK 与六个库的来源和完整摘要，以及 HOScrcpy 项目和 wheel 的原始许可及适用范围。代理段落单独标明仍缺原始授权。构建不会随包引入 JAR、wheel 或改换设备端二进制。
+
+更新原生包时先复核对应来源，再同步[声明输入摘要](../../vendor/harmony-host/notice-inputs.json)。生成器会拒绝已变更的成员清单、视频清单、HDC 参考材料、HOScrcpy 许可或 wheel 许可。[构建测试](../../test/build.test.cjs)包括三目标声明、变更与缺件检验。Windows x64 上用 Node 22.21.1 跑 `build`、`audit-harmony-native`、`native-video-archive`、`native-video-resources` 和 `host-libusb` 五组测试，沙箱的符号链接和临时目录限制触发失败，沙箱外重跑 29 项通过，2 项需要 POSIX。另用 `@electron/asar` 将三种目标各自生成的整份声明写入临时归档，解出后逐字节一致。正式安装包、签名、升级、真机和分发授权均须另验。
 
 ## 离线复验
 

@@ -42,8 +42,12 @@ function fixture(t) {
   const iconManifest = require('../build/mac-icon/manifest.json')
   const licenseFixtures = [
     'LICENSES/MIT.txt',
+    'LICENSES/AGPL-3.0.txt',
+    'vendor/scrcpy-server/ATTRIBUTION.txt',
     'vendor/harmony-host/libusb-AUTHORS',
     'vendor/harmony-host/libusb-COPYING',
+    'vendor/harmony-host/hdc-reference-notices.txt',
+    'vendor/native-video/xdevice-devicetest-LICENSE',
     'node_modules/custom-electron-titlebar/LICENSE',
     'node_modules/cross-spawn/LICENSE',
     'node_modules/@xterm/xterm/css/xterm.css',
@@ -84,12 +88,23 @@ function fixture(t) {
   fs.writeFileSync(path.join(root, 'vendor/packages/example/LICENSE'), 'upstream license fixture')
   fs.writeFileSync(path.join(root, 'vendor/manifest.json'), JSON.stringify({
     packages: [{ name: 'example', version: '1.0.0', repository: 'https://example.test/source', gitHead: 'fixture' }],
-    sharedSources: [],
+    sharedSources: [{ path: 'retired.ts', scope: 'historical', repository: 'fixture', commit: 'id', license: 'original' }],
   }))
   fs.mkdirSync(path.join(root, 'vendor/native-video'), { recursive: true })
   fs.mkdirSync(path.join(root, 'resources/native-video'), { recursive: true })
   const native = Buffer.from('native fixture')
-  const nativeManifest = JSON.stringify({ libraries: [{ file: 'fixture.so', size: native.length, sha256: require('node:crypto').createHash('sha256').update(native).digest('hex') }] })
+  const sha256 = bytes => require('node:crypto').createHash('sha256').update(bytes).digest('hex')
+  const nativeManifest = JSON.stringify({
+    url: 'https://example.test/sdk.jar', sha256: sha256('sdk'),
+    libraries: [{ file: 'fixture.so', size: native.length, sha256: sha256(native) }],
+  })
+  const noticeInputs = {
+    ...require('../vendor/harmony-host/notice-inputs.json'),
+    members: sha256(JSON.stringify(harmony)),
+    videoManifest: sha256(nativeManifest),
+    videoLicense: sha256('native upstream license fixture'),
+  }
+  fs.writeFileSync(path.join(root, 'vendor/harmony-host/notice-inputs.json'), JSON.stringify(noticeInputs))
   for (const base of ['vendor/native-video', 'resources/native-video']) {
     fs.writeFileSync(path.join(root, base, 'manifest.json'), nativeManifest)
     fs.writeFileSync(path.join(root, base, 'LICENSE'), 'native upstream license fixture')
@@ -158,14 +173,27 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   const pkg = JSON.parse(fs.readFileSync(path.join(f.root, 'dist/package.json')))
   assert.equal(pkg.main, 'main/index.js')
   assert.equal(pkg.author, 'MonsterXia')
-  assert.equal(fs.readFileSync(path.join(f.root, 'dist/LICENSE'), 'utf8'), 'application license fixture')
+  assert.deepEqual(fs.readFileSync(path.join(f.root, 'dist/LICENSE')), fs.readFileSync('LICENSES/AGPL-3.0.txt'))
   assert.match(fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /upstream license fixture/)
   const notices = fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8')
+  for (const file of ['harmony-host/hdc-reference-notices.txt', 'native-video/xdevice-devicetest-LICENSE']) {
+    assert.ok(Buffer.from(notices).includes(fs.readFileSync(path.join(f.root, 'vendor', file))), file)
+  }
+  assert.ok(notices.includes('Hypium UITest device agent 1.1.0'))
+  assert.ok(notices.includes('native-video/fixture.so SHA-256'))
   const hostUsbNotice = notices.slice(notices.indexOf('HDC host USB library')).split('='.repeat(72))[0]
   for (const name of ['libusb-AUTHORS', 'libusb-COPYING']) {
     assert.ok(hostUsbNotice.includes(fs.readFileSync(path.join(f.root, 'vendor/harmony-host', name), 'utf8')), name)
   }
   assert.ok(notices.includes('Echo by surunzi (AGPL-3.0)'))
+  for (const file of ['src/share/main/lib/updater.ts', 'src/share/renderer/lib/hooks.ts']) {
+    assert.ok(notices.includes(file))
+  }
+  assert.ok(notices.includes('Historical attribution for retired material: retired.ts\nfixture\nSource commit: id\noriginal'))
+  assert.ok(notices.includes('Zzzzzzzjk (MonsterXia/scrcpy-plus #87 and #109) under AGPL-3.0'))
+  for (const file of ['vendor/scrcpy-server/LICENSE', 'vendor/scrcpy-server/ATTRIBUTION.txt']) {
+    assert.ok(notices.includes(file + '\n\n' + fs.readFileSync(file, 'utf8')))
+  }
   assert.ok(notices.includes('https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b'))
   assert.ok(notices.includes('src/renderer/screencast/lib/pointerPosition.ts'))
   assert.ok(notices.includes('src/main/lib/hdc/bundleList.ts'))
@@ -230,6 +258,44 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
     args: ['ci', '--omit=dev', '--no-audit', '--no-fund'],
     cwd: path.join(f.root, 'dist'),
   })
+})
+
+test('Harmony notices bind the reviewed references to each target and the exact video set', async () => {
+  const { harmonyNativeNotices } = await import('../script/lib/harmony-native-notices.mjs')
+  const { deviceArchives } = await import('../script/resources.mjs')
+  const members = require('../vendor/harmony-host/members.json')
+  const video = require('../vendor/native-video/manifest.json')
+  for (const [platform, arch] of [['win32', 'x64'], ['darwin', 'arm64'], ['darwin', 'x64']]) {
+    const notices = await harmonyNativeNotices(path.resolve(__dirname, '..'), platform, arch)
+    const [hdc, agent] = deviceArchives(platform, arch)
+    for (const archive of [hdc, agent, video]) {
+      assert.ok(notices.includes(archive.url))
+      assert.ok(notices.includes(archive.sha256))
+    }
+    assert.ok(notices.includes(members[hdc.sha256][platform === 'win32' ? 'hdc.exe' : 'hdc']))
+    assert.ok(notices.includes(members[agent.sha256]['uitest_agent_v1.1.0.so']))
+    assert.ok(notices.includes(platform === 'win32' ? 'static link inputs remain unconfirmed' : 'Mach-O object records'))
+    assert.ok(notices.includes('Redistribution and re-signing rights remain unverified'))
+    for (const lib of video.libraries) assert.ok(notices.includes(lib.file + ' SHA-256 ' + lib.sha256))
+    assert.ok(notices.includes('xdevice_devicetest-26.0.0.500.dist-info/licenses/LICENSE'))
+  }
+})
+
+test('Harmony notices refuse changed manifests or references and a missing wheel license', async t => {
+  const { harmonyNativeNotices } = await import('../script/lib/harmony-native-notices.mjs')
+  const f = fixture(t)
+  for (const file of ['harmony-host/members.json', 'harmony-host/hdc-reference-notices.txt',
+    'native-video/manifest.json', 'native-video/LICENSE', 'native-video/xdevice-devicetest-LICENSE']) {
+    const source = path.join(f.root, 'vendor', file)
+    const original = fs.readFileSync(source)
+    fs.appendFileSync(source, ' ')
+    await assert.rejects(harmonyNativeNotices(f.root), /Harmony notice input changed/)
+    fs.writeFileSync(source, original)
+  }
+  fs.unlinkSync(path.join(f.root, 'vendor/native-video/xdevice-devicetest-LICENSE'))
+  const result = f.run()
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /xdevice-devicetest-LICENSE/)
 })
 
 test('distribution build rejects missing or corrupted native video resources', (t) => {

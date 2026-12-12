@@ -1,12 +1,18 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 自有实现许可与签名器重构（2026-12-12）
+
+来源核查 [#357](https://github.com/MonsterXia/scrcpy-plus/pull/357) 和共享重写 [#358](https://github.com/MonsterXia/scrcpy-plus/pull/358) 已合入，基线为 `c1078a43`。本次工作区按维护方授权调整[根许可](LICENSE)。自有实现、[独立 CLI/MCP](docs/maintenance/cli-mcp-migration.md) 和 [iOS 签名器主包](docs/maintenance/ios-signing-migration.md)采用 MIT。桌面组合应用仍按 AGPL-3.0 分发。下一步按[外部贡献表](docs/maintenance/external-contributions.md)核准或替换 #87、#109 的留存实现，并处理[原生交付材料](docs/maintenance/mit-source-audit.md#本次处置)。
+
+Windows x64 干净导出叠加工作区变更，按锁文件安装，应用测试通过 2,910 项，跳过 25 项。Licia 两种路径各通过 606 项、4 项待测。lint、国际化、类型检查及三路生产输入核对通过。Linux x64 离线 Rust 测试 20 项通过。用真实 Cargo 数据、模拟原生编译分别运行双目标打包预检，均只报告 `desktop (AGPL-3.0)`。这是自动预检范围，未授权发行。未验证真机签装、双平台正式安装包、签名及公证。详见[当前进度](docs/maintenance/mit-runbook.md#当前进度)。
+
 ## MIT 迁移 Echo 共享入口与样式重写（2026-12-12）
 
-基于 `bd2aa676`，已在工作区[独立重写 7 个共享文件](docs/maintenance/echo-shared-runtime.md)，同步生成桌面声明。152 项定向测试、类型、ESLint、国际化及三路生产构建通过。Windows Electron 下 8 组布局对照一致。随后[清理 4 个非运行时文件](docs/maintenance/echo-shared-runtime.md#四份非运行时文件清理)及两个无生产调用的组件。原样快照匹配数降至 0，清理前后 41 个生产输出逐项相同。后续复核其余共享文件、品牌及原生材料和两平台正式包。尚未合入，根许可不变。
+基于 `bd2aa676`，已在工作区[独立重写 7 个共享文件](docs/maintenance/echo-shared-runtime.md)，同步生成桌面声明。152 项定向测试、类型、ESLint、国际化及三路生产构建通过。Windows Electron 下 8 组布局对照一致。随后[清理 4 个非运行时文件](docs/maintenance/echo-shared-runtime.md#四份非运行时文件清理)及两个无生产调用的组件。原样快照匹配数降至 0，清理前后 41 个生产输出逐项相同。已随 [#358](https://github.com/MonsterXia/scrcpy-plus/pull/358) 合入，后续处置见上方最新记录。
 
 ## MIT 迁移 USB 助手原生传输（2026-12-12）
 
-[#349](https://github.com/MonsterXia/scrcpy-plus/pull/349) 将[开发者镜像](docs/maintenance/ios-ddi-images.md#接入与冻结复验)与[原生 USB 流](docs/maintenance/ios-usb-stream.md#构建与实物)合并验收。原转发层可能在取消后补发数据，因此两项随同一 PR 交付。合入点 `73880b57`。[签名器来源](https://github.com/MonsterXia/scrcpy-plus/pull/354)与[安装清点](https://github.com/MonsterXia/scrcpy-plus/pull/355)也已合入。Windows x64 和 macOS arm64 的[开发安装包](docs/maintenance/ios-frozen-inventory.md#两平台干净安装与升级结果)均未检出历史 11 个受限 Python 根或两份冲突版本，另一次 dev.5 升级通过。已配对 iOS 27.2.1 真机通过进程查询和 Safari 启动。桌面及签名器仍阻止 MIT 候选打包。下一步补真实冷挂载、旧设备、升级回退和同一发行提交的正式成品复验，继续核准历史来源与发行材料。根许可不变。
+[#349](https://github.com/MonsterXia/scrcpy-plus/pull/349) 将[开发者镜像](docs/maintenance/ios-ddi-images.md#接入与冻结复验)与[原生 USB 流](docs/maintenance/ios-usb-stream.md#构建与实物)合并验收。原转发层可能在取消后补发数据，因此两项随同一 PR 交付。合入点 `73880b57`。[签名器来源](https://github.com/MonsterXia/scrcpy-plus/pull/354)与[安装清点](https://github.com/MonsterXia/scrcpy-plus/pull/355)也已合入。Windows x64 和 macOS arm64 的[开发安装包](docs/maintenance/ios-frozen-inventory.md#两平台干净安装与升级结果)均未检出历史 11 个受限 Python 根或两份冲突版本，另一次 dev.5 升级通过。已配对 iOS 27.2.1 真机通过进程查询和 Safari 启动。该批次的桌面及签名器仍阻止 MIT 候选打包。下一步补真实冷挂载、旧设备、升级回退和同一发行提交的正式成品复验，继续核准历史来源与发行材料。根许可不变。
 
 ## MIT 迁移来源核查（2026-12-12）
 
