@@ -1,14 +1,22 @@
 # MIT 迁移长期 Runbook
 
-**日常开发在 master 继续。** [根许可](../../LICENSE)对能由项目授权的自有实现采用 MIT。独立 CLI/MCP 和签名器主包已落实，桌面组合应用仍沿用 [AGPL-3.0](../../LICENSES/AGPL-3.0.txt)。每次从当时的主干选一个有明确边界的组件，独立实现、验证、合入；其余组件保留原实现。最终目标是自有代码采用 MIT，Windows x64 和 macOS arm64 的目标安装包排除强 copyleft 组件，并保留免配置 USB iOS。逐文件来源、历史安装包哈希和解包命令见[来源与制品清单](mit-migration.md)。
+**目标是公开以 MIT 作为 Scrcpy Plus 主许可，合规的第三方材料保留各自条款。** 日常开发继续在 `master` 上进行。分两次验收[公开源码](#里程碑一-公开源码)和[桌面产品](#里程碑二-桌面产品)。项目仍要求 Windows x64、macOS arm64 的目标安装包排除强 copyleft 组件，保留免配置 USB iOS。历史版本沿用各自的声明，来源与解包方法见[制品清单](mit-migration.md)。
 
 ## 当前进度
 
-2026-12-12，基线 `c1078a43`。项目维护方已授权调整自有实现的许可。保留 Echo 历史署名、既有版本和第三方条款。[#87、#109 的逐路径检查](external-contributions.md)确认桌面输入仍含外部实现。桌面 `package.json` 和根锁描述同一组合应用，随包 `LICENSE` 取自原版 AGPL。不能把自有部分的授权外推到这两批贡献或供应商二进制。
+2026-12-13，两个里程碑均未完成。[主干 `94cc7ae0`](https://github.com/MonsterXia/scrcpy-plus/commit/94cc7ae0da1fc5a1ece146b1acc3764e6ccf4c2d) 已对有权授权的自有实现、独立 CLI/MCP 和签名器主包采用 MIT。桌面组合应用仍沿用 [AGPL-3.0](../../LICENSES/AGPL-3.0.txt)。维护方确认已取得 #87、#109 两批原创贡献的改授授权。[#362](https://github.com/MonsterXia/scrcpy-plus/pull/362) 的 `e5459182` 已将其纳入根许可和桌面署名。
+
+优先处理[任务 A 和 B](#六项并行任务)的共享源码和桌面依赖声明。C 至 F 可按组件并行。对仓内文件和构建时才下载的文件分别记录处置，核对范围见[源码与声明复验](#源码与声明复验)。
+
+### 工作区与已合入批次
+
+2026-12-13，基线 `94cc7ae0`。已[补查三项鸿蒙材料](mit-source-audit.md#本次处置)。主机工具已切换至[官方 SDK 预编译 HDC 3.2.0f](hdc-distribution-provenance.md#官方预编译-hdc)并保留 Windows 线程库署名，hdckit 去掉代理副本，六个视频库改由同字节的华为云 wheel 提供。三类资源统一核对暂存和安装文件。Windows 隔离装配和模拟安装测试通过，实际签名包和设备未验。下一步核实该 SDK 的拆分分发、重签及静态依赖范围，核准 Hypium 原件或验证替代代理，取得六库及内嵌依赖的构建和授权依据。桌面组合应用继续按 AGPL-3.0 分发。
+
+2026-12-12，基线 `94cc7ae0`。[#87、#109 两批原创贡献](external-contributions.md)的授权确认已登记。根许可和随包声明保留作者署名，授权未延伸至其中的第三方材料。桌面 `package.json` 和锁文件描述同一组合应用，随包 `LICENSE` 仍取自原版 AGPL。
 
 - [签名器](ios-signing-migration.md)拆分七个模块，Linux x64 及 Windows x64 Release 各通过 20 项 Rust 测试。预制助手同时核对附件、工作区和构建信息。[独立 CLI/MCP](cli-mcp-migration.md)分开生成 MIT 元数据和声明，发行流程复核上传的 tgz。
 - [原生材料](mit-source-audit.md#本次处置)补 HDC 对照声明、wheel 许可、WDA 编译来源、Android 固定版本许可及署名。[设备图标](echo-asset-provenance.md#设备列表的第三方图案)使用通用手机图标。识别到就绪设备时显示普通文字品牌名，运行中的会话按设备键匹配，断开时隐藏。
-- 下一步取得外部贡献改授依据或独立替换对应实现。补齐供应商交付授权，按[发行验收](#mit-发行收口)重检两平台成品。
+- 下一步补齐供应商交付授权或更换来源，按[发行验收](#mit-发行收口)重检两平台成品。
 
 2026-12-12，已[清理剩余四份原样快照文件](echo-shared-runtime.md#四份非运行时文件清理)。工作区与 electron-share 和 icon-share 两个快照的整文件匹配数为 0。保留构建类型及目录选择验收，清理前后 41 个生产输出逐项一致。其他共享代码、标识和正式包仍须核对。
 
@@ -23,6 +31,8 @@
 [#345](https://github.com/MonsterXia/scrcpy-plus/pull/345) 补齐 [CLI/MCP 声明](cli-mcp-migration.md)。[#336](https://github.com/MonsterXia/scrcpy-plus/pull/336) 补入[签名器材料](ios-sign-notices.md)并移除缺证依赖。[#344](https://github.com/MonsterXia/scrcpy-plus/pull/344) 排除 WDA 调试符号，需验证旧绑定的重新签装。此前已合入[鸿蒙原生审计](harmony-native-audit.md)、[助手清点](ios-frozen-inventory.md)、[Electron 对照](electron-runtime.md)、[WDA 材料](wda-apple-materials.md)及 [Android 服务端重建核验](android-delivery-audit.md)。继续按实际发行包复验 Windows 与 macOS，材料核对不代替来源与授权核准。
 
 ### 上次主干核查
+
+2026-12-13 核对远端与本地 `master`，均为 [#359](https://github.com/MonsterXia/scrcpy-plus/pull/359) 的 `94cc7ae0`。与 12 月 4 日相比，独立 CLI/MCP 和签名器主包已采用 MIT。下方为当时的核查记录。
 
 2026-12-04 核对远端 `master` 的 `d2c80a8c`。Echo 已登记的应用源码重写全部合入，Licia 456/456 个公开模块已替换，Luna 16/16 个包的独立实现已合入，hdckit 的主要主机路径已迁移。桌面和独立 CLI/MCP 沿用 AGPL-3.0。[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/47357461856) 的单测与 lint 通过，双平台打包作业跳过。
 
@@ -45,11 +55,11 @@
 
 | 功能 | 已重构或已处置 | 仍沿用 | 待补工作与验收 |
 | --- | --- | --- | --- |
-| HDC 主机选择、发现与连接 | hdckit 的发现、握手、客户端和目标通道已迁移，桌面服务选择、跟踪器与设备概览已重写。较早批次已有 macOS USB 发现及只读 shell 实测。见[客户端](hdckit-migration.md)和[主机生命周期](echo-migration.md#鸿蒙主机枚举与概览数据)。 | 主机 HDC 可执行文件仍来自镜像；hdckit 继续用本仓已重写的 Licia `Emitter`。 | 实测 DevEco 既有服务、外部 HDC 终端、服务切换与可选退出清理，采集设备字段样本并检查物理拔插后的目标隔离。 |
+| HDC 主机选择、发现与连接 | hdckit 的发现、握手、客户端和目标通道已迁移，桌面服务选择、跟踪器与设备概览已重写。较早批次已有 macOS USB 发现及只读 shell 实测。见[客户端](hdckit-migration.md)和[主机生命周期](echo-migration.md#鸿蒙主机枚举与概览数据)。 | 主机 HDC 来自 OpenHarmony 官方 Toolchains。hdckit 继续用本仓已重写的 Licia `Emitter`。 | 实测 DevEco 既有服务、外部 HDC 终端、服务切换与可选退出清理，采集设备字段样本并检查物理拔插后的目标隔离。 |
 | Shell、端口映射、文件与应用 | 目标 shell、端口命令、文件收发和安装适配已迁移，交互终端、端口弹窗和应用操作已重写。桌面与 CLI 已有鸿蒙 USB 正反向端口回环证据。见[端口验收](hdc-port-migration.md)和[设备命令](echo-migration.md#鸿蒙命令应用日志和-webview)。 | 部分命令通过原生 HDC 执行。 | 真机终端首段输出、尺寸调整、断连重开；拖放安装、失败反馈、卸载后刷新及两台设备的端口隔离。 |
 | 进程、前台应用、HiLog 与 WebView | 工作区命令和会话已分批重写；hdckit HiLog reader 已替换，macOS USB 验证过单机关闭重开。WebView 选择已绑定设备连接。见[工具批次](echo-migration.md#鸿蒙命令应用日志和-webview)和[真机证据](hdckit-migration.md#macos-鸿蒙-usb-只读验收2026-12-02)。 | 保留设备服务的原有协议和 DevTools 检查入口。 | 真机进程负载、前台应用和系统检查器窗口。用可清理日志的两台设备复验 HiLog 暂停恢复与重连，打开 HiLog 会清理设备日志。 |
 | 布局、截图、遥控与投屏 | 布局树、命中、截图事务、画布及驱动/采集归属已重写；UITest RPC、端口、启停和代理暂存已迁移。[#311](https://github.com/MonsterXia/scrcpy-plus/pull/311) 合入 `ee69f693`，Windows 定向 625 项通过、9 项按平台跳过。见[投屏画布与客户端](echo-migration.md#鸿蒙投屏画布客户端与工具栏)和 [UITest 批次](echo-migration.md#鸿蒙-uitest-驱动与采集归属)。 | 设备端仍使用 Hypium 代理及 HOScrcpy 原生视频库。 | 真机代理冷启动、JPEG/H.264 切换、布局坐标与物理输入、USB/无线断连重连，并在 Electron 安装版复验全屏、快速关闭、重复启停及双机隔离。确认拔插或 HDC 服务切换后清理截图缓存及转发。 |
-| 鸿蒙随包原生资源 | 资源下载与校验流程已重写；HDC 旁的共享 libusb 已从源码重建并在双平台升级后核对。Hypium 1.1.3 有模拟器证据，HOScrcpy ELF 已复核载荷签名。见 [HDC](harmony-host-provenance.md)、[Hypium](hypium-device-agent.md)和 [HOScrcpy](hoscrcpy-device-libraries.md)。 | 生产 Hypium 仍使用 1.1.0；HDC 与 HOScrcpy 继续使用已登记的供应方二进制。 | 核准实际构建来源和再分发范围，再在正式签名安装包验证真机 USB、代理和原生视频。 |
+| 鸿蒙随包原生资源 | [HDC 官方 ZIP、二进制及 NOTICE](hdc-distribution-provenance.md#官方预编译-hdc)已核对，libusb 有重建材料。去除 hdckit 重复代理，[Hypium 1.1.3](hypium-provenance.md)有模拟器证据。六个 [HOScrcpy 视频库](hoscrcpy-provenance.md)可从 wheel 和 SDK 逐一核对。 | 生产代理仍为 1.1.0，HDC 与六个视频库保留已登记的二进制。 | 核准构建来源和再分发范围，再在正式签名安装包验证真机 USB、代理和原生视频。 |
 
 ### Android 与 USB iPhone
 
@@ -74,9 +84,52 @@
 
 ## 待处理的许可事项
 
-- **自有代码与历史来源。** 核准或独立替换[两批外部贡献](external-contributions.md)，核对同提交桌面包、签名器及 CLI 的实际输入。Echo 的历史核对、素材和实际构建输入见 [Echo 剩余范围与验收](#echo-剩余范围与验收)。
+### 里程碑一 公开源码
+
+验收候选提交实际公开的整棵源码树，覆盖未参与构建的测试、脚本、文档、截图、`vendor/`、证书和预编译文件。仅在构建时取得的第三方二进制放到里程碑二核查，仓内已有的副本、补丁及声明仍在本阶段处理。
+
+- [ ] **历史源码。** 完成下表 A，按来源区分独立实现、获授权材料、保留原许可的第三方内容及已移除内容。对仍可能使组合程序受 AGPL 约束的部分，逐项确认权利范围、取得授权或独立替换。保留 Echo / surunzi 的历史署名。
+- [ ] **贡献与仓内材料。** 在正式制品复核 [#87、#109 的原创部分及署名](external-contributions.md)。单列[82 张历史截图](external-contributions.md#分开处理的来源)中的第三方图案及[应用品牌母版](echo-asset-provenance.md)。核清使用和公开分发依据，注明许可范围或替换。完成 E、F 中仓内证书、第三方源码、补丁和已跟踪二进制的核查。
+- [ ] **公开声明。** 在源码切换 PR 中同步[根许可](../../LICENSE)、[中文 README](../../README_ZH.md)、[英文 README](../../README.md)及第三方材料索引。说明 MIT 覆盖范围、品牌和第三方例外，以及桌面发行物当时的许可。独立审查和 CI 通过后合入，记录提交和 GitHub 实际识别结果。页面识别仅作展示检查。
+
+### 里程碑二 桌面产品
+
+核查安装包、独立 CLI 和更新附件实际携带或向设备复制的内容。按[发行清单](#mit-发行收口)复验同一提交的成品，再登记首个满足目标的版本。源码里程碑完成后，桌面产品仍沿用原声明，直到发行候选通过验收。
+
+### 六项并行任务
+
+每项可以独立提交和回退。跨里程碑的任务分别登记仓库路径和成品路径。关闭时在[交接记录](#交接记录)写明提交、复验命令、结果和仍未验证的范围。
+
+| 任务 | 目前的缺口 | 完成依据 |
+| --- | --- | --- |
+| A · 共享源码 [#360](https://github.com/MonsterXia/scrcpy-plus/issues/360) | [两份历史文件](#源码与声明复验)仍有大段相同内容。 | 确认无引用后移除 `CopyButton`，依 IPC 契约独立重写共享类型或补授权。复查词典、样式及跨文件片段，记录类型检查、双语检查和生产输入。 |
+| B · 桌面依赖声明 [#361](https://github.com/MonsterXia/scrcpy-plus/issues/361) | [三项声明未收入生成文本](#源码与声明复验)。[生成器](../../script/lib/vendor-notices.mjs)手列依赖，部分缺件会跳过。 | 按 main、preload、renderer 的实际 Vite 模块、外置依赖及静态资源收集许可和署名。增加缺件失败测试，在 CI 和成品 ASAR 中核对。 |
+| C · HDC | 已切换[官方 SDK Toolchains 26.0.0.38](hdc-distribution-provenance.md#官方预编译-hdc)，三平台已核验成员、声明及[离线缓存恢复](../build-guide.md)。Windows HDC 3.2.0f 加载重建库及空设备枚举通过。 | 核实所选 SDK 拆分分发、重签和静态依赖范围。复验 macOS 原配及重签组合、双平台真机 USB、端口转发、安装及升级。 |
+| D · 鸿蒙代理与视频 | [Hypium 1.1.0](hypium-provenance.md) 缺同摘要原件的授权。[HOScrcpy 六库](hoscrcpy-provenance.md) 的 wheel 和 SDK 字节一致，拆分部署及内嵌组件仍待核准。 | 核准现用代理或验证已获授权的替代版本，1.1.3 仅为候选。逐库核实来源及复制到设备的依据或替换。验证真机控制、投屏、升级和断连恢复。 |
+| E · iOS | [签名器](ios-signing-migration.md)两个 fork 嵌入 Apple Root、WWDR G3，共四份仓内文件。[WDA](wda-distribution-provenance.md) 含 Mobilerun 标识和 Apple 模板、框架及支持库。 | 核实证书及标识的分发范围或替换，确认两平台随包交付未签 IPA 及用户签装的依据。核对签名器重链接附件，验证首次 USB 配置与签装。 |
+| F · Android 和桌面运行库 | [Android 3.3.3](android-delivery-audit.md) 已有集中署名，逐文件修改标记待核。[NSIS StdUtils](nsis-distribution.md) 的 VC6 运行库对象和 [Windows D3DCompiler](electron-runtime.md) 的分发条件待确认。 | 复核 Android 修改文件并重建比对。核准工具链和运行库条款或更换来源。按成品验证 Electron/FFmpeg、[Android USB](android-usb-relink.md) 和 [HDC libusb](harmony-native-audit.md) 的许可、源码及适用的替换或重链接材料。 |
+
+### 源码与声明复验
+
+2026-12-13，用 `git diff 3d0720b 94cc7ae0 -- src/share/renderer/components/CopyButton.tsx src/share/common/types.ts` 对照 [electron-share 导入快照](echo-migration.md#两个外部-gitlink-的来源核对)。该快照无独立 LICENSE。
+
+- [CopyButton.tsx](../../src/share/renderer/components/CopyButton.tsx) 仅新增 MobX `observer` 包装，函数体仍在。`git grep -n CopyButton 94cc7ae0 -- src` 只命中定义。见[控件范围](shared-toolbar-icon-migration.md)。
+- [types.ts](../../src/share/common/types.ts) 的原 60 行中保留 58 行，差异为新增 4 行、删除 2 行。[预加载入口](../../src/share/preload/main.ts)通过 `import type` 使用这些声明。相同行用于定位复查范围，需区分接口约束、通用短语、样式惯例和保留的实现。
+
+在 `94cc7ae0` 加本地改动的工作区，按[构建入口](../../script/build.mjs)组合 `vendorNotices` 和 `harmonyNativeNotices`，分别指定 `win32/x64`、`darwin/arm64`。核对 [package-lock.json](../../package-lock.json) 中的版本，合并空白后查找各包 `LICENSE` 全文和版权行。两平台生成文本均未检出以下三项的完整许可和对应版权行。
+
+| 依赖 | 生产导入 |
+| --- | --- |
+| `fs-extra@11.4.1` | [SettingsStore.ts](../../src/main/lib/SettingsStore.ts) |
+| `plist@5.0.0` | [ios-usbmux.ts](../../src/main/lib/devices/ios-usbmux.ts) |
+| `@xmldom/xmldom@0.9.12` | [layoutHierarchy.ts](../../src/renderer/main/lib/layoutHierarchy.ts) |
+
+本机 Vite 5.4.21 内存构建确认前两项进入主进程。第三项已核对渲染入口的值导入。需用锁定的 Vite 6.4.6 重验三路实际输出，检查声明是否另存于成品内。这里没有据生成文本推定正式安装包缺件。
+
+### 历史交付物对照
+
 - **iOS 冻结助手。** [两平台安装清点](ios-frozen-inventory.md#两平台干净安装与升级结果)已验证开发构建 `900b0ce9` 排除下述历史目标。[历史成品](mit-migration.md#同一提交的已安装-ios-助手清点)曾命中 11 个受限导入根。2026-12-12 的 `e0779695` 冻结实物剩余 `pymobiledevice3`、`developer_disk_image`、`ioregistry`、`opack2`、`pmd_net_addr`、`pmd_net_proto`、`pmd_pytcp` 和声明冲突的 `pytun-pmd3==3.0.3`。后续[USB 隧道候选](ios-usb-rsd.md)已退出 `opack2` 和 `pytun_pmd3`。后续镜像服务与原生流库替换了余下的调用。历史包的许可和声明保持原样，正式发行时按实际产物重新核验。见[两包溯源](ios-helper-dependency-provenance.md)。
-- **原生材料。** 按[来源核查表](mit-source-audit.md#逐项结论)补 HDC 完整构建来源、Hypium 对应原件、HOScrcpy 拆分部署依据、WDA 中 Apple 材料及品牌授权。确认 Android USB、HDC 共享 libusb、Electron/FFmpeg 和 iOS 签名器的源码或重链接材料与实际发出的包一致。各项证据见[按功能核对](#按功能核对)。
+- **原生材料。** 对照[本次处置](mit-source-audit.md#本次处置)和[按功能核对](#按功能核对)，逐项区分已补材料、候选验证和正式成品验收。
 - **分发核对。** 对照 [dev.5 历史解包清单](mit-migration.md#已解包的制品)，用最终候选产物逐项记录替换、移除或保留的路径、哈希、许可证与 notices。
 
 <details>
@@ -91,12 +144,12 @@
 
 ## MIT 发行收口
 
-- Echo、hdckit、Luna 和 Licia 须分别满足下表的重写条件。同一提交的两平台安装包及 CLI tgz 均须核对四者的实际输入与输出。
-- 所有进入目标包的自有源文件和生成物可追溯至独立实现或明确授权。逐项保留第三方原许可、署名、源码提供及适用的重新链接材料。CLI 与桌面的输入图分别核对。
-- 在目标提交的干净输出上构建 Windows x64 和 macOS arm64。主干提供 `npm run pack:mit -- --no-publish`，可以在打包前报告已知阻断项。最终还须解包检查 NSIS/DMG、ASAR 和 unpacked、原生库、冻结 Python 模块、IPA、CLI tgz 及更新附件。
-- 用正式签名的成品复验干净安装、升级、卸载、签名校验及 macOS 公证与 Gatekeeper。核对发布渠道，确认更新元数据和 blockmap 匹配最终签名成品。
-- 对每个分发文件记录版本、哈希、来源、许可、随包路径与处置。核对容易漏掉的样例源码、旧缓存和编解码器；来源或许可尚待确认的条目留在对应发行批次。保留旧版升级、三平台设备能力及签名验收记录。
-- 当对应发行单元的组件、依赖与成品都满足目标时，在专门的切换 PR 中调整根/包许可、notices、发行说明和元数据，复核最终附件与已验收内容一致。下一版作为第一份满足目标的版本登记。
+- [ ] **来源与授权。** 按[四项上游重写验收](#四项上游重写验收)逐项复核实际输入。对各分发文件登记版本、摘要、来源、许可、随包路径、署名和适用的源码或重链接材料。核对样例、旧缓存、编解码器和设备载荷。对未获核准的材料补证、替换或移出该发行单元。
+- [ ] **准备独立的桌面切换 PR。** 同步 [package.json](../../package.json)、[锁文件根条目](../../package-lock.json)、[构建复制的 LICENSE](../../script/build.mjs)、[随包声明](../../script/lib/vendor-notices.mjs)、[构建断言](../../test/build.test.cjs)、[安装烟测](../../script/smoke-app.mjs)、双语 README 与发行说明。保留历史署名、第三方例外和旧版本许可。
+- [ ] **候选预检。** 在该候选提交上干净构建 Windows x64 和 macOS arm64，执行 `npm run pack:mit -- --no-publish`。[预检](../../script/lib/installer-license.mjs)要求暂存桌面包已标为 MIT，现行 AGPL 包会报告 `desktop (AGPL-3.0)`。通过仅表示未命中已知检查项。
+- [ ] **同提交成品核验。** 解包核对 NSIS、DMG、ASAR 及其 unpacked 目录、原生库、冻结 Python 模块、IPA、CLI tgz 和更新附件。分别核对桌面与 CLI 的输入图、#87 和 #109 署名及 MIT 正文、第三方声明和实际可用的重链接材料。
+- [ ] **安装与设备。** 用正式签名成品验证全新安装、升级、卸载、签名、macOS 公证与 Gatekeeper。对照[功能清单](#按功能核对)复验 Android、HarmonyOS 和免配置 USB iOS，记录真机及断连恢复结果。核对发布渠道、更新元数据和 blockmap 与最终签名成品一致。
+- [ ] **合入与登记。** 按[贡献指南](../../CONTRIBUTING.md)记录最终提交的独立复审和 CI 结果。通过后合入，按摘要核对发布附件，登记首个完成切换的版本及其证据。
 
 ### 四项上游重写验收
 
@@ -115,7 +168,7 @@
 
 ### Echo 剩余范围与验收
 
-在 `bd2aa676` 上复核了 [electron-share 和 icon-share 的实际生产输入](echo-asset-provenance.md)。其中两份入口、三份共享逻辑和两份样式已随 [#358](echo-shared-runtime.md) 重写，四份非运行时原件已清理。其余两个共享实现和品牌图案已在工作区处置。下一步复核最终随包声明。下列历史完成记录仅指当时已登记的批次。
+在 `bd2aa676` 上复核了 [electron-share 和 icon-share 的实际生产输入](echo-asset-provenance.md)。其中两份入口、三份共享逻辑和两份样式已随 [#358](echo-shared-runtime.md) 重写，四份非运行时原件已清理。更新器、窗口监听和设备品牌图案也已有处置记录。继续按[逐行复验](#源码与声明复验)处理闲置控件、编译期类型及其他历史片段，再核对最终随包声明。下列历史完成记录仅指当时已登记的批次。
 
 最后一个已登记的应用源码批次为 [#311](https://github.com/MonsterXia/scrcpy-plus/pull/311)（`ee69f693`）。收尾记录 [#312](https://github.com/MonsterXia/scrcpy-plus/pull/312) 合入 `025d3b79`。各批实施和测试见[近期合入记录](echo-migration.md#近期合入记录)，桌面及鸿蒙真机待补项见[按功能核对](#按功能核对)。
 
@@ -242,6 +295,7 @@ npm run build:main
 
 | 日期 | 组件 / 基线 | 已有证据 | 状态与下一步 |
 | --- | --- | --- | --- |
+| 2026-12-13 | 公开源码与桌面产品 / `94cc7ae0` 加本地改动 | [源码逐行对照与两平台声明复验](#源码与声明复验)、[鸿蒙交付核对](harmony-native-audit.md#当前构建和安装) | 尚未切换。先处理 A、B，C 至 F 并行。#87、#109 的授权与署名见 [#362](https://github.com/MonsterXia/scrcpy-plus/pull/362)。 |
 | 2026-12-12 | 共享目录非运行时文件 / `bd2aa676` 加七份重写 | [快照检查、41 项输出对照和目录选择验收](echo-shared-runtime.md#清理复验) | 工作区原样匹配已清零。仍需核准其他材料及正式包。 |
 | 2026-12-12 | Echo 共享入口与样式 / `bd2aa676` | [7 份候选、双语界面与生产构建](echo-shared-runtime.md) | 工作区验证通过。合入后在正式包复查来源与声明。 |
 | 2026-12-01 | Echo 鸿蒙 HiLog / `87e36e54` | [109 项来源、会话回归与 ASAR 署名](echo-migration.md) | [#159](https://github.com/MonsterXia/scrcpy-plus/pull/159) 合入 `34bd4eb9`。待用两台授权设备验证断连、关闭与重开。 |

@@ -7,27 +7,26 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import lockfile from 'proper-lockfile'
 import { extract } from '@electron-internal/extract-zip'
-import { installHostUsb } from './lib/host-libusb.mjs'
+import { hostUsbInputs, installHostUsb } from './lib/host-libusb.mjs'
+import { extractPinnedMembers } from './lib/pinned-zip.mjs'
 import { prepareNativeResources } from './native-video-resources.mjs'
+import sdk from '../vendor/harmony-host/sdk.json' with { type: 'json' }
+import members from '../vendor/harmony-host/members.json' with { type: 'json' }
 
 const run = promisify(execFile)
 const mirror = 'https://raw.githubusercontent.com/liriliri/electron-resources'
-const hdcArchives = new Map([
-  ['mac-arm64', 'be8538ac2f4982afb73517a0d2695916548df23db1fb8b75fa01385699deadcb'],
-  ['mac-x64', 'aac3ac6c735f3b26fb324f70f3835f91f1619306d9167c543520800b707d0df4'],
-  ['win-x64', '9b24e90859062e9f0d4231785a70dcb9ddf0798da061278b52b2ed510d4335a3'],
-])
 
 export function deviceArchives(platform, arch) {
   const target = `${platform === 'win32' ? 'win' : 'mac'}-${arch}`
-  const sha256 = hdcArchives.get(target)
-  if (!sha256) throw new Error(`No HDC archive for ${platform} ${arch}`)
+  const archive = sdk.targets[target]
+  if (!archive) throw new Error(`No HDC archive for ${platform} ${arch}`)
   return [
     {
       directory: 'hdc',
       target,
-      url: `${mirror}/442ef8604df6707cb7ddb5cb3f8dd63e5fd796b8/hdc/hdc-${target}.zip`,
-      sha256,
+      version: sdk.version,
+      members: members[archive.sha256],
+      ...archive,
     },
     {
       directory: 'uitestkit_sdk',
@@ -70,36 +69,102 @@ function missing(error) {
   if (error.code !== 'ENOENT') throw error
 }
 
-export async function prepareArchive(root, { directory, url, sha256, target }) {
+function extractHdc(archive, { target, members, sizes }) {
+  const files = target === 'win-x64' ? ['hdc.exe', 'libusb_shared.dll'] : ['hdc', 'libusb_shared.dylib']
+  const wanted = new Map(files.map(file => [
+    'toolchains/' + file, { file, size: sizes[file], sha256: members[file] },
+  ]))
+  // Verify the complete official pair even when the packaged library will be replaced.
+  return extractPinnedMembers(archive, wanted)
+}
+
+async function verifiedFiles(directory, pins, executable = false) {
+  if (!pins || !(await fs.lstat(directory).catch(missing))?.isDirectory()) return
+  const files = []
+  for (const [file, digest] of Object.entries(pins)) {
+    const input = path.join(directory, file)
+    const stat = await fs.lstat(input).catch(missing)
+    if (!stat?.isFile() || stat.size > 16 * 1024 * 1024) return
+    if (executable && process.platform !== 'win32' && !(stat.mode & 0o100)) return
+    const bytes = await fs.readFile(input)
+    if (createHash('sha256').update(bytes).digest('hex') !== digest) return
+    files.push({ file, bytes })
+  }
+  return files
+}
+
+async function prepareHdc(root, staging, output, descriptor, download) {
+  const { target, members: pins } = descriptor
+  const cacheRoot = path.join(root, 'hdc-cache')
+  const cache = path.join(cacheRoot, target)
+  for (const directory of [cacheRoot, cache]) {
+    await fs.mkdir(directory, { recursive: true })
+    if (!(await fs.lstat(directory)).isDirectory()) throw new Error('Invalid HDC cache: ' + directory)
+  }
+  let pair = await verifiedFiles(cache, pins)
+  if (!pair) {
+    pair = extractHdc(await download(), descriptor)
+    // Cache only the original pair. A subsequent init rechecks both files
+    // even after a partial write or an Actions cache restore.
+    for (const { file, bytes } of pair) {
+      const temporary = path.join(staging, file)
+      await fs.writeFile(temporary, bytes, { flag: 'wx' })
+      await fs.rename(temporary, path.join(cache, file))
+    }
+  }
+  for (const { file, bytes } of pair) {
+    await fs.writeFile(path.join(output, file), bytes, { flag: 'wx', mode: target === 'win-x64' ? 0o644 : 0o755 })
+  }
+  if (target === 'win-x64') await installHostUsb(output, target)
+}
+
+export async function prepareArchive(root, descriptor) {
+  const { directory, url, sha256, target, size } = descriptor
+  const timeoutSeconds = target ? 300 : 120
   await fs.mkdir(root, { recursive: true })
   const destination = path.join(root, directory)
   const previous = path.join(root, '.device-previous-' + directory)
   const release = await lockfile.lock(destination, {
     realpath: false,
-    retries: { retries: 140, factor: 1.3, minTimeout: 30, maxTimeout: 1000 },
+    // A concurrent init must be able to wait through a full download and extraction.
+    retries: { retries: timeoutSeconds + 30, factor: 1.3, minTimeout: 30, maxTimeout: 1000 },
   })
   const staging = path.join(root, '.device-staging-' + directory)
   try {
-    // Recover a set left between the two renames before contacting the mirror.
+    // Recover a set left between the two renames before downloading.
     const stat = await fs.lstat(destination).catch(missing)
     if (stat && !stat.isDirectory()) throw new Error(`Invalid resource directory: ${destination}`)
     if (stat) await fs.rm(previous, { recursive: true, force: true })
     else await fs.rename(previous, destination).catch(missing)
 
     await fs.rm(staging, { recursive: true, force: true })
+    const installed = { ...(descriptor.members ?? members[sha256]) }
+    if (target === 'win-x64') {
+      for (const input of await hostUsbInputs(target)) installed[input.name] = input.sha256
+    }
+    if (Object.keys(installed).length && await verifiedFiles(destination, installed, target?.startsWith('mac-'))) return
+
     await fs.mkdir(staging, { mode: 0o700 })
     const zip = path.join(staging, 'download.zip')
-    await run('curl', [
-      '--fail', '--location', '--silent', '--show-error',
-      '--max-time', '120', '--max-filesize', '4194304', '--output', zip, url,
-    ])
-    if (createHash('sha256').update(await fs.readFile(zip)).digest('hex') !== sha256) {
-      throw new Error(`Device archive checksum mismatch: ${directory}`)
+    async function download() {
+      await run('curl', [
+        '--fail', '--location', '--silent', '--show-error',
+        '--max-time', String(timeoutSeconds), '--max-filesize', String(size ?? 4194304), '--output', zip, url,
+      ])
+      const archive = await fs.readFile(zip)
+      if ((size !== undefined && archive.length !== size) ||
+          createHash('sha256').update(archive).digest('hex') !== sha256) {
+        throw new Error(`Device archive checksum mismatch: ${directory}`)
+      }
+      return archive
     }
     const unpacked = path.join(staging, 'files')
     await fs.mkdir(unpacked)
-    await extract(zip, { dir: unpacked })
-    if (target === 'win-x64') await installHostUsb(unpacked, target)
+    if (target) await prepareHdc(root, staging, unpacked, descriptor, download)
+    else {
+      await download()
+      await extract(zip, { dir: unpacked })
+    }
     await installDirectory(destination, previous, unpacked)
   } finally {
     try {

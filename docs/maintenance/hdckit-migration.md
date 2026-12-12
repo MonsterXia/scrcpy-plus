@@ -17,7 +17,7 @@
 - 桌面 renderer 通过 preload 的 `getTargets` / `getDevices` 调 IPC。主进程 `src/main/lib/hdc.ts` 确定本地端点、调用 `listTargets`、用独立的有截止时间的 shell 读取每台设备参数。跟踪器负责增删通知。换端口时关闭旧跟踪器，未完成的旧跟踪器创建结果也会被关闭。跨平台发现会合并在途查询，并为鸿蒙发现设置 6500 ms 等待上限。[主进程](../../src/main/lib/hdc.ts) · [跨平台发现](../../src/main/lib/devices/index.ts)
 - 独立 CLI 与 MCP 把 `devices.list` 发给桌面自动化服务。`src/main/automation/service.ts` 分派到 runtime 注入的同一个 `getDevices`。有限时长的 shell、日志、文件及端口操作另按请求绑定设备上下文，部分直接调用原生 HDC。桌面交互 shell、日志订阅和投屏各自持有长连接。[自动化接线](../../src/main/automation/runtime.ts) · [端口适配](../../src/main/lib/hdc/port.ts)
 - 根依赖通过 `file:vendor/packages/hdckit` 解析。vendor 构建从 `src/` 递归编译 CommonJS 与声明，`dist/index.js` 为包主入口。包没有 exports 限制，子路径跟随源码结构。桌面 Vite 将客户端 JS 打入 `dist/main/index.js`。根入口只导出 default Hdc、具名 Hdc、Client、UiDriver；`Target` 由 `Client.getTarget` 返回。本批修正参数读取适配器的类型引用，并由声明消费样例覆盖根与深路径。[包编译](../../script/lib/vendor-build.mjs) · [类型样例](../../test/fixtures/hdckit-discovery-types.ts)
-- 主机原生 `hdc[.exe]`、其 USB 库和设备端 Hypium/HOScrcpy 各有来源。hdckit 包内的默认 agent 为 `uitestkit_sdk/uitest_agent_v1.1.0.so`，实测 SHA-256 `ab6ce651dea56af00cff98907856a6a640ab0f63f0c911ed1c67be957fa91c5b`。应用构造 CaptureUiDriver 时显式传入 `resources/uitestkit_sdk` 中下载的 agent。桌面构建分别从 `resources/hdc`、`resources/uitestkit_sdk` 和 `resources/native-video` 收集发行资源，须对实际副本及平台分别验收。[资源获取](../../script/resources.mjs) · [发行收集](../../script/build.mjs) · [现有原生清单](dev5-native.md)
+- HDC、USB 库、Hypium 和 HOScrcpy 分别核查。2026-12-13 移除 hdckit 内的重复代理。仓内默认调用与开发版共用 `npm run init` 准备的 `resources/uitestkit_sdk/uitest_agent_v1.1.0.so`。桌面和投屏探针显式传入资源路径和 `UiDriver.bundledAgentSha256`，推送前核对摘要。自定义路径和版本仍由调用方指定。构建、封装及安装另验[各平台交付文件](harmony-native-audit.md)。
 
 ## 剩余批次
 

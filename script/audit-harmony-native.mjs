@@ -67,7 +67,8 @@ async function loadPins(workspace, target, signed) {
   const manifest = JSON.parse(await readFile(path.join(video, 'manifest.json'), 'utf8'))
   const archivePins = {
     hdc, uitestkit_sdk: sdk,
-    'native-video': { url: manifest.url, sha256: manifest.sha256, size: manifest.size },
+    'native-video': manifest.wheel,
+    'native-video-sdk': { url: manifest.url, sha256: manifest.sha256, size: manifest.size },
   }
   const separateLibusbCheck = []
   // Rebuilt libusb and its materials have their own installed-package check.
@@ -81,10 +82,6 @@ async function loadPins(workspace, target, signed) {
   }
   const libraries = new Map(manifest.libraries.map(item => [item.file, item]))
   assert.ok(libraries.size && libraries.size === manifest.libraries.length, 'Missing or duplicate video pins')
-  groups['native-video'] = Object.fromEntries(manifest.libraries.map(item => [item.file, item.sha256]))
-  for (const name of ['manifest.json', 'LICENSE', 'README.md']) {
-    groups['native-video'][name] = sha256(await readFile(path.join(video, name)))
-  }
   return { groups, libraries, archivePins, separateLibusbCheck }
 }
 
@@ -124,9 +121,11 @@ export async function auditHarmonyNative(resources, target, { originalHdc, works
           continue
         }
         const library = group === 'native-video' && libraries.get(name)
-        const source = group !== 'native-video' ? name : library?.entry ?? 'vendor/' + relative
+        const source = group === 'hdc' ? 'toolchains/' + name : group !== 'native-video' ? name :
+          library ? archivePins['native-video'].prefix + name : 'vendor/' + relative
         const bytes = await readRegular(file)
         const record = { path: relative, source, expectedSha256, size: bytes.length, sha256: sha256(bytes) }
+        if (library) record.sdkSource = library.entry
         files.push(record)
         if (library) assert.equal(bytes.length, library.size, 'Video library size mismatch')
         if (relative === 'hdc/hdc' && original) {

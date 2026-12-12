@@ -27,7 +27,7 @@ Test-Path resources/uitestkit_sdk
 
 根包的 npm overrides 用于开发和打包工具。`vendor/glob-legacy-api` 将 ASAR 与旧版 rimraf 的回调接口接到修复版 glob。Electron 原生模块重建使用支持 tar 8 流式 API 的 node-gyp，锁文件测试通过本地镜像验证空缓存下载和解包 Electron 头文件。修改解析规则后运行 `npm ci`、`npm audit`、`node --test test/desktop-production-lock.test.cjs` 和完整构建。发行清单省略这些开发期覆盖规则。
 
-桌面整体沿用 `LICENSES/AGPL-3.0.txt`。独立 CLI/MCP、iOS 签名器主包与自有实现采用 `LICENSES/MIT.txt`，详见[根许可](../../../../LICENSE)。发行流程用 `node script/check-cli-notices.mjs <tgz>` 复查实际上传包。桌面声明还包括 Android 服务端署名、鸿蒙原生材料及 WDA 许可，核对范围见[来源记录](../../../../docs/maintenance/mit-source-audit.md)。
+桌面整体沿用 `LICENSES/AGPL-3.0.txt`。自有实现（含独立 CLI/MCP、iOS 签名器主包）及 [#87、#109 的原创贡献](../../../../docs/maintenance/external-contributions.md)采用 `LICENSES/MIT.txt`，详见[根许可](../../../../LICENSE)。发行流程用 `node script/check-cli-notices.mjs <tgz>` 复查实际上传包。桌面声明还包括 Android 服务端署名、鸿蒙原生材料及 WDA 许可，核对范围见[来源记录](../../../../docs/maintenance/mit-source-audit.md)。
 
 iOS 签名器的 `src/main.rs` 分发请求，协议读写、请求解析、账号、会话、交互确认、签装和错误映射分别由同目录模块处理。预制助手的 `build-info.json` 保存主包、许可和本地依赖的输入摘要，复用前与工作区和附件对照。本地 Rust 依赖位于 `native/ios-sign/forks/`，各目录的 `UPSTREAM.md` 记录上游来源和本地改动。更新时核对 `cargo tree --locked -i rsa --manifest-path native/ios-sign/Cargo.toml`，验证签名器测试及离线重新链接。
 
@@ -44,7 +44,7 @@ npm ci
 npm run init
 ```
 
-`npm run init` 调用 `npm run resources`。当前 Windows/macOS 工作流均通过 Node 运行 `script/resources.mjs`，由 curl 下载固定版本的 HDC 和 uitestkit，核对摘要并用锁定的 ZIP 解包器安装到平台目录，随后准备 HOScrcpy 原生库。旧版升级基线仍使用对应 tag 的 Git Bash 命令。归档映射与验证见[设备资源准备](../../../../docs/maintenance/echo-migration.md#设备资源准备)。
+`npm run init` 调用 `npm run resources`，运行 `script/resources.mjs`。Windows/macOS 优先复用校验通过的 `resources/hdc` 或 `resources/hdc-cache/<目标>`。两处均不可用时通过 curl 自动下载[固定版本的 OpenHarmony 官方 SDK Toolchains](../../../../vendor/harmony-host/sdk.json)。HDC 与配套 libusb 由 `script/lib/pinned-zip.mjs` 按成员大小和摘要提取。Windows 初始化及 macOS 显式签名封装使用项目重建的 libusb。uitestkit 从单独的 ZIP 安装。仓内 hdckit 的默认路径与开发版共用 `resources/uitestkit_sdk`，不再内置另一份代理。桌面和投屏探针显式传入路径与 `UiDriver.bundledAgentSha256`。若需离线准备 HOScrcpy，运行 `node script/native-video-resources.mjs --archive <路径>`，支持[清单](../../../../vendor/native-video/manifest.json)固定的华为云 wheel（默认下载源）和 SDK JAR。升级旧缓存重跑 init。旧版升级基线按对应 tag 准备。[设备资源准备](../../../../docs/maintenance/echo-migration.md#设备资源准备)
 
 开发需要两个终端：
 
@@ -62,7 +62,7 @@ npm start
 
 实际设备操作需要可用 HDC、已允许调试且可连接的鸿蒙设备；投屏/布局额外依赖匹配的 uitestkit 资源。HDC 默认使用内置资源；设置中的 `hdcPath` 可指定存在的可执行文件路径或字面值 `hdc`，后者依赖 PATH。桌面端启动和刷新时会根据 HDC 的 PID 记录和当前用户的服务进程识别本地监听端口；服务未通过参数指定端口时，根据该进程监听套接字的 HDC 握手识别控制端口，可复用 DevEco Studio 已连接的设备。服务切换端口时结束旧的鸿蒙投屏，可从刷新后的设备列表重新开始。显式设置 `OHOS_HDC_SERVER_PORT` 时以该设置为准。入口见 `src/main/lib/hdc.ts` 和 `src/main/lib/hdc/serverPort.ts`。
 
-构建从本地 HDC、libusb 和 Hypium 缓存读取[目标成员清单](../../../../vendor/harmony-host/members.json)，逐文件验证 SHA-256，再写入两个干净的 dist 资源目录。封装器在签名前重验成员集合、内容和 macOS 可执行权限。Windows 初始化在私有解包目录安装由交付源码重建的 libusb 及材料，升级开发缓存需重跑 init。macOS 保留可直接运行的厂商签名配对；显式 ad-hoc 或发行签名的封装在应用签名前换入重建库。macOS x64 清单保留原有初始化兼容路径。发行验收仍以 Windows x64、macOS arm64 为准。
+构建按[主机和代理清单](../../../../vendor/harmony-host/members.json)与视频清单验证并暂存 `hdc`、`uitestkit_sdk`、`native-video`。封装前重验成员集合、内容和 macOS 可执行权限。Windows 初始化时安装重建 libusb 和材料。macOS 保留原装签名配对，显式 ad-hoc 或发行封装在应用签名前换入重建库。安装检查调用[原生审计](../../../../docs/maintenance/harmony-native-audit.md)，再单独核验 libusb。macOS x64 保留初始化兼容路径，发行验收以 Windows x64、macOS arm64 为准。
 
 桌面打包从实际 Electron 运行时保留许可原文。运行库源码索引、FFmpeg 补丁和重建示例由 `script/lib/electron-runtime-notices.mjs` 随包提供。CI 的 `verify_electron_runtime` 可在两个发行平台复验共享库替换。安装位置和升级 Electron 时的核验方法见[运行库记录](../../../../docs/maintenance/electron-runtime.md)。
 

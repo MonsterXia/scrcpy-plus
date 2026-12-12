@@ -4,8 +4,8 @@
 
 ## 实现与资源来源
 
-- 资源来自 [HOScrcpy 官方 v1.0.16-beta 发布](https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy/releases/tag/v1.0.16-beta)的 `hosScrcpy-1.0.18-beta.jar`，归档大小 18442278 字节，SHA-256 为 `2ce60b1893cc2be471a8cd7eab7e4127e41921f1f89a32a134c730ba15c8c0fd`。固定下载地址、六个 ARM64 原生库的路径/大小/哈希见 [manifest](../../vendor/native-video/manifest.json)。保留上游 MIT 文本及其占位版权字段，不补造作者信息；独立原生组件没有另附许可文件，来源边界见 [资源说明](../../vendor/native-video/README.md)。
-- `npm run resources` 用 Node 内置 crypto/zlib 验证完整归档并只解压清单条目。也可运行 `node script/native-video-resources.mjs --archive <官方归档路径>`。归档后缀为 JAR，但准备、构建、运行均不执行 Java、不需要 JDK/JRE；应用只打包六个 `.so` 和三份来源/许可文件。构建验证资源完整性，按白名单复制并清理旧生成目录，残留 JAR 不会进入产物。
+- 2026-12-13 起默认取[华为云 wheel](hoscrcpy-provenance.md)。原 [HOScrcpy v1.0.16-beta SDK](https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy/releases/tag/v1.0.16-beta) 的 `hosScrcpy-1.0.18-beta.jar` 可离线导入。两种归档的 SHA-256、长度和六个 ARM64 库见[清单](../../vendor/native-video/manifest.json)。六库字节、顺序及偏好缓存键保持一致。
+- `npm run resources` 使用 Node 校验并提取六个库，已有归档可用 `node script/native-video-resources.mjs --archive <路径>`。随包另有清单、说明和两份许可，保留 HOScrcpy 上游 MIT 文本及占位版权字段。未执行归档里的 Python 或 Java。构建、封装和安装检查都核对文件集合与摘要。见[交付核对](harmony-native-audit.md)。
 - 正式应用先检查 aarch64 与可解析的 UITest 版本（最低 6.0.2.2），验证本地 ELF64/ARM64、大小、SHA-256，再将候选库上传到独占随机名称，核对手机端 SHA-256 后启动。版本门槛来自 SDK 的 unix 服务分支，不保证所有满足门槛的固件兼容。
 - 候选失败必须确认进程、映射、文件清理才继续；清理结果未知时保留会话所有权并阻止新部署。成功候选在当前 driver 内优先复用，每次会话重新部署并在停止时删除，不留下永久设备缓存、不覆盖其他工具的库。正式应用不依赖 `/data/local/tmp/libscreen_casting.z.so`。
 - 此手机六个候选中只有 `libscrcpy_server_unix_6.6-20260418.z.so` 能启动，最新 20260629 候选失败。因此采用有限顺序探测，不按系统版本猜测内核变体。全部不兼容或解码不可用时沿用 JPEG 回退。

@@ -4,6 +4,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { hostUsbInputs } from './host-libusb.mjs'
 import { deviceArchives } from '../resources.mjs'
+import { videoNotices } from '../native-video-resources.mjs'
 
 export async function harmonyMembers(workspace, platform = process.platform, arch = process.arch) {
   const manifest = JSON.parse(await fs.readFile(path.join(workspace, 'vendor/harmony-host/members.json'), 'utf8'))
@@ -16,6 +17,20 @@ export async function harmonyMembers(workspace, platform = process.platform, arc
       for (const { name, sha256 } of await hostUsbInputs(archive.target, workspace)) groups.hdc[name] = sha256
     }
   }
+  const video = path.join(workspace, 'vendor/native-video')
+  const { libraries } = JSON.parse(await fs.readFile(path.join(video, 'manifest.json'), 'utf8'))
+  const pins = {}
+  for (const { file, sha256 } of libraries) {
+    if (!/^[a-zA-Z0-9_.-]+\.so$/.test(file) || Object.hasOwn(pins, file)) {
+      throw new Error(`Invalid or duplicate video library: ${file}`)
+    }
+    pins[file] = sha256
+  }
+  if (!libraries.length) throw new Error('Missing video libraries')
+  for (const name of videoNotices) {
+    pins[name] = createHash('sha256').update(await fs.readFile(path.join(video, name))).digest('hex')
+  }
+  groups['native-video'] = pins
   return groups
 }
 
@@ -55,8 +70,14 @@ async function readMembers(root, groups, exact) {
 }
 
 export async function stageHarmonyResources(source, output, groups) {
-  // Validate both sets before replacing either generated directory. Write the exact bytes checked.
+  // Validate all three sets before replacing any generated directory. Write the exact bytes checked.
   const files = await readMembers(source, groups, false)
+  for (const group of Object.keys(groups)) {
+    const stat = await fs.lstat(path.join(output, group)).catch(error => {
+      if (error.code !== 'ENOENT') throw error
+    })
+    if (stat && !stat.isDirectory()) throw new Error(`Invalid Harmony output directory: ${group}`)
+  }
   for (const group of Object.keys(groups)) {
     const directory = path.join(output, group)
     await fs.rm(directory, { recursive: true, force: true })

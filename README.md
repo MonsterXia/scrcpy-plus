@@ -124,7 +124,7 @@ npm ci
 npm run init
 ```
 
-`npm ci` installs the toolchain and compiles local HDC/Licia/Luna packages. Licia, HDC, Luna, shared Electron code and icon sources are tracked in this repository; current source builds need no submodule checkout. `npm run init` still downloads HDC and uitestkit device resources. See [local dependency maintenance](vendor/README.md) to edit and rebuild these sources. The published v1.0.3 recovery tag retains the old dependency/submodule structure.
+`npm ci` installs the toolchain and compiles the local hdckit, Licia and Luna packages. These sources, shared Electron code and icons are tracked in the repository. Current builds need no submodule checkout. `npm run init` reuses verified HDC files in `resources/hdc` or the platform cache under `resources/hdc-cache`. On a cache miss it automatically downloads the [official OpenHarmony SDK Toolchains](vendor/harmony-host/sdk.json), verifies the archive and extracts HDC and its USB library. The UITest agent is prepared separately. See [local dependency maintenance](vendor/README.md) to edit and rebuild these sources. The published v1.0.3 recovery tag retains the old dependency/submodule structure.
 
 Start the development build in one terminal:
 
@@ -142,7 +142,7 @@ The app depends on the Electron main process; the Vite page cannot run as a stan
 
 ### Editing local dependencies
 
-HDC and Luna compile from local sources. The HDC client combines the remaining upstream commands with [Scrcpy Plus client entry points, target discovery, host transport, target shell, port mappings, native file/package commands, streaming HiLog and UITest RPC transport](docs/maintenance/hdckit-migration.md). Licia builds its existing entry points from independent TypeScript modules and retained JavaScript modules with embedded dependency and type definitions. Existing package imports such as `hdckit`, `licia/trim` and `luna-setting` resolve to local `file:` dependencies.
+The hdckit client and Luna compile from local sources. The HDC client combines the remaining upstream commands with [Scrcpy Plus client entry points, target discovery, host transport, target shell, port mappings, native file/package commands, streaming HiLog and UITest RPC transport](docs/maintenance/hdckit-migration.md). Licia builds its existing entry points from independent TypeScript modules and retained JavaScript modules with embedded dependency and type definitions. Existing package imports such as `hdckit`, `licia/trim` and `luna-setting` resolve to local `file:` dependencies.
 
 ```sh
 npm run build:vendor

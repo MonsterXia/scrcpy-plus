@@ -1,5 +1,23 @@
 # 鸿蒙原生资源交付核对
 
+## 当前构建和安装
+
+2026-12-13，基线 `94cc7ae0`。构建从三个资源目录读取清单中的普通文件，将核验过的字节写到干净的暂存目录。多余的本地缓存文件不会进入暂存。封装前核对三个目录的完整成员集合和 SHA-256。本轮把视频目录纳入和 HDC、Hypium 相同的[检查流程](../../script/lib/harmony-host-resources.mjs)，补入 [wheel 许可](../../vendor/native-video/xdevice-devicetest-LICENSE)。
+
+- [Windows 安装检查](../../script/check-windows-install.ps1)在安装当前版本后执行审计和 libusb 核对，覆盖全新安装、用户更新及所有用户安装。作为升级起点的旧版使用自己的材料，跳过当前版本对照。
+- [macOS 安装检查](../../script/check-macos-install.mjs)对从 DMG 安装或升级的应用运行 `--signed-hdc`，以初始化缓存的 HDC 为签名前原件。HDC 和 libusb 核验通过后才允许清理 HDC 进程。
+- [安装烟测](../../script/smoke-app.mjs)另核对 ASAR 中的完整声明。主机线程库和视频库依赖的对照许可随声明交付。脚本通过不能说明再分发许可已核准。
+
+2026-12-13 切换到[官方 HDC 3.2.0f](hdc-distribution-provenance.md#官方预编译-hdc)后，重新装配 Windows x64、macOS arm64 和 macOS x64 的隔离目录。Windows 审计 14 项并独立核对 4 项重建库材料，两个 Mac 目标各核对 15 项。三份临时 ASAR 声明读回均与生成文本一致，包含选中归档的 NOTICE 摘要及 HDC 和 libusb 许可原文。Windows 实测隔离端口服务及空列表。Mac 尚待运行[专项检查](../../.github/workflows/hdc-libusb.yml)。旧 `dist` 和正式安装包不在本轮验证范围内。
+
+### 切换官方 HDC 之前
+
+Windows x64 上用 Node 24.24.0 及锁定依赖，从原缓存取 HDC 和生产代理，用仓内重建的 libusb 及材料、华为云 wheel 的六个视频库组装隔离目录。通过构建暂存和封装前检查。原生审计报告 14 个文件完全匹配，另四个 libusb 文件按重建清单逐一验证。对临时副本的 `hdc.exe`、代理、一个视频库和 wheel 许可各翻转一位，封装检查与审计均拒绝。三目标声明均生成，只有 Windows 含 Winpthreads 对照原文。模拟安装脚本覆盖审计失败、清理顺序和升级路径。未在这次工作区构建同源签名包或测试实体设备。
+
+本次本机开发缓存 `resources/hdc` 已更新为清单内的重建 DLL（`08ffa236129f…`）及三份材料，视频缓存已同步说明和两份许可。原 `dist` 不变。使用当前源码构建的主进程确认包含代理路径、预期摘要及不匹配时的拒绝逻辑。另将三目标各自的完整声明写入临时 ASAR 并解出，字节一致。下文和[早期缓存检查](hdc-distribution-provenance.md#直接来源与本机差异)保留旧状态。
+
+## 历史基线
+
 2026-12-12，`bd2aa676` 的 [HDC 构建来源核查](hdc-distribution-provenance.md)及[设备文件交叉比对](harmony-device-provenance.md)补入 Windows 旧缓存、临时装配结果和华为云发行包证据。各项验证范围见[核查表](mit-source-audit.md#复验范围)。
 
 [只读脚本](../../script/audit-harmony-native.mjs)用当前源码固定的成员摘要核对缓存、暂存或已安装应用中的 `hdc`、`uitestkit_sdk` 和 `native-video`。初始化和构建校验的是签名前的输入。[安装验收](../../script/check-host-libusb.mjs)验证重建的 libusb 和材料，并运行 HDC 查询版本。这里补查重签后的 HDC 是否仍对应同一份镜像原件，以及设备代理、六个视频库和随附文件在交付后有无漂移、缺件或旧文件残留。
@@ -19,14 +37,14 @@ node --test test/audit-harmony-native.test.cjs
 
 退出码 0 表示本次范围内的文件相符，1 表示发现差异或某项核对失败。这两种情况均输出 JSON。资源子目录不可读时，脚本将原因记入 `problems`，继续核对其余目录。HDC 原件能读取但摘要不符也返回 1。调用参数无效、资源根或基准读取失败时返回 2，仅向标准错误输出原因。基准包括 `--signed-hdc` 指定的原件，缺失、不可读、非常规文件或超过 16 MiB 均无法使用。
 
-检查 `problems` 和 `files` 获取差异路径、原因和已读取的实际摘要。`archivePins` 来自受信源码，记录 ZIP/JAR 的预期 URL 和摘要。本次不下载或解压归档、不运行 HDC、不写入被验文件。报告的 `redistribution` 始终为 `unverified`。
+检查 `problems` 和 `files` 获取差异路径、原因和实际摘要。`archivePins` 记录预期 ZIP、默认 wheel 及离线 SDK 的 URL 和摘要。六个视频库的 `source` 和 `sdkSource` 分别列出两个来源中的路径。仅凭最终字节无法区分本次使用的归档。审计脚本不下载、解压、运行 HDC 或写入被验文件。`redistribution` 始终为 `unverified`。
 
 ## 比对边界
 
 | 来源 | 比对内容 |
 | --- | --- |
 | [初始化归档](../../script/resources.mjs)和[镜像成员表](../../vendor/harmony-host/members.json) | 复用 [harmonyMembers](../../script/lib/harmony-host-resources.mjs) 的平台映射。逐字节摘要核对 HDC 和 Hypium 1.1.0 的代理、最低 UITest 版本与说明，macOS 暂存还包括原装共享库。 |
-| [HOScrcpy 清单](../../vendor/native-video/manifest.json) | 依据仓内 JAR 成员名、长度及 SHA-256 逐一核对六个 ELF。另将交付的 manifest、README 和 LICENSE 与仓内文件比对，同时改动交付清单与载荷也会报错。 |
+| [HOScrcpy 清单](../../vendor/native-video/manifest.json) | 按长度及 SHA-256 核对六个 ELF。将交付的 manifest、README、HOScrcpy LICENSE 和 wheel 许可与仓内原件比对。两种归档的对照证据见[设备来源](harmony-device-provenance.md)。 |
 | [重建 libusb 输入](../../script/lib/host-libusb.mjs) | Windows 和 macOS 重签模式将库和三份重建材料列于 `separateLibusbCheck`。本脚本只核对这四项的名称和普通文件类型，内容与加载验收由原有安装流程负责。 |
 
 三个目录均要求名称和成员集合精确匹配，拒绝大小写别名、符号链接及多余子目录。其他资源目录、ASAR、可执行权限、设备加载和安装升级行为不在范围内。

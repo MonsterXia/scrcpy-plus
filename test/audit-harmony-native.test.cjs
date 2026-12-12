@@ -13,6 +13,55 @@ const agent = 'uitest_agent_v1.1.0.so'
 const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' })
 const checksPermissions = process.platform !== 'win32' && process.getuid() !== 0
 
+test('Windows audits current installations, skips the old upgrade baseline and propagates failures', async t => {
+  const script = await fs.readFile('script/check-windows-install.ps1', 'utf8')
+  const install = script.match(/^function Install-AtTestPath\b[\s\S]+?^}/m)?.[0]
+  assert.ok(install)
+  // Exercise the real conditional in isolation. Never launch an installer or a device tool.
+  const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', `
+    $ErrorActionPreference = 'Stop'
+    $installer = 'current.exe'
+    $installDir = Join-Path $PWD 'Fixture App'
+    $calls = 0
+    $usb = 0
+    function Start-Process {
+      $child = [pscustomobject]@{ ExitCode = 0 }
+      $child | Add-Member ScriptMethod WaitForExit { return $true }
+      return $child
+    }
+    function node {
+      if ($args[0] -eq 'script/check-host-libusb.mjs' -and $args[1] -eq (Join-Path $installDir 'resources/hdc')) {
+        $script:usb++
+        $script:LASTEXITCODE = 0
+        return
+      }
+      if ($args.Count -ne 3 -or $args[0] -ne 'script/audit-harmony-native.mjs' -or
+          $args[1] -ne (Join-Path $installDir 'resources') -or $args[2] -ne 'win32-x64') {
+        throw 'Unexpected audit command'
+      }
+      $script:calls++
+      $script:LASTEXITCODE = $code
+    }
+    ${install}
+    $code = 0
+    Install-AtTestPath 'baseline.exe'
+    if ($calls -or $usb) { throw 'Checked a historical build against current pins' }
+    Install-AtTestPath $installer
+    Install-AtTestPath $installer 'currentuser' '--updated'
+    Install-AtTestPath $installer 'allusers'
+    if ($calls -ne 3 -or $usb -ne 3) { throw 'Missing audit' }
+    $code = 1
+    try { Install-AtTestPath $installer } catch {
+      if ($_.Exception.Message -match 'Installed Harmony resources') { exit 0 }
+      throw
+    }
+    exit 1
+  `], { encoding: 'utf8', timeout: 30000 })
+  if (result.error?.code === 'ENOENT') return t.skip('PowerShell Core unavailable')
+  assert.ifError(result.error)
+  assert.equal(result.status, 0, result.stderr)
+})
+
 // Minimal thin arm64 image. Its signature bytes deliberately do not form a valid signature.
 function image(signatureSize) {
   const bytes = Buffer.alloc(16384 + signatureSize)
@@ -74,8 +123,10 @@ async function fixture(t, target, signed = false) {
     libraries.push({ file, entry: 'libscrcpy/' + file, size: file.length, sha256: digest(file) })
     await put(resolve('native-video/' + file), file)
   }
-  const manifest = { libraries, sha256: digest('jar'), size: 3, url: 'fixture.jar' }
-  const notices = { 'manifest.json': JSON.stringify(manifest), 'README.md': 'source', LICENSE: 'notice' }
+  const wheel = { sha256: digest('wheel'), size: 5, url: 'fixture.whl', prefix: 'devicetest/res/recorder/' }
+  const manifest = { libraries, wheel, sha256: digest('jar'), size: 3, url: 'fixture.jar' }
+  const notices = { 'manifest.json': JSON.stringify(manifest), 'README.md': 'source', LICENSE: 'notice',
+    'xdevice-devicetest-LICENSE': 'wheel notice' }
   for (const [name, bytes] of Object.entries(notices)) {
     await put(path.join(workspace, 'vendor/native-video', name), bytes)
     await put(resolve('native-video/' + name), bytes)
@@ -95,12 +146,15 @@ for (const target of ['darwin-arm64', 'darwin-x64', 'win32-x64']) {
     assert.equal(report.ok, true)
     assert.equal(report.redistribution, 'unverified')
     const windows = target === 'win32-x64'
-    assert.equal(report.files.length, windows ? 13 : 14)
+    assert.equal(report.files.length, windows ? 14 : 15)
     assert.equal(report.separateLibusbCheck.length, windows ? 4 : 0)
     assert.ok(report.files.every(item => item.match === 'exact' && item.sha256 === item.expectedSha256))
-    assert.equal(report.files.filter(item => item.source.startsWith('libscrcpy/')).length, 6)
-    assert.equal(report.archivePins['native-video'].sha256, digest('jar'))
+    assert.equal(report.files.filter(item => item.source.startsWith('devicetest/res/recorder/') &&
+      item.sdkSource === 'libscrcpy/' + path.basename(item.source)).length, 6)
+    assert.equal(report.archivePins['native-video'].sha256, digest('wheel'))
+    assert.equal(report.archivePins['native-video-sdk'].sha256, digest('jar'))
     assert.equal(report.archivePins.hdc.target, target.replace('darwin', 'mac').replace('win32', 'win'))
+    assert.ok(report.files.some(item => item.source === (windows ? 'toolchains/hdc.exe' : 'toolchains/hdc')))
     assert.ok(report.files.some(item => item.source === agent))
     if (windows) {
       await fs.unlink(resolve('hdc/libusb-source.zip'))

@@ -4,9 +4,9 @@ const crypto = require('node:crypto')
 const { deflateRawSync } = require('node:zlib')
 const load = () => import('../script/lib/native-video-archive.mjs')
 const sha = data => crypto.createHash('sha256').update(data).digest('hex')
-function fixture() {
+function fixture(prefix = 'libscrcpy/') {
   const data = Buffer.from('signed native library fixture')
-  const name = Buffer.from('libscrcpy/test.so'), compressed = deflateRawSync(data)
+  const name = Buffer.from(prefix + 'test.so'), compressed = deflateRawSync(data)
   const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50); local.writeUInt16LE(8, 8); local.writeUInt16LE(name.length, 26)
   const central = Buffer.alloc(46); central.writeUInt32LE(0x02014b50); central.writeUInt16LE(8, 10); central.writeUInt32LE(compressed.length, 20); central.writeUInt32LE(data.length, 24); central.writeUInt16LE(name.length, 28)
   const first = Buffer.concat([local, name, compressed]), directory = Buffer.concat([central, name])
@@ -15,6 +15,22 @@ function fixture() {
   const manifest = { size: archive.length, sha256: sha(archive), libraries: [{ entry: name.toString(), file: 'test.so', size: data.length, sha256: sha(data) }] }
   return { data, archive, manifest }
 }
+test('wheel and offline SDK supply the same pinned bytes without changing the preference key', async () => {
+  const { extractNativeLibraries } = await load()
+  const sdk = fixture()
+  const prefix = 'devicetest/res/recorder/'
+  const wheel = fixture(prefix)
+  const manifest = { ...sdk.manifest, wheel: { prefix, size: wheel.archive.length, sha256: sha(wheel.archive) } }
+  const before = JSON.stringify(manifest.libraries)
+  assert.deepEqual(extractNativeLibraries(wheel.archive, manifest),
+    extractNativeLibraries(sdk.archive, manifest, { allowSdk: true }))
+  assert.equal(JSON.stringify(manifest.libraries), before)
+  assert.throws(() => extractNativeLibraries(sdk.archive, manifest), /archive integrity/)
+  assert.throws(() => extractNativeLibraries(wheel.archive, { ...manifest,
+    wheel: { ...manifest.wheel, prefix: 'elsewhere/' } }), /missing/)
+  assert.throws(() => extractNativeLibraries(wheel.archive, { ...manifest,
+    libraries: [...manifest.libraries, ...manifest.libraries] }), /duplicate/)
+})
 test('Node extracts only pinned ZIP entries and verifies both archive and library digests', async () => {
   const { extractNativeLibraries } = await load()
   const { data, archive, manifest } = fixture()

@@ -25,6 +25,7 @@ const executable = path.join(application, 'Contents/MacOS', pkg.productName)
 const hdc = path.join(resources, 'hdc/hdc')
 await mkdir(mountPoint)
 let mounted = false
+let verifiedHdc = false
 
 function run(command, args, timeout = 60_000) {
   return execFileSync(command, args, { stdio: 'inherit', timeout })
@@ -73,7 +74,10 @@ try {
   const iosDevice = path.join(helpers, 'device/ios-device')
   await access(iosDevice, constants.X_OK)
   await access(path.join(helpers, 'ios-sign'), constants.X_OK)
+  run(process.execPath, ['script/audit-harmony-native.mjs', resources, 'darwin-' + process.arch,
+    '--signed-hdc', 'resources/hdc/hdc'])
   run(process.execPath, ['script/check-host-libusb.mjs', path.dirname(hdc)])
+  verifiedHdc = true
   run(process.execPath, ['script/check-android-usb-package.mjs', resources, 'darwin-' + process.arch, dmg])
   run(process.execPath, ['script/check-luna-package.mjs', resources])
   if (process.env.IOS_SIGN_RELEASE_DIR) {
@@ -116,11 +120,13 @@ try {
 } finally {
   try {
     // The hosted runner is disposable and has no user's HDC sessions.
-    try {
-      await access(hdc, constants.X_OK)
-      run(hdc, ['kill'], 10_000)
-    } catch (error) {
-      console.warn('HDC cleanup:', error.message)
+    if (verifiedHdc) {
+      try {
+        await access(hdc, constants.X_OK)
+        run(hdc, ['kill'], 10_000)
+      } catch (error) {
+        console.warn('HDC cleanup:', error.message)
+      }
     }
   } finally {
     if (mounted) run('hdiutil', ['detach', mountPoint], 30_000)

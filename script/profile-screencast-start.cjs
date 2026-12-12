@@ -28,7 +28,8 @@ async function run() {
   if (keys.length !== 1) throw new Error('Exactly one connected device required')
   target = client.getTarget(keys[0])
   forwards = await target.listForwards()
-  driver = new CaptureUiDriver(target, path.join(root, 'resources/uitestkit_sdk/uitest_agent_v1.1.0.so'), '1.1.0')
+  driver = new CaptureUiDriver(target, path.join(root, 'resources/uitestkit_sdk/uitest_agent_v1.1.0.so'),
+    '1.1.0', CaptureUiDriver.bundledAgentSha256)
   native = new NativeVideo({ ...client.options, connectKey: keys[0], resourcesDir: path.join(root, 'resources/native-video'), cacheDir: process.env.SCREENCAST_PROBE_CACHE })
   driver.nativeVideo = native
   if ((await native.run(['shell', 'cat /proc/net/unix'])).includes('@scrcpy_grpc_socket')) {

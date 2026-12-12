@@ -83,7 +83,7 @@ class ScopedCaptureUiDriver extends CaptureUiDriver {
     private readonly forward: (local: string, remote: string, check: () => void) => Promise<void>,
     private reconciledControlPort?: number,
   ) {
-    super(target, resolveResources('uitestkit_sdk/uitest_agent_v1.1.0.so'), '1.1.0')
+    super(target, resolveResources('uitestkit_sdk/uitest_agent_v1.1.0.so'), '1.1.0', CaptureUiDriver.bundledAgentSha256)
   }
 
   protected assertCurrentService() {

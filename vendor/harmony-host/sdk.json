@@ -1,0 +1,37 @@
+{
+  "version": "26.0.0.38",
+  "apiVersion": "26",
+  "hdcVersion": "3.2.0f",
+  "targets": {
+    "win-x64": {
+      "url": "https://contentcenter-drcn.dbankcdn.cn/pub_1/DevEcoSpace_1_900_9/9b/v3/SNEH5kDkQgqEk43Ot7Xzkw/uLITHV-ZTdePe-JD-CFaMQ.zip",
+      "size": 77717327,
+      "sha256": "3d927dbc315db813b2eec550390081529e29f4f7b11321c3600abf2f639d7e53",
+      "noticeSha256": "ffdf2c241094680173061856d7205fabea9903b0a96129d107a8f736f87bf9ae",
+      "sizes": {
+        "hdc.exe": 5724160,
+        "libusb_shared.dll": 202240
+      }
+    },
+    "mac-arm64": {
+      "url": "https://contentcenter-drcn.dbankcdn.cn/pub_1/DevEcoSpace_1_900_9/aa/v3/Lw2Tvmh7RXmbmdLwodaQRg/U1cTt_VnTZqImnK-HjGYFg.zip",
+      "size": 75168194,
+      "sha256": "cb751d4d79fa24fcf74b95d6e82c5ac32eed37f6463653f493b44d6cb2e0d3fa",
+      "noticeSha256": "7d58638c69638cc9963cfa07235f2ce22f6d0d3fe3fb1d3bc254ad17e303cfcd",
+      "sizes": {
+        "hdc": 6466048,
+        "libusb_shared.dylib": 192016
+      }
+    },
+    "mac-x64": {
+      "url": "https://contentcenter-drcn.dbankcdn.cn/pub_1/DevEcoSpace_1_900_9/dd/v3/IiOrT5QzSRq53UM9KutXvg/753QLyFSRfuWO1TWj6hq5A.zip",
+      "size": 75526576,
+      "sha256": "4c1b1702bae5d038e3677b18c16e8a6ee196e12325f48a2a1e3873acb1fb7d79",
+      "noticeSha256": "f09811d78b0dc925c8057fe8eceea053a32b2152a0d50e609deed5e9b3e00fcd",
+      "sizes": {
+        "hdc": 6446464,
+        "libusb_shared.dylib": 175664
+      }
+    }
+  }
+}

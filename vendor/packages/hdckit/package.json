@@ -4,8 +4,7 @@
   "description": "A pure Node.js client for the OpenHarmony Device Connector",
   "main": "dist/index.js",
   "files": [
-    "dist",
-    "uitestkit_sdk/*.so"
+    "dist"
   ],
   "keywords": [
     "hdc"

@@ -30,13 +30,16 @@ function hypiumCall(api: string, receiver: string | null, args: object) {
   }
 }
 
-const SDK_PATH = path.join(
+// This private package builds to vendor/packages/hdckit/dist/hdc. Share the
+// verified init cache. The packaged desktop supplies its own resource path.
+const SDK_PATH = path.resolve(
   __dirname,
-  '../../uitestkit_sdk/uitest_agent_v1.1.0.so'
+  '../../../../../resources/uitestkit_sdk/uitest_agent_v1.1.0.so'
 )
 const SDK_VERSION = '1.1.0'
 
 export default class UiDriver extends Emitter {
+  static readonly bundledAgentSha256 = 'ab6ce651dea56af00cff98907856a6a640ab0f63f0c911ed1c67be957fa91c5b'
   protected allowDaemonRestart = true
   private connection: Connection = null
   #opening?: Promise<Connection>
@@ -49,7 +52,12 @@ export default class UiDriver extends Emitter {
   readonly #screenCapture = new ScreenCapture(this, (api, args, timeout, onDispatch) =>
     this.send('Captures', api, args, timeout, onDispatch)
   )
-  constructor(private readonly target: Target, sdkPath?: string, sdkVersion?: string) {
+  constructor(
+    private readonly target: Target,
+    sdkPath?: string,
+    sdkVersion?: string,
+    private readonly sdkSha256 = sdkPath ? undefined : UiDriver.bundledAgentSha256,
+  ) {
     super()
     this.sdkPath = sdkPath || SDK_PATH
     this.sdkVersion = sdkVersion || SDK_VERSION
@@ -207,7 +215,7 @@ export default class UiDriver extends Emitter {
         return this.target.sendFile(local, remote)
       },
     }
-    return replaceAgentFile(transfer, this.sdkPath, read, this.sdkVersion, write)
+    return replaceAgentFile(transfer, this.sdkPath, read, this.sdkVersion, write, this.sdkSha256)
   }
   private shell(command: string) {
     return readDeviceCommand(this.target, command)

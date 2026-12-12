@@ -1,8 +1,37 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## MIT 主许可迁移（2026-12-13）
+
+**两个里程碑均待验收。** [主干 `94cc7ae0`](https://github.com/MonsterXia/scrcpy-plus/commit/94cc7ae0da1fc5a1ece146b1acc3764e6ccf4c2d) 已对项目有权授权的自有实现、独立 CLI/MCP 和 iOS 签名器主包采用 MIT。桌面组合应用仍按 AGPL-3.0 分发。[#362](https://github.com/MonsterXia/scrcpy-plus/pull/362) 在 `e5459182` 同步 #87、#109 原创部分的 MIT 授权及署名。
+
+| 里程碑 | 下一步 | 完成依据 |
+| --- | --- | --- |
+| [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | 优先处理 `CopyButton.tsx` 和共享类型，核对仓内截图、品牌资产、Apple 证书和第三方源码。 | 候选源码树有逐项许可依据，根许可和双语 README 清楚列出例外，桌面包沿用其当时的实际许可。 |
+| [二、完整桌面产品发行](docs/maintenance/mit-runbook.md#里程碑二-桌面产品) | 并行补齐三项桌面依赖声明，核准或替换随包二进制。 | 同一提交的 Windows x64、macOS arm64 安装包及 CLI tgz 均完成[发行验收](docs/maintenance/mit-runbook.md#mit-发行收口)。 |
+
+本轮逐行复核发现，整文件匹配数为零仍可能保留历史实现。两平台声明生成结果还缺 `fs-extra`、`plist`、`@xmldom/xmldom` 的许可原文及版权行。见[六项并行任务和复验方法](docs/maintenance/mit-runbook.md#待处理的许可事项)。本轮仅更新维护记录，未切换许可或发布版本。
+
+## 鸿蒙主机与设备资源核查（2026-12-13）
+
+任务 C 已在工作区切换到 [OpenHarmony 官方 SDK Toolchains 26.0.0.38](docs/maintenance/hdc-distribution-provenance.md#官方预编译-hdc)。三平台 ZIP、原件及声明比对通过，[本地缓存](docs/build-guide.md)可离线恢复 HDC。Windows 实测 HDC 3.2.0f 加载项目重建库，CLI 与 hdckit 均返回空列表。Node 24.24.0 下定向回归 468 项通过、10 项跳过。下一步核准 SDK 拆分分发和重签范围，复验 macOS、USB 真机、转发与安装升级。
+
+### 切换前的核查
+
+基线 `94cc7ae0`。按[来源记录](docs/maintenance/SOURCES.md)核对 HDC 三个平台的候选构建输入、Hypium 生产代理与替代版本，以及 HOScrcpy 六库的来源。新增 Windows 线程库及视频库内嵌组件对照声明。移除 hdckit 重复代理。视频默认使用华为云 wheel，保留原 SDK 离线导入，六库逐字节不变。旧缓存重跑 `npm run init`。三类目录均纳入[封装和安装检查](docs/maintenance/harmony-native-audit.md#当前构建和安装)。
+
+Windows x64，Node 24.24.0，隔离副本按锁文件安装。定向测试 74 项通过、8 项跳过。`npm test` 应用测试 2,915 项通过、25 项跳过，Licia 两种模式各通过 606 项、4 项待测。lint、国际化、类型检查通过。隔离装配和四个篡改样本通过预期检查。尚未重建 HDC，未验同提交双平台正式安装包、签名或真机。下一步按 [MIT 手册](docs/maintenance/mit-runbook.md#当前进度)核准三类供应商二进制的权利范围，或替换并重新验收。
+
+已定位 [HDC 5.0.3 两份清单的差异](docs/maintenance/hdc-distribution-provenance.md#可复验的构建输入)，仅两行顺序变化，445 个项目修订一致。`npm run build:main` 通过，产物包含生产代理的固定摘要及拒绝逻辑。独立复审核对了显式代理路径、安装审计失败处理与升级检查。三种目标的临时 ASAR 声明写入及解出比对通过。
+
+## 两批历史贡献的 MIT 授权（2026-12-12）
+
+基线 `94cc7ae0`。维护方确认 [#87 与 #109](docs/maintenance/external-contributions.md) 的原创部分已获 MIT 改授授权。七对提交的文件树逐一匹配。根许可及随包声明已纳入这两批贡献并保留署名。桌面组合包仍按 AGPL-3.0 分发，接下来核准[原生交付材料](docs/maintenance/mit-source-audit.md#本次处置)并复验两平台正式成品。
+
+Windows x64 隔离副本使用 Node 24.24.0 及锁定依赖。构建和打包预检测试 39 项通过。实际清单生成的声明中，两批贡献的署名与完整 MIT 正文位于同一段。`npm test` 应用测试 2,912 项通过、25 项跳过，Licia 两种模式各 606 项通过、4 项待测。lint、国际化、类型及差异格式检查通过。本轮未构建正式安装包。
+
 ## 自有实现许可与签名器重构（2026-12-12）
 
-来源核查 [#357](https://github.com/MonsterXia/scrcpy-plus/pull/357) 和共享重写 [#358](https://github.com/MonsterXia/scrcpy-plus/pull/358) 已合入，基线为 `c1078a43`。[#359](https://github.com/MonsterXia/scrcpy-plus/pull/359) 按维护方授权调整[根许可](LICENSE)。自有实现、[独立 CLI/MCP](docs/maintenance/cli-mcp-migration.md) 和 [iOS 签名器主包](docs/maintenance/ios-signing-migration.md)采用 MIT。桌面组合应用仍按 AGPL-3.0 分发。下一步按[外部贡献表](docs/maintenance/external-contributions.md)核准或替换 #87、#109 的留存实现，并处理[原生交付材料](docs/maintenance/mit-source-audit.md#本次处置)。
+来源核查 [#357](https://github.com/MonsterXia/scrcpy-plus/pull/357) 和共享重写 [#358](https://github.com/MonsterXia/scrcpy-plus/pull/358) 已合入，基线为 `c1078a43`。[#359](https://github.com/MonsterXia/scrcpy-plus/pull/359) 已在 `94cc7ae0` 合入，按维护方授权调整[根许可](LICENSE)。自有实现、[独立 CLI/MCP](docs/maintenance/cli-mcp-migration.md) 和 [iOS 签名器主包](docs/maintenance/ios-signing-migration.md)采用 MIT。桌面组合应用仍按 AGPL-3.0 分发。
 
 在 `029f6878` 上补充[设备品牌文字及断线处理](docs/maintenance/echo-asset-provenance.md#设备列表的第三方图案)。Windows x64 干净导出叠加变更，按锁文件安装，应用测试通过 2,912 项，跳过 25 项。Licia 两种路径各通过 606 项、4 项待测。lint、国际化、类型检查及三路生产输入核对通过。签名器在 Linux x64 和 Windows x64 Release 离线测试各通过 20 项，桌面端模拟测试 47 项通过。用真实 Cargo 数据、模拟原生编译分别运行双目标打包预检，均只报告 `desktop (AGPL-3.0)`。这是自动预检范围，未授权发行。未验证真机签装、双平台正式安装包、签名及公证。详见[当前进度](docs/maintenance/mit-runbook.md#当前进度)。
 

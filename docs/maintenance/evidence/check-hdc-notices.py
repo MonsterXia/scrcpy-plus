@@ -60,7 +60,7 @@ def object_list(data):
 
 
 def check_mirror(directory):
-    members = json.loads((HOST / "members.json").read_bytes())
+    members = json.loads((HOST / "mirror-members.json").read_bytes())
     for target, digest in [
         ("mac-arm64", "b646951c4881c156f2220f80c9f7a8c903f259891c04a0df3b9f5df0faabf5a6"),
         ("mac-x64", "69cee805ee5803acb4c6a1d82ff85ae8d9f653b91a7ba076ccdbc0eeb0dd346e"),

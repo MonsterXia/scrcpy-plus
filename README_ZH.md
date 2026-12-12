@@ -124,7 +124,7 @@ npm ci
 npm run init
 ```
 
-`npm ci` 安装工具链并编译本地 HDC/Licia/Luna 包。Licia、HDC、Luna、共享 Electron 代码及图标源已纳入本仓库，当前源码无需初始化子模块。`npm run init` 仍下载 HDC 和 uitestkit 设备资源；源码修改与重编译见[本地依赖维护](vendor/README.md)。已发布的 v1.0.3 恢复 tag 保留旧依赖及子模块结构。
+`npm ci` 安装工具链并编译本地 hdckit、Licia 和 Luna 包。上述源码、共享 Electron 代码及图标源已纳入本仓库，当前源码无需初始化子模块。`npm run init` 优先复用 `resources/hdc` 或 `resources/hdc-cache` 中校验通过的文件。缺件时自动下载当前平台的 [OpenHarmony 官方 SDK Toolchains](vendor/harmony-host/sdk.json)，校验归档并提取预编译 HDC 和配套 USB 库。UITest 代理单独准备。源码修改与重编译见[本地依赖维护](vendor/README.md)。已发布的 v1.0.3 恢复 tag 保留旧依赖及子模块结构。
 
 在第一个终端启动开发构建：
 
@@ -142,7 +142,7 @@ npm start
 
 ### 修改本地依赖
 
-HDC 和 Luna 从本地源码编译。HDC 客户端沿用部分上游命令，客户端入口、设备发现、主机通道、目标 shell、端口映射、原生文件及应用包命令、连续 HiLog 与 UITest 主机 RPC 已接入 [Scrcpy Plus 实现](docs/maintenance/hdckit-migration.md)。Licia 从独立 TypeScript 模块和保留的内嵌依赖与类型定义的 JavaScript 模块生成现有包入口。应用仍使用 `hdckit`、`licia/trim`、`luna-setting` 等导入，通过 `file:` 依赖解析到本仓源码。
+hdckit 客户端和 Luna 从本地源码编译。HDC 客户端沿用部分上游命令，客户端入口、设备发现、主机通道、目标 shell、端口映射、原生文件及应用包命令、连续 HiLog 与 UITest 主机 RPC 已接入 [Scrcpy Plus 实现](docs/maintenance/hdckit-migration.md)。Licia 从独立 TypeScript 模块和保留的内嵌依赖与类型定义的 JavaScript 模块生成现有包入口。应用仍使用 `hdckit`、`licia/trim`、`luna-setting` 等导入，通过 `file:` 依赖解析到本仓源码。
 
 ```sh
 npm run build:vendor

@@ -13,6 +13,23 @@ const workflow = name => config('workflows/' + name + '.yml')
 const byName = (steps, name) => steps.find(step => step.name === name)
 const uses = (steps, name) => steps.find(step => step.uses?.startsWith(name + '@'))
 
+test('desktop builds restore only the optional HDC cache before verified initialization', () => {
+  const [cache] = action('hdc-cache')
+  assert.match(cache.uses, /^actions\/cache@[a-f0-9]{40}$/)
+  assert.equal(cache.if, "vars.CACHE_OPENHARMONY_HDC == 'true'")
+  assert.equal(cache.with.path, 'resources/hdc-cache')
+  for (const key of ['runner.os', 'runner.arch', 'vendor/harmony-host/sdk.json', 'vendor/harmony-host/members.json']) {
+    assert.ok(cache.with.key.includes(key))
+  }
+  const jobs = [...Object.values(workflow('ci').jobs), ...Object.values(workflow('hdc-libusb').jobs)]
+  const builds = jobs.filter(job => job.steps?.some(step => step.run?.includes('npm run init') || step.run?.includes('await prepareArchive(')))
+  assert.equal(builds.length, 4)
+  for (const { steps } of builds) {
+    const restore = steps.findIndex(step => step.uses === './.github/actions/hdc-cache')
+    assert.ok(restore >= 0 && /npm run init|await prepareArchive\(/.test(steps[restore + 1].run))
+  }
+})
+
 test('desktop release preserves its protected runner and platform verification sequence', () => {
   const release = workflow('build')
   assert.equal(release.name, 'Release Build')
@@ -29,7 +46,7 @@ test('desktop release preserves its protected runner and platform verification s
   }
   const prepare = action('build-desktop-release')
   assert.deepEqual(prepare.map(step => step.uses || step.run), [
-    './.github/actions/release-node', 'npm run init', './.github/actions/platform-toolchain',
+    './.github/actions/release-node', './.github/actions/hdc-cache', 'npm run init', './.github/actions/platform-toolchain',
     './.github/actions/ios-toolchain', 'npm run build',
   ])
   const runtime = action('release-node')

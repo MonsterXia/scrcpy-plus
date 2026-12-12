@@ -1,5 +1,7 @@
 # Hypium 设备代理 1.1.0
 
+2026-12-13，[补充核查](hypium-provenance.md)未能为 1.1.0 找到同摘要的华为原件。hdckit 的重复副本已移除。默认路径改用初始化缓存，生产文件和版本不变。下文所述仓内副本对应历史基线，当前验证命令比对固定 ZIP 和实际资源。
+
 基线 `bf584cf4`。桌面在设备缺少兼容版本时通过 HDC 部署 `/data/local/tmp/agent.so`。本次核对的是设备载荷及其权利来源。主机下载器、HDC 二进制及 hdckit 客户端另行维护。
 
 ## 已分发的文件
@@ -43,7 +45,7 @@ with zipfile.ZipFile(z) as archive:
     assert archive.read("minUiTestVersion.txt") == b"4.1.4.0"
     data = archive.read(name)
 assert sha(data) == "ab6ce651dea56af00cff98907856a6a640ab0f63f0c911ed1c67be957fa91c5b"
-assert data == installed.read_bytes() == (pathlib.Path("vendor/packages/hdckit/uitestkit_sdk") / name).read_bytes()
+assert data == installed.read_bytes()
 assert b"UITEST_AGENT_LIBRARY@v1.1.0" in data
 der = data[147720:-32]
 certs = subprocess.check_output(["openssl", "pkcs7", "-inform", "DER", "-print_certs"], input=der)

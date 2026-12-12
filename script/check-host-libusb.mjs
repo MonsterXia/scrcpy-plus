@@ -6,6 +6,7 @@ import { copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { hostUsbInputs } from './lib/host-libusb.mjs'
+import sdk from '../vendor/harmony-host/sdk.json' with { type: 'json' }
 
 const directory = path.resolve(process.argv[2])
 const windows = process.platform === 'win32'
@@ -42,7 +43,7 @@ for (const { name, sha256, source } of inputs) {
 const version = execFileSync(path.join(directory, windows ? 'hdc.exe' : 'hdc'), ['-v'], {
   encoding: 'utf8', timeout: 10000,
 }).trim()
-assert.equal(version, 'Ver: ' + (target === 'mac-arm64' ? '3.1.0b' : '3.1.0e'))
+assert.equal(version, 'Ver: ' + sdk.hdcVersion)
 console.log(`${target}: ${version}, rebuilt libusb and corresponding source materials verified`)
 
 async function unsignedCopy(input, output) {

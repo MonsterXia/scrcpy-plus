@@ -328,6 +328,10 @@ Echo 本轮已启动的工作见[近期合入记录](#近期合入记录)。未�
 
 ## 设备资源准备
 
+2026-12-13，HDC 已切换到 [OpenHarmony SDK 官方预编译件](hdc-distribution-provenance.md#官方预编译-hdc)。下表中三份 HDC 镜像和对应测试记录保留作历史对照。uitestkit 仍使用原固定归档。
+
+### 早期设备归档
+
 基线 `21dbe0fe` 的 `script/resources.mjs`（Git blob `f350f0b9`）使用 zx、Licia 和外部 unzip 下载并展开两个设备归档，再调用本仓的 HOScrcpy 准备器。此次按 npm 入口、工作流、目录内容和调用方的契约独立编写[资源准备脚本](../../script/resources.mjs)，该脚本使用[组件 MIT 许可](../../LICENSES/MIT.txt)。运行 `npm run init` 或 `npm run resources` 会用 curl 下载下表的固定归档，核对 SHA-256 后解压至私有临时目录，在目标目录锁内准备并整组切换，保留原有附加文件。ZIP 解包器 `@electron-internal/extract-zip@1.0.5`（BSD-2-Clause）及进程间目录锁 `proper-lockfile@4.1.2`（MIT）均来自已有锁文件，由脚本直接声明为开发依赖。
 
 | 归档 | 镜像提交 | 归档 SHA-256 |

@@ -1,5 +1,15 @@
 # 维护来源记录
 
+2026-12-13，按 [OpenHarmony SDK Manager](https://repo.harmonyos.com/sdkmanager/v5/ohos/getSdkList) 的 API 26 正式通道固定[三平台 Toolchains 26.0.0.38](../../vendor/harmony-host/sdk.json)。[取件与验证](hdc-distribution-provenance.md#官方预编译-hdc)记录预编译 HDC 3.2.0f、两种 libusb 及安装验收范围。[离线脚本](evidence/check-hdc-sdk.py)核对归档及对应的 [SDK 声明](../../vendor/harmony-host/sdk-notices.txt)。
+
+2026-12-13，维护方明确以 MIT 作为 Scrcpy Plus 主许可，保留合规第三方组件及其原有条款。[迁移手册](mit-runbook.md#待处理的许可事项)分开记录公开源码和桌面产品的验收范围。对照 [`3d0720b` 导入快照](echo-migration.md#两个外部-gitlink-的来源核对)和[主干 `94cc7ae0`](https://github.com/MonsterXia/scrcpy-plus/commit/94cc7ae0da1fc5a1ece146b1acc3764e6ccf4c2d)，复核[闲置控件](shared-toolbar-icon-migration.md)、[编译期类型](shared-preload-migration.md)、[外部贡献及截图](external-contributions.md#分开处理的来源)及[签名器证书](ios-signing-migration.md)。#87、#109 的原创部分已获维护方确认，根许可及桌面署名更新见 [#362](https://github.com/MonsterXia/scrcpy-plus/pull/362)。
+
+同日，按[构建入口](../../script/build.mjs)在内存中组合[桌面声明](../../script/lib/vendor-notices.mjs)与[鸿蒙声明](../../script/lib/harmony-native-notices.mjs)，逐项对照[锁定依赖](../../package-lock.json)的许可原件。三项缺失及验证边界见[复验记录](mit-runbook.md#源码与声明复验)。另见 [MIT 正文](../../LICENSES/MIT.txt)、[AGPL 第 5 条](https://opensource.org/license/agpl-3.0)、[Apache-2.0 第 4 条](https://www.apache.org/licenses/LICENSE-2.0)、[LGPL-2.1 第 6 条](https://opensource.org/license/lgpl-2-1)及 [GitHub 许可识别说明](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)。各组件适用范围仍按来源和实际交付内容核对。
+
+2026-12-13，基线 `94cc7ae0`。补核 [HDC 三个平台的源码目标及 Winpthreads](hdc-distribution-provenance.md#主机源码构建与-windows-运行库)、[Hypium 32 份归档](hypium-provenance.md)、[HOScrcpy 上游加载逻辑和内嵌函数](hoscrcpy-provenance.md)。离线材料见 [HDC 清单](evidence/hdc-sources.tsv)、[Hypium 清单](evidence/hypium-sources.tsv)、[原有设备清单](evidence/harmony-device-sources.tsv)和[视频库复验程序](evidence/hoscrcpy-wheel.py)。[交付核对](harmony-native-audit.md#当前构建和安装)记录本轮实测范围和剩余工作。
+
+2026-12-12，维护方确认已取得 [#87](https://github.com/MonsterXia/scrcpy-plus/pull/87) 与 [#109](https://github.com/MonsterXia/scrcpy-plus/pull/109) 两批原创贡献的 MIT 改授授权。对照 GitHub 合并记录与 `94cc7ae0` 的祖先，核验七对开发提交和两对合并提交的文件树。[对应表及授权边界](external-contributions.md)记录了来源与例外，[随包声明](../../script/lib/vendor-notices.mjs)保留作者署名。授权原件未入库。
+
 2026-12-12，补充 [#359](https://github.com/MonsterXia/scrcpy-plus/pull/359) 的两项并行结果。[设备品牌核查](echo-asset-provenance.md#设备列表的第三方图案)记录 Simple Icons 逐图说明、品牌方资料、文字标签规则和中英文界面复验。[iOS 签名器](ios-signing-migration.md#mit-4-签名器现状)新增 Windows x64 原生 Release 构建及模拟测试结果。仍需核对正式安装版声明与真机行为。
 
 2026-12-12，基线 [#358](https://github.com/MonsterXia/scrcpy-plus/pull/358) 的 `c1078a43`。维护方授权调整项目自有实现的许可，范围见[根许可](../../LICENSE)。保留原版 [AGPL](../../LICENSES/AGPL-3.0.txt) 和适用的第三方条款。依据七次提交、路径沿革和实质留存登记[外部贡献](external-contributions.md)。[GitHub 的改授说明](https://opensource.guide/legal/)用于区分项目授权与其他权利人的贡献。未将 Git 账号视作权属凭据。

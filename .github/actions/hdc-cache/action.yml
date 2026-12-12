@@ -1,0 +1,11 @@
+name: Cache OpenHarmony HDC
+description: Reuse only the pinned SDK host tool and its original USB library
+runs:
+  using: composite
+  steps:
+    # Public repository caches are readable from forks. Keep persistence opt-in.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: vars.CACHE_OPENHARMONY_HDC == 'true'
+      with:
+        path: resources/hdc-cache
+        key: hdc-sdk-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vendor/harmony-host/sdk.json', 'vendor/harmony-host/members.json') }}
