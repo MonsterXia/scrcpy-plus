@@ -6,15 +6,20 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import lockfile from 'proper-lockfile'
-import { extract } from '@electron-internal/extract-zip'
 import { hostUsbInputs, installHostUsb } from './lib/host-libusb.mjs'
 import { extractPinnedMembers } from './lib/pinned-zip.mjs'
 import { prepareNativeResources } from './native-video-resources.mjs'
 import sdk from '../vendor/harmony-host/sdk.json' with { type: 'json' }
 import members from '../vendor/harmony-host/members.json' with { type: 'json' }
+import video from '../vendor/native-video/manifest.json' with { type: 'json' }
 
 const run = promisify(execFile)
-const mirror = 'https://raw.githubusercontent.com/liriliri/electron-resources'
+// Retire only unmodified members of the old mirror ZIP during cache migration.
+const legacyKit = {
+  'README.md': '4a99a2b2c8d9ae9a28dc1fa46b077471b008a1ac517fe364f5365c6fdb0d7b7f',
+  'minUiTestVersion.txt': '9b8c47136e702c03553d29f63429e309abf873363aa304f8dcf3ea7c7fe216da',
+  'uitest_agent_v1.1.0.so': 'ab6ce651dea56af00cff98907856a6a640ab0f63f0c911ed1c67be957fa91c5b',
+}
 
 export function deviceArchives(platform, arch) {
   const target = `${platform === 'win32' ? 'win' : 'mac'}-${arch}`
@@ -30,13 +35,20 @@ export function deviceArchives(platform, arch) {
     },
     {
       directory: 'uitestkit_sdk',
-      url: `${mirror}/dfb80bfedac4b7cd05fd8fd5eca99a4acf38d0f7/echo/uitestkit_sdk-1.1.0.zip`,
-      sha256: '6788c9859eab844adc70b80368fc45639aa73d3d551728913bf570d16f4b6187',
+      version: '1.1.3',
+      url: video.wheel.url,
+      sha256: video.wheel.sha256,
+      size: video.wheel.size,
+      sourcePaths: {
+        'uitest_agent_v1.1.3.so': 'devicetest/res/prototype/native/uitest_agent_v1.1.3.so',
+        'xdevice-devicetest-LICENSE': 'xdevice_devicetest-26.0.0.500.dist-info/licenses/LICENSE',
+      },
+      sizes: { 'uitest_agent_v1.1.3.so': 149685, 'xdevice-devicetest-LICENSE': 10174 },
     },
   ]
 }
 
-async function installDirectory(destination, previous, unpacked) {
+async function installDirectory(destination, previous, unpacked, retired = {}) {
   const existing = await fs.readdir(destination, { withFileTypes: true }).catch(missing)
   if (existing) {
     // Reserve the obsolete ZIP name during the overlay. Let the filesystem
@@ -44,6 +56,8 @@ async function installDirectory(destination, previous, unpacked) {
     const obsolete = path.join(unpacked, path.basename(destination) + '.zip')
     await fs.writeFile(obsolete, '', { flag: 'wx' })
     for (const entry of existing) {
+      if (Object.hasOwn(retired, entry.name) &&
+          await verifiedFiles(destination, { [entry.name]: retired[entry.name] })) continue
       const target = path.join(unpacked, entry.name)
       if (await fs.lstat(target).catch(missing)) {
         if (entry.isDirectory()) throw new Error(`Expected a resource file: ${entry.name}`)
@@ -139,10 +153,28 @@ export async function prepareArchive(root, descriptor) {
 
     await fs.rm(staging, { recursive: true, force: true })
     const installed = { ...(descriptor.members ?? members[sha256]) }
+    if (!target) {
+      const names = Object.keys(descriptor.sizes ?? {})
+      const paths = descriptor.sourcePaths
+      if (!names.length || names.length !== Object.keys(installed).length ||
+          (paths && (new Set(names.map(file => paths[file])).size !== names.length ||
+            names.some(file => !paths[file]))) ||
+          names.some(file => !/^[\w-][\w.-]*$/.test(file) || !Object.hasOwn(installed, file))) {
+        throw new Error('Missing or invalid UITest kit member pins')
+      }
+    }
     if (target === 'win-x64') {
       for (const input of await hostUsbInputs(target)) installed[input.name] = input.sha256
     }
-    if (Object.keys(installed).length && await verifiedFiles(destination, installed, target?.startsWith('mac-'))) return
+    if (Object.keys(installed).length && await verifiedFiles(destination, installed, target?.startsWith('mac-'))) {
+      // An older checkout can overlay its ZIP on a valid wheel cache. Stay offline.
+      if (directory === 'uitestkit_sdk') {
+        for (const [file, hash] of Object.entries(legacyKit)) {
+          if (await verifiedFiles(destination, { [file]: hash })) await fs.unlink(path.join(destination, file))
+        }
+      }
+      return
+    }
 
     await fs.mkdir(staging, { mode: 0o700 })
     const zip = path.join(staging, 'download.zip')
@@ -160,12 +192,20 @@ export async function prepareArchive(root, descriptor) {
     }
     const unpacked = path.join(staging, 'files')
     await fs.mkdir(unpacked)
+    let wheel
     if (target) await prepareHdc(root, staging, unpacked, descriptor, download)
     else {
-      await download()
-      await extract(zip, { dir: unpacked })
+      // The SDK JAR and the wheel contain different agents with the same version.
+      // Select the exact ARM64 member and its accompanying wheel license.
+      const wanted = new Map(Object.entries(installed).map(([file, sha256]) =>
+        [descriptor.sourcePaths?.[file] ?? file, { file, sha256, size: descriptor.sizes[file] }]))
+      wheel = await download()
+      for (const { file, bytes } of extractPinnedMembers(wheel, wanted)) {
+        await fs.writeFile(path.join(unpacked, file), bytes, { flag: 'wx', mode: 0o644 })
+      }
     }
-    await installDirectory(destination, previous, unpacked)
+    await installDirectory(destination, previous, unpacked, directory === 'uitestkit_sdk' ? legacyKit : undefined)
+    return wheel
   } finally {
     try {
       await fs.rm(staging, { recursive: true, force: true })
@@ -177,8 +217,8 @@ export async function prepareArchive(root, descriptor) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = fileURLToPath(new URL('../resources', import.meta.url))
-  for (const archive of deviceArchives(process.platform, process.arch)) {
-    await prepareArchive(root, archive)
-  }
-  await prepareNativeResources()
+  const [host, agent] = deviceArchives(process.platform, process.arch)
+  await prepareArchive(root, host)
+  const wheel = await prepareArchive(root, agent)
+  await prepareNativeResources(undefined, undefined, { wheel })
 }

@@ -328,7 +328,7 @@ Echo 本轮已启动的工作见[近期合入记录](#近期合入记录)。未�
 
 ## 设备资源准备
 
-2026-12-13，HDC 已切换到 [OpenHarmony SDK 官方预编译件](hdc-distribution-provenance.md#官方预编译-hdc)。下表中三份 HDC 镜像和对应测试记录保留作历史对照。uitestkit 仍使用原固定归档。
+2026-12-13，HDC 已切换到 [OpenHarmony SDK 官方预编译件](hdc-distribution-provenance.md#官方预编译-hdc)。[Hypium 1.1.3](harmony-device-provenance.md#当前供货路径) 和六个视频库共用固定的华为云 wheel。下表四份 ZIP 和对应测试记录保留作历史对照。
 
 ### 早期设备归档
 

@@ -19,7 +19,7 @@ export async function validateNativeResources(directory, manifest, noticeSource 
   }
 }
 
-export async function prepareNativeResources(archivePath, directory = path.join(root, 'resources/native-video')) {
+export async function prepareNativeResources(archivePath, directory = path.join(root, 'resources/native-video'), { wheel } = {}) {
   const manifest = JSON.parse(await fs.readFile(path.join(source, 'manifest.json'), 'utf8'))
   if (!archivePath) {
     try { await validateNativeResources(directory, manifest); return } catch { /* prepare a complete verified set */ }
@@ -29,6 +29,9 @@ export async function prepareNativeResources(archivePath, directory = path.join(
     const stat = await fs.stat(archivePath)
     if (![manifest.size, manifest.wheel.size].includes(stat.size)) throw new Error('Native archive integrity check failed')
     archive = await fs.readFile(archivePath)
+  } else if (wheel) {
+    // Reuse the agent download on cold init. extractNativeLibraries verifies it independently.
+    archive = wheel
   } else {
     const response = await fetch(manifest.wheel.url, { signal: AbortSignal.timeout(120000) })
     if (!response.ok || !response.body) throw new Error(`Native resource download failed: HTTP ${response.status}`)

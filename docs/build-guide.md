@@ -10,7 +10,7 @@ Windows 打包还需 Python 3.11+、Git、Visual Studio 的 MSVC x86/x64 C++ 工
 
 当前布局的干净检出、完整测试、本地 Windows 打包启动和三平台 CI 证据见[依赖源码迁移记录](maintenance/dependency-sources.md)。当前 Plus 仅由原生 arm64 runner 验证 macOS 构建、DMG 安装与启动，Intel Mac 不再支持；没有新增 macOS 本机人工走读或真机验收。迁移前的 [M3-3](maintenance/M3-3.md)及[复核记录](maintenance/M3-3-release-guide.md)保留为历史记录，不作为当前目录和命令的操作入口。
 
-准备 Git、npm，以及 Node.js **22.22.2 或更新的 22.x**、24.15.0 或更新的 24.x，或 26 及以上版本。CI 使用 Node 22。设备资源准备使用 PATH 中的 curl 和锁文件中的 ZIP 解包器。构建需要联网获取通用 npm 工具链、HDC/uitestkit 和打包所需 Electron 资源。资源脚本提供 Windows 和 macOS 两条流程。Linux CI 运行测试和 lint。
+准备 Git、npm，以及 Node.js **22.22.2 或更新的 22.x**、24.15.0 或更新的 24.x，或 26 及以上版本。CI 使用 Node 22。鸿蒙设备资源准备使用 PATH 中的 curl 和[仓内 ZIP 成员提取器](../script/lib/pinned-zip.mjs)。构建需要联网获取通用 npm 工具链、HDC/uitestkit 和打包所需 Electron 资源。资源脚本提供 Windows 和 macOS 两条流程。Linux CI 运行测试和 lint。
 
 在独立目录执行以下操作，保留本仓库锁文件及 vendor 源码。不要共用其他任务的可写 `node_modules`、`dist` 或 `release`。
 
@@ -49,7 +49,9 @@ Windows x64 的 `resources/hdc` 使用官方 `hdc.exe` 加项目重建的 DLL �
 
 GitHub Actions 的[跨作业缓存](../.github/actions/hdc-cache/action.yml)默认关闭。[GitHub 缓存访问规则](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)允许来自 fork 的 PR 读取基分支缓存。确认共享范围后，维护者可设置仓库变量 `CACHE_OPENHARMONY_HDC=true`。缓存按系统、架构和锁定清单区分，恢复后仍逐文件校验。
 
-UITest 代理 `uitest_agent_v1.1.0.so` 从单独的固定归档安装到 `resources/uitestkit_sdk`。旧检出更新后请重新执行 `npm run init`。下载、校验或解包失败时脚本退出，保留该目录的旧缓存。检查网络和代理配置后重试，构建会拒绝过期文件。
+`npm run init` 从[华为云 xdevice-devicetest 26.0.0.500 wheel](../vendor/native-video/manifest.json)准备 ARM64 代理 `uitest_agent_v1.1.3.so` 和 `xdevice-devicetest-LICENSE`，写入 `resources/uitestkit_sdk`。先核对归档长度和 SHA-256，再逐项核对路径、长度和摘要。首次初始化将同一份下载交给视频准备器独立核验。HOScrcpy SDK 中同版本号的另一份代理不会被采用。
+
+旧检出更新后请重跑 `npm run init`，单独使用投屏探针前还需 `npm run build:vendor`。下载或核验失败会保留原缓存，构建拒绝缺失或过期的资源。升级时只清理与旧 ZIP 原件相符的三项遗留文件。其他本地文件不进入随包目录。代理及视频库的来源、声明和离线回放见[设备组件复验](maintenance/harmony-native-audit.md#任务-d-设备组件复验)。
 
 ## 编译、检查与打包
 

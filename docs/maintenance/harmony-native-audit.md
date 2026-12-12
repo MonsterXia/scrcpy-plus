@@ -1,5 +1,50 @@
 # 鸿蒙原生资源交付核对
 
+## 任务 D 设备组件复验
+
+2026-12-13，基线 `10fcf956`，实现 `3833513d`、`f1e4195b`。**生产代理切换为华为云 ARM64 1.1.3，六个视频库和选择顺序不变。** 本轮在 Windows x64 验证了原件、初始化升级、装配与离线回放。拆分交付授权、正式安装包和真机仍待验。
+
+| 验收项 | 本轮证据 | 待核实范围 |
+| --- | --- | --- |
+| [Hypium](hypium-provenance.md#内嵌-cjson) | 当前 wheel、缓存和暂存代理的 SHA-256 均以 `6a76d604` 开头。独立保留 wheel 许可，声明列出内嵌 cJSON 1.7.18 的版本参数及 MIT 原文。旧 ZIP 三个成员与两平台 dev.5 记录分别对照。 | wheel 的许可文件未逐项说明独立 ELF 及其内嵌材料的适用范围。需核准第三方随包分发与设备端复制。 |
+| [HOScrcpy](hoscrcpy-provenance.md#sdk-与桌面部署对照) | 六个 ELF 在固定 wheel、SDK JAR、准备目录及历史两平台记录中匹配。核对了两个客户端的单库选择、传输及协议证据，补入 gRPC、OpenHarmony 对照署名和 libc++ 许可。 | 仍需逐库构建输入、第三方材料及适用通知，确认拆出随桌面分发、改名及复制到手机的依据。 |
+| 设备和应用 | 本机 HDC 3.2.0f 在独立回环端口 29841 返回 `[Empty]`，hdckit 枚举 0 台，已关闭该服务。未发现可用的 DevEco 模拟器。 | 未在本提交运行模拟器、真机或正式安装包。历史 [1.1.3 模拟器](hypium-device-agent.md#arm64-113-在-uitest-6023-上的实测)及[视频真机](native-video-deployment.md)结果各限于原记录的版本和设备。 |
+
+### 原件与回放
+
+用 Windows x64、Node.js 24.24.0、npm 11.21.3、Python 3.13.5，独立工作树及专用 npm 缓存。先以 `npm version --json` 确认 npm 使用的 Node 版本，再运行 `npm ci --no-audit --no-fund` 和 `npm run init`。切换前已按锁文件安装，切换后依赖和锁文件未变。用 `npm run build:vendor` 重编 hdckit。`npm run init` 从华为云下载固定 wheel，将原有 1.1.0 三文件缓存换为 1.1.3 代理与许可。再次执行命中缓存。
+
+1. 按[原 18 份清单](harmony-device-provenance.md#离线复验)及[补充的 28 份清单](hypium-provenance.md#离线复验)获取归档，使用 TSV 文件名。两个核验程序分别检查 18 和 32 份，其中 4 份重复。检查 74 条 wheel RECORD 和 dev.5 两平台摘要。另核对 9 份 cJSON 参考原件、[27 份头文件及配套资料和十份许可原件](hoscrcpy-provenance.md#复验)。内存翻转音频和 gRPC 头、LLVM 许可、SDK JAR、cJSON 头和仓内 cJSON 许可各一位，六例均被拒绝。
+2. 设置下面的环境变量后，[代理安装测试](../../test/hdckit-agent-install.test.cjs)将历史 ZIP 和生产 wheel 中固定摘要的两份代理作为普通文件。Git for Windows 的 `usr/bin/sh.exe` 在临时目录执行 hdckit 生成的检查和发布命令，模拟 HDC 上传和 `pidof`。冷装、上传中断保留旧版、重试升级、发布应答丢失后重入、回退旧客户端不降级等测试通过。高层会阻止在同一 HDC 端点重放结果未确认的写入。缺少 Git sh 的 Windows 环境会跳过对应的 shell 用例。
+3. [视频部署测试](../../test/native-video-deployment.test.cjs)分别调用实际准备器导入 wheel 和 SDK。冷启动还复用代理下载的 wheel，视频准备器拒绝被改动的归档及未显式指定为离线来源的 SDK。模拟前五项加载失败、第六项可用，逐项核对发送文件、远端校验路径、启动名称和清理顺序。这里的设备响应和帧均由夹具提供，未在主机上加载 ELF。用例中的第六项成功仅用于走遍六条分支。
+
+只重放这两组测试需要 `uitestkit_sdk-1.1.0.zip`、`xdevice_devicetest-26.0.0.500-py3-none-any.whl` 和 `hosScrcpy-1.0.18-beta.jar`。在独立 PowerShell 终端中将 `$folder` 指向归档目录。
+
+```powershell
+$env:SCRCPY_PLUS_HARMONY_DEVICE_ARCHIVES = (Resolve-Path $folder).Path
+node --test --test-concurrency=1 test/hdckit-agent-install.test.cjs test/native-video-deployment.test.cjs
+Remove-Item Env:SCRCPY_PLUS_HARMONY_DEVICE_ARCHIVES
+```
+
+### 装配和回归
+
+在独立目录用 `prepareArchive` 将同一固定 wheel 的 URL 指向本地文件，验证首次导入、过期文件替换和移除下载来源后的缓存复用。两种视频输入输出的十个文件逐项相同。用 [stageHarmonyResources 和 verifyStagedHarmonyResources](../../script/lib/harmony-host-resources.mjs) 装配 Windows 资源，[审计](../../script/audit-harmony-native.mjs)的 13 项通过，报告保留 `redistribution: unverified`。对暂存副本的七个 ELF 分别在偏移 4096 翻转一位，每次封装检查和审计都拒绝，恢复后再验通过。主机 USB 的四项内容由独立检查负责，本轮未复验。
+
+按 [build.mjs](../../script/build.mjs) 的拼接方式，将 `vendorNotices(root)`、换行及 `harmonyNativeNotices(root, platform, arch)` 写入临时目录的 `THIRD_PARTY_NOTICES.txt`。用锁定的 `@electron/asar` 的 `createPackage`、`extractFile` 逐目标封装读回，核对整份文本与代理、视频的四项原文。下表仅为本次 Windows 上模拟目标的声明文件，通用声明改变后摘要会变化。
+
+| 目标 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| win32-x64 | 324380 | `8f66e3cdb83682035bf08923589bd5543c86651a210c613325dda2460532e246` |
+| darwin-arm64 | 320784 | `4582af7507e93f284551081a3ecc31878c471fbf1742f2836127fe8753d3e309` |
+| darwin-x64 | 320782 | `c09cc228925ce9a28d9fb9fb953ae81ee6c1fd5ffd42d765dd9830e47833eb7e` |
+
+- 原件回放 53 项通过，包含上述两个测试文件中的常规用例。另跑 47 个定向测试文件，536 项通过、3 项因 POSIX 权限或 shell 条件跳过。覆盖控制、JPEG 与 H.264 切换、视频断线重试、设备变更和安装检查。Windows 使用 Git sh 和本地回环，限制 Node 测试并发为 4。
+- [旧守护恢复](../../test/uitest-connection.test.cjs)通过实际控制类与模拟设备响应验证。替换文件缺失、摘要不符、后台预热或 8012 有其他客户端时不打断旧服务。前台确认空闲后才恢复所记录的进程、安装 1.1.3 并复用转发。再次连接不重装。同族较新补丁仍按版本复用，不能据此推断设备已有文件与随包文件逐字节相同。
+- `node --test --test-concurrency=4 test/*.test.cjs` 通过 2,931 项、跳过 18 项。`node script/test-licia.mjs` 和追加 `--fallback` 各通过 606 项、4 项待测。各轮有重叠，不相加。
+- `npm run lint`、`npm run check:i18n`、`npm run check:types`、`npm run build:main` 通过。Vite 6.4.6 产物含生产代理和六库的完整摘要，未包含旧镜像 1.1.0 摘要。三个投屏探针和模拟器探针仅通过语法检查。
+
+下一轮在明确授权范围后，用专用真机分别验冷启动和已有服务，核对设备端实际摘要、触控、文字读回、布局、JPEG 重开、H.264 首帧和回退。用同一提交的两平台安装版验全新安装、旧版升级及回退，再验 USB 拔插和无线中断后重新连接、旧进程及端口和文件清理。记录系统、架构、UITest 版本与实际选中的库。
+
 ## 当前构建和安装
 
 2026-12-13，基线 `94cc7ae0`。构建从三个资源目录读取清单中的普通文件，将核验过的字节写到干净的暂存目录。多余的本地缓存文件不会进入暂存。封装前核对三个目录的完整成员集合和 SHA-256。本轮把视频目录纳入和 HDC、Hypium 相同的[检查流程](../../script/lib/harmony-host-resources.mjs)，补入 [wheel 许可](../../vendor/native-video/xdevice-devicetest-LICENSE)。
@@ -8,7 +53,7 @@
 - [macOS 安装检查](../../script/check-macos-install.mjs)对从 DMG 安装或升级的应用运行 `--signed-hdc`，以初始化缓存的 HDC 为签名前原件。HDC 和 libusb 核验通过后才允许清理 HDC 进程。
 - [安装烟测](../../script/smoke-app.mjs)另核对 ASAR 中的完整声明。主机线程库和视频库依赖的对照许可随声明交付。脚本通过不能说明再分发许可已核准。
 
-2026-12-13 切换到[官方 HDC 3.2.0f](hdc-distribution-provenance.md#官方预编译-hdc)后，重新装配 Windows x64、macOS arm64 和 macOS x64 的隔离目录。Windows 审计 14 项并独立核对 4 项重建库材料，两个 Mac 目标各核对 15 项。三份临时 ASAR 声明读回均与生成文本一致，包含选中归档的 NOTICE 摘要及 HDC 和 libusb 许可原文。Windows 实测隔离端口服务及空列表。Mac 尚待运行[专项检查](../../.github/workflows/hdc-libusb.yml)。旧 `dist` 和正式安装包不在本轮验证范围内。
+2026-12-13，[官方 HDC 3.2.0f](hdc-distribution-provenance.md#官方预编译-hdc) 与旧代理 1.1.0 的组合已经在以下目标复验。重新装配 Windows x64、macOS arm64 和 macOS x64 的隔离目录。当时 Windows 审计 14 项并独立核对 4 项重建库材料，两个 Mac 目标各核对 15 项。三份临时 ASAR 声明读回均与生成文本一致，包含选中归档的 NOTICE 摘要及 HDC 和 libusb 许可原文。Windows 实测隔离端口服务及空列表。Mac 尚待运行[专项检查](../../.github/workflows/hdc-libusb.yml)。旧 `dist` 和正式安装包不在本轮验证范围内。
 
 ### 切换官方 HDC 之前
 
@@ -43,7 +88,7 @@ node --test test/audit-harmony-native.test.cjs
 
 | 来源 | 比对内容 |
 | --- | --- |
-| [初始化归档](../../script/resources.mjs)和[镜像成员表](../../vendor/harmony-host/members.json) | 复用 [harmonyMembers](../../script/lib/harmony-host-resources.mjs) 的平台映射。逐字节摘要核对 HDC 和 Hypium 1.1.0 的代理、最低 UITest 版本与说明，macOS 暂存还包括原装共享库。 |
+| [初始化归档](../../script/resources.mjs)和[成员表](../../vendor/harmony-host/members.json) | 复用 [harmonyMembers](../../script/lib/harmony-host-resources.mjs) 的平台映射。逐字节摘要核对 HDC、Hypium 1.1.3 及 wheel 许可。报告列出 wheel 内的确切路径。macOS 暂存还包括原装共享库。 |
 | [HOScrcpy 清单](../../vendor/native-video/manifest.json) | 按长度及 SHA-256 核对六个 ELF。将交付的 manifest、README、HOScrcpy LICENSE 和 wheel 许可与仓内原件比对。两种归档的对照证据见[设备来源](harmony-device-provenance.md)。 |
 | [重建 libusb 输入](../../script/lib/host-libusb.mjs) | Windows 和 macOS 重签模式将库和三份重建材料列于 `separateLibusbCheck`。本脚本只核对这四项的名称和普通文件类型，内容与加载验收由原有安装流程负责。 |
 
