@@ -29,7 +29,7 @@ node --test test/android-server-delivery.test.cjs test/android-server-build.test
 每次成功产生独立的 `android-server-*/` 目录。将整个目录与目标安装器、安装器摘要和对应仓库提交一起封存。
 
 - `verified.json` 包含两个来源树的逐文件 SHA-256、变化路径、补丁摘要、ASAR 和随包材料摘要、重建结果、构建脚本及 SDK 文件摘要、Node 和 Java 版本。树摘要取相对路径按字典序排列、以正斜杠分隔的路径到文件摘要映射，经 `JSON.stringify` 后计算 SHA-256。忽略空目录和权限位，拒绝链接。升级上游或修改补丁时应重新核对两棵树的差异后更新固定值。
-- `upstream/` 保留导出的原始 server 和 LICENSE。`server.patch` 只涉及 `server/`。将 `upstream/server` 复制到空目录下的 `server/`，在该目录执行 `git apply -p1 /绝对路径/server.patch` 可独立重放。
+- `upstream/` 保留导出的原始 server 和 LICENSE。`server.patch` 只涉及 `server/`。将 `upstream/server` 复制到空目录下的 `server/`，在包含 `server/` 的父目录执行 `git -c core.autocrlf=false apply -p1 /绝对路径/server.patch` 可独立重放。
 - `rebuild/` 包含重放后源码、仓内 SOURCE 和 LICENSE、两个构建脚本及输出。使用相同的 `JAVA_HOME`、`ANDROID_HOME`、`ANDROID_BUILD_TOOLS` 和 `ANDROID_PLATFORM`，进入该目录执行 `node script/build-platform-backends.mjs` 可再编译。JDK、SDK 和桌面安装器需另行保留。
 
 ## 来源与差异
@@ -51,5 +51,7 @@ macOS 27.2.1 arm64，Node 22.22.3，Git 2.54.0，OpenJDK 21.0.11，Android 35、
 | 随包和重建的 scrcpy-server，92,722 字节 | `13a028e7cff3bebd4399d2a41feec476621dfbcdeb7049c7e70d70ac517738d6` |
 
 构建目录通过 USB 安装检查。从 ZIP 单独解出的 ASAR、`platform-backends.json` 和 `android/` 三个文件与构建目录逐项一致。使用解出的文件独立通过补丁重放和服务端重建。另在临时副本中翻转服务端一个字节并同步重算清单摘要，随包元数据检查仍通过，重建比对拒绝该副本并清理输出。52 项定向回归通过，含合成 ASAR、伪造修订和许可、补丁增删改、错误上游和编译参数夹具。
+
+`npm run lint`、`npm run check:types` 和文档链接检查通过。本机沙箱内 `npm test` 的应用测试 2,478 项通过、339 项失败、6 项跳过，未进入 Licia 两种模式。323 项直接报告本机回环监听权限错误，另有浏览器启动、端口映射、视频和时序等失败。允许回环监听后单独复跑 `node --test test/android-local-server.test.cjs` 通过 8/8。全量结果需在独立 CI 环境核实。
 
 本轮未操作设备，未验证 Windows 原生包、正式签名包、公开附件或跨 JDK 复现。重建差异须在相同工具链下排查，不应放宽为只比较文件名或解压后的单个成员。
