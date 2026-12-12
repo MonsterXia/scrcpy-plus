@@ -1,0 +1,89 @@
+{
+  "bitflags": {
+    "version": "1.3.2",
+    "checksum": "bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a",
+    "license": "MIT/Apache-2.0",
+    "repository": "https://github.com/bitflags/bitflags",
+    "revision": "ed185cfb1c447c1b4bd6ac021c9ec3bb02c9e2f2",
+    "files": {
+      "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "bitflags-LICENSE-MIT": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+    }
+  },
+  "byteorder": {
+    "version": "1.5.1",
+    "checksum": "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816",
+    "license": "Unlicense OR MIT",
+    "repository": "https://github.com/BurntSushi/byteorder",
+    "revision": "26fab7072f690578170fec7dc1563d8a7b0e15a6",
+    "files": {
+      "byteorder-COPYING": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f",
+      "byteorder-LICENSE-MIT": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
+      "byteorder-UNLICENSE": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+    }
+  },
+  "cfg-if": {
+    "version": "1.0.5",
+    "checksum": "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/rust-lang/cfg-if",
+    "revision": "8b0a2b0fc1fa3b3741b9e72895f390cf499fe36f",
+    "files": {
+      "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "cfg-if-LICENSE-MIT": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+    }
+  },
+  "hash32": {
+    "version": "0.3.1",
+    "checksum": "47d60b12902ba28e2730cd37e95b8c9223af2808df9e902d4df49588d1470606",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/japaric/hash32",
+    "revision": "d44eb33a01be4582669d9a1fa3f7c58455a21de9",
+    "files": {
+      "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "hash32-LICENSE-MIT": "c986bcdb83103d4ddf58aeb7b5302359782e54dc4eea14a0cc27c62dcbd50729"
+    }
+  },
+  "heapless": {
+    "version": "0.9.4",
+    "checksum": "411fdef4df93751117bd9ef8caa0e7f99c65dafec5bd84313eb8e2fdd75e32f2",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/rust-embedded/heapless",
+    "revision": "e1b4a3f3cf37240d30ae497016095f36441289e7",
+    "files": {
+      "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "heapless-LICENSE-MIT": "035e70219855119df4273b3c5b97543ae82e0dd60c520416e759107c602f651b"
+    }
+  },
+  "managed": {
+    "version": "0.8.0",
+    "checksum": "0ca88d725a0a943b096803bd34e73a4437208b6077654cc4ecb2947a5f91618d",
+    "license": "0BSD",
+    "repository": "https://github.com/m-labs/rust-managed.git",
+    "revision": "eb8a2624bb210c42ef6e644b92b083e1309c7f77",
+    "files": {
+      "managed-LICENSE-0BSD.txt": "cd29cb316eb7a949599133073c5f5fc8d75d19ed21bdae8b0d4d1c32c5ccf117"
+    }
+  },
+  "smoltcp": {
+    "version": "0.14.0",
+    "checksum": "b6f8b28ad56c6e35524a37dd492af5d1a47e31e1a4d175cd12f89c075f01980f",
+    "license": "0BSD",
+    "repository": "https://github.com/smoltcp-rs/smoltcp.git",
+    "revision": "cbfe05f835cfc75bf781addc1c0eb2e1a0df1ea3",
+    "files": {
+      "smoltcp-LICENSE-0BSD.txt": "beb2cad88fab8447f7975564e21f9506e733e14c344836f146fa02e811216694"
+    }
+  },
+  "stable_deref_trait": {
+    "version": "1.2.1",
+    "checksum": "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/storyyeller/stable_deref_trait",
+    "revision": "30002b4228f7cdee309217b6bf6eee099dda0b00",
+    "files": {
+      "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "stable_deref_trait-LICENSE-MIT": "5e05b024f653a5ce199e77cbbbd42fb5553562ec714b819421ed0c3e552a75d7"
+    }
+  }
+}

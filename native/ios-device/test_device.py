@@ -3,6 +3,19 @@ from device import validate_request, select_runner, profile_expiry
 from datetime import datetime, timezone
 
 class DeviceTests(unittest.TestCase):
+    def test_pairing_error_uses_service_reply_instead_of_exception_class_name(self):
+        from device import error_code
+        from usb_services import DeviceServiceError, lockdown_reply
+
+        class NotPairedError(Exception):
+            pass
+
+        with self.assertRaises(DeviceServiceError) as failure:
+            lockdown_reply({'Error': 'UserDeniedPairing'})
+        self.assertEqual(error_code(failure.exception), 'trust-computer')
+        self.assertEqual(error_code(Exception('Pairing failed')), 'trust-computer')
+        self.assertEqual(error_code(NotPairedError()), 'device-error')
+
     def test_coredevice_launch_denial_preserves_underlying_reason(self):
         from device import core_launch_error
         from core_launch import LaunchDenied
@@ -99,33 +112,22 @@ class DeveloperImageTests(unittest.IsolatedAsyncioTestCase):
                 await device.operate(request)
                 self.assertEqual(start.await_count, 3)
 
-    async def test_start_routes_mount_to_tunnel_only_when_required(self):
+    async def test_only_confirmed_mount_skips_full_check(self):
         import device
-        from contextlib import ExitStack
-        from unittest.mock import AsyncMock, patch
-        from pymobiledevice3.exceptions import RSDRequiredError
+        from unittest.mock import patch
 
-        serial, bid = '01234567', 'runner'
-        request = {'op': 'start', 'udid': serial, 'bundleId': bid}
-        for needs_tunnel, read_error in [(False, None), (True, None), (False, TimeoutError()), (False, EOFError())]:
-            with self.subTest(needs_tunnel=needs_tunnel, read_error=read_error), ExitStack() as stack:
-                lockdown = AsyncMock()
-                connect = stack.enter_context(patch('pymobiledevice3.lockdown.create_using_usbmux', return_value=lockdown))
-                probe = stack.enter_context(patch('device.has_mounted_personalized_image', return_value=False,
-                                                  side_effect=read_error))
-                stack.enter_context(patch('device.inspect', return_value={
-                    'availability': 'absent', 'busy': False, 'ready': False,
-                    'installed': True, 'developerMode': True}))
-                mount = stack.enter_context(patch('device.ensure_developer_image'))
-                if needs_tunnel:
-                    mount.side_effect = RSDRequiredError(serial, '27.2.1')
-                start = stack.enter_context(patch('device.start_runner', return_value={'ready':True}))
+        request = dict(op='start', udid='01234567', bundleId='runner')
+        status = dict(availability='absent', busy=False, ready=False, installed=True, developerMode=True)
+        for mounted, error in [(True, None), (False, None), (False, TimeoutError()), (False, EOFError()),
+                               (False, ConnectionResetError()), (False, BrokenPipeError())]:
+            with (self.subTest(mounted=mounted, error=error), patch('device.emit'),
+                  patch('device.inspect', return_value=status),
+                  patch('device.has_mounted_personalized_image', return_value=mounted, side_effect=error) as probe,
+                  patch('device.start_runner', return_value={'ready': True}) as start):
                 result = await device.operate(request)
                 self.assertTrue(result['ready'])
-                probe.assert_awaited_once_with(serial)
-                connect.assert_awaited_once_with(serial=serial, connection_type='USB', autopair=False)
-                mount.assert_awaited_once_with(lockdown.__aenter__.return_value)
-                start.assert_awaited_once_with(serial, bid, False, mount_over_rsd=needs_tunnel, expected=None)
+                probe.assert_awaited_once_with(request['udid'])
+                start.assert_awaited_once_with(request['udid'], 'runner', False, prepare_image=not mounted, expected=None)
 
     async def test_cancel_or_pairing_failure_during_ddi_probe_stops_startup(self):
         import asyncio
@@ -136,25 +138,45 @@ class DeveloperImageTests(unittest.IsolatedAsyncioTestCase):
         for error in [asyncio.CancelledError(), device.DeviceServiceError('trust-computer')]:
             with (self.subTest(error=type(error).__name__), patch('device.inspect', return_value=state),
                   patch('device.has_mounted_personalized_image', side_effect=error),
-                  patch('pymobiledevice3.lockdown.create_using_usbmux') as legacy, patch('device.start_runner') as start):
+                  patch('usb_rsd.developer_device') as connect, patch('device.start_runner') as start):
                 with self.assertRaises(type(error)):
                     await device.operate({'op': 'start', 'udid': '01234567', 'bundleId': 'runner'})
-                legacy.assert_not_called()
+                connect.assert_not_called()
                 start.assert_not_called()
 
-    async def test_existing_developer_image_does_not_block_startup(self):
+    async def test_cold_usb_mount_failure_closes_the_selected_route_without_launch(self):
+        import asyncio
         import device
-        from unittest.mock import AsyncMock, patch
-        from pymobiledevice3.exceptions import AlreadyMountedError
-        with patch('pymobiledevice3.services.mobile_image_mounter.auto_mount', new=AsyncMock(side_effect=AlreadyMountedError())):
-            await device.ensure_developer_image(object())
+        from contextlib import nullcontext
+        from unittest.mock import Mock, patch
 
-    async def test_other_mount_failures_still_block_startup(self):
-        import device
-        from unittest.mock import AsyncMock, patch
-        with patch('pymobiledevice3.services.mobile_image_mounter.auto_mount', new=AsyncMock(side_effect=RuntimeError('mount failed'))):
-            with self.assertRaisesRegex(RuntimeError, 'mount failed'):
-                await device.ensure_developer_image(object())
+        status = dict(availability='absent', busy=False, ready=False, installed=True, developerMode=True)
+        for version, failure in [('16.7', RuntimeError('mount failed')), ('17.4', asyncio.CancelledError()),
+                                 ('26.4', device.DeviceServiceError('trust-computer'))]:
+            with (self.subTest(version=version, failure=failure), patch('device.emit') as emit,
+                  patch('device.inspect', return_value=status),
+                  patch('device.has_mounted_personalized_image', return_value=False),
+                  patch('usb_rsd.developer_device') as connect, patch('usb_rsd._usb_tunnel') as tunnel,
+                  patch('ddi_mount.ensure_developer_image', side_effect=failure) as mount,
+                  patch('device.wda_status') as probe, patch('dtx_connection.DvtProvider') as dvt):
+                lockdown = connect.return_value.__aenter__.return_value
+                lockdown.product_version = version
+                rsd = Mock(services={'com.apple.instruments.dtservicehub': 123, 'com.apple.coredevice.appservice': 234})
+                tunnel.return_value.__aenter__.return_value = Mock(return_value=nullcontext(rsd))
+                with self.assertRaises(type(failure)) as caught:
+                    await device.operate(dict(op='start', udid='01234567', bundleId='runner'))
+                self.assertIs(caught.exception, failure)
+                remote = None if version == '16.7' else rsd
+                mount.assert_awaited_once_with(lockdown, rsd=remote)
+                connect.return_value.__aexit__.assert_awaited_once()
+                emit.assert_called_once_with({'event': 'phase', 'phase': 'mounting'})
+                if version == '16.7':
+                    tunnel.assert_not_called()
+                else:
+                    tunnel.assert_called_once_with(lockdown)
+                    tunnel.return_value.__aexit__.assert_awaited_once()
+                probe.assert_not_awaited()
+                dvt.assert_not_called()
 
 
 class StatusProbeTests(unittest.IsolatedAsyncioTestCase):
@@ -197,7 +219,7 @@ class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
             'launchSuspendedProcessWithDevicePath:bundleIdentifier:environment:arguments:options:',
             '', 'runner', environment, [], {'StartSuspendedKey': False, 'KillExisting': True, 'ActivateSuspended': True})
 
-    async def run_launch(self, statuses, version='27.0', recovering=False, mount_over_rsd=False, expected=None,
+    async def run_launch(self, statuses, version='27.0', recovering=False, prepare_image=False, expected=None,
                          core_reply=None):
         import device
         from unittest.mock import AsyncMock, Mock, patch
@@ -215,13 +237,12 @@ class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
               patch('device.asyncio.sleep', new=AsyncMock())):
             try:
                 result = await device.start_runner('01234567', 'runner', recovering,
-                                                   mount_over_rsd=mount_over_rsd, expected=expected)
+                                                   prepare_image=prepare_image, expected=expected)
             except Exception as error:
                 result = error
-        connect.assert_called_once_with('01234567', mount_over_rsd=mount_over_rsd)
+        connect.assert_called_once_with('01234567', prepare_image=prepare_image)
         tunnel.__aenter__.assert_awaited_once()
         tunnel.__aexit__.assert_awaited_once()
-        self.rsd = rsd
         if version.split('.')[0] != '26' and process.launch.await_count:
             dvt.assert_called_once_with(rsd)
             self.assertIs(dvt.call_args.args[0], rsd)
@@ -239,16 +260,14 @@ class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(request['options']['environmentVariables'], {'USE_IP': '127.0.0.1', 'USE_PORT': '8100'})
         connection.close.assert_awaited_once()
 
-    async def test_mount_required_over_rsd_uses_the_launch_tunnel(self):
-        from unittest.mock import AsyncMock, patch
-        absent = {'availability':'absent','ready':False,'busy':False}
-        ready = {'availability':'available','ready':True,'busy':False,'runnerBundleId':'runner'}
-        with patch('device.ensure_developer_image', new_callable=AsyncMock) as mount:
-            result, process = await self.run_launch([absent, ready], mount_over_rsd=True)
-        self.assertTrue(result['ready'])
-        mount.assert_awaited_once()
-        self.assertIs(mount.await_args.args[0], self.rsd)
-        process.launch.assert_awaited_once()
+    async def test_changed_session_after_image_preparation_blocks_replacement(self):
+        occupied = dict(ready=True, busy=True, runnerBundleId='runner', runnerId='old', sessionId='other')
+        for version in ('26.4', '27.2.1'):
+            result, process = await self.run_launch([occupied], version, prepare_image=True, expected=('old', 'session'))
+            self.assertIsInstance(result, ValueError)
+            self.assertEqual(str(result), 'session-changed')
+            process.launch.assert_not_awaited()
+            process.send_receive_request.assert_not_awaited()
 
     async def test_ios26_waits_for_phone_auth_without_replacing_the_process(self):
         absent={'availability':'absent','ready':False,'busy':False}

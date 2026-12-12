@@ -21,7 +21,7 @@ finally:
 
 **在本分支基线 `c6a6acc4` 中，冷挂载继续使用旧 RSD。** 在 [device.py](../../native/ios-device/device.py) 的 `mount_over_rsd=True` 路径，`runner_rsd` 将挂载标记传给 `usb_rsd`，仅此时延迟导入旧类作为 `discovery`。挂载和启动沿用同一隧道与提供方。锁定版 11.57.1 的 `uses_cryptex_image` 用同一份 iOS 27.2.1 模拟目录核验，目录中 `com.apple.security.cryptexd.remote` 明示支持 `CryptexInstall`。旧 RSD 得到 `True`，本批会话得到 `False`。即使目录中有该服务也不能把新对象直接传给旧 `auto_mount`。本批没有实现远程 lockdown 的 check-in、镜像挂载、个性化或 Cryptex 文件传输。
 
-旧挂载仍依赖原 RSD，冻结检查要求保留此模块。回退时同时恢复原调用方、构建缓存输入和冻结规则，并重建助手。
+后续的[镜像服务接入](ios-ddi-images.md#接入与冻结复验)已使用仓内 RSD。原先的旧挂载分支与强制收集规则同时退出。
 
 ## 契约与来源
 

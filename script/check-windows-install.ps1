@@ -20,6 +20,17 @@ function Install-AtTestPath([string]$package, [string]$mode = 'currentuser', [st
     throw "NSIS installation failed: $($installerProcess.ExitCode)"
   }
 }
+function Assert-InstalledUsbStream {
+  $iosDevice = Join-Path $installDir 'resources/ios-provisioning/device/ios-device.exe'
+  $check = Start-Process -FilePath $iosDevice -ArgumentList '--check-usb-stream' -NoNewWindow -PassThru
+  if (!$check.WaitForExit(60000)) {
+    Stop-Process -Id $check.Id -Force
+    throw 'Installed iOS USB stream check timed out'
+  }
+  if ($check.ExitCode -ne 0) {
+    throw "Installed iOS USB stream check failed: $($check.ExitCode)"
+  }
+}
 if ($env:SCRCPY_PLUS_UPGRADE_BASELINE) {
   Install-AtTestPath $env:SCRCPY_PLUS_UPGRADE_BASELINE
   if (!(Test-Path -LiteralPath (Join-Path $installDir 'resources/airplay/plus_airplay.node') -PathType Leaf)) {
@@ -37,6 +48,7 @@ if ((Get-Item -LiteralPath $executable).VersionInfo.CompanyName -ne $pkg.author)
 }
 
 try {
+  Assert-InstalledUsbStream
   node script/check-host-libusb.mjs (Join-Path $installDir 'resources/hdc')
   if ($LASTEXITCODE -ne 0) { throw 'Installed HDC and libusb check failed' }
   node script/check-android-usb-package.mjs (Join-Path $installDir 'resources') win32-x64 $installer
@@ -112,6 +124,7 @@ foreach ($link in $userLinks) { Assert-Shortcut $link }
 # An automatic update must respect a desktop shortcut removed by the user.
 Remove-Item -LiteralPath $userLinks[1]
 Install-AtTestPath $installer 'currentuser' '--updated'
+Assert-InstalledUsbStream
 Assert-Shortcut $userLinks[0]
 if (Test-Path -LiteralPath $userLinks[1]) { throw 'Update recreated the deleted desktop shortcut' }
 $marker = 'scrcpy-nsis-' + [guid]::NewGuid()
@@ -122,6 +135,7 @@ node script/check-nsis-jump-list.cjs removed $executable $marker
 if ($LASTEXITCODE -ne 0) { throw 'Uninstall left the seeded Jump List' }
 
 Install-AtTestPath $installer 'allusers'
+Assert-InstalledUsbStream
 foreach ($link in (Get-TestShortcuts 'allusers')) { Assert-Shortcut $link }
 foreach ($link in $userLinks) {
   if (Test-Path -LiteralPath $link) { throw "Per-machine install wrote per-user shortcut $link" }

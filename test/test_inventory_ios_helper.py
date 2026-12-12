@@ -97,6 +97,57 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(report['restrictedRoots'], [])
         self.assertEqual(report['drift'], {})
 
+    def test_mac_ddi_parser_and_native_extension_are_observations(self):
+        self.freeze('pyimg4', 'pyimg4.parser', 'pyimg4_extra')
+        (self.internal / 'lzss.cpython-313-darwin.so').touch()
+        self.metadata('pyimg4', '0.8.9')
+        self.metadata('pylzss', '0.3.9')
+        self.write_notices('PyIMG4 0.8.9', 'PyLZSS 0.3.9')
+        report = self.scan('--fail-on-drift')
+        self.assertEqual(report['platform'], 'darwin')
+        self.assertEqual(report['restrictedRoots'], [])
+        self.assertEqual(report['unresolvedReleases'], [])
+        self.assertEqual(report['drift'], {})
+        self.assertEqual(report['packages']['pyimg4']['pyzModules'], 2)
+        self.assertEqual(report['packages']['pyimg4']['noticeVersions'], ['0.8.9'])
+        extension = report['packages']['pylzss']
+        self.assertEqual(extension['looseModules'], 1)
+        self.assertEqual(extension['looseSources'], 0)
+        self.assertEqual(extension['metadata'][0]['path'], '_internal/pylzss-0.3.9.dist-info/METADATA')
+        self.assertEqual(extension['noticeVersions'], ['0.3.9'])
+        self.assertEqual(self.scan('pylzss', '--fail-on-drift')['packages'], {'pylzss': extension})
+        self.write_notices('pylzss 0.3.9')
+        self.assertEqual(self.scan('--fail-on-drift', status=1)['drift'], {'pyimg4': ['missingNotice']})
+
+    def test_installed_windows_extension_drift_uses_distribution_records(self):
+        self.freeze('other', windows=True)
+        (self.root / 'manifest.json').write_text('{"platform":"win32","arch":"x64"}')
+        installer = self.root / 'setup.exe'
+        installer.touch()
+        extension = self.internal / 'lzss.cp313-win_amd64.pyd'
+        extension.touch()
+        self.metadata('lzss', '9.0')
+        self.write_notices('lzss 9.0')
+        legacy = self.scan('lzss', '--fail-on-drift')
+        self.assertEqual(legacy['packages']['lzss']['noticeVersions'], ['9.0'])
+
+        def audit(status=1):
+            return json.loads(self.invoke('--json', '--fail-on-drift', self.root, installer,
+                                          'pylzss', status=status))
+
+        report = audit()
+        self.assertEqual(report['drift'], {'pylzss': ['missingMetadata', 'missingNotice']})
+        self.assertEqual(report['packages']['pylzss']['looseModules'], 1)
+        self.metadata('pylzss', '0.3.9')
+        self.write_notices('pylzss 0.3.8')
+        self.assertEqual(audit()['drift'], {'pylzss': ['versionMismatch']})
+        self.write_notices('pylzss 0.3.9')
+        self.assertEqual(audit(status=0)['drift'], {})
+        extension.unlink()
+        for filename in ('lzss.old.pyd', 'lzss_extra.pyd', 'pylzss.pyd'):
+            (self.internal / filename).touch()
+        self.assertEqual(audit()['drift'], {'pylzss': ['missingCode']})
+
     def test_pyz_and_base_library_only_ignore_prefixes_and_non_python_notices(self):
         self.freeze('pygnuutils.cli.ls', 'pygnuutils_extra', 'foo.pyiosbackup')
         self.write_zip('ipsw_parser/build_identity.pyc', r'ipsw_parser\__init__.py',
@@ -219,7 +270,7 @@ class InventoryTest(unittest.TestCase):
         self.freeze(*sorted(restricted | conflicts.keys()))
         self.write_notices(*(f'{name} {version}' for name, version in conflicts.items()))
         report = self.scan()
-        self.assertEqual(set(report['packages']), restricted | conflicts.keys() | {'av'})
+        self.assertEqual(set(report['packages']), restricted | conflicts.keys() | {'av', 'pyimg4', 'pylzss'})
         self.assertEqual(set(report['restrictedRoots']), restricted)
         self.assertEqual(report['unresolvedReleases'], sorted(
             f"{name.replace('_', '-')}=={version}" for name, version in conflicts.items()))

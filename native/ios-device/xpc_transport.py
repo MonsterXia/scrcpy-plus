@@ -20,6 +20,22 @@ _ROOT = 1
 _REPLY = 3
 
 
+def _abort(writer):
+    if writer is not None:
+        with suppress(OSError):
+            writer.transport.abort()
+
+
+async def _finish_writer(writer):
+    try:
+        writer.close()
+        async with asyncio.timeout(2):
+            await writer.wait_closed()
+    except BaseException:
+        _abort(writer)
+        raise
+
+
 def _file_sizes(request):
     """Snapshot the declarations after the value codec has bounded the graph."""
     sizes = {}
@@ -82,6 +98,8 @@ class RemoteXPCConnection:
         self._file_streams = {}
         self._window_changed = asyncio.Event()
         self._file_reply = None
+        self._control_tail = 0
+        self._aborted = False
 
     async def connect(self):
         if self._state != 'new':
@@ -109,6 +127,19 @@ class RemoteXPCConnection:
             raise
 
     async def close(self):
+        await self._close(interrupted=False)
+
+    def _discard_writes(self):
+        if not self._aborted:
+            self._aborted = True
+            _abort(self.writer)
+
+    async def _close(self, *, interrupted):
+        # An exchange still owns the lock on failure. An explicit close can
+        # also interrupt an upload between calls, including during its reply.
+        if (interrupted or self._state == 'connecting' or self._operation.locked()
+                or self._files or self._file_reply is not None):
+            self._discard_writes()
         self._state = 'closed'
         writer, self.writer = self.writer, None
         self._ready.clear()
@@ -122,9 +153,7 @@ class RemoteXPCConnection:
         try:
             if writer is not None:
                 with suppress(OSError):
-                    writer.close()
-                    async with asyncio.timeout(2):
-                        await writer.wait_closed()
+                    await _finish_writer(writer)
         finally:
             if reply is not None:
                 await asyncio.gather(reply, return_exceptions=True)
@@ -133,8 +162,8 @@ class RemoteXPCConnection:
         await self.connect()
         return self
 
-    async def __aexit__(self, *unused):
-        await self.close()
+    async def __aexit__(self, exc_type, *unused):
+        await self._close(interrupted=exc_type is not None)
 
     @asynccontextmanager
     async def _exchange(self, timeout=30):
@@ -175,6 +204,19 @@ class RemoteXPCConnection:
             if self._file_reply is not None:
                 reply = await self._file_reply
                 self._file_reply = None
+                # This dedicated connection has no further requests. A USB
+                # stream can still have native writes after its Python queue
+                # empties. Propagate failures before reporting the result.
+                writer = self.writer
+                if writer is None:
+                    raise ConnectionError('Cryptex upload closed')
+                try:
+                    await _finish_writer(writer)
+                    if self.writer is None:
+                        raise ConnectionError('Cryptex upload closed')
+                finally:
+                    self.writer = None
+                    self._state = 'closed'
                 return reply
             return await self._receive()
 
@@ -202,12 +244,12 @@ class RemoteXPCConnection:
                     or self._files.get(transfer_id) != len(data)):
                 raise ValueError('Unexpected Cryptex file ID or length')
             stream = _REPLY + 2 * (len(self._file_streams) + 1)
-            self._file_streams[stream] = bytearray()
+            self._file_streams[stream] = (transfer_id, bytearray())
             self._credit[stream] = self._initial_window
             # One reader for the entire group. A reset or early response must
             # interrupt a blocked drain, even with send credit remaining.
             if self._file_reply is None:
-                self._file_reply = asyncio.create_task(self._receive())
+                self._file_reply = asyncio.create_task(self._receive_file_reply())
             reply = self._file_reply
             sender = asyncio.create_task(self._upload(stream, transfer_id, data))
             try:
@@ -222,7 +264,19 @@ class RemoteXPCConnection:
             finally:
                 if not sender.done():
                     sender.cancel()
+                    # Drop pending writes before yielding to the cancelled sender.
+                    with suppress(Exception):
+                        await self.close()
                 await asyncio.gather(sender, return_exceptions=True)
+
+    async def _receive_file_reply(self):
+        try:
+            return await self._receive()
+        except Exception:
+            # The caller may still be between send_file_transfer() and
+            # receive_response(). A later window update must not flush a tail.
+            self._discard_writes()
+            raise
 
     async def _upload(self, stream, transfer_id, data):
         if self._file_reply is None or self._file_reply.done():
@@ -258,7 +312,16 @@ class RemoteXPCConnection:
     async def _write(self, frame):
         if self.writer is None:
             raise ConnectionError('RemoteXPC connection closed')
-        self.writer.write(frame.serialize())
+        raw = frame.serialize()
+        self.writer.write(raw)
+        if self._file_reply is not None and frame.stream_id in (0, _ROOT, _REPLY):
+            # The upload reader must keep parsing buffered replies even when
+            # a PING/SETTINGS acknowledgement shares a blocked send queue.
+            # The bounded USB transport rejects overflow. Only the producer
+            # waits on the high watermark, and final close drains the tail.
+            if not self._files:
+                self._control_tail += len(raw)
+            return
         await self.writer.drain()
 
     async def _receive(self):
@@ -319,16 +382,18 @@ class RemoteXPCConnection:
     def _file_response(self, frame):
         # Upload acknowledgements may trail the file and interleave with the
         # next stream. Never treat their END_STREAM as ending the root channel.
-        pending = self._file_streams[frame.stream_id]
-        if pending is None:
+        response = self._file_streams[frame.stream_id]
+        if response is None:
             raise ConnectionError('Data after Cryptex file response ended')
+        transfer_id, pending = response
         if isinstance(frame, DataFrame):
             if len(pending) + len(frame.data) > HEADER_SIZE:
                 raise ConnectionError('Unexpected Cryptex file response')
             pending.extend(frame.data)
             if len(pending) == HEADER_SIZE:
                 message = decode_frame(pending)
-                if (not message.flags & XpcFlags.FILE_TX_STREAM_RESPONSE
+                if (message.message_id != transfer_id
+                        or not message.flags & XpcFlags.FILE_TX_STREAM_RESPONSE
                         or message.flags & XpcFlags.FILE_TX_STREAM_REQUEST):
                     raise ConnectionError('Invalid Cryptex file acknowledgement')
         if 'END_STREAM' in frame.flags:
@@ -351,6 +416,13 @@ class RemoteXPCConnection:
             if message.flags & (XpcFlags.FILE_TX_STREAM_REQUEST | XpcFlags.FILE_TX_STREAM_RESPONSE):
                 raise ConnectionError('Unexpected file marker on a RemoteXPC control stream')
             if message.payload or (message.payload == {} and message.flags & XpcFlags.REPLY):
+                if self._file_reply is not None:
+                    # A reply can acknowledge the file while HTTP/2 control
+                    # frames are outstanding. Count both queues in wire order.
+                    outstanding = self.writer.transport.get_write_buffer_size()
+                    outstanding += self.writer.get_extra_info('usb_pending_bytes', 0)
+                    if self._files or outstanding > self._control_tail:
+                        raise ConnectionError('Cryptex replied before all files were sent')
                 if len(self._ready) >= 64:
                     raise ConnectionError('Too many pending RemoteXPC messages')
                 self._ready.append((size, message.payload))

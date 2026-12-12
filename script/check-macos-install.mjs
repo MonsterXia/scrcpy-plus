@@ -67,7 +67,8 @@ try {
   await access(hdc, constants.X_OK)
   const helpers = path.join(resources, 'ios-provisioning')
   await validateIosProvisioning(helpers, { verifyNative: false })
-  await access(path.join(helpers, 'device/ios-device'), constants.X_OK)
+  const iosDevice = path.join(helpers, 'device/ios-device')
+  await access(iosDevice, constants.X_OK)
   await access(path.join(helpers, 'ios-sign'), constants.X_OK)
   run(process.execPath, ['script/check-host-libusb.mjs', path.dirname(hdc)])
   run(process.execPath, ['script/check-android-usb-package.mjs', resources, 'darwin-' + process.arch, dmg])
@@ -97,6 +98,7 @@ try {
     const installedHash = codeHash(application)
     assert.ok(installedHash && codeHash(updateApp) === installedHash, 'ZIP and DMG contain different signed apps')
   }
+  run(iosDevice, ['--check-usb-stream'])
   run(process.execPath, ['script/smoke-app.mjs', executable], 120_000)
   if (releaseMetadata) {
     await writeFile(path.join(path.dirname(dmg), `verification-mac-${process.arch}.json`), JSON.stringify({

@@ -1,5 +1,7 @@
 # 配对 USB 的 CoreDeviceProxy 与 RSD
 
+> 后续的[原生流库集成](ios-usb-stream.md#构建与实物)已替换 pmd 网络栈。下文保留 #335 的实现和实物记录。
+
 2026-12-12，基线 [#334](https://github.com/MonsterXia/scrcpy-plus/pull/334) 的 `e0779695`。本批只替换配对 USB 的隧道建立和生命周期，不发布版本。桌面与自动化沿用原助手协议。
 
 ## 契约与来源

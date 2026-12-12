@@ -1,5 +1,13 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## MIT 迁移 USB 助手原生传输（2026-12-12）
+
+[#349](https://github.com/MonsterXia/scrcpy-plus/pull/349) 将[开发者镜像](docs/maintenance/ios-ddi-images.md#接入与冻结复验)与[原生 USB 流](docs/maintenance/ios-usb-stream.md#构建与实物)合并验收。原转发层可能在取消后补发数据，因此两项随同一 PR 交付。完整 macOS arm64 助手未检出历史 11 个受限 Python 根和两份冲突包。已配对 iOS 27.2.1 真机通过进程查询和 Safari 启动。桌面及签名器仍阻止 MIT 候选打包。下一步补 Windows 与安装版、真实冷挂载及升级回退，继续核准历史来源与发行材料。根许可不变。
+
+## MIT 迁移开发者镜像（2026-12-12）
+
+基线 [#348](https://github.com/MonsterXia/scrcpy-plus/pull/348) 的 `fc0bd117`。Runner 改用[本地镜像服务与票据客户端](docs/maintenance/ios-ddi-images.md#接入与冻结复验)。macOS arm64 助手的受限导入根由 6 个降到 3 个。已验证 iOS 27.2.1 真机已挂载路径，冷挂载只经合成服务测试。下一步替换 USB 隧道的 TCP 实现，补测多版本冷挂载、Windows、安装版与升级回退。
+
 ## MIT 迁移旧版 iOS 连接（2026-12-12）
 
 在 [#346](https://github.com/MonsterXia/scrcpy-plus/pull/346) 上整合[旧版 Instruments 握手和 RSD 身份校验](docs/maintenance/ios-developer-lockdown.md#旧版连接集成复验)。iOS 13.7 仅经本地模拟，iOS 27.2.1 真机通过进程查询和 Safari 启动。macOS arm64 冻结助手仍有 6 个受限导入根。下一步替换镜像挂载和用户态 TCP，补旧机、冷挂载及双平台安装版验证。

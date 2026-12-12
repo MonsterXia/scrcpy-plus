@@ -1,0 +1,19 @@
+[package]
+name = "scrcpy-plus-ios-usb-stream"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+license = "MIT"
+publish = false
+
+[lib]
+name = "ios_usb_stream"
+crate-type = ["cdylib"]
+
+[dependencies]
+smoltcp = { version = "=0.14.0", default-features = false, features = [
+    "alloc",
+    "medium-ip",
+    "proto-ipv6",
+    "socket-tcp",
+] }

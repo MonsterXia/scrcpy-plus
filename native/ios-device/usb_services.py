@@ -16,6 +16,7 @@ MUX = struct.Struct('<4I')
 LENGTH = struct.Struct('>I')
 MAX_MUX = 1 << 20
 MAX_SERVICE = 16 << 20
+_WRITE_CHUNK = 64 << 10
 LEGACY_INSTRUMENTS = 'com.apple.instruments.remoteserver'
 
 
@@ -29,6 +30,14 @@ class DeviceServiceError(Exception):
 
 class DeveloperServiceUnavailable(OSError, ValueError):
     """Permit the read-only PID fallback and preserve the workspace action error code."""
+
+
+class InvalidServiceError(DeveloperServiceUnavailable):
+    """RSD omitted the requested service or advertised a different transport."""
+
+
+class DeviceFeatureNotSupportedError(OSError):
+    """The service exists but its advertised features exclude this operation."""
 
 
 def dictionary(raw):
@@ -88,14 +97,36 @@ async def device_port(device_id, port):
         yield stream
 
 
+async def write_chunks(writer, data):
+    """Write one logical payload, retaining backpressure between bounded writes."""
+    is_closing = getattr(writer, 'is_closing', None)
+    info = getattr(writer, 'get_extra_info', None)
+    # A sequential service cannot reply until the entire plist or image
+    # has arrived. Let the native transport enforce this even during drain.
+    expect = getattr(getattr(writer, 'transport', None), 'expect_reply_after', None)
+    if expect is not None:
+        expect(len(data))
+    offset = 0
+    while offset < len(data):
+        if is_closing is not None and is_closing() is True:
+            raise ConnectionError('USB service stream closed')
+        # drain() can return with bytes still queued, even at the high watermark.
+        room = info('usb_write_room') if info is not None else None
+        count = min(room, _WRITE_CHUNK) if type(room) is int else _WRITE_CHUNK
+        if count:
+            block = data[offset:offset + count]
+            writer.write(block)
+            offset += len(block)
+        await writer.drain()
+
+
 class PlistService:
     def __init__(self, stream):
         self.reader, self.writer = stream
 
     async def send(self, request):
         packet = plistlib.dumps(request)
-        self.writer.write(LENGTH.pack(len(packet)) + packet)
-        await self.writer.drain()
+        await write_chunks(self.writer, LENGTH.pack(len(packet)) + packet)
 
     async def receive(self):
         size, = LENGTH.unpack(await self.reader.readexactly(LENGTH.size))

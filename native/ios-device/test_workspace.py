@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 import workspace
-from pymobiledevice3.exceptions import InvalidServiceError, PasswordRequiredError
+from usb_services import DeviceFeatureNotSupportedError, DeviceServiceError, InvalidServiceError, lockdown_reply
 
 SERIAL = '01234567'
 BUNDLE = 'com.example.Reader'
@@ -21,14 +21,30 @@ CONNECTION = 'developer_lockdown.developer_device'
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_rsd_service_and_feature_failures_keep_distinct_codes(self):
+        from device import error_code as runner_code
+
+        with patch.dict(sys.modules, {'pymobiledevice3': None}):
+            for error, launch, terminate in [
+                (InvalidServiceError(), 'developer-services', 'developer-services'),
+                (DeviceFeatureNotSupportedError(), 'launch-failed', 'device-error'),
+                (ConnectionResetError(), 'disconnected', 'disconnected'),
+                (TimeoutError(), 'timeout', 'timeout'),
+            ]:
+                self.assertEqual(workspace.error_code(error, 'launch'), launch)
+                self.assertEqual(workspace.error_code(error, 'terminate'), terminate)
+            for error in (InvalidServiceError(), DeviceFeatureNotSupportedError()):
+                self.assertEqual(runner_code(error), 'device-error')
+
     def test_process_errors_distinguish_developer_trust_from_pairing(self):
         from core_launch import LaunchDenied
         from dtx_archive import NSError
         from dtx_connection import RemoteError
-        from pymobiledevice3.exceptions import NotTrustedError
 
+        with self.assertRaises(DeviceServiceError) as pairing:
+            lockdown_reply({'Error': 'UserDeniedPairing'})
         for op in ('launch', 'terminate'):
-            self.assertEqual(workspace.error_code(NotTrustedError(), op), 'trust-computer')
+            self.assertEqual(workspace.error_code(pairing.exception, op), 'trust-computer')
             for reason, code in [('Locked', 'device-locked'), ('Security', 'developer-trust')]:
                 info = {'BSErrorCodeDescription': reason}
                 nested = NSError('Launch', 3, info)
@@ -404,7 +420,7 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any('CoreDeviceProxy' in call.args[0] for call in proxy.await_args_list))
         self.lockdown.product_version = '17.4.0'
         proxy.reset_mock()
-        proxy.side_effect = [proxy.return_value, InvalidServiceError('missing', SERIAL, '17.4.0')]
+        proxy.side_effect = [proxy.return_value, InvalidServiceError('missing')]
         with self.assertRaises(InvalidServiceError):
             await self.run_op('launch', bundleId=BUNDLE)
         proxy.assert_awaited_with('com.apple.internal.devicecompute.CoreDeviceProxy')
@@ -437,17 +453,29 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_process_list_without_developer_services_has_no_termination_targets(self):
         factory = self.stack.enter_context(patch(DVT))
-        factory.return_value.__aenter__.side_effect = InvalidServiceError('unavailable', SERIAL, '16.7')
         trace = self.stack.enter_context(patch('workspace.pid_list', return_value={'38': {'ProcessName': 'Reader'}}))
-        await self.run_op('processes')
-        self.assertEqual(self.rows, [{'pid': 38, 'name': 'Reader'}])
-        trace.assert_awaited_once_with(SERIAL)
+        with patch.dict(sys.modules, {'pymobiledevice3': None}):
+            for error in (InvalidServiceError(), DeviceFeatureNotSupportedError(), TimeoutError()):
+                factory.return_value.__aenter__.side_effect = error
+                self.rows.clear()
+                await self.run_op('processes')
+                self.assertEqual(self.rows, [{'pid': 38, 'name': 'Reader'}])
+                trace.assert_awaited_once_with(SERIAL)
+                trace.reset_mock()
+            for error in (DeviceServiceError('trust-computer'), asyncio.CancelledError()):
+                factory.return_value.__aenter__.side_effect = error
+                with self.assertRaises(type(error)):
+                    await self.run_op('processes')
+                trace.assert_not_awaited()
 
     async def test_process_proxy_eof_falls_back_for_reads_and_never_dispatches_writes(self):
         from usb_services import InstallationProxy
         self.proxy_factory.side_effect = InstallationProxy
         stream = self.lockdown.start_lockdown_service.return_value.__aenter__.return_value
-        stream.writer.write = Mock()
+        stream.writer = Mock(spec=asyncio.StreamWriter)
+        stream.writer.is_closing.return_value = False
+        stream.writer.get_extra_info.side_effect = lambda name, default=None: default
+        stream.writer.transport = Mock(spec=asyncio.Transport)
         provider = self.stack.enter_context(patch(DVT)).return_value.__aenter__.return_value
         provider.dtx.open_channel.return_value.invoke.return_value = [
             {'pid': 42, 'name': 'Reader', 'bundleIdentifier': BUNDLE}]
@@ -546,15 +574,10 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
                     await self.run_op('logs')
 
     async def test_locked_device_reports_unlock_for_every_service(self):
+        with self.assertRaises(DeviceServiceError) as error:
+            lockdown_reply({'Error': 'PasswordProtected'})
         for op in workspace.FIELDS:
-            if op not in ('launch', 'terminate', 'processes'):
-                with self.assertRaises(workspace.DeviceServiceError) as error:
-                    from usb_services import lockdown_reply
-                    lockdown_reply({'Error': 'PasswordProtected'})
-                failure = error.exception
-            else:
-                failure = PasswordRequiredError()
-            self.assertEqual(workspace.error_code(failure, op), 'device-locked')
+            self.assertEqual(workspace.error_code(error.exception, op), 'device-locked')
 
     async def test_log_ready_requires_successful_start_ack_even_on_a_quiet_device(self):
         paired = self.stack.enter_context(patch('workspace.paired_service'))

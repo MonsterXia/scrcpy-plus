@@ -14,14 +14,14 @@ from packaging.utils import canonicalize_name
 from PyInstaller.archive.readers import CArchiveReader
 
 
-# Keep the scope aligned with script/lib/installer-license.mjs. PyAV is an
-# additional observation from historical Windows builds, not a restricted root.
+# Keep the restricted roots and conflicts aligned with script/lib/installer-license.mjs.
 RESTRICTED = {
     'developer_disk_image', 'ioregistry', 'ipsw_parser', 'opack2', 'pmd_net_addr',
     'pmd_net_proto', 'pmd_pytcp', 'pycrashreport', 'pygnuutils', 'pyiosbackup', 'pymobiledevice3',
 }
 UNRESOLVED = {'remotezip2': '0.0.2', 'pytun_pmd3': '3.0.3'}
-DEFAULT_MODULES = sorted(RESTRICTED | UNRESOLVED.keys() | {'av'})
+# Track historical PyAV and the DDI parser's dependencies separately from preflight blockers.
+DEFAULT_MODULES = sorted(RESTRICTED | UNRESOLVED.keys() | {'av', 'pyimg4', 'pylzss'})
 EXECUTABLES = {'darwin': 'ios-device', 'win32': 'ios-device.exe'}
 
 
@@ -159,6 +159,10 @@ def scan(device, notices_file, packages, platform, root):
         # Distribution normalization collapses consecutive underscores, while
         # different Python import roots can legitimately differ by one.
         key = module.lower().replace('-', '_')
+        # pylzss ships lzss.so / lzss.pyd. Only remap the code lookup so
+        # an explicit lzss query still checks the distribution of that name.
+        if key == 'pylzss':
+            key = 'lzss'
         records = metadata.get(name, [])
         versions = [item['version'] for item in records]
         lines = notices.get(name, [])
@@ -203,7 +207,7 @@ def main():
     parser.add_argument('--fail-on-drift', action='store_true', help='exit 1 for inconsistent evidence')
     parser.add_argument('helper', type=Path, help='installed ios-provisioning directory, or ios-device with --onedir')
     parser.add_argument('evidence', type=Path, help='corresponding installer, or notices file with --onedir')
-    parser.add_argument('modules', nargs='*', help='import roots with matching distribution names (default: known targets)')
+    parser.add_argument('modules', nargs='*', help='import roots or pylzss for lzss (default: known targets)')
     args = parser.parse_args()
     packages = args.modules or DEFAULT_MODULES
     try:

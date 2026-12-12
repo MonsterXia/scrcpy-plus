@@ -1,5 +1,9 @@
 # 维护来源记录
 
+2026-12-12 依照多会话并行推进 MIT 重构的要求，整合独立的 [USB 流库](../../native/ios-usb-stream/README.md)、[Python 桥与构建](ios-usb-stream.md)、[第三方材料](../../vendor/ios-usb-stream/manifest.json)和[清点规则](ios-frozen-inventory.md)，验证配对 USB 会话与安装验收入口。下一步见 [MIT 手册](mit-runbook.md#当前进度)。
+
+2026-12-12 从 [#348](https://github.com/MonsterXia/scrcpy-plus/pull/348) 开始，整合独立会话提供的[镜像定位与缓存](ios-ddi-images.md)、[个性化与票据](ios-image-service.md)、[Cryptex](ios-cryptex-service.md)、[文件传输](ios-xpc-transport.md)、Runner 接入、服务错误和冻结核验。见[复验和待办](ios-ddi-images.md#接入与冻结复验)。
+
 2026-12-12 按持续并行推进 MIT 重构的要求，在 `9d9e66d5` 上整合两条独立工作线的[旧版配对握手](ios-developer-lockdown.md#旧版连接集成复验)和 [RSD 设备身份](ios-rsd-session.md)，保留冷挂载边界。[CLI/MCP 声明核验](cli-mcp-migration.md)随 [#345](https://github.com/MonsterXia/scrcpy-plus/pull/345) 合入。
 
 2026-12-12 延续多会话 MIT 重构。独立实现的[帧与值](ios-xpc-values.md)、[RemoteXPC](ios-xpc-transport.md)、[原始流](ios-rsd-stream.md)和[冻结裁剪](ios-frozen-pruning.md)在 [#343](https://github.com/MonsterXia/scrcpy-plus/pull/343) 的接线上[组合复验](ios-xpc-route.md#组合与实物)。

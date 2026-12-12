@@ -18,7 +18,8 @@ from pathlib import Path
 from instruments import ProcessChannel, launch_rejection, running_processes
 from trace_record import decode_log_record, start_activity_request
 from usb_services import (
-    MAX_SERVICE, AfcFiles, DeviceServiceError, InstallationProxy, PlistService, media_files, paired_service, pid_list,
+    MAX_SERVICE, AfcFiles, DeveloperServiceUnavailable, DeviceServiceError, InstallationProxy, PlistService,
+    media_files, paired_service, pid_list,
 )
 
 LIMIT = 4096
@@ -274,7 +275,6 @@ async def process_apps(lockdown, bundle=None):
 
 
 async def process_rows(lockdown, udid):
-    from pymobiledevice3.exceptions import PyMobileDevice3Exception
     from dtx_connection import DvtProvider
     try:
         async with asyncio.timeout(10):
@@ -282,7 +282,7 @@ async def process_rows(lockdown, udid):
                 processes = bounded(await running_processes(dvt.dtx))
             apps = await process_apps(lockdown)
         users = {bid for bid, app in apps.items() if isinstance(app, dict) and app.get('ApplicationType') == 'User'}
-    except (PyMobileDevice3Exception, TimeoutError, OSError, UnsupportedUsbDeveloperVersion):
+    except (OSError, UnsupportedUsbDeveloperVersion):
         # Without a developer service, os_trace still exposes PID/name. It
         # does not establish a process-to-bundle identity for termination.
         payload = bounded(await pid_list(udid))
@@ -447,18 +447,11 @@ def error_code(error, op):
         reason = launch_rejection(getattr(getattr(error, 'error', error), 'user_info', None))
         if reason:
             return reason
-    from pymobiledevice3 import exceptions as e
-    if isinstance(error, (e.PasswordRequiredError, e.DeviceHasPasscodeSetError)):
-        return 'device-locked'
-    if isinstance(error, (e.NotTrustedError, e.NotPairedError, e.PairingError)):
-        return 'trust-computer'
-    if isinstance(error, (e.DeviceNotFoundError, e.ConnectionFailedError, e.NoDeviceConnectedError,
-                          e.ConnectionTerminatedError, ConnectionError, e.NotConnectedError)):
+    if isinstance(error, ConnectionError):
         return 'disconnected'
     if isinstance(error, TimeoutError):
         return 'timeout'
-    if op in ('launch', 'terminate') and isinstance(error, (e.InvalidServiceError, e.DeveloperModeError,
-                                                              e.DeveloperModeIsNotEnabledError, e.NotMountedError)):
+    if op in ('launch', 'terminate') and isinstance(error, DeveloperServiceUnavailable):
         return 'developer-services'
     if op == 'launch':
         return 'launch-failed'

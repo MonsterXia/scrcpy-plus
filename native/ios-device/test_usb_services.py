@@ -270,7 +270,7 @@ class UsbServiceTests(unittest.IsolatedAsyncioTestCase):
             await workspace.operate({'op': 'apps', 'udid': self.udid}, self.fail)
         self.assertEqual(self.ids, [17])
 
-    async def test_confirmed_personalized_image_skips_legacy_mount_before_runner_start(self):
+    async def test_confirmed_personalized_image_skips_full_mount_before_runner_start(self):
         # The fixture rejects imports of pymobiledevice3 throughout detection and DDI preparation.
         self.wda_listening = False
         for version, reply in [('17.0', {'Status': 'Complete', 'ImageSignature': b'sig'}),
@@ -282,7 +282,7 @@ class UsbServiceTests(unittest.IsolatedAsyncioTestCase):
                 result = await device.operate({'op': 'start', 'udid': self.udid, 'bundleId': self.runner})
                 self.assertTrue(result['ready'])
                 emit.assert_called_once_with({'event': 'phase', 'phase': 'mounting'})
-                start.assert_awaited_once_with(self.udid, self.runner, False, mount_over_rsd=False, expected=None)
+                start.assert_awaited_once_with(self.udid, self.runner, False, prepare_image=False, expected=None)
         self.assertEqual(len(self.image_lookups), 2)
         self.assertEqual(self.ids, [17] * 14)
 

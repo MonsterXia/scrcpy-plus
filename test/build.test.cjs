@@ -69,7 +69,11 @@ function fixture(t) {
   } }
   fs.writeFileSync(path.join(root, 'resources/platform-backends.json'), JSON.stringify(platformManifest))
   const iosFiles = []
-  for (const file of ['ios-sign' + (process.platform === 'win32' ? '.exe' : ''), 'device/ios-device' + (process.platform === 'win32' ? '.exe' : ''), 'WDA.ipa', 'THIRD_PARTY_NOTICES.txt']) {
+  const ext = process.platform === 'win32' ? '.exe' : ''
+  const helpers = ['ios-sign' + ext, 'device/ios-device' + ext, 'WDA.ipa', 'THIRD_PARTY_NOTICES.txt']
+  if (process.platform === 'darwin') helpers.push('device/_internal/libios_usb_stream.dylib')
+  if (process.platform === 'win32') helpers.push('device/_internal/ios_usb_stream.dll')
+  for (const file of helpers) {
     const full = path.join(root,'resources/ios-provisioning',file)
     fs.mkdirSync(path.dirname(full),{recursive:true});fs.writeFileSync(full,'ios fixture')
     iosFiles.push({file,sha256:require('node:crypto').createHash('sha256').update('ios fixture').digest('hex')})

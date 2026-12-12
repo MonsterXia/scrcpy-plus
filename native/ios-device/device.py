@@ -84,15 +84,6 @@ async def wda_status(udid):
         return {'ready':False, 'busy':False, 'reachable':False, 'availability':'absent' if isinstance(e, UsbPortRefused) else 'unknown',
                 'unresponsive': waiting_for_first_byte and isinstance(e, (TimeoutError, EOFError, ConnectionResetError, BrokenPipeError))}
 
-async def ensure_developer_image(lockdown):
-    from pymobiledevice3.services.mobile_image_mounter import auto_mount
-    from pymobiledevice3.exceptions import AlreadyMountedError
-    try:
-        await auto_mount(lockdown)
-    except AlreadyMountedError:
-        # Keep the existing image: replacing it interrupts its active services.
-        pass
-
 async def inspect(r):
     expected = r.get('bundleId')
     expires = None
@@ -165,29 +156,18 @@ async def _operate(r):
         raise ValueError('developer-mode')
 
     emit({'event':'phase','phase':'mounting'})
-    mount_over_rsd = False
     try:
         async with asyncio.timeout(5):
             mounted = await has_mounted_personalized_image(r['udid'])
     except (TimeoutError, EOFError, ConnectionResetError, BrokenPipeError):
-        # An inconclusive read can still be resolved by the existing mount backend.
+        # The full image service checks for an active mount again before writing.
         mounted = False
-    if not mounted:
-        from pymobiledevice3.exceptions import RSDRequiredError
-        from pymobiledevice3.lockdown import create_using_usbmux
-        async with await create_using_usbmux(serial=r['udid'], connection_type='USB', autopair=False) as lockdown:
-            try:
-                await ensure_developer_image(lockdown)
-            except RSDRequiredError:
-                # Newer devices install the DDI through the same tunnel used to launch the Runner.
-                mount_over_rsd = True
-    return {**result, **await start_runner(r['udid'], r['bundleId'], recovering, mount_over_rsd=mount_over_rsd, expected=expected)}
+    return {**result, **await start_runner(r['udid'], r['bundleId'], recovering,
+                                         prepare_image=not mounted, expected=expected)}
 
-async def start_runner(udid, bid, recovering=False, *, mount_over_rsd=False, expected=None):
+async def start_runner(udid, bid, recovering=False, *, prepare_image=False, expected=None):
     from usb_rsd import runner_rsd
-    async with runner_rsd(udid, mount_over_rsd=mount_over_rsd) as rsd:
-        if mount_over_rsd:
-            await ensure_developer_image(rsd)
+    async with runner_rsd(udid, prepare_image=prepare_image) as rsd:
         emit({'event':'phase','phase':'starting'})
         status = await wda_status(udid)
         for attempt in range(3 if recovering else 1):
@@ -253,7 +233,7 @@ def error_code(e):
     text = str(e).lower()
     if 'security' in text or 'not been explicitly trusted' in text: return 'developer-trust'
     if 'locked' in text: return 'device-locked'
-    if 'notpaired' in type(e).__name__.lower() or 'pair' in text: return 'trust-computer'
+    if 'pair' in text: return 'trust-computer'
     if isinstance(e, TimeoutError): return 'timeout'
     return 'device-error'
 
@@ -270,7 +250,10 @@ def main():
         sys.exit(1)
 
 if __name__ == '__main__':
-    if sys.argv[1:] in (['--workspace'], ['--workspace', '--cancel-on-eof']):
+    if sys.argv[1:] == ['--check-usb-stream']:
+        from usb_stream import load_api
+        load_api()
+    elif sys.argv[1:] in (['--workspace'], ['--workspace', '--cancel-on-eof']):
         from workspace import main as workspace_main
         workspace_main(cancel_on_eof='--cancel-on-eof' in sys.argv[2:])
     else:

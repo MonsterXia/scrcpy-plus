@@ -1,15 +1,16 @@
 """Offline RSD catalog, routing and lifetime checks. No device required."""
 import asyncio
+import plistlib
 import socket
 import unittest
 from contextlib import AsyncExitStack
 from unittest.mock import AsyncMock, Mock, call, patch
 
 from hyperframe.frame import DataFrame, SettingsFrame
-from pymobiledevice3.exceptions import DeviceFeatureNotSupportedError, InvalidServiceError
 
 from core_launch import app_launcher
-from rsd_session import RemoteServiceDiscoveryService
+from rsd_session import RemoteServiceDiscoveryService, _ServiceStream
+from usb_services import DeviceFeatureNotSupportedError, InvalidServiceError
 from xpc_values import XpcInt64Type, XpcUInt64Type, encode_frame
 
 ADDRESS = ('fd00::1', 2222)
@@ -31,6 +32,59 @@ def catalog():
 
 
 class StreamTests(unittest.IsolatedAsyncioTestCase):
+    async def test_raw_receipt_is_checked_before_the_next_event_loop_turn(self):
+        for queued, native in [(7, 0), (0, 7)]:
+            with self.subTest(queued=queued, native=native):
+                reader = asyncio.StreamReader()
+                writer = Mock(spec=asyncio.StreamWriter)
+                writer.is_closing.return_value = False
+                writer.transport.get_write_buffer_size.return_value = queued
+                writer.get_extra_info.side_effect = lambda name, default=None: (
+                    native if name == 'usb_pending_bytes' else default)
+                stream = _ServiceStream(reader, writer)
+                events = []
+                writer.transport.abort.side_effect = lambda: events.append('abort')
+                writer.close.side_effect = lambda: events.append('close')
+
+                def later():
+                    events.append('next turn')
+                    writer.transport.get_write_buffer_size.return_value = 0
+                    writer.get_extra_info.side_effect = None
+                    writer.get_extra_info.return_value = 0
+
+                def drain():
+                    body = plistlib.dumps({'Status': 'Complete'})
+                    reader.feed_data(len(body).to_bytes(4, 'big') + body)
+                    asyncio.get_running_loop().call_soon(later)
+
+                writer.drain.side_effect = drain
+                with self.assertRaisesRegex(ConnectionError, 'acknowledgement'):
+                    await stream.send_recv_plist({'Command': 'MountImage'})
+                await asyncio.sleep(0)
+                self.assertEqual(events, ['abort', 'close', 'next turn'])
+                writer.get_extra_info.assert_called_with('usb_pending_bytes', 0)
+                with self.assertRaises(ConnectionError):
+                    await stream.sendall(b'never replay')
+                writer.write.assert_called_once()
+
+    async def test_raw_stream_accepts_zero_or_unspecified_counters_and_reuses_one_writer(self):
+        reader = asyncio.StreamReader()
+        writer = Mock(spec=asyncio.StreamWriter)
+        writer.is_closing.return_value = False
+        stream = _ServiceStream(reader, writer)
+        for value in (Mock(), None, 0):
+            writer.get_extra_info.side_effect = lambda name, default=None: (
+                value if name == 'usb_pending_bytes' else default)
+            writer.transport.get_write_buffer_size.return_value = value
+            body = plistlib.dumps({'ImagePresent': False})
+            reader.feed_data(len(body).to_bytes(4, 'big') + body)
+            reply = await stream.send_recv_plist({'Command': 'LookupImage'})
+            self.assertEqual(reply, {'ImagePresent': False})
+        await stream.close()
+        writer.transport.abort.assert_not_called()
+        writer.close.assert_called_once()
+        self.assertEqual(writer.write.call_count, 3)
+
     async def test_real_xpc_discovery_coredevice_and_raw_dtx_share_only_the_selected_dialer(self):
         async with asyncio.timeout(5), AsyncExitStack() as resources:
             sockets = {}
