@@ -111,6 +111,14 @@ def _catalog(reply):
     if (not isinstance(udid, str) or not re.fullmatch('[A-Za-z0-9-]{1,128}', udid)
             or not isinstance(version, str) or not re.fullmatch(r'[0-9]{1,3}(?:\.[0-9]{1,5}){0,3}', version)):
         raise ConnectionError('Invalid RSD identity')
+    # Discovery may omit the ECID. A malformed value must not silently
+    # disable the image mounter's device and ticket consistency checks.
+    ecid = None
+    if 'UniqueChipID' in properties:
+        value = properties['UniqueChipID']
+        if not isinstance(value, int) or isinstance(value, bool) or not 0 < value < 1 << 64:
+            raise ConnectionError('Invalid RSD ECID')
+        ecid = int(value)
     entries = reply.get('Services')
     if not isinstance(entries, dict) or len(entries) > 4096:
         raise ConnectionError('Invalid RSD service list')
@@ -119,7 +127,7 @@ def _catalog(reply):
         if not isinstance(name, str) or not 1 <= len(name) <= 512:
             raise ConnectionError('Invalid RSD service name')
         endpoints[name] = _endpoint(entry)
-    return udid, version, endpoints
+    return udid, version, ecid, endpoints
 
 
 class RemoteServiceDiscoveryService:
@@ -138,7 +146,7 @@ class RemoteServiceDiscoveryService:
         self._opening = None
         self._endpoints = {}
         self.peer_info = None
-        self.udid = self.product_version = None
+        self.udid = self.product_version = self._ecid = None
         self.service = self._remote(_port(port))
 
     def _dialer(self, port):
@@ -187,7 +195,7 @@ class RemoteServiceDiscoveryService:
                 raise ConnectionError('USB session ended during discovery')
             # Publish all fields together. Keep immutable routing data separate
             # from peer_info, which is exposed for service enumeration.
-            self.udid, self.product_version, self._endpoints = _catalog(reply)
+            self.udid, self.product_version, self._ecid, self._endpoints = _catalog(reply)
             self.peer_info = reply
         except BaseException:
             with suppress(Exception):
@@ -200,7 +208,7 @@ class RemoteServiceDiscoveryService:
         if self._closed:
             return
         self._closed = True
-        self.peer_info = self.udid = self.product_version = None
+        self.peer_info = self.udid = self.product_version = self._ecid = None
         self._endpoints.clear()
         try:
             if self._opening and not self._opening.done():
@@ -217,6 +225,10 @@ class RemoteServiceDiscoveryService:
 
     async def __aexit__(self, *unused):
         await self.close()
+
+    @property
+    def ecid(self) -> int | None:
+        return self._ecid
 
     @property
     def services(self):

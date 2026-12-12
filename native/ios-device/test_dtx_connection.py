@@ -4,7 +4,6 @@ import socket
 import struct
 import unittest
 from base64 import b64decode
-from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -63,8 +62,6 @@ class Peer:
         self.writer = SimpleNamespace(write=self.sent.put_nowait, drain=AsyncMock(), close=Mock(), wait_closed=AsyncMock())
         self.provider = SimpleNamespace(
             product_version=version,
-            get_service_connection_attributes=AsyncMock(return_value={'Port': 2345}),
-            create_service_connection=AsyncMock(return_value=self),
             start_lockdown_service=AsyncMock(return_value=self),
             close=AsyncMock(),
         )
@@ -129,12 +126,9 @@ class InstrumentsTests(unittest.IsolatedAsyncioTestCase):
                     if version in ('14.0', '16.6'):
                         peer.provider.start_lockdown_service.assert_awaited_once_with(
                             'com.apple.instruments.remoteserver.DVTSecureSocketProxy')
-                        peer.provider.create_service_connection.assert_not_awaited()
                     elif version == '13.7':
-                        peer.provider.get_service_connection_attributes.assert_awaited_once_with(
+                        peer.provider.start_lockdown_service.assert_awaited_once_with(
                             'com.apple.instruments.remoteserver')
-                        peer.provider.create_service_connection.assert_awaited_once_with(2345)
-                        peer.provider.start_lockdown_service.assert_not_awaited()
                     else:
                         peer.provider.start_lockdown_service_without_checkin.assert_awaited_once_with(
                             'com.apple.instruments.dtservicehub')
@@ -143,16 +137,15 @@ class InstrumentsTests(unittest.IsolatedAsyncioTestCase):
                 peer.writer.wait_closed.assert_awaited_once()
                 peer.provider.close.assert_not_awaited()
 
-    async def test_legacy_tls_handshake_only(self):
+    async def test_legacy_authentication_failure_stops_before_capabilities(self):
         peer = Peer('13.7')
-        peer.provider.get_service_connection_attributes.return_value['EnableServiceSSL'] = True
-        peer.provider.ssl_file = Mock(return_value=nullcontext('dummy.pem'))
-        tls = Mock()
-        with patch.dict('sys.modules', {'pymobiledevice3.service_connection': tls}):
-            await self.connect(peer)
-        tls.create_ssl_context.assert_called_once_with('dummy.pem')
-        peer.provider.create_service_connection.assert_awaited_once_with(
-            2345, ssl_context=tls.create_ssl_context.return_value, strip_ssl=True)
+        peer.provider.start_lockdown_service.side_effect = ConnectionError('unavailable')
+        with patch.dict('sys.modules', {'pymobiledevice3.service_connection': None}):
+            with self.assertRaises(ConnectionError):
+                async with DvtProvider(peer.provider):
+                    self.fail('unexpected connection')
+        peer.provider.start_lockdown_service.assert_awaited_once_with('com.apple.instruments.remoteserver')
+        self.assertTrue(peer.sent.empty())
 
     async def test_running_processes_fragmented_with_callback_and_second_channel(self):
         peer = Peer()

@@ -21,14 +21,7 @@ async def _instruments_service(provider):
         return await provider.start_lockdown_service_without_checkin('com.apple.instruments.dtservicehub')
     if int(provider.product_version.split('.')[0]) >= 14:
         return await provider.start_lockdown_service('com.apple.instruments.remoteserver.DVTSecureSocketProxy')
-    attrs = await provider.get_service_connection_attributes('com.apple.instruments.remoteserver')
-    if not attrs.get('EnableServiceSSL'):
-        return await provider.create_service_connection(attrs['Port'])
-    # Legacy remoteserver only uses TLS for the initial handshake.
-    from pymobiledevice3.service_connection import create_ssl_context
-    with provider.ssl_file() as cert:
-        context = create_ssl_context(cert)
-    return await provider.create_service_connection(attrs['Port'], ssl_context=context, strip_ssl=True)
+    return await provider.start_lockdown_service('com.apple.instruments.remoteserver')
 
 
 class DTXError(OSError):

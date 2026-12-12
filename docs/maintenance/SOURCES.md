@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-12 按持续并行推进 MIT 重构的要求，在 `9d9e66d5` 上整合两条独立工作线的[旧版配对握手](ios-developer-lockdown.md#旧版连接集成复验)和 [RSD 设备身份](ios-rsd-session.md)，保留冷挂载边界。[CLI/MCP 声明核验](cli-mcp-migration.md)随 [#345](https://github.com/MonsterXia/scrcpy-plus/pull/345) 合入。
+
 2026-12-12 延续多会话 MIT 重构。独立实现的[帧与值](ios-xpc-values.md)、[RemoteXPC](ios-xpc-transport.md)、[原始流](ios-rsd-stream.md)和[冻结裁剪](ios-frozen-pruning.md)在 [#343](https://github.com/MonsterXia/scrcpy-plus/pull/343) 的接线上[组合复验](ios-xpc-route.md#组合与实物)。
 
 2026-12-12 按持续并行推进 MIT 迁移的要求，在 [#337](https://github.com/MonsterXia/scrcpy-plus/pull/337) 上集成独立实现的[开发者 USB 连接](ios-developer-lockdown.md)和 [RSD 目录](ios-rsd-session.md)。并行核验已合入 [#338](https://github.com/MonsterXia/scrcpy-plus/pull/338)、[#339](https://github.com/MonsterXia/scrcpy-plus/pull/339)、[#340](https://github.com/MonsterXia/scrcpy-plus/pull/340)、[#341](https://github.com/MonsterXia/scrcpy-plus/pull/341) 和 [#342](https://github.com/MonsterXia/scrcpy-plus/pull/342)，对应边界及下一步见 [MIT 手册](mit-runbook.md#当前进度)。

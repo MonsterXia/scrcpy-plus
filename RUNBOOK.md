@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## MIT 迁移旧版 iOS 连接（2026-12-12）
+
+在 [#346](https://github.com/MonsterXia/scrcpy-plus/pull/346) 上整合[旧版 Instruments 握手和 RSD 身份校验](docs/maintenance/ios-developer-lockdown.md#旧版连接集成复验)。iOS 13.7 仅经本地模拟，iOS 27.2.1 真机通过进程查询和 Safari 启动。macOS arm64 冻结助手仍有 6 个受限导入根。下一步替换镜像挂载和用户态 TCP，补旧机、冷挂载及双平台安装版验证。
+
 ## MIT 迁移 RemoteXPC（2026-12-12）
 
 普通 USB 服务目录和 iOS 26 启动改用[仓内 RemoteXPC 和原始服务流](docs/maintenance/ios-xpc-route.md#组合与实物)。macOS 冻结 PYZ 为 2,387 项，受限导入根仍为 6 个。Python 258 项及 Node 定向 137 项通过，iOS 27.2.1 三次进程查询和 Safari 启动通过。下一步替换镜像及其传输、早期 TLS 与 TCP，补 iOS 26、冷挂载、Windows 及安装版验收。[签名器材料](docs/maintenance/ios-sign-notices.md)及 [WDA 符号裁剪](docs/maintenance/wda-apple-materials.md)已合入，正式发行验收待完成。

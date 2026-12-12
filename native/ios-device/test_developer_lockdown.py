@@ -13,13 +13,16 @@ import device
 import usb_services as usb
 import workspace
 from developer_lockdown import developer_device
+from dtx_connection import DvtProvider
 from test_usb_services import identity
 
 
 UDID = 'aabbccdd'
 PROXY = 'com.apple.internal.devicecompute.CoreDeviceProxy'
 INSTRUMENTS = 'com.apple.instruments.remoteserver.DVTSecureSocketProxy'
+LEGACY = 'com.apple.instruments.remoteserver'
 INSTALLATION = 'com.apple.mobile.installation_proxy'
+BLOCK_OLD_TLS = {'pymobiledevice3.lockdown': None, 'pymobiledevice3.service_connection': None}
 
 
 class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
@@ -30,8 +33,9 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
         self.pair.return_value.__aenter__.return_value = self.session
         self.port = self.enterContext(patch('usb_services.device_port'))
 
+    @patch.dict('sys.modules', BLOCK_OLD_TLS)
     async def test_version_is_read_from_the_selected_session_without_guessing(self):
-        for version in ['14', '16.7.1', '17', '17.3', '17.4.0', '26.4.2', '27.2']:
+        for version in ['12', '13.7', '14', '16.7.1', '17', '17.3', '17.4.0', '26.4.2', '27.2']:
             self.control.request.return_value = {'Request': 'GetValue', 'Value': version}
             async with developer_device(UDID) as provider:
                 self.assertEqual((provider.product_version, provider.udid), (version, UDID))
@@ -41,29 +45,86 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
             self.pair.assert_called_with(UDID)
         self.port.assert_not_called()
 
-    async def test_pre_14_releases_probe_and_reopens_only_the_same_device_and_version(self):
-        self.control.request.return_value = {'Request': 'GetValue', 'Value': '13.7'}
-        for serial, version in [(UDID, '13.7'), ('other', '13.7'), (UDID, '14.0')]:
-            self.pair.reset_mock()
-            with self.subTest(serial=serial, version=version), patch(
-                    'pymobiledevice3.lockdown.create_using_usbmux') as legacy:
-                provider = legacy.return_value.__aenter__.return_value
-                provider.udid, provider.product_version = serial, version
-
-                async def reopen(**kwargs):
-                    self.pair.return_value.__aexit__.assert_awaited_once()
-                    return legacy.return_value
-
-                legacy.side_effect = reopen
-                if (serial, version) == (UDID, '13.7'):
-                    async with developer_device(UDID) as selected:
-                        self.assertIs(selected, provider)
-                else:
+    @patch.dict('sys.modules', BLOCK_OLD_TLS)
+    async def test_legacy_requires_explicit_tls_and_never_reopens_on_failure(self):
+        self.session.tls = AsyncMock()
+        for attrs in [{}, {'EnableServiceSSL': False}, {'EnableServiceSSL': 1}, {'EnableServiceSSL': 'true'},
+                      {'EnableServiceSSL': True, 'Service': INSTRUMENTS}]:
+            self.control.request.side_effect = [
+                {'Request': 'GetValue', 'Value': '13.7'},
+                {'Request': 'StartService', 'Port': 12004, **attrs}]
+            with self.subTest(attrs=attrs):
+                async with developer_device(UDID) as provider:
+                    with self.assertRaisesRegex(usb.DeviceServiceError, 'device-error'):
+                        async with DvtProvider(provider):
+                            self.fail('unverified DTX service')
                     with self.assertRaises(ConnectionError):
-                        async with developer_device(UDID):
-                            self.fail('switched USB device or OS')
-                legacy.assert_awaited_once_with(serial=UDID, connection_type='USB', autopair=False)
-                legacy.return_value.__aexit__.assert_awaited_once()
+                        await provider.start_lockdown_service(LEGACY)
+        self.port.assert_not_called()
+
+    @patch.dict('sys.modules', BLOCK_OLD_TLS)
+    async def test_legacy_handshake_is_scoped_to_the_service_and_version(self):
+        self.control.request.return_value = {'Request': 'GetValue', 'Value': '14'}
+        async with developer_device(UDID) as provider:
+            with self.assertRaises(usb.DeviceServiceError):
+                await provider.start_lockdown_service(LEGACY)
+        self.port.assert_not_called()
+
+    @patch.dict('sys.modules', BLOCK_OLD_TLS)
+    async def test_legacy_authenticated_stream_is_released_by_its_owner(self):
+        self.control.request.side_effect = [
+            {'Request': 'GetValue', 'Value': '13.7'},
+            {'Request': 'StartService', 'Port': 12004, 'EnableServiceSSL': True}]
+        self.session.tls = AsyncMock()
+        pair = (object(), object())
+        self.port.return_value.__aenter__.return_value = pair
+        async with developer_device(UDID) as provider:
+            stream = await provider.start_lockdown_service(LEGACY)
+            self.assertEqual((stream.reader, stream.writer), pair)
+            self.port.return_value.__aexit__.assert_not_awaited()
+        with self.assertRaises(ConnectionError):
+            await provider.start_lockdown_service(LEGACY)
+        await stream.close()
+        self.port.return_value.__aexit__.assert_awaited_once()
+        self.session.tls.authenticate_instruments.assert_awaited_once_with(*pair)
+
+    @patch.dict('sys.modules', BLOCK_OLD_TLS)
+    async def test_legacy_truncated_oversize_stalled_and_non_tls_handshakes_never_send_dtx(self):
+        client, key = identity('host')
+        self.session.tls = usb.PairedTLS({'DeviceCertificate': identity('device')[0],
+                                          'HostCertificate': client, 'HostPrivateKey': key})
+        for data, error in [(b'\x16\x03\x03', ConnectionError),
+                            (b'\x16\x03\x03\x00\x08short', ConnectionError),
+                            (b'\x16\x03\x03\x48\x01', usb.DeviceServiceError),
+                            (b'\x16\x03\x03\x00\x00', usb.DeviceServiceError),
+                            (b'\x15\x03\x03\x00\x02\x02\x28', usb.DeviceServiceError),
+                            (b'DTX!!', usb.DeviceServiceError),
+                            (None, asyncio.CancelledError)]:
+            with self.subTest(data=data):
+                self.control.request.side_effect = [
+                    {'Request': 'GetValue', 'Value': '13.7'},
+                    {'Request': 'StartService', 'Service': LEGACY, 'Port': 12004, 'EnableServiceSSL': True}]
+                self.port.reset_mock()
+                reader = asyncio.StreamReader()
+                sent = asyncio.Event()
+                writer = Mock(drain=AsyncMock(side_effect=sent.set))
+                self.port.return_value.__aenter__.return_value = (reader, writer)
+                if data is not None:
+                    reader.feed_data(data)
+                    reader.feed_eof()
+                async with asyncio.timeout(2), developer_device(UDID) as provider:
+                    opening = asyncio.create_task(provider.start_lockdown_service(LEGACY))
+                    await sent.wait()
+                    if data is None:
+                        opening.cancel()
+                    with self.assertRaises(error):
+                        await opening
+                    with self.assertRaises(ConnectionError):
+                        await provider.start_lockdown_service(LEGACY)
+                writer.write.assert_called_once()
+                self.assertEqual(writer.write.call_args.args[0][0], 22)  # ClientHello only
+                self.port.assert_called_once_with(17, 12004)
+                self.port.return_value.__aexit__.assert_awaited_once()
 
     async def test_modern_failure_never_reopens_via_legacy_lockdown(self):
         with patch('pymobiledevice3.lockdown.create_using_usbmux') as legacy:
@@ -195,31 +256,50 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(device.error_code(failure.exception), 'device-error')
         self.port.assert_not_called()
 
+    @patch.dict('sys.modules', BLOCK_OLD_TLS)
     async def test_service_limits_allow_pid_lookup_but_never_a_write(self):
+        for version, service in [('13.7', LEGACY), ('16.7', INSTRUMENTS)]:
+            with self.subTest(version=version):
+                await self.assert_read_only_fallback(version, service)
+
+    async def assert_read_only_fallback(self, version, service):
         for code in ('ServiceLimit', 'ServiceProhibited'):
             with self.subTest(code=code), patch('workspace.pid_list', return_value={
                     '42': {'ProcessName': 'Reader'}}) as fallback:
-                for op in ('processes', 'launch'):
+                for op in ('processes', 'launch', 'terminate'):
                     self.control.request.side_effect = [
-                        {'Request': 'GetValue', 'Value': '16.7'},
-                        {'Request': 'StartService', 'Error': code, 'Result': 'Failure'}]
+                        {'Request': 'GetValue', 'Value': version},
+                        {'Request': 'StartService', 'Service': service, 'Error': code, 'Result': 'Failure'}]
                     async with developer_device(UDID) as provider:
                         if op == 'processes':
                             rows = [row async for row in workspace.process_rows(provider, UDID)]
                             self.assertEqual(rows, [{'name': 'Reader', 'pid': 42}])
                         else:
                             with self.assertRaisesRegex(usb.DeveloperServiceUnavailable, 'developer-services'):
-                                await workspace.control_app(provider, {'op': op, 'bundleId': 'com.example.Reader'})
+                                await workspace.control_app(provider, {'op': op, 'bundleId': 'com.example.Reader',
+                                                                       'pid': 42})
+                    self.control.request.assert_awaited_with(
+                        {'Label': 'scrcpy-plus', 'Request': 'StartService', 'Service': service})
                 fallback.assert_awaited_once_with(UDID)
         self.port.assert_not_called()
 
+    @patch.dict('sys.modules', BLOCK_OLD_TLS)
     async def test_contradictory_replies_cannot_dispatch_a_launch(self):
-        version = {'Request': 'GetValue', 'Result': 'Success', 'Value': '16.7'}
-        service = {'Request': 'StartService', 'Port': 12002}
+        await self.assert_replies_rejected('16.7', {'Port': 12002})
+
+    @patch.dict('sys.modules', BLOCK_OLD_TLS)
+    async def test_legacy_contradictory_replies_never_start_tls_or_dispatch_a_launch(self):
+        self.session.tls = AsyncMock()
+        await self.assert_replies_rejected('13.7', {'Port': 12004, 'EnableServiceSSL': True, 'Service': LEGACY})
+        self.session.tls.authenticate_instruments.assert_not_awaited()
+
+    async def assert_replies_rejected(self, product_version, endpoint):
+        version = {'Request': 'GetValue', 'Result': 'Success', 'Value': product_version}
+        service = {'Request': 'StartService', **endpoint}
         for replies in [
-            [dict(version, Result='Failure')], [dict(version, Request='StartService')], [{'Value': '16.7'}],
+            [dict(version, Result='Failure')], [dict(version, Request='StartService')], [{'Value': product_version}],
             [version, dict(service, Result='Failure')], [version, dict(service, Result=False)],
-            [version, dict(service, Request='GetValue')], [version, {'Port': 12002}],
+            [version, dict(service, Request='GetValue')], [version, endpoint],
             [version, dict(service, Service=INSTALLATION)],
         ]:
             self.control.request.side_effect = replies
@@ -229,6 +309,8 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
                         await workspace.control_app(provider, {'op': 'launch', 'bundleId': 'com.example.Reader'})
                 opened.assert_not_called()
                 self.port.assert_not_called()
+                self.assertEqual(self.control.request.await_count, len(replies))
+                self.control.reset_mock()
 
     async def test_non_developer_services_keep_their_original_error(self):
         self.control.request.return_value = {'Error': 'InvalidService'}
@@ -305,18 +387,28 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
 
 
 class PairedDeveloperTests(unittest.IsolatedAsyncioTestCase):
+    def server_context(self, cert, key):
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, 'fixture.pem')
+            path.write_bytes(cert + key)
+            context.load_cert_chain(path)
+        context.load_verify_locations(cadata=self.record['HostCertificate'].decode())
+        context.verify_mode = ssl.CERT_REQUIRED
+        return context
+
     async def asyncSetUp(self):
         host_cert, host_key = identity('test host')
         cert, key = identity('test device')
         self.record = {'HostID': 'host', 'SystemBUID': 'system', 'DeviceCertificate': cert,
                        'HostCertificate': host_cert, 'HostPrivateKey': host_key}
-        self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory, 'fixture.pem')
-            path.write_bytes(cert + key)
-            self.tls.load_cert_chain(path)
-        self.tls.load_verify_locations(cadata=host_cert.decode())
-        self.tls.verify_mode = ssl.CERT_REQUIRED
+        self.tls = self.server_context(cert, key)
+        self.instruments_tls = self.server_context(cert, key)
+        self.instruments_tls.maximum_version = ssl.TLSVersion.TLSv1_2
+        self.version = '16.7.1'
+        self.ports = {INSTALLATION: 12001, INSTRUMENTS: 12002, PROXY: 12003}
+        self.corrupt_finished = False
+        self.after_tls = asyncio.get_running_loop().create_future()
         self.services = []
         self.usb_ids = []
         self.failures = []
@@ -368,15 +460,16 @@ class PairedDeveloperTests(unittest.IsolatedAsyncioTestCase):
                     'Label': 'scrcpy-plus', 'Request': 'StartSession', 'HostID': 'host', 'SystemBUID': 'system'})
                 await stream.send({'SessionID': 'session', 'EnableSessionSSL': True})
                 await writer.start_tls(self.tls)
-                self.assertEqual((await stream.receive())['Key'], 'ProductVersion')
-                await stream.send({'Request': 'GetValue', 'Value': '16.7.1'})
-                ports = {INSTALLATION: 12001, INSTRUMENTS: 12002, PROXY: 12003}
-                for _ in ports:
+                self.assertEqual(await stream.receive(), {
+                    'Label': 'scrcpy-plus', 'Request': 'GetValue', 'Key': 'ProductVersion'})
+                await stream.send({'Request': 'GetValue', 'Result': 'Success', 'Value': self.version})
+                for _ in self.ports:
                     request = await stream.receive()
                     self.assertEqual(request['Request'], 'StartService')
                     name = request['Service']
                     self.services.append(name)
-                    await stream.send({'Request': 'StartService', 'Port': ports[name], 'EnableServiceSSL': name != PROXY})
+                    await stream.send({'Request': 'StartService', 'Result': 'Success', 'Service': name,
+                                       'Port': self.ports[name], 'EnableServiceSSL': name != PROXY})
                 self.assertEqual(await reader.read(), b'')
             elif port == 12001:
                 await writer.start_tls(self.tls)
@@ -387,6 +480,8 @@ class PairedDeveloperTests(unittest.IsolatedAsyncioTestCase):
                 await writer.start_tls(self.tls)
                 self.assertEqual(await reader.readexactly(3), b'DTX')
                 writer.write(b'ack')
+            elif port == 12004:
+                await self.legacy_peer(reader, writer)
             else:
                 self.assertEqual(port, 12003)
                 self.assertEqual(await reader.readexactly(8), b'CDTunnel')
@@ -395,6 +490,82 @@ class PairedDeveloperTests(unittest.IsolatedAsyncioTestCase):
             self.failures.append(error)
         finally:
             writer.close()
+
+    async def legacy_peer(self, reader, writer):
+        from test_dtx_connection import capabilities
+
+        incoming, outgoing = ssl.MemoryBIO(), ssl.MemoryBIO()
+        tls = self.instruments_tls.wrap_bio(incoming, outgoing, server_side=True)
+        while True:
+            data = await reader.read(65536)
+            if not data:
+                self.after_tls.set_result(None)
+                return
+            incoming.write(data)
+            try:
+                tls.do_handshake()
+            except ssl.SSLWantReadError:
+                # Deliberately split the record header across writes.
+                writer.write(outgoing.read(2))
+                await asyncio.sleep(0)
+                writer.write(outgoing.read())
+            else:
+                self.assertEqual(tls.getpeercert(binary_form=True),
+                                 ssl.PEM_cert_to_DER_cert(self.record['HostCertificate'].decode()))
+                # The device can publish capabilities in the same write as
+                # its final handshake record, before the client says hello.
+                final = bytearray(outgoing.read())
+                if self.corrupt_finished:
+                    final[-1] ^= 1
+                writer.write(final + capabilities())
+                self.after_tls.set_result(await reader.read())
+                return
+
+    @patch.dict('sys.modules', BLOCK_OLD_TLS)
+    async def test_legacy_mutual_tls_hands_off_exactly_at_first_dtx_frame(self):
+        import dtx_wire
+
+        self.version = '13.7'
+        self.ports = {LEGACY: 12004, INSTALLATION: 12001}
+        async with asyncio.timeout(5), developer_device(UDID) as provider:
+            async with DvtProvider(provider) as dvt:
+                self.assertTrue(dvt.dtx.ready.done())
+            hello = await self.after_tls
+            self.assertEqual(hello[:4], bytes.fromhex('795b3d1f'))
+            self.assertEqual(int.from_bytes(hello[12:16], 'little'), len(hello) - 32)
+            self.assertEqual(dtx_wire.unpack(hello[32:])[1], '_notifyOfPublishedCapabilities:')
+            apps = await workspace.process_apps(provider, 'org.example.reader')
+            self.assertEqual(apps, {'org.example.reader': {'ApplicationType': 'User'}})
+        self.assertEqual(self.services, [LEGACY, INSTALLATION])
+        self.assertEqual(self.usb_ids, [4, 4, 4])
+
+    async def assert_legacy_rejected(self, code, *, completed=True):
+        self.version = '13.7'
+        self.ports = {LEGACY: 12004}
+        async with asyncio.timeout(5), developer_device(UDID) as provider:
+            with self.assertRaisesRegex(usb.DeviceServiceError, code):
+                async with DvtProvider(provider):
+                    self.fail('premature DTX handoff')
+            self.assertEqual(await self.after_tls, b'' if completed else None)
+        self.assertEqual(self.services, [LEGACY])
+        self.assertEqual(self.usb_ids, [4, 4])
+
+    @patch.dict('sys.modules', BLOCK_OLD_TLS)
+    async def test_legacy_wrong_service_certificate_rejects_before_any_dtx(self):
+        self.instruments_tls = self.server_context(*identity('test device'))
+        self.instruments_tls.maximum_version = ssl.TLSVersion.TLSv1_2
+        await self.assert_legacy_rejected('trust-computer')
+
+    @patch.dict('sys.modules', BLOCK_OLD_TLS)
+    async def test_legacy_corrupt_finished_rejects_despite_valid_pin_and_coalesced_dtx(self):
+        self.corrupt_finished = True
+        await self.assert_legacy_rejected('device-error')
+
+    @patch.dict('sys.modules', BLOCK_OLD_TLS)
+    async def test_legacy_does_not_retry_with_weaker_tls_when_finished_is_not_the_boundary(self):
+        self.instruments_tls.maximum_version = ssl.TLSVersion.TLSv1_3
+        self.instruments_tls.minimum_version = ssl.TLSVersion.TLSv1_3
+        await self.assert_legacy_rejected('device-error', completed=False)
 
     async def test_selected_usb_session_owns_tls_and_plain_service_streams(self):
         async with asyncio.timeout(5):

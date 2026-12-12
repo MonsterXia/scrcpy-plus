@@ -17,7 +17,7 @@ async with DvtProvider(provider) as dvt:
 
 - 已在 [workspace.py](../../native/ios-device/workspace.py) 的 `process_rows`、`control_app` 和 [device.py](../../native/ios-device/device.py) 的 `start_runner` 中替换 `DvtProvider` 的局部导入。原有测试的模拟路径同步更新。保持设备选择、用户应用检查、17.0–17.3 的 USB 限制、iOS 26 的 CoreDevice 启动分支和 Runner 身份复核。
 - [dtx_connection.py](../../native/ios-device/dtx_connection.py)、[dtx_wire.py](../../native/ios-device/dtx_wire.py)、[dtx_archive.py](../../native/ios-device/dtx_archive.py) 均已纳入[构建缓存输入与声明核对](../../script/build-ios-provisioning.mjs)。[冻结规则](../../native/ios-device/ios-device.spec)排除旧的 DTX、DVT、相关代理和 CoreDevice 封装。
-- 现有 RSD 通过 `start_lockdown_service_without_checkin` 打开 `com.apple.instruments.dtservicehub`，首包即 DTX。iOS 14 起的直连 lockdown 使用 `start_lockdown_service` 和 `com.apple.instruments.remoteserver.DVTSecureSocketProxy`。更早的 `remoteserver` 先查服务属性，若指定 TLS，仍借用已锁定的 `pymobiledevice3.service_connection.create_ssl_context` 及提供方的证书和握手后去除 TLS 的连接能力。配对、挂载、隧道和 CoreDevice 均在此会话之外。
+- 现有 RSD 通过 `start_lockdown_service_without_checkin` 打开 `com.apple.instruments.dtservicehub`，首包即 DTX。iOS 14 起的直连 lockdown 使用 `start_lockdown_service` 和 `com.apple.instruments.remoteserver.DVTSecureSocketProxy`。更早的 `remoteserver` 由[已配对 USB 提供方](ios-developer-lockdown.md#旧版-instruments-启动握手)通过同一服务接口完成握手，交给 DTX 已认证的流。配对、挂载、隧道和 CoreDevice 均在此会话之外。
 
 ## 协议与独立实现依据
 
