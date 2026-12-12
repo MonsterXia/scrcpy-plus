@@ -10,6 +10,34 @@
 
 使用同一套 Python 3.13.9 和 PyInstaller 6.22.3 对已装 dev.7 和当前 macOS 暂存实物运行 `--onedir --fail-on-drift`，再附加 `--fail-on-blockers` 对照。旧包 PYZ 3,121 项，退出码从 0 变为 1。当前 PYZ 316 项，两份列表均为空，两次均返回 0。同一样本两次输出的 JSON 一致。15 项清点回归和 40 项发布及资源检查通过。上述对照未提供原安装器，两平台新安装器及签名后助手摘要须从同一提交的安装作业另取。
 
+## 两平台干净安装与升级结果
+
+2026-12-12。[#349](https://github.com/MonsterXia/scrcpy-plus/pull/349) 在 `73880b57` 合入镜像服务与原生 USB 流。[#354](https://github.com/MonsterXia/scrcpy-plus/pull/354) 在 `fd30ed17` 合入签名器来源核对。[#355](https://github.com/MonsterXia/scrcpy-plus/pull/355) 在 `666e5b4d` 合入安装后清点。以下两次运行各自使用同一提交构建 Windows x64 和 macOS arm64，没有发布。
+
+- **从 dev.5 升级。** [提交 `3f8690c4` 的双平台验收](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48970282551)已通过。两端使用已有安装器作为升级起点，执行安装冒烟、USB 流库自检、USB 重链接与签名器源码包离线验证。[首次 macOS 失败](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48968597785/job/150614942107)由签名后新增的框架资源引起，修复后通过。首次 Windows 任务因同分支重跑取消。此时尚未接入本页的安装后清点。
+- **全新安装。** [提交 `900b0ce9f1c7b0f498bd9f22d94cc171d852688a` 的双平台验收](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48971799364)已通过。下表取自两个安装作业的 `Installed iOS helper inventory` 日志。两端均通过 ABI 自检、应用冒烟、USB 重链接及签名器源码包离线验证。清点读取的是签名或打包后实际安装的文件。
+
+| 读回项 | [macOS arm64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48971799364/job/150624830463) | [Windows x64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48971799364/job/150624830497) |
+| --- | --- | --- |
+| 安装器 | `Scrcpy Plus-1.0.5-dev.7-mac-arm64.dmg` | `Scrcpy Plus-1.0.5-dev.7-win-x64.exe` |
+| PYZ 条目 | `320` | `318` |
+| 基础库模块 | `154` | `154` |
+| 散装模块 | `51` | `18` |
+| 散装源码 | `0` | `0` |
+| 元数据文件 | `1` | `1` |
+| 安装器 SHA-256 | `1093b4cf85532c876d9301d9a8f6510bf1eba6c55b7f6d2d10f9f025bd938d42` | `dec51679f90e15b5899c535dc65599fc7a93babd845d961df4650e1cab39ff6b` |
+| 助手 SHA-256 | `b03892be6bcb170f6769e0f6ad0e9c154b713daff478c6e82bc81608f014d3f8` | `b508315ededc30ab77b070c5a1bfa1ecd11fc0dadb8c6b38dc1fb2f15705968c` |
+| 清单 SHA-256 | `cde8c5c234673bde02000a6519b8cbd1d8c17f9aeeba17dd2bd176f896697f8f` | `2c3ea717f1ae6ccde0c30fe435eef457d7dc088681ac4d168005c29fc61799af` |
+| 随包声明 SHA-256 | `e4ec49d201b984ace3f7f1fbd37fe39ac613c3d3b67a9da3553fa9b28c6cd0b2` | `121888de72d048c2c342d9925cdadf4c672e044f262f2a2513d2c80699552bdc` |
+| PYZ SHA-256 | `e3d0b371d77f3acccd4d47aea97a82176edc013a8d6d4938681d34ea404b363e` | `2842339d5dfdbfd6e6e3b2cd3ab7468c00066b4732601f4c7048a343afa6c40e` |
+| 基础库 SHA-256 | `e688b277af231f5a92c1b8a9f6c738582c5357f1217c1e201e247deb348c950d` | `03a7f80a5034b088887d276704be620ec47d9b909b903a1476ab72140fd33349` |
+| 升级构建签名器源码包 SHA-256 | `06cf6c4ec5c4c7c88ec1af2c4170c16a4a8aea37795ac99b91cf70124ababdbb` | `e4280b23472d0acf42172c84fe61d1a84e83e48732de06f72372058a9e3372a0` |
+| 新装构建签名器源码包 SHA-256 | `02f22e5f349130923d622192aadda3776c2305b2b9e9766ba694c9612b887c74` | `7478b8e44fa3619608769775caced3a2cd6c268d128e5417af8d42e9980a88b8` |
+
+两个报告的 16 个默认目标都没有 PYZ、基础库、散装模块、元数据或声明命中。历史 11 个受限根、两份指定冲突版本、漂移和元数据异常均为 0。其余三个观察项是 `av`、`pyimg4` 和 `pylzss`。本机旧包和暂存目录的对照见[安装验收接入](#安装验收接入)，勿将暂存构建的模块总数与 CI 实物混用。
+
+本次仅覆盖这两组开发构建。测试提交早于与其他并行 PR 的主干合并，未同时验收同一提交的 CLI tgz。正式签发与公证、跨版本回退、真机冷挂载和旧设备、根包授权及最终同提交发行核验仍待完成。
+
 ## 复验
 
 在仓库根目录运行。安装版的 `HELPER` 指向 `resources/ios-provisioning`，`INSTALLER` 指向对应的 DMG 或 NSIS 安装器。沿用[历史命令](mit-migration.md#同一提交的已安装-ios-助手清点)及日志前缀，显式列出导入根时只比较指定项。
@@ -80,4 +108,4 @@ $python = '.\build\ios-provisioning\venv\Scripts\python.exe'
 
 在两种平台布局的安装版与 onedir 夹具上，显式查询 `ioregistry av custom_name lzss` 的输出与基线逐字节相同。两项新增观察均有完整记录时，默认 JSON 去除这两项后与基线一致。
 
-两组扩展均为空占位文件，仅验证文件名、归档索引和版本记录的对应关系。同名导入根无法证明代码来自指定发行包。尚需在同一候选提交的 Windows x64 和 macOS arm64 安装版上复验。清点不验证二进制来源、签名、manifest 成员、归档内每个模块的完整性、动态导入、[DLL 依赖](windows-ios-media.md)或真机行为。安装器哈希对应传入的文件，安装目录来源仍由安装过程取证。
+两组扩展均为空占位文件，仅验证文件名、归档索引和版本记录的对应关系。同名导入根无法证明代码来自指定发行包。两平台安装版复验见[后续实物](#两平台干净安装与升级结果)。清点不验证二进制来源、签名、manifest 成员、归档内每个模块的完整性、动态导入、[DLL 依赖](windows-ios-media.md)或真机行为。安装器哈希对应传入的文件，安装目录来源仍由安装过程取证。
