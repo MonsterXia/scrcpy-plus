@@ -66,15 +66,51 @@ jobs:
               issueNumber = payload.issue.number;
             } else return;
 
-            // Full-body allowlist of observed limit notices, not keyword matching.
-            // Unknown templates and any appended review content are left untouched.
-            const quotaNotice = new RegExp(
-              String.raw`^Sorry @MonsterXia, you've used your own review budget of \d[\d,]* diff characters for the last 7 days\.\n\n` +
-              String.raw`You can request another review in \d+ (?:days?|hours?|minutes?)(?: and \d+ (?:days?|hours?|minutes?))? ` +
-              String.raw`by commenting \x60@sourcery-ai review\x60\. \[Upgrade\]\(https://app\.sourcery\.ai/dashboard/billing\?` +
-              String.raw`connection=github&owner=MonsterXia&from_surface=github_bot&intent=rate_limit_hit(?:&placement=comment)?\) to get a review now\.$`
+            // Match the reason and any follow-up separately, so changes to a plan,
+            // a billing window or a reset date do not require a new full template.
+            const count = /(?:[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)/.source;
+            const unit = /(?:(?:(?:diff|changed|reviewed) )?(?:lines?|characters?)|(?:code )?reviews?|review credits?|pull requests?)/.source;
+            const period = /(?:today|this (?:day|week|month|quarter|year|billing cycle)|the (?:last|past) \d+ (?:hours?|days?|weeks?|months?|years?))/.source;
+            const budget = /(?:own )?(?:(?:daily|weekly|monthly|quarterly|annual|yearly) )?review (?:budget|quota|limit)/.source;
+            const usedAll = `used (?:up )?all (?:${count} (?:of your )?${unit}|(?:of )?your ${budget})`;
+            const reached = `(?:used(?: up)?|reached|hit|exceeded|exhausted) your ${budget}(?: of ${count} ${unit})?`;
+            const exhausted = `your ${budget} (?:is|has been) (?:reached|exceeded|exhausted)`;
+            const quotaUsed = new RegExp(
+              `^(?:you(?:'ve| have) (?:${usedAll}|${reached})|${exhausted})` +
+              String.raw`(?: for ${period})?\.?$`, 'i'
             );
-            const sizeLimitNotice = /^Sorry @MonsterXia, your pull request is larger than the review limit of \d[\d,]* diff characters$/;
+            const sizeLimit = new RegExp(
+              String.raw`^your pull request (?:is larger than|exceeds) the review limit of ${count} ${unit}\.?$`, 'i'
+            );
+
+            const day = /(?:0?[1-9]|[12]\d|3[01])/.source;
+            const months = 'January February March April May June July August September October November December'.split(' ');
+            const month = '(?:' + months.flatMap(name => [name, name.slice(0, 3)]).join('|') + ')';
+            const date = String.raw`(?:${day} ${month} \d{4}|${month} ${day},? \d{4}|\d{4}-(?:0[1-9]|1[0-2])-${day})`;
+            const duration = /\d+ (?:weeks?|days?|hours?|minutes?)(?: and \d+ (?:weeks?|days?|hours?|minutes?))?/.source;
+            const reset = new RegExp(
+              String.raw`^(?:Reviews (?:will )?resume|Your (?:review )?(?:quota|budget|limit) resets) (?:on ${date}|in ${duration})\.$`, 'i'
+            );
+            const retry = new RegExp(
+              String.raw`^You can request another review in ${duration}(?: by commenting \x60@sourcery-ai review\x60)?\.` +
+              String.raw`(?: \[Upgrade\]\(https://app\.sourcery\.ai/dashboard/billing\?` +
+              String.raw`connection=github&owner=MonsterXia&from_surface=github_bot&intent=rate_limit_hit(?:&placement=comment)?\) to get a review now\.)?$`
+            );
+
+            function isQuotaBody(body) {
+              const greeting = 'Sorry @MonsterXia, ';
+              const text = body.trim().replace(/\s+/g, ' ');
+              if (!text.startsWith(greeting) || !/\breview(?:ed|s)?\b/i.test(text)) return false;
+              const notice = text.slice(greeting.length).replace(
+                /^Sourcery (?:didn't|did not|couldn't|could not) review this (?:pull request|PR)\. /i, ''
+              );
+              // Check the entire remainder so an appended review always survives.
+              const [reason, ...rest] = notice.split(/(?<=\.) /);
+              if (!quotaUsed.test(reason) && !sizeLimit.test(reason)) return false;
+              const detail = rest.join(' ');
+              return !detail || reset.test(detail) || retry.test(detail);
+            }
+
             const issueUrl = 'https://api.github.com/repos/' + context.repo.owner +
               '/' + context.repo.repo + '/issues/' + issueNumber;
             function isQuotaNotice(comment) {
@@ -82,8 +118,7 @@ jobs:
                 comment.user.type === 'Bot' &&
                 comment.issue_url === issueUrl &&
                 typeof comment.body === 'string' &&
-                [quotaNotice, sizeLimitNotice].some(pattern =>
-                  pattern.test(comment.body.replace(/\r\n/g, '\n').trim()));
+                isQuotaBody(comment.body);
             }
 
             if (!isQuotaNotice(eventComment)) {
