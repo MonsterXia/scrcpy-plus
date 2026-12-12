@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { extract } from '@electron-internal/extract-zip'
+import { inspectAndroidServer, sha256, verifyRebuild } from './lib/android-server-delivery.mjs'
+
+const vendor = 'vendor/scrcpy-server'
+const digest = file => sha256(fs.readFileSync(file))
+const fingerprint = files => sha256(JSON.stringify(files))
+const upstreamTree = '3b2e355ffcab2fa8ebe8382c1b8287066511e749b514462ba111bad84f7ff739'
+const vendorTree = '5aa74c0449afd653a23a39b31180c9cbd951862cb3cb15186299bacdfb04dc2a'
+
+// Git archive and the working copy may have different executable bits on Windows.
+// Hash the sorted POSIX paths and exact contents of all regular files.
+export function inventory(directory) {
+  assert.ok(fs.lstatSync(directory).isDirectory(), 'Expected server directory')
+  const files = []
+  function visit(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name)
+      if (entry.isDirectory()) visit(file)
+      else {
+        assert.ok(entry.isFile(), 'Expected regular server file: ' + file)
+        files.push(path.relative(directory, file).split(path.sep).join('/'))
+      }
+    }
+  }
+  visit(directory)
+  return Object.fromEntries(files.sort().map(name => [name, digest(path.join(directory, name))]))
+}
+
+export function checkVendorTree(files) {
+  assert.equal(fingerprint(files), vendorTree, 'Unexpected patched server')
+}
+
+export function replayServerPatch(root) {
+  const original = path.join(root, 'upstream/server')
+  const candidate = path.join(root, 'candidate/server')
+  const before = inventory(original)
+  const after = inventory(candidate)
+  const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter(name => before[name] !== after[name]).sort()
+  // Keep git apply independent of a surrounding checkout, including release/ inside this repo.
+  const env = { ...process.env, GIT_CEILING_DIRECTORIES: root, GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: os.devNull, GIT_ATTR_NOSYSTEM: '1' }
+  const git = ['-c', 'core.autocrlf=false']
+  const diff = spawnSync('git', [
+    ...git, 'diff', '--no-index', '--no-prefix', '--binary', '--full-index', '--no-renames',
+    '--no-ext-diff', '--no-textconv', '--', 'upstream/server', 'candidate/server',
+  ], { cwd: root, env })
+  if (diff.error) throw diff.error
+  assert.equal(diff.status, 1, 'Expected a server patch: ' + diff.stderr)
+  const patch = path.join(root, 'server.patch')
+  fs.writeFileSync(patch, diff.stdout, { flag: 'wx' })
+  const target = path.join(root, 'rebuild', vendor)
+  fs.cpSync(original, path.join(target, 'server'), { recursive: true })
+  execFileSync('git', [...git, 'apply', '--whitespace=nowarn', patch], { cwd: target, env })
+  assert.deepEqual(inventory(path.join(target, 'server')), after, 'Incomplete Android patch replay')
+  return { before, after, changed, patchSha256: digest(patch) }
+}
+
+function toolchain(sdk, tools, platform) {
+  const sdkFiles = [
+    'build-tools/' + tools + (process.platform === 'win32' ? '/aidl.exe' : '/aidl'),
+    'build-tools/' + tools + '/core-lambda-stubs.jar', 'build-tools/' + tools + '/lib/d8.jar',
+    'platforms/android-' + platform + '/android.jar', 'platforms/android-' + platform + '/framework.aidl',
+  ]
+  const version = name => execFileSync(process.env.JAVA_HOME
+    ? path.join(process.env.JAVA_HOME, 'bin', name + (process.platform === 'win32' ? '.exe' : ''))
+    : name, ['--version'], { encoding: 'utf8' }).trim()
+  return {
+    host: process.platform, arch: process.arch, node: process.version,
+    java: version('java'), javac: version('javac'), tools, platform,
+    sdkFiles: Object.fromEntries(sdkFiles.map(name => [name, digest(path.join(sdk, name))])),
+  }
+}
+
+async function audit(resources, upstream, root) {
+  const installed = await inspectAndroidServer(resources)
+  const zip = path.join(root, 'source.zip')
+  execFileSync('git', ['--no-replace-objects', '-C', upstream, '-c', 'core.autocrlf=false', 'archive', '--format=zip',
+    '--output=' + zip, installed.source.commit, 'server', 'LICENSE'])
+  const original = path.join(root, 'upstream')
+  await extract(zip, { dir: original })
+  fs.unlinkSync(zip)
+  const upstreamLicenseSha256 = digest(path.join(original, 'LICENSE'))
+  assert.equal(upstreamLicenseSha256, '5e6597827749877cca06765747bf29ed9205ed5021c6aec1ad42373711bcda05',
+    'Unexpected upstream LICENSE')
+  assert.equal(fingerprint(inventory(path.join(original, 'server'))), upstreamTree, 'Unexpected upstream server')
+  const candidate = path.join(root, 'candidate')
+  fs.cpSync(path.join(vendor, 'server'), path.join(candidate, 'server'), { recursive: true })
+  const patch = replayServerPatch(root)
+  checkVendorTree(patch.after)
+  fs.rmSync(candidate, { recursive: true })
+
+  // Use the repository's real build entry point in a fresh, self-contained source tree.
+  const rebuild = path.join(root, 'rebuild')
+  const inputs = ['script/build-platform-backends.mjs', 'script/lib/android-server-build.mjs',
+    vendor + '/SOURCE.json', vendor + '/LICENSE']
+  for (const file of inputs) fs.cpSync(file, path.join(rebuild, file))
+  const sdk = path.resolve(process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT ||
+    path.join(os.homedir(), process.platform === 'darwin' ? 'Library/Android/sdk' : 'Android/Sdk'))
+  const compiler = toolchain(sdk, process.env.ANDROID_BUILD_TOOLS || '35.0.0', process.env.ANDROID_PLATFORM || '35')
+  execFileSync(process.execPath, ['script/build-platform-backends.mjs'], {
+    cwd: rebuild, env: { ...process.env, ANDROID_HOME: sdk }, stdio: ['ignore', 'inherit', 'inherit'],
+  })
+  const rebuilt = fs.readFileSync(path.join(rebuild, 'resources/android/scrcpy-server'))
+  return {
+    installed, asarSha256: digest(path.join(resources, 'app.asar')),
+    upstreamLicenseSha256, licenseIdentical: upstreamLicenseSha256 === installed.licenseSha256,
+    upstreamTree, vendorTree, patch, compiler,
+    inputs: Object.fromEntries(inputs.map(file => [file, digest(path.join(rebuild, file))])),
+    rebuiltSha256: verifyRebuild(installed.android, rebuilt),
+  }
+}
+
+if (import.meta.main) {
+  const [resources, upstream, output] = process.argv.slice(2)
+  assert.ok(resources && upstream && output,
+    'Usage: node script/check-android-server-delivery.mjs <resources> <upstream-git> <existing-output-directory>')
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(output), 'android-server-'))
+  try {
+    const result = await audit(resources, upstream, root)
+    const report = path.join(root, 'verified.json')
+    fs.writeFileSync(report, JSON.stringify(result, null, 2) + '\n', { flag: 'wx' })
+    console.log('Reproduced scrcpy-server SHA-256 ' + result.rebuiltSha256)
+    if (!result.licenseIdentical) console.warn('Upstream and packaged LICENSE differ. Review both copies.')
+    console.log('Android server evidence: ' + report)
+  } catch (error) {
+    fs.rmSync(root, { recursive: true, force: true })
+    throw error
+  }
+}
