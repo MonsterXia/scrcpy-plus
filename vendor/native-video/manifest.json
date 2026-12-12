@@ -5,6 +5,12 @@
   "url": "https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy/releases/download/v1.0.16-beta/hosScrcpy-1.0.18-beta.jar",
   "size": 18442278,
   "sha256": "2ce60b1893cc2be471a8cd7eab7e4127e41921f1f89a32a134c730ba15c8c0fd",
+  "wheel": {
+    "url": "https://mirrors.huaweicloud.com/repository/pypi/xdevice-devicetest/26.0.0.500/xdevice_devicetest-26.0.0.500-py3-none-any.whl",
+    "size": 3293609,
+    "sha256": "810b2d33bb86a6fe91c5f24fe9bc33cc3937e3af84ce1d760e3257bb648f9c06",
+    "prefix": "devicetest/res/recorder/"
+  },
   "libraries": [
     {
       "entry": "libscrcpy/libscrcpy_server_unix_6.6-20260629.z.so",

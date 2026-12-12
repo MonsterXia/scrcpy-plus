@@ -7,7 +7,6 @@ import { npmRunner, readDesktopManifest, stageBuildInputs, stageDesktopPackage }
 import { vendorNotices } from './lib/vendor-notices.mjs'
 import path from 'node:path'
 import { stagePlatformBackends } from './platform-backend-resources.mjs'
-import { validateNativeResources } from './native-video-resources.mjs'
 import { validateIosProvisioning } from './ios-provisioning-resources.mjs'
 
 const npmCli = process.env.npm_execpath
@@ -46,17 +45,6 @@ await verifyIconSet(iconManifest, true)
 await stagePlatformBackends('resources', outputRoot, workspaceRoot)
 await fs.remove('dist/resources/airplay')
 await stageHarmonyResources('resources', outputRoot, await harmonyMembers(workspaceRoot))
-const nativeManifest = await fs.readJson('vendor/native-video/manifest.json')
-await validateNativeResources('resources/native-video', nativeManifest, path.resolve('vendor/native-video'))
-// Replace only this generated resource folder, and copy an exact allowlist.
-// Refuse output redirected outside this workspace before recursive removal.
-const nativeOutput = path.join(outputRoot, 'native-video')
-if (await fs.pathExists(nativeOutput) && (await fs.lstat(nativeOutput)).isSymbolicLink()) throw new Error('Native resource output must not be a symlink')
-await fs.remove(nativeOutput)
-await fs.ensureDir(nativeOutput)
-for (const file of [...nativeManifest.libraries.map(entry => entry.file), 'LICENSE', 'README.md', 'manifest.json']) {
-  await fs.copyFile(path.join('resources/native-video', file), path.join(nativeOutput, file))
-}
 // The repository also contains independently licensed CLI and signer projects.
 await fs.copy('LICENSES/AGPL-3.0.txt', 'dist/LICENSE')
 const nativeNotices = await harmonyNativeNotices(workspaceRoot)

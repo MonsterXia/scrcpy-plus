@@ -1,10 +1,38 @@
 # HDC 归档、SDK 源码与共享库核查
 
+## 官方预编译 HDC
+
+2026-12-13，基线 `94cc7ae0` 加工作区改动。任务 C 已改用 [OpenHarmony SDK Manager](https://repo.harmonyos.com/sdkmanager/v5/ohos/getSdkList) 返回的 **Toolchains 26.0.0.38 Release（API 26），HDC 3.2.0f**。三个目标都从官方独立 ZIP 取件，旧 HDC 镜像退出当前下载路径。此变更仅涉及主机工具。Hypium 与设备视频库仍独立核查。
+
+### 选版和取件
+
+以 POST JSON 查询上面的 SDK Manager，使用 `supportVersion=26.0-ohos-single-2`，分别传入下表的 `osType` 和 `osArch`。筛选 `path=toolchains`、`releaseType=Release` 并按版本各段数值比较，三组最新正式版一致。服务返回 `license=OpenHarmony-SDK`。每个 ZIP 内的 `toolchains/oh-uni-package.json` 均标记 API 26、平台 26.0.0、版本 26.0.0.38 和 Release。另可查 [OpenHarmony 7.0 公共 SDK 目录](https://repo.huaweicloud.com/openharmony/os/7.0-Release/)。以下摘要只对应 SDK Manager 独立 ZIP。
+
+| osType / osArch | ZIP 字节 | ZIP SHA-256 前 12 位 | HDC 前 12 位 | SDK libusb 前 12 位 |
+| --- | ---: | --- | --- | --- |
+| windows / x64 | 77,717,327 | `3d927dbc315d` | `9d32d2bc6bb6` | `1324edd2c85c` |
+| darwin / arm64 | 75,168,194 | `cb751d4d79fa` | `8dcc25459984` | `fab4cba98fdd` |
+| darwin / x64（兼容） | 75,526,576 | `4c1b1702bae5` | `49ec3e7ff1ff` | `9b231ecbc643` |
+
+[SDK 清单](../../vendor/harmony-host/sdk.json)固定下载地址、大小、归档和 NOTICE 摘要，[成员表](../../vendor/harmony-host/members.json)按归档摘要索引原件。[初始化](../../script/resources.mjs)先验 ZIP，再从 `toolchains/` 只取 HDC 和配套 libusb，验证长度及 SHA-256 后切换目录。下载失败时保留旧缓存并报错。构建会拒绝与新清单不符的旧文件。后续升级需同时更新清单、成员、声明和[声明输入摘要](../../vendor/harmony-host/notice-inputs.json)。
+
+### 验证与交付范围
+
+- 同一检出优先复用核验通过的 `resources/hdc`，其次从[本地缓存](../build-guide.md)恢复，最后自动下载。三平台各缓存两份 SDK 原件，共 19,206,592 字节。用不可用的下载地址在三个空目录并发初始化，均从缓存恢复并通过暂存及审计，暂存目录未带入缓存。另验证缓存损坏时重新下载及下载失败时保留原目录。
+- 按表将三个归档存为 `windows-x64.zip`、`darwin-arm64.zip`、`darwin-x64.zip`，在仓库根运行 `python -B docs/maintenance/evidence/check-hdc-sdk.py <归档目录>`。三份归档、六个二进制、架构及三份 SDK NOTICE 已核对。脚本还逐字节比较 [SDK 声明](../../vendor/harmony-host/sdk-notices.txt)。升级时加 `--write` 可重新汇编。只合并三个目标中正文完全相同的 HDC 和 libusb 分组，保留原始许可正文。
+- SDK 的 HDC 分组列 Apache-2.0，原配 libusb 为 1.0.28。Windows 初始化与 macOS 显式签名封装继续采用[本项目可重建的 libusb 1.0.26](../../vendor/harmony-host/libusb/libusb-README.md)。macOS 开发缓存保留 SDK 原配。用 LIEF 0.16.4 对照 PE 导入和 Mach-O 绑定，Windows 使用 24 个 libusb 符号，两种 Mac 各 25 个。原配 99 个导出、重建库 90 个导出都覆盖所用符号。此项只验证符号覆盖。
+- Windows x64、Node 24.24.0，三目标隔离初始化、暂存、审计与临时 ASAR 声明读回一致。本地 `resources/hdc` 已通过真实官方下载更新。运行 `node script/check-host-libusb.mjs resources/hdc` 返回 `Ver: 3.2.0f`。隔离端口 28710 上核对服务进程及加载的 DLL，重建库摘要为 `08ffa236129f…`，原生 CLI 与 hdckit 均枚举到零台设备。测试服务已关闭。Mac 两架构按版本函数的参数核对为 3.2.0f，尚未在 macOS 执行。
+- 仍需核实本批 SDK 的拆分分发、签名处置及静态依赖范围。[OpenAtom SDK 协议](https://contentcenter-drcn.dbankcdn.com/pub_1/DevEcoSpace_1_900_9/30/v3/YWtkd1clTSeXoP6f2HhheQ/ywexRYlMTKOCoFHsH7uoKQ.txt)第 2.1、3.3 和 3.4 条涉及用途、再分发限制、第三方许可例外与权利声明。旧源码的署名作为历史参考保留。正式发布前复验 macOS 加载与重签、双平台安装升级、USB 及端口转发。当前未放行 MIT 桌面发行。
+
+## 历史镜像记录
+
+以下为切换前的证据。[旧成员表](../../vendor/harmony-host/mirror-members.json)只供历史脚本复验。
+
 2026-12-12，基线 `bd2aa676`。**可确认三个镜像包的直接来源及项目重建 libusb 的源码。镜像中的 HDC 仍缺生产者记录和拆分分发依据，MIT 候选保留此项阻塞。** 本次只读取公开材料、仓内输入和 Windows 旧缓存。历史 SDK 代码段、签名及安装实验见[主机工具记录](harmony-host-provenance.md)。
 
 ## 直接来源与本机差异
 
-按[下载配置](../../script/resources.mjs)重新读取 [electron-resources 固定提交](https://github.com/liriliri/electron-resources/tree/442ef8604df6707cb7ddb5cb3f8dd63e5fd796b8/hdc)。三个 ZIP 的 SHA-256 全部相符。各包只有 HDC 和一个共享库，六个成员的文件名、逐文件摘要均与[镜像成员表](../../vendor/harmony-host/members.json)相符。归档没有构建清单、许可或 NOTICE。以下为字节数和 SHA-256 前 12 位。
+按[旧下载配置](https://github.com/MonsterXia/scrcpy-plus/blob/94cc7ae0/script/resources.mjs)重新读取 [electron-resources 固定提交](https://github.com/liriliri/electron-resources/tree/442ef8604df6707cb7ddb5cb3f8dd63e5fd796b8/hdc)。三个 ZIP 的 SHA-256 全部相符。各包只有 HDC 和一个共享库，六个成员的文件名、逐文件摘要均与[镜像成员表](../../vendor/harmony-host/mirror-members.json)相符。归档没有构建清单、许可或 NOTICE。以下为字节数和 SHA-256 前 12 位。
 
 | 镜像目标 | ZIP | HDC | 原配 libusb |
 | --- | --- | --- | --- |
@@ -55,6 +83,44 @@
 ### 离线复验
 
 按[源码修订表](#sdk-清单与发布标签)取 HDC 与四项静态依赖的源码，下载地址为 `https://codeload.github.com/openharmony/<项目>/tar.gz/<提交>`，存成 `<项目>-<提交>.tar.gz`。三个[固定 ZIP](https://github.com/liriliri/electron-resources/tree/442ef8604df6707cb7ddb5cb3f8dd63e5fd796b8/hdc)保留原文件名并放入同一目录。从仓库根运行 `python -B docs/maintenance/evidence/check-hdc-notices.py <目录>`。[脚本](evidence/check-hdc-notices.py)先核对镜像与成员摘要，去掉目标文件路径的 `/obj/` 及之前的构建机前缀，按名称排序，每项追加一个 LF 后核对完整清单摘要。然后从源码归档重新拼出汇编并逐字节比较。脚本不执行归档内容，源码比对范围限于列出的声明。
+
+## 主机源码构建与 Windows 运行库
+
+2026-12-13，基线 `94cc7ae0`。核对[15 份源码归档](evidence/hdc-sources.tsv)和本地 Windows 镜像 HDC 原件。macOS 沿用前述对象记录和[原件协议摘要](harmony-host-provenance.md#源码与编译输入)。本次没有重新取 Mac 镜像、执行下载内容或编译 HDC。
+
+### 可复验的构建输入
+
+两份 OpenHarmony 源码标签自带固定修订的 XML。[5.0.2 清单](https://github.com/openharmony/manifest/blob/ed169a3b5410b3f1377480be497ecf6d3064e8f0/tag/manifest_tag_20250121_165604.xml)含 444 个项目，摘要与上述 SDK 内 XML 一致。[5.0.3 清单](https://github.com/openharmony/manifest/blob/db554281b9a2909b1e595b9dda6bbfa8758c6656/tag/manifest_tag_20250320_101213.xml)含 445 个项目，116,024 字节，SHA-256 为 `ea6aa19536642b6a94690452df8b3a3c8f25da8ab069b9dd4fddfe05c04453d5`。构建系统分别取 [58106541](https://github.com/openharmony/build/tree/58106541ad12fef9ac7f1c0f3372ae78a0862592) 和 [5686b52e](https://github.com/openharmony/build/tree/5686b52e17a1c980a05ad3dc180443b4ed852b57)。
+
+本轮重新读取[5.0.3 SDK](https://repo.huaweicloud.com/openharmony/os/5.0.3-Release/ohos-sdk-windows_linux-public.tar.gz)开头 131,072 字节，首个成员的摘要与上次记录一致。与源码标签的 XML 逐行比较，只需将 `kernel_linux_5.10` 从第 172 行移至第 170 行，再将 `multimedia_media_foundation` 从第 192 行移至第 189 行，就能还原 SDK 清单的完整摘要。445 个项目的修订均相同。[离线脚本](evidence/hdc-source-check.py)对两版均复算 SDK 清单摘要。此结论限于清单，不建立镜像 HDC 与构建产物的对应关系。
+
+| 目标 | 源码候选与镜像一致的特征 | 主机工具链 |
+| --- | --- | --- |
+| macOS arm64 | 5.0.2 的 32 个 C++ 实现，协议摘要 `47d583e40754ffe6` | `//build/toolchain/mac:clang_arm64` |
+| macOS x64 | 5.0.3 的 34 个 C++ 实现，协议摘要 `7bca7aebfc4e7048` | `//build/toolchain/mac:clang_x64` |
+| Windows x64 | 5.0.3 新增的 `host_shell_option.cpp` 和 `tlv.cpp` 文件名与同一协议摘要均出现在 PE 中 | `//build/toolchain/mingw:mingw_x86_64` |
+
+上述 Mac 比较限于实现数与协议摘要。默认打开 UART 时，5.0.2、5.0.3 的 `src/common` 与 `src/host` 共 70、74 份 C++ 实现和头文件均有 Apache-2.0 注释。[早期 3.1.0b](https://github.com/openharmony/developtools_hdc/tree/2ad99c50e1b4cf71e2acc7be40e23fa3436d391d) 也符合 arm64 的两项特征，这 70 份文件中仅 [host_usb.cpp](https://github.com/openharmony/developtools_hdc/blob/5834599c805028ab715bc284db6d4c3f5e8ae963/src/host/host_usb.cpp#L161-L269) 不同。5.0.2 增加了分配会话失败时的 `delete hUSB` 和检查完配置后的 `libusb_free_config_descriptor`。仅凭特征仍无法确定原件修订。
+
+[HDC 官方说明](https://github.com/openharmony/developtools_hdc/blob/3575a53d73e486165b808b875635ef4be0774f3b/README_zh.md#L42-L58)已停止在仓内提供预制件。[仓内 CMake 示例](https://github.com/openharmony/developtools_hdc/blob/3575a53d73e486165b808b875635ef4be0774f3b/src/host/CMakeLists.txt)定义 `HOST_LINUX`、`TEST_HASH` 和测试用协议值。建议先在完整的 5.0.3 源码树按[上游构建说明](https://github.com/openharmony/build/blob/5686b52e17a1c980a05ad3dc180443b4ed852b57/README_zh.md#L297-L309)验证 `./build.sh --product-name ohos-sdk --ccache`。Windows 用 Ubuntu 交叉编译，Mac 用对应架构的 macOS。[模块表](https://github.com/openharmony/build/blob/5686b52e17a1c980a05ad3dc180443b4ed852b57/ohos/sdk/ohos_sdk_description_std.json#L12-L65)将 `//developtools/hdc:hdc` 和 `//third_party/libusb:libusb` 都安装至 `toolchains`，[平台选择](https://github.com/openharmony/build/blob/5686b52e17a1c980a05ad3dc180443b4ed852b57/ohos/sdk/sdk.gni#L41-L76)见上表。保留 GN 参数、目标依赖树、链接映射和签名前摘要。统一版本会改变 arm64 的协议摘要，先验设备发现、USB 通信及转发兼容性。15 份归档只供核查部分输入，完整构建另需其余源码、预编译工具链及平台环境。
+
+### Windows 线程库
+
+本机 `resources/hdc/hdc.exe` 的完整摘要符合镜像清单。[HDC 主机目标](https://github.com/openharmony/developtools_hdc/blob/3575a53d73e486165b808b875635ef4be0774f3b/BUILD.gn#L408-L420)用 `--whole-archive` 链接 `-lpthread`，[工具链配置](https://github.com/openharmony/build/blob/5686b52e17a1c980a05ad3dc180443b4ed852b57/prebuilts_download_config.json#L204)列明 MinGW-w64 11.0.1。PE 偏移 3,587,266 和 3,587,501 各有一段断言文本，分别逐字节匹配 Winpthreads [barrier.c](https://github.com/mingw-w64/mingw-w64/blob/c3e587c067a00a561899d49d3e63a659e38802ec/mingw-w64-libraries/winpthreads/src/barrier.c) 和 [rwlock.c](https://github.com/mingw-w64/mingw-w64/blob/c3e587c067a00a561899d49d3e63a659e38802ec/mingw-w64-libraries/winpthreads/src/rwlock.c) 的断言表达式，NUL 后紧接各自相对路径。可据此补充运行库署名，无法据此独定工具链版本。
+
+[Winpthreads 原文](https://github.com/mingw-w64/mingw-w64/blob/c3e587c067a00a561899d49d3e63a659e38802ec/mingw-w64-libraries/winpthreads/COPYING)有 MIT 许可和 Lockless Inc. 的 BSD 三条款，后者要求二进制分发时在文档或随附材料复现版权、条件及免责文本。[Windows 对照材料](../../vendor/harmony-host/hdc-winpthreads-reference.txt)保留完整 COPYING 及五个源文件的署名，包括 Intel。共 3,487 字节，SHA-256 为 `eaef0c561c483c09bdfd5bbfbb89bcde28e380b7b4557027f3fcc757001b33f5`。
+
+PE 还含 `1.48.0`、`1.9.4`、紧随 OpenSSL Default Provider 的 `3.0.9` 和两个 libc++abi 源码路径。构建时应记录实际运行库版本，核实 [LLVM 的编译嵌入例外](https://github.com/llvm/llvm-project/blob/llvmorg-15.0.4/libcxxabi/LICENSE.TXT#L183-L201)对所用版本和链接方式的适用范围。以上线索仍不足以还原全部静态输入。
+
+### 离线核对源码与 PE
+
+按 [TSV](evidence/hdc-sources.tsv) 的 URL 和文件名准备源码归档，在仓库根运行以下命令。仅核验源码和声明时省略 `--windows` 及其参数。
+
+```sh
+python -B docs/maintenance/evidence/hdc-source-check.py <目录> --windows <旧镜像解包目录>/hdc.exe
+```
+
+[脚本](evidence/hdc-source-check.py)先核对归档 SHA-256 和 Git 归档记录的提交号，再读取 XML、GN、源码和许可。按上游生成器的输入顺序和 LF 重算协议摘要，重建 Windows 声明并逐字节对照。可选的 PE 检查先核对镜像成员摘要，再比对以上断言及字符串。全程离线，不释放或执行归档内的文件。
 
 ## 分发判定
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
+const path = require('node:path')
 const { Hdc, UiDriver } = require('hdckit')
 
 test('Target constructs a distinct driver for each call and forwards SDK overrides', async () => {
@@ -10,10 +11,15 @@ test('Target constructs a distinct driver for each call and forwards SDK overrid
   assert.equal(driver.target, target)
   assert.equal(driver.sdkPath, 'fixture.so')
   assert.equal(driver.sdkVersion, '1.1.42')
+  assert.equal(driver.sdkSha256, undefined)
   const defaultDriver = await target.createUiDriver('', '')
   assert.notEqual(driver, defaultDriver)
-  assert.match(defaultDriver.sdkPath, /uitest_agent_v1\.1\.0\.so$/)
+  assert.equal(defaultDriver.sdkPath, path.resolve(__dirname, '../resources/uitestkit_sdk/uitest_agent_v1.1.0.so'))
   assert.equal(defaultDriver.sdkVersion, '1.1.0')
+  const pins = require('../vendor/harmony-host/members.json')
+  const { deviceArchives } = await import('../script/resources.mjs')
+  const [, kit] = deviceArchives('win32', 'x64')
+  assert.equal(defaultDriver.sdkSha256, pins[kit.sha256][path.basename(defaultDriver.sdkPath)])
 })
 
 test('reuse an existing compatible control process and the first matching forward', async () => {

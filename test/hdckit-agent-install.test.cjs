@@ -34,6 +34,14 @@ async function fixture(t) {
 }
 const posix = { skip: process.platform === 'win32' }
 
+test('a changed cached agent is rejected before staging or transferring it', async () => {
+  const target = { sendFile: () => assert.fail('unexpected transfer') }
+  const driver = new UiDriver(target, __filename, '1.1.0', UiDriver.bundledAgentSha256)
+  const replies = ['absent', 'UITEST_AGENT_MISSING']
+  await assert.rejects(driver.updateSdk(async () => replies.shift(),
+    () => assert.fail('unexpected staging')), /Unexpected cached UITest agent/)
+})
+
 test('failed agent upload retains the installed agent and removes partial staging', posix, async t => {
   const f = await fixture(t)
   const original = await fs.readFile(f.original)

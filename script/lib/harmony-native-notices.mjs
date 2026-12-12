@@ -19,26 +19,37 @@ export async function harmonyNativeNotices(root, platform = process.platform, ar
   }
 
   const members = JSON.parse(await checked(host, 'members.json', pins.members))
+  const sdk = JSON.parse(await checked(host, 'sdk.json', pins.sdk))
   const [hdc, agent] = deviceArchives(platform, arch)
+  if (sdk.targets[hdc.target]?.sha256 !== hdc.sha256 || sdk.version !== hdc.version) {
+    throw new Error('HDC SDK release differs from the resource pins')
+  }
   const hdcFile = platform === 'win32' ? 'hdc.exe' : 'hdc'
+  const usbFile = platform === 'win32' ? 'libusb_shared.dll' : 'libusb_shared.dylib'
   const agentFile = 'uitest_agent_v1.1.0.so'
   const manifest = JSON.parse(await checked(video, 'manifest.json', pins.videoManifest))
   const sections = [
     [
       `OpenHarmony Device Connector (HDC) — ${hdc.target}`,
+      `OpenHarmony SDK Toolchains ${sdk.version} (API ${sdk.apiVersion}, Release) — HDC ${sdk.hdcVersion}`,
       hdc.url,
       `Archive SHA-256 ${hdc.sha256}`,
-      `hdc/${hdcFile} input SHA-256 ${members[hdc.sha256][hdcFile]}`,
-      platform === 'win32'
-        ? 'Windows HDC reported 3.1.0e. Its exact static link inputs remain unconfirmed.'
-        : `macOS HDC reported ${arch === 'arm64' ? '3.1.0b' : '3.1.0e'}. Application signing can replace its signature.\n` +
-          'Its Mach-O object records identify libsec, libuv, LZ4 and OpenSSL libcrypto.',
-      'The mirror ZIP contains no license or build manifest. Redistribution and re-signing rights remain unverified.',
+      `toolchains/${hdcFile} input SHA-256 ${members[hdc.sha256][hdcFile]}`,
+      `toolchains/${usbFile} SDK input SHA-256 ${members[hdc.sha256][usbFile]}`,
+      `toolchains/NOTICE.txt SHA-256 ${hdc.noticeSha256}`,
+      platform === 'win32' ? 'The Windows build replaces SDK libusb 1.0.28 with the documented rebuild of 1.0.26.'
+        : 'macOS signed packages replace SDK libusb 1.0.28 with the documented rebuild of 1.0.26 and re-sign HDC.',
+      'Redistribution and re-signing rights remain unverified for the extracted SDK components.',
+      await checked(host, 'sdk-notices.txt', pins.sdkNotices),
       '',
-      'OpenHarmony SDK 5.0.2 and 5.0.3 reference source notices',
-      'The versions, copyright statements and licenses below describe the linked source repositories.',
-      'The exact revisions used to build the mirror executable remain unverified.',
+      'Historical source references from OpenHarmony 5.0.2 and 5.0.3',
+      'These additional attributions refer to earlier source releases. The SDK executable’s exact static link inputs remain unconfirmed.',
       await checked(host, 'hdc-reference-notices.txt', pins.hdcReferences),
+      ...(platform === 'win32' ? [
+        'Additional Windows threading library attribution',
+        'The following reference release does not establish the exact linked revision.',
+        await checked(host, 'hdc-winpthreads-reference.txt', pins.winpthreadsReference),
+      ] : []),
     ].join('\n'),
     [
       'Hypium UITest device agent 1.1.0',
@@ -50,6 +61,10 @@ export async function harmonyNativeNotices(root, platform = process.platform, ar
     ].join('\n'),
     [
       await readFile(path.join(video, 'README.md'), 'utf8'),
+      'Default archive — xdevice-devicetest 26.0.0.500',
+      manifest.wheel.url,
+      `Wheel SHA-256 ${manifest.wheel.sha256}`,
+      'Offline alternative — HOScrcpy SDK',
       manifest.url,
       `SDK archive SHA-256 ${manifest.sha256}`,
       ...manifest.libraries.map(item => `native-video/${item.file} SHA-256 ${item.sha256}`),
@@ -57,14 +72,13 @@ export async function harmonyNativeNotices(root, platform = process.platform, ar
       'HOScrcpy project LICENSE',
       await checked(video, 'LICENSE', pins.videoLicense),
       '',
-      'Additional source for the video libraries — xdevice-devicetest 26.0.0.500',
-      'https://mirrors.huaweicloud.com/repository/pypi/xdevice-devicetest/26.0.0.500/xdevice_devicetest-26.0.0.500-py3-none-any.whl',
-      'Wheel SHA-256 810b2d33bb86a6fe91c5f24fe9bc33cc3937e3af84ce1d760e3257bb648f9c06',
-      'The files listed above match the wheel members under devicetest/res/recorder/ byte for byte.',
+      `The files listed above match the wheel members under ${manifest.wheel.prefix} byte for byte.`,
       'The following license accompanies the wheel. Its scope for the extracted video libraries,',
       'embedded components and deployment to devices remains unverified. It does not document the Hypium agent above.',
       'xdevice_devicetest-26.0.0.500.dist-info/licenses/LICENSE',
       await checked(video, 'xdevice-devicetest-LICENSE', pins.wheelLicense),
+      '',
+      await checked(video, 'embedded-reference-notices.txt', pins.videoReferences),
     ].join('\n'),
   ]
   return sections.join('\n\n' + '='.repeat(72) + '\n\n')

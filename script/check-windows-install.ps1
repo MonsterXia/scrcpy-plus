@@ -19,6 +19,13 @@ function Install-AtTestPath([string]$package, [string]$mode = 'currentuser', [st
   if ($installerProcess.ExitCode -ne 0) {
     throw "NSIS installation failed: $($installerProcess.ExitCode)"
   }
+  # Do not compare the historical upgrade baseline against current resource pins.
+  if ($package -eq $installer) {
+    node script/audit-harmony-native.mjs (Join-Path $installDir 'resources') win32-x64
+    if ($LASTEXITCODE -ne 0) { throw 'Installed Harmony resources differ from the reviewed inputs' }
+    node script/check-host-libusb.mjs (Join-Path $installDir 'resources/hdc')
+    if ($LASTEXITCODE -ne 0) { throw 'Installed HDC and libusb check failed' }
+  }
 }
 function Assert-InstalledUsbStream {
   $iosDevice = Join-Path $installDir 'resources/ios-provisioning/device/ios-device.exe'
@@ -51,8 +58,6 @@ try {
   Assert-InstalledUsbStream
   & ./build/ios-provisioning/venv/Scripts/python.exe -IB script/inventory-ios-helper.py --fail-on-drift --fail-on-blockers (Join-Path $installDir 'resources/ios-provisioning') $installer
   if ($LASTEXITCODE -ne 0) { throw 'Installed iOS helper inventory failed' }
-  node script/check-host-libusb.mjs (Join-Path $installDir 'resources/hdc')
-  if ($LASTEXITCODE -ne 0) { throw 'Installed HDC and libusb check failed' }
   node script/check-android-usb-package.mjs (Join-Path $installDir 'resources') win32-x64 $installer
   if ($LASTEXITCODE -ne 0) { throw 'Installed Android USB package check failed' }
   node script/check-luna-package.mjs (Join-Path $installDir 'resources')

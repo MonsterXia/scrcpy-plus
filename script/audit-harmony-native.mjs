@@ -41,9 +41,13 @@ export function compareSignedHdc(original, installed) {
   assert.equal(end + original.readUInt32LE(signature + 12), original.length)
 
   const expected = Buffer.from(original.subarray(0, end))
-  const page = original.readUInt32LE(4) === 0x0100000c ? 16384 : 4096
   const length = installed.length - start
-  expected.writeBigUInt64LE(BigInt(Math.ceil(length / page) * page), linkedit + 32)
+  const aligned = (size, page) => BigInt(Math.ceil(size / page) * page)
+  // The Intel SDK also uses 16 KiB pages. Re-signing it can switch to 4 KiB.
+  const intel = original.readUInt32LE(4) === 0x01000007
+  const sdkWide = original.readBigUInt64LE(linkedit + 32) === aligned(original.length - start, 16384)
+  const keptWide = sdkWide && installed.readBigUInt64LE(linkedit + 32) === aligned(length, 16384)
+  expected.writeBigUInt64LE(aligned(length, intel && !keptWide ? 4096 : 16384), linkedit + 32)
   expected.writeBigUInt64LE(BigInt(length), linkedit + 48)
   expected.writeUInt32LE(installed.length - end, signature + 12)
   assert.ok(expected.equals(installed.subarray(0, end)), 'HDC differs outside its signature')
@@ -67,7 +71,8 @@ async function loadPins(workspace, target, signed) {
   const manifest = JSON.parse(await readFile(path.join(video, 'manifest.json'), 'utf8'))
   const archivePins = {
     hdc, uitestkit_sdk: sdk,
-    'native-video': { url: manifest.url, sha256: manifest.sha256, size: manifest.size },
+    'native-video': manifest.wheel,
+    'native-video-sdk': { url: manifest.url, sha256: manifest.sha256, size: manifest.size },
   }
   const separateLibusbCheck = []
   // Rebuilt libusb and its materials have their own installed-package check.
@@ -81,10 +86,6 @@ async function loadPins(workspace, target, signed) {
   }
   const libraries = new Map(manifest.libraries.map(item => [item.file, item]))
   assert.ok(libraries.size && libraries.size === manifest.libraries.length, 'Missing or duplicate video pins')
-  groups['native-video'] = Object.fromEntries(manifest.libraries.map(item => [item.file, item.sha256]))
-  for (const name of ['manifest.json', 'LICENSE', 'README.md']) {
-    groups['native-video'][name] = sha256(await readFile(path.join(video, name)))
-  }
   return { groups, libraries, archivePins, separateLibusbCheck }
 }
 
@@ -124,9 +125,11 @@ export async function auditHarmonyNative(resources, target, { originalHdc, works
           continue
         }
         const library = group === 'native-video' && libraries.get(name)
-        const source = group !== 'native-video' ? name : library?.entry ?? 'vendor/' + relative
+        const source = group === 'hdc' ? 'toolchains/' + name : group !== 'native-video' ? name :
+          library ? archivePins['native-video'].prefix + name : 'vendor/' + relative
         const bytes = await readRegular(file)
         const record = { path: relative, source, expectedSha256, size: bytes.length, sha256: sha256(bytes) }
+        if (library) record.sdkSource = library.entry
         files.push(record)
         if (library) assert.equal(bytes.length, library.size, 'Video library size mismatch')
         if (relative === 'hdc/hdc' && original) {

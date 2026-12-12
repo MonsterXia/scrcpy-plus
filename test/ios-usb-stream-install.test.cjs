@@ -21,7 +21,7 @@ for (const mode of ['clean installation', 'upgrade', 'release installation']) {
     }
     const helper = path.join(env.RUNNER_TEMP, 'Installed Apps/Fixture App.app/Contents/Resources/ios-provisioning/device/ios-device')
     const calls = []
-    const run = failure => vm.runInNewContext(`(async () => { ${mac} })()`, {
+    const run = (failure, auditFailure) => vm.runInNewContext(`(async () => { ${mac} })()`, {
       assert, path, URL, constants: fs.constants,
       process: { platform: 'darwin', arch: 'arm64', argv, execPath: 'node', env },
       realpath: value => value, mkdtemp: () => env.RUNNER_TEMP,
@@ -31,6 +31,7 @@ for (const mode of ['clean installation', 'upgrade', 'release installation']) {
       verifyMacUpdateMetadata: () => ({ updateArchive: { file: 'update.zip' } }), writeFile() {},
       execFileSync(command, args, options) {
         calls.push({ command, args: [...args], timeout: options.timeout })
+        if (args[0] === 'script/audit-harmony-native.mjs' && auditFailure) throw auditFailure
         if (command === helper && failure) throw failure
         if (command === '/usr/libexec/PlistBuddy') return 'Icon'
       },
@@ -41,7 +42,16 @@ for (const mode of ['clean installation', 'upgrade', 'release installation']) {
     assert.equal(calls.filter(c => c.command === helper).length, 1)
     const installed = calls.findIndex(c => c.command === (upgrade ? 'swift' : 'ditto'))
     assert.ok(installed >= 0 && installed < probe)
+    const audit = calls.findIndex(c => c.args[0] === 'script/audit-harmony-native.mjs')
+    assert.ok(audit > installed && audit < calls.findIndex(c => c.args[0] === 'script/check-host-libusb.mjs'))
+    assert.deepEqual(calls[audit].args.slice(1), [
+      path.join(env.RUNNER_TEMP, 'Installed Apps/Fixture App.app/Contents/Resources'),
+      'darwin-arm64', '--signed-hdc', 'resources/hdc/hdc',
+    ])
     assert.ok(calls.findIndex(c => c.args[0] === 'script/smoke-app.mjs') > probe)
+    calls.length = 0
+    await assert.rejects(run(undefined, new Error('unexpected HDC')), /unexpected HDC/)
+    assert.equal(calls.at(-1).args[0], 'script/audit-harmony-native.mjs')
     for (const failure of [new Error('exit 7'), new Error('ETIMEDOUT')]) {
       calls.length = 0
       await assert.rejects(run(failure), error => error === failure)

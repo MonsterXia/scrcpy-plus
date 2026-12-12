@@ -35,7 +35,7 @@ npm ci --no-audit --no-fund
 
 ## 准备设备资源
 
-资源脚本也会下载固定版本的上游 HOScrcpy SDK 归档，使用 Node 内置能力校验 SHA-256 并只提取 6 个设备端 `.so` 到 `resources/native-video`。不执行 Java、不要求 JDK/JRE；JAR 不进入发行目录。只补充这组资源可运行 `node script/native-video-resources.mjs`，已有下载可用 `--archive <SDK归档路径>`，仍按固定摘要校验。完整构建要求这组资源和声明完整且未被修改，并仅复制清单内文件。来源及原样保留的上游许可见 `vendor/native-video/`。
+HOScrcpy 视频库默认取自华为云 xdevice-devicetest 26.0.0.500 wheel。只准备这组资源可运行 `node script/native-video-resources.mjs`。离线时追加 `--archive <路径>`，接受[清单](../vendor/native-video/manifest.json)固定的 wheel 或 HOScrcpy 1.0.18-beta SDK JAR。Node 校验归档及成员的长度和 SHA-256，仅提取六个设备库到 `resources/native-video/`，同时放入清单、说明和两份许可文本。不会执行或打包 Python、Java 或其他归档成员。旧缓存请重跑 `npm run init`。详见[来源和适用范围](maintenance/hoscrcpy-provenance.md)。
 
 在 Windows PowerShell 或 macOS 终端执行：
 
@@ -43,7 +43,13 @@ npm ci --no-audit --no-fund
 npm run init
 ```
 
-`init` 运行本仓的 `resources` 脚本，用 curl 下载固定提交下的 HDC 和 uitestkit 归档。脚本核对 SHA-256，在临时目录解包后将文件安装到本检出的 `resources/hdc` 与 `resources/uitestkit_sdk`。下载、摘要或解包失败会使命令退出；检查输出和代理配置后可重试。Windows x64 应包含 `hdc.exe` 和 `libusb_shared.dll`，macOS arm64 应包含可执行的 `hdc` 和 `libusb_shared.dylib`。两端的 SDK 都包含 `uitest_agent_v1.1.0.so`。归档版本、摘要和许可待办见[资源准备记录](maintenance/echo-migration.md#设备资源准备)。
+`init` 先按 SHA-256 核对 `resources/hdc`。现有文件有效时直接复用，缺件时从 `resources/hdc-cache/<目标>` 读取官方原件。目标为 `win-x64`、`mac-arm64` 或 `mac-x64`。只有两处都不能满足清单时，脚本才通过 curl 自动获取[固定版本的 OpenHarmony 官方 SDK Toolchains](../vendor/harmony-host/sdk.json)（每个平台约 75–78 MB），校验 ZIP 及成员的大小和 SHA-256，只缓存预编译 HDC 和配套 libusb。缓存独立于 `node_modules` 和 `dist`，不会进入安装包。
+
+Windows x64 的 `resources/hdc` 使用官方 `hdc.exe` 加项目重建的 DLL 及三份重建材料。macOS 初始化保留官方 `hdc` 和原配 dylib，在显式签名封装时换入重建库。见[主机来源与版本复验](maintenance/hdc-distribution-provenance.md#官方预编译-hdc)。
+
+GitHub Actions 的[跨作业缓存](../.github/actions/hdc-cache/action.yml)默认关闭。[GitHub 缓存访问规则](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)允许来自 fork 的 PR 读取基分支缓存。确认共享范围后，维护者可设置仓库变量 `CACHE_OPENHARMONY_HDC=true`。缓存按系统、架构和锁定清单区分，恢复后仍逐文件校验。
+
+UITest 代理 `uitest_agent_v1.1.0.so` 从单独的固定归档安装到 `resources/uitestkit_sdk`。旧检出更新后请重新执行 `npm run init`。下载、校验或解包失败时脚本退出，保留该目录的旧缓存。检查网络和代理配置后重试，构建会拒绝过期文件。
 
 ## 编译、检查与打包
 

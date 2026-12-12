@@ -10,6 +10,7 @@ runs:
     - uses: ./.github/actions/release-node
       with:
         shell: ${{ inputs.shell }}
+    - uses: ./.github/actions/hdc-cache
     - name: Prepare device resources
       shell: ${{ inputs.shell }}
       run: npm run init

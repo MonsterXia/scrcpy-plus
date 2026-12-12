@@ -6,6 +6,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CACHE_OPENHARMONY_HDC: ${{ vars.CACHE_OPENHARMONY_HDC }}
+
 concurrency:
   group: release-build-${{ github.ref }}
   cancel-in-progress: false

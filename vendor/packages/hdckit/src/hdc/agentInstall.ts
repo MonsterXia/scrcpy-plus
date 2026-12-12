@@ -31,12 +31,16 @@ export async function replaceAgentFile(
   run: Shell,
   version?: string,
   write = run,
+  expectedSha256?: string,
 ): Promise<void> {
   const original = await reply(run, snapshot)
   if (!/^(?:absent|[0-9a-f]{64})$/.test(original)) throw new Error('UITest agent snapshot unconfirmed')
   if (version !== undefined && !requiresAgentUpdate(await reply(run, inspectAgentCommand), version, false)) return
 
   const digest = createHash('sha256').update(await readFile(local)).digest('hex')
+  if (expectedSha256 && digest !== expectedSha256) {
+    throw new Error('Unexpected cached UITest agent. Run npm run init to refresh device resources.')
+  }
   const directory = '/data/local/tmp/.scrcpy-plus-agent-' + randomUUID()
   const staged = directory + '/agent.so'
   await confirmed(write, `umask 077 && mkdir ${directory}`, 'staging')

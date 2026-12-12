@@ -83,7 +83,7 @@ def compare(directory, resources):
             check(sha(mirror.read(name)) == digest, name)
         agent = mirror.read(AGENT)
     compare_history("Hypium", "uitestkit_sdk/" + AGENT, agent)
-    check(agent == (ROOT / "vendor/packages/hdckit/uitestkit_sdk" / AGENT).read_bytes(), "hdckit")
+    check(not (ROOT / "vendor/packages/hdckit/uitestkit_sdk" / AGENT).exists(), "duplicate hdckit agent")
 
     # Check even renamed files of the same length in the other top-level archives.
     candidate = "6a76d6047b367b0e00be627daf212d3baa5b20566131cbe298abe7cdf6639b53"
@@ -124,7 +124,8 @@ def compare(directory, resources):
         print(AGENT, len(data), sha(data), "GNU build ID", data[note:note + 16].hex())
 
     video = json.loads((ROOT / "vendor/native-video/manifest.json").read_text())
-    check(hashes[JAR] == video["sha256"] and len(video["libraries"]) == 6
+    check(hashes[JAR] == video["sha256"] and hashes[WHEEL] == video["wheel"]["sha256"]
+          and len(video["libraries"]) == 6
           and len({lib["file"] for lib in video["libraries"]}) == 6, "SDK manifest")
     with zipfile.ZipFile(verified("HOScrcpy.zip")) as bundle:
         check(sha(bundle.read("HOScrcpy/libs/hosScrcpy-1.0.15-beta.jar")) == hashes[JAR], "nested SDK")
@@ -137,7 +138,7 @@ def compare(directory, resources):
             name = lib["file"]
             data = jar.read(lib["entry"])
             check((len(data), sha(data)) == (lib["size"], lib["sha256"]), name)
-            check(data == files["devicetest/res/recorder/" + name], name)
+            check(data == files[video["wheel"]["prefix"] + name], name)
             compare_history("HOScrcpy", "native-video/" + name, data)
             print(name, sha(data))
     print("18 archives checked. 6 video libraries matched.")

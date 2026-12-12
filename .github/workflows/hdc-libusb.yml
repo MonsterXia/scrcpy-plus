@@ -4,12 +4,18 @@ on:
     paths:
       - 'vendor/harmony-host/**'
       - 'script/resources.mjs'
+      - 'script/lib/pinned-zip.mjs'
       - 'script/lib/host-libusb.mjs'
       - 'script/lib/harmony-host-resources.mjs'
       - 'script/check-host-libusb.mjs'
+      - '.github/actions/hdc-cache/action.yml'
       - '.github/workflows/hdc-libusb.yml'
 permissions:
   contents: read
+
+env:
+  CACHE_OPENHARMONY_HDC: ${{ vars.CACHE_OPENHARMONY_HDC }}
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -23,6 +29,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: ./.github/actions/hdc-cache
       - run: npm run init
       - run: node script/check-host-libusb.mjs resources/hdc
       - name: Start the Windows HDC server and enumerate targets
@@ -35,11 +42,62 @@ jobs:
             if ($LASTEXITCODE -ne 0 -or "$targets" -notmatch '\[Empty\]') {
               throw "HDC target enumeration failed on the hosted runner"
             }
-            $server = Get-Process hdc | Where-Object { $_.Path -eq $hdc }
+            # HDC can start its server using a Windows short path.
+            function Get-CanonicalPath([string]$File) {
+              node -e "console.log(require('node:fs').realpathSync.native(process.argv[1]))" $File
+            }
+            $listener = Get-NetTCPConnection -State Listen -LocalPort $env:OHOS_HDC_SERVER_PORT -ErrorAction Stop
+            $server = Get-Process -Id $listener.OwningProcess
+            if ((Get-CanonicalPath $server.Path) -ne $hdc) {
+              throw "Unexpected HDC server executable"
+            }
             $loaded = $server.Modules | Where-Object { $_.ModuleName -eq 'libusb_shared.dll' }
-            if ($loaded.FileName -ne (Resolve-Path resources/hdc/libusb_shared.dll).Path) {
+            if (!$loaded -or (Get-CanonicalPath $loaded.FileName) -ne (Resolve-Path resources/hdc/libusb_shared.dll).Path) {
               throw "HDC server did not load the prepared DLL"
             }
           } finally {
             & $hdc kill
           }
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: ./.github/actions/hdc-cache
+      - name: Verify the SDK pair and the signed package replacement
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { execFileSync } from 'node:child_process'
+          import { cp } from 'node:fs/promises'
+          import { resolve } from 'node:path'
+          import { deviceArchives, prepareArchive } from './script/resources.mjs'
+          import { installHostUsb } from './script/lib/host-libusb.mjs'
+          import sdk from './vendor/harmony-host/sdk.json' with { type: 'json' }
+          const [pin] = deviceArchives(process.platform, process.arch)
+          await prepareArchive(resolve('resources'), pin)
+          const pair = resolve('resources/hdc')
+          for (const file of ['hdc', 'libusb_shared.dylib']) {
+            execFileSync('codesign', ['--verify', '--strict', resolve(pair, file)])
+          }
+          assert.equal(execFileSync(resolve(pair, 'hdc'), ['-v'], { encoding: 'utf8' }).trim(), 'Ver: ' + sdk.hdcVersion)
+          await cp(pair, 'package-hdc', { recursive: true })
+          await installHostUsb('package-hdc', pin.target)
+          NODE
+          codesign --force --sign - package-hdc/libusb_shared.dylib
+          codesign --force --sign - package-hdc/hdc
+          codesign --verify --strict package-hdc/hdc
+          node script/check-host-libusb.mjs package-hdc
+          export OHOS_HDC_SERVER_PORT=18710
+          trap 'package-hdc/hdc kill' EXIT
+          targets=$(package-hdc/hdc list targets)
+          grep -F '[Empty]' <<< "$targets"

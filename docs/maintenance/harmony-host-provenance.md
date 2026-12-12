@@ -1,6 +1,8 @@
 # 主机 HDC 与共享 libusb 的来源核验
 
-[发行输入清单](../../vendor/harmony-host/members.json)以下载 ZIP 的 SHA-256 索引成员。dev.5 成品与镜像的对应关系见[安装包取证](dev5-native.md)。历史 Echo 从 release.liriliri.io 迁往 GitHub 时只更换下载 URL；GitHub 的首次提交包含三个 ZIP，后续提交移动目录。两次提交都没有记录 SDK 包名、源码提交或编译命令。[旧地址迁移](https://github.com/liriliri/echo/commit/59ce4cead105e4a18377ffd93550896f6d840483) · [ZIP 导入](https://github.com/liriliri/electron-resources/commit/dfb80bfedac4b7cd05fd8fd5eca99a4acf38d0f7) · [目录移动](https://github.com/liriliri/electron-resources/commit/442ef8604df6707cb7ddb5cb3f8dd63e5fd796b8)
+当前采用[官方预编译 HDC](hdc-distribution-provenance.md#官方预编译-hdc)。[发行输入清单](../../vendor/harmony-host/members.json)以 SDK Manager 独立 ZIP 的 SHA-256 索引成员。下文原件及版本比对对应[旧镜像](../../vendor/harmony-host/mirror-members.json)。
+
+dev.5 成品与镜像的对应关系见[安装包取证](dev5-native.md)。历史 Echo 从 release.liriliri.io 迁往 GitHub 时只更换下载 URL；GitHub 的首次提交包含三个 ZIP，后续提交移动目录。两次提交都没有记录 SDK 包名、源码提交或编译命令。[旧地址迁移](https://github.com/liriliri/echo/commit/59ce4cead105e4a18377ffd93550896f6d840483) · [ZIP 导入](https://github.com/liriliri/electron-resources/commit/dfb80bfedac4b7cd05fd8fd5eca99a4acf38d0f7) · [目录移动](https://github.com/liriliri/electron-resources/commit/442ef8604df6707cb7ddb5cb3f8dd63e5fd796b8)
 
 ## 从源码交付共享库
 
@@ -14,7 +16,7 @@
 
 在 `ece8833e` 上，[原生 Windows 作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/47070373878) 从初始化目录启动 HDC 3.1.0e，枚举空目标，并从服务进程模块表确认加载的 DLL 路径。[两平台升级作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/47070427200) 完成全量构建、从 dev.5 升级和安装后检查。Windows 核对完整 DLL；macOS 核对库签名及去签后的全部字节，仅允许签名造成的 `__LINKEDIT` 映射长度变化。两个安装包均核对三份源码材料和 HDC 版本。本地用重新签名的库篡改只读字符串，arm64 和 Rosetta x64 均拒绝该副本。现场未发现可用于本轮的鸿蒙 USB 设备，正式签名与物理通信仍待验。
 
-以下 SDK 和历史许可调查对应原始镜像。HDC 可执行文件仍来自镜像。
+以下 SDK 和历史许可调查对应原始镜像。
 
 ## 与官方 Toolchains 逐平台比对
 

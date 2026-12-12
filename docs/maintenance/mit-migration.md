@@ -1,6 +1,6 @@
 # Scrcpy Plus 的 MIT 迁移与安装包来源核对
 
-**状态：进行中。** 目标是让有权授权的自有实现使用 MIT，让 Windows x64 和 macOS arm64 安装包排除强 copyleft 组件，同时保留 Android、HarmonyOS 和 iOS USB 的应用内配置与连接流程。无线 AirPlay 可移除。项目维护方已说明没有 Echo 或 electron-share 的改许可权。历史制品仍须依据当时随附的条款处理。
+**迁移进行中。** 本文保存历史来源与制品清单。项目目标是以 MIT 为主许可，保留第三方适用条款。公开源码和桌面产品分开验收，以[长期手册的当前进度](mit-runbook.md#当前进度)及[六项并行任务](mit-runbook.md#六项并行任务)为准。Windows x64 和 macOS arm64 的目标包仍须排除强 copyleft 组件，保留 Android、HarmonyOS 和 iOS USB 的应用内配置与连接流程。无线 AirPlay 可移除。项目维护方已说明没有 Echo 或 electron-share 的改许可权。历史制品沿用当时的条款。
 
 下文用两个固定版本便于复核。源码清单对应 `61af91900d2e5c426c2e17db8affb406bd74b75b`，历史安装包按下方三份附件的 SHA-256 核验。当时的构建提交记录在[发行证据](../releases/1.0.5-dev.5-evidence.json)中。当前标签 `v1.0.5-dev.5` 指向 `8c6d9b5`，它与发行构建提交对应同一份源码树。可用 `git rev-parse 'v1.0.5-dev.5^{tree}'` 复核树 ID `9ea106e3ee33318a86ceec173fd27de7279644db`。工作区中的删除、替换、MIT 文件头和打包配置需在新的成品上另行验收。保留历史署名；贡献记录、公司字段以及单一提交作者都不能证明某人有权替所有相关权利人重新许可。[发行与校验记录](../releases/prereleases.md#v105-dev5)
 
@@ -222,6 +222,8 @@ for root in [Path("win"), Path("mac")]:
 `pyzModules` 按导入根计数，包含其子模块。`metadata` 列出 `device/_internal/*.dist-info/METADATA` 中匹配的发行名称对应的路径、版本与 SHA-256。`noticeVersions` 是在 `THIRD_PARTY_NOTICES.txt` 的 Python 依赖节中匹配到的整行版本文本，原许可正文也在同一节内。版本文本命中只作为定位材料，许可冲突的处置另见[两包溯源](ios-helper-dependency-provenance.md)。报告同时记录安装器、助手二进制、内嵌 PYZ、manifest 和完整 notices 的 SHA-256。
 
 ## 剩余工作与验收
+
+以下是历史基线提出的验收范围，已完成批次和仍待处理的工作见[当前任务表](mit-runbook.md#待处理的许可事项)。
 
 1. 以表中旧路径、跨文件命中和两个共享快照为起点，按自有新增、明确第三方许可、独立替换、待溯源分别登记到具体文件/片段。优先处理直接随包的主进程、preload、renderer、图标与字体。保留原始提交与授权，独立实现的证明应覆盖代码、测试输入和资产。将确有权授权的自有文件纳入明确 MIT 范围。
 2. USB 替换按能力逐步对齐。Android 需要直连、已有 ADB 服务发现及断线重连，鸿蒙需要 HDC、UITest、初次配置、投屏与控制。iOS 需要发现/信任、USB 配对、设备开发者服务、签名与续签、WDA/ReplayKit 和当前对外提供的应用/文件/日志/进程/网页/端口功能。先用模拟后端验证旧接口，再在两平台干净安装和对应设备上验收；确实需要的系统确认与设备开发者模式沿用现有流程。

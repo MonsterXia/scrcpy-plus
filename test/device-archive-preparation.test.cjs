@@ -5,6 +5,8 @@ const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
 const http = require('node:http')
+const { pathToFileURL } = require('node:url')
+const { crc32, deflateRawSync } = require('node:zlib')
 const load = () => import('../script/resources.mjs')
 
 test('resource selection follows the existing HDC platform and architecture mapping', async () => {
@@ -15,15 +17,117 @@ test('resource selection follows the existing HDC platform and architecture mapp
   ]) {
     const [hdc, sdk] = deviceArchives(platform, arch)
     assert.equal(hdc.directory, 'hdc')
-    assert.ok(hdc.url.endsWith('/hdc/hdc-' + name + '.zip'))
+    assert.equal(hdc.target, name)
+    assert.equal(hdc.version, '26.0.0.38')
+    assert.equal(new URL(hdc.url).hostname, 'contentcenter-drcn.dbankcdn.cn')
+    assert.ok(hdc.size > 4 * 1024 * 1024)
+    assert.match(hdc.noticeSha256, /^[a-f0-9]{64}$/)
+    const pair = name === 'win-x64' ? ['hdc.exe', 'libusb_shared.dll'] : ['hdc', 'libusb_shared.dylib']
+    assert.deepEqual(Object.keys(hdc.sizes).sort(), pair)
+    assert.deepEqual(Object.keys(hdc.members).sort(), pair)
     assert.equal(sdk.directory, 'uitestkit_sdk')
     assert.ok(sdk.url.endsWith('/echo/uitestkit_sdk-1.1.0.zip'))
+    assert.match(sdk.url, /\/[a-f0-9]{40}\//)
     for (const archive of [hdc, sdk]) {
-      assert.match(archive.url, /\/[a-f0-9]{40}\//)
       assert.match(archive.sha256, /^[a-f0-9]{64}$/)
     }
   }
   assert.throws(() => deviceArchives('win32', 'arm64'), /No HDC archive/)
+})
+
+function toolchainsZip(entries) {
+  const files = [], directory = []
+  let offset = 0
+  for (const [file, data] of entries) {
+    const name = Buffer.from('toolchains/' + file)
+    const bytes = Buffer.from(data)
+    const compressed = deflateRawSync(bytes)
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50)
+    local.writeUInt16LE(20, 4)
+    local.writeUInt16LE(8, 8)
+    local.writeUInt32LE(crc32(bytes), 14)
+    local.writeUInt32LE(compressed.length, 18)
+    local.writeUInt32LE(bytes.length, 22)
+    local.writeUInt16LE(name.length, 26)
+    const central = Buffer.alloc(46)
+    central.writeUInt32LE(0x02014b50)
+    local.copy(central, 6, 4, 30)
+    central.writeUInt32LE(offset, 42)
+    files.push(local, name, compressed)
+    directory.push(central, name)
+    offset += local.length + name.length + compressed.length
+  }
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50)
+  end.writeUInt16LE(entries.length, 8)
+  end.writeUInt16LE(entries.length, 10)
+  end.writeUInt32LE(Buffer.concat(directory).length, 12)
+  end.writeUInt32LE(offset, 16)
+  return Buffer.concat([...files, ...directory, end])
+}
+
+test('SDK upgrade extracts only the verified HDC pair and preserves the old set on failure', async t => {
+  const { prepareArchive, deviceArchives } = await load()
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hdc sdk '))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  const sha = bytes => createHash('sha256').update(bytes).digest('hex')
+  const zip = path.join(root, 'sdk.zip')
+  for (const platform of ['win32', 'darwin']) {
+    const [pin] = deviceArchives(platform, 'x64')
+    const [bin, usb] = platform === 'win32' ? ['hdc.exe', 'libusb_shared.dll'] : ['hdc', 'libusb_shared.dylib']
+    const output = path.join(root, platform)
+    const dir = path.join(output, 'hdc')
+    const pair = [[bin, 'official'], [usb, 'original']]
+    const install = async (entries, overrides) => {
+      const data = toolchainsZip(entries)
+      await fs.writeFile(zip, data)
+      return prepareArchive(output, {
+        ...pin, url: pathToFileURL(zip).href, size: data.length, sha256: sha(data),
+        sizes: { [bin]: 8, [usb]: 8 }, members: { [bin]: sha('official'), [usb]: sha('original') },
+        ...overrides,
+      })
+    }
+    await fs.mkdir(dir, { recursive: true })
+    await fs.writeFile(path.join(dir, bin), 'old')
+    await assert.rejects(install(pair, { size: toolchainsZip(pair).length + 1 }), /checksum mismatch/)
+    await assert.rejects(install(pair.slice(0, 1)), /missing/)
+    await assert.rejects(install([...pair, pair[0]]), /Duplicate/)
+    await assert.rejects(install([pair[0], [usb, 'modified']]), /integrity/)
+    assert.equal(await fs.readFile(path.join(dir, bin), 'utf8'), 'old')
+    await install([...pair, ['extra-tool', 'unrelated'], ['hdc/other', 'extra']])
+    assert.equal(await fs.readFile(path.join(dir, bin), 'utf8'), 'official')
+    const expected = platform === 'win32' ? require('../vendor/harmony-host/libusb/manifest.json') : null
+    const names = [bin, usb, ...Object.keys(expected?.materials ?? {})]
+    assert.deepEqual((await fs.readdir(dir)).sort(), names.sort())
+    assert.equal(sha(await fs.readFile(path.join(dir, usb))), expected?.targets['win-x64'][usb] ?? sha('original'))
+    if (platform === 'darwin' && process.platform !== 'win32') assert.ok((await fs.stat(path.join(dir, bin))).mode & 0o100)
+
+    // The SDK pair survives clean builds. Never put the Windows replacement in the SDK cache.
+    const cache = path.join(output, 'hdc-cache', pin.target)
+    assert.deepEqual((await fs.readdir(cache)).sort(), [bin, usb].sort())
+    assert.equal(await fs.readFile(path.join(cache, usb), 'utf8'), 'original')
+    const offline = { url: pathToFileURL(path.join(root, 'absent.zip')).href }
+    const previous = await fs.stat(path.join(dir, bin))
+    await install(pair, offline)
+    assert.equal((await fs.stat(path.join(dir, bin))).ino, previous.ino)
+    await fs.rm(dir, { recursive: true })
+    await install(pair, offline)
+    assert.deepEqual((await fs.readdir(dir)).sort(), names.sort())
+    assert.equal(sha(await fs.readFile(path.join(dir, usb))), expected?.targets['win-x64'][usb] ?? sha('original'))
+    await fs.writeFile(path.join(dir, bin), 'outdated')
+    await fs.writeFile(path.join(cache, usb), 'tampered')
+    await assert.rejects(install(pair, offline))
+    assert.equal(await fs.readFile(path.join(dir, bin), 'utf8'), 'outdated')
+    await install(pair)
+    assert.equal(await fs.readFile(path.join(cache, usb), 'utf8'), 'original')
+    assert.equal(await fs.readFile(path.join(dir, bin), 'utf8'), 'official')
+    if (expected) {
+      await fs.unlink(path.join(dir, 'libusb-source.zip'))
+      await install(pair, offline)
+      assert.equal(sha(await fs.readFile(path.join(dir, 'libusb-source.zip'))), expected.materials['libusb-source.zip'])
+    }
+  }
 })
 
 test('preparation verifies before installation and cleans up after failure or retry', async t => {

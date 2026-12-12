@@ -4,15 +4,19 @@
 
 ## 本次处置
 
+2026-12-13，基线 `94cc7ae0`。[设备来源复验](harmony-device-provenance.md#当前供货路径)和[安装核对](harmony-native-audit.md#当前构建和安装)覆盖下表新增的三个鸿蒙条目。补齐对照材料后，三项的再分发范围仍待核准。
+
 [#357](https://github.com/MonsterXia/scrcpy-plus/pull/357) 已在 `7ed747c0` 合入来源基线。其后在 `c1078a43` 的工作区处理下列声明缺口。下文的原核查记录保留当时结论。
 
 | 材料 | 已落实 | 仍需核准或复验 |
 | --- | --- | --- |
-| [HDC](hdc-distribution-provenance.md#镜像里的目标文件与随包声明) | 桌面声明按镜像摘要附四组依赖对照材料。两个 macOS 镜像的对象表提供了静态链接证据。 | 缺对应构建记录和拆分重签依据。Windows 组件版本仍待核实。 |
-| [Hypium、HOScrcpy](harmony-device-provenance.md#桌面随包声明) | 代理及六个库绑定实际输入摘要，附华为云 wheel 中的许可原文。 | 生产代理 1.1.0 的适用授权，视频库拆分交付和设备部署的许可范围。 |
+| [HDC](hdc-distribution-provenance.md#官方预编译-hdc) | 已切换官方 SDK Toolchains 26.0.0.38。三个目标的 ZIP、六个二进制和两组声明均经校验，Windows 验证重建库与空设备枚举。 | 核实该 SDK 的静态链接输入及拆分、重签依据，补签名包及真机验证。 |
+| [Hypium](hypium-provenance.md) | 补查 28 份归档。hdckit 不再携带代理，桌面及默认调用核对实际部署的摘要。 | 生产 1.1.0 仍缺匹配原件和授权。候选 1.1.3 还需核准分发、真机与升级路径。 |
+| [HOScrcpy](hoscrcpy-provenance.md) | 默认由华为云 wheel 提供六库，SDK 离线兼容。附两份许可，另附 gRPC、protobuf、Abseil 源码对照声明。 | 尚缺对应构建清单，以及六个 ELF 和内嵌代码拆分交付、复制到设备的授权依据。 |
 | [WDA](wda-distribution-provenance.md#wda-随包声明) | 按 139 个编译输入补随包署名、两处补丁、BSD 和 Apache 文本，加入构建缓存检查。 | Mobilerun 标识及 Apple 交付材料的分发依据。 |
 | [Android](android-delivery-audit.md) | 恢复固定 3.3.3 的许可原文，保留历史署名和 AOSP 版权。打包和检查同时覆盖两份材料。 | 实际重建、源码修改标记以及同源的成品核对。 |
-| [iOS 签名器](ios-signing-migration.md)、[CLI/MCP](cli-mcp-migration.md) | 自有实现对应的许可与成品生成路径改为 MIT。 | 验正式附件及安装后的重链接，核对[外部贡献](external-contributions.md)。 |
+| [iOS 签名器](ios-signing-migration.md)、[CLI/MCP](cli-mcp-migration.md) | 自有实现对应的许可与成品生成路径改为 MIT。 | 验正式附件及安装后的重链接。 |
+| [#87、#109](external-contributions.md) | 维护方确认两批原创贡献已获 MIT 改授授权，已同步根许可及随包署名。 | 在正式安装版核对署名、MIT 正文和第三方材料的独立声明。 |
 
 ## 逐项结论
 
