@@ -196,7 +196,12 @@ M0-3 的 `.github/workflows/update-acceptance.yml` 是固定版本的实际更�
 
 ## Sourcery 超额度评论清理
 
-`.github/workflows/sourcery-quota-comments.yml` 在默认分支监听 PR 顶层评论的 `issue_comment.created/edited`。只有 `sourcery-ai[bot]`（Bot 类型）且整段正文匹配已确认的限制提示模板时才删除：一类是额度耗尽，限定本仓库账号、Sourcery billing 链接和 `rate_limit_hit`，链接可带已确认的 `placement=comment`，字符额度与等待时长可变；另一类是 `Sorry @MonsterXia, your pull request is larger than the review limit of <数字> diff characters`，允许字符上限数值变化。普通审查、指南、混合正文、其他作者、Issue 和未知模板均保留。
+`.github/workflows/sourcery-quota-comments.yml` 在默认分支监听 PR 顶层评论的 `issue_comment.created/edited`。仅处理 `sourcery-ai[bot]`（Bot 类型）发给 `@MonsterXia` 的纯审查超限通知。匹配时归一化空白，分别校验超限原因和后续说明。
+
+- 原因须明确表示审查额度用尽或该 PR 超过审查上限。行数、字符数、审查次数等计量值和日、周、月、季度、年及滚动周期可以变化。
+- 原因可以单独出现。若有后续说明，整段须为恢复时间或重试提示。支持英文日期（含月份缩写）、年-月-日及相对时长。重试可带指令和升级链接，链接限定 Sourcery billing、本仓库账号和 `rate_limit_hit`，可带 `placement=comment`。
+
+普通审查、指南、引用、混合正文、其他作者、Issue 和无法完整识别的内容均保留。
 
 工作流不 checkout、不执行 PR 代码，只授予任务 `pull-requests: write`；通过 `context.payload` 读取正文，删除前重新读取并核对作者、正文、评论 ID 和所属 PR。PR 评论删除需要 PR 写权限；仅有 `issues: write` 的旧配置曾在实际运行中返回 403。404 视为已删除，权限/其他错误使任务失败。自动事件只检查触发它的单条评论，不扫描全库。
 

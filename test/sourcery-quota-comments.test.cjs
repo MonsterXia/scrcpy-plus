@@ -27,6 +27,7 @@ function fixture() {
 }
 
 const sizeLimitBody = 'Sorry @MonsterXia, your pull request is larger than the review limit of 150,000 diff characters'
+const monthlyQuotaBody = "Sorry @MonsterXia, Sourcery didn't review this pull request. You've used all 10,000 of your reviewed lines for this month.\n\nReviews resume on 5 January 2027."
 
 for (const action of ['created', 'edited']) {
   test(`deletes the observed PR size-limit notice on ${action}`, async () => {
@@ -35,7 +36,54 @@ for (const action of ['created', 'edited']) {
     context.payload.comment.body = sizeLimitBody
     assert.deepEqual((await run(context)).map(([method]) => method), ['get', 'delete'])
   })
+
+  test(`deletes the observed monthly line quota notice on ${action}`, async () => {
+    const context = fixture()
+    context.payload.action = action
+    context.payload.comment.body = monthlyQuotaBody
+    assert.deepEqual((await run(context)).map(([method]) => method), ['get', 'delete'])
+  })
 }
+
+test('manual cleanup accepts a different monthly line quota, resume date and CRLF', async () => {
+  const comment = fixture().payload.comment
+  comment.body = monthlyQuotaBody.replace('10,000', '25000')
+    .replace('5 January 2027', '23 December 2028').replace(/\n/g, '\r\n')
+  const calls = await run(manualFixture(), { initial: comment, current: comment })
+  assert.deepEqual(calls.map(([method]) => method), ['get', 'issue', 'get', 'delete'])
+})
+
+for (const [name, body] of Object.entries({
+  'daily review count and relative reset': "Sorry @MonsterXia, you've used all 50 of your code reviews for today. Reviews resume in 3 hours.",
+  'weekly line count and US date': "Sorry @MonsterXia, Sourcery couldn't review this PR. You have used up all 2,500 of your reviewed lines for this week.\n\nReviews will resume on March 12, 2028.",
+  'quarterly budget and ISO date': "Sorry @MonsterXia, you've used your review budget of 1,000,000 diff characters for this quarter.\n\nReviews resume on 2029-04-01.",
+  'rolling window and upgrade link': quotaBodyWithPlacement.replace('250,000 diff characters for the last 7 days', '200 reviews for the past 30 days'),
+  'standalone quota reached': "Sorry @MonsterXia, you've reached your monthly review limit.",
+  'passive quota notice': 'Sorry @MonsterXia, your monthly review quota has been exhausted. Reviews resume on 2 June 2030.',
+  'unquantified quota and short retry': "Sorry @MonsterXia, you've used all of your weekly review quota. You can request another review in 2 days.",
+  'short usage and abbreviated month': "Sorry @MonsterXia, you've used all 10,000 reviewed lines for this month. Reviews resume on 5 Feb 2029.",
+  'retry without an upgrade link': quotaBody.split(' [Upgrade]')[0],
+  'yearly quota with reset': 'Sorry @MonsterXia, you have exhausted your annual review quota. Your quota resets on 1 January 2030.',
+  'size limit measured in lines': 'Sorry @MonsterXia, your pull request exceeds the review limit of 4,000 changed lines.',
+})) {
+  test(`deletes a pure quota notice with ${name} but keeps attached findings`, async () => {
+    const context = fixture()
+    context.payload.comment.body = body
+    assert.deepEqual((await run(context)).map(([method]) => method), ['get', 'delete'])
+    for (const separator of [' ', '\n\n']) {
+      context.payload.comment.body = body + separator + 'Review: check the quota calculation.'
+      assert.deepEqual(await run(context), [])
+    }
+  })
+}
+
+test('preserves a monthly quota notice edited into a review before deletion', async () => {
+  const context = fixture()
+  context.payload.comment.body = monthlyQuotaBody
+  const current = structuredClone(context.payload.comment)
+  current.body += '\n\nReview: close the socket.'
+  assert.deepEqual((await run(context, { current })).map(([method]) => method), ['get'])
+})
 
 test('manual cleanup deletes the size-limit template with a different numeric limit', async () => {
   const comment = fixture().payload.comment
@@ -221,6 +269,16 @@ const preserve = {
   'wrong billing placement': c => { c.payload.comment.body = quotaBodyWithPlacement.replace('placement=comment', 'placement=dashboard') },
   'extra billing parameter': c => { c.payload.comment.body = quotaBodyWithPlacement.replace('placement=comment', 'placement=comment&extra=1') },
   'new quota template plus real review': c => { c.payload.comment.body = quotaBodyWithPlacement + '\n\nReview: close the socket.' },
+  'monthly quota notice plus review': c => { c.payload.comment.body = monthlyQuotaBody + '\n\nReview: close the socket.' },
+  'quoted monthly quota notice': c => { c.payload.comment.body = 'Review context:\n' + monthlyQuotaBody },
+  'monthly quota for another recipient': c => { c.payload.comment.body = monthlyQuotaBody.replace('@MonsterXia', '@someoneElse') },
+  'monthly quota with malformed count': c => { c.payload.comment.body = monthlyQuotaBody.replace('10,000', '10,,000') },
+  'monthly quota with unknown month': c => { c.payload.comment.body = monthlyQuotaBody.replace('January', 'Example') },
+  'incomplete reset sentence': c => { c.payload.comment.body = monthlyQuotaBody.replace('5 January 2027.', '') },
+  'review between quota and reset': c => { c.payload.comment.body = monthlyQuotaBody.replace('Reviews resume', 'Handle the timeout. Reviews resume') },
+  'unrelated limit': c => { c.payload.comment.body = "Sorry @MonsterXia, you've reached your monthly API limit." },
+  'unrelated character count': c => { c.payload.comment.body = "Sorry @MonsterXia, you've used all 400 of your characters." },
+  'review discussing a quota': c => { c.payload.comment.body = "Sorry @MonsterXia, you've reached your review limit because the counter is wrong." },
   'wrong billing owner': c => { c.payload.comment.body = quotaBody.replace('owner=MonsterXia', 'owner=someoneElse') },
   'wrong issue URL': c => { c.payload.comment.issue_url += '0' },
 }
