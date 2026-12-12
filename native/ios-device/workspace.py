@@ -15,7 +15,7 @@ import uuid
 from contextlib import asynccontextmanager, contextmanager, redirect_stdout
 from pathlib import Path
 
-from instruments import ProcessChannel, running_processes
+from instruments import ProcessChannel, launch_rejection, running_processes
 from trace_record import decode_log_record, start_activity_request
 from usb_services import (
     MAX_SERVICE, AfcFiles, DeviceServiceError, InstallationProxy, PlistService, media_files, paired_service, pid_list,
@@ -443,6 +443,10 @@ def error_code(error, op):
         if op in ('install', 'uninstall') and isinstance(error, OSError):
             return op + '-failed'
         return 'device-error'
+    if op in ('launch', 'terminate'):
+        reason = launch_rejection(getattr(getattr(error, 'error', error), 'user_info', None))
+        if reason:
+            return reason
     from pymobiledevice3 import exceptions as e
     if isinstance(error, (e.PasswordRequiredError, e.DeviceHasPasscodeSetError)):
         return 'device-locked'

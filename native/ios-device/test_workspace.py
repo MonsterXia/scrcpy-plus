@@ -21,6 +21,21 @@ CONNECTION = 'pymobiledevice3.lockdown.create_using_usbmux'
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_process_errors_distinguish_developer_trust_from_pairing(self):
+        from core_launch import LaunchDenied
+        from dtx_archive import NSError
+        from dtx_connection import RemoteError
+        from pymobiledevice3.exceptions import NotTrustedError
+
+        for op in ('launch', 'terminate'):
+            self.assertEqual(workspace.error_code(NotTrustedError(), op), 'trust-computer')
+            for reason, code in [('Locked', 'device-locked'), ('Security', 'developer-trust')]:
+                info = {'BSErrorCodeDescription': reason}
+                nested = NSError('Launch', 3, info)
+                self.assertEqual(workspace.error_code(RemoteError(NSError(
+                    'Request', 1, {'NSUnderlyingError': nested})), op), code)
+                self.assertEqual(workspace.error_code(LaunchDenied({'userInfo': info}), op), code)
+
     def test_workspace_mode_cannot_run_commands_or_select_other_transports(self):
         for fields in [
             {'op': 'shell'}, {'op': 'apps', 'port': 1234},
@@ -161,7 +176,7 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         provider, connection = self.ios26_provider()
         dvt = self.stack.enter_context(patch(DVT))
         denial = {'CoreDevice.error': {'code': 10002, 'userInfo': {'BSErrorCodeDescription': 'Security'}}}
-        for reply, error, code in [(denial, LaunchDenied, 'launch-failed'), ({}, ValueError, 'launch-failed'),
+        for reply, error, code in [(denial, LaunchDenied, 'developer-trust'), ({}, ValueError, 'launch-failed'),
                                    (TimeoutError(), TimeoutError, 'timeout'),
                                    (ConnectionResetError(), ConnectionResetError, 'disconnected')]:
             with self.subTest(reply=reply):

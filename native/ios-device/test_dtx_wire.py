@@ -53,6 +53,12 @@ class FragmentTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_payload_flags_are_separate_from_size(self):
+        pid = archive(456)
+        self.assertEqual(unpack(struct.pack('<IIII', 3, 0, len(pid), 1) + pid), (3, 456, []))
+        with self.assertRaises(ValueError):
+            unpack(struct.pack('<IIII', 3, 0, len(pid) - 1, 1) + pid)
+
     def test_oversized_or_inconsistent_payload_and_compression(self):
         for body in (struct.pack('<IIQ', 3, 1, 0), struct.pack('<IIQ', 3, 0, 2**64 - 1),
                      struct.pack('<IIQ', 0, 0, 1) + bytes(1), struct.pack('<IIQ', 0x0707, 0, 0)):

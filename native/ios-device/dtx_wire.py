@@ -7,7 +7,7 @@ from usb_services import MAX_SERVICE
 
 _MAGIC = 0x1F3D5B79
 _HEADER = struct.Struct('<IIHHIIIiI')
-_PAYLOAD = struct.Struct('<IIQ')
+_PAYLOAD = struct.Struct('<IIII')
 _MAX_ARGUMENTS = 32
 _MAX_REQUEST = 64 << 10
 ACK, DATA, DISPATCH, OBJECT, ERROR, BARRIER = range(6)
@@ -29,7 +29,7 @@ def request(identifier, channel, method, args, *, expects_reply=True, channel_co
         entries.extend(data)
     aux = struct.pack('<QQ', 0x1f0, len(entries)) + entries if entries else b''
     payload = aux + archive(method)
-    body = _PAYLOAD.pack(DISPATCH, len(aux), len(payload)) + payload
+    body = _PAYLOAD.pack(DISPATCH, len(aux), len(payload), 0) + payload
     if len(body) > _MAX_REQUEST:
         raise ValueError('DTX request too large')
     return _HEADER.pack(_MAGIC, _HEADER.size, 0, 1, len(body), identifier, 0, channel, expects_reply) + body
@@ -37,7 +37,7 @@ def request(identifier, channel, method, args, *, expects_reply=True, channel_co
 
 def acknowledgement(identifier, channel):
     return (_HEADER.pack(_MAGIC, _HEADER.size, 0, 1, _PAYLOAD.size, identifier, 1, channel, 0)
-            + _PAYLOAD.pack(ACK, 0, 0))
+            + _PAYLOAD.pack(ACK, 0, 0, 0))
 
 
 def _arguments(data):
@@ -68,7 +68,7 @@ def _arguments(data):
 
 
 def unpack(body):
-    kind, aux, total = _PAYLOAD.unpack_from(body)
+    kind, aux, total, _flags = _PAYLOAD.unpack_from(body)
     if aux > total or total != len(body) - _PAYLOAD.size or kind >> 24:
         raise ValueError('Invalid DTX payload header')
     kind &= 255

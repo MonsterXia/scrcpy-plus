@@ -24,6 +24,18 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(error_code(error), 'developer-trust')
         inner.user_info = {'BSErrorCodeDescription': 'Other'}
         self.assertEqual(error_code(error), 'device-error')
+    def test_localized_instruments_rejection_keeps_a_fixed_error_code(self):
+        from device import error_code
+        from dtx_archive import NSError
+        from dtx_connection import RemoteError
+        for description, expected in [('The device is locked.', 'device-locked'),
+                                      ('Developer has not been explicitly trusted.', 'developer-trust'),
+                                      ('Unrecognized denial', 'device-error')]:
+            inner = NSError('Launch', 3, {'NSLocalizedDescription': description})
+            error = RemoteError(NSError('Request', 8, {'NSUnderlyingError': inner}))
+            self.assertEqual(error_code(error), expected)
+            self.assertNotIn(description, str(error))
+
     def test_exact_target_and_command(self):
         for r in ({'op':'shell','udid':'01234567'}, {'op':'start','udid':'all'}, {'op':'start','udid':'01234567','bundleId':'com.other.app'}):
             with self.assertRaises(ValueError): validate_request(r)
@@ -41,6 +53,50 @@ class DeviceTests(unittest.TestCase):
         p['Entitlements']['application-identifier']='TEAM123456.*'
         self.assertIsNone(profile_expiry([p],bid,'01234567'))
 class DeveloperImageTests(unittest.IsolatedAsyncioTestCase):
+    async def test_overlapping_replacements_only_launch_once_per_device(self):
+        import asyncio
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import device
+
+        request = dict(op='restart', udid='ABCDEF01', bundleId='runner', runnerId='old', sessionId='session')
+        state = dict(request, availability='available', runnerBundleId='runner', ready=True,
+                     busy=True, installed=True, developerMode=True)
+        started, finish = asyncio.Event(), asyncio.Event()
+
+        async def launch(*args, **kwargs):
+            started.set()
+            await finish.wait()
+            return {'ready': True, 'runnerId': 'new', 'busy': False}
+
+        with (tempfile.TemporaryDirectory() as root, patch('device.runner_lock_root', return_value=Path(root)),
+              patch('device.inspect', return_value=state), patch('device.emit'),
+              patch('device.has_mounted_personalized_image', return_value=True),
+              patch('device.start_runner', side_effect=launch) as start):
+            first = asyncio.create_task(device.operate(request))
+            async with asyncio.timeout(30):
+                await started.wait()
+                for op in ('recover', 'restart'):
+                    with self.assertRaisesRegex(ValueError, '^busy$'):
+                        await device.operate(dict(request, op=op, udid='abcdef01'))
+                self.assertEqual(await device.operate(dict(request, op='inspect')), state)
+                with self.assertRaisesRegex(ValueError, 'session-changed'):
+                    await device.operate(dict(request, udid='ABCDEF02', sessionId='other'))
+                self.assertEqual(start.await_count, 1)
+                finish.set()
+                self.assertEqual((await first)['runnerId'], 'new')
+                finish.clear()
+                started.clear()
+                second = asyncio.create_task(device.operate(request))
+                await started.wait()
+                second.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await second
+                finish.set()
+                await device.operate(request)
+                self.assertEqual(start.await_count, 3)
+
     async def test_start_routes_mount_to_tunnel_only_when_required(self):
         import device
         from contextlib import ExitStack
@@ -206,6 +262,9 @@ class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
                 (10002, {'NSLocalizedFailureReason': 'Profile has not been explicitly trusted'}, 'developer-trust'),
                 (10002, {'BSErrorCodeDescription': 'Locked'}, 'device-locked'),
                 (10002, {'NSLocalizedFailureReason': 'The device is locked.'}, 'device-locked'),
+                (10002, {'NSLocalizedDescription': 'The device is locked.'}, 'device-locked'),
+                (999, {'NSLocalizedDescription': 'The device is locked.'}, 'device-locked'),
+                (999, {'NSLocalizedDescription': 'Developer has not been explicitly trusted.'}, 'developer-trust'),
                 (10002, {}, 'launch-failed'), (999, {}, 'device-error')]:
             info = {'NSLocalizedDescription': 'Launch denied', 'NSUnderlyingError': {'userInfo': detail}}
             reply = {'CoreDevice.error': {'code': code, 'userInfo': info}}

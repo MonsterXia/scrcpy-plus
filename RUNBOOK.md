@@ -2,7 +2,7 @@
 
 ## MIT 迁移 iOS 进程连接（2026-12-12）
 
-[#335](https://github.com/MonsterXia/scrcpy-plus/pull/335) 已合入 `9c11adf8`。[DTX 会话](docs/maintenance/ios-dtx.md)与 [iOS 26 启动](docs/maintenance/ios-core-launch.md)接入工作区和 Runner。macOS 冻结实物确认旧 DVT、DTX 和 CoreDevice 子包均退出。iOS 27.2.1 真机进程读取保留用户应用绑定。Python 159 项、Node 定向 128 项通过。下一步推进镜像、配对开发者连接和 RSD，补 iOS 26、冷挂载、Windows 和安装版验证。
+[#335](https://github.com/MonsterXia/scrcpy-plus/pull/335) 已合入 `9c11adf8`。[DTX 会话](docs/maintenance/ios-dtx.md)与 [iOS 26 启动](docs/maintenance/ios-core-launch.md)接入工作区和 Runner。macOS 冻结实物确认旧 DVT、DTX 和 CoreDevice 子包均退出。iOS 27.2.1 真机进程读取保留用户应用绑定。复审修正并发重启和错误提示，重建后再次读取进程并启动 Safari。Python 163 项、Node 定向 129 项通过。下一步推进镜像、配对开发者连接和 RSD，补 iOS 26、冷挂载、Windows 和安装版验证。
 
 ## MIT 迁移配对 USB 隧道（2026-12-12）
 

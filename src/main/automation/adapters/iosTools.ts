@@ -33,6 +33,7 @@ const helperErrors: Record<string, [ErrorCode, string]> = {
   'web-stale': ['NOT_FOUND', 'Web page is no longer available. List webviews again'],
   'web-timeout': ['TIMEOUT', 'Web Inspector timed out'],
   'device-locked': ['UNAVAILABLE', 'Unlock the iOS device'],
+  'developer-trust': ['UNAUTHORIZED', 'Check the app signature and developer trust settings on the iOS device'],
   'trust-computer': ['UNAUTHORIZED', 'Unlock the iOS device and trust this computer'],
   'helper-unavailable': ['UNAVAILABLE', 'The verified iOS device helper is unavailable'],
   disconnected: ['UNAVAILABLE', 'The selected iOS USB device disconnected'],

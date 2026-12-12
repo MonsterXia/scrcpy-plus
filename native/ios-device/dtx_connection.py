@@ -39,21 +39,7 @@ class RemoteError(DTXError):
     def __init__(self, error):
         # device.error_code also follows the NSUnderlyingError chain.
         self.error = error
-        reason = 'Instruments request rejected'
-        for _ in range(8):
-            if not isinstance(error, NSError) or not isinstance(error.user_info, dict):
-                break
-            info = error.user_info
-            detail = info.get('NSLocalizedFailureReason', '')
-            description = info.get('BSErrorCodeDescription')
-            if description == 'Security' or (isinstance(detail, str) and 'not been explicitly trusted' in detail.lower()):
-                reason = 'Developer security restriction'
-                break
-            if description == 'Locked' or (isinstance(detail, str) and 'device is locked' in detail.lower()):
-                reason = 'Device locked'
-                break
-            error = info.get('NSUnderlyingError')
-        super().__init__(reason)
+        super().__init__('Instruments request rejected')
 
 
 class _Channel:

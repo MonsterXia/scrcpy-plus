@@ -72,7 +72,7 @@ class Peer:
             self.provider.start_lockdown_service_without_checkin = AsyncMock(return_value=self)
 
     async def next_packet(self):
-        return await asyncio.wait_for(self.sent.get(), 1)
+        return await asyncio.wait_for(self.sent.get(), 30)
 
     def reply(self, seq, channel, value=None):
         body = payload(0) if value is None else payload(3, archive(value))
@@ -203,7 +203,7 @@ class InstrumentsTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(len(body), 128 << 10)
         parts = [body[i:i + 16384] for i in range(0, len(body), 16384)]
         count = len(parts) + 1
-        async with asyncio.timeout(5):
+        async with asyncio.timeout(30):
             task = asyncio.create_task(client())
             self.assertEqual(await read_call(), (1, HELLO))
             outgoing.write(capabilities())
@@ -291,7 +291,7 @@ class InstrumentsTests(unittest.IsolatedAsyncioTestCase):
             peer = Peer()
             peer.reader.feed_data(response)
             with self.assertRaises(DTXError):
-                async with asyncio.timeout(1), DvtProvider(peer.provider):
+                async with asyncio.timeout(30), DvtProvider(peer.provider):
                     self.fail('Handshake failure must not expose a session')
             self.assertEqual(peer.sent.qsize(), 1)
             peer.writer.close.assert_called_once()

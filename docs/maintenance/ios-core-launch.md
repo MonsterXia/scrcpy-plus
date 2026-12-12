@@ -10,10 +10,10 @@
 
 | 入口 | 启动与失败契约 |
 | --- | --- |
-| 工作区 `launch` | 使用已查到的 bundle，环境为空，`terminateExisting=false`。拒绝或无有效输出报 `launch-failed`，超时与连接重置沿用工作区映射。失败不改走 DVT。 |
+| 工作区 `launch` | 使用已查到的 bundle，环境为空，`terminateExisting=false`。无法归类的拒绝或无有效输出报 `launch-failed`，超时与连接重置沿用工作区映射。失败不改走 DVT。 |
 | Runner `start` | 传入 `USE_IP=127.0.0.1` 和 `USE_PORT=8100`，保留原进程。启动应答后继续探测 WDA 就绪。 |
 | Runner `recover`、`restart` | 沿用恢复前的重复探测。显式重启在连接和能力检查后、写入前复核 bundle、Runner 和会话。目标变化或已空闲时不发送。需要替换时传入相同环境和 `terminateExisting=true`，显式重启还需等到新的 Runner 身份。 |
-| 拒绝、取消和断连 | Runner 沿最多 8 层 `NSUnderlyingError` 解析 10002，区分 `developer-trust`、`device-locked` 和 `launch-failed`。结构化错误不原样输出。单次写入丢失应答也不重试。连接建立失败、提前返回、取消和异常均尝试关闭本次连接。已有异常时保留首个错误，正常返回时的关闭错误向外传播。 |
+| 拒绝、取消和断连 | Runner 和工作区都解析最多 8 层错误，识别 `developer-trust` 和 `device-locked`。Runner 对其余 10002 拒绝报 `launch-failed`。结构化错误不原样输出。单次写入丢失应答也不重试。连接建立失败、提前返回、取消和异常均尝试关闭本次连接。已有异常时保留首个错误，正常返回时的关闭错误向外传播。 |
 
 ## 无设备验证
 

@@ -521,6 +521,7 @@
   "iosLayoutBounds": "x {{x}}, y {{y}} · {{width}} × {{height}} pt",
   "iosDeviceFiles": "Files",
   "iosDeviceLogs": "Device logs",
+  "iosToolsDeveloperTrust": "The iPhone refused to run this app. Check its signature and developer trust settings.",
   "iosToolsTrust": "Unlock the iPhone and trust this computer, then retry.",
   "iosToolsLocked": "Unlock the iPhone, then retry.",
   "iosToolsDisconnected": "Reconnect the iPhone and refresh.",

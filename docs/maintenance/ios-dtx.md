@@ -53,8 +53,10 @@ python -B -m unittest test_workspace.DeviceWorkspaceTests -k process -k test_lau
 
 基于 [#335](https://github.com/MonsterXia/scrcpy-plus/pull/335) 的配对 USB 隧道，把上述会话与 [iOS 26 启动封装](ios-core-launch.md)接到工作区和 Runner。两个调用方同时切换并重建冻结助手。原来只为上游 DVT 服务加载的辅助模块同步退出。保留原有的移动镜像、RSD、RemoteXPC 与用户态 TCP 依赖。
 
-- macOS 27.2.1 arm64、Python 3.13.9、PyInstaller 6.22.3。使用[生产规则](../../native/ios-device/ios-device.spec)在独立空目录重建。助手 SHA-256 为 `e9fda7673843d6f3ef9cb79e6671d22d13c1eb940557b37578c9c6838337e45f`，PYZ 为 `6b9f3784e9b6892021b5a70d8c6ead3ed31bd219eb95282a896726c182c52882`，Python notices 为 `c7d43491aeb16dbac836464574b9bb33e42a04e70aa4e7b978ac209c48143bc6`。
+- macOS 27.2.1 arm64、Python 3.13.9、PyInstaller 6.22.3。使用[生产规则](../../native/ios-device/ios-device.spec)在独立空目录重建。助手 SHA-256 为 `9a4bc5d57bbf73be44c2c709cd23af5d8cbc7b2726c8c6177cde165493a7035f`，PYZ 为 `4a9c296b72fa7a19bfde0b68755372a187672140dc7d2325cb01e1f4cb09dc1c`，Python notices 为 `c7d43491aeb16dbac836464574b9bb33e42a04e70aa4e7b978ac209c48143bc6`。
 - 检查内嵌 PYZ、base_library.zip、散装源码、元数据和 notices。PYZ 2,722 个模块、pymobiledevice3 散装源码 96 份、元数据 83 份。4 个新增运行模块都在 PYZ。旧 DTX、DVT、CoreDevice 子包及旧 DTX 代理均已退出。仍有 [6 个受限导入根](ios-usb-rsd.md#实测与复验)，本批不切换包级许可。
-- 已配对 iOS 27.2.1 USB 真机。直接用新 DTX 查询到 535 个进程。冻结助手首次外部探针 35 秒超时，原因未确定。只延长外部观测窗口，未改产品超时。再次连续调用两次 `--workspace` 的 `processes`，分别约 3.4 秒、3.0 秒，均正常结束并返回 534 行，3 行具有用户应用标识，确认未走只读降级。未保存设备标识和进程正文。
-- 在 `native/ios-device` 运行构建 venv 的 `python -m unittest discover`，159 项通过。根目录执行 `node --test test/ios-*.test.cjs test/automation-ios-tools.test.cjs test/release-pack.test.cjs test/release-workflows.test.cjs`，128 项通过。构建结果对应当前运行源码，签名器材料由另一批独立核验。
+- 已配对 iOS 27.2.1 USB 真机。直接用新 DTX 查询到 535 个进程。冻结助手首次外部探针 35 秒超时，原因未确定。只延长外部观测窗口，未改产品超时。再次连续调用两次 `--workspace` 的 `processes`，分别约 3.4 秒、3.0 秒，均正常结束并返回 534 行，3 行具有用户应用标识，确认未走只读降级。审查修正后重新冻结，连续两次读取各 535 行，均有 3 行用户应用绑定，耗时 25.03 秒及 1.99 秒。普通启动 Safari 返回成功。未保存设备标识和进程正文。
+- 在 `native/ios-device` 运行构建 venv 的 `python -m unittest discover`，163 项通过。根目录执行 `node --test test/ios-*.test.cjs test/automation-ios-tools.test.cjs test/release-pack.test.cjs test/release-workflows.test.cjs`，129 项通过。构建结果对应当前运行源码，签名器材料由另一批独立核验。
+- 同一用户的助手以小写 UDID 的 SHA-256 区分设备，在 macOS 用户 Application Support 或 Windows LocalAppData 的 `Scrcpy Plus/runner-locks` 目录持有系统文件锁。恢复和确认重启共用该锁，直到观察到结果或退出。并发请求返回 `busy`，只读检查不受影响。锁文件保留，取消或进程退出释放持锁状态。外部进程仍可改变设备状态，启动前继续检查目标身份。
+- DTX 载荷长度和标志按独立字段解析。仓内启动器和 DTX 共同从结构化拒绝信息识别锁屏、开发者信任，保留原始错误在助手内部。自动化已派发写入仍报告结果未知，不自动重试。放宽的是合成对端测试的死锁保护上限，产品时限不变。
 - 尚需验证 iOS 26 CoreDevice 真机、旧系统直连、Runner 重启、真实终止、拒绝与锁屏、断线重连、Windows 和双平台安装版。回退时恢复工作区及 Runner 的旧调用、模拟路径、构建摘要、声明和冻结规则后重建。
