@@ -3,7 +3,7 @@ import plistlib
 from contextlib import asynccontextmanager, suppress
 from uuid import uuid4
 
-from pymobiledevice3.remote.xpc_message import XpcInt64Type, XpcUInt64Type
+from xpc_values import XpcInt64Type, XpcUInt64Type
 
 SERVICE = 'com.apple.coredevice.appservice'
 FEATURE = 'com.apple.coredevice.feature.launchapplication'

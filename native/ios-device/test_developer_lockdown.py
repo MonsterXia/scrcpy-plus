@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from contextlib import asynccontextmanager
 from pathlib import Path
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock, call, patch
 
 import device
 import usb_services as usb
@@ -98,23 +98,28 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
         self.port.assert_not_called()
 
     async def test_workspace_runs_processes_and_launch_over_the_paired_route(self):
+        from hyperframe.frame import DataFrame, SettingsFrame
         from test_dtx_connection import Peer, capabilities
         from test_rsd_session import catalog
         from test_usb_rsd import reply
+        from xpc_values import encode_frame
 
         bundle = 'org.example.reader'
         row = {'pid': 42, 'name': 'Reader', 'bundleIdentifier': bundle}
         apps = plistlib.dumps({'LookupResult': {bundle: {'ApplicationType': 'User'}}})
+        legacy = ['pymobiledevice3.lockdown', 'pymobiledevice3.service_connection',
+                  'pymobiledevice3.remote.remote_service_discovery', 'pymobiledevice3.remote.remotexpc',
+                  'pymobiledevice3.remote.xpc_message']
         for op in ('processes', 'launch'):
-            with (self.subTest(op=op), patch('usb_rsd.Network') as network,
-                  patch('rsd_session.RemoteXPCConnection', return_value=AsyncMock()) as xpc,
-                  patch('rsd_session.ServiceConnection.create_using_tcp') as connect,
-                  patch('pymobiledevice3.lockdown.create_using_usbmux') as old,
-                  patch('pymobiledevice3.remote.remote_service_discovery.RemoteServiceDiscoveryService') as legacy,
+            with (self.subTest(op=op), patch.dict('sys.modules', dict.fromkeys(legacy)),
+                  patch('usb_rsd.Network') as network,
                   patch('workspace.pid_list', side_effect=AssertionError('unexpected fallback'))):
                 table = catalog()
                 table['Properties']['UniqueDeviceID'] = UDID
-                xpc.return_value.receive_response.return_value = table
+                reader = asyncio.StreamReader()
+                reader.feed_data(SettingsFrame().serialize())
+                reader.feed_data(DataFrame(1, data=encode_frame(table)).serialize())
+                discovery = Mock(spec=asyncio.StreamWriter)
                 services = []
 
                 async def request(packet):
@@ -134,8 +139,10 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
 
                 self.control.request.side_effect = request
                 self.port.side_effect = port
-                peer = connect.return_value = Peer()
+                peer = Peer()
                 peer.reader.feed_data(capabilities())
+                dial = AsyncMock(side_effect=[(reader, discovery), (peer.reader, peer.writer)])
+                network.return_value.__aenter__.return_value.dial = dial
                 rows = []
                 command = {'op': op, 'udid': UDID}
                 if op == 'launch':
@@ -155,11 +162,13 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(rows, [{'pid': 42, 'name': 'Reader', 'bundleId': bundle}] if op == 'processes' else [])
                 self.assertEqual(services, [PROXY, INSTALLATION] if op == 'processes' else [INSTALLATION, PROXY])
                 network.assert_called_once()
-                xpc.return_value.close.assert_awaited_once()
-                self.assertEqual(connect.await_args.args, ('fd00::1', 50011))
+                self.assertEqual(dial.await_args_list, [call('fd00::1', 2222), call('fd00::1', 50011)])
+                control = b''.join(entry.args[0] for entry in discovery.write.call_args_list)
+                self.assertEqual(control.count(b'Handshake'), 1)
+                for writer in (discovery, peer.writer):
+                    writer.close.assert_called_once()
+                    writer.wait_closed.assert_awaited_once()
                 self.assertTrue(peer.sent.empty())
-                old.assert_not_called()
-                legacy.assert_not_called()
 
     async def test_lock_and_trust_failures_survive_version_and_service_queries(self):
         for code, expected in [('PasswordProtected', 'device-locked'), ('DeviceHasPasscodeSet', 'device-locked'),

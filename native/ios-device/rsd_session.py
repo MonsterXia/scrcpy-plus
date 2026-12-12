@@ -1,13 +1,74 @@
 """Remote service discovery for a single, already paired USB tunnel."""
 import asyncio
+import plistlib
 import re
 from contextlib import suppress
 from ipaddress import IPv6Address
 from typing import NamedTuple
 
 from pymobiledevice3.exceptions import DeviceFeatureNotSupportedError, InvalidServiceError
-from pymobiledevice3.remote.remotexpc import RemoteXPCConnection
-from pymobiledevice3.service_connection import ServiceConnection
+
+from usb_services import LENGTH, MAX_SERVICE, PlistService
+from xpc_transport import RemoteXPCConnection
+
+
+async def _close_writer(writer):
+    writer.close()
+    try:
+        async with asyncio.timeout(1):
+            await writer.wait_closed()
+    except TimeoutError:
+        writer.transport.abort()
+    except asyncio.CancelledError:
+        with suppress(OSError):
+            writer.transport.abort()
+        raise
+    except OSError:
+        pass
+
+
+class _ServiceStream:
+    """One raw service on the chosen route. Its caller selects the first packet."""
+
+    def __init__(self, reader, writer):
+        self.reader = reader
+        self.writer = writer
+        self._closed = False
+        self._operation = asyncio.Lock()
+
+    async def _exchange(self, packet, *, plist_reply=False):
+        async with self._operation:
+            if self._closed or self.writer.is_closing():
+                raise ConnectionError('RSD service stream closed')
+            try:
+                self.writer.write(packet)
+                await self.writer.drain()
+                if plist_reply:
+                    return await PlistService((self.reader, self.writer)).receive()
+            except BaseException:
+                # A failed drain or cancelled read leaves the next reply ambiguous.
+                with suppress(Exception):
+                    await self.close()
+                raise
+
+    async def sendall(self, payload):
+        if not isinstance(payload, (bytes, bytearray, memoryview)):
+            raise TypeError('Expected RSD service bytes')
+        await self._exchange(bytes(payload))
+
+    async def send_recv_plist(self, data):
+        """Cryptex image queries after the caller has checked in the shim."""
+        if not isinstance(data, dict):
+            raise TypeError('Expected a plist dictionary')
+        body = plistlib.dumps(data)
+        if len(body) > MAX_SERVICE:
+            raise ValueError('Oversized RSD service request')
+        return await self._exchange(LENGTH.pack(len(body)) + body, plist_reply=True)
+
+    async def close(self):
+        if not self._closed:
+            self._closed = True
+            await _close_writer(self.writer)
 
 
 class _Endpoint(NamedTuple):
@@ -86,9 +147,22 @@ class RemoteServiceDiscoveryService:
         async def dial(host, target_port, **kwargs):
             if self._closed or host != self._host or type(target_port) is not int or target_port != port:
                 raise ConnectionError('Inactive or mismatched USB route')
-            reader, writer = await self._dial(self._host, port, **kwargs)
-            if self._closed:
-                writer.close()
+            # A dialer can finish connecting or report a reset during cancellation.
+            # Preserve the caller's cancellation (including an enclosing timeout).
+            task = asyncio.current_task()
+            before = task.cancelling()
+            try:
+                reader, writer = await self._dial(self._host, port, **kwargs)
+            except Exception:
+                if task.cancelling() > before:
+                    raise asyncio.CancelledError from None
+                raise
+            cancelled = task.cancelling() > before
+            if self._closed or cancelled:
+                with suppress(Exception):
+                    await _close_writer(writer)
+                if cancelled:
+                    raise asyncio.CancelledError
                 raise ConnectionError('USB session ended during connect')
             return reader, writer
 
@@ -176,5 +250,7 @@ class RemoteServiceDiscoveryService:
         endpoint = self._lookup(name)
         if endpoint.remote_xpc is True:
             raise InvalidServiceError('Expected raw stream service', self.udid, self.product_version)
-        return await ServiceConnection.create_using_tcp(
-            self._host, endpoint.port, keep_alive=False, open_connection=self._dialer(endpoint.port))
+        dial = self._dialer(endpoint.port)
+        async with asyncio.timeout(1):
+            reader, writer = await dial(self._host, endpoint.port)
+        return _ServiceStream(reader, writer)

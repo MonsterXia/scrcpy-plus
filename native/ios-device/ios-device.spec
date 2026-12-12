@@ -12,6 +12,10 @@ unused_sources = [
     'remote/native_tunnel.py', 'remote/module_imports.py', 'tunneld', 'doctor.py',
     '__main__.py', 'cli', 'services/mobilebackup2.py', 'services/crash_reports.py',
     'services/os_trace.py', 'services/webinspector.py', 'services/web_protocol',
+    # collect_all otherwise pulls in Typer, the WebDAV server and packet
+    # capture via standalone tools. Keep recursive metadata and its notices.
+    'resources', 'services/mobile_activation.py', 'services/webdav.py',
+    'services/pcapd.py', 'services/bt_packet_logger.py',
     'remote/core_device', 'dtx', 'dtx_proxy_service.py', 'dtx_service.py', 'dtx_service_provider.py',
     'services/dvt', 'services/accessibilityaudit.py', 'services/simulate_location.py',
     'restore/base_restore.py', 'restore/preflight.py',
@@ -68,8 +72,9 @@ root = Path(DISTPATH) / 'ios-device'
 executable = 'ios-device.exe' if sys.platform == 'win32' else 'ios-device'
 modules = CArchiveReader(str(root / executable)).open_embedded_archive('PYZ.pyz').toc
 # Keep both the usual paired route and the pre-14 TLS / image mount backends.
-for name in ('developer_lockdown', 'usb_rsd', 'rsd_session', 'pymobiledevice3.lockdown',
-             'pymobiledevice3.remote.remote_service_discovery'):
+for name in ('developer_lockdown', 'usb_rsd', 'rsd_session', 'xpc_transport', 'xpc_values', 'core_launch',
+             'pymobiledevice3.lockdown', 'pymobiledevice3.remote.remote_service_discovery',
+             'pymobiledevice3.remote.remotexpc', 'pymobiledevice3.remote.xpc_message'):
     if name not in modules:
         raise ValueError(f'Missing USB developer module in the frozen iOS helper PYZ: {name}')
 for name in modules:
