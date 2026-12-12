@@ -7,8 +7,6 @@ export async function vendorNotices(root) {
   sections.push('Scrcpy Plus is based on Echo by surunzi (AGPL-3.0).\n' +
     'Upstream commit: https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b\n' +
     'The desktop WebView panel was reimplemented against its existing interface and behavior. The desktop distribution remains under AGPL-3.0 and retains the above historical attribution.')
-  sections.push('The desktop includes contributions by Zzzzzzzjk (MonsterXia/scrcpy-plus #87 and #109) under AGPL-3.0. See LICENSE.\n' +
-    'The MIT grant applies to original work that Scrcpy Plus has the rights to license. Third-party materials retain their own terms.')
   sections.push('Scrcpy Plus shared Electron preload, window manager, locale, logging, platform and appearance preferences\n' +
     'Scrcpy Plus shared startup and main utilities (src/share/main/index.ts, src/share/main/lib/util.ts)\n' +
     'Scrcpy Plus application updates and window resize handling (src/share/main/lib/updater.ts, src/share/renderer/lib/hooks.ts)\n' +
@@ -109,7 +107,9 @@ export async function vendorNotices(root) {
     'Scrcpy Plus Harmony screencast window and geometry (src/main/window/screencast.ts and screencastBounds.ts)\n' +
     'Scrcpy Plus desktop workspace window (src/main/window/main.ts)\n' +
     'Scrcpy Plus desktop startup and shutdown wiring (src/main/index.ts)\n' +
-    'Scrcpy Plus device package installation and safe desktop settings bridge (src/renderer/lib/util.ts)\n' +
+    'Scrcpy Plus device package installation and safe desktop settings bridge (src/renderer/lib/util.ts)\n\n' +
+    'Original contributions by Zzzzzzzjk (MonsterXia/scrcpy-plus #87 and #109) are licensed under MIT.\n' +
+    'Third-party materials in these pull requests retain their own terms.\n\n' +
     await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'))
   sections.push('custom-electron-titlebar\n' +
     await fs.readFile(path.join(root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8'))
