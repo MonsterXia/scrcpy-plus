@@ -4,7 +4,7 @@
 
 用户确认浅色、深色、单色方案并授权制作正式资源、替换旧图标及适配 macOS 系统外观。统一矢量母版保留双屏和加号，在所有外观使用相同的交叠留缝。静态 PNG/ICO、应用内 PNG 和原生 `.icon` 分层由 `script/generate-app-icons.mjs` 一起生成，无新增依赖。
 
-关于窗口随已有 MobX 主题切换；更新窗口使用与其背景一致的 `prefers-color-scheme`，通过 picture 选择图标。关于窗口旧的“鸿蒙设备桌面工具”说明同步改为中英文三端投屏说明。
+关于窗口随 MobX 主题切换。更新窗口早期使用 picture，现随 preload 设置的主题类切换 CSS 背景图。关于窗口旧的“鸿蒙设备桌面工具”说明同步改为中英文三端投屏说明。
 
 `node script/compile-mac-app-icon.mjs` 用 actool 编译分层源。已验证的 Assets.car 和 ICNS 存放在 `build/mac-icon/`。打包在签名前嵌入两份资源并设置 `CFBundleIconName=Icon`，编译后同时生成整套图标的哈希清单。构建前校验源文件，复制后校验 renderer 输入与 dist 中的打包资源，CI 从 DMG 安装后按字节比对两份原生资源。首次 PR CI 中 Xcode 26.3 的 AssetCatalogAgent 在编译时退出，因此改为在资源生成阶段编译。资源编译进程自动寻找 Xcode 26+；尊重显式 `DEVELOPER_DIR`，不修改全局 xcode-select。背景/前景原生外观由系统管理，没有用 `app.dock.setIcon` 覆盖系统图标，也不会因用户强制应用窗口深浅色而覆盖系统图标风格。
 
@@ -39,6 +39,19 @@ macOS 的系统窗口外观和“图标与小组件样式”是独立设置。�
 
 另修复验证工具两个假失败：Playwright 默认强制浅色导致 CSS 不响应 `nativeTheme`，已用 `colorScheme: null` 验证真实传播；自定义打包目录启动检查误对照旧签名库，已让 pack 与 smoke 共用 `SCRCPY_PLUS_PACK_OUTPUT`。
 
+## 更新窗口主题复验
+
+2026-12-12，在 `89405d87` 使用 macOS arm64、Electron 45.0.0 和[生产 renderer](ui-assets-migration.md#echo-输入与生产输出复核)。[母版](../../script/lib/app-icon-design.mjs)对应的[资源清单](../../build/mac-icon/manifest.json)共 17 项，`verifyIconSet` 全部通过。JS 与 CSS 各找到浅、深两张 PNG 的完整 Base64，与源码字节一致。单色 PNG 未进入这两组输出。
+
+从 `3ba07002` 起，[更新窗口](../../src/renderer/update/App.module.scss)用 CSS 设置品牌背景图。旧验收仍等待 img，首轮浅色检查在 15 秒后超时。[验收脚本](../../script/check-app-icon-ui.mjs)现用独立 Electron 配置目录和模拟 IPC，按真实 nativeTheme 的变化模拟 preload 设置主题类。关于窗口读取 img 的 currentSrc，更新窗口读取图标元素的计算背景图。原有验证目录保留历史结果，复验时指定独立输出目录。
+
+```sh
+npm run build:renderer
+node script/check-app-icon-ui.mjs "$(mktemp -d)" dist/renderer/index.html
+```
+
+英文及简体中文各执行浅色、深色、切回浅色。关于窗口 62 px、检查更新 56 px、更新结果 64 px，18 项全部通过，分别核对实际尺寸、128×128 原图解码和 PNG 字节。三个大图的透明度通道相同，ICO 七种尺寸通过。在临时副本里把更新窗口 CSS 的深色 PNG 换为浅色，验收按预期报告字节不一致。未改应用界面，未访问设备或更新服务。正式安装版仍须独立复验。
+
 ## 复现与下一步
 
 ```sh
@@ -46,7 +59,7 @@ npm run gen:app-icons # 作者机器需 Chrome，或设置 BROWSER_EXECUTABLE
 node script/compile-mac-app-icon.mjs # 更改图标分层后在 Mac 上重新编译
 npm run build
 npm run lint
-node script/check-app-icon-ui.mjs
+node script/check-app-icon-ui.mjs "$(mktemp -d)" dist/renderer/index.html
 SCRCPY_PLUS_PACK_OUTPUT="$PWD/release/app-icon-20261118" npm run pack -- --no-publish --adhoc-sign
 node script/check-macos-app-icon.mjs 'release/app-icon-20261118/mac-arm64/Scrcpy Plus.app'
 SCRCPY_PLUS_PACK_OUTPUT="$PWD/release/app-icon-20261118" node script/smoke-app.mjs "$PWD/release/app-icon-20261118/mac-arm64/Scrcpy Plus.app/Contents/MacOS/Scrcpy Plus"
