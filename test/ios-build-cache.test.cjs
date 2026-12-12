@@ -472,19 +472,20 @@ test('a failed signer notice review preserves the last complete helper resources
   assert.match(build().stdout, /already current/)
 })
 
-test('provisioning excludes concurrent writers and keeps the previous output on late failure', t => {
+test('provisioning excludes concurrent writers and keeps the previous output on late failure', async t => {
+  const { default: lockfile } = await import('proper-lockfile')
   const { root, write, build, output, frozen } = provisioningBuild(t)
   const first = build()
   assert.equal(first.status, 0, first.stderr)
   const previous = fs.readFileSync(path.join(output, 'manifest.json'))
   const cache = path.join(root, 'build/ios-provisioning')
-  const release = require('proper-lockfile').lockSync(cache, { lockfilePath: path.join(cache, 'build.lock') })
+  const release = await lockfile.lock(cache, { lockfilePath: path.join(cache, 'build.lock') })
   write('input.ipa', 'different input')
   try {
     assertNoticeFailure(build(), /ELOCKED/)
     assert.equal(fs.readFileSync(path.join(cache, 'WDA.ipa'), 'utf8'), 'unsigned Runner')
   } finally {
-    release()
+    await release()
   }
   const helper = frozen + (process.platform === 'win32' ? '/ios-device.exe' : '/ios-device')
   fs.unlinkSync(path.join(root, helper))
