@@ -83,12 +83,22 @@ class UsbRsdTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_runner_selects_only_paired_usb_and_closes_on_cancel(self):
         with patch('usb_rsd.create_using_usbmux') as create, patch('usb_rsd.usb_rsd') as connect:
+            create.return_value.__aenter__.return_value.product_version = '27.2.1'
             with self.assertRaises(asyncio.CancelledError):
                 async with usb_rsd.runner_rsd('target'):
                     raise asyncio.CancelledError
             create.assert_awaited_once_with(serial='target', connection_type='USB', autopair=False)
             connect.assert_called_once_with(create.return_value.__aenter__.return_value)
             connect.return_value.__aexit__.assert_awaited_once()
+            create.return_value.__aexit__.assert_awaited_once()
+
+    async def test_pre_17_runner_uses_selected_lockdown_directly(self):
+        with patch('usb_rsd.create_using_usbmux') as create, patch('usb_rsd.usb_rsd') as connect:
+            lockdown = create.return_value.__aenter__.return_value
+            lockdown.product_version = '16.7'
+            async with usb_rsd.runner_rsd('target') as selected:
+                self.assertIs(selected, lockdown)
+            connect.assert_not_called()
             create.return_value.__aexit__.assert_awaited_once()
 
 
@@ -138,7 +148,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         async with AsyncExitStack() as resources:
             interface, self.net.wire = usb_rsd.packet_pair(resources)
             loop = asyncio.get_running_loop()
-            packet = b'\x60\0\0\0' + (15960).to_bytes(2, 'big') + bytes(15994)
+            payload = bytes(15960)
+            header = struct.pack('!IHBB16s16s', 6 << 28, len(payload), 6, 64, bytes(16), bytes(16))
+            packet = header + payload
             self.service.reader.feed_data(packet[:41])
             receiver = asyncio.create_task(self.net._receive())
             await asyncio.sleep(0)
@@ -175,20 +187,20 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             pending = asyncio.create_task(self.net.dial(self.link.peer, self.link.port))
             await asyncio.sleep(0)
             self.service.reader.feed_eof()
-            with self.assertRaises(ConnectionError):
+            with self.assertRaises(ConnectionError) as failure:
                 await asyncio.wait_for(pending, 2)
+            self.assertIsInstance(failure.exception.__cause__, asyncio.IncompleteReadError)
         self.assertFalse(usb_rsd.stack.stack_running)
         self.assertFalse(self.net.tasks)
 
     async def test_partial_writes_and_closing_active_streams(self):
         client = AsyncMock()
         client.close = Mock()
+        client.shutdown = Mock()
         sent = bytearray()
         finished = asyncio.Event()
         def send(data):
             sent.extend(data[:2])
-            if len(sent) == 5:
-                finished.set()
             return min(2, len(data))
 
         async def recv(size):
@@ -197,15 +209,18 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
 
         client.send.side_effect = send
         client.recv.side_effect = recv
+        client.shutdown.side_effect = lambda how: finished.set()
         async with self.net:
             with patch('usb_rsd.tcp.socket', return_value=client):
                 reader, writer = await self.net.dial(self.link.peer, self.link.port)
                 try:
                     writer.write(b'hello')
                     await writer.drain()
+                    writer.write_eof()
                     self.assertEqual(await asyncio.wait_for(reader.read(), 2), b'ack')
                 finally:
                     writer.close()
                     await writer.wait_closed()
             self.assertEqual(sent, b'hello')
-            client.close.assert_called_once()
+        client.shutdown.assert_called_once_with(usb_rsd.tcp.ShutdownHow.SHUT_WR)
+        client.close.assert_called_once()

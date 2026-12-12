@@ -4,6 +4,7 @@ import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager
 from ipaddress import IPv6Address
 import json
+import logging
 import socket
 import sys
 from typing import NamedTuple
@@ -83,6 +84,7 @@ class Network:
         self.resources = AsyncExitStack()
         self.tasks = set()
         self.closed = asyncio.Event()
+        self.failure = None
 
     async def __aenter__(self):
         if stack.stack_running:
@@ -118,8 +120,11 @@ class Network:
 
         def finished(done):
             self.tasks.discard(done)
-            if not done.cancelled():
-                done.exception()
+            error = None if done.cancelled() else done.exception()
+            if transport and error and not self.closed.is_set():
+                self.failure = error
+                # Do not expose packet contents or device addresses.
+                logging.getLogger(__name__).debug('USB transport closed (%s)', type(error).__name__)
             if transport:
                 self._disconnect()
         task.add_done_callback(finished)
@@ -157,8 +162,9 @@ class Network:
                 await self.service.sendall(frame[14:])
 
     async def dial(self, host, port, **kwargs):
-        if (self.closed.is_set() or host != self.link.peer or type(port) is not int or
-                not 1 <= port <= 65535):
+        if self.closed.is_set():
+            raise ConnectionError('USB tunnel closed') from self.failure
+        if host != self.link.peer or type(port) is not int or not 1 <= port <= 65535:
             raise ConnectionError('invalid USB endpoint')
         # ServiceConnection needs an asyncio socket, including for TLS.
         local, relay = socket.socketpair()
@@ -172,7 +178,10 @@ class Network:
             relay.close()
             if not ready.done():
                 error = None if done.cancelled() else done.exception()
-                ready.set_exception(error or ConnectionError('USB tunnel closed'))
+                if error is None:
+                    error = ConnectionError('USB tunnel closed')
+                    error.__cause__ = self.failure
+                ready.set_exception(error)
         task.add_done_callback(release)
         try:
             await ready
@@ -193,10 +202,12 @@ class Network:
                     if not used:
                         raise ConnectionError('short USB write')
                     data = data[used:]
+            client.shutdown(tcp.ShutdownHow.SHUT_WR)
 
         async def receive():
             while data := await client.recv(65536):
                 await loop.sock_sendall(relay, data)
+            relay.shutdown(socket.SHUT_WR)
 
         try:
             await client.connect((self.link.peer, port))
@@ -205,7 +216,8 @@ class Network:
             ready.set_result(None)
             pumps = [asyncio.create_task(send()), asyncio.create_task(receive())]
             try:
-                await asyncio.wait(pumps, return_when=asyncio.FIRST_COMPLETED)
+                # A write-side EOF still permits a reply in the other direction.
+                await asyncio.gather(*pumps)
             finally:
                 for task in pumps:
                     task.cancel()
@@ -232,5 +244,8 @@ async def usb_rsd(lockdown):
 @asynccontextmanager
 async def runner_rsd(udid):
     async with await create_using_usbmux(serial=udid, connection_type='USB', autopair=False) as lockdown:
+        if int(lockdown.product_version.split('.')[0]) < 17:
+            yield lockdown
+            return
         async with usb_rsd(lockdown) as rsd:
             yield rsd

@@ -2,7 +2,7 @@
 
 ## MIT 迁移配对 USB 隧道（2026-12-12）
 
-[#334](https://github.com/MonsterXia/scrcpy-plus/pull/334) 已合入 `e0779695`，主干测试和 lint 通过。新[USB 隧道](docs/maintenance/ios-usb-rsd.md)替换旧代理，macOS 冻结实物排除 opack2 与 pytun-pmd3，iOS 27.2.1 真机进程查询连续两次有用户应用绑定。Python 122 项、Node 定向 128 项通过。后续工作见 [MIT 进度](docs/maintenance/mit-runbook.md#当前进度)，Windows、安装版和冷挂载未验。
+[#334](https://github.com/MonsterXia/scrcpy-plus/pull/334) 已合入 `e0779695`，主干测试和 lint 通过。新[USB 隧道](docs/maintenance/ios-usb-rsd.md)替换旧代理，macOS 冻结实物排除 opack2 与 pytun-pmd3，iOS 27.2.1 真机进程查询连续两次有用户应用绑定。Python 123 项、Node 定向 128 项通过。后续工作见 [MIT 进度](docs/maintenance/mit-runbook.md#当前进度)，Windows、安装版和冷挂载未验。
 
 ## MIT 迁移：USB iOS 工作区与冻结助手（2026-12-12）
 

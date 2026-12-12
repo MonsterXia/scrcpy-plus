@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | USB 发现、首次配置、续签 | 桌面 `ios-usbmux.ts` 自行枚举 USB、读基础 lockdown 值。`ios-provisioning/manager.ts` 用 `device inspect` 检查精确 Runner、开发者模式、过期时间和 WDA 状态。#123 已实现配对 TLS、Installation Proxy 查询、misagent 描述文件、镜像服务的开发者模式查询和 8100 状态探测。 | Python 已配对会话读取主机已有记录。首次信任仍须由系统和用户完成。登录、设备注册、签名及 Runner 安装/续签由 `ios-sign`、unsigned WDA IPA 和安装前确认承担。工作区的 IPA 写入迁移不覆盖签名器的安装调用。 |
 | `device start / recover / restart` 的 DDI 阶段 | 本批只接入已挂载个性化 DDI 的确认。 | 其余情况用 `pymobiledevice3.lockdown.create_using_usbmux(autopair=False)` 和 `mobile_image_mounter.auto_mount`。旧后端处理传统 Developer 镜像、个性化镜像的查找/下载/个性化与挂载、已挂载的异常，以及要求 RSD 的 cryptex 路径。 |
-| 上述三个命令的 WDA 启动与实际投屏 | 8100 探测与身份检查独立。桌面的 WDA HTTP、PNG、ReplayKit H.264 接收分别在 `ios-wda.ts`、`ios.ts`、`ios-video.ts`。 | 启动仍建 `UserspaceRsdTunnel`。iOS 26 用 CoreDevice `AppServiceService`，其他版本走 DVT `ProcessControl`。确认 DDI 后仍需要这个隧道，WDA/ReplayKit 扩展仍随 IPA 提供。 |
+| 上述三个命令的 WDA 启动与实际投屏 | 8100 探测与身份检查独立。桌面的 WDA HTTP、PNG、ReplayKit H.264 接收分别在 `ios-wda.ts`、`ios.ts`、`ios-video.ts`。 | [配对 USB 隧道](ios-usb-rsd.md)由 `usb_rsd.py` 管理，旧系统可直连。iOS 26 走 CoreDevice，其他版本走 DVT。WDA/ReplayKit 扩展仍随 IPA 提供。 |
 | `--workspace apps / files / install / uninstall / cleanupStaging` | 桌面和自动化经 `ios-workspace-operations.ts` 共用助手。#123 的 Installation Proxy、AFC、House Arrest 负责已配对读取。#125 的 AFC 上传、安装/卸载和原格式恢复记录负责工作区写入与清理。 | 这些操作直接使用 `usb_services.py`。源码仍用 `cryptography` 加载配对身份，用 `asn1crypto` 解析已安装的 CMS 描述文件。Windows 已配对读写的实机验收继续在 [#148](https://github.com/MonsterXia/scrcpy-plus/pull/148) 跟踪。 |
 | `--workspace processes / launch / terminate` | 保留用户 App 分类以及按 bundle 与 PID 复核终止目标。 | `workspace.py` 使用旧 lockdown、Installation Proxy、DVT DeviceInfo/ProcessControl 或 CoreDevice。开发者服务不可用时通过已配对的 `com.apple.os_trace_relay` 发送 `PidList`。开发者服务依版本直连或建 USB 用户态隧道，17.0–17.3 的 USB 开发者服务仍受原限制。 |
 | `--workspace logs / webPages / webDom` | 保留日志订阅成功应答、流取消、可检查页面和有界 DOM 读取。 | 日志通过仓内配对传输向 `com.apple.os_trace_relay` 发送 StartActivity，记录解码仍由旧 os_trace 模块负责，Web 入口走 `web_inspection.py` 的 `WebinspectorService` 和 plist 解码。 |
@@ -31,7 +31,7 @@
 | `pymobiledevice3==11.57.1` | 仍供自动挂载、RSD、CoreDevice/DVT、工作区进程、日志、Web Inspector 使用。PYZ 和随包 Python 源码均存在。 |
 | `developer_disk_image==0.3.0` | 旧 `services.mobile_image_mounter` 和 `services.cryptexd` 导入镜像仓库。独立命中时省去旧挂载流程对它的调用，冷挂载仍需它。该包也有单独的全量收集规则。 |
 | `pmd-net-addr==0.0.3`、`pmd-pytcp==0.3.9`、`pmd-net-proto==0.0.3` | `remote.userspace_tunnel` 导入地址类型和用户态 TCP 栈，`pmd_pytcp` 再导入 `pmd_net_proto` 的报文与类型。Runner 启动和新版工作区开发者服务仍使用这条路径。 |
-| `opack2==0.2.0` | 旧 `remote.tunnel_service` 导入。工作区用该模块的 `CoreDeviceTunnelProxy`，序列化库随隧道后端进入冻结输入。 |
+| `opack2==0.2.0` | 历史上由 `remote.tunnel_service` 引入。新的[配对 USB 隧道](ios-usb-rsd.md)已排除该依赖。 |
 | `ioregistry==0.0.6` | `osu.posix_util` 的 Darwin 分支导入 IOKit 服务。本次 Windows PYZ 也含模块，但随包没有对应的 dist-info/METADATA。 |
 | `ipsw-parser==1.9.1` | 旧 restore、DVT 符号支持等模块导入 `ipsw_parser`。项目助手未公开固件恢复或拉取符号的命令。 |
 | `pycrashreport==2.0.0` | 由旧 `services.crash_reports` 导入。工作区实时日志调用 os_trace，崩溃报告服务通过整包收集进入成品。 |
@@ -217,7 +217,7 @@ macOS arm64 在 `python -m unittest discover -s native/ios-device` 通过 67 项
 ## 待验条件与交接
 
 1. Windows 测试机的 Apple USB 服务端口 `127.0.0.1:27015` 拒绝连接。下一步用已配对、已解锁且已部署专用 Runner 的 iOS 17–26 设备，在 Windows x64 和 macOS arm64 各用冻结助手验证已挂载 DDI：记录查询是否命中、启动后同一 Runner 的状态、首帧、拔插后重连。冷设备再走一次未挂载路径，并用 iOS 27 复验同隧道 RSD 挂载。记录系统版本、助手 SHA、结果和清理情况。首次信任、冷安装、到期续签与整包联验仍各需实测。
-2. 继续替换镜像下载与个性化、RSD/CoreDevice、DTX 连接和旧 lockdown 入口。当前 macOS 候选已排除远端 IPSW 读取，仍有 `remote.tunnel_service → pytun_pmd3`。在 Windows 和最终安装包中复查 PYZ、随包源码、dist-info、DLL 与 notices；旧后端退出前保留构建锁。
+2. 继续替换镜像下载与个性化、RSD/CoreDevice、DTX 连接和旧 lockdown 入口。macOS 新候选已排除远端 IPSW 读取、旧隧道、opack2 和 pytun-pmd3，仍需替换用户态 TCP 栈。在 Windows 和最终安装包中复查 PYZ、随包源码、dist-info、DLL 与 notices；旧后端退出前保留构建锁。
 3. Rust 签名器继续交付账号、签名、安装和续签；签名器负责人的验收需用真实签名 IPA 与以上启动路径衔接。Windows PyAV 负责人另核 `remote.core_device.hevc_av`、`av.libs` 与实际 USB 视频路径。已配对读写沿用 #148。集成方仍需取得同源 WDA IPA，组装带签名器的资源，验收两平台安装包与 CLI tgz。
 
 真机可先单独运行只读探针，`$udid` 为所选测试机的 USB 序列号。输出 `True` 表示可复用已挂载 DDI，`False` 表示应交给完整后端判定。随后在桌面执行启动验收，以区分签名查询、实际启动与投屏三项结果。
