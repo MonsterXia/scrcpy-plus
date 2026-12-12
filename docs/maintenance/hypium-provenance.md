@@ -2,6 +2,8 @@
 
 2026-12-13，在[上轮归档核查](harmony-device-provenance.md)之外，补查了 28 份归档，并用原清单中的 4 份归档作对照。**仍未找到可把生产 1.1.0 与华为原始发行许可对应起来的归档。** 若评估替换，可固定下表中的 1.1.3 进行真机测试。此次未改动生产代理，也未验证新包或真机。
 
+任务 D 在 `3833513d` 补上[内嵌 cJSON](#内嵌-cjson)的许可及核验。生产 ZIP、ELF 和设备路径未变。历史模拟器结果、此次[真实文件离线回放](harmony-native-audit.md#任务-d-设备组件复验)和待验真机分开记录。
+
 ## 来源和文件身份
 
 按[华为安装指南](https://developer.huawei.com/consumer/cn/doc/doccenter-testing/hypium-python-guidelines/)所列渠道，核对华为云 [hypium](https://mirrors.huaweicloud.com/repository/pypi/simple/hypium/) 的 8 个文件、[xdevice](https://mirrors.huaweicloud.com/repository/pypi/simple/xdevice/) 的 10 个文件及 [xdevice-ohos](https://mirrors.huaweicloud.com/repository/pypi/simple/xdevice-ohos/) 的 7 个文件。25 份归档共 2,111 个直接文件成员，均无 ELF 文件头。[xdevice-devicetest](https://mirrors.huaweicloud.com/repository/pypi/simple/xdevice-devicetest/) 的 7 份归档已列入[原清单](evidence/harmony-device-sources.tsv)，[PyPI 发行记录](https://pypi.org/project/xdevice-devicetest/#history)也没有更早的 5.x 版本。[华为历史下载入口](https://developer.huawei.com/consumer/cn/download/deveco-testing-hypium)在本次访问时要求登录，未取得历史原件。
@@ -15,6 +17,33 @@
 | 华为云 6.0.5.200 和 26.0.0.500 的 1.1.3 | `6a76d6047b367b0e00be627daf212d3baa5b20566131cbe298abe7cdf6639b53` | 2024-11-27 01:33:06 | 80,796 |
 
 `signingTime` 由签名方填写，仅作版本线索。两份同名文件的机器码段长度已经不同。三个 ELF 的 `DT_NEEDED` 依赖库名称集合、未定义动态符号名集合、已定义的全局及弱动态符号名集合分别相同，共 8、122、222 项。该对比仅覆盖名称，无法证明 ABI、协议或设备行为兼容。
+
+### 下载渠道与授权范围
+
+按[华为 Hypium 指南](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/hypium-python-guidelines/)复核华为云源及独立插件渠道。[Hypium 项目固定树](https://gitcode.com/OpenHarmonyToolkitsPlaza/Hypium/tree/81f79461a2d8a4923d66ef4627abfa6a1972c383)的[递归清单](https://api.gitcode.com/api/v5/repos/OpenHarmonyToolkitsPlaza/Hypium/git/trees/81f79461a2d8a4923d66ef4627abfa6a1972c383?recursive=1)只有 README 和 LICENSE。README 指回华为下载中心和指南，MIT 版权行仍有占位符，未列出设备 ELF 或构建材料。
+
+另查 [JetBrains 插件目录](https://plugins.jetbrains.com/api/plugins/28762/updates)上的 [6.0.7.202 附件](https://downloads.marketplace.jetbrains.com/files/28762/897119/DevecoTesting-Hypium.zip?updateId=897119&pluginId=28762&family=INTELLIJ)，仅作第三方对照，未计入两份 TSV。[目录条目](https://plugins.jetbrains.com/api/plugins/28762)中 `vendor.isVerified` 为 false。用 `zipfile.ZipFile` 逐层读取下面三个输入，未安装插件。
+
+| 输入 | SHA-256 |
+| --- | --- |
+| 897119 外层 ZIP | `b573c1d30f5ef18b7c63fd8215739ee34d12248010edde18a7995dff7159d629` |
+| `DevecoTesting-Hypium/lib/uitestkit_sdk.jar` | `45496a7eb2e795bd73a6b7a8d78b1c769a6dbbc0cf545e8fea2ef9a0c16f02c6` |
+| JAR 内 `uitest_agent_v1.1.3.so` | `384379913d817633618de9d329ae4beac5eb65b15f8b64c3b6a368cfa4ac3f18` |
+
+这个 JAR 也标注最低 UITest 为 4.1.4.0，但未含 1.1.0。此处的 1.1.3 与华为云候选、[SDK 内的另一份同名版本](harmony-device-provenance.md#同名的两份-hypium-110)均不同。追溯生产原件时优先取 2024 年对应插件内的同名 JAR，复核内层成员、外层原包及该版随附条款。
+
+[华为开发者服务协议第 4.3–4.5 条](https://developer.huawei.com/consumer/en/doc/start/agreement-0000001052728169/)区分华为内容的书面许可与开源组件的适用许可。该通用协议没有逐个标识本项目的 ELF。需另查取得该版本时适用的具体协议、附件和开源范围。下载可用、签名一致、插件来源及上游自行推送均不足以核定第三方桌面捆绑和向用户设备复制的权利。
+
+## 内嵌 cJSON
+
+三份 ARM64 文件各有 78 个 `cJSON_` 动态符号指向自身 `.text` 内的非空函数。没有对应的 cJSON 动态依赖项。[核验脚本](evidence/hypium-provenance.py)先验归档与 ELF 摘要，再核函数名集合和地址范围。对长度为 64 字节的 `cJSON_Version`，检查格式串 `%i.%i.%i`、三个整数参数及调用的 PLT 重定位指向 `sprintf`。该检查仅针对表中三个固定构建，无需加载 ELF。
+
+| ELF | 版本参数 | 参考源码 |
+| --- | --- | --- |
+| 生产 1.1.0、5.0.7.200 副本中的 1.1.0 | 1.7.15 | [cJSON v1.7.15](https://github.com/DaveGamble/cJSON/blob/d348621ca93571343a56862df7de4ff3bc9b5667/cJSON.c#L120-L127) 与 [OpenHarmony 4.0](https://github.com/openharmony/third_party_cJSON/blob/008d9b4f83db8acf147b65fcefd0f82d8b44d7c2/README.OpenSource) 的 `cJSON.c`、`cJSON.h` 各自相同。 |
+| 华为云 1.1.3 候选 | 1.7.18 | [cJSON v1.7.18](https://github.com/DaveGamble/cJSON/blob/acc76239bee01d8e9c858ae2cab296704e52d916/cJSON.h#L82-L84) 的公开函数集合相同，版本参数有别。 |
+
+三处 LICENSE 均为 1,084 字节，SHA-256 为 `a36dda207c36db5818729c54e7ad4e8b0c6fba847491ba64f372c1a2037b6d5c`。将 [Dave Gamble 与 cJSON 贡献者的原文](../../vendor/harmony-host/hypium-cjson-LICENSE)连同版权行纳入 [Hypium 随包声明](../../script/lib/harmony-native-notices.mjs)。版本参数不能确定补丁或工具链。该 MIT 文本仅对应 cJSON，未用来推定其余代理代码的授权。
 
 ## 候选代理的适用范围
 
@@ -45,6 +74,24 @@
 
 ```powershell
 python -B docs/maintenance/evidence/hypium-provenance.py $folder
+```
+
+以下命令在同一目录补取三组固定原件，连同函数名和版本定义核对。省略 `--cjson` 仍检查仓内许可摘要和三份 ELF 的版本参数。
+
+```powershell
+$sources = @{
+    'd348621ca93571343a56862df7de4ff3bc9b5667' = 'DaveGamble/cJSON'
+    'acc76239bee01d8e9c858ae2cab296704e52d916' = 'DaveGamble/cJSON'
+    '008d9b4f83db8acf147b65fcefd0f82d8b44d7c2' = 'openharmony/third_party_cJSON'
+}
+foreach ($rev in $sources.Keys) {
+    foreach ($name in 'LICENSE','cJSON.c','cJSON.h') {
+        $url = "https://raw.githubusercontent.com/$($sources[$rev])/$rev/$name"
+        curl.exe -fsSL --proto '=https' --max-filesize 100000 -o (Join-Path $folder "$rev.$name") $url
+        if ($LASTEXITCODE -ne 0) { throw $url }
+    }
+}
+python -B docs/maintenance/evidence/hypium-provenance.py $folder --cjson $folder
 ```
 
 [脚本](evidence/hypium-provenance.py)仅使用 Python 标准库，核对归档摘要后读取直接成员，未安装或运行包内代码。脚本打印机器码段摘要，比较三个 ELF 的依赖库及符号名称，并校验供人工审阅的上游代理选择代码。签名链验证另见[既有记录](hypium-device-agent.md#110-与候选-113-的载荷签名)。

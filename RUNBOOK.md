@@ -15,6 +15,10 @@
 
 任务 C 已切换到 [OpenHarmony 官方 SDK Toolchains 26.0.0.38](docs/maintenance/hdc-distribution-provenance.md#官方预编译-hdc)。三平台 ZIP、原件及声明比对通过，[本地缓存](docs/build-guide.md)可离线恢复 HDC。Windows 实测 HDC 3.2.0f 加载项目重建库，CLI 与 hdckit 均返回空列表。Node 24.24.0 下定向回归 469 项通过、10 项跳过。三平台离线并发恢复与装配核验通过，两份 macOS 原件均通过签名区外字节自比对。下一步核准 SDK 拆分分发和重签范围，复验 macOS、USB 真机、转发与安装升级。
 
+### 任务 D 鸿蒙代理与视频
+
+2026-12-13，`3833513d` 补核 [Hypium 内嵌 cJSON](docs/maintenance/hypium-provenance.md#内嵌-cjson) 与 [HOScrcpy 六库](docs/maintenance/hoscrcpy-provenance.md#头文件和内嵌函数)，更新专用声明及代理归档校验。Windows [真实文件离线回放](docs/maintenance/harmony-native-audit.md#任务-d-设备组件复验) 50 项通过，全量应用测试 2,927 项通过、18 项跳过。HDC 未发现设备。保留 1.1.0 和原六库，待取得覆盖拆分分发及设备复制的依据并复验真机、升级和断连恢复。
+
 ### 切换前的核查
 
 基线 `94cc7ae0`。按[来源记录](docs/maintenance/SOURCES.md)核对 HDC 三个平台的候选构建输入、Hypium 生产代理与替代版本，以及 HOScrcpy 六库的来源。新增 Windows 线程库及视频库内嵌组件对照声明。移除 hdckit 重复代理。视频默认使用华为云 wheel，保留原 SDK 离线导入，六库逐字节不变。旧缓存重跑 `npm run init`。三类目录均纳入[封装和安装检查](docs/maintenance/harmony-native-audit.md#当前构建和安装)。

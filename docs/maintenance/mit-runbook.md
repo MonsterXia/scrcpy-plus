@@ -105,7 +105,7 @@
 | A · 共享源码 [#360](https://github.com/MonsterXia/scrcpy-plus/issues/360) | [两份历史文件](#源码与声明复验)仍有大段相同内容。 | 确认无引用后移除 `CopyButton`，依 IPC 契约独立重写共享类型或补授权。复查词典、样式及跨文件片段，记录类型检查、双语检查和生产输入。 |
 | B · 桌面依赖声明 [#361](https://github.com/MonsterXia/scrcpy-plus/issues/361) | [三项声明未收入生成文本](#源码与声明复验)。[生成器](../../script/lib/vendor-notices.mjs)手列依赖，部分缺件会跳过。 | 按 main、preload、renderer 的实际 Vite 模块、外置依赖及静态资源收集许可和署名。增加缺件失败测试，在 CI 和成品 ASAR 中核对。 |
 | C · HDC | 已切换[官方 SDK Toolchains 26.0.0.38](hdc-distribution-provenance.md#官方预编译-hdc)，三平台已核验成员、声明及[离线缓存恢复](../build-guide.md)。Windows HDC 3.2.0f 加载重建库及空设备枚举通过。 | 核实所选 SDK 拆分分发、重签和静态依赖范围。复验 macOS 原配及重签组合、双平台真机 USB、端口转发、安装及升级。 |
-| D · 鸿蒙代理与视频 | [Hypium 1.1.0](hypium-provenance.md) 缺同摘要原件的授权。[HOScrcpy 六库](hoscrcpy-provenance.md) 的 wheel 和 SDK 字节一致，拆分部署及内嵌组件仍待核准。 | 核准现用代理或验证已获授权的替代版本，1.1.3 仅为候选。逐库核实来源及复制到设备的依据或替换。验证真机控制、投屏、升级和断连恢复。 |
+| D · 鸿蒙代理与视频 | `3833513d` 补充[代理 cJSON](hypium-provenance.md#内嵌-cjson)及[六库内嵌组件对照声明](hoscrcpy-provenance.md#头文件和内嵌函数)，[归档和离线回放](harmony-native-audit.md#任务-d-设备组件复验)通过。1.1.0 仍缺华为原件及授权，1.1.3 仅为候选。 | 核准代理和六库的构建来源、桌面拆分分发与设备复制范围，或换用有依据的版本。补验两平台正式包及真机控制、投屏、升级和断连恢复。 |
 | E · iOS | [签名器](ios-signing-migration.md)两个 fork 嵌入 Apple Root、WWDR G3，共四份仓内文件。[WDA](wda-distribution-provenance.md) 含 Mobilerun 标识和 Apple 模板、框架及支持库。 | 核实证书及标识的分发范围或替换，确认两平台随包交付未签 IPA 及用户签装的依据。核对签名器重链接附件，验证首次 USB 配置与签装。 |
 | F · Android 和桌面运行库 | [Android 3.3.3](android-delivery-audit.md) 已有集中署名，逐文件修改标记待核。[NSIS StdUtils](nsis-distribution.md) 的 VC6 运行库对象和 [Windows D3DCompiler](electron-runtime.md) 的分发条件待确认。 | 复核 Android 修改文件并重建比对。核准工具链和运行库条款或更换来源。按成品验证 Electron/FFmpeg、[Android USB](android-usb-relink.md) 和 [HDC libusb](harmony-native-audit.md) 的许可、源码及适用的替换或重链接材料。 |
 

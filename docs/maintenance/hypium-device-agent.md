@@ -2,6 +2,8 @@
 
 2026-12-13，[补充核查](hypium-provenance.md)未能为 1.1.0 找到同摘要的华为原件。hdckit 的重复副本已移除。默认路径改用初始化缓存，生产文件和版本不变。下文所述仓内副本对应历史基线，当前验证命令比对固定 ZIP 和实际资源。
 
+任务 D 已核对[内嵌 cJSON 版本参数与许可](hypium-provenance.md#内嵌-cjson)，并在 Windows 用两个固定 ELF [离线回放升级中断与回退](harmony-native-audit.md#任务-d-设备组件复验)。[模拟器探针](evidence/hypium-1.1.3-emulator.cjs)现在还把候选摘要交给 `UiDriver`，在实际传输前复查本地输入。本次只做探针语法检查，下文模拟器实测均为历史记录。
+
 基线 `bf584cf4`。桌面在设备缺少兼容版本时通过 HDC 部署 `/data/local/tmp/agent.so`。本次核对的是设备载荷及其权利来源。主机下载器、HDC 二进制及 hdckit 客户端另行维护。
 
 ## 已分发的文件

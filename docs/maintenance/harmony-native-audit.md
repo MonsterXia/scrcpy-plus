@@ -1,5 +1,49 @@
 # 鸿蒙原生资源交付核对
 
+## 任务 D 设备组件复验
+
+2026-12-13，基线 `10fcf956`，实现 `3833513d`。**保留生产 1.1.0 和六个视频库，任务 D 仍待授权与真机验收。** 本轮没有更换生产 ELF、调整探测顺序或修改产品许可。
+
+| 验收项 | 本轮证据 | 待核实范围 |
+| --- | --- | --- |
+| [Hypium](hypium-provenance.md#内嵌-cjson) | 生产镜像的代理 SHA-256 以 `ab6ce651` 开头。原件对照发现 cJSON 1.7.15 的版本参数，已附版权及 MIT 原文。华为云 1.1.3 候选以 `6a76d604` 开头，内含 1.7.18 的版本参数。 | 生产代理缺对应华为原始发行件和适用授权。候选缺独立 ELF 的权利范围及真机兼容性证明。 |
+| [HOScrcpy](hoscrcpy-provenance.md#sdk-与桌面部署对照) | 六个 ELF 在固定 wheel、SDK JAR、准备目录及历史两平台记录中匹配。核对了两个客户端的单库选择、传输及协议证据，补入 gRPC、OpenHarmony 对照署名和 libc++ 许可。 | 仍需逐库构建输入、第三方材料及适用通知，确认拆出随桌面分发、改名及复制到手机的依据。 |
+| 设备和应用 | 本机 HDC 3.2.0f 在独立回环端口 29841 返回 `[Empty]`，hdckit 枚举 0 台，已关闭该服务。未发现可用的 DevEco 模拟器。 | 未在本提交运行模拟器、真机或正式安装包。历史 [1.1.3 模拟器](hypium-device-agent.md#arm64-113-在-uitest-6023-上的实测)及[视频真机](native-video-deployment.md)结果各限于原记录的版本和设备。 |
+
+### 原件与回放
+
+用 Windows x64、Node.js 24.24.0、npm 11.21.3、Python 3.13.5，独立工作树及专用 npm 缓存。先以 `npm version --json` 确认 npm 使用的 Node 版本，再运行 `npm ci --no-audit --no-fund` 和 `npm run init`。本次先用 `node script/native-video-resources.mjs --archive <wheel>` 准备视频，再初始化其余资源。
+
+1. 按[原 18 份清单](harmony-device-provenance.md#离线复验)及[补充的 28 份清单](hypium-provenance.md#离线复验)获取归档，使用 TSV 文件名。两个核验程序分别检查 18 和 32 份，其中 4 份重复。检查 74 条 wheel RECORD 和 dev.5 两平台摘要。另核对 9 份 cJSON 参考原件、[27 份头文件及配套资料和十份许可原件](hoscrcpy-provenance.md#复验)。内存翻转音频和 gRPC 头、LLVM 许可、SDK JAR、cJSON 头和仓内 cJSON 许可各一位，六例均被拒绝。
+2. 设置下面的环境变量后，[代理安装测试](../../test/hdckit-agent-install.test.cjs)将生产 ZIP 和 wheel 中固定摘要的两份代理作为普通文件。Git for Windows 的 `usr/bin/sh.exe` 在临时目录执行 hdckit 生成的检查和发布命令，模拟 HDC 上传和 `pidof`。冷装、上传中断保留旧版、重试升级、发布应答丢失后重入、回退旧客户端不降级等测试通过。缺少 Git sh 的 Windows 环境会跳过对应的 shell 用例。
+3. [视频部署测试](../../test/native-video-deployment.test.cjs)分别调用实际准备器导入 wheel 和 SDK。模拟前五项加载失败、第六项可用，逐项核对发送文件、远端校验路径、启动名称和清理顺序。这里的设备响应和帧均由夹具提供，未在主机上加载 ELF。用例中的第六项成功仅用于走遍六条分支。
+
+只重放这两组测试需要 `uitestkit_sdk-1.1.0.zip`、`xdevice_devicetest-26.0.0.500-py3-none-any.whl` 和 `hosScrcpy-1.0.18-beta.jar`。在独立 PowerShell 终端中将 `$folder` 指向归档目录。
+
+```powershell
+$env:SCRCPY_PLUS_HARMONY_DEVICE_ARCHIVES = (Resolve-Path $folder).Path
+node --test --test-concurrency=1 test/hdckit-agent-install.test.cjs test/native-video-deployment.test.cjs
+Remove-Item Env:SCRCPY_PLUS_HARMONY_DEVICE_ARCHIVES
+```
+
+### 装配和回归
+
+在独立目录用 `prepareArchive` 将同一固定 ZIP 的 URL 指向本地文件，验证首次导入、过期文件替换和移除下载来源后的缓存复用。两种视频输入输出的十个文件逐项相同。用 [stageHarmonyResources 和 verifyStagedHarmonyResources](../../script/lib/harmony-host-resources.mjs) 装配 Windows 资源，[审计](../../script/audit-harmony-native.mjs)的 14 项通过，报告保留 `redistribution: unverified`。对暂存副本的七个 ELF 分别在偏移 4096 翻转一位，每次封装检查和审计都拒绝，恢复后再验通过。主机 USB 的四项内容由独立检查负责，本轮未复验。
+
+按 [build.mjs](../../script/build.mjs) 的拼接方式，将 `vendorNotices(root)`、换行及 `harmonyNativeNotices(root, platform, arch)` 写入临时目录的 `THIRD_PARTY_NOTICES.txt`。用锁定的 `@electron/asar` 的 `createPackage`、`extractFile` 逐目标封装读回，核对整份文本与代理、视频的四项原文。下表仅为本次 Windows 上模拟目标的声明文件，通用声明改变后摘要会变化。
+
+| 目标 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| win32-x64 | 324279 | `345900e0e537e1bba49a8657128e7f5cbd7a85ea1f8512d53bc870c4a52ef3c8` |
+| darwin-arm64 | 320683 | `2f687e6e21f88042e06da7263b5044ffa1844188709217350c6466d02057a937` |
+| darwin-x64 | 320681 | `f7a81ab6d362a1b3106c2f42c39e699b8c4d507c7123d6a110be7965303cb2fe` |
+
+- 原件回放 50 项通过，包含上述两组文件中的常规用例。另跑 47 个定向测试文件，532 项通过、3 项因 POSIX 权限或 shell 条件跳过，覆盖控制、JPEG 与 H.264 切换、视频断线重试、设备变更和安装检查。沙箱阻止本地回环及 Git sh，另有 Windows 子进程初始化失败的轮次。在沙箱外直接调用 Git 的 sh 并限制测试并发后，定向测试与真实文件回放均通过。
+- `node --test --test-concurrency=4 test/*.test.cjs` 通过 2,927 项、跳过 18 项。`node script/test-licia.mjs` 和追加 `--fallback` 各通过 606 项、4 项待测。各轮有重叠，不相加。
+- `npm run lint`、`npm run check:i18n`、`npm run check:types`、`npm run build:main` 通过。Vite 6.4.6 产物含生产代理和六库的完整摘要，未包含候选代理摘要。
+
+下一轮在明确授权范围后，用专用真机分别验冷启动和已有服务，核对设备端实际摘要、触控、文字读回、布局、JPEG 重开、H.264 首帧和回退。用同一提交的两平台安装版验全新安装、旧版升级及回退，再验 USB 拔插和无线中断后重新连接、旧进程及端口和文件清理。记录系统、架构、UITest 版本与实际选中的库。
+
 ## 当前构建和安装
 
 2026-12-13，基线 `94cc7ae0`。构建从三个资源目录读取清单中的普通文件，将核验过的字节写到干净的暂存目录。多余的本地缓存文件不会进入暂存。封装前核对三个目录的完整成员集合和 SHA-256。本轮把视频目录纳入和 HDC、Hypium 相同的[检查流程](../../script/lib/harmony-host-resources.mjs)，补入 [wheel 许可](../../vendor/native-video/xdevice-devicetest-LICENSE)。
