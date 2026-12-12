@@ -122,14 +122,20 @@ for(const pkg of JSON.parse(metadata.stdout).packages) {
    }
    await fs.access(path.join(dir, 'LICENSE'))
  }
- let text = await registryNotice(pkg, dir)
+ const supplement = await registryNotice(pkg, dir)
+ notices += supplement
+ let hasLicense = false
  for (const file of await fs.readdir(dir)) {
    if (!/^(LICENSE|COPYING|NOTICE)/i.test(file)) continue
    const source = path.join(dir, file)
-   if ((await fs.stat(source)).isFile()) text += await fs.readFile(source, 'utf8') + '\n'
+   if (!(await fs.stat(source)).isFile()) continue
+   const text = await fs.readFile(source, 'utf8')
+   if (!/^NOTICE/i.test(file) && text.trim()) hasLicense = true
+   notices += text + '\n'
  }
- if (!text.trim() && pkg.source?.startsWith('registry+')) throw Error(`Missing signer notice for ${pkg.name} ${pkg.version}`)
- notices += text
+ if (!supplement && !hasLicense && pkg.source?.startsWith('registry+')) {
+   throw Error(`Missing signer notice for ${pkg.name} ${pkg.version}`)
+ }
 }
 if (pending.size) throw Error('Missing Cargo packages for signer notices: ' + [...pending].join(', '))
 notices+='\nWDA\n'+await fs.readFile('vendor/ios-wda/LICENSE','utf8')

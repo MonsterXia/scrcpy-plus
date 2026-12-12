@@ -268,6 +268,11 @@ const registry = 'vendor/ios-sign/registry'
 const lockFile = 'native/ios-sign/Cargo.lock'
 const registrySource = 'registry+https://github.com/rust-lang/crates.io-index'
 
+function assertNoticeFailure(result, pattern, label) {
+  assert.equal(result.status, 1, label)
+  assert.match(result.stderr, pattern, label)
+}
+
 function registryBuild(t) {
   const fixture = provisioningBuild(t)
   const { root, write } = fixture
@@ -339,9 +344,9 @@ test('signer rejects altered or missing notice bytes even with a valid warm cach
   const file = registry + '/plist-LICENCE'
   const original = fs.readFileSync(file, 'utf8')
   write(file, original.slice(0, -1))
-  assert.match(build().stderr, /plist-LICENCE/)
+  assertNoticeFailure(build(), /plist-LICENCE/)
   fs.unlinkSync(path.join(root, file))
-  assert.match(build().stderr, /plist-LICENCE/)
+  assertNoticeFailure(build(), /plist-LICENCE/)
   write(file, original)
   assert.match(build().stdout, /already current/)
   write(registry + '/manifest.json', JSON.stringify(pins))
@@ -361,9 +366,7 @@ test('signer refuses mismatched registry metadata, lock entries or source revisi
   const original = { ...pkg }
   function rejected(label) {
     metadata()
-    const result = build()
-    assert.notEqual(result.status, 0, label)
-    assert.match(result.stderr, /isideload-vfs/, label)
+    assertNoticeFailure(build(), /isideload-vfs/, label)
   }
   for (const [key, value] of Object.entries({ version: '0.0.2', repository: 'https://example.invalid',
     authors: ['someone else'], source: null, license: 'MIT' })) {
@@ -396,10 +399,13 @@ test('signer rejects new gaps and a removed text mapping instead of emitting met
   packages.push({ name: 'new-crate', version: '1.0.0', license: 'MIT', source: registrySource,
     manifest_path: path.join(root, 'registry/new-crate/Cargo.toml') })
   metadata()
-  assert.match(build().stderr, /new-crate/)
+  assertNoticeFailure(build(), /new-crate/)
+  write('registry/new-crate/NOTICE', 'Acknowledgements only')
+  write('registry/new-crate/LICENSE', ' \n')
+  assertNoticeFailure(build(), /new-crate/)
   packages.pop()
   metadata()
   pins.jni.files = {}
   write(registry + '/manifest.json', JSON.stringify(pins))
-  assert.match(build().stderr, /jni/)
+  assertNoticeFailure(build(), /jni/)
 })

@@ -28,7 +28,7 @@
 
 [构建脚本](../../script/build-ios-provisioning.mjs)在检查缓存前读取补充清单，逐条比对 Cargo.lock v4 中的包名、版本、注册表和校验值，验证正文为普通文件且摘要相符。清单字节参与缓存指纹。更改正文而未同步摘要会报错，更新已核准的清单会失效旧缓存。热缓存仍由[资源校验](../../script/ios-provisioning-resources.mjs)核对产物成员和摘要，命中时不调用 Cargo。
 
-重建时，`cargo metadata --locked` 返回的来源、版本、仓库、许可及作者须与清单相同。再核对各包的 Git 提交、路径及未标脏状态。缺包、同名包重复、来源漂移、新增注册表包无正文均中止构建。原有 LICENSE、COPYING、NOTICE 文件照常收录。根包仍输出 `scrcpy-plus-ios-sign 0.1.0 — AGPL-3.0`。[重链接制包脚本](../../script/ios-sign/kit.py)的 seal 步骤从安装版复制整份 THIRD_PARTY_NOTICES.txt，不改变 Cargo vendor 的目录。
+重建时，`cargo metadata --locked` 返回的来源、版本、仓库、许可及作者须与清单相同。再核对各包的 Git 提交、路径及未标脏状态。清单中的包缺失、同名包重复或来源漂移均中止构建。原有 LICENSE、COPYING、NOTICE 文件照常收录。清单以外的注册表包必须有以 LICENSE 或 COPYING 开头且含非空白字符的文件，单独的 NOTICE 不足以通过检查。此项检查不能判断文本是否完整。根包仍输出 `scrcpy-plus-ios-sign 0.1.0 — AGPL-3.0`。[重链接制包脚本](../../script/ios-sign/kit.py)的 seal 步骤从安装版复制整份 THIRD_PARTY_NOTICES.txt，不改变 Cargo vendor 的目录。
 
 ## 验证与复算
 
