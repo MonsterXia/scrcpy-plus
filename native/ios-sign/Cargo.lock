@@ -1466,9 +1466,9 @@ dependencies = [
  "indexmap",
  "libc",
  "plist",
- "plist-macro",
  "rand",
  "rustls",
+ "scrcpy-plus-plist",
  "serde",
  "serde_json",
  "sha1 0.10.7",
@@ -1576,7 +1576,6 @@ dependencies = [
  "keyring",
  "pbkdf2",
  "plist",
- "plist-macro",
  "rand",
  "rcgen",
  "reqwest",
@@ -1585,6 +1584,7 @@ dependencies = [
  "rootcause",
  "rsa",
  "rustls",
+ "scrcpy-plus-plist",
  "serde",
  "serde_json",
  "sha1 0.11.0",
@@ -2129,15 +2129,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "plist-macro"
-version = "0.1.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "82c39e020f2d8d361e91a434cfe26bc7c3e21ae54414379816d0110f3f7ca121"
-dependencies = [
- "plist",
-]
-
-[[package]]
 name = "poly1305"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2548,12 +2539,21 @@ dependencies = [
  "idevice",
  "isideload",
  "keyring",
+ "plist",
  "rootcause",
  "rustls",
+ "scrcpy-plus-plist",
  "serde",
  "serde_json",
  "tokio",
  "zeroize",
+]
+
+[[package]]
+name = "scrcpy-plus-plist"
+version = "0.1.0"
+dependencies = [
+ "plist",
 ]
 
 [[package]]

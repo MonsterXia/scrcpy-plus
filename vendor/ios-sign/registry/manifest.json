@@ -1,0 +1,141 @@
+{
+  "asn1-rs-impl": {
+    "version": "0.2.0",
+    "checksum": "7b18050c2cd6fe86c3a76584ef5e0baf286d038cda203eb6223df2cc413565f7",
+    "license": "MIT/Apache-2.0",
+    "repository": "https://github.com/rusticata/asn1-rs.git",
+    "authors": [
+      "Pierre Chifflier <chifflier@wzdftpd.net>"
+    ],
+    "revision": "a20e5f7319c896737ad0f2557037817b91ad854f",
+    "path": "impl",
+    "files": {
+      "asn1-rs-LICENSE-MIT": "a5c61b93b6ee1d104af9920cf020ff3c7efe818e31fe562c72261847a728f513",
+      "asn1-rs-jni-rs-LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+    }
+  },
+  "isideload-p12-keystore": {
+    "version": "0.3.0-rc4",
+    "checksum": "169d9344eb672235ee5e1f311809d7dec0b3a0448ce5138d53d0f19c2924d6f9",
+    "license": "MIT/Apache-2.0",
+    "repository": "https://github.com/ancwrd1/p12-keystore",
+    "authors": [
+      "Dmitry Pankratov <dmitry@pankratov.net>"
+    ],
+    "revision": "3c1debcdccda047fa3ba1ccfe7e50f887cd03301",
+    "path": "",
+    "files": {
+      "Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    }
+  },
+  "isideload-vfs": {
+    "version": "0.0.1",
+    "checksum": "a1133e156a6beed9d5e14a2b9618d52f8c2c6786326f4efbd73c7aecfcabab4c",
+    "license": "MIT OR Apache-2.0",
+    "repository": null,
+    "authors": [
+      "Nicholas Sharp <nab@nabdev.me>"
+    ],
+    "revision": "9212a79ca947374c2f1a4adfc02a2827e5226f47",
+    "path": "isideload-vfs",
+    "files": {
+      "Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    }
+  },
+  "jni": {
+    "version": "0.22.4",
+    "checksum": "5efd9a482cf3a427f00d6b35f14332adc7902ce91efb778580e180ff90fa3498",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/jni-rs/jni-rs",
+    "authors": [
+      "jni team"
+    ],
+    "revision": "5ae9458a4ec44c5318f37ddc7569c1d4ae8a69e7",
+    "path": "crates/jni",
+    "files": {
+      "jni-rs-LICENSE-MIT": "fea1d5bf3dd71605ce5d7d2ff695c1837e914c77195e523a86b5391716477960",
+      "asn1-rs-jni-rs-LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+    }
+  },
+  "jni-macros": {
+    "version": "0.22.4",
+    "checksum": "a00109accc170f0bdb141fed3e393c565b6f5e072365c3bd58f5b062591560a3",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/jni-rs/jni-rs",
+    "authors": [],
+    "revision": "33045a124105c939d1e2cbdcb5a39e5d868ffa03",
+    "path": "crates/jni-macros",
+    "files": {
+      "jni-rs-LICENSE-MIT": "fea1d5bf3dd71605ce5d7d2ff695c1837e914c77195e523a86b5391716477960",
+      "asn1-rs-jni-rs-LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+    }
+  },
+  "jni-sys-macros": {
+    "version": "0.4.1",
+    "checksum": "38c0b942f458fe50cdac086d2f946512305e5631e720728f2a61aabcd47a6264",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/jni-rs/jni-sys",
+    "authors": [
+      "Robert Bragg <robert@sixbynine.org>"
+    ],
+    "revision": "64d77b7a5f119d7b55b4e2c169a4668067ff59e6",
+    "path": "jni-sys-macros",
+    "files": {
+      "jni-sys-LICENSE-MIT": "1d85bd754b04ceec93e98e890edd1fa3c6a22e81bcb32135806beeccefa51cd1",
+      "jni-sys-LICENSE-APACHE": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+    }
+  },
+  "linux-keyutils": {
+    "version": "0.2.5",
+    "checksum": "83270a18e9f90d0707c41e9f35efada77b64c0e6f3f1810e71c8368a864d5590",
+    "license": "Apache-2.0 OR MIT",
+    "repository": "https://github.com/landhb/linux-keyutils",
+    "authors": [
+      "landhb <landhb@users.noreply.github.com>"
+    ],
+    "revision": "7b508d396669fd046136e9928283b2eca4bd7bf6",
+    "path": "",
+    "files": {
+      "Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    }
+  },
+  "plist": {
+    "version": "1.10.4",
+    "checksum": "d86a77b7d9cdebd9643c180c158748db7d894b24a3935ed4b5843e698ae086eb",
+    "license": "MIT",
+    "repository": "https://github.com/ebarnard/rust-plist/",
+    "authors": [
+      "Ed Barnard <eabarnard@gmail.com>"
+    ],
+    "revision": "322f0497b513d8aadc129068724b3059782ecb16",
+    "path": "",
+    "files": {
+      "plist-LICENCE": "5b0ae40d1a35f7ae6591a28e44771240e6a88cb03a66c9189a45b9681639b466"
+    }
+  },
+  "r-efi": {
+    "version": "6.0.0",
+    "checksum": "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf",
+    "license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
+    "repository": "https://github.com/r-efi/r-efi",
+    "authors": [],
+    "revision": "7e1b0322d31d625f81a5656096330934f9cd835d",
+    "path": "",
+    "files": {
+      "r-efi-AUTHORS": "d027e91dbc9cdbb2f1190068e498bd6b61cff022b6a032b191021ba658d96111"
+    }
+  },
+  "rustls-platform-verifier-android": {
+    "version": "0.2.0",
+    "checksum": "eec689c0bc40ff2458a5977b6619cb718087084a18e02a131c599b62d05e1a5f",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/rustls/rustls-platform-verifier",
+    "authors": [],
+    "revision": "252e25161a91af476cbea620e29d277592d27ec7",
+    "path": "android-release-support",
+    "files": {
+      "rustls-platform-verifier-LICENSE-MIT": "1c7cf76689c837a68ed8d704994e52a0f2940c087958f860d17f3186afbdcc0c",
+      "rustls-platform-verifier-LICENSE-APACHE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    }
+  }
+}

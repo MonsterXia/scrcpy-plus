@@ -15,6 +15,10 @@ rootcause = "0.13"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 zeroize = "1"
 
+[dev-dependencies]
+plist = "1.10.4"
+scrcpy-plus-plist = { path = "forks/scrcpy-plus-plist" }
+
 [patch.crates-io]
 apple-codesign-quick = { path = "forks/apple-codesign-quick" }
 idevice = { path = "forks/idevice" }
