@@ -49,7 +49,7 @@ python3 -B test/test_audit_wda_materials.py
 
 默认读取 IPA 同目录下的 `manifest.json`，可用 `--manifest` 指定随包清单。独立 CI 原件用 `--ipa-only` 跳过这一步，报告中 `manifest` 为 null。JSON 的 `ipa.files` 逐项列出字节数和 SHA-256。默认对照上述 dev.7 结构检查 5 个 bundle 及可执行文件、PkgInfo、Testing 版本对应、dylib 和额外框架材料。未给基线时不锁定各成员的历史摘要。`--baseline` 另对比整包和所有文件，`changed` 记录变化前的成员摘要，`added` 和 `removed` 记录增减路径。该参数只读取参照 IPA。
 
-退出码 0 表示所选检查未发现差异，1 表示有缺件、清单不符或基线差异，2 表示输入无法解析或超出边界。拒绝重复或不安全路径、归档内符号链接和签名目录，ZIP 与总展开大小各限 128 MiB，最多 4,096 项。工具只核对 WDA 对应项，整套助手另用[原有资源检查](../../script/ios-provisioning-resources.mjs)。本次前两条命令分别返回 0、1。[合成 IPA 回归](../../test/test_audit_wda_materials.py)在 Python 3.9.6 和 3.13.9 各通过 9 项。
+退出码 0 表示所选检查未发现差异，1 表示有缺件、清单不符或基线差异，2 表示输入无法解析或超出边界。拒绝重复或不安全路径、归档内符号链接和签名目录，ZIP 与总展开大小各限 128 MiB，最多 4,096 项。工具只核对 WDA 对应项，整套助手另用[原有资源检查](../../script/ios-provisioning-resources.mjs)。本次前两条命令分别返回 0、1。[合成 IPA 回归](../../test/test_audit_wda_materials.py)在 Python 3.9.6 和 3.13.9 各通过 11 项，覆盖异常 plist、重叠切片和清单版本类型。
 
 ## dev.5 历史样本
 

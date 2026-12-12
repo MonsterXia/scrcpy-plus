@@ -82,10 +82,14 @@ def slices(data):
     if not 1 <= count <= 16:
         raise ValueError("invalid architecture count")
     result = []
+    regions = []
     for i in range(count):
         cpu, subtype, offset, size, _ = struct.unpack_from(">5I", data, 8 + i * 20)
         if offset < 8 + count * 20 or offset + size > len(data):
             raise ValueError("invalid slice bounds")
+        if any(offset < end and offset + size > start for start, end in regions):
+            raise ValueError("overlapping slices")
+        regions.append((offset, offset + size))
         part = data[offset:offset + size]
         if struct.unpack_from("<II", part, 4) != (cpu, subtype):
             raise ValueError("inconsistent slice architecture")
@@ -96,7 +100,10 @@ def slices(data):
 def member_info(name, data):
     info = {"bytes": len(data), "sha256": digest(data)}
     if name.endswith(".plist"):
-        fields = plistlib.loads(data)
+        try:
+            fields = plistlib.loads(data)
+        except (plistlib.InvalidFileException, ExpatError, AttributeError, LookupError, OverflowError) as exc:
+            raise ValueError("invalid plist data") from exc
         if not isinstance(fields, dict):
             raise ValueError("expected a plist dictionary")
         info["plist"] = {k: fields[k] for k in PLIST_FIELDS if k in fields}
@@ -133,7 +140,7 @@ def inventory(ipa):
             name = path[len(ROOT):]
             try:
                 files[name] = member_info(name, archive.read(entry))
-            except (ValueError, TypeError, struct.error, plistlib.InvalidFileException, ExpatError) as exc:
+            except (ValueError, TypeError, struct.error) as exc:
                 raise ValueError(f"invalid {name!r}: {exc}") from exc
     return {"bytes": len(raw), "sha256": digest(raw), "root": ROOT, "files": files}
 
@@ -170,7 +177,8 @@ def check_manifest(path, commit, sha256, issues):
         return None
     raw = path.read_bytes()
     manifest = json.loads(raw)
-    if not isinstance(manifest, dict) or manifest.get("version") != 1 or not isinstance(manifest.get("files"), list):
+    if (not isinstance(manifest, dict) or type(manifest.get("version")) is not int
+            or manifest["version"] != 1 or not isinstance(manifest.get("files"), list)):
         raise ValueError("invalid provisioning manifest")
     result = {k: manifest.get(k) for k in ("platform", "arch", "wdaCommit")}
     result["sha256"] = digest(raw)

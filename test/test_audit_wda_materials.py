@@ -178,9 +178,25 @@ class WdaAuditTest(unittest.TestCase):
                 self.audit(error="unsafe, signed or duplicate")
 
     def test_malformed_manifest_has_no_success_report(self):
+        manifest = self.package()
+        for version in (True, 2):
+            with self.subTest(version=version):
+                self.manifest.write_text(json.dumps(dict(manifest, version=version)))
+                self.audit(error="invalid provisioning manifest")
+
+    def test_bad_plist_encoding_or_date_has_no_success_report(self):
+        for value in (b'<?xml version="1.0" encoding="x-invalid"?><plist/>',
+                      b'<plist><dict><key>date</key><date>invalid</date></dict></plist>'):
+            with self.subTest(value=value):
+                self.files["Info.plist"] = value
+                self.package()
+                self.audit(error="invalid 'Info.plist'")
+
+    def test_fat_slices_cannot_overlap(self):
+        data = universal()
+        self.files[SUPPORT] = data[:28] + data[8:28] + data[48:]
         self.package()
-        self.manifest.write_text('{"version": 2, "files": []}')
-        self.audit(error="invalid provisioning manifest")
+        self.audit(error="overlapping slices")
 
     def test_invalid_archive_plist_and_truncated_macho(self):
         self.ipa.write_bytes(b"not a zip")
