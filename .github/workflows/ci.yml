@@ -96,6 +96,8 @@ jobs:
         run: npm run check:types
       - name: Run unit tests
         run: npm test
+      - name: Audit desktop outputs and isolated ASARs for both release targets
+        run: npm run check:desktop-notices
 
   lint:
     needs: changes

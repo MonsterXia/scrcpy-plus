@@ -38,6 +38,11 @@ for (const target of ['main', 'preload']) {
     assert.ok(entry.imports.some(isBuiltin))
     assert.ok(entry.imports.every(id => isBuiltin(id) || id === 'electron' || (target === 'main' && id === 'usb')))
     if (target === 'main') {
+      for (const module of ['fs-extra/lib/fs/index.js', 'electron-updater/node_modules/fs-extra/lib/fs/index.js',
+        'plist/dist/parse.js', '@xmldom/xmldom/lib/dom-parser.js']) {
+        const input = path.join(root, 'node_modules', module).replaceAll('\\', '/')
+        assert.ok(entry.modules[input]?.renderedLength > 0, 'No rendered code from ' + module)
+      }
       assert.ok(hasModule(entry, 'node_modules/plist/dist/parse.js'))
       assert.ok(!hasModule(entry, 'node_modules/plist/dist/parse.browser.js'))
       assert.match(entry.code, /createRequire\(__filename\)\(["']usb["']\)/)
@@ -59,6 +64,8 @@ test('production renderer loads its HTML, lazy pages and styles from local files
   const entry = byFile.get(script)
   assert.ok(hasModule(entry, 'src/renderer/main.tsx'))
   const pages = entry.dynamicImports.map(file => byFile.get(file))
+  assert.ok(pages.some(chunk => Object.entries(chunk.modules).some(([id, info]) =>
+    id.endsWith('/node_modules/@xmldom/xmldom/lib/dom-parser.js') && info.renderedLength > 0)))
   for (const page of ['renderer/main', 'renderer/update', 'renderer/native-mirror', 'renderer/screencast',
     'share/renderer/video', 'share/renderer/terminal', 'share/renderer/process', 'share/renderer/about']) {
     assert.ok(pages.some(chunk => hasModule(chunk, `src/${page}/App.tsx`)), page)

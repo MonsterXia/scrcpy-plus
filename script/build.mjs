@@ -1,10 +1,9 @@
 import { harmonyMembers, stageHarmonyResources } from './lib/harmony-host-resources.mjs'
-import { harmonyNativeNotices } from './lib/harmony-native-notices.mjs'
 import fs from 'fs-extra'
 import { cp } from 'node:fs/promises'
 import { verifyIconSet } from './lib/app-icon-manifest.mjs'
 import { npmRunner, readDesktopManifest, stageBuildInputs, stageDesktopPackage } from './lib/desktop-distribution.mjs'
-import { vendorNotices } from './lib/vendor-notices.mjs'
+import { writeDesktopNotices } from './lib/desktop-notices.mjs'
 import path from 'node:path'
 import { stagePlatformBackends } from './platform-backend-resources.mjs'
 import { validateIosProvisioning } from './ios-provisioning-resources.mjs'
@@ -47,7 +46,8 @@ await fs.remove('dist/resources/airplay')
 await stageHarmonyResources('resources', outputRoot, await harmonyMembers(workspaceRoot))
 // The repository also contains independently licensed CLI and signer projects.
 await fs.copy('LICENSES/AGPL-3.0.txt', 'dist/LICENSE')
-const nativeNotices = await harmonyNativeNotices(workspaceRoot)
-await fs.writeFile('dist/THIRD_PARTY_NOTICES.txt', await vendorNotices(process.cwd()) + '\n' + nativeNotices)
 await stageDesktopPackage(workspaceRoot, distRoot, manifest)
 npmRunner(npmCli, distRoot)('ci', '--omit=dev', '--no-audit', '--no-fund')
+// Match deviceArchives for non-release staging on Linux test hosts.
+const platform = process.platform === 'win32' ? 'win32' : 'darwin'
+console.log(await writeDesktopNotices(workspaceRoot, distRoot, platform + '-' + process.arch))

@@ -1,0 +1,21 @@
+Source header credits for @xterm/addon-canvas@0.7.0
+
+The following credits come from the original sources in the npm package's
+lib/addon-canvas.js.map. See the package notice for the MIT terms.
+
+Copyright (c) 2016 The xterm.js authors. All rights reserved.
+Copyright (c) 2017 The xterm.js authors. All rights reserved.
+Copyright (c) 2018 The xterm.js authors. All rights reserved.
+Copyright (c) 2019 The xterm.js authors. All rights reserved.
+Copyright (c) 2021 The xterm.js authors. All rights reserved.
+Copyright (c) 2022 The xterm.js authors. All rights reserved.
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+Microsoft's MIT header appears in these sources
+  src/common/services/ServiceRegistry.ts
+
+Licensed under the MIT License. See License.txt in the project root for license information.
+
+ServiceRegistry.ts credits the dependency injection design in
+microsoft/vscode. See the VS Code reference license in the supplemental
+credits for @xterm/xterm.

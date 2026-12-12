@@ -1,5 +1,7 @@
 # Preserve the exact imported source bytes recorded in vendor/manifest.json.
 vendor/** -text
+# Preserve the final blank line of the Creative Commons legal code.
+vendor/desktop-notices/CC-BY-SA-4.0.txt whitespace=-blank-at-eof
 # License text is compared byte for byte in the source kit and Cargo notices.
 /LICENSE text eol=lf
 LICENSES/*.txt text eol=lf

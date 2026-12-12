@@ -23,6 +23,7 @@
     "start": "electron . --inspect=9229",
     "lint": "eslint \"src/**/*.{ts,tsx}\" && npm run check:i18n",
     "check:types": "tsc --noEmit",
+    "check:desktop-notices": "node script/check-desktop-delivery.mjs",
     "check:i18n": "node script/check-i18n.mjs",
     "init": "npm run resources",
     "resources": "node script/resources.mjs",

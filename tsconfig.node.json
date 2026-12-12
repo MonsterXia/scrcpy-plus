@@ -15,6 +15,7 @@
   "include": [
     "vite*.ts",
     "script/lib/desktop-vite.ts",
+    "script/lib/desktop-output.mjs",
     "script/lib/vendor-vite.mjs",
     "package.json"
   ]

@@ -5,10 +5,31 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
-const rendererPackages = [
-  'react', 'react-dom', 'scheduler', 'mobx', 'mobx-react-lite', 'use-sync-external-store',
-  '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-webgl', '@xterm/addon-canvas',
-]
+const sourceLock = require('../package-lock.json').packages
+const reviewed = require('../vendor/desktop-notices/reviewed.json')
+const external = ['usb', ...Object.keys(sourceLock['node_modules/usb'].dependencies)]
+const rendererInputs = {
+  react: ['cjs/react-jsx-runtime.production.js', 'cjs/react.production.js'],
+  'react-dom': ['cjs/react-dom-client.production.js', 'cjs/react-dom.production.js'],
+  scheduler: ['cjs/scheduler.production.js'],
+  mobx: ['dist/index.js'],
+  'mobx-react-lite': ['dist/index.js'],
+  'use-sync-external-store': ['cjs/use-sync-external-store-shim.production.js'],
+  '@xterm/xterm': ['lib/xterm.js', 'css/xterm.css'],
+  '@xterm/addon-fit': ['lib/addon-fit.js'],
+  '@xterm/addon-unicode11': ['lib/addon-unicode11.js'],
+  '@xterm/addon-webgl': ['lib/addon-webgl.js'],
+  '@xterm/addon-canvas': ['lib/addon-canvas.js'],
+}
+const sources = {
+  main: ['node_modules/cross-spawn/index.js', 'vendor/packages/hdckit/src/index.ts'],
+  preload: ['node_modules/custom-electron-titlebar/index.js'],
+  renderer: Object.entries(rendererInputs).flatMap(([name, files]) => files.map(file => `node_modules/${name}/${file}`)),
+}
+const bundled = ['custom-electron-titlebar', 'cross-spawn', ...Object.keys(rendererInputs)]
+const directories = ['vendor/packages/hdckit', ...[...bundled, ...external].map(name => 'node_modules/' + name)]
+const pins = Object.fromEntries(directories.map(dir => [dir, reviewed[dir]]))
+const hdckit = require('../vendor/manifest.json').packages.find(pkg => pkg.name === 'hdckit')
 
 function fixture(t) {
   // Child process.cwd() resolves symlinks such as macOS /var -> /private/var.
@@ -52,10 +73,13 @@ function fixture(t) {
     'vendor/harmony-host/hdc-winpthreads-reference.txt',
     'vendor/native-video/embedded-reference-notices.txt',
     'vendor/native-video/xdevice-devicetest-LICENSE',
-    'node_modules/custom-electron-titlebar/LICENSE',
-    'node_modules/cross-spawn/LICENSE',
-    'node_modules/@xterm/xterm/css/xterm.css',
-    ...rendererPackages.map(name => `node_modules/${name}/LICENSE`),
+    'src/renderer/icon/LICENSE',
+    'node_modules/usb/libusb/libusb/version.h',
+    'node_modules/usb/libusb/AUTHORS',
+    'node_modules/usb/libusb/COPYING',
+    ...Object.values(sources).flat(),
+    ...directories.flatMap(dir => [dir + '/package.json', dir + (dir === 'node_modules/node-addon-api' ? '/LICENSE.md' : '/LICENSE')]),
+    ...Object.values(pins).flatMap(entry => Object.keys(entry).filter(file => file.startsWith('vendor/desktop-notices/'))),
   ]
   for (const file of [...licenseFixtures, manifestPath, ...Object.keys(iconManifest)]) {
     const destination = path.join(root, file)
@@ -88,10 +112,11 @@ function fixture(t) {
   }
   fs.writeFileSync(path.join(root,'resources/ios-provisioning/manifest.json'),JSON.stringify({version:1,platform:process.platform,arch:process.arch,files:iosFiles}))
   fs.writeFileSync(path.join(root, 'LICENSE'), 'application license fixture')
-  fs.mkdirSync(path.join(root, 'vendor/packages/example'), { recursive: true })
-  fs.writeFileSync(path.join(root, 'vendor/packages/example/LICENSE'), 'upstream license fixture')
+  fs.mkdirSync(path.join(root, 'vendor/tango'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'vendor/tango/SOURCE.json'), '{"packages":[]}')
+  fs.writeFileSync(path.join(root, 'vendor/desktop-notices/reviewed.json'), JSON.stringify(pins))
   fs.writeFileSync(path.join(root, 'vendor/manifest.json'), JSON.stringify({
-    packages: [{ name: 'example', version: '1.0.0', repository: 'https://example.test/source', gitHead: 'fixture' }],
+    packages: [hdckit],
     sharedSources: [{ path: 'retired.ts', scope: 'historical', repository: 'fixture', commit: 'id', license: 'original' }],
   }))
   fs.mkdirSync(path.join(root, 'vendor/native-video'), { recursive: true })
@@ -123,7 +148,8 @@ function fixture(t) {
     author: 'MonsterXia',
     scripts: { build: 'unused' },
     dependencies: { usb: '2.19.1' },
-    devDependencies: { electron: '45.0.0', vite: '5.4.21' },
+    devDependencies: Object.fromEntries(['electron', 'vite', 'hdckit', ...bundled].map(name =>
+      [name, sourceLock[''].devDependencies[name]])),
   }
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(manifest))
   const { name, version, dependencies, devDependencies } = manifest
@@ -131,7 +157,8 @@ function fixture(t) {
     name, version, lockfileVersion: 3,
     packages: {
       '': { name, version, dependencies, devDependencies },
-      'node_modules/usb': { version: '2.19.1' },
+      ...Object.fromEntries([...directories, 'node_modules/hdckit', 'node_modules/vite', 'node_modules/electron']
+        .map(dir => [dir, sourceLock[dir]])),
     },
   }))
   const npmCli = path.join(root, 'npm fixture.cjs')
@@ -142,9 +169,28 @@ function fixture(t) {
     fs.appendFileSync(process.env.COMMAND_LOG, JSON.stringify({ args, cwd: process.cwd() }) + '\\n')
     if (args[1] === process.env.FAIL_TASK) process.exit(23)
     if (args[0] === 'run') {
-      const dir = path.join('dist', args[1].split(':')[1])
+      const target = args[1].split(':')[1]
+      const dir = path.join('dist', target)
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(path.join(dir, 'index.js'), 'built')
+      const sources = ${JSON.stringify(sources)}
+      if (sources[target]) {
+        const outputs = [{ name: 'index.js', sha256: '${sha256('built')}', entry: true, sources: sources[target],
+          runtime: target === 'main' ? ['usb'] : [] }]
+        if (target === 'renderer') {
+          fs.writeFileSync(path.join(dir, 'index.html'), 'html')
+          outputs.push({ name: 'index.html', sha256: '${sha256('html')}', sources: ['index.html'] })
+        }
+        const graph = { target, vite: '${sourceLock['node_modules/vite'].version}', outputs, assets: [], removed: [] }
+        fs.mkdirSync('dist/desktop-audit', { recursive: true })
+        fs.writeFileSync('dist/desktop-audit/' + target + '.json', JSON.stringify(graph))
+      }
+    } else if (args[0] === 'ci') {
+      // Only the production install makes the external modules visible to the audit.
+      for (const name of ${JSON.stringify(external)}) {
+        const dir = path.join('node_modules', name)
+        fs.cpSync(path.join('..', dir), dir, { recursive: true })
+      }
     }
   `)
   const log = path.join(root, 'commands.jsonl')
@@ -181,8 +227,14 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.equal(pkg.main, 'main/index.js')
   assert.equal(pkg.author, 'MonsterXia')
   assert.deepEqual(fs.readFileSync(path.join(f.root, 'dist/LICENSE')), fs.readFileSync('LICENSES/AGPL-3.0.txt'))
-  assert.match(fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /upstream license fixture/)
   const notices = fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8')
+  const target = (process.platform === 'win32' ? 'win32-' : 'darwin-') + process.arch
+  const audit = JSON.parse(fs.readFileSync(path.join(f.root, 'dist/desktop-audit', 'staged-' + target + '.json')))
+  assert.equal(audit.summary.vite, sourceLock['node_modules/vite'].version)
+  assert.equal(audit.summary.external, external.length)
+  assert.deepEqual(audit.materials, pins)
+  assert.ok(notices.includes(fs.readFileSync('vendor/packages/hdckit/LICENSE', 'utf8')))
+  assert.ok(notices.includes('Source commit: ' + hdckit.gitHead))
   for (const file of ['harmony-host/sdk-notices.txt', 'harmony-host/hdc-reference-notices.txt', 'native-video/embedded-reference-notices.txt',
     'native-video/xdevice-devicetest-LICENSE']) {
     assert.ok(Buffer.from(notices).includes(fs.readFileSync(path.join(f.root, 'vendor', file))), file)
@@ -202,8 +254,7 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   const sections = notices.split('\n\n' + '='.repeat(72) + '\n\n')
   const contributions = sections.filter(section => section.includes(attribution))
   assert.equal(contributions.length, 1)
-  // The Luna installed-package verifier locates the shared implementation section by its heading.
-  assert.ok(contributions[0].startsWith('Scrcpy Plus shared Electron preload'))
+  assert.ok(contributions[0].includes('Scrcpy Plus shared Electron preload'))
   assert.ok(contributions[0].includes(attribution + ' are licensed under MIT.'))
   assert.ok(contributions[0].includes('Third-party materials in these pull requests retain their own terms.'))
   const mit = fs.readFileSync(path.join(f.root, 'LICENSES/MIT.txt'), 'utf8')
@@ -236,9 +287,13 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   const originalNotice = css.slice(0, css.indexOf('*/') + 2)
   assert.ok(originalNotice.includes('Fabrice Bellard'))
   assert.ok(notices.includes(originalNotice))
-  for (const name of rendererPackages) {
-    const license = fs.readFileSync(path.join(f.root, 'node_modules', name, 'LICENSE'), 'utf8')
-    assert.ok(notices.includes(name + '\n' + license), name)
+  for (const name of [...bundled, ...external]) {
+    const { version, resolved } = sourceLock['node_modules/' + name]
+    const file = name === 'node-addon-api' ? 'LICENSE.md' : 'LICENSE'
+    const license = fs.readFileSync(path.join(f.root, 'node_modules', name, file), 'utf8')
+    const matches = sections.filter(part => part.startsWith(name + ' ' + version + '\n' + resolved + '\n'))
+    assert.equal(matches.length, 1, name)
+    assert.ok(matches[0].includes(license), name)
   }
   assert.ok(notices.includes('src/main/index.ts'))
   assert.ok(notices.includes('src/main/lib/store.ts'))
@@ -249,8 +304,6 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   for (const file of ['index.ts', 'main.ts', 'deviceTools.ts']) {
     assert.ok(notices.includes('src/preload/' + file))
   }
-  assert.ok(notices.includes(fs.readFileSync(path.join(f.root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8')))
-  assert.ok(notices.includes('cross-spawn\n' + fs.readFileSync(path.join(f.root, 'node_modules/cross-spawn/LICENSE'), 'utf8')))
   assert.deepEqual(pkg.devDependencies, { electron: '45.0.0' })
   assert.deepEqual(pkg.scripts, { start: 'electron main/index.js' })
   const lock = JSON.parse(fs.readFileSync(path.join(f.root, 'dist/package-lock.json')))
@@ -279,6 +332,35 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
     args: ['ci', '--omit=dev', '--no-audit', '--no-fund'],
     cwd: path.join(f.root, 'dist'),
   })
+})
+
+test('desktop preflight refuses unknown resources, stale outputs and replaced loose notices', async t => {
+  const { checkDesktopNotices } = await import('../script/lib/desktop-notice-check.mjs')
+  const f = fixture(t)
+  const result = f.run()
+  assert.equal(result.status, 0, result.stderr)
+  const stage = path.join(f.root, 'dist')
+  const target = (process.platform === 'win32' ? 'win32-' : 'darwin-') + process.arch
+  const check = () => checkDesktopNotices({ root: f.root, stage, target })
+  const extra = path.join(stage, 'resources/untracked.ttf')
+  fs.writeFileSync(extra, 'unknown font')
+  await assert.rejects(check(), /Unknown or missing staged resources/)
+  fs.unlinkSync(extra)
+  fs.writeFileSync(path.join(stage, 'resources/ios-provisioning/THIRD_PARTY_NOTICES.txt'), 'wrong')
+  await assert.rejects(check(), /Invalid staged copy: ios-provisioning/)
+  fs.appendFileSync(path.join(stage, 'main/index.js'), 'stale')
+  await assert.rejects(check(), /Stale Vite output: main/)
+})
+
+test('build fails when the production install lacks a transitive USB license', t => {
+  const f = fixture(t)
+  fs.unlinkSync(path.join(f.root, 'node_modules/node-gyp-build/LICENSE'))
+  const result = f.run()
+  assert.notEqual(result.status, 0)
+  assert.equal(f.commands().at(-1).args[0], 'ci')
+  const version = sourceLock['node_modules/node-gyp-build'].version
+  assert.ok(result.stderr.includes(`node-gyp-build@${version} from node_modules/node-gyp-build: Missing LICENSE`), result.stderr)
+  assert.equal(fs.existsSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt')), false)
 })
 
 test('Harmony notices bind the reviewed references to each target and the exact video set', async () => {

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { normalizePath, type UserConfig } from 'vite'
 import { commonjsInclude } from './vendor-vite.mjs'
+import { desktopOutput } from './desktop-output.mjs'
 
 export const projectRoot = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -20,6 +21,7 @@ export function electronBundle(target: 'main' | 'preload'): UserConfig {
   const mainProcess = target === 'main'
   return {
     root: projectRoot,
+    plugins: [desktopOutput(projectRoot, target)],
     resolve: {
       alias,
       // USB device enumeration needs plist's Node parser in the main process.

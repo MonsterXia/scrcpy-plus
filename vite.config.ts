@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, normalizePath } from 'vite'
 import { productName, version } from './package.json'
 import { alias, projectFile, projectRoot } from './script/lib/desktop-vite'
+import { desktopOutput } from './script/lib/desktop-output.mjs'
 import { browserVendorImports, commonjsInclude, reloadVendor } from './script/lib/vendor-vite.mjs'
 
 export { alias, commonjsInclude }
@@ -21,7 +22,7 @@ export default defineConfig(({ command }) => ({
     modules: { localsConvention: 'camelCaseOnly' },
     preprocessorOptions: { scss: { api: 'modern' } },
   },
-  plugins: [react(), reloadVendor(projectRoot)],
+  plugins: [react(), reloadVendor(projectRoot), desktopOutput(projectRoot, 'renderer')],
   server: { port: 8080, hmr: false },
   optimizeDeps: command === 'serve' ? { include: browserVendorImports(projectRoot) } : {},
   build: {

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-export async function vendorNotices(root) {
+export async function vendorNotices(root, inventory, groups) {
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'vendor/manifest.json'), 'utf8'))
   const sections = ['Scrcpy Harmony — third-party source notices\n\nLocal modifications do not replace upstream authorship or licenses.']
   sections.push('Scrcpy Plus is based on Echo by surunzi (AGPL-3.0).\n' +
@@ -111,27 +111,6 @@ export async function vendorNotices(root) {
     'Original contributions by Zzzzzzzjk (MonsterXia/scrcpy-plus #87 and #109) are licensed under MIT.\n' +
     'Third-party materials in these pull requests retain their own terms.\n\n' +
     await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'))
-  sections.push('custom-electron-titlebar\n' +
-    await fs.readFile(path.join(root, 'node_modules/custom-electron-titlebar/LICENSE'), 'utf8'))
-  sections.push('cross-spawn\n' +
-    await fs.readFile(path.join(root, 'node_modules/cross-spawn/LICENSE'), 'utf8'))
-  const rendererPackages = [
-    'react', 'react-dom', 'scheduler', 'mobx', 'mobx-react-lite', 'use-sync-external-store',
-    '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-webgl', '@xterm/addon-canvas',
-  ]
-  for (const name of rendererPackages) {
-    const license = await fs.readFile(path.join(root, 'node_modules', name, 'LICENSE'), 'utf8')
-    sections.push(name + '\n' + license)
-  }
-  const stylesheet = '@xterm/xterm/css/xterm.css'
-  const css = await fs.readFile(path.join(root, 'node_modules', stylesheet), 'utf8')
-  const cssNotice = css.match(/^\/\*\*[\s\S]*?\*\//)?.[0]
-  if (!cssNotice?.includes('@license')) throw new Error('Missing xterm stylesheet license header')
-  sections.push(stylesheet + '\n' + cssNotice)
-  for (const pkg of manifest.packages) {
-    const license = await fs.readFile(path.join(root, 'vendor/packages', pkg.name, 'LICENSE'), 'utf8')
-    sections.push(`${pkg.name} ${pkg.version}\n${pkg.repository}\nSource commit: ${pkg.gitHead}\n\n${license}`)
-  }
   for (const source of manifest.sharedSources) {
     const prefix = source.scope === 'historical' ? 'Historical attribution for retired material: ' : ''
     sections.push(`${prefix}${source.path}\n${source.repository}\nSource commit: ${source.commit}\n${source.license}`)
@@ -147,22 +126,25 @@ export async function vendorNotices(root) {
   for (const file of ['vendor/scrcpy-server/LICENSE', 'vendor/scrcpy-server/ATTRIBUTION.txt']) {
     sections.push(`${file}\n\n` + await fs.readFile(path.join(root, file), 'utf8'))
   }
-  const sourceNotices = [
-    'src/renderer/icon/LICENSE',
-    'node_modules/node-addon-api/LICENSE.md',
-    'node_modules/usb/LICENSE', 'node_modules/usb/libusb/COPYING', 'node_modules/ws/LICENSE',
-  ]
-  const tango = path.join(root, 'vendor/tango/SOURCE.json')
-  try {
-    const source = JSON.parse(await fs.readFile(tango, 'utf8'))
-    for (const pkg of source.packages) {
-      const name = pkg.name.split('/').at(-1)
-      sections.push(`${pkg.name} ${pkg.version}\nVendored original TypeScript source from npm\n` + await fs.readFile(path.join(root, 'vendor/tango', name, 'LICENSE'), 'utf8'))
-    }
-  } catch (error) { if (error.code !== 'ENOENT') throw error }
-  for (const file of sourceNotices) {
-    try { sections.push(`${file}\n\n` + await fs.readFile(path.join(root, file), 'utf8')) }
-    catch (error) { if (error.code !== 'ENOENT') throw error }
+
+  sections.push('Desktop delivery ' + inventory.target + '\n' +
+    'Node built-ins and Electron APIs are supplied by Electron ' + inventory.electron +
+    '. See LICENSE.electron.txt, LICENSES.chromium.html and electron-runtime/.\n' +
+    'Application icon artwork: Scrcpy Plus (build/mac-icon/manifest.json). No separate trademark permission is implied.\n' +
+    'UI icon masks, SVG files and default icon: src/renderer/icon/LICENSE (Scrcpy Plus MIT text above).')
+  for (const { pkg, texts } of groups) {
+    const [[primary, license], ...rest] = Object.entries(texts)
+    const parts = [
+      pkg.name + ' ' + pkg.version, pkg.source,
+      '', license,
+      'Original text: ' + primary,
+      'License: ' + pkg.license,
+      'Inputs: ' + pkg.locations.join(', '),
+      'Delivered via: ' + pkg.via.join(', '),
+    ]
+    if (pkg.modifications) parts.push(pkg.modifications)
+    for (const [file, text] of rest) parts.push('', file, text)
+    sections.push(parts.join('\n'))
   }
   return sections.join('\n\n' + '='.repeat(72) + '\n\n') + '\n'
 }

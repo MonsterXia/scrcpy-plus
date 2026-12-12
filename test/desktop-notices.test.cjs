@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: MIT
+const assert = require('node:assert/strict')
+const { spawnSync } = require('node:child_process')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { test } = require('node:test')
+const asar = require('@electron/asar')
+
+const target = 'win32-x64'
+const notice = 'THIRD_PARTY_NOTICES.txt'
+const separator = '\n\n' + '='.repeat(72) + '\n\n'
+const license = 'Copyright 2026 Fixture author\nPermission and all required terms.\nFinal line.\n'
+
+async function fixture(t) {
+  const { build, version } = await import('vite')
+  const { desktopOutput } = await import('../script/lib/desktop-output.mjs')
+  const { desktopInventory } = await import('../script/lib/desktop-inventory.mjs')
+  const { desktopMaterials, materialPins } = await import('../script/lib/desktop-materials.mjs')
+  const { writeDesktopNotices } = await import('../script/lib/desktop-notices.mjs')
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'desktop notices ')))
+  const stage = path.join(root, 'dist')
+  const resources = path.join(root, 'resources')
+  const archive = path.join(resources, 'app.asar')
+  t.after(() => {
+    asar.uncache(archive)
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+  function write(file, value) {
+    const full = path.join(root, file)
+    fs.mkdirSync(path.dirname(full), { recursive: true })
+    fs.writeFileSync(full, typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value))
+  }
+  const read = file => fs.readFileSync(path.join(root, file), 'utf8')
+  for (const file of [
+    'LICENSES/MIT.txt', 'LICENSES/AGPL-3.0.txt', 'src/renderer/icon/LICENSE',
+    'vendor/scrcpy-server/LICENSE', 'vendor/scrcpy-server/ATTRIBUTION.txt',
+    ...['members.json', 'sdk.json', 'notice-inputs.json', 'libusb-COPYING', 'libusb-AUTHORS', 'sdk-notices.txt',
+      'hdc-reference-notices.txt', 'hdc-winpthreads-reference.txt'].map(name => 'vendor/harmony-host/' + name),
+    ...['manifest.json', 'README.md', 'LICENSE', 'embedded-reference-notices.txt', 'xdevice-devicetest-LICENSE']
+      .map(name => 'vendor/native-video/' + name),
+  ]) write(file, fs.readFileSync(file))
+  write('vendor/manifest.json', { packages: [], sharedSources: [] })
+  write('vendor/tango/SOURCE.json', { packages: [] })
+  const manifest = { name: 'demo', version: '1.0.0', dependencies: { outside: '1.0.0' }, devDependencies: { electron: '45.0.0' } }
+  const packages = { '': manifest, 'node_modules/vite': { version } }
+  function moduleAt(directory, name, revision, text, dependencies = {}) {
+    const pkg = { name, version: revision, license: 'MIT', dependencies, type: 'module', main: 'index.js', sideEffects: false }
+    const pin = { ...pkg, resolved: 'https://example.test/' + name + '-' + revision + '.tgz', integrity: 'fixture-' + revision }
+    packages[directory] = pin
+    for (const prefix of directory.startsWith('node_modules/outside') ? ['', 'dist/'] : ['']) {
+      const folder = prefix + directory
+      write(folder + '/package.json', pkg)
+      write(folder + '/index.js', 'export default ' + JSON.stringify(directory))
+      write(folder + '/LICENSE', text)
+    }
+  }
+  for (const name of ['preload-only', 'shared', 'lazy', 'removed', 'build-only']) moduleAt('node_modules/' + name, name, '1.0.0', license)
+  moduleAt('node_modules/lazy/node_modules/shared', 'shared', '2.0.0', 'Copyright Second author\nOther terms.')
+  moduleAt('node_modules/preload-only/node_modules/shared', 'shared', '1.0.0', 'Copyright Alternate\nDifferent terms.')
+  moduleAt('vendor/new-package', 'linked', '3.0.0', license)
+  packages['node_modules/linked'] = { link: true, resolved: 'vendor/new-package' }
+  moduleAt('node_modules/outside', 'outside', '1.0.0', license, { helper: '2.0.0' })
+  moduleAt('node_modules/outside/node_modules/helper', 'helper', '2.0.0', license)
+  for (const prefix of ['', 'dist/']) {
+    write(prefix + 'node_modules/outside/lib/NOTICE.txt', 'Embedded dependency terms')
+    write(prefix + 'node_modules/outside/theme.css', '/*! Copyright External stylesheet */\n.menu { color: blue }')
+  }
+  write('node_modules/preload-only/NOTICE', 'Upstream NOTICE\nAdditional terms')
+  write('node_modules/preload-only/index.js', 'import s from "shared"; export default s + "preload only"')
+  write('node_modules/lazy/index.js', 'import s from "shared"; export default s + "lazy"')
+  write('vendor/new-package/widget.css', '/*! Copyright Independent styles, @license MIT */\n.widget { color: red }')
+  write('src/main.js', 'import s from "shared"; import ext from "outside"; console.log(s, ext)')
+  write('src/preload.js', 'import s from "shared"; import p from "preload-only"; console.log(p, s)')
+  write('src/renderer.js', 'import unused from "removed"; import link from "linked/index.js"; import "linked/widget.css"; console.log(link, import("lazy"))')
+  write('package.json', manifest)
+  write('package-lock.json', { packages })
+  write('dist/package.json', manifest)
+  write('dist/LICENSE', read('LICENSES/AGPL-3.0.txt'))
+  for (const entry of ['main', 'preload', 'renderer']) {
+    await build({
+      root, configFile: false, logLevel: 'silent', publicDir: false,
+      plugins: [desktopOutput(root, entry)],
+      resolve: { alias: { linked: path.join(root, 'vendor/new-package').replaceAll('\\', '/') } },
+      build: {
+        outDir: path.join(stage, entry), minify: false, cssCodeSplit: true,
+        lib: { entry: path.join(root, 'src', entry + '.js'), formats: ['es'], fileName: () => 'index.js', cssFileName: 'styles' },
+        rollupOptions: { external: ['outside'] },
+      },
+    })
+  }
+  // The fixture uses library mode for its synthetic lazy entry. Include the
+  // renderer HTML in the deployment, as the desktop ASAR contract requires.
+  write('dist/renderer/index.html', 'demo')
+  const graph = JSON.parse(read('dist/desktop-audit/renderer.json'))
+  graph.outputs.push({ name: 'index.html', sources: ['index.html'], sha256: require('node:crypto').createHash('sha256').update('demo').digest('hex') })
+  write('dist/desktop-audit/renderer.json', graph)
+  const inventory = await desktopInventory(root, stage, target)
+  const pins = materialPins(desktopMaterials(root, stage, inventory))
+  write('vendor/desktop-notices/reviewed.json', pins)
+  const generate = () => writeDesktopNotices(root, stage, target, { isolated: true })
+  await generate()
+  const text = read('dist/' + notice)
+  async function pack(content) {
+    const input = path.join(root, 'payload')
+    for (const dir of ['main', 'preload', 'renderer', 'node_modules']) {
+      fs.cpSync(path.join(stage, dir), path.join(input, dir), { recursive: true })
+    }
+    for (const file of ['LICENSE', 'package.json']) write('payload/' + file, read('dist/' + file))
+    write('payload/' + notice, content)
+    await asar.createPackage(input, archive)
+  }
+  return { root, stage, resources, read, write, text, inventory, generate, pack, pins }
+}
+
+test('actual Vite contributions include preload, aliases, nested versions, style text and dynamic imports', async t => {
+  const f = await fixture(t)
+  const names = f.inventory.packages.map(pkg => pkg.name)
+  assert.ok(names.includes('preload-only'))
+  assert.ok(names.includes('linked'))
+  assert.ok(names.includes('helper'))
+  assert.ok(!names.includes('removed') && !names.includes('build-only'))
+  assert.ok(f.inventory.excluded.noDesktopInput.includes('node_modules/build-only'))
+  assert.ok(f.inventory.excluded.noRenderedContribution.includes('node_modules/removed/index.js'))
+  const lazy = f.inventory.packages.find(pkg => pkg.name === 'lazy')
+  assert.ok(f.inventory.outputs.some(output => output.dynamic && lazy.via.includes(output.path)))
+  const shared = f.text.split(separator).filter(part => part.startsWith('shared '))
+  assert.equal(shared.length, 3)
+  assert.ok(shared.some(part => part.includes('main/index.js') && part.includes('preload/index.js')))
+  assert.ok(shared.some(part => part.includes('Alternate')))
+  assert.ok(shared.some(part => part.includes('Second author')))
+  assert.ok(f.text.includes('Independent styles') && f.text.includes('Upstream NOTICE'))
+  assert.ok(f.text.includes('Embedded dependency terms') && f.text.includes('External stylesheet'))
+  assert.ok(!f.text.includes(f.root))
+  const other = await fixture(t)
+  assert.equal(other.text, f.text)
+  const graphFile = 'dist/desktop-audit/renderer.json'
+  const graph = JSON.parse(f.read(graphFile))
+  graph.assets.push('src/renderer/unknown.woff2')
+  f.write(graphFile, graph)
+  await assert.rejects(f.generate(), /Unknown static asset attribution: src\/renderer\/unknown.woff2/)
+})
+
+test('required inputs fail closed on deletion, truncation, missing author, wrong revision and unreviewed packages', async t => {
+  const f = await fixture(t)
+  const base = 'node_modules/preload-only/'
+  for (const [file, replacement, error] of [
+    ['LICENSE', null, /Missing LICENSE/],
+    ['LICENSE', license.slice(0, -10), /changed.*LICENSE/],
+    ['LICENSE', license.split('\n').slice(1).join('\n'), /changed.*LICENSE/],
+    ['NOTICE', null, /changed.*NOTICE/],
+    ['package.json', { name: 'preload-only', version: '9.0.0' }, /does not match/],
+  ]) {
+    const original = f.read(base + file)
+    if (replacement == null) fs.unlinkSync(path.join(f.root, base + file))
+    else f.write(base + file, replacement)
+    await assert.rejects(f.generate(), failure => {
+      assert.match(failure.message, /preload-only@1\.0\.0 from node_modules\/preload-only/)
+      assert.match(failure.message, error)
+      return true
+    })
+    f.write(base + file, original)
+  }
+  delete f.pins['node_modules/preload-only']
+  f.write('vendor/desktop-notices/reviewed.json', f.pins)
+  await assert.rejects(f.generate(), /Unreviewed desktop package preload-only@1.0.0/)
+})
+
+test('independent CLI rejects incomplete notices even when ASAR and staged copies agree', async t => {
+  const f = await fixture(t)
+  const run = () => spawnSync(process.execPath, [path.resolve('script/check-desktop-notices.mjs'), f.resources, target, f.stage, '--isolated'],
+    { cwd: f.root, encoding: 'utf8' })
+  await f.pack(f.text)
+  const valid = run()
+  assert.equal(valid.status, 0, valid.stderr)
+  const incomplete = f.text.split(separator).filter(part => !part.startsWith('preload-only ')).join(separator)
+  await f.pack(incomplete)
+  const different = run()
+  assert.notEqual(different.status, 0)
+  assert.match(different.stderr, /differs from staging: THIRD_PARTY_NOTICES/)
+  for (const [text, error] of [
+    [incomplete, /Missing or duplicate desktop component: preload-only 1.0.0/],
+    [f.text.replace('Upstream NOTICE', ''), /preload-only 1.0.0.*NOTICE/],
+    [f.text.replace('Copyright Alternate', ''), /shared 1.0.0.*LICENSE/],
+    [f.text.replace('Independent styles', ''), /linked 3.0.0.*widget.css/],
+    [f.text.replace('Final line.', ''), /changed original LICENSE/],
+    [f.text.replace('Zzzzzzzjk', ''), /Missing Scrcpy Plus MIT credit/],
+    [f.text.replace('Permission to redistribute this build', ''), /scope for Hypium/],
+    [f.text.replace('Embedded dependency terms', ''), /outside 1.0.0.*NOTICE.txt/],
+  ]) {
+    f.write('dist/' + notice, text)
+    await f.pack(text)
+    const failed = run()
+    assert.notEqual(failed.status, 0)
+    assert.match(failed.stderr, error)
+  }
+})

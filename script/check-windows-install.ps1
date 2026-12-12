@@ -21,6 +21,8 @@ function Install-AtTestPath([string]$package, [string]$mode = 'currentuser', [st
   }
   # Do not compare the historical upgrade baseline against current resource pins.
   if ($package -eq $installer) {
+    node script/check-desktop-notices.mjs (Join-Path $installDir 'resources') win32-x64
+    if ($LASTEXITCODE -ne 0) { throw 'Installed desktop ASAR and notices check failed' }
     node script/audit-harmony-native.mjs (Join-Path $installDir 'resources') win32-x64
     if ($LASTEXITCODE -ne 0) { throw 'Installed Harmony resources differ from the reviewed inputs' }
     node script/check-host-libusb.mjs (Join-Path $installDir 'resources/hdc')

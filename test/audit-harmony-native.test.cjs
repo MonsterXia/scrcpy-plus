@@ -24,12 +24,18 @@ test('Windows audits current installations, skips the old upgrade baseline and p
     $installDir = Join-Path $PWD 'Fixture App'
     $calls = 0
     $usb = 0
+    $notices = 0
     function Start-Process {
       $child = [pscustomobject]@{ ExitCode = 0 }
       $child | Add-Member ScriptMethod WaitForExit { return $true }
       return $child
     }
     function node {
+      if ($args[0] -eq 'script/check-desktop-notices.mjs' -and $args[1] -eq (Join-Path $installDir 'resources') -and $args[2] -eq 'win32-x64') {
+        $script:notices++
+        $script:LASTEXITCODE = $noticeCode
+        return
+      }
       if ($args[0] -eq 'script/check-host-libusb.mjs' -and $args[1] -eq (Join-Path $installDir 'resources/hdc')) {
         $script:usb++
         $script:LASTEXITCODE = 0
@@ -44,12 +50,18 @@ test('Windows audits current installations, skips the old upgrade baseline and p
     }
     ${install}
     $code = 0
+    $noticeCode = 0
     Install-AtTestPath 'baseline.exe'
-    if ($calls -or $usb) { throw 'Checked a historical build against current pins' }
+    if ($calls -or $usb -or $notices) { throw 'Checked a historical build against current pins' }
     Install-AtTestPath $installer
     Install-AtTestPath $installer 'currentuser' '--updated'
     Install-AtTestPath $installer 'allusers'
-    if ($calls -ne 3 -or $usb -ne 3) { throw 'Missing audit' }
+    if ($calls -ne 3 -or $usb -ne 3 -or $notices -ne 3) { throw 'Missing audit' }
+    $noticeCode = 1
+    try { Install-AtTestPath $installer; throw 'Ignored notice audit failure' } catch {
+      if ($_.Exception.Message -notmatch 'Installed desktop ASAR') { throw }
+    }
+    $noticeCode = 0
     $code = 1
     try { Install-AtTestPath $installer } catch {
       if ($_.Exception.Message -match 'Installed Harmony resources') { exit 0 }
