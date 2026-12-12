@@ -10,13 +10,14 @@ import unittest
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from asn1 import Classes, Encoder, Numbers
 
 import ddi_images
 import ddi_ticket
 import image_service as images
+from rsd_session import _ServiceStream
 import usb_services as usb
 
 
@@ -285,6 +286,36 @@ class Server:
         return [r['Command'] for r in self.requests]
 
 
+class QueuedChannel(Channel):
+    """Expose independent Python and native queues until a selected reply is consumed."""
+
+    def __init__(self, server, early=None, queue=None):
+        super().__init__(server)
+        self.early, self.queue = early, queue
+        self.events = []
+        self.transport = Mock()
+        self.transport.abort.side_effect = lambda: self.events.append('abort')
+        self.transport.get_write_buffer_size.side_effect = lambda: self._pending('python')
+
+    def _pending(self, queue):
+        return 7 if self.queue == queue and self.command == self.early else 0
+
+    def get_extra_info(self, name, default=None):
+        return self._pending('native') if name == 'usb_pending_bytes' else default
+
+    def write(self, data):
+        if self.pending:
+            self.command = 'body'
+        else:
+            request = plistlib.loads(data[4:])
+            self.command = request.get('Command', request.get('Request'))
+        super().write(data)
+
+    async def close(self):
+        self.events.append('close')
+        await super().close()
+
+
 class ImageTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -513,6 +544,85 @@ class ImageTests(unittest.IsolatedAsyncioTestCase):
             await self.mount(server)
         self.assert_no_upload(server)
 
+    def raw_route(self, stream):
+        return SimpleNamespace(product_version='27.2', udid='paired', ecid=IDS['UniqueChipID'],
+                               start_remote_service=AsyncMock(), close=AsyncMock(),
+                               start_lockdown_service_without_checkin=AsyncMock(return_value=stream))
+
+    async def test_raw_rsd_never_accepts_early_command_upload_or_mount_replies(self):
+        for queue in ('python', 'native'):
+            for command in ('RSDCheckin', 'LookupImage', 'QueryPersonalizationManifest',
+                            'ReceiveBytes', 'body', 'MountImage'):
+                with self.subTest(queue=queue, command=command):
+                    stream = QueuedChannel(Server(), command, queue)
+                    route = self.raw_route(stream)
+                    with self.assertRaisesRegex(ConnectionError, 'acknowledgement'):
+                        async with images.PersonalizedImageMounter(route) as service:
+                            await service.mount(self.dmg, self.manifest, self.trust)
+                    self.assertEqual(stream.events, ['abort', 'close'])
+                    self.assertEqual(stream.command, command)
+                    self.assertEqual(stream.server.commands.count('MountImage'), int(command == 'MountImage'))
+                    self.assertEqual(bool(stream.server.blocks), command in ('body', 'MountImage'))
+                    route.start_lockdown_service_without_checkin.assert_awaited_once()
+                    route.close.assert_not_called()
+        self.tss.assert_not_called()
+
+    async def test_raw_rsd_cancelled_upload_aborts_before_cleanup_without_replay(self):
+        stream = QueuedChannel(self.server)
+        route = self.raw_route(stream)
+        waiting = asyncio.Event()
+
+        async def drain():
+            if stream.command == 'body':
+                waiting.set()
+                await asyncio.Future()
+
+        async def close():
+            stream.events.append('close')
+            raise TimeoutError('secondary cleanup error')
+
+        async def upload():
+            async with images.PersonalizedImageMounter(route) as service:
+                await service._upload_and_mount(DATA, ticket(), ImageTrustCache=TRUST)
+
+        stream.drain, stream.close = drain, close
+        task = asyncio.create_task(upload())
+        try:
+            await asyncio.wait_for(waiting.wait(), 2)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        self.assertTrue(task.cancelled())
+        self.assertEqual(stream.events, ['abort', 'close'])
+        self.assertEqual(len(self.server.blocks), 1)
+        self.assertEqual(self.server.commands.count('ReceiveBytes'), 1)
+        self.assertNotIn('MountImage', self.server.commands)
+        route.close.assert_not_called()
+
+    async def test_raw_mount_close_timeout_cannot_report_success(self):
+        channel = Channel(self.server)
+        writer = Mock(spec=asyncio.StreamWriter)
+        writer.is_closing.return_value = False
+        writer.write.side_effect = channel.write
+        writer.wait_closed.side_effect = TimeoutError('missing final ACK')
+        route = self.raw_route(_ServiceStream(channel.reader, writer))
+        with self.assertRaisesRegex(TimeoutError, 'missing final ACK'):
+            async with images.PersonalizedImageMounter(route) as service:
+                await service._upload_and_mount(DATA, ticket(), ImageTrustCache=TRUST)
+        writer.transport.abort.assert_called_once()
+        writer.close.assert_called_once()
+        self.assertEqual(self.server.commands.count('MountImage'), 1)
+        route.close.assert_not_called()
+
+    async def test_direct_usb_channel_does_not_require_rsd_ack_counters(self):
+        stream = QueuedChannel(self.server, 'MountImage', 'python')
+        device = SimpleNamespace(product_version='16.4', start_lockdown_service=AsyncMock(return_value=stream))
+        async with images.DeveloperDiskImageMounter(device) as service:
+            await service._upload_and_mount(DATA, b'detached')
+        self.assertEqual(stream.events, ['close'])
+        stream.transport.get_write_buffer_size.assert_not_called()
+        self.assertEqual(self.server.commands[-1], 'MountImage')
+
     async def test_raw_rsd_checks_in_before_each_lookup_and_closes_only_service(self):
         server = self.server
         server.replies['QueryPersonalizationManifest'] = COMPLETE
@@ -549,7 +659,7 @@ class ImageTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_dual_rsd_cancel_waiting_for_start_service_closes_only_owned_stream(self):
         self.server.shim_replies = [{'Request': 'RSDCheckin'}]
-        stream = Channel(self.server)
+        stream = QueuedChannel(self.server)
         stream.close = AsyncMock(wraps=stream.close)
         waiting = asyncio.Event()
         read = stream.reader.readexactly
@@ -571,6 +681,7 @@ class ImageTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.gather(task, return_exceptions=True)
         self.assertTrue(task.cancelled())
         self.assertTrue(stream.closed)
+        self.assertEqual(stream.events, ['abort', 'close'])
         stream.close.assert_awaited_once()
         self.assertEqual(self.server.commands, [])
         route.start_lockdown_service.assert_not_called()
@@ -609,6 +720,43 @@ class ImageTests(unittest.IsolatedAsyncioTestCase):
                     self.fail('accepted a malformed shim handshake')
             self.assertEqual(server.commands, [])
             self.assertTrue(server.channels[0].closed)
+
+    async def test_paired_usb_cancel_aborts_before_the_port_context_closes(self):
+        lockdown = AsyncMock()
+        lockdown.request.return_value = {'Value': '13.7'}
+        session = usb.LockdownSession(7, lockdown, {})
+        events = []
+        waiting = asyncio.Event()
+
+        @asynccontextmanager
+        async def service(name):
+            stream = await self.server.start_lockdown_service(name)
+            stream.transport = SimpleNamespace(abort=lambda: events.append('abort'))
+
+            async def blocked():
+                waiting.set()
+                await asyncio.Future()
+
+            stream.drain = blocked
+            try:
+                yield usb.PlistService((stream.reader, stream.writer))
+            finally:
+                events.append('close')
+                await stream.close()
+
+        session.service = service
+
+        async def lookup():
+            async with images.DeveloperDiskImageMounter(session) as mounter:
+                await mounter.is_image_mounted('Developer')
+
+        async with asyncio.timeout(2):
+            task = asyncio.create_task(lookup())
+            await waiting.wait()
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        self.assertEqual(events, ['abort', 'close'])
 
     async def test_paired_usb_session_and_pre_14_developer(self):
         server = self.server

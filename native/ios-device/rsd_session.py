@@ -10,19 +10,31 @@ from usb_services import LENGTH, MAX_SERVICE, DeviceFeatureNotSupportedError, In
 from xpc_transport import RemoteXPCConnection
 
 
-async def _close_writer(writer):
-    writer.close()
+def abort_service_writer(writer):
+    """Discard queued writes before any asynchronous cleanup can flush them."""
+    with suppress(Exception):
+        writer.transport.abort()
+
+
+def check_service_delivery(writer):
+    """Check both queues in the same event-loop turn as the service reply."""
+    size = getattr(getattr(writer, 'transport', None), 'get_write_buffer_size', None)
+    info = getattr(writer, 'get_extra_info', None)
+    queued = size() if size is not None else 0
+    pending = info('usb_pending_bytes', 0) if info is not None else 0
+    if any(type(value) is int and value != 0 for value in (queued, pending)):
+        raise ConnectionError('RSD service replied before write acknowledgement')
+
+
+async def _close_writer(writer, *, strict=False):
     try:
+        writer.close()
         async with asyncio.timeout(1):
             await writer.wait_closed()
-    except TimeoutError:
-        writer.transport.abort()
-    except asyncio.CancelledError:
-        with suppress(OSError):
-            writer.transport.abort()
-        raise
-    except OSError:
-        pass
+    except BaseException as error:
+        abort_service_writer(writer)
+        if strict or not isinstance(error, OSError):
+            raise
 
 
 class _ServiceStream:
@@ -42,9 +54,12 @@ class _ServiceStream:
                 self.writer.write(packet)
                 await self.writer.drain()
                 if plist_reply:
-                    return await PlistService((self.reader, self.writer)).receive()
+                    reply = await PlistService((self.reader, self.writer)).receive()
+                    check_service_delivery(self.writer)
+                    return reply
             except BaseException:
                 # A failed drain or cancelled read leaves the next reply ambiguous.
+                abort_service_writer(self.writer)
                 with suppress(Exception):
                     await self.close()
                 raise
@@ -63,10 +78,10 @@ class _ServiceStream:
             raise ValueError('Oversized RSD service request')
         return await self._exchange(LENGTH.pack(len(body)) + body, plist_reply=True)
 
-    async def close(self):
+    async def close(self, *, strict=False):
         if not self._closed:
             self._closed = True
-            await _close_writer(self.writer)
+            await _close_writer(self.writer, strict=strict)
 
 
 class _Endpoint(NamedTuple):

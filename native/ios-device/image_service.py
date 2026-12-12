@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import ddi_images
+from rsd_session import _ServiceStream, abort_service_writer, check_service_delivery
 from usb_services import LockdownSession, PlistService, lockdown_reply, write_chunks
 
 
@@ -250,6 +251,60 @@ def _check_reply(reply, command, status=None):
     return reply
 
 
+async def _discard_image_stream(stream, *, aborted=False):
+    if not aborted:
+        abort_service_writer(getattr(stream, 'writer', None))
+    with suppress(Exception):
+        async with asyncio.timeout(2):
+            await stream.close()
+
+
+class _ImageChannel(PlistService):
+    """Own one image service, including the unframed body between plist replies."""
+
+    def __init__(self, stream, *, remote):
+        super().__init__((stream.reader, stream.writer))
+        self.stream = stream
+        self.remote = remote or isinstance(stream, _ServiceStream)
+        self.aborted = False
+
+    def abort(self):
+        if not self.aborted:
+            self.aborted = True
+            abort_service_writer(self.writer)
+
+    async def send(self, request):
+        if self.aborted:
+            raise ConnectionError('Image stream aborted')
+        try:
+            await super().send(request)
+        except BaseException:
+            self.abort()
+            raise
+
+    async def receive(self):
+        try:
+            reply = await super().receive()
+            if self.remote:
+                check_service_delivery(self.writer)
+            return reply
+        except BaseException:
+            self.abort()
+            raise
+
+    async def finish(self, error_type, *_):
+        if error_type is not None or self.aborted:
+            await _discard_image_stream(self.stream, aborted=self.aborted)
+        elif isinstance(self.stream, _ServiceStream):
+            await self.stream.close(strict=True)
+        else:
+            try:
+                await self.stream.close()
+            except BaseException:
+                self.abort()
+                raise
+
+
 async def open_image_stream(provider):
     """Open only the image service, leaving ownership of the route to Runner."""
     remote = callable(getattr(provider, 'start_remote_service', None))
@@ -266,15 +321,15 @@ async def open_image_stream(provider):
             channel = PlistService((stream.reader, stream.writer))
             await channel.send({'Label': 'scrcpy-plus', 'ProtocolVersion': '2', 'Request': 'RSDCheckin'})
             for request in ('RSDCheckin', 'StartService'):
-                reply = _check_reply(await channel.receive(), request)
+                reply = await channel.receive()
+                check_service_delivery(stream.writer)
+                _check_reply(reply, request)
                 if (reply.get('Request') != request or reply.get('Result', 'Success') != 'Success'
                         or reply.get('Service', name) != name):
                     raise ImageServiceError('invalid RSD check-in')
             return stream
         except BaseException:
-            with suppress(OSError):
-                async with asyncio.timeout(2):
-                    await stream.close()
+            await _discard_image_stream(stream)
             raise
 
 
@@ -303,21 +358,25 @@ class _ImageMounter:
         await self._connect()
         return self
 
-    async def __aexit__(self, *unused):
-        await self._streams.aclose()
+    async def __aexit__(self, *exc):
+        await self._streams.__aexit__(*exc)
 
     async def _connect(self):
         await self._streams.aclose()
         if isinstance(self.lockdown, LockdownSession):
-            self.service = await self._streams.enter_async_context(self.lockdown.service(_SERVICE))
+            # Lockdown owns closing the port. Abort interrupted writes before
+            # its context manager has a chance to flush the USB mux socket.
+            port = await self._streams.enter_async_context(self.lockdown.service(_SERVICE))
+            self.service = _ImageChannel(port, remote=False)
             return
         stream = await open_image_stream(self.lockdown)
-        self._streams.push_async_callback(stream.close)
         try:
-            self.service = PlistService((stream.reader, stream.writer))
+            remote = callable(getattr(self.lockdown, 'start_remote_service', None))
+            self.service = _ImageChannel(stream, remote=remote)
         except BaseException:
-            await self._streams.aclose()
+            await _discard_image_stream(stream)
             raise
+        self._streams.push_async_exit(self.service.finish)
 
     async def _query(self, command, **fields):
         async with asyncio.timeout(30):
@@ -386,7 +445,12 @@ class _ImageMounter:
         async with asyncio.timeout(120):
             ack = await self.service.request({'Command': 'ReceiveBytes', 'ImageSize': len(image), **fields})
             _check_reply(ack, 'ReceiveBytes', 'ReceiveBytesAck')
-            await write_chunks(self.service.writer, image)
+            try:
+                await write_chunks(self.service.writer, image)
+            except BaseException:
+                if isinstance(self.service, _ImageChannel):
+                    self.service.abort()
+                raise
             _check_reply(await self.service.receive(), 'upload', 'Complete')
         await self._require_empty()
         async with asyncio.timeout(60):

@@ -230,6 +230,23 @@ class Network:
             if not 0 <= delay <= 1000:
                 raise ConnectionError('Invalid USB poll interval')
             self._polled.set()
+            # One read and write per stream per turn keeps slow peers isolated.
+            delivered = False
+            for stream in tuple(self._streams.values()):
+                if self.closed.is_set():
+                    return
+                try:
+                    if stream.advance():
+                        delivered = True
+                except ConnectionError as error:
+                    self._release(stream, error)
+            if delivered:
+                # A reply can arrive in the very packet that opens a blocked
+                # TCP window. Let the reader reject it and release the stream
+                # while the resulting frames can still be removed by release().
+                await asyncio.sleep(0)
+                if self.closed.is_set():
+                    return
             for _ in range(32):
                 size = self._api.drain(self._ctx, self._buffer, self._mtu)
                 if not size:
@@ -242,14 +259,6 @@ class Network:
                     raise ConnectionError('Invalid USB output frame')
                 await self.service.sendall(packet)
                 self._wake.set()
-            # One read and write per stream per turn keeps slow peers isolated.
-            for stream in tuple(self._streams.values()):
-                if self.closed.is_set():
-                    return
-                try:
-                    stream.advance()
-                except ConnectionError as error:
-                    self._release(stream, error)
             if delay == 0 or self._wake.is_set():
                 await asyncio.sleep(0)
             else:
@@ -384,6 +393,7 @@ class _Stream(asyncio.Transport):
             self._protocol.connection_lost(error)
 
     def advance(self):
+        """Return true if a reader was given data in this poll."""
         net = self.net
         api, ctx = net._api, net._ctx
         state = api.state(ctx, self.id)
@@ -408,6 +418,7 @@ class _Stream(asyncio.Transport):
                 del self._pending[:used]
                 self._flow()
                 net._wake.set()
+        count = 0
         if self.is_reading():
             count = api.read(ctx, self.id, net._buffer, _CHUNK)
             if not 0 <= count <= _CHUNK:
@@ -425,3 +436,4 @@ class _Stream(asyncio.Transport):
             net._wake.set()
         if self._write_eof and self._read_eof:
             self._bound_close()
+        return count > 0

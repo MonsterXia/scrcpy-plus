@@ -67,6 +67,9 @@ class NativeUploadTests(unittest.IsolatedAsyncioTestCase):
         if cancelled is not None:
             with self.assertRaises(asyncio.CancelledError):
                 await cancelled
+        await self.assert_no_tail()
+
+    async def assert_no_tail(self):
         # Complete a sibling exchange so the native stack processes the window
         # update and has an opportunity to emit any leftover packets.
         _, writer = await self.net.dial(PEER, PORT + 1)
@@ -114,6 +117,29 @@ class NativeUploadTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ConnectionError, 'before all files were sent'):
                 await asyncio.wait_for(self.client.receive_response(), 1)
             await self.assert_discarded()
+
+    async def check_premature_reply_on_reopen(self, *, separate):
+        async with asyncio.timeout(5):
+            await self.queue_last_block(b'x' * 128)
+            await until(lambda: self.writer.transport.get_write_buffer_size() == 0)
+            # The native queue owns the tail and both HTTP/2 DATA headers.
+            self.assertEqual(self.writer.get_extra_info('usb_pending_bytes'), 128 + 9 + 9)
+            if separate:
+                # Keep both segments in the same event-loop turn.
+                self.peer.reply(PORT, SUCCESS)
+                self.reopen()
+            else:
+                self.peer.paused.remove(PORT)
+                self.peer.reply(PORT, SUCCESS)
+            with self.assertRaisesRegex(ConnectionError, 'before all files were sent'):
+                await asyncio.wait_for(self.client.receive_response(), 1)
+            await self.assert_no_tail()
+
+    async def test_premature_reply_reopening_window_does_not_flush_native_tail(self):
+        await self.check_premature_reply_on_reopen(separate=False)
+
+    async def test_premature_reply_then_immediate_window_update_does_not_flush_native_tail(self):
+        await self.check_premature_reply_on_reopen(separate=True)
 
     async def test_cancel_while_waiting_for_fin_after_acknowledged_upload(self):
         async with asyncio.timeout(5):
