@@ -228,6 +228,14 @@ class InspectionTests(unittest.IsolatedAsyncioTestCase):
             await self.read('PID:1:1')
         self.assertNotIn('_rpc_forwardSocketSetup:', [m['__selector'] for m in self.relay.sent])
 
+    async def test_list_only_returns_completed_snapshot_when_next_body_stalls(self):
+        update = listing('PID:1', page(number=2))
+        self.feed(apps('PID:1'), listing('PID:1', page()), update[:12])
+        with patch.object(web, 'REQUEST_SECONDS', 0.5):
+            await self.read()
+        self.assertEqual([row['targetId'] for row in self.rows], ['PID:1:1'])
+        self.assertFalse(self.commands)
+
     async def test_invalid_root_command_failure_or_target_swap_is_stale(self):
         for event in [dispatch({'id': 1, 'result': {'root': {'nodeId': True}}}),
                       dispatch({'id': 1, 'error': {'code': -1}}), {'id': 1, 'error': {}},
@@ -276,6 +284,19 @@ class InspectionTests(unittest.IsolatedAsyncioTestCase):
             self.feed(apps('PID:1'), listing('PID:1', page()))
 
         first.on_write = refuse_once
+        await self.read()
+        self.assertEqual(self.opened.count('com.apple.webinspector'), 2)
+        self.assertEqual(self.rows[0]['targetId'], 'PID:1:1')
+
+    async def test_fresh_service_after_initial_connection_reset(self):
+        first = self.relay
+
+        def reset_once(message):
+            first.reader.set_exception(ConnectionResetError())
+            self.relay = Wire()
+            self.feed(apps('PID:1'), listing('PID:1', page()))
+
+        first.on_write = reset_once
         await self.read()
         self.assertEqual(self.opened.count('com.apple.webinspector'), 2)
         self.assertEqual(self.rows[0]['targetId'], 'PID:1:1')

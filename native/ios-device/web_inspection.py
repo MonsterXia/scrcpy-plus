@@ -55,29 +55,29 @@ class _Relay:
         self.connection = str(uuid.uuid4()).upper()
         self.remaining = MAX_REQUEST_BYTES
 
-    async def _read(self, reader, deadline=None):
-        # Stop listing only between frames. Once the header has been consumed
-        # the payload must be drained before reading any subsequent DOM reply.
+    async def _read(self, reader, deadline=None, *, finish_frame=False):
         if deadline is not None and asyncio.get_running_loop().time() >= deadline:
             return None
         timer = asyncio.timeout_at(deadline)
         try:
             async with timer:
                 header = await reader.readexactly(LENGTH.size)
+                if finish_frame:
+                    timer.reschedule(None)
+                size, = LENGTH.unpack(header)
+                self.remaining -= LENGTH.size + size
+                if size > MAX_FRAME_BYTES or self.remaining < 0:
+                    raise ValueError('result-limit')
+                if not size:
+                    raise ValueError('protocol')
+                try:
+                    body = await reader.readexactly(size)
+                except (asyncio.IncompleteReadError, ConnectionResetError, ConnectionAbortedError) as error:
+                    raise ConnectionError('device-disconnected') from error
         except TimeoutError:
             if timer.expired():
                 return None
             raise
-        size, = LENGTH.unpack(header)
-        self.remaining -= LENGTH.size + size
-        if size > MAX_FRAME_BYTES or self.remaining < 0:
-            raise ValueError('result-limit')
-        if not size:
-            raise ValueError('protocol')
-        try:
-            body = await reader.readexactly(size)
-        except asyncio.IncompleteReadError as error:
-            raise ConnectionError('device-disconnected') from error
         return dictionary(body)
 
     async def send(self, selector, **args):
@@ -95,18 +95,17 @@ class _Relay:
     async def _handshake(self, udid, socket):
         loop = asyncio.get_running_loop()
         deadline = loop.time() + HANDSHAKE_SECONDS
-        retried_tls = False
+        retried_connection = False
         while True:
             try:
                 self.service = await socket.enter_async_context(paired_service(udid, 'com.apple.webinspector'))
-            except ConnectionAbortedError:
-                if retried_tls or loop.time() >= deadline:
-                    raise
-                retried_tls = True
-                continue
-            await self.send('_rpc_reportIdentifier:')
-            try:
+                await self.send('_rpc_reportIdentifier:')
                 return await self._read(self.service.reader)
+            except (ConnectionAbortedError, ConnectionResetError):
+                if retried_connection or loop.time() >= deadline:
+                    raise
+                retried_connection = True
+                await socket.aclose()
             except asyncio.IncompleteReadError as error:
                 # A closed relay before even the first header may be a transient
                 # refusal. Reopening also checks that the same USB device is present.
@@ -133,7 +132,7 @@ class _Relay:
                 first.cancel()
                 await asyncio.gather(disabled, first, return_exceptions=True)
 
-    async def discover(self, first):
+    async def discover(self, first, *, for_dom):
         apps = {}
         listings = {}
         await self.send('_rpc_getConnectedApplications:')
@@ -157,7 +156,7 @@ class _Relay:
                 listings.pop(app, None)
             elif selector == '_rpc_applicationSentListing:' and app in apps:
                 listings[app] = _pages(args)
-            message = await self._read(self.service.reader, deadline)
+            message = await self._read(self.service.reader, deadline, finish_frame=for_dom)
         return _targets(apps, listings)
 
     async def _message(self, route):
@@ -233,7 +232,7 @@ async def inspect_web(udid: str, request, emit_row):
     try:
         async with asyncio.timeout(REQUEST_SECONDS), AsyncExitStack() as socket:
             first = await relay.connect(udid, socket)
-            targets = await relay.discover(first)
+            targets = await relay.discover(first, for_dom=request['op'] == 'webDom')
             for listed, (app, name, number, page) in enumerate(targets, 1):
                 target = f'{app}:{number}'
                 if request['op'] == 'webPages':

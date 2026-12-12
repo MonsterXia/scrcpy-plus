@@ -21,12 +21,12 @@ node --test test/ios-web-tools.test.cjs test/ios-workspace-ipc.test.cjs test/aut
 (cd native/ios-device && ../../build/ios-provisioning/venv/bin/python -B -m unittest test_workspace.DeviceWorkspaceTests.test_web_reads_use_selected_usb_without_developer_connection)
 ```
 
-- Python 合成帧 21/21。禁用 site-packages 后验证收发、同页号跨应用隔离、更新与占用、乱序响应、禁用通知、握手重试、超限、超时、断线及取消清理，覆盖列页时限到达时的部分帧头和部分负载。
+- Python 合成帧 23/23。禁用 site-packages 后验证收发、同页号跨应用隔离、更新与占用、乱序响应、禁用通知、握手重试、超限、超时、断线及取消清理。只列页时，帧头或正文停滞均在列页截止时返回已完成快照。读取 DOM 仍须读完已取得长度的帧，保证后续消息对齐，受请求总时限约束。
 - Node 16/16，涵盖网页面板、工作区 IPC 和 iOS 自动化适配。共享工作区入口测试 1/1。另以 `python3 -B -S` 调用 `workspace.operate` 先列页再读取合成的 `PID:42:17`，确认返回预期 HTML、两次请求均释放服务且未加载旧库。
 
 ## 待验与回退
 
-macOS 上连接 iOS 27.2.1 真机。列页后立即再次打开服务曾在 TLS 升级阶段抛出 `ConnectionAbortedError`。现在只在建立 Web Inspector 服务时允许此错误按同一 UDID 重试一次，不重试证书或配对错误，不重放已发送的 DOM 命令。源码连续两轮列页及公开测试页 DOM 均成功；[冻结助手](ios-frozen-audit.md#集成候选)也通过。连续请求实测仍可能耗时约 10 秒。
+macOS 上连接 iOS 27.2.1 真机。列页后立即再次打开服务曾在 TLS 升级阶段抛出 `ConnectionAbortedError`。初次握手遇到此类中止或连接重置时允许按同一 UDID 重新建连一次，不重试证书或配对错误，不重放已发送的 DOM 命令。源码连续两轮列页及公开测试页 DOM 均成功；[冻结助手](ios-frozen-audit.md#集成候选)也通过。连续请求实测仍可能耗时约 10 秒。
 
 Windows x64、允许检查的 WKWebView、不同系统的禁用通知、应用代理与页面归属、并发占用、目标变化、超长页面、取消后重新附着和拔插重连待验。实际设备若未按请求返回完整的单条 WebKit 消息，分块中继兼容性仍需专门核查。
 

@@ -4,7 +4,7 @@
 
 以 `master` 的 `56eb1481` 为基线，工作区候选已替换日志记录解码、Web Inspector、Instruments 进程命令及进程配套的安装代理查询。macOS arm64 重建的助手不再包含 `pycrashreport`、`pygnuutils`、`ipsw_parser`、`remotezip2`。此前已排除 `pyiosbackup`。当前助手仍有 7 个受限导入根和 1 个声明冲突包；锁文件、根包、CLI/MCP 和签名器许可未切换。见 [MIT 进度](docs/maintenance/mit-runbook.md#当前进度)及[冻结实物](docs/maintenance/ios-frozen-audit.md#集成候选)。
 
-Python 109 项、Node 定向 124 项和 i18n 通过。iOS 27.2.1 配对 USB 真机通过日志、进程、唤起 Safari 和公开测试页 DOM 读取。下一步替换 DDI、RSD 和 DTX 传输及 CoreDevice，处理[签名器材料缺口](docs/maintenance/ios-signing-migration.md#mit-4-签名器现状)，补 Windows、冷挂载、WDA 重启与安装版验收。全量回归、独立审查及合入状态在本批 PR 跟踪；不发布版本。
+[PR #334](https://github.com/MonsterXia/scrcpy-plus/pull/334) 首轮审查发现安装代理 EOF 和列页半帧超时两项阻塞，已补修。Python 112 项、Node 定向 128 项和 i18n 通过。iOS 27.2.1 配对 USB 真机通过日志、进程、唤起 Safari 和公开测试页 DOM 读取；修复后重建助手复验进程及网页。全量回归、复审与合入状态见 PR。下一步替换 DDI、RSD 和 DTX 传输及 CoreDevice，处理[签名器材料缺口](docs/maintenance/ios-signing-migration.md#mit-4-签名器现状)，补 Windows、冷挂载、WDA 重启与安装版验收。本批不发布版本。
 
 ## 全量代码审查（2026-12-12）
 

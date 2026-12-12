@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import workspace
 from pymobiledevice3.exceptions import InvalidServiceError, PasswordRequiredError
@@ -375,6 +375,34 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         await self.run_op('processes')
         self.assertEqual(self.rows, [{'pid': 38, 'name': 'Reader'}])
         trace.assert_awaited_once_with(SERIAL)
+
+    async def test_process_proxy_eof_falls_back_for_reads_and_never_dispatches_writes(self):
+        from usb_services import InstallationProxy
+        self.proxy_factory.side_effect = InstallationProxy
+        stream = self.lockdown.start_lockdown_service.return_value.__aenter__.return_value
+        stream.writer.write = Mock()
+        provider = self.stack.enter_context(patch(DVT)).return_value.__aenter__.return_value
+        provider.dtx.open_channel.return_value.invoke.return_value = [
+            {'pid': 42, 'name': 'Reader', 'bundleIdentifier': BUNDLE}]
+        fallback = self.stack.enter_context(patch('workspace.pid_list', return_value={'42': {'ProcessName': 'Reader'}}))
+        control = self.stack.enter_context(patch('workspace.control_app'))
+        for prefix in (b'', b'\x00\x00', b'\x00\x00\x00\x10<'):
+            for op in ('processes', 'launch', 'terminate'):
+                with self.subTest(prefix=prefix, op=op):
+                    stream.reader = asyncio.StreamReader()
+                    stream.reader.feed_data(prefix)
+                    stream.reader.feed_eof()
+                    if op == 'processes':
+                        self.rows.clear()
+                        await self.run_op(op)
+                        self.assertEqual(self.rows, [{'pid': 42, 'name': 'Reader'}])
+                    else:
+                        with self.assertRaises(ConnectionError) as failure:
+                            await self.run_op(op, bundleId=BUNDLE, **({'pid': 42} if op == 'terminate' else {}))
+                        self.assertEqual(workspace.error_code(failure.exception, op), 'disconnected')
+        self.assertEqual(fallback.await_count, 3)
+        self.assertEqual(stream.writer.write.call_count, 9)
+        control.assert_not_awaited()
 
     async def test_house_arrest_only_vends_shared_documents_and_omits_links(self):
         connection = self.stack.enter_context(patch('workspace.paired_service')).return_value.__aenter__.return_value

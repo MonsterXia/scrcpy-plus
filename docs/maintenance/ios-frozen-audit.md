@@ -2,7 +2,17 @@
 
 ## 集成候选
 
-最终工作区基于 `56eb1481`，尚非发行包。下方[分批对照](#对照结果)保留较早的冻结快照；以此处的集成结果为准。macOS 27.2.1 arm64、Python 3.13.9、PyInstaller 6.22.3，在独立空目录运行仓内 spec，并按实际 onedir 生成 Python notices。
+基于 `56eb1481`，尚非发行包。macOS 27.2.1 arm64、Python 3.13.9、PyInstaller 6.22.3，在独立空目录运行仓内 spec，并按实际 onedir 生成 Python notices。
+
+### PR 334 审查修复
+
+[首轮独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/334#issuecomment-7648297797)后修正进程安装代理 EOF、只列页时的半帧等待和首次握手连接重置。空响应、半个长度头和正文截断均验证进程列表降级为只读 PID、写操作断线且未派发。打包 CI 改用 `unittest discover`，复验脚本统一了 notices 中的连字符和下划线。
+
+- 重新冻结：助手 SHA-256 `877531894934adf4cd75e09629557e2891285228d5939ade9364cb25c4ea0eb9`，PYZ SHA-256 `7403dd028e7c07703e109d5d1c5e50b7ecb1a660b649896419fb4cabac251e71`。模块数、散装源码数、元数据数、Python notices 摘要和退出项均与下表一致。
+- 以新助手复验 iOS 27.2.1 配对 USB 真机：进程 531 行，其中 3 行有用户应用标识，列页 2 项，公开测试页 DOM 返回 2 个分块并通过标题检查。未重做日志及启动操作。EOF、握手重置与半帧停滞使用模拟输入。
+- 在 `native/ios-device` 内用构建 venv 执行 `python -m unittest discover`，112/112。下方 Node 定向命令增加 `test/release-workflows.test.cjs` 后 128/128。默认并发与低并发的全量结果详见 [PR #334](https://github.com/MonsterXia/scrcpy-plus/pull/334)。
+
+### 首个提交 bc2da6ca
 
 | 实物 | 结果 |
 | --- | --- |
@@ -84,7 +94,7 @@ print(len(modules), len(list((internal / 'pymobiledevice3').rglob('*.py'))),
 notices = (d / 'notices.txt').read_text(encoding='utf-8').splitlines()
 for name in ('pyiosbackup', 'pycrashreport', 'pygnuutils', 'ipsw_parser', 'remotezip2'):
     print(name, counts[name], sorted(p.name for p in internal.glob(name + '*')),
-          [line for line in notices if line.lower().startswith(name + ' ')])
+          [line for line in notices if line.lower().replace('-', '_').startswith(name + ' ')])
 PY
 ```
 

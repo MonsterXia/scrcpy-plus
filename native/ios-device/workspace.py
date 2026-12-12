@@ -270,9 +270,12 @@ async def developer_provider(lockdown):
 
 
 async def process_apps(lockdown, bundle=None):
-    async with await lockdown.start_lockdown_service('com.apple.mobile.installation_proxy') as stream:
-        proxy = InstallationProxy(PlistService((stream.reader, stream.writer)))
-        return await installed_apps(proxy, bundle)
+    try:
+        async with await lockdown.start_lockdown_service('com.apple.mobile.installation_proxy') as stream:
+            proxy = InstallationProxy(PlistService((stream.reader, stream.writer)))
+            return await installed_apps(proxy, bundle)
+    except asyncio.IncompleteReadError as error:
+        raise ConnectionError('device-disconnected') from error
 
 
 async def process_rows(lockdown, udid):
