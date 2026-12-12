@@ -106,7 +106,10 @@ const DeviceArea = observer(function DeviceArea() {
 
 export default observer(function App() {
   const { panel, ready, target } = store
-  useHapDrop(target?.key, target?.connectionGeneration)
+  // The visible Android Applications panel owns window drops for its catalog user.
+  useHapDrop(target?.key, target?.connectionGeneration, {
+    enabled: !ready || panel !== 'application' || target?.platform !== 'android',
+  })
   useAndroidTools(ready && isToolPage(panel) && target?.platform === 'android' ? target.key : undefined)
 
   return (

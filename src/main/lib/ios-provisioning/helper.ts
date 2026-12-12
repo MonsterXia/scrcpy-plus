@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
+import { validateIosProvisioning } from '../../../../script/ios-provisioning-resources.mjs'
 import { reserveWda, cleanupReservation, type ReservationJournal } from './reservation'
 import { WdaClient } from '../devices/ios-wda'
 import { HelperProtocol } from './protocol'
@@ -28,20 +29,9 @@ export class IosHelper {
     }
   }
   private verify() {
-    if (!this.verified) this.verified = (async () => {
-      const manifest = JSON.parse(await fs.readFile(path.join(this.root,'manifest.json'),'utf8'))
-      // Frozen Python includes thousands of transitive package metadata files.
-      // Keep this bound in sync with the build-time resource validator.
-      if (manifest.platform !== process.platform || manifest.arch !== process.arch || manifest.version !== 1 || !Array.isArray(manifest.files) || manifest.files.length > 20000) throw Error('helper-unavailable')
-      const realRoot = await fs.realpath(this.root)
-      for (const entry of manifest.files) {
-        if (typeof entry.file !== 'string' || path.isAbsolute(entry.file) || entry.file.split(/[\\/]/).includes('..') || !/^[a-f0-9]{64}$/.test(entry.sha256)) throw Error('helper-unavailable')
-        const name = path.join(this.root, entry.file), real = await fs.realpath(name)
-        if (!real.startsWith(realRoot + path.sep) || ((this.verifyNative || entry.file === 'WDA.ipa') && createHash('sha256').update(await fs.readFile(name)).digest('hex') !== entry.sha256)) throw Error('helper-unavailable')
-      }
-      const required = [process.platform === 'win32' ? 'ios-sign.exe' : 'ios-sign', process.platform === 'win32' ? 'device/ios-device.exe' : 'device/ios-device', 'WDA.ipa']
-      if (required.some(file => !manifest.files.some((e: {file: string}) => e.file === file))) throw Error('helper-unavailable')
-    })().catch(() => { this.verified = undefined; throw Error('helper-unavailable') })
+    this.verified ??= validateIosProvisioning(this.root, { verifyNative: this.verifyNative })
+      .then(() => {})
+      .catch(() => { this.verified = undefined; throw Error('helper-unavailable') })
     return this.verified
   }
   async deviceExecutable() {
@@ -59,6 +49,12 @@ export class IosHelper {
     const executable = path.join(this.root, file + (process.platform === 'win32' ? '.exe' : ''))
     const env: NodeJS.ProcessEnv = {}
     for (const name of ['HOME','USER','LOGNAME','TMPDIR','TEMP','TMP','SYSTEMROOT','WINDIR','APPDATA','LOCALAPPDATA','PROGRAMDATA','PATH']) if (process.env[name]) env[name] = process.env[name]
+    if (kind === 'sign' && payload.op === 'install' && this.journalDirectory) {
+      const device = createHash('sha256').update(String(payload.udid)).digest('hex')
+      const directory = path.join(this.journalDirectory, 'wda-staging', device)
+      await fs.mkdir(directory, { recursive: true, mode: 0o700 })
+      env.SCRCPY_PLUS_WDA_STAGING = directory
+    }
     const temporary = await fs.mkdtemp(path.join(os.tmpdir(),'scrcpy-plus-ios-'))
     await fs.chmod(temporary,0o700)
     env.TMPDIR = temporary; env.TMP = temporary; env.TEMP = temporary
@@ -89,6 +85,8 @@ export class IosHelper {
             if (status.ready) release=await reserveWda(new WdaClient(udid),signal,this.journal(udid),`io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner.${payload.teamId}`)
             signal.throwIfAborted()
             if (child.killed || child.exitCode !== null) throw Error('cancelled')
+            // Once the write starts, installation is possible even if the signer never replies.
+            event({ event: 'install-authorized' })
             child.stdin.end(JSON.stringify({action:'install'})+'\n')
           })().catch(error=>stop(error.message === 'busy' ? 'busy' : 'status-unknown'))
         } else {

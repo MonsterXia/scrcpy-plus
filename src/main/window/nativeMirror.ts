@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { createMirrorTarget } from './mirrorTitle'
 import type { ITarget, MirrorTarget, MirrorSession, NativeMirrorInput } from 'common/types'
 import * as windows from 'share/main/lib/window'
-import { AndroidMirror } from '../lib/devices/android'
+import { AndroidMirror, AndroidUserChanged } from '../lib/devices/android'
 import { IosMirror } from '../lib/devices/ios'
 import type { InputAction } from '../automation/input'
 import { FrameGate } from '../lib/devices/media'
@@ -155,21 +155,50 @@ class NativeMirrors {
     this.sessions.set(id, session)
     session.automation = this.automationHooks?.({ target: session.target, window: win, contents, gui, close: () => this.stop(id) })
     win.on('close', event => { if (!closingForUpdate && session.automation?.closeRequested()) event.preventDefault() })
-    contents.on('did-start-navigation', details => {
+    let navigation = 0
+    let pendingUrl: string | undefined
+    const closeDocument = () => {
+      session.ready = false
+      void this.stop(id).catch(() => {})
+    }
+    const startNavigation = (details: Electron.WebContentsDidStartNavigationEventParams) => {
       if (details.isMainFrame && !details.isSameDocument) {
+        navigation++
+        pendingUrl = details.url
         for (const call of session.setupCalls) call.abort(Error('cancelled'))
         session.ready = false; session.gate.reset()
-        if (session.backend) void this.stop(id).catch(() => {})
+        if (session.backend) closeDocument()
       }
-    })
-    contents.on('did-navigate', () => { session.ready = true })
-    contents.on('render-process-gone', () => { session.ready = false; void this.stop(id).catch(() => {}) })
-    win.on('closed', () => {
+    }
+    const navigated = () => { if (!session.stopping) session.ready = true }
+    const failed = (_event: Electron.Event, code: number, _description: string, url: string, mainFrame: boolean) => {
+      // A replacement navigation aborts its predecessor (ERR_ABORTED).
+      if (!mainFrame || code === -3 || (pendingUrl && url && pendingUrl !== url)) return
+      closeDocument()
+    }
+    contents.on('did-start-navigation', startNavigation)
+    contents.on('did-navigate', navigated)
+    contents.on('did-fail-load', failed)
+    contents.on('render-process-gone', closeDocument)
+    win.once('closed', () => {
+      contents.off('did-start-navigation', startNavigation)
+      contents.off('did-navigate', navigated)
+      contents.off('did-fail-load', failed)
+      contents.off('render-process-gone', closeDocument)
       const restoreMain = session.automation?.closed() ?? true
-      session.ready = false; void this.stop(id).catch(() => {})
+      closeDocument()
       if (restoreMain) windows.getWin('main')?.show()
     })
-    windows.loadPage(win, { page: 'native-mirror' })
+    try {
+      void windows.loadPage(win, { page: 'native-mirror' }).catch(() => {
+        // Some failures reject loadURL/loadFile before did-fail-load. A newer
+        // navigation owns the window and receives its own load events.
+        if (navigation <= 1 && !session.ready) closeDocument()
+      })
+    } catch (error) {
+      await this.stop(id)
+      throw error
+    }
   }
   private state(session: Session, value: string) {
     if (session.stopping || this.sessions.get(session.info.id) !== session) return
@@ -336,7 +365,10 @@ class NativeMirrors {
     const session = [...this.sessions.values()].find(session => session.info.deviceKey === key)
     if (!session || !session.ready || session.stopping || !(session.backend instanceof AndroidMirror)) throw new Error('Control unavailable')
     const backend = session.backend
-    return (input: NativeMirrorInput) => { validateNativeInput(input); return backend.input(input, geometry) }
+    return (input: NativeMirrorInput, signal: AbortSignal, onDispatch?: () => void) => {
+      validateNativeInput(input)
+      return backend.input(input, geometry, signal, onDispatch)
+    }
   }
   iosInput(key: string, action: InputAction, geometry: { width: number; height: number; rotation?: number } | undefined, signal: AbortSignal) {
     const session = [...this.sessions.values()].find(session => session.info.deviceKey === key)
@@ -460,12 +492,21 @@ class NativeMirrors {
       if (restart && !session.starting) this.state(session, 'disconnected')
       return this.open(session)
     })
-    ipcMain.handle('nativeMirrorInstallApk', (event, filePath: string) => {
+    const installTarget = (event: Electron.IpcMainInvokeEvent) => {
       const session = this.owner(event)
       if (session.target.platform !== 'android' || session.info.state !== 'running' || !(session.backend instanceof AndroidMirror)) {
         throw new Error('Android installation unavailable')
       }
-      return session.backend.installApk(filePath).then(() => windows.sendTo('main', 'bundleInstalled', session.target.key))
+      return { backend: session.backend, key: session.target.key }
+    }
+    ipcMain.handle('nativeMirrorInstallUser', event => installTarget(event).backend.getInstallUser())
+    ipcMain.handle('nativeMirrorInstallApk', (event, filePath: string, user: string) => {
+      const { backend, key } = installTarget(event)
+      if (typeof user !== 'string' || !/^\d+$/.test(user)) throw Error('Android app user scope is unavailable')
+      return backend.installApk(filePath, user).then(() => windows.sendTo('main', 'bundleInstalled', key), error => {
+        if (error instanceof AndroidUserChanged) return 'user-changed'
+        throw error
+      })
     })
     ipcMain.handle('nativeMirrorVideo', (event, enabled: boolean, reason?: 'decode-error') => {
       const session = this.owner(event)

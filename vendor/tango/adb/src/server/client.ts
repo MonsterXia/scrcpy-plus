@@ -409,7 +409,7 @@ export class AdbServerClient {
         transportId: bigint,
         options?: AdbServerClient.ServerConnectionOptions,
     ): Promise<void> {
-        const serverVersion = await this.getVersion();
+        const serverVersion = await raceSignal(() => this.getVersion(), options?.signal);
         if (serverVersion >= 41) {
             return this.#waitForUnchecked(
                 { transportId },
@@ -417,23 +417,29 @@ export class AdbServerClient {
                 options,
             );
         } else {
-            const observer = await this.trackDevices(options);
-            return new Promise<void>((resolve, reject) => {
-                observer.onDeviceRemove((devices) => {
-                    if (
-                        devices.some(
-                            (device) => device.transportId === transportId,
-                        )
-                    ) {
-                        observer.stop();
-                        resolve();
-                    }
-                });
-                observer.onError((e) => {
-                    observer.stop();
-                    reject(e);
-                });
+            const observer = await this.trackDevices({
+                ...options,
+                includeStates: ["device", "unauthorized", "offline"],
             });
+            const disconnected = new PromiseResolver<void>();
+            const offError = observer.onError(disconnected.reject);
+            const offRemove = observer.onDeviceRemove((devices) => {
+                if (devices.some(device => device.transportId === transportId)) {
+                    disconnected.resolve();
+                }
+            });
+            try {
+                // Initial enumeration (or an early removal) may have finished
+                // before the listener could be registered.
+                if (!observer.current.some(device => device.transportId === transportId)) {
+                    disconnected.resolve();
+                }
+                await raceSignal(() => disconnected.promise, options?.signal);
+            } finally {
+                offRemove();
+                offError();
+                await observer.stop();
+            }
         }
     }
 

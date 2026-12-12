@@ -20,7 +20,8 @@ const args = {
   getMirrorSessions: [], arrangeMirrors: [], getMirrorLayout: [], focusMirror: [key],
   applyMirrorLayout: [{ layout: 'side-by-side', deviceKeys: [key] }], showMergedMirrors: [],
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [],
-  nativeMirrorInstallApk: ['/tmp/sample.apk'], nativeMirrorVideo: [false, 'decode-error'],
+  nativeMirrorInstallUser: [], getAndroidInstallUser: ['android:fixture'],
+  nativeMirrorInstallApk: ['/tmp/sample.apk', '12'], nativeMirrorVideo: [false, 'decode-error'],
   nativeMirrorInput: [{ type: 'touch', action: 'down', x: 4, y: 9 }], nativeMirrorAck: [3],
   nativeMirrorFit: [320, 640, 12, 8], showScreencast: [key], closeScreencast: [],
   fitScreencast: [500, 640, 32], setScreencastAlwaysOnTop: [true], getScreencastTarget: [], reportScreencastState: [1, 'starting'],
@@ -39,6 +40,6 @@ const aliases = {
   saveIosWdaScreenshot: 'ios:saveWdaScreenshot',
   runIosWorkspace: 'ios:workspace', cancelIosWorkspace: 'ios:cancelWorkspace',
   selectAndroidTools: 'android:selectTools', inspectAndroidWebview: 'android:inspectWebview',
-  resizeAndroidShell: 'android:resizeShell',
+  resizeAndroidShell: 'android:resizeShell', getAndroidInstallUser: 'android:getInstallUser',
 }
 module.exports = Object.entries(args).map(([name, args]) => ({ name, args, channel: aliases[name] ?? name }))

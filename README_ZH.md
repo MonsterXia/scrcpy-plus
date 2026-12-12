@@ -6,7 +6,7 @@ Scrcpy Plus 作为本项目的正式延续，仓库已迁移至 `MonsterXia/scrc
 
 Scrcpy Plus 是基于 Scrcpy Harmony 改造的安卓、鸿蒙与 iOS 投屏工作台。当前开发版暂时停用无线 AirPlay 接收，USB iPhone 投屏及现行许可下的日常桌面打包继续可用。见[集成说明](docs/scrcpy-plus/integration.md)与[迁移清单](docs/maintenance/mit-migration.md)。
 
-开发分支的合并窗口保留每台设备的实时画面和操作。将一个或多个 APK 拖到安卓投屏画面（包括合并窗口中的安卓分栏），即可依次安装到对应设备。在概览中选中安卓手机后，可管理应用、截图、使用终端和 Logcat、查看进程和布局，以及调试前台应用已开放的 WebView。鸿蒙和 USB iPhone 共用紧凑工具栏，iPhone 可从模式下拉框切换 ReplayKit 视频与 WDA 截图。见[投屏说明](docs/scrcpy-plus/integration.md)。
+开发分支的合并窗口保留每台设备的实时画面和操作。将一个或多个 APK 拖到安卓投屏画面（包括合并窗口中的安卓分栏），即可依次安装到对应设备。如果安装期间切换了安卓用户，应用会停止这一批安装并列出跳过的文件。在概览中选中安卓手机后，可管理应用、截图、使用终端和 Logcat、查看进程和布局，以及调试前台应用已开放的 WebView。鸿蒙和 USB iPhone 共用紧凑工具栏，iPhone 可从模式下拉框切换 ReplayKit 视频与 WDA 截图。见[投屏说明](docs/scrcpy-plus/integration.md)。
 
 开发分支提供 iOS USB WDA 截图/控制，默认启用 ReplayKit 连续视频；iPhone 13 的视频、输入及重连基本验证通过，长稳与跨平台验收仍待完成，见 [iOS USB 配置](docs/scrcpy-plus/ios-usb-wda.md)。
 

@@ -4,7 +4,7 @@ import { isDev } from 'share/common/util'
 import { resolve } from 'share/main/lib/util'
 import { sendAll } from 'share/main/lib/window'
 import type { IAppDeviceScope } from 'common/types'
-import { acquireAndroidAdb, installAndroidApk } from './android'
+import { acquireAndroidAdb, AndroidUserChanged, getAndroidInstallUser, installAndroidApk } from './android'
 import {
   androidCleanBundleCache, androidCleanBundleData, androidGetBundleInfos, androidGetBundleCatalog,
   androidGetProcessCatalog, androidStartBundle, androidStopBundle, androidUninstallBundle,
@@ -37,7 +37,12 @@ async function selectTools(key: string | null) {
 }
 
 async function installBundle(key: string, filePath: string, scope?: IAppDeviceScope) {
-  await installAndroidApk(key, filePath, undefined, undefined, scope?.androidUserId)
+  try {
+    await installAndroidApk(key, filePath, undefined, undefined, requireAppUser(scope))
+  } catch (error) {
+    if (error instanceof AndroidUserChanged) return 'user-changed'
+    throw error
+  }
   sendAll('bundleInstalled', key)
 }
 
@@ -54,7 +59,7 @@ export async function disposeAndroidTools() {
 export function initAndroidTools(contents: WebContents) {
   const mainUrl = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   const handlers = {
-    selectTools, installBundle,
+    selectTools, installBundle, getInstallUser: getAndroidInstallUser,
     getBundles: (key: string, system?: boolean, scope?: IAppDeviceScope) => androidGetBundleCatalog(key, system, scope?.androidUserId),
     getBundleInfos: (key: string, names: string[], scope?: IAppDeviceScope) => androidGetBundleInfos(key, names, undefined, requireAppUser(scope)),
     startBundle: (key: string, name: string, ability: string, scope?: IAppDeviceScope) => androidStartBundle(key, name, ability, undefined, requireAppUser(scope)),

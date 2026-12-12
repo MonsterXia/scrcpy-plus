@@ -15,7 +15,7 @@ export function validateScreencastInput(action: ScreencastInputAction) {
 }
 
 export async function sendScreencastInput(connectKey: string, action: ScreencastInputAction,
-  endpoint: { host?: string; port: number }, signal?: AbortSignal) {
+  endpoint: { host?: string; port: number }, signal?: AbortSignal, onDispatch?: () => void) {
   validateScreencastInput(action)
   if (action.type === 'text' && !action.text) return
   // Single-quote all text; quotes, newlines, dollars and shell operators remain
@@ -23,17 +23,17 @@ export async function sendScreencastInput(connectKey: string, action: Screencast
   const command = action.type === 'text'
     ? `uitest uiInput text '${action.text.replace(/'/g, "'\"'\"'")}'`
     : `uinput -K ${action.keys.map(key => `-d ${key}`).join(' ')} ${[...action.keys].reverse().map(key => `-u ${key}`).join(' ')}`
-  return runInputCommand(connectKey, command, endpoint, signal)
+  return runInputCommand(connectKey, command, endpoint, signal, onDispatch)
 }
-export function sendScreencastSystemKey(connectKey: string, keyCode: number, endpoint: { host?: string; port: number }, signal?: AbortSignal) {
+export function sendScreencastSystemKey(connectKey: string, keyCode: number, endpoint: { host?: string; port: number }, signal?: AbortSignal, onDispatch?: () => void) {
   // Preserve the existing GUI remote buttons, including d-pad/confirm and
   // its legacy app-switch code; named automation keys remain schema-limited.
   if (![-1,1,2,16,17,18,2012,2013,2014,2015,2016].includes(keyCode)) throw new Error('Invalid system key')
-  return runInputCommand(connectKey, `uinput -K -d ${keyCode} -u ${keyCode}`, endpoint, signal)
+  return runInputCommand(connectKey, `uinput -K -d ${keyCode} -u ${keyCode}`, endpoint, signal, onDispatch)
 }
-async function runInputCommand(connectKey: string, command: string, endpoint: { host?: string; port: number }, signal?: AbortSignal) {
+async function runInputCommand(connectKey: string, command: string, endpoint: { host?: string; port: number }, signal?: AbortSignal, onDispatch?: () => void) {
   const output = await runFiniteShell(connectKey, `${command}; printf '\\nSH_INPUT_EXIT:%s\\n' "$?"`, {
-    host: endpoint.host || '127.0.0.1', port: endpoint.port, timeoutMs: 10000, signal,
+    host: endpoint.host || '127.0.0.1', port: endpoint.port, timeoutMs: 10000, signal, onDispatch,
   })
   if (!/\nSH_INPUT_EXIT:0\r?\n?$/.test(output) ||
     /\[Fail\]|\[E\d{6}\]|error|failed|not support|invalid|illegal|permission denied/i.test(

@@ -144,6 +144,10 @@ export function notifyUpdateWindowTheme() {
   if (win && !win.isDestroyed()) win.webContents.send('updateTheme')
 }
 
+export function notifyUpdateWindowLanguage(language: string) {
+  if (win && !win.isDestroyed()) win.webContents.send('updateLanguage', language)
+}
+
 export function closeUpdateWindow() {
   const instance = win
   // This window has no editable state. Detach before destruction so a new

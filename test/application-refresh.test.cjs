@@ -89,7 +89,7 @@ async function fixture(
     return pending.promise
   }
   const main = {
-    getBundles: async (...args) => ({ names: await request('lists', args), scope: args[2] }),
+    getBundles: async (...args) => ({ names: await request('lists', args), scope: platform === 'android' ? { androidUserId: '12' } : args[2] }),
     getBundleInfos: (...args) =>
       delayInfos ? request('infos', args) : Promise.resolve(args[1].map(info)),
     showOpenDialog: async () => ({ filePaths: hapPaths }),
@@ -166,6 +166,7 @@ async function fixture(
           return loadRenderer('src/' + id + '.tsx', { '../../common/i18n': { t: key => key } })
         }
         if (id in mocks) return mocks[id]
+        if (id === '../../../lib/useHapDrop') return load('src/renderer/lib/useHapDrop.ts')
         if (id === '../../../lib/util') return load('src/renderer/lib/util.ts')
         if (id === '../workspace/ConfirmDialog') return load('src/renderer/main/components/workspace/ConfirmDialog.tsx')
         if (id.startsWith('./')) {
@@ -512,6 +513,16 @@ test('a late old-device rejection cannot notify or release the new device loadin
   await f.settle(f.calls.lists[1], ['current'])
   assert.deepEqual(f.names(), ['current'])
   assert.equal(f.loading(), false)
+})
+
+test('even an empty Android application catalog retains its user for the file chooser', async t => {
+  const f = await fixture(t, { platform: 'android', hapPaths: ['first.apk'] })
+  await f.click('add')
+  assert.equal(f.calls.installs.length, 0)
+  await f.settle(f.calls.lists[0], [])
+  await f.click('add')
+  assert.equal(f.calls.installs[0].args[2].androidUserId, '12')
+  await f.settle(f.calls.installs[0])
 })
 
 test('a partially successful multi-file installation requests one trailing refresh', async (t) => {

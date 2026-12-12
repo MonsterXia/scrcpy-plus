@@ -4,7 +4,7 @@ import type { IosSetupState, IosSigningTeam } from 'common/iosProvisioning'
 import { setupErrors } from './protocol'
 export interface Binding { teamId: string; bundleId: string; revision?: string }
 interface ReleaseOffer { token: string; bundleId: string; observed: Occupant }
-export interface SetupData { team?: Binding; devices: Record<string, Binding> }
+export interface SetupData { team?: Binding; devices: Record<string, Binding & { installPending?: true }> }
 interface Inspection { installed: boolean; expiresAt?: number; ready: boolean; busy: boolean; developerMode: boolean; availability?: 'available' | 'absent' | 'unknown' }
 export interface HelperEvent { event: string; phase?: string; challenge?: IosSetupState['challenge'] }
 export interface Adapter {
@@ -34,6 +34,8 @@ export class IosProvisioning {
   private jobs = new Map<string, { kind: 'prepare' | 'recover'; controller: AbortController; work: Promise<void> }>()
   private occupants = new Map<string, ReleaseOffer>()
   private nextCheck = new Map<string, number>()
+  // An installed Runner is not a managed binding until its configuration is durable.
+  private uncommitted = new Map<string, Binding & { expiresAt: number }>()
   private account: { authenticated: boolean; teams: IosSigningTeam[] } = { authenticated: false, teams: [] }
   private authJob?: { udid: string; controller: AbortController }
   private logoutJob?: { udid: string; controller: AbortController }
@@ -41,6 +43,12 @@ export class IosProvisioning {
   private accountEpoch = 0
   private disposed = false
   constructor(private adapter: Adapter, private data: SetupData, private change: (udid: string, state: IosSetupState) => void) {}
+  private async commit(next: SetupData) {
+    await this.adapter.save(next)
+    this.data.devices = next.devices
+    if (next.team) this.data.team = next.team
+    else delete this.data.team
+  }
   status(udid: string): IosSetupState { return { ...this.account, ...this.states.get(udid) || { phase: 'idle' } } }
   private set(udid: string, state: IosSetupState) { this.states.set(udid, state); this.change(udid, this.status(udid)) }
   private event(udid: string, signal: AbortSignal) {
@@ -67,8 +75,7 @@ export class IosProvisioning {
     // The window's cancellation cannot cancel this independent confirmation.
     if (this.disposed || !await this.restore(AbortSignal.timeout(5000))) return false
     if (this.data.team && !this.account.teams.some(team => team.id === this.data.team?.teamId)) {
-      delete this.data.team
-      await this.adapter.save(this.data)
+      await this.commit({ devices: this.data.devices })
     }
     return true
   }
@@ -100,7 +107,7 @@ export class IosProvisioning {
     const controller = new AbortController(); this.selection = {udid,controller}
     const signal = caller ? AbortSignal.any([controller.signal, caller]) : controller.signal
     try {
-      this.data.team = { teamId, bundleId: runnerBundle(teamId) }; await this.adapter.save(this.data)
+      await this.commit({ ...this.data, team: { teamId, bundleId: runnerBundle(teamId) } })
       signal.throwIfAborted()
     } catch (e) { if (signal.aborted) this.set(udid, { phase: 'cancelled' }); throw e }
     finally { this.selection = undefined }
@@ -125,13 +132,18 @@ export class IosProvisioning {
     }
     const binding = interactive && !releaseToken ? this.data.team || this.data.devices[udid] : this.data.devices[udid]
     if (!binding) { this.set(udid, { phase: this.account.authenticated ? 'team' : 'login' }); return Promise.reject(Error('auth-required')) }
+    if (!interactive && this.data.devices[udid]?.installPending) {
+      this.set(udid, { phase: 'error', error: 'binding-unconfirmed' })
+      return Promise.reject(Error('binding-unconfirmed'))
+    }
     this.occupants.delete(udid)
     if (consent && consent.bundleId !== binding.bundleId) return Promise.reject(Error('session-changed'))
     if (this.adapter.isBusy(udid)) { this.set(udid, { phase: 'deferred' }); return Promise.resolve() }
     const controller = new AbortController(), signal = caller ? AbortSignal.any([controller.signal, caller]) : controller.signal
-    const run = async (kind: 'sign' | 'device', payload: Record<string, unknown>) => {
+    const onEvent = this.event(udid, signal)
+    const run = async (kind: 'sign' | 'device', payload: Record<string, unknown>, event = onEvent) => {
       signal.throwIfAborted()
-      const result = await this.adapter.run(kind, payload, this.event(udid, signal), signal)
+      const result = await this.adapter.run(kind, payload, event, signal)
       signal.throwIfAborted(); return result
     }
     let restartRequested = false
@@ -165,15 +177,44 @@ export class IosProvisioning {
       }
       if (info.availability === 'unknown') throw Error('status-unknown')
       const revision = await this.adapter.artifactVersion?.(); signal.throwIfAborted()
-      const due = !this.data.devices[udid] || this.data.devices[udid].revision !== revision || !info.installed || !info.expiresAt || info.expiresAt <= this.adapter.now() + DAY
-      if (due) {
-        this.set(udid, { phase: 'signing' })
-        await run('sign', { op: 'install', udid, teamId: binding.teamId })
+      const previousBinding = this.data.devices[udid]
+      const pendingSave = this.uncommitted.get(udid)
+      const confirmed = pendingSave && pendingSave.bundleId === binding.bundleId && pendingSave.revision === revision &&
+        info.installed && info.expiresAt === pendingSave.expiresAt && info.expiresAt > this.adapter.now()
+      const due = previousBinding?.bundleId !== binding.bundleId || previousBinding.revision !== revision ||
+        !info.installed || !info.expiresAt || info.expiresAt <= this.adapter.now() + DAY
+      if (due && !confirmed) {
+        // An old binding survives a failed final write. Fence its automatic
+        // renewal across restarts before we can change anything on the phone.
+        // A first install has no persisted binding eligible for automatic work.
+        if (previousBinding && !previousBinding.installPending) {
+          await this.commit({ ...this.data, devices: {
+            ...this.data.devices, [udid]: { ...previousBinding, installPending: true },
+          } })
+        }
+        let installAuthorized = false
+        try {
+          signal.throwIfAborted()
+          this.set(udid, { phase: 'signing' })
+          await run('sign', { op: 'install', udid, teamId: binding.teamId }, event => {
+            if (event.event === 'install-authorized') installAuthorized = true
+            else onEvent(event)
+          })
+        }
+        catch (error) {
+          if (previousBinding && !previousBinding.installPending && !installAuthorized) {
+            await this.commit({ ...this.data, devices: { ...this.data.devices, [udid]: previousBinding } })
+          }
+          throw error
+        }
         info = await run('device', { op: 'inspect', ...request })
         if (!info.installed || !info.expiresAt || info.expiresAt <= this.adapter.now()) throw Error('profile-invalid')
+        this.uncommitted.set(udid, { ...binding, revision, expiresAt: info.expiresAt })
       }
-      this.data.devices[udid] = { ...binding, revision }
-      await this.adapter.save(this.data); signal.throwIfAborted()
+      const saved = { teamId: binding.teamId, bundleId: binding.bundleId, revision }
+      await this.commit({ ...this.data, devices: { ...this.data.devices, [udid]: saved } })
+      this.uncommitted.delete(udid)
+      signal.throwIfAborted()
       if (!info.ready) {
         if (!info.developerMode) throw Error('developer-mode')
         this.set(udid, { phase: 'starting', expiresAt: info.expiresAt })
@@ -182,7 +223,7 @@ export class IosProvisioning {
       }
       this.set(udid, { phase: 'ready', expiresAt: info.expiresAt, ...(restarted && { resumeWithScreenshots: true }) })
     })().catch(error => {
-      const code = setupErrors.has(error.message) ? error.message : 'device-error'
+      const code = setupErrors.has(error.message) ? error.message : this.uncommitted.has(udid) ? 'binding-unconfirmed' : 'device-error'
       this.set(udid, signal.aborted ? { phase: 'cancelled' } : {
         phase: code === 'auth-required' ? 'login' : 'error', error: code,
         ...(restartRequested && code === 'start-timeout' && { resumeWithScreenshots: true }),
@@ -246,7 +287,7 @@ export class IosProvisioning {
   async renew(online: string[]) {
     for (const udid of Object.keys(this.data.devices)) {
       if (this.disposed || this.authJob || this.logoutJob || this.jobs.size) return
-      if (!online.includes(udid) || this.adapter.isBusy(udid) || (this.nextCheck.get(udid) || 0) > this.adapter.now()) continue
+      if (!online.includes(udid) || this.data.devices[udid].installPending || this.adapter.isBusy(udid) || (this.nextCheck.get(udid) || 0) > this.adapter.now()) continue
       await this.prepare(udid, false).catch(() => {})
     }
   }
@@ -272,8 +313,8 @@ export class IosProvisioning {
     try {
       await this.adapter.run('sign', { op: 'logout' }, () => {}, signal)
       signal.throwIfAborted()
-      this.account = { authenticated: false, teams: [] }; delete this.data.team
-      await this.adapter.save(this.data); signal.throwIfAborted()
+      this.account = { authenticated: false, teams: [] }
+      await this.commit({ devices: this.data.devices }); signal.throwIfAborted()
       this.set(udid, { phase: 'login' })
     } catch (e) {
       await this.reconcileAccount().catch(() => {})

@@ -35,7 +35,14 @@ export class AutomationController {
     const id = this.sessions.register(target, { close, hide: () => window.hide(), show: () => { window.show(); window.focus() } }, gui)
     this.sources.set(id, source)
     this.presentations.set(id, Symbol())
-    const state = (value: string) => {
+    let rendererFailureRevision: number | undefined
+    const state = (value: string, fromRenderer = false) => {
+      // A decoder or Harmony capture may retry its own failure. Late renderer
+      // resets must not revive a transport or cleanup failure from the main process.
+      if (fromRenderer) {
+        const current = this.sessions.get(id)
+        if (['error','disconnected','stopping','stopped'].includes(current.state) && current.revision !== rendererFailureRevision) return
+      }
       if (value === 'connected') {
         // A recovered transport still needs a fresh renderer presentation.
         // Repeated connected reports must not invalidate healthy observations.
@@ -47,6 +54,8 @@ export class AutomationController {
       this.bridge.invalidate(contents)
       this.frames.invalidate(id)
       this.sessions.setState(id, value as 'starting' | 'authorizing' | 'waiting' | 'error' | 'disconnected' | 'stopping')
+      rendererFailureRevision = fromRenderer && (value === 'error' || value === 'disconnected')
+        ? this.sessions.get(id).revision : undefined
       // Abort existing actions on backend reset/disconnect. A new presentation
       // permits a fresh queue only after the old generation has been invalidated.
       this.queue.discard(target.key)
@@ -56,13 +65,13 @@ export class AutomationController {
         if (['error','disconnected','stopping','stopped'].includes(this.sessions.get(id).state)) return
         this.frames.observe(id, report.metadata)
         this.sessions.setState(id, 'running')
-      } else state(report.state)
+      } else state(report.state, true)
     })
     const crash = () => {
       state('error')
       void Promise.resolve().then(() => this.sessions.terminate(id)).catch(() => {})
     }
-    const navigation = (details: { isMainFrame: boolean; isSameDocument: boolean }) => { if (details.isMainFrame && !details.isSameDocument) state('starting') }
+    const navigation = (details: { isMainFrame: boolean; isSameDocument: boolean }) => { if (details.isMainFrame && !details.isSameDocument) state('starting', true) }
     contents.on('render-process-gone', crash)
     contents.on('did-start-navigation', navigation)
     return {
@@ -127,8 +136,10 @@ export class AutomationController {
     const info = this.sessions.requireLease(id, context.clientId)
     const source = this.source(id)
     if (info.state !== 'running') throw new AutomationFault('UNAVAILABLE', 'Session has not presented a frame')
-    return this.queue.automatic(info.deviceKey, context, async current => {
-      this.sessions.requireLease(id, current.clientId); this.source(id)
+    // This signal belongs to the original lease even if the same client starts again.
+    const signal = AbortSignal.any([context.signal, info.inputSignal])
+    return this.queue.automatic(info.deviceKey, { ...context, signal }, async current => {
+      this.source(id)
       const latest = await this.bridge.request(source.contents ?? source.window.webContents, 'metadata', current)
       checkContext(current)
       this.frames.observe(id, latest.metadata)

@@ -40,6 +40,35 @@ function fixture(deferClose = false, platform = 'win32') {
 }
 const state={status:'checking',productName:'Scrcpy Harmony',currentVersion:'1.0.4-dev.0'}
 
+test('language changes reach the active standalone window and stop when it closes', () => {
+  const f = fixture()
+  let language = 'en-US'
+  const settings = Object.assign(new EventEmitter(), { get: () => language })
+  const deps = {
+    electron: { app: {} },
+    '../../../main/lib/store': { getSettingsStore: () => settings },
+    '../../../main/window/update': f.api,
+    '../../common/i18n': { i18n: { locale() {} }, resolveLocale: value => value },
+    './util': { handleEvent() {} }, './window': { sendAll() {} },
+  }
+  const module = { exports: {} }
+  vm.runInNewContext(transformSync(fs.readFileSync('src/share/main/lib/language.ts', 'utf8'), { loader: 'ts', format: 'cjs' }).code, {
+    module, exports: module.exports, require: id => deps[id],
+  })
+  module.exports.init()
+  const select = value => { language = value; settings.emit('change', 'language') }
+  f.api.showUpdateWindow(state, () => {})
+  select('zh-CN')
+  select('en-US')
+  f.api.closeUpdateWindow()
+  select('zh-CN')
+  assert.deepEqual(f.events, [['updateLanguage', 'zh-CN'], ['updateLanguage', 'en-US']])
+  f.api.showUpdateWindow(state, () => {})
+  assert.equal(module.exports.get(), 'zh-CN')
+  select('en-US')
+  assert.equal(f.events.length, 3)
+})
+
 test('theme changes reach the standalone update window through the shared preload event', () => {
   const f = fixture()
   const settings = new EventEmitter()

@@ -18,16 +18,16 @@ export function getReleaseExecutor(updater: AppUpdater) {
 }
 
 const activeChecks = new Set<CancellationToken>()
-let scheduledCheck: CancellationToken | undefined
+let scheduledCheck: { token: CancellationToken; includePrerelease: boolean } | undefined
 
 // Register before AppUpdater's asynchronous staging/configuration work begins.
-export function beginReleaseCheck() {
+export function beginReleaseCheck(includePrerelease: boolean) {
   const token = new CancellationToken()
-  scheduledCheck = token
+  scheduledCheck = { token, includePrerelease }
   activeChecks.add(token)
   return () => {
     activeChecks.delete(token)
-    if (scheduledCheck === token) scheduledCheck = undefined
+    if (scheduledCheck?.token === token) scheduledCheck = undefined
     token.dispose()
   }
 }
@@ -53,8 +53,8 @@ export class ReleaseProvider extends GitHubProvider {
 
   async getLatestVersion() {
     // Changes made while a check is running apply to the next check.
-    const includePrerelease = this.includePrerelease()
-    const token = scheduledCheck || new CancellationToken()
+    const includePrerelease = scheduledCheck?.includePrerelease ?? this.includePrerelease()
+    const token = scheduledCheck?.token ?? new CancellationToken()
     if (token.cancelled) throw new CancellationError()
     activeChecks.add(token)
     const timer = setTimeout(() => token.cancel(), 30_000)

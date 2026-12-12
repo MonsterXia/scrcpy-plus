@@ -65,6 +65,10 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 应用工具通过 `getBundles` 返回包名及设备作用域，进程工具通过 `getProcesses` 返回进程行及同类型作用域。应用详情和设备写入沿用发起操作时的作用域。HarmonyOS 使用 HDC 连接代际，并在 Shell 就绪或 HAP 暂存后、实际派发前验证。Android 使用 Package Manager 用户 ID，APK 上传前固定用户，派发时再核对。桌面 HarmonyOS 应用枚举和 Shell 写入以设备退出状态作为完成证据。
 
+同批 APK 共用一个 Android 用户。Android 应用页激活时由该页接管窗口拖放，拖放与文件选择沿用清单的 `androidUserId`，尚未取得清单用户时不派发，其他主窗口入口通过 `android:getInstallUser` 获取，投屏页面用 `nativeMirrorInstallUser` 读取所属后端用户。向 `installBundle` 或 `nativeMirrorInstallApk` 传入固定用户，遇到 `user-changed` 停止剩余批次。`discoverAndroid()` 返回 `targets`、`partial` 与 `canConfirmAbsence`，仅凭部分来源的枚举结果不能断定另一个来源的投屏已经离线。
+
+鸿蒙 `hdckit.Client.trackTargets` 可在每轮开始时取得发布清单的回调，与手动查询共用 `hdc.ts` 的枚举顺序。手动枚举须先等跟踪通道就绪，单次等待上限为 5 秒。跟踪握手失败、超时或断线均撤销旧路由。自动化工具按发现代际绑定 HDC 路由并重新核对派发。投屏输入把原租约信号合入排队操作，释放时中止未派发的输入，触点清理单独处理。Android 和鸿蒙适配器声明 `reportsDispatch` 后，须在首次设备写入前同步调用 `onDispatch`，回调抛错必须阻止写入。这样在派发前释放租约不会锁住其他所有者，派发后丢失确认仍隔离队列。鸿蒙首帧绘制后才接受同一指针的手势。画面聚焦时 Tab 发给设备，Shift+Tab 返回本机工具按钮。
+
 Android 与 USB iOS 原生投屏通过 `nativeMirrorAck(sequence, painted)` 区分已消费的码流包与已绘制画面。Android 等待首张绘制帧后进入运行。ReplayKit 等待首张绘制视频后才从 PNG 预览切换。两条路径均为首帧等待设有截止。
 
 原生右键菜单由 `src/share/main/lib/contextMenu.ts` 接收 `showContextMenu`。普通窗口就地弹出菜单，镜像视图使用当前宿主和视图偏移。选中项的 `clickContextMenu` 只发给原发起页面。调用点、分发范围和 Windows 验收见[桌面菜单 IPC 记录](../../../../docs/maintenance/desktop-context-menu-migration.md)。
@@ -284,6 +288,8 @@ Android 投屏通过独立的 scrcpy 会话 ID 和临时 JAR 路径启动。`And
 ## iOS USB WDA / ReplayKit
 
 iPhone 设置的 Apple 登录由 `src/main/lib/ios-provisioning/manager.ts` 维护状态，窗口轮询 `iosSetup(status)`。登录请求持续到认证结束；验证码、重发及切换渠道通过独立 IPC 回复同一个签名进程。`challenge` 等待用户，`verifying` / `sending` 等待服务；`helper.ts` 分别计时。认证失败保留可重试的登录态，只向界面传已知错误码，不传服务端原文。
+
+团队选择和设备绑定在配置持久化后才生效。更新已有绑定前先写 `installPending`，启动时暂停仍待确认的自动续期。WDA 由签名器按次分配唯一上传目录，主进程通过 `SCRCPY_PLUS_WDA_STAGING` 传入分设备的日志目录。详见[签名链记录](../../../../docs/maintenance/ios-signing-migration.md)。
 
 Android 和 USB iOS 共用的 `native-mirror` 窗口显式启用 Electron 的 `webSecurity`，以便本地页面使用 WebCodecs 解码 H.264。
 

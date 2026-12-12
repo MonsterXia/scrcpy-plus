@@ -55,6 +55,7 @@ test('main-process language selection respects persisted choices and resolves sy
         if (id.endsWith('/i18n')) return common
         if (id === 'electron') return { app: { getLocale: () => system } }
         if (id === './window') return { sendAll() {} }
+        if (id === '../../../main/window/update') return { notifyUpdateWindowLanguage() {} }
         if (id === './util') return { handleEvent: (key, fn) => { handlers[key] = fn } }
         if (id.endsWith('/log')) return () => ({ info() {} })
         throw new Error(id)
@@ -131,6 +132,7 @@ test('saved language changes update main translations and broadcast resolved loc
       if (id === 'electron') return { app: { getLocale: () => 'zh-Hans-CN' } }
       if (id === './util') return { handleEvent() {} }
       if (id === './window') return { sendAll: (...args) => events.push(args) }
+      if (id === '../../../main/window/update') return { notifyUpdateWindowLanguage() {} }
       if (id.endsWith('/log')) return () => ({ info() {} })
       throw new Error(id)
     },

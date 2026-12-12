@@ -76,7 +76,8 @@ export class AutomationFrameBridge {
         settled = true; clearTimeout(timer); context.signal.removeEventListener('abort', onAbort); this.pending.delete(requestId)
         if (error) reject(error); else resolve(result!)
       }
-      const onAbort = () => finish(new AutomationFault('CANCELLED', 'Frame request cancelled'))
+      const onAbort = () => finish(context.signal.reason instanceof AutomationFault
+        ? context.signal.reason : new AutomationFault('CANCELLED', 'Frame request cancelled'))
       const timer = setTimeout(() => finish(new AutomationFault('TIMEOUT', 'Frame request timed out')), Math.max(1,context.deadline-Date.now()))
       this.pending.set(requestId, { owner: contents, method, finish })
       context.signal.addEventListener('abort', onAbort, { once: true })

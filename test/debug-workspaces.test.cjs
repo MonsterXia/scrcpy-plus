@@ -225,6 +225,44 @@ test('process stop is bound to the originating device and selected PID survives 
   assert.deepEqual(stopped, [])
 })
 
+test('process resets the real grid and stale confirmation on inactivity and failed refresh', async t => {
+  let failed = false
+  const stopped = []
+  const f = await fixture(t, 'process/Process', { store: processStore(), main: {
+    getBundles: async () => ['com.example.app'],
+    getProcesses: async () => {
+      if (failed) throw new Error('lost process snapshot')
+      return processes
+    },
+    stopBundle: async (...args) => stopped.push(args),
+  } })
+  const row = () => f.host.querySelector('[data-process-pid="1"]')
+  const select = async () => {
+    await act(async () => row().click())
+    assert.ok(row().classList.contains('luna-data-grid-selected'))
+    assert.equal(button(f.host, 'stop').disabled, false)
+  }
+  const cleared = () => {
+    assert.ok(!row().classList.contains('luna-data-grid-selected'))
+    assert.equal(button(f.host, 'stop').disabled, true)
+    assert.equal(f.host.querySelector('[data-confirm-accept]'), null)
+  }
+  await select()
+  await act(async () => button(f.host, 'stop').click())
+  assert.ok(f.host.querySelector('[data-confirm-accept]'))
+  for (const panel of ['shell', 'process']) {
+    await act(async () => runInAction(() => { f.store.panel = panel }))
+    cleared()
+  }
+  await select()
+  for (failed of [true, false]) {
+    await act(async () => button(f.host, 'refresh').click())
+    cleared()
+  }
+  await select()
+  assert.deepEqual(stopped, [])
+})
+
 test('process refresh clears a reused PID and refreshes the Harmony bundle inventory', async t => {
   const store = processStore()
   runInAction(() => { store.process.onlyBundle = true })

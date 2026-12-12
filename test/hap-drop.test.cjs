@@ -7,6 +7,10 @@ const { JSDOM } = require('jsdom')
 const { isObservable, observable, runInAction } = require('mobx')
 const dom = new JSDOM('<body></body>')
 global.window = dom.window; global.document = dom.window.document
+global.IS_REACT_ACT_ENVIRONMENT = true
+const { load, React } = require('./helpers/workspace-renderer.cjs')
+const { createRoot } = require('react-dom/client')
+const { act } = React
 
 const utilSource = transformSync(fs.readFileSync('src/renderer/lib/util.ts', 'utf8'), {
   loader: 'ts',
@@ -26,14 +30,15 @@ function fixture(overrides = {}) {
       },
     },
     main: {
-      installBundle: async (...args) => { installs.push(args) },
+      installBundle: async (...args) => { installs.push(structuredClone(args)) },
+      getAndroidInstallUser: async () => '12',
       showOpenDialog: async options => {
         dialogs.push(structuredClone(options))
         return { canceled: true, filePaths: [] }
       },
       ...overrides,
     },
-    require: name => name === 'common/util' ? { t: (key, args) => key + (args?.path || '') }
+    require: name => name === 'common/util' ? { t: (key, args) => key + (args?.path || args?.name || '') }
       : name === 'share/renderer/lib/util' ? { notify: (...args) => notifications.push(structuredClone(args)) } : require(name),
   })
   return { util: box.exports, notifications, installs, resolvedFiles, dialogs }
@@ -58,7 +63,7 @@ test('unreadable files do not prevent a later APK from installing', async () => 
   const files = [{ unreadable: true }, { nativePath: '/tmp/ignore.hap' }, { nativePath: '/tmp/good.APK' }, { unreadable: true }]
   assert.equal(await util.installDroppedBundles('android:usb', files), true)
   assert.deepEqual(resolvedFiles, files)
-  assert.deepEqual(installs, [['android:usb', '/tmp/good.APK']])
+  assert.deepEqual(installs, [['android:usb', '/tmp/good.APK', { androidUserId: '12' }]])
   assert.deepEqual(notifications, [
     ['installDropReadFailed', { icon: 'error' }],
     ['bundleInstalling/tmp/good.APK', { icon: 'info' }],
@@ -135,11 +140,176 @@ test('explicit paths skip the chooser and a wholly failed batch returns false', 
   const paths = ['/tmp/first.apk', '/tmp/second.apk']
   assert.equal(await util.installBundles('android:usb', paths), false)
   assert.deepEqual(dialogs, [])
-  assert.deepEqual(attempted, paths.map(path => ['android:usb', path]))
+  assert.deepEqual(structuredClone(attempted), paths.map(path => ['android:usb', path, { androidUserId: '12' }]))
   assert.deepEqual(notifications.map(([message]) => message), [
-    'bundleInstalling/tmp/first.apk', 'installBundleErr',
-    'bundleInstalling/tmp/second.apk', 'installBundleErr',
+    'bundleInstalling/tmp/first.apk', 'apkInstallFailed/tmp/first.apk',
+    'bundleInstalling/tmp/second.apk', 'apkInstallFailed/tmp/second.apk',
   ])
+})
+
+for (const source of ['drop', 'chooser', 'catalog']) {
+  test(`APK ${source} binds one Android user and stops the batch on a switch`, async () => {
+    const paths = ['one.apk', 'two.apk', '<three>.apk']
+    const sent = [], attempts = []
+    let user = '12', reads = 0
+    const { util, notifications } = fixture({
+      getAndroidInstallUser: async () => { reads++; return user },
+      showOpenDialog: async () => {
+        if (source === 'chooser') user = '24'
+        return { filePaths: paths }
+      },
+      installBundle: async (_, path, scope) => {
+        attempts.push(scope.androidUserId)
+        if (user !== scope.androidUserId) return 'user-changed'
+        sent.push(user)
+        user = '24'
+      },
+    })
+    const result = source === 'drop'
+      ? await util.installDroppedBundles('android:usb', paths.map(nativePath => ({ nativePath })))
+      : await util.installBundles('android:usb', undefined, source === 'catalog' ? { androidUserId: user } : undefined)
+    assert.equal(reads, source === 'catalog' ? 0 : 1)
+    assert.equal(result, source !== 'chooser')
+    assert.deepEqual(attempts, source === 'chooser' ? ['12'] : ['12', '12'])
+    assert.deepEqual(sent, source === 'chooser' ? [] : ['12'])
+    assert.equal(notifications.at(-1)[0], 'apkUserChanged' + (source === 'chooser' ? 'one.apk, ' : '') + 'two.apk, &lt;three&gt;.apk')
+  })
+}
+
+test('an unavailable APK user prevents opening the chooser or installing', async () => {
+  const f = fixture({ getAndroidInstallUser: async () => { throw Error('unavailable') } })
+  assert.equal(await f.util.installBundles('android:usb'), false)
+  assert.deepEqual(f.dialogs, [])
+  assert.deepEqual(f.installs, [])
+  assert.deepEqual(f.notifications, [['installBundleErr', { icon: 'error' }]])
+})
+
+// Exercise the document listener with the real workspace and cached Applications panel.
+async function androidWorkspace(t) {
+  const target = { key: 'android:a', platform: 'android', connectionGeneration: 1 }
+  const store = observable({
+    target, overviewTarget: target, ready: true, panel: 'application', application: { sysBundle: false },
+    selectPanel(id) { this.panel = id },
+  })
+  const lists = [], reads = [], attempts = [], sent = [], notices = []
+  let user = '12'
+  const main = {
+    selectAndroidTools: async () => {},
+    getBundles: () => {
+      const pending = Promise.withResolvers()
+      lists.push(pending)
+      return pending.promise
+    },
+    getBundleInfos: async (_, names) => names.map(bundleName => ({ bundleName, label: bundleName })),
+    getAndroidInstallUser: async key => { reads.push(key); return user },
+    installBundle: async (key, path, scope) => {
+      attempts.push([key, path, scope.androidUserId, scope.connectionGeneration])
+      if (scope.androidUserId !== user) return 'user-changed'
+      sent.push(user)
+    },
+  }
+  const empty = () => null
+  const mocks = {
+    './store': store, '../../store': store,
+    'common/util': { t: key => key },
+    'share/renderer/lib/util': { notify: key => notices.push(key) },
+    'share/renderer/lib/contextMenu': empty,
+    './components/files/DeviceFiles': { __esModule: true, default: empty, DeviceFileRecoveryNotices: empty },
+    './components/workspace/DeviceSwitcher': empty,
+    './ApplicationCollection': ({ entries }) => entries.map(info => info.label).join(' '),
+    './BundleInfoModal': empty,
+  }
+  for (const name of [
+    'devices/Devices', 'overview/Overview', 'process/Process', 'shell/Shell', 'layout/Layout',
+    'screenshot/Screenshot', 'webview/Webview', 'hilog/Hilog', 'settings/SettingsContent',
+    'ios/IosDeviceTools', 'ios/IosWdaTools', 'ios/IosWebTools',
+  ]) mocks['./components/' + name] = empty
+  const App = load('src/renderer/main/App.tsx', mocks, {
+    main, preload: { getPathForFile: file => file.name },
+  }).default
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  t.after(async () => { await act(async () => root.unmount()); host.remove() })
+  await act(async () => root.render(React.createElement(App)))
+  return {
+    host, attempts, sent, reads, notices,
+    switchUser: id => { user = id },
+    catalog: (index, androidUserId, names = []) => act(async () => {
+      lists[index].resolve({ names, scope: { androidUserId } })
+    }),
+    go: panel => act(async () => host.querySelector('[data-navigation="' + panel + '"]').click()),
+    select: (key, connectionGeneration) => act(async () => runInAction(() => {
+      store.target = store.overviewTarget = { ...target, key, connectionGeneration }
+    })),
+    drop: (selector = 'main > header') => act(async () => {
+      const event = new window.Event('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'dataTransfer', { value: { files: [{ name: 'one.apk' }, { name: 'two.apk' }] } })
+      host.querySelector(selector).dispatchEvent(event)
+      assert.equal(event.defaultPrevented, true)
+    }),
+  }
+}
+
+test('window drops use the visible Android catalog user, even outside its panel, until navigation', async t => {
+  const f = await androidWorkspace(t)
+  await f.catalog(0, '12', ['example.app'])
+  assert.match(f.host.querySelector('[data-application]').textContent, /example\.app/)
+  f.switchUser('24')
+  await f.drop()
+  assert.deepEqual(f.sent, [])
+  assert.deepEqual(f.attempts, [['android:a', 'one.apk', '12', 1]])
+  assert.equal(f.notices.at(-1), 'apkUserChanged')
+  assert.deepEqual(f.reads, [])
+
+  await f.go('overview')
+  await f.drop()
+  assert.deepEqual(f.reads, ['android:a'])
+  assert.deepEqual(f.sent, ['24', '24'])
+  await f.go('application')
+  await f.drop('[data-application]')
+  assert.deepEqual(f.reads, ['android:a'])
+  assert.deepEqual(f.sent, ['24', '24'])
+  assert.equal(f.attempts.at(-1)[2], '12')
+})
+
+test('APK drops require a matching catalog across device changes, reconnection and empty lists', async t => {
+  const f = await androidWorkspace(t)
+  await f.drop()
+  assert.deepEqual(f.attempts, [])
+  assert.deepEqual(f.notices, ['installBundleErr'])
+  await f.catalog(0, '12')
+  await f.drop()
+  assert.deepEqual(f.sent, ['12', '12'])
+  f.switchUser('24')
+  await f.select('android:b', 1)
+  await f.drop()
+  await f.select('android:b', 2)
+  await f.catalog(1, '12')
+  await f.drop()
+  assert.equal(f.attempts.length, 2)
+  await f.catalog(2, '24')
+  await f.drop()
+  assert.deepEqual(f.attempts.slice(2), [
+    ['android:b', 'one.apk', '24', 2],
+    ['android:b', 'two.apk', '24', 2],
+  ])
+  assert.deepEqual(f.reads, [])
+})
+
+test('refreshing Applications clears the old APK user until the new catalog arrives', async t => {
+  const f = await androidWorkspace(t)
+  await f.catalog(0, '12')
+  f.switchUser('24')
+  await f.drop()
+  assert.deepEqual(f.attempts, [['android:a', 'one.apk', '12', 1]])
+  await act(async () => f.host.querySelector('[data-action="refresh"]').click())
+  await f.drop()
+  assert.equal(f.attempts.length, 1)
+  assert.equal(f.notices.at(-1), 'installBundleErr')
+  await f.catalog(1, '24')
+  await f.drop()
+  assert.deepEqual(f.sent, ['24', '24'])
+  assert.deepEqual(f.reads, [])
 })
 
 test('store writes snapshot MobX values and await the bridge', async () => {
@@ -230,7 +400,7 @@ test('window drop listener handles toolbar/empty descendants once and releases l
   const box = { exports: {} }
   vm.runInNewContext(transformSync(fs.readFileSync('src/renderer/lib/useHapDrop.ts', 'utf8'), { loader: 'ts', format: 'cjs' }).code, {
     module: box, exports: box.exports, document,
-    require: name => name === 'react' ? { useEffect: fn => { cleanup = fn() } }
+    require: name => name === 'react' ? { useLayoutEffect: fn => { cleanup = fn() } }
       : name === './util' ? { installDroppedBundles: (...args) => calls.push(args) } : require(name),
   })
   box.exports.default('first-device')

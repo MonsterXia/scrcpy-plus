@@ -28,9 +28,9 @@ export declare class AdbDaemonSocketController implements AdbDaemonSocketInfo, A
     get closed(): Promise<undefined>;
     get socket(): AdbDaemonSocket;
     constructor(options: AdbDaemonSocketInit);
-    enqueue(data: Uint8Array): Promise<void>;
+    enqueue(data: Uint8Array): Promise<boolean>;
     ack(bytes: number): void;
-    close(): Promise<void>;
+    close(remote?: boolean): Promise<void>;
     dispose(): void;
 }
 /**

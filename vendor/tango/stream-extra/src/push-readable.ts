@@ -123,9 +123,9 @@ export class PushReadableStream<T> extends ReadableStream<T> {
                 return false;
             }
 
-            if (controller.desiredSize === null) {
-                // `desiredSize` being `null` means the stream is in error state,
-                // `controller.enqueue` will throw an error for us.
+            if (stopped || controller.desiredSize === null) {
+                // A task queued behind a stalled enqueue can start after
+                // close. desiredSize is then zero and no pull will wake it.
                 controller.enqueue(chunk);
                 // istanbul ignore next
                 throw new Error("unreachable");

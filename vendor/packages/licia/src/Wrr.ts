@@ -21,8 +21,18 @@ declare class Wrr {
     next(): any
 }
 
-type Peer = { val: any; weight: number }
+type Peer = { val: any; weight: number; units: number }
 type State = Wrr & { _peers: Peer[]; _i: number; _cw: number; _maxS: number; _gcdS: number; _reset(): void }
+
+// Preserve the integer scheduler's order. Fractional weights must be exact
+// multiples of one millionth and fit in safe integers after scaling.
+function units(weight: number, scale: number) {
+    const value = Math.round(weight * scale)
+    if (value > 9007199254740991 || value / scale !== weight) {
+        throw new RangeError('Weight must fit safe integer units with at most six decimal places')
+    }
+    return value
+}
 
 function lookup(peers: Peer[], size: number, value: any): Peer | undefined {
     for (let index = 0; index < size; index++) {
@@ -39,8 +49,14 @@ const WrrConstructor = Class({
         }
         const peers = this._peers
         const existing = lookup(peers, this.size, val)
+        // Validate all peers before mutating the current rotation.
+        const fractional = weight % 1 !== 0 || peers.some(peer => peer !== existing && peer.weight % 1 !== 0)
+        const scale = fractional ? 1000000 : 1
+        const next = units(weight, scale)
+        const scaled = peers.map(peer => peer === existing ? next : units(peer.weight, scale))
+        peers.forEach((peer, i) => { peer.units = scaled[i] })
         if (existing) existing.weight = weight
-        else peers.push({ val, weight })
+        else peers.push({ val, weight, units: next })
         this._reset()
     },
     get(this: State, val: any) {
@@ -62,7 +78,7 @@ const WrrConstructor = Class({
                 if (this._cw <= 0) this._cw = this._maxS
             }
             if (this._cw === 0) return undefined
-            if (peers[this._i].weight >= this._cw) return peers[this._i].val
+            if (peers[this._i].units >= this._cw) return peers[this._i].val
         }
     },
     clear(this: State) {
@@ -72,7 +88,7 @@ const WrrConstructor = Class({
     _reset(this: State) {
         const peers = this._peers
         this.size = peers.length
-        const weights = map(peers, (peer: Peer) => peer.weight)
+        const weights = map(peers, (peer: Peer) => peer.units)
         this._i = -1
         this._cw = 0
         this._maxS = max.apply(null, weights)

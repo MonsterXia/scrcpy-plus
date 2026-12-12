@@ -47,7 +47,13 @@ async function filesUnder(directory, rejectLinks = false) {
     path.relative(directory, path.join(entry.parentPath, entry.name)).split(path.sep).join('/')).sort()
 }
 const installedRenderer = new Map()
-for (const entry of asar.listPackage(archive)) {
+const entries = asar.listPackage(archive)
+// Old display fixtures and local diagnostics must never accompany the renderer.
+const roots = new Set(entries.map(entry => entry.slice(1).split(path.sep)[0]))
+assert.deepEqual(roots, new Set([
+  'main', 'preload', 'renderer', 'node_modules', 'package.json', 'LICENSE', 'THIRD_PARTY_NOTICES.txt',
+]), 'Unexpected desktop ASAR contents')
+for (const entry of entries) {
   const file = entry.slice(1).split(path.sep).join('/')
   const stat = asar.statFile(archive, entry.slice(1), false)
   if (file.startsWith('renderer/')) assert.ok(!('link' in stat), 'Unexpected renderer link: ' + file)

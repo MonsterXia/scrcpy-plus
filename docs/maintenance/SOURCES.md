@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-12 用户要求并行修复 [PR #332](https://github.com/MonsterXia/scrcpy-plus/pull/332) 记录的问题。以合入审查报告的 `2935de16` 为修复起点。四个会话分别处理主进程与构建、桌面、设备和依赖库，合并验证见[逐项修复记录](code-review-2026-12-12/fixes.md)和[主 Runbook](../../RUNBOOK.md#全量代码审查2026-12-12)。
+
 2026-12-12 用户要求自动完成所有批次的全量代码审查并形成文档。基线为 `master` 的 `40db0801`。见[审查总表及五个专题](code-review-2026-12-12/README.md)、[验证记录](code-review-2026-12-12/validation.md)、[逐文件清单](code-review-2026-12-12/coverage.tsv)和[主 Runbook](../../RUNBOOK.md#全量代码审查2026-12-12)。
 
 2026-12-11 用户要求规划并发布下一个开发版本。以上一版 [dev.6](../releases/prereleases.md#v105-dev6) 为起点，[dev.7 已发布](../releases/prereleases.md#v105-dev7)。[主 Runbook](../../RUNBOOK.md#开发预发布-v105-dev72026-12-11)记录了验证范围与后续事项。

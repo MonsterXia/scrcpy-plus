@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use idevice::usbmuxd::{Connection, UsbmuxdAddr};
+use idevice::{IdeviceService, afc::AfcClient, installation_proxy::InstallationProxyClient};
 use isideload::anisette::{AnisetteClientInfo, remote_v3::RemoteV3AnisetteProvider};
 use isideload::auth::apple_account::{
     AppToken, AppleAccount, TwoFactorCallbackParams, TwoFactorCallbackResponse,
@@ -15,7 +16,7 @@ use isideload::dev::developer_session::{DeveloperSession, DevicesApi, TeamsApi};
 use isideload::sideload::{
     SideloaderBuilder,
     builder::{ExtensionsBehavior, ExtensionsBehaviorSelection, MaxCertsBehavior},
-    install::install_app,
+    install::install_staged,
 };
 use isideload::util::{
     callbacks::{ExtensionsBehaviorCallbackBox, MaxCertsCallbackBox},
@@ -409,7 +410,16 @@ async fn install(
     let transfer = async {
         emit(json!({"event":"install-ready"}))?;
         permission_to_install(read()?)?;
-        install_app(&usb, &signed, |_| {}).await
+        let journal = std::env::var_os("SCRCPY_PLUS_WDA_STAGING");
+        let mut afc = AfcClient::connect(&usb).await?;
+        install_staged(
+            &mut afc,
+            InstallationProxyClient::connect(&usb),
+            &signed,
+            |_| {},
+            journal.as_deref().map(Path::new),
+        )
+        .await
     }
     .await;
     let _ = std::fs::remove_dir_all(signed);

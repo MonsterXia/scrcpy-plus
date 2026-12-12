@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { readPorts, portAcknowledgement } from 'hdckit/dist/hdc/portMapping'
 import type { DeviceClient } from './serverPort'
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
 import type { DevicePortMapping } from '../../../common/types'
@@ -20,20 +21,10 @@ async function inventory(key: string, direction: Direction, context?: DeviceOper
     const rows = await (direction === 'Forward' ? target.listForwards() : target.listReverses())
     return rows.map(({ local, remote }) => ({ local, remote }))
   }
-  const listing = (await request(key, context, ['fport', 'ls'])).trim()
-  if (!listing || listing === '[Empty]') return []
-
-  const mappings: DevicePortMapping[] = []
-  for (const line of listing.split(/\r?\n/)) {
-    if (!line.trim()) continue
-    const match = /^(\S+)\s+(\S+)\s+(\S+)\s+\[(Forward|Reverse)\]$/.exec(line.trim())
-    if (!match) throw Error('Invalid port listing')
-    const [, device, source, destination, kind] = match
-    if (device === key && kind === direction) {
-      mappings.push(kind === 'Forward' ? { local: source, remote: destination } : { remote: source, local: destination })
-    }
-  }
-  return mappings
+  const listing = await request(key, context, ['fport', 'ls'])
+  return readPorts(listing, direction === 'Reverse')
+    .filter(row => row.target === key)
+    .map(({ local, remote }) => ({ local, remote }))
 }
 
 export function listForwards(key: string, context?: DeviceOperationContext) {
@@ -52,9 +43,9 @@ async function change(action: Mutation, key: string, source: string, destination
     return
   }
   const remove = action === 'removeForward' || action === 'removeReverse'
-  const args = remove ? ['fport', 'rm'] : [action === 'forward' ? 'fport' : 'rport']
-  const response = await request(key, context, [...args, source, destination])
-  if (!(remove ? /\bsuccess\b/i : /\bOK\b/i).test(response) || /^\s*\[Fail\]/im.test(response)) {
+  const operation = remove ? 'fport rm' : action === 'forward' ? 'fport' : 'rport'
+  const response = await request(key, context, [...operation.split(' '), source, destination])
+  if (!portAcknowledgement(response, operation, source, destination).accepted) {
     throw Error('Port operation success was not confirmed')
   }
 }

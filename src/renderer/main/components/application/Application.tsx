@@ -5,6 +5,7 @@ import type { IAppDeviceScope, IBundleInfo } from 'common/types'
 import { t } from 'common/util'
 import contextMenu from 'share/renderer/lib/contextMenu'
 import { notify } from 'share/renderer/lib/util'
+import useHapDrop from '../../../lib/useHapDrop'
 import { installBundles } from '../../../lib/util'
 import store from '../../store'
 import { PannelLoading } from '../common/loading'
@@ -54,7 +55,12 @@ export default observer(function Application() {
     setDetail(undefined)
     setPending(undefined)
   }, [])
-  const catalog = useApplicationCatalog(device, generation, android, store.panel === 'application', dismiss)
+  const active = store.panel === 'application'
+  const catalog = useApplicationCatalog(device, generation, android, active, dismiss)
+  useHapDrop(device, generation, {
+    enabled: active && android,
+    catalogUserId: catalog.scope?.androidUserId ?? null,
+  })
   const query = search.trim().toLowerCase()
   const matches = useCallback((info: IBundleInfo) =>
     info.label.toLowerCase().includes(query) || info.bundleName.toLowerCase().includes(query), [query])
@@ -158,7 +164,7 @@ export default observer(function Application() {
     <div className={Style.surface} ref={surface} inert={blocked} aria-hidden={blocked || undefined}>
       <header className={Style.heading}>
         <div><h1>{t('application')}</h1><p>{t('applicationDescription')}</p></div>
-        <button className={Style.primary} type="button" data-action="add" disabled={!device}
+        <button className={Style.primary} type="button" data-action="add" disabled={!device || (android && !catalog.scope?.androidUserId)}
           onClick={() => {
             if (device) void installBundles(device, undefined, catalog.scope ?? { connectionGeneration: generation })
           }}>

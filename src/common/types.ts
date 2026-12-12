@@ -53,7 +53,8 @@ export interface NativeMirrorFrame {
 }
 export type IpcNativeMirrorInfo = () => Promise<NativeMirrorInfo>
 export type IpcNativeMirrorOpen = (restart?: boolean) => Promise<void>
-export type IpcNativeMirrorInstallApk = (filePath: string) => Promise<void>
+export type InstallResult = void | 'user-changed'
+export type IpcNativeMirrorInstallApk = (filePath: string, androidUserId: string) => Promise<InstallResult>
 export type IpcNativeMirrorVideo = (enabled: boolean, reason?: 'decode-error') => Promise<void>
 export type IpcNativeMirrorInput = (input: NativeMirrorInput) => Promise<void>
 export type IpcNativeMirrorAck = (sequence: number, painted?: boolean) => Promise<void>
@@ -134,7 +135,7 @@ export interface IAppDeviceScope {
   androidUserId?: string
 }
 export type IpcGetBundles = DeviceRequest<{ names: string[]; scope: IAppDeviceScope }, [system?: boolean, scope?: IAppDeviceScope]>
-export type IpcInstallBundle = DeviceRequest<void, [filePath: string, scope?: IAppDeviceScope]>
+export type IpcInstallBundle = DeviceRequest<InstallResult, [filePath: string, scope?: IAppDeviceScope]>
 export type IpcGetBundleInfos = DeviceRequest<IBundleInfo[], [bundleNames: string[], scope?: IAppDeviceScope]>
 export type IpcStartBundle = DeviceRequest<void, [bundleName: string, ability: string, scope?: IAppDeviceScope]>
 export type IpcStopBundle = DeviceRequest<void, [bundleName: string, scope?: IAppDeviceScope]>

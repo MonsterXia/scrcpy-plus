@@ -69,3 +69,18 @@ test('repair after late authorization inspects only the device binding when the 
  assert.equal(calls.length,1)
  assert.equal(calls[0].bundleId,phone.bundleId)
 })
+
+test('startup and automatic renewal respect an interrupted installation persisted on disk', async () => {
+  const udid = '01234567', teamId = 'TEAM123456'
+  const binding = { teamId, bundleId: 'io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner.' + teamId, installPending: true }
+  const calls = []
+  const api = fixture(async request => {
+    calls.push(request.op)
+    if (request.op === 'account') return { authenticated: true, teams: [{ id: teamId }] }
+    throw Error('unexpected device request')
+  }, { devices: { [udid]: binding } })
+  await api.renewIos([udid])
+  await assert.rejects(api.prepareManagedIos(udid), /binding-unconfirmed/)
+  assert.equal((await api.iosSetup(udid, { action: 'status' })).error, 'binding-unconfirmed')
+  assert.deepEqual(calls, ['account'])
+})

@@ -456,3 +456,32 @@ test('a headless capture refuses foreign WDA sessions and never deletes them', a
   await f.mirror.close()
   assert.deepEqual(f.calls.map(call => call.path), ['/status'])
 })
+
+for (const rotation of [90, 180]) test('ReplayKit startup rejects a preview rotation of ' + rotation + ' degrees', async t => {
+  const configured = Promise.withResolvers(), firstPaint = Promise.withResolvers()
+  const stops = []
+  const video = class {
+    constructor(_client, _session, geometry) { this.geometry = geometry }
+    async start() { configured.resolve(); await firstPaint.promise }
+    async close() { stops.push(this.geometry.rotation); firstPaint.resolve() }
+  }
+  const f = fixture(t, { video, model: 'iPhone14,5', screenshot(angle) {
+    if (angle % 180 === 0) return png
+    const changed = Buffer.from(png)
+    changed.writeUInt32BE(png.readUInt32BE(20), 16)
+    changed.writeUInt32BE(png.readUInt32BE(16), 20)
+    return changed
+  } })
+  await f.start()
+  const transition = assert.rejects(f.mirror.setVideo(true), { code: 'IOS_VIDEO_GEOMETRY_CHANGED' })
+  await configured.promise
+  f.rotate(rotation)
+  if (rotation === 180) firstPaint.resolve() // Changes before the next preview also require validation.
+  await transition
+  assert.deepEqual(stops, [0])
+  assert.equal(f.states.includes('video'), false)
+  assert.equal(f.states.at(-1), 'video-error')
+  assert.equal(f.frames.at(-1).rotation, rotation)
+  await f.mirror.setVideo(true)
+  assert.equal(f.states.at(-1), 'video')
+})

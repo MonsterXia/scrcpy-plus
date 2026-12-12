@@ -4,6 +4,8 @@
 
 ## 从源码交付共享库
 
+2026-12-12 修复 [BUILD-02](code-review-2026-12-12/delivery.md)。保留 30 个上游归档成员，随包的 `rebuild-libusb.py` 仅对 Windows 编译输入应用根集线器指针表清零补丁。LLVM-MinGW 20250114 UCRT 重建原始 DLL 的摘要与旧清单一致。修复后连续两次构建的 SHA-256 均为 `08ffa236129f7d2812f4967595cb292f46d742c3833c34a14ec7c5b18ae07137`，90 个 `libusb_*` 导出名与旧版相同。[分配失败回归](../../test/host-libusb.test.cjs)在主机编译实际补丁后的分配函数和析构函数，覆盖两次分配分别失败及成功三种情形。[Windows 托管机验证](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48925597495)已确认 HDC 加载新 DLL 并枚举空清单。下文的安装证据属于先前版本，新 DLL 仍需在 Windows 实机验证 USB 设备枚举、分配失败清理和安装升级。
+
 [交付材料](../../vendor/harmony-host/libusb/)包含三份由本项目编译的共享库、实际使用的 30 个源码归档成员（含配置、AUTHORS 与 COPYING）、离线重建脚本和替换说明。源码取自下述 OpenHarmony 修订，各目标重复构建两次均逐字节相同，90 个公开 `libusb_*` 名称分别与历史镜像一致。工具链和系统 SDK 见[随包说明](../../vendor/harmony-host/libusb/libusb-README.md)，产物摘要见[新库清单](../../vendor/harmony-host/libusb/manifest.json)。
 
 - Windows x64 的初始化器在已验证的私有解包目录替换 DLL 并加入源码材料，再原子安装。build、pack 验证实际缓存和暂存摘要；使用旧缓存的开发者需重跑 `npm run init`。

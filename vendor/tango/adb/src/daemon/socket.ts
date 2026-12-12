@@ -45,6 +45,8 @@ export class AdbDaemonSocketController
 
     readonly #readable: ReadableStream<Uint8Array>;
     #readableController!: PushReadableStreamController<Uint8Array>;
+    #lastEnqueue?: Promise<boolean>;
+    #readEnded = false;
     get readable() {
         return this.#readable;
     }
@@ -84,6 +86,10 @@ export class AdbDaemonSocketController
 
         this.#readable = new PushReadableStream((controller) => {
             this.#readableController = controller;
+            controller.abortSignal.addEventListener("abort", () => {
+                // The peer won't receive any more ACKs after cancellation.
+                void this.close().catch(() => {});
+            });
         });
 
         this.writable = new MaybeConsumable.WritableStream<Uint8Array>({
@@ -113,9 +119,15 @@ export class AdbDaemonSocketController
         this.#availableWriteBytes = options.availableWriteBytes;
     }
 
+    #checkWritable() {
+        this.#writableController.signal.throwIfAborted();
+        if (this.#closed) throw new Error("ADB socket closed");
+    }
+
     async #writeChunk(data: Uint8Array) {
         const length = data.length;
         while (this.#availableWriteBytes < length) {
+            this.#checkWritable();
             // Only one lock is required because Web Streams API guarantees
             // that `write` is not reentrant.
             const resolver = new PromiseResolver<void>();
@@ -126,7 +138,7 @@ export class AdbDaemonSocketController
                 this.#availableWriteBytesChanged = undefined;
             }
         }
-        if (this.#closed) throw new Error("ADB socket closed");
+        this.#checkWritable();
 
         if (this.#availableWriteBytes === Infinity) {
             this.#availableWriteBytes = -1;
@@ -140,10 +152,32 @@ export class AdbDaemonSocketController
             this.remoteId,
             data,
         );
+        this.#checkWritable();
     }
 
-    async enqueue(data: Uint8Array) {
-        await this.#readableController.enqueue(data);
+    async enqueue(data: Uint8Array): Promise<boolean> {
+        if (this.#closed) return false;
+        this.#lastEnqueue = this.#readableController.enqueue(data);
+        try {
+            return (await this.#lastEnqueue) && !this.#closed;
+        } catch (error) {
+            // A local close may race an enqueue queued behind backpressure.
+            if (this.#closed) return false;
+            throw error;
+        }
+    }
+
+    #endRead(drain: boolean) {
+        if (this.#readEnded) return;
+        this.#readEnded = true;
+        // PushReadableStream serializes enqueues. A remote CLSE follows all
+        // received WRTEs, but neither other sockets nor closed wait for a read.
+        if (drain && this.#lastEnqueue) {
+            const finish = () => this.#readableController.close();
+            void this.#lastEnqueue.then(finish, finish);
+        } else {
+            this.#readableController.close();
+        }
     }
 
     public ack(bytes: number) {
@@ -160,8 +194,9 @@ export class AdbDaemonSocketController
         return true;
     }
 
-    async close(): Promise<void> {
+    async close(remote = false): Promise<void> {
         if (!this.#stopWriting()) return;
+        this.#endRead(remote);
         await this.#dispatcher.sendPacket(
             AdbCommand.Close,
             this.localId,
@@ -172,7 +207,7 @@ export class AdbDaemonSocketController
 
     dispose() {
         this.#stopWriting();
-        this.#readableController.close();
+        this.#endRead(false);
         this.#closedPromise.resolve(undefined);
     }
 }

@@ -9,8 +9,8 @@ import { createIosTools } from './adapters/iosTools'
 import { harmonyWebTools } from './adapters/webTools'
 import { createUsbPorts } from './adapters/usbPorts'
 import { createDeviceToolHandlers } from './adapters/harmonyTools'
-import { automationHostEndpoint, automationShell, captureDeviceJpeg, getOverview } from '../lib/hdc'
-import { getProcesses } from '../lib/hdc/base'
+import { automationShell, captureDeviceJpeg, getOverview } from '../lib/hdc'
+import { bindHdcRoute, getProcesses } from '../lib/hdc/base'
 import { getBundles, getBundleInfos, getTopBundle, startBundle, stopBundle, installBundle, uninstallBundle, cleanBundleData, cleanBundleCache } from '../lib/hdc/bundle'
 import { getMergedMirrorWindow } from '../window/mergedMirrors'
 import { captureMergedWindow } from './mergedCapture'
@@ -58,8 +58,10 @@ export function createAutomationRuntime(instanceId: string, version: string) {
         const endpoint = captureInputEndpoint()
         const backend = harmonyInput(lease,size,{
           size: () => waitForRead(current, () => lease.driver.getDisplaySize()),
-          text: (text,signal) => sendScreencastInput(key,{type:'text',text},endpoint,signal),
-          key: (name,signal) => systemKeys[name] ? sendScreencastSystemKey(key,systemKeys[name],endpoint,signal) : sendScreencastInput(key,{type:'keys',keys:[typingKeys[name]]},endpoint,signal),
+          text: (text,signal,onDispatch) => sendScreencastInput(key,{type:'text',text},endpoint,signal,onDispatch),
+          key: (name,signal,onDispatch) => systemKeys[name]
+            ? sendScreencastSystemKey(key,systemKeys[name],endpoint,signal,onDispatch)
+            : sendScreencastInput(key,{type:'keys',keys:[typingKeys[name]]},endpoint,signal,onDispatch),
         },geometry)
         // Harmony wheel deltas are emulated by a 250 ms finger swipe, clamped
         // within the selected screenshot. Positive deltas move the finger right/down.
@@ -95,11 +97,16 @@ export function createAutomationRuntime(instanceId: string, version: string) {
   })
   const usbPorts = createUsbPorts()
   const iosWorkspace = createIosTools()
-  const tools = createDeviceToolHandlers({ snapshot: captureDeviceJpeg, layout: dumpWindowHierarchy, logs: captureHilog, captureHost: (key,args,c,d,m) => captureHostOutput(automationHostEndpoint(),key,args,c,d,m), ports: {
+  const tools = createDeviceToolHandlers({
+    bindRoute(target) {
+      if (!Number.isSafeInteger(target.connectionGeneration)) throw new AutomationFault('UNAVAILABLE', 'Device connection is unavailable')
+      return bindHdcRoute(target.key, target.connectionGeneration)
+    },
+    snapshot: captureDeviceJpeg, layout: dumpWindowHierarchy, logs: captureHilog, captureHost: (key,args,c,d,m,endpoint) => captureHostOutput(endpoint,key,args,c,d,m), ports: {
     list: (key,reverse,c) => reverse ? ports.listReverses(key,c) : ports.listForwards(key,c),
     add: (key,local,remote,reverse,c) => reverse ? ports.reverse(key,remote,local,c) : ports.forward(key,local,remote,c),
     remove: (key,local,remote,reverse,c) => reverse ? ports.removeReverse(key,remote,local,c) : ports.removeForward(key,local,remote,c),
-  }, discover: getDevices, shell: automationShell, host: (key,args,context) => runHostCommand(automationHostEndpoint(),key,args,context), writeApp: async(action,key,p,context) => {
+  }, discover: getDevices, shell: automationShell, host: (key,args,context,endpoint) => runHostCommand(endpoint,key,args,context), writeApp: async(action,key,p,context) => {
     switch(action) {
       case 'start': return startBundle(key,p.bundle as string,p.ability as string,context)
       case 'stop': return stopBundle(key,p.bundle as string,context)

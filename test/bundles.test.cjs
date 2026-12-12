@@ -480,6 +480,7 @@ test('Harmony shell writes preserve cancellation and unknown outcomes without re
   const calls = []
   let reply
   const handlers = createDeviceToolHandlers({
+    bindRoute: () => ({ signal: new AbortController().signal, assertCurrent() {} }),
     discover: async () => ({ targets: [{ key: 'DEVICE_TEST', platform: 'harmony', state: 'ready' }], errors: [] }),
     shell: async (key, command) => {
       calls.push([key, command])

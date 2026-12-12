@@ -36,6 +36,16 @@ output.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory() as tmp:
     with zipfile.ZipFile(source) as archive:
         archive.extractall(tmp)
+    if args.target == "win-x64":
+        # Scrcpy Plus, 2026-12-12: the destructor visits the first slot even
+        # when the subsequent root hub descriptor allocation fails.
+        winusb = Path(tmp, "libusb/os/windows_winusb.c")
+        original = winusb.read_bytes()
+        before = b"priv->config_descriptor = malloc(sizeof(*priv->config_descriptor));"
+        after = b"priv->config_descriptor = calloc(1, sizeof(*priv->config_descriptor));"
+        if original.count(before) != 1:
+            raise RuntimeError("Review the Windows root hub allocation patch")
+        winusb.write_bytes(original.replace(before, after))
     inputs = [f"libusb/{name}.c" for name in common] + [f"libusb/os/{name}.c" for name in backend]
     subprocess.run([cc, "-Os", "-I" + config, "-Ilibusb", "-Ilibusb/os", *inputs, *flags,
                     "-o", str(output / library)], cwd=tmp, check=True,

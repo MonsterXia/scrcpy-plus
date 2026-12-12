@@ -590,6 +590,44 @@ test('persistent startup failure stops automatic retries and manual retry can re
   assert.equal(states.at(-1), 'ready', 'unsubscribed UI must not receive updates')
 })
 
+for (const delay of [0, 4999, 5000]) {
+  test(`the third startup keeps a full first-frame deadline (delay ${delay}ms)`, async t => {
+    const reports = [], states = []
+    const f = await fixture(t, {}, {
+      reset: (state = 'starting') => reports.push(state), presented: () => reports.push('presented'), dispose() {},
+    })
+    f.client.subscribeState(state => states.push(state))
+    await flush()
+    await f.tick(5000)
+    await f.tick(5000)
+    assert.equal(f.timers.size, 1)
+    assert.deepEqual(states, ['loading'])
+    await f.tick(delay)
+    assert.equal(states.at(-1), delay === 5000 ? 'failed' : 'loading')
+    f.frame()
+    f.images.at(-1).onload()
+    await flush()
+    await f.tick(10000)
+    assert.equal(states.at(-1), 'ready')
+    assert.deepEqual(reports, ['starting', 'starting', 'starting', ...(delay === 5000 ? ['error', 'starting'] : []), 'presented'])
+    assert.equal(f.calls.filter(Array.isArray).length, 3)
+    assert.equal(f.timers.size, 0)
+  })
+}
+
+test('the third startup failing outright does not wait for a frame that cannot arrive', async t => {
+  const states = []
+  const f = await fixture(t, { start: async (_id, _scale, generation) => {
+    if (generation === 3) throw new Error('no stream')
+  } })
+  f.client.subscribeState(state => states.push(state))
+  await flush()
+  await f.tick(5000)
+  await f.tick(5000)
+  assert.deepEqual(states, ['loading', 'failed'])
+  assert.equal(f.timers.size, 0)
+})
+
 test('successful start with no picture reaches a failure state instead of loading forever', async t => {
   const f = await fixture(t)
   const states = []

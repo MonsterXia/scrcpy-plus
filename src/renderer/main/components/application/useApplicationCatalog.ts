@@ -37,6 +37,8 @@ export function useApplicationCatalog(device: string | undefined, connectionGene
     async function read() {
       setCatalog({ ...empty, busy: true })
       const { names, scope } = await main.getBundles(key, store.application.sysBundle, { connectionGeneration })
+      if (!current()) return
+      setCatalog({ ...empty, busy: true, scope })
       const batchSize = android ? 64 : 5
       for (let offset = 0; current() && offset < names.length; offset += batchSize) {
         const batch = names.slice(offset, offset + batchSize)

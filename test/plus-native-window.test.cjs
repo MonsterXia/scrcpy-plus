@@ -7,7 +7,7 @@ const { transformSync } = require('esbuild')
 const loadAutomation = require('./helpers/load-automation.cjs')
 const config = Uint8Array.from([0,0,0,1,0x67,0x42,0,0x1f,0,0,0,1,0x68,0x11])
 const key = Uint8Array.from([0,0,0,1,0x65,1])
-function fixture(provisioning = {}, clock = Date) {
+function fixture(provisioning = {}, clock = Date, loadPage = contents => { contents.emit('did-navigate') }) {
   const handlers = new Map(), windows = [], backends = []
   class Android {
     constructor(target) { this.target = target; this.closed = false; this.inputs = []; backends.push(this) }
@@ -46,7 +46,7 @@ function fixture(provisioning = {}, clock = Date) {
         window.destroy = () => { if (!window.destroyed) { window.destroyed = true; window.emit('closed') } }
         window.focus = () => { window.focused = true }; windows.push(window); return window
       },
-      loadPage(window) { window.mirrorView.webContents.emit('did-navigate') }, getWin() {},
+      async loadPage(window) { return loadPage(window.mirrorView.webContents) }, getWin() {},
     },
     '../lib/devices/ios-ownership': load('src/main/lib/devices/ios-ownership.ts', {}),
     '../lib/devices/android': { AndroidMirror: Android },
@@ -60,6 +60,48 @@ function fixture(provisioning = {}, clock = Date) {
   return { ...api, handlers, windows, backends, invoke, Android }
 }
 const target = (id = 'a') => ({ key: `android:${id}`, connectionId: id, name: 'Same model', platform: 'android' })
+
+for (const cause of ['main frame', 'promise', 'crash']) test(`a failed native mirror load (${cause}) releases the session before reopening`, async () => {
+  let first = true
+  const f = fixture({}, Date, contents => {
+    if (!first) return contents.emit('did-navigate')
+    first = false
+    if (cause === 'promise') throw Error('initial navigation failed')
+    if (cause === 'crash') return contents.emit('render-process-gone')
+    contents.emit('did-fail-load', {}, -6, 'missing', 'file:///view', true)
+  })
+  await f.nativeMirrors.start(target())
+  await f.nativeMirrors.start(target())
+  assert.equal(f.windows.length, 2)
+  assert.ok(f.windows[0].isDestroyed())
+  for (const event of ['did-start-navigation', 'did-navigate', 'did-fail-load', 'render-process-gone']) {
+    assert.equal(f.windows[0].mirrorView.webContents.listenerCount(event), 0)
+  }
+  await f.invoke('nativeMirrorOpen', f.windows[1])
+  assert.equal(f.nativeMirrors.list()[0].state, 'running')
+  assert.equal(f.backends.length, 1)
+  await f.nativeMirrors.dispose()
+})
+
+test('a replaced navigation and a failed subframe leave the new native document usable', async () => {
+  const initial = Promise.withResolvers()
+  const f = fixture({}, Date, contents => {
+    contents.emit('did-start-navigation', { url: 'file:///old', isMainFrame: true })
+    return initial.promise
+  })
+  await f.nativeMirrors.start(target())
+  const contents = f.windows[0].mirrorView.webContents
+  contents.emit('did-start-navigation', { url: 'file:///new', isMainFrame: true })
+  contents.emit('did-fail-load', {}, -3, 'aborted', 'file:///old', true)
+  contents.emit('did-fail-load', {}, -6, 'missing', 'file:///old', true)
+  initial.reject(Error('aborted'))
+  await new Promise(setImmediate)
+  contents.emit('did-navigate')
+  contents.emit('did-fail-load', {}, -6, 'missing', 'file:///new', false)
+  await f.invoke('nativeMirrorOpen', f.windows[0])
+  assert.equal(f.nativeMirrors.list()[0].state, 'running')
+  await f.nativeMirrors.dispose()
+})
 test('native shutdown waits for other mirrors and snapshots after one close fails', async () => {
   const f = fixture()
   for (const id of ['a', 'b']) await f.nativeMirrors.start(target(id))
@@ -635,18 +677,22 @@ test('unplugging during a ReplayKit retry closes that backend before reconnectin
 
 test('APK installation uses only the running Android mirror owned by the sending document', async () => {
   const f = fixture(), calls = []
-  f.Android.prototype.installApk = async function (file) { calls.push([this.target.key, file]) }
+  f.Android.prototype.getInstallUser = async () => '12'
+  f.Android.prototype.installApk = async function (file, user) { calls.push([this.target.key, file, user]) }
   const phones = [target('a'), target('b'), usbIphone('01234567')]
   for (const phone of phones) await f.nativeMirrors.start(phone)
   await assert.rejects(f.invoke('nativeMirrorInstallApk', f.windows[1], '/good.apk'), /unavailable/)
   for (const win of f.windows) await f.invoke('nativeMirrorOpen', win)
-  await f.invoke('nativeMirrorInstallApk', f.windows[1], '/good.apk')
+  const user = await f.invoke('nativeMirrorInstallUser', f.windows[1])
+  await assert.rejects(f.invoke('nativeMirrorInstallUser', f.windows[2]), /unavailable/)
+  await assert.rejects(f.invoke('nativeMirrorInstallApk', f.windows[1], '/good.apk'), /scope/)
+  await f.invoke('nativeMirrorInstallApk', f.windows[1], '/good.apk', user)
   await assert.rejects(f.invoke('nativeMirrorInstallApk', f.windows[2], '/good.apk'), /unavailable/)
   const sender = f.windows[0].mirrorView.webContents
   assert.throws(() => f.handlers.get('nativeMirrorInstallApk')({ sender, senderFrame: {} }, '/good.apk'), /unavailable/)
   f.backends[1].state('disconnected')
   await assert.rejects(f.invoke('nativeMirrorInstallApk', f.windows[1], '/good.apk'), /unavailable/)
-  assert.deepEqual(calls, [['android:b', '/good.apk']])
+  assert.deepEqual(calls, [['android:b', '/good.apk', '12']])
   await f.nativeMirrors.dispose()
 })
 

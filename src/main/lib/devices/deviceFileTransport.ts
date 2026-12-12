@@ -83,7 +83,7 @@ export function withDeviceFileConnection<T>(
       } finally {
         release()
       }
-    }, cancelled)
+    }, cancelled, error => console.warn('Android file transport cleanup unconfirmed', error))
   }
 
   const route = target.connectionGeneration === undefined

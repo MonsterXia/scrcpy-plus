@@ -7,6 +7,7 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
   const frameStates = [], decoderErrors = [], videos = [], opens = []
   const installs = [], notices = []
   const main = {
+    nativeMirrorInstallUser: async () => '12',
     nativeMirrorInstallApk: async file => installs.push(file),
     automationFrameState: async state => frameStates.push(state),
     automationFrameResult: async () => {},
@@ -69,10 +70,11 @@ test('Android mirror toolbar sends device keys only while connected', async t =>
   assert.ok(buttons.every(b => b.disabled))
 })
 
-test('Android canvas forwards Tab to the phone and Shift+Tab focuses the tools button', async t => {
-  const f = await fixture(t)
+for (const platform of ['android', 'ios']) test(`${platform} canvas forwards Tab and Shift+Tab focuses the tools button`, async t => {
+  const f = await fixture(t, platform, 'usb')
   const canvas = f.host.querySelector('canvas')
-  const toggle = document.querySelector('[aria-controls="android-mirror-tools"]')
+  const toggle = document.querySelector(`[aria-controls="${platform}-mirror-tools"]`)
+  assert.equal(canvas.getAttribute('aria-description'), 'mirrorToolbarShortcut')
   canvas.focus()
   const pressTab = shiftKey => {
     const event = new window.KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })
@@ -83,6 +85,8 @@ test('Android canvas forwards Tab to the phone and Shift+Tab focuses the tools b
   assert.ok(document.activeElement === canvas)
   await act(async () => assert.equal(pressTab(true), true))
   assert.ok(document.activeElement === toggle)
+  canvas.focus()
+  assert.equal(document.activeElement, canvas)
   for (const state of ['starting', 'disconnected']) {
     await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state }))
     canvas.focus()
@@ -91,6 +95,71 @@ test('Android canvas forwards Tab to the phone and Shift+Tab focuses the tools b
     assert.ok(document.activeElement === toggle)
   }
   assert.deepEqual(f.inputs.map(input => input.keyCode), [61])
+})
+
+test('Android resumes automation capture on a new keyframe after same-stream decode failure', async t => {
+  const { EventEmitter } = require('node:events')
+  const { AutomationController } = require('./helpers/load-automation.cjs')('src/main/automation/controller.ts')
+  const f = await fixture(t, 'android', 'usb', { Uint8Array })
+  const canvas = f.host.querySelector('canvas')
+  canvas.getContext = () => ({ drawImage() {} })
+  canvas.toBlob = done => {
+    const png = Buffer.alloc(24)
+    Buffer.from([137,80,78,71,13,10,26,10]).copy(png)
+    png.write('IHDR', 12)
+    png.writeUInt32BE(canvas.width, 16)
+    png.writeUInt32BE(canvas.height, 20)
+    done(new Blob([png]))
+  }
+  const target = { key: 'android:a', platform: 'android', name: 'Phone' }
+  const ctx = () => ({ clientId: 'a', deadline: Date.now() + 2000, signal: new AbortController().signal })
+  const handlers = new Map()
+  const webContents = Object.assign(new EventEmitter(), {
+    mainFrame: {}, isDestroyed: () => false, send: (channel, request) => f.listeners.get(channel)(request),
+  })
+  const controller = new AutomationController({
+    instanceId: 'test', ipc: { handle: (name, callback) => handlers.set(name, callback) },
+    discover: async () => ({ targets: [target], errors: [] }),
+    open: async () => controller.attach({ target, gui: false, window: { webContents, isDestroyed: () => false }, close() {} }),
+  })
+  const { sessionId } = await controller.start(target.key, ctx())
+  for (const channel of ['automationFrameState', 'automationFrameResult']) {
+    f.main[channel] = async (...args) => handlers.get(channel)({ sender: webContents, senderFrame: webContents.mainFrame }, ...args)
+  }
+  const packet = sequence => act(async () => f.listeners.get('nativeMirrorFrame')({
+    sessionId: 'owned-session', sequence, geometryEpoch: 5, data: new Uint8Array([1]),
+    reset: sequence === 1, keyFrame: sequence !== 2,
+  }))
+  const paint = timestamp => act(async () => f.outputs[0]({ displayWidth: 480, displayHeight: 800, timestamp, close() {} }))
+  await packet(1)
+  await paint(1)
+  assert.equal(controller.sessions.get(sessionId).state, 'running')
+  await packet(2)
+  await act(async () => f.decoderErrors[0](Error('synthetic decoder failure')))
+  assert.equal(controller.sessions.get(sessionId).state, 'starting')
+  await packet(3)
+  await paint(3)
+  assert.equal(controller.sessions.get(sessionId).state, 'running')
+  assert.equal((await controller.capture(sessionId, {}, ctx())).frame.sequence, 2)
+  assert.doesNotMatch(f.host.textContent, /plusVideoRecovering/)
+  assert.equal(f.outputs.length, 1)
+})
+
+for (const state of ['disconnected', 'error', 'stopping']) test(`late native frames cannot revive a ${state} session`, async t => {
+  const f = await fixture(t)
+  f.host.querySelector('canvas').getContext = () => ({ drawImage() {} })
+  const packet = { sessionId: 'owned-session', sequence: 1, geometryEpoch: 5, data: new Uint8Array([1]), reset: true }
+  await act(async () => f.listeners.get('nativeMirrorFrame')(packet))
+  await act(async () => f.listeners.get('nativeMirrorFrame')({ ...packet, sequence: 2 }))
+  const paint = i => act(async () => f.outputs[i]({ displayWidth: 480, displayHeight: 800, close() {} }))
+  await paint(0)
+  assert.ok(!f.frameStates.some(report => report.state === 'presented'))
+  await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state }))
+  const count = f.frameStates.length
+  await paint(1)
+  await act(async () => f.listeners.get('nativeMirrorFrame')({ ...packet, sequence: 3 }))
+  assert.equal(f.outputs.length, 2)
+  assert.equal(f.frameStates.length, count)
 })
 
 test('native Android canvas maps content coordinates and ignores another pointer during a drag', async t => {
@@ -320,6 +389,24 @@ test('dropping local files onto the Android canvas installs only APKs and report
   assert.ok(fire('drop'))
   assert.equal(f.installs.length, 2)
   assert.ok(f.notices.includes('apkDropNotConnected'))
+})
+
+test('Android mirror stops its dropped APK batch at the first user change', async t => {
+  const f = await fixture(t)
+  const users = []
+  let user = '12'
+  f.main.nativeMirrorInstallUser = async () => user
+  f.main.nativeMirrorInstallApk = async (_file, expected) => {
+    users.push(expected)
+    if (expected !== user) return 'user-changed'
+    user = '24'
+  }
+  const files = ['one.apk', 'two.apk', 'three.apk'].map(name => ({ name, path: '/local/' + name }))
+  const event = new window.Event('drop', { bubbles: true, cancelable: true })
+  Object.assign(event, { dataTransfer: { files } })
+  await act(async () => { f.host.querySelector('canvas').dispatchEvent(event) })
+  assert.deepEqual(users, ['12', '12'])
+  assert.ok(f.notices.includes('apkUserChangedtwo.apk, three.apk'))
 })
 
 test('iOS mirror ignores APK drops', async t => {

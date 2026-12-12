@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { app } from 'electron'
 import { getSettingsStore } from '../../../main/lib/store'
+import { notifyUpdateWindowLanguage } from '../../../main/window/update'
 import { i18n, resolveLocale } from '../../common/i18n'
 import { handleEvent } from './util'
 import { sendAll } from './window'
@@ -21,6 +22,7 @@ export function init() {
       active = language
       i18n.locale(language)
       sendAll('updateLanguage', language)
+      notifyUpdateWindowLanguage(language)
     }
   })
 }

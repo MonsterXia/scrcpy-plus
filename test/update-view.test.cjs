@@ -8,6 +8,28 @@ const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></
 global.window=dom.window;global.document=dom.window.document;global.IS_REACT_ACT_ENVIRONMENT=true
 const React=require('react'),{act}=React,{createRoot}=require('react-dom/client')
 
+test('an open update window translates its actions, title and body in place without losing focus', async t => {
+  const language = require('./helpers/load-automation.cjs')('src/common/util.ts', { mobx: require('mobx') })
+  const main = {
+    getUpdateState: async () => ({ status: 'available', productName: 'Scrcpy Plus', latestVersion: '2.0.0', canDownload: true }),
+  }
+  const Update = loadRenderer('src/renderer/update/App.tsx', { 'common/util': language }, {
+    main, PRODUCT_NAME: 'Scrcpy Plus', VERSION: '1.0.0',
+  }).default
+  const root = createRoot(document.getElementById('root'))
+  t.after(async () => { await act(async () => root.unmount()) })
+  await act(async () => root.render(React.createElement(Update)))
+  const button = document.querySelector('button[data-tone=primary]')
+  button.focus()
+  for (const locale of ['en-US', 'zh-CN', 'en-US']) {
+    await act(async () => language.i18n.locale(locale))
+    assert.equal(document.querySelector('h1').textContent, language.t('updateFoundTitle'))
+    assert.equal(document.querySelector('p').textContent, language.t('updateFoundDescription', { name: 'Scrcpy Plus', version: '2.0.0' }))
+    assert.equal(button.textContent, language.t('updateDownload'))
+    assert.equal(document.activeElement, button)
+  }
+})
+
 test('update view ignores stale initial state, supports keyboard action and unsubscribes on unmount',async()=>{
   let receive, initial, unsubscribed=0
   const actions=[]

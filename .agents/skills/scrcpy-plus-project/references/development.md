@@ -31,6 +31,8 @@ iOS 签名器的本地 Rust 依赖位于 `native/ios-sign/forks/`，各目录的
 
 iOS 签名和设备助手的资源清单记录普通文件的摘要、框架符号链接及空目录。复用构建缓存、复制到发行目录和封装签名前都核对成员集合。WDA 压缩包只有在摘要校验成功后才替换本地缓存。CLI 独立包每次重建所带的自动化技能目录，以免旧文档随增量构建发布。
 
+运行时 `IosHelper` 和构建共用 `script/ios-provisioning-resources.mjs`，始终校验成员类型、相对链接、空目录和 WDA 摘要，安装版允许签名后的原生文件摘要变化。`script/platform-backend-resources.mjs` 只把 Android 的 `scrcpy-server`、`SOURCE.json` 和 `LICENSE` 写入干净的暂存目录，封装和安装验收重验成员、服务端摘要及两份来源文件。Windows HDC 的重建脚本在解包后对 WinUSB 根集线器描述符表应用清零补丁，更新旧 Windows 缓存需重跑 `npm run init`。
+
 ## 首次准备与启动
 
 需要实际启动/构建时，在仓库根目录执行：
@@ -81,7 +83,7 @@ npm start
 | `npm run build:renderer` | Vite 编译 UI 到 `dist/renderer`，预先编译本地依赖并使用内置共享源码 |
 | CI 签名器重链接附件 | 平台工具链用锁定源码生成打包用助手；安装验收将实际签名器与源码包配对，再从附件离线重建。见[组件记录](../../../../docs/maintenance/ios-signing-migration.md#发行构建的重链接附件)。 |
 | `npm run build` | 顺序执行三个应用构建，再复制图标、设备资源及许可证，生成发行目录内的 package.json，并在 dist 内执行 npm 安装 |
-| `npm run pack -- --no-publish` | 使用已经准备好的 dist，经 electron-builder 输出安装包到 `release/<version>/`。生产依赖收集时排除 Android USB 的三个 libusb 示例、测试树及 Windows/macOS 非目标预构建；Windows 和 macOS 安装验收用 `script/check-android-usb-package.mjs` 核对成品的 ASAR、unpacked、目标 binding 及许可文本。 |
+| `npm run pack -- --no-publish` | 使用已经准备好的 dist，经 electron-builder 输出安装包到 `release/<version>/`。桌面入口与按平台选择的 USB 过滤规则放在同一个顶层 `files` 列表里，单独配置只含排除项的 `mac.files` 或 `win.files` 会将历史诊断目录和旧 CLI 包一并收进 ASAR。生产依赖收集时排除 Android USB 的三个 libusb 示例、测试树及 Windows/macOS 非目标预构建；Windows 和 macOS 安装验收用 `script/check-android-usb-package.mjs` 核对成品的 ASAR、unpacked、目标 binding 及许可文本。 |
 | `npm run gen:theme` / `npm run gen:icon` | 重新生成主题或图标；详见架构参考的生成文件说明 |
 
 三个 Vite 入口共用 `script/lib/desktop-vite.ts` 中的源目录别名。main/preload 各生成一个 CommonJS 入口，renderer 从本地 HTML 加载页面分块。先执行 `npm run build:vendor`，再用 `node --test test/desktop-vite.test.cjs` 复核各进程的生产输出图。

@@ -5,12 +5,14 @@ import { createReadStream } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import asar from '@electron/asar'
+import { validatePlatformBackends } from './platform-backend-resources.mjs'
 
 const [resources, target, installer] = process.argv.slice(2)
 const prebuilds = { 'win32-x64': 'win32-x64', 'darwin-arm64': 'darwin-x64+arm64', 'darwin-x64': 'darwin-x64+arm64' }
 assert.ok(resources && Object.hasOwn(prebuilds, target), 'Usage: node script/check-android-usb-package.mjs <resources> <win32-x64|darwin-arm64|darwin-x64> [installer]')
 
 const archive = path.join(resources, 'app.asar')
+await validatePlatformBackends(resources)
 const unpacked = archive + '.unpacked'
 const forbidden = /(?:^|[/\\])(?:ezusb\.c|ezusb\.h|fxload\.c)$/i
 const usb = 'node_modules/usb'

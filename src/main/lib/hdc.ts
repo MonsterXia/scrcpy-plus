@@ -43,6 +43,8 @@ let removalRevision = 0
 const removedAt = new Map<string, number>()
 let inventorySequence = 0
 let inventory: { endpoint: typeof endpoint; sequence: number; keys: Set<string> } | undefined
+// Leave room within the cross-platform discovery budget for the target list.
+const TRACKER_WAIT_MS = 5000
 // Conservative budget for this small read only; not yet calibrated on devices.
 const MEMORY_TIMEOUT_MS = 10_000
 // Allow more headroom for RenderService work; still pending device calibration.
@@ -56,7 +58,13 @@ const settingsStore = getSettingsStore()
 
 let client: Client
 type TargetTracker = Awaited<ReturnType<Client['trackTargets']>>
-let subscription: { client: Client; tracker?: TargetTracker } | undefined
+interface TargetSubscription {
+  client: Client
+  tracker?: TargetTracker
+  ready: PromiseWithResolvers<void>
+  retire(): void
+}
+let subscription: TargetSubscription | undefined
 let resolving: Promise<void> | undefined
 
 function retireTarget(key: string) {
@@ -67,40 +75,89 @@ function retireTarget(key: string) {
   deviceEvents.emit('remove', key)
 }
 
+// Both the tracker and manual refreshes own a ticket from the beginning
+// of their list request. A late poll cannot retire a reconnected target or
+// advance the tracker's comparison baseline past the newer observation.
+function beginInventory() {
+  const route = endpoint
+  const sequence = ++inventorySequence
+  const revision = removalRevision
+  const isCurrent = () => route === endpoint
+  const ownsTarget = (key: string) => isCurrent() && (removedAt.get(key) ?? 0) <= revision
+  function publish(connectKeys: string[], onChange?: () => void) {
+    const previous = inventory?.endpoint === route ? inventory : undefined
+    if (!isCurrent() || (previous && previous.sequence > sequence)) return false
+    const keys = new Set(connectKeys)
+    const changed = previous ? previous.keys.size !== keys.size || [...keys].some(key => !previous.keys.has(key)) : keys.size > 0
+    if (previous) {
+      for (const key of previous.keys) {
+        if (!keys.has(key) && ownsTarget(key)) retireTarget(key)
+      }
+    }
+    inventory = { endpoint: route, sequence, keys }
+    if (!onChange || changed) deviceEvents.emit('targets', connectKeys)
+    if (changed) onChange?.()
+    return true
+  }
+  return { route, isCurrent, ownsTarget, publish }
+}
+
 function subscribeToTargets(current: Client) {
   if (subscription?.client === current) return
-  const attempt: NonNullable<typeof subscription> = { client: current }
+  const attempt: TargetSubscription = { client: current, ready: Promise.withResolvers<void>(), retire }
   subscription = attempt
-  const retire = () => {
+  function retire() {
     if (subscription !== attempt) return
     subscription = undefined
-    if (attempt.tracker) {
-      // Continuing at the same address needs a fresh inventory ownership token.
-      endpoint = { ...endpoint }
-      base.invalidateHdcRoutes()
-      hilog.invalidateHilog()
-      deviceEvents.emit('trackerLost')
-      attempt.tracker.end()
-    }
+    attempt.ready.resolve()
+    // A failed handshake also breaks continuity at a reused address.
+    endpoint = { ...endpoint }
+    base.invalidateHdcRoutes()
+    hilog.invalidateHilog()
+    deviceEvents.emit('trackerLost')
+    attempt.tracker?.end()
   }
-  void current.trackTargets().then(tracker => {
+  const notify = () => setTimeout(() => {
+    if (client === current) window.sendTo('main', 'changeTarget')
+  }, 2000)
+  let ordered = false
+  void current.trackTargets(() => {
+    ordered = true
+    const query = beginInventory()
+    return keys => subscription === attempt && query.publish(keys, notify)
+  }).then(tracker => {
     if (subscription !== attempt) {
       tracker.end()
       return
     }
     attempt.tracker = tracker
-    for (const event of ['add', 'remove'] as const) {
+    // Older clients report differences only. Ordered clients have already
+    // reconciled the complete list, including removals first seen manually.
+    if (!ordered) for (const event of ['add', 'remove'] as const) {
       tracker.on(event, (key: string) => {
         if (subscription !== attempt) return
         if (event === 'remove') retireTarget(key)
         else deviceEvents.emit(event, key)
-        setTimeout(() => {
-          if (client === current) window.sendTo('main', 'changeTarget')
-        }, 2000)
+        notify()
       })
     }
     tracker.on('error', retire)
+    attempt.ready.resolve()
   }).catch(retire)
+}
+
+async function waitForTracker(attempt: TargetSubscription, signal?: AbortSignal) {
+  // A caller can leave independently. A stalled handshake retires the shared
+  // attempt so the next refresh can retry, and a late tracker will be closed.
+  const cancelled = Promise.withResolvers<void>()
+  const cancel = () => cancelled.resolve()
+  const timer = setTimeout(attempt.retire, TRACKER_WAIT_MS)
+  signal?.addEventListener('abort', cancel, { once: true })
+  try { await Promise.race([attempt.ready.promise, cancelled.promise]) }
+  finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', cancel)
+  }
 }
 
 async function refreshConnection() {
@@ -121,6 +178,7 @@ async function refreshConnection() {
     base.invalidateHdcRoutes()
     hilog.invalidateHilog()
     removedAt.clear()
+    previous?.ready.resolve()
     previous?.tracker?.end()
     deviceEvents.emit('targets', [])
     deviceEvents.emit('serverChanged', port)
@@ -141,12 +199,14 @@ async function readTargets(includeUnavailable: boolean, signal?: AbortSignal): P
 }> {
   await ensureConnection()
   signal?.throwIfAborted()
-  const route = endpoint
+  // The list uses a separate socket. Start it only once this tracker can
+  // invalidate its generation if the daemon closes during a later write.
+  const attempt = subscription
+  if (attempt && !attempt.tracker) await waitForTracker(attempt, signal)
+  signal?.throwIfAborted()
+  if (!attempt?.tracker || subscription !== attempt) throw new Error('HDC tracker unavailable')
+  const { route, isCurrent, ownsTarget, publish } = beginInventory()
   const source = client
-  const sequence = ++inventorySequence
-  const revision = removalRevision
-  const isCurrent = () => route === endpoint
-  const ownsTarget = (key: string) => isCurrent() && (removedAt.get(key) ?? 0) <= revision
   let connectKeys: string[]
   try {
     connectKeys = await source.listTargets(signal)
@@ -158,15 +218,13 @@ async function readTargets(includeUnavailable: boolean, signal?: AbortSignal): P
   signal?.throwIfAborted()
   assertCurrentRoute(route, 'enumeration')
   connectKeys = connectKeys.filter(ownsTarget)
-  if (inventory?.endpoint !== route || inventory.sequence < sequence) {
-    const keys = new Set(connectKeys)
-    if (inventory?.endpoint === route) {
-      for (const key of inventory.keys) {
-        if (!keys.has(key) && ownsTarget(key)) retireTarget(key)
-      }
+  if (!publish(connectKeys)) {
+    // A newer poll is authoritative even if the older manual read returned
+    // no devices. Do not let the stale absence close a running mirror.
+    const latest = inventory?.keys
+    if (!latest || latest.size !== new Set(connectKeys).size || connectKeys.some(key => !latest.has(key))) {
+      throw new Error('HDC inventory changed during enumeration')
     }
-    inventory = { endpoint: route, sequence, keys }
-    deviceEvents.emit('targets', connectKeys)
   }
   if (connectKeys.length === 0) {
     logger.info('No HDC targets connected')
@@ -238,8 +296,8 @@ function assertCurrentRoute(route: typeof endpoint, operation: string) {
   if (route !== endpoint) throw new Error(`HDC server changed during ${operation}`)
 }
 export function automationHostEndpoint() { return { bin: client.options.bin || 'hdc', ...endpoint } }
-export function automationShell(key: string, command: string, context: { deadline: number; signal: AbortSignal }) {
-  return runFiniteShell(key, command, { ...endpoint, timeoutMs: Math.max(1,context.deadline-Date.now()), signal: context.signal })
+export function automationShell(key: string, command: string, context: { deadline: number; signal: AbortSignal }, selected: typeof endpoint) {
+  return runFiniteShell(key, command, { ...selected, timeoutMs: Math.max(1,context.deadline-Date.now()), signal: context.signal })
 }
 export async function getOverview(connectKey: string, context?: DeviceOperationContext, generation?: number) {
   if (context && context.deviceKey !== connectKey) throw new Error('Device context mismatch')

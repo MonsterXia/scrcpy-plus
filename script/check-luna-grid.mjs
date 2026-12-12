@@ -52,10 +52,10 @@ try {
     const reads = {
       getDevices: () => ({ targets:[target], errors:[] }),
       getDeviceOverview: () => ({name:target.name}),
-      getBundles: () => apps.map(app=>app.bundleName),
+      getBundles: () => ({ names: apps.map(app=>app.bundleName), scope: {} }),
       getBundleInfos: (_,key,names) => apps.filter(app=>names.includes(app.bundleName)),
-      getProcesses: () => [{name:apps[0].bundleName, pid:'71', res:'1M', '%cpu':'1', user:'fixture'}],
-      getTopBundle: () => ({name:apps[0].bundleName, pid:71}),
+      getProcesses: () => ({ rows: [{name:apps[0].bundleName, pid:'71', res:'1M', '%cpu':'1', user:'fixture'}], scope: {} }),
+      getHarmonyWebviewBundle: () => ({name:apps[0].bundleName, pid:71, generation:1}),
       getWebviews: () => [{id:'fixture-page', title:'Sample WebView', url:'https://example.invalid', type:'page'}],
       listForwards: () => [{local:'tcp:4444', remote:'tcp:5555'}],
     }
@@ -138,6 +138,17 @@ try {
   const processes = await matrix(page, '#panel-process .luna-data-grid', 'name', 'processName', 28)
   await processes.locator('[data-process-pid="71"]').press('Enter')
   await processes.locator('.luna-data-grid-selected').waitFor()
+  const stop = page.locator('#panel-process button[data-tone="danger"]')
+  assert.ok(await stop.isEnabled())
+  await navigate('overview')
+  await navigate('process')
+  const sameProcess = processes.locator('[data-process-pid="71"]')
+  await sameProcess.waitFor()
+  assert.equal(await processes.locator('.luna-data-grid-selected').count(), 0)
+  assert.ok(await stop.isDisabled())
+  await sameProcess.click()
+  await processes.locator('.luna-data-grid-selected').waitFor()
+  assert.ok(await stop.isEnabled())
   await processes.locator('.luna-data-grid-data-container').click({ position: { x: 10, y: 50 } })
   assert.equal(await processes.locator('.luna-data-grid-selected').count(), 0)
   await navigate('webview')
@@ -164,8 +175,9 @@ try {
   tool.on('pageerror', error => errors.push(error.message))
   const toolGrid = await matrix(tool, '.luna-data-grid', 'name', 'processName', 28)
   const sort = toolGrid.locator('th[data-id="pid"]')
-  await sort.press('Enter')
-  await sort.press('Enter')
+  await sort.getByRole('button').press('Enter')
+  assert.equal(await sort.getAttribute('aria-sort'), 'ascending')
+  await sort.getByRole('button').press('Enter')
   assert.equal(await sort.getAttribute('aria-sort'), 'descending')
   const head = toolGrid.locator('th[data-id="cpu"]')
   const grip = head.locator('.luna-data-grid-resizer')

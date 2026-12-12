@@ -61,7 +61,10 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
     ? confirmation : undefined
 
   useEffect(() => {
-    if (!selected && selectedIdentity !== undefined) setSelectedIdentity(undefined)
+    if (!selected && selectedIdentity !== undefined) {
+      grid.current?.clearSelection()
+      setSelectedIdentity(undefined)
+    }
     if (!confirmed && confirmation) setConfirmation(undefined)
   }, [selected, selectedIdentity, confirmed, confirmation])
 

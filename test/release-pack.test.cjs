@@ -36,6 +36,7 @@ async function releasePack(argv, {
   check = async () => assert.fail('unexpected MIT candidate check'),
   verify = async () => {},
   verifyIos = async () => {},
+  verifyAndroid = async () => {},
   prepare = async () => nsisInclude,
   build = async () => {},
   calls = [],
@@ -60,6 +61,11 @@ async function releasePack(argv, {
       assert.equal(input, members)
       calls.push('verify')
       await verify()
+    },
+    validatePlatformBackends: async (directory, workspace) => {
+      assert.equal(directory, path.join(stage, 'resources'))
+      assert.equal(workspace, process.cwd())
+      await verifyAndroid()
     },
     validateIosProvisioning: async directory => {
       assert.equal(directory, path.join(stage, 'resources/ios-provisioning'))
@@ -112,11 +118,38 @@ async function releasePack(argv, {
   return options
 }
 
+test('pack refuses changed Android staging before launching the packager', async () => {
+  await assert.rejects(releasePack([], {
+    verifyAndroid: async () => { throw new Error('Unexpected staged Android members') },
+    build: async () => assert.fail('packager ran with invalid Android resources'),
+  }), /Unexpected staged Android members/)
+})
+
 test('pack refuses changed iOS staging before launching the packager', async () => {
   await assert.rejects(releasePack([], {
     verifyIos: async () => { throw new Error('Unexpected iOS helper member: stale.txt') },
     build: async () => assert.fail('packager ran with invalid iOS resources'),
   }), /Unexpected iOS helper member/)
+})
+
+for (const platform of ['darwin', 'win32']) test(`${platform} includes only desktop entries even with old diagnostics in dist`, async () => {
+  // electron-builder normalizes only the top-level files field. A second
+  // platform matcher with exclusions alone implicitly includes **/*.
+  const { doMergeConfigs } = require('app-builder-lib/out/util/config/config')
+  const { getMainFileMatchers } = require('app-builder-lib/out/fileMatcher')
+  const options = await releasePack([], { platform, arch: 'x64' })
+  const config = doMergeConfigs([options.config])
+  const info = { projectDir: stage, buildResourcesDir: 'build', config, debugLogger: {} }
+  const expand = pattern => pattern.replaceAll('${arch}', 'x64')
+  const dest = path.resolve('release', 'app')
+  const args = [stage, dest, expand, config[platform === 'darwin' ? 'mac' : 'win']]
+  const filters = getMainFileMatchers(...args, { info }, path.dirname(dest), false).map(m => m.createFilter())
+  const stat = { isDirectory: () => false }
+  const included = file => filters.some(filter => filter(path.join(stage, file), stat))
+  for (const name of ['main/index.js', 'preload/index.js', 'renderer/index.html', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'package.json'])
+    assert.ok(included(name), name)
+  for (const name of ['display/renderer/assets/old.css', 'diagnostics/report.json', 'cli/index.cjs', 'old.tgz'])
+    assert.equal(included(name), false, name)
 })
 
 test('pack emits the exact desktop targets, deployment filters and output paths', async () => {
@@ -131,6 +164,7 @@ test('pack emits the exact desktop targets, deployment filters and output paths'
       'main', 'preload', 'renderer', 'LICENSE', 'THIRD_PARTY_NOTICES.txt',
       '!node_modules/usb/libusb/examples/{ezusb.c,ezusb.h,fxload.c}',
       '!node_modules/usb/{test,libusb/tests}/**',
+      '!node_modules/usb/prebuilds/!(darwin-x64+arm64)/**',
     ],
     extraResources: {
       from: 'resources', to: './', filter: ['**/*', '!airplay', '!airplay/**', '!**/plus_airplay.node'],
@@ -140,10 +174,8 @@ test('pack emits the exact desktop targets, deployment filters and output paths'
     win: {
       extraFiles: [{ from: '../vendor/nsis', to: 'licenses/nsis' }],
       target: [{ target: 'nsis' }],
-      files: ['!node_modules/usb/prebuilds/!(win32-${arch})/**'],
     },
     mac: {
-      files: ['!node_modules/usb/prebuilds/!(darwin-x64+arm64)/**'],
       icon: 'mac-icon/icon.icns',
       extendInfo: { CFBundleIconName: 'Icon' },
       extraResources: [{ from: 'build/mac-icon/Assets.car', to: 'Assets.car' }],
@@ -201,12 +233,14 @@ test('resource verification failure stops dispatch and NSIS template preparation
 
 test('pack filters USB tests and keeps the prebuild for the packaging target', async () => {
   const { getNodeModuleFileMatcher } = require('app-builder-lib/out/fileMatcher.js')
-  const { config } = await releasePack(['--no-publish'])
+  const { doMergeConfigs } = require('app-builder-lib/out/util/config/config.js')
   const prebuilds = ['darwin-x64+arm64', 'win32-x64', 'win32-arm64', 'win32-ia32', 'linux-x64']
   for (const [platform, arch, expected] of [
     ['mac', 'arm64', 'darwin-x64+arm64'], ['mac', 'x64', 'darwin-x64+arm64'],
     ['win', 'x64', 'win32-x64'], ['win', 'arm64', 'win32-arm64'], ['win', 'ia32', 'win32-ia32'],
   ]) {
+    const options = await releasePack(['--no-publish'], { platform: platform === 'mac' ? 'darwin' : 'win32', arch })
+    const config = doMergeConfigs([options.config])
     const matcher = getNodeModuleFileMatcher(process.cwd(), process.cwd(),
       pattern => pattern.replaceAll('${arch}', arch), config[platform], { config, debugLogger: { isEnabled: false } })
     const filter = matcher.createFilter()

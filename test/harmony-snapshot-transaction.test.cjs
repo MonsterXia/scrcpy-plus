@@ -144,6 +144,7 @@ async function fixture(options = {}) {
       '../../../common/automation/protocol': protocol,
     }).createDeviceToolHandlers({
       discover: async () => ({ targets: [{ key, platform: 'harmony', state: 'ready' }], errors: [] }),
+      bindRoute: target => base.bindHdcRoute(target.key),
       snapshot: hdc.captureDeviceJpeg,
     })['screen.snapshot'],
   }

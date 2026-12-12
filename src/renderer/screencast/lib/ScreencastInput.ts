@@ -142,6 +142,18 @@ export default class ScreencastInput {
   }
   private keydown(event: KeyboardEvent) {
     if (!this.active() || this.composing || event.isComposing || event.keyCode === 229) return
+    if (event.key === 'Tab' && event.shiftKey) {
+      const tools = document.querySelector<HTMLButtonElement>('button[aria-controls="screencast-tools"]')
+      if (!tools) return
+      event.preventDefault()
+      // The titlebar button lives outside the fullscreen video container.
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().then(() => {
+          if (!this.destroyed) tools.focus()
+        }).catch(this.failed)
+      } else tools.focus()
+      return
+    }
     const shortcut = (event.ctrlKey || event.metaKey) && !event.altKey
     const key = event.key.toLowerCase()
     if (shortcut && ['c', 'x', 'v'].includes(key)) {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
+import { autorun } from 'mobx'
 import { t } from 'common/util'
 import contextMenu from 'share/renderer/lib/contextMenu'
 import { notify } from 'share/renderer/lib/util'
@@ -60,13 +61,17 @@ export default observer(function Screencast({ session }: { session: CaptureSessi
         ])
       }
 
-      canvas.title = t('screencastKeyboardHint')
-      keyboard.element.setAttribute('aria-label', t('screencastKeyboard'))
+      const stopLabels = autorun(() => {
+        canvas.title = [t('mirrorToolbarShortcut'), t('screencastKeyboardHint')].join(' ')
+        keyboard.element.setAttribute('aria-label', t('screencastKeyboard'))
+        keyboard.element.setAttribute('aria-description', t('mirrorToolbarShortcut'))
+      })
       container.append(canvas)
       keyboard.mount(container)
       canvas.addEventListener('contextmenu', openMenu)
       const stopFitting = fitWindow(canvas, container)
       detachSurface = () => {
+        stopLabels()
         stopFitting()
         canvas.removeEventListener('contextmenu', openMenu)
         keyboard.destroy()

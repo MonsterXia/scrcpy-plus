@@ -1,8 +1,11 @@
 import { EventEmitter, StickyEventEmitter } from "@yume-chan/event";
 
+import type { AbortSignal } from "@yume-chan/stream-extra";
+import { AbortController } from "@yume-chan/stream-extra";
+
 import { Ref } from "../utils/index.js";
 
-import { AdbServerClient } from "./client.js";
+import { AdbServerClient, raceSignal } from "./client.js";
 import type { AdbServerStream } from "./stream.js";
 
 export function unorderedRemove<T>(array: T[], index: number) {
@@ -14,11 +17,13 @@ export function unorderedRemove<T>(array: T[], index: number) {
 }
 
 interface Observer {
+    current: readonly AdbServerClient.Device[];
     includeStates: readonly AdbServerClient.ConnectionState[];
     onDeviceAdd: EventEmitter<readonly AdbServerClient.Device[]>;
     onDeviceRemove: EventEmitter<readonly AdbServerClient.Device[]>;
     onListChange: EventEmitter<readonly AdbServerClient.Device[]>;
     onError: EventEmitter<Error>;
+    stop(): Promise<void>;
 }
 
 function filterDeviceStates(
@@ -33,101 +38,63 @@ export class AdbServerDeviceObserverOwner {
 
     readonly #client: AdbServerClient;
 
-    #stream: Promise<AdbServerStream> | undefined;
+    #connection?: {
+        controller: AbortController;
+        stream: Promise<AdbServerStream>;
+        ready: Promise<void>;
+    };
     #observers: Observer[] = [];
 
     constructor(client: AdbServerClient) {
         this.#client = client;
     }
 
-    async #receive(stream: AdbServerStream) {
+    async #receive(stream: AdbServerStream, signal: AbortSignal) {
         const response = await stream.readString();
-        const next = AdbServerClient.parseDeviceList(response);
+        signal.throwIfAborted();
+        this.current = AdbServerClient.parseDeviceList(response, [
+            "device", "unauthorized", "offline",
+        ]);
 
-        const removed = this.current.slice();
-        const added: AdbServerClient.Device[] = [];
-        for (const nextDevice of next) {
-            const index = removed.findIndex(
-                (device) => device.transportId === nextDevice.transportId,
-            );
-
-            if (index === -1) {
-                added.push(nextDevice);
-                continue;
-            }
-
-            unorderedRemove(removed, index);
-        }
-
-        this.current = next;
-
-        if (added.length) {
-            for (const observer of this.#observers) {
-                const filtered = filterDeviceStates(
-                    added,
-                    observer.includeStates,
-                );
-                if (filtered.length) {
-                    observer.onDeviceAdd.fire(filtered);
-                }
-            }
-        }
-        if (removed.length) {
-            for (const observer of this.#observers) {
-                const filtered = filterDeviceStates(
-                    removed,
-                    observer.includeStates,
-                );
-                if (filtered.length) {
-                    observer.onDeviceRemove.fire(removed);
-                }
-            }
-        }
-
-        for (const observer of this.#observers) {
-            const filtered = filterDeviceStates(
-                this.current,
-                observer.includeStates,
-            );
-            observer.onListChange.fire(filtered);
+        // Visibility may change even when the transport ID hasn't changed.
+        for (const observer of this.#observers.slice()) {
+            const previous = observer.current;
+            const next = filterDeviceStates(this.current, observer.includeStates);
+            const oldIds = new Set(previous.map(device => device.transportId));
+            const newIds = new Set(next.map(device => device.transportId));
+            const added = next.filter(device => !oldIds.has(device.transportId));
+            const removed = previous.filter(device => !newIds.has(device.transportId));
+            observer.current = next;
+            if (added.length) observer.onDeviceAdd.fire(added);
+            if (removed.length) observer.onDeviceRemove.fire(removed);
+            observer.onListChange.fire(next);
         }
     }
 
-    async #receiveLoop(stream: AdbServerStream) {
+    async #receiveLoop(stream: AdbServerStream, signal: AbortSignal) {
         try {
-            while (true) {
-                await this.#receive(stream);
+            while (!signal.aborted) {
+                await this.#receive(stream, signal);
             }
         } catch (e) {
-            this.#stream = undefined;
-
-            for (const observer of this.#observers) {
+            if (signal.aborted) return;
+            // An error handler can start tracking again immediately. Detach
+            // the whole failed group before invoking any of those handlers.
+            const failed = this.#observers.slice();
+            for (const observer of failed) {
+                void observer.stop().catch(() => {});
+            }
+            for (const observer of failed) {
                 observer.onError.fire(e as Error);
             }
         }
     }
 
-    async #connect() {
-        const stream = await this.#client.createConnection(
-            "host:track-devices-l",
-            // Each individual observer will ref depending on their options
-            { unref: true },
-        );
-
-        // Set `current` and `onListChange` value before returning
-        await this.#receive(stream);
-
-        // Then start receive loop
-        void this.#receiveLoop(stream);
-
-        return stream;
-    }
-
-    async #handleObserverStop(stream: AdbServerStream) {
-        if (this.#observers.length === 0) {
-            this.#stream = undefined;
-            await stream.dispose();
-        }
+    async #connect(streamPromise: Promise<AdbServerStream>, signal: AbortSignal) {
+        const stream = await streamPromise;
+        signal.throwIfAborted();
+        await this.#receive(stream, signal);
+        void this.#receiveLoop(stream, signal);
     }
 
     async createObserver(
@@ -135,7 +102,6 @@ export class AdbServerDeviceObserverOwner {
     ): Promise<AdbServerClient.DeviceObserver> {
         options?.signal?.throwIfAborted();
 
-        let current: readonly AdbServerClient.Device[] = [];
         const onDeviceAdd = new EventEmitter<
             readonly AdbServerClient.Device[]
         >();
@@ -151,52 +117,61 @@ export class AdbServerDeviceObserverOwner {
             "device",
             "unauthorized",
         ];
-        const observer = {
+        const observer: Observer = {
+            current: [],
             includeStates,
             onDeviceAdd,
             onDeviceRemove,
             onListChange,
             onError,
-        } satisfies Observer;
-        // Register `observer` before `#connect`.
-        // So `#handleObserverStop` knows if there is any observer.
-        this.#observers.push(observer);
-
-        // Read the filtered `current` value from `onListChange` event
-        onListChange.event((value) => (current = value));
-
-        let stream: AdbServerStream;
-        if (!this.#stream) {
-            // `#connect` will initialize `onListChange` and `current`
-            this.#stream = this.#connect();
-
-            try {
-                stream = await this.#stream;
-            } catch (e) {
-                this.#stream = undefined;
-                throw e;
-            }
-        } else {
-            stream = await this.#stream;
-            // Initialize `onListChange` and `current` ourselves
-            onListChange.fire(filterDeviceStates(this.current, includeStates));
-        }
-
-        const ref = new Ref(options);
-
-        const stop = async () => {
-            unorderedRemove(this.#observers, this.#observers.indexOf(observer));
-            await this.#handleObserverStop(stream);
-            ref.unref();
+            stop: () => stop(),
         };
 
-        if (options?.signal) {
-            if (options.signal.aborted) {
-                await stop();
-                throw options.signal.reason;
+        this.#observers.push(observer);
+        if (!this.#connection) {
+            // Share the startup read, but only cancel it when the last
+            // observer leaves, including while waiting for the first list.
+            const controller = new AbortController();
+            const stream = this.#client.createConnection("host:track-devices-l", {
+                unref: true,
+                signal: controller.signal,
+            });
+            this.#connection = {
+                controller,
+                stream,
+                ready: this.#connect(stream, controller.signal),
+            };
+        }
+        const connection = this.#connection;
+        const ref = new Ref(options);
+        const signal = options?.signal;
+        const aborted = () => void stop().catch(() => {});
+        const stop = async () => {
+            const index = this.#observers.indexOf(observer);
+            if (index === -1) return;
+            unorderedRemove(this.#observers, index);
+            signal?.removeEventListener("abort", aborted);
+            ref.unref();
+            if (!this.#observers.length && this.#connection === connection) {
+                this.#connection = undefined;
+                connection.controller.abort();
+                const stream = await connection.stream.catch(() => undefined);
+                await stream?.dispose();
             }
+        };
 
-            options.signal.addEventListener("abort", () => void stop());
+        try {
+            await raceSignal(() => connection.ready, signal);
+            signal?.throwIfAborted();
+            // The read following the first list may already have failed.
+            if (this.#connection === connection) {
+                signal?.addEventListener("abort", aborted);
+                observer.current = filterDeviceStates(this.current, includeStates);
+                onListChange.fire(observer.current);
+            }
+        } catch (e) {
+            void stop().catch(() => {});
+            throw e;
         }
 
         return {
@@ -205,7 +180,7 @@ export class AdbServerDeviceObserverOwner {
             onListChange: onListChange.event,
             onError: onError.event,
             get current() {
-                return current;
+                return observer.current;
             },
             stop,
         };

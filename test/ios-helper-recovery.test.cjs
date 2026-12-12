@@ -8,8 +8,11 @@ test('install-ready prompts a fresh inspection before the signer gets permission
  const root = path.resolve('synthetic'), bundleId = 'io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner.' + teamId
  for (const status of [{availability:'absent'}, {availability:'unknown'}, {busy:true}]) {
    const messages = []
-   const spawn = executable => {
+   const journal = path.resolve('synthetic-profile', 'ios-reservations')
+   const staging = path.join(journal, 'wda-staging', require('node:crypto').createHash('sha256').update(udid).digest('hex'))
+   const spawn = (executable, _args, { env }) => {
      const signer = path.parse(executable).name === 'ios-sign'
+     assert.equal(env.SCRCPY_PLUS_WDA_STAGING, signer ? staging : undefined)
      const child = Object.assign(new EventEmitter(), {stdin:new PassThrough(), stdout:new PassThrough(), stderr:new PassThrough(), exitCode:null, killed:false})
      const reply = value => child.stdout.write(JSON.stringify(value) + '\n')
      const close = code => { child.exitCode = code; child.emit('close', code) }
@@ -27,15 +30,16 @@ test('install-ready prompts a fresh inspection before the signer gets permission
    }
    const {IosHelper} = load('src/main/lib/ios-provisioning/helper.ts', {
      'node:child_process':{spawn}, '../devices/ios-wda':{},
-     'node:fs/promises':{mkdtemp:async()=>root, chmod:async()=>{}, rm:async()=>{}},
+     'node:fs/promises':{mkdtemp:async()=>root, chmod:async()=>{}, rm:async()=>{},
+       mkdir:async directory=>assert.equal(directory, staging)},
    })
-   const helper = new IosHelper(root, scope)
+   const helper = new IosHelper(root, scope, true, journal)
    helper.verified = Promise.resolve()
-   const install = helper.run('sign', {op:'install', udid, teamId}, () => {}, new AbortController().signal)
+   const install = helper.run('sign', {op:'install', udid, teamId}, event => messages.push({...event}), new AbortController().signal)
    const expected = [{op:'install', udid, teamId, scope, ipa:path.join(root,'WDA.ipa')}, {op:'inspect', udid, bundleId, scope}]
    if (status.availability === 'absent') {
      assert.equal((await install).bundleId, bundleId)
-     expected.push({action:'install'})
+     expected.push({event:'install-authorized'}, {action:'install'})
    } else {
      await assert.rejects(install, {message:status.busy ? 'busy' : 'status-unknown'})
    }

@@ -21,7 +21,7 @@ class DeviceFileFailure extends Error {
   constructor(code, recoveryPath) { super(code); this.code = code; this.recoveryPath = recoveryPath }
 }
 
-function fileWorkspace({ choose, find, connection, uploadDeviceFile, profile }) {
+function fileWorkspace({ choose, find, connection, uploadDeviceFile, profile, operations, transport }) {
   const root = resolve('workspace')
   const events = []
   const contents = Object.assign(new EventEmitter(), {
@@ -36,7 +36,7 @@ function fileWorkspace({ choose, find, connection, uploadDeviceFile, profile }) 
   const main = load('src/main/lib/devices/deviceFiles.ts', {
     electron: {
       BrowserWindow: { fromWebContents: () => ({}) },
-      dialog: { showOpenDialog: choose },
+      dialog: { showOpenDialog: choose, showSaveDialog: choose },
       ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
     },
     'common/deviceFiles': load('src/common/deviceFiles.ts', {}),
@@ -44,12 +44,12 @@ function fileWorkspace({ choose, find, connection, uploadDeviceFile, profile }) 
     '../SettingsStore': profile ? load('src/main/lib/SettingsStore.ts', {}).default : class { get() { return [] } set() {} },
     'share/main/lib/util': { getUserDataPath: file => resolve(profile || root, file), resolve: file => resolve(root, file) },
     './androidShell': load('src/main/lib/devices/androidShell.ts', {}),
-    './deviceFileOperations': {
+    './deviceFileOperations': operations ?? {
       DeviceFileFailure,
       validateDeviceFileRequest: request => request,
       uploadDeviceFile,
     },
-    './deviceFileTransport': {
+    './deviceFileTransport': transport ?? {
       withDeviceFileConnection: (target, _scope, work) => work(connection(target)),
     },
   })
@@ -58,6 +58,7 @@ function fileWorkspace({ choose, find, connection, uploadDeviceFile, profile }) 
     events, dispose,
     list: () => handlers.get('listDeviceFileRecoveries')(event),
     dismiss: id => handlers.get('dismissDeviceFileRecovery')(event, id),
+    run: (key, request, id) => handlers.get('runDeviceFiles')(event, key, request, id),
     upload: (key, id, generation) => handlers.get('runDeviceFiles')(event, key, { op: 'upload', path: '/' }, id, generation),
     cancel: id => handlers.get('cancelDeviceFiles')(event, id),
   }
@@ -309,4 +310,68 @@ test('file recovery survives a new workspace and clears durably on acknowledgeme
   assert.equal(notice.id, 'transfer-1')
   second.dismiss('transfer-1')
   assert.equal(fileWorkspace(config).list().length, 0)
+})
+
+test('the last ADB close failure cannot replace a file recovery or a completed commit', async t => {
+  const bundle = require('./helpers/load-automation.cjs')
+  const profile = fs.mkdtempSync(resolve(require('node:os').tmpdir(), 'scrcpy-dual-failure-'))
+  t.after(() => fs.rmSync(profile, { recursive: true, force: true }))
+  const failures = []
+  let opens = 0, closes = 0, released = false
+  const android = bundle('src/main/lib/devices/android.ts', {
+    '@yume-chan/adb': { Adb: class {} }, '@yume-chan/adb-daemon-webusb': {}, '@yume-chan/adb-scrcpy': {},
+    '@yume-chan/stream-extra': {}, 'share/main/lib/util': {}, './androidOverview': {},
+    './androidServer': { async connectLocalAdb() {
+      opens++
+      let attempts = 0
+      return {
+        disconnected: new Promise(() => {}),
+        async close() {
+          closes++
+          if (!attempts++) throw new Error('lease close failed')
+        },
+      }
+    } },
+  })
+  const operations = bundle('src/main/lib/devices/deviceFileOperations.ts')
+  const transport = bundle('src/main/lib/devices/deviceFileTransport.ts', {
+    './android': android, './deviceFileOperations': operations,
+    '../hdc/base': {}, '../hdc/finiteShell': {}, '../hdc/hostCommand': {},
+    '@yume-chan/stream-extra': {},
+    './androidShell': {
+      async readAndroidShell() {
+        await lease.release()
+        released = true
+        return 'SCRCPY_FILES:renameRecovery'
+      },
+    },
+  })
+  const key = 'android:A'
+  const lease = await android.acquireAndroidAdb(key)
+  const config = {
+    profile, transport,
+    choose: async () => ({ ...fileChoice, filePath: '/host/output' }),
+    find: key => ({ key, name: 'Phone', platform: 'android' }),
+    operations: {
+      ...operations,
+      async uploadDeviceFile() { throw new operations.DeviceFileFailure('publishRecovery', '/sdcard/staging') },
+      async downloadDeviceFile() { throw new operations.DeviceFileFailure('downloadRecovery', '/host/staging') },
+    },
+  }
+  t.mock.method(console, 'warn', (...args) => failures.push(args))
+  const workspace = fileWorkspace(config)
+  const rename = await workspace.run(key, { op: 'rename', path: '/sdcard', name: 'a', newName: 'b' }, 'rename')
+  assert.ok(released)
+  assert.equal(rename.error, 'renameRecovery')
+  assert.match(rename.recoveryPath, /^\/sdcard\/\.scrcpy-plus-rename-[\da-f-]+\/original$/)
+  assert.equal((await workspace.upload(key, 'upload')).error, 'publishRecovery')
+  assert.equal((await workspace.run(key, { op: 'download', path: '/sdcard', name: 'a' }, 'download')).error, 'downloadRecovery')
+  await workspace.dispose()
+  const next = fileWorkspace({ ...config, operations: { ...operations, async uploadDeviceFile() {} } })
+  assert.deepEqual(Array.from(next.list(), item => item.recoveryPath), [rename.recoveryPath, '/sdcard/staging', '/host/staging'])
+  assert.equal((await next.upload(key, 'done')).status, 'done')
+  assert.equal(opens, 4)
+  assert.equal(closes, 7, 'a failed retirement is retried before another lease')
+  assert.deepEqual(failures.map(args => args[1]?.message), Array(4).fill('lease close failed'))
+  await next.dispose()
 })
