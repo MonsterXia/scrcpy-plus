@@ -585,6 +585,7 @@ assert not any(module.startswith(blocked) for module in sys.modules)
             writer.is_closing.return_value = False
             # The in-memory peer consumes each write synchronously.
             writer.transport.get_write_buffer_size.return_value = 0
+            writer.get_extra_info.return_value = 0
             writers.append(writer)
             writer.close.side_effect = reader.feed_eof
             reader.feed_data(SettingsFrame().serialize())

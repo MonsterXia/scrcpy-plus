@@ -27,6 +27,9 @@ int32_t ios_usb_drain(ios_usb_ctx *ctx, uint8_t *out, size_t cap);
 /* 1 connecting, 2 connected, 3 peer FIN (drain remaining bytes), 4 closed,
  * -1 failed. After local finish, continue reading until peer FIN or close. */
 int32_t ios_usb_state(ios_usb_ctx *ctx, int32_t id);
+/* Required in v1. Unsent plus unacknowledged TCP payload bytes for this
+ * stream, 0 after clean close, -1 on failure or an invalid stream ID. */
+int32_t ios_usb_pending(ios_usb_ctx *ctx, int32_t id);
 int32_t ios_usb_write(ios_usb_ctx *ctx, int32_t id, const uint8_t *bytes, size_t len);
 int32_t ios_usb_read(ios_usb_ctx *ctx, int32_t id, uint8_t *out, size_t cap);
 int32_t ios_usb_finish(ios_usb_ctx *ctx, int32_t id);

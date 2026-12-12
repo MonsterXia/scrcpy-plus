@@ -112,6 +112,11 @@ pub(super) unsafe extern "C" fn ios_usb_state(ctx: *mut Context, id: i32) -> i32
 }
 
 #[unsafe(no_mangle)]
+pub(super) unsafe extern "C" fn ios_usb_pending(ctx: *mut Context, id: i32) -> i32 {
+    call(unsafe { ctx.as_mut() }, |link| link.pending(id))
+}
+
+#[unsafe(no_mangle)]
 pub(super) unsafe extern "C" fn ios_usb_write(
     ctx: *mut Context,
     id: i32,

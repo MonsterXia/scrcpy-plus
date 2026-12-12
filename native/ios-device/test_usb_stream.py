@@ -110,6 +110,7 @@ class Library:
         export('feed', i, ctx, buf, c.c_size_t)
         export('drain', i, ctx, buf, c.c_size_t)
         export('state', i, ctx, i)
+        export('pending', i, ctx, i)
         export('write', i, ctx, i, buf, c.c_size_t)
         export('read', i, ctx, i, buf, c.c_size_t)
         export('finish', i, ctx, i)
@@ -158,6 +159,9 @@ class Library:
 
     def state(self, ctx, number):
         return self.streams[number].state
+
+    def pending(self, ctx, number):
+        return getattr(self.streams[number], 'pending', 0)
 
     def write(self, ctx, number, data, length):
         stream = self.streams[number]
@@ -467,6 +471,22 @@ class UsbStreamTests(unittest.IsolatedAsyncioTestCase):
                         self.assertIsInstance(net.failure, ConnectionError)
                 self.assertEqual(fake.freed, CONTEXT)
                 service.sendall.assert_not_awaited()
+
+    async def test_pending_native_bytes_are_per_stream_and_require_a_live_context(self):
+        async with self.network:
+            _, writer = await self.dial()
+            _, sibling = await self.dial(62001)
+            self.lib.streams[1].pending = 1042
+            self.assertEqual(writer.get_extra_info('usb_pending_bytes'), 1042)
+            self.assertEqual(writer.transport.get_write_buffer_size(), 0)
+            self.assertEqual(sibling.get_extra_info('usb_pending_bytes'), 0)
+            self.lib.streams[1].pending = -1
+            with self.assertRaises(ConnectionError):
+                writer.get_extra_info('usb_pending_bytes')
+            writer.transport.abort()
+            sibling.transport.abort()
+        with self.assertRaises(ConnectionError):
+            writer.get_extra_info('usb_pending_bytes')
 
     async def test_invalid_stream_counts_are_never_copied(self):
         async with self.network:

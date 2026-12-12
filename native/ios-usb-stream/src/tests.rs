@@ -27,6 +27,10 @@ impl Client {
         unsafe { ios_usb_state(self.0, id) }
     }
 
+    fn pending(&self, id: i32) -> i32 {
+        unsafe { ios_usb_pending(self.0, id) }
+    }
+
     fn poll(&self, ms: u64) -> i32 {
         let delay = unsafe { ios_usb_poll(self.0, ms) };
         assert!((0..=1000).contains(&delay));
@@ -172,6 +176,7 @@ fn abi_rejects_invalid_inputs() {
             assert!(ios_usb_new(host.as_ptr(), peer.as_ptr(), mtu, 0).is_null());
         }
         assert_eq!(ios_usb_poll(null_mut(), 0), -1);
+        assert_eq!(ios_usb_pending(null_mut(), 1), -1);
         let c = Client::new(1280);
         assert_eq!(ios_usb_open(c.0, 0), -1);
         assert_eq!(ios_usb_feed(c.0, null(), 60), -1);
@@ -241,15 +246,63 @@ fn only_complete_frames_for_the_expected_pair() {
 fn unanswered_connect_times_out_and_ids_are_not_reused() {
     let c = Client::new(1280);
     let id = c.open(SERVICE);
+    assert_eq!(c.pending(id), 0);
+    assert_eq!(c.pending(0), -1);
+    assert_eq!(c.pending(id + 1), -1);
     c.poll(0);
     assert!(c.drain().is_some());
     c.poll(10_001);
     assert_eq!(c.state(id), -1);
+    assert_eq!(c.pending(id), -1);
     assert_eq!(unsafe { ios_usb_release(c.0, id) }, 0);
     assert_eq!(unsafe { ios_usb_release(c.0, id) }, -1);
     assert_ne!(id, c.open(SERVICE));
+    assert_eq!(c.pending(id), -1);
     assert_eq!(c.read(id, &mut [0]), -1);
     assert_eq!(c.write(id, b"stale"), -1);
+}
+
+#[test]
+fn pending_counts_unsent_and_unacknowledged_bytes_per_stream() {
+    let (c, mut peer, ids) = connected(2, 1280);
+    let id = ids[0];
+    peer.tcp(0).set_ack_delay(None);
+    assert_eq!(c.write(id, &[1; BUFFER]), BUFFER as i32);
+    assert_eq!(c.pending(id), BUFFER as i32);
+    peer.receive(&c, 2);
+    // Full segments have left drain(), with one short write still unsent.
+    let received = peer.tcp(0).recv_queue();
+    assert!(received > 0 && received < BUFFER);
+    assert_eq!(c.pending(id), BUFFER as i32);
+    peer.step(&c, 2);
+    peer.receive(&c, 3);
+    assert_eq!(peer.tcp(0).recv_queue(), BUFFER);
+    assert_eq!(c.pending(id), (BUFFER - received) as i32);
+    let ack = peer.frames.output.pop_front().unwrap();
+    let ip = Ipv6Packet::new_checked(&ack[..]).unwrap();
+    let tcp = TcpPacket::new_checked(ip.payload()).unwrap();
+    assert!(tcp.ack() && tcp.window_len() == 0);
+    assert_eq!(c.feed(&ack), ack.len() as i32);
+    c.poll(3);
+    assert_eq!(c.pending(id), 0);
+
+    // The zero window holds this stream's last write while another drains.
+    assert_eq!(c.write(id, b"image"), 5);
+    assert_eq!(c.write(ids[1], b"ok"), 2);
+    assert_eq!(c.pending(ids[1]), 2);
+    for ms in 4..=30 {
+        peer.step(&c, ms);
+        assert_eq!(c.pending(id), 5);
+    }
+    assert_eq!(c.pending(ids[1]), 0);
+    assert_eq!(peer.tcp(0).recv_slice(&mut [0; BUFFER]), Ok(BUFFER));
+    peer.step(&c, 31);
+    peer.receive(&c, 32);
+    assert_eq!(peer.tcp(0).recv_queue(), 5);
+    assert_eq!(c.pending(id), 5);
+    peer.step(&c, 33);
+    c.poll(34);
+    assert_eq!(c.pending(id), 0);
 }
 
 #[test]
@@ -362,12 +415,14 @@ fn reply_after_client_half_close_survives_time_wait() {
     assert_eq!(c.state(id), 3);
     c.poll(20_000);
     assert_eq!(c.state(id), 3);
+    assert_eq!(c.pending(id), 0);
     assert_eq!(c.read(id, &mut buf[..2]), 2);
     assert_eq!(c.state(id), 3);
     assert_eq!(c.read(id, &mut buf[2..]), 3);
     assert_eq!(&buf[..5], b"reply");
     assert_eq!(c.read(id, &mut buf), 0);
     assert_eq!(c.state(id), 4);
+    assert_eq!(c.pending(id), 0);
     assert_eq!(unsafe { ios_usb_release(c.0, id) }, 0);
 }
 
@@ -382,6 +437,7 @@ fn remote_fin_allows_reply_and_idle_sibling_survives_reset() {
     peer.step(&c, 3);
     assert_eq!(c.state(id), 3);
     assert_eq!(c.state(ids[1]), -1);
+    assert_eq!(c.pending(ids[1]), -1);
     assert_eq!(c.state(ids[2]), 2);
     assert_eq!(c.write(id, b"ack"), 3);
     assert_eq!(unsafe { ios_usb_finish(c.0, id) }, 0);

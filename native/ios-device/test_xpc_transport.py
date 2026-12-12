@@ -38,6 +38,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.output = Mock(spec=asyncio.StreamWriter)
         self.raw = bytearray()
         self.output.write.side_effect = self.raw.extend
+        self.output.get_extra_info.return_value = 0
         self.output.close.side_effect = self.input.feed_eof
         self.dial = AsyncMock(return_value=(self.input, self.output))
         self.client = RemoteXPCConnection(ADDRESS, open_connection=self.dial)
@@ -335,6 +336,18 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         del pending[:-1]
         self.input.feed_data(data({'error': XpcInt64Type(0)}, stream=3))
         with self.assertRaises(ConnectionError):
+            await self.client.receive_response()
+        self.output.transport.abort.assert_called_once()
+        self.assertFalse(self.raw)
+
+    async def test_native_tail_is_aborted_before_the_caller_collects_an_early_reply(self):
+        pending = await self.buffered_file()
+        pending.clear()
+        self.output.get_extra_info.return_value = 1042
+        self.input.feed_data(data({'error': XpcInt64Type(0)}, stream=3))
+        await asyncio.wait((self.client._file_reply,), timeout=1)
+        self.output.transport.abort.assert_called_once()
+        with self.assertRaisesRegex(ConnectionError, 'before all files were sent'):
             await self.client.receive_response()
         self.output.transport.abort.assert_called_once()
         self.assertFalse(self.raw)

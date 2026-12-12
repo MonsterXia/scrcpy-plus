@@ -216,6 +216,15 @@ impl Link {
         }
     }
 
+    fn pending(&mut self, id: i32) -> Option<i32> {
+        let (flow, tcp) = self.stream(id)?;
+        if flow.tail.is_some() {
+            return Some(0);
+        }
+        // An empty queue after a reset or timeout is not an acknowledgement.
+        tcp.is_active().then(|| tcp.send_queue() as i32)
+    }
+
     fn write(&mut self, id: i32, data: &[u8]) -> Option<i32> {
         if self.state(id)? == 1 {
             return Some(0);

@@ -55,6 +55,7 @@ def _bind(lib):
         feed=function('feed', integer, ctx, buf, c.c_size_t),
         drain=function('drain', integer, ctx, buf, c.c_size_t),
         state=function('state', integer, ctx, integer),
+        pending=function('pending', integer, ctx, integer),
         write=function('write', integer, ctx, integer, buf, c.c_size_t),
         read=function('read', integer, ctx, integer, buf, c.c_size_t),
         finish=function('finish', integer, ctx, integer),
@@ -286,6 +287,15 @@ class _Stream(asyncio.Transport):
         return self._protocol
 
     def get_extra_info(self, name, default=None):
+        if name == 'usb_pending_bytes':
+            # The asyncio watermarks cover Python's queue only. Query the
+            # native send queue separately before accepting a file receipt.
+            if self._closed or not self.net._ctx:
+                raise ConnectionError('USB stream already released')
+            pending = self.net._api.pending(self.net._ctx, self.id)
+            if pending < 0:
+                raise ConnectionError('USB send queue unavailable')
+            return pending
         if name == 'usb_write_room':
             return _MAX_PENDING - len(self._pending)
         # The legacy raw RSD adapter requires a non-null stream handle even
