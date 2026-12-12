@@ -57,7 +57,11 @@ forkDigest.update(hash(noticeManifest))
 const supplements = new Map(Object.entries(JSON.parse(noticeManifest)))
 // Cargo metadata v1 omits checksums. Match the canonical v4 package header
 // as one unit so a checksum from a different lock entry cannot qualify.
-const lock = (await fs.readFile('native/ios-sign/Cargo.lock', 'utf8')).replaceAll('\r\n', '\n')
+const lockBytes = await fs.readFile('native/ios-sign/Cargo.lock')
+const lock = lockBytes.toString('utf8').replaceAll('\r\n', '\n')
+if (lock.includes('\nname = "plist-macro"\nversion = "0.1.6"\n')) {
+  throw Error('plist-macro 0.1.6 has no verified MIT text or copyright notice')
+}
 const headers = new Set(lock.split(/^\[\[package\]\]\n/m).slice(1).map(entry => entry.split('\n', 4).join('\n')))
 for (const [name, pin] of supplements) {
   const header = `name = "${name}"\nversion = "${pin.version}"\nsource = "${registry}"\nchecksum = "${pin.checksum}"`
@@ -75,17 +79,7 @@ for (const [name, pin] of supplements) {
     }
     pin.text += bytes.toString('utf8') + '\n'
   }
-  if (!pin.text) {
-    // This exact revision declares MIT but supplies neither a text nor a
-    // copyright line. Do not turn a Cargo author into a copyright holder.
-    if (name !== 'plist-macro' || pin.version !== '0.1.6') throw Error(`Missing signer notice for ${name}`)
-    const missing = 'plist-macro 0.1.6 has no upstream MIT text or copyright notice'
-    // Only retain the existing desktop build while migration is in progress.
-    // Check before a warm cache can return resources from the old license.
-    const desktop = JSON.parse(await fs.readFile('package.json', 'utf8'))
-    if (desktop.license !== 'AGPL-3.0') throw Error(missing)
-    console.warn(missing)
-  }
+  if (!pin.text.trim()) throw Error(`Missing signer notice for ${name}`)
 }
 
 const pending = new Set(supplements.keys())
@@ -106,7 +100,16 @@ async function registryNotice(pkg, dir) {
 const signerName = 'ios-sign' + (process.platform === 'win32' ? '.exe' : '')
 const releaseDir = process.env.IOS_SIGN_RELEASE_DIR
 const signerPath = releaseDir ? path.join(releaseDir, signerName) : path.join(root, 'native/ios-sign/target/release', 'scrcpy-plus-' + signerName)
-const stamp=hash(Buffer.concat([Buffer.from(process.platform+process.arch),forkDigest.digest(),...await Promise.all(sources.map(f=>fs.readFile(f))),await fs.readFile(ipa), ...(releaseDir ? [await fs.readFile(signerPath)] : [])]))
+// The release helper is compiled separately by script/ios-sign/kit.py.
+// Do not attach the new dependency notices to a previously prepared binary.
+const prepared = releaseDir ? await fs.readFile(signerPath) : null
+if (prepared) {
+  const info = JSON.parse(await fs.readFile(path.join(releaseDir, 'source/build-info.json'), 'utf8'))
+  if (info.lockSha256 !== hash(lockBytes) || info.buildSignerSha256 !== hash(prepared)) {
+    throw Error('Prepared signer does not match its build metadata and current Cargo.lock')
+  }
+}
+const stamp=hash(Buffer.concat([Buffer.from(process.platform+process.arch),forkDigest.digest(),...await Promise.all(sources.map(f=>fs.readFile(f))),await fs.readFile(ipa), ...(prepared ? [prepared] : [])]))
 const old=await validateIosProvisioning(destination).catch(()=>undefined)
 if (old?.stamp === stamp) {
   await unlock()
@@ -118,32 +121,41 @@ if (!releaseDir) run('cargo',['build','--release','--locked','--manifest-path','
 const metadata=spawnSync('cargo',['metadata','--locked','--format-version','1','--manifest-path','native/ios-sign/Cargo.toml'],{encoding:'utf8',maxBuffer:16*1024*1024})
 if(metadata.status!==0)throw Error('Cannot collect Rust dependency licenses')
 let signerNotices = '\nRust signing component dependencies\n'
+const localSigners = new Map([
+  ['apple-codesign-quick', ['0.1.0', 'LGPL-2.1-or-later']],
+  ['isideload', ['0.5.2', 'MIT']],
+  ['scrcpy-plus-plist', ['0.1.0', 'MIT']],
+])
+for (const name of localSigners.keys()) {
+  if (lock.includes(`\nname = "${name}"\n`)) pending.add(name)
+}
 for(const pkg of JSON.parse(metadata.stdout).packages) {
  signerNotices += `\n${pkg.name} ${pkg.version} — ${pkg.license || 'see included license'}\n${pkg.repository || ''}\n`
  const dir=path.dirname(pkg.manifest_path)
- if (pkg.name === 'isideload' || pkg.name === 'apple-codesign-quick') {
-   const signingLibrary = pkg.name === 'apple-codesign-quick'
-   const version = signingLibrary ? '0.1.0' : '0.5.2'
-   const license = signingLibrary ? 'LGPL-2.1-or-later' : 'MIT'
+ if (localSigners.has(pkg.name)) {
+   pending.delete(pkg.name)
+   const [version, license] = localSigners.get(pkg.name)
    const localDirectory = path.resolve('native/ios-sign/forks', pkg.name)
    if (pkg.source !== null || pkg.version !== version || pkg.license !== license ||
        await fs.realpath(dir) !== await fs.realpath(localDirectory)) {
      throw Error(`Review the bundled ${pkg.name} license for the new Cargo source`)
    }
-   await fs.access(path.join(dir, 'LICENSE'))
  }
  const supplement = await registryNotice(pkg, dir)
  signerNotices += supplement
  let hasLicense = false
+ let hasLocalLicense = false
  for (const file of await fs.readdir(dir)) {
    if (!/^(LICENSE|COPYING|NOTICE)/i.test(file)) continue
    const source = path.join(dir, file)
    if (!(await fs.stat(source)).isFile()) continue
    const text = await fs.readFile(source, 'utf8')
+   if (file === 'LICENSE' && text.trim()) hasLocalLicense = true
    if (!/^NOTICE/i.test(file) && text.trim()) hasLicense = true
    signerNotices += text + '\n'
  }
- if (!supplement && !hasLicense && pkg.source?.startsWith('registry+')) {
+ if ((localSigners.has(pkg.name) && !hasLocalLicense) ||
+     (!supplement && !hasLicense && pkg.source?.startsWith('registry+'))) {
    throw Error(`Missing signer notice for ${pkg.name} ${pkg.version}`)
  }
 }
@@ -161,7 +173,8 @@ let displaced = false
 try {
   await fs.mkdir(output)
   await fs.cp(path.join(cache,'frozen/ios-device'),path.join(output,'device'),{recursive:true,verbatimSymlinks:true})
-  await fs.copyFile(signerPath,path.join(output,signerName))
+  if (prepared) await fs.writeFile(path.join(output, signerName), prepared, { mode: 0o755 })
+  else await fs.copyFile(signerPath,path.join(output,signerName))
   await fs.copyFile(ipa,path.join(output,'WDA.ipa'))
   run(vpy,['native/ios-device/notices.py',path.join(output,'THIRD_PARTY_NOTICES.txt')])
   let notices='\nScrcpy Plus USB services (usb_services.py, usb_rsd.py, trace_record.py, web_inspection.py, instruments.py)\n'+await fs.readFile('LICENSES/MIT.txt','utf8')

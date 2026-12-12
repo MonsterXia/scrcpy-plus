@@ -130,10 +130,17 @@ test('provisioning associates cached resources with the prepared release signer'
   const env = { IOS_SIGN_RELEASE_DIR: path.join(root, 'prepared') }
   for (const content of ['first helper', 'replacement helper']) {
     write('prepared/' + name, content)
+    const info = { lockSha256: hash('fixture'), buildSignerSha256: hash(content) }
+    const metadata = 'prepared/source/build-info.json'
+    write(metadata, JSON.stringify(info))
     const result = build(env)
     assert.equal(result.status, 0, result.stderr)
     assert.equal(fs.readFileSync(path.join(output, name), 'utf8'), content)
     assert.match(build(env).stdout, /already current/)
+    for (const key of Object.keys(info)) {
+      write(metadata, JSON.stringify({ ...info, [key]: hash('stale') }))
+      assertNoticeFailure(build(env), /Prepared signer/)
+    }
   }
 })
 
@@ -278,7 +285,6 @@ function assertNoticeFailure(result, pattern, label) {
 function registryBuild(t) {
   const fixture = provisioningBuild(t)
   const { root, write } = fixture
-  write('package.json', JSON.stringify({ license: 'AGPL-3.0' }))
   fs.cpSync(registry, path.join(root, registry), { recursive: true })
   const pins = JSON.parse(fs.readFileSync(registry + '/manifest.json'))
   const lock = fs.readFileSync(lockFile, 'utf8')
@@ -290,6 +296,16 @@ function registryBuild(t) {
     return { name, version: pin.version, repository: pin.repository, license: pin.license,
       authors: pin.authors, source: registrySource, manifest_path: path.join(root, dir, 'Cargo.toml') }
   })
+  for (const [name, version, license] of [
+    ['apple-codesign-quick', '0.1.0', 'LGPL-2.1-or-later'],
+    ['isideload', '0.5.2', 'MIT'],
+    ['scrcpy-plus-plist', '0.1.0', 'MIT'],
+  ]) {
+    const dir = 'native/ios-sign/forks/' + name
+    write(dir + '/LICENSE', fs.readFileSync(dir + '/LICENSE'))
+    write(dir + '/Cargo.toml', '')
+    packages.push({ name, version, license, source: null, manifest_path: path.join(root, dir, 'Cargo.toml') })
+  }
   const metadata = () => write('metadata.json', JSON.stringify({ packages }))
   metadata()
   return { ...fixture, pins, lock, packages, metadata }
@@ -298,7 +314,7 @@ function registryBuild(t) {
 test('signer ships pinned crate notices in their own sections and preserves the root declaration', t => {
   const { build, output, pins, packages, write, root, metadata, lock } = registryBuild(t)
   // Review both the text hashes and their package assignments on upgrades.
-  assert.equal(hash(fs.readFileSync(registry + '/manifest.json')), '05a7ee3976ca8406c16823d7b8cab7398dc49839898842b703f9607e09951de9')
+  assert.equal(hash(fs.readFileSync(registry + '/manifest.json')), 'bd6dc7e0589fbdee7294d3f10c7e4f723265baca5665e744c161ab529debf618')
   write(lockFile, lock.replace(/\r?\n/g, '\r\n'))
   write('native/ios-sign/Cargo.toml', '')
   packages.push({ name: 'scrcpy-plus-ios-sign', version: '0.1.0', source: null,
@@ -311,7 +327,7 @@ test('signer ships pinned crate notices in their own sections and preserves the 
   const rust = text.split('\nRust signing component dependencies\n')[1].split('\nWDA\n')[0]
   assert.equal(rust.match(/^scrcpy-plus-ios-sign 0\.1\.0 — AGPL-3\.0$/gm)?.length, 1)
   const sections = rust.trimStart().split(/\n(?=[\w-]+ [\w.+-]+ — )/)
-  assert.equal(sections.length, 12)
+  assert.equal(sections.length, 14)
   for (const [name, pin] of Object.entries(pins)) {
     const section = sections.find(s => s.startsWith(name + ' ' + pin.version + ' — ' + pin.license + '\n'))
     assert.ok(section?.includes(pin.revision), name)
@@ -322,11 +338,7 @@ test('signer ships pinned crate notices in their own sections and preserves the 
       assert.equal(hash(bytes), digest)
       assert.ok(section.includes(bytes.toString()), name + ' ' + file)
     }
-    if (name === 'plist-macro') {
-      assert.match(section, /Jackson Coxson/)
-      assert.doesNotMatch(section, /Copyright|Permission is hereby granted|Apache License/)
-      assert.match(result.stderr, /plist-macro 0\.1\.6/)
-    } else if (['isideload-p12-keystore', 'isideload-vfs', 'linux-keyutils'].includes(name)) {
+    if (['isideload-p12-keystore', 'isideload-vfs', 'linux-keyutils'].includes(name)) {
       assert.match(section, /https:\/\/www.apache.org\/licenses\/LICENSE-2.0.txt/)
       assert.match(section, /END OF TERMS AND CONDITIONS/)
       assert.doesNotMatch(section, /Permission is hereby granted/)
@@ -413,16 +425,37 @@ test('signer rejects new gaps and a removed text mapping instead of emitting met
   assertNoticeFailure(build(), /jni/)
 })
 
-test('an unresolved signer notice blocks an MIT desktop even with a warm AGPL cache', t => {
-  const { build, write } = registryBuild(t)
-  write('package.json', JSON.stringify({ license: 'MIT' }))
+test('the signer replaces plist-macro and rejects a return to the unverified crate before cache reuse', t => {
+  const { build, write, lock, packages, metadata, output } = registryBuild(t)
+  assert.doesNotMatch(lock, /"plist-macro"/)
+  assert.match(lock, /name = "scrcpy-plus-plist"/)
+  const dir = 'native/ios-sign/forks/scrcpy-plus-plist'
+  const license = fs.readFileSync(dir + '/LICENSE', 'utf8')
+  assert.equal(license, fs.readFileSync('LICENSES/MIT.txt', 'utf8'))
+  const restored = lock + '\n[[package]]\nname = "plist-macro"\nversion = "0.1.6"\n'
+  write(lockFile, restored)
   assertNoticeFailure(build(), /plist-macro 0\.1\.6/)
-  write('package.json', JSON.stringify({ license: 'AGPL-3.0' }))
+  write(lockFile, lock)
   const first = build()
   assert.equal(first.status, 0, first.stderr)
+  const text = fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
+  assert.ok(text.includes('scrcpy-plus-plist 0.1.0 — MIT\n\n' + license))
+  assert.doesNotMatch(text, /plist-macro/)
   assert.match(build().stdout, /already current/)
-  write('package.json', JSON.stringify({ license: 'MIT' }))
+  write(lockFile, restored)
   assertNoticeFailure(build(), /plist-macro 0\.1\.6/)
+  write(lockFile, lock)
+  write(dir + '/LICENSE', '')
+  assertNoticeFailure(build(), /scrcpy-plus-plist/)
+  write(dir + '/LICENSE', license)
+  const pkg = packages.find(p => p.name === 'scrcpy-plus-plist')
+  pkg.source = registrySource
+  metadata()
+  write('input.ipa', 'new build')
+  assertNoticeFailure(build(), /scrcpy-plus-plist/)
+  packages.splice(packages.indexOf(pkg), 1)
+  metadata()
+  assertNoticeFailure(build(), /Missing Cargo packages for signer notices: scrcpy-plus-plist/)
 })
 
 test('a failed signer notice review preserves the last complete helper resources', t => {

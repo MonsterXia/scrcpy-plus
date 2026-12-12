@@ -22,7 +22,8 @@ tokio-openssl = { version = "0.6", optional = true }
 openssl = { version = "0.10", optional = true }
 
 plist = { version = "1.8" }
-plist-macro = { version = "0.1.6" }
+# Keep the import name used by the upstream callers.
+plist-macro = { package = "scrcpy-plus-plist", path = "../scrcpy-plus-plist" }
 serde = { version = "1", features = ["derive"] }
 ns-keyed-archive = { version = "0.1.5", optional = true }
 jktcp = { version = "0.1.7", optional = true, default-features = false }
