@@ -26,6 +26,11 @@ if (sdkPackage.version !== '2.4.0' || createHash('sha256').update(shim).digest('
   throw new Error('Review the MCP tools-only shim and bundled notices for this SDK')
 }
 const toolsShim = 'src/mcp/tools-only-shim.mjs'
+const requiredMcpInputs = [
+  'src/common/automation/wireReader.ts', 'src/main/lib/devices/deviceFileSave.ts',
+  'src/mcp/base64-format.mjs', 'src/mcp/iso-formats.mjs', toolsShim,
+]
+const localInputs = new Set()
 const notices = new Map()
 for (const [entry, output] of [['src/cli/index.ts', 'index.cjs'], ['src/mcp/index.ts', 'mcp.cjs']]) {
   const { metafile } = await build({
@@ -38,22 +43,21 @@ for (const [entry, output] of [['src/cli/index.ts', 'index.cjs'], ['src/mcp/inde
   await fs.chmod(path.join(directory, output), 0o755)
   const [bundle] = Object.values(metafile.outputs)
   if (output === 'mcp.cjs') {
-    const localModules = [
-      'src/common/automation/wireReader.ts', 'src/main/lib/devices/deviceFileSave.ts',
-      'src/mcp/base64-format.mjs', 'src/mcp/iso-formats.mjs', toolsShim,
-    ]
-    for (const input of localModules) {
-      if (!bundle.inputs[input]?.bytesInOutput) throw new Error('Missing standalone MCP input: ' + input)
+    for (const input of requiredMcpInputs) {
+      if (!(bundle.inputs[input]?.bytesInOutput > 0)) throw new Error('Missing standalone MCP input: ' + input)
     }
     if (Object.keys(metafile.inputs).some(input => /\/(?:ajv|cfWorker)Provider-/.test(input))) {
       throw new Error('Review third-party notices for the bundled MCP schema validator')
     }
-    notices.set('local', localModules.join('\n') + '\n' + await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'))
   }
   for (const [input, { bytesInOutput }] of Object.entries(bundle.inputs)) {
-    if (!bytesInOutput) continue
+    if (!(bytesInOutput > 0)) continue
     const match = input.match(/^((?:.*\/)?node_modules\/((?:@[^/]+\/)?[^/]+))\//)
-    if (!match || notices.has(match[1])) continue
+    if (!match) {
+      localInputs.add(input)
+      continue
+    }
+    if (notices.has(match[1])) continue
     const [, location, name] = match
     if (!['@modelcontextprotocol/server', '@modelcontextprotocol/core', 'zod'].includes(name))
       throw new Error('Review third-party notices for new CLI bundle dependency: ' + name)
@@ -69,10 +73,18 @@ for (const [entry, output] of [['src/cli/index.ts', 'index.cjs'], ['src/mcp/inde
     notices.set(location, notice)
   }
 }
+// Keep the local section first, independent of entry order and shared imports.
+const mitInputs = []
+for (const input of [...localInputs].sort()) {
+  const source = await fs.readFile(path.join(root, input), 'utf8')
+  if (/^\/\/ SPDX-License-Identifier: MIT\r?$/m.test(source)) mitInputs.push(input)
+  else if (requiredMcpInputs.includes(input)) throw new Error('Missing standalone MCP MIT marker: ' + input)
+}
+const localNotice = mitInputs.join('\n') + '\n' + await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8')
 // esbuild emits its own module interop helpers into both Node executables.
 notices.set('esbuild', 'esbuild ' + esbuildVersion + '\n' +
   await fs.readFile(path.join(root, 'node_modules/esbuild/LICENSE.md'), 'utf8'))
-await fs.writeFile(path.join(directory, 'THIRD_PARTY_LICENSES.txt'), [...notices.values()].join('\n'))
+await fs.writeFile(path.join(directory, 'THIRD_PARTY_LICENSES.txt'), [localNotice, ...notices.values()].join('\n'))
 await fs.copyFile(path.join(root, 'LICENSE'), path.join(directory, 'LICENSE'))
 const skill = 'skills/scrcpy-plus-automation'
 const skillsDirectory = path.join(directory, 'skills')
