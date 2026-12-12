@@ -187,6 +187,9 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.equal(pkg.main, 'main/index.js')
   assert.equal(pkg.author, 'MonsterXia')
   assert.deepEqual(fs.readFileSync(path.join(f.root, 'dist/LICENSE')), fs.readFileSync('LICENSES/AGPL-3.0.txt'))
+  const resources = path.join(f.root, 'dist/resources')
+  assert.ok(fs.statSync(path.join(resources, 'android-usb-source.tar.gz')).size > 0)
+  assert.match(fs.readFileSync(path.join(resources, 'android-usb-NOTICE.txt'), 'utf8'), /android-usb-source\.tar\.gz/)
   assert.match(fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /upstream license fixture/)
   const notices = fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8')
   for (const file of ['harmony-host/sdk-notices.txt', 'harmony-host/hdc-reference-notices.txt', 'native-video/embedded-reference-notices.txt',

@@ -1,5 +1,5 @@
 package com.genymobile.scrcpy.audio;
-
+// Modified by Scrcpy Plus to release the recorder if recording fails to start.
 import com.genymobile.scrcpy.AndroidVersions;
 import com.genymobile.scrcpy.FakeContext;
 import com.genymobile.scrcpy.Workarounds;

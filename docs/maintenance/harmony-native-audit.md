@@ -1,5 +1,29 @@
 # 鸿蒙原生资源交付核对
 
+## 主机 libusb 的声明与替换
+
+2026-12-13，基线 `10fcf956`。Windows 和显式签名的 macOS 包继续使用 [libusb 1.0.26](../../vendor/harmony-host/libusb/libusb-README.md) 及其配套源码。开发版 macOS 原装 SDK 用的是 1.0.28，本节不将 1.0.26 的材料用于后者。动态库替换及修改说明参照 [LGPL 2.1 第 2、4、6 条](../../vendor/harmony-host/libusb-COPYING)，HDC 可执行文件和 SDK 的授权仍按[上游核查](hdc-distribution-provenance.md#官方预编译-hdc)单独跟进。
+
+- [重建脚本](../../vendor/harmony-host/libusb/rebuild-libusb.py)在应用 Windows 根集线器清零补丁时，把项目名、变更日期和原因写入实际编译的 `windows_winusb.c`。标记在替换语句同一行，保留上游行号。源码 ZIP、三份库及其摘要不变，脚本摘要已更新到 [manifest](../../vendor/harmony-host/libusb/manifest.json)。旧 Windows 工作区需运行 `npm run init` 刷新材料。
+- [安装检查](../../script/check-host-libusb.mjs)在现有完整摘要、Mac 签名和版本核验之外，遇到同级 `app.asar` 会核对源码 ZIP 内的 AUTHORS、COPYING 与 ASAR 的 HDC 专属声明。两者须与仓内参考原文一致，HDC 段须唯一。不能借用 [Android USB](android-usb-relink.md) 的另一份相同 LGPL 文本。无 ASAR 的 SDK 初始化目录仍只核对库、重建材料和 HDC 版本。
+- 本机 Windows 已安装 dev.5 及 dev.7 Windows EXE、macOS arm64 ZIP 的解包资源，均通过专属声明和 ZIP 两个成员复核。其他样本信息见[历史成品表](android-usb-relink.md#历史成品和替换实验)。三者的 ZIP 都为 `e93f5d98f7612f2faf8808297a5c5589339c6a94570adb9f2d54dd0ef94ecf06`，重建脚本和说明仍为旧版 `bdb0de147bb0…`、`cf1e9fec03f7…`。两份 Windows DLL 相同（`a1c0de25859a…`），不含当前修复。Mac 的已签库 `b4076bd3c5d5…` 与仓内 arm64 原件按 LIEF 0.16.4 对照，UUID 相同，`__TEXT,__text` 摘要均为 `0941732e5d1e3e37ce3c170c3d6e2e14e377ea170be2a48e2cafc315ee421d33`。本轮未在 macOS 运行系统验签。
+
+### Windows 替换验证
+
+使用独立目录和 MSYS2 MinGW64 GCC 16.2.0，分别按基线和本次脚本从源码 ZIP 编译到**相同绝对路径**。前后两份 DLL 的 SHA-256 均为 `112a946726375613095ea7e7088e0170e1b60d92d71418cdcccd0082a824eca1`。另一个路径产物为 `710bc7e3e1a0611bc338bfdf5428f1fae2bc0babeb89454d63bfff41f9898985`，PE ImageBase 不同。将后者放在私有 HDC 副本旁，旧版和新 SDK 的 `hdc.exe -v` 分别返回 `3.1.0e` 和 `3.2.0f`。这验证了替换库的启动兼容性，未复现 [LLVM-MinGW 20250114](https://github.com/mstorsjo/llvm-mingw/releases/tag/20250114) 生成的随包 DLL。原 HDC 3.2.0f 和清单内 `08ffa236129f…` 的 DLL 在本轮临时 ASAR 装配中另通过安装检查。
+
+复验时将 `$resources` 指向安装目录的资源子目录，`$compiler` 指向编译器绝对路径。只在新的临时目录测试版本，不接管现有服务。Windows x64、Node 24.24.0、锁定依赖，新增 Mac 索引回归前，以下五组测试共 49 项通过，1 项 POSIX C 编译夹具按平台跳过。下一步按发行工具链与同提交正式安装包逐一比对，补 macOS 重签、已加载模块路径和实体设备连接实测。
+
+```powershell
+node script/check-host-libusb.mjs (Join-Path $resources 'hdc')
+$copy = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))
+python -B (Join-Path $resources 'hdc/rebuild-libusb.py') win-x64 $copy.FullName --cc $compiler
+if ($LASTEXITCODE -ne 0) { throw 'libusb build failed' }
+Copy-Item -LiteralPath (Join-Path $resources 'hdc/hdc.exe') -Destination $copy.FullName
+& (Join-Path $copy.FullName 'hdc.exe') -v
+node --test test/android-usb-sources.test.cjs test/host-libusb.test.cjs test/device-archive-preparation.test.cjs test/release-pack.test.cjs test/build.test.cjs
+```
+
 ## 任务 D 设备组件复验
 
 2026-12-13，基线 `10fcf956`，实现 `3833513d`、`f1e4195b`。**生产代理切换为华为云 ARM64 1.1.3，六个视频库和选择顺序不变。** 本轮在 Windows x64 验证了原件、初始化升级、装配与离线回放。拆分交付授权、正式安装包和真机仍待验。

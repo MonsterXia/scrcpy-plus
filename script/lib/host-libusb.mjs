@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { extractPinnedMembers } from './pinned-zip.mjs'
 
 const repository = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -14,6 +15,26 @@ export async function hostUsbInputs(target, workspace = repository) {
   return Object.entries({ ...library, ...manifest.materials }).map(([name, sha256]) => ({
     name, sha256, source: path.join(directory, Object.hasOwn(library, name) ? target : '', name),
   }))
+}
+
+// Both host libraries use the same COPYING. Check the HDC section separately
+// and tie its contents to the source ZIP delivered with the rebuilt library.
+export async function inspectHostUsbNotices(directory, notices) {
+  const source = await fs.readFile(path.join(directory, 'libusb-source.zip'))
+  const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
+  const wanted = new Map()
+  for (const name of ['AUTHORS', 'COPYING']) {
+    const bytes = await fs.readFile(path.join(repository, 'vendor/harmony-host/libusb-' + name))
+    wanted.set(name, { file: name, size: bytes.length, sha256: sha256(bytes) })
+  }
+  const [authors, license] = extractPinnedMembers(source, wanted)
+  const sections = notices.split('\n\n' + '='.repeat(72) + '\n\n')
+    .filter(part => part.startsWith('HDC host USB library (hdc/libusb_shared.dll or hdc/libusb_shared.dylib)\n'))
+  if (sections.length !== 1 || !sections[0].includes('libusb 1.0.26 — LGPL-2.1-or-later\n') ||
+      !sections[0].endsWith('\n\n' + authors.bytes + '\n' + license.bytes)) {
+    throw new Error('Missing, duplicate or different HDC libusb notice')
+  }
+  return { sourceSha256: sha256(source), authorsSha256: sha256(authors.bytes), licenseSha256: sha256(license.bytes) }
 }
 
 export async function installHostUsb(directory, target) {

@@ -42,7 +42,9 @@ with tempfile.TemporaryDirectory() as tmp:
         winusb = Path(tmp, "libusb/os/windows_winusb.c")
         original = winusb.read_bytes()
         before = b"priv->config_descriptor = malloc(sizeof(*priv->config_descriptor));"
-        after = b"priv->config_descriptor = calloc(1, sizeof(*priv->config_descriptor));"
+        # Keep the original line count used by libusb diagnostics.
+        after = (b"/* Scrcpy Plus, 2026-12-12: zero-initialize root hub descriptors. */ "
+                 b"priv->config_descriptor = calloc(1, sizeof(*priv->config_descriptor));")
         if original.count(before) != 1:
             raise RuntimeError("Review the Windows root hub allocation patch")
         winusb.write_bytes(original.replace(before, after))

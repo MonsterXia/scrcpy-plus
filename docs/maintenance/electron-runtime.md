@@ -1,5 +1,44 @@
 # Electron 桌面运行库
 
+## 任务 F · Windows SDK 与运行库复验（2026-12-13）
+
+基线 `10fcf956`，Windows x64 build 26300、Node 24.24.0、Python 3.13.5、Electron 45.0.0。以下实物均为历史版本。新声明和重建脚本另在隔离目录验证。**发行方的 SDK 许可与下游协议仍待确认。** 未改变生产包的 DLL 选择、许可或签名。
+
+### Microsoft D3DCompiler 的范围
+
+本次重新下载 [Microsoft.Windows.SDK.CPP 10.0.28000.2270](https://www.nuget.org/packages/Microsoft.Windows.SDK.CPP/10.0.28000.2270)，nupkg 的 SHA-256 为 `0a4887a64d1b17128f9ffd80032f20debabf943f34eea927aac00cc46cb32879`。其中 nuspec 要求接受许可，链接到[微软 SDK 条款](https://aka.ms/WinSDKLicenseURL)。[本次取到的 RTF](https://download.microsoft.com/download/0/F/F/0FF2B061-47DD-4F55-89B6-FD1D8C44F14D/sdk_license.rtf) 摘要与下方 `dd07eb17…` 一致。
+
+- 第 2(a)(i) 条引用的 [REDIST 清单](https://learn.microsoft.com/en-us/legal/windows-sdk/redist)列出 Classic Windows 应用的 `Redist/D3D/x64/d3dcompiler_47.dll`，要求有效 SDK 许可及未改动的目标代码，排除 Universal Windows 应用。走这一路径时保留微软原件及原签名。包内 `c/bin/10.0.28000.0/x64/` 的同名 DLL 虽同为 4,753,864 字节，摘要为 `f290f7027426e42ede0a0487de394ce9e06bbc57db0525163f2e24220915169d`，不属于本次对照的 Redist 原件。Chrome 的 `dxcompiler.dll` 是另一组件。
+- 对照第 2(a)(ii)–(iii) 条，发行方需要核实自身的 SDK 授权依据、应用增加的主要功能、有效版权标识、适用的安装程序限制、分销商和外部用户接受至少同等保护条款的机制，以及对微软的抗辩、赔偿等安排。还需复核平台限制、标识保留、商标和排除许可等约束。当前 [NSIS 配置](../../script/pack.mjs)与[随包说明](../../vendor/electron-runtime/SOURCES.md)未提供上述接受记录。上游带有 DLL、摘要相符、Authenticode 有效，均不足以替发行方作出承诺。该专有文件不随 Electron 或自有代码取得 MIT 许可。
+- 可选方案是停止附带这个 DLL，让受支持的 Windows 系统提供它。[微软对 SDK 副本的说明](https://learn.microsoft.com/en-us/windows/win32/directx-sdk--august-2009-)要求避免把 SDK 中的 DLL 放入系统目录。本次只将临时解压的 Electron 中的该文件改名，用[隐藏窗口探针](../../script/check-electron-d3d.mjs)分别编译 WebGL2 着色器、绘制一个绿色像素并读回 GPU 进程加载的模块路径。RTX 5070 Ti、ANGLE D3D11 两次均为 `[0,255,0,255]`，先加载解包目录的 `f5c95e91…`，后加载 `System32` 的 10.0.26100.9974（SHA-256 `81494adc53aae6a9b2cda729da5d20b0d15bffcb663dff7ae0242cab2e1f1a58`）。只验证了当前主机。采用前还需覆盖最低支持系统、不同显卡和驱动、软件回退、投屏视频、全新安装和升级残留，再同步调整打包、声明与验收。
+
+### 实物、源码与替换
+
+| 样本 | 本轮复核 |
+| --- | --- |
+| Windows 本机安装 `1.0.5-dev.5`，以及 [dev.7](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.7) NSIS 解包目录（安装器 SHA-256 `c0ee1d8e51b67cf6c90da8318ab35a9f3f815c1d4672ffae064cc9456fac5335`） | 分别用下表官方 ZIP 和更新前的四份重建材料校验，通过 Windows 原生句柄读回、EXE 两段、两份声明和 FFmpeg 全字节检查。DLL SHA-256 为 `cdf2b70f0f0a97c9840af1466dd86a90e564c98f6892d783635cf9c3b303d613`。D3DCompiler 同时匹配 SDK Redist 和官方 ZIP，dev.7 文件的微软 Authenticode 验签为 Valid。没有重新安装 dev.7。 |
+| macOS arm64 dev.7 ZIP（SHA-256 `d7fe7cd32a365a87f46f8bf39563d4867dbcef8c2571b514444148800eaa3469`） | Windows 上从 ZIP 读回 Framework 45.0.0、两份声明、原四材料和 FFmpeg。两份声明与官方 ZIP 相同。成品库 `d99920b9…` 与下方既有 macOS 安装记录逐字节摘要一致，官方库仍为 `12a01fa5…`。本轮未在 macOS 重验签名、统一重签或解码。 |
+| 新材料模拟暂存 | 从 Windows dev.7 复制 EXE、两个目标 DLL 及两份声明到隔离目录，调用实际 [retainElectronNotices](../../script/lib/electron-runtime-notices.mjs) 写入新四材料，通过带 SDK 与 FFmpeg 源码的完整检查。原 dev.7 按新摘要被拒于 `SOURCES.md`，未修改历史制品。 |
+
+重新浅取 [Chromium FFmpeg](https://chromium.googlesource.com/chromium/third_party/ffmpeg/+/9db86ce5b5b454dfc96c435f9f0723012980c37f/)。[核验脚本](../../script/check-electron-replacement.py)按固定提交和树检查 11,114 个路径的 Git blob 可用性，校验 LGPL 原文、两份平台 HTML 中的 FFmpeg 声明与 `CREDITS.chromium`（SHA-256 `903a6faa336b60d419bc6eb2bcffe4ca8bd9446735e5de4fcc901c80e9f22327`），分别核对 Chrome `win/x64`、`mac/arm64` 配置的 GPL、NONFREE、VERSION3 开关为零。在私有副本应用随包补丁后 `BUILD.gn` 为 `52271b59775f510d3fcb03dfd1b694789d92508ce2a63dba63fe18497635e2c9`。核验读取指定修订对象，不采信本地未提交文件。保留对应源码归档时还须核实完整 GN 输入、相关依赖及实际提供方式。
+
+MSYS2 MinGW64 GCC 16.2.0、make 4.4.1。原脚本只静态链接 libgcc，生成的 DLL 还从 `libwinpthread-1.dll` 导入 `clock_gettime64` 和 `nanosleep64`。开发机 Android SDK 路径中的同名 DLL 容易掩盖缺件。[新脚本](../../vendor/electron-runtime/rebuild-ffmpeg.sh)将工具链支持库静态链接进用于试验的共享 DLL，并用 objdump 检查导入表。替换库仅供本地验证，继续随包提供官方 Electron 的 FFmpeg。精简重建与完整供应商构建的差异和适用限制见下文。
+
+从空目录重建 DLL（本次 SHA-256 `15637b5606bd6c65c9bbd5cc55a962a00e78ad45f8842e87c7d9db19bc68bc16`），仅导入 bcrypt.dll、KERNEL32.dll 和 msvcrt.dll。将探针进程 PATH 限为 System32 和 Windows 目录，在同一份临时官方运行库执行[渲染器解码](../../script/check-electron-ffmpeg.cjs)。官方 WAV、FLAC 和替换后的 WAV 均返回 8,192 帧单声道，首样本约 0.0625，替换后 FLAC 按配置返回 EncodingError。此次没有测试改动已签名安装包后的启动和更新。
+
+### 复验方式
+
+按[随包说明](../../vendor/electron-runtime/SOURCES.md)准备 Git 仓库和精简重建库。官方 Electron ZIP 摘要见下表。下载 [SDK NuGet 原包](https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.cpp/10.0.28000.2270/microsoft.windows.sdk.cpp.10.0.28000.2270.nupkg)和前述 RTF。核验过程可离线运行，Windows 使用 PowerShell。
+
+```powershell
+python -B script/check-electron-replacement.py runtime.zip --installed "$env:INSTALL_DIR" --ffmpeg-source ffmpeg-src --windows-sdk sdk.nupkg sdk.rtf
+python -B script/check-electron-replacement.py runtime.zip --probe-system-d3d
+python -B script/check-electron-replacement.py runtime.zip ffmpeg-build/ffmpeg.dll
+node --test test/electron-runtime.test.cjs
+```
+
+前一条安装检查只读，Windows 默认核验 D3DCompiler，附加参数分别在报告中产生 `ffmpegSource` 和 `windowsSdk`。省略参数不能证明本地源码或 SDK 已验。macOS 仅附 `--ffmpeg-source`，原生签名检查仍需 macOS。两种替换探针仅在临时解压的官方运行库执行。定向 Node 3/3，内含 Python 12 项通过、2 项按 Windows 权限跳过，覆盖同名 DLL、条款漂移、Git 修订与补丁、声明和图形探针错误结果。正式验收须在同一提交的两平台成品复跑并保留输入与报告。
+
 ## 发行 ZIP 的许可原文
 
 基线 `21dbe0fe`，Electron 45.0.0，electron-builder 26.15.3。在 macOS arm64 上验证两份官方 ZIP 的 SHA-256 与锁定 npm 包的 `checksums.json` 相同。Windows dev.5 安装器（SHA-256 `1393c7b383f60550c4d7f6168c65bd34dc79fdacf6e2afd086652b80a99b7d46`）的内层 app-64.7z 已保留两份原文。macOS 打包器在应用改名时删除解包目录下的两份原文，本机已有 dev.5 开发包的 Contents/Resources 也缺这两份文件。[运行时下载](https://github.com/electron/electron/releases/tag/v45.0.0) · [打包器源码](https://github.com/electron-userland/electron-builder/blob/512a57ec9bcda593d3e0970bd2b9a33a63beeb57/packages/app-builder-lib/src/electron/electronMac.ts)

@@ -53,7 +53,7 @@ async function fixture(t, { commit = source.commit, metadata, text = license, cr
 test('the 3.3.3 license and the first import differ only in the preserved attribution', () => {
   assert.equal(hash(license), '5e6597827749877cca06765747bf29ed9205ed5021c6aec1ad42373711bcda05')
   assert.equal(hash(previousLicense), '01c12035bf35af37241298dc7ad538eb2a07e5c940437bc6876feeaa9d1951d0')
-  const historical = previousLicense.match(/^   Copyright \(C\).*$/gm)
+  const historical = previousLicense.match(/^ {3}Copyright \(C\).*$/gm)
   assert.equal(historical.length, 2)
   assert.ok(attribution.includes(historical.join('\n')))
   assert.ok(attribution.includes(source.commit))
@@ -148,6 +148,41 @@ test('the vendored tree matches its pin, including resources and non-Java files'
   assert.throws(() => checkVendorTree({ ...files, 'src/main/java/Extra.java': hash(bytes) }), /patched server/)
   delete files['build_without_gradle.sh']
   assert.throws(() => checkVendorTree(files), /patched server/)
+})
+
+test('every modified or added server file identifies the change at the top and in the credits', async t => {
+  const { checkChangeNotices } = await import('../script/check-android-server-delivery.mjs')
+  const base = 'src/main/java/com/genymobile/scrcpy/'
+  const modified = ['build_without_gradle.sh', ...[
+    'Server', 'audio/AudioDirectCapture', 'device/DesktopConnection', 'video/CameraCapture', 'video/SurfaceEncoder',
+  ].map(name => base + name + '.java')]
+  const added = base + 'WorkspaceApps.java'
+  const changed = [...modified, added].sort()
+  const patch = {
+    before: Object.fromEntries(modified.map(name => [name, 'old'])),
+    after: Object.fromEntries(changed.map(name => [name, 'new'])),
+    changed,
+  }
+  const notices = checkChangeNotices(vendor, patch)
+  assert.deepEqual(Object.keys(notices), changed)
+  assert.match(notices[added], /^Added by Scrcpy Plus/)
+  const copy = temporary(t)
+  for (const name of changed) {
+    const file = 'server/' + name
+    write(copy, file, fs.readFileSync(path.join(vendor, file)))
+  }
+  const inspect = () => checkChangeNotices(copy, patch)
+  write(copy, 'ATTRIBUTION.txt', attribution.replace('  server/' + added, '  server/' + modified[0]))
+  assert.throws(inspect, /attribution paths/)
+  write(copy, 'ATTRIBUTION.txt', attribution)
+  for (const name of changed) {
+    const file = 'server/' + name
+    const original = fs.readFileSync(path.join(vendor, file), 'utf8')
+    write(copy, file, original.replace(notices[name], '') + '\n// ' + notices[name])
+    assert.throws(inspect, /Missing Android change notice/)
+    write(copy, file, original)
+  }
+  assert.deepEqual(inspect(), notices)
 })
 
 test('the CLI refuses a missing upstream commit and leaves no success evidence', async t => {

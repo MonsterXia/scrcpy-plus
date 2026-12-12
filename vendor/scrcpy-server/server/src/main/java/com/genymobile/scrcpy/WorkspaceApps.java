@@ -1,5 +1,5 @@
 package com.genymobile.scrcpy;
-
+// Added by Scrcpy Plus to read application metadata for the desktop panel.
 import com.genymobile.scrcpy.device.Device;
 
 import android.content.Context;

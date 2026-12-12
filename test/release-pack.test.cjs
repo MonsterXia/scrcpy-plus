@@ -37,6 +37,7 @@ async function releasePack(argv, {
   verify = async () => {},
   verifyIos = async () => {},
   verifyAndroid = async () => {},
+  verifyUsb = async () => {},
   prepare = async () => nsisInclude,
   build = async () => {},
   calls = [],
@@ -66,6 +67,10 @@ async function releasePack(argv, {
       assert.equal(directory, path.join(stage, 'resources'))
       assert.equal(workspace, process.cwd())
       await verifyAndroid()
+    },
+    inspectAndroidUsbSources: async directory => {
+      assert.equal(directory, path.join(stage, 'resources'))
+      await verifyUsb()
     },
     validateIosProvisioning: async directory => {
       assert.equal(directory, path.join(stage, 'resources/ios-provisioning'))
@@ -123,6 +128,13 @@ test('pack refuses changed Android staging before launching the packager', async
     verifyAndroid: async () => { throw new Error('Unexpected staged Android members') },
     build: async () => assert.fail('packager ran with invalid Android resources'),
   }), /Unexpected staged Android members/)
+})
+
+test('pack refuses missing USB relink materials before launching the packager', async () => {
+  await assert.rejects(releasePack([], {
+    verifyUsb: async () => { throw new Error('Missing USB source') },
+    build: async () => assert.fail('packager ran without the USB source archive'),
+  }), /Missing USB source/)
 })
 
 test('pack refuses changed iOS staging before launching the packager', async () => {
