@@ -326,7 +326,7 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(list(directory.glob('*.ipa')))
 
     async def test_ios_17_before_usb_proxy_explains_launch_and_keeps_readonly_pid_list(self):
-        proxy = self.stack.enter_context(patch('pymobiledevice3.remote.tunnel_service.CoreDeviceTunnelProxy.create'))
+        proxy = self.lockdown.start_lockdown_service
         trace = self.stack.enter_context(patch('workspace.pid_list', return_value={'42': {'ProcessName': 'App'}}))
         for version in ('17', '17.0.1', '17.3.1'):
             self.lockdown.product_version = version
@@ -335,12 +335,13 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         await self.run_op('processes')
         self.assertEqual(self.rows, [{'name': 'App', 'pid': 42}])
         trace.assert_awaited_once_with(SERIAL)
-        proxy.assert_not_called()
+        self.assertFalse(any('CoreDeviceProxy' in call.args[0] for call in proxy.await_args_list))
         self.lockdown.product_version = '17.4.0'
-        proxy.side_effect = InvalidServiceError('missing', SERIAL, '17.4.0')
+        proxy.reset_mock()
+        proxy.side_effect = [proxy.return_value, InvalidServiceError('missing', SERIAL, '17.4.0')]
         with self.assertRaises(InvalidServiceError):
             await self.run_op('launch', bundleId=BUNDLE)
-        proxy.assert_awaited_once()
+        proxy.assert_awaited_with('com.apple.internal.devicecompute.CoreDeviceProxy')
 
     async def test_process_rows_join_by_device_bundle_id_never_executable_name(self):
         provider = self.stack.enter_context(patch(DVT)).return_value.__aenter__.return_value

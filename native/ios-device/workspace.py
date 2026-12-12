@@ -259,13 +259,8 @@ async def developer_provider(lockdown):
     if major < 17:
         yield lockdown
         return
-    from pymobiledevice3.remote.tunnel_service import CoreDeviceTunnelProxy
-    from pymobiledevice3.remote.userspace_tunnel import TunnelProvider, UserspaceRsdTunnel
-
-    async def provider():
-        return TunnelProvider(await CoreDeviceTunnelProxy.create(lockdown))
-
-    async with UserspaceRsdTunnel(provider_factory=provider) as rsd:
+    from usb_rsd import usb_rsd
+    async with usb_rsd(lockdown) as rsd:
         yield rsd
 
 

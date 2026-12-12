@@ -147,7 +147,7 @@ class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
         from types import SimpleNamespace
         tunnel=AsyncMock();tunnel.__aenter__.return_value=SimpleNamespace(product_version=version)
         dvt=AsyncMock()
-        with patch('pymobiledevice3.remote.core_device.app_service.AppServiceService',return_value=process), patch('pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel',return_value=tunnel), patch('pymobiledevice3.services.dvt.instruments.dvt_provider.DvtProvider',return_value=dvt), patch('device.ProcessChannel.open',return_value=process), patch('device.wda_status',new=AsyncMock(side_effect=statuses)), patch('device.asyncio.sleep',new=AsyncMock()):
+        with patch('pymobiledevice3.remote.core_device.app_service.AppServiceService',return_value=process), patch('usb_rsd.runner_rsd',return_value=tunnel), patch('pymobiledevice3.services.dvt.instruments.dvt_provider.DvtProvider',return_value=dvt), patch('device.ProcessChannel.open',return_value=process), patch('device.wda_status',new=AsyncMock(side_effect=statuses)), patch('device.asyncio.sleep',new=AsyncMock()):
             try: result=await device.start_runner('01234567','runner',recovering,mount_over_rsd=mount_over_rsd,expected=expected)
             except Exception as e: result=e
         return result,process

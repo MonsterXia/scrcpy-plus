@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: MIT
+import asyncio
+import json
+import unittest
+from unittest.mock import AsyncMock, Mock, patch
+
+import usb_rsd
+
+
+def reply(**changes):
+    params = {'address': 'fd00::2', 'mtu': 16000, 'netmask': 'ffff:ffff:ffff:ffff::'}
+    values = {'type': 'serverHandshakeResponse', 'serverAddress': 'fd00::1',
+              'serverRSDPort': 2222, 'clientParameters': params}
+    body = json.dumps({**values, **changes}).encode()
+    return b'CDTunnel' + len(body).to_bytes(2) + body
+
+
+def stream(data):
+    connection = AsyncMock()
+    connection.reader = asyncio.StreamReader()
+    connection.reader.feed_data(data)
+    connection.reader.feed_eof()
+    return connection
+
+
+class UsbRsdTests(unittest.IsolatedAsyncioTestCase):
+    async def test_exact_handshake_leaves_first_packet_untouched(self):
+        conn = stream(reply() + b'first')
+        link = await usb_rsd.handshake(conn)
+        self.assertEqual((link.host, link.peer, link.port, link.mtu), ('fd00::2', 'fd00::1', 2222, 16000))
+        packet, = conn.sendall.await_args.args
+        self.assertEqual(packet[:8], b'CDTunnel')
+        self.assertEqual(int.from_bytes(packet[8:10], 'big'), len(packet) - 10)
+        self.assertEqual(json.loads(packet[10:]), {'type': 'clientHandshakeRequest', 'mtu': 16000})
+        self.assertEqual(await conn.reader.read(), b'first')
+
+    async def test_malformed_or_unbound_offer_cannot_start_a_route(self):
+        for data in [b'NotATunn\0\0', b'CDTunnel\xff\xff', b'CDTunnel\0\x01x', reply(type='other'),
+                     reply(clientParameters=None), reply(serverAddress='::1'), reply(serverAddress='fd00::2'),
+                     reply(serverAddress='fd01::1'), reply(serverRSDPort=True), reply(serverRSDPort=65536),
+                     *(reply(clientParameters={'address': 'fd00::2', 'netmask': 'ffff:ffff:ffff:ffff::',
+                                              'mtu': n}) for n in (True, 1200, 16001))]:
+            with self.subTest(data=data[:25]), self.assertRaises(ConnectionError):
+                await usb_rsd.handshake(stream(data))
+
+    async def test_partial_handshake_is_a_disconnect(self):
+        for data in (reply()[:8], reply()[:-1]):
+            with self.assertRaises(ConnectionError):
+                await usb_rsd.handshake(stream(data))
+
+    async def test_rsd_identity_mismatch_never_yields_or_leaves_services_running(self):
+        usb = AsyncMock()
+        conn = stream(reply())
+        usb.start_lockdown_service.return_value.__aenter__.return_value = conn
+        usb.udid = 'target'
+        with patch('usb_rsd.Network') as network, patch('usb_rsd.RemoteServiceDiscoveryService') as make:
+            rsd = make.return_value = AsyncMock(udid='other')
+            with self.assertRaises(ConnectionError):
+                async with usb_rsd.usb_rsd(usb):
+                    self.fail('wrong target')
+            usb.start_lockdown_service.assert_awaited_once_with('com.apple.internal.devicecompute.CoreDeviceProxy')
+            rsd.close.assert_awaited_once()
+            network.return_value.__aexit__.assert_awaited_once()
+            usb.start_lockdown_service.return_value.__aexit__.assert_awaited_once()
+
+    async def test_runner_selects_only_paired_usb_and_closes_on_cancel(self):
+        with patch('usb_rsd.create_using_usbmux') as create, patch('usb_rsd.usb_rsd') as connect:
+            with self.assertRaises(asyncio.CancelledError):
+                async with usb_rsd.runner_rsd('target'):
+                    raise asyncio.CancelledError
+            create.assert_awaited_once_with(serial='target', connection_type='USB', autopair=False)
+            connect.assert_called_once_with(create.return_value.__aenter__.return_value)
+            connect.return_value.__aexit__.assert_awaited_once()
+            create.return_value.__aexit__.assert_awaited_once()
+
+
+class TransportTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.link = usb_rsd.Link('fd00::2', 'fd00::1', 1234, 16000)
+        self.service = AsyncMock()
+        self.service.reader = asyncio.StreamReader()
+        self.net = usb_rsd.Network(self.service, self.link)
+
+    async def test_full_frames_survive_split_reads_and_datagram_boundaries(self):
+        from contextlib import AsyncExitStack
+        async with AsyncExitStack() as resources:
+            interface, self.net.wire = usb_rsd.packet_pair(resources)
+            loop = asyncio.get_running_loop()
+            packet = b'\x60\0\0\0' + (15960).to_bytes(2, 'big') + bytes(15994)
+            self.service.reader.feed_data(packet[:41])
+            receiver = asyncio.create_task(self.net._receive())
+            await asyncio.sleep(0)
+            self.service.reader.feed_data(packet[41:] + packet)
+            self.service.reader.feed_eof()
+            with self.assertRaises(EOFError):
+                await asyncio.wait_for(receiver, 2)
+            for _ in range(2):
+                data = await asyncio.wait_for(loop.sock_recv(interface, 65536), 2)
+                self.assertEqual(data, usb_rsd.LOCAL + usb_rsd.REMOTE + usb_rsd.IPV6 + packet)
+            sent = asyncio.Event()
+            self.service.sendall.side_effect = lambda data: sent.set()
+            await loop.sock_sendall(interface, bytes(100))
+            await loop.sock_sendall(interface, usb_rsd.REMOTE + usb_rsd.LOCAL + usb_rsd.IPV6 + packet)
+            sender = asyncio.create_task(self.net._transmit())
+            try:
+                await asyncio.wait_for(sent.wait(), 2)
+                self.service.sendall.assert_awaited_once_with(packet)
+            finally:
+                sender.cancel()
+                await asyncio.gather(sender, return_exceptions=True)
+
+    async def test_malformed_or_oversize_packet_fails_before_reading_body(self):
+        for head in (bytes(40), b'\x60\0\0\0\xff\xff' + bytes(34)):
+            self.service.reader.feed_data(head)
+            with self.assertRaises(ConnectionError):
+                await asyncio.wait_for(self.net._receive(), 1)
+
+    async def test_tunnel_loss_aborts_pending_connect_and_releases_stack(self):
+        async with self.net:
+            for host, port in [('localhost', 1234), ('fd00::1', 0), ('fd00::1', 70000)]:
+                with self.assertRaises(ConnectionError):
+                    await self.net.dial(host, port)
+            pending = asyncio.create_task(self.net.dial(self.link.peer, self.link.port))
+            await asyncio.sleep(0)
+            self.service.reader.feed_eof()
+            with self.assertRaises(ConnectionError):
+                await asyncio.wait_for(pending, 2)
+        self.assertFalse(usb_rsd.stack.stack_running)
+        self.assertFalse(self.net.tasks)
+
+    async def test_partial_writes_and_closing_active_streams(self):
+        client = AsyncMock()
+        client.close = Mock()
+        sent = bytearray()
+        finished = asyncio.Event()
+        def send(data):
+            sent.extend(data[:2])
+            if len(sent) == 5:
+                finished.set()
+            return min(2, len(data))
+
+        async def recv(size):
+            await finished.wait()
+            return b'ack' if client.recv.await_count == 1 else b''
+
+        client.send.side_effect = send
+        client.recv.side_effect = recv
+        async with self.net:
+            with patch('usb_rsd.tcp.socket', return_value=client):
+                reader, writer = await self.net.dial(self.link.peer, self.link.port)
+                try:
+                    writer.write(b'hello')
+                    await writer.drain()
+                    self.assertEqual(await asyncio.wait_for(reader.read(), 2), b'ack')
+                finally:
+                    writer.close()
+                    await writer.wait_closed()
+            self.assertEqual(sent, b'hello')
+            client.close.assert_called_once()

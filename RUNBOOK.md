@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## MIT 迁移配对 USB 隧道（2026-12-12）
+
+[#334](https://github.com/MonsterXia/scrcpy-plus/pull/334) 已合入 `e0779695`，主干测试和 lint 通过。新[USB 隧道](docs/maintenance/ios-usb-rsd.md)替换旧代理，macOS 冻结实物排除 opack2 与 pytun-pmd3，iOS 27.2.1 真机进程查询连续两次有用户应用绑定。Python 121 项、Node 定向 128 项通过。后续工作见 [MIT 进度](docs/maintenance/mit-runbook.md#当前进度)，Windows、安装版和冷挂载未验。
+
 ## MIT 迁移：USB iOS 工作区与冻结助手（2026-12-12）
 
 以 `master` 的 `56eb1481` 为基线，工作区候选已替换日志记录解码、Web Inspector、Instruments 进程命令及进程配套的安装代理查询。macOS arm64 重建的助手不再包含 `pycrashreport`、`pygnuutils`、`ipsw_parser`、`remotezip2`。此前已排除 `pyiosbackup`。当前助手仍有 7 个受限导入根和 1 个声明冲突包；锁文件、根包、CLI/MCP 和签名器许可未切换。见 [MIT 进度](docs/maintenance/mit-runbook.md#当前进度)及[冻结实物](docs/maintenance/ios-frozen-audit.md#集成候选)。
