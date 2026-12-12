@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-12 用户要求自动完成所有批次的全量代码审查并形成文档。基线为 `master` 的 `40db0801`。见[审查总表及五个专题](code-review-2026-12-12/README.md)、[验证记录](code-review-2026-12-12/validation.md)、[逐文件清单](code-review-2026-12-12/coverage.tsv)和[主 Runbook](../../RUNBOOK.md#全量代码审查2026-12-12)。
+
 2026-12-11 用户要求规划并发布下一个开发版本。以上一版 [dev.6](../releases/prereleases.md#v105-dev6) 为起点，[dev.7 已发布](../releases/prereleases.md#v105-dev7)。[主 Runbook](../../RUNBOOK.md#开发预发布-v105-dev72026-12-11)记录了验证范围与后续事项。
 
 2026-12-11 用户要求修复 GitHub 依赖告警，并将第三方 iOS 签名链迁移纳入本次修复。基线为 [Dependabot 告警](https://github.com/MonsterXia/scrcpy-plus/security/dependabot)和 [RSA 上游公告](https://rustsec.org/advisories/RUSTSEC-2023-0071.html)，验证结果见[主 Runbook](../../RUNBOOK.md#依赖安全修复2026-12-11)。
