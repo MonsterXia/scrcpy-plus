@@ -16,7 +16,7 @@ from pymobiledevice3.exceptions import InvalidServiceError, PasswordRequiredErro
 SERIAL = '01234567'
 BUNDLE = 'com.example.Reader'
 AFC = 'workspace.media_files'
-DVT = 'pymobiledevice3.services.dvt.instruments.dvt_provider.DvtProvider'
+DVT = 'dtx_connection.DvtProvider'
 CONNECTION = 'pymobiledevice3.lockdown.create_using_usbmux'
 
 
@@ -124,6 +124,57 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, 'app-unavailable'):
             await self.run_op('terminate', bundleId=BUNDLE, pid=88)
         self.assertEqual(control.invoke.await_count, 3)
+
+    def ios26_provider(self):
+        self.lockdown.product_version = '26.4.2'
+        provider = self.stack.enter_context(patch('workspace.developer_provider'))
+        rsd = Mock()
+        provider.return_value.__aenter__.return_value = rsd
+        rsd.start_remote_service.return_value = AsyncMock()
+        return provider, rsd.start_remote_service.return_value
+
+    async def test_ios26_launch_uses_selected_provider_without_replacing_running_app(self):
+        provider, connection = self.ios26_provider()
+        connection.send_receive_request.return_value = {'CoreDevice.output': {}}
+        dvt = self.stack.enter_context(patch(DVT))
+        await self.run_op('launch', bundleId=BUNDLE)
+        self.assertEqual(self.proxy.lookup.await_args.args[0]['BundleIDs'], [BUNDLE])
+        provider.assert_called_once_with(self.lockdown)
+        connection.send_receive_request.assert_awaited_once()
+        request = connection.send_receive_request.await_args.args[0]['CoreDevice.input']
+        self.assertEqual(request['applicationSpecifier'], {'bundleIdentifier': {'_0': BUNDLE}})
+        self.assertIs(request['options']['terminateExisting'], False)
+        self.assertEqual(request['options']['environmentVariables'], {})
+        connection.close.assert_awaited_once()
+        provider.return_value.__aexit__.assert_awaited_once()
+        dvt.assert_not_called()
+
+        control = dvt.return_value.__aenter__.return_value.dtx.open_channel.return_value
+        control.invoke.return_value = 88
+        await self.run_op('terminate', bundleId=BUNDLE, pid=88)
+        self.assertEqual([call.args for call in control.invoke.await_args_list], [
+            ('processIdentifierForBundleIdentifier:', BUNDLE), ('sendSignal:toPid:', 9, 88)])
+        connection.send_receive_request.assert_awaited_once()
+
+    async def test_ios26_launch_does_not_retry_or_switch_services_on_failure(self):
+        from core_launch import LaunchDenied
+        provider, connection = self.ios26_provider()
+        dvt = self.stack.enter_context(patch(DVT))
+        denial = {'CoreDevice.error': {'code': 10002, 'userInfo': {'BSErrorCodeDescription': 'Security'}}}
+        for reply, error, code in [(denial, LaunchDenied, 'launch-failed'), ({}, ValueError, 'launch-failed'),
+                                   (TimeoutError(), TimeoutError, 'timeout'),
+                                   (ConnectionResetError(), ConnectionResetError, 'disconnected')]:
+            with self.subTest(reply=reply):
+                connection.send_receive_request.side_effect = [reply]
+                with self.assertRaises(error) as failure:
+                    await self.run_op('launch', bundleId=BUNDLE)
+                self.assertEqual(workspace.error_code(failure.exception, 'launch'), code)
+                connection.send_receive_request.assert_awaited_once()
+                connection.close.assert_awaited_once()
+                provider.return_value.__aexit__.assert_awaited_once()
+                dvt.assert_not_called()
+                connection.reset_mock()
+                provider.reset_mock()
 
     async def test_process_actions_reject_invalid_replies_without_retrying(self):
         provider = self.stack.enter_context(patch(DVT)).return_value.__aenter__.return_value

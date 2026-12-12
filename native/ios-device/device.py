@@ -185,20 +185,19 @@ async def start_runner(udid, bid, recovering=False, *, mount_over_rsd=False, exp
                 status = await wda_status(udid)
         environment = {'USE_IP':'127.0.0.1','USE_PORT':'8100'}
         if rsd.product_version.split('.')[0] == '26':
-            from pymobiledevice3.exceptions import CoreDeviceError
-            from pymobiledevice3.remote.core_device.app_service import AppServiceService
-            async with AppServiceService(rsd) as service:
+            from core_launch import LaunchDenied, app_launcher
+            async with app_launcher(rsd) as launch:
+                if expected:
+                    latest = await wda_status(udid)
+                    if not restart_needed(latest, bid, expected): return latest
                 try:
-                    if expected:
-                        latest = await wda_status(udid)
-                        if not restart_needed(latest, bid, expected): return latest
-                    await service.launch_application(bid, kill_existing=recovering or bool(expected), environment=environment)
-                except CoreDeviceError as error:
+                    await launch(bid, kill_existing=recovering or bool(expected), environment=environment)
+                except LaunchDenied as error:
                     reason = core_launch_error(error)
                     if reason: raise ValueError(reason) from error
                     raise
         else:
-            from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
+            from dtx_connection import DvtProvider
             async with DvtProvider(rsd) as dvt:
                 process = await ProcessChannel.open(dvt.dtx)
                 if expected:

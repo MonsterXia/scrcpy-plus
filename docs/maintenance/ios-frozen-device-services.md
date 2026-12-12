@@ -24,13 +24,13 @@
 
 ## 11 个包如何进入 Windows 助手
 
-构建安装整份锁文件，以 `device.py` 为 PyInstaller 入口，对 `pymobiledevice3`、`developer_disk_image`、`certifi` 使用 `--collect-all`，并对 `pymobiledevice3` 使用 `--recursive-copy-metadata`。下表按固定版本 wheel 中的导入点及本次 Windows PYZ 核对。整包收集也会收录产品未调用的服务。[锁文件](../../native/ios-device/requirements.lock) · [冻结参数、notices 与构建戳](../../script/build-ios-provisioning.mjs) · [dev.5 双平台许可和成品证据](mit-migration.md#python-和原生库的逐项结果)
+该历史 Windows 样本的构建安装整份锁文件，以 `device.py` 为 PyInstaller 入口，对 `pymobiledevice3`、`developer_disk_image`、`certifi` 使用 `--collect-all`，并对 `pymobiledevice3` 使用 `--recursive-copy-metadata`。下表按固定版本 wheel 中的导入点及本次 Windows PYZ 核对。整包收集也会收录产品未调用的服务。[锁文件](../../native/ios-device/requirements.lock) · [冻结参数、notices 与构建戳](../../script/build-ios-provisioning.mjs) · [dev.5 双平台许可和成品证据](mit-migration.md#python-和原生库的逐项结果)
 
 | 锁定发行包 | 在冻结输入中的位置 |
 | --- | --- |
-| `pymobiledevice3==11.57.1` | 仍供自动挂载、RSD、CoreDevice/DVT、工作区进程、日志、Web Inspector 使用。PYZ 和随包 Python 源码均存在。 |
+| `pymobiledevice3==11.57.1` | 此样本供自动挂载、RSD、CoreDevice/DVT、工作区进程、日志、Web Inspector 使用。当前接入见[DTX 实物核对](ios-dtx.md#接入与实物核对)。PYZ 和随包 Python 源码均存在。 |
 | `developer_disk_image==0.3.0` | 旧 `services.mobile_image_mounter` 和 `services.cryptexd` 导入镜像仓库。独立命中时省去旧挂载流程对它的调用，冷挂载仍需它。该包也有单独的全量收集规则。 |
-| `pmd-net-addr==0.0.3`、`pmd-pytcp==0.3.9`、`pmd-net-proto==0.0.3` | `remote.userspace_tunnel` 导入地址类型和用户态 TCP 栈，`pmd_pytcp` 再导入 `pmd_net_proto` 的报文与类型。Runner 启动和新版工作区开发者服务仍使用这条路径。 |
+| `pmd-net-addr==0.0.3`、`pmd-pytcp==0.3.9`、`pmd-net-proto==0.0.3` | 当前由仓内 `usb_rsd.py` 引入地址类型和用户态 TCP 栈，`pmd_pytcp` 再导入 `pmd_net_proto` 的报文与类型。旧的 `remote.userspace_tunnel` 已退出。 |
 | `opack2==0.2.0` | 历史上由 `remote.tunnel_service` 引入。新的[配对 USB 隧道](ios-usb-rsd.md)已排除该依赖。 |
 | `ioregistry==0.0.6` | `osu.posix_util` 的 Darwin 分支导入 IOKit 服务。本次 Windows PYZ 也含模块，但随包没有对应的 dist-info/METADATA。 |
 | `ipsw-parser==1.9.1` | 旧 restore、DVT 符号支持等模块导入 `ipsw_parser`。项目助手未公开固件恢复或拉取符号的命令。 |
@@ -210,14 +210,14 @@ macOS arm64 在 `python -m unittest discover -s native/ios-device` 通过 67 项
 
 2026-12-12，基线 `56eb1481`。按该版本的调用契约和模拟 DTX 通道观测结果独立实现 [instruments.py](../../native/ios-device/instruments.py)，采用[仓内 MIT 文本](../../LICENSES/MIT.txt)。工作区经原 USB lockdown 会话打开安装代理，由仓内 `PlistService` 和 `InstallationProxy` 查询应用。进程列表只给已确认的用户应用标注可操作的 bundle，开发者服务不可用时的 PidList 仍只读。终止前再次查用户属性，在同一通道核对当前 PID，拒绝非整数、越界、已更换的目标。
 
-普通应用启动不替换已有进程。Runner 复用同一命令，保留后台选项、环境变量、恢复条件和发出启动前的身份复核。iOS 26 仍走 CoreDevice。用锁定版 11.57.1 的公共接口与新实现分别驱动模拟通道，核对两次开通道、列进程、普通启动、后台恢复、查 PID 和发信号共 7 次调用，参数与应答要求一致。实机只做读取及启动，没有终止进程。DTX 连接与编解码仍由旧库提供。
+普通应用启动不替换已有进程。Runner 复用同一命令，保留后台选项、环境变量、恢复条件和发出启动前的身份复核。iOS 26 仍走 CoreDevice。用锁定版 11.57.1 的公共接口与新实现分别驱动模拟通道，核对两次开通道、列进程、普通启动、后台恢复、查 PID 和发信号共 7 次调用，参数与应答要求一致。实机只做读取及启动，没有终止进程。该历史批次使用旧 DTX 连接。后续[独立 DTX 实现](ios-dtx.md)接管会话及编解码。
 
 构建脚本现把进程和日志模块纳入缓存摘要，随包 MIT 文本列出四个 USB 服务模块。回退进程、日志或网页入口须同步恢复相应冻结收集规则、测试、摘要和 notices，不能只回退调用方。详见[日志](ios-trace-record.md)、[网页](ios-wir.md)和[集成复验](ios-frozen-audit.md#集成候选)。
 
 ## 待验条件与交接
 
 1. Windows 测试机的 Apple USB 服务端口 `127.0.0.1:27015` 拒绝连接。下一步用已配对、已解锁且已部署专用 Runner 的 iOS 17–26 设备，在 Windows x64 和 macOS arm64 各用冻结助手验证已挂载 DDI：记录查询是否命中、启动后同一 Runner 的状态、首帧、拔插后重连。冷设备再走一次未挂载路径，并用 iOS 27 复验同隧道 RSD 挂载。记录系统版本、助手 SHA、结果和清理情况。首次信任、冷安装、到期续签与整包联验仍各需实测。
-2. 继续替换镜像下载与个性化、RSD/CoreDevice、DTX 连接和旧 lockdown 入口。macOS 新候选已排除远端 IPSW 读取、旧隧道、opack2 和 pytun-pmd3，仍需替换用户态 TCP 栈。在 Windows 和最终安装包中复查 PYZ、随包源码、dist-info、DLL 与 notices；旧后端退出前保留构建锁。
+2. 继续替换镜像下载与个性化、RSD、RemoteXPC 和旧 lockdown 入口。macOS 新候选已排除远端 IPSW 读取、旧隧道、opack2 和 pytun-pmd3，仍需替换用户态 TCP 栈。在 Windows 和最终安装包中复查 PYZ、随包源码、dist-info、DLL 与 notices；旧后端退出前保留构建锁。
 3. Rust 签名器继续交付账号、签名、安装和续签；签名器负责人的验收需用真实签名 IPA 与以上启动路径衔接。Windows PyAV 负责人另核 `remote.core_device.hevc_av`、`av.libs` 与实际 USB 视频路径。已配对读写沿用 #148。集成方仍需取得同源 WDA IPA，组装带签名器的资源，验收两平台安装包与 CLI tgz。
 
 真机可先单独运行只读探针，`$udid` 为所选测试机的 USB 序列号。输出 `True` 表示可复用已挂载 DDI，`False` 表示应交给完整后端判定。随后在桌面执行启动验收，以区分签名查询、实际启动与投屏三项结果。

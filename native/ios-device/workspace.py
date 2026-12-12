@@ -275,7 +275,7 @@ async def process_apps(lockdown, bundle=None):
 
 async def process_rows(lockdown, udid):
     from pymobiledevice3.exceptions import PyMobileDevice3Exception
-    from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
+    from dtx_connection import DvtProvider
     try:
         async with asyncio.timeout(10):
             async with developer_provider(lockdown) as provider, DvtProvider(provider) as dvt:
@@ -302,14 +302,14 @@ async def process_rows(lockdown, udid):
 
 
 async def control_app(lockdown, request):
-    from pymobiledevice3.remote.core_device.app_service import AppServiceService
-    from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
     bundle = request['bundleId']
     async with developer_provider(lockdown) as provider:
         if request['op'] == 'launch' and lockdown.product_version.split('.')[0] == '26':
-            async with AppServiceService(provider) as service:
-                await service.launch_application(bundle, kill_existing=False)
+            from core_launch import app_launcher
+            async with app_launcher(provider) as launch:
+                await launch(bundle, kill_existing=False)
             return
+        from dtx_connection import DvtProvider
         async with DvtProvider(provider) as dvt:
             service = await ProcessChannel.open(dvt.dtx)
             if request['op'] == 'launch':
