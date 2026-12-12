@@ -1,5 +1,11 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## MIT 迁移：USB iOS 工作区与冻结助手（2026-12-12）
+
+以 `master` 的 `56eb1481` 为基线，工作区候选已替换日志记录解码、Web Inspector、Instruments 进程命令及进程配套的安装代理查询。macOS arm64 重建的助手不再包含 `pycrashreport`、`pygnuutils`、`ipsw_parser`、`remotezip2`。此前已排除 `pyiosbackup`。当前助手仍有 7 个受限导入根和 1 个声明冲突包；锁文件、根包、CLI/MCP 和签名器许可未切换。见 [MIT 进度](docs/maintenance/mit-runbook.md#当前进度)及[冻结实物](docs/maintenance/ios-frozen-audit.md#集成候选)。
+
+Python 109 项、Node 定向 124 项和 i18n 通过。iOS 27.2.1 配对 USB 真机通过日志、进程、唤起 Safari 和公开测试页 DOM 读取。下一步替换 DDI、RSD 和 DTX 传输及 CoreDevice，处理[签名器材料缺口](docs/maintenance/ios-signing-migration.md#mit-4-签名器现状)，补 Windows、冷挂载、WDA 重启与安装版验收。全量回归、独立审查及合入状态在本批 PR 跟踪；不发布版本。
+
 ## 全量代码审查（2026-12-12）
 
 [PR #332](https://github.com/MonsterXia/scrcpy-plus/pull/332) 针对 `40db0801` 登记的 32 项问题均已修改，含 4 项 P1、19 项 P2 和 9 项 P3。复核时又补上 HDC 首次跟踪失败、应用页拖放用户切换、ADB 并发断开和旧诊断文件混入安装包的回归。[修复 PR #333](https://github.com/MonsterXia/scrcpy-plus/pull/333) 首轮独立审查另复现了未派发输入锁定共享会话、安装授权前失败阻止续期两项问题，均已补修。见[逐项修复与验收记录](docs/maintenance/code-review-2026-12-12/fixes.md)。[审查总表](docs/maintenance/code-review-2026-12-12/README.md)保留原始复现，[清单](docs/maintenance/code-review-2026-12-12/coverage.tsv)的 3,971 个 Git 文件和 704 个归档成员已对照固定提交核验。

@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: MIT
+"""Exercise the production spec without launching PyInstaller or a device."""
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+
+class FrozenPayloadTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.dist = Path(directory.name)
+        self.internal = self.dist / 'ios-device' / '_internal'
+        self.internal.mkdir(parents=True)
+        self.analysis = Mock()
+        self.analysis.return_value.pure = []
+        self.metadata = [('pymobiledevice3-11.dist-info/METADATA', 'source', 'DATA'),
+                         ('pygnuutils-0.1.1.dist-info/METADATA', 'source', 'DATA')]
+        self.analysis.return_value.datas = self.metadata
+        self.collect = Mock()
+
+    def run_spec(self, modules=()):
+        # Stub the input hooks and inject residual modules into the archive.
+        with patch('builtins.print'), \
+             patch('PyInstaller.archive.readers.CArchiveReader') as reader, \
+             patch('PyInstaller.utils.hooks.collect_all') as collect, \
+             patch('PyInstaller.utils.hooks.copy_metadata') as copy_metadata:
+            collect.side_effect = lambda *args, **kwargs: ([], [], [])
+            copy_metadata.side_effect = lambda name, recursive=False: [
+                (item, item + '-0.1.1.dist-info') for item in (
+                    ['pymobiledevice3', 'pyiosbackup', 'pycrashreport', 'pygnuutils',
+                     'ipsw_parser', 'remotezip2'] if recursive else [name])]
+            reader.return_value.open_embedded_archive.return_value.toc = dict.fromkeys(modules)
+            runpy.run_path(str(Path(__file__).with_name('ios-device.spec')), init_globals={
+                'Analysis': self.analysis, 'PYZ': Mock(), 'EXE': Mock(), 'COLLECT': self.collect,
+                'DISTPATH': str(self.dist),
+            })
+            return collect.call_args_list[0].kwargs
+
+    def test_filters_cli_and_unused_services_but_keeps_desktop_services(self):
+        keep = ['pymobiledevice3.remote.core_device.app_service',
+                'pymobiledevice3.restore.img4', 'pymobiledevice3.restore.tss',
+                'pymobiledevice3.remote.userspace_tunnel',
+                'pymobiledevice3.services.dvt.instruments.dvt_provider',
+                'pymobiledevice3.services.mobile_image_mounter']
+        hooks = self.run_spec([*keep, 'pycrashreporting'])
+        self.assertTrue({'cli', '__main__.py', 'services/crash_reports.py', 'services/mobilebackup2.py',
+                         'services/installation_proxy.py', 'services/afc.py'}.issubset(hooks['exclude_datas']))
+        options = self.analysis.call_args.kwargs
+        self.assertEqual([entry[0] for entry in options['datas']], ['pymobiledevice3', 'pygnuutils'])
+        self.assertEqual(self.collect.call_args.args[2], self.metadata[:1])
+        self.assertEqual('av' in options['excludes'], sys.platform == 'win32')
+        for name in ['pycrashreport', 'pyiosbackup', 'ipsw_parser', 'remotezip2']:
+            self.assertIn(name, options['excludes'])
+        for name in ['pymobiledevice3.__main__', 'pymobiledevice3.cli', 'pymobiledevice3.cli.crash',
+                     'pymobiledevice3.restore.restore', 'pymobiledevice3.services.os_trace',
+                     'pymobiledevice3.services.webinspector', 'pymobiledevice3.services.web_protocol.driver',
+                     'pymobiledevice3.services.dvt.instruments.process_control',
+                     'pymobiledevice3.services.dvt.instruments.device_info',
+                     'pymobiledevice3.cli.developer.core_device', 'pymobiledevice3.cli.backup',
+                     'pymobiledevice3.services.mobilebackup2', 'pymobiledevice3.services.crash_reports',
+                     'pymobiledevice3.services.afc', 'pymobiledevice3.services.house_arrest',
+                     'pymobiledevice3.services.installation_proxy', 'pymobiledevice3.services.dvt.testmanaged.xcuitest']:
+            self.assertFalse(hooks['filter_submodules'](name), name)
+        for name in keep:
+            self.assertTrue(hooks['filter_submodules'](name), name)
+            self.assertFalse(any(name == root or name.startswith(root + '.') for root in options['excludes']))
+
+    def test_retains_pygnuutils_when_imported_and_requires_its_metadata(self):
+        services = ['pymobiledevice3.services.installation_proxy', 'pymobiledevice3.services.afc', 'pygnuutils']
+        self.analysis.return_value.pure = [(name, 'source', 'PYMODULE') for name in services]
+        with self.assertRaisesRegex(ValueError, 'Missing pygnuutils'):
+            self.run_spec(services)
+        metadata = self.internal / self.metadata[1][0]
+        metadata.parent.mkdir()
+        metadata.touch()
+        self.run_spec(services)
+        self.assertEqual(self.collect.call_args.args[2], self.metadata)
+        self.assertTrue(set(services).isdisjoint(self.analysis.call_args.kwargs['excludes']))
+
+    def test_developer_entry_points_import_without_firmware_restore_or_legacy_services(self):
+        self.run_spec()
+        blocked = [*self.analysis.call_args.kwargs['excludes'], 'pygnuutils']
+        probe = """
+import sys
+sys.modules.update(dict.fromkeys(sys.argv[1:]))
+import device, workspace, web_inspection
+from pymobiledevice3.lockdown import create_using_usbmux
+from pymobiledevice3.remote.core_device.app_service import AppServiceService
+from pymobiledevice3.remote.tunnel_service import CoreDeviceTunnelProxy
+from pymobiledevice3.remote.userspace_tunnel import TunnelProvider, UserspaceRsdTunnel
+from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
+from pymobiledevice3.services.mobile_image_mounter import auto_mount
+"""
+        result = subprocess.run([sys.executable, '-c', probe, *blocked], cwd=Path(__file__).parent,
+                                timeout=30, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_rejects_pyz_residue(self):
+        for module in ['pyiosbackup', 'pycrashreport.crash_report', 'pygnuutils.cli.ls',
+                       'ipsw_parser.ipsw', 'remotezip2', 'pymobiledevice3.services.webinspector',
+                       'pymobiledevice3.cli.developer.core_device', 'pymobiledevice3.services.afc',
+                       'pymobiledevice3.services.crash_reports', 'pymobiledevice3.services.mobilebackup2']:
+            with self.subTest(module=module), self.assertRaises(ValueError):
+                self.run_spec([module])
+
+    def test_rejects_loose_sources_bytecode_and_metadata(self):
+        for entry in ['pyiosbackup-0.2.4.dist-info', 'pycrashreport-2.0.0.dist-info',
+                      'ipsw_parser-1.9.1.dist-info', 'remotezip2.py', 'pymobiledevice3/services/os_trace.py',
+                      'pygnuutils-0.1.1.dist-info', 'pymobiledevice3/services/installation_proxy.py',
+                      'pycrashreport', 'pymobiledevice3/cli', 'pymobiledevice3/services/crash_reports.py',
+                      'pymobiledevice3/services/__pycache__/mobilebackup2.cpython-313.pyc']:
+            with self.subTest(entry=entry):
+                path = self.internal / entry
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+                try:
+                    with self.assertRaises(ValueError):
+                        self.run_spec()
+                finally:
+                    path.unlink()
+
+
+if __name__ == '__main__':
+    unittest.main()

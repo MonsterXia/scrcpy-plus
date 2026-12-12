@@ -4,9 +4,15 @@
 
 ## 当前进度
 
+2026-12-12，以最新 `master` 的 `56eb1481` 为基线，以下是工作区候选，尚未合入。USB iOS 已替换日志解码、网页协议、进程命令与安装代理查询。macOS arm64 的[冻结候选及真机复验](ios-frozen-audit.md#集成候选)确认，已知受限导入根从 10 个降至 7 个，声明冲突包从 2 个降至 1 个。此计数只描述该助手，不是桌面或 CLI 许可预检通过。桌面、CLI/MCP 和 Rust 签名器根包仍为 AGPL-3.0。
+
+下一批优先保留免配置 USB 体验，继续替换 DDI 下载与个性化、RSD 用户态隧道、DTX 连接和 CoreDevice。并行处理[签名器的 11 个许可正文缺口](ios-signing-migration.md#暂存样本与-notices-缺口)和原生材料。补跑 Windows、安装版与真机矩阵后，仍需[同一提交发行验收](#mit-发行收口)。
+
+### 上次主干核查
+
 2026-12-04 核对远端 `master` 的 `d2c80a8c`。Echo 已登记的应用源码重写全部合入，Licia 456/456 个公开模块已替换，Luna 16/16 个包的独立实现已合入，hdckit 的主要主机路径已迁移。桌面和独立 CLI/MCP 沿用 AGPL-3.0。[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/47357461856) 的单测与 lint 通过，双平台打包作业跳过。
 
-当前优先处理 iOS 冻结助手的旧后端、签名器包声明和原生制品来源，同时补真机。最终在同一候选提交上重建并解包 Windows x64、macOS arm64 与 CLI tgz。已有同源联验采用 `09bc5924`。见[待处理的许可事项](#待处理的许可事项)、[发行收口](#mit-发行收口)和[历史同提交复验](#两平台安装包与-cli-的同提交复验)。
+历史同源联验采用 `09bc5924`。见[待处理的许可事项](#待处理的许可事项)和[历史同提交复验](#两平台安装包与-cli-的同提交复验)。
 
 ## 按功能核对
 
@@ -38,10 +44,10 @@
 | Android USB、ADB 与投屏 | 已裁去 libusb 示例、测试和非目标预构建；双平台安装后重链接探针通过。macOS arm64 真机已验证直连、复用已有 ADB 和物理拔插。见[分发](android-usb-distribution.md)和[重链接](android-usb-relink.md)记录。 | Android 继续使用 Tango ADB/scrcpy、node-usb/libusb，以及由上游 3.3.3 源码加本仓补丁编译的设备端服务。见[后端集成](../scrcpy-plus/integration.md)。 | Windows x64 真机直连、ADB 复用和拔插；封存正式包对应的源码、补丁与重链接材料。 |
 | iOS 已配对读取、文件与 IPA 安装 | USB 配对会话、应用与描述文件查询、文件浏览、上传、安装/卸载及暂存恢复已迁移。Windows 与 macOS 有已配对真机证据，Windows [#305](https://github.com/MonsterXia/scrcpy-plus/pull/305) 补齐用 `057121ad` 冻结助手安装有效签名 IPA、精确查询、卸载及清理。见[配对读取](ios-usb-paired-reads.md)、[应用写入](ios-usb-app-writes.md)和[Windows 补验](ios-usb-windows-acceptance.md#有效签名-ipa-2026-12-04)。 | 首次信任仍由系统完成，配对路径使用已有系统记录。 | 从最终安装版走一遍首次信任和免配置 USB 流程。 |
 | iOS DDI 挂载与 Runner 启动 | 已迁移 iOS 17–26 已挂载个性化 DDI 的确认和 Runner 就绪探测；iOS 27.2.1 有旧批次安装版首帧与原会话拔插恢复证据。见[启动与冻结助手](ios-frozen-device-services.md)。 | 实际挂载、镜像下载与个性化、RSD 用户态隧道、CoreDevice/DVT 启动仍用 `pymobiledevice3`。 | 迁移剩余后端；实测 17–26 已挂载快速路径、未挂载冷启动及 27 的同隧道挂载。 |
-| iOS 工作区进程、日志与 Web Inspector | 日志传输和无开发者服务时的 PID 枚举降级已迁移，macOS 配对 USB 日志已验证。见[日志与进程批次](ios-frozen-device-services.md#工作区实时日志的配对-usb-传输)。 | 常规进程读取及启停仍用 DVT/CoreDevice，日志记录仍由旧 os_trace 解码，Web Inspector 仍用旧服务。 | 迁移剩余调用，补真机 PID 降级、Windows 日志，以及实际页面读取和取消。 |
+| iOS 工作区进程、日志与 Web Inspector | 候选已替换[进程命令](ios-frozen-device-services.md#工作区与-runner-进程命令)、[日志解码](ios-trace-record.md)和[网页协议](ios-wir.md)。macOS 已经 USB 真机验证进程、Safari 启动、日志和测试页 DOM。 | 进程与 Runner 的连接、DTX 传输及 iOS 26 的 CoreDevice 启动仍用旧库。 | 补测 Windows、真实 PID 降级、安全终止、WKWebView、拔插及 Runner 重启。 |
 | iOS WDA、ReplayKit 与截图 | Windows 冻结助手已裁剪 PyAV 二进制。ReplayKit 在 Windows USB 真机有安装版基线及新版解包构建证据。见[媒体依赖](windows-ios-media.md)和[最新真机记录](ios-usb-wda.md#桌面拖动响应2026-12-04)。 | WDA/ReplayKit 仍随 IPA 分发，Apple 模板与框架材料待核；历史 Windows 包仍有 PyAV 元数据和 notices。见 [WDA 材料](wda-apple-materials.md)。 | 同一候选安装版实测首张 PNG、连续视频、视频回退和拔插重连，并核对助手 DLL 和 IPA。 |
 | iOS 账号、签装与续签 | 根签名器的输入协议、账号、票据和签装业务已重写。已接入分平台重链接附件，Windows 有安装后离线验证，macOS arm64 有本地替换库演练。见[签名器](ios-signing-migration.md)。 | Cargo 根包仍声明 AGPL-3.0；第三方签名库继续按各自许可分发。 | 核准根包授权及声明，验证正式包与公开重链接附件配对，实测 Apple 登录、签装、恢复和真实七天续签。 |
-| iOS 冻结依赖 | [#238](https://github.com/MonsterXia/scrcpy-plus/pull/238)（`79219adf`）已从双平台冻结分发排除 `pyiosbackup`。见[冻结裁剪](ios-frozen-device-services.md#冻结包裁剪备份后端)。 | 其余 10 个已知受限依赖及两个声明冲突包待处置。 | 核对新候选的 PYZ、散装文件、元数据、notices 和实际 DLL。详见[许可事项](#待处理的许可事项)。 |
+| iOS 冻结依赖 | [#238](https://github.com/MonsterXia/scrcpy-plus/pull/238) 已排除 `pyiosbackup`；[macOS 本地候选](ios-frozen-audit.md#集成候选)另排除 `pycrashreport`、`pygnuutils`、`ipsw_parser`、`remotezip2`。 | 仍有 7 个受限导入根及 1 个声明冲突包。 | 在同提交双平台安装版复验 PYZ、散装文件、元数据、notices 和 DLL。 |
 | 无线 AirPlay | 接收功能已暂时下线，双平台已有干净安装及 dev.5 升级证据。见[退役记录](airplay-retirement.md)。 | 退役实现保留历史来源记录。 | 最终制品核验 UxPlay/PlayFair 和旧接收资源残留，并复验 USB iOS。 |
 
 ### CLI、打包与发行
@@ -55,7 +61,7 @@
 ## 待处理的许可事项
 
 - **自有代码与历史来源。** 核准桌面和 CLI/MCP 的逐路径授权，核准 iOS 签名器 Cargo 根包声明。Echo 的历史核对、素材和实际构建输入见 [Echo 剩余范围与验收](#echo-剩余范围与验收)。
-- **iOS 冻结助手。** 同源历史安装包 `0288bcec` 中命中 11 个受限导入根；`pyiosbackup` 随后退出生产冻结分发，仍留在构建锁文件。核查其余 10 项的调用与新制品，并处理 `remotezip2==0.0.2` 的远端 IPSW 读取和 `pytun-pmd3==3.0.3` 的 TUN 依赖，或补齐保留包的授权。见[成品清点](mit-migration.md#同一提交的已安装-ios-助手清点)和[两包溯源](ios-helper-dependency-provenance.md)。
+- **iOS 冻结助手。** [历史成品](mit-migration.md#同一提交的已安装-ios-助手清点)曾命中 11 个受限导入根。2026-12-12 本地集成候选剩余 `pymobiledevice3`、`developer_disk_image`、`ioregistry`、`opack2`、`pmd_net_addr`、`pmd_net_proto`、`pmd_pytcp` 和声明冲突的 `pytun-pmd3==3.0.3`。需替换对应调用或补齐保留包的授权。构建锁文件与旧包不变。见[两包溯源](ios-helper-dependency-provenance.md)。
 - **原生材料。** 核对 HDC、Hypium、HOScrcpy 和 WDA 内含材料的实际来源与再分发范围。确认 Android USB、HDC 共享 libusb、Electron/FFmpeg 和 iOS 签名器的源码或重链接材料与实际发出的包一致。各项证据见[按功能核对](#按功能核对)。
 - **分发核对。** 对照 [dev.5 历史解包清单](mit-migration.md#已解包的制品)，用最终候选产物逐项记录替换、移除或保留的路径、哈希、许可证与 notices。
 

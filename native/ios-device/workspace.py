@@ -15,7 +15,11 @@ import uuid
 from contextlib import asynccontextmanager, contextmanager, redirect_stdout
 from pathlib import Path
 
-from usb_services import MAX_SERVICE, AfcFiles, DeviceServiceError, InstallationProxy, media_files, paired_service, pid_list
+from instruments import ProcessChannel, running_processes
+from trace_record import decode_log_record, start_activity_request
+from usb_services import (
+    MAX_SERVICE, AfcFiles, DeviceServiceError, InstallationProxy, PlistService, media_files, paired_service, pid_list,
+)
 
 LIMIT = 4096
 BUNDLE = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,254}')
@@ -265,31 +269,36 @@ async def developer_provider(lockdown):
         yield rsd
 
 
+async def process_apps(lockdown, bundle=None):
+    async with await lockdown.start_lockdown_service('com.apple.mobile.installation_proxy') as stream:
+        proxy = InstallationProxy(PlistService((stream.reader, stream.writer)))
+        return await installed_apps(proxy, bundle)
+
+
 async def process_rows(lockdown, udid):
     from pymobiledevice3.exceptions import PyMobileDevice3Exception
-    from pymobiledevice3.services.dvt.instruments.device_info import DeviceInfo
     from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
-    from pymobiledevice3.services.installation_proxy import InstallationProxyService
     try:
         async with asyncio.timeout(10):
-            async with developer_provider(lockdown) as provider, DvtProvider(provider) as dvt, DeviceInfo(dvt) as info:
-                processes = bounded(await info.proclist())
-            async with InstallationProxyService(lockdown) as proxy:
-                apps = await installed_apps(proxy)
-        users = {bid for bid, app in apps.items() if app.get('ApplicationType') == 'User'}
+            async with developer_provider(lockdown) as provider, DvtProvider(provider) as dvt:
+                processes = bounded(await running_processes(dvt.dtx))
+            apps = await process_apps(lockdown)
+        users = {bid for bid, app in apps.items() if isinstance(app, dict) and app.get('ApplicationType') == 'User'}
     except (PyMobileDevice3Exception, TimeoutError, OSError, UnsupportedUsbDeveloperVersion):
         # Without a developer service, os_trace still exposes PID/name. It
         # does not establish a process-to-bundle identity for termination.
         payload = bounded(await pid_list(udid))
         processes = [{'pid': int(pid), 'name': value.get('ProcessName')}
-                     for pid, value in payload.items() if str(pid).isdecimal()]
+                     for pid, value in payload.items() if isinstance(value, dict) and re.fullmatch('[0-9]{1,10}', str(pid))]
         users = set()
     for item in processes:
+        if not isinstance(item, dict):
+            continue
         pid, name, bundle = item.get('pid'), item.get('name'), item.get('bundleIdentifier')
-        if not isinstance(pid, int) or not isinstance(name, str):
+        if type(pid) is not int or not 0 <= pid <= 2**31 - 1 or not isinstance(name, str):
             continue
         row = {'pid': pid, 'name': name[:512]}
-        if pid > 1 and bundle in users:
+        if pid > 1 and isinstance(bundle, str) and BUNDLE.fullmatch(bundle) and bundle in users:
             row['bundleId'] = bundle
         yield row
 
@@ -297,31 +306,24 @@ async def process_rows(lockdown, udid):
 async def control_app(lockdown, request):
     from pymobiledevice3.remote.core_device.app_service import AppServiceService
     from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
-    from pymobiledevice3.services.dvt.instruments.process_control import ProcessControl
     bundle = request['bundleId']
     async with developer_provider(lockdown) as provider:
         if request['op'] == 'launch' and lockdown.product_version.split('.')[0] == '26':
             async with AppServiceService(provider) as service:
                 await service.launch_application(bundle, kill_existing=False)
             return
-        async with DvtProvider(provider) as dvt, ProcessControl(dvt) as service:
+        async with DvtProvider(provider) as dvt:
+            service = await ProcessChannel.open(dvt.dtx)
             if request['op'] == 'launch':
-                await service.launch(bundle, kill_existing=False)
+                await service.launch(bundle)
             else:
-                pid = await service.process_identifier_for_bundle_identifier(bundle)
-                if pid != request['pid']:
-                    raise ValueError('process-changed')
-                await service.kill(pid)
+                await service.terminate(bundle, request['pid'])
 
 
 async def log_rows(udid, on_ready=None):
-    from pymobiledevice3.services.os_trace import (
-        OS_TRACE_RELAY_MESSAGE_FILTER_ALL, OsActivityStreamFlag as Flags, parse_syslog_entry,
-    )
     async with paired_service(udid, 'com.apple.os_trace_relay') as service:
         read = service.reader.readexactly
-        await service.send({'Request': 'StartActivity', 'MessageFilter': OS_TRACE_RELAY_MESSAGE_FILTER_ALL,
-                            'Pid': -1, 'StreamFlags': int(Flags.PAYLOAD | Flags.DEBUG | Flags.INFO)})
+        await service.send(start_activity_request())
         width = int.from_bytes(await read(4), 'little')
         if not 1 <= width <= 8:
             raise ValueError('Invalid log acknowledgement length prefix')
@@ -339,12 +341,7 @@ async def log_rows(udid, on_ready=None):
             size = int.from_bytes(await read(4), 'little')
             if not 0 < size <= MAX_SERVICE:
                 raise ValueError('Invalid log record size')
-            line = parse_syslog_entry(await read(size))
-            # os_trace already decodes the device timestamp to host-local datetime.
-            # Converting it again can fail near the Unix epoch on Windows.
-            yield {'timestamp': line.timestamp.isoformat(timespec='milliseconds'),
-                   'process': posixpath.basename(line.filename)[:512], 'pid': line.pid,
-                   'level': line.level.name or str(int(line.level)), 'message': line.message[:4096]}
+            yield decode_log_record(await read(size))
 
 
 async def directory_rows(afc, root, path):
@@ -399,6 +396,9 @@ async def operate(request, emit_row, on_log_ready=None, on_install_dispatch=None
         async for row in log_rows(request['udid'], on_log_ready):
             emit_row(row)
         return
+    if op in ('webPages', 'webDom'):
+        from web_inspection import inspect_web
+        return await inspect_web(request['udid'], request, emit_row)
     if op == 'files':
         return await list_files(request, emit_row)
     if op in ('apps', 'uninstall', 'install'):
@@ -419,21 +419,16 @@ async def operate(request, emit_row, on_log_ready=None, on_install_dispatch=None
                 raise ValueError('app-unavailable')
         return
     from pymobiledevice3.lockdown import create_using_usbmux
-    from pymobiledevice3.services.installation_proxy import InstallationProxyService
     async with await create_using_usbmux(serial=request['udid'], connection_type='USB', autopair=False) as lockdown:
-        if op in ('webPages', 'webDom'):
-            from web_inspection import inspect_web
-            await inspect_web(lockdown, request, emit_row)
-        elif op == 'processes':
+        if op == 'processes':
             async for row in process_rows(lockdown, request['udid']):
                 emit_row(row)
         else:
             bundle = request.get('bundleId')
-            async with InstallationProxyService(lockdown) as proxy:
-                apps = await installed_apps(proxy, bundle)
-                app = apps.get(bundle)
-                if not app or (op == 'terminate' and app.get('ApplicationType') != 'User'):
-                    raise ValueError('app-unavailable')
+            apps = await process_apps(lockdown, bundle)
+            app = apps.get(bundle)
+            if not isinstance(app, dict) or not app or (op == 'terminate' and app.get('ApplicationType') != 'User'):
+                raise ValueError('app-unavailable')
             await control_app(lockdown, request)
 
 
@@ -442,7 +437,7 @@ def error_code(error, op):
         return str(error)
     if isinstance(error, DeviceServiceError):
         return str(error)
-    if op in ('apps', 'uninstall', 'files', 'install', 'cleanupStaging', 'logs'):
+    if op not in ('processes', 'launch', 'terminate'):
         if isinstance(error, TimeoutError):
             return 'timeout'
         if isinstance(error, (ConnectionError, EOFError, FileNotFoundError)):

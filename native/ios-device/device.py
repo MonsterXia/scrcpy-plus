@@ -6,6 +6,7 @@ import re
 import sys
 from datetime import timezone
 
+from instruments import ProcessChannel
 from usb_services import (
     DeviceServiceError, InstallationProxy, has_mounted_personalized_image, installed_profile_data, paired_device,
 )
@@ -198,12 +199,12 @@ async def start_runner(udid, bid, recovering=False, *, mount_over_rsd=False, exp
                     raise
         else:
             from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
-            from pymobiledevice3.services.dvt.instruments.process_control import ProcessControl
-            async with DvtProvider(rsd) as dvt, ProcessControl(dvt) as process:
+            async with DvtProvider(rsd) as dvt:
+                process = await ProcessChannel.open(dvt.dtx)
                 if expected:
                     latest = await wda_status(udid)
                     if not restart_needed(latest, bid, expected): return latest
-                await process.launch(bid, kill_existing=recovering or bool(expected), environment=environment, extra_options={'ActivateSuspended':True})
+                await process.launch(bid, kill_existing=recovering or bool(expected), environment=environment, background=True)
         deadline = asyncio.get_running_loop().time() + 90
         while asyncio.get_running_loop().time() < deadline:
             status = await wda_status(udid)

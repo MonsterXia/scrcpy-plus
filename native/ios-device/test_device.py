@@ -128,6 +128,17 @@ class StatusProbeTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_dvt_background_options_reach_the_live_channel(self):
+        from instruments import ProcessChannel
+        from unittest.mock import AsyncMock
+        channel = AsyncMock()
+        channel.invoke.return_value = 42
+        environment = {'USE_IP': '127.0.0.1', 'USE_PORT': '8100'}
+        await ProcessChannel(channel).launch('runner', kill_existing=True, environment=environment, background=True)
+        channel.invoke.assert_awaited_once_with(
+            'launchSuspendedProcessWithDevicePath:bundleIdentifier:environment:arguments:options:',
+            '', 'runner', environment, [], {'StartSuspendedKey': False, 'KillExisting': True, 'ActivateSuspended': True})
+
     async def run_launch(self, statuses, version='27.0', recovering=False, mount_over_rsd=False, expected=None):
         import device
         from unittest.mock import AsyncMock, patch
@@ -135,8 +146,8 @@ class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
         process.__aenter__.return_value=process
         from types import SimpleNamespace
         tunnel=AsyncMock();tunnel.__aenter__.return_value=SimpleNamespace(product_version=version)
-        dvt=AsyncMock();dvt.__aenter__.return_value=object()
-        with patch('pymobiledevice3.remote.core_device.app_service.AppServiceService',return_value=process), patch('pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel',return_value=tunnel), patch('pymobiledevice3.services.dvt.instruments.dvt_provider.DvtProvider',return_value=dvt), patch('pymobiledevice3.services.dvt.instruments.process_control.ProcessControl',return_value=process), patch('device.wda_status',new=AsyncMock(side_effect=statuses)), patch('device.asyncio.sleep',new=AsyncMock()):
+        dvt=AsyncMock()
+        with patch('pymobiledevice3.remote.core_device.app_service.AppServiceService',return_value=process), patch('pymobiledevice3.remote.userspace_tunnel.UserspaceRsdTunnel',return_value=tunnel), patch('pymobiledevice3.services.dvt.instruments.dvt_provider.DvtProvider',return_value=dvt), patch('device.ProcessChannel.open',return_value=process), patch('device.wda_status',new=AsyncMock(side_effect=statuses)), patch('device.asyncio.sleep',new=AsyncMock()):
             try: result=await device.start_runner('01234567','runner',recovering,mount_over_rsd=mount_over_rsd,expected=expected)
             except Exception as e: result=e
         return result,process
@@ -161,7 +172,7 @@ class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
     async def test_background_launch_preserves_existing_process_and_exact_bundle(self):
         result,process=await self.run_launch([{'availability':'absent','ready':False,'busy':False},{'availability':'available','ready':True,'busy':False,'runnerBundleId':'runner'}])
         self.assertNotIsInstance(result,Exception)
-        process.launch.assert_awaited_once_with('runner',kill_existing=False,environment={'USE_IP':'127.0.0.1','USE_PORT':'8100'},extra_options={'ActivateSuspended':True})
+        process.launch.assert_awaited_once_with('runner',kill_existing=False,environment={'USE_IP':'127.0.0.1','USE_PORT':'8100'},background=True)
         self.assertTrue(result['ready'])
 
     async def test_unknown_or_busy_status_never_launches(self):
