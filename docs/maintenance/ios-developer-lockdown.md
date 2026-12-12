@@ -21,7 +21,7 @@ async with developer_device(udid) as lockdown:
 | iOS 17 及以上的工作区 | 保持 `developer_provider` 对 17.0–17.3 的限制，只有只读 PID 降级。17.4 起把已选连接传给仓内 `usb_rsd(lockdown)`。Instruments 的 `dtservicehub` 由 RSD 提供。 |
 | Runner 启动隧道 | [runner_rsd](../../native/ios-device/usb_rsd.py) 使用同一入口。iOS 17 以下直接交给 DTX。其余版本由 `usb_rsd` 核对 RSD 返回的 UDID，并在退出隧道后释放配对会话。 |
 
-**镜像挂载仍有旧连接。** `device.operate` 在未确认已挂载时仍为旧 `auto_mount` 创建连接。本批不实现 DDI 挂载、个性化查询和上传。要求经 RSD 挂载的分支使用隧道内的旧 RSD 对象，挂载与启动只开一条隧道。
+**镜像服务。** 在已挂载快查不能确认时，[挂载路由](ios-ddi-images.md#接入与冻结复验)复用当前配对会话。USB 与 RSD 的设备标识和规范化系统版本必须匹配。
 
 ## 旧版 Instruments 启动握手
 

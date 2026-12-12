@@ -6,10 +6,10 @@ from contextlib import AsyncExitStack
 from unittest.mock import AsyncMock, Mock, call, patch
 
 from hyperframe.frame import DataFrame, SettingsFrame
-from pymobiledevice3.exceptions import DeviceFeatureNotSupportedError, InvalidServiceError
 
 from core_launch import app_launcher
 from rsd_session import RemoteServiceDiscoveryService
+from usb_services import DeviceFeatureNotSupportedError, InvalidServiceError
 from xpc_values import XpcInt64Type, XpcUInt64Type, encode_frame
 
 ADDRESS = ('fd00::1', 2222)

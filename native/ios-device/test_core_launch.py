@@ -6,10 +6,10 @@ from unittest.mock import AsyncMock, Mock, call
 from uuid import UUID
 
 from hyperframe.frame import DataFrame, SettingsFrame
-from pymobiledevice3.exceptions import DeviceFeatureNotSupportedError
 
 from core_launch import LaunchDenied, app_launcher
 from rsd_session import RemoteServiceDiscoveryService
+from usb_services import DeviceFeatureNotSupportedError
 from xpc_values import XpcInt64Type, XpcUInt64Type, decode_frame, encode_frame
 
 

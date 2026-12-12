@@ -20,6 +20,12 @@ _ROOT = 1
 _REPLY = 3
 
 
+def _abort(writer):
+    if writer is not None:
+        with suppress(OSError):
+            writer.transport.abort()
+
+
 def _file_sizes(request):
     """Snapshot the declarations after the value codec has bounded the graph."""
     sizes = {}
@@ -121,10 +127,16 @@ class RemoteXPCConnection:
             reply.cancel()
         try:
             if writer is not None:
-                with suppress(OSError):
-                    writer.close()
-                    async with asyncio.timeout(2):
-                        await writer.wait_closed()
+                writer.close()
+                async with asyncio.timeout(2):
+                    await writer.wait_closed()
+        except TimeoutError:
+            _abort(writer)
+        except asyncio.CancelledError:
+            _abort(writer)
+            raise
+        except OSError:
+            pass
         finally:
             if reply is not None:
                 await asyncio.gather(reply, return_exceptions=True)
@@ -202,7 +214,7 @@ class RemoteXPCConnection:
                     or self._files.get(transfer_id) != len(data)):
                 raise ValueError('Unexpected Cryptex file ID or length')
             stream = _REPLY + 2 * (len(self._file_streams) + 1)
-            self._file_streams[stream] = bytearray()
+            self._file_streams[stream] = (transfer_id, bytearray())
             self._credit[stream] = self._initial_window
             # One reader for the entire group. A reset or early response must
             # interrupt a blocked drain, even with send credit remaining.
@@ -222,6 +234,8 @@ class RemoteXPCConnection:
             finally:
                 if not sender.done():
                     sender.cancel()
+                    # close() would keep flushing a cancelled file if the peer resumed reading.
+                    _abort(self.writer)
                 await asyncio.gather(sender, return_exceptions=True)
 
     async def _upload(self, stream, transfer_id, data):
@@ -319,16 +333,18 @@ class RemoteXPCConnection:
     def _file_response(self, frame):
         # Upload acknowledgements may trail the file and interleave with the
         # next stream. Never treat their END_STREAM as ending the root channel.
-        pending = self._file_streams[frame.stream_id]
-        if pending is None:
+        response = self._file_streams[frame.stream_id]
+        if response is None:
             raise ConnectionError('Data after Cryptex file response ended')
+        transfer_id, pending = response
         if isinstance(frame, DataFrame):
             if len(pending) + len(frame.data) > HEADER_SIZE:
                 raise ConnectionError('Unexpected Cryptex file response')
             pending.extend(frame.data)
             if len(pending) == HEADER_SIZE:
                 message = decode_frame(pending)
-                if (not message.flags & XpcFlags.FILE_TX_STREAM_RESPONSE
+                if (message.message_id != transfer_id
+                        or not message.flags & XpcFlags.FILE_TX_STREAM_RESPONSE
                         or message.flags & XpcFlags.FILE_TX_STREAM_REQUEST):
                     raise ConnectionError('Invalid Cryptex file acknowledgement')
         if 'END_STREAM' in frame.flags:

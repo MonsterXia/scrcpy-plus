@@ -5,6 +5,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from ipaddress import IPv6Address
 import json
 import logging
+import re
 import socket
 import sys
 from typing import NamedTuple
@@ -227,34 +228,49 @@ class Network:
             client.close()
 
 
+def _system_version(provider):
+    # Use the paired lockdown grammar on both sides. Launchers also inspect
+    # the raw major component, so a zero-padded major would select a different path.
+    version = getattr(provider, 'product_version', None)
+    if not isinstance(version, str) or not re.fullmatch(r'[1-9][0-9]?(?:\.(?:0|[1-9][0-9]{0,2})){0,2}', version):
+        raise ConnectionError('Invalid USB system version')
+    parts = tuple(map(int, version.split('.')))
+    return parts + (0,) * (3 - len(parts))
+
+
 @asynccontextmanager
-async def usb_rsd(lockdown, *, mount_over_rsd=False):
-    if mount_over_rsd:
-        # auto_mount requires the original RSD type and its remote lockdown
-        # check-in. Keep this provider through launch on the same USB tunnel.
-        from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscoveryService as discovery
-    else:
-        discovery = RemoteServiceDiscoveryService
+async def usb_rsd(lockdown):
+    paired_version = _system_version(lockdown)
     async with await lockdown.start_lockdown_service('com.apple.internal.devicecompute.CoreDeviceProxy') as service:
         link = await handshake(service)
         async with Network(service, link) as network:
-            rsd = discovery((link.peer, link.port), open_connection=network.dial)
+            rsd = RemoteServiceDiscoveryService((link.peer, link.port), open_connection=network.dial)
             try:
                 await rsd.connect()
                 if rsd.udid != lockdown.udid:
                     raise ConnectionError('USB device changed')
+                if _system_version(rsd) != paired_version:
+                    raise ConnectionError('USB system version changed')
                 yield rsd
             finally:
                 await rsd.close()
 
 
 @asynccontextmanager
-async def runner_rsd(udid, *, mount_over_rsd=False):
-    async with developer_device(udid) as lockdown:
-        if int(lockdown.product_version.split('.')[0]) < 17:
-            if mount_over_rsd:
-                raise ConnectionError('USB device does not support RSD mounting')
-            yield lockdown
-            return
-        async with usb_rsd(lockdown, mount_over_rsd=mount_over_rsd) as rsd:
-            yield rsd
+async def runner_rsd(udid, *, prepare_image=False):
+    """Keep one paired session through image preparation and Runner launch."""
+    async with developer_device(udid) as lockdown, AsyncExitStack() as resources:
+        # Verify both identities before even a USB-only image fetch on iOS 17+.
+        provider = lockdown
+        if _system_version(lockdown)[0] >= 17:
+            provider = await resources.enter_async_context(usb_rsd(lockdown))
+        if prepare_image:
+            from ddi_mount import RSDRequiredError, ensure_developer_image
+
+            try:
+                await ensure_developer_image(lockdown)
+            except RSDRequiredError:
+                if provider is lockdown:
+                    raise ConnectionError('USB device does not support RSD mounting')
+                await ensure_developer_image(provider)
+        yield provider

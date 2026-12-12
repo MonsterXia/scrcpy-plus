@@ -126,15 +126,15 @@ class DeveloperLockdownTests(unittest.IsolatedAsyncioTestCase):
                 self.port.assert_called_once_with(17, 12004)
                 self.port.return_value.__aexit__.assert_awaited_once()
 
+    @patch.dict('sys.modules', BLOCK_OLD_TLS)
     async def test_modern_failure_never_reopens_via_legacy_lockdown(self):
-        with patch('pymobiledevice3.lockdown.create_using_usbmux') as legacy:
-            for replies in [[{'Request': 'GetValue', 'Value': 'bad'}], [{'Error': 'PasswordProtected'}],
-                            [{'Request': 'GetValue', 'Value': '14.0'}, {'Error': 'InvalidService'}]]:
-                self.control.request.side_effect = replies
-                with self.assertRaises((usb.DeviceServiceError, usb.DeveloperServiceUnavailable)):
-                    async with developer_device(UDID) as provider:
-                        await provider.start_lockdown_service(INSTRUMENTS)
-            legacy.assert_not_called()
+        for replies in [[{'Request': 'GetValue', 'Value': 'bad'}], [{'Error': 'PasswordProtected'}],
+                        [{'Request': 'GetValue', 'Value': '14.0'}, {'Error': 'InvalidService'}]]:
+            self.control.request.side_effect = replies
+            with self.assertRaises((usb.DeviceServiceError, usb.DeveloperServiceUnavailable)):
+                async with developer_device(UDID) as provider:
+                    await provider.start_lockdown_service(INSTRUMENTS)
+        self.port.assert_not_called()
 
     async def test_malformed_version_never_selects_a_transport(self):
         for value in [None, 26, True, {}, '', '0', '026', '17.-1', '17.', '17..4', '26.4 beta', '２６', '1' * 5000]:

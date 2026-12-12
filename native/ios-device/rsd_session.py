@@ -6,9 +6,7 @@ from contextlib import suppress
 from ipaddress import IPv6Address
 from typing import NamedTuple
 
-from pymobiledevice3.exceptions import DeviceFeatureNotSupportedError, InvalidServiceError
-
-from usb_services import LENGTH, MAX_SERVICE, PlistService
+from usb_services import LENGTH, MAX_SERVICE, DeviceFeatureNotSupportedError, InvalidServiceError, PlistService
 from xpc_transport import RemoteXPCConnection
 
 
@@ -238,7 +236,7 @@ class RemoteServiceDiscoveryService:
         if self.peer_info is None:
             raise ConnectionError('No active RSD session')
         if name not in self._endpoints:
-            raise InvalidServiceError('Missing USB developer service', self.udid, self.product_version)
+            raise InvalidServiceError('Missing USB developer service')
         return self._endpoints[name]
 
     def get_service_port(self, name):
@@ -250,18 +248,18 @@ class RemoteServiceDiscoveryService:
     def require_feature(self, service_name, feature):
         advertised = self.get_service_features(service_name)
         if advertised and feature not in advertised:
-            raise DeviceFeatureNotSupportedError(service_name, feature, self.udid, self.product_version)
+            raise DeviceFeatureNotSupportedError('Unsupported USB developer feature')
 
     def start_remote_service(self, name):
         endpoint = self._lookup(name)
         if endpoint.remote_xpc is False:
-            raise InvalidServiceError('Expected RemoteXPC service', self.udid, self.product_version)
+            raise InvalidServiceError('Expected RemoteXPC service')
         return self._remote(endpoint.port)
 
     async def start_lockdown_service_without_checkin(self, name):
         endpoint = self._lookup(name)
         if endpoint.remote_xpc is True:
-            raise InvalidServiceError('Expected raw stream service', self.udid, self.product_version)
+            raise InvalidServiceError('Expected raw stream service')
         dial = self._dialer(endpoint.port)
         async with asyncio.timeout(1):
             reader, writer = await dial(self._host, endpoint.port)

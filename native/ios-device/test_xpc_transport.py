@@ -151,6 +151,39 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             await self.client.receive_response()
         self.output.close.assert_called_once()
 
+    async def test_normal_close_waits_without_aborting(self):
+        await self.connect()
+        await self.client.close()
+        await self.client.close()
+        self.output.close.assert_called_once()
+        self.output.wait_closed.assert_awaited_once()
+        self.output.transport.abort.assert_not_called()
+
+    async def test_close_timeout_aborts_once(self):
+        await self.connect()
+        self.output.wait_closed.side_effect = TimeoutError()
+        await self.client.close()
+        await self.client.close()
+        self.output.close.assert_called_once()
+        self.output.transport.abort.assert_called_once()
+
+    async def test_cancelling_close_aborts_and_propagates(self):
+        await self.connect()
+        waiting = asyncio.Event()
+
+        async def wait_closed():
+            waiting.set()
+            await asyncio.Event().wait()
+
+        self.output.wait_closed.side_effect = wait_closed
+        closing = asyncio.create_task(self.client.close())
+        await asyncio.wait_for(waiting.wait(), 2)
+        closing.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await closing
+        await self.client.close()
+        self.output.transport.abort.assert_called_once()
+
     async def test_cancelled_exchange_closes_and_does_not_send_queued_request(self):
         await self.connect()
         first = asyncio.create_task(self.client.send_receive_request({'write': True}))
@@ -186,23 +219,38 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             await self.client.send_request({'assets': [{'image': FileTransferType(1024, 3)}]})
         self.assertEqual(self.raw, b'')
 
-    async def test_reset_interrupts_blocked_drain_even_with_available_credit(self):
+    async def blocked_drain(self):
         await self.connect()
         await self.client.send_request({'argv': {'image': FileTransferType(3, 1)}}, wanting_reply=True)
-        before = asyncio.all_tasks()
         blocked = asyncio.Event()
 
         async def drain():
-            blocked.set()
-            await asyncio.Event().wait()
+            if decode_frames(self.raw)[-1].data == b'abc':
+                blocked.set()
+                await asyncio.Event().wait()
 
         self.output.drain.side_effect = drain
         async with asyncio.timeout(2):
             task = asyncio.create_task(self.client.send_file_transfer(1, b'abc'))
             await blocked.wait()
-            self.input.feed_data(RstStreamFrame(5, error_code=5).serialize())
-            with self.assertRaises(ConnectionError):
-                await task
+        return task
+
+    async def test_reset_interrupts_blocked_drain_even_with_available_credit(self):
+        before = asyncio.all_tasks()
+        task = await self.blocked_drain()
+        self.input.feed_data(RstStreamFrame(5, error_code=5).serialize())
+        with self.assertRaises(ConnectionError):
+            await asyncio.wait_for(task, 2)
+        self.output.close.assert_called_once()
+        self.assertFalse(asyncio.all_tasks() - before)
+
+    async def test_cancel_during_file_drain_discards_queued_writes(self):
+        before = asyncio.all_tasks()
+        task = await self.blocked_drain()
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.output.transport.abort.assert_called_once()
         self.output.close.assert_called_once()
         self.assertFalse(asyncio.all_tasks() - before)
 
@@ -322,9 +370,9 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(frame.stream_id, stream)
         self.assertEqual(frame.data, struct.pack('<IIQQ', 0x29b00b92, 0x100001, 0, number))
 
-    def acknowledge(self, number):
+    def acknowledge(self, number, *, transfer_id=None):
         stream = 3 + 2 * number
-        ack = struct.pack('<IIQQ', 0x29b00b92, 0x200001, 0, number)
+        ack = struct.pack('<IIQQ', 0x29b00b92, 0x200001, 0, number if transfer_id is None else transfer_id)
         self.writer.write(HeadersFrame(stream, flags=['END_HEADERS']).serialize())
         self.writer.write(DataFrame(stream, data=ack[:6]).serialize())
         self.writer.write(DataFrame(stream, data=ack[6:], flags=['END_STREAM']).serialize())
@@ -461,6 +509,27 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         self.writer.write(DataFrame(5, data=b'truncated', flags=['END_STREAM']).serialize())
         with self.assertRaises(ConnectionError):
             await asyncio.wait_for(self.client.receive_response(), 2)
+
+    async def test_mismatched_file_ack_rejects_following_success(self):
+        await self.announce({'image': b'abc', 'info': b'def'})
+        await self.client.send_file_transfer(1, b'abc')
+        await self.client.send_file_transfer(2, b'def')
+        self.acknowledge(1, transfer_id=2)
+        self.acknowledge(2)
+        self.writer.write(data({'error': XpcInt64Type(0)}, stream=3))
+        with self.assertRaises(ConnectionError):
+            await asyncio.wait_for(self.client.receive_response(), 2)
+        with self.assertRaises(ConnectionError):
+            await asyncio.wait_for(self.client.receive_response(), 2)
+
+    async def test_ack_tracks_file_id_when_upload_order_differs(self):
+        await self.announce({'image': b'abc', 'info': b'def'})
+        await self.client.send_file_transfer(2, b'def')
+        await self.client.send_file_transfer(1, b'abc')
+        self.acknowledge(1, transfer_id=2)
+        self.writer.write(DataFrame(7, flags=['END_STREAM']).serialize())
+        self.writer.write(data({'error': XpcInt64Type(0)}, stream=3, message_id=900))
+        self.assertEqual(await asyncio.wait_for(self.client.receive_response(), 2), {'error': 0})
 
     async def test_file_data_after_ack_end_fails_even_if_success_follows(self):
         await self.announce({'image': b'abc'})

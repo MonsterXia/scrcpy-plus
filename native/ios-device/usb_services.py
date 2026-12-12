@@ -31,6 +31,14 @@ class DeveloperServiceUnavailable(OSError, ValueError):
     """Permit the read-only PID fallback and preserve the workspace action error code."""
 
 
+class InvalidServiceError(DeveloperServiceUnavailable):
+    """RSD omitted the requested service or advertised a different transport."""
+
+
+class DeviceFeatureNotSupportedError(OSError):
+    """The service exists but its advertised features exclude this operation."""
+
+
 def dictionary(raw):
     value = plistlib.loads(raw)
     if not isinstance(value, dict):
