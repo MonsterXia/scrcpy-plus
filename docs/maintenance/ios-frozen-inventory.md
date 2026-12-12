@@ -2,6 +2,14 @@
 
 [清点脚本](../../script/inventory-ios-helper.py)在安装后或 PyInstaller 输出目录里读取文件和归档索引。它不启动助手、不导入其中的模块、不解包到磁盘，也不修改打包预检。请使用已知来源的构建产物和[构建环境](../../native/ios-device/requirements.lock)的 Python 3.13、PyInstaller 6.22.3、packaging 26.3。
 
+## 安装验收接入
+
+2026-12-12，基线 `3f8690c4`。[macOS](../../script/check-macos-install.mjs) 和 [Windows](../../script/check-windows-install.ps1) 的托管安装验收在安装当前版本后，用本次构建的 venv 运行安装版命令，加上 `--fail-on-drift --fail-on-blockers`，保留默认目标和日志前缀。macOS 读取从该 DMG 安装的应用资源，Windows 读取当前用户首次安装或升级后的 NSIS 目标目录。Windows 后续同版覆盖和所有用户安装继续检查 ABI，不重复清点。两条路径均在可选的 USB 重链接前记录原始安装内容。
+
+按提交和平台从作业日志提取 `Installed iOS helper inventory: ` 后的 JSON。核对安装器名称和 SHA-256、平台与架构、manifest、可执行文件、PYZ、基础库、声明的各自摘要及模块数量。读取失败、元数据异常或代码、元数据与声明不一致会令作业失败。历史 dev.7 的 macOS 已签名助手仍命中 10 个受限根和两份冲突版本，三类材料却一致。新增的可选参数 `--fail-on-blockers` 要求检查全部默认目标，在输出完整报告后，对非空 `restrictedRoots` 或 `unresolvedReleases` 返回 1。它与漂移检查相互独立。未加此选项时仍可清点旧包和指定导入根。PyAV、pyimg4 与 pylzss 另行观察，不扩大现有受限集合。继续保留候选许可预检与单独授权核准。回退可移除两处安装验收调用和对应测试，不改变助手及安装目录。
+
+使用同一套 Python 3.13.9 和 PyInstaller 6.22.3 对已装 dev.7 和当前 macOS 暂存实物运行 `--onedir --fail-on-drift`，再附加 `--fail-on-blockers` 对照。旧包 PYZ 3,121 项，退出码从 0 变为 1。当前 PYZ 316 项，两份列表均为空，两次均返回 0。同一样本两次输出的 JSON 一致。15 项清点回归和 40 项发布及资源检查通过。上述对照未提供原安装器，两平台新安装器及签名后助手摘要须从同一提交的安装作业另取。
+
 ## 复验
 
 在仓库根目录运行。安装版的 `HELPER` 指向 `resources/ios-provisioning`，`INSTALLER` 指向对应的 DMG 或 NSIS 安装器。沿用[历史命令](mit-migration.md#同一提交的已安装-ios-助手清点)及日志前缀，显式列出导入根时只比较指定项。
@@ -9,6 +17,7 @@
 ```sh
 "$PYTHON" -IB script/inventory-ios-helper.py "$HELPER" "$INSTALLER" ioregistry av
 "$PYTHON" -IB script/inventory-ios-helper.py --json --fail-on-drift "$HELPER" "$INSTALLER"
+"$PYTHON" -IB script/inventory-ios-helper.py --fail-on-drift --fail-on-blockers "$HELPER" "$INSTALLER"
 ```
 
 单独检查冻结输出时，`D` 指向同一轮构建的工作目录。第二个路径是这轮生成的 Python notices。脚本根据目录中唯一的 `ios-device` 或 `ios-device.exe` 选择平台。此模式没有安装器、manifest 或架构字段。

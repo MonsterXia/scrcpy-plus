@@ -67,6 +67,9 @@ try {
   await access(hdc, constants.X_OK)
   const helpers = path.join(resources, 'ios-provisioning')
   await validateIosProvisioning(helpers, { verifyNative: false })
+  run('build/ios-provisioning/venv/bin/python', [
+    '-IB', 'script/inventory-ios-helper.py', '--fail-on-drift', '--fail-on-blockers', helpers, dmg,
+  ])
   const iosDevice = path.join(helpers, 'device/ios-device')
   await access(iosDevice, constants.X_OK)
   await access(path.join(helpers, 'ios-sign'), constants.X_OK)

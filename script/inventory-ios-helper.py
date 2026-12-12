@@ -205,10 +205,14 @@ def main():
     parser.add_argument('--onedir', action='store_true', help='read a PyInstaller output and its Python notices')
     parser.add_argument('--json', action='store_true', help='print JSON without the log prefix')
     parser.add_argument('--fail-on-drift', action='store_true', help='exit 1 for inconsistent evidence')
+    parser.add_argument('--fail-on-blockers', action='store_true',
+                        help='exit 1 for restricted roots or unresolved releases in the default targets')
     parser.add_argument('helper', type=Path, help='installed ios-provisioning directory, or ios-device with --onedir')
     parser.add_argument('evidence', type=Path, help='corresponding installer, or notices file with --onedir')
     parser.add_argument('modules', nargs='*', help='import roots or pylzss for lzss (default: known targets)')
     args = parser.parse_args()
+    if args.fail_on_blockers and args.modules:
+        parser.error('--fail-on-blockers requires all default targets')
     packages = args.modules or DEFAULT_MODULES
     try:
         if args.onedir:
@@ -222,6 +226,8 @@ def main():
         parser.error(str(error))
     prefix = 'Frozen iOS helper inventory: ' if args.onedir else 'Installed iOS helper inventory: '
     print(('' if args.json else prefix) + json.dumps(result))
+    if args.fail_on_blockers and (result['restrictedRoots'] or result['unresolvedReleases']):
+        raise SystemExit(1)
     if args.fail_on_drift and (result['drift'] or result['metadataIssues']):
         raise SystemExit(1)
 

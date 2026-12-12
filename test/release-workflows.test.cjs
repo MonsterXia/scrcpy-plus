@@ -74,6 +74,41 @@ test('desktop release preserves its protected runner and platform verification s
   assert.match(mac.steps.at(-1).run, /security delete-keychain/)
 })
 
+function installedInventory(script, invocation) {
+  const source = fs.readFileSync(path.join(root, 'script', script), 'utf8').replaceAll('\r\n', '\n')
+  const checks = source.match(/^\s*try\s*\{([\s\S]*?)^\s*\}\s*finally\s*\{/m)?.[1]
+  assert.ok(checks, script + ' must check the installation before cleanup')
+  const call = checks.match(invocation)
+  assert.ok(call, script + ' must inventory the installed helper and current installer with the build venv')
+  // Both scripts put optional upgrade, signing and relink checks in nested blocks.
+  const before = checks.slice(0, call.index).replace(/^\s*(?:#|\/\/).*$/gm, '')
+  assert.equal(before.split('{').length, before.split('}').length, script + ' inventory must be unconditional')
+  assert.doesNotMatch(checks, /\}\s*catch\b/i)
+  return { source, before, call, after: checks.slice(call.index + call[0].length) }
+}
+
+test('macOS inventories the installed iOS helper against the current DMG and propagates failure', () => {
+  const { source, before, call } = installedInventory('check-macos-install.mjs',
+    /^\s*run\s*\(\s*['"]([^'"]+)['"]\s*,\s*\[([^\]]*inventory-ios-helper\.py[^\]]*)\]\s*\)\s*;?\s*$/m)
+  assert.equal(call[1], 'build/ios-provisioning/venv/bin/python')
+  assert.deepEqual(call[2].replace(/,\s*$/, '').split(',').map(arg => arg.trim().replaceAll('"', "'")), [
+    "'-IB'", "'script/inventory-ios-helper.py'", "'--fail-on-drift'", "'--fail-on-blockers'", 'helpers', 'dmg',
+  ])
+  assert.match(source, /const\s+resources\s*=\s*path\.join\s*\(\s*application\s*,\s*['"]Contents\/Resources['"]\s*\)/)
+  assert.match(before, /const\s+helpers\s*=\s*path\.join\s*\(\s*resources\s*,\s*['"]ios-provisioning['"]\s*\)/)
+  assert.doesNotMatch(before, /\bif\s*\([^\n]*\)\s*$/)
+  assert.match(source, /function\s+run\s*\([^)]*\)\s*\{\s*return\s+execFileSync\s*\(\s*command\s*,\s*args\b/)
+})
+
+test('Windows inventories the installed iOS helper against the current NSIS installer and checks its exit code', () => {
+  const { call, after } = installedInventory('check-windows-install.ps1', /^\s*&[ \t]+(.*inventory-ios-helper\.py.*)$/m)
+  assert.deepEqual(call[1].replaceAll('"', "'").replace(/[()]/g, ' $& ').trim().split(/\s+/), [
+    './build/ios-provisioning/venv/Scripts/python.exe', '-IB', 'script/inventory-ios-helper.py', '--fail-on-drift', '--fail-on-blockers',
+    '(', 'Join-Path', '$installDir', "'resources/ios-provisioning'", ')', '$installer',
+  ])
+  assert.match(after, /^\s*if\s*\(\s*\$LASTEXITCODE\s+-ne\s+0\s*\)\s*\{\s*throw\b/i)
+})
+
 test('update acceptance keeps both historical installers and retains evidence after either check fails', () => {
   const update = workflow('update-acceptance')
   assert.equal(update.name, 'Packaged update acceptance')
