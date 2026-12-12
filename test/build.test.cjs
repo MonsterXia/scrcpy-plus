@@ -50,6 +50,7 @@ function fixture(t) {
     'vendor/harmony-host/sdk-notices.txt',
     'vendor/harmony-host/hdc-reference-notices.txt',
     'vendor/harmony-host/hdc-winpthreads-reference.txt',
+    'vendor/harmony-host/hypium-cjson-LICENSE',
     'vendor/native-video/embedded-reference-notices.txt',
     'vendor/native-video/xdevice-devicetest-LICENSE',
     'node_modules/custom-electron-titlebar/LICENSE',
@@ -101,12 +102,13 @@ function fixture(t) {
   const nativeManifest = JSON.stringify({
     url: 'https://example.test/sdk.jar', sha256: sha256('sdk'),
     wheel: { url: 'https://example.test/sample.whl', sha256: sha256('wheel'), prefix: 'recorder/' },
-    libraries: [{ file: 'fixture.so', size: native.length, sha256: sha256(native) }],
+    libraries: [{ file: 'fixture.so', entry: 'libscrcpy/fixture.so', size: native.length, sha256: sha256(native) }],
   })
   const noticeInputs = {
     ...require('../vendor/harmony-host/notice-inputs.json'),
     members: sha256(JSON.stringify(harmony)),
     videoManifest: sha256(nativeManifest),
+    videoReadme: sha256('native origin fixture'),
     videoLicense: sha256('native upstream license fixture'),
   }
   fs.writeFileSync(path.join(root, 'vendor/harmony-host/notice-inputs.json'), JSON.stringify(noticeInputs))
@@ -184,7 +186,7 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.match(fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8'), /upstream license fixture/)
   const notices = fs.readFileSync(path.join(f.root, 'dist/THIRD_PARTY_NOTICES.txt'), 'utf8')
   for (const file of ['harmony-host/sdk-notices.txt', 'harmony-host/hdc-reference-notices.txt', 'native-video/embedded-reference-notices.txt',
-    'native-video/xdevice-devicetest-LICENSE']) {
+    'harmony-host/hypium-cjson-LICENSE', 'native-video/xdevice-devicetest-LICENSE']) {
     assert.ok(Buffer.from(notices).includes(fs.readFileSync(path.join(f.root, 'vendor', file))), file)
   }
   assert.ok(notices.includes('Hypium UITest device agent 1.1.0'))
@@ -295,6 +297,12 @@ test('Harmony notices bind the reviewed references to each target and the exact 
     }
     assert.ok(notices.includes(members[hdc.sha256][platform === 'win32' ? 'hdc.exe' : 'hdc']))
     assert.ok(notices.includes(members[agent.sha256]['uitest_agent_v1.1.0.so']))
+    const agentSection = notices.slice(notices.indexOf('Hypium UITest device agent')).split('='.repeat(72))[0]
+    assert.ok(agentSection.includes('/data/local/tmp/agent.so'))
+    assert.match(agentSection, /Permission to redistribute this build and copy it to devices remains unverified/)
+    assert.ok(agentSection.includes(fs.readFileSync('vendor/harmony-host/hypium-cjson-LICENSE', 'utf8')))
+    assert.match(agentSection, /Copyright \(c\) 2009-2017 Dave Gamble and cJSON contributors/)
+    assert.doesNotMatch(agentSection, /xdevice_devicetest|1\.1\.3/)
     assert.ok(notices.includes('OpenHarmony SDK Toolchains 26.0.0.38 (API 26, Release) — HDC 3.2.0f'))
     assert.ok(notices.includes('toolchains/NOTICE.txt SHA-256 ' + hdc.noticeSha256))
     assert.ok(notices.includes(fs.readFileSync('vendor/harmony-host/sdk-notices.txt', 'utf8')))
@@ -306,7 +314,12 @@ test('Harmony notices bind the reviewed references to each target and the exact 
     assert.equal(notices.includes(fs.readFileSync('vendor/harmony-host/hdc-winpthreads-reference.txt', 'utf8')), platform === 'win32')
     assert.ok(notices.includes(fs.readFileSync('vendor/native-video/embedded-reference-notices.txt', 'utf8')))
     assert.ok(notices.includes('Redistribution and re-signing rights remain unverified'))
-    for (const lib of video.libraries) assert.ok(notices.includes(lib.file + ' SHA-256 ' + lib.sha256))
+    assert.match(notices, /LLVM Exceptions to the Apache 2.0 License/)
+    assert.ok(notices.includes('/data/local/tmp/scrcpy_harmony_<session>.so'))
+    for (const lib of video.libraries) {
+      assert.ok(notices.includes(lib.file + ' SHA-256 ' + lib.sha256))
+      assert.ok(notices.includes(`Wheel: ${video.wheel.prefix}${lib.file}  SDK: ${lib.entry}`))
+    }
     assert.ok(notices.includes('xdevice_devicetest-26.0.0.500.dist-info/licenses/LICENSE'))
   }
 })
@@ -315,7 +328,7 @@ test('Harmony notices refuse changed manifests or references and a missing wheel
   const { harmonyNativeNotices } = await import('../script/lib/harmony-native-notices.mjs')
   const f = fixture(t)
   for (const file of ['harmony-host/members.json', 'harmony-host/sdk.json', 'harmony-host/sdk-notices.txt',
-    'harmony-host/hdc-reference-notices.txt',
+    'harmony-host/hdc-reference-notices.txt', 'harmony-host/hypium-cjson-LICENSE', 'native-video/README.md',
     'native-video/manifest.json', 'native-video/LICENSE', 'native-video/xdevice-devicetest-LICENSE',
     'native-video/embedded-reference-notices.txt']) {
     const source = path.join(f.root, 'vendor', file)

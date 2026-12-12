@@ -3,6 +3,7 @@
 
 import argparse
 import ast
+import csv
 import hashlib
 import io
 import json
@@ -14,8 +15,10 @@ from pathlib import Path
 
 VENDOR = Path(__file__).resolve().parents[3] / "vendor" / "native-video"
 WHEEL_SHA256 = "810b2d33bb86a6fe91c5f24fe9bc33cc3937e3af84ce1d760e3257bb648f9c06"
+SDK_SHA256 = "2ce60b1893cc2be471a8cd7eab7e4127e41921f1f89a32a134c730ba15c8c0fd"
 DESCRIPTOR_SHA256 = "7761eaf13feb66c27d0fc5e419e0fa5afc3fe3b314c578a85f2ead8bb312398e"
 PREFIXES = (b"_ZN4grpc", b"_ZN6google8protobuf", b"_ZN4absl12lts_20250127", b"_ZNSt3__h")
+OHOS = (b"_ZN4OHOS", b"_ZNK4OHOS")
 
 
 def check(ok, label):
@@ -48,7 +51,7 @@ def sections(data):
     return result
 
 
-def inspect_library(data):
+def inspect_library(data, grpc_headers):
     outer = sections(data)
     _, base, code = outer[".text"]
     dynamic = struct.iter_unpack("<QQ", outer[".dynamic"][2])
@@ -61,35 +64,94 @@ def inspect_library(data):
         if (info & 15) != 2 or index != text_index or not size:  # STT_FUNC
             continue
         symbol = string(mini[".strtab"][2], name)
-        if symbol.startswith(PREFIXES):
+        if symbol.startswith(PREFIXES + OHOS):
             check(base <= value < value + size <= base + len(code), symbol)
             functions.append(symbol)
     counts = [sum(name.startswith(prefix) for name in functions) for prefix in PREFIXES]
     rodata = outer[".rodata"][2]
-    headers = set(re.findall(rb"\.\./\.\./\.\./third_party/grpc/include/grpcpp/[a-z_/]+\.h\0", rodata))
-    check(all(counts) and len(headers) == 14, "component markers")
+    headers = set(re.findall(rb"\.\./\.\./\.\./third_party/grpc/include/grpcpp/([a-z_/]+\.h)\0", rodata))
+    check(all(counts) and headers == grpc_headers, "gRPC header paths and component markers")
     check(b"ignored == tag" in rodata and any(name.startswith(b"_ZN4grpc15CompletionQueue5Pluck")
                                              for name in functions), "gRPC CompletionQueue")
-    check(any(b"B6v15004" in name for name in functions), "C++ ABI tag")
-    return counts, needed, b"../../../third_party/protobuf/src/google/protobuf/map_field.h\0" in rodata
+    tagged = sum(name.startswith(b"_ZNSt3__h") and b"B6v15004" in name for name in functions)
+    ohos = [name for name in functions if name.startswith(OHOS)]
+    audio = [name for name in ohos if b"13AudioStandard" in name]
+    check(len(ohos) - len(audio) == 4 and tagged > 0, "OHOS utility and libc++ symbols")
+    check(sum(b"11MarshallingERNS_6ParcelE" in name for name in audio) == 3, "audio parcel functions")
+    callback = any(b"21AudioCapturerCallback10OnMetaData" in name for name in audio)
+    check(len(audio) == 12 + int(callback), "audio symbols")
+    build_id = outer[".note.gnu.build-id"][2]
+    check(len(build_id) == 32 and build_id[12:16] == b"GNU\0", "build ID")
+    return (counts + [tagged, len(audio), callback, b"google/protobuf/map_field.h\0" in rodata],
+            needed, build_id[16:].hex())
+
+
+def check_references(directory):
+    path = Path(__file__).with_name("hoscrcpy-references.tsv")
+    with path.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    check(len({item["file"] for item in rows}) == len(rows) == 27, "reference inventory")
+    headers = {row["url"].split("/include/grpcpp/")[1].encode("ascii")
+               for row in rows if row["file"].startswith("grpc-")}
+    check(len(headers) == 14, "gRPC references")
+    if directory:
+        notices = (VENDOR / "embedded-reference-notices.txt").read_bytes()
+        files = {}
+        for row in rows:
+            name = row["file"]
+            data = (directory / name).read_bytes()
+            check(sha(data) == row["sha256"], name)
+            files[name] = data
+            if name.endswith(".h"):
+                line = re.search(rb"Copyright [^\r\n]+", data)
+                check(line and line[0] in notices, name + " attribution")
+            if name.endswith("-LICENSE"):
+                check(data + b"\n" == (VENDOR / "xdevice-devicetest-LICENSE").read_bytes(), name)
+        check(b"OnMetaData(" not in files["audio-audio_capturer.h"] and
+              b"OnMetaData(" in files["v7-audio-audio_capturer.h"], "callback comparison")
+        check(b"_LIBCPP_VERSION 15004" in files["libcxx-include-__config"] and
+              b"['LIBCXX_ABI_NAMESPACE'] = '__h'" in files["llvm-build-build.py"], "libc++ ABI reference")
+        print(len(rows), "OpenHarmony reference files matched")
+    return headers
+
+
+def check_sdk(path, manifest, descriptor, libraries):
+    data = path.read_bytes()
+    check(len(data) == manifest["size"] and sha(data) == manifest["sha256"] == SDK_SHA256, "SDK archive")
+    with zipfile.ZipFile(io.BytesIO(data)) as sdk:
+        # The pinned JAR stores these strings as single CONSTANT_Utf8 entries.
+        def constant(class_name, value):
+            content = sdk.read("com/huawei/hosscrcpy/" + class_name + ".class")
+            encoded = value.decode("latin1").encode("utf-8").replace(b"\0", b"\xc0\x80")
+            check(content.count(b"\x01" + len(encoded).to_bytes(2, "big") + encoded) == 1, class_name)
+
+        for item in manifest["libraries"]:
+            check(sdk.read(item["entry"]) == libraries[item["file"]], item["entry"])
+            constant("a/f", item["entry"].encode("ascii"))
+        for value in (b"com/huawei/hosscrcpy/a/f", b"libscreen_casting.z.so", b"/data/local/tmp/%s",
+                      b"-s %s:%s -t %s file send %s %s",
+                      b"/system/bin/uitest start-daemon singleness --extension-name %s %s &"):
+            constant("api/HosRemoteDevice", value)
+        constant("protocol/Scrcpy", descriptor)
+    print("SDK matched all six ELF files, selection strings, device commands and protocol descriptor")
 
 
 def check_licenses(directory):
     notices = (VENDOR / "embedded-reference-notices.txt").read_bytes()
     parts = notices.split(b"----- END LICENSE -----\n")
-    check(len(parts) == 4 and not parts[-1], "reference notices")
+    check(len(parts) == 5 and not parts[-1], "reference notices")
     revisions = set()
     for part in parts[:-1]:
         header, data = part.split(b"----- BEGIN LICENSE -----\n")
         check(header.endswith(b"LICENSE SHA-256 " + sha(data).encode() + b"\n"), "reference hash")
-        commits = re.findall(rb"/([0-9a-f]{40})/LICENSE\n", header)
+        commits = re.findall(rb"/([0-9a-f]{40})/(?:libcxx/)?LICENSE(?:\.TXT)?\n", header)
         check(len(commits) in (2, 4), "source revisions")
         revisions.update(commits)
         if directory:
             for commit in commits:
                 path = directory / (commit.decode() + ".LICENSE")
                 check(path.read_bytes() == data, path)
-    check(len(revisions) == 8, "distinct source revisions")
+    check(len(revisions) == 10, "distinct source revisions")
 
 
 def main():
@@ -97,31 +159,42 @@ def main():
     parser.add_argument("wheel", type=Path)
     parser.add_argument("--resources", type=Path, help="also compare resources/native-video/")
     parser.add_argument("--licenses", type=Path, help="compare each <revision>.LICENSE supplied offline")
+    parser.add_argument("--headers", type=Path, help="compare the OpenHarmony reference inventory")
+    parser.add_argument("--sdk", type=Path, help="compare the pinned SDK JAR without running Java")
     args = parser.parse_args()
     manifest = json.loads((VENDOR / "manifest.json").read_bytes())
     pin = manifest["wheel"]
     data = args.wheel.read_bytes()
     check(len(data) == pin["size"] and sha(data) == pin["sha256"] == WHEEL_SHA256, "wheel")
     check_licenses(args.licenses)
+    headers = check_references(args.headers)
     libraries = manifest["libraries"]
     check(len({item["file"] for item in libraries}) == len(libraries) == 6, "selection")
     dependencies = {}
+    selected = {}
     with zipfile.ZipFile(io.BytesIO(data)) as wheel:
+        recorder = wheel.read("devicetest/controllers/tools/recorder/record_agent.py")
+        check(all(marker in recorder for marker in (b'file.startswith("libscrcpy_server")',
+              b"self._device.push_file(pc_path, device_path)", b"/data/local/tmp/libscreen_recorder.z.so",
+              b"--extension-name libscreen_recorder.z.so")), "wheel deployment markers")
         source = wheel.read("devicetest/controllers/tools/recorder/proto/scrcpy_pb2.py")
         descriptor, = (node.value for node in ast.walk(ast.parse(source))
                        if isinstance(node, ast.Constant) and isinstance(node.value, bytes)
                        and b"scrcpy.proto" in node.value)
         check(len(descriptor) == 509 and sha(descriptor) == DESCRIPTOR_SHA256, "descriptor")
-        print("File  grpc  protobuf  absl_lts_20250127  std__h  map_field.h")
+        print("File  grpc  protobuf  absl_lts_20250127  std__h  v15004  audio  OnMetaData  map_field.h  build-id")
         for item in libraries:
             name = item["file"]
             content = wheel.read(pin["prefix"] + name)
             check(len(content) == item["size"] and sha(content) == item["sha256"], name)
             check(descriptor in content, f"{name} descriptor")
+            selected[name] = content
             if args.resources:
                 check(content == (args.resources / "native-video" / name).read_bytes(), name)
-            counts, dependencies[name], map_header = inspect_library(content)
-            print(name, *counts, map_header)
+            counts, dependencies[name], build_id = inspect_library(content, headers)
+            print(name, *counts, build_id)
+    if args.sdk:
+        check_sdk(args.sdk, manifest, descriptor, selected)
     common = set.intersection(*dependencies.values())
     print("Shared DT_NEEDED", *sorted(common))
     for name, names in dependencies.items():

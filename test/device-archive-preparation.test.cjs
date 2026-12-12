@@ -26,6 +26,8 @@ test('resource selection follows the existing HDC platform and architecture mapp
     assert.deepEqual(Object.keys(hdc.sizes).sort(), pair)
     assert.deepEqual(Object.keys(hdc.members).sort(), pair)
     assert.equal(sdk.directory, 'uitestkit_sdk')
+    assert.equal(sdk.size, 56917)
+    assert.deepEqual(Object.keys(sdk.sizes).sort(), Object.keys(require('../vendor/harmony-host/members.json')[sdk.sha256]).sort())
     assert.ok(sdk.url.endsWith('/echo/uitestkit_sdk-1.1.0.zip'))
     assert.match(sdk.url, /\/[a-f0-9]{40}\//)
     for (const archive of [hdc, sdk]) {
@@ -35,11 +37,11 @@ test('resource selection follows the existing HDC platform and architecture mapp
   assert.throws(() => deviceArchives('win32', 'arm64'), /No HDC archive/)
 })
 
-function toolchainsZip(entries) {
+function toolchainsZip(entries, prefix = 'toolchains/') {
   const files = [], directory = []
   let offset = 0
   for (const [file, data] of entries) {
-    const name = Buffer.from('toolchains/' + file)
+    const name = Buffer.from(prefix + file)
     const bytes = Buffer.from(data)
     const compressed = deflateRawSync(bytes)
     const local = Buffer.alloc(30)
@@ -130,6 +132,42 @@ test('SDK upgrade extracts only the verified HDC pair and preserves the old set 
   }
 })
 
+test('Hypium verifies every selected member before replacing a cached agent', async t => {
+  const { deviceArchives, prepareArchive } = await load()
+  const [, kit] = deviceArchives('win32', 'x64')
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hypium zip '))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  const zip = path.join(root, 'kit.zip')
+  const directory = path.join(root, kit.directory)
+  const agent = 'uitest_agent_v1.1.0.so'
+  const selected = [[agent, 'current'], ['README.md', 'source'], ['minUiTestVersion.txt', '4.1.4.0']]
+  const sha = bytes => createHash('sha256').update(bytes).digest('hex')
+  const install = async (entries, overrides = {}) => {
+    const data = toolchainsZip(entries, '')
+    await fs.writeFile(zip, data)
+    return prepareArchive(root, {
+      ...kit, url: pathToFileURL(zip).href, size: data.length, sha256: sha(data),
+      members: Object.fromEntries(selected.map(([file, text]) => [file, sha(text)])),
+      sizes: Object.fromEntries(selected.map(([file, text]) => [file, text.length])),
+      ...overrides,
+    })
+  }
+  await fs.mkdir(directory)
+  const output = path.join(directory, agent)
+  await fs.writeFile(output, 'previous')
+  await assert.rejects(install(selected, { sizes: {} }), /member pins/)
+  await assert.rejects(install(selected, { members: { [agent]: sha('current') } }), /member pins/)
+  await assert.rejects(install(selected.slice(0, 2)), /missing/)
+  await assert.rejects(install([...selected, selected[0]]), /Duplicate/)
+  for (const [name] of selected) {
+    await assert.rejects(install(selected.map(([file, text]) => [file, file === name ? 'x'.repeat(text.length) : text])), /integrity/)
+    assert.equal(await fs.readFile(output, 'utf8'), 'previous')
+  }
+  await install([...selected, ['uitest_agent_v1.1.3.so', 'unused']])
+  assert.deepEqual((await fs.readdir(directory)).sort(), selected.map(([file]) => file).sort())
+  assert.equal(await fs.readFile(output, 'utf8'), 'current')
+})
+
 test('preparation verifies before installation and cleans up after failure or retry', async t => {
   const { prepareArchive } = await load()
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'device resources & '))
@@ -149,7 +187,11 @@ test('preparation verifies before installation and cleans up after failure or re
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   t.after(() => new Promise(resolve => server.close(resolve)))
   const url = 'http://127.0.0.1:' + server.address().port
-  const archive = { url, directory: 'hdc', sha256: createHash('sha256').update(zip).digest('hex') }
+  const archive = {
+    url, directory: 'hdc', sha256: createHash('sha256').update(zip).digest('hex'),
+    members: { fixture: createHash('sha256').update('device resource\n').digest('hex') },
+    sizes: { fixture: 16 },
+  }
   const destination = path.join(root, 'hdc')
   const installed = path.join(destination, 'fixture')
   await fs.mkdir(destination)
@@ -190,7 +232,8 @@ test('preparation verifies before installation and cleans up after failure or re
   assert.deepEqual((await fs.readdir(destination)).sort(), ['fixture', 'other'])
   assert.equal(await fs.readFile(installed, 'utf8'), 'device resource\n')
   assert.equal(await fs.readFile(path.join(destination, 'other'), 'utf8'), 'local file')
-  if (process.platform !== 'win32') assert.ok((await fs.stat(installed)).mode & 0o100)
+  // Device kit files are data on the desktop, even with a ZIP execute bit.
+  if (process.platform !== 'win32') assert.equal((await fs.stat(installed)).mode & 0o111, 0)
 })
 
 test('Windows stages the rebuilt DLL and matching materials, Mac keeps the signed initialization pair', async t => {

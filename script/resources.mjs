@@ -6,7 +6,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import lockfile from 'proper-lockfile'
-import { extract } from '@electron-internal/extract-zip'
 import { hostUsbInputs, installHostUsb } from './lib/host-libusb.mjs'
 import { extractPinnedMembers } from './lib/pinned-zip.mjs'
 import { prepareNativeResources } from './native-video-resources.mjs'
@@ -32,6 +31,8 @@ export function deviceArchives(platform, arch) {
       directory: 'uitestkit_sdk',
       url: `${mirror}/dfb80bfedac4b7cd05fd8fd5eca99a4acf38d0f7/echo/uitestkit_sdk-1.1.0.zip`,
       sha256: '6788c9859eab844adc70b80368fc45639aa73d3d551728913bf570d16f4b6187',
+      size: 56917,
+      sizes: { 'README.md': 115, 'minUiTestVersion.txt': 7, 'uitest_agent_v1.1.0.so': 149685 },
     },
   ]
 }
@@ -139,6 +140,13 @@ export async function prepareArchive(root, descriptor) {
 
     await fs.rm(staging, { recursive: true, force: true })
     const installed = { ...(descriptor.members ?? members[sha256]) }
+    if (!target) {
+      const names = Object.keys(descriptor.sizes ?? {})
+      if (!names.length || names.length !== Object.keys(installed).length ||
+          names.some(file => !/^[\w-][\w.-]*$/.test(file) || !Object.hasOwn(installed, file))) {
+        throw new Error('Missing or invalid UITest kit member pins')
+      }
+    }
     if (target === 'win-x64') {
       for (const input of await hostUsbInputs(target)) installed[input.name] = input.sha256
     }
@@ -162,8 +170,12 @@ export async function prepareArchive(root, descriptor) {
     await fs.mkdir(unpacked)
     if (target) await prepareHdc(root, staging, unpacked, descriptor, download)
     else {
-      await download()
-      await extract(zip, { dir: unpacked })
+      // Check all three members before replacing a working agent cache.
+      const wanted = new Map(Object.entries(installed).map(([file, sha256]) =>
+        [file, { file, sha256, size: descriptor.sizes[file] }]))
+      for (const { file, bytes } of extractPinnedMembers(await download(), wanted)) {
+        await fs.writeFile(path.join(unpacked, file), bytes, { flag: 'wx', mode: 0o644 })
+      }
     }
     await installDirectory(destination, previous, unpacked)
   } finally {
