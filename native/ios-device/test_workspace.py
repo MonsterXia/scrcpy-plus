@@ -17,7 +17,7 @@ SERIAL = '01234567'
 BUNDLE = 'com.example.Reader'
 AFC = 'workspace.media_files'
 DVT = 'dtx_connection.DvtProvider'
-CONNECTION = 'pymobiledevice3.lockdown.create_using_usbmux'
+CONNECTION = 'developer_lockdown.developer_device'
 
 
 class ProtocolTests(unittest.TestCase):
@@ -73,7 +73,7 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.lockdown = AsyncMock()
         self.lockdown.__aenter__.return_value = self.lockdown
         self.lockdown.product_version = '16.7'
-        self.connect = self.stack.enter_context(patch(CONNECTION, new=AsyncMock(return_value=self.lockdown)))
+        self.connect = self.stack.enter_context(patch(CONNECTION, return_value=self.lockdown))
         self.proxy = AsyncMock()
         self.proxy.lookup.return_value = {BUNDLE: {'ApplicationType': 'User'}}
         self.stack.enter_context(patch('workspace.paired_service'))
@@ -87,7 +87,7 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         workspace.validate_request(request)
         await workspace.operate(request, self.rows.append)
         if op in ('launch', 'terminate', 'processes'):
-            self.connect.assert_awaited_with(serial=SERIAL, connection_type='USB', autopair=False)
+            self.connect.assert_called_with(SERIAL)
 
     async def test_web_reads_use_selected_usb_without_developer_connection(self):
         with patch.dict(sys.modules, {'pymobiledevice3': None}), patch('web_inspection.inspect_web') as inspect:
@@ -97,7 +97,7 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(workspace.error_code(EOFError(), op), 'disconnected')
                 self.assertEqual(workspace.error_code(ValueError('web-busy'), op), 'web-busy')
                 self.assertEqual(workspace.error_code(ValueError('malformed'), op), 'device-error')
-        self.connect.assert_not_awaited()
+        self.connect.assert_not_called()
 
     async def test_uninstall_rechecks_user_classification_for_exact_bundle(self):
         service = self.stack.enter_context(patch('workspace.paired_service'))
@@ -112,7 +112,7 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.proxy.lookup.await_args.args[0]['BundleIDs'], [BUNDLE])
         self.proxy.uninstall.assert_awaited_once_with(BUNDLE)
         service.assert_called_with(SERIAL, 'com.apple.mobile.installation_proxy')
-        self.connect.assert_not_awaited()
+        self.connect.assert_not_called()
 
     async def test_launch_preserves_running_app_and_termination_rechecks_live_pid(self):
         provider = self.stack.enter_context(patch(DVT)).return_value.__aenter__.return_value
@@ -524,7 +524,7 @@ class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncio.IncompleteReadError) as failure:
             await self.run_op('logs')
         self.assertEqual(workspace.error_code(failure.exception, 'logs'), 'disconnected')
-        self.connect.assert_not_awaited()
+        self.connect.assert_not_called()
         paired.assert_called_once_with(SERIAL, 'com.apple.os_trace_relay')
         options = connection.send.await_args.args[0]
         self.assertEqual(options, {'Request': 'StartActivity', 'Pid': -1, 'MessageFilter': 65535, 'StreamFlags': 292})

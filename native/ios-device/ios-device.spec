@@ -67,6 +67,11 @@ COLLECT(exe, analysis.binaries, payload, name='ios-device', upx=True)
 root = Path(DISTPATH) / 'ios-device'
 executable = 'ios-device.exe' if sys.platform == 'win32' else 'ios-device'
 modules = CArchiveReader(str(root / executable)).open_embedded_archive('PYZ.pyz').toc
+# Keep both the usual paired route and the pre-14 TLS / image mount backends.
+for name in ('developer_lockdown', 'usb_rsd', 'rsd_session', 'pymobiledevice3.lockdown',
+             'pymobiledevice3.remote.remote_service_discovery'):
+    if name not in modules:
+        raise ValueError(f'Missing USB developer module in the frozen iOS helper PYZ: {name}')
 for name in modules:
     if matches(name, unused_modules):
         raise ValueError(f'Excluded module remains in the frozen iOS helper PYZ: {name}')

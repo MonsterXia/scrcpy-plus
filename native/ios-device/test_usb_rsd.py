@@ -82,24 +82,87 @@ class UsbRsdTests(unittest.IsolatedAsyncioTestCase):
             usb.start_lockdown_service.return_value.__aexit__.assert_awaited_once()
 
     async def test_runner_selects_only_paired_usb_and_closes_on_cancel(self):
-        with patch('usb_rsd.create_using_usbmux') as create, patch('usb_rsd.usb_rsd') as connect:
+        with patch('usb_rsd.developer_device') as create, patch('usb_rsd.usb_rsd') as connect:
             create.return_value.__aenter__.return_value.product_version = '27.2.1'
             with self.assertRaises(asyncio.CancelledError):
                 async with usb_rsd.runner_rsd('target'):
                     raise asyncio.CancelledError
-            create.assert_awaited_once_with(serial='target', connection_type='USB', autopair=False)
-            connect.assert_called_once_with(create.return_value.__aenter__.return_value)
+            create.assert_called_once_with('target')
+            connect.assert_called_once_with(create.return_value.__aenter__.return_value, mount_over_rsd=False)
             connect.return_value.__aexit__.assert_awaited_once()
             create.return_value.__aexit__.assert_awaited_once()
 
     async def test_pre_17_runner_uses_selected_lockdown_directly(self):
-        with patch('usb_rsd.create_using_usbmux') as create, patch('usb_rsd.usb_rsd') as connect:
+        with patch('usb_rsd.developer_device') as create, patch('usb_rsd.usb_rsd') as connect:
             lockdown = create.return_value.__aenter__.return_value
             lockdown.product_version = '16.7'
             async with usb_rsd.runner_rsd('target') as selected:
                 self.assertIs(selected, lockdown)
             connect.assert_not_called()
             create.return_value.__aexit__.assert_awaited_once()
+
+    async def test_only_mounting_uses_legacy_discovery_and_both_verify_identity(self):
+        for mount, target in [(False, 'target'), (True, 'target'), (True, 'other')]:
+            with (self.subTest(mount=mount, target=target), patch('usb_rsd.developer_device') as create,
+                  patch('usb_rsd.Network') as network, patch('usb_rsd.RemoteServiceDiscoveryService') as current,
+                  patch('pymobiledevice3.remote.remote_service_discovery.RemoteServiceDiscoveryService') as legacy):
+                usb = create.return_value.__aenter__.return_value
+                usb.product_version = '27.2.1'
+                usb.udid = 'target'
+                proxy = usb.start_lockdown_service.return_value
+                proxy.__aenter__.return_value = stream(reply())
+                selected, unused = (legacy, current) if mount else (current, legacy)
+                rsd = selected.return_value = AsyncMock(udid=target)
+                if target == 'target':
+                    async with usb_rsd.runner_rsd('target', mount_over_rsd=mount) as session:
+                        self.assertIs(session, rsd)
+                else:
+                    with self.assertRaises(ConnectionError):
+                        async with usb_rsd.runner_rsd('target', mount_over_rsd=mount):
+                            self.fail('wrong target')
+                selected.assert_called_once_with(('fd00::1', 2222),
+                                                 open_connection=network.return_value.__aenter__.return_value.dial)
+                unused.assert_not_called()
+                rsd.connect.assert_awaited_once()
+                rsd.close.assert_awaited_once()
+                usb.start_lockdown_service.assert_awaited_once()
+                network.return_value.__aexit__.assert_awaited_once()
+                proxy.__aexit__.assert_awaited_once()
+                create.return_value.__aexit__.assert_awaited_once()
+
+    async def test_cold_mount_and_runner_launch_share_one_legacy_session(self):
+        import device
+        absent = dict(availability='absent', ready=False, busy=False)
+        ready = dict(availability='available', ready=True, busy=False, runnerBundleId='runner')
+        for failure in [None, ConnectionResetError()]:
+            with (self.subTest(failure=failure), patch('usb_rsd.developer_device') as create,
+                  patch('usb_rsd.Network') as network, patch('usb_rsd.RemoteServiceDiscoveryService') as current,
+                  patch('pymobiledevice3.remote.remote_service_discovery.RemoteServiceDiscoveryService') as legacy,
+                  patch('device.ensure_developer_image', side_effect=failure) as mount,
+                  patch('device.wda_status', side_effect=[absent, ready]),
+                  patch('dtx_connection.DvtProvider') as instruments,
+                  patch('device.ProcessChannel.open', return_value=AsyncMock()) as process,
+                  patch('device.emit')):
+                usb = create.return_value.__aenter__.return_value
+                usb.product_version, usb.udid = '27.2.1', 'target'
+                usb.start_lockdown_service.return_value.__aenter__.return_value = stream(reply())
+                rsd = legacy.return_value = AsyncMock(udid='target', product_version='27.2.1')
+                if failure:
+                    with self.assertRaises(ConnectionResetError):
+                        await device.start_runner('target', 'runner', mount_over_rsd=True)
+                    instruments.assert_not_called()
+                    process.assert_not_awaited()
+                else:
+                    status = await device.start_runner('target', 'runner', mount_over_rsd=True)
+                    self.assertEqual(status, ready)
+                    instruments.assert_called_once_with(rsd)
+                    process.return_value.launch.assert_awaited_once()
+                mount.assert_awaited_once_with(rsd)
+                create.assert_called_once_with('target')
+                network.assert_called_once()
+                legacy.assert_called_once()
+                current.assert_not_called()
+                rsd.close.assert_awaited_once()
 
 
 class TransportTests(unittest.IsolatedAsyncioTestCase):

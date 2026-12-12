@@ -34,7 +34,7 @@ if(process.env.IOS_WDA_IPA) {
  }
  run(python,['native/ios-device/package_wda.py',app,ipa])
 }
-const sources=['LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-sign/src/main.rs','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/usb_rsd.py','native/ios-device/core_launch.py','native/ios-device/dtx_connection.py','native/ios-device/dtx_archive.py','native/ios-device/dtx_wire.py','native/ios-device/instruments.py','native/ios-device/trace_record.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/ios-device.spec','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-provisioning-resources.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch','vendor/ios-wda/LICENSE']
+const sources=['LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-sign/src/main.rs','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/usb_rsd.py','native/ios-device/developer_lockdown.py','native/ios-device/rsd_session.py','native/ios-device/core_launch.py','native/ios-device/dtx_connection.py','native/ios-device/dtx_archive.py','native/ios-device/dtx_wire.py','native/ios-device/instruments.py','native/ios-device/trace_record.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/ios-device.spec','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-provisioning-resources.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch','vendor/ios-wda/LICENSE']
 // Cargo path dependencies have no registry checksum in the lockfile.
 const forkDigest = createHash('sha256')
 async function hashForkDirectory(directory) {
@@ -177,7 +177,7 @@ try {
   else await fs.copyFile(signerPath,path.join(output,signerName))
   await fs.copyFile(ipa,path.join(output,'WDA.ipa'))
   run(vpy,['native/ios-device/notices.py',path.join(output,'THIRD_PARTY_NOTICES.txt')])
-  let notices='\nScrcpy Plus USB services (usb_services.py, usb_rsd.py, trace_record.py, web_inspection.py, instruments.py, core_launch.py, dtx_connection.py, dtx_archive.py, dtx_wire.py)\n'+await fs.readFile('LICENSES/MIT.txt','utf8')
+  let notices='\nScrcpy Plus USB services (usb_services.py, usb_rsd.py, developer_lockdown.py, rsd_session.py, trace_record.py, web_inspection.py, instruments.py, core_launch.py, dtx_connection.py, dtx_archive.py, dtx_wire.py)\n'+await fs.readFile('LICENSES/MIT.txt','utf8')
   notices += signerNotices
   notices+='\nWDA\n'+await fs.readFile('vendor/ios-wda/LICENSE','utf8')
   await fs.appendFile(path.join(output,'THIRD_PARTY_NOTICES.txt'),notices)

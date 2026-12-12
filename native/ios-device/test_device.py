@@ -29,6 +29,8 @@ class DeviceTests(unittest.TestCase):
         from dtx_archive import NSError
         from dtx_connection import RemoteError
         for description, expected in [('The device is locked.', 'device-locked'),
+                                      ('Device locked.', 'device-locked'),
+                                      ('Device unlocked.', 'device-error'),
                                       ('Developer has not been explicitly trusted.', 'developer-trust'),
                                       ('Unrecognized denial', 'device-error')]:
             inner = NSError('Launch', 3, {'NSLocalizedDescription': description})
@@ -216,7 +218,7 @@ class RunnerLaunchTests(unittest.IsolatedAsyncioTestCase):
                                                    mount_over_rsd=mount_over_rsd, expected=expected)
             except Exception as error:
                 result = error
-        connect.assert_called_once_with('01234567')
+        connect.assert_called_once_with('01234567', mount_over_rsd=mount_over_rsd)
         tunnel.__aenter__.assert_awaited_once()
         tunnel.__aexit__.assert_awaited_once()
         self.rsd = rsd

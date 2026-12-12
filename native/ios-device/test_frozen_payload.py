@@ -9,6 +9,10 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 
+ROUTES = ('developer_lockdown', 'usb_rsd', 'rsd_session', 'pymobiledevice3.lockdown',
+          'pymobiledevice3.remote.remote_service_discovery')
+
+
 class FrozenPayloadTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -23,7 +27,7 @@ class FrozenPayloadTests(unittest.TestCase):
         self.analysis.return_value.datas = self.metadata
         self.collect = Mock()
 
-    def run_spec(self, modules=()):
+    def run_spec(self, modules=(), *, omit=None):
         # Stub the input hooks and inject residual modules into the archive.
         with patch('builtins.print'), \
              patch('PyInstaller.archive.readers.CArchiveReader') as reader, \
@@ -34,7 +38,8 @@ class FrozenPayloadTests(unittest.TestCase):
                 (item, item + '-0.1.1.dist-info') for item in (
                     ['pymobiledevice3', 'pyiosbackup', 'pycrashreport', 'pygnuutils',
                      'ipsw_parser', 'remotezip2', 'opack2', 'pytun_pmd3'] if recursive else [name])]
-            reader.return_value.open_embedded_archive.return_value.toc = dict.fromkeys(modules)
+            reader.return_value.open_embedded_archive.return_value.toc = dict.fromkeys(
+                name for name in (*ROUTES, *modules) if name != omit)
             runpy.run_path(str(Path(__file__).with_name('ios-device.spec')), init_globals={
                 'Analysis': self.analysis, 'PYZ': Mock(), 'EXE': Mock(), 'COLLECT': self.collect,
                 'DISTPATH': str(self.dist),
@@ -42,7 +47,7 @@ class FrozenPayloadTests(unittest.TestCase):
             return collect.call_args_list[0].kwargs
 
     def test_filters_cli_and_unused_services_but_keeps_desktop_services(self):
-        keep = ['pymobiledevice3.remote.xpc_message',
+        keep = ['pymobiledevice3.remote.xpc_message', 'pymobiledevice3.lockdown',
                 'pymobiledevice3.restore.img4', 'pymobiledevice3.restore.tss',
                 'pymobiledevice3.remote.remote_service_discovery',
                 'pymobiledevice3.service_connection',
@@ -82,17 +87,29 @@ class FrozenPayloadTests(unittest.TestCase):
         self.assertEqual(self.collect.call_args.args[2], self.metadata)
         self.assertTrue(set(services).isdisjoint(self.analysis.call_args.kwargs['excludes']))
 
+    def test_frozen_routes_require_both_normal_and_legacy_backends(self):
+        for name in ROUTES:
+            with self.subTest(module=name), self.assertRaisesRegex(ValueError, 'Missing USB developer module'):
+                self.run_spec(omit=name)
+
     def test_developer_entry_points_import_without_firmware_restore_or_legacy_services(self):
         self.run_spec()
         blocked = [*self.analysis.call_args.kwargs['excludes'], 'pygnuutils']
         probe = """
 import sys
 sys.modules.update(dict.fromkeys(sys.argv[1:]))
+legacy = ['pymobiledevice3.lockdown', 'pymobiledevice3.remote.remote_service_discovery']
+sys.modules.update(dict.fromkeys(legacy))
 import device, workspace, web_inspection
-from pymobiledevice3.lockdown import create_using_usbmux
+from developer_lockdown import developer_device
+from rsd_session import RemoteServiceDiscoveryService
 from core_launch import app_launcher
 from usb_rsd import runner_rsd, usb_rsd
 from dtx_connection import DvtProvider
+for name in legacy:
+    del sys.modules[name]
+from pymobiledevice3.lockdown import create_using_usbmux
+from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscoveryService as MountDiscovery
 from pymobiledevice3.services.mobile_image_mounter import auto_mount
 """
         result = subprocess.run([sys.executable, '-c', probe, *blocked], cwd=Path(__file__).parent,

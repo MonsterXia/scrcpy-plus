@@ -12,8 +12,9 @@ from typing import NamedTuple
 from pmd_net_addr import Ip6IfAddr
 from pmd_pytcp import socket as tcp, stack
 from pmd_pytcp.lib import io_backend
-from pymobiledevice3.lockdown import create_using_usbmux
-from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscoveryService
+
+from developer_lockdown import developer_device
+from rsd_session import RemoteServiceDiscoveryService
 
 
 MTU = 16000
@@ -227,11 +228,17 @@ class Network:
 
 
 @asynccontextmanager
-async def usb_rsd(lockdown):
+async def usb_rsd(lockdown, *, mount_over_rsd=False):
+    if mount_over_rsd:
+        # auto_mount requires the original RSD type and its remote lockdown
+        # check-in. Keep this provider through launch on the same USB tunnel.
+        from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscoveryService as discovery
+    else:
+        discovery = RemoteServiceDiscoveryService
     async with await lockdown.start_lockdown_service('com.apple.internal.devicecompute.CoreDeviceProxy') as service:
         link = await handshake(service)
         async with Network(service, link) as network:
-            rsd = RemoteServiceDiscoveryService((link.peer, link.port), open_connection=network.dial)
+            rsd = discovery((link.peer, link.port), open_connection=network.dial)
             try:
                 await rsd.connect()
                 if rsd.udid != lockdown.udid:
@@ -242,10 +249,12 @@ async def usb_rsd(lockdown):
 
 
 @asynccontextmanager
-async def runner_rsd(udid):
-    async with await create_using_usbmux(serial=udid, connection_type='USB', autopair=False) as lockdown:
+async def runner_rsd(udid, *, mount_over_rsd=False):
+    async with developer_device(udid) as lockdown:
         if int(lockdown.product_version.split('.')[0]) < 17:
+            if mount_over_rsd:
+                raise ConnectionError('USB device does not support RSD mounting')
             yield lockdown
             return
-        async with usb_rsd(lockdown) as rsd:
+        async with usb_rsd(lockdown, mount_over_rsd=mount_over_rsd) as rsd:
             yield rsd

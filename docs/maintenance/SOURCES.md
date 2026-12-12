@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-12 按持续并行推进 MIT 迁移的要求，在 [#337](https://github.com/MonsterXia/scrcpy-plus/pull/337) 上集成独立实现的[开发者 USB 连接](ios-developer-lockdown.md)和 [RSD 目录](ios-rsd-session.md)。并行核验已合入 [#338](https://github.com/MonsterXia/scrcpy-plus/pull/338)、[#339](https://github.com/MonsterXia/scrcpy-plus/pull/339)、[#340](https://github.com/MonsterXia/scrcpy-plus/pull/340)、[#341](https://github.com/MonsterXia/scrcpy-plus/pull/341) 和 [#342](https://github.com/MonsterXia/scrcpy-plus/pull/342)，对应边界及下一步见 [MIT 手册](mit-runbook.md#当前进度)。
+
 2026-12-12 用户进一步要求尽可能多的独立对话并行。基于 [#335](https://github.com/MonsterXia/scrcpy-plus/pull/335) 的 `9c11adf8`，集成 [DTX](ios-dtx.md) 与 [CoreDevice](ios-core-launch.md) 两个独立工作树的进程服务实现。验证与剩余范围见[实物记录](ios-dtx.md#接入与实物核对)。镜像、协议、签名器和多平台交付核验分别推进。
 
 2026-12-12 用户要求持续并行推进 MIT 迁移，CI 与审查通过后合入并自动继续。以 [#334](https://github.com/MonsterXia/scrcpy-plus/pull/334) 的 `e0779695` 为起点，主对话处理[已配对 USB 隧道](ios-usb-rsd.md)及集成复验。签名器声明、镜像获取、CoreDevice 和 DTX 分配至不同独立会话。各项以实际提交和验证记录为准。

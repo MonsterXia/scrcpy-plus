@@ -295,7 +295,7 @@ Android 和 USB iOS 共用的 `native-mirror` 窗口显式启用 Electron 的 `w
 
 USB iOS 以 `ios:<UDID>` 标识。`ios-usbmux.connectIos` 每次用 UDID 查找当前 USB DeviceID，返回暂停且保留尾随数据的 socket。`ios-wda.WdaClient` 用独立 USB socket 发送有界 HTTP 请求，不重试写入；`ios.IosMirror` 管理专用 WDA session、PNG 预览与逻辑点输入；`ios-video.IosVideo` 管理自有 capture ID 和 scrcpy H.264 数据流，不停止全局广播。
 
-USB iOS 设备助手的 `inspect` 和工作区的应用、媒体、共享文稿读取使用 `native/ios-device/usb_services.py` 的已配对 USB 会话。WDA 状态探测复用该模块的端口连接。同一用户对同一设备的 `restart` 与 `recover` 从检查到确认结果共用互斥锁，竞争返回 `busy`。工作区和 Runner 通过 `instruments.py` 将拒绝区分为开发者信任（`developer-trust`）和锁屏（`device-locked`），电脑配对错误仍报 `trust-computer`。需要启动 Runner 时，该模块可通过 `LookupImage` 确认 iOS 17–26 的已挂载个性化 DDI。其余情况由 `native/ios-device/device.py` 调用原挂载后端。若设备要求 RSD（如 iOS 27），助手复用启动 Runner 的 USB 用户态隧道完成挂载，再进入启动阶段。
+USB iOS 设备助手的 `inspect` 和工作区的应用、媒体、共享文稿读取使用 `native/ios-device/usb_services.py` 的已配对 USB 会话。WDA 状态探测复用该模块的端口连接。工作区进程和 Runner 通过 `developer_lockdown.py` 复用已配对设备，iOS 14 前仍走旧 TLS。普通 USB 隧道由 `usb_rsd.py` 绑定设备，`rsd_session.py` 提供服务目录，旧挂载后端要求 RSD 时仍走旧目录。同一用户对同一设备的 `restart` 与 `recover` 从检查到确认结果共用互斥锁，竞争返回 `busy`。工作区和 Runner 通过 `instruments.py` 将拒绝区分为开发者信任（`developer-trust`）和锁屏（`device-locked`），电脑配对错误仍报 `trust-computer`。需要启动 Runner 时，该模块可通过 `LookupImage` 确认 iOS 17–26 的已挂载个性化 DDI。其余情况由 `native/ios-device/device.py` 调用原挂载后端。若设备要求 RSD（如 iOS 27），助手复用启动 Runner 的 USB 用户态隧道完成挂载，再进入启动阶段。
 
 `NativeMirrors` 新建 USB iOS 会话默认请求视频；首张 PNG 建立几何后通过共享输入队列开启 ReplayKit。同一窗口重连保留用户模式选择，默认视频失败仅在后端确认清理完成且恢复 PNG 后保留截图回退。
 
