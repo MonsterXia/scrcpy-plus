@@ -1,10 +1,24 @@
 # 界面图标与 Windows 字体
 
-基线 `11c9e42`，候选 `dd7ed2b`。公开接口为渲染器的 `icon-*` 类、跟随文字的图标颜色、设备应用缺图时的 144×144 回退图，以及 Windows 正文和表单字体。支线按界面动作独立绘制 SVG。本批保留原 CSS 的 44 个具名图标，并为 iOS 文件侧栏的动态 `icon-file` 调用补绘文件图标。
+基线 `11c9e42`，早期候选 `dd7ed2b` 只有 44 个 SVG。[#122](https://github.com/MonsterXia/scrcpy-plus/pull/122) 的实现 `970c9f0e` 包含 45 个 SVG，合入点为 `64cfddaf`。公开接口为渲染器的 `icon-*` 类、跟随文字的图标颜色、设备应用缺图时的 144×144 回退图，以及 Windows 正文和表单字体。支线按界面动作独立绘制 SVG。本批保留原 CSS 的 44 个具名图标，并为 iOS 文件侧栏的动态 `icon-file` 调用补绘文件图标。
 
 `src/renderer/icon/*.svg` 的文件名是生成器的输入。`npm run gen:icon` 用 Node 生成 CSS 掩模。应用列表、网格与详情共用独立的 `default-icon.svg`，Vite 将它作为文件输出，便于真机图标诊断按字节识别。Windows 在各缩放比例使用系统字体，取消了 150% 起加载 MiSans 的规则。
 
 素材、生成器与图标 CSS 的范围见[组件许可](../../src/renderer/icon/README.md)。组件 MIT 文本随既有桌面 notices 分发。原 icon-share 快照记录在[历史清单](mit-migration.md)，Luna 组件图标及 Simple Icons 品牌图案沿用各自来源和许可。
+
+## Echo 输入与生产输出复核
+
+2026-12-12，基线 `89405d87`，macOS arm64、Node 22.22.3。与 [#352 的两个导入快照](echo-migration.md#两个外部-gitlink-的来源核对)对照，分别核对以下输入。文件内容不同本身不能证明来源或授权。
+
+| 材料 | 历史输入 | 当前生成与消费 |
+| --- | --- | --- |
+| 功能图标 | `3d0720b` 的 icon-share 有 136 个 SVG 和一份 README。旧 `icon.css` 将 44 个名称映射到内嵌 WOFF。 | `970c9f0e` 删除 91 个 SVG，另 45 个同名文件全部重绘。旧目录已有 `file.svg`，新增的是 `icon-file` 选择器。原 136 个 SVG 的 blob 在当前 Git 树中均未命中。[生成器](../../script/generate-ui-icons.mjs)由文件名生成[样式](../../src/renderer/icon.css)，两次隔离重建结果与仓库一致。 |
+| 应用缺图 | `7db88b5c` 引入的 144×144 PNG 在 Echo 与 `11c9e42` 中内容相同。 | `970c9f0e` 换为独立绘制的 [SVG](../../src/renderer/assets/default-icon.svg)。应用列表、网格和详情共用。[Vite](../../vite.config.ts)禁用该图的内联，便于直接验证字节。 |
+| Windows 正文字体 | `3d0720b` 导入的 MiSans-Regular.ttf 由 1.5dppx 起的规则启用。 | `970c9f0e` 删除 TTF 和高分辨率覆盖。[共享样式](../../src/share/renderer/main.scss)使用系统字体。正文、图标掩模和组件自己的字形分开核对。 |
+
+运行 `npm run build:renderer -- --sourcemap hidden --outDir "$(mktemp -d)/app/renderer"`。25 份映射共列 282 个不同来源，包括 26 个 `src/share/` 路径。CSS 单独检查，按每个 `.icon-*` 的 `--scrcpy-icon` 取出 data URL，解码百分号并统一引号、空白和标签间空白。45 个名称与 SVG 内容全部匹配。源目录的 Git 树 ID 为 `8ead70ed15c9fc5b1f3fe2d372de25ef83b7b0fc`，生成 CSS 的 SHA-256 为 `32b3831047beeea618dcb02defb3d9ec316f13913df2640c81b024e9a5116759`。
+
+移出映射，以 `@electron/asar` 封装该 app 目录，运行 [verifyRendererArchive](../../script/lib/ui-asset-check.mjs)。40 个 renderer 文件中默认 SVG 与源码逐字节相同，未命中三项退役资源指纹。仅含该 renderer 的隔离 ASAR 的 SHA-256 为 `fe81feea26878cd5894971dd12479595a3f622772693a54654bd8b84f133ac9a`。品牌 PNG 见[主题切换复验](app-brand-icon.md#更新窗口主题复验)。仍需读回同一正式候选的两平台安装包并核准材料授权。
 
 ## 验收与回退
 

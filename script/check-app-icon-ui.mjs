@@ -13,7 +13,11 @@ const output = path.resolve(process.argv[2] || 'docs/design/scrcpy-plus-icon/ver
 const renderer = path.resolve(process.argv[3] || 'dist/renderer/index.html')
 const view = process.argv[4]
 if (view && !['about', 'update'].includes(view)) throw new Error('Expected about or update')
-const views = view ? [view] : ['about', 'update']
+const cases = [
+  { view: 'about', size: 62 },
+  { view: 'update', status: 'checking', size: 56 },
+  { view: 'update', status: 'upToDate', size: 64 },
+].filter(item => !view || item.view === view)
 const temporary = await mkdtemp(path.join(tmpdir(), 'plus-icon-ui-'))
 await mkdir(output, { recursive: true })
 const report = { scope: 'Production renderer, real Electron nativeTheme, fixture IPC; no phone I/O', cases: [], resources: [] }
@@ -24,7 +28,18 @@ try {
     contextBridge.exposeInMainWorld('main',{
       on:(name,fn)=>{const handler=(_,data)=>fn(data);ipcRenderer.on(name,handler);return()=>ipcRenderer.removeListener(name,handler)},
       getLanguage:()=>ipcRenderer.invoke('language'),getTheme:()=>ipcRenderer.invoke('theme'),
-      getUpdateState:async()=>({status:'checking',productName:'Scrcpy Plus',currentVersion:'1.0.5-dev.2'}),updateAction:async()=>{}
+      getUpdateState:async()=>({status:await ipcRenderer.invoke('status'),productName:'Scrcpy Plus',currentVersion:'1.0.5-dev.2'}),updateAction:async()=>{}
+    });
+    // Mirror the production preload's body theme for CSS-based windows.
+    window.addEventListener('DOMContentLoaded', () => {
+      let revision = 0;
+      async function applyTheme() {
+        const current = ++revision;
+        const theme = await ipcRenderer.invoke('theme');
+        if (revision === current) document.body.classList.toggle('-theme-with-dark-background', theme === 'dark');
+      }
+      ipcRenderer.on('updateTheme', applyTheme);
+      applyTheme();
     });
     contextBridge.exposeInMainWorld('preload',{setTitle:()=>{}});
   `)
@@ -32,6 +47,7 @@ try {
     const {app,BrowserWindow,ipcMain,nativeTheme}=require('electron');
     app.setPath('userData',${JSON.stringify(path.join(temporary, 'profile'))});
     global.language='en-US';
+    ipcMain.handle('status',()=>global.updateStatus);
     ipcMain.handle('language',()=>global.language);
     ipcMain.handle('theme',()=>nativeTheme.shouldUseDarkColors?'dark':'light');
     nativeTheme.on('updated',()=>BrowserWindow.getAllWindows().forEach(w=>w.webContents.send('updateTheme')));
@@ -60,41 +76,51 @@ try {
   const lightData = 'data:image/png;base64,' + (await readFile('src/renderer/assets/icon.png')).toString('base64')
   const darkData = 'data:image/png;base64,' + (await readFile('src/renderer/assets/icon-dark.png')).toString('base64')
   const errors = []; page.on('pageerror', error => errors.push(error.message))
-  for (const language of ['en-US', 'zh-CN']) for (const view of views) {
+  for (const language of ['en-US', 'zh-CN']) for (const { view, status, size } of cases) {
     console.log(`Icon UI: ${language} ${view}`)
-    await application.evaluate(({ BrowserWindow }, { renderer, language, view }) => {
+    await application.evaluate(({ BrowserWindow }, { renderer, language, view, status }) => {
+      global.updateStatus = status
       global.language = language
       return BrowserWindow.getAllWindows()[0].loadFile(renderer, { query: { page: view } })
-    }, { renderer, language, view })
+    }, { renderer, language, view, status })
     const sources = []
     for (const theme of ['light', 'dark', 'light']) {
       await application.evaluate(({ nativeTheme }, theme) => { nativeTheme.themeSource = theme }, theme)
-      await page.waitForFunction(({ theme, view, lightData, darkData }) => {
-        const img = document.querySelector('img')
-        const expected = theme === 'dark' ? darkData : lightData
-        return img?.complete && img.naturalWidth === 128 &&
-          (view !== 'about' || document.querySelector('[data-theme]')?.dataset.theme === theme) &&
-          (img.currentSrc === expected || (!img.currentSrc.startsWith('data:') && /icon-dark/.test(img.currentSrc) === (theme === 'dark')))
-      }, { theme, view, lightData, darkData }).catch(async error => {
-        console.error('Icon UI failure', { theme, view, errors }, await page.evaluate(({ lightData, darkData }) => {
-          const img = document.querySelector('img')
-          return { darkMedia: matchMedia('(prefers-color-scheme: dark)').matches, complete: img?.complete,
-            width: img?.naturalWidth, lightSelected: img?.currentSrc === lightData, darkSelected: img?.currentSrc === darkData,
-            hasDarkSource: document.querySelector('source')?.srcset === darkData }
-        }, { lightData, darkData }))
+      const selector = view === 'about' ? '[data-tool-window] img' : '[role="dialog"][aria-labelledby="update-heading"] span[aria-hidden="true"]:first-child'
+      const handle = await page.waitForFunction(({ selector, language, theme, view }) => {
+        const node = document.querySelector(selector)
+        if (!node || document.documentElement.lang !== language) return false
+        if (view === 'about') {
+          if (node.closest('[data-tool-window]').dataset.theme !== theme || !node.complete) return false
+          return node.currentSrc
+        }
+        if (document.body.classList.contains('-theme-with-dark-background') !== (theme === 'dark')) return false
+        return getComputedStyle(node).backgroundImage.match(/^url\("([^"]+)"\)$/)?.[1]
+      }, { selector, language, theme, view }).catch(error => {
+        console.error('Icon UI failure', { language, view, status, theme, errors })
         throw error
       })
-      const image = page.locator('img').first()
+      const actualSource = await handle.jsonValue()
+      await handle.dispose()
+      const image = page.locator(selector)
       const box = await image.boundingBox()
-      assert.equal(box.width, view === 'about' ? 62 : 64)
-      const actualSource = await image.evaluate(img => img.currentSrc)
+      assert.equal(box.width, size)
+      assert.equal(box.height, size)
+      const dimensions = await page.evaluate(async source => {
+        const img = new Image()
+        img.src = source
+        await img.decode()
+        return [img.naturalWidth, img.naturalHeight]
+      }, actualSource)
+      assert.deepEqual(dimensions, [128, 128])
       const actualData = actualSource.startsWith('file:')
         ? 'data:image/png;base64,' + (await readFile(fileURLToPath(actualSource))).toString('base64')
         : actualSource
       assert.equal(actualData, theme === 'dark' ? darkData : lightData, 'Window must load the expected PNG bytes')
       sources.push(actualSource)
-      await page.screenshot({ path: path.join(output, `${view}-${language}-${theme}.png`) })
-      report.cases.push({ language, view, theme, imageWidth: box.width, switched: true })
+      const name = status === 'upToDate' ? 'update-result' : view
+      await page.screenshot({ path: path.join(output, `${name}-${language}-${theme}.png`) })
+      report.cases.push({ language, view, status, theme, imageWidth: box.width, switched: true })
     }
     assert.equal(sources[0], sources[2], 'Switching back restores the light resource')
     assert.notEqual(sources[0], sources[1])
