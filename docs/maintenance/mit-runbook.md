@@ -4,9 +4,9 @@
 
 ## 当前进度
 
-**2026-12-13，源码候选基于 [主干 `f872aef9`](https://github.com/MonsterXia/scrcpy-plus/commit/f872aef9978f3f7086d2eefa9dbec2b15465a5dc)。** [根许可](../../LICENSE)采用与 [MIT 副本](../../LICENSES/MIT.txt)一致的正文。[根目录声明](../../NOTICE.md)与中英文 README 明确原创代码、测试、文档、[外部贡献](external-contributions.md)和图像的适用范围，保留 Echo 及其他第三方条款，排除商标授权。桌面组合应用仍按 [AGPL-3.0](../../LICENSES/AGPL-3.0.txt) 分发。
+**2026-12-13，源码主许可已在 [主干 `aa9a812d`](https://github.com/MonsterXia/scrcpy-plus/commit/aa9a812d923f109c5e4c3b2aed3bf63bb83222e8) 切换为 MIT。** [根许可](../../LICENSE)采用与 [MIT 副本](../../LICENSES/MIT.txt)一致的正文。[根目录声明](../../NOTICE.md)与中英文 README 明确原创代码、测试、文档、[外部贡献](external-contributions.md)和图像的适用范围，保留 Echo 及其他第三方条款，排除商标授权。桌面组合应用仍按 [AGPL-3.0](../../LICENSES/AGPL-3.0.txt) 分发。
 
-- **公开源码主许可待验收。** 切换前读取 [GitHub 仓库元数据](https://api.github.com/repos/MonsterXia/scrcpy-plus)，`license.name` 为 `Other`，`license.spdx_id` 为 `NOASSERTION`。这是页面识别记录。授权范围以根许可及各项材料的声明为准。工作区已清理[旧版界面截图](external-contributions.md#旧版界面截图)，维护方已确认[两张 Apple 公共证书的再分发授权](ios-signing-migration.md#apple-公共证书)。已核对[其余第三方材料](evidence/vendor-sources.md)。[品牌与图像](image-provenance.md)和[历史源码](echo-migration.md#公开源码候选复查)已复查。[公开声明](#里程碑一-公开源码)已同步，待审查、CI、合入及页面复验。
+- **公开源码已验收，8 项全部完成。** [#369](https://github.com/MonsterXia/scrcpy-plus/pull/369) 经独立复审和 CI 通过后合入。GitHub 已识别为 `MIT License` / `MIT`，见[提交树和许可复验](#源码与声明复验)。
 - **桌面产品待验收。** [A、B、C、D、F](#六项并行任务) 的本轮改动均已合入。E 的签名器主包已改授，仍需处理 WDA 及其 Apple 模板、框架和支持库。继续核准各组件的实际交付方式，再从同一提交构建、安装并验证[完整发行物](#mit-发行收口)。
 
 ### 工作区与已合入批次
@@ -96,7 +96,7 @@
 - [x] **Apple 公共证书的来源和声明。** 两个 fork 的四份文件与[固定上游及 Apple 原件](ios-signing-migration.md#apple-公共证书)一致。工作区已加入[独立声明](../../native/ios-sign/forks/APPLE-CERTIFICATES.txt)，构建时核对指纹。
 - [x] **Apple 证书的再分发。** 2026-12-13，维护方已另行确认 [Apple Root CA 和 WWDR G3 的授权](ios-signing-migration.md#apple-公共证书)覆盖公开源码、签名器重链接附件和桌面成品。保留四份原件和独立声明，正式发行物按 E 复验。
 - [x] **其他仓内第三方文件。** 已核对 [mz、VS Code、async-limiter、dd-plist](desktop-notices.md#许可原文和待核事项)、[仓内源码和 27 个本地包的许可](evidence/vendor-sources.md)及[三份补丁](evidence/source-patches.md)。已补入相关署名和修改标记，[两项目标的隔离 ASAR](desktop-notices.md#补充声明复验)均已读回核对。
-- [ ] **公开声明。** [根许可](../../LICENSE)、[中文 README](../../README_ZH.md)、[英文 README](../../README.md)及[第三方材料索引](../../NOTICE.md)已同步。[构建测试](../../test/build.test.cjs)分别核对源码 MIT 正文、贡献署名、商标例外及桌面 AGPL-3.0 元数据。待独立审查、CI 通过和合入后，记录提交和 GitHub 实际识别结果。页面识别仅作展示检查。
+- [x] **公开声明。** [根许可](../../LICENSE)、[中文 README](../../README_ZH.md)、[英文 README](../../README.md)及[第三方材料索引](../../NOTICE.md)已同步。[构建测试](../../test/build.test.cjs)分别核对源码 MIT 正文、贡献署名、商标例外及桌面 AGPL-3.0 元数据。[审查、CI、合入和 GitHub 许可识别](#源码与声明复验)均已核对。
 
 ### 里程碑二 桌面产品
 
@@ -116,6 +116,12 @@
 | F · Android 和桌面运行库 | [#366](https://github.com/MonsterXia/scrcpy-plus/pull/366) 为 [scrcpy-server 3.3.3](android-delivery-audit.md#逐文件标记和重建) 补齐 6 处修改及 1 处新增标记，重建匹配 dev.7。已补 [Android USB 附件](android-usb-relink.md)并实测 Windows 重链接、[HDC libusb](harmony-native-audit.md) 和 FFmpeg 替换。 | 核准 [StdUtils CRT](nsis-distribution.md#stdutils-和-vc6-对象复核) 和 [D3DCompiler](electron-runtime.md#microsoft-d3dcompiler-的范围) 分发条件或验证替代方案。在同一提交的双平台正式安装版复验声明、源码及重链接，见[任务 F 交接](android-delivery-audit.md#任务-f-交接)。 |
 
 ### 源码与声明复验
+
+**公开源码验收。** 2026-12-13，[#369](https://github.com/MonsterXia/scrcpy-plus/pull/369) 在[独立复审](https://github.com/MonsterXia/scrcpy-plus/pull/369#pullrequestreview-6319771681)及[同一提交 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49110711896) 通过后合入。核对 [`1be14562`](https://github.com/MonsterXia/scrcpy-plus/commit/1be145624eeca8ed62357bc39567c4899ee0ba1b) 与[主干 `aa9a812d`](https://github.com/MonsterXia/scrcpy-plus/commit/aa9a812d923f109c5e4c3b2aed3bf63bb83222e8) 的 Git 树，均为 `1c73f19501b34e8b1f8567fec7a6a652dca3f3f4`。[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49111246873) 另行记录合入后的运行结果。
+
+- **公开声明。** 切换前 GitHub 仓库元数据为 `Other` / `NOASSERTION`。合入后读取[仓库元数据](https://api.github.com/repos/MonsterXia/scrcpy-plus)和[许可文件接口](https://api.github.com/repos/MonsterXia/scrcpy-plus/license)，两者均返回 `MIT License` / `MIT`。后者给出的路径为 `LICENSE`，Git blob 为 `93765c71aef308a8ccdaf6877dcc809c7cdfa393`，与合入提交的根许可及 `LICENSES/MIT.txt` 相同。GitHub 识别仅作展示检查。授权范围见[源码声明](../../NOTICE.md)，桌面包与锁文件仍为 AGPL-3.0。
+- **提交树复验。** 运行 `python -X utf8 -B docs/maintenance/evidence/check-electron-share.py 1be14562`，新增索引后共 3,979 个文件，含 3,915 个文本和 64 个二进制或非 UTF-8 文件。语言键及 70 条匹配与 `5756b8b7` 逐条相同。图像清单、445 个路径的历史追踪、三路生产构建及两平台隔离 ASAR 的结果与下方记录一致。
+- **本机验证。** Windows x64、Node 24.24.0。类型、lint、i18n、文档链接和 `git diff --check` 均通过。`npm test` 应用测试 2,965 项通过、18 项跳过，Licia 两种模式各 606 项通过、4 项待外部夹具。本机忽略的 Gradle 缓存影响服务端目录摘要，另一次运行遇到 Windows 临时目录重命名失败。临时隔离缓存并缩短临时路径后全量重跑通过，缓存已原位恢复。此次验收不含桌面正式安装包、签名及真机。
 
 **公开声明调整前的工作区复验。** 2026-12-13，在 Windows x64、Node 24.24.0 上以 `f872aef9` 加本地改动复验。工作区模式包含未忽略的新增文件和删除操作，未暂存任何文件。提交后用实际提交号代替共享片段检查的 `--worktree`，在干净检出中重跑。
 
@@ -334,6 +340,7 @@ npm run build:main
 
 | 日期 | 组件 / 基线 | 已有证据 | 状态与下一步 |
 | --- | --- | --- | --- |
+| 2026-12-13 | 公开源码 MIT / `aa9a812d` | [#369 独立复审](https://github.com/MonsterXia/scrcpy-plus/pull/369#pullrequestreview-6319771681) · [PR CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49110711896) · [主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49111246873) | [源码主许可验收完成](#源码与声明复验)。下一步按里程碑二核对桌面产品。 |
 | 2026-12-13 | B · 桌面声明 / `5756b8b7` | [#367 独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/367#pullrequestreview-6314898477) · [主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49016096266) | [三路产物和双目标隔离 ASAR](desktop-notices.md#主干集成复验)通过，待核补充来源与实际安装。 |
 | 2026-12-13 | F · Android 与运行库 / `03175640` | [#366 独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/366#pullrequestreview-6314874123) · [主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49015544552) | [定向 88 项通过、2 项跳过](android-delivery-audit.md#任务-f-交接)，待核运行库与正式包。 |
 | 2026-12-13 | D · 代理与视频 / `f99056f4` | [#365 独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/365#pullrequestreview-6314851425) · [主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49015077068) | [原件与离线回放](harmony-native-audit.md#任务-d-设备组件复验)通过，待验分发范围与真机。 |
