@@ -41,7 +41,7 @@ function desktopConfiguration(manifest, { output, channel, release, adhoc, swapU
     mac,
     win: {
       target: [{ target: 'nsis' }],
-      extraFiles: [{ from: '../vendor/nsis', to: 'licenses/nsis' }],
+      extraFiles: [{ from: '../vendor/nsis', to: 'licenses/nsis', filter: ['**/*', '!StdUtils-*'] }],
     },
     nsis: { oneClick: false, allowToChangeInstallationDirectory: true },
     // A separate platform files list of exclusions makes electron-builder

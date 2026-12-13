@@ -23,7 +23,7 @@ ARCHIVES = {
 }
 # Keep a reviewed baseline independent of both the checkout and the packaged copies.
 MATERIALS = {
-    'SOURCES.md': '25eccba0fb039685bb46862c688f6bc4252a93d77243c73e6452fd0a23104dd4',
+    'SOURCES.md': '1548905817b93a1637d8cf11eb136f9ecd99e548ca42cdbcc5348241b382cebb',
     'patch-notices.txt': '1892ccb93fc135c0a089f808a1163b1777882fe20658305473ff9190706e17b0',
     'COPYING.LGPLv2.1': '246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30',
     'link_with_loader_path.patch': 'e2f63a2036ffa803db9a50dfec74c4f5628abc476cb44a5ede9d7e775bc7b238',
@@ -40,6 +40,22 @@ SDK_TERMS = 'dd07eb178e00c6bba4148457fc00ff77cd4887eb521d504186fe59c9ec8bbe62'
 D3D_DLL = 'd3dcompiler_47.dll'
 D3D_REDIST = 'c/Redist/D3D/x64/' + D3D_DLL
 D3D_SHA256 = 'f5c95e919b4ffa1ac71049cd45b9f986d2965e6888395ca2806337985334fa56'
+# Pin the matching rebuild inputs for each historical SOURCES.md.
+LEGACY_D3D_MATERIALS = {
+    # v1.0.5-dev.5 installation and v1.0.5-dev.7
+    'f75086761de40e29aa8f622162994644fdf57565a20b59a9b7abb482d838e1e0': {
+        'rebuild-ffmpeg.sh': 'a648165d15bcb83d67432f8eeacb9e9f6a1e733a1c2bf7a6ea9e61a69055582f',
+    },
+    # f872aef9, before the separate patch notices
+    '62665b513eff548633354cc91c2e50f8fd2febd13d7a52ada8c93c19e753b6e9': {
+        'rebuild-ffmpeg.sh': MATERIALS['rebuild-ffmpeg.sh'],
+    },
+    # c4ee17fb
+    '25eccba0fb039685bb46862c688f6bc4252a93d77243c73e6452fd0a23104dd4': {
+        'rebuild-ffmpeg.sh': MATERIALS['rebuild-ffmpeg.sh'],
+        'patch-notices.txt': MATERIALS['patch-notices.txt'],
+    },
+}
 
 
 def sha256(path):
@@ -168,9 +184,9 @@ def windows_runtime_sections(stream):
     return hashes
 
 
-def verify_materials(directory):
+def verify_materials(directory, pins=MATERIALS):
     materials = {}
-    for name, expected in MATERIALS.items():
+    for name, expected in pins.items():
         materials[name] = read_member(directory / name)
         if hashlib.sha256(materials[name]).hexdigest() != expected:
             raise ValueError(f'Electron {VERSION} material mismatch: {directory / name}')
@@ -248,9 +264,25 @@ def normalized_mac_hashes(official, installed):
         return hashes
 
 
-def audit_installation(runtime_zip, app, *, ffmpeg_source=None, windows_sdk=None):
+def check_d3d_delivery(app, legacy):
+    # Include old upgrade leftovers and mixed-case names in extracted Windows
+    # trees even when auditing on another OS. Never follow directory links.
+    pending = [app]
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                if entry.name.casefold() == D3D_DLL and not (legacy and Path(entry.path) == app / D3D_DLL):
+                    raise ValueError(f'Unexpected application-local {D3D_DLL}: {entry.path}')
+                if entry.is_dir(follow_symlinks=False) and not (
+                        os.name == 'nt' and entry.stat(follow_symlinks=False).st_file_attributes
+                        & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                    pending.append(entry.path)
+
+
+def audit_installation(runtime_zip, app, *, ffmpeg_source=None, windows_sdk=None, legacy_bundled_d3d=False):
     app = app.resolve()
     report = {}
+    pins = MATERIALS
     with verified_runtime(runtime_zip) as (target, snapshot), zipfile.ZipFile(snapshot) as archive:
         mac = target == 'darwin-arm64'
         resources = app / ('Contents/Resources' if mac else 'resources')
@@ -259,8 +291,8 @@ def audit_installation(runtime_zip, app, *, ffmpeg_source=None, windows_sdk=None
         if archive.read('version').decode('ascii').strip() != VERSION:
             raise ValueError(f'Expected Electron {VERSION} in ZIP')
         if mac:
-            if windows_sdk:
-                raise ValueError('Windows SDK verification requires a Windows ZIP')
+            if windows_sdk or legacy_bundled_d3d:
+                raise ValueError('Windows SDK and legacy D3D checks require a Windows ZIP')
             info = plistlib.loads(read_member(app / FRAMEWORK / 'Resources/Info.plist'))
             if info['CFBundleVersion'] != VERSION:
                 raise ValueError(f'Expected Electron Framework CFBundleVersion {VERSION}')
@@ -270,9 +302,20 @@ def audit_installation(runtime_zip, app, *, ffmpeg_source=None, windows_sdk=None
                 if windows_runtime_sections(exe) != sections:
                     raise ValueError(f'Installed executable differs from Electron {VERSION}')
             d3d = archive.read(D3D_DLL)
-            if hashlib.sha256(d3d).hexdigest() != D3D_SHA256 or read_member(app / D3D_DLL) != d3d:
-                raise ValueError(f'Expected the unmodified SDK x64 Redist {D3D_DLL} in ZIP and installation')
-            report['d3dCompilerSha256'] = D3D_SHA256
+            if hashlib.sha256(d3d).hexdigest() != D3D_SHA256:
+                raise ValueError(f'Expected the unmodified SDK x64 Redist {D3D_DLL} in ZIP')
+            report['archiveD3dCompilerSha256'] = D3D_SHA256
+            check_d3d_delivery(app, legacy_bundled_d3d)
+            if legacy_bundled_d3d:
+                if read_member(app / D3D_DLL) != d3d:
+                    raise ValueError(f'Unexpected legacy {D3D_DLL}')
+                sources = hashlib.sha256(read_member(resources / 'electron-runtime/SOURCES.md')).hexdigest()
+                if sources not in LEGACY_D3D_MATERIALS:
+                    raise ValueError('Expected reviewed legacy bundled D3D SOURCES.md')
+                pins = {name: MATERIALS[name] for name in ('COPYING.LGPLv2.1', 'link_with_loader_path.patch')}
+                pins.update({'SOURCES.md': sources, **LEGACY_D3D_MATERIALS[sources]})
+                report['d3dCompilerSha256'] = D3D_SHA256
+            report['d3dCompilerDelivery'] = 'legacy-bundled' if legacy_bundled_d3d else 'not-bundled'
             if windows_sdk:
                 report['windowsSdk'] = verify_sdk(*windows_sdk)
         report['noticeSha256'] = {}
@@ -285,12 +328,12 @@ def audit_installation(runtime_zip, app, *, ffmpeg_source=None, windows_sdk=None
             if source == 'LICENSES.chromium.html':
                 chromium = content
         official = archive.read('Electron.app/' + library if mac else library)
-    materials = verify_materials(resources / 'electron-runtime')
+    materials = verify_materials(resources / 'electron-runtime', pins)
     if ffmpeg_source:
         report['ffmpegSource'] = verify_ffmpeg_source(ffmpeg_source, target, chromium,
                                                      materials['link_with_loader_path.patch'])
     installed = read_member(app / library)
-    report.update(electron=VERSION, target=target, archiveSha256=ARCHIVES[target], materials=MATERIALS,
+    report.update(electron=VERSION, target=target, archiveSha256=ARCHIVES[target], materials=pins,
                   officialSha256=hashlib.sha256(official).hexdigest(),
                   installedSha256=hashlib.sha256(installed).hexdigest())
     if mac:
@@ -312,17 +355,20 @@ def main():
     mode.add_argument('rebuilt_library', nargs='?', type=Path)
     mode.add_argument('--installed', type=Path, help='Audit a macOS .app or Windows installation directory')
     mode.add_argument('--probe-system-d3d', action='store_true',
-                      help='Test WebGL2 with bundled and system D3DCompiler on Windows x64')
+                      help='Test Windows x64 WebGL2 with bundled and system D3DCompiler, then SwiftShader')
+    parser.add_argument('--legacy-bundled-d3d', action='store_true',
+                        help='Audit a historical Windows bundle that shipped the SDK DLL and its original notices')
     parser.add_argument('--windows-sdk', nargs=2, type=Path, metavar=('NUPKG', 'RTF'),
                         help='Compare the Windows Redist DLL with the pinned SDK package and check the SDK terms')
     parser.add_argument('--ffmpeg-source', type=Path, help='Check the pinned FFmpeg objects in a local Git repository')
     args = parser.parse_args()
-    if (args.windows_sdk or args.ffmpeg_source) and not args.installed:
-        parser.error('--windows-sdk and --ffmpeg-source require --installed')
+    if (args.windows_sdk or args.ffmpeg_source or args.legacy_bundled_d3d) and not args.installed:
+        parser.error('--windows-sdk, --ffmpeg-source and --legacy-bundled-d3d require --installed')
     verify_project(Path(__file__).resolve().parents[1])
     if args.installed:
         print(json.dumps(audit_installation(args.runtime_zip, args.installed,
-                                            ffmpeg_source=args.ffmpeg_source, windows_sdk=args.windows_sdk)))
+                                            ffmpeg_source=args.ffmpeg_source, windows_sdk=args.windows_sdk,
+                                            legacy_bundled_d3d=args.legacy_bundled_d3d)))
         return
     if platform.system() == 'Darwin' and platform.machine() == 'arm64':
         host = 'darwin-arm64'
@@ -349,7 +395,7 @@ def main():
             else:
                 with zipfile.ZipFile(snapshot) as archive:
                     archive.extractall(root)
-        variants = ('bundled', 'system') if args.probe_system_d3d else ('official', 'rebuilt')
+        variants = ('bundled', 'system', 'software') if args.probe_system_d3d else ('official', 'rebuilt')
         for variant in variants:
             if variant == 'system':
                 (root / D3D_DLL).rename(root / 'disabled.dll')
@@ -360,16 +406,19 @@ def main():
             if not args.probe_system_d3d:
                 print(variant, library.name, sha256(root / library), flush=True)
             report = root / (variant + '.json')
+            switches = ['--use-gl=angle', '--use-angle=swiftshader'] if variant == 'software' else []
             subprocess.run([root / executable, fixture, '--probe-report=' + str(report), '--probe-library=' + variant,
-                            '--user-data-dir=' + str(root / ('profile-' + variant))], check=True, timeout=90)
+                            '--user-data-dir=' + str(root / ('profile-' + variant)), *switches], check=True, timeout=90)
             # Windows GUI processes can exit without forwarding console output.
             evidence = json.loads(report.read_text(encoding='utf-8'))
             if args.probe_system_d3d:
                 directory = root if variant == 'bundled' else Path(os.environ['SystemRoot']) / 'System32'
-                selected = Path(evidence['library'])
-                if selected != directory / D3D_DLL or evidence['color'] != [0, 255, 0, 255]:
+                # SwiftShader may never load a D3D compiler. Reject app-local copies in either case.
+                selected = Path(evidence['library']) if evidence['library'] else None
+                valid = selected == directory / D3D_DLL or (variant == 'software' and selected is None)
+                if not valid or evidence['color'] != [0, 255, 0, 255]:
                     raise ValueError(f'Unexpected D3DCompiler probe result for {variant}: {evidence}')
-                evidence.update(variant=variant, sha256=sha256(selected))
+                evidence.update(variant=variant, sha256=sha256(selected) if selected else None)
             elif evidence['variant'] != variant or set(evidence['results']) != {'wav', 'flac'}:
                 raise ValueError(f'Incomplete renderer report for {variant}')
             print(json.dumps(evidence), flush=True)

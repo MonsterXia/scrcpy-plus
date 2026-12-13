@@ -5,6 +5,7 @@
 !include LogicLib.nsh
 !include Win\COM.nsh
 !include Win\Propkey.nsh
+!include "installer-helpers.nsh"
 
 ; SHGetPropertyStoreFromParsingName opens the existing .lnk for an in-place
 ; metadata edit. The Shell retains its path, arguments, icon and description.

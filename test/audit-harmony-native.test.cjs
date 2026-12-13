@@ -17,6 +17,9 @@ test('Windows audits current installations, skips the old upgrade baseline and p
   const script = await fs.readFile('script/check-windows-install.ps1', 'utf8')
   const install = script.match(/^function Install-AtTestPath\b[\s\S]+?^}/m)?.[0]
   assert.ok(install)
+  const fixture = await fs.mkdtemp(path.join(os.tmpdir(), 'install-audit-'))
+  t.after(() => fs.rm(fixture, { recursive: true, force: true }))
+  await fs.mkdir(path.join(fixture, 'Fixture App', 'resources'), { recursive: true })
   // Exercise the real conditional in isolation. Never launch an installer or a device tool.
   const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', `
     $ErrorActionPreference = 'Stop'
@@ -51,7 +54,15 @@ test('Windows audits current installations, skips the old upgrade baseline and p
     ${install}
     $code = 0
     $noticeCode = 0
-    Install-AtTestPath 'baseline.exe'
+    foreach ($member in @('d3dcompiler_47.dll', 'resources/StdUtils.dll')) {
+      $file = Join-Path $installDir $member
+      [IO.File]::WriteAllText($file, 'fixture')
+      Install-AtTestPath 'baseline.exe'
+      try { Install-AtTestPath $installer 'currentuser' '--updated'; throw 'Ignored retained DLL' } catch {
+        if ($_.Exception.Message -notmatch 'Unexpected installed or retained file') { throw }
+      }
+      Remove-Item -LiteralPath $file
+    }
     if ($calls -or $usb -or $notices) { throw 'Checked a historical build against current pins' }
     Install-AtTestPath $installer
     Install-AtTestPath $installer 'currentuser' '--updated'
@@ -68,7 +79,7 @@ test('Windows audits current installations, skips the old upgrade baseline and p
       throw
     }
     exit 1
-  `], { encoding: 'utf8', timeout: 30000 })
+  `], { cwd: fixture, encoding: 'utf8', timeout: 30000 })
   if (result.error?.code === 'ENOENT') return t.skip('PowerShell Core unavailable')
   assert.ifError(result.error)
   assert.equal(result.status, 0, result.stderr)

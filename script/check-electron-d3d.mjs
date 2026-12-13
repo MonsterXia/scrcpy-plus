@@ -34,7 +34,8 @@ app.whenReady().then(async () => {
   const window = new BrowserWindow({ show: false })
   await window.loadURL('about:blank')
   const result = await window.webContents.executeJavaScript(`(${drawPixel})()`)
-  assert.match(result.renderer, /D3D11/)
+  const software = app.commandLine.getSwitchValue('probe-library') === 'software'
+  assert.match(result.renderer, software ? /SwiftShader/i : /D3D11/)
   const gpu = app.getAppMetrics().find(process => process.type === 'GPU')
   assert.ok(Number.isSafeInteger(gpu?.pid))
   // Read only this runtime's GPU process, after a shader has actually run.

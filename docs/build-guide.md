@@ -8,6 +8,8 @@
 
 Windows 打包还需 Python 3.11+、Git、Visual Studio 的 MSVC x86/x64 C++ 工具、Windows SDK 和 PATH 中的 7z 或 7zz。打包流程从仓内源码编译 x86 Unicode 解压插件，在安装包旁生成 `.nsis7z.sha256` 回执，安装验收会读取该文件。[插件重建说明](../vendor/nsis/README.md)
 
+Windows x64 新包使用系统提供的 `d3dcompiler_47.dll`。构建只移除 Electron 私有解包目录中摘要已知的副本。安装器与卸载器通过项目脚本处理参数、路径和启动，均不包含 StdUtils。成品检查会核对两层插件和内嵌应用包。复验方法见 [NSIS 无安装探针](maintenance/nsis-distribution.md#windows-候选包移除-stdutils)和 [Electron 图形探针](maintenance/electron-runtime.md#windows-候选包使用系统-d3dcompiler)。
+
 当前布局的干净检出、完整测试、本地 Windows 打包启动和三平台 CI 证据见[依赖源码迁移记录](maintenance/dependency-sources.md)。当前 Plus 仅由原生 arm64 runner 验证 macOS 构建、DMG 安装与启动，Intel Mac 不再支持；没有新增 macOS 本机人工走读或真机验收。迁移前的 [M3-3](maintenance/M3-3.md)及[复核记录](maintenance/M3-3-release-guide.md)保留为历史记录，不作为当前目录和命令的操作入口。
 
 准备 Git、npm，以及 Node.js **22.22.2 或更新的 22.x**、24.15.0 或更新的 24.x，或 26 及以上版本。CI 使用 Node 22。鸿蒙设备资源准备使用 PATH 中的 curl 和[仓内 ZIP 成员提取器](../script/lib/pinned-zip.mjs)。构建需要联网获取通用 npm 工具链、HDC/uitestkit 和打包所需 Electron 资源。资源脚本提供 Windows 和 macOS 两条流程。Linux CI 运行测试和 lint。

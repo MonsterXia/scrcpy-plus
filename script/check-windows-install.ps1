@@ -21,6 +21,11 @@ function Install-AtTestPath([string]$package, [string]$mode = 'currentuser', [st
   }
   # Do not compare the historical upgrade baseline against current resource pins.
   if ($package -eq $installer) {
+    # Check on fresh installation, after an upgrade, and in both installation modes.
+    foreach ($name in @('d3dcompiler_47.dll', 'StdUtils.dll')) {
+      $localCopies = @(Get-ChildItem -LiteralPath $installDir -Filter $name -Recurse -Force)
+      if ($localCopies.Count) { throw "Unexpected installed or retained file: $($localCopies.FullName)" }
+    }
     node script/check-desktop-notices.mjs (Join-Path $installDir 'resources') win32-x64
     if ($LASTEXITCODE -ne 0) { throw 'Installed desktop ASAR and notices check failed' }
     node script/audit-harmony-native.mjs (Join-Path $installDir 'resources') win32-x64
@@ -42,6 +47,9 @@ function Assert-InstalledUsbStream {
 }
 if ($env:SCRCPY_PLUS_UPGRADE_BASELINE) {
   Install-AtTestPath $env:SCRCPY_PLUS_UPGRADE_BASELINE
+  if (!(Test-Path -LiteralPath (Join-Path $installDir 'd3dcompiler_47.dll') -PathType Leaf)) {
+    throw 'Expected the historical dev.5 application-local D3DCompiler before upgrade'
+  }
   if (!(Test-Path -LiteralPath (Join-Path $installDir 'resources/airplay/plus_airplay.node') -PathType Leaf)) {
     throw 'Verified dev.5 receiver missing before upgrade'
   }

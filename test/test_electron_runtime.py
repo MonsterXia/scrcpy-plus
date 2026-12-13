@@ -46,7 +46,6 @@ class ElectronRuntimeTest(unittest.TestCase):
         (self.app / 'LICENSE.electron.txt').write_bytes(b'license')
         (self.app / 'LICENSES.chromium.html').write_bytes(b'credits')
         (self.app / 'ffmpeg.dll').write_bytes(b'release')
-        (self.app / probe.D3D_DLL).write_bytes(b'redist')
         (self.app / 'Scrcpy Plus.exe').write_bytes(windows_exe())
         with zipfile.ZipFile(self.zip, 'w') as archive:
             archive.writestr('version', probe.VERSION)
@@ -69,11 +68,13 @@ class ElectronRuntimeTest(unittest.TestCase):
         })
         self.assertEqual(report['installedSha256'], probe.sha256(self.app / 'ffmpeg.dll'))
         self.assertEqual(report['installedSha256'], report['officialSha256'])
-        self.assertEqual(report['d3dCompilerSha256'], probe.sha256(self.app / probe.D3D_DLL))
+        self.assertEqual(report['d3dCompilerDelivery'], 'not-bundled')
+        self.assertEqual(report['archiveD3dCompilerSha256'], probe.D3D_SHA256)
+        self.assertNotIn('d3dCompilerSha256', report)
         self.assertNotIn('windowsSdk', report)
         self.assertNotIn('ffmpegSource', report)
         self.assertEqual(report['noticeSha256']['LICENSES.chromium.html'], hashlib.sha256(b'credits').hexdigest())
-        for file in [self.app / 'ffmpeg.dll', self.app / probe.D3D_DLL, self.app / 'LICENSE.electron.txt',
+        for file in [self.app / 'ffmpeg.dll', self.app / 'LICENSE.electron.txt',
                      self.app / 'LICENSES.chromium.html', *(self.materials / name for name in probe.MATERIALS)]:
             with self.subTest(file=file.name):
                 original = file.read_bytes()
@@ -81,6 +82,40 @@ class ElectronRuntimeTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, file.name):
                     probe.audit_installation(self.zip, self.app)
                 file.write_bytes(original)
+
+    def test_d3d_rejects_upgrade_leftovers_including_nested_and_mixed_case(self):
+        for file in [self.app / probe.D3D_DLL, self.materials / probe.D3D_DLL.upper()]:
+            with self.subTest(file=file):
+                file.write_bytes(b'redist')
+                with self.assertRaisesRegex(ValueError, 'application-local d3dcompiler_47.dll'):
+                    probe.audit_installation(self.zip, self.app)
+                file.unlink()
+
+    def test_legacy_d3d_requires_explicit_request_original_dll_and_matching_materials(self):
+        def legacy():
+            return probe.audit_installation(self.zip, self.app, legacy_bundled_d3d=True)
+
+        dll = self.app / probe.D3D_DLL
+        with self.assertRaisesRegex(ValueError, probe.D3D_DLL):
+            legacy()
+        dll.write_bytes(b'redist')
+        with self.assertRaisesRegex(ValueError, 'legacy bundled D3D SOURCES.md'):
+            legacy()
+        source = self.materials / 'SOURCES.md'
+        source.write_bytes(b'old instructions')
+        with patch.dict(probe.LEGACY_D3D_MATERIALS, {
+            probe.sha256(source): {'rebuild-ffmpeg.sh': probe.MATERIALS['rebuild-ffmpeg.sh']},
+        }):
+            report = legacy()
+            self.assertEqual(report['d3dCompilerDelivery'], 'legacy-bundled')
+            self.assertEqual(report['d3dCompilerSha256'], probe.sha256(dll))
+            self.assertEqual(report['materials']['SOURCES.md'], probe.sha256(source))
+            (self.materials / 'rebuild-ffmpeg.sh').write_bytes(b'other version')
+            with self.assertRaisesRegex(ValueError, 'rebuild-ffmpeg.sh'):
+                legacy()
+            dll.write_bytes(b'wrong DLL')
+            with self.assertRaisesRegex(ValueError, probe.D3D_DLL):
+                legacy()
 
     def test_sdk_requires_pinned_package_redist_member_and_terms(self):
         package = self.root / 'sdk.nupkg'
@@ -94,6 +129,7 @@ class ElectronRuntimeTest(unittest.TestCase):
             sdk = (package, terms)
             report = probe.audit_installation(self.zip, self.app, windows_sdk=sdk)
             self.assertEqual(report['windowsSdk']['member'], 'c/Redist/D3D/x64/d3dcompiler_47.dll')
+            self.assertEqual(report['d3dCompilerDelivery'], 'not-bundled')
             with patch.object(probe, 'D3D_SHA256', hashlib.sha256(b'bin!!!').hexdigest()):
                 with self.assertRaisesRegex(ValueError, 'SDK member'):
                     probe.verify_sdk(*sdk)
@@ -117,19 +153,27 @@ class ElectronRuntimeTest(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, SystemRoot=str(self.root)))
         self.enterContext(patch('builtins.print'))
 
+        variants = []
+
         def render(command, **kwargs):
             temp = command[0].parent
             report = Path(command[2].split('=', 1)[1])
+            variants.append(report.stem)
             bundled = report.stem == 'bundled'
             self.assertEqual((temp / probe.D3D_DLL).exists(), bundled)
             lib = temp if bundled or fault == 'path' else system
+            library = str(lib / probe.D3D_DLL)
+            if report.stem == 'software':
+                self.assertIn('--use-angle=swiftshader', command)
+                library = str(temp / probe.D3D_DLL) if fault == 'software' else ''
             color = [0, 0, 0, 0] if fault == 'pixel' else [0, 255, 0, 255]
-            report.write_text(json.dumps(dict(library=str(lib / probe.D3D_DLL), color=color)), encoding='utf-8')
+            report.write_text(json.dumps(dict(library=library, color=color)), encoding='utf-8')
 
         self.enterContext(patch.object(probe.subprocess, 'run', side_effect=render))
         fault = None
         probe.main()
-        for fault in ['path', 'pixel']:
+        self.assertEqual(variants, ['bundled', 'system', 'software'])
+        for fault in ['path', 'pixel', 'software']:
             with self.assertRaisesRegex(ValueError, 'D3DCompiler'):
                 probe.main()
         self.assertEqual(archive, self.zip.read_bytes())
@@ -292,6 +336,9 @@ class ElectronRuntimeTest(unittest.TestCase):
             archive.writestr(f'Electron.app/{framework}/Libraries/libffmpeg.dylib', b'release+original')
         with patch.dict(probe.ARCHIVES, {'darwin-arm64': probe.sha256(self.zip)}), \
                 patch.object(probe.subprocess, 'run') as run:
+            with self.assertRaisesRegex(ValueError, 'require a Windows ZIP'):
+                probe.audit_installation(self.zip, self.app, legacy_bundled_d3d=True)
+
             def codesign(command, check):
                 self.assertTrue(check)
                 self.assertEqual(Path(command[0]).name, 'codesign')

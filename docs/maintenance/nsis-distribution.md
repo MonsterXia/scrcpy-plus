@@ -1,5 +1,29 @@
 # Windows 安装器与卸载器的来源
 
+## Windows 候选包移除 StdUtils
+
+2026-12-13，基线 `c4ee17fb`，本地工作树。新安装器和卸载器均不嵌入 StdUtils.dll，不采用下文的静态 CRT 试编版。对旧版的许可判断保持不变。仓内保留原始材料，`licenses/nsis` 排除五份 `StdUtils-*` 文件，保留与其他组件共用的 LGPL 原文。
+
+[私有模板](../../script/lib/nsis-shortcuts.mjs)引入[安装辅助脚本](../../script/nsis/installer-helpers.nsh)，只覆盖 app-builder-lib 26.15.3 离线向导实际使用的四个宏。安装和卸载参数按完整名称匹配，`/D=` 与 `_?=` 后的路径不解析为开关。分别用 [CommandLineToArgvW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-commandlinetoargvw) 和 [PathGetArgsW](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-pathgetargsw) 读取参数与原始尾部，用 NSIS FileFunc 取父目录。普通启动使用 ExecShell，提权内层交给 UAC 外层，直接以管理员运行时委托[桌面 Shell](https://devblogs.microsoft.com/oldnewthing/20131118-00/?p=2643)。若找不到桌面，返回失败并禁止改用管理员进程直接启动应用。更新 builder、引入在线安装或更改架构时须重验调用范围。
+
+用固定工具包的 makensis 和 nsis-resources 中的 x86-unicode 插件目录，在交互桌面运行无安装探针。省略 `-Desktop` 可只测参数与路径。
+
+```powershell
+$env:NSISDIR = $nsisRoot
+& ./script/check-nsis-helpers.ps1 -Makensis "$nsisRoot/makensis.exe" -PluginDirectory "$nsisResources/plugins/x86-unicode" -Desktop
+python -B test/test_nsis_stdutils.py
+```
+
+- 探针识别向导使用的七个开关 `updated`、`force-run`、`allusers`、`currentuser`、`keep-shortcuts`、`no-desktop-shortcut` 和 `delete-app-data`。带空格目录、大小写、等号值、前缀误匹配、两种目录尾部、栈和寄存器保持、父目录与空启动目标检查均通过。启动宏和直接桌面 Shell 两次只打开隐藏探针自身，子进程均收到 `--updated`。
+- Windows x64，Electron 45.0.0、electron-builder 26.15.3、NSIS 3.0.4.1、资源 3.4.1、7-Zip 26.01。用上述模板、生产解包钩子与重建的 `scrcpy7z.dll` 封装最小 Electron 样例。安装器 SHA-256 为 `23b6afac3e99e606e9481963fa5b153c0633e5a28ae47415639852af5a3bd59e`，内嵌卸载器为 `282262ee1b26f5b58c14e01632ed5b5433f1a3499aeb1ab4b86cdb207b6bab7e`，本次解压插件为 `cc91f5d7cdac175a08bc413b727a14693582efa2108cfc2b63d0b676b229dcf3`。
+- [成品检查](../../script/check-nsis-package.py)通过两层 zlib x86 Unicode stub 及 5 + 4 个 DLL 摘要。两层共用 nsDialogs、nsExec、System 和 UAC，外层另有 scrcpy7z。内嵌 `app-64.7z` 和 `win-unpacked` 均无 StdUtils 与 [D3DCompiler](electron-runtime.md#windows-候选包使用系统-d3dcompiler)，13 份 NSIS 和 5 份 Electron 材料逐份一致。成品检查也会拒绝应用包内重新出现的 DLL 和旧插件附件。
+
+本机 Node 24.24.0 的 `npm test` 复跑通过，应用测试 2,968 项通过、18 项跳过，Licia 两种模式各 606 项通过、4 项待测。`npm run lint` 含国际化检查通过。首次全量运行的模拟安装目录不存在，现已改为[独立临时目录](../../test/audit-harmony-native.test.cjs)，并验证旧包允许、升级后拒绝根目录 D3DCompiler 或子目录 StdUtils 残留。
+
+**待验**　对同一提交的完整产品，在一次性 GitHub 托管 Windows 运行器复验[安装、升级和卸载](../../script/check-windows-install.ps1)，覆盖 dev.5 残留、当前用户、所有用户、快捷方式和 Jump List。另在可交互环境验 UAC 取消、提权内外层交接、`--updated --force-run` 和直接以管理员运行后的用户身份。以上样例未执行产品安装或卸载。
+
+## 历史基线与上游归档
+
 本组件以主干 `21dbe0f` 为基线，覆盖 x64 安装包内实际分发的 x86 Unicode NSIS 代码、插件和模板。历史样本为 [dev.5 Windows EXE](../releases/1.0.5-dev.5-evidence.json)，大小 196214947，SHA-256 为 `1393c7b383f60550c4d7f6168c65bd34dc79fdacf6e2afd086652b80a99b7d46`。macOS arm64 上使用 7-Zip 26.04、Python 3 和下列官方归档实测。[上游归档、SHA-256 与下载地址](../../vendor/nsis/sources.tsv) · [逐 DLL 成品哈希](dev5-native.tsv) · [随包声明和各源码目录](../../vendor/nsis/README.md)
 
 | 实际载荷 | 复核结果 |
@@ -15,7 +39,7 @@
 
 ## 当前 Windows 打包的派生解压插件（2026-12-10）
 
-从 `0ec20a66` 上的修复开始，Windows 打包使用[随包源码、补丁和重建脚本](../../vendor/nsis/README.md)生成独立的 `scrcpy7z.dll`。打包完成后将安装器中的插件与本次构建输出逐字节摘要核对，卸载器继续核对五个上游插件。发布工作流将匹配过的插件摘要写入 `verification-win-x64.json` 的 `nsis7zSha256`。
+从 `0ec20a66` 上的修复开始，Windows 打包使用[随包源码、补丁和重建脚本](../../vendor/nsis/README.md)生成独立的 `scrcpy7z.dll`。打包完成后将安装器中的插件与本次构建输出逐字节摘要核对，卸载器按版本核对上游插件。发布工作流将匹配过的插件摘要写入 `verification-win-x64.json` 的 `nsis7zSha256`。
 
 复验当前安装包时，从对应构建的验证 JSON 取值，运行 `python script/check-nsis-package.py "<installer.exe>" --nsis7z-sha256 "<nsis7zSha256>"`。Windows 安装验收还传入 `--installed "<install-dir>"` 核对随包源码资料和卸载程序。旧版本继续按其历史清单复验。
 
@@ -53,15 +77,17 @@ unzip -p StdUtils.2018-10-27.zip Plugins/Unicode/StdUtils.dll | shasum -a 256
 unzip -p nsis-3.04-strlen_8192.zip Stubs/zlib-x86-unicode | shasum -a 256
 ```
 
-目标 Windows 包在应用安装目录的 licenses/nsis 下提供可读声明、固定归档索引及两个离线插件源码 ZIP。StdUtils 保留 VS 工程、源文件、头文件和 Unicode 插件 API 库。上游发行打包用的 Date.exe、Zip.exe、非目标 ANSI 库和 VC6 开发库均排除。包内补入 Unicode NSIS 2.46 的 ExDLL/pluginapi.c、关联头文件、SConscript 与 COPYING。将固定 setup.exe 的 Examples/Plugin/nsis/pluginapi.lib 与 StdUtils 的 nsis_pluginapi_unicode.lib 各自提取唯一 COFF 对象，`llvm-objdump -dr` 比对所有指令与重定位目标一致；pluginapi.h 与 nsis_tchar.h 逐字节一致。两个 .lib 的整文件哈希不同。
+历史 Windows 包在应用安装目录的 licenses/nsis 下提供可读声明、固定归档索引及两个离线插件源码 ZIP。StdUtils 保留 VS 工程、源文件、头文件和 Unicode 插件 API 库。上游发行打包用的 Date.exe、Zip.exe、非目标 ANSI 库和 VC6 开发库均排除。包内补入 Unicode NSIS 2.46 的 ExDLL/pluginapi.c、关联头文件、SConscript 与 COPYING。将固定 setup.exe 的 Examples/Plugin/nsis/pluginapi.lib 与 StdUtils 的 nsis_pluginapi_unicode.lib 各自提取唯一 COFF 对象，`llvm-objdump -dr` 比对所有指令与重定位目标一致；pluginapi.h 与 nsis_tchar.h 逐字节一致。两个 .lib 的整文件哈希不同。
 
-**StdUtils 的 CRT 待核项。** 固定源包中的 `msvcrt_vc6.lib` 同时含导入记录和有机器码的 COFF 对象。按完整成员名[复验六项记录](#stdutils-和-vc6-对象复核)后，四项与原版 Unicode DLL 匹配。源码 ZIP 排除了整份开发库，有相应工具链使用权的构建者可按[随包说明](../../vendor/nsis/README.md)在本机恢复。尚缺实际链接图及涵盖所用对象的再分发依据。
+**StdUtils 的 CRT 待核项。** 固定源包中的 `msvcrt_vc6.lib` 同时含导入记录和有机器码的 COFF 对象。按完整成员名[复验六项记录](#stdutils-和-vc6-对象复核)后，四项与原版 Unicode DLL 匹配。源码 ZIP 排除了整份开发库，有相应工具链使用权的构建者可按下节历史说明在本机恢复。尚缺实际链接图及涵盖所用对象的再分发依据。
 
 nsis7z 按作者 19.00 说明合并插件与 SDK 的 C、CPP，保留两个上游目录的原始文件内容。对已缓存归档运行 `python3 script/prepare-nsis-sources.py "$AUDIT" "$AUDIT/rebuilt"` 可重建两份 ZIP，解开后可逐成员比对。
 
 ## StdUtils 和 VC6 对象复核
 
-2026-12-13，任务 F 基线 `10fcf956`，Windows x64。**正式打包仍使用原版 StdUtils 1.14。** [作者发行页](https://github.com/lordmulder/StdUtils/releases/tag/1.14)列出的插件许可为 LGPL-2.1-or-later。[作者补充说明](../../vendor/nsis/StdUtils-Clarification.txt)讨论通过插件接口使用原版 DLL 的情形。上游 `Release_Unicode|Win32` 工程显式引用 `msvcrt_vc6.lib`，未随源码归档提供该开发库的微软再分发条款。微软的 [VC6 文档](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-activex-controls?view=msvc-140)指向光盘的 `Common\Redist\Redist.txt`，该页说明的是 ActiveX 控件。[当前再分发说明](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files)和 [VS 2022 清单](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)也不能用于确认 VC6 对象的许可。需取得实际工具链对应的授权文件及发行范围，或核准替代构建。
+2026-12-13，任务 F 基线 `10fcf956`，Windows x64。**该基线使用原版 StdUtils 1.14。** [作者发行页](https://github.com/lordmulder/StdUtils/releases/tag/1.14)列出的插件许可为 LGPL-2.1-or-later。[作者补充说明](../../vendor/nsis/StdUtils-Clarification.txt)讨论通过插件接口使用原版 DLL 的情形。上游 `Release_Unicode|Win32` 工程显式引用 `msvcrt_vc6.lib`，未随源码归档提供该开发库的微软再分发条款。微软的 [VC6 文档](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-activex-controls?view=msvc-140)指向光盘的 `Common\Redist\Redist.txt`，该页说明的是 ActiveX 控件。[当前再分发说明](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files)和 [VS 2022 清单](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)也不能用于确认 VC6 对象的许可。需取得实际工具链对应的授权文件及发行范围，或核准替代构建。
+
+历史归档保留 StdUtils 1.14，Copyright 2004–2018 LoRd_MuldeR。原版 Unicode DLL 文件版本为 1.1.4.0。使用对应工具链并具备使用权时，在 `Contrib/StdUtils/StdUtils.sln` 选择 `Release_Unicode|Win32`，从 2018-10-27 源归档恢复 `Contrib/StdUtils/lib/msvcrt_vc6.lib`，SHA-256 为 `3efc3ddf045a459a2b6403f0b821be2cb7c316ffca67dddddb346cea7a9e4f63`。见[历史组件材料](../../vendor/nsis/StdUtils-Clarification.txt)及 [Apache 声明](../../vendor/nsis/StdUtils-Apache.txt)。This product includes software developed by the Apache Group for use in the Apache HTTP server project (http://www.apache.org/).
 
 **历史 dev.7。** [发行记录](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.7)对应 `889245ceb737c34f9e80354acaf4fe686778d368`。EXE 共 220750228 字节，SHA-256 为 `c0ee1d8e51b67cf6c90da8318ab35a9f3f815c1d4672ffae064cc9456fac5335`。按 `release-validation.json` 的 `nsis7zSha256` 运行[成品检查](../../script/check-nsis-package.py)，外层 6 个、卸载器 5 个 DLL 摘要及两层 stub 代码均通过。内嵌卸载器 SHA-256 为 `e59a12aba3b33738f5305746a29404c81d57eebe1d4866ab0e33fdc1550b7e63`。解开应用数据，`licenses/nsis` 的 18 个文件与基线一致。未运行该安装器。
 
@@ -85,7 +111,7 @@ nsis7z 按作者 19.00 说明合并插件与 SDK 的 C、CPP，保留两个上�
 复验时按上节准备并校验归档。下例中 `$audit` 为归档目录的绝对路径，`$notices` 指向解出的 `licenses/nsis`。将固定的 `nsis-3.0.4.1.7z` 和 `StdUtils.2018-10-27.zip` 分别解至其下的 `tool` 和 `original`，在按锁文件安装依赖的仓库根目录运行。
 
 ```powershell
-python script/check-nsis-package.py $installer --nsis7z-sha256 4279578017a88c5a27388ae4fa0817427892000c107e9a8c334a296d085ce851
+python script/check-nsis-package.py $installer --legacy-stdutils --nsis7z-sha256 4279578017a88c5a27388ae4fa0817427892000c107e9a8c334a296d085ce851
 python test/test_nsis_stdutils.py
 python script/nsis/rebuild-stdutils.py "$audit/rebuilt"
 $trial = "$audit/rebuilt/Contrib/StdUtils/trial"

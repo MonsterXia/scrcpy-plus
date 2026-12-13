@@ -2,14 +2,17 @@
 from pathlib import Path
 import runpy
 import struct
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
 AUDIT = runpy.run_path(str(ROOT / "script/check-nsis-stdutils.py"))
 REBUILD = runpy.run_path(str(ROOT / "script/nsis/rebuild-stdutils.py"))
+PACKAGE = runpy.run_path(str(ROOT / "script/check-nsis-package.py"))
 
 
 def archive(names):
@@ -29,6 +32,40 @@ def archive(names):
 
 
 class StdUtilsTests(unittest.TestCase):
+    def test_current_and_historical_nsis_plugins_are_separate(self):
+        receipt = ["--nsis7z-sha256", "a" * 64]
+        for flags, expected in [
+            (receipt, set()),
+            (["--legacy-stdutils", *receipt], {"StdUtils.dll"}),
+            (["--dev5"], {"WinShell.dll", "StdUtils.dll"}),
+        ]:
+            layers = []
+            payloads = []
+            def capture(archive, output, plugins, extra=()):
+                layers.append(set(plugins))
+                self.assertEqual(PACKAGE["PAYLOAD"] in extra, not expected and len(layers) == 1)
+
+            main = PACKAGE["main"]
+            with patch.object(sys, "argv", ["check", "installer.exe", *flags]), patch.dict(
+                    main.__globals__, check_plugins=capture, check_payload=payloads.append):
+                main()
+            self.assertEqual(len(payloads), int(not expected))
+            common = {"nsDialogs.dll", "System.dll", "nsExec.dll", "UAC.dll"} | expected
+            extractor = "nsis7z.dll" if "--dev5" in flags else "scrcpy7z.dll"
+            self.assertEqual(layers, [common | {extractor}, common])
+
+    def test_final_payload_rejects_reintroduced_dlls_and_legacy_files(self):
+        with patch("shutil.which", return_value="7z"), patch("subprocess.check_output") as listing:
+            listing.return_value = "Path = Scrcpy Plus.exe\n"
+            PACKAGE["check_payload"](Path("fixture.7z"))
+            for member in [r"resources\D3DCompiler_47.DLL", "StdUtils.dll", "licenses/nsis/StdUtils-source.zip"]:
+                listing.return_value = f"Path = Scrcpy Plus.exe\nPath = {member}\n"
+                with self.assertRaisesRegex(ValueError, "Unexpected NSIS payload"):
+                    PACKAGE["check_payload"](Path("fixture.7z"))
+            listing.return_value = ""
+            with self.assertRaisesRegex(ValueError, "Missing Windows application"):
+                PACKAGE["check_payload"](Path("fixture.7z"))
+
     def test_signed_and_unsigned_members_are_distinct(self):
         names = list(AUDIT["EXPECTED"])
         for order in (names, names[::-1]):
