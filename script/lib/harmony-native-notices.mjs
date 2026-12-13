@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { deviceArchives } from '../resources.mjs'
+import { isReviewedHarmonyRelease } from './harmony-redistribution.mjs'
 
 // The evidence refers to specific files. An upgrade must revisit the notices
 // even when the new binaries have the same names and version strings.
@@ -33,6 +34,7 @@ export async function harmonyNativeNotices(root, platform = process.platform, ar
       members[agent.sha256][wheelLicense] !== pins.wheelLicense) {
     throw new Error('Hypium wheel or members differ from the notice inputs')
   }
+  const reviewed = await isReviewedHarmonyRelease(root, hdc, agent)
   const sections = [
     [
       `OpenHarmony Device Connector (HDC) — ${hdc.target}`,
@@ -44,8 +46,13 @@ export async function harmonyNativeNotices(root, platform = process.platform, ar
       `toolchains/NOTICE.txt SHA-256 ${hdc.noticeSha256}`,
       platform === 'win32' ? 'The Windows build replaces SDK libusb 1.0.28 with the documented rebuild of 1.0.26.'
         : 'macOS signed packages replace SDK libusb 1.0.28 with the documented rebuild of 1.0.26 and re-sign HDC.',
-      'Redistribution and re-signing rights remain unverified for the extracted SDK components.',
+      reviewed
+        ? 'The Scrcpy Plus maintainer separately confirmed permission to distribute the extracted HDC with its static components, replace libusb and re-sign HDC on macOS.'
+        : 'Redistribution and re-signing rights remain unverified for the extracted SDK components.',
+      'The SDK libusb input is listed for provenance. The rebuilt library has its own license and sources.',
       await checked(host, 'sdk-notices.txt', pins.sdkNotices),
+      '',
+      await checked(host, 'hdc-sdk-reference-notices.txt', pins.hdcSdkReferences),
       '',
       'Historical source references from OpenHarmony 5.0.2 and 5.0.3',
       'These additional attributions refer to earlier source releases. The SDK executable’s exact static link inputs remain unconfirmed.',
@@ -65,7 +72,10 @@ export async function harmonyNativeNotices(root, platform = process.platform, ar
       `uitestkit_sdk/${wheelLicense} SHA-256 ${pins.wheelLicense}`,
       `The wheel license is reproduced below from ${agent.sourcePaths[wheelLicense]}.`,
       'The desktop may install this agent as /data/local/tmp/agent.so via HDC.',
-      'Permission to redistribute this build and copy it to devices remains unverified.',
+      reviewed
+        ? 'The Scrcpy Plus maintainer separately confirmed permission to extract and ship this agent with its embedded components, rename it, copy it to user devices and load it.'
+        : 'Permission to redistribute this build and copy it to devices remains unverified.',
+      'See the shared OpenHarmony musl startup code reference below.',
       '',
       'Embedded cJSON — version arguments 1.7.18, exact build and patches unknown',
       'https://github.com/DaveGamble/cJSON/blob/acc76239bee01d8e9c858ae2cab296704e52d916/LICENSE',
@@ -90,12 +100,21 @@ export async function harmonyNativeNotices(root, platform = process.platform, ar
       await checked(video, 'LICENSE', pins.videoLicense),
       '',
       `The files listed above match the wheel members under ${manifest.wheel.prefix} byte for byte.`,
-      'The following license accompanies the wheel. Its scope for the extracted Hypium agent,',
-      'video libraries, embedded components and deployment to devices remains unverified.',
+      reviewed
+        ? 'The Scrcpy Plus maintainer separately confirmed permission to extract and ship these six libraries with their embedded components, rename them, copy them to user devices and load them.'
+        : 'Permission for the video libraries, embedded components and deployment to devices remains unverified.',
+      'The following license accompanies the wheel. Third-party terms remain in effect.',
+      'No permission for other builds, the entire wheel or the entire SDK is implied.',
       agent.sourcePaths[wheelLicense],
       await checked(video, wheelLicense, pins.wheelLicense),
       '',
       await checked(video, 'embedded-reference-notices.txt', pins.videoReferences),
+      '',
+      'OpenHarmony musl 1.2.5 startup code reference (exact build unconfirmed)',
+      'https://github.com/openharmony/third_party_musl/tree/709d8c142ad46657808ca6d0e745b459e7781d53',
+      'Hypium and the six video libraries: crti.s, crtn.s and crtbrand.s.',
+      'Video libraries only: crt/linux/crtplus.c — Copyright (c) 2022 Huawei Device Co., Ltd. (Apache-2.0, text above)',
+      await checked(video, 'hoscrcpy-musl-COPYRIGHT', pins.videoMusl),
     ].join('\n'),
   ]
   return sections.join('\n\n' + '='.repeat(72) + '\n\n')

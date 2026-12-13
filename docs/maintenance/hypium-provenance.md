@@ -2,7 +2,48 @@
 
 2026-12-13，任务 D 按维护方选择将生产代理切换为 **ARM64 1.1.3**。取自[华为云 xdevice-devicetest 26.0.0.500 wheel](https://mirrors.huaweicloud.com/repository/pypi/xdevice-devicetest/26.0.0.500/xdevice_devicetest-26.0.0.500-py3-none-any.whl) 的 `devicetest/res/prototype/native/uitest_agent_v1.1.3.so`，长 149,685 字节，GNU build ID 为 `90c4e2000188d63fd54920055b0b1363`。下表列出完整 SHA-256。[交付核对](harmony-native-audit.md#任务-d-设备组件复验)区分当前离线结果、历史模拟器证据及待验真机。
 
-在[上轮归档核查](harmony-device-provenance.md)之外，补查 28 份归档，并用原清单中的 4 份作对照。旧镜像 1.1.0 仍缺与其摘要相符的华为发行原件，仅用于历史和升级对照。现用 1.1.3 的发行原件已核对，拆分再分发和设备部署权限仍待确认。
+[项目方确认](harmony-native-audit.md#项目方确认)从 xdevice-devicetest 26.0.0.500 拆出这份 ARM64 1.1.3、六个视频库及内嵌组件，随桌面包分发、改名、复制到用户设备与加载均获授权。[生产 wheel 与交付资源复验](#生产-wheel-与交付资源复验)记录适用的文件摘要。公开材料能确认来源和随附条款，无法单独确认上述全部授权。
+
+在[上轮归档核查](harmony-device-provenance.md)之外，补查 28 份归档，并用原清单中的 4 份作对照。旧镜像 1.1.0 仍缺与其摘要相符的华为发行原件，仅用于历史和升级对照。
+
+## 生产 wheel 与交付资源复验
+
+2026-12-13 从华为云重新取得 `xdevice_devicetest-26.0.0.500-py3-none-any.whl`。下表中的文件均来自同一归档，元数据目录为 `xdevice_devicetest-26.0.0.500.dist-info/`。
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| wheel | 3,293,609 | `810b2d33bb86a6fe91c5f24fe9bc33cc3937e3af84ce1d760e3257bb648f9c06` |
+| `RECORD` | 7,112 | `1e551d2b18e9d061d35b1ba3173503cfbb43583f4e1dd4a3b2f28ad3279a0e0b` |
+| `METADATA` | 484 | `117c394069e303559c8277c3207abc6b971f61bf4592eb32e0210f47710cd7ba` |
+| `licenses/LICENSE` | 10,174 | `0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594` |
+
+[离线核验脚本](../../script/verify-hypium-wheel.mjs)先核对整体大小和摘要，再按[生产路径](../../script/resources.mjs)和[六库清单](../../vendor/native-video/manifest.json)提取指定成员。它核对代理、六库、许可和元数据这 9 个成员在 [RECORD](https://packaging.python.org/en/latest/specifications/binary-distribution-format/#the-dist-info-directory) 中各自唯一的路径、SHA-256 和长度。随后逐一复核资源目录的文件集合、类型和摘要，包括两个目录中的 `xdevice-devicetest-LICENSE`。全归档 74 行的历史检查见[多归档记录](harmony-device-provenance.md)。
+
+在已准备项目依赖及资源的仓库根目录运行。已有原件时直接指定 `$wheel`。检查安装版时将第二个参数替换为实际含有 `uitestkit_sdk` 和 `native-video` 的目录。
+
+```powershell
+$pin = (Get-Content -Raw vendor/native-video/manifest.json | ConvertFrom-Json).wheel
+$folder = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N')))
+$wheel = Join-Path $folder ([IO.Path]::GetFileName($pin.url))
+curl.exe -fsSL --proto '=https' --max-filesize $pin.size -o $wheel $pin.url
+if ($LASTEXITCODE -ne 0) { throw $pin.url }
+node script/verify-hypium-wheel.mjs $wheel resources
+if ($LASTEXITCODE -ne 0) { throw $wheel }
+node --test test/verify-hypium-wheel.test.cjs test/native-video-archive.test.cjs test/audit-harmony-native.test.cjs
+```
+
+Windows x64、Node 24.24.0 下，核验发现视频说明更新后缓存中的 `native-video/README.md` 过期。刷新后本地 `resources` 和从同一 wheel 重新准备视频资源的临时副本均通过。依次翻转 wheel、7 个 ELF 和两处许可偏移 4096 的一位，10 次均拒绝，恢复后复验通过。定向测试 16 项通过，1 项 POSIX 权限检查跳过。未安装或执行归档内代码，未访问设备。正式安装、升级及目标固件验收仍需单独完成。
+
+### 公开条款与设备复制
+
+[PyPA 元数据规范](https://packaging.python.org/en/latest/specifications/core-metadata/#license-file-multiple-use)将 `License-File` 定义为许可相关文件路径。此 wheel 的元数据版本为 2.4，声明 `License-File: LICENSE`，未给出 `License`、`License-Expression` 或逐个 ELF 的授权说明。实取 [Apache 官方文本](https://www.apache.org/licenses/LICENSE-2.0.txt) 11,358 字节，SHA-256 为 `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`。前 10,174 字节与 wheel 的许可原文逐字节相同，包含第 1–9 条和条款结束标记。其余为应用许可的示例附录。另取 [cJSON v1.7.18 许可](https://github.com/DaveGamble/cJSON/blob/acc76239bee01d8e9c858ae2cab296704e52d916/LICENSE)，与[仓内署名](../../vendor/harmony-host/hypium-cjson-LICENSE)逐字节一致。
+
+| 动作 | 已核对的事实 | 公开材料尚不能单独确认的范围 |
+| --- | --- | --- |
+| 拆出并随桌面安装包交付 | 原件与 `uitestkit_sdk/uitest_agent_v1.1.3.so` 的摘要一致。桌面[声明生成器](../../script/lib/harmony-native-notices.mjs)保留代理来源、wheel 许可与 cJSON 版权。 | 这个签名 ELF 及其静态编入材料是否均获适用许可覆盖，第三方发行者能否在 Windows 和 macOS 安装包中单独提供。 |
+| 将代理复制到设备 | [安装逻辑](../../vendor/packages/hdckit/src/hdc/agentInstall.ts)通过 HDC 发送代理到独立暂存目录，核对摘要后改名为 `/data/local/tmp/agent.so`。桌面端保留许可文件，设备端此步骤只发送 ELF。 | 向目标设备写入、升级和保留副本的许可覆盖范围，设备接收者如何取得适用许可和署名。 |
+
+[Apache-2.0 第 1、2、4 条](https://www.apache.org/licenses/LICENSE-2.0)对获许可作品的目标码复制、分发及接收者取得许可副本作了规定。当前交付范围依据[项目方确认](harmony-native-audit.md#项目方确认)，继续保留上游许可和第三方署名。其他版本或同名异构建文件需重新核对。若需替换，优先核验可追溯授权的同协议代理。另一条候选为[系统命令路径](hypium-device-agent.md#替代和验收)，尚需补齐连续帧、分阶段触控和会话恢复并在真机验收。
 
 ## 来源和文件身份
 
@@ -45,6 +86,10 @@
 
 三处 LICENSE 均为 1,084 字节，SHA-256 为 `a36dda207c36db5818729c54e7ad4e8b0c6fba847491ba64f372c1a2037b6d5c`。将 [Dave Gamble 与 cJSON 贡献者的原文](../../vendor/harmony-host/hypium-cjson-LICENSE)连同版权行纳入 [Hypium 随包声明](../../script/lib/harmony-native-notices.mjs)。版本参数不能确定补丁或工具链。该 MIT 文本仅对应 cJSON，未用来推定其余代理代码的授权。
 
+### 启动代码对照
+
+在这份 1.1.3 中，`.init` 与 `.fini` 分别位于文件偏移 `0xb9d4`、`0xb9e4`，均为 `fd7bbfa9fd030091fd7bc1a8c0035fd6`。这四条 AArch64 指令与 OpenHarmony musl 的 [porting 版 crti.s](https://github.com/openharmony/third_party_musl/blob/709d8c142ad46657808ca6d0e745b459e7781d53/porting/linux/user/crt/aarch64/crti.s) 和 [crtn.s](https://github.com/openharmony/third_party_musl/blob/709d8c142ad46657808ca6d0e745b459e7781d53/crt/aarch64/crtn.s) 相符。`.note.ohos.ident` 位于 `0x2a8`，共 21 字节，名称长度 5、描述长度 4、类型 0，内容为 `OHOS\0` 和整数 1，与 [porting 版 crtbrand.s](https://github.com/openharmony/third_party_musl/blob/709d8c142ad46657808ca6d0e745b459e7781d53/porting/linux/user/arch/generic/crtbrand.s) 的布局相符。以上仅作[启动代码和版权对照](hoscrcpy-provenance.md#启动代码与-protobuf-接口)，短序列和平台标记不能识别实际链接版本。
+
 ## 生产代理的适用范围
 
 [26.0.0.500 的 xdevice-ohos](https://mirrors.huaweicloud.com/repository/pypi/xdevice-ohos/26.0.0.500/xdevice_ohos-26.0.0.500-py3-none-any.whl) 在 `ohos/proxy/proxy_base.py` 第 357–415 行选择代理并判断是否更新，`ohos/environment/device.py` 第 338 行起决定默认传输方式。版本比较见[同版 xdevice-devicetest](https://mirrors.huaweicloud.com/repository/pypi/xdevice-devicetest/26.0.0.500/xdevice_devicetest-26.0.0.500-py3-none-any.whl) 的 `devicetest/utils/util.py` 第 186–203 行。上游按字符串元组比较，以下只列具体输入和初次选择结果。
@@ -59,7 +104,7 @@
 
 [既有模拟器记录](hypium-device-agent.md#arm64-113-在-uitest-6023-上的实测)在 6.0.2.3 上显式选用 TCP 和 1.1.3。本项目沿用 TCP 8012。wheel 未提供 `minUiTestVersion.txt`，不能将旧 ZIP 的 4.1.4.0 作为这份 ELF 的最低版本承诺。仍需在目标真机实测触控、文字、布局、连续帧与重连，并覆盖已运行服务和旧版本升级。仅凭该次模拟器结果无法确认这些场景。
 
-6.0.5.200 和 26.0.0.500 两个对照包中，名称含 license、notice 或 copyright 的文件均只有一份，与[仓内原文](../../vendor/native-video/xdevice-devicetest-LICENSE)逐字节相同。结合[打包规则和元数据](hypium-device-agent.md#可分发范围与后续验收)，可确认 1.1.3 随含 Apache-2.0 文本的包发布。[Apache-2.0 第 1、2、4 节](https://www.apache.org/licenses/LICENSE-2.0)将授权及再分发条件限定于受该许可覆盖的作品。仍需确定拆出 ELF 随桌面应用交付及内含第三方材料的适用条款，并在交付包中核实相应声明。新目录包含 wheel 的 `xdevice_devicetest-26.0.0.500.dist-info/licenses/LICENSE` 原文，`METADATA` 的 `License-File` 指向该许可，未见 `License-Expression`。
+6.0.5.200 和 26.0.0.500 两个对照包中，名称含 license、notice 或 copyright 的文件均只有一份，与[仓内原文](../../vendor/native-video/xdevice-devicetest-LICENSE)逐字节相同。结合[打包规则和元数据](hypium-device-agent.md#可分发范围与后续验收)，可确认 1.1.3 随含 Apache-2.0 文本的包发布。两种交付动作的范围见[公开条款与设备复制](#公开条款与设备复制)。
 
 ## 离线复验
 

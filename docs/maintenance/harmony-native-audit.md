@@ -1,12 +1,39 @@
 # 鸿蒙原生资源交付核对
 
+## 项目方确认
+
+2026-12-13，项目方已另行确认下列交付方式获授权。本记录依据项目方对两项范围的明确答复，未独立查阅另行授权的文书。公开的 SDK 声明、归档许可和源码对照各自保留。第三方文件继续适用各自条款，桌面组合应用仍按 AGPL-3.0 分发。
+
+| 本次确认的文件 | 项目方确认的范围 | 证据与限制 |
+| --- | --- | --- |
+| 任务 C，OpenHarmony Toolchains 26.0.0.38 的 HDC 3.2.0f，Windows x64、macOS arm64 和 x64 | 从 SDK 拆出，含静态组件随桌面包分发，替换 libusb，在 macOS 上重签 HDC | [归档](../../vendor/harmony-host/sdk.json)及[成员](../../vendor/harmony-host/members.json)按 SHA-256 固定。[源码对照](hdc-distribution-provenance.md#api-26-原件与源码对照)未能独立复原供应方完整链接输入。原配 libusb 1.0.28 仅作准备输入，正式交付使用[单独核对的重建库](#主机-libusb-的声明与替换)。 |
+| 任务 D，华为云 xdevice-devicetest 26.0.0.500 的 ARM64 Hypium 1.1.3，含内嵌组件 | 拆出随桌面包分发，改名、复制到用户设备并加载 | [生产原件](hypium-provenance.md#生产-wheel-与交付资源复验)为 `uitestkit_sdk/uitest_agent_v1.1.3.so`，设备路径为 `/data/local/tmp/agent.so`。不含旧镜像 1.1.0 和 SDK JAR 中同名的其他构建。 |
+| 任务 D，同一 wheel 的[六个 ARM64 视频库](../../vendor/native-video/manifest.json)，含内嵌组件 | 拆出随桌面包分发，改名、复制到用户设备并加载 | 从 `native-video/` 逐个选择，设备路径为 `/data/local/tmp/scrcpy_harmony_<session>.so`。仅匹配清单中六个摘要。[离线 JAR](hoscrcpy-provenance.md#sdk-与桌面部署对照)可提供相同字节，未据此扩大到整个 JAR、wheel 或其他库。 |
+
+[分发核对](../../script/lib/harmony-redistribution.mjs)独立固定三份清单的原始字节摘要。下载源、版本或成员更新时复核上述范围，保留适用的许可原文，再更新对应清单及确认记录。仅更新[声明输入摘要](../../vendor/harmony-host/notice-inputs.json)不会继承原确认。构建声明只描述锁定版本的范围，安装审计另查实际交付文件。上游完整构建修订仍未独立复现。
+
+## 本轮交付复验
+
+Windows x64、Node 24.24.0，基线 `40f57e8c` 加本次改动。新增 [OpenHarmony 7.0 的 HDC 对照声明](../../vendor/harmony-host/hdc-sdk-reference-notices.txt)和[代理及六库的 musl 版权原文](../../vendor/native-video/hoscrcpy-musl-COPYRIGHT)。[生成器](../../script/lib/harmony-native-notices.mjs)保留早期共用原文及 Windows 专用线程库声明。[独立检查](../../script/lib/desktop-notice-check.mjs)逐段核对确认主体、范围、声明、来源、成员名及摘要。
+
+- **原件。** [HDC 核验](evidence/check-hdc-sdk-references.py)覆盖五份源码归档与六个缓存原件。[wheel 核验](../../script/verify-hypium-wheel.mjs)覆盖七个 ELF、许可及 METADATA 共九条 RECORD 和两处部署许可。[视频核验](hoscrcpy-provenance.md#启动代码与-protobuf-接口)覆盖同字节的 SDK 六库、37 份参考文件及十份许可。旧视频说明会被拒绝，运行 `npm run init` 或用固定 wheel 离线刷新。
+- **离线装配。** 在临时目录从三组 SDK 缓存恢复 HDC，复用生产代理与六库，逐目标暂存并核验。Windows 13 项匹配，报告 `maintainer-confirmed`，另四项经 libusb 专项核对通过，HDC 报告 3.2.0f。两种 macOS 各 14 项匹配，仍含 SDK 原配库，保持 `unverified`。在每个目标的暂存副本对 HDC 及七个 ELF 分别翻转偏移 4096 的一位，24 次均报对应路径有误，恢复后通过。
+- **声明。** `npm run check:desktop-notices` 对 Windows x64、macOS arm64 各核对 108 个包、227 个 ASAR 成员和 156 个解包成员。读回的 `THIRD_PARTY_NOTICES.txt` 的 SHA-256 分别为 `8895e4436aa9a052bc4cd5aa8ad01e5171b74df57905c118e7c8264c1c0c30a6`、`2be80e105073a94a9b8b3163124be3036b1e1119679792b5b7920bd108106d81`。
+- **回归。** `npm test` 应用测试 2,972 项通过，18 项跳过，Licia 两种模式各 606 项通过、4 项待运行。`npm run lint`、六份改动的生产脚本 ESLint 和独立只读复查通过。
+
+**历史安装证据。** [#371 的 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49118935998) 对应 `1a089076`，与合入提交 `40f57e8c` 的 Git 树相同。复读 [Windows 未签名安装与升级的三份报告](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49118935998/job/151096262252)和 [macOS arm64 临时签名的一份报告](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49118935998/job/151096262286)。各报告的 HDC 输入、代理与许可和六库共九项均与本次清单相符，Mac HDC 为 `signed-content`，四次均另验重建 libusb。当时的报告为 `unverified`，不含本次新增声明和确认逻辑。
+
+**正式发行待验。** 本机枚举未发现华为 USB 设备。仍需同一提交的 Windows x64 和 macOS arm64 正式签名成品，验证安装、升级、卸载、签名及 macOS 公证，核对安装后的声明和重建库，再验 USB、端口转发、代理控制、视频和断连恢复。
+
 ## 仓内文件核对
+
+以下保留各次核查时的结果，当前分发范围见[项目方确认](#项目方确认)。
 
 2026-12-13，基线 `f872aef9`。用 `git ls-files vendor/harmony-host vendor/native-video` 清点 [22 个跟踪文件](../../vendor/README.md#鸿蒙原生材料)。其中 9 个属于主机 libusb，另外 13 个为下载清单、校验值、说明和第三方声明。官方 HDC、SDK 原配库、Hypium 代理及六个视频库均在构建时取得。
 
 - **libusb 1.0.26。** 重取 [OpenHarmony 固定修订](https://github.com/openharmony/third_party_libusb/tree/db68b08abad0202c528766dc9eb9b8881d74e221)的 tar 包和两份配置头。仓内 ZIP 的 28 个 tar 成员和 2 个配置头逐字节一致，含与外置文件相同的 AUTHORS、COPYING。ZIP、脚本、说明和三份库的 SHA-256 均符合[清单](../../vendor/harmony-host/libusb/manifest.json)。[Windows 补丁复算](hdc-distribution-provenance.md#libusb-重建输入)包含修改者和日期。保留 LGPL-2.1-or-later 及配套材料。
 - **鸿蒙声明。** 对照[代理 cJSON](hypium-provenance.md#内嵌-cjson)和[视频库参考文件](../../vendor/native-video/embedded-reference-notices.txt)列出的 11 个固定修订，5 份不同的许可原文与对应 Git blob 一致。Windows x64、macOS arm64 和 x64 的 SDK 缓存各有两件原件，大小与摘要均匹配。按三个目标在内存中生成[鸿蒙声明](../../script/lib/harmony-native-notices.mjs)，逐份核对 Windows 的 8 份、各 Mac 目标的 7 份正文及六库摘要。Windows 额外包含 Winpthreads 对照声明。[桌面声明](../../script/lib/vendor-notices.mjs)中的 HDC libusb 专属段另与源码 ZIP 核对。
-- **验收边界。** HOScrcpy 的项目 MIT 文本保留上游未填的版权占位符。wheel 所附 Apache-2.0 和内嵌组件的参考许可均不足以单独确认各个 ELF 的授权范围。仍需核实 [SDK 拆分和重签](hdc-distribution-provenance.md#官方预编译-hdc)、[代理](hypium-provenance.md#生产代理的适用范围)及[六库](hoscrcpy-provenance.md#固定修订的许可对照)的实际构建输入、随包分发和设备复制。本轮未重新编译三库，也未验正式签名安装包或真机。
+- **验收边界。** HOScrcpy 的项目 MIT 文本保留上游未填的版权占位符。wheel 所附 Apache-2.0 和内嵌组件的参考许可均不足以单独确认各个 ELF 的授权范围。当时待核实 [SDK 拆分和重签](hdc-distribution-provenance.md#官方预编译-hdc)、[代理](hypium-provenance.md#生产代理的适用范围)及[六库](hoscrcpy-provenance.md#固定修订的许可对照)的实际构建输入、随包分发和设备复制。本轮未重新编译三库，也未验正式签名安装包或真机。
 
 Windows x64、Node 24.24.0。下列检查确认 HDC 3.2.0f、13 个资源逐项匹配、另 4 个 libusb 文件通过专项检查。报告保留 `redistribution: unverified`。在 Windows 常规临时目录运行测试，67 项通过，2 项因依赖 POSIX 权限或 C 编译环境跳过。
 
@@ -46,8 +73,8 @@ node --test test/android-usb-sources.test.cjs test/host-libusb.test.cjs test/dev
 
 | 验收项 | 本轮证据 | 待核实范围 |
 | --- | --- | --- |
-| [Hypium](hypium-provenance.md#内嵌-cjson) | 当前 wheel、缓存和暂存代理的 SHA-256 均以 `6a76d604` 开头。独立保留 wheel 许可，声明列出内嵌 cJSON 1.7.18 的版本参数及 MIT 原文。旧 ZIP 三个成员与两平台 dev.5 记录分别对照。 | wheel 的许可文件未逐项说明独立 ELF 及其内嵌材料的适用范围。需核准第三方随包分发与设备端复制。 |
-| [HOScrcpy](hoscrcpy-provenance.md#sdk-与桌面部署对照) | 六个 ELF 在固定 wheel、SDK JAR、准备目录及历史两平台记录中匹配。核对了两个客户端的单库选择、传输及协议证据，补入 gRPC、OpenHarmony 对照署名和 libc++ 许可。 | 仍需逐库构建输入、第三方材料及适用通知，确认拆出随桌面分发、改名及复制到手机的依据。 |
+| [Hypium](hypium-provenance.md#内嵌-cjson) | 当前 wheel、缓存和暂存代理的 SHA-256 均以 `6a76d604` 开头。独立保留 wheel 许可，声明列出内嵌 cJSON 1.7.18 的版本参数及 MIT 原文。旧 ZIP 三个成员与两平台 dev.5 记录分别对照。 | wheel 的许可文件未逐项说明独立 ELF 及其内嵌材料的适用范围。随包分发与设备复制后由[项目方确认](#项目方确认)。 |
+| [HOScrcpy](hoscrcpy-provenance.md#sdk-与桌面部署对照) | 六个 ELF 在固定 wheel、SDK JAR、准备目录及历史两平台记录中匹配。核对了两个客户端的单库选择、传输及协议证据，补入 gRPC、OpenHarmony 对照署名和 libc++ 许可。 | 精确构建输入尚未复原，拆出随包、改名、复制与加载已由[项目方确认](#项目方确认)。 |
 | 设备和应用 | 本机 HDC 3.2.0f 在独立回环端口 29841 返回 `[Empty]`，hdckit 枚举 0 台，已关闭该服务。未发现可用的 DevEco 模拟器。 | 未在本提交运行模拟器、真机或正式安装包。历史 [1.1.3 模拟器](hypium-device-agent.md#arm64-113-在-uitest-6023-上的实测)及[视频真机](native-video-deployment.md)结果各限于原记录的版本和设备。 |
 
 ### 原件与回放
@@ -122,7 +149,9 @@ node --test test/audit-harmony-native.test.cjs
 
 退出码 0 表示本次范围内的文件相符，1 表示发现差异或某项核对失败。这两种情况均输出 JSON。资源子目录不可读时，脚本将原因记入 `problems`，继续核对其余目录。HDC 原件能读取但摘要不符也返回 1。调用参数无效、资源根或基准读取失败时返回 2，仅向标准错误输出原因。基准包括 `--signed-hdc` 指定的原件，缺失、不可读、非常规文件或超过 16 MiB 均无法使用。
 
-检查 `problems` 和 `files` 获取差异路径、原因和实际摘要。`archivePins` 记录预期 ZIP、默认 wheel 及离线 SDK 的 URL 和摘要。六个视频库的 `source` 和 `sdkSource` 分别列出两个来源中的路径。仅凭最终字节无法区分本次使用的归档。审计脚本不下载、解压、运行 HDC 或写入被验文件。`redistribution` 始终为 `unverified`。
+检查 `problems` 和 `files` 获取差异路径、原因和实际摘要。`archivePins` 记录预期 ZIP、默认 wheel 及离线 SDK 的 URL 和摘要。六个视频库的 `source` 和 `sdkSource` 分别列出两个来源中的路径。仅凭最终字节无法区分本次使用的归档。审计脚本不下载、解压、运行 HDC 或写入被验文件。
+
+`ok` 表示资源检查结果。`redistribution` 仅描述 `redistributionScope` 指定的 HDC、代理与视频六库。归档和清单符合[确认范围](#项目方确认)、实际资源无错误且使用重建库布局时，返回 `maintainer-confirmed`。未换库的 macOS 暂存、清单更换或资源核验不通过时，返回 `unverified`。重建 libusb 与三份配套材料在这里仅检查文件名与类型，仍须另跑 `script/check-host-libusb.mjs`。
 
 ## 比对边界
 

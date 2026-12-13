@@ -73,10 +73,12 @@ function fixture(t) {
     'vendor/harmony-host/libusb-COPYING',
     'vendor/harmony-host/sdk.json',
     'vendor/harmony-host/sdk-notices.txt',
+    'vendor/harmony-host/hdc-sdk-reference-notices.txt',
     'vendor/harmony-host/hdc-reference-notices.txt',
     'vendor/harmony-host/hdc-winpthreads-reference.txt',
     'vendor/harmony-host/hypium-cjson-LICENSE',
     'vendor/native-video/embedded-reference-notices.txt',
+    'vendor/native-video/hoscrcpy-musl-COPYRIGHT',
     'vendor/native-video/xdevice-devicetest-LICENSE',
     'src/renderer/icon/LICENSE',
     'node_modules/usb/libusb/libusb/version.h',
@@ -261,6 +263,7 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.ok(notices.includes(fs.readFileSync('vendor/packages/hdckit/LICENSE', 'utf8')))
   assert.ok(notices.includes('Source commit: ' + hdckit.gitHead))
   for (const file of ['harmony-host/sdk-notices.txt', 'harmony-host/hdc-reference-notices.txt', 'native-video/embedded-reference-notices.txt',
+    'harmony-host/hdc-sdk-reference-notices.txt', 'native-video/hoscrcpy-musl-COPYRIGHT',
     'harmony-host/hypium-cjson-LICENSE', 'native-video/xdevice-devicetest-LICENSE']) {
     assert.ok(Buffer.from(notices).includes(fs.readFileSync(path.join(f.root, 'vendor', file))), file)
   }
@@ -413,7 +416,7 @@ test('Harmony notices bind the reviewed references to each target and the exact 
     assert.ok(notices.includes(members[agent.sha256]['uitest_agent_v1.1.3.so']))
     const agentSection = notices.slice(notices.indexOf('Hypium UITest device agent')).split('='.repeat(72))[0]
     assert.ok(agentSection.includes('/data/local/tmp/agent.so'))
-    assert.match(agentSection, /Permission to redistribute this build and copy it to devices remains unverified/)
+    assert.match(agentSection, /Scrcpy Plus maintainer separately confirmed permission to extract and ship this agent/)
     assert.ok(agentSection.includes(fs.readFileSync('vendor/harmony-host/hypium-cjson-LICENSE', 'utf8')))
     assert.match(agentSection, /Copyright \(c\) 2009-2017 Dave Gamble and cJSON contributors/)
     assert.ok(agentSection.includes('devicetest/res/prototype/native/uitest_agent_v1.1.3.so'))
@@ -424,6 +427,9 @@ test('Harmony notices bind the reviewed references to each target and the exact 
     assert.ok(notices.includes('OpenHarmony SDK Toolchains 26.0.0.38 (API 26, Release) — HDC 3.2.0f'))
     assert.ok(notices.includes('toolchains/NOTICE.txt SHA-256 ' + hdc.noticeSha256))
     assert.ok(notices.includes(fs.readFileSync('vendor/harmony-host/sdk-notices.txt', 'utf8')))
+    assert.ok(notices.includes(fs.readFileSync('vendor/harmony-host/hdc-sdk-reference-notices.txt', 'utf8')))
+    assert.ok(notices.includes('libuv 1.52.0') && notices.includes('LZ4 1.10.0 library'))
+    assert.ok(notices.includes('libcrypto and libssl (OpenSSL 3.0.9)'))
     for (const [name, hash] of Object.entries(members[hdc.sha256])) {
       assert.ok(notices.includes('toolchains/' + name))
       assert.ok(notices.includes(hash))
@@ -431,7 +437,11 @@ test('Harmony notices bind the reviewed references to each target and the exact 
     assert.doesNotMatch(notices, /mirror executable|HDC reported 3\.1\./)
     assert.equal(notices.includes(fs.readFileSync('vendor/harmony-host/hdc-winpthreads-reference.txt', 'utf8')), platform === 'win32')
     assert.ok(notices.includes(fs.readFileSync('vendor/native-video/embedded-reference-notices.txt', 'utf8')))
-    assert.ok(notices.includes('Redistribution and re-signing rights remain unverified'))
+    assert.ok(notices.includes(fs.readFileSync('vendor/native-video/hoscrcpy-musl-COPYRIGHT', 'utf8')))
+    assert.ok(notices.includes('crt/linux/crtplus.c'))
+    assert.ok(notices.includes('distribute the extracted HDC with its static components, replace libusb and re-sign HDC on macOS'))
+    assert.ok(notices.includes('extract and ship these six libraries with their embedded components'))
+    assert.doesNotMatch(notices, /remain[s]? unverified/)
     assert.match(notices, /LLVM Exceptions to the Apache 2.0 License/)
     assert.ok(notices.includes('/data/local/tmp/scrcpy_harmony_<session>.so'))
     for (const lib of video.libraries) {
@@ -445,7 +455,11 @@ test('Harmony notices bind the reviewed references to each target and the exact 
 test('Harmony notices refuse changed manifests or references and a missing wheel license', async t => {
   const { harmonyNativeNotices } = await import('../script/lib/harmony-native-notices.mjs')
   const f = fixture(t)
+  const otherBuild = await harmonyNativeNotices(f.root)
+  assert.doesNotMatch(otherBuild, /maintainer separately confirmed/)
+  assert.match(otherBuild, /Redistribution and re-signing rights remain unverified/)
   for (const file of ['harmony-host/members.json', 'harmony-host/sdk.json', 'harmony-host/sdk-notices.txt',
+    'harmony-host/hdc-sdk-reference-notices.txt', 'native-video/hoscrcpy-musl-COPYRIGHT',
     'harmony-host/hdc-reference-notices.txt', 'harmony-host/hypium-cjson-LICENSE', 'native-video/README.md',
     'native-video/manifest.json', 'native-video/LICENSE', 'native-video/xdevice-devicetest-LICENSE',
     'native-video/embedded-reference-notices.txt']) {

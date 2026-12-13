@@ -6,6 +6,7 @@ import { lstat, readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { harmonyMembers } from './lib/harmony-host-resources.mjs'
+import { isReviewedHarmonyRelease } from './lib/harmony-redistribution.mjs'
 import { hostUsbInputs } from './lib/host-libusb.mjs'
 import { deviceArchives } from './resources.mjs'
 
@@ -148,7 +149,16 @@ export async function auditHarmonyNative(resources, target, { originalHdc, works
       }
     }
   }
-  return { target, archivePins, files, separateLibusbCheck, redistribution: 'unverified', problems, ok: !problems.length }
+  // Unsigned macOS staging still has SDK libusb 1.0.28. Only the delivery
+  // layout with the separate rebuild qualifies for the project confirmation.
+  const confirmed = !problems.length && separateLibusbCheck.length > 0 &&
+    await isReviewedHarmonyRelease(workspace, archivePins.hdc, archivePins.uitestkit_sdk)
+  return {
+    target, archivePins, files, separateLibusbCheck,
+    redistribution: confirmed ? 'maintainer-confirmed' : 'unverified',
+    redistributionScope: 'HDC including static components, Hypium and six video libraries including embedded components. Check rebuilt libusb separately.',
+    problems, ok: !problems.length,
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

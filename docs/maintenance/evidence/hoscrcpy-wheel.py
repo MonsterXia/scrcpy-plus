@@ -51,11 +51,36 @@ def sections(data):
     return result
 
 
-def inspect_library(data, grpc_headers):
+def check_build_markers(outer, functions, filename):
+    # These six ARM64 libraries have the same startup sections. Compare the
+    # complete sections, not occurrences of short instruction strings.
+    startup = bytes.fromhex("5f2403d5 fd7bbfa9 fd030091 fd7bc1a8 c0035fd6")
+    check(outer[".init"][2] == outer[".fini"][2] == startup, "AArch64 startup")
+    note = struct.pack("<III12sI", 12, 4, 1, b"OHOS", 1)
+    check(outer[".note.ohos.ident"][2] == note, "OHOS note")
+    check({b"__on_dlclose_late", b"__emutls_unregister_key"}.issubset(functions), "crtplus")
+    for source in (b"scrcpy_server_so.cpp", b"rpc_server.cpp", b"native_screen_encoder.cpp"):
+        check(b"_GLOBAL__sub_I_" + source in functions and b"[" + source + b":(" in outer[".rodata"][2],
+              source)
+
+    # Match an undefined dynamic symbol, independently of inline functions.
+    imports = {string(outer[".dynstr"][2], name)
+               for name, _, _, index, _, _ in struct.iter_unpack("<IBBHQQ", outer[".dynsym"][2])
+               if not index}
+    prefix = b"_ZN6google8protobuf8internal14UntypedMapBase"
+    clear = prefix + b"10ClearTableENS2_10ClearInputE"
+    impl = prefix + b"14ClearTableImplEb"
+    june = filename == "libscrcpy_server_unix_6.6-20260629.z.so"
+    check(imports & {clear, impl} == {impl if june else clear}, "Protobuf map ABI")
+
+
+def inspect_library(data, grpc_headers, filename):
     outer = sections(data)
     _, base, code = outer[".text"]
-    dynamic = struct.iter_unpack("<QQ", outer[".dynamic"][2])
+    dynamic = list(struct.iter_unpack("<QQ", outer[".dynamic"][2]))
     needed = {string(outer[".dynstr"][2], value).decode("ascii") for tag, value in dynamic if tag == 1}
+    soname = [string(outer[".dynstr"][2], value) for tag, value in dynamic if tag == 14]
+    check(soname == [b"libscrcpy_server.z.so"], "SONAME")
     mini = sections(lzma.decompress(outer[".gnu_debugdata"][2]))
     text_index, text_address, _ = mini[".text"]
     check(text_address == base, "mini ELF .text")
@@ -64,9 +89,9 @@ def inspect_library(data, grpc_headers):
         if (info & 15) != 2 or index != text_index or not size:  # STT_FUNC
             continue
         symbol = string(mini[".strtab"][2], name)
-        if symbol.startswith(PREFIXES + OHOS):
-            check(base <= value < value + size <= base + len(code), symbol)
-            functions.append(symbol)
+        check(base <= value < value + size <= base + len(code), symbol)
+        functions.append(symbol)
+    check_build_markers(outer, set(functions), filename)
     counts = [sum(name.startswith(prefix) for name in functions) for prefix in PREFIXES]
     rodata = outer[".rodata"][2]
     headers = set(re.findall(rb"\.\./\.\./\.\./third_party/grpc/include/grpcpp/([a-z_/]+\.h)\0", rodata))
@@ -90,7 +115,10 @@ def check_references(directory):
     path = Path(__file__).with_name("hoscrcpy-references.tsv")
     with path.open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream, delimiter="\t"))
-    check(len({item["file"] for item in rows}) == len(rows) == 27, "reference inventory")
+    check(len({item["file"] for item in rows}) == len(rows) == 37, "reference inventory")
+    musl = (VENDOR / "hoscrcpy-musl-COPYRIGHT").read_bytes()
+    check([item["sha256"] for item in rows if item["file"] == "musl-COPYRIGHT"] == [sha(musl)],
+          "musl COPYRIGHT")
     headers = {row["url"].split("/include/grpcpp/")[1].encode("ascii")
                for row in rows if row["file"].startswith("grpc-")}
     check(len(headers) == 14, "gRPC references")
@@ -111,6 +139,12 @@ def check_references(directory):
               b"OnMetaData(" in files["v7-audio-audio_capturer.h"], "callback comparison")
         check(b"_LIBCPP_VERSION 15004" in files["libcxx-include-__config"] and
               b"['LIBCXX_ABI_NAMESPACE'] = '__h'" in files["llvm-build-build.py"], "libc++ ABI reference")
+        check(b"void ClearTable(ClearInput input);" in files["protobuf-map.h"] and
+              b"void ClearTableImpl(bool reset);" in files["v7-protobuf-map.h"], "Protobuf map ABI references")
+        check(b"__on_dlclose_late" in files["musl-crtplus.c"] and
+              b"__emutls_unregister_key" in files["musl-crtplus.c"] and
+              files["musl-crti.s"].count(b"hint #34") == 2 and
+              b"hint #34" not in files["musl-ported-crti.s"], "musl startup references")
         print(len(rows), "OpenHarmony reference files matched")
     return headers
 
@@ -191,7 +225,7 @@ def main():
             selected[name] = content
             if args.resources:
                 check(content == (args.resources / "native-video" / name).read_bytes(), name)
-            counts, dependencies[name], build_id = inspect_library(content, headers)
+            counts, dependencies[name], build_id = inspect_library(content, headers, name)
             print(name, *counts, build_id)
     if args.sdk:
         check_sdk(args.sdk, manifest, descriptor, selected)

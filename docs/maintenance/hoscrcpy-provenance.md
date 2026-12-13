@@ -1,6 +1,8 @@
 # HOScrcpy 六库的华为云来源和内嵌组件
 
-2026-12-13。**可从固定 wheel 取出相同的六个文件。桌面再分发和向设备复制的授权范围仍待核实。** [清单](../../vendor/native-video/manifest.json)的 `wheel` 指向华为云，`libraries[].file` 锁定选取范围。原 `entry` 仍指向供离线使用的 [HOScrcpy SDK](hoscrcpy-device-libraries.md)。两处取得的 ELF 字节相同，[历史交叉核查](harmony-device-provenance.md)也比对过两平台交付摘要。本次重新取得 wheel 并静态复核本机六个资源，未安装 Python 包、加载 ELF 或在手机上运行。
+2026-12-13。[项目方确认](harmony-native-audit.md#项目方确认)已取得从 xdevice-devicetest 26.0.0.500 拆出六个 ARM64 视频库及其内嵌组件，随桌面包分发、改名、复制到用户设备并加载的授权。范围按[清单](../../vendor/native-video/manifest.json)的 `wheel` 和六项 `libraries[].file`、SHA-256 确定。未将授权扩大到其他版本、其余库或整个 SDK JAR。
+
+原 `entry` 仍指向供离线使用的 [HOScrcpy SDK](hoscrcpy-device-libraries.md)。两处取得的 ELF 字节相同，[历史交叉核查](harmony-device-provenance.md)也比对过两平台交付摘要。本次重新取得 wheel 与 SDK 并静态复核本机六个资源，未安装 Python 包、加载 ELF 或在手机上运行。
 
 ## 从发行索引到设备
 
@@ -35,12 +37,26 @@
 
 ### 头文件和内嵌函数
 
-以下为 `3833513d` 补查的 [27 份固定原件](evidence/hoscrcpy-references.tsv)。六项 GNU build ID 逐一对应[原件表](hoscrcpy-device-libraries.md#从发行附件到-elf)。各库的构建修订、定制补丁、适用 NOTICE 和完整链接输入仍缺原始记录。
+以下为 `3833513d` 补查的[清单前 27 份原件](evidence/hoscrcpy-references.tsv)。六项 GNU build ID 逐一对应[原件表](hoscrcpy-device-libraries.md#从发行附件到-elf)。各库的构建修订、定制补丁、适用 NOTICE 和完整链接输入仍缺原始记录。
 
 1. 每个库内 14 条 gRPC 头文件路径完全相同。逐一对照 OpenHarmony 6.1，7 份署 2015 年、6 份署 2018 年、[generic_serialize.h](https://github.com/openharmony/third_party_grpc/blob/441356345631d66b854fe037573e7fe1c0971e7f/include/grpcpp/impl/generic_serialize.h) 署 2024 年。本轮在声明中补入 2018 年和 2024 年两行署名。
 2. [OpenHarmony LLVM 参考修订](https://github.com/openharmony/third_party_llvm-project/blob/b7040c9fd2bce56bea2138cf7851f093e4bf3cce/README.OpenSource)注明 15.0.4。[构建分支](https://github.com/openharmony/third_party_llvm-project/blob/b7040c9fd2bce56bea2138cf7851f093e4bf3cce/llvm-build/build.py#L1724-L1731)的非 NDK 选项为 `__h`，NDK 为 `__n1`。[配置头](https://github.com/openharmony/third_party_llvm-project/blob/b7040c9fd2bce56bea2138cf7851f093e4bf3cce/libcxx/include/__config)中的版本号与 ABI 标记呼应。两处 libc++ 原文逐字节相同，已保存完整 [LLVM 许可及例外](https://github.com/llvm/llvm-project/blob/5c68a1cb123161b54b72ce90e7975d95a8eaf2a4/libcxx/LICENSE.TXT)。这里没有假设第三方取得并再分发预构建 ELF 已满足例外的编译条件。
 3. 每库均有 4 个 `OHOS` 工具类函数，涉及 [DelayedSingleton](https://github.com/openharmony/commonlibrary_c_utils/blob/7c84a35dbe2844ec9bf5375611f16a1251fa2ae0/base/include/singleton.h)、`sptr` 和 `Parcelable`，另有表中音频函数。三项 `Marshalling(Parcel&) const` 可与 [audio_info.h](https://gitcode.com/openharmony/multimedia_audio_framework/blob/dd7ec50e1412850c9e6fdf1fa0979c21e0508cc1/interfaces/inner_api/native/audiocommon/include/audio_info.h) 和同目录 `audio_stream_info.h` 的定义对照。六月的 6.6 另含 `AudioCapturerCallback::OnMetaData`，6.1 参考头中未见，见 [7.0 的默认实现](https://gitcode.com/openharmony/multimedia_audio_framework/blob/6932fa64335b8272ca4a59de7808ab0d6c9eae7a/interfaces/inner_api/native/audiocapturer/include/audio_capturer.h#L98)。这不能证明运行时启用了录音。
 4. 工具库和两版音频框架的 LICENSE 均为 10,173 字节，各加一个末尾 LF 即为随包 wheel 的 Apache 文本。声明复用该原文，分别列出参考头文件的版权行。通过符号归类的结果不能视作穷尽全部内嵌材料。
+
+### 启动代码与 Protobuf 接口
+
+六库的 `DT_SONAME` 都是 `libscrcpy_server.z.so`。在六个小型调试表的 `_GLOBAL__sub_I_` 函数与对应只读日志中均找到 `scrcpy_server_so.cpp`、`rpc_server.cpp`、`native_screen_encoder.cpp`。分别核对 [SDK 标签源码树](https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy/tree/cf6603b38586d457801ee93203e1a09a846b943e)、JAR 与 wheel，均未见这三份源码。文件名和符号可供追查构建输入，无法据此重建供应商原件。
+
+[参考清单末十项](evidence/hoscrcpy-references.tsv)固定了八份 musl 材料与两版 Protobuf 头文件。复核结果如下。
+
+| 观测项 | 六库结果 | 对照原件 |
+| --- | --- | --- |
+| ARM64 启动段 | 各库的 `.init` 与 `.fini` 均为相同的 20 字节，依次为 `hint #34`、保存帧指针及返回地址、设置帧指针、恢复和返回。`.note.ohos.ident` 共 28 字节，名称字段占 12 字节。 | [OpenHarmony 6.1 的 crti.s 与 crtn.s](https://github.com/openharmony/third_party_musl/tree/709d8c142ad46657808ca6d0e745b459e7781d53/crt/aarch64)及 [crtbrand.s](https://github.com/openharmony/third_party_musl/blob/709d8c142ad46657808ca6d0e745b459e7781d53/arch/generic/crtbrand.s)。[代理](hypium-provenance.md)对应另一组 16 和 21 字节的布局。 |
+| 退出函数 | 均有 `__on_dlclose_late` 和 `__emutls_unregister_key`。后者仅有返回指令，部分库在返回前另含 `hint #34`。 | [crt/linux/crtplus.c](https://github.com/openharmony/third_party_musl/blob/709d8c142ad46657808ca6d0e745b459e7781d53/crt/linux/crtplus.c)有空的弱定义，文件署 Huawei Device Co., Ltd. 2022，标注 Apache-2.0。 |
+| Protobuf 导入 | `6.6-20260629` 导入 `UntypedMapBase::ClearTableImpl(bool)`，另五库导入 `UntypedMapBase::ClearTable(ClearInput)`。 | 分别见 [7.0 map.h](https://github.com/openharmony/third_party_protobuf/blob/a29b13a02b382449aa3f1c70df787b46d4cc479a/src/google/protobuf/map.h#L434) 与 [6.1 map.h](https://github.com/openharmony/third_party_protobuf/blob/8a0d2657a2911676919c2fa110b09b020eb4f00f/src/google/protobuf/map.h#L800)。两版参考许可相同，导入差异不足以认定精确版本或特定设备加载失败的原因。 |
+
+[OpenHarmony 的版本说明](https://github.com/openharmony/third_party_musl/blob/709d8c142ad46657808ca6d0e745b459e7781d53/README.OpenSource)将 musl 标为 1.2.5。[保留的 COPYRIGHT](../../vendor/native-video/hoscrcpy-musl-COPYRIGHT)与上游该修订的 6,204 字节原文一致，包含 MIT 条款及部分启动文件的署名例外。另列 `crtplus.c` 的版权及 [Apache-2.0 原文](../../vendor/native-video/xdevice-devicetest-LICENSE)。这些对照仅涉及可能链接进 ELF 的启动代码，不能据此将设备端完整的动态 libc 计入随包材料。
 
 ## 固定修订的许可对照
 
@@ -53,11 +69,15 @@
 | [Protobuf 6.1](https://github.com/openharmony/third_party_protobuf/blob/8a0d2657a2911676919c2fa110b09b020eb4f00f/README.OpenSource) | [v29.4](https://github.com/protocolbuffers/protobuf/blob/1be1c9d0ea6efa2a25bd7b76186844d1669be78a/LICENSE) | BSD 三条款要求二进制分发保留版权、条件及免责声明。末段区分协议生成物与支持库。 |
 | [Protobuf 7.0](https://github.com/openharmony/third_party_protobuf/blob/a29b13a02b382449aa3f1c70df787b46d4cc479a/README.OpenSource) | [v33.5](https://github.com/protocolbuffers/protobuf/blob/b6f9284da830b69be787732ffdaa35049d20a088/LICENSE) | 说明文件写 Apache，实际 [LICENSE](https://github.com/openharmony/third_party_protobuf/blob/a29b13a02b382449aa3f1c70df787b46d4cc479a/LICENSE) 与上一行同为 1,732 字节且完全一致。两版共存一份原文。 |
 
-wheel 的 [Core Metadata 2.4](https://packaging.python.org/en/latest/specifications/core-metadata/#license-file-multiple-use) 中，`License-File` 列出许可相关文件路径。此包指向 [Apache-2.0 原文](../../vendor/native-video/xdevice-devicetest-LICENSE)，没有 `License-Expression`。[Apache-2.0 第 1、2、4 条](https://www.apache.org/licenses/LICENSE-2.0)允许按条件复制和分发其覆盖的作品，包括目标码。仍需核实六个预构建是否包含在获许可作品中，并确认内嵌材料的修订、适用通知以及桌面捆绑、向手机复制的覆盖范围。核实后按实际适用范围保留许可、版权和通知，对修改过的文件注明变更。当前资料不支持将六库改授 MIT。
+wheel 的 [Core Metadata 2.4](https://packaging.python.org/en/latest/specifications/core-metadata/#license-file-multiple-use) 中，`License-File` 列出许可相关文件路径。此包指向 [Apache-2.0 原文](../../vendor/native-video/xdevice-devicetest-LICENSE)，没有 `License-Expression`。[Apache-2.0 第 1、2、4 条](https://www.apache.org/licenses/LICENSE-2.0)允许按条件复制和分发其覆盖的作品，包括目标码。公开归档本身不足以单独确定六个 ELF 及所有内嵌组件的许可范围。拆分、交付和部署依据见[项目方确认](harmony-native-audit.md#项目方确认)。保留相应许可、署名和通知，六库未改授 MIT。
 
 ## 复验
 
-在仓库根用 PowerShell 取两个归档、十份许可原件和 27 份头文件及相关资料。Python 仅需标准库，不导入归档代码。可按需省略 `--resources`、`--sdk`、`--headers`、`--licenses` 对应的外部输入。只提供 wheel 时仍读取仓内清单，核对六个成员、协议和四段对照许可摘要。完整 RECORD、JAR 和历史交付对照另见[多归档复验](harmony-device-provenance.md#离线复验)。
+2026-12-13 在 Windows x64 重取两份归档、十份许可和 37 份参考文件，下述完整比对通过。另在内存中分别改变六月库的 SONAME、启动段、系统标记、Protobuf 导入和全部 `scrcpy_server_so.cpp` 日志标记，直接调用 ELF 检查函数，五例均被拒绝。仓内 musl 声明、参考 `crtplus.c` 和 7.0 的 `map.h` 分别改一位也被拒绝。
+
+在同一主机上用[声明生成函数](../../script/lib/harmony-native-notices.mjs)分别生成 Windows x64、macOS arm64 和 macOS x64 文本，逐一确认含六库摘要、HOScrcpy 和 wheel 许可、内嵌组件对照全文、musl 原文及 `crtplus.c` 署名。这里仅验证声明内容，未复验真机或正式安装包。
+
+在仓库根执行以下 PowerShell 命令。Python 仅需标准库，不导入归档代码。可按需省略 `--resources`、`--sdk`、`--headers`、`--licenses` 对应的外部输入。只提供 wheel 时仍读取仓内清单，核对六个成员、协议、启动段、Protobuf 导入及五份对照许可摘要。另见[生产 wheel 与交付资源复验](hypium-provenance.md#生产-wheel-与交付资源复验)和[多归档复验](harmony-device-provenance.md#离线复验)。
 
 ```powershell
 $folder = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N')))

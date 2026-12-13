@@ -19,7 +19,7 @@
 
 ## 授权及替代路径
 
-[固定标签的源码树](https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy/tree/cf6603b38586d457801ee93203e1a09a846b943e)提供 Java 客户端与 Web 示例。标签根 LICENSE 与[本项目保存的原文](../../vendor/native-video/LICENSE)逐字节一致，署名为 `Copyright (c) [year] [fullname]`。JAR 内 `META-INF/LICENSE.txt` 的对象为“Checker Framework qualifiers”。上述标签和本次核查的 SDK JAR 均缺少这六项对应的原生源文件、构建配方以及将发布者、签名方与各 ELF 复制、拆分和再分发权利关联的声明。开发者集成说明和证书身份可以追到具体供应链环节，原生二进制再分发授权仍待确认。
+[固定标签的源码树](https://gitcode.com/OpenHarmonyToolkitsPlaza/HOScrcpy/tree/cf6603b38586d457801ee93203e1a09a846b943e)提供 Java 客户端与 Web 示例。标签根 LICENSE 与[本项目保存的原文](../../vendor/native-video/LICENSE)逐字节一致，署名为 `Copyright (c) [year] [fullname]`。JAR 内 `META-INF/LICENSE.txt` 的对象为“Checker Framework qualifiers”。上述标签和本次核查的 SDK JAR 均缺少这六项对应的原生源文件、构建配方以及将发布者、签名方与各 ELF 复制、拆分和再分发权利关联的声明。开发者集成说明和证书身份可以追到具体供应链环节，当时未核准原生二进制再分发。当前六库的[项目方确认](harmony-native-audit.md#项目方确认)限于与华为云 wheel 逐字节匹配的成员。
 
 要保留现有自动部署，请权利人按清单哈希确认 Windows/macOS 桌面捆绑和向手机复制的许可范围、署名及第三方材料。另一条路径是在 MIT 候选包中排除六库，接入系统提供或可从明确授权源码构建的 H.264 后端。现有 JPEG 回退可保持基本画面，仍依赖独立核查的 UITest agent。H.264 等效验收需在无预装扩展的设备上验证首帧、持续画面、缩放、重连和清理，并复查两平台包和升级残留。既有[真机结果](native-video-deployment.md)只在一台设备上验证过六库中的四月版；此次保持运行时与打包行为。
 

@@ -53,6 +53,8 @@ GitHub Actions 的[跨作业缓存](../.github/actions/hdc-cache/action.yml)默�
 
 `npm run init` 从[华为云 xdevice-devicetest 26.0.0.500 wheel](../vendor/native-video/manifest.json)准备 ARM64 代理 `uitest_agent_v1.1.3.so` 和 `xdevice-devicetest-LICENSE`，写入 `resources/uitestkit_sdk`。先核对归档长度和 SHA-256，再逐项核对路径、长度和摘要。首次初始化将同一份下载交给视频准备器独立核验。HOScrcpy SDK 中同版本号的另一份代理不会被采用。
 
+已有完整 wheel 时，运行 `node script/verify-hypium-wheel.mjs <wheel> [resources]` 离线核验七个 ELF、元数据、许可和交付目录，默认检查仓库的 `resources`。视频说明等材料更新后重跑 `npm run init`，也可用 `node script/native-video-resources.mjs --archive <wheel>` 刷新视频目录。设备代理必须来自固定 wheel。更新 SDK 或设备归档时，按[项目方确认范围](maintenance/harmony-native-audit.md#项目方确认)重新核对分发依据。
+
 旧检出更新后请重跑 `npm run init`，单独使用投屏探针前还需 `npm run build:vendor`。下载或核验失败会保留原缓存，构建拒绝缺失或过期的资源。升级时只清理与旧 ZIP 原件相符的三项遗留文件。其他本地文件不进入随包目录。代理及视频库的来源、声明和离线回放见[设备组件复验](maintenance/harmony-native-audit.md#任务-d-设备组件复验)。
 
 ## 编译、检查与打包

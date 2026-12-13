@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-13，`40f57e8c` 加本地改动。按 [SDK Manager 与 OpenHarmony 7.0 源码](hdc-distribution-provenance.md#api-26-原件与源码对照)、[华为云生产 wheel](hypium-provenance.md#生产-wheel-与交付资源复验)、[HOScrcpy SDK 及源码对照](hoscrcpy-provenance.md#启动代码与-protobuf-接口)复查三份 HDC、ARM64 代理和六库。[项目方确认](harmony-native-audit.md#项目方确认)单列交付范围，[交付复验](harmony-native-audit.md#本轮交付复验)区分本地证据和 #371 的历史安装记录。
+
 2026-12-13，[源码主许可 PR #369](https://github.com/MonsterXia/scrcpy-plus/pull/369) 在[独立复审](https://github.com/MonsterXia/scrcpy-plus/pull/369#pullrequestreview-6319771681)和 [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49110711896) 通过后合入 [`aa9a812d`](https://github.com/MonsterXia/scrcpy-plus/commit/aa9a812d923f109c5e4c3b2aed3bf63bb83222e8)。审查提交与合入提交的 Git 树相同。GitHub 仓库和许可文件接口均识别为 MIT，核对过程见[公开源码验收](mit-runbook.md#源码与声明复验)。[源码范围与第三方索引](../../NOTICE.md)和[桌面发行验收](mit-runbook.md#里程碑二-桌面产品)分别维护。
 
 2026-12-13，源码候选基于 `f872aef9`。[根许可](../../LICENSE)采用仓内的 [MIT 正文](../../LICENSES/MIT.txt)，[公开索引](../../NOTICE.md)保留原有授权边界和独立署名。中英文 README 同步区分源码、第三方材料与桌面组合应用。切换前 [GitHub 仓库元数据](https://api.github.com/repos/MonsterXia/scrcpy-plus)返回 `Other` / `NOASSERTION`。进度见[源码验收](mit-runbook.md#里程碑一-公开源码)。

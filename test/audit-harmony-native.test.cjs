@@ -160,6 +160,40 @@ async function fixture(t, target, signed = false) {
   }
 }
 
+test('the separate USB check cannot take ownership of the HDC executable', async t => {
+  const { resources, audit } = await fixture(t, 'win32-x64')
+  const file = path.join(resources, '../vendor/harmony-host/libusb/manifest.json')
+  const usb = JSON.parse(await fs.readFile(file))
+  delete usb.materials['libusb-README.md']
+  usb.materials['hdc.exe'] = digest('substitute')
+  await fs.writeFile(file, JSON.stringify(usb))
+  await assert.rejects(audit(), /Unexpected rebuilt libusb inputs/)
+})
+
+test('project confirmation is limited to the reviewed HDC and device release manifests', async t => {
+  const { isReviewedHarmonyRelease } = await import('../script/lib/harmony-redistribution.mjs')
+  const { deviceArchives } = await import('../script/resources.mjs')
+  const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'harmony-scope-'))
+  t.after(() => fs.rm(workspace, { recursive: true, force: true }))
+  const files = ['vendor/harmony-host/sdk.json', 'vendor/harmony-host/members.json', 'vendor/native-video/manifest.json']
+  for (const file of files) {
+    await fs.mkdir(path.join(workspace, path.dirname(file)), { recursive: true })
+    await fs.copyFile(file, path.join(workspace, file))
+  }
+  const [hdc, agent] = deviceArchives('win32', 'x64')
+  const check = () => isReviewedHarmonyRelease(workspace, hdc, agent)
+  assert.equal(await check(), true)
+  assert.equal(await isReviewedHarmonyRelease(workspace, { ...hdc, sha256: digest('other sdk') }, agent), false)
+  assert.equal(await isReviewedHarmonyRelease(workspace, hdc, { ...agent, version: '1.1.0' }), false)
+  for (const file of files) {
+    const copy = path.join(workspace, file)
+    const changed = (await fs.readFile(copy, 'utf8')).replace(/[0-9a-f]{64}/, digest('new release'))
+    await fs.writeFile(copy, changed)
+    assert.equal(await check(), false, file)
+    await fs.copyFile(file, copy)
+  }
+})
+
 for (const target of ['darwin-arm64', 'darwin-x64', 'win32-x64']) {
   test(target + ' pairs each supplier file with its pin, leaving rebuilt USB to its own check', async t => {
     const { audit, resolve } = await fixture(t, target)

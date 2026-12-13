@@ -55,7 +55,7 @@
 
 2026-12-12 在 `c1078a43` 基线上重新取得当时的 Hypium ZIP、HOScrcpy SDK 及华为云 26.0.0.500 wheel。复核三个归档的 SHA-256、ZIP 全部三个成员、wheel 的 74 条 RECORD、SDK 和 wheel 中六个视频库与本机缓存的逐字节一致性。保留了[wheel 许可原件](../../vendor/native-video/xdevice-devicetest-LICENSE)的全部 10,174 字节，摘要见上文。此次只复核上述三个设备端归档，18 份归档的历史结论见前文。
 
-[构建](../../script/build.mjs)将[鸿蒙声明](../../script/lib/harmony-native-notices.mjs)合入 `dist/THIRD_PARTY_NOTICES.txt`。[封装器](../../script/pack.mjs)把该文件置于桌面 `app.asar` 根目录，[安装烟测](../../script/smoke-app.mjs)核对整份声明。内容分别列出[主机工具](hdc-distribution-provenance.md#镜像里的目标文件与随包声明)、生产代理、SDK 与六个库的来源和完整摘要，以及 HOScrcpy 项目和 wheel 的原始许可及适用范围。代理段落列出 wheel 内成员、部署位置和待确认的授权范围。构建不会随包引入 JAR、wheel，仅复制经过校验的成员和声明。
+[构建](../../script/build.mjs)将[鸿蒙声明](../../script/lib/harmony-native-notices.mjs)合入 `dist/THIRD_PARTY_NOTICES.txt`。[封装器](../../script/pack.mjs)把该文件置于桌面 `app.asar` 根目录，[安装烟测](../../script/smoke-app.mjs)核对整份声明。内容分别列出[主机工具](hdc-distribution-provenance.md#api-26-原件与源码对照)、生产代理、SDK 与六个库的来源和完整摘要，以及 HOScrcpy 项目和 wheel 的原始许可及适用范围。代理段落列出 wheel 内成员、部署位置和[项目方确认的授权范围](harmony-native-audit.md#项目方确认)。构建不会随包引入 JAR、wheel，仅复制经过校验的成员和声明。
 
 更新原生包时先复核对应来源，再同步[声明输入摘要](../../vendor/harmony-host/notice-inputs.json)。生成器会拒绝已变更的成员清单、视频清单、HDC 参考材料、HOScrcpy 许可或 wheel 许可。[构建测试](../../test/build.test.cjs)包括三目标声明、变更与缺件检验。Windows x64 上用 Node 22.21.1 跑 `build`、`audit-harmony-native`、`native-video-archive`、`native-video-resources` 和 `host-libusb` 五组测试，沙箱的符号链接和临时目录限制触发失败，沙箱外重跑 29 项通过，2 项需要 POSIX。另用 `@electron/asar` 将三种目标各自生成的整份声明写入临时归档，解出后逐字节一致。正式安装包、签名、升级、真机和分发授权均须另验。
 
