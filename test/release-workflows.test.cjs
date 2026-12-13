@@ -13,6 +13,19 @@ const workflow = name => config('workflows/' + name + '.yml')
 const byName = (steps, name) => steps.find(step => step.name === name)
 const uses = (steps, name) => steps.find(step => step.uses?.startsWith(name + '@'))
 
+test('HDC host checks cover SDK and rebuilt USB inputs but skip standalone notices and legacy pins', () => {
+  const { paths } = workflow('hdc-libusb').on.pull_request
+  const triggers = file => paths.some(pattern => path.posix.matchesGlob('vendor/harmony-host/' + file, pattern))
+  for (const file of [
+    'sdk.json', 'members.json', 'libusb/manifest.json', 'libusb/libusb-README.md',
+    'libusb/win-x64/libusb_shared.dll', 'libusb/mac-arm64/libusb_shared.dylib',
+  ]) assert.ok(triggers(file), file)
+  for (const file of [
+    'notice-inputs.json', 'sdk-notices.txt', 'hdc-sdk-reference-notices.txt',
+    'libusb-AUTHORS', 'libusb-COPYING', 'hypium-cjson-LICENSE', 'mirror-members.json',
+  ]) assert.ok(!triggers(file), file)
+})
+
 test('desktop builds restore only the optional HDC cache before verified initialization', () => {
   const [cache] = action('hdc-cache')
   assert.match(cache.uses, /^actions\/cache@[a-f0-9]{40}$/)
