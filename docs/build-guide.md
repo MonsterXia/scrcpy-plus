@@ -129,6 +129,8 @@ PR 和 `master` push 的 CI 会检查整次变更。若只改根目录的项目�
 
 包含其他文件的普通 PR 运行 `npm test`，合入后的 `master` CI 也运行 `lint`。发包前，从同仓库的 `codex/release-<版本>` 分支向 `master` 提交版本变更，确认 Windows x64 和 macOS arm64 打包、安装与启动检查实际通过。`-evidence` 和 `-operations` 分支按普通 PR 处理。手动 CI 始终运行单测和 lint，并按所选输入执行安装包验收。
 
+PR 修改 HDC 资源准备或校验脚本、缓存动作或[专项工作流](../.github/workflows/hdc-libusb.yml)时，会在 Windows 和 macOS 上验证 HDC 和 libusb。`vendor/harmony-host/` 下只有 `sdk.json`、`members.json` 和 `libusb/` 目录会触发这组检查。仅改许可声明或旧镜像清单时走常规 CI。`libusb/libusb-README.md` 参与摘要校验，仍会触发专项检查。
+
 打包检查在临时 runner 中安装并启动应用。Windows 安装器可能替换已有安装，`script/check-windows-install.ps1` 仅在 GitHub 托管 runner 上运行。macOS 验收会启动设备层并清理 HDC，须在隔离环境运行。正式发行使用手动 **Release Build**，验收后上传产物。签名、公证、互联网下载后的信任提示和真机功能分别验收。更多脚本与 CI 说明见[维护者参考](../.agents/skills/scrcpy-plus-project/references/development.md)。
 
 公开开发预发布时，按[预发布流程](../.agents/skills/scrcpy-plus-project/references/development.md#预发布流程)验证并发布 GitHub Release。版本说明及发布验收统一记录在[预发布归档](releases/prereleases.md)。

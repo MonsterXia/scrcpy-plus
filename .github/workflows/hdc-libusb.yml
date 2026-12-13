@@ -2,7 +2,9 @@ name: HDC host libusb
 on:
   pull_request:
     paths:
-      - 'vendor/harmony-host/**'
+      - 'vendor/harmony-host/sdk.json'
+      - 'vendor/harmony-host/members.json'
+      - 'vendor/harmony-host/libusb/**'
       - 'script/resources.mjs'
       - 'script/lib/pinned-zip.mjs'
       - 'script/lib/host-libusb.mjs'
