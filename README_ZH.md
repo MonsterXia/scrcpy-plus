@@ -1,5 +1,7 @@
 # Scrcpy Plus
 
+**源码主许可为 [MIT](LICENSE)**，覆盖 Scrcpy Plus 自有部分。桌面组合应用仍按 [AGPL-3.0](LICENSES/AGPL-3.0.txt) 分发。详见[授权范围与第三方声明](NOTICE.md)。
+
 当前 Plus 构建支持 Windows x64 和 macOS Apple Silicon（arm64）。不再支持 Intel Mac；已有 Intel 安装包仅作为历史发行附件保留。
 
 Scrcpy Plus 作为本项目的正式延续，仓库已迁移至 `MonsterXia/scrcpy-plus`，检查更新与问题反馈使用新地址。已有 Harmony 用户请手动安装 Plus，不提供自动配置迁移；已有 Plus 的配置与应用标识保持不变。保留全部发行历史，下方继承的鸿蒙文档描述历史版本。详见[迁移记录](docs/maintenance/scrcpy-plus-rename.md)。
@@ -28,7 +30,7 @@ Windows x64 和 Apple Silicon Mac 的预发布安装包可在 [GitHub Releases](
 
 **从 Harmony 切换到 Plus 时**，Plus 使用独立配置目录（macOS 为 `~/Library/Application Support/Scrcpy Plus`，Windows 为 `%APPDATA%\Scrcpy Plus`），需重新配置。已有 Plus 安装继续使用原 Plus 配置。
 
-![1.0.5 应用工作区，模拟数据](docs/design/1.0.5-evidence/applications-en-dark-compact-final.jpg)
+[1.0.5 应用工作区历史截图（模拟数据）](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/design/1.0.5-evidence/applications-en-dark-compact-final.jpg)
 
 ---
 
@@ -175,7 +177,9 @@ npm run pack -- --no-publish
 
 本项目基于 [liriliri/echo](https://github.com/liriliri/echo)，由 MonsterXia 独立维护，保留原作者 surunzi 的署名与上游提交历史。
 
-依照[根许可](LICENSE)，Scrcpy Plus 自有实现、独立 CLI/MCP、iOS 签名器主包及 [Zzzzzzzjk 在 #87 和 #109 中的原创贡献](docs/maintenance/external-contributions.md)采用 [MIT](LICENSES/MIT.txt)。桌面应用整体仍按 [AGPL-3.0](LICENSES/AGPL-3.0.txt) 分发。第三方依赖和图案保留各自条款。
+[MIT 许可](LICENSE)覆盖本项目有权授权的代码、测试、构建脚本和文档，包括独立 CLI/MCP 实现、iOS 签名器主包及 [Zzzzzzzjk 在 #87 和 #109 中的原创贡献](docs/maintenance/external-contributions.md)。[图标母版、正式图标、预览和截图](docs/maintenance/image-provenance.md)中的自有部分也适用 MIT。该许可不授予商标权。
+
+Echo 和其他第三方材料保留各自条款。[桌面包元数据](package.json)描述的是组合应用。再分发时请核对[组件索引](NOTICE.md)和相应版本的随包声明。
 
 核心依赖包括 [hdckit](https://github.com/liriliri/hdckit)（HDC 客户端）、[Luna](https://github.com/liriliri/luna)（UI 组件）和 [Licia](https://github.com/liriliri/licia)（工具库）。
 

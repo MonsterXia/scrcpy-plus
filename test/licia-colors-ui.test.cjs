@@ -303,3 +303,23 @@ test('parseHtml preserves callback order, raw text, attributes and malformed inp
   assert.throws(() => parse('text < broken', handlers), { message: 'Parse Error: < broken' })
   assert.deepEqual(events, [['text', 'text '], ['text', '']])
 })
+
+test('parseHtml distinguishes quoted delimiters from slashes in bare values', () => {
+  const parse = load('parseHtml')
+  const events = []
+  const handlers = {
+    start(...args) { events.push(args) },
+    end(name) { events.push(name) },
+  }
+  parse('<X @id="a>b" :flag a.b=\'\'/><b k=v/><i q="a\\"b" />', handlers)
+  assert.deepEqual(events, [
+    ['x', { '@id': 'a>b', ':flag': '', 'a.b': '' }, true],
+    ['b', { k: 'v/' }, false],
+    ['i', { q: 'a\\"b' }, true],
+    'b',
+  ])
+  assert.throws(() => parse('<x k=>', handlers), { message: 'Parse Error: <x k=>' })
+  assert.equal(events.length, 4)
+  parse('<x path="dir\\" class="active" />', handlers)
+  assert.deepEqual(events[4], ['x', { path: 'dir\\', class: 'active' }, true])
+})

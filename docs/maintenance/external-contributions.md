@@ -1,6 +1,6 @@
 # 两批历史贡献的 MIT 授权边界
 
-**2026-12-12，维护方确认已取得 [#87](https://github.com/MonsterXia/scrcpy-plus/pull/87) 和 [#109](https://github.com/MonsterXia/scrcpy-plus/pull/109) 两批原创贡献的 MIT 改授授权。** [根许可](../../LICENSE)及[随包声明](../../script/lib/vendor-notices.mjs)将这些原创贡献列入 [MIT](../../LICENSES/MIT.txt) 范围，保留 `Zzzzzzzjk` 署名。这两批贡献无需再为改授而重写。
+**2026-12-12，维护方确认已取得 [#87](https://github.com/MonsterXia/scrcpy-plus/pull/87) 和 [#109](https://github.com/MonsterXia/scrcpy-plus/pull/109) 两批原创贡献的 MIT 改授授权。** [根目录声明](../../NOTICE.md)及[随包声明](../../script/lib/vendor-notices.mjs)将这些原创贡献列入 [MIT](../../LICENSE) 范围，保留 `Zzzzzzzjk` 署名。这两批贡献无需再为改授而重写。
 
 授权依据为维护方在本次迁移中的确认。仓内未附授权原件，也未独立核验原件。授权范围限于两批贡献中的原创部分，不扩展到混合文件中的其他来源、导入的依赖、截图中的第三方素材或 Echo 上游。既有版本按其随附条款处理。
 
@@ -51,7 +51,15 @@
 | `docs/scrcpy-plus/evidence/` · `bcadc50f` | 118 | 118 | 116 |
 
 - Tango 和 scrcpy-server 的原路径仍在。分别保留各包 MIT 和服务端 Apache-2.0 材料，另核本仓改动和导入版本。`vendor/airplay` 的原路径均已移除。历史发行物按原版记录处理。
-- 82 张 PNG 和 34 份 JSON 仍与导入时一致。[#364](https://github.com/MonsterXia/scrcpy-plus/pull/364) 更新了 `dev1/build.log` 和 `mac-local/build.log`。截图中的图标和界面素材仍需分别溯源。
+- 在 `5756b8b7`，与导入时一致的 116 个文件包括 82 张 PNG 和 34 份 JSON。[#364](https://github.com/MonsterXia/scrcpy-plus/pull/364) 更新了 `dev1/build.log` 和 `mac-local/build.log`。
+
+### 旧版界面截图
+
+2026-12-13，以 `f872aef9` 为基线，从 [证据目录](../scrcpy-plus/evidence/)移除 `bcadc50f` 导入的 82 张旧版界面截图。用 `git ls-tree -r` 比对两个提交的路径和 blob，删除前再用 `git hash-object` 核对工作区内容。82 个路径对应 68 个不同的 blob，仓内其他路径未发现相同副本。
+
+首批清理时用 `git diff --name-status HEAD -- docs/scrcpy-plus/evidence` 核对删除清单，并逐文件核对保留内容与基线一致。79 份 JSON 均能解析，含导入时的 34 份。19 份日志、1 份 Markdown 和后续新增的 79 张 PNG 当时均保留。后续按[图像逐项复查结果](image-provenance.md)另移除其中 70 张工作台截图，保留 9 张模拟和状态设计图。
+
+[鸿蒙工具提示](../scrcpy-plus/evidence/harmony-tool-hint-2026-11-05/verification.json)和[多端投屏导航](../scrcpy-plus/evidence/multi-mirror-navigation-2026-11-05/verification.json)的 `visualReview` 字段保留当时查阅的 5 个文件名。原图可在 [`bcadc50f` 的证据目录](https://github.com/MonsterXia/scrcpy-plus/tree/bcadc50ff79a41721f9bde7e54325f356e81c5aa/docs/scrcpy-plus/evidence)中按对应 JSON 所在目录查阅。
 
 ## 复验和处置
 

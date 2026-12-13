@@ -2,6 +2,8 @@
 
 日期：2026-11-18。状态：用户已确认方案并授权正式制作；正式资源已替换源码中的旧图标，macOS 原生资源已接入打包。当前验证与边界见[维护记录](../../maintenance/app-brand-icon.md)。
 
+2026-12-13，维护方确认[矢量母版](../../../script/lib/app-icon-design.mjs)、[正式资源](../../../build/mac-icon/manifest.json)和本目录预览、验证图中的自有部分按 [MIT](../../../LICENSES/MIT.txt) 分发。保留商标权及第三方材料的原有条款。见[图像清单与授权范围](../../maintenance/image-provenance.md)。
+
 ## 正式资源
 
 - [正式三版与小尺寸对照](verification/formal-icons.png)，由真实矢量/PNG 资源渲染。

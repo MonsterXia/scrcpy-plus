@@ -4,6 +4,7 @@ vendor/** -text
 /LICENSE text eol=lf
 LICENSES/*.txt text eol=lf
 native/ios-sign/LICENSE text eol=lf
+native/ios-sign/forks/APPLE-CERTIFICATES.txt text eol=lf
 native/ios-sign/forks/*/LICENSE text eol=lf
 # Native resource notices retain their source CRLF bytes as well.
 vendor/native-video/** whitespace=cr-at-eol

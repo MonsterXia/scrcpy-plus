@@ -16,6 +16,8 @@ The Windows SDK's x64 Redist copy of d3dcompiler_47.dll has SHA-256 `f5c95e919b4
 
 ## Build inputs and a replaceable FFmpeg example
 
+[Patch notices](patch-notices.txt) retain the Electron MIT license, the original Chromium BUILD.gn attribution and the Chromium BSD terms for the context in Cheng Zhao's patch.
+
 The adjacent patch is the complete FFmpeg patch listed by this Electron revision. It sets the macOS library install name to `@loader_path/libffmpeg.dylib`. The Electron Framework target then changes its own dependency to `@rpath/libffmpeg.dylib` when assembling the app. Windows loads ffmpeg.dll from the runtime directory. On Windows, the upstream GN target generates ffmpeg.def from chromium/ffmpeg.sigs. The adjacent COPYING.LGPLv2.1 is from the pinned FFmpeg tree. [Electron patch series](https://github.com/electron/electron/tree/54f961b44b83e4ece81065ab60a182fd0c38c01e/patches/ffmpeg) · [FFmpeg build target](https://chromium.googlesource.com/chromium/third_party/ffmpeg/+/9db86ce5b5b454dfc96c435f9f0723012980c37f/BUILD.gn)
 
 For the vendor build, start from the pinned Electron checkout, sync its DEPS and patch series, and use its release GN arguments and the ffmpeg Ninja target. The prebuilt Electron ZIP also contains Chromium and other separate build targets. [Electron build instructions](https://github.com/electron/electron/blob/54f961b44b83e4ece81065ab60a182fd0c38c01e/docs/development/build-instructions-gn.md)

@@ -1,5 +1,21 @@
 # 鸿蒙原生资源交付核对
 
+## 仓内文件核对
+
+2026-12-13，基线 `f872aef9`。用 `git ls-files vendor/harmony-host vendor/native-video` 清点 [22 个跟踪文件](../../vendor/README.md#鸿蒙原生材料)。其中 9 个属于主机 libusb，另外 13 个为下载清单、校验值、说明和第三方声明。官方 HDC、SDK 原配库、Hypium 代理及六个视频库均在构建时取得。
+
+- **libusb 1.0.26。** 重取 [OpenHarmony 固定修订](https://github.com/openharmony/third_party_libusb/tree/db68b08abad0202c528766dc9eb9b8881d74e221)的 tar 包和两份配置头。仓内 ZIP 的 28 个 tar 成员和 2 个配置头逐字节一致，含与外置文件相同的 AUTHORS、COPYING。ZIP、脚本、说明和三份库的 SHA-256 均符合[清单](../../vendor/harmony-host/libusb/manifest.json)。[Windows 补丁复算](hdc-distribution-provenance.md#libusb-重建输入)包含修改者和日期。保留 LGPL-2.1-or-later 及配套材料。
+- **鸿蒙声明。** 对照[代理 cJSON](hypium-provenance.md#内嵌-cjson)和[视频库参考文件](../../vendor/native-video/embedded-reference-notices.txt)列出的 11 个固定修订，5 份不同的许可原文与对应 Git blob 一致。Windows x64、macOS arm64 和 x64 的 SDK 缓存各有两件原件，大小与摘要均匹配。按三个目标在内存中生成[鸿蒙声明](../../script/lib/harmony-native-notices.mjs)，逐份核对 Windows 的 8 份、各 Mac 目标的 7 份正文及六库摘要。Windows 额外包含 Winpthreads 对照声明。[桌面声明](../../script/lib/vendor-notices.mjs)中的 HDC libusb 专属段另与源码 ZIP 核对。
+- **验收边界。** HOScrcpy 的项目 MIT 文本保留上游未填的版权占位符。wheel 所附 Apache-2.0 和内嵌组件的参考许可均不足以单独确认各个 ELF 的授权范围。仍需核实 [SDK 拆分和重签](hdc-distribution-provenance.md#官方预编译-hdc)、[代理](hypium-provenance.md#生产代理的适用范围)及[六库](hoscrcpy-provenance.md#固定修订的许可对照)的实际构建输入、随包分发和设备复制。本轮未重新编译三库，也未验正式签名安装包或真机。
+
+Windows x64、Node 24.24.0。下列检查确认 HDC 3.2.0f、13 个资源逐项匹配、另 4 个 libusb 文件通过专项检查。报告保留 `redistribution: unverified`。在 Windows 常规临时目录运行测试，67 项通过，2 项因依赖 POSIX 权限或 C 编译环境跳过。
+
+```sh
+node script/check-host-libusb.mjs resources/hdc
+node script/audit-harmony-native.mjs resources win32-x64
+node --test test/host-libusb.test.cjs test/audit-harmony-native.test.cjs test/device-archive-preparation.test.cjs test/native-video-resources.test.cjs test/native-video-archive.test.cjs test/build.test.cjs test/release-pack.test.cjs
+```
+
 ## 主机 libusb 的声明与替换
 
 2026-12-13，基线 `10fcf956`。Windows 和显式签名的 macOS 包继续使用 [libusb 1.0.26](../../vendor/harmony-host/libusb/libusb-README.md) 及其配套源码。开发版 macOS 原装 SDK 用的是 1.0.28，本节不将 1.0.26 的材料用于后者。动态库替换及修改说明参照 [LGPL 2.1 第 2、4、6 条](../../vendor/harmony-host/libusb-COPYING)，HDC 可执行文件和 SDK 的授权仍按[上游核查](hdc-distribution-provenance.md#官方预编译-hdc)单独跟进。

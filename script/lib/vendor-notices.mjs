@@ -131,7 +131,7 @@ export async function vendorNotices(root, inventory, groups) {
   sections.push('Desktop delivery ' + inventory.target + '\n' +
     'Node built-ins and Electron APIs are supplied by Electron ' + inventory.electron +
     '. See LICENSE.electron.txt, LICENSES.chromium.html and electron-runtime/.\n' +
-    'Application icon artwork: Scrcpy Plus (build/mac-icon/manifest.json). No separate trademark permission is implied.\n' +
+    'Application icon artwork: Scrcpy Plus (MIT, build/mac-icon/manifest.json). No trademark rights are granted.\n' +
     'UI icon masks, SVG files and default icon: src/renderer/icon/LICENSE (Scrcpy Plus MIT text above).')
   for (const { pkg, texts } of groups) {
     const [[primary, license], ...rest] = Object.entries(texts)

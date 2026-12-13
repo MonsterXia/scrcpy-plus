@@ -2,12 +2,12 @@
 
 ## MIT 主许可迁移（2026-12-13）
 
-**自有实现已采用 MIT，公开源码主许可和桌面发行仍分两步验收。** 截至[主干 `5756b8b7`](https://github.com/MonsterXia/scrcpy-plus/commit/5756b8b7a8ecfd0b4e1931d77f973f6259ea11a0)，[根许可](LICENSE)覆盖项目有权授权的代码、测试、脚本和文档，包括独立 CLI/MCP、iOS 签名器主包和 [#87、#109 的原创贡献](docs/maintenance/external-contributions.md)。Echo 等上游材料保留原条款。桌面组合应用继续按 AGPL-3.0 分发。
+**源码主许可为 [MIT](LICENSE)，桌面组合应用仍按 [AGPL-3.0](LICENSES/AGPL-3.0.txt) 分发。** [根目录声明](NOTICE.md)列出自有实现、[两批外部原创贡献](docs/maintenance/external-contributions.md)、图像与商标的授权范围，以及 Echo 等上游材料和第三方组件的适用条款。
 
 | 里程碑 | 本轮已验证 | 下一步 |
 | --- | --- | --- |
-| [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | [任务 A](docs/maintenance/electron-share-review.md) 已合入。集成后复查 4,177 个文件，70 条片段匹配与 A 合入时一致。 | 优先核对 82 张历史截图中的第三方元素、品牌母版、签名器内的 Apple 证书及仓内第三方材料。逐项记录保留依据、替换或移除结果，再复核公开声明。 |
-| [二、完整桌面产品发行](docs/maintenance/mit-runbook.md#里程碑二-桌面产品) | [任务 B](docs/maintenance/desktop-notices.md#主干集成复验) 已补齐三项声明，Windows 主机上两种目标的隔离 ASAR 均通过。C、D、F 的来源与交付改动已合入。 | 核准二进制拆分、重签和设备复制范围，补齐任务 E 的 WDA 与 Apple 材料。用同一提交的 Windows x64、macOS arm64 安装包及 CLI tgz 做[发行验收](docs/maintenance/mit-runbook.md#mit-发行收口)。 |
+| [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | 已统一中英文 README、[根许可](LICENSE)及[第三方索引](NOTICE.md)。已核对[品牌母版与图像](docs/maintenance/image-provenance.md)，两批移除 213 张历史截图，JSON 和测试日志保留。[历史源码复查](docs/maintenance/echo-migration.md#公开源码候选复查)和[共享片段与构建验证](docs/maintenance/mit-runbook.md#源码与声明复验)已完成。[libusb 源码、三份重建库和鸿蒙声明](docs/maintenance/harmony-native-audit.md#仓内文件核对)已核对。[两张 Apple 公共证书的四份副本](docs/maintenance/ios-signing-migration.md#apple-公共证书)已核对并单独声明，维护方已确认源码、重链接包和桌面成品的再分发授权。[四项补充来源、其余源码和三份补丁](docs/maintenance/evidence/vendor-sources.md)已复核。 | 完成切换 PR 的独立审查与 CI，合入后复查 GitHub 许可识别。 |
+| [二、完整桌面产品发行](docs/maintenance/mit-runbook.md#里程碑二-桌面产品) | [任务 B](docs/maintenance/desktop-notices.md#主干集成复验) 已补齐三项声明，Windows 主机上两种目标的隔离 ASAR 均通过。C、D、F 的来源与交付改动已合入。 | 核准二进制拆分、重签和设备复制范围，补齐任务 E 的 WDA 及其 Apple 材料。用同一提交的 Windows x64、macOS arm64 安装包及 CLI tgz 做[发行验收](docs/maintenance/mit-runbook.md#mit-发行收口)，复核签名器声明和重链接附件。 |
 
 [六项任务](docs/maintenance/mit-runbook.md#六项并行任务)列出剩余工作。[交接记录](docs/maintenance/mit-runbook.md#交接记录)列出 #362 至 #367 的独立审查、合入提交和主干 CI。
 

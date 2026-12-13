@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: MIT
-"""Review the committed source tree. Matches are leads, not license decisions."""
+"""Review a commit or --worktree. Matches are leads, not license decisions."""
 import csv
 import json
 import re
 import subprocess
 import sys
 from collections import defaultdict
+from pathlib import Path
 
 IMPORT = "3d0720b65ff2c9cfe3f507f88f0e0be1a0f021b2"
 PREFIX = "src/share/"
@@ -15,6 +16,17 @@ GUTTER = re.compile(r"^[ \t]*\d+ │ [┌└│ ]*", re.MULTILINE)
 
 
 def files(ref, *paths):
+    if ref == "--worktree":
+        listing = subprocess.check_output(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *paths]
+        )
+        for name in sorted(set(listing.split(b"\0")[:-1])):
+            path = Path(name.decode())
+            if path.is_symlink() or (path.exists() and not path.is_file()):
+                raise ValueError(f"Unreviewed worktree entry: {path}")
+            if path.is_file():
+                yield path.as_posix(), path.read_bytes()
+        return
     listing = subprocess.check_output(["git", "ls-tree", "-rz", ref, "--", *paths])
     with subprocess.Popen(["git", "cat-file", "--batch"], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE) as git:
@@ -81,10 +93,11 @@ def fragments(snapshot, candidate):
 
 
 def check(ref):
-    ref = subprocess.check_output(
-        ["git", "rev-parse", "--verify", "--end-of-options", ref + "^{commit}"],
-        text=True,
-    ).strip()
+    if ref != "--worktree":
+        ref = subprocess.check_output(
+            ["git", "rev-parse", "--verify", "--end-of-options", ref + "^{commit}"],
+            text=True,
+        ).strip()
     print("Candidate", ref)
     snapshot = {name.removeprefix(PREFIX): raw for name, raw in files(IMPORT, PREFIX)}
     current = {name.removeprefix(PREFIX): raw for name, raw in files(ref, PREFIX)}

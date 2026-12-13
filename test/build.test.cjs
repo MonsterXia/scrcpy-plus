@@ -214,6 +214,22 @@ function fixture(t) {
   }
 }
 
+test('source MIT grant preserves attribution and separates the desktop license', () => {
+  assert.deepEqual(fs.readFileSync('LICENSE'), fs.readFileSync('LICENSES/MIT.txt'))
+  const scope = fs.readFileSync('NOTICE.md', 'utf8').replace(/\s+/g, ' ')
+  assert.match(scope, /MIT License also covers the original contributions by Zzzzzzzjk in MonsterXia\/scrcpy-plus pull requests #87 and #109\./)
+  assert.ok(scope.includes('Echo by surunzi'))
+  assert.ok(scope.includes('No trademark rights are granted.'))
+  assert.equal(require('../package.json').license, 'AGPL-3.0')
+  assert.equal(sourceLock[''].license, 'AGPL-3.0')
+  for (const file of ['README.md', 'README_ZH.md']) {
+    const readme = fs.readFileSync(file, 'utf8')
+    for (const link of ['[MIT](LICENSE)', '](NOTICE.md)', '[AGPL-3.0](LICENSES/AGPL-3.0.txt)']) {
+      assert.ok(readme.includes(link), file + ' missing ' + link)
+    }
+  }
+})
+
 test('build prepares a runnable distribution without requiring a shell', (t) => {
   const f = fixture(t)
   fs.writeFileSync(path.join(f.root, 'resources/native-video/unused-sdk.jar'), 'do not ship')
@@ -255,6 +271,7 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
     assert.ok(hostUsbNotice.includes(fs.readFileSync(path.join(f.root, 'vendor/harmony-host', name), 'utf8')), name)
   }
   assert.ok(notices.includes('Echo by surunzi (AGPL-3.0)'))
+  assert.ok(notices.includes('Application icon artwork: Scrcpy Plus (MIT, build/mac-icon/manifest.json). No trademark rights are granted.'))
   for (const file of ['src/share/main/lib/updater.ts', 'src/share/renderer/lib/hooks.ts']) {
     assert.ok(notices.includes(file))
   }
@@ -268,9 +285,6 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.ok(contributions[0].includes('Third-party materials in these pull requests retain their own terms.'))
   const mit = fs.readFileSync(path.join(f.root, 'LICENSES/MIT.txt'), 'utf8')
   assert.ok(contributions[0].includes(mit))
-  const repositoryLicense = fs.readFileSync('LICENSE', 'utf8').replace(/\s+/g, ' ')
-  assert.match(repositoryLicense, /MIT License also covers the original contributions by Zzzzzzzjk in MonsterXia\/scrcpy-plus pull requests #87 and #109\./)
-  assert.ok(repositoryLicense.endsWith(mit.replace(/\s+/g, ' ')))
   assert.ok(notices.includes('The desktop distribution remains under AGPL-3.0'))
   for (const file of ['vendor/scrcpy-server/LICENSE', 'vendor/scrcpy-server/ATTRIBUTION.txt']) {
     assert.ok(notices.includes(file + '\n\n' + fs.readFileSync(file, 'utf8')))

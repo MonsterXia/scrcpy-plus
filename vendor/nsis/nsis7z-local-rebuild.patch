@@ -1,6 +1,11 @@
 --- a/CPP/Windows/Registry.cpp
 +++ b/CPP/Windows/Registry.cpp
-@@ -202,9 +202,10 @@
+@@ -1,3 +1,4 @@
++// Modified by Scrcpy Plus on 2026-12-10. Check registry reads before returning the boolean value.
+ // Windows/Registry.cpp
+ 
+ #include "StdAfx.h"
+@@ -202,9 +203,10 @@
  
  LONG CKey::QueryValue(LPCTSTR name, bool &value) throw()
  {
@@ -15,7 +20,12 @@
  
 --- a/CPP/Windows/Shell.cpp
 +++ b/CPP/Windows/Shell.cpp
-@@ -30,10 +30,7 @@
+@@ -1,3 +1,4 @@
++// Modified by Scrcpy Plus on 2026-12-10. Release shell items with CoTaskMemFree.
+ // Windows/Shell.cpp
+ 
+ #include "StdAfx.h"
+@@ -30,10 +31,7 @@
  {
    if (m_Object == NULL)
      return;
@@ -29,7 +39,14 @@
  
 --- a/CPP/7zip/Bundles/Nsis7z/Nsis7z.vcxproj
 +++ b/CPP/7zip/Bundles/Nsis7z/Nsis7z.vcxproj
-@@ -609,7 +609,6 @@
+@@ -1,5 +1,6 @@
+ ﻿<?xml version="1.0" encoding="utf-8"?>
+ <Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
++  <!-- Modified by Scrcpy Plus on 2026-12-10. Remove the stale IMyUnknown.h entry. -->
+   <ItemGroup Label="ProjectConfigurations">
+     <ProjectConfiguration Include="Debug Unicode|Win32">
+       <Configuration>Debug Unicode</Configuration>
+@@ -609,7 +610,6 @@
      <ClInclude Include="..\..\UI\Common\UpdatePair.h" />
      <ClInclude Include="..\..\UI\Common\UpdateProduce.h" />
      <ClInclude Include="..\..\ICoder.h" />
@@ -39,7 +56,14 @@
      <ClInclude Include="..\..\IStream.h" />
 --- a/CPP/7zip/Bundles/Nsis7z/Nsis7z.vcxproj.filters
 +++ b/CPP/7zip/Bundles/Nsis7z/Nsis7z.vcxproj.filters
-@@ -154,9 +154,6 @@
+@@ -1,5 +1,6 @@
+ ﻿<?xml version="1.0" encoding="utf-8"?>
+ <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
++  <!-- Modified by Scrcpy Plus on 2026-12-10. Remove the stale IMyUnknown.h filter entry. -->
+   <ItemGroup>
+     <Filter Include="NSIS">
+       <UniqueIdentifier>{62cceb8b-6d67-4e60-b5f8-1bff2e6abaeb}</UniqueIdentifier>
+@@ -154,9 +155,6 @@
        <Filter>CPP\Common</Filter>
      </ClInclude>
      <ClInclude Include="..\..\ICoder.h">
@@ -51,7 +75,9 @@
      <ClInclude Include="..\..\IPassword.h">
 --- a/CPP/7zip/UI/NSIS/UserInputUtils2.cpp
 +++ b/CPP/7zip/UI/NSIS/UserInputUtils2.cpp
-@@ -2,6 +2,7 @@
+@@ -1,7 +1,9 @@
++// Modified by Scrcpy Plus on 2026-12-10. Include the common header required by this build.
+ // UserInputUtils.cpp
  
  #include "StdAfx.h"
  
@@ -61,13 +87,14 @@
  
 --- a/CPP/7zip/Bundles/Nsis7z/nsis7z.cpp
 +++ b/CPP/7zip/Bundles/Nsis7z/nsis7z.cpp
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,6 @@
++// Modified by Scrcpy Plus on 2026-12-10. Update path buffers, progress and extraction error handling.
  #include "StdAfx.h"
 +#include "../../../Common/MyBuffer.h"
  
  #include "../../UI/NSIS/ExtractCallbackConsole.h"
  
-@@ -18,8 +19,10 @@
+@@ -18,8 +20,10 @@
  	HWND hwndDlg = FindWindowEx(g_hwndParent, NULL, TEXT("#32770"), NULL); \
  	g_hwndProgress = GetDlgItem(hwndDlg, IDC_PROGRESS); \
  	g_hwndText = GetDlgItem(hwndDlg, IDC_INTROTEXT); \
@@ -80,7 +107,7 @@
  	g_pluginExtra = extra; \
  
  #define EXTRACTFUNCEND } }
-@@ -40,7 +43,9 @@
+@@ -40,7 +44,9 @@
  int GetPercentComplete(UInt64 completedSize, UInt64 totalSize)
  {
  	const int nsisProgressMax = 30000;
@@ -91,7 +118,7 @@
  	if (val < 0) return 0;
  	if (val > nsisProgressMax) return nsisProgressMax;
  	return val;
-@@ -96,7 +101,7 @@
+@@ -96,7 +102,7 @@
  
  EXTRACTFUNC(Extract)
  {
@@ -100,7 +127,7 @@
  }
  EXTRACTFUNCEND
  
-@@ -104,7 +109,7 @@
+@@ -104,7 +110,7 @@
  {
  	g_sDetails = new TCHAR[string_size];
  	popstring(g_sDetails);
@@ -109,7 +136,7 @@
  	delete[] g_sDetails;
  }
  EXTRACTFUNCEND
-@@ -112,6 +117,6 @@
+@@ -112,7 +118,7 @@
  EXTRACTFUNC(ExtractWithCallback)
  {
  	g_progressCallback = popint();
@@ -117,16 +144,22 @@
 +	if (DoExtract(sArchive, outDir, true, true, (ExtractProgressHandler)CallbackProgressHandler) != 0) extra->exec_flags->exec_error = 1;
  }
  EXTRACTFUNCEND
+ 
 --- a/CPP/7zip/Bundles/Nsis7z/resource.rc
 +++ b/CPP/7zip/Bundles/Nsis7z/resource.rc
-@@ -8,5 +8,5 @@
+@@ -1,3 +1,4 @@
++// Modified by Scrcpy Plus on 2026-12-10. Use the Windows SDK resource header without MFC.
+ // Microsoft Visual C++ generated resource script.
+ //
+ #include "resource.h"
+@@ -8,5 +9,5 @@
  // Generated from the TEXTINCLUDE 2 resource.
  //
 -#include "afxres.h"
 +#include "winresrc.h"
  
  /////////////////////////////////////////////////////////////////////////////
-@@ -32,5 +32,5 @@
+@@ -32,5 +33,5 @@
  2 TEXTINCLUDE 
  BEGIN
 -    "#include ""afxres.h""\r\n"

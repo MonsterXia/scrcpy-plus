@@ -54,7 +54,7 @@
     "id": "bplist-parser@0.5.0",
     "resolution": "c3bfe8fe7915b924a28f3659243a81d0a93c53d891220d932f35706db7455ed4",
     "README.md#License": "ef5cff86df10e1799474cd73bbe77763ae91533e484906d00042558037ae75ba",
-    "vendor/desktop-notices/embedded/bplist-parser@0.5.0.txt": "676154045b3ff6d82b6a9f73d1762d74b288d656c64cd2ce83a5908b4f99ef7a"
+    "vendor/desktop-notices/embedded/bplist-parser@0.5.0.txt": "bb8477e559deb99c35dc06bea371be3c3d404108b6d4d7cac4badc77f8004cd1"
   },
   "node_modules/builder-util-runtime": {
     "id": "builder-util-runtime@9.7.0",
@@ -445,7 +445,8 @@
   "vendor/packages/licia": {
     "id": "licia@1.49.0",
     "resolution": "2e9d2b3fa5578784b1f532290465fa65a9ed88d49c353271f76ab2e02aa50ba6",
-    "LICENSE": "728c98457e88771aa0dd5124d5d21887e67760b26daa9b512ed20a9aae309c50"
+    "LICENSE": "728c98457e88771aa0dd5124d5d21887e67760b26daa9b512ed20a9aae309c50",
+    "vendor/desktop-notices/licia-lodash.txt": "4ed68a3932a6ed87a05f5715f713811cd136d719267b795e554b41589248822a"
   },
   "vendor/packages/luna-command-palette": {
     "id": "luna-command-palette@0.3.1",

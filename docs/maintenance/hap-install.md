@@ -43,7 +43,7 @@
 
 尝试 `hdc shell -b com.example.testhap pwd` 被设备返回 `Invalid bundle name` 拒绝，未写入沙箱标记。安装时间保持不变、更新时间增加证明未采用卸载重装；**应用数据内容是否保留未验证**，不能以时间戳代替数据验收。M1-3 的侧载名称已有本测试包证据，但仍使用默认图标；bilibili 离线图标与完整 M1-3 仍未完成。
 
-仅保留已过滤测试行的截图：[中文](hap-install/zh-CN-row.png)、[英文](hap-install/en-US-row.png)。未归档全屏、完整应用清单或原始日志。
+历史提交仅保留已过滤测试行的截图，见[中文](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/hap-install/zh-CN-row.png)、[英文](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/hap-install/en-US-row.png)。未归档全屏、完整应用清单或原始日志。
 
 ## 回归与复跑
 

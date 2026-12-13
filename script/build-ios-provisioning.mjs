@@ -71,6 +71,22 @@ inputDigest.update(JSON.stringify(signerSources))
 if (signerSources.LICENSE !== hash(await fs.readFile('LICENSES/MIT.txt'))) {
   throw Error('The iOS signer LICENSE does not match LICENSES/MIT.txt')
 }
+// Both forks ship in the source kit. Review a CA change with its attribution
+// before accepting a cached helper or a prepared release signer.
+const rootCA = 'b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024'
+const wwdrG3 = 'dcf21878c77f4198e4b4614f03d696d89c66c66008d4244e1b99161aac91601f'
+const appleNotice = 'forks/APPLE-CERTIFICATES.txt'
+for (const [file, digest] of Object.entries({
+  'forks/apple-codesign-quick/assets/AppleIncRootCertificate.cer': rootCA,
+  'forks/apple-codesign-quick/assets/AppleWWDRCAG3.cer': wwdrG3,
+  'forks/isideload/src/assets/apple_root.cer': rootCA,
+  'forks/isideload/src/assets/AppleWWDRCAG3.cer': wwdrG3,
+  [appleNotice]: '847aa8f50bf8759b258151419bc5b7f79d80fc7fc201674693bf17da15aa1c1b',
+})) {
+  if (signerSources[file] !== digest) throw Error('Review the Apple certificate input: ' + file)
+}
+const appleText = await fs.readFile('native/ios-sign/' + appleNotice, 'utf8')
+if (hash(appleText) !== signerSources[appleNotice]) throw Error('Apple certificate notice changed during build')
 // Include all pinned notice bytes so a cache hit needs no Cargo invocation.
 await hashInputDirectory('vendor/ios-usb-stream')
 // Verify the reviewed WDA materials even on cache hits. Emit the same bytes.
@@ -236,7 +252,7 @@ try {
   await fs.copyFile(ipa,path.join(output,'WDA.ipa'))
   run(vpy,['native/ios-device/notices.py',path.join(output,'THIRD_PARTY_NOTICES.txt')])
   let notices='\nScrcpy Plus USB services (usb_services.py, usb_rsd.py, usb_stream.py, developer_lockdown.py, rsd_session.py, xpc_values.py, xpc_transport.py, ddi_mount.py, ddi_images.py, image_service.py, ddi_ticket.py, cryptex_service.py, trace_record.py, web_inspection.py, instruments.py, core_launch.py, dtx_connection.py, dtx_archive.py, dtx_wire.py)\n'+await fs.readFile('LICENSES/MIT.txt','utf8')
-  notices += usbStreamNotices + signerNotices
+  notices += usbStreamNotices + '\n' + appleText + signerNotices
   notices += wda.text
   await fs.appendFile(path.join(output,'THIRD_PARTY_NOTICES.txt'),notices)
   const entries=await readIosProvisioningMembers(output)

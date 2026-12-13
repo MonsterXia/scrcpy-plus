@@ -1,0 +1,218 @@
+Licia browser and mini-program source references
+
+These credits cover six modules under vendor/packages/licia/src. The links
+pin the files used for comparison. Licia did not identify the precise
+upstream revisions used in its original adaptations. A source reference
+does not imply installation of the entire upstream package.
+
+1. cssPriority.ts — css-priority
+
+The six priority slots and list of eight pseudo-elements follow the
+css-priority algorithm. Licia tokenizes selectors with its own module.
+https://github.com/yibn2008/css-priority/blob/61eb2a548351a14035b093eaa667fc564441417c/src/index.js
+https://github.com/yibn2008/css-priority/blob/61eb2a548351a14035b093eaa667fc564441417c/LICENSE
+
+MIT License
+
+Copyright (c) 2017 Zoujie
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+2. easing.ts — jQuery UI Effects and Robert Penner's easing equations
+
+The module credits jQuery UI. Its power curves, bounce equation and
+in/out transformations correspond to the easing section of ui/effect.js.
+https://github.com/jquery/jquery-ui/blob/c6f1735249295bb37153861aa97e5b3e38d46b02/ui/effect.js
+https://github.com/jquery/jquery-ui/blob/c6f1735249295bb37153861aa97e5b3e38d46b02/LICENSE.txt
+
+Copyright jQuery Foundation and other contributors, https://jquery.org/
+
+This software consists of voluntary contributions made by many
+individuals. For exact contribution history, see the revision history
+available at https://github.com/jquery/jquery-ui
+
+The following license applies to all parts of this software except as
+documented below:
+
+====
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+====
+
+Copyright and related rights for sample code are waived via CC0. Sample
+code is defined as all source code contained within the demos directory.
+
+CC0: http://creativecommons.org/publicdomain/zero/1.0/
+
+====
+
+All files located in the node_modules and external directories are
+externally maintained libraries used by this software which have their
+own licenses; we recommend you read them, as their terms may differ from
+the terms above.
+
+jQuery UI credits Robert Penner for the easing equations. The author offers
+MIT and BSD options. The MIT option is reproduced here.
+https://robertpenner.com/easing_terms_of_use.html
+
+Copyright © 2001 Robert Penner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+3. highlight.ts — jQuery Litelighter
+
+The JavaScript token patterns and the HTML grammar reflect this project.
+https://github.com/trentrichardson/jQuery-Litelighter/blob/5d98d1373030e9b2b28272918ba18b5ba6e63b06/jquery-litelighter.js
+https://github.com/trentrichardson/jQuery-Litelighter/blob/5d98d1373030e9b2b28272918ba18b5ba6e63b06/README.md
+
+Copyright 2013 Trent Richardson
+
+You may use this project under MIT or GPL licenses.
+
+http://trentrichardson.com/Impromptu/GPL-LICENSE.txt
+
+http://trentrichardson.com/Impromptu/MIT-LICENSE.txt
+
+The MIT option applies here. The project's original link points to the
+author's Impromptu MIT license. The following reference copy comes from
+the author's repository. The 2013 Litelighter credit is retained above.
+https://github.com/trentrichardson/jQuery-Impromptu/blob/ef9596d302c2fa3fd7f789cdb192b12127934ee8/MIT-LICENSE.txt
+
+Copyright (c) 2009 Trent Richardson, http://trentrichardson.com/Impromptu/
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+4. parseHtml.ts — historical attribution only
+
+The former JavaScript module cited John Resig's HTML Parser. Resig's
+source credits Erik Arvidsson's Simple HTML Parser under the Mozilla
+Public License, without specifying a version in that header. This entry
+records the history of the former parser. It makes no MIT claim for that
+code and does not include either upstream implementation.
+https://github.com/MonsterXia/scrcpy-plus/blob/67104c23f0ac67e674566b475fffb1c94cb92437/vendor/packages/licia/src/parseHtml.js
+https://johnresig.com/blog/pure-javascript-html-parser/
+https://johnresig.com/files/htmlparser.js
+SHA-256 31c937afcbe7d7553efc045b5c7cac31093bbb2ade7e26d022c06a4ccdcc1a17
+http://erik.eae.net/simplehtmlparser/simplehtmlparser.js
+
+5. selector.ts — Sizzle
+
+Licia credits Sizzle for the selector expressions, including whitespace,
+identifier, attribute and pseudo-selector patterns.
+https://github.com/jquery/sizzle/blob/91642991770bd4e0d956ceedfb0398b3623d3b2a/src/sizzle.js
+https://github.com/jquery/sizzle/blob/91642991770bd4e0d956ceedfb0398b3623d3b2a/LICENSE.txt
+
+Copyright JS Foundation and other contributors, https://js.foundation/
+
+This software consists of voluntary contributions made by many
+individuals. For exact contribution history, see the revision history
+available at https://github.com/jquery/sizzle
+
+The following license applies to all parts of this software except as
+documented below:
+
+====
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+====
+
+All files located in the node_modules and external directories are
+externally maintained libraries used by this software which have their
+own licenses; we recommend you read them, as their terms may differ from
+the terms above.
+
+6. wx.ts — WePY
+
+The 34 names excluded from Promise wrapping match the noPromiseMethods
+list in WePY's app.js in the same order. The following material includes
+WePY's source notice and the complete MIT terms for its own code.
+The separate dependencies listed in WePY's license are outside this list.
+https://github.com/Tencent/wepy/blob/2640f31d01fab38d481e30ad0e813c557b3ae5f8/packages/wepy/src/app.js
+https://github.com/Tencent/wepy/blob/2640f31d01fab38d481e30ad0e813c557b3ae5f8/LICENSE
+
+Tencent is pleased to support the open source community by making WePY available.
+Copyright (C) 2017 THL A29 Limited, a Tencent company.  All rights reserved.
+If you have downloaded a copy of the WePY binary from Tencent, please note that the WePY binary is licensed under the MIT License.
+If you have downloaded a copy of the WePY source code from Tencent, please note that WePY source code is licensed under the MIT License, except for the third-party components listed below which are subject to different license terms.  Your integration of WePY into your own projects may require compliance with the MIT License, as well as the other licenses applicable to the third-party components included within WePY.
+A copy of the MIT License is included in this file.
+
+Terms of the MIT License:
+---------------------------------------------------
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

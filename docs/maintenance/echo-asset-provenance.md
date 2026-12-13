@@ -42,7 +42,7 @@
 
 | 历史材料 | 现在的来源与实测 |
 | --- | --- |
-| Echo 的 `build/icon.ico`、`build/icon.png` 和 `src/renderer/assets/icon.png` | `61e43b0a` 引入[品牌母版](../../script/lib/app-icon-design.mjs)。本次 17 项[原生与应用内资源](../../build/mac-icon/manifest.json)符合清单。三项旧图的摘要与[发行包取证](app-brand-icon.md#echo-来源与发行包读回)一致。品牌设计使用记录见[原稿](../design/scrcpy-plus-icon/README.md)，未见单独的 MIT 授权声明。 |
+| Echo 的 `build/icon.ico`、`build/icon.png` 和 `src/renderer/assets/icon.png` | `61e43b0a` 引入[品牌母版](../../script/lib/app-icon-design.mjs)。本次 17 项[原生与应用内资源](../../build/mac-icon/manifest.json)符合清单。三项旧图的摘要与[发行包取证](app-brand-icon.md#echo-来源与发行包读回)一致。品牌设计使用记录见[原稿](../design/scrcpy-plus-icon/README.md)，2026-12-13 维护方已确认[自有图标和母版的 MIT 范围](image-provenance.md)，不授予商标权。 |
 | icon-share 和 Echo 内嵌 WOFF | `970c9f0e` 换用独立绘制的 SVG。本次从生产 CSS 还原的 45 个掩模与当前 SVG 归一化后逐项相符。旧 WOFF 由 Echo 的 `src/renderer/icon.css` 解码，SHA-256 为 `e059ade12230a08e439b44466780d540a42b82917cf9b06179bc7cebb5d2b725`。 |
 | Echo 的 `default-icon.png` | 旧文件 SHA-256 为 `567c7c0c7a321ca180e010ad880f0f7519f6d351ac2b9665e2ee710e7cfe7778`。当前生产文件与[新 SVG](../../src/renderer/assets/default-icon.svg)逐字节相同。该图与上行 45 个图标、样式和生成器有明确的[组件 MIT 声明](../../src/renderer/icon/README.md)。 |
 | electron-share 的 MiSans-Regular.ttf | SHA-256 为 `6aa32ded55e110a95be10080e0c322f2382681cd581c5cbb24f4fd4ce96fbb08`。该字体已删除，Windows 改用系统字体。[既往多缩放实测](ui-assets-migration.md#验收与回退)记录了实际选用的字体。 |
@@ -108,4 +108,4 @@ git diff 3d0720b bd2aa676 -- src/share/renderer/lib/util.ts src/share/renderer/t
 
 确认隔离目录实际解析到 Vite 6.4.6 后，三路生产构建、上述映射复核和脚本定向 ESLint 均通过。主入口的 `renderedLength` 由首轮 436 变为 418，渲染入口为 57，分块文件名变化。两轮原行映射交集、未标记输入、45 个掩模、17 项品牌资源、12 个品牌路径、新默认图和旧素材检查结果一致。正式候选仍须读回两平台成品。
 
-工作区候选可用 `node script/audit-echo-assets.mjs --worktree` 重跑。对照[重写结果](echo-shared-runtime.md#后续与回退)，继续逐项核对剩余共享文件和品牌母版。保留 Echo、两个快照和设备品牌图案的历史记录。
+工作区候选可用 `node script/audit-echo-assets.mjs --worktree` 重跑。本批已复核[共享片段与生产输出](mit-runbook.md#源码与声明复验)及[品牌母版和保留图像](image-provenance.md)。保留 Echo、两个快照和设备品牌图案的历史记录。

@@ -1,0 +1,28 @@
+Apple public CA certificates in the Scrcpy Plus iOS signing helper
+================================================================
+
+These Apple Inc. certificates are separate from the licenses of the signer,
+isideload and apple-codesign-quick. Scrcpy Plus does not relicense them under
+MIT or LGPL. Apple retains its rights in the certificates. Use of Apple PKI
+and Apple services remains subject to the applicable Apple terms.
+
+Apple Root CA
+SHA-256 b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024
+https://www.apple.com/appleca/AppleIncRootCertificate.cer
+  forks/apple-codesign-quick/assets/AppleIncRootCertificate.cer
+  forks/isideload/src/assets/apple_root.cer
+
+Apple Worldwide Developer Relations Certification Authority G3
+SHA-256 dcf21878c77f4198e4b4614f03d696d89c66c66008d4244e1b99161aac91601f
+https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+  forks/apple-codesign-quick/assets/AppleWWDRCAG3.cer
+  forks/isideload/src/assets/AppleWWDRCAG3.cer
+
+Apple PKI and policies
+https://www.apple.com/certificateauthority/
+https://images.apple.com/certificateauthority/pdf/Apple_Certificate_Policy_v7.0.pdf
+https://images.apple.com/certificateauthority/pdf/Apple_WWDR_CPS_v3.0.pdf
+
+The two forks include the original DER bytes. Their upstream copies are at
+https://github.com/Dadoum/apple-crates/tree/91fad87099663252dec23e4b5332a8ca979986f4/apple-codesign-quick/assets
+https://github.com/nab138/isideload/tree/a733f536f4f24611a9971a62285bfbff869f92c9/isideload/src/assets

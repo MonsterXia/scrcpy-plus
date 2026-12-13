@@ -17,7 +17,7 @@
 - 键盘可进入列表、打开详情；Escape 关闭当前确认或详情并返回原控件。
 - “安装”选择 HAP，或将 HAP 拖入主窗口。安装刷新和部分应用信息读取失败会有状态反馈。
 
-![应用详情，模拟数据](design/1.0.5-evidence/applications-drawer-zh-light-simulated.jpg)
+[应用详情历史截图（模拟数据）](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/design/1.0.5-evidence/applications-drawer-zh-light-simulated.jpg)
 
 ## 设置与常用工具
 
@@ -25,7 +25,7 @@
 
 概览中的端口映射保留正向/反向及本地/设备端口含义，支持刷新和删除确认。遥控器提供电源、音量、方向、主界面、返回和最近应用按钮。截屏页将重新截图、导出及视图操作分组，支持保存、复制、旋转和缩放；旋转/缩放用于查看，原图导出语义不变。
 
-![设置，模拟设备](design/1.0.5-evidence/settings-zh-light-simulated.jpg)
+[设置历史截图（模拟设备）](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/design/1.0.5-evidence/settings-zh-light-simulated.jpg)
 
 ## 调试页面
 

@@ -1,7 +1,7 @@
 import { copyFile, mkdir } from 'node:fs/promises'
 import path from 'node:path'
 
-export const runtimeMaterials = ['SOURCES.md', 'COPYING.LGPLv2.1', 'link_with_loader_path.patch', 'rebuild-ffmpeg.sh']
+export const runtimeMaterials = ['SOURCES.md', 'COPYING.LGPLv2.1', 'link_with_loader_path.patch', 'patch-notices.txt', 'rebuild-ffmpeg.sh']
 
 export async function retainElectronNotices({ electronPlatformName, appOutDir, packager }) {
   if (!['darwin', 'win32'].includes(electronPlatformName)) return

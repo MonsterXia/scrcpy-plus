@@ -1,5 +1,7 @@
 # 本地依赖源码
 
+仓库源码的 MIT 适用范围及例外见[授权范围与第三方声明](../NOTICE.md)。本目录内的第三方材料按各自的许可和声明处理。
+
 [仓库结构](../docs/repository-guide.md) · [构建指南](../docs/build-guide.md) · [迁移验证记录](../docs/maintenance/dependency-sources.md)
 
 依赖源码迁移以 [v1.0.3](https://github.com/MonsterXia/scrcpy-harmony/releases/tag/v1.0.3) 为迁移前恢复节点，当时源码版本为 1.0.4-dev.0。迁移已包含在当前正式版 [v1.0.4](https://github.com/MonsterXia/scrcpy-harmony/releases/tag/v1.0.4) 中，发行验证及未补测范围见 [1.0.4 发行记录](../docs/releases/1.0.4.md)。
@@ -54,9 +56,25 @@ Licia 的 `cacheRequire` 为每份编译缓存附加包装源码、编译选项�
 
 `manifest.json` 记录 18 个包的版本、npm integrity、发布 gitHead、源码归档及导入文件的 SHA-256。Licia 的 `publishedFiles` 记录原 npm 产物哈希，`upstream/` 留存原生成规则供对照。本地构建输入和分批替换路径见[平台工具迁移记录](../docs/maintenance/licia-platform-migration.md)。HDC/Luna 从对应 TS/样式编译。`upstream-package.json` 是历史发布元数据，包内 `package.json` 定义实际构建使用的私有包入口。
 
-HDC、Licia、Luna 的 MIT 原文和作者信息保留在各包 LICENSE。两份共享源码按原固定提交内置；这些上游快照没有独立 LICENSE 文件，manifest 如实记录，不虚构 MIT 授权。应用本身继续保留 AGPL-3.0 和历史署名。应用发布元数据 author 为 MonsterXia；此变更不覆盖第三方作者。完整构建将 LICENSE 和汇总 THIRD_PARTY_NOTICES.txt 放入发行包。
+[hdckit 客户端](packages/hdckit/LICENSE)、Licia、Luna 的 MIT 原文和作者信息保留在各包 LICENSE。两份共享源码的原始快照没有独立 LICENSE 文件，来源见 manifest。桌面组合应用继续保留 AGPL-3.0 和历史署名。应用发布元数据 author 为 MonsterXia，不覆盖第三方作者。完整构建将 LICENSE 和汇总 THIRD_PARTY_NOTICES.txt 放入发行包。
 
 适配时记录修改动机和测试，更新本仓提交；manifest 的 importedFiles 代表首次导入原件，不要把本地修改冒充原始上游。升级上游时单独提交版本/来源变化、原件哈希和本地补丁差异，运行整个回归和三平台构建，禁止用上游最新分支覆盖当前源码。生成目录不提交，干净 npm ci 必须能够重建。
+
+## 源码与补充署名
+
+[源码核查记录](../docs/maintenance/evidence/vendor-sources.md)列出本地包、签名器、设备端源码以及[三份独立补丁](../docs/maintenance/evidence/source-patches.md)的版本、许可和核验方式。运行 `node docs/maintenance/evidence/check-vendor-sources.mjs` 可对照当前安装目录与仓内声明。
+
+- [桌面依赖](../docs/maintenance/desktop-notices.md#许可原文和待核事项)保留 mz、Microsoft、async-limiter、dd-plist 等补充署名和来源。
+- Licia 的历史来源另见 [Lodash](desktop-notices/licia-lodash.txt)、[工具函数](desktop-notices/licia-utilities.txt)和[浏览器及小程序模块](desktop-notices/licia-browser.txt)。桌面构建按实际使用的模块选择补充声明。
+- [Electron 补丁声明](electron-runtime/patch-notices.txt)随运行库材料保留。[Nsis7z 补丁](nsis/nsis7z-local-rebuild.patch)带逐文件说明，[WDA 补丁](ios-wda/session-ownership.patch)保留[上游许可](ios-wda/LICENSE)和[补充署名](ios-wda/source-attributions.txt)。
+
+## 鸿蒙原生材料
+
+| 范围 | 仓内材料与许可 |
+| --- | --- |
+| 主机 libusb 1.0.26 | Windows x64 和 macOS arm64、x64 的三份重建库及其源码保留 [LGPL-2.1-or-later](harmony-host/libusb-COPYING) 和[原作者署名](harmony-host/libusb-AUTHORS)。[源码 ZIP](harmony-host/libusb/libusb-source.zip)、[构建脚本及 Windows 补丁](harmony-host/libusb/rebuild-libusb.py)、[替换说明](harmony-host/libusb/libusb-README.md)和[摘要](harmony-host/libusb/manifest.json)一起保留。 |
+| HDC 与 SDK 原配库 | [SDK 声明](harmony-host/sdk-notices.txt)分别列出 HDC 的 Apache-2.0 和原配 libusb 1.0.28 的 LGPL 2.1。原配库与上述项目重建库版本不同。SDK 二进制在[准备资源](../script/resources.mjs)时取得。 |
+| Hypium 与 HOScrcpy | 仓内保存[设备资源来源](native-video/README.md)、[发行包许可](native-video/xdevice-devicetest-LICENSE)、[项目许可](native-video/LICENSE)、[cJSON 署名](harmony-host/hypium-cjson-LICENSE)和[内嵌组件对照声明](native-video/embedded-reference-notices.txt)。代理和六个视频库按清单取得，随包和设备部署范围见[鸿蒙核查记录](../docs/maintenance/harmony-native-audit.md#仓内文件核对)。 |
 
 ## 外部依赖边界
 
