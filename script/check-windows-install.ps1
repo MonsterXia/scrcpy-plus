@@ -11,13 +11,14 @@ $installer = (Resolve-Path "release/$($pkg.version)/$($pkg.productName)-$($pkg.v
 $installDir = Join-Path $env:RUNNER_TEMP ('Scrcpy Harmony Installed ' + [guid]::NewGuid())
 $executable = Join-Path $installDir "$($pkg.productName).exe"
 function Install-AtTestPath([string]$package, [string]$mode = 'currentuser', [string]$options = '') {
+  Write-Host "Installing $(Split-Path -Leaf $package) /$mode $options"
   $installerProcess = Start-Process -FilePath $package -ArgumentList "/S /$mode $options /D=$installDir" -WindowStyle Hidden -PassThru
   if (!$installerProcess.WaitForExit(120000)) {
     Stop-Process -Id $installerProcess.Id -Force
     throw 'NSIS installation timed out'
   }
   if ($installerProcess.ExitCode -ne 0) {
-    throw "NSIS installation failed: $($installerProcess.ExitCode)"
+    throw "NSIS installation failed: $($installerProcess.ExitCode) (/$mode $options)"
   }
   # Do not compare the historical upgrade baseline against current resource pins.
   if ($package -eq $installer) {

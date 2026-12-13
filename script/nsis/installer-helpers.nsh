@@ -39,8 +39,13 @@ Function ${ScrcpyFlagFunction}
     ${While} $2 > 1
       IntOp $2 $2 - 1
       IntOp $4 $4 + ${NSIS_PTR_SIZE}
+      ; argv entries point to NUL-terminated strings, not fixed-size arrays.
+      ; Use the bounded string copy from the locked multiUser.nsh template.
       System::Call '*$4(p .r6)'
-      System::Call '*$6(&w${NSIS_MAX_STRLEN} .r7)'
+      System::Call 'kernel32::lstrcpynW(w .r7, p r6, i ${NSIS_MAX_STRLEN})p.r8'
+      ${If} $8 P= 0
+        ${Break}
+      ${EndIf}
       ; Both installer and uninstaller directory arguments consume the tail.
       StrCpy $8 $7 3
       ${If} $8 == "/D="

@@ -25,6 +25,7 @@ try {
         "/DHEADERS=$headers" "/DHELPERS=$PSScriptRoot\nsis\installer-helpers.nsh" "$PSScriptRoot\nsis\stdutils-probe.nsi"
     if ($LASTEXITCODE -ne 0) { throw "makensis returned $LASTEXITCODE" }
     Invoke-HelperProbe '--updated /currentuser /D=C:\Path With Spaces'
+    Invoke-HelperProbe '/S /allusers  /D=C:\Fixture App With Spaces'
     Invoke-HelperProbe '--probe-edge --UpDaTeD=1 /CurrentUser --allusers-extra "--prefix=/allusers" /D=C:\Path --delete-app-data'
     Invoke-HelperProbe '--probe-edge --updated /currentuser _?=C:\Path --delete-app-data'
     Invoke-HelperProbe '--probe-flags /allusers --keep-shortcuts --no-desktop-shortcut --delete-app-data --force-run'

@@ -16,6 +16,26 @@ OutFile "${OUT}"
 
 Section
 !ifdef HELPERS
+  ; Exercise the same silent all-users arguments used by the hosted runner.
+  ; Read the flags repeatedly as the assisted installer does. No install actions.
+  ${StdUtils.GetAllParameters} $0 "0"
+  ${If} $0 == "/S /allusers  /D=C:\Fixture App With Spaces"
+    SetErrorLevel 25
+    StrCpy $8 0
+    ${While} $8 < 20
+      ${StdUtils.TestParameter} $R9 "allusers"
+      StrCmp $R9 "true" 0 failed
+      ${StdUtils.TestParameter} $R9 "updated"
+      StrCmp $R9 "false" 0 failed
+      ${StdUtils.TestParameter} $R9 "currentuser"
+      StrCmp $R9 "false" 0 failed
+      ${StdUtils.TestParameter} $R9 "force-run"
+      StrCmp $R9 "false" 0 failed
+      IntOp $8 $8 + 1
+    ${EndWhile}
+    SetErrorLevel 0
+    Goto failed
+  ${EndIf}
   ; Only the parent may request a launch. Its child just records the flag
   ; in the private probe directory and exits, even if arguments are lost.
   ${StdUtils.TestParameter} $0 "probe-child"

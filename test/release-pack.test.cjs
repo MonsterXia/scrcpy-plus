@@ -568,6 +568,10 @@ test('private NSIS templates replace StdUtils and both installer extraction path
     assert.ok(helpers.includes('!define StdUtils.' + op + ' "!insertmacro Scrcpy'))
   }
   assert.doesNotMatch(helpers, /StdUtils::/)
+  // CommandLineToArgvW supplies pointers to variable-length strings. An
+  // inline &wN array would read N characters even for a short /S argument.
+  assert.doesNotMatch(helpers, /\*\$\d+\(\s*&w/i)
+  assert.match(helpers, /lstrcpynW\(w \.r7, p r6, i \$\{NSIS_MAX_STRLEN\}\)/i)
   const script = fs.readFileSync(path.join(directory, 'extractAppPackage.nsh'), 'utf8')
   assert.doesNotMatch(script, /^ *Nsis7z::Extract/im)
   assert.equal((script.match(/scrcpy7z::Extract [^\n]+\n +\$\{If\} \$\{Errors\}\n +SetErrorLevel 1\n +Abort/g) ?? []).length, 2)

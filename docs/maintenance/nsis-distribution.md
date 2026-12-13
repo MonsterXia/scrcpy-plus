@@ -4,7 +4,7 @@
 
 2026-12-13，基线 `c4ee17fb`，本地工作树。新安装器和卸载器均不嵌入 StdUtils.dll，不采用下文的静态 CRT 试编版。对旧版的许可判断保持不变。仓内保留原始材料，`licenses/nsis` 排除五份 `StdUtils-*` 文件，保留与其他组件共用的 LGPL 原文。
 
-[私有模板](../../script/lib/nsis-shortcuts.mjs)引入[安装辅助脚本](../../script/nsis/installer-helpers.nsh)，只覆盖 app-builder-lib 26.15.3 离线向导实际使用的四个宏。安装和卸载参数按完整名称匹配，`/D=` 与 `_?=` 后的路径不解析为开关。分别用 [CommandLineToArgvW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-commandlinetoargvw) 和 [PathGetArgsW](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-pathgetargsw) 读取参数与原始尾部，用 NSIS FileFunc 取父目录。普通启动使用 ExecShell，提权内层交给 UAC 外层，直接以管理员运行时委托[桌面 Shell](https://devblogs.microsoft.com/oldnewthing/20131118-00/?p=2643)。若找不到桌面，返回失败并禁止改用管理员进程直接启动应用。更新 builder、引入在线安装或更改架构时须重验调用范围。
+[私有模板](../../script/lib/nsis-shortcuts.mjs)引入[安装辅助脚本](../../script/nsis/installer-helpers.nsh)，只覆盖 app-builder-lib 26.15.3 离线向导实际使用的四个宏。由新 `TestParameter` 宏处理的开关按完整名称匹配，上游直接调用 `GetOptions` 的路径保留原有解析行为。`/D=` 与 `_?=` 后的路径不解析为开关。分别用 [CommandLineToArgvW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-commandlinetoargvw) 和 [PathGetArgsW](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-pathgetargsw) 读取参数与原始尾部，用 NSIS FileFunc 取父目录。普通启动使用 ExecShell，提权内层交给 UAC 外层，直接以管理员运行时委托[桌面 Shell](https://devblogs.microsoft.com/oldnewthing/20131118-00/?p=2643)。若找不到桌面，返回失败并禁止改用管理员进程直接启动应用。更新 builder、引入在线安装或更改架构时须重验调用范围。
 
 用固定工具包的 makensis 和 nsis-resources 中的 x86-unicode 插件目录，在交互桌面运行无安装探针。省略 `-Desktop` 可只测参数与路径。
 
@@ -14,11 +14,13 @@ $env:NSISDIR = $nsisRoot
 python -B test/test_nsis_stdutils.py
 ```
 
-- 探针识别向导使用的七个开关 `updated`、`force-run`、`allusers`、`currentuser`、`keep-shortcuts`、`no-desktop-shortcut` 和 `delete-app-data`。带空格目录、大小写、等号值、前缀误匹配、两种目录尾部、栈和寄存器保持、父目录与空启动目标检查均通过。启动宏和直接桌面 Shell 两次只打开隐藏探针自身，子进程均收到 `--updated`。
-- Windows x64，Electron 45.0.0、electron-builder 26.15.3、NSIS 3.0.4.1、资源 3.4.1、7-Zip 26.01。用上述模板、生产解包钩子与重建的 `scrcpy7z.dll` 封装最小 Electron 样例。安装器 SHA-256 为 `23b6afac3e99e606e9481963fa5b153c0633e5a28ae47415639852af5a3bd59e`，内嵌卸载器为 `282262ee1b26f5b58c14e01632ed5b5433f1a3499aeb1ab4b86cdb207b6bab7e`，本次解压插件为 `cc91f5d7cdac175a08bc413b727a14693582efa2108cfc2b63d0b676b229dcf3`。
+- 探针识别向导使用的七个开关 `updated`、`force-run`、`allusers`、`currentuser`、`keep-shortcuts`、`no-desktop-shortcut` 和 `delete-app-data`。带空格目录、大小写、等号值、前缀误匹配、两种目录尾部、栈和寄存器保持、父目录与空启动目标检查均通过。启动宏和直接桌面 Shell 两次只打开隐藏探针自身，子进程均收到 `--updated`。针对 `/S /allusers` 和带空格的 `/D=` 路径连续检查 20 轮，均能区分安装范围和更新开关。另用临时 `.lnk` 复验两种启动路径，均能传入 `--updated`。
+- Windows x64，Electron 45.0.0、electron-builder 26.15.3、NSIS 3.0.4.1、资源 3.4.1、7-Zip 26.01。用上述模板、生产解包钩子与重建的 `scrcpy7z.dll` 封装最小 Electron 样例。安装器 SHA-256 为 `a2f48d2e255a49faa5f063b50f1d1e64d4d39e1fe22361dea089f77e80f19cf9`，内嵌卸载器为 `1420f1fbe4b344d22e83b73c7b8c6e86ba56065533e53142275c2665e4bb07e5`，本次解压插件为 `cc91f5d7cdac175a08bc413b727a14693582efa2108cfc2b63d0b676b229dcf3`。
 - [成品检查](../../script/check-nsis-package.py)通过两层 zlib x86 Unicode stub 及 5 + 4 个 DLL 摘要。两层共用 nsDialogs、nsExec、System 和 UAC，外层另有 scrcpy7z。内嵌 `app-64.7z` 和 `win-unpacked` 均无 StdUtils 与 [D3DCompiler](electron-runtime.md#windows-候选包使用系统-d3dcompiler)，13 份 NSIS 和 5 份 Electron 材料逐份一致。成品检查也会拒绝应用包内重新出现的 DLL 和旧插件附件。
 
 本机 Node 24.24.0 的 `npm test` 复跑通过，应用测试 2,968 项通过、18 项跳过，Licia 两种模式各 606 项通过、4 项待测。`npm run lint` 含国际化检查通过。首次全量运行的模拟安装目录不存在，现已改为[独立临时目录](../../test/audit-harmony-native.test.cjs)，并验证旧包允许、升级后拒绝根目录 D3DCompiler 或子目录 StdUtils 残留。
+
+[首次完整 Windows 验收](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49116545434/job/151089013947)在 `7b36c75a` 上通过 dev.5 升级、当前用户覆盖安装和卸载，随后全机安装异常退出。复核发现 [NSIS 3.04 的 `&wN` 结构字段](https://github.com/NSIS-Dev/nsis/blob/cf6265dd8e3647c183e4fbbc9b14ec80b7951817/Contrib/System/Source/System.c#L1340-L1386)按固定长度读取，而 [Windows 参数接口](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-commandlinetoargvw#remarks)只保证单个参数以空字符结尾。现按锁定版 `multiUser.nsh` 的做法限制字符串复制长度。日志没有故障调用栈，无法唯一归因。上方样例使用修正后的脚本。完整产品复验结果见 [PR #371](https://github.com/MonsterXia/scrcpy-plus/pull/371)。
 
 **待验**　对同一提交的完整产品，在一次性 GitHub 托管 Windows 运行器复验[安装、升级和卸载](../../script/check-windows-install.ps1)，覆盖 dev.5 残留、当前用户、所有用户、快捷方式和 Jump List。另在可交互环境验 UAC 取消、提权内外层交接、`--updated --force-run` 和直接以管理员运行后的用户身份。以上样例未执行产品安装或卸载。
 
