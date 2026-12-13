@@ -18,7 +18,8 @@ The combined desktop application remains under [AGPL-3.0](LICENSES/AGPL-3.0.txt)
 
 | Material · 材料 | Sources and terms · 来源与条款 |
 | --- | --- |
-| Echo, electron-share, icon-share | [Echo by surunzi](https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b) · [AGPL-3.0](LICENSES/AGPL-3.0.txt) · [Source manifest](vendor/manifest.json) · [Shared code review](docs/maintenance/electron-share-review.md) |
+| Echo | [Echo by surunzi](https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b) · [AGPL-3.0](LICENSES/AGPL-3.0.txt) · [Source manifest](vendor/manifest.json) |
+| electron-share, icon-share | The historical snapshots had no separate license files. 两份历史快照均无独立许可文件。[Origins](docs/maintenance/echo-migration.md#两个外部-gitlink-的来源核对) · [Code review](docs/maintenance/electron-share-review.md) · [Icon replacements](docs/maintenance/echo-asset-provenance.md) |
 | Icons and images · 图标与图像 | [Artwork and image inventory](docs/maintenance/image-provenance.md) · [UI icon license](src/renderer/icon/LICENSE) · [Historical material](docs/maintenance/echo-asset-provenance.md) |
 | JavaScript and desktop dependencies · 桌面依赖 | [Local packages and licenses](vendor/README.md) · [Adaptations and source credits](docs/maintenance/evidence/vendor-sources.md) · [Desktop notices](docs/maintenance/desktop-notices.md) |
 | Electron, NSIS, WebDriverAgent | [Patch sources and terms](docs/maintenance/evidence/source-patches.md) · [Electron](vendor/electron-runtime/SOURCES.md) · [NSIS](vendor/nsis/README.md) · [WebDriverAgent](vendor/ios-wda/LICENSE) |
