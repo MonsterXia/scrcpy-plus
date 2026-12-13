@@ -11,6 +11,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 UNINSTALLER = "Uninstall Scrcpy Plus.exe"
+PAYLOAD = "$PLUGINSDIR/app-64.7z"
 # Raw .text of the official 3.04 strlen_8192 Stubs/zlib-x86-unicode.
 STUB_CODE = "ce82fa2004645edaffdd8fd1f54321b03658763348fada9402003d62f0ddff6b"
 
@@ -48,10 +49,24 @@ def check_plugins(archive, output, expected, extra=()):
     check_stub(archive)
     subprocess.run([tool, "x", "-bd", "-y", f"-o{output}", str(archive),
                     "$PLUGINSDIR/*.dll", *extra], check=True, stdout=subprocess.DEVNULL)
-    actual = {file.name: digest(file) for file in (output / "$PLUGINSDIR").glob("*")}
+    actual = {file.name: digest(file) for file in (output / "$PLUGINSDIR").glob("*")
+              if file != output / PAYLOAD}
     if actual != expected:
         raise ValueError(f"{archive.name}: expected {expected}, found {actual}")
     print(f"{archive.name} {digest(archive)}: zlib x86 Unicode, {len(actual)} DLL hashes matched")
+
+
+def check_payload(archive):
+    # Inspect the final file table, including files added after Electron extraction.
+    tool = shutil.which("7zz") or shutil.which("7z")
+    listing = subprocess.check_output([tool, "l", "-ba", "-slt", "-sccUTF-8", str(archive)], encoding="utf-8")
+    names = {line[7:].replace("\\", "/").casefold() for line in listing.splitlines() if line.startswith("Path = ")}
+    if "scrcpy plus.exe" not in names:
+        raise ValueError("Missing Windows application in NSIS payload")
+    for name in names:
+        if name.split("/")[-1] in {"d3dcompiler_47.dll", "stdutils.dll"} or name.startswith("licenses/nsis/stdutils-"):
+            raise ValueError(f"Unexpected NSIS payload member: {name}")
+    print("Windows application payload excludes StdUtils and D3DCompiler")
 
 
 def check_installed(directory, embedded):
@@ -60,7 +75,8 @@ def check_installed(directory, embedded):
         raise ValueError("Installed uninstaller differs from the embedded executable")
     checked_in = ROOT / "vendor/nsis"
     notices = directory / "licenses/nsis"
-    expected = {file.name: digest(file) for file in checked_in.iterdir() if file.is_file()}
+    expected = {file.name: digest(file) for file in checked_in.iterdir()
+                if file.is_file() and not file.name.startswith("StdUtils-")}
     actual = {file.name: digest(file) for file in notices.iterdir() if file.is_file()}
     if expected != actual:
         raise ValueError("Installed NSIS license files differ from vendor/nsis")
@@ -71,9 +87,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("installer", type=Path)
     parser.add_argument("--installed", type=Path)
-    parser.add_argument("--dev5", action="store_true", help="audit the historical dev.5 installer")
+    legacy = parser.add_mutually_exclusive_group()
+    legacy.add_argument("--dev5", action="store_true", help="audit the historical dev.5 installer")
+    legacy.add_argument("--legacy-stdutils", action="store_true",
+                        help="audit historical plugins after WinShell removal, e.g. dev.7")
     parser.add_argument("--nsis7z-sha256", help="trusted SHA-256 of the independently built scrcpy7z.dll")
     args = parser.parse_args()
+    current = not (args.dev5 or args.legacy_stdutils)
+    if not current and args.installed:
+        parser.error("Use the matching historical notice inventory for older installations")
+    if current and not args.nsis7z_sha256:
+        parser.error("Current packages require --nsis7z-sha256 from the trusted build receipt")
     if args.nsis7z_sha256 and (args.dev5 or len(args.nsis7z_sha256) != 64 or
                               any(c not in "0123456789abcdef" for c in args.nsis7z_sha256)):
         parser.error("Expected a lowercase SHA-256 for a current installer")
@@ -83,6 +107,8 @@ def main():
                    if row["component"] == "NSIS outer" and row["member"].endswith(".dll")}
     if not args.dev5:
         del plugins["WinShell.dll"]
+    if current:
+        del plugins["StdUtils.dll"]
     extractor = "nsis7z.dll"
     if args.nsis7z_sha256:
         del plugins[extractor]
@@ -91,7 +117,12 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         outer = Path(directory) / "installer"
         inner = Path(directory) / "uninstaller"
-        check_plugins(args.installer, outer, plugins, [f"$R0/{UNINSTALLER}"])
+        extra = [f"$R0/{UNINSTALLER}"]
+        if current:
+            extra.append(PAYLOAD)
+        check_plugins(args.installer, outer, plugins, extra)
+        if current:
+            check_payload(outer / PAYLOAD)
         embedded = outer / "$R0" / UNINSTALLER
         check_plugins(embedded, inner, {k: v for k, v in plugins.items() if k != extractor})
         if args.installed:

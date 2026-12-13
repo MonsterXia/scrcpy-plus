@@ -10,8 +10,8 @@
 | --- | --- | --- |
 | `075d4dde` | [Android 服务端重放、标记与重建](#逐文件标记和重建) | 在正式包重验新声明与二进制。 |
 | `1a408633` | [Android USB 源码附件](android-usb-relink.md#随包源码和安装检查)和 [HDC 动态库](harmony-native-audit.md#主机-libusb-的声明与替换) | 以锁定 npm 输入和仓内源码 ZIP 复验。未重取两份 libusb 上游全树，GCC 试验未复现 LLVM-MinGW 随包 DLL。待验 Mac 原生重链接、签名和真机。 |
-| `448b4f9f` | [StdUtils 的 75 个源码成员、5 份声明、6 个对象和替换试编](nsis-distribution.md#stdutils-和-vc6-对象复核) | 需确认实际 CRT 链接及再分发依据，或核准替换构建并验安装、升级和卸载。 |
-| `3ee5ed0a` | [Electron、FFmpeg 和 D3DCompiler](electron-runtime.md#实物源码与替换) | 需确认 SDK 许可及下游条款，或在支持的 Windows 环境完成系统 DLL 回退验收。Mac 签名和替换仍需原生复验。 |
+| `448b4f9f` | [StdUtils 的 75 个源码成员、5 份声明、6 个对象和替换试编](nsis-distribution.md#stdutils-和-vc6-对象复核) | 历史包 CRT 依据待核。当前[安装脚本已替代插件](nsis-distribution.md#windows-候选包移除-stdutils)，待验完整产品安装、升级、重启和卸载。 |
+| `3ee5ed0a` | [Electron、FFmpeg 和 D3DCompiler](electron-runtime.md#实物源码与替换) | 旧包 SDK 许可及下游条款待核。当前[改用系统 DLL](electron-runtime.md#windows-候选包使用系统-d3dcompiler)，待验其他 Windows 环境及投屏视频。Mac 签名和替换仍需原生复验。 |
 
 Windows x64 使用 Node 24.24.0 和 npm 11.6.1。按锁安装后执行下列命令。定向 Node 88 项通过、2 项需 POSIX。Python 两组共 18 项通过、2 项跳过。`npm test` 最终应用 2,926 项通过、25 项跳过，Licia 两种模式各通过 606 项、4 项待测。一次全量运行的回环测试出现 `ECONNRESET`，单跑 `test/automation-server.test.cjs` 通过 10 项、跳过 1 项，整套重跑通过。lint、国际化、类型和差异格式检查通过。
 

@@ -13,7 +13,7 @@
 
 ### 任务 F · Android 与桌面运行库
 
-[#366](https://github.com/MonsterXia/scrcpy-plus/pull/366) 已合入 `03175640`。[Android 重建](docs/maintenance/android-delivery-audit.md#逐文件标记和重建)与两平台 dev.7 服务端一致。已补逐文件标记和 USB 源码附件，在 Windows 验证重链接、替换库与安装器插件。历史成品仍缺新材料。[任务 F 交接](docs/maintenance/android-delivery-audit.md#任务-f-交接)记录本地提交和回归。下一步核准 StdUtils 运行库及 D3DCompiler 分发条件或验证替代路线，再验同提交签名包。桌面组合许可未变。
+[#366](https://github.com/MonsterXia/scrcpy-plus/pull/366) 已合入 `03175640`。[Android 重建](docs/maintenance/android-delivery-audit.md#逐文件标记和重建)与两平台 dev.7 服务端一致。已补逐文件标记和 USB 源码附件，在 Windows 验证重链接、替换库与安装器插件。历史成品仍缺新材料。[任务 F 交接](docs/maintenance/android-delivery-audit.md#任务-f-交接)记录本地提交和回归。本地 Windows 候选改用[安装辅助脚本](docs/maintenance/nsis-distribution.md#windows-候选包移除-stdutils)和[系统 D3DCompiler](docs/maintenance/electron-runtime.md#windows-候选包使用系统-d3dcompiler)。最小封装样例与本机探针通过。下一步在同提交完整包复验安装、升级残留、提权重启、卸载及不同显卡投屏。历史包的授权问题仍单独跟踪。桌面组合许可未变。
 
 ## 鸿蒙主机与设备资源核查（2026-12-13）
 

@@ -1,5 +1,6 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
+const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
@@ -199,7 +200,7 @@ test('pack emits the exact desktop targets, deployment filters and output paths'
     artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
     nsis: { allowToChangeInstallationDirectory: true, oneClick: false },
     win: {
-      extraFiles: [{ from: '../vendor/nsis', to: 'licenses/nsis' }],
+      extraFiles: [{ from: '../vendor/nsis', to: 'licenses/nsis', filter: ['**/*', '!StdUtils-*'] }],
       target: [{ target: 'nsis' }],
     },
     mac: {
@@ -551,12 +552,26 @@ test('Windows verifies the completed installer against the private extractor bui
   assert.deepEqual(calls.filter(name => name.endsWith('.exe') || name.endsWith('.7z')), ['installer.exe'])
 })
 
-test('both installer extraction paths use the rebuilt plugin and stop on extraction failure', async t => {
+test('Windows plugin and payload checks keep historical installers separate', () => {
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-B', 'test/test_nsis_stdutils.py'])
+})
+
+test('private NSIS templates replace StdUtils and both installer extraction paths', async t => {
   const { prepareShortcutTemplates } = await import('../script/lib/nsis-shortcuts.mjs')
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'scrcpy-extractor-test-'))
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
   const include = await prepareShortcutTemplates(directory)
   assert.match(fs.readFileSync(include, 'utf8'), /!addplugindir \/x86-unicode/)
+  assert.match(fs.readFileSync(include, 'utf8'), /!include "installer-helpers.nsh"/)
+  const helpers = fs.readFileSync(path.join(directory, 'installer-helpers.nsh'), 'utf8')
+  for (const op of ['TestParameter', 'GetAllParameters', 'GetParentPath', 'ExecShellAsUser']) {
+    assert.ok(helpers.includes('!define StdUtils.' + op + ' "!insertmacro Scrcpy'))
+  }
+  assert.doesNotMatch(helpers, /StdUtils::/)
+  // CommandLineToArgvW supplies pointers to variable-length strings. An
+  // inline &wN array would read N characters even for a short /S argument.
+  assert.doesNotMatch(helpers, /\*\$\d+\(\s*&w/i)
+  assert.match(helpers, /lstrcpynW\(w \.r7, p r6, i \$\{NSIS_MAX_STRLEN\}\)/i)
   const script = fs.readFileSync(path.join(directory, 'extractAppPackage.nsh'), 'utf8')
   assert.doesNotMatch(script, /^ *Nsis7z::Extract/im)
   assert.equal((script.match(/scrcpy7z::Extract [^\n]+\n +\$\{If\} \$\{Errors\}\n +SetErrorLevel 1\n +Abort/g) ?? []).length, 2)

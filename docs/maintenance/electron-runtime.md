@@ -1,8 +1,17 @@
 # Electron 桌面运行库
 
+## Windows 候选包使用系统 D3DCompiler
+
+2026-12-13，基线 `c4ee17fb` 的本地工作树。Windows x64 候选包不再分发 `d3dcompiler_47.dll`。[微软说明](https://learn.microsoft.com/en-us/gaming/gdk/docs/features/common/packaging/packaging-framework-packages?view=gdk-2604)列出 Windows 10 自带此组件。[解包钩子](../../script/lib/electron-runtime-notices.mjs)仅在 Electron 45.0.0 私有 `win-unpacked` 目录核对普通文件、链接数与下文的固定 Redist 摘要，验证后移除该副本。路径、架构或文件变化会中止打包。保留官方 ZIP、开发版运行库、系统目录及 macOS 包原状。
+
+- 在 [NSIS 最小样例](nsis-distribution.md#windows-候选包移除-stdutils)里对解出的 `app-64.7z` 运行下文的 `--installed`，报告为 `d3dCompilerDelivery=not-bundled`。官方 ZIP 摘要仍为 `ae53887a23bb640369c93dbd38c408a2af5c0deb86f2fa76c6c244cb444b7f47`。程序代码段、FFmpeg、两份上游声明与五份配套材料均匹配。包内说明见 [SOURCES.md](../../vendor/electron-runtime/SOURCES.md)。
+- 本机 `--probe-system-d3d` 在三份独立配置下编译 WebGL2 着色器，三次均读回 `[0,255,0,255]`。RTX 5070 Ti 的 ANGLE D3D11 先加载官方 ZIP 内副本，再加载 `System32` 的 10.0.26100.10248，SHA-256 为 `0cf25282b3e88be18e08dde1033ad8ecbd6e238251a0e480cffce0c8e7b5b093`。强制 ANGLE SwiftShader 的第三次也只观察到系统副本。系统摘要仅记录现场结果。
+- [安装验收](../../script/check-windows-install.ps1)要求旧版 dev.5 升级前存在应用副本，新装及升级后均无残留。待验同提交的完整产品、最低支持 Windows 版本、其他 GPU 和驱动、真实投屏视频及升级。强制软件渲染只覆盖该渲染路径，未模拟显卡故障时的自动切换。
+- Windows 历史包复验在 `--installed` 后加 `--legacy-bundled-d3d`，只接受已登记版本的随包材料和原始 DLL。本机 dev.5 用历史模式通过，默认规则拒绝。下文 SDK 分发条件仍适用于评估历史包及未来恢复捆绑的提案。
+
 ## 任务 F · Windows SDK 与运行库复验（2026-12-13）
 
-基线 `10fcf956`，Windows x64 build 26300、Node 24.24.0、Python 3.13.5、Electron 45.0.0。以下实物均为历史版本。新声明和重建脚本另在隔离目录验证。**发行方的 SDK 许可与下游协议仍待确认。** 未改变生产包的 DLL 选择、许可或签名。
+基线 `10fcf956`，Windows x64 build 26300、Node 24.24.0、Python 3.13.5、Electron 45.0.0。以下实物均为历史版本。新声明和重建脚本另在隔离目录验证。**发行方的 SDK 许可与下游协议仍待确认。** 下文描述候选改动前的生产包。
 
 ### Microsoft D3DCompiler 的范围
 
@@ -10,7 +19,7 @@
 
 - 第 2(a)(i) 条引用的 [REDIST 清单](https://learn.microsoft.com/en-us/legal/windows-sdk/redist)列出 Classic Windows 应用的 `Redist/D3D/x64/d3dcompiler_47.dll`，要求有效 SDK 许可及未改动的目标代码，排除 Universal Windows 应用。走这一路径时保留微软原件及原签名。包内 `c/bin/10.0.28000.0/x64/` 的同名 DLL 虽同为 4,753,864 字节，摘要为 `f290f7027426e42ede0a0487de394ce9e06bbc57db0525163f2e24220915169d`，不属于本次对照的 Redist 原件。Chrome 的 `dxcompiler.dll` 是另一组件。
 - 对照第 2(a)(ii)–(iii) 条，发行方需要核实自身的 SDK 授权依据、应用增加的主要功能、有效版权标识、适用的安装程序限制、分销商和外部用户接受至少同等保护条款的机制，以及对微软的抗辩、赔偿等安排。还需复核平台限制、标识保留、商标和排除许可等约束。当前 [NSIS 配置](../../script/pack.mjs)与[随包说明](../../vendor/electron-runtime/SOURCES.md)未提供上述接受记录。上游带有 DLL、摘要相符、Authenticode 有效，均不足以替发行方作出承诺。该专有文件不随 Electron 或自有代码取得 MIT 许可。
-- 可选方案是停止附带这个 DLL，让受支持的 Windows 系统提供它。[微软对 SDK 副本的说明](https://learn.microsoft.com/en-us/windows/win32/directx-sdk--august-2009-)要求避免把 SDK 中的 DLL 放入系统目录。本次只将临时解压的 Electron 中的该文件改名，用[隐藏窗口探针](../../script/check-electron-d3d.mjs)分别编译 WebGL2 着色器、绘制一个绿色像素并读回 GPU 进程加载的模块路径。RTX 5070 Ti、ANGLE D3D11 两次均为 `[0,255,0,255]`，先加载解包目录的 `f5c95e91…`，后加载 `System32` 的 10.0.26100.9974（SHA-256 `81494adc53aae6a9b2cda729da5d20b0d15bffcb663dff7ae0242cab2e1f1a58`）。只验证了当前主机。采用前还需覆盖最低支持系统、不同显卡和驱动、软件回退、投屏视频、全新安装和升级残留，再同步调整打包、声明与验收。
+- 当时的可选方案是停止附带这个 DLL，让受支持的 Windows 系统提供它。[微软对 SDK 副本的说明](https://learn.microsoft.com/en-us/windows/win32/directx-sdk--august-2009-)要求避免把 SDK 中的 DLL 放入系统目录。本次只将临时解压的 Electron 中的该文件改名，用[隐藏窗口探针](../../script/check-electron-d3d.mjs)分别编译 WebGL2 着色器、绘制一个绿色像素并读回 GPU 进程加载的模块路径。RTX 5070 Ti、ANGLE D3D11 两次均为 `[0,255,0,255]`，先加载解包目录的 `f5c95e91…`，后加载 `System32` 的 10.0.26100.9974（SHA-256 `81494adc53aae6a9b2cda729da5d20b0d15bffcb663dff7ae0242cab2e1f1a58`）。本次试验仅覆盖当时的主机环境，后续结果见本页开头。
 
 ### 实物、源码与替换
 
@@ -37,7 +46,7 @@ python -B script/check-electron-replacement.py runtime.zip ffmpeg-build/ffmpeg.d
 node --test test/electron-runtime.test.cjs
 ```
 
-前一条安装检查只读，Windows 默认核验 D3DCompiler，附加参数分别在报告中产生 `ffmpegSource` 和 `windowsSdk`。省略参数不能证明本地源码或 SDK 已验。macOS 仅附 `--ffmpeg-source`，原生签名检查仍需 macOS。两种替换探针仅在临时解压的官方运行库执行。定向 Node 3/3，内含 Python 12 项通过、2 项按 Windows 权限跳过，覆盖同名 DLL、条款漂移、Git 修订与补丁、声明和图形探针错误结果。正式验收须在同一提交的两平台成品复跑并保留输入与报告。
+前一条安装检查只读，Windows 默认核验原始 ZIP 含有 D3DCompiler 且应用目录无同名文件，附加参数分别在报告中产生 `ffmpegSource` 和 `windowsSdk`。省略参数不能证明本地源码或 SDK 已验。macOS 仅附 `--ffmpeg-source`，原生签名检查仍需 macOS。两种替换探针仅在临时解压的官方运行库执行。历史定向 Node 3/3，内含 Python 12 项通过、2 项按 Windows 权限跳过，覆盖同名 DLL、条款漂移、Git 修订与补丁、声明和图形探针错误结果。正式验收须在同一提交的两平台成品复跑并保留输入与报告。
 
 ## 发行 ZIP 的许可原文
 

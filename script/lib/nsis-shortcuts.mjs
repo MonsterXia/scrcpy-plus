@@ -33,6 +33,7 @@ export async function prepareShortcutTemplates(output) {
   await writeFile(path.join(output, 'extractAppPackage.nsh'), patched)
   const include = path.join(output, 'scrcpy-shortcuts.nsh')
   await cp(fileURLToPath(new URL('../nsis/shortcuts.nsh', import.meta.url)), include)
+  await cp(fileURLToPath(new URL('../nsis/installer-helpers.nsh', import.meta.url)), path.join(output, 'installer-helpers.nsh'))
   return include
 }
 export function buildNsisExtractor(templates) {

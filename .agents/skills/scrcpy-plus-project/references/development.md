@@ -66,7 +66,7 @@ npm start
 
 构建按[主机和代理清单](../../../../vendor/harmony-host/members.json)与视频清单验证并暂存 `hdc`、`uitestkit_sdk`、`native-video`。封装前重验成员集合、内容和 macOS 可执行权限。Windows 初始化时安装重建 libusb 和材料。macOS 保留原装签名配对，显式 ad-hoc 或发行封装在应用签名前换入重建库。安装检查调用[原生审计](../../../../docs/maintenance/harmony-native-audit.md)，再单独核验 libusb。macOS x64 保留初始化兼容路径，发行验收以 Windows x64、macOS arm64 为准。
 
-桌面打包从实际 Electron 运行时保留许可原文。运行库源码索引、FFmpeg 补丁和重建示例由 `script/lib/electron-runtime-notices.mjs` 随包提供。CI 的 `verify_electron_runtime` 可在两个发行平台复验共享库替换。安装位置和升级 Electron 时的核验方法见[运行库记录](../../../../docs/maintenance/electron-runtime.md)。
+桌面打包从实际 Electron 运行时保留许可原文。运行库源码索引、FFmpeg 补丁和重建示例由 `script/lib/electron-runtime-notices.mjs` 随包提供。Windows x64 的 afterExtract 只移除私有 `win-unpacked` 下摘要匹配的 `d3dcompiler_47.dll`。用 `script/check-electron-replacement.py` 的 `--probe-system-d3d` 验证系统加载和软件渲染。CI 的 `verify_electron_runtime` 可在两个发行平台复验共享库替换。安装位置和升级 Electron 时的核验方法见[运行库记录](../../../../docs/maintenance/electron-runtime.md)。
 
 ## 命令与作用
 
@@ -264,7 +264,7 @@ macOS 无证书开发包可运行 `npm run pack -- --no-publish --adhoc-sign`，
 
 线上更新只读验证：`node script/check-release-source.mjs <预期.json> [报告.json]` 使用生产 ReleaseProvider 查询 Windows x64、Mac ARM 的稳定与预发布元数据，不下载安装包；预期 JSON 必须显式提供 stable/prerelease 的 version 和 updateAvailable，发布变化后需重新确认这些预期，示例见 `docs/maintenance/scrcpy-plus-rename/expected-dev2.json`。Harmony 用户手动重装 Plus；不提供旧地址解析或旧配置迁移代码。仓库改名状态见 [迁移记录](../../../../docs/maintenance/scrcpy-plus-rename.md)。
 
-Windows NSIS 随包声明由 `script/pack.mjs` 的 Windows extraFiles 从 `vendor/nsis` 复制到安装目录的 `licenses/nsis`。来源及安装、卸载复验见[组件记录](../../../../docs/maintenance/nsis-distribution.md)。
+Windows NSIS 随包声明由 `script/pack.mjs` 的 Windows extraFiles 从 `vendor/nsis` 复制到安装目录的 `licenses/nsis`。只在仓库保留历史 `StdUtils-*` 材料。私有模板引入 `script/nsis/installer-helpers.nsh` 处理参数和启动，可单独运行 `script/check-nsis-helpers.ps1` 做无安装检查。两层插件和内嵌应用包用 `script/check-nsis-package.py` 复核。来源及安装、卸载复验见[组件记录](../../../../docs/maintenance/nsis-distribution.md)。
 
 Windows 打包会先从随包源码应用补丁，以 MSBuild 的 Release Unicode / Win32 配置构建 `scrcpy7z.dll`。最终产物钩子核对嵌入插件的 SHA-256，再为安装器写入 `.nsis7z.sha256`。正式发布的 Windows 验证 JSON 保留该值。[重建入口](../../../../vendor/nsis/rebuild-nsis7z.py)
 
