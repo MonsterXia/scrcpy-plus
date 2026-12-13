@@ -369,6 +369,12 @@ test('desktop preflight refuses unknown resources, stale outputs and replaced lo
   const stage = path.join(f.root, 'dist')
   const target = (process.platform === 'win32' ? 'win32-' : 'darwin-') + process.arch
   const check = () => checkDesktopNotices({ root: f.root, stage, target })
+  const notices = path.join(stage, 'THIRD_PARTY_NOTICES.txt')
+  const unreviewed = fs.readFileSync(notices, 'utf8')
+  const stale = 'The Scrcpy Plus maintainer separately confirmed permission to extract and ship this agent with its embedded components, rename it, copy it to user devices and load it.'
+  fs.writeFileSync(notices, unreviewed.replace('Permission to redistribute this build', stale + '\n$&'))
+  await assert.rejects(check(), /scope for Hypium/)
+  fs.writeFileSync(notices, unreviewed)
   const extra = path.join(stage, 'resources/untracked.ttf')
   fs.writeFileSync(extra, 'unknown font')
   await assert.rejects(check(), /Unknown or missing staged resources/)

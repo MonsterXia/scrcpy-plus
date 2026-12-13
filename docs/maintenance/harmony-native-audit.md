@@ -16,6 +16,8 @@
 
 Windows x64、Node 24.24.0，基线 `40f57e8c` 加本次改动。新增 [OpenHarmony 7.0 的 HDC 对照声明](../../vendor/harmony-host/hdc-sdk-reference-notices.txt)和[代理及六库的 musl 版权原文](../../vendor/native-video/hoscrcpy-musl-COPYRIGHT)。[生成器](../../script/lib/harmony-native-notices.mjs)保留早期共用原文及 Windows 专用线程库声明。[独立检查](../../script/lib/desktop-notice-check.mjs)逐段核对确认主体、范围、声明、来源、成员名及摘要。
 
+[独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/372#pullrequestreview-6320681612)发现，若手工在同一段保留旧确认并加入待核语句，旧检查器仍可通过。用暂存文件及与暂存相同的 ASAR 复现，两项测试在修复前均失败。现在每个组件必须恰有一条对应状态的完整语句。补入冲突与重复确认样例，两项复验均通过。
+
 - **原件。** [HDC 核验](evidence/check-hdc-sdk-references.py)覆盖五份源码归档与六个缓存原件。[wheel 核验](../../script/verify-hypium-wheel.mjs)覆盖七个 ELF、许可及 METADATA 共九条 RECORD 和两处部署许可。[视频核验](hoscrcpy-provenance.md#启动代码与-protobuf-接口)覆盖同字节的 SDK 六库、37 份参考文件及十份许可。旧视频说明会被拒绝，运行 `npm run init` 或用固定 wheel 离线刷新。
 - **离线装配。** 在临时目录从三组 SDK 缓存恢复 HDC，复用生产代理与六库，逐目标暂存并核验。Windows 13 项匹配，报告 `maintainer-confirmed`，另四项经 libusb 专项核对通过，HDC 报告 3.2.0f。两种 macOS 各 14 项匹配，仍含 SDK 原配库，保持 `unverified`。在每个目标的暂存副本对 HDC 及七个 ELF 分别翻转偏移 4096 的一位，24 次均报对应路径有误，恢复后通过。
 - **声明。** `npm run check:desktop-notices` 对 Windows x64、macOS arm64 各核对 108 个包、227 个 ASAR 成员和 156 个解包成员。读回的 `THIRD_PARTY_NOTICES.txt` 的 SHA-256 分别为 `8895e4436aa9a052bc4cd5aa8ad01e5171b74df57905c118e7c8264c1c0c30a6`、`2be80e105073a94a9b8b3163124be3036b1e1119679792b5b7920bd108106d81`。

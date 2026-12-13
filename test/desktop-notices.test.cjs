@@ -239,6 +239,8 @@ test('independent CLI rejects incomplete notices even when ASAR and staged copie
     [f.text.replace('Zzzzzzzjk', ''), /Missing Scrcpy Plus MIT credit/],
     [f.text.replace('src/main/lib/updaterLazy.ts', ''), /Missing Scrcpy Plus MIT credit/],
     [f.text.replace('extract and ship this agent', ''), /scope for Hypium/],
+    [f.text.replace(/The Scrcpy Plus maintainer .*this agent.*/, '$&\nPermission to redistribute this build and copy it to devices remains unverified.'), /scope for Hypium/],
+    [f.text.replace(/The Scrcpy Plus maintainer .*six libraries.*/, '$&\n$&'), /scope for HOScrcpy/],
     [f.text.replace('The Scrcpy Plus maintainer separately confirmed', 'The supplier separately confirmed'), /scope for OpenHarmony/],
     [f.text.replace('replace libusb and re-sign HDC', ''), /scope for OpenHarmony/],
     [f.text.replace('extract and ship these six libraries', ''), /scope for HOScrcpy/],
