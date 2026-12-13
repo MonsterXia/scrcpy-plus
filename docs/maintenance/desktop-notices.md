@@ -40,7 +40,7 @@
 
 ## 生成与复验
 
-1. [构建插件](../../script/lib/desktop-output.mjs)在 Vite 写出产物后记录各块的贡献模块、动态引用、资源和摘要，另存 `desktop-audit/{main,preload,renderer}.json`。包含 CommonJS 代理对应源、别名、链接包和 CSS 处理器解析的资源。用 `removed` 标注无输出贡献的输入。UI 图标由 [45 个 SVG、掩模样式及默认图](../../src/renderer/icon/README.md)对应的 MIT 原文覆盖。品牌图由[图标清单](../../build/mac-icon/manifest.json)核对，未赋予新的商标使用权。
+1. [构建插件](../../script/lib/desktop-output.mjs)在 Vite 写出产物后记录各块的贡献模块、动态引用、资源和摘要，另存 `desktop-audit/{main,preload,renderer}.json`。包含 CommonJS 代理对应源、别名、链接包和 CSS 处理器解析的资源。用 `removed` 标注无输出贡献的输入。UI 图标由 [45 个 SVG、掩模样式及默认图](../../src/renderer/icon/README.md)对应的 MIT 原文覆盖。[品牌图](image-provenance.md)由[图标清单](../../build/mac-icon/manifest.json)核对，随包声明注明 Scrcpy Plus 原创图标适用 MIT，不授予商标权。
 2. [构建入口](../../script/build.mjs)在发行目录执行 `npm ci --omit=dev` 后，[清点程序](../../script/lib/desktop-inventory.mjs)逐级解析外置模块、实际筛入的文件与锁定来源。`noDesktopInput` 列出没有进入桌面输出或生产安装的锁条目，包括仅构建工具。Node 内置模块和 Electron API 另列，参照 [Electron 运行库记录](electron-runtime.md)。Vite 注入的运行时辅助代码使用其核心和 CommonJS 插件的许可段落。
 3. [原文核对](../../script/lib/desktop-materials.mjs)按实际包读取许可、版权、NOTICE、样式及代码内附加声明。与[复核摘要](../../vendor/desktop-notices/reviewed.json)逐文件比较并核对版本、来源和锁定完整性。缺件、改动或新增未核准的交付项会阻止构建。相同来源、版本、声明和修改说明才合并，保留输入目录和各入口。原有 Echo、surunzi、[历史来源](../../vendor/manifest.json)、自有实现、[#362](https://github.com/MonsterXia/scrcpy-plus/pull/362)、Android 与鸿蒙段落继续随包。
 4. [验包程序](../../script/lib/desktop-notice-check.mjs)不调用声明生成器。它重新读取图、发行依赖和上游原文，按段落核对，另将[实际 ASAR](../../script/lib/desktop-asar.mjs)与同次暂存逐文件比较。核实外置包版本、目标预构建和解包文件集合。仅接受原始元数据或锁定打包器的精简结果。macOS 重签的 binding 还要核对签名前摘要、同次签名副本和系统验签。普通检查报告在 `dist/desktop-audit/`，不随安装包分发。
@@ -62,9 +62,22 @@ node script/check-desktop-notices.mjs <安装资源目录> <win32-x64或darwin-a
 
 ## 许可原文和待核事项
 
-- `bplist-parser`、`https-proxy-agent` 和后者的嵌套 `agent-base` 从各自的 README 提取完整 MIT 段。两个 fs-extra 版本保留 make-dir 和 mz 的原署名及修改头。[mz 对照原文](../../vendor/desktop-notices/mz-LICENSE)来自[固定修订](https://github.com/normalize/mz/blob/f3d4c7933ab03ad60353bacd70663614ab4482e9/LICENSE)，未确定实际采用的修订。
-- [额外署名](../../vendor/desktop-notices/embedded/)保留 xterm、标题栏、MobX、entities、get-intrinsic、ws 和 bplist-parser 的源码或源码映射标注。VS Code、async-limiter、dd-plist 的许可来自固定参考修订，实际采用范围仍待确认。xterm 样式头另按 `css/xterm.css` 全段核对，含 Fabrice Bellard 的署名。
-- 原生材料沿用[现有审计范围](mit-source-audit.md)。任务 D、F 的供应商二进制、运行库和再分发权限不由本次文本检查决定。
+2026-12-13，以 `f872aef9` 为基线，复核四项改编的直接来源和当前交付路径。下表区分锁定的直接依赖和更早的参考修订。移植者未注明具体提交时，只记录能核对的范围。四项均保留原署名和许可。
+
+| 来源 | 当前使用范围 | 核对结果 |
+| --- | --- | --- |
+| [mz](evidence/mz-async-limiter.md#fs-extra-中的-mz) | 主进程两份 fs-extra 的 `lib/fs/index.js`，11.4.1 和更新器嵌套的 10.1.0 | 初次移植的 30 个方法名及顺序与 2.6.0 一致。2.6.0、2.7.0 的 MIT 正文相同。保留两份改编头及[许可](../../vendor/desktop-notices/mz-LICENSE)。 |
+| [VS Code](evidence/vscode-derivatives.md) | 渲染进程的 xterm 及插件，主进程和预加载的 custom-electron-titlebar | 7 份入口映射中，25 处 Microsoft 署名对应 21 个不同源文件，匹配各自发布修订。保留 Microsoft MIT、原作者和逐文件署名。没有将所有 Microsoft 文件归为 VS Code 复制件。 |
+| [async-limiter](evidence/mz-async-limiter.md#ws-中的-async-limiter) | 主进程 ws 8.23.2 的 `lib/limiter.js`，由 `permessage-deflate.js` 使用 | 找到以本地队列替换依赖的提交。1.0.0、1.0.1 的实现和许可各自相同，已保留 [Samuel Reed 署名及 MIT](../../vendor/desktop-notices/embedded/ws@8.23.2.txt)。 |
+| [dd-plist](#二进制属性列表解析器) | [iOS USB 入口](../../src/main/lib/devices/ios-usbmux.ts)调用 bplist-parser 0.5.0 的 `parseBuffer`，进入主进程 | 追到 2012 年初次移植指向的 Java 文件，补保留 2011 年版权行及[历史来源](../../vendor/desktop-notices/embedded/bplist-parser@0.5.0.txt)。 |
+
+`bplist-parser`、`https-proxy-agent` 和后者的嵌套 `agent-base` 从各自的 README 提取完整 MIT 段。[附加署名](../../vendor/desktop-notices/embedded/)继续保留 xterm 样式头、标题栏、MobX、entities、get-intrinsic 等材料。仓内代码、Licia 补充声明与三份补丁见[源码复核](evidence/vendor-sources.md)。原生二进制及安装验收沿用[原生审计](mit-source-audit.md)。
+
+### 二进制属性列表解析器
+
+1. 重新获取 [bplist-parser 0.5.0](https://registry.npmjs.org/bplist-parser/-/bplist-parser-0.5.0.tgz)，按锁文件校验 SHA-512，归档 SHA-256 为 `a18c441d1f6a1a56883093f433b2e498e5225c9dbceeb53c9aee1d8020e5b3a2`。8 个文件与本机安装目录逐字节相同。两种模块入口的映射均含 [bplistParser.ts](https://github.com/joeferner/node-bplist-parser/blob/3174d14349a33f845518349c6283b6c4ec80b743/bplistParser.ts#L76-L159)，Git blob 为 `38fcbe8e4fce75ee4e6ea19f34d04a9c38b7cd16`，生产图使用 `dist/index.mjs`。
+2. [2012-08-06 的 JavaScript 初稿](https://github.com/joeferner/node-bplist-parser/blob/e1cd7d13623d64feea5876bbbf867c445ee4c5cd/bplistParser.js#L3)引用 Google Code 主线的 `BinaryPropertyListParser.java`，未固定修订。对照 [dd-plist 移植前的快照](https://github.com/3breadt/dd-plist/blob/4a500636dc436ca8bb2e8f3748a933531f70f18f/src/com/dd/plist/BinaryPropertyListParser.java#L95-L123)，三者都从尾部 32 字节读取偏移宽度、引用宽度、对象数、根索引和偏移表位置，再按对象标记解析数组及字典。Java 类本身未随包交付。
+3. Java 文件在 [2011 年改用 MIT](https://github.com/3breadt/dd-plist/commit/52dd48d4064868cfdd35e47ef7611cbef0c052c1)。2012 快照的文件头与[后来独立发布的许可](https://github.com/3breadt/dd-plist/blob/26b2288685ae34ab205cf8699444b900344f1fc0/LICENSE.txt)去掉注释前缀和空白差异后许可正文一致。分别保留 Daniel Dreibrodt 的 2011、2011–2014 文件署名和 2016 许可署名，另附 Node 实现自身的 MIT 声明。
 
 ## 本地证据与下一步
 
@@ -91,4 +104,15 @@ node script/check-desktop-notices.mjs <安装资源目录> <win32-x64或darwin-a
 
 [PR 的 Linux 作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49015594798/job/150764880033)应用测试 2,972 项通过、6 项跳过，两个隔离目标也通过。[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49016096266) 通过。Linux 作业的两组声明与 ASAR 摘要均与上表不同，差异原因待核。上表只用于追溯这次 Windows 主机的隔离装配。发布验收应对照各平台同次暂存和实际安装内容。
 
-下一步由同提交的 macOS 作业构建 WDA，在两台对应的托管 runner 上走完整 build、pack、安装和冒烟流程。留存提交、锁文件、两份安装器 SHA-256、验包报告和 CI 链接。复核上列补充来源后再更新产品里程碑。
+## 补充声明复验
+
+2026-12-13，Windows x64，Node 24.24.0、npm 10.9.4、Vite 6.4.6。更新 dd-plist 与 Licia 声明及[复核摘要](../../vendor/desktop-notices/reviewed.json)后，运行 `npm run check:desktop-notices`。两个目标各核对 108 个包路径、4 个外置项、41 个生产输出、8 个动态块、227 个 ASAR 成员和 156 个解包成员。
+
+| 隔离目标 | THIRD_PARTY_NOTICES.txt SHA-256 | app.asar SHA-256 |
+| --- | --- | --- |
+| Windows x64 | `a42062c7081a13078109a7ea0b384f83c2eb7409ceb05e803a2c7cba38075810` | `0042dbb5aac1dffc822f4e765b2e2a980c99b21ee4610bdd9a1770c927f8b792` |
+| macOS arm64 | `c43bc4c529d0f5818d9360ceb5523de6c1c6956da07226f966bd071967f465aa` | `e57b32fb1d5efc7d37bbca358af08f26f2e87d69c13a79a493c2d566ad4d650e` |
+
+从两份 ASAR 直接提取声明。mz 原文分别出现在两个 fs-extra 段落。xterm 主包、标题栏、ws、bplist-parser 与 Licia 的 Lodash 补充声明各出现一次。Licia 另两组仅供仓内源码对照的材料未进入成品图。
+
+下一步由同提交的 macOS 作业构建 WDA，在两台对应的托管 runner 上走完整 build、pack、安装和冒烟流程。留存提交、锁文件、两份安装器 SHA-256、验包报告和 CI 链接。

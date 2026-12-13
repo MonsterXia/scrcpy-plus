@@ -64,7 +64,15 @@
 
 从上述两个 libusb 修订分别读取 `libusb-1.0.26.tar.bz2` 和两份 `config.h`。tar 的 SHA-256 均为 `12ce7a61fc9854d1d2a1ffe095f7b5fac19ddba095c259e6067a46500381b5a5`。对[源码 ZIP](../../vendor/harmony-host/libusb/libusb-source.zip)逐成员比较，28 个成员等于 tar 的 `libusb-1.0.26/<成员名>`，另两项等于上游 `darwin/config.h` 和 `windows/config.h`。AUTHORS 和 COPYING 与[声明生成器](../../script/lib/vendor-notices.mjs)读取的两份文本也逐字节相同。三份库和三份材料均符合[当前重建清单](../../vendor/harmony-host/libusb/manifest.json)。
 
-[重建脚本](../../vendor/harmony-host/libusb/rebuild-libusb.py)只在 Windows 编译前替换 `libusb/os/windows_winusb.c` 中唯一匹配的分配语句。在内存复算，修改前 SHA-256 为 `d021cb2d038e8331f57c8dc6d3a0a75bdfbb3569a238fa3e8e7b53236084fbdf`，修改后为 `c2a39189e574c1ab1499ace8309cd6c1e43398e31636af8618c2217699ff218c`。修改说明、日期和替换方法见[随包说明](../../vendor/harmony-host/libusb/libusb-README.md)。本次未重新编译。
+[重建脚本](../../vendor/harmony-host/libusb/rebuild-libusb.py)只在 Windows 编译前替换 `libusb/os/windows_winusb.c` 中唯一匹配的分配语句。2026-12-13 从同一份 ZIP 原件分别应用两版脚本的替换内容，在内存中复算下表。修改说明、日期和替换方法见[随包说明](../../vendor/harmony-host/libusb/libusb-README.md)。
+
+| `windows_winusb.c` 的状态 | 源文件 SHA-256 |
+| --- | --- |
+| ZIP 原件 | `d021cb2d038e8331f57c8dc6d3a0a75bdfbb3569a238fa3e8e7b53236084fbdf` |
+| `72389f88` 改用 `calloc` | `c2a39189e574c1ab1499ace8309cd6c1e43398e31636af8618c2217699ff218c` |
+| `f872aef9` 在同一行保留 `calloc` 并标明修改方、日期和原因 | `b159f9cb9d47940887ad9e253e5ccab38fb9a6171f3bc0843188a55cde0a72b3` |
+
+本次未重新编译。三份动态库的摘要单列在[重建清单](../../vendor/harmony-host/libusb/manifest.json)。此前重复编译的结果见[主机构建记录](harmony-host-provenance.md#从源码交付共享库)。
 
 ## 镜像里的目标文件与随包声明
 

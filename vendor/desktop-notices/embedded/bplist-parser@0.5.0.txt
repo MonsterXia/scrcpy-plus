@@ -1,9 +1,17 @@
 dd-plist in bplist-parser@0.5.0
 
-The bplistParser.ts source in dist/index.mjs.map credits its binary
-property list parser to https://github.com/3breadt/dd-plist. It gives
-no upstream revision. The file header and license below are for
-reference at the commit adding the separate license file.
+The parseBuffer implementation in bplistParser.ts credits dd-plist.
+https://github.com/joeferner/node-bplist-parser/blob/3174d14349a33f845518349c6283b6c4ec80b743/bplistParser.ts
+The original JavaScript port names BinaryPropertyListParser.java in
+Google Code trunk without specifying a revision.
+https://github.com/joeferner/node-bplist-parser/blob/e1cd7d13623d64feea5876bbbf867c445ee4c5cd/bplistParser.js
+
+The historical Java source at the time of the port carried this notice
+under the MIT terms reproduced below.
+Copyright (C) 2011 Daniel Dreibrodt
+https://github.com/3breadt/dd-plist/blob/4a500636dc436ca8bb2e8f3748a933531f70f18f/src/com/dd/plist/BinaryPropertyListParser.java
+
+Later header and standalone license at the commit adding LICENSE.txt
 
 BinaryPropertyListParser.java
 Copyright (C) 2011-2014 Daniel Dreibrodt

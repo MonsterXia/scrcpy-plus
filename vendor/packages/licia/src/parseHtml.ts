@@ -33,11 +33,8 @@ interface Handlers {
 }
 
 const doctype = /^<!\s*doctype(?:\s+[\w:]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^>\s]+))?)*\s*\/?>/i
-const endTag = /^<\/([-A-Za-z0-9_]+)[^>]*>/
-const startTag = /^<([-A-Za-z0-9_]+)((?:\s+[-A-Za-z0-9_:@.]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^>\s]+))?)*)\s*(\/?)>/i
 const rawText = arrToMap<boolean>(['script', 'style'])
 
-// Retains the Licia callback grammar derived from John Resig's HTML parser.
 function parseHtml(html: string, handlers: Handlers): void {
     const stack: string[] = []
     while (html) {
@@ -67,19 +64,14 @@ function parseHtml(html: string, handlers: Handlers): void {
                 html = html.slice(declaration[0].length)
                 continue
             }
-            const closing = endTag.exec(html)
-            if (closing) {
-                html = html.slice(closing[0].length)
-                end(lowerCase(closing[1]))
-                continue
-            }
-            const opening = startTag.exec(html)
-            if (opening) {
-                html = html.slice(opening[0].length)
-                const name = lowerCase(opening[1])
-                const unary = !!opening[3]
-                if (!unary) stack.push(name)
-                if (handlers.start) handlers.start(name, readAttributes(opening[2]), unary)
+            const tag = readTag(html)
+            if (tag) {
+                html = html.slice(tag.next)
+                if (tag.closing) end(tag.name)
+                else {
+                    if (!tag.unary) stack.push(tag.name)
+                    if (handlers.start) handlers.start(tag.name, tag.attrs, tag.unary)
+                }
                 continue
             }
         }
@@ -105,14 +97,74 @@ function parseHtml(html: string, handlers: Handlers): void {
     }
 }
 
-function readAttributes(source: string): Record<string, string> {
-    const attributes: Record<string, string> = {}
-    const pattern = /([-A-Za-z0-9_:@.]+)(?:\s*=\s*(?:"((?:\\.|[^"])*)"|'((?:\\.|[^'])*)'|([^>\s]+)))?/g
-    let attribute: RegExpExecArray | null
-    while ((attribute = pattern.exec(source)) !== null) {
-        attributes[attribute[1]] = attribute[2] || attribute[3] || attribute[4] || ''
+// Consume one complete tag before making any callbacks. A malformed tag
+// leaves the original input untouched for the legacy error callback.
+function readTag(source: string) {
+    const closing = source.charAt(1) === '/'
+    const first = closing ? 2 : 1
+    let pos = first
+    while (/[\w-]/.test(source.charAt(pos))) pos++
+    if (pos === first) return
+    const name = lowerCase(source.slice(first, pos))
+    const attrs: Record<string, string> = {}
+    if (closing) {
+        const next = source.indexOf('>', pos) + 1
+        if (next) return { name, attrs, closing, unary: false, next }
+        return
     }
-    return attributes
+
+    function skipSpace() {
+        while (/\s/.test(source.charAt(pos))) pos++
+    }
+
+    while (pos < source.length) {
+        const boundary = pos
+        skipSpace()
+        const unary = source.slice(pos, pos + 2) === '/>'
+        if (unary || source.charAt(pos) === '>') {
+            return { name, attrs, closing, unary, next: pos + (unary ? 2 : 1) }
+        }
+        if (boundary === pos) return
+        const key = pos
+        while (/[\w:@.-]/.test(source.charAt(pos))) pos++
+        if (key === pos) return
+        const field = source.slice(key, pos)
+        const afterKey = pos
+        skipSpace()
+        if (source.charAt(pos) !== '=') {
+            attrs[field] = ''
+            pos = afterKey
+            continue
+        }
+        pos++
+        skipSpace()
+        const start = pos
+        const quote = source.charAt(pos)
+        if (quote === "'" || quote === '"') {
+            const stop = source.indexOf(quote, pos + 1)
+            if (stop !== -1 && /[\s/>]/.test(source.charAt(stop + 1))) {
+                attrs[field] = source.slice(pos + 1, stop)
+                pos = stop + 1
+                continue
+            }
+        }
+        // A slash in an unquoted value belongs to the value, even before >.
+        while (pos < source.length && !/[\s>]/.test(source.charAt(pos))) pos++
+        if (start === pos) return
+        // The legacy tokenizer accepts escaped quotes in a single bare
+        // token, and hands the quoted portion to the callback verbatim.
+        let value = source.slice(start, pos)
+        if (quote === '"' || quote === "'") {
+            for (let i = 1; i < value.length; i++) {
+                if (value.charAt(i) === '\\') i++
+                else if (value.charAt(i) === quote) {
+                    value = value.slice(1, i)
+                    break
+                }
+            }
+        }
+        attrs[field] = value
+    }
 }
 
 export = parseHtml

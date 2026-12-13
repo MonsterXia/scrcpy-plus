@@ -24,15 +24,15 @@ const inputs = ['src', 'build', 'vendor/manifest.json', 'vite*.ts']
 const tracked = blobs('HEAD')
 const worktree = process.argv.includes('--worktree')
 if (worktree) {
-  // Hash build inputs without writing objects or staging the user's edits.
-  const changed = git('diff', '--no-renames', '--name-only', '-z', 'HEAD', '--', ...inputs)
-  const added = git('ls-files', '--others', '--exclude-standard', '-z', '--', ...inputs)
+  // Include documentation, tests and other non-build copies in the snapshot check.
+  const changed = git('diff', '--no-renames', '--name-only', '-z', 'HEAD')
+  const added = git('ls-files', '--others', '--exclude-standard', '-z')
   const files = new Set(Buffer.concat([changed, added]).toString().split('\0').filter(Boolean))
   for (const file of files) {
     if (existsSync(file)) tracked.set(file, git('hash-object', '--', file).toString().trim())
     else tracked.delete(file)
   }
-  console.log('Working tree inputs compared with HEAD', [...files])
+  console.log('Working tree paths compared with HEAD', files.size)
 } else {
   git('diff', '--exit-code', '--quiet', 'HEAD', '--', ...inputs)
 }

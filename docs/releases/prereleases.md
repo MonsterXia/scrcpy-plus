@@ -311,7 +311,7 @@ iPhone 概览已有[真机信息读取证据](../maintenance/ios-overview.md)。
 
 实际关于窗口显示1.0.5-dev.1，5个既有设置均保持原值，Beta菜单仍开启。验证时用户当前连接设备已换为nova 15（PSN-AL00，OpenHarmony7.0.0.109/API26）；新包实际出图及关闭重开均通过。Mate 80证据仍属于此前本地补丁，不把nova 15结果写为最终包Mate 80重测。版本截图与[安装证据](1.0.5-dev.1-local-install.json)归档；原应用和配置备份保留本机ignored目录`release/1.0.5-dev.1-local-install/backup-before-install/`，手机画面、设备标识、原始配置不入库。
 
-![已安装版本](1.0.5-dev.1-local-about.png)
+[已安装版本的历史截图](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/releases/1.0.5-dev.1-local-about.png)
 
 ### 保留边界
 
@@ -352,7 +352,7 @@ Windows未签名；双Mac签名实际为adhoc，details/strict退出码0，Gatek
 
 开发预发布 `v1.0.5-dev.0`，稳定Latest保留 `v1.0.4`。需要开启Beta Update才会发现开发版；手动下载/安装和应用配置目录保持不变。
 
-本机原应用实际为 `1.0.4-dev.2`；已从校验过的公开arm64包替换为 `1.0.5-dev.0`。替换前完整备份旧.app及配置，60份普通配置文件逐字节核对，app.asar和Info.plist与备份一致；新包deep/strict签名和arm64架构检查通过。本机dev.2→dev.0与托管环境1.0.4→dev.0路径分开记录。初次界面工具报告锁屏，重新连接后实际启动成功；关于窗口显示1.0.5-dev.0，深色原生标题栏、设置下拉箭头及设备概览读取正常。5个原有配置键均保持原值，Beta设置和菜单一致。见[本机安装证据](1.0.5-dev.0-local-install.json)和[版本截图](1.0.5-dev.0-local-about.png)。实际点击本机原生菜单检查更新，Beta开启时返回dev0已是最新版本，关闭结果窗口后回到设置页，见[更新检查截图](1.0.5-dev.0-local-update.png)。旧.app及完整配置备份保留在本机ignored发行目录，用户配置和设备标识不入库。
+本机原应用实际为 `1.0.4-dev.2`；已从校验过的公开arm64包替换为 `1.0.5-dev.0`。替换前完整备份旧.app及配置，60份普通配置文件逐字节核对，app.asar和Info.plist与备份一致；新包deep/strict签名和arm64架构检查通过。本机dev.2→dev.0与托管环境1.0.4→dev.0路径分开记录。初次界面工具报告锁屏，重新连接后实际启动成功；关于窗口显示1.0.5-dev.0，深色原生标题栏、设置下拉箭头及设备概览读取正常。5个原有配置键均保持原值，Beta设置和菜单一致。见[本机安装证据](1.0.5-dev.0-local-install.json)和[版本截图](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/releases/1.0.5-dev.0-local-about.png)。实际点击本机原生菜单检查更新，Beta开启时返回dev0已是最新版本，关闭结果窗口后回到设置页，见[更新检查截图](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/releases/1.0.5-dev.0-local-update.png)。旧.app及完整配置备份保留在本机ignored发行目录，用户配置和设备标识不入库。
 
 Windows未签名；Mac实际有效ad-hoc，无Developer ID或公证。实际签名报告已随附件记录，不改变系统安全策略。人工Windows/macOS x64视觉/DPI/IME、三平台真机写入/重连/长期运行及完整固件矩阵仍未验证。发布不等于这些后续项目完成。
 

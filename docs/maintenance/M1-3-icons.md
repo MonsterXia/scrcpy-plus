@@ -14,7 +14,7 @@
 | 页面异常 / 进程退出 | 0 / 0 | 0 / 0 |
 | 离线图标验收 | 不适用 | **未通过**，只有默认图标回退 |
 
-证据：[联网报告](m1-3-icons/online/report.json)、[列表](m1-3-icons/online/bilibili-list.png)、[图标视图](m1-3-icons/online/bilibili-icons.png)；[离线报告](m1-3-icons/offline/report.json)、[列表](m1-3-icons/offline/bilibili-list.png)、[图标视图](m1-3-icons/offline/bilibili-icons.png)。四张图片均已目视检查，只含 bilibili 面板。
+证据：[联网报告](m1-3-icons/online/report.json)、[列表](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/m1-3-icons/online/bilibili-list.png)、[图标视图](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/m1-3-icons/online/bilibili-icons.png)；[离线报告](m1-3-icons/offline/report.json)、[列表](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/m1-3-icons/offline/bilibili-list.png)、[图标视图](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/m1-3-icons/offline/bilibili-icons.png)。四张图片均已目视检查，只含 bilibili 面板。
 
 报告分别使用 `verificationPassed`（验证步骤完成）和 `offlineIconAcceptancePassed`（离线应用图标可用）；离线结果前者为 true、后者为 false。脚本成功退出不能用来宣称图标已修复。
 

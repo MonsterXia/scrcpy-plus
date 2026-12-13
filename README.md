@@ -1,5 +1,7 @@
 # Scrcpy Plus
 
+**Source license · [MIT](LICENSE)** for original Scrcpy Plus work. The combined desktop application remains under [AGPL-3.0](LICENSES/AGPL-3.0.txt). See [license scope and third-party notices](NOTICE.md).
+
 Current Plus builds support Windows x64 and macOS Apple Silicon (arm64). Intel Macs are no longer supported; existing Intel release artifacts are historical.
 
 Scrcpy Plus is the continuation of this project, now hosted at `MonsterXia/scrcpy-plus`. Update checks and issue links use the new repository. Existing Harmony users should manually install Plus; no automatic settings migration is provided. Existing Plus settings and application identity remain unchanged. Release history is preserved; the inherited Harmony documentation below describes historical versions. See the [migration record](docs/maintenance/scrcpy-plus-rename.md).
@@ -28,7 +30,7 @@ Enable **Beta Update** to check for prereleases. If you use dev.6 or earlier, in
 
 **Moving from Harmony to Plus:** Plus uses its own profile (`~/Library/Application Support/Scrcpy Plus` on macOS, `%APPDATA%\Scrcpy Plus` on Windows). Harmony settings require manual setup in Plus. Existing Plus installations continue using their Plus profile.
 
-![1.0.5 application workspace — simulated data](docs/design/1.0.5-evidence/applications-en-dark-compact-final.jpg)
+[Archived screenshot of the 1.0.5 application workspace with simulated data](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/design/1.0.5-evidence/applications-en-dark-compact-final.jpg)
 
 ---
 
@@ -175,7 +177,9 @@ See the [build guide](docs/build-guide.md) for a clean checkout, Windows shell c
 
 Scrcpy Plus is based on [liriliri/echo](https://github.com/liriliri/echo) by surunzi. MonsterXia maintains it independently and preserves the upstream history.
 
-The [root license](LICENSE) covers original Scrcpy Plus work under [MIT](LICENSES/MIT.txt), including the standalone CLI/MCP implementation, the iOS signer crate and [Zzzzzzzjk’s original contributions in #87 and #109](docs/maintenance/external-contributions.md). The combined desktop application remains under [AGPL-3.0](LICENSES/AGPL-3.0.txt). Third-party dependencies and artwork retain their own terms.
+The [MIT License](LICENSE) covers the project's own code, tests, build scripts and documentation, including the standalone CLI/MCP implementation, the iOS signer crate and [Zzzzzzzjk’s original contributions in #87 and #109](docs/maintenance/external-contributions.md). It also covers the project's own [icon design, artwork and original parts of previews and screenshots](docs/maintenance/image-provenance.md). No trademark rights are granted.
+
+Echo and other third-party materials retain their own terms. The desktop [package metadata](package.json) describes the combined application. Check [the component index](NOTICE.md) and the notices shipped with your release before redistributing it.
 
 Core dependencies include [hdckit](https://github.com/liriliri/hdckit) (HDC client), [Luna](https://github.com/liriliri/luna) (UI components), and [Licia](https://github.com/liriliri/licia) (utilities).
 

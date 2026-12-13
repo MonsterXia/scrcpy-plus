@@ -14,7 +14,7 @@
 | [WDA](wda-distribution-provenance.md#wda-随包声明) | 按 139 个编译输入补随包署名、两处补丁、BSD 和 Apache 文本，加入构建缓存检查。 | Mobilerun 标识及 Apple 交付材料的分发依据。 |
 | [Android](android-delivery-audit.md#逐文件标记和重建) | 恢复 3.3.3 原许可，保留历史署名和 AOSP 版权。6 项修改、1 项新增均有文件标记，重建与两平台 dev.7 的服务端一致。 | 历史包保留旧声明。复验同提交成品的许可、署名和重建结果。 |
 | [iOS 签名器](ios-signing-migration.md)、[CLI/MCP](cli-mcp-migration.md) | 自有实现对应的许可与成品生成路径改为 MIT。 | 验正式附件及安装后的重链接。 |
-| [#87、#109](external-contributions.md) | 维护方确认两批原创贡献已获 MIT 改授授权，已同步根许可及随包署名。 | 在正式安装版核对署名、MIT 正文和第三方材料的独立声明。 |
+| [#87、#109](external-contributions.md) | 维护方确认两批原创贡献已获 MIT 改授授权，[源码声明](../../NOTICE.md)及随包声明均保留署名。 | 在正式安装版核对署名、MIT 正文和第三方材料的独立声明。 |
 
 ## 逐项结论
 

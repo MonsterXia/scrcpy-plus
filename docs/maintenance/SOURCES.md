@@ -1,5 +1,17 @@
 # 维护来源记录
 
+2026-12-13，源码候选基于 `f872aef9`。[根许可](../../LICENSE)采用仓内的 [MIT 正文](../../LICENSES/MIT.txt)，[公开索引](../../NOTICE.md)保留原有授权边界和独立署名。中英文 README 同步区分源码、第三方材料与桌面组合应用。切换前 [GitHub 仓库元数据](https://api.github.com/repos/MonsterXia/scrcpy-plus)返回 `Other` / `NOASSERTION`。进度见[源码验收](mit-runbook.md#里程碑一-公开源码)。
+
+2026-12-13，基线 `f872aef9`。维护方确认[品牌母版与自有图像的授权范围](image-provenance.md)并决定移除另 131 张截图。按[逐文件清单](evidence/image-inventory.tsv)对照清理前的 Git 树，核对保留的图片、JSON、测试日志及历史链接。另复核 [Echo 历史片段](echo-migration.md#公开源码候选复查)及[共享快照、生产构建和两平台隔离声明](mit-runbook.md#源码与声明复验)。下一步统一源码公开声明，复验拟提交的 Git 树。
+
+2026-12-13，基线 `f872aef9`。复核 [mz 及 async-limiter](evidence/mz-async-limiter.md)、[VS Code 相关署名](evidence/vscode-derivatives.md)和 [dd-plist 初次移植](desktop-notices.md#二进制属性列表解析器)。[仓内源码复核](evidence/vendor-sources.md)覆盖 Licia 历史来源、Tango、签名器 fork、Android 与安装器材料。[三份补丁](evidence/source-patches.md)已在临时副本双向验证。见[离线核对脚本](evidence/check-vendor-sources.mjs)及[双目标声明读回](desktop-notices.md#补充声明复验)。正式安装和真机分开验收。
+
+2026-12-13，以 `f872aef9` 为基线，对照两个 fork 的固定修订、[Apple Security](https://github.com/apple-oss-distributions/Security/tree/db15acbe6a7f257a859ad9a3bb86097bfe0679d9/OSX/shared_regressions/si-20-sectrust-policies-data) 和 [SwiftPM 签名源码](https://github.com/swiftlang/swift-package-manager/blob/e9609fef9f394d0cf0dfa1093f783ce4690bd04e/Sources/PackageSigning/embedded_resources.swift)，核验 [Apple Root CA 和 WWDR G3 的四份副本](ios-signing-migration.md#apple-公共证书)。已复验[独立声明](../../native/ios-sign/forks/APPLE-CERTIFICATES.txt)、构建缓存和模拟重链接附件。维护方同日确认已另行核实两张证书的再分发授权覆盖公开源码、签名器重链接附件和桌面成品。本次未查阅授权原件，仓内仅记录确认范围。
+
+2026-12-13，以 `f872aef9` 为基线，从 [OpenHarmony 固定修订](https://github.com/openharmony/third_party_libusb/tree/db68b08abad0202c528766dc9eb9b8881d74e221)重取 libusb 源码及配置，复算[两版 Windows 补丁摘要](hdc-distribution-provenance.md#libusb-重建输入)。[仓内文件核对](harmony-native-audit.md#仓内文件核对)记录三库摘要、[LGPL 2.1](https://opensource.org/license/lgpl-2-1) 材料、鸿蒙声明及测试范围。正式产品验收仍见 [MIT 手册](mit-runbook.md#里程碑二-桌面产品)。
+
+2026-12-13，对照 [`bcadc50f` 导入目录](https://github.com/MonsterXia/scrcpy-plus/tree/bcadc50ff79a41721f9bde7e54325f356e81c5aa/docs/scrcpy-plus/evidence)与 [`f872aef9` 主干](https://github.com/MonsterXia/scrcpy-plus/commit/f872aef9978f3f7086d2eefa9dbec2b15465a5dc)，按路径和 Git 对象移除 82 张旧版界面截图。[清理范围与复验](external-contributions.md#旧版界面截图)记录保留的证据及历史截图的查阅方式。
+
 2026-12-13，[主干 `5756b8b7`](https://github.com/MonsterXia/scrcpy-plus/commit/5756b8b7a8ecfd0b4e1931d77f973f6259ea11a0) 的 [MIT 进度](mit-runbook.md#当前进度)汇总 [#362 至 #367 的独立审查、合入提交及主干 CI](mit-runbook.md#交接记录)。本轮核对[根许可](../../LICENSE)和 [GitHub 仓库元数据](https://api.github.com/repos/MonsterXia/scrcpy-plus)，按 Git 路径与 blob 复查[外部贡献及截图](external-contributions.md#分开处理的来源)，重跑[共享源码与鸿蒙资源检查](mit-runbook.md#源码与声明复验)和[双目标隔离 ASAR](desktop-notices.md#主干集成复验)。正式安装、签名和真机仍待验收。
 
 2026-12-13，任务 A [#360](https://github.com/MonsterXia/scrcpy-plus/issues/360) 以 `10fcf956` 为基线。[共享源码复核](electron-share-review.md)记录本地候选 `66663608` 的[上游固定修订](https://github.com/liriliri/electron-share/tree/f9898acb070bbadb7d9b9ea2b72ec2e40c26e943)、[62 项处置](evidence/electron-share.tsv)、[跨文件复验](evidence/check-electron-share.py)、[调用样例](../../test/fixtures/shared-ipc.ts)与[双语窗口复验](evidence/check-shared-windows.cjs)。保留 Echo / surunzi 署名，未取得 electron-share 快照的单独 MIT 授权。

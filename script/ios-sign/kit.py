@@ -127,6 +127,9 @@ def seal(work, installed, installer):
     header = "scrcpy-plus-ios-sign 0.1.0 — MIT\n\n"
     if header + (source / "LICENSE").read_text(encoding="utf-8") not in installed_text:
         raise ValueError("Installed notices omit the signer's MIT declaration or text")
+    ca_notice = (source / "forks/APPLE-CERTIFICATES.txt").read_text(encoding="utf-8")
+    if not ca_notice.strip() or installed_text.count(ca_notice) != 1:
+        raise ValueError("Expected one matching Apple certificate notice in the installed helper")
     shutil.copyfile(notices, source / notices.name)
     info.update(installedSignerSha256=installed_hash, installer=installer.name,
                 installerSha256=sha(installer), noticesSha256=sha(notices))

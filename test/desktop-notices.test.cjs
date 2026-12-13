@@ -113,6 +113,41 @@ async function fixture(t) {
   return { root, stage, resources, read, write, text, inventory, generate, pack, pins }
 }
 
+test('Licia supplemental notices follow the contributing modules and require review on changes', async t => {
+  const { desktopMaterials, materialPins, verifyMaterials } = await import('../script/lib/desktop-materials.mjs')
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'licia-notices-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const directory = 'vendor/packages/licia'
+  const notices = 'vendor/desktop-notices/'
+  const write = (name, text) => {
+    const dest = path.join(root, name)
+    fs.mkdirSync(path.dirname(dest), { recursive: true })
+    fs.writeFileSync(dest, text)
+  }
+  const pkg = { directory, name: 'licia', version: '1.49.0', license: 'MIT' }
+  write('vendor/manifest.json', JSON.stringify({ packages: [{ ...pkg, repository: 'licia', gitHead: 'fixture' }] }))
+  write('vendor/tango/SOURCE.json', '{"packages":[]}')
+  write(directory + '/LICENSE', license)
+  const groups = { lodash: ['castPath', 'deburr'], utilities: ['ini', 'morphDom', 'isFullWidth', 'slugify'],
+    browser: ['highlight', 'cssPriority', 'easing', 'wx', 'selector'] }
+  const read = names => desktopMaterials(root, root, { packages: [
+    { ...pkg, files: names.map(name => directory + '/' + name + '.js') },
+  ] })
+  write(directory + '/parseHtml.js', '/* local parser */')
+  assert.deepEqual(Object.keys(read(['parseHtml'])[0].texts), ['LICENSE'])
+  for (const [group, modules] of Object.entries(groups)) {
+    const file = notices + 'licia-' + group + '.txt'
+    for (const name of modules) write(directory + '/' + name + '.js', '/* local implementation */')
+    assert.throws(() => read(modules), /ENOENT/)
+    write(file, license)
+    for (const name of modules) assert.deepEqual(Object.keys(read([name])[0].texts), ['LICENSE', file])
+    write(notices + 'reviewed.json', JSON.stringify(materialPins(read(modules))))
+    verifyMaterials(root, read(modules))
+    write(file, 'incomplete')
+    assert.throws(() => verifyMaterials(root, read(modules)), /missing, changed or unreviewed/)
+  }
+})
+
 test('actual Vite contributions include preload, aliases, nested versions, style text and dynamic imports', async t => {
   const f = await fixture(t)
   const names = f.inventory.packages.map(pkg => pkg.name)

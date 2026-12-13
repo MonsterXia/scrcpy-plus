@@ -17,7 +17,7 @@
 - 最终 `npm test` 退出 0：应用 1110 pass / 2 skip / 0 fail；Licia 生产及 fallback 两模式各 606 passing / 4 pending。
 - TypeScript 与当前 HEAD 的原始文件在同一依赖环境对比：两者均 57 项诊断，无新增或消除；不能称完整类型检查通过。见 [对比](../scrcpy-plus/evidence/instant-language-2026-11-16/type-comparison.json)。
 - macOS / Electron 45.0.0，真实主进程、preload、React、设置落盘；模拟设备/投屏 IPC。中英文各启动一次，再分别切换到另一语言、原语言和 system，共 6 次在线切换。验证设置页、原生菜单、已打开的进程管理器标题及表头同步；进程 PID、DOM 输入节点、未保存路径、网格实例和三端模拟会话保持不变。见 [UI 报告](../scrcpy-plus/evidence/instant-language-2026-11-16/ui.json)。
-- 已查看 [中文](../scrcpy-plus/evidence/instant-language-2026-11-16/zh-CN.png) 与 [英文](../scrcpy-plus/evidence/instant-language-2026-11-16/en-US.png) 截图，语言行和选项无溢出，导航文字同步。
+- 已查看 [中文](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/scrcpy-plus/evidence/instant-language-2026-11-16/zh-CN.png) 与 [英文](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/scrcpy-plus/evidence/instant-language-2026-11-16/en-US.png) 截图，语言行和选项无溢出，导航文字同步。
 
 ## 边界与下一步
 

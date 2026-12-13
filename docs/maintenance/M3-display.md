@@ -60,7 +60,7 @@ npm run build:renderer
 
 ## 截图、原始证据与字体分析
 
-阶段报告和选定截图位于 [evidence/M3-display](evidence/M3-display/)，文件哈希见 [SHA256SUMS.json](evidence/M3-display/SHA256SUMS.json)。报告保留所有样本指标；只提交下列代表截图，报告中的其余 PNG 可通过脚本在本机重新生成。
+[阶段报告](evidence/M3-display/)保留所有样本指标，[SHA256SUMS.json](evidence/M3-display/SHA256SUMS.json) 记录当时的文件哈希。下方代表截图链接到历史提交，报告中的其余 PNG 可通过脚本在本机重新生成。
 
 - [基线报告](evidence/M3-display/before/report.json)：48 样本；此时 `fitsWorkArea` **只检查宽高**，没有最终位置和坐标断言。`actualDisplay` 字段也是强制缩放后的运行时读数。
 - [仅降低窗口约束的中间报告](evidence/M3-display/window-only/report.json)：48 样本；24 个工具栏裁切失败，另 16 个原生取整差异触发旧的严格宽高断言。它不使用最终的 2 DIP 容差，也没有坐标断言。
@@ -68,17 +68,17 @@ npm run build:renderer
 
 小工作区竖屏的前后窗口结果：
 
-![修正前：窗口高于模拟工作区](evidence/M3-display/before/800x600-1.5-initial-1080x2400-1.png)
+[修正前：窗口高于模拟工作区](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/evidence/M3-display/before/800x600-1.5-initial-1080x2400-1.png)
 
-![修正后：默认窗口限制到工作区](evidence/M3-display/after/800x600-1.5-initial-1080x2400-1.png)
+[修正后：默认窗口限制到工作区](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/evidence/M3-display/after/800x600-1.5-initial-1080x2400-1.png)
 
 窄窗口工具栏中间失败与最终结果：
 
-![仅降低最小窗口：分辨率控件被裁掉](evidence/M3-display/window-only/800x600-1.5-minimum-1080x2400-1.png)
+[仅降低最小窗口：分辨率控件被裁掉](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/evidence/M3-display/window-only/800x600-1.5-minimum-1080x2400-1.png)
 
-![两行工具栏及竖屏留边](evidence/M3-display/after/800x600-1.5-minimum-1080x2400-1.png)
+[两行工具栏及竖屏留边](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/evidence/M3-display/after/800x600-1.5-minimum-1080x2400-1.png)
 
-![相同最小窗口的横屏留边](evidence/M3-display/after/800x600-1.5-minimum-1920x1080-1.png)
+[相同最小窗口的横屏留边](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/evidence/M3-display/after/800x600-1.5-minimum-1920x1080-1.png)
 
 本机 UI 文本由 Chromium 按 CSS 字体绘制。当前共享样式在 Windows 使用 system-ui / Segoe UI / Microsoft YaHei UI，`min-resolution:1.5dppx` 切换 MiSans。运行实测 100%/125% 使用前者，150% 使用 MiSans；这些是既有规则，本次没有修改。工具栏字号为 12 CSS px，截图受显示缩放及字体选择影响。
 
@@ -88,8 +88,8 @@ npm run build:renderer
 
 | JPEG | 改动前 | 改动后 |
 | --- | --- | --- |
-| 1080×2400（scale 1） | [截图](evidence/M3-display/before/1024x768-1-initial-1080x2400-1.png) | [截图](evidence/M3-display/after/1024x768-1-initial-1080x2400-1.png) |
-| 540×1200（scale 0.5） | [截图](evidence/M3-display/before/1024x768-1-initial-1080x2400-0.5.png) | [截图](evidence/M3-display/after/1024x768-1-initial-1080x2400-0.5.png) |
+| 1080×2400（scale 1） | [截图](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/evidence/M3-display/before/1024x768-1-initial-1080x2400-1.png) | [截图](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/evidence/M3-display/after/1024x768-1-initial-1080x2400-1.png) |
+| 540×1200（scale 0.5） | [截图](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/evidence/M3-display/before/1024x768-1-initial-1080x2400-0.5.png) | [截图](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/evidence/M3-display/after/1024x768-1-initial-1080x2400-0.5.png) |
 
 这组截图允许分别观察 UI 与 JPEG 采样差异，但不声称字体锯齿已改善。更小 viewport 会把帧内文字压缩到很少屏幕像素；全局字体抗锯齿开关无法恢复 JPEG 已丢失的细节。原问题还需要原报告人的显示器、系统缩放、应用 UI 截图、同帧原始 JPEG 和设备截图，才能定位是哪一层。
 
@@ -103,9 +103,9 @@ npm run build:renderer
 - 280×400 / 100% 下，未滚动工具栏 `clientHeight=62`、`scrollHeight=90`；缩放选择框初始 y=95–117，超出工具栏 y=31–93。实际计算的 overflowX/Y 为 `hidden/auto`，现有纵向滚动已经可用。真实滚轮使 `scrollTop=28`，选择框变为 y=67–89，完整处于工具栏内并命中控件。全部 10 个控件均通过滚动到达验证；因此不新增重复的 overflow 生产设置，也不声称第三行始终可见。
 - 每个样本先归零工具栏滚动位置，再采集未滚动指标和截图。280 DIP 样本另存滚动后截图及逐控件最终矩形、scrollTop、命中结果。跨显示器动态约束、真实 DPI 与真实标题栏仍未验收。
 
-![280 DIP：滚动前第三行在工具栏视口之外](evidence/M3-display/after/280x400-1-initial-1080x2400-1.png)
+[280 DIP：滚动前第三行在工具栏视口之外](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/evidence/M3-display/after/280x400-1-initial-1080x2400-1.png)
 
-![280 DIP：滚轮后缩放选择框完整可达](evidence/M3-display/after/280x400-1-initial-1080x2400-1-scrolled.png)
+[280 DIP：滚轮后缩放选择框完整可达](https://github.com/MonsterXia/scrcpy-plus/blob/f872aef9978f3f7086d2eefa9dbec2b15465a5dc/docs/maintenance/evidence/M3-display/after/280x400-1-initial-1080x2400-1-scrolled.png)
 
 ## #22 生命周期客户端集成复验
 

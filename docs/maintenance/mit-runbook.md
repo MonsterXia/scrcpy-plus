@@ -4,10 +4,10 @@
 
 ## 当前进度
 
-**2026-12-13，核对到[主干 `5756b8b7`](https://github.com/MonsterXia/scrcpy-plus/commit/5756b8b7a8ecfd0b4e1931d77f973f6259ea11a0)。** [根许可](../../LICENSE)已将项目有权授权的自有实现、测试、构建脚本和文档列入 MIT，含独立 CLI/MCP、iOS 签名器主包及 [#87、#109 的原创部分](external-contributions.md)。第三方材料保留各自条款。桌面组合应用仍按 [AGPL-3.0](../../LICENSES/AGPL-3.0.txt) 分发。
+**2026-12-13，源码候选基于 [主干 `f872aef9`](https://github.com/MonsterXia/scrcpy-plus/commit/f872aef9978f3f7086d2eefa9dbec2b15465a5dc)。** [根许可](../../LICENSE)采用与 [MIT 副本](../../LICENSES/MIT.txt)一致的正文。[根目录声明](../../NOTICE.md)与中英文 README 明确原创代码、测试、文档、[外部贡献](external-contributions.md)和图像的适用范围，保留 Echo 及其他第三方条款，排除商标授权。桌面组合应用仍按 [AGPL-3.0](../../LICENSES/AGPL-3.0.txt) 分发。
 
-- **公开源码主许可待验收。** 当日读取 [GitHub 仓库元数据](https://api.github.com/repos/MonsterXia/scrcpy-plus)，`license.name` 为 `Other`，`license.spdx_id` 为 `NOASSERTION`。这是页面识别记录。授权范围以根许可及各项材料的声明为准。下一步先核对仓内截图、品牌母版、证书和第三方文件，再提交[源码声明变更](#里程碑一-公开源码)。
-- **桌面产品待验收。** [A、B、C、D、F](#六项并行任务) 的本轮改动均已合入。E 的签名器主包已改授，仍需处理 WDA 和 Apple 材料。继续核准各组件的实际交付方式，再从同一提交构建、安装并验证[完整发行物](#mit-发行收口)。
+- **公开源码主许可待验收。** 切换前读取 [GitHub 仓库元数据](https://api.github.com/repos/MonsterXia/scrcpy-plus)，`license.name` 为 `Other`，`license.spdx_id` 为 `NOASSERTION`。这是页面识别记录。授权范围以根许可及各项材料的声明为准。工作区已清理[旧版界面截图](external-contributions.md#旧版界面截图)，维护方已确认[两张 Apple 公共证书的再分发授权](ios-signing-migration.md#apple-公共证书)。已核对[其余第三方材料](evidence/vendor-sources.md)。[品牌与图像](image-provenance.md)和[历史源码](echo-migration.md#公开源码候选复查)已复查。[公开声明](#里程碑一-公开源码)已同步，待审查、CI、合入及页面复验。
+- **桌面产品待验收。** [A、B、C、D、F](#六项并行任务) 的本轮改动均已合入。E 的签名器主包已改授，仍需处理 WDA 及其 Apple 模板、框架和支持库。继续核准各组件的实际交付方式，再从同一提交构建、安装并验证[完整发行物](#mit-发行收口)。
 
 ### 工作区与已合入批次
 
@@ -89,10 +89,14 @@
 
 验收候选提交实际公开的整棵源码树，覆盖未参与构建的测试、脚本、文档、截图、`vendor/`、证书和预编译文件。仅在构建时取得的第三方二进制放到里程碑二核查，仓内已有的副本、补丁及声明仍在本阶段处理。
 
-- [x] **任务 A 与外部贡献。** [共享源码](electron-share-review.md)的 62 项处置已登记，集成后复查片段和生产输入。维护方已确认 [#87、#109 的原创部分](external-contributions.md)获 MIT 改授授权，根许可和随包声明已保留署名。
-- [ ] **历史源码与图像。** 在最终源码候选复跑[来源核查](#源码与声明复验)。逐项核对有疑问的历史片段，保留 Echo / surunzi 署名。为 [82 张历史截图](external-contributions.md#分开处理的来源)中的第三方元素和[应用品牌母版](echo-asset-provenance.md#图像与字体)记录使用与公开分发依据，或替换、移除相关材料。
-- [ ] **仓内第三方文件。** 按 B 至 F 逐项登记仓内文件的来源、适用条款和处置。优先核对[桌面补充署名](desktop-notices.md#许可原文和待核事项)、[libusb 源码归档及三份重建库](../../vendor/harmony-host/libusb/)、鸿蒙声明、Apple 证书、第三方源码和补丁。官方 HDC 主程序、设备代理和六库在构建时取得，其随包与设备部署归入里程碑二。
-- [ ] **公开声明。** 在源码切换 PR 中同步[根许可](../../LICENSE)、[中文 README](../../README_ZH.md)、[英文 README](../../README.md)及第三方材料索引。说明 MIT 覆盖范围、品牌和第三方例外，以及桌面发行物当时的许可。独立审查和 CI 通过后合入，记录提交和 GitHub 实际识别结果。页面识别仅作展示检查。
+- [x] **任务 A 与外部贡献。** [共享源码](electron-share-review.md)的 62 项处置已登记，集成后复查片段和生产输入。维护方已确认 [#87、#109 的原创部分](external-contributions.md)获 MIT 改授授权，[源码声明](../../NOTICE.md)和随包声明已保留署名。
+- [x] **旧版界面截图。** 已移除 `bcadc50f` 导入的 [82 张 PNG](external-contributions.md#旧版界面截图)，该批完成时其余 178 个文件均未改动。后续 70 张工作台截图计入下一项。
+- [x] **历史源码与其余图像。** 在 `f872aef9` 加工作区改动的候选上完成[历史片段核对](echo-migration.md#公开源码候选复查)和[来源复验](#源码与声明复验)。保留 Echo / surunzi 署名。维护方确认[品牌母版、正式图标和预览等自有部分](image-provenance.md)按 MIT 分发，保留商标权。另移除 131 张历史截图，保留 JSON、日志与历史链接。
+- [x] **仓内 libusb 与鸿蒙声明。** 已[核对源码归档、三份重建库摘要和三种目标的声明](harmony-native-audit.md#仓内文件核对)。[第三方索引](../../vendor/README.md#鸿蒙原生材料)注明 libusb 1.0.26 保留 LGPL-2.1-or-later。官方 HDC、SDK 原配库、设备代理和六库的分发、重签及设备部署归入里程碑二。
+- [x] **Apple 公共证书的来源和声明。** 两个 fork 的四份文件与[固定上游及 Apple 原件](ios-signing-migration.md#apple-公共证书)一致。工作区已加入[独立声明](../../native/ios-sign/forks/APPLE-CERTIFICATES.txt)，构建时核对指纹。
+- [x] **Apple 证书的再分发。** 2026-12-13，维护方已另行确认 [Apple Root CA 和 WWDR G3 的授权](ios-signing-migration.md#apple-公共证书)覆盖公开源码、签名器重链接附件和桌面成品。保留四份原件和独立声明，正式发行物按 E 复验。
+- [x] **其他仓内第三方文件。** 已核对 [mz、VS Code、async-limiter、dd-plist](desktop-notices.md#许可原文和待核事项)、[仓内源码和 27 个本地包的许可](evidence/vendor-sources.md)及[三份补丁](evidence/source-patches.md)。已补入相关署名和修改标记，[两项目标的隔离 ASAR](desktop-notices.md#补充声明复验)均已读回核对。
+- [ ] **公开声明。** [根许可](../../LICENSE)、[中文 README](../../README_ZH.md)、[英文 README](../../README.md)及[第三方材料索引](../../NOTICE.md)已同步。[构建测试](../../test/build.test.cjs)分别核对源码 MIT 正文、贡献署名、商标例外及桌面 AGPL-3.0 元数据。待独立审查、CI 通过和合入后，记录提交和 GitHub 实际识别结果。页面识别仅作展示检查。
 
 ### 里程碑二 桌面产品
 
@@ -105,13 +109,32 @@
 | 任务 | 已落实的范围 | 剩余核查与验收 |
 | --- | --- | --- |
 | A · 共享源码 [#360](https://github.com/MonsterXia/scrcpy-plus/issues/360) | [#364](https://github.com/MonsterXia/scrcpy-plus/pull/364) 已移除闲置控件与日志转接模块，按契约重写共享类型，清理失效替身、词条和日志内的旧样式。 | [62 项来源、跨文件片段、双语与三路生产验证](electron-share-review.md)已登记。已在 `5756b8b7` 复验。公开源码候选有变化时再跑，保留上游署名。 |
-| B · 桌面依赖声明 [#361](https://github.com/MonsterXia/scrcpy-plus/issues/361) | [#367](https://github.com/MonsterXia/scrcpy-plus/pull/367) 已合入。[声明核查](desktop-notices.md)补齐 `fs-extra`、`plist`、`@xmldom/xmldom` 三项，按三路实际输出、外置依赖和静态资源核对。已替换随包 `lazy-val` 并独立重写 Tango 的 `modInverse`。缺件回归及双目标隔离 ASAR 通过。 | 已接入 CI 与安装检查。待核补充来源及同提交 Windows x64、macOS arm64 实际安装包。 |
+| B · 桌面依赖声明 [#361](https://github.com/MonsterXia/scrcpy-plus/issues/361) | [#367](https://github.com/MonsterXia/scrcpy-plus/pull/367) 已合入。[声明核查](desktop-notices.md)补齐 `fs-extra`、`plist`、`@xmldom/xmldom` 三项，按三路实际输出、外置依赖和静态资源核对。已替换随包 `lazy-val` 并独立重写 Tango 的 `modInverse`。缺件回归及双目标隔离 ASAR 通过。 | 已接入 CI 与安装检查。[四项补充来源](desktop-notices.md#许可原文和待核事项)已在工作区核对。待验同提交 Windows x64、macOS arm64 实际安装包。 |
 | C · HDC | [#363](https://github.com/MonsterXia/scrcpy-plus/pull/363) 已切换[官方 SDK Toolchains 26.0.0.38](hdc-distribution-provenance.md#官方预编译-hdc)，三平台已核验成员、声明及[离线缓存恢复](../build-guide.md)。Windows HDC 3.2.0f 加载重建库及空设备枚举通过。 | 核实所选 SDK 拆分分发、重签和静态依赖范围。[macOS arm64 临时签名换库](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49006850265/job/150736363605)已通过，待验正式签名、双平台真机 USB、端口转发、安装及升级。 |
 | D · 鸿蒙代理与视频 | [#365](https://github.com/MonsterXia/scrcpy-plus/pull/365) 已切到[华为云 ARM64 Hypium 1.1.3](hypium-provenance.md)，同步部署、声明和升级保护。保留[六库内嵌组件对照声明](hoscrcpy-provenance.md#头文件和内嵌函数)。[真实原件与离线回放](harmony-native-audit.md#任务-d-设备组件复验)通过。旧镜像 1.1.0 只作历史对照。 | 确认代理、六库及内嵌材料的构建来源和拆分分发、复制到设备的依据。补验两平台正式包及真机控制、投屏、升级和断连恢复。 |
-| E · iOS | [签名器主包](ios-signing-migration.md)已采用 MIT。[两个 fork](../../native/ios-sign/forks/) 各嵌入 Apple Root 和 WWDR G3，共四份文件、两种内容。[WDA](wda-distribution-provenance.md) 含 Mobilerun 标识和 Apple 模板、框架及支持库。 | 核实证书及标识的分发范围或替换，确认两平台随包交付未签 IPA 及用户签装的依据。核对签名器重链接附件，验证首次 USB 配置与签装。 |
+| E · iOS | [签名器主包](ios-signing-migration.md)已采用 MIT。维护方已确认 [Apple Root CA 和 WWDR G3](ios-signing-migration.md#apple-公共证书) 的三种再分发场景均获授权。模拟装配和重链接附件封装均通过声明检查。 | 核实 [WDA](wda-distribution-provenance.md) 中的 Mobilerun 标识及 Apple 模板、框架和支持库授权，确认两平台交付未签 IPA 与用户签装的依据。核对正式安装版和重链接附件中的证书及声明，验证首次 USB 配置与签装。 |
 | F · Android 和桌面运行库 | [#366](https://github.com/MonsterXia/scrcpy-plus/pull/366) 为 [scrcpy-server 3.3.3](android-delivery-audit.md#逐文件标记和重建) 补齐 6 处修改及 1 处新增标记，重建匹配 dev.7。已补 [Android USB 附件](android-usb-relink.md)并实测 Windows 重链接、[HDC libusb](harmony-native-audit.md) 和 FFmpeg 替换。 | 核准 [StdUtils CRT](nsis-distribution.md#stdutils-和-vc6-对象复核) 和 [D3DCompiler](electron-runtime.md#microsoft-d3dcompiler-的范围) 分发条件或验证替代方案。在同一提交的双平台正式安装版复验声明、源码及重链接，见[任务 F 交接](android-delivery-audit.md#任务-f-交接)。 |
 
 ### 源码与声明复验
+
+**公开声明调整前的工作区复验。** 2026-12-13，在 Windows x64、Node 24.24.0 上以 `f872aef9` 加本地改动复验。工作区模式包含未忽略的新增文件和删除操作，未暂存任何文件。提交后用实际提交号代替共享片段检查的 `--worktree`，在干净检出中重跑。
+
+```sh
+python -X utf8 -B docs/maintenance/evidence/check-images.py
+python -X utf8 -B docs/maintenance/evidence/check-echo-history.py
+python -X utf8 -B docs/maintenance/evidence/check-electron-share.py --worktree
+python -X utf8 -B docs/maintenance/evidence/check-electron-share.py 5756b8b7
+node script/audit-echo-assets.mjs --worktree
+node script/check-host-libusb.mjs resources/hdc
+node script/audit-harmony-native.mjs resources win32-x64
+npm run check:desktop-notices
+node --test test/build.test.cjs test/desktop-notices.test.cjs test/generate-theme.test.cjs test/luna-icons.test.cjs test/shared-toolbar-icon.test.cjs
+```
+
+- [图像清单](image-provenance.md)覆盖基线 318 项，保留 105 项。17 项品牌资源符合摘要。[Echo 追踪](echo-migration.md#公开源码候选复查)覆盖 445 个文件，跨文件 17 组、32 行，已逐组复核。同路径的主题、数据字段和工具栏等见该页。
+- 共享快照 62 个原路径中 51 个替换、11 个移除。在工作区扫描 3,978 个文件，其中 3,914 个文本和 64 个二进制或非 UTF-8 文件。与 `5756b8b7` 逐条对照，词典输出及 70 条匹配均相同，沿用[原处置](electron-share-review.md)。同路径 36 条、跨路径 34 条。将制表符分隔的匹配行按字典序排序，每行以 LF 结尾，UTF-8 的 SHA-256 为 `0c90bfe368e8e13e851d2f74ef4537312593a9a03ddfd468ae2afc4007c969ee`。
+- electron-share 与 icon-share 的 199 个快照文件没有整文件命中。三路生产构建的共享输入分别为 21、4、43 项，41 个输出的汇总摘要与下方集成复验一致。45 个界面掩模和默认图通过，未检出 12 个旧设备品牌图案及历史字体、图标原件。Windows 主机 libusb 与鸿蒙资源检查均通过。
+- 定向测试 27 项通过。两个隔离 ASAR 各 227 项，逐字节比对包内与暂存的声明，读回图标的 MIT 和商标例外、Echo / surunzi 署名、MIT 正文及桌面 AGPL-3.0 许可。Windows x64 和 macOS arm64 的声明 SHA-256 分别为 `9f570eb8a82dfd6f77cf9cabcc01119ce20e836e562b5472b61747f8c1c693e5`、`7b6e36385f0e9d12bedc989a6586fc8969980fc78a96787a1fb39a8759969187`。正式安装、签名和真机仍待验证。
 
 **集成复验。** 2026-12-13，在 `5756b8b7` 的 Windows x64 工作区使用 Node 24.24.0 和锁定依赖。先按[构建指南](../build-guide.md)准备资源。以下命令在仓库根目录执行，第一条显式指定被核查的 Git 树，其余读取当前工作区及本机资源。
 

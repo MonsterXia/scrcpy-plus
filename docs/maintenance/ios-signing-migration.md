@@ -1,4 +1,4 @@
-# iOS 签名与续签组件验收（更新至 2026-12-12）
+# iOS 签名与续签组件验收（更新至 2026-12-13）
 
 ## MIT-4 签名器现状
 
@@ -11,6 +11,36 @@
 在 Windows x64 导出副本使用 Cargo 1.95.0 的 `metadata --offline --locked --format-version 1`，实际解析 376 个包。以[构建测试](../../test/ios-build-cache.test.cjs)模拟两平台编译、IPA 和冻结步骤，使用真实的 222 个输入摘要、Cargo 输出及许可文件。两次生成的 Rust 声明均含本地主包 MIT 全文，[预检](../../script/lib/installer-license.mjs)均只报 `desktop (AGPL-3.0)`。该次模拟未执行原生编译。旧版 Windows `dist` 缺平台清单，不作为本次候选。
 
 随后在 Windows x64 安装 C++ Build Tools 2022 与 Windows SDK 26100，使用 Rust 1.95.0 完成原生 Release 编译。仓库根目录运行 `cargo +1.95.0 test --release --locked --offline --manifest-path native/ios-sign/Cargo.toml`，20 项通过，格式检查通过，锁文件未变。`node --test test/ios-helper-protocol.test.cjs test/ios-install-reservation.test.cjs test/ios-provisioning.test.cjs` 的 47 项模拟测试也通过。未接入 Apple 账号或真机，macOS 原生构建及双平台正式安装、重链接和续签仍待复验。
+
+### Apple 公共证书
+
+2026-12-13，基线 `f872aef9`。两个 fork 在 `641a7d93` 引入四份 DER 文件，共两张公开 CA 证书。两组均与 [isideload 的上游修订](https://github.com/nab138/isideload/tree/a733f536f4f24611a9971a62285bfbff869f92c9/isideload/src/assets)及 [apple-codesign-quick 的上游修订](https://github.com/Dadoum/apple-crates/tree/91fad87099663252dec23e4b5332a8ca979986f4/apple-codesign-quick/assets)中的相应 Git blob 一致。文件不含私钥或用户身份。
+
+| Apple 公共证书 | 两个 fork 中的文件 | SHA-256 | 到期时间（UTC） |
+| --- | --- | --- | --- |
+| Apple Root CA | [apple-codesign-quick](../../native/ios-sign/forks/apple-codesign-quick/assets/AppleIncRootCertificate.cer) · [isideload](../../native/ios-sign/forks/isideload/src/assets/apple_root.cer) | `b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024` | 2035-02-09 21:40:36 |
+| WWDR G3 | [apple-codesign-quick](../../native/ios-sign/forks/apple-codesign-quick/assets/AppleWWDRCAG3.cer) · [isideload](../../native/ios-sign/forks/isideload/src/assets/AppleWWDRCAG3.cer) | `dcf21878c77f4198e4b4614f03d696d89c66c66008d4244e1b99161aac91601f` | 2030-02-20 00:00:00 |
+
+**来源复验。** [Apple PKI](https://www.apple.com/certificateauthority/) 列出这两个下载地址，本次直接请求两份 `.cer` 均返回 HTTP 403。另取 [Apple Security 固定修订](https://github.com/apple-oss-distributions/Security/tree/db15acbe6a7f257a859ad9a3bb86097bfe0679d9/OSX/shared_regressions/si-20-sectrust-policies-data)的 `AppleRootCA.cer`、`AppleWWDR-G3.cer`，与 [SwiftPM 资源目录](https://github.com/swiftlang/swift-package-manager/tree/e9609fef9f394d0cf0dfa1093f783ce4690bd04e/Utilities/Certificates)的原件交叉比对。再从 [SwiftPM 签名源码](https://github.com/swiftlang/swift-package-manager/blob/e9609fef9f394d0cf0dfa1093f783ce4690bd04e/Sources/PackageSigning/embedded_resources.swift#L14-L19)按十进制字节读取 `AppleWWDRCAG3_cer` 和 `AppleIncRootCertificate_cer` 两个数组。各来源与对应的仓内文件逐字节相同。离线验证了 Root 自签名及 Root 对 G3 的签名，未查询吊销状态。
+
+**使用与声明。** [isideload](../../native/ios-sign/forks/isideload/src/sideload/cert_identity.rs)将两张证书作为证书链候选，[账号客户端](../../native/ios-sign/forks/isideload/src/auth/grandslam.rs)也加载 Root。[桌面签名流程](../../native/ios-sign/forks/isideload/src/sideload/sign.rs)直接传入已构造的链。[另一份链构建入口](../../native/ios-sign/forks/apple-codesign-quick/src/rustcrypto_cms.rs)供该 fork 自己的命令行等调用。两处均在编译时引用文件，保留目录和字节，以支持独立重建和替换。
+
+[独立声明](../../native/ios-sign/forks/APPLE-CERTIFICATES.txt)列出 Apple 权属、证书指纹、文件路径及两个 fork 的来源。SwiftPM 仅用于比对，未引入其代码。[SwiftPM 的 Apache-2.0 及运行库例外](https://github.com/swiftlang/swift-package-manager/blob/e9609fef9f394d0cf0dfa1093f783ce4690bd04e/LICENSE.txt)不能单独证明独立证书的许可。证书保留 Apple 条款，不随本项目或 fork 改授 MIT 或 LGPL。
+
+**再分发授权已由维护方确认。** 2026-12-13，维护方确认已另行核实上表两张证书的再分发授权，覆盖本项目的三种交付方式。
+
+| 交付方式 | 已确认的范围 | 交付检查 |
+| --- | --- | --- |
+| 公开源码 | 两个 fork 各保留原始 Root 和 G3 的 DER 文件 | 四份文件与上表指纹一致，随附独立声明。 |
+| 签名器重链接附件 | 附件内随两个 fork 提供四份 DER，支持离线重建 | 已从模拟封装的归档读回证书和声明。正式附件仍需与安装版配对复验。 |
+| 桌面成品 | 随桌面产品交付内嵌两张证书的 iOS 签名器 | 已核对 Windows 本机 Release 签名器及双目标模拟声明。正式安装包仍待验收。 |
+
+授权依据为维护方确认。本次未查阅或收录授权原件。此记录仅适用于上表指纹和交付范围，WDA、开发者身份和其他 Apple 材料另行核对。[Apple 证书政策](https://images.apple.com/certificateauthority/pdf/Apple_Certificate_Policy_v7.0.pdf)第 2.7.2、3.3、5.4 节及 [WWDR CPS](https://images.apple.com/certificateauthority/pdf/Apple_WWDR_CPS_v3.0.pdf)第 3.3、5.3、5.4 节供查阅公开分发渠道和证书权属。
+
+**工作区验证。** [构建](../../script/build-ios-provisioning.mjs)在复用缓存前核对四份 DER 和声明的 SHA-256，写入一份证书声明。[制包](../../script/ios-sign/kit.py)在封装重链接附件前检查安装版声明。
+
+- Windows x64、Node 24.24.0 下，iOS 与发布回归通过 105 项，跳过 2 项 macOS Framework 符号链接测试。[构建测试](../../test/ios-build-cache.test.cjs)涵盖两种目标的模拟装配、证书链、文件缺失和内容变动。Rust 1.95.0 离线 Release 测试通过 20 项。
+- 本机 Windows Release 签名器中可找到两处 Root 和一处 G3 的完整 DER。用该签名器、模拟安装器和声明测试封装，223 个输入中包括 4 份证书和 1 份声明，归档读回一致。缺失、重复及改写声明均被拒绝。未使用账号、私钥或真机，未验正式安装包。
 
 ### 改授前的记录
 
@@ -36,11 +66,11 @@
 | 本地包及来源 | 声明 | 当前 Git tree 前缀 | 相同 / 跟踪 | 本地差异要点 |
 | --- | --- | --- | --- | --- |
 | [isideload 0.5.2](../../native/ios-sign/forks/isideload/UPSTREAM.md) · `a733f536` | MIT | `b36acc85` | 35 / 39 | 清单、证书身份适配、#333 的 `install_staged`。dev.5 使用的 `326e5622` 已退出当前依赖图。 |
-| [idevice 0.1.68](../../native/ios-sign/forks/idevice/UPSTREAM.md) · `d32c8189` | MIT | `a51c077a` | 128 / 139 | 清单、配对证书和错误处理、远程配对与兼容夹具，另有两个文件仅改动行尾空白。`LICENSE.txt` 按来源记录另取，本次未从上游仓库复核该副本。 |
+| [idevice 0.1.68](../../native/ios-sign/forks/idevice/UPSTREAM.md) · `d32c8189` | MIT | `a51c077a` | 128 / 139 | 清单、配对证书和错误处理、远程配对与兼容夹具，另有两个文件仅改动行尾空白。`LICENSE.txt` 按来源记录另取，2026-12-13 已[对照上游复核](evidence/vendor-sources.md#来源与处置)。 |
 | [apple-codesign-quick 0.1.0](../../native/ios-sign/forks/apple-codesign-quick/UPSTREAM.md) · `91fad870` | LGPL-2.1-or-later | `a32ec3e4` | 10 / 14 | 清单和 `rustcrypto_cms.rs` 有修改。新增的 LICENSE 与 [LGPL 正文](../../vendor/ios-sign/LGPL-2.1.txt)字节相同。 |
 | [srp 0.7.0-rc.3](../../native/ios-sign/forks/srp/UPSTREAM.md) · `d40665b4` | MIT OR Apache-2.0 | `31ace17e` | 12 / 16 | 客户端与服务端证明比较适配，README 行尾空白变化。保留两份许可。 |
 
-isideload 和 apple-codesign-quick 各以 `include_bytes!` 引用两张 Apple 证书。两处根证书逐字节相同，两处 WWDR G3 也相同。上表记录代码包的声明，证书的来源及再分发范围仍须单列核对。
+isideload 和 apple-codesign-quick 各以 `include_bytes!` 引用两张 Apple 证书。上表记录代码包的声明，证书另见[来源及使用范围](#apple-公共证书)。
 
 ### 暂存样本与 notices 缺口
 

@@ -23,7 +23,8 @@ ARCHIVES = {
 }
 # Keep a reviewed baseline independent of both the checkout and the packaged copies.
 MATERIALS = {
-    'SOURCES.md': '62665b513eff548633354cc91c2e50f8fd2febd13d7a52ada8c93c19e753b6e9',
+    'SOURCES.md': '25eccba0fb039685bb46862c688f6bc4252a93d77243c73e6452fd0a23104dd4',
+    'patch-notices.txt': '1892ccb93fc135c0a089f808a1163b1777882fe20658305473ff9190706e17b0',
     'COPYING.LGPLv2.1': '246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30',
     'link_with_loader_path.patch': 'e2f63a2036ffa803db9a50dfec74c4f5628abc476cb44a5ede9d7e775bc7b238',
     'rebuild-ffmpeg.sh': '44a97124af019654e9905eac560ba2f502ac81d249f081f4244a93c16a02495a',

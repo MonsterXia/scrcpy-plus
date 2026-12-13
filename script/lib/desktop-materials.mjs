@@ -83,6 +83,14 @@ function textsFor(root, stage, pkg) {
     supplement('mz-LICENSE')
     texts['mz reference'] = 'Matching attribution from https://github.com/normalize/mz/blob/f3d4c7933ab03ad60353bacd70663614ab4482e9/LICENSE. The precise revision adapted by fs-extra is unspecified.'
   }
+  if (directory === 'vendor/packages/licia') {
+    // Unused compatibility modules remain available in the public source tree.
+    // A new group in the desktop graph requires a matching reviewed.json pin.
+    const uses = (...names) => names.some(module => files.includes(directory + '/' + module + '.js'))
+    if (uses('castPath', 'deburr')) supplement('licia-lodash.txt')
+    if (uses('ini', 'isFullWidth', 'morphDom', 'slugify')) supplement('licia-utilities.txt')
+    if (uses('cssPriority', 'easing', 'highlight', 'selector', 'wx')) supplement('licia-browser.txt')
+  }
   const embedded = 'embedded/' + id.replace('/', '+') + '.txt'
   if (existsSync(path.join(root, 'vendor/desktop-notices', embedded))) supplement(embedded)
   return texts

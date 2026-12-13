@@ -4,11 +4,24 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { spawnSync } = require('node:child_process')
-const { createHash } = require('node:crypto')
+const { createHash, X509Certificate } = require('node:crypto')
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 const lgplLicense = 'native/ios-sign/forks/apple-codesign-quick/LICENSE'
 const isideloadLicense = 'native/ios-sign/forks/isideload/LICENSE'
 const fixtureHead = 'a'.repeat(40)
+const appleNotice = 'forks/APPLE-CERTIFICATES.txt'
+const appleChains = [
+  ['forks/apple-codesign-quick/assets/AppleIncRootCertificate.cer', 'forks/apple-codesign-quick/assets/AppleWWDRCAG3.cer'],
+  ['forks/isideload/src/assets/apple_root.cer', 'forks/isideload/src/assets/AppleWWDRCAG3.cer'],
+]
+const appleInputs = [appleNotice, ...appleChains.flat()]
+
+function writeAppleInputs(write) {
+  for (const file of appleInputs) {
+    const source = 'native/ios-sign/' + file
+    write(source, fs.readFileSync(source))
+  }
+}
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ios-build-cache-'))
@@ -84,6 +97,7 @@ function writeUsbInputs(root, write) {
 
 test('provisioning refreshes an existing default unsigned app before packaging it', t => {
   const { root, write } = fixture(t)
+  writeAppleInputs(write)
   writeUsbInputs(root, write)
   fs.symlinkSync(path.resolve('node_modules'), path.join(root, 'node_modules'), 'junction')
   write('vendor/ios-sign/registry/manifest.json', '{}')
@@ -164,6 +178,7 @@ function mockProvisioningTools(windows) {
 
 function provisioningBuild(t, windows = process.platform === 'win32') {
   const { root, write } = fixture(t)
+  writeAppleInputs(write)
   writeUsbInputs(root, write)
   fs.symlinkSync(path.resolve('node_modules'), path.join(root, 'node_modules'), 'junction')
   write('vendor/ios-sign/registry/manifest.json', '{}')
@@ -193,6 +208,46 @@ function provisioningBuild(t, windows = process.platform === 'win32') {
   const build = (extraEnv = {}) => spawnSync(process.execPath, ['--require', './preload.cjs', 'script/build-ios-provisioning.mjs'], { cwd: root, env: { ...env, ...extraEnv }, encoding: 'utf8' })
   return { root, write, signer, frozen, build, library, target, filename, output: path.join(root, 'resources/ios-provisioning') }
 }
+
+test('Apple CA files match the reviewed Root and WWDR G3 chain in both forks', () => {
+  const notice = fs.readFileSync('native/ios-sign/' + appleNotice, 'utf8')
+  const chains = appleChains.map(files => files.map(file => {
+    const der = fs.readFileSync('native/ios-sign/' + file)
+    const cert = new X509Certificate(der)
+    assert.ok(cert.ca && cert.raw.equals(der))
+    assert.ok(notice.includes(file) && notice.includes('SHA-256 ' + hash(der)))
+    return cert
+  }))
+  for (const [root, g3] of chains) {
+    assert.match(root.subject, /CN=Apple Root CA/)
+    assert.match(g3.subject, /OU=G3/)
+    for (const cert of [root, g3]) {
+      assert.ok(cert.checkIssued(root) && cert.verify(root.publicKey))
+    }
+  }
+  assert.deepEqual(chains[0].map(c => c.raw), chains[1].map(c => c.raw))
+})
+
+test('Apple CA inputs are checked before cache reuse and notices ship once', t => {
+  const { build, output, root, write } = provisioningBuild(t)
+  const first = build()
+  assert.equal(first.status, 0, first.stderr)
+  const notice = fs.readFileSync('native/ios-sign/' + appleNotice, 'utf8')
+  const installed = fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
+  assert.equal(installed.split(notice).length, 2)
+  for (const file of appleInputs) {
+    const p = 'native/ios-sign/' + file
+    const original = fs.readFileSync(p)
+    fs.unlinkSync(path.join(root, p))
+    assertNoticeFailure(build(), /Apple certificate/)
+    write(p, original.subarray(1))
+    const result = build()
+    assertNoticeFailure(result, /Apple certificate/)
+    assert.doesNotMatch(result.stdout, /already current|cargo invoked/)
+    write(p, original)
+  }
+  assert.match(build().stdout, /already current/)
+})
 
 test('provisioning refreshes nested signer modules and enforces one local MIT root', t => {
   const { build, write, signer, output } = provisioningBuild(t)
@@ -291,7 +346,7 @@ test('provisioning rebuilds the helper after a workspace module changes', t => {
 function prepareSignerInputs(root, write) {
   const entries = {}
   for (const name of ['Cargo.toml', 'Cargo.lock', 'LICENSE', 'src/main.rs',
-    'forks/isideload/LICENSE', 'forks/apple-codesign-quick/LICENSE']) {
+    'forks/isideload/LICENSE', 'forks/apple-codesign-quick/LICENSE', ...appleInputs]) {
     const data = fs.readFileSync(path.join(root, 'native/ios-sign', name))
     write('prepared/source/' + name, data)
     entries[name] = hash(data)
@@ -320,6 +375,7 @@ for (const windows of [false, true]) {
     assert.equal(manifest.files.find(entry => entry.file === member)?.sha256, hash('stream library'))
     const notices = fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
     const usb = notices.split('\nRust signing component dependencies\n')[0]
+    assert.ok(notices.includes(fs.readFileSync('native/ios-sign/' + appleNotice, 'utf8')))
     assert.ok(usb.includes('Rust USB stream dependencies (' + target + ')'))
     assert.ok(usb.includes(fs.readFileSync('vendor/ios-usb-stream/smoltcp-LICENSE-0BSD.txt', 'utf8')))
     const cached = build(env)
