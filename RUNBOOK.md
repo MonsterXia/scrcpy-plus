@@ -6,7 +6,7 @@
 
 | 里程碑 | 本轮已验证 | 下一步 |
 | --- | --- | --- |
-| [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | 已统一中英文 README、[根许可](LICENSE)及[第三方索引](NOTICE.md)。已核对[品牌母版与图像](docs/maintenance/image-provenance.md)，两批移除 213 张历史截图，JSON 和测试日志保留。[历史源码复查](docs/maintenance/echo-migration.md#公开源码候选复查)和[共享片段与构建验证](docs/maintenance/mit-runbook.md#源码与声明复验)已完成。[libusb 源码、三份重建库和鸿蒙声明](docs/maintenance/harmony-native-audit.md#仓内文件核对)已核对。[两张 Apple 公共证书的四份副本](docs/maintenance/ios-signing-migration.md#apple-公共证书)已核对并单独声明，维护方已确认源码、重链接包和桌面成品的再分发授权。[四项补充来源、其余源码和三份补丁](docs/maintenance/evidence/vendor-sources.md)已复核。 | 完成切换 PR 的独立审查与 CI，合入后复查 GitHub 许可识别。 |
+| [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | **已完成 8/8。** [#369](https://github.com/MonsterXia/scrcpy-plus/pull/369) 已合入 `aa9a812d`。GitHub 识别为 `MIT License` / `MIT`，许可文件与[根许可](LICENSE)一致。[署名、图像及第三方例外](NOTICE.md)已登记，见[复验证据](docs/maintenance/mit-runbook.md#源码与声明复验)。 | 新增第三方材料或更改授权范围时同步索引、署名和测试。 |
 | [二、完整桌面产品发行](docs/maintenance/mit-runbook.md#里程碑二-桌面产品) | [任务 B](docs/maintenance/desktop-notices.md#主干集成复验) 已补齐三项声明，Windows 主机上两种目标的隔离 ASAR 均通过。C、D、F 的来源与交付改动已合入。 | 核准二进制拆分、重签和设备复制范围，补齐任务 E 的 WDA 及其 Apple 材料。用同一提交的 Windows x64、macOS arm64 安装包及 CLI tgz 做[发行验收](docs/maintenance/mit-runbook.md#mit-发行收口)，复核签名器声明和重链接附件。 |
 
 [六项任务](docs/maintenance/mit-runbook.md#六项并行任务)列出剩余工作。[交接记录](docs/maintenance/mit-runbook.md#交接记录)列出 #362 至 #367 的独立审查、合入提交和主干 CI。

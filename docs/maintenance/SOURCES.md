@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-13，[源码主许可 PR #369](https://github.com/MonsterXia/scrcpy-plus/pull/369) 在[独立复审](https://github.com/MonsterXia/scrcpy-plus/pull/369#pullrequestreview-6319771681)和 [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49110711896) 通过后合入 [`aa9a812d`](https://github.com/MonsterXia/scrcpy-plus/commit/aa9a812d923f109c5e4c3b2aed3bf63bb83222e8)。审查提交与合入提交的 Git 树相同。GitHub 仓库和许可文件接口均识别为 MIT，核对过程见[公开源码验收](mit-runbook.md#源码与声明复验)。[源码范围与第三方索引](../../NOTICE.md)和[桌面发行验收](mit-runbook.md#里程碑二-桌面产品)分别维护。
+
 2026-12-13，源码候选基于 `f872aef9`。[根许可](../../LICENSE)采用仓内的 [MIT 正文](../../LICENSES/MIT.txt)，[公开索引](../../NOTICE.md)保留原有授权边界和独立署名。中英文 README 同步区分源码、第三方材料与桌面组合应用。切换前 [GitHub 仓库元数据](https://api.github.com/repos/MonsterXia/scrcpy-plus)返回 `Other` / `NOASSERTION`。进度见[源码验收](mit-runbook.md#里程碑一-公开源码)。
 
 2026-12-13，基线 `f872aef9`。维护方确认[品牌母版与自有图像的授权范围](image-provenance.md)并决定移除另 131 张截图。按[逐文件清单](evidence/image-inventory.tsv)对照清理前的 Git 树，核对保留的图片、JSON、测试日志及历史链接。另复核 [Echo 历史片段](echo-migration.md#公开源码候选复查)及[共享快照、生产构建和两平台隔离声明](mit-runbook.md#源码与声明复验)。下一步统一源码公开声明，复验拟提交的 Git 树。
