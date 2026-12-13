@@ -73,8 +73,8 @@ Licia 的 `cacheRequire` 为每份编译缓存附加包装源码、编译选项�
 | 范围 | 仓内材料与许可 |
 | --- | --- |
 | 主机 libusb 1.0.26 | Windows x64 和 macOS arm64、x64 的三份重建库及其源码保留 [LGPL-2.1-or-later](harmony-host/libusb-COPYING) 和[原作者署名](harmony-host/libusb-AUTHORS)。[源码 ZIP](harmony-host/libusb/libusb-source.zip)、[构建脚本及 Windows 补丁](harmony-host/libusb/rebuild-libusb.py)、[替换说明](harmony-host/libusb/libusb-README.md)和[摘要](harmony-host/libusb/manifest.json)一起保留。 |
-| HDC 与 SDK 原配库 | [SDK 声明](harmony-host/sdk-notices.txt)分别列出 HDC 的 Apache-2.0 和原配 libusb 1.0.28 的 LGPL 2.1。原配库与上述项目重建库版本不同。SDK 二进制在[准备资源](../script/resources.mjs)时取得。 |
-| Hypium 与 HOScrcpy | 仓内保存[设备资源来源](native-video/README.md)、[发行包许可](native-video/xdevice-devicetest-LICENSE)、[项目许可](native-video/LICENSE)、[cJSON 署名](harmony-host/hypium-cjson-LICENSE)和[内嵌组件对照声明](native-video/embedded-reference-notices.txt)。代理和六个视频库按清单取得，随包和设备部署范围见[鸿蒙核查记录](../docs/maintenance/harmony-native-audit.md#仓内文件核对)。 |
+| HDC 与 SDK 原配库 | [SDK 声明](harmony-host/sdk-notices.txt)分别列出 HDC 的 Apache-2.0 和原配 libusb 1.0.28 的 LGPL 2.1。另附 [OpenHarmony 7.0 对照署名](harmony-host/hdc-sdk-reference-notices.txt)、[共用历史原文](harmony-host/hdc-reference-notices.txt)及 [Windows 线程库声明](harmony-host/hdc-winpthreads-reference.txt)。SDK 二进制在[准备资源](../script/resources.mjs)时取得。 |
+| Hypium 与 HOScrcpy | 仓内保存[设备资源来源](native-video/README.md)、[发行包许可](native-video/xdevice-devicetest-LICENSE)、[项目许可](native-video/LICENSE)、[cJSON 署名](harmony-host/hypium-cjson-LICENSE)、[musl 版权原文](native-video/hoscrcpy-musl-COPYRIGHT)和[内嵌组件对照声明](native-video/embedded-reference-notices.txt)。代理和六个视频库按清单取得，随包和设备部署范围见[鸿蒙核查记录](../docs/maintenance/harmony-native-audit.md#项目方确认)。 |
 
 ## 外部依赖边界
 

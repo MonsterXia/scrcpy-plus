@@ -36,8 +36,9 @@ async function fixture(t) {
     'LICENSES/MIT.txt', 'LICENSES/AGPL-3.0.txt', 'src/renderer/icon/LICENSE',
     'vendor/scrcpy-server/LICENSE', 'vendor/scrcpy-server/ATTRIBUTION.txt',
     ...['members.json', 'sdk.json', 'notice-inputs.json', 'libusb-COPYING', 'libusb-AUTHORS', 'sdk-notices.txt',
+      'hdc-sdk-reference-notices.txt',
       'hdc-reference-notices.txt', 'hdc-winpthreads-reference.txt', 'hypium-cjson-LICENSE'].map(name => 'vendor/harmony-host/' + name),
-    ...['manifest.json', 'README.md', 'LICENSE', 'embedded-reference-notices.txt', 'xdevice-devicetest-LICENSE']
+    ...['manifest.json', 'hoscrcpy-musl-COPYRIGHT', 'README.md', 'LICENSE', 'embedded-reference-notices.txt', 'xdevice-devicetest-LICENSE']
       .map(name => 'vendor/native-video/' + name),
   ]) write(file, fs.readFileSync(file))
   write('vendor/manifest.json', { packages: [], sharedSources: [] })
@@ -237,7 +238,16 @@ test('independent CLI rejects incomplete notices even when ASAR and staged copie
     [f.text.replace('Final line.', ''), /changed original LICENSE/],
     [f.text.replace('Zzzzzzzjk', ''), /Missing Scrcpy Plus MIT credit/],
     [f.text.replace('src/main/lib/updaterLazy.ts', ''), /Missing Scrcpy Plus MIT credit/],
-    [f.text.replace('Permission to redistribute this build', ''), /scope for Hypium/],
+    [f.text.replace('extract and ship this agent', ''), /scope for Hypium/],
+    [f.text.replace(/The Scrcpy Plus maintainer .*this agent.*/, '$&\nPermission to redistribute this build and copy it to devices remains unverified.'), /scope for Hypium/],
+    [f.text.replace(/The Scrcpy Plus maintainer .*six libraries.*/, '$&\n$&'), /scope for HOScrcpy/],
+    [f.text.replace('The Scrcpy Plus maintainer separately confirmed', 'The supplier separately confirmed'), /scope for OpenHarmony/],
+    [f.text.replace('replace libusb and re-sign HDC', ''), /scope for OpenHarmony/],
+    [f.text.replace('extract and ship these six libraries', ''), /scope for HOScrcpy/],
+    [f.text.replace('OpenHarmony 7.0 source references', ''), /hdc-sdk-reference-notices/],
+    [f.text.replace('musl as a whole is licensed', ''), /hoscrcpy-musl-COPYRIGHT/],
+    [f.text.replace('uitestkit_sdk/uitest_agent_v1.1.3.so SHA-256', 'other.so SHA-256'), /platform reference: uitestkit_sdk/],
+    [f.text.replace('\nnative-video/libscrcpy', '\nwrong-directory/libscrcpy'), /platform reference: native-video/],
     [f.text.replace('Embedded dependency terms', ''), /outside 1.0.0.*NOTICE.txt/],
   ]) {
     f.write('dist/' + notice, text)

@@ -6,8 +6,10 @@ Cloud. Only the six listed files in `devicetest/res/recorder/` are selected.
 `xdevice-devicetest-LICENSE` preserves the wheel's Apache 2.0 text. The
 HOScrcpy v1.0.16-beta release's SDK 1.0.18-beta remains a supported offline
 input. `LICENSE` preserves the HOScrcpy project's MIT text and its unfilled
-copyright placeholder. The scope of both licenses for individual binaries,
-embedded components and deployment to devices remains unconfirmed.
+copyright placeholder. These texts alone do not establish the terms for
+each binary and embedded component. Scrcpy Plus records its separate
+distribution and device deployment scope in THIRD_PARTY_NOTICES.txt.
+This does not relicense any third-party file or cover the complete SDK.
 
 `node script/native-video-resources.mjs` verifies the archive and extracts
 only the pinned `.so` entries into ignored `resources/native-video/` with

@@ -12,6 +12,15 @@ export async function hostUsbInputs(target, workspace = repository) {
   const manifest = JSON.parse(await fs.readFile(path.join(directory, 'manifest.json'), 'utf8'))
   const library = manifest.targets[target]
   if (!library) throw new Error(`No rebuilt libusb for ${target}`)
+  // Only the SDK library may be replaced. Never let a material name move HDC
+  // itself out of the native audit and into the separate USB check.
+  const filename = target === 'win-x64' ? 'libusb_shared.dll' : 'libusb_shared.dylib'
+  const materials = ['libusb-README.md', 'libusb-source.zip', 'rebuild-libusb.py']
+  if (Object.keys(library).length !== 1 || !Object.hasOwn(library, filename) ||
+      Object.keys(manifest.materials).length !== materials.length ||
+      !materials.every(name => Object.hasOwn(manifest.materials, name))) {
+    throw new Error(`Unexpected rebuilt libusb inputs for ${target}`)
+  }
   return Object.entries({ ...library, ...manifest.materials }).map(([name, sha256]) => ({
     name, sha256, source: path.join(directory, Object.hasOwn(library, name) ? target : '', name),
   }))

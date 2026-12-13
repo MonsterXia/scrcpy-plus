@@ -23,7 +23,46 @@
 - SDK 的 HDC 分组列 Apache-2.0，原配 libusb 为 1.0.28。Windows 初始化与 macOS 显式签名封装继续采用[本项目可重建的 libusb 1.0.26](../../vendor/harmony-host/libusb/libusb-README.md)。macOS 开发缓存保留 SDK 原配。用 LIEF 0.16.4 对照 PE 导入和 Mach-O 绑定，Windows 使用 24 个 libusb 符号，两种 Mac 各 25 个。原配 99 个导出、重建库 90 个导出都覆盖所用符号。此项只验证符号覆盖。
 - Windows x64、Node 24.24.0，三目标隔离初始化、暂存、审计与临时 ASAR 声明读回一致。本地 `resources/hdc` 已通过真实官方下载更新。运行 `node script/check-host-libusb.mjs resources/hdc` 返回 `Ver: 3.2.0f`。隔离端口 28710 上核对服务进程及加载的 DLL，重建库摘要为 `08ffa236129f…`，原生 CLI 与 hdckit 均枚举到零台设备。测试服务已关闭。Mac 两架构按版本函数的参数核对为 3.2.0f。
 - [#363 的 macOS arm64 作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49006850265/job/150736363605)在 `9ebac4aa` 验证 SDK 原配 HDC 与 libusb 的签名、读取 HDC 版本。换入项目重建库后对两件文件执行 `codesign --force --sign -` 临时签名。检查报告为 `Ver: 3.2.0f`，设备枚举返回 `[Empty]`。此项未使用正式分发签名或 USB 真机。
-- 仍需核实本批 SDK 的拆分分发、签名处置及静态依赖范围。[OpenAtom SDK 协议](https://contentcenter-drcn.dbankcdn.com/pub_1/DevEcoSpace_1_900_9/30/v3/YWtkd1clTSeXoP6f2HhheQ/ywexRYlMTKOCoFHsH7uoKQ.txt)第 2.1、3.3 和 3.4 条涉及用途、再分发限制、第三方许可例外与权利声明。旧源码的署名作为历史参考保留。正式发布前复验 macOS 正式签名与加载、双平台安装升级、USB 及端口转发。当前未放行 MIT 桌面发行。
+- [本批原件与源码对照](#api-26-原件与源码对照)已定位两份 macOS HDC 的四组第三方静态依赖，并补入新版署名。[项目方确认](harmony-native-audit.md#项目方确认)涵盖本批拆分随包、换库及重签。公开源码与原件的确切构建对应关系仍待生产者记录佐证。
+
+### API 26 原件与源码对照
+
+2026-12-13，基线 `40f57e8c` 加本次改动。重查 SDK Manager，三个 Toolchains 正式版条目的 URL、大小及 SHA-256 与[锁定值](../../vendor/harmony-host/sdk.json)相同。按目标和归档摘要从[成员表](../../vendor/harmony-host/members.json)核对 `resources/hdc-cache` 中三份 HDC 和三份配套 libusb，大小及 SHA-256 均相符。本次未执行 HDC、连接设备或重签。
+
+从 [OpenHarmony 7.0 公开 SDK](https://repo.huaweicloud.com/openharmony/os/7.0-Release/) 的 `ohos-sdk-windows_linux-public.tar.gz` 和 `ohos-sdk-windows_linux-public_20260829.tar.gz` 各读取前 131,072 字节，解压首个成员 `manifest_tag.xml`。两份 XML 各 133,639 字节，SHA-256 分别为 `a3b8d8c517b89dd7a7c06cf3727528d4366a0bde69801f5c67d0933e55246cb1` 和 `b4d31383b332a43907c16adda5347b4b50f4a73059508bb44695bf23c950cbef`。下表五项及构建项目的修订均一致。仅取公开大包中的清单作对照，未核验整个大包或认定其与 SDK Manager 独立 ZIP 相同。
+
+| [主机目标](https://github.com/openharmony/developtools_hdc/blob/e7468ef49421bf3e78d79f7dd2ec77260ecbe0c0/BUILD.gn#L394-L496) | 公开源码修订 | macOS arm64 目标数 | macOS x64 目标数 |
+| --- | --- | ---: | ---: |
+| HDC 3.2.0f | [e7468ef4](https://github.com/openharmony/developtools_hdc/tree/e7468ef49421bf3e78d79f7dd2ec77260ecbe0c0) | 46 | 46 |
+| libsec · libboundscheck 1.1.16 | [2ae82839](https://github.com/openharmony/third_party_bounds_checking_function/tree/2ae82839ecaaa7d031e66ccbd2076d671acfd615) | 11 | 11 |
+| libuv 1.52.0 | [26cb8e7a](https://github.com/openharmony/third_party_libuv/tree/26cb8e7ae51f0d1ee65a390e3225224c28fca2fe) | 31 | 31 |
+| LZ4 1.10.0 | [20813c1a](https://github.com/openharmony/third_party_lz4/tree/20813c1a8e000c80c6ceab35e4ecea44d01a58ec) | 1 | 1 |
+| OpenSSL 3.0.9 · libcrypto + libssl | [448a1103](https://github.com/openharmony/third_party_openssl/tree/448a110352e8c36cc29828f53ffe0a44c1d56500) | 768 + 38 | 781 + 38 |
+| 共计 | | 895 | 908 |
+
+版本列来自对应源码的 `HDC_VERSION_NUMBER` 或 `README.OpenSource`。按[上游生成顺序](https://github.com/openharmony/developtools_hdc/blob/e7468ef49421bf3e78d79f7dd2ec77260ecbe0c0/scripts/hdc_hash_gen.py)复算协议摘要 `73c487f8b34a2ba5`，三个原件均含此值。两份 Mach-O 的 `N_OSO` 条目分别无重复，全部 46 个 HDC 目标都能按名称定位到本表修订的实现。按下文[历史脚本](evidence/check-hdc-notices.py)的规则去除构建机前缀并排序，两个清单的 SHA-256 依次为 `e1fb89be33555908116596a890ed16ab4908f1d0da1cb4ff73955306c5c75dfa`、`c17c096da0cafd48f83e3b066ad5954fb87c223b26114437e31a35180f83e1c1`。两份原件的 `LC_CODE_SIGNATURE` 区域均含 `Developer ID Application: OpenAtom Foundation (RVSQZNHQM5)`。该字符串不能验证签名有效性，也不能证明允许替换签名。
+
+Windows PE 偏移 4,409,064、4,415,808 分别有 `1.52.0`、`1.10.0`，4,896,998 有 `OpenSSL Default Provider` 和紧邻的 `3.0.9`。`../src/barrier.c` 和 `../src/rwlock.c` 仍紧随对应的线程断言，另有 libc++abi 路径。[7.0 构建配置](https://github.com/openharmony/build/blob/3c2643c42feb53de8858b4d8914c9f8fda819458/prebuilts_config.json#L802)列出 MinGW-w64 11.0.1，保留[线程库对照署名](../../vendor/harmony-host/hdc-winpthreads-reference.txt)。这些特征与源码相符，仍缺 Windows 完整链接清单。不能将 Mac 目标数套用到 PE。
+
+[7.0 对照声明](../../vendor/harmony-host/hdc-sdk-reference-notices.txt)补入 HDC 2025、2026 年文件头、libuv 的 `src/idna.c` 及 LZ4 的 `lib/lz4.c`。LZ4 库目录许可署名止于 2020 年，实际源文件头止于 2023 年。两项均保留。五项源码中与[历史声明](../../vendor/harmony-host/hdc-reference-notices.txt)逐字节相同的许可、署名和 NOTICE 在新版中按文件名交叉引用。保留两份声明，避免把旧版本号当作当前版本。上述核对能识别一批相关源码，确切修订、补丁、构建参数和全部运行库仍需生产者的记录。
+
+#### 离线复验 API 26
+
+按[脚本](evidence/check-hdc-sdk-references.py)的 `INPUTS` 取表中五个源码归档。下载地址为 `https://codeload.github.com/openharmony/<项目>/tar.gz/<完整提交>`，分别保存成 `<项目>-<完整提交>.tar.gz`。在仓库根运行以下命令。仅检查源码和声明时，可省略 `--cache` 和路径。要复核三平台原件，可直接使用完整缓存，或把上文三个经校验的 ZIP 内的 HDC、libusb 分别放入同一目录下的 `win-x64`、`mac-arm64` 和 `mac-x64`，将缓存参数指向该目录。使用 SDK 原配 libusb。
+
+```sh
+python -B docs/maintenance/evidence/check-hdc-sdk-references.py <源码归档目录> --cache resources/hdc-cache
+```
+
+Windows x64、Python 3.13.5 实测五份源码归档的 SHA-256 和 Git 修订、共享声明、六个原件、协议摘要、PE 字节特征及两份 Mach-O 记录均符合上文。脚本在内存重建的新版声明与仓内文件逐字节相同，5,765 字节，SHA-256 为 `281461f364c0284a5a656ab07d13057d50206b8e4035e0ec944438db1caf42fd`。脚本不联网，不执行归档内容。SDK ZIP、公开清单和协议原文需分别按上文核对。
+
+### 拆分与重签的依据
+
+三条正式版元数据均指定 `license=OpenHarmony-SDK`。重取 [OpenAtom 协议](https://contentcenter-drcn.dbankcdn.com/pub_1/DevEcoSpace_1_900_9/30/v3/YWtkd1clTSeXoP6f2HhheQ/ywexRYlMTKOCoFHsH7uoKQ.txt)原文，14,999 字节，SHA-256 为 `24e7fd9dd6c90c4c7162955ea7a4f33e22f4a68fc7ce9e685859cf02a3c9720e`。第 1.2 条纳入工具链，第 2.1、2.2 条限定兼容设备应用开发用途。第 3.3 条限制修改、再分发 SDK 或其部分组件，例外限于适用第三方许可要求的范围。第 3.4 条要求保留权利声明。
+
+SDK 的[原始 NOTICE 分组](../../vendor/harmony-host/sdk-notices.txt)将 HDC 列入 [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)，其第 2、4 条允许在满足条件时分发适用作品的目标形式。仅凭上述公开材料无法确认本项目对 SDK 组件的全部交付操作。
+
+2026-12-13，[项目方另行确认](harmony-native-audit.md#项目方确认)覆盖当前锁定的 Toolchains 26.0.0.38 HDC 及其静态组件拆分随包分发、替换配套 libusb 和 macOS 重签。范围对应本页三份原件及当前交付方式，未延伸至历史镜像或未来升级。继续保留 SDK、各组件声明和 libusb 对应源码。最终签名安装包仍须验证替换库加载、声明和源码随包、双平台安装升级、真机 USB 及端口转发。
 
 ## 历史镜像记录
 

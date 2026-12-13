@@ -7,6 +7,7 @@ import { inspectAndroidUsbSources } from './android-usb-sources.mjs'
 import { desktopInventory, digest, readJson } from './desktop-inventory.mjs'
 import { desktopMaterials, materialPins, verifyMaterials } from './desktop-materials.mjs'
 import { deviceArchives } from '../resources.mjs'
+import { isReviewedHarmonyRelease } from './harmony-redistribution.mjs'
 
 const separator = '\n\n' + '='.repeat(72) + '\n\n'
 
@@ -58,28 +59,56 @@ async function verifyCredits(root, target, notices) {
   assert.equal((await original('src/renderer/icon/LICENSE')).replaceAll('\r\n', '\n'), mit, 'UI icon license no longer matches implementation MIT')
   const windows = target.startsWith('win32-')
   for (const file of ['scrcpy-server/LICENSE', 'scrcpy-server/ATTRIBUTION.txt',
-    'harmony-host/libusb-AUTHORS', 'harmony-host/libusb-COPYING', 'harmony-host/sdk-notices.txt',
-    'harmony-host/hdc-reference-notices.txt', 'harmony-host/hypium-cjson-LICENSE', 'native-video/LICENSE', 'native-video/README.md',
-    'native-video/xdevice-devicetest-LICENSE', 'native-video/embedded-reference-notices.txt']) {
+    'harmony-host/libusb-AUTHORS', 'harmony-host/libusb-COPYING']) {
     const text = await original('vendor/' + file)
     assert.ok(text.trim() && notices.includes(text), 'Missing platform notice: ' + file)
   }
-  const threads = await original('vendor/harmony-host/hdc-winpthreads-reference.txt')
-  assert.equal(notices.includes(threads), windows, 'Wrong Windows threading attribution for ' + target)
-  const archives = deviceArchives(...target.split('-'))
+  const [hdc, agent] = deviceArchives(...target.split('-'))
   const sdk = readJson(root, 'vendor/harmony-host/sdk.json')
-  for (const [heading, scope] of [
-    ['OpenHarmony Device Connector (HDC) — ' + archives[0].target, 'Redistribution and re-signing rights remain unverified'],
-    ['OpenHarmony SDK Toolchains ' + sdk.version, 'HDC ' + sdk.hdcVersion],
-    [`Hypium UITest device agent ${archives[1].version} (ARM64)`, 'Permission to redistribute this build and copy it to devices remains unverified.'],
-    ['HOScrcpy project LICENSE', 'embedded components and deployment to devices remains unverified.'],
-  ]) {
-    assert.ok(sections.some(item => item.includes(heading) && item.includes(scope)), 'Missing attribution or scope for ' + heading)
-  }
+  const members = readJson(root, 'vendor/harmony-host/members.json')
   const video = readJson(root, 'vendor/native-video/manifest.json')
-  for (const item of [...archives, video, video.wheel, ...video.libraries]) {
-    assert.ok(notices.includes(item.sha256), 'Missing platform reference: ' + (item.url ?? item.file))
+  const reviewed = await isReviewedHarmonyRelease(root, hdc, agent)
+  // A digest elsewhere in the file cannot establish which component it covers.
+  async function checkGroup(heading, permission, pending, files, inputs) {
+    const matches = sections.filter(item => item.includes(heading))
+    assert.equal(matches.length, 1, 'Missing or duplicate attribution for ' + heading)
+    // Reject a stale confirmation even when the new pending statement is also present.
+    const prefix = 'The Scrcpy Plus maintainer separately confirmed permission to '
+    const statements = matches[0].split('\n').map(line => line.trim())
+      .filter(line => line.startsWith(prefix) || line === pending)
+    assert.deepEqual(statements, [reviewed ? prefix + permission : pending], 'Invalid distribution scope for ' + heading)
+    for (const file of files) {
+      const text = await original('vendor/' + file)
+      assert.ok(text.trim() && matches[0].includes(text), 'Missing platform notice: ' + file)
+    }
+    for (const input of inputs) {
+      assert.ok(matches[0].includes(input), 'Missing platform reference: ' + input)
+    }
+    return matches[0]
   }
+  const host = await checkGroup('OpenHarmony Device Connector (HDC) — ' + hdc.target,
+    'distribute the extracted HDC with its static components, replace libusb and re-sign HDC on macOS.',
+    'Redistribution and re-signing rights remain unverified for the extracted SDK components.',
+    ['harmony-host/sdk-notices.txt', 'harmony-host/hdc-sdk-reference-notices.txt', 'harmony-host/hdc-reference-notices.txt'],
+    ['OpenHarmony SDK Toolchains ' + sdk.version, 'HDC ' + sdk.hdcVersion, hdc.url, hdc.sha256, hdc.noticeSha256,
+      ...Object.entries(members[hdc.sha256]).map(([name, hash]) => 'toolchains/' + name +
+        (name.startsWith('libusb') ? ' SDK' : '') + ' input SHA-256 ' + hash)])
+  const threads = await original('vendor/harmony-host/hdc-winpthreads-reference.txt')
+  assert.equal((windows ? host : notices).includes(threads), windows, 'Wrong Windows threading attribution for ' + target)
+  await checkGroup(`Hypium UITest device agent ${agent.version} (ARM64)`,
+    'extract and ship this agent with its embedded components, rename it, copy it to user devices and load it.',
+    'Permission to redistribute this build and copy it to devices remains unverified.',
+    ['harmony-host/hypium-cjson-LICENSE'], [agent.url, agent.sha256, '/data/local/tmp/agent.so',
+      ...Object.entries(members[agent.sha256]).map(([name, hash]) => 'uitestkit_sdk/' + name + ' SHA-256 ' + hash)])
+  await checkGroup('HOScrcpy project LICENSE',
+    'extract and ship these six libraries with their embedded components, rename them, copy them to user devices and load them.',
+    'Permission for the video libraries, embedded components and deployment to devices remains unverified.',
+    ['native-video/LICENSE', 'native-video/README.md', 'native-video/xdevice-devicetest-LICENSE',
+      'native-video/embedded-reference-notices.txt', 'native-video/hoscrcpy-musl-COPYRIGHT'],
+    [video.url, video.sha256, video.wheel.url, video.wheel.sha256, '/data/local/tmp/scrcpy_harmony_<session>.so',
+      'Hypium and the six video libraries: crti.s, crtn.s and crtbrand.s.',
+      'crt/linux/crtplus.c — Copyright (c) 2022 Huawei Device Co., Ltd.',
+      ...video.libraries.map(item => 'native-video/' + item.file + ' SHA-256 ' + item.sha256)])
 }
 
 // Native executables have dedicated installation audits (including post-sign
