@@ -20,4 +20,4 @@ supported 表示当前构建已有实现且平台支持。available 依据发现
 | 桌面 | 投屏窗口布局与聚焦 | 跨平台 | 跨平台 | 跨平台 | `mirrors.layout/arrange/focus/capture` 操作已有窗口 |
 | AUTO-09 | MCP | 已实现适配 | 已实现适配 | 已实现，USB WDA 支持控制 | SDK stdio 新旧协议、取消、图片/文件与安装包通过；iOS WDA 真机验收待办 |
 
-USB iPhone 的 CLI/MCP 设备发现和概览读取不需要 WDA。投屏、截图、输入、UI 层级和前台应用查询需要已签名且正在运行的 WDA。新版内置 Runner 要求 **iOS 17.0 或更高版本**，详见[系统要求与升级](../ios-usb-wda.md#系统要求与升级)。
+USB iPhone 的 CLI/MCP 设备发现和概览读取不需要 WDA。投屏、截图、输入、UI 层级和前台应用查询需要已签名且正在运行的 WDA。新版内置 Runner 的最低安装版本为 **iOS 17.0**，桌面端通过 USB 自动启动的最低版本为 **iOS 17.4**，详见[系统要求与升级](../ios-usb-wda.md#系统要求与升级)。

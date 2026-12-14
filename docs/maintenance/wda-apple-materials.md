@@ -8,6 +8,7 @@
 | --- | --- | --- | --- |
 | [#371 旧作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49118935998/job/151095570740)，Xcode 16.4 | 3,184,630 / 19 | 13.0 | `5b3e47f9e2966230fd0d066a4dfdccabb44dbe25e5b60aa015d167dc87ddf865` |
 | 本机 macOS arm64 隔离构建，Xcode 27.2 (27B52) | 812,476 / 15 | 17.0 | `b4a002f5c2e18aa3c3d336a6b3e6338b9d110ece98834b18ae5916ca717f5678` |
+| [PR #374 的共享作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49200049519/job/151355336196)，`420eee31`，Xcode 27.2 (27B52) | 812,599 / 15 | 17.0 | `1201319cd8424fb11bde7f2cd09c9ec6ec1c19c7143007cfdcdfc3e9f017fbd2` |
 
 本机用已核验的固定源码归档全新编译，再以本机 Xcode 路径执行工作流中的构建、打包和检查命令。新 IPA 未带 `Testing.framework` 的三个文件和 `libXCTestSwiftSupport.dylib`。插件仍加载该 dylib，外层可执行文件的 arm64 切片仍与本机 Apple `XCTRunner` 一致。Xcode 对上游广播扩展 `FBExtSessionPipeline.m:744` 报告引用计数警告，未阻止构建。
 
@@ -15,7 +16,9 @@
 
 **兼容性**　新 IPA 中 `WebDriverAgentRunner-Runner.app/Info.plist` 的 `MinimumOSVersion` 为 17.0。内部 WDA 测试插件、库和广播扩展仍标记 15.0，iOS 15 和 16 无法安装整个应用。表中的 13.0 仅是旧外层应用的声明，不能据此推断旧版在 iOS 13 上可用。受影响功能和已绑定设备的升级建议见[系统要求与升级](../scrcpy-plus/ios-usb-wda.md#系统要求与升级)。
 
-**待验**　远端作业和两平台安装包尚未复验。发布前需在 iOS 17.0 及以上真机复验首次签装、旧绑定升级、动态库加载和投屏，单独检查 iOS 17.0–17.3 的 USB 开发者服务限制。Apple 组件与未签 IPA 的[分发依据](#条款与发行边界)仍待核实。
+[远端 WDA 作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49200049519/job/151355336196)确认 Xcode 27.2 和 iOS SDK 27.2。IPA 结构和框架检查通过，已上传 `unsigned-wda`。两平台安装检查结果见 [PR #374](https://github.com/MonsterXia/scrcpy-plus/pull/374)。
+
+**待验**　发布前需在真机复验首次签装、旧绑定升级、动态库加载和投屏。桌面端通过 USB 自动启动新版 Runner 需要 iOS 17.4 或更高版本。iOS 17.0–17.3 的手动启动仍待真机验证。Apple 组件与未签 IPA 的[分发依据](#条款与发行边界)仍待核实。
 
 ## 新打包的 IPA 排除 dSYM（2026-12-12）
 

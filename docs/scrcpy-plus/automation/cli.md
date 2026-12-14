@@ -49,7 +49,7 @@ JSON 模式 stdout 只有一个结果对象；人类输出失败信息写 stderr
 
 Harmony scroll 使用 250ms 滑动，端点限制在画布内；正 dx/dy 为手指右/下移动，位移为画布尺寸的 delta/2。GUI 手势与自动化动作不会交错；BUSY 时等 GUI 手势结束。未确认释放会阻止后续输入，应释放会话并重新启动。
 
-USB iPhone 的新版内置 WDA Runner 要求 **iOS 17.0 或更高版本**。设备发现和概览读取无需 WDA。投屏、截图、输入、`apps top` 和 `layout dump` 均需先按 [iOS USB 配置](../ios-usb-wda.md#系统要求与升级)签名并启动 Runner。USB WDA 支持手势和部分按键，写入结果不明时隔离后续输入，不自动重试。
+USB iPhone 的新版内置 WDA Runner 需要 **iOS 17.0 或更高版本**才能安装，通过 USB 自动启动需要 **iOS 17.4 或更高版本**。设备发现和概览读取无需 WDA。投屏、截图、输入、`apps top` 和 `layout dump` 均需先按 [iOS USB 配置](../ios-usb-wda.md#系统要求与升级)签名并启动 Runner。USB WDA 支持手势和部分按键，写入结果不明时隔离后续输入，不自动重试。
 
 ```sh
 scrcpy-plus sessions start --device '<key>' --client agent-a --json

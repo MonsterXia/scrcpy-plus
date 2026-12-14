@@ -1,6 +1,6 @@
 # iOS USB：WDA 控制与 ReplayKit 视频
 
-> **新版内置 WDA Runner 要求 iOS 17.0 或更高版本。** 如果你还在使用 iOS 16 或更早版本，请在更新桌面端前先查看[系统要求与升级](#系统要求与升级)。
+> **安装新版内置 WDA Runner 需要 iOS 17.0 或更高版本，通过 USB 自动启动则需要 iOS 17.4 或更高版本。** 更新桌面端前请先查看[系统要求与升级](#系统要求与升级)。
 
 本开发版已接入 USB iPhone 的 PNG 截图预览、点击/拖动/滚动、文字、Home/音量键，以及默认开启的 ReplayKit H.264 视频。截图与输入通过 WDA；连续视频通过 ReplayKit Broadcast Upload Extension。两条链路都绑定所选 UDID，经系统 usbmux 传输，不使用 Wi-Fi 地址或运行时 iproxy。
 
@@ -11,6 +11,7 @@
 | 操作 | 要求与限制 |
 | --- | --- |
 | USB 设备发现、概览读取 | 两项均无需 WDA。读取概览时请解锁 iPhone 并信任电脑。Windows 还需可用的 Apple 移动设备驱动和服务。 |
+| 由桌面端自动启动或重启新版 Runner | iOS 17.0–17.3 缺少当前 USB 启动方式所需的开发者服务。要使用自动启动，请准备 iOS 17.4 或更高版本的设备。 |
 | ReplayKit 连续视频、截图模式、输入控制 | 两种投屏模式都需要已签名且正在运行的 WDA。iOS 16 及更早版本无法安装新版 Runner，重新签名或切换模式都无法降低系统要求。 |
 | 独立截图、UI 层级、查询前台应用 | 同样需要运行中的 WDA，桌面端和 CLI/MCP 中对应的功能受相同限制。 |
 | 启动应用、结束用户应用进程 | 这两项受 USB 开发者服务限制。在 iOS 17.0–17.3 上，[设备工具](integration.md#usb-iphone-工具)可以列出进程，但无法启动应用或结束进程。 |
@@ -21,7 +22,7 @@
 
 解锁 iPhone，信任电脑并在「设置 → 隐私与安全性」中启用开发者模式。在 USB 投屏窗口的工具栏打开「iPhone 设置」，按提示登录 Apple ID 并完成验证。已登录时可点「检查并自动准备」。使用内置 Runner 无需在电脑上安装 Xcode。
 
-自动启动还需要设备提供可用的 USB 开发者服务，iOS 17.0–17.3 上的自动启动尚未验证。参见[应用内准备与续签](../maintenance/ios-desktop-provisioning.md)。
+桌面端[启动 Runner](../../native/ios-device/device.py) 时通过[配对的 USB 连接](../../native/ios-device/usb_rsd.py)使用 `CoreDeviceProxy`。该服务[从 iOS 17.4 起提供](https://github.com/doronz88/pymobiledevice3/blob/master/docs/guides/ios17-tunnels.md)。iOS 17.0–17.3 满足新版 IPA 的安装下限，但桌面端无法通过这条路径启动 Runner。在这些版本上通过 Xcode 手动启动仍待真机验证。应用内签装和续签的验证范围见[维护记录](../maintenance/ios-desktop-provisioning.md)。
 
 ### 手动构建（仅限 macOS）
 
@@ -71,4 +72,4 @@ npm run ios:wda -- run --udid <UDID> --team <TEAM_ID>
 - 自动测试包含真实回环 USB/HTTP 模拟端点、JSON/分帧、目标 UDID、超时/取消、输入坐标与时长、资源清理；Electron 测试运行生产 React 组件、PNG 解码及真实 H.264 编解码，设备 IPC 为模拟。
 - 未签名 Xcode 构建成功，包含 Broadcast 扩展；上游仍有编译/静态分析警告，不能把编译成功视为设备兼容性结论。
 
-2026-11-17 在 iPhone 13（iOS 26.4.2）上通过的签名安装、截图、点击/Home、连续视频和模式切换属于[此前的真机验证](../maintenance/ios-usb-wda.md)。Xcode 27.2 新构建已在本机完成未签名打包和静态检查，仍需在真机复验首次安装、已绑定设备升级、启动和投屏，再覆盖长时间播放、旋转与锁屏、USB 拔插、双设备隔离及 GUI/MCP 并发。
+2026-11-17 在 iPhone 13（iOS 26.4.2）上通过的签名安装、截图、点击/Home、连续视频和模式切换属于[此前的真机验证](../maintenance/ios-usb-wda.md)。Xcode 27.2 新构建已在本机和 [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49200049519/job/151355336196) 完成未签名打包和静态检查，仍需在真机复验首次安装、已绑定设备升级、启动和投屏，再覆盖长时间播放、旋转与锁屏、USB 拔插、双设备隔离及 GUI/MCP 并发。

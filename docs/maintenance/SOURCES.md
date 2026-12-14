@@ -1,6 +1,6 @@
 # 维护来源记录
 
-2026-12-14，根据[新旧 IPA 的最低系统版本](wda-apple-materials.md#xcode-272-构建复验)、[桌面端按制品版本重新签装的条件](../../src/main/lib/ios-provisioning/manager.ts)和[USB 开发者服务的版本限制](../../native/ios-device/workspace.py)，同步[兼容性与升级说明](../scrcpy-plus/ios-usb-wda.md#系统要求与升级)、中英文 README、构建指南和自动化命令参考。
+2026-12-14，根据[新旧 IPA 的最低系统版本](wda-apple-materials.md#xcode-272-构建复验)、[桌面端按制品版本重新签装的条件](../../src/main/lib/ios-provisioning/manager.ts)、[Runner 的 USB 启动路径](../../native/ios-device/usb_rsd.py)和 [CoreDeviceProxy 的版本限制](https://github.com/doronz88/pymobiledevice3/blob/master/docs/guides/ios17-tunnels.md)，同步[兼容性与升级说明](../scrcpy-plus/ios-usb-wda.md#系统要求与升级)、中英文 README、构建指南和自动化命令参考。
 
 2026-12-14，按升级 CI 的要求，将[共享 WDA 作业](../../.github/workflows/ios-wda-artifact.yml)切换至 GitHub [xcode-27 镜像](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)的 Xcode 27.2。与 [#371 的 IPA](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49118935998)对照的本地结果及尚待验证的范围见[构建复验](wda-apple-materials.md#xcode-272-构建复验)。
 

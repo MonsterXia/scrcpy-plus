@@ -13,7 +13,7 @@
 
 ### 任务 E · iOS Runner
 
-CI 与 Release Build 的共享 WDA 作业已在工作区改用 Xcode 27.2。[本机复验](docs/maintenance/wda-apple-materials.md#xcode-272-构建复验)确认 IPA 不再携带 `Testing.framework` 和 `libXCTestSwiftSupport.dylib`，仍含 Apple `XCTRunner`。新版 Runner 最低要求 iOS 17.0，已同步[系统要求与升级说明](docs/scrcpy-plus/ios-usb-wda.md#系统要求与升级)。桌面构建和 CLI 打包回归共 26 项通过，独立 CLI 包的两份随包说明与源码一致。下一步复验远端构建、两平台安装包和真机首次签装、旧绑定升级与 USB 投屏，分发授权仍需单独核实。
+CI 与 Release Build 的共享 WDA 作业已改用 Xcode 27.2。[本机和 CI 复验](docs/maintenance/wda-apple-materials.md#xcode-272-构建复验)确认 IPA 不再携带 `Testing.framework` 和 `libXCTestSwiftSupport.dylib`，仍含 Apple `XCTRunner`。新版 Runner [最低安装版本为 iOS 17.0，通过 USB 自动启动需 iOS 17.4](docs/scrcpy-plus/ios-usb-wda.md#系统要求与升级)。桌面构建和 CLI 打包回归共 26 项通过，独立 CLI 包的两份随包说明与源码一致。两平台安装检查和独立审查见 [PR #374](https://github.com/MonsterXia/scrcpy-plus/pull/374)。下一步复验真机首次签装、旧绑定升级与 USB 投屏，分发授权仍需单独核实。
 
 ### 任务 F · Android 与桌面运行库
 
