@@ -1,5 +1,25 @@
 # WDA IPA 内的 Apple 与 XCTest 材料
 
+## Xcode 27.2 构建复验
+
+2026-12-14，基线 `fbc1de49` 加本地改动。CI 与 Release Build 的[共享 WDA 作业](../../.github/workflows/ios-wda-artifact.yml)使用 [GitHub 的 xcode-27 镜像](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)，通过作业级 `DEVELOPER_DIR` 选择 Xcode 27.2，核对版本并打印 iOS SDK 版本。桌面打包的运行器和两平台共用的 `unsigned-wda` 制品保持不变。
+
+| 未签名 IPA | 字节 / 文件数 | 外层 Runner 最低 iOS | SHA-256 |
+| --- | --- | --- | --- |
+| [#371 旧作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49118935998/job/151095570740)，Xcode 16.4 | 3,184,630 / 19 | 13.0 | `5b3e47f9e2966230fd0d066a4dfdccabb44dbe25e5b60aa015d167dc87ddf865` |
+| 本机 macOS arm64 隔离构建，Xcode 27.2 (27B52) | 812,476 / 15 | 17.0 | `b4a002f5c2e18aa3c3d336a6b3e6338b9d110ece98834b18ae5916ca717f5678` |
+| [PR #374 的共享作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49200049519/job/151355336196)，`420eee31`，Xcode 27.2 (27B52) | 812,599 / 15 | 17.0 | `1201319cd8424fb11bde7f2cd09c9ec6ec1c19c7143007cfdcdfc3e9f017fbd2` |
+
+本机用已核验的固定源码归档全新编译，再以本机 Xcode 路径执行工作流中的构建、打包和检查命令。新 IPA 未带 `Testing.framework` 的三个文件和 `libXCTestSwiftSupport.dylib`。插件仍加载该 dylib，外层可执行文件的 arm64 切片仍与本机 Apple `XCTRunner` 一致。Xcode 对上游广播扩展 `FBExtSessionPipeline.m:744` 报告引用计数警告，未阻止构建。
+
+上传前先运行 [结构校验](../../native/ios-device/validate_ipa.py)，再运行 `python3 script/audit-wda-materials.py build/ios-wda/WDA.ipa --ipa-only --no-bundled-testing`。新模式只接受上表新版的框架布局，默认模式保留历史检查。两份实物各自通过对应模式，交换模式后均报出四个差异。定向工作流、WDA 准备和缓存测试 40 项、清点测试 12 项、打包测试 4 项通过。
+
+**兼容性**　新 IPA 中 `WebDriverAgentRunner-Runner.app/Info.plist` 的 `MinimumOSVersion` 为 17.0。内部 WDA 测试插件、库和广播扩展仍标记 15.0，iOS 15 和 16 无法安装整个应用。表中的 13.0 仅是旧外层应用的声明，不能据此推断旧版在 iOS 13 上可用。受影响功能和已绑定设备的升级建议见[系统要求与升级](../scrcpy-plus/ios-usb-wda.md#系统要求与升级)。
+
+[远端 WDA 作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49200049519/job/151355336196)确认 Xcode 27.2 和 iOS SDK 27.2。IPA 结构和框架检查通过，已上传 `unsigned-wda`。两平台安装检查结果见 [PR #374](https://github.com/MonsterXia/scrcpy-plus/pull/374)。
+
+**待验**　发布前需在真机复验首次签装、旧绑定升级、动态库加载和投屏。桌面端通过 USB 自动启动新版 Runner 需要 iOS 17.4 或更高版本。iOS 17.0–17.3 的手动启动仍待真机验证。Apple 组件与未签 IPA 的[分发依据](#条款与发行边界)仍待核实。
+
 ## 新打包的 IPA 排除 dSYM（2026-12-12）
 
 [打包器](../../native/ios-device/package_wda.py)仅在收集文件时跳过 `.dSYM` 目录下的成员。符号仍留在原构建目录中，排查崩溃时应另存与插件 UUID 对应的 dSYM。没有新增符号上传。已有 `IOS_WDA_IPA` 仍按[原流程](../../script/build-ios-provisioning.mjs)验证并原样复制，历史包可继续包含符号。下文 dev.5 的 `dwarfdump` 命令适用于带符号的旧包。
@@ -51,7 +71,7 @@
 installed="/Applications/Scrcpy Plus.app/Contents/Resources/ios-provisioning/WDA.ipa"
 python3 -B script/audit-wda-materials.py "$installed"
 python3 -B script/audit-wda-materials.py resources/ios-provisioning/WDA.ipa --baseline "$installed"
-python3 -B script/audit-wda-materials.py build/ios-wda/WDA.ipa --ipa-only
+python3 -B script/audit-wda-materials.py build/ios-wda/WDA.ipa --ipa-only --no-bundled-testing
 python3 -B test/test_audit_wda_materials.py
 ```
 

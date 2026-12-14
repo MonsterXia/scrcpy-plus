@@ -31,6 +31,7 @@ BUNDLES = {
 }
 BINARIES = {prefix + exe for prefix, (exe, _) in BUNDLES.items()} | {SUPPORT}
 REQUIRED = BINARIES | {prefix + "Info.plist" for prefix in BUNDLES} | {"PkgInfo", TESTING + "version.plist"}
+TESTING_RUNTIME = {name for name in REQUIRED if name.startswith(TESTING) or name == SUPPORT}
 PLIST_FIELDS = (
     "CFBundleIdentifier", "CFBundleExecutable", "CFBundleVersion", "CFBundleShortVersionString",
     "DTXcode", "DTXcodeBuild", "DTSDKName", "DTSDKBuild", "MinimumOSVersion",
@@ -145,13 +146,15 @@ def inventory(ipa):
     return {"bytes": len(raw), "sha256": digest(raw), "root": ROOT, "files": files}
 
 
-def check_materials(files, issues):
-    for name in sorted(REQUIRED):
+def check_materials(files, issues, *, no_bundled_testing=False):
+    # Keep the historical layout strict. CI explicitly selects the Xcode 27 layout.
+    required = REQUIRED - TESTING_RUNTIME if no_bundled_testing else REQUIRED
+    for name in sorted(required):
         if name not in files:
             issues.append(f"missing: {name}")
         elif not files[name]["bytes"]:
             issues.append(f"empty: {name}")
-    for name in sorted(files.keys() - REQUIRED):
+    for name in sorted(files.keys() - required):
         if name.startswith("Frameworks/") or name.endswith(".dylib") or ".framework/" in name:
             issues.append(f"unexpected framework material: {name}")
     for prefix, (exe, identifier) in BUNDLES.items():
@@ -211,6 +214,8 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--manifest", type=Path, help="provisioning manifest (default: adjacent manifest.json)")
     group.add_argument("--ipa-only", action="store_true", help="skip provisioning manifest for standalone CI IPA")
+    parser.add_argument("--no-bundled-testing", action="store_true",
+                        help="require the IPA to omit Testing.framework and libXCTestSwiftSupport.dylib")
     parser.add_argument("--baseline", type=Path, help="reference IPA for exact archive and member comparison")
     args = parser.parse_args()
     raw = SOURCE.read_bytes()
@@ -223,7 +228,7 @@ def main():
     result = {"ipa": ipa, "issues": issues, "manifest": None,
               "source": {"manifestSha256": digest(raw), "commit": source["commit"],
                          "archiveSha256": source["sha256"]}}
-    check_materials(ipa["files"], issues)
+    check_materials(ipa["files"], issues, no_bundled_testing=args.no_bundled_testing)
     if not args.ipa_only:
         path = args.manifest or args.ipa.with_name("manifest.json")
         result["manifest"] = check_manifest(path, source["commit"], ipa["sha256"], issues)

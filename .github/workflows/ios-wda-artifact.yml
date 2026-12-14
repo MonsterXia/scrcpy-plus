@@ -5,8 +5,10 @@ permissions:
   contents: read
 jobs:
   wda:
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -16,9 +18,18 @@ jobs:
           node-version: '22'
       - name: Build pinned unsigned WDA
         shell: bash
-        run: node script/ios-wda.mjs build --unsigned --xcode "$(xcode-select -p)"
+        run: |
+          version="$(xcodebuild -version)"
+          echo "$version"
+          grep -Fxq 'Xcode 27.2' <<< "$version"
+          xcrun --sdk iphoneos --show-sdk-version
+          node script/ios-wda.mjs build --unsigned --xcode "$DEVELOPER_DIR"
       - name: Prepare clean sideload input
         run: python3 native/ios-device/package_wda.py build/ios-wda/unsigned/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app build/ios-wda/WDA.ipa
+      - name: Verify unsigned IPA and check for bundled testing libraries
+        run: |
+          python3 native/ios-device/validate_ipa.py build/ios-wda/WDA.ipa
+          python3 script/audit-wda-materials.py build/ios-wda/WDA.ipa --ipa-only --no-bundled-testing
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unsigned-wda
