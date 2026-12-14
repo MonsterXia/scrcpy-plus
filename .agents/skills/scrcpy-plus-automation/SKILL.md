@@ -13,7 +13,7 @@ Run `scrcpy-plus doctor --json`, then `devices list --json` and `devices capabil
 
 For session capture or input, call `sessions start --device KEY --json` even if the GUI already mirrors it: this obtains your lease on the shared backend. Record sessionId and leaseId. `sessions wait --session SESSION --state running --json` waits for actual frame presentation. An existing window is not proof of running video.
 
-USB iOS uses an `ios:<UDID>` session with a signed, running WDA; capabilities may support screenshot and input. The desktop mirror window offers Runner setup. Capabilities distinguish supported from currently available. Never substitute Harmony tools for unsupported Android/iOS operations.
+USB iPhone discovery and overview work without WDA. Mirroring, screenshots and input require a signed, running WDA on the selected `ios:<UDID>` device. The desktop mirror window offers setup. The bundled Runner built with Xcode 27.2 requires iOS 17.0 or later. Check capabilities for current availability. Never substitute Harmony tools for unsupported Android/iOS operations.
 
 ## Observe → act → observe
 

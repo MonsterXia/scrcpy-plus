@@ -1,14 +1,31 @@
 # iOS USB：WDA 控制与 ReplayKit 视频
 
-> 本地开发候选已加入应用内 Apple ID 登录与自动准备/续签，仍在集成真机验收中；见 [当前实现与验证边界](../maintenance/ios-desktop-provisioning.md)。下文 Xcode 命令保留为开发者手动工作流。
+> **新版内置 WDA Runner 要求 iOS 17.0 或更高版本。** 如果你还在使用 iOS 16 或更早版本，请在更新桌面端前先查看[系统要求与升级](#系统要求与升级)。
 
 本开发版已接入 USB iPhone 的 PNG 截图预览、点击/拖动/滚动、文字、Home/音量键，以及默认开启的 ReplayKit H.264 视频。截图与输入通过 WDA；连续视频通过 ReplayKit Broadcast Upload Extension。两条链路都绑定所选 UDID，经系统 usbmux 传输，不使用 Wi-Fi 地址或运行时 iproxy。
 
-**2026-11-17 已在 iPhone 13（iOS 26.4.2）通过签名安装、USB PNG 截图、点击/Home、ReplayKit 连续视频基本播放和截图/视频切换验证。长时间稳定性、旋转和拔插等矩阵仍待验收。** 当前开发版本已停用 AirPlay。USB iPhone 出现在多端投屏和概览的设备列表；鸿蒙专用工具不适用于 iOS。
+## 系统要求与升级
+
+在 iPhone「设置 → 通用 → 关于本机」查看 iOS 版本。Windows 和 macOS 开发版共用 [Xcode 27.2 构建的 WDA.ipa](../maintenance/wda-apple-materials.md#xcode-272-构建复验)。iOS 17.0 是这份 Runner 的最低安装版本。已发布安装包仍以各自内置的 Runner 为准。
+
+| 操作 | 要求与限制 |
+| --- | --- |
+| USB 设备发现、概览读取 | 两项均无需 WDA。读取概览时请解锁 iPhone 并信任电脑。Windows 还需可用的 Apple 移动设备驱动和服务。 |
+| ReplayKit 连续视频、截图模式、输入控制 | 两种投屏模式都需要已签名且正在运行的 WDA。iOS 16 及更早版本无法安装新版 Runner，重新签名或切换模式都无法降低系统要求。 |
+| 独立截图、UI 层级、查询前台应用 | 同样需要运行中的 WDA，桌面端和 CLI/MCP 中对应的功能受相同限制。 |
+| 启动应用、结束用户应用进程 | 这两项受 USB 开发者服务限制。在 iOS 17.0–17.3 上，[设备工具](integration.md#usb-iphone-工具)可以列出进程，但无法启动应用或结束进程。 |
+
+**升级前请留意已绑定的 iPhone。** 桌面端检测到内置 IPA 变化后，下次自动准备时可能重新签名并安装新版 Runner。如果仍在 iOS 15 或 16 上使用投屏，建议暂时保留已验证可用的桌面端和 Runner 组合。
 
 ## 准备 Runner
 
-需要 macOS、完整 Xcode、可签名的 Apple 开发团队，以及已信任电脑、启用开发者模式的 iPhone。Windows 主程序的 usbmux 接口沿用 Apple Device Service，但本轮未验证 Windows，Runner 仍需在 Mac 上准备。
+解锁 iPhone，信任电脑并在「设置 → 隐私与安全性」中启用开发者模式。在 USB 投屏窗口的工具栏打开「iPhone 设置」，按提示登录 Apple ID 并完成验证。已登录时可点「检查并自动准备」。使用内置 Runner 无需在电脑上安装 Xcode。
+
+自动启动还需要设备提供可用的 USB 开发者服务，iOS 17.0–17.3 上的自动启动尚未验证。参见[应用内准备与续签](../maintenance/ios-desktop-provisioning.md)。
+
+### 手动构建（仅限 macOS）
+
+自行编译和签名需要完整的 Xcode 和可用于签名的 Apple 开发团队。使用桌面端自动准备时可跳过本节。
 
 ```sh
 # 下载并核验固定提交，校验并应用会话归属补丁；缓存位于 build/ios-wda（不跟踪）
@@ -21,7 +38,7 @@ npm run ios:wda -- run --udid <UDID> --team <TEAM_ID>
 
 保持最后一条命令运行，再在 Scrcpy Plus 中启动对应 USB iPhone。`--allow-provisioning` 可显式允许 Xcode 更新签名配置，并把 `--udid` 指定的设备注册到所选团队；默认不允许。可指定 `--bundle-id io.example.WebDriverAgentRunner`、`--xcode /Applications/Xcode.app/Contents/Developer`。脚本不修改全局 `xcode-select`，不保存账户密钥。默认 Bundle ID 根据 Team ID 区分。不要与 Appium 或其他客户端共用这个 Runner；已存在 WDA session 时应用拒绝覆盖。启动响应丢失而无法确认 session ID 时，重启专用 Runner 后重连。
 
-**升级要求：** 当前客户端需要带会话归属保护的专用 Runner。旧 Runner 会提示更新；先结束此前的 Runner 命令，再重新执行上面的 `run` 命令完成编译、签名、安装和启动。构建脚本校验补丁及目标源码的 SHA-256，重复执行不会重复打补丁；源码不匹配时停止，避免覆盖本地修改。
+当前客户端需要带会话归属保护的专用 Runner。如果手动启动的旧 Runner 提示更新，先结束此前的 Runner 命令，再重新执行上面的 `run` 命令完成编译、签名、安装和启动。构建脚本校验补丁及目标源码的 SHA-256，重复执行不会重复打补丁。源码不匹配时停止，避免覆盖本地修改。
 
 如果创建 session 或 capture 的响应丢失，客户端会显示“清理未确认”，保留原后端并暂停新建。此时重新启动专用 Runner，再重试；只有确认进程已变化才解除未知归属，不会尝试删除其他客户端资源。
 
@@ -30,6 +47,8 @@ npm run ios:wda -- run --udid <UDID> --team <TEAM_ID>
 若「VPN 与设备管理」没有开发者条目，而直接打开 Mobilerun 提示“无法验证／需要互联网连接”，先确认 iPhone 自身能联网，再重试运行。部分团队的开发 profile 要求首次联系 Apple PPQ 服务（`https://ppq.apple.com`）；USB 信任电脑不能代替这一步。不要仅凭 Xcode 的通用“证书不受信任”提示断定需要手动信任。见 [Apple 首次联网验证说明](https://developer.apple.com/help/account/provisioning-profiles/provisioning-profile-updates)。
 
 如果新开发证书仍不被识别为有效身份，先检查 Apple WWDR 中间证书链；不要把开发证书改成“始终信任”来绕过链校验。Xcode 随附 `AppleWWDRCA-2030.cer`（G3），可在验证其系统信任链后补入登录钥匙串。
+
+## 投屏与重连
 
 首次启动会创建自己的 WDA session，设置 `screenshotQuality: 0` 取得 PNG，随后自动开启 ReplayKit 连续视频；首张 PNG 用于尽快显示画面并确认控制坐标。视频启动失败且自有 capture 已清理时，保留约 700 ms 间隔的串行截图作为回退。连接成功后画面贴边显示，与 Android 一致；Home、视频切换和录屏提示收在标题栏右上角的调节图标工具栏中，展开不占用画面布局高度。截图显示后可以点击；浏览器像素映射到 WDA 逻辑点，提交前检查屏幕方向与尺寸。拖动在松开时一次提交，取消/窗口失焦会丢弃手势，不会补发点击。USB 未连接、Runner 未启动、签名/开发者模式未就绪时，窗口以紧凑状态卡片显示连接提示，可展开「查看连接准备」，不挤压画面；已成功出图后再中断则提示检查连接，旧帧变暗。短暂读取错误会有限重试，输入操作不重放。 USB 拔出后保留窗口，接回同一台已解锁 iPhone 且 WDA 可用时自动重建会话，并恢复此前的视频模式；不会重放断开前的输入。对通过桌面端准备并绑定的专用 WDA，应用会在投屏重连时再次探测状态端口。若设备端口持续拒绝连接，或 USB 连接已建立但 WDA 持续没有返回首字节，应用可重新启动该设备绑定的 Runner，在原窗口恢复投屏。如果 iPhone 仍在线、旧投屏却一直无法关闭，窗口会说明原因。点击「重启服务并投屏」并确认后，应用复核设备、服务和旧连接，重启匹配的服务，先用截图模式恢复画面。可在工具栏重新开启连续视频。外部配置的 WDA 仍由其启动工具管理。GUI 滚轮和移动事件会合并后串行发送，前一个手势结束前不开始新手势。若出现“操作未完成”，底部“重连控制”可清理并重建当前会话；不会补发失败的操作。
 
@@ -45,11 +64,11 @@ npm run ios:wda -- run --udid <UDID> --team <TEAM_ID>
 
 ## 限制与验证
 
-- 不提供 AirPlay 反向控制；不做系统权限绕过、音频播放、DRM 视频、多指手势。
+- 当前开发版已停用无线 AirPlay，鸿蒙专用工具不适用于 iOS。不绕过系统权限，不支持音频播放、DRM 视频和多指手势。
 - iOS 支持 Home、音量、Enter、Backspace、Tab；Android 的 Back、Power、方向键不是 iOS 操作。
 - GUI、CLI/MCP 共享会话与输入互斥；CLI/MCP 的坐标操作必须引用当前截图帧。视频开关当前在 GUI 提供。状态不明的写请求不会重试，后续输入被阻断，需重开会话。
 - WDA 使用已核验公开 fork：[固定源提交](https://github.com/droidrun/WebDriverAgent/tree/8ce9d6f528e6f6c01bc0fa903b33555842d43571)，归档 SHA-256 与许可证见 `vendor/ios-wda/`；不依赖闭源 `mobilerun-ios` 二进制。
 - 自动测试包含真实回环 USB/HTTP 模拟端点、JSON/分帧、目标 UDID、超时/取消、输入坐标与时长、资源清理；Electron 测试运行生产 React 组件、PNG 解码及真实 H.264 编解码，设备 IPC 为模拟。
 - 未签名 Xcode 构建成功，包含 Broadcast 扩展；上游仍有编译/静态分析警告，不能把编译成功视为设备兼容性结论。
 
-已通过真机截图、点击/Home、连续视频基本播放及模式切换。下一步验证长时间播放 → 横竖屏/180°/锁屏 → USB 拔插 → 两台设备隔离 → GUI/MCP 并发。验证命令与证据见[维护记录](../maintenance/ios-usb-wda.md)。
+2026-11-17 在 iPhone 13（iOS 26.4.2）上通过的签名安装、截图、点击/Home、连续视频和模式切换属于[此前的真机验证](../maintenance/ios-usb-wda.md)。Xcode 27.2 新构建已在本机完成未签名打包和静态检查，仍需在真机复验首次安装、已绑定设备升级、启动和投屏，再覆盖长时间播放、旋转与锁屏、USB 拔插、双设备隔离及 GUI/MCP 并发。

@@ -26,6 +26,8 @@ Android 文件操作分别记录业务结果和连接关闭错误。若重命名
 
 ### USB iPhone 工具
 
+**新版内置 WDA Runner 最低要求 iOS 17.0。** USB 设备发现与概览读取不依赖 WDA。投屏、输入、独立截屏和布局查看都需要它。设备已显示在列表中时，仍需确认 Runner 可以安装和启动，具体见[系统要求与升级](ios-usb-wda.md#系统要求与升级)。
+
 | 侧栏 | 可用操作与前提 |
 | --- | --- |
 | 应用 | 浏览应用、启动应用、从本机选择已签名 IPA 安装、确认卸载用户应用。启动需要可用的开发者服务。iOS 17.0–17.3 缺少此工具使用的 USB 隧道服务，该系列版本从 17.4 起可启动应用。 |
@@ -48,7 +50,7 @@ Android 文件操作分别记录业务结果和连接关闭错误。若重命名
 | --- | --- | --- | --- |
 | Android | 本地 Tango TypeScript ADB/scrcpy 协议源码 + USB 库 + 从源码编译的 scrcpy 3.3.3 手机端服务 | 直接枚举 USB ADB 接口，并合并本机已有 ADB 服务中的设备 | 应用内 H.264 投屏、输入控制、APK 拖入安装及八项设备工具 |
 | Harmony | 保留原 HDC/uitestkit 与原生视频/JPEG 实现 | 原 HDC 监听 | 保留原投屏和输入能力；窗口绑定独立设备 |
-| iOS USB | 直接 usbmux + 固定源码 WDA/ReplayKit Runner | UDID 绑定的 USB 发现与连接 | 默认 H.264 连续视频、PNG 回退、点击/手势/文字；基本真机链路已验证，完整矩阵见 iOS USB 维护记录 |
+| iOS USB | 直接 usbmux + 固定源码 WDA/ReplayKit Runner | UDID 绑定的 USB 发现与连接 | 默认 H.264 连续视频，回退到 PNG 截图仍需 WDA。支持点击、手势和文字。新版 Runner 待真机复验。 |
 
 Android/iOS 的运行代码不启动 adb、scrcpy、UxPlay、idevice_id 或 ideviceinfo 可执行文件，也不查找它们的路径。原“工具路径”设置已移除。安卓通过 USB 协议在手机端启动自带采集服务，不启动电脑端 scrcpy 程序。
 
@@ -167,7 +169,9 @@ CI 和手动 Build 共用 `.github/actions/platform-toolchain` 准备 JDK 17、A
 
 ## 桌面 iPhone 准备（本地开发中）
 
-`src/main/lib/ios-provisioning/` 通过内置 Rust 签名 helper 与冻结 Python 设备 helper 提供 Apple ID 登录、安装、启动和续签。IPC `iosSetup` 仅接受所属 USB 投屏窗口的动作，设备由主进程解析。已管理设备在创建投屏前检查；后台每分钟调度，临近到期且空闲时续签。`IosSetup.tsx` 提供双语进度与系统授权引导，入口位于 USB 投屏窗口的工具面板；首次 WDA 连接失败时自动打开，不在画面上常驻按钮。密码不写配置。WDA 状态包含实际 bundle 身份；安装前有会话预约和持久恢复记录。当前为本地候选，macOS 应用内登录、签名安装、启动及受控时钟触发的真实续签已验证；干净环境、实际七天到期及 Windows 仍待验收，见 [状态与边界](../maintenance/ios-desktop-provisioning.md)。
+`src/main/lib/ios-provisioning/` 通过内置 Rust 签名 helper 与冻结 Python 设备 helper 提供 Apple ID 登录、安装、启动和续签。IPC `iosSetup` 仅接受所属 USB 投屏窗口的动作，设备由主进程解析。已管理设备在创建投屏前检查，后台每分钟调度，临近到期且空闲时续签。内置 `WDA.ipa` 的 SHA-256 变化后，即使原签名仍有效，下次准备时也可能重新签名安装。
+
+`IosSetup.tsx` 提供双语进度与系统授权引导，入口位于 USB 投屏窗口的工具面板，首次 WDA 连接失败时自动打开。密码不写配置。WDA 状态包含实际 bundle 身份，安装前有会话预约和持久恢复记录。[此前的 macOS 验证](../maintenance/ios-desktop-provisioning.md)覆盖应用内登录、签名安装、启动及受控时钟触发的真实续签。新版 Runner 的首次安装和旧绑定升级、干净环境、实际七天到期及 Windows 仍待验收。
 
 ### 投屏加载态
 

@@ -54,7 +54,9 @@ All workspace commands from overview through ports take an explicit device key. 
 
 ## USB iPhone example
 
-Use `KEY` from devices list. Start with read-only commands. WDA is needed for foreground app, single-device screenshot, UI hierarchy, mirroring and input. USB trust, unlock, Developer Mode and the device's developer services affect availability by operation. Stock iOS exposes no general shell or generic per-app clear-data/clear-cache operation here.
+Use `KEY` from devices list. Start with read-only commands. Discovery and overview work without WDA. The bundled Runner built with Xcode 27.2 requires **iOS 17.0 or later**. Start the signed Runner before using `apps top`, `screen snapshot`, `layout dump`, mirroring or input.
+
+USB trust, unlock, Developer Mode and the device's developer services affect availability by operation. On iOS 17.0–17.3 you can list processes, but cannot launch apps or stop user processes with these tools. Stock iOS exposes no general shell or generic per-app clear-data/clear-cache operation here.
 
 ```sh
 scrcpy-plus apps list --device "$KEY" --user-only --json

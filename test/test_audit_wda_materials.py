@@ -134,6 +134,22 @@ class WdaAuditTest(unittest.TestCase):
         for name in removed:
             self.assertIn("missing: " + name, result["issues"])
 
+    def test_no_bundled_testing_requires_runner_and_rejects_each_runtime_member(self):
+        removed = {k: self.files.pop(k) for k in list(self.files) if k.startswith(FRAMEWORK) or k == SUPPORT}
+        self.package()
+        options = ("--ipa-only", "--no-bundled-testing")
+        self.assertEqual(self.audit(*options)["issues"], [])
+        self.assertEqual(set(self.audit(code=1)["issues"]), {"missing: " + name for name in removed})
+        for name, data in removed.items():
+            with self.subTest(name=name):
+                self.files[name] = data
+                self.package()
+                self.assertIn("unexpected framework material: " + name, self.audit(*options, code=1)["issues"])
+                del self.files[name]
+        del self.files[RUNNER]
+        self.package()
+        self.assertIn("missing: " + RUNNER, self.audit(*options, code=1)["issues"])
+
     def test_missing_runner_and_inconsistent_plists(self):
         del self.files[RUNNER]
         self.files[FRAMEWORK + "version.plist"] = plistlib.dumps({"CFBundleVersion": "99"})

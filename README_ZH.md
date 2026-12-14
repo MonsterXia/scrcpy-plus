@@ -10,9 +10,9 @@ Scrcpy Plus 是基于 Scrcpy Harmony 改造的安卓、鸿蒙与 iOS 投屏工�
 
 开发分支的合并窗口保留每台设备的实时画面和操作。将一个或多个 APK 拖到安卓投屏画面（包括合并窗口中的安卓分栏），即可依次安装到对应设备。如果安装期间切换了安卓用户，应用会停止这一批安装并列出跳过的文件。在概览中选中安卓手机后，可管理应用、截图、使用终端和 Logcat、查看进程和布局，以及调试前台应用已开放的 WebView。鸿蒙和 USB iPhone 共用紧凑工具栏，iPhone 可从模式下拉框切换 ReplayKit 视频与 WDA 截图。见[投屏说明](docs/scrcpy-plus/integration.md)。
 
-开发分支提供 iOS USB WDA 截图/控制，默认启用 ReplayKit 连续视频；iPhone 13 的视频、输入及重连基本验证通过，长稳与跨平台验收仍待完成，见 [iOS USB 配置](docs/scrcpy-plus/ios-usb-wda.md)。
+**开发版使用新版内置 WDA Runner 进行 USB iPhone 投屏，需 iOS 17.0 或更高版本。** Windows 和 macOS 共用 Xcode 27.2 构建的 Runner，ReplayKit 视频、截图和控制都依赖它。USB 设备发现和概览读取不依赖 WDA。使用 iOS 16 或更早版本且依赖投屏的用户，请先阅读[升级说明](docs/scrcpy-plus/ios-usb-wda.md#系统要求与升级)。
 
-Scrcpy Plus 支持应用内 Apple ID 登录、WDA 自动准备，以及应用运行且手机连接时的自动续签。macOS 应用内登录、签名安装、启动及受控时钟触发的真实续签已验证；干净环境、实际七天到期及 Windows 仍待验收，见 [实现状态](docs/maintenance/ios-desktop-provisioning.md)。
+Scrcpy Plus 支持在应用内使用 Apple ID 签名安装 WDA，并在应用运行且手机连接时自动续签。此前已验证 iPhone 13 的视频、输入、重连和 [macOS 应用内准备与续签](docs/maintenance/ios-desktop-provisioning.md)。新版 Runner 尚待真机复验。
 
 开发版自动化已提供共享本地服务、独立 Node CLI 与 [MCP stdio](docs/scrcpy-plus/automation/mcp.md)，支持会话、截图、输入、投屏窗口布局、Android 与 Harmony 工作区工具，以及 USB iOS 概览。参见[使用指南](docs/scrcpy-plus/automation/README.md)与 [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md)。本机模拟流程通过，真机自动化及 Windows 自动化端到端验收仍待完成。
 

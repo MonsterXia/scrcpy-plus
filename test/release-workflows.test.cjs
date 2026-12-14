@@ -46,6 +46,25 @@ test('desktop builds restore only the optional HDC cache before verified initial
   }
 })
 
+test('CI and release share the Xcode 27.2 Runner and check the IPA before upload', () => {
+  for (const name of ['ci', 'build']) {
+    assert.equal(workflow(name).jobs['ios-wda'].uses, './.github/workflows/ios-wda-artifact.yml')
+  }
+  const job = workflow('ios-wda-artifact').jobs.wda
+  assert.equal(job['runs-on'], 'xcode-27')
+  assert.equal(job.env.DEVELOPER_DIR, '/Applications/Xcode_27.2.app/Contents/Developer')
+  const upload = uses(job.steps, 'actions/upload-artifact')
+  assert.equal(upload.with.name, 'unsigned-wda')
+  assert.equal(upload.with.path, 'build/ios-wda/WDA.ipa')
+  const commands = job.steps.slice(0, job.steps.indexOf(upload)).flatMap(step => step.run?.trim().split('\n') || [])
+  const build = commands.indexOf('node script/ios-wda.mjs build --unsigned --xcode "$DEVELOPER_DIR"')
+  const pack = commands.findIndex(line => line.startsWith('python3 native/ios-device/package_wda.py '))
+  const validate = commands.indexOf(`python3 native/ios-device/validate_ipa.py ${upload.with.path}`)
+  const audit = commands.indexOf(`python3 script/audit-wda-materials.py ${upload.with.path} --ipa-only --no-bundled-testing`)
+  assert.ok(build >= 0 && build < pack && pack < validate && validate < audit)
+  assert.ok(commands[pack].endsWith(' ' + upload.with.path))
+})
+
 test('desktop release preserves its protected runner and platform verification sequence', () => {
   const release = workflow('build')
   assert.equal(release.name, 'Release Build')

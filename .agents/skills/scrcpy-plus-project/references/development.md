@@ -258,7 +258,9 @@ macOS 无证书开发包可运行 `npm run pack -- --no-publish --adhoc-sign`，
 
 两平台设备助手使用 `native/ios-device/ios-device.spec` 冻结。使用精简的 `requirements.lock` 和独立 Python 3.13 环境。`notices.py` 核对服务源码、PYZ、标准库归档、原生扩展和元数据，再按冻结实物生成声明。旧设备库、旧镜像库、pyimg4 和 pmd 网络库不应进入交付目录。即使预置签名器，也须运行 `script/build-ios-usb-stream.mjs` 的 `buildUsbStream()`。生产构建自动向 PyInstaller 传入 `IOS_USB_STREAM_LIBRARY` 绝对路径。测试源码前从项目根运行 `cargo build --release --locked --manifest-path native/ios-usb-stream/Cargo.toml`。安装验收使用助手的 `--check-usb-stream` 检查动态库及 ABI，不连接设备。两平台还用本次构建的 venv 对已安装目录与对应安装器运行 [冻结清点](../../../../docs/maintenance/ios-frozen-inventory.md#安装验收接入)，读取 CI 日志的 `Installed iOS helper inventory:` 记录。变更 spec 会使设备助手构建缓存失效。Windows 冻结助手时排除 PyAV 的 `av` 模块。WDA 截图由渲染器绘制 PNG，ReplayKit 的 H.264 由 WebCodecs 解码。解开 Windows 安装器的 `app-64.7z` 后，用构建 venv 执行 `python script/audit-windows-ios-media.py <解包根目录> <清单.tsv> --expect-no-pyav`，可核对实际 DLL 导入、PYZ 模块及逐文件哈希。
 
-`Release Build` 工作流在 macOS arm64 的桌面 pack 后验证独立 CLI/MCP 包并生成通用 tgz，只有该平台上传此附件；`ios-wda-artifact.yml` 先使用 macOS runner 的 Xcode 编译 unsigned WDA/ReplayKit，再向桌面构建任务提供干净 IPA；任何失败阻止桌面构建。其余平台仍生成各自桌面安装包、更新元数据及验证报告。WDA 源码与本机签名缓存不作为发行附件；仅专用资源目录内的 unsigned IPA 和 helpers 随新桌面包分发。
+`Release Build` 在 macOS arm64 桌面打包后验证独立 CLI/MCP 包，只有该平台上传通用 tgz。两个桌面平台各自生成安装包、更新元数据及验证报告。
+
+CI 与 Release Build 共用 [ios-wda-artifact.yml](../../../../.github/workflows/ios-wda-artifact.yml)。仅 WDA 作业使用 `xcode-27` 和局部 `DEVELOPER_DIR` 选择 Xcode 27.2。上传前运行 `validate_ipa.py` 和 `audit-wda-materials.py` 的 `--ipa-only --no-bundled-testing` 检查。检查失败会阻止两个平台打包。两平台共用 `unsigned-wda`，桌面包只带未签名 IPA 和助手，不带 WDA 源码或本机签名缓存。详见[构建与验收边界](../../../../docs/maintenance/wda-apple-materials.md#xcode-272-构建复验)。
 
 `npm run ios:wda -- build --unsigned` 从 `vendor/ios-wda/manifest.json` 固定来源编译 WDA 和 ReplayKit 扩展；无需签名但不能用于真机安装。显式 `run --udid ... --team ...` 才签名启动，保持专用 Runner 运行。脚本用局部 `DEVELOPER_DIR`，不修改 xcode-select。`node script/check-ios-ui.mjs [证据目录]` 使用真实 Electron、生产 React/PNG/WebCodecs 与模拟设备 IPC 验证双语界面；不能替代真机。详见 [iOS USB 文档](../../../../docs/scrcpy-plus/ios-usb-wda.md)。
 

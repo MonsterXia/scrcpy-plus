@@ -59,6 +59,10 @@ GitHub Actions 的[跨作业缓存](../.github/actions/hdc-cache/action.yml)默�
 
 ## 编译、检查与打包
 
+CI 和 Release Build 通过[共享作业](../.github/workflows/ios-wda-artifact.yml)用 Xcode 27.2 构建一次未签名的 `WDA.ipa`，供 Windows 和 macOS 打包使用。该版本的 Xcode 仅用于构建 WDA。新版 Runner 的[最低安装要求为 iOS 17.0](scrcpy-plus/ios-usb-wda.md#系统要求与升级)。
+
+自行编译或通过 `IOS_WDA_IPA` 提供制品时，检查实际 IPA 中 `Payload/WebDriverAgentRunner-Runner.app/Info.plist` 的 `MinimumOSVersion`。本次构建的 WDA 插件和广播扩展仍标记为 15.0，但外层应用要求 17.0，因此整包无法安装在 iOS 15 或 16 上。静态检查命令和新旧制品对照见[构建复验](maintenance/wda-apple-materials.md#xcode-272-构建复验)。
+
 在仓库根目录依次执行（Windows PowerShell、macOS 终端相同）：
 
 ```text
