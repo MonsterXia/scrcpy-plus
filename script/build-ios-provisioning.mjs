@@ -29,7 +29,6 @@ await fs.mkdir(destination, { recursive: true })
 const python=process.env.IOS_PYTHON || 'python3'
 const ipa=path.join(cache,'WDA.ipa')
 if(process.env.IOS_WDA_IPA) {
- run(python,['native/ios-device/validate_ipa.py',process.env.IOS_WDA_IPA])
  await fs.copyFile(process.env.IOS_WDA_IPA,ipa)
 } else {
  const app=process.env.IOS_WDA_APP || path.join(root,'build/ios-wda/unsigned/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app')
@@ -41,6 +40,8 @@ if(process.env.IOS_WDA_IPA) {
  }
  run(python,['native/ios-device/package_wda.py',app,ipa])
 }
+// Validate the exact bytes consumed below, including externally supplied apps and IPAs.
+run(python, ['native/ios-device/validate_ipa.py', ipa, '--require-branding'])
 const sources=['LICENSES/MIT.txt','native/ios-sign/Cargo.toml','native/ios-sign/Cargo.lock','native/ios-device/device.py','native/ios-device/usb_services.py','native/ios-device/usb_rsd.py','native/ios-device/developer_lockdown.py','native/ios-device/rsd_session.py','native/ios-device/xpc_values.py','native/ios-device/xpc_transport.py','native/ios-device/ddi_mount.py','native/ios-device/ddi_images.py','native/ios-device/image_service.py','native/ios-device/ddi_ticket.py','native/ios-device/cryptex_service.py','native/ios-device/core_launch.py','native/ios-device/dtx_connection.py','native/ios-device/dtx_archive.py','native/ios-device/dtx_wire.py','native/ios-device/instruments.py','native/ios-device/trace_record.py','native/ios-device/workspace.py','native/ios-device/web_inspection.py','native/ios-device/requirements.lock','native/ios-device/ios-device.spec','native/ios-device/package_wda.py','native/ios-device/validate_ipa.py','native/ios-device/notices.py','script/build-ios-provisioning.mjs','script/ios-provisioning-resources.mjs','script/ios-wda.mjs','vendor/ios-wda/manifest.json','vendor/ios-wda/session-ownership.patch','vendor/ios-wda/LICENSE']
 const inputDigest = createHash('sha256')
 async function hashInput(file) {

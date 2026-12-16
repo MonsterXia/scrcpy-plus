@@ -40,13 +40,29 @@ test('WDA patch upgrades use a new source cache and preserve legacy or edited so
   write(`archive/${sourceName}/WebDriverAgent.xcodeproj/project.pbxproj`, 'project')
   write(`archive/${sourceName}/socket.m`, 'loopback-old\n')
   write(`archive/${sourceName}/session.m`, 'original\n')
+  const display = (file, find, replace) => {
+    write(`archive/${sourceName}/${file}`, find)
+    return { file, find, replace, sha256: hash(find), patchedSha256: hash(replace) }
+  }
+  const branding = {
+    runner: display('Runner/Info.plist', 'Mobilerun', 'Scrcpy Plus'),
+    broadcast: display('Broadcast/Info.plist', 'WebDriverAgent Broadcast', 'Scrcpy Plus Broadcast'),
+    stopped: display('Broadcast/Handler.m', 'WebDriverAgent stopped the broadcast', 'Scrcpy Plus stopped the broadcast'),
+    disconnected: display('Broadcast/Client.m', 'Lost the connection to WebDriverAgent', 'Lost the connection to Scrcpy Plus'),
+    catalog: {
+      ...display('AppIcon.appiconset/Contents.json', 'icon-1024.png', 'scrcpy-plus-1024.png'),
+      upstreamIconSha256: hash('upstream icon'), iconSha256: hash('project icon'),
+    },
+  }
+  write(`archive/${sourceName}/AppIcon.appiconset/icon-1024.png`, 'upstream icon')
+  write('vendor/ios-wda/scrcpy-plus-1024.png', 'project icon')
   write(`build/ios-wda/${sourceName}/WebDriverAgent.xcodeproj/project.pbxproj`, 'legacy project')
   write(`build/ios-wda/${sourceName}/socket.m`, 'user edits must survive')
   const archive = path.join(root, `build/ios-wda/${commit}.tar.gz`)
   const tar = spawnSync('tar', ['-czf', archive, '-C', path.join(root, 'archive'), sourceName], { encoding: 'utf8' })
   assert.equal(tar.status, 0, tar.stderr)
   const manifest = {
-    commit, archive: 'https://invalid.example/no-network', sha256: hash(fs.readFileSync(archive)),
+    commit, branding, archive: 'https://invalid.example/no-network', sha256: hash(fs.readFileSync(archive)),
     localPatch: { file: 'socket.m', find: 'loopback-old', replace: 'loopback-new', sha256: hash('loopback-old\n'), patchedSha256: hash('loopback-new\n') },
   }
   function prepare(version) {
@@ -56,10 +72,25 @@ test('WDA patch upgrades use a new source cache and preserve legacy or edited so
     write('vendor/ios-wda/manifest.json', JSON.stringify(manifest))
     return spawnSync(process.execPath, ['script/ios-wda.mjs', 'fetch'], { cwd: root, encoding: 'utf8' })
   }
+  const expectedIcon = branding.catalog.upstreamIconSha256
+  branding.catalog.upstreamIconSha256 = hash('unknown icon')
+  assert.match(prepare('version-one').stderr, /branding checksum mismatch: icon-1024.png/)
+  branding.catalog.upstreamIconSha256 = expectedIcon
   const first = prepare('version-one')
   assert.equal(first.status, 0, first.stderr)
   const firstSource = first.stdout.trim().split('\n').at(-1)
   assert.equal(fs.readFileSync(path.join(firstSource, 'session.m'), 'utf8'), 'version-one\n')
+  assert.equal(prepare('version-one').status, 0)
+  for (const spec of Object.values(branding)) {
+    assert.equal(fs.readFileSync(path.join(firstSource, spec.file), 'utf8'), spec.replace)
+  }
+  const icons = path.join(firstSource, 'AppIcon.appiconset')
+  assert.deepEqual(fs.readdirSync(icons).sort(), ['Contents.json', branding.catalog.replace])
+  const icon = path.join(icons, branding.catalog.replace)
+  assert.equal(fs.readFileSync(icon, 'utf8'), 'project icon')
+  fs.writeFileSync(icon, 'user edit')
+  assert.match(prepare('version-one').stderr, /branding checksum mismatch: scrcpy-plus-1024.png/)
+  assert.equal(fs.readFileSync(icon, 'utf8'), 'user edit')
   const second = prepare('version-two')
   assert.equal(second.status, 0, second.stderr)
   const secondSource = second.stdout.trim().split('\n').at(-1)
@@ -82,6 +113,7 @@ const usbInputs = [
 
 const wdaInputs = [
   'vendor/ios-wda/manifest.json', 'vendor/ios-wda/session-ownership.patch', 'vendor/ios-wda/LICENSE',
+  'vendor/ios-wda/scrcpy-plus-1024.png',
   'vendor/ios-wda/source-attributions.txt', 'vendor/ios-sign/registry/Apache-2.0.txt',
 ]
 
@@ -114,6 +146,10 @@ test('provisioning refreshes an existing default unsigned app before packaging i
   write('script/ios-wda.mjs', `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(app)}, 'current Runner')`)
   write('native/ios-device/package_wda.py', "require('node:fs').copyFileSync(process.argv[2], process.argv[3])")
   for (const file of ['LICENSES/MIT.txt', 'native/ios-sign/Cargo.toml', 'native/ios-sign/Cargo.lock', 'native/ios-sign/src/main.rs', 'native/ios-device/device.py', 'native/ios-device/usb_services.py', 'native/ios-device/usb_rsd.py', 'native/ios-device/developer_lockdown.py', 'native/ios-device/rsd_session.py', 'native/ios-device/xpc_values.py', 'native/ios-device/xpc_transport.py', 'native/ios-device/ddi_mount.py', 'native/ios-device/ddi_images.py', 'native/ios-device/image_service.py', 'native/ios-device/ddi_ticket.py', 'native/ios-device/cryptex_service.py', 'native/ios-device/core_launch.py', 'native/ios-device/dtx_connection.py', 'native/ios-device/dtx_archive.py', 'native/ios-device/dtx_wire.py', 'native/ios-device/instruments.py', 'native/ios-device/trace_record.py', 'native/ios-device/workspace.py', 'native/ios-device/web_inspection.py', 'native/ios-device/ios-device.spec', 'native/ios-device/requirements.lock', 'native/ios-device/validate_ipa.py', 'native/ios-device/notices.py']) write(file, 'fixture')
+  write('native/ios-device/validate_ipa.py', `
+    require('node:assert/strict').equal(process.argv[3], '--require-branding')
+    require('node:fs').writeFileSync('validated', require('node:fs').readFileSync(process.argv[2]))
+  `)
   write('preload.cjs', `const cp = require('node:child_process'); const real = cp.spawnSync;
     cp.spawnSync = (file, args, options) => file === 'cargo' ? {status: 23} : real(file, args, options);
     require('node:module').syncBuiltinESMExports(); Object.defineProperty(process, 'platform', {value:'darwin'});`)
@@ -121,6 +157,7 @@ test('provisioning refreshes an existing default unsigned app before packaging i
   delete env.IOS_WDA_APP; delete env.IOS_WDA_IPA; delete env.IOS_SIGN_RELEASE_DIR
   const result = spawnSync(process.execPath, ['--require', './preload.cjs', 'script/build-ios-provisioning.mjs'], { cwd: root, env, encoding: 'utf8' })
   assert.match(result.stderr, /cargo failed/)
+  assert.equal(fs.readFileSync(path.join(root, 'validated'), 'utf8'), 'current Runner')
   assert.equal(fs.readFileSync(path.join(root, 'build/ios-provisioning/WDA.ipa'), 'utf8'), 'current Runner')
 })
 
@@ -155,6 +192,10 @@ function mockProvisioningTools(windows) {
       target: { name: 'ios_usb_stream', crate_types: ['cdylib'] }, filenames: [library] })
   }
   cp.spawnSync = (file, args, options) => {
+    if (args[0] === 'native/ios-device/validate_ipa.py') {
+      assert.equal(args[2], '--require-branding')
+      console.log('Validated WDA branding')
+    }
     if (file === 'git') {
       assert.ok(process.env.IOS_SIGN_RELEASE_DIR, 'Local signer builds must not require Git')
       assert.deepEqual(args, ['rev-parse', '--verify', 'HEAD'])
@@ -279,6 +320,7 @@ test('provisioning ships the reviewed WDA attributions and licenses on both targ
     const { build, output } = provisioningBuild(t, windows)
     const result = build()
     assert.equal(result.status, 0, result.stderr)
+    assert.match(result.stdout, /Validated WDA branding/)
     const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json')))
     assert.equal(manifest.wdaCommit, source.commit)
     const notices = fs.readFileSync(path.join(output, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
@@ -290,6 +332,8 @@ test('provisioning ships the reviewed WDA attributions and licenses on both targ
       source.repository + '/tree/' + source.commit, source.sha256,
       socket.file, socket.sha256, socket.patchedSha256, session.target, session.file,
       session.sha256, session.sourceSha256, session.patchedSha256,
+      'Scrcpy Plus Broadcast', source.branding.catalog.file, source.branding.catalog.iconSha256,
+      source.branding.stopped.file, source.branding.disconnected.file,
       fs.readFileSync('vendor/ios-wda/LICENSE', 'utf8'),
       'Copyright (c) 2018-present, Facebook, Inc. All rights reserved.',
       'Copyright (c) 2026-present, Droidrun. All rights reserved.',

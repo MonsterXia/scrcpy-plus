@@ -8,8 +8,16 @@ The manifest records the patch, original target and patched target SHA-256 value
 
 The existing `localPatch` separately restricts FBTCPSocket media listeners to loopback; HTTP uses the scheme’s `USE_IP=127.0.0.1`. Both patches are applied and verified.
 
+## Runner name and icon
+
+The `branding` entries in [the manifest](manifest.json) rename the app and XCTest plug-in to **Scrcpy Plus** and the ReplayKit extension to **Scrcpy Plus Broadcast**. They also update two broadcast error messages and replace the upstream icon in the extracted asset catalog. The build verifies the original files and the replacements. The upstream archive, bundle identifiers, protocol routes and copyright notices stay intact.
+
+The [icon generator](../../script/generate-app-icons.mjs) renders [the project design](../../script/lib/app-icon-design.mjs) as an opaque [1024 × 1024 PNG](scrcpy-plus-1024.png). To update the artwork, run `npm run gen:app-icons`, review the generated files, then update the icon digest in the manifest and the manifest digest in [the notices generator](../../script/ios-wda-notices.mjs). Normal builds use the checked-in PNG.
+
+CI and desktop builds run `python3 native/ios-device/validate_ipa.py <unsigned.ipa> --require-branding` on the unsigned package, including external inputs. After a toolchain or artwork change, review the app and plug-in catalogs, iPhone and iPad primary icon references and compiled PNGs before updating the expected values in [the validator](../../native/ios-device/validate_ipa.py). The default mode remains available for inspecting historical packages.
+
 ## Desktop notices
 
 [`source-attributions.txt`](source-attributions.txt) collects additional BSD copyright lines, the CocoaAsyncSocket attributions and the Apache-2.0 headers in the pinned source. The LRUCache header mentions a NOTICE file. The archive contains no such file.
 
-[`ios-wda-notices.mjs`](../../script/ios-wda-notices.mjs) checks these materials and appends the source notices, both local changes and the full BSD and Apache-2.0 terms to the WDA section of the desktop helper notices. On source or patch upgrades, [review the compiled inputs and distribution materials](../../docs/maintenance/wda-distribution-provenance.md) before updating the digests. Verify the build provenance of any externally supplied IPA separately.
+[`ios-wda-notices.mjs`](../../script/ios-wda-notices.mjs) checks these materials and appends the source notices, the local changes and the full BSD and Apache-2.0 terms to the WDA section of the desktop helper notices. On source or patch upgrades, [review the compiled inputs and distribution materials](../../docs/maintenance/wda-distribution-provenance.md) before updating the digests. Verify the build provenance of any externally supplied IPA separately.

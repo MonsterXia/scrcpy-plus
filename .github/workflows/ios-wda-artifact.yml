@@ -26,9 +26,9 @@ jobs:
           node script/ios-wda.mjs build --unsigned --xcode "$DEVELOPER_DIR"
       - name: Prepare clean sideload input
         run: python3 native/ios-device/package_wda.py build/ios-wda/unsigned/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app build/ios-wda/WDA.ipa
-      - name: Verify unsigned IPA and check for bundled testing libraries
+      - name: Verify IPA structure, branding and testing libraries
         run: |
-          python3 native/ios-device/validate_ipa.py build/ios-wda/WDA.ipa
+          python3 native/ios-device/validate_ipa.py build/ios-wda/WDA.ipa --require-branding
           python3 script/audit-wda-materials.py build/ios-wda/WDA.ipa --ipa-only --no-bundled-testing
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

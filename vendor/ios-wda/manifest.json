@@ -5,6 +5,45 @@
   "sha256": "66e1e8b3bbc8c1bbf5d7a0a62627fed8d2a9987447efd5bd7f26a9f87a4ba64f",
   "license": "LICENSE",
   "purpose": "Device-side XCTest control and ReplayKit H.264 capture; built with script/ios-wda.mjs. No mobilerun-ios binary.",
+  "branding": {
+    "runner": {
+      "file": "WebDriverAgentRunner/Info.plist",
+      "find": "Mobilerun",
+      "replace": "Scrcpy Plus",
+      "sha256": "3729d08118d999a091cec0ba1194f515d5f689c0cbe4301f3dcf359502fef010",
+      "patchedSha256": "569c8fe0f5846d3bc06b21bd250da8312f7362ad0737a274e1e145f2498e26d4"
+    },
+    "broadcast": {
+      "file": "WebDriverAgentBroadcast/Info.plist",
+      "find": "WebDriverAgent Broadcast",
+      "replace": "Scrcpy Plus Broadcast",
+      "sha256": "cc30e278cc583902c6377df845dea2aee1d7246fa8bba98f9341d1b5d800ed4d",
+      "patchedSha256": "cfc52e26088528f125a5885b0944b756d4175bbe5696d4eb8f4ff74330d8b537"
+    },
+    "catalog": {
+      "file": "WebDriverAgentRunner/Assets.xcassets/AppIcon.appiconset/Contents.json",
+      "find": "icon-1024.png",
+      "replace": "scrcpy-plus-1024.png",
+      "sha256": "f19caa7b538e1b4b9fd3baf6ffb2d5f0f8d15fb7c0a0fef0666f270159e2dd9c",
+      "patchedSha256": "a1e11e46ef159ffcec903445bf380401ebc65cca40debc691eb04b0731714e2e",
+      "upstreamIconSha256": "b1c748818ca6d5569cdf5ae37c95e9625069535db15c9ece2f0b915bd5bdf32e",
+      "iconSha256": "4567d35114961dfe78e1eaedd01cade8468ba74fe714d16782cfd1ec318ae247"
+    },
+    "stopped": {
+      "file": "WebDriverAgentBroadcast/FBBroadcastSampleHandler.m",
+      "find": "WebDriverAgent stopped the broadcast",
+      "replace": "Scrcpy Plus stopped the broadcast",
+      "sha256": "7992371e9f1b3d50449fb473f5eebe32bb75b35cfe4aa4de49f4a852c1a6221e",
+      "patchedSha256": "6a976c020a3dc10cb473d3498ff8b24e7f7d83a2c5d77523521b904a743aa3a7"
+    },
+    "disconnected": {
+      "file": "WebDriverAgentBroadcast/FBExtBroadcastClient.m",
+      "find": "Lost the connection to WebDriverAgent",
+      "replace": "Lost the connection to Scrcpy Plus",
+      "sha256": "ce38fac7da602bd2ec01669d3cdd4ff79a9922a419c36ed64ba2f7ef9848bf96",
+      "patchedSha256": "c28c8bffbaf14a710f44f7e90898cd65c4441e64c6809554320ea60cb8eee2d8"
+    }
+  },
   "localPatch": {
     "file": "WebDriverAgentLib/Routing/FBTCPSocket.m",
     "sha256": "d897961fd5dcb232665f7a80a2614f26a0df028cf5f590e4ed00e1147bf566b9",

@@ -18,9 +18,10 @@ export async function iosWdaNotices(root = process.cwd()) {
   }
 
   const manifest = JSON.parse(await verified('ios-wda/manifest.json',
-    '5ba4799d8b8afa6ed99c35aa94552cb40fdcd519ef8efa8fccd460e980e31aa1'))
-  const { commit, repository, sha256, localPatch: socket, sessionOwnershipPatch: session } = manifest
+    '60bcb415ccf4aff40f802b79c71d8bbcf720b1988ae1de32c12af032a04049ec'))
+  const { commit, repository, sha256, localPatch: socket, sessionOwnershipPatch: session, branding } = manifest
   await verified('ios-wda/' + session.file, session.sha256)
+  await verified('ios-wda/' + branding.catalog.replace, branding.catalog.iconSha256)
   const bsd = await verified('ios-wda/' + manifest.license,
     'd9910c6ba5e4c29ae415ee3ce875c9e18a60d8bc4d7fe2c2d104db2a718b1bb4')
   const attributions = await verified('ios-wda/source-attributions.txt',
@@ -44,9 +45,15 @@ Original SHA-256: ${session.sourceSha256}
 Patch SHA-256 (${session.file}): ${session.sha256}
 Modified SHA-256: ${session.patchedSha256}
 
-These notices cover WDA source components. Mobilerun branding and the
-Apple binaries from Xcode (XCTRunner, Testing.framework and
-libXCTestSwiftSupport.dylib) are outside the scope of these notices.
+${branding.runner.file} — display name changed to ${branding.runner.replace}
+${branding.broadcast.file} — display name changed to ${branding.broadcast.replace}
+${branding.stopped.file} — identify Scrcpy Plus in the broadcast stop message
+${branding.disconnected.file} — identify Scrcpy Plus in the disconnect message
+${branding.catalog.file} — use the Scrcpy Plus project icon
+Icon source SHA-256: ${branding.catalog.iconSha256}
+
+These notices cover WDA source components. Apple binaries from Xcode,
+including XCTRunner, are outside the scope of these notices.
 
 ${bsd}
 ${attributions}
