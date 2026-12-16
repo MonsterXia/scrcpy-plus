@@ -116,8 +116,8 @@ jobs:
               // A plain plan recommendation needs an explicit retry time.
               if (!url) return Boolean(wait);
               const billing = 'https://app.sourcery.ai/dashboard/billing?';
-              if (!url.startsWith(billing)) return false;
-              const query = new URLSearchParams(url.slice(billing.length));
+              if (!url.startsWith(billing) || url.includes('#')) return false;
+              const query = new URL(url).searchParams;
               const keys = [...query.keys()];
               return keys.length === new Set(keys).size &&
                 keys.every(key => ['connection', 'owner', 'from_surface', 'intent', 'placement', 'choose_plan'].includes(key)) &&
