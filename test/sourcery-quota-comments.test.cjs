@@ -28,6 +28,9 @@ function fixture() {
 
 const sizeLimitBody = 'Sorry @MonsterXia, your pull request is larger than the review limit of 150,000 diff characters'
 const monthlyQuotaBody = "Sorry @MonsterXia, Sourcery didn't review this pull request. You've used all 10,000 of your reviewed lines for this month.\n\nReviews resume on 5 January 2027."
+const openSourceBody = "Sorry @MonsterXia, Sourcery didn't review this pull request. You've used all 10,000 of your free open source reviewed lines for this month.\n\nIf you need more lines, [choose a plan](https://app.sourcery.ai/dashboard/billing?connection=github&owner=MonsterXia&from_surface=github_bot&intent=open_source_allowance_used&placement=comment&choose_plan=1), or wait until 1 January 2027."
+const [openSourceReason, planOffer] = openSourceBody.split('\n\n')
+const planLink = planOffer.match(/\[choose a plan\]\([^)]+\)/)[0]
 
 for (const action of ['created', 'edited']) {
   test(`deletes the observed PR size-limit notice on ${action}`, async () => {
@@ -43,7 +46,25 @@ for (const action of ['created', 'edited']) {
     context.payload.comment.body = monthlyQuotaBody
     assert.deepEqual((await run(context)).map(([method]) => method), ['get', 'delete'])
   })
+
+  test(`deletes the PR #375 open source allowance notice on ${action} unless edited into a review`, async () => {
+    const context = fixture()
+    context.payload.action = action
+    context.payload.comment.body = openSourceBody
+    assert.deepEqual((await run(context)).map(([method]) => method), ['get', 'delete'])
+    const current = { ...context.payload.comment, body: openSourceBody + '\n\nHandle timeouts.' }
+    assert.deepEqual((await run(context, { current })).map(([method]) => method), ['get'])
+  })
 }
+
+test('manual cleanup applies the same full-body checks to a plan offer', async () => {
+  const initial = { ...fixture().payload.comment, body: openSourceBody }
+  const calls = await run(manualFixture(), { initial, current: initial })
+  assert.deepEqual(calls.map(([method]) => method), ['get', 'issue', 'get', 'delete'])
+  initial.body += '\n\n## Reviewer’s Guide\nCheck the fallback.'
+  const kept = await run(manualFixture(), { initial, current: initial })
+  assert.deepEqual(kept.map(([method]) => method), ['get', 'issue'])
+})
 
 test('manual cleanup accepts a different monthly line quota, resume date and CRLF', async () => {
   const comment = fixture().payload.comment
@@ -65,6 +86,28 @@ for (const [name, body] of Object.entries({
   'retry without an upgrade link': quotaBody.split(' [Upgrade]')[0],
   'yearly quota with reset': 'Sorry @MonsterXia, you have exhausted your annual review quota. Your quota resets on 1 January 2030.',
   'size limit measured in lines': 'Sorry @MonsterXia, your pull request exceeds the review limit of 4,000 changed lines.',
+  'plan-qualified count without a follow-up': openSourceReason,
+  'plan offer after a plain monthly count': openSourceBody.replace('free open source ', ''),
+  'open source lines with a separate reset': openSourceReason + ' Reviews resume on January 1, 2027.',
+  'different plan, amount, typography and period': openSourceReason.replace("You've used all 10,000 of your free open source reviewed lines for this month.", 'You’ve used up all **750** of your included code reviews this week!'),
+  'passive allowance with the date before the plan link': `Sorry @MonsterXia, your monthly review allowance has been used up. Your allowance will reset on 2028-03-01. ${planLink}.`,
+  'reordered billing parameters and a relative wait': openSourceBody
+    .replace('connection=github&owner=MonsterXia', 'owner=MonsterXia&connection=github')
+    .replace('&choose_plan=1', '')
+    .replace('If you need more lines, [choose a plan]', 'For more reviews, [upgrade your plan]')
+    .replace(', or wait until 1 January 2027.', ' or try again in 2 hours.'),
+  'new plan and billing intent with a different date': openSourceBody
+    .replace('free open source', 'trial')
+    .replace('open_source_allowance_used', 'monthly_review_quota_exhausted')
+    .replace('1 January 2027', 'March 23, 2029')
+    .replace(/\n/g, '\r\n'),
+  'a retry after an upgrade link': `${openSourceReason} ${planLink} to get more lines. You can request another review in 1 hour.`,
+  'same sentence explaining a missed review': 'Sorry @MonsterXia, Sourcery could not review this PR because you have reached your free open-source review quota. Please try again in 3 days.',
+  'plain plan offer with a reset date': openSourceBody.replace(planLink, 'choose a plan'),
+  'new salutation and paragraph without punctuation': openSourceBody.replace('Sorry @MonsterXia,', 'Hi @MonsterXia!').replace('month.', 'month'),
+  'direct mention and exhausted units': "@MonsterXia, you've run out of free reviewed lines for this month. Try again on 1 Apr 2030.",
+  'quota and amount before a passive verb': 'Sorry @MonsterXia, your free review allowance of 500 reviews has been exhausted.',
+  'review context in a skipped review preface': 'Sorry @MonsterXia, Sourcery was unable to review this PR. Your free open-source allowance is exhausted.',
 })) {
   test(`deletes a pure quota notice with ${name} but keeps attached findings`, async () => {
     const context = fixture()
@@ -276,6 +319,29 @@ const preserve = {
   'monthly quota with unknown month': c => { c.payload.comment.body = monthlyQuotaBody.replace('January', 'Example') },
   'incomplete reset sentence': c => { c.payload.comment.body = monthlyQuotaBody.replace('5 January 2027.', '') },
   'review between quota and reset': c => { c.payload.comment.body = monthlyQuotaBody.replace('Reviews resume', 'Handle the timeout. Reviews resume') },
+  'plan offer without a quota reason': c => { c.payload.comment.body = 'Sorry @MonsterXia, ' + planOffer },
+  'unrelated allowance with a review retry': c => { c.payload.comment.body = 'Sorry @MonsterXia, your free allowance is exhausted. You can request another review in 2 hours.' },
+  'plain plan recommendation without a wait': c => { c.payload.comment.body = openSourceReason + ' Choose a plan.' },
+  'a suggestion in the missed review preface': c => { c.payload.comment.body = openSourceBody.replace('pull request.', 'pull request, fix the tests.') },
+  'wrong recipient in a direct mention': c => { c.payload.comment.body = openSourceBody.replace('Sorry @MonsterXia,', '@someoneElse,') },
+  'quoted allowance notice': c => { c.payload.comment.body = '> ' + openSourceBody },
+  'guide containing an allowance notice': c => { c.payload.comment.body = "## Reviewer's Guide\n\n" + openSourceBody },
+  'finding within an allowance sentence': c => { c.payload.comment.body = openSourceBody.replace('for this month.', 'for this month, fix the date calculation.') },
+  'finding before a plan offer': c => { c.payload.comment.body = openSourceBody.replace('If you need', 'Check the current behavior. If you need') },
+  'finding in a plan offer': c => { c.payload.comment.body = openSourceBody.replace('or wait', 'fix the bug or wait') },
+  'finding in a plan label': c => { c.payload.comment.body = openSourceBody.replace('choose a plan', 'choose a plan and close the socket') },
+  'finding following a plan offer': c => { c.payload.comment.body = openSourceBody + ' Reset the budget in the handler.' },
+  'different plan link host': c => { c.payload.comment.body = openSourceBody.replace('app.sourcery.ai/', 'app.sourcery.ai.example.com/') },
+  'malformed plan query': c => { c.payload.comment.body = openSourceBody.replace('billing?', 'billing??') },
+  'unexpected plan fragment': c => { c.payload.comment.body = openSourceBody.replace('choose_plan=1', 'choose_plan=1#other') },
+  'empty plan fragment': c => { c.payload.comment.body = openSourceBody.replace('choose_plan=1', 'choose_plan=1#') },
+  'different plan owner': c => { c.payload.comment.body = openSourceBody.replace('owner=MonsterXia', 'owner=other') },
+  'duplicate plan link key': c => { c.payload.comment.body = openSourceBody.replace('owner=MonsterXia', 'owner=MonsterXia&owner=other') },
+  'unrelated plan intent': c => { c.payload.comment.body = openSourceBody.replace('open_source_allowance_used', 'review_settings') },
+  'unrelated limit in a plan intent': c => { c.payload.comment.body = openSourceBody.replace('open_source_allowance_used', 'api_limit_hit') },
+  'extra plan parameter': c => { c.payload.comment.body = openSourceBody.replace('choose_plan=1', 'choose_plan=1&extra=1') },
+  'invalid plan flag': c => { c.payload.comment.body = openSourceBody.replace('choose_plan=1', 'choose_plan=0') },
+  'unknown plan date': c => { c.payload.comment.body = openSourceBody.replace('1 January 2027', 'the bug is fixed') },
   'unrelated limit': c => { c.payload.comment.body = "Sorry @MonsterXia, you've reached your monthly API limit." },
   'unrelated character count': c => { c.payload.comment.body = "Sorry @MonsterXia, you've used all 400 of your characters." },
   'review discussing a quota': c => { c.payload.comment.body = "Sorry @MonsterXia, you've reached your review limit because the counter is wrong." },

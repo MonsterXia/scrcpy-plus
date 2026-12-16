@@ -66,21 +66,24 @@ jobs:
               issueNumber = payload.issue.number;
             } else return;
 
-            // Match the reason and any follow-up separately, so changes to a plan,
-            // a billing window or a reset date do not require a new full template.
+            // Require a quota reason. Plan names, counts and time windows can vary
+            // independently of the optional reset, retry and billing sentences.
             const count = /(?:[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)/.source;
+            const qualifiers = /(?:(?:own|included|free|trial|paid|open[ -]source|OSS|personal|team|daily|weekly|monthly|quarterly|annual|yearly) ){0,4}/.source;
             const unit = /(?:(?:(?:diff|changed|reviewed) )?(?:lines?|characters?)|(?:code )?reviews?|review credits?|pull requests?)/.source;
             const period = /(?:today|this (?:day|week|month|quarter|year|billing cycle)|the (?:last|past) \d+ (?:hours?|days?|weeks?|months?|years?))/.source;
-            const budget = /(?:own )?(?:(?:daily|weekly|monthly|quarterly|annual|yearly) )?review (?:budget|quota|limit)/.source;
-            const usedAll = `used (?:up )?all (?:${count} (?:of your )?${unit}|(?:of )?your ${budget})`;
-            const reached = `(?:used(?: up)?|reached|hit|exceeded|exhausted) your ${budget}(?: of ${count} ${unit})?`;
-            const exhausted = `your ${budget} (?:is|has been) (?:reached|exceeded|exhausted)`;
+            const limit = /(?:budget|quota|limit|allowance)/.source;
+            const budget = `${qualifiers}(?:(?:code )?review ${limit}|allowance)(?: of ${count} ${unit})?`;
+            const usedAll = `used (?:up )?all (?:${count} (?:of your )?${qualifiers}${unit}|(?:of )?your ${budget})`;
+            const reached = `(?:used(?: up)?|reached|hit|exceeded|exhausted) your ${budget}`;
+            const depleted = `run out of (?:your )?${qualifiers}${unit}`;
+            const exhausted = `your ${budget} (?:is|has been) (?:reached|exceeded|exhausted|used up)`;
             const quotaUsed = new RegExp(
-              `^(?:you(?:'ve| have) (?:${usedAll}|${reached})|${exhausted})` +
-              String.raw`(?: for ${period})?\.?$`, 'i'
+              `^(?:you(?:'ve| have) (?:${usedAll}|${reached}|${depleted})|${exhausted})` +
+              `(?: (?:for )?${period})?[.!]?$`, 'i'
             );
             const sizeLimit = new RegExp(
-              String.raw`^your pull request (?:is larger than|exceeds) the review limit of ${count} ${unit}\.?$`, 'i'
+              `^your pull request (?:is larger than|exceeds) the review limit of ${count} ${unit}[.!]?$`, 'i'
             );
 
             const day = /(?:0?[1-9]|[12]\d|3[01])/.source;
@@ -88,27 +91,57 @@ jobs:
             const month = '(?:' + months.flatMap(name => [name, name.slice(0, 3)]).join('|') + ')';
             const date = String.raw`(?:${day} ${month} \d{4}|${month} ${day},? \d{4}|\d{4}-(?:0[1-9]|1[0-2])-${day})`;
             const duration = /\d+ (?:weeks?|days?|hours?|minutes?)(?: and \d+ (?:weeks?|days?|hours?|minutes?))?/.source;
+            const when = `(?:(?:on|until|after) ${date}|in ${duration})`;
+            const retry = /(?:wait|try again|request another review)/.source;
             const reset = new RegExp(
-              String.raw`^(?:Reviews (?:will )?resume|Your (?:review )?(?:quota|budget|limit) resets) (?:on ${date}|in ${duration})\.$`, 'i'
+              `^(?:Reviews (?:will )?resume|Your (?:review )?${limit} (?:resets|will reset)) ${when}[.!]?$`, 'i'
             );
-            const retry = new RegExp(
-              String.raw`^You can request another review in ${duration}(?: by commenting \x60@sourcery-ai review\x60)?\.` +
-              String.raw`(?: \[Upgrade\]\(https://app\.sourcery\.ai/dashboard/billing\?` +
-              String.raw`connection=github&owner=MonsterXia&from_surface=github_bot&intent=rate_limit_hit(?:&placement=comment)?\) to get a review now\.)?$`
+            const retryLater = new RegExp(
+              String.raw`^(?:(?:You can|Please) )?${retry} ${when}(?: by commenting \x60@sourcery-ai review\x60)?[.!]?$`, 'i'
             );
 
+            // Validate the entire offer, including its link label. Never strip arbitrary
+            // Markdown: it could contain findings even when the URL is a billing URL.
+            const planAction = /(?:upgrade|(?:choose|select|pick|view|see|upgrade|switch to)(?: (?:a|your|our|the))?(?: (?:paid|new|available))? plans?)/.source;
+            const offer = new RegExp(
+              `^(?:(?:If you (?:need|want)|For|To get) more ${unit},? )?(?:(?:you can|please) )?` +
+              String.raw`(?:\[${planAction}\]\(([^()\s]+)\)|${planAction})` +
+              `(?: to get (?:a review now|more ${unit}))?(,? or ${retry} ${when})?[.!]?$`, 'i'
+            );
+            const quotaIntent = /^(?:(?:rate|open_source|review|free|daily|weekly|monthly|annual)_){0,3}(?:limit|quota|allowance|budget)_(?:hit|used|reached|exhausted|exceeded)$/;
+            function isPlanOffer(sentence) {
+              const match = offer.exec(sentence);
+              if (!match) return false;
+              const [, url, wait] = match;
+              // A plain plan recommendation needs an explicit retry time.
+              if (!url) return Boolean(wait);
+              const billing = 'https://app.sourcery.ai/dashboard/billing?';
+              if (!url.startsWith(billing) || url.includes('#')) return false;
+              const query = new URL(url).searchParams;
+              const keys = [...query.keys()];
+              return keys.length === new Set(keys).size &&
+                keys.every(key => ['connection', 'owner', 'from_surface', 'intent', 'placement', 'choose_plan'].includes(key)) &&
+                query.get('connection') === 'github' && query.get('owner') === 'MonsterXia' &&
+                query.get('from_surface') === 'github_bot' &&
+                quotaIntent.test(query.get('intent')) &&
+                (!query.has('placement') || query.get('placement') === 'comment') &&
+                (!query.has('choose_plan') || query.get('choose_plan') === '1');
+            }
+
             function isQuotaBody(body) {
-              const greeting = 'Sorry @MonsterXia, ';
-              const text = body.trim().replace(/\s+/g, ' ');
-              if (!text.startsWith(greeting) || !/\breview(?:ed|s)?\b/i.test(text)) return false;
-              const notice = text.slice(greeting.length).replace(
-                /^Sourcery (?:didn't|did not|couldn't|could not) review this (?:pull request|PR)\. /i, ''
-              );
-              // Check the entire remainder so an appended review always survives.
-              const [reason, ...rest] = notice.split(/(?<=\.) /);
+              const text = body.trim().replace(/\r\n?/g, '\n').split(/\n(?:[ \t]*\n)+/)
+                .map(p => p.trim().replace(/\s+/g, ' ').replace(/’/g, "'")
+                  .replace(/(^| )\*\*([\w ,'-]+)\*\*(?=[ .!,]|$)/g, '$1$2'))
+                .join('\n');
+              const greeting = /^(?:(?:Sorry|Hi|Hello),? )?@MonsterXia[,!:]\s/;
+              if (!greeting.test(text)) return false;
+              const notice = text.replace(greeting, '');
+              const skipped = /^Sourcery (?:didn't|did not|couldn't|could not|was unable to) review this (?:pull request|PR)(?:[.!]\s| because )/i;
+              const [reason, ...details] = notice.replace(skipped, '').split(/\n|(?<=[.!]) /);
+              // A follow-up that mentions reviews cannot qualify an unrelated limit.
+              if (!skipped.test(notice) && !/\breview(?:ed|s)?\b/i.test(reason)) return false;
               if (!quotaUsed.test(reason) && !sizeLimit.test(reason)) return false;
-              const detail = rest.join(' ');
-              return !detail || reset.test(detail) || retry.test(detail);
+              return details.every(sentence => reset.test(sentence) || retryLater.test(sentence) || isPlanOffer(sentence));
             }
 
             const issueUrl = 'https://api.github.com/repos/' + context.repo.owner +
