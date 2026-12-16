@@ -6,6 +6,8 @@
 
 下表汇总至 [`5756b8b7`](mit-runbook.md#交接记录)。[#357](https://github.com/MonsterXia/scrcpy-plus/pull/357) 在 `7ed747c0` 合入来源基线。后续批次补齐声明、切换[主机和设备来源](harmony-device-provenance.md#当前供货路径)，接入[安装核对](harmony-native-audit.md#当前构建和安装)。下表分别列出已核实的材料和未完成的分发验收。
 
+2026-12-15 补记，表中 WDA 一项的后续核对见 [XCTRunner 项目方确认](wda-apple-materials.md#xctrunner-项目方确认)及 [Scrcpy Plus 名称与图标复验](wda-distribution-provenance.md#scrcpy-plus-名称与图标)。
+
 | 材料 | 已落实 | 仍需核准或复验 |
 | --- | --- | --- |
 | [HDC](hdc-distribution-provenance.md#官方预编译-hdc) | 已切换官方 SDK Toolchains 26.0.0.38。三个目标的 ZIP、六个二进制和两组声明均经校验，Windows 验证重建库与空设备枚举。 | 核实该 SDK 的静态链接输入及拆分、重签依据，补签名包及真机验证。 |

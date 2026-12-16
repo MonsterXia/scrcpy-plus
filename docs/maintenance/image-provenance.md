@@ -4,6 +4,8 @@
 
 [逐文件清单](evidence/image-inventory.tsv)记录[清理前的固定版本](https://github.com/MonsterXia/scrcpy-plus/tree/f872aef9978f3f7086d2eefa9dbec2b15465a5dc)中的路径、Git blob、处置和画面分类。基线共 318 项，包括 315 个常规图片文件、`Assets.car`、`icon.json` 和母版脚本。清理后共 105 项，其中常规图片 102 个。内嵌测试字节另列。此清单覆盖 Git 树及候选工作区的独立文件，不展开依赖包、源码归档和本机生成的安装包。
 
+2026-12-15，在上述固定版本之外新增 [WDA 的不透明图标](../../vendor/ios-wda/scrcpy-plus-1024.png)。它由同一品牌母版的浅色版本生成，源图摘要和两处编译输出见 [WDA 复验](wda-distribution-provenance.md#scrcpy-plus-名称与图标)。
+
 ## 保留的 105 项
 
 | 清单分类 | 数量 | 来源和复核 |

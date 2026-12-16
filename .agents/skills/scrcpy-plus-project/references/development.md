@@ -260,9 +260,11 @@ macOS 无证书开发包可运行 `npm run pack -- --no-publish --adhoc-sign`，
 
 `Release Build` 在 macOS arm64 桌面打包后验证独立 CLI/MCP 包，只有该平台上传通用 tgz。两个桌面平台各自生成安装包、更新元数据及验证报告。
 
-CI 与 Release Build 共用 [ios-wda-artifact.yml](../../../../.github/workflows/ios-wda-artifact.yml)。仅 WDA 作业使用 `xcode-27` 和局部 `DEVELOPER_DIR` 选择 Xcode 27.2。上传前运行 `validate_ipa.py` 和 `audit-wda-materials.py` 的 `--ipa-only --no-bundled-testing` 检查。检查失败会阻止两个平台打包。两平台共用 `unsigned-wda`，桌面包只带未签名 IPA 和助手，不带 WDA 源码或本机签名缓存。详见[构建与验收边界](../../../../docs/maintenance/wda-apple-materials.md#xcode-272-构建复验)。
+CI 与 Release Build 共用 [ios-wda-artifact.yml](../../../../.github/workflows/ios-wda-artifact.yml)。仅 WDA 作业使用 `xcode-27` 和局部 `DEVELOPER_DIR` 选择 Xcode 27.2。上传前运行 `validate_ipa.py <IPA> --require-branding` 和 `audit-wda-materials.py` 的 `--ipa-only --no-bundled-testing` 检查。检查失败会阻止两个平台打包。两平台共用 `unsigned-wda`，桌面包只带未签名 IPA 和助手，不带 WDA 源码或本机签名缓存。详见[构建与验收边界](../../../../docs/maintenance/wda-apple-materials.md#xcode-272-构建复验)。
 
 `npm run ios:wda -- build --unsigned` 从 `vendor/ios-wda/manifest.json` 固定来源编译 WDA 和 ReplayKit 扩展；无需签名但不能用于真机安装。显式 `run --udid ... --team ...` 才签名启动，保持专用 Runner 运行。脚本用局部 `DEVELOPER_DIR`，不修改 xcode-select。`node script/check-ios-ui.mjs [证据目录]` 使用真实 Electron、生产 React/PNG/WebCodecs 与模拟设备 IPC 验证双语界面；不能替代真机。详见 [iOS USB 文档](../../../../docs/scrcpy-plus/ios-usb-wda.md)。
+
+[WDA 清单](../../../../vendor/ios-wda/manifest.json)的 `branding` 固定两份显示名、两条广播提示、图标目录配置和自有 PNG 的摘要。`npm run build:ios` 在复用缓存前对本机编译、`IOS_WDA_APP` 和 `IOS_WDA_IPA` 生成的未签名 IPA 运行相同的名称与图标校验。修改图标时用 `npm run gen:app-icons` 从品牌母版生成，按[维护说明](../../../../vendor/ios-wda/README.md#runner-name-and-icon)更新源图和清单摘要。升级 Xcode 或更换源图时，先核对两层资源、主图标引用及 PNG 内容，再更新 `native/ios-device/validate_ipa.py` 中的预期值。
 
 桌面 `build` 重建生成的 `dist/build`，排除 `build/ios-wda` 源码及签名缓存，避免复用旧发行目录时携带本地 Runner/签名产物。桌面准备开发分支通过 `npm run build:ios` 单独生成并复制 `resources/ios-provisioning`；只携带 unsigned WDA 输入和自包含 helpers，不复制上述签名缓存。构建工具链、账号安全、会话预约、续签与未验收事项见 [桌面准备记录](../../../../docs/maintenance/ios-desktop-provisioning.md)。
 

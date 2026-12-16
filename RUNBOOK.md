@@ -1,23 +1,25 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
-## MIT 主许可迁移（2026-12-13）
+## MIT 主许可迁移（2026-12-15）
 
 **源码主许可为 [MIT](LICENSE)，桌面组合应用仍按 [AGPL-3.0](LICENSES/AGPL-3.0.txt) 分发。** [根目录声明](NOTICE.md)列出自有实现、[两批外部原创贡献](docs/maintenance/external-contributions.md)、图像与商标的授权范围，以及 Echo 等上游材料和第三方组件的适用条款。
 
 | 里程碑 | 本轮已验证 | 下一步 |
 | --- | --- | --- |
 | [一、公开源码以 MIT 为主许可](docs/maintenance/mit-runbook.md#里程碑一-公开源码) | **已完成 8/8。** [#369](https://github.com/MonsterXia/scrcpy-plus/pull/369) 已合入 `aa9a812d`。GitHub 识别为 `MIT License` / `MIT`，许可文件与[根许可](LICENSE)一致。[署名、图像及第三方例外](NOTICE.md)已登记，见[复验证据](docs/maintenance/mit-runbook.md#源码与声明复验)。 | 新增第三方材料或更改授权范围时同步索引、署名和测试。 |
-| [二、完整桌面产品发行](docs/maintenance/mit-runbook.md#里程碑二-桌面产品) | [任务 B](docs/maintenance/desktop-notices.md#主干集成复验) 已补齐三项声明，Windows 主机上两种目标的隔离 ASAR 均通过。C、D、F 的来源与交付改动已合入。 | [鸿蒙当前版本分发范围](docs/maintenance/harmony-native-audit.md#项目方确认)已由项目方确认。补齐任务 E 的 WDA 及其 Apple 材料。用同一提交的 Windows x64、macOS arm64 安装包及 CLI tgz 做[发行验收](docs/maintenance/mit-runbook.md#mit-发行收口)，复核签名器声明和重链接附件。 |
+| [二、完整桌面产品发行](docs/maintenance/mit-runbook.md#里程碑二-桌面产品) | [#372](https://github.com/MonsterXia/scrcpy-plus/pull/372) 登记了[鸿蒙分发范围](docs/maintenance/harmony-native-audit.md#项目方确认)。[#374](https://github.com/MonsterXia/scrcpy-plus/pull/374) 已合入 `3689c570`。[双平台开发包安装检查](docs/maintenance/mit-runbook.md#主干复验)通过，项目方已确认 [XCTRunner 的分发范围](docs/maintenance/wda-apple-materials.md#xctrunner-项目方确认)。本机已验证 [Runner 使用项目名称和图标](docs/maintenance/wda-distribution-provenance.md#scrcpy-plus-名称与图标)。 | 在双平台安装包和真机上复验新版 Runner，单独提交桌面许可切换。用同一提交的 Windows x64、macOS arm64 安装包和 CLI tgz 完成[六项发行验收](docs/maintenance/mit-runbook.md#mit-发行收口)。 |
 
 [六项任务](docs/maintenance/mit-runbook.md#六项并行任务)列出剩余工作。[交接记录](docs/maintenance/mit-runbook.md#交接记录)列出 #362 至 #367 的独立审查、合入提交和主干 CI。
 
 ### 任务 E · iOS Runner
 
-CI 与 Release Build 的共享 WDA 作业已改用 Xcode 27.2。[本机和 CI 复验](docs/maintenance/wda-apple-materials.md#xcode-272-构建复验)确认 IPA 不再携带 `Testing.framework` 和 `libXCTestSwiftSupport.dylib`，仍含 Apple `XCTRunner`。新版 Runner [最低安装版本为 iOS 17.0，通过 USB 自动启动需 iOS 17.4](docs/scrcpy-plus/ios-usb-wda.md#系统要求与升级)。桌面构建和 CLI 打包回归共 26 项通过，独立 CLI 包的两份随包说明与源码一致。两平台安装检查和独立审查见 [PR #374](https://github.com/MonsterXia/scrcpy-plus/pull/374)。下一步复验真机首次签装、旧绑定升级与 USB 投屏，分发授权仍需单独核实。
+CI 与 Release Build 的共享 WDA 作业已改用 Xcode 27.2。[本机和 CI 复验](docs/maintenance/wda-apple-materials.md#xcode-272-构建复验)确认 IPA 不再携带 `Testing.framework` 和 `libXCTestSwiftSupport.dylib`，仍含 Apple `XCTRunner`。新版 Runner [最低安装版本为 iOS 17.0，通过 USB 自动启动需 iOS 17.4](docs/scrcpy-plus/ios-usb-wda.md#系统要求与升级)。桌面构建和 CLI 打包回归共 26 项通过，独立 CLI 包的两份随包说明与源码一致。两平台安装检查和独立审查见 [PR #374](https://github.com/MonsterXia/scrcpy-plus/pull/374)。
+
+2026-12-15，本地未签名 IPA 的应用和测试插件显示为 `Scrcpy Plus`，广播扩展显示为 `Scrcpy Plus Broadcast`。已替换上游图标，新增打包校验。[本地构建与检查](docs/maintenance/wda-distribution-provenance.md#scrcpy-plus-名称与图标)晚于 #374。下一步核对两平台安装包内的 IPA、声明和图标，再在真机复验首次签装、旧绑定升级、主屏幕与广播选择器、动态库加载和 USB 投屏。
 
 ### 任务 F · Android 与桌面运行库
 
-[#366](https://github.com/MonsterXia/scrcpy-plus/pull/366) 已合入 `03175640`。[Android 重建](docs/maintenance/android-delivery-audit.md#逐文件标记和重建)与两平台 dev.7 服务端一致。已补逐文件标记和 USB 源码附件，在 Windows 验证重链接、替换库与安装器插件。历史成品仍缺新材料。[任务 F 交接](docs/maintenance/android-delivery-audit.md#任务-f-交接)记录本地提交和回归。本地 Windows 候选改用[安装辅助脚本](docs/maintenance/nsis-distribution.md#windows-候选包移除-stdutils)和[系统 D3DCompiler](docs/maintenance/electron-runtime.md#windows-候选包使用系统-d3dcompiler)。最小封装样例与本机探针通过。下一步在同提交完整包复验安装、升级残留、提权重启、卸载及不同显卡投屏。历史包的授权问题仍单独跟踪。桌面组合许可未变。
+[#366](https://github.com/MonsterXia/scrcpy-plus/pull/366) 已合入 `03175640`。[Android 重建](docs/maintenance/android-delivery-audit.md#逐文件标记和重建)与两平台 dev.7 服务端一致。已补逐文件标记和 USB 源码附件，在 Windows 验证重链接、替换库与安装器插件。历史成品仍缺新材料。[任务 F 交接](docs/maintenance/android-delivery-audit.md#任务-f-交接)记录本地提交和回归。[#371](https://github.com/MonsterXia/scrcpy-plus/pull/371) 已合入 `40f57e8c`，Windows 改用[安装辅助脚本](docs/maintenance/nsis-distribution.md#windows-候选包移除-stdutils)和[系统 D3DCompiler](docs/maintenance/electron-runtime.md#windows-候选包使用系统-d3dcompiler)。[开发构建的安装与升级检查](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49118935998)通过，未包含 #372 新声明。下一步在同提交完整包复验安装、升级残留、提权重启、卸载及不同显卡投屏。历史包的授权问题仍单独跟踪。桌面组合许可未变。
 
 ## 鸿蒙主机与设备资源核查（2026-12-13）
 

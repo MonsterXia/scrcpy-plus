@@ -63,6 +63,8 @@ CI 和 Release Build 通过[共享作业](../.github/workflows/ios-wda-artifact.
 
 自行编译或通过 `IOS_WDA_IPA` 提供制品时，检查实际 IPA 中 `Payload/WebDriverAgentRunner-Runner.app/Info.plist` 的 `MinimumOSVersion`。本次构建的 WDA 插件和广播扩展仍标记为 15.0，但外层应用要求 17.0，因此整包无法安装在 iOS 15 或 16 上。静态检查命令和新旧制品对照见[构建复验](maintenance/wda-apple-materials.md#xcode-272-构建复验)。
 
+`npm run build:ios` 对本地编译、`IOS_WDA_APP` 和 `IOS_WDA_IPA` 三种来源都检查应用、插件和广播扩展的显示名以及主图标。要单独核对未签名 IPA，可运行 `python3 native/ios-device/validate_ipa.py build/ios-wda/WDA.ipa --require-branding`。仍带 Mobilerun 标识的旧包无法通过，请从当前源码重建或使用同一提交的 `unsigned-wda` 制品。更换 Xcode 或更新图标时，按 [WDA 构建说明](../vendor/ios-wda/README.md)复核编译后的资源。
+
 在仓库根目录依次执行（Windows PowerShell、macOS 终端相同）：
 
 ```text

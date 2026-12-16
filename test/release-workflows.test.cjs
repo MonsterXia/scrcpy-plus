@@ -59,7 +59,7 @@ test('CI and release share the Xcode 27.2 Runner and check the IPA before upload
   const commands = job.steps.slice(0, job.steps.indexOf(upload)).flatMap(step => step.run?.trim().split('\n') || [])
   const build = commands.indexOf('node script/ios-wda.mjs build --unsigned --xcode "$DEVELOPER_DIR"')
   const pack = commands.findIndex(line => line.startsWith('python3 native/ios-device/package_wda.py '))
-  const validate = commands.indexOf(`python3 native/ios-device/validate_ipa.py ${upload.with.path}`)
+  const validate = commands.indexOf(`python3 native/ios-device/validate_ipa.py ${upload.with.path} --require-branding`)
   const audit = commands.indexOf(`python3 script/audit-wda-materials.py ${upload.with.path} --ipa-only --no-bundled-testing`)
   assert.ok(build >= 0 && build < pack && pack < validate && validate < audit)
   assert.ok(commands[pack].endsWith(' ' + upload.with.path))

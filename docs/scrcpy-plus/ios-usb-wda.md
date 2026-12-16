@@ -18,18 +18,22 @@
 
 **升级前请留意已绑定的 iPhone。** 桌面端检测到内置 IPA 变化后，下次自动准备时可能重新签名并安装新版 Runner。如果仍在 iOS 15 或 16 上使用投屏，建议暂时保留已验证可用的桌面端和 Runner 组合。
 
+只更新电脑上的 Scrcpy Plus 不会立即更换手机上的图标和名称。旧版 Runner 可能仍显示为 **Mobilerun**，屏幕广播可能仍显示为 **WebDriverAgent Broadcast**。安装新版 Runner 后，应用和广播分别显示为 **Scrcpy Plus** 和 **Scrcpy Plus Broadcast**。这次更名不改变 Bundle ID 规则和 WDA 协议。
+
 ## 准备 Runner
 
 解锁 iPhone，信任电脑并在「设置 → 隐私与安全性」中启用开发者模式。在 USB 投屏窗口的工具栏打开「iPhone 设置」，按提示登录 Apple ID 并完成验证。已登录时可点「检查并自动准备」。使用内置 Runner 无需在电脑上安装 Xcode。
+
+安装后，iPhone 主屏幕上的 **Scrcpy Plus** 图标就是投屏组件。若 iPhone 提示「不受信任的开发者」，打开「设置 → 通用 → VPN 与设备管理」，确认开发者与签名时使用的 Apple ID 或开发团队一致后，再点「信任」或「验证 App」。如果无法确认，请勿仅凭应用名称信任开发者。
 
 桌面端[启动 Runner](../../native/ios-device/device.py) 时通过[配对的 USB 连接](../../native/ios-device/usb_rsd.py)使用 `CoreDeviceProxy`。该服务[从 iOS 17.4 起提供](https://github.com/doronz88/pymobiledevice3/blob/master/docs/guides/ios17-tunnels.md)。iOS 17.0–17.3 满足新版 IPA 的安装下限，但桌面端无法通过这条路径启动 Runner。在这些版本上通过 Xcode 手动启动仍待真机验证。应用内签装和续签的验证范围见[维护记录](../maintenance/ios-desktop-provisioning.md)。
 
 ### 手动构建（仅限 macOS）
 
-自行编译和签名需要完整的 Xcode 和可用于签名的 Apple 开发团队。使用桌面端自动准备时可跳过本节。
+自行编译和签名需要完整的 Xcode 和可用于签名的 Apple 开发团队。下列命令构建的 Runner 与桌面端内置版本使用相同的 Scrcpy Plus 图标、应用名称和广播名称。使用桌面端自动准备时可跳过本节。
 
 ```sh
-# 下载并核验固定提交，校验并应用会话归属补丁；缓存位于 build/ios-wda（不跟踪）
+# 下载并核验固定提交，应用本地补丁。缓存位于 build/ios-wda（不跟踪）
 npm run ios:wda -- fetch
 # 无需账户：仅验证 iOS arm64 编译，不能安装到手机
 npm run ios:wda -- build --unsigned
@@ -43,9 +47,9 @@ npm run ios:wda -- run --udid <UDID> --team <TEAM_ID>
 
 如果创建 session 或 capture 的响应丢失，客户端会显示“清理未确认”，保留原后端并暂停新建。此时重新启动专用 Runner，再重试；只有确认进程已变化才解除未知归属，不会尝试删除其他客户端资源。
 
-首次签名时，macOS 可能要求允许 `codesign` 使用钥匙串中的开发密钥；在系统弹窗中完成。Runner 安装后，手机图标名称可能为上游的 **Mobilerun**。若 Xcode 报 `Developer App Certificate is not trusted`，在 iPhone「设置 → 通用 → VPN 与设备管理」中信任对应开发者 App；若系统要求重启，完成后解锁并重新运行命令。
+首次签名时，macOS 可能要求允许 `codesign` 使用钥匙串中的开发密钥，请在系统弹窗中完成。若 Xcode 报 `Developer App Certificate is not trusted` 且 iPhone 提示「不受信任的开发者」，按[准备 Runner](#准备-runner) 中的步骤核对并信任 `--team` 指定的开发团队。若系统要求重启，完成后解锁并重新运行命令。
 
-若「VPN 与设备管理」没有开发者条目，而直接打开 Mobilerun 提示“无法验证／需要互联网连接”，先确认 iPhone 自身能联网，再重试运行。部分团队的开发 profile 要求首次联系 Apple PPQ 服务（`https://ppq.apple.com`）；USB 信任电脑不能代替这一步。不要仅凭 Xcode 的通用“证书不受信任”提示断定需要手动信任。见 [Apple 首次联网验证说明](https://developer.apple.com/help/account/provisioning-profiles/provisioning-profile-updates)。
+若「VPN 与设备管理」没有开发者条目，而在 iPhone 上打开 **Scrcpy Plus** 提示“无法验证／需要互联网连接”，先确认 iPhone 自身能联网，再重试运行。部分团队的开发 profile 要求首次联系 Apple PPQ 服务（`https://ppq.apple.com`）；USB 信任电脑不能代替这一步。不要仅凭 Xcode 的通用“证书不受信任”提示断定需要手动信任。见 [Apple 首次联网验证说明](https://developer.apple.com/help/account/provisioning-profiles/provisioning-profile-updates)。
 
 如果新开发证书仍不被识别为有效身份，先检查 Apple WWDR 中间证书链；不要把开发证书改成“始终信任”来绕过链校验。Xcode 随附 `AppleWWDRCA-2030.cer`（G3），可在验证其系统信任链后补入登录钥匙串。
 
@@ -57,7 +61,9 @@ npm run ios:wda -- run --udid <UDID> --team <TEAM_ID>
 
 ## 连续视频
 
-每次新建 USB iPhone 投屏窗口默认开启连续视频，无需点击开关。应用创建自己的 H.264 capture，连接返回端口，并请求启动 ReplayKit 广播；如果 iPhone 显示系统录屏授权，请在手机上完成。上游提供的广播启动交互不能替代设备上的授权和系统限制。已连接的广播可复用。标题栏右上角调节图标可切换为截图模式；同一窗口断线或手动重连保留用户的模式选择，关闭后新开窗口仍默认视频。WDA 重启后，iOS 可能仍在结束上一次录屏。此时窗口先显示截图，随后最多自动重试三次以恢复 ReplayKit 连续视频。手动选择截图模式会取消后续视频重试。
+每次新建 USB iPhone 投屏窗口默认开启连续视频，无需点击开关。应用创建自己的 H.264 capture，连接返回端口，并请求启动 ReplayKit 广播。如果 iPhone 要求选择屏幕广播，请选择 **Scrcpy Plus Broadcast**，按手机提示完成录屏授权。已连接的广播可复用。
+
+标题栏右上角调节图标可切换为截图模式；同一窗口断线或手动重连保留用户的模式选择，关闭后新开窗口仍默认视频。WDA 重启后，iOS 可能仍在结束上一次录屏。此时窗口先显示截图，随后最多自动重试三次以恢复 ReplayKit 连续视频。手动选择截图模式会取消后续视频重试。
 
 视频走 scrcpy 12 字节帧头 + Annex B H.264，复用 Electron WebCodecs 解码与背压。首个配置帧会缓存，丢帧后等关键帧恢复。视频断开、10 秒无视频包或检测到屏幕旋转时停止当前 capture，回到截图；再次点击可重启视频。切换期间可能有短暂停顿。自动化截图来自实际解码后的 canvas，不包含按钮和窗口边框。
 
@@ -72,4 +78,4 @@ npm run ios:wda -- run --udid <UDID> --team <TEAM_ID>
 - 自动测试包含真实回环 USB/HTTP 模拟端点、JSON/分帧、目标 UDID、超时/取消、输入坐标与时长、资源清理；Electron 测试运行生产 React 组件、PNG 解码及真实 H.264 编解码，设备 IPC 为模拟。
 - 未签名 Xcode 构建成功，包含 Broadcast 扩展；上游仍有编译/静态分析警告，不能把编译成功视为设备兼容性结论。
 
-2026-11-17 在 iPhone 13（iOS 26.4.2）上通过的签名安装、截图、点击/Home、连续视频和模式切换属于[此前的真机验证](../maintenance/ios-usb-wda.md)。Xcode 27.2 新构建已在本机和 [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49200049519/job/151355336196) 完成未签名打包和静态检查，仍需在真机复验首次安装、已绑定设备升级、启动和投屏，再覆盖长时间播放、旋转与锁屏、USB 拔插、双设备隔离及 GUI/MCP 并发。
+2026-11-17 在 iPhone 13（iOS 26.4.2）上通过的签名安装、截图、点击/Home、连续视频和模式切换属于[此前的真机验证](../maintenance/ios-usb-wda.md)。更名前的 Xcode 27.2 构建已在本机和 [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49200049519/job/151355336196) 完成未签名打包和静态检查。更名后的[本地未签名构建和桌面资源检查](../maintenance/wda-distribution-provenance.md#scrcpy-plus-名称与图标)已通过，仍需在真机复验首次安装、已绑定设备升级、主屏幕图标、应用和广播名称、启动和投屏，再覆盖长时间播放、旋转与锁屏、USB 拔插、双设备隔离及 GUI/MCP 并发。

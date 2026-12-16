@@ -25,6 +25,20 @@ test('application and shared strings use distinct complete English and Chinese t
   assert.equal(t('install'), '安装')
 })
 
+test('iPhone trust prompts name the Scrcpy Plus app and launch errors reference the setup action', () => {
+  const { i18n, t } = load('src/common/util.ts')
+  for (const locale of ['en-US', 'zh-CN']) {
+    i18n.locale(locale)
+    for (const key of ['iosSetupDeveloperTrust', 'iosSetupLaunchDenied', 'iosSetupLaunchFailed']) {
+      assert.match(t(key), /Scrcpy Plus/)
+      assert.doesNotMatch(t(key), /Mobilerun/i)
+    }
+    for (const key of ['iosSetupLaunchDenied', 'iosSetupLaunchFailed']) {
+      assert.ok(t(key).includes(t('iosSetupPrepare')), `${locale} ${key}`)
+    }
+  }
+})
+
 test('locale resolution normalizes system variants and safely handles invalid stored values', () => {
   const { resolveLocale } = load('src/share/common/i18n.ts')
   for (const locale of ['zh', 'zh-CN', 'zh_Hans_CN', 'zh-SG', 'zh-TW']) assert.equal(resolveLocale(locale), 'zh-CN')

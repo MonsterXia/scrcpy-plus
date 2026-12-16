@@ -1,6 +1,128 @@
-import subprocess, sys, tempfile, unittest, plistlib, warnings, zipfile
+import hashlib
+import io
+import plistlib
+import subprocess
+import sys
+import tempfile
+import unittest
+import warnings
+import zipfile
 from pathlib import Path
+from unittest.mock import patch
+
+import validate_ipa
 from package_wda import package
+
+
+class BrandingTests(unittest.TestCase):
+    runner = 'Payload/WebDriverAgentRunner-Runner.app/'
+    plugin = runner + 'PlugIns/WebDriverAgentRunner.xctest/'
+    broadcast = runner + 'PlugIns/WebDriverAgentBroadcast.appex/'
+    icons = {'AppIcon60x60@2x.png': b'phone icon', 'AppIcon76x76@2x~ipad.png': b'tablet icon'}
+
+    def setUp(self):
+        bundle = 'io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner'
+        self.files = {}
+        for prefix, suffix in ((self.runner, ''), (self.plugin, '.tests'), (self.broadcast, '.broadcast')):
+            info = {
+                'CFBundleIdentifier': bundle + suffix,
+                'CFBundleDisplayName': 'Scrcpy Plus Broadcast' if prefix == self.broadcast else 'Scrcpy Plus',
+            }
+            if prefix != self.broadcast:
+                info['CFBundleIcons'] = {'CFBundlePrimaryIcon': {
+                    'CFBundleIconName': 'AppIcon', 'CFBundleIconFiles': ['AppIcon60x60'],
+                }}
+                info['CFBundleIcons~ipad'] = {'CFBundlePrimaryIcon': {
+                    'CFBundleIconName': 'AppIcon', 'CFBundleIconFiles': ['AppIcon60x60', 'AppIcon76x76'],
+                }}
+            self.files[prefix + 'Info.plist'] = plistlib.dumps(info)
+        for prefix in (self.runner, self.plugin):
+            for name, data in self.icons.items():
+                self.files[prefix + name] = data
+            self.files[prefix + 'Assets.car'] = b'BOMStore\0AppIcon\0scrcpy-plus-1024.png\0'
+        # Keep the fixture independent of Xcode and exercise actual digest comparisons.
+        hashes = {name: hashlib.sha256(data).hexdigest() for name, data in self.icons.items()}
+        self.assertEqual(validate_ipa.ICON_SHA256.keys(), hashes.keys())
+        for digest in validate_ipa.ICON_SHA256.values():
+            self.assertRegex(digest, r'^[0-9a-f]{64}$')
+        patcher = patch.dict(validate_ipa.ICON_SHA256, hashes)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def archive(self, changes=None):
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, 'w') as archive:
+            for name, data in {**self.files, **(changes or {})}.items():
+                if data is not None:
+                    archive.writestr(name, data)
+        return output
+
+    def test_branded_archive_passes(self):
+        validate_ipa.validate(self.archive(), require_branding=True)
+
+    def test_rejects_unreferenced_icons_even_if_all_assets_are_present(self):
+        for prefix in (self.runner, self.plugin):
+            path = prefix + 'Info.plist'
+            for key in ('CFBundleIcons', 'CFBundleIcons~ipad'):
+                with self.subTest(prefix=prefix, key=key):
+                    info = plistlib.loads(self.files[path])
+                    del info[key]
+                    ipa = self.archive({path: plistlib.dumps(info)})
+                    validate_ipa.validate(ipa)
+                    with self.assertRaisesRegex(ValueError, key):
+                        validate_ipa.validate(ipa, require_branding=True)
+
+    def test_rejects_wrong_primary_icon_names_and_files(self):
+        for prefix in (self.runner, self.plugin):
+            path = prefix + 'Info.plist'
+            for key in ('CFBundleIcons', 'CFBundleIcons~ipad'):
+                for field, value in (('CFBundleIconName', 'OtherIcon'), ('CFBundleIconFiles', ['AppIcon76x76'])):
+                    with self.subTest(prefix=prefix, key=key, field=field):
+                        info = plistlib.loads(self.files[path])
+                        info[key]['CFBundlePrimaryIcon'][field] = value
+                        with self.assertRaisesRegex(ValueError, field):
+                            validate_ipa.validate(self.archive({path: plistlib.dumps(info)}), require_branding=True)
+
+    def test_old_display_names_are_only_accepted_in_legacy_mode(self):
+        for prefix in (self.runner, self.plugin, self.broadcast):
+            with self.subTest(prefix=prefix):
+                path = prefix + 'Info.plist'
+                info = plistlib.loads(self.files[path])
+                info['CFBundleDisplayName'] = 'WebDriverAgent Broadcast' if prefix == self.broadcast else 'Mobilerun'
+                ipa = self.archive({path: plistlib.dumps(info)})
+                validate_ipa.validate(ipa)
+                with self.assertRaisesRegex(ValueError, 'CFBundleDisplayName'):
+                    validate_ipa.validate(ipa, require_branding=True)
+
+    def test_requires_original_bundle_identifiers_and_broadcast_path(self):
+        for prefix in (self.runner, self.plugin, self.broadcast):
+            with self.subTest(prefix=prefix):
+                path = prefix + 'Info.plist'
+                info = plistlib.loads(self.files[path])
+                info['CFBundleIdentifier'] = 'other'
+                with self.assertRaisesRegex(ValueError, 'Unexpected'):
+                    validate_ipa.validate(self.archive({path: plistlib.dumps(info)}), require_branding=True)
+        path = self.broadcast + 'Info.plist'
+        misplaced = self.archive({path: None, 'other/WebDriverAgentBroadcast.appex/Info.plist': self.files[path]})
+        with self.assertRaisesRegex(ValueError, 'WebDriverAgentBroadcast.appex'):
+            validate_ipa.validate(misplaced, require_branding=True)
+
+    def test_both_bundles_require_matching_nonempty_assets(self):
+        for name in (*self.icons, 'Assets.car'):
+            for prefix in (self.runner, self.plugin):
+                for data in (None, b'different'):
+                    with self.subTest(name=name, prefix=prefix, data=data):
+                        with self.assertRaisesRegex(ValueError, name):
+                            validate_ipa.validate(self.archive({prefix + name: data}), require_branding=True)
+            # Matching copies alone do not rule out stale upstream assets.
+            old = b'old icon' if name in self.icons else b'BOMStore\0AppIcon\0icon-1024.png\0'
+            for data in (b'', old):
+                with self.subTest(name=name, data=data):
+                    stale = self.archive({self.runner + name: data, self.plugin + name: data})
+                    with self.assertRaisesRegex(ValueError, name):
+                        validate_ipa.validate(stale, require_branding=True)
+
+
 class PackageTests(unittest.TestCase):
     def test_unsigned_archive_is_clean_and_nested_test_id_is_rewritten(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -53,6 +175,9 @@ class PackageTests(unittest.TestCase):
                     self.assertEqual(archive.read(prefix + name), data)
             validator = Path(__file__).with_name('validate_ipa.py')
             subprocess.run([sys.executable, validator, output], check=True)
+            result = subprocess.run([sys.executable, validator, output, '--require-branding'], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b'CFBundleDisplayName', result.stderr)
             with zipfile.ZipFile(output, 'a') as legacy:
                 for name, data in symbols.items():
                     self.assertEqual((app / name).read_bytes(), data)

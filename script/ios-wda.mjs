@@ -94,13 +94,42 @@ export async function cacheWdaArchive(archive, manifest, download = fetch) {
   }
 }
 
-export function patchSocketSource(text, patch) {
+export function patchSource(text, patch) {
   const hash = value => createHash('sha256').update(value).digest('hex')
   if (hash(text) === patch.patchedSha256) return text
-  if (hash(text) !== patch.sha256 || text.split(patch.find).length !== 2) throw Error('WDA socket source does not match pinned patch')
+  if (hash(text) !== patch.sha256 || text.split(patch.find).length !== 2) throw Error(`WDA source does not match pinned patch: ${patch.file}`)
   const result = text.replace(patch.find, patch.replace)
-  if (hash(result) !== patch.patchedSha256) throw Error('WDA patched socket checksum mismatch')
+  if (hash(result) !== patch.patchedSha256) throw Error(`WDA patched checksum mismatch: ${patch.file}`)
   return result
+}
+
+// Only change a fresh extraction. On reuse, reject edits instead of overwriting them.
+async function prepareBranding(source, branding, fresh) {
+  async function verified(file, digest) {
+    const bytes = await fs.readFile(file)
+    if (createHash('sha256').update(bytes).digest('hex') !== digest) {
+      throw Error(`WDA branding checksum mismatch: ${path.basename(file)}`)
+    }
+    return bytes
+  }
+  const { catalog } = branding
+  const icons = path.dirname(path.join(source, catalog.file))
+  const icon = await verified(path.join(root, 'vendor/ios-wda', catalog.replace), catalog.iconSha256)
+  for (const spec of Object.values(branding)) {
+    const target = path.join(source, spec.file)
+    if (fresh) await fs.writeFile(target, patchSource(await fs.readFile(target, 'utf8'), spec))
+    else await verified(target, spec.patchedSha256)
+  }
+  if (fresh) {
+    const original = path.join(icons, catalog.find)
+    await verified(original, catalog.upstreamIconSha256)
+    await fs.writeFile(path.join(icons, catalog.replace), icon, { flag: 'wx' })
+    await fs.unlink(original)
+  } else {
+    await verified(path.join(icons, catalog.replace), catalog.iconSha256)
+  }
+  const members = await fs.readdir(icons)
+  if (members.length !== 2 || !members.includes(catalog.replace)) throw Error('Unexpected WDA app icon set')
 }
 export async function applyOwnershipPatch(source, manifest) {
   const spec = manifest.sessionOwnershipPatch
@@ -126,20 +155,28 @@ async function prepareSource() {
   const archive = path.join(cache, `${manifest.commit}.tar.gz`)
   await cacheWdaArchive(archive, manifest)
   // The hash-pinned archive contains no mutable branch lookup or install script.
-  try { await fs.access(path.join(source, 'WebDriverAgent.xcodeproj/project.pbxproj')) }
-  catch {
-    if (await fs.lstat(sourceRoot).catch(() => null)) throw Error('Incomplete WDA source cache; refusing to overwrite it')
+  const cached = await fs.lstat(sourceRoot).catch(error => {
+    if (error.code !== 'ENOENT') throw error
+  })
+  if (cached) {
+    if (!cached.isDirectory() || !await fs.stat(path.join(source, 'WebDriverAgent.xcodeproj/project.pbxproj')).catch(() => null)) {
+      throw Error('Incomplete WDA source cache; refusing to overwrite it')
+    }
+    await prepareBranding(source, manifest.branding, false)
+  } else {
     await fs.mkdir(path.dirname(sourceRoot), { recursive: true })
     const staging = await fs.mkdtemp(path.join(cache, 'extract-'))
     try {
       await run('tar', ['-xzf', archive, '-C', staging])
-      await fs.access(path.join(staging, `WebDriverAgent-${manifest.commit}`, 'WebDriverAgent.xcodeproj/project.pbxproj'))
+      const extracted = path.join(staging, `WebDriverAgent-${manifest.commit}`)
+      await fs.access(path.join(extracted, 'WebDriverAgent.xcodeproj/project.pbxproj'))
+      await prepareBranding(extracted, manifest.branding, true)
       await fs.rename(staging, sourceRoot)
     } finally { await fs.rm(staging, { recursive: true, force: true }) }
   }
   const socketFile = path.join(source, manifest.localPatch.file)
   const original = await fs.readFile(socketFile, 'utf8')
-  const patched = patchSocketSource(original, manifest.localPatch)
+  const patched = patchSource(original, manifest.localPatch)
   if (patched !== original) await fs.writeFile(socketFile, patched)
   await applyOwnershipPatch(source, manifest)
   return { source, cache }

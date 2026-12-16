@@ -1,5 +1,13 @@
 # WDA IPA 内的 Apple 与 XCTest 材料
 
+## XCTRunner 项目方确认
+
+2026-12-15，项目方确认当前 Xcode 27.2 构建中的 Apple `XCTRunner` 符合本项目的分发要求。当前流程由 Windows x64 和 macOS arm64 桌面包携带未签名的 `WDA.ipa`，用户在本地签名并安装到自己的 iPhone。此项依据项目方确认登记，未独立核阅授权文书。
+
+对应 [#374 最终构建](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49200885123/job/151358104474)的外层可执行文件 `Payload/WebDriverAgentRunner-Runner.app/WebDriverAgentRunner-Runner`，大小为 147,008 字节，SHA-256 为 `73be8b9b9e16194fd009b176d7b7dbc0b499058c3d9f62df8d650ee8ee1bbcee`。整包摘要见[主干复验](mit-runbook.md#主干复验)。
+
+本次确认仅针对上述交付方式下的 `XCTRunner`。其他 Apple 组件与历史包单独核对。更名后的未签名 IPA 见 [Scrcpy Plus 名称与图标](wda-distribution-provenance.md#scrcpy-plus-名称与图标)。Apple 组件保留原有条款，项目的 MIT 许可不覆盖这些组件。
+
 ## Xcode 27.2 构建复验
 
 2026-12-14，基线 `fbc1de49` 加本地改动。CI 与 Release Build 的[共享 WDA 作业](../../.github/workflows/ios-wda-artifact.yml)使用 [GitHub 的 xcode-27 镜像](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)，通过作业级 `DEVELOPER_DIR` 选择 Xcode 27.2，核对版本并打印 iOS SDK 版本。桌面打包的运行器和两平台共用的 `unsigned-wda` 制品保持不变。
@@ -18,11 +26,11 @@
 
 [远端 WDA 作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49200049519/job/151355336196)确认 Xcode 27.2 和 iOS SDK 27.2。IPA 结构和框架检查通过，已上传 `unsigned-wda`。两平台安装检查结果见 [PR #374](https://github.com/MonsterXia/scrcpy-plus/pull/374)。
 
-**待验**　发布前需在真机复验首次签装、旧绑定升级、动态库加载和投屏。桌面端通过 USB 自动启动新版 Runner 需要 iOS 17.4 或更高版本。iOS 17.0–17.3 的手动启动仍待真机验证。Apple 组件与未签 IPA 的[分发依据](#条款与发行边界)仍待核实。
+**待验**　发布前需在真机复验首次签装、旧绑定升级、动态库加载和投屏。桌面端通过 USB 自动启动新版 Runner 需要 iOS 17.4 或更高版本。iOS 17.0–17.3 的手动启动仍待真机验证。
 
 ## 新打包的 IPA 排除 dSYM（2026-12-12）
 
-[打包器](../../native/ios-device/package_wda.py)仅在收集文件时跳过 `.dSYM` 目录下的成员。符号仍留在原构建目录中，排查崩溃时应另存与插件 UUID 对应的 dSYM。没有新增符号上传。已有 `IOS_WDA_IPA` 仍按[原流程](../../script/build-ios-provisioning.mjs)验证并原样复制，历史包可继续包含符号。下文 dev.5 的 `dwarfdump` 命令适用于带符号的旧包。
+[打包器](../../native/ios-device/package_wda.py)仅在收集文件时跳过 `.dSYM` 目录下的成员。符号仍留在原构建目录中，排查崩溃时应另存与插件 UUID 对应的 dSYM。没有新增符号上传。当时的[构建脚本](../../script/build-ios-provisioning.mjs)验证后原样复制 `IOS_WDA_IPA`，历史包可继续包含符号。当前桌面构建另要求外部 IPA 通过 `--require-branding` 检查。下文 dev.5 的 `dwarfdump` 命令适用于带符号的旧包。
 
 在临时目录还原本机 dev.7 IPA 的成员和权限，另以已有的未签名 Xcode 27.2 构建目录为输入。`52877a11` 的打包器分别复现下表两份原始 IPA。新打包器各排除 `PlugIns/WebDriverAgentRunner.xctest.dSYM/` 下 3 个文件，保留成员的内容、压缩数据、权限及顺序逐项一致，原构建目录不变。dev.7 从 22 项减至 19 项（3,184,632 字节），本地暂存版从 18 项减至 15 项（812,624 字节）。新旧样本均通过 `validate_ipa.py`。用 `python3 -B native/ios-device/test_package.py` 复跑[打包回归](../../native/ios-device/test_package.py)。
 
@@ -101,6 +109,8 @@ python3 -B test/test_audit_wda_materials.py
 在独立的 macos-15 CI 运行器选择同一 Xcode 16.4 (16F6)，对照上述 IPA 的原始字节计算 SHA-256。Testing 可执行文件及两份 plist、libXCTestSwiftSupport、模板 PkgInfo 均与 Xcode 安装树原件吻合。按历史命令从模板提取 arm64 后，Runner 切片的完整哈希也吻合。可在装有该版本的 Mac 上重跑[只读检查命令](https://github.com/MonsterXia/scrcpy-plus/blob/fbee84999be529bac16b757dbcb358e0860a3ac2/.github/workflows/wda-input-inspection.yml)；原始摘要及 UUID 见[运行日志](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46846102778/job/143338663945)。
 
 ## 条款与发行边界
+
+以下保留 Xcode 16.4 历史样本的核查结果。当前 Xcode 27.2 构建的处理见 [XCTRunner 项目方确认](#xctrunner-项目方确认)。
 
 同一 Xcode 的 LicenseInfo.plist 标为 GM / EA1879，en.lproj/License.rtf 的 SHA-256 为 `ffffc7530aaddce6636da743e61e8888d4f941f294c3dab5d2bd7fdb368e4f55`，文末日期为 06/10/2024。[同版协议复验](https://github.com/MonsterXia/scrcpy-plus/actions/runs/46846762407)在 §2.2 定位到“internal use license”，§2.4 指向第三方使用时的单独协议，§2.7 的限制包含“redistribute, or sublicense the Apple Software and Apple Services, in whole or in part”。随附 Acknowledgments.pdf 的 SHA-256 为 `23a99181c338f686433337456550c8b4a74b85a0f203e34bc7dfadd863c6c337`。其 PDFKit 可提取文本（683,096 字节）中未检出 Swift Testing、swift-testing、Testing.framework、libXCTestSwiftSupport 或 XCTRunner；仍需由适用声明对应组件。
 

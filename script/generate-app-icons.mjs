@@ -53,6 +53,10 @@ try {
   })
   assets.set(path.join(root, 'build/icon.ico'), Buffer.concat([header, ...entries]))
 
+  // iOS applies its own mask. Render the approved design edge to edge as an opaque RGB PNG.
+  await page.setViewportSize({ width: 1024, height: 1024 })
+  await page.setContent(`<style>body{margin:0;background:${palettes.light.background}}svg{display:block}</style>${iconSvg('light')}`)
+  assets.set(path.join(root, 'vendor/ios-wda/scrcpy-plus-1024.png'), await page.screenshot())
 } finally {
   await browser.close()
 }
@@ -70,7 +74,7 @@ try {
   for (const destination of assets.keys()) {
     await rename(path.join(staging, path.relative(root, destination)), destination)
   }
-  console.log('Generated three SVG/PNG appearances, renderer PNGs, Windows ICO and Icon Composer layers.')
+  console.log('Generated three SVG/PNG appearances, renderer PNGs, WDA icon, Windows ICO and Icon Composer layers.')
 } finally {
   await rm(staging, { recursive: true, force: true })
 }
