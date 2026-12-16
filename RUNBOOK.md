@@ -1483,4 +1483,11 @@ USB 拔插恢复已修复并完成一次用户真机拔插：旧视频 capture 4
 
 - [PR #339](https://github.com/MonsterXia/scrcpy-plus/pull/339#issuecomment-7649142814) 和 [PR #341](https://github.com/MonsterXia/scrcpy-plus/pull/341#issuecomment-7649133464) 出现月度审查行数耗尽提示。旧规则未识别。现按超限原因与可选的恢复或重试说明分别校验全文，允许额度、计量单位、周期和日期变化。继续复核机器人身份、收件人、PR 归属与删除前的原文，保留夹带审查意见的评论。
 - 本地专项 84/84 通过，连同 CI 文档和发行工作流测试共 89/89 通过，actionlint 通过。逐日模拟 2026-12-01 至 2029-12-31，1,127 条纯通知命中，4,508 条反例保留。用 PR #336 至 #341 的 8 条 Sourcery 评论原文模拟新建、编辑和手动入口，均只命中上述两条，保留 6 条审查导读。
-- 尚未上线或删除远端评论。合入默认分支后可用原工作流按评论 ID 单独补清，核对 Actions 运行结果、超限提示已删除且审查导读仍在。
+- [PR #347](https://github.com/MonsterXia/scrcpy-plus/pull/347) 已合入。2026-12-16 复查 #339、#341，以上两条提示均已不存在，两条审查导读仍在。
+
+### 2026-12-16 Sourcery 免费开源额度与套餐提示
+
+- [PR #375](https://github.com/MonsterXia/scrcpy-plus/pull/375) 的评论 `7757840225` 同时新增免费开源额度描述和套餐选项。[原清理日志](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49708122475/job/153121696726) 确认正文未匹配。两处变化单独出现也会漏删。
+- 现按审查超限原因和逐句说明校验，恢复、重试和套餐信息可独立变化。逐项核对计费链接，保留含额外意见的整条评论。触发条件、权限、单 ID 补清入口和删除前复核保持不变，见[开发与验证](.agents/skills/scrcpy-plus-project/references/development.md#sourcery-超额度评论清理)。
+- 本地专项 121/121 和 actionlint 通过。按新建、编辑和手动入口回放 153 条真实评论，三种入口均只命中 #375 的提示，保留 152 条导读。另模拟 1,492 条纯通知和 11,936 条反例，均符合预期。
+- 下一步验收由默认分支[清理工作流](https://github.com/MonsterXia/scrcpy-plus/actions/workflows/sourcery-quota-comments.yml)按 ID 补清已核对的提示，复扫确认提示不存在并比对保留评论的正文摘要。实际运行、复扫结果与独立审查证据记录在本次修复 PR。

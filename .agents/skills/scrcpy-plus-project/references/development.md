@@ -204,16 +204,17 @@ M0-3 的 `.github/workflows/update-acceptance.yml` 是固定版本的实际更�
 
 ## Sourcery 超额度评论清理
 
-`.github/workflows/sourcery-quota-comments.yml` 在默认分支监听 PR 顶层评论的 `issue_comment.created/edited`。仅处理 `sourcery-ai[bot]`（Bot 类型）发给 `@MonsterXia` 的纯审查超限通知。匹配时归一化空白，分别校验超限原因和后续说明。
+`.github/workflows/sourcery-quota-comments.yml` 在默认分支监听 PR 顶层评论的 `issue_comment.created/edited`。仅处理 `sourcery-ai[bot]`（Bot 类型）发给 `@MonsterXia` 的纯审查超限通知。匹配时保留段落边界，归一化段内空白、弯引号和加粗格式。
 
-- 原因须明确表示审查额度用尽或该 PR 超过审查上限。行数、字符数、审查次数等计量值和日、周、月、季度、年及滚动周期可以变化。
-- 原因可以单独出现。若有后续说明，整段须为恢复时间或重试提示。支持英文日期（含月份缩写）、年-月-日及相对时长。重试可带指令和升级链接，链接限定 Sourcery billing、本仓库账号和 `rate_limit_hit`，可带 `placement=comment`。
+- 开头须明确表示审查额度用尽或该 PR 超过审查上限。允许免费开源、试用等套餐描述，以及不同计量值和周期。审查语境须来自超限原因或紧邻的跳过审查说明。
+- 原因可以单独出现。后续每句话须完整匹配恢复时间、重试说明或套餐选项，这几类说明可组合和换序。支持英文日期（含月份缩写）、年-月-日及相对时长。纯文本套餐选项须附带重试时间。
+- 套餐链接须指向 `https://app.sourcery.ai/dashboard/billing`，逐项核对链接文案、GitHub 来源、账号和超限用途（如 `rate_limit_hit`、`open_source_allowance_used`）。参数顺序不限，可带 `placement=comment` 和 `choose_plan=1`。遇到重复、未知或不符的参数保留整条评论。
 
 普通审查、指南、引用、混合正文、其他作者、Issue 和无法完整识别的内容均保留。
 
 工作流不 checkout、不执行 PR 代码，只授予任务 `pull-requests: write`；通过 `context.payload` 读取正文，删除前重新读取并核对作者、正文、评论 ID 和所属 PR。PR 评论删除需要 PR 写权限；仅有 `issues: write` 的旧配置曾在实际运行中返回 403。404 视为已删除，权限/其他错误使任务失败。自动事件只检查触发它的单条评论，不扫描全库。
 
-历史提示可在默认分支手动运行同一 workflow，输入单个 `comment_id`。入口校验 ID、所属仓库与 PR，再执行相同的完整模板匹配及删除前复核；不会因手动触发而放宽删除规则。使用 `gh workflow run sourcery-quota-comments.yml --ref master -f comment_id=<ID>` 或 Actions 页面运行。未知新模板需先确认再更新；GET 与 DELETE 之间仍存在 GitHub API 不提供条件删除导致的短暂竞态。
+历史提示可在默认分支手动运行同一 workflow，输入单个 `comment_id`。入口校验 ID、所属仓库与 PR，再执行相同的全文匹配及删除前复核。使用 `gh workflow run sourcery-quota-comments.yml --ref master -f comment_id=<ID>` 或 Actions 页面运行。遇到未识别的通知，先核对原文，补充纯提示和夹带审查意见的成对用例。GitHub API 不提供条件删除，GET 与 DELETE 之间仍有短暂竞态。
 
 `node --test test/sourcery-quota-comments.test.cjs` 直接执行 workflow 中的真实 JavaScript，只替换 GitHub I/O，覆盖事件/手动入口、删除、保留、陈旧事件与错误处理。测试不发布模拟评论，也不冒充机器人。上线状态查看 Actions 的 `Remove Sourcery quota notices`；权限验收须使用实际 Actions 运行及评论不存在的证据，不能仅以单测通过或 workflow active 代替。
 
