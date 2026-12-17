@@ -130,23 +130,26 @@ export class IosMirror {
   }
   private async readGeometry(signal = this.lifetime.signal): Promise<IosGeometry> {
     const screen = (await this.client.request('GET', this.path('/wda/screen'), undefined, signal)).value
-    const rotation = await this.readRotation(signal)
     const w = screen?.screenSize?.width, h = screen?.screenSize?.height
     if (![w,h].every(n => Number.isFinite(n) && n > 0 && n <= 16384)) throw new Error('Invalid iOS screen geometry')
-    const current = { width: rotation % 180 ? Math.max(w,h) : Math.min(w,h), height: rotation % 180 ? Math.min(w,h) : Math.max(w,h), rotation }
-    if (this.geometry && !same(current, this.geometry)) this.invalidateInputGeometry()
-    return current
+    const short = Math.min(w, h), long = Math.max(w, h)
+    const oriented = (rotation: number) => ({ width: rotation % 180 ? long : short, height: rotation % 180 ? short : long, rotation })
+    // A queued write can run between any two WDA reads.
+    if (this.geometry && !same(oriented(this.geometry.rotation), this.geometry)) this.invalidateInputGeometry()
+    return oriented(await this.readRotation(signal))
   }
   private async readSnapshot(withLayout: boolean, signal: AbortSignal) {
     const geometry = await this.readGeometry(signal)
     const encoded = (await this.client.request('GET', this.path('/screenshot'), undefined, signal)).value
     if (typeof encoded !== 'string' || encoded.length > 44 * 1024 * 1024 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) throw new Error('Invalid WDA screenshot')
     const data = Buffer.from(encoded, 'base64'), size = pngSize(data)
+    const mismatched = Math.abs(size.width / size.height - geometry.width / geometry.height) > 0.01
+    if (mismatched) this.invalidateInputGeometry()
     const elements = withLayout
       ? parseIosLayout((await this.client.request('GET', this.path('/source?format=json'), undefined, signal, 30000)).value)
       : undefined
     const rotation = await this.readRotation(signal)
-    if (rotation !== geometry.rotation || Math.abs(size.width / size.height - geometry.width / geometry.height) > 0.01) {
+    if (rotation !== geometry.rotation || mismatched) {
       throw new CaptureGeometryChanged('iOS screen changed during capture')
     }
     this.check(signal)
@@ -220,7 +223,11 @@ export class IosMirror {
     else refresh()
   }
   framePainted() { this.video?.painted?.() }
-  videoDecodeFailed() { this.video?.decodeFailed?.() }
+  videoDecodeFailed() {
+    // The renderer has lost its display, even on a same-orientation fallback.
+    this.invalidateInputGeometry()
+    this.video?.decodeFailed?.()
+  }
   setVideo(enabled: boolean): Promise<void> {
     this.check()
     if (this.videoWork) {

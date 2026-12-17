@@ -198,8 +198,8 @@ test('an old-orientation bitmap cannot finish a pre-rotation press, even after r
   assert.equal(f.states.includes('error'), false)
 })
 
-for (const kind of ['release', 'wheel', 'tap', 'text', 'key']) test(
-  `a mixed PNG cancels a queued ${kind} before USB dispatch and leaves input usable`, async t => {
+for (const evidence of ['rotation', 'PNG size']) for (const kind of ['release', 'wheel', 'tap', 'text', 'key']) test(
+  `a changed ${evidence} cancels a queued ${kind} before USB dispatch and leaves input usable`, async t => {
     const { DeviceInputQueue } = load('src/main/automation/input.ts')
     const queue = new DeviceInputQueue(), key = 'ios:01234567'
     const display = { width: 390, height: 844, rotation: 0 }
@@ -214,19 +214,27 @@ for (const kind of ['release', 'wheel', 'tap', 'text', 'key']) test(
     const automatic = action => queue.automatic(key, context, ctx => f.mirror.perform(action, display, ctx.signal))
     const point = !['text', 'key'].includes(kind)
     let reads = 0, result
-    options.onRotation = async () => {
-      // Run the real serialized session queue. A pointer checks 0° between
-      // the two capture reads. Keyboard writes need no geometry round trip.
-      if (++reads === (point ? 1 : 2)) {
-        const input = kind === 'release' ? touch('up') : kind === 'wheel'
-          ? queue.gui(key, undefined, () => f.mirror.input({ type: 'scroll', x: .2, y: .7, dx: 0, dy: .3 }, display))
-          : automatic(commands[kind])
-        result = input.catch(error => error)
-        await nextTurn()
-      }
+    const queueInput = () => {
+      const input = kind === 'release' ? touch('up') : kind === 'wheel'
+        ? queue.gui(key, undefined, () => f.mirror.input({ type: 'scroll', x: .2, y: .7, dx: 0, dy: .3 }, display))
+        : automatic(commands[kind])
+      result = input.catch(error => error)
+      return nextTurn()
+    }
+    if (evidence === 'rotation') options.onRotation = async () => {
+      // A pointer checks 0° between the two capture reads. Keyboard writes
+      // need no geometry round trip.
+      if (++reads === (point ? 1 : 2)) await queueInput()
       if (reads === (point ? 3 : 2)) f.rotate(90)
     }
-    options.beforeDispatch = path => { if (/actions|keys/.test(path)) return nextTurn() }
+    options.beforeDispatch = async path => {
+      if (/actions|keys/.test(path)) return nextTurn()
+      if (evidence !== 'PNG size') return
+      // This time the bitmap is the first evidence. The real session queue
+      // places the write after the PNG and before the final rotation read.
+      if (!result && path.endsWith(point ? '/wda/screen' : '/screenshot')) await queueInput()
+      if (path.endsWith('/screenshot')) f.rotate(90)
+    }
     await f.mirror.setVideo(false)
     assert.deepEqual(f.frames.map(frame => frame.rotation), [0, 90])
     assert.ok(result)
@@ -302,23 +310,26 @@ for (const when of ['release', 'old display']) test(`GUI remains usable if ${whe
   assert.deepEqual(sent, ['/session/our-session/mobilerun/actions?scale=1', '/session/our-session/wda/keys'])
 })
 
-test('the first changed rotation read blocks text before the screenshot has arrived', async t => {
+for (const change of ['rotation', 'screen size']) test(`the first changed ${change} read blocks text before the screenshot has arrived`, async t => {
   const sent = []
   const options = { serial: true, screenshot: orientedPng, sent: path => sent.push(path) }
   const f = fixture(t, options)
   await f.start()
   let text
-  options.onRotation = async () => {
-    delete options.onRotation
+  options.beforeDispatch = async path => {
+    if (path.endsWith('/keys')) return new Promise(resolve => setImmediate(resolve))
+    if (text || !path.endsWith(change === 'rotation' ? '/rotation' : '/wda/screen')) return
     text = f.mirror.perform({ type: 'text', text: 'old' }).catch(error => error)
     await new Promise(resolve => setImmediate(resolve))
-    f.rotate(90)
+    if (change === 'rotation') f.rotate(90)
+    else options.screenSize = { width: 780, height: 1688 }
   }
-  options.beforeDispatch = path => { if (path.endsWith('/keys')) return new Promise(resolve => setImmediate(resolve)) }
   await f.mirror.setVideo(false)
   assert.deepEqual(sent, [])
   assert.equal((await text).code, 'UNAVAILABLE')
-  assert.equal(f.frames.at(-1).rotation, 90)
+  assert.equal(f.frames.at(-1).rotation, change === 'rotation' ? 90 : 0)
+  await f.mirror.perform({ type: 'text', text: 'new' })
+  assert.equal(sent.length, 1)
 })
 
 test('input during PNG resampling is discarded even if the phone turns back', async t => {
@@ -456,6 +467,32 @@ test('closing during ReplayKit geometry validation does not reanimate the screen
   finishRotation.resolve()
   await Promise.all([video, closing])
   assert.deepEqual(f.states, ['connected'])
+})
+
+test('iPhone decode failure retires an unsent release even if PNG fallback keeps the same orientation', async t => {
+  const waiting = Promise.withResolvers(), resume = Promise.withResolvers(), sent = []
+  const video = class { async start() {} async close() {} }
+  const f = fixture(t, {
+    video, model: 'iPhone14,5', sent: path => sent.push(path),
+    async beforeDispatch(path) {
+      if (path.includes('/actions')) { waiting.resolve(); await resume.promise }
+    },
+  })
+  await f.start(); await f.mirror.setVideo(true)
+  const revision = f.mirror.inputRevision
+  const touch = action => f.mirror.input({ type: 'touch', action, x: .2, y: .5 }, { width: 390, height: 844, rotation: 0 })
+  await touch('down')
+  const release = touch('up')
+  await waiting.promise
+  f.mirror.videoDecodeFailed()
+  resume.resolve()
+  await release
+  assert.deepEqual(sent, [])
+  assert.equal(f.mirror.inputRevision, undefined)
+  await f.mirror.setVideo(false)
+  assert.ok(f.mirror.inputRevision && f.mirror.inputRevision !== revision)
+  await touch('down'); await touch('up')
+  assert.equal(sent.length, 1)
 })
 
 test('live iPhone video checks orientation before touch without another screen hierarchy read', async t => {

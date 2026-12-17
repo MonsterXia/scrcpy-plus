@@ -591,9 +591,15 @@ class NativeMirrors {
       }
       const revision = presentedIosRevision(session)
       const run = async () => {
-        if (backend instanceof IosMirror && !(input.type === 'touch' && input.action === 'cancel')) {
-          if (!revision || revision !== presentedIosRevision(session)) return
-          if (input.display?.geometryEpoch !== session.iosDisplay?.first) return
+        if (backend instanceof IosMirror) {
+          if (backend !== session.backend || session.stopping) return
+          if (!revision || revision !== presentedIosRevision(session) || input.display?.geometryEpoch !== session.iosDisplay?.first) {
+            // A missing display can hide the release during a format switch.
+            // Drop the local press as well as the shared queue's reservation.
+            if (input.type === 'touch' && (input.action === 'up' || input.action === 'cancel'))
+              await backend.input({ ...input, action: 'cancel' })
+            return
+          }
         }
         await backend.input(normalized, input.display)
       }

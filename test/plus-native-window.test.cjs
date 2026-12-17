@@ -540,6 +540,29 @@ test('only a painted iPhone frame enables keyboard input after rotation even if 
   assert.deepEqual(backend.inputs.map(input => input.text), ['visible', 'cli visible'])
 })
 
+test('a release without the painted iPhone display cancels the buffered press during fallback', async t => {
+  const f = fixture()
+  t.after(() => f.nativeMirrors.dispose())
+  await f.nativeMirrors.start(usbIphone('01234567'))
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  const backend = f.backends[0]
+  backend.frame({ data: config, config: true, timestamp: 0 })
+  backend.frame({ data: key, timestamp: 1 })
+  await f.invoke('nativeMirrorAck', win, 1, true)
+  const display = { width: 390, height: 844, rotation: 0, geometryEpoch: 1 }
+  const touch = (action, display) => f.invoke('nativeMirrorInput', win, { type: 'touch', action, x: .2, y: .5, display })
+  await touch('down', display)
+  await f.invoke('nativeMirrorVideo', win, false, 'decode-error')
+  await touch('up', undefined)
+  backend.frame({ format: 'png', data: Uint8Array.of(137), timestamp: 2, rotation: 0 })
+  await f.invoke('nativeMirrorAck', win, 2, 'png')
+  const next = { ...display, geometryEpoch: win.frames.findLast(([name]) => name === 'nativeMirrorFrame')[1].geometryEpoch }
+  await touch('down', next)
+  await touch('up', next)
+  assert.deepEqual(backend.inputs.map(input => input.action), ['down', 'cancel', 'down', 'up'])
+})
+
 test('iPhone reconnect and a reversed video turn require a fresh painted keyframe', async t => {
   const f = fixture()
   let attachment
