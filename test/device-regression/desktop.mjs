@@ -2,6 +2,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { check } from './config.mjs'
 import { until } from './observations.mjs'
+import { withCleanup } from './result.mjs'
 
 export function separate(windows, count) {
   return windows.length === count && windows.every((w, i) =>
@@ -146,20 +147,24 @@ export class Desktop {
   }
 
   async layouts(phones) {
-    const owned = async () => {
+    let attempted = false
+    const arrange = async layout => {
       const sessions = (await this.cli('sessions.list')).filter(s => s.state !== 'stopped')
       const leases = await this.cli('sessions.leases')
-      return sessions.length === phones.length && phones.every(p =>
-        leases.some(l => l.leaseId === p.lease?.leaseId && l.deviceKey === p.device) &&
-        sessions.some(s => s.sessionId === p.lease?.sessionId && s.state === 'running'))
-    }
-    const arrange = async layout => {
-      check(await owned(), 'Unexpected active mirror')
+      for (const { platform, device, lease } of phones) {
+        const current = sessions.find(s => s.sessionId === lease?.sessionId && s.deviceKey === device)
+        const reason = current?.state === 'disconnected' ? 'disconnected' : 'not running'
+        check(current?.state === 'running', platform + ' mirror ' + reason + ' before layout change')
+        check(leases.some(l => l.leaseId === lease.leaseId && l.deviceKey === device &&
+          l.sessionId === current.sessionId), platform + ' mirror lease missing before layout change')
+      }
+      check(sessions.length === phones.length, 'Unexpected additional mirror before layout change')
+      attempted = true
       check((await this.cli('mirrors.arrange', { layout })).layout === layout, 'Layout change rejected')
     }
     const mode = async () => (await this.cli('mirrors.layout')).layout
     const original = await mode()
-    try {
+    await withCleanup(async () => {
       for (const origin of ['independent', 'merged']) {
         await arrange(origin)
         await until(async () => (await mode()) === origin, 'starting layout')
@@ -174,8 +179,8 @@ export class Desktop {
         check(separate(windows, phones.length), 'Missing or overlapping mirror windows')
         for (const phone of phones) await phone.frame()
       }
-    } finally {
-      await arrange(original)
-    }
+    }, async () => {
+      if (attempted && await mode() !== original) await arrange(original)
+    })
   }
 }

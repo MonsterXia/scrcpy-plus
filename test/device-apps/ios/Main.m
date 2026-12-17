@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #import <UIKit/UIKit.h>
+#import <CommonCrypto/CommonDigest.h>
 #include <math.h>
 @interface SPWindow : UIWindow
 @property(nonatomic, weak) UILabel *proof;
@@ -103,11 +104,14 @@
 - (void)go {
   if (self.view.bounds.size.width >= self.view.bounds.size.height) return;
   [self.input becomeFirstResponder];
-  if (self.input.isFirstResponder) {
-    [self updateFocus];
-  } else {
-    self.local.text = @"Focus OFF";
-  }
+  [self updateFocus];
+}
+- (void)textViewDidBeginEditing:(UITextView *)view {
+  [self updateFocus];
+}
+- (void)textViewDidEndEditing:(UITextView *)view {
+  self.local.accessibilityLabel = nil;
+  self.local.text = @"Focus OFF";
 }
 - (void)textViewDidChange:(UITextView *)view {
   self.trace.text = [NSString stringWithFormat:@"Trace edits %ld size %lu", (long)++self.hits,
@@ -115,11 +119,22 @@
   [self updateFocus];
 }
 - (void)updateFocus {
+  if (!self.input.isFirstResponder) {
+    self.local.accessibilityLabel = nil;
+    self.local.text = @"Focus OFF";
+    return;
+  }
+  NSString *text = self.input.text;
   self.local.text = [NSString
-      stringWithFormat:@"Focus ON %lu %lu %lu", (unsigned long)self.input.text.length,
-                       (unsigned long)[self.input.text componentsSeparatedByString:@"\n"].count - 1,
-                       (unsigned long)[self.input.text componentsSeparatedByString:@"\t"].count -
-                           1];
+      stringWithFormat:@"Focus ON %lu %lu %lu", (unsigned long)text.length,
+                       (unsigned long)[text componentsSeparatedByString:@"\n"].count - 1,
+                       (unsigned long)[text componentsSeparatedByString:@"\t"].count - 1];
+  NSData *bytes = [text dataUsingEncoding:NSUTF8StringEncoding];
+  unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+  CC_SHA256(bytes.bytes, (CC_LONG)bytes.length, digest);
+  NSData *hash = [NSData dataWithBytes:digest length:sizeof(digest)];
+  self.local.accessibilityLabel =
+      [NSString stringWithFormat:@"%@ %@", self.local.text, [hash base64EncodedStringWithOptions:0]];
 }
 - (void)viewDidAppear:(BOOL)animated {
   [super viewDidAppear:animated];

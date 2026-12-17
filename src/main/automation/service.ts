@@ -2,6 +2,7 @@ import type { DeviceDiscovery } from '../../common/types'
 import { AutomationFault, checkContext, failure, parseRequest, publicSchema, success } from '../../common/automation/protocol'
 import type { AutomationContext, AutomationRequest, AutomationResult } from '../../common/automation/protocol'
 import { deviceCapabilities } from '../../common/automation/capabilities'
+import { externalWda } from '../lib/ios-provisioning/mode'
 
 export interface ServiceOptions { instanceId: string; version: string; running?(key: string): boolean; discover(): Promise<DeviceDiscovery> }
 export type OperationHandler = (params: Record<string, unknown>, context: AutomationContext) => Promise<unknown>
@@ -14,7 +15,7 @@ export function createAutomationService(options: ServiceOptions) {
       errors: result.errors.map(platform => ({ platform, code: 'DISCOVERY_FAILED' })) }
   }
   handlers.set('service.status', async () => status())
-  handlers.set('doctor', async () => ({ ...status(), ready: true }))
+  handlers.set('doctor', async () => ({ ...status(), ready: true, ...(externalWda && { wdaMode: 'external' }) }))
   handlers.set('schema', async () => publicSchema())
   handlers.set('devices.list', discover)
   handlers.set('devices.capabilities', async params => {

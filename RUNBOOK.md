@@ -6,6 +6,8 @@
 
 修复提交为 `44918898`。[桌面验证技能](.agents/skills/verify-scrcpy-plus/SKILL.md)和[三端回归指南](test/device-regression/README.md)提供独立入口。新环境可先运行 `npm run verify:devices -- --plan`。真机统一使用仓库内的 SP Check，安装前必须确认测试包名空闲。签名配置、生成包和证据仅在本机保留。[最终三机联测](docs/maintenance/device-regression-2026-12-17.md#跨机器复用验证)通过 37 步，小米单独清缓存因设备不支持跳过。鸿蒙真机 JPEG 拔插专项 17 步均通过。后续继续观察 USB 设备读取未结束时的退出行为和投屏释放超时。
 
+[修复 PR #377](https://github.com/MonsterXia/scrcpy-plus/pull/377) 经独立复审通过后合入 `eae6d108`。[验证工具 PR #378](https://github.com/MonsterXia/scrcpy-plus/pull/378) 的[审查补测](docs/maintenance/device-regression-2026-12-17.md#验证工具审查补测)覆盖 WDA、共享投屏、Android 用户及报告中断。首次联测出现 WDA 无响应并保留失败报告。经确认单独恢复 Runner 后改为最后接入 iPhone，三机复跑通过 37 步，跳过 1 步，三台应用清单均已恢复。继续跟踪长时间运行时的 WDA 中断。更换检出后先重建桌面、CLI 和 SP Check。复审和合入状态见对应 PR。
+
 ## MIT 主许可迁移（2026-12-15）
 
 **源码主许可为 [MIT](LICENSE)，桌面组合应用仍按 [AGPL-3.0](LICENSES/AGPL-3.0.txt) 分发。** [根目录声明](NOTICE.md)列出自有实现、[两批外部原创贡献](docs/maintenance/external-contributions.md)、图像与商标的授权范围，以及 Echo 等上游材料和第三方组件的适用条款。

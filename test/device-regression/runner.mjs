@@ -58,7 +58,7 @@ export async function cleanup(client, devices, step) {
 }
 
 export async function run(context) {
-  const { devices, client, step, replug } = context
+  const { devices, client, step, teardown, replug } = context
   const desktop = new Desktop(context)
   const errors = []
   try {
@@ -88,7 +88,7 @@ export async function run(context) {
         await step(active.length + ' mirror layouts', () => desktop.layouts(active))
       }
     }
-    if (replug) await step('harmony JPEG USB reconnect', () => replugHarmony(devices, desktop))
+    if (replug) await step('harmony JPEG HDC disconnect and reconnect', () => replugHarmony(devices, desktop))
     for (const phone of devices.slice().reverse()) {
       await step(phone.platform + ' release', () => phone.release())
       if (phone.platform === 'harmony') {
@@ -100,8 +100,8 @@ export async function run(context) {
   } catch (error) {
     errors.push(error)
   } finally {
-    try { await cleanup(client, devices, step) } catch (error) { errors.push(error) }
-    try { await step('restore workspace', () => desktop.restore()) } catch (error) { errors.push(error) }
+    try { await cleanup(client, devices, teardown) } catch (error) { errors.push(error) }
+    try { await teardown('restore workspace', () => desktop.restore()) } catch (error) { errors.push(error) }
   }
   if (errors.length) throw new AggregateError(errors, 'One or more device checks failed')
 }

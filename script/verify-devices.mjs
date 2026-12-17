@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { createRequire } from 'node:module'
-import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron } from 'playwright-core'
@@ -8,7 +8,7 @@ import { closeOwnedApplication } from './lib/live-probe-lifecycle.mjs'
 import { check, loadPackages, local, options, root, targets } from '../test/device-regression/config.mjs'
 import { createClient } from '../test/device-regression/client.mjs'
 import { Device } from '../test/device-regression/device.mjs'
-import { steps, summary, withCleanup } from '../test/device-regression/result.mjs'
+import { progress, summary, withCleanup } from '../test/device-regression/result.mjs'
 import { until } from '../test/device-regression/observations.mjs'
 
 const require = createRequire(import.meta.url)
@@ -17,7 +17,7 @@ const usage = `npm run verify:devices -- [--platform android|ios|harmony] [--con
   --list      Print connected device keys locally for configuration
   (default)   Check selected devices, CLI, MCP and inventories without device writes
   --run       Install, operate and uninstall only the selected SP Check fixtures
-  --replug    With --run, pause for a physical Harmony USB disconnect/reconnect
+  --replug    With --run, prompt for USB replug and check Harmony HDC recovery
 See test/device-regression/README.md. Use dedicated, unlocked test devices only.`
 
 async function readConfig(flags) {
@@ -33,7 +33,7 @@ async function desktop(config, scratch, step, execute) {
   if (config.profile) check(path.isAbsolute(config.profile), 'Use an absolute test profile path')
   if (config.app) check(path.isAbsolute(config.app), 'Use an absolute executable path')
   const profile = config.profile || path.join(scratch, 'profile')
-  const env = { ...process.env, SCRCPY_PLUS_PROFILE: profile }
+  const env = { ...process.env, SCRCPY_PLUS_PROFILE: profile, SCRCPY_PLUS_WDA_MODE: 'external' }
   delete env.ELECTRON_RUN_AS_NODE
   const app = await _electron.launch({
     executablePath: config.app || require('electron'), args: config.app ? [] : [root],
@@ -52,11 +52,12 @@ async function desktop(config, scratch, step, execute) {
     const client = createClient(profile, scratch)
     await withCleanup(async () => {
       const status = await client.cli('doctor')
+      check(status.wdaMode === 'external', 'Rebuild the desktop with external WDA support')
       check(status.pid === actual.pid && status.ready && status.instanceId, 'Wrong CLI instance')
       await client.connect()
       client.sameInstance = async () => {
         const peer = await client.tool('doctor')
-        check(peer.ready && peer.pid === actual.pid && peer.instanceId === status.instanceId,
+        check(peer.ready && peer.wdaMode === 'external' && peer.pid === actual.pid && peer.instanceId === status.instanceId,
           'Desktop restarted or wrong MCP instance')
       }
       await client.sameInstance()
@@ -80,6 +81,7 @@ async function main() {
       console.log(p, { android: 'overview', harmony: 'remote / application panel', ios: 'WDA required' }[p])
     }
     if (flags.selected.length > 1) console.log('multi-device mirror layout')
+    if (flags.selected.includes('harmony')) console.log('optional HDC reconnect (operator verifies physical USB)')
     return
   }
   const config = await readConfig(flags)
@@ -96,12 +98,20 @@ async function main() {
       throw Error('Missing dist/' + item + '. Run npm run build and npm run build:cli')
     })
   }
-  const scratch = await mkdtemp(path.join(await realpath(tmpdir()), 'sp-regression-'))
   const report = { started: new Date(), mode: flags.run ? 'live' : flags.list ? 'list' : 'preflight',
     platforms: selected.map(t => t.platform), steps: [], passed: false }
-  const step = steps(report)
+  const record = progress(report, flags.list ? undefined : path.join(local, 'reports'))
+  if (record.file) console.log('Report:', path.relative(root, record.file))
+  const { step, teardown } = record
+  const cancel = () => {
+    record.cancel()
+    console.log('Cancellation requested. Waiting for the current step and cleanup.')
+  }
+  process.once('SIGINT', cancel)
+  process.once('SIGTERM', cancel)
   try {
-    await withCleanup(() => desktop(config, scratch, step, async context => {
+    const scratch = await mkdtemp(path.join(await realpath(tmpdir()), 'sp-regression-'))
+    await withCleanup(() => desktop(config, scratch, teardown, async context => {
       const { client } = context
       if (flags.list) {
         const inventory = await client.cli('devices.list')
@@ -123,20 +133,15 @@ async function main() {
         'Use an idle dedicated desktop')
       if (!flags.run) return
       const { run } = await import('../test/device-regression/runner.mjs')
-      await run({ ...context, devices, step, replug: flags.replug })
+      await run({ ...context, devices, step, teardown, replug: flags.replug })
     }), () => rm(scratch, { force: true, recursive: true, maxRetries: 5 }))
-    report.passed = true
   } catch (error) {
     report.errors = summary(error)
     throw error
   } finally {
-    if (!flags.list) {
-      const dir = path.join(local, 'reports')
-      await mkdir(dir, { recursive: true, mode: 0o700 })
-      const file = path.join(await mkdtemp(path.join(dir, report.mode + '-')), 'report.json')
-      await writeFile(file, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 })
-      console.log('Report:', path.relative(root, file))
-    }
+    process.off('SIGINT', cancel)
+    process.off('SIGTERM', cancel)
+    record.finish()
   }
   if (!flags.list) console.log(flags.run ? 'PASS live run and cleanup' : 'Preflight OK. No device writes requested.')
 }

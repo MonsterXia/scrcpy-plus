@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { check } from './config.mjs'
 import { checkDom, until, webTargets } from './observations.mjs'
@@ -96,23 +97,29 @@ export async function rotateIphone(phone) {
   check(rotations.size === 2, 'Both landscape directions must be covered')
 }
 
+function checkField(ui, expected) {
+  const label = ui.label(/^Focus ON /)
+  check(label, 'Fixture text field is not focused')
+  const counts = [expected.length, expected.split('\n').length - 1, expected.split('\t').length - 1]
+  const digest = createHash('sha256').update(expected).digest('base64')
+  check(label === 'Focus ON ' + counts.join(' ') + ' ' + digest, 'Text field content mismatch')
+}
+
 export async function keyboard(phone) {
   console.log('Focusing fixture text field')
-  let ui = await phone.tap('Type', { waitForPrompt: true })
   let expected = 'SP'
+  checkField(await phone.tap('Type', { waitForPrompt: true }), expected)
   for (const [channel, value] of [
     ['cli', 'SP 中文-726!'], ['cli', 'backspace'], ['mcp', 'Test726'], ['mcp', 'backspace'],
     ['cli', 'enter'], ['cli', 'tab'],
   ]) {
-    check(ui.label(/^Focus ON /), 'Fixture text field is not focused')
     const key = ['enter', 'tab', 'backspace'].includes(value)
     console.log('Checking', channel, key ? value : 'text')
     const args = key ? { key: value } : { text: value }
-    ui = await phone.input(key ? 'key' : 'text', args, { channel: channel === 'mcp' ? 'tool' : 'cli' })
+    const ui = await phone.input(key ? 'key' : 'text', args, { channel: channel === 'mcp' ? 'tool' : 'cli' })
     if (value === 'backspace') expected = expected.slice(0, -1)
     else expected += value === 'enter' ? '\n' : value === 'tab' ? '\t' : value
-    const counts = [expected.length, expected.split('\n').length - 1, expected.split('\t').length - 1]
-    check(ui.label(/^Focus ON /) === 'Focus ON ' + counts.join(' '), 'Text field counters mismatch')
+    checkField(ui, expected)
   }
 }
 
@@ -122,7 +129,8 @@ export async function replugHarmony(devices, desktop) {
   await desktop.checkJpeg()
   const previous = phone.lease.sessionId
   console.log('Unplug only the Harmony test device for 8 seconds, reconnect and unlock it.')
-  let missing = false
+  // HDC discovery alone cannot identify the physical cause of an outage.
+  let absent = 0
   await until(async () => {
     const { devices: found, errors } = await cli('devices.list')
     const sessions = await cli('sessions.list')
@@ -132,10 +140,10 @@ export async function replugHarmony(devices, desktop) {
         'Other mirror interrupted')
     }
     const target = found.find(d => d.key === phone.device)
-    if (!target) missing = true
-    return missing && target?.state === 'ready' &&
+    if (absent < 2) absent = target ? 0 : absent + 1
+    return absent >= 2 && target?.state === 'ready' &&
       !sessions.some(s => s.sessionId === previous && s.state !== 'stopped')
-  }, 'physical disconnect, reconnect and old mirror shutdown', 120000, 650)
+  }, 'HDC disconnect, reconnect and old mirror shutdown', 120000, 650)
   await sameInstance()
   await phone.release()
   await delay(1500)

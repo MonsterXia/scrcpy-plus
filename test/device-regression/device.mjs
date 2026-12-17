@@ -24,6 +24,15 @@ export class Device {
     return this.cli(operation, { device: this.device, ...params })
   }
 
+  packageCall(operation, params = {}, channel = 'cli') {
+    const args = { device: this.device, ...params }
+    if (this.platform === 'android') {
+      check(/^(0|[1-9]\d*)$/.test(this.user) && Number(this.user) <= 2147483647, 'Android user unavailable')
+      args.androidUserId = Number(this.user)
+    }
+    return this.client[channel]('apps.' + operation, args)
+  }
+
   async shell(command) {
     const result = await this.call('shell.run', { command })
     check(result.exitCode === 0 && !result.truncated, 'Device query failed')
@@ -43,8 +52,8 @@ export class Device {
       check(/^\d+$/.test(this.user), 'Android current user unavailable')
     }
     if (this.platform === 'ios') await this.call('apps.top') // Check existing WDA before writes.
-    this.baseline = await this.call('apps.list')
-    this.userApps = await this.call('apps.list', { userOnly: true })
+    this.baseline = await this.packageCall('list')
+    this.userApps = await this.packageCall('list', { userOnly: true })
     check(!this.baseline.includes(this.bundle) && !this.userApps.includes(this.bundle),
       'Test bundle already installed. Refusing to replace it')
     check(this.baseline.length > 0 && this.userApps.every(id => this.baseline.includes(id)),
@@ -52,8 +61,8 @@ export class Device {
   }
 
   async inventory(installed) {
-    checkInventory(this.baseline, await this.call('apps.list'), this.bundle, installed)
-    checkInventory(this.userApps, await this.call('apps.list', { userOnly: true }), this.bundle, installed)
+    checkInventory(this.baseline, await this.packageCall('list'), this.bundle, installed)
+    checkInventory(this.userApps, await this.packageCall('list', { userOnly: true }), this.bundle, installed)
   }
 
   async guard() {
@@ -64,9 +73,20 @@ export class Device {
     }
   }
 
+  async requireIdle(releasedSession = this.lastSession) {
+    check(!this.shared, 'Another client used the test mirror. Inspect the fixture before cleanup')
+    const sessions = (await this.cli('sessions.list')).filter(s => s.deviceKey === this.device)
+    if (sessions.some(s => s.state !== 'stopped')) {
+      this.shared = true
+      check(false, 'Another mirror is active on the test device')
+    }
+    check(!releasedSession || sessions.some(s => s.sessionId === releasedSession),
+      'Previous session shutdown was not confirmed')
+  }
+
   async identity(version = this.installed) {
     check(version, 'No confirmed test installation')
-    const info = await this.call('apps.info', { bundle: this.bundle })
+    const info = await this.packageCall('info', { bundle: this.bundle })
     check(!info.system && info.bundleName === this.bundle && info.label === 'SP Check' &&
       info.versionName === version, 'Test application identity changed')
     if (this.platform === 'android') {
@@ -85,7 +105,8 @@ export class Device {
     await this.inventory(index !== 0)
     if (index) await this.identity()
     await verifyPackage(pkg)
-    const result = await this.call('apps.install', { path: pkg.file })
+    await this.requireIdle()
+    const result = await this.packageCall('install', { path: pkg.file })
     check(result.completed, 'Installation was not confirmed')
     await this.identity(pkg.version)
     this.installed = pkg.version
@@ -97,10 +118,11 @@ export class Device {
     check(!this.lease && !this.uninstallSent, 'Release session before modifying test app')
     await this.guard()
     const info = await this.identity()
-    const args = { device: this.device, bundle: this.bundle }
+    await this.requireIdle()
+    const args = { bundle: this.bundle }
     if (operation === 'start' && this.platform !== 'ios') args.ability = info.mainAbility
     if (operation === 'uninstall') this.uninstallSent = true
-    const result = await this.client[channel]('apps.' + operation, args)
+    const result = await this.packageCall(operation, args, channel)
     check(result.completed, 'Application operation unconfirmed')
     if (operation === 'uninstall') {
       this.installed = undefined
@@ -159,8 +181,13 @@ export class Device {
     await this.foreground()
     check(!this.lease, 'Already acquired a mirror')
     this.lease = await this.call('sessions.start')
-    const { sessionId: session, leaseId } = this.lease
-    check(session && leaseId, 'Missing mirror lease')
+    const { sessionId: session, leaseId, created, deviceKey } = this.lease
+    check(session && leaseId && deviceKey === this.device, 'Missing or mismatched mirror lease')
+    this.lastSession = session
+    if (created !== true) {
+      this.shared = true
+      check(false, 'Another client created the mirror')
+    }
     const state = await this.cli('sessions.wait', { session, state: 'running' })
     check(state.state === 'running' && state.deviceKey === this.device, 'Wrong running session')
   }
@@ -171,10 +198,13 @@ export class Device {
     const owned = await this.cli('sessions.leases')
     if (owned.some(r => r.leaseId === leaseId && r.sessionId === sessionId && r.deviceKey === this.device)) {
       this.releaseSent = leaseId
-      await this.cli('sessions.release', { lease: leaseId })
+      const released = await this.cli('sessions.release', { lease: leaseId })
+      check(released.sessionId === sessionId && released.deviceKey === this.device, 'Unexpected released session')
+      if (released.state !== 'stopped') this.shared = true
     }
     check(!(await this.cli('sessions.leases')).some(r => r.leaseId === leaseId), 'Lease still active')
     this.lease = undefined
+    await this.requireIdle(sessionId)
   }
 
   async frame(afterAction) {

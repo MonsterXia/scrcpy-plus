@@ -41,6 +41,8 @@ export function createDeviceToolHandlers(
     const discovery = await waitForRead(context, deps.discover)
     const device = discovery.targets.find(item => item.key === params.device)
     if (!device) throw new AutomationFault(discovery.errors.length ? 'UNAVAILABLE' : 'NOT_FOUND', 'Device is not available')
+    if (params.androidUserId !== undefined && device.platform !== 'android')
+      throw new AutomationFault('INVALID_ARGUMENT', 'androidUserId requires an Android device')
     const tools = device.platform === 'harmony' ? harmony : device.platform === 'android' ? android :
       device.platform === 'ios' && device.transport === 'usb' ? iosUsb : undefined
     const handler = tools?.[name]
