@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Exercise electron-builder's real selection, metadata transforms and ASAR
 // writer without downloading Electron, native helpers or building installers.
-import { copyFile, cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { build } from 'vite'
 import { AsarPackager } from 'app-builder-lib/out/asar/asarUtil.js'
@@ -55,7 +55,6 @@ console.log('Isolated desktop stages', session)
 for (const [entry, configFile] of [['main', 'vite.main.ts'], ['preload', 'vite.preload.ts'], ['renderer', 'vite.config.ts']]) {
   await build({ configFile, logLevel: 'warn', build: { outDir: path.join(stage, entry) } })
 }
-await copyFile('LICENSES/AGPL-3.0.txt', path.join(stage, 'LICENSE'))
 await stageDesktopPackage(root, stage, manifest)
 npmRunner(process.env.npm_execpath, stage)('ci', '--omit=dev', '--no-audit', '--no-fund')
 if (process.argv.includes('--review-inputs')) {

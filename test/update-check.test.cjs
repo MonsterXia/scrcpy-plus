@@ -6,7 +6,9 @@ const { transformSync } = require('esbuild')
 const fs = require('node:fs')
 const vm = require('node:vm')
 
-function fixture(check, { platform = 'win32', arch = 'x64', packaged = true, download, installWindows } = {}) {
+// Keep the simulated release order stable when the real package version changes.
+const installedVersion = '1.0.5-dev.7'
+function fixture(check, { platform = 'win32', arch = 'x64', packaged = true, version = installedVersion, download, installWindows } = {}) {
   const states = [], opened = [], channels = []
   const autoUpdater = new EventEmitter()
   let checks = 0, action, closes = 0, cancellations = 0, focused = 0
@@ -39,7 +41,7 @@ function fixture(check, { platform = 'win32', arch = 'x64', packaged = true, dow
       if (id.endsWith('/ReleaseProvider')) return { getReleaseExecutor: () => ({}), beginReleaseCheck: beta => { channels.push(beta); return () => {} }, cancelReleaseChecks: () => cancellations++ }
       if (id === 'semver' || id === 'builder-util-runtime') return require(id)
       if (id === 'licia/isMac') return true
-      if (id.endsWith('package.json')) return require('../package.json')
+      if (id.endsWith('package.json')) return { ...require('../package.json'), version }
       throw new Error(`Unexpected import ${id}`)
     },
   })
@@ -49,7 +51,10 @@ function fixture(check, { platform = 'win32', arch = 'x64', packaged = true, dow
     checks: () => checks, closes: () => closes, cancellations: () => cancellations, focused: () => focused }
 }
 const flush = () => new Promise(resolve => setImmediate(resolve))
-const result = (available = false) => ({ isUpdateAvailable: available, updateInfo: { version: available ? '1.0.5-rc.1' : require('../package.json').version, tag: available ? 'v1.0.5-rc.1' : 'v1.0.4-dev.0' } })
+function result(available = false) {
+  const version = available ? '1.0.5-rc.1' : installedVersion
+  return { isUpdateAvailable: available, updateInfo: { version, tag: 'v' + version } }
+}
 const asset = url => ({ url, sha512: createHash('sha512').update('fixture').digest('base64'), size: 7 })
 const installable = (...files) => ({ ...result(true), updateInfo: { ...result(true).updateInfo, files } })
 const windowsInstaller = asset('Scrcpy-Plus-1.0.5-rc.1-win-x64.exe')
@@ -62,7 +67,7 @@ for (const [available, status] of [[false, 'upToDate'], [true, 'available']]) {
     assert.equal(f.states[0].status, 'checking', 'progress must appear before the network completes')
     resolve(result(available)); await flush()
     assert.equal(f.states.at(-1).status, status)
-    assert.equal(f.states.at(-1).latestVersion, available ? '1.0.5-rc.1' : require('../package.json').version)
+    assert.equal(f.states.at(-1).latestVersion, available ? '1.0.5-rc.1' : installedVersion)
     f.action('close'); await task
     assert.equal(f.closes(), 1)
   })
@@ -139,6 +144,15 @@ test('a newer but incompatible or staged-out release is not described as no newe
   const f = fixture(async () => ({ ...result(true), isUpdateAvailable: false }))
   const task = f.api.checkUpdate(); await flush()
   assert.equal(f.states.at(-1).status, 'unavailable')
+  f.action('close'); await task
+})
+
+test('an older release candidate leaves the installed stable version up to date', async () => {
+  const f = fixture(async () => ({ ...result(true), isUpdateAvailable: false }), { version: '1.0.5' })
+  const task = f.api.checkUpdate(); await flush()
+  assert.equal(f.states.at(-1).status, 'upToDate')
+  assert.equal(f.states.at(-1).currentVersion, '1.0.5')
+  assert.equal(f.states.at(-1).latestVersion, '1.0.5-rc.1')
   f.action('close'); await task
 })
 

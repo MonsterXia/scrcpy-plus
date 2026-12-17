@@ -1,10 +1,12 @@
 # 图像来源及授权范围
 
-2026-12-13，维护方确认[品牌母版](../../script/lib/app-icon-design.mjs)、正式图标、自有预览以及截图、测试图和设计证据中本项目有权授权的部分可按 [MIT](../../LICENSES/MIT.txt) 公开分发。保留 Scrcpy Plus 贡献者署名和许可文本。该授权不授予商标权，不涵盖第三方图案、字体、操作系统界面和组件本身。桌面组合应用仍适用[根许可](../../LICENSE)所述 AGPL-3.0。
+2026-12-13，维护方确认[品牌母版](../../script/lib/app-icon-design.mjs)、正式图标、自有预览以及截图、测试图和设计证据中本项目有权授权的部分可按 [MIT](../../LICENSES/MIT.txt) 公开分发。保留 Scrcpy Plus 贡献者署名和许可文本。该授权不授予商标权，不涵盖第三方图案、字体、操作系统界面和组件本身。桌面候选版和历史发行的许可范围见[声明](../../NOTICE.md)。
 
 [逐文件清单](evidence/image-inventory.tsv)记录[清理前的固定版本](https://github.com/MonsterXia/scrcpy-plus/tree/f872aef9978f3f7086d2eefa9dbec2b15465a5dc)中的路径、Git blob、处置和画面分类。基线共 318 项，包括 315 个常规图片文件、`Assets.car`、`icon.json` 和母版脚本。清理后共 105 项，其中常规图片 102 个。内嵌测试字节另列。此清单覆盖 Git 树及候选工作区的独立文件，不展开依赖包、源码归档和本机生成的安装包。
 
 2026-12-15，在上述固定版本之外新增 [WDA 的不透明图标](../../vendor/ios-wda/scrcpy-plus-1024.png)。它由同一品牌母版的浅色版本生成，源图摘要和两处编译输出见 [WDA 复验](wda-distribution-provenance.md#scrcpy-plus-名称与图标)。
+
+2026-12-17，复核 [#378](https://github.com/MonsterXia/scrcpy-plus/pull/378) 的[鸿蒙测试图标](../../test/device-apps/harmony/app_icon.svg)。该 SVG 只绘制圆角底和对勾，供 [SP Check 测试包](../../test/device-apps/build.py)使用。它和 [#379](https://github.com/MonsterXia/scrcpy-plus/pull/379) 的 WDA 图标按自有图像登记。[复查脚本](evidence/check-images.py)对这两项单独校验 Git blob，原基线和移除记录不变。共核对 107 项。
 
 ## 保留的 105 项
 

@@ -153,7 +153,7 @@ jobs:
       - name: Build distribution
         run: npm run build
       - name: Package Windows installer
-        run: npm run pack -- --no-publish
+        run: npm run pack:mit -- --no-publish
       - name: Verify package output
         run: |
           $pkg = Get-Content package.json -Raw | ConvertFrom-Json
@@ -235,7 +235,13 @@ jobs:
         # Only ad-hoc signing, no certificate or signing secrets in PR jobs.
         env:
           CSC_FOR_PULL_REQUEST: 'true'
-        run: npm run pack -- --no-publish --adhoc-sign
+        run: npm run pack:mit -- --no-publish --adhoc-sign
+      - name: Verify standalone CLI and MCP tarball
+        run: |
+          npm run check:automation-package
+          version=$(node -p 'require("./package.json").version')
+          npm pack ./dist/cli --pack-destination "release/$version"
+          node script/check-cli-notices.mjs "release/$version/scrcpy-plus-cli-$version.tgz"
       - name: Verify and stage dev.5 upgrade baseline
         if: github.event_name == 'workflow_dispatch' && inputs.verify_dev5_upgrade
         run: node script/prepare-dev5-upgrade.mjs

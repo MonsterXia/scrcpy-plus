@@ -90,7 +90,8 @@ const manifest = await fs.readJson('package.json')
 const candidate = flags.has('--mit-candidate')
 const publishRequested = flags.has('--publish')
 if (candidate && publishRequested) throw new Error('MIT candidate packages cannot be published')
-if (candidate || manifest.license === 'MIT') await checkInstallerLicense(staged)
+// An old or incomplete dist must not be able to opt out of the checks.
+await checkInstallerLicense(staged)
 
 const members = await harmonyMembers(workspace)
 await verifyStagedHarmonyResources(path.join(staged, 'resources'), members)

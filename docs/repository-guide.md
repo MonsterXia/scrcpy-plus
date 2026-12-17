@@ -43,7 +43,7 @@ scrcpy-plus/
 | `vendor/packages/hdckit/src/` | 该包的 `dist/`，保留公共与应用使用的内部导入路径 |
 | `vendor/packages/licia/src/*.{js,ts}` | 包根目录 CommonJS、声明与 Node/browser 索引。独立 TS 直接生成类型，遗留 JS 从类型片段生成。测试在包内 `test/`。 |
 | `vendor/packages/luna-*/src/` | 对应包的 `cjs/`、`esm/`、声明及 `luna-*.css`；各版本共享源码分别保留 |
-| `LICENSES/AGPL-3.0.txt`、三路生产图、发行依赖、各包原文及 `vendor/desktop-notices/` | `dist/LICENSE`、`dist/THIRD_PARTY_NOTICES.txt` 随包分发。[复核清单](maintenance/desktop-notices.md)在 `dist/desktop-audit/`，不进入 ASAR。 |
+| `LICENSES/MIT.txt`、Echo 的 `LICENSES/AGPL-3.0.txt`、三路生产图、发行依赖、各包原文及 `vendor/desktop-notices/` | `dist/LICENSE`、`dist/THIRD_PARTY_NOTICES.txt` 随包分发。[复核清单](maintenance/desktop-notices.md)在 `dist/desktop-audit/`，不进入 ASAR。 |
 
 依赖生成文件、`node_modules/`、`dist/`、`release/`、下载的 `resources/` 均不提交。修改原始文件和对应测试，再执行生成流程。`vendor/.build-stamp` 是开发服务器识别编译完成的内部标记，也不提交。
 
@@ -81,7 +81,7 @@ npm run pack -- --no-publish → 使用 dist/ → release/<version>/安装包
 
 ## 来源、更新与验证记录
 
-HDC、Licia 和 Luna 保留原作者与 MIT 许可证，应用保留 AGPL-3.0 及历史署名。应用发布 author/Windows CompanyName 为 MonsterXia，不替换第三方作者。共享目录的上游快照没有独立 LICENSE，该事实记录在 manifest 中，没有新增虚构授权。
+HDC、Licia 和 Luna 保留原作者与 MIT 许可证，桌面候选版的自有部分采用 MIT，随包保留 Echo 历史署名与 AGPL-3.0 正文。应用发布 author/Windows CompanyName 为 MonsterXia，不替换第三方作者。共享目录的上游快照没有独立 LICENSE，该事实记录在 manifest 中，没有新增虚构授权。
 
 `manifest.json` 的 `importedFiles` 对应原始快照，本地适配由 Git 提交记录，不把修改后的哈希冒充上游原件。Licia 的 `publishedFiles` 是原 npm 生成产物的历史哈希；源码、测试和规则参考保留在包内。更新规则见 [vendor README](../vendor/README.md)和 [Licia 维护说明](../vendor/packages/licia/MAINTENANCE.md)。
 

@@ -6,13 +6,13 @@ The [MIT License](LICENSE) is the primary license for Scrcpy Plus source. It app
 
 The MIT License also covers the original contributions by Zzzzzzzjk in MonsterXia/scrcpy-plus pull requests #87 and #109. See [contribution history and scope](docs/maintenance/external-contributions.md). The project's own icon design and artwork, and the original portions of design previews, screenshots and test images, are covered by MIT. No trademark rights are granted.
 
-The combined desktop application remains under [AGPL-3.0](LICENSES/AGPL-3.0.txt). The [desktop package](package.json) and its [lockfile](package-lock.json) describe that application. Echo by surunzi and other upstream materials are excluded from the project's MIT grant. Third-party code, forks, patches, binaries, certificates, artwork and other materials retain their own terms, including in files with multiple sources. Preserve applicable notices when redistributing. For a specific release, consult its accompanying licenses and notices.
+The [Scrcpy Plus 1.0.5 desktop candidate](docs/releases/1.0.5.md) uses the [MIT License](LICENSE) for original Scrcpy Plus work. The [desktop package](package.json) and its [lockfile](package-lock.json) describe that candidate. Echo by surunzi remains under [AGPL-3.0](LICENSES/AGPL-3.0.txt). The MIT grant excludes upstream materials. Third-party code, forks, patches, binaries, certificates, artwork and other materials retain their own terms, including in files with multiple sources. Preserve applicable notices when redistributing. Earlier releases, including 1.0.5 development builds, retain the licenses shipped with them.
 
 ## 源码与桌面发行
 
 [MIT](LICENSE) 是 Scrcpy Plus 的源码主许可，覆盖本项目有权授权的原创代码、测试、构建脚本和文档，包括独立 CLI/MCP 实现与 iOS 签名器主包。[Zzzzzzzjk 在 #87 和 #109 中的原创贡献](docs/maintenance/external-contributions.md)也按 MIT 授权。图标母版、正式图标、设计预览、截图及测试图中的自有部分适用 MIT。该许可不授予商标权。
 
-桌面组合应用仍按 [AGPL-3.0](LICENSES/AGPL-3.0.txt) 分发，根目录的包元数据和锁文件描述该应用。surunzi 的 Echo 及其他上游材料不在本项目的 MIT 授权范围内。第三方代码、分支、补丁、二进制文件、证书和图像等保留各自条款，同一文件混合多个来源时也按相应来源区分。再分发时请保留适用的声明，具体版本请查阅随附的许可和声明。
+[1.0.5 桌面候选版](docs/releases/1.0.5.md)以 [MIT](LICENSE) 为主许可，覆盖 Scrcpy Plus 自有部分。[包元数据](package.json)和[锁文件](package-lock.json)描述该候选版。surunzi 的 Echo 保留 [AGPL-3.0](LICENSES/AGPL-3.0.txt) 许可。项目的 MIT 授权不包含这些上游材料。第三方代码、分支、补丁、二进制文件、证书和图像等保留各自条款，同一文件混合多个来源时也按相应来源区分。再分发时请保留适用的声明。历史版本（含已发布的 1.0.5 开发预发布）沿用各自的随包许可。
 
 ## Component index · 组件索引
 

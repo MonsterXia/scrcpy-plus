@@ -35,6 +35,9 @@ export async function readDesktopManifest(projectDirectory) {
 export async function stageDesktopPackage(projectDirectory, distributionDirectory, manifest) {
   const lock = await fs.readJson(path.join(projectDirectory, 'package-lock.json'))
   const root = lock.packages?.['']
+  if (manifest.license !== 'MIT' || root?.license !== 'MIT') {
+    throw new Error('Desktop package license must be MIT in both the manifest and the lock')
+  }
   if (!root || root.name !== manifest.name || root.version !== manifest.version ||
       !isDeepStrictEqual(root.dependencies, manifest.dependencies) ||
       root.devDependencies?.electron !== manifest.devDependencies.electron) {
@@ -43,6 +46,8 @@ export async function stageDesktopPackage(projectDirectory, distributionDirector
   // Keep the reviewed package resolutions and describe the staged entry point
   // with only the development dependency that electron-builder reads.
   root.devDependencies = manifest.devDependencies
+  // Both the full build and the isolated ASAR audit use this stage.
+  await fs.copyFile(path.join(projectDirectory, 'LICENSES/MIT.txt'), path.join(distributionDirectory, 'LICENSE'))
   await fs.writeJson(path.join(distributionDirectory, 'package.json'), manifest, { spaces: 2 })
   await fs.writeJson(path.join(distributionDirectory, 'package-lock.json'), lock, { spaces: 2 })
 }

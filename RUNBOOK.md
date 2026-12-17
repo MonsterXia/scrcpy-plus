@@ -1,5 +1,11 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 1.0.5 桌面 MIT 候选版（2026-12-17）
+
+[发行说明草稿](docs/releases/1.0.5.md)以 `59eb7731` 为功能基线。自有部分采用 MIT。桌面元数据、完整构建与隔离 ASAR 使用同一份许可正文。Echo 的 AGPL 正文和署名随第三方声明保留，历史版本条款不变。
+
+[本地候选核对](docs/maintenance/mit-runbook.md#105-候选核对)已覆盖 macOS arm64 临时签名 DMG、ZIP、CLI tgz 和 WDA。下一步在独立 PR 核对最新提交的 Codex 审查、Windows x64 与 macOS arm64 打包和安装启动结果。本轮不合入、不发布。[正式成品验收](docs/maintenance/mit-runbook.md#mit-发行收口)另行登记。
+
 ## 三平台功能回归（2026-12-17）
 
 [Android 与鸿蒙投屏保持亮屏](docs/maintenance/device-regression-2026-12-17.md#android-与鸿蒙投屏保持亮屏)已在 USB 真机上验证。Android 接电时由 scrcpy 管理亮屏，关闭后已核对接电策略恢复。鸿蒙使用临时计时心跳，静置投屏 350 秒仍亮屏，停投后心跳停止。两台手机均已确认停止投屏后自行熄屏。两端保留设置中的休眠时长，不模拟输入。后续需关注其他鸿蒙固件的命令支持和异常断开时的恢复。
@@ -18,7 +24,7 @@
 
 ## MIT 主许可迁移（2026-12-15）
 
-**源码主许可为 [MIT](LICENSE)，桌面组合应用仍按 [AGPL-3.0](LICENSES/AGPL-3.0.txt) 分发。** [根目录声明](NOTICE.md)列出自有实现、[两批外部原创贡献](docs/maintenance/external-contributions.md)、图像与商标的授权范围，以及 Echo 等上游材料和第三方组件的适用条款。
+**截至 12 月 15 日，源码主许可为 [MIT](LICENSE)，当时的桌面组合应用按 [AGPL-3.0](LICENSES/AGPL-3.0.txt) 分发。** [根目录声明](NOTICE.md)列出自有实现、[两批外部原创贡献](docs/maintenance/external-contributions.md)、图像与商标的授权范围，以及 Echo 等上游材料和第三方组件的适用条款。
 
 | 里程碑 | 本轮已验证 | 下一步 |
 | --- | --- | --- |

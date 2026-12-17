@@ -22,7 +22,7 @@ async function fixture(t, target = 'win32-x64') {
   t.after(() => asar.uncache(archive))
   const binding = usb + '/prebuilds/' + (target === 'win32-x64' ? 'win32-x64' : 'darwin-x64+arm64') + '/node.napi.node'
   const packages = {
-    '': { name: 'example', version: '1.0.0', dependencies: { usb: '2.19.1' } },
+    '': { name: 'example', version: '1.0.0', license: 'MIT', dependencies: { usb: '2.19.1' } },
     [usb]: { name: 'usb', version: '2.19.1', dependencies: { '@sample/helper': '2.0.0' } },
     [nested]: { name: '@sample/helper', version: '2.0.0' },
   }
@@ -44,7 +44,7 @@ async function fixture(t, target = 'win32-x64') {
     await mkdir(path.dirname(dest), { recursive: true })
     await writeFile(dest, text)
   }
-  await write(root, 'LICENSES/AGPL-3.0.txt', files.LICENSE)
+  await write(root, 'LICENSES/MIT.txt', files.LICENSE)
   await write(root, 'package-lock.json', JSON.stringify({ packages }))
   for (const [file, text] of Object.entries(files)) await write(stage, file, text)
   for (const [directory, pkg] of Object.entries(packages)) {
@@ -122,6 +122,15 @@ test('ASAR rejects matching changes in the stage and package against the origina
   await f.stageFile(metadata, f.files[metadata])
   await f.pack()
   await assert.rejects(f.inspect(), /Unexpected staged @sample\/helper@3.0.0.*expected 2.0.0/)
+})
+
+test('ASAR rejects a stale desktop declaration even if staging and the installed manifest agree', async t => {
+  const f = await fixture(t)
+  const pkg = JSON.parse(f.files['package.json'])
+  f.files['package.json'] = JSON.stringify({ ...pkg, license: 'AGPL-3.0' })
+  await f.stageFile('package.json', f.files['package.json'])
+  await f.pack()
+  await assert.rejects(f.inspect(), /Desktop package license/)
 })
 
 test('ASAR checks the unpacked tree in both directions and rejects misplaced files', async t => {

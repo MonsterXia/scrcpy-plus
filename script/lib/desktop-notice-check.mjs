@@ -41,6 +41,11 @@ export function verifySections(notices, records) {
 async function verifyCredits(root, target, notices) {
   const original = file => readFile(path.join(root, file), 'utf8')
   const sections = notices.split(separator)
+  assert.ok(sections[0].startsWith('Scrcpy Plus desktop application — MIT\n') &&
+    sections[0].includes('The accompanying LICENSE covers original Scrcpy Plus work.') &&
+    sections[0].includes('Third-party materials retain their own terms.') &&
+    sections[0].includes('Earlier releases retain the licenses distributed with them.') &&
+    !notices.includes('The desktop distribution remains under AGPL-3.0'), 'Desktop license notice missing or inconsistent')
   const implementation = sections.filter(part => part.includes('Scrcpy Plus shared Electron preload'))
   assert.equal(implementation.length, 1, 'Missing or duplicate implementation credits')
   const mit = await original('LICENSES/MIT.txt')
@@ -49,8 +54,10 @@ async function verifyCredits(root, target, notices) {
     'Third-party materials in these pull requests retain their own terms.']) {
     assert.ok(implementation[0].includes(text), 'Missing Scrcpy Plus MIT credit: ' + text.slice(0, 64))
   }
-  assert.ok(notices.includes('Echo by surunzi (AGPL-3.0)') &&
-    notices.includes('https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b'), 'Echo attribution missing')
+  const echo = sections.filter(part => part.startsWith('Historical attribution — Echo by surunzi (AGPL-3.0)\n'))
+  const agpl = await original('LICENSES/AGPL-3.0.txt')
+  assert.ok(echo.length === 1 && echo[0].includes('https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b') &&
+    agpl.trim() && echo[0].includes(agpl), 'Echo attribution or original license missing')
   for (const item of readJson(root, 'vendor/manifest.json').sharedSources) {
     assert.ok(notices.includes(item.path + '\n' + item.repository + '\nSource commit: ' + item.commit + '\n' + item.license),
       'Shared source attribution missing: ' + item.path)
@@ -149,6 +156,8 @@ async function copyInventory(root, stage, target, resources) {
 }
 
 export async function checkDesktopNotices({ root, stage, target, resources, isolated = false }) {
+  const license = await readFile(path.join(root, 'LICENSES/MIT.txt'))
+  assert.ok(license.length && (await readFile(path.join(stage, 'LICENSE'))).equals(license), 'Staged desktop LICENSE must match MIT')
   const inventory = await desktopInventory(root, stage, target)
   const records = desktopMaterials(root, stage, inventory)
   verifyMaterials(root, records)

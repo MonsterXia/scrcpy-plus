@@ -2,6 +2,12 @@
 
 开发预发布的变更、构建来源与验证证据集中见[预发布记录](docs/releases/prereleases.md)。
 
+## 1.0.5（发行候选，尚未发布）
+
+- Scrcpy Harmony 更名为 Scrcpy Plus，增加 Android、鸿蒙和 USB iPhone 多设备投屏，以及独立 CLI/MCP。支持 Windows x64 与 macOS arm64。
+- Android 和鸿蒙投屏期间可保持亮屏。修复 iPhone 连续转屏时的输入错位与长时间投屏连接泄漏，支持断线自动恢复。
+- 桌面候选版以 [MIT](LICENSE) 为主许可，限 Scrcpy Plus 自有部分。Echo、其他第三方材料和历史版本保留原条款。见[升级和许可说明](docs/releases/1.0.5.md)与[发行验收清单](docs/maintenance/mit-runbook.md#mit-发行收口)。
+
 ## 1.0.4（正式版）
 
 2026-10-31 20:06:57（UTC+8）已公开 [v1.0.4](https://github.com/MonsterXia/scrcpy-harmony/releases/tag/v1.0.4) 并设为 Latest。三平台安装启动、两条直接升级路径、公开前后实际更新检查及 14 附件重新下载核验通过；完整来源与限制见[发布记录](docs/releases/1.0.4.md)。发布当时保留旧版和预发布。

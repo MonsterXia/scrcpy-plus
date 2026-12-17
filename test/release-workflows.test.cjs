@@ -46,6 +46,16 @@ test('desktop builds restore only the optional HDC cache before verified initial
   }
 })
 
+test('PR installers use the non-publishing MIT preflight and verify the CLI tarball', () => {
+  const jobs = workflow('ci').jobs
+  const win = jobs['windows-package'].steps
+  const mac = jobs['macos-package'].steps
+  assert.equal(byName(win, 'Package Windows installer').run, 'npm run pack:mit -- --no-publish')
+  assert.equal(byName(mac, 'Package macOS disk image').run, 'npm run pack:mit -- --no-publish --adhoc-sign')
+  const cli = byName(mac, 'Verify standalone CLI and MCP tarball').run
+  assert.match(cli, /npm run check:automation-package[\s\S]+npm pack .\/dist\/cli[\s\S]+node script\/check-cli-notices\.mjs/)
+})
+
 test('CI and release share the Xcode 27.2 Runner and check the IPA before upload', () => {
   for (const name of ['ci', 'build']) {
     assert.equal(workflow(name).jobs['ios-wda'].uses, './.github/workflows/ios-wda-artifact.yml')
