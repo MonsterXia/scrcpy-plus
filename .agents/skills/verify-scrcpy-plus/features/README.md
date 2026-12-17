@@ -1,0 +1,29 @@
+# Scrcpy Plus 桌面验证地图
+
+先完成 [Launch](../SKILL.md#launch)。下表是已覆盖的用户入口和验收范围。每条命令从仓库根目录运行，单次执行覆盖对应文件列出的所有入口。
+
+## Baseline preconditions
+
+- 使用当前构建和独立空配置。每次启动都须通过同实例的只读 Doctor 检查。
+- `appearance` 使用空设备列表。`overview` 和 `mirrors` 提供 Pixel fixture、iPhone fixture、Locked fixture，前两台可用，第三台待授权。
+- 无需账号或真机。投屏会话仅在 `mirrors` 进程内模拟。不得将这些结果外推到 USB、视频帧、控制或原生窗口排列。
+
+## Features
+
+| 功能 | 从哪里进入 | 命令 |
+| --- | --- | --- |
+| [外观和重启恢复](appearance.md) | 侧栏设置、概览空状态的设置按钮 | `npm run verify:desktop -- appearance` |
+| [设备概览](overview.md) | 侧栏概览、设备选择器和当前设备刷新 | `npm run verify:desktop -- overview` |
+| [多端投屏](mirrors.md) | 默认页和侧栏多端投屏，单行启动和批量启动 | `npm run verify:desktop -- mirrors` |
+
+## Driving conventions
+
+通过窗口中的按钮、下拉框和复选框操作。先限定当前面板，再按可访问名称、设备键和动作定位。等待明确的可见状态与读取结果。复现时保留整条顺序，每次新命令都会创建新配置。
+
+## Proof and skip reporting
+
+记录命令、入口、证据目录、实际观察、退出码和模拟范围。逐步核对 `report.json`、截图和无障碍快照，写入操作另核对持久化字段或模拟端收到的请求。清理后再次确认文件可读。前提缺失或路径无法操作即报告该路径失败，将原因写入对应的 `Gotchas`。未执行的入口标为未验证。
+
+## Feature entry contract
+
+新增功能时保留 H1 和一句用户行为说明，依次写 `Sub-features`、`How to get to it (user POV)`、`Driving it with Playwright`、`Gotchas` 四个二级标题。驱动部分先列前提，再列可直接运行的命令、每个入口的操作和可观察结果。

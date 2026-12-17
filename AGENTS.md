@@ -8,6 +8,8 @@
 
 skill 提供代码导航与按需参考资料。先定位相关模块，再核对当前源码；无需每次重新遍历全仓库。如果客户端未将仓库 skill 列入技能列表，直接读取上述文件即可。
 
+仓库技能统一放在 `.agents/skills/`。验证桌面功能时读[桌面验证技能](.agents/skills/verify-scrcpy-plus/SKILL.md)，操作真机时读[设备自动化技能](.agents/skills/scrcpy-plus-automation/SKILL.md)和[三端测试指南](test/device-regression/README.md)。测试程序在 `test/device-apps/`，本机配置、安装包和证据放在已忽略的 `.device-regression/`。
+
 开发或审查桌面端弹窗、确认框、详情抽屉和弹窗底部操作时，先读项目 skill 的[通用 UI 样式规范](.agents/skills/scrcpy-plus-project/references/ui-style.md)，从对应公共组件开始。
 
 分阶段维护任务以 [RUNBOOK.md](RUNBOOK.md) 为入口，来源与归档索引见 [docs/maintenance/SOURCES.md](docs/maintenance/SOURCES.md)。完成任务时同步更新状态、验证证据和下一步；未验证事项不得标为完成。

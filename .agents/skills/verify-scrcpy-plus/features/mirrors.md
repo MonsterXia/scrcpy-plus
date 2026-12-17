@@ -1,0 +1,34 @@
+# 多端投屏
+
+用户可以在多端投屏页单独启动一台设备或批量启动多台设备，切换会话布局并逐台停止。
+
+## Sub-features
+
+- `mirrors-authorization` 待授权设备不能勾选或启动。
+- `mirrors-single` 在一行内启动、查看连接状态并停止。
+- `mirrors-selected` 勾选两台可用设备，一次启动两台。
+- `mirrors-layout` 在合并和独立窗口间切换，停止所有会话后禁用布局按钮。
+
+## How to get to it (user POV)
+
+新配置默认打开「多端投屏」。从其他页面可点击侧栏顶部的「多端投屏」返回。可直接点击设备行的「开始投屏」，也可先勾选设备再用列表下方的「启动所选」。
+
+## Driving it with Playwright
+
+Preconditions:
+
+- `Pixel fixture` 和 `iPhone fixture` 可用，`Locked fixture` 待授权。初始没有选中设备或活动会话。此流程使用模拟的会话服务。
+
+运行 `npm run verify:desktop -- mirrors`，依次检查以下步骤。
+
+- **默认页**　在 `#panel-devices[aria-hidden="false"]` 内检查 `[data-device-row="android:locked"]`，应显示「待授权」，行内复选框与启动按钮禁用。未勾选时 `[data-action="start-selected"]` 也应禁用。
+- **单台启动和停止**　点击 `[data-device-row="android:pixel"] [data-action="start-device"]`。`single` 应显示 Pixel 从可用列表移到 `[data-session-row="android:pixel"]` 并显示已连接。在该行点击 `[data-action="stop"]`，`single-stopped` 中 Pixel 回到可用列表。
+- **侧栏返回和批量启动**　先点击 `[data-navigation="overview"]`，再点 `[data-navigation="devices"]`。在 `android:pixel` 和 `ios:0123456789abcdef` 两个设备行分别对 checkbox 执行 `check()`。`selected` 应显示选中 2 台。点击 `[data-action="start-selected"]`，`batch` 应只出现这两台已连接的会话。
+- **切换布局**　依次点击 `[data-layout="merged"]` 和 `[data-layout="independent"]`。对应截图和无障碍快照应显示选中按钮切换，`aria-pressed` 为 `true`，`audit.commands` 记录相同的布局请求。
+- **逐台停止**　在 iPhone 和 Pixel 会话行依次点击 `[data-action="stop"]`。`stopped` 中活动会话归零，两个布局按钮和批量按钮禁用。核对报告中的启动、布局和停止请求，没有向待授权设备发出启动请求。
+
+## Gotchas
+
+- 设备有相同操作按钮，用设备键限定行。启动后从 `data-session-row` 定位，停止后回到 `data-device-row`。
+- 缺少待授权或可用设备、只启动一台、出现错误提示或请求不匹配都算失败。
+- 此流程只证明主窗口和会话请求。真机连接、首帧、触控、真实投屏窗口的合并与拆分仍需单独验证。

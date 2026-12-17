@@ -37,8 +37,24 @@
 - [iPhone 路由和坐标](../../test/plus-ios-mirror.test.cjs)、[输入排队与确认](../../test/automation-controller.test.cjs)、[截图生命周期](../../test/automation-frame-source.test.cjs)、[合并与并排](../../test/plus-mirror-modes.test.cjs)。
 - 执行 `npm test`、`npm run check:types`、`node_modules/.bin/tsc -b tsconfig.node.json`、`npm run lint`。完整构建后运行 `npm run check:desktop-notices` 和 `npm run check:automation-package`。用独立证据目录分别运行 `node script/check-ios-ui.mjs <目录>` 和 `node script/check-plus-ui.mjs <目录>`。
 
-## 收尾
+## 原始真机复验收尾
 
 Android 和 iPhone 上的临时应用均已卸载，相关进程和 IPA 暂存为零。鸿蒙原版样本已恢复安装并保持未运行，按授权丢弃的样本数据未还原。三台设备的应用标识清单与起点相同。Android 和 iPhone 的转发状态与起点一致，鸿蒙退出前仅有桌面控制服务转发，未留下测试网页转发。
 
 三次客户端退出后投屏租约均为零，原设备选择和面板已复原，WDA 安装与签名绑定保留。未全局停止 iOS 系统广播。测试安装包、临时 macOS 制品和校验文件已移除。日志、屏幕和设备身份信息不随源码提交。本轮真机结果限于上述设备和场景，正式签名发行需单独验收。
+
+## 跨机器复用验证
+
+在 `44918898` 上增加[三端测试应用和运行步骤](../../test/device-regression/README.md)。从暂存区导出到含中文和空格的新目录，使用本机已有的运行资源、依赖缓存和构建工具。独立执行 `npm ci --offline`、构建、CLI 打包、桌面第三方清单检查、[桌面验证技能](../../.agents/skills/verify-scrcpy-plus/SKILL.md)四个场景和[鸿蒙双窗口模拟](../../script/check-harmony-mirror.mjs)。重新生成两个 APK、一个 IPA、两个 HAP，各验证一次无签名和本机开发签名构建。验证环境为同一台 macOS arm64 主机，未在另一台物理电脑上重复。
+
+首轮独立副本三机联测通过 39 步。小米未提供单独清缓存能力，该步跳过。此轮包含移除、恢复旧鸿蒙样本两步。按后续清理要求，已卸载旧样本并确认应用清单中无残留，旧工程移至废纸篓。单独保留开发签名配置和原位置的签名材料。现行脚本不再依赖旧工程，也不会覆盖已有应用。
+
+最终副本中 `npm test` 的 Node 用例通过 3072 项，失败 0 项，6 项 Windows 用例跳过。包括 [19 项回归工具测试](../../test/device-regression.test.cjs)，覆盖授权范围、包校验、设备清单、输入坐标、布局和 DOM 断言、标记及清理失败。Licia 两种路径各通过 606 项、保留 4 项外部依赖排除。类型检查、ESLint、国际化、两套中英文 Electron 界面检查和 CLI 离线安装后的 44 项工具清单均通过。
+
+整理过程中两次在退出 Electron 时观察到 `usb_bindings.node` 异常终止。恢复原选中设备会触发概览读取。脚本改为等待这次读取结束，连续四次从鸿蒙切回 Android 并退出均正常。也观察到投屏释放返回 `OUTCOME_UNKNOWN`，脚本保留原始失败，清理时只读核实已发送的释放操作，不重复发出。没有据此认定原生 USB 模块或后端超时已修复。
+
+一次鸿蒙投屏释放未确认后，USB 拔插没有恢复界面读取。桌面显示尺寸查询正常，同一测试页的 `Captures.captureLayout` 约 10 秒超时。取得单独授权后关闭桌面客户端，确认唯一的测试设备、进程启动时间、零控制连接和无原生投屏，通过项目的 [ControlRecovery](../../src/main/lib/hdc/controlRecovery.ts) 核对并停止已记录的进程，重新启动 UITest，复验布局和数据标记通过。未将这一恢复操作写入常规回归脚本。
+
+单独运行 `npm run verify:devices -- --run --platform harmony --replug`，17 步均通过。脚本展开投屏工具栏，取得更新后的 JPEG 状态后才提示拔插。实测设备先消失后重新出现，旧会话已停止，同一桌面进程中重新申请到不同会话，新画面连续更新且点按计数增加一次。MCP 卸载后应用行自动消失，设备清单恢复，租约归零，桌面正常退出。这次使用专用 SP Check，未再安装旧样本。
+
+**去掉旧样本流程后，最终三机联测 37 步通过、1 步跳过、0 步失败。** 使用独立副本和本机私有配置运行 `npm run verify:devices -- --run`。先前小米有一次安装未确认，核对没有新增应用后才重新开始。最终完成两端升级与清数据、鸿蒙单独清缓存、Android 与鸿蒙的 CLI 和 MCP 网页、iPhone 两个横屏方向及键盘、双机和三机并排、桌面概览、遥控与卸载刷新。小米不支持单独清缓存，报告记录跳过。三台的全部应用和用户应用标识清单分别与起点一致，未留下测试包或本轮投屏租约，工作区恢复后客户端正常退出。

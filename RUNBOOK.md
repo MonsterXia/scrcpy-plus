@@ -4,6 +4,8 @@
 
 基于 `9f358cc4` 的本地修复已通过 [10 项真机复验](docs/maintenance/device-regression-2026-12-17.md)，覆盖 Android、鸿蒙和 USB iPhone。鸿蒙拔插后需重新申请投屏，桌面进程可以保持运行。另记录了 iPhone Broadcast 中断，下一步在复现时核对 Runner 退出原因。本轮未进行 Windows 实机或正式发行物验收。
 
+修复提交为 `44918898`。[桌面验证技能](.agents/skills/verify-scrcpy-plus/SKILL.md)和[三端回归指南](test/device-regression/README.md)提供独立入口。新环境可先运行 `npm run verify:devices -- --plan`。真机统一使用仓库内的 SP Check，安装前必须确认测试包名空闲。签名配置、生成包和证据仅在本机保留。[最终三机联测](docs/maintenance/device-regression-2026-12-17.md#跨机器复用验证)通过 37 步，小米单独清缓存因设备不支持跳过。鸿蒙真机 JPEG 拔插专项 17 步均通过。后续继续观察 USB 设备读取未结束时的退出行为和投屏释放超时。
+
 ## MIT 主许可迁移（2026-12-15）
 
 **源码主许可为 [MIT](LICENSE)，桌面组合应用仍按 [AGPL-3.0](LICENSES/AGPL-3.0.txt) 分发。** [根目录声明](NOTICE.md)列出自有实现、[两批外部原创贡献](docs/maintenance/external-contributions.md)、图像与商标的授权范围，以及 Echo 等上游材料和第三方组件的适用条款。

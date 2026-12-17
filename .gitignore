@@ -22,3 +22,7 @@ native/ios-device/__pycache__/
 build/ios-provisioning/
 build/ios-wda-input/
 build/loading-preview/
+
+# Local fixture packages, device selection, test reports and signing inputs
+/.device-regression/
+/test/device-apps/__pycache__/

@@ -131,6 +131,8 @@ React 页面使用 preload 注入的全局 `main`，经 Electron IPC 调用主�
 | `npm start` 缺少 main 文件 / 开发页面空白 | 等待 `npm run dev` 首次编译成功，检查 8080 端口、preload 编译和终端错误 |
 | macOS 打包证书路径错误 | 检查是否遗留空 `CSC_LINK`；没有凭据的验证不要填写空证书路径，非空真实签名配置按自身发布流程保留 |
 
+桌面构建完成后可运行 `npm run verify:desktop`，四个场景使用隔离配置与模拟设备。三端测试程序的 SDK、签名和设备预检见[真机回归指南](../test/device-regression/README.md)。`npm run verify:devices -- --plan` 可在没有 SDK 和手机时查看计划。
+
 `npm test` 无需真机：应用回归替换设备等外部边界，Licia 测试运行本地生成模块并使用临时目录夹具。lint 检查源码，Vite 成功只表示构建通过，均不能替代真机投屏、输入和连接验收；项目没有独立 `typecheck` script。
 
 PR 和 `master` push 的 CI 会检查整次变更。若只改根目录的项目说明、`docs/` 内的 Markdown 或截图、项目开发 skill 的 Markdown，只运行轻量文档检查（`git diff --check`，允许 Markdown 行尾换行空格）。具体路径见[分类脚本](../script/check-ci-docs.sh)。随 CLI 分发的自动化 skill、原生组件 README 和升级验收使用的 JSON 都走常规验证。

@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: MIT
+import { createRequire } from 'node:module'
+import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { _electron } from 'playwright-core'
+import { closeOwnedApplication } from './lib/live-probe-lifecycle.mjs'
+import { check, loadPackages, local, options, root, targets } from '../test/device-regression/config.mjs'
+import { createClient } from '../test/device-regression/client.mjs'
+import { Device } from '../test/device-regression/device.mjs'
+import { steps, summary, withCleanup } from '../test/device-regression/result.mjs'
+import { until } from '../test/device-regression/observations.mjs'
+
+const require = createRequire(import.meta.url)
+const usage = `npm run verify:devices -- [--platform android|ios|harmony] [--config FILE]
+  --plan      Show coverage without starting Electron or accessing devices
+  --list      Print connected device keys locally for configuration
+  (default)   Check selected devices, CLI, MCP and inventories without device writes
+  --run       Install, operate and uninstall only the selected SP Check fixtures
+  --replug    With --run, pause for a physical Harmony USB disconnect/reconnect
+See test/device-regression/README.md. Use dedicated, unlocked test devices only.`
+
+async function readConfig(flags) {
+  try {
+    return JSON.parse(await readFile(flags.config, 'utf8'))
+  } catch (e) {
+    if (flags.list && e.code === 'ENOENT') return {}
+    throw Error('Provide a valid local.json. See test/device-regression/README.md')
+  }
+}
+
+async function desktop(config, scratch, step, execute) {
+  if (config.profile) check(path.isAbsolute(config.profile), 'Use an absolute test profile path')
+  if (config.app) check(path.isAbsolute(config.app), 'Use an absolute executable path')
+  const profile = config.profile || path.join(scratch, 'profile')
+  const env = { ...process.env, SCRCPY_PLUS_PROFILE: profile }
+  delete env.ELECTRON_RUN_AS_NODE
+  const app = await _electron.launch({
+    executablePath: config.app || require('electron'), args: config.app ? [] : [root],
+    cwd: root, env, timeout: 30000,
+  })
+  const child = app.process()
+  await withCleanup(async () => {
+    const page = await app.firstWindow({ timeout: 20000 })
+    page.setDefaultTimeout(15000)
+    await page.locator('[data-workspace] [data-action="settings"]:enabled').waitFor()
+    const actual = await app.evaluate(({ app }) => ({
+      pid: process.pid, profile: app.getPath('userData'), version: app.getVersion(),
+    }))
+    check(actual.version === require('../package.json').version &&
+      await realpath(actual.profile) === await realpath(profile), 'Unexpected desktop profile or version')
+    const client = createClient(profile, scratch)
+    await withCleanup(async () => {
+      const status = await client.cli('doctor')
+      check(status.pid === actual.pid && status.ready && status.instanceId, 'Wrong CLI instance')
+      await client.connect()
+      client.sameInstance = async () => {
+        const peer = await client.tool('doctor')
+        check(peer.ready && peer.pid === actual.pid && peer.instanceId === status.instanceId,
+          'Desktop restarted or wrong MCP instance')
+      }
+      await client.sameInstance()
+      await execute({ app, page, client, profile })
+    }, client.close)
+  }, () => step('desktop shutdown', async () => {
+    await closeOwnedApplication(app)
+    check(child.exitCode === 0, 'Abnormal Electron shutdown (' + (child.signalCode ?? child.exitCode) + ')')
+  }))
+}
+
+async function main() {
+  const flags = options(process.argv.slice(2))
+  if (flags.help) return console.log(usage)
+  if (flags.plan) {
+    console.log('Offline plan only. No device checks performed.')
+    for (const p of flags.selected) {
+      console.log(p, 'install / launch / tap / frames / uninstall / inventory')
+      console.log(p, p === 'ios' ? 'rotation / swipe / scroll / text and keys' :
+        'upgrade / cache when supported / data / CLI and MCP WebViews')
+      console.log(p, { android: 'overview', harmony: 'remote / application panel', ios: 'WDA required' }[p])
+    }
+    if (flags.selected.length > 1) console.log('multi-device mirror layout')
+    return
+  }
+  const config = await readConfig(flags)
+  const selected = flags.list ? [] : targets(config, flags.platform)
+  check(!flags.replug || selected.some(t => t.platform === 'harmony'), 'Configure a Harmony test device')
+  const packages = new Map()
+  if (flags.run) {
+    for (const t of selected) packages.set(t.key, await loadPackages(t))
+  }
+  const needed = ['cli/index.cjs', 'cli/mcp.cjs']
+  if (!config.app) needed.push('main/index.js', 'preload/index.js', 'renderer/index.html', 'resources/hdc')
+  for (const item of needed) {
+    await access(path.join(root, 'dist', item)).catch(() => {
+      throw Error('Missing dist/' + item + '. Run npm run build and npm run build:cli')
+    })
+  }
+  const scratch = await mkdtemp(path.join(await realpath(tmpdir()), 'sp-regression-'))
+  const report = { started: new Date(), mode: flags.run ? 'live' : flags.list ? 'list' : 'preflight',
+    platforms: selected.map(t => t.platform), steps: [], passed: false }
+  const step = steps(report)
+  try {
+    await withCleanup(() => desktop(config, scratch, step, async context => {
+      const { client } = context
+      if (flags.list) {
+        const inventory = await client.cli('devices.list')
+        for (const d of inventory.devices) {
+          if (flags.selected.includes(d.platform)) console.log(d.platform, d.state, JSON.stringify(d.key))
+        }
+        check(!inventory.errors.some(e => flags.selected.includes(e.platform)), 'Device discovery failed')
+        return
+      }
+      const devices = selected.map(t => new Device(t, packages.get(t.key), client))
+      await until(async () => {
+        const { devices: found } = await client.cli('devices.list')
+        return devices.every(d => found.some(row => row.key === d.device && row.state === 'ready'))
+      }, 'selected devices', 25000, 900)
+      for (const d of devices) {
+        await step(d.platform + ' preflight', () => d.preflight())
+      }
+      check(!(await client.cli('sessions.list')).some(s => s.state !== 'stopped'),
+        'Use an idle dedicated desktop')
+      if (!flags.run) return
+      const { run } = await import('../test/device-regression/runner.mjs')
+      await run({ ...context, devices, step, replug: flags.replug })
+    }), () => rm(scratch, { force: true, recursive: true, maxRetries: 5 }))
+    report.passed = true
+  } catch (error) {
+    report.errors = summary(error)
+    throw error
+  } finally {
+    if (!flags.list) {
+      const dir = path.join(local, 'reports')
+      await mkdir(dir, { recursive: true, mode: 0o700 })
+      const file = path.join(await mkdtemp(path.join(dir, report.mode + '-')), 'report.json')
+      await writeFile(file, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 })
+      console.log('Report:', path.relative(root, file))
+    }
+  }
+  if (!flags.list) console.log(flags.run ? 'PASS live run and cleanup' : 'Preflight OK. No device writes requested.')
+}
+
+main().catch(error => {
+  function show(e) {
+    console.error(e.message)
+    if (e instanceof AggregateError) e.errors.forEach(show)
+  }
+  console.error('Verification stopped')
+  show(error)
+  process.exitCode = 1
+})
