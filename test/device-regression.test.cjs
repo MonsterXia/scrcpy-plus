@@ -2,7 +2,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
-const { execFileSync } = require('node:child_process')
+const { execFileSync, spawnSync } = require('node:child_process')
 const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
@@ -544,6 +544,40 @@ test('an unconfirmed rotation does not trigger an automatic input retry', async 
   await assert.rejects(phone.input('tap', { frame: 'current', x: 8, y: 4 }, { rotation: true }), /unknown/)
   assert.deepEqual(writes, ['input.tap'])
 })
+
+test('cancellation ignores piped input and removes its signal listeners', async () => {
+  const { watchCancellation } = await load('result')
+  const input = new (require('node:stream').PassThrough)()
+  const listeners = () => ['SIGINT', 'SIGTERM'].map(signal => process.listenerCount(signal))
+  const before = listeners()
+  const close = watchCancellation({ cancel: () => assert.fail('unexpected cancellation') }, input)
+  try {
+    input.end('q\n')
+    assert.equal(input.listenerCount('data'), 0)
+    assert.deepEqual(listeners(), before.map(n => n + 1))
+  } finally { close() }
+  assert.deepEqual(listeners(), before)
+})
+
+for (const mode of ['interactive', 'interrupt']) {
+  test('Playwright launcher and device checks handle ' + mode + ' cancellation separately', async t => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sp-cancel-'))
+    t.after(() => fs.rm(dir, { recursive: true, force: true }))
+    const probe = path.join(__dirname, 'fixtures/device-cancellation.mjs')
+    const result = spawnSync(process.execPath, [probe, dir, mode], { encoding: 'utf8', timeout: 15000 })
+    assert.ifError(result.error)
+    const normal = mode === 'interactive'
+    assert.equal(result.status, normal ? 1 : 130, result.stderr)
+    const [folder] = await fs.readdir(dir)
+    const saved = JSON.parse(await fs.readFile(path.join(dir, folder, 'report.json'), 'utf8'))
+    assert.ok(saved.cancelled && !saved.passed)
+    assert.equal(saved.finished, normal)
+    assert.equal(saved.steps[0].running, !normal)
+    assert.deepEqual(saved.steps.map(s => s.name), normal ? ['fixture', 'cleanup'] : ['fixture'])
+    if (normal) assert.ok(saved.steps.every(s => s.passed))
+    else assert.match(result.stderr, /cleanup may be incomplete/i)
+  })
+}
 
 test('live reports survive an interruption and cancellation still permits cleanup', async t => {
   const { progress } = await load('result')

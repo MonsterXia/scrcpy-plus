@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { createInterface } from 'node:readline'
 
 // Only checks with locally defined messages are suitable for a portable report.
 // Playwright and SDK errors may contain serial numbers, device text or paths.
@@ -19,6 +20,33 @@ export async function withCleanup(execute, cleanup) {
   try { await cleanup() } catch (e) { errors.push(e) }
   if (errors.length === 1) throw errors[0]
   if (errors.length) throw new AggregateError(errors, 'Verification and cleanup failed')
+}
+
+// Electron's Playwright launcher also handles process signals. It can exit
+// before finally runs, so cooperative cancellation must not send a signal.
+export function watchCancellation(record, input = process.stdin) {
+  const interrupt = () => {
+    record.cancel()
+    console.error('Interrupted. Cleanup may be incomplete. Check the report and test devices.')
+  }
+  process.once('SIGINT', interrupt)
+  process.once('SIGTERM', interrupt)
+  let lines
+  if (input.isTTY) {
+    console.log('To cancel after the current step, enter q and press Enter. Ctrl+C may interrupt cleanup.')
+    lines = createInterface({ input, terminal: false })
+    lines.on('line', line => {
+      if (line.trim() !== 'q') return
+      record.cancel()
+      lines.close()
+      console.log('Cancellation requested. Waiting for the current step and cleanup.')
+    })
+  }
+  return () => {
+    lines?.close()
+    process.off('SIGINT', interrupt)
+    process.off('SIGTERM', interrupt)
+  }
 }
 
 // Write a complete snapshot before a step can touch a device. A hard stop

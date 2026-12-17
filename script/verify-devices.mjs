@@ -8,7 +8,7 @@ import { closeOwnedApplication } from './lib/live-probe-lifecycle.mjs'
 import { check, loadPackages, local, options, root, targets } from '../test/device-regression/config.mjs'
 import { createClient } from '../test/device-regression/client.mjs'
 import { Device } from '../test/device-regression/device.mjs'
-import { progress, summary, withCleanup } from '../test/device-regression/result.mjs'
+import { progress, summary, watchCancellation, withCleanup } from '../test/device-regression/result.mjs'
 import { until } from '../test/device-regression/observations.mjs'
 
 const require = createRequire(import.meta.url)
@@ -18,6 +18,8 @@ const usage = `npm run verify:devices -- [--platform android|ios|harmony] [--con
   (default)   Check selected devices, CLI, MCP and inventories without device writes
   --run       Install, operate and uninstall only the selected SP Check fixtures
   --replug    With --run, prompt for USB replug and check Harmony HDC recovery
+In an interactive terminal, enter q and press Enter to cancel after the current step.
+Ctrl+C can interrupt cleanup. Inspect the report and devices before retrying.
 See test/device-regression/README.md. Use dedicated, unlocked test devices only.`
 
 async function readConfig(flags) {
@@ -103,12 +105,7 @@ async function main() {
   const record = progress(report, flags.list ? undefined : path.join(local, 'reports'))
   if (record.file) console.log('Report:', path.relative(root, record.file))
   const { step, teardown } = record
-  const cancel = () => {
-    record.cancel()
-    console.log('Cancellation requested. Waiting for the current step and cleanup.')
-  }
-  process.once('SIGINT', cancel)
-  process.once('SIGTERM', cancel)
+  const stopWatching = flags.list ? undefined : watchCancellation(record)
   try {
     const scratch = await mkdtemp(path.join(await realpath(tmpdir()), 'sp-regression-'))
     await withCleanup(() => desktop(config, scratch, teardown, async context => {
@@ -139,8 +136,7 @@ async function main() {
     report.errors = summary(error)
     throw error
   } finally {
-    process.off('SIGINT', cancel)
-    process.off('SIGTERM', cancel)
+    stopWatching?.()
     record.finish()
   }
   if (!flags.list) console.log(flags.run ? 'PASS live run and cleanup' : 'Preflight OK. No device writes requested.')

@@ -80,3 +80,12 @@ Android 和 iPhone 上的临时应用均已卸载，相关进程和 IPA 暂存�
 为便于诊断并发中断，[布局检查](../../test/device-regression/desktop.mjs)按平台区分会话断开、缺少对应租约和额外投屏。未经确认的布局变更不重放，恢复原布局前再次核验归属。新增用例验证中断时不改变其他窗口，恢复失败时保留首次失败。
 
 确认三台设备均无同名应用后，执行 `npm run verify:devices -- --run --platform android --platform harmony --platform ios`，**37 步通过，1 步跳过，0 步失败**。小米缺少单独清缓存能力。先验证 Android 与鸿蒙双机布局，最后接入 iPhone，缩短其等待其他平台测试的时间。三机并排、iPhone 释放、鸿蒙 MCP 卸载后的列表刷新均通过。分别核对三端全部应用和用户应用清单，均与本轮起点一致。没有残留租约，工作区已恢复，客户端正常退出。更换顺序并恢复 Runner 后的成功不能排除 WDA 长时运行中断。
+
+### 取消与中断复验
+
+[#378 再次复审](https://github.com/MonsterXia/scrcpy-plus/pull/378#issuecomment-7795721656) 发现 Playwright 也会处理 SIGINT。撤回了在 Ctrl+C 后可等待正常清理的说明。此后只调整验证终端的取消方式和报告说明，未更改三端应用或设备命令。上面的 37 步联测对应 `7217eb32` 的合并预览。
+
+- [隔离进程用例](../../test/fixtures/device-cancellation.mjs)使用已安装的 Playwright 进程启动器，以普通 Node 计时进程代替 Electron。输入 `q` 加回车后，已开始的步骤和清理均执行完毕，后续步骤未启动。单次 SIGINT 导致退出码 130，清理未执行，报告保留 `running: true` 和 `finished: false`。另验证管道输入不触发取消，退出时移除信号监听器。
+- 在 macOS 的伪终端中运行 `npm run verify:devices -- --platform android`。真实 Electron 开始 USB 只读预检时输入 `q` 加回车。预检与桌面关闭均正常完成，命令以 1 退出，报告的 `cancelled` 和 `finished` 为真，`passed` 为假。未执行安装、输入或应用管理写操作。
+
+更新后非交互式三机预检和退出 4 步通过。独立分支副本和合并副本分别执行 `npm run lint`、`npm test`、验证工具测试、离线计划和帮助命令。Node 分别通过 3086 项和 3092 项，均为 0 失败、6 项 Windows 用例跳过。验证工具 31 项，连同其他定向测试共 69 项通过。
