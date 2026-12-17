@@ -36,7 +36,8 @@ export class AutomationController {
     this.sources.set(id, source)
     this.presentations.set(id, Symbol())
     let rendererFailureRevision: number | undefined
-    const state = (value: string, fromRenderer = false) => {
+    const state = (value: string, origin: 'backend' | 'renderer' | 'navigation' = 'backend') => {
+      const fromRenderer = origin !== 'backend'
       // A decoder or Harmony capture may retry its own failure. Late renderer
       // resets must not revive a transport or cleanup failure from the main process.
       if (fromRenderer) {
@@ -56,8 +57,9 @@ export class AutomationController {
       this.sessions.setState(id, value as 'starting' | 'authorizing' | 'waiting' | 'error' | 'disconnected' | 'stopping')
       rendererFailureRevision = fromRenderer && (value === 'error' || value === 'disconnected')
         ? this.sessions.get(id).revision : undefined
-      // Abort existing actions on backend reset/disconnect. A new presentation
-      // permits a fresh queue only after the old generation has been invalidated.
+      // A rotation can replace ReplayKit with a PNG while XCTest is still
+      // acknowledging the tap. Retire the frame, not the in-flight WDA write.
+      if (origin === 'renderer' && value === 'starting' && target.platform === 'ios' && target.transport === 'usb') return
       this.queue.discard(target.key)
     }
     const unregister = this.bridge.register(contents, report => {
@@ -65,13 +67,13 @@ export class AutomationController {
         if (['error','disconnected','stopping','stopped'].includes(this.sessions.get(id).state)) return
         this.frames.observe(id, report.metadata)
         this.sessions.setState(id, 'running')
-      } else state(report.state, true)
+      } else state(report.state, 'renderer')
     })
     const crash = () => {
       state('error')
       void Promise.resolve().then(() => this.sessions.terminate(id)).catch(() => {})
     }
-    const navigation = (details: { isMainFrame: boolean; isSameDocument: boolean }) => { if (details.isMainFrame && !details.isSameDocument) state('starting', true) }
+    const navigation = (details: { isMainFrame: boolean; isSameDocument: boolean }) => { if (details.isMainFrame && !details.isSameDocument) state('starting', 'navigation') }
     contents.on('render-process-gone', crash)
     contents.on('did-start-navigation', navigation)
     return {
@@ -138,17 +140,33 @@ export class AutomationController {
     if (info.state !== 'running') throw new AutomationFault('UNAVAILABLE', 'Session has not presented a frame')
     // This signal belongs to the original lease even if the same client starts again.
     const signal = AbortSignal.any([context.signal, info.inputSignal])
+    const presentation = this.presentations.get(id)
     return this.queue.automatic(info.deviceKey, { ...context, signal }, async current => {
       this.source(id)
+      const checkPresentation = () => {
+        checkContext(current)
+        if (presentation !== this.presentations.get(id)) throw new AutomationFault('UNAVAILABLE', 'Frame presentation changed before input')
+      }
+      checkPresentation()
       const latest = await this.bridge.request(source.contents ?? source.window.webContents, 'metadata', current)
-      checkContext(current)
+      checkPresentation()
       this.frames.observe(id, latest.metadata)
       const geometry = ['tap','swipe','scroll'].includes(action.type) ? this.frames.geometry(id, frameId || '') : undefined
       await this.perform(source, action, geometry, current)
       try {
-        const after = await this.bridge.request(source.contents ?? source.window.webContents, 'metadata', current)
-        checkContext(current)
-        return { observationToken: this.frames.barrier(id, after.metadata) }
+        // Only retry observation. The action has already been dispatched.
+        while (true) {
+          const epoch = this.presentations.get(id)
+          await this.sessions.wait(id, 'running', current)
+          if (epoch !== this.presentations.get(id)) continue
+          try {
+            const after = await this.bridge.request(source.contents ?? source.window.webContents, 'metadata', current)
+            checkContext(current)
+            if (epoch === this.presentations.get(id)) return { observationToken: this.frames.barrier(id, after.metadata) }
+          } catch (error) {
+            if (epoch === this.presentations.get(id)) throw error
+          }
+        }
       } catch { throw new AutomationFault('OUTCOME_UNKNOWN', 'Input completed but its observation barrier could not be established', 'unknown') }
     })
   }

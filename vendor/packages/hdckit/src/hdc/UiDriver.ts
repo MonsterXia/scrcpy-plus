@@ -98,7 +98,11 @@ export default class UiDriver extends Emitter {
     this.connection?.end()
     this.connection = null
   }
-  // Caller must first confirm that the old device control process has ended.
+  // Subclasses can pin a check to the live channel without opening a new one.
+  protected get controlConnectionIdentity(): object | null {
+    return this.connection
+  }
+  // Caller must confirm process exit or a capture stop on a verified replacement channel.
   protected clearStoppedCapture() {
     this.closeControlConnection()
     this.#screenCapture.detach()

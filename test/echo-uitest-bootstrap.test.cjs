@@ -11,7 +11,7 @@ const install = 'param set persist.ace.testmode.enabled 1'
 const launch = 'uitest start-daemon singleness'
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
-async function bootstrap(t, pause, fail, { target, rpc, nativeStop, afterDispatch } = {}) {
+async function bootstrap(t, pause, fail, { target, rpc, nativeStop, afterDispatch, realControlRecovery } = {}) {
   const started = Promise.withResolvers()
   const resume = Promise.withResolvers()
   const commands = []
@@ -47,6 +47,7 @@ async function bootstrap(t, pause, fail, { target, rpc, nativeStop, afterDispatc
     await new Promise(resolve => server.close(resolve))
   })
   const h = screencastMain(undefined, {
+    realControlRecovery,
     bootstrap: {
       port: server.address().port,
       async shell(command, onDispatch, device) {
@@ -311,6 +312,61 @@ test('retired capture rejects new touch and frames while its original lease comp
   assert.ok(requests.some(r => r.api === 'captureLayout' && r.socket !== oldSocket))
   await h.stop()
 })
+
+for (const change of ['none', 'process', 'peer', 'inventory', 'route', 'service']) {
+  test(`JPEG recovery after a lost USB socket checks the original daemon and exclusive channel (${change})`, { timeout: 6000 }, async t => {
+    const requests = []
+    let disconnected = false
+    const { h, commands } = await bootstrap(t, undefined, undefined, {
+      realControlRecovery: true,
+      rpc(api, reply, socket) { requests.push({ api, socket }) },
+      afterDispatch(command) {
+        if (command === 'ps -ef && echo CONTROL_READ_COMPLETE') {
+          return 'UID PID PPID C STIME TTY TIME CMD\nshell 123 1 0 00:00 ? 00:00:00 uitest start-daemon singleness\nCONTROL_READ_COMPLETE'
+        }
+        if (command === 'cat /proc/123/stat') {
+          return '123 (uitest) S ' + '0 '.repeat(18) + (disconnected && change === 'process' ? '200' : '100')
+        }
+        if (command.startsWith('cat /proc/net/tcp')) {
+          const ipv6 = command.includes('tcp6')
+          if (ipv6 && change === 'inventory') return 'incomplete'
+          if (ipv6 && change === 'route') h.trackerEvent('remove', key)
+          const peer = change === 'peer' ? '1: 00000000:1F4C 0100007F:ABCD 01\n' : ''
+          return 'sl local_address rem_address st\n' +
+            (ipv6 ? '' : '0: 00000000:1F4C 0100007F:AAAA 01\n' + peer) + 'CONTROL_READ_COMPLETE'
+        }
+      },
+    })
+    h.show()
+    const old = h.current()
+    await h.invoke('startCaptureScreen', [await h.create(), 0.5, 1, false])
+    const channel = requests.find(r => r.api === 'startCaptureScreen').socket
+    const closed = once(channel, 'close')
+    channel.end()
+    await closed
+    disconnected = true
+    h.trackerEvent('remove', key)
+    if (change === 'service') h.setEndpoint({ host: '127.0.0.1', port: 8710 })
+    h.trackerEvent('add', key)
+    await assert.rejects(h.closeCapture(old))
+    old.destroy()
+    h.show()
+    const reopened = h.current()
+    const start = h.invoke('startCaptureScreen', [await h.create(), 0.5, 1, false])
+    const capture = () => requests.filter(r => /CaptureScreen$/.test(r.api))
+    if (change === 'none') {
+      await start
+      assert.deepEqual(capture().map(r => r.api), ['startCaptureScreen', 'stopCaptureScreen', 'startCaptureScreen'])
+      assert.notEqual(capture()[1].socket, channel)
+      assert.equal(capture()[1].socket, capture()[2].socket)
+      await h.closeCapture(reopened)
+    } else {
+      await assert.rejects(start)
+      assert.deepEqual(capture().map(r => r.api), ['startCaptureScreen'])
+    }
+    assert.ok(!commands.some(command => command.includes('kill ')))
+  })
+}
 
 test('an unconfirmed dispatched launch fails closed on the same HDC authority', { timeout: 5000 }, async t => {
   const sent = Promise.withResolvers()

@@ -107,6 +107,44 @@ function harmonyFixture(state, port) {
   }
 }
 
+test('the desktop bundle sends both DOM requests without optional native WebSocket helpers', async t => {
+  const { build } = await import('vite')
+  const { compileFunction } = require('node:vm')
+  const { resolve } = require('node:path')
+  const output = await build({
+    configFile: resolve('vite.main.ts'), logLevel: 'silent',
+    build: { write: false, lib: { entry: resolve('src/main/lib/devices/webviewDom.ts') } },
+  })
+  const [entry] = [output].flat().flatMap(bundle => bundle.output)
+  const mod = { exports: {} }
+  const run = compileFunction(entry.code, ['module', 'exports', 'require', '__filename', '__dirname'])
+  // Electron may lack the new Node HTTP masking functions, even when the test host has them.
+  const legacyHttp = { ...http, websocketMask: undefined, websocketUnmask: undefined }
+  run(mod, mod.exports, id => id === 'http' || id === 'node:http' ? legacyHttp : require(id), __filename, __dirname)
+  const { state, port } = await fixture(t)
+  state.html = '<main>中文页面</main>'
+  const [target] = mod.exports.webviewPages(state.pages, 12)
+  for (const direct of [false, true]) {
+    const endpoint = direct ? net.connect(port, '127.0.0.1') : port
+    const dom = await mod.exports.readWebviewDom(target, endpoint, AbortSignal.timeout(3000))
+    assert.equal(dom.bytes.toString(), state.html)
+    assert.deepEqual(state.calls.splice(0).map(call => call.method), ['DOM.getDocument', 'DOM.getOuterHTML'])
+  }
+})
+
+test('a synchronous failure sending the first DOM request rejects the read and closes the socket', async () => {
+  const { EventEmitter } = require('node:events')
+  let closed = false
+  class Socket extends EventEmitter {
+    constructor() { super(); queueMicrotask(() => this.emit('open')) }
+    send() { throw new Error('failed to send') }
+    terminate() { closed = true; this.emit('close') }
+  }
+  const { readWebviewDom } = load('src/main/lib/devices/webviewDom.ts', { ws: Socket })
+  await assert.rejects(readWebviewDom({ path: '/devtools/page/good' }, 1, AbortSignal.timeout(1000)), /failed to send/)
+  assert.equal(closed, true)
+})
+
 test('Harmony lists and reads only currently advertised pages of the foreground listening socket', async t => {
   const { state, port } = await fixture(t)
   const h = harmonyFixture(state, port)
@@ -135,6 +173,25 @@ test('Harmony lists and reads only currently advertised pages of the foreground 
   assert.equal(state.calls.length, 2)
   assert.equal(h.cleanups.length, 7)
   assert.equal(h.mappings.size, 0)
+})
+
+test('Harmony accepts both Unix socket header spellings and still requires a listening foreground socket', async t => {
+  const { state, port } = await fixture(t)
+  const h = harmonyFixture(state, port)
+  for (const protocol of ['Proto', 'Protocol']) {
+    for (const status of ['State', 'St']) {
+      const heading = `  Num RefCount ${protocol} Flags Type ${status} Inode Path  \r\n`
+      h.setSockets(heading + row(12))
+      assert.equal((await h.list())[0].id, '12:good')
+      assert.equal((await h.dom('12:good')).bytes.toString(), state.html)
+      h.setSockets(heading + row(12).replace('00010000', '00000000'))
+      assert.deepEqual(await h.list(), [])
+      assert.equal(h.mappings.size, 0)
+    }
+  }
+  h.setSockets(header.replace('Flags', 'Unknown') + '\n' + row(12))
+  await assert.rejects(h.list())
+  assert.equal(h.cleanups.length, 8)
 })
 
 test('WebView reads bound UTF-8 output and protocol input, reject redirects and release forwards on errors or cancellation', async t => {

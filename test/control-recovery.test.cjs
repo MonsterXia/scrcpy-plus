@@ -91,6 +91,32 @@ test('a truncated process listing is not proof that the old daemon has exited', 
   assert.equal(f.commands.some(cmd => cmd.includes('kill -9')), false)
 })
 
+test('JPEG cleanup needs a recorded owner and exactly one peer across both address families', async () => {
+  const previous = fixture()
+  const current = fixture()
+  await current.recovery.remember()
+  const verify = () => current.recovery.verifyCaptureOwner(previous.recovery)
+  await assert.rejects(verify(), /ownership unconfirmed/)
+  await previous.recovery.remember()
+  await assert.rejects(verify(), /ownership unconfirmed/) // Listener only.
+  current.set({ socketFailure: ' sl local_address remote_address st\n' +
+    ' 0: 00000000000000000000000001000000:1F4C 00000000000000000000000001000000:ABCD 01\nCONTROL_READ_COMPLETE\n' })
+  await verify()
+  current.set({ peers: true })
+  await assert.rejects(verify(), /ownership unconfirmed/)
+  current.set({ peers: false, start: '900' })
+  await assert.rejects(verify(), /ownership unconfirmed/)
+  assert.equal(current.commands.some(cmd => cmd.includes('kill ')), false)
+})
+
+test('a stat response for a different PID cannot identify the listed control process', async () => {
+  const f = fixture()
+  f.set({ processFailure: 'UID PID PPID C STIME TTY TIME CMD\n' +
+    'shell 987 1 0 00:00 ? 00:00:00 uitest start-daemon singleness\nCONTROL_READ_COMPLETE\n' })
+  await assert.rejects(f.recovery.remember(), /identity unconfirmed/)
+  assert.equal(f.commands.at(-1), 'cat /proc/987/stat')
+})
+
 for (const state of ['01', '0A']) {
   test(`complete IPv6 inventory distinguishes a peer from a listener (${state})`, async () => {
     const f = fixture(); await f.recovery.remember()

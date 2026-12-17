@@ -25,20 +25,14 @@ export class ControlRecovery {
     if (!/^\d+$/.test(pid)) throw new Error('Invalid control process')
     const stat = await this.run(`cat /proc/${pid}/stat`)
     const started = stat.slice(stat.lastIndexOf(')') + 2).trim().split(/\s+/)[19]
-    if (!/^\d+$/.test(started || '')) throw new Error('Control process identity unconfirmed')
+    if (!stat.startsWith(`${pid} (`) || !/^\d+$/.test(started || '')) throw new Error('Control process identity unconfirmed')
     return { pid, started }
   }
   async remember() {
     this.identity = await this.inspect()
   }
-  async reset(check = () => {}) {
-    const previous = this.identity
-    if (!previous) throw new Error('Control recovery requires a recorded process')
-    const current = await this.inspect()
-    if (!current) return // Its death, not a missing RPC reply, confirms release.
-    if (current.pid !== previous.pid || current.started !== previous.started) {
-      throw new Error('Control service changed; refusing to stop a replacement')
-    }
+  private async connections() {
+    let count = 0
     // A readable IPv4 table cannot prove that an unreadable IPv6 table has
     // no peers. Require each complete table and fail closed on unknown rows.
     for (const file of ['tcp', 'tcp6']) {
@@ -52,11 +46,29 @@ export class ControlRecovery {
           !address.test(columns[2] || '') || !/^[\da-f]{2}$/i.test(columns[3] || '')) {
           throw new Error('Control socket inventory unconfirmed')
         }
-        if (/:1F4C$/i.test(columns[1]) && columns[3] === '01') {
-          throw new Error('Control service is in use by another connection')
-        }
+        if (/:1F4C$/i.test(columns[1]) && columns[3] === '01') count++
       }
     }
+    return count
+  }
+  async verifyCaptureOwner(previous: ControlRecovery) {
+    const recorded = previous.identity
+    const matches = (id?: Identity) => recorded && id && recorded.pid === id.pid && recorded.started === id.started
+    // The replacement driver already holds one connected control channel.
+    // A missing inventory or any other client precludes a daemon-wide JPEG stop.
+    if (!matches(this.identity) || await this.connections() !== 1 || !matches(await this.inspect())) {
+      throw new Error('Retired JPEG capture ownership unconfirmed')
+    }
+  }
+  async reset(check = () => {}) {
+    const previous = this.identity
+    if (!previous) throw new Error('Control recovery requires a recorded process')
+    const current = await this.inspect()
+    if (!current) return // Its death, not a missing RPC reply, confirms release.
+    if (current.pid !== previous.pid || current.started !== previous.started) {
+      throw new Error('Control service changed; refusing to stop a replacement')
+    }
+    if (await this.connections()) throw new Error('Control service is in use by another connection')
     // Recheck start time on-device immediately before signalling; a recycled
     // PID must never be interpreted as the daemon we previously observed.
     check()

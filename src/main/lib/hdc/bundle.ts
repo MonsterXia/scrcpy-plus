@@ -244,6 +244,15 @@ async function changeInstalledBundle(
   }
 }
 
+// Application and process panels use this existing event to reload the device.
+function notifyBundleChange(connectKey: string) {
+  try {
+    sendAll('bundleInstalled', connectKey)
+  } catch (error) {
+    logger.warn('Failed to notify windows after the application list changed', error)
+  }
+}
+
 export async function installBundle(
   connectKey: string,
   hap: string,
@@ -251,11 +260,7 @@ export async function installBundle(
   route?: AppRoute,
 ) {
   await changeInstalledBundle(connectKey, 'install', hap, context, route)
-  try {
-    sendAll('bundleInstalled', connectKey)
-  } catch (error) {
-    logger.warn('Failed to notify windows after installation', error)
-  }
+  notifyBundleChange(connectKey)
 }
 
 export async function uninstallBundle(
@@ -265,7 +270,9 @@ export async function uninstallBundle(
   route?: AppRoute,
 ) {
   validateDesktopBundleName(bundleName, context)
-  return changeInstalledBundle(connectKey, 'uninstall', bundleName, context, route)
+  await changeInstalledBundle(connectKey, 'uninstall', bundleName, context, route)
+  // A desktop uninstall already refreshes its own catalog in Application.tsx.
+  if (context) notifyBundleChange(connectKey)
 }
 
 export const getTopBundle = async (connectKey: string, context?: DeviceOperationContext) => {

@@ -48,7 +48,10 @@ export function readWebviewDom(page: WebviewPage, endpoint: Duplex | number, sig
     const cancel = () => reject(signal.reason)
     signal.addEventListener('abort', cancel, { once: true })
     socket.once('open', () => {
-      if (!signal.aborted) socket.send(JSON.stringify({ id: 1, method: 'DOM.getDocument', params: { depth: 0 } }))
+      try {
+        signal.throwIfAborted()
+        socket.send(JSON.stringify({ id: 1, method: 'DOM.getDocument', params: { depth: 0 } }))
+      } catch (error) { reject(error) }
     })
     socket.on('error', reject)
     socket.once('close', () => reject(new Error('WebView debugger disconnected')))

@@ -54,7 +54,8 @@ async function withForegroundPages<T>(
   if (!Number.isSafeInteger(pid) || pid <= 0) return
   const sockets = await device.shell('cat /proc/net/unix')
   check()
-  if (!/^Num\s+RefCount\s+Protocol\s+Flags\s+Type\s+St\s+Inode/m.test(sockets)) {
+  // Harmony kernels also label the Protocol and St columns Proto and State.
+  if (!/^\s*Num\s+RefCount\s+(?:Protocol|Proto)\s+Flags\s+Type\s+(?:St|State)\s+Inode\s+Path\s*$/.test(sockets.split('\n', 1)[0])) {
     throw new Error('HarmonyOS did not return a Unix socket list')
   }
   if (!hasWebviewSocket(sockets, pid, true)) return

@@ -12,6 +12,20 @@ interface Gesture { geometry: IosGeometry; points: Array<{ x: number; y: number;
 const same = (a: IosGeometry, b: IosGeometry) => a.width === b.width && a.height === b.height && a.rotation === b.rotation
 const MIN_SWIPE_DURATION_MS = 120
 
+// The canvas is already oriented. The bundled /mobilerun/actions endpoint
+// passes digitizer points to XCTest, which applies the interface rotation.
+function digitizerPoint({ width, height, rotation }: IosGeometry, point: { x: number; y: number }) {
+  const x = point.x * width, y = point.y * height
+  const bounded = (x: number, y: number, w: number, h: number) =>
+    ({ x: Math.min(w - 1, x), y: Math.min(h - 1, y) })
+  switch (rotation) {
+    case 90: return bounded(y, width - x, height, width)
+    case 180: return bounded(width - x, height - y, width, height)
+    case 270: return bounded(height - y, x, height, width)
+    default: return bounded(x, y, width, height)
+  }
+}
+
 export class IosMirror {
   readonly client: WdaClient
   private readonly fixedPhoneDisplay: boolean
@@ -292,8 +306,7 @@ export class IosMirror {
     }
   }
   private actions(geometry: IosGeometry, points: Array<{ x: number; y: number; at: number }>, releasedAt?: number) {
-    const position = (p: { x: number; y: number }) => ({ x: Math.min(geometry.width - 1, p.x * geometry.width), y: Math.min(geometry.height - 1, p.y * geometry.height) })
-    const result: Array<Record<string, unknown>> = [{ type: 'pointerDown', ...position(points[0]) }]
+    const result: Array<Record<string, unknown>> = [{ type: 'pointerDown', ...digitizerPoint(geometry, points[0]) }]
     const [start] = points
     const moved = releasedAt !== undefined && points.some(point =>
       Math.hypot((point.x - start.x) * geometry.width, (point.y - start.y) * geometry.height) >= 10)
@@ -305,7 +318,7 @@ export class IosMirror {
       points = [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, at: a.at + Math.round(duration / 2) }, { ...b, at: a.at + duration }]
     }
     const moves = points.slice(1).map((point, i) => ({
-      type: 'pointerMove', ...position(point), duration: Math.max(1, Math.min(10000, point.at - points[i].at)),
+      type: 'pointerMove', ...digitizerPoint(geometry, point), duration: Math.max(1, Math.min(10000, point.at - points[i].at)),
     }))
     const moveDuration = moves.reduce((sum, move) => sum + move.duration, 0)
     if (moved && moveDuration < MIN_SWIPE_DURATION_MS) {
@@ -353,7 +366,7 @@ export class IosMirror {
   }
   private async text(text: string, signal?: AbortSignal) {
     if (typeof text !== 'string' || text.length > 16384 || text.includes('\0')) throw new Error('Invalid iOS text')
-    await this.write('/keys', { value: [...text] }, signal)
+    await this.write('/wda/keys', { value: [...text] }, signal)
   }
   private async key(code: number, signal?: AbortSignal) {
     const text: Record<number, string> = { 66: '\n', 67: '\b', 61: '\t' }

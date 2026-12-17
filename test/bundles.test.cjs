@@ -304,6 +304,18 @@ test('successful installation broadcasts to application lists; rejected installa
   assert.deepEqual(bad.events, [])
 })
 
+test('only a confirmed automation uninstall invalidates the matching desktop catalog', async () => {
+  const f = await loadBundles({})
+  const uninstall = host => f.api.uninstallBundle('DEVICE_TEST', 'com.example.test', {
+    deviceKey: 'DEVICE_TEST', host,
+  })
+  await assert.rejects(uninstall(async () => 'failed'), /not confirmed/)
+  await assert.rejects(uninstall(async () => { throw Error('disconnected') }), /disconnected/)
+  assert.deepEqual(f.events, [])
+  await uninstall(async () => 'uninstall bundle successfully')
+  assert.deepEqual(f.events, [['bundleInstalled', 'DEVICE_TEST']])
+})
+
 test('a silent store is aborted once and the whole batch returns device metadata', async () => {
   let request
   const f = await loadBundles({ first: dump('first'), last: dump('last') }, (_name, config) => {

@@ -198,7 +198,7 @@ exports.screencastMain = function (
             async start() { return false }
             async stop() { await options.nativeStop?.(this.route) }
           } }
-        if (id === './controlRecovery') return { ControlRecovery: class {
+        if (id === './controlRecovery' && !options.realControlRecovery) return { ControlRecovery: class {
           async remember() {}
           async reset() { throw new Error('Synthetic device recovery is not configured') }
         } }

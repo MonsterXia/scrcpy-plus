@@ -84,7 +84,9 @@ Licia 的 `cacheRequire` 为每份编译缓存附加包装源码、编译选项�
 
 控制初始化另已去除固定 2 秒等待：仅在自己新启动 daemon 后，以 3 秒预算尝试初始 Driver.create 握手；普通 RPC 不自动重发。应用层先用只读查询复用健康控制服务，仅初始失败时重建一次。动机及真机结果见[启动耗时记录](../docs/maintenance/screencast-start-latency.md)。
 
-生产 CaptureUiDriver 始终关闭 `allowDaemonRestart`；已有 daemon 的 SDK 更新抛出明确错误码，由应用前台通过 PID/starttime、其他客户端与原生流检查后恢复。后台不停止控制 daemon。SDK 检查须有已完成或文件缺失标记；直接读取的 grep 只有成功或确认无匹配才输出完成标记，空输出和读取错误不触发上传/删除。传输错误含安全的 API 名称，不含输入参数；受保护的 clearStoppedCapture 只供确认旧控制进程已结束后的清理。测试见 uitest-connection、control-recovery 和 capture-sessions；动机及实机边界见[控制超时修复](../docs/maintenance/screencast-control-timeout.md)。
+生产 CaptureUiDriver 始终关闭 `allowDaemonRestart`。已有 daemon 的 SDK 更新抛出明确错误码，由应用前台通过 PID/starttime、其他客户端与原生流检查后恢复。后台不停止控制 daemon。SDK 检查须有已完成或文件缺失标记，直接读取的 grep 只有成功或确认无匹配才输出完成标记，空输出和读取错误不触发上传/删除。传输错误含安全的 API 名称，不含输入参数。测试见 uitest-connection、control-recovery 和 capture-sessions，动机及实机边界见[控制超时修复](../docs/maintenance/screencast-control-timeout.md)。
+
+受保护的 `clearStoppedCapture` 用于已确认旧控制进程退出或 JPEG 停止成功后的清理。USB 断开导致旧控制连接丢失时，同设备的下一次投屏可用新连接确认停止。须核对 HDC 服务、daemon 的 PID 和启动时间、IPv4/IPv6 连接清单，以及检查期间 `controlConnectionIdentity` 未变化。存在其他已建立的控制连接或停止未获确认时保留清理义务。见 [JPEG 拔插回归测试](../test/echo-uitest-bootstrap.test.cjs)。
 
 共享主进程 IPC 的 relaunch 本地适配为 app.relaunch + app.quit，允许应用等待投屏预热/活动会话清理；原 app.exit 绕过生命周期。对应窗口退出语义和验证见[后台准备记录](../docs/maintenance/screencast-preparation.md)。原始导入 manifest 哈希仍只描述导入版本。
 

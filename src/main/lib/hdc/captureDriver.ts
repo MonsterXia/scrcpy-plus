@@ -237,7 +237,32 @@ export class CaptureUiDriver extends UiDriver {
     })()
     return promotion.finish
   }
-  async stopCaptureScreen(bindCleanupRoute?: BindNativeCleanupRoute) {
+  protected canRecoverJpeg() { return false }
+
+  private async stopJpegCapture(replacement?: CaptureUiDriver) {
+    if (!replacement || !this.canRecoverJpeg() || this.controlConnectionIdentity) return super.stopCaptureScreen()
+    // The old USB socket is gone. Never bootstrap a retired driver. Only the
+    // next capture on the same device queue may settle its outstanding stop.
+    if (!this.controlRecovery) {
+      throw new Error('Retired JPEG capture stop unconfirmed')
+    }
+    await replacement.stopRetiredCapture(this.controlRecovery)
+    this.clearStoppedCapture()
+  }
+
+  private async stopRetiredCapture(previous: ControlRecovery) {
+    this.assertCurrentService()
+    const channel = this.controlConnectionIdentity
+    if (!channel || !this.controlRecovery) throw new Error('No current JPEG control channel')
+    await this.controlRecovery.verifyCaptureOwner(previous)
+    this.assertCurrentService()
+    if (channel !== this.controlConnectionIdentity) throw new Error('JPEG control channel changed')
+    // Do not turn an ambiguous stop reply into a reset of the new daemon.
+    try { await super.stopCaptureScreen() }
+    catch (cause) { throw new Error('Retired JPEG capture stop unconfirmed', { cause }) }
+    this.assertCurrentService()
+  }
+  async stopCaptureScreen(bindCleanupRoute?: BindNativeCleanupRoute, replacement?: CaptureUiDriver) {
     this.capture = undefined
     const promotion = this.promotion
     if (promotion) {
@@ -251,7 +276,7 @@ export class CaptureUiDriver extends UiDriver {
       catch (error) { failure = error }
     }
     if (!this.nativeVideo || this.jpegCaptureAttempted) {
-      try { await super.stopCaptureScreen(); this.jpegCaptureAttempted = false }
+      try { await this.stopJpegCapture(replacement); this.jpegCaptureAttempted = false }
       catch (error) { failure ??= error }
     }
     if (failure) throw failure

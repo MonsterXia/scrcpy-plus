@@ -31,6 +31,78 @@ test('capture uses rendered bytes and input needs a lease and a current frame re
  await assert.rejects(f.controller.capture(a.sessionId,{afterAction:action.observationToken},{...ctx(),deadline:Date.now()+30}),{code:'TIMEOUT'})
  f.present(f.windows[0],2);const next=await f.controller.capture(a.sessionId,{afterAction:action.observationToken},ctx());assert.equal(next.frame.sequence,2)
 })
+const iphone = { key: 'ios:iphone', platform: 'ios', transport: 'usb', name: 'iPhone' }
+test('a USB iPhone changing video to PNG during a tap keeps the acknowledgement but retires the old frame', async () => {
+  const f = fixture(iphone)
+  const { sessionId } = await f.controller.start(iphone.key, ctx())
+  const win = f.windows[0]
+  f.present(win)
+  const { frame } = await f.controller.capture(sessionId, {}, ctx())
+  const action = { type: 'tap', x: 1, y: 1 }
+  let writes = 0
+  f.controller.options.perform = async (_source, _action, _geometry, { signal }) => {
+    if (++writes > 1) return
+    win.meta = undefined
+    f.report(win, 'starting')
+    setTimeout(() => f.present(win, 2), 20)
+    signal.throwIfAborted()
+  }
+  const sent = f.controller.input(sessionId, action, frame.frameId, ctx())
+  const queued = assert.rejects(f.controller.input(sessionId, { type: 'key', key: 'enter' }, undefined, ctx()), { code: 'UNAVAILABLE' })
+  const result = await sent
+  await queued
+  assert.equal(writes, 1)
+  await assert.rejects(f.controller.input(sessionId, action, frame.frameId, ctx()), { code: 'INVALID_ARGUMENT' })
+  f.present(win, 3)
+  const fresh = await f.controller.capture(sessionId, { afterAction: result.observationToken }, ctx())
+  await f.controller.input(sessionId, action, fresh.frame.frameId, ctx())
+  assert.equal(writes, 2)
+})
+
+for (const when of ['before', 'after']) test('a USB iPhone rotates ' + when + ' dispatch while reading metadata', async () => {
+  const f = fixture(iphone)
+  const { sessionId } = await f.controller.start(iphone.key, ctx())
+  const win = f.windows[0]
+  f.present(win)
+  let writes = 0, reads = 0
+  f.controller.options.perform = async () => { writes++ }
+  const read = f.controller.bridge.request.bind(f.controller.bridge)
+  f.controller.bridge.request = async (...args) => {
+    const result = await read(...args)
+    if (++reads === (when === 'before' ? 1 : 2)) {
+      f.report(win, 'starting')
+      setTimeout(() => f.present(win, 2), 15)
+    }
+    return result
+  }
+  const input = f.controller.input(sessionId, { type: 'key', key: 'enter' }, undefined, ctx())
+  if (when === 'before') {
+    await assert.rejects(input, { code: 'UNAVAILABLE' })
+    assert.equal(writes, 0)
+  } else {
+    assert.ok((await input).observationToken)
+    assert.equal(writes, 1)
+    assert.equal(reads, 3)
+  }
+})
+
+for (const reset of ['disconnect', 'navigation', 'backend']) test('iPhone still cancels input on ' + reset, async () => {
+  const f = fixture(iphone)
+  const { sessionId } = await f.controller.start(iphone.key, ctx())
+  const win = f.windows[0]
+  f.present(win)
+  let aborted
+  f.controller.options.perform = async (_source, _action, _geometry, { signal }) => {
+    if (reset === 'navigation') win.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    else if (reset === 'backend') win.hook.state('starting')
+    else f.report(win, 'disconnected')
+    aborted = signal.aborted
+    signal.throwIfAborted()
+  }
+  await assert.rejects(f.controller.input(sessionId, { type: 'text', text: 'test' }, undefined, ctx()))
+  assert.equal(aborted, true)
+})
+
 test('disconnect invalidates observations and quarantines pending input',async()=>{
  const f=fixture();const a=await f.controller.start(target.key,ctx());f.present(f.windows[0]);const capture=await f.controller.capture(a.sessionId,{},ctx())
  f.windows[0].hook.state('disconnected')

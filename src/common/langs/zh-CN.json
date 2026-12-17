@@ -409,7 +409,7 @@
   "plusWireless": "无线",
   "plusOsVersion": "系统版本",
   "plusHarmonyToolsOnly": "此工具仅支持鸿蒙设备，请在概览中选择鸿蒙设备。",
-  "plusAndroidOverviewHint": "Android 支持设备信息与投屏，其他设备工具目前仅支持鸿蒙。",
+  "plusAndroidOverviewHint": "Android 支持投屏，也可在侧栏使用应用、文件、截图、Shell、Logcat、进程、布局和 WebView 工具。",
   "plusAuthorizationRequired": "待授权",
   "plusDeviceOffline": "已离线",
   "plusDeviceUnavailable": "信息不可用",

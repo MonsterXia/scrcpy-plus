@@ -63,6 +63,9 @@ try {
       for (const channel of ['getDevices', 'showScreencast', 'getMirrorSessions', 'stopMirrorSession', 'applyMirrorLayout', 'getMirrorLayout', 'focusMirror', 'getDeviceOverview', 'ios:workspace', 'ios:cancelWorkspace', 'ios:wdaSnapshot']) ipcMain.removeHandler(channel)
       ipcMain.removeHandler('getBundles')
       ipcMain.removeHandler('getBundleInfos')
+      ipcMain.removeHandler('inputKey')
+      globalThis.__remoteKeys = []
+      ipcMain.handle('inputKey', (_, key, code) => { globalThis.__remoteKeys.push([key, code]) })
       ipcMain.handle('getBundles', () => ({ names: ['org.example.fallback'], scope: {} }))
       ipcMain.handle('getBundleInfos', () => [{
         bundleName: 'org.example.fallback', label: 'Fallback fixture', icon: '', versionName: '1',
@@ -202,6 +205,9 @@ try {
     const overviewPicker = page.locator('#workspace-device')
     await overviewPicker.selectOption('android:a')
     await page.waitForFunction(() => document.querySelector('[data-overview-field="ohosVersion"]')?.textContent === 'Android 16 (API 36)')
+    const androidOverview = await page.locator('#panel-overview').innerText()
+    assert.match(androidOverview, language === 'zh-CN' ? /Android.*应用.*文件/ : /Android.*apps.*files/i)
+    assert.doesNotMatch(androidOverview, /仅支持鸿蒙|HarmonyOS only/i)
     assert.equal(await page.locator('[data-navigation="shell"]').isDisabled(), false)
     assert.equal(await overviewPicker.locator('option').count(), 7)
     const androidLabels = await overviewPicker.locator('optgroup[label="Android"] option').allTextContents()
@@ -307,6 +313,22 @@ try {
     await page.waitForFunction(() => document.querySelector('[data-overview-field="name"]')?.textContent === 'HUAWEI Mate 80')
     assert.equal(await page.locator('[data-navigation="shell"]').isDisabled(), false)
     await page.screenshot({ path: path.join(directory, `${language}-overview-harmony.png`) })
+    await page.locator('#panel-overview .icon-remote-controller').click()
+    const pad = page.getByRole('dialog').filter({ has: page.locator('[data-keycode="2016"]') })
+    await pad.waitFor()
+    const codes = [2012, 2014, 2016, 2015, 2013]
+    for (const code of codes) {
+      const button = pad.locator(`[data-keycode="${code}"]`)
+      await button.scrollIntoViewIfNeeded()
+      assert.equal(await button.evaluate(node => {
+        const { x, y, width, height } = node.getBoundingClientRect()
+        return document.elementFromPoint(x + width / 2, y + height / 2)?.closest('button') === node
+      }), true, `Remote key ${code} must receive its own center click`)
+      await button.click()
+    }
+    assert.deepEqual(await application.evaluate(() => globalThis.__remoteKeys), codes.map(code => ['harmony:a', code]))
+    await page.keyboard.press('Escape')
+    await pad.waitFor({ state: 'hidden' })
     await navigate('application')
     const fixtureItem = page.locator('[data-application-item="org.example.fallback"]')
     async function checkFallback(image) {
