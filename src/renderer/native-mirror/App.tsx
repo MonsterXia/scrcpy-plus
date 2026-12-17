@@ -56,7 +56,7 @@ export default observer(function App() {
     const coordinate = input.type === 'scroll' || (input.type === 'touch' && ['down','move'].includes(input.action))
     if (coordinate && (!display.current || (android && !display.current.geometryEpoch))) return false
     if (android && input.type === 'touch' && input.action === 'move' && touchEpoch.current !== display.current?.geometryEpoch) return false
-    const message = display.current && (input.type === 'touch' || input.type === 'scroll')
+    const message = display.current && (iosUsb || input.type === 'touch' || input.type === 'scroll')
       ? { ...input, display: display.current } : input
     if (iosUsb) {
       return inputFlow.current!.send(message)
@@ -144,6 +144,7 @@ export default observer(function App() {
     const unsubscribeFrame = main.on('nativeMirrorFrame', (packet: NativeMirrorFrame) => {
       if (!active || packet.sessionId !== id) return
       const epoch = generation
+      let paintedPng = false
       frameTail = frameTail.then(async () => {
         if (!active || terminal() || epoch !== generation) return
         const nextFormat = packet.format || 'h264'
@@ -166,7 +167,10 @@ export default observer(function App() {
             if (context) {
               context.drawImage(bitmap, 0, 0); hasFrame = true; fitCanvas()
               presented.current = true; setError(current => current === 'plusNativeDecodeError' ? '' : current)
-              display.current = { width: bitmap.width, height: bitmap.height, rotation }
+              const geometryEpoch = packet.geometryEpoch
+              if (usbInput && display.current && geometryEpoch !== display.current.geometryEpoch) frames.reset()
+              display.current = { width: bitmap.width, height: bitmap.height, rotation, ...(geometryEpoch && { geometryEpoch }) }
+              paintedPng = true
               frames.presented(rotation, png)
             }
           } finally { bitmap.close() }
@@ -182,7 +186,7 @@ export default observer(function App() {
           decoder.push(packet.data, { timestamp: packet.sequence, config: packet.config, keyFrame: packet.keyFrame })
         }
       }).catch(() => { if (active && !terminal() && epoch === generation) pausePresentation() })
-        .finally(() => { void main.nativeMirrorAck(packet.sequence).catch(() => {}) })
+        .finally(() => { void main.nativeMirrorAck(packet.sequence, paintedPng ? 'png' : undefined).catch(() => {}) })
     })
     const unsubscribeState = main.on('nativeMirrorState', (session: MirrorSession) => {
       if (active && session.id === id) {

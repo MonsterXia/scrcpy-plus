@@ -267,6 +267,60 @@ test('a mixed PNG during release validation does not quarantine the next GUI ges
   assert.deepEqual(sent, ['/session/our-session/mobilerun/actions?scale=1'])
 })
 
+for (const when of ['release', 'old display']) test(`GUI remains usable if ${when} is first to detect a turn`, async t => {
+  const { NativeInputFlow } = load('src/renderer/native-mirror/NativeInputFlow.ts')
+  const { DeviceInputQueue } = load('src/main/automation/input.ts')
+  const queue = new DeviceInputQueue(), sent = [], errors = []
+  const options = { serial: true, screenshot: orientedPng, sent: path => sent.push(path) }
+  const f = fixture(t, options)
+  await f.start()
+  const flow = new NativeInputFlow(input => queue.gui('phone', input.action === 'cancel' ? 'up' : input.action,
+    () => f.mirror.input(input, input.display)), error => errors.push(error.code))
+  t.after(() => flow.dispose())
+  const touch = (action, rotation) => flow.send({ type: 'touch', action, x: .3, y: .5,
+    display: rotation ? { width: 844, height: 390, rotation } : { width: 390, height: 844, rotation } })
+  const drain = () => new Promise(resolve => setImmediate(resolve))
+  if (when === 'release') {
+    assert.equal(touch('down', 0), true)
+    await drain()
+    let reads = 0
+    options.onRotation = async () => {
+      if (++reads === 1) { assert.equal(touch('up', 0), true); await drain() }
+      if (reads === 2) f.rotate(90)
+    }
+  } else f.rotate(90)
+  await f.mirror.setVideo(false)
+  if (when === 'old display') { touch('down', 0); touch('up', 0) }
+  await drain()
+  assert.deepEqual(errors, [])
+  assert.deepEqual(sent, [])
+  assert.equal(touch('down', 90), true)
+  assert.equal(touch('up', 90), true)
+  await drain()
+  await queue.automatic('phone', { signal: new AbortController().signal, deadline: Date.now() + 3000 },
+    () => f.mirror.perform({ type: 'text', text: 'new' }))
+  assert.deepEqual(sent, ['/session/our-session/mobilerun/actions?scale=1', '/session/our-session/wda/keys'])
+})
+
+test('the first changed rotation read blocks text before the screenshot has arrived', async t => {
+  const sent = []
+  const options = { serial: true, screenshot: orientedPng, sent: path => sent.push(path) }
+  const f = fixture(t, options)
+  await f.start()
+  let text
+  options.onRotation = async () => {
+    delete options.onRotation
+    text = f.mirror.perform({ type: 'text', text: 'old' }).catch(error => error)
+    await new Promise(resolve => setImmediate(resolve))
+    f.rotate(90)
+  }
+  options.beforeDispatch = path => { if (path.endsWith('/keys')) return new Promise(resolve => setImmediate(resolve)) }
+  await f.mirror.setVideo(false)
+  assert.deepEqual(sent, [])
+  assert.equal((await text).code, 'UNAVAILABLE')
+  assert.equal(f.frames.at(-1).rotation, 90)
+})
+
 test('input during PNG resampling is discarded even if the phone turns back', async t => {
   const mixed = Promise.withResolvers(), sent = []
   const options = { serial: true, sent: path => sent.push(path) }
@@ -360,11 +414,12 @@ test('failed cleanup retains ownership when status is unreachable or the same se
   options.failStatus=true;await assert.rejects(f.mirror.close())
   options.failStatus=false;options.failDelete=false;await f.mirror.close()
 })
-test('rotation between press and release prevents input instead of clicking stale coordinates', async t => {
+test('rotation between press and release cancels the GUI gesture locally', async t => {
   const f = fixture(t); await f.start()
   await f.mirror.input({ type: 'touch', action: 'down', x: .5, y: .5 }, { width: 390, height: 844, rotation: 0 })
   f.rotate(180)
-  await assert.rejects(f.mirror.input({ type: 'touch', action: 'up', x: .5, y: .5 }, { width: 390, height: 844, rotation: 0 }), /changed/)
+  await f.mirror.input({ type: 'touch', action: 'up', x: .5, y: .5 }, { width: 390, height: 844, rotation: 0 })
+  await assert.rejects(f.mirror.perform({ type: 'text', text: 'stale' }), { code: 'UNAVAILABLE', outcome: 'not-started' })
   assert.equal(f.calls.some(c => c.path.includes('/actions')), false)
 })
 
@@ -415,8 +470,13 @@ test('live iPhone video checks orientation before touch without another screen h
   f.calls.length = 0
   await f.mirror.input({ type: 'touch', action: 'down', x: .8, y: .5 }, display)
   f.rotate(180)
-  await assert.rejects(f.mirror.input({ type: 'touch', action: 'up', x: .2, y: .5 }), /changed/)
+  await f.mirror.input({ type: 'touch', action: 'up', x: .2, y: .5 })
   assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), ['/rotation'])
+  f.rotate(0)
+  const deadline = Date.now() + 3000
+  while (!f.mirror.inputRevision && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10))
+  await f.mirror.perform({ type: 'text', text: 'new' })
+  assert.equal(f.calls.at(-1).path, '/session/our-session/wda/keys')
 })
 
 test('live iPhone wheel and automation input check current logical dimensions and map video pixels', async t => {
@@ -438,9 +498,9 @@ test('live iPhone wheel and automation input check current logical dimensions an
 
   options.screenSize = { width: 360, height: 780 }
   f.calls.length = 0
-  await assert.rejects(f.mirror.input(wheel, display), /changed/)
-  await assert.rejects(f.mirror.perform(tap, display), /changed/)
-  assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), ['/wda/screen', '/rotation', '/wda/screen', '/rotation'])
+  await f.mirror.input(wheel, display)
+  await assert.rejects(f.mirror.perform(tap, display), { code: 'UNAVAILABLE', outcome: 'not-started' })
+  assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), ['/wda/screen', '/rotation'])
 })
 
 test('PNG mode refreshes after wheel input without waiting for the next poll', async t => {
@@ -526,10 +586,12 @@ test('uncertain WDA input blocks subsequent writes and is never retried', async 
   assert.equal(f.calls.filter(c => c.path.includes('/actions')).length, 1)
 })
 
-test('GUI requires displayed geometry and rejects mismatched frame aspect ratio', async t => {
+test('GUI requires display metadata and discards a mismatched frame aspect ratio without sending', async t => {
   const f = fixture(t); await f.start()
   await assert.rejects(f.mirror.input({ type:'touch',action:'down',x:.5,y:.5 }), /display/)
-  await assert.rejects(f.mirror.input({ type:'scroll',x:.5,y:.5,dx:0,dy:.1 }, {width:844,height:390,rotation:0}), /display/)
+  await f.mirror.input({ type:'scroll',x:.5,y:.5,dx:0,dy:.1 }, {width:844,height:390,rotation:0})
+  await assert.rejects(f.mirror.perform({ type: 'tap', x: 5, y: 5 }, { width: 844, height: 390, rotation: 0 }),
+    { code: 'UNAVAILABLE', outcome: 'not-started' })
   assert.equal(f.calls.some(c=>c.path.includes('/actions')),false)
 })
 

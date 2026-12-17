@@ -53,8 +53,10 @@ export class NativeInputFlow {
     } else if (this.gesture || this.deferredSwipe) return false
     const previous = this.pending.at(-1)
     if (input.type === 'scroll' && previous?.type === 'scroll') {
-      this.pending[this.pending.length - 1] = { ...input,
-        dx: Math.max(-1, Math.min(1, previous.dx + input.dx)), dy: Math.max(-1, Math.min(1, previous.dy + input.dy)) }
+      // Never give wheel deltas from the old display the new frame's tag.
+      this.pending[this.pending.length - 1] = previous.display?.geometryEpoch !== input.display?.geometryEpoch
+        ? input
+        : { ...input, dx: Math.max(-1, Math.min(1, previous.dx + input.dx)), dy: Math.max(-1, Math.min(1, previous.dy + input.dy)) }
     } else if (input.type === 'touch' && input.action === 'move' && previous?.type === 'touch' && previous.action === 'move') {
       this.pending[this.pending.length - 1] = input
     } else {

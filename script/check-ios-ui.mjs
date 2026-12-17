@@ -17,12 +17,12 @@ try {
     import React from 'react'; import {createRoot} from 'react-dom/client';
     import 'luna-toolbar/css'; import './src/renderer/icon.css';
     import App from './src/renderer/native-mirror/App'; import {i18n} from './src/common/util';
-    const listeners = new Map(); window.inputs=[]; window.acks=[]; window.states=[]; window.videos=[]; window.opens=[]; window.failInput=false; window.setup={phase:'idle'};
+    const listeners = new Map(); window.inputs=[]; window.acks=[]; window.painted=[]; window.states=[]; window.videos=[]; window.opens=[]; window.failInput=false; window.setup={phase:'idle'};
     window.emit=(name,data)=>listeners.get(name)?.(data);
     const state={id:'ios:test',state:'running',target:{name:'iPhone USB — SIMULATED',platform:'ios',transport:'usb'}};
     window.main={on:(name,fn)=>{listeners.set(name,fn);return()=>listeners.delete(name)},
       nativeMirrorInfo:async()=>state,nativeMirrorOpen:async restart=>{window.opens.push(restart);window.emit('nativeMirrorState',state)},nativeMirrorFit:async()=>{},
-      nativeMirrorInput:async input=>{window.inputs.push(input);if(window.failInput){window.failInput=false;throw Error('simulated input failure')}},nativeMirrorAck:async n=>window.acks.push(n),
+      nativeMirrorInput:async input=>{window.inputs.push(input);if(window.failInput){window.failInput=false;throw Error('simulated input failure')}},nativeMirrorAck:async (n,painted)=>{window.acks.push(n);if(painted)window.painted.push([n,painted])},
       automationFrameState:async s=>window.states.push(s),automationFrameResult:async(id,result)=>{window.observed={id,...result}},iosSetup:async()=>window.setup,
       nativeMirrorVideo:async enabled=>{window.videos.push(enabled);window.emit('nativeMirrorState',{...state,videoMode:enabled?'video':'screenshot'})}};
     window.preload={setTitle:()=>{}};
@@ -106,6 +106,7 @@ try {
     window.png=data;window.emit('nativeMirrorFrame',{sessionId:'ios:test',sequence:1,timestamp:1,format:'png',rotation:0,data});return Array.from(data);
   })
   await page.waitForFunction(()=>window.acks.includes(1)&&window.states.some(s=>s.state==='presented'))
+  assert.deepEqual(await page.evaluate(()=>window.painted.at(-1)), [1, 'png'])
   const checkCapture = async (requestId, rotation, fromWda) => {
     const capture = await page.evaluate(async id => {
       await window.emit('automationFrameRequest', { requestId: id, method: 'capture' })
@@ -136,7 +137,7 @@ try {
     await page.evaluate(()=>window.emit('nativeMirrorState',{id:'ios:test',state:'running'}))
     await page.getByRole('alert').waitFor({state:'hidden'})
     assert.deepEqual(await page.locator('canvas').boundingBox(),bounds)
-    await page.evaluate(()=>window.emit('nativeMirrorFrame',{sessionId:'ios:test',sequence:10,timestamp:10,format:'png',rotation:0,data:window.png}))
+    await page.evaluate(()=>window.emit('nativeMirrorFrame',{sessionId:'ios:test',sequence:10,timestamp:10,format:'png',rotation:0,geometryEpoch:10,data:window.png}))
     await page.waitForFunction(()=>window.states.at(-1).state==='presented')
     const toggle=page.getByRole('button',{name:dictionary.showScreencastTools,exact:true})
     await toggle.press('Enter')
@@ -147,9 +148,10 @@ try {
     assert.deepEqual(await page.locator('canvas').boundingBox(), bounds)
     await page.locator('canvas').click({position:{x:220,y:300}})
     const inputs=await page.evaluate(()=>window.inputs.slice(-2))
-    assert.deepEqual(inputs.map(i=>i.action),['down','up']);assert.deepEqual(inputs[0].display,{width:390,height:844,rotation:0})
+    assert.deepEqual(inputs.map(i=>i.action),['down','up']);assert.deepEqual(inputs[0].display,{width:390,height:844,rotation:0,geometryEpoch:10})
     await page.getByRole('button',{name:dictionary.plusIosHome,exact:true}).click()
     assert.equal(await page.evaluate(()=>window.inputs.at(-1).keyCode),3)
+    assert.equal(await page.evaluate(()=>window.inputs.at(-1).display?.geometryEpoch),10)
     await page.screenshot({path:path.join(evidence,`${locale}-screenshot.png`)})
     await mode.selectOption('video')
     await page.locator('#ios-mirror-tools').getByText('ReplayKit',{exact:true}).waitFor()

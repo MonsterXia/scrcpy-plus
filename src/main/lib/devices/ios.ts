@@ -123,6 +123,9 @@ export class IosMirror {
   private async readRotation(signal = this.lifetime.signal): Promise<number> {
     const rotation = (await this.client.request('GET', this.path('/rotation'), undefined, signal)).value?.z
     if (![0,90,180,270].includes(rotation)) throw new Error('Invalid iOS screen rotation')
+    // A release or the first capture read can see the turn before the PNG.
+    // Do not leave earlier keyboard or pointer commands eligible to send.
+    if (this.geometry && rotation !== this.geometry.rotation) this.invalidateInputGeometry()
     return rotation
   }
   private async readGeometry(signal = this.lifetime.signal): Promise<IosGeometry> {
@@ -130,7 +133,9 @@ export class IosMirror {
     const rotation = await this.readRotation(signal)
     const w = screen?.screenSize?.width, h = screen?.screenSize?.height
     if (![w,h].every(n => Number.isFinite(n) && n > 0 && n <= 16384)) throw new Error('Invalid iOS screen geometry')
-    return { width: rotation % 180 ? Math.max(w,h) : Math.min(w,h), height: rotation % 180 ? Math.min(w,h) : Math.max(w,h), rotation }
+    const current = { width: rotation % 180 ? Math.max(w,h) : Math.min(w,h), height: rotation % 180 ? Math.min(w,h) : Math.max(w,h), rotation }
+    if (this.geometry && !same(current, this.geometry)) this.invalidateInputGeometry()
+    return current
   }
   private async readSnapshot(withLayout: boolean, signal: AbortSignal) {
     const geometry = await this.readGeometry(signal)
@@ -166,9 +171,8 @@ export class IosMirror {
     if (this.readWork) return this.readWork
     this.readWork = (async () => {
       const { data, geometry } = await this.readMirrorFrame()
-      if (this.geometry && !same(this.geometry, geometry)) this.invalidateInputGeometry()
-      this.inputEpoch ??= Symbol()
       if (this.video?.rendered) return
+      this.inputEpoch ??= Symbol()
       const rotation = geometry.rotation
       this.geometry = geometry
       if (this.videoGeometry && !same(this.videoGeometry, geometry)) this.onVideoGeometryChange?.()
@@ -183,12 +187,13 @@ export class IosMirror {
     this.timer = setTimeout(() => {
       const video = this.videoWork ? undefined : this.video, geometry = this.videoGeometry
       let switchingToScreenshots = false
-      const read = video && geometry ? (this.fixedPhoneDisplay
+      const read = video && geometry ? (this.fixedPhoneDisplay && this.inputEpoch
         ? this.readRotation().then(rotation => rotation !== geometry.rotation)
         : this.readGeometry().then(current => !same(current, geometry)))
         .then(async changed => {
-          if (!changed || this.video !== video) return
-          this.invalidateInputGeometry()
+          if (this.video !== video) return
+          // An input may have seen a transient turn that already reversed.
+          if (!changed) { this.inputEpoch ??= Symbol(); return }
           switchingToScreenshots = true
           await this.setVideo(false)
         }) : this.capture()
@@ -393,7 +398,6 @@ export class IosMirror {
         if (![input.x,input.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) throw new Error('Invalid iOS input position')
         if (input.action === 'down') {
           if (this.gesture) throw new Error('iOS gesture already active')
-          if (expected?.rotation !== undefined && expected.rotation !== geometry.rotation) throw new Error('iOS display changed')
           this.gesture = { geometry: { ...geometry }, points: [{ x: input.x, y: input.y, at: receivedAt }] }; return
         }
         const gesture = this.gesture
@@ -432,7 +436,9 @@ export class IosMirror {
   }
   private validateDisplay(expected: { width: number; height: number; rotation?: number } | undefined, geometry: IosGeometry) {
     if (!expected || ![expected.width,expected.height].every(n => Number.isFinite(n) && n > 0) ||
-      expected.rotation !== geometry.rotation || Math.abs(expected.width / expected.height - geometry.width / geometry.height) > .01) throw new Error('iOS display changed; capture again')
+      expected.rotation === undefined) throw new Error('Invalid iOS display')
+    if (expected.rotation !== geometry.rotation || Math.abs(expected.width / expected.height - geometry.width / geometry.height) > .01)
+      throw new StaleIosInput()
   }
   perform(action: InputAction, expected: { width: number; height: number; rotation?: number } | undefined, signal?: AbortSignal, beforeDispatch?: () => void) {
     const guard = this.inputGuard()

@@ -26,6 +26,7 @@ interface Session {
   ready: boolean
   automation?: AutomationWindowObserver
   gate: FrameGate
+  iosDisplay?: { revision: symbol; first: number; last: number; painted: boolean }
   firstVideoSequence?: number
   lastVideoSequence?: number
   firstOpen: PromiseWithResolvers<void>
@@ -41,6 +42,11 @@ interface Session {
   nextVideoRetry?: number
   setupCalls: Set<AbortController>
   manualSetup?: AbortController
+}
+function presentedIosRevision(session: Session) {
+  const display = session.iosDisplay
+  if (display?.painted && session.backend instanceof IosMirror && session.backend.inputRevision === display.revision)
+    return display.revision
 }
 export function validateNativeInput(input: NativeMirrorInput) {
   if (!input || typeof input !== 'object') throw new Error('Invalid input')
@@ -155,9 +161,7 @@ class NativeMirrors {
     this.sessions.set(id, session)
     session.automation = this.automationHooks?.({
       target: session.target, window: win, contents, gui, close: () => this.stop(id),
-      inputRevision: target.platform === 'ios'
-        ? () => session.backend instanceof IosMirror ? session.backend.inputRevision : undefined
-        : undefined,
+      inputRevision: target.platform === 'ios' ? () => presentedIosRevision(session) : undefined,
     })
     win.on('close', event => { if (!closingForUpdate && session.automation?.closeRequested()) event.preventDefault() })
     let navigation = 0
@@ -171,7 +175,7 @@ class NativeMirrors {
         navigation++
         pendingUrl = details.url
         for (const call of session.setupCalls) call.abort(Error('cancelled'))
-        session.ready = false; session.gate.reset()
+        session.ready = false; session.gate.reset(); session.iosDisplay = undefined
         if (session.backend) closeDocument()
       }
     }
@@ -207,6 +211,7 @@ class NativeMirrors {
   }
   private state(session: Session, value: string) {
     if (session.stopping || this.sessions.get(session.info.id) !== session) return
+    if (['starting', 'disconnected', 'error'].includes(value)) session.iosDisplay = undefined
     if (['starting', 'disconnected', 'error', 'video-starting', 'screenshot', 'video-error'].includes(value)) {
       session.firstVideoSequence = undefined
       session.lastVideoSequence = undefined
@@ -295,8 +300,19 @@ class NativeMirrors {
       this.state(session, 'starting')
       await backend.start(frame => {
         if (!session.ready || session.stopping || session.usbMissing || session.backend !== backend || session.window.isDestroyed()) return
-        const packet = session.gate.push(frame)
+        const revision = backend instanceof IosMirror ? backend.inputRevision : undefined
+        // If a turn reversed during video, resume the decoder on a keyframe.
+        const changed = revision && revision !== session.iosDisplay?.revision
+        const packet = session.gate.push(changed && !frame.format ? { ...frame, reset: true } : frame)
         if (packet) {
+          // Only forwarded frames can authorize input. The first sequence is
+          // also the renderer tag for commands buffered before reaching IPC.
+          if (revision && changed)
+            session.iosDisplay = { revision, first: packet.sequence, last: packet.sequence, painted: false }
+          if (session.iosDisplay) {
+            session.iosDisplay.last = packet.sequence
+            packet.geometryEpoch = session.iosDisplay.first
+          }
           if (packet.format !== 'png') {
             session.firstVideoSequence ??= packet.sequence
             session.lastVideoSequence = packet.sequence
@@ -554,10 +570,13 @@ class NativeMirrors {
       win.setBounds({ x: Math.round(Math.max(area.x, Math.min(bounds.x, area.x + area.width - fittedWidth))),
         y: Math.round(Math.max(area.y, Math.min(bounds.y, area.y + area.height - fittedHeight))), width: fittedWidth, height: fittedHeight })
     })
-    ipcMain.handle('nativeMirrorAck', (event, sequence: number, painted?: boolean) => {
+    ipcMain.handle('nativeMirrorAck', (event, sequence: number, painted?: boolean | 'png') => {
       const session = this.owner(event)
       if (!Number.isSafeInteger(sequence) || sequence < 1) throw new Error('Invalid frame acknowledgement')
       session.gate.ack(sequence)
+      const display = session.iosDisplay
+      if (display && (painted === true || painted === 'png') && sequence >= display.first && sequence <= display.last)
+        display.painted = true
       if (painted === true && session.firstVideoSequence !== undefined && sequence >= session.firstVideoSequence &&
           sequence <= session.lastVideoSequence!) session.backend?.framePainted?.()
     })
@@ -570,9 +589,12 @@ class NativeMirrors {
           (normalized.type === 'touch' && normalized.action !== 'up')) && !input.display?.geometryEpoch) {
         throw new Error('Android painted frame unavailable')
       }
-      const revision = backend instanceof IosMirror ? backend.inputRevision : undefined
+      const revision = presentedIosRevision(session)
       const run = async () => {
-        if (backend instanceof IosMirror && (!revision || revision !== backend.inputRevision)) return
+        if (backend instanceof IosMirror && !(input.type === 'touch' && input.action === 'cancel')) {
+          if (!revision || revision !== presentedIosRevision(session)) return
+          if (input.display?.geometryEpoch !== session.iosDisplay?.first) return
+        }
         await backend.input(normalized, input.display)
       }
       return session.automation ? session.automation.input(input.type === 'touch' ? input.action === 'cancel' ? 'up' : input.action : undefined, run) : run()

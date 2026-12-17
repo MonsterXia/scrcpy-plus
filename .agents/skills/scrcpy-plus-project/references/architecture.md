@@ -69,7 +69,7 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 鸿蒙 `hdckit.Client.trackTargets` 可在每轮开始时取得发布清单的回调，与手动查询共用 `hdc.ts` 的枚举顺序。手动枚举须先等跟踪通道就绪，单次等待上限为 5 秒。跟踪握手失败、超时或断线均撤销旧路由。自动化工具按发现代际绑定 HDC 路由并重新核对派发。投屏输入把原租约信号合入排队操作，释放时中止未派发的输入，触点清理单独处理。Android 和鸿蒙适配器声明 `reportsDispatch` 后，须在首次设备写入前同步调用 `onDispatch`，回调抛错必须阻止写入。这样在派发前释放租约不会锁住其他所有者，派发后丢失确认仍隔离队列。鸿蒙首帧绘制后才接受同一指针的手势。画面聚焦时 Tab 发给设备，Shift+Tab 返回本机工具按钮。
 
-Android 与 USB iOS 原生投屏通过 `nativeMirrorAck(sequence, painted)` 区分已消费的码流包与已绘制画面。Android 等待首张绘制帧后进入运行。ReplayKit 等待首张绘制视频后才从 PNG 预览切换。两条路径均为首帧等待设有截止。
+Android 与 USB iOS 原生投屏通过 `nativeMirrorAck(sequence, painted)` 区分已消费的码流包与已绘制画面。省略第二个参数只释放帧槽，`true` 表示视频已经绘制，`'png'` 表示截图已画到画布上。截图回执不能替代视频首帧确认。Android 等待首张绘制帧后进入运行。ReplayKit 等待首张绘制视频后才从 PNG 预览切换。两条路径均为首帧等待设有截止。
 
 原生右键菜单由 `src/share/main/lib/contextMenu.ts` 接收 `showContextMenu`。普通窗口就地弹出菜单，镜像视图使用当前宿主和视图偏移。选中项的 `clickContextMenu` 只发给原发起页面。调用点、分发范围和 Windows 验收见[桌面菜单 IPC 记录](../../../../docs/maintenance/desktop-context-menu-migration.md)。
 
@@ -299,7 +299,7 @@ Android 和 USB iOS 共用的 `native-mirror` 窗口显式启用 Electron 的 `w
 
 USB iOS 以 `ios:<UDID>` 标识。`ios-usbmux.connectIos` 每次用 UDID 查找当前 USB DeviceID，返回暂停且保留尾随数据的 socket。`ios-wda.WdaClient` 用独立 USB socket 发送有界 HTTP 请求，不重试写入；`ios.IosMirror` 管理专用 WDA session、PNG 预览与逻辑点输入；`ios-video.IosVideo` 管理自有 capture ID 和 scrcpy H.264 数据流，不停止全局广播。
 
-`IosMirror.readMirrorFrame` 只在前后方向变化或 PNG 比例不符时丢弃该帧与未完成手势，间隔 120 毫秒最多重新采样两次。工作区快照和输入写入不走此重试。发现截图和方向不一致时，`IosMirror` 立即使 `inputRevision` 失效，取到稳定画面后再分配新值。`NativeMirrors` 和 `AutomationController` 在进入共享队列时记录该值，后端在校验方向后和 WDA 发送前再次检查。失效的 GUI 操作本地取消，自动化返回 `UNAVAILABLE` 和 `not-started`。已经发送的操作保留回执。手机端 `FBTCPSocket` 从连接集合移除客户端后显式取消连接，避免独立请求持续占用 Runner 的文件描述符。该修复需要更新已签名的 Runner。
+`IosMirror.readMirrorFrame` 只在前后方向变化或 PNG 比例不符时丢弃该帧与未完成手势，间隔 120 毫秒最多重新采样两次。工作区快照和输入写入不走此重试。任一方向或尺寸读取发现变化，或截图比例不符时，`IosMirror` 立即使 `inputRevision` 失效。几何信息稳定后分配新值，窗口仍须收到该版本的绘制确认才能开放输入。使用首个实际转发的帧序号作为 `geometryEpoch`，渲染器发送触控、滚轮、文字和按键时附上它。未转发的帧、普通消费回执、旧版本回执均不能开放输入。`NativeMirrors` 和 `AutomationController` 在进入共享队列时记录该值，后端在校验方向后和 WDA 发送前再次检查。失效的 GUI 操作本地取消，自动化返回 `UNAVAILABLE` 和 `not-started`。已经发送的操作保留回执。手机端 `FBTCPSocket` 从连接集合移除客户端后显式取消连接，避免独立请求持续占用 Runner 的文件描述符。该修复需要更新已签名的 Runner。
 
 USB iOS 设备助手的 `inspect` 和工作区的应用、媒体、共享文稿读取使用 `native/ios-device/usb_services.py` 的已配对 USB 会话。WDA 状态探测复用该模块的端口连接。工作区进程和 Runner 通过 `developer_lockdown.py` 复用已配对设备，iOS 14 前的 Instruments 由 `usb_services.py` 复用配对身份并验证 TLS 1.2 完整握手，DTX 直接接收同一条已认证的流。USB 隧道由 `usb_rsd.py` 绑定设备，`usb_stream.py` 通过私有 ABI v1 调用 `native/ios-usb-stream` 的独立 Rust TCP 流，`rsd_session.py` 提供服务目录和原始流，`xpc_values.py` 及 `xpc_transport.py` 负责普通 RemoteXPC 消息和传输。RSD 会话在交付前比对已配对设备标识和系统版本。同一用户对同一设备的 `restart` 与 `recover` 从检查到确认结果共用互斥锁，竞争返回 `busy`。工作区和 Runner 通过 `instruments.py` 将拒绝区分为开发者信任（`developer-trust`）和锁屏（`device-locked`），电脑配对错误仍报 `trust-computer`。需要启动 Runner 时，该模块可通过 `LookupImage` 确认 iOS 17–26 的已挂载个性化 DDI。其余情况由 `usb_rsd.runner_rsd` 在启动前调用 `ddi_mount.ensure_developer_image`。镜像取自 `ddi_images.py` 校验的路径。`image_service.py` 处理传统和个性化镜像，iOS 27 起在同一 USB 隧道检查 `cryptex_service.py` 的支持情况。需要个性化时通过 `ddi_ticket.py` 请求 Apple 票据。
 
