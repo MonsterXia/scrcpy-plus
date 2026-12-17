@@ -51,12 +51,12 @@ export class ControlRecovery {
     }
     return count
   }
-  async verifyCaptureOwner(previous: ControlRecovery) {
+  async verifyCaptureOwner(previous: ControlRecovery, expectedConnections: 0 | 1 = 1) {
     const recorded = previous.identity
     const matches = (id?: Identity) => recorded && id && recorded.pid === id.pid && recorded.started === id.started
-    // The replacement driver already holds one connected control channel.
-    // A missing inventory or any other client precludes a daemon-wide JPEG stop.
-    if (!matches(this.identity) || await this.connections() !== 1 || !matches(await this.inspect())) {
+    // A retry may first need to reconnect. Require no peers before opening
+    // the new channel and only our connection before a daemon-wide stop.
+    if (!matches(this.identity) || await this.connections() !== expectedConnections || !matches(await this.inspect())) {
       throw new Error('Retired JPEG capture ownership unconfirmed')
     }
   }

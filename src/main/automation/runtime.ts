@@ -37,13 +37,13 @@ const typingKeys: Record<string, number> = { enter: 2054, backspace: 2055, tab: 
 export function createAutomationRuntime(instanceId: string, version: string) {
   const controller = new AutomationController({ instanceId, ipc: ipcMain, discover: getDevices,
     open: async (target,gui) => target.platform === 'harmony' ? screencast.showWin(target,gui) : nativeMirrors.start(target,gui),
-    perform: async (source,action,geometry,context) => {
+    perform: async (source,action,geometry,context,checkPresentation) => {
       if (source.target.platform === 'android') return executeInput(action,geometry,androidInput(nativeMirrors.inputBackend(source.target.key,geometry)),context)
       if (source.target.platform === 'ios' && source.target.transport === 'usb') {
         checkContext(context)
-        try { await nativeMirrors.iosInput(source.target.key, action, geometry, context.signal) }
+        try { await nativeMirrors.iosInput(source.target.key, action, geometry, context.signal, checkPresentation) }
         catch (error) {
-          if (error instanceof UnsafeInputFault) throw error
+          if (error instanceof AutomationFault) throw error
           checkContext(context)
           throw new AutomationFault('INVALID_ARGUMENT', error instanceof Error ? error.message : 'iOS input rejected', 'not-started')
         }

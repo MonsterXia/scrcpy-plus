@@ -317,16 +317,30 @@ try {
     const pad = page.getByRole('dialog').filter({ has: page.locator('[data-keycode="2016"]') })
     await pad.waitFor()
     const codes = [2012, 2014, 2016, 2015, 2013]
-    for (const code of codes) {
-      const button = pad.locator(`[data-keycode="${code}"]`)
-      await button.scrollIntoViewIfNeeded()
-      assert.equal(await button.evaluate(node => {
-        const { x, y, width, height } = node.getBoundingClientRect()
-        return document.elementFromPoint(x + width / 2, y + height / 2)?.closest('button') === node
-      }), true, `Remote key ${code} must receive its own center click`)
-      await button.click()
+    const remoteCases = []
+    for (const width of [960, 1280]) {
+      await application.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setSize(width, 850), width)
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate(theme => main.setSettingsStore('theme', theme), theme)
+        await page.waitForFunction(theme => document.querySelector('[data-workspace]').dataset.theme === theme, theme)
+        const positions = await pad.evaluate((dialog, codes) => codes.map(code => {
+          const node = dialog.querySelector(`[data-keycode="${code}"]`)
+          const rect = node.getBoundingClientRect()
+          const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2
+          return { x, y, hit: document.elementFromPoint(x, y)?.closest('button') === node }
+        }), codes)
+        const [up, left, center, right, down] = positions
+        assert.ok(up.y < center.y && center.y < down.y && left.x < center.x && center.x < right.x)
+        assert.ok([up, down].every(p => Math.abs(p.x - center.x) < 1))
+        assert.ok([left, right].every(p => Math.abs(p.y - center.y) < 1))
+        for (const [index, code] of codes.entries()) {
+          assert.ok(positions[index].hit, `Remote key ${code} must receive its own center click`)
+          await pad.locator(`[data-keycode="${code}"]`).click()
+        }
+        assert.deepEqual(await application.evaluate(() => globalThis.__remoteKeys.splice(0)), codes.map(code => ['harmony:a', code]))
+        remoteCases.push({ width, theme, positions })
+      }
     }
-    assert.deepEqual(await application.evaluate(() => globalThis.__remoteKeys), codes.map(code => ['harmony:a', code]))
     await page.keyboard.press('Escape')
     await pad.waitFor({ state: 'hidden' })
     await navigate('application')
@@ -383,7 +397,7 @@ try {
     }
     await auxiliary.close()
     assert.deepEqual(errors, [])
-    report.cases.push({ language, liveLanguageCases, sidebarCases,
+    report.cases.push({ language, liveLanguageCases, sidebarCases, remoteCases,
       batchSelection: true, focusWithoutRestart: true, layoutScopeAllSessions: true, stopIsolation: true,
       filePanels: ['android', 'harmony'], iosReceiverAbsent: true, overviewPlatforms: ['android', 'harmony', 'ios-usb'], iosToolPanels: ['application','process','shell','hilog','webview','screenshot','layout'], repeatedDiscoveryPreservesOverview: true,
       sameGeometryInBothThemes: true, runtime: await application.evaluate(() => process.versions.electron), passed: true })

@@ -15,7 +15,7 @@ interface ControllerOptions {
   discover(): Promise<DeviceDiscovery>
   open(target: ITarget, gui: boolean): Promise<unknown>
   input?: (target: ITarget, context: AutomationContext) => InputBackend
-  perform?: (source: Parameters<AutomationWindowHooks>[0], action: InputAction, geometry: { width: number; height: number; rotation?: number } | undefined, context: AutomationContext) => Promise<void>
+  perform?: (source: Parameters<AutomationWindowHooks>[0], action: InputAction, geometry: { width: number; height: number; rotation?: number } | undefined, context: AutomationContext, checkPresentation: () => void) => Promise<void>
 }
 export class AutomationController {
   readonly sessions: AutomationSessions
@@ -95,8 +95,8 @@ export class AutomationController {
     }
   }
   private perform(source: Parameters<AutomationWindowHooks>[0], action: InputAction,
-    geometry: { width: number; height: number; rotation?: number } | undefined, context: AutomationContext) {
-    return this.options.perform ? this.options.perform(source, action, geometry, context) :
+    geometry: { width: number; height: number; rotation?: number } | undefined, context: AutomationContext, checkPresentation: () => void) {
+    return this.options.perform ? this.options.perform(source, action, geometry, context, checkPresentation) :
       executeInput(action, geometry, this.options.input!(source.target, context), context)
   }
   async start(deviceKey: string, context: AutomationContext) {
@@ -141,18 +141,21 @@ export class AutomationController {
     // This signal belongs to the original lease even if the same client starts again.
     const signal = AbortSignal.any([context.signal, info.inputSignal])
     const presentation = this.presentations.get(id)
+    // PNG rotation can publish new geometry without an intervening reset.
+    const display = this.frames.displayRevision(id)
     return this.queue.automatic(info.deviceKey, { ...context, signal }, async current => {
       this.source(id)
       const checkPresentation = () => {
         checkContext(current)
-        if (presentation !== this.presentations.get(id)) throw new AutomationFault('UNAVAILABLE', 'Frame presentation changed before input')
+        if (presentation !== this.presentations.get(id) || display !== this.frames.displayRevision(id))
+          throw new AutomationFault('UNAVAILABLE', 'Frame presentation changed before input')
       }
       checkPresentation()
       const latest = await this.bridge.request(source.contents ?? source.window.webContents, 'metadata', current)
       checkPresentation()
       this.frames.observe(id, latest.metadata)
       const geometry = ['tap','swipe','scroll'].includes(action.type) ? this.frames.geometry(id, frameId || '') : undefined
-      await this.perform(source, action, geometry, current)
+      await this.perform(source, action, geometry, current, checkPresentation)
       try {
         // Only retry observation. The action has already been dispatched.
         while (true) {

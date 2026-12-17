@@ -9,7 +9,7 @@ function fixture(device = target){
    win.hide=()=>{win.hidden=true};win.show=()=>{win.hidden=false};win.focus=()=>{};win.isDestroyed=()=>!!win.destroyed
    win.hook=controller.attach({target:t,window:win,gui,close:async()=>{win.destroyed=true;win.hook.closed()}});windows.push(win)
  },input:()=>({touch:async phase=>{calls.push(phase)},text:async()=>{},key:async()=>{},scroll:async()=>{}})})
- function present(win,sequence=1){win.meta={sequence,width:2,height:3,capturedAt:Date.now(),rotation:0,generation:1};handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state:'presented',metadata:win.meta})}
+ function present(win,sequence=1,rotation=0){win.meta={sequence,width:2,height:3,capturedAt:Date.now(),rotation,generation:1};handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state:'presented',metadata:win.meta})}
  function report(win,state){handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state})}
  return {controller,windows,present,calls,report}
 }
@@ -32,6 +32,57 @@ test('capture uses rendered bytes and input needs a lease and a current frame re
  f.present(f.windows[0],2);const next=await f.controller.capture(a.sessionId,{afterAction:action.observationToken},ctx());assert.equal(next.frame.sequence,2)
 })
 const iphone = { key: 'ios:iphone', platform: 'ios', transport: 'usb', name: 'iPhone' }
+test('iPhone checks the presentation at the WDA write boundary, including keys and gestures', async () => {
+  const f = fixture(iphone)
+  const { sessionId } = await f.controller.start(iphone.key, ctx())
+  const win = f.windows[0]
+  const { IosMirror } = require('./helpers/load-ios.cjs')('src/main/lib/devices/ios.ts', { './ios-usbmux': {} })
+  const mirror = new IosMirror({ ...iphone, connectionId: 'iphone' })
+  mirror.sessionId = 'ours'
+  mirror.geometry = { width: 2, height: 3, rotation: 0 }
+  f.controller.options.perform = (_source, action, geometry, { signal }, checkPresentation) =>
+    mirror.perform(action, geometry, signal, checkPresentation)
+  let sequence = 1, writes = 0, rotateBeforeWrite = true, pngOnly = false
+  f.present(win, sequence)
+  const reset = () => {
+    if (!pngOnly) f.report(win, 'starting')
+    f.present(win, ++sequence, pngOnly ? 180 : 0)
+  }
+  mirror.client.request = async (method, path, _body, signal, _timeout, onDispatch) => {
+    if (path.endsWith('/wda/screen')) return { value: { screenSize: mirror.geometry } }
+    if (path.endsWith('/rotation')) return { value: { z: 0 } }
+    assert.equal(method, 'POST')
+    // The WDA session queue and the USB connection may both wait after perform().
+    await Promise.resolve()
+    if (rotateBeforeWrite) reset()
+    signal.throwIfAborted()
+    onDispatch()
+    writes++
+    if (!rotateBeforeWrite) reset()
+    signal.throwIfAborted()
+    return { value: null }
+  }
+  for (const action of [{ type: 'text', text: 'A' }, { type: 'key', key: 'enter' },
+    { type: 'key', key: 'home' }, { type: 'tap', x: 1, y: 1 }]) {
+    const { frame } = await f.controller.capture(sessionId, {}, ctx())
+    await assert.rejects(f.controller.input(sessionId, action, frame.frameId, ctx()),
+      { code: 'UNAVAILABLE', outcome: 'not-started' })
+    assert.equal(writes, 0)
+  }
+  pngOnly = true
+  const png = await f.controller.capture(sessionId, {}, ctx())
+  await assert.rejects(f.controller.input(sessionId, { type: 'tap', x: 1, y: 1 }, png.frame.frameId, ctx()),
+    { code: 'UNAVAILABLE', outcome: 'not-started' })
+  assert.equal(writes, 0)
+  pngOnly = false
+  reset()
+  rotateBeforeWrite = false
+  const { frame } = await f.controller.capture(sessionId, {}, ctx())
+  const sent = await f.controller.input(sessionId, { type: 'tap', x: 1, y: 1 }, frame.frameId, ctx())
+  assert.ok(sent.observationToken)
+  assert.equal(writes, 1)
+})
+
 test('a USB iPhone changing video to PNG during a tap keeps the acknowledgement but retires the old frame', async () => {
   const f = fixture(iphone)
   const { sessionId } = await f.controller.start(iphone.key, ctx())

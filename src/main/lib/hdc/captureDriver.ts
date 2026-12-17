@@ -252,8 +252,18 @@ export class CaptureUiDriver extends UiDriver {
 
   private async stopRetiredCapture(previous: ControlRecovery) {
     this.assertCurrentService()
+    if (!this.controlRecovery) throw new Error('No current JPEG control channel')
+    if (!this.controlConnectionIdentity) {
+      // A lost stop reply closes the cached channel. On a later explicit
+      // request only the current driver may reconnect, never the retired one.
+      await this.controlRecovery.verifyCaptureOwner(previous, 0)
+      this.assertCurrentService()
+      try { await this.getDisplaySize() }
+      catch (cause) { throw new Error('JPEG control channel unavailable', { cause }) }
+      this.assertCurrentService()
+    }
     const channel = this.controlConnectionIdentity
-    if (!channel || !this.controlRecovery) throw new Error('No current JPEG control channel')
+    if (!channel) throw new Error('No current JPEG control channel')
     await this.controlRecovery.verifyCaptureOwner(previous)
     this.assertCurrentService()
     if (channel !== this.controlConnectionIdentity) throw new Error('JPEG control channel changed')

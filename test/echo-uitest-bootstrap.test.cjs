@@ -313,27 +313,41 @@ test('retired capture rejects new touch and frames while its original lease comp
   await h.stop()
 })
 
-for (const change of ['none', 'process', 'peer', 'inventory', 'route', 'service']) {
+for (const change of ['none', 'process', 'peer', 'inventory', 'route', 'service',
+  'retry', 'retry-peer', 'retry-process', 'retry-new-peer']) {
   test(`JPEG recovery after a lost USB socket checks the original daemon and exclusive channel (${change})`, { timeout: 6000 }, async t => {
     const requests = []
-    let disconnected = false
+    let disconnected = false, lostStop = false, reconnected = false
     const { h, commands } = await bootstrap(t, undefined, undefined, {
       realControlRecovery: true,
-      rpc(api, reply, socket) { requests.push({ api, socket }) },
+      rpc(api, reply, socket) {
+        requests.push({ api, socket })
+        if (change.startsWith('retry') && disconnected && api === 'stopCaptureScreen' && !lostStop) {
+          lostStop = true
+          socket.end()
+          return true
+        }
+        if (lostStop && api === 'getDisplaySize') reconnected = true
+      },
       afterDispatch(command) {
+        if (command === 'pidof uitest') return '123'
         if (command === 'ps -ef && echo CONTROL_READ_COMPLETE') {
           return 'UID PID PPID C STIME TTY TIME CMD\nshell 123 1 0 00:00 ? 00:00:00 uitest start-daemon singleness\nCONTROL_READ_COMPLETE'
         }
         if (command === 'cat /proc/123/stat') {
-          return '123 (uitest) S ' + '0 '.repeat(18) + (disconnected && change === 'process' ? '200' : '100')
+          const replaced = (disconnected && change === 'process') || (lostStop && change === 'retry-process')
+          return '123 (uitest) S ' + '0 '.repeat(18) + (replaced ? '200' : '100')
         }
         if (command.startsWith('cat /proc/net/tcp')) {
           const ipv6 = command.includes('tcp6')
           if (ipv6 && change === 'inventory') return 'incomplete'
           if (ipv6 && change === 'route') h.trackerEvent('remove', key)
-          const peer = change === 'peer' ? '1: 00000000:1F4C 0100007F:ABCD 01\n' : ''
+          const connected = !lostStop || reconnected
+          const other = change === 'peer' || (lostStop && change === 'retry-peer') || (reconnected && change === 'retry-new-peer')
+          const ours = connected ? '0: 00000000:1F4C 0100007F:AAAA 01\n' : ''
+          const peer = other ? '1: 00000000:1F4C 0100007F:ABCD 01\n' : ''
           return 'sl local_address rem_address st\n' +
-            (ipv6 ? '' : '0: 00000000:1F4C 0100007F:AAAA 01\n' + peer) + 'CONTROL_READ_COMPLETE'
+            (ipv6 ? '' : ours + peer) + 'CONTROL_READ_COMPLETE'
         }
       },
     })
@@ -352,9 +366,27 @@ for (const change of ['none', 'process', 'peer', 'inventory', 'route', 'service'
     old.destroy()
     h.show()
     const reopened = h.current()
-    const start = h.invoke('startCaptureScreen', [await h.create(), 0.5, 1, false])
+    const id = await h.create()
+    const start = h.invoke('startCaptureScreen', [id, 0.5, 1, false])
     const capture = () => requests.filter(r => /CaptureScreen$/.test(r.api))
-    if (change === 'none') {
+    if (change.startsWith('retry')) {
+      await assert.rejects(start, /Retired JPEG capture stop unconfirmed/)
+      assert.deepEqual(capture().map(r => r.api), ['startCaptureScreen', 'stopCaptureScreen'])
+      const retry = h.invoke('startCaptureScreen', [id, 0.5, 2, false])
+      if (change === 'retry') {
+        await retry
+        assert.deepEqual(capture().map(r => r.api),
+          ['startCaptureScreen', 'stopCaptureScreen', 'stopCaptureScreen', 'startCaptureScreen'])
+        assert.notEqual(capture()[1].socket, capture()[2].socket)
+        assert.equal(capture()[2].socket, capture()[3].socket)
+        await h.closeCapture(reopened)
+      } else {
+        await assert.rejects(retry, /ownership unconfirmed/)
+        assert.equal(capture().length, 2)
+      }
+      assert.equal(reconnected, ['retry', 'retry-new-peer'].includes(change))
+      assert.ok(!commands.includes(launch))
+    } else if (change === 'none') {
       await start
       assert.deepEqual(capture().map(r => r.api), ['startCaptureScreen', 'stopCaptureScreen', 'startCaptureScreen'])
       assert.notEqual(capture()[1].socket, channel)

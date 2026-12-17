@@ -2,6 +2,8 @@
 
 ## 三平台功能回归（2026-12-17）
 
+[首轮独立审查补测](docs/maintenance/device-regression-2026-12-17.md#独立审查补测)覆盖 iPhone 在 WDA 写入前转屏、鸿蒙 JPEG 停止回执丢失后再次申请。两种时序均已通过本地可控连接复验。
+
 基于 `9f358cc4` 的本地修复已通过 [10 项真机复验](docs/maintenance/device-regression-2026-12-17.md)，覆盖 Android、鸿蒙和 USB iPhone。鸿蒙拔插后需重新申请投屏，桌面进程可以保持运行。另记录了 iPhone Broadcast 中断，下一步在复现时核对 Runner 退出原因。本轮未进行 Windows 实机或正式发行物验收。
 
 ## MIT 主许可迁移（2026-12-15）
