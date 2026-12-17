@@ -140,7 +140,7 @@ export async function shutdownCaptures() {
   if (failures.length) throw new AggregateError(failures, 'HDC capture cleanup unconfirmed')
 }
 
-async function stopLease(device: Device, lease: Lease) {
+async function stopLease(device: Device, lease: Lease, replacement?: CaptureUiDriver) {
   if (device.lease !== lease) return
   lease.scope.dispose()
   // Cancellation invalidates ordinary queued input, but an already dispatched
@@ -152,7 +152,7 @@ async function stopLease(device: Device, lease: Lease) {
   }
   // Do not release the device slot until the actual stop settles successfully.
   // On rejection the detached lease remains as unconfirmed device state.
-  await lease.driver.stopCaptureScreen(() => bindHdcRoute(device.connectKey))
+  await lease.driver.stopCaptureScreen(() => bindHdcRoute(device.connectKey), replacement)
   lease.releaseControl()
   if (device.lease === lease) device.lease = undefined
 }
@@ -424,13 +424,13 @@ export function initCaptureIpc(
       await driver.recoverControl(valid)
       // An unknown touchDown is never replayed. A release is still owed
       // before another session may acquire input, even after daemon reset.
-      if (device.lease) await stopLease(device, device.lease)
+      if (device.lease) await stopLease(device, device.lease, driver)
     }
     if (device.prepared && (!device.prepared.ready || device.prepared.driver !== driver)) {
       await discardPrepared(device, true)
     }
     try {
-      if (device.lease) await stopLease(device, device.lease)
+      if (device.lease) await stopLease(device, device.lease, driver)
       else if (!device.prepared) await driver.stopCaptureScreen()
     } catch (error) {
       await recover(error)

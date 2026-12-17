@@ -156,7 +156,8 @@ export default observer(function App() {
         }
         rotation = packet.rotation || 0
         if (packet.format === 'png') {
-          const bitmap = await createImageBitmap(new Blob([new Uint8Array(packet.data)], { type: 'image/png' }))
+          const png = new Blob([new Uint8Array(packet.data)], { type: 'image/png' })
+          const bitmap = await createImageBitmap(png)
           try {
             const element = canvas.current
             if (!active || terminal() || epoch !== generation || !element || (pendingVideoPaint && videoPainted)) return
@@ -166,7 +167,7 @@ export default observer(function App() {
               context.drawImage(bitmap, 0, 0); hasFrame = true; fitCanvas()
               presented.current = true; setError(current => current === 'plusNativeDecodeError' ? '' : current)
               display.current = { width: bitmap.width, height: bitmap.height, rotation }
-              frames.presented(rotation)
+              frames.presented(rotation, png)
             }
           } finally { bitmap.close() }
         } else {

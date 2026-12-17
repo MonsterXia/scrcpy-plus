@@ -28,6 +28,16 @@ test('WDA uses USB for bounded chunked JSON, preserving exact write bodies', asy
   assert.deepEqual(f.selected, [['01234567', 8100]])
   assert.equal(f.seen[0].body, '[{"type":"pointerDown","x":10,"y":20}]')
 })
+test('a rejected dispatch guard sends no WDA bytes and leaves the session queue usable', async t => {
+  const f = await fixture(t, (_req, res) => res.end('{"value":null}'))
+  const route = '/session/ours/wda/keys'
+  const stale = new Error('Presentation changed')
+  await assert.rejects(f.client.request('POST', route, { value: ['old'] }, undefined, 1000,
+    () => { throw stale }), error => error === stale)
+  await f.client.request('POST', route, { value: ['new'] })
+  assert.equal(f.selected.length, 2)
+  assert.deepEqual(f.seen.map(request => JSON.parse(request.body)), [{ value: ['new'] }])
+})
 test('WDA timeout and remote errors never replay an input write', async t => {
   assert.ok(fs.existsSync('src/main/lib/devices/ios-wda.ts'), 'WDA transport is implemented')
   const f = await fixture(t, (_q, r) => { if (f.seen.length > 1) r.end('{"value":{"error":"invalid argument"}}') })

@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-17，基于 `9f358cc4` 和工作区改动，在 macOS arm64 临时签名包上复测三台 USB 测试设备。见[逐项结果、自动化入口及待定位的 Broadcast 中断](device-regression-2026-12-17.md)。保留转屏、投屏重开及发行验收的适用范围。
+
 2026-12-15，在 `3689c570` 上用[项目母版](../../script/lib/app-icon-design.mjs)生成 iOS 图标，按 [WDA 清单](../../vendor/ios-wda/manifest.json)替换显示名、图标和两条广播提示。Xcode 27.2 的两次未签名构建、桌面随包检查及后续验收见[名称与图标复验](wda-distribution-provenance.md#scrcpy-plus-名称与图标)。
 
 2026-12-15，依据项目方对当前 `XCTRunner` 的确认，登记[适用范围和组件摘要](wda-apple-materials.md#xctrunner-项目方确认)。摘要取自 [#374 最终 WDA 作业](https://github.com/MonsterXia/scrcpy-plus/actions/runs/49200885123/job/151358104474)。

@@ -23,7 +23,7 @@ try {
     window.main={on:(name,fn)=>{listeners.set(name,fn);return()=>listeners.delete(name)},
       nativeMirrorInfo:async()=>state,nativeMirrorOpen:async restart=>{window.opens.push(restart);window.emit('nativeMirrorState',state)},nativeMirrorFit:async()=>{},
       nativeMirrorInput:async input=>{window.inputs.push(input);if(window.failInput){window.failInput=false;throw Error('simulated input failure')}},nativeMirrorAck:async n=>window.acks.push(n),
-      automationFrameState:async s=>window.states.push(s),automationFrameResult:async()=>{},iosSetup:async()=>window.setup,
+      automationFrameState:async s=>window.states.push(s),automationFrameResult:async(id,result)=>{window.observed={id,...result}},iosSetup:async()=>window.setup,
       nativeMirrorVideo:async enabled=>{window.videos.push(enabled);window.emit('nativeMirrorState',{...state,videoMode:enabled?'video':'screenshot'})}};
     window.preload={setTitle:()=>{}};
     window.language=locale=>i18n.locale(locale);
@@ -106,6 +106,18 @@ try {
     window.png=data;window.emit('nativeMirrorFrame',{sessionId:'ios:test',sequence:1,timestamp:1,format:'png',rotation:0,data});return Array.from(data);
   })
   await page.waitForFunction(()=>window.acks.includes(1)&&window.states.some(s=>s.state==='presented'))
+  const checkCapture = async (requestId, rotation, fromWda) => {
+    const capture = await page.evaluate(async id => {
+      await window.emit('automationFrameRequest', { requestId: id, method: 'capture' })
+      const { id: reply, ok, metadata, png } = window.observed
+      return {
+        reply, ok, rotation: metadata?.rotation, hasBytes: png?.length > 0,
+        original: png?.length === window.png.length && png.every((byte, i) => byte === window.png[i]),
+      }
+    }, requestId)
+    assert.deepEqual(capture, { reply: requestId, ok: true, rotation, hasBytes: true, original: fromWda })
+  }
+  await checkCapture('phone', 0, true)
   assert.equal(await page.locator('canvas').evaluate(c=>c.width),390)
   assert.deepEqual(await page.locator('canvas').evaluate(c=>Array.from(c.getContext('2d').getImageData(100,310,1,1).data)),[110,219,176,255])
   await fs.writeFile(path.join(evidence,'fixture.png'),Buffer.from(png))
@@ -175,8 +187,10 @@ try {
     for(let i=0;i<6;i++){const frame=new VideoFrame(c,{timestamp:100+i*33333});encoder.encode(frame,{keyFrame:i===0});frame.close()}await encoder.flush();encoder.close();
   })
   await page.waitForFunction(()=>{const p=document.querySelector('canvas').getContext('2d').getImageData(100,310,1,1).data;return p[0]>200&&p[1]<90})
+  await checkCapture('video', 0, false)
   await page.evaluate(()=>window.emit('nativeMirrorFrame',{sessionId:'ios:test',sequence:3,timestamp:200,format:'png',rotation:180,data:window.png}))
   await page.waitForFunction(()=>window.acks.includes(3)&&window.states.at(-1).metadata?.rotation===180)
+  await checkCapture('fallback', 180, true)
   assert.deepEqual(errors,[])
   const report={scope:'Real Electron production React renderer; simulated device IPC, no physical iPhone',cases,designCases,h264WebCodecs:true,pngFallback:true,rotationMetadata:true,errors}
   await fs.writeFile(path.join(evidence,'ui.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report))

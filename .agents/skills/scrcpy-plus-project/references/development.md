@@ -91,6 +91,7 @@ npm start
 | `npm run gen:theme` / `npm run gen:icon` | 重新生成主题或图标；详见架构参考的生成文件说明 |
 
 三个 Vite 入口共用 `script/lib/desktop-vite.ts` 中的源目录别名。main/preload 各生成一个 CommonJS 入口，renderer 从本地 HTML 加载页面分块。先执行 `npm run build:vendor`，再用 `node --test test/desktop-vite.test.cjs` 复核各进程的生产输出图。
+main 构建固定 `WS_NO_BUFFER_UTIL` 和 `WS_NO_UTF_8_VALIDATE`，让 `ws` 使用内置实现，避免把 Vite 为缺失的可选依赖生成的空模块当成可用编解码器。改动打包设置后运行 `node --test test/automation-webviews.test.cjs`，核对真实构建产物经设备流和本地转发端口读取 DOM。
 main 的开发监听和生产构建都用精确别名将 `electron-updater` 的 `lazy-val` 引用重定向到 [自有缓存](../../../../src/main/lib/updaterLazy.ts)。Node 直接加载更新器会绕过该别名。升级更新器后用 `node --test test/desktop-vite.test.cjs test/updater.test.cjs` 核对打包后的配置和灰度 ID 读取，再复查交付清单。
 已有生产 wheel 时，可用 `node script/verify-hypium-wheel.mjs <wheel> [resources]` 离线核对 RECORD、代理、六库和两处许可。对照 [项目方确认](../../../../docs/maintenance/harmony-native-audit.md#项目方确认)检查当前交付范围。变更 SDK、设备代理或视频清单后，按新文件重新核准，再更新 `script/lib/harmony-redistribution.mjs`。安装检查分别核对鸿蒙资源、重建 libusb 和桌面声明。
 

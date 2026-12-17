@@ -22,6 +22,12 @@ export function electronBundle(target: 'main' | 'preload'): UserConfig {
   return {
     root: projectRoot,
     plugins: [desktopOutput(projectRoot, target)],
+    // Vite resolves absent optional peers to empty modules. ws would call
+    // their missing methods instead of falling back to the built-in codecs.
+    define: mainProcess ? {
+      'process.env.WS_NO_BUFFER_UTIL': 'true',
+      'process.env.WS_NO_UTF_8_VALIDATE': 'true',
+    } : undefined,
     resolve: {
       // Only the desktop updater uses this implementation. Build tools still
       // resolve their own lazy-val dependency through Node.

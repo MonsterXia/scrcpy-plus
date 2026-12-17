@@ -124,6 +124,10 @@ class ScopedCaptureUiDriver extends CaptureUiDriver {
     this.closeWhenIdle()
   }
 
+  protected canRecoverJpeg() {
+    return this.retired && this.current()
+  }
+
   private closeWhenIdle() {
     if (this.retired && this.users === 0) this.closeControlConnection()
   }

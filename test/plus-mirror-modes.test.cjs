@@ -28,6 +28,43 @@ test('separating a group only activates one mirror', () => {
  applyMirrorLayout({ layout: 'independent' }, () => sources, {})
  assert.deepEqual(calls, [['reveal', 'hidden'], ['activate', 'front']])
 })
+test('unmerging ignores one DIP of aspect fitting but detects later moves, resizes and replaced windows', () => {
+  let merged
+  const { applyMirrorLayout, getMirrorLayout } = load('src/main/window/mirrorLayout.ts', {
+    './arrangeMirrors': load('src/main/window/arrangeMirrors.ts', {}),
+    './mergedMirrors': {
+      getMergedMirrorWindow: () => merged,
+      showMergedMirrors: () => { merged = {} },
+      closeMergedMirrors: () => { merged = undefined },
+    },
+  })
+  const area = { x: 0, y: 0, width: 1800, height: 1012 }
+  const sources = [1, 2, 3].map(id => ({
+    deviceKey: String(id), window: {
+      id, bounds: { x: 0, y: 0, width: 420, height: 850 },
+      getBounds() { return { ...this.bounds } }, setBounds(value) { this.bounds = value },
+      isDestroyed: () => false, isFullScreen: () => false, isMaximized: () => false,
+      isMinimized: () => false, setMinimumSize() {}, show() {},
+    },
+  }))
+  const provider = () => sources
+  applyMirrorLayout({ layout: 'merged' }, provider, area)
+  applyMirrorLayout({ layout: 'side-by-side' }, provider, area)
+  const win = sources[1].window
+  assert.equal(win.bounds.height, 988)
+  win.bounds.height = 987
+  assert.equal(getMirrorLayout(() => [...sources].reverse()), 'side-by-side')
+  win.bounds.height = 986
+  assert.equal(getMirrorLayout(provider), 'independent')
+  win.bounds.height = 988
+  win.bounds.x++
+  assert.equal(getMirrorLayout(provider), 'independent')
+  win.bounds.x--
+  assert.equal(getMirrorLayout(() => sources.slice(1)), 'independent')
+  win.id = 4
+  assert.equal(getMirrorLayout(provider), 'independent')
+})
+
 test('focus restores existing windows and merged views without starting a session; layout readback tracks actual windows',()=>{
  let mergedWindow;const calls=[]
  const {applyMirrorLayout,getMirrorLayout,focusMirror}=load('src/main/window/mirrorLayout.ts',{'./mergedMirrors':{

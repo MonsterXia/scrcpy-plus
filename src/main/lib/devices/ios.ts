@@ -12,6 +12,20 @@ interface Gesture { geometry: IosGeometry; points: Array<{ x: number; y: number;
 const same = (a: IosGeometry, b: IosGeometry) => a.width === b.width && a.height === b.height && a.rotation === b.rotation
 const MIN_SWIPE_DURATION_MS = 120
 
+// The canvas is already oriented. The bundled /mobilerun/actions endpoint
+// passes digitizer points to XCTest, which applies the interface rotation.
+function digitizerPoint({ width, height, rotation }: IosGeometry, point: { x: number; y: number }) {
+  const x = point.x * width, y = point.y * height
+  const bounded = (x: number, y: number, w: number, h: number) =>
+    ({ x: Math.min(w - 1, x), y: Math.min(h - 1, y) })
+  switch (rotation) {
+    case 90: return bounded(y, width - x, height, width)
+    case 180: return bounded(width - x, height - y, width, height)
+    case 270: return bounded(height - y, x, height, width)
+    default: return bounded(x, y, width, height)
+  }
+}
+
 export class IosMirror {
   readonly client: WdaClient
   private readonly fixedPhoneDisplay: boolean
@@ -278,13 +292,18 @@ export class IosMirror {
       throw new Error('iOS display changed; capture again')
     }
   }
-  private async write(route: string, body: unknown, signal?: AbortSignal) {
+  private async write(route: string, body: unknown, signal?: AbortSignal, beforeDispatch?: () => void) {
     this.check(signal)
     const duration = route.startsWith('/mobilerun/actions') && Array.isArray(body) ? body.reduce((sum, action) => sum + (Number(action.duration) || 0), 0) : 0
     let dispatched = false
     try {
       await this.client.request('POST', this.path(route), body, signal ? AbortSignal.any([signal, this.lifetime.signal]) : this.lifetime.signal,
-        10000 + Math.min(10000, duration), () => { dispatched = true })
+        10000 + Math.min(10000, duration), () => {
+          // The WDA queue and USB setup can outlive the original presentation.
+          // Once req.end runs, a renderer reset must not discard the reply.
+          beforeDispatch?.()
+          dispatched = true
+        })
     } catch (error) {
       if (!dispatched || error instanceof WdaRejected) throw error
       this.unsafe = true
@@ -292,8 +311,7 @@ export class IosMirror {
     }
   }
   private actions(geometry: IosGeometry, points: Array<{ x: number; y: number; at: number }>, releasedAt?: number) {
-    const position = (p: { x: number; y: number }) => ({ x: Math.min(geometry.width - 1, p.x * geometry.width), y: Math.min(geometry.height - 1, p.y * geometry.height) })
-    const result: Array<Record<string, unknown>> = [{ type: 'pointerDown', ...position(points[0]) }]
+    const result: Array<Record<string, unknown>> = [{ type: 'pointerDown', ...digitizerPoint(geometry, points[0]) }]
     const [start] = points
     const moved = releasedAt !== undefined && points.some(point =>
       Math.hypot((point.x - start.x) * geometry.width, (point.y - start.y) * geometry.height) >= 10)
@@ -305,7 +323,7 @@ export class IosMirror {
       points = [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, at: a.at + Math.round(duration / 2) }, { ...b, at: a.at + duration }]
     }
     const moves = points.slice(1).map((point, i) => ({
-      type: 'pointerMove', ...position(point), duration: Math.max(1, Math.min(10000, point.at - points[i].at)),
+      type: 'pointerMove', ...digitizerPoint(geometry, point), duration: Math.max(1, Math.min(10000, point.at - points[i].at)),
     }))
     const moveDuration = moves.reduce((sum, move) => sum + move.duration, 0)
     if (moved && moveDuration < MIN_SWIPE_DURATION_MS) {
@@ -351,28 +369,28 @@ export class IosMirror {
       else await this.key(input.keyCode, signal)
     })
   }
-  private async text(text: string, signal?: AbortSignal) {
+  private async text(text: string, signal?: AbortSignal, beforeDispatch?: () => void) {
     if (typeof text !== 'string' || text.length > 16384 || text.includes('\0')) throw new Error('Invalid iOS text')
-    await this.write('/keys', { value: [...text] }, signal)
+    await this.write('/wda/keys', { value: [...text] }, signal, beforeDispatch)
   }
-  private async key(code: number, signal?: AbortSignal) {
+  private async key(code: number, signal?: AbortSignal, beforeDispatch?: () => void) {
     const text: Record<number, string> = { 66: '\n', 67: '\b', 61: '\t' }
-    if (text[code]) return this.text(text[code], signal)
+    if (text[code]) return this.text(text[code], signal, beforeDispatch)
     const names: Record<number, string> = { 3: 'home', 24: 'volumeUp', 25: 'volumeDown' }
     if (!names[code]) throw new Error('Unsupported iOS key')
-    await this.write('/wda/pressButton', { name: names[code] }, signal)
+    await this.write('/wda/pressButton', { name: names[code] }, signal, beforeDispatch)
   }
   private validateDisplay(expected: { width: number; height: number; rotation?: number } | undefined, geometry: IosGeometry) {
     if (!expected || ![expected.width,expected.height].every(n => Number.isFinite(n) && n > 0) ||
       expected.rotation !== geometry.rotation || Math.abs(expected.width / expected.height - geometry.width / geometry.height) > .01) throw new Error('iOS display changed; capture again')
   }
-  perform(action: InputAction, expected: { width: number; height: number; rotation?: number } | undefined, signal?: AbortSignal) {
+  perform(action: InputAction, expected: { width: number; height: number; rotation?: number } | undefined, signal?: AbortSignal, beforeDispatch?: () => void) {
     return this.enqueue(async () => {
       this.check(signal)
-      if (action.type === 'text') return this.text(action.text, signal)
+      if (action.type === 'text') return this.text(action.text, signal, beforeDispatch)
       if (action.type === 'key') {
         const codes: Record<string, number> = { home: 3, enter: 66, backspace: 67, tab: 61, 'volume-up': 24, 'volume-down': 25 }
-        return this.key(codes[action.key], signal)
+        return this.key(codes[action.key], signal, beforeDispatch)
       }
       const geometry = this.geometry
       if (!geometry || !expected) throw new Error('iOS display unavailable')
@@ -390,7 +408,7 @@ export class IosMirror {
         points.push({ x: Math.max(0,Math.min(1,points[0].x + action.dx / 2)), y: Math.max(0,Math.min(1,points[0].y + action.dy / 2)), at: 250 })
       } else if (action.type !== 'tap') throw new Error('Unsupported iOS action')
       await this.validateGeometry(geometry, signal)
-      await this.write('/mobilerun/actions?scale=1', this.actions(geometry, points), signal)
+      await this.write('/mobilerun/actions?scale=1', this.actions(geometry, points), signal, beforeDispatch)
     })
   }
   closingSession() {

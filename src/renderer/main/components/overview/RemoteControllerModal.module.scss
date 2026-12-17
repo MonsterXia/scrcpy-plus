@@ -45,11 +45,12 @@
 
 .pad {
   display: grid;
-  grid-template:
-    '. north .' 56px
-    'west center east' 56px
-    '. south .' 56px
-    / repeat(3, minmax(0, 1fr));
+  grid-template-areas:
+    '. north .'
+    'west center east'
+    '. south .';
+  grid-template-rows: repeat(3, 56px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   box-sizing: border-box;
   inline-size: min(226px, 100%);
   gap: 4px;

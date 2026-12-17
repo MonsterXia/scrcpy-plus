@@ -4,15 +4,27 @@ import type { MirrorSource } from './mergedMirrors'
 import { closeMergedMirrors, showMergedMirrors, getMergedMirrorWindow } from './mergedMirrors'
 import { arrangeMirrors, assertMirrorsCanArrange } from './arrangeMirrors'
 
-let arranged = ''
+let arranged: Map<number, Rectangle> | undefined
 function geometry(provider: () => MirrorSource[]) {
-  return JSON.stringify(provider().filter(source => !source.window.isDestroyed()).map(source => ({
-    id: source.window.id, bounds: source.window.getBounds(),
-  })).sort((a, b) => a.id - b.id))
+  const bounds = new Map<number, Rectangle>()
+  for (const { window } of provider()) {
+    if (!window.isDestroyed()) bounds.set(window.id, window.getBounds())
+  }
+  return bounds
 }
 export function getMirrorLayout(provider: () => MirrorSource[]): MirrorLayout {
   if (getMergedMirrorWindow()) return 'merged'
-  return arranged && arranged === geometry(provider) ? 'side-by-side' : 'independent'
+  if (!arranged) return 'independent'
+  const current = geometry(provider)
+  if (!current.size || current.size !== arranged.size) return 'independent'
+  for (const [id, bounds] of current) {
+    const expected = arranged.get(id)
+    // After reparenting, the renderer fits the video aspect ratio again.
+    // Allow one DIP of size rounding against the original, never cumulative drift.
+    if (!expected || bounds.x !== expected.x || bounds.y !== expected.y ||
+      Math.abs(bounds.width - expected.width) > 1 || Math.abs(bounds.height - expected.height) > 1) return 'independent'
+  }
+  return 'side-by-side'
 }
 export function focusMirror(deviceKey: string, provider: () => MirrorSource[]) {
   if (typeof deviceKey !== 'string' || !deviceKey || deviceKey.length > 256) throw new Error('Invalid device key')
@@ -35,7 +47,7 @@ export function applyMirrorLayout(request: MirrorLayoutRequest, provider: () => 
   const windows: BrowserWindow[] = selected().map(source => source.window)
   if (!windows.length) throw new Error('No active mirrors selected')
   if (request.layout === 'side-by-side') assertMirrorsCanArrange(windows)
-  arranged = ''
+  arranged = undefined
   if (request.layout === 'merged') { showMergedMirrors(selected); return }
   closeMergedMirrors()
   if (request.layout === 'side-by-side') {

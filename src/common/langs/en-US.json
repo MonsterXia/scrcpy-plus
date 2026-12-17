@@ -409,7 +409,7 @@
   "plusWireless": "Wireless",
   "plusOsVersion": "OS version",
   "plusHarmonyToolsOnly": "This tool supports HarmonyOS only. Select a HarmonyOS device in Overview.",
-  "plusAndroidOverviewHint": "Android supports device information and mirroring. Other device tools currently support HarmonyOS only.",
+  "plusAndroidOverviewHint": "Android supports mirroring. Use the sidebar for apps, files, screenshots, shell, Logcat, processes, layout and WebView inspection.",
   "plusAuthorizationRequired": "Authorization needed",
   "plusDeviceOffline": "Offline",
   "plusDeviceUnavailable": "Unavailable",

@@ -370,10 +370,10 @@ class NativeMirrors {
       return backend.input(input, geometry, signal, onDispatch)
     }
   }
-  iosInput(key: string, action: InputAction, geometry: { width: number; height: number; rotation?: number } | undefined, signal: AbortSignal) {
+  iosInput(key: string, action: InputAction, geometry: { width: number; height: number; rotation?: number } | undefined, signal: AbortSignal, checkPresentation: () => void) {
     const session = [...this.sessions.values()].find(session => session.info.deviceKey === key)
     if (!session || !session.ready || session.stopping || !(session.backend instanceof IosMirror)) throw new Error('iOS control unavailable')
-    return session.backend.perform(action, geometry, signal)
+    return session.backend.perform(action, geometry, signal, checkPresentation)
   }
   private async finishSnapshot(key: string) {
     const entry = this.snapshots.get(key)

@@ -49,6 +49,55 @@ test('iOS starts with PNG, maps normalized tap to points and only deletes its ow
   await f.mirror.close()
   assert.deepEqual(f.calls.filter(c => c.method === 'DELETE').map(c => c.path), ['/session/our-session'])
 })
+test('the bundled WDA keyboard endpoint receives desktop and automation text and editing keys once', async t => {
+  const f = fixture(t)
+  await f.start()
+  f.calls.length = 0
+  await f.mirror.input({ type: 'text', text: '窗口' })
+  await f.mirror.perform({ type: 'text', text: 'A🚀' })
+  for (const key of ['backspace', 'enter', 'tab']) await f.mirror.perform({ type: 'key', key })
+  assert.deepEqual(f.calls.map(c => [c.method, c.path, Array.from(c.body.value)]),
+    ['窗口', 'A🚀', '\b', '\n', '\t'].map(text => ['POST', '/session/our-session/wda/keys', [...text]]))
+})
+
+function orientedPng(rotation) {
+  if (rotation % 180 === 0) return png
+  const rotated = Buffer.from(png)
+  rotated.writeUInt32BE(png.readUInt32BE(20), 16)
+  rotated.writeUInt32BE(png.readUInt32BE(16), 20)
+  return rotated
+}
+
+for (const rotation of [0, 90, 180, 270]) test('XCTest lands on the displayed point and preserves swipe direction at ' + rotation + ' degrees', async t => {
+  const f = fixture(t, { screenshot: orientedPng })
+  f.rotate(rotation)
+  await f.start()
+  const [width, height] = rotation % 180 ? [844, 390] : [390, 844]
+  const display = { width: width * 2, height: height * 2, rotation }
+  // XCTest uses the portrait digitizer even when the visible canvas is landscape.
+  const landing = ({ x, y }) => {
+    assert.ok(x >= 0 && x < 390 && y >= 0 && y < 844)
+    if (rotation === 90) return [width - y, x]
+    if (rotation === 270) return [y, height - x]
+    if (rotation === 180) return [width - x, height - y]
+    return [x, y]
+  }
+  const path = () => Array.from(f.calls.findLast(c => c.path.includes('/actions')).body)
+    .filter(a => a.type === 'pointerDown' || a.type === 'pointerMove').map(landing)
+  const start = [width / 4, height / 2], end = [width * .75, height / 2]
+  await f.mirror.perform({ type: 'tap', x: width / 2, y: height }, display)
+  assert.deepEqual(path(), [start])
+  await f.mirror.perform({ type: 'swipe', x: width / 2, y: height, toX: width * 1.5, toY: height, durationMs: 240 }, display)
+  assert.deepEqual(path(), [start, end])
+  await f.mirror.input({ type: 'scroll', x: .25, y: .5, dx: 1, dy: 0 }, display)
+  assert.deepEqual(path(), [start, end])
+  await f.mirror.input({ type: 'touch', action: 'down', x: .25, y: .5 }, display)
+  await f.mirror.input({ type: 'touch', action: 'up', x: .75, y: .5 }, display)
+  assert.deepEqual(path(), [start, [width / 2, height / 2], end])
+  await f.mirror.perform({ type: 'tap', x: 0, y: 0 }, display)
+  assert.ok(path()[0].every(n => n >= 0 && n <= 1))
+})
+
 test('desktop swipe with no intermediate mouse event reaches XCTest with a sampled path', async t => {
   const f = fixture(t); await f.start()
   await f.mirror.input({ type: 'touch', action: 'down', x: .8, y: .5 }, { width: 390, height: 844, rotation: 0 })
@@ -119,13 +168,7 @@ test('consecutive rotations before ReplayKit starts retain the same screenshot s
     async start() {}
     async close() {}
   }
-  const f = fixture(t, { video, screenshot(rotation) {
-    if (rotation % 180 === 0) return png
-    const rotated = Buffer.from(png)
-    rotated.writeUInt32BE(png.readUInt32BE(20), 16)
-    rotated.writeUInt32BE(png.readUInt32BE(16), 20)
-    return rotated
-  } })
+  const f = fixture(t, { video, screenshot: orientedPng })
   await f.start()
   for (const rotation of [90, 180]) {
     f.rotate(rotation)

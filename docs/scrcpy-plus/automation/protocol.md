@@ -45,11 +45,13 @@ POSIX 目录使用 0700，凭据文件使用 0600，并拒绝符号链接目录�
 
 `screen.capture` 成功的 Content-Type 为 `application/vnd.scrcpy-plus.frame`。正文为 4 字节大端无符号 envelope 长度、UTF-8 JSON 成功 envelope（data.frame）和原始 PNG；JSON ≤1MiB，PNG ≤32MiB。失败仍为 JSON。主机输出路径只由 CLI 处理，服务不接收 output 参数。
 
-`data.frame` 包含 sessionId、frameId、sequence、generation、capturedAt、clock=host、width、height、displayRevision、rotation、mimeType=image/png 和 stale。capturedAt 为画布呈现时间；rotation 是导出位图的额外变换，当前正向解码画布为 0，不能据此推断手机物理方向。最后 16 份已导出引用最多保留 60 秒。
+`data.frame` 包含 sessionId、frameId、sequence、generation、capturedAt、clock=host、width、height、displayRevision、rotation、mimeType=image/png 和 stale。capturedAt 为画布呈现时间。位图已按显示方向导出，点按、滑动直接使用位图像素坐标，无需再旋转。USB iPhone 的 rotation 记录 WDA 界面方向，即使宽高未变，方向改变也会使旧引用失效。最后 16 份已导出引用最多保留 60 秒。
+
+USB iPhone 旋转时，ReplayKit 可能切回 WDA 截图。已发送的输入继续等待设备确认，尚未发送的旧画面操作会被拒绝。若画面在签发 `observationToken` 后切换，`--after-action` 可能返回 `INVALID_ARGUMENT`。等待会话进入 `running`，不带旧令牌重新取帧并核对操作结果。不要据此重发输入。
 
 会话入口：`runtime.ts` / `sessionOperations.ts` / `controller.ts`；租约：`sessions.ts`；帧验证和引用：`frameBridge.ts` / `frames.ts`；平台输入：`adapters/{android,harmony}.ts`。专用 preload 的 automationFrameRequest/Result/State 只接受已注册窗口、当前 mainFrame 和匹配请求 ID，不开放任意 renderer 执行。
 
-已呈现帧的元数据读取与 PNG 编码使用独立请求位。其他客户端正在截图时，已完成输入仍可建立下一次观察所需的令牌。每个文档同时最多编码一张截图。
+已呈现帧的元数据读取与 PNG 导出使用独立请求位。其他客户端正在截图时，已完成输入仍可建立下一次观察所需的令牌。每个文档同时最多导出一张截图。WDA 的 PNG 在成功绘制后可以直接导出。下一帧为视频或画面重置时会清除这份 PNG。所有方式均校验帧的新鲜度、方向和显示代际。
 
 停止最多等待 5 秒确认；超时返回 OUTCOME_UNKNOWN，保留清理义务及 lease，后续 release 加入同一关闭过程。输入队列按设备串行，取消时仍独立尝试最多 5 秒的触点释放；无法确认则隔离该代际。输入成功只签发新观察屏障，不证明设备业务动作成功。
 
