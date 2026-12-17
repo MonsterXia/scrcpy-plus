@@ -128,6 +128,20 @@ test('a minute checkpoint cannot hide a frozen frame or long gap', async () => {
   }
 })
 
+test('slow observer checks cannot mask a gap between frame reads or count toward the requested duration', async () => {
+  const { createSoak } = await load('ios-stability')
+  let ms = 0
+  const time = { now: () => ms, wait: async n => { ms += n } }
+  const frame = async () => ({ sequence: ms, rotation: 0, width: 3, height: 6 })
+  const soak = delay => createSoak({ frame }, async () => { ms += delay(ms) }, time)
+  await assert.rejects(soak(t => t === 0 ? 11000 : 0)(60000), /gap/)
+  ms = 0
+  const stats = await soak(t => t === 5000 ? 1000 : 0)(6000)
+  assert.deepEqual(stats, { samples: 3, first: 0, last: 11000, maxGapMs: 6000 })
+  ms = 0
+  await assert.rejects(soak(t => t === 5000 ? 16000 : 0)(5000), /observer/)
+})
+
 test('CLI arguments preserve spaces, flags, negative deltas and Unicode without a shell', async () => {
   const { cliArgs } = await load('client')
   assert.deepEqual(cliArgs('apps.install', { device: 'test', path: 'a & b/中文 app.apk' }),

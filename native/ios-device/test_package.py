@@ -26,6 +26,7 @@ class BrandingTests(unittest.TestCase):
         for prefix, suffix in ((self.runner, ''), (self.plugin, '.tests'), (self.broadcast, '.broadcast')):
             info = {
                 'CFBundleIdentifier': bundle + suffix,
+                'CFBundleVersion': '2',
                 'CFBundleDisplayName': 'Scrcpy Plus Broadcast' if prefix == self.broadcast else 'Scrcpy Plus',
             }
             if prefix == self.broadcast:
@@ -60,6 +61,21 @@ class BrandingTests(unittest.TestCase):
 
     def test_branded_archive_passes(self):
         validate_ipa.validate(self.archive(), require_branding=True)
+
+    def test_prebuilt_ipa_requires_the_current_build_in_all_three_bundles(self):
+        for prefix in (self.runner, self.plugin, self.broadcast):
+            path = prefix + 'Info.plist'
+            for build in (None, '1', '3'):
+                with self.subTest(prefix=prefix, build=build):
+                    info = plistlib.loads(self.files[path])
+                    if build is None:
+                        del info['CFBundleVersion']
+                    else:
+                        info['CFBundleVersion'] = build
+                    ipa = self.archive({path: plistlib.dumps(info)})
+                    validate_ipa.validate(ipa)
+                    with self.assertRaisesRegex(ValueError, 'CFBundleVersion'):
+                        validate_ipa.validate(ipa, require_branding=True)
 
     def test_requires_the_branded_extension_to_be_the_broadcast_upload_provider(self):
         path = self.broadcast + 'Info.plist'

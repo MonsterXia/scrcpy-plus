@@ -17,7 +17,7 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
     async input(input) { this.inputs.push(input) }
     async setVideo(enabled) { this.videoEnabled = enabled; this.state(enabled ? 'video' : 'screenshot') }
   }
-  class Ios extends Android {}
+  class Ios extends Android { inputRevision = Symbol() }
   function load(file, mocks) {
     const module = { exports: {} }
     vm.runInNewContext(transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' }).code,
@@ -50,7 +50,7 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
     },
     '../lib/devices/ios-ownership': load('src/main/lib/devices/ios-ownership.ts', {}),
     '../lib/devices/android': { AndroidMirror: Android },
-    '../lib/devices/ios': { IosMirror: class extends Android {} },
+    '../lib/devices/ios': { IosMirror: Ios },
     '../lib/devices/media': load('src/main/lib/devices/media.ts', {}),
   })
   const invoke = (name, window, ...args) => Promise.resolve().then(() => {
@@ -468,6 +468,30 @@ test('explicit reconnect replaces a running backend after cleanup and validates 
 })
 
 const usbIphone = id => ({key:`ios:${id}`,connectionId:id,name:'iPhone',platform:'ios',transport:'usb',state:'ready'})
+test('a mixed iPhone capture retires GUI input still waiting in the shared device queue', async t => {
+  const f = fixture(), entered = Promise.withResolvers(), resume = Promise.withResolvers()
+  let hold = false
+  f.nativeMirrors.setAutomationHooks(() => ({
+    state() {}, closed() {},
+    async input(_phase, run) {
+      if (hold) { entered.resolve(); await resume.promise }
+      return run()
+    },
+  }))
+  t.after(() => f.nativeMirrors.dispose())
+  await f.nativeMirrors.start(usbIphone('01234567'))
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  hold = true
+  const old = f.invoke('nativeMirrorInput', win, { type: 'text', text: 'old' })
+  await entered.promise
+  f.backends[0].inputRevision = Symbol()
+  resume.resolve()
+  await old
+  await f.invoke('nativeMirrorInput', win, { type: 'text', text: 'new' })
+  assert.deepEqual(f.backends[0].inputs.map(input => input.text), ['new'])
+})
+
 test('unknown iPhone metadata leaves an active mirror alone while confirmed trust loss disconnects it', async () => {
   const f = fixture(), phone = usbIphone('01234567')
   await f.nativeMirrors.start(phone)

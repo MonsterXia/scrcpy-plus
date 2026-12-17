@@ -8,6 +8,8 @@
 
 [iPhone 投屏专项](docs/maintenance/device-regression-2026-12-17.md#iphone-投屏专项)已复现转屏误报与 WDA 连接泄漏。桌面端丢弃转屏期间方向不一致的截图，手机端释放断开的 TCP 连接。原窗口在 Runner 退出、USB 拔插后均自动恢复。构建 2 两组共 48 次转向通过，含 12 次左右横屏直接互转，截图模式和 ReplayKit 连续视频各持续验证超过半小时。用户重启手机后在系统共享面板确认新图标生效。整机重启后单独启动 Runner 首次超时、第二次成功，后续复现时需核对启动过程。
 
+[投屏专项审查补测](docs/maintenance/device-regression-2026-12-17.md#投屏专项审查补测)覆盖转屏期间的排队输入、取帧时刻及外部 IPA 构建号。四条误发路径在原复现时序下均降至零次。独立复审及 CI 状态见 [PR #379](https://github.com/MonsterXia/scrcpy-plus/pull/379)。
+
 修复提交为 `44918898`。[桌面验证技能](.agents/skills/verify-scrcpy-plus/SKILL.md)和[三端回归指南](test/device-regression/README.md)提供独立入口。新环境可先运行 `npm run verify:devices -- --plan`。真机统一使用仓库内的 SP Check，安装前必须确认测试包名空闲。签名配置、生成包和证据仅在本机保留。[最终三机联测](docs/maintenance/device-regression-2026-12-17.md#跨机器复用验证)通过 37 步，小米单独清缓存因设备不支持跳过。鸿蒙真机 JPEG 拔插专项 17 步均通过。后续继续观察 USB 设备读取未结束时的退出行为和投屏释放超时。
 
 [修复 PR #377](https://github.com/MonsterXia/scrcpy-plus/pull/377) 经独立复审通过后合入 `eae6d108`。[验证工具 PR #378](https://github.com/MonsterXia/scrcpy-plus/pull/378) 的[审查补测](docs/maintenance/device-regression-2026-12-17.md#验证工具审查补测)覆盖 WDA、共享投屏、Android 用户及报告中断。首次联测出现 WDA 无响应并保留失败报告。经确认单独恢复 Runner 后改为最后接入 iPhone，三机复跑通过 37 步，跳过 1 步，三台应用清单均已恢复。继续跟踪长时间运行时的 WDA 中断。交互运行时用 `q` 加回车在当前步骤完成后取消。Ctrl+C 可能打断清理，详见[取消与中断复验](docs/maintenance/device-regression-2026-12-17.md#取消与中断复验)。更换检出后先重建桌面、CLI 和 SP Check。复审和合入状态见对应 PR。

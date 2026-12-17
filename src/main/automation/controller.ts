@@ -143,11 +143,15 @@ export class AutomationController {
     const presentation = this.presentations.get(id)
     // PNG rotation can publish new geometry without an intervening reset.
     const display = this.frames.displayRevision(id)
+    // A mixed PNG is never published. The backend may have seen a turn
+    // and returned to the original orientation while this input was queued.
+    const revision = source.inputRevision?.()
     return this.queue.automatic(info.deviceKey, { ...context, signal }, async current => {
       this.source(id)
       const checkPresentation = () => {
         checkContext(current)
-        if (presentation !== this.presentations.get(id) || display !== this.frames.displayRevision(id))
+        if (presentation !== this.presentations.get(id) || display !== this.frames.displayRevision(id) ||
+          (source.inputRevision && (!revision || revision !== source.inputRevision())))
           throw new AutomationFault('UNAVAILABLE', 'Frame presentation changed before input')
       }
       checkPresentation()

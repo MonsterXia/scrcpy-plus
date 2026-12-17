@@ -18,7 +18,7 @@ The [icon generator](../../script/generate-app-icons.mjs) renders [the project d
 
 CI and desktop builds run `python3 native/ios-device/validate_ipa.py <unsigned.ipa> --require-branding` on the unsigned package, including external inputs. Review the catalogs, iPhone and iPad primary icon references and compiled PNGs for the app, the XCTest plug-in and the broadcast extension before updating [the validator](../../native/ios-device/validate_ipa.py). The default mode remains available for inspecting historical packages.
 
-The [packager](../../native/ios-device/package_wda.py) assigns build 2 to all three bundles so an installed update can be distinguished from the original package. The branding check requires the broadcast upload extension point and rejects catalogs that still include the upstream icon filename. Verify the broadcast picker separately on a device. A check of the Home Screen icon alone cannot establish which image iOS displays in the sharing sheet.
+The [packager](../../native/ios-device/package_wda.py) assigns build 2 to all three bundles so an installed update can be distinguished from the original package. The branding check requires that build number in all three bundles, including those supplied via `IOS_WDA_IPA`. It also requires the broadcast upload extension point and rejects catalogs that still include the upstream icon filename. Verify the broadcast picker separately on a device. A check of the Home Screen icon alone cannot establish which image iOS displays in the sharing sheet.
 
 ## Desktop notices
 

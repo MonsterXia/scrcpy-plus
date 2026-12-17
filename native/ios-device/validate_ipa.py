@@ -5,6 +5,8 @@ import hashlib
 import plistlib
 import zipfile
 
+from package_wda import WDA_BUILD
+
 
 RUNNER = 'Payload/WebDriverAgentRunner-Runner.app/'
 TEST = RUNNER + 'PlugIns/WebDriverAgentRunner.xctest/'
@@ -49,6 +51,8 @@ def check_branding(archive, runner, test):
                                    (BROADCAST, broadcast, 'Scrcpy Plus Broadcast')):
         if info.get('CFBundleDisplayName') != expected:
             raise ValueError(f'{prefix}Info.plist: expected CFBundleDisplayName {expected!r}')
+        if info.get('CFBundleVersion') != WDA_BUILD:
+            raise ValueError(f'{prefix}Info.plist: expected CFBundleVersion {WDA_BUILD!r}')
     if broadcast.get('CFBundleIdentifier') != RUNNER_ID + '.broadcast':
         raise ValueError('Unexpected broadcast bundle')
     extension = broadcast.get('NSExtension')

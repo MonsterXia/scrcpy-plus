@@ -153,7 +153,12 @@ class NativeMirrors {
         Array.from(this.sessions.values(), session => session.target.mirrorTitle)),
       window: win, contents, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(), videoRequested: target.platform === 'ios' && target.transport === 'usb' }
     this.sessions.set(id, session)
-    session.automation = this.automationHooks?.({ target: session.target, window: win, contents, gui, close: () => this.stop(id) })
+    session.automation = this.automationHooks?.({
+      target: session.target, window: win, contents, gui, close: () => this.stop(id),
+      inputRevision: target.platform === 'ios'
+        ? () => session.backend instanceof IosMirror ? session.backend.inputRevision : undefined
+        : undefined,
+    })
     win.on('close', event => { if (!closingForUpdate && session.automation?.closeRequested()) event.preventDefault() })
     let navigation = 0
     let pendingUrl: string | undefined
@@ -565,7 +570,11 @@ class NativeMirrors {
           (normalized.type === 'touch' && normalized.action !== 'up')) && !input.display?.geometryEpoch) {
         throw new Error('Android painted frame unavailable')
       }
-      const run = () => backend.input(normalized, input.display)
+      const revision = backend instanceof IosMirror ? backend.inputRevision : undefined
+      const run = async () => {
+        if (backend instanceof IosMirror && (!revision || revision !== backend.inputRevision)) return
+        await backend.input(normalized, input.display)
+      }
       return session.automation ? session.automation.input(input.type === 'touch' ? input.action === 'cancel' ? 'up' : input.action : undefined, run) : run()
     })
   }

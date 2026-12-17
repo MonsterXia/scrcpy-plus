@@ -31,16 +31,18 @@ export function createSoak(phone, verify, { now = Date.now, wait = delay } = {})
     for (;;) {
       if (last !== undefined) await wait(5000)
       const frame = await phone.frame()
+      const current = now()
       check(frame.rotation === 0 && frame.width < frame.height, 'Expected a portrait frame')
       check(last === undefined || frame.sequence > last, 'Presented frames stopped advancing')
+      check(current >= previous && current - previous <= 15000, 'Unexpected gap in frame observations')
+      maxGapMs = Math.max(maxGapMs, current - previous)
+      previous = current
       first ??= frame.sequence
       last = frame.sequence
       samples++
       await verify()
-      const current = now()
-      check(current >= previous && current - previous <= 15000, 'Unexpected gap in frame observations')
-      maxGapMs = Math.max(maxGapMs, current - previous)
-      previous = current
+      const verified = now()
+      check(verified >= current && verified - current <= 15000, 'Unexpected delay checking the mirror observer')
       if (current - start >= duration) return { samples, first, last, maxGapMs }
     }
   }
