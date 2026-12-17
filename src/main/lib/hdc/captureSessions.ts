@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto'
 import type { ITarget } from 'common/types'
 import { bindHdcRoute } from './base'
 import { captureTrace } from './captureTrace'
+import { keepCaptureAwake } from './captureKeepAwake'
 import { CaptureScope, CaptureUiDriver, isControlRecoveryError } from './captureDriver'
 
 interface Owner {
@@ -24,12 +25,13 @@ interface Session {
   frame?: WebFrameMain
   generation: number
   inputAbort: AbortController
-  routeSignal: AbortSignal
+  route: ReturnType<typeof bindHdcRoute>
 }
 interface Lease {
   session: Session
   driver: CaptureUiDriver
   scope: CaptureScope
+  keepAwake: Promise<void>
   releaseControl: () => void
   touch?: { x: number; y: number }
 }
@@ -153,6 +155,7 @@ async function stopLease(device: Device, lease: Lease, replacement?: CaptureUiDr
   // Do not release the device slot until the actual stop settles successfully.
   // On rejection the detached lease remains as unconfirmed device state.
   await lease.driver.stopCaptureScreen(() => bindHdcRoute(device.connectKey), replacement)
+  await lease.keepAwake
   lease.releaseControl()
   if (device.lease === lease) device.lease = undefined
 }
@@ -264,7 +267,7 @@ function sender(event: IpcMainInvokeEvent) {
 
 function current(session: Session, generation: number) {
   return (
-    !session.routeSignal.aborted &&
+    !session.route.signal.aborted &&
     !!session.owner?.ready &&
     registered.get(session.owner.contents) === session.owner &&
     session.generation === generation
@@ -302,7 +305,7 @@ export function withCaptureInput<T>(event: IpcMainInvokeEvent, id: string,
 }
 function enqueueInput<T>(session: Session, operation: (connectKey: string, signal: AbortSignal, lease: Lease) => Promise<T>, releaseTouch = false) {
   const generation = session.generation
-  const signal = AbortSignal.any([session.inputAbort.signal, session.routeSignal])
+  const signal = AbortSignal.any([session.inputAbort.signal, session.route.signal])
   const device = deviceFor(session.connectKey)
   // Dropping a release under backpressure would leave the device finger held.
   if (device.pending >= 64 && !releaseTouch) throw new Error('Input queue is full')
@@ -358,7 +361,7 @@ export function initCaptureIpc(
     const session: Session = {
       id: randomUUID(),
       connectKey,
-      routeSignal: route.signal,
+      route,
       owner,
       frame: event.senderFrame!,
       generation: 0,
@@ -391,7 +394,7 @@ export function initCaptureIpc(
       ) {
         throw new Error('Invalid capture scale or generation')
       }
-      session.routeSignal.throwIfAborted()
+      session.route.signal.throwIfAborted()
       session.inputAbort.abort()
       session.inputAbort = new AbortController()
       session.generation = generation
@@ -447,7 +450,10 @@ export function initCaptureIpc(
         else session.frame?.send('captureScreen', session.id, generation, image)
       }
     })
-    const lease = { session, driver, scope, releaseControl: driver.holdControl() }
+    const lease = {
+      session, driver, scope, releaseControl: driver.holdControl(),
+      keepAwake: keepCaptureAwake(session.connectKey, session.route, scope.signal),
+    }
     if (device.prepared?.driver === driver) {
       device.prepared.releaseControl()
       device.prepared = undefined // transfer ownership without an async gap
