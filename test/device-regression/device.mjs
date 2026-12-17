@@ -10,7 +10,7 @@ export function checkInventory(before, after, bundle, installed) {
 }
 
 export class Device {
-  constructor(target, packages, client) {
+  constructor(target, packages, client, { iosStability = false } = {}) {
     this.target = target
     this.platform = target.platform
     this.bundle = target.bundle
@@ -18,6 +18,7 @@ export class Device {
     this.packages = packages
     this.client = client
     this.cli = client.cli
+    this.promptTimeoutMs = iosStability && this.platform === 'ios' ? 300000 : 90000
   }
 
   call(operation, params = {}) {
@@ -141,7 +142,7 @@ export class Device {
         reminded = true
       }
       return value.name === this.bundle && Number(value.pid) > 0 && value
-    }, 'test application foreground', this.platform === 'ios' ? 90000 : 20000, 750)
+    }, 'test application foreground', this.platform === 'ios' ? this.promptTimeoutMs : 20000, 750)
     this.pid = Number(top.pid)
     if (this.platform === 'android') {
       this.size = (await this.shell('wm size')).match(/(?:Physical|Override) size: \d+x\d+/g)
@@ -166,7 +167,7 @@ export class Device {
         reported = true
       }
       return false
-    }, 'the original fixture in foreground', waitForPrompt ? 90000 : 3500, waitForPrompt ? 900 : 400)
+    }, 'the original fixture in foreground', waitForPrompt ? this.promptTimeoutMs : 3500, waitForPrompt ? 900 : 400)
   }
 
   async layout(waitForPrompt = false) {

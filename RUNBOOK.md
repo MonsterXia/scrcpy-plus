@@ -4,7 +4,11 @@
 
 [首轮独立审查补测](docs/maintenance/device-regression-2026-12-17.md#独立审查补测)覆盖 iPhone 在 WDA 写入前转屏、鸿蒙 JPEG 停止回执丢失后再次申请。两种时序均已通过本地可控连接复验。
 
-基于 `9f358cc4` 的本地修复已通过 [10 项真机复验](docs/maintenance/device-regression-2026-12-17.md)，覆盖 Android、鸿蒙和 USB iPhone。鸿蒙拔插后需重新申请投屏，桌面进程可以保持运行。另记录了 iPhone Broadcast 中断，下一步在复现时核对 Runner 退出原因。本轮未进行 Windows 实机或正式发行物验收。
+基于 `9f358cc4` 的本地修复已通过 [10 项真机复验](docs/maintenance/device-regression-2026-12-17.md)，覆盖 Android、鸿蒙和 USB iPhone。鸿蒙拔插后需重新申请投屏，桌面进程可以保持运行。本轮未进行 Windows 实机或正式发行物验收。
+
+[iPhone 投屏专项](docs/maintenance/device-regression-2026-12-17.md#iphone-投屏专项)已复现转屏误报与 WDA 连接泄漏。桌面端丢弃转屏期间方向不一致的截图，手机端释放断开的 TCP 连接。原窗口在 Runner 退出、USB 拔插后均自动恢复。构建 2 两组共 48 次转向通过，含 12 次左右横屏直接互转，截图模式和 ReplayKit 连续视频各持续验证超过半小时。用户重启手机后在系统共享面板确认新图标生效。整机重启后单独启动 Runner 首次超时、第二次成功，后续复现时需核对启动过程。
+
+[投屏专项审查补测](docs/maintenance/device-regression-2026-12-17.md#投屏专项审查补测)覆盖排队输入、取帧时刻及外部 IPA 构建号。发现方向、逻辑尺寸或截图比例变化后立即停用旧输入，绘制新画面才恢复。模拟转屏、丢帧、滚轮累加和解码回退时松手，均无误写，后续输入可用。第三轮修订后 USB iPhone 短测初始内容校验失败一次，清理后用相同判定标准复跑 12 步通过，已确认系统共享停止。后续若再次出现，核对初始焦点、计数和摘要是否一致。独立复审及 CI 状态见 [PR #379](https://github.com/MonsterXia/scrcpy-plus/pull/379)。
 
 修复提交为 `44918898`。[桌面验证技能](.agents/skills/verify-scrcpy-plus/SKILL.md)和[三端回归指南](test/device-regression/README.md)提供独立入口。新环境可先运行 `npm run verify:devices -- --plan`。真机统一使用仓库内的 SP Check，安装前必须确认测试包名空闲。签名配置、生成包和证据仅在本机保留。[最终三机联测](docs/maintenance/device-regression-2026-12-17.md#跨机器复用验证)通过 37 步，小米单独清缓存因设备不支持跳过。鸿蒙真机 JPEG 拔插专项 17 步均通过。后续继续观察 USB 设备读取未结束时的退出行为和投屏释放超时。
 

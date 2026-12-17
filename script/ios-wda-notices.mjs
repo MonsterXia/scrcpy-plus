@@ -18,7 +18,7 @@ export async function iosWdaNotices(root = process.cwd()) {
   }
 
   const manifest = JSON.parse(await verified('ios-wda/manifest.json',
-    '60bcb415ccf4aff40f802b79c71d8bbcf720b1988ae1de32c12af032a04049ec'))
+    'b0427eeadb47bcb5853eb99889b605a036c3510c4a59737f473e1dc2f593a439'))
   const { commit, repository, sha256, localPatch: socket, sessionOwnershipPatch: session, branding } = manifest
   await verified('ios-wda/' + session.file, session.sha256)
   await verified('ios-wda/' + branding.catalog.replace, branding.catalog.iconSha256)
@@ -37,7 +37,7 @@ Source: ${repository}/tree/${commit}
 Source archive SHA-256: ${sha256}
 
 Scrcpy Plus changes
-${socket.file} — restrict media listeners to loopback
+${socket.file} — restrict media listeners to loopback and release disconnected TCP clients
 Original SHA-256: ${socket.sha256}
 Modified SHA-256: ${socket.patchedSha256}
 ${session.target} — protect active sessions and check Runner identity
@@ -50,6 +50,7 @@ ${branding.broadcast.file} — display name changed to ${branding.broadcast.repl
 ${branding.stopped.file} — identify Scrcpy Plus in the broadcast stop message
 ${branding.disconnected.file} — identify Scrcpy Plus in the disconnect message
 ${branding.catalog.file} — use the Scrcpy Plus project icon
+${branding.broadcastIcon.file} — compile the same AppIcon for the broadcast extension
 Icon source SHA-256: ${branding.catalog.iconSha256}
 
 These notices cover WDA source components. Apple binaries from Xcode,

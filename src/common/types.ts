@@ -57,7 +57,9 @@ export type InstallResult = void | 'user-changed'
 export type IpcNativeMirrorInstallApk = (filePath: string, androidUserId: string) => Promise<InstallResult>
 export type IpcNativeMirrorVideo = (enabled: boolean, reason?: 'decode-error') => Promise<void>
 export type IpcNativeMirrorInput = (input: NativeMirrorInput) => Promise<void>
-export type IpcNativeMirrorAck = (sequence: number, painted?: boolean) => Promise<void>
+// A normal acknowledgement releases the frame slot. True confirms decoded
+// video, while 'png' confirms a successful canvas draw without starting video.
+export type IpcNativeMirrorAck = (sequence: number, painted?: boolean | 'png') => Promise<void>
 export type IpcNativeMirrorFit = (width: number, height: number, verticalInset: number, horizontalInset: number) => Promise<void>
 export type IpcGetDevices = () => Promise<DeviceDiscovery>
 export type IpcGetMirrorSessions = () => Promise<MirrorSession[]>

@@ -14,6 +14,18 @@ test('a wheel burst keeps one in-flight action and one combined pending action',
   assert.equal(f.calls.length,2);assert.equal(f.calls[1].dy,1)
   f.finish.resolve();await tick();assert.equal(f.calls.length,2);assert.equal(f.errors.length,0)
 })
+test('pending wheel deltas do not carry over to a new painted iPhone display',async()=>{
+  const f=fixture()
+  const wheel=(geometryEpoch,dx,dy)=>f.flow.send({type:'scroll',x:.5,y:.5,dx,dy,
+    display:{width:390,height:844,rotation:0,geometryEpoch}})
+  wheel(1,0,.1);wheel(1,.5,.75)
+  // A turn and return can give the next display the same size and direction.
+  wheel(4,-.25,-.25);wheel(4,0,-.25)
+  f.finish.resolve();await tick()
+  assert.equal(f.calls[1].display.geometryEpoch,4)
+  assert.equal(f.calls[1].dx,-.25);assert.equal(f.calls[1].dy,-.5)
+  f.finish.resolve();await tick();assert.equal(f.calls.length,2)
+})
 test('moves coalesce and release stays ordered with a following short swipe',async()=>{
   const f=fixture();assert.equal(f.flow.send({type:'touch',action:'down',x:.1,y:.5}),true)
   for(let i=1;i<=200;i++)f.flow.send({type:'touch',action:'move',x:i/200,y:.5})

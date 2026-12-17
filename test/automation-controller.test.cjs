@@ -2,12 +2,12 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),{EventEmi
 const load=require('./helpers/load-automation.cjs')
 const target={key:'android:a',platform:'android',name:'Test device'}
 const ctx=(clientId='a')=>({clientId,deadline:Date.now()+1000,signal:new AbortController().signal})
-function fixture(device = target){
+function fixture(device = target, inputRevision){
  const {AutomationController}=load('src/main/automation/controller.ts');const handlers=new Map(),windows=[],calls=[];let controller
  controller=new AutomationController({instanceId:'instance',ipc:{handle:(n,f)=>handlers.set(n,f)},discover:async()=>({targets:[device],errors:[]}),open:async(t,gui)=>{
    const win=new EventEmitter();win.webContents=Object.assign(new EventEmitter(),{mainFrame:{},isDestroyed:()=>!!win.destroyed,send:(_n,r)=>{if(win.meta)queueMicrotask(()=>handlers.get('automationFrameResult')({sender:win.webContents,senderFrame:win.webContents.mainFrame},r.requestId,{ok:true,metadata:win.meta,...(r.method==='capture'?{png:png(win.meta)}:{})}))}})
    win.hide=()=>{win.hidden=true};win.show=()=>{win.hidden=false};win.focus=()=>{};win.isDestroyed=()=>!!win.destroyed
-   win.hook=controller.attach({target:t,window:win,gui,close:async()=>{win.destroyed=true;win.hook.closed()}});windows.push(win)
+   win.hook=controller.attach({target:t,window:win,gui,inputRevision,close:async()=>{win.destroyed=true;win.hook.closed()}});windows.push(win)
  },input:()=>({touch:async phase=>{calls.push(phase)},text:async()=>{},key:async()=>{},scroll:async()=>{}})})
  function present(win,sequence=1,rotation=0){win.meta={sequence,width:2,height:3,capturedAt:Date.now(),rotation,generation:1};handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state:'presented',metadata:win.meta})}
  function report(win,state){handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state})}
@@ -32,6 +32,34 @@ test('capture uses rendered bytes and input needs a lease and a current frame re
  f.present(f.windows[0],2);const next=await f.controller.capture(a.sessionId,{afterAction:action.observationToken},ctx());assert.equal(next.frame.sequence,2)
 })
 const iphone = { key: 'ios:iphone', platform: 'ios', transport: 'usb', name: 'iPhone' }
+test('a mixed iPhone capture invalidates queued input even when the renderer returns to the same orientation', async () => {
+  let revision = Symbol()
+  const f = fixture(iphone, () => revision)
+  const { sessionId } = await f.controller.start(iphone.key, ctx())
+  const win = f.windows[0], sent = [], writing = Promise.withResolvers(), reply = Promise.withResolvers()
+  f.present(win)
+  f.controller.options.perform = async (_source, action, _geometry, _context, checkPresentation) => {
+    checkPresentation()
+    sent.push(action.text)
+    writing.resolve()
+    await reply.promise
+  }
+  const type = text => f.controller.input(sessionId, { type: 'text', text }, undefined, ctx())
+  const pending = type('sent')
+  await writing.promise
+  const rejected = { code: 'UNAVAILABLE', outcome: 'not-started' }
+  const earlier = assert.rejects(type('old'), rejected)
+  revision = undefined
+  const during = assert.rejects(type('during'), rejected)
+  revision = Symbol()
+  f.present(win, 2)
+  reply.resolve()
+  assert.ok((await pending).observationToken)
+  await Promise.all([earlier, during])
+  await type('new')
+  assert.deepEqual(sent, ['sent', 'new'])
+})
+
 test('iPhone checks the presentation at the WDA write boundary, including keys and gestures', async () => {
   const f = fixture(iphone)
   const { sessionId } = await f.controller.start(iphone.key, ctx())

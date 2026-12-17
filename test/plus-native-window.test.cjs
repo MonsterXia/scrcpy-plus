@@ -17,7 +17,7 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
     async input(input) { this.inputs.push(input) }
     async setVideo(enabled) { this.videoEnabled = enabled; this.state(enabled ? 'video' : 'screenshot') }
   }
-  class Ios extends Android {}
+  class Ios extends Android { inputRevision = Symbol() }
   function load(file, mocks) {
     const module = { exports: {} }
     vm.runInNewContext(transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' }).code,
@@ -50,7 +50,7 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
     },
     '../lib/devices/ios-ownership': load('src/main/lib/devices/ios-ownership.ts', {}),
     '../lib/devices/android': { AndroidMirror: Android },
-    '../lib/devices/ios': { IosMirror: class extends Android {} },
+    '../lib/devices/ios': { IosMirror: Ios },
     '../lib/devices/media': load('src/main/lib/devices/media.ts', {}),
   })
   const invoke = (name, window, ...args) => Promise.resolve().then(() => {
@@ -468,6 +468,172 @@ test('explicit reconnect replaces a running backend after cleanup and validates 
 })
 
 const usbIphone = id => ({key:`ios:${id}`,connectionId:id,name:'iPhone',platform:'ios',transport:'usb',state:'ready'})
+test('only a painted iPhone frame enables keyboard input after rotation even if the first PNG is dropped', async t => {
+  const f = fixture(), phone = usbIphone('01234567')
+  const { AutomationController } = loadAutomation('src/main/automation/controller.ts')
+  const controller = new AutomationController({
+    instanceId: 'ios-paint', ipc: { handle: (name, handler) => f.handlers.set(name, handler) },
+    discover: async () => ({ targets: [phone], errors: [] }), open: (device, gui) => f.nativeMirrors.start(device, gui),
+    perform: (_source, action) => f.backends[0].input(action),
+  })
+  let attachment
+  f.nativeMirrors.setAutomationHooks(source => {
+    attachment = source
+    return controller.attach(source)
+  })
+  t.after(() => f.nativeMirrors.dispose())
+  const context = () => ({ clientId: 'cli', signal: new AbortController().signal, deadline: Date.now() + 2000 })
+  const { sessionId } = await controller.start(phone.key, context())
+  const cli = text => controller.input(sessionId, { type: 'text', text }, undefined, context())
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  let metadata
+  const present = sequence => {
+    metadata = { width: 390, height: 844, rotation: 0, generation: 1, sequence, capturedAt: Date.now() }
+    return f.invoke('automationFrameState', win, { state: 'presented', metadata })
+  }
+  const contents = win.mirrorView.webContents, sendMessage = contents.send
+  contents.send = (name, request) => name === 'automationFrameRequest'
+    ? f.invoke('automationFrameResult', win, request.requestId, { ok: true, metadata }) : sendMessage(name, request)
+  const backend = f.backends[0]
+  const frames = () => win.frames.filter(([name]) => name === 'nativeMirrorFrame').map(([, packet]) => packet)
+  const send = rotation => backend.frame({ format: 'png', data: Uint8Array.of(137), timestamp: 1, rotation })
+  const ack = (n, painted) => f.invoke('nativeMirrorAck', win, n, painted)
+  const type = (text, geometryEpoch) => f.invoke('nativeMirrorInput', win, {
+    type: 'text', text, display: { width: 390, height: 844, rotation: 0, geometryEpoch },
+  })
+  send(0)
+  await present(1)
+  await ack(1, 'png')
+  const old = frames()[0].geometryEpoch
+  assert.ok(attachment.inputRevision())
+  send(0); send(0)
+  backend.inputRevision = Symbol()
+  send(90)
+  assert.equal(frames().length, 3)
+  await type('dropped', old)
+  assert.equal(attachment.inputRevision(), undefined)
+  await assert.rejects(cli('dropped'), { code: 'UNAVAILABLE', outcome: 'not-started' })
+  await ack(2, 'png')
+  send(90)
+  await type('decoding', old)
+  await assert.rejects(cli('decoding'), { code: 'UNAVAILABLE', outcome: 'not-started' })
+  await ack(3, 'png')
+  await ack(4) // Decoding ended without a successful draw.
+  assert.equal(attachment.inputRevision(), undefined)
+  send(90)
+  backend.inputRevision = Symbol()
+  send(0)
+  await ack(5, 'png')
+  await ack(7, 'png') // No such packet.
+  assert.equal(attachment.inputRevision(), undefined)
+  await present(6)
+  await assert.rejects(cli('missing paint acknowledgement'), { code: 'UNAVAILABLE', outcome: 'not-started' })
+  await ack(6, 'png')
+  assert.equal(attachment.inputRevision(), backend.inputRevision)
+  const current = frames().at(-1).geometryEpoch
+  assert.ok(old && current && old !== current)
+  await type('delayed in renderer', old)
+  await type('missing displayed frame', undefined)
+  await type('visible', current)
+  await cli('cli visible')
+  assert.deepEqual(backend.inputs.map(input => input.text), ['visible', 'cli visible'])
+})
+
+test('a release without the painted iPhone display cancels the buffered press during fallback', async t => {
+  const f = fixture()
+  t.after(() => f.nativeMirrors.dispose())
+  await f.nativeMirrors.start(usbIphone('01234567'))
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  const backend = f.backends[0]
+  backend.frame({ data: config, config: true, timestamp: 0 })
+  backend.frame({ data: key, timestamp: 1 })
+  await f.invoke('nativeMirrorAck', win, 1, true)
+  const display = { width: 390, height: 844, rotation: 0, geometryEpoch: 1 }
+  const touch = (action, display) => f.invoke('nativeMirrorInput', win, { type: 'touch', action, x: .2, y: .5, display })
+  await touch('down', display)
+  await f.invoke('nativeMirrorVideo', win, false, 'decode-error')
+  await touch('up', undefined)
+  backend.frame({ format: 'png', data: Uint8Array.of(137), timestamp: 2, rotation: 0 })
+  await f.invoke('nativeMirrorAck', win, 2, 'png')
+  const next = { ...display, geometryEpoch: win.frames.findLast(([name]) => name === 'nativeMirrorFrame')[1].geometryEpoch }
+  await touch('down', next)
+  await touch('up', next)
+  assert.deepEqual(backend.inputs.map(input => input.action), ['down', 'cancel', 'down', 'up'])
+})
+
+test('iPhone reconnect and a reversed video turn require a fresh painted keyframe', async t => {
+  const f = fixture()
+  let attachment
+  f.nativeMirrors.setAutomationHooks(source => {
+    attachment = source
+    return { state() {}, closed() {}, input: (_phase, run) => run() }
+  })
+  t.after(() => f.nativeMirrors.dispose())
+  await f.nativeMirrors.start(usbIphone('01234567'))
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  const backend = f.backends[0]
+  const packets = () => win.frames.filter(([name]) => name === 'nativeMirrorFrame').map(([, packet]) => packet)
+  const ack = (sequence, painted) => f.invoke('nativeMirrorAck', win, sequence, painted)
+  const send = data => backend.frame({ data, timestamp: 1, config: data === config, keyFrame: data === key })
+  send(config); send(key)
+  await ack(1)
+  assert.equal(attachment.inputRevision(), undefined)
+  await ack(1, true)
+  assert.ok(attachment.inputRevision())
+  backend.state('disconnected')
+  backend.state('connected')
+  await ack(1, true)
+  assert.equal(attachment.inputRevision(), undefined)
+  send(config); send(key)
+  await ack(2, true)
+  assert.ok(attachment.inputRevision())
+  backend.inputRevision = Symbol()
+  send(Uint8Array.of(0, 0, 0, 1, 0x41, 1))
+  assert.equal(packets().length, 2)
+  send(key)
+  assert.equal(packets().at(-1).reset, true)
+  assert.ok(packets().at(-1).configuration)
+  await ack(2, true)
+  assert.equal(attachment.inputRevision(), undefined)
+  await ack(3, true)
+  assert.equal(attachment.inputRevision(), backend.inputRevision)
+})
+
+test('a mixed iPhone capture retires GUI input still waiting in the shared device queue', async t => {
+  const f = fixture(), entered = Promise.withResolvers(), resume = Promise.withResolvers()
+  let hold = false
+  f.nativeMirrors.setAutomationHooks(() => ({
+    state() {}, closed() {},
+    async input(_phase, run) {
+      if (hold) { entered.resolve(); await resume.promise }
+      return run()
+    },
+  }))
+  t.after(() => f.nativeMirrors.dispose())
+  await f.nativeMirrors.start(usbIphone('01234567'))
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  const png = () => f.backends[0].frame({ format: 'png', data: Uint8Array.of(137), timestamp: 1, rotation: 0 })
+  png()
+  await f.invoke('nativeMirrorAck', win, 1, 'png')
+  hold = true
+  const type = (text, geometryEpoch) => f.invoke('nativeMirrorInput', win, {
+    type: 'text', text, display: { width: 390, height: 844, rotation: 0, geometryEpoch },
+  })
+  const old = type('old', 1)
+  await entered.promise
+  f.backends[0].inputRevision = Symbol()
+  png()
+  await f.invoke('nativeMirrorAck', win, 2, 'png')
+  resume.resolve()
+  await old
+  await type('new', 2)
+  assert.deepEqual(f.backends[0].inputs.map(input => input.text), ['new'])
+})
+
 test('unknown iPhone metadata leaves an active mirror alone while confirmed trust loss disconnects it', async () => {
   const f = fixture(), phone = usbIphone('01234567')
   await f.nativeMirrors.start(phone)

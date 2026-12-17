@@ -23,6 +23,7 @@ jobs:
           echo "$version"
           grep -Fxq 'Xcode 27.2' <<< "$version"
           xcrun --sdk iphoneos --show-sdk-version
+          node script/ios-wda.mjs check-sockets --xcode "$DEVELOPER_DIR"
           node script/ios-wda.mjs build --unsigned --xcode "$DEVELOPER_DIR"
       - name: Prepare clean sideload input
         run: python3 native/ios-device/package_wda.py build/ios-wda/unsigned/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app build/ios-wda/WDA.ipa

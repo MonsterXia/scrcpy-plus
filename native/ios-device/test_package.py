@@ -26,17 +26,19 @@ class BrandingTests(unittest.TestCase):
         for prefix, suffix in ((self.runner, ''), (self.plugin, '.tests'), (self.broadcast, '.broadcast')):
             info = {
                 'CFBundleIdentifier': bundle + suffix,
+                'CFBundleVersion': '2',
                 'CFBundleDisplayName': 'Scrcpy Plus Broadcast' if prefix == self.broadcast else 'Scrcpy Plus',
             }
-            if prefix != self.broadcast:
-                info['CFBundleIcons'] = {'CFBundlePrimaryIcon': {
-                    'CFBundleIconName': 'AppIcon', 'CFBundleIconFiles': ['AppIcon60x60'],
-                }}
-                info['CFBundleIcons~ipad'] = {'CFBundlePrimaryIcon': {
-                    'CFBundleIconName': 'AppIcon', 'CFBundleIconFiles': ['AppIcon60x60', 'AppIcon76x76'],
-                }}
+            if prefix == self.broadcast:
+                info['NSExtension'] = {'NSExtensionPointIdentifier': 'com.apple.broadcast-services-upload'}
+            info['CFBundleIcons'] = {'CFBundlePrimaryIcon': {
+                'CFBundleIconName': 'AppIcon', 'CFBundleIconFiles': ['AppIcon60x60'],
+            }}
+            info['CFBundleIcons~ipad'] = {'CFBundlePrimaryIcon': {
+                'CFBundleIconName': 'AppIcon', 'CFBundleIconFiles': ['AppIcon60x60', 'AppIcon76x76'],
+            }}
             self.files[prefix + 'Info.plist'] = plistlib.dumps(info)
-        for prefix in (self.runner, self.plugin):
+        for prefix in (self.runner, self.plugin, self.broadcast):
             for name, data in self.icons.items():
                 self.files[prefix + name] = data
             self.files[prefix + 'Assets.car'] = b'BOMStore\0AppIcon\0scrcpy-plus-1024.png\0'
@@ -60,8 +62,41 @@ class BrandingTests(unittest.TestCase):
     def test_branded_archive_passes(self):
         validate_ipa.validate(self.archive(), require_branding=True)
 
+    def test_prebuilt_ipa_requires_the_current_build_in_all_three_bundles(self):
+        for prefix in (self.runner, self.plugin, self.broadcast):
+            path = prefix + 'Info.plist'
+            for build in (None, '1', '3'):
+                with self.subTest(prefix=prefix, build=build):
+                    info = plistlib.loads(self.files[path])
+                    if build is None:
+                        del info['CFBundleVersion']
+                    else:
+                        info['CFBundleVersion'] = build
+                    ipa = self.archive({path: plistlib.dumps(info)})
+                    validate_ipa.validate(ipa)
+                    with self.assertRaisesRegex(ValueError, 'CFBundleVersion'):
+                        validate_ipa.validate(ipa, require_branding=True)
+
+    def test_requires_the_branded_extension_to_be_the_broadcast_upload_provider(self):
+        path = self.broadcast + 'Info.plist'
+        for entry in (None, 'invalid', {'NSExtensionPointIdentifier': 'com.apple.share-services'}):
+            with self.subTest(entry=entry):
+                info = plistlib.loads(self.files[path])
+                if entry is None:
+                    del info['NSExtension']
+                else:
+                    info['NSExtension'] = entry
+                with self.assertRaisesRegex(ValueError, 'NSExtensionPointIdentifier'):
+                    validate_ipa.validate(self.archive({path: plistlib.dumps(info)}), require_branding=True)
+
+    def test_rejects_catalogs_with_both_new_and_upstream_icon_renditions(self):
+        both = self.files[self.runner + 'Assets.car'] + b'icon-1024.png\0'
+        ipa = self.archive({prefix + 'Assets.car': both for prefix in (self.runner, self.plugin, self.broadcast)})
+        with self.assertRaisesRegex(ValueError, 'Assets.car'):
+            validate_ipa.validate(ipa, require_branding=True)
+
     def test_rejects_unreferenced_icons_even_if_all_assets_are_present(self):
-        for prefix in (self.runner, self.plugin):
+        for prefix in (self.runner, self.plugin, self.broadcast):
             path = prefix + 'Info.plist'
             for key in ('CFBundleIcons', 'CFBundleIcons~ipad'):
                 with self.subTest(prefix=prefix, key=key):
@@ -73,7 +108,7 @@ class BrandingTests(unittest.TestCase):
                         validate_ipa.validate(ipa, require_branding=True)
 
     def test_rejects_wrong_primary_icon_names_and_files(self):
-        for prefix in (self.runner, self.plugin):
+        for prefix in (self.runner, self.plugin, self.broadcast):
             path = prefix + 'Info.plist'
             for key in ('CFBundleIcons', 'CFBundleIcons~ipad'):
                 for field, value in (('CFBundleIconName', 'OtherIcon'), ('CFBundleIconFiles', ['AppIcon76x76'])):
@@ -107,9 +142,9 @@ class BrandingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'WebDriverAgentBroadcast.appex'):
             validate_ipa.validate(misplaced, require_branding=True)
 
-    def test_both_bundles_require_matching_nonempty_assets(self):
+    def test_all_three_bundles_require_matching_nonempty_assets(self):
         for name in (*self.icons, 'Assets.car'):
-            for prefix in (self.runner, self.plugin):
+            for prefix in (self.runner, self.plugin, self.broadcast):
                 for data in (None, b'different'):
                     with self.subTest(name=name, prefix=prefix, data=data):
                         with self.assertRaisesRegex(ValueError, name):
@@ -118,12 +153,32 @@ class BrandingTests(unittest.TestCase):
             old = b'old icon' if name in self.icons else b'BOMStore\0AppIcon\0icon-1024.png\0'
             for data in (b'', old):
                 with self.subTest(name=name, data=data):
-                    stale = self.archive({self.runner + name: data, self.plugin + name: data})
+                    stale = self.archive({prefix + name: data for prefix in (self.runner, self.plugin, self.broadcast)})
                     with self.assertRaisesRegex(ValueError, name):
                         validate_ipa.validate(stale, require_branding=True)
 
 
 class PackageTests(unittest.TestCase):
+    def test_packaged_icon_update_has_one_new_build_number_across_bundles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / 'WebDriverAgentRunner-Runner.app'
+            output = Path(tmp) / 'WDA.ipa'
+            bundle = 'io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner'
+            paths = ('Info.plist', 'PlugIns/WebDriverAgentRunner.xctest/Info.plist',
+                     'PlugIns/WebDriverAgentBroadcast.appex/Info.plist')
+            for name in paths:
+                path = app / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(plistlib.dumps({'CFBundleIdentifier': bundle, 'CFBundleVersion': '1',
+                                                'CFBundleShortVersionString': '1.0'}))
+            package(app, output)
+            with zipfile.ZipFile(output) as archive:
+                for name in paths:
+                    info = plistlib.loads(archive.read('Payload/' + app.name + '/' + name))
+                    self.assertEqual(info['CFBundleVersion'], '2')
+                    self.assertEqual(info['CFBundleShortVersionString'], '1.0')
+                    self.assertEqual(plistlib.loads((app / name).read_bytes())['CFBundleVersion'], '1')
+
     def test_unsigned_archive_is_clean_and_nested_test_id_is_rewritten(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp); app=p/'Runner.app'; test=app/'PlugIns'/'WebDriverAgentRunner.xctest'; test.mkdir(parents=True)
@@ -172,6 +227,8 @@ class PackageTests(unittest.TestCase):
             with zipfile.ZipFile(output) as archive:
                 self.assertEqual(archive.namelist(), [prefix + name for name in sorted(files)])
                 for name, data in files.items():
+                    if name.endswith('Info.plist'):
+                        data = plistlib.dumps({**plistlib.loads(data), 'CFBundleVersion': '2'})
                     self.assertEqual(archive.read(prefix + name), data)
             validator = Path(__file__).with_name('validate_ipa.py')
             subprocess.run([sys.executable, validator, output], check=True)

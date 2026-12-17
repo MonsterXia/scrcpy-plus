@@ -18,6 +18,7 @@ const usage = `npm run verify:devices -- [--platform android|ios|harmony] [--con
   (default)   Check selected devices, CLI, MCP and inventories without device writes
   --run       Install, operate and uninstall only the selected SP Check fixtures
   --replug    With --run, prompt for USB replug and check Harmony HDC recovery
+  --ios-stability  With --platform ios and --run or --plan, add rotation and sustained mirroring checks
 In an interactive terminal, enter q and press Enter to cancel after the current step.
 Ctrl+C can interrupt cleanup. Inspect the report and devices before retrying.
 See test/device-regression/README.md. Use dedicated, unlocked test devices only.`
@@ -83,6 +84,7 @@ async function main() {
       console.log(p, { android: 'overview', harmony: 'remote / application panel', ios: 'WDA required' }[p])
     }
     if (flags.selected.length > 1) console.log('multi-device mirror layout')
+    if (flags.iosStability) console.log('ios 2 minutes portrait / 24 rotations / keyboard / 30 minutes continuous mirroring')
     if (flags.selected.includes('harmony')) console.log('optional HDC reconnect (operator verifies physical USB)')
     return
   }
@@ -118,7 +120,7 @@ async function main() {
         check(!inventory.errors.some(e => flags.selected.includes(e.platform)), 'Device discovery failed')
         return
       }
-      const devices = selected.map(t => new Device(t, packages.get(t.key), client))
+      const devices = selected.map(t => new Device(t, packages.get(t.key), client, { iosStability: flags.iosStability }))
       await until(async () => {
         const { devices: found } = await client.cli('devices.list')
         return devices.every(d => found.some(row => row.key === d.device && row.state === 'ready'))
@@ -130,7 +132,7 @@ async function main() {
         'Use an idle dedicated desktop')
       if (!flags.run) return
       const { run } = await import('../test/device-regression/runner.mjs')
-      await run({ ...context, devices, step, teardown, replug: flags.replug })
+      await run({ ...context, devices, step, teardown, replug: flags.replug, iosStability: flags.iosStability })
     }), () => rm(scratch, { force: true, recursive: true, maxRetries: 5 }))
   } catch (error) {
     report.errors = summary(error)

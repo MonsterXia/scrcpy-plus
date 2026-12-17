@@ -8,6 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const help = `Prepare the pinned Scrcpy Plus iOS WDA + ReplayKit runner (macOS/Xcode).
 
   npm run ios:wda -- fetch
+  npm run ios:wda -- check-sockets
   npm run ios:wda -- build --unsigned
   npm run ios:wda -- run --udid <UDID> --team <TEAM_ID> [--allow-provisioning]
 
@@ -20,13 +21,17 @@ Unsigned builds verify compilation only and cannot be installed on a real iPhone
 export function parseOptions(args) {
   if (!args.length || args.includes('--help')) return { help: true }
   const [command, ...rest] = args
-  if (!['fetch','build','run'].includes(command)) throw Error('Expected fetch, build or run')
+  if (!['fetch','check-sockets','build','run'].includes(command)) throw Error('Expected fetch, check-sockets, build or run')
   const options = { command }
   for (let i = 0; i < rest.length; i++) {
     const name = rest[i]
     if (['--unsigned','--allow-provisioning'].includes(name)) { options[name.slice(2)] = true; continue }
     if (!['--udid','--team','--bundle-id','--xcode'].includes(name) || !rest[i+1] || rest[i+1].startsWith('--')) throw Error('Invalid WDA preparation option')
     options[name.slice(2)] = rest[++i]
+  }
+  if (command === 'check-sockets') {
+    if (Object.keys(options).some(key => !['command', 'xcode'].includes(key))) throw Error('Socket verification only accepts --xcode')
+    return options
   }
   if (options.udid && !/^[a-fA-F0-9-]{8,64}$/.test(options.udid)) throw Error('Invalid UDID')
   if (options.team && !/^[A-Z0-9]{10}$/.test(options.team)) throw Error('Invalid Apple Team ID')
@@ -97,8 +102,12 @@ export async function cacheWdaArchive(archive, manifest, download = fetch) {
 export function patchSource(text, patch) {
   const hash = value => createHash('sha256').update(value).digest('hex')
   if (hash(text) === patch.patchedSha256) return text
-  if (hash(text) !== patch.sha256 || text.split(patch.find).length !== 2) throw Error(`WDA source does not match pinned patch: ${patch.file}`)
-  const result = text.replace(patch.find, patch.replace)
+  if (hash(text) !== patch.sha256) throw Error(`WDA source does not match pinned patch: ${patch.file}`)
+  let result = text
+  for (const { find, replace } of patch.edits ?? [patch]) {
+    if (!find || result.split(find).length !== 2) throw Error(`WDA source does not match pinned patch: ${patch.file}`)
+    result = result.replace(find, () => replace)
+  }
   if (hash(result) !== patch.patchedSha256) throw Error(`WDA patched checksum mismatch: ${patch.file}`)
   return result
 }
@@ -189,6 +198,19 @@ async function main() {
   if (options.command === 'fetch') { process.stdout.write(`${source}\n`); return }
   const developer = options.xcode || process.env.DEVELOPER_DIR || '/Applications/Xcode.app/Contents/Developer'
   await fs.access(path.join(developer, 'usr/bin/xcodebuild'))
+  if (options.command === 'check-sockets') {
+    const work = await fs.mkdtemp(path.join(cache, 'socket-probe-'))
+    try {
+      const routing = path.join(source, 'WebDriverAgentLib/Routing')
+      const executable = path.join(work, 'probe')
+      await run('xcrun', ['--sdk', 'macosx', 'clang', '-fobjc-arc', '-fmodules',
+        '-framework', 'Foundation', '-framework', 'Network', '-I', routing,
+        path.join(root, 'test/ios-wda-sockets.m'), path.join(routing, 'FBTCPSocket.m'), '-o', executable],
+      { ...process.env, DEVELOPER_DIR: developer })
+      await run(executable, [])
+    } finally { await fs.rm(work, { recursive: true, force: true }) }
+    return
+  }
   await run(path.join(developer, 'usr/bin/xcodebuild'), buildArguments(options, source, path.join(cache, options.unsigned ? 'unsigned' : 'signed')), { ...process.env, DEVELOPER_DIR: developer })
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

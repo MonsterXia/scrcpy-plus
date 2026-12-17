@@ -42,14 +42,45 @@
       "replace": "Lost the connection to Scrcpy Plus",
       "sha256": "ce38fac7da602bd2ec01669d3cdd4ff79a9922a419c36ed64ba2f7ef9848bf96",
       "patchedSha256": "c28c8bffbaf14a710f44f7e90898cd65c4441e64c6809554320ea60cb8eee2d8"
+    },
+    "broadcastIcon": {
+      "file": "WebDriverAgent.xcodeproj/project.pbxproj",
+      "sha256": "81b6a3cc393289baf158c5a81c604feb105e4484e1ca6a02cac8fc8f0db3f3b7",
+      "patchedSha256": "fe5b8b3a13e9131bd777a61987b3cc015c5f04c5921cc2584fce848cc38a342a",
+      "edits": [
+        {
+          "find": "\t\tA1B2C3D4E5F600000000001B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600000000001A /* Assets.xcassets */; };",
+          "replace": "\t\tA1B2C3D4E5F600000000001B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600000000001A /* Assets.xcassets */; };\n\t\tA1B2C3D4E5F600000000001C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600000000001A /* Assets.xcassets */; };"
+        },
+        {
+          "find": "\t\tFBCAFE000000000000005008 /* Resources */ = {\n\t\t\tisa = PBXResourcesBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (",
+          "replace": "\t\tFBCAFE000000000000005008 /* Resources */ = {\n\t\t\tisa = PBXResourcesBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n\t\t\t\tA1B2C3D4E5F600000000001C /* Assets.xcassets in Resources */,"
+        },
+        {
+          "find": "\t\t\t\tDEBUG_INFORMATION_FORMAT = dwarf;\n\t\t\t\tGCC_TREAT_WARNINGS_AS_ERRORS = NO;\n\t\t\t\tINFOPLIST_FILE = WebDriverAgentBroadcast/Info.plist;",
+          "replace": "\t\t\t\tASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;\n\t\t\t\tDEBUG_INFORMATION_FORMAT = dwarf;\n\t\t\t\tGCC_TREAT_WARNINGS_AS_ERRORS = NO;\n\t\t\t\tINFOPLIST_FILE = WebDriverAgentBroadcast/Info.plist;"
+        },
+        {
+          "find": "\t\t\t\tINFOPLIST_FILE = WebDriverAgentBroadcast/Info.plist;\n\t\t\t\tONLY_ACTIVE_ARCH = YES;",
+          "replace": "\t\t\t\tASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;\n\t\t\t\tINFOPLIST_FILE = WebDriverAgentBroadcast/Info.plist;\n\t\t\t\tONLY_ACTIVE_ARCH = YES;"
+        }
+      ]
     }
   },
   "localPatch": {
     "file": "WebDriverAgentLib/Routing/FBTCPSocket.m",
     "sha256": "d897961fd5dcb232665f7a80a2614f26a0df028cf5f590e4ed00e1147bf566b9",
-    "patchedSha256": "b75487f793dae49aae390e3152a8671e11ad4b0b227e98e5754ad096c550bba6",
-    "find": "    _port = port;\n    _delegate = nil;",
-    "replace": "    _port = port;\n    // Scrcpy Plus: all media listeners are USB/loopback only.\n    _interface = @\"127.0.0.1\";\n    _delegate = nil;"
+    "patchedSha256": "f7117b60205923301178b25c00963820a4ace9e2caf772a78b63f4c291a2f7b1",
+    "edits": [
+      {
+        "find": "    _port = port;\n    _delegate = nil;",
+        "replace": "    _port = port;\n    // Scrcpy Plus: all media listeners are USB/loopback only.\n    _interface = @\"127.0.0.1\";\n    _delegate = nil;"
+      },
+      {
+        "find": "  if (wasConnected) {\n    id<FBTCPSocketDelegate> delegate = self.delegate;",
+        "replace": "  if (wasConnected) {\n    // Scrcpy Plus: release the accepted socket on EOF or receive failure.\n    // A later cancelled callback will see that the client is already gone.\n    nw_connection_cancel(connection);\n    id<FBTCPSocketDelegate> delegate = self.delegate;"
+      }
+    ]
   },
   "sessionOwnershipPatch": {
     "file": "session-ownership.patch",

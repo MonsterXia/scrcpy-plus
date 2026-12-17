@@ -7,13 +7,16 @@ function fixture(t, options = {}) {
   assert.ok(fs.existsSync('src/main/lib/devices/ios.ts'), 'iOS backend is implemented')
   const calls = [], frames = [], states = []
   let rotation = 0
-  class WdaClient {
-    async request(method, path, body, signal, timeout, onDispatch) {
+  const real = load('src/main/lib/devices/ios-wda.ts', { './ios-usbmux': {} })
+  class WdaClient extends real.WdaClient {
+    request(...args) { return options.serial ? super.request(...args) : this.exchange(...args) }
+    async exchange(method, path, body, signal, timeout, onDispatch) {
       calls.push({ method, path, body, timeout })
       signal?.throwIfAborted()
       await options.beforeDispatch?.(path)
       signal?.throwIfAborted()
       onDispatch?.()
+      if (onDispatch) options.sent?.(path)
       if (path === '/status') { if(options.failStatus) throw Error('Offline'); return { sessionId: options.statusSession ?? (options.busy ? 'someone-else' : null), value: { ready: true, ...(options.legacy ? {} : {scrcpyPlusProtocolVersion:1,scrcpyPlusRunnerId:options.runnerId || "runner-0001"}) } } }
       if (method === 'DELETE' && options.failDelete) throw Error('WDA HTTP 404')
       if (path === '/session') { if(options.loseSession) {options.statusSession='unacknowledged-session';throw Error('response lost')} if(options.busyRace) return {value:{scrcpyPlusSessionBusy:true}}; return { value: { sessionId: 'our-session' } } }
@@ -28,7 +31,6 @@ function fixture(t, options = {}) {
       return { value: null }
     }
   }
-  const real = load('src/main/lib/devices/ios-wda.ts', { './ios-usbmux': {} })
   const { IosMirror } = load('src/main/lib/devices/ios.ts', { './ios-wda': { ...real, WdaClient }, './ios-usbmux': {}, ...(options.video ? {'./ios-video': {IosVideo: options.video}} : {}) })
   const mirror = new IosMirror({ key: 'ios:01234567', connectionId: '01234567', platform: 'ios', transport: 'usb', model: options.model })
   t.after(() => mirror.close())
@@ -141,6 +143,276 @@ test('a transient screenshot read failure recovers without recreating the sessio
   assert.equal(f.calls.filter(c=>c.path==='/session').length,1)
   assert.equal(f.calls.filter(c=>c.method==='POST').length,2)
 })
+test('rotation during a PNG poll discards the mixed frame without disconnecting the WDA session', async t => {
+  let rotate = false
+  const f = fixture(t, { screenshot: angle => {
+    if (rotate) { rotate = false; f.rotate(90) }
+    return orientedPng(angle)
+  } })
+  await f.start()
+  rotate = true
+  const deadline = Date.now() + 4000
+  while (f.frames.length < 2 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20))
+  assert.equal(f.frames[1]?.rotation, 90)
+  assert.equal(f.states.includes('disconnected'), false)
+  assert.equal(f.states.includes('error'), false)
+  assert.equal(f.calls.filter(c => c.path === '/session').length, 1)
+  assert.equal(f.calls.filter(c => c.method === 'DELETE').length, 0)
+})
+
+test('a second rotation while leaving ReplayKit presents the settled PNG without an error state', async t => {
+  let transition = false
+  const f = fixture(t, {
+    video: class { async start() {} async close() {} },
+    screenshot: angle => {
+      if (transition) { transition = false; f.rotate(270) }
+      return orientedPng(angle)
+    },
+  })
+  await f.start()
+  await f.mirror.setVideo(true)
+  f.rotate(90)
+  transition = true
+  await f.mirror.setVideo(false)
+  assert.deepEqual(f.frames.map(frame => frame.rotation), [0, 270])
+  assert.equal(f.states.at(-1), 'screenshot')
+  assert.equal(f.states.includes('error'), false)
+  assert.equal(f.calls.filter(c => c.path === '/session').length, 1)
+})
+
+test('an old-orientation bitmap cannot finish a pre-rotation press, even after returning to portrait', async t => {
+  let mismatched = false
+  const f = fixture(t, { screenshot: () => {
+    if (!mismatched) return png
+    mismatched = false
+    return orientedPng(90)
+  } })
+  await f.start()
+  const display = { width: 390, height: 844, rotation: 0 }
+  await f.mirror.input({ type: 'touch', action: 'down', x: .5, y: .5 }, display)
+  mismatched = true
+  await f.mirror.setVideo(false)
+  await f.mirror.input({ type: 'touch', action: 'up', x: .5, y: .5 }, display)
+  assert.equal(f.calls.some(c => c.path.includes('/actions')), false)
+  assert.equal(f.frames.length, 2)
+  assert.equal(f.states.includes('error'), false)
+})
+
+for (const evidence of ['rotation', 'PNG size']) for (const kind of ['release', 'wheel', 'tap', 'text', 'key']) test(
+  `a changed ${evidence} cancels a queued ${kind} before USB dispatch and leaves input usable`, async t => {
+    const { DeviceInputQueue } = load('src/main/automation/input.ts')
+    const queue = new DeviceInputQueue(), key = 'ios:01234567'
+    const display = { width: 390, height: 844, rotation: 0 }
+    const context = { signal: new AbortController().signal, deadline: Date.now() + 5000 }
+    const sent = [], nextTurn = () => new Promise(resolve => setImmediate(resolve))
+    const options = { serial: true, screenshot: orientedPng, sent: path => sent.push(path) }
+    const f = fixture(t, options)
+    await f.start()
+    const touch = action => queue.gui(key, action, () => f.mirror.input({ type: 'touch', action, x: .2, y: .7 }, display))
+    if (kind === 'release') await touch('down')
+    const commands = { tap: { type: 'tap', x: 50, y: 600 }, text: { type: 'text', text: 'A' }, key: { type: 'key', key: 'enter' } }
+    const automatic = action => queue.automatic(key, context, ctx => f.mirror.perform(action, display, ctx.signal))
+    const point = !['text', 'key'].includes(kind)
+    let reads = 0, result
+    const queueInput = () => {
+      const input = kind === 'release' ? touch('up') : kind === 'wheel'
+        ? queue.gui(key, undefined, () => f.mirror.input({ type: 'scroll', x: .2, y: .7, dx: 0, dy: .3 }, display))
+        : automatic(commands[kind])
+      result = input.catch(error => error)
+      return nextTurn()
+    }
+    if (evidence === 'rotation') options.onRotation = async () => {
+      // A pointer checks 0° between the two capture reads. Keyboard writes
+      // need no geometry round trip.
+      if (++reads === (point ? 1 : 2)) await queueInput()
+      if (reads === (point ? 3 : 2)) f.rotate(90)
+    }
+    options.beforeDispatch = async path => {
+      if (/actions|keys/.test(path)) return nextTurn()
+      if (evidence !== 'PNG size') return
+      // This time the bitmap is the first evidence. The real session queue
+      // places the write after the PNG and before the final rotation read.
+      if (!result && path.endsWith(point ? '/wda/screen' : '/screenshot')) await queueInput()
+      if (path.endsWith('/screenshot')) f.rotate(90)
+    }
+    await f.mirror.setVideo(false)
+    assert.deepEqual(f.frames.map(frame => frame.rotation), [0, 90])
+    assert.ok(result)
+    const outcome = await result
+    assert.deepEqual(sent, [])
+    if (commands[kind]) {
+      assert.equal(outcome.code, 'UNAVAILABLE')
+      assert.equal(outcome.outcome, 'not-started')
+    } else assert.equal(outcome, undefined)
+    await automatic(commands.text)
+    assert.deepEqual(sent, ['/session/our-session/wda/keys'])
+  })
+
+test('a mixed PNG during release validation does not quarantine the next GUI gesture', async t => {
+  const { DeviceInputQueue } = load('src/main/automation/input.ts')
+  const queue = new DeviceInputQueue(), sent = []
+  const options = { serial: true, screenshot: orientedPng, sent: path => sent.push(path) }
+  const f = fixture(t, options)
+  await f.start()
+  const touch = (action, rotation) => queue.gui('ios:01234567', action, () => f.mirror.input(
+    { type: 'touch', action, x: .3, y: .5 },
+    rotation ? { width: 844, height: 390, rotation } : { width: 390, height: 844, rotation }))
+  await touch('down', 0)
+  let release
+  options.beforeDispatch = async path => {
+    if (!path.endsWith('/screenshot')) return
+    delete options.beforeDispatch
+    release = touch('up', 0).catch(error => error)
+    await new Promise(resolve => setImmediate(resolve))
+    f.rotate(90)
+  }
+  await f.mirror.setVideo(false)
+  assert.ok(release)
+  assert.equal(await release, undefined)
+  assert.deepEqual(sent, [])
+  await touch('down', 90)
+  await touch('up', 90)
+  assert.deepEqual(sent, ['/session/our-session/mobilerun/actions?scale=1'])
+})
+
+for (const when of ['release', 'old display']) test(`GUI remains usable if ${when} is first to detect a turn`, async t => {
+  const { NativeInputFlow } = load('src/renderer/native-mirror/NativeInputFlow.ts')
+  const { DeviceInputQueue } = load('src/main/automation/input.ts')
+  const queue = new DeviceInputQueue(), sent = [], errors = []
+  const options = { serial: true, screenshot: orientedPng, sent: path => sent.push(path) }
+  const f = fixture(t, options)
+  await f.start()
+  const flow = new NativeInputFlow(input => queue.gui('phone', input.action === 'cancel' ? 'up' : input.action,
+    () => f.mirror.input(input, input.display)), error => errors.push(error.code))
+  t.after(() => flow.dispose())
+  const touch = (action, rotation) => flow.send({ type: 'touch', action, x: .3, y: .5,
+    display: rotation ? { width: 844, height: 390, rotation } : { width: 390, height: 844, rotation } })
+  const drain = () => new Promise(resolve => setImmediate(resolve))
+  if (when === 'release') {
+    assert.equal(touch('down', 0), true)
+    await drain()
+    let reads = 0
+    options.onRotation = async () => {
+      if (++reads === 1) { assert.equal(touch('up', 0), true); await drain() }
+      if (reads === 2) f.rotate(90)
+    }
+  } else f.rotate(90)
+  await f.mirror.setVideo(false)
+  if (when === 'old display') { touch('down', 0); touch('up', 0) }
+  await drain()
+  assert.deepEqual(errors, [])
+  assert.deepEqual(sent, [])
+  assert.equal(touch('down', 90), true)
+  assert.equal(touch('up', 90), true)
+  await drain()
+  await queue.automatic('phone', { signal: new AbortController().signal, deadline: Date.now() + 3000 },
+    () => f.mirror.perform({ type: 'text', text: 'new' }))
+  assert.deepEqual(sent, ['/session/our-session/mobilerun/actions?scale=1', '/session/our-session/wda/keys'])
+})
+
+for (const change of ['rotation', 'screen size']) test(`the first changed ${change} read blocks text before the screenshot has arrived`, async t => {
+  const sent = []
+  const options = { serial: true, screenshot: orientedPng, sent: path => sent.push(path) }
+  const f = fixture(t, options)
+  await f.start()
+  let text
+  options.beforeDispatch = async path => {
+    if (path.endsWith('/keys')) return new Promise(resolve => setImmediate(resolve))
+    if (text || !path.endsWith(change === 'rotation' ? '/rotation' : '/wda/screen')) return
+    text = f.mirror.perform({ type: 'text', text: 'old' }).catch(error => error)
+    await new Promise(resolve => setImmediate(resolve))
+    if (change === 'rotation') f.rotate(90)
+    else options.screenSize = { width: 780, height: 1688 }
+  }
+  await f.mirror.setVideo(false)
+  assert.deepEqual(sent, [])
+  assert.equal((await text).code, 'UNAVAILABLE')
+  assert.equal(f.frames.at(-1).rotation, change === 'rotation' ? 90 : 0)
+  await f.mirror.perform({ type: 'text', text: 'new' })
+  assert.equal(sent.length, 1)
+})
+
+test('input during PNG resampling is discarded even if the phone turns back', async t => {
+  const mixed = Promise.withResolvers(), sent = []
+  const options = { serial: true, sent: path => sent.push(path) }
+  const f = fixture(t, options)
+  await f.start()
+  options.screenshot = () => {
+    delete options.screenshot
+    mixed.resolve()
+    return orientedPng(90)
+  }
+  const sampling = f.mirror.setVideo(false)
+  await mixed.promise
+  await new Promise(resolve => setImmediate(resolve))
+  const text = { type: 'text', text: 'A' }
+  const blocked = await f.mirror.perform(text).catch(error => error)
+  await f.mirror.input(text)
+  await sampling
+  assert.deepEqual(sent, [])
+  assert.equal(blocked.code, 'UNAVAILABLE')
+  await f.mirror.perform(text)
+  assert.deepEqual(sent, ['/session/our-session/wda/keys'])
+})
+
+test('persistent bitmap mismatch fails after bounded sampling and never publishes an invalid frame', async t => {
+  const f = fixture(t, { screenshot: () => orientedPng(90) })
+  await assert.rejects(f.start(), /screen changed during capture/)
+  const shots = f.calls.filter(c => c.path.endsWith('/screenshot')).length
+  assert.equal(shots, 3)
+  assert.equal(f.frames.length, 0)
+  assert.equal(f.calls.filter(c => c.path === '/session').length, 1)
+})
+
+test('back-to-back rotations present only the stable orientation even when both bitmaps are landscape', async t => {
+  const turns = [90, 270]
+  const f = fixture(t, { screenshot(angle) {
+    if (turns.length) f.rotate(turns.shift())
+    return orientedPng(angle)
+  } })
+  await f.start()
+  assert.deepEqual(f.frames.map(frame => frame.rotation), [270])
+  assert.deepEqual(f.states, ['connected'])
+  assert.equal(f.calls.filter(c => c.path.endsWith('/screenshot')).length, 3)
+})
+
+test('a USB failure during rotation sampling is surfaced immediately', async t => {
+  const options = { screenshot() {
+    options.failRead = 1
+    return orientedPng(90)
+  } }
+  const f = fixture(t, options)
+  await assert.rejects(f.start(), /ECONNRESET/)
+  assert.equal(f.calls.filter(c => c.path.endsWith('/screenshot')).length, 2)
+  assert.equal(f.frames.length, 0)
+  assert.equal(f.calls.filter(c => c.method === 'POST').length, 2)
+})
+
+test('a one-shot workspace snapshot rejects a mixed orientation without silently changing the observation', async t => {
+  const f = fixture(t, { screenshot: () => orientedPng(90) })
+  await assert.rejects(f.mirror.workspaceSnapshot('screenshot', new AbortController().signal), /screen changed/)
+  assert.equal(f.calls.filter(c => c.path.endsWith('/screenshot')).length, 1)
+})
+
+test('closing during a rotation resample cancels the delay without reporting a late error', async t => {
+  const mixed = Promise.withResolvers()
+  let drift = false
+  const f = fixture(t, { screenshot: () => {
+    if (!drift) return png
+    mixed.resolve()
+    return orientedPng(90)
+  } })
+  await f.start()
+  drift = true
+  const switching = assert.rejects(f.mirror.setVideo(false))
+  await mixed.promise
+  await new Promise(resolve => setImmediate(resolve))
+  await f.mirror.close()
+  await switching
+  assert.equal(f.calls.filter(c => c.path.endsWith('/screenshot')).length, 2)
+  assert.deepEqual(f.states, ['connected'])
+  assert.equal(f.frames.length, 1)
+})
 test('cleanup accepts an old WDA session that is confirmed gone after a runner restart', async t => {
   const options={},f=fixture(t,options);await f.start();options.failDelete=true
   await f.mirror.close()
@@ -153,11 +425,12 @@ test('failed cleanup retains ownership when status is unreachable or the same se
   options.failStatus=true;await assert.rejects(f.mirror.close())
   options.failStatus=false;options.failDelete=false;await f.mirror.close()
 })
-test('rotation between press and release prevents input instead of clicking stale coordinates', async t => {
+test('rotation between press and release cancels the GUI gesture locally', async t => {
   const f = fixture(t); await f.start()
   await f.mirror.input({ type: 'touch', action: 'down', x: .5, y: .5 }, { width: 390, height: 844, rotation: 0 })
   f.rotate(180)
-  await assert.rejects(f.mirror.input({ type: 'touch', action: 'up', x: .5, y: .5 }, { width: 390, height: 844, rotation: 0 }), /changed/)
+  await f.mirror.input({ type: 'touch', action: 'up', x: .5, y: .5 }, { width: 390, height: 844, rotation: 0 })
+  await assert.rejects(f.mirror.perform({ type: 'text', text: 'stale' }), { code: 'UNAVAILABLE', outcome: 'not-started' })
   assert.equal(f.calls.some(c => c.path.includes('/actions')), false)
 })
 
@@ -196,6 +469,32 @@ test('closing during ReplayKit geometry validation does not reanimate the screen
   assert.deepEqual(f.states, ['connected'])
 })
 
+test('iPhone decode failure retires an unsent release even if PNG fallback keeps the same orientation', async t => {
+  const waiting = Promise.withResolvers(), resume = Promise.withResolvers(), sent = []
+  const video = class { async start() {} async close() {} }
+  const f = fixture(t, {
+    video, model: 'iPhone14,5', sent: path => sent.push(path),
+    async beforeDispatch(path) {
+      if (path.includes('/actions')) { waiting.resolve(); await resume.promise }
+    },
+  })
+  await f.start(); await f.mirror.setVideo(true)
+  const revision = f.mirror.inputRevision
+  const touch = action => f.mirror.input({ type: 'touch', action, x: .2, y: .5 }, { width: 390, height: 844, rotation: 0 })
+  await touch('down')
+  const release = touch('up')
+  await waiting.promise
+  f.mirror.videoDecodeFailed()
+  resume.resolve()
+  await release
+  assert.deepEqual(sent, [])
+  assert.equal(f.mirror.inputRevision, undefined)
+  await f.mirror.setVideo(false)
+  assert.ok(f.mirror.inputRevision && f.mirror.inputRevision !== revision)
+  await touch('down'); await touch('up')
+  assert.equal(sent.length, 1)
+})
+
 test('live iPhone video checks orientation before touch without another screen hierarchy read', async t => {
   const video = class { async start() {} async close() {} }
   const f = fixture(t, { model: 'iPhone14,5', video }); await f.start(); await f.mirror.setVideo(true)
@@ -208,8 +507,13 @@ test('live iPhone video checks orientation before touch without another screen h
   f.calls.length = 0
   await f.mirror.input({ type: 'touch', action: 'down', x: .8, y: .5 }, display)
   f.rotate(180)
-  await assert.rejects(f.mirror.input({ type: 'touch', action: 'up', x: .2, y: .5 }), /changed/)
+  await f.mirror.input({ type: 'touch', action: 'up', x: .2, y: .5 })
   assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), ['/rotation'])
+  f.rotate(0)
+  const deadline = Date.now() + 3000
+  while (!f.mirror.inputRevision && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10))
+  await f.mirror.perform({ type: 'text', text: 'new' })
+  assert.equal(f.calls.at(-1).path, '/session/our-session/wda/keys')
 })
 
 test('live iPhone wheel and automation input check current logical dimensions and map video pixels', async t => {
@@ -231,9 +535,9 @@ test('live iPhone wheel and automation input check current logical dimensions an
 
   options.screenSize = { width: 360, height: 780 }
   f.calls.length = 0
-  await assert.rejects(f.mirror.input(wheel, display), /changed/)
-  await assert.rejects(f.mirror.perform(tap, display), /changed/)
-  assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), ['/wda/screen', '/rotation', '/wda/screen', '/rotation'])
+  await f.mirror.input(wheel, display)
+  await assert.rejects(f.mirror.perform(tap, display), { code: 'UNAVAILABLE', outcome: 'not-started' })
+  assert.deepEqual(f.calls.map(call => call.path.split('/our-session')[1]), ['/wda/screen', '/rotation'])
 })
 
 test('PNG mode refreshes after wheel input without waiting for the next poll', async t => {
@@ -319,10 +623,12 @@ test('uncertain WDA input blocks subsequent writes and is never retried', async 
   assert.equal(f.calls.filter(c => c.path.includes('/actions')).length, 1)
 })
 
-test('GUI requires displayed geometry and rejects mismatched frame aspect ratio', async t => {
+test('GUI requires display metadata and discards a mismatched frame aspect ratio without sending', async t => {
   const f = fixture(t); await f.start()
   await assert.rejects(f.mirror.input({ type:'touch',action:'down',x:.5,y:.5 }), /display/)
-  await assert.rejects(f.mirror.input({ type:'scroll',x:.5,y:.5,dx:0,dy:.1 }, {width:844,height:390,rotation:0}), /display/)
+  await f.mirror.input({ type:'scroll',x:.5,y:.5,dx:0,dy:.1 }, {width:844,height:390,rotation:0})
+  await assert.rejects(f.mirror.perform({ type: 'tap', x: 5, y: 5 }, { width: 844, height: 390, rotation: 0 }),
+    { code: 'UNAVAILABLE', outcome: 'not-started' })
   assert.equal(f.calls.some(c=>c.path.includes('/actions')),false)
 })
 
