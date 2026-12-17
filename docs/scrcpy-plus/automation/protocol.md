@@ -4,6 +4,8 @@
 
 ## 本地传输
 
+仅当启动桌面时设置 `SCRCPY_PLUS_WDA_MODE=external`，`doctor` 才在 data 中返回 `wdaMode: "external"`。此实例使用已运行的 WDA，禁用受管理的 WDA 准备、恢复和续签。常规实例的行为和返回格式保持不变。
+
 Electron 服务仅在 `127.0.0.1` 随机端口监听。`<profile>/automation/discovery.json` 保存 apiVersion、endpoint、instanceId、pid 和私有 token；不可复制到问题报告。请求使用 `Authorization: Bearer <token>` 和 `X-Scrcpy-Instance`；Host 必须匹配实例 endpoint，Origin 请求被拒绝，无 CORS。客户端检查服务进程存在，握手校验实例，避免只按端口连接。
 
 服务依赖 Electron 的同 profile 单实例锁；另有 `server.lock` 防止服务重复启动。仅已取得 Electron 单实例锁的启动路径可回收确认进程已死亡的锁。身份无法确认时失败，不按进程名称批量清理。
@@ -58,6 +60,8 @@ USB iPhone 旋转时，ReplayKit 可能切回 WDA 截图。已发送的输入继
 后端关闭仍在途时，即使状态已变为 error，也拒绝新的 lease、GUI 认领和操作授权。已释放 lease 按 ID 至少保留 5 分钟，同客户端重新获取新 lease 后仍可重复释放旧 ID，且不会释放新 lease。
 
 Harmony 关闭时会取消该捕获 scope 的原生启动/升档首帧等待，再确认正常 onEnd 与资源回收；五秒清理预算不变。首帧已经成功的连接由显式停止负责，不因同一时刻的取消提前销毁。此修复减少静止/息屏时无意义的等待，不保证所有设备故障都能在预算内清理成功。
+
+Android 的 `apps.list`、`apps.info`、`apps.install`、`apps.start`、`apps.stop`、`apps.uninstall`、`apps.clear-data` 和 `apps.clear-cache` 可传 `androidUserId`（CLI 为 `--android-user-id`，整数 0 到 2147483647）。传入预期的当前用户 ID 后，后端核对用户再执行，不会切换账号。省略时沿用原有当前用户行为。非 Android 目标传入该参数会返回 `INVALID_ARGUMENT`。
 
 `apps.install` 成功的 data 为 `{completed:true,cleanupConfirmed:boolean}`。前者确认设备安装，后者独立报告主机暂存清理；false 不表示安装失败，也不是重装依据。安装本身失败时保留原错误，清理异常不覆盖设备结果。
 

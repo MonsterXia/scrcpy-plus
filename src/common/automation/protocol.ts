@@ -37,6 +37,7 @@ export interface OperationSchema {
   required: readonly string[]
 }
 const identity: ParameterSchema = { type: 'string', minLength: 1, maxLength: 256 }
+const androidUserId: ParameterSchema = { type: 'integer', minimum: 0, maximum: 2147483647 }
 const position: ParameterSchema = { type: 'number', minimum: 0, maximum: 16384 }
 const session = { session: identity }
 const pointer = { ...session, frame: identity, x: position, y: position }
@@ -70,16 +71,16 @@ export const operations: Record<string, OperationSchema> = {
   'files.list': { description: descriptions['files.list'], readOnly: true, parameters: { device: identity, path: { type: 'string', minLength: 1, maxLength: 4096 }, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device'] },
   'processes.stop': { description: descriptions['processes.stop'], readOnly: false, parameters: { device: identity, pid: { type: 'integer', minimum: 2, maximum: 2147483647 }, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle','pid'] },
   'overview.get': { description: descriptions['overview.get'], readOnly: true, parameters: { device: identity }, required: ['device'] },
-  'apps.list': { description: descriptions['apps.list'], readOnly: true, parameters: { device: identity, userOnly: { type: 'boolean' } }, required: ['device'] },
-  'apps.info': { description: descriptions['apps.info'], readOnly: true, parameters: { device: identity, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle'] },
+  'apps.list': { description: descriptions['apps.list'], readOnly: true, parameters: { device: identity, androidUserId, userOnly: { type: 'boolean' } }, required: ['device'] },
+  'apps.info': { description: descriptions['apps.info'], readOnly: true, parameters: { device: identity, androidUserId, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle'] },
   'apps.top': { description: descriptions['apps.top'], readOnly: true, parameters: { device: identity }, required: ['device'] },
   'processes.list': { description: descriptions['processes.list'], readOnly: true, parameters: { device: identity }, required: ['device'] },
-  'apps.start': { description: descriptions['apps.start'], readOnly: false, parameters: { device: identity, bundle: { type: 'string', minLength: 1, maxLength: 255 }, ability: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle'] },
-  'apps.stop': { description: descriptions['apps.stop'], readOnly: false, parameters: { device: identity, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle'] },
-  'apps.uninstall': { description: descriptions['apps.uninstall'], readOnly: false, parameters: { device: identity, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle'] },
-  'apps.clear-data': { description: descriptions['apps.clear-data'], readOnly: false, parameters: { device: identity, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle'] },
-  'apps.clear-cache': { description: descriptions['apps.clear-cache'], readOnly: false, parameters: { device: identity, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle'] },
-  'apps.install': { description: descriptions['apps.install'], readOnly: false, timeoutMs: 120000, parameters: { device: identity, path: { type: 'string', minLength: 1, maxLength: 4096 } }, required: ['device','path'] },
+  'apps.start': { description: descriptions['apps.start'], readOnly: false, parameters: { device: identity, androidUserId, bundle: { type: 'string', minLength: 1, maxLength: 255 }, ability: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle'] },
+  'apps.stop': { description: descriptions['apps.stop'], readOnly: false, parameters: { device: identity, androidUserId, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle'] },
+  'apps.uninstall': { description: descriptions['apps.uninstall'], readOnly: false, parameters: { device: identity, androidUserId, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle'] },
+  'apps.clear-data': { description: descriptions['apps.clear-data'], readOnly: false, parameters: { device: identity, androidUserId, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle'] },
+  'apps.clear-cache': { description: descriptions['apps.clear-cache'], readOnly: false, parameters: { device: identity, androidUserId, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle'] },
+  'apps.install': { description: descriptions['apps.install'], readOnly: false, timeoutMs: 120000, parameters: { device: identity, androidUserId, path: { type: 'string', minLength: 1, maxLength: 4096 } }, required: ['device','path'] },
   'logs.capture': { description: descriptions['logs.capture'], readOnly: true, timeoutMs: 70000, parameters: { device: identity, durationMs: { type: 'integer', minimum: 1, maximum: 60000 }, maxBytes: { type: 'integer', minimum: 1, maximum: 1048576 } }, required: ['device'] },
   'layout.dump': { description: descriptions['layout.dump'], readOnly: true, parameters: { device: identity }, required: ['device'] },
   'shell.run': { description: descriptions['shell.run'], readOnly: false, parameters: { device: identity, command: { type: 'string', minLength: 1, maxLength: 65536 }, maxBytes: { type: 'integer', minimum: 1, maximum: 131072 } }, required: ['device','command'] },

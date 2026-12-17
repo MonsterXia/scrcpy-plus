@@ -6,7 +6,7 @@ Use `scrcpy-plus COMMAND --help` for exact flags and numeric bounds. `schema --j
 | --- | --- |
 | `service start` | CLI only. Start the explicitly selected desktop executable with `--app /absolute/path`. Pass each app argument separately with `--app-arg`. |
 | `service status` | Running desktop version, PID and instance ID. |
-| `doctor` | Local service readiness. |
+| `doctor` | Local service readiness. A desktop launched with `SCRCPY_PLUS_WDA_MODE=external` also reports `wdaMode: "external"`. This instance requires an existing WDA and disables managed preparation, recovery and renewal. |
 | `schema` | Local operation contracts, bounds and deadlines. |
 | `devices list` | Device keys, platforms, readiness, capabilities and per-provider errors. |
 | `devices capabilities` | `--device KEY`. Check supported, available and reason for the chosen operation. |
@@ -29,7 +29,7 @@ Use `scrcpy-plus COMMAND --help` for exact flags and numeric bounds. `schema --j
 | `mirrors focus` | `--device KEY`. Show/focus the device and let the GUI retain it. |
 | `mirrors capture` | Visible merged window → one PNG, including headers and dividers. `--output FILE` or `--output -` for raw stdout. Its pixels are for visual comparison. |
 | `overview get` | `--device KEY`. Read basic device metadata. |
-| `apps list` | Bundle IDs. Optional `--user-only`. |
+| `apps list` | Bundle IDs. Optional `--user-only`. On Android, `apps list`, `info`, `install`, `start`, `stop`, `uninstall`, `clear-data` and `clear-cache` accept `--android-user-id N` (MCP `androidUserId`). Pass the expected active user from preflight to reject a user change. This never switches users. Omit this option on other platforms. |
 | `apps info` | `--bundle ID`. Local app metadata. iOS includes the fileSharing flag. |
 | `apps top` | Foreground app and PID. USB iOS needs running WDA. Harmony can omit system apps. |
 | `apps start` | `--bundle ID`. Android also requires the package/activity from apps info. Harmony requires the ability name. Pass those with `--ability`. USB iOS uses the bundle ID alone. |

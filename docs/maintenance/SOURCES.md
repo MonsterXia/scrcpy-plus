@@ -1,5 +1,7 @@
 # 维护来源记录
 
+2026-12-17，在 `44918898` 上整理[三端测试应用](../../test/device-apps/)、[真机脚本与配置说明](../../test/device-regression/README.md)和[隔离桌面验证](../../.agents/skills/verify-scrcpy-plus/SKILL.md)。使用暂存区导出的独立副本和本机 SDK 复验。见[复用验证与范围](device-regression-2026-12-17.md#跨机器复用验证)，旧版测试样本的历史记录仅供追溯。
+
 2026-12-17，基于 `9f358cc4` 和工作区改动，在 macOS arm64 临时签名包上复测三台 USB 测试设备。见[逐项结果、自动化入口及待定位的 Broadcast 中断](device-regression-2026-12-17.md)。保留转屏、投屏重开及发行验收的适用范围。
 
 2026-12-15，在 `3689c570` 上用[项目母版](../../script/lib/app-icon-design.mjs)生成 iOS 图标，按 [WDA 清单](../../vendor/ios-wda/manifest.json)替换显示名、图标和两条广播提示。Xcode 27.2 的两次未签名构建、桌面随包检查及后续验收见[名称与图标复验](wda-distribution-provenance.md#scrcpy-plus-名称与图标)。

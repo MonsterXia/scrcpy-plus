@@ -38,6 +38,57 @@ test('advertised Android workspace operations match registered handlers and offl
   }
 })
 
+test('Android app operations pin the user from preflight through the actual package command', async () => {
+  const { parseRequest } = load('src/common/automation/protocol.ts')
+  const { createDeviceToolHandlers } = load('src/main/automation/adapters/harmonyTools.ts')
+  const adb = { withAndroidAdb: async (_key, run) => run({}) }
+  const commands = []
+  const apps = load('src/main/lib/devices/androidApps.ts', {
+    './android': adb, './androidAppMetadata': {},
+    './androidShell': { async readAndroidShell(_adb, command) {
+      commands.push(command.split(';')[0])
+      if (command.startsWith('am get-current-user;')) return '11\nSCRCPY_EXIT:0\n'
+      if (command.startsWith('pm help;')) return '  clear [--user USER_ID] [--cache-only] PACKAGE\nSCRCPY_EXIT:0\n'
+      return 'Success\nSCRCPY_EXIT:0\n'
+    } },
+  })
+  const attempts = []
+  const tools = androidHandlers({
+    '../../lib/devices/androidApps': apps,
+    './installSource': { async withInstallationSource(file, _context, install) {
+      await install(file)
+      return { cleanupConfirmed: true }
+    } },
+    '../../lib/devices/android': { async installAndroidApk(key, path, _dispatch, _signal, user) {
+      attempts.push({ key, path, user })
+      if (user !== '11') throw Error('Active Android user changed')
+    } },
+  })
+  const device = target.key, bundle = 'io.scrcpyplus.verify.android'
+  const request = (operation, args, androidUserId) => parseRequest({ apiVersion: 1, clientId: 'test',
+    requestId: 'test', operation, params: { device, ...args, androidUserId } }).params
+  for (const [operation, args] of Object.entries({
+    'apps.list': {}, 'apps.info': { bundle }, 'apps.start': { bundle, ability: bundle + '/.MainActivity' },
+    'apps.stop': { bundle }, 'apps.clear-data': { bundle }, 'apps.clear-cache': { bundle },
+    'apps.uninstall': { bundle },
+  })) {
+    await assert.rejects(tools[operation](request(operation, args, 0), context(), target), /user changed/)
+  }
+  assert.ok(commands.every(cmd => ['pm help', 'am get-current-user'].includes(cmd)))
+  const install = user => tools['apps.install'](request('apps.install', { path: 'fixture.apk' }, user), context(), target)
+  await assert.rejects(install(0), /user changed/)
+  assert.equal((await install(11)).completed, true)
+  assert.deepEqual(attempts, ['0', '11'].map(user => ({ key: device, path: 'fixture.apk', user })))
+  for (const bad of [-1, 1.5, '0', 2147483648]) {
+    assert.throws(() => request('apps.clear-data', { bundle }, bad), { code: 'INVALID_ARGUMENT' })
+  }
+  const handlers = createDeviceToolHandlers({
+    discover: async () => ({ targets: [{ ...target, platform: 'harmony' }], errors: [] }),
+  }, tools)
+  await assert.rejects(handlers['apps.clear-data']({ device, bundle, androidUserId: 0 }, context()),
+    { code: 'INVALID_ARGUMENT' })
+})
+
 test('Android app writes recheck cancellation immediately before device dispatch', async () => {
   let unblock, ready, writes = 0
   const started = new Promise(resolve => { ready = resolve })

@@ -47,8 +47,55 @@
 - [iPhone 路由和坐标](../../test/plus-ios-mirror.test.cjs)、[输入排队与确认](../../test/automation-controller.test.cjs)、[截图生命周期](../../test/automation-frame-source.test.cjs)、[合并与并排](../../test/plus-mirror-modes.test.cjs)。
 - 执行 `npm test`、`npm run check:types`、`node_modules/.bin/tsc -b tsconfig.node.json`、`npm run lint`。完整构建后运行 `npm run check:desktop-notices` 和 `npm run check:automation-package`。用独立证据目录分别运行 `node script/check-ios-ui.mjs <目录>` 和 `node script/check-plus-ui.mjs <目录>`。
 
-## 收尾
+## 原始真机复验收尾
 
 Android 和 iPhone 上的临时应用均已卸载，相关进程和 IPA 暂存为零。鸿蒙原版样本已恢复安装并保持未运行，按授权丢弃的样本数据未还原。三台设备的应用标识清单与起点相同。Android 和 iPhone 的转发状态与起点一致，鸿蒙退出前仅有桌面控制服务转发，未留下测试网页转发。
 
 三次客户端退出后投屏租约均为零，原设备选择和面板已复原，WDA 安装与签名绑定保留。未全局停止 iOS 系统广播。测试安装包、临时 macOS 制品和校验文件已移除。日志、屏幕和设备身份信息不随源码提交。本轮真机结果限于上述设备和场景，正式签名发行需单独验收。
+
+## 跨机器复用验证
+
+在 `44918898` 上增加[三端测试应用和运行步骤](../../test/device-regression/README.md)。从暂存区导出到含中文和空格的新目录，使用本机已有的运行资源、依赖缓存和构建工具。独立执行 `npm ci --offline`、构建、CLI 打包、桌面第三方清单检查、[桌面验证技能](../../.agents/skills/verify-scrcpy-plus/SKILL.md)四个场景和[鸿蒙双窗口模拟](../../script/check-harmony-mirror.mjs)。重新生成两个 APK、一个 IPA、两个 HAP，各验证一次无签名和本机开发签名构建。验证环境为同一台 macOS arm64 主机，未在另一台物理电脑上重复。
+
+首轮独立副本三机联测通过 39 步。小米未提供单独清缓存能力，该步跳过。此轮包含移除、恢复旧鸿蒙样本两步。按后续清理要求，已卸载旧样本并确认应用清单中无残留，旧工程移至废纸篓。单独保留开发签名配置和原位置的签名材料。现行脚本不再依赖旧工程，也不会覆盖已有应用。
+
+最终副本中 `npm test` 的 Node 用例通过 3072 项，失败 0 项，6 项 Windows 用例跳过。包括 [19 项回归工具测试](../../test/device-regression.test.cjs)，覆盖授权范围、包校验、设备清单、输入坐标、布局和 DOM 断言、标记及清理失败。Licia 两种路径各通过 606 项、保留 4 项外部依赖排除。类型检查、ESLint、国际化、两套中英文 Electron 界面检查和 CLI 离线安装后的 44 项工具清单均通过。
+
+整理过程中两次在退出 Electron 时观察到 `usb_bindings.node` 异常终止。恢复原选中设备会触发概览读取。脚本改为等待这次读取结束，连续四次从鸿蒙切回 Android 并退出均正常。也观察到投屏释放返回 `OUTCOME_UNKNOWN`，脚本保留原始失败，清理时只读核实已发送的释放操作，不重复发出。没有据此认定原生 USB 模块或后端超时已修复。
+
+一次鸿蒙投屏释放未确认后，USB 拔插没有恢复界面读取。桌面显示尺寸查询正常，同一测试页的 `Captures.captureLayout` 约 10 秒超时。取得单独授权后关闭桌面客户端，确认唯一的测试设备、进程启动时间、零控制连接和无原生投屏，通过项目的 [ControlRecovery](../../src/main/lib/hdc/controlRecovery.ts) 核对并停止已记录的进程，重新启动 UITest，复验布局和数据标记通过。未将这一恢复操作写入常规回归脚本。
+
+单独运行 `npm run verify:devices -- --run --platform harmony --replug`，17 步均通过。脚本展开投屏工具栏，取得更新后的 JPEG 状态后才提示拔插。实测设备先消失后重新出现，旧会话已停止，同一桌面进程中重新申请到不同会话，新画面连续更新且点按计数增加一次。MCP 卸载后应用行自动消失，设备清单恢复，租约归零，桌面正常退出。这次使用专用 SP Check，未再安装旧样本。
+
+**去掉旧样本流程后，最终三机联测 37 步通过、1 步跳过、0 步失败。** 使用独立副本和本机私有配置运行 `npm run verify:devices -- --run`。先前小米有一次安装未确认，核对没有新增应用后才重新开始。最终完成两端升级与清数据、鸿蒙单独清缓存、Android 与鸿蒙的 CLI 和 MCP 网页、iPhone 两个横屏方向及键盘、双机和三机并排、桌面概览、遥控与卸载刷新。小米不支持单独清缓存，报告记录跳过。三台的全部应用和用户应用标识清单分别与起点一致，未留下测试包或本轮投屏租约，工作区恢复后客户端正常退出。
+
+## 验证工具审查补测
+
+[#378 首轮独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/378#issuecomment-7794931259) 复现了三处操作范围问题。以下为模拟设备、实际会话管理代码和本地构建的结果，与前面的真机次数分开记录。
+
+- [WDA 管理](../../test/ios-setup-lifecycle.test.cjs)模拟两台已绑定 iPhone 和一台鸿蒙设备。计时器推进 121 秒，测试实例未调用账号查询、安装、启动或续签。CLI 和 MCP 的 `doctor` 都须确认 `wdaMode` 为 `external`。
+- [投屏共享](../../test/device-regression.test.cjs)覆盖其他客户端先创建、稍后加入和本轮释放后重新创建三种情况。真实会话管理器中，对方租约保持有效，本轮释放自己的租约，不会继续清数据或卸载。
+- [Android 应用操作](../../test/automation-workspace.test.cjs)覆盖预检用户 0 在读取应用信息时切换至 11。脚本向应用接口传入预检用户，适配器和 ADB 调用核对后拒绝跨用户写入。安装参数也校验用户 0 和 11。
+- iPhone 样本通过无障碍标签提供输入摘要。模拟等长错字与失焦均未通过。鸿蒙 HDC 单次漏报也未通过，自动结果只代表 HDC 断连与重连。上文的物理拔插另有操作者确认。
+- 无设备子进程在模拟安装中退出，报告仍保留已完成的预检和未确认的安装，`finished` 与 `passed` 均为 `false`。取消和报告目录丢失时仍尝试清理。报告文件在本机权限为 0600。
+
+[回归工具测试](../../test/device-regression.test.cjs) 28 项通过。连同自动化工作区、iOS 生命周期、Android 应用和协议共 66 项通过。修订分支独立运行 `npm test`，Node 通过 3083 项，失败 0 项，跳过 6 项 Windows 用例。以 `eae6d108` 为目标的干净合并副本中，`npm test` 的 Node 用例通过 3089 项，失败 0 项，跳过 6 项 Windows 用例。Licia 两种模式各通过 606 项，各保留 4 项外部依赖排除。两套类型检查、ESLint、国际化、完整构建、第三方声明及 44 个 CLI/MCP 工具的离线安装检查通过。
+
+两套中英文 Electron 界面检查、鸿蒙模拟投屏通过。桌面验证技能 4 个场景共 47 步，24 组截图与无障碍快照非空，5 次客户端退出码均为 0。独立目录内，开发签名与无签名两次构建各生成 2 个 APK、1 个 IPA 和 2 个 HAP。把开发签名包移到合并副本，复核清单和摘要通过。修订版 `npm run verify:devices` 使用本机测试配置，三台 USB 设备只读预检和桌面退出共 4 步通过。
+
+另在临时 iOS 26.5 模拟器通过 UIKit 操作同一份 SP Check 源码。初始状态、中英文、退格、第二段文本、再次退格、回车和 Tab 的 7 份无障碍标签均与回归脚本计算的摘要一致，失焦后为 `Focus OFF`，测后已删除临时模拟器。这项只核对样本行为。USB iPhone 另用修订版完成左右横屏、点击、滑动、滚动和 CLI、MCP 输入。系统提示出现时脚本等待，操作者处理后回到同一进程，逐步核对焦点与内容通过。
+
+修订版首次按 Android、iPhone、鸿蒙顺序运行时，双机布局已通过。三机布局检查发现投屏状态不符，停止切换。iPhone 释放返回 `OUTCOME_UNKNOWN`，等待 15 秒仍未确认停止。Android 与鸿蒙清单均已恢复，iPhone 样本保留，测试客户端超过 10 秒退出期限后由脚本终止。该轮计失败。核实原桌面已退出后，WDA 状态查询返回 `EPIPE`。单独确认 iPhone 上本次安装的用户应用 SP Check 1.0.0 及空闲状态，仅卸载该包并核对前后清单。操作者确认无其他控制端后，通过项目助手恢复已绑定的 Runner，复核就绪、空闲，未重新签名或安装。脚本不自动执行此恢复。
+
+为便于诊断并发中断，[布局检查](../../test/device-regression/desktop.mjs)按平台区分会话断开、缺少对应租约和额外投屏。未经确认的布局变更不重放，恢复原布局前再次核验归属。新增用例验证中断时不改变其他窗口，恢复失败时保留首次失败。
+
+确认三台设备均无同名应用后，执行 `npm run verify:devices -- --run --platform android --platform harmony --platform ios`，**37 步通过，1 步跳过，0 步失败**。小米缺少单独清缓存能力。先验证 Android 与鸿蒙双机布局，最后接入 iPhone，缩短其等待其他平台测试的时间。三机并排、iPhone 释放、鸿蒙 MCP 卸载后的列表刷新均通过。分别核对三端全部应用和用户应用清单，均与本轮起点一致。没有残留租约，工作区已恢复，客户端正常退出。更换顺序并恢复 Runner 后的成功不能排除 WDA 长时运行中断。
+
+### 取消与中断复验
+
+[#378 再次复审](https://github.com/MonsterXia/scrcpy-plus/pull/378#issuecomment-7795721656) 发现 Playwright 也会处理 SIGINT。撤回了在 Ctrl+C 后可等待正常清理的说明。此后只调整验证终端的取消方式和报告说明，未更改三端应用或设备命令。上面的 37 步联测对应 `7217eb32` 的合并预览。
+
+- [隔离进程用例](../../test/fixtures/device-cancellation.mjs)使用已安装的 Playwright 进程启动器，以普通 Node 计时进程代替 Electron。输入 `q` 加回车后，已开始的步骤和清理均执行完毕，后续步骤未启动。单次 SIGINT 导致退出码 130，清理未执行，报告保留 `running: true` 和 `finished: false`。另验证管道输入不触发取消，退出时移除信号监听器。
+- 在 macOS 的伪终端中运行 `npm run verify:devices -- --platform android`。真实 Electron 开始 USB 只读预检时输入 `q` 加回车。预检与桌面关闭均正常完成，命令以 1 退出，报告的 `cancelled` 和 `finished` 为真，`passed` 为假。未执行安装、输入或应用管理写操作。
+
+更新后非交互式三机预检和退出 4 步通过。独立分支副本和合并副本分别执行 `npm run lint`、`npm test`、验证工具测试、离线计划和帮助命令。Node 分别通过 3086 项和 3092 项，均为 0 失败、6 项 Windows 用例跳过。验证工具 31 项，连同其他定向测试共 69 项通过。

@@ -1,0 +1,640 @@
+// SPDX-License-Identifier: MIT
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { createHash } = require('node:crypto')
+const { execFileSync, spawnSync } = require('node:child_process')
+const fs = require('node:fs/promises')
+const os = require('node:os')
+const path = require('node:path')
+
+const load = name => import('./device-regression/' + name + '.mjs')
+const config = { devices: { android: 'android:one', ios: 'ios:two', harmony: 'three' } }
+const hash = bytes => createHash('sha256').update(bytes).digest('hex')
+const step = (_, perform) => perform()
+
+test('real-device actions require an explicit run and exact platform/device match', async () => {
+  const { options, targets, selectedDevice } = await load('config')
+  assert.ok(!options([]).run)
+  for (const args of [['--run', '--plan'], ['--run', '--list'], ['--replug'],
+    ['--platform', 'unknown'], ['--platform', 'ios', '--platform', 'ios'], ['--unknown'],
+    ['--run', '--platform', 'harmony', '--replace-existing']]) {
+    assert.throws(() => options(args))
+  }
+  const [t] = targets(config, ['android'])
+  assert.equal(t.key, config.devices.android)
+  assert.throws(() => targets({}, ['ios']))
+  assert.throws(() => targets({ devices: { ios: 'same', harmony: 'same' } }))
+  assert.throws(() => targets({ ...config, harmonyBundle: 'org.example.other' }))
+  const device = { key: t.key, state: 'ready', platform: 'android', transport: 'usb' }
+  const match = (devices, errors = []) => selectedDevice({ devices, errors }, t)
+  assert.equal(match([{ ...device, key: 'other' }, device]), device)
+  assert.throws(() => match([device, device]))
+  assert.throws(() => match([{ ...device, state: 'offline' }]))
+  assert.throws(() => match([{ ...device, platform: 'harmony' }]))
+  assert.throws(() => match([device], [{ platform: 'android' }]))
+})
+
+test('offline plan from another directory never requires SDKs, keys or Electron launch', async () => {
+  const entry = path.resolve(__dirname, '../script/verify-devices.mjs')
+  const plan = execFileSync(process.execPath, [entry, '--plan', '--platform', 'harmony'],
+    { cwd: os.tmpdir(), encoding: 'utf8' })
+  assert.match(plan, /Offline plan only/)
+  assert.match(plan, /harmony remote/)
+  assert.doesNotMatch(plan, /ios |android |PASS/)
+})
+
+test('CLI arguments preserve spaces, flags, negative deltas and Unicode without a shell', async () => {
+  const { cliArgs } = await load('client')
+  assert.deepEqual(cliArgs('apps.install', { device: 'test', path: 'a & b/中文 app.apk' }),
+    ['apps', 'install', '--device=test', '--path=a & b/中文 app.apk'])
+  assert.deepEqual(cliArgs('input.scroll', { dx: -0.46, dy: 0 }), ['input', 'scroll', '--dx=-0.46', '--dy=0'])
+  assert.deepEqual(cliArgs('apps.list', { userOnly: true }), ['apps', 'list', '--user-only'])
+  assert.deepEqual(cliArgs('apps.info', { androidUserId: 0 }), ['apps', 'info', '--android-user-id=0'])
+  assert.throws(() => cliArgs('input.tap', { x: NaN }))
+})
+
+test('package verification accepts a relocated pair and rejects tampering, wrong bundle and traversal', async t => {
+  const { loadPackages, targets } = await load('config')
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'SP 检查 '))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const [phone] = targets(config, ['android'])
+  const base = path.join(dir, 'apps/android')
+  await fs.mkdir(base, { recursive: true })
+  const packages = []
+  for (const version of ['1.0.0', '1.0.1']) {
+    const name = 'SPCheck-' + version + '.apk'
+    packages.push({ name, version, sha256: hash(version) })
+    await fs.writeFile(path.join(base, name), version)
+  }
+  const write = changes => fs.writeFile(path.join(base, 'manifest.json'),
+    JSON.stringify({ platform: 'android', bundle: phone.bundle, signed: true, packages, ...changes }))
+  for (const changes of [{ signed: false }, { bundle: 'another.app' }, { packages: packages.slice(1) },
+    { packages: [{ ...packages[0], name: '../another.apk' }, packages[1]] }]) {
+    await write(changes)
+    await assert.rejects(loadPackages(phone, dir))
+  }
+  await write()
+  assert.equal((await loadPackages(phone, dir)).length, 2)
+  await fs.writeFile(path.join(base, packages[0].name), 'other contents')
+  await assert.rejects(loadPackages(phone, dir), /changed/)
+})
+
+test('app inventory uses the measured baseline and detects unrelated edits at equal counts', async () => {
+  const { checkInventory } = await load('device')
+  const base = ['z', 'a']
+  checkInventory(base, ['a', 'z', 'sp'], 'sp', true)
+  checkInventory(base, ['a', 'z'], 'sp', false)
+  assert.throws(() => checkInventory(base, ['a', 'sp'], 'sp', false))
+  assert.throws(() => checkInventory(base, ['a', 'a', 'sp'], 'sp', true))
+  assert.deepEqual(base, ['z', 'a'])
+})
+
+test('XCTest button centers scale to the current frame, ignoring nested title labels', async () => {
+  const { layoutOf, pointFor } = await load('observations')
+  const node = (type, label) => ({ type, label, rect: { x: 32, y: 28, width: 160, height: 40 } })
+  const ui = layoutOf({ platform: 'ios', title: 'SPProof iPhone' }, JSON.stringify({
+    screenWidth: 900, screenHeight: 400, elements: [
+      node('StaticText', 'SPProof iPhone'), node('XCUIElementTypeButton', 'Tap 7'), node('StaticText', 'Tap 7'),
+    ],
+  }))
+  assert.equal(ui.taps, 7)
+  const frame = { width: 1350, height: 600 }
+  assert.deepEqual(pointFor(ui, frame, 'Tap 7'), { x: 168, y: 72 })
+  assert.throws(() => pointFor(ui, { width: 600, height: 1350 }, 'Tap 7'), /geometry/)
+  ui.nodes.push(ui.nodes[1])
+  assert.throws(() => pointFor(ui, frame, 'Tap 7'), /ambiguous/)
+})
+
+test('Android and Harmony XML use screen bounds, refuse wrong pages or ambiguous geometry', async () => {
+  const { layoutOf, pointFor } = await load('observations')
+  const xml = '<hierarchy bounds="[0,0][1080,2170]"><node text="SPProof Android" bounds="[10,15][190,44]"/>' +
+    '<node text="Tap 0" bounds="[410,235][670,365]"/><node text="F1 C0 P1" bounds="[10,15][120,40]"/></hierarchy>'
+  const target = { platform: 'android', title: 'SPProof Android' }
+  const ui = layoutOf(target, xml, [1080, 2400])
+  assert.equal(ui.flags, 'F1 C0 P1')
+  assert.deepEqual(pointFor(ui, { width: 540, height: 1200 }, 'Tap 0'), { x: 270, y: 150 })
+  assert.throws(() => layoutOf(target, xml, [2000, 2300]))
+  assert.throws(() => layoutOf(target, xml.replace('Android', 'Other')))
+  const harmony = layoutOf({ platform: 'harmony', title: 'SPProof Harmony' },
+    xml.replace('Android', 'Harmony').replace('text="Tap', 'description="Tap'))
+  assert.equal(harmony.height, 2170)
+})
+
+test('the CLI and MCP assertions check Unicode, isolation, target identity and complete DOM', async () => {
+  const { webTargets, checkDom } = await load('observations')
+  const rows = ['A', 'B'].map(id => ({ id, title: 'SPWeb-' + id + '-726' }))
+  assert.ok(webTargets(rows, 2))
+  assert.ok(webTargets([], 0))
+  assert.ok(!webTargets([rows[0], rows[0]], 2))
+  assert.ok(!webTargets(rows, 1))
+  const [a, b] = await Promise.all(['one', 'two'].map(name =>
+    fs.readFile(path.join(__dirname, 'device-apps/shared', name + '.html'))))
+  checkDom({ bytes: a, truncated: false }, 'A')
+  checkDom({ bytes: b, truncated: false }, 'B')
+  assert.throws(() => checkDom({ bytes: a, truncated: true }, 'A'))
+  assert.throws(() => checkDom({ bytes: b }, 'A'))
+  assert.throws(() => checkDom({ bytes: Buffer.concat([a, b]) }, 'A'))
+})
+
+test('capture checks decode the current PNG and reject stale, blank or mismatched frames', async () => {
+  const { frameOf } = await load('observations')
+  const { PNG } = require('playwright-core/lib/utilsBundle')
+  const image = new PNG({ width: 64, height: 64 })
+  const frame = { frameId: 'f', sequence: 1, width: 64, height: 64, stale: false }
+  image.data.fill(0)
+  assert.throws(() => frameOf({ ...frame, bytes: PNG.sync.write(image) }), /Blank/)
+  for (let i = 0; i < image.data.length; i += 4) image.data.writeUInt32BE(i, i)
+  frame.bytes = PNG.sync.write(image)
+  assert.equal(frameOf(frame).frameId, 'f')
+  assert.throws(() => frameOf({ ...frame, stale: true }))
+  assert.throws(() => frameOf({ ...frame, height: 65 }))
+})
+
+test('preflight refuses a pre-existing application before writes and isolates Android users', async () => {
+  const { targets } = await load('config')
+  const { Device } = await load('device')
+  const [target] = targets(config, ['android'])
+  const seen = []
+  let user = '0'
+  const ready = { ...target, state: 'ready', transport: 'usb' }
+  const client = {
+    async sameInstance() {},
+    async cli(op) {
+      seen.push(op)
+      if (op === 'devices.list') return { devices: [ready], errors: [] }
+      if (op === 'devices.capabilities') return { ...ready, capabilities: new Proxy({}, { get: () => ({ available: true }) }) }
+      if (op === 'shell.run') return { exitCode: 0, output: user }
+      if (op === 'apps.list') return ['user.app', target.bundle]
+      throw Error('Unexpected operation ' + op)
+    },
+  }
+  const d = new Device(target, [], client)
+  await assert.rejects(d.preflight(), /already installed/)
+  user = '11'
+  await assert.rejects(d.appAction('clear-data'), /user changed/)
+  assert.ok(!seen.some(op => ['apps.install', 'apps.clear-data', 'apps.uninstall'].includes(op)))
+})
+
+test('Android package requests retain user zero across a switch during apps.info', async t => {
+  const { Device } = await load('device')
+  const { targets } = await load('config')
+  const [target] = targets(config, ['android'])
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sp-android-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'test.apk')
+  await fs.writeFile(file, 'test')
+  let changed = false, installed = false, user = '0'
+  const calls = []
+  async function send(op, args) {
+    if (op === 'devices.list') return { devices: [{ ...target, transport: 'usb', state: 'ready' }], errors: [] }
+    if (op === 'sessions.list') return []
+    if (op === 'shell.run') return { output: user, exitCode: 0 }
+    calls.push(op)
+    assert.equal(args.androidUserId, 0)
+    if (String(args.androidUserId) !== user) throw Error('Android user changed')
+    if (op === 'apps.list') return installed ? [target.bundle] : []
+    if (op === 'apps.install') {
+      installed = true
+      return { completed: true }
+    }
+    if (op === 'apps.info') {
+      if (changed) user = '11'
+      return { bundleName: target.bundle, label: 'SP Check', versionName: '1.0.0',
+        mainAbility: target.bundle + '/.MainActivity' }
+    }
+    assert.fail('Unexpected write')
+  }
+  const phone = new Device(target, [{ file, version: '1.0.0', sha256: hash('test') }],
+    { async sameInstance() {}, cli: send, tool: send })
+  Object.assign(phone, { baseline: [], userApps: [], user })
+  await phone.install(0)
+  changed = true
+  await assert.rejects(phone.appAction('clear-data', 'tool'), /user changed/)
+  assert.deepEqual(calls, ['apps.list', 'apps.list', 'apps.install', 'apps.info', 'apps.list',
+    'apps.list', 'apps.info', 'apps.clear-data'])
+})
+
+for (const timing of ['before start', 'after start', 'after release']) {
+  test('a foreign mirror acquired ' + timing + ' prevents destructive cleanup', async () => {
+    const { AutomationSessions } = require('./helpers/load-automation.cjs')('src/main/automation/sessions.ts')
+    const { cleanup } = await load('runner')
+    const { Device } = await load('device')
+    const { targets } = await load('config')
+    const [target] = targets(config, ['harmony'])
+    const registry = new AutomationSessions('desktop')
+    const context = clientId => ({ clientId, signal: new AbortController().signal, deadline: Date.now() + 10000 })
+    const open = async () => {
+      const id = registry.register(target, { async close() {}, show() {}, hide() {} }, false)
+      registry.setState(id, 'running')
+    }
+    const writes = []
+    const client = {
+      async sameInstance() {},
+      async cli(op, data) {
+        if (op === 'sessions.start') return registry.start(target, context('ours'), open)
+        if (op === 'sessions.wait') return registry.get(data.session)
+        if (op === 'sessions.release') return registry.releaseLease(data.lease, context('ours'))
+        if (op === 'sessions.leases') return registry.leases('ours')
+        if (op === 'sessions.list') return registry.list()
+        if (op === 'apps.top') return { name: target.bundle, pid: 42 }
+        if (op === 'devices.list') return { devices: [{ ...target, state: 'ready' }], errors: [] }
+        if (op === 'apps.info') return { label: 'SP Check', bundleName: target.bundle, versionName: '1.0.0', mainAbility: 'EntryAbility' }
+        writes.push(op)
+        return { completed: true }
+      },
+    }
+    const phone = new Device(target, [], client)
+    Object.assign(phone, { pid: 42, installed: '1.0.0', inventory: async () => {} })
+    const other = () => registry.start(target, context('other'), open)
+    if (timing === 'before start') {
+      await other()
+      await assert.rejects(phone.start(), /another|shared/i)
+    } else {
+      await phone.start()
+      if (timing === 'after start') {
+        await other()
+        await assert.rejects(phone.release(), /another|shared|active/i)
+      } else {
+        await phone.release()
+        await other()
+      }
+    }
+    await assert.rejects(cleanup(client, [phone], step), /Cleanup incomplete/)
+    assert.deepEqual(writes, [])
+    assert.equal(registry.leases('ours').length, 0)
+    assert.equal(registry.leases('other').length, 1)
+    assert.equal(registry.get(registry.leases('other')[0].sessionId).state, 'running')
+  })
+}
+
+test('cleanup reconciles only this client’s lost lease and refuses an unknown uninstall replay', async () => {
+  const { cleanup } = await load('runner')
+  const leases = [{ deviceKey: 'target', leaseId: 'our-lease', sessionId: 'on-screen' }]
+  const client = {
+    async sameInstance() {},
+    async cli(op) { assert.equal(op, 'sessions.leases'); return leases.slice() },
+  }
+  let removed = 0
+  const d = {
+    platform: 'ios', device: 'target', installed: '1.0.0',
+    async release() {
+      assert.equal(this.lease.leaseId, 'our-lease')
+      this.lease = undefined
+      leases.pop()
+    },
+    async appAction(op) {
+      assert.equal(op, 'uninstall')
+      this.uninstallSent = true
+      removed++
+      throw Error('outcome unknown')
+    },
+    async inventory() { throw Error('State requires inspection') },
+  }
+  await assert.rejects(cleanup(client, [d], step), /Cleanup incomplete/)
+  assert.equal(leases.length, 0)
+  await assert.rejects(cleanup(client, [d], step), /Cleanup incomplete/)
+  assert.equal(removed, 1)
+})
+
+test('layout failure identifies the interrupted platform without touching unowned windows', async () => {
+  const { Desktop } = await load('desktop')
+  const { summary } = await load('result')
+  const phone = { platform: 'ios', device: 'device-id', lease: { sessionId: 'our-session', leaseId: 'our-lease' } }
+  const session = { ...phone.lease, deviceKey: phone.device, state: 'disconnected' }
+  const leases = [{ ...session }]
+  const sessions = [session]
+  const writes = []
+  const desktop = new Desktop({ client: { async cli(op, args) {
+    if (op === 'mirrors.layout') return { layout: 'independent' }
+    if (op === 'sessions.list') return sessions
+    if (op === 'sessions.leases') return leases
+    writes.push(args)
+    throw Error('unexpected change')
+  } } })
+  const rejected = message => assert.rejects(desktop.layouts([phone]), error => {
+    assert.deepEqual(summary(error), [message])
+    assert.deepEqual(writes, [])
+    return true
+  })
+  await rejected('ios mirror disconnected before layout change')
+  session.state = 'running'
+  leases[0].sessionId = 'different'
+  await rejected('ios mirror lease missing before layout change')
+  leases[0].sessionId = session.sessionId
+  sessions.push({ sessionId: 'other', state: 'running' })
+  await rejected('Unexpected additional mirror before layout change')
+})
+
+test('a lost layout reply remains visible when the original mode cannot be safely restored', async () => {
+  const { Desktop } = await load('desktop')
+  const { summary, VerificationError } = await load('result')
+  const phone = { platform: 'ios', device: 'device', lease: { sessionId: 'one', leaseId: 'mine' } }
+  const session = { ...phone.lease, deviceKey: phone.device, state: 'running' }
+  const writes = []
+  const desktop = new Desktop({ client: { async cli(op, args) {
+    if (op === 'mirrors.layout') return { layout: writes.at(-1) || 'merged' }
+    if (op === 'sessions.list' || op === 'sessions.leases') return [session]
+    assert.equal(op, 'mirrors.arrange')
+    writes.push(args.layout)
+    session.state = 'disconnected'
+    throw new VerificationError('Layout response lost')
+  } } })
+  await assert.rejects(desktop.layouts([phone]), error => {
+    assert.deepEqual(summary(error), ['Layout response lost', 'ios mirror disconnected before layout change'])
+    assert.deepEqual(writes, ['independent'])
+    return true
+  })
+})
+
+test('side-by-side checks distinguish touching edges, overlap and missing windows', async () => {
+  const { separate } = await load('desktop')
+  const a = { visible: true, x: -320, width: 320, height: 580 }
+  const b = { ...a, x: 0 }
+  assert.ok(separate([a, b], 2))
+  assert.ok(!separate([a, { ...b, x: -1 }], 2))
+  assert.ok(!separate([a], 2))
+  assert.ok(!separate([a, { ...b, merged: true }], 2))
+})
+
+test('cleanup waits for late shutdown without replaying an unconfirmed release', async () => {
+  const { cleanup } = await load('runner')
+  const lease = { deviceKey: 'three', leaseId: 'ours', sessionId: 'closing' }
+  const calls = []
+  let state = 'error'
+  let leases = [lease]
+  const client = {
+    async sameInstance() {},
+    async cli(op) {
+      calls.push(op)
+      if (op === 'sessions.leases') {
+        const result = leases
+        leases = []
+        return result
+      }
+      assert.equal(op, 'sessions.list')
+      const result = [{ sessionId: 'closing', deviceKey: 'three', state }]
+      state = 'stopped'
+      return result
+    },
+  }
+  const phone = {
+    platform: 'harmony', device: 'three', installed: '1.0.0', lease, releaseSent: 'ours',
+    async release() { assert.fail('Duplicate release') },
+    async appAction(operation) {
+      assert.equal(this.lease, undefined)
+      calls.push(operation)
+    },
+    async inventory(installed) { assert.equal(installed, false) },
+  }
+  await cleanup(client, [phone], step)
+  assert.deepEqual(calls, ['sessions.leases', 'sessions.leases', 'sessions.list',
+    'sessions.leases', 'sessions.list', 'uninstall', 'sessions.leases'])
+})
+
+test('restoring a device waits for the overview read before leaving the panel', async () => {
+  const { Desktop } = await load('desktop')
+  const events = []
+  let current = 'three'
+  const picker = {
+    async inputValue() { return current },
+    async selectOption(value) { current = value; events.push('selected') },
+  }
+  const desktop = new Desktop({ page: { keyboard: { async press() {} } }, client: {} })
+  desktop.panel = 'devices'
+  desktop.previous = 'android:one'
+  desktop.go = async name => {
+    events.push(name)
+    return {
+      locator(selector) {
+        if (selector === '#workspace-device') return picker
+        return { async waitFor() { events.push(selector.includes(':enabled') ? 'idle' : 'loaded') } }
+      },
+    }
+  }
+  await desktop.restore()
+  assert.deepEqual(events, ['overview', 'selected', 'idle', 'loaded', 'devices'])
+  assert.equal(current, desktop.previous)
+})
+
+test('storage checks distinguish cache-only clearing, unsupported devices and data loss', async () => {
+  const { storage } = await load('scenarios')
+  async function exercise(platform, cacheResult) {
+    const actions = []
+    const record = Object.assign((_, perform) => perform(), { skip: name => actions.push(name + ' skipped') })
+    const launches = ['F1 C1 P1', ...cacheResult, 'F0 C0 P0']
+    await storage({
+      platform,
+      async layout() { return { flags: 'F0 C0 P0' } },
+      async start() { actions.push('start') },
+      async tap(name) { actions.push(name); return { flags: 'F1 C1 P1' } },
+      async release() { actions.push('release') },
+      async appAction(op) { actions.push(op) },
+      async install(index) { actions.push('install ' + index) },
+      async launch() { return { flags: launches.shift() } },
+      async identity() { return { supportsCleanCache: cacheResult.length > 0 } },
+    }, record)
+    assert.deepEqual(launches, [])
+    return actions
+  }
+  const before = ['start', 'Mark', 'release', 'stop', 'install 1']
+  assert.deepEqual(await exercise('android', []), [...before, 'android clear cache skipped', 'stop', 'clear-data'])
+  for (const platform of ['android', 'harmony']) {
+    assert.deepEqual(await exercise(platform, ['F1 C0 P1']), [...before, 'stop', 'clear-cache', 'stop', 'clear-data'])
+    await assert.rejects(exercise(platform, ['F0 C0 P0']), /wrong data/)
+  }
+})
+
+test('Harmony refuses to replace any installed fixture, including a locally signed bundle', async () => {
+  const { targets } = await load('config')
+  const { Device } = await load('device')
+  for (const harmonyBundle of [undefined, 'com.example.testhap']) {
+    const [target] = targets({ ...config, harmonyBundle }, ['harmony'])
+    const seen = []
+    const client = {
+      async sameInstance() {},
+      async cli(op) {
+        seen.push(op)
+        if (op === 'devices.list') return { devices: [{ ...target, state: 'ready' }], errors: [] }
+        if (op === 'devices.capabilities') {
+          return { ...target, capabilities: new Proxy({}, { get: () => ({ available: true }) }) }
+        }
+        if (op === 'apps.list') return ['user.app', target.bundle]
+        throw Error('Unexpected operation ' + op)
+      },
+    }
+    await assert.rejects(new Device(target, [], client).preflight(), /already installed/)
+    assert.deepEqual(seen, ['devices.list', 'devices.capabilities', 'apps.list', 'apps.list'])
+  }
+})
+
+test('iPhone input checks focus and exact content even for same-length substitutions', async () => {
+  const { keyboard } = await load('scenarios')
+  const values = ['SP', 'SPSP 中文-726!', 'SPSP 中文-726', 'SPSP 中文-726Test726',
+    'SPSP 中文-726Test72', 'SPSP 中文-726Test72\n', 'SPSP 中文-726Test72\n\t']
+  async function run(change) {
+    let index = 0
+    const next = async () => {
+      const text = values[index++]
+      const digest = createHash('sha256').update(change === 'wrong' && index > 1
+        ? text.replace('中文', 'xx') : text).digest('base64')
+      const label = change === 'blur' && index > 1 ? 'Focus OFF' :
+        ['Focus ON', text.length, Number(text.includes('\n')), Number(text.includes('\t')), digest].join(' ')
+      return { label: pattern => pattern.test(label) ? label : undefined }
+    }
+    await keyboard({ tap: next, input: next })
+    assert.equal(index, values.length)
+  }
+  await run()
+  await assert.rejects(run('wrong'), /content/)
+  await assert.rejects(run('blur'), /focused/)
+})
+
+test('Harmony reconnect needs consecutive absences, a stopped old session and uninterrupted peers', async t => {
+  const { replugHarmony } = await load('scenarios')
+  t.mock.method(console, 'log', () => {}) // Do not prompt for a real USB change in this test.
+  const peer = { lease: { sessionId: 'peer' } }
+  const calls = []
+  const desktop = { async checkJpeg() { calls.push('JPEG') } }
+  const target = { key: 'three', state: 'ready' }
+  let poll = 0
+  let sequence = 0
+  let peerRunning = false
+  let discoveryFailed = false
+  const phone = {
+    platform: 'harmony', device: target.key, lease: { sessionId: 'old' },
+    client: {
+      async cli(op) {
+        if (op === 'devices.list') {
+          poll++
+          return { devices: [2, 4, 5].includes(poll) ? [] : [target], errors: discoveryFailed ? [{ platform: 'harmony' }] : [] }
+        }
+        assert.equal(op, 'sessions.list')
+        return [
+          { sessionId: 'peer', state: peerRunning ? 'running' : 'stopped' },
+          { sessionId: 'old', state: poll === 6 ? 'running' : 'stopped' },
+        ]
+      },
+      async sameInstance() { calls.push('same instance') },
+    },
+    async release() { calls.push('release ' + poll) },
+    async layout() { return { taps: 7 } },
+    async start() { calls.push('start'); this.lease = { sessionId: 'new' } },
+    async frame() { return { sequence: ++sequence } },
+    async tap(name) { calls.push(name); return { taps: 8 } },
+  }
+  const run = () => replugHarmony([phone, peer], desktop)
+  await assert.rejects(run(), /Other mirror interrupted/)
+  peerRunning = true
+  discoveryFailed = true
+  await assert.rejects(run(), /Cannot prove Harmony disconnection/)
+  discoveryFailed = false
+  poll = 0
+  await run()
+  assert.deepEqual(calls, ['JPEG', 'JPEG', 'JPEG', 'same instance', 'release 7', 'start', 'Tap 7'])
+  assert.equal(sequence, 2)
+})
+
+test('an unconfirmed rotation does not trigger an automatic input retry', async () => {
+  const { Device } = await load('device')
+  const writes = []
+  const client = { async cli(op) { writes.push(op); throw Error('unknown outcome') } }
+  const phone = new Device({ platform: 'ios' }, [], client)
+  phone.lease = { sessionId: 'temporary' }
+  phone.foreground = async () => {}
+  await assert.rejects(phone.input('tap', { frame: 'current', x: 8, y: 4 }, { rotation: true }), /unknown/)
+  assert.deepEqual(writes, ['input.tap'])
+})
+
+test('cancellation ignores piped input and removes its signal listeners', async () => {
+  const { watchCancellation } = await load('result')
+  const input = new (require('node:stream').PassThrough)()
+  const listeners = () => ['SIGINT', 'SIGTERM'].map(signal => process.listenerCount(signal))
+  const before = listeners()
+  const close = watchCancellation({ cancel: () => assert.fail('unexpected cancellation') }, input)
+  try {
+    input.end('q\n')
+    assert.equal(input.listenerCount('data'), 0)
+    assert.deepEqual(listeners(), before.map(n => n + 1))
+  } finally { close() }
+  assert.deepEqual(listeners(), before)
+})
+
+for (const mode of ['interactive', 'interrupt']) {
+  test('Playwright launcher and device checks handle ' + mode + ' cancellation separately', async t => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sp-cancel-'))
+    t.after(() => fs.rm(dir, { recursive: true, force: true }))
+    const probe = path.join(__dirname, 'fixtures/device-cancellation.mjs')
+    const result = spawnSync(process.execPath, [probe, dir, mode], { encoding: 'utf8', timeout: 15000 })
+    assert.ifError(result.error)
+    const normal = mode === 'interactive'
+    assert.equal(result.status, normal ? 1 : 130, result.stderr)
+    const [folder] = await fs.readdir(dir)
+    const saved = JSON.parse(await fs.readFile(path.join(dir, folder, 'report.json'), 'utf8'))
+    assert.ok(saved.cancelled && !saved.passed)
+    assert.equal(saved.finished, normal)
+    assert.equal(saved.steps[0].running, !normal)
+    assert.deepEqual(saved.steps.map(s => s.name), normal ? ['fixture', 'cleanup'] : ['fixture'])
+    if (normal) assert.ok(saved.steps.every(s => s.passed))
+    else assert.match(result.stderr, /cleanup may be incomplete/i)
+  })
+}
+
+test('live reports survive an interruption and cancellation still permits cleanup', async t => {
+  const { progress } = await load('result')
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sp-report-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const run = progress({ mode: 'live', steps: [], passed: false }, dir)
+  const read = async () => JSON.parse(await fs.readFile(run.file, 'utf8'))
+  assert.equal((await read()).finished, false)
+  await run.step('install', async () => {
+    const current = await read()
+    assert.equal(current.passed, false)
+    assert.equal(current.steps[0].running, true)
+    run.cancel()
+  })
+  await assert.rejects(run.step('input', async () => assert.fail('cancelled')), /cancelled/)
+  run.step.skip('cache', 'unsupported')
+  const partial = await read()
+  assert.ok(partial.cancelled && !partial.finished && partial.steps.at(-1).skipped)
+  assert.ok(partial.steps[0].passed && !partial.steps[0].running)
+  await run.teardown('remove owned fixture', async () => {})
+  assert.throws(() => run.finish(), /cancelled/)
+  const saved = await read()
+  assert.ok(saved.finished && saved.cancelled && !saved.passed && saved.steps.at(-1).passed)
+  assert.deepEqual(await fs.readdir(path.dirname(run.file)), ['report.json'])
+})
+
+test('loss of the report directory blocks further work without preventing cleanup', async t => {
+  const { progress } = await load('result')
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sp-report-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const run = progress({ mode: 'live', steps: [], passed: false }, dir)
+  await fs.rm(path.dirname(run.file), { recursive: true })
+  let cleaned = false
+  await assert.rejects(run.step('install', async () => assert.fail('no report')), /report/)
+  await run.teardown('release', async () => { cleaned = true })
+  assert.ok(cleaned)
+  assert.throws(() => run.finish(), /report/)
+})
+
+test('scenario and teardown failures remain separate and reports omit raw tool messages', async () => {
+  const { steps, summary, VerificationError, withCleanup } = await load('result')
+  const report = { steps: [] }
+  const record = steps(report)
+  const privateText = 'sensitive detail from a device'
+  record.skip('android clear cache', 'not supported')
+  await assert.rejects(withCleanup(
+    () => record('input', async () => { throw new VerificationError('not acknowledged') }),
+    () => record('desktop shutdown', async () => { throw Error(privateText) })
+  ), error => {
+    assert.ok(error instanceof AggregateError)
+    assert.equal(error.errors.length, 2)
+    assert.equal(error.errors[1].message, privateText)
+    assert.deepEqual(summary(error), ['not acknowledged', 'Unexpected error (see local console)'])
+    return true
+  })
+  assert.equal(report.steps[0].skipped, true)
+  assert.equal(report.steps[1].passed, false)
+  assert.equal(report.steps[2].passed, false)
+  assert.ok(!JSON.stringify(report).includes(privateText))
+})

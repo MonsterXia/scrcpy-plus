@@ -38,21 +38,26 @@ async function write<T>(context: AutomationContext, operation: (dispatch: () => 
   }
 }
 
+// This is a precondition on the active user, never a request to switch users.
+function expectedUser(params: Record<string, unknown>) {
+  return params.androidUserId === undefined ? undefined : String(params.androidUserId)
+}
+
 function appAction(action: typeof androidStopBundle): TargetOperation {
   return async (params, context, target) => {
     const name = packageName(params.bundle)
-    await write(context, dispatch => action(target.key, name, dispatch))
+    await write(context, dispatch => action(target.key, name, dispatch, expectedUser(params)))
     return { completed: true }
   }
 }
 
 export const androidTools: TargetTools = {
   'overview.get': (_p, c, target) => waitForRead(c, () => getAndroidOverview(target)),
-  'apps.list': (p, c, target) => waitForRead(c, () => androidGetBundles(target.key, p.userOnly !== true)),
+  'apps.list': (p, c, target) => waitForRead(c, () => androidGetBundles(target.key, p.userOnly !== true, expectedUser(p))),
   'apps.info': async (p, c, target) => {
     const reader = new AbortController()
     const signal = AbortSignal.any([c.signal, reader.signal])
-    const [info] = await waitForRead(c, () => androidGetBundleInfos(target.key, [packageName(p.bundle)], signal))
+    const [info] = await waitForRead(c, () => androidGetBundleInfos(target.key, [packageName(p.bundle)], signal, expectedUser(p)))
       .finally(() => reader.abort())
     if (!info) throw new AutomationFault('UNAVAILABLE', 'Application metadata is unavailable')
     return info
@@ -66,7 +71,7 @@ export const androidTools: TargetTools = {
     const name = packageName(p.bundle)
     const activity = p.ability as string
     if (!isActivity(name, activity)) throw new AutomationFault('INVALID_ARGUMENT', 'Use the package/activity component from apps.info')
-    await write(c, dispatch => androidStartBundle(target.key, name, activity, dispatch))
+    await write(c, dispatch => androidStartBundle(target.key, name, activity, dispatch, expectedUser(p)))
     return { completed: true }
   },
   'apps.stop': appAction(androidStopBundle),
@@ -77,7 +82,7 @@ export const androidTools: TargetTools = {
     const deadline = AbortSignal.timeout(Math.max(1, c.deadline - Date.now()))
     const signal = AbortSignal.any([c.signal, deadline])
     const result = await write(c, dispatch => withInstallationSource(p.path as string, { ...c, signal },
-      file => installAndroidApk(target.key, file, dispatch, signal), '.apk'))
+      file => installAndroidApk(target.key, file, dispatch, signal, expectedUser(p)), '.apk'))
     return { completed: true, cleanupConfirmed: result.cleanupConfirmed }
   },
   'shell.run': (p, c, target) => write(c, dispatch =>

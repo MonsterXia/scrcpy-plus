@@ -8,6 +8,46 @@ function fixture(run, data) {
   './helper':{IosHelper:class {async run(_kind,request,_event,signal){return run(request,signal)}}},
  })
 }
+test('external WDA mode never prepares bound iPhones during a long mixed-device verification', async t => {
+  const previous = process.env.SCRCPY_PLUS_WDA_MODE
+  process.env.SCRCPY_PLUS_WDA_MODE = 'external'
+  t.after(() => {
+    if (previous === undefined) delete process.env.SCRCPY_PLUS_WDA_MODE
+    else process.env.SCRCPY_PLUS_WDA_MODE = previous
+  })
+  const binding = { teamId: 'TEAM123456', bundleId: 'io.scrcpyplus.unsigned.WebDriverAgentRunner.xctrunner.TEAM123456' }
+  const calls = []
+  const api = fixture(async request => { calls.push(request.op); return { authenticated: false } },
+    { devices: { '01234567': binding, '87654321': binding } })
+  const bundle = require('./helpers/load-automation.cjs')
+  const devices = bundle('src/main/lib/devices/index.ts', {
+    electron: { app: { on() {} } },
+    'share/main/lib/util': { handleEvent() {} },
+    '../ios-provisioning': api,
+    '../hdc': { deviceEvents: { on() {} }, getHarmonyTargetSnapshot: async () => ({ targets: [{ key: 'fixture' }] }) },
+    './android': { discoverAndroid: async () => ({ targets: [] }) },
+    './ios-usbmux': { discoverIos: async () => ['01234567', '87654321'].map(connectionId => ({
+      key: 'ios:' + connectionId, connectionId, platform: 'ios', transport: 'usb', state: 'ready',
+    })) },
+    '../../window/screencast': { listSessions: () => [] },
+    '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
+  })
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  devices.init()
+  assert.equal((await devices.getDevices()).targets.length, 3)
+  t.mock.timers.tick(121000)
+  await new Promise(setImmediate)
+  assert.deepEqual(calls, [])
+  await api.prepareManagedIos('01234567')
+  await assert.rejects(api.recoverManagedIos('01234567', new AbortController().signal))
+  assert.deepEqual(calls, [])
+  const { createAutomationService } = bundle('src/main/automation/service.ts')
+  const service = createAutomationService({ instanceId: 'fixture', version: 'test', discover: devices.getDevices })
+  const { data } = await service.dispatch({ apiVersion: 1, requestId: 'r', clientId: 'c', operation: 'doctor', params: {} },
+    { clientId: 'c', deadline: Date.now() + 2000, signal: new AbortController().signal })
+  assert.equal(data.wdaMode, 'external')
+})
+
 test('rejected credentials stay visible on the login form across status polls',async()=>{
  const api=fixture(async request=>{if(request.op==='account')return {authenticated:false};throw Error('invalid-credentials')})
  const result=await api.iosSetup('01234567',{action:'login',email:'test@example.com',password:'synthetic'})

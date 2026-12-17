@@ -40,8 +40,8 @@ function parsePackages(output: string) {
   return packages
 }
 
-export function androidGetBundles(key: string, system = true) {
-  return androidGetBundleCatalog(key, system).then(({ names }) => names)
+export function androidGetBundles(key: string, system = true, expectedUser?: string) {
+  return androidGetBundleCatalog(key, system, expectedUser).then(({ names }) => names)
 }
 
 export function androidGetBundleCatalog(key: string, system = true, expectedUser?: string) {

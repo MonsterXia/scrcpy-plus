@@ -1,0 +1,18 @@
+{
+  "android": {
+    "bundle": "io.scrcpyplus.verify.android",
+    "title": "SPProof Android",
+    "extension": "apk"
+  },
+  "ios": {
+    "bundle": "io.scrcpyplus.verify.ios",
+    "title": "SPProof iPhone",
+    "extension": "ipa"
+  },
+  "harmony": {
+    "bundle": "io.scrcpyplus.verify.harmony",
+    "alternateBundle": "com.example.testhap",
+    "title": "SPProof Harmony",
+    "extension": "hap"
+  }
+}

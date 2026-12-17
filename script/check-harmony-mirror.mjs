@@ -7,6 +7,7 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createRequire } from 'node:module'
 import { _electron } from 'playwright-core'
+import { Desktop } from '../test/device-regression/desktop.mjs'
 
 const profile = await mkdtemp(path.join(tmpdir(), 'plus-mirror-page-'))
 let app
@@ -52,6 +53,9 @@ try {
 
   const first = await open('mirror-a', 'en-US')
   await paint(first, false)
+  const desktop = new Desktop({ app, page: first.page, client: {} })
+  await desktop.checkJpeg()
+  assert.equal(await first.page.locator('[aria-controls="screencast-tools"]').getAttribute('aria-expanded'), 'false')
   const second = await open('mirror-b', 'zh-CN')
   await paint(second, true)
   const initial = await calls()
@@ -63,17 +67,21 @@ try {
   async function touchCenter(target) {
     const canvas = target.page.locator('canvas')
     await target.page.waitForFunction(() => parseFloat(document.querySelector('canvas')?.style.width) > 120)
-    await canvas.dispatchEvent('pointerdown', {
-      button: 0, ...await canvas.evaluate(node => {
-        const rect = node.getBoundingClientRect()
-        return { clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2 }
-      }),
+    const center = await canvas.evaluate(node => {
+      const rect = node.getBoundingClientRect()
+      return { clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2 }
     })
-    const touches = (await calls()).filter(call => call.channel === 'touchDown')
+    const downs = async () => (await calls()).filter(call => call.channel === 'touchDown')
+    const before = (await downs()).length
+    await canvas.dispatchEvent('pointerdown', { ...center, button: 0, pointerId: 2, isPrimary: false })
+    assert.equal((await downs()).length, before)
+    await canvas.dispatchEvent('pointerdown', { ...center, button: 0, pointerId: 1, isPrimary: true })
+    const touches = await downs()
+    assert.equal(touches.length, before + 1)
     const [key, x, y] = touches.at(-1).args
     assert.equal(key, target.key)
     assert.ok(Math.abs(x - 480) <= 2 && Math.abs(y - 800) <= 2, JSON.stringify([x, y]))
-    await canvas.dispatchEvent('pointercancel')
+    await canvas.dispatchEvent('pointercancel', { pointerId: 1, isPrimary: true })
   }
   await touchCenter(first)
   await touchCenter(second)

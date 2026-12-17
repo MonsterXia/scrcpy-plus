@@ -9,6 +9,7 @@ import { WdaClient } from '../devices/ios-wda'
 import { readOccupant, releaseOccupant, type Occupant } from './occupied'
 import { IosHelper } from './helper'
 import { setupErrors } from './protocol'
+import { externalWda } from './mode'
 let manager: IosProvisioning | undefined, helper: IosHelper | undefined
 let loading: Promise<IosProvisioning> | undefined
 let busy: (udid: string) => boolean = () => false
@@ -23,6 +24,7 @@ export function getIosHelper() {
   return helper
 }
 async function getManager() {
+  if (externalWda) throw Error('helper-unavailable')
   if (stopped) throw Error('cancelled')
   if (loading) return loading
   if (manager) return manager
@@ -66,6 +68,7 @@ async function getManager() {
 }
 export async function iosSetup(udid: string, value: IosSetupAction, signal?: AbortSignal, options?: { useDeviceBinding: true }): Promise<IosSetupState> {
   signal?.throwIfAborted()
+  if (externalWda && value?.action === 'status') return { phase: 'idle' }
   if (!value || typeof value !== 'object' || !['status','prepare','release','cancel','logout','reauthorize','login','team','code','sms','devices','resend'].includes(value.action)) throw Error('protocol')
   if (value.action === 'release' && (typeof value.token !== 'string' || !/^[0-9a-f-]{36}$/.test(value.token))) throw Error('protocol')
   if (value.action === 'login' && (typeof value.email !== 'string' || value.email.length > 254 || typeof value.password !== 'string' || !value.password || value.password.length > 4096)) throw Error('protocol')
@@ -102,6 +105,7 @@ export async function iosSetup(udid: string, value: IosSetupAction, signal?: Abo
 }
 export async function prepareManagedIos(udid: string, signal?: AbortSignal) {
   signal?.throwIfAborted()
+  if (externalWda) return
   const m = await waitForSetup(getManager(), signal); signal?.throwIfAborted()
   if (m.managed(udid) || m.preparing(udid)) {
     await m.prepare(udid,false,signal)
@@ -120,6 +124,10 @@ export async function recoverManagedIos(udid: string, signal: AbortSignal) {
   const m = await waitForSetup(getManager(), signal)
   return m.recoverRunner(udid, signal)
 }
-export async function renewIos(online: string[]) { const m = await getManager(); await m.renew(online) }
+export async function renewIos(online: string[]) {
+  if (externalWda) return
+  const m = await getManager()
+  await m.renew(online)
+}
 export function cancelIosSetup(udid: string) { manager?.cancel(udid) }
 export function disposeIosSetup() { stopped = true; manager?.dispose() }
