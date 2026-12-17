@@ -237,6 +237,8 @@ HDC 跟踪或设备代次失效后，原生会话通过旧 gRPC 连接尝试停�
 
 ## 投屏后台准备与退出
 
+Android 和鸿蒙只在前台投屏时请求保持亮屏。`devices/android.ts` 的 `AndroidMirror.start` 传入 `stayAwake` 和 `cleanup`，手机端 scrcpy 负责恢复接电策略。`hdc/captureSessions.ts` 创建采集 lease 时启动 `captureKeepAwake.ts`，JPEG 与原生视频共用这一任务。每次通过原设备路由调用 `power-shell timeout`，手机在同一条命令内覆盖并恢复运行时计时。按 `CaptureScope` 和路由的取消信号停用心跳，已发出的命令有独立截止。关闭或替换不跨设备补发命令。设置 `SCRCPY_PLUS_CAPTURE_TRACE=1` 后可查看 `keep-awake.refreshed` 和 `keep-awake.stopped`，前者只代表两步回执齐全，亮屏仍需真机确认。
+
 `main/index.ts` 在 HDC 初始化后启动 `lib/screencastPreparation.ts`，监听已有主窗口/投屏 store 和 HDC 的内部 `deviceEvents`（列举、add/remove）。`hdc/captureWarmup.ts` 只对选中且在线设备每代准备一次，待用服务 TTL 为 60 秒；选择变化、断连和退出使代次失效，不循环预热，无新增 renderer IPC。
 
 `captureSessions.prepareCapture` 与前台 start/stop 共用设备队列，记录待用资源的 owner/ready 状态；点击在准备后原子转移到 capture lease，取消/过期不得停止已接管的流，清理未确认则阻止再启动。`NativeVideo.prepare` 只校验/上传/加载候选和建立转发，不发 onStart；每个候选部署前重新核对 socket 占用，监听就绪、准备完成和正式 start 均核对本会话扩展进程仍存在后取流，尺寸不匹配重建。监听成功只记内存提示，真实流成功才持久化兼容提示。控制初始化必须先于 UITest 版本探测。

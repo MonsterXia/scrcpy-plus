@@ -3,6 +3,154 @@ const { test } = require('node:test')
 const { screencastMain } = require('./helpers/screencast-main.cjs')
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 const listeners = (h) => (h.driver._events.message || []).length
+const powerReply = 'Override screen off time to 60000\nRestore screen off time\n'
+
+test('only foreground Harmony capture keeps its own device awake, through JPEG and restart', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const calls = []
+  const h = screencastMain(undefined, { powerShell: async (key, command, options) => {
+    calls.push({ key, command, ...options })
+    return powerReply.replaceAll('\n', '\r\n')
+  } })
+  await h.prepare()
+  h.show()
+  const id = await h.create()
+  assert.equal(calls.length, 0, 'neither background preparation nor an idle window should keep a screen awake')
+  await h.invoke('startCaptureScreen', [id, 1, 1, false])
+  await flush()
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].key, 'synthetic-target')
+  assert.equal(calls[0].port, 8710)
+  assert.match(calls[0].command, /trap 'power-shell timeout -r' EXIT[\s\S]*power-shell timeout -o 60000/)
+  assert.doesNotMatch(calls[0].command, /wakeup|uiInput|uinput|settings/)
+  assert.ok(calls[0].timeoutMs > 0 && calls[0].timeoutMs < 5000)
+  t.mock.timers.tick(10000)
+  await flush()
+  assert.equal(calls.length, 2)
+  await h.startSession(id, 0.5, 2)
+  await flush()
+  assert.equal(calls.length, 3)
+  t.mock.timers.tick(10000)
+  await flush()
+  assert.equal(calls.length, 4, 'only the replacement should refresh')
+  await h.stop()
+  t.mock.timers.tick(60000)
+  await flush()
+  assert.equal(calls.length, 4)
+})
+
+test('a slow power command never blocks frames, overlaps, or restarts after a target goes away', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const ack = deferred()
+  const signals = []
+  const h = screencastMain(undefined, { powerShell: async (_key, _command, { signal }) => {
+    signals.push(signal)
+    return ack.promise
+  } })
+  h.show()
+  await h.start()
+  h.driver.emit('message', 'session', Buffer.from([1]))
+  assert.equal(h.deliveries.length, 1)
+  t.mock.timers.tick(30000)
+  assert.equal(signals.length, 1)
+  h.trackerEvent('remove', 'synthetic-target')
+  assert.ok(signals[0].aborted)
+  ack.resolve(powerReply)
+  await flush()
+  t.mock.timers.tick(30000)
+  await flush()
+  assert.equal(signals.length, 1)
+  await h.shutdown()
+})
+
+test('Harmony power capability failures leave mirroring usable and stop polling', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let attempts = 0
+  const h = screencastMain(undefined, { powerShell: async () => {
+    if (++attempts === 1) return 'Override screen off time to 60000 failed\nRestore screen off time\n'
+    if (attempts === 2) return 'Override screen off time to 60000\n'
+    if (attempts === 3) return '\nRestore screen off time\n'
+    throw new Error('HDC command unavailable')
+  } })
+  h.show()
+  for (let n = 1; n <= 4; n++) {
+    await h.start()
+    await flush()
+    h.driver.emit('message', 'session', Buffer.from([1]))
+    assert.equal(h.deliveries.length, n)
+    t.mock.timers.tick(30000)
+    await flush()
+    assert.equal(attempts, n)
+  }
+  await h.stop()
+})
+
+test('replacement waits for an already dispatched power command to finish restoring the timer', async () => {
+  const reply = deferred()
+  let calls = 0
+  const h = screencastMain(undefined, { powerShell: async (_key, _command, { onDispatch }) => {
+    onDispatch()
+    return ++calls === 1 ? reply.promise : powerReply
+  } })
+  h.show()
+  await h.start()
+  const replacement = h.start()
+  await flush()
+  assert.equal(calls, 1)
+  reply.resolve(powerReply)
+  await replacement
+  assert.equal(calls, 2)
+  await h.stop()
+})
+
+test('Harmony cancels a queued refresh on window close and isolates a second active display', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const ready = deferred()
+  const refreshed = []
+  const h = screencastMain(undefined, { powerShell: async (key, _command, { onDispatch }) => {
+    if (key === 'synthetic-target') await ready.promise
+    onDispatch()
+    refreshed.push(key)
+    return powerReply
+  } })
+  h.show()
+  await h.start()
+  const first = h.current()
+  h.addDriver('second')
+  h.show({ key: 'second', name: 'Second', ohosVersion: '', sdkVersion: '' })
+  await h.start('second')
+  first.close()
+  ready.resolve()
+  await flush()
+  t.mock.timers.tick(10000)
+  await flush()
+  assert.deepEqual(refreshed, ['second', 'second'])
+  await h.shutdown()
+  t.mock.timers.tick(10000)
+  await flush()
+  assert.equal(refreshed.length, 2)
+})
+
+test('failed foreground capture releases Harmony keep-awake even when JPEG stop is unconfirmed', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let count = 0
+  const h = screencastMain(undefined, { powerShell: async () => {
+    count++
+    return powerReply
+  } })
+  h.driver.startOwnedCapture = async () => { throw new Error('capture unavailable') }
+  h.driver.stopCaptureScreen = async () => {
+    if (count) throw new Error('stop not confirmed')
+  }
+  h.show()
+  await assert.rejects(h.start(), /capture unavailable/)
+  const before = count
+  t.mock.timers.tick(30000)
+  await flush()
+  assert.equal(count, before)
+  h.driver.stopCaptureScreen = async () => {}
+  await h.shutdown()
+})
 
 test('video promotion keeps live JPEG and input until the renderer confirms a painted frame', async () => {
   const h = screencastMain()

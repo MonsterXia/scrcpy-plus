@@ -202,6 +202,9 @@ exports.screencastMain = function (
           async remember() {}
           async reset() { throw new Error('Synthetic device recovery is not configured') }
         } }
+        if (id === './finiteShell' && file.endsWith('captureKeepAwake.ts')) {
+          return { runFiniteShell: options.powerShell ?? (async () => '') }
+        }
         if (id === './finiteShell' && options.bootstrap) {
           return { runFiniteShell: (key, command, { onDispatch }) => options.bootstrap.shell(command, onDispatch, key) }
         }

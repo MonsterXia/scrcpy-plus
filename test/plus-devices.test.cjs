@@ -70,7 +70,7 @@ function androidFixture(directory, filesystem = fs.promises, localAdb = async ()
         async pushServer(_adb, stream) { const reader = stream.getReader(); assert.equal((await reader.read()).value.toString(), 'source-built-server-fixture') },
         async start(adb, _path, options) {
           assert.equal(options.value.videoCodec, 'h264'); assert.equal(options.value.audio, false)
-          const client = { serial: adb.serial, calls: [], closed: false,
+          const client = { serial: adb.serial, options: options.value, calls: [], closed: false,
             output: { pipeTo: async () => {} }, videoStream: Promise.resolve({ width: 1000, height: 2000,
               metadata: {}, stream: devices.find(device => device.serial === adb.serial)?.video ??
                 { async *[Symbol.asyncIterator]() { yield { type: 'configuration', data: config }; yield { type: 'data', data: key, keyframe: true, pts: 10n } } } }),
@@ -142,6 +142,22 @@ test('USB devices without a serial use separate physical port identities', async
   const devices = await f.discoverAndroid()
   assert.notEqual(devices[0].key, devices[1].key)
 })
+test('Android mirroring asks the USB scrcpy server to stay awake with cleanup enabled', async t => {
+  const { AdbScrcpyOptions3_3_3 } = await import('@yume-chan/adb-scrcpy')
+  const f = androidFixture(directory(t))
+  await f.discoverAndroid()
+  assert.equal(f.clients.length, 0)
+  const mirror = new f.AndroidMirror({ key: 'android:a', connectionId: 'a' })
+  t.after(() => mirror.close())
+  await mirror.start(() => {}, () => {})
+  const options = new AdbScrcpyOptions3_3_3(f.clients[0].options)
+  assert.ok(options.serialize().includes('stay_awake=true'))
+  assert.equal(options.value.cleanup, true)
+  assert.equal(options.value.screenOffTimeout, undefined)
+  await mirror.close()
+  assert.equal(f.clients[0].closed, true)
+})
+
 test('source Android sessions authenticate the selected serial, translate input and stop independently', async t => {
   const f = androidFixture(directory(t)), frames = []
   const a = new f.AndroidMirror({ key: 'android:a', connectionId: 'a' })

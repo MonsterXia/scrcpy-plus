@@ -513,6 +513,8 @@ export class AndroidMirror {
       this.check()
       this.client = await this.startupStep(() => AdbScrcpyClient.start(adb, serverPath,
         new AdbScrcpyOptions3_3_3({ scid, video: true, audio: false, control: true,
+          // The device-side cleanup process restores the previous charging policy on disconnect.
+          stayAwake: true, cleanup: true,
           videoCodec: 'h264', maxSize: 1920, maxFps: 60, tunnelForward: true })).then(async client => {
         // The metadata read starts in Tango's constructor, including for a
         // late client returned while its sockets are being closed.
