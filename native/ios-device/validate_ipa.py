@@ -51,18 +51,25 @@ def check_branding(archive, runner, test):
             raise ValueError(f'{prefix}Info.plist: expected CFBundleDisplayName {expected!r}')
     if broadcast.get('CFBundleIdentifier') != RUNNER_ID + '.broadcast':
         raise ValueError('Unexpected broadcast bundle')
+    extension = broadcast.get('NSExtension')
+    if (not isinstance(extension, dict)
+            or extension.get('NSExtensionPointIdentifier') != 'com.apple.broadcast-services-upload'):
+        raise ValueError(f'{BROADCAST}Info.plist: unexpected NSExtensionPointIdentifier')
 
-    check_primary_icons(RUNNER, runner)
-    check_primary_icons(TEST, test)
+    for prefix, info in ((RUNNER, runner), (TEST, test), (BROADCAST, broadcast)):
+        check_primary_icons(prefix, info)
     for name in (*ICON_SHA256, 'Assets.car'):
         data = read_required(archive, RUNNER + name)
-        if data != read_required(archive, TEST + name):
-            raise ValueError(f'Runner and XCTest have different {name}')
+        for prefix in (TEST, BROADCAST):
+            if data != read_required(archive, prefix + name):
+                raise ValueError(f'{prefix}{name} differs from Runner')
         if name == 'Assets.car':
             # The catalog layout varies with the build target. Check the source
             # filename embedded by actool to detect a stale upstream catalog.
             if not data.startswith(b'BOMStore') or b'scrcpy-plus-1024.png\0' not in data:
                 raise ValueError('Missing Scrcpy Plus icon in Assets.car')
+            if b'icon-1024.png\0' in data:
+                raise ValueError('Upstream icon still present in Assets.car')
         elif hashlib.sha256(data).hexdigest() != ICON_SHA256[name]:
             raise ValueError(f'Unexpected Scrcpy Plus icon SHA-256 for {name}')
 

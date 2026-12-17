@@ -2,6 +2,12 @@
 import os, plistlib, stat, sys, tempfile, zipfile
 from pathlib import Path
 
+# Give the packaged Runner and its extensions the same build number. The
+# previous build had no broadcast icon. Leave Xcode's source bundles intact.
+WDA_BUILD = '2'
+TEST_PLIST = 'PlugIns/WebDriverAgentRunner.xctest/Info.plist'
+BUNDLE_PLISTS = {'Info.plist', TEST_PLIST, 'PlugIns/WebDriverAgentBroadcast.appex/Info.plist'}
+
 def package(app, output):
     app=Path(app); output=Path(output)
     files=sorted(app.rglob('*'))
@@ -29,8 +35,12 @@ def write_package(app, files, info, output):
             if any(part.endswith('.dSYM') for part in relative.parts[:-1]):
                 continue
             data=p.read_bytes()
-            if relative.as_posix()=='PlugIns/WebDriverAgentRunner.xctest/Info.plist':
-                test=plistlib.loads(data); test['CFBundleIdentifier']=info['CFBundleIdentifier']+'.tests'; data=plistlib.dumps(test)
+            if relative.as_posix() in BUNDLE_PLISTS:
+                bundle = plistlib.loads(data)
+                bundle['CFBundleVersion'] = WDA_BUILD
+                if relative.as_posix() == TEST_PLIST:
+                    bundle['CFBundleIdentifier'] = info['CFBundleIdentifier'] + '.tests'
+                data = plistlib.dumps(bundle)
             entry=zipfile.ZipInfo('Payload/'+app.name+'/'+relative.as_posix(),(2026,1,1,0,0,0))
             entry.create_system=3; entry.external_attr=(stat.S_IFREG|stat.S_IMODE(p.stat().st_mode))<<16
             entry.compress_type=zipfile.ZIP_DEFLATED

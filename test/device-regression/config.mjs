@@ -24,6 +24,7 @@ export function options(args) {
       plan: { type: 'boolean' },
       run: { type: 'boolean' },
       replug: { type: 'boolean' },
+      'ios-stability': { type: 'boolean' },
       help: { type: 'boolean' },
     },
   })
@@ -32,7 +33,10 @@ export function options(args) {
   check(new Set(selected).size === selected.length && selected.every(p => platforms.includes(p)),
     'Select each platform at most once (android, ios, harmony)')
   check(!values.replug || (values.run && selected.includes('harmony')), '--replug requires --run and harmony')
-  return { ...values, selected, config: path.resolve(values.config || path.join(local, 'local.json')) }
+  const iosStability = values['ios-stability']
+  check(!iosStability || ((values.run || values.plan) && selected.length === 1 && selected[0] === 'ios'),
+    '--ios-stability requires --platform ios and either --run or --plan')
+  return { ...values, iosStability, selected, config: path.resolve(values.config || path.join(local, 'local.json')) }
 }
 
 export function targets(config, requested) {

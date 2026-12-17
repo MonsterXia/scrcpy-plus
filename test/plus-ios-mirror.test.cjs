@@ -141,6 +141,119 @@ test('a transient screenshot read failure recovers without recreating the sessio
   assert.equal(f.calls.filter(c=>c.path==='/session').length,1)
   assert.equal(f.calls.filter(c=>c.method==='POST').length,2)
 })
+test('rotation during a PNG poll discards the mixed frame without disconnecting the WDA session', async t => {
+  let rotate = false
+  const f = fixture(t, { screenshot: angle => {
+    if (rotate) { rotate = false; f.rotate(90) }
+    return orientedPng(angle)
+  } })
+  await f.start()
+  rotate = true
+  const deadline = Date.now() + 4000
+  while (f.frames.length < 2 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20))
+  assert.equal(f.frames[1]?.rotation, 90)
+  assert.equal(f.states.includes('disconnected'), false)
+  assert.equal(f.states.includes('error'), false)
+  assert.equal(f.calls.filter(c => c.path === '/session').length, 1)
+  assert.equal(f.calls.filter(c => c.method === 'DELETE').length, 0)
+})
+
+test('a second rotation while leaving ReplayKit presents the settled PNG without an error state', async t => {
+  let transition = false
+  const f = fixture(t, {
+    video: class { async start() {} async close() {} },
+    screenshot: angle => {
+      if (transition) { transition = false; f.rotate(270) }
+      return orientedPng(angle)
+    },
+  })
+  await f.start()
+  await f.mirror.setVideo(true)
+  f.rotate(90)
+  transition = true
+  await f.mirror.setVideo(false)
+  assert.deepEqual(f.frames.map(frame => frame.rotation), [0, 270])
+  assert.equal(f.states.at(-1), 'screenshot')
+  assert.equal(f.states.includes('error'), false)
+  assert.equal(f.calls.filter(c => c.path === '/session').length, 1)
+})
+
+test('an old-orientation bitmap cannot finish a pre-rotation press, even after returning to portrait', async t => {
+  let mismatched = false
+  const f = fixture(t, { screenshot: () => {
+    if (!mismatched) return png
+    mismatched = false
+    return orientedPng(90)
+  } })
+  await f.start()
+  const display = { width: 390, height: 844, rotation: 0 }
+  await f.mirror.input({ type: 'touch', action: 'down', x: .5, y: .5 }, display)
+  mismatched = true
+  await f.mirror.setVideo(false)
+  await f.mirror.input({ type: 'touch', action: 'up', x: .5, y: .5 }, display)
+  assert.equal(f.calls.some(c => c.path.includes('/actions')), false)
+  assert.equal(f.frames.length, 2)
+  assert.equal(f.states.includes('error'), false)
+})
+
+test('persistent bitmap mismatch fails after bounded sampling and never publishes an invalid frame', async t => {
+  const f = fixture(t, { screenshot: () => orientedPng(90) })
+  await assert.rejects(f.start(), /screen changed during capture/)
+  const shots = f.calls.filter(c => c.path.endsWith('/screenshot')).length
+  assert.equal(shots, 3)
+  assert.equal(f.frames.length, 0)
+  assert.equal(f.calls.filter(c => c.path === '/session').length, 1)
+})
+
+test('back-to-back rotations present only the stable orientation even when both bitmaps are landscape', async t => {
+  const turns = [90, 270]
+  const f = fixture(t, { screenshot(angle) {
+    if (turns.length) f.rotate(turns.shift())
+    return orientedPng(angle)
+  } })
+  await f.start()
+  assert.deepEqual(f.frames.map(frame => frame.rotation), [270])
+  assert.deepEqual(f.states, ['connected'])
+  assert.equal(f.calls.filter(c => c.path.endsWith('/screenshot')).length, 3)
+})
+
+test('a USB failure during rotation sampling is surfaced immediately', async t => {
+  const options = { screenshot() {
+    options.failRead = 1
+    return orientedPng(90)
+  } }
+  const f = fixture(t, options)
+  await assert.rejects(f.start(), /ECONNRESET/)
+  assert.equal(f.calls.filter(c => c.path.endsWith('/screenshot')).length, 2)
+  assert.equal(f.frames.length, 0)
+  assert.equal(f.calls.filter(c => c.method === 'POST').length, 2)
+})
+
+test('a one-shot workspace snapshot rejects a mixed orientation without silently changing the observation', async t => {
+  const f = fixture(t, { screenshot: () => orientedPng(90) })
+  await assert.rejects(f.mirror.workspaceSnapshot('screenshot', new AbortController().signal), /screen changed/)
+  assert.equal(f.calls.filter(c => c.path.endsWith('/screenshot')).length, 1)
+})
+
+test('closing during a rotation resample cancels the delay without reporting a late error', async t => {
+  const mixed = Promise.withResolvers()
+  let drift = false
+  const f = fixture(t, { screenshot: () => {
+    if (!drift) return png
+    mixed.resolve()
+    return orientedPng(90)
+  } })
+  await f.start()
+  drift = true
+  const switching = assert.rejects(f.mirror.setVideo(false))
+  await mixed.promise
+  await new Promise(resolve => setImmediate(resolve))
+  await f.mirror.close()
+  await switching
+  assert.equal(f.calls.filter(c => c.path.endsWith('/screenshot')).length, 2)
+  assert.deepEqual(f.states, ['connected'])
+  assert.equal(f.frames.length, 1)
+})
 test('cleanup accepts an old WDA session that is confirmed gone after a runner restart', async t => {
   const options={},f=fixture(t,options);await f.start();options.failDelete=true
   await f.mirror.close()

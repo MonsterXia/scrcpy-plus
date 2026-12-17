@@ -8,6 +8,9 @@ test('WDA preparation validates explicit device/signing arguments before any bui
   assert.throws(()=>parseOptions(['run','--unsigned']))
   assert.throws(()=>parseOptions(['run','--udid','01234567']))
   assert.throws(()=>parseOptions(['build','--unexpected']))
+  assert.deepEqual(parseOptions(['check-sockets']), { command: 'check-sockets' })
+  assert.throws(() => parseOptions(['check-sockets', '--team', 'ABCDEF1234']))
+  assert.throws(() => parseOptions(['check-sockets', '--udid', '01234567']))
   const opts=parseOptions(['run','--udid','01234567','--team','ABCDEF1234'])
   const args=buildArguments(opts,'/tmp/source with spaces','/tmp/build with spaces')
   assert.ok(args.includes('platform=iOS,id=01234567'))
@@ -49,17 +52,25 @@ test('ownership patch is checksum-verified, reproducible and refuses unknown sou
  }finally{fs.rmSync(temp,{recursive:true,force:true})}
 })
 
-test('WDA media loopback patch verifies original and patched source and rejects cache drift', async () => {
+test('WDA socket changes are applied together and reject missing or ambiguous anchors and cache drift', async () => {
   const { patchSource } = await import('../script/ios-wda.mjs')
   const manifest = JSON.parse(fs.readFileSync('vendor/ios-wda/manifest.json', 'utf8'))
-  assert.match(manifest.localPatch.replace, /_interface = @"127\.0\.0\.1";/)
   assert.equal(manifest.localPatch.file, 'WebDriverAgentLib/Routing/FBTCPSocket.m')
+  const replacements = manifest.localPatch.edits.map(edit => edit.replace).join('\n')
+  assert.match(replacements, /_interface = @"127\.0\.0\.1";/)
+  assert.match(replacements, /nw_connection_cancel\(connection\);/)
   const hash = s => require('node:crypto').createHash('sha256').update(s).digest('hex')
-  const original = `before\n${manifest.localPatch.find}\nafter`
-  const patched = original.replace(manifest.localPatch.find, manifest.localPatch.replace)
-  const patch = { ...manifest.localPatch, sha256: hash(original), patchedSha256: hash(patched) }
+  const original = 'before\nbind\nclose\nafter'
+  const patched = 'before\nloopback\ncancel\nafter'
+  const patch = {
+    edits: [{ find: 'bind', replace: 'loopback' }, { find: 'close', replace: 'cancel' }],
+    sha256: hash(original), patchedSha256: hash(patched),
+  }
   assert.equal(patchSource(original, patch), patched)
   assert.equal(patchSource(patched, patch), patched)
   assert.throws(() => patchSource(original + 'changed', patch), /does not match/)
   assert.throws(() => patchSource(original, { ...patch, patchedSha256: hash('bad') }), /checksum mismatch/)
+  for (const wrong of ['bind', 'bind close close']) {
+    assert.throws(() => patchSource(wrong, { ...patch, sha256: hash(wrong) }), /does not match/)
+  }
 })

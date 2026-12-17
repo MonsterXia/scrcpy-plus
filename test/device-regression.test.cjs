@@ -43,6 +43,91 @@ test('offline plan from another directory never requires SDKs, keys or Electron 
   assert.doesNotMatch(plan, /ios |android |PASS/)
 })
 
+test('long iPhone regression requires explicit iOS selection and a run or an offline plan', async () => {
+  const { options } = await load('config')
+  const args = ['--ios-stability']
+  for (const flags of [[], ['--run'], ['--platform', 'ios'], ['--run', '--platform', 'android'],
+    ['--run', '--platform', 'ios', '--platform', 'harmony']]) {
+    assert.throws(() => options([...flags, ...args]))
+  }
+  const selected = ['--platform', 'ios', ...args]
+  assert.equal(options(['--run', ...selected]).iosStability, true)
+  const plan = execFileSync(process.execPath, [path.resolve(__dirname, '../script/verify-devices.mjs'),
+    '--plan', ...selected], { cwd: os.tmpdir(), encoding: 'utf8' })
+  assert.match(plan, /24 rotations.*30 minutes/)
+})
+
+test('the longer iPhone prompt window still rejects a replacement fixture before any input', async () => {
+  const { Device } = await load('device')
+  const target = { platform: 'ios', bundle: 'fixture' }
+  const client = { cli: async op => {
+    assert.equal(op, 'apps.top')
+    return { name: 'fixture', pid: 19 }
+  } }
+  assert.equal(new Device(target, [], client).promptTimeoutMs, 90000)
+  const phone = new Device(target, [], client, { iosStability: true })
+  assert.equal(phone.promptTimeoutMs, 300000)
+  phone.pid = 18
+  await assert.rejects(phone.foreground(true), /restarted/)
+})
+
+test('the iPhone observer remembers brief outages even if the same view is running again', async () => {
+  const { observeMirror } = await load('ios-stability')
+  for (const state of ['disconnected', 'error', 'starting', 'stopped']) {
+    let send
+    const view = {}
+    await observeMirror(view, {
+      on(name, handler) {
+        assert.equal(name, 'nativeMirrorState')
+        send = handler
+        return () => { send = undefined }
+      },
+      async nativeMirrorInfo() { return { target: { key: 'ios:two' }, state: 'running' } },
+    })
+    const monitor = view.iosStability
+    assert.equal(monitor.interruptions, 0)
+    send({ state: 'running', videoMode: 'screenshot' })
+    assert.equal(monitor.interruptions, 0)
+    send({ state })
+    send({ state: 'running' })
+    assert.equal(monitor.interruptions, 1)
+    monitor.stop()
+    assert.equal(send, undefined)
+    assert.equal(view.iosStability, undefined)
+  }
+})
+
+test('the iPhone soak requires advancing portrait frames and a continuous observation window', async () => {
+  const { createSoak } = await load('ios-stability')
+  let ms = 0, sequence = 0, checks = 0
+  const frame = async () => ({ sequence: ++sequence, rotation: 0, width: 3, height: 6 })
+  const time = { now: () => ms, wait: async n => { ms += n } }
+  const observe = read => createSoak({ frame: read }, async () => { checks++ }, time)
+  const minute = observe(frame)
+  const stats = await minute(60000)
+  assert.ok(ms >= 60000 && checks >= 12 && sequence >= 12)
+  assert.deepEqual(stats, { samples: 13, first: 1, last: 13, maxGapMs: 5000 })
+  assert.deepEqual(await minute(60000), { samples: 12, first: 14, last: 25, maxGapMs: 5000 })
+  assert.equal(ms, 120000)
+  const sample = read => observe(read)(60000)
+  await assert.rejects(sample(async () => ({ ...await frame(), sequence: 42 })), /advancing/)
+  await assert.rejects(sample(async () => ({ ...await frame(), rotation: 90 })), /portrait/)
+  await assert.rejects(sample(async () => { ms += 30000; return frame() }), /gap/)
+})
+
+test('a minute checkpoint cannot hide a frozen frame or long gap', async () => {
+  const { createSoak } = await load('ios-stability')
+  for (const failure of ['sequence', 'gap']) {
+    let ms = 0, sequence = 0
+    const frame = async () => ({ sequence: ++sequence, rotation: 0, width: 3, height: 6 })
+    const minute = createSoak({ frame }, async () => {}, { now: () => ms, wait: async n => { ms += n } })
+    await minute(60000)
+    if (failure === 'sequence') sequence--
+    else ms += 16000
+    await assert.rejects(minute(60000), failure === 'sequence' ? /advancing/ : /gap/)
+  }
+})
+
 test('CLI arguments preserve spaces, flags, negative deltas and Unicode without a shell', async () => {
   const { cliArgs } = await load('client')
   assert.deepEqual(cliArgs('apps.install', { device: 'test', path: 'a & b/中文 app.apk' }),

@@ -2,6 +2,14 @@
 
 **2026-12-15 更新**　项目方已确认当前 Xcode 27.2 构建中 [XCTRunner 的分发范围](wda-apple-materials.md#xctrunner-项目方确认)。下列本机候选已替换上游的应用名称和图标。历史制品的标识与授权范围仍按各自版本核对。
 
+## 广播扩展与连接回收（2026-12-17）
+
+沿用下方的上游归档。当前[清单](../../vendor/ios-wda/manifest.json) SHA-256 为 `b0427eeadb47bcb5853eb99889b605a036c3510c4a59737f473e1dc2f593a439`。[准备脚本](../../script/ios-wda.mjs)对每个改动文件核对原摘要、每个替换位置的唯一性和最终摘要。
+
+- `FBTCPSocket.m` 保留本机回环限制，在断开回调中取消已移除的连接。[专项复验](device-regression-2026-12-17.md#iphone-投屏专项)包含旧版与新版对照。
+- 广播扩展的 Xcode 资源阶段加入 Runner 的同一份图标目录，Debug 与 Release 均指定 `AppIcon`。打包时将三个包的内部构建号统一为 2，保留原标识和显示版本。
+- macOS arm64、Xcode 27.2 的未签名 IPA SHA-256 为 `689030516a2cfbc5a961422c4895b3b6f7d0f7fbceb0c11f4134b407d862144b`。应用、XCTest 和广播扩展中的三组 iPhone 及 iPad 图标和 `Assets.car` 分别逐字节一致。扩展的 `assetutil --info` 显示 `AppIcon` 引用 `scrcpy-plus-1024.png`。`--require-branding` 与 `--ipa-only --no-bundled-testing` 均通过。打包验证不能代替手机系统共享面板的外观复验。
+
 ## Scrcpy Plus 名称与图标
 
 2026-12-15，在 `3689c570` 上验证本地修改。上游源码归档与提交未变。[准备脚本](../../script/ios-wda.mjs)按[清单](../../vendor/ios-wda/manifest.json)核对原文件，在新解压的副本内替换两份显示名、两条广播异常提示、图标目录配置和图像。旧归档和旧缓存保持原样，重复使用时核对新缓存的文件摘要。

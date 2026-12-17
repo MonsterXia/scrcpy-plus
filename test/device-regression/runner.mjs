@@ -75,7 +75,10 @@ export async function run(context) {
         await phone.start()
         await framesAndTap(phone)
       })
-      if (p === 'ios') {
+      if (p === 'ios' && context.iosStability) {
+        const { runIosStability } = await import('./ios-stability.mjs')
+        await runIosStability(context, phone)
+      } else if (p === 'ios') {
         await step('ios landscape and rotation acknowledgement', () => rotateIphone(phone))
         await step('ios CLI and MCP text and keys', () => keyboard(phone))
       } else {

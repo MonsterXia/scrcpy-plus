@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import type { ITarget, NativeMirrorInput } from 'common/types'
 import { UnsafeInputFault, type InputAction } from '../../automation/input'
 import type { NativeFrame } from './media'
@@ -11,6 +12,7 @@ export interface IosGeometry { width: number; height: number; rotation: number }
 interface Gesture { geometry: IosGeometry; points: Array<{ x: number; y: number; at: number }> }
 const same = (a: IosGeometry, b: IosGeometry) => a.width === b.width && a.height === b.height && a.rotation === b.rotation
 const MIN_SWIPE_DURATION_MS = 120
+class CaptureGeometryChanged extends Error {}
 
 // The canvas is already oriented. The bundled /mobilerun/actions endpoint
 // passes digitizer points to XCTest, which applies the interface rotation.
@@ -99,6 +101,7 @@ export class IosMirror {
     await this.client.request('POST', this.path('/appium/settings'), { settings: { screenshotQuality: 0 } }, signal)
   }
   private report(state: string) {
+    if (this.closed) return
     if (state === 'disconnected' || state === 'error') {
       this.inputLifetime.abort(); this.gesture = undefined
     } else if (state === 'connected' && this.inputLifetime.signal.aborted) this.inputLifetime = new AbortController()
@@ -132,15 +135,31 @@ export class IosMirror {
     const elements = withLayout
       ? parseIosLayout((await this.client.request('GET', this.path('/source?format=json'), undefined, signal, 30000)).value)
       : undefined
-    const rotation = (await this.client.request('GET', this.path('/rotation'), undefined, signal)).value?.z
-    if (rotation !== geometry.rotation || Math.abs(size.width / size.height - geometry.width / geometry.height) > 0.01) throw new Error('iOS screen changed during capture')
+    const rotation = await this.readRotation(signal)
+    if (rotation !== geometry.rotation || Math.abs(size.width / size.height - geometry.width / geometry.height) > 0.01) {
+      throw new CaptureGeometryChanged('iOS screen changed during capture')
+    }
     this.check(signal)
     return { data, size, geometry, elements }
+  }
+  private async readMirrorFrame() {
+    const signal = this.lifetime.signal
+    for (let attempt = 0; ; attempt++) {
+      try { return await this.readSnapshot(false, signal) }
+      catch (error) {
+        // During rotation XCTest can return a PNG in the previous orientation.
+        // Discard it and sample again on the same session. A transport failure
+        // still invalidates input immediately, and no command is replayed.
+        if (!(error instanceof CaptureGeometryChanged) || attempt >= 2) throw error
+        this.gesture = undefined
+        await delay(120, undefined, { signal })
+      }
+    }
   }
   private capture(): Promise<void> {
     if (this.readWork) return this.readWork
     this.readWork = (async () => {
-      const { data, geometry } = await this.readSnapshot(false, this.lifetime.signal)
+      const { data, geometry } = await this.readMirrorFrame()
       if (this.video?.rendered) return
       const rotation = geometry.rotation
       this.geometry = geometry
