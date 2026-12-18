@@ -167,7 +167,7 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 ## 投屏与输入链路
 
-鸿蒙 USB 断连由 `devices/index.ts` 的 HDC 事件和设备发现结果交给 `window/screencast.ts` 的 `reconcileConnection`。只为仍由用户持有的窗口保留最多 60 秒等待期。旧页面、输入队列和自动化租约立即失效。设备键、型号、品牌和连接类型须匹配，新连接代次须在至少间隔 5 秒的有效发现结果中持续就绪。再次掉线或发现失败要重新计时。新页面导航提交后重新注册自动化会话。等待时关闭窗口、切换 HDC 服务或失去 GUI 所有权均不自动续播。
+鸿蒙 USB 断连由 `devices/index.ts` 的 HDC 事件和设备发现结果交给 `window/screencast.ts` 的 `reconcileConnection`。只为仍由用户持有的窗口保留最多 60 秒等待期。旧页面、输入队列和自动化租约立即失效。设备键、型号、品牌和连接类型须匹配，对等待中的窗口，已接受的 HDC 跟踪轮询（含清单未变）通过 `trackerSnapshot` 触发设备参数复核。与常规发现共享正在进行的读取，每次实际读取只确认一次，无需等待 Android 或 iOS。全平台发现只返回本次读取的快照，不能用后续跟踪结果替换。等候期间断开或发生键冲突的目标从本次清单移除，自动化操作须重新发现后才能使用新连接。连续两次独立读取确认同一新连接代次就绪后立即重载原窗口。再次掉线、目标冲突或发现失败均中断连续确认。该规则仅适用于桌面自动恢复，真机脚本主动重投仍单独核实连接稳定和测试页。新页面导航提交后重新注册自动化会话。等待时关闭窗口、切换 HDC 服务或失去 GUI 所有权均不自动续播。
 
 `captureDriver.ts` 在首次 JPEG 派发时记录控制通道。停止回执丢失后，最终关闭只在进程号、启动时间、设备路由、原生投屏占用和控制通道的独占性均可核实时补发一次停止。无法确认时保留原租约。恢复窗口或旧路由、旧通道的清理尚未确认时，`captureSessions.existingControlOnly` 约束 `uitestDriverPool.ts` 的共享初始化与写入，读界面也不能借此重置调试进程。鸿蒙自动化清理默认等待 15 秒。用 `test/echo-uitest-bootstrap.test.cjs` 和 `test/screencast-window-lifecycle.test.cjs` 覆盖相关时序。
 

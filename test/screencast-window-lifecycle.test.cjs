@@ -222,7 +222,7 @@ test('failed automation setup retires the new window and allows the same device 
 
 const phone = { key: 'synthetic-target', platform: 'harmony', name: 'Phone', model: 'Test', connectionGeneration: 1, state: 'ready' }
 
-test('Harmony USB re-enumeration revokes the old document and resumes once after a stable replacement', async t => {
+test('Harmony USB re-enumeration resumes once on the second ready observation of the same replacement', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const h = screencastMain()
   const events = []
@@ -252,11 +252,10 @@ test('Harmony USB re-enumeration revokes the old document and resumes once after
   remove()
   const next = { ...phone, connectionGeneration: 3 }
   h.reconcileConnection(phone.key, next)
-  t.mock.timers.tick(2000)
-  h.reconcileConnection(phone.key, next)
   assert.deepEqual(events, ['open 1', 'closed'])
-  t.mock.timers.tick(3500)
+  t.mock.timers.tick(1000)
   h.reconcileConnection(phone.key, next)
+  assert.deepEqual(events, ['open 1', 'closed', 'open 3'])
   h.reconcileConnection(phone.key, next)
   assert.equal(h.current(), win)
   const fresh = await h.invoke('getScreencastTarget', [])
@@ -304,7 +303,6 @@ test('a resumed window has a new automation session and rejects the old lease, r
   assert.throws(report, { code: 'UNAUTHORIZED' })
   const next = { ...phone, connectionGeneration: 2 }
   h.reconcileConnection(phone.key, next)
-  t.mock.timers.tick(5100)
   h.reconcileConnection(phone.key, next)
   const fresh = controller.sessions.list().find(item => item.state === 'starting')
   assert.ok(fresh)

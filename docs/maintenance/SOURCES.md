@@ -2,6 +2,8 @@
 
 ## 鸿蒙投屏恢复
 
+2026-12-18，在 [`8202033c`](https://github.com/MonsterXia/scrcpy-plus/commit/8202033c753a15e91f6d7709af0fc3a2759bbb62) 上复核普通窗口的恢复时序。[有序 HDC 跟踪](../../test/targets.test.cjs)区分轮询与手动刷新。[设备发现](../../test/plus-devices.test.cjs)覆盖共享读取、冲突期间迟到的参数、慢平台和再次换代。[窗口生命周期](../../test/screencast-window-lifecycle.test.cjs)核对第二次就绪立即恢复及旧租约失效。真机使用 `SCRCPY_PLUS_CAPTURE_TRACE=1` 的 `resume.waiting`、`resume.candidate`、`resume.reload` 和 `resume.running` 记录时间，并核对窗口、连接及已绘制帧数。详见[快速恢复记录](../../RUNBOOK.md#鸿蒙-usb-快速恢复2026-12-18)。[1.0.5 公开版本](release-1.0.5.md#普通窗口自动恢复与停止)从 USB 接回计时，两次验证的计时起点不同。
+
 2026-12-18，以 [1.0.5 真机记录](release-1.0.5.md#鸿蒙-usb-模式切换)和 [#383](https://github.com/MonsterXia/scrcpy-plus/pull/383) 合并后的主干 `803908be` 为基线。[发现和等待](../../test/plus-devices.test.cjs)、[窗口和会话](../../test/screencast-window-lifecycle.test.cjs)、[控制通道归属](../../test/echo-uitest-bootstrap.test.cjs)、[自动化关闭时限](../../test/automation-sessions.test.cjs)、[拔插脚本](../../test/device-regression.test.cjs)和[日志管道](../../test/shared-log-window.test.cjs)均有离线测试。验证范围和后续真机项目见[维护记录](../../RUNBOOK.md#鸿蒙-usb-重连和停止投屏2026-12-18源码验证)。
 
 ## 正式构建来源

@@ -13,7 +13,45 @@ let current = new Map<string, ITarget>()
 let reconcileTools: ((targets: ITarget[]) => void) | undefined
 let refreshing: Promise<DeviceDiscovery> | undefined
 type HarmonySnapshot = Awaited<ReturnType<typeof getHarmonyTargetSnapshot>>
-let harmonyRead: Promise<HarmonySnapshot> | undefined
+let harmonyRead: { promise: Promise<HarmonySnapshot>; interrupted: Set<string> } | undefined
+// A full scan keeps its original read until the other platforms settle.
+// A later GUI probe may invalidate a key, never supply a replacement device.
+let inventoryInterruptions: Set<string> | undefined
+
+function interruptHarmony(key: string) {
+  harmonyRead?.interrupted.add(key)
+  inventoryInterruptions?.add(key)
+  if (current.get(key)?.platform === 'harmony') current.delete(key)
+}
+
+function checkUniqueKeys(keys: string[]) {
+  const seen = new Set<string>()
+  const duplicates = new Set<string>()
+  for (const key of keys) {
+    if (seen.has(key)) duplicates.add(key)
+    seen.add(key)
+  }
+  if (duplicates.size) {
+    for (const key of duplicates) interruptHarmony(key)
+    for (const session of screencast.listSessions()) {
+      if (session.state === 'waiting' && duplicates.has(session.deviceKey)) screencast.reconcileConnection(session.deviceKey)
+    }
+  }
+  return duplicates
+}
+
+function reconcileHarmony(snapshot?: HarmonySnapshot) {
+  const valid = snapshot && snapshot.isCurrent?.() !== false
+  for (const session of screencast.listSessions()) {
+    const key = session.deviceKey
+    if (harmonyRead?.interrupted.has(key)) continue
+    const matches = valid && snapshot.ownsTarget?.(key) !== false
+      ? snapshot.targets.filter(target => target.key === key) : undefined
+    if (matches && matches.length <= 1) screencast.reconcileConnection(key, matches[0])
+    // An ambiguous or failed read breaks continuity but cannot prove removal.
+    else if (session.state === 'waiting') screencast.reconcileConnection(key)
+  }
+}
 
 function harmonyTargets() {
   if (harmonyRead) return harmonyRead
@@ -26,15 +64,32 @@ function harmonyTargets() {
       reject(error)
     }, 6500)
   })
-  harmonyRead = Promise.race([getHarmonyTargetSnapshot(controller.signal), deadline]).finally(() => {
+  // Observe each physical read once, even if both the tracker and getDevices
+  // are waiting for it. Slow Android/iOS results must not delay or replay it.
+  const promise = Promise.race([getHarmonyTargetSnapshot(controller.signal), deadline]).then(snapshot => {
+    const targets: ITarget[] = snapshot.targets.map(target => ({
+      ...target, platform: 'harmony', connectionId: target.key, state: target.state || 'ready',
+    }))
+    const result = { ...snapshot, targets }
+    reconcileHarmony(result)
+    checkUniqueKeys(targets.map(target => target.key))
+    return result
+  }, error => {
+    reconcileHarmony()
+    throw error
+  }).finally(() => {
     clearTimeout(timer)
     harmonyRead = undefined
   })
+  harmonyRead = { promise, interrupted: new Set() }
   return harmonyRead
 }
 export function getDevices(): Promise<DeviceDiscovery> {
   if (refreshing) return refreshing
-  refreshing = discover().finally(() => { refreshing = undefined })
+  refreshing = discover().finally(() => {
+    inventoryInterruptions = undefined
+    refreshing = undefined
+  })
   return refreshing
 }
 async function discover(): Promise<DeviceDiscovery> {
@@ -48,10 +103,10 @@ async function discover(): Promise<DeviceDiscovery> {
       canConfirmAbsence?: (key: string) => boolean
     }>
   }[] = [
-    { name: 'harmony', async run() {
-      const { targets, isCurrent, ownsTarget } = await harmonyTargets()
-      return { isCurrent, ownsTarget, targets: targets.map(target => ({ ...target,
-        platform: 'harmony' as const, connectionId: target.key, state: target.state || 'ready' as const })) }
+    { name: 'harmony', run: () => {
+      const read = harmonyTargets()
+      inventoryInterruptions = read.interrupted
+      return read.promise
     } },
     { name: 'android', run: discoverAndroid },
     { name: 'ios', run: async () => ({ targets: await discoverIos() }) },
@@ -61,31 +116,19 @@ async function discover(): Promise<DeviceDiscovery> {
   results.forEach((result, index) => {
     const { name } = providers[index]
     if (result.status === 'rejected' || result.value.isCurrent?.() === false) {
-      if (name === 'harmony') {
-        // A failed read breaks a stability streak but cannot prove removal.
-        for (const session of screencast.listSessions()) {
-          if (session.state === 'waiting') screencast.reconcileConnection(session.deviceKey)
-        }
-      }
       errors.push(name)
       return
     }
     const { targets: found, ownsTarget, partial, canConfirmAbsence } = result.value
     if (partial) errors.push(name)
-    const items = ownsTarget ? found.filter(({ key }) => ownsTarget(key)) : found
+    const items = found.filter(({ key }) => ownsTarget?.(key) !== false &&
+      !(name === 'harmony' && inventoryInterruptions?.has(key)))
     targets.push(...items)
     if (name === 'ios') {
       reconcileTools?.(items)
       void mirrorSessions.reconcileIos(items)
     }
     const online = new Set(items.filter(target => target.state !== 'offline').map(target => target.key))
-    if (name === 'harmony') {
-      for (const session of screencast.listSessions()) {
-        const matches = items.filter(item => item.key === session.deviceKey)
-        if (matches.length <= 1) screencast.reconcileConnection(session.deviceKey, matches[0])
-        else if (session.state === 'waiting') screencast.reconcileConnection(session.deviceKey)
-      }
-    }
     for (const session of mirrorSessions.list()) {
       if (session.platform === name && !online.has(session.deviceKey) && canConfirmAbsence?.(session.deviceKey) !== false) {
         if (session.platform !== 'ios') void mirrorSessions.stop(session.id).catch(() => console.error('Disconnected session cleanup unconfirmed'))
@@ -116,8 +159,30 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
     for (const [key, target] of current) if (target.platform === 'harmony') current.delete(key)
   })
   deviceEvents.on('remove', (key: string) => {
-    if (current.get(key)?.platform === 'harmony') current.delete(key)
+    interruptHarmony(key)
     if (screencast.listSessions().some(s => s.deviceKey === key)) screencast.reconcileConnection(key)
+  })
+  // A parameter probe publishes its list before the (possibly slow) param get.
+  // Reject ambiguous keys immediately, including while a prior scan waits.
+  deviceEvents.on('targets', checkUniqueKeys)
+  deviceEvents.on('trackerSnapshot', (keys: string[]) => {
+    const duplicates = checkUniqueKeys(keys)
+    let probe = false
+    for (const session of screencast.listSessions()) {
+      if (session.state !== 'waiting') continue
+      const key = session.deviceKey
+      if (duplicates.has(key)) continue
+      if (!keys.includes(key)) {
+        // An earlier parameter request may finish after this ambiguous poll.
+        interruptHarmony(key)
+        screencast.reconcileConnection(key)
+      } else probe = true
+    }
+    if (probe && !harmonyRead) {
+      // Keys alone do not establish identity or readiness. A failed probe
+      // resets the candidate; the next tracker poll can try again.
+      void harmonyTargets().promise.catch(() => {})
+    }
   })
   deviceEvents.on('trackerLost', () => {
     for (const [key, target] of current) if (target.platform === 'harmony') current.delete(key)

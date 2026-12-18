@@ -1280,18 +1280,16 @@ test('Harmony discovery waits through an interrupted USB mode switch and expires
   const state = () => capture.listSessions()[0]?.state
   deviceEvents.emit('remove', phone.key)
   assert.equal(state(), 'waiting')
-  for (const interrupted of [undefined, [ready, ready], [], [{ ...ready, state: 'unavailable' }]]) {
-    seen = [ready]
-    await api.getDevices()
-    t.mock.timers.tick(3000)
+  seen = [ready]
+  await api.getDevices()
+  for (const interrupted of [undefined, [ready, ready], [], [{ ...ready, state: 'unavailable' }], [phone], [{ ...ready, connectionGeneration: 3 }]]) {
     seen = interrupted
     await api.getDevices()
-    t.mock.timers.tick(2500)
+    assert.equal(state(), 'waiting')
     seen = [ready]
     await api.getDevices()
     assert.equal(state(), 'waiting')
   }
-  t.mock.timers.tick(5000)
   await api.getDevices()
   assert.equal(state(), 'starting')
   deviceEvents.emit('trackerLost')
@@ -1302,4 +1300,196 @@ test('Harmony discovery waits through an interrupted USB mode switch and expires
   seen = [{ ...ready, connectionGeneration: 3 }]
   await api.getDevices()
   assert.equal(capture.windows.length, 1)
+})
+
+test('two independent Harmony refreshes resume the GUI while another platform is still discovering', async t => {
+  const { EventEmitter } = require('node:events')
+  const { setImmediate: flush } = require('node:timers/promises')
+  const { screencastMain } = require('./helpers/screencast-main.cjs')
+  const deviceEvents = new EventEmitter()
+  const capture = screencastMain()
+  const android = Promise.withResolvers()
+  const first = Promise.withResolvers()
+  const interrupted = Promise.withResolvers()
+  const phone = { key: 'synthetic-target', platform: 'harmony', model: 'test', name: 'Test', state: 'ready', connectionGeneration: 1 }
+  let replacement = { ...phone, connectionGeneration: 2 }
+  let reads = 0
+  const api = load('src/main/lib/devices/index.ts', {
+    electron: { app: { on() {} } },
+    'share/main/lib/util': { handleEvent() {} },
+    '../hdc': { deviceEvents, ...harmonyDiscovery(async () => {
+      reads++
+      if (reads === 1) await first.promise
+      if (reads === 4) await interrupted.promise
+      return [replacement]
+    }) },
+    './android': { discoverAndroid: () => android.promise },
+    './ios-usbmux': { discoverIos: async () => [] },
+    '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
+    '../../window/screencast': capture,
+  })
+  api.init()
+  capture.show(phone)
+  t.after(() => capture.close())
+  const state = () => capture.listSessions()[0]?.state
+  const poll = () => deviceEvents.emit('trackerSnapshot', [phone.key])
+  poll()
+  deviceEvents.emit('remove', phone.key)
+  deviceEvents.emit('trackerSnapshot', ['other'])
+  deviceEvents.emit('trackerSnapshot', [phone.key, phone.key])
+  assert.equal(reads, 0)
+  poll()
+  assert.equal(reads, 1)
+  const inventory = api.getDevices()
+  poll()
+  first.resolve()
+  await flush()
+  assert.equal(reads, 1, 'a shared in-flight read is one observation')
+  assert.equal(state(), 'waiting')
+  poll()
+  await flush()
+  assert.equal(state(), 'starting')
+  poll()
+  assert.equal(reads, 2, 'no extra reads after recovery')
+  // Selecting file transfer drops USB again before the first Android call returns.
+  deviceEvents.emit('remove', phone.key)
+  replacement = { ...phone, connectionGeneration: 3 }
+  poll()
+  await flush()
+  assert.equal(state(), 'waiting')
+  android.resolve({ targets: [] })
+  assert.equal((await inventory).targets.length, 0, 'an earlier scan cannot adopt a new connection')
+  assert.equal(api.getCurrentDevice(phone.key), undefined)
+  assert.equal(state(), 'waiting', 'late inventory must not count as another read')
+  poll()
+  deviceEvents.emit('trackerSnapshot', [phone.key, phone.key])
+  interrupted.resolve()
+  await flush()
+  assert.equal(reads, 4)
+  poll()
+  await flush()
+  assert.equal(state(), 'waiting', 'an ambiguous tracker list interrupts confirmation')
+  poll()
+  await flush()
+  assert.equal(state(), 'starting')
+  assert.equal((await api.getDevices()).targets[0].connectionGeneration, 3)
+  assert.equal(api.getCurrentDevice(phone.key).connectionGeneration, 3)
+})
+
+async function harmonyStopFixture(t) {
+  const { EventEmitter } = require('node:events')
+  const { setImmediate: flush } = require('node:timers/promises')
+  const { screencastMain } = require('./helpers/screencast-main.cjs')
+  const { createDeviceToolHandlers } = require('./helpers/load-automation.cjs')('src/main/automation/adapters/harmonyTools.ts')
+  const deviceEvents = new EventEmitter()
+  const capture = screencastMain()
+  const android = Promise.withResolvers()
+  const phone = { key: 'synthetic-target', platform: 'harmony', name: 'Test', model: 'original', state: 'ready', connectionGeneration: 1 }
+  let current = phone, reads = 0, writes = 0, pending, nextList
+  const api = load('src/main/lib/devices/index.ts', {
+    electron: { app: { on() {} } },
+    'share/main/lib/util': { handleEvent() {} },
+    '../hdc': {
+      deviceEvents,
+      async getHarmonyTargetSnapshot() {
+        const target = current
+        const list = nextList
+        nextList = undefined
+        reads++
+        const targets = Array(list?.count ?? 1).fill(target)
+        // HDC publishes the list before the parameter requests finish.
+        await Promise.resolve()
+        deviceEvents.emit('targets', targets.map(item => item.key))
+        if (list) await list.parameters.promise
+        return { targets, isCurrent: () => true, ownsTarget: () => target === current }
+      },
+    },
+    './android': { discoverAndroid: () => android.promise },
+    './ios-usbmux': { discoverIos: async () => [] },
+    '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
+    '../../window/screencast': capture,
+  })
+  api.init()
+  capture.show(phone)
+  t.after(() => capture.close())
+  const { documentGeneration } = await capture.invoke('getScreencastTarget', [])
+  await capture.invoke('reportScreencastState', [documentGeneration, 'running'])
+  const handlers = createDeviceToolHandlers({
+    discover: api.getDevices,
+    bindRoute(target) {
+      assert.equal(target.connectionGeneration, current.connectionGeneration)
+      return { signal: new AbortController().signal, assertCurrent() {} }
+    },
+    async writeApp() { writes++ },
+  })
+  return {
+    reconnect(model = phone.model) {
+      deviceEvents.emit('remove', phone.key)
+      current = { ...phone, model, connectionGeneration: 2 }
+    },
+    delayParameters(count) {
+      const parameters = Promise.withResolvers()
+      nextList = { count, parameters }
+      t.after(() => parameters.resolve())
+      return async () => {
+        parameters.resolve()
+        await flush()
+      }
+    },
+    async snapshot(count) {
+      deviceEvents.emit('trackerSnapshot', Array(count).fill(phone.key))
+      await flush()
+      return capture.listSessions()[0]?.state
+    },
+    async stop() {
+      pending = handlers['apps.stop']({ device: phone.key, bundle: 'me.demo' },
+        { clientId: 'test', deadline: Date.now() + 5000, signal: new AbortController().signal })
+      await flush()
+      assert.equal(reads, 1)
+    },
+    async verifyBlocked(expectedReads) {
+      android.resolve({ targets: [] })
+      await assert.rejects(pending, { code: 'NOT_FOUND', outcome: 'not-started' })
+      assert.equal(reads, expectedReads)
+      assert.equal(writes, 0)
+      assert.equal(api.getCurrentDevice(phone.key), undefined)
+    },
+  }
+}
+
+test('apps.stop cannot follow a tracker probe to a different Harmony model while Android is pending', async t => {
+  const f = await harmonyStopFixture(t)
+  await f.stop()
+  f.reconnect('replacement')
+  await f.snapshot(1)
+  await f.verifyBlocked(2)
+})
+
+test('apps.stop rejects a duplicate tracker key during replacement Harmony parameter discovery', async t => {
+  const f = await harmonyStopFixture(t)
+  f.reconnect()
+  const finish = f.delayParameters(1)
+  await f.stop()
+  await f.snapshot(2)
+  await finish()
+  await f.verifyBlocked(1)
+})
+
+test('apps.stop rejects a duplicate tracker key after Harmony discovery while Android is pending', async t => {
+  const f = await harmonyStopFixture(t)
+  await f.stop()
+  await f.snapshot(2)
+  await f.verifyBlocked(1)
+})
+
+test('apps.stop rejects a duplicate HDC list before the tracker probe finishes reading parameters', async t => {
+  const f = await harmonyStopFixture(t)
+  f.reconnect()
+  await f.stop()
+  const finishProbe = f.delayParameters(2)
+  assert.equal(await f.snapshot(1), 'waiting')
+  await f.verifyBlocked(2)
+  await finishProbe()
+  assert.equal(await f.snapshot(1), 'waiting', 'duplicate list resets the previous ready observation')
+  assert.equal(await f.snapshot(1), 'starting')
 })

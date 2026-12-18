@@ -621,6 +621,8 @@ test('a delayed tracker inventory cannot retire a newer same-key connection', as
     readParameters: () => parameters(),
   }, undefined, { schedule() {} })
   await nextTurn()
+  const polls = []
+  f.deviceEvents.on('trackerSnapshot', snapshot => polls.push([...snapshot]))
   replies[0].resolve(Buffer.from(keys.join('\n')))
   await nextTurn()
   const removed = []
@@ -637,6 +639,7 @@ test('a delayed tracker inventory cannot retire a newer same-key connection', as
   assert.equal(first.targets[1].connectionGeneration, replacement.targets[1].connectionGeneration)
   replies[1].resolve(Buffer.from('[Empty]'))
   await nextTurn()
+  assert.deepEqual(polls, [['same', 'keep']], 'manual reads and superseded polls are not tracker ticks')
   assert.deepEqual(removed, ['same'])
   assert.ok(replacement.ownsTarget('same'))
   assert.ok(first.ownsTarget('keep'))
@@ -645,6 +648,11 @@ test('a delayed tracker inventory cannot retire a newer same-key connection', as
   await nextTurn()
   replies[2].resolve(Buffer.from('keep'))
   await nextTurn()
+  t.mock.timers.tick(1000)
+  await nextTurn()
+  replies[3].resolve(Buffer.from('keep'))
+  await nextTurn()
+  assert.deepEqual(polls, [['same', 'keep'], ['keep'], ['keep']])
   assert.deepEqual(removed, ['same', 'same'])
   assert.equal(replacement.ownsTarget('same'), false)
   assert.ok(first.ownsTarget('keep'))
