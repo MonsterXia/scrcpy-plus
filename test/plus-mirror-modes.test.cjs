@@ -52,7 +52,12 @@ test('unmerging ignores one DIP of aspect fitting but detects later moves, resiz
   applyMirrorLayout({ layout: 'side-by-side' }, provider, area)
   const win = sources[1].window
   assert.equal(win.bounds.height, 988)
-  win.bounds.height = 987
+  const { fitScreencast } = load('src/main/window/screencastBounds.ts', {
+    electron: { screen: { getDisplayMatching: () => ({ workArea: area }) } },
+  })
+  win.getContentBounds = win.getBounds
+  fitScreencast(win, win.bounds.width, 959, 28)
+  assert.equal(win.bounds.height, 987)
   assert.equal(getMirrorLayout(() => [...sources].reverse()), 'side-by-side')
   win.bounds.height = 986
   assert.equal(getMirrorLayout(provider), 'independent')

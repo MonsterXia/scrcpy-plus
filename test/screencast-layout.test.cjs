@@ -170,3 +170,21 @@ test('a valid extreme aspect ratio still leaves room for a native window', async
   assert.equal(fixture.bounds.width, 400)
   assert.equal(fixture.bounds.height, 1)
 })
+
+test('a one-DIP video fit keeps the arranged origin on both axes', async () => {
+  const area = { x: 0, y: 33, width: 1728, height: 1014 }
+  const portrait = await open(area, { x: 215, y: 45, width: 434, height: 990 })
+  for (let i = 0; i < 2; i++) {
+    portrait.fit(434, 961, 28)
+    assert.deepEqual({ ...portrait.bounds }, { x: 215, y: 45, width: 434, height: 989 })
+  }
+  const landscape = await open({ ...area, x: -1728 }, { x: -1210, y: 100, width: 990, height: 462 })
+  landscape.fit(989, 434, 28)
+  assert.deepEqual({ ...landscape.bounds }, { x: -1210, y: 100, width: 989, height: 462 })
+
+  // An actual rotation still centers the new bounds and clamps to the work area.
+  const before = { ...portrait.bounds }
+  portrait.fit(961, 434, 28)
+  assert.equal(portrait.bounds.x, 0)
+  assert.equal(portrait.bounds.y, Math.round(before.y + (before.height - portrait.bounds.height) / 2))
+})
