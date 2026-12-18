@@ -2,7 +2,60 @@
 
 2026-12-18，验收范围为 Windows x64、macOS arm64 和独立 CLI/MCP。版本尚未发布。见[发行说明草稿](../releases/1.0.5.md)和[桌面 MIT 发行清单](mit-runbook.md#mit-发行收口)。
 
+## 主干重新验收
+
+2026-12-18，使用包含[布局修复](https://github.com/MonsterXia/scrcpy-plus/pull/383)、[日志管道修复](https://github.com/MonsterXia/scrcpy-plus/pull/385)和[鸿蒙恢复及停止修复](https://github.com/MonsterXia/scrcpy-plus/pull/386)的主干 [`eed06e2d`](https://github.com/MonsterXia/scrcpy-plus/commit/eed06e2d473c0bb18cb47a994081af766b90887e)。[正式构建](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50227384193)、[附加 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50227724771)和[原位升级](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50230208111)均通过，三组运行的提交与分支相同。未发布。下文保留 `7c354bc6` 的历史记录，两次构建的文件不可混用。
+
+### 签名与本地验收
+
+- [macOS arm64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50227384193/job/154910326485) 应用与 DMG 的 Developer ID 签名、公证、安装启动和临时钥匙串清理通过。本机对 DMG、安装副本和更新 ZIP 中的应用复核签名时间戳、团队、已装订票据和 Gatekeeper。两份应用的 CDHash 一致，331 个文件及链接逐项一致，两个原生模块验签通过。正式包 USB 重链接探针也已通过。
+- [Windows x64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50227384193/job/154910326422) 的安装、启动和卸载在托管运行器通过。安装器 Authenticode 为 `NotSigned`。本机复核 NSIS 负载。没有 Windows 实机结果。
+- 核对三个 Actions 归档及 14 份原始附件，另在本机生成 `release-validation.json` 和 `SHA256SUMS.txt`，15 项校验值全部一致。更新元数据、大小和 SHA-512 匹配。Mac 的两份 blockmap 逐字节一致，Windows 的 blockmap 仅 gzip 头的操作系统字节不同，解压后 6,319 块一致。
+- 两平台 ASAR 的许可及署名、WDA 和签名器源码包均通过检查。两个签名器源码包各核对 223 项输入，托管作业均完成离线重建。CLI/MCP 两个入口与本地构建一致。WDA.ipa 的 SHA-256 为 `241e26e58c8db58cc63caa938a868576ad7a86540ef7011e4561b789c25badf2`。
+- 附加 CI 单独覆盖 dev.5 升级、两平台 USB 重链接及 Windows 中文界面。另从同一提交导出源码，在隔离目录重建主进程、预加载和渲染层，桌面模拟回归四组 47 步与清理通过。
+
+| 本轮文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `Scrcpy-Plus-1.0.5-win-x64.exe` | 131976978 | `81eb535cbbd592267a71a42d078f90d8e6ea97b77da24f9d010cafc1411d536c` |
+| `Scrcpy-Plus-1.0.5-mac-arm64.dmg` | 145345652 | `2692c439317c1e4a82e088e3bec07f5dcb2ae700883fb8d8391d4096b5571aa8` |
+| `Scrcpy-Plus-1.0.5-mac-arm64.zip` | 146088160 | `17cbcb86050b77f15e7059f5102b53bebe94c4d21cde2883166645420b4d6444` |
+| `scrcpy-plus-cli-1.0.5.tgz` | 148350 | `fecd25cb1352d408c37df7e6d77fa9a518fd385a8f388d55858cb55aac8d8851` |
+
+### 升级链路
+
+[dev.7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48711298352) 与本轮 1.0.5 安装器的摘要分别与公开清单和新构建回执一致。[Windows](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50230208111/job/154918194560) 和 [Mac](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50230208111/job/154918194769) 都在原位置升级。[升级脚本](../../script/check-plus-packaged-update.mjs#L360-L366)已断言语言、主题和 Beta 选择保留。每份报告 11 个场景均通过，包含稳定版、Beta、离线、取消、恢复及下载失败后重试。
+
+本机以隔离的 dev.7 Mac 客户端通过回环地址获取本轮更新元数据和真实 ZIP。缓存摘要一致，出现「重启并安装」后选稍后安装。另用正式源码的下载器对 EXE、ZIP 分别验证 8 MiB 续传、HTTP 503 重试、完整校验及损坏一字节时拒收和清理。公开稳定版与预发布渠道仍为 1.0.4 和 1.0.5-dev.7，两平台均未向 1.0.5 提供降级。尚未验证公开渠道发现 1.0.5。
+
+### 普通窗口自动恢复与停止
+
+在 macOS 上使用从正式 DMG 复制的应用和本轮 CLI/MCP，通过真实设备行启动鸿蒙投屏。仅操作项目的 SP Check。恢复过程中只观察 USB、会话和原窗口，未发送投屏请求、刷新设备或点重试。下列时间为采样值。
+
+1. 初次测试在窗口可见前检查失败，未执行拔插。桌面正常退出后另行核实本次安装记录、前台、包名、版本、空闲状态，卸载样本并核对清单。后续脚本等待真实窗口可见。
+2. 首次实际拔插，USB 首次接回约 4.3 秒后再次消失，最后接回约 10 秒后自动显示新帧。脚本要求恢复后仍为 JPEG，未通过编码检查。跳过点击，执行界面停止并观察 15.8 秒，清理通过。
+3. 复测时连续读取工具栏编码。起始四次均为 JPEG。保持 USB 模式框不动，接回约 9.7 秒后出现新画面。随后选「传输文件」，USB 再次消失约 0.9 秒，重新枚举约 13.4 秒后再次呈现。原窗口、WebContents 和桌面进程未变，连接代次从 1 变为 3。工具栏连续四次显示 H.264。确认稳定后加入已有会话，帧序号从 39 增至 60，原测试进程的点击计数从 0 增至 1。释放观察租约后投屏仍在。
+4. 点击真实停止按钮后约 98 毫秒，窗口消失、会话已停止且无租约。15.7 秒后仍为空闲，亮屏心跳已停，无新增清理告警。点击后约 0.89 秒记录到原生视频资源清理完成。一条原本活跃的回环连接仍在，约 10.1 秒内接收增量为零。匿名统计无法确定它是否承载视频。样本卸载、两份应用清单核对与桌面退出通过。
+
+两次 USB 消失时，桌面均记录旧采集无法确认停止。连接恢复和用户主动停止时未新增此告警。普通窗口异步清理没有独立的设备停止回执日志。以上结果仅证明原窗口续播、交互及可观察的停止行为，首次恢复后未满足 JPEG 编码断言的记录仍保留。
+
+### 三机真机回归
+
+使用本轮 macOS 正式安装副本、随包 CLI/MCP、独立测试配置和三台 USB 测试机。鸿蒙为本轮另行确认的测试机。沿用原绑定与开发证书覆盖安装一次本轮 WDA。除 WDA 外仅对 SP Check 做应用操作。运行[原版脚本](../../test/device-regression/README.md)，按 Android、iPhone、鸿蒙依次加入，反序退出。37 步通过，1 步跳过，正常完成清理。
+
+- Android 和鸿蒙安装、写标记、升级保留数据、清数据、取帧点按及 CLI/MCP 离线 WebView 通过。Android 概览通过，设备不支持单独清缓存，跳过该项。鸿蒙单独清缓存、五向遥控及卸载后面板刷新通过。
+- iPhone 双向横屏及回正、横屏点按、滑动和滚动通过。系统界面遮挡时暂停输入，操作者处理后核对原进程，文字内容摘要、退格、回车和 Tab 检查通过。
+- 两机与三机分别从独立和合并切回并排，即时和 1.1 秒后的状态、窗口位置及各路取帧均通过。三机并发时首先释放鸿蒙，整个步骤 203 毫秒。主进程记录 `close.request`、`close.queue-enter`、亮屏心跳停止和 `close.confirmed`，请求到确认相隔 44 毫秒。脚本未重复发送释放，也未出现结果未知。未人为丢弃设备的停止回执。
+- 三台均已卸载样本，完整清单和用户应用清单均恢复，租约归零，桌面正常退出。iPhone 在控制和音视频会话归零后仍保留系统共享，由操作者停止，复核广播空闲。
+
+### 自动化脚本重投
+
+单独运行 `--platform harmony --run --replug`，原脚本 17 步和清理均通过。实测拔线及选择「传输文件」各触发一次 USB 消失。脚本遇到原测试页暂不可读后继续等待，确认稳定连接及两次原页面可见，才在同一桌面进程重新申请投屏。工具栏前后均确认 JPEG，新会话的取帧和单次点击通过。拔插步骤共 81 秒，包含等待操作者、USB 重连、页面复核及重新投屏。该时长不能当作普通窗口的自动恢复耗时。
+
+重投后的释放步骤耗时 210 毫秒，后端从请求到确认 49 毫秒。仅在拔线时出现一次旧采集清理告警，主动停止时没有新告警。MCP 卸载、应用面板刷新、两份清单核对和无剩余租约检查通过。桌面正常退出。
+
 ## 构建来源
+
+以下保留首轮 `7c354bc6` 及其修复验证的记录。当前候选数据见[主干重新验收](#主干重新验收)。
 
 - [#381](https://github.com/MonsterXia/scrcpy-plus/pull/381) 的最终提交 [`c452a418`](https://github.com/MonsterXia/scrcpy-plus/commit/c452a4189ff0c7b0dcaace60816ab50d5c946713) 通过 [Codex 独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/381#issuecomment-7806194153)和 [PR CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50054708922)。合并提交 [`7c354bc6`](https://github.com/MonsterXia/scrcpy-plus/commit/7c354bc6cb1f3edd5e7d280135c976b527f12a36) 的 Git 树与审查提交相同，[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50195354873) 通过。
 - [Release Build 50195517284](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50195517284) 在 `master` 上手动触发。两平台使用同一份 [WDA.ipa](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50195517284/job/154803510895)。本机复核 IPA 结构、品牌图标、测试库和 [XCTRunner 摘要](wda-apple-materials.md#xctrunner-项目方确认)，WDA.ipa 的 SHA-256 为 `c6a11123b5d176173455a6d5b5f6832edee7a902f66454da9af49962d2ced523`。
@@ -65,6 +118,10 @@
 
 三机专项复跑 25 步通过。临时脚本仅安装各自的 SP Check 1.0.0，保留原取帧、点击、布局、清理和清单检查。先验证鸿蒙和 Android 双机，再加入 iPhone，连续两轮分别从独立和合并切回并排。三机在两种起点下窗口高度分别为 988 和 987，顶部均为 45。各轮初始和延后 1.1 秒的并排状态都正确，三个窗口可见、互不重叠且可继续取帧。三台均已卸载样本，应用清单与起点一致，租约归零，桌面正常退出。iPhone 系统共享由操作者停止，复核控制和音视频会话均为零，广播空闲。三机全流程的停止超时仍单独保留。
 
+[#382 审查](https://github.com/MonsterXia/scrcpy-plus/pull/382#issuecomment-7827351571)及 [PR CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50203999188)、[#383 审查](https://github.com/MonsterXia/scrcpy-plus/pull/383#issuecomment-7827585604)及 [PR CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50205725900)均已通过。两项改动依次合入 `master`，合并提交为 `a6e1870f` 和 `803908be`。两项改动均已纳入本轮重建。
+
 ## 后续
 
-[#382 审查](https://github.com/MonsterXia/scrcpy-plus/pull/382#issuecomment-7827351571)及 [PR CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50203999188)、[#383 审查](https://github.com/MonsterXia/scrcpy-plus/pull/383#issuecomment-7827585604)及 [PR CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50205725900)均已通过。两项改动依次合入 `master`，合并提交为 `a6e1870f` 和 `803908be`。当前签名包仍基于 `7c354bc6`，未包含布局修复。已暂停重新构建、签名、公证、升级与真机复验及发布。公开附件和 1.0.5 线上更新发现留待发行后核对。
+1. 独立审查和 CI 通过并合入验收记录后，核对[发行清单](mit-runbook.md#mit-发行收口)。以构建源 `eed06e2d` 为 `v1.0.5` 的标签目标，保留 dev.7 等预发布记录。
+2. 草稿应包含本轮 14 份原始附件、`release-validation.json` 和 `SHA256SUMS.txt`。核对远端文件名、大小、摘要和清单的全部 15 项。更换构建、签名或附件后应重新验收受影响的产物。
+3. 确认没有阻塞问题后发布为正式 Latest，复核源码标签、公开附件及安装入口。对 Windows x64 和 macOS arm64 分别检查稳定与 Beta 通道，确认 dev.7 发现 1.0.5 且 1.0.5 不提示重复更新。登记公开时间和实测结果。

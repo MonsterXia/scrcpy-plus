@@ -1,8 +1,16 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 1.0.5 主干重建（2026-12-18，尚未发布）
+
+[主干 `eed06e2d` 验收](docs/maintenance/release-1.0.5.md#主干重新验收)包含 [#383](https://github.com/MonsterXia/scrcpy-plus/pull/383)、[#385](https://github.com/MonsterXia/scrcpy-plus/pull/385) 和 [#386](https://github.com/MonsterXia/scrcpy-plus/pull/386)。正式构建、附加 CI、dev.7 原位升级均通过。Mac 应用和 DMG 通过签名与公证。Windows 安装器未签名，使用托管运行器验收。
+
+- [普通窗口](docs/maintenance/release-1.0.5.md#普通窗口自动恢复与停止)在重接 USB 和选择「传输文件」后均自动恢复，主动停止后 15.7 秒仍空闲。USB 消失时有旧采集停止未确认告警。
+- [三机回归](docs/maintenance/release-1.0.5.md#三机真机回归)通过 37 步，Android 单独清缓存因设备不支持跳过。鸿蒙首先释放，203 毫秒完成。[独立 JPEG 拔插](docs/maintenance/release-1.0.5.md#自动化脚本重投)通过 17 步。三台测试样本及会话清理均已核对。
+- 下一步先完成验收文档的独立审查和 CI，再按[发行计划](docs/maintenance/release-1.0.5.md#后续)核对草稿附件，发布后复查公开下载和线上更新。首轮记录仅用于追溯。
+
 ## 鸿蒙 USB 重连和停止投屏（2026-12-18，源码验证）
 
-在主干 `803908be` 上继续排查[鸿蒙 USB 模式切换](docs/maintenance/release-1.0.5.md#鸿蒙-usb-模式切换)和[三机停止超时](docs/maintenance/release-1.0.5.md#多机布局)。此前真机选择「传输文件」时发生第二次 USB 枚举。正式包曾在连接稳定后由脚本重新投屏成功，普通桌面自动恢复仍待真机验证。
+在主干 `803908be` 上继续排查[鸿蒙 USB 模式切换](docs/maintenance/release-1.0.5.md#鸿蒙-usb-模式切换)和[三机停止超时](docs/maintenance/release-1.0.5.md#多机布局)。此前真机选择「传输文件」时发生第二次 USB 枚举。正式包曾在连接稳定后由脚本重新投屏成功，当时尚未验证普通桌面自动恢复。
 
 - 桌面窗口在断线后等待最多 60 秒。新连接持续就绪至少 5 秒且设备信息匹配后，尝试在原窗口恢复投屏。旧自动化租约、输入和关闭请求不会带入新会话。
 - 鸿蒙 JPEG 停止回执丢失后，只有核实调试进程、控制连接和原生投屏占用后才允许补发一次停止。无法确认时保留清理责任并报告结果未知。原真机超时的具体原因仍未确认。
@@ -13,7 +21,7 @@
 
 本地隔离目录复用已准备的依赖，执行 `npm --ignore-scripts test` 跳过依赖重建。主测试 3,182 项通过，8 项 Windows 或 Chrome 相关用例跳过。Licia 两种模式各 606 项通过、4 项待测。`npm run check:types`、`npm run lint` 和差异格式检查通过。见[回归入口](docs/maintenance/SOURCES.md#鸿蒙投屏恢复)。
 
-暂停发行构建、签名、公证、升级和真机复验。恢复验收后，分别验证普通窗口连续两次断线后的自动恢复、脚本同进程重新投屏和三机首次停止。保留旧正式包失败记录。
+合入主干后已完成正式包复验，旧包失败记录保留。结果见[主干重新验收](docs/maintenance/release-1.0.5.md#主干重新验收)。
 
 ## 发行验收脚本（2026-12-18）
 
@@ -21,13 +29,13 @@
 
 ## 1.0.5 正式版验收（2026-12-18，未发布）
 
-[#381](https://github.com/MonsterXia/scrcpy-plus/pull/381) 经 Codex 独立审查和双平台 CI 通过后合入 `master`。正式构建固定在合并提交 `7c354bc6`。[发行说明草稿](docs/releases/1.0.5.md)列出 MIT 适用范围、Echo 署名及第三方条款，历史版本条款不变。
+[#381](https://github.com/MonsterXia/scrcpy-plus/pull/381) 经 Codex 独立审查和双平台 CI 通过后合入 `master`。首轮正式构建固定在合并提交 `7c354bc6`。[发行说明草稿](docs/releases/1.0.5.md)列出 MIT 适用范围、Echo 署名及第三方条款，历史版本条款不变。
 
 [正式包验收记录](docs/maintenance/release-1.0.5.md)按构建来源区分签名成品、临时签名预检和真机证据。保留发布暂停状态，公开稳定版为 1.0.4，预发布版为 1.0.5-dev.7。发布前须核对[发行清单](docs/maintenance/mit-runbook.md#mit-发行收口)，另行确认发布操作。
 
 ## 鸿蒙与 iPhone 并排复测（2026-12-18）
 
-[合并切回并排](docs/maintenance/device-regression-2026-12-17.md#鸿蒙并排窗口的取整)时，鸿蒙画面适配引起的单像素位移会使桌面误报独立窗口。修订版保留该轴的原点，通过 macOS arm64 临时签名客户端的双机 USB 回归和三机并排专项。[#383](https://github.com/MonsterXia/scrcpy-plus/pull/383) 通过独立审查和 CI，已合入 `803908be`。现有签名包基于更早的 `7c354bc6`。重新构建、签名、公证和复验均暂停。
+[合并切回并排](docs/maintenance/device-regression-2026-12-17.md#鸿蒙并排窗口的取整)时，鸿蒙画面适配引起的单像素位移会使桌面误报独立窗口。修订版保留该轴的原点，通过 macOS arm64 临时签名客户端的双机 USB 回归和三机并排专项。[#383](https://github.com/MonsterXia/scrcpy-plus/pull/383) 通过独立审查和 CI，已合入 `803908be`。首轮签名包 `7c354bc6` 早于该修复。本轮签名包已包含修复。
 
 ## 三平台功能回归（2026-12-17）
 
