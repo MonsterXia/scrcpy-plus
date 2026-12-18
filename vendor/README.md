@@ -56,7 +56,7 @@ Licia 的 `cacheRequire` 为每份编译缓存附加包装源码、编译选项�
 
 `manifest.json` 记录 18 个包的版本、npm integrity、发布 gitHead、源码归档及导入文件的 SHA-256。Licia 的 `publishedFiles` 记录原 npm 产物哈希，`upstream/` 留存原生成规则供对照。本地构建输入和分批替换路径见[平台工具迁移记录](../docs/maintenance/licia-platform-migration.md)。HDC/Luna 从对应 TS/样式编译。`upstream-package.json` 是历史发布元数据，包内 `package.json` 定义实际构建使用的私有包入口。
 
-[hdckit 客户端](packages/hdckit/LICENSE)、Licia、Luna 的 MIT 原文和作者信息保留在各包 LICENSE。两份共享源码的原始快照没有独立 LICENSE 文件，来源见 manifest。桌面组合应用继续保留 AGPL-3.0 和历史署名。应用发布元数据 author 为 MonsterXia，不覆盖第三方作者。完整构建将 LICENSE 和汇总 THIRD_PARTY_NOTICES.txt 放入发行包。
+[hdckit 客户端](packages/hdckit/LICENSE)、Licia、Luna 的 MIT 原文和作者信息保留在各包 LICENSE。两份共享源码的原始快照没有独立 LICENSE 文件，来源见 manifest。桌面候选版的自有部分采用 MIT，随包保留 Echo 历史署名和 AGPL-3.0 正文。应用发布元数据 author 为 MonsterXia，不覆盖第三方作者。完整构建将 LICENSE 和汇总 THIRD_PARTY_NOTICES.txt 放入发行包。
 
 适配时记录修改动机和测试，更新本仓提交；manifest 的 importedFiles 代表首次导入原件，不要把本地修改冒充原始上游。升级上游时单独提交版本/来源变化、原件哈希和本地补丁差异，运行整个回归和三平台构建，禁止用上游最新分支覆盖当前源码。生成目录不提交，干净 npm ci 必须能够重建。
 

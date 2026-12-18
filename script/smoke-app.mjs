@@ -118,14 +118,15 @@ try {
     const crypto = process.getBuiltinModule('crypto')
     const root = app.getAppPath()
     const digest = (file) => crypto.createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex')
+    const { author, license } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
     return {
-      author: JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).author,
-      license: digest('LICENSE'),
+      author, license, licenseDigest: digest('LICENSE'),
       notices: digest('THIRD_PARTY_NOTICES.txt'),
     }
   })
   assert.equal(packagedMetadata.author, pkg.author)
-  assert.equal(packagedMetadata.license, createHash('sha256').update(await readFile(new URL('../LICENSES/AGPL-3.0.txt', import.meta.url))).digest('hex'))
+  assert.equal(packagedMetadata.license, 'MIT')
+  assert.equal(packagedMetadata.licenseDigest, createHash('sha256').update(await readFile(new URL('../LICENSES/MIT.txt', import.meta.url))).digest('hex'))
   const sourceRoot = path.dirname(fileURLToPath(new URL('../package.json', import.meta.url)))
   // The install checks independently audit coverage against the Vite inputs.
   const expectedNotices = await readFile(path.join(sourceRoot, 'dist/THIRD_PARTY_NOTICES.txt'))

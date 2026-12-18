@@ -21,6 +21,8 @@ test('desktop staging refreshes its old lock from the reviewed production resolu
   await stageDesktopPackage(root, dist, manifest)
   const source = JSON.parse(await fs.readFile(path.join(root, 'package-lock.json'), 'utf8'))
   const staged = JSON.parse(await fs.readFile(path.join(dist, 'package-lock.json'), 'utf8'))
+  assert.equal(staged.packages[''].license, 'MIT')
+  assert.deepEqual(await fs.readFile(path.join(dist, 'LICENSE')), await fs.readFile(path.join(root, 'LICENSES/MIT.txt')))
   assert.deepEqual(staged.packages[''].dependencies, manifest.dependencies)
   assert.deepEqual(staged.packages[''].devDependencies, manifest.devDependencies)
   assert.deepEqual(staged.packages['node_modules/usb'], source.packages['node_modules/usb'])
@@ -28,6 +30,10 @@ test('desktop staging refreshes its old lock from the reviewed production resolu
     assert.deepEqual(staged.packages['node_modules/' + dependency], source.packages['node_modules/' + dependency])
   }
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(dist, 'package.json'), 'utf8')), manifest)
+  await assert.rejects(stageDesktopPackage(root, dist, { ...manifest, license: 'AGPL-3.0' }), /Desktop package license/)
+  source.packages[''].license = 'AGPL-3.0'
+  await fs.writeFile(path.join(dist, 'package-lock.json'), JSON.stringify(source))
+  await assert.rejects(stageDesktopPackage(dist, dist, manifest), /Desktop package license/)
 })
 
 test('ASAR creation and legacy cleanup use the patched glob implementation', async t => {

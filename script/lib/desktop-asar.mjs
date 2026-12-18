@@ -78,7 +78,10 @@ async function stagedFiles({ root, stage, target, packages }) {
     assert.ok(pin?.version && pkg.version === pin.version && pkg.name === name,
       `Unexpected staged ${pkg.name}@${pkg.version} at ${metadata}, expected ${pin?.version ?? 'lock entry'}`)
     checkDependencies(lock, pin, directory, external)
-    if (!directory) continue
+    if (!directory) {
+      assert.ok(pkg.license === 'MIT' && pin.license === 'MIT', 'Desktop package license must match the MIT lock entry')
+      continue
+    }
     expected.add(directory + '/package.json')
     for (const file of await externalFiles(stage, directory, pkg.name, target)) expected.add(file)
     if (directory === usb) expected.add(usb + '/prebuilds/' + prebuild[target] + '/node.napi.node')
@@ -149,7 +152,7 @@ export async function inspectDesktopAsar(options) {
     assert.equal(header.integrity?.hash, createHash('sha256').update(archived).digest('hex'), 'Wrong ASAR digest: ' + file)
     if (file === notice) notices = installed
     if (file === 'LICENSE') {
-      const original = await readFile(path.join(root, 'LICENSES/AGPL-3.0.txt'))
+      const original = await readFile(path.join(root, 'LICENSES/MIT.txt'))
       assert.ok(installed.equals(original), 'Desktop LICENSE differs from original')
     }
     if (installed.equals(before)) continue

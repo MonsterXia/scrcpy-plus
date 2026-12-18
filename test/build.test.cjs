@@ -153,7 +153,7 @@ function fixture(t) {
     path.join(root, 'resources/native-video/xdevice-devicetest-LICENSE'))
   const manifest = {
     name: 'scrcpy-harmony', version: '1.0.1', main: 'dist/main/index.js',
-    author: 'MonsterXia',
+    author: 'MonsterXia', license: 'MIT',
     scripts: { build: 'unused' },
     dependencies: { usb: '2.19.1' },
     devDependencies: Object.fromEntries(['electron', 'vite', 'hdckit', ...bundled].map(name =>
@@ -164,7 +164,7 @@ function fixture(t) {
   fs.writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify({
     name, version, lockfileVersion: 3,
     packages: {
-      '': { name, version, dependencies, devDependencies },
+      '': { name, version, dependencies, devDependencies, license: manifest.license },
       ...Object.fromEntries([...directories, 'node_modules/hdckit', 'node_modules/vite', 'node_modules/electron']
         .map(dir => [dir, sourceLock[dir]])),
     },
@@ -216,14 +216,16 @@ function fixture(t) {
   }
 }
 
-test('source MIT grant preserves attribution and separates the desktop license', () => {
+test('desktop MIT license preserves Echo attribution, third-party terms and the original contribution grant', () => {
   assert.deepEqual(fs.readFileSync('LICENSE'), fs.readFileSync('LICENSES/MIT.txt'))
   const scope = fs.readFileSync('NOTICE.md', 'utf8').replace(/\s+/g, ' ')
   assert.match(scope, /MIT License also covers the original contributions by Zzzzzzzjk in MonsterXia\/scrcpy-plus pull requests #87 and #109\./)
   assert.ok(scope.includes('Echo by surunzi'))
   assert.ok(scope.includes('No trademark rights are granted.'))
-  assert.equal(require('../package.json').license, 'AGPL-3.0')
-  assert.equal(sourceLock[''].license, 'AGPL-3.0')
+  assert.equal(require('../package.json').license, 'MIT')
+  assert.equal(sourceLock[''].license, 'MIT')
+  assert.match(scope, /desktop candidate\]\([^)]+\) uses the \[MIT License\]\(LICENSE\) for original Scrcpy Plus work/)
+  assert.doesNotMatch(scope, /combined desktop application remains under|桌面组合应用仍按/)
   for (const file of ['README.md', 'README_ZH.md']) {
     const readme = fs.readFileSync(file, 'utf8')
     for (const link of ['[MIT](LICENSE)', '](NOTICE.md)', '[AGPL-3.0](LICENSES/AGPL-3.0.txt)']) {
@@ -250,7 +252,8 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   const pkg = JSON.parse(fs.readFileSync(path.join(f.root, 'dist/package.json')))
   assert.equal(pkg.main, 'main/index.js')
   assert.equal(pkg.author, 'MonsterXia')
-  assert.deepEqual(fs.readFileSync(path.join(f.root, 'dist/LICENSE')), fs.readFileSync('LICENSES/AGPL-3.0.txt'))
+  assert.equal(pkg.license, 'MIT')
+  assert.deepEqual(fs.readFileSync(path.join(f.root, 'dist/LICENSE')), fs.readFileSync('LICENSES/MIT.txt'))
   const resources = path.join(f.root, 'dist/resources')
   assert.ok(fs.statSync(path.join(resources, 'android-usb-source.tar.gz')).size > 0)
   assert.match(fs.readFileSync(path.join(resources, 'android-usb-NOTICE.txt'), 'utf8'), /android-usb-source\.tar\.gz/)
@@ -288,7 +291,9 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.ok(contributions[0].includes('Third-party materials in these pull requests retain their own terms.'))
   const mit = fs.readFileSync(path.join(f.root, 'LICENSES/MIT.txt'), 'utf8')
   assert.ok(contributions[0].includes(mit))
-  assert.ok(notices.includes('The desktop distribution remains under AGPL-3.0'))
+  assert.ok(notices.includes('Scrcpy Plus desktop application — MIT'))
+  assert.ok(notices.includes(fs.readFileSync('LICENSES/AGPL-3.0.txt', 'utf8')))
+  assert.ok(!notices.includes('The desktop distribution remains under AGPL-3.0'))
   for (const file of ['vendor/scrcpy-server/LICENSE', 'vendor/scrcpy-server/ATTRIBUTION.txt']) {
     assert.ok(notices.includes(file + '\n\n' + fs.readFileSync(file, 'utf8')))
   }

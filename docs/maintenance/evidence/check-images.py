@@ -11,6 +11,11 @@ from pathlib import Path
 BASE = "f872aef9978f3f7086d2eefa9dbec2b15465a5dc"
 MASTER = "script/lib/app-icon-design.mjs"
 ICON_CONFIG = "build/ScrcpyPlus.icon/icon.json"
+# Reviewed additions after BASE. Keep the historical inventory reproducible.
+ADDITIONS = {
+    "test/device-apps/harmony/app_icon.svg": "3810a4bb47139a3a10875790096898ee22a7d87e",
+    "vendor/ios-wda/scrcpy-plus-1024.png": "b1409900ea594469f70a89af633086fa2ee05d89",
+}
 GRAPHIC = re.compile(
     r"\.(?:png|apng|jpe?g|jfif|svgz?|gif|bmp|tiff?|webp|heic|avif|ico|icns|car|psd|ai|eps|pdf|"
     r"ttf|woff2?|otf|eot|mp4|webm|mov)$", re.I
@@ -54,6 +59,10 @@ def check():
         if row["action"] != "keep" and (Path(row["path"]).exists() or Path(row["path"]).is_symlink()):
             raise ValueError("Restored screenshot: " + row["path"])
     keep = {row["path"] for row in records if row["action"] == "keep"}
+    if reviewed.keys() & ADDITIONS.keys():
+        raise ValueError("New artwork cannot override the historical inventory")
+    keep.update(ADDITIONS)
+    reviewed.update(ADDITIONS)
     listed = set(git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")[:-1])
     current = {p for p in listed if selected(p) and (Path(p).exists() or Path(p).is_symlink())}
     if current != keep:
@@ -75,6 +84,7 @@ def check():
         raise ValueError(MASTER)
     print("Baseline", len(records), "actions", dict(counts), "brand digests", len(manifest))
     print("Kept", dict(kept), "removal reasons", dict(reasons))
+    print("Reviewed additions", len(ADDITIONS), "current files", len(keep))
 
 
 if __name__ == "__main__":

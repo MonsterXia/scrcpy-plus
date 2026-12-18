@@ -46,8 +46,6 @@ await stagePlatformBackends('resources', outputRoot, workspaceRoot)
 await stageAndroidUsbSources(outputRoot)
 await fs.remove('dist/resources/airplay')
 await stageHarmonyResources('resources', outputRoot, await harmonyMembers(workspaceRoot))
-// The repository also contains independently licensed CLI and signer projects.
-await fs.copy('LICENSES/AGPL-3.0.txt', 'dist/LICENSE')
 await stageDesktopPackage(workspaceRoot, distRoot, manifest)
 npmRunner(npmCli, distRoot)('ci', '--omit=dev', '--no-audit', '--no-fund')
 // Match deviceArchives for non-release staging on Linux test hosts.

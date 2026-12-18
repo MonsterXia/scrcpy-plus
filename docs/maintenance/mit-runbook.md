@@ -4,10 +4,31 @@
 
 ## 当前进度
 
-**2026-12-13，源码主许可已在 [主干 `aa9a812d`](https://github.com/MonsterXia/scrcpy-plus/commit/aa9a812d923f109c5e4c3b2aed3bf63bb83222e8) 切换为 MIT。** [根许可](../../LICENSE)采用与 [MIT 副本](../../LICENSES/MIT.txt)一致的正文。[根目录声明](../../NOTICE.md)与中英文 README 明确原创代码、测试、文档、[外部贡献](external-contributions.md)和图像的适用范围，保留 Echo 及其他第三方条款，排除商标授权。桌面组合应用仍按 [AGPL-3.0](../../LICENSES/AGPL-3.0.txt) 分发。
+**2026-12-13，源码主许可已在 [主干 `aa9a812d`](https://github.com/MonsterXia/scrcpy-plus/commit/aa9a812d923f109c5e4c3b2aed3bf63bb83222e8) 切换为 MIT。** [根许可](../../LICENSE)采用与 [MIT 副本](../../LICENSES/MIT.txt)一致的正文。[根目录声明](../../NOTICE.md)与中英文 README 明确原创代码、测试、文档、[外部贡献](external-contributions.md)和图像的适用范围，保留 Echo 及其他第三方条款，排除商标授权。当时桌面组合应用仍按 [AGPL-3.0](../../LICENSES/AGPL-3.0.txt) 分发。
 
 - **公开源码已验收，8 项全部完成。** [#369](https://github.com/MonsterXia/scrcpy-plus/pull/369) 经独立复审和 CI 通过后合入。GitHub 已识别为 `MIT License` / `MIT`，见[提交树和许可复验](#源码与声明复验)。
-- **桌面产品仍按 AGPL-3.0 分发。** [六项并行任务](#六项并行任务)均已有改动合入。[#374](https://github.com/MonsterXia/scrcpy-plus/pull/374) 改用 Xcode 27.2 后，未签 IPA 已移除两项随包测试库。项目方已确认保留的 [Apple XCTRunner 符合当前分发要求](wda-apple-materials.md#xctrunner-项目方确认)。本机编译的 [Runner 已改用 Scrcpy Plus 名称和图标](wda-distribution-provenance.md#scrcpy-plus-名称与图标)。待核对更名后的双平台安装包并复验真机。桌面许可切换单独提交。[发行清单](#mit-发行收口)六项均待最终验收。
+- **1.0.5 正在准备桌面 MIT 候选版。** [发行说明](../releases/1.0.5.md)列出适用范围与用户升级条件。公开历史版本的随包许可不变。 [六项并行任务](#六项并行任务)均已有改动合入。[#374](https://github.com/MonsterXia/scrcpy-plus/pull/374) 改用 Xcode 27.2 后，未签 IPA 已移除两项随包测试库。项目方已确认保留的 [Apple XCTRunner 符合当前分发要求](wda-apple-materials.md#xctrunner-项目方确认)。[#379](https://github.com/MonsterXia/scrcpy-plus/pull/379) 的 [Runner 真机复验](device-regression-2026-12-17.md#iphone-投屏专项)覆盖转屏、重连和系统广播图标。最终发行物仍需完成[发行清单](#mit-发行收口)。
+
+### 1.0.5 候选核对
+
+2026-12-17，基于 [`59eb7731`](https://github.com/MonsterXia/scrcpy-plus/commit/59eb7731b9ce9ca3663b82596d17dac3a1209a90) 准备独立分支 `codex/release-1.0.5`。桌面包和锁文件根条目标记为 MIT。[完整构建](../../script/build.mjs)和[隔离检查](../../script/check-desktop-delivery.mjs)共用暂存逻辑。随包 `LICENSE` 与根许可一致，`THIRD_PARTY_NOTICES.txt` 保留 #87、#109 署名及 MIT 正文，并单列 Echo 的作者、提交与 AGPL-3.0 原文。
+
+- **来源核对。** [本地依赖](evidence/check-vendor-sources.mjs)通过 4 项改编、27 个包许可和 3 份补丁核对。[图像](image-provenance.md)保留原基线的 105 项，另核对 WDA 和鸿蒙测试图标。[共享源码检查](evidence/check-electron-share.py)的 70 条片段匹配与基线逐条一致。[生产输入检查](../../script/audit-echo-assets.mjs)核对 41 个输出、45 个蒙版与 12 个排除路径。片段匹配须结合[沿革](echo-migration.md)和[逐项复核](electron-share-review.md)判断。
+- **本机测试。** macOS arm64、Node 22.22.3、Xcode 27.2。在独立副本运行 `npm ci`、`npm run init`、`npm run build`。修正更新测试中的版本顺序后，`npm test` 应用 3,139 项通过，6 项 Windows 或 PowerShell 用例跳过。一次 HDC 回环就绪超时，单文件 23 项和全量复跑通过，未放宽超时。Licia 两种模式各 606 项通过、4 项外部夹具待测。类型、lint、i18n 通过。`npm run check:desktop-notices` 两平台各核对 108 个包和 227 个 ASAR 条目。
+- **本地临时签名包。** `npm run pack:mit -- --no-publish --adhoc-sign` 后只读挂载 DMG，复制应用并卸载镜像。与 ZIP 中的应用比对 419 个条目的内容、可执行位和链接目标。两者均通过 `codesign --verify --deep --strict`。更新元数据和 blockmap 校验通过。实际 ASAR 共 228 项，含 157 项解包文件。核对 Android USB、鸿蒙原生资源、主机 libusb、Luna、冻结 Python、WDA 图标与随包测试库。未在本机启动安装包或连接设备。
+- **独立 CLI/MCP。** `npm run check:automation-package` 核对离线安装和 44 个工具。对 `npm pack ./dist/cli` 生成的 tgz 执行 `node script/check-cli-notices.mjs <tgz>`，复核两个入口、许可、声明和 skill 文件。
+
+下表摘要仅用于区分本次本地预检样本和后续发布附件。它们均由工作区构建，未发布。
+
+| 本地预检样本 | SHA-256 |
+| --- | --- |
+| DMG | `c509712e6f3ba78d536057b920e5e718130ec5adb5067b36ef4f3296edfe8292` |
+| ZIP | `f1400ce3d3e1530c4daef4cd3a134e86dde3411347722fa3764266be08d21c1a` |
+| app.asar | `8d96e9d4eac8a743d7c379a6cb9ff5d386849877e80397f4ef892317f3b0c199` |
+| WDA.ipa | `17f533e79902b776d9a5dd80d697837f4261784929a7069501b3cfad68cc179f` |
+| CLI tgz | `fecd25cb1352d408c37df7e6d77fa9a518fd385a8f388d55858cb55aac8d8851` |
+
+独立 PR 按[贡献指南](../../CONTRIBUTING.md)记录最终提交、Codex 审查链接与[双平台 CI](../../.github/workflows/ci.yml)结果。Windows 使用未签名 NSIS，macOS 使用临时签名 DMG。正式签名、公证、安装升级、卸载、更新链路、实际重链接和三端真机结果仍待核对。本轮止于审查和 CI。
 
 ### 主干复验
 
@@ -98,7 +119,7 @@
 | --- | --- | --- | --- |
 | 独立 CLI/MCP 与自动化协议 | 快速 email、emoji、Base64、URI 已完成来源或制品处置；[#255](https://github.com/MonsterXia/scrcpy-plus/pull/255)（`899d2560`）独立实现日期、时间与 datetime，macOS 定向 47/47，tgz 解包及离线安装通过。[本地 MIT 清单](cli-mcp-migration.md#2026-12-12-从两条入口生成本地-mit-清单)改由两个输出图去重生成。后续[MIT 改授](cli-mcp-migration.md)验证了 68 项测试和离线安装。 | 双入口仍服务现有桌面协议，MCP SDK 与 Zod 仍随 tgz 分发。Base64 已替换 JSON Schema 正则，运行时校验沿用 Zod。独立 tgz 使用 MIT。 | 复验旧客户端反向使用 Windows profile 的 ACL 和最终 tgz。 |
 | 安装器与运行库 | NSIS 已替换 WinShell，Electron/FFmpeg 已登记配套来源及重建材料。见 [NSIS](nsis-distribution.md)和 [Electron](electron-runtime.md)。 | Electron、FFmpeg 和其余安装器插件仍随桌面包。 | 从新候选安装版读回运行库、插件、许可证和重建材料，复验升级及卸载。 |
-| Windows、macOS 与 CLI 同源发行 | 桌面构建、封装和发行工作流已重写，MIT 打包预检已接入，历史同源开发包通过升级安装及 CLI 离线验收。见[桌面封装](echo-migration.md#桌面封装配置与调度)和[同提交验收](#两平台安装包与-cli-的同提交复验)。 | 桌面为 AGPL-3.0，独立 CLI/MCP 为 MIT。 | 在同一候选提交上核对双平台正式签名、macOS 公证与 Gatekeeper、发布渠道和更新附件，以及 CLI tgz 的逐文件许可。见[发行收口](#mit-发行收口)。 |
+| Windows、macOS 与 CLI 同源发行 | 桌面构建、封装和发行工作流已重写，MIT 打包预检已接入，历史同源开发包通过升级安装及 CLI 离线验收。见[桌面封装](echo-migration.md#桌面封装配置与调度)和[同提交验收](#两平台安装包与-cli-的同提交复验)。 | 候选桌面与独立 CLI/MCP 的自有部分采用 MIT。 | 在同一候选提交上核对双平台正式签名、macOS 公证与 Gatekeeper、发布渠道和更新附件，以及 CLI tgz 的逐文件许可。见[发行收口](#mit-发行收口)。 |
 
 ## 待处理的许可事项
 
@@ -117,7 +138,7 @@
 
 ### 里程碑二 桌面产品
 
-核查安装包、独立 CLI 和更新附件实际携带或向设备复制的内容。按[发行清单](#mit-发行收口)复验同一提交的成品，再登记首个满足目标的版本。源码里程碑完成后，桌面产品仍沿用原声明，直到发行候选通过验收。
+核查安装包、独立 CLI 和更新附件实际携带或向设备复制的内容。按[发行清单](#mit-发行收口)复验同一提交的成品，再登记首个满足目标的版本。本轮仅准备候选声明和审查材料。首个正式采用该声明的版本须在验收和发布后登记。
 
 ### 六项并行任务
 
@@ -207,8 +228,8 @@ npm run check:desktop-notices
 ## MIT 发行收口
 
 - [ ] **来源与授权。** 按[四项上游重写验收](#四项上游重写验收)逐项复核实际输入。对各分发文件登记版本、摘要、来源、许可、随包路径、署名和适用的源码或重链接材料。核对样例、旧缓存、编解码器和设备载荷。对未获核准的材料补证、替换或移出该发行单元。
-- [ ] **准备独立的桌面切换 PR。** 同步 [package.json](../../package.json)、[锁文件根条目](../../package-lock.json)、[构建复制的 LICENSE](../../script/build.mjs)、[隔离装配](../../script/check-desktop-delivery.mjs)、[ASAR 许可原文核对](../../script/lib/desktop-asar.mjs)、[ASAR 测试](../../test/desktop-asar.test.cjs)、[声明测试](../../test/desktop-notices.test.cjs)、[随包声明](../../script/lib/vendor-notices.mjs)、[构建断言](../../test/build.test.cjs)、[安装烟测](../../script/smoke-app.mjs)、双语 README 与发行说明。保留历史署名、第三方例外和旧版本许可。
-- [ ] **候选预检。** 在该候选提交上干净构建 Windows x64 和 macOS arm64，执行 `npm run pack:mit -- --no-publish`。[预检](../../script/lib/installer-license.mjs)要求暂存桌面包已标为 MIT，现行 AGPL 包会报告 `desktop (AGPL-3.0)`。通过仅表示未命中已知检查项。
+- [x] **准备独立的桌面切换 PR。** 同步 [package.json](../../package.json)、[锁文件根条目](../../package-lock.json)、[共用暂存步骤中的 LICENSE](../../script/lib/desktop-distribution.mjs)、[隔离装配](../../script/check-desktop-delivery.mjs)、[ASAR 许可原文核对](../../script/lib/desktop-asar.mjs)、[ASAR 测试](../../test/desktop-asar.test.cjs)、[声明测试](../../test/desktop-notices.test.cjs)、[随包声明](../../script/lib/vendor-notices.mjs)、[构建断言](../../test/build.test.cjs)、[安装烟测](../../script/smoke-app.mjs)、双语 README 与发行说明。保留历史署名、第三方例外和旧版本许可。
+- [ ] **候选预检。** 在该候选提交上干净构建 Windows x64 和 macOS arm64，执行 `npm run pack:mit -- --no-publish`。[预检](../../script/lib/installer-license.mjs)要求暂存桌面包已标为 MIT，残留的旧包会报告 `desktop (AGPL-3.0)`。普通 `pack` 也执行相同检查，`pack:mit` 另行禁止发布。两平台作业须实际成功，跳过无效。通过只表示未命中已知检查项。
 - [ ] **同提交成品核验。** 解包核对 NSIS、DMG、ASAR 及其 unpacked 目录、原生库、冻结 Python 模块、IPA、CLI tgz 和更新附件。分别核对桌面与 CLI 的输入图、#87 和 #109 署名及 MIT 正文、第三方声明和实际可用的重链接材料。
 - [ ] **安装与设备。** 用正式签名成品验证全新安装、升级、卸载、签名、macOS 公证与 Gatekeeper。对照[功能清单](#按功能核对)复验 Android、HarmonyOS 和免配置 USB iOS，记录真机及断连恢复结果。核对发布渠道、更新元数据和 blockmap 与最终签名成品一致。
 - [ ] **合入与登记。** 按[贡献指南](../../CONTRIBUTING.md)记录最终提交的独立复审和 CI 结果。通过后合入，按摘要核对发布附件，登记首个完成切换的版本及其证据。

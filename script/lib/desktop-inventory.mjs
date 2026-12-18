@@ -22,6 +22,7 @@ function checkPath(file) {
 function deployment(stage, lock) {
   const packages = new Map()
   const manifest = readJson(stage, 'package.json')
+  assert.ok(manifest.license === 'MIT' && lock[''].license === 'MIT', 'Desktop package license must match the MIT lock entry')
   assert.deepEqual(manifest.dependencies, lock[''].dependencies, 'Staged dependencies differ from lock')
   function visit(parent, pkg) {
     for (const name of Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies, ...pkg.peerDependencies }).sort()) {

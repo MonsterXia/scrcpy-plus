@@ -1,18 +1,18 @@
 # Scrcpy Plus
 
-**源码主许可为 [MIT](LICENSE)**，覆盖 Scrcpy Plus 自有部分。桌面组合应用仍按 [AGPL-3.0](LICENSES/AGPL-3.0.txt) 分发。详见[授权范围与第三方声明](NOTICE.md)。
+**[MIT](LICENSE)** 覆盖 Scrcpy Plus 源码和 [1.0.5 桌面候选版](docs/releases/1.0.5.md)中的自有部分。第三方材料和历史版本沿用各自条款。详见[授权范围与第三方声明](NOTICE.md)。
 
 当前 Plus 构建支持 Windows x64 和 macOS Apple Silicon（arm64）。不再支持 Intel Mac；已有 Intel 安装包仅作为历史发行附件保留。
 
 Scrcpy Plus 作为本项目的正式延续，仓库已迁移至 `MonsterXia/scrcpy-plus`，检查更新与问题反馈使用新地址。已有 Harmony 用户请手动安装 Plus，不提供自动配置迁移；已有 Plus 的配置与应用标识保持不变。保留全部发行历史，下方继承的鸿蒙文档描述历史版本。详见[迁移记录](docs/maintenance/scrcpy-plus-rename.md)。
 
-Scrcpy Plus 是基于 Scrcpy Harmony 改造的安卓、鸿蒙与 iOS 投屏工作台。当前开发版暂时停用无线 AirPlay 接收，USB iPhone 投屏及现行许可下的日常桌面打包继续可用。见[集成说明](docs/scrcpy-plus/integration.md)与[迁移清单](docs/maintenance/mit-migration.md)。
+Scrcpy Plus 是基于 Scrcpy Harmony 改造的安卓、鸿蒙与 iOS 投屏工作台。候选版支持 USB iPhone 投屏，无线 AirPlay 接收仍停用。见[集成说明](docs/scrcpy-plus/integration.md)与[迁移清单](docs/maintenance/mit-runbook.md)。
 
 开发分支的合并窗口保留每台设备的实时画面和操作。将一个或多个 APK 拖到安卓投屏画面（包括合并窗口中的安卓分栏），即可依次安装到对应设备。如果安装期间切换了安卓用户，应用会停止这一批安装并列出跳过的文件。在概览中选中安卓手机后，可管理应用、截图、使用终端和 Logcat、查看进程和布局，以及调试前台应用已开放的 WebView。鸿蒙和 USB iPhone 共用紧凑工具栏，iPhone 可从模式下拉框切换 ReplayKit 视频与 WDA 截图。见[投屏说明](docs/scrcpy-plus/integration.md)。
 
 Windows 和 macOS 开发版通过 USB 投屏 iPhone 时，共用 Xcode 27.2 构建的 WDA Runner。安装新版 Runner 需要 **iOS 17.0 或更高版本**，通过 USB 自动启动需要 **iOS 17.4 或更高版本**。ReplayKit 视频、截图和控制都需要运行中的 WDA。USB 设备发现和概览读取不依赖 WDA。更新桌面端前请阅读[升级说明](docs/scrcpy-plus/ios-usb-wda.md#系统要求与升级)。
 
-Scrcpy Plus 支持在应用内使用 Apple ID 签名安装 WDA，并在应用运行且手机连接时自动续签。此前已验证 iPhone 13 的视频、输入、重连和 [macOS 应用内准备与续签](docs/maintenance/ios-desktop-provisioning.md)。新版 Runner 尚待真机复验。
+Scrcpy Plus 支持在应用内使用 Apple ID 签名安装 WDA，并在应用运行且手机连接时自动续签。此前已验证 iPhone 13 的视频、输入、重连和 [macOS 应用内准备与续签](docs/maintenance/ios-desktop-provisioning.md)。新版 Runner 已在开发构建中通过[真机转屏和重连测试](docs/maintenance/device-regression-2026-12-17.md#iphone-投屏专项)，正式发行包仍待复验。
 
 开发版自动化已提供共享本地服务、独立 Node CLI 与 [MCP stdio](docs/scrcpy-plus/automation/mcp.md)，支持会话、截图、输入、投屏窗口布局、Android 与 Harmony 工作区工具，以及 USB iOS 概览。参见[使用指南](docs/scrcpy-plus/automation/README.md)与 [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md)。本机模拟流程通过，真机自动化及 Windows 自动化端到端验收仍待完成。
 
@@ -177,7 +177,7 @@ npm run pack -- --no-publish
 
 ## 项目来源与维护
 
-本项目基于 [liriliri/echo](https://github.com/liriliri/echo)，由 MonsterXia 独立维护，保留原作者 surunzi 的署名与上游提交历史。
+本项目起源于 surunzi 的 [liriliri/echo](https://github.com/liriliri/echo)，上游采用 [AGPL-3.0](LICENSES/AGPL-3.0.txt)。MonsterXia 独立维护 Scrcpy Plus，保留原作者署名与上游提交历史。
 
 [MIT 许可](LICENSE)覆盖本项目有权授权的代码、测试、构建脚本和文档，包括独立 CLI/MCP 实现、iOS 签名器主包及 [Zzzzzzzjk 在 #87 和 #109 中的原创贡献](docs/maintenance/external-contributions.md)。[图标母版、正式图标、预览和截图](docs/maintenance/image-provenance.md)中的自有部分也适用 MIT。该许可不授予商标权。
 

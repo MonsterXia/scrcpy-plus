@@ -2,7 +2,7 @@
   "name": "scrcpy-plus",
   "productName": "Scrcpy Plus",
   "appId": "io.scrcpyplus.desktop",
-  "version": "1.0.5-dev.7",
+  "version": "1.0.5",
   "description": "Android, HarmonyOS and iOS device mirroring",
   "main": "dist/main/index.js",
   "engines": {
@@ -75,7 +75,7 @@
   "contributors": [
     "MonsterXia"
   ],
-  "license": "AGPL-3.0",
+  "license": "MIT",
   "bugs": {
     "url": "https://github.com/MonsterXia/scrcpy-plus/issues"
   },

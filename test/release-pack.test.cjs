@@ -33,8 +33,8 @@ async function releasePack(argv, {
   env = {},
   platform = 'darwin',
   arch = 'arm64',
-  license = 'AGPL-3.0',
-  check = async () => assert.fail('unexpected MIT candidate check'),
+  license = manifest.license,
+  check = async () => assert.equal(license, 'MIT'),
   verify = async () => {},
   verifyIos = async () => {},
   verifyAndroid = async () => {},
@@ -229,7 +229,7 @@ test('non-arm64 Mac keeps its channel macro while Windows and Linux use latest',
     assert.equal(config.afterPack, undefined)
     assert.equal(config.linux, undefined)
     assert.equal(config.nsis.include, platform === 'win32' ? nsisInclude : undefined)
-    const expected = ['chdir', 'read manifest', 'harmonyMembers', 'verify']
+    const expected = ['chdir', 'read manifest', 'license', 'harmonyMembers', 'verify']
     expected.push(...(platform === 'win32' ? ['mkdtemp', 'prepare', 'build', 'remove'] : ['build']))
     assert.deepEqual(calls, expected)
   }
@@ -244,7 +244,7 @@ test('Windows removes the private templates when preparation or packing rejects'
       [operation]: async () => { throw failure },
     }), error => error === failure)
     assert.deepEqual(calls, [
-      'chdir', 'read manifest', 'harmonyMembers', 'verify', 'mkdtemp', 'prepare',
+      'chdir', 'read manifest', 'license', 'harmonyMembers', 'verify', 'mkdtemp', 'prepare',
       ...(operation === 'build' ? ['build'] : []), 'remove',
     ])
   }
@@ -256,7 +256,7 @@ test('resource verification failure stops dispatch and NSIS template preparation
     platform: 'win32', arch: 'x64', calls,
     verify: async () => { throw new Error('invalid staged resources') },
   }), /invalid staged resources/)
-  assert.deepEqual(calls, ['chdir', 'read manifest', 'harmonyMembers', 'verify'])
+  assert.deepEqual(calls, ['chdir', 'read manifest', 'license', 'harmonyMembers', 'verify'])
 })
 
 test('pack filters USB tests and keeps the prebuild for the packaging target', async () => {
@@ -327,20 +327,20 @@ test('release packaging requires Developer ID, notarization and DMG finalization
   assert.equal(publish, 'never')
 })
 
-test('MIT candidates and packages declaring MIT run the license check before packaging', async () => {
+test('ordinary and MIT candidate builds both preflight even a stale AGPL stage before packaging', async () => {
   for (const flags of [[], ['--no-publish']]) {
     const calls = []
     await assert.rejects(releasePack(['--mit-candidate', '--publish', ...flags], { calls }), /cannot be published/)
     assert.deepEqual(calls, ['chdir', 'read manifest'])
   }
-  for (const [args, license] of [[['--mit-candidate'], 'AGPL-3.0'], [[], 'MIT']]) {
+  for (const args of [['--mit-candidate'], []]) {
     const calls = []
     await assert.rejects(releasePack(args, {
-      license, calls, check: async () => { throw Error('restricted fixture') },
+      license: 'AGPL-3.0', calls, check: async () => { throw Error('restricted fixture') },
     }), /restricted fixture/)
     assert.deepEqual(calls, ['chdir', 'read manifest', 'license'])
     calls.length = 0
-    const { publish } = await releasePack(args, { license, calls, check: async () => {} })
+    const { publish } = await releasePack(args, { calls })
     assert.equal(publish, 'never')
     assert.deepEqual(calls, ['chdir', 'read manifest', 'license', 'harmonyMembers', 'verify', 'build'])
   }

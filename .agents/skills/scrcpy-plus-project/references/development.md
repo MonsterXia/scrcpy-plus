@@ -27,7 +27,7 @@ Test-Path resources/uitestkit_sdk
 
 根包的 npm overrides 用于开发和打包工具。`vendor/glob-legacy-api` 将 ASAR 与旧版 rimraf 的回调接口接到修复版 glob。Electron 原生模块重建使用支持 tar 8 流式 API 的 node-gyp，锁文件测试通过本地镜像验证空缓存下载和解包 Electron 头文件。修改解析规则后运行 `npm ci`、`npm audit`、`node --test test/desktop-production-lock.test.cjs` 和完整构建。发行清单省略这些开发期覆盖规则。
 
-桌面整体沿用 `LICENSES/AGPL-3.0.txt`。自有实现（含独立 CLI/MCP、iOS 签名器主包）及 [#87、#109 的原创贡献](../../../../docs/maintenance/external-contributions.md)采用 `LICENSES/MIT.txt`，详见[根许可](../../../../LICENSE)。发行流程用 `node script/check-cli-notices.mjs <tgz>` 复查实际上传包。桌面声明还包括 Android 服务端署名、鸿蒙原生材料及 WDA 许可，核对范围见[来源记录](../../../../docs/maintenance/mit-source-audit.md)。
+桌面候选版的自有部分采用 MIT，`stageDesktopPackage` 为完整构建与隔离检查复制 `LICENSES/MIT.txt`。随包声明单列 Echo 署名和 `LICENSES/AGPL-3.0.txt` 正文。自有实现（含独立 CLI/MCP、iOS 签名器主包）及 [#87、#109 的原创贡献](../../../../docs/maintenance/external-contributions.md)采用 `LICENSES/MIT.txt`，详见[根许可](../../../../LICENSE)。发行流程用 `node script/check-cli-notices.mjs <tgz>` 复查实际上传包。桌面声明还包括 Android 服务端署名、鸿蒙原生材料及 WDA 许可，核对范围见[来源记录](../../../../docs/maintenance/mit-source-audit.md)。
 
 iOS 签名器的 `src/main.rs` 分发请求，协议读写、请求解析、账号、会话、交互确认、签装和错误映射分别由同目录模块处理。预制助手的 `build-info.json` 保存主包、许可和本地依赖的输入摘要，复用前与工作区和附件对照。本地 Rust 依赖位于 `native/ios-sign/forks/`，各目录的 `UPSTREAM.md` 记录上游来源和本地改动。更新时核对 `cargo tree --locked -i rsa --manifest-path native/ios-sign/Cargo.toml`，验证签名器测试及离线重新链接。
 
@@ -76,7 +76,7 @@ npm start
 | --- | --- |
 | `npm run build:cli -- --metafile-dir dist/cli-audit` | 导出两个 bin 的 esbuild 输入图。`npm run check:automation-package` 核对 tgz 安装、许可与 stdio。追加 `-- --desktop-profile <已运行桌面的测试配置绝对路径>` 可通过两个安装后的 bin 比对服务状态。独立包构建通过 ESM 重导出替换指定的 Zod 格式，并为仅提供工具的 MCP 服务选择 Node shim，嵌套许可和旧客户端互通见[组件记录](../../../../docs/maintenance/cli-mcp-migration.md)。 |
 | `npm run build:backends` | 从源码构建 Android 设备端服务，刷新资源哈希。无线 AirPlay 已临时停用。CI 的可选 `verify_dev5_upgrade` 检查旧接收器在 NSIS 同目录升级及 DMG 整包替换后的清理。 |
-| `npm run pack:mit -- --no-publish` | 对 `npm run build` 生成的 dist 检查桌面许可、AirPlay、暂存 iOS 签名器和 USB 流库的根包声明，并从 USB 助手清单与实际暂存文件、目录名识别已知阻断项，通过后才调用封装器。完整验收还须解包同源的两平台成品和 CLI。 |
+| `npm run pack:mit -- --no-publish` | 候选命令禁止 `--publish`。它和普通 `pack` 都对 `npm run build` 生成的 dist 检查桌面许可、AirPlay、暂存 iOS 签名器和 USB 流库的根包声明，并从 USB 助手清单与实际暂存文件、目录名识别已知阻断项，通过后才调用封装器。完整验收还须解包同源的两平台成品和 CLI。 |
 | `npm run build:vendor` | 从本仓源码编译 HDC/Licia/Luna；不联网、不运行上游安装脚本；不等于完整类型检查 |
 | `npm test` | 预先编译本地包，执行 `test/*.test.cjs` 应用回归，再运行 Licia 生产和隔离 fallback 两种 Node 测试模式 |
 | `npm run test:licia -- cloneDeep` | 预先编译本地包，再运行指定 Licia 模块测试；省略模块名运行全部可用 Node 测试 |
@@ -169,7 +169,7 @@ Windows 菜单状态回归：完整 build 后运行 `node script/check-beta-menu
 
 `.github/workflows/ci.yml` 依据整个 PR 或 `master` push 的差异选择检查。仅命中[文档路径清单](../../../../script/check-ci-docs.sh)时执行轻量文档检查，跳过应用验证。文档检查失败会使必需的 `test` 失败。其他普通 PR 运行 `npm test`，其他 `master` push 和手动 CI 运行单测和 lint。范围及打包输入例外见[构建指南](../../../../docs/build-guide.md)。
 
-同仓库的发包预备 PR 使用 `codex/release-<版本>` 分支，例如 `codex/release-1.0.6-dev.0`。包含版本或其他非文档变更时，该 PR 还会构建 unsigned iOS WDA，并运行 `windows-package` 和 `macos-package-arm64` 安装启动检查。发布证据归档使用 `codex/release-<版本>-evidence`。该分支、`-operations` 发布操作分支及 fork PR 均按普通 PR 处理。四项必需检查保留固定名称，未启用的任务由 Actions 报告为跳过。出包前确认预备 PR 最新提交的两项打包检查实际通过。
+同仓库的发包预备 PR 使用 `codex/release-<版本>` 分支，例如 `codex/release-1.0.6-dev.0`。包含版本或其他非文档变更时，该 PR 还会构建 unsigned iOS WDA，并通过 `pack:mit -- --no-publish` 运行 `windows-package` 和 `macos-package-arm64` 安装启动检查。macOS 同时核对独立 CLI/MCP 的实际 tgz。发布证据归档使用 `codex/release-<版本>-evidence`。该分支、`-operations` 发布操作分支及 fork PR 均按普通 PR 处理。四项必需检查保留固定名称，未启用的任务由 Actions 报告为跳过。出包前确认预备 PR 最新提交的两项打包检查实际通过。
 
 排查历史 dev.5 升级问题时，可通过手动 CI 显式开启 `verify_dev5_upgrade` 运行打包和升级检查。
 
@@ -255,7 +255,7 @@ M0-3 的 `.github/workflows/update-acceptance.yml` 是固定版本的实际更�
 
 商店探针使用 `script/lib/live-probe-lifecycle.mjs` 管理验证截止和资源归属：超时后不再推进验证，等待晚到资源后逆序清理；应用关闭必须确认子进程退出，强杀或清理失败均不能报告通过。120 秒为验证阶段预算，总运行时间还包括有限的启动等待与清理。最终报告在清理后写入，`test/live-probe-lifecycle.test.cjs` 覆盖这些失败边界。
 
-macOS 无证书开发包可运行 `npm run pack -- --no-publish --adhoc-sign`，显式重建包签名；发包预备 PR 的打包检查使用该参数，Release Build 禁止此参数。`check-macos-install.mjs` 对从 DMG 复制的应用执行 deep/strict codesign 验证，失败阻止打包验收。它仍不代表 Developer ID、公证或 Gatekeeper 放行。
+macOS 无证书开发包可运行 `npm run pack:mit -- --no-publish --adhoc-sign` 重建临时签名。发包预备 PR 的打包检查使用此命令。Release Build 禁止临时签名。`check-macos-install.mjs` 对从 DMG 复制的应用执行 deep/strict codesign 验证，失败阻止打包验收。它仍不代表 Developer ID、公证或 Gatekeeper 放行。
 
 本机正式分发可使用钥匙串中的 Developer ID Application 身份，通过 `CSC_NAME` 指定团队部分、`APPLE_KEYCHAIN_PROFILE` 指定已验证的 notarytool profile，并设置 `APPLE_TEAM_ID`，再运行 `npm run pack -- --no-publish --release`，不追加 `--adhoc-sign`。证书/私钥和公证凭据不进入仓库。打包成功仍须核对 Developer ID、stapler 和 Gatekeeper，并验证最终 DMG 中的 app；操作与证据见 [macOS 分发签名](../../../../docs/maintenance/macos-distribution-signing.md)。
 

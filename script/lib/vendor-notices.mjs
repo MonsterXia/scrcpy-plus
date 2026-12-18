@@ -3,10 +3,9 @@ import path from 'node:path'
 
 export async function vendorNotices(root, inventory, groups) {
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'vendor/manifest.json'), 'utf8'))
-  const sections = ['Scrcpy Harmony — third-party source notices\n\nLocal modifications do not replace upstream authorship or licenses.']
-  sections.push('Scrcpy Plus is based on Echo by surunzi (AGPL-3.0).\n' +
-    'Upstream commit: https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b\n' +
-    'The desktop WebView panel was reimplemented against its existing interface and behavior. The desktop distribution remains under AGPL-3.0 and retains the above historical attribution.')
+  const sections = ['Scrcpy Plus desktop application — MIT\n' +
+    'The accompanying LICENSE covers original Scrcpy Plus work. Third-party materials retain their own terms.\n' +
+    'Earlier releases retain the licenses distributed with them.']
   sections.push('Scrcpy Plus shared Electron preload, window manager, locale, logging, platform and appearance preferences\n' +
     'Scrcpy Plus shared startup and main utilities (src/share/main/index.ts, src/share/main/lib/util.ts)\n' +
     'Scrcpy Plus application updates and window resize handling (src/share/main/lib/updater.ts, src/share/renderer/lib/hooks.ts)\n' +
@@ -112,6 +111,10 @@ export async function vendorNotices(root, inventory, groups) {
     'Original contributions by Zzzzzzzjk (MonsterXia/scrcpy-plus #87 and #109) are licensed under MIT.\n' +
     'Third-party materials in these pull requests retain their own terms.\n\n' +
     await fs.readFile(path.join(root, 'LICENSES/MIT.txt'), 'utf8'))
+  sections.push('Historical attribution — Echo by surunzi (AGPL-3.0)\n' +
+    'Upstream commit: https://github.com/liriliri/echo/commit/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b\n' +
+    'Scrcpy Plus originated from Echo. The following license applies to that upstream project.\n\n' +
+    await fs.readFile(path.join(root, 'LICENSES/AGPL-3.0.txt'), 'utf8'))
   for (const source of manifest.sharedSources) {
     const prefix = source.scope === 'historical' ? 'Historical attribution for retired material: ' : ''
     sections.push(`${prefix}${source.path}\n${source.repository}\nSource commit: ${source.commit}\n${source.license}`)

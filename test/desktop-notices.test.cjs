@@ -43,7 +43,7 @@ async function fixture(t) {
   ]) write(file, fs.readFileSync(file))
   write('vendor/manifest.json', { packages: [], sharedSources: [] })
   write('vendor/tango/SOURCE.json', { packages: [] })
-  const manifest = { name: 'demo', version: '1.0.0', dependencies: { outside: '1.0.0' }, devDependencies: { electron: '45.0.0' } }
+  const manifest = { name: 'demo', version: '1.0.0', license: 'MIT', dependencies: { outside: '1.0.0' }, devDependencies: { electron: '45.0.0' } }
   const packages = { '': manifest, 'node_modules/vite': { version } }
   function moduleAt(directory, name, revision, text, dependencies = {}) {
     const pkg = { name, version: revision, license: 'MIT', dependencies, type: 'module', main: 'index.js', sideEffects: false }
@@ -77,7 +77,7 @@ async function fixture(t) {
   write('package.json', manifest)
   write('package-lock.json', { packages })
   write('dist/package.json', manifest)
-  write('dist/LICENSE', read('LICENSES/AGPL-3.0.txt'))
+  write('dist/LICENSE', read('LICENSES/MIT.txt'))
   for (const entry of ['main', 'preload', 'renderer']) {
     await build({
       root, configFile: false, logLevel: 'silent', publicDir: false,
@@ -225,6 +225,12 @@ test('independent CLI rejects incomplete notices even when ASAR and staged copie
   await f.pack(f.text)
   const valid = run()
   assert.equal(valid.status, 0, valid.stderr)
+  f.write('dist/LICENSE', f.read('LICENSES/AGPL-3.0.txt'))
+  await f.pack(f.text)
+  const stale = run()
+  assert.notEqual(stale.status, 0)
+  assert.match(stale.stderr, /Staged desktop LICENSE must match MIT/)
+  f.write('dist/LICENSE', f.read('LICENSES/MIT.txt'))
   const incomplete = f.text.split(separator).filter(part => !part.startsWith('preload-only ')).join(separator)
   await f.pack(incomplete)
   const different = run()
@@ -237,6 +243,11 @@ test('independent CLI rejects incomplete notices even when ASAR and staged copie
     [f.text.replace('Independent styles', ''), /linked 3.0.0.*widget.css/],
     [f.text.replace('Final line.', ''), /changed original LICENSE/],
     [f.text.replace('Zzzzzzzjk', ''), /Missing Scrcpy Plus MIT credit/],
+    [f.text.replace('Scrcpy Plus desktop application — MIT', 'Scrcpy Plus desktop application — AGPL-3.0'), /Desktop license notice/],
+    [f.text.replace('original Scrcpy Plus work', 'all bundled components'), /Desktop license notice/],
+    [f.text + '\nThe desktop distribution remains under AGPL-3.0.', /Desktop license notice/],
+    [f.text.replace('Echo by surunzi', 'Echo'), /Echo attribution/],
+    [f.text.replace(f.read('LICENSES/AGPL-3.0.txt'), ''), /Echo attribution/],
     [f.text.replace('src/main/lib/updaterLazy.ts', ''), /Missing Scrcpy Plus MIT credit/],
     [f.text.replace('extract and ship this agent', ''), /scope for Hypium/],
     [f.text.replace(/The Scrcpy Plus maintainer .*this agent.*/, '$&\nPermission to redistribute this build and copy it to devices remains unverified.'), /scope for Hypium/],

@@ -1,18 +1,18 @@
 # Scrcpy Plus
 
-**Source license · [MIT](LICENSE)** for original Scrcpy Plus work. The combined desktop application remains under [AGPL-3.0](LICENSES/AGPL-3.0.txt). See [license scope and third-party notices](NOTICE.md).
+**[MIT](LICENSE)** covers original Scrcpy Plus work in the source and [1.0.5 desktop candidate](docs/releases/1.0.5.md). Third-party materials and earlier releases retain their own terms. See [license scope and third-party notices](NOTICE.md).
 
 Current Plus builds support Windows x64 and macOS Apple Silicon (arm64). Intel Macs are no longer supported; existing Intel release artifacts are historical.
 
 Scrcpy Plus is the continuation of this project, now hosted at `MonsterXia/scrcpy-plus`. Update checks and issue links use the new repository. Existing Harmony users should manually install Plus; no automatic settings migration is provided. Existing Plus settings and application identity remain unchanged. Release history is preserved; the inherited Harmony documentation below describes historical versions. See the [migration record](docs/maintenance/scrcpy-plus-rename.md).
 
-Scrcpy Plus is an Android, HarmonyOS and iOS mirroring workbench based on Scrcpy Harmony. This development version temporarily disables wireless AirPlay reception. USB iPhone mirroring and daily desktop packaging continue under the current license. See the [integration guide](docs/scrcpy-plus/integration.md) and [migration inventory](docs/maintenance/mit-migration.md).
+Scrcpy Plus is an Android, HarmonyOS and iOS mirroring workbench based on Scrcpy Harmony. This candidate supports USB iPhone mirroring and keeps wireless AirPlay reception disabled. See the [integration guide](docs/scrcpy-plus/integration.md) and [migration checklist](docs/maintenance/mit-runbook.md).
 
 In the development branch, merged mirrors keep each device’s live view and controls. Drop one or more APK files onto an Android mirror or its pane in a merged window to install them on that device. If the active Android user changes during a batch, installation stops and the remaining files are listed as skipped. Select an Android phone in Overview to manage apps, capture screenshots, use a shell or Logcat, inspect processes and UI layouts, and debug WebViews enabled by the foreground app. The HarmonyOS and USB iPhone panes share a compact toolbar. The iPhone mode picker switches between ReplayKit video and WDA screenshots. See the [mirroring guide](docs/scrcpy-plus/integration.md).
 
 **USB iPhone mirroring in development builds** uses the same WDA Runner on Windows and macOS. Installing the Runner built with Xcode 27.2 requires **iOS 17.0 or later**. Starting it automatically over USB requires **iOS 17.4 or later**. ReplayKit video, screenshots and input all require WDA to be running. USB discovery and device overview work independently of WDA. Read the [upgrade notes](docs/scrcpy-plus/ios-usb-wda.md#系统要求与升级) before updating the desktop app.
 
-Scrcpy Plus can sign and install WDA with your Apple ID and renew it while the app is running and the iPhone is connected. Earlier tests covered video, input and reconnection on an iPhone 13 and [in-app setup and renewal on macOS](docs/maintenance/ios-desktop-provisioning.md). Physical-device testing of the new Runner is pending.
+Scrcpy Plus can sign and install WDA with your Apple ID and renew it while the app is running and the iPhone is connected. Earlier tests covered video, input and reconnection on an iPhone 13 and [in-app setup and renewal on macOS](docs/maintenance/ios-desktop-provisioning.md). The updated Runner passed [rotation and reconnection tests](docs/maintenance/device-regression-2026-12-17.md#iphone-投屏专项) on a development build. Final release testing is pending.
 
 Development automation: the shared local service, standalone Node CLI and [MCP stdio adapter](docs/scrcpy-plus/automation/mcp.md) expose sessions, screenshots, input, mirror window layouts, Android and Harmony workspace tools, and USB iOS overview. See the [automation guide](docs/scrcpy-plus/automation/README.md) and [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md). Local simulated workflows pass; physical-device automation and Windows automation end-to-end acceptance remain pending.
 
@@ -177,7 +177,7 @@ See the [build guide](docs/build-guide.md) for a clean checkout, Windows shell c
 
 ## Origins and maintenance
 
-Scrcpy Plus is based on [liriliri/echo](https://github.com/liriliri/echo) by surunzi. MonsterXia maintains it independently and preserves the upstream history.
+Scrcpy Plus originated from [liriliri/echo](https://github.com/liriliri/echo) by surunzi, licensed under [AGPL-3.0](LICENSES/AGPL-3.0.txt). MonsterXia maintains Scrcpy Plus independently and preserves the upstream history.
 
 The [MIT License](LICENSE) covers the project's own code, tests, build scripts and documentation, including the standalone CLI/MCP implementation, the iOS signer crate and [Zzzzzzzjk’s original contributions in #87 and #109](docs/maintenance/external-contributions.md). It also covers the project's own [icon design, artwork and original parts of previews and screenshots](docs/maintenance/image-provenance.md). No trademark rights are granted.
 
