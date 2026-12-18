@@ -26,10 +26,18 @@ function interruptHarmony(key: string) {
 
 function checkUniqueKeys(keys: string[]) {
   const seen = new Set<string>()
+  const duplicates = new Set<string>()
   for (const key of keys) {
-    if (seen.has(key)) interruptHarmony(key)
+    if (seen.has(key)) duplicates.add(key)
     seen.add(key)
   }
+  if (duplicates.size) {
+    for (const key of duplicates) interruptHarmony(key)
+    for (const session of screencast.listSessions()) {
+      if (session.state === 'waiting' && duplicates.has(session.deviceKey)) screencast.reconcileConnection(session.deviceKey)
+    }
+  }
+  return duplicates
 }
 
 function reconcileHarmony(snapshot?: HarmonySnapshot) {
@@ -154,14 +162,17 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
     interruptHarmony(key)
     if (screencast.listSessions().some(s => s.deviceKey === key)) screencast.reconcileConnection(key)
   })
+  // A parameter probe publishes its list before the (possibly slow) param get.
+  // Reject ambiguous keys immediately, including while a prior scan waits.
+  deviceEvents.on('targets', checkUniqueKeys)
   deviceEvents.on('trackerSnapshot', (keys: string[]) => {
-    checkUniqueKeys(keys)
+    const duplicates = checkUniqueKeys(keys)
     let probe = false
     for (const session of screencast.listSessions()) {
       if (session.state !== 'waiting') continue
       const key = session.deviceKey
-      const index = keys.indexOf(key)
-      if (index === -1 || index !== keys.lastIndexOf(key)) {
+      if (duplicates.has(key)) continue
+      if (!keys.includes(key)) {
         // An earlier parameter request may finish after this ambiguous poll.
         interruptHarmony(key)
         screencast.reconcileConnection(key)

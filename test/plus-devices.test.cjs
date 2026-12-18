@@ -1384,9 +1384,8 @@ async function harmonyStopFixture(t) {
   const deviceEvents = new EventEmitter()
   const capture = screencastMain()
   const android = Promise.withResolvers()
-  const parameters = Promise.withResolvers()
   const phone = { key: 'synthetic-target', platform: 'harmony', name: 'Test', model: 'original', state: 'ready', connectionGeneration: 1 }
-  let current = phone, reads = 0, writes = 0, pending
+  let current = phone, reads = 0, writes = 0, pending, nextList
   const api = load('src/main/lib/devices/index.ts', {
     electron: { app: { on() {} } },
     'share/main/lib/util': { handleEvent() {} },
@@ -1394,9 +1393,15 @@ async function harmonyStopFixture(t) {
       deviceEvents,
       async getHarmonyTargetSnapshot() {
         const target = current
+        const list = nextList
+        nextList = undefined
         reads++
-        if (target !== phone) await parameters.promise
-        return { targets: [target], isCurrent: () => true, ownsTarget: () => target === current }
+        const targets = Array(list?.count ?? 1).fill(target)
+        // HDC publishes the list before the parameter requests finish.
+        await Promise.resolve()
+        deviceEvents.emit('targets', targets.map(item => item.key))
+        if (list) await list.parameters.promise
+        return { targets, isCurrent: () => true, ownsTarget: () => target === current }
       },
     },
     './android': { discoverAndroid: () => android.promise },
@@ -1422,7 +1427,20 @@ async function harmonyStopFixture(t) {
       deviceEvents.emit('remove', phone.key)
       current = { ...phone, model, connectionGeneration: 2 }
     },
-    snapshot: count => deviceEvents.emit('trackerSnapshot', Array(count).fill(phone.key)),
+    delayParameters(count) {
+      const parameters = Promise.withResolvers()
+      nextList = { count, parameters }
+      t.after(() => parameters.resolve())
+      return async () => {
+        parameters.resolve()
+        await flush()
+      }
+    },
+    async snapshot(count) {
+      deviceEvents.emit('trackerSnapshot', Array(count).fill(phone.key))
+      await flush()
+      return capture.listSessions()[0]?.state
+    },
     async stop() {
       pending = handlers['apps.stop']({ device: phone.key, bundle: 'me.demo' },
         { clientId: 'test', deadline: Date.now() + 5000, signal: new AbortController().signal })
@@ -1430,8 +1448,6 @@ async function harmonyStopFixture(t) {
       assert.equal(reads, 1)
     },
     async verifyBlocked(expectedReads) {
-      parameters.resolve()
-      await flush()
       android.resolve({ targets: [] })
       await assert.rejects(pending, { code: 'NOT_FOUND', outcome: 'not-started' })
       assert.equal(reads, expectedReads)
@@ -1445,21 +1461,35 @@ test('apps.stop cannot follow a tracker probe to a different Harmony model while
   const f = await harmonyStopFixture(t)
   await f.stop()
   f.reconnect('replacement')
-  f.snapshot(1)
+  await f.snapshot(1)
   await f.verifyBlocked(2)
 })
 
 test('apps.stop rejects a duplicate tracker key during replacement Harmony parameter discovery', async t => {
   const f = await harmonyStopFixture(t)
   f.reconnect()
+  const finish = f.delayParameters(1)
   await f.stop()
-  f.snapshot(2)
+  await f.snapshot(2)
+  await finish()
   await f.verifyBlocked(1)
 })
 
 test('apps.stop rejects a duplicate tracker key after Harmony discovery while Android is pending', async t => {
   const f = await harmonyStopFixture(t)
   await f.stop()
-  f.snapshot(2)
+  await f.snapshot(2)
   await f.verifyBlocked(1)
+})
+
+test('apps.stop rejects a duplicate HDC list before the tracker probe finishes reading parameters', async t => {
+  const f = await harmonyStopFixture(t)
+  f.reconnect()
+  await f.stop()
+  const finishProbe = f.delayParameters(2)
+  assert.equal(await f.snapshot(1), 'waiting')
+  await f.verifyBlocked(2)
+  await finishProbe()
+  assert.equal(await f.snapshot(1), 'waiting', 'duplicate list resets the previous ready observation')
+  assert.equal(await f.snapshot(1), 'starting')
 })
