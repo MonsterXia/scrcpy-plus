@@ -588,49 +588,163 @@ test('iPhone input checks focus and exact content even for same-length substitut
   await assert.rejects(run('blur'), /focused/)
 })
 
-test('Harmony reconnect needs consecutive absences, a stopped old session and uninterrupted peers', async t => {
+async function replugFixture(t, change = () => {}) {
   const { replugHarmony } = await load('scenarios')
+  const { targets, check } = await load('config')
+  const { Device } = await load('device')
   t.mock.method(console, 'log', () => {}) // Do not prompt for a real USB change in this test.
-  const peer = { lease: { sessionId: 'peer' } }
+  const [target] = targets(config, ['harmony'])
+  const peers = ['android', 'ios'].map(platform => ({
+    platform, device: config.devices[platform], lease: { sessionId: platform },
+  }))
   const calls = []
-  const desktop = { async checkJpeg() { calls.push('JPEG') } }
-  const target = { key: 'three', state: 'ready' }
-  let poll = 0
-  let sequence = 0
-  let peerRunning = false
-  let discoveryFailed = false
-  const phone = {
-    platform: 'harmony', device: target.key, lease: { sessionId: 'old' },
-    client: {
-      async cli(op) {
-        if (op === 'devices.list') {
-          poll++
-          return { devices: [2, 4, 5].includes(poll) ? [] : [target], errors: discoveryFailed ? [{ platform: 'harmony' }] : [] }
-        }
-        assert.equal(op, 'sessions.list')
-        return [
-          { sessionId: 'peer', state: peerRunning ? 'running' : 'stopped' },
-          { sessionId: 'old', state: poll === 6 ? 'running' : 'stopped' },
-        ]
-      },
-      async sameInstance() { calls.push('same instance') },
-    },
-    async release() { calls.push('release ' + poll) },
-    async layout() { return { taps: 7 } },
-    async start() { calls.push('start'); this.lease = { sessionId: 'new' } },
-    async frame() { return { sequence: ++sequence } },
-    async tap(name) { calls.push(name); return { taps: 8 } },
+  const reads = []
+  let now = 0, sequence = 0
+  const state = {
+    target: { ...target, state: 'ready', connectionGeneration: 1 },
+    old: { deviceKey: target.key, sessionId: 'old', state: 'stopped' },
+    peers: peers.map(d => ({ deviceKey: d.device, sessionId: d.lease.sessionId, state: 'running', revision: 2 })),
+    info: { label: 'SP Check', bundleName: target.bundle, versionName: '1.0.1', mainAbility: 'EntryAbility' },
+    pid: 91, poll: 0, taps: 7,
   }
-  const run = () => replugHarmony([phone, peer], desktop)
-  await assert.rejects(run(), /Other mirror interrupted/)
-  peerRunning = true
-  discoveryFailed = true
-  await assert.rejects(run(), /Cannot prove Harmony disconnection/)
-  discoveryFailed = false
-  poll = 0
-  await run()
-  assert.deepEqual(calls, ['JPEG', 'JPEG', 'JPEG', 'same instance', 'release 7', 'start', 'Tap 7'])
-  assert.equal(sequence, 2)
+  const client = {
+    async sameInstance() { calls.push('same instance') },
+    async cli(op, args) {
+      if (op === 'devices.list') {
+        state.poll++
+        state.devices = [2, 4, 5].includes(state.poll) ? [] : [state.target]
+        state.errors = []
+        change(state)
+        return state
+      }
+      if (op === 'sessions.list') return [state.old, ...state.peers]
+      if (op === 'sessions.start') {
+        calls.push('start')
+        return { sessionId: 'new', leaseId: 'ours', deviceKey: target.key, created: true }
+      }
+      if (op === 'sessions.wait') return { state: 'running', deviceKey: target.key }
+      if (op === 'apps.info') return state.info
+      if (op === 'apps.top') return { name: target.bundle, pid: state.pid }
+      if (op === 'input.tap') {
+        calls.push('Tap ' + state.taps++)
+        assert.deepEqual(args, { session: 'new', frame: 'frame-3', x: 45, y: 20 })
+        return { observationToken: 'after-tap' }
+      }
+      assert.equal(op, 'layout.dump')
+      reads.push(now)
+      if (state.failure) check(false, state.failure)
+      const title = state.obscured ? 'USB' : target.title
+      return { bytes: '<root bounds="[0,0][100,200]" text="' + title +
+        '"><button bounds="[0,0][90,40]" text="Tap ' + state.taps + '"/></root>' }
+    },
+  }
+  const desktop = { async checkJpeg() { calls.push('JPEG') } }
+  const phone = Object.assign(new Device(target, [], client), {
+    lease: { sessionId: 'old' }, installed: '1.0.1', pid: state.pid,
+    async release() { calls.push('release'); state.releaseReads = reads.length; this.lease = undefined },
+    async frame() { return { sequence: ++sequence, frameId: 'frame-' + sequence, width: 100, height: 200 } },
+  })
+  const clock = { now: () => now, wait: async ms => { now += ms } }
+  return { phone, calls, reads, state, run: () => replugHarmony([phone, ...peers], desktop, clock) }
+}
+
+test('Harmony replug waits for two absences, stopped old session and stable USB mode before two fixture reads', async t => {
+  const f = await replugFixture(t, s => {
+    s.old.state = s.poll === 6 ? 'running' : 'stopped'
+    // The USB picker can cover the app despite an unchanged foreground PID.
+    s.obscured = s.poll < 17
+    if (s.poll === 17) s.devices = []
+    if (s.poll === 19) s.target.connectionGeneration++
+  })
+  await f.run()
+  assert.equal(f.state.releaseReads, 3) // covered once, then visible twice
+  assert.ok(f.reads[0] >= 6 * 650 + 5000)
+  assert.ok(f.reads[1] >= 18 * 650 + 5000)
+  assert.ok(f.reads[2] > f.reads[1])
+  assert.equal(f.calls.filter(c => c === 'JPEG').length, 2)
+  assert.deepEqual(f.calls.filter(c => !['JPEG', 'same instance'].includes(c)), ['release', 'start', 'Tap 7'])
+})
+
+test('transient Harmony reads restart the stability window without replaying writes', async t => {
+  const f = await replugFixture(t, s => {
+    s.failure = s.poll === 15 ? 'layout.dump failed (UNAVAILABLE)' : undefined
+  })
+  await f.run()
+  assert.ok(f.reads[2] >= f.reads[1] + 5000)
+  assert.equal(f.calls.filter(c => c === 'start').length, 1)
+})
+
+for (const [reason, change] of [
+  [/Cannot prove Harmony disconnection/, s => { s.errors = [{ platform: 'harmony' }] }],
+  [/ambiguous/i, s => { s.devices.push(s.target) }],
+  [/Other mirror interrupted/, s => { s.peers[0].state = 'stopped' }],
+  [/restarted/, s => { s.pid++ }],
+  [/identity changed/, s => { s.info.versionName = '2.0.0' }],
+  [/Wrong foreground fixture/, s => { s.obscured = true }],
+  [/inspect state/, s => { s.failure = 'layout.dump failed (TIMEOUT) — inspect state before another run' }],
+  [/Timed out/, s => { s.devices = [s.target] }],
+  [/old mirror shutdown/, s => { s.old.state = 'running' }],
+  [/connection changed/, s => { if (s.releaseReads) s.target.connectionGeneration++ }],
+]) {
+  test('Harmony replug refuses an unsafe restart ' + reason, async t => {
+    const f = await replugFixture(t, change)
+    await assert.rejects(f.run(), reason)
+    assert.ok(!f.calls.includes('start'))
+    assert.ok(!f.calls.includes('Tap 7'))
+  })
+}
+
+test('Harmony replug catches a peer that returned to running between polls', async t => {
+  const f = await replugFixture(t, s => { if (s.poll === 11) s.peers[1].revision += 2 })
+  await assert.rejects(f.run(), /Other mirror interrupted/)
+  assert.ok(!f.calls.includes('release'))
+})
+
+test('Harmony replug checks peers again after acquiring the new mirror before sending input', async t => {
+  const f = await replugFixture(t)
+  const start = f.phone.start.bind(f.phone)
+  f.phone.start = async generation => { await start(generation); f.state.peers[0].state = 'stopped' }
+  await assert.rejects(f.run(), /Other mirror interrupted/)
+  assert.ok(!f.calls.includes('Tap 7'))
+})
+
+for (const phase of ['start', 'frame', 'tap frame', 'final foreground check']) {
+  test('Harmony replug aborts without input when the connection changes during ' + phase, async t => {
+    const f = await replugFixture(t)
+    const start = f.phone.start.bind(f.phone)
+    const frame = f.phone.frame.bind(f.phone)
+    f.phone.start = async generation => {
+      await start(generation)
+      if (phase === 'start') f.state.target.connectionGeneration++
+    }
+    f.phone.frame = async () => {
+      assert.notEqual(phase, 'start', 'Must reject a changed generation before taking frames')
+      const result = await frame()
+      if ((phase === 'frame' && result.sequence === 2) || (phase === 'tap frame' && result.sequence === 3)) {
+        f.state.target.connectionGeneration++
+      }
+      if (phase === 'final foreground check' && result.sequence === 3) {
+        const foreground = f.phone.foreground.bind(f.phone)
+        f.phone.foreground = async () => { await foreground(); f.state.target.connectionGeneration++ }
+      }
+      return result
+    }
+    await assert.rejects(f.run(), /connection changed/)
+    assert.equal(f.calls.filter(c => c === 'start').length, 1)
+    assert.equal(f.phone.lease.sessionId, 'new', 'Keep the owned session for cleanup')
+    assert.equal(f.state.taps, 7)
+  })
+}
+
+test('Harmony replug never replays an unconfirmed release or a lost start', async t => {
+  for (const operation of ['release', 'start']) {
+    const f = await replugFixture(t)
+    let attempts = 0
+    f.phone[operation] = async () => { attempts++; throw Error('unconfirmed') }
+    await assert.rejects(f.run(), /unconfirmed/)
+    assert.equal(attempts, 1)
+    assert.ok(!f.calls.includes('Tap 7'))
+  }
 })
 
 test('an unconfirmed rotation does not trigger an automatic input retry', async () => {

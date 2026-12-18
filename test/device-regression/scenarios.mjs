@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { check } from './config.mjs'
 import { checkDom, until, webTargets } from './observations.mjs'
+import { VerificationError } from './result.mjs'
 
-export async function framesAndTap(phone) {
+export async function framesAndTap(phone, expectedGeneration) {
   const ui = await phone.layout()
   const first = await phone.frame()
   await until(async () => (await phone.frame()).sequence > first.sequence, 'new presented frame')
-  const updated = await phone.tap('Tap ' + ui.taps)
+  const updated = await phone.tap('Tap ' + ui.taps, { expectedGeneration })
   check(updated.taps === ui.taps + 1, 'Tap did not increment exactly once')
 }
 
@@ -123,32 +124,87 @@ export async function keyboard(phone) {
   }
 }
 
-export async function replugHarmony(devices, desktop) {
+// Only retry read failures expected during USB mode selection. A changed PID,
+// partial document, unknown outcome or failed identity check must still abort.
+function transientReplugRead(error) {
+  return error instanceof VerificationError && (
+    /^(apps\.top|layout\.dump) failed \((UNAVAILABLE|TIMEOUT|NOT_FOUND)\)$/.test(error.message) ||
+    ['Wrong foreground fixture or missing dimensions', 'Missing Tap counter',
+      'Timed out waiting for the original fixture in foreground'].includes(error.message))
+}
+
+async function waitForHarmony(phone, readSessions, { now = () => performance.now(), wait = delay }) {
+  const deadline = now() + 120000
+  let absent = 0, stable, lastFailure
+  for (; now() < deadline; await wait(650)) {
+    const { devices, errors } = await phone.client.cli('devices.list')
+    check(!errors.some(e => e.platform === 'harmony'), 'Cannot prove Harmony disconnection')
+    const matches = devices.filter(d => d.key === phone.device)
+    check(matches.length <= 1 && matches.every(d => d.platform === phone.platform), 'Ambiguous Harmony device')
+    const [target] = matches
+    const sessions = await readSessions()
+    const old = sessions.find(s => s.sessionId === phone.lease.sessionId && s.deviceKey === phone.device)
+    if (absent < 2) absent = target ? 0 : absent + 1
+    if (absent < 2 || target?.state !== 'ready' || old?.state !== 'stopped') {
+      stable = undefined
+      continue
+    }
+
+    // Picking a USB mode can re-enumerate the same key between two samples.
+    const generation = target.connectionGeneration
+    check(Number.isSafeInteger(generation), 'Missing Harmony connection generation')
+    if (stable?.generation !== generation) {
+      stable = { generation, since: now(), samples: 0, visible: 0 }
+    }
+    if (++stable.samples < 4 || now() - stable.since < 5000) continue
+    try {
+      // apps.top can still name SP Check while the USB picker covers it.
+      await phone.layout()
+    } catch (error) {
+      if (!transientReplugRead(error)) throw error
+      if (!lastFailure) console.log('Waiting for stable HDC and the original SP Check page.')
+      lastFailure = error
+      stable = undefined
+      continue
+    }
+    if (++stable.visible === 2 && now() < deadline) return generation
+  }
+  const detail = lastFailure ? ' (' + lastFailure.message + ')' : ''
+  check(false, 'Timed out waiting for HDC disconnect, stable reconnect and old mirror shutdown' + detail)
+}
+
+export async function replugHarmony(devices, desktop, clock = {}) {
   const phone = devices.find(d => d.platform === 'harmony')
   const { cli, sameInstance } = phone.client
-  await desktop.checkJpeg()
-  const previous = phone.lease.sessionId
-  console.log('Unplug only the Harmony test device for 8 seconds, reconnect and unlock it.')
-  // HDC discovery alone cannot identify the physical cause of an outage.
-  let absent = 0
-  await until(async () => {
-    const { devices: found, errors } = await cli('devices.list')
+  const peers = devices.filter(d => d !== phone)
+  const revisions = new Map()
+  const readSessions = async () => {
     const sessions = await cli('sessions.list')
-    check(!errors.some(e => e.platform === 'harmony'), 'Cannot prove Harmony disconnection')
-    for (const peer of devices.filter(d => d !== phone)) {
-      check(sessions.some(s => s.sessionId === peer.lease.sessionId && s.state === 'running'),
-        'Other mirror interrupted')
+    for (const peer of peers) {
+      const current = sessions.find(s => s.sessionId === peer.lease.sessionId && s.deviceKey === peer.device)
+      check(current?.state === 'running' && Number.isSafeInteger(current.revision) &&
+        (!revisions.has(peer) || revisions.get(peer) === current.revision), 'Other mirror interrupted')
+      revisions.set(peer, current.revision)
     }
-    const target = found.find(d => d.key === phone.device)
-    if (absent < 2) absent = target ? 0 : absent + 1
-    return absent >= 2 && target?.state === 'ready' &&
-      !sessions.some(s => s.sessionId === previous && s.state !== 'stopped')
-  }, 'HDC disconnect, reconnect and old mirror shutdown', 120000, 650)
+    return sessions
+  }
+  await desktop.checkJpeg()
+  await readSessions()
+  const previous = phone.lease.sessionId
+  console.log('Unplug only the Harmony test device for 8 seconds, reconnect, unlock and return to SP Check.')
+  const generation = await waitForHarmony(phone, readSessions, clock)
   await sameInstance()
+  await phone.requireIdle(previous)
+  await phone.identity()
   await phone.release()
-  await delay(1500)
   await phone.layout()
-  await phone.start()
+  await readSessions()
+  await phone.start(generation)
   check(phone.lease.sessionId !== previous, 'Expected a new mirror')
-  await framesAndTap(phone)
+  await phone.guard(generation)
+  await desktop.checkJpeg()
+  await readSessions()
+  await framesAndTap(phone, generation)
+  await sameInstance()
+  await readSessions()
 }

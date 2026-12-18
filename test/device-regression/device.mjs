@@ -66,9 +66,12 @@ export class Device {
     checkInventory(this.userApps, await this.packageCall('list', { userOnly: true }), this.bundle, installed)
   }
 
-  async guard() {
+  async guard(expectedGeneration) {
     await this.client.sameInstance()
-    selectedDevice(await this.cli('devices.list'), this.target)
+    const target = selectedDevice(await this.cli('devices.list'), this.target)
+    if (expectedGeneration !== undefined) {
+      check(target.connectionGeneration === expectedGeneration, 'Harmony connection changed during replug')
+    }
     if (this.platform === 'android') {
       check(await this.shell('am get-current-user') === this.user, 'Android user changed')
     }
@@ -177,8 +180,8 @@ export class Device {
     return layoutOf(this.target, result.bytes, this.size)
   }
 
-  async start() {
-    await this.guard()
+  async start(expectedGeneration) {
+    await this.guard(expectedGeneration)
     await this.foreground()
     check(!this.lease, 'Already acquired a mirror')
     this.lease = await this.call('sessions.start')
@@ -214,8 +217,10 @@ export class Device {
     return frameOf(await this.cli('screen.capture', args))
   }
 
-  async input(operation, args, { rotation = false, channel = 'cli', waitForPrompt = false } = {}) {
+  async input(operation, args, { rotation = false, channel = 'cli', waitForPrompt = false, expectedGeneration } = {}) {
     await this.foreground()
+    // The positioning frame and the foreground read can span another USB mode change.
+    if (expectedGeneration !== undefined) await this.guard(expectedGeneration)
     const result = await this.client[channel]('input.' + operation, {
       session: this.lease.sessionId, ...args,
     })
