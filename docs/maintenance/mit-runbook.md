@@ -14,7 +14,8 @@
 2026-12-18，[#381](https://github.com/MonsterXia/scrcpy-plus/pull/381) 经 [Codex 审查](https://github.com/MonsterXia/scrcpy-plus/pull/381#issuecomment-7806194153)和[双平台 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50054708922) 通过后合入。候选提交 `c452a418` 与合并提交 `7c354bc6` 的 Git 树相同。[正式构建](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50195517284)的 macOS 应用和 DMG 通过 Developer ID 签名、公证和 Gatekeeper 检查。Windows 安装器的 Authenticode 状态为 `NotSigned`。详见[正式包验收记录](release-1.0.5.md)。
 
 - [#382](https://github.com/MonsterXia/scrcpy-plus/pull/382) 的[附加 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50203901202)通过双平台 USB 重链接和 dev.5 升级检查。[原位升级验收](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50203921269)使用该分支的验收脚本及 dev.7 和 `7c354bc6` 的正式构建产物，两平台均通过。
-- 在 macOS 签名版上，鸿蒙与 iPhone 从合并切回并排时可能误报为独立窗口。[#383](https://github.com/MonsterXia/scrcpy-plus/pull/383) 的临时签名版通过双机回归和三机并排专项。两个 PR 已先后合入主干。现有签名包未包含布局修复。后续发行需从选定提交重新构建、签名、公证并复验，当前暂停。
+- 在首轮 macOS 签名版上，鸿蒙与 iPhone 从合并切回并排时曾误报为独立窗口。[#383](https://github.com/MonsterXia/scrcpy-plus/pull/383) 的临时签名版通过双机回归和三机并排专项。两个 PR 已先后合入主干。首轮签名包未包含布局修复。
+- [主干 `eed06e2d` 重新验收](release-1.0.5.md#主干重新验收)已包含布局和鸿蒙重连修复。Mac 签名、公证、双平台升级及三机回归已完成。Windows 延续未签名流程。暂不发布。
 
 ### 1.0.5 候选核对
 

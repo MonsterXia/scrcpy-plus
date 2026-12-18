@@ -6,6 +6,8 @@
 
 ## 正式构建来源
 
+2026-12-18，[主干重新验收](release-1.0.5.md#主干重新验收)固定在 [`eed06e2d`](https://github.com/MonsterXia/scrcpy-plus/commit/eed06e2d473c0bb18cb47a994081af766b90887e)。[正式构建](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50227384193)与[附加 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50227724771)分开记录。[原位升级](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50230208111)以[公开 dev.7 的构建](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48711298352)为起点。普通桌面被动恢复和[真机脚本](../../test/device-regression/README.md)显式重投分别验收，原始本地证据保留在已忽略的 `.device-regression/`。
+
 2026-12-18，[1.0.5 正式包验收](release-1.0.5.md)从 [#381](https://github.com/MonsterXia/scrcpy-plus/pull/381) 的合并提交 [`7c354bc6`](https://github.com/MonsterXia/scrcpy-plus/commit/7c354bc6cb1f3edd5e7d280135c976b527f12a36) 开始。保留[签名构建](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50195517284)与[双平台补充 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50196700072)的来源。历史升级基线取自[公开 dev.7](../releases/prereleases.md)。
 
 ## 发行验收脚本
