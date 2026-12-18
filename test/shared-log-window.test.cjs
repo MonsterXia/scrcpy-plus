@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
-const { EventEmitter } = require('node:events')
+const { spawn } = require('node:child_process')
+const { EventEmitter, once } = require('node:events')
 const { format } = require('node:util')
 const { test } = require('node:test')
 const fs = require('node:fs/promises')
@@ -15,7 +16,7 @@ function fixture({ filePath = 'chosen-log.txt', filesystem } = {}) {
   const writes = []
   const process = new EventEmitter()
   for (const name of ['stdout', 'stderr']) {
-    process[name] = {
+    process[name] = Object.assign(new EventEmitter(), {
       write(data, encoding, callback) {
         assert.equal(this, process[name])
         writes.push({ name, data })
@@ -23,7 +24,7 @@ function fixture({ filePath = 'chosen-log.txt', filesystem } = {}) {
         if (done) done()
         return name === 'stdout'
       },
-    }
+    })
   }
   const windowApi = {
     create(options) {
@@ -192,6 +193,67 @@ test('initializing twice keeps stream callbacks, backpressure and log events sin
   assert.deepEqual(Array.from(channels.get('getLogs')()), ['one\n', '中文\n'])
   assert.equal(channels.get('clearLogs')(), 0)
   assert.deepEqual(Array.from(channels.get('getLogs')()), [])
+})
+
+test('a detached stderr pipe cannot send the terminal into an uncaught exception loop', async () => {
+  const child = spawn(process.execPath, ['-e', `
+    const { errorMonitor } = require('node:events')
+    const load = require('./test/helpers/load-automation.cjs')
+    const terminal = load('src/share/main/window/terminal.ts', {
+      electron: {}, '../lib/window': {}, '../../common/i18n': {},
+    })
+    let uncaught = 0
+    // Bound the regression even if a nextTick loop starves the event loop.
+    process.on('uncaughtExceptionMonitor', () => { if (++uncaught >= 8) process.exit(80) })
+    terminal.init()
+    process.stdin.once('data', () => {
+      process.stderr.once(errorMonitor, error => {
+        setImmediate(() => process.stdout.write(JSON.stringify({ code: error.code, uncaught })))
+      })
+      process.stderr.write('detached')
+    })
+    process.stderr.write('ready')
+  `], { cwd: path.resolve(__dirname, '..'), timeout: 10000, killSignal: 'SIGKILL' })
+  let output = '', startup = ''
+  child.stdout.on('data', data => { output += data })
+  child.stderr.on('data', data => {
+    startup += data
+    if (!startup.includes('ready')) return
+    child.stderr.once('close', () => child.stdin.end('go'))
+    child.stderr.destroy()
+  })
+  const [code, signal] = await once(child, 'close')
+  assert.equal(signal, null)
+  assert.equal(code, 0, startup)
+  const result = JSON.parse(output)
+  assert.equal(result.uncaught, 0)
+  // Windows named pipes may report a different disconnect error.
+  if (process.platform === 'win32') assert.ok(result.code)
+  else assert.equal(result.code, 'EPIPE')
+})
+
+test('stream failures do not echo back to the terminal and unrelated errors remain visible', () => {
+  const { terminal, process, writes, channels, events } = fixture()
+  terminal.init()
+  terminal.init()
+  terminal.showWin()
+  for (const stream of [process.stdout, process.stderr]) {
+    assert.equal(stream.listenerCount('error'), 1)
+    const broken = Object.assign(Error('broken pipe'), { code: 'EPIPE' })
+    let observed
+    stream.once('error', error => { observed = error })
+    stream.emit('error', broken)
+    assert.equal(observed, broken)
+  }
+  assert.deepEqual(writes, [])
+  assert.deepEqual(Array.from(channels.get('getLogs')()), [])
+  process.stderr.emit('error', Object.assign(Error('disk is full'), { code: 'ENOSPC' }))
+  assert.deepEqual(writes, [])
+  assert.match(channels.get('getLogs')()[0], / E stderr: Error: disk is full/)
+  assert.equal(events[0][2], channels.get('getLogs')()[0])
+  process.emit('uncaughtException', Object.assign(Error('device connection'), { code: 'EPIPE' }))
+  assert.match(writes[0].data, /device connection/)
+  assert.match(channels.get('getLogs')()[1], / E console: Error: device connection/)
 })
 
 test('opening the tool directly makes its read and clear handlers available', () => {

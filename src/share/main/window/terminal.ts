@@ -69,9 +69,28 @@ function trackConsoleLevel(method: 'warn' | 'error', level: 'W' | 'E') {
   }
 }
 
+function retain(entry: string) {
+  const retained = history.append(entry)
+  if (logWindow && !logWindow.isDestroyed()) {
+    try {
+      sendTo('terminal', 'addLog', retained)
+    } catch {
+      // The renderer can disappear during delivery. Keep the stream's result.
+    }
+  }
+}
+
 function capture(stream: NodeJS.WriteStream) {
   const write = stream.write
   const decoder = new StringDecoder('utf8')
+  // A launcher can close its pipes while the desktop is still running.
+  // Reporting a failed stderr write via uncaughtException would write to
+  // stderr again on every tick. Keep other stream diagnostics in the viewer.
+  stream.on('error', (error: NodeJS.ErrnoException) => {
+    if (error.code === 'EPIPE') return
+    const source = stream === process.stderr ? 'stderr' : 'stdout'
+    retain(`${applicationLogTimestamp()} E ${source}: ${error.stack || error.message}\n`)
+  })
   stream.write = function (this: NodeJS.WriteStream, ...args: any[]) {
     const level = stream === process.stderr ? consoleLevel : undefined
     const accepted = Reflect.apply(write, this, args) as boolean
@@ -87,14 +106,7 @@ function capture(stream: NodeJS.WriteStream) {
       const entry = level && !applicationLogPrefix.test(text)
         ? `${applicationLogTimestamp()} ${level} console: ${text}`
         : text
-      const retained = history.append(entry)
-      if (logWindow && !logWindow.isDestroyed()) {
-        try {
-          sendTo('terminal', 'addLog', retained)
-        } catch {
-          // The renderer can disappear during delivery. Keep the stream's result.
-        }
-      }
+      retain(entry)
     }
     return accepted
   }
