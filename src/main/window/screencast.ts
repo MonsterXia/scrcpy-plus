@@ -5,6 +5,7 @@ import { handleEvent } from 'share/main/lib/util'
 import { create, getWin, loadPage, type MirrorWindow } from 'share/main/lib/window'
 import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
 import { closeCaptureWindow, registerCaptureWindow, setCaptureServerPort } from '../lib/hdc/captureSessions'
+import { captureTrace } from '../lib/hdc/captureTrace'
 import { getScreencastStore } from '../lib/store'
 import { closingForUpdate } from '../lib/updateQuit'
 import { createMirrorTarget } from './mirrorTitle'
@@ -22,7 +23,7 @@ interface Screencast {
   resuming?: boolean
   reconnect?: {
     expiry: ReturnType<typeof setTimeout>
-    candidate?: { generation: number; since: number }
+    candidateGeneration?: number
   }
 }
 
@@ -81,7 +82,10 @@ function registerIpc() {
     if (generation !== entry.documentGeneration) throw new Error('Invalid capture document generation')
     if (state !== 'starting' && state !== 'running' && state !== 'error') throw new Error('Invalid screencast state')
     entry.state = state
-    if (state === 'running') entry.resuming = false
+    if (state === 'running' && entry.resuming) {
+      entry.resuming = false
+      captureTrace('resume.running')
+    }
   })
   ipcMain.handle('fitScreencast', (event, width, height, inset) => fitScreencast(sender(event).window, width, height, inset))
   ipcMain.handle('closeScreencast', event => sender(event).window.close())
@@ -142,6 +146,7 @@ export function reconcileConnection(key: string, target?: ITarget) {
     }
     entry.gui = true
     entry.resuming = true
+    captureTrace('resume.waiting')
     entry.observer?.closed()
     entry.observer = undefined
     entry.reconnect = {
@@ -154,7 +159,7 @@ export function reconcileConnection(key: string, target?: ITarget) {
   const waiting = entry.reconnect
   if (!target || target.state !== 'ready' || generation === undefined || !Number.isSafeInteger(generation) ||
       generation === old.connectionGeneration) {
-    waiting.candidate = undefined
+    waiting.candidateGeneration = undefined
     return
   }
   if (target.key !== key || target.platform !== 'harmony' || target.transport !== old.transport ||
@@ -162,13 +167,15 @@ export function reconcileConnection(key: string, target?: ITarget) {
     entry.window.destroy()
     return
   }
-  if (waiting.candidate?.generation !== generation) {
-    waiting.candidate = { generation, since: Date.now() }
+  if (waiting.candidateGeneration !== generation) {
+    waiting.candidateGeneration = generation
+    captureTrace('resume.candidate')
     return
   }
-  if (Date.now() - waiting.candidate.since < 5000) return
+  // The second independent ready snapshot confirms this USB lifetime.
   clearTimeout(waiting.expiry)
   entry.reconnect = undefined
+  captureTrace('resume.reload')
   reload(entry, target)
 }
 

@@ -124,7 +124,13 @@ function subscribeToTargets(current: Client) {
   void current.trackTargets(() => {
     ordered = true
     const query = beginInventory()
-    return keys => subscription === attempt && query.publish(keys, notify)
+    return keys => {
+      if (subscription !== attempt || !query.publish(keys, notify)) return false
+      // Unlike 'targets', this includes unchanged tracker polls and excludes
+      // manual list requests, so a refresh cannot trigger another refresh.
+      deviceEvents.emit('trackerSnapshot', keys)
+      return true
+    }
   }).then(tracker => {
     if (subscription !== attempt) {
       tracker.end()

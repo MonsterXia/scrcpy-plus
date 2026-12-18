@@ -1280,18 +1280,16 @@ test('Harmony discovery waits through an interrupted USB mode switch and expires
   const state = () => capture.listSessions()[0]?.state
   deviceEvents.emit('remove', phone.key)
   assert.equal(state(), 'waiting')
-  for (const interrupted of [undefined, [ready, ready], [], [{ ...ready, state: 'unavailable' }]]) {
-    seen = [ready]
-    await api.getDevices()
-    t.mock.timers.tick(3000)
+  seen = [ready]
+  await api.getDevices()
+  for (const interrupted of [undefined, [ready, ready], [], [{ ...ready, state: 'unavailable' }], [phone], [{ ...ready, connectionGeneration: 3 }]]) {
     seen = interrupted
     await api.getDevices()
-    t.mock.timers.tick(2500)
+    assert.equal(state(), 'waiting')
     seen = [ready]
     await api.getDevices()
     assert.equal(state(), 'waiting')
   }
-  t.mock.timers.tick(5000)
   await api.getDevices()
   assert.equal(state(), 'starting')
   deviceEvents.emit('trackerLost')
@@ -1302,4 +1300,76 @@ test('Harmony discovery waits through an interrupted USB mode switch and expires
   seen = [{ ...ready, connectionGeneration: 3 }]
   await api.getDevices()
   assert.equal(capture.windows.length, 1)
+})
+
+test('two independent Harmony refreshes resume the GUI while another platform is still discovering', async t => {
+  const { EventEmitter } = require('node:events')
+  const { setImmediate: flush } = require('node:timers/promises')
+  const { screencastMain } = require('./helpers/screencast-main.cjs')
+  const deviceEvents = new EventEmitter()
+  const capture = screencastMain()
+  const android = Promise.withResolvers()
+  const first = Promise.withResolvers()
+  const interrupted = Promise.withResolvers()
+  const phone = { key: 'synthetic-target', platform: 'harmony', model: 'test', name: 'Test', state: 'ready', connectionGeneration: 1 }
+  let replacement = { ...phone, connectionGeneration: 2 }
+  let reads = 0
+  const api = load('src/main/lib/devices/index.ts', {
+    electron: { app: { on() {} } },
+    'share/main/lib/util': { handleEvent() {} },
+    '../hdc': { deviceEvents, ...harmonyDiscovery(async () => {
+      reads++
+      if (reads === 1) await first.promise
+      if (reads === 4) await interrupted.promise
+      return [replacement]
+    }) },
+    './android': { discoverAndroid: () => android.promise },
+    './ios-usbmux': { discoverIos: async () => [] },
+    '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
+    '../../window/screencast': capture,
+  })
+  api.init()
+  capture.show(phone)
+  t.after(() => capture.close())
+  const state = () => capture.listSessions()[0]?.state
+  const poll = () => deviceEvents.emit('trackerSnapshot', [phone.key])
+  poll()
+  deviceEvents.emit('remove', phone.key)
+  deviceEvents.emit('trackerSnapshot', ['other'])
+  deviceEvents.emit('trackerSnapshot', [phone.key, phone.key])
+  assert.equal(reads, 0)
+  poll()
+  assert.equal(reads, 1)
+  const inventory = api.getDevices()
+  poll()
+  first.resolve()
+  await flush()
+  assert.equal(reads, 1, 'a shared in-flight read is one observation')
+  assert.equal(state(), 'waiting')
+  poll()
+  await flush()
+  assert.equal(state(), 'starting')
+  poll()
+  assert.equal(reads, 2, 'no extra reads after recovery')
+  // Selecting file transfer drops USB again before the first Android call returns.
+  deviceEvents.emit('remove', phone.key)
+  replacement = { ...phone, connectionGeneration: 3 }
+  poll()
+  await flush()
+  assert.equal(state(), 'waiting')
+  android.resolve({ targets: [] })
+  assert.equal((await inventory).targets[0].connectionGeneration, 3)
+  assert.equal(api.getCurrentDevice(phone.key).connectionGeneration, 3)
+  assert.equal(state(), 'waiting', 'late inventory must not count as another read')
+  poll()
+  deviceEvents.emit('trackerSnapshot', [phone.key, phone.key])
+  interrupted.resolve()
+  await flush()
+  assert.equal(reads, 4)
+  poll()
+  await flush()
+  assert.equal(state(), 'waiting', 'an ambiguous tracker list interrupts confirmation')
+  poll()
+  await flush()
+  assert.equal(state(), 'starting')
 })
