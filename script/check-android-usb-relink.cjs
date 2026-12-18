@@ -86,6 +86,13 @@ async function verify() {
   const date = new Date().toISOString().slice(0, 10)
   fs.writeFileSync(core, source.replace(signature,
     '$&\n\t/* Scrcpy Plus ' + date + ': local relink probe. */\n\tif (capability == 0x7153) return 1;'))
+  if (process.platform === 'darwin') {
+    // macOS make can miss changes within one second. Invalidate just the probe's
+    // edited translation unit and its link outputs, keeping the C++ objects.
+    fs.unlinkSync(path.join(release, 'obj.target/libusb/libusb/libusb/core.o'))
+    fs.unlinkSync(path.join(release, 'usb.a'))
+    fs.unlinkSync(binary)
+  }
   build('build', '--release')
   assert.deepEqual(wrapperObjects(), control, 'node-usb wrapper objects changed')
   const after = digest(binary)

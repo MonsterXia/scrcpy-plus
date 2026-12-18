@@ -1,5 +1,11 @@
 # 维护来源记录
 
+## 发行验收脚本
+
+2026-12-18，基于 `7c354bc6`。[主干附加检查](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50196700072)的 macOS 重链接两次未生成新绑定。[主干安装验收](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50198769511)的 Windows 作业记录了 NSIS 退出码 1 和残留 HDC，随后超时。使用 [dev.7 验收分支](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50201678117)的清理顺序复测，相同的两份发行构建均通过。该结果只涵盖临时验证环境，Windows 旧版占用文件时仍需按[升级说明](../releases/prereleases.md)先结束相关调试会话。
+
+## 历史记录
+
 2026-12-17，基于 [`59eb7731`](https://github.com/MonsterXia/scrcpy-plus/commit/59eb7731b9ce9ca3663b82596d17dac3a1209a90) 准备 [1.0.5 桌面候选版](../releases/1.0.5.md)。依据[授权范围](../../NOTICE.md)、[外部贡献](external-contributions.md)、[图像核对](image-provenance.md)和 [Echo 原许可](https://github.com/liriliri/echo/blob/2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b/LICENSE)，在[暂存](../../script/lib/desktop-distribution.mjs)、[声明](../../script/lib/vendor-notices.mjs)和[安装检查](../../script/smoke-app.mjs)分别核对项目许可与上游条款。[本地结果和双平台复验入口](mit-runbook.md#105-候选核对)区分临时包与正式成品。
 
 2026-12-17，基于 `310a34b5` 复测 [Android 和鸿蒙投屏保持亮屏](device-regression-2026-12-17.md#android-与鸿蒙投屏保持亮屏)。Android 使用随包 [scrcpy 的清理进程](../../vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/CleanUp.java)。鸿蒙参考 [华为 power-shell 命令说明](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides-V13/power-shell-V13/)和 [OpenHarmony 的运行时计时与恢复逻辑](https://github.com/openharmony/powermgr_power_manager/blob/master/services/native/src/power_state_machine.cpp)，量产机以实际回执和亮屏观察为准。
