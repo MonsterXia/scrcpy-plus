@@ -282,7 +282,7 @@ export class CaptureUiDriver extends UiDriver {
     }
     check()
     if (!this.controlRecovery) throw new Error('No current JPEG control channel')
-    if (!await this.nativeVideo?.available()) throw new Error('JPEG recovery blocked by native capture')
+    if (!await this.nativeVideo?.confirmSocketFree()) throw new Error('JPEG recovery blocked by native capture')
     check()
     if (!this.controlConnectionIdentity) {
       // Only the current driver may reconnect, never a retired USB route.

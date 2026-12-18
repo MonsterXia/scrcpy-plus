@@ -224,7 +224,8 @@ export class NativeVideo {
     }
     return started
   }
-  private async recoveredSocketIsFree() {
+  // Cleanup needs positive evidence of absence, even when HDC reports success.
+  async confirmSocketFree() {
     const inventory = await this.shell('cat /proc/net/unix && echo NATIVE_SOCKET_READ_COMPLETE')
     if (!inventory.endsWith('\nNATIVE_SOCKET_READ_COMPLETE')) throw new Error('Native socket inventory unconfirmed')
     const rows = inventory.slice(0, -'\nNATIVE_SOCKET_READ_COMPLETE'.length).split(/\r?\n/)
@@ -619,7 +620,7 @@ kill -9 ${owner.devicePid} && echo stopped`)
       await this.stopRecordedProcess(owner, command => this.shell(command))
       if ((await this.ownedPids(undefined, owner)).length) throw new Error('Native video process stop unconfirmed')
     }
-    if (this.recoveredOwner && this.forwarded && !await this.recoveredSocketIsFree()) {
+    if (this.recoveredOwner && this.forwarded && !await this.confirmSocketFree()) {
       throw new Error('Native socket is still occupied; refusing to remove a possibly reused forward')
     }
     if (this.forwarded) {

@@ -9,7 +9,9 @@
 - 启动端断开日志管道时，已用子进程复现并阻止 `EPIPE` 被反复写回同一管道。现场卡顿缺少异常码，尚无法确认两者同因。
 - [拔插脚本](test/device-regression/README.md)在两次确认原测试页可见后重新申请投屏，取帧和点击前核对连接代次。
 
-本地隔离目录复用已准备的依赖，执行 `npm --ignore-scripts test` 跳过依赖重建。主测试 3,180 项通过，8 项 Windows 或 Chrome 相关用例跳过。Licia 两种模式各 606 项通过、4 项待测。`npm run check:types`、`npm run lint` 和差异格式检查通过。见[回归入口](docs/maintenance/SOURCES.md#鸿蒙投屏恢复)。
+独立预审发现，空白或截断的原生投屏套接字清单会被误判为空闲。两项新增用例均先复现失败。补发停止前改用完整的清单校验后，两项均通过，369 项定向测试通过。
+
+本地隔离目录复用已准备的依赖，执行 `npm --ignore-scripts test` 跳过依赖重建。主测试 3,182 项通过，8 项 Windows 或 Chrome 相关用例跳过。Licia 两种模式各 606 项通过、4 项待测。`npm run check:types`、`npm run lint` 和差异格式检查通过。见[回归入口](docs/maintenance/SOURCES.md#鸿蒙投屏恢复)。
 
 暂停发行构建、签名、公证、升级和真机复验。恢复验收后，分别验证普通窗口连续两次断线后的自动恢复、脚本同进程重新投屏和三机首次停止。保留旧正式包失败记录。
 

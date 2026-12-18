@@ -194,6 +194,7 @@ exports.screencastMain = function (
           return { NativeVideo: class {
             constructor(route) { this.route = route }
             async available() { return options.nativeAvailable?.(this.route) ?? true }
+            async confirmSocketFree() { return options.confirmSocketFree?.() ?? true }
             async prepare(scale, valid) { return options.nativePrepare?.(this.route, scale, valid) ?? false }
             async recoverOrphans() { await options.nativeRecover?.(this.route) }
             async start() { return false }

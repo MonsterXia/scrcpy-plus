@@ -11,7 +11,7 @@ const install = 'param set persist.ace.testmode.enabled 1'
 const launch = 'uitest start-daemon singleness'
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
-async function bootstrap(t, pause, fail, { target, rpc, nativeStop, nativeAvailable, afterDispatch, realControlRecovery } = {}) {
+async function bootstrap(t, pause, fail, { target, rpc, nativeStop, confirmSocketFree, afterDispatch, realControlRecovery } = {}) {
   const started = Promise.withResolvers()
   const resume = Promise.withResolvers()
   const commands = []
@@ -67,7 +67,7 @@ async function bootstrap(t, pause, fail, { target, rpc, nativeStop, nativeAvaila
       target,
     },
     nativeStop,
-    nativeAvailable,
+    confirmSocketFree,
   })
   h.evictDriver()
   return { h, rpcPort: server.address().port, commands, legacy, started: started.promise, resume: resume.resolve }
@@ -570,7 +570,12 @@ for (const outcome of ['acknowledged', 'rejected', 'lost-mapped', 'lost-unmapped
   })
 }
 
+const { NativeVideo } = require('./helpers/load-automation.cjs')('src/main/lib/hdc/nativeVideo.ts', {
+  'licia/getPort': async () => { throw Error('unexpected native video startup') },
+})
+
 for (const scenario of ['timeout', 'socket', 'gui', 'replacement', 'peer', 'handshake', 'new-peer', 'route',
+  'empty-sockets', 'partial-sockets',
   'unconfirmed', 'refused', 'reopened', 'native', 'reading', 'missing', 'replaced-wedged']) {
   test('current JPEG close confirms a lost stop on only its own daemon: ' + scenario, { timeout: 8000 }, async t => {
     const stops = []
@@ -579,7 +584,16 @@ for (const scenario of ['timeout', 'socket', 'gui', 'replacement', 'peer', 'hand
     let lost = false, reconnected = false, initial
     const { h, commands } = await bootstrap(t, undefined, undefined, {
       realControlRecovery: true,
-      nativeAvailable: () => scenario !== 'native',
+      confirmSocketFree: () => NativeVideo.prototype.confirmSocketFree.call({
+        async shell(command) {
+          assert.equal(command, 'cat /proc/net/unix && echo NATIVE_SOCKET_READ_COMPLETE')
+          const header = 'Num RefCount Proto Flags Type State Inode Path\n'
+          if (scenario === 'empty-sockets') return ''
+          if (scenario === 'partial-sockets') return header
+          const row = scenario === 'native' ? '1: 2 0 10000 1 01 123 @scrcpy_grpc_socket\n' : ''
+          return header + row + 'NATIVE_SOCKET_READ_COMPLETE'
+        },
+      }),
       rpc(api, reply, socket) {
         if (api === 'startCaptureScreen') initial = socket
         if (lost && scenario === 'replaced-wedged' && api === 'Driver.create') {
@@ -667,7 +681,10 @@ for (const scenario of ['timeout', 'socket', 'gui', 'replacement', 'peer', 'hand
       await h.closeCapture(window)
       assert.equal(stops.length, 2, 'confirmed stop clears the obligation')
     } else {
-      await assert.rejects(h.closeCapture(h.current()))
+      const closing = h.closeCapture(h.current())
+      if (scenario === 'empty-sockets' || scenario === 'partial-sockets') {
+        await assert.rejects(closing, /Native socket inventory unconfirmed/)
+      } else await assert.rejects(closing)
       if (pending) {
         const reply = await layout.promise
         reply({ result: { attributes: { type: 'Window' } } })
