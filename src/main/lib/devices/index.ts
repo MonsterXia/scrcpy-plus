@@ -14,7 +14,23 @@ let reconcileTools: ((targets: ITarget[]) => void) | undefined
 let refreshing: Promise<DeviceDiscovery> | undefined
 type HarmonySnapshot = Awaited<ReturnType<typeof getHarmonyTargetSnapshot>>
 let harmonyRead: { promise: Promise<HarmonySnapshot>; interrupted: Set<string> } | undefined
-let latestHarmony: PromiseSettledResult<HarmonySnapshot> | undefined
+// A full scan keeps its original read until the other platforms settle.
+// A later GUI probe may invalidate a key, never supply a replacement device.
+let inventoryInterruptions: Set<string> | undefined
+
+function interruptHarmony(key: string) {
+  harmonyRead?.interrupted.add(key)
+  inventoryInterruptions?.add(key)
+  if (current.get(key)?.platform === 'harmony') current.delete(key)
+}
+
+function checkUniqueKeys(keys: string[]) {
+  const seen = new Set<string>()
+  for (const key of keys) {
+    if (seen.has(key)) interruptHarmony(key)
+    seen.add(key)
+  }
+}
 
 function reconcileHarmony(snapshot?: HarmonySnapshot) {
   const valid = snapshot && snapshot.isCurrent?.() !== false
@@ -30,7 +46,7 @@ function reconcileHarmony(snapshot?: HarmonySnapshot) {
 }
 
 function harmonyTargets() {
-  if (harmonyRead) return harmonyRead.promise
+  if (harmonyRead) return harmonyRead
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<never>((_, reject) => {
@@ -48,23 +64,22 @@ function harmonyTargets() {
     }))
     const result = { ...snapshot, targets }
     reconcileHarmony(result)
-    if (refreshing) latestHarmony = { status: 'fulfilled', value: result }
+    checkUniqueKeys(targets.map(target => target.key))
     return result
   }, error => {
     reconcileHarmony()
-    if (refreshing) latestHarmony = { status: 'rejected', reason: error }
     throw error
   }).finally(() => {
     clearTimeout(timer)
     harmonyRead = undefined
   })
   harmonyRead = { promise, interrupted: new Set() }
-  return promise
+  return harmonyRead
 }
 export function getDevices(): Promise<DeviceDiscovery> {
   if (refreshing) return refreshing
   refreshing = discover().finally(() => {
-    latestHarmony = undefined
+    inventoryInterruptions = undefined
     refreshing = undefined
   })
   return refreshing
@@ -80,23 +95,26 @@ async function discover(): Promise<DeviceDiscovery> {
       canConfirmAbsence?: (key: string) => boolean
     }>
   }[] = [
-    { name: 'harmony', run: harmonyTargets },
+    { name: 'harmony', run: () => {
+      const read = harmonyTargets()
+      inventoryInterruptions = read.interrupted
+      return read.promise
+    } },
     { name: 'android', run: discoverAndroid },
     { name: 'ios', run: async () => ({ targets: await discoverIos() }) },
   ]
   const results = await Promise.allSettled(providers.map(provider => provider.run()))
   const targets: ITarget[] = [], errors: string[] = []
-  results.forEach((initial, index) => {
+  results.forEach((result, index) => {
     const { name } = providers[index]
-    // A tracker probe may have observed another USB lifetime during this scan.
-    const result: typeof initial = name === 'harmony' && latestHarmony ? latestHarmony : initial
     if (result.status === 'rejected' || result.value.isCurrent?.() === false) {
       errors.push(name)
       return
     }
     const { targets: found, ownsTarget, partial, canConfirmAbsence } = result.value
     if (partial) errors.push(name)
-    const items = ownsTarget ? found.filter(({ key }) => ownsTarget(key)) : found
+    const items = found.filter(({ key }) => ownsTarget?.(key) !== false &&
+      !(name === 'harmony' && inventoryInterruptions?.has(key)))
     targets.push(...items)
     if (name === 'ios') {
       reconcileTools?.(items)
@@ -133,10 +151,11 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
     for (const [key, target] of current) if (target.platform === 'harmony') current.delete(key)
   })
   deviceEvents.on('remove', (key: string) => {
-    if (current.get(key)?.platform === 'harmony') current.delete(key)
+    interruptHarmony(key)
     if (screencast.listSessions().some(s => s.deviceKey === key)) screencast.reconcileConnection(key)
   })
   deviceEvents.on('trackerSnapshot', (keys: string[]) => {
+    checkUniqueKeys(keys)
     let probe = false
     for (const session of screencast.listSessions()) {
       if (session.state !== 'waiting') continue
@@ -144,14 +163,14 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
       const index = keys.indexOf(key)
       if (index === -1 || index !== keys.lastIndexOf(key)) {
         // An earlier parameter request may finish after this ambiguous poll.
-        harmonyRead?.interrupted.add(key)
+        interruptHarmony(key)
         screencast.reconcileConnection(key)
       } else probe = true
     }
     if (probe && !harmonyRead) {
       // Keys alone do not establish identity or readiness. A failed probe
       // resets the candidate; the next tracker poll can try again.
-      void harmonyTargets().catch(() => {})
+      void harmonyTargets().promise.catch(() => {})
     }
   })
   deviceEvents.on('trackerLost', () => {
