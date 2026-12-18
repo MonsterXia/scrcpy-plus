@@ -10,6 +10,10 @@
 
 [本地候选核对](docs/maintenance/mit-runbook.md#105-候选核对)已覆盖 macOS arm64 临时签名 DMG、ZIP、CLI tgz 和 WDA。下一步在独立 PR 核对最新提交的 Codex 审查、Windows x64 与 macOS arm64 打包和安装启动结果。本轮不合入、不发布。[正式成品验收](docs/maintenance/mit-runbook.md#mit-发行收口)另行登记。
 
+## 鸿蒙与 iPhone 并排复测（2026-12-18）
+
+[合并切回并排](docs/maintenance/device-regression-2026-12-17.md#鸿蒙并排窗口的取整)时，鸿蒙画面适配引起的单像素位移会使桌面误报独立窗口。修订版保留该轴的原点，已通过 macOS arm64 临时签名客户端的双机 USB 回归。下一步核对 PR 审查与 CI。如纳入发行版，须用新提交重新构建、签名并验收。
+
 ## 三平台功能回归（2026-12-17）
 
 [Android 与鸿蒙投屏保持亮屏](docs/maintenance/device-regression-2026-12-17.md#android-与鸿蒙投屏保持亮屏)已在 USB 真机上验证。Android 接电时由 scrcpy 管理亮屏，关闭后已核对接电策略恢复。鸿蒙使用临时计时心跳，静置投屏 350 秒仍亮屏，停投后心跳停止。两台手机均已确认停止投屏后自行熄屏。两端保留设置中的休眠时长，不模拟输入。后续需关注其他鸿蒙固件的命令支持和异常断开时的恢复。

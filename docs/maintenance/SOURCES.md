@@ -10,6 +10,8 @@
 
 2026-12-17，基于 `310a34b5` 复测 [Android 和鸿蒙投屏保持亮屏](device-regression-2026-12-17.md#android-与鸿蒙投屏保持亮屏)。Android 使用随包 [scrcpy 的清理进程](../../vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/CleanUp.java)。鸿蒙参考 [华为 power-shell 命令说明](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides-V13/power-shell-V13/)和 [OpenHarmony 的运行时计时与恢复逻辑](https://github.com/openharmony/powermgr_power_manager/blob/master/services/native/src/power_state_machine.cpp)，量产机以实际回执和亮屏观察为准。
 
+2026-12-18，基于 [`7c354bc6`](https://github.com/MonsterXia/scrcpy-plus/commit/7c354bc6cb1f3edd5e7d280135c976b527f12a36) 的[正式构建](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50195517284)复现[鸿蒙并排窗口的取整](device-regression-2026-12-17.md#鸿蒙并排窗口的取整)。观察时仅给测试驱动增加窗口几何记录，修复后用原始驱动复验。
+
 2026-12-17，在 `44918898` 上整理[三端测试应用](../../test/device-apps/)、[真机脚本与配置说明](../../test/device-regression/README.md)和[隔离桌面验证](../../.agents/skills/verify-scrcpy-plus/SKILL.md)。使用暂存区导出的独立副本和本机 SDK 复验。见[复用验证与范围](device-regression-2026-12-17.md#跨机器复用验证)，旧版测试样本的历史记录仅供追溯。
 
 2026-12-17，基于 `9f358cc4` 和工作区改动，在 macOS arm64 临时签名包上复测三台 USB 测试设备。见[逐项结果、自动化入口及待定位的 Broadcast 中断](device-regression-2026-12-17.md)。保留转屏、投屏重开及发行验收的适用范围。

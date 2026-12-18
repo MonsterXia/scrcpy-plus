@@ -41,9 +41,12 @@ export function fitScreencast(win: MirrorWindow, frameWidth: number, frameHeight
   const width = Math.min(workArea.width, Math.max(1, Math.round(videoWidth + horizontalChrome)))
   const height = Math.min(workArea.height, Math.max(1, Math.round(videoWidth / aspect + verticalChrome)))
   win.setMinimumSize(Math.min(320, width), Math.min(320, height))
+  // A one-DIP fit after unmerging must not round a half-DIP offset into a
+  // window move. Keep that axis anchored and let place() clamp at display edges.
+  const offset = (delta: number) => Math.abs(delta) <= 1 ? 0 : delta / 2
   place(win, workArea, {
     width, height,
-    x: current.x + (current.width - width) / 2,
-    y: current.y + (current.height - height) / 2,
+    x: current.x + offset(current.width - width),
+    y: current.y + offset(current.height - height),
   })
 }
