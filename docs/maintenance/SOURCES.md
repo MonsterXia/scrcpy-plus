@@ -1,5 +1,11 @@
 # 维护来源记录
 
+## 鸿蒙投屏恢复
+
+2026-12-18，以 [1.0.5 真机记录](release-1.0.5.md#鸿蒙-usb-模式切换)和 [#383](https://github.com/MonsterXia/scrcpy-plus/pull/383) 合并后的主干 `803908be` 为基线。[发现和等待](../../test/plus-devices.test.cjs)、[窗口和会话](../../test/screencast-window-lifecycle.test.cjs)、[控制通道归属](../../test/echo-uitest-bootstrap.test.cjs)、[自动化关闭时限](../../test/automation-sessions.test.cjs)、[拔插脚本](../../test/device-regression.test.cjs)和[日志管道](../../test/shared-log-window.test.cjs)均有离线测试。验证范围和后续真机项目见[维护记录](../../RUNBOOK.md#鸿蒙-usb-重连和停止投屏2026-12-18源码验证)。
+
+## 正式构建来源
+
 2026-12-18，[1.0.5 正式包验收](release-1.0.5.md)从 [#381](https://github.com/MonsterXia/scrcpy-plus/pull/381) 的合并提交 [`7c354bc6`](https://github.com/MonsterXia/scrcpy-plus/commit/7c354bc6cb1f3edd5e7d280135c976b527f12a36) 开始。保留[签名构建](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50195517284)与[双平台补充 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50196700072)的来源。历史升级基线取自[公开 dev.7](../releases/prereleases.md)。
 
 ## 发行验收脚本

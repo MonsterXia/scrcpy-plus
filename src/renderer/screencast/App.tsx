@@ -5,6 +5,8 @@ import { t } from 'common/util'
 import useHapDrop from '../lib/useHapDrop'
 import Screencast from './components/Screencast'
 import Toolbar from './components/Toolbar'
+import StatusCard from '../components/MirrorStatus'
+import statusStyles from '../components/MirrorStatus.module.scss'
 import styles from './components/Screencast.module.scss'
 import store from './store'
 
@@ -23,6 +25,10 @@ export default observer(function MirrorPage() {
       close()
     }
   }, [attempt])
+
+  if (store.disconnected) return <div className={`${styles.container} ${statusStyles.theme}`}>
+    <StatusCard title={t('plusSessionStopped')} description={t('plusConnectionWaiting')} busy setup={false} />
+  </div>
 
   return <>
     <Toolbar />

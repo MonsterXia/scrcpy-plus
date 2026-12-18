@@ -151,3 +151,11 @@ test('failed target lookup can be retried by the next page effect', async () => 
   assert.equal(f.clients, 1)
   retry.abort()
 })
+
+test('an offline document waits without creating a capture client or reporting readiness', async () => {
+  const h = fixture(1, { getScreencastTarget: async () => ({ state: 'offline', documentGeneration: 2 }) })
+  await h.store.open(new AbortController().signal)
+  assert.equal(h.store.disconnected, true)
+  assert.equal(h.clients, 0)
+  assert.deepEqual(h.reports, [])
+})

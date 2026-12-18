@@ -48,6 +48,7 @@ export class CaptureUiDriver extends UiDriver {
   controlRecovery?: ControlRecovery
   private nativeActive = false
   private jpegCaptureAttempted = false
+  private jpegChannel?: object | null
   private capture?: { scope: CaptureScope; scale: number; videoReceived: boolean }
   private promotion?: {
     scope: CaptureScope; id: number; active: boolean; task: Promise<boolean>; settled?: Promise<boolean>; finish?: Promise<void>
@@ -118,6 +119,7 @@ export class CaptureUiDriver extends UiDriver {
     this.clearStoppedCapture()
     this.nativeActive = false
     this.jpegCaptureAttempted = false
+    this.jpegChannel = undefined
     this.promotion = undefined
     this.capture = undefined
     // Exactly one reset, never the broad initial-setup fallback a second time.
@@ -146,6 +148,7 @@ export class CaptureUiDriver extends UiDriver {
             this.assertCurrentService()
             // Once dispatched, a lost reply still leaves a stop obligation.
             this.jpegCaptureAttempted = true
+            this.jpegChannel = this.controlConnectionIdentity
           }),
         )
       } catch (error) {
@@ -179,8 +182,7 @@ export class CaptureUiDriver extends UiDriver {
         scope.signal,
       )
       if (started) {
-        await super.stopCaptureScreen()
-        this.jpegCaptureAttempted = false
+        if (this.jpegCaptureAttempted) await this.stopJpegCapture()
         return
       }
       this.nativeActive = false
@@ -226,8 +228,7 @@ export class CaptureUiDriver extends UiDriver {
       const started = await promotion.task.catch(() => false)
       if (commit && started && scope.active && this.capture?.scope === scope) {
         this.capture.videoReceived = true
-        await super.stopCaptureScreen()
-        this.jpegCaptureAttempted = false
+        await this.stopJpegCapture()
       } else {
         promotion.active = false
         await this.nativeVideo!.stop()
@@ -238,41 +239,71 @@ export class CaptureUiDriver extends UiDriver {
     return promotion.finish
   }
   protected canRecoverJpeg() { return false }
-
-  private async stopJpegCapture(replacement?: CaptureUiDriver) {
-    if (!replacement || !this.canRecoverJpeg() || this.controlConnectionIdentity) return super.stopCaptureScreen()
-    // The old USB socket is gone. Never bootstrap a retired driver. Only the
-    // next capture on the same device queue may settle its outstanding stop.
-    if (!this.controlRecovery) {
-      throw new Error('Retired JPEG capture stop unconfirmed')
-    }
-    await replacement.stopRetiredCapture(this.controlRecovery)
-    this.clearStoppedCapture()
+  protected get controlUsers(): number | undefined { return undefined }
+  get lostJpegChannel() {
+    return !!this.jpegChannel && this.jpegChannel !== this.controlConnectionIdentity
   }
 
-  private async stopRetiredCapture(previous: ControlRecovery) {
-    this.assertCurrentService()
-    if (!this.controlRecovery) throw new Error('No current JPEG control channel')
-    if (!this.controlConnectionIdentity) {
-      // A lost stop reply closes the cached channel. On a later explicit
-      // request only the current driver may reconnect, never the retired one.
-      await this.controlRecovery.verifyCaptureOwner(previous, 0)
+  private async stopJpegCapture(replacement?: CaptureUiDriver, confirmLostReply = false) {
+    const original = this.jpegChannel
+    const previous = this.controlRecovery
+    // A layout read may already have reopened the connection. A non-null
+    // socket alone does not grant permission to stop a daemon-wide capture.
+    if (this.lostJpegChannel) {
+      if (!previous) throw new Error('JPEG capture ownership unconfirmed')
+      if (this.canRecoverJpeg()) {
+        if (!replacement) throw new Error('Retired JPEG capture stop unconfirmed')
+        await replacement.confirmJpegStop(previous)
+        this.clearStoppedCapture()
+      } else {
+        // A replacement on this driver holds a temporary acquisition in
+        // addition to the original lease. Other readers must have left.
+        await this.confirmJpegStop(previous, replacement === this ? 2 : 1)
+      }
+    } else {
+      try {
+        await super.stopCaptureScreen()
+      } catch (error) {
+        // The stop timed out or the channel closed. Only a final, exclusive
+        // close can confirm this once, never a promotion or another start.
+        if (!confirmLostReply || !original || !previous || this.controlConnectionIdentity ||
+            !isControlRecoveryError(error)) throw error
+        await this.confirmJpegStop(previous)
+      }
+    }
+    this.jpegCaptureAttempted = false
+    this.jpegChannel = undefined
+  }
+
+  private async confirmJpegStop(previous: ControlRecovery, expectedUsers = 1) {
+    const check = () => {
       this.assertCurrentService()
+      if (this.controlUsers !== expectedUsers) throw new Error('JPEG control is no longer exclusive')
+    }
+    check()
+    if (!this.controlRecovery) throw new Error('No current JPEG control channel')
+    if (!await this.nativeVideo?.available()) throw new Error('JPEG recovery blocked by native capture')
+    check()
+    if (!this.controlConnectionIdentity) {
+      // Only the current driver may reconnect, never a retired USB route.
+      await this.controlRecovery.verifyCaptureOwner(previous, 0)
+      check()
       try { await this.getDisplaySize() }
       catch (cause) { throw new Error('JPEG control channel unavailable', { cause }) }
-      this.assertCurrentService()
+      check()
     }
     const channel = this.controlConnectionIdentity
     if (!channel) throw new Error('No current JPEG control channel')
     await this.controlRecovery.verifyCaptureOwner(previous)
-    this.assertCurrentService()
+    check()
     if (channel !== this.controlConnectionIdentity) throw new Error('JPEG control channel changed')
     // Do not turn an ambiguous stop reply into a reset of the new daemon.
     try { await super.stopCaptureScreen() }
     catch (cause) { throw new Error('Retired JPEG capture stop unconfirmed', { cause }) }
     this.assertCurrentService()
   }
-  async stopCaptureScreen(bindCleanupRoute?: BindNativeCleanupRoute, replacement?: CaptureUiDriver) {
+  async stopCaptureScreen(bindCleanupRoute?: BindNativeCleanupRoute, replacement?: CaptureUiDriver, confirmLostReply = false) {
+    const confirm = confirmLostReply && !!this.capture && !this.nativeActive && !this.promotion && !replacement
     this.capture = undefined
     const promotion = this.promotion
     if (promotion) {
@@ -286,7 +317,7 @@ export class CaptureUiDriver extends UiDriver {
       catch (error) { failure = error }
     }
     if (!this.nativeVideo || this.jpegCaptureAttempted) {
-      try { await this.stopJpegCapture(replacement); this.jpegCaptureAttempted = false }
+      try { await this.stopJpegCapture(replacement, confirm) }
       catch (error) { failure ??= error }
     }
     if (failure) throw failure

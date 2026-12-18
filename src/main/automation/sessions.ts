@@ -14,7 +14,7 @@ export class AutomationSessions {
   private devices = new Map<string, string>()
   private opening = new Map<string, Promise<void>>()
   private claimants = new Map<string, number>()
-  constructor(readonly instanceId: string, private now = Date.now, private cleanupTimeoutMs = 5000) {}
+  constructor(readonly instanceId: string, private now = Date.now, private cleanupTimeoutMs?: number) {}
   private prune() {
     for (const [id, entry] of this.entries) {
       if (entry.stoppedAt !== undefined && this.now() - entry.stoppedAt >= 300000) this.entries.delete(id)
@@ -130,7 +130,9 @@ export class AutomationSessions {
     }
     let timer: ReturnType<typeof setTimeout> | undefined
     entry.stopping = Promise.race([entry.cleanup, new Promise<never>((_resolve,reject) => {
-      timer = setTimeout(() => reject(new Error('Cleanup deadline exceeded')), this.cleanupTimeoutMs)
+      // A lost JPEG stop can need two 3s RPCs and a guarded HDC reconnect.
+      const limit = this.cleanupTimeoutMs ?? (entry.info.platform === 'harmony' ? 15000 : 5000)
+      timer = setTimeout(() => reject(new Error('Cleanup deadline exceeded')), limit)
     })]).catch(() => {
       this.setState(entry.info.sessionId, 'error')
       throw new AutomationFault('OUTCOME_UNKNOWN', 'Session cleanup could not be confirmed', 'unknown')

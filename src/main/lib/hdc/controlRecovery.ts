@@ -46,7 +46,11 @@ export class ControlRecovery {
           !address.test(columns[2] || '') || !/^[\da-f]{2}$/i.test(columns[3] || '')) {
           throw new Error('Control socket inventory unconfirmed')
         }
-        if (/:1F4C$/i.test(columns[1]) && columns[3] === '01') count++
+        if (!/:1F4C$/i.test(columns[1])) continue
+        if (!/^0[1-9a-c]$/i.test(columns[3]) || ['02', '03', '0C'].includes(columns[3].toUpperCase())) {
+          throw new Error('Control socket inventory unconfirmed')
+        }
+        if (columns[3] === '01') count++
       }
     }
     return count

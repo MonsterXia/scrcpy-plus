@@ -14,6 +14,7 @@ import { CaptureScope, CaptureUiDriver, isControlRecoveryError } from './capture
 interface Owner {
   contents: WebContents
   getTarget: () => ITarget | undefined
+  resuming: () => string | undefined
   ready: boolean
   sessions: Set<Session>
   retiring: Map<Lease, Device>
@@ -33,6 +34,7 @@ interface Lease {
   scope: CaptureScope
   keepAwake: Promise<void>
   releaseControl: () => void
+  retiring?: Owner['retiring']
   touch?: { x: number; y: number }
 }
 interface Device {
@@ -54,6 +56,15 @@ const devices = new Map<string, Device>()
 let activePort = 8710
 export function setCaptureServerPort(port: number) { activePort = port }
 function queueKey(key: string) { return activePort + ':' + key }
+
+// A layout read can open the same control channel as a mirror. Fence the
+// shared bootstrap, not just the capture request, until continuity is known.
+export function existingControlOnly(key: string) {
+  const lease = devices.get(queueKey(key))?.lease
+  if (lease && (lease.session.route.signal.aborted || lease.driver.lostJpegChannel)) return true
+  for (const owner of registered.values()) if (owner.resuming() === key) return true
+  return false
+}
 
 function deviceFor(key: string) {
   const id = queueKey(key)
@@ -142,7 +153,7 @@ export async function shutdownCaptures() {
   if (failures.length) throw new AggregateError(failures, 'HDC capture cleanup unconfirmed')
 }
 
-async function stopLease(device: Device, lease: Lease, replacement?: CaptureUiDriver) {
+async function stopLease(device: Device, lease: Lease, replacement?: CaptureUiDriver, confirmLostReply = false) {
   if (device.lease !== lease) return
   lease.scope.dispose()
   // Cancellation invalidates ordinary queued input, but an already dispatched
@@ -154,9 +165,10 @@ async function stopLease(device: Device, lease: Lease, replacement?: CaptureUiDr
   }
   // Do not release the device slot until the actual stop settles successfully.
   // On rejection the detached lease remains as unconfirmed device state.
-  await lease.driver.stopCaptureScreen(() => bindHdcRoute(device.connectKey), replacement)
+  await lease.driver.stopCaptureScreen(() => bindHdcRoute(device.connectKey), replacement, confirmLostReply)
   await lease.keepAwake
   lease.releaseControl()
+  lease.retiring?.delete(lease)
   if (device.lease === lease) device.lease = undefined
 }
 
@@ -172,25 +184,25 @@ function endSession(session: Session) {
   return { device, lease: lease?.session === session ? lease : undefined }
 }
 
-function retireSessions(owner: Owner, key?: string) {
+function retireSessions(owner: Owner, key?: string, closing = false) {
   for (const session of [...owner.sessions]) {
     if (key !== undefined && session.connectKey !== key) continue
     const { device, lease } = endSession(session)
     if (device && lease) {
+      lease.retiring = owner.retiring
       owner.retiring.set(lease, device)
-      void enqueue(device, async () => {
-        await stopLease(device, lease)
-        owner.retiring.delete(lease)
-      }).catch(() =>
+      void enqueue(device, () =>
+        stopLease(device, lease, undefined, closing && !lease.session.route.signal.aborted),
+      ).catch(() =>
         console.error('Capture cleanup failed; device stop is unconfirmed'),
       )
     }
   }
 }
 
-function invalidate(owner: Owner) {
+function invalidate(owner: Owner, closing = false) {
   owner.ready = false
-  retireSessions(owner)
+  retireSessions(owner, undefined, closing)
 }
 
 export function retireCaptureSessions(key?: string) {
@@ -215,15 +227,17 @@ export async function closeCaptureWindow(contents: WebContents) {
     const device = devices.get(queueKey(session.connectKey))
     if (device?.lease?.session === session) leases.set(device.lease, device)
   }
-  // Detach without scheduling an implicit retry: this explicit call reports the
-  // result of exactly one stop attempt, and retains obligations on failure.
+  // Detach without scheduling another queue operation. A lost stop reply can
+  // be confirmed inside this close only while ownership is still provable.
   owner.ready = false
   for (const session of [...owner.sessions]) endSession(session)
-  for (const [lease, device] of leases) owner.retiring.set(lease, device)
+  for (const [lease, device] of leases) {
+    lease.retiring = owner.retiring
+    owner.retiring.set(lease, device)
+  }
   await Promise.all([...leases].map(([lease, device]) => enqueue(device, async () => {
     captureTrace('close.queue-enter')
-    await stopLease(device, lease)
-    owner.retiring.delete(lease)
+    await stopLease(device, lease, undefined, !lease.session.route.signal.aborted)
   })))
   captureTrace('close.confirmed')
 }
@@ -231,10 +245,11 @@ export async function closeCaptureWindow(contents: WebContents) {
 // Register before loadPage, so even navigation before the first capture IPC is
 // observed. In particular, the departing document cannot acquire a new owner
 // between navigation start and commit.
-export function registerCaptureWindow(contents: WebContents, getTarget: Owner['getTarget']) {
+export function registerCaptureWindow(contents: WebContents, getTarget: Owner['getTarget'],
+  resuming: Owner['resuming'] = () => undefined) {
   const previous = registered.get(contents)
   if (previous) invalidate(previous)
-  const owner: Owner = { contents, getTarget, ready: false, sessions: new Set(), retiring: new Map() }
+  const owner: Owner = { contents, getTarget, resuming, ready: false, sessions: new Set(), retiring: new Map() }
   registered.set(contents, owner)
   contents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) invalidate(owner)
@@ -247,7 +262,7 @@ export function registerCaptureWindow(contents: WebContents, getTarget: Owner['g
     invalidate(owner)
     if (registered.get(contents) === owner) registered.delete(contents)
   })
-  return () => invalidate(owner)
+  return (closing = false) => invalidate(owner, closing)
 }
 
 function sender(event: IpcMainInvokeEvent) {
@@ -421,7 +436,8 @@ export function initCaptureIpc(
   async function startCapture(device: Device, session: Session, driver: CaptureUiDriver, scale: number, generation: number, preferVideo: boolean, valid: () => boolean) {
     let recovered = false
     const recover = async (error: unknown) => {
-      if (recovered || !isControlRecoveryError(error) || !driver.controlRecovery || !current(session, generation)) throw error
+      if (recovered || !isControlRecoveryError(error) || !driver.controlRecovery ||
+          !current(session, generation) || existingControlOnly(session.connectKey)) throw error
       recovered = true
       console.warn('Recovering failed UITest control before capture restart')
       await driver.recoverControl(valid)

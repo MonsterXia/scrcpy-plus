@@ -61,6 +61,12 @@ async function discover(): Promise<DeviceDiscovery> {
   results.forEach((result, index) => {
     const { name } = providers[index]
     if (result.status === 'rejected' || result.value.isCurrent?.() === false) {
+      if (name === 'harmony') {
+        // A failed read breaks a stability streak but cannot prove removal.
+        for (const session of screencast.listSessions()) {
+          if (session.state === 'waiting') screencast.reconcileConnection(session.deviceKey)
+        }
+      }
       errors.push(name)
       return
     }
@@ -73,10 +79,16 @@ async function discover(): Promise<DeviceDiscovery> {
       void mirrorSessions.reconcileIos(items)
     }
     const online = new Set(items.filter(target => target.state !== 'offline').map(target => target.key))
-    for (const session of [...screencast.listSessions(), ...mirrorSessions.list()]) {
+    if (name === 'harmony') {
+      for (const session of screencast.listSessions()) {
+        const matches = items.filter(item => item.key === session.deviceKey)
+        if (matches.length <= 1) screencast.reconcileConnection(session.deviceKey, matches[0])
+        else if (session.state === 'waiting') screencast.reconcileConnection(session.deviceKey)
+      }
+    }
+    for (const session of mirrorSessions.list()) {
       if (session.platform === name && !online.has(session.deviceKey) && canConfirmAbsence?.(session.deviceKey) !== false) {
-        if (session.platform === 'harmony') screencast.closeSession(session.id, true)
-        else if (session.platform !== 'ios') void mirrorSessions.stop(session.id).catch(() => console.error('Disconnected session cleanup unconfirmed'))
+        if (session.platform !== 'ios') void mirrorSessions.stop(session.id).catch(() => console.error('Disconnected session cleanup unconfirmed'))
       }
     }
   })
@@ -105,6 +117,11 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
   })
   deviceEvents.on('remove', (key: string) => {
     if (current.get(key)?.platform === 'harmony') current.delete(key)
+    if (screencast.listSessions().some(s => s.deviceKey === key)) screencast.reconcileConnection(key)
+  })
+  deviceEvents.on('trackerLost', () => {
+    for (const [key, target] of current) if (target.platform === 'harmony') current.delete(key)
+    for (const session of screencast.listSessions()) screencast.reconcileConnection(session.deviceKey)
   })
   reconcileTools = onIosDiscovery
   handleEvent('getDevices', getDevices)
