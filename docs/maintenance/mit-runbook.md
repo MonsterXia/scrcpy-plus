@@ -7,7 +7,7 @@
 **2026-12-13，源码主许可已在 [主干 `aa9a812d`](https://github.com/MonsterXia/scrcpy-plus/commit/aa9a812d923f109c5e4c3b2aed3bf63bb83222e8) 切换为 MIT。** [根许可](../../LICENSE)采用与 [MIT 副本](../../LICENSES/MIT.txt)一致的正文。[根目录声明](../../NOTICE.md)与中英文 README 明确原创代码、测试、文档、[外部贡献](external-contributions.md)和图像的适用范围，保留 Echo 及其他第三方条款，排除商标授权。当时桌面组合应用仍按 [AGPL-3.0](../../LICENSES/AGPL-3.0.txt) 分发。
 
 - **公开源码已验收，8 项全部完成。** [#369](https://github.com/MonsterXia/scrcpy-plus/pull/369) 经独立复审和 CI 通过后合入。GitHub 已识别为 `MIT License` / `MIT`，见[提交树和许可复验](#源码与声明复验)。
-- **1.0.5 桌面 MIT 声明已合入，发布暂停。** [发行说明](../releases/1.0.5.md)列出适用范围与用户升级条件。公开历史版本沿用随包许可。[六项并行任务](#六项并行任务)均已有改动合入。[#374](https://github.com/MonsterXia/scrcpy-plus/pull/374) 改用 Xcode 27.2 后，未签 IPA 已移除两项随包测试库。项目方已确认保留的 [Apple XCTRunner 符合当前分发要求](wda-apple-materials.md#xctrunner-项目方确认)。[#379](https://github.com/MonsterXia/scrcpy-plus/pull/379) 的 [Runner 真机复验](device-regression-2026-12-17.md#iphone-投屏专项)覆盖转屏、重连和系统广播图标。最终发行物仍需完成[发行清单](#mit-发行收口)。
+- **2026-12-18，[1.0.5](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5) 成为首个对 Scrcpy Plus 自有部分采用 MIT 的桌面正式版。** [发行说明](../releases/1.0.5.md)列出适用范围与用户升级条件。公开历史版本沿用随包许可。[六项并行任务](#六项并行任务)均已有改动合入。[#374](https://github.com/MonsterXia/scrcpy-plus/pull/374) 改用 Xcode 27.2 后，未签 IPA 已移除两项随包测试库。项目方已确认保留的 [Apple XCTRunner 符合当前分发要求](wda-apple-materials.md#xctrunner-项目方确认)。[#379](https://github.com/MonsterXia/scrcpy-plus/pull/379) 的 [Runner 真机复验](device-regression-2026-12-17.md#iphone-投屏专项)覆盖转屏、重连和系统广播图标。本次核对范围见[发行清单](#mit-发行收口)。
 
 ### 1.0.5 正式包验收
 
@@ -15,7 +15,7 @@
 
 - [#382](https://github.com/MonsterXia/scrcpy-plus/pull/382) 的[附加 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50203901202)通过双平台 USB 重链接和 dev.5 升级检查。[原位升级验收](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50203921269)使用该分支的验收脚本及 dev.7 和 `7c354bc6` 的正式构建产物，两平台均通过。
 - 在首轮 macOS 签名版上，鸿蒙与 iPhone 从合并切回并排时曾误报为独立窗口。[#383](https://github.com/MonsterXia/scrcpy-plus/pull/383) 的临时签名版通过双机回归和三机并排专项。两个 PR 已先后合入主干。首轮签名包未包含布局修复。
-- [主干 `eed06e2d` 重新验收](release-1.0.5.md#主干重新验收)已包含布局和鸿蒙重连修复。Mac 签名、公证、双平台升级及三机回归已完成。Windows 延续未签名流程。暂不发布。
+- [主干 `eed06e2d` 重新验收](release-1.0.5.md#主干重新验收)已包含布局和鸿蒙重连修复。Mac 签名、公证、双平台升级及三机回归已完成。Windows 安装器未签名，安装及升级在托管运行器完成。见[公开附件与线上复核](release-1.0.5.md#正式发布与线上复核)。
 
 ### 1.0.5 候选核对
 
@@ -144,7 +144,7 @@
 
 ### 里程碑二 桌面产品
 
-核查安装包、独立 CLI 和更新附件实际携带或向设备复制的内容。按[发行清单](#mit-发行收口)复验同一提交的成品，发布后登记首个正式采用该声明的版本。
+核查安装包、独立 CLI 和更新附件实际携带或向设备复制的内容。首个正式采用该声明的版本为 [1.0.5](../releases/1.0.5.md)。按[发行清单](#mit-发行收口)记录成品核查结果。
 
 ### 六项并行任务
 
@@ -233,12 +233,17 @@ npm run check:desktop-notices
 
 ## MIT 发行收口
 
+2026-12-18，正式标签 [v1.0.5](https://github.com/MonsterXia/scrcpy-plus/tree/v1.0.5) 对应 `eed06e2d`。本次按[主干验收记录](release-1.0.5.md#主干重新验收)登记。对超出本轮证据范围的长期项目保留未勾选状态。
+
+- [本地依赖检查](evidence/check-vendor-sources.mjs)复核 4 项改编、27 个包的许可及 3 份补丁。[共享源码检查](evidence/check-electron-share.py)得到的 70 条匹配与首轮一致。
+- 对两份成品运行[冻结助手清单检查](../../script/inventory-ios-helper.py)，Mac 和 Windows 的 PYZ 模块分别为 320 和 318 项，标准库归档各 154 项。未报告清单漂移或阻断项。两平台的重链接、署名及随包材料见[签名与本地验收](release-1.0.5.md#签名与本地验收)。
+- [真机回归](release-1.0.5.md#三机真机回归)使用 Mac 主机，沿用原有 iPhone 绑定更新了 WDA。未使用全新账号，未在 Windows 上连接真机。
 - [ ] **来源与授权。** 按[四项上游重写验收](#四项上游重写验收)逐项复核实际输入。对各分发文件登记版本、摘要、来源、许可、随包路径、署名和适用的源码或重链接材料。核对样例、旧缓存、编解码器和设备载荷。对未获核准的材料补证、替换或移出该发行单元。
 - [x] **准备独立的桌面切换 PR。** 同步 [package.json](../../package.json)、[锁文件根条目](../../package-lock.json)、[共用暂存步骤中的 LICENSE](../../script/lib/desktop-distribution.mjs)、[隔离装配](../../script/check-desktop-delivery.mjs)、[ASAR 许可原文核对](../../script/lib/desktop-asar.mjs)、[ASAR 测试](../../test/desktop-asar.test.cjs)、[声明测试](../../test/desktop-notices.test.cjs)、[随包声明](../../script/lib/vendor-notices.mjs)、[构建断言](../../test/build.test.cjs)、[安装烟测](../../script/smoke-app.mjs)、双语 README 与发行说明。保留历史署名、第三方例外和旧版本许可。
 - [x] **候选预检。** [#381 的 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50054708922) 在 `c452a418` 上干净构建 Windows x64 和 macOS arm64，执行 `npm run pack:mit -- --no-publish`（Mac 另传 `--adhoc-sign`）。两平台均通过打包、安装和启动检查。[预检](../../script/lib/installer-license.mjs)要求暂存桌面包已标为 MIT，残留的旧包会报告 `desktop (AGPL-3.0)`。普通 `pack` 也执行相同检查，`pack:mit` 另行禁止发布。两平台作业须实际成功，跳过无效。通过只表示未命中已知检查项。
 - [ ] **同提交成品核验。** 解包核对 NSIS、DMG、ASAR 及其 unpacked 目录、原生库、冻结 Python 模块、IPA、CLI tgz 和更新附件。分别核对桌面与 CLI 的输入图、#87 和 #109 署名及 MIT 正文、第三方声明和实际可用的重链接材料。
 - [ ] **安装与设备。** 用正式签名成品验证全新安装、升级、卸载、签名、macOS 公证与 Gatekeeper。对照[功能清单](#按功能核对)复验 Android、HarmonyOS 和免配置 USB iOS，记录真机及断连恢复结果。核对发布渠道、更新元数据和 blockmap 与最终签名成品一致。
-- [ ] **合入与登记。** 按[贡献指南](../../CONTRIBUTING.md)记录最终提交的独立复审和 CI 结果。通过后合入，按摘要核对发布附件，登记首个完成切换的版本及其证据。
+- [x] **合入与登记。** [验收文档 #387](https://github.com/MonsterXia/scrcpy-plus/pull/387) 经独立审查和 CI 通过后合入。[公开记录](release-1.0.5.md#正式发布与线上复核)列出正式版 1.0.5 的构建来源、16 份附件的摘要和双平台更新检查。
 
 ### 四项上游重写验收
 

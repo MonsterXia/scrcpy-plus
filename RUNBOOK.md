@@ -1,12 +1,14 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
-## 1.0.5 主干重建（2026-12-18，尚未发布）
+## 1.0.5 正式发布（2026-12-18）
+
+[Scrcpy Plus 1.0.5](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5) 已设为最新稳定版。首次在桌面正式版中对自有部分采用 [MIT 许可](NOTICE.md)，第三方材料和历史版本沿用各自条款。
 
 [主干 `eed06e2d` 验收](docs/maintenance/release-1.0.5.md#主干重新验收)包含 [#383](https://github.com/MonsterXia/scrcpy-plus/pull/383)、[#385](https://github.com/MonsterXia/scrcpy-plus/pull/385) 和 [#386](https://github.com/MonsterXia/scrcpy-plus/pull/386)。正式构建、附加 CI、dev.7 原位升级均通过。Mac 应用和 DMG 通过签名与公证。Windows 安装器未签名，使用托管运行器验收。
 
 - [普通窗口](docs/maintenance/release-1.0.5.md#普通窗口自动恢复与停止)在重接 USB 和选择「传输文件」后均自动恢复，主动停止后 15.7 秒仍空闲。USB 消失时有旧采集停止未确认告警。
 - [三机回归](docs/maintenance/release-1.0.5.md#三机真机回归)通过 37 步，Android 单独清缓存因设备不支持跳过。鸿蒙首先释放，203 毫秒完成。[独立 JPEG 拔插](docs/maintenance/release-1.0.5.md#自动化脚本重投)通过 17 步。三台测试样本及会话清理均已核对。
-- 下一步先完成验收文档的独立审查和 CI，再按[发行计划](docs/maintenance/release-1.0.5.md#后续)核对草稿附件，发布后复查公开下载和线上更新。首轮记录仅用于追溯。
+- [验收记录 PR #387](https://github.com/MonsterXia/scrcpy-plus/pull/387) 经独立审查和 CI 通过后合入。已复核 [16 份公开附件](docs/maintenance/release-1.0.5.md#公开附件)和[线上更新](docs/maintenance/release-1.0.5.md#正式发布与线上复核)。dev.7 在稳定及 Beta 渠道都可发现 1.0.5。后续补测范围见[验收记录](docs/maintenance/release-1.0.5.md#后续)。
 
 ## 鸿蒙 USB 重连和停止投屏（2026-12-18，源码验证）
 
@@ -27,11 +29,11 @@
 
 [macOS 重链接](docs/maintenance/android-usb-relink.md#macos-增量构建)在 1.0.5 正式签名客户端上已复验。Windows 原位升级脚本在托管运行器上等待桌面退出并清理随包 HDC。已通过本地单测、类型和 lint 检查。[#382](https://github.com/MonsterXia/scrcpy-plus/pull/382) 通过独立审查、CI、[双平台附加检查](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50203901202)和 [dev.7 原位升级](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50203921269)，已合入 `a6e1870f`。见[来源与适用范围](docs/maintenance/SOURCES.md#发行验收脚本)。
 
-## 1.0.5 正式版验收（2026-12-18，未发布）
+## 1.0.5 首轮验收（2026-12-18，历史记录）
 
 [#381](https://github.com/MonsterXia/scrcpy-plus/pull/381) 经 Codex 独立审查和双平台 CI 通过后合入 `master`。首轮正式构建固定在合并提交 `7c354bc6`。[发行说明草稿](docs/releases/1.0.5.md)列出 MIT 适用范围、Echo 署名及第三方条款，历史版本条款不变。
 
-[正式包验收记录](docs/maintenance/release-1.0.5.md)按构建来源区分签名成品、临时签名预检和真机证据。保留发布暂停状态，公开稳定版为 1.0.4，预发布版为 1.0.5-dev.7。发布前须核对[发行清单](docs/maintenance/mit-runbook.md#mit-发行收口)，另行确认发布操作。
+[正式包验收记录](docs/maintenance/release-1.0.5.md)按构建来源区分签名成品、临时签名预检和真机证据。首轮暂停发布，当时公开稳定版为 1.0.4，预发布版为 1.0.5-dev.7。最终发布使用主干重建包。
 
 ## 鸿蒙与 iPhone 并排复测（2026-12-18）
 

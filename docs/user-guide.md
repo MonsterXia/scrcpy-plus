@@ -2,7 +2,7 @@
 
 [返回中文 README](../README_ZH.md) · [从源码构建](build-guide.md)
 
-1.0.5 开发候选的新导航与操作说明另见[工作台指南](user-guide-1.0.5.md)；下文保留 1.0.4 公开版本的使用方式。
+升级到 Scrcpy Plus 请先看 [1.0.5 安装与升级说明](releases/1.0.5.md)。[早期工作台指南](user-guide-1.0.5.md)介绍界面变化。下文适用于 Scrcpy Harmony 1.0.4。
 
 ## 版本与支持范围
 

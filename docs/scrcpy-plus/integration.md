@@ -1,6 +1,6 @@
 # Scrcpy Plus：源码集成的跨平台投屏
 
-最初基于 MonsterXia/scrcpy-harmony 的 codex/release-1.0.5-dev.0-evidence 分支，2026-11-05 已同步至上游 master `c53363659f8036336f44dc53eb8ab3a97c2022f8`，包含 v1.0.5-dev.1 发布源码 `c4bf7cf697585184e5613eaf51c3288526d44f86` 及后续发行证据。当时通过临时集成分支向 `master` 交付。Echo 保留上游版权与 AGPL-3.0 许可。当前桌面候选版的授权范围见[项目声明](../../NOTICE.md)。以下是当前源码模式；先前的外部工具模式已移除。
+最初基于 MonsterXia/scrcpy-harmony 的 codex/release-1.0.5-dev.0-evidence 分支，2026-11-05 已同步至上游 master `c53363659f8036336f44dc53eb8ab3a97c2022f8`，包含 v1.0.5-dev.1 发布源码 `c4bf7cf697585184e5613eaf51c3288526d44f86` 及后续发行证据。当时通过临时集成分支向 `master` 交付。Echo 保留上游版权与 AGPL-3.0 许可。1.0.5 桌面正式版的授权范围见[项目声明](../../NOTICE.md)。以下是当前源码模式；先前的外部工具模式已移除。
 
 dev.1 合入商店空响应按应用缓存（避免后续图标被全局冷却抑制）、UITest 复合版本标记解析、TCP/Unix 协议系列兼容选择与外部活动服务保护。Plus 的产品标识、Android/iOS 源码集成、窗口隔离及安卓 USB 黑屏修复保持为本地改动。上游安装和真机证据属于 Scrcpy Harmony，不代表 Plus 已通过对应验收。
 

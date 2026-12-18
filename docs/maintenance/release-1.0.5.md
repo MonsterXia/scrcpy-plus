@@ -1,10 +1,10 @@
 # Scrcpy Plus 1.0.5 正式包验收
 
-2026-12-18，验收范围为 Windows x64、macOS arm64 和独立 CLI/MCP。版本尚未发布。见[发行说明草稿](../releases/1.0.5.md)和[桌面 MIT 发行清单](mit-runbook.md#mit-发行收口)。
+2026-12-18，验收范围为 Windows x64、macOS arm64 和独立 CLI/MCP。已发布为 [v1.0.5](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5)。见[正式发布与线上复核](#正式发布与线上复核)、[发行说明](../releases/1.0.5.md)和[桌面 MIT 发行清单](mit-runbook.md#mit-发行收口)。
 
 ## 主干重新验收
 
-2026-12-18，使用包含[布局修复](https://github.com/MonsterXia/scrcpy-plus/pull/383)、[日志管道修复](https://github.com/MonsterXia/scrcpy-plus/pull/385)和[鸿蒙恢复及停止修复](https://github.com/MonsterXia/scrcpy-plus/pull/386)的主干 [`eed06e2d`](https://github.com/MonsterXia/scrcpy-plus/commit/eed06e2d473c0bb18cb47a994081af766b90887e)。[正式构建](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50227384193)、[附加 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50227724771)和[原位升级](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50230208111)均通过，三组运行的提交与分支相同。未发布。下文保留 `7c354bc6` 的历史记录，两次构建的文件不可混用。
+2026-12-18，使用包含[布局修复](https://github.com/MonsterXia/scrcpy-plus/pull/383)、[日志管道修复](https://github.com/MonsterXia/scrcpy-plus/pull/385)和[鸿蒙恢复及停止修复](https://github.com/MonsterXia/scrcpy-plus/pull/386)的主干 [`eed06e2d`](https://github.com/MonsterXia/scrcpy-plus/commit/eed06e2d473c0bb18cb47a994081af766b90887e)。[正式构建](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50227384193)、[附加 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50227724771)和[原位升级](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50230208111)均通过，三组运行的提交与分支相同。下文保留 `7c354bc6` 的历史记录，两次构建的文件不可混用。
 
 ### 签名与本地验收
 
@@ -14,18 +14,13 @@
 - 两平台 ASAR 的许可及署名、WDA 和签名器源码包均通过检查。两个签名器源码包各核对 223 项输入，托管作业均完成离线重建。CLI/MCP 两个入口与本地构建一致。WDA.ipa 的 SHA-256 为 `241e26e58c8db58cc63caa938a868576ad7a86540ef7011e4561b789c25badf2`。
 - 附加 CI 单独覆盖 dev.5 升级、两平台 USB 重链接及 Windows 中文界面。另从同一提交导出源码，在隔离目录重建主进程、预加载和渲染层，桌面模拟回归四组 47 步与清理通过。
 
-| 本轮文件 | 字节 | SHA-256 |
-| --- | ---: | --- |
-| `Scrcpy-Plus-1.0.5-win-x64.exe` | 131976978 | `81eb535cbbd592267a71a42d078f90d8e6ea97b77da24f9d010cafc1411d536c` |
-| `Scrcpy-Plus-1.0.5-mac-arm64.dmg` | 145345652 | `2692c439317c1e4a82e088e3bec07f5dcb2ae700883fb8d8391d4096b5571aa8` |
-| `Scrcpy-Plus-1.0.5-mac-arm64.zip` | 146088160 | `17cbcb86050b77f15e7059f5102b53bebe94c4d21cde2883166645420b4d6444` |
-| `scrcpy-plus-cli-1.0.5.tgz` | 148350 | `fecd25cb1352d408c37df7e6d77fa9a518fd385a8f388d55858cb55aac8d8851` |
+完整摘要见[公开附件](#公开附件)。
 
 ### 升级链路
 
 [dev.7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48711298352) 与本轮 1.0.5 安装器的摘要分别与公开清单和新构建回执一致。[Windows](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50230208111/job/154918194560) 和 [Mac](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50230208111/job/154918194769) 都在原位置升级。[升级脚本](../../script/check-plus-packaged-update.mjs#L360-L366)已断言语言、主题和 Beta 选择保留。每份报告 11 个场景均通过，包含稳定版、Beta、离线、取消、恢复及下载失败后重试。
 
-本机以隔离的 dev.7 Mac 客户端通过回环地址获取本轮更新元数据和真实 ZIP。缓存摘要一致，出现「重启并安装」后选稍后安装。另用正式源码的下载器对 EXE、ZIP 分别验证 8 MiB 续传、HTTP 503 重试、完整校验及损坏一字节时拒收和清理。公开稳定版与预发布渠道仍为 1.0.4 和 1.0.5-dev.7，两平台均未向 1.0.5 提供降级。尚未验证公开渠道发现 1.0.5。
+本机以隔离的 dev.7 Mac 客户端通过回环地址获取本轮更新元数据和真实 ZIP。缓存摘要一致，出现「重启并安装」后选稍后安装。另用正式源码的下载器对 EXE、ZIP 分别验证 8 MiB 续传、HTTP 503 重试、完整校验及损坏一字节时拒收和清理。发布前，公开稳定版与预发布渠道分别为 1.0.4 和 1.0.5-dev.7，两平台均未向 1.0.5 提供降级。发布后的结果见[公开更新检查](#公开更新检查)。
 
 ### 普通窗口自动恢复与停止
 
@@ -53,9 +48,44 @@
 
 重投后的释放步骤耗时 210 毫秒，后端从请求到确认 49 毫秒。仅在拔线时出现一次旧采集清理告警，主动停止时没有新告警。MCP 卸载、应用面板刷新、两份清单核对和无剩余租约检查通过。桌面正常退出。
 
+## 正式发布与线上复核
+
+2026-12-18 13:53:57（UTC+8），[v1.0.5](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5) 以正式版公开并设为 Latest，Release ID 为 `487449665`。保留 [v1.0.4](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.4) 和 [dev.7](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.7) 的原有发布类型。完成公开下载复核及双平台在线验收后，已释放发布锁并确认锁分支消失。
+
+[验收文档 PR #387](https://github.com/MonsterXia/scrcpy-plus/pull/387) 的提交 [`6fa9d63a`](https://github.com/MonsterXia/scrcpy-plus/commit/6fa9d63a8137b794d0314f3e1223bec7bce1fcd8) 通过 [Codex 独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/387#issuecomment-7831566928)和 [PR CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50234613015)，合入 [`bd031a15`](https://github.com/MonsterXia/scrcpy-plus/commit/bd031a150773107f04ed4d67c12fb965835bd4fb) 后[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50235106584) 通过。此次合入仅更新文档。[标签](https://github.com/MonsterXia/scrcpy-plus/tree/v1.0.5)指向已构建并验收的 [`eed06e2d473c0bb18cb47a994081af766b90887e`](https://github.com/MonsterXia/scrcpy-plus/commit/eed06e2d473c0bb18cb47a994081af766b90887e)。
+
+### 公开更新检查
+
+- 在 dev.7 和 1.0.5 各自的源码上运行[更新源检查](../../script/check-release-source.mjs)。Windows x64、macOS arm64 分别检查稳定和 Beta 两种设置，8 个场景均返回 1.0.5。dev.7 能发现更新，1.0.5 无重复更新。
+- [首次运行](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50235792779)误用了发布前的预期版本，Mac 等待旧提示超时。将两项预期均改为 1.0.5 后，[双平台安装验收](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50236119252)通过。运行脚本来自 `bd031a15`，使用与发布前相同的 dev.7 和 1.0.5 构建。两份报告中的安装器来源和 SHA-256 分别与 dev.7 清单和本次正式成品一致。
+- 每个平台均通过 11 个场景。旧版在稳定、Beta 和恢复联网时均发现更新，发布页链接指向 v1.0.5。原位升级使用构建归档中的安装器。失败重试使用本地模拟服务，本轮未从公开更新入口执行「重启并安装」。
+
+### 公开附件
+
+14 份构建附件加上两份本地生成的验收及校验文件，共 554,171,804 字节。草稿与公开后分别下载核对全部 16 份文件，附件 ID、大小和 SHA-256 一致。[校验清单](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/SHA256SUMS.txt)覆盖其余 15 项，清单本身的摘要列在下表。
+
+| 附件 | GitHub ID | 字节 | SHA-256 |
+| --- | ---: | ---: | --- |
+| [`Scrcpy-Plus-1.0.5-win-x64.exe`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/Scrcpy-Plus-1.0.5-win-x64.exe) | 899593214 | 131976978 | `81eb535cbbd592267a71a42d078f90d8e6ea97b77da24f9d010cafc1411d536c` |
+| [`Scrcpy-Plus-1.0.5-mac-arm64.dmg`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/Scrcpy-Plus-1.0.5-mac-arm64.dmg) | 899593211 | 145345652 | `2692c439317c1e4a82e088e3bec07f5dcb2ae700883fb8d8391d4096b5571aa8` |
+| [`Scrcpy-Plus-1.0.5-mac-arm64.zip`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/Scrcpy-Plus-1.0.5-mac-arm64.zip) | 899593215 | 146088160 | `17cbcb86050b77f15e7059f5102b53bebe94c4d21cde2883166645420b4d6444` |
+| [`scrcpy-plus-cli-1.0.5.tgz`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/scrcpy-plus-cli-1.0.5.tgz) | 899596543 | 148350 | `fecd25cb1352d408c37df7e6d77fa9a518fd385a8f388d55858cb55aac8d8851` |
+| [`SHA256SUMS.txt`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/SHA256SUMS.txt) | 899596747 | 1460 | `8820a32da9269857e95968aa07dd2653f60b278f8bc041695e789ca0f667641f` |
+| [`Scrcpy-Plus-1.0.5-mac-arm64.dmg.blockmap`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/Scrcpy-Plus-1.0.5-mac-arm64.dmg.blockmap) | 899596423 | 152723 | `59bc804ebae1dd47851b2c72cde495cc0414716aa7511f6e735fb779758b8496` |
+| [`Scrcpy-Plus-1.0.5-mac-arm64.zip.blockmap`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/Scrcpy-Plus-1.0.5-mac-arm64.zip.blockmap) | 899596175 | 153098 | `d1c7c6c34e048930c6557dba606e54a14610468b2cdd18e21972fe8d1da9b66d` |
+| [`Scrcpy-Plus-1.0.5-win-x64.exe.blockmap`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/Scrcpy-Plus-1.0.5-win-x64.exe.blockmap) | 899596599 | 138376 | `7372db706a79be3fe65524074b9f421ec43b3f28259ec7e984359820cd04b2d2` |
+| [`ios-sign-relink-aarch64-apple-darwin.tar.gz`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/ios-sign-relink-aarch64-apple-darwin.tar.gz) | 899593212 | 65432116 | `a348d8b789409a711903fad48e96b98088f05f8dfb0b51c02d98dae3633a30c3` |
+| [`ios-sign-relink-x86_64-pc-windows-msvc.tar.gz`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/ios-sign-relink-x86_64-pc-windows-msvc.tar.gz) | 899595533 | 64725886 | `e0226139ae360a02519bfa7fa7f9edafc16d6e32af1096a03fc1f258c62b9cb9` |
+| [`latest-mac.yml`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/latest-mac.yml) | 899596898 | 521 | `bb2bd9a88b696d80f369d5702ad18e0583660fdc56fc1bdbca9937886e2521b8` |
+| [`latest.yml`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/latest.yml) | 899597182 | 355 | `43569ebac53f0133136fe9fd08f69da7a6366df6bb4abd4b7c7f5e810fa74f7d` |
+| [`release-validation.json`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/release-validation.json) | 899596680 | 6590 | `7f7310ac865fc973a03908202b8ee325093ed1da3af7c08190c056d1f3628d27` |
+| [`verification-mac-arm64.json`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/verification-mac-arm64.json) | 899596787 | 964 | `2783a752e9b52c3c4b8d3e753121155099b753baa363087829e45acbfbcfe2f9` |
+| [`verification-notary-mac-arm64.json`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/verification-notary-mac-arm64.json) | 899597186 | 111 | `c9df784a6db8121ab56a11a64d903a375b6f27cd645643ced8b01b633e7911d3` |
+| [`verification-win-x64.json`](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/verification-win-x64.json) | 899596913 | 464 | `99ef7fcc8b5f38123c60d500243fd8116f1154feb6a5e4df3ffe16341be2e425` |
+
 ## 构建来源
 
-以下保留首轮 `7c354bc6` 及其修复验证的记录。当前候选数据见[主干重新验收](#主干重新验收)。
+以下保留首轮 `7c354bc6` 及其修复验证的记录。正式版数据见[主干重新验收](#主干重新验收)。
 
 - [#381](https://github.com/MonsterXia/scrcpy-plus/pull/381) 的最终提交 [`c452a418`](https://github.com/MonsterXia/scrcpy-plus/commit/c452a4189ff0c7b0dcaace60816ab50d5c946713) 通过 [Codex 独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/381#issuecomment-7806194153)和 [PR CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50054708922)。合并提交 [`7c354bc6`](https://github.com/MonsterXia/scrcpy-plus/commit/7c354bc6cb1f3edd5e7d280135c976b527f12a36) 的 Git 树与审查提交相同，[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50195354873) 通过。
 - [Release Build 50195517284](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50195517284) 在 `master` 上手动触发。两平台使用同一份 [WDA.ipa](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50195517284/job/154803510895)。本机复核 IPA 结构、品牌图标、测试库和 [XCTRunner 摘要](wda-apple-materials.md#xctrunner-项目方确认)，WDA.ipa 的 SHA-256 为 `c6a11123b5d176173455a6d5b5f6832edee7a902f66454da9af49962d2ced523`。
@@ -122,6 +152,4 @@
 
 ## 后续
 
-1. 独立审查和 CI 通过并合入验收记录后，核对[发行清单](mit-runbook.md#mit-发行收口)。以构建源 `eed06e2d` 为 `v1.0.5` 的标签目标，保留 dev.7 等预发布记录。
-2. 草稿应包含本轮 14 份原始附件、`release-validation.json` 和 `SHA256SUMS.txt`。核对远端文件名、大小、摘要和清单的全部 15 项。更换构建、签名或附件后应重新验收受影响的产物。
-3. 确认没有阻塞问题后发布为正式 Latest，复核源码标签、公开附件及安装入口。对 Windows x64 和 macOS arm64 分别检查稳定与 Beta 通道，确认 dev.7 发现 1.0.5 且 1.0.5 不提示重复更新。登记公开时间和实测结果。
+保留首轮问题和复测记录。Windows 真机投屏、Android 单独清缓存及设备停止回执人为丢失仍无本轮真机结论。后续若更换构建、签名或更新附件，应重新验收相关成品和升级路径。
