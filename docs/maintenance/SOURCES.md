@@ -1,8 +1,12 @@
 # 维护来源记录
 
+2026-12-18，[1.0.5 正式包验收](release-1.0.5.md)从 [#381](https://github.com/MonsterXia/scrcpy-plus/pull/381) 的合并提交 [`7c354bc6`](https://github.com/MonsterXia/scrcpy-plus/commit/7c354bc6cb1f3edd5e7d280135c976b527f12a36) 开始。保留[签名构建](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50195517284)与[双平台补充 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50196700072)的来源。历史升级基线取自[公开 dev.7](../releases/prereleases.md)。
+
 ## 发行验收脚本
 
 2026-12-18，基于 `7c354bc6`。[主干附加检查](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50196700072)的 macOS 重链接两次未生成新绑定。[主干安装验收](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50198769511)的 Windows 作业记录了 NSIS 退出码 1 和残留 HDC，随后超时。使用 [dev.7 验收分支](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50201678117)的清理顺序复测，相同的两份发行构建均通过。该结果只涵盖临时验证环境，Windows 旧版占用文件时仍需按[升级说明](../releases/prereleases.md)先结束相关调试会话。
+
+[#382](https://github.com/MonsterXia/scrcpy-plus/pull/382) 与 [#383](https://github.com/MonsterXia/scrcpy-plus/pull/383) 已依次合入 `a6e1870f` 和 `803908be`。详见[脚本和产品的验证边界](release-1.0.5.md#后续)。
 
 ## 历史记录
 

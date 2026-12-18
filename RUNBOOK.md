@@ -2,17 +2,17 @@
 
 ## 发行验收脚本（2026-12-18）
 
-[macOS 重链接](docs/maintenance/android-usb-relink.md#macos-增量构建)在 1.0.5 正式签名客户端上已复验。Windows 原位升级脚本在托管运行器上等待桌面退出并清理随包 HDC。已通过本地单测、类型和 lint 检查。下一步在同一 PR 提交上复验双平台重链接、dev.5 清理和 dev.7 升级。见[来源与适用范围](docs/maintenance/SOURCES.md#发行验收脚本)。
+[macOS 重链接](docs/maintenance/android-usb-relink.md#macos-增量构建)在 1.0.5 正式签名客户端上已复验。Windows 原位升级脚本在托管运行器上等待桌面退出并清理随包 HDC。已通过本地单测、类型和 lint 检查。[#382](https://github.com/MonsterXia/scrcpy-plus/pull/382) 通过独立审查、CI、[双平台附加检查](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50203901202)和 [dev.7 原位升级](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50203921269)，已合入 `a6e1870f`。见[来源与适用范围](docs/maintenance/SOURCES.md#发行验收脚本)。
 
-## 1.0.5 桌面 MIT 候选版（2026-12-17）
+## 1.0.5 正式版验收（2026-12-18，未发布）
 
-[发行说明草稿](docs/releases/1.0.5.md)以 `59eb7731` 为功能基线。自有部分采用 MIT。桌面元数据、完整构建与隔离 ASAR 使用同一份许可正文。Echo 的 AGPL 正文和署名随第三方声明保留，历史版本条款不变。
+[#381](https://github.com/MonsterXia/scrcpy-plus/pull/381) 经 Codex 独立审查和双平台 CI 通过后合入 `master`。正式构建固定在合并提交 `7c354bc6`。[发行说明草稿](docs/releases/1.0.5.md)列出 MIT 适用范围、Echo 署名及第三方条款，历史版本条款不变。
 
-[本地候选核对](docs/maintenance/mit-runbook.md#105-候选核对)已覆盖 macOS arm64 临时签名 DMG、ZIP、CLI tgz 和 WDA。下一步在独立 PR 核对最新提交的 Codex 审查、Windows x64 与 macOS arm64 打包和安装启动结果。本轮不合入、不发布。[正式成品验收](docs/maintenance/mit-runbook.md#mit-发行收口)另行登记。
+[正式包验收记录](docs/maintenance/release-1.0.5.md)按构建来源区分签名成品、临时签名预检和真机证据。保留发布暂停状态，公开稳定版为 1.0.4，预发布版为 1.0.5-dev.7。发布前须核对[发行清单](docs/maintenance/mit-runbook.md#mit-发行收口)，另行确认发布操作。
 
 ## 鸿蒙与 iPhone 并排复测（2026-12-18）
 
-[合并切回并排](docs/maintenance/device-regression-2026-12-17.md#鸿蒙并排窗口的取整)时，鸿蒙画面适配引起的单像素位移会使桌面误报独立窗口。修订版保留该轴的原点，已通过 macOS arm64 临时签名客户端的双机 USB 回归。下一步核对 PR 审查与 CI。如纳入发行版，须用新提交重新构建、签名并验收。
+[合并切回并排](docs/maintenance/device-regression-2026-12-17.md#鸿蒙并排窗口的取整)时，鸿蒙画面适配引起的单像素位移会使桌面误报独立窗口。修订版保留该轴的原点，通过 macOS arm64 临时签名客户端的双机 USB 回归和三机并排专项。[#383](https://github.com/MonsterXia/scrcpy-plus/pull/383) 通过独立审查和 CI，已合入 `803908be`。现有签名包基于更早的 `7c354bc6`。重新构建、签名、公证和复验均暂停。
 
 ## 三平台功能回归（2026-12-17）
 
