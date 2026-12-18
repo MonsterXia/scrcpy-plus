@@ -45,6 +45,7 @@ test('current packaged update workflow uses CI artifacts and keeps the historica
   assert.match(steps.find(step => step.name === 'Validate Release Build inputs').run, /head_branch.*master/)
   const acceptance = steps.find(step => step.run?.includes('script/check-plus-packaged-update.mjs'))
   assert.equal(workflow.on.workflow_dispatch.inputs.candidate_check_only.default, false)
+  assert.ok(acceptance['timeout-minutes'] > 0 && acceptance['timeout-minutes'] < workflow.jobs.update['timeout-minutes'])
   assert.equal(acceptance.env.CANDIDATE_CHECK_ONLY, '${{ inputs.candidate_check_only }}')
   assert.ok((await fs.readFile('.github/workflows/update-acceptance.yml', 'utf8')).includes('1.0.1'))
 })
@@ -76,4 +77,41 @@ test('installed update probe switches Beta exactly once and verifies persisted v
   assert.equal(clicks, 2)
   save = false
   await assert.rejects(setInstalledBeta(application, profile, true), /persist/i)
+})
+
+test('installed probe releases bundled HDC after clean exit only on disposable Windows runners', async () => {
+  const { closeInstalledDesktop } = await import('../script/check-plus-packaged-update.mjs')
+  const executable = path.resolve('Installed Apps', 'Scrcpy Plus.exe')
+  const child = { exitCode: null }
+  const calls = []
+  const application = {
+    process: () => child,
+    async close() { await Promise.resolve(); child.exitCode = 0 },
+  }
+  const hosted = { GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted' }
+  const run = (exe, args, options) => {
+    assert.equal(child.exitCode, 0)
+    calls.push({ exe, args, timeout: options.timeout })
+  }
+  for (const [platform, env] of [
+    ['darwin', hosted], ['win32', {}], ['win32', { ...hosted, RUNNER_ENVIRONMENT: 'self-hosted' }],
+    ['win32', { RUNNER_ENVIRONMENT: 'github-hosted' }],
+  ]) {
+    child.exitCode = null
+    await closeInstalledDesktop(application, executable, { platform, env, run })
+    assert.equal(child.exitCode, 0)
+    assert.equal(calls.length, 0)
+  }
+  const runner = { platform: 'win32', env: hosted, run }
+  child.exitCode = null
+  await closeInstalledDesktop(application, executable, runner)
+  assert.deepEqual(calls, [{
+    exe: path.resolve('Installed Apps/resources/hdc/hdc.exe'), args: ['kill'], timeout: 15_000,
+  }])
+  await assert.rejects(closeInstalledDesktop(application, executable, {
+    ...runner, run() { throw new Error('HDC still running') },
+  }), /HDC still running/)
+  application.close = async () => { child.exitCode = 1 }
+  await assert.rejects(closeInstalledDesktop(application, executable, runner), /exit/)
+  assert.equal(calls.length, 1)
 })

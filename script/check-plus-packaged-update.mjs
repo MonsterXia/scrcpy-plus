@@ -113,8 +113,24 @@ async function startDownloadFixture(version) {
   return { server, origin, metadataUrl: base + channel, assetUrl: base + file, releasePage: `${releases}/tag/${tag}` }
 }
 
+export async function closeInstalledDesktop(application, executable, {
+  platform = process.platform, env = process.env, run = execFileSync,
+} = {}) {
+  const child = application.process()
+  await application.close()
+  assert.equal(child.exitCode, 0, 'Installed desktop did not exit cleanly')
+  // HDC can outlive Electron and lock the installation directory during NSIS upgrades.
+  // Its server is shared, so only release it on disposable Windows runners.
+  if (platform === 'win32' && env.GITHUB_ACTIONS === 'true' && env.RUNNER_ENVIRONMENT === 'github-hosted') {
+    const hdc = path.join(path.dirname(executable), 'resources', 'hdc', 'hdc.exe')
+    run(hdc, ['kill'], { timeout: 15_000, stdio: 'inherit' })
+    console.log('Released installed HDC before replacing or removing files')
+  }
+}
+
 export async function probe(executable, version, profile, expectations, report, output, stage, expectedBeta,
   checkCandidateDownload = true) {
+  console.log(stage, 'start desktop', version)
   const application = await electron.launch({
     executablePath: executable,
     env: { ...process.env, SCRCPY_PLUS_PROFILE: profile },
@@ -122,7 +138,7 @@ export async function probe(executable, version, profile, expectations, report, 
     timeout: 30_000,
   })
   try {
-    await application.firstWindow()
+    await application.firstWindow({ timeout: 30_000 })
     let updateWindows = 0
     application.on('window', () => { updateWindows++ })
     const runtime = await application.evaluate(({ app, Menu, session, shell }) => {
@@ -184,6 +200,7 @@ export async function probe(executable, version, profile, expectations, report, 
     report[stage] = { runtime, scenarios: [] }
 
     async function open(beta, mode) {
+      console.log(stage, 'checking', mode, beta ? 'beta' : 'stable')
       await setInstalledBeta(application, profile, beta)
       const window = application.waitForEvent('window', { timeout: 15_000 })
       const invokeMenu = application.evaluate(({ BrowserWindow }, mode) => {
@@ -307,7 +324,8 @@ export async function probe(executable, version, profile, expectations, report, 
       report[stage].scenarios.push({ name: 'download-failed-and-retried', skipped: 'historical candidate explicitly selected' })
     }
   } finally {
-    await application.close()
+    console.log(stage, 'closing')
+    await closeInstalledDesktop(application, executable)
   }
 }
 
@@ -335,8 +353,10 @@ async function main() {
     report.installers = [baseline, candidate].map(({ installer, ...entry }) => ({ file: path.basename(installer), ...entry }))
     await mkdir(path.dirname(settings), { recursive: true })
     await writeFile(settings, JSON.stringify({ language: 'en-US', theme: 'dark', betaUpdate: false }))
+    console.log('Install baseline')
     const baselineExe = await install(baseline.installer, root, false)
     await probe(baselineExe, baseline.version, profile, { stable, beta }, report, output, 'baseline', false)
+    console.log('Upgrade in place')
     const candidateExe = await install(candidate.installer, root, true)
     assert.equal(candidateExe, baselineExe)
     const preserved = JSON.parse(await readFile(settings, 'utf8'))
@@ -345,6 +365,7 @@ async function main() {
     await probe(candidateExe, candidate.version, profile, { stable, beta }, report, output, 'candidate', true,
       process.env.CANDIDATE_CHECK_ONLY !== 'true')
     report.passed = true
+    console.log('All upgrade and update checks passed')
   } catch (error) {
     report.error = String(error)
     throw error

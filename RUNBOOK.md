@@ -1,5 +1,9 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 发行验收脚本（2026-12-18）
+
+[macOS 重链接](docs/maintenance/android-usb-relink.md#macos-增量构建)在 1.0.5 正式签名客户端上已复验。Windows 原位升级脚本在托管运行器上等待桌面退出并清理随包 HDC。已通过本地单测、类型和 lint 检查。下一步在同一 PR 提交上复验双平台重链接、dev.5 清理和 dev.7 升级。见[来源与适用范围](docs/maintenance/SOURCES.md#发行验收脚本)。
+
 ## 1.0.5 桌面 MIT 候选版（2026-12-17）
 
 [发行说明草稿](docs/releases/1.0.5.md)以 `59eb7731` 为功能基线。自有部分采用 MIT。桌面元数据、完整构建与隔离 ASAR 使用同一份许可正文。Echo 的 AGPL 正文和署名随第三方声明保留，历史版本条款不变。

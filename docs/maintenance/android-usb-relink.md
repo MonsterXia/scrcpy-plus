@@ -29,6 +29,12 @@
 
 这一结果只证明上述组合可重链接，并未把新增附件算作历史包原有内容，也未证明上游预构建可逐字节复现。设备计数不确认 Android 真机连接。下一步在同提交正式签名的两平台安装包运行载荷检查和重链接探针，验证外部替换、正式分发条款及 Windows 真机直连、ADB 复用和拔插。
 
+## macOS 增量构建
+
+macOS 的 make 可能将同一秒内改写的 `usb.a` 和前一次绑定视为同样新。[重链接探针](../../script/check-android-usb-relink.cjs)在修改临时源码后只移除临时目录里的 `core.o`、`usb.a` 和 `usb_bindings.node`，保留五个 C++ 封装对象。仍须核对五份摘要未变、绑定摘要改变、原始标记为 0、替换后的标记为 1。安装目录保持只读。
+
+2026-12-18，在 1.0.5 签名版 macOS arm64 上复测。用同一秒内的两个时间戳复现未链接，再用上述探针重建并装载。标记与摘要检查均通过。
+
 ## 上游对应与早期实验
 
 `usb@2.19.1` 的 npm 归档 SHA-256 为 `862c148e7ea5640e95a829ef63e8e83fe8674757eae6a81106ddf65b88f6e7a4`，SHA-512 与项目锁文件一致。npm 的 gitHead 为 `5264264f`，其中 `libusb` 子模块指向 `87a55632`。逐个比对 npm 归档内 `libusb/` 的 156 份常规文件，与该上游提交均同哈希；上游另有 8 份未进入 npm 归档的 GitHub CI 配置。平台选择和静态链接参数位于 node-usb 的 `libusb.gypi`、`binding.gyp` 和 `libusb_config/`。完整 node-usb 源码包含封装器过滤掉的 C++ 实现和 gyp 入口；重建时取锁定 npm 包，并保留其中的 MIT 和 libusb COPYING。[npm 原始归档](https://registry.npmjs.org/usb/-/usb-2.19.1.tgz) · [node-usb 源码](https://github.com/node-usb/node-usb/tree/5264264fe6ac754558bcd763e2414dbf1709e29b) · [libusb 源码](https://github.com/libusb/libusb/tree/87a55632db62c9bdc58cd31d3ccfa673f1bb017f)
