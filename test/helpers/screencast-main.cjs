@@ -138,6 +138,7 @@ exports.screencastMain = function (
       exports: module.exports,
       AbortController,
       AbortSignal,
+      Date,
       setTimeout,
       clearTimeout,
       queueMicrotask,
@@ -193,6 +194,7 @@ exports.screencastMain = function (
           return { NativeVideo: class {
             constructor(route) { this.route = route }
             async available() { return options.nativeAvailable?.(this.route) ?? true }
+            async confirmSocketFree() { return options.confirmSocketFree?.() ?? true }
             async prepare(scale, valid) { return options.nativePrepare?.(this.route, scale, valid) ?? false }
             async recoverOrphans() { await options.nativeRecover?.(this.route) }
             async start() { return false }
@@ -293,6 +295,11 @@ exports.screencastMain = function (
     waitForRead: load('../../src/main/automation/adapters/waitForRead.ts').waitForRead,
     setEndpoint: value => { endpoint = value; deviceEvents.emit('serverChanged', value.port) },
     trackerEvent: (...args) => deviceEvents.emit(...args),
+    // Discovery binds the route when reading a ready target, even if no
+    // capture on the transient USB connection has been requested yet.
+    discoverRoute(key) {
+      if (!cleanupRoutes.has(key)) cleanupRoutes.set(key, new AbortController())
+    },
     loseTracker: () => { endpoint = { ...endpoint }; deviceEvents.emit('trackerLost') },
     closeCapture: win => load('../../src/main/lib/hdc/captureSessions.ts').closeCaptureWindow(win.webContents),
     trustedInput: (win, key, operation) => load('../../src/main/lib/hdc/captureSessions.ts').withTrustedCaptureInput(win.webContents, key, operation),
@@ -315,6 +322,7 @@ exports.screencastMain = function (
     isCaptureDocument: windowModule.isCaptureDocument,
     show: (target = { key: 'synthetic-target', name: 'Synthetic', ohosVersion: '', sdkVersion: '' }, gui = true) => windowModule.showWin(target, gui),
     listSessions: windowModule.listSessions,
+    reconcileConnection: windowModule.reconcileConnection,
     changeServer(port) {
       windowModule.changeServer(port)
       endpoint = { ...endpoint, port }

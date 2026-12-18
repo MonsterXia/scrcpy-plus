@@ -11,7 +11,7 @@ const install = 'param set persist.ace.testmode.enabled 1'
 const launch = 'uitest start-daemon singleness'
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
-async function bootstrap(t, pause, fail, { target, rpc, nativeStop, afterDispatch, realControlRecovery } = {}) {
+async function bootstrap(t, pause, fail, { target, rpc, nativeStop, confirmSocketFree, afterDispatch, realControlRecovery } = {}) {
   const started = Promise.withResolvers()
   const resume = Promise.withResolvers()
   const commands = []
@@ -67,6 +67,7 @@ async function bootstrap(t, pause, fail, { target, rpc, nativeStop, afterDispatc
       target,
     },
     nativeStop,
+    confirmSocketFree,
   })
   h.evictDriver()
   return { h, rpcPort: server.address().port, commands, legacy, started: started.promise, resume: resume.resolve }
@@ -267,6 +268,8 @@ test('retired capture rejects new touch and frames while its original lease comp
   const requests = []
   const started = []
   const { h } = await bootstrap(t, undefined, undefined, {
+    // The old socket and a second reader share the same live daemon.
+    afterDispatch(command) { if (command === 'pidof uitest') return '123' },
     rpc(api, reply, socket, id) {
       requests.push({ api, socket })
       if (api === 'startCaptureScreen') started.push({ socket, id })
@@ -564,5 +567,131 @@ for (const outcome of ['acknowledged', 'rejected', 'lost-mapped', 'lost-unmapped
       assert.deepEqual(await fresh, size)
     }
     assert.deepEqual(requests.map(request => request.device), outcome === 'rejected' ? [key, peer, key] : [key, peer])
+  })
+}
+
+const { NativeVideo } = require('./helpers/load-automation.cjs')('src/main/lib/hdc/nativeVideo.ts', {
+  'licia/getPort': async () => { throw Error('unexpected native video startup') },
+})
+
+for (const scenario of ['timeout', 'socket', 'gui', 'replacement', 'peer', 'handshake', 'new-peer', 'route',
+  'empty-sockets', 'partial-sockets',
+  'unconfirmed', 'refused', 'reopened', 'native', 'reading', 'missing', 'replaced-wedged']) {
+  test('current JPEG close confirms a lost stop on only its own daemon: ' + scenario, { timeout: 8000 }, async t => {
+    const stops = []
+    const layout = Promise.withResolvers()
+    const confirmation = Promise.withResolvers()
+    let lost = false, reconnected = false, initial
+    const { h, commands } = await bootstrap(t, undefined, undefined, {
+      realControlRecovery: true,
+      confirmSocketFree: () => NativeVideo.prototype.confirmSocketFree.call({
+        async shell(command) {
+          assert.equal(command, 'cat /proc/net/unix && echo NATIVE_SOCKET_READ_COMPLETE')
+          const header = 'Num RefCount Proto Flags Type State Inode Path\n'
+          if (scenario === 'empty-sockets') return ''
+          if (scenario === 'partial-sockets') return header
+          const row = scenario === 'native' ? '1: 2 0 10000 1 01 123 @scrcpy_grpc_socket\n' : ''
+          return header + row + 'NATIVE_SOCKET_READ_COMPLETE'
+        },
+      }),
+      rpc(api, reply, socket) {
+        if (api === 'startCaptureScreen') initial = socket
+        if (lost && scenario === 'replaced-wedged' && api === 'Driver.create') {
+          socket.end()
+          return true
+        }
+        if (api === 'captureLayout' && scenario === 'reading') {
+          layout.resolve(reply)
+          return true
+        }
+        if (api === 'getDisplaySize' && lost) reconnected = true
+        if (api !== 'stopCaptureScreen') return
+        stops.push(socket)
+        if (stops.length === 2) confirmation.resolve()
+        if (scenario === 'refused') {
+          reply({ exception: { message: 'explicit refusal' } })
+          return true
+        }
+        if (!lost || scenario === 'unconfirmed') {
+          lost = true
+          if (scenario !== 'timeout') socket.end()
+          return true
+        }
+      },
+      afterDispatch(command) {
+        if (command === 'pidof uitest') return lost && scenario === 'missing' ? '' : '123'
+        if (command === 'ps -ef && echo CONTROL_READ_COMPLETE') {
+          return 'UID PID PPID C STIME TTY TIME CMD\nshell 123 1 0 00:00 ? 00:00:00 uitest start-daemon singleness\nCONTROL_READ_COMPLETE'
+        }
+        if (command === 'cat /proc/123/stat') {
+          return '123 (uitest) S ' + '0 '.repeat(18) + (lost && ['replacement', 'reopened', 'replaced-wedged'].includes(scenario) ? '200' : '100')
+        }
+        if (command.startsWith('cat /proc/net/tcp')) {
+          const v6 = command.includes('tcp6')
+          if (v6 && scenario === 'route') h.trackerEvent('remove', key)
+          const ours = !lost || reconnected || scenario === 'reopened'
+          const other = scenario === 'peer' || (reconnected && scenario === 'new-peer')
+          return 'sl local_address rem_address st\n' +
+            (v6 ? '' : (ours ? '0: 00000000:1F4C 0100007F:AAAA 01\n' : '') +
+            (other ? '1: 00000000:1F4C 0100007F:BBBB 01\n' : '') +
+            (scenario === 'handshake' ? '2: 00000000:1F4C 0100007F:CCCC 03\n' : '')) + 'CONTROL_READ_COMPLETE'
+        }
+      },
+    })
+    h.show()
+    await h.invoke('startCaptureScreen', [await h.create(), 0.5, 1, false])
+    const lostBeforeClose = ['reopened', 'native', 'reading', 'missing', 'replaced-wedged'].includes(scenario)
+    let pending
+    if (lostBeforeClose) {
+      lost = true
+      const closed = once(initial, 'close')
+      initial.end()
+      await closed
+      if (scenario === 'reopened') await h.invoke('dumpWindowHierarchy', [key])
+      if (scenario === 'reading') {
+        pending = h.invoke('dumpWindowHierarchy', [key])
+        await layout.promise
+      }
+      if (scenario === 'missing' || scenario === 'replaced-wedged') {
+        h.trackerEvent('remove', key)
+        h.trackerEvent('add', key)
+        await assert.rejects(h.invoke('dumpWindowHierarchy', [key]))
+        const win = h.current()
+        await assert.rejects(h.closeCapture(win))
+        win.destroy()
+        h.show()
+        await assert.rejects(h.invoke('startCaptureScreen', [await h.create(), 0.5, 1, false]))
+        assert.equal(stops.length, 0)
+        assert.ok(!commands.some(command => command.includes('kill ') || command === launch || command === install))
+        return
+      }
+    }
+    if (['timeout', 'socket', 'gui'].includes(scenario)) {
+      const window = h.current()
+      if (scenario === 'gui') {
+        h.close()
+        // A later shutdown must not be responsible for retrying the stop.
+        await confirmation.promise
+        await h.shutdown()
+        assert.equal(h.errors.length, 0)
+      } else await h.closeCapture(window)
+      assert.equal(stops.length, 2)
+      assert.equal(stops[0], initial)
+      assert.notEqual(stops[1], initial)
+      await h.closeCapture(window)
+      assert.equal(stops.length, 2, 'confirmed stop clears the obligation')
+    } else {
+      const closing = h.closeCapture(h.current())
+      if (scenario === 'empty-sockets' || scenario === 'partial-sockets') {
+        await assert.rejects(closing, /Native socket inventory unconfirmed/)
+      } else await assert.rejects(closing)
+      if (pending) {
+        const reply = await layout.promise
+        reply({ result: { attributes: { type: 'Window' } } })
+        await pending
+      }
+      assert.equal(stops.length, scenario === 'unconfirmed' ? 2 : lostBeforeClose ? 0 : 1)
+    }
+    assert.ok(!commands.some(command => command.includes('kill ') || command === launch))
   })
 }

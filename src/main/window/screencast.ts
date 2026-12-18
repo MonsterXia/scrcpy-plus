@@ -18,6 +18,12 @@ interface Screencast {
   ready: boolean
   state: ScreencastState | 'stopping'
   observer?: AutomationWindowObserver
+  gui: boolean
+  resuming?: boolean
+  reconnect?: {
+    expiry: ReturnType<typeof setTimeout>
+    candidate?: { generation: number; since: number }
+  }
 }
 
 const devices = new Map<string, Screencast>()
@@ -48,9 +54,11 @@ function sender(event: IpcMainInvokeEvent) {
   return entry
 }
 
-function activeDocument(event: IpcMainInvokeEvent) {
+function activeDocument(event: IpcMainInvokeEvent, allowWaiting = false) {
   const entry = sender(event)
-  if (!entry.ready || !event.senderFrame || entry.document.isDestroyed()) throw new Error('Invalid capture document')
+  if (!event.senderFrame || entry.document.isDestroyed() || (!entry.ready && !(allowWaiting && entry.reconnect))) {
+    throw new Error('Invalid capture document')
+  }
   return entry
 }
 
@@ -65,14 +73,15 @@ function registerIpc() {
   handleEvent('getScreencastStore', key => store.get(key))
   handleEvent('setScreencastStore', (key, value) => store.set(key, value))
   ipcMain.handle('getScreencastTarget', (event): ScreencastTarget => {
-    const entry = activeDocument(event)
-    return { ...entry.target, documentGeneration: entry.documentGeneration }
+    const entry = activeDocument(event, true)
+    return { ...entry.target, state: entry.reconnect ? 'offline' : entry.target.state, documentGeneration: entry.documentGeneration }
   })
   ipcMain.handle('reportScreencastState', (event, generation: unknown, state: unknown) => {
     const entry = activeDocument(event)
     if (generation !== entry.documentGeneration) throw new Error('Invalid capture document generation')
     if (state !== 'starting' && state !== 'running' && state !== 'error') throw new Error('Invalid screencast state')
     entry.state = state
+    if (state === 'running') entry.resuming = false
   })
   ipcMain.handle('fitScreencast', (event, width, height, inset) => fitScreencast(sender(event).window, width, height, inset))
   ipcMain.handle('closeScreencast', event => sender(event).window.close())
@@ -92,17 +101,75 @@ export function getWindows() {
 }
 
 export function getSources() {
-  return liveWindows().map(({ window, target, observer }) => ({
-    window, deviceKey: target.key, heading: target.mirrorHeading,
-    platform: 'harmony' as const, claimGui: () => observer?.guiOpened(false),
+  return liveWindows().map(entry => ({
+    window: entry.window, deviceKey: entry.target.key, heading: entry.target.mirrorHeading,
+    platform: 'harmony' as const, claimGui: () => entry.observer?.guiOpened(false),
   }))
 }
 
 export function listSessions(): MirrorSession[] {
-  return liveWindows().map(({ window, target, state }) => ({
+  return liveWindows().map(({ window, target, state, reconnect }) => ({
     id: 'harmony:' + window.id, deviceKey: target.key, platform: 'harmony',
-    name: target.name, brand: target.brand, state,
+    name: target.name, brand: target.brand, state: reconnect ? 'waiting' : state,
   }))
+}
+
+function reload(entry: Screencast, target: ITarget) {
+  const { mirrorTitle, mirrorHeading } = entry.target
+  retireDocument(entry, 'starting')
+  entry.target = { ...target, mirrorTitle, mirrorHeading }
+  void Promise.resolve(loadPage(entry.window, { page: 'screencast' })).catch(() => {
+    // A newer navigation can supersede this one. did-fail-load handles
+    // failures of the document which is still current.
+  })
+}
+
+// An unplug and a subsequent USB mode change can produce two different HDC
+// lifetimes. Keep only the user's window, never the document or its leases.
+export function reconcileConnection(key: string, target?: ITarget) {
+  const entry = devices.get(key)
+  if (!entry || entry.window.isDestroyed() || entry.state === 'stopping') return
+  const old = entry.target
+  const generation = target?.connectionGeneration
+  if (generation !== undefined && old.connectionGeneration !== undefined && generation < old.connectionGeneration) return
+  if (!entry.reconnect) {
+    if (target && target.state !== 'offline' &&
+        (generation === undefined || generation === old.connectionGeneration)) return
+    if (!(entry.observer?.hasGui() ?? entry.gui) || old.connectionGeneration === undefined ||
+        (old.transport && old.transport !== 'usb') || key.includes(':') || closingForUpdate) {
+      entry.window.destroy()
+      return
+    }
+    entry.gui = true
+    entry.resuming = true
+    entry.observer?.closed()
+    entry.observer = undefined
+    entry.reconnect = {
+      expiry: setTimeout(() => {
+        if (devices.get(key) === entry && entry.reconnect) entry.window.destroy()
+      }, 60000),
+    }
+    reload(entry, old)
+  }
+  const waiting = entry.reconnect
+  if (!target || target.state !== 'ready' || generation === undefined || !Number.isSafeInteger(generation) ||
+      generation === old.connectionGeneration) {
+    waiting.candidate = undefined
+    return
+  }
+  if (target.key !== key || target.platform !== 'harmony' || target.transport !== old.transport ||
+      target.model !== old.model || target.brand !== old.brand) {
+    entry.window.destroy()
+    return
+  }
+  if (waiting.candidate?.generation !== generation) {
+    waiting.candidate = { generation, since: Date.now() }
+    return
+  }
+  if (Date.now() - waiting.candidate.since < 5000) return
+  clearTimeout(waiting.expiry)
+  entry.reconnect = undefined
+  reload(entry, target)
 }
 
 export function closeSession(id: string, force = false) {
@@ -128,12 +195,11 @@ export function showWin(target: ITarget, gui = true) {
   const current = devices.get(target.key)
   if (current) {
     if (!gui) return
+    if (current.reconnect) return focus(current)
     if (current.state === 'stopping') throw new Error('Screencast is stopping')
     if (current.state === 'error') {
-      const { mirrorTitle, mirrorHeading } = current.target
-      retireDocument(current, 'starting')
-      current.target = { ...target, mirrorTitle, mirrorHeading }
-      loadPage(current.window, { page: 'screencast' })
+      current.resuming = false
+      reload(current, target)
     }
     return focus(current)
   }
@@ -145,20 +211,23 @@ export function showWin(target: ITarget, gui = true) {
     width: 500, height: 640, minWidth: 320, minHeight: 320, detachable: true,
   })
   const document = win.mirrorView?.webContents ?? win.webContents
-  const entry: Screencast = { window: win, document, target: details, documentGeneration: 1, ready: false, state: 'starting' }
+  const entry: Screencast = { window: win, document, target: details, documentGeneration: 1, ready: false, state: 'starting', gui }
   document.on('did-start-navigation', navigation => {
     if (entry.state !== 'stopping' && navigation.isMainFrame && !navigation.isSameDocument) retireDocument(entry, 'starting')
   })
-  document.on('did-navigate', () => { entry.ready = entry.state !== 'stopping' })
+  document.on('did-navigate', () => {
+    entry.ready = !entry.reconnect && entry.state !== 'stopping'
+    if (entry.ready && !entry.observer && devices.get(details.key) === entry) attach()
+  })
   document.on('render-process-gone', () => {
     if (entry.state !== 'stopping') retireDocument(entry, 'error')
   })
   document.on('did-fail-load', (_event, code, _description, _url, isMainFrame) => {
     if (entry.state !== 'stopping' && isMainFrame && code !== -3) retireDocument(entry, 'error')
   })
-  let release: (() => void) | undefined
-  function detach() {
-    release?.()
+  let release: ReturnType<typeof registerCaptureWindow> | undefined
+  function detach(closing = false) {
+    release?.(closing)
     release = undefined
   }
   win.on('close', event => {
@@ -166,21 +235,23 @@ export function showWin(target: ITarget, gui = true) {
       event.preventDefault()
       return
     }
-    detach()
+    detach(!closingForUpdate)
     win.destroy()
   })
   win.on('closed', () => {
+    clearTimeout(entry.reconnect?.expiry)
     detach()
     devices.delete(details.key)
     if (entry.observer?.closed() ?? true) getWin('main')?.show()
   })
 
-  devices.set(details.key, entry)
-  try {
-    release = registerCaptureWindow(document, () => entry.ready ? entry.target : undefined)
-    entry.observer = observe?.({
-      target: { ...target, platform: 'harmony' }, window: win, contents: document, gui,
+  function attach() {
+    const observer: AutomationWindowObserver | undefined = observe?.({
+      target: { ...entry.target, platform: 'harmony' }, window: win, contents: document, gui: entry.gui,
       async close() {
+        // A queued close belongs to the old session even if the same
+        // BrowserWindow has since acquired a new USB connection.
+        if (entry.observer !== observer || win.isDestroyed()) return
         retireDocument(entry, 'stopping')
         try {
           await closeCaptureWindow(document)
@@ -191,6 +262,13 @@ export function showWin(target: ITarget, gui = true) {
         if (!win.isDestroyed()) win.destroy()
       },
     })
+    entry.observer = observer
+  }
+  devices.set(details.key, entry)
+  try {
+    release = registerCaptureWindow(document, () => entry.ready ? entry.target : undefined,
+      () => entry.resuming ? entry.target.key : undefined)
+    attach()
     restoreScreencastBounds(win)
     loadPage(win, { page: 'screencast' })
   } catch (error) {

@@ -63,6 +63,8 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 ## IPC 边界
 
+`src/share/main/window/terminal.ts` 在接管标准输出和标准错误时处理各自的流错误。启动端关闭管道引起的 `EPIPE` 不再进入全局异常日志循环，其他流错误直接保留在应用日志中。回归用例见 `test/shared-log-window.test.cjs`。
+
 应用工具通过 `getBundles` 返回包名及设备作用域，进程工具通过 `getProcesses` 返回进程行及同类型作用域。应用详情和设备写入沿用发起操作时的作用域。HarmonyOS 使用 HDC 连接代际，并在 Shell 就绪或 HAP 暂存后、实际派发前验证。Android 使用 Package Manager 用户 ID，APK 上传前固定用户，派发时再核对。桌面 HarmonyOS 应用枚举和 Shell 写入以设备退出状态作为完成证据。
 
 同批 APK 共用一个 Android 用户。Android 应用页激活时由该页接管窗口拖放，拖放与文件选择沿用清单的 `androidUserId`，尚未取得清单用户时不派发，其他主窗口入口通过 `android:getInstallUser` 获取，投屏页面用 `nativeMirrorInstallUser` 读取所属后端用户。向 `installBundle` 或 `nativeMirrorInstallApk` 传入固定用户，遇到 `user-changed` 停止剩余批次。`discoverAndroid()` 返回 `targets`、`partial` 与 `canConfirmAbsence`，仅凭部分来源的枚举结果不能断定另一个来源的投屏已经离线。
@@ -164,6 +166,10 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 - 新增主面板通常需要同时修改 `App.tsx`、`workspace.ts` 的页面或分组定义、语言字典，状态逻辑按需要放入 `store/`。
 
 ## 投屏与输入链路
+
+鸿蒙 USB 断连由 `devices/index.ts` 的 HDC 事件和设备发现结果交给 `window/screencast.ts` 的 `reconcileConnection`。只为仍由用户持有的窗口保留最多 60 秒等待期。旧页面、输入队列和自动化租约立即失效。设备键、型号、品牌和连接类型须匹配，新连接代次须在至少间隔 5 秒的有效发现结果中持续就绪。再次掉线或发现失败要重新计时。新页面导航提交后重新注册自动化会话。等待时关闭窗口、切换 HDC 服务或失去 GUI 所有权均不自动续播。
+
+`captureDriver.ts` 在首次 JPEG 派发时记录控制通道。停止回执丢失后，最终关闭只在进程号、启动时间、设备路由、原生投屏占用和控制通道的独占性均可核实时补发一次停止。无法确认时保留原租约。恢复窗口或旧路由、旧通道的清理尚未确认时，`captureSessions.existingControlOnly` 约束 `uitestDriverPool.ts` 的共享初始化与写入，读界面也不能借此重置调试进程。鸿蒙自动化清理默认等待 15 秒。用 `test/echo-uitest-bootstrap.test.cjs` 和 `test/screencast-window-lifecycle.test.cjs` 覆盖相关时序。
 
 ```text
 src/renderer/screencast/store.ts 创建 ScreencastClient(connectKey)

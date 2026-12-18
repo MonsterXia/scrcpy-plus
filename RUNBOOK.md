@@ -1,5 +1,20 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 鸿蒙 USB 重连和停止投屏（2026-12-18，源码验证）
+
+在主干 `803908be` 上继续排查[鸿蒙 USB 模式切换](docs/maintenance/release-1.0.5.md#鸿蒙-usb-模式切换)和[三机停止超时](docs/maintenance/release-1.0.5.md#多机布局)。此前真机选择「传输文件」时发生第二次 USB 枚举。正式包曾在连接稳定后由脚本重新投屏成功，普通桌面自动恢复仍待真机验证。
+
+- 桌面窗口在断线后等待最多 60 秒。新连接持续就绪至少 5 秒且设备信息匹配后，尝试在原窗口恢复投屏。旧自动化租约、输入和关闭请求不会带入新会话。
+- 鸿蒙 JPEG 停止回执丢失后，只有核实调试进程、控制连接和原生投屏占用后才允许补发一次停止。无法确认时保留清理责任并报告结果未知。原真机超时的具体原因仍未确认。
+- 启动端断开日志管道时，已用子进程复现并阻止 `EPIPE` 被反复写回同一管道。现场卡顿缺少异常码，尚无法确认两者同因。
+- [拔插脚本](test/device-regression/README.md)在两次确认原测试页可见后重新申请投屏，取帧和点击前核对连接代次。
+
+独立预审发现，空白或截断的原生投屏套接字清单会被误判为空闲。两项新增用例均先复现失败。补发停止前改用完整的清单校验后，两项均通过，369 项定向测试通过。
+
+本地隔离目录复用已准备的依赖，执行 `npm --ignore-scripts test` 跳过依赖重建。主测试 3,182 项通过，8 项 Windows 或 Chrome 相关用例跳过。Licia 两种模式各 606 项通过、4 项待测。`npm run check:types`、`npm run lint` 和差异格式检查通过。见[回归入口](docs/maintenance/SOURCES.md#鸿蒙投屏恢复)。
+
+暂停发行构建、签名、公证、升级和真机复验。恢复验收后，分别验证普通窗口连续两次断线后的自动恢复、脚本同进程重新投屏和三机首次停止。保留旧正式包失败记录。
+
 ## 发行验收脚本（2026-12-18）
 
 [macOS 重链接](docs/maintenance/android-usb-relink.md#macos-增量构建)在 1.0.5 正式签名客户端上已复验。Windows 原位升级脚本在托管运行器上等待桌面退出并清理随包 HDC。已通过本地单测、类型和 lint 检查。[#382](https://github.com/MonsterXia/scrcpy-plus/pull/382) 通过独立审查、CI、[双平台附加检查](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50203901202)和 [dev.7 原位升级](https://github.com/MonsterXia/scrcpy-plus/actions/runs/50203921269)，已合入 `a6e1870f`。见[来源与适用范围](docs/maintenance/SOURCES.md#发行验收脚本)。

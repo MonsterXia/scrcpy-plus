@@ -136,3 +136,31 @@ test('a live GUI-owned session evicts inactive clients after their retry window'
  await assert.rejects(sessions.releaseLease(lease.leaseId, owner), { code: 'NOT_FOUND' })
  assert.equal(sessions.get(lease.sessionId).state, 'starting')
 })
+
+test('only Harmony grants time for guarded JPEG confirmation and still enforces a deadline', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { AutomationSessions } = load('src/main/automation/sessions.ts')
+  for (const platform of ['android', 'ios', 'harmony']) {
+    const sessions = new AutomationSessions('budget')
+    const phone = { ...target, platform }
+    const close = Promise.withResolvers()
+    const owner = context('owner')
+    const lease = await sessions.start(phone, owner, async () => {
+      sessions.register(phone, { close: () => close.promise, hide() {}, show() {} }, false)
+    })
+    const failed = assert.rejects(sessions.releaseLease(lease.leaseId, owner), { code: 'OUTCOME_UNKNOWN' })
+    t.mock.timers.tick(5000)
+    await new Promise(resolve => setImmediate(resolve))
+    if (platform === 'harmony') {
+      assert.equal(sessions.get(lease.sessionId).state, 'stopping')
+      t.mock.timers.tick(10000)
+    } else {
+      assert.equal(sessions.get(lease.sessionId).state, 'error')
+    }
+    await failed
+    assert.equal(sessions.leases('owner').length, 1)
+    close.resolve()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(sessions.get(lease.sessionId).state, 'stopped')
+  }
+})

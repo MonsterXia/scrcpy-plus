@@ -1252,3 +1252,54 @@ for (const source of ['usb', 'local']) test('partial Android discovery preserves
   assert.equal((await api.getDevices()).targets.length, 1)
   assert.deepEqual(stops, ['live'])
 })
+
+test('Harmony discovery waits through an interrupted USB mode switch and expires an abandoned GUI', async t => {
+  const { EventEmitter } = require('node:events')
+  const { screencastMain } = require('./helpers/screencast-main.cjs')
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  const deviceEvents = new EventEmitter()
+  const capture = screencastMain()
+  const phone = { key: 'synthetic-target', model: 'test', name: 'Test', connectionGeneration: 1 }
+  const ready = { ...phone, connectionGeneration: 2 }
+  let seen = [phone]
+  const api = load('src/main/lib/devices/index.ts', {
+    electron: { app: { on() {} } },
+    'share/main/lib/util': { handleEvent() {} },
+    '../hdc': { deviceEvents, ...harmonyDiscovery(async () => {
+      if (!seen) throw Error('temporary discovery error')
+      return seen
+    }) },
+    './android': { discoverAndroid: async () => ({ targets: [] }) },
+    './ios-usbmux': { discoverIos: async () => [] },
+    '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
+    '../../window/screencast': capture,
+  })
+  api.init()
+  await api.getDevices()
+  capture.show(api.getCurrentDevice(phone.key))
+  const state = () => capture.listSessions()[0]?.state
+  deviceEvents.emit('remove', phone.key)
+  assert.equal(state(), 'waiting')
+  for (const interrupted of [undefined, [ready, ready], [], [{ ...ready, state: 'unavailable' }]]) {
+    seen = [ready]
+    await api.getDevices()
+    t.mock.timers.tick(3000)
+    seen = interrupted
+    await api.getDevices()
+    t.mock.timers.tick(2500)
+    seen = [ready]
+    await api.getDevices()
+    assert.equal(state(), 'waiting')
+  }
+  t.mock.timers.tick(5000)
+  await api.getDevices()
+  assert.equal(state(), 'starting')
+  deviceEvents.emit('trackerLost')
+  assert.equal(state(), 'waiting')
+  assert.equal(api.getCurrentDevice(phone.key), undefined)
+  t.mock.timers.tick(60000)
+  assert.equal(state(), undefined)
+  seen = [{ ...ready, connectionGeneration: 3 }]
+  await api.getDevices()
+  assert.equal(capture.windows.length, 1)
+})

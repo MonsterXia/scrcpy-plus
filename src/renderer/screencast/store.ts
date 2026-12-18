@@ -18,6 +18,7 @@ function quality(saved: unknown): number {
 class MirrorPage {
   session: CaptureSession | null = null
   failed = false
+  disconnected = false
   scale = 1
   alwaysOnTop = false
 
@@ -27,6 +28,7 @@ class MirrorPage {
 
   async open(signal: AbortSignal) {
     this.failed = false
+    this.disconnected = false
     let documentGeneration: number | undefined
     let reported: ScreencastState | undefined
     const report = (state: ScreencastState) => {
@@ -40,6 +42,10 @@ class MirrorPage {
       if (signal.aborted) return
       if (!target) {
         await main.closeScreencast()
+        return
+      }
+      if (target.state === 'offline') {
+        runInAction(() => { this.disconnected = true })
         return
       }
       documentGeneration = target.documentGeneration

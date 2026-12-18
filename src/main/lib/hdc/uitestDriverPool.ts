@@ -1,5 +1,6 @@
 import { getUserDataPath, resolveResources } from 'share/main/lib/util'
 import { CaptureUiDriver } from './captureDriver'
+import { existingControlOnly } from './captureSessions'
 import { ControlRecovery } from './controlRecovery'
 import { runFiniteShell } from './finiteShell'
 import { NativeVideo } from './nativeVideo'
@@ -128,6 +129,10 @@ class ScopedCaptureUiDriver extends CaptureUiDriver {
     return this.retired && this.current()
   }
 
+  protected get controlUsers() {
+    return !this.retired && this.current() ? this.users : undefined
+  }
+
   private closeWhenIdle() {
     if (this.retired && this.users === 0) this.closeControlConnection()
   }
@@ -163,6 +168,7 @@ export async function openUiTestDriver(
           // Cleanup can outlive its caller. Its device authority must still match.
           checkAuthority()
           if (!onDispatch) return
+          if (existingControlOnly(connectKey)) throw new Error('Cannot modify UITest during capture reconciliation')
           onDispatch()
           finish = writes.begin(connectKey, endpoint)
         },
@@ -265,7 +271,7 @@ class UiTestTargetDrivers {
     const waiter = () => valid()
     consumers.set(waiter, !background)
     const canRecover = () => {
-      if (!this.isCurrent()) return false
+      if (!this.isCurrent() || existingControlOnly(this.connectKey)) return false
       for (const [check, foreground] of consumers) if (foreground && check()) return true
       return false
     }
@@ -296,7 +302,7 @@ class UiTestTargetDrivers {
     try {
       const driver = await entry.opening
       assertUsable()
-      if (shared && !background && driver.nativeVideo) {
+      if (shared && !background && driver.nativeVideo && canRecover()) {
         entry.recovery ??= this.recover(driver, canRecover).finally(() => { entry.recovery = undefined })
         await entry.recovery
         assertUsable()

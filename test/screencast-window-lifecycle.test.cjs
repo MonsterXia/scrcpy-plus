@@ -219,3 +219,116 @@ test('failed automation setup retires the new window and allows the same device 
   assert.equal(h.listSessions().length, 1)
   assert.notEqual(h.current(), h.windows[0])
 })
+
+const phone = { key: 'synthetic-target', platform: 'harmony', name: 'Phone', model: 'Test', connectionGeneration: 1, state: 'ready' }
+
+test('Harmony USB re-enumeration revokes the old document and resumes once after a stable replacement', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const h = screencastMain()
+  const events = []
+  h.setAutomationHooks(({ target }) => {
+    events.push('open ' + target.connectionGeneration)
+    return { hasGui: () => true, closed() { events.push('closed'); return true }, closeRequested: () => false }
+  })
+  h.show(phone)
+  const win = h.current()
+  const old = await h.invoke('getScreencastTarget', [])
+  await h.start()
+  await h.invoke('reportScreencastState', [old.documentGeneration, 'running'])
+  function remove() {
+    h.trackerEvent('remove', phone.key)
+    h.reconcileConnection(phone.key)
+  }
+  remove()
+  assert.equal(h.listSessions()[0].state, 'waiting')
+  assert.equal((await h.invoke('getScreencastTarget', [])).state, 'offline')
+  await assert.rejects(h.create(), /capture target|active screencast/i)
+  await assert.rejects(h.invoke('reportScreencastState', [old.documentGeneration, 'running']))
+  h.reconcileConnection(phone.key, phone)
+  const transient = { ...phone, connectionGeneration: 2 }
+  h.discoverRoute(phone.key)
+  h.reconcileConnection(phone.key, transient)
+  t.mock.timers.tick(2100)
+  remove()
+  const next = { ...phone, connectionGeneration: 3 }
+  h.reconcileConnection(phone.key, next)
+  t.mock.timers.tick(2000)
+  h.reconcileConnection(phone.key, next)
+  assert.deepEqual(events, ['open 1', 'closed'])
+  t.mock.timers.tick(3500)
+  h.reconcileConnection(phone.key, next)
+  h.reconcileConnection(phone.key, next)
+  assert.equal(h.current(), win)
+  const fresh = await h.invoke('getScreencastTarget', [])
+  assert.equal(fresh.connectionGeneration, 3)
+  assert.notEqual(old.documentGeneration, fresh.documentGeneration)
+  assert.deepEqual(events, ['open 1', 'closed', 'open 3'])
+  assert.equal(h.listSessions()[0].state, 'starting')
+  await h.startSession(await h.create())
+  await h.invoke('reportScreencastState', [fresh.documentGeneration, 'running'])
+  h.reconcileConnection(phone.key, transient)
+  assert.equal(h.listSessions()[0].state, 'running')
+  t.mock.timers.tick(70000)
+  assert.equal(h.current(), win)
+  h.close()
+})
+
+test('a resumed window has a new automation session and rejects the old lease, reports and queued close', async t => {
+  const { AutomationController } = require('./helpers/load-automation.cjs')('src/main/automation/controller.ts')
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const h = screencastMain()
+  const handlers = new Map()
+  const controller = new AutomationController({
+    instanceId: 'harmony-reconnect',
+    ipc: { handle: (key, handler) => handlers.set(key, handler) },
+    discover: async () => ({ targets: [phone], errors: [] }),
+    open: h.show,
+  })
+  const sources = []
+  h.setAutomationHooks(source => {
+    sources.push(source)
+    return controller.attach(source)
+  })
+  h.show(phone)
+  const win = h.current()
+  const context = { clientId: 'client', deadline: Date.now() + 30000, signal: new AbortController().signal }
+  const old = await controller.start(phone.key, context)
+  assert.equal(controller.sessions.leases(context.clientId).length, 1)
+  const sender = win.webContents
+  const report = () => handlers.get('automationFrameState')({ sender, senderFrame: sender.mainFrame }, { state: 'starting' })
+  report()
+  h.trackerEvent('remove', phone.key)
+  h.reconcileConnection(phone.key)
+  assert.equal(controller.sessions.leases(context.clientId).length, 0)
+  assert.equal(controller.sessions.get(old.sessionId).state, 'stopped')
+  assert.throws(report, { code: 'UNAUTHORIZED' })
+  const next = { ...phone, connectionGeneration: 2 }
+  h.reconcileConnection(phone.key, next)
+  t.mock.timers.tick(5100)
+  h.reconcileConnection(phone.key, next)
+  const fresh = controller.sessions.list().find(item => item.state === 'starting')
+  assert.ok(fresh)
+  assert.notEqual(fresh.sessionId, old.sessionId)
+  assert.throws(() => controller.sessions.requireLease(fresh.sessionId, context.clientId), { code: 'UNAUTHORIZED' })
+  await sources[0].close()
+  assert.equal(h.current(), win)
+  assert.equal((await h.invoke('getScreencastTarget', [])).connectionGeneration, 2)
+  report()
+  h.close()
+})
+
+test('a hidden automation-only session never resumes, and a stale relay cannot replace a GUI device', () => {
+  for (const situation of ['automation', 'released', 'network', 'other model', 'closed', 'service']) {
+    const h = screencastMain()
+    const device = situation === 'network' ? { ...phone, key: 'localhost:5555' } : phone
+    if (situation === 'released') h.setAutomationHooks(() => ({ hasGui: () => false, closed: () => false }))
+    h.show(device, situation !== 'automation')
+    h.reconcileConnection(device.key)
+    if (situation === 'other model') h.reconcileConnection(device.key, { ...device, model: 'different', connectionGeneration: 2 })
+    if (situation === 'closed') h.close()
+    if (situation === 'service') h.changeServer(8111)
+    assert.equal(h.listSessions().length, 0, situation)
+    h.reconcileConnection(device.key, { ...device, connectionGeneration: 3 })
+    assert.equal(h.listSessions().length, 0)
+  }
+})
