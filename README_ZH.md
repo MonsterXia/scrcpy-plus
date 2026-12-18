@@ -1,20 +1,34 @@
 # Scrcpy Plus
 
-**[MIT](LICENSE)** 覆盖 Scrcpy Plus 源码和 [1.0.5 桌面候选版](docs/releases/1.0.5.md)中的自有部分。第三方材料和历史版本沿用各自条款。详见[授权范围与第三方声明](NOTICE.md)。
+[![Version](https://img.shields.io/github/v/release/MonsterXia/scrcpy-plus?color=blue&label=version)](https://github.com/MonsterXia/scrcpy-plus/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-lightgrey.svg)](https://github.com/MonsterXia/scrcpy-plus/releases)
+[![Downloads](https://img.shields.io/github/downloads/MonsterXia/scrcpy-plus/total)](https://github.com/MonsterXia/scrcpy-plus/releases/latest)
 
-当前 Plus 构建支持 Windows x64 和 macOS Apple Silicon（arm64）。不再支持 Intel Mac；已有 Intel 安装包仅作为历史发行附件保留。
+[English](README.md) | **中文**
+
+**[MIT](LICENSE)** 覆盖 Scrcpy Plus 源码和 [1.0.5 桌面正式版](docs/releases/1.0.5.md)中的自有部分。第三方材料和历史版本沿用各自条款。详见[授权范围与第三方声明](NOTICE.md)。
+
+**[Scrcpy Plus 1.0.5](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5) 已成为最新稳定版。** [发行说明](docs/releases/1.0.5.md) · [SHA-256 校验清单](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/SHA256SUMS.txt)
+
+| 下载 | 安装方式 |
+| --- | --- |
+| [Windows x64 · EXE](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/Scrcpy-Plus-1.0.5-win-x64.exe) | 安装前请先退出旧版。安装器未签名。 |
+| [macOS 13 及以上 · Apple Silicon DMG](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/Scrcpy-Plus-1.0.5-mac-arm64.dmg) | 将应用拖入「应用程序」目录。应用与 DMG 均已通过 Developer ID 签名和公证。ZIP 用于应用内更新。 |
+| [独立 CLI/MCP · TGZ](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/scrcpy-plus-cli-1.0.5.tgz) | 需要 Node.js 22.12 或更高版本，以及同机运行的匹配桌面应用。 |
+
+使用 1.0.5-dev.7 时，可在应用菜单中选择「检查更新」升级。只需稳定版时，关闭「接收预发布更新」即可。使用 dev.6 或更早版本时，请手动安装 1.0.5。Intel Mac 安装包仅在[历史发行](https://github.com/MonsterXia/scrcpy-plus/releases)中保留。
 
 Scrcpy Plus 作为本项目的正式延续，仓库已迁移至 `MonsterXia/scrcpy-plus`，检查更新与问题反馈使用新地址。已有 Harmony 用户请手动安装 Plus，不提供自动配置迁移；已有 Plus 的配置与应用标识保持不变。保留全部发行历史，下方继承的鸿蒙文档描述历史版本。详见[迁移记录](docs/maintenance/scrcpy-plus-rename.md)。
 
-Scrcpy Plus 是基于 Scrcpy Harmony 改造的安卓、鸿蒙与 iOS 投屏工作台。候选版支持 USB iPhone 投屏，无线 AirPlay 接收仍停用。见[集成说明](docs/scrcpy-plus/integration.md)与[迁移清单](docs/maintenance/mit-runbook.md)。
+Scrcpy Plus 是基于 Scrcpy Harmony 改造的安卓、鸿蒙与 iOS 投屏工作台。1.0.5 支持 USB iPhone 投屏，无线 AirPlay 接收仍停用。见[集成说明](docs/scrcpy-plus/integration.md)与[迁移清单](docs/maintenance/mit-runbook.md)。
 
-开发分支的合并窗口保留每台设备的实时画面和操作。将一个或多个 APK 拖到安卓投屏画面（包括合并窗口中的安卓分栏），即可依次安装到对应设备。如果安装期间切换了安卓用户，应用会停止这一批安装并列出跳过的文件。在概览中选中安卓手机后，可管理应用、截图、使用终端和 Logcat、查看进程和布局，以及调试前台应用已开放的 WebView。鸿蒙和 USB iPhone 共用紧凑工具栏，iPhone 可从模式下拉框切换 ReplayKit 视频与 WDA 截图。见[投屏说明](docs/scrcpy-plus/integration.md)。
+合并窗口保留每台设备的实时画面和操作。将一个或多个 APK 拖到安卓投屏画面（包括合并窗口中的安卓分栏），即可依次安装到对应设备。如果安装期间切换了安卓用户，应用会停止这一批安装并列出跳过的文件。在概览中选中安卓手机后，可管理应用、截图、使用终端和 Logcat、查看进程和布局，以及调试前台应用已开放的 WebView。鸿蒙和 USB iPhone 共用紧凑工具栏，iPhone 可从模式下拉框切换 ReplayKit 视频与 WDA 截图。见[投屏说明](docs/scrcpy-plus/integration.md)。
 
-Windows 和 macOS 开发版通过 USB 投屏 iPhone 时，共用 Xcode 27.2 构建的 WDA Runner。安装新版 Runner 需要 **iOS 17.0 或更高版本**，通过 USB 自动启动需要 **iOS 17.4 或更高版本**。ReplayKit 视频、截图和控制都需要运行中的 WDA。USB 设备发现和概览读取不依赖 WDA。更新桌面端前请阅读[升级说明](docs/scrcpy-plus/ios-usb-wda.md#系统要求与升级)。
+Windows 和 macOS 通过 USB 投屏 iPhone 时，共用 Xcode 27.2 构建的 WDA Runner。安装新版 Runner 需要 **iOS 17.0 或更高版本**，通过 USB 自动启动需要 **iOS 17.4 或更高版本**。ReplayKit 视频、截图和控制都需要运行中的 WDA。USB 设备发现和概览读取不依赖 WDA。更新桌面端前请阅读[升级说明](docs/scrcpy-plus/ios-usb-wda.md#系统要求与升级)。
 
-Scrcpy Plus 支持在应用内使用 Apple ID 签名安装 WDA，并在应用运行且手机连接时自动续签。此前已验证 iPhone 13 的视频、输入、重连和 [macOS 应用内准备与续签](docs/maintenance/ios-desktop-provisioning.md)。新版 Runner 已在开发构建中通过[真机转屏和重连测试](docs/maintenance/device-regression-2026-12-17.md#iphone-投屏专项)，正式发行包仍待复验。
+Scrcpy Plus 支持在应用内使用 Apple ID 签名安装 WDA，并在应用运行且手机连接时自动续签。此前已验证 iPhone 13 的视频、输入、重连和 [macOS 应用内准备与续签](docs/maintenance/ios-desktop-provisioning.md)。新版 Runner 已在开发构建中通过[真机转屏和重连测试](docs/maintenance/device-regression-2026-12-17.md#iphone-投屏专项)。macOS 正式版已通过 [Android、iPhone、鸿蒙三机 USB 回归](docs/maintenance/release-1.0.5.md#三机真机回归)，其中 iPhone 验证了 WDA 覆盖安装、转屏和文字输入。
 
-开发版自动化已提供共享本地服务、独立 Node CLI 与 [MCP stdio](docs/scrcpy-plus/automation/mcp.md)，支持会话、截图、输入、投屏窗口布局、Android 与 Harmony 工作区工具，以及 USB iOS 概览。参见[使用指南](docs/scrcpy-plus/automation/README.md)与 [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md)。本机模拟流程通过，真机自动化及 Windows 自动化端到端验收仍待完成。
+自动化功能提供共享本地服务、独立 Node CLI 与 [MCP stdio](docs/scrcpy-plus/automation/mcp.md)，支持会话、截图、输入、投屏窗口布局、Android 与 Harmony 工作区工具，以及 USB iOS 概览。参见[使用指南](docs/scrcpy-plus/automation/README.md)与 [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md)。Windows 安装和升级在托管运行器上验收，真机测试只在 macOS 上执行。
 
 ## 开发预发布
 
@@ -26,7 +40,7 @@ Windows x64 和 Apple Silicon Mac 的预发布安装包可在 [GitHub Releases](
 | [v1.0.5-dev.6](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6) | 改善 USB iPhone 输入与恢复，应用日志支持筛选和纯文本导出，暂时停用无线 AirPlay 接收。[发行说明](docs/releases/prereleases.md#v105-dev6) |
 | [v1.0.5-dev.5](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5) | 新增 USB iPhone 工作区和合并窗口整窗 PNG 截图。独立 CLI/MCP 支持 44 项操作，并随包提供 Agent 命令参考。[发行说明](docs/releases/prereleases.md#v105-dev5) |
 
-开启「接收预发布更新（Beta Update）」后可检查开发版。使用 dev.6 或更早版本时，请从发布页手动安装 dev.7。从 dev.7 起，可以在应用内下载并安装后续更新。独立 CLI/MCP 客户端需要 Node.js 22.12 或更高版本，以及同机运行的匹配桌面应用。较早版本的变更和验证记录见[预发布归档](docs/releases/prereleases.md)。
+开启「接收预发布更新（Beta Update）」后可检查开发版。较早版本的变更和验证记录见[预发布归档](docs/releases/prereleases.md)。
 
 **从 Harmony 切换到 Plus 时**，Plus 使用独立配置目录（macOS 为 `~/Library/Application Support/Scrcpy Plus`，Windows 为 `%APPDATA%\Scrcpy Plus`），需重新配置。已有 Plus 安装继续使用原 Plus 配置。
 
@@ -36,15 +50,9 @@ Windows x64 和 Apple Silicon Mac 的预发布安装包可在 [GitHub Releases](
 
 ## Scrcpy Harmony 历史版本
 
-[![Version](https://img.shields.io/github/v/release/MonsterXia/scrcpy-plus?color=blue&label=version)](https://github.com/MonsterXia/scrcpy-plus/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-lightgrey.svg)](https://github.com/MonsterXia/scrcpy-plus/releases)
-[![Downloads](https://img.shields.io/github/downloads/MonsterXia/scrcpy-plus/total)](https://github.com/MonsterXia/scrcpy-plus/releases/latest)
-
-[English](README.md) | **中文**
-
 Scrcpy Harmony 是面向鸿蒙设备的 HDC 图形化桌面工具，集成投屏控制、应用管理、日志查看和调试功能。
 
-[下载应用](https://github.com/MonsterXia/scrcpy-plus/releases/latest) · [更新日志](CHANGELOG.md) · [问题反馈](https://github.com/MonsterXia/scrcpy-plus/issues)
+[下载 Scrcpy Harmony 1.0.4](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.4) · [更新日志](CHANGELOG.md) · [问题反馈](https://github.com/MonsterXia/scrcpy-plus/issues)
 
 ### 功能
 
@@ -71,9 +79,9 @@ macOS 需要 **13 或更新版本**。当前未提供 Linux 安装包。
 
 安装包已包含 HDC 和所需设备资源，日常使用无需安装 Node.js。详细安装与连接步骤见[用户指南](docs/user-guide.md)。
 
-**Windows 安装包未做发行者签名；macOS 使用 ad-hoc 签名，无 Developer ID 或公证。** 系统仍可能提示安装限制，请核对下载来源和校验值；公开状态与实际验证结果见 [1.0.4 发布记录](docs/releases/1.0.4.md)。
+**Scrcpy Harmony 1.0.4 的 Windows 安装包未签名，macOS 使用 ad-hoc 签名，无 Developer ID 或公证。** 系统仍可能提示安装限制，请核对下载来源和校验值。详见 [1.0.4 发布记录](docs/releases/1.0.4.md)。
 
-**[1.0.4 已作为正式 Latest 发布](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.4)。** 三平台安装与直接升级/更新检查通过；签名限制和未补测真机范围继续在发布记录中明确列出。
+[Scrcpy Harmony 1.0.4](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.4) 是上一个稳定版。三平台安装与直接升级检查通过，签名限制和未测范围见发布记录。
 
 **1.0.3** 保留为依赖源码迁移前的恢复版本。从 ECHO 切换时需要重新配置设置，其独立配置目录不会自动迁移。设备兼容和待验收范围见发布记录；反馈问题时请附版本和提交号。
 
@@ -96,7 +104,7 @@ macOS 需要 **13 或更新版本**。当前未提供 Linux 安装包。
 
 - **设备列表为空**：确认数据线支持数据传输、设备已允许调试连接，再刷新列表。使用自定义 HDC 时，检查“HDC 位置”是否有效。
 - **能看到设备，但无法投屏或查看布局**：这些功能还依赖设备系统与 uitestkit 的兼容性。反馈时请附上设备型号、系统版本和具体错误信息。
-- **检查更新后如何升级**：在应用菜单选择「检查更新」，发现新版本后点击「下载更新」，下载完成后点击「重启并安装」。当前开发分支的更新窗口还会显示已下载大小、总大小和实时速度。服务器支持分段下载时，取消或中断后再次下载同一更新包会自动续传。也可以前往发布页手动安装。macOS 应用内安装需要包含更新 ZIP 的签名发行版。
+- **如何升级到 Scrcpy Plus？** Scrcpy Harmony 用户请手动安装 Plus。使用 Scrcpy Plus 1.0.5-dev.7 或更高版本时，在应用菜单选择「检查更新」，发现新版本后点击「下载更新」，下载完成后点击「重启并安装」。Scrcpy Plus 1.0.5 的更新窗口会显示已下载大小、总大小和实时速度。服务器支持分段下载时，取消或中断后再次下载同一更新包会自动续传。也可以前往发布页手动安装。macOS 应用内安装需要包含更新 ZIP 的签名发行版。
 
 更多问题可通过 [Issues](https://github.com/MonsterXia/scrcpy-plus/issues) 或应用菜单“帮助 → 报告问题”反馈。请提供应用版本、电脑系统、设备型号、HarmonyOS/HDC 版本、复现步骤及预期与实际结果；上传日志或截图前请移除设备标识和个人信息。
 
@@ -185,7 +193,7 @@ Echo 和其他第三方材料保留各自条款。[桌面包元数据](package.j
 
 核心依赖包括 [hdckit](https://github.com/liriliri/hdckit)（HDC 客户端）、[Luna](https://github.com/liriliri/luna)（UI 组件）和 [Licia](https://github.com/liriliri/licia)（工具库）。
 
-- [用户指南](docs/user-guide.md)：安装、调试授权、设备选择、投屏与输入、日志导出。
+- [Scrcpy Plus 1.0.5 安装与升级](docs/releases/1.0.5.md) · [Scrcpy Harmony 1.0.4 用户指南](docs/user-guide.md)
 - [构建指南](docs/build-guide.md)：从干净检出准备依赖，在 Windows/macOS 构建与启动 Electron。
 - [仓库结构指南](docs/repository-guide.md)：源码布局、生成产物与本地构建流程。
 - [本地依赖维护](vendor/README.md)：修改本地包、保留来源与更新上游快照。

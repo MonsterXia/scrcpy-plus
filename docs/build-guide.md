@@ -76,7 +76,7 @@ npm run pack -- --no-publish
 
 `npm test` 先编译本地依赖，再执行应用回归及 Licia 生产/fallback 两种 Node 测试模式。每种 Licia 模式有同样 4 项外部夹具用例明确 pending；上游浏览器/manual 测试不在此流程中。单模块可运行 `npm run test:licia -- cloneDeep`，或追加 `--fallback cloneDeep` 检查兼容实现；详见 [Licia 维护说明](../vendor/packages/licia/MAINTENANCE.md)。
 
-[1.0.5 候选版](releases/1.0.5.md)的 Windows 预检运行 `npm run pack:mit -- --no-publish`，macOS arm64 追加 `--adhoc-sign`。普通打包也检查已知的许可阻断项。`pack:mit` 还会拒绝 `--publish`。两条构建路径共用[暂存步骤](../script/lib/desktop-distribution.mjs)，将 `LICENSES/MIT.txt` 复制到 `dist/LICENSE`，在 `THIRD_PARTY_NOTICES.txt` 保留 Echo 的 AGPL 正文和第三方声明。预检通过后仍需[正式成品验收](maintenance/mit-runbook.md#mit-发行收口)。
+[1.0.5](releases/1.0.5.md) 的 Windows 发行前预检运行 `npm run pack:mit -- --no-publish`，macOS arm64 追加 `--adhoc-sign`。普通打包也检查已知的许可阻断项。`pack:mit` 还会拒绝 `--publish`。两条构建路径共用[暂存步骤](../script/lib/desktop-distribution.mjs)，将 `LICENSES/MIT.txt` 复制到 `dist/LICENSE`，在 `THIRD_PARTY_NOTICES.txt` 保留 Echo 的 AGPL 正文和第三方声明。预检通过后仍需[正式成品验收](maintenance/mit-runbook.md#mit-发行收口)。
 
 `build` 顺序执行 main、preload、renderer 构建；每个入口通过 prebuild 先生成本地依赖。随后复制设备资源、图标及许可证到 `dist`，写入发行包元数据，再在 `dist` 中执行 npm 安装；它不是纯离线编译。不要单独运行 `node script/build.mjs`，脚本需要 `npm run build` 提供的 npm 入口。三个 `build:*` 命令不完成资源复制和发行目录准备。依赖源码与生成目录的对应关系见[仓库结构指南](repository-guide.md)。
 
@@ -96,7 +96,7 @@ npm run pack -- --no-publish
 
 本地文件名含空格，公开 v1.0.3 的安装包名使用连字符；不要据此误判缺包。该 Release 的 `latest.yml`、`latest-mac.yml`、`latest-x64-mac.yml` 分别对应 Windows x64、macOS arm64、macOS x64；`release-validation.json` 与 `SHA256SUMS.txt` 记录已发布文件的名称、大小或校验值，不应拿它们校验不同提交生成的本地包。打包按当前系统/Node 架构生成，请在目标平台的原生架构环境执行。`--no-publish` 禁止发布，打包完成不等于已经签名、公证或通过真机验收。
 
-未配置签名凭据的本地验证可先设置 `CSC_IDENTITY_AUTO_DISCOVERY=false`（PowerShell：`$env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'`；macOS：`export CSC_IDENTITY_AUTO_DISCOVERY=false`）。不要把空字符串设为 `CSC_LINK`：它可能被解释为证书路径。正式签名/公证和发布另按[发行记录](releases/1.0.3.md)处理。
+未配置签名凭据的本地验证可先设置 `CSC_IDENTITY_AUTO_DISCOVERY=false`（PowerShell：`$env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'`；macOS：`export CSC_IDENTITY_AUTO_DISCOVERY=false`）。不要把空字符串设为 `CSC_LINK`：它可能被解释为证书路径。正式签名、公证与发布步骤见 [1.0.5 验收记录](maintenance/release-1.0.5.md)。
 
 ## 开发启动
 

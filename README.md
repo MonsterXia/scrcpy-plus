@@ -1,24 +1,38 @@
 # Scrcpy Plus
 
-**[MIT](LICENSE)** covers original Scrcpy Plus work in the source and [1.0.5 desktop candidate](docs/releases/1.0.5.md). Third-party materials and earlier releases retain their own terms. See [license scope and third-party notices](NOTICE.md).
+[![Version](https://img.shields.io/github/v/release/MonsterXia/scrcpy-plus?color=blue&label=version)](https://github.com/MonsterXia/scrcpy-plus/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-lightgrey.svg)](https://github.com/MonsterXia/scrcpy-plus/releases)
+[![Downloads](https://img.shields.io/github/downloads/MonsterXia/scrcpy-plus/total)](https://github.com/MonsterXia/scrcpy-plus/releases/latest)
 
-Current Plus builds support Windows x64 and macOS Apple Silicon (arm64). Intel Macs are no longer supported; existing Intel release artifacts are historical.
+**English** | [中文](README_ZH.md)
+
+**[MIT](LICENSE)** covers original Scrcpy Plus work in the source and [1.0.5 desktop release](docs/releases/1.0.5.md). Third-party materials and earlier releases retain their own terms. See [license scope and third-party notices](NOTICE.md).
+
+**[Scrcpy Plus 1.0.5](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5) is the latest stable release.** [Release notes](docs/releases/1.0.5.md) · [SHA-256 checksums](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/SHA256SUMS.txt)
+
+| Download | Installation |
+| --- | --- |
+| [Windows x64 · EXE](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/Scrcpy-Plus-1.0.5-win-x64.exe) | Quit the previous version before installing. The installer is unsigned. |
+| [macOS 13+ · Apple Silicon DMG](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/Scrcpy-Plus-1.0.5-mac-arm64.dmg) | Drag the app into Applications. The app and DMG are signed with Developer ID and notarized. The ZIP is for in-app updates. |
+| [Standalone CLI/MCP · TGZ](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/scrcpy-plus-cli-1.0.5.tgz) | Requires Node.js 22.12 or later and a matching desktop app running on the same computer. |
+
+Users of 1.0.5-dev.7 can update in the app with **Check for Updates**. Leave **Beta Update** off to get stable releases only. Install 1.0.5 manually if you use dev.6 or earlier. Intel Mac installers remain available for [older releases](https://github.com/MonsterXia/scrcpy-plus/releases).
 
 Scrcpy Plus is the continuation of this project, now hosted at `MonsterXia/scrcpy-plus`. Update checks and issue links use the new repository. Existing Harmony users should manually install Plus; no automatic settings migration is provided. Existing Plus settings and application identity remain unchanged. Release history is preserved; the inherited Harmony documentation below describes historical versions. See the [migration record](docs/maintenance/scrcpy-plus-rename.md).
 
-Scrcpy Plus is an Android, HarmonyOS and iOS mirroring workbench based on Scrcpy Harmony. This candidate supports USB iPhone mirroring and keeps wireless AirPlay reception disabled. See the [integration guide](docs/scrcpy-plus/integration.md) and [migration checklist](docs/maintenance/mit-runbook.md).
+Scrcpy Plus is an Android, HarmonyOS and iOS mirroring workbench based on Scrcpy Harmony. Version 1.0.5 supports USB iPhone mirroring and keeps wireless AirPlay reception disabled. See the [integration guide](docs/scrcpy-plus/integration.md) and [migration checklist](docs/maintenance/mit-runbook.md).
 
-In the development branch, merged mirrors keep each device’s live view and controls. Drop one or more APK files onto an Android mirror or its pane in a merged window to install them on that device. If the active Android user changes during a batch, installation stops and the remaining files are listed as skipped. Select an Android phone in Overview to manage apps, capture screenshots, use a shell or Logcat, inspect processes and UI layouts, and debug WebViews enabled by the foreground app. The HarmonyOS and USB iPhone panes share a compact toolbar. The iPhone mode picker switches between ReplayKit video and WDA screenshots. See the [mirroring guide](docs/scrcpy-plus/integration.md).
+Merged mirrors keep each device’s live view and controls. Drop one or more APK files onto an Android mirror or its pane in a merged window to install them on that device. If the active Android user changes during a batch, installation stops and the remaining files are listed as skipped. Select an Android phone in Overview to manage apps, capture screenshots, use a shell or Logcat, inspect processes and UI layouts, and debug WebViews enabled by the foreground app. The HarmonyOS and USB iPhone panes share a compact toolbar. The iPhone mode picker switches between ReplayKit video and WDA screenshots. See the [mirroring guide](docs/scrcpy-plus/integration.md).
 
-**USB iPhone mirroring in development builds** uses the same WDA Runner on Windows and macOS. Installing the Runner built with Xcode 27.2 requires **iOS 17.0 or later**. Starting it automatically over USB requires **iOS 17.4 or later**. ReplayKit video, screenshots and input all require WDA to be running. USB discovery and device overview work independently of WDA. Read the [upgrade notes](docs/scrcpy-plus/ios-usb-wda.md#系统要求与升级) before updating the desktop app.
+**USB iPhone mirroring** uses the same WDA Runner on Windows and macOS. Installing the Runner built with Xcode 27.2 requires **iOS 17.0 or later**. Starting it automatically over USB requires **iOS 17.4 or later**. ReplayKit video, screenshots and input all require WDA to be running. USB discovery and device overview work independently of WDA. Read the [upgrade notes](docs/scrcpy-plus/ios-usb-wda.md#系统要求与升级) before updating the desktop app.
 
-Scrcpy Plus can sign and install WDA with your Apple ID and renew it while the app is running and the iPhone is connected. Earlier tests covered video, input and reconnection on an iPhone 13 and [in-app setup and renewal on macOS](docs/maintenance/ios-desktop-provisioning.md). The updated Runner passed [rotation and reconnection tests](docs/maintenance/device-regression-2026-12-17.md#iphone-投屏专项) on a development build. Final release testing is pending.
+Scrcpy Plus can sign and install WDA with your Apple ID and renew it while the app is running and the iPhone is connected. Earlier tests covered video, input and reconnection on an iPhone 13 and [in-app setup and renewal on macOS](docs/maintenance/ios-desktop-provisioning.md). The updated Runner passed [rotation and reconnection tests](docs/maintenance/device-regression-2026-12-17.md#iphone-投屏专项) on a development build. The macOS release passed [USB tests with Android, iPhone and HarmonyOS devices](docs/maintenance/release-1.0.5.md#三机真机回归), including an in-place WDA upgrade, rotation and text input on iPhone.
 
-Development automation: the shared local service, standalone Node CLI and [MCP stdio adapter](docs/scrcpy-plus/automation/mcp.md) expose sessions, screenshots, input, mirror window layouts, Android and Harmony workspace tools, and USB iOS overview. See the [automation guide](docs/scrcpy-plus/automation/README.md) and [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md). Local simulated workflows pass; physical-device automation and Windows automation end-to-end acceptance remain pending.
+The shared local service, standalone Node CLI and [MCP stdio adapter](docs/scrcpy-plus/automation/mcp.md) expose sessions, screenshots, input, mirror window layouts, Android and Harmony workspace tools, and USB iOS overview. See the [automation guide](docs/scrcpy-plus/automation/README.md) and [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md). Windows installation and upgrade checks ran on hosted runners. Physical devices were tested on macOS only.
 
 ## Development prereleases
 
-Download Windows x64 and Apple Silicon Mac installers from [GitHub Releases](https://github.com/MonsterXia/scrcpy-plus/releases). Recent changes are summarized below.
+Download earlier prereleases from [GitHub Releases](https://github.com/MonsterXia/scrcpy-plus/releases). Recent changes are summarized below.
 
 | Version | Changes |
 | --- | --- |
@@ -26,7 +40,7 @@ Download Windows x64 and Apple Silicon Mac installers from [GitHub Releases](htt
 | [v1.0.5-dev.6](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.6) | Improves USB iPhone input and recovery, adds filters and plain-text export to Application Logs, and temporarily disables wireless AirPlay reception. [Release notes](docs/releases/prereleases.md#v105-dev6) |
 | [v1.0.5-dev.5](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.5-dev.5) | Adds USB iPhone workspace tools and merged-window PNG capture. The standalone CLI and MCP client expose 44 operations and include the agent command reference. [Release notes](docs/releases/prereleases.md#v105-dev5) |
 
-Enable **Beta Update** to check for prereleases. If you use dev.6 or earlier, install dev.7 from the release page. Starting with dev.7 you can download and install future updates in the app. The standalone CLI/MCP client requires Node.js 22.12 or later and a matching desktop app running on the same computer. See the [prerelease archive](docs/releases/prereleases.md) for earlier changes and verification records.
+Enable **Beta Update** to check for prereleases. See the [prerelease archive](docs/releases/prereleases.md) for earlier changes and verification records.
 
 **Moving from Harmony to Plus:** Plus uses its own profile (`~/Library/Application Support/Scrcpy Plus` on macOS, `%APPDATA%\Scrcpy Plus` on Windows). Harmony settings require manual setup in Plus. Existing Plus installations continue using their Plus profile.
 
@@ -36,15 +50,9 @@ Enable **Beta Update** to check for prereleases. If you use dev.6 or earlier, in
 
 ## Earlier Scrcpy Harmony releases
 
-[![Version](https://img.shields.io/github/v/release/MonsterXia/scrcpy-plus?color=blue&label=version)](https://github.com/MonsterXia/scrcpy-plus/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-lightgrey.svg)](https://github.com/MonsterXia/scrcpy-plus/releases)
-[![Downloads](https://img.shields.io/github/downloads/MonsterXia/scrcpy-plus/total)](https://github.com/MonsterXia/scrcpy-plus/releases/latest)
-
-**English** | [中文](README_ZH.md)
-
 Scrcpy Harmony is a graphical HDC desktop tool for HarmonyOS devices, bringing together screen mirroring, device control, app management, logs, and debugging tools.
 
-[Download](https://github.com/MonsterXia/scrcpy-plus/releases/latest) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/MonsterXia/scrcpy-plus/issues)
+[Download Scrcpy Harmony 1.0.4](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.4) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/MonsterXia/scrcpy-plus/issues)
 
 ### Features
 
@@ -71,9 +79,9 @@ macOS requires **version 13 or later**. Linux installers are not currently avail
 
 Installers include HDC and the required device resources; Node.js is not needed for normal use. See the [user guide](docs/user-guide.md) for detailed installation and connection steps.
 
-**Windows packages are unsigned. macOS packages use ad-hoc signing, without Developer ID or notarization.** System installation warnings may still appear. Verify the download source and checksums; see the [1.0.4 release report](docs/releases/1.0.4.md) for publication status and actual validation results.
+**Scrcpy Harmony 1.0.4 shipped an unsigned Windows installer and ad-hoc signed Mac apps without Developer ID or notarization.** System installation warnings may still appear. Verify the download source and checksums; see the [1.0.4 release report](docs/releases/1.0.4.md) for publication status and actual validation results.
 
-**[1.0.4 is now available as the stable Latest release](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.4).** Three-platform installation and direct upgrade/update checks passed; signing and device-validation limitations remain documented in the release report.
+[Scrcpy Harmony 1.0.4](https://github.com/MonsterXia/scrcpy-plus/releases/tag/v1.0.4) was the previous stable release. It passed installation and direct upgrade checks on all three platforms. See the release report for signing and device test limitations.
 
 Version **1.0.3** remains available as the recovery version before dependency source migration. If switching from ECHO, configure settings again: its separate configuration directory is not migrated automatically. Device compatibility and pending validation are listed in the release report; include your version and commit when reporting a problem.
 
@@ -96,7 +104,7 @@ Version 1.0.4 supports English and Simplified Chinese throughout the app. In **S
 
 - **The device list is empty:** Make sure your cable supports data transfer and debugging is authorized on the device, then refresh the list. If you use a custom HDC, check that its configured path is valid.
 - **The device appears, but screencasting or layout inspection fails:** These features also depend on compatibility between the device system and uitestkit. Include your device model, system version, and the exact error when reporting a problem.
-- **How do I install an update?** In the app menu, choose **Check for Updates → Download update**. When the download finishes, choose **Restart and install**. Builds from the current development branch show the downloaded size, total size, and live speed. If the server supports range requests, downloading the same update again resumes from where it stopped, even after cancellation. You can also install manually from the release page. macOS in-app installation requires a signed release with an update ZIP.
+- **How do I upgrade to Scrcpy Plus?** Install Plus manually if you use Scrcpy Harmony. In Scrcpy Plus 1.0.5-dev.7 or later, choose **Check for Updates → Download update**. When the download finishes, choose **Restart and install**. Scrcpy Plus 1.0.5 shows the downloaded size, total size, and live speed. If the server supports range requests, downloading the same update again resumes from where it stopped, even after cancellation. You can also install manually from the release page. macOS in-app installation requires a signed release with an update ZIP.
 
 Report other problems through [Issues](https://github.com/MonsterXia/scrcpy-plus/issues) or **Help → Report Issue** (帮助 → 报告问题) in the app menu. Include the app version, desktop operating system, device model, HarmonyOS/HDC versions, reproduction steps, and expected and actual behavior. Remove device identifiers and personal information before uploading logs or screenshots.
 
@@ -185,7 +193,7 @@ Echo and other third-party materials retain their own terms. The desktop [packag
 
 Core dependencies include [hdckit](https://github.com/liriliri/hdckit) (HDC client), [Luna](https://github.com/liriliri/luna) (UI components), and [Licia](https://github.com/liriliri/licia) (utilities).
 
-- [User guide](docs/user-guide.md): Installation, debugging authorization, device selection, screencasting, text input, and log export.
+- [Scrcpy Plus 1.0.5 installation and upgrades](docs/releases/1.0.5.md#english) · [Scrcpy Harmony 1.0.4 user guide](docs/user-guide.md)
 - [Build guide](docs/build-guide.md): Set up a clean checkout, build, and launch Electron on Windows/macOS.
 - [Repository guide](docs/repository-guide.md): Source layout, generated outputs and the local build flow.
 - [Dependency maintenance](vendor/README.md): Modify local packages, preserve provenance and update upstream snapshots.
