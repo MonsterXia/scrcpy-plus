@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import * as simpleIcons from 'simple-icons'
 import { build } from 'vite'
 import { verifyIconSet } from './lib/app-icon-manifest.mjs'
 
@@ -89,9 +90,34 @@ for (const [title, expected] of Object.entries(brandBlobs)) {
   assert.equal(createHash('sha1').update(`blob ${Buffer.byteLength(svg)}\0${svg}`).digest('hex'), expected, title)
 }
 
-function rejectBrandPaths(data, output) {
+// The current package shares some paths with the retired hand-copied table.
+// Only accept them once, from a reviewed named export in a renderer chunk.
+const approvedMarks = new Set([
+  'acer', 'apple', 'asus', 'blackberry', 'fairphone', 'fujitsu', 'google', 'honor',
+  'htc', 'huawei', 'kyocera', 'lenovo', 'lg', 'meizu', 'motorola', 'nokia',
+  'oneplus', 'oppo', 'panasonic', 'razer', 'samsung', 'sony', 'vivo', 'xiaomi',
+])
+const bundledMarks = new Set()
+function checkBrandPaths(entry, data, output) {
+  const allowed = new Set()
+  if (entry.type === 'chunk') {
+    for (const [id, module] of Object.entries(entry.modules)) {
+      if (!id.replaceAll('\\', '/').endsWith('/node_modules/simple-icons/index.mjs')) continue
+      assert.ok(output.startsWith('renderer/'), 'Device artwork outside renderer: ' + output)
+      for (const key of module.renderedExports) {
+        const icon = simpleIcons[key]
+        assert.ok(approvedMarks.has(icon?.slug) && !icon.license, 'Review mark and terms: ' + key)
+        assert.ok(!bundledMarks.has(icon.slug), 'Duplicate brand import: ' + key)
+        const offset = data.indexOf(icon.path)
+        assert.ok(offset >= 0 && data.indexOf(icon.path, offset + 1) < 0, 'Missing or duplicate artwork: ' + key)
+        allowed.add(icon.path)
+        bundledMarks.add(icon.slug)
+      }
+    }
+  }
   for (const [, name, d] of brands) {
-    assert.ok(!data.includes(d) && !data.includes(encodeURIComponent(d)), name + ' artwork in ' + output)
+    assert.ok(allowed.has(d) || !data.includes(d), name + ' artwork in ' + output)
+    assert.ok(!data.includes(encodeURIComponent(d)), name + ' encoded artwork in ' + output)
   }
   if (!data.includes('data:image/svg+xml')) return
   for (const [, encoded] of data.toString().matchAll(/data:image\/svg\+xml(?:;charset=[\w-]+)?;base64,([\w+/=]+)/g)) {
@@ -134,7 +160,7 @@ for (const [target, configFile] of Object.entries(configs)) {
     const output = target + '/' + entry.fileName
     const data = Buffer.from(entry.type === 'chunk' ? entry.code : entry.source)
     outputs.push(createHash('sha256').update(data).digest('hex') + '  ' + output)
-    rejectBrandPaths(data, output)
+    checkBrandPaths(entry, data, output)
     if (entry.fileName.endsWith('.map')) continue
     if (entry.type === 'chunk') {
       for (const [id, module] of Object.entries(entry.modules)) {
@@ -171,4 +197,5 @@ assert.deepEqual(masks, new Set([...tracked.keys()].filter(file => /^src\/render
 assert.ok(masks.has('src/renderer/icon/phone.svg'), 'Missing generic phone icon')
 assert.ok(fallbackFound, 'Missing default application SVG')
 assert.equal(retained.size, 0, 'Unchanged snapshot files: ' + [...retained].join(', '))
-console.log('Production inputs verified', { masks: masks.size, excludedBrandPaths: brands.length, fallbackFound })
+assert.deepEqual(bundledMarks, approvedMarks, 'Unexpected device artwork inventory')
+console.log('Production inputs verified', { masks: masks.size, deviceMarks: bundledMarks.size, fallbackFound })

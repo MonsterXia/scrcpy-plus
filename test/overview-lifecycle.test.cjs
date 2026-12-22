@@ -43,6 +43,7 @@ async function fixture(t, { strict = false } = {}) {
   const h = React.createElement
   let onClick
   const mocks = {
+    '../devices/DeviceIcon': load('src/renderer/main/components/devices/DeviceIcon.tsx'),
     './Overview.module.scss': {}, '../../lib/util': panelClipboard, '../workspace/DeviceSwitcher': () => null, '../workspace/StartMirrorIcon': () => null, '../../store': store,
     'common/util': { t: key => key },
     'share/renderer/lib/util': { notify: (...args) => notifications.push(args) },
@@ -107,6 +108,31 @@ async function fixture(t, { strict = false } = {}) {
     }),
   }
 }
+
+test('overview prefers current hardware details and resets the brand on device change and disconnect', async t => {
+  const f = await fixture(t)
+  await f.change({ ...target('android:a'), platform: 'android', name: 'Work', brand: 'Xiaomi' })
+  const brand = () => f.container.querySelector('[data-brand]')?.dataset.brand
+  assert.equal(brand(), 'xiaomi')
+  await act(async () => f.requests[1].resolve({ name: 'Tablet', brand: 'Redmi', model: '23073RPBFG' }))
+  assert.equal(brand(), 'redmi')
+  await f.change({ ...target('ios:b'), platform: 'ios', name: 'Phone' })
+  assert.equal(brand(), 'apple')
+  await act(async () => f.requests[0].resolve({ name: 'Stale', brand: 'Samsung' }))
+  assert.equal(brand(), 'apple')
+  await f.change({ ...target('ios:b'), platform: 'ios', name: 'Phone', state: 'offline' })
+  assert.equal(brand(), undefined)
+})
+
+test('placeholder overview values cannot hide a known USB brand or model', async t => {
+  const f = await fixture(t)
+  await f.change({ ...target('android:a'), platform: 'android', name: 'Work', brand: 'Xiaomi', model: 'Redmi_Note_14' })
+  await act(async () => f.requests[1].resolve({ brand: ' Android ', model: 'unknown' }))
+  assert.equal(f.container.querySelector('[data-brand]')?.dataset.brand, 'redmi')
+  assert.match(f.container.textContent, /Redmi · Redmi Note 14/)
+  assert.equal(f.container.querySelector('[data-overview-field="brand"]')?.textContent, 'Redmi')
+  assert.equal(f.container.querySelector('[data-overview-field="model"]')?.textContent, 'Redmi_Note_14')
+})
 
 test('Harmony tool dialogs never become visible for a replacement device', async t => {
   const f = await fixture(t)

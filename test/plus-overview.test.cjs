@@ -19,6 +19,17 @@ test('Android overview reads bounded fixed commands, parses metadata and closes 
  const info = await readAndroidOverview(adb)
  assert.deepEqual(commands,Object.keys(fixture)); assert.equal(killed.length,4)
  assert.equal(info.name,'Pixel 9');assert.equal(info.osVersion,'Android 16 (API 36)');assert.equal(info.physicalResolution,'1080x2400');assert.equal(info.memTotal,8388608000)
+ assert.equal(info.brand,'Google')
+})
+test('Android overview can identify a manufacturer when the brand field is empty', async () => {
+ const {readAndroidOverview} = load()
+ const adb = {subprocess:{noneProtocol:{spawn: async command => ({
+   output: new ReadableStream({start(c) {
+     c.enqueue(Buffer.from(command === 'getprop' ? '[ro.product.brand]: []\n[ro.product.manufacturer]: [HUAWEI]' : fixture[command]))
+     c.close()
+   }}), exited: Promise.resolve(), kill() {},
+ })}}}
+ assert.equal((await readAndroidOverview(adb)).brand, 'HUAWEI')
 })
 test('Android overview command timeout aborts shell and preserves the shared ADB transport', async () => {
  const timeout = new AbortController()

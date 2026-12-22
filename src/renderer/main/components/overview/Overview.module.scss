@@ -76,29 +76,6 @@
   align-self: start;
 }
 
-.deviceIcon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  height: 138px;
-  border: 3px solid #7c8b9f;
-  border-radius: 17px;
-  background: linear-gradient(145deg, #deebfa, #a8bbd6);
-  box-shadow: 0 8px 16px #182a4814;
-  color: #526f9b;
-  font-size: 32px;
-
-  &::before {
-    content: '';
-    position: absolute;
-    inset-block-start: 7px;
-    inline-size: 19px;
-    block-size: 5px;
-    border-radius: 3px;
-    background-color: #7c8b9f;
-  }
-}
-
 .deviceName {
   > p:first-child {
     margin: 0 0 10px;

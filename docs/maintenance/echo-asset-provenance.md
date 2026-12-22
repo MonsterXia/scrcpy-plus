@@ -1,6 +1,6 @@
 # Echo 历史素材与共享入口来源核查
 
-2026-12-12，Windows x64。**工作区已重写 7 个共享文件并[清理四份非运行时文件](echo-shared-runtime.md#四份非运行时文件清理)，与两个快照完全相同的文件已清零。设备列表和投屏会话已换用[通用手机图标](#设备列表的第三方图案)。** 下文记录重写前的主干 `bd2aa676`。该基线的生产构建未检出旧图像和字体，两个来自 electron-share 的原始入口和 12 个第三方品牌图案当时仍参与打包。
+2026-12-12，Windows x64。**工作区已重写 7 个共享文件并[清理四份非运行时文件](echo-shared-runtime.md#四份非运行时文件清理)，与两个快照完全相同的文件已清零。设备列表和投屏会话当时换用了通用手机图标，后续调整见[设备品牌标识](#设备列表的第三方图案)。** 下文记录重写前的主干 `bd2aa676`。该基线的生产构建未检出旧图像和字体，两个来自 electron-share 的原始入口和 12 个第三方品牌图案当时仍参与打包。
 
 ## Echo 与两个外部快照
 
@@ -51,9 +51,13 @@
 
 ## 设备列表的第三方图案
 
-**现状。** [设备列表](../../src/renderer/main/components/devices/Devices.tsx) 在原有 42 × 42 像素位置使用项目的 [`phone.svg`](../../src/renderer/icon/phone.svg)，适用[图标目录的 MIT 声明](../../src/renderer/icon/README.md)。已就绪的设备可在图标下方显示 12 个品牌的普通文字名称。投屏会话还须处于运行状态，并按设备键匹配当前就绪设备。无法识别、未授权、离线或已断开时只显示通用手机图标。保留设备名、平台和选择控件。
+**2026-12-22 更新。** [设备列表和会话](../../src/renderer/main/components/devices/Devices.tsx)及[概览卡片](../../src/renderer/main/components/overview/Overview.tsx)共用[设备图标](../../src/renderer/main/components/devices/DeviceIcon.tsx)。[品牌规则](../../src/renderer/main/components/devices/deviceBrands.ts)区分 51 个品牌和子品牌，其中 24 个按名称静态导入 [Simple Icons 16.41.0](https://github.com/simple-icons/simple-icons/tree/708f8d0e4e09029cd553a6158a8d5620b3696fad/icons)，其余使用系统字体显示预设品牌名。未识别、未就绪或会话已断开时仍使用项目的 [`phone.svg`](../../src/renderer/icon/phone.svg)。品牌仅用于指示接入的设备，无法据此验证真伪。
 
-[品牌匹配](../../src/renderer/main/components/devices/DeviceIcon.tsx) 依据 iOS 平台或设备上报的制造商，缺少制造商时使用型号，再缺少型号才匹配设备名。只显示预设的品牌名称，按系统字体和统一颜色排版。型号和名称匹配依赖已有规则，不能验证设备真伪。未恢复第三方路径、专用字体或品牌配色。
+当前 npm 依赖由[根锁文件](../../package-lock.json)固定，随包声明保留 [CC0-1.0 集合许可](https://github.com/simple-icons/simple-icons/blob/708f8d0e4e09029cd553a6158a8d5620b3696fad/LICENSE.md)和[逐图说明](https://github.com/simple-icons/simple-icons/blob/708f8d0e4e09029cd553a6158a8d5620b3696fad/DISCLAIMER.md)原文，摘要见[桌面声明清单](../../vendor/desktop-notices/reviewed.json)。本次导入的图标均未在库中单列 `license`。品牌标识归各自权利人所有，项目 MIT 许可不覆盖这些图形。发布前需另行核对适用的品牌条款。
+
+**2026-12-22 复验。** 在 macOS arm64 运行 `npm run verify:desktop`，设备列表、会话与概览检查通过。用模拟设备复查了 51 个品牌的浅色与深色显示，另用已连接的华为、小米和 iPhone 验证设备行。`node script/audit-echo-assets.mjs --worktree` 核对了 45 个掩模和 24 个品牌图形，`npm run check:desktop-notices` 通过 Windows x64 和 macOS arm64 的隔离 ASAR 声明读回。未在 Windows 真机运行。
+
+以下保留 2026-12-12 的评估和文字方案记录。
 
 **历史来源。** `89a3b7425a9ab36bb07343f7444c249e1e513a91` 引入 `src/renderer/main/components/devices/brandArtwork.ts`（Git blob `8aa83727446c097b1464723633a219f60c047745`）。与 [Simple Icons 11.15.0 固定提交](https://github.com/simple-icons/simple-icons/tree/1b5de1079691ffd4b0f59376f8d02d30a96203b9/icons) 的原始 SVG 逐项比对，Apple、ASUS、Google、Honor、Huawei、Motorola、OnePlus、OPPO、Samsung、Sony、vivo 和 Xiaomi 共 12 个 `path d` 全部相同，在 `bd2aa676` 的生产输出中也全部检出。比对范围不包括颜色，例如 Huawei 的本地颜色是 `#cf0a2c`，上游记录是 `#FF0000`。
 
@@ -75,7 +79,7 @@
 | [Motorola](https://www.motorola.com/us/en/legal/terms-of-use)、[Samsung](https://sra.samsung.com/legal/)、[Sony](https://www.sony.com/en/copyright/)、[OPPO](https://www.oppo.com/en/terms/) | 网站公开展示标识，相关条款保留权利或限制材料的使用及再分发。 |
 | [OnePlus](https://www.oneplus.com/global/legal/copyright) | [媒体资源页](https://www.oneplus.com/global/press-resources)提供下载。知识产权政策限定了个人非商业使用，其他用途需另核。 |
 
-[核查脚本](../../script/audit-echo-assets.mjs) 要求清单在原路径标记 `scope: "historical"`，拒绝恢复路径表。脚本从上述固定提交读取历史文件，用标题和路径重建 12 份 SVG，逐一校验上游 Git blob ID。在 main、preload 和 renderer 产物中检出任一完整旧路径即失败，检查原文、`encodeURIComponent` 编码和内嵌 Base64 SVG 数据 URL。生产 CSS 还须包含与源文件相符的手机掩模。检查不覆盖重新描绘、坐标变换或栅格化的标识。
+[核查脚本](../../script/audit-echo-assets.mjs) 保留历史清单标记、旧路径表禁用及 12 份历史 SVG 的上游 Git blob ID 核对。新依赖有 12 条路径与历史数据一致。脚本核对 Rollup 实际保留的命名导出和图形集合，每个图形仅允许在包含相应导出的 renderer 分块出现一次。旧路径在其他位置、URL 编码或内嵌 Base64 SVG 中仍触发拒绝。生产 CSS 还须包含与源文件相符的手机掩模。检查不覆盖重新描绘、坐标变换或栅格化的标识。
 
 **替代图形调查（2026-12-12）。** 下表是候选来源，均未引入项目。逐项比对完整的历史 `path d`，不据图标库的许可推定品牌方已授权使用商标。例如 [Apple 第三方指南](https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html)明确要求使用其图形标识需取得书面商标许可。
 

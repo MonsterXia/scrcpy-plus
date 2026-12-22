@@ -28,6 +28,7 @@ test('overview clears stale details after a failed refresh and recovers on retry
   const h = React.createElement
   const Empty = () => null
   const mocks = {
+    '../devices/DeviceIcon': load('src/renderer/main/components/devices/DeviceIcon.tsx'),
     './Overview.module.scss': {}, '../../lib/util': load('src/renderer/main/lib/util.ts'), '../workspace/DeviceSwitcher': () => null, '../workspace/StartMirrorIcon': () => null,
     '../../store': { overviewTarget: { key: 'synthetic-target', ohosVersion: '6.0', sdkVersion: '20' } },
     'common/util': { t: (key) => key },

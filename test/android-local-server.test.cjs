@@ -9,7 +9,7 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(),'plus-local-adb-test-'))
 buildSync({entryPoints:['src/main/lib/devices/androidServer.ts'],bundle:true,platform:'node',format:'cjs',outfile:path.join(temp,'server.cjs')})
 const {connectLocalAdb,discoverLocalAdb,LocalAdbConnector}=require(path.join(temp,'server.cjs'))
 process.on('exit',()=>fs.rmSync(temp,{recursive:true,force:true}))
-async function server(t,devices='phone device model:Phone transport_id:7\nother device transport_id:9\n') {
+async function server(t,devices='phone device model:Phone transport_id:7\nother device transport_id:9\n',brand='Google') {
  const calls=[], sockets=new Set();let mirrorConnections=0
  const string=s=>s.length.toString(16).padStart(4,'0')+s
  const listener=net.createServer(socket=>{
@@ -21,6 +21,10 @@ async function server(t,devices='phone device model:Phone transport_id:7\nother 
     const command=buffered.subarray(4,size+4).toString();buffered=buffered.subarray(size+4);calls.push(command)
     if(command==='host:devices-l'){if(devices!==null)socket.write('OKAY'+string(devices))}
     else if(command==='host:transport-id:7')socket.write('OKAY')
+    else if(command==='shell:getprop ro.product.brand'){
+      socket.write('OKAY')
+      if(brand!==null)socket.end(brand+'\r\n')
+    }
     else if(command==='host:features')socket.write('OKAY'+string(''))
     else if(command==='host:version')socket.write('OKAY'+string('0029'))
     else if(command==='host-transport-id:7:wait-for-any-disconnect')socket.write('OKAY')
@@ -32,7 +36,8 @@ async function server(t,devices='phone device model:Phone transport_id:7\nother 
  })
  await new Promise(r=>listener.listen(0,'127.0.0.1',r))
  t.after(async()=>{for(const s of sockets)s.destroy();await new Promise(r=>listener.close(r))})
- return {calls,sockets,connector:new LocalAdbConnector(listener.address().port)}
+ const connect=()=>new LocalAdbConnector(listener.address().port)
+ return {calls,sockets,connector:connect(),connect,setDevices:next=>{devices=next}}
 }
 test('local ADB binds the exact transport and closes only its own sockets',async t=>{
  const f=await server(t), adb=await connectLocalAdb('phone',f.connector)
@@ -57,10 +62,29 @@ test('local server discovery preserves authorization states and closes read-only
  const f=await server(t,'phone device model:Phone transport_id:7\nlocked unauthorized transport_id:8\ngone offline transport_id:9\n192.168.1.2:5555 device transport_id:10\nadb-phone._adb-tls-connect._tcp device transport_id:11\nemulator-5554 device transport_id:12\n')
  const devices=await discoverLocalAdb(f.connector)
  assert.deepEqual(devices.map(d=>[d.serial,d.state]),[['phone','device'],['locked','unauthorized'],['gone','offline']])
- assert.deepEqual(f.calls,['host:devices-l'])
+ assert.deepEqual(devices.map(d=>d.brand),['Google',undefined,undefined])
+ assert.deepEqual(f.calls,['host:devices-l','host:transport-id:7','shell:getprop ro.product.brand'])
+ assert.equal((await discoverLocalAdb(f.connect()))[0].brand,'Google')
+ assert.equal(f.calls.filter(c=>c.startsWith('shell:')).length,1)
+ f.setDevices('phone device model:Phone transport_id:7\nphone device model:Other transport_id:8\n')
+ assert.ok((await discoverLocalAdb(f.connect())).every(d=>!d.brand))
+ assert.equal(f.calls.filter(c=>c.startsWith('shell:')).length,1)
+ f.setDevices('phone device model:Phone transport_id:7\n')
+ assert.equal((await discoverLocalAdb(f.connect()))[0].brand,'Google')
+ assert.equal(f.calls.filter(c=>c.startsWith('shell:')).length,2)
  await assertSocketsClosed(f)
  await assert.rejects(f.connector.connect(),/closed/)
 })
+
+for (const [label, value] of [['silent',null],['oversize','X'.repeat(257)],['invalid','Error: failed'],['generic','Android']]) {
+ test('local discovery preserves the device and closes the brand lookup: '+label, { timeout: 3000 }, async t=>{
+  const f=await server(t,label+' device model:Code transport_id:7\n',value)
+  const [device]=await discoverLocalAdb(f.connector)
+  assert.equal(device.model,'Code')
+  assert.equal(device.brand,undefined)
+  await assertSocketsClosed(f)
+ })
+}
 
 test('local discovery stops a server that accepts sockets without replying', {timeout:6000}, async t => {
  const started=performance.now()

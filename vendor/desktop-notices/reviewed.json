@@ -392,6 +392,12 @@
     "resolution": "04c50dc267b128250a2607601dc37929e9ec9734dcef31ea6d5330d457ef62ea",
     "LICENSE.txt": "e05b1eaf5b5f99b7ad75cd1f38858ff9a311780b97715ead67936d60bf96aa7e"
   },
+  "node_modules/simple-icons": {
+    "id": "simple-icons@16.41.0",
+    "resolution": "8d6afdc412cbc95b52a0234e3a1b5627e339afa969b5c2101f9642791d649e43",
+    "LICENSE.md": "9046848b63a5c92bff14e4accca80bd987e0623b74adf9226ce5198d312b79d5",
+    "DISCLAIMER.md": "f921095158b73e61e675ff99b327930fa95ad6f4cf667d414ffe8ae585205724"
+  },
   "node_modules/strip-final-newline": {
     "id": "strip-final-newline@2.0.0",
     "resolution": "a4669ddfc241ecb6192e9e0867478dfccd1c78f771acbcb0c28fb7047efb361e",

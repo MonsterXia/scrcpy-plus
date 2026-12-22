@@ -13,6 +13,7 @@ import RemoteControllerModal from './RemoteControllerModal'
 import Style from './Overview.module.scss'
 import StartMirrorIcon from '../workspace/StartMirrorIcon'
 import DeviceSwitcher from '../workspace/DeviceSwitcher'
+import DeviceIcon, { deviceBrandName, productValue } from '../devices/DeviceIcon'
 
 type HarmonyTool = 'port' | 'remote'
 type DeviceDetails = Record<string, string | number>
@@ -142,7 +143,7 @@ export default observer(function Overview({
   const [deviceTool, setDeviceTool] = useState<{ kind: HarmonyTool; identity: string } | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [overview, setOverview] = useState<DeviceDetails>({})
+  const [loaded, setLoaded] = useState<{ identity: string; details: DeviceDetails }>()
   const readSession = useRef<{ active: boolean; pending: boolean } | null>(null)
   const clipboardSession = useRef<symbol>(undefined)
   const copyingAllowed = store.panel === 'overview'
@@ -152,12 +153,20 @@ export default observer(function Overview({
   const nonHarmony = android || ios
   const ready = !!target && (!target.state || target.state === 'ready')
   const identity = target ? JSON.stringify([target.platform || 'harmony', target.key, target.state || 'ready', target.connectionGeneration]) : ''
+  const overview: DeviceDetails = loaded?.identity === identity ? loaded.details : {}
+  const reportedBrand = productValue(overview.brand)
+  const device = ready ? {
+    ...target,
+    brand: reportedBrand || productValue(target.brand),
+    model: productValue(overview.model) || productValue(target.model),
+  } : undefined
+  const brand = device && (deviceBrandName(device) || device.brand)
   const shownTool = ready && !nonHarmony && deviceTool?.identity === identity ? deviceTool.kind : undefined
 
   useEffect(() => {
     const session = { active: true, pending: false }
     readSession.current = session
-    setOverview({})
+    setLoaded(undefined)
     setDeviceTool(null)
     setIsLoading(false)
     setFailed(false)
@@ -198,10 +207,10 @@ export default observer(function Overview({
     setFailed(false)
     try {
       const result = await main.getDeviceOverview(target.key, target.connectionGeneration)
-      if (isCurrent()) setOverview(result)
+      if (isCurrent()) setLoaded({ identity, details: result })
     } catch {
       if (isCurrent()) {
-        setOverview({})
+        setLoaded(undefined)
         setFailed(true)
         notify(t('commonErr'), { icon: 'error' })
       }
@@ -272,14 +281,12 @@ export default observer(function Overview({
       {target ? (
         <>
           <section className={Style.deviceSummary}>
-            <div className={Style.deviceIcon} aria-hidden="true">
-              <span className={nonHarmony ? 'icon-phone' : 'icon-ohos'} />
-            </div>
+            <DeviceIcon overview device={device} />
             <div className={Style.deviceName}>
               <p>{t('workspaceCurrentDevice')}</p>
               <h2>{overview.name || target.name || t('unknown')}</h2>
               <p className={Style.deviceModel}>
-                {[overview.brand, overview.model].filter(Boolean).join(' · ') || t('unknown')}
+                {[brand, device?.model?.replaceAll('_', ' ')].filter(Boolean).join(' · ') || t('unknown')}
               </p>
               <span className={Style.status}>{deviceStatus(target, ready)}</span>
             </div>
@@ -308,7 +315,8 @@ export default observer(function Overview({
               <PannelLoading />
             </div>
           ) : (
-            <DeviceInformation target={target} details={overview} busy={isLoading} copy={copyDeviceValue} />
+            <DeviceInformation target={target} details={{ ...overview, brand: reportedBrand || brand || '', model: device?.model || '' }}
+              busy={isLoading} copy={copyDeviceValue} />
           )}
         </>
       ) : (

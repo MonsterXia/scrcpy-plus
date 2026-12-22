@@ -111,6 +111,7 @@ test('real memory timeout clears Overview details and permits UI retry', { timeo
   let pending
   const main = { getDeviceOverview() { pending = outcome(f.overview()); return pending.then(({ value, error }) => { if (error) throw error; return value }) } }
   const Component = load('src/renderer/main/components/overview/Overview.tsx', {
+    '../devices/DeviceIcon': require('./helpers/workspace-renderer.cjs').load('src/renderer/main/components/devices/DeviceIcon.tsx'),
     './Overview.module.scss': {}, '../workspace/DeviceSwitcher': () => null, '../workspace/StartMirrorIcon': () => null,
     '../../lib/util': { copyPanelText: () => {} },
     '../../store': { overviewTarget: { key: KEY, ohosVersion: '6.0', sdkVersion: '20' } },

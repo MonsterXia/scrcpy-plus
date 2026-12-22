@@ -936,13 +936,30 @@ test('Android discovers and connects server devices missing from direct USB, ded
       connectLocalAdb: async serial => { selected = serial; return { serial, close: async () => {} } },
     },
   })
+  f.devices[0].raw.manufacturerName = 'HUAWEI'
   const targets = await f.discoverAndroid()
   assert.deepEqual(Array.from(targets, t => t.key), ['android:a', 'android:windows', 'android:b'])
+  assert.equal(targets[0].brand, 'HUAWEI')
+  assert.equal(targets[0].model, 'Phone')
+  assert.equal(targets[1].brand, undefined)
   assert.equal(targets[1].state, 'unauthorized')
   f.devices.splice(0)
   assert.equal((await f.getAndroidOverview(targets[0])).name, 'a')
   assert.equal(selected, 'a')
   assert.equal(f.authentications.length, 0)
+})
+
+test('Android prefers the product brand and never borrows a description from ambiguous USB peers', async t => {
+  const local = { serial: 'a', model: 'Device', state: 'device', brand: 'Redmi' }
+  const f = androidFixture(directory(t), fs.promises, undefined, {}, {
+    './androidServer': { discoverLocalAdb: async () => [local] },
+  })
+  f.devices[0].raw.manufacturerName = 'Xiaomi'
+  assert.equal((await f.discoverAndroid())[0].brand, 'Redmi')
+  delete local.brand
+  f.devices[1].serial = 'a'
+  assert.equal((await f.discoverAndroid())[0].brand, undefined)
+  assert.ok(f.devices.every(device => !device.connects))
 })
 test('Android server discovery survives native USB enumeration failure', async t => {
   const f = androidFixture(directory(t), fs.promises, undefined, {}, {

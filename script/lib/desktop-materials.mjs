@@ -46,6 +46,9 @@ function textsFor(root, stage, pkg) {
     texts['README.md#License'] = text
   } else assert.ok(members.some(file => licenseFile.test(file)), 'Missing LICENSE or reviewed substitute')
 
+  // The collection license does not describe the terms of each brand mark.
+  if (name === 'simple-icons') texts['DISCLAIMER.md'] = original(folder, 'DISCLAIMER.md')
+
   if (name === 'usb') {
     const versionHeader = original(folder, 'libusb/libusb/version.h')
     const release = ['MAJOR', 'MINOR', 'MICRO'].map(key => versionHeader.match(new RegExp('define LIBUSB_' + key + ' (\\d+)'))?.[1]).join('.')
