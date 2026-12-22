@@ -78,6 +78,12 @@ for (const [index, command] of commands.entries()) {
   }
 }
 
+test('Harmony overview uses manufacturer when the product brand is absent', async (t) => {
+  const f = await fixture(t)
+  f.state.params += 'const.product.manufacturer = HUAWEI\n'
+  assert.equal((await f.overview()).brand, 'HUAWEI')
+})
+
 test('overview parameter values retain embedded error labels and missing optional fields', async (t) => {
   const f = await fixture(t)
   f.state.params = 'const.product.name = error: synthetic\r\nconst.product.model = [Fail] synthetic\r\n'

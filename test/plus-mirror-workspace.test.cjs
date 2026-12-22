@@ -14,32 +14,63 @@ test('device metadata prefers the reported manufacturer and recognizes model fam
   assert.equal(deviceBrand({ model: 'SM-G998B', name: 'Pixel 8' }), 'samsung')
   assert.equal(deviceBrand({ model: 'Unknown model', name: 'Xiaomi 14' }), undefined)
   for (const [name, expected] of [
-    ['Mi 10 Ultra', 'xiaomi'], ['Redmi Note 13', 'xiaomi'], ['POCO F6', 'xiaomi'],
+    ['Mi 10 Ultra', 'xiaomi'], ['Redmi Note 13', 'redmi'], ['POCO F6', 'poco'],
     ['SM-G998B', 'samsung'], ['Pixel 9', 'google'], ['nova 15', 'huawei'],
     ['Galaxy S24 Ultra', 'samsung'], ['Galaxy Z Fold6', 'samsung'], ['Pixel Fold', 'google'],
-    ['荣耀 Magic 7', 'honor'], ['iQOO 13', 'vivo'], ['OPPO Find X8', 'oppo'],
+    ['荣耀 Magic 7', 'honor'], ['iQOO 13', 'iqoo'], ['OPPO Find X8', 'oppo'],
     ['OnePlus 12', 'oneplus'], ['moto g54', 'motorola'], ['Xperia 1 VI', 'sony'],
-    ['ROG Phone 8', 'asus'], ['Milan', undefined], ['Mixing desk', undefined],
+    ['ROG Phone 8', 'asus'], ['ＭＥＩＺＵ_21', 'meizu'], ['RMX3851', 'realme'],
+    ['Reno12 Pro', 'oppo'], ['红魔 10 Pro', 'redmagic'], ['中兴 Axon 60', 'zte'],
+    ['Nothing Phone (2)', 'nothing'], ['CMF Phone 1', 'cmf'], ['魅蓝 Note', 'meizu'],
+    ['LG-H870', 'lg'], ['HMD Skyline', 'hmd'], ['Nokia 8', 'nokia'], ['联想 K12', 'lenovo'],
+    ['Milan', undefined], ['Mixing desk', undefined], ['Nothing to see', undefined],
+    ['RealMedia', undefined], ['Smartphone', undefined], ['Renovation', undefined],
     ['Office Pixel Counter', undefined], ['Pixel Counter', undefined], ['Galaxy Watcher', undefined], ['Unknown', undefined],
   ]) assert.equal(deviceBrand({ platform: 'android', name }), expected, name)
+  for (const [device, expected] of [
+    [{ brand: 'Xiaomi Communications Co., Ltd.', model: 'Redmi_Note_14_Pro' }, 'redmi'],
+    [{ brand: 'vivo', name: 'iQOO Neo10' }, 'iqoo'],
+    [{ brand: 'Guangdong OPPO Mobile Telecommunications Corp., Ltd.' }, 'oppo'],
+    [{ brand: 'ASUSTeK Computer Inc.' }, 'asus'],
+    [{ brand: 'LGE' }, 'lg'],
+    [{ brand: 'HMD Global', model: 'Nokia_7_plus' }, 'nokia'],
+    [{ brand: 'Android', model: 'Pixel_8_Pro' }, 'google'],
+    [{ brand: 'Unknown', model: 'SM-S928B' }, 'samsung'],
+    [{ brand: 'Generic', model: 'CPH2581' }, undefined],
+    [{ brand: 'Unlisted maker', model: 'SM-G998B' }, 'samsung'],
+    [{ name: 'Pixel-9', connectionId: 'Pixel-9' }, undefined],
+    [{ name: 'Xiaomi-14', key: 'Xiaomi-14' }, undefined],
+  ]) assert.equal(deviceBrand({ name: 'Fixture', ...device }), expected, JSON.stringify(device))
 })
 
-test('all 12 manufacturers use plain names alongside the project phone icon', async t => {
+test('recognized devices render the corresponding offline logo or brand wordmark with an accessible name', async t => {
   const DeviceIcon = load('src/renderer/main/components/devices/DeviceIcon.tsx').default
-  const brands = ['Apple', 'ASUS', 'Google', 'HONOR', 'HUAWEI', 'Motorola', 'OnePlus', 'OPPO', 'Samsung', 'Sony', 'vivo', 'Xiaomi']
+  const icons = Object.values(require('simple-icons'))
+  const brands = ['Apple', 'ASUS', 'Google', 'HONOR', 'HUAWEI', 'Motorola', 'OnePlus', 'OPPO', 'Samsung', 'Sony', 'vivo', 'Xiaomi',
+    'Meizu', 'Lenovo', 'LG', 'Nokia', 'BlackBerry', 'HTC', 'Fairphone', 'Acer', 'Panasonic', 'Fujitsu', 'Kyocera', 'Razer']
+  const words = ['Redmi', 'POCO', 'iQOO', 'realme', 'ZTE', 'nubia', 'REDMAGIC', 'Nothing', 'TCL', 'SHARP',
+    'Black Shark', 'HMD', 'CMF', 'Alcatel', 'Infinix', 'TECNO', 'itel', 'Smartisan', 'Coolpad', 'LeEco',
+    'Gionee', 'Hisense', 'Ulefone', 'Blackview', 'Unihertz', 'DOOGEE', 'OUKITEL']
+  const all = [...brands, ...words]
   const container = document.createElement('div')
   const root = createRoot(container)
   t.after(async () => { await act(async () => root.unmount()) })
-  await act(async () => root.render(brands.map(brand => React.createElement(DeviceIcon, {
+  await act(async () => root.render(all.map(brand => React.createElement(DeviceIcon, {
     key: brand,
     device: { brand, platform: brand === 'Apple' ? 'ios' : 'android', name: '测试设备' },
   }))))
-  assert.deepEqual(Array.from(container.children, icon => icon.dataset.brand), brands.map(brand => brand.toLowerCase()))
-  assert.deepEqual(Array.from(container.children, icon => icon.textContent), brands)
-  for (const icon of container.children) {
-    assert.ok(icon.querySelector('span.icon-phone[aria-hidden="true"]:empty'), icon.dataset.brand)
-    assert.equal(icon.querySelector('svg, img, [style]'), null)
-    assert.equal(icon.closest('[aria-hidden="true"]'), null)
+  assert.deepEqual(Array.from(container.children, icon => icon.dataset.brand), all.map(brand => brand.toLowerCase().replaceAll(' ', '')))
+  for (const [index, icon] of Array.from(container.children).entries()) {
+    const brand = all[index]
+    assert.equal(icon.getAttribute('aria-label'), brand)
+    assert.equal(icon.getAttribute('role'), 'img')
+    assert.equal(icon.querySelector('.icon-phone, img'), null)
+    if (words.includes(brand)) {
+      assert.equal(icon.textContent, brand)
+      assert.equal(icon.querySelector('svg'), null)
+    } else {
+      assert.equal(icon.querySelector('svg path').getAttribute('d'), icons.find(i => i.slug === icon.dataset.brand).path, brand)
+    }
   }
 })
 
@@ -64,8 +95,8 @@ test('a brand label requires a ready device and a running session when mirroring
   const root = createRoot(container)
   t.after(async () => { await act(async () => root.unmount()) })
   await act(async () => { root.render(React.createElement(Devices)); await tick() })
-  const labels = () => Array.from(container.querySelectorAll('[data-brand]'), icon => icon.textContent)
-  assert.equal(container.querySelectorAll('.icon-phone').length, 6)
+  const labels = () => Array.from(container.querySelectorAll('[data-brand]'), icon => icon.getAttribute('aria-label'))
+  assert.equal(container.querySelectorAll('.icon-phone').length, 5)
   assert.deepEqual(labels(), ['Samsung'])
   await act(async () => runInAction(() => {
     store.targets[0].state = 'offline'
@@ -106,8 +137,13 @@ test('device selection, partial failure, focus, retry and layout have independen
   const query = s => container.querySelector(s)
   function checkIdentity(selector, name, platform) {
     const row = query(selector)
-    assert.ok(row.querySelector('.icon-phone[aria-hidden="true"]'), selector)
-    assert.equal(row.querySelector('svg, img'), null, selector)
+    if (name === 'Locked') {
+      assert.ok(row.querySelector('.icon-phone[aria-hidden="true"]'), selector)
+      assert.equal(row.querySelector('[data-brand]'), null)
+    } else {
+      assert.ok(row.querySelector('[data-brand] svg path'), selector)
+      assert.equal(row.querySelector('.icon-phone'), null)
+    }
     assert.equal(row.querySelector('strong').textContent, name)
     assert.equal(row.querySelector('small').textContent, platform)
   }
@@ -119,8 +155,8 @@ test('device selection, partial failure, focus, retry and layout have independen
     assert.equal(container.querySelectorAll('[data-device-row]').length, 4)
     checkIdentity('[data-device-row="a"]', 'Mi 10 Ultra', 'Android · USB')
     checkIdentity('[data-device-row="iphone"]', 'iPhone', 'iOS · USB')
-    assert.equal(query('[data-device-row="a"] [data-brand]').textContent, 'Xiaomi')
-    assert.equal(query('[data-device-row="iphone"] [data-brand]').textContent, 'Apple')
+    assert.equal(query('[data-device-row="a"] [data-brand]').getAttribute('aria-label'), 'Xiaomi')
+    assert.equal(query('[data-device-row="iphone"] [data-brand]').getAttribute('aria-label'), 'Apple')
     checkIdentity('[data-device-row="locked"]', 'Locked', 'Android')
     assert.equal(query('[data-device-row="locked"] input').disabled, true)
     assert.equal(query('[data-device-row="iphone"] input').disabled, false)
@@ -130,7 +166,7 @@ test('device selection, partial failure, focus, retry and layout have independen
     for (const locale of ['en-US', 'zh-CN']) {
       await act(async () => language.i18n.locale(locale))
       checkIdentity('[data-device-row="h"]', '华为 Mate 70', 'HarmonyOS · USB')
-      assert.equal(query('[data-device-row="h"] [data-brand]').textContent, 'HUAWEI')
+      assert.equal(query('[data-device-row="h"] [data-brand]').getAttribute('aria-label'), 'HUAWEI')
       const checkbox = query('[data-device-row="h"] input')
       assert.equal(checkbox.getAttribute('aria-label'), locale === 'zh-CN' ? '选择 华为 Mate 70' : 'Select 华为 Mate 70')
       assert.equal(checkbox.checked, true)
@@ -139,7 +175,7 @@ test('device selection, partial failure, focus, retry and layout have independen
     assert.deepEqual(started, ['a', 'h'])
     assert.equal(store.target.key, 'h')
     checkIdentity('[data-session-row="a"]', 'Mi 10 Ultra', 'Android')
-    assert.equal(query('[data-session-row="a"] [data-brand]').textContent, 'Xiaomi')
+    assert.equal(query('[data-session-row="a"] [data-brand]').getAttribute('aria-label'), 'Xiaomi')
     assert.ok(query('[data-device-row="h"] [role="alert"]'))
     assert.equal(query('[data-device-row="h"] input').checked, true)
     await click('[data-session-row="a"] [data-action="focus"]')

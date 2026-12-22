@@ -20,7 +20,7 @@ Preconditions:
 
 运行 `npm run verify:desktop -- overview`，依次检查以下步骤。
 
-- **进入概览**　点击 `[data-navigation="overview"]`，等待 `#panel-overview[aria-hidden="false"] #workspace-device`。`android` 应显示 `Pixel fixture` 和 `Android 16`。
+- **进入概览**　点击 `[data-navigation="overview"]`，等待 `#panel-overview[aria-hidden="false"] #workspace-device`。`android` 应显示 `Pixel fixture` 和 `Android 16`。核对设备卡片的品牌 SVG 和硬件品牌字段，Pixel 按发现时的型号识别为 Google，切换到 iPhone 后按平台显示 Apple，刷新或切回后两处信息保持一致。
 - **选择 iPhone**　在该选择器执行 `selectOption('ios:0123456789abcdef')`。等资料加载结束，`[data-overview-field="name"]` 与 `[data-overview-field="ohosVersion"]` 应分别为 `iPhone fixture` 和 `iOS 26`。`ios` 记录里的 `device` 必须等于从 `data/main.json` 重读的 `overviewTarget.key` 和选择器值。
 - **刷新资料**　点击当前面板中名称为 `Refresh` 或「刷新」的可见按钮。对比 `ios` 和 `ios-refreshed`，`audit.details` 应新增该 iPhone 的读取，资料和选中设备仍相同。
 - **切回**　执行 `selectOption('android:pixel')`。`android-again` 应恢复 `Pixel fixture` 和 `Android 16`，最新持久化选择回到 `android:pixel`，面板仍是 `overview`。

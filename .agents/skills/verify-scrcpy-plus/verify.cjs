@@ -14,9 +14,9 @@ const root = path.resolve(__dirname, '../../..')
 const pkg = require('../../../package.json')
 const readJSON = async file => JSON.parse(await fs.readFile(file, 'utf8'))
 const targets = [
-  { key: 'android:pixel', name: 'Pixel fixture', platform: 'android', state: 'ready' },
+  { key: 'android:pixel', name: 'Pixel fixture', model: 'Pixel_9', platform: 'android', state: 'ready' },
   { key: 'ios:0123456789abcdef', name: 'iPhone fixture', platform: 'ios', state: 'ready' },
-  { key: 'android:locked', name: 'Locked fixture', platform: 'android', state: 'unauthorized' },
+  { key: 'android:locked', name: 'Locked fixture', brand: 'Samsung', platform: 'android', state: 'unauthorized' },
 ].map(device => ({ ...device, transport: 'usb' }))
 
 // Run inside the temporary Electron package. Install the external device
@@ -280,6 +280,9 @@ async function overview({ page, disk, act, capture, audit }) {
     await field('ohosVersion').filter({ hasText: version }).waitFor()
     assert.equal(await field('ohosVersion').innerText(), version)
     assert.equal(await field('name').innerText(), target.name)
+    const brand = target.platform === 'ios' ? 'Apple' : 'Google'
+    await panel.getByRole('img', { name: brand, exact: true }).locator('svg').waitFor()
+    assert.equal(await field('brand').innerText(), brand)
     assert.equal(await picker.inputValue(), target.key)
     await field('ohosVersion').scrollIntoViewIfNeeded()
     await waitFor(async () => (await disk('main')).overviewTarget?.key === target.key, 'saved device')
@@ -307,6 +310,7 @@ async function mirrors({ page, act, capture, audit }) {
   const [pixel, phone, locked] = targets.map(item => item.key)
   async function running(key) {
     await session(key).getByText(/^(Connected|已连接)$/).waitFor()
+    await session(key).locator('[data-brand] svg').waitFor()
     await session(key).scrollIntoViewIfNeeded()
     assert.equal(await row(key).count(), 0)
   }
@@ -316,6 +320,10 @@ async function mirrors({ page, act, capture, audit }) {
     assert.equal(await session(key).count(), 0)
   }
   await row(locked).getByText(/^(Authorization needed|待授权)$/).waitFor()
+  await row(pixel).locator('[data-brand="google"] svg').waitFor()
+  await row(phone).locator('[data-brand="apple"] svg').waitFor()
+  await row(locked).locator('.icon-phone').waitFor()
+  assert.equal(await row(locked).locator('[data-brand]').count(), 0)
   assert.ok(await row(locked).getByRole('checkbox').isDisabled())
   assert.ok(await row(locked).locator('[data-action="start-device"]').isDisabled())
   assert.ok(await batch.isDisabled())

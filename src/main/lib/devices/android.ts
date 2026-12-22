@@ -148,6 +148,7 @@ export async function discoverAndroid() {
   }
   const shared = Array.from(bySerial.values())
   const native = usb.status === 'fulfilled' ? usb.value : []
+  const usbByIdentity = Map.groupBy(native, usbIdentity)
   if (usb.status === 'fulfilled') usbKeys = new Set(native.map(item => 'android:' + usbIdentity(item)))
   if (local.status === 'fulfilled') localKeys = new Set(shared.map(item => 'android:' + item.serial))
   const usbFailed = usb.status === 'rejected'
@@ -155,19 +156,23 @@ export async function discoverAndroid() {
   const localFailed = local.status === 'rejected' &&
     (localKeys.size > 0 || (local.reason as NodeJS.ErrnoException)?.code !== 'ECONNREFUSED')
   const unconfirmed = new Set([...(usbFailed ? usbKeys : []), ...(localFailed ? localKeys : [])])
-  const targets: ITarget[] = shared.map(device => ({
-    key: `android:${device.serial}`, connectionId: device.serial,
-    name: device.model || device.serial, model: device.model,
-    platform: 'android', transport: 'usb',
-    // An external server can report offline because our direct transport owns USB.
-    state: connections.get(`android:${device.serial}`)?.connected ? 'ready'
-      : ambiguous.has(device.serial) ? 'unavailable'
-        : device.state === 'device' || native.some(item => usbIdentity(item) === device.serial)
-          ? 'ready' : device.state as 'unauthorized' | 'offline',
-    ohosVersion: '', sdkVersion: '',
-  }))
+  const targets: ITarget[] = shared.map(device => {
+    const matches = usbByIdentity.get(device.serial)
+    const peer = matches?.length === 1 && !ambiguous.has(device.serial) ? matches[0] : undefined
+    return {
+      key: `android:${device.serial}`, connectionId: device.serial,
+      name: device.model || peer?.name || device.serial, model: device.model,
+      brand: device.brand || peer?.raw.manufacturerName || undefined,
+      platform: 'android', transport: 'usb',
+      // An external server can report offline because our direct transport owns USB.
+      state: connections.get(`android:${device.serial}`)?.connected ? 'ready'
+        : ambiguous.has(device.serial) ? 'unavailable'
+          : device.state === 'device' || matches ? 'ready' : device.state,
+      ohosVersion: '', sdkVersion: '',
+    }
+  })
   for (const device of native) {
-    if (shared.some(item => item.serial === device.serial)) continue
+    if (bySerial.has(device.serial)) continue
     targets.push({
       key: `android:${usbIdentity(device)}`, connectionId: usbIdentity(device), name: device.name || device.serial,
       brand: device.raw.manufacturerName || undefined,

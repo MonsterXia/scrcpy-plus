@@ -13,7 +13,8 @@ export async function readAndroidOverview(adb: Adb) {
   const version = properties['ro.build.version.release'], sdk = properties['ro.build.version.sdk']
   const memTotal = Number(memory.match(/^MemTotal:\s*(\d+)\s+kB/m)?.[1]) * 1024
   return {
-    name: properties['ro.product.model'] || '', brand: properties['ro.product.brand'] || '',
+    name: properties['ro.product.model'] || '',
+    brand: properties['ro.product.brand']?.trim() || properties['ro.product.manufacturer']?.trim() || '',
     model: properties['ro.product.model'] || '', abi: properties['ro.product.cpu.abilist'] || properties['ro.product.cpu.abi'] || '',
     serialNum: properties['ro.serialno'] || '', kernelVersion,
     processor: properties['ro.soc.model'] || properties['ro.hardware'] || '',

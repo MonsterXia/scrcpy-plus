@@ -19,10 +19,43 @@
 .deviceRow:last-child, .sessionRow:last-child { border-bottom: 0; }
 .deviceRow input { width: 17px; height: 17px; margin: 0; accent-color: var(--workspace-accent); flex-shrink: 0; }
 .selected { background: var(--workspace-selected); }
-.deviceIcon { width: 42px; height: 42px; display: grid; place-items: center; flex-shrink: 0; border-radius: 12px; background: var(--workspace-hover); color: var(--workspace-secondary); }
-.deviceIcon > :global(.icon-phone) { font-size: 23px; }
-.deviceIcon[data-brand] { background: transparent; grid-template: 25px 14px / 100%; align-content: center; }
-.brandName { font-size: 11px; line-height: 14px; white-space: nowrap; }
+.deviceIcon, .overviewIcon {
+  width: 52px;
+  height: 42px;
+  flex-shrink: 0;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  font-size: 23px;
+  color: var(--workspace-secondary);
+  &[data-brand] { color: var(--workspace-text); }
+}
+.overviewIcon {
+  width: 68px;
+  height: 68px;
+  font-size: 29px;
+  .symbol { width: 72%; }
+}
+.symbol, .wordmark {
+  width: 58%;
+  color: color-mix(in srgb, var(--brand-color, currentColor) var(--brand-mix, 80%), var(--workspace-text));
+  :global([data-theme='dark']) & {
+    color: color-mix(in srgb, var(--brand-color, currentColor) 48%, var(--workspace-text));
+  }
+}
+// The bright green marks need more contrast against light and selected rows.
+:is(.deviceIcon, .overviewIcon):is([data-brand='razer'], [data-brand='htc'], [data-brand='acer']) {
+  --brand-mix: 48%;
+}
+.wordmark { width: 100%; }
+.brandName, .longBrandName {
+  font-size: 0.55em;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  text-align: center;
+}
+.longBrandName { font-size: 0.43em; }
 .identity { flex: 1; min-width: 100px; strong { display: block; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; } small { display: block; color: var(--workspace-secondary); margin-top: 4px; line-height: 1.45; } small.error { color: var(--workspace-danger); } }
 .status { display: flex; align-items: center; gap: 8px; color: var(--workspace-secondary); font-size: 12px; line-height: 1.5; max-width: 220px; i { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: currentColor; } }
 .deviceRow > .status, .sessionRow > .status { flex: 0 1 160px; }

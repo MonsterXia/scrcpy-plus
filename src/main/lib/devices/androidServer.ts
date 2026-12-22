@@ -46,14 +46,61 @@ export class LocalAdbConnector implements AdbServerClient.ServerConnector {
   close() { this.stopped = true; for (const socket of this.sockets) socket.destroy() }
 }
 
+// devices-l reports a model (often just a product code), but no brand. Only
+// query transports already authorized by the local server, never open USB.
+async function readBrand(client: AdbServerClient, transportId: bigint) {
+  const socket = await client.createDeviceConnection({ transportId }, 'shell:getprop ro.product.brand')
+  try {
+    const reader = socket.readable.getReader()
+    const chunks: Uint8Array[] = []
+    let size = 0
+    try {
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        size += value.byteLength
+        if (size > 256) return
+        chunks.push(value)
+      }
+    } finally { reader.releaseLock() }
+    const brand = Buffer.concat(chunks).toString('utf8').trim()
+    if (/^[\p{L}\p{N}][\p{L}\p{N} .&,'()+_-]*$/u.test(brand) && !/^(?:android|generic|unknown|null)$/i.test(brand)) return brand
+  } finally { await socket.close() }
+}
+
+type LocalDevice = AdbServerClient.Device & { brand?: string }
+// The workspace polls every five seconds. Retain successful reads only while
+// the same serial and transport remain present and unambiguous.
+let knownBrands = new Map<string, string>()
+
 // Discovery is read-only and bounded, including when a server accepts sockets
 // but never replies. A missing server is optional; direct USB remains usable.
 export async function discoverLocalAdb(connector = new LocalAdbConnector()) {
   const timer = setTimeout(() => connector.close(), 3000)
+  const previous = knownBrands
+  const current = new Map<string, string>()
+  knownBrands = current
+  let brandTimer: ReturnType<typeof setTimeout> | undefined
   try {
-    return (await new AdbServerClient(connector).getDevices(['device', 'unauthorized', 'offline']))
+    const client = new AdbServerClient(connector)
+    const devices: LocalDevice[] = (await client.getDevices(['device', 'unauthorized', 'offline']))
       .filter(device => /^[a-zA-Z0-9_.-]{1,128}$/.test(device.serial) && !device.serial.includes('._tcp') && !/^emulator-\d+$/.test(device.serial))
-  } finally { clearTimeout(timer); connector.close() }
+    const bySerial = Map.groupBy(devices, device => device.serial)
+    const byTransport = Map.groupBy(devices, device => device.transportId)
+    // A slow or unsupported shell must not hide an otherwise usable device.
+    brandTimer = setTimeout(() => connector.close(), 500)
+    await Promise.all(devices.map(async device => {
+      const { serial, transportId, model } = device
+      if (device.state !== 'device' || bySerial.get(serial)?.length !== 1 || byTransport.get(transportId)?.length !== 1) return
+      const key = JSON.stringify([serial, String(transportId), model])
+      const brand = previous.get(key) ?? await readBrand(client, transportId).catch(() => undefined)
+      if (brand) {
+        device.brand = brand
+        current.set(key, brand)
+      }
+    }))
+    return devices
+  } finally { clearTimeout(brandTimer); clearTimeout(timer); connector.close() }
 }
 
 export async function connectLocalAdb(serial: string, connector = new LocalAdbConnector()) {

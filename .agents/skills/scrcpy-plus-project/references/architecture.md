@@ -281,7 +281,7 @@ USB iPhone 的自动化输入从 `automation/controller.ts` 经 `automation/runt
 
 Android 投屏画面拖入 APK 时通过 `nativeMirrorInstallApk` IPC 安装。主进程按发送窗口和主文档绑定正在运行的 AndroidMirror；每个后端串行复用自己的 ADB 连接，通过 sync 上传独立临时文件、执行 `pm install -r` 并清理。合并分栏沿用同一 WebContents。
 
-多端投屏的设备行和会话行共用 `devices/DeviceIcon.tsx`。Android 在 USB 枚举时读取厂商名称，鸿蒙从已有 `param get` 结果取品牌，两者通过可选的 `ITarget.brand`、`MirrorSession.brand` 传递。iOS 设备按平台匹配 Apple，其余设备依次匹配厂商、型号名称和默认手机图标。离线图形在同目录 `brandArtwork.ts`，来源见 `vendor/manifest.json`。
+多端投屏的设备行、运行中的会话行和概览卡片共用 `devices/DeviceIcon.tsx`，按当前就绪设备识别品牌。规则在 `devices/deviceBrands.ts`，iOS 按平台匹配 Apple，其余根据品牌、型号和名称判断。Android 在本机 ADB 已授权且序列号与 transport ID 均唯一时只读查询 `ro.product.brand`，与唯一匹配的 USB 厂商信息合并。鸿蒙从已有 `param get` 读取品牌或制造商。概览优先使用当前连接的详情。品牌图形静态导入自 `simple-icons`，未收录的品牌显示预设文字，无法识别时保留手机图标。增减图形时同步检查 `script/audit-echo-assets.mjs` 与[逐图说明](../../../../docs/maintenance/echo-asset-provenance.md#设备列表的第三方图案)。
 
 主窗口按 `overviewTarget` 路由安卓七项工具。Preload 按设备 key 或流 ID 的 `android:` 前缀选用对应 IPC，`devices/androidTools.ts` 校验主窗口文档，注册应用/进程、截图/布局、终端/日志及 WebView 处理器。`devices/android.ts` 按 USB 设备共享连接，工作区、投屏和各操作独立持有并释放。应用元数据由内置 scrcpy JAR 中的 `WorkspaceApps` 分批读取；更新 Java 源码后运行 `npm run build:backends -- --android`。若设备限制该入口，应用面板回退为 shell 元数据与默认图标。布局导出保留 UI Automator XML；前台应用的可调试 WebView 通过窗口专用的本地回环 WebSocket 中继接入 DevTools。
 

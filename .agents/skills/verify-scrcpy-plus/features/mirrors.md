@@ -21,7 +21,7 @@ Preconditions:
 
 运行 `npm run verify:desktop -- mirrors`，依次检查以下步骤。
 
-- **默认页**　在 `#panel-devices[aria-hidden="false"]` 内检查 `[data-device-row="android:locked"]`，应显示「待授权」，行内复选框与启动按钮禁用。未勾选时 `[data-action="start-selected"]` 也应禁用。
+- **默认页**　在 `#panel-devices[aria-hidden="false"]` 内检查 `[data-device-row="android:locked"]`，应显示「待授权」，行内复选框与启动按钮禁用。待授权设备即使有厂商信息也保留通用手机图标。Pixel 和 iPhone 行分别显示 Google 和 Apple 的 SVG，移入运行中的会话行后仍显示品牌图标。未勾选时 `[data-action="start-selected"]` 也应禁用。
 - **单台启动和停止**　点击 `[data-device-row="android:pixel"] [data-action="start-device"]`。`single` 应显示 Pixel 从可用列表移到 `[data-session-row="android:pixel"]` 并显示已连接。在该行点击 `[data-action="stop"]`，`single-stopped` 中 Pixel 回到可用列表。
 - **侧栏返回和批量启动**　先点击 `[data-navigation="overview"]`，再点 `[data-navigation="devices"]`。在 `android:pixel` 和 `ios:0123456789abcdef` 两个设备行分别对 checkbox 执行 `check()`。`selected` 应显示选中 2 台。点击 `[data-action="start-selected"]`，`batch` 应只出现这两台已连接的会话。
 - **切换布局**　依次点击 `[data-layout="merged"]` 和 `[data-layout="independent"]`。对应截图和无障碍快照应显示选中按钮切换，`aria-pressed` 为 `true`，`audit.commands` 记录相同的布局请求。

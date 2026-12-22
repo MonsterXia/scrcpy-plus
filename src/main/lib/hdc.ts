@@ -282,6 +282,10 @@ function parameterString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+function productBrand(parameters: Record<string, string>) {
+  return parameterString(parameters['const.product.brand']) || parameterString(parameters['const.product.manufacturer']) || undefined
+}
+
 function describeTarget(key: string, parameters: Record<string, string>): ITarget {
   const rawVersion = parameters['const.product.software.version']
   const version = parameterString(rawVersion).split(/\s+/)
@@ -292,7 +296,7 @@ function describeTarget(key: string, parameters: Record<string, string>): ITarge
     key,
     name: parameterString(parameters['const.product.name']) || key,
     model: parameterString(parameters['const.product.model']) || undefined,
-    brand: parameterString(parameters['const.product.brand']) || undefined,
+    brand: productBrand(parameters),
     ohosVersion: version ?? '',
     sdkVersion: parameterString(parameters['const.ohos.apiversion']),
   }
@@ -332,7 +336,7 @@ export async function getOverview(connectKey: string, context?: DeviceOperationC
   const available = memoryBytes(mem.get('MemAvailable')) ?? memoryBytes(mem.get('MemFree'))
   return {
     name: parameters['const.product.name'],
-    brand: parameters['const.product.brand'],
+    brand: productBrand(parameters),
     model: parameters['const.product.model'],
     abi: parameters['const.product.cpu.abilist'],
     serialNum: info.get('sn') ?? '',
