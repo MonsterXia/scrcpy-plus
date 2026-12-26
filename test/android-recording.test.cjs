@@ -115,6 +115,29 @@ test('disk full truncates only the incomplete cluster, closes once and preserves
   assert.equal((await fs.stat(file)).size, lastGood)
 })
 
+test('the saved prefix never claims device sound after the first PCM write fails', async t => {
+  const { recorder, start, result, file } = await fixture(t, async path => {
+    const handle = await fs.open(path, 'wx')
+    let written = false
+    return {
+      async writeFile(data) {
+        if (written) throw Object.assign(Error('full'), { code: 'ENOSPC' })
+        written = true
+        await handle.writeFile(data)
+      },
+      write: handle.write.bind(handle), sync: handle.sync.bind(handle), truncate: handle.truncate.bind(handle),
+      close: handle.close.bind(handle),
+    }
+  })
+  await start(new AbortController().signal)
+  recorder.frame(video(0))
+  recorder.audio(pulse(0))
+  await recorder.stop('stop')
+  assert.equal(result().file, file)
+  assert.equal(result().reason, 'write')
+  assert.equal(result().audio, undefined)
+})
+
 test('recording backpressure is bounded independently of other mirrors', async t => {
   const a = await fixture(t), b = await fixture(t)
   await Promise.all([a.start(), b.start()])

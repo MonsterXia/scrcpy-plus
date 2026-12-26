@@ -156,7 +156,8 @@ class Take {
       try { await this.file.close() } catch { this.failure = 'write' }
     }
     this.publish({ phase: 'finished', reason: this.failure ?? reason,
-      ...(this.audio ? { audio: this.audio } : {}),
+      // A failed write may have dropped the very first audible packet.
+      ...(this.audio && !this.failure && reason !== 'write' ? { audio: this.audio } : {}),
       file: this.committed ? this.path : undefined, duration: this.duration })
   }
 }
