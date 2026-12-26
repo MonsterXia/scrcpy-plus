@@ -18,6 +18,7 @@ export type Point = {
 export type WorkflowStep = { delayMs?: number } & (
   | { action: 'observe' | 'home' | 'back' }
   | { action: 'tap'; label: string; role?: string }
+  | { action: 'tap'; resourceId: string }
   | ({ action: 'tap' } & Point)
   | { action: 'swipe'; direction: Direction }
   | ({ action: 'swipe'; toX: number; toY: number; durationMs: number } & Point)
@@ -66,6 +67,8 @@ export interface WorkflowReport {
 }
 
 const text: ParameterSchema = { type: 'string', minLength: 1, maxLength: 255 }
+const androidId = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+:id\/[A-Za-z_][A-Za-z0-9_.]*$/
+const resourceId = { ...text, pattern: androidId.source }
 const unit: ParameterSchema = { type: 'number', minimum: 0, maximum: 1 }
 const delta: ParameterSchema = { type: 'number', minimum: -1, maximum: 1 }
 const point = { x: unit, y: unit }
@@ -114,6 +117,7 @@ const rules = [
   rule('assert_app', 'view', { name: text }),
   rule('pause', 'view', { ms: integer(30000) }),
   rule('tap', 'input', { label: text }, { role: text }),
+  rule('tap', 'input', { resourceId }),
   rule('tap', 'input', point, { orientation }),
   rule('swipe', 'input', { direction: { type: 'string', enum: directions } }),
   rule('swipe', 'input', { ...point, toX: unit, toY: unit, durationMs: integer(10000) }, { orientation }),
@@ -156,6 +160,8 @@ export function parseStep(value: unknown, allow: readonly McpAccess[]): Workflow
   )
     invalid('Use a variable name such as input1')
   if (value.action === 'scroll' && value.dx === 0 && value.dy === 0) invalid('Expected a scroll delta')
+  if (Object.hasOwn(value, 'resourceId') && !androidId.test(String(value.resourceId)))
+    invalid('Use a complete Android resource ID such as com.example.app:id/confirm')
   return { ...value } as WorkflowStep
 }
 export const desktopAccess = ['view', 'input', 'launch'] as const

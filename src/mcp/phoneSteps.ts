@@ -31,6 +31,7 @@ export function assertText(layout: PhoneLayout, text: string, present: boolean) 
 }
 
 export interface StepParams extends PhoneParams {
+  resourceId?: string
   key?: string
   gesture?: { toX: number; toY: number; durationMs: number } | { dx: number; dy: number }
 }
@@ -39,6 +40,28 @@ export function pointerParams(
   screen: Screen,
 ): StepParams {
   if ('direction' in step) return { direction: step.direction }
+  if ('resourceId' in step) {
+    const { layout } = screen
+    if (!layout?.android || layout.android.id !== step.resourceId || layout.truncated)
+      throw new AutomationFault('UNAVAILABLE', 'Need a complete Android hierarchy with screen rotation')
+    const node = layout.android.target
+    if (node === undefined) throw new AutomationFault('NOT_FOUND', 'Android resource not found')
+    if (node === 'ambiguous') throw new StepFailure('AMBIGUOUS_TARGET', 'Android resource is not unique')
+    if (node === 'unavailable') throw new AutomationFault('UNAVAILABLE', 'Android resource is not usable')
+    const index = layout.controls.indexOf(node)
+    const element = screen.elements[index]
+    if (!element) throw new AutomationFault('UNAVAILABLE', 'Android control is not actionable')
+    if (!uniqueCenter(layout.controls, index) || !uniqueCenter(screen.elements, index))
+      throw new StepFailure('AMBIGUOUS_TARGET', 'Another control overlaps the Android resource')
+    // A very narrow target can disappear when mapped onto a downscaled stream.
+    const [l, t, r, b] = element.bounds
+    const x = (Math.floor((l + r) / 2) * layout.width) / screen.width
+    const y = (Math.floor((t + b) / 2) * layout.height) / screen.height
+    const [left, top, right, bottom] = node.bounds!
+    if (x < left || x >= right || y < top || y >= bottom)
+      throw new AutomationFault('UNAVAILABLE', 'Android control cannot be reached at this resolution')
+    return { id: element.id, resourceId: step.resourceId }
+  }
   if ('label' in step) {
     if (!screen.layout || screen.layout.truncated)
       throw new AutomationFault('UNAVAILABLE', 'Need a complete hierarchy to tap a unique label')

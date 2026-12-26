@@ -14,16 +14,22 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
   const session = new Map<string, BrowserWindow>()
   const owner = new Map<number, string>()
   let frame = 0
+  let resourceRun = false
+  let translated = false
   const size = { width: 1080, height: 2400 }
-  const frameImage = new PNG(size)
-  frameImage.data.fill(255)
-  for (const top of [1550, 1750]) {
-    for (let y = top; y < top + 100; ++y) {
-      for (let x = 140; x < 940; ++x)
-        frameImage.data.writeUInt32BE(top === 1550 ? 0x245acaff : 0xdde5efff, (y * size.width + x) * 4)
+  function screen(first: number) {
+    const image = new PNG(size)
+    image.data.fill(255)
+    for (const top of [first, first + 200]) {
+      for (let y = top; y < top + 100; ++y) {
+        for (let x = 140; x < 940; ++x)
+          image.data.writeUInt32BE(top === first ? 0x245acaff : 0xdde5efff, (y * size.width + x) * 4)
+      }
     }
+    return PNG.sync.write(image)
   }
-  const screenshot = PNG.sync.write(frameImage)
+  const screenshot = screen(1550)
+  const shifted = screen(1350)
   ipcMain.handle('simulated-mirror', async (e, input: NativeMirrorInput) => {
     const device = owner.get(e.sender.id)
     if (!device) throw Error('Invalid simulated sender')
@@ -77,11 +83,15 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
         case 'sessions.get':
           return { state: 'running' }
         case 'sessions.release':
+          resourceRun = false
           return {}
+        case 'apps.top':
+          resourceRun = true
+          return { name: 'com.example.app' }
         case 'screen.capture':
           return {
             frame: { frameId: 'f' + ++frame, sessionId: key, ...size, stale: false },
-            bytes: screenshot,
+            bytes: platform === 'android' && translated ? shifted : screenshot,
           }
         case 'layout.dump': {
           const ios = platform === 'ios'
@@ -96,10 +106,12 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
                   { type: 'Button', label: 'Cancel', rect: { x: 140, y: 1750, width: 800, height: 100 } },
                 ],
               })
-            : `<hierarchy>
+            : `<hierarchy rotation="0">
                 <node class="TextView" text="Ready Android" bounds="[10,20][210,70]"/>
-                <node class="Button" text="Continue" bounds="[140,1550][940,1650]"/>
-                <node class="Button" text="Cancel" bounds="[140,1750][940,1850]"/>
+                <node class="Button" text="${translated ? '继续' : 'Continue'}" package="com.example.app"
+                  resource-id="com.example.app:id/confirm" enabled="true" clickable="true"
+                  bounds="${translated ? '[140,1350][940,1450]' : '[140,1550][940,1650]'}"/>
+                <node class="Button" text="Cancel" bounds="${translated ? '[140,1550][940,1650]' : '[140,1750][940,1850]'}"/>
                 <node class="Link" text="Continue" bounds="[140,1950][940,2050]"/>
               </hierarchy>`
           return {
@@ -111,7 +123,8 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
           if (params.text !== 'demo-binding') throw Error('Wrong variable')
           return { observationToken: 'text' }
         case 'input.tap':
-          if (params.x !== 540 || params.y !== 1600) throw Error('Wrong coordinates')
+          if (params.x !== 540 || params.y !== (translated ? 1400 : 1600)) throw Error('Wrong coordinates')
+          if (resourceRun) translated = true
           return { observationToken: 'tap' }
         default:
           throw Error('Unexpected device operation')

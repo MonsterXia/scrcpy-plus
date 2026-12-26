@@ -1249,18 +1249,8 @@ test('a run reserves queued devices too; cancellation cleans owned sessions and 
   )
 })
 
-test('CLI validates the portable recording offline, takes variables on stdin and exits nonzero on a failed assertion', async (t) => {
-  const f = await fixture(t, automation)
-  const script = {
-    version: 1,
-    steps: [
-      { action: 'assert_text', text: 'Settings' },
-      { action: 'type', variable: 'input1' },
-    ],
-  }
-  const file = path.join(root, 'Test 脚本.json')
-  await fs.writeFile(file, JSON.stringify(script))
-  const run = (args, stdin = '') =>
+function workflowCli(f) {
+  return (args, stdin = '') =>
     new Promise((resolve, reject) => {
       const child = execFile(
         process.execPath,
@@ -1278,6 +1268,182 @@ test('CLI validates the portable recording offline, takes variables on stdin and
       )
       child.stdin.end(stdin)
     })
+}
+
+const app = 'com.example.app'
+const confirmTap = { action: 'tap', resourceId: app + ':id/confirm' }
+const hierarchy = (nodes) => '<hierarchy rotation="0">' + nodes + '</hierarchy>'
+const androidButton = (id, text, y) =>
+  `<node class="android.widget.Button" package="${app}" resource-id="${app}:id/${id}" ` +
+  `enabled="true" clickable="true" visible-to-user="true" text="${text}" bounds="[40,${y - 40}][440,${
+    y + 40
+  }]"/>`
+
+test('MCP and CLI follow an Android resource ID across languages and layout changes alongside older taps', async (t) => {
+  const help = androidButton('help', 'Help', 100)
+  let page = hierarchy(androidButton('confirm', '确认', 500) + androidButton('cancel', '取消', 700) + help)
+  const f = await fixture(t, {
+    ...automation,
+    custom(r, c, done) {
+      if (r.operation === 'layout.dump') return done(layout(page))
+    },
+  })
+  const tool = (await f.client.listTools()).tools.find((tool) => tool.name === 'phone_test')
+  const variants = tool.inputSchema.properties.steps.items.oneOf
+  assert.ok(variants.some((rule) => rule.required.includes('resourceId')))
+  const run = workflowCli(f)
+  const recording = {
+    version: 1,
+    steps: [
+      confirmTap,
+      { action: 'tap', label: 'Help', role: 'Button' },
+      { action: 'tap', x: 0.25, y: 0.25, orientation: 'portrait' },
+    ],
+  }
+  const source = JSON.stringify(recording)
+  const checked = await run(['validate', '--file', '-'], source)
+  assert.equal(checked.code, 0)
+  assert.deepEqual(checked.body.data, { version: 1, steps: 3, variables: [] })
+  const command = ['run', '--file', '-', '--device', android.key]
+  for (const invalid of [
+    { label: '确认' },
+    { role: 'Button' },
+    { x: 0.25, y: 0.25 },
+    { orientation: 'portrait' },
+    { resourceId: 'confirm' },
+    { resourceId: app + ':string/confirm' },
+  ]) {
+    const steps = [{ action: 'home' }, { ...confirmTap, ...invalid }]
+    error(await f.call('phone_test', { devices: [android.key], steps }))
+  }
+  const mixed = JSON.stringify({ version: 1, steps: [{ ...confirmTap, label: '确认' }] })
+  assert.notEqual((await run(['validate', '--file', '-'], mixed)).code, 0)
+  assert.notEqual((await run(command, mixed)).code, 0)
+  assert.equal(f.calls.length, 0)
+
+  assert.equal(data(await f.call('phone_replay', { devices: [android.key], recording })).passed, true)
+  const beforeTap = f.calls.slice(
+    0,
+    f.calls.findIndex((r) => r.operation === 'input.tap'),
+  )
+  assert.ok(beforeTap.filter((r) => r.operation === 'apps.top').length >= 2)
+  assert.ok(beforeTap.filter((r) => r.operation === 'layout.dump').length >= 2)
+  // Move both buttons up 200 display pixels. The 240 × 400 frame is half size.
+  page = hierarchy(
+    help + androidButton('cancel', 'Cancel', 500) + androidButton('confirm', 'Confirm', 300),
+  )
+  const replayed = await run(command, source)
+  assert.equal(replayed.code, 0)
+  assert.equal(replayed.body.data.passed, true)
+  assert.deepEqual(
+    only(f, 'input.tap').map(({ params }) => [params.x, params.y]),
+    [
+      [120, 250],
+      [120, 50],
+      [60, 100],
+      [120, 150],
+      [120, 50],
+      [60, 100],
+    ],
+  )
+})
+
+test('resource taps reject ambiguous, changed, incomplete or foreign hierarchies without any input', async (t) => {
+  const target = androidButton('confirm', 'Confirm', 300)
+  const row = androidButton('confirm', 'Confirm', 500)
+  const good = hierarchy(target)
+  const steps = [confirmTap, { action: 'home' }]
+  let scenario = {},
+    appReads = 0,
+    layoutReads = 0
+  const f = await fixture(t, {
+    mode: 'automation',
+    devices: [android, harmony, iphone],
+    custom(r, c, done) {
+      if (r.operation === 'apps.top' && scenario.unsupported) return failure('UNSUPPORTED')
+      if (r.operation === 'layout.dump' && scenario.noDisplaySupport) return failure('INVALID_ARGUMENT')
+      if (r.operation === 'apps.top' && ++appReads === scenario.foreignAt)
+        return done({ name: 'com.example.other', pid: 70 })
+      if (r.operation === 'layout.dump') {
+        const source = ++layoutReads === 1 ? scenario.first : scenario.second ?? scenario.first
+        const result = layout(source ?? good)
+        if (scenario.truncated) result.artifact.truncated = true
+        return done(result)
+      }
+    },
+  })
+  for (const sample of [
+    { foreignAt: 1 },
+    { foreignAt: 2 },
+    { unsupported: true },
+    { noDisplaySupport: true },
+    { first: hierarchy(androidButton('cancel', 'Confirm', 300)) },
+    { first: good.replace('package="' + app + '"', 'package="com.example.other"') },
+    { first: good.replace('package="' + app + '"', '') },
+    { first: good.replace('resource-id="' + app, 'resource-id="com.example.other') },
+    { first: good.replace('resource-id=', 'id=') },
+    { first: hierarchy(target + row) },
+    { first: hierarchy(target + target) },
+    { first: hierarchy(target + row.replace('enabled="true"', 'enabled="false"')) },
+    { first: hierarchy(target + androidButton('cancel', 'Cancel', 300)) },
+    { first: hierarchy(target + androidButton('cancel', 'Cancel', 325)) },
+    { first: good.replace('[40,260][440,340]', '[41,260][42,340]') },
+    { first: hierarchy('<node enabled="false">' + target + '</node>') },
+    { first: hierarchy('<node visible-to-user="false">' + target + '</node>') },
+    { first: good.replace('enabled="true"', 'enabled="false"') },
+    { first: good.replace('enabled="true"', '') },
+    { first: good.replace('clickable="true"', 'clickable="false"') },
+    { first: good.replace('clickable="true"', '') },
+    { first: good.replace('visible-to-user="true"', 'visible-to-user="false"') },
+    { first: good.replace('[40,260]', '[-1,260]') },
+    { first: good.replace(' rotation="0"', '') },
+    { first: good.replace('rotation="0"', 'rotation="1"') },
+    { first: good.replace('</hierarchy>', '') },
+    { first: good.replace('Confirm', 'x'.repeat(121)) },
+    { truncated: true },
+    { second: hierarchy(row) },
+    { second: hierarchy(target + row) },
+    { second: good.replace('enabled="true"', 'enabled="false"') },
+    { second: good.replace('text="Confirm"', 'text="Confirm" content-desc="Updated"') },
+  ]) {
+    scenario = sample
+    appReads = layoutReads = 0
+    const report = data(await f.call('phone_test', { devices: [android.key], steps }))
+    const [result] = report.results
+    assert.equal(result.passed, false, JSON.stringify(sample))
+    assert.equal(result.steps[0].ok, false)
+    if (sample.unsupported || sample.noDisplaySupport) assert.equal(result.steps[0].code, 'UNSUPPORTED')
+    assert.equal(result.skipped, 1)
+    assert.equal(writes(f).length, 0)
+  }
+  scenario = {}
+  const unsupported = data(await f.call('phone_test', { devices: [harmony.key, iphone.key], steps }))
+  assert.equal(unsupported.results.length, 2)
+  for (const result of unsupported.results) {
+    assert.equal(result.steps[0].code, 'UNSUPPORTED')
+    assert.equal(result.skipped, 1)
+  }
+  const cli = await workflowCli(f)(
+    ['run', '--file', '-', '--device', harmony.key],
+    JSON.stringify({ version: 1, steps }),
+  )
+  assert.equal(cli.code, 1)
+  assert.equal(cli.body.data.results[0].steps[0].code, 'UNSUPPORTED')
+  assert.equal(writes(f).length, 0)
+})
+
+test('CLI validates the portable recording offline, takes variables on stdin and exits nonzero on a failed assertion', async (t) => {
+  const f = await fixture(t, automation)
+  const script = {
+    version: 1,
+    steps: [
+      { action: 'assert_text', text: 'Settings' },
+      { action: 'type', variable: 'input1' },
+    ],
+  }
+  const file = path.join(root, 'Test 脚本.json')
+  await fs.writeFile(file, JSON.stringify(script))
+  const run = workflowCli(f)
   const checked = await run(['validate', '--file', '-'], JSON.stringify(script))
   assert.equal(checked.code, 0)
   assert.deepEqual(checked.body.data, { version: 1, steps: 2, variables: ['input1'] })

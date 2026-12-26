@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { DOMParser } from '@xmldom/xmldom'
+import { createHash } from 'node:crypto'
 import { AutomationFault, isRecord, MAX_REQUEST_BYTES } from '../common/automation/protocol'
 import type { PhonePlatform } from '../common/automation/mcp'
 
@@ -21,6 +22,11 @@ interface NodeInfo {
   duplicateLabel?: boolean
 }
 export interface PhoneLayout {
+  android?: {
+    fingerprint: string
+    id: string
+    target?: NodeInfo | 'ambiguous' | 'unavailable'
+  }
   width: number
   height: number
   rotation?: number
@@ -50,7 +56,12 @@ const portableRole =
   /^(?:Button|ImageButton|ToggleButton|CheckBox|Switch|SwitchCompat|RadioButton|MenuItem|Tab|TabItem|Link|Cell|Segment|Toggle|Text|TextView|StaticText|LinearLayout|FrameLayout|RelativeLayout|ConstraintLayout|Row|Column|ListItem)$/
 const xmlRect = /^\[\s*(-?\d+),\s*(-?\d+)\s*\]\[\s*(-?\d+),\s*(-?\d+)\s*\]$/
 
-function xmlLayout(source: string, artifact: Record<string, unknown>, platform: PhonePlatform) {
+function xmlLayout(
+  source: string,
+  artifact: Record<string, unknown>,
+  platform: PhonePlatform,
+  resourceId?: string,
+) {
   if (/<!DOCTYPE|<!ENTITY/i.test(source)) unavailable()
   const doc = new DOMParser({ onError: () => unavailable() }).parseFromString(source, 'application/xml')
   const root = doc.documentElement
@@ -70,6 +81,10 @@ function xmlLayout(source: string, artifact: Record<string, unknown>, platform: 
   if (elements.length > 20000) unavailable()
   const nodes: NodeInfo[] = []
   const parents = new Map<object, NodeInfo>()
+  const android: PhoneLayout['android'] =
+    resourceId && platform === 'android' && root.tagName === 'hierarchy' && root.hasAttribute('rotation')
+      ? { fingerprint: createHash('sha256').update(source).digest('hex'), id: resourceId }
+      : undefined
   for (const el of elements) {
     const get = (key: string) => el.getAttribute(key) ?? ''
     const parent = (el.parentNode && parents.get(el.parentNode)) || undefined
@@ -103,9 +118,25 @@ function xmlLayout(source: string, artifact: Record<string, unknown>, platform: 
       focused: get('focused') === 'true' || undefined,
     }
     parents.set(el, node)
+    // Count even hidden, disabled and co-located duplicates before building
+    // the numbered list. A resource ID must belong to the foreground package.
+    const id = get('resource-id')
+    if (android && id === android.id) {
+      if (android.target) android.target = 'ambiguous'
+      else if (
+        el.tagName === 'node' &&
+        get('package') === id.split(':')[0] &&
+        get('enabled') === 'true' &&
+        clickable === 'true' &&
+        node.enabled &&
+        !hidden
+      ) {
+        android.target = node
+      } else android.target = 'unavailable'
+    }
     nodes.push(node)
   }
-  return { width, height, rotation, nodes }
+  return { width, height, rotation, nodes, android }
 }
 
 function iosLayout(source: string) {
@@ -148,10 +179,16 @@ function iosLayout(source: string) {
     nodes.push(node)
     ancestors.push(node)
   }
-  return { width: Number(data.screenWidth), height: Number(data.screenHeight), rotation: undefined, nodes }
+  return {
+    width: Number(data.screenWidth),
+    height: Number(data.screenHeight),
+    rotation: undefined,
+    nodes,
+    android: undefined,
+  }
 }
 
-export function phoneLayout(platform: PhonePlatform, result: unknown): PhoneLayout {
+export function phoneLayout(platform: PhonePlatform, result: unknown, resourceId?: string): PhoneLayout {
   if (
     !isRecord(result) ||
     !isRecord(result.artifact) ||
@@ -162,8 +199,8 @@ export function phoneLayout(platform: PhonePlatform, result: unknown): PhoneLayo
   )
     unavailable()
   const source = Buffer.from(result.bytes).toString('utf8')
-  const { width, height, rotation, nodes } =
-    platform === 'ios' ? iosLayout(source) : xmlLayout(source, result.artifact, platform)
+  const { width, height, rotation, nodes, android } =
+    platform === 'ios' ? iosLayout(source) : xmlLayout(source, result.artifact, platform, resourceId)
   if (![width, height].every((v) => Number.isFinite(v) && v > 0 && v <= 16384)) unavailable()
 
   const controls: NodeInfo[] = []
@@ -215,6 +252,7 @@ export function phoneLayout(platform: PhonePlatform, result: unknown): PhoneLayo
     const key = node.bounds.join(',')
     const duplicate = unique.get(key)
     if (duplicate) {
+      if (android && (android.target === node || android.target === duplicate)) android.target = 'ambiguous'
       duplicate.duplicate = true
       merged.push(node)
       if (!duplicate.label) {
@@ -249,6 +287,7 @@ export function phoneLayout(platform: PhonePlatform, result: unknown): PhoneLayo
     height,
     rotation,
     controls: controls.slice(0, 80),
+    android,
     text: [...labels].slice(0, 150),
     truncated: shortened || controls.length > 80 || labels.size > 150,
   }

@@ -53,13 +53,21 @@
 | `assert_text`、`assert_not_text` | 检查当前可见文字包含或不含 `text`，忽略大小写。不做 OCR。没有可靠文字或层级被截断时不会判定文字不存在 |
 | `assert_app` | 前台应用标识必须与 `name` 完全一致 |
 | `open_app` | `name` 为完整应用名或包标识。跨语言环境优先使用包标识 |
-| `tap` | 指定唯一的完整 `label`，可用 `role` 限定类型。也可改用 `x`、`y`，两种定位方式不能混用 |
+| `tap` | 三选一。填写完整的 `label`，可用 `role` 限定类型。或填写 `x`、`y` 比例。Android 还可填写完整的 `resourceId` |
 | `swipe` | 指定 `direction` 为 `up`、`down`、`left` 或 `right`。也可指定 `x`、`y`、`toX`、`toY` 和 `durationMs`（1 至 10000） |
 | `scroll` | `x`、`y` 和范围为 −1 至 1 的 `dx`、`dy`，至少一个增量不为零。可用性取决于设备 |
 | `type` | `variable` 指向运行时提供的文字，最长 16384 个字符。变量名以英文字母开头，允许字母、数字和下划线，最长 48 个字符。先聚焦输入框 |
 | `key` | `key` 为 `enter`、`tab`、`backspace`、`up`、`down`、`left`、`right`，取决于平台支持 |
 | `home`、`back` | 返回主屏幕或上一页。iPhone 没有系统返回键，请选择界面中的返回按钮 |
 | `pause` | `ms` 为 1 至 30000 的整数，优先使用等待页面文字 |
+
+在「点击控件」里选「Android 资源 ID」，填写前台应用的完整资源 ID，例如 `com.example.app:id/confirm`。请从测试应用或 Android 布局中确认包名和 ID。按显示文字查找和按资源 ID 查找可以放在同一份脚本的不同步骤。下面的按钮即使显示文字改为英文或移到另一行，只要 ID 不变且唯一，仍会按新位置点击。
+
+```json
+{"version":1,"steps":[{"action":"tap","resourceId":"com.example.app:id/confirm"}]}
+```
+
+桌面、CLI 和 MCP 都先校验脚本。运行时核实前台包名、节点包名、屏幕尺寸和旋转，要求层级完整、目标唯一、可见、启用且可点击。发送前再读前台应用和层级。控件丢失、重复列表项、中心重叠或两次层级不同都会终止该设备的回放，不尝试其他坐标。持续动画也可能导致检查失败。HarmonyOS、iOS 和不支持必要读取操作的服务会报告不支持。旧版编辑器或客户端可能在校验时拒绝新字段，请使用支持此定位方式的版本。此字段只用于脚本步骤，`phone_tap` 的临时编号规则不变。
 
 脚本中的坐标都是 0 至 1 的屏幕比例，原点在左上角，可附 `orientation` 为 `portrait` 或 `landscape`。简化工具 `phone_tap` 的 `x`、`y` 仍使用截图像素。
 
