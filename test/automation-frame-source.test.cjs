@@ -26,6 +26,23 @@ test('async PNG encoding retains the metadata of the bitmap at request time',asy
  assert.equal(f.replies[1][1].metadata.sequence,1)
  assert.equal(Buffer.from(f.replies[1][1].png).toString(),'bytes')
 })
+test('automation can encode the next frame during an outstanding comparison', async () => {
+  const f = fixture(), encoders = []
+  f.canvas.toBlob = callback => encoders.push(callback)
+  f.source.presented()
+  const comparison = f.request({ requestId: 'a', method: 'capture', comparison: true })
+  f.tick()
+  f.source.presented()
+  const workflow = f.request({ requestId: 'b', method: 'capture' })
+  assert.equal(encoders.length, 2)
+  encoders[1](new Blob(['step']))
+  await workflow
+  encoders[0](new Blob(['comparison']))
+  await comparison
+  assert.deepEqual(f.replies.map(([id, value]) => [id, value.metadata.sequence, Buffer.from(value.png).toString()]),
+    [['b', 2, 'step'], ['a', 1, 'comparison']])
+})
+
 test('reset/disconnect drops stale frames and invalidates captures still encoding',async()=>{
  const f=fixture();f.source.presented();let encode
  f.canvas.toBlob=cb=>{encode=cb};const task=f.request({requestId:'a',method:'capture'})

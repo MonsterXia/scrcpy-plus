@@ -7,7 +7,7 @@ function fixture(device = target, inputRevision){
  controller=new AutomationController({instanceId:'instance',ipc:{handle:(n,f)=>handlers.set(n,f)},discover:async()=>({targets:[device],errors:[]}),open:async(t,gui)=>{
    const win=new EventEmitter();win.webContents=Object.assign(new EventEmitter(),{mainFrame:{},isDestroyed:()=>!!win.destroyed,send:(_n,r)=>{if(win.meta)queueMicrotask(()=>handlers.get('automationFrameResult')({sender:win.webContents,senderFrame:win.webContents.mainFrame},r.requestId,{ok:true,metadata:win.meta,...(r.method==='capture'?{png:png(win.meta)}:{})}))}})
    win.hide=()=>{win.hidden=true};win.show=()=>{win.hidden=false};win.focus=()=>{};win.isDestroyed=()=>!!win.destroyed
-   win.hook=controller.attach({target:t,window:win,gui,inputRevision,close:async()=>{win.destroyed=true;win.hook.closed()}});windows.push(win)
+   win.hook=controller.attach({target:t,window:win,mirrorId:"test",gui,inputRevision,close:async()=>{win.destroyed=true;win.hook.closed()}});windows.push(win)
  },input:()=>({touch:async phase=>{calls.push(phase)},text:async()=>{},key:async()=>{},scroll:async()=>{}})})
  function present(win,sequence=1,rotation=0){win.meta={sequence,width:2,height:3,capturedAt:Date.now(),rotation,generation:1};handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state:'presented',metadata:win.meta})}
  function report(win,state){handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state})}
@@ -31,6 +31,54 @@ test('capture uses rendered bytes and input needs a lease and a current frame re
  await assert.rejects(f.controller.capture(a.sessionId,{afterAction:action.observationToken},{...ctx(),deadline:Date.now()+30}),{code:'TIMEOUT'})
  f.present(f.windows[0],2);const next=await f.controller.capture(a.sessionId,{afterAction:action.observationToken},ctx());assert.equal(next.frame.sequence,2)
 })
+test('comparison waits for a newer presentation on the selected GUI document without acquiring input', async () => {
+  const f = fixture()
+  const { sessionId } = await f.controller.start(target.key, ctx())
+  const win = f.windows[0]
+  f.present(win)
+  const read = (id = 'test', context = ctx()) => f.controller.compare(target.key, id, context)
+  await assert.rejects(read(), { code: 'NOT_FOUND' })
+  win.hook.guiOpened()
+  await assert.rejects(read('another'), { code: 'NOT_FOUND' })
+  await assert.rejects(read('test', { ...ctx(), deadline: Date.now() + 35 }), { code: 'TIMEOUT' })
+  const pending = read()
+  setImmediate(() => f.present(win, 2, 90))
+  const { metadata, png } = await pending
+  assert.equal(metadata.sequence, 2)
+  assert.equal(metadata.rotation, 90)
+  assert.equal(png.length, 24)
+  assert.deepEqual(f.calls, [])
+  assert.equal(f.controller.sessions.get(sessionId).state, 'running')
+  assert.deepEqual(f.controller.sessions.leases('desktop-comparison'), [])
+  const reset = read()
+  setImmediate(() => { f.report(win, 'starting'); f.present(win, 3) })
+  await assert.rejects(reset, { code: 'NOT_FOUND' })
+  const gone = read()
+  setImmediate(() => win.hook.closeRequested())
+  await assert.rejects(gone, { code: 'NOT_FOUND' })
+})
+
+test('comparison cancels individual and outstanding reads and never reuses a late image', async () => {
+  const { MirrorComparison } = load('src/main/automation/comparison.ts')
+  const signals = []
+  const comparison = new MirrorComparison({
+    async compare(_key, _id, { signal }) {
+      signals.push(signal)
+      await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }))
+      return { png: Buffer.alloc(24) }
+    },
+  })
+  const capture = requestId => comparison.handle({ command: 'capture', deviceKey: 'a', mirrorId: 'test', requestId })
+  const first = capture('1'), second = capture('2'), third = capture('3')
+  assert.equal((await capture('1')).status, 'unavailable')
+  assert.equal((await capture('4')).status, 'unavailable')
+  await comparison.handle({ command: 'cancel', requestId: '2' })
+  assert.deepEqual(await second, { status: 'cancelled' })
+  assert.deepEqual(signals.map(s => s.aborted), [false, true, false])
+  comparison.reset()
+  assert.deepEqual(await Promise.all([first, third]), [{ status: 'cancelled' }, { status: 'cancelled' }])
+})
+
 const iphone = { key: 'ios:iphone', platform: 'ios', transport: 'usb', name: 'iPhone' }
 test('a mixed iPhone capture invalidates queued input even when the renderer returns to the same orientation', async () => {
   let revision = Symbol()

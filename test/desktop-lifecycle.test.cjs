@@ -86,11 +86,11 @@ function load(cleanup = {}, windowAvailable = true) {
     'share/main/window/terminal': () => ({ init: emit('terminal') }),
     './lib/hdc': () => ({ init: async () => emit('HDC')() }),
     './lib/hdc/toolDocument': () => ({ initHarmonyToolDocument(sender) { assert.equal(sender, contents) } }),
-    './automation/mcpDesktop': () => ({ initMcpDesktop(sender, id, activity, sessions) {
+    './automation/mcpDesktop': () => ({ initMcpDesktop(sender, id, activity, controller) {
       assert.equal(sender, contents)
       assert.equal(id, instanceId)
       assert.equal(activity, runtime.activity)
-      assert.equal(sessions, runtime.controller.sessions)
+      assert.equal(controller, runtime.controller)
     } }),
     './automation/runtime': () => ({ createAutomationRuntime(id, appVersion) {
       assert.equal(id, instanceId)

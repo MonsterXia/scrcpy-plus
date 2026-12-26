@@ -139,6 +139,43 @@ export class AutomationController {
     if (!source || source.window.isDestroyed() || ['error','disconnected','stopping','stopped'].includes(info.state)) throw new AutomationFault('UNAVAILABLE', 'Session is not available')
     return source
   }
+  // Comparing a mirror neither acquires a lease nor issues an input reference.
+  async compare(key: string, mirrorId: string, context: AutomationContext) {
+    const id = this.sessions.forDevice(key)
+    if (!id) throw new AutomationFault('NOT_FOUND', 'Mirror closed')
+    const epoch = this.presentations.get(id)
+    const current = () => {
+      checkContext(context)
+      const source = this.sources.get(id)
+      if (!source || source.mirrorId !== mirrorId || source.window.isDestroyed() ||
+          !this.sessions.hasGui(id) || this.sessions.get(id).state !== 'running' ||
+          this.presentations.get(id) !== epoch)
+        throw new AutomationFault('NOT_FOUND', 'Mirror changed')
+      return source.contents ?? source.window.webContents
+    }
+    const read = async (method: 'metadata' | 'capture') => {
+      try { return await this.bridge.request(current(), method, context, true) }
+      finally { current() }
+    }
+    const start = Date.now()
+    const first = (await read('metadata')).metadata
+    // Poll metadata only. A stationary stream may keep presenting the same
+    // old canvas and should not spend the timeout repeatedly encoding it.
+    while (true) {
+      current()
+      try { await delay(Math.min(75, context.deadline - Date.now()), undefined, { signal: context.signal }) }
+      catch { checkContext(context) }
+      const { metadata: next } = await read('metadata')
+      if (next.generation !== first.generation) throw new AutomationFault('UNAVAILABLE', 'Mirror reset')
+      if (next.sequence <= first.sequence || next.capturedAt < start) continue
+      const { metadata, png } = await read('capture')
+      const now = Date.now()
+      if (metadata.generation !== first.generation || metadata.sequence < next.sequence ||
+          metadata.capturedAt < start || metadata.capturedAt > now || now - metadata.capturedAt > 2000)
+        throw new AutomationFault('UNAVAILABLE', 'No fresh frame')
+      return { metadata, png: png! }
+    }
+  }
   async capture(id: string, options: CaptureOptions, context: AutomationContext) {
     while (true) {
       checkContext(context)

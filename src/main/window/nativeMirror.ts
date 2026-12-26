@@ -163,7 +163,7 @@ class NativeMirrors {
     if (target.platform === 'android') session.info.quality = { requested: 'default' }
     this.sessions.set(id, session)
     session.automation = this.automationHooks?.({
-      target: session.target, window: win, contents, gui, close: () => this.stop(id),
+      target: session.target, mirrorId: id, window: win, contents, gui, close: () => this.stop(id),
       inputRevision: target.platform === 'ios' ? () => presentedIosRevision(session) : undefined,
     })
     win.on('close', event => { if (!closingForUpdate && session.automation?.closeRequested()) event.preventDefault() })

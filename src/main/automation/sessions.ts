@@ -31,6 +31,7 @@ export class AutomationSessions {
   get(id: string): SessionInfo { return { ...this.entry(id).info } }
   list(): SessionInfo[] { this.prune(); return [...this.entries.values()].map(entry => ({ ...entry.info })) }
   forDevice(key: string): string | undefined { return this.devices.get(key) }
+  hasGui(id: string) { return this.entry(id).gui }
   private workflow(device: string) {
     const id = this.devices.get(device)
     if (!id) return

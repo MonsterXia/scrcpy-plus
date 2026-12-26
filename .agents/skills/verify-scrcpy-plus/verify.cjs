@@ -10,6 +10,7 @@ const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
 const { pathToFileURL } = require('node:url')
 
+const comparison = require('../../../test/fixtures/automation-electron/comparison.cjs')
 const root = path.resolve(__dirname, '../../..')
 const pkg = require('../../../package.json')
 const readJSON = async file => JSON.parse(await fs.readFile(file, 'utf8'))
@@ -26,7 +27,7 @@ function boot() {
   const feature = process.env.PLUS_VERIFY_FEATURE
   assert.equal(process.env.SCRCPY_PLUS_PROFILE, path.join(app.getAppPath(), 'profile'))
   assert.ok(feature && Number(process.env.OHOS_HDC_SERVER_PORT) > 0)
-  const inventory = ['overview', 'mirrors', 'workflows'].includes(feature) ? targets : []
+  const inventory = feature === 'comparison' ? comparison.targets : ['overview', 'mirrors', 'workflows'].includes(feature) ? targets : []
   const audit = { discoveries: 0, details: [], commands: [] }
   globalThis.verification = audit
   const handlers = {
@@ -41,6 +42,7 @@ function boot() {
       return { name: target.name, osVersion: target.platform === 'ios' ? 'iOS 26' : 'Android 16' }
     },
   }
+  if (feature === 'comparison') Object.assign(handlers, comparison.simulate(audit))
   if (feature === 'mirrors') {
     globalThis.mirrorInventory = inventory
     const sessions = new Map()
@@ -191,7 +193,7 @@ async function doctor(run, expectedPanel) {
   await page.locator('[aria-current="page"][aria-controls="panel-' + expectedPanel + '"]').waitFor()
   if (expectedPanel === 'devices') {
     const panel = page.locator('#panel-devices [data-mirror-workspace]')
-    const expected = ['overview', 'mirrors', 'workflows'].includes(run.feature) ? targets.map(t => t.key) : []
+    const expected = run.feature === 'comparison' ? comparison.targets.map(t => t.key) : ['overview', 'mirrors', 'workflows'].includes(run.feature) ? targets.map(t => t.key) : []
     await waitFor(async () => (await panel.locator('[data-device-row]').count()) === expected.length, 'device rows')
     const keys = await panel.locator('[data-device-row]').evaluateAll(rows => rows.map(row => row.dataset.deviceRow))
     assert.deepEqual(keys, expected)
@@ -815,7 +817,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
 }
 
 async function verify(feature) {
-  const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, workflows }
+  const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, comparison: comparison.drive, workflows }
   assert.ok(Object.hasOwn(recipes, feature), 'Expected ' + Object.keys(recipes).join(' | '))
   const base = path.join(root, '.device-regression', 'evidence')
   await fs.mkdir(base, { recursive: true })
@@ -897,7 +899,7 @@ async function verify(feature) {
 async function main() {
   assert.ok(process.argv.length <= 3, 'Specify a single scenario or omit it to run all')
   if (process.argv[2]) return verify(process.argv[2])
-  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'mirrors', 'workflows']) await verify(feature)
+  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'mirrors', 'comparison', 'workflows']) await verify(feature)
 }
 
 if (process.versions.electron) boot()
