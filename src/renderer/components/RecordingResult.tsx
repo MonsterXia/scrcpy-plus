@@ -17,11 +17,13 @@ export const RecordingResult = observer(function RecordingResult({ result, dismi
 }) {
   const { reason, file, duration } = result
   const warning = reason === 'write' || reason === 'invalid'
-  return <div className={Style.notice} role={warning || !file ? 'alert' : 'status'} data-recording="finished">
+  return <div className={Style.notice} role={warning || !file || result.audio === 'lost' || result.audio === 'silent' ? 'alert' : 'status'} data-recording="finished">
     <div>
       {reason === 'exists' ? t('androidMovieExists') : <>
         {reason === 'changed' && <p>{t('androidMovieChanged')}</p>}
         {reason === 'disconnected' && <p>{t('androidMovieLost')}</p>}
+        {file && result.audio && <p>{t(result.audio === 'lost' ? 'androidMovieAudioEnded' :
+          result.audio === 'silent' ? 'androidMovieSilent' : 'androidMovieSound')}</p>}
         {reason === 'write' && <p>{t('androidMovieWriteError')}</p>}
         {reason === 'invalid' && <p>{t('androidMovieInvalid')}</p>}
         <p>{file ? t(warning ? 'androidMoviePartial' : 'androidMovieSaved', {

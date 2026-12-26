@@ -21,7 +21,7 @@ async function fixture(t, create, now = () => 0) {
     await fs.rm(root, { recursive: true, force: true })
   })
   recorder.frame(config)
-  const start = () => recorder.start(async () => file)
+  const start = signal => recorder.start(async () => file, signal)
   return { recorder, file, states, start, result: () => states.at(-1) }
 }
 
@@ -126,4 +126,90 @@ test('recording backpressure is bounded independently of other mirrors', async t
   assert.equal(a.result().duration, 5120)
   assert.equal(b.result().duration, 200)
   assert.equal(b.result().reason, 'disconnected')
+})
+
+const pulse = (ms, value = 1) => ({ timestamp: video(ms).timestamp, data: Buffer.alloc(3840, value) })
+
+test('device PCM shares the first video PTS, trims pre-roll and preserves pauses and the last sample', async t => {
+  let now = 0
+  const { recorder, file, result, start } = await fixture(t, undefined, () => now)
+  const source = new AbortController()
+  await start(source.signal)
+  recorder.audio(pulse(50, 7))
+  recorder.audio(pulse(90, 2))
+  recorder.frame(video(100))
+  assert.equal(result().audio, 'device')
+  recorder.audio(pulse(110, 3))
+  recorder.audio(pulse(210, 4))
+  now = 500
+  await recorder.stop('stop')
+  assert.equal(source.signal.aborted, false)
+  assert.equal(result().duration, 500)
+  assert.equal(result().audio, 'device')
+  const data = await fs.readFile(file)
+  assert.ok(data.includes(Buffer.from('A_PCM/INT/LIT')))
+  assert.ok(!data.includes(Buffer.alloc(64, 7)))
+  assert.ok(data.includes(Buffer.alloc(1920, 2)))
+  assert.ok(!data.includes(Buffer.alloc(1924, 2)))
+  assert.ok(data.includes(Buffer.alloc(3840, 3)))
+  assert.deepEqual(data.subarray(-19200), Buffer.concat([Buffer.alloc(15360), Buffer.alloc(3840, 4)]))
+  assert.ok(data.includes(Buffer.from('9b84000001f4', 'hex')))
+})
+
+test('an interrupted audio generation cannot rejoin an active or pending take', async t => {
+  const a = await fixture(t), b = await fixture(t)
+  const source = new AbortController()
+  await a.start(source.signal)
+  const picker = Promise.withResolvers()
+  const pending = b.recorder.start(() => picker.promise, source.signal)
+  a.recorder.frame(video(0))
+  a.recorder.audio(pulse(0))
+  source.abort()
+  picker.resolve(b.file)
+  await pending
+  for (const { recorder, result, file } of [a, b]) {
+    assert.equal(result().audio, 'lost')
+    recorder.frame(video(100))
+    recorder.audio(pulse(100, 9))
+    recorder.frame(video(200, false))
+    recorder.frame({ ...config, geometryEpoch: 2 })
+    await recorder.stop('closed')
+    assert.equal(result().reason, 'changed')
+    assert.equal(result().audio, 'lost')
+    const data = await fs.readFile(file)
+    assert.equal(data.includes(Buffer.alloc(64, 9)), false)
+    assert.equal(data.includes(Buffer.from('A_PCM/INT/LIT')), file === a.file)
+  }
+})
+
+test('silent samples and invalid clocks are reported independently of saved video', async t => {
+  for (const mode of ['quiet', 'jump', 'backwards', 'silent']) {
+    const { recorder, result, file, start } = await fixture(t)
+    await start(mode === 'silent' ? undefined : new AbortController().signal)
+    recorder.frame(video(0))
+    recorder.audio(pulse(100, 0))
+    if (mode !== 'quiet') recorder.audio(pulse(mode === 'jump' ? 120000 : 50))
+    recorder.frame(video(200))
+    await recorder.stop('disconnected')
+    assert.equal(result().audio, mode === 'silent' ? undefined : mode === 'quiet' ? 'silent' : 'lost')
+    assert.equal(result().reason, 'disconnected')
+    assert.equal(result().file, file)
+    assert.equal((await fs.readFile(file)).includes(Buffer.from('A_PCM')), mode !== 'silent')
+  }
+})
+
+test('absolute PCM positions prevent rounding drift over ten minutes at 1024 samples per packet', () => {
+  const { RecordingSound } = require('./helpers/load-automation.cjs')('src/main/lib/devices/recordingSound.ts')
+  const data = Buffer.alloc(4096)
+  let end = 0
+  const track = new RecordingSound((chunk, ms) => {
+    assert.ok(chunk.length >= data.length && chunk.length <= data.length + 32)
+    end = ms
+  })
+  track.begin(1000000)
+  for (let i = 0; i < 28125; ++i) {
+    const timestamp = Math.round(i * 1024000 / 48)
+    track.push({ timestamp: timestamp + 1000000, data }, timestamp / 1000)
+  }
+  assert.equal(end, 600000)
 })

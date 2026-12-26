@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { SoundState } from 'common/androidAudio'
 import { t } from 'common/util'
 import Style from '../screencast/components/Toolbar.module.scss'
+import AndroidRecording from './AndroidRecording'
 import { DevicePlayer } from './DevicePlayer'
 
 export default observer(function AndroidAudio({ connected }: { connected: boolean }) {
@@ -66,6 +67,7 @@ export default observer(function AndroidAudio({ connected }: { connected: boolea
   }, [])
 
   return <>
+    <AndroidRecording connected={connected} sound={playing} />
     <button type="button" className={Style.retryVideo} disabled={!connected || stopping}
       onClick={() => active ? stop() : enable()}>
       {t(active ? 'androidSoundDisable' : 'androidSoundEnable')}

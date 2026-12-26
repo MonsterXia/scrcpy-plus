@@ -180,7 +180,7 @@ class NativeMirrors {
         if (session.ready && !contents.isDestroyed()) contents.send('androidAudioState', state)
       }, (data, sequence) => {
         if (session.ready && !contents.isDestroyed()) contents.send('androidAudioData', data, sequence)
-      })
+      }, packet => session.recording?.audio(packet))
       session.recording = new AndroidRecording(status => {
         if (status.phase === 'finished' && (status.reason === 'closed' || session.stopping ||
           !session.ready || session.automation?.hasGui?.() === false))
@@ -194,8 +194,8 @@ class NativeMirrors {
       inputRevision: target.platform === 'ios' ? () => presentedIosRevision(session) : undefined,
     })
     win.on('close', event => {
-      void session.audio?.stop()
       void session.recording?.stop('closed')
+      void session.audio?.stop()
       if (!closingForUpdate && session.automation?.closeRequested()) event.preventDefault()
     })
     let navigation = 0
@@ -247,8 +247,8 @@ class NativeMirrors {
     if (session.stopping || this.sessions.get(session.info.id) !== session) return
     if (['starting', 'disconnected', 'error'].includes(value)) {
       session.iosDisplay = undefined
-      void session.audio?.stop(true)
       void session.recording?.stop(value === 'starting' ? 'changed' : 'disconnected')
+      void session.audio?.stop(true)
     }
     if (['starting', 'disconnected', 'error', 'video-starting', 'screenshot', 'video-error'].includes(value)) {
       session.firstVideoSequence = undefined
@@ -415,8 +415,8 @@ class NativeMirrors {
   stop(id: string, reason: 'force' | 'gui' = 'force'): Promise<void> {
     const session = this.sessions.get(id)
     if (!session) return Promise.resolve()
-    const audio = session.audio?.stop()
     const saved = session.recording?.stop('closed')
+    const audio = session.audio?.stop()
     if (reason === 'gui' && session.automation?.closeRequested()) return Promise.all([audio, saved]).then(() => {})
     if (session.stopping) return session.stopping
     for (const call of session.setupCalls) call.abort(Error('cancelled'))
@@ -591,11 +591,14 @@ class NativeMirrors {
       if (!audio || !Number.isSafeInteger(sequence) || sequence <= 0) throw Error('Invalid playback receipt')
       audio.ack(sequence)
     })
-    ipcMain.handle('androidRecording', (event, action: 'start' | 'stop') => {
+    ipcMain.handle('androidRecording', (event, action: 'start' | 'stop', deviceAudio = false) => {
       const session = this.owner(event)
       const recording = session.recording
       if (!recording || session.automation?.hasGui?.() === false) throw Error('Recording unavailable')
+      if (typeof deviceAudio !== 'boolean') throw Error('Invalid recording request')
       if (action === 'stop') return recording.stop('stop')
+      const source = deviceAudio ? session.audio?.source : undefined
+      if (deviceAudio && (!source || source.aborted)) throw Error('Device audio unavailable')
       if (action !== 'start' || session.info.state !== 'running') throw Error('Recording unavailable')
       return recording.start(async () => {
         const { canceled, filePath } = await dialog.showSaveDialog(session.window.mirrorHost ?? session.window, {
@@ -603,7 +606,7 @@ class NativeMirrors {
           filters: [{ name: 'Matroska', extensions: ['mkv'] }],
         })
         if (!canceled && filePath) return /\.mkv$/i.test(filePath) ? filePath : filePath + '.mkv'
-      })
+      }, source)
     })
     ipcMain.handle('androidQuality', (event, preset: AndroidPreset) => {
       const session = this.owner(event)

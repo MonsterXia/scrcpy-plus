@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { open, type FileHandle } from 'node:fs/promises'
-import type { RecordingEnd, RecordingStatus } from 'common/androidRecording'
+import type { DeviceSoundPacket } from 'common/androidAudio'
+import { RecordingSound } from './recordingSound'
+import type { RecordingAudio, RecordingEnd, RecordingStatus } from 'common/androidRecording'
 import { blockDuration, durationElement, videoCluster, videoHeader } from './androidMatroska'
 import { h264Units, type NativeFrame } from './media'
 
@@ -13,6 +15,10 @@ type Publish = (status: RecordingStatus) => void
 class Take {
   private file?: Sink
   private committed = 0
+  private lastVideoEnd = 0
+  private sound?: RecordingSound
+  private audio?: RecordingAudio
+  private startedAt?: number
   private queued = 0
   private bytes = 0
   private tail = Promise.resolve()
@@ -21,12 +27,41 @@ class Take {
   private origin?: number
   private started?: number
   private last = 0
+  private audioEnd = 0
+  private videoEnd = 0
   private duration = 0
   private durationOffset = 0
   private timeout = setTimeout(() => void this.stop('invalid'), 15000)
 
   constructor(private path: string, private publish: Publish, private create: (path: string) => Promise<Sink>,
-    private now: () => number) {}
+    private now: () => number, private source?: AbortSignal) {
+    if (!source) return
+    if (source.aborted) {
+      this.audio = 'lost'
+      return
+    }
+    this.audio = 'device'
+    this.sound = new RecordingSound((chunk, end) => this.enqueue(chunk, end, true))
+    source.addEventListener('abort', this.interrupt, { once: true })
+  }
+
+  private interrupt = () => {
+    this.audio = 'lost'
+    this.sound = undefined
+    this.report()
+  }
+
+  report() {
+    const audio = this.audio ? { audio: this.audio } : {}
+    this.publish(this.startedAt === undefined ? { phase: 'waiting', ...audio } :
+      { phase: 'recording', started: this.startedAt, ...audio })
+  }
+
+  samples(packet: DeviceSoundPacket) {
+    if (!this.sound || this.finishing) return
+    try { this.sound.push(packet, this.started === undefined ? 0 : this.now() - this.started) }
+    catch { this.interrupt() }
+  }
 
   push(frame: NativeFrame, config?: Uint8Array) {
     if (this.finishing || frame.config) return
@@ -36,13 +71,14 @@ class Take {
       let header: Buffer | undefined
       if (this.origin === undefined) {
         if (!h264Units(frame.data).some(unit => unit.type === 5)) return
-        const init = videoHeader(frame.width!, frame.height!, config ?? frame.data)
+        const init = videoHeader(frame.width!, frame.height!, config ?? frame.data, !!this.sound)
         header = init.bytes
         this.durationOffset = init.durationOffset
         this.origin = frame.timestamp
         this.started = this.now()
         clearTimeout(this.timeout)
-        this.publish({ phase: 'recording', started: Date.now() })
+        this.startedAt = Date.now()
+        this.report()
       }
       const ms = Math.round((frame.timestamp - this.origin) / 1000)
       if (ms < this.last) throw Error('Video clock reset')
@@ -50,10 +86,15 @@ class Take {
       const duration = ms + Math.max(1, Math.min(1000, ms - this.last))
       this.last = ms
       this.enqueue(header ? Buffer.concat([header, cluster]) : cluster, duration)
+      if (header && this.sound) {
+        try { this.sound.begin(this.origin) }
+        catch { this.interrupt() }
+      }
     } catch { void this.stop('invalid') }
   }
 
-  private enqueue(chunk: Buffer, duration: number) {
+  private enqueue(chunk: Buffer, duration: number, audio = false) {
+    if (this.finishing) return
     if (this.queued >= 256 || this.bytes + chunk.length > maxPending) {
       void this.stop('write')
       return
@@ -65,7 +106,12 @@ class Take {
       this.file ??= await this.create(this.path)
       await this.file.writeFile(chunk)
       this.committed += chunk.length
-      this.duration = duration
+      if (audio) this.audioEnd = duration
+      else {
+        this.lastVideoEnd = this.committed
+        this.videoEnd = duration
+      }
+      this.duration = Math.max(this.audioEnd, this.videoEnd)
     }).catch(error => {
       this.failure = error.code === 'EEXIST' ? 'exists' : 'write'
       void this.stop(this.failure)
@@ -78,6 +124,9 @@ class Take {
   stop(reason: RecordingEnd) {
     if (!this.finishing) {
       clearTimeout(this.timeout)
+      this.source?.removeEventListener('abort', this.interrupt)
+      if (this.sound && !this.sound.audible) this.audio = 'silent'
+      this.sound = undefined
       this.publish({ phase: 'saving' })
       this.finishing = this.finish(reason)
     }
@@ -95,7 +144,7 @@ class Take {
           if (!this.failure && reason !== 'write' && reason !== 'invalid') {
             this.duration = Math.max(this.duration, elapsed)
             const tail = blockDuration(this.duration - this.last)
-            const result = await this.file.write(tail, 0, tail.length, this.committed - tail.length)
+            const result = await this.file.write(tail, 0, tail.length, this.lastVideoEnd - tail.length)
             if (result.bytesWritten !== tail.length) throw Error('Incomplete final block')
           }
           const duration = durationElement(this.duration)
@@ -107,6 +156,7 @@ class Take {
       try { await this.file.close() } catch { this.failure = 'write' }
     }
     this.publish({ phase: 'finished', reason: this.failure ?? reason,
+      ...(this.audio ? { audio: this.audio } : {}),
       file: this.committed ? this.path : undefined, duration: this.duration })
   }
 }
@@ -119,7 +169,7 @@ export class AndroidRecording {
   constructor(private publish: Publish, private create: (path: string) => Promise<Sink> = path => open(path, 'wx', 0o600),
     private now: () => number = () => performance.now()) {}
 
-  async start(choose: () => Promise<string | undefined>) {
+  async start(choose: () => Promise<string | undefined>, source?: AbortSignal) {
     if (this.choosing || this.take) throw Error('Recording busy')
     const token = this.choosing = Symbol()
     this.publish({ phase: 'choosing' })
@@ -130,13 +180,17 @@ export class AndroidRecording {
       this.take = new Take(path, status => {
         if (status.phase === 'finished') this.take = undefined
         this.publish(status)
-      }, this.create, this.now)
-      this.publish({ phase: 'waiting' })
+      }, this.create, this.now, source)
+      this.take.report()
     } catch {
       if (this.choosing === token) this.publish({ phase: 'finished', reason: 'write', duration: 0 })
     } finally {
       if (this.choosing === token) this.choosing = undefined
     }
+  }
+
+  audio(packet: DeviceSoundPacket) {
+    this.take?.samples(packet)
   }
 
   frame(frame: NativeFrame) {
