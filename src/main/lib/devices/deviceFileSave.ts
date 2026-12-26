@@ -107,7 +107,8 @@ async function renameError(errno: number, destination: string) {
 }
 
 // The caller provides a verified stage beneath the destination directory.
-export async function publishDownloadedFile(staged: string, destination: string, signal: AbortSignal) {
+export async function publishDownloadedFile(staged: string, destination: string, signal: AbortSignal,
+  verifyStage?: () => Promise<void>) {
   signal.throwIfAborted()
   try {
     await link(staged, destination)
@@ -118,6 +119,7 @@ export async function publishDownloadedFile(staged: string, destination: string,
     if (!code || !unsupportedFileOperation.has(code)) throw error
   }
 
+  if (verifyStage) await verifyStage()
   signal.throwIfAborted()
   const command = nativeRename(path.resolve(staged), path.resolve(destination))
   if (!command) throw new HostFilePublishError('publishUnsupported')

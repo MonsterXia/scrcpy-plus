@@ -11,6 +11,7 @@ export function deviceFilePlatform(platform: MirrorPlatform | undefined): Mirror
 }
 
 export const deviceFilePhaseEvent = 'deviceFilePhase'
+export const deviceFileBatchEvent = 'deviceFileBatch'
 export type DeviceFilePhase = 'transfer' | 'committing'
 
 export interface DeviceFileEntry {
@@ -24,6 +25,8 @@ export type DeviceFileRequest = { path: string } & (
   | { op: 'list' }
   | { op: 'upload' }
   | { op: 'download'; name: string }
+  | { op: 'batchUpload' }
+  | { op: 'batchDownload'; names: string[] }
   | { op: 'delete' | 'mkdir'; name: string }
   | { op: 'rename'; name: string; newName: string }
 )
@@ -31,7 +34,7 @@ export type DeviceFileRequest = { path: string } & (
 export type DeviceFileError =
   | 'invalid' | 'unavailable' | 'busy' | 'permission' | 'exists'
   | 'missing' | 'directoryMissing' | 'notDirectory' | 'directoryPermission' | 'directoryIncomplete'
-  | 'notFile' | 'notEmpty' | 'incomplete' | 'timeout' | 'failed' | 'digestUnsupported'
+  | 'notFile' | 'notEmpty' | 'incomplete' | 'timeout' | 'failed' | 'digestUnsupported' | 'localFolderChanged'
   | 'renameUnsupported' | 'renameRecovery' | 'transferPath' | 'publishUnsupported' | 'publishRecovery'
   | 'downloadRecovery' | 'downloadSaveUnsupported' | 'cleanupFailed'
 
@@ -39,6 +42,27 @@ export type DeviceFileResult =
   | { status: 'listed'; entries: DeviceFileEntry[] }
   | { status: 'done' | 'cancelled' }
   | { status: 'error'; error: DeviceFileError; recoveryPath?: string }
+  | { status: 'batch'; batch: DeviceFileBatch }
+
+export interface DeviceFileBatchItem {
+  name: string
+  local: string
+  status: 'queued' | 'transfer' | 'committing' | 'done' | 'failed' | 'skipped' | 'recovery'
+  error?: DeviceFileError | 'cancelled'
+  recoveryPath?: string
+}
+
+export interface DeviceFileBatch {
+  direction: 'upload' | 'download'
+  deviceKey: string
+  deviceLabel: string
+  path: string
+  items: DeviceFileBatchItem[]
+}
+
+export type DeviceFileBatchUpdate =
+  | { stage: 'confirm'; batch: DeviceFileBatch }
+  | { stage: 'progress'; index: number; item: DeviceFileBatchItem }
 
 export type DeviceFileRecovery = Extract<DeviceFileResult, { status: 'error' }> & {
   id: string
@@ -47,7 +71,8 @@ export type DeviceFileRecovery = Extract<DeviceFileResult, { status: 'error' }> 
   recoveryPath: string
 }
 
-export type RunDeviceFiles = (key: string, request: DeviceFileRequest, id: string, connectionGeneration?: number) => Promise<DeviceFileResult>
+export type RunDeviceFiles<Drop = File> = (key: string, request: DeviceFileRequest, id: string,
+  connectionGeneration?: number, dropped?: Drop[]) => Promise<DeviceFileResult>
 
 export function isDeviceFileName(value: unknown): value is string {
   return typeof value === 'string' && value.isWellFormed() && value.length > 0 && value !== '.' && value !== '..' &&

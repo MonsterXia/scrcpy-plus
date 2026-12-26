@@ -185,7 +185,7 @@ test('an unavailable APK user prevents opening the chooser or installing', async
 })
 
 // Exercise the document listener with the real workspace and cached Applications panel.
-async function androidWorkspace(t) {
+async function androidWorkspace(t, withFiles = false) {
   const target = { key: 'android:a', platform: 'android', connectionGeneration: 1 }
   const store = observable({
     get targets() { return [this.target] },
@@ -193,9 +193,16 @@ async function androidWorkspace(t) {
     selectPanel(id) { this.panel = id },
   })
   const lists = [], reads = [], attempts = [], sent = [], notices = []
+  const fileCalls = []
   let user = '12'
   const main = {
     selectAndroidTools: async () => {},
+    async runDeviceFiles(key, request, _id, generation, files) {
+      if (request.op === 'list') return { status: 'listed', entries: [] }
+      fileCalls.push({ key, request, generation, files })
+      return { status: 'cancelled' }
+    },
+    async cancelDeviceFiles() {},
     getBundles: () => {
       const pending = Promise.withResolvers()
       lists.push(pending)
@@ -217,6 +224,7 @@ async function androidWorkspace(t) {
     'share/renderer/lib/contextMenu': empty,
     './components/files/DeviceFiles': { __esModule: true, default: empty, DeviceFileRecoveryNotices: empty },
     './components/workspace/DeviceSwitcher': empty,
+    '../workspace/DeviceSwitcher': { __esModule: true, default: empty, deviceName: target => target.key },
     './ApplicationCollection': ({ entries }) => entries.map(info => info.label).join(' '),
     './BundleInfoModal': empty,
   }
@@ -225,15 +233,16 @@ async function androidWorkspace(t) {
     'screenshot/Screenshot', 'webview/Webview', 'hilog/Hilog', 'settings/SettingsContent',
     'ios/IosDeviceTools', 'ios/IosWdaTools', 'ios/IosWebTools',
   ]) mocks['./components/' + name] = empty
+  if (withFiles) delete mocks['./components/files/DeviceFiles']
   const App = load('src/renderer/main/App.tsx', mocks, {
-    main, preload: { getPathForFile: file => file.name },
+    main, TextEncoder, preload: { getPathForFile: file => file.name },
   }).default
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   t.after(async () => { await act(async () => root.unmount()); host.remove() })
   await act(async () => root.render(React.createElement(App)))
   return {
-    host, attempts, sent, reads, notices,
+    host, attempts, sent, reads, notices, fileCalls,
     switchUser: id => { user = id },
     catalog: (index, androidUserId, names = []) => act(async () => {
       lists[index].resolve({ names, scope: { androidUserId } })
@@ -250,6 +259,24 @@ async function androidWorkspace(t) {
     }),
   }
 }
+
+test('dropping APKs in Files only requests a transfer and leaving Files removes that listener', async t => {
+  const f = await androidWorkspace(t, true)
+  await f.catalog(0, '12', ['example.app'])
+  await f.go('files')
+  await f.drop('#panel-files')
+  assert.deepEqual(f.attempts, [])
+  assert.deepEqual(f.reads, [])
+  assert.equal(f.fileCalls.length, 1)
+  assert.equal(f.fileCalls[0].request.op, 'batchUpload')
+  assert.equal(f.fileCalls[0].request.path, '/sdcard')
+  assert.equal(f.fileCalls[0].generation, 1)
+  assert.deepEqual(Array.from(f.fileCalls[0].files, file => file.name), ['one.apk', 'two.apk'])
+  await f.go('overview')
+  await f.drop()
+  assert.equal(f.fileCalls.length, 1)
+  assert.deepEqual(f.sent, ['12', '12'])
+})
 
 test('window drops use the visible Android catalog user, even outside its panel, until navigation', async t => {
   const f = await androidWorkspace(t)
