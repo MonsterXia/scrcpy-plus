@@ -100,7 +100,9 @@ try {
         const home = key === 'android:a' ? '/sdcard' : ['harmony:a', 'harmony:running'].includes(key) ? '/data/local/tmp' : null
         if (!home || request.op !== 'list') throw Error('Unexpected file workspace request')
         const entries = request.path === home
-          ? [{ name: 'Fixture Folder', isDirectory: true, kind: 'directory' }, { name: 'fixture.txt', isDirectory: false, kind: 'file' }]
+          ? [{ name: 'Fixture Folder', isDirectory: true, kind: 'directory' },
+            { name: 'fixture.txt', isDirectory: false, kind: 'file' },
+            { name: 'second.txt', isDirectory: false, kind: 'file' }]
           : []
         return { status: 'listed', entries }
       })
@@ -210,8 +212,11 @@ try {
     assert.doesNotMatch(androidOverview, /仅支持鸿蒙|HarmonyOS only/i)
     assert.equal(await page.locator('[data-navigation="shell"]').isDisabled(), false)
     assert.equal(await overviewPicker.locator('option').count(), 7)
-    const androidLabels = await overviewPicker.locator('optgroup[label="Android"] option').allTextContents()
-    assert.deepEqual(androidLabels.sort(), ['Mi 10 Ultra', 'Offline', 'Pixel 9', 'Pixel 9'])
+    const androidLabels = await overviewPicker.locator('optgroup[label="Android"] option')
+      .evaluateAll(options => Object.fromEntries(options.map(option => [option.value, option.textContent])))
+    assert.deepEqual(androidLabels, {
+      'android:a': 'Pixel 9 · 1', 'android:b': 'Pixel 9 · 2', 'android:c': 'Offline', 'android:running': 'Mi 10 Ultra',
+    })
     const pickerHint = await overviewPicker.getAttribute('aria-describedby')
     assert.ok(pickerHint)
     assert.match(await page.locator(`#${pickerHint}`).innerText(), language === 'zh-CN' ? /部分设备同名或未命名/ : /Some devices have the same name or no name/)
@@ -230,6 +235,8 @@ try {
       const deadline = setTimeout(() => { clearInterval(timer); resolve(false) }, 12000)
     }))
     assert.equal(pollingObserved, true)
+    assert.equal(await overviewPicker.inputValue(), 'android:a')
+    assert.equal(await overviewPicker.getAttribute('title'), androidLabels['android:a'])
     assert.equal(await application.evaluate(() => globalThis.__plusOverviewReads.length), readCount)
     assert.equal(await page.evaluate(() => window.__overviewField === document.querySelector('[data-overview-field="name"]')), true)
     await page.waitForFunction(() => !document.querySelector('.luna-notification-item'))
@@ -249,10 +256,23 @@ try {
     await fixtureFolder.waitFor()
     assert.equal(await filePath.inputValue(), '/sdcard')
     const renameFile = filePanel.getByRole('button', { name: chineseFiles ? '重命名' : 'Rename', exact: true })
-    await filePanel.getByRole('radio', { name: 'Fixture Folder' }).check()
+    const download = filePanel.getByRole('button', { name: chineseFiles ? '下载' : 'Download', exact: true })
+    const deleteFile = filePanel.getByRole('button', { name: chineseFiles ? '删除' : 'Delete', exact: true })
+    const folderCheck = filePanel.getByRole('checkbox', { name: 'Fixture Folder', exact: true })
+    const firstFile = filePanel.getByRole('checkbox', { name: 'fixture.txt', exact: true })
+    const secondFile = filePanel.getByRole('checkbox', { name: 'second.txt', exact: true })
+    await folderCheck.check()
     assert.equal(await renameFile.isDisabled(), true)
-    await filePanel.getByRole('radio', { name: 'fixture.txt' }).check()
+    assert.equal(await download.isDisabled(), true)
+    await firstFile.check()
+    assert.equal(await folderCheck.isChecked(), false)
     assert.equal(await renameFile.isDisabled(), false)
+    assert.equal(await deleteFile.isDisabled(), false)
+    await secondFile.check()
+    assert.equal(await firstFile.isChecked(), true)
+    assert.equal(await download.isDisabled(), false)
+    assert.equal(await renameFile.isDisabled(), true)
+    assert.equal(await deleteFile.isDisabled(), true)
     await fixtureFolder.click()
     await filePanel.getByText(chineseFiles ? '此文件夹为空。' : 'This folder is empty.').waitFor()
     assert.equal(await filePath.inputValue(), '/sdcard/Fixture Folder')
@@ -262,9 +282,18 @@ try {
     await filePicker.selectOption({ label: 'nova 15' })
     await fixtureFolder.waitFor()
     assert.equal(await filePicker.getAttribute('title'), 'nova 15')
+    // Both devices have identical paths and filenames. Selection belongs to one device.
+    await firstFile.check()
+    await secondFile.check()
+    assert.equal(await firstFile.isChecked(), true)
+    assert.equal(await download.isDisabled(), false)
     await filePicker.selectOption({ label: 'HUAWEI Mate 80' })
     await fixtureFolder.waitFor()
+    assert.equal(await filePicker.getAttribute('title'), 'HUAWEI Mate 80')
     assert.equal(await filePath.inputValue(), '/data/local/tmp')
+    assert.equal(await firstFile.isChecked(), false)
+    assert.equal(await secondFile.isChecked(), false)
+    assert.equal(await download.isDisabled(), true)
     for (const theme of ['light', 'dark']) {
       await page.evaluate(theme => main.setSettingsStore('theme', theme), theme)
       await page.waitForFunction(theme => document.querySelector('[data-workspace]').dataset.theme === theme, theme)
@@ -398,7 +427,7 @@ try {
     await auxiliary.close()
     assert.deepEqual(errors, [])
     report.cases.push({ language, liveLanguageCases, sidebarCases, remoteCases,
-      batchSelection: true, focusWithoutRestart: true, layoutScopeAllSessions: true, stopIsolation: true,
+      batchSelection: true, distinctDeviceLabels: true, fileMultiSelection: true, focusWithoutRestart: true, layoutScopeAllSessions: true, stopIsolation: true,
       filePanels: ['android', 'harmony'], iosReceiverAbsent: true, overviewPlatforms: ['android', 'harmony', 'ios-usb'], iosToolPanels: ['application','process','shell','hilog','webview','screenshot','layout'], repeatedDiscoveryPreservesOverview: true,
       sameGeometryInBothThemes: true, runtime: await application.evaluate(() => process.versions.electron), passed: true })
     await application.close(); application = undefined
