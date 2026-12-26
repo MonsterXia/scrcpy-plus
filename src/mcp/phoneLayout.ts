@@ -31,6 +31,8 @@ export interface PhoneLayout {
   height: number
   rotation?: number
   controls: NodeInfo[]
+  // Only requested for synchronized taps. Includes disabled and co-located targets.
+  regions?: NodeInfo[]
   text: string[]
   truncated: boolean
 }
@@ -196,6 +198,16 @@ function iosLayout(source: string) {
 }
 
 export function phoneLayout(platform: PhonePlatform, result: unknown, resourceId?: string): PhoneLayout {
+  return parseLayout(platform, result, resourceId).layout
+}
+
+export function phoneControlLayout(platform: PhonePlatform, result: unknown): PhoneLayout {
+  const { layout, nodes } = parseLayout(platform, result)
+  layout.regions = nodes.filter(node => node.actionable || actions.test(node.role))
+  return layout
+}
+
+function parseLayout(platform: PhonePlatform, result: unknown, resourceId?: string) {
   if (
     !isRecord(result) ||
     !isRecord(result.artifact) ||
@@ -297,7 +309,7 @@ export function phoneLayout(platform: PhonePlatform, result: unknown, resourceId
       node.label = clean(node.key.split('/').pop()) || node.role
     }
   }
-  return {
+  const layout: PhoneLayout = {
     width,
     height,
     rotation,
@@ -306,6 +318,7 @@ export function phoneLayout(platform: PhonePlatform, result: unknown, resourceId
     text: [...labels].slice(0, 150),
     truncated: shortened || controls.length > 80 || labels.size > 150,
   }
+  return { layout, nodes }
 }
 
 // A recorded edge hit can be unique while another button covers the center

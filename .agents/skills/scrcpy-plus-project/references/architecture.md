@@ -150,7 +150,7 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 
 概览 `Overview.refresh()` 在读取失败后清空旧概览并提示错误，释放加载状态后允许再次刷新，避免将上次数据呈现为当前结果。设备选择器位于概览内，`overviewTarget` 支持 Android/Harmony/USB iOS（排除 AirPlay）；持久化 `target` 保留上一次鸿蒙选择，渲染端 `store.target` 提供当前工具设备。概览组件不跟随 HDC target key 重挂载，以 key/平台/state 的语义身份管理读取会话，禁止以设备对象引用判断轮询中的同一设备。统一 IPC `getDeviceOverview` 按当前发现记录分派；Android 固定只读命令与有界读取见 `devices/androidOverview.ts`，连接复用/临时连接/停止期归属见 `devices/android.ts`。多端投屏页的勾选启动与已创建窗口排列范围独立，`getMirrorLayout`/`focusMirror` 不创建或重启视频会话。
 
-合并投屏的「同步点击」入口在 `renderer/main.tsx` 的合并标题按钮与 `Devices.tsx`。标题按钮只能通过 `chooseTapPrimary` 请求打开主窗口，由 `mergedMirrors.ts` 核对来源。仅主文档可调用 `syncTap`。桌面端 `TapGroupDialog` 只在静态主设备预览上选点。`automation/tapGroup.ts` 在主进程保存本组的选点和单次确认，借 `AutomationController.claimTap` 占用已存在的可见投屏。入口、页面校验、输入与终止边界详见[同步点击](../../../../docs/scrcpy-plus/sync-taps.md)。
+合并投屏的「同步点击」入口在 `renderer/main.tsx` 的合并标题按钮与 `Devices.tsx`。标题按钮只能通过 `chooseTapPrimary` 请求打开主窗口，由 `mergedMirrors.ts` 核对来源。仅主文档可调用 `syncTap`。桌面端 `TapGroupDialog` 只在静态主设备预览上选点。`automation/tapGroup.ts` 在主进程保存本组的选点和单次确认，借 `AutomationController.claimTap` 占用已存在的可见投屏。切换跟随方式时，`syncTap` 的 `refresh` 在原组内撤销预览再取图。按控件跟随由 `tapControl.ts` 在主进程核对唯一控件与各自中心，预览和确认共用同一套匹配逻辑。入口、页面校验、输入与终止边界详见[同步点击](../../../../docs/scrcpy-plus/sync-taps.md)。
 
 多端投屏的「对比画面」由 `CompareScreens.tsx` 通过 `compareMirror` 请求与取消。主进程 `mcpDesktop.ts` 核对主文档，`MirrorComparison` 管理各栏截止与取消，`AutomationController.compare` 核对 GUI 会话和镜像文档上的新绘制帧。采集只读取镜像 PNG，不持有控制租约或自动保存文件。联动与叠加只读取内存图片。用户在拼图预览中确认保存后，复用系统文件对话框与预加载的 `node.writeFileAtomically`，将已预览的 PNG 原子写入所选位置。详见[页面对比](../../../../docs/scrcpy-plus/screen-comparison.md)。模拟验证见[多端投屏](../../verify-scrcpy-plus/features/mirrors.md)。
 

@@ -164,8 +164,8 @@ test('merge moves each original interactive document, preserves separate same-pl
   }
 })
 
-for (const change of ['reload', 'split', 'replace']) {
-  test('a merged tap preview never transfers on ' + change + ' or closes an unrelated mirror', async t => {
+for (const mode of ['display', 'control']) for (const change of ['reload', 'split', 'replace']) {
+  test('a merged tap preview in ' + mode + ' mode never transfers on ' + change + ' or closes an unrelated mirror', async t => {
     t.mock.timers.enable({ apis: ['setInterval'] })
     const f = fixture()
     const sources = ['android', 'harmony', 'ios', 'android'].map(f.source)
@@ -173,7 +173,9 @@ for (const change of ['reload', 'split', 'replace']) {
     f.showMergedMirrors(() => sources)
     const { TapGroup } = load('src/main/automation/tapGroup.ts')
     const setup = require('./helpers/tap-fixture.cjs')(TapGroup, keys, f.pinMergedTile)
-    const { token } = await setup.preview()
+    await setup.start()
+    const { observation } = await setup.send('refresh', { mode })
+    const { token } = await setup.send('preview', { observation, point: { x: 180, y: 550 } })
     assert.ok(token)
     const block = Promise.withResolvers(), started = Promise.withResolvers()
     setup.screens.forEach(s => { s.before = () => { started.resolve(); return block.promise } })

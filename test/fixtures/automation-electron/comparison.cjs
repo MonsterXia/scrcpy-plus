@@ -9,7 +9,7 @@ const targets = [
 }))
 
 // Produce known device pixels in an isolated canvas. No host or mirror screenshot.
-function receipt({ width, height, color, name }) {
+function receipt({ width, height, color, name, y }) {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -30,6 +30,14 @@ function receipt({ width, height, color, name }) {
   c.font = '18px sans-serif'
   c.fillText('Tea × 2', 28, 194)
   c.fillText('Total    $8.00', 28, 228)
+  if (y) {
+    c.fillStyle = color
+    c.fillRect(24, y, width - 48, 64)
+    c.fillStyle = '#fff'
+    c.textAlign = 'center'
+    c.font = 'bold 20px sans-serif'
+    c.fillText('Continue', width / 2, y + 39)
+  }
   return canvas.toDataURL().split(',')[1]
 }
 
@@ -48,11 +56,23 @@ function simulate(audit) {
       audit.saves = (audit.saves || 0) + 1
       return { canceled: audit.saves === 1, filePath }
     },
-    syncTap(_, request) {
+    async syncTap(e, request) {
       assert.equal(layout, 'merged')
       if (request.command === 'choices') return { rows: [], choices: targets.map(t => ({
         key: t.key, name: t.name + ' · ' + t.platform,
       })) }
+      if (request.command === 'refresh' && request.mode === 'control') {
+        for (const [index, s] of taps.screens.entries()) {
+          const target = targets[index], y = [520, 270, 644][index]
+          const data = await e.sender.executeJavaScriptInIsolatedWorld(1001, [{
+            code: '(' + receipt + ')(' + JSON.stringify({ ...target, y }) + ')',
+          }])
+          Object.assign(s, { width: target.width, height: target.height, y, pixels: Buffer.from(data, 'base64') })
+        }
+      }
+      if (request.command === 'refresh' && taps.writes.length === 5) {
+        taps.screens[1].nodes = [110, 270].map(y => ({ text: 'Continue', y }))
+      }
       return taps.service.handle(request)
     },
     getMirrorSessions: () => [...sessions.values()],
@@ -298,6 +318,7 @@ async function drive({ app, page, audit, act, capture, scratch }) {
   await pick()
   assert.deepEqual((await audit()).taps, [])
   assert.equal(await dialog.locator('[data-tap-status="ready"]').count(), 3)
+  assert.equal(await dialog.getByRole('radio', { name: '按控件跟随' }).count(), 1)
   await capture('taps-preview')
   await act(tap('pause'))
   await tap('confirm').waitFor({ state: 'detached' })
@@ -318,7 +339,32 @@ async function drive({ app, page, audit, act, capture, scratch }) {
   await act(panel.locator('[data-action="sync-tap"]'))
   assert.ok(await tap('start').isDisabled())
   await capture('taps-off')
-  await page.keyboard.press('Escape')
+  for (const s of [harmony, ios]) await act(dialog.locator('[data-follow="' + s.key + '"]'), 'check')
+  await act(tap('consent'), 'check')
+  await act(tap('start'))
+  await pick()
+  assert.ok(await tap('display').isChecked())
+  await act(tap('control'), 'check')
+  await tap('confirm').waitFor({ state: 'detached' })
+  await pick()
+  assert.ok(await tap('control').isChecked())
+  assert.equal(await dialog.getByText('Continue · Button').count(), 3)
+  const centers = [[android.key, 180, 552], [harmony.key, 320, 302], [ios.key, 195, 676]]
+  for (const [, x, y] of centers) assert.ok((await dialog.innerText()).includes(x + ', ' + y))
+  assert.equal((await audit()).taps.length, 2)
+  await capture('taps-controls')
+  await act(tap('confirm'))
+  await dialog.locator('[data-tap-status="sent"]').nth(2).waitFor()
+  assert.deepEqual((await audit()).taps.slice(2), centers)
+  await act(tap('refresh'))
+  await pick()
+  await dialog.getByText('Duplicate name or overlapping controls').waitFor()
+  assert.equal(await dialog.getByText('Continue · Button').count(), 2)
+  await capture('taps-duplicate')
+  await act(tap('stop'))
+  await dialog.waitFor({ state: 'detached' })
+  assert.equal((await audit()).taps.length, 5)
+  assert.equal((await audit()).released.length, 6)
 }
 
 module.exports = { targets, simulate, drive }
