@@ -37,7 +37,7 @@ function source(event: IpcMainInvokeEvent) {
 
 async function environment({ target, backend }: ReportSource, signal: AbortSignal) {
   if (backend instanceof IosMirror) return iosEnvironment(target, backend.client, signal)
-  if (backend?.reportAdb) return androidEnvironment(backend.reportAdb, signal)
+  if (backend?.reportAdb) return androidEnvironment(target, backend.reportAdb, signal)
   if (!backend) return harmonyEnvironment(target, signal)
   return {}
 }

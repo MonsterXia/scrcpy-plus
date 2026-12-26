@@ -66,16 +66,21 @@ test('only report metadata crosses the platform adapter boundary', async () => {
       'dumpsys package app.test': 'versionName=2.1\nprivate account',
     })[command] },
     './devices/androidInspection': { foregroundProcesses: async () => ({ name: 'app.test', pids: [1] }) },
-    './devices/ios-usbmux': { getIosOverview: async () => ({ model: 'Beta', osVersion: 'iOS 18', name: 'owner', udid: 'private' }) },
+    './devices/ios-usbmux': { getIosOverview: async target => ({ model: 'Beta', osVersion: 'iOS 18', name: 'owner', udid: 'private', serialNum: target.serialNum }) },
     './hdc/base': { bindHdcRoute: () => ({ assertCurrent() {}, shell: async () => '{}' }) },
     './hdc/foregroundBundle': { readForegroundBundle: async () => ({ name: 'org.sample' }) },
     './hdc/bundle': { parseBundleDump: () => ({ app: { versionName: '2.3' } }) },
   })
   const signal = new AbortController().signal
-  assert.deepEqual(await env.androidEnvironment({}, signal),
+  assert.deepEqual(await env.androidEnvironment({ key: 'android:fixture' }, {}, signal),
     { os: 'Android 16', model: 'Alpha', application: 'app.test', version: '2.1' })
   assert.deepEqual(await env.iosEnvironment({}, { request: async () => ({ value: { bundleId: 'org.test', args: ['secret'] } }) }, signal),
-    { os: 'iOS 18', model: 'Beta', application: 'org.test', version: undefined })
+    { os: 'iOS 18', model: 'Beta', application: 'org.test' })
   assert.deepEqual(await env.harmonyEnvironment({ key: 'private', model: 'Gamma', ohosVersion: '6.0' }, signal),
     { os: '6.0', model: 'Gamma', application: 'org.sample', version: '2.3' })
+  assert.equal((await env.androidEnvironment({ connectionId: 'ALPHA' }, {}, signal)).model, undefined)
+  assert.deepEqual(await env.iosEnvironment({ serialNum: 'Beta' }, {
+    request: async () => ({ value: { bundleId: 'private', version: 'BETA' } }),
+  }, signal), { os: 'iOS 18' })
+  assert.equal((await env.harmonyEnvironment({ key: 'fixture-id', model: 'model-fixture-id' }, signal)).model, undefined)
 })

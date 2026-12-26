@@ -18,7 +18,23 @@ function field(value: unknown) {
   return text && text.length <= 160 && !/[\\/@\p{Cc}]/u.test(text) ? text : undefined
 }
 
-export async function androidEnvironment(adb: Adb, signal: AbortSignal): Promise<ReportEnvironment> {
+// A device may repeat a transport identifier in a seemingly safe property.
+function project(target: ITarget, data: ReportEnvironment, extra: string[] = []) {
+  const privateValues = [target.key, target.connectionId, ...extra]
+    .map(value => value?.trim().toLowerCase()).filter((value): value is string => !!value)
+  const result: ReportEnvironment = {}
+  for (const key of ['model', 'os', 'application', 'version'] as const) {
+    const text = field(data[key])
+    if (text && !privateValues.some(id => {
+      const value = text.toLowerCase()
+      return value === id || value.replace(/^(android|ios|ipados|harmonyos)\s+/, '') === id ||
+        (id.length >= 8 && value.includes(id))
+    })) result[key] = text
+  }
+  return result
+}
+
+export async function androidEnvironment(target: ITarget, adb: Adb, signal: AbortSignal): Promise<ReportEnvironment> {
   const read = async (cmd: string) => (await readAndroidShellOutput(adb, cmd, 1024 * 1024, 5000, signal)).toString()
   const [release, model, app] = await Promise.all([
     read('getprop ro.build.version.release').then(field).catch(() => undefined),
@@ -27,7 +43,7 @@ export async function androidEnvironment(adb: Adb, signal: AbortSignal): Promise
   ])
   const application = app?.name && /^[\w.]+$/.test(app.name) ? app.name : undefined
   const dump = application ? await read('dumpsys package ' + application).catch(() => '') : ''
-  return { os: release && 'Android ' + release, model, application, version: field(dump.match(/^\s*versionName=([^\r\n]+)/m)?.[1]) }
+  return project(target, { os: release && 'Android ' + release, model, application, version: dump.match(/^\s*versionName=([^\r\n]+)/m)?.[1] })
 }
 
 export async function iosEnvironment(target: ITarget, client: WdaClient, signal: AbortSignal): Promise<ReportEnvironment> {
@@ -35,8 +51,8 @@ export async function iosEnvironment(target: ITarget, client: WdaClient, signal:
     getIosOverview(target, signal).catch(() => undefined),
     client.request('GET', '/wda/activeAppInfo', undefined, signal).catch(() => undefined),
   ])
-  return { os: field(overview?.osVersion), model: field(overview?.model),
-    application: field(app?.value?.bundleId), version: field(app?.value?.version) }
+  return project(target, { os: overview?.osVersion, model: overview?.model,
+    application: app?.value?.bundleId, version: app?.value?.version }, [overview?.serialNum ?? '', overview?.udid ?? ''])
 }
 
 export async function harmonyEnvironment(target: ITarget, signal: AbortSignal): Promise<ReportEnvironment> {
@@ -50,5 +66,5 @@ export async function harmonyEnvironment(target: ITarget, signal: AbortSignal): 
       .then(text => field(parseBundleDump(text, name).app.versionName)).catch(() => undefined)
   }
   route.assertCurrent()
-  return info
+  return project(target, info)
 }
