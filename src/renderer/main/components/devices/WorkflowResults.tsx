@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { FailureImage } from 'common/automation/desktopWorkflow'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { StepReport, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
@@ -48,13 +49,44 @@ export function reason(step: StepReport) {
   }
 }
 
+const FailureDetails = observer(function FailureDetails({
+  step,
+  image,
+  requested,
+}: {
+  step: WorkflowStep
+  image?: FailureImage
+  requested: boolean
+}) {
+  const [url, setUrl] = useState<string>()
+  const [broken, setBroken] = useState(false)
+  useEffect(() => {
+    if (!image) return
+    const src = URL.createObjectURL(new Blob([image.png], { type: 'image/png' }))
+    setUrl(src)
+    return () => URL.revokeObjectURL(src)
+  }, [image])
+  const expected = 'name' in step ? step.name : 'text' in step ? step.text : ''
+  return (
+    <div className={Style.evidence}>
+      <p>{t('flowExpected', { expected })}</p>
+      {image && url && !broken && (
+        <img src={url} alt={t('flowFailureImage')} onError={() => setBroken(true)} />
+      )}
+      {requested && (!image || broken) && <p>{t('flowNoImage')}</p>}
+    </div>
+  )
+})
+
 export const WorkflowResults = observer(function WorkflowResults({
   report,
   steps,
+  images,
   name,
 }: {
   report: WorkflowReport
   steps: WorkflowStep[]
+  images?: FailureImage[]
   name: (device: string) => string
 }) {
   const [copied, setCopied] = useState<boolean>()
@@ -105,6 +137,13 @@ export const WorkflowResults = observer(function WorkflowResults({
                 {reason(step)}
               </span>
               <small>{t('flowTime', { ms: step.elapsedMs })}</small>
+              {step.code === 'ASSERTION_FAILED' && (
+                <FailureDetails
+                  step={steps[step.index - 1]}
+                  image={images?.find((image) => image.device === row.device && image.index === step.index)}
+                  requested={!!images}
+                />
+              )}
             </div>
           ))}
           {!!row.skipped && <p>{t('flowRemaining', { count: row.skipped })}</p>}
