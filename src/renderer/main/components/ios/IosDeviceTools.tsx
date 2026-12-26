@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { IosAppRow, IosFileRow, IosLogRow, IosProcessRow, IosWorkspaceRequest } from 'common/iosWorkspace'
 import { deviceErrorText } from './deviceErrorText'
 import ConfirmDialog from '../workspace/ConfirmDialog'
+import AppFavorites, { useAppFavorites } from '../application/AppFavorites'
 import Style from './IosDeviceTools.module.scss'
 
 type DevicePanel = 'application' | 'process' | 'shell' | 'hilog'
@@ -12,7 +13,7 @@ interface Props { deviceKey: string; panel: DevicePanel }
 // Track every request until completion so leaving the page also cancels a file picker or log stream.
 function useDeviceRequests(key: string) {
   const pending = useRef(new Set<string>())
-  useEffect(() => {
+  useLayoutEffect(() => {
     const ids = pending.current
     return () => {
       for (const id of ids) void main.cancelIosWorkspace(id).catch(() => {})
@@ -147,6 +148,7 @@ type Mutation = { op: 'install' } | { op: 'launch' | 'uninstall'; bundleId: stri
 const Lists = observer(function Lists({ deviceKey, panel }: Props) {
   const run = useDeviceRequests(deviceKey)
   const applications = panel === 'application'
+  const favorites = useAppFavorites('ios', applications ? deviceKey : undefined)
   const [apps, setApps] = useState<IosAppRow[]>([])
   const [processes, setProcesses] = useState<IosProcessRow[]>([])
   const [revision, setRevision] = useState(0)
@@ -166,12 +168,21 @@ const Lists = observer(function Lists({ deviceKey, panel }: Props) {
     void read.catch(cause => { if (active) setError(String(cause)) }).finally(() => { if (active) setBusy(false) })
     return () => { active = false }
   }, [run, applications, revision])
-  async function apply(request: Mutation) {
+  async function apply(request: Mutation, favorite = false) {
     setConfirm(undefined)
     setBusy(true)
     setNotice('')
     setError('')
     try {
+      if (favorite && request.op === 'launch') {
+        // useDeviceRequests cancels this read on disconnect or navigation.
+        const current = await run({ op: 'apps' })
+        if (!current.some(row => row.bundleId === request.bundleId)) {
+          setApps(current)
+          setNotice(t('appFavoriteMissing'))
+          return
+        }
+      }
       await run(request)
       setNotice(t('iosToolsDone'))
       setRevision(n => n + 1)
@@ -189,12 +200,22 @@ const Lists = observer(function Lists({ deviceKey, panel }: Props) {
       <button disabled={busy} onClick={() => setRevision(n => n + 1)}>{t('refresh')}</button>
       {applications && <button disabled={busy} onClick={() => void apply({ op: 'install' })}>{t('iosToolsInstall')}</button>}
     </div>
+    {applications && <AppFavorites favorites={favorites} busy={busy}
+      lookup={id => {
+        const app = apps.find(row => row.bundleId === id)
+        return app && { label: app.name, launchable: true }
+      }}
+      launch={bundleId => void apply({ op: 'launch', bundleId }, true)} />}
     {alert && <p role="alert">{alert}</p>}
     {(busy || notice) && <p role="status">{busy ? t('iosToolsLoading') : notice}</p>}
     {!busy && !error && !(applications ? selectedApps : selectedProcesses).length && <p>{t('iosToolsNoMatch')}</p>}
     <ul>{applications ? selectedApps.map(app => <li key={app.bundleId}>
       <div><strong>{app.name}</strong><small>{[app.bundleId, app.version].filter(Boolean).join(' · ')}</small></div>
       <span className={Style.actions}>
+        <button disabled={!favorites.ready || busy} data-favorite-toggle={app.bundleId}
+          aria-pressed={favorites.ids.includes(app.bundleId)} onClick={() => void favorites.toggle(app.bundleId)}>
+          {t(favorites.ids.includes(app.bundleId) ? 'appFavoriteRemove' : 'appFavoriteAdd')}
+        </button>
         <button disabled={busy} onClick={() => void apply({ op: 'launch', bundleId: app.bundleId })}>{t('iosToolsLaunch')}</button>
         {app.user && <button disabled={busy} onClick={() => setConfirm({ name: app.name, request: { op: 'uninstall', bundleId: app.bundleId } })}>{t('iosToolsUninstall')}</button>}
       </span>
