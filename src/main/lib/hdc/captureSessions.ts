@@ -8,13 +8,15 @@ import { randomUUID } from 'node:crypto'
 import type { ITarget } from 'common/types'
 import { bindHdcRoute } from './base'
 import { captureTrace } from './captureTrace'
+import type { ControlRecovery } from './controlRecovery'
 import { keepCaptureAwake } from './captureKeepAwake'
-import { CaptureScope, CaptureUiDriver, isControlRecoveryError } from './captureDriver'
+import { CaptureRoutePending, CaptureScope, CaptureUiDriver, isControlRecoveryError } from './captureDriver'
 
 interface Owner {
   contents: WebContents
   getTarget: () => ITarget | undefined
   resuming: () => string | undefined
+  hasGui: () => boolean
   ready: boolean
   sessions: Set<Session>
   retiring: Map<Lease, Device>
@@ -25,16 +27,20 @@ interface Session {
   owner?: Owner
   frame?: WebFrameMain
   generation: number
+  resuming: boolean
+  restartPending?: boolean
   inputAbort: AbortController
   route: ReturnType<typeof bindHdcRoute>
 }
 interface Lease {
+  restart?: 'attempted' | 'exited'
   session: Session
   driver: CaptureUiDriver
   scope: CaptureScope
   keepAwake: Promise<void>
   releaseControl: () => void
   retiring?: Owner['retiring']
+  awaitingReconnect?: boolean
   touch?: { x: number; y: number }
 }
 interface Device {
@@ -62,7 +68,11 @@ function queueKey(key: string) { return activePort + ':' + key }
 export function existingControlOnly(key: string) {
   const lease = devices.get(queueKey(key))?.lease
   if (lease && (lease.session.route.signal.aborted || lease.driver.lostJpegChannel)) return true
-  for (const owner of registered.values()) if (owner.resuming() === key) return true
+  for (const owner of registered.values()) {
+    if (owner.resuming() === key) return true
+    // A JPEG preview can report "running" before native startup settles.
+    for (const session of owner.sessions) if (session.connectKey === key && session.resuming) return true
+  }
   return false
 }
 
@@ -153,7 +163,7 @@ export async function shutdownCaptures() {
   if (failures.length) throw new AggregateError(failures, 'HDC capture cleanup unconfirmed')
 }
 
-async function stopLease(device: Device, lease: Lease, replacement?: CaptureUiDriver, confirmLostReply = false) {
+async function stopLease(device: Device, lease: Lease, replacement?: CaptureUiDriver, intent?: 'close' | 'resume') {
   if (device.lease !== lease) return
   lease.scope.dispose()
   // Cancellation invalidates ordinary queued input, but an already dispatched
@@ -165,11 +175,21 @@ async function stopLease(device: Device, lease: Lease, replacement?: CaptureUiDr
   }
   // Do not release the device slot until the actual stop settles successfully.
   // On rejection the detached lease remains as unconfirmed device state.
-  await lease.driver.stopCaptureScreen(() => bindHdcRoute(device.connectKey), replacement, confirmLostReply)
+  const bindCleanupRoute = () => {
+    // Close the original stream immediately. Don't manufacture a new HDC
+    // lifetime for a disconnected target just to inspect native resources.
+    if (intent === 'resume') throw new CaptureRoutePending('Waiting for a native cleanup route')
+    return bindHdcRoute(device.connectKey)
+  }
+  await lease.driver.stopCaptureScreen(bindCleanupRoute, replacement, intent === 'close' && !lease.session.route.signal.aborted)
   await lease.keepAwake
   lease.releaseControl()
   lease.retiring?.delete(lease)
   if (device.lease === lease) device.lease = undefined
+  if (lease.awaitingReconnect) {
+    lease.awaitingReconnect = false
+    captureTrace('resume.cleanup-confirmed')
+  }
 }
 
 function endSession(session: Session) {
@@ -184,6 +204,10 @@ function endSession(session: Session) {
   return { device, lease: lease?.session === session ? lease : undefined }
 }
 
+function reportUnconfirmedStop() {
+  console.error('Capture cleanup failed; device stop is unconfirmed')
+}
+
 function retireSessions(owner: Owner, key?: string, closing = false) {
   for (const session of [...owner.sessions]) {
     if (key !== undefined && session.connectKey !== key) continue
@@ -191,11 +215,22 @@ function retireSessions(owner: Owner, key?: string, closing = false) {
     if (device && lease) {
       lease.retiring = owner.retiring
       owner.retiring.set(lease, device)
-      void enqueue(device, () =>
-        stopLease(device, lease, undefined, closing && !lease.session.route.signal.aborted),
-      ).catch(() =>
-        console.error('Capture cleanup failed; device stop is unconfirmed'),
-      )
+      void enqueue(device, async () => {
+        // Removal also notifies the window in this same turn. Read its
+        // decision only once this lease reaches the device queue.
+        const resuming = !closing && session.route.signal.aborted &&
+          !owner.contents.isDestroyed() && owner.resuming() === session.connectKey
+        try {
+          await stopLease(device, lease, undefined, resuming ? 'resume' : closing ? 'close' : undefined)
+        } catch (error) {
+          if (!resuming || !(error instanceof CaptureRoutePending)) throw error
+          // Destruction can race the asynchronous stream close, before
+          // the destroyed handler can see a deferred lease.
+          if (owner.contents.isDestroyed()) return stopLease(device, lease)
+          lease.awaitingReconnect = true
+          captureTrace('resume.cleanup-pending')
+        }
+      }).catch(reportUnconfirmedStop)
     }
   }
 }
@@ -237,7 +272,7 @@ export async function closeCaptureWindow(contents: WebContents) {
   }
   await Promise.all([...leases].map(([lease, device]) => enqueue(device, async () => {
     captureTrace('close.queue-enter')
-    await stopLease(device, lease, undefined, !lease.session.route.signal.aborted)
+    await stopLease(device, lease, undefined, 'close')
   })))
   captureTrace('close.confirmed')
 }
@@ -246,10 +281,10 @@ export async function closeCaptureWindow(contents: WebContents) {
 // observed. In particular, the departing document cannot acquire a new owner
 // between navigation start and commit.
 export function registerCaptureWindow(contents: WebContents, getTarget: Owner['getTarget'],
-  resuming: Owner['resuming'] = () => undefined) {
+  resuming: Owner['resuming'] = () => undefined, hasGui: Owner['hasGui'] = () => false) {
   const previous = registered.get(contents)
   if (previous) invalidate(previous)
-  const owner: Owner = { contents, getTarget, resuming, ready: false, sessions: new Set(), retiring: new Map() }
+  const owner: Owner = { contents, getTarget, resuming, hasGui, ready: false, sessions: new Set(), retiring: new Map() }
   registered.set(contents, owner)
   contents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) invalidate(owner)
@@ -260,6 +295,11 @@ export function registerCaptureWindow(contents: WebContents, getTarget: Owner['g
   contents.on('render-process-gone', () => invalidate(owner))
   contents.once('destroyed', () => {
     invalidate(owner)
+    // A cancelled or expired reconnect will never reach replacement startup.
+    // Retry through the normal close path and surface any unresolved stop.
+    for (const [lease, device] of owner.retiring) {
+      if (lease.awaitingReconnect) void enqueue(device, () => stopLease(device, lease)).catch(reportUnconfirmedStop)
+    }
     if (registered.get(contents) === owner) registered.delete(contents)
   })
   return (closing = false) => invalidate(owner, closing)
@@ -348,9 +388,54 @@ export function withCaptureTouch(event: IpcMainInvokeEvent, key: string,
   }, type === 'touchUp', type === 'touchDown' ? 'down' : type === 'touchMove' ? 'move' : 'up')
 }
 
-export function initCaptureIpc(
-  bindUiDriver: (key: string) => (valid: () => boolean) => Promise<CaptureUiDriver>,
-) {
+interface CaptureTarget {
+  acquire(background: boolean, valid: () => boolean): Promise<CaptureUiDriver>
+  restartRetired(previous: ControlRecovery, valid: () => boolean, exited: () => void): Promise<ControlRecovery>
+}
+
+async function acquireCapture(target: CaptureTarget, device: Device, session: Session, valid: () => boolean) {
+  // We know the original capture is gone, but a failed relaunch must not
+  // transfer the mirror to whichever process subsequently answers the port.
+  if (session.restartPending || device.lease?.restart === 'exited') throw new Error('UITest replacement unconfirmed')
+  const owner = session.owner
+  const resuming = () => valid() && owner?.resuming() === session.connectKey
+  const retryable = (error: unknown) => resuming() && typeof error === 'object' && error !== null &&
+    'code' in error && error.code === 'UITEST_TRANSPORT'
+  // Only repeat the read-only handshake, never a capture or input command.
+  try { return await target.acquire(false, valid) }
+  catch (error) {
+    if (!retryable(error)) throw error
+  }
+  captureTrace('resume.control-retry')
+  try { return await target.acquire(false, valid) }
+  catch (error) {
+    const lease = device.lease
+    const previous = lease?.driver.retiredJpegOwner
+    if (!retryable(error) || !owner || !lease || !previous || lease.restart) throw error
+    const exclusive = () => resuming() && owner.hasGui() && !owner.contents.isDestroyed() &&
+      owner.getTarget()?.key === session.connectKey && owner.contents.mainFrame === session.frame &&
+      !device.prepared && device.lease === lease && (lease.restart === 'exited' || lease.driver.retiredJpegOwner === previous) &&
+      lease.retiring === owner.retiring && lease.awaitingReconnect === true &&
+      lease.session.route.signal.aborted && !lease.touch && !lease.scope.active
+    if (!exclusive()) throw error
+    lease.restart = 'attempted'
+    const replacement = await target.restartRetired(previous, exclusive, () => {
+      lease.driver.confirmRetiredJpegExit(previous)
+      lease.restart = 'exited'
+      // The old lease can be released before the new capture finishes.
+      // Do not retry through an unverified channel if that handoff fails.
+      session.restartPending = true
+    })
+    if (!exclusive()) throw error
+    const driver = await target.acquire(false, exclusive)
+    await driver.confirmRestartedControl(replacement)
+    if (!exclusive()) throw error
+    captureTrace('resume.control-restarted')
+    return driver
+  }
+}
+
+export function initCaptureIpc(bindUiDriver: (key: string) => CaptureTarget) {
   ipcMain.handle('createCaptureSession', (event, connectKey: string) => {
     const owner = sender(event)
     if (
@@ -367,10 +452,7 @@ export function initCaptureIpc(
       if (previous.connectKey !== connectKey) continue
       const { device, lease } = endSession(previous)
       if (device && lease) {
-        void enqueue(device, () => stopLease(device, lease)).catch(
-          () =>
-            console.error('Capture cleanup failed; device stop is unconfirmed'),
-        )
+        void enqueue(device, () => stopLease(device, lease)).catch(reportUnconfirmedStop)
       }
     }
     const session: Session = {
@@ -380,6 +462,7 @@ export function initCaptureIpc(
       owner,
       frame: event.senderFrame!,
       generation: 0,
+      resuming: owner.resuming() === connectKey,
       inputAbort: new AbortController(),
     }
     sessions.set(session.id, session)
@@ -415,17 +498,21 @@ export function initCaptureIpc(
       session.generation = generation
       const device = deviceFor(session.connectKey)
       device.lease?.scope.dispose()
-      const acquire = bindUiDriver(session.connectKey)
+      const target = bindUiDriver(session.connectKey)
       return enqueue(device, async () => {
         const valid = () => current(session, generation)
         if (!valid()) return
-        const driver = await acquire(valid).catch(error => {
+        const driver = await acquireCapture(target, device, session, valid).catch(error => {
           if (valid()) throw error
         })
         if (!driver || !valid()) return
         const releaseControl = driver.holdControl()
         try {
           await startCapture(device, session, driver, scale, generation, preferVideo, valid)
+          if (valid()) {
+            session.resuming = false
+            session.restartPending = false
+          }
         } finally {
           releaseControl()
         }

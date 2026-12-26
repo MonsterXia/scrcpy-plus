@@ -62,6 +62,31 @@ class BootstrapWrites {
   }
 }
 
+function scopedShell(connectKey: string, endpoint: Endpoint, writes: BootstrapWrites,
+  checkAuthority: () => void, checkWrite: () => void): ScopedShell {
+  return async (command, onDispatch) => {
+    let finish: ((confirmed: boolean) => void) | undefined
+    try {
+      const reply = await runFiniteShell(connectKey, command, {
+        host: endpoint.host ?? '127.0.0.1', port: endpoint.port, timeoutMs: 5000,
+        onDispatch: () => {
+          // Cleanup can outlive its caller. Its device authority must still match.
+          checkAuthority()
+          if (!onDispatch) return
+          checkWrite()
+          onDispatch()
+          finish = writes.begin(connectKey, endpoint)
+        },
+      })
+      finish?.(true)
+      return reply
+    } catch (error) {
+      finish?.(false)
+      throw error
+    }
+  }
+}
+
 function nativeVideo(endpoint: Endpoint, connectKey: string, checkRoute?: () => void) {
   return new NativeVideo({
     ...endpoint,
@@ -159,27 +184,9 @@ export async function openUiTestDriver(
     throw new Error('UITest target does not match the requested device and service')
   }
 
-  const shell: ScopedShell = async (command, onDispatch) => {
-    let finish: ((confirmed: boolean) => void) | undefined
-    try {
-      const reply = await runFiniteShell(connectKey, command, {
-        host: endpoint.host ?? '127.0.0.1', port: endpoint.port, timeoutMs: 5000,
-        onDispatch: () => {
-          // Cleanup can outlive its caller. Its device authority must still match.
-          checkAuthority()
-          if (!onDispatch) return
-          if (existingControlOnly(connectKey)) throw new Error('Cannot modify UITest during capture reconciliation')
-          onDispatch()
-          finish = writes.begin(connectKey, endpoint)
-        },
-      })
-      finish?.(true)
-      return reply
-    } catch (error) {
-      finish?.(false)
-      throw error
-    }
-  }
+  const shell = scopedShell(connectKey, endpoint, writes, checkAuthority, () => {
+    if (existingControlOnly(connectKey)) throw new Error('Cannot modify UITest during capture reconciliation')
+  })
   const forward = async (local: string, remote: string, check: () => void) => {
     let finish: ((confirmed: boolean) => void) | undefined
     let definitive = false
@@ -226,6 +233,7 @@ interface Entry {
 
 class UiTestTargetDrivers {
   private entry?: Entry
+  private restarting = false
   private retired = false
 
   constructor(
@@ -259,7 +267,23 @@ class UiTestTargetDrivers {
     return nativeVideo(this.service.endpoint, this.connectKey).available()
   }
 
+  async restartRetired(previous: ControlRecovery, valid: Valid, exited: () => void) {
+    const check = () => {
+      this.assertCurrent()
+      if (!valid() || this.entry) throw new Error('UITest recovery no longer exclusive')
+    }
+    check()
+    if (this.restarting) throw new Error('UITest recovery already running')
+    this.restarting = true
+    try {
+      return await this.service.restartRetired(this.connectKey, previous, check, exited)
+    } finally {
+      this.restarting = false
+    }
+  }
+
   async acquire(background = false, valid: Valid = always) {
+    if (this.restarting) throw new Error('UITest recovery in progress')
     const assertCurrent = () => this.assertCurrent()
     const assertUsable = () => {
       assertCurrent()
@@ -340,6 +364,15 @@ class UiTestServiceDrivers {
 
   assertCurrent() {
     if (!this.isCurrent()) throw new Error('HDC service changed during UITest operation')
+  }
+
+  async restartRetired(key: string, previous: ControlRecovery, check: () => void, exited: () => void) {
+    // No ordinary bootstrap or layout read can use this narrowly scoped shell.
+    // Block the replacement route until the outcome of each write is known.
+    const control = new ControlRecovery(scopedShell(key, this.endpoint, this.writes, check, check))
+    const video = nativeVideo(this.endpoint, key, check)
+    await control.restartRetired(previous, check, () => video.confirmSocketFree(), exited)
+    return control
   }
 
   bindTarget(connectKey: string) {

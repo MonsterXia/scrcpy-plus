@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from 'react'
 import { observer } from 'mobx-react-lite'
-import { t } from 'common/util'
 import useHapDrop from '../lib/useHapDrop'
-import Screencast from './components/Screencast'
+import Screencast, { ScreencastStatus } from './components/Screencast'
 import Toolbar from './components/Toolbar'
-import StatusCard from '../components/MirrorStatus'
 import statusStyles from '../components/MirrorStatus.module.scss'
 import styles from './components/Screencast.module.scss'
 import store from './store'
@@ -26,18 +24,15 @@ export default observer(function MirrorPage() {
     }
   }, [attempt])
 
-  if (store.disconnected) return <div className={`${styles.container} ${statusStyles.theme}`}>
-    <StatusCard title={t('plusSessionStopped')} description={t('plusConnectionWaiting')} busy setup={false} />
+  if (store.disconnected) return <div className={`${styles.container} ${statusStyles.theme}`} data-loading="true">
+    <ScreencastStatus disconnected />
   </div>
 
   return <>
     <Toolbar />
     {session && <Screencast key={session.target.key} session={session} />}
-    {store.failed && <div className={styles.container}>
-      <div className={styles.error} role="alert">
-        <p>{t('screencastStartFailed')}</p>
-        <button onClick={() => setAttempt(value => value + 1)}>{t('screencastRetry')}</button>
-      </div>
+    {store.failed && <div className={`${styles.container} ${statusStyles.theme}`} data-failed="true">
+      <ScreencastStatus onRetry={() => setAttempt(value => value + 1)} />
     </div>}
   </>
 })

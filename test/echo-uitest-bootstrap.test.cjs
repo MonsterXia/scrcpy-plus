@@ -334,6 +334,9 @@ for (const change of ['none', 'process', 'peer', 'inventory', 'route', 'service'
       },
       afterDispatch(command) {
         if (command === 'pidof uitest') return '123'
+        if (command === 'cat /proc/sys/kernel/random/boot_id && echo CONTROL_READ_COMPLETE') {
+          return 'a530d789-fba6-4849-b7d2-994aa387e984\nCONTROL_READ_COMPLETE'
+        }
         if (command === 'ps -ef && echo CONTROL_READ_COMPLETE') {
           return 'UID PID PPID C STIME TTY TIME CMD\nshell 123 1 0 00:00 ? 00:00:00 uitest start-daemon singleness\nCONTROL_READ_COMPLETE'
         }
@@ -693,5 +696,164 @@ for (const scenario of ['timeout', 'socket', 'gui', 'replacement', 'peer', 'hand
       assert.equal(stops.length, scenario === 'unconfirmed' ? 2 : lostBeforeClose ? 0 : 1)
     }
     assert.ok(!commands.some(command => command.includes('kill ') || command === launch))
+  })
+}
+
+for (const scenario of ['transient', 'wedged', 'timeout', 'new-pid', 'reused-pid', 'wrapper', 'reboot', 'unknown-boot',
+  'uptime', 'uptime-changed', 'uptime-invalid', 'uptime-unavailable', 'hidden-gui', 'failed-launch', 'channel-changed',
+  'healthy-reboot', 'healthy-unknown-boot', 'healthy-no-marker', 'healthy-partial-uptime',
+  'peer', 'native', 'extension', 'touch', 'new-window', 'route-lost',
+  'route-after-launch', 'lost-reset-reply', 'pid-still-present', 'still-wedged']) {
+  test('USB window retries the UITest handshake before a single guarded recovery: ' + scenario, { timeout: 8000 }, async t => {
+    const phone = { key, platform: 'harmony', transport: 'usb', name: 'Phone', model: 'Test', state: 'ready', connectionGeneration: 1 }
+    const next = { ...phone, connectionGeneration: 2 }
+    const requests = []
+    const restarts = command => command.endsWith(`\n${launch} && echo CONTROL_RESTARTED`)
+    let pid = '123', unplugged = false, connected = false, attempts = 0, renamed = false
+    const { h, commands } = await bootstrap(t, undefined, undefined, {
+      realControlRecovery: true,
+      confirmSocketFree: async () => scenario !== 'native',
+      async nativeStop() {
+        if (scenario !== 'channel-changed' || pid !== '456') return
+        // JPEG startup discards native preparation after verifying the daemon.
+        // A different process can now answer the same forwarded control port.
+        const { socket } = requests.at(-1)
+        const closed = once(socket, 'close')
+        socket.end()
+        await closed
+        pid = '789'
+        connected = false
+      },
+      rpc(api, reply, socket, id) {
+        requests.push({ api, socket, id, pid })
+        if (unplugged && api === 'Driver.create' && pid !== '456' && pid !== '789' && !scenario.startsWith('healthy-')) {
+          attempts++
+          if (scenario !== 'transient' || attempts === 1) {
+            if (scenario !== 'timeout') socket.end()
+            return true
+          }
+        }
+        if (api === 'getDisplaySize') {
+          if (pid === '456' && scenario === 'still-wedged') {
+            socket.end()
+            return true
+          }
+          connected = true
+        }
+      },
+      afterDispatch(command) {
+        if (command === 'pidof uitest') return pid
+        if (command === 'uptime -s && echo CONTROL_READ_COMPLETE') {
+          if (scenario === 'healthy-partial-uptime') return '2026-12-18 11:00:00'
+          if (!scenario.startsWith('uptime') || scenario === 'uptime-unavailable') return 'denied'
+          if (scenario === 'uptime-invalid') return '2026-02-30 00:00:00\nCONTROL_READ_COMPLETE'
+          if (unplugged && scenario === 'uptime-changed') return '2026-12-18 11:01:30\nCONTROL_READ_COMPLETE'
+          return (unplugged ? '2026-12-18 11:00:00' : '2026-12-18 10:59:59') + '\nCONTROL_READ_COMPLETE'
+        }
+        if (command === 'cat /proc/sys/kernel/random/boot_id && echo CONTROL_READ_COMPLETE') {
+          if (scenario.startsWith('uptime') || ['healthy-no-marker', 'healthy-partial-uptime'].includes(scenario)) return 'Permission denied'
+          if (unplugged && scenario.endsWith('unknown-boot')) return ''
+          return (unplugged && scenario.endsWith('reboot')
+            ? 'b6555af2-4cc8-46aa-bf15-ac9c19845550' : 'a530d789-fba6-4849-b7d2-994aa387e984') + '\nCONTROL_READ_COMPLETE'
+        }
+        if (command === 'ps -ef && echo CONTROL_READ_COMPLETE') {
+          if (pid === '456' && scenario === 'route-after-launch') h.trackerEvent('remove', key)
+          const wrapper = unplugged && scenario === 'wrapper' ? 'sh -c ' : ''
+          const cmd = renamed ? 'uitest --version' : wrapper + launch
+          const row = pid ? `shell ${pid} 1 0 00:00 ? 00:00:00 ${cmd}\n` : ''
+          const extension = unplugged && scenario === 'extension'
+            ? 'shell 789 1 0 00:00 ? 00:00:00 uitest start-daemon singleness --extension-name other.so\n' : ''
+          return 'UID PID PPID C STIME TTY TIME CMD\n' + row + extension + 'CONTROL_READ_COMPLETE'
+        }
+        if (command === `cat /proc/${pid}/stat`) {
+          const changed = pid === '456' || (unplugged && scenario === 'reused-pid')
+          return `${pid} (uitest) S ` + '0 '.repeat(18) + (changed ? '200' : '100')
+        }
+        if (command.startsWith('cat /proc/net/tcp')) {
+          if (scenario === 'route-lost' && command.includes('tcp6')) h.trackerEvent('remove', key)
+          const ours = connected ? '0: 00000000:1F4C 0100007F:AAAA 01\n' : ''
+          const peer = scenario === 'peer' ? '1: 00000000:1F4C 0100007F:BBBB 01\n' : ''
+          return 'sl local_address rem_address st\n' + (command.includes('tcp6') ? '' : ours + peer) + 'CONTROL_READ_COMPLETE'
+        }
+        if (command.includes('kill -9')) {
+          assert.equal(attempts, 2)
+          assert.match(command, /kill -9 123 && echo stopped/)
+          if (scenario === 'lost-reset-reply') return ''
+          if (scenario === 'pid-still-present') renamed = true
+          else pid = ''
+          return 'stopped'
+        }
+        if (restarts(command)) {
+          assert.equal(pid, '')
+          pid = '456'
+          if (scenario === 'failed-launch') return 'sh: uitest: not found'
+          return 'CONTROL_RESTARTED'
+        }
+      },
+    })
+    let gui = true
+    if (scenario === 'hidden-gui') h.setAutomationHooks(() => ({
+      hasGui: () => gui, closed: () => true, closeRequested() { gui = false; return true },
+    }))
+    h.show(phone)
+    const win = h.current()
+    const old = await h.invoke('getScreencastTarget', [])
+    await h.invoke('startCaptureScreen', [await h.create(), 0.5, 1, false])
+    await h.invoke('reportScreencastState', [old.documentGeneration, 'running'])
+    if (scenario === 'touch') await h.invoke('touchDown', [key, 10, 20])
+    const initial = requests.find(request => request.api === 'startCaptureScreen').socket
+    const closed = once(initial, 'close')
+    initial.end()
+    await closed
+    connected = false
+    unplugged = true
+    h.trackerEvent('remove', key)
+    h.reconcileConnection(key)
+    if (scenario === 'new-pid') pid = '321'
+    h.trackerEvent('add', key)
+    h.reconcileConnection(key, next)
+    h.reconcileConnection(key, next)
+    assert.equal(h.current(), win)
+    assert.notEqual((await h.invoke('getScreencastTarget', [])).documentGeneration, old.documentGeneration)
+    if (scenario === 'new-window') { win.destroy(); h.show(next) }
+    if (scenario === 'hidden-gui') win.close()
+
+    const session = await h.create()
+    const start = generation => h.invoke('startCaptureScreen', [session, 0.5, generation, false])
+    const capture = () => requests.filter(request => /CaptureScreen$/.test(request.api))
+    if (['transient', 'wedged', 'timeout', 'uptime'].includes(scenario)) {
+      await start(1)
+      assert.equal(attempts, 2)
+      assert.deepEqual(capture().map(({ api, pid }) => [api, pid]), scenario === 'transient'
+        ? [['startCaptureScreen', '123'], ['stopCaptureScreen', '123'], ['startCaptureScreen', '123']]
+        : [['startCaptureScreen', '123'], ['startCaptureScreen', '456']])
+      const { socket, id } = capture().at(-1)
+      socket.write(packet(id, Buffer.from([0xff, 0xd8, 0xff, 0xd9])))
+      await h.invoke('getDisplaySize', [key]) // Its reply follows the frame on the same socket.
+      assert.equal(h.deliveries.length, 1)
+      assert.equal(h.deliveries[0].win, win)
+      assert.deepEqual(h.deliveries[0].args.slice(0, 3), ['captureScreen', session, 1])
+      await h.closeCapture(win)
+    } else if (scenario === 'route-lost' || scenario === 'route-after-launch') {
+      await start(1) // The cancelled start settles without publishing a driver.
+      await assert.rejects(start(2), /no longer active/)
+      assert.equal(capture().length, 1)
+    } else if (scenario === 'channel-changed') {
+      await assert.rejects(start(1), /channel changed/)
+      assert.equal(pid, '789')
+      await assert.rejects(start(2))
+      await assert.rejects(start(3))
+      assert.deepEqual(capture().map(request => request.pid), ['123'])
+    } else {
+      for (let generation = 1; generation <= 3; generation++) await assert.rejects(start(generation))
+      if (scenario.startsWith('healthy-')) assert.equal(connected, true)
+      assert.equal(capture().length, 1)
+    }
+    const launches = ['wedged', 'timeout', 'still-wedged', 'route-after-launch', 'uptime', 'failed-launch', 'channel-changed'].includes(scenario) ? 1 : 0
+    const stops = ['lost-reset-reply', 'pid-still-present'].includes(scenario) ? 1 : launches
+    assert.equal(commands.filter(command => command.includes('kill ')).length, stops)
+    assert.equal(commands.filter(restarts).length, launches)
+    assert.ok(!commands.includes(launch))
+    assert.ok(!commands.some(command => /param set|mkdir|mv -f/.test(command)))
   })
 }

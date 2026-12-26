@@ -18,6 +18,184 @@ const processHeader = 'UID PID PPID C STIME TTY TIME CMD'
 const socketHeader = 'Num RefCount Protocol Flags Type St Inode Path'
 const remote = 'localabstract:scrcpy_grpc_socket'
 
+const phone = { key, platform: 'harmony', name: 'Phone', transport: 'usb', connectionGeneration: 1, state: 'ready' }
+const flush = () => new Promise(resolve => setImmediate(resolve))
+
+// Exercise the window, device queue and driver without a device or a TCP server.
+// As in the real driver pool, each USB lifetime owns a different control channel.
+async function disconnectCapture(t, mode = 'jpeg', onStreamClose) {
+  const state = { channel: {}, events: [], retired: false }
+  const h = screencastMain(async (_group, api) => {
+    if (state.retired) {
+      state.events.push('old ' + api)
+      if (mode === 'lost-reply') {
+        state.channel = null
+        throw Object.assign(new Error('socket closed'), { code: 'UITEST_TRANSPORT' })
+      }
+      throw new Error('device refused stop')
+    }
+    return { sessionId: 1 }
+  })
+  const old = h.driver
+  old.controlRecovery = {}
+  old.canRecoverJpeg = () => state.retired
+  Object.defineProperty(old, 'controlConnectionIdentity', { get: () => state.channel })
+  old.nativeVideo = {
+    async recoverOrphans() {},
+    async start() { return true },
+    async stop(_check, bind) {
+      if (!state.retired) return
+      if (!state.streamClosed) {
+        state.streamClosed = true
+        state.events.push('close stream')
+        await onStreamClose?.()
+      }
+      if (mode.endsWith('native-error')) throw new Error('unconfirmed process')
+      bind().assertCurrent()
+      state.events.push('native inventory')
+    },
+  }
+  h.show(phone)
+  const win = h.current()
+  t.after(() => win.destroy())
+  const id = await h.create()
+  await h.invoke('startCaptureScreen', [id, 0.5, 1, mode.startsWith('native')])
+  if (mode.startsWith('promotion')) assert.equal(await h.invoke('retryCaptureVideo', [id, 1, 1]), true)
+  const lease = await h.trustedInput(win, key, async (_key, _signal, owned) => owned)
+  state.retired = true
+  if (mode !== 'lost-reply' && !mode.endsWith('refused')) state.channel = null
+  h.trackerEvent('remove', key)
+  h.reconcileConnection(key)
+  await flush()
+  assert.equal(lease.scope.active, false)
+  assert.equal(await h.stopSession(id), 'obsolete')
+  assert.equal(h.listSessions()[0].state, 'waiting')
+
+  const reconnect = async () => {
+    const current = h.addDriver(key, async (_group, api) => {
+      state.events.push(api)
+      if (api === 'stopCaptureScreen') await state.onStop?.()
+      return { sessionId: 2 }
+    })
+    Object.defineProperty(current, 'controlConnectionIdentity', { value: {} })
+    Object.defineProperty(current, 'controlUsers', { value: 1 })
+    current.controlRecovery = {
+      async verifyCaptureOwner(previous) {
+        assert.equal(previous, old.controlRecovery)
+        state.events.push('verify owner')
+        if (state.foreign) throw new Error('ownership unconfirmed')
+      },
+    }
+    current.nativeVideo = {
+      async confirmSocketFree() { state.events.push('verify native'); return true },
+      async stop() {},
+    }
+    const target = { ...phone, connectionGeneration: 2 }
+    h.trackerEvent('add', key)
+    h.reconcileConnection(key, target)
+    h.reconcileConnection(key, target)
+    return h.create()
+  }
+  return { h, win, old, lease, state, reconnect }
+}
+
+for (const mode of ['jpeg', 'lost-reply']) {
+  test('USB retirement keeps the old JPEG lease until a verified stop is acknowledged: ' + mode, async t => {
+    const { h, old, lease, state, reconnect } = await disconnectCapture(t, mode)
+    assert.deepEqual(h.errors, [])
+    assert.equal(lease.awaitingReconnect, true)
+    assert.equal(old.retiredJpegOwner, old.controlRecovery)
+    assert.deepEqual(state.events, mode === 'lost-reply' ? ['old stopCaptureScreen'] : [])
+    const next = await reconnect()
+    const sent = Promise.withResolvers()
+    const reply = Promise.withResolvers()
+    state.onStop = () => { sent.resolve(); return reply.promise }
+    const starting = h.invoke('startCaptureScreen', [next, 0.5, 1, false])
+    await sent.promise
+    assert.deepEqual(state.events.slice(-3), ['verify native', 'verify owner', 'stopCaptureScreen'])
+    assert.equal(lease.retiring.has(lease), true)
+    reply.resolve()
+    await starting
+    assert.equal(state.events.at(-1), 'startCaptureScreen')
+    assert.equal(lease.retiring.has(lease), false)
+    assert.ok(!lease.awaitingReconnect)
+    assert.equal(old.retiredJpegOwner, undefined)
+    await h.stopSession(next)
+    assert.deepEqual(h.errors, [])
+  })
+}
+
+test('a different control owner cannot stop or inherit a pending USB capture', async t => {
+  const { h, state, lease, reconnect } = await disconnectCapture(t)
+  state.foreign = true
+  const next = await reconnect()
+  await assert.rejects(h.invoke('startCaptureScreen', [next, 0.5, 1, false]), /ownership unconfirmed/)
+  assert.deepEqual(state.events, ['verify native', 'verify owner'])
+  assert.equal(lease.retiring.has(lease), true)
+  await assert.rejects(h.shutdown(), /cleanup unconfirmed/)
+})
+
+test('USB retirement closes the old native stream but defers HDC inventory until the replacement', async t => {
+  const { h, state, lease, old, reconnect } = await disconnectCapture(t, 'native')
+  assert.deepEqual(state.events, ['close stream'])
+  assert.equal(lease.awaitingReconnect, true)
+  assert.equal(old.retiredJpegOwner, undefined)
+  assert.deepEqual(h.errors, [])
+  const next = await reconnect()
+  await h.invoke('startCaptureScreen', [next, 0.5, 1, false])
+  assert.deepEqual(state.events.slice(-2), ['native inventory', 'startCaptureScreen'])
+  assert.equal(lease.retiring.has(lease), false)
+  await h.stopSession(next)
+})
+
+test('a GUI close during USB retirement still checks native cleanup after stream close', async t => {
+  const finish = Promise.withResolvers()
+  const { h, state, lease } = await disconnectCapture(t, 'native', () => finish.promise)
+  assert.deepEqual(state.events, ['close stream'])
+  h.close()
+  finish.resolve()
+  await flush()
+  assert.deepEqual(state.events, ['close stream', 'native inventory'])
+  assert.equal(lease.retiring.has(lease), false)
+  assert.deepEqual(h.errors, [])
+})
+
+test('USB retirement during promotion requires native and JPEG confirmation before restart', async t => {
+  const { h, state, lease, old, reconnect } = await disconnectCapture(t, 'promotion')
+  assert.deepEqual(state.events, ['close stream'])
+  assert.equal(lease.awaitingReconnect, true)
+  assert.equal(old.retiredJpegOwner, undefined, 'native cleanup still outstanding')
+  assert.deepEqual(h.errors, [])
+  const next = await reconnect()
+  await h.invoke('startCaptureScreen', [next, 0.5, 1, false])
+  assert.deepEqual(state.events.slice(-5), [
+    'native inventory', 'verify native', 'verify owner', 'stopCaptureScreen', 'startCaptureScreen',
+  ])
+  await h.stopSession(next)
+})
+
+for (const mode of ['refused', 'native-error', 'promotion-refused', 'promotion-native-error']) {
+  test('a failed stop during USB retirement still reports a cleanup error: ' + mode, async t => {
+    const { h, lease } = await disconnectCapture(t, mode)
+    assert.equal(h.errors.length, 1)
+    assert.match(h.errors[0][0], /device stop is unconfirmed/)
+    assert.equal(lease.retiring.has(lease), true)
+    assert.ok(!lease.awaitingReconnect)
+  })
+}
+
+test('closing while waiting for USB reports an unconfirmed JPEG stop and shutdown still rejects', async t => {
+  const { h, win, lease } = await disconnectCapture(t)
+  assert.deepEqual(h.errors, [])
+  await assert.rejects(h.closeCapture(win), /stop unconfirmed/)
+  h.close()
+  await flush()
+  assert.equal(h.errors.length, 1)
+  assert.match(h.errors[0][0], /device stop is unconfirmed/)
+  await assert.rejects(h.shutdown(), /cleanup unconfirmed/)
+  assert.equal(lease.retiring.has(lease), true)
+})
+
 async function fixture(t, warmup = false, boot = originalBoot) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'uitest-native-retirement-'))
   t.after(() => rm(directory, { recursive: true, force: true }))

@@ -1036,3 +1036,54 @@ test('a JPEG write already awaiting its reply is stopped when its scope closes',
   assert.deepEqual(calls, ['getDisplaySize', 'startCaptureScreen', 'stopCaptureScreen'])
   assert.equal(nativeStarts, 0)
 })
+
+test('an early JPEG preview cannot authorize ordinary control recovery during USB resume', async () => {
+  const key = 'synthetic-target'
+  const phone = { key, name: 'Phone', platform: 'harmony', transport: 'usb', state: 'ready', connectionGeneration: 1 }
+  const h = screencastMain()
+  h.show(phone)
+  const win = h.current()
+  const old = await h.invoke('getScreencastTarget', [])
+  await h.startSession(await h.create())
+  await h.invoke('reportScreencastState', [old.documentGeneration, 'running'])
+
+  h.trackerEvent('remove', key)
+  h.reconcileConnection(key)
+  h.trackerEvent('add', key)
+  const next = { ...phone, connectionGeneration: 2 }
+  h.reconcileConnection(key, next)
+  h.reconcileConnection(key, next)
+  const { documentGeneration } = await h.invoke('getScreencastTarget', [])
+  assert.notEqual(documentGeneration, old.documentGeneration)
+  assert.equal(h.current(), win)
+
+  let stops = 0, resets = 0, orphanChecks = 0
+  const driver = h.addDriver(key, async (_group, api) => {
+    if (api === 'stopCaptureScreen' && ++stops === 1) {
+      throw Object.assign(new Error('JPEG stop reply lost'), { code: 'UITEST_TRANSPORT' })
+    }
+    return { sessionId: 'preview' }
+  })
+  driver.controlRecovery = {}
+  driver.recoverControl = async () => { resets++ }
+  driver.nativeVideo = {
+    async recoverOrphans() { orphanChecks++ },
+    async start() {
+      // The renderer reports its first paint before the native handoff settles.
+      driver.emit('message', 'preview', Buffer.from([1]))
+      await h.invoke('reportScreencastState', [documentGeneration, 'running'])
+      return true
+    },
+    async stop() {},
+  }
+
+  const session = await h.create()
+  await assert.rejects(h.startSession(session), /JPEG stop reply lost/)
+  assert.equal(h.deliveries.length, 1)
+  assert.equal(stops, 2, 'cleanup confirmed a second JPEG stop')
+  assert.equal(resets, 0, 'the preview must not permit a second daemon reset')
+  await h.invoke('reportScreencastState', [documentGeneration, 'starting'])
+  await h.startSession(session, 0.5, 2)
+  assert.equal(orphanChecks, 0, 'automatic retries must not reclaim another native session')
+  await h.stopSession(session)
+})
