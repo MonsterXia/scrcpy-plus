@@ -412,7 +412,7 @@ export class IosMirror {
         if (receivedAt - gesture.points[0].at > 10000 || gesture.points.length >= 640) { this.gesture = undefined; throw new Error('iOS gesture too long') }
         const previous = gesture.points[gesture.points.length - 1]
         if (previous.x !== input.x || previous.y !== input.y) gesture.points.push({ x: input.x, y: input.y, at: receivedAt })
-        if (input.action !== 'up') return
+        if (input.action !== 'up') { accepted?.(); return }
         this.gesture = undefined
         await this.validateTouchGeometry(gesture.geometry, signal, guard)
         await this.write('/mobilerun/actions?scale=1', this.actions(gesture.geometry, gesture.points, receivedAt), signal, guard)

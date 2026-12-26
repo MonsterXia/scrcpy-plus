@@ -69,7 +69,7 @@ export function reportSource(event: IpcMainInvokeEvent): ReportSource {
   const entry = activeDocument(event, true)
   const { target, documentGeneration } = entry
   return {
-    connected: () => entry.ready && !entry.reconnect && entry.state === 'running' &&
+    connected: () => (entry.observer?.hasGui?.() ?? entry.gui) && entry.ready && !entry.reconnect && entry.state === 'running' &&
       entry.documentGeneration === documentGeneration && entry.target === target,
     target,
   }
@@ -269,6 +269,7 @@ export function showWin(target: ITarget, gui = true) {
     release = undefined
   }
   win.on('close', event => {
+    reportActions.stop(document)
     if (!closingForUpdate && entry.observer?.closeRequested()) {
       event.preventDefault()
       return
@@ -277,6 +278,7 @@ export function showWin(target: ITarget, gui = true) {
     win.destroy()
   })
   win.on('closed', () => {
+    reportActions.stop(document)
     clearTimeout(entry.reconnect?.expiry)
     detach()
     devices.delete(details.key)

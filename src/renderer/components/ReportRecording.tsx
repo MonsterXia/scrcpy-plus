@@ -7,9 +7,15 @@ import { t } from 'common/util'
 import Style from './ProblemReport.module.scss'
 
 export default observer(function ReportRecording() {
+  const [host, setHost] = useState(() => document.fullscreenElement ?? document.body)
   const [enabled, setEnabled] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const update = () => setHost(document.fullscreenElement ?? document.body)
+    document.addEventListener('fullscreenchange', update)
+    return () => document.removeEventListener('fullscreenchange', update)
+  }, [])
   useEffect(() => main.on('reportRecordingStopped', () => setEnabled(false)), [])
   async function toggle() {
     setBusy(true)
@@ -24,6 +30,6 @@ export default observer(function ReportRecording() {
     <ToolbarIcon icon={enabled ? 'pause' : 'list'} title={t(enabled ? 'reportStop' : 'reportStart')}
       pressed={enabled} disabled={busy} onClick={toggle} />
     {failed && <span role="alert">{t('reportDisconnected')}</span>}
-    {enabled && createPortal(<span className={Style.recording} role="status">{t('reportRecording')}</span>, document.body)}
+    {enabled && createPortal(<span className={Style.recording} role="status">{t('reportRecording')}</span>, host)}
   </>
 })

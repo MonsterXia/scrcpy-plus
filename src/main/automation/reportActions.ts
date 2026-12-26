@@ -8,8 +8,7 @@ type Point = { x: number; y: number }
 interface Session extends ReportHistory {
   started: number
   current: () => boolean
-  down?: Point
-  last?: Point
+  gesture?: { from: Point; last: Point; pending: number }
 }
 
 const sessions = new WeakMap<WebContents, Session>()
@@ -57,20 +56,26 @@ function entry(sender: WebContents, kind: ReportAction['kind'], geometry?: numbe
 
 function touch(sender: WebContents, phase: 'down' | 'move' | 'up' | 'cancel', x: number, y: number, releaseLast = false) {
   const session = active(sender)
-  if (!session || (phase === 'move' && !releaseLast)) return
+  if (!session) return
   const point = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 1000) / 10
   const position = { x: point(x), y: point(y) }
+  // Capture the gesture on submission. A rejected, dropped or still pending
+  // move must prevent even a successful cleanup release from confirming it.
+  if (phase === 'down') session.gesture = { from: position, last: position, pending: 0 }
+  const gesture = session.gesture
+  if (phase === 'up' || phase === 'cancel') session.gesture = undefined
+  if (gesture && (phase === 'down' || phase === 'move')) gesture.pending++
   return () => {
-    if (session !== active(sender)) return
-    if (phase === 'move') {
-      if (session.down) session.last = position
+    if (!gesture || session !== active(sender) || phase === 'cancel') return
+    if (phase !== 'up') {
+      gesture.pending--
+      if (releaseLast) gesture.last = position
       return
     }
-    const from = session.down
+    const { from, pending } = gesture
     // Android releases the last injected position, regardless of the UI's up coordinates.
-    const to = releaseLast && session.last ? session.last : position
-    session.last = session.down = phase === 'down' ? position : undefined
-    if (phase !== 'up' || !from || ![from.x, from.y, to.x, to.y].every(Number.isFinite)) return
+    const to = releaseLast ? gesture.last : position
+    if (pending || ![from.x, from.y, to.x, to.y].every(Number.isFinite)) return
     if (from.x === to.x && from.y === to.y) entry(sender, 'tap', [from.x, from.y])?.()
     else entry(sender, 'swipe', [from.x, from.y, to.x, to.y])?.()
   }

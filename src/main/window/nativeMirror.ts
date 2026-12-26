@@ -196,6 +196,7 @@ class NativeMirrors {
       recordingEpoch: () => session.backend instanceof AndroidMirror ? session.backend.recordingEpoch : undefined,
     })
     win.on('close', event => {
+      reportActions.stop(contents)
       void session.audio?.stop()
       void session.recording?.stop('closed')
       if (!closingForUpdate && session.automation?.closeRequested()) event.preventDefault()
@@ -419,6 +420,7 @@ class NativeMirrors {
   stop(id: string, reason: 'force' | 'gui' = 'force'): Promise<void> {
     const session = this.sessions.get(id)
     if (!session) return Promise.resolve()
+    reportActions.stop(session.contents)
     const audio = session.audio?.stop()
     const saved = session.recording?.stop('closed')
     if (reason === 'gui' && session.automation?.closeRequested()) return Promise.all([audio, saved]).then(() => {})
@@ -427,7 +429,6 @@ class NativeMirrors {
     session.firstOpen.resolve()
     const wasReady = session.ready
     session.automation?.state('stopping')
-    reportActions.stop(session.contents)
     session.info.state = 'stopping'; session.ready = false; session.gate.reset()
     session.stopping = (async () => {
       try {
@@ -510,7 +511,7 @@ class NativeMirrors {
     const session = this.owner(event)
     const { backend, target } = session
     return {
-      connected: () => !!backend && session.backend === backend && session.ready &&
+      connected: () => session.automation?.hasGui?.() !== false && !!backend && session.backend === backend && session.ready &&
         !session.stopping && session.info.state === 'running',
       target, backend,
     }
@@ -708,13 +709,13 @@ class NativeMirrors {
       const backend = session.backend
       if (!(backend instanceof AndroidMirror) && !(backend instanceof IosMirror)) throw new Error('Control unsupported')
       if (session.info.quality && session.info.state !== 'running') throw Error('Android painted frame unavailable')
+      const confirmed = reportActions.native(event.sender, input, !(backend instanceof IosMirror))
       const normalized = input.type === 'touch' && input.action === 'cancel' && backend instanceof AndroidMirror && !(backend instanceof IosMirror) ? { ...input, action: 'up' as const } : input
       if (!(backend instanceof IosMirror) && (normalized.type === 'scroll' ||
           (normalized.type === 'touch' && normalized.action !== 'up')) && !input.display?.geometryEpoch) {
         throw new Error('Android painted frame unavailable')
       }
       const revision = presentedIosRevision(session)
-      const confirmed = reportActions.native(event.sender, input, !(backend instanceof IosMirror))
       const run = async () => {
         if (backend instanceof IosMirror) {
           if (backend !== session.backend || session.stopping) return

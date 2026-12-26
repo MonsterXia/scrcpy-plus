@@ -555,7 +555,20 @@ test('recording dialogs are scoped to the owning view and cannot outlive capture
   const request = record('start')
   await assert.rejects(record('start'), /busy/)
   assert.equal(selected, win.mirrorHost)
+  const sender = win.mirrorView.webContents
+  const source = f.nativeMirrors.reportSource({ sender, senderFrame: sender.mainFrame })
+  assert.ok(f.reportActions.start(sender, source.connected))
+  const token = f.reportActions.snapshot(sender).token
   await f.nativeMirrors.stop(f.nativeMirrors.list()[0].id, 'gui')
+  assert.equal(f.reportActions.valid(sender, token), false)
+  assert.equal(f.reportActions.start(sender, source.connected), false)
+  retained = false
+  assert.equal(f.reportActions.snapshot(sender), undefined)
+  assert.ok(f.reportActions.start(sender, source.connected))
+  win.emit('close', { preventDefault() {} })
+  retained = false
+  assert.equal(f.reportActions.snapshot(sender), undefined)
+  retained = true
   picker.resolve({ filePath: 'never-open.mkv' })
   await request
   await assert.rejects(record('start'), /unavailable/)

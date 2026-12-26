@@ -103,6 +103,20 @@ try {
     if (target === first) {
       await page.getByRole('button', { name: labels.reportStart }).click()
       await page.getByText(labels.reportRecording, { exact: true }).waitFor()
+      // Simulate the HTML fullscreen top layer without raising a native window.
+      await page.evaluate(() => {
+        const host = document.querySelector('canvas').parentElement
+        Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: host })
+        document.dispatchEvent(new Event('fullscreenchange'))
+      })
+      const status = page.locator('canvas').locator('..').getByText(labels.reportRecording, { exact: true })
+      await status.waitFor({ timeout: 5000 })
+      await page.evaluate(() => {
+        delete document.fullscreenElement
+        document.dispatchEvent(new Event('fullscreenchange'))
+      })
+      await status.waitFor({ state: 'detached', timeout: 5000 })
+      await page.getByText(labels.reportRecording, { exact: true }).waitFor({ timeout: 5000 })
       await app.evaluate((_, ids) => global.mirrorFixture.actions(...ids), [first.id, second.id])
     }
     await page.getByRole('button', { name: labels.reportTitle }).click()
