@@ -3,51 +3,12 @@ import { useEffect, useState } from 'react'
 import type { FailureImage, WorkflowRunInfo } from 'common/automation/desktopWorkflow'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
-import type { StepReport, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
+import type { WorkflowReport, WorkflowStep } from 'common/automation/workflow'
 import { isAssertion, skippedAssertions, workflowVerdict } from 'common/automation/workflowVerdict'
 import { copyText } from 'share/renderer/lib/clipboard'
-import { actionNames } from './WorkflowSteps'
+import { actionNames, reason, verdictLabel } from 'common/automation/workflowLabels'
+import { WorkflowExport } from './WorkflowExport'
 import Style from './AutomationPanel.module.scss'
-
-export function verdictLabel(verdict: ReturnType<typeof workflowVerdict>) {
-  return {
-    unknown: t('flowUnknown'),
-    completed: t('flowLostScreen'),
-    cancelled: t('flowCancelled'),
-    assertionFailed: t('flowAssertionFailed'),
-    failed: t('flowFailed'),
-    executed: t('flowUnverified'),
-    verified: t('flowVerified'),
-  }[verdict]
-}
-
-export function reason(step: StepReport) {
-  if (step.ok) return t(isAssertion(step) ? 'flowPassed' : 'flowExecuted')
-  if (step.outcome === 'unknown' || step.code === 'OUTCOME_UNKNOWN') return t('flowUncertain')
-  if (step.outcome === 'completed') return t('flowAfterAction')
-  switch (step.code) {
-    case 'ASSERTION_FAILED':
-      return t('flowAssertion')
-    case 'AMBIGUOUS_TARGET':
-      return t('flowAmbiguous')
-    case 'SCREEN_CHANGED':
-      return t('flowOrientation')
-    case 'NOT_FOUND':
-      return t('flowMissing')
-    case 'TIMEOUT':
-      return t('flowTimeout')
-    case 'CANCELLED':
-      return t('flowInterrupted')
-    case 'BUSY':
-      return t('flowBusy')
-    case 'UNSUPPORTED':
-      return t('flowUnsupported')
-    case 'INVALID_ARGUMENT':
-      return t('flowRunError')
-    default:
-      return t('flowUnavailable')
-  }
-}
 
 const FailureDetails = observer(function FailureDetails({
   step,
@@ -118,6 +79,7 @@ export const WorkflowResults = observer(function WorkflowResults({
         >
           {t('flowExport')}
         </button>
+        {runInfo && <WorkflowExport runId={runInfo.id} />}
       </div>
       {runInfo && (
         <p>

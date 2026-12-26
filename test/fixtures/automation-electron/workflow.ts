@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Temporary desktop verification package only. Use the production workflow
 // engine with synthetic device I/O, never the host's USB or HDC devices.
-import { BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
+import { readFile } from 'node:fs/promises'
 import * as path from 'node:path'
 import { PNG } from 'pngjs'
+import { i18n, resolveLocale } from '../../../src/share/common/i18n'
 import { DesktopWorkflow } from '../../../src/main/automation/desktopWorkflow'
+import { saveWorkflowReport } from '../../../src/main/automation/saveWorkflowReport'
 import { mirrorRecording } from '../../../src/main/automation/mirrorRecording'
 import type { ITarget, NativeMirrorInput } from '../../../src/common/types'
 
@@ -155,7 +158,16 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
       if (['save', 'list', 'delete'].includes(value.command)) return original(event, value)
       // Keep the real main-document owner check for every simulated request.
       await original(event, { command: 'status' })
-      return runner.handle(value)
+      if (value.command === 'preview-report') {
+        // The simulated runner is bundled separately from the main process
+        // and has its own locale. Read the same temporary profile preference.
+        const file = path.join(scratch, 'profile', 'data', 'settings.json')
+        const settings = JSON.parse(await readFile(file, 'utf8').catch(() => '{}'))
+        i18n.locale(resolveLocale(settings.language) ?? resolveLocale(app.getLocale()) ?? 'en-US')
+      }
+      return runner.handle(value, (html) => saveWorkflowReport(event.sender, html, () => {
+        if (event.senderFrame !== event.sender.mainFrame) throw Error('Not the main document')
+      }))
     },
   }
 }

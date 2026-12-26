@@ -9,6 +9,7 @@ export interface SavedWorkflow {
 }
 export const maxSaved = 30
 export type WorkflowCommand =
+  | { command: 'preview-report' | 'save-report'; runId: number }
   | { command: 'status' | 'list' | 'finish' | 'discard' | 'cancel' }
   | { command: 'record'; device: string; capacity?: number }
   | ({ command: 'save'; replace?: boolean } & SavedWorkflow)
@@ -44,6 +45,8 @@ export interface TapSuggestion {
   role: string
 }
 export interface WorkflowResponse {
+  preview?: ReportPreview
+  exportStatus?: 'saved' | 'cancelled' | 'failed'
   runInfo?: WorkflowRunInfo
   error?: ErrorCode
   recording?: RecordingStatus
@@ -62,6 +65,19 @@ export interface WorkflowCheckpoint {
   runId: number
   index: number
   frames: { device: string; shot: ComparisonFrame | { status: 'missed' | 'failed' } }[]
+}
+export interface ReportPreview {
+  language: string
+  title: string
+  summary: string
+  run: string
+  devices: {
+    name: string
+    verdict: string
+    time: string
+    steps: { action: string; result: string; time: string; ok: boolean }[]
+    notes: string[]
+  }[]
 }
 export interface WorkflowRunInfo {
   id: number
