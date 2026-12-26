@@ -17,6 +17,7 @@ interface Details extends IModalProps {
   busy: boolean
   suspended?: boolean
   onAction: (action: BundleAction) => void
+  favorite?: { active: boolean; disabled: boolean; toggle: () => void }
   returnFocus?: HTMLElement | null
   restoreFocus?: () => void
 }
@@ -49,6 +50,9 @@ export default observer(function BundleInfoModal(props: Details) {
         if (currentTarget.getAttribute('src') !== fallback) currentTarget.src = fallback
       }} />
       <div><h3>{info.label}</h3>{info.versionName}</div>
+      {props.favorite && <button type="button" className={Style.favorite}
+        aria-pressed={props.favorite.active} disabled={props.busy || props.favorite.disabled}
+        onClick={props.favorite.toggle}>{t(props.favorite.active ? 'appFavoriteRemove' : 'appFavoriteAdd')}</button>}
     </header>
     <dl className={Style.fields}>
       {values.map(([name, value]) => {

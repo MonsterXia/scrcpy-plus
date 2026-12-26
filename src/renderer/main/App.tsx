@@ -88,7 +88,7 @@ const DeviceArea = observer(function DeviceArea() {
   if (overviewTarget?.platform === 'ios') {
     if (!isToolPage(panel)) return null
     return (
-      <Panel key={overviewTarget.key + '/' + panel} id={panel === 'files' ? 'shell' : panel} active>
+      <Panel key={JSON.stringify([overviewTarget.key, overviewTarget.connectionGeneration, panel])} id={panel === 'files' ? 'shell' : panel} active>
         <IosTool device={overviewTarget} page={panel} />
       </Panel>
     )

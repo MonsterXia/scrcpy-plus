@@ -21,7 +21,7 @@ try {
   const label = '<Notes> A&B 应用程序 Long label'
   await app.evaluate(({ ipcMain, BrowserWindow }, { label, preload, html }) => {
     globalThis.fixture = { language:'en-US', theme:'light', opens:[], menu:[] }
-    const target = { key:'icons-test', name:'Icons fixture', platform:'harmony', state:'ready' }
+    const target = { key:'icons-test', name:'Icons fixture', platform:'harmony', state:'ready', connectionGeneration:7 }
     const ids = Array.from({length:120}, (_,i) => 'io.example.app.' + i)
     const settings = { panel:'application' }
     const handlers = {
@@ -29,7 +29,7 @@ try {
       getSettingsStore: () => undefined, getMainStore: key => settings[key],
       setMainStore: (key,value) => { settings[key] = value },
       getDevices: () => ({targets:[target], errors:[]}), setMemStore: () => {},
-      getBundles: () => ids, getBundleInfos: (_key,names) => names.map(bundleName => ({
+      getBundles: () => ({ names:ids, scope:{connectionGeneration:7} }), getBundleInfos: (_key,names) => names.map(bundleName => ({
         bundleName, label: bundleName === ids[0] ? label : 'App ' + bundleName.split('.').pop(),
         icon:'', versionName:'1', system:false, mainAbility:'EntryAbility', releaseType:'Release',
       })),
@@ -82,9 +82,31 @@ try {
       await page.keyboard.press('Enter')
       const drawer = page.getByRole('dialog')
       await drawer.getByText(label,{exact:true}).first().waitFor()
+      await drawer.getByRole('button',{name:dict.appFavoriteAdd}).click()
+      await drawer.getByRole('button',{name:dict.appFavoriteRemove}).waitFor()
       await page.keyboard.press('Escape')
       await page.waitForFunction(() => document.activeElement.dataset.applicationItem === 'io.example.app.0')
+      const favorite = panel.locator('[data-favorite-launch="io.example.app.0"]')
+      await favorite.click()
+      await page.waitForFunction(() => !document.querySelector('[data-favorite-launch]').disabled)
+      const launch = ['icons-test','io.example.app.0','EntryAbility',{connectionGeneration:7}]
+      assert.deepEqual(await app.evaluate(() => fixture.opens), [launch])
+      const image = await app.evaluate(async ({ BrowserWindow }) => {
+        const frame = await BrowserWindow.getAllWindows()[0].webContents.capturePage()
+        return frame.toPNG().toString('base64')
+      })
+      await writeFile(path.join(dir, language + '-' + theme + '-favorites.png'), Buffer.from(image, 'base64'))
+      await panel.locator('[data-favorite-remove="io.example.app.0"]').click()
+      await favorite.waitFor({state:'detached'})
       await name.click({position:{x:10,y:Math.floor(labelStyle.height - 3)}})
+      // The first click selects the icon. Opening details is an explicit action.
+      const pin = panel.locator('[data-action=pin]')
+      await pin.click()
+      await favorite.waitFor()
+      assert.equal(await pin.getAttribute('aria-pressed'), 'true')
+      await pin.click()
+      await favorite.waitFor({state:'detached'})
+      await panel.locator('[data-action=info]').click()
       await drawer.waitFor()
       await page.keyboard.press('Escape')
       await name.click({button:'right'})
@@ -98,7 +120,7 @@ try {
       await page.keyboard.press('Escape')
       await name.dblclick()
       await page.waitForTimeout(300)
-      assert.deepEqual(await app.evaluate(() => fixture.opens),[['icons-test','io.example.app.0','EntryAbility']])
+      assert.deepEqual(await app.evaluate(() => fixture.opens),[launch,launch])
       assert.equal(await drawer.count(),0)
       await panel.locator('[data-application-item="io.example.app.119"]').scrollIntoViewIfNeeded()
       assert.ok(await list.evaluate(el => el.scrollTop > 0))
@@ -111,7 +133,7 @@ try {
       await list.waitFor({state:'detached'})
       await panel.locator('[data-action=grid-view]').click()
       await name.waitFor()
-      console.log(language,theme,'120 icons, fallback image, label/title, keyboard/drawer focus, menu callback, double click, scroll, filter, remount')
+      console.log(language,theme,'120 icons, fallback image, label/title, keyboard/drawer focus, add/launch/remove favorite, menu callback, double click, scroll, filter, remount')
     }
     assert.notEqual(colors[0],colors[1])
   }
