@@ -23,6 +23,7 @@ const registration = new AsyncLocalStorage<{
 }>()
 
 export class CaptureScope {
+  readonly video = { jpegFallback: false }
   private readonly abort = new AbortController()
   readonly signal = this.abort.signal
   active = true
@@ -199,6 +200,7 @@ export class CaptureUiDriver extends UiDriver {
         return
       }
       this.nativeActive = false
+      scope.video.jpegFallback = true
       console.error('Native video unavailable; using JPEG compatibility capture')
       await this.discardNativePreparation()
       if (previewError) throw previewError
@@ -241,6 +243,7 @@ export class CaptureUiDriver extends UiDriver {
       const started = await promotion.task.catch(() => false)
       if (commit && started && scope.active && this.capture?.scope === scope) {
         this.capture.videoReceived = true
+        scope.video.jpegFallback = false
         await this.stopJpegCapture()
       } else {
         promotion.active = false

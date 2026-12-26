@@ -34,7 +34,7 @@ interface BundleDump {
   }
 }
 
-function parseBundleDump(output: string, bundleName: string) {
+export function parseBundleDump(output: string, bundleName: string) {
   const text = output.trim()
   const headerEnd = text.indexOf('\n')
   const hasHeader = headerEnd >= 0 && text.slice(0, headerEnd).trim() === bundleName + ':'

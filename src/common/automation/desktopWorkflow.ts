@@ -20,6 +20,7 @@ export type WorkflowCommand =
       parallelism: number
       captureFailures?: boolean
       checkpoint?: number
+      retryOf?: number
       variables: Record<string, string>
     }
 
@@ -36,6 +37,7 @@ export interface RunStatus {
   cancelling: boolean
 }
 export interface WorkflowResponse {
+  runInfo?: WorkflowRunInfo
   error?: ErrorCode
   recording?: RecordingStatus
   captured?: { skipped: number; script: Workflow }
@@ -50,9 +52,14 @@ export interface WorkflowResponse {
 export type ReadCheckpoint = (id: string, context: AutomationContext) =>
   Promise<{ metadata: FrameMetadata; png: Uint8Array }>
 export interface WorkflowCheckpoint {
-  runId: string
+  runId: number
   index: number
   frames: { device: string; shot: ComparisonFrame | { status: 'missed' | 'failed' } }[]
+}
+export interface WorkflowRunInfo {
+  id: number
+  retryOf?: number
+  eligible: { device: string; identity: string }[]
 }
 export interface FailureImage {
   device: string

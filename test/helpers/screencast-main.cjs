@@ -323,6 +323,7 @@ exports.screencastMain = function (
     isCaptureDocument: windowModule.isCaptureDocument,
     show: (target = { key: 'synthetic-target', name: 'Synthetic', ohosVersion: '', sdkVersion: '' }, gui = true) => windowModule.showWin(target, gui),
     listSessions: windowModule.listSessions,
+    diagnose: windowModule.diagnoseCapture,
     reconcileConnection: windowModule.reconcileConnection,
     changeServer(port) {
       windowModule.changeServer(port)

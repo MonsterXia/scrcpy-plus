@@ -49,6 +49,7 @@ export default observer(function App() {
   const iosUsb = info?.target.platform === 'ios' && info.target.transport === 'usb'
   const interactive = android || iosUsb
   const display = useRef<NativeMirrorInput['display']>(undefined)
+  const reportFrame = () => display.current ? canvas.current ?? undefined : undefined
   const title = info?.target.mirrorTitle || t('screencast')
   useEffect(() => preload.setTitle(title), [title])
   useEffect(() => {
@@ -319,8 +320,8 @@ export default observer(function App() {
       <span>{t('plusNativeInputError')}</span>
       <button className={StatusStyle.retryButton} type="button" onClick={() => void reconnect(true)}>{t('plusReconnectControl')}</button>
     </div>}
-    {android && <Toolbar quality={quality} paints={paints} toggle={toolsToggle} connected={status === 'running'} onKey={keyCode => send({ type: 'key', keyCode })} />}
-    {iosUsb && <Toolbar toggle={toolsToggle} mode={videoMode} busy={videoBusy} connected={status === 'running'} onVideo={enabled => {
+    {android && <Toolbar capture={reportFrame} quality={quality} paints={paints} toggle={toolsToggle} connected={status === 'running'} onKey={keyCode => send({ type: 'key', keyCode })} />}
+    {iosUsb && <Toolbar capture={reportFrame} toggle={toolsToggle} mode={videoMode} busy={videoBusy} connected={status === 'running'} onVideo={enabled => {
         setVideoBusy(true)
         void main.nativeMirrorVideo(enabled).catch(() => setVideoMode('video-error')).finally(() => setVideoBusy(false))
       }} onHome={() => send({ type: 'key', keyCode: 3 })} onSetup={() => setSetupDialog(status === 'running' ? 'settings' : 'recovery')} />}

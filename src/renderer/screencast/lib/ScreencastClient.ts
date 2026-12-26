@@ -118,6 +118,10 @@ export default class ScreencastClient {
     if (this.sessionId) this.release(this.sessionId)
   }
 
+  reportFrame() {
+    return this.state === 'ready' && this.run?.painted && this.run.accepting ? this.canvas : undefined
+  }
+
   getCaptureStats() {
     const run = this.run
     return {
@@ -201,7 +205,7 @@ export default class ScreencastClient {
       if (this.run !== run) return
       run.accepting = true
       await main.startCaptureScreen(sessionId, store.scale, run.generation,
-        this.preferVideo && typeof VideoDecoder !== 'undefined')
+        this.preferVideo && typeof VideoDecoder !== 'undefined', !this.preferVideo)
     } catch (error) {
       console.error(error)
       if (this.run !== run) return

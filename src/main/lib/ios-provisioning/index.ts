@@ -4,7 +4,8 @@ import fs from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import type { IosSetupAction, IosSetupState } from 'common/iosProvisioning'
 import { IosProvisioning, runnerBundle, waitForSetup, type SetupData } from './manager'
-import { WdaSessionBusy } from '../devices/ios-ownership'
+import type { DiagnosticStep } from 'common/types'
+import { ownershipRunner, WdaSessionBusy } from '../devices/ios-ownership'
 import { WdaClient } from '../devices/ios-wda'
 import { readOccupant, releaseOccupant, type Occupant } from './occupied'
 import { IosHelper } from './helper'
@@ -23,6 +24,31 @@ export function getIosHelper() {
   helper ??= new IosHelper(helperRoot(), createHash('sha256').update(userData).digest('hex'), !app.isPackaged, path.join(userData, 'ios-reservations'))
   return helper
 }
+// Never restore account state, prepare a Runner or recover reservations here.
+export async function inspectIosServices(udid: string) {
+  type Result = DiagnosticStep['result']
+  const signal = AbortSignal.timeout(8000)
+  const developer = async (): Promise<Result> => {
+    try {
+      const result = await getIosHelper().run('device', { op: 'inspect', udid }, () => {}, signal, true)
+      return result.developerMode === true ? 'confirmed' : result.developerMode === false ? 'developerOff' : 'unchecked'
+    } catch (error) {
+      return (error as Error).message === 'trust-computer' ? 'trustRequired' : 'unchecked'
+    }
+  }
+  const runner = async (): Promise<Result> => {
+    try {
+      const status = await new WdaClient(udid).request('GET', '/status', undefined, signal, 5000)
+      if (status.sessionId != null) return 'wdaInUse'
+      if (status.value?.ready !== true) return 'wdaMissing'
+      try { ownershipRunner(status) } catch { return 'wdaOutdated' }
+      return 'confirmed'
+    } catch { return 'wdaMissing' }
+  }
+  const [mode, wda] = await Promise.all([developer(), runner()])
+  return { mode, wda }
+}
+
 async function getManager() {
   if (externalWda) throw Error('helper-unavailable')
   if (stopped) throw Error('cancelled')

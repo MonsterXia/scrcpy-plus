@@ -65,6 +65,25 @@ for (const mode of ['normal', 'earlier', 'failure', 'error', 'timeout', 'cancel'
   })
 }
 
+for (const index of [1, 2]) {
+  test('stopping failure diagnostics preserves the earlier verdict at checkpoint ' + index, async () => {
+    const started = Promise.withResolvers()
+    const { run, cancel } = fixture([keys[1]], async (op, _key, _params, c) => {
+      if (op === 'apps.top') return { name: 'wrong' }
+      if (op === 'screen.capture') {
+        started.resolve()
+        await new Promise(resolve => c.signal.addEventListener('abort', resolve, { once: true }))
+      }
+    }, assert.fail)
+    const task = run(steps, { checkpoint: index, captureFailures: true })
+    await started.promise
+    await cancel()
+    const { report, checkpoint } = await task
+    assert.equal(report.results[0].steps[0].code, 'ASSERTION_FAILED')
+    assert.equal(checkpoint.frames[0].shot.status, index === 1 ? 'failed' : 'missed')
+  })
+}
+
 test('checkpoint is opt-in, validated independently, and scoped to one run', async () => {
   const { run, calls, reads } = setup('normal')
   for (const checkpoint of [0, 4, 1.5, '1', null]) {
@@ -78,4 +97,17 @@ test('checkpoint is opt-in, validated independently, and scoped to one run', asy
   assert.notEqual(a.checkpoint.runId, b.checkpoint.runId)
   assert.equal(a.checkpoint.index, 1)
   assert.equal(b.checkpoint.index, 3)
+})
+
+test('an explicit retry has the new run ID and only captures that attempt’s failed subset', async () => {
+  const { run, reads } = setup('earlier')
+  const first = await run(steps, { checkpoint: 2 })
+  assert.equal(first.checkpoint.runId, first.runInfo.id)
+  reads.length = 0
+  const retry = await run(steps, { retryOf: first.runInfo.id, devices: [keys[1]], checkpoint: 1 })
+  assert.equal(retry.runInfo.retryOf, first.checkpoint.runId)
+  assert.equal(retry.checkpoint.runId, retry.runInfo.id)
+  assert.notEqual(retry.checkpoint.runId, first.checkpoint.runId)
+  assert.deepEqual(retry.checkpoint.frames.map(row => [row.device, row.shot.status]), [[keys[1], 'captured']])
+  assert.deepEqual(reads.map(([device]) => device), [keys[1]])
 })

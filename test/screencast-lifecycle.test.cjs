@@ -47,7 +47,7 @@ async function fixture(t, bridge = {}, frameSource) {
     images = [],
     painted = [],
     blobs = [],
-    videoPreferences = []
+    videoPreferences = [], videoFallbacks = []
   const listeners = new Set(),
     urls = new Set(),
     timers = new Map()
@@ -115,9 +115,10 @@ async function fixture(t, bridge = {}, frameSource) {
         calls.push('stop')
         return bridge.stop?.(key)
       },
-      startCaptureScreen: async (key, scale, generation, preferVideo) => {
+      startCaptureScreen: async (key, scale, generation, preferVideo, videoFallback) => {
         calls.push(['start', scale])
         videoPreferences.push(preferVideo)
+        videoFallbacks.push(videoFallback)
         return bridge.start?.(key, scale, generation)
       },
       retryCaptureVideo: async (...args) => { calls.push('promote'); return bridge.promote?.(...args) ?? false },
@@ -151,7 +152,7 @@ async function fixture(t, bridge = {}, frameSource) {
     images,
     painted,
     blobs,
-    videoPreferences,
+    videoPreferences, videoFallbacks,
     listeners,
     urls,
     timers,
@@ -308,6 +309,7 @@ test('native transport retries H264 once, rejects stale errors, then bounds repe
   f.frame(undefined, undefined, new Uint8Array(), { codec: 'error' })
   await flush()
   assert.deepEqual(f.videoPreferences, [true, true, false])
+  assert.deepEqual(f.videoFallbacks, [false, false, true])
   f.frame(undefined, previous)
   assert.equal(f.images.length, 0)
   f.frame()

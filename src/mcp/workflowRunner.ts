@@ -138,7 +138,7 @@ export async function runWorkflow(run: WorkflowRun, options: RunOptions): Promis
         const checkpoint = options.checkpoint
         if (checkpoint && entry.index <= checkpoint.index) {
           const row = checkpoint.frames[devices.indexOf(device)]
-          if (entry.code === 'CANCELLED' || signal.aborted) row.shot = { status: 'cancelled' }
+          if (entry.code === 'CANCELLED' || (entry.ok && signal.aborted)) row.shot = { status: 'cancelled' }
           else if (entry.index === checkpoint.index) {
             if (entry.ok && phone) await capture(phone, row)
             else row.shot = { status: 'failed' }

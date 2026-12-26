@@ -45,6 +45,14 @@ function boot() {
   if (feature === 'comparison') Object.assign(handlers, comparison.simulate(audit))
   if (feature === 'mirrors') {
     globalThis.mirrorInventory = inventory
+    handlers.openIosMirror = (_, key, generation, mode) => {
+      audit.commands.push(['openIosMirror', key, generation, mode])
+    }
+    handlers.diagnoseDevices = (_, platform) => {
+      audit.diagnoses ??= []
+      audit.diagnoses.push(platform)
+      return globalThis.diagnosticFixture[platform]
+    }
     const sessions = new Map()
     let layout = 'independent'
     Object.assign(handlers, {
@@ -748,6 +756,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   await field('report').scrollIntoViewIfNeeded()
   await capture('passed')
   assert.equal(await field('checkpoint').inputValue(), '0')
+  await act(field('checkpoint'), 'selectOption', '1')
   await act(button('compare'))
   const checkpoint = page.getByRole('dialog')
   await checkpoint.locator('[data-result="captured"] img').nth(1).waitFor()
@@ -756,6 +765,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   await capture('checkpoint')
   await page.keyboard.press('Escape')
   await field('checkpoint-result').waitFor({ state: 'detached' })
+  assert.equal(await field('checkpoint').inputValue(), '1')
   assert.deepEqual((await audit()).commands.filter(([op]) => op === 'checkpoint').map(([, key]) => key).sort(), [pixel, phone].sort())
   const actions = ['tap', 'type', 'assert_text']
   await checkReport('report-copied', actions)

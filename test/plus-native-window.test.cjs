@@ -69,6 +69,29 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
 }
 const target = (id = 'a') => ({ key: `android:${id}`, connectionId: id, name: 'Same model', platform: 'android' })
 
+test('reports follow the originating mirror document across a merge and reject the host and stale frames', async () => {
+  const f = fixture()
+  const host = { webContents: { mainFrame: {} } }
+  const source = sender => f.nativeMirrors.reportSource({ sender, senderFrame: sender.mainFrame })
+  for (const key of ['a', 'b']) {
+    await f.nativeMirrors.start(target(key))
+    const win = f.windows.at(-1)
+    await f.invoke('nativeMirrorOpen', win)
+    const view = win.mirrorView.webContents
+    assert.equal(source(view).target.key, target(key).key)
+    win.mirrorHost = host
+    assert.throws(() => f.nativeMirrors.reportSource({ sender: view, senderFrame: {} }))
+  }
+  assert.throws(() => source(host.webContents))
+  const origins = f.windows.map(win => source(win.mirrorView.webContents))
+  assert.deepEqual(origins.map(origin => origin.target.key), ['android:a', 'android:b'])
+  assert.ok(origins.every(origin => origin.connected()))
+  f.backends[0].state('disconnected')
+  assert.equal(origins[0].connected(), false)
+  assert.equal(origins[1].connected(), true)
+  await f.nativeMirrors.dispose()
+})
+
 for (const cause of ['main frame', 'promise', 'crash']) test(`a failed native mirror load (${cause}) releases the session before reopening`, async () => {
   let first = true
   const f = fixture({}, Date, contents => {
@@ -789,6 +812,20 @@ test('iPhone automatic video startup and decoder fallback keep a workflow active
   assert.equal(controller.sessions.hasLeases(), false)
 })
 
+test('explicit screenshot launch never requests ReplayKit and diagnosis ignores a different USB generation', async () => {
+  const f = fixture()
+  const phone = { key: 'ios:01234567', connectionId: '01234567', connectionGeneration: 8, name: 'Phone', platform: 'ios', transport: 'usb' }
+  await f.nativeMirrors.start(phone, true, true)
+  await f.invoke('nativeMirrorOpen', f.windows[0])
+  assert.equal(f.backends[0].videoEnabled, undefined)
+  assert.equal(f.nativeMirrors.iosDiagnosticSession(phone.key, 8).videoMode, 'screenshot')
+  assert.equal(f.nativeMirrors.iosDiagnosticSession(phone.key, 9), undefined)
+  await f.nativeMirrors.reconcileIos([])
+  await f.nativeMirrors.reconcileIos([{ ...phone, state: 'ready', connectionGeneration: 9 }])
+  assert.equal(f.nativeMirrors.iosDiagnosticSession(phone.key, 8), undefined)
+  assert.equal(f.nativeMirrors.iosDiagnosticSession(phone.key, 9).videoMode, 'screenshot')
+  await f.nativeMirrors.dispose()
+})
 test('USB iPhone opens video by default through the shared queue and does not start it twice',async()=>{
  const f=fixture();let queued=0
  f.nativeMirrors.setAutomationHooks(()=>({state(){},closed(){},automaticVideo:async run=>{queued++;return run()}}))

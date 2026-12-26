@@ -1,6 +1,7 @@
 import type { DeviceOperationContext } from '../../common/automation/deviceContext'
 import { checkContext, MAX_IMAGE_BYTES, UnconfirmedProcessCleanup } from '../../common/automation/protocol'
 import {
+  DiagnosticStep,
   IpcInputKey,
   IpcScreencap,
   ITarget,
@@ -11,7 +12,7 @@ import log from 'share/common/log'
 import os from 'node:os'
 import process from 'node:process'
 import { parseTargetParameters } from './hdc/parameters'
-import { detectServerPort, stopLocalHdcServer, type DeviceClient } from './hdc/serverPort'
+import { detectServerPort, hasServerGreeting, stopLocalHdcServer, type DeviceClient } from './hdc/serverPort'
 import { runFiniteShell } from './hdc/finiteShell'
 import { runHostCommand } from './hdc/hostCommand'
 import * as shellHdc from './hdc/shell'
@@ -266,6 +267,29 @@ async function readTargets(includeUnavailable: boolean, signal?: AbortSignal): P
     throw new Error('No HDC target parameters could be read')
   }
   return { targets, isCurrent, ownsTarget }
+}
+
+// Probe the existing endpoint directly. A normal hdckit list can start HDC.
+export async function diagnoseHdc(targets: ITarget[]): Promise<DiagnosticStep[]> {
+  const route = endpoint
+  if (!await hasServerGreeting(route.port) || endpoint !== route) {
+    return [{ stage: 'hdc', result: 'hdcFailed' }]
+  }
+  const steps: DiagnosticStep[] = [{ stage: 'hdc', result: 'confirmed' }]
+  if (!targets.length) steps.push({ stage: 'debug', result: 'noHdcDevice' })
+  const probes = await Promise.all(targets.map(async ({ key, connectionGeneration }): Promise<DiagnosticStep> => {
+    try {
+      const selected = base.bindHdcRoute(key, connectionGeneration)
+      const parameters = parseTargetParameters(await runFiniteShell(key, 'param get', {
+        ...route, timeoutMs: 3500, signal: selected.signal,
+      }))
+      if (!Object.keys(parameters).length) throw new Error('Empty HDC parameter response')
+      selected.assertCurrent()
+      return { key, stage: 'debug', result: 'authorized' }
+    } catch { return { key, stage: 'debug', result: 'debugFailed' } }
+  }))
+  assertCurrentRoute(route, 'diagnostics')
+  return [...steps, ...probes]
 }
 
 export async function getTargets(includeUnavailable = false): Promise<ITarget[]> {

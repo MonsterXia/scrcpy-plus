@@ -6,6 +6,29 @@ app.setPath('userData', process.env.MIRROR_TEST_PROFILE)
 app.on('window-all-closed', () => {})
 
 const documents = new Map()
+const load = require('../helpers/load-automation.cjs')
+const { registerProblemReports } = load('src/main/window/problemReport.ts', {
+  electron: {
+    app, ipcMain,
+    dialog: { showSaveDialog: async win => {
+      const doc = documents.get(win.webContents.id)
+      if (!doc.save) return { canceled: true }
+      return { filePath: path.join(process.env.MIRROR_TEST_PROFILE, doc.key + '.html') }
+    } },
+  },
+  'share/main/lib/window': { mirrorOwner: sender => documents.get(sender.id)?.win },
+  'common/util': { t: key => key },
+  './screencast': {
+    isCaptureDocument: sender => documents.has(sender.id),
+    reportSource: event => {
+      const doc = documents.get(event.sender.id)
+      return { connected: () => doc.generation > 0, target: { key: doc.key, model: doc.language === 'zh-CN' ? 'Beta' : 'Alpha' } }
+    },
+  },
+  './nativeMirror': {}, '../lib/devices/ios': { IosMirror: class {} },
+  '../lib/reportEnvironment': { harmonyEnvironment: async target => ({ model: target.model, os: 'HarmonyOS fixture', application: 'private.app' }) },
+})
+registerProblemReports()
 const prefs = { alwaysOnTop: true, scale: 0.6 }
 const calls = []
 let nextLease = 0
@@ -49,6 +72,7 @@ global.mirrorFixture = {
     await win.loadFile(path.resolve(process.env.MIRROR_TEST_HTML), { query: { page: 'screencast' } })
     return id
   },
+  enableSaving(id) { documents.get(id).save = true },
   generation(id) { return documents.get(id).generation ?? 0 },
   close(id) { documents.get(id).win.close() },
   frame(id, color, lease) {

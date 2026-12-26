@@ -63,6 +63,9 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 ## IPC 边界
 
+多端投屏的连接诊断（`devices/Diagnostics.tsx` → `diagnoseDevices` → `src/main/lib/devices/index.ts`）不运行全量发现和会话清理。Android 只枚举 WebUSB 和已有 ADB，接口错误跟随原 USB 对象，枚举成功不代表授权。鸿蒙只探测当前 HDC 服务握手与有限 param get，控制和画面状态取自当前文档采集代次，首绘使用投屏页面已有回执。渲染端因视频失败重启 JPEG 时通过 `startCaptureScreen` 的 `videoFallback` 标记与无解码器的普通 JPEG 区分。iPhone 复核 usbmux DeviceID，用无清理的 inspect 和 WDA GET /status 检查开发者模式及 Runner。版本符合下限不证明服务可用。仅显式点击才经 `openIosMirror` 复核设备并打开准备或截图模式，已有投屏使用 `focusMirror`。模拟范围见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
+
+
 `src/share/main/window/terminal.ts` 在接管标准输出和标准错误时处理各自的流错误。启动端关闭管道引起的 `EPIPE` 不再进入全局异常日志循环，其他流错误直接保留在应用日志中。回归用例见 `test/shared-log-window.test.cjs`。
 
 应用工具通过 `getBundles` 返回包名及设备作用域，进程工具通过 `getProcesses` 返回进程行及同类型作用域。应用详情和设备写入沿用发起操作时的作用域。HarmonyOS 使用 HDC 连接代际，并在 Shell 就绪或 HAP 暂存后、实际派发前验证。Android 使用 Package Manager 用户 ID，APK 上传前固定用户，派发时再核对。桌面 HarmonyOS 应用枚举和 Shell 写入以设备退出状态作为完成证据。
@@ -204,7 +207,7 @@ Canvas pointer 事件
 
 `hdc/controlRecovery.ts` 记录普通控制 daemon 的 PID 和 `/proc` starttime，恢复前先结束本应用原生流和控制连接；拒绝替换后的进程、其他原生捕获或 TCP 8012 活跃连接。只终止仍匹配的单个控制进程，并确认消失后才由 `UiDriver.clearStoppedCapture` 清除私有捕获回调，再重新初始化。每条恢复检查通过 `finiteShell` 限制为 5 秒；ps 及独立 IPv4/IPv6 表要求命令完成标记并校验数据行，部分读取不能证明无其他客户端。后台准备、普通输入、关闭窗口均不主动重置控制服务，未知结果输入不重放。SDK 检查结果必须有明确标记，错误或空输出不能被当作 SDK 缺失。初始 HDC shell/转发仍无统一截止，不能将上述预算外推为完整启动期限。
 
-`ScreencastClient.subscribeState` 提供 loading/ready/failed；连续三次已结算启动仍无首图时停止自动重试，界面显示「暂时无法连接」和「重试」。`screencast/App.tsx` 的目标读取失败和 `components/Screencast.tsx` 的采集失败共用 `ScreencastStatus`，由公共 `MirrorStatus` 渲染标题、提示和操作。运行 `node script/check-harmony-mirror.mjs` 验证双语、双主题和重试。手动重试重新计数，真实画面绘制才进入 ready；只有启动成功结算且已绘图才清零失败次数，预览后的启动拒绝仍计入失败并恢复 loading。组件销毁退订状态；此上限不能处理底层 Promise 永不结算的 HDC 准备阶段。验证见 `docs/maintenance/screencast-control-timeout.md`。
+投屏工具栏的「记录问题」共用 `renderer/components/ProblemReport.tsx`。`window/problemReport.ts` 的 `reportDetails` 从发起投屏的主 frame 识别设备，并按后端实例或文档代次复核读取。`saveProblemReport` 仅接收预览文字和可选 PNG，由主进程选择路径并原子保存离线 HTML。合并分栏复用原投屏文档，截图仅从当前分栏有效画布读取。`ScreencastClient.subscribeState` 提供 loading/ready/failed；连续三次已结算启动仍无首图时停止自动重试，界面显示「暂时无法连接」和「重试」。`screencast/App.tsx` 的目标读取失败和 `components/Screencast.tsx` 的采集失败共用 `ScreencastStatus`，由公共 `MirrorStatus` 渲染标题、提示和操作。运行 `node script/check-harmony-mirror.mjs` 验证双语、双主题和重试。手动重试重新计数，真实画面绘制才进入 ready；只有启动成功结算且已绘图才清零失败次数，预览后的启动拒绝仍计入失败并恢复 loading。组件销毁退订状态；此上限不能处理底层 Promise 永不结算的 HDC 准备阶段。验证见 `docs/maintenance/screencast-control-timeout.md`。
 
 `CaptureUiDriver` 先用只读 `getDisplaySize` 准备控制服务，再启动本会话的实时 JPEG 预览，原生取流成功后才停止该 JPEG。首帧静止沉默继续沿用 JPEG；不会发送无归属的 JPEG stop。JPEG 尝试发出即标记可能活动，stop 失败继续保留状态；原生与 JPEG 的停止独立尝试。`hdckit/UiDriver` 控制 RPC 默认 10 秒、JPEG stop 回复 3 秒、TCP 连接 3 秒、Driver.create 1 秒截止；断开/超时/主动关闭拒绝全部等待、销毁旧 socket，下次调用重新握手。未知结果命令不自动重发，不把超时当作停止确认。HDC shell/SDK 准备尚未全部有限化，不能将 RPC 截止外推为整个启动链路的总时限。证据见 `docs/maintenance/screencast-first-frame-recovery.md` 和 `docs/maintenance/screencast-static-start.md`。
 

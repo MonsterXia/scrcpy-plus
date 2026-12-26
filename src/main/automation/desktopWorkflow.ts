@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { randomUUID } from 'node:crypto'
 import { maxSaved } from '../../common/automation/desktopWorkflow'
 import type {
   FailureImage,
@@ -16,6 +15,7 @@ import { PhoneController } from '../../mcp/phone'
 import type { PhoneRequest } from '../../mcp/phoneSession'
 import { runWorkflow } from '../../mcp/workflowRunner'
 import type { MirrorRecording } from './mirrorRecording'
+import { WorkflowRetry } from './workflowRetry'
 
 interface Dependencies {
   call: PhoneRequest
@@ -38,10 +38,12 @@ function fields(value: Record<string, unknown>, ...keys: string[]) {
 }
 
 export class DesktopWorkflow {
+  private retries = new WorkflowRetry()
   private running?: { status: RunStatus; abort: AbortController }
   constructor(private deps: Dependencies) {}
 
   reset() {
+    this.retries.clear()
     this.deps.recorder.finish()
     this.running?.abort.abort()
   }
@@ -109,6 +111,7 @@ export class DesktopWorkflow {
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           const [device] = parseDevices([value.device])
           if (!this.deps.canRecord(device)) throw new AutomationFault('UNAVAILABLE', 'Open a mirror first')
+          this.retries.clear()
           recorder.start(device, capacity)
           return { recording: recorder.status }
         }
@@ -129,15 +132,16 @@ export class DesktopWorkflow {
           }
           return { running: this.running?.status }
         case 'run': {
-          fields(value, 'devices', 'script', 'variables', 'parallelism', 'captureFailures', 'checkpoint')
+          fields(value, 'devices', 'script', 'variables', 'parallelism', 'captureFailures', 'checkpoint', 'retryOf')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
           const index = value.checkpoint
           if (index !== undefined && (typeof index !== 'number' || !Number.isInteger(index) ||
               index < 1 || index > run.script.steps.length || !this.deps.readCheckpoint)) invalid()
+          const attempt = this.retries.begin(run, value.retryOf, this.deps.call)
           const checkpoint: WorkflowCheckpoint | undefined = index === undefined ? undefined : {
-            runId: randomUUID(), index,
+            runId: attempt.id, index,
             frames: run.devices.map(device => ({ device, shot: { status: 'missed' } })),
           }
           const status = {
@@ -156,12 +160,18 @@ export class DesktopWorkflow {
               readCheckpoint: this.deps.readCheckpoint,
               deadline: Date.now() + 600000,
               signal: abort.signal,
-              controller: () => new PhoneController(this.deps.call, mcpPlatforms, { workflow: true }),
+              controller: (device) =>
+                new PhoneController(attempt.requestFor(device), mcpPlatforms, { workflow: true }),
               progress: (device, completed) => {
                 status.progress[run.devices.indexOf(device)].completed = completed
               },
             })
-            return { report, ...(failureImages && { failureImages }), ...(checkpoint && { checkpoint }) }
+            return {
+              report,
+              runInfo: attempt.finish(report, abort.signal.aborted),
+              ...(failureImages && { failureImages }),
+              ...(checkpoint && { checkpoint }),
+            }
           } finally {
             this.running = undefined
           }

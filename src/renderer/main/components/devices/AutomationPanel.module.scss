@@ -300,6 +300,21 @@
     }
   }
 }
+.panel fieldset.retry {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--workspace-bg);
+  label {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    overflow-wrap: anywhere;
+  }
+  input { accent-color: var(--workspace-accent); }
+  button { justify-self: start; }
+}
 .evidence {
   width: 100%;
   overflow-wrap: anywhere;
