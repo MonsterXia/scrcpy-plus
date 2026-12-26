@@ -8,6 +8,18 @@
   img { inline-size: 64px; block-size: 64px; border-radius: 14px; flex: none; }
   h3 { color: var(--workspace-text); margin: 0 0 6px; font-size: 18px; }
 }
+.favorite {
+  margin-inline-start: auto;
+  background: transparent;
+  color: var(--workspace-accent);
+  border: 1px solid var(--workspace-line);
+  border-radius: 7px;
+  padding: 6px 10px;
+  flex-shrink: 0;
+  font: inherit;
+  font-size: 12px;
+  &:enabled:hover { background: var(--workspace-hover); }
+}
 .fields {
   margin: 24px 0 0;
   > div {

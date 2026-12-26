@@ -21,10 +21,14 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
   function load(file, mocks) {
     const module = { exports: {} }
     vm.runInNewContext(transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' }).code,
-      { module, exports: module.exports, console, AbortController, AbortSignal, Date: clock,
+      { module, exports: module.exports, console, AbortController, AbortSignal, Date: clock, Buffer, setTimeout, clearTimeout, performance,
         require: id => Object.hasOwn(mocks, id) ? mocks[id] : require(id) })
     return module.exports
   }
+  const media = load('src/main/lib/devices/media.ts', {})
+  const video = load('src/main/lib/devices/androidRecording.ts', {
+    './media': media, './androidMatroska': load('src/main/lib/devices/androidMatroska.ts', { './media': media }),
+  })
   const recording = loadAutomation('src/main/automation/mirrorRecording.ts')
   const api = load('src/main/window/nativeMirror.ts', {
     'common/androidQuality': load('src/common/androidQuality.ts', {}),
@@ -33,7 +37,7 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
     './mirrorTitle': load('src/main/window/mirrorTitle.ts', {}),
     '../lib/ios-provisioning/manager': require('./helpers/load-ios.cjs')('src/main/lib/ios-provisioning/manager.ts'),
     '../lib/ios-provisioning': { setIosProvisioningBusy() {}, prepareManagedIos: async () => {}, cancelIosSetup() {}, iosSetup: async (_udid, action) => ({phase:'idle', action:action.action}), ...provisioning },
-    electron: { ipcMain: { handle: (key, handler) => handlers.set(key, handler) },
+    electron: { dialog: provisioning.dialog, ipcMain: { handle: (key, handler) => handlers.set(key, handler) },
       screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1440, height: 900 } }) } },
     'share/main/lib/window': {
       sendTo() {},
@@ -54,7 +58,8 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
     '../lib/devices/ios-ownership': load('src/main/lib/devices/ios-ownership.ts', {}),
     '../lib/devices/android': { AndroidMirror: Android },
     '../lib/devices/ios': { IosMirror: Ios },
-    '../lib/devices/media': load('src/main/lib/devices/media.ts', {}),
+    '../lib/devices/media': media,
+    '../lib/devices/androidRecording': video,
   })
   const invoke = (name, window, ...args) => Promise.resolve().then(() => {
     const sender = window.mirrorView.webContents
@@ -453,6 +458,34 @@ test('USB iPhones keep separate identities and PNG frames reach only their own w
   await f.invoke('nativeMirrorInput', f.windows[0], { type: 'touch', action: 'cancel', x: .5, y: .5 })
   assert.equal(f.backends[0].inputs.length, 1)
   await manager.dispose()
+})
+
+test('recording dialogs are scoped to the owning view and cannot outlive capture or GUI ownership', async t => {
+  let selected, retained = false
+  const picker = Promise.withResolvers()
+  const f = fixture({ dialog: { showSaveDialog(win) { selected = win; return picker.promise } } })
+  t.after(() => f.nativeMirrors.dispose())
+  f.nativeMirrors.setAutomationHooks(() => ({
+    hasGui: () => !retained, state() {}, closed() {}, closeRequested() { retained = true; return true },
+  }))
+  await f.nativeMirrors.start(target())
+  const win = f.windows[0]
+  const record = action => f.invoke('androidRecording', win, action)
+  await assert.rejects(record('start'), /unavailable/)
+  await f.invoke('nativeMirrorOpen', win)
+  await assert.rejects(record('unknown'), /unavailable/)
+  await assert.rejects(Promise.resolve().then(() =>
+    f.handlers.get('androidRecording')({ sender: win.webContents, senderFrame: win.webContents.mainFrame }, 'start')), /document/)
+  win.mirrorHost = {}
+  const request = record('start')
+  await assert.rejects(record('start'), /busy/)
+  assert.equal(selected, win.mirrorHost)
+  await f.nativeMirrors.stop(f.nativeMirrors.list()[0].id, 'gui')
+  picker.resolve({ filePath: 'never-open.mkv' })
+  await request
+  await assert.rejects(record('start'), /unavailable/)
+  assert.deepEqual(win.frames.filter(([name]) => name === 'androidRecordingState').map(([, s]) => s.phase),
+    ['choosing', 'idle'])
 })
 
 test('quality is owned by one Android view and only a new paint commits the preset', async t => {

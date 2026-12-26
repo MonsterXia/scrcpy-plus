@@ -22,6 +22,7 @@ import IosWebTools from './components/ios/IosWebTools'
 import Panel from './components/workspace/Panel'
 import DeviceSwitcher from './components/workspace/DeviceSwitcher'
 import { PannelLoading } from './components/common/loading'
+import { ClosedRecordingResults } from '../components/RecordingResult'
 import useHapDrop from '../lib/useHapDrop'
 
 const desktopTools: Record<ToolPage, ComponentType> = {
@@ -87,7 +88,7 @@ const DeviceArea = observer(function DeviceArea() {
   if (overviewTarget?.platform === 'ios') {
     if (!isToolPage(panel)) return null
     return (
-      <Panel key={overviewTarget.key + '/' + panel} id={panel === 'files' ? 'shell' : panel} active>
+      <Panel key={JSON.stringify([overviewTarget.key, overviewTarget.connectionGeneration, panel])} id={panel === 'files' ? 'shell' : panel} active>
         <IosTool device={overviewTarget} page={panel} />
       </Panel>
     )
@@ -113,7 +114,7 @@ export default observer(function App() {
   useAndroidTools(ready && isToolPage(panel) && target?.platform === 'android' ? target.key : undefined)
 
   return (
-    <Workspace onOpenSettings={openSettings} feedback={<DeviceFileRecoveryNotices />}>
+    <Workspace onOpenSettings={openSettings} feedback={<><DeviceFileRecoveryNotices /><ClosedRecordingResults /></>}>
       <Panel id="settings" active={panel === 'settings'}>
         <SettingsContent />
       </Panel>

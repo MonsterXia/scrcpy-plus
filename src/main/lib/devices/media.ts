@@ -1,4 +1,6 @@
 export interface NativeFrame {
+  width?: number
+  height?: number
   format?: 'png'
   rotation?: number
   geometryEpoch?: number

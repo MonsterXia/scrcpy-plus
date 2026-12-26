@@ -8,6 +8,7 @@ import type {
   RecordingStatus,
   RunStatus,
   WorkflowResponse,
+  WorkflowRunInfo,
 } from 'common/automation/desktopWorkflow'
 import { maxDevices, maxParallel, maxSteps, variableNames } from 'common/automation/workflow'
 import { isAssertion } from 'common/automation/workflowVerdict'
@@ -15,6 +16,7 @@ import type { Workflow, WorkflowReport, WorkflowStep } from 'common/automation/w
 import { WorkflowSteps } from './WorkflowSteps'
 import { WorkflowJson, WorkflowLibrary } from './WorkflowLibrary'
 import { WorkflowResults } from './WorkflowResults'
+import { RetryFailures } from './RetryFailures'
 import Style from './AutomationPanel.module.scss'
 
 interface Props {
@@ -64,11 +66,14 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const [pending, setPending] = useState(false)
   const [running, setRunning] = useState<RunStatus>()
   const [report, setReport] = useState<WorkflowReport>()
+  const [runInfo, setRunInfo] = useState<WorkflowRunInfo>()
+  const [runNames, setRunNames] = useState(new Map<string, string>())
   const [captureFailures, setCaptureFailures] = useState(false)
   const [images, setImages] = useState<FailureImage[]>()
   const captureRequested = useRef(false)
   const clearResults = () => {
     setReport(undefined)
+    setRunInfo(undefined)
     setImages(undefined)
     setCaptureFailures(false)
     captureRequested.current = false
@@ -157,23 +162,25 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       setPending(false)
     }
   }
-  async function run() {
-    if (busy || !devices.length || !steps.length) return
+  async function run(targets = devices, retryOf?: number) {
+    if (busy || editing || !targets.length || !steps.length || !bindingsReady) return
     reset()
     clearResults()
     captureRequested.current = captureFailures
+    setRunNames(new Map(targets.map((device) => [device, name(device)])))
     setPanel(undefined)
     setRunning({
       steps: steps.length,
       cancelling: false,
-      progress: devices.map((device) => ({ device, completed: 0 })),
+      progress: targets.map((device) => ({ device, completed: 0 })),
     })
     const variables = Object.fromEntries(names.map((key) => [key, values[key]]))
     setValues({})
     try {
       const result = await main.phoneWorkflow({
         command: 'run',
-        devices,
+        devices: targets,
+        retryOf,
         script,
         variables,
         parallelism,
@@ -181,6 +188,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       })
       if (valid(result)) {
         setReport(result.report)
+        setRunInfo(result.runInfo)
         if (captureRequested.current) setImages(result.failureImages)
       }
     } catch {
@@ -252,12 +260,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
 
   const all = devices.length === Math.min(keys.length, maxDevices)
   const canRecord = !busy && !editing && devices.length === 1 && steps.length < maxSteps
-  const canRun =
-    !busy &&
-    !editing &&
-    steps.length > 0 &&
-    !!devices.length &&
-    names.every((key) => Object.hasOwn(values, key) && !!values[key])
+  const bindingsReady = names.every((key) => Object.hasOwn(values, key) && !!values[key])
+  const canRun = !busy && !editing && steps.length > 0 && !!devices.length && bindingsReady
+  const runName = (key: string) => runNames.get(key) ?? key
 
   return (
     <div className={Style.panel} data-automation>
@@ -479,7 +484,22 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             ))}
           </section>
         )}
-        {report && !editing && <WorkflowResults report={report} steps={steps} images={images} name={name} />}
+        {report && !editing && (
+          <>
+            <WorkflowResults report={report} steps={steps} images={images} name={runName} runInfo={runInfo} />
+            {active && runInfo && !report.passed && (
+              <RetryFailures
+                report={report}
+                runInfo={runInfo}
+                targets={targets}
+                name={runName}
+                bindingsReady={bindingsReady}
+                values={values}
+                retry={(selected) => void run(selected, runInfo.id)}
+              />
+            )}
+          </>
+        )}
       </div>
     </div>
   )

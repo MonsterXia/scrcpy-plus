@@ -108,7 +108,9 @@ export class PhoneSession {
       await this.call('sessions.wait', { session: lease.session, state: 'running' }, c)
       return lease
     } catch (error) {
-      await this.release()
+      // The workflow runner records lease cleanup separately from the
+      // original failure, including a failed identity check after start.
+      if (!this.workflow) await this.release()
       throw error
     }
   }

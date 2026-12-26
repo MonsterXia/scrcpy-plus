@@ -61,7 +61,8 @@ function info(bundleName) {
 // Every IPC completion is controlled explicitly; no devices or timing sleeps.
 async function fixture(
   t,
-  { strict = false, delayInfos = false, hapPaths = ['fixture.hap'], platform = 'harmony' } = {},
+  { strict = false, delayInfos = false, hapPaths = ['fixture.hap'], platform = 'harmony',
+    settings = new Map(), user = '12' } = {},
 ) {
   const calls = { lists: [], infos: [], installs: [], uninstalls: [] }
   const launches = []
@@ -89,7 +90,9 @@ async function fixture(
     return pending.promise
   }
   const main = {
-    getBundles: async (...args) => ({ names: await request('lists', args), scope: platform === 'android' ? { androidUserId: '12' } : args[2] }),
+    getMainStore: async key => settings.get(key),
+    setMainStore: async (key, value) => settings.set(key, structuredClone(value)),
+    getBundles: async (...args) => ({ names: await request('lists', args), scope: platform === 'android' ? { androidUserId: user } : args[2] }),
     getBundleInfos: (...args) =>
       delayInfos ? request('infos', args) : Promise.resolve(args[1].map(info)),
     showOpenDialog: async () => ({ filePaths: hapPaths }),
@@ -214,6 +217,8 @@ async function fixture(
   await render()
   return {
     calls,
+    main,
+    changeUser: value => { user = value },
     launches,
     details,
     store,
@@ -700,4 +705,111 @@ test('completed uninstall requests fresh inventory after an intervening refresh'
   assert.equal(f.calls.lists.length, 3)
   await f.settle(f.calls.lists[2], [])
   assert.deepEqual(f.names(), [])
+})
+
+test('application favorites persist only ids, disambiguate labels and launch a freshly resolved entry', async t => {
+  const settings = new Map()
+  const f = await fixture(t, { settings, delayInfos: true })
+  const one = { ...info('org.one'), label: 'Notes' }
+  const two = { ...info('org.two'), label: 'Notes' }
+  await f.settle(f.calls.lists[0], [one.bundleName, two.bundleName])
+  await f.settle(f.calls.infos[0], [one, two])
+  await f.clickApp(two.bundleName, false, 'onClick')
+  await f.click('pin')
+  assert.deepEqual([...settings.values()], [['org.two']])
+  const button = f.host.querySelector('[data-favorite-launch]')
+  assert.match(button.textContent, /Notesorg.two/)
+  await act(async () => button.click())
+  assert.equal(f.launches.length, 0)
+  assert.deepEqual(Array.from(f.calls.infos[1].args[1]), ['org.two'])
+  await f.settle(f.calls.infos[1], [{ ...two, mainAbility: 'AfterReinstall' }])
+  assert.deepEqual(f.launches[0].slice(0, 3), ['fixture-a', 'org.two', 'AfterReinstall'])
+  await f.unmount()
+
+  const restored = await fixture(t, { settings, delayInfos: true })
+  await restored.settle(restored.calls.lists[0], [])
+  assert.equal(restored.host.querySelector('[data-favorite-launch]').disabled, true)
+  assert.match(restored.host.textContent, /appFavoriteMissing/)
+  await restored.click('refresh')
+  await restored.settle(restored.calls.lists[1], [two.bundleName])
+  await restored.settle(restored.calls.infos[0], [{ ...two, mainAbility: undefined }])
+  assert.match(restored.host.textContent, /appFavoriteNoEntry/)
+  assert.equal(restored.host.querySelector('[data-favorite-launch]').disabled, true)
+  await act(async () => restored.host.querySelector('[data-favorite-remove]').click())
+  assert.equal(restored.host.querySelectorAll('[data-app-favorites]').length, 0)
+  assert.deepEqual([...settings.values()], [[]])
+})
+
+test('Android favorites stay with the catalog user, platform and device even for the same package', async t => {
+  const settings = new Map()
+  const f = await fixture(t, { settings, platform: 'android' })
+  await f.settle(f.calls.lists[0], ['org.shared'])
+  await act(async () => f.captureMenu('org.shared').find(item => item.label === 'appFavoriteAdd').click())
+  const saved = () => f.host.querySelectorAll('[data-favorite-launch]').length
+  assert.equal(saved(), 1)
+  await act(async () => f.host.querySelector('[data-favorite-launch]').click())
+  assert.equal(f.launches[0][3].androidUserId, '12')
+  f.changeUser('0')
+  await f.click('refresh')
+  await f.settle(f.calls.lists[1], ['org.shared'])
+  assert.equal(saved(), 0)
+  f.changeUser('12')
+  await f.click('refresh')
+  await f.settle(f.calls.lists[2], ['org.shared'])
+  assert.equal(saved(), 1)
+  await act(async () => runInAction(() => { f.store.target = { key: 'fixture-b', platform: 'android' } }))
+  await f.settle(f.calls.lists[3], ['org.shared'])
+  assert.equal(saved(), 0)
+  const other = await fixture(t, { settings, platform: 'harmony' })
+  await other.settle(other.calls.lists[0], ['org.shared'])
+  assert.equal(other.host.querySelectorAll('[data-favorite-launch]').length, 0)
+})
+
+for (const transition of ['refresh', 'device', 'connection', 'leave']) {
+  test('favorite metadata completing after ' + transition + ' cannot dispatch an old launch', async t => {
+    const f = await fixture(t, { delayInfos: true })
+    await f.settle(f.calls.lists[0], ['org.example'])
+    await f.settle(f.calls.infos[0], [info('org.example')])
+    await act(async () => f.captureMenu('org.example').find(item => item.label === 'appFavoriteAdd').click())
+    await act(async () => f.host.querySelector('[data-favorite-launch]').click())
+    if (transition === 'refresh') await f.click('refresh')
+    else await act(async () => runInAction(() => {
+      if (transition === 'device') f.store.target = { key: 'fixture-b' }
+      if (transition === 'connection') f.store.target.connectionGeneration = 2
+      if (transition === 'leave') f.store.panel = 'overview'
+    }))
+    await f.settle(f.calls.infos[1], [info('org.example')])
+    assert.equal(f.launches.length, 0)
+  })
+}
+
+test('a user switch discovered while checking an Android favorite cannot launch the old package', async t => {
+  const f = await fixture(t, { platform: 'android', delayInfos: true })
+  await f.settle(f.calls.lists[0], ['org.example'])
+  await f.settle(f.calls.infos[0], [info('org.example')])
+  await act(async () => f.captureMenu('org.example').find(item => item.label === 'appFavoriteAdd').click())
+  await act(async () => f.host.querySelector('[data-favorite-launch]').click())
+  assert.equal(f.calls.infos[1].args[2].androidUserId, '12')
+  f.changeUser('0')
+  await f.settle(f.calls.infos[1], Error('Android user changed'), true)
+  await f.settle(f.calls.lists[1], ['org.example'])
+  await f.settle(f.calls.infos[2], [info('org.example')])
+  assert.equal(f.launches.length, 0)
+  assert.equal(f.host.querySelectorAll('[data-favorite-launch]').length, 0)
+})
+
+test('failed preference write leaves the saved list intact and a failed launch is reported once', async t => {
+  const f = await fixture(t)
+  await f.settle(f.calls.lists[0], ['org.example'])
+  await act(async () => f.captureMenu('org.example').find(item => item.label === 'appFavoriteAdd').click())
+  f.main.setMainStore = async () => { throw Error('read only') }
+  await act(async () => f.host.querySelector('[data-favorite-remove]').click())
+  assert.match(f.host.textContent, /settingsSaveFailed/)
+  let attempts = 0
+  f.main.startBundle = async () => { attempts++; throw Error('permission denied') }
+  await act(async () => f.host.querySelector('[data-favorite-launch]').click())
+  assert.equal(attempts, 1)
+  assert.equal(f.notifications.at(-1)[0], 'appFavoriteLaunchError')
+  await f.settle(f.calls.lists[1], [])
+  assert.equal(f.host.querySelectorAll('[data-favorite-remove]').length, 1)
 })

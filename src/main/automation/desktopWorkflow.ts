@@ -14,6 +14,7 @@ import type { PhoneRequest } from '../../mcp/phoneSession'
 import { runWorkflow } from '../../mcp/workflowRunner'
 import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
+import { WorkflowRetry } from './workflowRetry'
 
 interface Dependencies {
   call: PhoneRequest
@@ -36,10 +37,12 @@ function fields(value: Record<string, unknown>, ...keys: string[]) {
 }
 
 export class DesktopWorkflow {
+  private retries = new WorkflowRetry()
   private running?: { status: RunStatus; abort: AbortController }
   constructor(private deps: Dependencies) {}
 
   reset() {
+    this.retries.clear()
     this.deps.recorder.finish()
     this.running?.abort.abort()
   }
@@ -108,6 +111,7 @@ export class DesktopWorkflow {
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           const [device] = parseDevices([value.device])
           if (!this.deps.canRecord(device)) throw new AutomationFault('UNAVAILABLE', 'Open a mirror first')
+          this.retries.clear()
           const source = this.deps.recordingSource
           const layouts = source && new RecordingLayouts(device, source)
           recorder.start(device, capacity, layouts)
@@ -134,10 +138,11 @@ export class DesktopWorkflow {
           }
           return { running: this.running?.status }
         case 'run': {
-          fields(value, 'devices', 'script', 'variables', 'parallelism', 'captureFailures')
+          fields(value, 'devices', 'script', 'variables', 'parallelism', 'captureFailures', 'retryOf')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
+          const attempt = this.retries.begin(run, value.retryOf, this.deps.call)
           const status = {
             progress: run.devices.map((device) => ({ device, completed: 0 })),
             steps: run.script.steps.length,
@@ -152,12 +157,17 @@ export class DesktopWorkflow {
               failureImages,
               deadline: Date.now() + 600000,
               signal: abort.signal,
-              controller: () => new PhoneController(this.deps.call, mcpPlatforms, { workflow: true }),
+              controller: (device) =>
+                new PhoneController(attempt.requestFor(device), mcpPlatforms, { workflow: true }),
               progress: (device, completed) => {
                 status.progress[run.devices.indexOf(device)].completed = completed
               },
             })
-            return failureImages ? { report, failureImages } : { report }
+            return {
+              report,
+              runInfo: attempt.finish(report, abort.signal.aborted),
+              ...(failureImages && { failureImages }),
+            }
           } finally {
             this.running = undefined
           }
