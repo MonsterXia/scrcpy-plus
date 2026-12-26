@@ -26,12 +26,12 @@ Preconditions:
 - **录制**　在设备列表勾选 Pixel 后点击 `[data-action="automation"]`。`automation-ready` 应继承 Pixel、排除待授权设备。监听新窗口并点 `flow-record`，在新窗口点 `Ready Android` 并填写测试文字。等 `recording` 显示两步，点 `flow-finish`。
 - **保存与加载**　追加 `assert_text` 断言 `Ready`，打开 `flow-library`，以 `Smoke test` 保存。`library-saved` 应有同名行，磁盘重读结果包含点击、输入变量 `input1` 和文字断言，没有输入原文、运行绑定或设备键。清空、载入后复制 JSON，`script-copied` 应显示成功提示，复制内容应与保存的脚本相同。
 - **校验导入**　在 `[data-flow="json"]` 填写 `{"version":2,"steps":[]}`，点 `flow-apply`。`invalid-script` 应显示脚本格式错误并禁用运行。恢复原脚本，再选 iPhone，设并行数为 2。填写 `input1` 后检查 `script`。
-- **回放和报告**　点 `flow-run`，两台均应通过且变量已清空。展开 Pixel 结果核对三步，点 `flow-report`。`report-copied` 应有两台设备标识。追加仅 Pixel 满足的 `Android` 断言并重跑，`partial-failure` 应显示 iPhone 未满足断言。
-- **停止运行**　清空后添加 10000 毫秒暂停步骤。两台都开始后点 `flow-cancel`，`cancelled` 的两条结果都应显示已停止。核对 `audit.commands` 中两台各释放三次会话，没有多余输入。
+- **回放和报告**　点 `flow-run`，两台均应通过且变量已清空。展开 Pixel 结果核对三步，点 `flow-report`。`report-copied` 应有两台设备标识。追加仅 Pixel 满足的 `Android` 断言并重跑，再复制报告。`partial-failure` 应只有 iPhone 在第 4 步返回 `ASSERTION_FAILED`。
+- **停止运行**　清空后添加 10000 毫秒暂停步骤。两台都开始后点 `flow-cancel`，两条结果都应显示已停止。复制报告，`cancelled` 应为两台在第 1 步暂停时返回 `CANCELLED`。核对 `audit.commands` 中两台各释放三次会话，没有多余输入。
 - **删除和返回**　在脚本库点 `flow-delete`，`library-confirm` 时磁盘仍有脚本。点 `flow-delete-confirm` 后，`library-deleted` 中列表为空，报告的 `savedNames` 应为 `[]`。切换到中文深色后返回，确认两台仍选中。导入 SP Check 示例，检查三个步骤和运行按钮。点「返回设备」后检查 `back-to-devices`。
 
 ## Gotchas
 
-- `partial-failure` 和 `cancelled` 是有意触发的结果。原因不符、设备不对或未释放会话时必须报告失败。
+- 三次复制均按设备逐步检查，留存 `passedDevices` 和 `failedSteps`。`partial-failure` 和 `cancelled` 是有意触发的结果。原因、设备或步骤不符，出现跳过、清理失败或输入原文时必须报告失败。
 - 使用临时配置的 `data/phone-workflows.json`，清理后用报告核对保存与删除。操作记录和无障碍快照包含测试输入，只使用示例值。
 - 仅在验证进程模拟设备、投屏窗口及系统剪贴板边界。脚本库走实际 IPC 和临时配置，编排使用生产实现及测试设备服务。此流程不证明真机触摸、视频、WDA、跨设备坐标适配或真实并发延迟。

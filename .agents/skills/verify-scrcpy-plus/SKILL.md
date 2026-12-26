@@ -53,13 +53,15 @@ npm run verify:desktop -- workflows
 
 每次启动打印 `Evidence:` 后的绝对路径。证据位于仓库根目录的 `.device-regression/evidence/` 下，每次独占一个子目录，已在本地忽略。
 
-- 依次查看 `report.json` 的 `instances`、`steps`、`exits`。按 `steps[].capture` 找同名 `.png` 和 `.aria.txt`，核对操作前、动作、结果及对应入口。截图应能看见应用和目标状态。命令行步骤另看 `command`、`stdout`、`stderr` 和 `exitCode`。
+- `report.json` 中的 `helperSha256` 对应换行统一为 LF 的 `verify.cjs`。依次查看 `instances`、`steps`、`exits`。按 `steps[].capture` 找同名 `.png` 和 `.aria.txt`，核对操作前、动作、结果及对应入口。截图应能看见应用和目标状态。命令行步骤另看 `command`、`stdout`、`stderr` 和 `exitCode`。
 - 外观、MCP、概览和脚本库核对从磁盘重读的字段。会话核对 `audit.commands` 与可见行和布局。`hdcPolls` 必须递增，`unexpectedHdcCommands` 必须为零。只用测试值，操作记录和无障碍快照可能包括输入值，MCP 预览包含本机路径。不要录入真实凭据或公开原始证据。
 - 只在已有外部边界使用模拟数据。区分真实界面、模拟设备和真机结论。遇到其他 dry-run 或测试模式时，通过实际文件、网络或引用变化确认跳过了哪些操作。缺少前提、入口失败或清理失败时记录命令和原因，不降级断言。
 
 ## Cleanup
 
-`verify.cjs` 在退出路径中调用仓库的 `closeOwnedApplication`，只关闭自己启动的实例，等待退出后关闭本次套接字和监听端口，删除打印的 `Scratch:` 临时包与配置。失败同样执行清理，强制关闭算失败。清理后复查临时目录消失、截图和无障碍快照仍非空，最后写报告。确认 `cleaned` 与 `passed` 均为 `true`、每次退出码为 0，且 `exits[].pid` 与 `instances[].childPid` 逐项对应。Windows 的 Playwright 启动进程与窗口进程可能有不同的 PID。
+`verify.cjs` 调用仓库的 `closeOwnedApplication` 关闭本次启动的实例，再关闭套接字和监听端口。Windows 下 Playwright 可能通过 `cmd.exe` 启动 Electron。超时只强制关闭本次启动的进程树，强制关闭算失败。若不能确认退出，报告保留 `retainedScratch`，不得删除仍可能在使用的临时包与配置。
+
+正常退出后删除打印的 `Scratch:` 临时目录，复查目录消失、截图和无障碍快照仍非空，最后写报告。确认 `cleaned` 与 `passed` 均为 `true`，每次退出码为 0 且 `exits[].confirmed` 为 `true`。核对 `exits` 的 `pid`、`electronPid` 分别对应 `instances` 中的 `childPid`、`pid`。
 
 各轮的配置、证据目录和端口独立，始终使用本轮的 Playwright 句柄。若宿主被强行中断，先按本轮临时包绝对路径和 PID 确认归属，仅关闭匹配的子进程，确认退出后仅移除该次临时目录。不得按进程名批量结束或清理证据目录。
 

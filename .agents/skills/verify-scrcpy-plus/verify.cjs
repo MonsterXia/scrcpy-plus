@@ -179,6 +179,7 @@ async function doctor(run, expectedPanel) {
   assert.equal(await fs.realpath(info.profile), profile)
   assert.equal(await fs.realpath(info.package), scratch)
   assert.equal(info.port, String(hdc.server.address().port))
+  run.exit.electronPid = info.pid
   const url = pathToFileURL(path.join(root, 'dist/renderer/index.html')).href
   await page.waitForURL(url)
   await waitForWindowVisible(await app.browserWindow(page), { timeoutMs: 8000 })
@@ -212,6 +213,24 @@ async function doctor(run, expectedPanel) {
   console.log('Doctor OK', info.name, info.version, 'pid', info.pid, expectedPanel)
 }
 
+async function confirmExit(child, exit) {
+  exit.code = child.exitCode
+  exit.signal = child.signalCode
+  if (exit.code === null && exit.signal === null) return
+  if (process.platform === 'win32' && exit.electronPid !== child.pid) {
+    if (!exit.electronPid) return
+    // Probe the verified Electron PID without sending it a signal. An exited
+    // Playwright shell alone does not prove that the profile is unused.
+    try {
+      await waitFor(() => {
+        try { process.kill(exit.electronPid, 0); return false }
+        catch (error) { return error.code === 'ESRCH' }
+      }, 'Electron exit')
+    } catch { return }
+  }
+  exit.confirmed = true
+}
+
 async function withWindow(run, panel, drive) {
   const { _electron } = require('playwright-core')
   const { closeOwnedApplication } = await import('../../../script/lib/live-probe-lifecycle.mjs')
@@ -220,9 +239,13 @@ async function withWindow(run, panel, drive) {
     OHOS_HDC_SERVER_PORT: String(hdc.server.address().port) }
   delete env.ELECTRON_RUN_AS_NODE
   const initialPolls = report.hdcPolls
+  const exit = { confirmed: false }
+  report.exits.push(exit)
   const app = await _electron.launch({ executablePath: require('electron'), args: [scratch], cwd: root, env, timeout: 20000 })
   const child = app.process()
+  exit.pid = child.pid
   const errors = []
+  let closeError
   try {
     const page = await app.firstWindow({ timeout: 15000 })
     page.setDefaultTimeout(8000)
@@ -244,7 +267,7 @@ async function withWindow(run, panel, drive) {
       else await locator.click()
       step.completed = true
     }
-    const context = { ...run, app, page, audit, initialPolls, capture, act }
+    const context = { ...run, app, page, audit, initialPolls, capture, act, exit }
     await doctor(context, panel)
     await capture('ready-' + panel)
     try {
@@ -257,11 +280,16 @@ async function withWindow(run, panel, drive) {
   } finally {
     try {
       await closeOwnedApplication(app)
-    } finally {
-      report.exits.push({ pid: child.pid, code: child.exitCode, signal: child.signalCode })
+    } catch (error) {
+      // Keep the original verification failure if shutdown also fails.
+      exit.closeError = error.message
+      closeError = error
     }
-    assert.equal(child.exitCode, 0, 'Abnormal Electron shutdown')
+    await confirmExit(child, exit)
   }
+  if (closeError) throw closeError
+  assert.ok(exit.confirmed, 'Could not confirm Electron exit')
+  assert.equal(child.exitCode, 0, 'Abnormal Electron shutdown')
 }
 
 async function appearance({ page, disk, act, capture }) {
@@ -311,6 +339,24 @@ async function restored({ page, disk, capture }) {
   assert.equal(await settings.getByRole('combobox', { name: '语言' }).inputValue(), language)
   assert.equal(await settings.getByRole('combobox', { name: '主题' }).inputValue(), theme)
   await capture('restored', { language, theme })
+}
+
+function checkSessionList(step, cli) {
+  // Record diagnostics before asserting. Unexpected output can include session
+  // data, so retain byte counts and machine error codes instead of raw text.
+  const summarize = text => text ? '[redacted ' + Buffer.byteLength(text) + ' bytes]' : ''
+  Object.assign(step, { exitCode: cli.status, signal: cli.signal,
+    stdout: summarize(cli.stdout), stderr: summarize(cli.stderr) })
+  let result
+  try { result = JSON.parse(cli.stdout) } catch { /* Keep malformed output private. */ }
+  const code = cli.error?.code || result?.error?.code
+  if (typeof code === 'string' && /^[A-Z_]{1,32}$/.test(code)) step.errorCode = code
+  assert.ok(!cli.error, 'Could not run sessions list')
+  assert.equal(cli.status, 0, 'sessions list failed')
+  assert.ok(result?.ok === true && Array.isArray(result.data) && result.data.length === 0,
+    'Expected a successful JSON response with no sessions')
+  step.stdout = JSON.stringify({ ok: result.ok, data: result.data })
+  step.completed = true
 }
 
 async function mcp({ page, disk, act, capture, profile, report }) {
@@ -379,13 +425,7 @@ async function mcp({ page, disk, act, capture, profile, report }) {
   const step = { action: 'cli', command: ['node', ...args] }
   report.steps.push(step)
   const cli = require('node:child_process').spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', timeout: 12000 })
-  step.exitCode = cli.status
-  if (cli.error) throw cli.error
-  assert.equal(cli.status, 0)
-  const result = JSON.parse(cli.stdout)
-  assert.equal(result.ok, true)
-  assert.deepEqual(result.data, [])
-  Object.assign(step, { stdout: cli.stdout, stderr: cli.stderr, completed: true })
+  checkSessionList(step, cli)
   await act(panel.getByText('Devices and permissions',{exact:true}))
   const access=async value=>{
     for (const [key,name] of [['input',/Tap, swipe/],['launch','Open apps']]) {
@@ -588,6 +628,37 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   const fits = async () => assert.ok(await panel.locator('[data-mirror-workspace]').evaluate(el =>
     el.scrollWidth <= el.clientWidth + 1))
   const copy = await isolatedCopy(page, act)
+  const checkReport = async (name, actions, failures = {}) => {
+    const copied = await copy(button('report'))
+    const report = field('report')
+    await report.getByRole('status').filter({ hasText: /Copied report|已复制报告/ }).waitFor()
+    assert.equal(await report.getByRole('alert').count(), 0)
+    assert.ok(!/demo-binding|typed-demo/.test(copied), 'Report contains input text')
+    const { passed, total, succeeded, results } = JSON.parse(copied)
+    assert.deepEqual(results.map(row => row.device), [pixel, phone])
+    assert.equal(total, 2)
+    assert.equal(succeeded, total - Object.keys(failures).length)
+    assert.equal(passed, succeeded === total)
+    const passedDevices = [], failedSteps = []
+    for (const row of results) {
+      const code = failures[row.device]
+      assert.equal(row.passed, !code)
+      assert.equal(row.skipped, 0)
+      assert.ok(!row.cleanupFailed, 'Device session cleanup failed')
+      // Each intentional failure must occur at the final step on that device.
+      assert.deepEqual(row.steps.map(s => [s.index, s.action, s.ok, s.code]), actions.map((action, i) => {
+        const error = i === actions.length - 1 ? code : undefined
+        return [i + 1, action, !error, error]
+      }))
+      if (row.passed) passedDevices.push(row.device)
+      else {
+        const last = row.steps.at(-1)
+        failedSteps.push({ device: row.device, index: last.index, action: last.action, code: last.code })
+      }
+    }
+    await report.scrollIntoViewIfNeeded()
+    await capture(name, { passedDevices, failedSteps })
+  }
   await act(panel.locator('[data-device-row="' + pixel + '"] input'), 'check')
   await act(panel.locator('[data-action="automation"]'))
   await flow.waitFor()
@@ -665,16 +736,8 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   await pixelResult.getByText(/^3 · (Assert text present|断言包含文字)$/).waitFor()
   await field('report').scrollIntoViewIfNeeded()
   await capture('passed')
-  const copied = await copy(button('report'))
-  await field('report').getByRole('status').filter({ hasText: /Copied report|已复制报告/ }).waitFor()
-  assert.doesNotMatch(copied, /demo-binding|typed-demo/)
-  const { results } = JSON.parse(copied)
-  assert.deepEqual(results.map(r => r.device), [pixel, phone])
-  for (const row of results) {
-    assert.ok(row.passed && !row.cleanupFailed)
-    assert.deepEqual(row.steps.map(step => [step.action, step.ok]), [['tap', true], ['type', true], ['assert_text', true]])
-  }
-  await capture('report-copied', { passedDevices: results.map(r => r.device) })
+  const actions = ['tap', 'type', 'assert_text']
+  await checkReport('report-copied', actions)
   await action('assert_text', 'Android')
   await act(binding, 'fill','demo-binding')
   await act(button('run'))
@@ -683,7 +746,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   assert.match(await flow.locator('[data-result="fail"]').innerText(), /iPhone fixture/)
   await flow.locator('[data-result="fail"]').getByText(/^(Assertion failed|未满足断言条件)$/).waitFor()
   await fits()
-  await capture('partial-failure')
+  await checkReport('partial-failure', [...actions, 'assert_text'], { [phone]: 'ASSERTION_FAILED' })
   await act(button('clear'))
   await action('pause','10000')
   await act(button('run'))
@@ -700,7 +763,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
     assert.equal(ops.filter(op => op === 'sessions.release').length,3)
     assert.deepEqual(ops.filter(op => op.startsWith('input.')),['input.tap','input.text','input.tap','input.text'])
   }
-  await capture('cancelled')
+  await checkReport('cancelled', ['pause'], { [pixel]: 'CANCELLED', [phone]: 'CANCELLED' })
   await act(button('library'))
   await act(button('delete'))
   await button('delete-confirm').waitFor()
@@ -753,6 +816,8 @@ async function verify(feature) {
     exits: [], hdcPolls: 0, unexpectedHdcCommands: 0, cleaned: false, passed: false }
   const hdc = emptyHdc(report)
   try {
+    const source = await fs.readFile(__filename, 'utf8')
+    report.helperSha256 = createHash('sha256').update(source.replaceAll('\r\n', '\n')).digest('hex')
     report.build = await checkBuild()
     const scratch = await fs.mkdtemp(path.join(await fs.realpath(tmpdir()), 'scrcpy-plus-verify-'))
     try {
@@ -790,10 +855,14 @@ async function verify(feature) {
       try {
         await hdc.close()
       } finally {
-        await fs.rm(scratch, { recursive: true, force: true, maxRetries: 5 })
+        if (report.exits.some(exit => !exit.confirmed)) {
+          report.retainedScratch = scratch
+        } else {
+          await fs.rm(scratch, { recursive: true, force: true, maxRetries: 5 })
+          await assert.rejects(fs.stat(scratch), { code: 'ENOENT' })
+        }
       }
-      await assert.rejects(fs.stat(scratch), { code: 'ENOENT' })
-      report.cleaned = !hdc.server.listening && report.exits.length > 0 &&
+      report.cleaned = !report.retainedScratch && !hdc.server.listening && report.exits.length > 0 &&
         report.exits.every(exit => exit.code === 0 && !exit.signal)
     }
     assert.ok(report.cleaned)

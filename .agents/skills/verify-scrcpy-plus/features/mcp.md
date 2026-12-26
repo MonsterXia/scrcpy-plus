@@ -36,4 +36,5 @@ Preconditions:
 
 - 首次打开可沿用内置默认值，`mcp-light` 的 `saved` 允许为 `null`。修改后核对从 `data/settings.json` 重读的 `saved` 字段。完整模式可能保留已勾选项，当前实际授权以复制出的 `--allow` 为准。
 - 连接测试会启动真实的 Electron stdio 子进程。缺少 CLI、服务未就绪或握手失败均记录为失败。切勿改用日常配置或真实手机重试。
+- 会话查询成功时，`stdout` 仅保留已校验的 `ok` 与空 `data`。异常输出和非空 `stderr` 只记录字节数，失败时另查 `exitCode`、`signal` 和可用的 `errorCode`。
 - 临时窗口拦截剪贴板写入。预览包含本机路径，不要公开原始预览。此流程不安装客户端配置，不验证安装包自动启动或真机操作。Android 真机验证另见[专项指南](../../../../test/device-regression/README.md#android-简化-mcp-专项)。

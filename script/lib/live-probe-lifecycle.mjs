@@ -1,3 +1,6 @@
+import { execFileSync } from 'node:child_process'
+import { basename, join } from 'node:path'
+
 // Own resources until every acquisition has settled, including acquisitions
 // finishing after the verification deadline. Cleanup failures fail the probe.
 export async function runLiveProbe({ verify, cleanup = async () => {}, timeoutMs = 120000 }) {
@@ -67,7 +70,14 @@ export async function closeOwnedApplication(application, timeoutMs = 10000) {
       await deadline(exited, timeoutMs, 'Application exit deadline exceeded')
     } catch (error) {
       if (child.exitCode === null && child.signalCode === null) {
-        child.kill('SIGKILL')
+        // Playwright launches Electron through cmd.exe on Windows. Killing
+        // only that wrapper leaves the application using its temporary profile.
+        if (process.platform === 'win32' && basename(child.spawnfile || '').toLowerCase() === 'cmd.exe'
+          && Number.isInteger(child.pid) && child.pid > 0) {
+          execFileSync(join(process.env.SystemRoot, 'System32', 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], {
+            windowsHide: true, stdio: 'ignore', timeout: 10000,
+          })
+        } else child.kill('SIGKILL')
         await deadline(exited, timeoutMs, 'Killed application did not exit')
       }
       // A forced shutdown is a verification failure even when cleanup succeeds.

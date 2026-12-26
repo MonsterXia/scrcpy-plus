@@ -1,6 +1,6 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { EventEmitter } = require('node:events')
+const { EventEmitter, once } = require('node:events')
 const { setTimeout: delay } = require('node:timers/promises')
 const { spawn } = require('node:child_process')
 const helpers = import('../script/lib/live-probe-lifecycle.mjs')
@@ -63,6 +63,28 @@ test('a close result alone does not count as process exit', async () => {
   await assert.rejects(closeOwnedApplication({ process: () => child, close: async () => {} }, 15), /exit deadline/)
   assert.equal(child.signalCode, 'SIGKILL')
   assert.equal(child.listenerCount('exit'), 0)
+})
+
+test('a Windows Playwright shell timeout also stops its application process', {
+  skip: process.platform !== 'win32',
+  timeout: 15000,
+}, async t => {
+  const { closeOwnedApplication } = await helpers
+  // Match Playwright's shell launch. Keep the fixture self-terminating on failure.
+  const child = spawn(`"${process.execPath}" -e "console.log(process.pid);setTimeout(process.exit, 10000)"`, {
+    shell: true, windowsHide: true,
+  })
+  t.after(() => {
+    if (child.exitCode === null && child.signalCode === null) child.kill()
+  })
+  const [message] = await once(child.stdout, 'data')
+  const appPid = Number(message.toString().trim())
+  assert.ok(Number.isSafeInteger(appPid) && appPid > 0 && appPid !== child.pid)
+  assert.ok(process.kill(appPid, 0))
+  const application = { process: () => child, close: () => new Promise(() => {}) }
+  await assert.rejects(closeOwnedApplication(application, 1000), /close deadline/)
+  assert.ok(child.signalCode !== null || child.exitCode !== null)
+  assert.throws(() => process.kill(appPid, 0), { code: 'ESRCH' })
 })
 
 test('a clean application exit and cleanup produce a passing probe', async () => {
