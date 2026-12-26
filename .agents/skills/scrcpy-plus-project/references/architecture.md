@@ -71,6 +71,8 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 鸿蒙 `hdckit.Client.trackTargets` 可在每轮开始时取得发布清单的回调，与手动查询共用 `hdc.ts` 的枚举顺序。手动枚举须先等跟踪通道就绪，单次等待上限为 5 秒。跟踪握手失败、超时或断线均撤销旧路由。自动化工具按发现代际绑定 HDC 路由并重新核对派发。投屏输入把原租约信号合入排队操作，释放时中止未派发的输入，触点清理单独处理。Android 和鸿蒙适配器声明 `reportsDispatch` 后，须在首次设备写入前同步调用 `onDispatch`，回调抛错必须阻止写入。这样在派发前释放租约不会锁住其他所有者，派发后丢失确认仍隔离队列。鸿蒙首帧绘制后才接受同一指针的手势。画面聚焦时 Tab 发给设备，Shift+Tab 返回本机工具按钮。
 
+Android 无声录屏由投屏文档发起 `androidRecording`，`nativeMirror.ts` 在所属会话中选择保存位置并在预览丢帧前交给 `androidRecording.ts`。后者按设备时间戳排队写入 `androidMatroska.ts` 封装的 MKV，几何代次变化或连接结束即收尾。投屏窗口监听 `androidRecordingState`，关窗结果交给主窗口的 `androidRecordingFinished`。
+
 Android 工具栏的 `androidQuality` 只接受 `common/androidQuality.ts` 中的预设名，主进程核对所属文档并在该设备的输入队列内替换投屏后端。新采集使用独立的几何代次，收到绘制确认后才更新可恢复预设。请求参数与画布绘制统计分开显示。
 
 Android 与 USB iOS 原生投屏通过 `nativeMirrorAck(sequence, painted)` 区分已消费的码流包与已绘制画面。省略第二个参数只释放帧槽，`true` 表示视频已经绘制，`'png'` 表示截图已画到画布上。截图回执不能替代视频首帧确认。Android 等待首张绘制帧后进入运行。ReplayKit 等待首张绘制视频后才从 PNG 预览切换。两条路径均为首帧等待设有截止。

@@ -60,7 +60,7 @@ test('Android mirror toolbar sends device keys only while connected', async t =>
   const panel = f.host.querySelector('#android-mirror-tools')
   assert.equal(panel.hasAttribute('inert'), true)
   await act(async () => toggle.click())
-  const buttons = Array.from(panel.querySelectorAll('button'))
+  const buttons = Array.from(panel.querySelectorAll('button[aria-label]'))
   assert.deepEqual(buttons.map(b => b.getAttribute('aria-label')), ['back', 'home', 'volumeUp', 'volumeDown'])
   assert.ok(buttons.every(b => b.disabled))
   await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))

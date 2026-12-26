@@ -5,7 +5,8 @@ import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
 import type { IosSetupAction, IosSetupState } from 'common/iosProvisioning'
 import { mirrorRecording } from '../automation/mirrorRecording'
 import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
-import { ipcMain, screen } from 'electron'
+import { AndroidRecording } from '../lib/devices/androidRecording'
+import { dialog, ipcMain, screen } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { createMirrorTarget } from './mirrorTitle'
 import type { ITarget, MirrorTarget, MirrorSession, NativeMirrorInput } from 'common/types'
@@ -27,6 +28,7 @@ interface Session {
   backend?: AndroidMirror | IosMirror
   ready: boolean
   automation?: AutomationWindowObserver
+  recording?: AndroidRecording
   gate: FrameGate
   iosDisplay?: { revision: symbol; first: number; last: number; painted: boolean }
   firstVideoSequence?: number
@@ -160,13 +162,24 @@ class NativeMirrors {
       target: createMirrorTarget(target,
         Array.from(this.sessions.values(), session => session.target.mirrorTitle)),
       window: win, contents, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(), videoRequested: target.platform === 'ios' && target.transport === 'usb' }
-    if (target.platform === 'android') session.info.quality = { requested: 'default' }
+    if (target.platform === 'android') {
+      session.info.quality = { requested: 'default' }
+      session.recording = new AndroidRecording(status => {
+        if (status.phase === 'finished' && (status.reason === 'closed' || session.stopping ||
+          !session.ready || session.automation?.hasGui?.() === false))
+          windows.sendTo('main', 'androidRecordingFinished', status)
+        if (session.ready && !contents.isDestroyed()) contents.send('androidRecordingState', status)
+      })
+    }
     this.sessions.set(id, session)
     session.automation = this.automationHooks?.({
       target: session.target, mirrorId: id, window: win, contents, gui, close: () => this.stop(id),
       inputRevision: target.platform === 'ios' ? () => presentedIosRevision(session) : undefined,
     })
-    win.on('close', event => { if (!closingForUpdate && session.automation?.closeRequested()) event.preventDefault() })
+    win.on('close', event => {
+      void session.recording?.stop('closed')
+      if (!closingForUpdate && session.automation?.closeRequested()) event.preventDefault()
+    })
     let navigation = 0
     let pendingUrl: string | undefined
     const closeDocument = () => {
@@ -214,7 +227,10 @@ class NativeMirrors {
   }
   private state(session: Session, value: string) {
     if (session.stopping || this.sessions.get(session.info.id) !== session) return
-    if (['starting', 'disconnected', 'error'].includes(value)) session.iosDisplay = undefined
+    if (['starting', 'disconnected', 'error'].includes(value)) {
+      session.iosDisplay = undefined
+      void session.recording?.stop(value === 'starting' ? 'changed' : 'disconnected')
+    }
     if (['starting', 'disconnected', 'error', 'video-starting', 'screenshot', 'video-error'].includes(value)) {
       session.firstVideoSequence = undefined
       session.lastVideoSequence = undefined
@@ -313,6 +329,7 @@ class NativeMirrors {
       this.state(session, 'starting')
       await backend.start(frame => {
         if (!session.ready || session.stopping || session.usbMissing || session.backend !== backend || session.window.isDestroyed()) return
+        session.recording?.frame(frame)
         const revision = backend instanceof IosMirror ? backend.inputRevision : undefined
         // If a turn reversed during video, resume the decoder on a keyframe.
         const changed = revision && revision !== session.iosDisplay?.revision
@@ -376,7 +393,8 @@ class NativeMirrors {
   stop(id: string, reason: 'force' | 'gui' = 'force'): Promise<void> {
     const session = this.sessions.get(id)
     if (!session) return Promise.resolve()
-    if (reason === 'gui' && session.automation?.closeRequested()) return Promise.resolve()
+    const saved = session.recording?.stop('closed')
+    if (reason === 'gui' && session.automation?.closeRequested()) return saved ?? Promise.resolve()
     if (session.stopping) return session.stopping
     for (const call of session.setupCalls) call.abort(Error('cancelled'))
     session.firstOpen.resolve()
@@ -384,7 +402,7 @@ class NativeMirrors {
     session.automation?.state('stopping')
     session.info.state = 'stopping'; session.ready = false; session.gate.reset()
     session.stopping = (async () => {
-      await session.backend?.close()
+      try { await session.backend?.close() } finally { await saved }
       await session.starting?.catch(() => {})
       // A start that completed after cancellation is closed once more.
       await session.backend?.close()
@@ -523,6 +541,20 @@ class NativeMirrors {
         if (session.manualSetup === call) session.manualSetup = undefined
         session.setupCalls.delete(call)
       }
+    })
+    ipcMain.handle('androidRecording', (event, action: 'start' | 'stop') => {
+      const session = this.owner(event)
+      const recording = session.recording
+      if (!recording || session.automation?.hasGui?.() === false) throw Error('Recording unavailable')
+      if (action === 'stop') return recording.stop('stop')
+      if (action !== 'start' || session.info.state !== 'running') throw Error('Recording unavailable')
+      return recording.start(async () => {
+        const { canceled, filePath } = await dialog.showSaveDialog(session.window.mirrorHost ?? session.window, {
+          defaultPath: `Android-${Date.now()}.mkv`,
+          filters: [{ name: 'Matroska', extensions: ['mkv'] }],
+        })
+        if (!canceled && filePath) return /\.mkv$/i.test(filePath) ? filePath : filePath + '.mkv'
+      })
     })
     ipcMain.handle('androidQuality', (event, preset: AndroidPreset) => {
       const session = this.owner(event)
