@@ -61,6 +61,9 @@ test('Android mirror toolbar sends device keys only while connected', async t =>
   assert.equal(panel.hasAttribute('inert'), true)
   await act(async () => toggle.click())
   const buttons = Array.from(panel.querySelectorAll('button'))
+  const report = buttons.pop()
+  assert.equal(report.getAttribute('aria-label'), 'reportTitle')
+  assert.equal(report.disabled, false)
   assert.deepEqual(buttons.map(b => b.getAttribute('aria-label')), ['back', 'home', 'volumeUp', 'volumeDown'])
   assert.ok(buttons.every(b => b.disabled))
   await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
@@ -69,6 +72,10 @@ test('Android mirror toolbar sends device keys only while connected', async t =>
   assert.equal(panel.querySelector('select').value, 'default')
   await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'disconnected' }))
   assert.ok(buttons.every(b => b.disabled))
+  f.main.reportDetails = async () => ({ client: '1.2.3', disconnected: true })
+  await act(async () => report.click())
+  assert.match(document.querySelector('dialog pre').textContent, /reportDisconnected/)
+  assert.equal(f.inputs.length, 4)
 })
 
 for (const platform of ['android', 'ios']) test(`${platform} canvas forwards Tab and Shift+Tab focuses the tools button`, async t => {
