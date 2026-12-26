@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { BigIntStats } from 'node:fs'
 import { lstat } from 'node:fs/promises'
 import * as path from 'node:path'
 import {
@@ -29,27 +30,14 @@ export function saveName(name: string) {
   return /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(safe) ? '_' + safe : safe || 'download'
 }
 
-async function identity(file: string) {
-  const info = await lstat(file, { bigint: true })
-  if (!info.isFile()) throw new DeviceFileFailure('notFile')
-  return [info.dev, info.ino, info.ctimeNs, info.size].join('/')
-}
-
-async function folderIdentity(directory: string) {
-  const info = await lstat(directory, { bigint: true }).catch(() => undefined)
-  if (!info?.isDirectory()) throw new DeviceFileFailure('localFolderChanged')
-  // Our own staged downloads update the directory's ctime and size.
-  return [info.dev, info.ino, info.birthtimeNs].join('/')
-}
-
 async function prepare(request: BatchRequest, paths: string[], context: Context) {
   const { target, connection, signal } = context
   const batch: DeviceFileBatch = {
     direction: request.op === 'batchUpload' ? 'upload' : 'download',
     deviceKey: target.key, deviceLabel: target.name || target.key, path: request.path, items: [],
   }
-  const sources = new Map<DeviceFileBatchItem, string>()
-  let destination: string | undefined
+  const sources = new Map<DeviceFileBatchItem, BigIntStats>()
+  let destination: BigIntStats | undefined
   const unsupported = (local: string) => target.platform === 'harmony' && /["\p{Cc}]/u.test(request.path + local)
   if (request.op === 'batchUpload') {
     for (const local of paths) {
@@ -60,7 +48,9 @@ async function prepare(request: BatchRequest, paths: string[], context: Context)
       try {
         if (!path.isAbsolute(local) || !isDeviceFileName(name)) throw new DeviceFileFailure('invalid')
         if (unsupported(local)) throw new DeviceFileFailure('transferPath')
-        sources.set(item, await identity(local))
+        const source = await lstat(local, { bigint: true })
+        if (!source.isFile()) throw new DeviceFileFailure('notFile')
+        sources.set(item, source)
       } catch (cause) {
         item.status = 'skipped'
         item.error = cause instanceof DeviceFileFailure ? cause.code : 'permission'
@@ -69,7 +59,8 @@ async function prepare(request: BatchRequest, paths: string[], context: Context)
   } else {
     const [directory] = paths
     if (!path.isAbsolute(directory)) throw new DeviceFileFailure('invalid')
-    destination = await folderIdentity(directory)
+    destination = await lstat(directory, { bigint: true }).catch(() => undefined)
+    if (!destination?.isDirectory()) throw new DeviceFileFailure('localFolderChanged')
     const backend = connection.backend({
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]), deadline: Date.now() + 15000,
     })
@@ -123,13 +114,9 @@ export async function runDeviceFileBatch(request: BatchRequest, paths: string[],
       const backend = connection.backend({ signal: transfer, deadline: Date.now() + 600000 })
       const commit = () => phase('committing')
       if (request.op === 'batchUpload') {
-        if (await identity(item.local) !== sources.get(item)) throw new DeviceFileFailure('incomplete')
-        transfer.throwIfAborted()
-        await uploadDeviceFile(backend, request.path, item.local, commit)
+        await uploadDeviceFile(backend, request.path, item.local, commit, sources.get(item))
       } else {
-        if (await folderIdentity(path.dirname(item.local)) !== destination) throw new DeviceFileFailure('localFolderChanged')
-        transfer.throwIfAborted()
-        await downloadDeviceFile(backend, deviceFilePath(request.path, item.name), item.local, commit)
+        await downloadDeviceFile(backend, deviceFilePath(request.path, item.name), item.local, commit, destination)
       }
       item.status = 'done'
     } catch (cause) {

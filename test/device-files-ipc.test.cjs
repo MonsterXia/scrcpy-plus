@@ -184,26 +184,61 @@ for (const platform of ['android', 'harmony']) {
   })
 }
 
-test('a replaced destination after preview cannot receive any selected files', async t => {
-  const ops = require('./helpers/load-automation.cjs')('src/main/lib/devices/deviceFileOperations.ts')
-  const names = ['one', 'two']
-  const received = []
-  const f = queueFixture(t, 'android', {
-    operations: { ...ops, listDeviceFiles: async () => names.map(name => ({ name, kind: 'file' })),
-      downloadDeviceFile: async (_backend, remote) => { received.push(remote) } },
-    choose: async () => ({ filePaths: [folder] }),
+for (const swap of ['preview', 'remote hash', 'receive', 'staging']) {
+  test('batch never publishes or removes a replacement folder during ' + swap, async t => {
+    const ops = require('./helpers/load-automation.cjs')('src/main/lib/devices/deviceFileOperations.ts')
+    const names = ['one', 'two']
+    const received = []
+    let marker
+    const replace = dir => {
+      fs.renameSync(dir, resolve(f.root, 'old'))
+      fs.mkdirSync(dir)
+    }
+    const hash = require('node:crypto').createHash('sha256').update('fixture').digest('hex')
+    const f = queueFixture(t, 'android', {
+      operations: { ...ops, listDeviceFiles: async () => names.map(name => ({ name, kind: 'file' })) },
+      choose: async () => ({ filePaths: [folder] }),
+      connection: () => ({ signal: new AbortController().signal, backend: ({ signal }) => ({
+        signal,
+        async shell() {
+          if (swap === 'remote hash') replace(folder)
+          return 'SCRCPY_FILES:' + hash
+        },
+        async receive(remote, staged) {
+          received.push(remote)
+          const stage = require('node:path').dirname(staged)
+          fs.writeFileSync(staged, 'fixture')
+          if (remote === '/docs/two') return
+          replace(swap === 'staging' ? stage : folder)
+          fs.mkdirSync(stage, { recursive: true })
+          fs.writeFileSync(staged, 'fixture')
+          marker = resolve(stage, 'unrelated')
+          fs.writeFileSync(marker, 'untouched')
+        },
+      }) }),
+    })
+    const folder = resolve(f.root, 'selected')
+    fs.mkdirSync(folder)
+    const result = f.workspace.run(f.key, { op: 'batchDownload', path: '/docs', names }, 'queue', 8)
+    await f.plan
+    if (swap === 'preview') replace(folder)
+    f.confirm()
+    const { batch } = await result
+    assert.equal(fs.existsSync(resolve(folder, 'one')), false)
+    if (swap === 'preview' || swap === 'remote hash') {
+      assert.deepEqual(Array.from(batch.items, item => item.error), ['localFolderChanged', 'localFolderChanged'])
+      assert.deepEqual(received, [])
+      assert.deepEqual(fs.readdirSync(folder), [])
+    } else {
+      assert.equal(batch.items[0].status, 'recovery')
+      assert.equal(batch.items[0].error, 'downloadRecovery')
+      assert.equal(f.workspace.list()[0].recoveryPath, batch.items[0].recoveryPath)
+      assert.equal(fs.readFileSync(marker, 'utf8'), 'untouched')
+      if (swap === 'receive') assert.equal(batch.items[1].error, 'localFolderChanged')
+      if (swap === 'staging') assert.equal(batch.items[1].status, 'done')
+    }
   })
-  const folder = resolve(f.root, 'selected')
-  fs.mkdirSync(folder)
-  const result = f.workspace.run(f.key, { op: 'batchDownload', path: '/docs', names }, 'queue', 8)
-  await f.plan
-  fs.renameSync(folder, resolve(f.root, 'old'))
-  fs.mkdirSync(folder)
-  f.confirm()
-  const { batch } = await result
-  assert.deepEqual(Array.from(batch.items, item => item.error), ['localFolderChanged', 'localFolderChanged'])
-  assert.deepEqual(received, [])
-})
+}
 
 test('an ambiguous HDC directory is skipped before either direction can start', async t => {
   const ops = require('./helpers/load-automation.cjs')('src/main/lib/devices/deviceFileOperations.ts')
@@ -249,24 +284,63 @@ for (const committing of [true, false]) {
 }
 
 test('a changed local source and a same-key reconnect cannot redirect queued uploads', async t => {
+  let replaced = false
+  const operations = require('./helpers/load-automation.cjs')('src/main/lib/devices/deviceFileOperations.ts', {
+    'node:fs/promises': { ...fs.promises, async lstat(file, options) {
+      // Swap the source at the single-file boundary, after any queue-side checks.
+      if (file === f.paths[0] && !replaced) {
+        replaced = true
+        fs.renameSync(file, resolve(f.root, 'old'))
+        fs.writeFileSync(file, 'replaced')
+      }
+      return fs.promises.lstat(file, options)
+    } },
+  })
+  const hash = require('node:crypto').createHash('sha256').update('original').digest('hex')
   const entered = []
   const f = queueFixture(t, 'harmony', {
+    operations,
     choose: () => assert.fail('drop must not invoke a file picker'),
-    async uploadDeviceFile(_scope, _dir, file, commit) {
-      entered.push(file)
-      commit()
-      f.target.connectionGeneration++
-    },
+    connection: () => ({ signal: new AbortController().signal, backend: ({ signal }) => ({
+      signal,
+      async shell(command) { return 'SCRCPY_FILES:' + (command.includes('sha256sum') ? hash : 'ok') },
+      async send(file) { entered.push(file) },
+      async moveWithoutReplacing() { f.target.connectionGeneration++ },
+    }) }),
   })
   const result = f.upload(f.paths)
   await f.plan
-  fs.writeFileSync(f.paths[0], 'changed after preview')
   f.confirm()
   const { batch } = await result
+  assert.equal(replaced, true)
   assert.deepEqual(entered, [f.paths[1]])
   assert.equal(batch.items[0].error, 'incomplete')
   assert.equal(batch.items[1].status, 'done')
   assert.equal(batch.items[2].error, 'unavailable')
+})
+
+test('a same-length local replacement while preparing remote staging is never sent', async t => {
+  const operations = require('./helpers/load-automation.cjs')('src/main/lib/devices/deviceFileOperations.ts')
+  const sent = []
+  const f = queueFixture(t, 'android', {
+    operations,
+    connection: () => ({ signal: new AbortController().signal, backend: ({ signal }) => ({
+      signal,
+      async shell(command) {
+        if (command.includes('mkdir')) {
+          fs.renameSync(f.paths[0], resolve(f.root, 'old'))
+          fs.writeFileSync(f.paths[0], 'replaced')
+        }
+        return 'SCRCPY_FILES:ok'
+      },
+      async send(file) { sent.push(file) },
+    }) }),
+  })
+  const result = f.upload([f.paths[0]])
+  await f.plan
+  f.confirm()
+  assert.equal((await result).batch.items[0].error, 'incomplete')
+  assert.deepEqual(sent, [])
 })
 
 test('an unplug during confirmation retires the lease even if the user confirms afterwards', async t => {

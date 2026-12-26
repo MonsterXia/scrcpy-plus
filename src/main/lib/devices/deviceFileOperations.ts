@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { createReadStream } from 'node:fs'
+import { createReadStream, type BigIntStats } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
-import { lstat, mkdtemp, rm } from 'node:fs/promises'
+import { lstat, mkdtemp, rm, rmdir } from 'node:fs/promises'
 import path from 'node:path'
 import { deviceFilePath, isDeviceFileName, type DeviceFileError, type DeviceFileRequest } from '../../../common/deviceFiles'
 import { UnconfirmedProcessCleanup } from '../../../common/automation/protocol'
@@ -210,10 +210,17 @@ ${result('ok')}`)
   }
 }
 
-export async function uploadDeviceFile(backend: DeviceFileBackend, directory: string, local: string, beginCommit = () => {}) {
+function assertSource(expected: BigIntStats, actual: BigIntStats) {
+  if (!actual.isFile() || expected.dev !== actual.dev || expected.ino !== actual.ino ||
+      expected.ctimeNs !== actual.ctimeNs || expected.size !== actual.size) throw new DeviceFileFailure('incomplete')
+}
+
+export async function uploadDeviceFile(backend: DeviceFileBackend, directory: string, local: string,
+  beginCommit = () => {}, confirmed?: BigIntStats) {
   const name = path.basename(local)
   const source = await lstat(local, { bigint: true })
   if (!isDeviceFileName(name) || !source.isFile()) throw new DeviceFileFailure('invalid')
+  if (confirmed) assertSource(confirmed, source)
   const destination = quote(deviceFilePath(directory, name))
   const stage = deviceFilePath(directory, '.scrcpy-plus-' + randomUUID())
   const payload = deviceFilePath(stage, 'upload')
@@ -227,14 +234,14 @@ umask 077
 mkdir ${staging} 2>/dev/null && ${result('ok')} || ${fail('permission')}`, AbortSignal.timeout(5000))
     created = true
     backend.signal.throwIfAborted()
+    if (confirmed) assertSource(confirmed, await lstat(local, { bigint: true }))
     const digest = await localDigest(local, backend.signal)
+    if (confirmed) assertSource(confirmed, await lstat(local, { bigint: true }))
+    backend.signal.throwIfAborted()
     await backend.send(local, payload)
     backend.signal.throwIfAborted()
-    const current = await lstat(local, { bigint: true })
-    if (source.dev !== current.dev || source.ino !== current.ino || source.ctimeNs !== current.ctimeNs ||
-        await deviceDigest(backend, quote(payload)) !== digest) {
-      throw new DeviceFileFailure('incomplete')
-    }
+    assertSource(confirmed ?? source, await lstat(local, { bigint: true }))
+    if (await deviceDigest(backend, quote(payload)) !== digest) throw new DeviceFileFailure('incomplete')
     beginCommit()
     await backend.moveWithoutReplacing(payload, deviceFilePath(directory, name), true)
   } catch (error) {
@@ -276,19 +283,52 @@ digest=$(sha256sum < ${file}) || ${fail('failed')}
 ${result('"${digest%% *}"')}`, backend.signal)
 }
 
-export async function downloadDeviceFile(backend: DeviceFileBackend, remote: string, local: string, beginCommit = () => {}) {
+async function assertFolder(directory: string, expected: BigIntStats) {
+  const current = await lstat(directory, { bigint: true }).catch(() => undefined)
+  // Staging our own downloads changes the directory's ctime and size.
+  if (!current?.isDirectory() || expected.dev !== current.dev || expected.ino !== current.ino ||
+      expected.birthtimeNs !== current.birthtimeNs) throw new DeviceFileFailure('localFolderChanged')
+}
+
+export async function downloadDeviceFile(backend: DeviceFileBackend, remote: string, local: string,
+  beginCommit = () => {}, confirmed?: BigIntStats) {
+  const directory = path.dirname(local)
+  if (confirmed) await assertFolder(directory, confirmed)
   const digest = await deviceDigest(backend, quote(remote))
-  const temporary = await mkdtemp(path.join(path.dirname(local), '.scrcpy-plus-'))
+  if (confirmed) await assertFolder(directory, confirmed)
+  backend.signal.throwIfAborted()
+  const temporary = await mkdtemp(path.join(directory, '.scrcpy-plus-'))
   const staging = path.join(temporary, 'download')
+  const created = await lstat(temporary, { bigint: true }).catch(() => undefined)
+  const verifyStage = async () => {
+    // If the user moves the folder, the original path may now refer to a
+    // different directory. Never publish from it or clean it up.
+    try {
+      if (!created?.isDirectory()) throw new DeviceFileFailure('localFolderChanged')
+      if (confirmed) await assertFolder(directory, confirmed)
+      await assertFolder(temporary, created)
+    } catch { throw new DeviceFileFailure('downloadRecovery', temporary) }
+  }
   let failure: { error: unknown } | undefined
   try {
+    await verifyStage()
+    backend.signal.throwIfAborted()
     await backend.receive(remote, staging)
+    await verifyStage()
     const received = await lstat(staging, { bigint: true })
     backend.signal.throwIfAborted()
     if (!received.isFile() || await localDigest(staging, backend.signal) !== digest) throw new DeviceFileFailure('incomplete')
+    const verifyPayload = async () => {
+      await verifyStage()
+      try { assertSource(received, await lstat(staging, { bigint: true })) }
+      catch { throw new DeviceFileFailure('downloadRecovery', temporary) }
+    }
+    await verifyPayload()
+    backend.signal.throwIfAborted()
     beginCommit()
-    await publishDownloadedFile(staging, local, backend.signal)
+    await publishDownloadedFile(staging, local, backend.signal, verifyPayload)
   } catch (error) {
+    if (error instanceof DeviceFileFailure && error.recoveryPath) throw error
     if (error instanceof UnconfirmedProcessCleanup) throw new DeviceFileFailure('downloadRecovery', temporary)
     if (error instanceof HostFilePublishError) {
       if (error.code === 'downloadRecovery') throw new DeviceFileFailure('downloadRecovery', temporary)
@@ -298,8 +338,10 @@ export async function downloadDeviceFile(backend: DeviceFileBackend, remote: str
       failure = { error }
     }
   }
+  await verifyStage()
   try {
-    await rm(temporary, { recursive: true, force: true })
+    await rm(staging, { force: true })
+    await rmdir(temporary)
   } catch {
     throw new DeviceFileFailure('cleanupFailed', temporary)
   }

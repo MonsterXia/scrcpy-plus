@@ -83,6 +83,22 @@ test('a cancellation before fallback keeps the verified stage and destination un
   assert.equal(await fs.readFile(staged, 'utf8'), 'complete download')
 })
 
+test('the native rename fallback revalidates the staged file before launching a helper', async t => {
+  const { staged, destination, signal } = await fixture(t)
+  const calls = []
+  const publish = load({
+    async link() { calls.push('link'); await linksUnsupported() },
+    execFile() { assert.fail('a changed stage must not start a helper') },
+  })
+  await assert.rejects(publish(staged, destination, signal, async () => {
+    calls.push('verify')
+    throw new Error('stage moved')
+  }), /stage moved/)
+  assert.deepEqual(calls, ['link', 'verify'])
+  await assert.rejects(fs.lstat(destination), { code: 'ENOENT' })
+  assert.equal(await fs.readFile(staged, 'utf8'), 'complete download')
+})
+
 test('keeps the verified stage when no native helper is available', { skip: !nativeHost }, async t => {
   const { staged, destination, signal } = await fixture(t)
   const publish = load({
