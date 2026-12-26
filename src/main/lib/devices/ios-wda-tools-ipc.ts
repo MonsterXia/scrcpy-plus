@@ -56,9 +56,9 @@ export function initIosWdaTools(find: (key: string) => ITarget | undefined) {
     calls.get(requestId)?.controller.abort()
     if (saving?.id === requestId) saving.controller.abort()
   })
-  ipcMain.handle('ios:saveWdaScreenshot', async (event, png: string, id: string) => {
+  ipcMain.handle('ios:saveWdaScreenshot', async (event, png: string, id: string, variant?: 'annotated') => {
     checkOwner(event)
-    if (saving || typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id) || calls.has(id) ||
+    if ((variant !== undefined && variant !== 'annotated') || saving || typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id) || calls.has(id) ||
         typeof png !== 'string' || png.length > 44 * 1024 * 1024 || !/^[A-Za-z0-9+/]*={0,2}$/.test(png)) {
       throw Error('Invalid iOS screenshot save request')
     }
@@ -72,7 +72,9 @@ export function initIosWdaTools(find: (key: string) => ITarget | undefined) {
     saving = { id, controller }
     try {
       const { canceled, filePath } = await dialog.showSaveDialog(win, {
-        defaultPath: 'screenshot.png', filters: [{ name: 'PNG', extensions: ['png'] }],
+        defaultPath: variant === 'annotated' ? 'screenshot-annotated.png' : 'screenshot.png',
+        properties: ['showOverwriteConfirmation'],
+        filters: [{ name: 'PNG', extensions: ['png'] }],
       })
       if (canceled || !filePath || signal.aborted) return false
       await writeFileAtomically(filePath, bytes, signal)

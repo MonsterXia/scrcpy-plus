@@ -17,6 +17,7 @@ for (const locale of locales) {
       saveIosWdaScreenshot: async png => { files.push(png); return true },
     }
     const View = load('src/renderer/main/components/ios/IosWdaTools.tsx', {
+      '../../../components/ScreenshotEditor': ({ source }) => React.createElement('span', { 'data-editor': source }),
       'common/util': { t }, '../common/loading': { PannelLoading: () => null },
     }, { main, crypto: { randomUUID } }).default
     const host = document.createElement('div'), root = createRoot(host)
@@ -39,6 +40,10 @@ for (const locale of locales) {
       const button = Array.from(host.querySelectorAll('button')).find(el => el.textContent === t('save'))
       await act(() => button.click())
       assert.deepEqual(files, [snapshot.png])
+      await act(() => host.querySelector('[data-action="annotate"]').click())
+      assert.equal(host.querySelector('[data-editor]').getAttribute('data-editor'), 'data:image/png;base64,' + snapshot.png)
+      await render('ios:A', 'screenshot')
+      assert.equal(host.querySelector('[data-editor]'), null)
     } finally {
       await act(() => root.unmount())
     }
