@@ -35,13 +35,20 @@ export interface RunStatus {
   steps: number
   cancelling: boolean
 }
+// Zero-based indices refer only to the newly captured steps. Suggestions
+// are transient editor hints, never part of a portable Workflow.
+export interface TapSuggestion {
+  index: number
+  label: string
+  role: string
+}
 export interface WorkflowResponse {
   preview?: ReportPreview
   exportStatus?: 'saved' | 'cancelled' | 'failed'
   runInfo?: WorkflowRunInfo
   error?: ErrorCode
   recording?: RecordingStatus
-  captured?: { skipped: number; script: Workflow }
+  captured?: { skipped: number; script: Workflow; suggestions?: TapSuggestion[] }
   running?: RunStatus
   saved?: SavedWorkflow[]
   report?: WorkflowReport

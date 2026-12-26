@@ -2,7 +2,7 @@
 import { AutomationFault } from '../common/automation/protocol'
 import { orientationOf, type RecordedAction } from '../common/automation/recording'
 import type { Direction, WorkflowStep } from '../common/automation/workflow'
-import type { PhoneElement, PhoneLayout } from './phoneLayout'
+import { uniqueCenter, type PhoneElement, type PhoneLayout } from './phoneLayout'
 import type { PhoneParams } from './phoneTools'
 
 interface Screen {
@@ -49,7 +49,13 @@ export function pointerParams(
     )
     if (!matches.length) throw new AutomationFault('NOT_FOUND', 'No matching control')
     const node = screen.layout.controls[matches[0]]
-    if (matches.length > 1 || node.duplicate || (!step.role && node.duplicateLabel))
+    if (
+      matches.length > 1 ||
+      node.duplicate ||
+      (!step.role && node.duplicateLabel) ||
+      !uniqueCenter(screen.layout.controls, matches[0]) ||
+      !uniqueCenter(screen.elements, matches[0])
+    )
       throw new StepFailure('AMBIGUOUS_TARGET', 'More than one matching control')
     return { id: screen.elements[matches[0]].id }
   }

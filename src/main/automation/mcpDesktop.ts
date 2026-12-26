@@ -20,12 +20,14 @@ import { saveWorkflowReport } from './saveWorkflowReport'
 import { mirrorRecording } from './mirrorRecording'
 import { MirrorComparison } from './comparison'
 import type { AutomationController } from './controller'
+import type { RecordingSource } from './recordingLayout'
 
 export function initMcpDesktop(
   contents: WebContents,
   instanceId: string,
   activity: McpSetup['activity'],
   controller: AutomationController,
+  recordingSource: (key: string) => RecordingSource | undefined,
 ) {
   const url = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   function owner(e: IpcMainInvokeEvent) {
@@ -107,6 +109,7 @@ export function initMcpDesktop(
     ready,
     call: phoneClient(profile),
     recorder: mirrorRecording,
+    recordingSource,
     canRecord: (device) => controller.sessions.canRecord(device),
     store: new SettingsStore(getUserDataPath('data/phone-workflows.json')),
   })

@@ -43,7 +43,8 @@ export class IosHelper {
     this.auth.waitingForServer()
     this.auth.child.stdin.write(JSON.stringify(value) + '\n')
   }
-  async run(kind: 'sign' | 'device', payload: Record<string, unknown>, event: (event: HelperEvent) => void, signal: AbortSignal): Promise<any> {
+  async run(kind: 'sign' | 'device', payload: Record<string, unknown>, event: (event: HelperEvent) => void, signal: AbortSignal, readOnly = false): Promise<any> {
+    if (readOnly && (kind !== 'device' || payload.op !== 'inspect')) throw Error('protocol')
     await this.verify(); signal.throwIfAborted()
     const file = kind === 'sign' ? 'ios-sign' : 'device/ios-device'
     const executable = path.join(this.root, file + (process.platform === 'win32' ? '.exe' : ''))
@@ -102,7 +103,7 @@ export class IosHelper {
       child.on('close',async code => {
         await guardWork
         await release?.().catch(() => {})
-        if (kind === 'device' && result && typeof result === 'object' && (result as any).ready) {
+        if (!readOnly && kind === 'device' && result && typeof result === 'object' && (result as any).ready) {
           try {
             const journal=this.journal(String(payload.udid))
             if (await journal.load()) {

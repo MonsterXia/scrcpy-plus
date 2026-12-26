@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: MIT
+.report {
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+  border: none;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  font-size: 13px;
+  text-align: start;
+  user-select: text;
+  p, h3 { margin: 0 0 8px; }
+  h3 { margin-top: 12px; font-size: inherit; }
+  label, img { display: block; }
+  img { width: 100%; }
+  textarea, button, pre {
+    font: inherit;
+    color: inherit;
+    padding: 7px;
+    background: transparent;
+    border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+    border-radius: 7px;
+  }
+  textarea { width: 100%; display: block; box-sizing: border-box; resize: vertical; margin-top: 5px; }
+  pre { white-space: pre-wrap; margin: 0 0 8px; }
+  details { margin-block: 10px; }
+  summary, button { cursor: pointer; }
+}

@@ -45,6 +45,14 @@ function boot() {
   if (feature === 'comparison') Object.assign(handlers, comparison.simulate(audit))
   if (feature === 'mirrors') {
     globalThis.mirrorInventory = inventory
+    handlers.openIosMirror = (_, key, generation, mode) => {
+      audit.commands.push(['openIosMirror', key, generation, mode])
+    }
+    handlers.diagnoseDevices = (_, platform) => {
+      audit.diagnoses ??= []
+      audit.diagnoses.push(platform)
+      return globalThis.diagnosticFixture[platform]
+    }
     const sessions = new Map()
     let layout = 'independent'
     Object.assign(handlers, {

@@ -99,7 +99,7 @@ export function init(c: DeviceClient) {
         throw new Error('Invalid touch coordinates')
       }
       return mirrorRecording.observe(key, () => withCaptureTouch(event, key, channel, x, y),
-        (capture, time) => capture.harmonyTouch(channel, x, y, time, display))
+        (capture, time, layout) => capture.harmonyTouch(channel, x, y, time, display, layout))
     })
   }
   // Input contents must not be recorded by the generic handleEvent logger.
@@ -107,6 +107,6 @@ export function init(c: DeviceClient) {
     validateScreencastInput(action)
     return withCaptureInput(event, id, (key, signal) =>
       mirrorRecording.observe(key, () => sendScreencastInput(key, action, client.options, signal),
-        (capture, time) => capture.harmonyInput(action, time)))
+        (capture, time) => capture.harmonyInput(action, time), action.type === 'text' ? action.text : undefined))
   })
 }

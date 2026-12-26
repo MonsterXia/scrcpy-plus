@@ -23,7 +23,7 @@ async function loadTargets(client, detectServerPort = async () => undefined, con
     module, exports: module.exports, setTimeout: controls.schedule ?? setTimeout, clearTimeout,
     require(id) {
       if (id === '../../common/automation/protocol') return {}
-      if (id === './hdc/serverPort') return { detectServerPort, stopLocalHdcServer: controls.stopServer }
+      if (id === './hdc/serverPort') return { detectServerPort, stopLocalHdcServer: controls.stopServer, hasServerGreeting: controls.greeting }
       if (id === 'node:process') return { env: {} }
       if (id === 'hdckit') return { createClient: options => ({
         options,
@@ -49,7 +49,7 @@ async function loadTargets(client, detectServerPort = async () => undefined, con
         invalidateHdcTarget(key) { generations.delete(key) },
         bindHdcRoute(key) {
           if (!generations.has(key)) generations.set(key, ++latestGeneration)
-          return { generation: generations.get(key) }
+          return { generation: generations.get(key), assertCurrent() {} }
         },
       }
       if (id === './hdc/hilog') return { init() {}, invalidateHilog() {} }
@@ -66,6 +66,7 @@ async function loadTargets(client, detectServerPort = async () => undefined, con
   return {
     getTargets: async (...args) => JSON.parse(JSON.stringify(await handlers.get('getTargets')(...args))),
     getSnapshot: module.exports.getHarmonyTargetSnapshot,
+    diagnose: module.exports.diagnoseHdc,
     getOverview: (...args) => handlers.get('getOverview')(...args),
     openCli: handlers.get('openHdcCli'),
     willQuit: lifecycle.get('will-quit'),
@@ -80,6 +81,27 @@ const parameters = (version = 'PSN-AL00 7.0.0.109(SP6C00E105R3P3)') => ({
   'const.product.software.version': version,
   'const.ohos.apiversion': '26',
 })
+test('HDC diagnosis probes an existing listener without starting a server or listing targets', async () => {
+  let online = false
+  const commands = []
+  const { diagnose } = await loadTargets({
+    listTargets: () => { throw Error('must not list') },
+    readParameters: async (key, command) => {
+      commands.push(command)
+      if (key === 'locked') throw Error('permission')
+      if (key === 'empty') return {}
+      return parameters()
+    },
+  }, undefined, { greeting: async () => online })
+  const results = async (...keys) => Array.from(await diagnose(keys.map(key => ({ key }))), step => step.result)
+  assert.deepEqual(await results(), ['hdcFailed'])
+  online = true
+  assert.deepEqual(await results(), ['confirmed', 'noHdcDevice'])
+  assert.deepEqual(await results('locked', 'ready'), ['confirmed', 'debugFailed', 'authorized'])
+  assert.deepEqual(await results('empty'), ['confirmed', 'debugFailed'])
+  assert.deepEqual(commands, ['param get', 'param get', 'param get'])
+})
+
 const clientFor = (entries) => ({
   listTargets: async () => Object.keys(entries),
   async readParameters(key) {

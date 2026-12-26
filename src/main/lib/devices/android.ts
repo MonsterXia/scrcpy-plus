@@ -12,7 +12,7 @@ import type { FileHandle } from 'node:fs/promises'
 import { open, readFile, writeFile, mkdir, link, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { androidPresets, type AndroidPreset } from 'common/androidQuality'
-import type { ITarget, NativeMirrorInput } from 'common/types'
+import type { DiagnosticStep, ITarget, NativeMirrorInput } from 'common/types'
 import { getUserDataPath, resolveResources } from 'share/main/lib/util'
 import type { NativeFrame } from './media'
 import { readAndroidOverview } from './androidOverview'
@@ -136,6 +136,56 @@ async function usbDevices() {
 let usbKeys = new Set<string>()
 let localKeys = new Set<string>()
 
+type Failure = 'busy' | 'denied' | 'timeout' | 'unknown' | 'noServer'
+
+// Only an actual open/claim error is evidence about a USB interface. Retaining
+// the raw handle weakly prevents reusing a failure after a detach and replug.
+const usbFailures = new WeakMap<USBDevice, Failure>()
+function failure(error: unknown, local = false): Failure {
+  const reason = error as NodeJS.ErrnoException
+  const message = [reason?.code, reason?.name, reason?.message].join(' ')
+  if (local && reason?.code === 'ECONNREFUSED') return 'noServer'
+  if (/ETIMEDOUT|timed?[_ ]?out/i.test(message)) return 'timeout'
+  if (/EACCES|EPERM|LIBUSB_ERROR_ACCESS|access (is )?denied|NotAllowedError/i.test(message)) return 'denied'
+  if (!local && /EBUSY|LIBUSB_ERROR_BUSY|interface.*(busy|in use)|device.*busy|device is already in use/i.test(message)) return 'busy'
+  return 'unknown'
+}
+
+export async function diagnoseAndroid(): Promise<DiagnosticStep[]> {
+  // Skip the ordinary brand reads and never take an ADB lease or reconcile sessions.
+  const [usb, local] = await Promise.allSettled([usbDevices(), discoverLocalAdb(undefined, false)])
+  const direct = usb.status === 'fulfilled' ? usb.value : []
+  const shared = local.status === 'fulfilled' ? local.value : []
+  const steps: DiagnosticStep[] = [
+    { stage: 'usb', result: usb.status === 'fulfilled' ? 'listed' : failure(usb.reason), count: direct.length },
+    { stage: 'adb', result: local.status === 'fulfilled' ? 'listed' : failure(local.reason, true), count: shared.length },
+  ]
+  const byUsb = Map.groupBy(direct, usbIdentity)
+  const byAdb = Map.groupBy(shared, device => device.serial)
+  for (const id of new Set([...byUsb.keys(), ...byAdb.keys()])) {
+    const native = byUsb.get(id) || []
+    const server = byAdb.get(id) || []
+    const key = 'android:' + id
+    const active = connections.get(key)
+    if (native.length > 1 || server.length > 1) {
+      steps.push({ stage: 'identity', key, result: 'ambiguous' })
+      continue
+    }
+    if (native.length) {
+      const result = active?.connected && active.source === 'usb' && active.owns(native[0].raw)
+        ? 'authorized' : usbFailures.get(native[0].raw) || 'enumerated'
+      steps.push({ stage: 'usb', key, result })
+    }
+    if (server.length) {
+      const state = server[0].state
+      steps.push({ stage: 'adb', key, result: state === 'device' ? 'authorized'
+        : state === 'unauthorized' || state === 'offline' ? state : 'unknown' })
+    }
+  }
+  if (!direct.length && !shared.length) steps.push({ stage: 'identity', result: 'noPhone' })
+  return steps
+}
+
 export async function discoverAndroid() {
   const [usb, local] = await Promise.allSettled([usbDevices(), discoverLocalAdb()])
   if (local.status === 'rejected' && (local.reason as NodeJS.ErrnoException)?.code !== 'ECONNREFUSED') {
@@ -227,7 +277,8 @@ export async function acquireAndroidAdb(key: string, signal?: AbortSignal) {
   }
   try {
     const adb = signal ? await waitForAndroidOperation(signal, () => owner.connect()) : await owner.connect()
-    return { adb, release, installApk: (filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string) =>
+    return { adb, release, current: () => !released && owner.connected && connections.get(key) === owner,
+      installApk: (filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string) =>
       owner.installApk(filePath, beforeInstall, signal, expectedUser) }
   } catch (error) {
     await release()
@@ -314,6 +365,7 @@ class AndroidConnection {
   private closing?: Promise<void>
   private installTail = Promise.resolve()
   users = 0
+  owns(raw: USBDevice) { return this.device?.raw === raw }
   get connected() { return !!this.adb && !this.closed }
   get source() { return this.device ? 'usb' : this.adb ? 'local' : undefined }
   closed = false
@@ -342,7 +394,12 @@ class AndroidConnection {
       this.device = matching[0]
       configureAndroidUsb(this.device.raw)
       this.check()
-      const opening = this.device.connect().then(async connection => {
+      const raw = this.device.raw
+      usbFailures.delete(raw)
+      const opening = this.device.connect().catch(error => {
+        if (!this.closed) usbFailures.set(raw, failure(error))
+        throw error
+      }).then(async connection => {
         if (this.closed) { await this.device?.raw.close(); this.check() }
         return connection
       })
@@ -450,7 +507,7 @@ type AndroidLease = Awaited<ReturnType<typeof acquireAndroidAdb>>
 
 // Tango creates sync, exec and forward sockets through this Adb instance.
 // Keep its ownership independent of workspace shells and the physical transport.
-class AndroidMirrorAdb extends Adb {
+export class AndroidMirrorAdb extends Adb {
   private sockets = new Set<AdbSocket>()
   get hasOpenSockets() { return this.sockets.size > 0 }
   constructor(shared: Adb, private signal: AbortSignal) { super(shared.transport) }
@@ -477,6 +534,8 @@ class AndroidMirrorAdb extends Adb {
 let androidGeometryEpoch = 0
 
 export class AndroidMirror {
+  get reportAdb() { return this.mirrorAdb }
+
   private lease?: AndroidLease
   private acquiring?: Promise<AndroidLease>
   private installs = new Set<Promise<void>>()
@@ -497,7 +556,15 @@ export class AndroidMirror {
   private touchGeneration = 0
   private releaseQueuedFor: number | undefined
   constructor(private target: ITarget, private preset: AndroidPreset = 'default') {}
+  playbackAdb() {
+    this.check()
+    if (!this.lease) throw Error('Android session unavailable')
+    return this.lease.adb
+  }
   get busyForQuality() { return !!this.activeTouch || !!this.installs.size || !!this.pendingInput }
+  get recordingEpoch() {
+    if (!this.closed && this.lease?.current() && this.geometryEpoch) return this.geometryEpoch
+  }
   private check() { if (this.closed) throw new Error('Android session closed') }
   private startupStep<T>(work: () => Promise<T>) {
     const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(30000)])

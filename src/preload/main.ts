@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
+import type { IpcReportDetails, IpcSaveProblemReport } from 'common/problemReport'
 import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
+import type { IpcAndroidAudio, IpcAndroidAudioAck } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
 import type { IpcMcpSetup, IpcMcpTest } from 'common/automation/mcp'
@@ -36,6 +38,8 @@ const named = bindNamed({
   updateAction: invoke<Desktop.IpcUpdateAction>,
 
   getDevices: invoke<Desktop.IpcGetDevices>,
+  diagnoseDevices: invoke<Desktop.IpcDiagnoseDevices>,
+  openIosMirror: invoke<Desktop.IpcOpenIosMirror>,
   runDeviceFiles: invoke<RunDeviceFiles>,
   listDeviceFileRecoveries: invoke<() => Promise<DeviceFileRecovery[]>>,
   dismissDeviceFileRecovery: invoke<(id: string) => Promise<void>>,
@@ -64,7 +68,11 @@ const named = bindNamed({
   applyMirrorLayout: invoke<Desktop.IpcApplyMirrorLayout>,
   showMergedMirrors: invoke<Desktop.IpcShowMergedMirrors>,
   stopMirrorSession: invoke<Desktop.IpcStopMirrorSession>,
+  reportDetails: invoke<IpcReportDetails>,
+  saveProblemReport: invoke<IpcSaveProblemReport>,
   nativeMirrorInfo: invoke<Desktop.IpcNativeMirrorInfo>,
+  androidAudio: invoke<IpcAndroidAudio>,
+  androidAudioAck: invoke<IpcAndroidAudioAck>,
   androidRecording: invoke<IpcAndroidRecording>,
   androidQuality: invoke<Desktop.IpcAndroidQuality>,
   nativeMirrorOpen: invoke<Desktop.IpcNativeMirrorOpen>,

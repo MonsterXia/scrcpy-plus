@@ -56,6 +56,9 @@ export class Recording {
     return false
   }
 
+  get suggestions() {
+    return Array.from(this.targets, ([index, target]) => ({ index, ...target }))
+  }
   get status() {
     return {
       count: this.steps.length,

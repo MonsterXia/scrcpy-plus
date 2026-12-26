@@ -6,9 +6,11 @@ import { t } from 'common/util'
 import type { MirrorSession } from 'common/types'
 import FloatingStyle from '../screencast/components/Toolbar.module.scss'
 import MirrorToolsPanel, { MirrorToolsSelect } from '../screencast/components/MirrorToolsPanel'
+import AndroidAudio from './AndroidAudio'
 import AndroidRecording from './AndroidRecording'
 import Quality, { type PaintCounter } from './AndroidQuality'
 import type { AndroidQuality } from 'common/androidQuality'
+import ProblemReport from '../components/ProblemReport'
 import ToolbarToggle from '../screencast/components/ToolbarToggle'
 
 interface IosTools {
@@ -27,13 +29,14 @@ interface AndroidTools {
   onKey: (keyCode: number) => void
 }
 
-export default observer(function Toolbar(props: (IosTools | AndroidTools) & { toggle: RefObject<HTMLButtonElement | null> }) {
+export default observer(function Toolbar(props: (IosTools | AndroidTools) & { toggle: RefObject<HTMLButtonElement | null>; capture: () => HTMLCanvasElement | undefined }) {
   const ios = 'onSetup' in props ? props : undefined
   const { connected, toggle } = props
   const busy = ios?.busy ?? false
   const mode = ios?.mode
   const panelId = ios ? 'ios-mirror-tools' : 'android-mirror-tools'
   const transitioning = busy || mode === 'video-starting'
+  const [report, setReport] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -62,6 +65,7 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & { to
     </div>, document.body)}
     <MirrorToolsPanel id={panelId} expanded={expanded} footer={'onKey' in props ?
       <><AndroidRecording connected={connected} />
+        <AndroidAudio connected={connected} />
         <Quality quality={props.quality} paints={props.paints} connected={connected} expanded={expanded} /></> : ios && <>
       <span className={FloatingStyle.status} role="status"
         title={t(mode === 'video' ? 'plusIosVideoMode' : 'plusIosScreenshotMode')}>
@@ -94,6 +98,13 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & { to
         <ToolbarIcon icon="volume" title={t('volumeUp')} disabled={!connected} onClick={() => props.onKey(24)} />
         <ToolbarIcon icon="volume-down" title={t('volumeDown')} disabled={!connected} onClick={() => props.onKey(25)} />
       </>}
+      <ToolbarIcon icon="debug" title={t('reportTitle')} onClick={() => {
+        toggle.current?.focus()
+        setExpanded(false)
+        setReport(true)
+      }} />
     </MirrorToolsPanel>
+    {report && createPortal(<ProblemReport dismiss={() => setReport(false)}
+      restoreFocus={() => toggle.current?.focus()} capture={() => connected ? props.capture() : undefined} />, document.body)}
   </div>
 })
