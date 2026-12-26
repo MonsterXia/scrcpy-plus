@@ -762,6 +762,7 @@
   "groupAmbiguous": "身份不明确",
   "groupOccupied": "已有会话，暂不可用",
   "groupRunning": "已投屏",
+  "groupIosPrepare": "能读取 iPhone 资料尚无法确认 WDA 是否可用。启动组合时可能需要签名并启动 WDA。",
   "groupMergeScope": "仅合并本组合中可用的窗口。当前合并中的其他窗口会拆回独立窗口，投屏继续。",
   "groupSeparateScope": "将拆开当前所有合并窗口，包括组合外的窗口。投屏继续。",
   "groupResult": "请查看上方各会话状态，新窗口可能仍在启动。",

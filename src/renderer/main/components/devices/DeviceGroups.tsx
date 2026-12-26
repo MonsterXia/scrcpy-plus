@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
@@ -22,13 +22,13 @@ interface Props {
 
 const platformName = (platform: string) => platform === 'android' ? 'Android' : platform === 'ios' ? 'iOS' : 'HarmonyOS'
 const layoutName = (layout: SavedLayout) => layout === 'merged' ? t('plusLayoutMerged') : t('plusLayoutIndependent')
-function statusName(status: ReturnType<typeof matchMember>['status']) {
+function statusName(status: ReturnType<typeof matchMember>['status'], platform: string) {
   switch (status) {
-    case 'ready': return t('plusReadyToMirror')
+    case 'ready': return t(platform === 'iOS' ? 'plusIosInfoReadable' : 'plusReadyToMirror')
     case 'running': return t('groupRunning')
     case 'starting': return t('plusSessionStarting')
     case 'missing': return t('groupMissing')
-    case 'unauthorized': return t('plusAuthorizationRequired')
+    case 'unauthorized': return t(platform === 'iOS' ? 'plusIosTrustHint' : 'plusAuthorizationRequired')
     case 'unavailable': return t('plusDeviceUnavailable')
     case 'occupied': return t('groupOccupied')
     case 'ambiguous': return t('groupAmbiguous')
@@ -36,6 +36,7 @@ function statusName(status: ReturnType<typeof matchMember>['status']) {
 }
 
 export default observer(function DeviceGroups({ sessions, selection, busy, run }: Props) {
+  const opener = useRef<HTMLButtonElement>(null)
   const [mode, setMode] = useState<'new' | 'rename' | 'view'>()
   const [groups, setGroups] = useState<MirrorGroup[]>([])
   const [index, setIndex] = useState(0)
@@ -57,8 +58,11 @@ export default observer(function DeviceGroups({ sessions, selection, busy, run }
   const disabled = busy || saving
   const name = draft.name.trim()
   const duplicate = groups.some((item, i) => item.name === name && (mode !== 'rename' || i !== index))
-  const canSave = name && !duplicate && draft.ids.length && draft.ids.length <= groupLimit &&
-    (mode === 'rename' || draft.ids.every(id => choices.some(item => item.id === id)))
+  // A device can disappear during the opening refresh or while editing.
+  // Keep absent members only when renaming an existing group.
+  const visibleIds = draft.ids.filter(id => choices.some(item => item.id === id))
+  const canSave = name && !duplicate && (mode === 'rename' ||
+    (visibleIds.length > 0 && visibleIds.length <= groupLimit))
 
   function choose(next: number, available = groups) {
     setIndex(next)
@@ -103,7 +107,7 @@ export default observer(function DeviceGroups({ sessions, selection, busy, run }
     const next = [...groups]
     if (remove) next.splice(index, 1)
     else if (mode === 'rename') next[index] = { ...group, name }
-    else next.push({ ...draft, name })
+    else next.push({ name, ids: visibleIds, layout: draft.layout })
     try {
       await main.setMainStore('mirrorGroups', next)
       setGroups(next)
@@ -137,9 +141,10 @@ export default observer(function DeviceGroups({ sessions, selection, busy, run }
   const cancel = () => preview || !groups.length ? close() : choose(index)
   const title = preview ? t('groupTitle') : mode === 'new' ? t('groupCreate') : t('groupRename')
   return <>
-    <button type="button" data-action="groups" disabled={disabled} onClick={() => refresh(true)}>{t('groupTitle')}</button>
+    <button type="button" ref={opener} data-action="groups" disabled={disabled}
+      onClick={() => refresh(true)}>{t('groupTitle')}</button>
     {mode && <Dialog title={title} closeLabel={t('close')} onDismiss={disabled ? undefined : close}
-      footer={<DialogFooter>
+      restoreFocus={() => opener.current?.focus()} footer={<DialogFooter>
         {preview ? <button type="button" data-tone="primary" data-action="group-restore" onClick={restore}
           disabled={disabled || !verified || !eligible.length}>{t('groupRestore')}</button> :
           <button type="button" data-tone="primary" data-action="group-save" onClick={() => void save()}
@@ -172,10 +177,12 @@ export default observer(function DeviceGroups({ sessions, selection, busy, run }
                   {!eligible.some(member => member.id === id) && status !== 'occupied' &&
                     sessions.some(session => session.deviceKey === key) && <small>{t('groupOccupied')}</small>}
                 </span>
-                <span>{statusName(status)}</span>
+                <span>{statusName(status, platform)}</span>
               </div>
             })}
           </div>
+          {members.some(item => item.status === 'ready' && item.id.startsWith('ios/')) &&
+            <p>{t('groupIosPrepare')}</p>}
           <p>{t(group.layout === 'merged' ? 'groupMergeScope' : 'groupSeparateScope')}</p>
           {result && <div role="status">
             <p>{t('groupResult')}</p>
@@ -199,11 +206,11 @@ export default observer(function DeviceGroups({ sessions, selection, busy, run }
             <div className={Style.rows}>
               {choices.map(({ id, detail, device }) => {
                 if (!id) return null
-                const checked = draft.ids.includes(id)
+                const checked = visibleIds.includes(id)
                 return <label className={Style.row} key={id}>
-                  <input type="checkbox" disabled={disabled || (!checked && draft.ids.length >= groupLimit)}
+                  <input type="checkbox" disabled={disabled || (!checked && visibleIds.length >= groupLimit)}
                     checked={checked} onChange={() => setDraft({ ...draft, ids: checked ?
-                      draft.ids.filter(value => value !== id) : [...draft.ids, id] })} />
+                      visibleIds.filter(value => value !== id) : [...visibleIds, id] })} />
                   <span>{detail}<small>{platformName(device.platform!)}</small></span>
                 </label>
               })}

@@ -762,6 +762,7 @@
   "groupAmbiguous": "Identity uncertain",
   "groupOccupied": "Existing session unavailable",
   "groupRunning": "Already mirroring",
+  "groupIosPrepare": "Readable iPhone info does not confirm WDA. Starting the group may open setup for a signed, running WDA.",
   "groupMergeScope": "Only available group windows will merge. Other windows in the current merge will become separate and keep mirroring.",
   "groupSeparateScope": "All merged windows will separate, including those outside this group. Mirroring will continue.",
   "groupResult": "Check each session above. New windows may still be starting.",

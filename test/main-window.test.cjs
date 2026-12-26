@@ -61,17 +61,20 @@ test('workspace routes both mirror backends and keeps its process bindings acros
   ipc.get('applyMirrorLayout')({ layout: 'merged' })
   assert.equal(arrangements[1][2], area)
   const existing = { id: 'window-1', deviceKey: 'android:a', platform: 'android', state: 'running' }
-  const source = { deviceKey: existing.deviceKey, window: { id: 1 } }
+  const claimed = []
+  const source = { deviceKey: existing.deviceKey, window: { id: 1 }, claimGui: () => claimed.push('a') }
   native.list = () => [existing]
-  native.getSources = () => [source, { deviceKey: 'android:b', window: { id: 2 } }]
+  native.getSources = () => [source, { deviceKey: 'android:b', window: { id: 2 }, claimGui: () => claimed.push('b') }]
   const result = await ipc.get('restoreMirrorGroup')({
     layout: 'merged', members: [{ id: 'android/android:a', sessionId: existing.id }],
   })
   assert.equal(result.failed.length, 0)
   assert.deepEqual(starts, ['requested', 'stored'])
   assert.deepEqual(Array.from(arrangements[2][0].deviceKeys), ['android:a'])
+  assert.deepEqual(claimed, ['a'], 'only selected windows survive the last automation lease')
+  assert.deepEqual(Array.from(arrangements[2][3]()), [source])
   native.getSources = () => [{ deviceKey: existing.deviceKey, window: { id: 4 } }]
-  assert.deepEqual(Array.from(arrangements[2][3]()), [source], 'do not absorb later windows with the same key')
+  assert.deepEqual(Array.from(arrangements[2][3]()), [], 'do not absorb later windows with the same key')
   let prevented = 0
   const event = { preventDefault() { prevented++ } }
   windows[0].emit('close', event)

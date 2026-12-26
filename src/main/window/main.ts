@@ -64,10 +64,13 @@ function registerWorkspace() {
     layout: deviceKeys => {
       const area = workspaceArea()
       if (!area) throw new Error('Main window unavailable')
-      // Keep the merged host bound to these windows, even after a future reconnect.
-      const windows = sources().filter(source => deviceKeys.includes(source.deviceKey))
-      if (windows.length !== deviceKeys.length) throw new Error('Mirror windows changed')
-      applyMirrorLayout({ layout: request.layout, deviceKeys }, () => windows, area)
+      const selected = sources().filter(source => deviceKeys.includes(source.deviceKey))
+      if (selected.length !== deviceKeys.length) throw new Error('Mirror windows changed')
+      // Keep only these window lifetimes, without retaining closed sessions in the merged host.
+      const windows = new WeakSet(selected.map(source => source.window))
+      const live = () => sources().filter(source => windows.has(source.window))
+      for (const source of selected) source.claimGui?.()
+      applyMirrorLayout({ layout: request.layout, deviceKeys }, live, area)
     },
   }))
   handleEvent('getMirrorLayout', currentMirrorLayout)
