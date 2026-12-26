@@ -13,6 +13,7 @@ import ConfirmDialog from '../workspace/ConfirmDialog'
 import { actionLabels, type BundleAction } from './ApplicationActions'
 import BundleInfoModal from './BundleInfoModal'
 import ApplicationCollection from './ApplicationCollection'
+import AppFavorites, { useAppFavorites } from './AppFavorites'
 import { useApplicationCatalog } from './useApplicationCatalog'
 import Style from './Application.module.scss'
 
@@ -57,6 +58,8 @@ export default observer(function Application() {
   }, [])
   const active = store.panel === 'application'
   const catalog = useApplicationCatalog(device, generation, android, active, dismiss)
+  const favorites = useAppFavorites(android ? 'android' : 'harmony',
+    catalog.scope ? device : undefined, catalog.scope?.androidUserId)
   useHapDrop(device, generation, {
     enabled: active && android,
     catalogUserId: catalog.scope?.androidUserId ?? null,
@@ -66,6 +69,12 @@ export default observer(function Application() {
     info.label.toLowerCase().includes(query) || info.bundleName.toLowerCase().includes(query), [query])
   const visible = useMemo(() => catalog.entries.filter(matches), [catalog.entries, matches])
   const selected = visible.find(info => info.bundleName === selectedBundle)
+  const pinned = !!selected && favorites.ids.includes(selected.bundleName)
+  const byId = useMemo(() => new Map(catalog.entries.map(app => [app.bundleName, app])), [catalog.entries])
+  function toggleFavorite(id: string) {
+    const currentCatalog = catalog.capture()
+    if (currentCatalog() && byId.has(id)) void favorites.toggle(id)
+  }
 
   function details(info: IBundleInfo, item?: HTMLElement) {
     opener.current = { name: info.bundleName, item: item ?? document.activeElement as HTMLElement }
@@ -84,7 +93,7 @@ export default observer(function Application() {
     if (!destination?.closest('[inert]')) destination?.focus()
   }
 
-  async function execute(request: Request) {
+  async function execute(request: Request, favorite = false) {
     if (operation.current || !request.current()) return
     const { action, device, info, scope } = request
     const pkg = info.bundleName
@@ -92,9 +101,20 @@ export default observer(function Application() {
     setActing(true)
     try {
       switch (action) {
-        case 'open':
-          if (info.mainAbility) await main.startBundle(device, pkg, info.mainAbility, scope)
+        case 'open': {
+          // Reinstallation can change the entry point. Resolve it for this
+          // catalog user and recheck the visit before dispatching any launch.
+          const app = favorite ? (await main.getBundleInfos(device, [pkg], scope))
+            .find(row => row.bundleName === pkg) : info
+          if (!request.current()) return
+          if (!app?.mainAbility) {
+            notify(t(app ? 'appFavoriteNoEntry' : 'appFavoriteMissing'), { icon: 'error' })
+            catalog.refresh()
+            return
+          }
+          await main.startBundle(device, pkg, app.mainAbility, scope)
           break
+        }
         case 'stop': await main.stopBundle(device, pkg, scope); break
         case 'cleanCache': await main.cleanBundleCache(device, pkg, scope); break
         case 'cleanData': await main.cleanBundleData(device, pkg, scope); break
@@ -107,7 +127,10 @@ export default observer(function Application() {
           notify(t(action === 'cleanCache' ? 'cacheCleaned' : 'dataCleaned'), { icon: 'success' })
       }
     } catch {
-      if (request.current()) notify(t('commonErr'), { icon: 'error' })
+      if (request.current()) {
+        notify(t(action === 'open' ? 'appFavoriteLaunchError' : 'commonErr'), { icon: 'error' })
+        if (favorite) catalog.refresh()
+      }
     } finally {
       operation.current = undefined
       setActing(false)
@@ -115,12 +138,12 @@ export default observer(function Application() {
   }
   const waiting = useRef<Request>(undefined)
   waiting.current = pending
-  function choose(action: BundleAction, info: IBundleInfo) {
+  function choose(action: BundleAction, info: IBundleInfo, favorite = false) {
     const current = catalog.capture()
     if (!device || !catalog.scope || !current() || operation.current || waiting.current) return
     if (action === 'cleanCache' && info.supportsCleanCache === false) return
     const request = { action, device, info, scope: catalog.scope, current }
-    if (action === 'open') void execute(request)
+    if (action === 'open') void execute(request, favorite)
     else {
       waiting.current = request
       setPending(request)
@@ -131,6 +154,8 @@ export default observer(function Application() {
     const current = catalog.capture()
     contextMenu(event, [
       { label: t('bundleInfo'), click: () => { if (current()) details(info) } },
+      { label: t(favorites.ids.includes(info.bundleName) ? 'appFavoriteRemove' : 'appFavoriteAdd'),
+        enabled: favorites.ready, click: () => { if (current()) toggleFavorite(info.bundleName) } },
       { type: 'separator' },
       ...actions.filter(action => action !== 'cleanCache' || info.supportsCleanCache !== false)
         .map(action => ({
@@ -181,6 +206,9 @@ export default observer(function Application() {
         </label>
         <span className={Style.count} data-application-count>{t('totalBundle', { total: visible.length })}</span>
         <div className={Style.controls}>
+          {control(t(pinned ? 'appFavoriteRemove' : 'appFavoriteAdd'), 'pin',
+            () => { if (selected) toggleFavorite(selected.bundleName) },
+            !selected || !favorites.ready, pinned)}
           {control(t('bundleInfo'), 'info', () => { if (selected) details(selected) }, !selected)}
           {control(t('zoomOut'), 'zoom-out', () => preferences.set('itemSize', Math.round(preferences.itemSize * 0.8)),
             noData || preferences.listView || preferences.itemSize < 32)}
@@ -191,6 +219,12 @@ export default observer(function Application() {
           {control(t('refresh'), 'refresh', catalog.refresh, catalog.busy || !device)}
         </div>
       </div>
+      <AppFavorites favorites={favorites} busy={catalog.busy || acting}
+        lookup={id => {
+          const app = byId.get(id)
+          return app && { label: app.label, launchable: !!app.mainAbility }
+        }}
+        launch={id => { const app = byId.get(id); if (app) choose('open', app, true) }} />
       {catalog.incomplete && <div role="alert" className={Style.error}>
         {t(noData ? 'applicationLoadError' : 'applicationPartialError')}
         <button type="button" disabled={catalog.busy} onClick={catalog.refresh}>{t('refresh')}</button>
@@ -211,6 +245,8 @@ export default observer(function Application() {
       <footer className={Style.footer}>{t(android ? 'androidApplicationDropHint' : 'applicationDropHint')}</footer>
     </div>
     {detail && <BundleInfoModal visible android={android} bundleInfo={detail} busy={!!pending || acting}
+      favorite={{ active: favorites.ids.includes(detail.bundleName), disabled: !favorites.ready,
+        toggle: () => toggleFavorite(detail.bundleName) }}
       restoreFocus={restoreFocus} suspended={!!pending} onAction={action => choose(action, detail)}
       onClose={() => setDetail(undefined)} />}
     <ConfirmDialog visible={!!pending} title={pending ? labels[pending.action] : ''}

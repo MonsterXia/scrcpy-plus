@@ -10,6 +10,7 @@ import type { ITarget, NativeMirrorInput } from '../../../src/common/types'
 
 export function simulate(inventory: ITarget[], audit: { commands: string[][] }, scratch: string) {
   const devices = inventory.filter((d) => d.state === 'ready')
+  for (const device of devices) device.connectionId = device.key.slice(device.key.indexOf(':') + 1)
   const session = new Map<string, BrowserWindow>()
   const owner = new Map<number, string>()
   let frame = 0

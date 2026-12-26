@@ -5,6 +5,9 @@ import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import type { ComparisonFrame } from 'common/automation/frames'
 import type { MirrorSession } from 'common/types'
 import { t } from 'common/util'
+import { ComparisonViewport, Overlay, type Picture } from './ComparisonViewport'
+import { ComparisonExport } from './ComparisonExport'
+import { whole, type View } from './comparisonGeometry'
 import Style from './CompareScreens.module.scss'
 
 type Shot = { status: 'pending' } | ComparisonFrame
@@ -36,29 +39,36 @@ function Reader({ session, update }: { session: MirrorSession; update: (shot: Sh
   return null
 }
 
-function FrameImage({ shot, name, failed }: {
-  shot: Extract<Shot, { status: 'captured' }>
-  name: string
-  failed: () => void
-}) {
-  const [url, setUrl] = useState('')
-  useEffect(() => {
-    const src = URL.createObjectURL(new Blob([new Uint8Array(shot.png)], { type: 'image/png' }))
-    setUrl(src)
-    return () => URL.revokeObjectURL(src)
-  }, [shot])
-  return url ? <img src={url} alt={name} draggable={false} onError={failed} /> : null
-}
-
 const Results = observer(function Results({ selected, close }: { selected: MirrorSession[]; close: () => void }) {
   const [columns, setColumns] = useState<Column[]>(() => selected.map(session =>
     ({ session, attempt: 0, shot: { status: 'pending' } })))
+  const [linked, setLinked] = useState(true)
+  const [views, setViews] = useState(() => selected.map(() => whole))
+  const [exporting, setExporting] = useState(false)
+  const [overlay, setOverlay] = useState(false)
+  const pictures = columns.filter((c): c is Picture => c.shot.status === 'captured')
+  const move = (index: number, view: View) =>
+    setViews(previous => previous.map((old, i) => linked || i === index ? view : old))
+  const failed = (id: string) => change(selected.findIndex(item => item.id === id), { status: 'unavailable' })
   const change = (index: number, shot: Shot) => setColumns(current => current.map((column, i) =>
     i !== index ? column : { ...column, shot, attempt: column.attempt + Number(shot.status === 'pending') }))
 
   return <Dialog title={t('comparePages')} size="wide" closeLabel={t('close')} onDismiss={close}
     footer={<DialogFooter><button type="button" onClick={close}>{t('close')}</button></DialogFooter>}>
+    {exporting && <ComparisonExport columns={columns} close={() => setExporting(false)} />}
     <p className={Style.hint}>{t('comparePrivacy')}</p>
+    {overlay ? <Overlay pictures={pictures} failed={failed} exit={() => setOverlay(false)} /> : <>
+    <div className={Style.tools}>
+      <label><input type="checkbox" checked={linked} onChange={e => {
+        setLinked(e.target.checked)
+        if (e.target.checked) setViews(views.map(() => views[columns.indexOf(pictures[0])] ?? whole))
+      }} />{t('compareLink')}</label>
+      <button type="button" onClick={() => setViews(views.map(() => whole))}>{t('compareFit')}</button>
+      <button type="button" disabled={pictures.length < 2 || columns.some(c => c.shot.status === 'pending')}
+        onClick={() => setOverlay(true)}>{t('compareOverlay')}</button>
+      <button type="button" disabled={columns.some(c => c.shot.status === 'pending') || !pictures.length}
+        onClick={() => setExporting(true)}>{t('sheetTitle')}</button>
+    </div>
     <div className={Style.grid}>
       {columns.map(({ session, shot, attempt }, i) => <section key={session.id} data-comparison={session.deviceKey}
         data-result={shot.status} className={Style.column}>
@@ -66,7 +76,8 @@ const Results = observer(function Results({ selected, close }: { selected: Mirro
         <small>{platform(session)}</small>
         <div className={Style.frame} aria-live="polite">
           {shot.status === 'captured' ?
-            <FrameImage shot={shot} name={session.name} failed={() => change(i, { status: 'unavailable' })} /> :
+            <ComparisonViewport layers={[{ session, shot, attempt }]} view={views[i]}
+              change={view => move(i, view)} failed={failed} /> :
             shot.status === 'pending' ? <>
               <Reader key={attempt} session={session} update={shot => change(i, shot)} />
               {t('comparePending')}
@@ -82,6 +93,7 @@ const Results = observer(function Results({ selected, close }: { selected: Mirro
         </small>}
       </section>)}
     </div>
+    </>}
   </Dialog>
 })
 

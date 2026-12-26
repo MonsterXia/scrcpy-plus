@@ -39,7 +39,7 @@
 }
 
 .frame {
-  height: clamp(180px, 50vh, 600px);
+  height: clamp(150px, min(50vh, 100vh - 308px), 600px);
   background: var(--workspace-bg);
   border-radius: 8px;
   display: grid;
@@ -48,7 +48,76 @@
   overflow: auto;
   color: var(--workspace-secondary);
 
-  img { display: block; width: 100%; height: 100%; object-fit: contain; min-height: 0; }
-  > div { padding: 8px; }
+  > div:not(.viewport) { padding: 8px; }
   button { margin-top: 8px; }
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 10px;
+
+  label { display: flex; align-items: center; gap: 6px; }
+  input { accent-color: var(--workspace-accent); margin: 0; }
+  select {
+    max-width: 138px;
+    background: var(--workspace-bg);
+    color: var(--workspace-text);
+    border: 1px solid var(--workspace-line);
+    padding: 5px;
+    border-radius: 6px;
+  }
+  button { padding: 5px 10px; min-height: 30px; }
+}
+
+.sheet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+  margin: 0 0 10px;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 10px;
+  legend { font-weight: 600; }
+  > span { flex-basis: 100%; color: var(--workspace-secondary); }
+  > label { display: grid; gap: 4px; flex: 1 1 175px; min-width: 0; }
+  > label:last-child { flex-grow: 2; }
+  input { accent-color: var(--workspace-accent); }
+  input:not([type='checkbox']) {
+    min-width: 0;
+    background: var(--workspace-bg);
+    border: 1px solid var(--workspace-line);
+    border-radius: 6px;
+    padding: 6px;
+    color: var(--workspace-text);
+  }
+}
+
+.preview { display: block; width: 100%; }
+
+.viewport {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+
+  &:active { cursor: grabbing; }
+  &:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: -2px; }
+  img { position: absolute; left: 50%; top: 50%; max-width: none; pointer-events: none; }
+  output {
+    position: absolute;
+    bottom: 6px;
+    right: 6px;
+    border-radius: 5px;
+    font-size: 12px;
+    padding: 2px 5px;
+    background: #111c;
+    color: white;
+  }
 }

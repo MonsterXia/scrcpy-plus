@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, readdir, rmdir, stat, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
+import { writeFileAtomically } from '../main/lib/writeFileAtomically'
 
 interface RendererSocket {
   on(event: string, handler: (...args: any[]) => void): void
@@ -29,4 +30,5 @@ export default {
   rmdir,
   tmpdir,
   writeFile,
+  writeFileAtomically: (path: string, bytes: Uint8Array) => writeFileAtomically(path, bytes),
 }
