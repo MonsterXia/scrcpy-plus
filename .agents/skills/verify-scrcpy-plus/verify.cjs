@@ -43,7 +43,7 @@ function boot() {
     },
   }
   if (feature === 'comparison') Object.assign(handlers, comparison.simulate(audit))
-  if (feature === 'mirrors') {
+  if (['mirrors', 'profiles', 'groups'].includes(feature)) {
     globalThis.mirrorInventory = inventory
     handlers.openIosMirror = (_, key, generation, mode) => {
       audit.commands.push(['openIosMirror', key, generation, mode])
@@ -55,6 +55,21 @@ function boot() {
     }
     const sessions = new Map()
     let layout = 'independent'
+    if (feature === 'groups') {
+      const { restoreGroup } = require(path.join(app.getAppPath(), 'restore-group.cjs'))
+      handlers.restoreMirrorGroup = (_, request) => restoreGroup(request, {
+        current: key => inventory.find(device => device.key === key),
+        sessions: () => [...sessions.values()],
+        async start(key) {
+          if (globalThis.failedGroupKey === key) throw Error('simulated failure')
+          handlers.showScreencast(undefined, key)
+        },
+        layout(keys) {
+          layout = request.layout
+          audit.commands.push(['group-layout', layout, keys])
+        },
+      })
+    }
     Object.assign(handlers, {
       getMirrorSessions: () => [...sessions.values()],
       getMirrorLayout: () => layout,
@@ -845,7 +860,9 @@ async function workflows({ page, app, act, capture, disk, audit }) {
 }
 
 async function verify(feature) {
-  const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, comparison: comparison.drive, workflows }
+  const profiles = require('../../../test/fixtures/device-profiles.cjs')
+  const groups = require('../../../test/fixtures/mirror-groups.cjs')
+  const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, profiles: profiles.drive, groups: groups.drive, comparison: comparison.drive, workflows }
   assert.ok(Object.hasOwn(recipes, feature), 'Expected ' + Object.keys(recipes).join(' | '))
   const base = path.join(root, '.device-regression', 'evidence')
   await fs.mkdir(base, { recursive: true })
@@ -872,6 +889,12 @@ async function verify(feature) {
           bundle: true, platform: 'node', format: 'cjs',
         })
       }
+      if (feature === 'groups') {
+        await require('esbuild').build({
+          entryPoints: [path.join(root, 'src/main/window/restoreGroup.ts')], outfile: path.join(scratch, 'restore-group.cjs'),
+          bundle: true, platform: 'node', format: 'cjs',
+        })
+      }
       if (feature === 'workflows') {
         const source = path.join(root, 'test/fixtures/automation-electron')
         await require('esbuild').build({
@@ -890,6 +913,12 @@ async function verify(feature) {
       })
       const run = { feature, report, evidence, scratch, profile, disk, hdc }
       await withWindow(run, 'devices', recipes[feature])
+      if (feature === 'profiles' || feature === 'groups') {
+        const relaunch = { action: 'relaunch', panel: 'devices' }
+        report.steps.push(relaunch)
+        await withWindow(run, 'devices', feature === 'profiles' ? profiles.restored : groups.restored)
+        relaunch.completed = true
+      }
       if (feature === 'appearance') {
         const relaunch = { action: 'relaunch', panel: 'settings' }
         report.steps.push(relaunch)
@@ -911,7 +940,7 @@ async function verify(feature) {
         report.exits.every(exit => exit.code === 0 && !exit.signal)
     }
     assert.ok(report.cleaned)
-    assert.equal(report.instances.length, feature === 'appearance' ? 2 : 1)
+    assert.equal(report.instances.length, ['appearance', 'profiles', 'groups'].includes(feature) ? 2 : 1)
     assert.deepEqual(report.exits.map(exit => exit.pid), report.instances.map(instance => instance.childPid))
     assert.ok(report.steps.every(step => !step.action || step.completed), 'Unfinished verification action')
     assert.equal(report.unexpectedHdcCommands, 0)
@@ -933,7 +962,7 @@ async function verify(feature) {
 async function main() {
   assert.ok(process.argv.length <= 3, 'Specify a single scenario or omit it to run all')
   if (process.argv[2]) return verify(process.argv[2])
-  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'mirrors', 'comparison', 'workflows']) await verify(feature)
+  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'mirrors', 'profiles', 'groups', 'comparison', 'workflows']) await verify(feature)
 }
 
 if (process.versions.electron) boot()

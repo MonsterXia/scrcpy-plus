@@ -8,6 +8,7 @@ import { closeCaptureWindow, readCaptureEvidence, registerCaptureWindow, setCapt
 import { captureTrace } from '../lib/hdc/captureTrace'
 import { getScreencastStore } from '../lib/store'
 import { closingForUpdate } from '../lib/updateQuit'
+import { reportActions } from '../automation/reportActions'
 import type { ReportSource } from './problemReport'
 import { createMirrorTarget } from './mirrorTitle'
 import { fitScreencast, restoreScreencastBounds } from './screencastBounds'
@@ -68,13 +69,14 @@ export function reportSource(event: IpcMainInvokeEvent): ReportSource {
   const entry = activeDocument(event, true)
   const { target, documentGeneration } = entry
   return {
-    connected: () => entry.ready && !entry.reconnect && entry.state === 'running' &&
+    connected: () => (entry.observer?.hasGui?.() ?? entry.gui) && entry.ready && !entry.reconnect && entry.state === 'running' &&
       entry.documentGeneration === documentGeneration && entry.target === target,
     target,
   }
 }
 
 function retireDocument(entry: Screencast, state: Screencast['state']) {
+  reportActions.stop(entry.document)
   entry.ready = false
   entry.documentGeneration++
   entry.state = state
@@ -92,6 +94,7 @@ function registerIpc() {
     const entry = activeDocument(event)
     if (generation !== entry.documentGeneration) throw new Error('Invalid capture document generation')
     if (state !== 'starting' && state !== 'running' && state !== 'error') throw new Error('Invalid screencast state')
+    if (state !== 'running') reportActions.stop(entry.document)
     entry.state = state
     if (state === 'running' && entry.resuming) {
       entry.resuming = false
@@ -266,6 +269,7 @@ export function showWin(target: ITarget, gui = true) {
     release = undefined
   }
   win.on('close', event => {
+    reportActions.stop(document)
     if (!closingForUpdate && entry.observer?.closeRequested()) {
       event.preventDefault()
       return
@@ -274,6 +278,7 @@ export function showWin(target: ITarget, gui = true) {
     win.destroy()
   })
   win.on('closed', () => {
+    reportActions.stop(document)
     clearTimeout(entry.reconnect?.expiry)
     detach()
     devices.delete(details.key)

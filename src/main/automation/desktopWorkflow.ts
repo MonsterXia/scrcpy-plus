@@ -17,6 +17,7 @@ import { runWorkflow } from '../../mcp/workflowRunner'
 import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
+import { WorkflowExport } from './workflowExport'
 
 interface Dependencies {
   call: PhoneRequest
@@ -40,11 +41,13 @@ function fields(value: Record<string, unknown>, ...keys: string[]) {
 }
 
 export class DesktopWorkflow {
+  private exports = new WorkflowExport()
   private retries = new WorkflowRetry()
   private running?: { status: RunStatus; abort: AbortController }
   constructor(private deps: Dependencies) {}
 
   reset() {
+    this.exports = new WorkflowExport()
     this.retries.clear()
     this.deps.recorder.finish()
     this.running?.abort.abort()
@@ -86,11 +89,15 @@ export class DesktopWorkflow {
     return { saved }
   }
 
-  async handle(value: unknown): Promise<WorkflowResponse> {
+  async handle(value: unknown, saveReport?: (html: string) => Promise<boolean>): Promise<WorkflowResponse> {
     const { recorder } = this.deps
     try {
       if (!isRecord(value)) invalid()
       switch (value.command) {
+        case 'preview-report':
+        case 'save-report':
+          fields(value, 'runId')
+          return await this.exports.handle(value.command, value.runId, saveReport)
         case 'status':
           fields(value)
           recorder.refresh()
@@ -115,6 +122,7 @@ export class DesktopWorkflow {
           const [device] = parseDevices([value.device])
           if (!this.deps.canRecord(device)) throw new AutomationFault('UNAVAILABLE', 'Open a mirror first')
           this.retries.clear()
+          this.exports.clear()
           const source = this.deps.recordingSource
           const layouts = source && new RecordingLayouts(device, source)
           recorder.start(device, capacity, layouts)
@@ -149,6 +157,8 @@ export class DesktopWorkflow {
           if (index !== undefined && (typeof index !== 'number' || !Number.isInteger(index) ||
               index < 1 || index > run.script.steps.length || !this.deps.readCheckpoint)) invalid()
           const attempt = this.retries.begin(run, value.retryOf, this.deps.call)
+          const output = this.exports
+          output.clear()
           const checkpoint: WorkflowCheckpoint | undefined = index === undefined ? undefined : {
             runId: attempt.id, index,
             frames: run.devices.map(device => ({ device, shot: { status: 'missed' } })),
@@ -175,9 +185,11 @@ export class DesktopWorkflow {
                 status.progress[run.devices.indexOf(device)].completed = completed
               },
             })
+            const runInfo = attempt.finish(report, abort.signal.aborted)
+            output.capture(report, run.script.steps, runInfo)
             return {
               report,
-              runInfo: attempt.finish(report, abort.signal.aborted),
+              runInfo,
               ...(failureImages && { failureImages }),
               ...(checkpoint && { checkpoint }),
             }

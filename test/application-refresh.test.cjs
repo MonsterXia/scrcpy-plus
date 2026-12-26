@@ -73,7 +73,8 @@ async function fixture(
   let menu, iconProps, gridProps
   let confirmation = null
   const store = observable({
-    target: { key: 'fixture-a', platform },
+    target: { key: platform === 'android' ? 'android:fixture-a' : 'fixture-a', platform },
+    get targets() { return this.target ? [this.target] : [] },
     panel: 'application',
     application: {
       sysBundle: false,
@@ -169,6 +170,7 @@ async function fixture(
           return loadRenderer('src/' + id + '.tsx', { '../../common/i18n': { t: key => key } })
         }
         if (id in mocks) return mocks[id]
+        if (id === 'common/deviceIdentity') return load('src/common/deviceIdentity.ts')
         if (id === '../../../lib/useHapDrop') return load('src/renderer/lib/useHapDrop.ts')
         if (id === '../../../lib/util') return load('src/renderer/lib/util.ts')
         if (id === '../workspace/ConfirmDialog') return load('src/renderer/main/components/workspace/ConfirmDialog.tsx')
@@ -757,12 +759,37 @@ test('Android favorites stay with the catalog user, platform and device even for
   await f.click('refresh')
   await f.settle(f.calls.lists[2], ['org.shared'])
   assert.equal(saved(), 1)
-  await act(async () => runInAction(() => { f.store.target = { key: 'fixture-b', platform: 'android' } }))
+  await act(async () => runInAction(() => { f.store.target = { key: 'android:fixture-b', platform: 'android' } }))
   await f.settle(f.calls.lists[3], ['org.shared'])
   assert.equal(saved(), 0)
   const other = await fixture(t, { settings, platform: 'harmony' })
   await other.settle(other.calls.lists[0], ['org.shared'])
   assert.equal(other.host.querySelectorAll('[data-favorite-launch]').length, 0)
+})
+
+test('a replacement on the same USB path cannot inherit legacy application favorites', async t => {
+  const key = 'android:usb:1234x5678:1:2'
+  const settings = new Map([['appFavorites/' + JSON.stringify(['android', key, '12']), ['org.example']]])
+  const f = await fixture(t, { settings, platform: 'android' })
+  await act(async () => runInAction(() => { f.store.target = { platform: 'android', key } }))
+  await f.settle(f.calls.lists.at(-1), ['org.example'])
+  assert.equal(f.host.querySelector('[data-favorite-launch]'), null)
+  assert.equal(f.captureMenu('org.example').find(item => item.label === 'appFavoriteAdd').enabled, false)
+  assert.deepEqual([...settings.values()], [['org.example']])
+})
+
+test('conflicting Android identities hide application favorites and cancel an in-flight launch', async t => {
+  const settings = new Map([['appFavorites/' + JSON.stringify(['android', 'android:fixture-a', '12']), ['org.one']]])
+  const f = await fixture(t, { settings, platform: 'android', delayInfos: true })
+  await f.settle(f.calls.lists[0], ['org.one'])
+  await f.settle(f.calls.infos[0], [info('org.one')])
+  await act(async () => f.host.querySelector('[data-favorite-launch]').click())
+  await act(async () => runInAction(() => { f.store.target.ambiguousIdentity = true }))
+  assert.equal(f.host.querySelector('[data-favorite-launch]'), null)
+  await f.settle(f.calls.infos[1], [info('org.one')])
+  assert.equal(f.launches.length, 0)
+  await act(async () => runInAction(() => { f.store.target.ambiguousIdentity = false }))
+  assert.ok(f.host.querySelector('[data-favorite-launch]'))
 })
 
 for (const transition of ['refresh', 'device', 'connection', 'leave']) {

@@ -29,4 +29,4 @@ export interface IosWdaSnapshot {
 
 export type IpcIosWdaSnapshot = (deviceKey: string, panel: IosWdaPanel, requestId: string) => Promise<IosWdaSnapshot>
 export type IpcCancelIosWdaSnapshot = (requestId: string) => Promise<void>
-export type IpcSaveIosWdaScreenshot = (png: string, requestId: string) => Promise<boolean>
+export type IpcSaveIosWdaScreenshot = (png: string, requestId: string, variant?: 'annotated') => Promise<boolean>

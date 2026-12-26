@@ -201,6 +201,15 @@ test('automation may retain its window and focus a merged tile without showing t
   win.focusMirrorTile = async () => { claims.push('tile') }
   await h.show()
   assert.deepEqual(claims, [true, false, 'tile'])
+  const sender = attachment.contents
+  h.reportActions.start(sender, () => true)
+  h.reportActions.harmonyKey(sender, 2)()
+  const previous = h.reportActions.snapshot(sender)
+  assert.equal(previous.steps.length, 1)
+  h.close()
+  await h.show()
+  assert.equal(h.reportActions.valid(sender, previous.token), false)
+  assert.equal(h.reportActions.snapshot(sender), undefined)
   await attachment.close()
   assert.equal(h.listSessions().length, 0)
   assert.equal(h.isCaptureDocument(attachment.contents), false)

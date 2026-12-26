@@ -37,6 +37,34 @@ test('video backpressure drops incomplete GOPs and restores configuration with t
   assert.equal(recovered.reset, true)
   assert.ok(recovered.configuration)
 })
+
+test('once observed, duplicate identities cannot regain local preferences when the other phone leaves or after restart', async () => {
+  const settings = new Map()
+  let conflict = false
+  function launch() {
+    const devices = load('src/main/lib/devices/index.ts', {
+      electron: { app: {} }, 'share/main/lib/util': {},
+      '../hdc': harmonyDiscovery(),
+      './android': { discoverAndroid: async () => ({ targets: [
+        { key: 'android:phone', platform: 'android', ambiguousIdentity: conflict },
+        { key: 'android:other', platform: 'android' },
+      ] }) },
+      './ios-usbmux': { discoverIos: async () => Array(conflict ? 2 : 1).fill(null)
+        .map(() => ({ key: 'ios:0123456789abcdef', platform: 'ios' })) },
+      '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
+      '../../window/screencast': { listSessions: () => [] },
+    })
+    devices.initIdentityHistory(settings)
+    return async () => Array.from((await devices.getDevices()).targets, item => !!item.ambiguousIdentity)
+  }
+  const scan = launch()
+  assert.deepEqual(await scan(), [false, false, false])
+  conflict = true
+  assert.deepEqual(await scan(), [true, false, true, true])
+  conflict = false
+  assert.deepEqual(await scan(), [true, false, true])
+  assert.deepEqual(await launch()(), [true, false, true])
+})
 test('codec changes and native queue loss require another keyframe', () => {
   const gate = gateFixture()
   gate.push({ data: config, config: true, timestamp: 0 })
@@ -1193,9 +1221,19 @@ test('ambiguous server serials have one unavailable target and native USB cannot
   const targets = await f.discoverAndroid()
   assert.equal(targets.length, 1)
   assert.equal(targets[0].state, 'unavailable')
+  assert.equal(targets[0].ambiguousIdentity, true)
   await assert.rejects(f.getAndroidOverview(targets[0]), /ambiguous/)
   assert.ok(f.devices.every(device => !device.connects))
 })
+test('duplicate USB serials collapse to one ambiguous device with no persistent identity', async t => {
+  const f = androidFixture(directory(t))
+  f.devices[1].serial = 'a'
+  const targets = await f.discoverAndroid()
+  assert.equal(targets.length, 1)
+  assert.equal(targets[0].ambiguousIdentity, true)
+  assert.equal(targets[0].state, 'unavailable')
+})
+
 test('ADB discovery failures are diagnostic while a missing optional server is quiet', async t => {
   const warnings = []
   let refused = false

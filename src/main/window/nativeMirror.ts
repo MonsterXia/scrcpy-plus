@@ -4,6 +4,7 @@ import { WdaAllocationUnknown } from '../lib/devices/ios-ownership'
 import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
 import type { IosSetupAction, IosSetupState } from 'common/iosProvisioning'
 import { mirrorRecording } from '../automation/mirrorRecording'
+import { reportActions } from '../automation/reportActions'
 import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
 import { AndroidAudio } from '../lib/devices/androidAudio'
 import { AndroidRecording } from '../lib/devices/androidRecording'
@@ -180,7 +181,7 @@ class NativeMirrors {
         if (session.ready && !contents.isDestroyed()) contents.send('androidAudioState', state)
       }, (data, sequence) => {
         if (session.ready && !contents.isDestroyed()) contents.send('androidAudioData', data, sequence)
-      })
+      }, packet => session.recording?.audio(packet))
       session.recording = new AndroidRecording(status => {
         if (status.phase === 'finished' && (status.reason === 'closed' || session.stopping ||
           !session.ready || session.automation?.hasGui?.() === false))
@@ -195,8 +196,9 @@ class NativeMirrors {
       recordingEpoch: () => session.backend instanceof AndroidMirror ? session.backend.recordingEpoch : undefined,
     })
     win.on('close', event => {
-      void session.audio?.stop()
+      reportActions.stop(contents)
       void session.recording?.stop('closed')
+      void session.audio?.stop()
       if (!closingForUpdate && session.automation?.closeRequested()) event.preventDefault()
     })
     let navigation = 0
@@ -210,6 +212,7 @@ class NativeMirrors {
         navigation++
         pendingUrl = details.url
         for (const call of session.setupCalls) call.abort(Error('cancelled'))
+        reportActions.stop(contents)
         session.ready = false; session.gate.reset(); session.iosDisplay = undefined
         if (session.backend) closeDocument()
       }
@@ -247,9 +250,10 @@ class NativeMirrors {
   private state(session: Session, value: string) {
     if (session.stopping || this.sessions.get(session.info.id) !== session) return
     if (['starting', 'disconnected', 'error'].includes(value)) {
+      reportActions.stop(session.contents)
       session.iosDisplay = undefined
-      void session.audio?.stop(true)
       void session.recording?.stop(value === 'starting' ? 'changed' : 'disconnected')
+      void session.audio?.stop(true)
     }
     if (['starting', 'disconnected', 'error', 'video-starting', 'screenshot', 'video-error'].includes(value)) {
       session.firstVideoSequence = undefined
@@ -416,8 +420,9 @@ class NativeMirrors {
   stop(id: string, reason: 'force' | 'gui' = 'force'): Promise<void> {
     const session = this.sessions.get(id)
     if (!session) return Promise.resolve()
-    const audio = session.audio?.stop()
+    reportActions.stop(session.contents)
     const saved = session.recording?.stop('closed')
+    const audio = session.audio?.stop()
     if (reason === 'gui' && session.automation?.closeRequested()) return Promise.all([audio, saved]).then(() => {})
     if (session.stopping) return session.stopping
     for (const call of session.setupCalls) call.abort(Error('cancelled'))
@@ -506,7 +511,7 @@ class NativeMirrors {
     const session = this.owner(event)
     const { backend, target } = session
     return {
-      connected: () => !!backend && session.backend === backend && session.ready &&
+      connected: () => session.automation?.hasGui?.() !== false && !!backend && session.backend === backend && session.ready &&
         !session.stopping && session.info.state === 'running',
       target, backend,
     }
@@ -592,11 +597,14 @@ class NativeMirrors {
       if (!audio || !Number.isSafeInteger(sequence) || sequence <= 0) throw Error('Invalid playback receipt')
       audio.ack(sequence)
     })
-    ipcMain.handle('androidRecording', (event, action: 'start' | 'stop') => {
+    ipcMain.handle('androidRecording', (event, action: 'start' | 'stop', deviceAudio = false) => {
       const session = this.owner(event)
       const recording = session.recording
       if (!recording || session.automation?.hasGui?.() === false) throw Error('Recording unavailable')
+      if (typeof deviceAudio !== 'boolean') throw Error('Invalid recording request')
       if (action === 'stop') return recording.stop('stop')
+      const source = deviceAudio ? session.audio?.source : undefined
+      if (deviceAudio && (!source || source.aborted)) throw Error('Device audio unavailable')
       if (action !== 'start' || session.info.state !== 'running') throw Error('Recording unavailable')
       return recording.start(async () => {
         const { canceled, filePath } = await dialog.showSaveDialog(session.window.mirrorHost ?? session.window, {
@@ -604,7 +612,7 @@ class NativeMirrors {
           filters: [{ name: 'Matroska', extensions: ['mkv'] }],
         })
         if (!canceled && filePath) return /\.mkv$/i.test(filePath) ? filePath : filePath + '.mkv'
-      })
+      }, source)
     })
     ipcMain.handle('androidQuality', (event, preset: AndroidPreset) => {
       const session = this.owner(event)
@@ -704,6 +712,7 @@ class NativeMirrors {
       const backend = session.backend
       if (!(backend instanceof AndroidMirror) && !(backend instanceof IosMirror)) throw new Error('Control unsupported')
       if (session.info.quality && session.info.state !== 'running') throw Error('Android painted frame unavailable')
+      const confirmed = reportActions.native(event.sender, input, !(backend instanceof IosMirror))
       const normalized = input.type === 'touch' && input.action === 'cancel' && backend instanceof AndroidMirror && !(backend instanceof IosMirror) ? { ...input, action: 'up' as const } : input
       if (!(backend instanceof IosMirror) && (normalized.type === 'scroll' ||
           (normalized.type === 'touch' && normalized.action !== 'up')) && !input.display?.geometryEpoch) {
@@ -722,8 +731,12 @@ class NativeMirrors {
           }
         }
         if (session.info.quality && (session.info.state !== 'running' || session.stopping || backend !== session.backend)) return
-        await mirrorRecording.observe(session.target.key, () => backend.input(normalized, input.display),
+        let delivered = false
+        await mirrorRecording.observe(session.target.key, () => backend instanceof IosMirror
+          ? backend.input(normalized, input.display, () => { delivered = true })
+          : backend.input(normalized, input.display, undefined, () => { delivered = true }),
           (capture, time, layout) => capture.native(input, time, layout), input.type === 'text' ? input.text : undefined)
+        if (delivered || (input.type === 'touch' && input.action === 'cancel')) confirmed?.()
       }
       return session.automation ? session.automation.input(input.type === 'touch' ? input.action === 'cancel' ? 'up' : input.action : undefined, run) : run()
     })

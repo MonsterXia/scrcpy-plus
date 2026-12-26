@@ -69,7 +69,9 @@ test('malformed sound ends only the audio generation and stale reports are ignor
       }
     } },
   })
-  const audio = new AndroidAudio(x => events.push(x), x => packets.push(x))
+  const recorded = []
+  const audio = new AndroidAudio(x => events.push(x), x => packets.push(x), packet => recorded.push(packet))
+  assert.equal(audio.source, undefined)
   audio.start({})
   await new Promise(setImmediate)
   assert.deepEqual(events, ['starting', 'unavailable'])
@@ -79,7 +81,12 @@ test('malformed sound ends only the audio generation and stale reports are ignor
   feeds[0].send({ timestamp: 100, data: new Uint8Array(4) })
   assert.equal(packets.length, 1)
   assert.equal(events.at(-1), 'playing')
+  assert.equal(audio.source, feeds[1].signal)
+  for (let i = 0; i < 20; i++) feeds[1].send({ timestamp: i + 3, data: new Uint8Array(4) })
+  assert.equal(packets.length, 8)
+  assert.equal(recorded.length, 21)
   await audio.stop()
+  assert.equal(audio.source, undefined)
   assert.equal(events.at(-1), 'off')
   assert.ok(feeds[1].signal.aborted)
 })

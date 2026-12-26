@@ -2,6 +2,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
+import type { ITarget } from 'common/types'
+import { deviceId } from 'common/deviceIdentity'
 import Style from './AppFavorites.module.scss'
 
 interface Saved {
@@ -12,8 +14,11 @@ interface Saved {
 
 // Each device/profile has its own setting. Never persist an executable entry
 // point, icon, or a copy of the installed catalog.
-export function useAppFavorites(platform: 'android' | 'harmony' | 'ios', device?: string, user?: string) {
-  const key = device && (platform !== 'android' || user)
+export function useAppFavorites(platform: 'android' | 'harmony' | 'ios', device: string | undefined,
+  targets: ITarget[], user?: string) {
+  const target = targets.find(item => item.key === device && item.platform === platform)
+  // Preserve existing per-user keys only when the current inventory can prove ownership.
+  const key = target && deviceId(target, targets) && (platform !== 'android' || user)
     ? 'appFavorites/' + JSON.stringify([platform, device, user ?? null]) : ''
   const [saved, setSaved] = useState<Saved>()
   const [revision, setRevision] = useState(0)
@@ -64,7 +69,8 @@ export function useAppFavorites(platform: 'android' | 'harmony' | 'ios', device?
       }
     }
   }
-  return { ids, ready, toggle, failed: current?.failed, retry: () => setRevision(n => n + 1) }
+  const stillCurrent = () => !!current && latest.current === current && !!owner.current
+  return { ids, ready, toggle, stillCurrent, failed: current?.failed, retry: () => setRevision(n => n + 1) }
 }
 
 interface Props {

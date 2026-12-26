@@ -52,6 +52,7 @@ async function open(area, restored) {
       switch (id) {
         case '../lib/hdc/captureSessions':
           return { registerCaptureWindow: () => () => {} }
+        case 'node:crypto': return require('node:crypto')
         case 'electron':
           return { ipcMain: { handle: (name, handler) => handlers.set(name, handler) }, screen: { getDisplayMatching: () => ({ workArea: area }) } }
         case 'share/main/lib/window':

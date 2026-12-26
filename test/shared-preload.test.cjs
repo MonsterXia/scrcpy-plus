@@ -92,6 +92,22 @@ test('desktop methods keep their IPC channels and Android tool routing', async (
   assert.deepEqual(invoke.mock.calls.map(call => [...call.arguments]), [['android:closeHilog', 'android:session']])
 })
 
+test('file drops resolve native File objects in preload and never trust a renderer path', async () => {
+  setup()
+  const native = { name: 'test.apk' }
+  const electron = {
+    ipcRenderer: { invoke: async (...args) => args },
+    webUtils: { getPathForFile(file) { if (file === native) return '/picked/test.apk'; throw Error('not a file') } },
+  }
+  const bridge = load('src/preload/main.ts', {
+    electron, 'share/preload/main': { default: {}, __esModule: true },
+    'share/preload/util': load('src/share/preload/util.ts', { electron }),
+  }).default
+  const request = { op: 'batchUpload', path: '/documents' }
+  const sent = await bridge.runDeviceFiles('phone', request, 'id', 4, [native, '/private/path', { path: '/private/path' }])
+  assert.deepEqual(Array.from(sent[5]), ['/picked/test.apk', '', ''])
+})
+
 test('TCP bridge exposes only the supported server and socket operations', () => {
   setup()
   const calls = []

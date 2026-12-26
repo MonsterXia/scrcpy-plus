@@ -2,29 +2,12 @@
 import { useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { WorkflowTap } from './WorkflowTap'
+import { actionNames } from 'common/automation/workflowLabels'
 import { t } from 'common/util'
 import { desktopAccess, directions, maxSteps, parseStep, workflowKeys } from 'common/automation/workflow'
 import type { WorkflowStep } from 'common/automation/workflow'
 import Style from './AutomationPanel.module.scss'
 
-export function actionNames(): Record<WorkflowStep['action'], string> {
-  return {
-    assert_text: t('flowHasText'),
-    assert_not_text: t('flowNoText'),
-    assert_app: t('flowTop'),
-    wait: t('flowWait'),
-    tap: t('flowTap'),
-    swipe: t('flowSwipe'),
-    type: t('flowType'),
-    open_app: t('flowOpen'),
-    back: t('back'),
-    home: t('home'),
-    key: t('flowKey'),
-    pause: t('flowPause'),
-    observe: t('flowObserve'),
-    scroll: t('flowScroll'),
-  }
-}
 function keyNames() {
   return {
     up: t('flowSwipeUp'),
@@ -40,6 +23,7 @@ function point(x: number, y: number) {
   return Math.round(x * 1000) / 10 + '%, ' + Math.round(y * 1000) / 10 + '%'
 }
 function summary(step: WorkflowStep) {
+  if ('resourceId' in step) return step.resourceId
   if ('text' in step) return step.text
   if ('name' in step) return step.name
   if ('variable' in step) return step.variable

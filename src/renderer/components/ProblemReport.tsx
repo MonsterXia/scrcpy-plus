@@ -2,8 +2,11 @@
 import { useEffect, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
-import type { ReportDetails, ReportPreview } from 'common/problemReport'
+import type { ReportAction, ReportDetails, ReportPreview } from 'common/problemReport'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
+import ScreenshotEditor from './ScreenshotEditor'
+import ReportSteps, { describeStep } from './ReportSteps'
+import ReportLogs, { type LogSelection } from './ReportLogs'
 import Style from './ProblemReport.module.scss'
 
 interface Props {
@@ -17,15 +20,29 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
   const [details, setDetails] = useState<ReportDetails>()
   const [removed, setRemoved] = useState<string[]>([])
   const [description, setDescription] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [annotated, setAnnotated] = useState(false)
   const [image, setImage] = useState<string>()
   const [unavailable, setUnavailable] = useState(false)
-  const [status, setStatus] = useState<'idle' | 'saving' | 'failed' | 'saved'>('idle')
+  const [steps, setSteps] = useState<ReportAction[]>([])
+  const [logs, setLogs] = useState<LogSelection>()
+  const [status, setStatus] = useState<'idle' | 'saving' | 'failed' | 'saved' | 'expired'>('idle')
   const saving = status === 'saving'
   useEffect(() => {
     let current = true
-    main.reportDetails().then(data => { if (current) setDetails(data) },
+    let stopped = false
+    const off = main.on('reportRecordingStopped', () => {
+      stopped = true
+      setDetails(old => old && { ...old, history: undefined })
+      setSteps([])
+    })
+    main.reportDetails().then(data => {
+      if (!current) return
+      setDetails(stopped ? { ...data, history: undefined } : data)
+      if (!stopped && data.history) setSteps(data.history.steps)
+    },
       () => { if (current) setDetails({ client: '', disconnected: true }) })
-    return () => { current = false }
+    return () => { current = false; off() }
   }, [])
 
   const fields = [
@@ -38,19 +55,28 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
   ] as const
   const missing = !details ? t('reportReading') :
     details.disconnected ? t('reportDisconnected') : t('reportMissing')
+  const logStatus = {
+    reportLogsEmpty: t('reportLogsEmpty'), reportLogsLarge: t('reportLogsLarge'),
+    reportLogsUnavailable: t('reportLogsUnavailable'), reportReading: t('reportReading'),
+  }
   const text = [
     t('reportTitle'),
     ...fields.filter(([key]) => !removed.includes(key)).map(([, label, value]) => label + ' · ' + (value || missing)),
     '', t('reportSteps'), description, '',
-    image ? t('screenshot') : t(unavailable ? 'reportNoFrame' : 'reportNoImage'),
+    steps.length ? [t('reportActions'), t('reportStepScope'), ...steps.map(describeStep)].join('\n')
+      : t(details?.history ? 'reportNoActions' : 'reportNotRecording'), '',
+    logs?.missing ? logStatus[logs.missing] : logs ? t('reportLogSection') + '\n' + logs.text : t('reportNoLogs'), '',
+    image ? t(annotated ? 'markApplied' : 'screenshot') : t(unavailable ? 'reportNoFrame' : 'reportNoImage'),
   ].join('\n')
-  const preview: ReportPreview = image ? { text, screenshot: image } : { text }
+  const preview: ReportPreview = { text, screenshot: image, logToken: logs?.token,
+    actionToken: steps.length ? details?.history?.token : undefined }
 
   function selectImage() {
     try {
       const canvas = capture()
       const url = canvas?.toDataURL('image/png')
       if (url?.startsWith('data:image/png;base64,')) {
+        setAnnotated(false)
         setImage(url)
         setUnavailable(false)
         return
@@ -61,16 +87,17 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
   async function save() {
     setStatus('saving')
     try {
-      setStatus(await main.saveProblemReport(preview) ? 'saved' : 'idle')
+      const result = await main.saveProblemReport(preview)
+      setStatus(result === 'expired' ? 'expired' : result ? 'saved' : 'idle')
     } catch {
       setStatus('failed')
     }
   }
 
-  return <Dialog title={t('reportTitle')} size="compact" onDismiss={saving ? undefined : dismiss}
+  const report = <Dialog suspended={editing} title={t('reportTitle')} size="compact" onDismiss={saving ? undefined : dismiss}
     restoreFocus={restoreFocus}
     footer={<DialogFooter>
-      <button type="button" data-tone="primary" disabled={!details || saving} onClick={save}>{t('reportSave')}</button>
+      <button type="button" data-tone="primary" disabled={!details || saving || logs?.missing === 'reportReading'} onClick={save}>{t('reportSave')}</button>
       <button type="button" disabled={saving} onClick={dismiss}>{t('close')}</button>
     </DialogFooter>}>
     <fieldset className={Style.report} disabled={saving} onChange={() => setStatus('idle')}>
@@ -91,11 +118,25 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
         if (image) setImage(undefined)
         else selectImage()
       }}>{t(image ? 'reportRemoveImage' : 'reportAddImage')}</button>
+      {image && <button type="button" onClick={() => setEditing(true)}>{t('markTitle')}</button>}
+      {details?.history?.steps.length ? <ReportSteps history={details.history} onChange={setSteps} /> : null}
+      <ReportLogs device={details?.model || t('reportCurrentPane')} onChange={setLogs} />
       <h3>{t('reportPreview')}</h3>
       <pre>{text}</pre>
       {image && <img src={image} alt={t('screenshot')} />}
+      {status === 'expired' && <p role="alert">{t('reportExpired')}</p>}
       {status === 'failed' && <p role="alert">{t('reportFailed')}</p>}
       {status === 'saved' && <p role="status">{t('reportSaved')}</p>}
     </fieldset>
   </Dialog>
+
+  return <>
+    {report}
+    {editing && image && <ScreenshotEditor source={image} dismiss={() => setEditing(false)} apply={png => {
+      setImage(png)
+      setAnnotated(true)
+      setEditing(false)
+      setStatus('idle')
+    }} />}
+  </>
 })

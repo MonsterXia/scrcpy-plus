@@ -19,6 +19,7 @@ import { t } from 'common/util'
 import { notify } from 'share/renderer/lib/util'
 import { toPng, writeImageClipboard } from '../../lib/util'
 import store from '../../store'
+import ScreenshotEditor from '../../../components/ScreenshotEditor'
 import styles from './Screenshot.module.scss'
 
 const formats = {
@@ -105,6 +106,7 @@ const ScreenshotPanel = observer(function ScreenshotPanel({
     phase: 'idle',
     frame: null,
   })
+  const [editing, setEditing] = useState<Frame>()
   const [copying, setCopying] = useState(false)
   const activeSession = useRef<Session>(null)
   const viewer = useRef<ImageViewer>(null)
@@ -196,6 +198,7 @@ const ScreenshotPanel = observer(function ScreenshotPanel({
           data-action="capture"
           disabled={!targetKey || busy}
           onClick={() => {
+            setEditing(undefined)
             if (activeSession.current)
               void capture(activeSession.current, setCapture)
           }}
@@ -216,6 +219,7 @@ const ScreenshotPanel = observer(function ScreenshotPanel({
               className={styles.action}
               type="button"
               disabled={!frame}
+              title={t('markOriginal')}
               onClick={saveFrame}
             >
               <span className="icon-save" aria-hidden="true" />
@@ -228,6 +232,15 @@ const ScreenshotPanel = observer(function ScreenshotPanel({
               onClick={copyFrame}
             >
               {t('copy')}
+            </button>
+            <button
+              className={styles.action}
+              type="button"
+              data-action="annotate"
+              disabled={!frame || busy}
+              onClick={() => { if (frame) setEditing(frame) }}
+            >
+              {t('markTitle')}
             </button>
           </div>
           <div
@@ -260,6 +273,9 @@ const ScreenshotPanel = observer(function ScreenshotPanel({
         )}
       </div>
 
+      {editing && editing === frame && !busy && (
+        <ScreenshotEditor source={editing.source} dismiss={() => setEditing(undefined)} />
+      )}
       <div className={styles.stage}>
         {frame ? (
           <LunaImageViewer

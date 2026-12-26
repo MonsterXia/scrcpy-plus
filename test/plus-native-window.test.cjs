@@ -14,7 +14,7 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
     async start(frame, state) { this.frame = frame; this.state = state; state('connected') }
     closingSession() { return undefined }
     async close() { this.closed = true; this.finish?.() }
-    async input(input) { this.inputs.push(input) }
+    async input(input, _display, _signal, onDispatch) { onDispatch?.(); this.inputs.push(input) }
     async setVideo(enabled) { this.videoEnabled = enabled; this.state(enabled ? 'video' : 'screenshot') }
   }
   class Ios extends Android { inputRevision = Symbol() }
@@ -26,11 +26,15 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
     return module.exports
   }
   const media = load('src/main/lib/devices/media.ts', {})
+  const mkv = load('src/main/lib/devices/androidMatroska.ts', { './media': media })
   const video = load('src/main/lib/devices/androidRecording.ts', {
-    './media': media, './androidMatroska': load('src/main/lib/devices/androidMatroska.ts', { './media': media }),
+    './media': media, './androidMatroska': mkv,
+    './recordingSound': load('src/main/lib/devices/recordingSound.ts', { './androidMatroska': mkv }),
   })
   const recording = loadAutomation('src/main/automation/mirrorRecording.ts')
+  const { reportActions } = loadAutomation('src/main/automation/reportActions.ts')
   const api = load('src/main/window/nativeMirror.ts', {
+    '../automation/reportActions': { reportActions },
     'common/androidQuality': load('src/common/androidQuality.ts', {}),
     '../automation/mirrorRecording': recording,
     '../lib/updateQuit': load('src/main/lib/updateQuit.ts', {}),
@@ -68,7 +72,7 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
     const sender = window.mirrorView.webContents
     return handlers.get(name)({ sender, senderFrame: sender.mainFrame }, ...args)
   })
-  return { ...api, handlers, windows, backends, invoke, Android, recorder: recording.mirrorRecording }
+  return { ...api, handlers, windows, backends, invoke, Android, reportActions, recorder: recording.mirrorRecording }
 }
 const target = (id = 'a') => ({ key: `android:${id}`, connectionId: id, name: 'Same model', platform: 'android' })
 
@@ -547,13 +551,28 @@ test('recording dialogs are scoped to the owning view and cannot outlive capture
   await assert.rejects(record('start'), /unavailable/)
   await f.invoke('nativeMirrorOpen', win)
   await assert.rejects(record('unknown'), /unavailable/)
+  await assert.rejects(f.invoke('androidRecording', win, 'start', 'yes'), /Invalid/)
+  await assert.rejects(f.invoke('androidRecording', win, 'start', true), /audio unavailable/)
   await assert.rejects(Promise.resolve().then(() =>
     f.handlers.get('androidRecording')({ sender: win.webContents, senderFrame: win.webContents.mainFrame }, 'start')), /document/)
   win.mirrorHost = {}
   const request = record('start')
   await assert.rejects(record('start'), /busy/)
   assert.equal(selected, win.mirrorHost)
+  const sender = win.mirrorView.webContents
+  const source = f.nativeMirrors.reportSource({ sender, senderFrame: sender.mainFrame })
+  assert.ok(f.reportActions.start(sender, source.connected))
+  const token = f.reportActions.snapshot(sender).token
   await f.nativeMirrors.stop(f.nativeMirrors.list()[0].id, 'gui')
+  assert.equal(f.reportActions.valid(sender, token), false)
+  assert.equal(f.reportActions.start(sender, source.connected), false)
+  retained = false
+  assert.equal(f.reportActions.snapshot(sender), undefined)
+  assert.ok(f.reportActions.start(sender, source.connected))
+  win.emit('close', { preventDefault() {} })
+  retained = false
+  assert.equal(f.reportActions.snapshot(sender), undefined)
+  retained = true
   picker.resolve({ filePath: 'never-open.mkv' })
   await request
   await assert.rejects(record('start'), /unavailable/)
@@ -1222,6 +1241,8 @@ test('mirror recording only includes confirmed GUI events on the chosen phone an
   const display={width:240,height:400,rotation:0,geometryEpoch:1}
   const send=(input, index=0)=>f.invoke('nativeMirrorInput', f.windows[index], {display,...input})
   const touch=(action,x=.2,y=.4)=>send({type:'touch',action,x,y})
+  const sender = f.windows[0].mirrorView.webContents
+  f.reportActions.start(sender, () => true)
   f.recorder.start(target().key)
   await send({type:'key',keyCode:3},1)
   await touch('down')
@@ -1239,6 +1260,12 @@ test('mirror recording only includes confirmed GUI events on the chosen phone an
   await send({type:'key',keyCode:26})
   f.backends[0].input=async()=>{throw Error('Rejected')}
   await assert.rejects(send({type:'key',keyCode:3}),/Rejected/)
+  const report = f.reportActions.snapshot(sender)
+  assert.deepEqual(report.steps.map(s => s.kind), ['tap', 'input', 'swipe', 'scroll', 'back', 'power'])
+  assert.deepEqual(report.steps[2].geometry, [20, 40, 30, 50])
+  assert.doesNotMatch(JSON.stringify(report), /PRIVATE|DATA|android:/)
+  f.backends[0].state('disconnected')
+  assert.equal(f.reportActions.snapshot(sender), undefined)
   const { script, skipped }=f.recorder.finish()
   assert.equal(skipped,2)
   assert.deepEqual(script.steps.map(s=>s.action),['tap','type','key','swipe','scroll','back'])

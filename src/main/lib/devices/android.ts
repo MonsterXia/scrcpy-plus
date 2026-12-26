@@ -212,6 +212,7 @@ export async function discoverAndroid() {
     const peer = matches?.length === 1 && !ambiguous.has(device.serial) ? matches[0] : undefined
     return {
       key: `android:${device.serial}`, connectionId: device.serial,
+      ambiguousIdentity: ambiguous.has(device.serial) || (matches?.length || 0) > 1,
       name: device.model || peer?.name || device.serial, model: device.model,
       brand: device.brand || peer?.raw.manufacturerName || undefined,
       platform: 'android', transport: 'usb',
@@ -222,12 +223,15 @@ export async function discoverAndroid() {
       ohosVersion: '', sdkVersion: '',
     }
   })
-  for (const device of native) {
+  for (const peers of usbByIdentity.values()) {
+    const device = peers[0]
     if (bySerial.has(device.serial)) continue
+    const duplicate = peers.length !== 1
     targets.push({
       key: `android:${usbIdentity(device)}`, connectionId: usbIdentity(device), name: device.name || device.serial,
       brand: device.raw.manufacturerName || undefined,
-      platform: 'android', transport: 'usb', state: 'ready', ohosVersion: '', sdkVersion: '',
+      platform: 'android', transport: 'usb', state: duplicate ? 'unavailable' : 'ready',
+      ambiguousIdentity: duplicate, transientIdentity: !device.raw.serialNumber, ohosVersion: '', sdkVersion: '',
     })
   }
   return {
@@ -534,6 +538,7 @@ export class AndroidMirrorAdb extends Adb {
 let androidGeometryEpoch = 0
 
 export class AndroidMirror {
+  ownsLogConnection(adb: Adb) { return this.lease?.adb === adb && this.lease.current() }
   get reportAdb() { return this.mirrorAdb }
 
   private lease?: AndroidLease

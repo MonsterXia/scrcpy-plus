@@ -93,6 +93,40 @@ module.exports = function taps({ page, flow, field, button, act, capture, audit,
         assert.equal(await inputCount(), before)
         await capture(label === 'Continue' ? 'tap-ambiguous' : 'tap-missing')
       }
+      await act(button('clear'))
+      await act(field('action'), 'selectOption', 'tap')
+      await act(button('add'))
+      await act(field('locator'), 'selectOption', 'resourceId')
+      await fill('resource-id', 'confirm')
+      await save()
+      await dialog.getByRole('alert').waitFor()
+      await fill('resource-id', 'com.example.app:id/cancel')
+      await save()
+      await edit()
+      assert.equal(await field('resource-id').inputValue(), 'com.example.app:id/cancel')
+      await fill('resource-id', 'com.example.app:id/confirm')
+      await capture('tap-android-id')
+      await save()
+      await act(button('library'))
+      await act(field('name'), 'fill', 'Resource')
+      await act(button('save'))
+      await field('saved').getByText('Resource', { exact: true }).waitFor()
+      await act(button('clear'))
+      await act(button('load'))
+      await act(button('library'))
+      await act(button('json'))
+      assert.deepEqual(JSON.parse(await field('json').inputValue()).steps,
+        [{ action: 'tap', resourceId: 'com.example.app:id/confirm' }])
+      await act(button('close-json'))
+      const initial = await inputCount()
+      for (const locale of ['en', 'zh']) {
+        await act(button('run'))
+        // The script intentionally contains no assertion. Only a verified
+        // script may show "pass"; check the actual dispatch separately.
+        await flow.locator('[data-result="executed"]').waitFor()
+        assert.equal(await inputCount(), initial + (locale === 'en' ? 1 : 2))
+        await capture('tap-android-id-' + locale)
+      }
       await act(device(phone), 'check')
     },
   }

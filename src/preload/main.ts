@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import type { IpcReportDetails, IpcSaveProblemReport } from 'common/problemReport'
+import { webUtils } from 'electron'
+import type { IpcSetReportRecording, IpcReplyReportLogs, IpcReportLogs, IpcReportDetails, IpcSaveProblemReport } from 'common/problemReport'
 import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { IpcAndroidAudio, IpcAndroidAudioAck } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
@@ -11,6 +12,7 @@ import type { IpcIosSetup } from 'common/iosProvisioning'
 import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot, IpcSaveIosWdaScreenshot } from 'common/iosWdaTools'
 import type { RunIosWorkspace } from 'common/iosWorkspace'
 import type * as Desktop from 'common/types'
+import type { IpcRestoreGroup } from 'common/mirrorGroup'
 import type { IpcGetStore, IpcSetStore } from 'share/common/types'
 import shared from 'share/preload/main'
 import { invoke } from 'share/preload/util'
@@ -41,7 +43,20 @@ const named = bindNamed({
   getDevices: invoke<Desktop.IpcGetDevices>,
   diagnoseDevices: invoke<Desktop.IpcDiagnoseDevices>,
   openIosMirror: invoke<Desktop.IpcOpenIosMirror>,
-  runDeviceFiles: invoke<RunDeviceFiles>,
+  runDeviceFiles: (channel: string): RunDeviceFiles => {
+    const send = invoke<RunDeviceFiles<string>>(channel)
+    return (...args) => {
+      const [key, request, id, generation, files] = args
+      if (args.length === 3) return send(key, request, id)
+      if (!files) return send(key, request, id, generation)
+      // Never accept local source paths from page JavaScript. Only Electron
+      // can resolve the actual files provided by the desktop drop.
+      return send(key, request, id, generation, Array.from(files, file => {
+        try { return webUtils.getPathForFile(file) } catch { return '' }
+      }))
+    }
+  },
+  confirmDeviceFileBatch: invoke<(id: string) => Promise<void>>,
   listDeviceFileRecoveries: invoke<() => Promise<DeviceFileRecovery[]>>,
   dismissDeviceFileRecovery: invoke<(id: string) => Promise<void>>,
   cancelDeviceFiles: invoke<(id: string) => Promise<void>>,
@@ -64,6 +79,7 @@ const named = bindNamed({
   getMirrorSessions: invoke<Desktop.IpcGetMirrorSessions>,
   chooseTapPrimary: invoke<() => void>,
   syncTap: invoke<IpcSyncTap>,
+  restoreMirrorGroup: invoke<IpcRestoreGroup>,
   compareMirror: invoke<CompareMirror>,
   getMirrorLayout: invoke<Desktop.IpcGetMirrorLayout>,
   focusMirror: invoke<Desktop.IpcFocusMirror>,
@@ -71,6 +87,9 @@ const named = bindNamed({
   applyMirrorLayout: invoke<Desktop.IpcApplyMirrorLayout>,
   showMergedMirrors: invoke<Desktop.IpcShowMergedMirrors>,
   stopMirrorSession: invoke<Desktop.IpcStopMirrorSession>,
+  setReportRecording: invoke<IpcSetReportRecording>,
+  reportLogs: invoke<IpcReportLogs>,
+  replyReportLogs: invoke<IpcReplyReportLogs>,
   reportDetails: invoke<IpcReportDetails>,
   saveProblemReport: invoke<IpcSaveProblemReport>,
   nativeMirrorInfo: invoke<Desktop.IpcNativeMirrorInfo>,
@@ -98,6 +117,7 @@ const named = bindNamed({
   retryCaptureVideo: invoke<Desktop.IpcRetryCaptureVideo>,
   finishCaptureVideo: invoke<Desktop.IpcFinishCaptureVideo>,
   stopCaptureScreen: invoke<Desktop.IpcStopCaptureScreen>,
+  screencastKey: invoke<(code: number) => Promise<void>>,
   screencastInput: invoke<Desktop.IpcScreencastInput>,
   touchDown: invoke<Desktop.IpcTouchDown>,
   touchMove: invoke<Desktop.IpcTouchMove>,

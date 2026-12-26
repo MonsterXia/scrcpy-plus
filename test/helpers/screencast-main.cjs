@@ -289,6 +289,7 @@ exports.screencastMain = function (
     return id
   }
   return {
+    reportActions: load('../../src/main/automation/reportActions.ts').reportActions,
     recorder: load('../../src/main/automation/mirrorRecording.ts').mirrorRecording,
     systemKey: uitest.inputSystemKey,
     layout: uitest.dumpWindowHierarchy,

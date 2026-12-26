@@ -13,6 +13,7 @@ function fixture() {
   const dialog = { showSaveDialog: async () => ({ canceled: true }) }
   const env = { harmonyEnvironment: async () => ({ model: 'fixture' }) }
   const api = load('src/main/window/problemReport.ts', {
+    './reportLogs': { registerReportLogs() {}, logsCurrent: () => true },
     electron: { ipcMain: { handle: (name, fn) => channels.set(name, fn) }, dialog, app: { getVersion: () => '1.2.3' } },
     'share/main/lib/window': { mirrorOwner: contents => contents === sender ? owner : undefined },
     'share/main/lib/writeFileAtomically': { writeFileAtomically: (...args) => writes.push(args) },

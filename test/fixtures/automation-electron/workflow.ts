@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Temporary desktop verification package only. Use the production workflow
 // engine with synthetic device I/O, never the host's USB or HDC devices.
-import { BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
+import { readFile } from 'node:fs/promises'
 import * as path from 'node:path'
 import { PNG } from 'pngjs'
+import { i18n, resolveLocale } from '../../../src/share/common/i18n'
 import { DesktopWorkflow } from '../../../src/main/automation/desktopWorkflow'
+import { saveWorkflowReport } from '../../../src/main/automation/saveWorkflowReport'
 import { mirrorRecording } from '../../../src/main/automation/mirrorRecording'
 import type { ITarget, NativeMirrorInput } from '../../../src/common/types'
 
@@ -14,16 +17,22 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
   const session = new Map<string, BrowserWindow>()
   const owner = new Map<number, string>()
   let frame = 0
+  const resourceRuns = new Set<string>()
+  const translatedDevices = new Set<string>()
   const size = { width: 1080, height: 2400 }
-  const frameImage = new PNG({ ...size })
-  frameImage.data.fill(255)
-  for (const top of [1550, 1750]) {
-    for (let y = top; y < top + 100; ++y) {
-      for (let x = 140; x < 940; ++x)
-        frameImage.data.writeUInt32BE(top === 1550 ? 0x245acaff : 0xdde5efff, (y * size.width + x) * 4)
+  function screen(first: number) {
+    const image = new PNG({ ...size })
+    image.data.fill(255)
+    for (const top of [first, first + 200]) {
+      for (let y = top; y < top + 100; ++y) {
+        for (let x = 140; x < 940; ++x)
+          image.data.writeUInt32BE(top === first ? 0x245acaff : 0xdde5efff, (y * size.width + x) * 4)
+      }
     }
+    return PNG.sync.write(image)
   }
-  const screenshot = PNG.sync.write(frameImage)
+  const screenshot = screen(1550)
+  const shifted = screen(1350)
   ipcMain.handle('simulated-mirror', async (e, input: NativeMirrorInput) => {
     const device = owner.get(e.sender.id)
     if (!device) throw Error('Invalid simulated sender')
@@ -39,7 +48,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
       c.signal.throwIfAborted()
       audit.commands.push(['checkpoint', id])
       return { metadata: { ...size, generation: 1, rotation: 0, capturedAt: Date.now(), sequence: ++frame },
-        png: screenshot }
+        png: translatedDevices.has(id) ? shifted : screenshot }
     },
     ready: async () => true,
     canRecord: (key) => session.has(key),
@@ -75,6 +84,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
       const device = devices.find((d) => d.key === (params.device ?? params.session ?? params.lease))
       if (!device) throw Error('Unexpected device')
       const { key, platform } = device
+      const translated = translatedDevices.has(key)
       audit.commands.push([op, key])
       switch (op) {
         case 'sessions.start':
@@ -83,11 +93,15 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
         case 'sessions.get':
           return { state: 'running' }
         case 'sessions.release':
+          resourceRuns.delete(key)
           return {}
+        case 'apps.top':
+          resourceRuns.add(key)
+          return { name: 'com.example.app' }
         case 'screen.capture':
           return {
             frame: { frameId: 'f' + ++frame, sessionId: key, ...size, stale: false },
-            bytes: screenshot,
+            bytes: translated ? shifted : screenshot,
           }
         case 'layout.dump': {
           const ios = platform === 'ios'
@@ -102,10 +116,12 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
                   { type: 'Button', label: 'Cancel', rect: { x: 140, y: 1750, width: 800, height: 100 } },
                 ],
               })
-            : `<hierarchy>
+            : `<hierarchy rotation="0">
                 <node class="TextView" text="Ready Android" bounds="[10,20][210,70]"/>
-                <node class="Button" text="Continue" bounds="[140,1550][940,1650]"/>
-                <node class="Button" text="Cancel" bounds="[140,1750][940,1850]"/>
+                <node class="Button" text="${translated ? '继续' : 'Continue'}" package="com.example.app"
+                  resource-id="com.example.app:id/confirm" enabled="true" clickable="true"
+                  bounds="${translated ? '[140,1350][940,1450]' : '[140,1550][940,1650]'}"/>
+                <node class="Button" text="Cancel" bounds="${translated ? '[140,1550][940,1650]' : '[140,1750][940,1850]'}"/>
                 <node class="Link" text="Continue" bounds="[140,1950][940,2050]"/>
               </hierarchy>`
           return {
@@ -117,7 +133,8 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
           if (params.text !== 'demo-binding') throw Error('Wrong variable')
           return { observationToken: 'text' }
         case 'input.tap':
-          if (params.x !== 540 || params.y !== 1600) throw Error('Wrong coordinates')
+          if (params.x !== 540 || params.y !== (translated ? 1400 : 1600)) throw Error('Wrong coordinates')
+          if (resourceRuns.has(key)) translatedDevices.add(key)
           return { observationToken: 'tap' }
         default:
           throw Error('Unexpected device operation')
@@ -155,7 +172,16 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
       if (['save', 'list', 'delete'].includes(value.command)) return original(event, value)
       // Keep the real main-document owner check for every simulated request.
       await original(event, { command: 'status' })
-      return runner.handle(value)
+      if (value.command === 'preview-report') {
+        // The simulated runner is bundled separately from the main process
+        // and has its own locale. Read the same temporary profile preference.
+        const file = path.join(scratch, 'profile', 'data', 'settings.json')
+        const settings = JSON.parse(await readFile(file, 'utf8').catch(() => '{}'))
+        i18n.locale(resolveLocale(settings.language) ?? resolveLocale(app.getLocale()) ?? 'en-US')
+      }
+      return runner.handle(value, (html) => saveWorkflowReport(event.sender, html, () => {
+        if (event.senderFrame !== event.sender.mainFrame) throw Error('Not the main document')
+      }))
     },
   }
 }
