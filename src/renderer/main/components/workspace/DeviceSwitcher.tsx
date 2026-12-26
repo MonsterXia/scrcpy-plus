@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
-import type { ITarget } from 'common/types'
+import { deviceLabels, loadProfiles, originalName } from '../devices/deviceProfiles'
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
 import { isOverviewDevice } from '../../workspace'
@@ -13,27 +13,16 @@ const platformNames = {
   android: 'Android',
 }
 
-export function deviceName(device: ITarget) {
-  const platform = platformNames[device.platform ?? 'harmony'].toLowerCase()
-  const usbFallback = device.platform === 'android'
-    ? /^usb:(.+):[^:]+:[^:]+$/.exec(device.connectionId ?? '')?.[1]
-    : undefined
-  for (const value of [device.name, device.model]) {
-    const name = value?.trim()
-    if (name && name !== device.key && name !== device.connectionId &&
-        name !== usbFallback && name.toLowerCase() !== platform) return name
-  }
-  return t('workspaceUnnamedDevice')
-}
+export const deviceName = originalName
 
 export default observer(function DeviceSwitcher({
   selectId = 'workspace-device',
 }: { selectId?: string } = {}) {
   const targets = store.targets.filter(isOverviewDevice)
   const groups = Map.groupBy(targets, target => target.platform ?? 'harmony')
-  const names = new Map(targets.map(device => [device.key, deviceName(device)]))
-  const ambiguous = [...groups.values()].some(devices =>
-    new Set(devices.map(device => names.get(device.key))).size < devices.length)
+  useEffect(() => { void loadProfiles().catch(() => {}) }, [])
+  const labels = deviceLabels(targets)
+  const ambiguous = [...labels.values()].some(item => item.duplicate)
   const hintId = ambiguous ? `${selectId}-ambiguous-names` : undefined
   const selected = store.overviewTarget
   const select = useRef<HTMLSelectElement>(null)
@@ -74,7 +63,7 @@ export default observer(function DeviceSwitcher({
       <select
         id={selectId}
         ref={select}
-        title={selected ? deviceName(selected) : undefined}
+        title={selected ? labels.get(selected.key)?.detail : undefined}
         aria-describedby={hintId}
         value={selected?.key || ''}
         disabled={!store.ready || targets.length === 0}
@@ -84,7 +73,7 @@ export default observer(function DeviceSwitcher({
         {[...groups].map(([platform, devices]) => (
           <optgroup key={platform} label={platformNames[platform]}>
             {devices.map(device => (
-              <option key={device.key} value={device.key} disabled={!canSelect(device.state)}>{names.get(device.key)}</option>
+              <option key={device.key} value={device.key} disabled={!canSelect(device.state)}>{labels.get(device.key)?.detail}</option>
             ))}
           </optgroup>
         ))}

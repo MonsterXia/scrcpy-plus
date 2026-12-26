@@ -1120,9 +1120,19 @@ test('ambiguous server serials have one unavailable target and native USB cannot
   const targets = await f.discoverAndroid()
   assert.equal(targets.length, 1)
   assert.equal(targets[0].state, 'unavailable')
+  assert.equal(targets[0].ambiguousIdentity, true)
   await assert.rejects(f.getAndroidOverview(targets[0]), /ambiguous/)
   assert.ok(f.devices.every(device => !device.connects))
 })
+test('duplicate USB serials collapse to one ambiguous device with no persistent identity', async t => {
+  const f = androidFixture(directory(t))
+  f.devices[1].serial = 'a'
+  const targets = await f.discoverAndroid()
+  assert.equal(targets.length, 1)
+  assert.equal(targets[0].ambiguousIdentity, true)
+  assert.equal(targets[0].state, 'unavailable')
+})
+
 test('ADB discovery failures are diagnostic while a missing optional server is quiet', async t => {
   const warnings = []
   let refused = false

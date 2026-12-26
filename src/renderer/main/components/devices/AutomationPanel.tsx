@@ -18,6 +18,7 @@ import { WorkflowJson, WorkflowLibrary } from './WorkflowLibrary'
 import { WorkflowResults } from './WorkflowResults'
 import { RetryFailures } from './RetryFailures'
 import Style from './AutomationPanel.module.scss'
+import { deviceLabels } from './deviceProfiles'
 
 interface Props {
   active: boolean
@@ -83,10 +84,12 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const names = variableNames(steps)
   const busy = !!(running || recording || pending)
   const editing = panel === 'json'
+  const labels = deviceLabels(targets)
   const name = (key: string) => {
-    const target = targets.find((d) => d.key === key)
-    if (!target) return key
-    return targets.filter((d) => d.name === target.name).length > 1 ? target.name + ' · ' + key : target.name
+    const item = labels.get(key)
+    if (!item) return t('targetNotConnected')
+    const platform = item.device.platform === 'ios' ? 'iOS' : item.device.platform === 'android' ? 'Android' : 'HarmonyOS'
+    return item.detail + ' · ' + platform
   }
   const reset = () => {
     setNotice('')
