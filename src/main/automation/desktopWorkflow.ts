@@ -2,6 +2,8 @@
 import { maxSaved } from '../../common/automation/desktopWorkflow'
 import type {
   FailureImage,
+  ReadCheckpoint,
+  WorkflowCheckpoint,
   RunStatus,
   SavedWorkflow,
   WorkflowResponse,
@@ -18,6 +20,7 @@ import { WorkflowRetry } from './workflowRetry'
 
 interface Dependencies {
   call: PhoneRequest
+  readCheckpoint?: ReadCheckpoint
   ready(): Promise<boolean>
   canRecord(device: string): boolean
   recordingSource?(device: string): RecordingSource | undefined
@@ -138,11 +141,18 @@ export class DesktopWorkflow {
           }
           return { running: this.running?.status }
         case 'run': {
-          fields(value, 'devices', 'script', 'variables', 'parallelism', 'captureFailures', 'retryOf')
+          fields(value, 'devices', 'script', 'variables', 'parallelism', 'captureFailures', 'checkpoint', 'retryOf')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
+          const index = value.checkpoint
+          if (index !== undefined && (typeof index !== 'number' || !Number.isInteger(index) ||
+              index < 1 || index > run.script.steps.length || !this.deps.readCheckpoint)) invalid()
           const attempt = this.retries.begin(run, value.retryOf, this.deps.call)
+          const checkpoint: WorkflowCheckpoint | undefined = index === undefined ? undefined : {
+            runId: attempt.id, index,
+            frames: run.devices.map(device => ({ device, shot: { status: 'missed' } })),
+          }
           const status = {
             progress: run.devices.map((device) => ({ device, completed: 0 })),
             steps: run.script.steps.length,
@@ -155,6 +165,8 @@ export class DesktopWorkflow {
             const failureImages: FailureImage[] | undefined = value.captureFailures ? [] : undefined
             const report = await runWorkflow(run, {
               failureImages,
+              checkpoint,
+              readCheckpoint: this.deps.readCheckpoint,
               deadline: Date.now() + 600000,
               signal: abort.signal,
               controller: (device) =>
@@ -167,6 +179,7 @@ export class DesktopWorkflow {
               report,
               runInfo: attempt.finish(report, abort.signal.aborted),
               ...(failureImages && { failureImages }),
+              ...(checkpoint && { checkpoint }),
             }
           } finally {
             this.running = undefined

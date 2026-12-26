@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import type { ErrorCode } from './protocol'
+import type { AutomationContext, ErrorCode } from './protocol'
+import type { ComparisonFrame, FrameMetadata } from './frames'
 import type { Workflow, WorkflowReport } from './workflow'
 
 export interface SavedWorkflow {
@@ -18,6 +19,7 @@ export type WorkflowCommand =
       script: Workflow
       parallelism: number
       captureFailures?: boolean
+      checkpoint?: number
       retryOf?: number
       variables: Record<string, string>
     }
@@ -52,6 +54,14 @@ export interface WorkflowResponse {
   // Separate from the copyable report. An empty list means capture was
   // requested but there were no usable failure images.
   failureImages?: FailureImage[]
+  checkpoint?: WorkflowCheckpoint
+}
+export type ReadCheckpoint = (id: string, context: AutomationContext) =>
+  Promise<{ metadata: FrameMetadata; png: Uint8Array }>
+export interface WorkflowCheckpoint {
+  runId: number
+  index: number
+  frames: { device: string; shot: ComparisonFrame | { status: 'missed' | 'failed' } }[]
 }
 export interface WorkflowRunInfo {
   id: number

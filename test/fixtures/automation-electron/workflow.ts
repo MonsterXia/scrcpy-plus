@@ -14,11 +14,11 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
   const session = new Map<string, BrowserWindow>()
   const owner = new Map<number, string>()
   let frame = 0
-  let resourceRun = false
-  let translated = false
+  const resourceRuns = new Set<string>()
+  const translatedDevices = new Set<string>()
   const size = { width: 1080, height: 2400 }
   function screen(first: number) {
-    const image = new PNG(size)
+    const image = new PNG({ ...size })
     image.data.fill(255)
     for (const top of [first, first + 200]) {
       for (let y = top; y < top + 100; ++y) {
@@ -41,6 +41,12 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
   })
   const runner = new DesktopWorkflow({
     recorder: mirrorRecording,
+    readCheckpoint: async (id, c) => {
+      c.signal.throwIfAborted()
+      audit.commands.push(['checkpoint', id])
+      return { metadata: { ...size, generation: 1, rotation: 0, capturedAt: Date.now(), sequence: ++frame },
+        png: translatedDevices.has(id) ? shifted : screenshot }
+    },
     ready: async () => true,
     canRecord: (key) => session.has(key),
     recordingSource: (key) => {
@@ -75,6 +81,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
       const device = devices.find((d) => d.key === (params.device ?? params.session ?? params.lease))
       if (!device) throw Error('Unexpected device')
       const { key, platform } = device
+      const translated = translatedDevices.has(key)
       audit.commands.push([op, key])
       switch (op) {
         case 'sessions.start':
@@ -83,15 +90,15 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
         case 'sessions.get':
           return { state: 'running' }
         case 'sessions.release':
-          resourceRun = false
+          resourceRuns.delete(key)
           return {}
         case 'apps.top':
-          resourceRun = true
+          resourceRuns.add(key)
           return { name: 'com.example.app' }
         case 'screen.capture':
           return {
             frame: { frameId: 'f' + ++frame, sessionId: key, ...size, stale: false },
-            bytes: platform === 'android' && translated ? shifted : screenshot,
+            bytes: translated ? shifted : screenshot,
           }
         case 'layout.dump': {
           const ios = platform === 'ios'
@@ -124,7 +131,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
           return { observationToken: 'text' }
         case 'input.tap':
           if (params.x !== 540 || params.y !== (translated ? 1400 : 1600)) throw Error('Wrong coordinates')
-          if (resourceRun) translated = true
+          if (resourceRuns.has(key)) translatedDevices.add(key)
           return { observationToken: 'tap' }
         default:
           throw Error('Unexpected device operation')

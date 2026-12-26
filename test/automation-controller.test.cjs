@@ -79,6 +79,26 @@ test('comparison cancels individual and outstanding reads and never reuses a lat
   assert.deepEqual(await Promise.all([first, third]), [{ status: 'cancelled' }, { status: 'cancelled' }])
 })
 
+test('checkpoint requires the same workflow lease and a post-step frame, including on a hidden mirror', async () => {
+  const f = fixture()
+  const client = 'phone.workflow.' + require('node:crypto').randomUUID()
+  const { sessionId, leaseId } = await f.controller.start(target.key, ctx(client))
+  const win = f.windows[0]
+  f.present(win)
+  assert.throws(() => f.controller.checkpoint(sessionId, ctx('another')), { code: 'UNAUTHORIZED' })
+  const pending = f.controller.checkpoint(sessionId, ctx(client))
+  setImmediate(() => f.present(win, 2))
+  assert.equal((await pending).metadata.sequence, 2)
+  await assert.rejects(f.controller.checkpoint(sessionId, { ...ctx(client), deadline: Date.now() + 40 }), { code: 'TIMEOUT' })
+  const interrupted = f.controller.checkpoint(sessionId, ctx(client))
+  await new Promise(setImmediate) // Cancel while waiting for the next presentation.
+  f.controller.sessions.manualInput(target.key)
+  await assert.rejects(interrupted, { code: 'CANCELLED' })
+  assert.deepEqual(f.calls, [])
+  await f.controller.sessions.release(sessionId, leaseId, ctx(client))
+  assert.equal(win.destroyed, true)
+})
+
 test('recording layout ownership follows the visible GUI, connection and painted display', async () => {
   let epoch = 1
   const f = fixture(target, undefined, () => epoch)
