@@ -62,6 +62,14 @@ export type IpcNativeMirrorInput = (input: NativeMirrorInput) => Promise<void>
 export type IpcNativeMirrorAck = (sequence: number, painted?: boolean | 'png') => Promise<void>
 export type IpcNativeMirrorFit = (width: number, height: number, verticalInset: number, horizontalInset: number) => Promise<void>
 export type IpcGetDevices = () => Promise<DeviceDiscovery>
+export interface DiagnosticStep {
+  key?: string
+  stage: 'usb' | 'adb' | 'identity'
+  result: 'listed' | 'noServer' | 'busy' | 'denied' | 'timeout' | 'unknown' | 'enumerated' | 'authorized'
+    | 'unauthorized' | 'offline' | 'ambiguous' | 'noPhone' | 'unchecked'
+  count?: number
+}
+export type IpcDiagnoseDevices = (platform: MirrorPlatform) => Promise<DiagnosticStep[]>
 export type IpcGetMirrorSessions = () => Promise<MirrorSession[]>
 export type IpcArrangeMirrors = () => Promise<void>
 export type MirrorPlatform = 'android' | 'ios' | 'harmony'

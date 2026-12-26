@@ -6,6 +6,7 @@ import store from '../../store'
 import Style from './Devices.module.scss'
 import { DeviceGuidance, DeviceHint } from './DeviceGuidance'
 import DeviceIcon from './DeviceIcon'
+import Diagnostics from './Diagnostics'
 import AutomationPanel from './AutomationPanel'
 
 const retryable = (session: MirrorSession) => ['error', 'disconnected'].includes(session.state)
@@ -160,7 +161,10 @@ export default observer(function Devices() {
     <section aria-labelledby="available-devices-heading" className={Style.section}>
       <div className={Style.sectionHeading}>
         <h2 id="available-devices-heading">{t('plusAvailableDevices')}<span className={Style.count}>{selectable.length}</span></h2>
-        <span data-device-counts className={Style.count}>{t('plusDeviceCounts', { found: discovered.length, running: running.size })}</span>
+        <div className={Style.rowActions}>
+          <span data-device-counts className={Style.count}>{t('plusDeviceCounts', { found: discovered.length, running: running.size })}</span>
+          <Diagnostics targets={store.targets} sessions={sessions} active={activePanel} />
+        </div>
       </div>
       <div className={Style.deviceList}>
         {!available.length && <DeviceGuidance found={discovered.length} allRunning={discovered.every(device => running.has(device.key))} />}

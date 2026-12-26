@@ -43,6 +43,11 @@ function boot() {
   }
   if (feature === 'mirrors') {
     globalThis.mirrorInventory = inventory
+    handlers.diagnoseDevices = (_, platform) => {
+      audit.diagnoses ??= []
+      audit.diagnoses.push(platform)
+      return globalThis.diagnosticFixture[platform]
+    }
     const sessions = new Map()
     let layout = 'independent'
     Object.assign(handlers, {

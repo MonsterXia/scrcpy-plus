@@ -24,6 +24,27 @@ module.exports = async function guidance({ app, page, act, capture }, phone) {
     await panel.getByText(/Android.*(鸿蒙|HarmonyOS)/).waitFor()
     await panel.getByText(/USB.*iPhone/).waitFor()
     await capture(locale + '-empty')
+    await app.evaluate(() => {
+      globalThis.diagnosticFixture = {
+        android: [{ stage: 'usb', result: 'listed', count: 0 }, { stage: 'adb', result: 'timeout' },
+          { stage: 'identity', result: 'noPhone' }],
+      }
+    })
+    const diagnose = panel.locator('[data-action="diagnose"]')
+    await act(diagnose)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByText(zh ? /检查超时/ : /Timed out/).waitFor()
+    await capture(locale + '-diagnosis-empty')
+    await app.evaluate(() => {
+      globalThis.diagnosticFixture.android = [{ stage: 'usb', result: 'denied' },
+        { stage: 'adb', result: 'listed', count: 1 }, { stage: 'adb', key: 'android:demo', result: 'authorized' }]
+    })
+    await act(dialog.locator('[data-action="retest"]'))
+    await dialog.getByText(zh ? /已授权调试/ : /Debugging authorized/).waitFor()
+    await capture(locale + '-diagnosis-android')
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    assert.ok(await diagnose.evaluate(button => document.activeElement === button))
     await refresh([{ ...phone, state: 'unauthorized' }])
     await row.getByText(zh ? /解锁 iPhone 并信任此电脑/ : /Unlock iPhone and trust this computer/).waitFor()
     assert.equal(await count.innerText(), '0')

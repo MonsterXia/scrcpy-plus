@@ -968,6 +968,44 @@ test('Android server discovery survives native USB enumeration failure', async t
   })
   assert.equal((await f.discoverAndroid())[0].key, 'android:windows')
 })
+test('Android diagnosis separates USB enumeration, authorization, ambiguity and local server failures without taking a lease', async t => {
+  let records = [{ serial: 'a', state: 'unauthorized' }, { serial: 'c', state: 'offline' }]
+  let error
+  const f = androidFixture(directory(t), fs.promises, undefined, {}, {
+    './androidServer': { discoverLocalAdb: async (_, brand) => {
+      assert.equal(brand, false)
+      if (error) throw error
+      return records
+    } },
+  })
+  const results = async () => Array.from(await f.diagnoseAndroid(), s => s.result)
+  assert.deepEqual(await results(), ['listed', 'listed', 'enumerated', 'unauthorized', 'enumerated', 'offline'])
+  records[0].state = 'device'
+  records.push({ serial: 'c', state: 'device' })
+  assert.deepEqual(await results(), ['listed', 'listed', 'enumerated', 'authorized', 'enumerated', 'ambiguous'])
+  error = Object.assign(Error(), { code: 'ETIMEDOUT' })
+  assert.deepEqual(await results(), ['listed', 'timeout', 'enumerated', 'enumerated'])
+  error.code = 'ECONNREFUSED'
+  assert.deepEqual(await results(), ['listed', 'noServer', 'enumerated', 'enumerated'])
+  f.devices[1].serial = 'a'
+  assert.deepEqual(await results(), ['listed', 'noServer', 'ambiguous'])
+  assert.ok(f.devices.every(device => !device.connects))
+  assert.deepEqual(f.authentications, [])
+})
+test('Android diagnosis preserves local-only devices and scopes denied or busy USB results to the observed handle', async t => {
+  const local = androidFixture(directory(t), fs.promises, undefined, {}, {
+    '@yume-chan/adb-daemon-webusb': { AdbDaemonWebUsbDeviceManager: class { async getDevices() { throw Error('LIBUSB_ERROR_ACCESS') } } },
+    './androidServer': { discoverLocalAdb: async () => [{ serial: 'c', state: 'device' }] },
+  })
+  assert.deepEqual(Array.from(await local.diagnoseAndroid(), s => s.result), ['denied', 'listed', 'authorized'])
+  const f = androidFixture(directory(t))
+  f.devices[0].connect = async () => { throw Error('LIBUSB_ERROR_BUSY') }
+  await assert.rejects(f.acquireAndroidAdb('android:a'), /BUSY/)
+  assert.equal((await f.diagnoseAndroid())[2].result, 'busy')
+  f.devices[0].raw = {}
+  assert.equal((await f.diagnoseAndroid())[2].result, 'enumerated')
+})
+
 test('Android direct USB discovery survives an absent local ADB server', async t => {
   const f = androidFixture(directory(t), fs.promises, undefined, {}, {
     './androidServer': { discoverLocalAdb: async () => { throw Error('ECONNREFUSED') } },

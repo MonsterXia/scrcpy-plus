@@ -3,7 +3,7 @@ import { app } from 'electron'
 import type { DeviceDiscovery, ITarget } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
 import { deviceEvents, getHarmonyTargetSnapshot, getOverview } from '../hdc'
-import { discoverAndroid, getAndroidOverview } from './android'
+import { diagnoseAndroid, discoverAndroid, getAndroidOverview } from './android'
 import { discoverIos, getIosOverview } from './ios-usbmux'
 import { nativeMirrors } from '../../window/nativeMirror'
 import * as screencast from '../../window/screencast'
@@ -190,6 +190,10 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
   })
   reconcileTools = onIosDiscovery
   handleEvent('getDevices', getDevices)
+  handleEvent('diagnoseDevices', async (platform: string) => {
+    if (platform === 'android') return diagnoseAndroid()
+    throw new Error('Unsupported diagnostics platform')
+  })
   handleEvent('getDeviceOverview', async (key: string, generation?: number) => {
     if (typeof key !== 'string') throw new Error('Invalid device key')
     const target = current.get(key)
