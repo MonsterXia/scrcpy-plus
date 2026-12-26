@@ -71,6 +71,10 @@ Check if there is any selection.
 
 Check whether any retained entry matches the active filters, including rows outside the viewport.
 
+### snapshot(scope: 'filtered' | 'all'): IEntry[]
+
+Copy the matching or all retained entries in arrival order, with the original messages and without DOM nodes.
+
 ### scrollToEnd(): void
 
 Scroll to end.

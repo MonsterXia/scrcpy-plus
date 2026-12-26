@@ -1,6 +1,7 @@
 import type { FrameMetadata, FrameMethod, FrameResponse, FrameState } from '../../common/automation/frames'
+interface FrameRequest { requestId: string; method: FrameMethod; comparison?: boolean }
 interface FramePort {
-  on(channel: string, listener: (value: { requestId: string; method: FrameMethod }) => void): () => void
+  on(channel: string, listener: (value: FrameRequest) => void): () => void
   automationFrameState(state: FrameState): Promise<unknown>
   automationFrameResult(requestId: string, result: FrameResponse): Promise<unknown>
 }
@@ -12,7 +13,9 @@ export class AutomationFrameSource {
   private latest?: FrameMetadata
   private presentedPng?: Blob
   private disposed = false
-  private busy = false
+  // An in-flight comparison must never block a workflow observation,
+  // including while a cancelled PNG finishes encoding.
+  private encoding = new Set<boolean>()
   private unsubscribe: () => void
   constructor(private port: FramePort, private canvas: () => HTMLCanvasElement | null, private now = Date.now) {
     this.unsubscribe = port.on('automationFrameRequest', request => this.respond(request))
@@ -32,14 +35,15 @@ export class AutomationFrameSource {
     this.report({ state })
   }
   private report(state: FrameState) { if (!this.disposed) void this.port.automationFrameState(state).catch(() => {}) }
-  private async respond(request: { requestId: string; method: FrameMethod }) {
+  private async respond(request: FrameRequest) {
     if (this.disposed) return
     let result: FrameResponse = { ok: false, code: 'UNAVAILABLE' }
+    const comparison = request.comparison === true
     const canvas = this.canvas(), meta = this.latest && { ...this.latest }
     if (canvas && meta && request.method === 'metadata') {
       result = { ok: true, metadata: meta }
-    } else if (!this.busy && canvas && meta && request.method === 'capture') {
-      this.busy = true
+    } else if (!this.encoding.has(comparison) && canvas && meta && request.method === 'capture') {
+      this.encoding.add(comparison)
       try {
         result = { ok: true, metadata: meta }
         // WDA already provided the exact bitmap drawn 1:1. Re-encoding it
@@ -49,7 +53,7 @@ export class AutomationFrameSource {
         result.png = new Uint8Array(await blob.arrayBuffer())
         if (this.generation !== meta.generation) result = { ok: false, code: 'UNAVAILABLE' }
       } catch { result = { ok: false, code: 'INTERNAL' } }
-      finally { this.busy = false }
+      finally { this.encoding.delete(comparison) }
     }
     if (!this.disposed) await this.port.automationFrameResult(request.requestId, result).catch(() => {})
   }

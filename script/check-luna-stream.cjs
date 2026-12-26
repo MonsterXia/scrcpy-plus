@@ -75,6 +75,7 @@ fs.writeFileSync(
   const {contextBridge,ipcRenderer}=require('electron')
   contextBridge.exposeInMainWorld('measureProcess',()=>ipcRenderer.invoke('stream-check-metrics'))
   contextBridge.exposeInMainWorld('zoomProcess',factor=>ipcRenderer.invoke('stream-check-zoom',factor))
+  contextBridge.exposeInMainWorld('readLogDownload',()=>ipcRenderer.invoke('stream-log-download'))
 `,
 )
 ipcMain.handle('stream-check-zoom', (event, factor) => {
@@ -123,6 +124,23 @@ async function check(locale, theme) {
     },
   })
   try {
+    if (group === 'log') {
+      let next
+      ipcMain.handle('stream-log-download', () => new Promise((resolve, reject) => {
+        next = { resolve, reject }
+        setTimeout(() => reject(Error('No completed log download')), 10000).unref()
+      }))
+      win.webContents.session.on('will-download', (_, item) => {
+        const file = path.join(profile, locale + '-' + theme + '-' + item.getFilename())
+        item.setSavePath(file)
+        const request = next
+        next = undefined
+        item.once('done', (_, state) => {
+          if (state !== 'completed') request.reject(Error(state))
+          else request.resolve(fs.readFileSync(file, 'utf8'))
+        })
+      })
+    }
     await win.loadFile(path.join(profile, 'check.html'))
     const result = await win.webContents.executeJavaScript(`(async () => {
       const locale = ${JSON.stringify(locale)}, theme = ${JSON.stringify(theme)}
@@ -146,6 +164,7 @@ async function check(locale, theme) {
       }),
     )
   } finally {
+    if (group === 'log') ipcMain.removeHandler('stream-log-download')
     win.destroy()
   }
 }

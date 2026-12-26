@@ -44,6 +44,17 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   const rows = () => [
     ...logs.querySelectorAll('.luna-virtual-list-items > .luna-logcat-entry'),
   ]
+  const button = (key) =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent === t(key))
+  const download = async (key, expected) => {
+    const control = button(key)
+    assert(control && !control.disabled && control.getBoundingClientRect().right <= innerWidth, key)
+    const file = window.readLogDownload()
+    control.click()
+    assert(await file === expected.join('\n'), 'unexpected file contents: ' + key)
+  }
+  const line = (i) => '01-02 03:04:05.123 12    8     ' +
+    (i % 2 ? 'F FatalTag' : 'D DebugTag') + ': line-' + i
   const emit = (i, data = {}) =>
     listeners.get('hilogEntry')(store.target.key, {
       date: '2026-01-02T03:04:05.123',
@@ -108,6 +119,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     'no results',
   )
   setSearch(0, ' pID12 ')
+  await until(() => rows().length, 'PID match')
   setSearch(1, ' faTal ')
   await until(
     () => rows().length && !host.innerText.includes(t('hilogNoResults')),
@@ -118,6 +130,8 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     () => host.innerText.includes(t('hilogNoResults')) && !rows().length,
     'message cannot bypass minimum level or tag',
   )
+  assert(button('hilogSaveFiltered').disabled, 'no fallback to all')
+  await download('hilogSaveAll', Array.from({ length: 10000 }, (_, i) => line(1000 + i)))
   setSearch(2, ' LINE-2001 ')
   await until(
     () => rows().length === 1 && rows()[0].textContent.endsWith('line-2001'),
@@ -125,6 +139,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   )
   setSearch(2, '')
   await until(() => rows().at(-1)?.textContent.endsWith('line-10999'), 'restore matching rows')
+  await download('hilogSaveFiltered', Array.from({ length: 5000 }, (_, i) => line(1001 + 2 * i)))
   select(view, 'compact')
   await until(
     () => rows().length && !rows()[0].querySelector('.luna-logcat-tag'),
@@ -146,8 +161,6 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   assert(window.copied === 'line', 'copy selection')
   const copiedSelection = window.copied
   window.getSelection().removeAllRanges()
-  const button = (key) =>
-    [...host.querySelectorAll('button')].find((b) => b.textContent === t(key))
   button('scrollToEnd').click()
   await until(
     () =>
@@ -186,6 +199,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   traceMessage().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
   window.lastMenu.find((item) => item.label === t('copy')).click()
   assert(window.copied === trace, 'copy retains all stack trace whitespace from the preview')
+  await download('hilogSaveFiltered', [line(11001).replace('line-11001', trace)])
   host.querySelector('input[type=checkbox]').click()
   await until(
     () => traceRow()?.getBoundingClientRect().height > viewport.clientHeight,
@@ -218,6 +232,17 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     'long line uses multiple lines',
   )
   assert(host.querySelector('h1').innerText === t('hilog'), 'Hilog heading')
+  const hilog = { type: 0, domain: '00001', tag: 'Ui', level: 4, bundleName: 'app.demo' }
+  const prefix = '01-02 03:04:05.123 12    8     I A00001/Ui: '
+  emit(2, { ...hilog, message: 'first\n  Trace  \n' })
+  setSearch(0, 'app.demo')
+  setSearch(1, 'Ui')
+  setSearch(2, 'trace')
+  await until(() => rows().length === 1 && rows()[0].textContent.includes('first'), 'HiLog filtered')
+  emit(3, { ...hilog, message: 'second trace' })
+  emit(4, { ...hilog, message: 'other' })
+  await download('hilogSaveFiltered', [prefix + 'first\n  Trace  \n', prefix + 'second trace'])
+  await download('hilogSaveAll', [literal, 'first\n  Trace  \n', 'second trace', 'other'].map(m => prefix + m))
   root.unmount()
   assert(
     listeners.size === 0 &&

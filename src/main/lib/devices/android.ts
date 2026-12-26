@@ -11,6 +11,7 @@ import { constants } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
 import { open, readFile, writeFile, mkdir, link, unlink } from 'node:fs/promises'
 import path from 'node:path'
+import { androidPresets, type AndroidPreset } from 'common/androidQuality'
 import type { ITarget, NativeMirrorInput } from 'common/types'
 import { getUserDataPath, resolveResources } from 'share/main/lib/util'
 import type { NativeFrame } from './media'
@@ -495,13 +496,14 @@ export class AndroidMirror {
   private pendingInput = 0
   private touchGeneration = 0
   private releaseQueuedFor: number | undefined
-  constructor(private target: ITarget) {}
+  constructor(private target: ITarget, private preset: AndroidPreset = 'default') {}
+  get busyForQuality() { return !!this.activeTouch || !!this.installs.size || !!this.pendingInput }
   private check() { if (this.closed) throw new Error('Android session closed') }
   private startupStep<T>(work: () => Promise<T>) {
     const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(30000)])
     return waitForAndroidOperation(signal, work)
   }
-  async start(frame: (frame: NativeFrame) => void, state: (state: string) => void) {
+  async start(frame: (frame: NativeFrame) => void, state: (state: string, failure?: 'timeout') => void) {
     try {
       this.check(); state('authorizing')
       this.acquiring = acquireAndroidAdb(this.target.key, this.lifetime.signal)
@@ -520,7 +522,7 @@ export class AndroidMirror {
         new AdbScrcpyOptions3_3_3({ scid, video: true, audio: false, control: true,
           // The device-side cleanup process restores the previous charging policy on disconnect.
           stayAwake: true, cleanup: true,
-          videoCodec: 'h264', maxSize: 1920, maxFps: 60, tunnelForward: true })).then(async client => {
+          videoCodec: 'h264', ...androidPresets[this.preset], tunnelForward: true })).then(async client => {
         // The metadata read starts in Tango's constructor, including for a
         // late client returned while its sockets are being closed.
         void client.videoStream.catch(() => {})
@@ -536,7 +538,7 @@ export class AndroidMirror {
       this.waitingForPaint = () => state('connected')
       this.firstFrameTimer = setTimeout(() => {
         if (this.closed || !this.waitingForPaint) return
-        state('error')
+        state('error', 'timeout')
         void this.close().catch(error => console.warn('Android first-frame cleanup failed', error))
       }, 10000)
       void (async () => {

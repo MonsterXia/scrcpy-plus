@@ -28,7 +28,7 @@ export class PhoneSession {
   private selected?: string
   private current?: PhoneLease
   private pendingRelease?: Promise<void>
-  constructor(readonly call: PhoneRequest, private platforms: readonly PhonePlatform[], workflow = false) {
+  constructor(readonly call: PhoneRequest, private platforms: readonly PhonePlatform[], private workflow = false) {
     this.clientId = (workflow ? 'phone.workflow.' : 'phone.') + randomUUID()
   }
 
@@ -67,7 +67,7 @@ export class PhoneSession {
       if (isRecord(info) && info.state === 'running') return this.current
       // Pinned workflows release in finally so a failed diagnostic read
       // cannot swallow a separate failure to release the original lease.
-      if (!pinned) await this.release()
+      if (!pinned || !this.workflow) await this.release()
     }
     if (pinned)
       throw new AutomationFault(

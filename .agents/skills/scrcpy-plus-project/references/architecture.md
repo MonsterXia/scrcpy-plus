@@ -71,6 +71,8 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 鸿蒙 `hdckit.Client.trackTargets` 可在每轮开始时取得发布清单的回调，与手动查询共用 `hdc.ts` 的枚举顺序。手动枚举须先等跟踪通道就绪，单次等待上限为 5 秒。跟踪握手失败、超时或断线均撤销旧路由。自动化工具按发现代际绑定 HDC 路由并重新核对派发。投屏输入把原租约信号合入排队操作，释放时中止未派发的输入，触点清理单独处理。Android 和鸿蒙适配器声明 `reportsDispatch` 后，须在首次设备写入前同步调用 `onDispatch`，回调抛错必须阻止写入。这样在派发前释放租约不会锁住其他所有者，派发后丢失确认仍隔离队列。鸿蒙首帧绘制后才接受同一指针的手势。画面聚焦时 Tab 发给设备，Shift+Tab 返回本机工具按钮。
 
+Android 工具栏的 `androidQuality` 只接受 `common/androidQuality.ts` 中的预设名，主进程核对所属文档并在该设备的输入队列内替换投屏后端。新采集使用独立的几何代次，收到绘制确认后才更新可恢复预设。请求参数与画布绘制统计分开显示。
+
 Android 与 USB iOS 原生投屏通过 `nativeMirrorAck(sequence, painted)` 区分已消费的码流包与已绘制画面。省略第二个参数只释放帧槽，`true` 表示视频已经绘制，`'png'` 表示截图已画到画布上。截图回执不能替代视频首帧确认。Android 等待首张绘制帧后进入运行。ReplayKit 等待首张绘制视频后才从 PNG 预览切换。两条路径均为首帧等待设有截止。
 
 原生右键菜单由 `src/share/main/lib/contextMenu.ts` 接收 `showContextMenu`。普通窗口就地弹出菜单，镜像视图使用当前宿主和视图偏移。选中项的 `clickContextMenu` 只发给原发起页面。调用点、分发范围和 Windows 验收见[桌面菜单 IPC 记录](../../../../docs/maintenance/desktop-context-menu-migration.md)。
@@ -139,6 +141,8 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 
 概览 `Overview.refresh()` 在读取失败后清空旧概览并提示错误，释放加载状态后允许再次刷新，避免将上次数据呈现为当前结果。设备选择器位于概览内，`overviewTarget` 支持 Android/Harmony/USB iOS（排除 AirPlay）；持久化 `target` 保留上一次鸿蒙选择，渲染端 `store.target` 提供当前工具设备。概览组件不跟随 HDC target key 重挂载，以 key/平台/state 的语义身份管理读取会话，禁止以设备对象引用判断轮询中的同一设备。统一 IPC `getDeviceOverview` 按当前发现记录分派；Android 固定只读命令与有界读取见 `devices/androidOverview.ts`，连接复用/临时连接/停止期归属见 `devices/android.ts`。多端投屏页的勾选启动与已创建窗口排列范围独立，`getMirrorLayout`/`focusMirror` 不创建或重启视频会话。
 
+多端投屏的「对比画面」由 `CompareScreens.tsx` 通过 `compareMirror` 请求与取消。主进程 `mcpDesktop.ts` 核对主文档，`MirrorComparison` 管理各栏截止与取消，`AutomationController.compare` 核对 GUI 会话和镜像文档上的新绘制帧。只读取镜像 PNG，不持有控制租约或保存文件。模拟验证见[多端投屏](../../verify-scrcpy-plus/features/mirrors.md)。
+
 Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFiles.tsx`，设备选择沿用 `overviewTarget`。由 `main/lib/devices/deviceFiles.ts` 验证主窗口来源和设备归属、在本地文件对话框之前固定连接，并按请求发送传输和最终写入阶段。目录沿用自动化目录读取，文件传输由 `deviceFileTransport.ts` 分派到 ADB Sync 或固定端点的 HDC 子进程，`deviceFileOperations.ts` 负责合法路径、暂存和设备端无覆盖发布，`deviceFileSave.ts` 负责桌面端下载的无覆盖发布。文件请求按设备串行，取消在进入最终写入前生效。传输或清理结果无法确认时保留暂存路径，工作区在切换设备后仍可查看恢复提示。USB iPhone 文件仍使用原 AFC 工作区。
 
 `hdc.ts` 的 `getTargets` 对每个设备单独读取参数并隔离失败，保留可读取设备的原始顺序。版本从可识别的点分数字字段提取；缺失或未知版本返回空字符串并记警告，名称缺失回退到 connectKey，API 字段缺失返回空字符串。`listTargets` 失败记录 error，非空设备列表全部读取失败记录 warn，两者均拒绝 IPC；正常无设备记录 info 并返回空数组；部分设备失败仍返回其余设备。成功返回类型仍为 `ITarget[]`。主窗口 `refreshTargets()` 捕获失败、清空当前可用列表、保留设备偏好、设置 `targetsError` 并返回 false；初始化和设备事件刷新也使用此路径。`workspace/DeviceSwitcher.tsx` 区分读取失败与正常无设备，手动刷新按布尔结果提示成功或错误，并在组件卸载后忽略通知。部分发现失败时可明确确认临时显示的设备；完整发现确认 iPhone 移除后，受影响的 iOS 工具回到概览，期间主动选择的面板优先。
@@ -160,7 +164,7 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 - 应用内弹窗、确认框和详情侧栏的实现入口与组件选用见[通用 UI 样式规范](ui-style.md)。
 - `overview/PortMappingModal.tsx` 只在弹窗可见且有目标时读取映射；关闭/目标变更使旧读取失效，同一会话仅接受最后发起的当前方向结果。读取失败清空列表和选择并提示，恢复依赖手动刷新或重开；写入成功后的读取绑定原可见期，不取消已发送 IPC。
 - `process/Process.tsx` 仅活动页轮询，按设备/请求序号隔离结果；停止确认绑定原设备/进程，刷新保留有效选择。`shell/Shell.tsx` 使用语义标签和命令弹窗，最后一个标签关闭后可新建；`Term.tsx` 用代次清理迟到的 create/reset 会话、释放输入订阅和尺寸观察，隐藏仅暂停显示而保留会话。
-- `hilog/Hilog.tsx` 的打开/重启绑定代次，迟到会话关闭；暂停/恢复在 effect 中执行，隐藏页不接收记录。Luna Logcat 对保留记录和新日志按级别、包名或 PID、标签及完整正文组合筛选。面板通过 `hasMatches()` 判断空结果，Android 单行预览在搜索时显示首个命中行。`logHistory.ts` 负责归一化与全量导出，和列表一样在达到 11,000 条时移除最早 1,000 条。清除同步清空两处缓存，重启重新连接并清空桌面缓冲，不清除设备日志。主文档重载、崩溃或 HDC 路由失效将撤销旧 Shell/HiLog 与正在打开的连接。右键复制取实际触发行的字面消息，避免淘汰后旧行索引错位。
+- `hilog/Hilog.tsx` 的打开/重启绑定代次，迟到会话关闭；暂停/恢复在 effect 中执行，隐藏页不接收记录。Luna Logcat 对保留记录和新日志按级别、包名或 PID、标签及完整正文组合筛选。面板通过 `hasMatches()` 判断空结果，Android 单行预览在搜索时显示首个命中行。`logHistory.ts` 负责归一化与单条格式化。Luna Logcat 是唯一保留缓存（达到 11,000 条时移除最早 1,000 条），`snapshot` 按所选范围复制当前命中或所有完整消息。清除清空保留记录，重启重新连接并清空桌面缓冲，不清除设备日志。主文档重载、崩溃或 HDC 路由失效将撤销旧 Shell/HiLog 与正在打开的连接。右键复制取实际触发行的字面消息，避免淘汰后旧行索引错位。
 - `layout/Layout.tsx` 根据页面可用宽度（1000px阈值）在三栏与树/预览双栏之间切换；紧凑属性抽屉只有一个 Detail 实例，紧凑 resize 不覆盖三项已保存 weights。刷新串行完成截图解码与 XML 解析，按设备会话丢弃迟到结果；LunaSplitPane 子元素先过滤空节点。xmldom0.9 已提供只读 children，不再写入该属性；节点变换只遍历元素。
 - 布局预览在图片解码并设定 canvas 尺寸后挂载 image viewer，卸载清除 pointer/image 回调；树支持键盘选择，属性切换保留选中。WebView 保持活动页/目标双重检查、PID变更清选择，区分错误/无目标/无匹配，动作使用当前查询结果。
 - 新增主面板通常需要同时修改 `App.tsx`、`workspace.ts` 的页面或分组定义、语言字典，状态逻辑按需要放入 `store/`。

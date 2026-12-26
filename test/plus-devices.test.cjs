@@ -55,6 +55,7 @@ function androidFixture(directory, filesystem = fs.promises, localAdb = async ()
   }))
   const clients = [], authentications = []
   const api = load('src/main/lib/devices/android.ts', {
+    'common/androidQuality': load('src/common/androidQuality.ts'),
     './androidShell': load('src/main/lib/devices/androidShell.ts'),
     './androidServer': { connectLocalAdb: localAdb, discoverLocalAdb: async () => [] },
     './androidOverview': { readAndroidOverview: async adb => ({ name: adb.serial }) },
@@ -142,6 +143,27 @@ test('USB devices without a serial use separate physical port identities', async
   const devices = await f.discoverAndroid()
   assert.notEqual(devices[0].key, devices[1].key)
 })
+test('Android presets serialize the requested caps and leave another lease alive', async t => {
+  const { AdbScrcpyOptions3_3_3 } = await import('@yume-chan/adb-scrcpy')
+  const f = androidFixture(directory(t))
+  const lease = await f.acquireAndroidAdb('android:a')
+  t.after(() => lease.release())
+  for (const [preset, size, fps, rate] of [
+    [undefined, 1920, 60, 8000000], ['smooth', 1280, 30, 4000000], ['detail', 2560, 60, 16000000],
+  ]) {
+    const mirror = new f.AndroidMirror({ key: 'android:a' }, preset)
+    await mirror.start(() => {}, () => {})
+    const options = new AdbScrcpyOptions3_3_3(f.clients.at(-1).options)
+    const wire = Object.fromEntries(options.serialize().map(arg => arg.split('=')))
+    assert.equal(+wire.max_size, size)
+    assert.equal(+wire.max_fps, fps)
+    assert.equal(+(wire.video_bit_rate ?? new AdbScrcpyOptions3_3_3({}).value.videoBitRate), rate)
+    await mirror.close()
+    assert.equal(f.devices[0].closes, 0)
+  }
+  assert.equal(f.authentications.length, 1)
+})
+
 test('Android mirroring asks the USB scrcpy server to stay awake with cleanup enabled', async t => {
   const { AdbScrcpyOptions3_3_3 } = await import('@yume-chan/adb-scrcpy')
   const f = androidFixture(directory(t))

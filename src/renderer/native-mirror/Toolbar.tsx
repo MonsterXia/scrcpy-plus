@@ -6,6 +6,8 @@ import { t } from 'common/util'
 import type { MirrorSession } from 'common/types'
 import FloatingStyle from '../screencast/components/Toolbar.module.scss'
 import MirrorToolsPanel, { MirrorToolsSelect } from '../screencast/components/MirrorToolsPanel'
+import Quality, { type PaintCounter } from './AndroidQuality'
+import type { AndroidQuality } from 'common/androidQuality'
 import ToolbarToggle from '../screencast/components/ToolbarToggle'
 
 interface IosTools {
@@ -18,6 +20,8 @@ interface IosTools {
 }
 
 interface AndroidTools {
+  quality: AndroidQuality
+  paints: RefObject<PaintCounter>
   connected: boolean
   onKey: (keyCode: number) => void
 }
@@ -55,7 +59,8 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & { to
       <ToolbarToggle ref={toggle} expanded={expanded}
         controls={panelId} onClick={() => setExpanded(!expanded)} />
     </div>, document.body)}
-    <MirrorToolsPanel id={panelId} expanded={expanded} footer={ios && <>
+    <MirrorToolsPanel id={panelId} expanded={expanded} footer={'onKey' in props ?
+      <Quality quality={props.quality} paints={props.paints} connected={connected} expanded={expanded} /> : ios && <>
       <span className={FloatingStyle.status} role="status"
         title={t(mode === 'video' ? 'plusIosVideoMode' : 'plusIosScreenshotMode')}>
         {transitioning ? t('plusSessionStarting') : mode === 'video' ? 'ReplayKit' : 'WDA'}

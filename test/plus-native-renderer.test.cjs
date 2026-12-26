@@ -19,6 +19,7 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
     nativeMirrorFit: async (...args) => fits.push(args),
   }
   const App = load('src/renderer/native-mirror/App.tsx', {
+    'common/androidQuality': load('src/common/androidQuality.ts'),
     'common/util': { t: (key, args) => key + (args?.path || args?.name || '') },
     'share/renderer/lib/util': { isFileDrop: event => event.dataTransfer.types.includes('Files'), notify: message => notices.push(message) },
     'share/renderer/components/ToolbarIcon': load('src/share/renderer/components/ToolbarIcon.tsx').default,
@@ -65,7 +66,7 @@ test('Android mirror toolbar sends device keys only while connected', async t =>
   await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
   await act(async () => buttons.forEach(b => b.click()))
   assert.deepEqual(f.inputs.map(input => [input.type, input.keyCode]), [['key', 4], ['key', 3], ['key', 24], ['key', 25]])
-  assert.equal(panel.querySelector('select'), null)
+  assert.equal(panel.querySelector('select').value, 'default')
   await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'disconnected' }))
   assert.ok(buttons.every(b => b.disabled))
 })

@@ -17,13 +17,14 @@ import SettingsStore from '../lib/SettingsStore'
 import { phoneClient } from '../../mcp/phoneClient'
 import { DesktopWorkflow } from './desktopWorkflow'
 import { mirrorRecording } from './mirrorRecording'
-import type { AutomationSessions } from './sessions'
+import { MirrorComparison } from './comparison'
+import type { AutomationController } from './controller'
 
 export function initMcpDesktop(
   contents: WebContents,
   instanceId: string,
   activity: McpSetup['activity'],
-  sessions: Pick<AutomationSessions, 'canRecord'>,
+  controller: AutomationController,
 ) {
   const url = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   function owner(e: IpcMainInvokeEvent) {
@@ -105,13 +106,22 @@ export function initMcpDesktop(
     ready,
     call: phoneClient(profile),
     recorder: mirrorRecording,
-    canRecord: (device) => sessions.canRecord(device),
+    canRecord: (device) => controller.sessions.canRecord(device),
     store: new SettingsStore(getUserDataPath('data/phone-workflows.json')),
   })
-  contents.on('render-process-gone', () => flows.reset())
-  contents.on('destroyed', () => flows.reset())
+  const comparison = new MirrorComparison(controller)
+  const reset = () => {
+    comparison.reset()
+    flows.reset()
+  }
+  contents.on('render-process-gone', reset)
+  contents.on('destroyed', reset)
   contents.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && !details.isSameDocument) flows.reset()
+    if (details.isMainFrame && !details.isSameDocument) reset()
+  })
+  ipcMain.handle('compareMirror', (e, value: unknown) => {
+    owner(e)
+    return comparison.handle(value)
   })
   // Direct IPC keeps script parameters and input bindings out of the general logger.
   ipcMain.handle('phoneWorkflow', (e, value: unknown) => {
