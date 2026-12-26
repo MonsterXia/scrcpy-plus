@@ -147,7 +147,7 @@ function failure(error: unknown, local = false): Failure {
   if (local && reason?.code === 'ECONNREFUSED') return 'noServer'
   if (/ETIMEDOUT|timed?[_ ]?out/i.test(message)) return 'timeout'
   if (/EACCES|EPERM|LIBUSB_ERROR_ACCESS|access (is )?denied|NotAllowedError/i.test(message)) return 'denied'
-  if (!local && /EBUSY|LIBUSB_ERROR_BUSY|interface.*(busy|in use)|device.*busy/i.test(message)) return 'busy'
+  if (!local && /EBUSY|LIBUSB_ERROR_BUSY|interface.*(busy|in use)|device.*busy|device is already in use/i.test(message)) return 'busy'
   return 'unknown'
 }
 

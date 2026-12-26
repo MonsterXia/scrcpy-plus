@@ -280,7 +280,10 @@ export async function diagnoseHdc(targets: ITarget[]): Promise<DiagnosticStep[]>
   const probes = await Promise.all(targets.map(async ({ key, connectionGeneration }): Promise<DiagnosticStep> => {
     try {
       const selected = base.bindHdcRoute(key, connectionGeneration)
-      parseTargetParameters(await runFiniteShell(key, 'param get', { ...route, timeoutMs: 3500, signal: selected.signal }))
+      const parameters = parseTargetParameters(await runFiniteShell(key, 'param get', {
+        ...route, timeoutMs: 3500, signal: selected.signal,
+      }))
+      if (!Object.keys(parameters).length) throw new Error('Empty HDC parameter response')
       selected.assertCurrent()
       return { key, stage: 'debug', result: 'authorized' }
     } catch { return { key, stage: 'debug', result: 'debugFailed' } }

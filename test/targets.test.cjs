@@ -89,6 +89,7 @@ test('HDC diagnosis probes an existing listener without starting a server or lis
     readParameters: async (key, command) => {
       commands.push(command)
       if (key === 'locked') throw Error('permission')
+      if (key === 'empty') return {}
       return parameters()
     },
   }, undefined, { greeting: async () => online })
@@ -97,7 +98,8 @@ test('HDC diagnosis probes an existing listener without starting a server or lis
   online = true
   assert.deepEqual(await results(), ['confirmed', 'noHdcDevice'])
   assert.deepEqual(await results('locked', 'ready'), ['confirmed', 'debugFailed', 'authorized'])
-  assert.deepEqual(commands, ['param get', 'param get'])
+  assert.deepEqual(await results('empty'), ['confirmed', 'debugFailed'])
+  assert.deepEqual(commands, ['param get', 'param get', 'param get'])
 })
 
 const clientFor = (entries) => ({

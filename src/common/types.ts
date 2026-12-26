@@ -203,6 +203,7 @@ export type IpcStartCaptureScreen = (
   scale: number,
   generation: number,
   preferVideo?: boolean,
+  videoFallback?: boolean,
 ) => Promise<void>
 // stopped confirms this session's lease stop; released only frees an unused
 // token; obsolete means it was already invalidated. Neither latter confirms

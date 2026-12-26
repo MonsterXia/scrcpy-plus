@@ -486,7 +486,7 @@ export function initCaptureIpc(bindUiDriver: (key: string) => CaptureTarget) {
 
   ipcMain.handle(
     'startCaptureScreen',
-    (event, id: string, scale: number, generation: number, preferVideo = true) => {
+    (event, id: string, scale: number, generation: number, preferVideo = true, videoFallback = false) => {
       const owner = sender(event)
       const session = sessions.get(id)
       if (
@@ -500,7 +500,7 @@ export function initCaptureIpc(bindUiDriver: (key: string) => CaptureTarget) {
         !Number.isFinite(scale) ||
         scale <= 0 ||
         scale > 1 ||
-        typeof preferVideo !== 'boolean' ||
+        typeof preferVideo !== 'boolean' || typeof videoFallback !== 'boolean' ||
         !Number.isSafeInteger(generation) ||
         generation <= session.generation
       ) {
@@ -510,7 +510,7 @@ export function initCaptureIpc(bindUiDriver: (key: string) => CaptureTarget) {
       session.inputAbort.abort()
       session.inputAbort = new AbortController()
       session.generation = generation
-      const evidence: CaptureEvidence = {}
+      const evidence: CaptureEvidence = { video: { jpegFallback: !preferVideo && videoFallback } }
       session.evidence = evidence
       const device = deviceFor(session.connectKey)
       device.lease?.scope.dispose()
@@ -591,6 +591,7 @@ export function initCaptureIpc(bindUiDriver: (key: string) => CaptureTarget) {
       // A retired standby still owns its native resources, but never owned input
       // or JPEG capture. Keep its cleanup record and let this lease use JPEG.
       await driver.startOwnedCapture(scope, scale, preferVideo && !device.prepared)
+      if (evidence.video?.jpegFallback) scope.video.jpegFallback = true
       evidence.video = scope.video
     } catch (error) {
       scope.dispose()

@@ -24,6 +24,10 @@ function sessionStatus(state: MirrorSession['state']) {
     default: return t('plusSessionStarting')
   }
 }
+function displayName(device: ITarget) {
+  return device.platform === 'ios' && (device.name === device.connectionId || device.name === device.key)
+    ? t('workspaceUnnamedDevice') : device.name
+}
 function deviceStatus(device: ITarget) {
   switch (device.state) {
     case 'unauthorized': return t('plusAuthorizationRequired')
@@ -171,9 +175,9 @@ export default observer(function Devices() {
         {!available.length && <DeviceGuidance found={discovered.length} allRunning={discovered.every(device => running.has(device.key))} />}
         {available.map(device => <div key={device.key} className={`${Style.deviceRow} ${selection.includes(device.key) ? Style.selected : ''}`} data-device-row={device.key}>
           <input type="checkbox" checked={selection.includes(device.key)} disabled={!!busy || !ready(device)}
-            aria-label={t('plusSelectDevice', { name: device.name })} onChange={() => toggle(device.key)} />
+            aria-label={t('plusSelectDevice', { name: displayName(device) })} onChange={() => toggle(device.key)} />
           <DeviceIcon device={connected.get(device.key)} />
-          <div className={Style.identity}><strong>{device.name}</strong><small>{platformName(device.platform)}{device.transport ? ` · ${device.transport === 'usb' ? 'USB' : t('plusWireless')}` : ''}</small>
+          <div className={Style.identity}><strong>{displayName(device)}</strong><small>{platformName(device.platform)}{device.transport ? ` · ${device.transport === 'usb' ? 'USB' : t('plusWireless')}` : ''}</small>
             <DeviceHint device={device} />
             {failures.includes(device.key) && <small className={Style.error} role="alert">{t('plusDeviceStartFailed')}</small>}
           </div>

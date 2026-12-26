@@ -122,7 +122,10 @@ class NativeMirrors {
         return
       }
       return this.trackRecovery(session, this.open(session).then(() => {
-        if (!session.usbMissing) session.reconnectPending = false
+        if (!session.usbMissing && !session.stopping) {
+          session.reconnectPending = false
+          session.target.connectionGeneration = targets.find(target => target.key === session.target.key)?.connectionGeneration
+        }
       }))
     }))
   }

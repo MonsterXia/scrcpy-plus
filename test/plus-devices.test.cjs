@@ -1021,8 +1021,8 @@ test('Android diagnosis preserves local-only devices and scopes denied or busy U
   })
   assert.deepEqual(Array.from(await local.diagnoseAndroid(), s => s.result), ['denied', 'listed', 'authorized'])
   const f = androidFixture(directory(t))
-  f.devices[0].connect = async () => { throw Error('LIBUSB_ERROR_BUSY') }
-  await assert.rejects(f.acquireAndroidAdb('android:a'), /BUSY/)
+  f.devices[0].connect = async () => { throw Error('The device is already in used by another program') }
+  await assert.rejects(f.acquireAndroidAdb('android:a'), /already in use/)
   assert.equal((await f.diagnoseAndroid())[2].result, 'busy')
   f.devices[0].raw = {}
   assert.equal((await f.diagnoseAndroid())[2].result, 'enumerated')
