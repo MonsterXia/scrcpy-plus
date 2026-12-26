@@ -6,6 +6,7 @@ export interface IFilter {
   priority?: number
   package?: string
   tag?: string
+  message?: string
 }
 
 export interface IEntry {
@@ -81,7 +82,7 @@ export default class Logcat extends Component<IOptions> {
   private rowData = new WeakMap<HTMLElement, Row>()
   private list: VirtualList
   private viewport: HTMLElement
-  private filters = { priority: 0, tag: '', package: '' }
+  private filters = { priority: 0, tag: '', package: '', message: '' }
 
   constructor(container: HTMLElement, options: IOptions = {}) {
     super(container, 'luna-logcat', {
@@ -139,6 +140,7 @@ export default class Logcat extends Component<IOptions> {
       priority: f?.priority || 0,
       package: (f?.package || '').trim().toLowerCase(),
       tag: (f?.tag || '').trim().toLowerCase(),
+      message: (f?.message || '').trim().toLowerCase(),
     }
   }
 
@@ -146,7 +148,9 @@ export default class Logcat extends Component<IOptions> {
     return (
       entry.priority >= this.filters.priority &&
       (entry.package || '').toLowerCase().includes(this.filters.package) &&
-      (entry.tag || '').toLowerCase().includes(this.filters.tag)
+      (entry.tag || '').toLowerCase().includes(this.filters.tag) &&
+      (!this.filters.message ||
+        entry.message.toLowerCase().includes(this.filters.message))
     )
   }
 
@@ -173,13 +177,21 @@ export default class Logcat extends Component<IOptions> {
 
   private displayMessage(message: string) {
     if (!this.options.singleLinePreview) return message.trim()
-    return this.options.wrapLongLines ? message : message.split(/\r\n?|\n/, 1)[0]
+    if (this.options.wrapLongLines || !/[\r\n]/.test(message)) return message
+    // Show a match in a folded stack trace without changing the copied entry.
+    if (this.filters.message) {
+      for (const [line] of message.matchAll(/[^\r\n]+/g)) {
+        if (line.toLowerCase().includes(this.filters.message)) return line
+      }
+    }
+    return message.split(/\r\n?|\n/, 1)[0]
   }
 
-  private updateMessages() {
-    for (const row of this.entries) {
+  private updateMessages(rows = this.entries) {
+    for (const row of rows) {
       const message = row.container.lastElementChild
-      if (message) message.textContent = this.displayMessage(row.message)
+      const text = this.displayMessage(row.message)
+      if (message && message.textContent !== text) message.textContent = text
     }
   }
 
@@ -209,6 +221,9 @@ export default class Logcat extends Component<IOptions> {
 
   private refresh() {
     this.displayEntries = this.entries.filter((row) => this.matches(row))
+    if (this.options.singleLinePreview && !this.options.wrapLongLines) {
+      this.updateMessages(this.displayEntries.filter(row => /[\r\n]/.test(row.message)))
+    }
     this.list.setItems(this.displayEntries.map((row) => row.container))
   }
 
@@ -251,6 +266,10 @@ export default class Logcat extends Component<IOptions> {
 
   hasSelection() {
     return !!this.getSelection()
+  }
+
+  hasMatches() {
+    return this.displayEntries.length > 0
   }
 
   getSelection() {

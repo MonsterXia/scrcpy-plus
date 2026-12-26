@@ -33,7 +33,12 @@
     font: inherit;
   }
   input[type='search'], select { padding-inline: 9px; background: var(--workspace-bg); }
-  input[type='search'] { width: min(170px, 100%); }
+  input[type='search'] {
+    flex: 1 1 110px;
+    min-width: 0;
+    font-size: 13px;
+    &.messageSearch { flex: 2 1 175px; }
+  }
   input[type='checkbox'] { accent-color: var(--workspace-accent); }
   button { padding: 6px 10px; background: var(--workspace-surface); }
   button:enabled:hover { background: var(--workspace-hover); }

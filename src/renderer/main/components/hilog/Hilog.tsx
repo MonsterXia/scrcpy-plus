@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import Viewer from 'luna-logcat/react'
 import type Logcat from 'luna-logcat'
@@ -11,7 +11,7 @@ import { t } from 'common/util'
 import contextMenu from 'share/renderer/lib/contextMenu'
 import store from '../../store'
 import { useLogStream } from './useLogStream'
-import { limit, LogHistory, matchFilter, type DeviceEntry } from './logHistory'
+import { limit, LogHistory, type DeviceEntry } from './logHistory'
 import Style from './Hilog.module.scss'
 
 export default observer(function Hilog() {
@@ -26,7 +26,6 @@ export default observer(function Hilog() {
   const [paused, setPaused] = useState(false)
   const [populated, setPopulated] = useState(false)
   const [matched, setMatched] = useState(false)
-  const matches = useMemo(() => matchFilter(filter), [filter])
 
   function clear() {
     history.clear()
@@ -36,13 +35,12 @@ export default observer(function Hilog() {
   }
   function append(entry: DeviceEntry) {
     if (!viewer.current) return
-    const { row, trimmed } = history.append(entry)
-    viewer.current.append(row)
+    viewer.current.append(history.append(entry))
     setPopulated(true)
-    if (trimmed) setMatched(history.hasMatch(matches))
-    else if (matches(row)) setMatched(true)
+    setMatched(viewer.current.hasMatches())
   }
-  useEffect(() => { setMatched(history.hasMatch(matches)) }, [history, matches])
+  // The child applies its filters in a layout effect before the parent reads them.
+  useLayoutEffect(() => { setMatched(!!viewer.current?.hasMatches()) }, [filter])
   const stream = useLogStream(device, paused, active, { clear, append })
   function save() {
     const deviceName = store.target?.name || 'hilog'
@@ -75,8 +73,9 @@ export default observer(function Hilog() {
     : loading ? t('hilogConnecting') : paused ? t('hilogPaused') : t('hilogWaiting')
   const priorities = [t('hilogLevelVerbose'), t('hilogLevelDebug'), t('hilogLevelInfo'), t('hilogLevelWarning'), t('hilogLevelError')]
   if (android) priorities.push(t('androidLogFatal'))
-  function search(field: 'package' | 'tag', label: string) {
-    return <input type="search" value={filter[field] ?? ''} placeholder={label} aria-label={label}
+  function search(field: 'package' | 'tag' | 'message', label: string) {
+    return <input type="search" className={field === 'message' ? Style.messageSearch : undefined}
+      value={filter[field] ?? ''} placeholder={label} aria-label={label}
       onChange={event => setFilter({ ...filter, [field]: event.currentTarget.value })} />
   }
   return <section className={Style.panel}>
@@ -94,6 +93,7 @@ export default observer(function Hilog() {
       </label>
       {search('package', t(android ? 'androidLogPid' : 'bundleName'))}
       {search('tag', t('tag'))}
+      {search('message', t('hilogSearchMessage'))}
     </div>
     <div className={Style.controls}>
       <label><input type="checkbox" checked={wrap} onChange={e => setWrap(e.currentTarget.checked)} />{t('softWrap')}</label>

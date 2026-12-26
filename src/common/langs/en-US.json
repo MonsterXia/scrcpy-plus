@@ -452,6 +452,7 @@
   "hilogDescription": "Stream device logs, filter entries and export the retained buffer.",
   "hilogView": "View",
   "hilogPriority": "Minimum level",
+  "hilogSearchMessage": "Search log messages",
   "hilogConnecting": "Connecting logs…",
   "hilogInterrupted": "Connection interrupted",
   "hilogPaused": "Paused",
