@@ -10,6 +10,48 @@ import * as screencast from '../../window/screencast'
 
 export const mirrorSessions = nativeMirrors
 let current = new Map<string, ITarget>()
+
+// Removing one of two identical serials does not reveal which phone remains.
+const conflicts = new Set<string>()
+let history: { set: (key: string, value: string[]) => void } | undefined
+let dirty = false
+
+export function initIdentityHistory(store: { get(key: string): unknown; set(key: string, value: string[]): void }) {
+  const saved = store.get('deviceIdentityConflicts')
+  if (Array.isArray(saved)) for (const key of saved) {
+    if (typeof key === 'string') conflicts.add(key)
+  }
+  history = store
+}
+
+function rememberConflict(platform: string, key: string) {
+  const id = platform + '/' + key
+  if (conflicts.has(id) || !key || key.length > 256) return
+  conflicts.add(id)
+  dirty = true
+}
+
+function protectIdentities(targets: ITarget[]) {
+  for (const group of Map.groupBy(targets, device => device.key).values()) {
+    for (const device of group) {
+      if (device.platform && (device.ambiguousIdentity || group.length > 1)) {
+        rememberConflict(device.platform, device.key)
+      }
+      if (conflicts.has(device.platform + '/' + device.key)) device.ambiguousIdentity = true
+    }
+  }
+  saveConflicts()
+}
+
+function saveConflicts() {
+  if (!dirty || !history) return
+  try {
+    history.set('deviceIdentityConflicts', [...conflicts])
+    dirty = false
+  } catch {
+    console.warn('Could not persist duplicate device identities')
+  }
+}
 let reconcileTools: ((targets: ITarget[]) => void) | undefined
 let refreshing: Promise<DeviceDiscovery> | undefined
 type HarmonySnapshot = Awaited<ReturnType<typeof getHarmonyTargetSnapshot>>
@@ -32,7 +74,11 @@ function checkUniqueKeys(keys: string[]) {
     seen.add(key)
   }
   if (duplicates.size) {
-    for (const key of duplicates) interruptHarmony(key)
+    for (const key of duplicates) {
+      rememberConflict('harmony', key)
+      interruptHarmony(key)
+    }
+    saveConflicts()
     for (const session of screencast.listSessions()) {
       if (session.state === 'waiting' && duplicates.has(session.deviceKey)) screencast.reconcileConnection(session.deviceKey)
     }
@@ -135,6 +181,7 @@ async function discover(): Promise<DeviceDiscovery> {
       }
     }
   })
+  protectIdentities(targets)
   current = new Map(targets.map(target => [target.key, target]))
   return { targets, errors }
 }

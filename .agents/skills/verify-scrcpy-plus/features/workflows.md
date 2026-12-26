@@ -9,6 +9,7 @@
 - `library-saved`、`library-confirm`、`library-deleted` 保存、加载和确认删除，核对脚本库文件。
 - `invalid-script`、`script` 导入导出 JSON，拒绝错误版本，检查多台设备、并行数和运行变量。
 - `passed`、`report-copied`、`partial-failure`、`cancelled` 核对两台通过、报告内容、仅一台未通过和同时停止。确认变量清理和租约释放。
+- `checkpoint`、`checkpoint-failed` 核对步骤成功后采集、单台失败、顺序、复制报告排除图像、关闭释放与下次运行默认关闭。
 - `automation-zh-dark` 切换中文深色，确认所选目标不变。导入仓库的只读 SP Check 示例，确认默认窗口能同时展示页面标题、三个步骤和运行按钮。
 
 ## How to get to it (user POV)

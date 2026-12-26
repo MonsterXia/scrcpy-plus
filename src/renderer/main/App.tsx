@@ -59,14 +59,14 @@ const IosTool = observer(function IosTool({ device, page }: { device: ITarget; p
   const deviceKey = device.key
   switch (page) {
     case 'files':
-      return <IosDeviceTools deviceKey={deviceKey} panel="shell" />
+      return <IosDeviceTools deviceKey={deviceKey} targets={store.targets} panel="shell" />
     case 'webview':
       return <IosWebTools deviceKey={deviceKey} />
     case 'layout':
     case 'screenshot':
       return <IosWdaTools deviceKey={deviceKey} panel={page} />
     default:
-      return <IosDeviceTools deviceKey={deviceKey} panel={page} />
+      return <IosDeviceTools deviceKey={deviceKey} targets={store.targets} panel={page} />
   }
 })
 
@@ -110,6 +110,7 @@ export default observer(function App() {
   // The visible Android Applications panel owns window drops for its catalog user.
   useHapDrop(target?.key, target?.connectionGeneration, {
     enabled: !ready || panel !== 'application' || target?.platform !== 'android',
+    blockInstall: panel === 'files',
   })
   useAndroidTools(ready && isToolPage(panel) && target?.platform === 'android' ? target.key : undefined)
 

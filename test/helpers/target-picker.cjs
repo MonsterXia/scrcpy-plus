@@ -8,6 +8,10 @@ module.exports = function targetPicker(load, store, notifications) {
     '../../store': { __esModule: true, default: store },
     '../../workspace': load('src/renderer/main/workspace.ts', {}),
     './DeviceSwitcher.module.scss': {},
+    '../devices/deviceProfiles': load('src/renderer/main/components/devices/deviceProfiles.ts', {
+      'common/util': { t: key => key },
+      'common/deviceIdentity': load('src/common/deviceIdentity.ts', {}),
+    }),
     'common/util': { t: key => key },
     'share/renderer/lib/util': { notify: (...args) => notifications.push(args) },
   }).default

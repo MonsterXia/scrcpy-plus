@@ -43,7 +43,7 @@ function boot() {
     },
   }
   if (feature === 'comparison') Object.assign(handlers, comparison.simulate(audit))
-  if (feature === 'mirrors') {
+  if (feature === 'mirrors' || feature === 'profiles') {
     globalThis.mirrorInventory = inventory
     handlers.openIosMirror = (_, key, generation, mode) => {
       audit.commands.push(['openIosMirror', key, generation, mode])
@@ -646,7 +646,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
     const report = field('report')
     await report.getByRole('status').filter({ hasText: /Copied report|已复制报告/ }).waitFor()
     assert.equal(await report.getByRole('alert').count(), 0)
-    assert.ok(!/demo-binding|typed-demo/.test(copied), 'Report contains input text')
+    assert.ok(!/demo-binding|typed-demo|checkpoint|png|capturedAt/i.test(copied), 'Report contains input text')
     const { passed, total, succeeded, results } = JSON.parse(copied)
     assert.deepEqual(results.map(row => row.device), [pixel, phone])
     assert.equal(total, 2)
@@ -744,6 +744,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   const binding = flow.locator('[data-variable="input1"]')
   await act(binding, 'fill', 'demo-binding')
   await fits()
+  await act(field('checkpoint'), 'selectOption', '3')
   await capture('script')
   await act(button('run'))
   await field('report').waitFor()
@@ -754,9 +755,22 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   await pixelResult.getByText(/^3 · (Assert text present|断言包含文字)$/).waitFor()
   await field('report').scrollIntoViewIfNeeded()
   await capture('passed')
+  assert.equal(await field('checkpoint').inputValue(), '0')
+  await act(field('checkpoint'), 'selectOption', '1')
+  await act(button('compare'))
+  const checkpoint = page.getByRole('dialog')
+  await checkpoint.locator('[data-result="captured"] img').nth(1).waitFor()
+  assert.deepEqual(await checkpoint.locator('[data-comparison]').evaluateAll(rows => rows.map(r => r.dataset.comparison)), [pixel, phone])
+  assert.equal(await checkpoint.getByRole('button', { name: /Retry|重试/ }).count(), 0)
+  await capture('checkpoint')
+  await page.keyboard.press('Escape')
+  await field('checkpoint-result').waitFor({ state: 'detached' })
+  assert.equal(await field('checkpoint').inputValue(), '1')
+  assert.deepEqual((await audit()).commands.filter(([op]) => op === 'checkpoint').map(([, key]) => key).sort(), [pixel, phone].sort())
   const actions = ['tap', 'type', 'assert_text']
   await checkReport('report-copied', actions)
   await action('assert_text', 'Android')
+  await act(field('checkpoint'), 'selectOption', '4')
   await act(binding, 'fill','demo-binding')
   await act(button('run'))
   await flow.locator('[data-result="fail"]').waitFor()
@@ -764,6 +778,12 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   assert.match(await flow.locator('[data-result="fail"]').innerText(), /iPhone fixture/)
   await flow.locator('[data-result="fail"]').getByText(/^(Assertion failed|未满足断言条件)$/).waitFor()
   await fits()
+  await act(button('compare'))
+  await checkpoint.locator('[data-result="failed"]').waitFor()
+  await checkpoint.locator('[data-result="captured"] img').waitFor()
+  await capture('checkpoint-failed')
+  await page.keyboard.press('Escape')
+  await field('checkpoint-result').waitFor({ state: 'detached' })
   await checkReport('partial-failure', [...actions, 'assert_text'], { [phone]: 'ASSERTION_FAILED' })
   await act(button('clear'))
   await action('pause','10000')
@@ -825,7 +845,8 @@ async function workflows({ page, app, act, capture, disk, audit }) {
 }
 
 async function verify(feature) {
-  const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, comparison: comparison.drive, workflows }
+  const profiles = require('../../../test/fixtures/device-profiles.cjs')
+  const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, profiles: profiles.drive, comparison: comparison.drive, workflows }
   assert.ok(Object.hasOwn(recipes, feature), 'Expected ' + Object.keys(recipes).join(' | '))
   const base = path.join(root, '.device-regression', 'evidence')
   await fs.mkdir(base, { recursive: true })
@@ -864,6 +885,10 @@ async function verify(feature) {
       })
       const run = { feature, report, evidence, scratch, profile, disk, hdc }
       await withWindow(run, 'devices', recipes[feature])
+      if (feature === 'profiles') {
+        report.steps.push({ action: 'relaunch', panel: 'devices', completed: true })
+        await withWindow(run, 'devices', profiles.restored)
+      }
       if (feature === 'appearance') {
         const relaunch = { action: 'relaunch', panel: 'settings' }
         report.steps.push(relaunch)
@@ -885,7 +910,7 @@ async function verify(feature) {
         report.exits.every(exit => exit.code === 0 && !exit.signal)
     }
     assert.ok(report.cleaned)
-    assert.equal(report.instances.length, feature === 'appearance' ? 2 : 1)
+    assert.equal(report.instances.length, ['appearance', 'profiles'].includes(feature) ? 2 : 1)
     assert.deepEqual(report.exits.map(exit => exit.pid), report.instances.map(instance => instance.childPid))
     assert.ok(report.steps.every(step => !step.action || step.completed), 'Unfinished verification action')
     assert.equal(report.unexpectedHdcCommands, 0)
@@ -907,7 +932,7 @@ async function verify(feature) {
 async function main() {
   assert.ok(process.argv.length <= 3, 'Specify a single scenario or omit it to run all')
   if (process.argv[2]) return verify(process.argv[2])
-  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'mirrors', 'comparison', 'workflows']) await verify(feature)
+  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'mirrors', 'profiles', 'comparison', 'workflows']) await verify(feature)
 }
 
 if (process.versions.electron) boot()

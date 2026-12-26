@@ -10,6 +10,8 @@ export interface ITarget {
   platform?: MirrorPlatform
   connectionId?: string
   connectionGeneration?: number
+  ambiguousIdentity?: boolean
+  transientIdentity?: boolean
   transport?: 'usb' | 'network' | 'receiver'
   state?: 'ready' | 'unauthorized' | 'offline' | 'waiting' | 'unavailable'
 }

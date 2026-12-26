@@ -16,6 +16,7 @@
 | [AI 与自动化](mcp.md) | 侧栏和空概览的设置入口、四种客户端、权限、连接测试、最近操作及预览 | `npm run verify:desktop -- mcp` |
 | [设备概览](overview.md) | 设备选择、字段复制、检测设备和刷新当前资料 | `npm run verify:desktop -- overview` |
 | [多端投屏](mirrors.md) | 默认页、概览和侧栏多端投屏，单台启动、批量启动、布局与停止 | `npm run verify:desktop -- mirrors` |
+| [本机设备偏好](mirrors.md) | 同名手机、别名和收藏、换机和重启恢复 | `npm run verify:desktop -- profiles` |
 | [三端页面对比](mirrors.md) | 选取两到三台投屏、失败重试与关闭 | `npm run verify:desktop -- comparison` |
 | [多设备自动化](workflows.md) | 多端投屏中的录制、编排、脚本库、回放、断言和停止 | `npm run verify:desktop -- workflows` |
 

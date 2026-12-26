@@ -26,8 +26,10 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
     return module.exports
   }
   const media = load('src/main/lib/devices/media.ts', {})
+  const mkv = load('src/main/lib/devices/androidMatroska.ts', { './media': media })
   const video = load('src/main/lib/devices/androidRecording.ts', {
-    './media': media, './androidMatroska': load('src/main/lib/devices/androidMatroska.ts', { './media': media }),
+    './media': media, './androidMatroska': mkv,
+    './recordingSound': load('src/main/lib/devices/recordingSound.ts', { './androidMatroska': mkv }),
   })
   const recording = loadAutomation('src/main/automation/mirrorRecording.ts')
   const { reportActions } = loadAutomation('src/main/automation/reportActions.ts')
@@ -549,6 +551,8 @@ test('recording dialogs are scoped to the owning view and cannot outlive capture
   await assert.rejects(record('start'), /unavailable/)
   await f.invoke('nativeMirrorOpen', win)
   await assert.rejects(record('unknown'), /unavailable/)
+  await assert.rejects(f.invoke('androidRecording', win, 'start', 'yes'), /Invalid/)
+  await assert.rejects(f.invoke('androidRecording', win, 'start', true), /audio unavailable/)
   await assert.rejects(Promise.resolve().then(() =>
     f.handlers.get('androidRecording')({ sender: win.webContents, senderFrame: win.webContents.mainFrame }, 'start')), /document/)
   win.mirrorHost = {}

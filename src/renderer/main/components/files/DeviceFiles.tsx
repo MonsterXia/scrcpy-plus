@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { observable, runInAction } from 'mobx'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import {
-  deviceFileHomes, deviceFilePath, deviceFilePhaseEvent, deviceFilePlatform, isDeviceFileName,
+  deviceFileHomes, deviceFilePath, deviceFilePhaseEvent, deviceFileBatchEvent, deviceFilePlatform, isDeviceFileName,
+  type DeviceFileBatch, type DeviceFileBatchUpdate,
   type DeviceFileEntry, type DeviceFileRecovery, type DeviceFilePhase, type DeviceFileRequest, type DeviceFileResult,
 } from '../../../../common/deviceFiles'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
@@ -13,6 +14,7 @@ import { notify } from 'share/renderer/lib/util'
 import { copyText } from '../../../../share/renderer/lib/clipboard'
 import store from '../../store'
 import DeviceSwitcher, { deviceName } from '../workspace/DeviceSwitcher'
+import { completedBatches, FileBatch, FileBatchResults } from './FileBatch'
 import Style from './DeviceFiles.module.scss'
 
 type FileError = Extract<DeviceFileResult, { status: 'error' }>
@@ -34,6 +36,7 @@ function fileError({ error, recoveryPath }: FileError) {
     case 'notFile': return t('deviceFilesNotFile')
     case 'notEmpty': return t('deviceFilesNotEmpty')
     case 'incomplete': return t('deviceFilesIncomplete')
+    case 'localFolderChanged': return t('fileQueueFolderChanged')
     case 'renameUnsupported': return t('deviceFilesRenameUnsupported')
     case 'renameRecovery': return t('deviceFilesRenameRecovery', { path: recoveryPath || '' })
     case 'publishUnsupported': return t('deviceFilesPublishUnsupported')
@@ -84,7 +87,11 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
   const [directory, setDirectory] = useState(home)
   const [address, setAddress] = useState(home)
   const [entries, setEntries] = useState<DeviceFileEntry[]>([])
-  const [selected, setSelected] = useState('')
+  const [checked, setChecked] = useState<string[]>([])
+  const selected = checked.length === 1 ? checked[0] : ''
+  const [batch, setBatch] = useState<DeviceFileBatch>()
+  const [confirming, setConfirming] = useState(false)
+  const [stopping, setStopping] = useState(false)
   const [listed, setListed] = useState(false)
   const [error, setError] = useState<FileError>()
   const [operation, setOperation] = useState<DeviceFileRequest['op']>()
@@ -95,7 +102,7 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
   const pending = useRef<string | undefined>(undefined)
   const selection = isDeviceFileName(selected) ? entries.find(entry => entry.name === selected) : undefined
 
-  const run = useCallback(async function run(request: DeviceFileRequest) {
+  const run = useCallback(async function run(request: DeviceFileRequest, dropped?: File[]) {
     if (pending.current) return
     const id = window.crypto.randomUUID()
     const target = store.overviewTarget ?? store.target
@@ -103,18 +110,27 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
     pending.current = id
     setOperation(request.op)
     setPhase(undefined)
+    setStopping(false)
     setError(undefined)
     setNotice(false)
     if (request.op === 'list') {
       setListed(false)
       setEntries([])
-      setSelected('')
+      setChecked([])
       setDirectory(request.path)
       setAddress(request.path)
     }
     let refresh = false
     try {
-      const result = await main.runDeviceFiles(deviceKey, request, id, generation)
+      const result = await main.runDeviceFiles(deviceKey, request, id, generation, dropped)
+      if (result.status === 'batch') {
+        runInAction(() => completedBatches.set(id, result.batch))
+        if (id === pending.current) {
+          setChecked([])
+          refresh = result.batch.direction === 'upload'
+        }
+        return
+      }
       // A transfer can produce a recovery path after its browser is gone.
       if (result.status === 'error' && result.recoveryPath) {
         const recoveryPath = result.recoveryPath
@@ -143,18 +159,31 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
         pending.current = undefined
         setOperation(undefined)
         setPhase(undefined)
+        setBatch(undefined)
+        setConfirming(false)
         if (refresh) await run({ op: 'list', path: request.path })
       }
     }
   }, [deviceKey, generation])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const off = main.on(deviceFilePhaseEvent, (id: string, phase: DeviceFilePhase) => {
       if (id === pending.current) setPhase(phase)
+    })
+    const offBatch = main.on(deviceFileBatchEvent, (id: string, update: DeviceFileBatchUpdate) => {
+      if (id !== pending.current) return
+      if (update.stage === 'confirm') {
+        setBatch(update.batch)
+        setConfirming(true)
+      } else {
+        setBatch(current => current && { ...current, items: current.items.map((item, index) =>
+          index === update.index ? update.item : item) })
+      }
     })
     void run({ op: 'list', path: home })
     return () => {
       off()
+      offBatch()
       const id = pending.current
       pending.current = undefined
       if (id) void main.cancelDeviceFiles(id).catch(() => {})
@@ -189,6 +218,23 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
   const working = operation !== undefined
   const transferring = operation === 'upload' || operation === 'download'
   const canEdit = listed && !working
+  const active = store.panel === 'files'
+  useLayoutEffect(() => {
+    if (!active) return
+    const onDrop = (event: DragEvent) => {
+      const files = Array.from(event.dataTransfer?.files ?? [])
+      if (!files.length) return
+      event.preventDefault()
+      if (canEdit && !prompt) void run({ op: 'batchUpload', path: directory }, files)
+    }
+    document.addEventListener('drop', onDrop, true)
+    return () => document.removeEventListener('drop', onDrop, true)
+  }, [active, canEdit, directory, prompt, run])
+  useLayoutEffect(() => {
+    if (!active && pending.current && (operation === 'batchUpload' || operation === 'batchDownload')) {
+      void main.cancelDeviceFiles(pending.current).catch(() => {})
+    }
+  }, [active, operation])
   const isRegularFile = selection?.kind === 'file'
   const canDelete = selection && selection.kind !== 'other'
   const nameAction = t(prompt === 'rename' ? 'deviceFilesRename' : 'deviceFilesNewFolder')
@@ -206,9 +252,12 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
       <button type="button" disabled={working} onClick={() => navigate(directory)}>{t('refresh')}</button>
     </form>
     <div className={Style.actions}>
-      <button type="button" disabled={!canEdit} onClick={() => void run({ op: 'upload', path: directory })}>{t('deviceFilesUpload')}</button>
-      <button type="button" disabled={!canEdit || !isRegularFile} onClick={() =>
-        void run({ op: 'download', path: directory, name: selected })}>{t('deviceFilesDownload')}</button>
+      <button type="button" disabled={!canEdit} onClick={() => void run({ op: 'batchUpload', path: directory })}>{t('deviceFilesUpload')}</button>
+      <button type="button" disabled={!canEdit || (!isRegularFile && checked.length < 2)} onClick={() =>
+        void run(checked.length > 1 ? { op: 'batchDownload', path: directory, names: checked }
+          : { op: 'download', path: directory, name: selected })}>{t('deviceFilesDownload')}</button>
+      {checked.length > 1 && <button type="button" disabled={working} onClick={() => setChecked([])}>
+        {t('fileQueueClear', { count: checked.length })}</button>}
       <button type="button" disabled={!canEdit} onClick={() => edit('mkdir')}>{t('deviceFilesNewFolder')}</button>
       <button type="button" disabled={!canEdit || !isRegularFile}
         title={selection && !isRegularFile ? t('deviceFilesRenameUnsupported') : undefined} onClick={() => edit('rename')}>{t('deviceFilesRename')}</button>
@@ -217,7 +266,25 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
         if (pending.current) void main.cancelDeviceFiles(pending.current).catch(() => {})
       }}>{t('cancel')}</button>}
     </div>
-    {working && <p role="status">{t(phase === 'committing' ? 'deviceFilesFinishing'
+    {canEdit && <p className={Style.dropHint}>{t('fileQueueHint')}</p>}
+    {batch && <FileBatch batch={batch} confirming={confirming} stopping={stopping} describe={fileError}
+      cancel={() => {
+        setStopping(true)
+        setConfirming(false)
+        if (pending.current) void main.cancelDeviceFiles(pending.current).catch(() => {})
+      }}
+      confirm={() => {
+        const id = pending.current
+        if (!id || !active) return
+        setConfirming(false)
+        void main.confirmDeviceFileBatch(id).catch(() => {
+          if (id === pending.current) {
+            setError({ status: 'error', error: 'failed' })
+            void main.cancelDeviceFiles(id).catch(() => {})
+          }
+        })
+      }} />}
+    {working && !batch && <p role="status">{t(phase === 'committing' ? 'deviceFilesFinishing'
       : phase === 'transfer' ? 'deviceFilesTransferring' : 'deviceFilesWorking')}</p>}
     {notice && <p role="status">{t('deviceFilesDownloaded')}</p>}
     {error && <p role="alert">{fileError(error)}</p>}
@@ -226,15 +293,20 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
       {entries.length > 0 && <ul aria-label={t('deviceFiles')}>
         {entries.map((entry, index) => {
           const addressable = isDeviceFileName(entry.name)
-          return <li key={addressable ? entry.name : index} data-selected={entry.name === selected}>
-          <input type="radio" aria-label={entry.name} name="device-file" disabled={working || !addressable}
-            checked={entry.name === selected} onChange={() => setSelected(entry.name)} />
+          return <li key={addressable ? entry.name : index} data-selected={checked.includes(entry.name)}>
+          <input type="checkbox" aria-label={entry.name} name="device-file" disabled={working || !addressable}
+            checked={checked.includes(entry.name)} onChange={event => {
+              if (!event.currentTarget.checked) setChecked(checked.filter(name => name !== entry.name))
+              else if (entry.kind === 'file' && (!selection || isRegularFile)) setChecked([...checked, entry.name])
+              else setChecked([entry.name])
+            }} />
           <span aria-hidden="true" className={entry.isDirectory ? Style.folderIcon : 'icon-file'} />
           {addressable && entry.isDirectory
             ? <button type="button" className={Style.folder} disabled={working}
                 onClick={() => navigate(deviceFilePath(directory, entry.name))}>{entry.name}</button>
             : <span className={Style.filename}>{entry.name}</span>}
           {!addressable && <small>{t('deviceFilesUnsupportedName')}</small>}
+          {addressable && entry.kind !== 'file' && entry.name === selected && <small>{t('fileQueueUnsupported')}</small>}
         </li>
         })}
       </ul>}
@@ -266,8 +338,9 @@ export default observer(function DeviceFiles() {
       <h1>{t('deviceFiles')}</h1>
       <DeviceSwitcher selectId="file-workspace-device" />
     </header>
+    <FileBatchResults describe={fileError} />
     {target && (!target.state || target.state === 'ready') && (platform === 'android' || platform === 'harmony')
-      ? <FileBrowser key={JSON.stringify([target.key, target.connectionGeneration])} deviceKey={target.key}
+      ? <FileBrowser key={JSON.stringify([target.key, target.connectionGeneration, target.connectionId])} deviceKey={target.key}
           generation={target.connectionGeneration} home={deviceFileHomes[platform]} />
       : <p role="status">{t('targetNotConnected')}</p>}
   </section>

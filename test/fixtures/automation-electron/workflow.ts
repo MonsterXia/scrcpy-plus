@@ -15,7 +15,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
   const owner = new Map<number, string>()
   let frame = 0
   const size = { width: 1080, height: 2400 }
-  const frameImage = new PNG(size)
+  const frameImage = new PNG({ ...size })
   frameImage.data.fill(255)
   for (const top of [1550, 1750]) {
     for (let y = top; y < top + 100; ++y) {
@@ -35,6 +35,12 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
   })
   const runner = new DesktopWorkflow({
     recorder: mirrorRecording,
+    readCheckpoint: async (id, c) => {
+      c.signal.throwIfAborted()
+      audit.commands.push(['checkpoint', id])
+      return { metadata: { ...size, generation: 1, rotation: 0, capturedAt: Date.now(), sequence: ++frame },
+        png: screenshot }
+    },
     ready: async () => true,
     canRecord: (key) => session.has(key),
     recordingSource: (key) => {

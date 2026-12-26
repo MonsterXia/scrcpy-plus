@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { SoundState } from 'common/androidAudio'
+import type { DeviceSoundPacket, SoundState } from 'common/androidAudio'
 import type { AndroidMirror } from './android'
 import { readPlayback } from './androidPlayback'
 
@@ -11,7 +11,12 @@ export class AndroidAudio {
   private state: SoundState = 'off'
 
   constructor(private publish: (state: SoundState) => void,
-    private send: (data: Uint8Array, sequence: number) => void) {}
+    private send: (data: Uint8Array, sequence: number) => void,
+    private record?: (packet: DeviceSoundPacket) => void) {}
+
+  get source() {
+    return this.state === 'playing' || this.state === 'quiet' ? this.controller?.signal : undefined
+  }
 
   private update(state: SoundState) {
     if (state === this.state) return
@@ -42,6 +47,7 @@ export class AndroidAudio {
           watchdog = setTimeout(timeout, 5000)
           silentBytes = data.some(value => value !== 0) ? 0 : silentBytes + data.length
           this.update(silentBytes >= 48000 * 4 * 2 ? 'quiet' : 'playing')
+          this.record?.(packet)
           if (this.pending.size >= 8) return
           this.pending.add(++this.sequence)
           this.send(data, this.sequence)

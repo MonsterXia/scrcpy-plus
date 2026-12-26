@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import {
-  deviceFilePath, deviceFilePhaseEvent, deviceFilePlatform,
+  deviceFilePath, deviceFilePhaseEvent, deviceFilePlatform, deviceFileBatchEvent,
   type DeviceFilePhase, type DeviceFileRecovery, type DeviceFileRequest, type DeviceFileResult,
 } from 'common/deviceFiles'
 import type { ITarget } from 'common/types'
@@ -14,17 +15,14 @@ import {
   DeviceFileFailure, downloadDeviceFile, listDeviceFiles, mutateDeviceFile, uploadDeviceFile, validateDeviceFileRequest,
 } from './deviceFileOperations'
 import { withDeviceFileConnection } from './deviceFileTransport'
+import { runDeviceFileBatch, saveName, type BatchRequest } from './deviceFileBatch'
 
 interface ActiveRequest {
   controller: AbortController
   phase?: DeviceFilePhase
+  confirm?: () => void
+  stopping?: boolean
   work: Promise<DeviceFileResult>
-}
-
-function saveName(name: string) {
-  if (process.platform !== 'win32') return name
-  const safe = name.replace(/[<>:"\\|?*]/g, '_').replace(/[. ]+$/, '')
-  return /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(safe) ? '_' + safe : safe || 'download'
 }
 
 export function initDeviceFiles(contents: WebContents, find: (key: string) => ITarget | undefined) {
@@ -47,7 +45,19 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => IT
     }
   }
   function cancel(request: ActiveRequest | undefined) {
-    if (request && request.phase !== 'committing') request.controller.abort()
+    if (!request) return
+    request.stopping = true
+    if (request.phase !== 'committing') request.controller.abort()
+  }
+  function recover(target: ITarget, id: string, result: Extract<DeviceFileResult, { status: 'error' }>) {
+    if (!result.recoveryPath) return
+    const recovery = { ...result, id, deviceLabel: target.name || target.key, deviceKey: target.key, recoveryPath: result.recoveryPath }
+    recoveries.set(id, recovery)
+    try { recoveryStore.set('records', [...recoveries.values()]) }
+    catch (error) { console.error('Could not persist device file recovery', error) }
+    try {
+      if (!contents.isDestroyed() && contents.mainFrame.url === url) contents.mainFrame.send('deviceFileRecovery', recovery)
+    } catch { /* Reloaded documents read the saved record on mount. */ }
   }
   function cancelAll() {
     for (const request of requests.values()) cancel(request)
@@ -75,7 +85,11 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => IT
     authorize(event)
     if (typeof id === 'string') cancel(requests.get(id))
   })
-  ipcMain.handle('runDeviceFiles', async (event, key: unknown, input: unknown, id: unknown, generation: unknown): Promise<DeviceFileResult> => {
+  ipcMain.handle('confirmDeviceFileBatch', (event, id: unknown) => {
+    authorize(event)
+    if (typeof id === 'string') requests.get(id)?.confirm?.()
+  })
+  ipcMain.handle('runDeviceFiles', async (event, key: unknown, input: unknown, id: unknown, generation: unknown, dropped?: unknown): Promise<DeviceFileResult> => {
     authorize(event)
     if (typeof key !== 'string' || typeof id !== 'string' || !/^[\w-]{1,100}$/.test(id) || requests.has(id) || recoveries.has(id)) {
       return { status: 'error', error: 'invalid' }
@@ -89,43 +103,42 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => IT
     activeDevices.add(key)
     const request: ActiveRequest = {
       controller: new AbortController(),
-      work: Promise.resolve().then(() => run({ ...target, platform }, input, request, phase => {
-        if (contents.isDestroyed()) return
-        const frame = event.senderFrame
-        if (frame && frame === contents.mainFrame && frame.url === url) frame.send(deviceFilePhaseEvent, id, phase)
+      work: Promise.resolve().then(() => run({ ...target, platform }, input, request, dropped, (channel, update) => {
+        try {
+          const frame = event.senderFrame
+          if (!contents.isDestroyed() && frame && frame === contents.mainFrame && frame.url === url) {
+            frame.send(channel, id, update)
+            return
+          }
+        } catch { /* Navigation can invalidate the frame during a send. */ }
+        cancel(request)
       })),
     }
     requests.set(id, request)
     try {
       const result = await request.work
-      if (result.status === 'error' && result.recoveryPath) {
-        const recovery = { ...result, id, deviceLabel: target.name || key, deviceKey: key, recoveryPath: result.recoveryPath }
-        recoveries.set(id, recovery)
-        try { recoveryStore.set('records', [...recoveries.values()]) }
-        catch (error) { console.error('Could not persist device file recovery', error) }
-        // A navigation can destroy the frame after the transfer has settled.
-        try {
-          if (!contents.isDestroyed() && contents.mainFrame.url === url) contents.mainFrame.send('deviceFileRecovery', recovery)
-        } catch { /* Reloaded documents read the saved record on mount. */ }
-      }
+      if (result.status === 'error') recover(target, id, result)
       return result
     }
     finally { requests.delete(id); activeDevices.delete(key) }
   })
 
-  function pickLocalFile(request: Extract<DeviceFileRequest, { op: 'upload' | 'download' }>, session: AbortSignal) {
+  function pickLocalFiles(request: Extract<DeviceFileRequest, { op: 'upload' | 'download' }> | BatchRequest, session: AbortSignal) {
     return waitForAndroidOperation(session, async () => {
       if (pickerOpen) throw new DeviceFileFailure('busy')
       const win = BrowserWindow.fromWebContents(contents)
       if (!win) throw new DeviceFileFailure('unavailable')
       pickerOpen = true
       try {
-        if (request.op === 'upload') {
-          const choice = await dialog.showOpenDialog(win, { properties: ['openFile'] })
-          return choice.canceled ? undefined : choice.filePaths[0]
+        if (request.op !== 'download') {
+          const choice = await dialog.showOpenDialog(win, {
+            properties: request.op === 'batchDownload' ? ['openDirectory'] :
+              request.op === 'batchUpload' ? ['openFile', 'multiSelections'] : ['openFile'],
+          })
+          return choice.canceled ? undefined : choice.filePaths
         }
         const choice = await dialog.showSaveDialog(win, { defaultPath: saveName(request.name) })
-        return choice.canceled ? undefined : choice.filePath
+        return choice.canceled || !choice.filePath ? undefined : [choice.filePath]
       } finally {
         // The native modal can outlive a disconnected or abandoned request.
         pickerOpen = false
@@ -133,33 +146,59 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => IT
     })
   }
 
-  async function run(target: ITarget, input: unknown, active: ActiveRequest,
-    notifyPhase: (phase: DeviceFilePhase) => void): Promise<DeviceFileResult> {
+  async function run(target: ITarget, input: unknown, active: ActiveRequest, dropped: unknown,
+    notify: (channel: string, update: unknown) => void): Promise<DeviceFileResult> {
     const cancelled = active.controller.signal
     const setPhase = (phase: DeviceFilePhase) => {
       active.phase = phase
-      notifyPhase(phase)
+      notify(deviceFilePhaseEvent, phase)
     }
     let deadline: AbortSignal | undefined
     let connectionSignal: AbortSignal | undefined
     try {
       cancelled.throwIfAborted()
       const request = validateDeviceFileRequest(input)
+      if (dropped !== undefined && (request.op !== 'batchUpload' || !Array.isArray(dropped) ||
+          !dropped.length || !dropped.every(file => typeof file === 'string'))) throw new DeviceFileFailure('invalid')
       return await withDeviceFileConnection<DeviceFileResult>(target, cancelled, async connection => {
         connectionSignal = connection.signal
         const session = AbortSignal.any([cancelled, connection.signal])
         session.throwIfAborted()
+        const current = () => {
+          const live = find(target.key)
+          return !!live && live.connectionGeneration === target.connectionGeneration &&
+            live.connectionId === target.connectionId && deviceFilePlatform(live.platform) === target.platform &&
+            (!live.state || live.state === 'ready')
+        }
+        if (request.op === 'batchUpload' || request.op === 'batchDownload') {
+          const paths = Array.isArray(dropped) ? dropped : await pickLocalFiles(request, session)
+          session.throwIfAborted()
+          if (!paths?.length) return { status: 'cancelled' }
+          if (!current()) throw new DeviceFileFailure('unavailable')
+          return runDeviceFileBatch(request, paths, {
+            target, connection, signal: session, current, stopping: () => !!active.stopping,
+            async confirm(batch) {
+              const ready = Promise.withResolvers<void>()
+              active.confirm = ready.resolve
+              try {
+                notify(deviceFileBatchEvent, { stage: 'confirm', batch })
+                await waitForAndroidOperation(session, () => ready.promise)
+              } finally { active.confirm = undefined }
+            },
+            update(progress) {
+              active.phase = progress.item.status === 'committing' ? 'committing' : 'transfer'
+              notify(deviceFileBatchEvent, progress)
+            },
+            recover: error => recover(target, randomUUID(), error),
+          })
+        }
         let local: string | undefined
         if (request.op === 'upload' || request.op === 'download') {
-          local = await pickLocalFile(request, session)
+          local = (await pickLocalFiles(request, session))?.[0]
           session.throwIfAborted()
           if (!local) return { status: 'cancelled' }
         }
-        const current = find(target.key)
-        if (!current || current.connectionGeneration !== target.connectionGeneration ||
-            deviceFilePlatform(current.platform) !== target.platform || (current.state && current.state !== 'ready')) {
-          throw new DeviceFileFailure('unavailable')
-        }
+        if (!current()) throw new DeviceFileFailure('unavailable')
         const timeout = local ? 600000 : request.op === 'rename' ? 120000 : 15000
         deadline = AbortSignal.timeout(timeout)
         const signal = AbortSignal.any([session, deadline])

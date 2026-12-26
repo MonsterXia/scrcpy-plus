@@ -2,6 +2,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { AutomationFault, checkContext, invalid, isRecord } from '../common/automation/protocol'
 import type { AutomationContext } from '../common/automation/protocol'
+import type { ReadCheckpoint } from '../common/automation/desktopWorkflow'
 import type { PhonePlatform } from '../common/automation/mcp'
 import type { annotateFrame } from './phoneImage'
 import type { Recording } from '../common/automation/recording'
@@ -84,6 +85,15 @@ export class PhoneController {
     return this.exclusive(deadline, signal, async (c) => {
       const lease = await this.session.ensure(device, c, true)
       return this.observe(lease, { image: true }, c)
+    })
+  }
+  async checkpoint(device: string, deadline: number, signal: AbortSignal, read: ReadCheckpoint) {
+    return this.exclusive(deadline, signal, async c => {
+      const lease = await this.session.ensure(device, c, true)
+      checkContext(c)
+      const result = await read(lease.session, c)
+      checkContext(c)
+      return result
     })
   }
   async failureImage(device: string, deadline: number, signal: AbortSignal) {
