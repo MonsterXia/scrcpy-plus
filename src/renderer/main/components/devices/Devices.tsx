@@ -4,6 +4,7 @@ import { t } from 'common/util'
 import type { ITarget, MirrorLayout, MirrorSession } from 'common/types'
 import store from '../../store'
 import Style from './Devices.module.scss'
+import { DeviceGuidance, DeviceHint } from './DeviceGuidance'
 import DeviceIcon from './DeviceIcon'
 import AutomationPanel from './AutomationPanel'
 
@@ -25,7 +26,7 @@ function deviceStatus(device: ITarget) {
   switch (device.state) {
     case 'unauthorized': return t('plusAuthorizationRequired')
     case 'offline': return t('plusDeviceOffline')
-    case 'ready': return t('plusReadyToMirror')
+    case 'ready': return t(device.platform === 'ios' ? 'plusIosInfoReadable' : 'plusReadyToMirror')
     default: return t('plusDeviceUnavailable')
   }
 }
@@ -45,7 +46,9 @@ export default observer(function Devices() {
   const activePanel = store.panel === 'devices'
   // A session can outlive its device. Only identify hardware still present and ready.
   const connected = new Map(store.targets.filter(ready).map(device => [device.key, device]))
-  const available = store.targets.filter(device => device.transport !== 'receiver' && !sessions.some(session => session.deviceKey === device.key))
+  const discovered = store.targets.filter(device => device.transport !== 'receiver')
+  const running = new Set(sessions.filter(session => session.state === 'running').map(session => session.deviceKey))
+  const available = discovered.filter(device => !sessions.some(session => session.deviceKey === device.key))
   const selectable = available.filter(ready).map(device => device.key)
   const selection = selected.filter(key => selectable.includes(key))
   const selectionScope = JSON.stringify(selectable)
@@ -155,17 +158,21 @@ export default observer(function Devices() {
     </div>}
     {!automation && <>
     <section aria-labelledby="available-devices-heading" className={Style.section}>
-      <div className={Style.sectionHeading}><h2 id="available-devices-heading">{t('plusAvailableDevices')}<span className={Style.count}>{available.length}</span></h2></div>
+      <div className={Style.sectionHeading}>
+        <h2 id="available-devices-heading">{t('plusAvailableDevices')}<span className={Style.count}>{selectable.length}</span></h2>
+        <span data-device-counts className={Style.count}>{t('plusDeviceCounts', { found: discovered.length, running: running.size })}</span>
+      </div>
       <div className={Style.deviceList}>
-        {!available.length && <p className={Style.empty}>{t('plusNoAvailableDevices')}</p>}
+        {!available.length && <DeviceGuidance found={discovered.length} allRunning={discovered.every(device => running.has(device.key))} />}
         {available.map(device => <div key={device.key} className={`${Style.deviceRow} ${selection.includes(device.key) ? Style.selected : ''}`} data-device-row={device.key}>
           <input type="checkbox" checked={selection.includes(device.key)} disabled={!!busy || !ready(device)}
             aria-label={t('plusSelectDevice', { name: device.name })} onChange={() => toggle(device.key)} />
           <DeviceIcon device={connected.get(device.key)} />
           <div className={Style.identity}><strong>{device.name}</strong><small>{platformName(device.platform)}{device.transport ? ` · ${device.transport === 'usb' ? 'USB' : t('plusWireless')}` : ''}</small>
+            <DeviceHint device={device} />
             {failures.includes(device.key) && <small className={Style.error} role="alert">{t('plusDeviceStartFailed')}</small>}
           </div>
-          <span title={device.state === 'unauthorized' ? t('plusDebugAuthorizationHint') : device.state === 'offline' ? t('plusOfflineHint') : undefined} className={`${Style.status} ${ready(device) ? Style.connected : ''}`}><i />{deviceStatus(device)}</span>
+          <span className={`${Style.status} ${ready(device) ? Style.connected : ''}`}><i />{deviceStatus(device)}</span>
           <button type="button" data-action="start-device" disabled={!!busy || !ready(device)} onClick={() => void start([device.key])}>{t('workspaceStartMirroring')}</button>
         </div>)}
       </div>

@@ -29,6 +29,8 @@ Preconditions:
 - **切换布局**　依次点击 `[data-layout="merged"]` 和 `[data-layout="independent"]`。对应截图和无障碍快照应显示选中按钮切换，`aria-pressed` 为 `true`，`audit.commands` 记录相同的布局请求。
 - **逐台停止**　在 iPhone 和 Pixel 会话行依次点击 `[data-action="stop"]`。`stopped` 中活动会话归零，两个布局按钮和批量按钮禁用。核对报告中的启动、布局和停止请求，没有向待授权设备发出启动请求。
 
+- **接入引导**　在设置中分别切换英文浅色和中文深色，回到多端投屏并刷新模拟清单。核对空列表三端指引，仅有未信任 iPhone 时可启动为零且要求信任，资料可读时可启动且提示 WDA。启动后空闲区提示全部投屏，停止后恢复。
+
 ## Gotchas
 
 - 设备有相同操作按钮，用设备键限定行。启动后从 `data-session-row` 定位，停止后回到 `data-device-row`。
