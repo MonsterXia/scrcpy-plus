@@ -60,6 +60,9 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
     '../lib/devices/ios': { IosMirror: Ios },
     '../lib/devices/media': media,
     '../lib/devices/androidRecording': video,
+    '../lib/devices/androidAudio': load('src/main/lib/devices/androidAudio.ts', {
+      './androidPlayback': { readPlayback: provisioning.readPlayback },
+    }),
   })
   const invoke = (name, window, ...args) => Promise.resolve().then(() => {
     const sender = window.mirrorView.webContents
@@ -458,6 +461,53 @@ test('USB iPhones keep separate identities and PNG frames reach only their own w
   await f.invoke('nativeMirrorInput', f.windows[0], { type: 'touch', action: 'cancel', x: .5, y: .5 })
   assert.equal(f.backends[0].inputs.length, 1)
   await manager.dispose()
+})
+
+test('Android playback stays within its view, bounds receipts and never follows a reconnect', async t => {
+  const feeds = new Map()
+  const f = fixture({ readPlayback: async (mirror, signal, send) => {
+    feeds.set(mirror, { signal, send })
+    await new Promise(resolve => signal.addEventListener('abort', resolve))
+    return 'interrupted'
+  } })
+  t.after(() => f.nativeMirrors.dispose())
+  for (const id of ['a', 'b']) await f.nativeMirrors.start(target(id))
+  const [a, b] = f.windows
+  await assert.rejects(f.invoke('androidAudio', a, true), /unavailable/)
+  for (const win of f.windows) await f.invoke('nativeMirrorOpen', win)
+  assert.equal(feeds.size, 0)
+  await assert.rejects(f.invoke('androidAudio', a, 'yes'), /Invalid/)
+  for (const win of f.windows) await f.invoke('androidAudio', win, true)
+  await f.invoke('androidAudio', a, true)
+  const one = feeds.get(f.backends[0]), two = feeds.get(f.backends[1])
+  const pulse = { timestamp: 5000, data: Buffer.from([0, 4, 0, 0]) }
+  const sound = win => win.frames.filter(([channel]) => channel === 'androidAudioData')
+  const status = win => win.frames.filter(([channel]) => channel === 'androidAudioState').at(-1)?.[1]
+  for (let i = 0; i < 100; i++) one.send({ ...pulse, data: Buffer.alloc(4096) })
+  assert.equal(status(a), 'quiet')
+  assert.equal(sound(a).length, 8)
+  assert.equal(sound(b).length, 0)
+  await f.invoke('androidAudioAck', b, 1)
+  one.send(pulse)
+  assert.equal(sound(a).length, 8)
+  assert.equal(status(a), 'playing')
+  await f.invoke('androidAudioAck', a, 1)
+  one.send(pulse)
+  assert.equal(sound(a).length, 9)
+  f.backends[0].state('disconnected')
+  assert.ok(one.signal.aborted)
+  assert.equal(status(a), 'interrupted')
+  await f.invoke('nativeMirrorOpen', a)
+  one.send(pulse)
+  assert.equal(sound(a).length, 9)
+  assert.equal(feeds.size, 2)
+  two.send(pulse)
+  assert.equal(status(b), 'playing')
+  await f.invoke('androidAudio', b, false)
+  assert.ok(two.signal.aborted)
+  assert.equal(status(b), 'off')
+  await f.invoke('nativeMirrorInput', b, { type: 'key', keyCode: 4 })
+  assert.equal(f.backends[1].inputs.length, 1)
 })
 
 test('recording dialogs are scoped to the owning view and cannot outlive capture or GUI ownership', async t => {

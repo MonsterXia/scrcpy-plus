@@ -143,6 +143,79 @@ test('USB devices without a serial use separate physical port identities', async
   const devices = await f.discoverAndroid()
   assert.notEqual(devices[0].key, devices[1].key)
 })
+test('device playback uses one isolated raw audio socket and parses fragmented Tango packets', async t => {
+  const { Adb } = await import('@yume-chan/adb')
+  const scrcpy = await import('@yume-chan/adb-scrcpy')
+  const { MaybeConsumable } = await import('@yume-chan/stream-extra')
+  const root = directory(t)
+  const f = androidFixture(root, undefined, undefined, {}, { '@yume-chan/adb': { Adb } })
+  const { readPlayback } = load('src/main/lib/devices/androidPlayback.ts', {
+    './android': f, './androidShell': load('src/main/lib/devices/androidShell.ts'),
+    '@yume-chan/adb-scrcpy': scrcpy, '@yume-chan/stream-extra': { ReadableStream, WritableStream },
+    'share/main/lib/util': { resolveResources: () => path.join(root, 'server') },
+  })
+  for (const mode of ['unsupported', 'disabled', 'errored', 'pulse', 'stop']) {
+    const signals = new AbortController(), calls = [], sockets = new Set()
+    const transport = {
+      serial: 'a', clientFeatures: [], banner: { features: [] }, maxPayloadSize: 65536,
+      disconnected: new Promise(() => {}), close() { assert.fail('Shared ADB closed') },
+      async connect(service) {
+        calls.push(service)
+        const closed = Promise.withResolvers()
+        let input
+        const socket = {
+          service, closed: closed.promise,
+          readable: new ReadableStream({ start(c) { input = c } }),
+          writable: new MaybeConsumable.WritableStream({ write(data) {
+            if (service === 'sync:' && Buffer.from(data).includes('DONE')) input.enqueue(Buffer.from('OKAY\\0\\0\\0\\0'))
+          } }),
+          close() {
+            if (!sockets.delete(socket)) return
+            try { input.close() } catch { /* consumer already closed */ }
+            closed.resolve()
+          },
+        }
+        sockets.add(socket)
+        if (service.includes('getprop ro.build.version.sdk')) {
+          input.enqueue(Buffer.from(mode === 'unsupported' ? '32' : '33'))
+          socket.close()
+        } else if (service.startsWith('exec:rm -f')) socket.close()
+        else if (service.startsWith('localabstract:scrcpy_')) {
+          if (mode === 'stop') setImmediate(() => signals.abort())
+          else {
+            const response = Buffer.alloc(21)
+            response.writeUInt32BE(mode === 'disabled' ? 0 : mode === 'errored' ? 1 : 0x726177, 1)
+            response.writeBigUInt64BE(123456789n, 5)
+            response.writeUInt32BE(4, 13)
+            response.writeInt16LE(1024, 17)
+            for (let i = 0; i < response.length; i += 3) input.enqueue(response.subarray(i, i + 3))
+            socket.close()
+          }
+        }
+        return socket
+      },
+    }
+    const samples = []
+    const adb = new Adb(transport)
+    const task = readPlayback({ playbackAdb: () => adb }, signals.signal, packet => samples.push(packet))
+    if (mode === 'stop') await assert.rejects(task, /abort/i)
+    else assert.equal(await task, mode === 'unsupported' ? 'unsupported' : mode === 'pulse' ? 'interrupted' : 'unavailable')
+    if (mode === 'unsupported') assert.equal(calls.length, 1)
+    else {
+      const command = calls.find(x => x.startsWith('exec:CLASSPATH='))
+      for (const flag of ['video=false','control=false','audio_codec=raw','audio_source=playback','audio_dup=true','send_device_meta=false'])
+        assert.ok(command.includes(flag), command)
+      assert.doesNotMatch(command, /mic|audio=false|stay_awake=true/)
+      assert.equal(calls.filter(x => x.startsWith('localabstract:')).length, 1)
+    }
+    if (mode === 'pulse') {
+      assert.equal(samples[0].timestamp, 123456789)
+      assert.deepEqual([...samples[0].data], [0, 4, 0, 0])
+    } else assert.equal(samples.length, 0)
+    assert.equal(sockets.size, 0)
+  }
+})
+
 test('Android presets serialize the requested caps and leave another lease alive', async t => {
   const { AdbScrcpyOptions3_3_3 } = await import('@yume-chan/adb-scrcpy')
   const f = androidFixture(directory(t))

@@ -22,6 +22,7 @@ const args = {
   compareMirror: [{ command: 'capture', requestId: 'test', mirrorId: 'mirror', deviceKey: key }],
   applyMirrorLayout: [{ layout: 'side-by-side', deviceKeys: [key] }], showMergedMirrors: [],
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [], androidQuality: ['smooth'], androidRecording: ['start'],
+  androidAudio: [true], androidAudioAck: [1],
   nativeMirrorInstallUser: [], getAndroidInstallUser: ['android:fixture'],
   nativeMirrorInstallApk: ['/tmp/sample.apk', '12'], nativeMirrorVideo: [false, 'decode-error'],
   nativeMirrorInput: [{ type: 'touch', action: 'down', x: 4, y: 9 }], nativeMirrorAck: [3],
