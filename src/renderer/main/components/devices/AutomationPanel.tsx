@@ -8,12 +8,14 @@ import type {
   RecordingStatus,
   RunStatus,
   WorkflowResponse,
+  WorkflowCheckpoint,
   WorkflowRunInfo,
 } from 'common/automation/desktopWorkflow'
 import { maxDevices, maxParallel, maxSteps, variableNames } from 'common/automation/workflow'
 import { isAssertion } from 'common/automation/workflowVerdict'
 import type { Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
-import { WorkflowSteps } from './WorkflowSteps'
+import { CheckpointResults } from './CheckpointResults'
+import { actionNames, WorkflowSteps } from './WorkflowSteps'
 import { WorkflowJson, WorkflowLibrary } from './WorkflowLibrary'
 import { WorkflowResults } from './WorkflowResults'
 import { RetryFailures } from './RetryFailures'
@@ -70,8 +72,20 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const [runNames, setRunNames] = useState(new Map<string, string>())
   const [captureFailures, setCaptureFailures] = useState(false)
   const [images, setImages] = useState<FailureImage[]>()
+  const [checkpoint, setCheckpoint] = useState(0)
+  const [captured, setCaptured] = useState<{
+    result: WorkflowCheckpoint
+    targets: Pick<ITarget, 'key' | 'name' | 'platform'>[]
+  }>()
+  const keepCheckpoint = useRef(false)
+  const clearCheckpoint = () => {
+    setCheckpoint(0)
+    setCaptured(undefined)
+    keepCheckpoint.current = false
+  }
   const captureRequested = useRef(false)
   const clearResults = () => {
+    clearCheckpoint()
     setReport(undefined)
     setRunInfo(undefined)
     setImages(undefined)
@@ -162,34 +176,39 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       setPending(false)
     }
   }
-  async function run(targets = devices, retryOf?: number) {
-    if (busy || editing || !targets.length || !steps.length || !bindingsReady) return
+  async function run(selected = devices, retryOf?: number) {
+    if (busy || editing || !selected.length || !steps.length || !bindingsReady) return
     reset()
     clearResults()
     captureRequested.current = captureFailures
-    setRunNames(new Map(targets.map((device) => [device, name(device)])))
+    keepCheckpoint.current = !!checkpoint
+    const participants = targets.filter(t => selected.includes(t.key)).map(({ key, platform }) =>
+      ({ key, platform, name: name(key) }))
+    setRunNames(new Map(selected.map((device) => [device, name(device)])))
     setPanel(undefined)
     setRunning({
       steps: steps.length,
       cancelling: false,
-      progress: targets.map((device) => ({ device, completed: 0 })),
+      progress: selected.map((device) => ({ device, completed: 0 })),
     })
     const variables = Object.fromEntries(names.map((key) => [key, values[key]]))
     setValues({})
     try {
       const result = await main.phoneWorkflow({
         command: 'run',
-        devices: targets,
+        devices: selected,
         retryOf,
         script,
         variables,
         parallelism,
         captureFailures,
+        ...(checkpoint ? { checkpoint } : {}),
       })
       if (valid(result)) {
         setReport(result.report)
         setRunInfo(result.runInfo)
         if (captureRequested.current) setImages(result.failureImages)
+        if (keepCheckpoint.current && result.checkpoint) setCaptured({ result: result.checkpoint, targets: participants })
       }
     } catch {
       setError(t('flowUncertain'))
@@ -216,6 +235,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   }, [scope])
   useEffect(() => {
     if (!active) {
+      clearCheckpoint()
       setValues({})
       setCaptureFailures(false)
       setImages(undefined)
@@ -437,6 +457,16 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
               ))}
             </select>
           </label>
+          {!running && !!steps.length && (
+            <label className={Style.capture}>
+              {t('checkpointAfter')}
+              <select data-flow="checkpoint" disabled={busy || editing} value={checkpoint}
+                onChange={e => setCheckpoint(Number(e.target.value))}>
+                <option value={0}>{t('checkpointOff')}</option>
+                {steps.map((step, i) => <option key={i} value={i + 1}>{i + 1} · {actionNames()[step.action]}</option>)}
+              </select>
+            </label>
+          )}
           {!running && steps.some(isAssertion) && (
             <label className={Style.capture}>
               <input
@@ -484,6 +514,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             ))}
           </section>
         )}
+        {captured && !editing && active && <CheckpointResults key={captured.result.runId} result={captured.result}
+          targets={captured.targets} discard={() => setCaptured(undefined)} />}
         {report && !editing && (
           <>
             <WorkflowResults report={report} steps={steps} images={images} name={runName} runInfo={runInfo} />

@@ -69,6 +69,6 @@ export class WorkflowRetry {
       if (id === this.sequence) this.previous = { info, script }
       return info
     }
-    return { requestFor, finish }
+    return { id, requestFor, finish }
   }
 }
