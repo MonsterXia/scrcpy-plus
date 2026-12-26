@@ -6,6 +6,7 @@ import { t } from 'common/util'
 import type { MirrorSession } from 'common/types'
 import FloatingStyle from '../screencast/components/Toolbar.module.scss'
 import MirrorToolsPanel, { MirrorToolsSelect } from '../screencast/components/MirrorToolsPanel'
+import AndroidAudio from './AndroidAudio'
 import AndroidRecording from './AndroidRecording'
 import Quality, { type PaintCounter } from './AndroidQuality'
 import type { AndroidQuality } from 'common/androidQuality'
@@ -64,6 +65,7 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & { to
     </div>, document.body)}
     <MirrorToolsPanel id={panelId} expanded={expanded} footer={'onKey' in props ?
       <><AndroidRecording connected={connected} />
+        <AndroidAudio connected={connected} />
         <Quality quality={props.quality} paints={props.paints} connected={connected} expanded={expanded} /></> : ios && <>
       <span className={FloatingStyle.status} role="status"
         title={t(mode === 'video' ? 'plusIosVideoMode' : 'plusIosScreenshotMode')}>

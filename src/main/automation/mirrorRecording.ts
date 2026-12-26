@@ -3,6 +3,7 @@ import { Recording, orientationOf } from '../../common/automation/recording'
 import { maxSteps } from '../../common/automation/workflow'
 import type { Point, WorkflowKey } from '../../common/automation/workflow'
 import type { NativeMirrorInput, ScreencastInputAction } from '../../common/types'
+import type { RecordingLayouts, RecordingLayout } from './recordingLayout'
 
 type Size = { width: number; height: number }
 type Key = WorkflowKey | 'home' | 'back'
@@ -31,13 +32,26 @@ const harmonyKeys: Record<number, Key> = {
 
 class Capture {
   readonly recording = new Recording()
-  private gesture?: { from: Point; time: number; size: Size }
+  private gesture?: {
+    from: Point
+    time: number
+    size: Size
+    layout?: RecordingLayout
+    target?: ReturnType<RecordingLayout['target']>
+  }
   private skipped = 0
   pending = 0
   drained?: () => void
   stopped = false
-  constructor(readonly device: string, readonly capacity: number) {}
+  constructor(readonly device: string, readonly capacity: number, readonly layouts?: RecordingLayouts) {}
 
+  refresh() {
+    if (!this.stopped && !this.drained && !this.pending && !this.gesture) void this.layouts?.refresh()
+  }
+  invalidate() {
+    this.layouts?.take()
+    if (this.gesture) this.gesture.layout = undefined
+  }
   status() {
     const { count } = this.recording.status
     return {
@@ -50,6 +64,7 @@ class Capture {
   }
   interrupt() {
     if (this.stopped) return
+    this.invalidate()
     if (this.gesture) this.skipped++
     this.skipped += this.pending
     this.stopped = true
@@ -66,12 +81,23 @@ class Capture {
       { start: now },
     )
   }
-  private touch(action: 'down' | 'move' | 'up' | 'cancel', x: number, y: number, now: number, size?: Size) {
+  private touch(
+    action: 'down' | 'move' | 'up' | 'cancel',
+    x: number,
+    y: number,
+    now: number,
+    size?: Size,
+    layout?: RecordingLayout,
+  ) {
     if (action === 'cancel') {
       this.gesture = undefined
       return
     }
-    if (action === 'move') return
+    if (action === 'move') {
+      const gesture = this.gesture
+      if (gesture?.layout && gesture.layout.target(x, y, size) !== gesture.target) gesture.layout = undefined
+      return
+    }
     if (action === 'down') {
       if (!size || ![size.width, size.height].every((n) => Number.isInteger(n) && n > 0 && n <= 16384))
         return this.drop()
@@ -79,6 +105,8 @@ class Capture {
         from: { x, y, orientation: orientationOf(size.width, size.height) },
         size,
         time: now,
+        layout,
+        target: layout?.target(x, y, size),
       }
       return
     }
@@ -89,19 +117,21 @@ class Capture {
     const { from, time } = first
     const durationMs = Math.min(10000, Math.max(1, now - time))
     if (durationMs < 500 && Math.hypot(x - from.x, y - from.y) < 0.012) {
-      this.recording.add({ action: 'tap', ...from }, { start: time, end: now })
+      const target = first.layout?.target(x, y, size) === first.target ? first.target : undefined
+      this.recording.add({ action: 'tap', ...from }, { start: time, end: now, target })
     } else {
       // A stationary, sustained press is a zero-distance swipe.
       this.recording.add({ action: 'swipe', ...from, toX: x, toY: y, durationMs }, { start: time, end: now })
     }
   }
-  native(input: NativeMirrorInput, now: number) {
+  native(input: NativeMirrorInput, now: number, layout?: RecordingLayout) {
     switch (input.type) {
       case 'touch':
-        return this.touch(input.action, input.x, input.y, now, input.display)
+        return this.touch(input.action, input.x, input.y, now, input.display, layout)
       case 'key':
         return this.key(nativeKeys[input.keyCode], now)
       case 'text':
+        this.recording.excludeInput(input.text)
         if (input.text) this.recording.add('type', { mergeTyping: true, start: now })
         return
       case 'scroll': {
@@ -124,6 +154,7 @@ class Capture {
   harmonyInput(action: ScreencastInputAction | number, now: number) {
     if (typeof action === 'number') return this.key(harmonyKeys[action], now)
     if (action.type === 'text') {
+      this.recording.excludeInput(action.text)
       if (action.text) this.recording.add('type', { mergeTyping: true, start: now })
     } else if (action.keys.length === 1) this.key(harmonyKeys[action.keys[0]], now)
     else this.drop()
@@ -134,13 +165,17 @@ class Capture {
     y: number,
     now: number,
     metadata?: Size | 'cancel',
+    layout?: RecordingLayout,
   ) {
     if (metadata === 'cancel') {
       this.gesture = undefined
       return
     }
-    if (channel === 'touchMove') return
     const size = metadata ?? this.gesture?.size
+    if (channel === 'touchMove') {
+      if (size) this.touch('move', (x + 0.5) / size.width, (y + 0.5) / size.height, now, size)
+      return
+    }
     if (!size || x >= size.width || y >= size.height) return this.drop()
     this.touch(
       channel === 'touchDown' ? 'down' : 'up',
@@ -148,6 +183,7 @@ class Capture {
       (y + 0.5) / size.height,
       now,
       size,
+      layout,
     )
   }
 }
@@ -157,14 +193,26 @@ class Capture {
 export class MirrorRecording {
   private active?: Capture
   private timer?: ReturnType<typeof setTimeout>
-  start(device: string, capacity = maxSteps) {
+  start(device: string, capacity = maxSteps, layouts?: RecordingLayouts) {
     if (this.active) throw Error('Recording busy')
-    this.active = new Capture(device, capacity)
+    this.active = new Capture(device, capacity, layouts)
+    this.active.refresh()
     this.timer = setTimeout(() => this.interrupt(device), 600000)
     this.timer.unref()
   }
   get status() {
     return this.active?.status()
+  }
+  refresh() {
+    this.active?.refresh()
+  }
+  invalidate(device: string, submittedText?: string) {
+    const active = this.active
+    if (active?.device !== device) return
+    active.invalidate()
+    // Other clients can share a GUI mirror. Exclude their echoed text without
+    // recording their actions as steps.
+    if (submittedText) active.recording.excludeInput(submittedText)
   }
   interrupt(device: string) {
     if (this.active?.device !== device) return
@@ -191,14 +239,27 @@ export class MirrorRecording {
     if (!active) return
     this.interrupt(active.device)
     this.active = undefined
-    return { ...active.status(), script: active.recording.snapshot() }
+    return {
+      ...active.status(),
+      script: active.recording.snapshot(),
+      suggestions: active.recording.suggestions,
+    }
   }
-  observe<T>(device: string, operation: () => Promise<T>, record: (target: Capture, time: number) => void) {
+  observe<T>(
+    device: string,
+    operation: () => Promise<T>,
+    record: (target: Capture, time: number, layout?: RecordingLayout) => void,
+    submittedText?: string,
+  ) {
     const active = this.active
     if (!active || active.device !== device || active.stopped || active.drained) return operation()
     const time = Date.now()
+    const layout = active.layouts?.take()
+    // A transport failure can leave the typed value visible in a suggestion
+    // even though there was no acknowledgement to record a type step.
+    if (submittedText) active.recording.excludeInput(submittedText)
     active.pending++
-    return this.complete(active, operation, (target) => record(target, time))
+    return this.complete(active, operation, (target) => record(target, time, layout))
   }
   private async complete<T>(active: Capture, operation: () => Promise<T>, record: (target: Capture) => void) {
     try {

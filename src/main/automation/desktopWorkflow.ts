@@ -15,6 +15,7 @@ import { PhoneController } from '../../mcp/phone'
 import type { PhoneRequest } from '../../mcp/phoneSession'
 import { runWorkflow } from '../../mcp/workflowRunner'
 import type { MirrorRecording } from './mirrorRecording'
+import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
 
 interface Dependencies {
@@ -22,6 +23,7 @@ interface Dependencies {
   readCheckpoint?: ReadCheckpoint
   ready(): Promise<boolean>
   canRecord(device: string): boolean
+  recordingSource?(device: string): RecordingSource | undefined
   recorder: MirrorRecording
   store: {
     get(key: string): unknown
@@ -91,6 +93,7 @@ export class DesktopWorkflow {
       switch (value.command) {
         case 'status':
           fields(value)
+          recorder.refresh()
           return { recording: recorder.status, running: this.running?.status }
         case 'list':
           fields(value)
@@ -112,7 +115,9 @@ export class DesktopWorkflow {
           const [device] = parseDevices([value.device])
           if (!this.deps.canRecord(device)) throw new AutomationFault('UNAVAILABLE', 'Open a mirror first')
           this.retries.clear()
-          recorder.start(device, capacity)
+          const source = this.deps.recordingSource
+          const layouts = source && new RecordingLayouts(device, source)
+          recorder.start(device, capacity, layouts)
           return { recording: recorder.status }
         }
         case 'finish':
@@ -121,7 +126,11 @@ export class DesktopWorkflow {
           const capture = value.command === 'discard' ? recorder.finish() : await recorder.finishConfirmed()
           if (!capture || value.command === 'discard') return {}
           return {
-            captured: { skipped: capture.skipped, script: capture.script },
+            captured: {
+              skipped: capture.skipped,
+              script: capture.script,
+              ...(capture.suggestions.length > 0 && { suggestions: capture.suggestions }),
+            },
           }
         }
         case 'cancel':

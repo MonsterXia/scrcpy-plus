@@ -16,5 +16,6 @@ export type AutomationWindowHooks = (attachment: {
   contents?: Electron.WebContents
   gui: boolean
   inputRevision?(): symbol | undefined
+  recordingEpoch?(): number | undefined
   close(): Promise<void>
 }) => AutomationWindowObserver

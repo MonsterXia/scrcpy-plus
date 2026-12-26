@@ -57,6 +57,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   )
   const devices = selected.filter((key) => keys.includes(key))
   const [steps, setSteps] = useState<WorkflowStep[]>([])
+  // Keep suggestions outside the script. Object identity follows reordering
+  // and undo but cannot transfer to an imported or replaced step.
+  const suggestions = useRef(new WeakMap<WorkflowStep, { label: string; role: string }>())
   const [undo, setUndo] = useState<WorkflowStep[]>()
   const [panel, setPanel] = useState<'json' | 'library'>()
   const [values, setValues] = useState<Record<string, string>>({})
@@ -160,6 +163,10 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       setRecording(undefined)
       const captured = response.captured
       if (!captured) return
+      for (const { index, label, role } of captured.suggestions ?? []) {
+        const step = captured.script.steps[index]
+        if (step?.action === 'tap' && 'x' in step) suggestions.current.set(step, { label, role })
+      }
       if (captured.script.steps.length) change(appendRecording(steps, captured.script.steps))
       else setNotice(t('flowNoSteps'))
       if (captured.skipped) setError(t('flowSkipped', { count: captured.skipped }))
@@ -411,7 +418,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         {editing ? (
           <WorkflowJson script={script} change={change} close={() => setPanel(undefined)} />
         ) : (
-          <WorkflowSteps steps={steps} change={change} />
+          <WorkflowSteps steps={steps} change={change} suggestions={suggestions.current} />
         )}
         {!editing && !!names.length && !running && (
           <div className={Style.variables}>

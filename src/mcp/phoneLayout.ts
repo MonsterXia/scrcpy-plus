@@ -61,8 +61,10 @@ function xmlLayout(source: string, artifact: Record<string, unknown>, platform: 
   if (platform === 'android') {
     const value = root.getAttribute('rotation')
     if (value !== null && !/^[0-3]$/.test(value)) unavailable()
-    rotation = Number(value ?? 0)
-    if (rotation % 2) [width, height] = [height, width]
+    if (value !== null) {
+      rotation = Number(value)
+      if (rotation % 2) [width, height] = [height, width]
+    }
   }
   const elements = Array.from(doc.getElementsByTagName('*'))
   if (elements.length > 20000) unavailable()
@@ -252,11 +254,25 @@ export function phoneLayout(platform: PhonePlatform, result: unknown): PhoneLayo
   }
 }
 
+// A recorded edge hit can be unique while another button covers the center
+// that replay would dispatch. Check both layout and scaled frame coordinates.
+export function uniqueCenter(controls: { bounds?: Bounds }[], index: number) {
+  const bounds = controls[index]?.bounds
+  if (!bounds) return false
+  const [l, t, r, b] = bounds
+  const x = Math.floor((l + r) / 2)
+  const y = Math.floor((t + b) / 2)
+  return !controls.some(({ bounds: other }, i) =>
+    i !== index && other && x >= other[0] && x < other[2] && y >= other[1] && y < other[3],
+  )
+}
+
 // The index is local to this layout, in the same order as elementsFor().
 // Copy only the two workflow fields. Never retain a node, its key or parents.
 export function recordableTarget(layout: PhoneLayout, index: number, device?: string) {
   const node = layout.controls[index]
   if (!node || layout.truncated || node.sensitive || node.synthetic || node.duplicate) return
+  if (!uniqueCenter(layout.controls, index)) return
   const { label, role } = node
   if (!label || /\p{C}/u.test(label) || !portableRole.test(role)) return
   if (device && (label === device || (device.length >= 4 && label.includes(device)))) return

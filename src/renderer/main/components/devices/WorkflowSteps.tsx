@@ -181,9 +181,11 @@ const AddStep = observer(function AddStep({
 export const WorkflowSteps = observer(function WorkflowSteps({
   steps,
   change,
+  suggestions,
 }: {
   steps: WorkflowStep[]
   change: (steps: WorkflowStep[]) => void
+  suggestions: WeakMap<WorkflowStep, { label: string; role: string }>
 }) {
   const labels = actionNames()
   const [editing, setEditing] = useState<number>()
@@ -203,7 +205,14 @@ export const WorkflowSteps = observer(function WorkflowSteps({
             <li key={index} data-step={step.action}>
               <span className={Style.index}>{index + 1}</span>
               <strong>{labels[step.action]}</strong>
-              <span className={Style.value}>{summary(step)}</span>
+              <span className={Style.value}>
+                {summary(step)}
+                {step.action === 'tap' && 'x' in step && (
+                  <small className={Style.tapHint}>
+                    {t(suggestions.has(step) ? 'flowHasSuggestion' : 'flowReviewPoint')}
+                  </small>
+                )}
+              </span>
               {!!step.delayMs && <small>{t('flowDelay', { ms: step.delayMs })}</small>}
               <div className={Style.order}>
                 {step.action === 'tap' && (
@@ -250,6 +259,7 @@ export const WorkflowSteps = observer(function WorkflowSteps({
       {editing !== undefined && (
         <WorkflowTap
           step={selected?.action === 'tap' ? selected : undefined}
+          suggestion={selected && suggestions.get(selected)}
           close={() => setEditing(undefined)}
           save={(step) => {
             const next = steps.slice()
