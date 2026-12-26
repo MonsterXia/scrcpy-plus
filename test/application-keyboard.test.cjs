@@ -34,7 +34,8 @@ const RealIcons = realWidget('icon-list')
 async function fixture(t, listView, count = 1, label = '<Notes>', dictionary, beforeMetadata) {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
-  const store = observable({ target: { key: 'device-a' }, panel: 'application', application: {
+  const store = observable({ get targets() { return [this.target] },
+    target: { key: 'device-a', platform: 'harmony' }, panel: 'application', application: {
     sysBundle: false, listView, itemSize: 48, set(key, value) { this[key] = value },
   } })
   const info = { bundleName: 'com.example.notes', label, icon: '', system: false, versionName: '1', apiTargetVersion: 20, installTime: 0, releaseType: 'Release', mainAbility: 'Main' }

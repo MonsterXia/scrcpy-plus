@@ -188,6 +188,7 @@ test('an unavailable APK user prevents opening the chooser or installing', async
 async function androidWorkspace(t) {
   const target = { key: 'android:a', platform: 'android', connectionGeneration: 1 }
   const store = observable({
+    get targets() { return [this.target] },
     target, overviewTarget: target, ready: true, panel: 'application', application: { sysBundle: false },
     selectPanel(id) { this.panel = id },
   })
