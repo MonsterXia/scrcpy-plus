@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MIT
+.panel {
+  flex: 0 1 auto;
+  min-height: 58px;
+  overflow: auto;
+  max-height: 43%;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--workspace-line);
+  font-size: 12px;
+  line-height: 1.45;
+  p { color: var(--workspace-secondary); margin: 6px 0 0; }
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  strong { font-size: 13px; }
+  span { flex: 1; min-width: min(180px, 100%); overflow-wrap: anywhere; }
+  > div { margin-inline-start: auto; display: flex; gap: 6px; }
+  button {
+    background: var(--workspace-surface);
+    color: inherit;
+    border: 1px solid var(--workspace-line);
+    border-radius: 7px;
+    padding: 5px 10px;
+    font: inherit;
+    &:enabled:hover { background: var(--workspace-hover); }
+    &:disabled { opacity: .55; }
+  }
+}
+
+.history {
+  margin-top: 8px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 8px;
+  max-height: 160px;
+  overflow: auto;
+  table { width: 100%; border-spacing: 0; font-variant-numeric: tabular-nums; text-align: right; }
+  th, td { padding: 4px 9px; white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--workspace-bg); font-weight: 600; }
+  th:first-child, td:first-child { text-align: left; }
+  th:last-child, td:last-child { text-align: left; width: 36%; color: var(--workspace-secondary); white-space: normal; }
+  tr:nth-child(even) { background: var(--workspace-bg); }
+}

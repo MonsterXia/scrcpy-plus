@@ -310,6 +310,8 @@ Android 投屏画面拖入 APK 时通过 `nativeMirrorInstallApk` IPC 安装。�
 
 多端投屏的设备行、运行中的会话行和概览卡片共用 `devices/DeviceIcon.tsx`，按当前就绪设备识别品牌。规则在 `devices/deviceBrands.ts`，iOS 按平台匹配 Apple，其余根据品牌、型号和名称判断。Android 在本机 ADB 已授权且序列号与 transport ID 均唯一时只读查询 `ro.product.brand`，与唯一匹配的 USB 厂商信息合并。鸿蒙从已有 `param get` 读取品牌或制造商。概览优先使用当前连接的详情。品牌图形静态导入自 `simple-icons`，未收录的品牌显示预设文字，无法识别时保留手机图标。增减图形时同步检查 `script/audit-echo-assets.mjs` 与[逐图说明](../../../../docs/maintenance/echo-asset-provenance.md#设备列表的第三方图案)。
 
+Android 进程采样从 `process/AndroidPerformance.tsx` 发起 `sampleAndroidProcess`（`android:sampleProcess`）。`androidApps.ts` 的进程快照携带 ADB 连接代次、当前用户和 UID，`androidTools.ts` 只在原工作区连接上调用 `androidPerformance.ts` 的限时只读查询。不传目标会取消对应请求。投屏分栏按需响应 `androidDrawRequest`，以 `androidDraws` 返回实际绘制计数和最近绘制的帧序号，`nativeMirror.ts` 校验文档、请求和视频代次。`performanceHistory.ts` 将进程计数器与投屏计数器各自换算为速率，暂停或样本缺失后重新取基准。
+
 主窗口按 `overviewTarget` 路由安卓七项工具。Preload 按设备 key 或流 ID 的 `android:` 前缀选用对应 IPC，`devices/androidTools.ts` 校验主窗口文档，注册应用/进程、截图/布局、终端/日志及 WebView 处理器。`devices/android.ts` 按 USB 设备共享连接，工作区、投屏和各操作独立持有并释放。应用元数据由内置 scrcpy JAR 中的 `WorkspaceApps` 分批读取；更新 Java 源码后运行 `npm run build:backends -- --android`。若设备限制该入口，应用面板回退为 shell 元数据与默认图标。布局导出保留 UI Automator XML；前台应用的可调试 WebView 通过窗口专用的本地回环 WebSocket 中继接入 DevTools。
 
 Android Shell 绑定会话后通过 `android:resizeShell` 同步 xterm 的行列数，窗口变化时继续更新 shell-v2 PTY。旧协议 PTY 继续支持读写。主窗口重载、崩溃或退出时，`androidStreams.ts` 取消仍在认证或打开的 Shell 和 Logcat，清理迟到的子进程，并释放各会话持有的 ADB 连接份额。

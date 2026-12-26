@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MIT
+import type { Adb } from '@yume-chan/adb'
+import type { AndroidProcessSample, AndroidProcessTarget } from 'common/androidPerformance'
+import { readAndroidShell } from './androidShell'
+
+function counter(text: string) {
+  const n = Number(text)
+  return /^\d+$/.test(text) && Number.isSafeInteger(n) ? n : undefined
+}
+
+function stat(text: string, pid: number) {
+  // comm may contain spaces and parentheses. The state after it is field 3.
+  const end = text.lastIndexOf(')')
+  if (!text.startsWith(pid + ' (') || end < 0) return
+  const fields = text.slice(end + 1).trim().split(/\s+/)
+  const user = counter(fields[11]), system = counter(fields[12])
+  if (user === undefined || system === undefined || counter(fields[19]) === undefined) return
+  return { start: fields[19], ticks: user + system, exited: /^[ZXx]$/.test(fields[0]) }
+}
+
+export async function readProcessSample(adb: Adb, target: AndroidProcessTarget,
+  signal: AbortSignal): Promise<AndroidProcessSample> {
+  const { pid, uid, user, name } = target
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > 0x7fffffff ||
+      typeof user !== 'string' || counter(user) === undefined ||
+      typeof uid !== 'string' || counter(uid) === undefined || Math.floor(Number(uid) / 100000) !== Number(user) ||
+      typeof name !== 'string' || !name || name.length > 512) throw Error('Invalid process sample')
+  // One bounded, read-only shell. Never interpolate a package or process name.
+  const dir = '/proc/' + pid
+  const command = [
+    'am get-current-user', 'getconf CLK_TCK 2>/dev/null', 'cat /proc/uptime',
+    'cat ' + dir + '/stat', 'cat ' + dir + '/status',
+    "tr '\\000' '\\n' < " + dir + '/cmdline | head -n 1',
+    'cat ' + dir + '/stat', 'am get-current-user',
+  ].join("; printf '\\n#\\n'; ")
+  const result = await readAndroidShell(adb, command, 65536, 3000, signal)
+  const parts = result.replaceAll('\r\n', '\n').split('\n#\n').map(s => s.trim())
+  if (parts.length !== 8) return { state: 'unavailable' }
+  const [before, frequency, time, first, status, argv, last, after] = parts
+  if (!/^\d+$/.test(before) || !/^\d+$/.test(after)) return { state: 'unavailable' }
+  if (before !== user || after !== user) return { state: 'changed' }
+  const a = stat(first, pid), b = stat(last, pid)
+  if (a?.exited || b?.exited || /No such (file|process)/i.test(first + last)) return { state: 'gone' }
+  const owner = /^Uid:\s+(\d+)\b/m.exec(status)?.[1]
+  if (!a || !b || !owner || !argv || /permission denied/i.test(argv)) return { state: 'unavailable' }
+  if (a.start !== b.start || owner !== uid || argv !== name) return { state: 'changed' }
+  const uptime = Number(/^(\d+(?:\.\d+)?)\s/.exec(time)?.[1])
+  const rss = counter(/^VmRSS:\s+(\d+)\s+kB$/m.exec(status)?.[1] ?? '')
+  return {
+    state: 'ok', start: a.start, ticks: a.ticks, rss,
+    hz: counter(frequency) || undefined, uptime: Number.isFinite(uptime) ? uptime : undefined,
+  }
+}

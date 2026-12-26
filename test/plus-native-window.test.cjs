@@ -565,6 +565,38 @@ test('recording dialogs are scoped to the owning view and cannot outlive capture
     ['choosing', 'idle'])
 })
 
+test('actual draw counts require the owning view, live transport and current video generation', async t => {
+  const f = fixture()
+  t.after(() => f.nativeMirrors.dispose())
+  const adb = {}, controller = new AbortController()
+  const read = () => f.nativeMirrors.androidDraws('android:a', adb, controller.signal)
+  assert.equal(await read(), undefined)
+  assert.equal(f.windows.length, 0)
+  for (const id of ['a', 'b']) await f.nativeMirrors.start(target(id))
+  for (const win of f.windows) await f.invoke('nativeMirrorOpen', win)
+  const [win, other] = f.windows
+  const backend = f.backends[0]
+  backend.playbackAdb = () => adb
+  assert.equal(await read(), undefined)
+  backend.frame({ data: config, config: true })
+  backend.frame({ data: key, timestamp: 1 })
+  assert.equal(await f.nativeMirrors.androidDraws('android:a', {}, controller.signal), undefined)
+  const request = () => win.frames.filter(([type]) => type === 'androidDrawRequest').at(-1)[1]
+  const pending = read()
+  await f.invoke('androidDraws', other, request(), 1, 202)
+  await f.invoke('androidDraws', win, 'stale', 1, 201)
+  await f.invoke('androidDraws', win, request(), 1, 10)
+  assert.equal((await pending).count, 10)
+  const invalid = read()
+  await f.invoke('androidDraws', win, request(), 99, 11)
+  assert.equal(await invalid, undefined)
+  const lost = read()
+  backend.state('disconnected')
+  assert.equal(await lost, undefined)
+  assert.equal(await read(), undefined)
+  assert.equal(backend.closed, false)
+})
+
 test('quality is owned by one Android view and only a new paint commits the preset', async t => {
   const f = fixture()
   t.after(() => f.nativeMirrors.dispose())

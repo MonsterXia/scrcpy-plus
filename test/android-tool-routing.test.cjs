@@ -21,6 +21,14 @@ test('Android workspace IPC is restricted to the main workspace document and ret
     './android': { acquireAndroidAdb: () => new Promise(resolve => { finish = resolve }) },
     './androidApps': { androidGetBundleCatalog: async key => { calls.push(key); return { names: ['sample'], scope: { androidUserId: '12' } } } },
     './androidStreams': { closeAndroidStreams: async () => {} },
+    '../../window/nativeMirror': { nativeMirrors: { androidDraws: async () => undefined } },
+    './androidPerformance': { readProcessSample: async (adb, target, signal) => {
+      if (adb.pending) {
+        adb.signal = signal
+        await new Promise(resolve => signal.addEventListener('abort', resolve))
+      }
+      return { state: 'ok', start: '12', ticks: 50 }
+    } },
     './androidInspection': {}, './androidWebviews': {},
   }
   const module = { exports: {} }
@@ -42,4 +50,38 @@ test('Android workspace IPC is restricted to the main workspace document and ret
   await opening
   await new Promise(setImmediate)
   assert.deepEqual(released, ['a'])
+
+  const select = key => handlers['android:selectTools'](ev, key)
+  const sample = handlers['android:sampleProcess']
+  const target = { generation: 1 }
+  assert.throws(() => sample({ ...ev, sender: {} }, 'android:a', 'request', target), /unavailable/)
+  const lost = Promise.withResolvers()
+  const old = { disconnected: lost.promise, generation: 1 }
+  mocks['./androidApps'].androidProcessGeneration = adb => adb.generation
+  mocks['./androidApps'].androidGetProcessCatalog = async () => ({ rows: [] })
+  const next = select('android:a')
+  finish({ adb: old, release: async () => released.push('old') })
+  await next
+  assert.equal((await sample(ev, 'android:b', 'other', target)).state, 'changed')
+  assert.equal((await sample(ev, 'android:a', 'first', target)).state, 'ok')
+  old.pending = true
+  const active = sample(ev, 'android:a', 'active', target)
+  await new Promise(setImmediate)
+  await sample(ev, 'android:a', 'stale')
+  assert.equal(old.signal.aborted, false)
+  await sample(ev, 'android:a', 'active')
+  assert.equal(old.signal.aborted, true)
+  assert.equal((await active).state, 'changed')
+  const duringLoss = sample(ev, 'android:a', 'loss', target)
+  await new Promise(setImmediate)
+  lost.resolve()
+  assert.equal((await duringLoss).state, 'changed')
+  assert.equal((await sample(ev, 'android:a', 'lost', target)).state, 'changed')
+  const refresh = handlers['android:getProcesses'](ev, 'android:a')
+  finish({ adb: { generation: 2 }, release: async () => released.push('new') })
+  await refresh
+  assert.equal((await sample(ev, 'android:a', 'old', target)).state, 'changed')
+  assert.equal((await sample(ev, 'android:a', 'new', { generation: 2 })).state, 'ok')
+  await select(null)
+  assert.deepEqual(released, ['a', 'old', 'new'])
 })

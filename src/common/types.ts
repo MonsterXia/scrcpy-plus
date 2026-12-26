@@ -111,6 +111,7 @@ export interface IBundleInfo {
 
 export interface IProcess {
   name: string
+  uid?: string
   pid?: string
   user?: string
   res?: string

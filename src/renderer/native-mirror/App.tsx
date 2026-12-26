@@ -77,6 +77,7 @@ export default observer(function App() {
     let pendingVideoPaint = false, videoPainted = false
     let decoder: H264Decoder | undefined
     let decoderGeometry: number | undefined
+    let drawSequence = 0
     let hasFrame = false, lastFit = '', format = '', rotation = 0
     let frameTail = Promise.resolve(), generation = 0
     const terminal = () => ['error', 'disconnected', 'stopping'].includes(connectionState)
@@ -84,6 +85,7 @@ export default observer(function App() {
       connectionState = state
       if (androidInput) {
         touching.current = false; pointer.current = null; touchEpoch.current = undefined
+        drawSequence = 0
         paints.current.width = paints.current.height = 0
         setError('')
       }
@@ -109,6 +111,7 @@ export default observer(function App() {
     const pausePresentation = () => {
       // The stream can resume at its next keyframe without a transport reset.
       // Invalidate old observations, but keep the live source eligible to present.
+      drawSequence = 0
       display.current = undefined
       frames.reset()
       setError('plusNativeDecodeError')
@@ -128,6 +131,7 @@ export default observer(function App() {
         if (context) {
           context.drawImage(frame, 0, 0); presented.current = true
           if (androidInput) {
+            drawSequence = frame.timestamp
             paints.current.count++
             paints.current.width = element.width
             paints.current.height = element.height
@@ -156,6 +160,10 @@ export default observer(function App() {
     })
       return instance
     }
+    const unsubscribeDraws = main.on('androidDrawRequest', (token: string) => {
+      if (active && androidInput)
+        void main.androidDraws(token, drawSequence, paints.current.count).catch(() => {})
+    })
     const unsubscribeFrame = main.on('nativeMirrorFrame', (packet: NativeMirrorFrame) => {
       if (!active || packet.sessionId !== id) return
       const epoch = generation
@@ -246,6 +254,7 @@ export default observer(function App() {
     window.addEventListener('blur', release)
     return () => {
       active = false; invalidateFrames.current = null; frames.dispose(); release(); inputFlow.current?.dispose(); decoder?.destroy(); unsubscribeFrame(); unsubscribeState()
+      unsubscribeDraws()
       observer?.disconnect()
       window.removeEventListener('blur', release)
     }

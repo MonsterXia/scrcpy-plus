@@ -7,6 +7,7 @@ export interface DeviceProcess {
   name: string
   pid?: string | number
   user?: string
+  uid?: string
   bundleName?: string
 }
 
