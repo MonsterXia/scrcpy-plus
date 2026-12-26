@@ -96,6 +96,26 @@ try {
 printf '%s' '{"input1":"demo"}' | scrcpy-plus workflow run --file form.json --device A --variables-stdin --json
 ```
 
+## 在 CI 中发布 JUnit 报告
+
+给 `workflow run` 加上 `--junit <新文件路径>`，可同时使用 `--json`。请先创建父目录，每次运行使用新文件名。目标已存在或路径为 `-` 时，命令在发送设备操作前返回 2。如果运行后写入失败，标准错误会提示检查结果，标准输出仍保留工作流报告，退出码为 1。取消时仍为 130。请先确认设备上的操作结果，避免自动重试。
+
+以下 GitLab CI 示例使用专用 Shell Runner。预先启动同一账户下的桌面服务，在受保护的流水线中提供已授权的设备键 `DEVICE_KEY`，并把含断言的 `sp-check.json` 放在项目根目录。CI 只收集本次的 XML。标准输出的 JSON 含设备键，示例将其丢弃。
+
+```yaml
+device-check:
+  tags: [scrcpy-plus]
+  script:
+    - mkdir -p reports
+    - scrcpy-plus workflow run --file sp-check.json --device "$DEVICE_KEY" --junit "reports/$CI_JOB_ID.xml" --json > /dev/null
+  artifacts:
+    when: always
+    reports:
+      junit: reports/$CI_JOB_ID.xml
+```
+
+每台设备对应一个测试用例，按 `--device` 顺序命名为 `Device 1`、`Device 2` 等。耗时单位为秒。XML 只记录首个失败步骤的序号、动作、错误码和已知执行状态，省略设备键、变量、截图及自由文本。断言未满足计为 `failure`，执行异常、取消（`CANCELLED`）和单独的清理失败（`CLEANUP_FAILED`）计为 `error`。步骤和清理同时失败时，保留步骤分类并在消息中追加清理失败，同一设备只计一次。
+
 ## 如何判断成功
 
 MCP 和 CLI 的 `ok` 表示请求是否产生了有效报告，测试是否通过请检查 `data.passed`。每台设备有独立的 `passed`、`steps`、`skipped` 和 `elapsedMs`，步骤从 1 编号。CLI 全部通过时退出码为 0，产生未通过报告时为 1，参数错误时为 2，取消时为 130。
