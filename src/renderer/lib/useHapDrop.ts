@@ -3,6 +3,7 @@ import { installDroppedBundles } from './util'
 
 interface DropOptions {
   enabled?: boolean
+  blockInstall?: boolean
   // Omit outside Applications. A null user means the catalog is unavailable.
   catalogUserId?: string | null
 }
@@ -11,7 +12,7 @@ interface DropOptions {
 export default function useHapDrop(
   connectKey?: string,
   connectionGeneration?: number,
-  { enabled = true, catalogUserId }: DropOptions = {},
+  { enabled = true, catalogUserId, blockInstall = false }: DropOptions = {},
 ) {
   useLayoutEffect(() => {
     if (!enabled) return
@@ -26,6 +27,7 @@ export default function useHapDrop(
     const onDrop = (event: DragEvent) => {
       if (event.defaultPrevented || !event.dataTransfer?.files.length) return
       event.preventDefault()
+      if (blockInstall) return
       void installDroppedBundles(connectKey, Array.from(event.dataTransfer.files), scope)
     }
     document.addEventListener('dragover', onDragOver)
@@ -34,5 +36,5 @@ export default function useHapDrop(
       document.removeEventListener('dragover', onDragOver)
       document.removeEventListener('drop', onDrop)
     }
-  }, [connectKey, connectionGeneration, enabled, catalogUserId])
+  }, [connectKey, connectionGeneration, enabled, catalogUserId, blockInstall])
 }

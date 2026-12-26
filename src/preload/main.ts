@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { webUtils } from 'electron'
 import type { IpcReportDetails, IpcSaveProblemReport } from 'common/problemReport'
 import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { IpcAndroidAudio, IpcAndroidAudioAck } from 'common/androidAudio'
@@ -40,7 +41,20 @@ const named = bindNamed({
   getDevices: invoke<Desktop.IpcGetDevices>,
   diagnoseDevices: invoke<Desktop.IpcDiagnoseDevices>,
   openIosMirror: invoke<Desktop.IpcOpenIosMirror>,
-  runDeviceFiles: invoke<RunDeviceFiles>,
+  runDeviceFiles: (channel: string): RunDeviceFiles => {
+    const send = invoke<RunDeviceFiles<string>>(channel)
+    return (...args) => {
+      const [key, request, id, generation, files] = args
+      if (args.length === 3) return send(key, request, id)
+      if (!files) return send(key, request, id, generation)
+      // Never accept local source paths from page JavaScript. Only Electron
+      // can resolve the actual files provided by the desktop drop.
+      return send(key, request, id, generation, Array.from(files, file => {
+        try { return webUtils.getPathForFile(file) } catch { return '' }
+      }))
+    }
+  },
+  confirmDeviceFileBatch: invoke<(id: string) => Promise<void>>,
   listDeviceFileRecoveries: invoke<() => Promise<DeviceFileRecovery[]>>,
   dismissDeviceFileRecovery: invoke<(id: string) => Promise<void>>,
   cancelDeviceFiles: invoke<(id: string) => Promise<void>>,

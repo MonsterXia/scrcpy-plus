@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { createReadStream } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
-import { lstat, mkdtemp, rm, stat } from 'node:fs/promises'
+import { lstat, mkdtemp, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { deviceFilePath, isDeviceFileName, type DeviceFileError, type DeviceFileRequest } from '../../../common/deviceFiles'
 import { UnconfirmedProcessCleanup } from '../../../common/automation/protocol'
@@ -27,12 +27,15 @@ export class DeviceFileFailure extends Error {
 
 export function validateDeviceFileRequest(input: unknown): DeviceFileRequest {
   if (!input || typeof input !== 'object') throw new DeviceFileFailure('invalid')
-  const { op, path: remote, name, newName } = input as Record<string, unknown>
+  const { op, path: remote, name, newName, names } = input as Record<string, unknown>
   if (typeof remote !== 'string' || !remote.startsWith('/') || Buffer.byteLength(remote) > 4095 ||
       (remote !== '/' && !remote.slice(1).split('/').every(isDeviceFileName))) {
     throw new DeviceFileFailure('invalid')
   }
-  if (op === 'list' || op === 'upload') return { op, path: remote }
+  if (op === 'list' || op === 'upload' || op === 'batchUpload') return { op, path: remote }
+  if (op === 'batchDownload' && Array.isArray(names) && names.length && names.every(value => typeof value === 'string')) {
+    return { op, path: remote, names }
+  }
   if (isDeviceFileName(name)) {
     if (op === 'download' || op === 'delete' || op === 'mkdir') return { op, path: remote, name }
     if (op === 'rename' && isDeviceFileName(newName)) return { op, path: remote, name, newName }
@@ -209,7 +212,7 @@ ${result('ok')}`)
 
 export async function uploadDeviceFile(backend: DeviceFileBackend, directory: string, local: string, beginCommit = () => {}) {
   const name = path.basename(local)
-  const source = await stat(local, { bigint: true })
+  const source = await lstat(local, { bigint: true })
   if (!isDeviceFileName(name) || !source.isFile()) throw new DeviceFileFailure('invalid')
   const destination = quote(deviceFilePath(directory, name))
   const stage = deviceFilePath(directory, '.scrcpy-plus-' + randomUUID())
@@ -227,7 +230,7 @@ mkdir ${staging} 2>/dev/null && ${result('ok')} || ${fail('permission')}`, Abort
     const digest = await localDigest(local, backend.signal)
     await backend.send(local, payload)
     backend.signal.throwIfAborted()
-    const current = await stat(local, { bigint: true })
+    const current = await lstat(local, { bigint: true })
     if (source.dev !== current.dev || source.ino !== current.ino || source.ctimeNs !== current.ctimeNs ||
         await deviceDigest(backend, quote(payload)) !== digest) {
       throw new DeviceFileFailure('incomplete')

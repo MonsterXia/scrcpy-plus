@@ -110,6 +110,7 @@ export default observer(function App() {
   // The visible Android Applications panel owns window drops for its catalog user.
   useHapDrop(target?.key, target?.connectionGeneration, {
     enabled: !ready || panel !== 'application' || target?.platform !== 'android',
+    blockInstall: panel === 'files',
   })
   useAndroidTools(ready && isToolPage(panel) && target?.platform === 'android' ? target.key : undefined)
 
