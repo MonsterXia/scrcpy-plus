@@ -192,6 +192,7 @@ class NativeMirrors {
     session.automation = this.automationHooks?.({
       target: session.target, mirrorId: id, window: win, contents, gui, close: () => this.stop(id),
       inputRevision: target.platform === 'ios' ? () => presentedIosRevision(session) : undefined,
+      recordingEpoch: () => session.backend instanceof AndroidMirror ? session.backend.recordingEpoch : undefined,
     })
     win.on('close', event => {
       void session.audio?.stop()
@@ -722,7 +723,7 @@ class NativeMirrors {
         }
         if (session.info.quality && (session.info.state !== 'running' || session.stopping || backend !== session.backend)) return
         await mirrorRecording.observe(session.target.key, () => backend.input(normalized, input.display),
-          (capture, time) => capture.native(input, time))
+          (capture, time, layout) => capture.native(input, time, layout), input.type === 'text' ? input.text : undefined)
       }
       return session.automation ? session.automation.input(input.type === 'touch' ? input.action === 'cancel' ? 'up' : input.action : undefined, run) : run()
     })

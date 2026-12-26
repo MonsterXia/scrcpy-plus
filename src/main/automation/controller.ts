@@ -118,6 +118,7 @@ export class AutomationController {
     // App launches use a device key, so they need the workflow lease's
     // cancellation signal even though the request has no session parameter.
     const input = this.sessions.assertInputOwner(key, context.clientId)
+    mirrorRecording.invalidate(key)
     const signal = input ? AbortSignal.any([context.signal, input]) : context.signal
     return this.queue.automatic(key, { ...context, signal }, launch)
   }
@@ -176,6 +177,26 @@ export class AutomationController {
       return { metadata, png: png! }
     }
   }
+  // Pin the running GUI document, transport and painted geometry. A reconnect
+  // or a rotation that returns to the original dimensions still changes identity.
+  recordingDisplay(key: string) {
+    const id = this.sessions.forDevice(key)
+    if (!id || !this.sessions.canRecord(key) || this.queue.busy(key)) return
+    const source = this.sources.get(id)
+    const display = this.frames.display(id)
+    if (!source || !display || this.sessions.get(id).state !== 'running') return
+    const presentation = this.presentations.get(id)
+    const geometryEpoch = source.recordingEpoch?.()
+    if (source.target.platform !== 'harmony' && !geometryEpoch) return
+    return {
+      target: source.target,
+      width: display.width, height: display.height, rotation: display.rotation, geometryEpoch,
+      current: () => this.sessions.forDevice(key) === id && this.sessions.canRecord(key) &&
+        this.sessions.get(id).state === 'running' && !source.window.isDestroyed() &&
+        this.presentations.get(id) === presentation && this.frames.displayRevision(id) === display.revision &&
+        source.recordingEpoch?.() === geometryEpoch,
+    }
+  }
   async capture(id: string, options: CaptureOptions, context: AutomationContext) {
     while (true) {
       checkContext(context)
@@ -199,6 +220,7 @@ export class AutomationController {
   async input(id: string, action: InputAction, frameId: string | undefined, context: AutomationContext) {
     const info = this.sessions.requireLease(id, context.clientId)
     this.sessions.assertInputOwner(info.deviceKey, context.clientId)
+    mirrorRecording.invalidate(info.deviceKey, action.type === 'text' ? action.text : undefined)
     const source = this.source(id)
     if (info.state !== 'running') throw new AutomationFault('UNAVAILABLE', 'Session has not presented a frame')
     // This signal belongs to the original lease even if the same client starts again.

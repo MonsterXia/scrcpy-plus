@@ -61,7 +61,7 @@ export function createDeviceToolHandlers(
   }]))
 }
 
-function harmonyTools(deps: Dependencies): TargetTools {
+export function harmonyTools(deps: Dependencies): TargetTools {
   function read(operation: (p: Record<string,unknown>,c: DeviceOperationContext) => Promise<unknown>,
     { mutates = false, rawOutput = false, snapshot = false } = {}): TargetOperation {
     return async (params,request,device) => {

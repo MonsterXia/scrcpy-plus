@@ -30,13 +30,31 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
     await mirrorRecording.observe(
       device,
       async () => {},
-      (capture, time) => capture.native(input, time),
+      (capture, time, layout) => capture.native(input, time, layout),
     )
   })
   const runner = new DesktopWorkflow({
     recorder: mirrorRecording,
     ready: async () => true,
     canRecord: (key) => session.has(key),
+    recordingSource: (key) => {
+      const win = session.get(key)
+      if (!win || devices.find((device) => device.key === key)?.platform !== 'android') return
+      return {
+        platform: 'android',
+        width: 1080,
+        height: 2400,
+        rotation: 0,
+        current: () => win === session.get(key),
+        read: async () => ({
+          artifact: { mimeType: 'application/xml', width: 1080, height: 2400 },
+          bytes: Buffer.from(`<hierarchy rotation="0">
+            <node class="Button" text="Continue" bounds="[140,1750][940,1850]"/>
+            <node class="Button" text="Cancel" bounds="[140,1950][940,2050]"/>
+          </hierarchy>`),
+        }),
+      }
+    },
     store: {
       get() {
         throw Error('Use the real library')

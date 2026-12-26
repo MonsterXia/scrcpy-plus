@@ -277,7 +277,8 @@ export async function acquireAndroidAdb(key: string, signal?: AbortSignal) {
   }
   try {
     const adb = signal ? await waitForAndroidOperation(signal, () => owner.connect()) : await owner.connect()
-    return { adb, release, installApk: (filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string) =>
+    return { adb, release, current: () => !released && owner.connected && connections.get(key) === owner,
+      installApk: (filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string) =>
       owner.installApk(filePath, beforeInstall, signal, expectedUser) }
   } catch (error) {
     await release()
@@ -561,6 +562,9 @@ export class AndroidMirror {
     return this.lease.adb
   }
   get busyForQuality() { return !!this.activeTouch || !!this.installs.size || !!this.pendingInput }
+  get recordingEpoch() {
+    if (!this.closed && this.lease?.current() && this.geometryEpoch) return this.geometryEpoch
+  }
   private check() { if (this.closed) throw new Error('Android session closed') }
   private startupStep<T>(work: () => Promise<T>) {
     const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(30000)])

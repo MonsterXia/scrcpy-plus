@@ -15,6 +15,12 @@ export class FrameLedger {
   displayRevision(sessionId: string) {
     return this.latest.get(sessionId)?.revision
   }
+  display(sessionId: string) {
+    const latest = this.latest.get(sessionId)
+    if (!latest) return
+    const { width, height, rotation, revision } = latest
+    return { width, height, rotation, revision }
+  }
   observe(sessionId: string, meta: FrameMetadata) {
     if (!Number.isSafeInteger(meta.sequence) || meta.sequence < 1) throw new AutomationFault('UNAVAILABLE', 'No presented frame')
     if (![meta.width, meta.height].every(value => Number.isInteger(value) && value > 0 && value <= 16384) || !Number.isSafeInteger(meta.generation) || meta.generation < 1 || ![0,90,180,270].includes(meta.rotation) || !Number.isFinite(meta.capturedAt) || meta.capturedAt < 0 || meta.capturedAt > this.now() + 1000) throw new AutomationFault('INVALID_ARGUMENT', 'Invalid frame metadata')
