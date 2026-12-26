@@ -21,6 +21,7 @@ const args = {
   getMirrorSessions: [], arrangeMirrors: [], getMirrorLayout: [], focusMirror: [key],
   compareMirror: [{ command: 'capture', requestId: 'test', mirrorId: 'mirror', deviceKey: key }],
   applyMirrorLayout: [{ layout: 'side-by-side', deviceKeys: [key] }], showMergedMirrors: [],
+  reportDetails: [], saveProblemReport: [{ text: 'Sample report' }],
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [], androidQuality: ['smooth'], androidRecording: ['start'],
   nativeMirrorInstallUser: [], getAndroidInstallUser: ['android:fixture'],
   nativeMirrorInstallApk: ['/tmp/sample.apk', '12'], nativeMirrorVideo: [false, 'decode-error'],

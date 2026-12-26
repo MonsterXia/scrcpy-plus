@@ -70,6 +70,7 @@ function load(cleanup = {}, windowAvailable = true) {
       assert.equal(profile, profilePath)
       events.push('shared desktop setup')
     },
+    './window/problemReport': () => ({ registerProblemReports() {} }),
     electron: () => ({ app }),
     'node:crypto': () => ({ randomUUID() {
       events.push('create UUID')

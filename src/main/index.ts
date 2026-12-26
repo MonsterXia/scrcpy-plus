@@ -21,6 +21,7 @@ import { initHarmonyToolDocument } from './lib/hdc/toolDocument'
 import { init as initMenu } from './lib/menu'
 import { init as initScreencastPreparation } from './lib/screencastPreparation'
 import { init as initUpdater } from './lib/updater'
+import { registerProblemReports } from './window/problemReport'
 import { showWin } from './window/main'
 
 const logger = log('main')
@@ -47,6 +48,7 @@ app.on('ready', () => {
   if (!webContents) throw new Error('Main window unavailable after startup')
   initMcpDesktop(webContents, instanceId, runtime.activity, runtime.controller)
   initHarmonyToolDocument(webContents)
+  registerProblemReports()
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)
   const disposeDeviceFiles = initDeviceFiles(webContents, devices.getCurrentDevice)
   const reconcileWda = initIosWdaTools(devices.getCurrentDevice)

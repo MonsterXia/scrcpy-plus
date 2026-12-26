@@ -118,6 +118,10 @@ export default class ScreencastClient {
     if (this.sessionId) this.release(this.sessionId)
   }
 
+  reportFrame() {
+    return this.state === 'ready' && this.run?.painted && this.run.accepting ? this.canvas : undefined
+  }
+
   getCaptureStats() {
     const run = this.run
     return {

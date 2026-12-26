@@ -477,6 +477,8 @@ class AndroidMirrorAdb extends Adb {
 let androidGeometryEpoch = 0
 
 export class AndroidMirror {
+  get reportAdb() { return this.mirrorAdb }
+
   private lease?: AndroidLease
   private acquiring?: Promise<AndroidLease>
   private installs = new Set<Promise<void>>()

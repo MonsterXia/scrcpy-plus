@@ -5,6 +5,7 @@ import ToolbarIcon from 'share/renderer/components/ToolbarIcon'
 import MirrorToolsPanel, { MirrorToolsSelect } from './MirrorToolsPanel'
 import { t } from 'common/util'
 import Style from './Toolbar.module.scss'
+import ProblemReport from '../../components/ProblemReport'
 import ToolbarToggle from './ToolbarToggle'
 import store from '../store'
 import download from 'licia/download'
@@ -15,6 +16,7 @@ const AUTO_HIDE_DELAY = 2000
 export default observer(function Toolbar() {
   const { session } = store
   const screencastClient = session?.client
+  const [report, setReport] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
   const [hovered, setHovered] = useState(false)
@@ -200,7 +202,14 @@ export default observer(function Toolbar() {
           disabled={!session}
           onClick={changeFullscreen}
         />
+        <ToolbarIcon icon="debug" title={t('reportTitle')} onClick={() => {
+          toggle.current?.focus()
+          setExpanded(false)
+          setReport(true)
+        }} />
       </MirrorToolsPanel>
+      {report && createPortal(<ProblemReport dismiss={() => setReport(false)}
+        restoreFocus={() => toggle.current?.focus()} capture={() => screencastClient?.reportFrame()} />, document.body)}
     </div>
   )
 })
