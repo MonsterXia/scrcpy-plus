@@ -137,9 +137,9 @@ export function createAutomationRuntime(instanceId: string, version: string) {
     if (!display) return
     const { target, current, ...geometry } = display
     const { platform } = target
-    if (!platform || (platform === 'ios' && target.transport !== 'usb')) return
+    if (platform !== 'android' && platform !== 'harmony') return
     const route = platform === 'harmony' ? dependencies.bindRoute(target) : undefined
-    const handlers = platform === 'android' ? androidTools : platform === 'ios' ? iosWorkspace.tools : harmony
+    const handlers = platform === 'android' ? androidTools : harmony
     return {
       ...geometry, platform,
       current: () => !route?.signal.aborted && current(),

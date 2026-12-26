@@ -2,8 +2,8 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),{EventEmi
 const load=require('./helpers/load-automation.cjs')
 const target={key:'android:a',platform:'android',name:'Test device'}
 const ctx=(clientId='a')=>({clientId,deadline:Date.now()+1000,signal:new AbortController().signal})
-function fixture(device = target, inputRevision, recordingEpoch){
- const {AutomationController}=load('src/main/automation/controller.ts');const handlers=new Map(),windows=[],calls=[];let controller
+function fixture(device = target, inputRevision, recordingEpoch, mocks){
+ const {AutomationController}=load('src/main/automation/controller.ts', mocks);const handlers=new Map(),windows=[],calls=[];let controller
  controller=new AutomationController({instanceId:'instance',ipc:{handle:(n,f)=>handlers.set(n,f)},discover:async()=>({targets:[device],errors:[]}),open:async(t,gui)=>{
    const win=new EventEmitter();win.webContents=Object.assign(new EventEmitter(),{mainFrame:{},isDestroyed:()=>!!win.destroyed,send:(_n,r)=>{if(win.meta)queueMicrotask(()=>handlers.get('automationFrameResult')({sender:win.webContents,senderFrame:win.webContents.mainFrame},r.requestId,{ok:true,metadata:win.meta,...(r.method==='capture'?{png:png(win.meta)}:{})}))}})
    win.hide=()=>{win.hidden=true};win.show=()=>{win.hidden=false};win.focus=()=>{};win.isDestroyed=()=>!!win.destroyed
@@ -113,6 +113,41 @@ test('recording layout ownership follows the visible GUI, connection and painted
   f.present(f.windows[1])
   assert.equal(source().current(), true)
   assert.equal(beforeDisconnect.current(), false, 'same key, different session')
+})
+
+test('other clients cannot leave their typed value in GUI tap recommendations', async () => {
+  const { mirrorRecording } = load('src/main/automation/mirrorRecording.ts')
+  const { RecordingLayouts } = load('src/main/automation/recordingLayout.ts')
+  const f = fixture(target, undefined, () => 1, { './mirrorRecording': { mirrorRecording } })
+  const { sessionId } = await f.controller.start(target.key, ctx())
+  f.windows[0].hook.guiOpened()
+  f.present(f.windows[0])
+  const display = { width: 2, height: 3, rotation: 0, geometryEpoch: 1 }
+  let reads = 0
+  mirrorRecording.start(target.key, 5, new RecordingLayouts(target.key, key => ({
+    ...f.controller.recordingDisplay(key),
+    platform: 'android',
+    read: async () => {
+      reads++
+      return {
+        artifact: { mimeType: 'application/xml', width: 2, height: 3 },
+        bytes: Buffer.from('<hierarchy rotation="0"><node class="Button" text="Search for PRIVATE_SAMPLE" bounds="[0,0][2,3]"/></hierarchy>'),
+      }
+    },
+  })))
+  await f.controller.input(sessionId, { type: 'text', text: 'private_sample' }, undefined, ctx())
+  mirrorRecording.refresh()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(reads, 2)
+  for (const action of ['down', 'up']) {
+    await mirrorRecording.observe(target.key, async () => {}, (r, time, layout) => {
+      if (action === 'down') assert.equal(layout.target(0.5, 0.5, display).label, 'Search for PRIVATE_SAMPLE')
+      r.native({ type: 'touch', action, display, x: 0.5, y: 0.5 }, time, layout)
+    })
+  }
+  const captured = mirrorRecording.finish()
+  assert.deepEqual(captured.suggestions, [])
+  assert.deepEqual(captured.script.steps.map(step => step.action), ['tap'])
 })
 
 const iphone = { key: 'ios:iphone', platform: 'ios', transport: 'usb', name: 'iPhone' }

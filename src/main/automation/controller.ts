@@ -220,7 +220,7 @@ export class AutomationController {
   async input(id: string, action: InputAction, frameId: string | undefined, context: AutomationContext) {
     const info = this.sessions.requireLease(id, context.clientId)
     this.sessions.assertInputOwner(info.deviceKey, context.clientId)
-    mirrorRecording.invalidate(info.deviceKey)
+    mirrorRecording.invalidate(info.deviceKey, action.type === 'text' ? action.text : undefined)
     const source = this.source(id)
     if (info.state !== 'running') throw new AutomationFault('UNAVAILABLE', 'Session has not presented a frame')
     // This signal belongs to the original lease even if the same client starts again.

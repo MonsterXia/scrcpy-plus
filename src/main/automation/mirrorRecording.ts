@@ -206,8 +206,13 @@ export class MirrorRecording {
   refresh() {
     this.active?.refresh()
   }
-  invalidate(device: string) {
-    if (this.active?.device === device) this.active.invalidate()
+  invalidate(device: string, submittedText?: string) {
+    const active = this.active
+    if (active?.device !== device) return
+    active.invalidate()
+    // Other clients can share a GUI mirror. Exclude their echoed text without
+    // recording their actions as steps.
+    if (submittedText) active.recording.excludeInput(submittedText)
   }
   interrupt(device: string) {
     if (this.active?.device !== device) return

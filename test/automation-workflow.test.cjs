@@ -324,6 +324,26 @@ test('a suggested tap survives confirmation and reload, then follows the button 
   assert.doesNotMatch(JSON.stringify([...disk]), /suggestions|hierarchy|simulated:|Cancel|bounds/)
   assert.equal((await handle('run', { script, devices: [other] })).report.passed, true)
   assert.deepEqual(taps, [[540, 1300]])
+  page = hierarchy(button('Save', 1300) + button('Cancel', 1320))
+  const result = (await handle('run', { script, devices: [other] })).report.results[0]
+  assert.equal(result.steps[0].code, 'AMBIGUOUS_TARGET')
+  assert.deepEqual(taps, [[540, 1300]])
+})
+
+test('a unique edge hit cannot recommend a target whose center would tap its child', async () => {
+  const { handle, recorder } = setup(() => source(async () => hierarchy(
+    '<node class="LinearLayout" clickable="true" text="Confirm" bounds="[100,1500][980,1700]">' +
+      '<node class="Button" clickable="true" text="Cancel" bounds="[450,1530][630,1670]"/></node>',
+  )))
+  await handle('record', { device })
+  for (const action of ['down', 'up']) {
+    await recorder.observe(device, async () => {}, (r, time, layout) =>
+      r.native({ type: 'touch', action, display: canvas, x: 0.2, y: 2 / 3 }, time, layout),
+    )
+  }
+  const { captured } = await handle('finish')
+  assert.equal(captured.suggestions, undefined)
+  assert.deepEqual(captured.script.steps, [{ action: 'tap', x: 0.2, y: 2 / 3, orientation: 'portrait' }])
 })
 
 test('only a complete, unique and non-sensitive hit on the same display may leave the recorder', async () => {
@@ -345,6 +365,9 @@ test('only a complete, unique and non-sensitive hit on the same display may leav
     ['input', async () => hierarchy(button('Private').replace('Button', 'EditText'))],
     ['password', async () => hierarchy(button('Private').replace('<node', '<node password="true"'))],
     ['rotated layout', async () => hierarchy(button('Private'), { width: 2400, height: 1080 })],
+    ...['', ' rotation="2"'].map((rotation) => ['missing or inverted rotation', async () => ({
+      ...hierarchy(''), bytes: Buffer.from('<hierarchy' + rotation + '>' + button('Private') + '</hierarchy>'),
+    })]),
     ['wrong size', async () => hierarchy(button('Private'), { width: 1440 })],
     ['another canvas', async () => hierarchy(button('Private')), { ...canvas, width: 850 }],
     ['same-size turn', async () => hierarchy(button('Private')), { ...canvas, rotation: 180 }],
@@ -460,24 +483,13 @@ test('a turn or connection change between press and release invalidates the cand
   assert.equal(captured.script.steps.length, 1)
 })
 
-test('Harmony uses physical touch dimensions and iOS uses screen points with scaled canvas pixels', async () => {
+test('Harmony uses physical dimensions and iOS skips speculative reads on the WDA input queue', async () => {
   for (const platform of ['harmony', 'ios']) {
-    const data =
-      platform === 'harmony'
-        ? hierarchy(button('Save'))
-        : {
-            artifact: { mimeType: 'application/json' },
-            bytes: Buffer.from(
-              JSON.stringify({
-                screenWidth: 360,
-                screenHeight: 800,
-                elements: [
-                  { type: 'Button', label: 'Save', rect: { x: 80, y: 480, width: 200, height: 40 } },
-                ],
-              }),
-            ),
-          }
-    const { handle, recorder } = setup(() => source(async () => data, { platform }))
+    let reads = 0
+    const { handle, recorder } = setup(() => source(async () => {
+      reads++
+      return hierarchy(button('Save'))
+    }, { platform }))
     await handle('record', { device })
     await recorder.observe(
       device,
@@ -497,7 +509,13 @@ test('Harmony uses physical touch dimensions and iOS uses screen points with sca
       await touch(recorder, 'up')
     }
     const { captured } = await handle('finish')
-    assert.deepEqual(captured.suggestions, [{ index: 1, label: 'Save', role: 'Button' }])
+    if (platform === 'harmony') {
+      assert.deepEqual(captured.suggestions, [{ index: 1, label: 'Save', role: 'Button' }])
+    } else {
+      assert.equal(reads, 0)
+      assert.equal(captured.suggestions, undefined)
+      assert.equal(captured.script.steps[1].action, 'tap')
+    }
     assert.doesNotMatch(JSON.stringify(captured), /PRIVATE|simulated:|hierarchy/)
   }
 })

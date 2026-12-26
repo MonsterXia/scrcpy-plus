@@ -165,9 +165,7 @@ class NativeMirrors {
     session.automation = this.automationHooks?.({
       target: session.target, mirrorId: id, window: win, contents, gui, close: () => this.stop(id),
       inputRevision: target.platform === 'ios' ? () => presentedIosRevision(session) : undefined,
-      recordingEpoch: () => session.backend instanceof IosMirror
-        ? presentedIosRevision(session) && session.iosDisplay?.first
-        : session.backend instanceof AndroidMirror ? session.backend.recordingEpoch : undefined,
+      recordingEpoch: () => session.backend instanceof AndroidMirror ? session.backend.recordingEpoch : undefined,
     })
     win.on('close', event => { if (!closingForUpdate && session.automation?.closeRequested()) event.preventDefault() })
     let navigation = 0

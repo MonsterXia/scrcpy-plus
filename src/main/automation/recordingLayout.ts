@@ -32,6 +32,7 @@ function project(device: string, source: RecordingSource, result: unknown): Reco
   const layout = phoneLayout(platform, result)
   if (
     layout.truncated ||
+    (platform === 'android' && (layout.rotation === undefined || layout.rotation * 90 !== rotation)) ||
     orientationOf(width, height) !== orientationOf(layout.width, layout.height) ||
     Math.abs(width / layout.width / (height / layout.height) - 1) > 0.025
   )
@@ -50,7 +51,7 @@ function project(device: string, source: RecordingSource, result: unknown): Reco
         return
       }
       // Harmony reports physical touch dimensions. Native mirrors report the
-      // painted canvas, which can be downscaled Android video or Retina pixels.
+      // painted canvas, which can be downscaled Android video.
       if (platform === 'harmony') {
         if (display.width !== screenWidth || display.height !== screenHeight) return
       } else if (
@@ -87,7 +88,9 @@ export class RecordingLayouts {
     const signal = AbortSignal.any([this.pending.signal, AbortSignal.timeout(3500)])
     try {
       const source = this.readSource(this.device)
-      if (!source?.current()) {
+      // WDA serializes hierarchy reads with user input and cannot cancel a
+      // dispatched read. Do not put speculative work on that transport.
+      if (!source?.current() || source.platform === 'ios') {
         this.cached = undefined
         return
       }
