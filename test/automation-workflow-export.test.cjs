@@ -8,6 +8,29 @@ const os = require('node:os')
 const load = require('./helpers/load-automation.cjs')
 const { WorkflowExport, reportHtml } = load('src/main/automation/workflowExport.ts')
 const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
+const fixture = require('./helpers/workflow-fixture.cjs')
+const { PNG } = require('pngjs')
+
+test('a checkpoint stays available for comparison but out of the preview and file', async () => {
+  const metadata = { width: 2, height: 4, sequence: 2, rotation: 0, generation: 1, capturedAt: Date.now() }
+  const png = PNG.sync.write(new PNG({ ...metadata, fill: true }))
+  const { run, handle } = fixture(['android:private'], async op => {
+    if (op === 'apps.top') return { name: 'org.private' }
+  }, async () => ({ metadata, png }))
+  const { runInfo, checkpoint } = await run([{ action: 'assert_app', name: 'org.private' }], { checkpoint: 1 })
+  assert.equal(checkpoint.runId, runInfo.id)
+  assert.equal(checkpoint.frames[0].shot.status, 'captured')
+  const { preview } = await handle({ command: 'preview-report', runId: runInfo.id })
+  const sensitive = /private|checkpoint|metadata|capturedAt|png|data:image|<img/i
+  assert.doesNotMatch(JSON.stringify(preview), sensitive)
+  let file
+  const saved = await handle({ command: 'save-report', runId: runInfo.id }, async html => {
+    file = html
+    return true
+  })
+  assert.equal(saved.exportStatus, 'saved')
+  assert.doesNotMatch(file, sensitive)
+})
 
 test('mixed outcomes export only aliases, timings and structured results in a standalone text-only file', async () => {
   const secret = 'private-account@example.org C:\\private\\input.png <img src="https://example.org">'

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { AutomationFault, checkContext, isRecord, MAX_IMAGE_BYTES } from '../common/automation/protocol'
 import type { DeviceReport, StepReport, WorkflowReport, WorkflowRun } from '../common/automation/workflow'
-import type { FailureImage } from '../common/automation/desktopWorkflow'
+import type { FailureImage, ReadCheckpoint, WorkflowCheckpoint } from '../common/automation/desktopWorkflow'
 import type { PhoneController } from './phone'
 import { StepFailure } from './phoneSteps'
 
@@ -11,6 +11,8 @@ interface RunOptions {
   controller: (device: string) => PhoneController
   interactive?: boolean
   failureImages?: FailureImage[]
+  checkpoint?: WorkflowCheckpoint
+  readCheckpoint?: ReadCheckpoint
   progress?: (device: string, completed: number) => void
 }
 interface Result extends DeviceReport {
@@ -57,6 +59,25 @@ export async function runWorkflow(run: WorkflowRun, options: RunOptions): Promis
       } else bytesLeft -= screen.bytes.byteLength
     }
     result.screen = screen
+  }
+
+  // Wait only on the device that just completed this step. Never retry a
+  // user action or let image collection change the step's verdict.
+  async function capture(phone: PhoneController, row: WorkflowCheckpoint['frames'][number]) {
+    try {
+      const until = Math.min(deadline, Date.now() + 5000)
+      const { metadata, png } = await phone.checkpoint(row.device, until, signal, options.readCheckpoint!)
+      if (!png.length || png.length > bytesLeft) {
+        row.shot = { status: 'unavailable' }
+        return
+      }
+      bytesLeft -= png.length
+      row.shot = { status: 'captured', metadata, png: Uint8Array.from(png) }
+    } catch (error) {
+      const code = error instanceof AutomationFault ? error.code : undefined
+      row.shot = { status: signal.aborted || code === 'CANCELLED' ? 'cancelled' :
+        code === 'TIMEOUT' ? 'timeout' : code === 'NOT_FOUND' ? 'disconnected' : 'unavailable' }
+    }
   }
 
   async function execute(device: string): Promise<Result> {
@@ -112,6 +133,15 @@ export async function runWorkflow(run: WorkflowRun, options: RunOptions): Promis
               const screen = await phone.evidence(device, until, signal).catch(() => undefined)
               if (screen) attachScreen(result, screen)
             }
+          }
+        }
+        const checkpoint = options.checkpoint
+        if (checkpoint && entry.index <= checkpoint.index) {
+          const row = checkpoint.frames[devices.indexOf(device)]
+          if (entry.code === 'CANCELLED' || (entry.ok && signal.aborted)) row.shot = { status: 'cancelled' }
+          else if (entry.index === checkpoint.index) {
+            if (entry.ok && phone) await capture(phone, row)
+            else row.shot = { status: 'failed' }
           }
         }
         entry.elapsedMs = Date.now() - since

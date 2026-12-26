@@ -4,13 +4,14 @@ const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
 
 // Keep the real desktop request parser, parallel runner, leases and actions.
 // Only the boundary with the simulated device service is replaced.
-module.exports = function fixture(keys, simulate) {
+module.exports = function fixture(keys, simulate, readCheckpoint) {
   const calls = []
   const devices = keys.map((key) => ({
-    key, connectionId: key.slice('android:'.length), platform: 'android', state: 'ready', transport: 'usb',
+    key, connectionId: key.slice(key.indexOf(':') + 1), platform: key.split(':')[0], state: 'ready', transport: 'usb',
   }))
   const desktop = new DesktopWorkflow({
     recorder: {},
+    readCheckpoint,
     ready: async () => true,
     call: async (op, params, context) => {
       const key = params.device ?? params.session ?? params.lease
@@ -19,7 +20,7 @@ module.exports = function fixture(keys, simulate) {
       if (result !== undefined) return result
       switch (op) {
         case 'devices.list': return { devices }
-        case 'sessions.start': return { deviceKey: key, platform: 'android', sessionId: key, leaseId: key }
+        case 'sessions.start': return { deviceKey: key, platform: key.split(':')[0], sessionId: key, leaseId: key }
         case 'sessions.get':
         case 'sessions.wait': return { state: 'running' }
         case 'sessions.release': return {}
@@ -29,6 +30,7 @@ module.exports = function fixture(keys, simulate) {
   })
   return {
     calls, devices,
+    handle: (request, save) => desktop.handle(request, save),
     run: (steps, options) => desktop.handle({
       command: 'run', devices: keys, script: { version: 1, steps }, parallelism: 2, ...options,
     }),
