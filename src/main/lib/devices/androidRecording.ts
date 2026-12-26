@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { open, type FileHandle } from 'node:fs/promises'
 import type { RecordingEnd, RecordingStatus } from 'common/androidRecording'
-import { durationElement, videoCluster, videoHeader } from './androidMatroska'
+import { blockDuration, durationElement, videoCluster, videoHeader } from './androidMatroska'
 import { h264Units, type NativeFrame } from './media'
 
 const maxPending = 32 * 1024 * 1024
@@ -19,12 +19,14 @@ class Take {
   private finishing?: Promise<void>
   private failure?: RecordingEnd
   private origin?: number
+  private started?: number
   private last = 0
   private duration = 0
   private durationOffset = 0
   private timeout = setTimeout(() => void this.stop('invalid'), 15000)
 
-  constructor(private path: string, private publish: Publish, private create: (path: string) => Promise<Sink>) {}
+  constructor(private path: string, private publish: Publish, private create: (path: string) => Promise<Sink>,
+    private now: () => number) {}
 
   push(frame: NativeFrame, config?: Uint8Array) {
     if (this.finishing || frame.config) return
@@ -38,12 +40,13 @@ class Take {
         header = init.bytes
         this.durationOffset = init.durationOffset
         this.origin = frame.timestamp
+        this.started = this.now()
         clearTimeout(this.timeout)
         this.publish({ phase: 'recording', started: Date.now() })
       }
       const ms = Math.round((frame.timestamp - this.origin) / 1000)
       if (ms < this.last) throw Error('Video clock reset')
-      const cluster = videoCluster(ms, frame.data)
+      const cluster = videoCluster(ms, frame.data, this.last)
       const duration = ms + Math.max(1, Math.min(1000, ms - this.last))
       this.last = ms
       this.enqueue(header ? Buffer.concat([header, cluster]) : cluster, duration)
@@ -82,11 +85,19 @@ class Take {
   }
 
   private async finish(reason: RecordingEnd) {
+    // Snapshot before draining the disk queue so slow I/O never extends the movie.
+    const elapsed = this.started === undefined ? 0 : Math.round(this.now() - this.started)
     await this.tail
     if (this.file) {
       try {
         if (this.failure) await this.file.truncate(this.committed)
         if (this.committed) {
+          if (!this.failure && reason !== 'write' && reason !== 'invalid') {
+            this.duration = Math.max(this.duration, elapsed)
+            const tail = blockDuration(this.duration - this.last)
+            const result = await this.file.write(tail, 0, tail.length, this.committed - tail.length)
+            if (result.bytesWritten !== tail.length) throw Error('Incomplete final block')
+          }
           const duration = durationElement(this.duration)
           const { bytesWritten } = await this.file.write(duration, 0, duration.length, this.durationOffset)
           if (bytesWritten !== duration.length) throw Error('Incomplete duration')
@@ -105,7 +116,8 @@ export class AndroidRecording {
   private take?: Take
   private config?: Uint8Array
   private epoch?: number
-  constructor(private publish: Publish, private create: (path: string) => Promise<Sink> = path => open(path, 'wx', 0o600)) {}
+  constructor(private publish: Publish, private create: (path: string) => Promise<Sink> = path => open(path, 'wx', 0o600),
+    private now: () => number = () => performance.now()) {}
 
   async start(choose: () => Promise<string | undefined>) {
     if (this.choosing || this.take) throw Error('Recording busy')
@@ -118,7 +130,7 @@ export class AndroidRecording {
       this.take = new Take(path, status => {
         if (status.phase === 'finished') this.take = undefined
         this.publish(status)
-      }, this.create)
+      }, this.create, this.now)
       this.publish({ phase: 'waiting' })
     } catch {
       if (this.choosing === token) this.publish({ phase: 'finished', reason: 'write', duration: 0 })

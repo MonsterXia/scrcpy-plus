@@ -11,11 +11,11 @@ const video = (ms, idr = true) => ({
   geometryEpoch: 1, width: 320, height: 180, timestamp: 7400000000 + ms * 1000,
   data: Buffer.from([0, 0, 1, idr ? 0x65 : 0x41, 0x88, 0x99]),
 })
-async function fixture(t, create) {
+async function fixture(t, create, now = () => 0) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'android-recording-'))
   const file = path.join(root, 'screen.mkv')
   const states = []
-  const recorder = new AndroidRecording(status => states.push(status), create)
+  const recorder = new AndroidRecording(status => states.push(status), create, now)
   t.after(async () => {
     await recorder.stop('closed')
     await fs.rm(root, { recursive: true, force: true })
@@ -51,6 +51,23 @@ test('silent MKV starts at the next IDR, preserves device time and seals at rota
   await recorder.stop('stop')
   assert.equal(result().reason, 'exists')
   assert.deepEqual(await fs.readFile(file), data)
+})
+
+test('a final static frame lasts until stop, excluding the time needed to flush', async t => {
+  let now = 3000
+  const { recorder, start, file, result } = await fixture(t, undefined, () => now)
+  await start()
+  now += 5000
+  recorder.frame(video(0))
+  now += 10000
+  const stopping = recorder.stop('stop')
+  now += 2000
+  await stopping
+  assert.equal(result().duration, 10000)
+  const data = await fs.readFile(file)
+  assert.equal(data.readDoubleBE(data.indexOf(Buffer.from('448988', 'hex')) + 3), 10000)
+  assert.equal(data.readUInt16BE(data.length - 6), 0x9b84)
+  assert.equal(data.readUInt32BE(data.length - 4), 10000)
 })
 
 test('a stale save picker and a missing keyframe never create a movie', async t => {

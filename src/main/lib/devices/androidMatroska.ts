@@ -51,7 +51,13 @@ export function durationElement(ms: number) {
   return element('4489', data)
 }
 
-export function videoCluster(ms: number, data: Uint8Array) {
+// Reserve a six-byte Void at the end of each video BlockGroup. At stop only
+// the final block needs an explicit duration, including a static screen tail.
+export function blockDuration(ms: number) {
+  return element('9b', uint(ms))
+}
+
+export function videoCluster(ms: number, data: Uint8Array, previous: number) {
   const units = h264Units(data)
   const key = units.some(unit => unit.type === 5)
   if (!units.some(unit => unit.type === 1 || unit.type === 5)) throw Error('Missing AVC slice')
@@ -60,6 +66,9 @@ export function videoCluster(ms: number, data: Uint8Array) {
     const nal = data.subarray(data[2] === 1 ? 3 : 4)
     payload.push(uint(nal.length), nal)
   }
+  const reference = Buffer.alloc(8)
+  reference.writeBigInt64BE(BigInt(previous - ms))
   return element('1f43b675', number('e7', ms),
-    element('a3', Buffer.from([0x81, 0, 0, key ? 0x80 : 0]), ...payload))
+    element('a0', element('a1', Buffer.from([0x81, 0, 0, 0]), ...payload),
+      key ? Buffer.alloc(0) : element('fb', reference), element('ec', Buffer.alloc(4))))
 }

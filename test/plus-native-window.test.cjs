@@ -21,7 +21,7 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
   function load(file, mocks) {
     const module = { exports: {} }
     vm.runInNewContext(transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' }).code,
-      { module, exports: module.exports, console, AbortController, AbortSignal, Date: clock, Buffer, setTimeout, clearTimeout,
+      { module, exports: module.exports, console, AbortController, AbortSignal, Date: clock, Buffer, setTimeout, clearTimeout, performance,
         require: id => Object.hasOwn(mocks, id) ? mocks[id] : require(id) })
     return module.exports
   }
