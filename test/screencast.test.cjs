@@ -71,9 +71,18 @@ async function fixture({ scale = 1, width = 1084, height = 2412 } = {}) {
         deliver = listener
         return () => { deliver = undefined }
       },
-      touchDown: (...args) => calls.push(['down', ...args]),
+      touchDown: (key, x, y, size) => {
+        assert.ok(size.width > x && size.height > y)
+        calls.push(['down', key, x, y])
+      },
       touchMove: (...args) => calls.push(['move', ...args]),
-      touchUp: (...args) => calls.push(['up', ...args]),
+      touchUp: (key, x, y, size) => {
+        if (size === 'cancel') calls.push(['cancel', key, x, y])
+        else {
+          assert.ok(size.width > x && size.height > y)
+          calls.push(['up', key, x, y])
+        }
+      },
     },
   })
   vm.runInContext((await bundle).outputFiles[0].text, context)
@@ -174,7 +183,7 @@ test('a fast drag delivers its final move before release and a cancelled drag re
     ['move', 'device', 813, 1809],
     ['up', 'device', 813, 1809],
     ['down', 'device', 542, 1206],
-    ['up', 'device', 542, 1206],
+    ['cancel', 'device', 542, 1206],
   ])
 })
 
@@ -221,7 +230,7 @@ test('only the owning pointer can move or release a gesture, even on lost captur
   }
   f.listeners.lostpointercapture({ type: 'lostpointercapture', pointerId: 1, clientX: 0, clientY: 0 })
   pointer('pointerup', 1)
-  assert.deepEqual(f.calls, [['down', 'device', 200, 596], ['up', 'device', 200, 596]])
+  assert.deepEqual(f.calls, [['down', 'device', 200, 596], ['cancel', 'device', 200, 596]])
 })
 
 test('does not send touches when device dimensions are invalid', async () => {

@@ -18,6 +18,10 @@ Echo by surunzi remains under [AGPL-3.0](LICENSES/AGPL-3.0.txt). The MIT grant e
 
 surunzi 的 Echo 保留 [AGPL-3.0](LICENSES/AGPL-3.0.txt) 许可。项目的 MIT 授权不包含这些上游材料。第三方代码、分支、补丁、二进制文件、证书和图像等保留各自条款，同一文件混合多个来源时也按相应来源区分。再分发时请保留适用的声明。历史版本（含已发布的 1.0.5 开发预发布）沿用各自的随包许可。
 
+Desktop builds with the embedded CLI and MCP adapter include their dependency notices in `app.asar/cli/THIRD_PARTY_LICENSES.txt`, including the MCP SDK, Zod, @xmldom/xmldom and pngjs. The standalone package includes the same file at its root.
+
+内置 CLI 和 MCP 的桌面构建在 `app.asar/cli/THIRD_PARTY_LICENSES.txt` 中保留 MCP SDK、Zod、@xmldom/xmldom 和 pngjs 等依赖声明。独立包在根目录保留同一文件。
+
 ## Component index · 组件索引
 
 | Material · 材料 | Sources and terms · 来源与条款 |

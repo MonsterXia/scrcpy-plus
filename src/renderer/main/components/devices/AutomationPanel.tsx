@@ -1,0 +1,439 @@
+// SPDX-License-Identifier: MIT
+import { useEffect, useRef, useState } from 'react'
+import { observer } from 'mobx-react-lite'
+import { t } from 'common/util'
+import type { ITarget, MirrorSession } from 'common/types'
+import type { RecordingStatus, RunStatus, WorkflowResponse } from 'common/automation/desktopWorkflow'
+import { maxDevices, maxParallel, maxSteps, variableNames } from 'common/automation/workflow'
+import type { Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
+import { WorkflowSteps } from './WorkflowSteps'
+import { WorkflowJson, WorkflowLibrary } from './WorkflowLibrary'
+import { WorkflowResults } from './WorkflowResults'
+import Style from './AutomationPanel.module.scss'
+
+interface Props {
+  active: boolean
+  targets: ITarget[]
+  initial: string[]
+  sessions: MirrorSession[]
+  setBusy: (busy: boolean) => void
+}
+
+function appendRecording(steps: WorkflowStep[], captured: WorkflowStep[]) {
+  const taken = new Set(variableNames(steps))
+  let i = 0
+  return [
+    ...steps,
+    ...captured.map((step) => {
+      if (step.action !== 'type') return step
+      let variable: string
+      do {
+        variable = 'input' + ++i
+      } while (taken.has(variable))
+      return { ...step, variable }
+    }),
+  ]
+}
+
+export default observer(function AutomationPanel({ active, targets, initial, sessions, setBusy }: Props) {
+  const ready = targets.filter(
+    (d) =>
+      d.state === 'ready' && d.transport !== 'receiver' && (d.platform !== 'ios' || d.transport === 'usb'),
+  )
+  const keys = ready.map((device) => device.key)
+  const scope = JSON.stringify(keys)
+  const [selected, setSelected] = useState(() =>
+    initial.filter((key) => keys.includes(key)).slice(0, maxDevices),
+  )
+  const devices = selected.filter((key) => keys.includes(key))
+  const [steps, setSteps] = useState<WorkflowStep[]>([])
+  const [undo, setUndo] = useState<WorkflowStep[]>()
+  const [panel, setPanel] = useState<'json' | 'library'>()
+  const [values, setValues] = useState<Record<string, string>>({})
+  const [parallelism, setParallelism] = useState(maxParallel)
+  const [recording, setRecording] = useState<RecordingStatus>()
+  const [pending, setPending] = useState(false)
+  const [running, setRunning] = useState<RunStatus>()
+  const [report, setReport] = useState<WorkflowReport>()
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const revision = useRef(0)
+  const runArea = useRef<HTMLDivElement>(null)
+  const script: Workflow = { version: 1, steps }
+  const names = variableNames(steps)
+  const busy = !!(running || recording || pending)
+  const editing = panel === 'json'
+  const name = (key: string) => {
+    const target = targets.find((d) => d.key === key)
+    if (!target) return key
+    return targets.filter((d) => d.name === target.name).length > 1 ? target.name + ' · ' + key : target.name
+  }
+  const reset = () => {
+    setNotice('')
+    setError('')
+  }
+  const change = (next: WorkflowStep[]) => {
+    reset()
+    setReport(undefined)
+    setUndo(steps)
+    setSteps(next)
+    setValues({})
+  }
+  function valid(result: WorkflowResponse) {
+    if (!result.error) return true
+    setError(
+      result.error === 'BUSY'
+        ? t('flowBusy')
+        : result.error === 'INVALID_ARGUMENT'
+        ? t('flowRunError')
+        : t('flowUnavailable'),
+    )
+    return false
+  }
+  async function record() {
+    if (devices.length !== 1 || busy) return
+    reset()
+    setPending(true)
+    setReport(undefined)
+    setPanel(undefined)
+    const device = devices[0]
+    try {
+      const session = sessions.find((s) => s.deviceKey === device)
+      if (!session || ['error', 'disconnected'].includes(session.state)) await main.showScreencast(device)
+      const result = await main.phoneWorkflow({
+        command: 'record',
+        device,
+        capacity: maxSteps - steps.length,
+      })
+      if (!result.recording) throw Error()
+      setRecording(result.recording)
+      if (session) void main.focusMirror(device).catch(() => {})
+    } catch {
+      setError(t('flowRecordFail'))
+    } finally {
+      setPending(false)
+    }
+  }
+  async function finish(discard = false) {
+    if (pending) return
+    revision.current++
+    setPending(true)
+    try {
+      const response = await main.phoneWorkflow({
+        command: discard ? 'discard' : 'finish',
+      })
+      if (!valid(response)) return
+      setRecording(undefined)
+      const captured = response.captured
+      if (!captured) return
+      if (captured.script.steps.length) change(appendRecording(steps, captured.script.steps))
+      else setNotice(t('flowNoSteps'))
+      if (captured.skipped) setError(t('flowSkipped', { count: captured.skipped }))
+    } catch {
+      setError(t('flowUnavailable'))
+    } finally {
+      setPending(false)
+    }
+  }
+  async function run() {
+    if (busy || !devices.length || !steps.length) return
+    reset()
+    setReport(undefined)
+    setPanel(undefined)
+    setRunning({
+      steps: steps.length,
+      cancelling: false,
+      progress: devices.map((device) => ({ device, completed: 0 })),
+    })
+    const variables = Object.fromEntries(names.map((key) => [key, values[key]]))
+    setValues({})
+    try {
+      const result = await main.phoneWorkflow({
+        command: 'run',
+        devices,
+        script,
+        variables,
+        parallelism,
+      })
+      if (valid(result)) setReport(result.report)
+    } catch {
+      setError(t('flowUncertain'))
+    } finally {
+      revision.current++
+      setRunning(undefined)
+    }
+  }
+  async function cancel() {
+    if (!running?.cancelling) {
+      setRunning((s) => s && { ...s, cancelling: true })
+      try {
+        valid(await main.phoneWorkflow({ command: 'cancel' }))
+      } catch {
+        setError(t('flowUnavailable'))
+        setRunning((s) => s && { ...s, cancelling: false })
+      }
+    }
+  }
+
+  useEffect(() => {
+    const current: string[] = JSON.parse(scope)
+    setSelected((previous) => previous.filter((key) => current.includes(key)))
+  }, [scope])
+  useEffect(() => {
+    if (!active) setValues({})
+  }, [active])
+  useEffect(() => {
+    // Import the device list's selection only on an explicit entry. Visiting
+    // Settings and coming back must not silently switch the replay targets.
+    setSelected(initial.filter((key) => keys.includes(key)).slice(0, maxDevices))
+  }, [initial])
+  useEffect(() => {
+    setBusy(busy)
+  }, [busy, setBusy])
+  useEffect(() => {
+    if (!active && recording && !pending && !error) void finish()
+  }, [active, !!recording, pending])
+  useEffect(() => {
+    if (report || running) runArea.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [report, !!running])
+  useEffect(() => {
+    if ((!running && !recording) || pending || recording?.stopped) return
+    const id = ++revision.current
+    let timer: ReturnType<typeof setTimeout>
+    const refresh = async () => {
+      try {
+        const state = await main.phoneWorkflow({ command: 'status' })
+        if (revision.current !== id) return
+        if (state.recording) setRecording(state.recording)
+        if (state.running) setRunning(state.running)
+      } catch {
+        if (revision.current === id) setError(t('flowUnavailable'))
+      }
+      if (revision.current === id) timer = setTimeout(refresh, 500)
+    }
+    timer = setTimeout(refresh, 250)
+    return () => {
+      revision.current++
+      clearTimeout(timer)
+    }
+  }, [!!running, !!recording, pending, recording?.stopped])
+
+  const all = devices.length === Math.min(keys.length, maxDevices)
+  const canRecord = !busy && !editing && devices.length === 1 && steps.length < maxSteps
+  const canRun =
+    !busy &&
+    !editing &&
+    steps.length > 0 &&
+    !!devices.length &&
+    names.every((key) => Object.hasOwn(values, key) && !!values[key])
+
+  return (
+    <div className={Style.panel} data-automation>
+      <section className={Style.targets}>
+        <div className={Style.bar}>
+          <h2>
+            {t('flowTargets')}{' '}
+            <span className={Style.count}>
+              {devices.length} / {keys.length}
+            </span>
+          </h2>
+          {keys.length > 1 && (
+            <button
+              type="button"
+              data-action="flow-select"
+              disabled={busy}
+              onClick={() => setSelected(all ? [] : keys.slice(0, maxDevices))}
+            >
+              {all
+                ? t('flowDeselect')
+                : keys.length > maxDevices
+                ? t('flowSelectFirst', { count: maxDevices })
+                : t('flowSelectAll')}
+            </button>
+          )}
+          {recording ? (
+            <>
+              <button
+                type="button"
+                disabled={pending}
+                data-action="flow-discard"
+                onClick={() => void finish(true)}
+              >
+                {t('flowDiscard')}
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                data-action="flow-finish"
+                className={Style.primary}
+                onClick={() => void finish()}
+              >
+                {t('flowStop')}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              data-action="flow-record"
+              disabled={!canRecord}
+              onClick={() => void record()}
+            >
+              <span className={Style.dot} aria-hidden="true" />
+              {t('flowStart')}
+            </button>
+          )}
+        </div>
+        {!!keys.length && (
+          <div className={Style.devices}>
+            {ready.map((target) => {
+              const key = target.key
+              const selected = devices.includes(key)
+              return (
+                <label key={key} data-selected={selected} title={key}>
+                  <input
+                    type="checkbox"
+                    data-flow-device={key}
+                    checked={selected}
+                    disabled={busy || (!selected && devices.length >= maxDevices)}
+                    onChange={() =>
+                      setSelected(selected ? devices.filter((d) => d !== key) : [...devices, key])
+                    }
+                  />
+                  <span>{name(key)}</span>
+                </label>
+              )
+            })}
+          </div>
+        )}
+        {recording ? (
+          <div className={Style.recording} role="status">
+            <strong>
+              {t('flowRecording', {
+                name: name(recording.device),
+                count: recording.count,
+              })}
+            </strong>
+            <p>{t(recording.stopped ? 'flowStopped' : 'flowRecordingHint')}</p>
+          </div>
+        ) : (
+          <p>{t(keys.length ? 'flowChoose' : 'flowNoTargets')}</p>
+        )}
+      </section>
+      {!!notice && <p role="status">{notice}</p>}
+      {!!error && <p role="alert">{error}</p>}
+      <fieldset disabled={busy} className={Style.editor}>
+        <div className={Style.bar}>
+          <h2>
+            {t('flowSteps')} <span className={Style.count}>{steps.length}</span>
+          </h2>
+          {undo && !editing && (
+            <button type="button" data-action="flow-undo" onClick={() => change(undo)}>
+              {t('flowUndo')}
+            </button>
+          )}
+          {!!steps.length && !editing && (
+            <button type="button" data-action="flow-clear" onClick={() => change([])}>
+              {t('flowClear')}
+            </button>
+          )}
+          <button
+            type="button"
+            data-action="flow-library"
+            disabled={editing}
+            aria-pressed={panel === 'library'}
+            onClick={() => setPanel(panel === 'library' ? undefined : 'library')}
+          >
+            {t('flowLibrary')}
+          </button>
+          <button
+            type="button"
+            data-action="flow-json"
+            aria-pressed={editing}
+            onClick={() => setPanel(editing ? undefined : 'json')}
+          >
+            {t('flowRaw')}
+          </button>
+        </div>
+        {panel === 'library' && <WorkflowLibrary script={script} change={change} />}
+        {editing ? (
+          <WorkflowJson script={script} change={change} close={() => setPanel(undefined)} />
+        ) : (
+          <WorkflowSteps steps={steps} change={change} />
+        )}
+        {!editing && !!names.length && !running && (
+          <div className={Style.variables}>
+            <h3>{t('flowVariables')}</h3>
+            <p>{t('flowVariablesHint')}</p>
+            {names.map((key) => (
+              <label key={key}>
+                {key}
+                <input
+                  autoComplete="new-password"
+                  type="password"
+                  data-variable={key}
+                  maxLength={16384}
+                  value={Object.hasOwn(values, key) ? values[key] : ''}
+                  onChange={(e) => setValues({ ...values, [key]: e.currentTarget.value })}
+                />
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
+      <div ref={runArea} className={Style.execution}>
+        <div className={Style.bar}>
+          <label>
+            {t('flowParallel')}
+            <select
+              disabled={busy}
+              data-flow="parallelism"
+              value={parallelism}
+              onChange={(e) => setParallelism(Number(e.currentTarget.value))}
+            >
+              {Array.from({ length: maxParallel }, (_, i) => (
+                <option key={i + 1} value={i + 1}>
+                  {i + 1}
+                </option>
+              ))}
+            </select>
+          </label>
+          {running ? (
+            <button
+              type="button"
+              data-action="flow-cancel"
+              className={Style.danger}
+              disabled={running.cancelling}
+              onClick={() => void cancel()}
+            >
+              {t(running.cancelling ? 'flowCancelling' : 'flowCancel')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-action="flow-run"
+              className={Style.primary}
+              disabled={!canRun}
+              onClick={() => void run()}
+            >
+              <span className="icon-play" aria-hidden="true" />
+              {t('flowRun')}
+            </button>
+          )}
+        </div>
+        {running && (
+          <section role="status" className={Style.progress}>
+            <strong>{t('flowRunning')}</strong>
+            {running.progress.map(({ device, completed }) => (
+              <div key={device}>
+                <span>{name(device)}</span>
+                <progress max={running.steps} value={completed} />
+                {completed} / {running.steps}
+              </div>
+            ))}
+          </section>
+        )}
+        {report && <WorkflowResults report={report} name={name} />}
+      </div>
+    </div>
+  )
+})

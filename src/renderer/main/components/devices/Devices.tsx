@@ -5,6 +5,7 @@ import type { ITarget, MirrorLayout, MirrorSession } from 'common/types'
 import store from '../../store'
 import Style from './Devices.module.scss'
 import DeviceIcon from './DeviceIcon'
+import AutomationPanel from './AutomationPanel'
 
 const retryable = (session: MirrorSession) => ['error', 'disconnected'].includes(session.state)
 const ready = (device: ITarget) => device.transport !== 'receiver' && device.state === 'ready'
@@ -30,6 +31,9 @@ function deviceStatus(device: ITarget) {
 }
 
 export default observer(function Devices() {
+  const [editor, setEditor] = useState<{ visible: boolean; initial: string[] }>()
+  const automation = !!editor?.visible
+  const [workflowBusy, setWorkflowBusy] = useState(false)
   const [sessions, setSessions] = useState<MirrorSession[]>([])
   const [selected, setSelected] = useState<string[]>([])
   const [failures, setFailures] = useState<string[]>([])
@@ -128,17 +132,28 @@ export default observer(function Devices() {
     targetNotConnected: t('targetNotConnected'), plusFocusFailed: t('plusFocusFailed'),
     plusStopFailed: t('plusStopFailed'), plusLayoutFailed: t('plusLayoutFailed'), targetRefreshFailed: t('targetRefreshFailed'),
   }
-  return <div className={Style.page} data-mirror-workspace>
+  return <div className={Style.page} data-mirror-workspace data-automation-open={automation}>
     <header className={Style.heading}>
-      <div><h1>{t('plusDevices')}</h1><p>{t('plusDevicesHint')}</p></div>
-      <button type="button" className={Style.quiet} data-action="refresh-devices" disabled={!!busy}
+      <div><h1>{t(automation ? 'flowHeading' : 'plusDevices')}</h1><p>{t(automation ? 'flowHint' : 'plusDevicesHint')}</p></div>
+      <div className={Style.rowActions}>
+      <button type="button" data-action="automation" aria-pressed={automation} disabled={!!busy || workflowBusy}
+        onClick={() => setEditor(editor?.visible ? { ...editor, visible: false } : { visible: true, initial: selection })}>
+        {t(automation ? 'flowDevices' : 'flowTitle')}
+      </button>
+      <button type="button" className={Style.quiet} data-action="refresh-devices" disabled={!!busy || workflowBusy}
         onClick={() => void run('refresh', 'targetRefreshFailed', async () => { await store.refreshTargets() })}>
         <span className="icon-refresh" aria-hidden="true" />{t(busy === 'refresh' ? 'workspaceRefreshing' : 'refresh')}
       </button>
+      </div>
     </header>
     {!!store.discoveryErrors.length && <p className={Style.notice} role="status">{t('plusDiscoveryWarning', { backends: store.discoveryErrors.join(', ') })}</p>}
     {store.targetsError && <p className={Style.notice} role="alert">{t('targetRefreshFailed')}</p>}
     {error && <p className={Style.notice} role="alert">{errorMessages[error]}</p>}
+    {editor && <div hidden={!automation}>
+      <AutomationPanel active={automation && activePanel} targets={store.targets} initial={editor.initial}
+        sessions={sessions} setBusy={setWorkflowBusy} />
+    </div>}
+    {!automation && <>
     <section aria-labelledby="available-devices-heading" className={Style.section}>
       <div className={Style.sectionHeading}><h2 id="available-devices-heading">{t('plusAvailableDevices')}<span className={Style.count}>{available.length}</span></h2></div>
       <div className={Style.deviceList}>
@@ -186,5 +201,6 @@ export default observer(function Devices() {
         </div>
       </div>)}
     </section>
+    </>}
   </div>
 })

@@ -176,6 +176,8 @@ CI 和手动 Build 共用 `.github/actions/platform-toolchain` 准备 JDK 17、A
 
 ## Agent 自动化入口（开发中）
 
+当前源码在「设置 → AI 与自动化」提供[内置 MCP](automation/mcp.md)的连接测试、客户端配置、工具权限和本次运行的操作记录。安装版使用自身的 Electron 可执行文件和 `app.asar/cli/mcp.cjs`。简化模式提供九个 `phone_*` 工具，自动管理投屏、编号和输入后的观察。[多设备自动化](automation/workflows.md)在「多端投屏 → 自动化」、MCP 和内置命令行之间复用声明式脚本、断言和按设备报告。完整模式和独立 CLI 继续共用本地协议。USB iPhone 的屏幕与操作仍需 WDA。
+
 `src/main/automation/` 在持有设备的 Electron 进程提供 loopback 鉴权服务；`src/cli/` 为独立 Node 客户端，不连接 USB。当前服务状态、诊断、发现、会话 lease、画布截图与 Android/Harmony 输入已实现，真实 Electron 模拟闭环通过；Android/Harmony核心点击/滑动/文字闭环已通过，11 月 16 日的本机 Codex app-server 实际 35 工具/双端PNG/Harmony XML/租约验收通过；Windows及剩余物理矩阵pending。Harmony同版本HAP覆盖/启动/停止也已补真机证据；首次/升级/清空卸载保留待验收。现有Harmony工具和MCP已完成本地候选，见[验收交接](automation/acceptance.md)。`npm run build:cli` 输出 `dist/cli`；完整 build 同时生成客户端包。显式 `SCRCPY_PLUS_PROFILE` 在单实例锁和 store 初始化前生效。协议、使用方法与验证边界见[自动化指南](automation/README.md)和[维护记录](../maintenance/agent-automation.md)。
 
 自动化最新验证源码 `1f48fbd`：应用1094pass/2skip、Licia各606/4、lint/fullbuild/包检查/Electron模拟通过；实际Codex app-server及双真机结果见[续验记录](../maintenance/agent-automation-android-codex-2026-11-16.md)。tsc既有诊断保留，iOS按用户要求暂缓；这些结果不回写上方历史集成阶段计数。

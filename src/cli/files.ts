@@ -36,7 +36,7 @@ async function writeOutput(bytes: Uint8Array, metadata: Record<string,unknown>, 
     throw new AutomationFault('UNAVAILABLE', 'Could not write output artifact')
   } finally { if (!retain) await fs.unlink(temporary).catch(() => {}) }
 }
-export async function readText(source: AsyncIterable<Uint8Array | string>, context: { deadline: number; signal: AbortSignal }) {
+export async function readText(source: AsyncIterable<Uint8Array | string>, context: { deadline: number; signal: AbortSignal }, maximum = 65536) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let abort: (() => void) | undefined
   let stopped = false
@@ -46,7 +46,7 @@ export async function readText(source: AsyncIterable<Uint8Array | string>, conte
       for await (const chunk of source) {
         if (stopped) throw new AutomationFault('CANCELLED', 'Text input cancelled')
         const bytes = Buffer.from(chunk); size += bytes.length
-        if (size > 65536) throw new AutomationFault('INVALID_ARGUMENT', 'Text input exceeds 64 KiB')
+        if (size > maximum) throw new AutomationFault('INVALID_ARGUMENT', 'Text input exceeds ' + maximum / 1024 + ' KiB')
         chunks.push(bytes)
       }
       try { return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)) }

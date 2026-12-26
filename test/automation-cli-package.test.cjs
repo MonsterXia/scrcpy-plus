@@ -90,7 +90,7 @@ test('built CLI package runs outside repository with no application or native de
   const { auditCliInputs, checkArchive } = await import('../script/check-cli-notices.mjs')
   const report = auditCliInputs(audit, notices)
   assert.deepEqual(Object.keys(report.dependencies).sort(), [
-    '@modelcontextprotocol/core', '@modelcontextprotocol/server', 'esbuild', 'zod',
+    '@modelcontextprotocol/core', '@modelcontextprotocol/server', '@xmldom/xmldom', 'esbuild', 'pngjs', 'zod',
   ])
   const save = 'src/main/lib/devices/deviceFileSave.ts'
   const reader = 'src/common/automation/wireReader.ts'
@@ -104,6 +104,10 @@ test('built CLI package runs outside repository with no application or native de
     'src/cli/client.ts', 'src/cli/files.ts', 'src/cli/index.ts', 'src/cli/output.ts',
     'src/cli/profile.ts', 'src/cli/start.ts', 'src/common/automation/descriptions.json',
     'src/common/automation/protocol.ts', 'src/main/automation/discovery.ts', 'src/mcp/index.ts',
+    'src/common/automation/mcp.ts', 'src/mcp/options.ts', 'src/mcp/phone.ts', 'src/mcp/phoneImage.ts',
+    'src/mcp/phoneLayout.ts', 'src/mcp/phoneSession.ts', 'src/mcp/phoneTools.ts',
+    'src/cli/workflow.ts', 'src/common/automation/recording.ts', 'src/common/automation/workflow.ts',
+    'src/mcp/phoneClient.ts', 'src/mcp/phoneSteps.ts', 'src/mcp/workflowRunner.ts', 'src/mcp/workflowTools.ts',
   ].sort())
   assert.deepEqual(report.stale, [])
   assert.deepEqual(report.missing, [], 'Unlisted MIT inputs in the current build')
@@ -217,4 +221,20 @@ test('Zod exports the standalone ISO patterns from all three JSON schemas', asyn
   assert.deepEqual(require(outfile).patterns, [
     formats.date.source, formats.time({ precision: 0 }).source, formats.datetime({ precision: 3, offset: true }).source,
   ])
+})
+
+test('embedded desktop adapter and notices must match a clean build', async t => {
+  const { checkEmbeddedMcp } = await import('../script/check-cli-notices.mjs')
+  const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'scrcpy staged mcp-'))
+  t.after(() => fs.rmSync(stage, { recursive: true, force: true }))
+  const cli = path.join(stage, 'cli')
+  execFileSync(process.execPath, ['script/build-cli.mjs', '--out', cli])
+  checkEmbeddedMcp(process.cwd(), stage)
+  for (const name of ['index.cjs', 'mcp.cjs', 'THIRD_PARTY_LICENSES.txt']) {
+    const target = path.join(cli, name)
+    const original = fs.readFileSync(target)
+    fs.appendFileSync(target, 'old')
+    assert.throws(() => checkEmbeddedMcp(process.cwd(), stage), /Stale embedded MCP file/)
+    fs.writeFileSync(target, original)
+  }
 })

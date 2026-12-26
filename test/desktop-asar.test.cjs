@@ -30,6 +30,9 @@ async function fixture(t, target = 'win32-x64') {
     LICENSE: 'desktop license',
     [notice]: 'notices\n',
     'main/index.js': 'main',
+    'cli/index.cjs': 'CLI',
+    'cli/mcp.cjs': 'MCP',
+    'cli/THIRD_PARTY_LICENSES.txt': 'MCP notices',
     'preload/index.js': 'preload',
     'renderer/index.html': 'renderer',
     [lazy]: 'dynamic',
@@ -101,7 +104,7 @@ test('ASAR rejects missing components, extra packages and build-only files', asy
 
 test('ASAR compares actual entry points, dynamic chunks, notices, licenses and external members', async t => {
   const f = await fixture(t)
-  for (const file of [notice, 'main/index.js', 'preload/index.js', lazy, 'LICENSE', nested + '/NOTICE',
+  for (const file of [notice, 'main/index.js', 'preload/index.js', 'cli/index.cjs', 'cli/mcp.cjs', 'cli/THIRD_PARTY_LICENSES.txt', lazy, 'LICENSE', nested + '/NOTICE',
     nested + '/package.json', usb + '/dist/index.js']) {
     const original = f.files[file]
     f.files[file] = file.endsWith('package.json') ? '{"name":"@sample/helper","version":"3.0.0"}' : 'changed'

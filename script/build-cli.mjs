@@ -75,12 +75,12 @@ for (const [entry, output] of [['src/cli/index.ts', 'index.cjs'], ['src/mcp/inde
     }
     if (notices.has(match[1])) continue
     const [, location, name] = match
-    if (!['@modelcontextprotocol/server', '@modelcontextprotocol/core', 'zod'].includes(name))
+    if (!['@modelcontextprotocol/server', '@modelcontextprotocol/core', 'zod', '@xmldom/xmldom', 'pngjs'].includes(name))
       throw new Error('Review third-party notices for new CLI bundle dependency: ' + name)
     const base = path.resolve(root, location)
     const dependency = JSON.parse(await fs.readFile(path.join(base, 'package.json'), 'utf8'))
     let notice = name + ' ' + dependency.version + '\n' + await fs.readFile(path.join(base, 'LICENSE'), 'utf8')
-    if (name !== '@modelcontextprotocol/core') {
+    if (name === '@modelcontextprotocol/server' || name === 'zod') {
       // These published modules contain code with its own source and attribution.
       const prefix = name === 'zod' ? 'zod' : 'mcp-server'
       const nested = prefix + '-' + dependency.version + '.txt'

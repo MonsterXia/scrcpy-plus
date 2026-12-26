@@ -8,11 +8,13 @@ import type { AutomationResult } from '../common/automation/protocol'
 import { callAutomation, resolveClientId } from './client'
 import { formatResult } from './output'
 import { startService } from './start'
+import { workflowCommand, workflowHelp } from './workflow'
 
 export interface CliIo { stdin?: AsyncIterable<Uint8Array | string>; stdout(data: string | Uint8Array): void; stderr(text: string): void; signal: AbortSignal }
 const artifactCommands = new Set(['mirrors.capture', 'screen.snapshot', 'logs.capture', 'layout.dump', 'webviews.dom'])
 const outputCommands = new Set(['screen.capture', ...artifactCommands])
 function help(operation?: string) {
+  if (operation === 'workflow.run' || operation === 'workflow.validate') return workflowHelp()
   if (operation && operations[operation]) {
     const definition=operations[operation]
     const lines=Object.entries(definition.parameters).map(([name,rule])=>{
@@ -25,23 +27,25 @@ function help(operation?: string) {
     if (operation==='shell.run') lines.push('  --command-file <path> or --command-stdin replaces --command')
     return `${operation.replace('.',' ')}: ${definition.description}\n${lines.join('\n')}\nOptions: --json --profile <absolute-path> --client <name> --timeout-ms <1..600000>\n`
   }
-  return `Scrcpy Plus automation (protocol v1)\n\nCommands:\n  service start --app <absolute-executable> [--app-arg <argument>]\n  ${Object.keys(operations).map(name => name.replace('.', ' ')).join('\n  ')}\n\nOptions: --json --profile <absolute-path> --client <name> --timeout-ms <1..600000>\nDevice capabilities requires --device <key>. service start defaults to 60000 ms.\nOther commands require a running app; --help and schema work offline.\n`
+  return `Scrcpy Plus automation (protocol v1)\n\nCommands:\n  workflow validate --file <script.json|->\n  workflow run --file <script.json> --device <key> [--device <key> ...]\n  service start --app <absolute-executable> [--app-arg <argument>]\n  ${Object.keys(operations).map(name => name.replace('.', ' ')).join('\n  ')}\n\nOptions: --json --profile <absolute-path> --client <name> --timeout-ms <1..600000>\nDevice capabilities requires --device <key>. service start defaults to 60000 ms.\nOther commands require a running app; --help, schema and workflow validate work offline.\n`
 }
 function parseArgs(argv: string[]) {
   const flags: Record<string, string | boolean> = Object.create(null), appArgs: string[] = [], words: string[] = []
-  const booleans = new Set(['json','help','overwrite','text-stdin','command-stdin', ...Object.values(operations).flatMap(op => Object.entries(op.parameters).filter(([,rule]) => rule.type === 'boolean').map(([key]) => key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())))])
+  const devices: string[] = []
+  const booleans = new Set(['variables-stdin','json','help','overwrite','text-stdin','command-stdin', ...Object.values(operations).flatMap(op => Object.entries(op.parameters).filter(([,rule]) => rule.type === 'boolean').map(([key]) => key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())))])
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (!arg.startsWith('--')) { words.push(arg); continue }
     const separator = arg.indexOf('=')
     const key = separator < 0 ? arg.slice(2) : arg.slice(2, separator)
-    if (Object.hasOwn(flags, key) && key !== 'app-arg') throw new AutomationFault('INVALID_ARGUMENT', `Duplicate option: --${key}`)
+    if (Object.hasOwn(flags, key) && key !== 'app-arg' && key !== 'device') throw new AutomationFault('INVALID_ARGUMENT', `Duplicate option: --${key}`)
     if (booleans.has(key)) {
       if (separator >= 0) throw new AutomationFault('INVALID_ARGUMENT', `Unexpected value: --${key}`)
       flags[key] = true
     } else {
       const value = separator < 0 ? argv[++i] : arg.slice(separator + 1)
       if (value === undefined || (separator < 0 && key !== 'app-arg' && value.startsWith('--'))) throw new AutomationFault('INVALID_ARGUMENT', `Missing value: --${key}`)
+      if (key === 'device') devices.push(value)
       if (key === 'app-arg') appArgs.push(value); else flags[key] = value
     }
   }
@@ -50,9 +54,20 @@ function parseArgs(argv: string[]) {
     return { help: true as const }
   }
   const operation = words.join('.')
-  if (operation !== 'service.start' && !Object.hasOwn(operations, operation)) throw new AutomationFault('INVALID_ARGUMENT', 'Unknown command; use --help')
+  const workflow = operation === 'workflow.run' || operation === 'workflow.validate'
+  if (devices.length > 1 && operation !== 'workflow.run') throw new AutomationFault('INVALID_ARGUMENT', 'Duplicate option: --device')
+  if (!workflow && operation !== 'service.start' && !Object.hasOwn(operations, operation)) throw new AutomationFault('INVALID_ARGUMENT', 'Unknown command; use --help')
   const schema = operations[operation]
   const allowed = new Set(['json','help','profile','client','timeout-ms', ...Object.keys(schema?.parameters || {}).map(key => key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()))])
+  if (workflow) {
+    allowed.delete('client')
+    allowed.add('file')
+    if (operation === 'workflow.run') {
+      allowed.add('device')
+      allowed.add('parallelism')
+      allowed.add('variables-stdin')
+    }
+  }
   if (operation === 'service.start') { allowed.add('app'); allowed.add('app-arg') }
   if (outputCommands.has(operation)) { allowed.add('output'); allowed.add('overwrite') }
   if (operation === 'input.text') { allowed.add('text-file'); allowed.add('text-stdin') }
@@ -73,11 +88,15 @@ function parseArgs(argv: string[]) {
     throw new AutomationFault('INVALID_ARGUMENT', 'PNG stdout cannot be combined with --json or --overwrite')
   if (!flags.help && operation === 'input.text' && ['text','text-file','text-stdin'].filter(key => flags[key] !== undefined).length !== 1) throw new AutomationFault('INVALID_ARGUMENT', 'Choose exactly one of --text, --text-file or --text-stdin')
   if (!flags.help && operation === 'shell.run' && ['command','command-file','command-stdin'].filter(key => flags[key] !== undefined).length !== 1) throw new AutomationFault('INVALID_ARGUMENT', 'Choose exactly one of --command, --command-file or --command-stdin')
-  const timeoutMs = flags['timeout-ms'] === undefined ? operation === 'service.start' ? 60000 : schema?.timeoutMs ?? 30000 : Number(flags['timeout-ms'])
+  const timeoutMs = flags['timeout-ms'] === undefined ? workflow ? 600000 : operation === 'service.start' ? 60000 : schema?.timeoutMs ?? 30000 : Number(flags['timeout-ms'])
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600000) throw new AutomationFault('INVALID_ARGUMENT', 'Invalid timeout-ms')
   const profilePath = flags.profile === undefined ? defaultProfile() : String(flags.profile)
   if (!path.isAbsolute(profilePath)) throw new AutomationFault('INVALID_ARGUMENT', 'Profile path must be absolute')
-  return { help: Boolean(flags.help), operation, params, timeoutMs, profilePath, client: String(flags.client ?? 'default'), app: typeof flags.app === 'string' ? flags.app : undefined, appArgs, output: flags.output as string | undefined, overwrite: flags.overwrite === true, textFile: flags[operation === 'shell.run' ? 'command-file' : 'text-file'] as string | undefined, textStdin: flags[operation === 'shell.run' ? 'command-stdin' : 'text-stdin'] === true }
+  const batch = workflow ? {
+    devices, file: String(flags.file ?? ''), bindings: flags['variables-stdin'] === true,
+    parallelism: flags.parallelism === undefined ? undefined : Number(flags.parallelism),
+  } : undefined
+  return { help: Boolean(flags.help), batch, operation, params, timeoutMs, profilePath, client: String(flags.client ?? 'default'), app: typeof flags.app === 'string' ? flags.app : undefined, appArgs, output: flags.output as string | undefined, overwrite: flags.overwrite === true, textFile: flags[operation === 'shell.run' ? 'command-file' : 'text-file'] as string | undefined, textStdin: flags[operation === 'shell.run' ? 'command-stdin' : 'text-stdin'] === true }
 }
 export async function runCli(argv: string[], io: CliIo): Promise<number> {
   // Passthrough arguments can have exactly the same spelling as a CLI flag.
@@ -92,6 +111,12 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     const args = parseArgs(argv)
     if (args.help) { io.stdout(help(args.operation)); return 0 }
     const deadline = Date.now() + args.timeoutMs!
+    if (args.batch) {
+      const { result, code } = await workflowCommand(requestId, args.operation === 'workflow.validate', args.batch,
+        { profilePath: args.profilePath!, deadline, signal: io.signal, stdin: io.stdin })
+      io.stdout(formatResult(result, json))
+      return code
+    }
     if (['input.text','shell.run'].includes(args.operation!) && (args.textFile !== undefined || args.textStdin)) {
       const stream = args.textFile === undefined ? io.stdin : createReadStream(args.textFile)
       if (!stream) throw new AutomationFault('INVALID_ARGUMENT', 'stdin is unavailable')

@@ -1,7 +1,7 @@
 import { listShellDirectory } from './directoryListing'
 import { withAndroidAdb, getAndroidOverview, installAndroidApk } from '../../lib/devices/android'
 import {
-  androidGetBundles, androidGetBundleInfos, androidGetProcesses, androidStartBundle, androidStopBundle,
+  androidGetBundles, androidGetBundleCatalog, androidGetBundleInfos, androidGetProcesses, androidStartBundle, androidStopBundle,
   androidUninstallBundle, androidCleanBundleData, androidCleanBundleCache, AndroidCacheUnsupportedError, packageArgument, isActivity,
 } from '../../lib/devices/androidApps'
 import { androidDumpLayout, androidGetTopBundle, captureAndroidPng } from '../../lib/devices/androidInspection'
@@ -53,7 +53,25 @@ function appAction(action: typeof androidStopBundle): TargetOperation {
 
 export const androidTools: TargetTools = {
   'overview.get': (_p, c, target) => waitForRead(c, () => getAndroidOverview(target)),
-  'apps.list': (p, c, target) => waitForRead(c, () => androidGetBundles(target.key, p.userOnly !== true, expectedUser(p))),
+  'apps.list': (p, c, target) => waitForRead(c, async () => {
+    if (typeof p.matchLabel !== 'string' && !p.withAndroidUser) {
+      return androidGetBundles(target.key, p.userOnly !== true, expectedUser(p))
+    }
+    const { names, scope } = await androidGetBundleCatalog(target.key, p.userOnly !== true, expectedUser(p))
+    checkContext(c)
+    const result = (bundles: string[]) => p.withAndroidUser
+      ? { bundles, androidUserId: Number(scope.androidUserId) } : bundles
+    if (typeof p.matchLabel !== 'string') return result(names)
+    const label = p.matchLabel.trim().toLowerCase()
+    const matches: string[] = []
+    // Drop icons after each batch. Pin metadata reads to the enumerated user.
+    for (let index = 0; index < names.length; index += 64) {
+      checkContext(c)
+      const apps = await androidGetBundleInfos(target.key, names.slice(index, index + 64), c.signal, scope.androidUserId)
+      for (const app of apps) if (app.label.trim().toLowerCase() === label) matches.push(app.bundleName)
+    }
+    return result(matches)
+  }),
   'apps.info': async (p, c, target) => {
     const reader = new AbortController()
     const signal = AbortSignal.any([c.signal, reader.signal])
@@ -94,8 +112,17 @@ export const androidTools: TargetTools = {
       }))),
   'logs.capture': (p, c, target) => waitForRead(c, () => withAndroidAdb(target.key, adb =>
     captureLogcat(adb, Number(p.durationMs ?? 5000), Number(p.maxBytes ?? 1048576), c))),
-  'layout.dump': async (_p, c, target) => workspaceArtifact('application/xml',
-    Buffer.from(await waitForRead(c, () => androidDumpLayout(target.key, MAX_REQUEST_BYTES, c.signal)))),
+  'layout.dump': async (p, c, target) => waitForRead(c, async () => {
+    const xml = Buffer.from(await androidDumpLayout(target.key, MAX_REQUEST_BYTES, c.signal))
+    if (!p.withDisplay) return workspaceArtifact('application/xml', xml)
+    checkContext(c)
+    const output = await withAndroidAdb(target.key, adb =>
+      readAndroidShellOutput(adb, 'wm size', 4096, c.deadline - Date.now(), c.signal), c.signal)
+    // UI Automator can omit status/navigation bars. Use the active override if present.
+    const size = [...output.toString().matchAll(/(?:Physical|Override) size:\s*(\d+)x(\d+)/g)].at(-1)
+    if (!size) throw new AutomationFault('UNAVAILABLE', 'Android display size is unavailable')
+    return workspaceArtifact('application/xml', xml, { width: Number(size[1]), height: Number(size[2]) })
+  }),
   'screen.snapshot': async (_p, c, target) => workspaceArtifact('image/png',
     await waitForRead(c, () => captureAndroidPng(target.key, MAX_IMAGE_BYTES, c.signal))),
   ...androidWebTools,

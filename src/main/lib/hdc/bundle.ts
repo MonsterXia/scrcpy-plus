@@ -5,7 +5,7 @@ import { handleEvent } from 'share/main/lib/util'
 import { bindHdcRoute, shell } from './base'
 import { getBundles } from './bundleList'
 import { isHarmonyBundleName } from './bundleName'
-import { parseForegroundBundle } from './foregroundBundle'
+import { readForegroundBundle } from './foregroundBundle'
 import { getOnlineBundleInfo } from './onlineBundleInfo'
 import log from 'share/common/log'
 import { sendAll } from 'share/main/lib/window'
@@ -276,7 +276,9 @@ export async function uninstallBundle(
 }
 
 export const getTopBundle = async (connectKey: string, context?: DeviceOperationContext) => {
-  return parseForegroundBundle(await shell(connectKey, 'aa dump -a', context))
+  return readForegroundBundle(context
+    ? command => shell(connectKey, command, context)
+    : bindHdcRoute(connectKey).shell)
 }
 
 export function init(c: DeviceClient) {

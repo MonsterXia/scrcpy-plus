@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
+import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
+import type { IpcMcpSetup, IpcMcpTest } from 'common/automation/mcp'
 import type { FrameResponse, FrameState } from 'common/automation/frames'
 import type { IpcIosSetup } from 'common/iosProvisioning'
 import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot, IpcSaveIosWdaScreenshot } from 'common/iosWdaTools'
@@ -23,6 +25,9 @@ const named = bindNamed({
   getMainStore: invoke<IpcGetStore>,
   setMainStore: invoke<IpcSetStore>,
   getSettingsStore: invoke<IpcGetStore>,
+  mcpSetup: invoke<IpcMcpSetup>,
+  testMcp: invoke<IpcMcpTest>,
+  phoneWorkflow: invoke<IpcPhoneWorkflow>,
   setSettingsStore: invoke<IpcSetStore>,
   getScreencastStore: invoke<IpcGetStore>,
   setScreencastStore: invoke<IpcSetStore>,

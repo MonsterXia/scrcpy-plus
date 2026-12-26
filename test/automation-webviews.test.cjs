@@ -269,12 +269,16 @@ test('Android reads the validated page over direct ADB streams and closes each s
 function harmonyForegroundFixture() {
   let dump = ''
   const calls = []
+  async function readShell(...args) {
+    calls.push(args)
+    return dump
+  }
   const { getTopBundle } = load('src/main/lib/hdc/bundle.ts', {
     'share/common/log': () => ({}), 'share/main/lib/util': {}, 'share/main/lib/window': {},
-    './onlineBundleInfo': {}, './base': { shell: async (...args) => {
-      calls.push(args)
-      return dump
-    } },
+    './onlineBundleInfo': {}, './base': {
+      bindHdcRoute: key => ({ shell: command => readShell(key, command) }),
+      shell: readShell,
+    },
   })
   return {
     calls,

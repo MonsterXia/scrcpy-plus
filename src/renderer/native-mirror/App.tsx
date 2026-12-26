@@ -123,7 +123,7 @@ export default observer(function App() {
           frames.presented(rotation)
           if (androidInput && touching.current && touchEpoch.current !== geometryEpoch) {
             touching.current = false; pointer.current = null
-            void main.nativeMirrorInput({ type: 'touch', action: 'up', ...lastPoint.current }).catch(() => {})
+            void main.nativeMirrorInput({ type: 'touch', action: 'cancel', ...lastPoint.current }).catch(() => {})
           }
           if (!painted && Number.isSafeInteger(frame.timestamp)) {
             painted = true
@@ -223,7 +223,7 @@ export default observer(function App() {
       if (touching.current) {
         touching.current = false; pointer.current = null
         if (usbInput) inputFlow.current?.send({ type: 'touch', action: 'cancel', ...lastPoint.current })
-        else void main.nativeMirrorInput({ type: 'touch', action: 'up', ...lastPoint.current }).catch(() => {})
+        else void main.nativeMirrorInput({ type: 'touch', action: 'cancel', ...lastPoint.current }).catch(() => {})
       }
     }
     window.addEventListener('blur', release)
@@ -262,7 +262,7 @@ export default observer(function App() {
       send({ type: 'touch', action: 'move', ...end })
     }
     lastPoint.current = end
-    send({ type: 'touch', action: iosUsb && event.type !== 'pointerup' ? 'cancel' : 'up', ...lastPoint.current })
+    send({ type: 'touch', action: event.type === 'pointerup' ? 'up' : 'cancel', ...lastPoint.current })
   }
   const failed = status === 'error' || status === 'disconnected'
   const setup = status === 'error' && connectionIssue === 'ios-wda' && !presented.current

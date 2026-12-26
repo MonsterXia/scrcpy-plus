@@ -14,6 +14,8 @@ description: Use when analyzing, developing, debugging, reviewing, or building t
 | 要处理的内容 | 优先入口 |
 | --- | --- |
 | 启动、窗口与生命周期 | `src/main/index.ts`、`src/main/window/` |
+| 多设备自动化、录制与回放 | [工作流说明](../../../docs/scrcpy-plus/automation/workflows.md)、`src/common/automation/workflow.ts`、`src/mcp/workflowRunner.ts`、`src/main/automation/{desktopWorkflow,mirrorRecording}.ts`、`src/renderer/main/components/devices/AutomationPanel.tsx` |
+| AI 与自动化、MCP、编号截图 | [自动化架构](references/architecture.md#agent-自动化服务与-cli)、`src/mcp/`、`src/main/automation/`、`src/renderer/main/components/settings/McpSettings.tsx` |
 | IPC 参数和桥接 API | `src/common/types.ts`、`src/preload/main.ts` |
 | 跨平台设备发现、Android 与 iOS 投屏 | `src/main/lib/devices/`、`src/main/window/nativeMirror.ts`、`src/renderer/native-mirror/` |
 | HarmonyOS 设备连接、HDC 能力 | `src/main/lib/hdc.ts`、`src/main/lib/hdc/` |

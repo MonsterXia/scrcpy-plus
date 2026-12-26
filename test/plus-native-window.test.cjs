@@ -25,7 +25,9 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
         require: id => Object.hasOwn(mocks, id) ? mocks[id] : require(id) })
     return module.exports
   }
+  const recording = loadAutomation('src/main/automation/mirrorRecording.ts')
   const api = load('src/main/window/nativeMirror.ts', {
+    '../automation/mirrorRecording': recording,
     '../lib/updateQuit': load('src/main/lib/updateQuit.ts', {}),
     './mirrorTitle': load('src/main/window/mirrorTitle.ts', {}),
     '../lib/ios-provisioning/manager': require('./helpers/load-ios.cjs')('src/main/lib/ios-provisioning/manager.ts'),
@@ -57,7 +59,7 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
     const sender = window.mirrorView.webContents
     return handlers.get(name)({ sender, senderFrame: sender.mainFrame }, ...args)
   })
-  return { ...api, handlers, windows, backends, invoke, Android }
+  return { ...api, handlers, windows, backends, invoke, Android, recorder: recording.mirrorRecording }
 }
 const target = (id = 'a') => ({ key: `android:${id}`, connectionId: id, name: 'Same model', platform: 'android' })
 
@@ -568,7 +570,7 @@ test('iPhone reconnect and a reversed video turn require a fresh painted keyfram
   let attachment
   f.nativeMirrors.setAutomationHooks(source => {
     attachment = source
-    return { state() {}, closed() {}, input: (_phase, run) => run() }
+    return { state() {}, closed() {}, automaticVideo: run => run(), input: (_phase, run) => run() }
   })
   t.after(() => f.nativeMirrors.dispose())
   await f.nativeMirrors.start(usbIphone('01234567'))
@@ -606,7 +608,7 @@ test('a mixed iPhone capture retires GUI input still waiting in the shared devic
   const f = fixture(), entered = Promise.withResolvers(), resume = Promise.withResolvers()
   let hold = false
   f.nativeMirrors.setAutomationHooks(() => ({
-    state() {}, closed() {},
+    state() {}, closed() {}, automaticVideo: run => run(),
     async input(_phase, run) {
       if (hold) { entered.resolve(); await resume.promise }
       return run()
@@ -678,9 +680,36 @@ test('closing a USB window while absent prevents discovery from resurrecting it'
  await f.nativeMirrors.dispose()
 })
 
+test('iPhone automatic video startup and decoder fallback keep a workflow active until manual takeover', async t => {
+  const f = fixture()
+  const phone = { ...usbIphone('01234567'), state: 'ready' }
+  const { AutomationController } = loadAutomation('src/main/automation/controller.ts')
+  const controller = new AutomationController({
+    instanceId: 'ios-workflow', ipc: { handle: (name, handler) => f.handlers.set(name, handler) },
+    discover: async () => ({ targets: [phone], errors: [] }),
+    open: (device, gui) => f.nativeMirrors.start(device, gui),
+  })
+  f.nativeMirrors.setAutomationHooks(controller.attach)
+  t.after(() => f.nativeMirrors.dispose())
+  const clientId = 'phone.workflow.00000000-0000-4000-8000-000000000001'
+  const context = { clientId, signal: new AbortController().signal, deadline: Date.now() + 5000 }
+  const { leaseId } = await controller.start(phone.key, context)
+  const win = f.windows[0]
+  const requireOwner = () => controller.sessions.assertInputOwner(phone.key, clientId)
+  await f.invoke('nativeMirrorOpen', win)
+  assert.equal(f.backends[0].videoEnabled, true)
+  assert.equal(requireOwner().aborted, false)
+  await f.invoke('nativeMirrorVideo', win, false, 'decode-error')
+  assert.equal(requireOwner().aborted, false)
+  await f.invoke('nativeMirrorVideo', win, true)
+  assert.throws(requireOwner, { code: 'CANCELLED' })
+  await controller.sessions.releaseLease(leaseId, context)
+  assert.equal(controller.sessions.hasLeases(), false)
+})
+
 test('USB iPhone opens video by default through the shared queue and does not start it twice',async()=>{
  const f=fixture();let queued=0
- f.nativeMirrors.setAutomationHooks(()=>({state(){},closed(){},input:async(phase,run)=>{queued++;return run()}}))
+ f.nativeMirrors.setAutomationHooks(()=>({state(){},closed(){},automaticVideo:async run=>{queued++;return run()}}))
  await f.nativeMirrors.start(usbIphone('01234567'));const win=f.windows[0]
  await f.invoke('nativeMirrorOpen',win);await f.invoke('nativeMirrorOpen',win)
  assert.equal(f.backends[0].videoEnabled,true);assert.equal(queued,1)
@@ -1013,4 +1042,41 @@ test('late authorization prepares the bound Runner before retrying retained clea
  assert.equal(f.nativeMirrors.list()[0].state,'running')
  assert.equal(f.nativeMirrors.list()[0].videoMode,'screenshot')
  await f.nativeMirrors.dispose()
+})
+
+test('mirror recording only includes confirmed GUI events on the chosen phone and hides typed content', async () => {
+  const f = fixture()
+  for (const name of ['a','b']) {
+    await f.nativeMirrors.start(target(name))
+    await f.invoke('nativeMirrorOpen', f.windows.at(-1))
+  }
+  const display={width:240,height:400,rotation:0,geometryEpoch:1}
+  const send=(input, index=0)=>f.invoke('nativeMirrorInput', f.windows[index], {display,...input})
+  const touch=(action,x=.2,y=.4)=>send({type:'touch',action,x,y})
+  f.recorder.start(target().key)
+  await send({type:'key',keyCode:3},1)
+  await touch('down')
+  await touch('cancel')
+  await touch('down')
+  await touch('up')
+  await send({type:'text',text:'PRIVATE'})
+  await send({type:'text',text:'DATA'})
+  await send({type:'key',keyCode:66})
+  await touch('down')
+  await touch('move',.3,.5)
+  await touch('up',.9,.7)
+  await send({type:'scroll',x:.4,y:.7,dx:0,dy:-.5})
+  await send({type:'key',keyCode:4})
+  await send({type:'key',keyCode:26})
+  f.backends[0].input=async()=>{throw Error('Rejected')}
+  await assert.rejects(send({type:'key',keyCode:3}),/Rejected/)
+  const { script, skipped }=f.recorder.finish()
+  assert.equal(skipped,2)
+  assert.deepEqual(script.steps.map(s=>s.action),['tap','type','key','swipe','scroll','back'])
+  assert.equal(script.steps[0].orientation,'portrait')
+  assert.equal(script.steps[1].variable,'input1')
+  assert.equal(script.steps[2].key,'enter')
+  assert.equal(script.steps[3].toX,.9)
+  assert.doesNotMatch(JSON.stringify(script),/PRIVATE|DATA|android:/)
+  await f.nativeMirrors.dispose()
 })

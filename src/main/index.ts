@@ -7,6 +7,7 @@ import log from 'share/common/log'
 import { getUserDataPath } from 'share/main/lib/util'
 import { getWin } from 'share/main/lib/window'
 import { init as initTerminal } from 'share/main/window/terminal'
+import { initMcpDesktop } from './automation/mcpDesktop'
 import { attachAutomationLifecycle } from './automation/lifecycle'
 import { createAutomationRuntime } from './automation/runtime'
 import { startAutomationServer } from './automation/server'
@@ -44,6 +45,7 @@ app.on('ready', () => {
   showWin()
   const webContents = getWin('main')?.webContents
   if (!webContents) throw new Error('Main window unavailable after startup')
+  initMcpDesktop(webContents, instanceId, runtime.activity, runtime.controller.sessions)
   initHarmonyToolDocument(webContents)
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)
   const disposeDeviceFiles = initDeviceFiles(webContents, devices.getCurrentDevice)

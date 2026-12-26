@@ -26,7 +26,7 @@ function boot() {
   const feature = process.env.PLUS_VERIFY_FEATURE
   assert.equal(process.env.SCRCPY_PLUS_PROFILE, path.join(app.getAppPath(), 'profile'))
   assert.ok(feature && Number(process.env.OHOS_HDC_SERVER_PORT) > 0)
-  const inventory = ['overview', 'mirrors'].includes(feature) ? targets : []
+  const inventory = ['overview', 'mirrors', 'workflows'].includes(feature) ? targets : []
   const audit = { discoveries: 0, details: [], commands: [] }
   globalThis.verification = audit
   const handlers = {
@@ -63,8 +63,18 @@ function boot() {
       },
     })
   }
+  let deviceRequest
+  if (feature === 'workflows') {
+    const mock = require(path.join(app.getAppPath(), 'workflow.cjs')).simulate(inventory, audit, app.getAppPath())
+    deviceRequest = mock.deviceRequest
+    Object.assign(handlers, mock)
+  }
   const register = ipcMain.handle.bind(ipcMain)
-  ipcMain.handle = (channel, fn) => register(channel, Object.hasOwn(handlers, channel) ? handlers[channel] : fn)
+  ipcMain.handle = (channel, fn) => {
+    if (channel === 'phoneWorkflow' && deviceRequest)
+      return register(channel, (e, value) => deviceRequest(fn, e, value))
+    return register(channel, Object.hasOwn(handlers, channel) ? handlers[channel] : fn)
+  }
   // The production 60 s renewal timer calls discovery outside renderer IPC.
   setTimeout(() => app.exit(124), 45000).unref()
   require(path.join(root, pkg.main))
@@ -163,7 +173,7 @@ async function doctor(run, expectedPanel) {
   await page.locator('[aria-current="page"][aria-controls="panel-' + expectedPanel + '"]').waitFor()
   if (expectedPanel === 'devices') {
     const panel = page.locator('#panel-devices [data-mirror-workspace]')
-    const expected = ['overview', 'mirrors'].includes(run.feature) ? targets.map(t => t.key) : []
+    const expected = ['overview', 'mirrors', 'workflows'].includes(run.feature) ? targets.map(t => t.key) : []
     await waitFor(async () => (await panel.locator('[data-device-row]').count()) === expected.length, 'device rows')
     const keys = await panel.locator('[data-device-row]').evaluateAll(rows => rows.map(row => row.dataset.deviceRow))
     assert.deepEqual(keys, expected)
@@ -202,6 +212,7 @@ async function withWindow(run, panel, drive) {
       report.steps.push(step)
       if (action === 'selectOption') await locator.selectOption(value)
       else if (action === 'check') await locator.check()
+      else if (action === 'fill') await locator.fill(value)
       else await locator.click()
       step.completed = true
     }
@@ -268,6 +279,125 @@ async function restored({ page, disk, capture }) {
   assert.equal(await settings.getByRole('combobox', { name: '语言' }).inputValue(), language)
   assert.equal(await settings.getByRole('combobox', { name: '主题' }).inputValue(), theme)
   await capture('restored', { language, theme })
+}
+
+async function mcp({page,disk,act,capture,profile}) {
+  await act(page.locator('aside [data-action="settings"]'))
+  const settings=page.locator('#panel-settings[aria-hidden="false"] [data-settings]')
+  const panel=settings.locator('[data-mcp]')
+  // Only replace the OS clipboard boundary. Keep the user's clipboard intact.
+  await page.evaluate(()=>{
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copiedMcp=text}}})
+  })
+  const select = async (locator,key,value,scope='mcp')=>{
+    if (await locator.inputValue()!==value) await act(locator,'selectOption',value)
+    await waitFor(async()=>{
+      const data=await disk('settings')
+      return (scope==='mcp'?data.mcp:data)?.[key]===value && await locator.isEnabled()
+    },key)
+  }
+  const captureCard=async (name,tools)=>{
+    await panel.evaluate(el=>el.scrollIntoView({block:'start'}))
+    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+    await capture(name,{tools})
+  }
+  const test=async total=>{
+    await act(panel.locator('[data-action="mcp-test"]'))
+    await panel.getByRole('status').filter({hasText:new RegExp(String(total)+' (tools|个工具)')}).waitFor({timeout:15000})
+    await panel.locator('[data-ready="true"]').waitFor()
+  }
+  const copy=async ()=>{
+    await act(panel.locator('[data-action="mcp-copy"]'))
+    await panel.getByRole('status').filter({hasText:/Configuration copied|配置已复制/}).waitFor()
+    const value=await page.evaluate(()=>window.copiedMcp)
+    assert.equal(value,await panel.locator('[data-mcp-config]').textContent())
+    assert.ok(value.includes('ELECTRON_RUN_AS_NODE') && value.includes('mcp.cjs'))
+    assert.ok(!/Bearer|discovery\.json|127\.0\.0\.1|[a-f0-9]{64}/.test(value))
+    return value
+  }
+
+  const language=settings.getByRole('combobox',{name:/^(Language|语言)$/})
+  const theme=settings.getByRole('combobox',{name:/^(Theme|主题)$/})
+  await select(language,'language','en-US','settings')
+  await select(theme,'theme','light','settings')
+  await panel.getByRole('heading',{name:'AI & automation'}).waitFor()
+  const mode=panel.getByRole('combobox',{name:/^(Tool mode|工具模式)$/})
+  const client=panel.getByRole('combobox',{name:/^(AI client|AI 客户端)$/})
+  assert.equal(await mode.inputValue(),'simple')
+  assert.equal(await client.inputValue(),'codex')
+  assert.match(await copy(),/^\[mcp_servers\.scrcpy-plus\]/)
+  await test(9)
+  await captureCard('mcp-light',9)
+  // Populate the in-memory activity list through a real, device-free read.
+  const cli=require('node:child_process').execFileSync(process.execPath, [
+    path.join(root,'dist/cli/index.cjs'),'sessions','list','--profile',profile,'--client','private-client','--json',
+  ],{encoding:'utf8',timeout:12000})
+  assert.deepEqual(JSON.parse(cli).data,[])
+  await act(panel.getByText('Devices and permissions',{exact:true}))
+  const access=async value=>{
+    for (const [key,name] of [['input',/Tap, swipe/],['launch','Open apps']]) {
+      const checkbox=panel.getByRole('checkbox',{name})
+      await act(checkbox)
+      await waitFor(async()=>await checkbox.isChecked()===value && (await disk('settings')).mcp[key]===value,key)
+    }
+  }
+  await access(false)
+  await test(3)
+  assert.match(await copy(),/"--allow","view","--platforms"/)
+  await panel.getByRole('checkbox',{name:'Open apps'}).scrollIntoViewIfNeeded()
+  await capture('mcp-view',{tools:3})
+  await access(true)
+  await act(panel.getByRole('checkbox',{name:'HarmonyOS'}))
+  await waitFor(async()=>!(await disk('settings')).mcp.platforms.includes('harmony'),'MCP platform persisted')
+  await select(client,'client','claude')
+  const spec=JSON.parse(await copy()).mcpServers['scrcpy-plus']
+  assert.equal(spec.command,require('electron'))
+  assert.ok(spec.args.includes(profile) && spec.args.includes('android,ios'))
+  assert.equal(spec.env.ELECTRON_RUN_AS_NODE,'1')
+  await select(mode,'mode','automation')
+  const automation=JSON.parse(await copy()).mcpServers['scrcpy-plus']
+  assert.ok(automation.args.includes('automation') && automation.args.includes('android,ios'))
+  await test(13)
+  await captureCard('mcp-automation',13)
+  await access(false)
+  await test(7)
+  await access(true)
+  await select(mode,'mode','full')
+  for(const [name,key] of [[/Install or remove apps/,'manage'],[/Run arbitrary shell/,'shell']]) {
+    const checkbox=panel.getByRole('checkbox',{name})
+    assert.equal(await checkbox.isChecked(),false)
+    await act(checkbox)
+    await waitFor(async()=>await checkbox.isChecked() && (await disk('settings')).mcp[key]===true,key)
+  }
+  await test(44)
+  await panel.getByRole('checkbox',{name:/Run arbitrary shell/}).scrollIntoViewIfNeeded()
+  await capture('mcp-permissions',{tools:44})
+  await select(language,'language','zh-CN','settings')
+  await select(theme,'theme','dark','settings')
+  await panel.getByRole('heading',{name:'AI 与自动化'}).waitFor()
+  await select(client,'client','cursor')
+  assert.equal(JSON.parse(await copy()).mcpServers['scrcpy-plus'].env.ELECTRON_RUN_AS_NODE,'1')
+  await test(44)
+  await captureCard('mcp-dark',44)
+  await act(panel.getByText('设备与权限',{exact:true}))
+  await select(mode,'mode','simple')
+  await act(panel.getByText('最近的自动化操作',{exact:true}))
+  const activity=panel.getByRole('listitem').filter({hasText:'sessions.list'})
+  await activity.waitFor()
+  await activity.scrollIntoViewIfNeeded()
+  assert.match(await activity.innerText(),/成功/)
+  assert.doesNotMatch(await activity.innerText(),/private-client|deviceKey|clientId|profile|sessionId/)
+  await capture('mcp-activity')
+  await act(panel.getByText('最近的自动化操作',{exact:true}))
+  await act(panel.getByText('预览配置',{exact:true}))
+  const preview=panel.locator('[data-mcp-config]')
+  await preview.scrollIntoViewIfNeeded()
+  assert.ok(await preview.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+  await capture('mcp-preview')
+  const saved=(await disk('settings')).mcp
+  assert.equal(saved.client,'cursor')
+  assert.equal(saved.mode,'simple')
+  assert.deepEqual(saved.platforms,['android','ios'])
 }
 
 async function overview({ page, disk, act, capture, audit }) {
@@ -360,8 +490,147 @@ async function mirrors({ page, act, capture, audit }) {
   await capture('stopped')
 }
 
+async function workflows({ page, app, act, capture, disk, audit }) {
+  const panel = page.locator('#panel-devices[aria-hidden="false"]')
+  const flow = panel.locator('[data-automation]')
+  const button = name => flow.locator('[data-action="flow-' + name + '"]')
+  const field = name => flow.locator('[data-flow="' + name + '"]')
+  const device = key => flow.locator('[data-flow-device="' + key + '"]')
+  const [pixel, phone, locked] = targets.map(t => t.key)
+  const action = async (name, value) => {
+    await act(field('action'), 'selectOption', name)
+    if (value) await act(field('value'), 'fill', value)
+    await act(button('add'))
+  }
+  const fits = async () => assert.ok(await panel.locator('[data-mirror-workspace]').evaluate(el =>
+    el.scrollWidth <= el.clientWidth + 1))
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.flowCopy = text } } })
+  })
+  await act(panel.locator('[data-device-row="' + pixel + '"] input'), 'check')
+  await act(panel.locator('[data-action="automation"]'))
+  await flow.waitFor()
+  assert.equal(await device(locked).count(), 0)
+  assert.equal(await device(pixel).isChecked(), true)
+  assert.equal(await button('run').isDisabled(), true)
+  await fits()
+  await capture('automation-ready')
+  const window = app.waitForEvent('window', { timeout: 8000 })
+  await act(button('record'))
+  const mirror = await window
+  await button('finish').waitFor()
+  await act(mirror.getByRole('button', { name: 'Ready Android' }))
+  await act(mirror.getByRole('textbox'), 'fill', 'typed-demo')
+  await flow.getByRole('status').filter({ hasText: /2 (steps|步)/ }).waitFor()
+  await page.bringToFront()
+  await capture('recording')
+  await act(button('finish'))
+  await flow.locator('[data-step="type"]').waitFor()
+  await mirror.close()
+  await action('assert_text', 'Ready')
+  await act(button('library'))
+  await act(field('name'), 'fill', 'Smoke test')
+  await act(button('save'))
+  await field('saved').waitFor()
+  const { scripts } = await disk('phone-workflows')
+  assert.equal(scripts.length, 1)
+  const script = scripts[0].script
+  assert.equal(script.version, 1)
+  assert.deepEqual(script.steps.map(s => s.action), ['tap','type','assert_text'])
+  assert.equal(script.steps[1].variable, 'input1')
+  assert.doesNotMatch(JSON.stringify(scripts), /typed-demo|demo-binding|android:|ios:/)
+  await act(button('clear'))
+  assert.equal(await flow.locator('[data-step]').count(), 0)
+  await act(button('load'))
+  await act(button('library'))
+  await act(button('json'))
+  await act(button('copy'))
+  await waitFor(async () => await page.evaluate(() => !!window.flowCopy), 'copied recording')
+  assert.deepEqual(JSON.parse(await page.evaluate(() => window.flowCopy)), script)
+  await act(field('json'), 'fill', '{"version":2,"steps":[]}')
+  await act(button('apply'))
+  await flow.getByRole('alert').waitFor()
+  assert.ok(await button('run').isDisabled())
+  await act(field('json'), 'fill', JSON.stringify(script))
+  await act(button('apply'))
+  await act(device(phone), 'check')
+  assert.ok(await button('record').isDisabled())
+  assert.ok(await button('run').isDisabled())
+  await act(field('parallelism'), 'selectOption', '2')
+  const binding = flow.locator('[data-variable="input1"]')
+  await act(binding, 'fill', 'demo-binding')
+  await fits()
+  await capture('script')
+  await act(button('run'))
+  await field('report').waitFor()
+  assert.equal(await flow.locator('[data-result="pass"]').count(),2)
+  assert.equal(await binding.inputValue(),'')
+  await capture('passed')
+  await act(button('report'))
+  await waitFor(async () => await page.evaluate(() => !!JSON.parse(window.flowCopy).results), 'copied report')
+  const copied = await page.evaluate(() => window.flowCopy)
+  assert.doesNotMatch(copied,/demo-binding|typed-demo/)
+  assert.deepEqual(JSON.parse(copied).results.map(r => r.device),[pixel, phone])
+  await action('assert_text', 'Android')
+  await act(binding, 'fill','demo-binding')
+  await act(button('run'))
+  await flow.locator('[data-result="fail"]').waitFor()
+  assert.equal(await flow.locator('[data-result="pass"]').count(),1)
+  assert.match(await flow.locator('[data-result="fail"]').innerText(), /iPhone fixture/)
+  await fits()
+  await capture('partial-failure')
+  await act(button('clear'))
+  await action('pause','10000')
+  await act(button('run'))
+  await button('cancel').waitFor()
+  await waitFor(async () => (await audit()).commands.filter(([op]) => op === 'sessions.wait').length === 6,
+    'two active devices')
+  await act(button('cancel'))
+  await field('report').waitFor()
+  assert.equal(await flow.locator('[data-result="fail"]').count(),2)
+  const { commands } = await audit()
+  for (const key of [pixel, phone]) {
+    const ops = commands.filter(([, device]) => device === key).map(([op]) => op)
+    assert.equal(ops.filter(op => op === 'sessions.release').length,3)
+    assert.deepEqual(ops.filter(op => op.startsWith('input.')),['input.tap','input.text','input.tap','input.text'])
+  }
+  await capture('cancelled')
+  await act(button('library'))
+  await act(button('delete'))
+  await act(button('delete-confirm'))
+  await waitFor(async () => (await disk('phone-workflows')).scripts.length === 0, 'deleted local copy')
+  await act(page.locator('aside [data-action="settings"]'))
+  const settings = page.locator('#panel-settings[aria-hidden="false"] [data-settings]')
+  for (const [key, name, value] of [['language', /^(Language|语言)$/, 'zh-CN'], ['theme', /^(Theme|主题)$/, 'dark']]) {
+    const selector = settings.getByRole('combobox', { name })
+    if (await selector.inputValue() !== value) await act(selector, 'selectOption', value)
+    await waitFor(async () => (await disk('settings'))[key] === value && await selector.isEnabled(), key)
+  }
+  await page.locator('[data-workspace][data-theme="dark"]').waitFor()
+  await act(page.locator('[data-navigation="devices"]'))
+  for (const target of [pixel, phone]) assert.equal(await device(target).isChecked(), true)
+  await act(button('json'))
+  const example = await fs.readFile(path.join(root, 'docs/scrcpy-plus/automation/sp-check.json'), 'utf8')
+  await act(field('json'), 'fill', example)
+  await act(button('apply'))
+  await flow.locator('[data-step="assert_not_text"]').waitFor()
+  assert.equal(await flow.locator('[data-step]').count(), 3)
+  assert.equal(await button('run').isEnabled(), true)
+  await fits()
+  const workspace = panel.locator('[data-mirror-workspace]')
+  await workspace.evaluate(el => el.scrollTo({ top: 0, behavior: 'instant' }))
+  const fitsScreen = await workspace.evaluate(el => {
+    const run = el.querySelector('[data-action="flow-run"]')
+    return run.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom
+  })
+  assert.ok(fitsScreen, 'Example must show the run button with the heading visible')
+  await capture('automation-zh-dark')
+  await act(panel.locator('[data-action="automation"]'))
+  await panel.locator('[data-action="start-selected"]').waitFor()
+}
+
 async function verify(feature) {
-  const recipes = { doctor: async () => {}, appearance, overview, mirrors }
+  const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, workflows }
   assert.ok(Object.hasOwn(recipes, feature), 'Expected ' + Object.keys(recipes).join(' | '))
   const base = path.join(root, '.device-regression', 'evidence')
   await fs.mkdir(base, { recursive: true })
@@ -380,6 +649,16 @@ async function verify(feature) {
       const { name, productName, version } = pkg
       await fs.writeFile(path.join(scratch, 'package.json'), JSON.stringify({ name, productName, version, main: 'boot.cjs' }))
       await fs.writeFile(path.join(scratch, 'boot.cjs'), 'require(' + JSON.stringify(__filename) + ')')
+      if (feature === 'workflows') {
+        const source = path.join(root, 'test/fixtures/automation-electron')
+        await require('esbuild').build({
+          entryPoints: [path.join(source, 'workflow.ts')], outfile: path.join(scratch, 'workflow.cjs'),
+          bundle: true, platform: 'node', format: 'cjs', external: ['electron'],
+        })
+        await fs.copyFile(path.join(source, 'mirror.cjs'), path.join(scratch, 'mirror.cjs'))
+        await fs.writeFile(path.join(scratch, 'mirror.html'),
+          '<meta charset="utf-8"><button style="width:200px;height:50px">Ready Android</button><input aria-label="Demo">')
+      }
       hdc.server.listen(0, '127.0.0.1')
       await once(hdc.server, 'listening')
       const disk = name => readJSON(path.join(profile, 'data', name + '.json')).catch(error => {
@@ -421,7 +700,7 @@ async function verify(feature) {
 async function main() {
   assert.ok(process.argv.length <= 3, 'Specify a single scenario or omit it to run all')
   if (process.argv[2]) return verify(process.argv[2])
-  for (const feature of ['doctor', 'appearance', 'overview', 'mirrors']) await verify(feature)
+  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'mirrors', 'workflows']) await verify(feature)
 }
 
 if (process.versions.electron) boot()

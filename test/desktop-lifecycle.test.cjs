@@ -56,7 +56,7 @@ function load(cleanup = {}, windowAvailable = true) {
   const iosWorkspace = {}
   iosWorkspace.stopAll = dispose(iosWorkspace, 'stop GUI workspace')
   iosWorkspace.reconcile = reconcile(iosWorkspace, 'reconcile GUI workspace')
-  const runtime = { dispatch, iosWorkspace: {}, usbPorts: {} }
+  const runtime = { dispatch, activity: [], controller: { sessions: {} }, iosWorkspace: {}, usbPorts: {} }
   runtime.iosWorkspace.reconcile = reconcile(runtime.iosWorkspace, 'reconcile automation workspace')
   runtime.iosWorkspace.dispose = dispose(runtime.iosWorkspace, 'dispose automation workspace')
   runtime.usbPorts.reconcileIos = reconcile(runtime.usbPorts, 'reconcile USB ports')
@@ -86,6 +86,12 @@ function load(cleanup = {}, windowAvailable = true) {
     'share/main/window/terminal': () => ({ init: emit('terminal') }),
     './lib/hdc': () => ({ init: async () => emit('HDC')() }),
     './lib/hdc/toolDocument': () => ({ initHarmonyToolDocument(sender) { assert.equal(sender, contents) } }),
+    './automation/mcpDesktop': () => ({ initMcpDesktop(sender, id, activity, sessions) {
+      assert.equal(sender, contents)
+      assert.equal(id, instanceId)
+      assert.equal(activity, runtime.activity)
+      assert.equal(sessions, runtime.controller.sessions)
+    } }),
     './automation/runtime': () => ({ createAutomationRuntime(id, appVersion) {
       assert.equal(id, instanceId)
       assert.equal(appVersion, version)

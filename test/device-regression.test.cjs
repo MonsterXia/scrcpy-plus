@@ -43,6 +43,19 @@ test('offline plan from another directory never requires SDKs, keys or Electron 
   assert.doesNotMatch(plan, /ios |android |PASS/)
 })
 
+test('phone MCP only runs the scoped fixture with one explicit Android device', async () => {
+  const { options } = await load('config')
+  for (const args of [[], ['--run'], ['--plan'], ['--platform', 'android'], ['--run', '--platform', 'ios']]) {
+    assert.throws(() => options([...args, '--phone-mcp']))
+  }
+  const flags = ['--platform', 'android', '--phone-mcp']
+  assert.equal(options(['--run', ...flags]).phoneMcp, true)
+  const plan = execFileSync(process.execPath, [path.resolve(__dirname, '../script/verify-devices.mjs'),
+    '--plan', ...flags], { encoding: 'utf8' })
+  assert.match(plan, /SP Check only.*embedded MCP.*tap.*text.*disconnect.*uninstall.*inventory/)
+  assert.doesNotMatch(plan, /upgrade|WebViews|overview|PASS/)
+})
+
 test('long iPhone regression requires explicit iOS selection and a run or an offline plan', async () => {
   const { options } = await load('config')
   const args = ['--ios-stability']
@@ -850,4 +863,126 @@ test('scenario and teardown failures remain separate and reports omit raw tool m
   assert.equal(report.steps[1].passed, false)
   assert.equal(report.steps[2].passed, false)
   assert.ok(!JSON.stringify(report).includes(privateText))
+})
+
+test('workflow device verification requires explicit separate targets and never falls through to broader writes', async () => {
+  const { options } = await load('config')
+  const flags = ['--workflows', '--platform', 'android', '--platform', 'harmony']
+  for (const args of [
+    flags, ['--run', '--workflows'], ['--workflows', '--run', '--platform', 'android'],
+    ['--list', ...flags], ['--run', '--replug', ...flags], ['--run', '--phone-mcp', ...flags],
+  ]) assert.throws(() => options(args))
+  assert.equal(options(['--run', ...flags]).workflows, true)
+  const plan = execFileSync(process.execPath, [path.resolve(__dirname, '../script/verify-devices.mjs'),
+    '--plan', ...flags], { encoding: 'utf8' })
+  assert.match(plan, /android \+ harmony SP Check only.*parallel.*assertions.*record and replay.*inventory/)
+  assert.doesNotMatch(plan, /upgrade|WebViews|replug|ios|PASS/)
+})
+
+test('parallel setup waits for every device before cleanup even if one fails immediately', async () => {
+  const { together } = await load('workflows')
+  const { withCleanup } = await load('result')
+  const events = []
+  const pending = Promise.withResolvers()
+  const operation = withCleanup(() => together(['a', 'b', 'c'], phone => {
+    events.push(phone)
+    if (phone === 'b') throw Error('install unconfirmed')
+    if (phone === 'a') return pending.promise.then(() => events.push('installed'))
+    return Promise.reject(Error('not in foreground'))
+  }), () => events.push('cleanup'))
+  const rejected = assert.rejects(operation, error => {
+    assert.ok(error instanceof AggregateError)
+    assert.deepEqual(error.errors.map(e => e.message), ['install unconfirmed', 'not in foreground'])
+    return true
+  })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(events, ['a', 'b', 'c'])
+  pending.resolve()
+  await rejected
+  assert.deepEqual(events, ['a', 'b', 'c', 'installed', 'cleanup'])
+})
+
+test('an original recording can hit only the same visible SP Check counter in portrait', async () => {
+  const { checkRecordedTap } = await load('workflows')
+  const button = { text: 'Tap 2', bounds: [40, 80, 80, 120] }
+  const ui = { width: 120, height: 200, wide: false, taps: 2, nodes: [button] }
+  const tap = { action: 'tap', x: 0.5, y: 0.5, orientation: 'portrait' }
+  const recording = { version: 1, steps: [tap] }
+  checkRecordedTap(ui, recording)
+  for (const step of [{...tap, x: 0.1}, {...tap, y: 0.9}, {...tap, orientation: 'landscape'},
+    {...tap, label: 'Other'}, {...tap, action: 'key'}, {...tap, delayMs: 1000}]) {
+    assert.throws(() => checkRecordedTap(ui, { version: 1, steps: [step] }))
+  }
+  assert.throws(() => checkRecordedTap(ui, { version: 1, steps: [tap, tap] }))
+  assert.throws(() => checkRecordedTap({...ui, wide: true}, recording))
+  assert.throws(() => checkRecordedTap({...ui, taps: 1}, recording))
+  assert.throws(() => checkRecordedTap({...ui, nodes: [button, {...button, bounds: [10, 40, 30, 60]}]}, recording))
+})
+
+test('the intentional mismatch requires one success and only the expected per-phone assertion failures', async () => {
+  const { checkBatch } = await load('workflows')
+  const phones = [{platform:'android',device:'a'}, {platform:'ios',device:'i'}, {platform:'harmony',device:'h'}]
+  const actions = ['assert_text', 'assert_text']
+  const steps = [{action:'assert_text',index:1,ok:true},{action:'assert_text',index:2,ok:true}]
+  const fail = [{action:'assert_text', index:1, ok:false, code:'ASSERTION_FAILED'}]
+  const ios = {device:'i',passed:false,skipped:1,steps:fail}
+  const rows = [{device:'a',passed:true,skipped:0,steps},ios,{...ios,device:'h'}]
+  const verify = (results) => checkBatch({total:3,succeeded:1,passed:false,results},phones,actions,true)
+  verify(rows)
+  assert.throws(() => verify(rows.slice().reverse()))
+  for (const invalid of [{skipped:0}, {steps:[{...fail[0],code:'TIMEOUT'}]}, {cleanupFailed:true}, {passed:true}]) {
+    assert.throws(() => verify([rows[0],{...ios,...invalid},rows[2]]))
+  }
+})
+
+test('native desktop recording maps the fixture center inside a letterboxed canvas', async () => {
+  const { canvasPoint } = await load('workflow-desktop')
+  const ui = { width: 120, height: 240, nodes: [{ text: 'Tap 4', bounds: [80, 20, 100, 40] }] }
+  const portrait = { width: 240, height: 480, left: 10, top: 20, boxWidth: 400, boxHeight: 400 }
+  assert.deepEqual(canvasPoint(ui, 'Tap 4', portrait), { x: 260, y: 70 })
+  assert.deepEqual(canvasPoint(ui, 'Tap 4', {...portrait, boxWidth: 100}), { x: 85, y: 145 })
+  assert.throws(() => canvasPoint(ui, 'Tap 4', {...portrait, boxHeight: 0}))
+  assert.throws(() => canvasPoint(ui, 'Tap 4', {...portrait, width: 480, height: 240}))
+  assert.throws(() => canvasPoint(ui, 'Tap 7', portrait))
+})
+
+test('desktop recorder uses only the ready canvas from the selected mirror type', async () => {
+  const { surfaceInfo } = await load('workflow-desktop')
+  const canvas = { width: 390, height: 844,
+    getBoundingClientRect: () => ({ left: 2, top: 6, width: 195, height: 422 }) }
+  const target = { key: 'test', state: 'ready' }
+  const native = { target, state: 'running' }
+  const info = { key: target.key, width: canvas.width, height: canvas.height,
+    left: 2, top: 6, boxWidth: 195, boxHeight: 422 }
+  const main = { getScreencastTarget: async () => target, nativeMirrorInfo: async () => native }
+  const doc = selector => ({ querySelector: value => selector === value ? canvas : null })
+  const harmony = doc('[data-loading="false"][data-failed="false"] > canvas')
+  const usb = doc('canvas[data-unavailable="false"]')
+  assert.deepEqual(await surfaceInfo('screencast', main, harmony), info)
+  assert.deepEqual(await surfaceInfo('native-mirror', main, usb), info)
+  native.videoMode = 'video-starting'
+  assert.equal(await surfaceInfo('native-mirror', main, usb), undefined)
+  native.videoMode = 'video'
+  assert.equal(await surfaceInfo('screencast', main, usb), undefined)
+  assert.equal(await surfaceInfo('native-mirror', main, harmony), undefined)
+  assert.equal(await surfaceInfo('main', {}, {}, true), undefined)
+  target.state = 'offline'
+  native.state = 'disconnected'
+  assert.equal(await surfaceInfo('screencast', main, harmony), undefined)
+  assert.equal(await surfaceInfo('native-mirror', main, usb), undefined)
+  assert.equal(await surfaceInfo('screencast', main, {}, true), target.key)
+  assert.equal(await surfaceInfo('native-mirror', main, {}, true), target.key)
+})
+
+test('desktop recorder drops points before a video refit and samples the new geometry', async () => {
+  const { counterSample } = await load('workflow-desktop')
+  const phone = { device: 'chosen', foreground: async () => {} }
+  const ui = { width: 100, height: 200, nodes: [{ text: 'Tap 4', bounds: [40, 80, 60, 120] }] }
+  const first = { key: phone.device, width: 200, height: 400, top: 0, left: 0, boxWidth: 100, boxHeight: 200 }
+  const second = { ...first, width: 150, height: 300, boxWidth: 150, boxHeight: 300 }
+  const frames = [first, second, second, second, {...second, key: 'other'}]
+  const sample = () => counterSample(async () => frames.shift(), phone, async () => ui)
+  assert.equal(await sample(), undefined)
+  assert.deepEqual(await sample(), { video: second, point: { x: 75, y: 150 } })
+  await assert.rejects(sample, /Unexpected SP Check mirror/)
 })

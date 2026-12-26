@@ -1,5 +1,5 @@
 // Actual local Codex app-server MCP host, without a model turn or persistent chat.
-// Usage: node script/check-automation-codex.mjs <new-private-output-dir> [android|harmony|both]
+// Usage: node script/check-automation-codex.mjs <new-private-output-dir> [android|harmony|both|simple|automation]
 // Requires a configured `scrcpy-plus` MCP server and a running desktop service.
 import { spawn, execFileSync } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 
 const output = process.argv[2] && path.resolve(process.argv[2])
 const mode = process.argv[3]
-if (!output || (mode && !['android', 'harmony', 'both'].includes(mode))) throw Error('Use <new-private-output-dir> [android|harmony|both]')
+if (!output || (mode && !['android', 'harmony', 'both', 'simple', 'automation'].includes(mode))) throw Error('Use <new-private-output-dir> [android|harmony|both|simple|automation]')
 await mkdir(output, { mode: 0o700 }) // Refuse existing evidence instead of overwriting failures.
 const report = { host: 'real Codex app-server', codexVersion: execFileSync('codex', ['--version'], { encoding: 'utf8' }).trim(), modelTurn: false, ephemeral: true, checks: [], devices: [] }
 const child = spawn('codex', ['app-server', '--stdio'], { stdio: ['pipe', 'pipe', 'pipe'] })
@@ -57,13 +57,7 @@ function requireOk(response) {
   assert.equal(response.result.isError, false)
   return response.value.data
 }
-try {
-  await rpc('initialize', { clientInfo: { name: 'scrcpy_plus_acceptance', version: '1.0.0' }, capabilities: { experimentalApi: true } })
-  child.stdin.write(JSON.stringify({ method: 'initialized', params: {} }) + '\n')
-  threadId = (await rpc('thread/start', { cwd: process.cwd(), ephemeral: true, approvalPolicy: 'never' })).thread.id
-  const inventory = await rpc('mcpServerStatus/list', { threadId, serverName: 'scrcpy-plus' })
-  const server = inventory.data.find(server => server.name === 'scrcpy-plus')
-  assert.ok(server); report.toolCount = Object.keys(server.tools).length
+async function full() {
   const schema = requireOk(await call('schema')); assert.equal(report.toolCount, Object.keys(schema.operations).length)
   report.serviceVersion = requireOk(await call('service_status')).version
   const discovery = requireOk(await call('devices_list')); report.providerErrors = discovery.errors.length
@@ -100,6 +94,27 @@ try {
   }
   report.finalLeases = requireOk(await call('sessions_leases')).length
   assert.equal(report.finalLeases, 0); report.passed = true
+}
+try {
+  await rpc('initialize', { clientInfo: { name: 'scrcpy_plus_acceptance', version: '1.0.0' }, capabilities: { experimentalApi: true } })
+  child.stdin.write(JSON.stringify({ method: 'initialized', params: {} }) + '\n')
+  threadId = (await rpc('thread/start', { cwd: process.cwd(), ephemeral: true, approvalPolicy: 'never' })).thread.id
+  const inventory = await rpc('mcpServerStatus/list', { threadId, serverName: 'scrcpy-plus' })
+  const server = inventory.data.find(server => server.name === 'scrcpy-plus')
+  assert.ok(server); report.toolCount = Object.keys(server.tools).length
+  if (mode === 'simple' || mode === 'automation') {
+    // Inspect the generated configuration without enumerating phones or touching a session.
+    const names = Object.keys(server.tools)
+    const expected = ['phone_back', 'phone_home', 'phone_list', 'phone_observe',
+      'phone_open_app', 'phone_swipe', 'phone_tap', 'phone_type', 'phone_wait']
+    if (mode === 'automation') expected.push('phone_parallel','phone_record','phone_test','phone_replay')
+    assert.deepEqual(names.sort(), expected.sort())
+    if (mode === 'automation') assert.equal(requireOk(await call('phone_record', { command: 'status' })).active, false)
+    const status = requireOk(await call('phone_list', { statusOnly: true }))
+    assert.equal(status.ready, true)
+    report.serviceVersion = status.version
+    report.passed = true
+  } else await full()
 } catch (error) {
   report.passed = false; report.failure = error.message; process.exitCode = 1
 } finally {

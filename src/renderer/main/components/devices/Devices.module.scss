@@ -75,3 +75,10 @@
   .deviceRow > .status, .sessionRow > .status { flex-basis: 115px; }
   .layoutControls { gap: 10px; }
 }
+
+@media (max-height: 740px) {
+  .page[data-automation-open='true'] {
+    padding-block: 20px;
+    .heading { margin-bottom: 18px; }
+  }
+}

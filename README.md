@@ -28,6 +28,10 @@ Merged mirrors keep each device’s live view and controls. Drop one or more APK
 
 Scrcpy Plus can sign and install WDA with your Apple ID and renew it while the app is running and the iPhone is connected. Earlier tests covered video, input and reconnection on an iPhone 13 and [in-app setup and renewal on macOS](docs/maintenance/ios-desktop-provisioning.md). The updated Runner passed [rotation and reconnection tests](docs/maintenance/device-regression-2026-12-17.md#iphone-投屏专项) on a development build. The macOS release passed [USB tests with Android, iPhone and HarmonyOS devices](docs/maintenance/release-1.0.5.md#三机真机回归), including an in-place WDA upgrade, rotation and text input on iPhone.
 
+**AI phone control in builds from this branch.** Open **Settings → AI & automation**, choose Codex, Claude Code or Cursor, test the connection and copy the generated [MCP configuration](docs/scrcpy-plus/automation/mcp.md). Merge it into the client and reload. The desktop app includes the runtime, so no separate Node.js install is needed. Start with `phone_observe` and tap a numbered control with `phone_tap`. The release downloads above predate this settings panel.
+
+**Parallel tests and recording in this branch.** Open **Multi-device mirroring → Automation** to record one mirror, add assertions and run the script on selected devices. Switch the MCP tool mode to **Multi-device automation** to use the same scripts with your assistant. The installed app also includes the [workflow CLI and a sample test](docs/scrcpy-plus/automation/workflows.md).
+
 The shared local service, standalone Node CLI and [MCP stdio adapter](docs/scrcpy-plus/automation/mcp.md) expose sessions, screenshots, input, mirror window layouts, Android and Harmony workspace tools, and USB iOS overview. See the [automation guide](docs/scrcpy-plus/automation/README.md) and [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md). Windows installation and upgrade checks ran on hosted runners. Physical devices were tested on macOS only.
 
 ## Development prereleases

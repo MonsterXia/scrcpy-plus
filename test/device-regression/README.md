@@ -80,6 +80,30 @@ npm run verify:devices -- --run --platform harmony
 
 默认依次运行配置中的设备，传多次 `--platform` 时以命令行顺序为准。各调用独立，单机复测无需其他手机。构建时未选中的 SDK 不影响单平台运行。真机入口可通过 `--help` 查看参数。
 
+### 多台真机并行测试与录制回放
+
+先确认至少两台已授权的测试机亮屏、解锁、竖屏，分别准备本项目签名的 SP Check 包。iPhone 需要已在工作的专用 WDA。桌面测试配置须空闲，投屏布局使用独立窗口。下面的示例可以再加 `--platform ios`。
+
+```sh
+npm run verify:devices -- --plan --workflows --platform android --platform harmony
+npm run verify:devices -- --platform android --platform harmony
+npm run verify:devices -- --run --workflows --platform android --platform harmony
+```
+
+本项只操作各目标上本轮安装的 SP Check 1.0.0。全部设备通过预检后同时安装、启动，请留意各端的系统安装提示，进入应用前保持解锁。若有安装未确认，等其他设备结束准备后再清理，不重复发送安装命令。通过 Electron 运行空 PATH 下的内置自动化 MCP，并行验证编号截图、按唯一标签点击和各自的 Tap 计数。脚本用首台设备的专属标题制造一次预期的不匹配，要求其他设备只出现断言失败并跳过后续步骤。实际断连、超时或误触都不能算通过。每台分别录制一次点击，回放前核对原进程、横竖屏及按钮中央区域，并发原样回放。最后以文字定位在全部目标上回放同一个脚本，避免直接跨机型套用像素坐标。
+
+每台计数应为 0 → 1 → 2 → 3 → 4。关闭 MCP 投屏后，再用内置 CLI 和桌面界面并行执行只读检查。随后逐台打开独立的投屏窗口，核对目标、画布尺寸和测试按钮坐标，在画布上录制一次点击，并在原设备回放。每台计数应从 4 到 5 再到 6，未选中的设备计数须保持不变。脚本主动关闭本次投屏、卸载本轮样本，再逐台对比用户应用清单和完整清单。报告仅记录平台、步骤、计数期望、结果和耗时，不保存设备键或手机图片。Android 出现 USB 安装确认时，请本人在设备上核对应用名和请求。
+
+### Android 简化 MCP 专项
+
+`npm run verify:devices -- --plan --platform android --phone-mcp` 离线列出范围。先按上文重新构建 Android SP Check（含原生输入框），再运行只读预检。仅在明确获准的测试机上使用下列命令。
+
+```sh
+npm run verify:devices -- --run --platform android --phone-mcp
+```
+
+本项限定 Android 单台已解锁测试机。通过 Electron 在空 PATH 下运行简化 MCP，仅开放 Android 查看与输入。检查本轮桌面实例和设备，安装、启动 SP Check 1.0.0。按编号点一次 Tap，核对计数与新画面。按新编号聚焦测试输入框，输入一次短英文数字，并由 CLI 独立核对。每次输入前检查用户、前台应用与进程。断开 MCP 后确认投屏关闭，卸载本轮安装的应用并比对两份清单。报告不保存手机截图或界面文本。不会执行升级、清数据或其他应用的操作。
+
 ### iPhone 连续旋转与长时间投屏
 
 ```sh

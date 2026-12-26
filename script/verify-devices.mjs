@@ -18,6 +18,8 @@ const usage = `npm run verify:devices -- [--platform android|ios|harmony] [--con
   (default)   Check selected devices, CLI, MCP and inventories without device writes
   --run       Install, operate and uninstall only the selected SP Check fixtures
   --replug    With --run, prompt for USB replug and check Harmony HDC recovery
+  --workflows  Parallel SP Check actions, assertions and recording/replay on two or more explicit platforms
+  --phone-mcp  With --platform android and --run or --plan, test only SP Check tap and typing via simple MCP
   --ios-stability  With --platform ios and --run or --plan, add rotation and sustained mirroring checks
 In an interactive terminal, enter q and press Enter to cancel after the current step.
 Ctrl+C can interrupt cleanup. Inspect the report and devices before retrying.
@@ -77,6 +79,14 @@ async function main() {
   if (flags.help) return console.log(usage)
   if (flags.plan) {
     console.log('Offline plan only. No device checks performed.')
+    if (flags.workflows) {
+      console.log(flags.selected.join(' + '), 'SP Check only / install / parallel observe and tap / assertions / failure isolation / MCP record and replay / CLI and desktop assertions / desktop record and replay / uninstall / inventory')
+      return
+    }
+    if (flags.phoneMcp) {
+      console.log('android SP Check only / install / launch / embedded MCP numbered image / tap / text / disconnect / uninstall / inventory')
+      return
+    }
     for (const p of flags.selected) {
       console.log(p, 'install / launch / tap / frames / uninstall / inventory')
       console.log(p, p === 'ios' ? 'rotation / swipe / scroll / text and keys' :
@@ -131,6 +141,15 @@ async function main() {
       check(!(await client.cli('sessions.list')).some(s => s.state !== 'stopped'),
         'Use an idle dedicated desktop')
       if (!flags.run) return
+      if (flags.workflows) {
+        const { runWorkflows } = await import('../test/device-regression/workflows.mjs')
+        report.workflows = []
+        return runWorkflows({ ...context, devices, step, teardown, metrics: report.workflows })
+      }
+      if (flags.phoneMcp) {
+        const { runPhoneMcp } = await import('../test/device-regression/phone-mcp.mjs')
+        return runPhoneMcp({ ...context, devices, step, teardown })
+      }
       const { run } = await import('../test/device-regression/runner.mjs')
       await run({ ...context, devices, step, teardown, replug: flags.replug, iosStability: flags.iosStability })
     }), () => rm(scratch, { force: true, recursive: true, maxRetries: 5 }))

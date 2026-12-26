@@ -263,3 +263,74 @@ test('runtime routes mirror commands to existing windows and USB iOS overview to
   assert.deepEqual((await call('mirrors.focus', { device: usb.key })).data, { completed: true })
   assert.equal(focused, usb.key)
 })
+
+test('Android MCP display metadata uses the active override and scoped labels are exact and batched', async () => {
+  const sizes = [], batches = []
+  const names = Array.from({ length: 65 }, (_, i) => 'com.test.p' + i)
+  const tools = androidHandlers({
+    '../../lib/devices/android': { withAndroidAdb: async (key, run) => run({ key }) },
+    '../../lib/devices/androidInspection': { androidDumpLayout: async () => '<hierarchy rotation="1"/>' },
+    '../../lib/devices/androidShell': {
+      async readAndroidShellOutput(adb, command) {
+        sizes.push([adb.key, command])
+        return Buffer.from('Physical size: 1440x3200\nOverride size: 1080x2400\n')
+      },
+    },
+    '../../lib/devices/androidApps': {
+      async androidGetBundleCatalog(key, system, user) {
+        assert.equal(key, target.key)
+        assert.equal(system, false)
+        assert.equal(user, '10')
+        return { names, scope: { androidUserId: user } }
+      },
+      async androidGetBundleInfos(key, ids, signal, user) {
+        assert.equal(key, target.key)
+        signal.throwIfAborted()
+        batches.push([ids.length, user])
+        return ids.map(bundleName => ({ bundleName, label: names[64] === bundleName ? 'Wi-Fi' : 'Wi-Fi extra' }))
+      },
+    },
+  })
+  const plain = await tools['layout.dump']({}, context(), target)
+  assert.equal(plain.artifact.width, undefined)
+  const { artifact, bytes } = await tools['layout.dump']({ withDisplay: true }, context(), target)
+  assert.equal(artifact.width, 1080)
+  assert.equal(artifact.height, 2400)
+  assert.deepEqual(bytes, plain.bytes)
+  assert.deepEqual(sizes, [[target.key, 'wm size']])
+  const request = { androidUserId: 10, userOnly: true }
+  assert.deepEqual(await tools['apps.list']({ ...request, withAndroidUser: true }, context(), target),
+    { bundles: names, androidUserId: 10 })
+  assert.deepEqual(await tools['apps.list']({ ...request, matchLabel: ' wi-Fi ' }, context(), target), [names[64]])
+  assert.deepEqual(batches, [[64, '10'], [1, '10']])
+})
+
+test('Harmony MCP label and display reads stay on the selected route and validate identifiers before lookup', async () => {
+  const { createDeviceToolHandlers } = load('src/main/automation/adapters/harmonyTools.ts')
+  const phone = { platform: 'harmony', key: 'h', state: 'ready' }
+  const calls = []
+  let names = ['com.example.app', 'com.example.other']
+  const handlers = createDeviceToolHandlers({
+    discover: async () => ({ targets: [phone], errors: [] }),
+    bindRoute: () => ({ signal: new AbortController().signal, assertCurrent() {} }),
+    layout: async () => '<Root/>',
+    displaySize: async key => {
+      assert.equal(key, phone.key)
+      return { width: 900, height: 1800 }
+    },
+    appsList: async () => names,
+    appsInfo: async (key, bundles) => {
+      calls.push([key, bundles])
+      return bundles.map((bundleName, index) => ({ bundleName, label: index ? 'Demo App' : 'Demo' }))
+    },
+  })
+  const run = (name, args) => handlers[name]({ device: phone.key, ...args }, context())
+  const { artifact } = await run('layout.dump', { withDisplay: true })
+  assert.deepEqual([artifact.width, artifact.height], [900, 1800])
+  assert.deepEqual(await run('apps.list', { matchLabel: 'demo' }), [names[0]])
+  assert.deepEqual(calls, [[phone.key, names]])
+  await assert.rejects(run('apps.list', { withAndroidUser: true }), { code: 'INVALID_ARGUMENT' })
+  names = [...names, 'invalid package']
+  await assert.rejects(run('apps.list', { matchLabel: 'Demo' }), { code: 'INVALID_ARGUMENT' })
+  assert.equal(calls.length, 1)
+})

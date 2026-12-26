@@ -6,6 +6,7 @@ export interface AutomationWindowObserver {
   closeRequested(): boolean
   closed(): boolean
   guiOpened(show?: boolean): void
+  automaticVideo<T>(operation: () => Promise<T>): Promise<T>
   input<T>(phase: 'down' | 'move' | 'up' | undefined, operation: () => Promise<T>): Promise<T>
 }
 export type AutomationWindowHooks = (attachment: {

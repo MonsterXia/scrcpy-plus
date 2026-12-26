@@ -1,6 +1,6 @@
 import { hasWebviewSocket, readWebviewTargets } from './webviewTargets'
 import { bindHdcRoute } from './base'
-import { parseForegroundBundle } from './foregroundBundle'
+import { readForegroundBundle } from './foregroundBundle'
 import { handleEvent } from 'share/main/lib/util'
 import { create } from 'share/main/lib/window'
 import type { IpcGetHarmonyWebviewBundle, IpcGetWebviews, IpcInspectHarmonyWebview } from 'common/types'
@@ -56,9 +56,11 @@ async function discoverDesktopTargets(route: HdcRoute, pid: number) {
 }
 
 async function foreground(route: HdcRoute) {
-  const output = await untilRouteRetires(route, () => route.shell('aa dump -a'))
-  route.assertCurrent()
-  return parseForegroundBundle(output)
+  return readForegroundBundle(async command => {
+    const output = await untilRouteRetires(route, () => route.shell(command))
+    route.assertCurrent()
+    return output
+  })
 }
 
 export function init() {

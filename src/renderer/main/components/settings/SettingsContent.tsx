@@ -3,6 +3,7 @@ import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import store from '../../store'
 import Style from './SettingsContent.module.scss'
+import McpSettings from './McpSettings'
 
 type EditablePreferences = {
   language: string
@@ -155,6 +156,8 @@ export default observer(function SettingsContent() {
           )
         })}
       </SettingsSection>
+
+      <McpSettings active={store.panel === 'settings'} />
 
       <SettingsSection title={t('workspaceHdc')}>
         <label className={Style.pathLabel} htmlFor="settings-hdc-path">{t('hdcPath')}</label>

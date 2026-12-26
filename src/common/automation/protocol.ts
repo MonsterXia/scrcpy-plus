@@ -71,7 +71,7 @@ export const operations: Record<string, OperationSchema> = {
   'files.list': { description: descriptions['files.list'], readOnly: true, parameters: { device: identity, path: { type: 'string', minLength: 1, maxLength: 4096 }, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device'] },
   'processes.stop': { description: descriptions['processes.stop'], readOnly: false, parameters: { device: identity, pid: { type: 'integer', minimum: 2, maximum: 2147483647 }, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle','pid'] },
   'overview.get': { description: descriptions['overview.get'], readOnly: true, parameters: { device: identity }, required: ['device'] },
-  'apps.list': { description: descriptions['apps.list'], readOnly: true, parameters: { device: identity, androidUserId, userOnly: { type: 'boolean' } }, required: ['device'] },
+  'apps.list': { description: descriptions['apps.list'], readOnly: true, parameters: { device: identity, androidUserId, userOnly: { type: 'boolean' }, withAndroidUser: { type: 'boolean' }, matchLabel: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device'] },
   'apps.info': { description: descriptions['apps.info'], readOnly: true, parameters: { device: identity, androidUserId, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle'] },
   'apps.top': { description: descriptions['apps.top'], readOnly: true, parameters: { device: identity }, required: ['device'] },
   'processes.list': { description: descriptions['processes.list'], readOnly: true, parameters: { device: identity }, required: ['device'] },
@@ -82,7 +82,7 @@ export const operations: Record<string, OperationSchema> = {
   'apps.clear-cache': { description: descriptions['apps.clear-cache'], readOnly: false, parameters: { device: identity, androidUserId, bundle: { type: 'string', minLength: 1, maxLength: 255 } }, required: ['device','bundle'] },
   'apps.install': { description: descriptions['apps.install'], readOnly: false, timeoutMs: 120000, parameters: { device: identity, androidUserId, path: { type: 'string', minLength: 1, maxLength: 4096 } }, required: ['device','path'] },
   'logs.capture': { description: descriptions['logs.capture'], readOnly: true, timeoutMs: 70000, parameters: { device: identity, durationMs: { type: 'integer', minimum: 1, maximum: 60000 }, maxBytes: { type: 'integer', minimum: 1, maximum: 1048576 } }, required: ['device'] },
-  'layout.dump': { description: descriptions['layout.dump'], readOnly: true, parameters: { device: identity }, required: ['device'] },
+  'layout.dump': { description: descriptions['layout.dump'], readOnly: true, parameters: { device: identity, withDisplay: { type: 'boolean' } }, required: ['device'] },
   'shell.run': { description: descriptions['shell.run'], readOnly: false, parameters: { device: identity, command: { type: 'string', minLength: 1, maxLength: 65536 }, maxBytes: { type: 'integer', minimum: 1, maximum: 131072 } }, required: ['device','command'] },
   'ports.list': { description: descriptions['ports.list'], readOnly: true, parameters: { device: identity, direction: portDirection }, required: ['device','direction'] },
   'ports.add': { description: descriptions['ports.add'], readOnly: false, parameters: { device: identity, direction: portDirection, local: identity, remote: identity }, required: ['device','direction','local','remote'] },
@@ -106,9 +106,13 @@ export function parseRequest(value: unknown): AutomationRequest {
   }
   if (typeof value.operation !== 'string' || !Object.hasOwn(operations, value.operation)) invalid('Unknown operation')
   const definition = operations[value.operation as string]
-  if (!isRecord(value.params)) invalid('Parameters must be an object')
-  for (const key of definition.required) if (!Object.hasOwn(value.params, key)) invalid(`Missing parameter: ${key}`)
-  for (const [key, item] of Object.entries(value.params)) {
+  const timeoutMs = validateParameters(definition, value.params, value.timeoutMs)
+  return { apiVersion: 1, requestId: value.requestId as string, clientId: value.clientId as string, operation: value.operation as string, params: value.params as Record<string, unknown>, timeoutMs }
+}
+export function validateParameters(definition: OperationSchema, params: unknown, timeout?: unknown) {
+  if (!isRecord(params)) invalid('Parameters must be an object')
+  for (const key of definition.required) if (!Object.hasOwn(params, key)) invalid(`Missing parameter: ${key}`)
+  for (const [key, item] of Object.entries(params)) {
     if (!Object.hasOwn(definition.parameters, key)) invalid(`Unknown parameter: ${key}`)
     const rule = definition.parameters[key]
     if (rule.type === 'string') {
@@ -117,9 +121,9 @@ export function parseRequest(value: unknown): AutomationRequest {
       if (typeof item !== 'boolean') invalid(`Invalid parameter: ${key}`)
     } else if (typeof item !== 'number' || !Number.isFinite(item) || (rule.type === 'integer' && !Number.isInteger(item)) || item < (rule.minimum ?? -Infinity) || item > (rule.maximum ?? Infinity)) invalid(`Invalid parameter: ${key}`)
   }
-  const timeoutMs = value.timeoutMs === undefined ? definition.timeoutMs ?? 30000 : value.timeoutMs
+  const timeoutMs = timeout === undefined ? definition.timeoutMs ?? 30000 : timeout
   if (typeof timeoutMs !== 'number' || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600000) invalid('timeoutMs must be an integer from 1 to 600000')
-  return { apiVersion: 1, requestId: value.requestId as string, clientId: value.clientId as string, operation: value.operation as string, params: value.params, timeoutMs }
+  return timeoutMs
 }
 export function success<T>(requestId: string, data: T): AutomationResult<T> { return { apiVersion: 1, requestId, ok: true, data } }
 export function failure(requestId: string, error: unknown): AutomationResult<never> {

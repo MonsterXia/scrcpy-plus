@@ -28,6 +28,10 @@ Windows 和 macOS 通过 USB 投屏 iPhone 时，共用 Xcode 27.2 构建的 WDA
 
 Scrcpy Plus 支持在应用内使用 Apple ID 签名安装 WDA，并在应用运行且手机连接时自动续签。此前已验证 iPhone 13 的视频、输入、重连和 [macOS 应用内准备与续签](docs/maintenance/ios-desktop-provisioning.md)。新版 Runner 已在开发构建中通过[真机转屏和重连测试](docs/maintenance/device-regression-2026-12-17.md#iphone-投屏专项)。macOS 正式版已通过 [Android、iPhone、鸿蒙三机 USB 回归](docs/maintenance/release-1.0.5.md#三机真机回归)，其中 iPhone 验证了 WDA 覆盖安装、转屏和文字输入。
 
+**当前分支构建的桌面版支持 AI 操作手机。** 打开「设置 → AI 与自动化」，选择 Codex、Claude Code 或 Cursor，测试连接，复制 [MCP 配置](docs/scrcpy-plus/automation/mcp.md)并合并到客户端，重启客户端即可使用。桌面版已内置运行环境，无需另装 Node.js。先让助手调用 `phone_observe` 查看编号截图，再用 `phone_tap` 按编号点击。上方旧版下载不含此设置入口。
+
+**本分支支持多设备自动化。** 打开「多端投屏 → 自动化」，录制一台设备的操作，添加断言后可在多台设备上并行回放。在 MCP 设置中选择「多设备自动化」，即可让助手运行同一份脚本。安装版也内置了[命令行运行入口与使用说明](docs/scrcpy-plus/automation/workflows.md)。
+
 自动化功能提供共享本地服务、独立 Node CLI 与 [MCP stdio](docs/scrcpy-plus/automation/mcp.md)，支持会话、截图、输入、投屏窗口布局、Android 与 Harmony 工作区工具，以及 USB iOS 概览。参见[使用指南](docs/scrcpy-plus/automation/README.md)与 [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md)。Windows 安装和升级在托管运行器上验收，真机测试只在 macOS 上执行。
 
 ## 开发预发布

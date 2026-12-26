@@ -55,6 +55,7 @@ console.log('Isolated desktop stages', session)
 for (const [entry, configFile] of [['main', 'vite.main.ts'], ['preload', 'vite.preload.ts'], ['renderer', 'vite.config.ts']]) {
   await build({ configFile, logLevel: 'warn', build: { outDir: path.join(stage, entry) } })
 }
+npmRunner(process.env.npm_execpath, root)('run', 'build:cli', '--', '--out', path.join(stage, 'cli'))
 await stageDesktopPackage(root, stage, manifest)
 npmRunner(process.env.npm_execpath, stage)('ci', '--omit=dev', '--no-audit', '--no-fund')
 if (process.argv.includes('--review-inputs')) {

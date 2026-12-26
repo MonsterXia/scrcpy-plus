@@ -13,6 +13,7 @@ interface Dependencies {
   bindRoute: (target: ITarget) => Pick<Route, 'signal' | 'assertCurrent' | 'endpoint' | 'authoritySignal' | 'assertAuthority'>
   snapshot?(key: string, context: DeviceOperationContext): Promise<Uint8Array>
   layout?(key: string,context: DeviceOperationContext): Promise<string>
+  displaySize?(key: string): Promise<{width: number; height: number}>
   logs?(key: string,durationMs: number,maxBytes: number,context: DeviceOperationContext): Promise<{bytes: Uint8Array;truncated: boolean;durationMs: number}>
   captureHost?(key: string,args: string[],context: AutomationContext,durationMs: number,maxBytes: number,endpoint: Route['endpoint']): Promise<{bytes: Uint8Array;truncated: boolean;durationMs: number}>
   ports?: { list(key:string,reverse:boolean,context:DeviceOperationContext):Promise<unknown>; add(key:string,local:string,remote:string,reverse:boolean,context:DeviceOperationContext):Promise<unknown>; remove(key:string,local:string,remote:string,reverse:boolean,context:DeviceOperationContext):Promise<unknown> }
@@ -43,6 +44,8 @@ export function createDeviceToolHandlers(
     if (!device) throw new AutomationFault(discovery.errors.length ? 'UNAVAILABLE' : 'NOT_FOUND', 'Device is not available')
     if (params.androidUserId !== undefined && device.platform !== 'android')
       throw new AutomationFault('INVALID_ARGUMENT', 'androidUserId requires an Android device')
+    if (params.withAndroidUser && device.platform !== 'android')
+      throw new AutomationFault('INVALID_ARGUMENT', 'withAndroidUser requires an Android device')
     const tools = device.platform === 'harmony' ? harmony : device.platform === 'android' ? android :
       device.platform === 'ios' && device.transport === 'usb' ? iosUsb : undefined
     const handler = tools?.[name]
@@ -112,7 +115,26 @@ function harmonyTools(deps: Dependencies): TargetTools {
   }
   const handlers: TargetTools = {
     'overview.get': read((_p,c)=>deps.overview(c.deviceKey,c)),
-    'apps.list': read((p,c)=>deps.appsList(c.deviceKey,p.userOnly !== true,c)),
+    'apps.list': read(async (p,c) => {
+      const names = await deps.appsList(c.deviceKey,p.userOnly !== true,c)
+      if (typeof p.matchLabel !== 'string') return names
+      if (!Array.isArray(names)) throw new AutomationFault('UNAVAILABLE', 'Invalid application inventory')
+      // Each identifier goes into bm dump. Treat the device's inventory as untrusted.
+      for (const name of names) validateBundleName(name)
+      const label = p.matchLabel.trim().toLowerCase()
+      const matches: string[] = []
+      for (let index = 0; index < names.length; index += 32) {
+        checkContext(c)
+        const apps = await deps.appsInfo(c.deviceKey, names.slice(index, index + 32), c)
+        for (const app of apps) {
+          if (isRecord(app) && typeof app.label === 'string' && app.label.trim().toLowerCase() === label) {
+            validateBundleName(app.bundleName)
+            matches.push(app.bundleName)
+          }
+        }
+      }
+      return matches
+    }),
     'apps.info': read(async(p,c)=>{validateBundleName(p.bundle);const info=await deps.appsInfo(c.deviceKey,[p.bundle],c);if(!info.length)throw new AutomationFault('UNAVAILABLE','Application metadata is unavailable');return info[0]}),
     'apps.top': read((_p,c)=>deps.appsTop(c.deviceKey,c)),
     'files.list': read((p,c) => listShellDirectory(p, command => c.shell(command), '/data/local/tmp'), { rawOutput: true }),
@@ -137,8 +159,12 @@ function harmonyTools(deps: Dependencies): TargetTools {
   },{ mutates: action!=='list' })
   if (deps.snapshot) handlers['screen.snapshot'] = read(async (_p, c) =>
     workspaceArtifact('image/jpeg', await deps.snapshot!(c.deviceKey, c)), { snapshot: true })
-  if (deps.layout) handlers['layout.dump'] = read(async (_p, c) =>
-    workspaceArtifact('application/xml', Buffer.from(await deps.layout!(c.deviceKey, c))))
+  if (deps.layout) handlers['layout.dump'] = read(async (p, c) => {
+    const bytes = Buffer.from(await deps.layout!(c.deviceKey, c))
+    checkContext(c)
+    const size = p.withDisplay && deps.displaySize ? await waitForRead(c, () => deps.displaySize!(c.deviceKey)) : {}
+    return workspaceArtifact('application/xml', bytes, size)
+  })
   if (deps.logs) handlers['logs.capture'] = read(async (p, c) => {
     const { bytes, durationMs, truncated } = await deps.logs!(c.deviceKey, Number(p.durationMs ?? 5000), Number(p.maxBytes ?? 1048576), c)
     return workspaceArtifact('text/plain', bytes, { durationMs, truncated })

@@ -395,3 +395,92 @@ for (const dispatched of [false, true]) {
     }
   })
 }
+
+test('one workflow at a time owns input, other clients can still read and manual input interrupts further writes',async()=>{
+  const owner=ctx('phone.workflow.00000000-0000-4000-8000-000000000001')
+  const other=ctx('phone.workflow.00000000-0000-4000-8000-000000000002')
+  const f=fixture()
+  const interactive=await f.controller.start(target.key,ctx())
+  const win=f.windows[0]
+  win.hook.guiOpened()
+  f.present(win)
+  assert.equal(f.controller.sessions.canRecord(target.key),true)
+  const script=await f.controller.start(target.key,owner)
+  assert.equal(f.controller.sessions.canRecord(target.key),false)
+  assert.equal(script.sessionId,interactive.sessionId)
+  assert.notEqual(script.leaseId,interactive.leaseId)
+  const id=script.sessionId
+  await assert.rejects(f.controller.start(target.key,other),{code:'BUSY'})
+  const frame=await f.controller.capture(id,{},ctx())
+  assert.ok(frame.frame.frameId)
+  await assert.rejects(f.controller.input(id,{type:'key',key:'home'},undefined,ctx()),{code:'BUSY'})
+  let manual=0
+  await win.hook.input(undefined,async()=>manual++)
+  assert.equal(manual,1)
+  await assert.rejects(f.controller.input(id,{type:'tap',x:1,y:1},frame.frame.frameId,owner),{code:'CANCELLED'})
+  assert.deepEqual(f.calls,[])
+  await f.controller.sessions.releaseLease(script.leaseId,owner)
+  assert.equal(f.controller.sessions.canRecord(target.key),true)
+  const next=await f.controller.start(target.key,other)
+  await f.controller.sessions.releaseLease(next.leaseId,other)
+  await f.controller.input(id,{type:'tap',x:1,y:1},frame.frame.frameId,ctx())
+  assert.deepEqual(f.calls,['down','up'])
+  assert.equal(win.destroyed,undefined)
+})
+test('starting a workflow never interrupts a gesture already held by the user',async()=>{
+  const f=fixture()
+  await f.controller.start(target.key,ctx())
+  const win=f.windows[0]
+  win.hook.guiOpened()
+  f.present(win)
+  await win.hook.input('down',async()=>{})
+  const script=ctx('phone.workflow.00000000-0000-4000-8000-000000000003')
+  await assert.rejects(f.controller.start(target.key,script),{code:'BUSY'})
+  await win.hook.input('up',async()=>{})
+  const leased=await f.controller.start(target.key,script)
+  assert.ok(leased.leaseId)
+})
+
+test('a manual takeover cancels a queued script input even if the GUI gesture cannot overlap it',async()=>{
+  const f=fixture()
+  const script=ctx('phone.workflow.00000000-0000-4000-8000-000000000004')
+  const {sessionId,leaseId}=await f.controller.start(target.key,script)
+  const win=f.windows[0]
+  win.hook.guiOpened()
+  f.present(win)
+  const frame=await f.controller.capture(sessionId,{},script)
+  let manual=0
+  const queued=f.controller.input(sessionId,{type:'tap',x:1,y:1},frame.frame.frameId,script)
+  await Promise.all([
+    assert.rejects(win.hook.input('down',async()=>manual++),{code:'BUSY'}),
+    assert.rejects(queued,{code:'CANCELLED'}),
+  ])
+  assert.equal(manual,0)
+  assert.deepEqual(f.calls,[])
+  await assert.rejects(f.controller.input(sessionId,{type:'key',key:'home'},undefined,script),{code:'CANCELLED'})
+  await f.controller.sessions.releaseLease(leaseId,script)
+  await win.hook.input(undefined,async()=>manual++)
+  assert.equal(manual,1)
+})
+
+test('queued app launches obey the same owner and takeover rules as gestures',async()=>{
+  const f=fixture()
+  const script=ctx('phone.workflow.00000000-0000-4000-8000-000000000005')
+  const {leaseId}=await f.controller.start(target.key,script)
+  const win=f.windows[0]
+  win.hook.guiOpened()
+  f.present(win)
+  let launches=0
+  const launch=async()=>++launches
+  const start=(owner)=>f.controller.launchApp(target.key,owner,launch)
+  await assert.rejects(start(ctx()),{code:'BUSY'})
+  const queued=start(script)
+  await Promise.all([
+    assert.rejects(win.hook.input(undefined,async()=>{}),{code:'BUSY'}),
+    assert.rejects(queued,{code:'CANCELLED'}),
+  ])
+  await assert.rejects(start(script),{code:'CANCELLED'})
+  assert.equal(launches,0)
+  await f.controller.sessions.releaseLease(leaseId,script)
+  assert.equal(await start(ctx()),1)
+})
