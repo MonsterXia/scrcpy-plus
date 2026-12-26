@@ -10,7 +10,7 @@ const key = Uint8Array.from([0,0,0,1,0x65,1])
 function fixture(provisioning = {}, clock = Date, loadPage = contents => { contents.emit('did-navigate') }) {
   const handlers = new Map(), windows = [], backends = []
   class Android {
-    constructor(target) { this.target = target; this.closed = false; this.inputs = []; backends.push(this) }
+    constructor(target, preset) { this.preset = preset; this.target = target; this.closed = false; this.inputs = []; backends.push(this) }
     async start(frame, state) { this.frame = frame; this.state = state; state('connected') }
     closingSession() { return undefined }
     async close() { this.closed = true; this.finish?.() }
@@ -27,6 +27,7 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
   }
   const recording = loadAutomation('src/main/automation/mirrorRecording.ts')
   const api = load('src/main/window/nativeMirror.ts', {
+    'common/androidQuality': load('src/common/androidQuality.ts', {}),
     '../automation/mirrorRecording': recording,
     '../lib/updateQuit': load('src/main/lib/updateQuit.ts', {}),
     './mirrorTitle': load('src/main/window/mirrorTitle.ts', {}),
@@ -452,6 +453,54 @@ test('USB iPhones keep separate identities and PNG frames reach only their own w
   await f.invoke('nativeMirrorInput', f.windows[0], { type: 'touch', action: 'cancel', x: .5, y: .5 })
   assert.equal(f.backends[0].inputs.length, 1)
   await manager.dispose()
+})
+
+test('quality is owned by one Android view and only a new paint commits the preset', async t => {
+  const f = fixture()
+  t.after(() => f.nativeMirrors.dispose())
+  for (const id of ['a', 'b']) await f.nativeMirrors.start(target(id))
+  const [win, other] = f.windows
+  for (const w of f.windows) await f.invoke('nativeMirrorOpen', w)
+  const change = preset => f.invoke('androidQuality', win, preset)
+  const quality = () => f.nativeMirrors.list()[0].quality
+  for (const invalid of ['toString', '__proto__', {}, 'custom']) await assert.rejects(change(invalid), /Unsupported/)
+  f.backends[0].busyForQuality = true
+  await assert.rejects(change('detail'), /busy/)
+  f.backends[0].busyForQuality = false
+  win.mirrorHost = {}
+  await f.invoke('nativeMirrorFit', win, 540, 960, 0, 0)
+  assert.equal(win.mirrorRatio, 540 / 960)
+  f.backends[0].frame({ data: config, config: true })
+  f.backends[0].frame({ data: key, timestamp: 1 })
+  f.Android.prototype.start = async function(frame, state) {
+    if (this.preset === 'detail') throw Error('encoder unavailable')
+    this.state = state
+    this.framePainted = () => state('connected')
+    frame({ data: config, config: true })
+    frame({ data: key, timestamp: 2 })
+  }
+  await change('smooth')
+  assert.equal(f.backends[0].closed, true)
+  assert.equal(f.backends[1].closed, false)
+  assert.equal((await f.invoke('nativeMirrorInfo', other)).quality.working, 'default')
+  await f.invoke('nativeMirrorAck', win, 1, true)
+  assert.equal(quality().working, 'default')
+  await assert.rejects(f.invoke('nativeMirrorInput', win, { type: 'key', keyCode: 4 }), /painted/)
+  assert.throws(() => f.nativeMirrors.inputBackend('android:a'), /unavailable/)
+  await assert.rejects(change('detail'), /busy/)
+  await f.invoke('nativeMirrorAck', win, 2, true)
+  assert.equal(quality().working, 'smooth')
+  await assert.rejects(change('detail'), /connection failed/)
+  assert.equal(quality().failure, 'startup')
+  assert.equal(quality().working, 'smooth')
+  await change('default')
+  f.backends.at(-1).state('error', 'timeout')
+  assert.equal(quality().failure, 'timeout')
+  await change('smooth')
+  await f.invoke('nativeMirrorAck', win, 4, true)
+  assert.equal(quality().failure, undefined)
+  assert.equal(quality().working, 'smooth')
+  assert.equal(f.windows.length, 2)
 })
 
 test('explicit reconnect replaces a running backend after cleanup and validates its flag', async () => {

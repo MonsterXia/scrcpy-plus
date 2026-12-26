@@ -20,7 +20,7 @@ const args = {
   getHarmonyWebviewBundle: [key], inspectHarmonyWebview: [key, 123, 'page', 1],
   getMirrorSessions: [], arrangeMirrors: [], getMirrorLayout: [], focusMirror: [key],
   applyMirrorLayout: [{ layout: 'side-by-side', deviceKeys: [key] }], showMergedMirrors: [],
-  stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [],
+  stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [], androidQuality: ['smooth'],
   nativeMirrorInstallUser: [], getAndroidInstallUser: ['android:fixture'],
   nativeMirrorInstallApk: ['/tmp/sample.apk', '12'], nativeMirrorVideo: [false, 'decode-error'],
   nativeMirrorInput: [{ type: 'touch', action: 'down', x: 4, y: 9 }], nativeMirrorAck: [3],
