@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { t } from '../util'
+import { t } from 'common/util'
 import type { StepReport, WorkflowStep } from './workflow'
 import { isAssertion, type workflowVerdict } from './workflowVerdict'
 
