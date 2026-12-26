@@ -12,9 +12,9 @@ After the failure and before restarting Scrcpy Plus, open **Tools → Applicatio
 
 故障发生后，先记下大致时间，在重启 Scrcpy Plus 前打开 **工具 → 应用日志**。窗口显示本次运行的近期日志。保留出错前后几行，方便维护者对应复现步骤。可按关键词筛选，点击 **复制结果** 可将筛选结果复制到剪贴板，点击 **保存结果** 可选择位置并导出纯文本文件。请先移除凭据、Apple ID、设备序列号和个人路径，再粘贴或上传到公开 Issue。
 
-If the app cannot start, the log window is inaccessible or the failure produces no relevant entry, explain this in the form’s required log field. For device-specific failures, an excerpt from Android Logcat or HarmonyOS HiLog can also help. These device panels export all retained records, so select and redact the relevant portion before sharing.
+If the app cannot start, the log window is inaccessible or the failure produces no relevant entry, explain this in the form’s required log field. For device-specific failures, an excerpt from Android Logcat or HarmonyOS HiLog can also help. Choose **Save filtered results** to include full matching messages, including folded lines. **Save all** also includes hidden records. Review and redact the file before sharing.
 
-如果应用无法启动、日志窗口无法操作，或故障没有产生相关记录，在必填日志栏说明原因即可。设备端故障可额外附 Android Logcat 或鸿蒙 HiLog 片段。这两个设备日志面板会导出全部保留记录，请截取相关时段并脱敏。
+如果应用无法启动、日志窗口无法操作，或故障没有产生相关记录，在必填日志栏说明原因即可。设备端故障可额外附 Android Logcat 或鸿蒙 HiLog 片段。选择 **保存筛选结果** 可导出完整命中消息（含折叠行）。**保存全部** 还包含未命中的记录。分享前请检查文件并脱敏。
 
 ## Local development · 本地开发
 
