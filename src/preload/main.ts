@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { webUtils } from 'electron'
-import type { IpcReportDetails, IpcSaveProblemReport } from 'common/problemReport'
+import type { IpcSetReportRecording, IpcReplyReportLogs, IpcReportLogs, IpcReportDetails, IpcSaveProblemReport } from 'common/problemReport'
 import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { IpcAndroidAudio, IpcAndroidAudioAck } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
@@ -82,6 +82,9 @@ const named = bindNamed({
   applyMirrorLayout: invoke<Desktop.IpcApplyMirrorLayout>,
   showMergedMirrors: invoke<Desktop.IpcShowMergedMirrors>,
   stopMirrorSession: invoke<Desktop.IpcStopMirrorSession>,
+  setReportRecording: invoke<IpcSetReportRecording>,
+  reportLogs: invoke<IpcReportLogs>,
+  replyReportLogs: invoke<IpcReplyReportLogs>,
   reportDetails: invoke<IpcReportDetails>,
   saveProblemReport: invoke<IpcSaveProblemReport>,
   nativeMirrorInfo: invoke<Desktop.IpcNativeMirrorInfo>,
@@ -109,6 +112,7 @@ const named = bindNamed({
   retryCaptureVideo: invoke<Desktop.IpcRetryCaptureVideo>,
   finishCaptureVideo: invoke<Desktop.IpcFinishCaptureVideo>,
   stopCaptureScreen: invoke<Desktop.IpcStopCaptureScreen>,
+  screencastKey: invoke<(code: number) => Promise<void>>,
   screencastInput: invoke<Desktop.IpcScreencastInput>,
   touchDown: invoke<Desktop.IpcTouchDown>,
   touchMove: invoke<Desktop.IpcTouchMove>,

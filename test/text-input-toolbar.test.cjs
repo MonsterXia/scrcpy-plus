@@ -75,6 +75,7 @@ async function fixture(
     'src/renderer/screencast/components/Toolbar.tsx',
     {
       '../store': store,
+      '../../components/ReportRecording': () => null,
       '../../components/ProblemReport': () => null,
       './ToolbarToggle': load('src/renderer/screencast/components/ToolbarToggle.tsx', {
         './Toolbar.module.scss': {}, 'common/util': { t: key => key },

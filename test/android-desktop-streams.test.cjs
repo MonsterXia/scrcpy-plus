@@ -121,6 +121,10 @@ test('binary logcat parses fragmented frames, respects pause and retains tags, m
     return log.proc
   } } })
   const id = await f.androidOpenHilog('android:usb')
+  const owner = { ownsLogConnection: adb => !!adb.subprocess.noneProtocol }
+  assert.ok(f.matchesLogcat(id, 'android:usb', owner))
+  assert.ok(!f.matchesLogcat(id, 'android:other', owner))
+  assert.ok(!f.matchesLogcat(id, 'android:usb', { ownsLogConnection: () => false }))
   await f.androidResumeHilog(id)
   const packed = Buffer.concat([record('第一行\n第二行', 20), record('next')])
   for (let i = 0; i < packed.length; i += 3) log.output.enqueue(packed.subarray(i, i + 3))
@@ -143,6 +147,7 @@ test('binary logcat parses fragmented frames, respects pause and retains tags, m
   assert.deepEqual(f.sent.at(-1), ['main', 'hilogEnded', id])
   assert.equal(f.leases[0].releases, 1)
   await f.androidCloseHilog(id)
+  assert.ok(!f.matchesLogcat(id, 'android:usb', owner))
   assert.equal(log.proc.kills, 1)
 })
 

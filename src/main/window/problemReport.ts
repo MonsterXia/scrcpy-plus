@@ -9,6 +9,8 @@ import { IosMirror } from '../lib/devices/ios'
 import type { AndroidMirror } from '../lib/devices/android'
 import type { ITarget } from 'common/types'
 import { androidEnvironment, iosEnvironment, harmonyEnvironment } from '../lib/reportEnvironment'
+import { reportActions } from '../automation/reportActions'
+import { logsCurrent, registerReportLogs } from './reportLogs'
 import { t } from 'common/util'
 
 export interface ReportSource {
@@ -43,21 +45,33 @@ async function environment({ target, backend }: ReportSource, signal: AbortSigna
 }
 
 export function registerProblemReports() {
+  registerReportLogs(source)
+  ipcMain.handle('setReportRecording', (event, enable: boolean) => {
+    const origin = source(event)
+    if (enable === true) return reportActions.start(event.sender, origin.connected)
+    reportActions.stop(event.sender)
+    return false
+  })
   ipcMain.handle('reportDetails', async (event): Promise<ReportDetails> => {
     const origin = source(event)
+    const history = reportActions.snapshot(event.sender)
     const client = app.getVersion()
     const signal = AbortSignal.timeout(6000)
     const expired = new Promise<ReportEnvironment>(resolve =>
       signal.addEventListener('abort', () => resolve({}), { once: true }))
     const data = origin.connected()
       ? await Promise.race([environment(origin, signal).catch(() => ({})), expired]) : {}
-    return origin.connected() ? { ...data, client, disconnected: false } : { client, disconnected: true }
+    if (!origin.connected()) return { client, disconnected: true }
+    const details: ReportDetails = { ...data, client, disconnected: false }
+    if (history && reportActions.valid(event.sender, history.token)) details.history = history
+    return details
   })
 
   ipcMain.handle('saveProblemReport', async (event, preview: ReportPreview) => {
     const owner = mirrorOwner(event.sender)
     const frame = event.senderFrame
     if (!owner || !frame || frame !== event.sender.mainFrame) throw Error('Invalid report sender')
+    if (!reportActions.valid(event.sender, preview.actionToken) || !logsCurrent(event.sender, preview.logToken)) return 'expired'
     const html = reportDocument(preview)
     const { filePath, canceled } = await dialog.showSaveDialog(owner.mirrorHost ?? owner, {
       defaultPath: 'scrcpy-plus-report.html',
@@ -65,6 +79,7 @@ export function registerProblemReports() {
       properties: ['showOverwriteConfirmation'],
     })
     if (canceled || !filePath || mirrorOwner(event.sender) !== owner || frame !== event.sender.mainFrame) return false
+    if (!reportActions.valid(event.sender, preview.actionToken) || !logsCurrent(event.sender, preview.logToken)) return 'expired'
     await writeFileAtomically(filePath, html)
     return true
   })

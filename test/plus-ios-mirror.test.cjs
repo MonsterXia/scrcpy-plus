@@ -192,7 +192,9 @@ test('an old-orientation bitmap cannot finish a pre-rotation press, even after r
   await f.mirror.input({ type: 'touch', action: 'down', x: .5, y: .5 }, display)
   mismatched = true
   await f.mirror.setVideo(false)
-  await f.mirror.input({ type: 'touch', action: 'up', x: .5, y: .5 }, display)
+  let acknowledged = false
+  await f.mirror.input({ type: 'touch', action: 'up', x: .5, y: .5 }, display, () => { acknowledged = true })
+  assert.equal(acknowledged, false, 'a discarded release cannot confirm a report action')
   assert.equal(f.calls.some(c => c.path.includes('/actions')), false)
   assert.equal(f.frames.length, 2)
   assert.equal(f.states.includes('error'), false)

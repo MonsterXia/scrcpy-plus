@@ -391,7 +391,7 @@ export class IosMirror {
     result.push({ type: 'pointerUp' })
     return result
   }
-  input(input: NativeMirrorInput, expected?: { width: number; height: number; rotation?: number }) {
+  input(input: NativeMirrorInput, expected?: { width: number; height: number; rotation?: number }, accepted?: () => void) {
     const receivedAt = Date.now(), signal = this.inputLifetime.signal
     const guard = this.inputGuard()
     return this.enqueue(async () => {
@@ -405,14 +405,14 @@ export class IosMirror {
         if (![input.x,input.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) throw new Error('Invalid iOS input position')
         if (input.action === 'down') {
           if (this.gesture) throw new Error('iOS gesture already active')
-          this.gesture = { geometry: { ...geometry }, points: [{ x: input.x, y: input.y, at: receivedAt }] }; return
+          this.gesture = { geometry: { ...geometry }, points: [{ x: input.x, y: input.y, at: receivedAt }] }; accepted?.(); return
         }
         const gesture = this.gesture
         if (!gesture) return
         if (receivedAt - gesture.points[0].at > 10000 || gesture.points.length >= 640) { this.gesture = undefined; throw new Error('iOS gesture too long') }
         const previous = gesture.points[gesture.points.length - 1]
         if (previous.x !== input.x || previous.y !== input.y) gesture.points.push({ x: input.x, y: input.y, at: receivedAt })
-        if (input.action !== 'up') return
+        if (input.action !== 'up') { accepted?.(); return }
         this.gesture = undefined
         await this.validateTouchGeometry(gesture.geometry, signal, guard)
         await this.write('/mobilerun/actions?scale=1', this.actions(gesture.geometry, gesture.points, receivedAt), signal, guard)
@@ -424,6 +424,7 @@ export class IosMirror {
         this.refreshAfterGesture(signal)
       } else if (input.type === 'text') await this.text(input.text, signal, guard)
       else await this.key(input.keyCode, signal, guard)
+      accepted?.()
     }).catch(error => {
       // No GUI pointer was sent. Complete the local release so the shared
       // queue stays usable. A lost acknowledgement must still quarantine it.
