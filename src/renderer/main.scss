@@ -1,8 +1,15 @@
+#merged-tap-primary { display: none; }
 // Each merged tile is the same live document used in its independent window.
 html[data-mirror-label] {
   .cet-titlebar { display: none !important; }
   .cet-container { top: 0 !important; }
   #app { top: calc(var(--mirror-header-height) + var(--mirror-tool-inset)); }
+  #merged-tap-primary {
+    position: absolute; display: block; inset: calc(var(--mirror-tool-inset) + 5px) auto auto 4px;
+    width: 34px; height: 34px; z-index: 2; border: 0; border-radius: 8px;
+    background: var(--color-bg-container); color: var(--color-text); font-size: 20px;
+    cursor: pointer; -webkit-app-region: no-drag;
+  }
   #merged-mirror-label {
     position: absolute; inset: var(--mirror-tool-inset) 40px auto; height: var(--mirror-header-height);
     display: flex; flex-direction: column; justify-content: center;

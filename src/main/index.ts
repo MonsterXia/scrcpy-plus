@@ -46,7 +46,7 @@ app.on('ready', () => {
   showWin()
   const webContents = getWin('main')?.webContents
   if (!webContents) throw new Error('Main window unavailable after startup')
-  initMcpDesktop(webContents, instanceId, runtime.activity, runtime.controller, runtime.recordingSource)
+  initMcpDesktop(webContents, instanceId, runtime.activity, runtime.controller, runtime.recordingSource, runtime.taps)
   initHarmonyToolDocument(webContents)
   registerProblemReports()
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)

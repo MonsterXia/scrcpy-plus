@@ -29,6 +29,12 @@ async function fixture(t, options = {}) {
   })
   return { api, seen, sockets }
 }
+test('pinned sync tap refuses a reconnected USB device before opening the WDA socket', async t => {
+  const f = await fixture(t)
+  await assert.rejects(f.api.connectIos(udid, 8100, undefined, 7), /USB connection changed/)
+  assert.deepEqual(f.seen.map(r => r.MessageType), ['ListDevices'])
+})
+
 test('USB connects to the requested UDID and port, retaining coalesced protocol bytes', async t => {
   const f = await fixture(t)
   assert.equal(typeof f.api.connectIos, 'function')

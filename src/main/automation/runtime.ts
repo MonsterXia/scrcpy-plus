@@ -13,7 +13,9 @@ import type { RecordingSource } from './recordingLayout'
 import { automationShell, captureDeviceJpeg, getOverview } from '../lib/hdc'
 import { bindHdcRoute, getProcesses } from '../lib/hdc/base'
 import { getBundles, getBundleInfos, getTopBundle, startBundle, stopBundle, installBundle, uninstallBundle, cleanBundleData, cleanBundleCache } from '../lib/hdc/bundle'
-import { getMergedMirrorWindow } from '../window/mergedMirrors'
+import { TapGroup } from './tapGroup'
+import { isCurrentIos } from '../lib/devices/ios-usbmux'
+import { getMergedMirrorWindow, mergedTile } from '../window/mergedMirrors'
 import { captureMergedWindow } from './mergedCapture'
 import { currentMirrorLayout, focusWorkspaceMirror, setWorkspaceLayout } from '../window/main'
 import type { MirrorLayout } from '../../common/types'
@@ -42,7 +44,7 @@ export function createAutomationRuntime(instanceId: string, version: string) {
     perform: async (source,action,geometry,context,checkPresentation) => {
       if (source.target.platform === 'android') {
         const send = nativeMirrors.inputBackend(source.target.key, geometry)
-        return executeInput(action, geometry, androidInput(send, isPhoneClient(context.clientId)), context)
+        return executeInput(action, geometry, androidInput(send, isPhoneClient(context.clientId)), context, checkPresentation)
       }
       if (source.target.platform === 'ios' && source.target.transport === 'usb') {
         checkContext(context)
@@ -60,6 +62,8 @@ export function createAutomationRuntime(instanceId: string, version: string) {
         const current: AutomationContext = { ...context, signal: AbortSignal.any([context.signal,signal]) }
         checkContext(current)
         const size = await waitForRead(current, () => lease.driver.getDisplaySize())
+        if (geometry?.touchSize && (size.width !== geometry.touchSize.width || size.height !== geometry.touchSize.height))
+          throw new AutomationFault('UNAVAILABLE', 'Touch resolution changed')
         const endpoint = captureInputEndpoint()
         const backend = harmonyInput(lease,size,{
           size: () => waitForRead(current, () => lease.driver.getDisplaySize()),
@@ -75,13 +79,14 @@ export function createAutomationRuntime(instanceId: string, version: string) {
           toX:Math.max(0,Math.min(geometry.width-1,action.x+action.dx*geometry.width/2)),
           toY:Math.max(0,Math.min(geometry.height-1,action.y+action.dy*geometry.height/2)),durationMs:250,
         } : action
-        await executeInput(translated,geometry,backend,current)
+        await executeInput(translated,geometry,backend,current,checkPresentation)
       })
     },
   })
   nativeMirrors.setAutomationHooks(controller.attach)
   screencast.setAutomationHooks(controller.attach)
-  setCaptureInputGate((key,phase,operation) => controller.gui(key,phase,operation))
+  setCaptureInputGate((key,phase,operation) => controller.gui(key,phase,operation),
+    key => controller.sessions.manualInput(key))
   const service = createAutomationService({ instanceId,version,discover:getDevices,
     running: key => controller.sessions.list().some(session => session.deviceKey === key && session.state === 'running') })
   registerSessionOperations(service, controller)
@@ -147,5 +152,27 @@ export function createAutomationRuntime(instanceId: string, version: string) {
         { signal, clientId: 'desktop-recording', deadline: Date.now() + 3500 }, target),
     }
   }
-  return { ...service, ...trackAutomation(service.dispatch, controller.sessions), controller, usbPorts, iosWorkspace, recordingSource }
+  const taps: TapGroup = new TapGroup((mirror, clientId) => {
+    const host = getMergedMirrorWindow(mirror.key)
+    const tile = mergedTile(mirror.key)
+    if (!host || !tile) return 'disconnected'
+    return controller.claimTap(mirror, clientId, target => {
+      const route = target.platform === 'harmony' ? dependencies.bindRoute(target) : undefined
+      const handlers = target.platform === 'android' ? androidTools :
+        target.platform === 'ios' ? iosWorkspace.tools : harmony
+      return {
+        current: () => {
+          try { route?.assertCurrent() } catch { return false }
+          return getMergedMirrorWindow() === host && mergedTile(mirror.key) === tile && !host.isDestroyed()
+        },
+        read: async context => {
+          if (target.platform === 'ios' && !await isCurrentIos(target.key, target.connectionGeneration!))
+            throw new AutomationFault('NOT_FOUND', 'USB device changed')
+          checkContext(context)
+          return handlers['layout.dump']({ device: target.key, withDisplay: true }, context, target)
+        },
+      }
+    })
+  })
+  return { ...service, ...trackAutomation(service.dispatch, controller.sessions), controller, usbPorts, iosWorkspace, recordingSource, taps }
 }

@@ -866,6 +866,12 @@ async function verify(feature) {
       const { name, productName, version } = pkg
       await fs.writeFile(path.join(scratch, 'package.json'), JSON.stringify({ name, productName, version, main: 'boot.cjs' }))
       await fs.writeFile(path.join(scratch, 'boot.cjs'), 'require(' + JSON.stringify(__filename) + ')')
+      if (feature === 'comparison') {
+        await require('esbuild').build({
+          entryPoints: [path.join(root, 'src/main/automation/tapGroup.ts')], outfile: path.join(scratch, 'tap.cjs'),
+          bundle: true, platform: 'node', format: 'cjs',
+        })
+      }
       if (feature === 'workflows') {
         const source = path.join(root, 'test/fixtures/automation-electron')
         await require('esbuild').build({

@@ -66,11 +66,14 @@ async function queryMux(request: Record<string, unknown>, keep = false, signal?:
 }
 // Resolve the serial on every connection: usbmux device IDs change on reconnect.
 // The returned socket is paused, with post-handshake bytes preserved for its owner.
-export async function connectIos(udid: string, port: number, signal?: AbortSignal): Promise<net.Socket> {
+export async function connectIos(udid: string, port: number, signal?: AbortSignal, expectedGeneration?: number): Promise<net.Socket> {
   if (!/^[a-fA-F0-9-]{8,64}$/.test(udid) || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid iOS USB endpoint')
   signal?.throwIfAborted()
   const devices = muxDevices((await queryMux({ MessageType: 'ListDevices' }, false, signal)).value)
-  const device = devices.find(item => item.serial === udid)
+  const matches = devices.filter(item => item.serial === udid)
+  if (expectedGeneration !== undefined && (matches.length !== 1 || matches[0].id !== expectedGeneration))
+    throw new Error('USB connection changed')
+  const device = matches[0]
   if (!device) throw new Error('iOS USB device not found')
   const { stream, value } = await queryMux({ MessageType: 'Connect', DeviceID: device.id,
     PortNumber: ((port & 255) << 8) | (port >> 8) }, true, signal)

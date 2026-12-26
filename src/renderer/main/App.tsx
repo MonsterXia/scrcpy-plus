@@ -1,4 +1,4 @@
-import { useEffect, type ComponentType } from 'react'
+import { useEffect, useState, type ComponentType } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget } from 'common/types'
@@ -107,6 +107,11 @@ const DeviceArea = observer(function DeviceArea() {
 
 export default observer(function App() {
   const { panel, ready, target } = store
+  const [primary, setPrimary] = useState<{ key: string }>()
+  useEffect(() => main.on('chooseTapPrimary', (key: string) => {
+    store.selectPanel('devices')
+    setPrimary({ key })
+  }), [])
   // The visible Android Applications panel owns window drops for its catalog user.
   useHapDrop(target?.key, target?.connectionGeneration, {
     enabled: !ready || panel !== 'application' || target?.platform !== 'android',
@@ -119,7 +124,7 @@ export default observer(function App() {
         <SettingsContent />
       </Panel>
       <Panel id="devices" active={panel === 'devices'}>
-        <Devices />
+        <Devices primary={primary} />
       </Panel>
       <Panel id="overview" active={panel === 'overview'}>
         {ready ? <Overview onOpenSettings={openSettings} /> : <PannelLoading />}

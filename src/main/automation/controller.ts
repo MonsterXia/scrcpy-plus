@@ -1,4 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import type { TapConnection, TapGuard } from './tapGroup'
+import type { TapMirror, TapStatus } from '../../common/automation/tapGroup'
 import type { DeviceDiscovery, ITarget } from '../../common/types'
 import type { AutomationContext } from '../../common/automation/protocol'
 import { AutomationFault, checkContext } from '../../common/automation/protocol'
@@ -11,13 +13,20 @@ import { AutomationFrameBridge } from './frameBridge'
 import { DeviceInputQueue, executeInput } from './input'
 import type { InputAction, InputBackend } from './input'
 import type { AutomationWindowHooks } from './windowHooks'
+interface InputGeometry {
+  width: number
+  height: number
+  rotation?: number
+  touchSize?: TapGuard['touchSize']
+  generationId?: number
+}
 interface ControllerOptions {
   instanceId: string
   ipc: ConstructorParameters<typeof AutomationFrameBridge>[0]
   discover(): Promise<DeviceDiscovery>
   open(target: ITarget, gui: boolean): Promise<unknown>
   input?: (target: ITarget, context: AutomationContext) => InputBackend
-  perform?: (source: Parameters<AutomationWindowHooks>[0], action: InputAction, geometry: { width: number; height: number; rotation?: number } | undefined, context: AutomationContext, checkPresentation: () => void) => Promise<void>
+  perform?: (source: Parameters<AutomationWindowHooks>[0], action: InputAction, geometry: InputGeometry | undefined, context: AutomationContext, checkPresentation: () => void) => Promise<void>
 }
 export class AutomationController {
   readonly sessions: AutomationSessions
@@ -104,9 +113,9 @@ export class AutomationController {
     }
   }
   private perform(source: Parameters<AutomationWindowHooks>[0], action: InputAction,
-    geometry: { width: number; height: number; rotation?: number } | undefined, context: AutomationContext, checkPresentation: () => void) {
+    geometry: InputGeometry | undefined, context: AutomationContext, checkPresentation: () => void) {
     return this.options.perform ? this.options.perform(source, action, geometry, context, checkPresentation) :
-      executeInput(action, geometry, this.options.input!(source.target, context), context)
+      executeInput(action, geometry, this.options.input!(source.target, context), context, checkPresentation)
   }
   gui<T>(key: string, phase: 'down' | 'move' | 'up' | undefined, operation: () => Promise<T>) {
     // A user's attempt to take over must stop queued actions even if the
@@ -139,6 +148,51 @@ export class AutomationController {
     const info = this.sessions.get(id), source = this.sources.get(id)
     if (!source || source.window.isDestroyed() || ['error','disconnected','stopping','stopped'].includes(info.state)) throw new AutomationFault('UNAVAILABLE', 'Session is not available')
     return source
+  }
+  claimTap(mirror: TapMirror, clientId: string, bind: (target: ITarget) => {
+    current(): boolean
+    read(c: AutomationContext): Promise<unknown>
+  }): TapConnection | TapStatus {
+    const { key } = mirror
+    const id = this.sessions.forDevice(key)
+    if (!id || !this.sessions.hasGui(id) || this.sessions.get(id).state !== 'running') return 'disconnected'
+    const source = this.source(id)
+    const { target } = source
+    const { platform } = target
+    if (source.mirrorId !== mirror.id || !platform || (platform === 'ios' && (target.transport !== 'usb' || !Number.isSafeInteger(target.connectionGeneration))))
+      return 'disconnected'
+    if (this.queue.busy(key) || mirrorRecording.status?.device === key) return 'busy'
+    const presentation = this.presentations.get(id)
+    const revision = this.frames.displayRevision(id)
+    const epoch = source.recordingEpoch?.()
+    const input = source.inputRevision?.()
+    if (!revision || (platform === 'android' && !epoch) || (platform === 'ios' && !input)) return 'unavailable'
+    const generationId = target.connectionGeneration
+    const route = bind({ ...target })
+    if (!route.current()) return 'disconnected'
+    const lease = this.sessions.claimTap(id, clientId)
+    if (!lease) return 'busy'
+    const context = (c: AutomationContext) => ({ ...c, signal: AbortSignal.any([c.signal, lease.signal]) })
+    return {
+      platform,
+      invalid: () => {
+        if (target.connectionGeneration !== generationId || this.sessions.forDevice(key) !== id || !this.sessions.hasGui(id) || source.window.isDestroyed() ||
+            this.sessions.get(id).state !== 'running' || !route.current()) return 'disconnected'
+        if (lease.signal.aborted) return 'taken'
+        if (this.presentations.get(id) !== presentation || this.frames.displayRevision(id) !== revision ||
+            source.recordingEpoch?.() !== epoch || source.inputRevision?.() !== input) return 'geometry'
+      },
+      layout: c => route.read(context(c)),
+      capture: async c => {
+        const { metadata, png } = await this.checkpoint(id, context(c))
+        return { frame: this.frames.issue(id, metadata), png }
+      },
+      tap: (point, frame, c, guard) => this.input(id, { type: 'tap', ...point }, frame.frameId, context(c), guard),
+      release: () => {
+        const cleanup = { clientId, signal: new AbortController().signal, deadline: Date.now() + 17000 }
+        void this.sessions.release(id, lease.leaseId, cleanup).catch(() => {})
+      },
+    }
   }
   // Comparing a mirror neither acquires a lease nor issues an input reference.
   async compare(key: string, mirrorId: string, context: AutomationContext) {
@@ -226,7 +280,7 @@ export class AutomationController {
       catch { checkContext(context) }
     }
   }
-  async input(id: string, action: InputAction, frameId: string | undefined, context: AutomationContext) {
+  async input(id: string, action: InputAction, frameId: string | undefined, context: AutomationContext, guard?: TapGuard) {
     const info = this.sessions.requireLease(id, context.clientId)
     this.sessions.assertInputOwner(info.deviceKey, context.clientId)
     mirrorRecording.invalidate(info.deviceKey, action.type === 'text' ? action.text : undefined)
@@ -244,16 +298,24 @@ export class AutomationController {
       this.source(id)
       const checkPresentation = () => {
         checkContext(current)
+        guard?.check()
         if (presentation !== this.presentations.get(id) || display !== this.frames.displayRevision(id) ||
           (source.inputRevision && (!revision || revision !== source.inputRevision())))
           throw new AutomationFault('UNAVAILABLE', 'Frame presentation changed before input')
       }
       checkPresentation()
-      const latest = await this.bridge.request(source.contents ?? source.window.webContents, 'metadata', current)
+      const latest = await this.bridge.request(source.contents ?? source.window.webContents, guard ? 'capture' : 'metadata', current)
       checkPresentation()
       this.frames.observe(id, latest.metadata)
       const geometry = ['tap','swipe','scroll'].includes(action.type) ? this.frames.geometry(id, frameId || '') : undefined
-      await this.perform(source, action, geometry, current, checkPresentation)
+      if (guard && geometry) {
+        guard.check(latest.png!)
+        Object.assign(geometry, { touchSize: guard.touchSize, generationId: source.target.connectionGeneration })
+      }
+      await this.perform(source, action, geometry, current, () => {
+        checkPresentation()
+        guard?.dispatch()
+      })
       try {
         // Only retry observation. The action has already been dispatched.
         while (true) {

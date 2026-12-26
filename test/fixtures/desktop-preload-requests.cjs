@@ -20,6 +20,7 @@ const args = {
   diagnoseDevices: ['android'], openIosMirror: ['ios:01234567', 9, 'screenshots'],
   getHarmonyWebviewBundle: [key], inspectHarmonyWebview: [key, 123, 'page', 1],
   getMirrorSessions: [], arrangeMirrors: [], getMirrorLayout: [], focusMirror: [key],
+  chooseTapPrimary: [], syncTap: [{ command: 'status', group: 'test' }],
   compareMirror: [{ command: 'capture', requestId: 'test', mirrorId: 'mirror', deviceKey: key }],
   applyMirrorLayout: [{ layout: 'side-by-side', deviceKeys: [key] }], showMergedMirrors: [],
   reportDetails: [], saveProblemReport: [{ text: 'Sample report' }],

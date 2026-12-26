@@ -68,6 +68,18 @@ async function openWindowPage() {
   const mount = document.getElementById('app')
   if (!mount) throw new Error('Renderer mount element #app is missing')
   if (name === 'update') document.body.classList.add('update-window')
+  if (name === 'native-mirror' || name === 'screencast') {
+    const button = document.createElement('button')
+    button.id = 'merged-tap-primary'
+    button.type = 'button'
+    button.textContent = '⇄'
+    autorun(() => {
+      button.title = t('tapChoosePrimary')
+      button.setAttribute('aria-label', button.title)
+    })
+    button.addEventListener('click', () => void main.chooseTapPrimary())
+    document.body.append(button)
+  }
   autorun(() => preload.setTitle(page.title()))
   const Page = lazy(page.load)
   createRoot(mount).render(<Page />)

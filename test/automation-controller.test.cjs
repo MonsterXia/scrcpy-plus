@@ -79,6 +79,47 @@ test('comparison cancels individual and outstanding reads and never reuses a lat
   assert.deepEqual(await Promise.all([first, third]), [{ status: 'cancelled' }, { status: 'cancelled' }])
 })
 
+test('sync taps claim only an existing GUI and stop on manual input or a new display epoch', async () => {
+  let epoch = 1
+  const f = fixture(target, undefined, () => epoch)
+  const owner = await f.controller.start(target.key, ctx())
+  const win = f.windows[0]
+  const client = 'phone.workflow.' + require('node:crypto').randomUUID()
+  const claim = () => f.controller.claimTap({ key: target.key, id: 'test' }, client, () => ({
+    current: () => true, read: async () => ({}),
+  }))
+  f.present(win)
+  assert.equal(claim(), 'disconnected')
+  win.hook.guiOpened()
+  assert.equal(claim(), 'busy')
+  await f.controller.sessions.release(owner.sessionId, owner.leaseId, ctx())
+  const link = claim()
+  assert.equal(link.invalid(), undefined)
+  await assert.rejects(f.controller.start(target.key, ctx()), { code: 'BUSY' })
+  const shot = link.capture(ctx(client))
+  setImmediate(() => f.present(win, 2))
+  const { frame } = await shot
+  const gate = Promise.withResolvers()
+  const ahead = f.controller.queue.automatic(target.key, ctx(client), () => gate.promise)
+  const queued = link.tap({ x: 1, y: 1 }, frame, ctx(client), {
+    check() {}, dispatch: assert.fail, touchSize: { width: 2, height: 3 },
+  })
+  await assert.rejects(win.hook.input('down', async () => {}), { code: 'BUSY' })
+  gate.resolve()
+  await ahead
+  await assert.rejects(queued, { code: 'CANCELLED' })
+  assert.equal(link.invalid(), 'taken')
+  link.release()
+  const next = claim()
+  epoch++
+  assert.equal(next.invalid(), 'geometry')
+  next.release()
+  assert.deepEqual(f.calls, [])
+  assert.equal(f.controller.sessions.hasLeases(owner.sessionId), false)
+  assert.equal(f.windows.length, 1)
+  assert.equal(win.destroyed, undefined)
+})
+
 test('checkpoint requires the same workflow lease and a post-step frame, including on a hidden mirror', async () => {
   const f = fixture()
   const client = 'phone.workflow.' + require('node:crypto').randomUUID()

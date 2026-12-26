@@ -193,6 +193,15 @@ function sync() {
   position()
 }
 
+export function mergedTile(key: string) {
+  return [...tiles.values()].find(tile => tile.source.deviceKey === key)
+}
+
+export function mergedDeviceKey(contents: WebContents) {
+  if (!host || host.isDestroyed()) return
+  return [...tiles.values()].find(tile => tile.contents === contents)?.source.deviceKey
+}
+
 export function getMergedMirrorWindow(deviceKey?: string) {
   if (!host || host.isDestroyed()) return undefined
   if (deviceKey) {

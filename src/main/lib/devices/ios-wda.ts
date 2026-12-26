@@ -9,9 +9,9 @@ export class WdaClient {
   private sessionCommands: Promise<unknown> = Promise.resolve()
   constructor(readonly udid: string) {}
   // One USB socket per request. Neither HTTP redirects nor failed writes are retried.
-  async request(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal, timeoutMs = 10000, onDispatch?: () => void): Promise<WdaResponse> {
+  async request(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal, timeoutMs = 10000, onDispatch?: () => void, generation?: number): Promise<WdaResponse> {
     if (!/^\/[a-zA-Z0-9_/?=.-]*$/.test(path)) throw new Error('Invalid WDA route')
-    if (!path.startsWith('/session/')) return this.exchange(method, path, body, signal, timeoutMs, onDispatch)
+    if (!path.startsWith('/session/')) return this.exchange(method, path, body, signal, timeoutMs, onDispatch, generation)
     // The Runner executes session commands serially. Start the transport timeout
     // when this command can run, so a slow hierarchy does not disconnect a mirror.
     const work = this.sessionCommands.then(() => {
@@ -19,12 +19,12 @@ export class WdaClient {
       // Once XCTest starts snapshotting, closing its socket does not cancel the
       // device-side work. Let it drain while its caller can leave immediately.
       const hierarchy = method === 'GET' && path.endsWith('/source?format=json')
-      return this.exchange(method, path, body, hierarchy ? undefined : signal, timeoutMs, onDispatch)
+      return this.exchange(method, path, body, hierarchy ? undefined : signal, timeoutMs, onDispatch, generation)
     })
     this.sessionCommands = work.catch(() => {})
     return waitForSetup(work, signal)
   }
-  private async exchange(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, signal: AbortSignal | undefined, timeoutMs: number, onDispatch?: () => void): Promise<WdaResponse> {
+  private async exchange(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, signal: AbortSignal | undefined, timeoutMs: number, onDispatch?: () => void, generation?: number): Promise<WdaResponse> {
     const controller = new AbortController()
     const abort = () => controller.abort(new Error('WDA request cancelled'))
     signal?.addEventListener('abort', abort, { once: true })
@@ -33,7 +33,7 @@ export class WdaClient {
     const agent = new http.Agent({ keepAlive: false })
     let socket: Awaited<ReturnType<typeof connectIos>> | undefined
     try {
-      socket = await connectIos(this.udid, 8100, controller.signal)
+      socket = await connectIos(this.udid, 8100, controller.signal, generation)
       controller.signal.throwIfAborted()
       const connected = socket
       agent.createConnection = () => connected
