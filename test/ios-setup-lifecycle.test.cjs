@@ -1,5 +1,27 @@
 const {test}=require('node:test'),assert=require('node:assert/strict')
 const load=require('./helpers/load-ios.cjs')
+test('iPhone diagnosis reads only developer mode and GET status without credential restore or session writes', async () => {
+  const calls = []
+  const api = load('src/main/lib/ios-provisioning/index.ts', {
+    electron: { app: { getPath: () => '/fixture', getAppPath: () => '/fixture' } },
+    './helper': { IosHelper: class {
+      async run(kind, payload, event, signal, readOnly) {
+        calls.push([kind, payload.op, readOnly])
+        return { developerMode: false }
+      }
+    } },
+    '../devices/ios-wda': { WdaClient: class {
+      async request(method, path) {
+        calls.push([method, path])
+        return { value: { ready: true, scrcpyPlusProtocolVersion: 1, scrcpyPlusRunnerId: 'fixture-runner' } }
+      }
+    } },
+  })
+  const result = await api.inspectIosServices('01234567')
+  assert.equal(result.mode, 'developerOff')
+  assert.equal(result.wda, 'confirmed')
+  assert.deepEqual(calls, [['device', 'inspect', true], ['GET', '/status']])
+})
 function fixture(run, data) {
  return load('src/main/lib/ios-provisioning/index.ts',{
   electron:{app:{getPath:()=>'/synthetic',getAppPath:()=>'/synthetic',isPackaged:false}},

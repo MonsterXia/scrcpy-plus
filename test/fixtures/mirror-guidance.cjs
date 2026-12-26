@@ -59,6 +59,28 @@ module.exports = async function guidance({ app, page, act, capture }, phone) {
     await dialog.getByText(zh ? /正在重连/ : /Reconnecting/).waitFor()
     await dialog.getByText(/JPEG/).waitFor()
     await capture(locale + '-diagnosis-reconnect')
+    await app.evaluate(() => {
+      const key = 'ios:0123456789abcdef'
+      globalThis.diagnosticFixture.ios = [
+        { stage: 'trust', key, result: 'trustRequired' },
+        { stage: 'install', key, result: 'versionOk' },
+        { stage: 'launch', key, result: 'manual' },
+      ]
+    })
+    await act(dialog.locator('select'), 'selectOption', 'ios')
+    await dialog.getByText(zh ? /解锁 iPhone/ : /Unlock iPhone/).waitFor()
+    assert.doesNotMatch(await dialog.innerText(), /0123456789abcdef|@/)
+    await capture(locale + '-diagnosis-ios')
+    await app.evaluate(() => {
+      globalThis.diagnosticFixture.ios = [
+        { stage: 'wda', key: 'ios:0123456789abcdef', result: 'confirmed', action: 'screenshots', generation: 3 },
+        { stage: 'replay', key: 'ios:0123456789abcdef', result: 'unchecked' },
+      ]
+    })
+    await act(dialog.locator('[data-action="retest"]'))
+    await dialog.locator('[data-open-ios="screenshots"]').waitFor()
+    assert.doesNotMatch(await dialog.innerText(), /0123456789abcdef|@/)
+    await capture(locale + '-diagnosis-screenshots')
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
     assert.ok(await diagnose.evaluate(button => document.activeElement === button))

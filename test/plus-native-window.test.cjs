@@ -707,6 +707,16 @@ test('iPhone automatic video startup and decoder fallback keep a workflow active
   assert.equal(controller.sessions.hasLeases(), false)
 })
 
+test('explicit screenshot launch never requests ReplayKit and diagnosis ignores a different USB generation', async () => {
+  const f = fixture()
+  const phone = { key: 'ios:01234567', connectionId: '01234567', connectionGeneration: 8, name: 'Phone', platform: 'ios', transport: 'usb' }
+  await f.nativeMirrors.start(phone, true, true)
+  await f.invoke('nativeMirrorOpen', f.windows[0])
+  assert.equal(f.backends[0].videoEnabled, undefined)
+  assert.equal(f.nativeMirrors.iosDiagnosticSession(phone.key, 8).videoMode, 'screenshot')
+  assert.equal(f.nativeMirrors.iosDiagnosticSession(phone.key, 9), undefined)
+  await f.nativeMirrors.dispose()
+})
 test('USB iPhone opens video by default through the shared queue and does not start it twice',async()=>{
  const f=fixture();let queued=0
  f.nativeMirrors.setAutomationHooks(()=>({state(){},closed(){},automaticVideo:async run=>{queued++;return run()}}))

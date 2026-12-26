@@ -1,7 +1,7 @@
 import net from 'node:net'
 import { build, parse } from 'plist'
 import * as bplist from 'bplist-parser'
-import type { ITarget } from 'common/types'
+import type { DiagnosticStep, ITarget, MirrorSession } from 'common/types'
 
 const MAX_PACKET = 1024 * 1024
 export function muxPacket(value: Record<string, unknown>, tag = 1) {
@@ -128,6 +128,63 @@ export function muxDevices(value: any): Array<{ id: number; serial: string }> {
       ? [{ id: entry.DeviceID, serial }] : []
   })
 }
+async function usbInventory() {
+  return muxDevices((await queryMux({ MessageType: 'ListDevices' })).value)
+}
+export async function isCurrentIos(key: string, generation: number) {
+  const matches = (await usbInventory()).filter(d => 'ios:' + d.serial === key)
+  return matches.length === 1 && matches[0].id === generation
+}
+
+type Result = DiagnosticStep['result']
+export async function diagnoseIos(
+  inspect: (serial: string) => Promise<{ mode: Result; wda: Result }>,
+  sessionFor: (key: string, generation: number) => MirrorSession | undefined,
+): Promise<DiagnosticStep[]> {
+  const devices = await usbInventory().catch(() => undefined)
+  if (!devices) return [{ stage: 'appleUsb', result: 'appleFailed' }]
+  if (!devices.length) return [{ stage: 'appleUsb', result: 'noIos' }]
+  const groups = await Promise.all(devices.map(async ({ id, serial }): Promise<DiagnosticStep[]> => {
+    const key = 'ios:' + serial
+    if (devices.filter(d => d.serial === serial).length !== 1) return [{ stage: 'identity', result: 'ambiguous', key }]
+    let version: string | undefined
+    try {
+      const { stream, value } = await queryMux({ MessageType: 'Connect', DeviceID: id, PortNumber: 32498 }, true)
+      try {
+        if (value.Number !== 0 || !await lockdownValue(stream, 'DeviceName', undefined, true)) throw Error('Unavailable')
+        version = await lockdownValue(stream, 'ProductVersion', undefined, true)
+      } finally { stream.destroy() }
+    } catch (error) {
+      return error instanceof IosTrustRequired
+        ? [{ stage: 'trust', key, result: 'trustRequired' }]
+        : [{ stage: 'metadata', key, result: 'infoFailed' }]
+    }
+    const { mode, wda } = await inspect(serial)
+    if (!await isCurrentIos(key, id).catch(() => false)) return [{ stage: 'appleUsb', key, result: 'reconnecting' }]
+    const parsed = /^(\d+)\.(\d+)(?:\.\d+)?$/.exec(version || '')
+    const major = Number(parsed?.[1]), minor = Number(parsed?.[2])
+    const install = major >= 17
+    const launch = major > 17 || major === 17 && minor >= 4
+    const session = sessionFor(key, id)
+    const live = session?.state === 'running'
+    const video = live ? session.videoMode : undefined
+    const trust = mode === 'trustRequired' ? 'trustRequired' : mode === 'unchecked' ? 'unchecked' : 'confirmed'
+    const action = session ? 'focus' : wda === 'confirmed' ? 'screenshots'
+      : wda !== 'wdaInUse' && launch && mode !== 'developerOff' && mode !== 'trustRequired' ? 'prepare' : undefined
+    return [
+      { stage: 'trust', key, result: trust },
+      { stage: 'metadata', key, result: version ? 'confirmed' : 'infoFailed' },
+      { stage: 'install', key, result: !parsed ? 'unchecked' : install ? 'versionOk' : 'tooOld' },
+      { stage: 'launch', key, result: !parsed ? 'unchecked' : launch ? 'versionOk' : 'manual' },
+      { stage: 'developer', key, result: mode === 'trustRequired' ? 'unchecked' : mode },
+      { stage: 'wda', key, result: live ? 'confirmed' : wda, generation: id, action },
+      { stage: 'replay', key, result: video === 'video' ? 'confirmed' : video === 'video-error' ? 'screenshotFallback'
+        : video === 'video-starting' ? 'videoStarting' : 'unchecked' },
+    ]
+  }))
+  return [{ stage: 'appleUsb', result: 'listed', count: devices.length }, ...groups.flat()]
+}
+
 export async function discoverIos(): Promise<ITarget[]> {
   const devices = muxDevices((await queryMux({ MessageType: 'ListDevices' })).value)
   return Promise.all(devices.map(async device => {
@@ -135,7 +192,7 @@ export async function discoverIos(): Promise<ITarget[]> {
     let state: ITarget['state'] = 'ready'
     try { identity = await deviceIdentity(device.id) }
     catch (error) { state = error instanceof IosTrustRequired ? 'unauthorized' : 'unavailable' }
-    return { key: `ios:${device.serial}`, connectionId: device.serial, ...identity,
+    return { key: `ios:${device.serial}`, connectionId: device.serial, connectionGeneration: device.id, ...identity,
       platform: 'ios' as const, transport: 'usb' as const, state, ohosVersion: '', sdkVersion: '' }
   }))
 }

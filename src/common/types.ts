@@ -65,13 +65,19 @@ export type IpcGetDevices = () => Promise<DeviceDiscovery>
 export interface DiagnosticStep {
   key?: string
   stage: 'usb' | 'adb' | 'identity' | 'hdc' | 'debug' | 'control' | 'capture' | 'paint'
+    | 'appleUsb' | 'trust' | 'metadata' | 'install' | 'launch' | 'developer' | 'wda' | 'replay'
   result: 'listed' | 'noServer' | 'busy' | 'denied' | 'timeout' | 'unknown' | 'enumerated' | 'authorized'
     | 'unauthorized' | 'offline' | 'ambiguous' | 'noPhone' | 'unchecked'
     | 'confirmed' | 'hdcFailed' | 'noHdcDevice' | 'debugFailed' | 'controlFailed' | 'captureFailed'
     | 'jpegFallback' | 'noPaint' | 'reconnecting' | 'awaitingPaint'
+    | 'appleFailed' | 'noIos' | 'trustRequired' | 'infoFailed' | 'tooOld' | 'manual' | 'developerOff'
+    | 'wdaMissing' | 'wdaInUse' | 'wdaOutdated' | 'screenshotFallback' | 'versionOk' | 'videoStarting'
+  action?: 'prepare' | 'screenshots' | 'focus'
+  generation?: number
   count?: number
 }
 export type IpcDiagnoseDevices = (platform: MirrorPlatform) => Promise<DiagnosticStep[]>
+export type IpcOpenIosMirror = (key: string, generation: number, mode: 'prepare' | 'screenshots') => Promise<void>
 export type IpcGetMirrorSessions = () => Promise<MirrorSession[]>
 export type IpcArrangeMirrors = () => Promise<void>
 export type MirrorPlatform = 'android' | 'ios' | 'harmony'

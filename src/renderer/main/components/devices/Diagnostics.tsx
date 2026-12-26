@@ -15,6 +15,14 @@ function stageName(stage: DiagnosticStep['stage']) {
     case 'control': return t('diagControl')
     case 'capture': return t('diagCapture')
     case 'paint': return t('diagPaint')
+    case 'appleUsb': return t('diagAppleUsb')
+    case 'trust': return t('diagTrust')
+    case 'metadata': return t('diagMetadata')
+    case 'install': return t('diagInstall')
+    case 'launch': return t('diagLaunch')
+    case 'developer': return t('diagDeveloper')
+    case 'wda': return t('diagWda')
+    case 'replay': return t('diagReplay')
   }
 }
 
@@ -43,6 +51,19 @@ function advice({ result, count }: DiagnosticStep) {
     case 'noPaint': return t('diagNoPaint')
     case 'awaitingPaint': return t('diagAwaitingPaint')
     case 'reconnecting': return t('diagReconnecting')
+    case 'appleFailed': return t('diagAppleFailed')
+    case 'noIos': return t('diagNoIos')
+    case 'trustRequired': return t('plusIosTrustHint')
+    case 'infoFailed': return t('diagInfoFailed')
+    case 'tooOld': return t('diagTooOld')
+    case 'manual': return t('diagManual')
+    case 'developerOff': return t('diagDeveloperOff')
+    case 'wdaMissing': return t('diagWdaMissing')
+    case 'wdaInUse': return t('diagWdaInUse')
+    case 'wdaOutdated': return t('diagWdaOutdated')
+    case 'screenshotFallback': return t('diagScreenshotFallback')
+    case 'versionOk': return t('diagVersionOk')
+    case 'videoStarting': return t('diagVideoStarting')
   }
 }
 
@@ -55,6 +76,8 @@ interface Props {
 export default observer(function Diagnostics({ targets, sessions, active }: Props) {
   const [platform, setPlatform] = useState<MirrorPlatform>()
   const [attempt, retry] = useState(0)
+  const [opening, setOpening] = useState(false)
+  const [failed, setFailed] = useState('')
   const [report, setReport] = useState<{ scope: string; steps: DiagnosticStep[] }>()
   const devices = targets.filter(device => device.platform === platform && device.transport !== 'receiver')
   const scope = JSON.stringify([active, platform, attempt,
@@ -78,7 +101,17 @@ export default observer(function Diagnostics({ targets, sessions, active }: Prop
     return model && device.platform !== 'ios' && model !== device.connectionId && model !== key
       ? t('diagDeviceModel', { number, model }) : t('diagDevice', { number })
   }
-  function dismiss() { setPlatform(undefined); setReport(undefined) }
+  function dismiss() { setPlatform(undefined); setReport(undefined); setFailed('') }
+  async function open({ key, generation, action }: DiagnosticStep) {
+    if (!key || !generation || !action || opening) return
+    setOpening(true)
+    try {
+      if (action === 'focus') await main.focusMirror(key)
+      else await main.openIosMirror(key, generation, action)
+      dismiss()
+    } catch { setFailed(scope) }
+    finally { setOpening(false) }
+  }
   return <>
     <button type="button" data-action="diagnose" onClick={() => setPlatform('android')}>{t('diagTitle')}</button>
     {platform && active && <Dialog title={t('diagTitle')} onDismiss={dismiss} closeLabel={t('close')}
@@ -91,14 +124,22 @@ export default observer(function Diagnostics({ targets, sessions, active }: Prop
           <select value={platform} onChange={e => setPlatform(e.target.value as MirrorPlatform)}>
             <option value="android">{t('mcpAndroid')}</option>
             <option value="harmony">{t('mcpHarmony')}</option>
+            <option value="ios">{t('mcpIphone')}</option>
           </select>
         </label>
         <p>{t('diagHint')}</p>
+        {platform === 'ios' && <p>{t('diagOverview')}</p>}
+        {failed === scope && <p role="alert">{t('plusStartFailed')}</p>}
         {!steps && <p role="status">{t('diagWaiting')}</p>}
         <dl aria-live="polite">
           {steps?.map((step, index) => <div key={index} data-stage={step.stage} data-result={step.result}>
             <dt>{step.key && <small>{label(step.key)}</small>}{stageName(step.stage)}</dt>
-            <dd>{advice(step)}</dd>
+            <dd>{advice(step)}
+              {step.action && <div><button type="button" disabled={opening} data-open-ios={step.action}
+                onClick={() => void open(step)}>
+                {t(step.action === 'focus' ? 'plusOpenWindow' : step.action === 'prepare' ? 'diagPrepare' : 'diagScreenshots')}
+              </button></div>}
+            </dd>
           </div>)}
         </dl>
       </div>
