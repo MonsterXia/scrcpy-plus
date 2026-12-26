@@ -18,6 +18,7 @@ export type WorkflowCommand =
       script: Workflow
       parallelism: number
       captureFailures?: boolean
+      retryOf?: number
       variables: Record<string, string>
     }
 
@@ -34,6 +35,7 @@ export interface RunStatus {
   cancelling: boolean
 }
 export interface WorkflowResponse {
+  runInfo?: WorkflowRunInfo
   error?: ErrorCode
   recording?: RecordingStatus
   captured?: { skipped: number; script: Workflow }
@@ -43,6 +45,11 @@ export interface WorkflowResponse {
   // Separate from the copyable report. An empty list means capture was
   // requested but there were no usable failure images.
   failureImages?: FailureImage[]
+}
+export interface WorkflowRunInfo {
+  id: number
+  retryOf?: number
+  eligible: { device: string; identity: string }[]
 }
 export interface FailureImage {
   device: string
