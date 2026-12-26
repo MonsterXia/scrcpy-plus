@@ -10,6 +10,7 @@ import type { IpcIosSetup } from 'common/iosProvisioning'
 import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot, IpcSaveIosWdaScreenshot } from 'common/iosWdaTools'
 import type { RunIosWorkspace } from 'common/iosWorkspace'
 import type * as Desktop from 'common/types'
+import type { IpcRestoreGroup } from 'common/mirrorGroup'
 import type { IpcGetStore, IpcSetStore } from 'share/common/types'
 import shared from 'share/preload/main'
 import { invoke } from 'share/preload/util'
@@ -61,6 +62,7 @@ const named = bindNamed({
   removeReverse: invoke<Desktop.IpcRemoveReverse>,
 
   getMirrorSessions: invoke<Desktop.IpcGetMirrorSessions>,
+  restoreMirrorGroup: invoke<IpcRestoreGroup>,
   compareMirror: invoke<CompareMirror>,
   getMirrorLayout: invoke<Desktop.IpcGetMirrorLayout>,
   focusMirror: invoke<Desktop.IpcFocusMirror>,

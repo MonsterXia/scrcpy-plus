@@ -162,6 +162,8 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 ## 状态与面板生命周期
 
+投屏组合由 `devices/DeviceGroups.tsx` 通过主窗口存储 `mirrorGroups` 管理，每组只保存名称、稳定身份和独立或合并布局。预览使用 `common/mirrorGroup.ts`，确认后刷新清单并经 `restoreMirrorGroup` 调用 `main/window/restoreGroup.ts`。主进程只接受预览中明确可用的成员，再核对当前身份、连接代次和会话编号。已占用窗口不重启，其他成员可部分成功。布局锁定该批窗口。合并会将组外窗口拆出，独立会拆开整个当前合并窗口，均不停止其他投屏。模拟步骤见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
+
 多端投屏、概览选机和桌面自动化由 `devices/deviceProfiles.ts` 生成显示名。偏好经既有主窗口存储写入本机 `deviceProfiles`，仅含平台范围内的设备键、别名和收藏状态。`common/deviceIdentity.ts` 在无序列号的 USB 路径、已知占位、网络和身份冲突时禁止沿用偏好。三端应用收藏也在读写前检查身份，稳定设备沿用原有平台、设备键和 Android 用户分区。主进程发现重复身份后在本机 `deviceIdentityConflicts` 记住冲突键，拔掉其中一台或重启后仍禁用关联偏好。收藏排序作用于副本，启动、自动化与授权仍按设备键。换机、重启和清空偏好的模拟流程见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
 - `src/renderer/main/store/index.ts` 是主窗口 MobX store，持有 targets、target、panel，以及 settings/application/process/layout 子 store。

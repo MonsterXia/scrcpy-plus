@@ -4,7 +4,9 @@ import type { MirrorLayoutRequest } from 'common/types'
 import log from 'share/common/log'
 import { handleEvent } from 'share/main/lib/util'
 import { create, loadPage, sendAll } from 'share/main/lib/window'
-import { mirrorSessions, startSelected } from '../lib/devices'
+import { getCurrentDevice, mirrorSessions, startSelected } from '../lib/devices'
+import { restoreGroup } from './restoreGroup'
+import type { RestoreRequest } from 'common/mirrorGroup'
 import { getMainStore, getSettingsStore } from '../lib/store'
 import { closingForUpdate, recoveringFromUpdate } from '../lib/updateQuit'
 import { arrangeMirrors } from './arrangeMirrors'
@@ -55,6 +57,19 @@ function registerWorkspace() {
   handleEvent('showMergedMirrors', () => showMergedMirrors(sources))
   handleEvent('focusMirror', focusWorkspaceMirror)
   handleEvent('applyMirrorLayout', setWorkspaceLayout)
+  handleEvent('restoreMirrorGroup', (request: RestoreRequest) => restoreGroup(request, {
+    current: getCurrentDevice,
+    sessions: () => [...screencast.listSessions(), ...mirrorSessions.list()],
+    start: startSelected,
+    layout: deviceKeys => {
+      const area = workspaceArea()
+      if (!area) throw new Error('Main window unavailable')
+      // Keep the merged host bound to these windows, even after a future reconnect.
+      const windows = sources().filter(source => deviceKeys.includes(source.deviceKey))
+      if (windows.length !== deviceKeys.length) throw new Error('Mirror windows changed')
+      applyMirrorLayout({ layout: request.layout, deviceKeys }, () => windows, area)
+    },
+  }))
   handleEvent('getMirrorLayout', currentMirrorLayout)
   handleEvent('arrangeMirrors', () => {
     const area = workspaceArea()
