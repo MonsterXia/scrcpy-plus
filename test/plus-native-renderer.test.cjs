@@ -49,6 +49,22 @@ test('decoded dimensions fit the window once and again on screen rotation', asyn
   assert.equal(closed, 3)
   assert.deepEqual(f.frameStates.filter(s=>s.state==='presented').map(s=>[s.metadata.width,s.metadata.height]),[[1080,2340],[2340,1080]])
 })
+test('Android performance requests count completed canvas draws and invalidate decode failures', async t => {
+  const f = await fixture(t)
+  const reports = []
+  f.main.androidDraws = async (...args) => reports.push(args)
+  f.host.querySelector('canvas').getContext = () => ({ drawImage() {} })
+  const read = () => f.listeners.get('androidDrawRequest')('token')
+  await act(async () => f.listeners.get('nativeMirrorFrame')({ sessionId: 'owned-session', sequence: 1, timestamp: 0, data: new Uint8Array([1]) }))
+  read()
+  await act(async () => f.outputs[0]({ displayWidth: 40, displayHeight: 80, timestamp: 1, close() {} }))
+  read()
+  read()
+  await act(async () => f.decoderErrors[0](Error('test decode failure')))
+  read()
+  assert.deepEqual(reports, [['token', 0, 0], ['token', 1, 1], ['token', 1, 1], ['token', 0, 1]])
+})
+
 function pointer(canvas, type, x, y, pointerId = 1) {
   const event = new window.Event(type, { bubbles: true, cancelable: true })
   Object.assign(event, { clientX: x, clientY: y, pointerId, isPrimary: pointerId === 1, button: 0 })

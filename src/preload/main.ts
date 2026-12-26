@@ -2,6 +2,7 @@
 import { webUtils } from 'electron'
 import type { IpcSetReportRecording, IpcReplyReportLogs, IpcReportLogs, IpcReportDetails, IpcSaveProblemReport } from 'common/problemReport'
 import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
+import type { IpcAndroidDraws, IpcProcessSample } from 'common/androidPerformance'
 import type { IpcAndroidAudio, IpcAndroidAudioAck } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
@@ -90,6 +91,7 @@ const named = bindNamed({
   reportDetails: invoke<IpcReportDetails>,
   saveProblemReport: invoke<IpcSaveProblemReport>,
   nativeMirrorInfo: invoke<Desktop.IpcNativeMirrorInfo>,
+  androidDraws: invoke<IpcAndroidDraws>,
   androidAudio: invoke<IpcAndroidAudio>,
   androidAudioAck: invoke<IpcAndroidAudioAck>,
   androidRecording: invoke<IpcAndroidRecording>,
@@ -132,6 +134,7 @@ export default {
   iosWdaSnapshot: invoke<IpcIosWdaSnapshot>('ios:wdaSnapshot'),
   saveIosWdaScreenshot: invoke<IpcSaveIosWdaScreenshot>('ios:saveWdaScreenshot'),
   cancelIosWdaSnapshot: invoke<IpcCancelIosWdaSnapshot>('ios:cancelWdaSnapshot'),
+  sampleAndroidProcess: invoke<IpcProcessSample>('android:sampleProcess'),
   selectAndroidTools: invoke<(key: string | null) => Promise<void>>('android:selectTools'),
   getAndroidInstallUser: invoke<(key: string) => Promise<string>>('android:getInstallUser'),
   resizeAndroidShell: invoke<Desktop.IpcResizeAndroidShell>('android:resizeShell'),

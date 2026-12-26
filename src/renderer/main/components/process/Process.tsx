@@ -13,6 +13,7 @@ import store from '../../store'
 import ConfirmDialog from '../workspace/ConfirmDialog'
 import { useProcessSnapshot, type DeviceProcess } from './useProcessSnapshot'
 import Style from './Process.module.scss'
+import AndroidPerformance from './AndroidPerformance'
 
 function column(id: string, title: string) {
   return { id, title, sortable: true }
@@ -28,7 +29,7 @@ const tableColumns = computed(() => [
 ])
 
 function processIdentity(row: DeviceProcess) {
-  return JSON.stringify([row.pid == null ? null : String(row.pid), row.name, row.bundleName, row.user ?? null])
+  return JSON.stringify([row.pid == null ? null : String(row.pid), row.name, row.bundleName, row.user ?? null, row.uid ?? null])
 }
 
 export default observer(function Process() {
@@ -166,6 +167,13 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
         </div>
       </div>
       {failed && <p className={Style.alert} role="alert">{t('processLoadError')}</p>}
+      {active && device && store.target?.platform === 'android' && <AndroidPerformance
+        key={JSON.stringify([scope?.connectionGeneration, scope?.androidUserId])}
+        device={device} bundle={selected?.bundleName}
+        target={scope?.connectionGeneration !== undefined && scope.androidUserId && selected?.uid && selected.pid ? {
+          generation: scope.connectionGeneration, user: scope.androidUserId, uid: selected.uid,
+          pid: Number(selected.pid), name: selected.name,
+        } : undefined} />}
       <div ref={surfaceRef} className={Style.table} onKeyDown={navigate} aria-busy={reading}>
         <Grid selectable uniqueId="identity" columns={tableColumns.get()} data={visible} rowHeight={28}
           onCreate={instance => { grid.current = instance; instance.fit() }}

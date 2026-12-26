@@ -27,6 +27,7 @@ const args = {
   setReportRecording: [false], reportLogs: [], replyReportLogs: ['request', 'unavailable'],
   reportDetails: [], saveProblemReport: [{ text: 'Sample report' }],
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [], androidQuality: ['smooth'], androidRecording: ['start', true],
+  sampleAndroidProcess: ['android:fixture', 'request'], androidDraws: ['request', 10, 3],
   androidAudio: [true], androidAudioAck: [1],
   nativeMirrorInstallUser: [], getAndroidInstallUser: ['android:fixture'],
   nativeMirrorInstallApk: ['/tmp/sample.apk', '12'], nativeMirrorVideo: [false, 'decode-error'],
@@ -47,6 +48,7 @@ const aliases = {
   iosWdaSnapshot: 'ios:wdaSnapshot', cancelIosWdaSnapshot: 'ios:cancelWdaSnapshot',
   saveIosWdaScreenshot: 'ios:saveWdaScreenshot',
   runIosWorkspace: 'ios:workspace', cancelIosWorkspace: 'ios:cancelWorkspace',
+  sampleAndroidProcess: 'android:sampleProcess',
   selectAndroidTools: 'android:selectTools', inspectAndroidWebview: 'android:inspectWebview',
   resizeAndroidShell: 'android:resizeShell', getAndroidInstallUser: 'android:getInstallUser',
 }

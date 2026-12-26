@@ -204,10 +204,19 @@ export function androidGetProcesses(key: string) {
   return androidGetProcessCatalog(key).then(({ rows }) => rows)
 }
 
+const connections = new WeakMap<Adb, number>()
+let generation = 0
+
+export function androidProcessGeneration(adb: Adb) {
+  let id = connections.get(adb)
+  if (!id) connections.set(adb, id = ++generation)
+  return id
+}
+
 export function androidGetProcessCatalog(key: string, expectedUser?: string) {
   return withAndroidAdb(key, async adb => {
     const user = await currentUser(adb, undefined, expectedUser)
-    const scope = { androidUserId: user }
+    const scope = { androidUserId: user, connectionGeneration: androidProcessGeneration(adb) }
     const output = await shell(adb, 'ps -A -o PID,UID,USER,PCPU,TIME,RSS,NAME 2>/dev/null || ps')
     const [header, ...lines] = output.split(/\r?\n/)
     if (!/^\s*PID\s+UID\s+USER\s+(?:PCPU|%CPU)\s+TIME\s+RSS\s+NAME\s*$/.test(header)) {
@@ -234,7 +243,7 @@ export function androidGetProcessCatalog(key: string, expectedUser?: string) {
       const [, pid, uid, userName, cpu, cpuTime, rss, name] = match
       const pkg = name.split(':')[0]
       const bundleName = packages.get(pkg) === uid ? pkg : undefined
-      return [{ pid, name, user: userName, '%cpu': cpu, 'time+': cpuTime, res: `${rss}K`, bundleName }]
+      return [{ pid, name, uid, user: userName, '%cpu': cpu, 'time+': cpuTime, res: `${rss}K`, bundleName }]
     })
     return { rows, scope }
   })

@@ -3,11 +3,14 @@ import { pathToFileURL } from 'node:url'
 import { isDev } from 'share/common/util'
 import { resolve } from 'share/main/lib/util'
 import { sendAll } from 'share/main/lib/window'
+import type { AndroidProcessSample, AndroidProcessTarget } from 'common/androidPerformance'
+import { nativeMirrors } from '../../window/nativeMirror'
+import { readProcessSample } from './androidPerformance'
 import type { IAppDeviceScope } from 'common/types'
 import { acquireAndroidAdb, AndroidUserChanged, getAndroidInstallUser, installAndroidApk } from './android'
 import {
   androidCleanBundleCache, androidCleanBundleData, androidGetBundleInfos, androidGetBundleCatalog,
-  androidGetProcessCatalog, androidStartBundle, androidStopBundle, androidUninstallBundle,
+  androidGetProcessCatalog, androidProcessGeneration, androidStartBundle, androidStopBundle, androidUninstallBundle,
 } from './androidApps'
 import { androidDumpLayout, androidScreencap, androidGetTopBundle } from './androidInspection'
 import { androidGetWebviews, androidInspectWebview } from './androidWebviews'
@@ -19,7 +22,42 @@ import {
 let workspaceOpening: AbortController | undefined
 let workspaceLease: ReturnType<typeof acquireAndroidAdb> | undefined
 
+let workspaceKey: string | undefined
+let disconnected = false
+let pending: { request: string; controller: AbortController } | undefined
+
+async function sampleProcess(key: string, request: string, target?: AndroidProcessTarget): Promise<AndroidProcessSample> {
+  if (typeof request !== 'string' || !request || request.length > 128) throw Error('Invalid sample request')
+  if (!target) {
+    if (pending?.request === request) pending.controller.abort()
+    return { state: 'unavailable' }
+  }
+  const lease = workspaceLease
+  if (!lease || disconnected || key !== workspaceKey) return { state: 'changed' }
+  pending?.controller.abort()
+  const controller = new AbortController()
+  pending = { request, controller }
+  try {
+    const { adb } = await lease
+    if (controller.signal.aborted || workspaceLease !== lease ||
+        target.generation !== androidProcessGeneration(adb)) return { state: 'changed' }
+    const [sample, draws] = await Promise.all([
+      readProcessSample(adb, target, controller.signal),
+      nativeMirrors.androidDraws(key, adb, controller.signal),
+    ])
+    if (controller.signal.aborted || workspaceLease !== lease) return { state: 'changed' }
+    return sample.state === 'ok' ? { ...sample, draws } : sample
+  } catch {
+    return { state: disconnected || workspaceLease !== lease ? 'changed' : 'unavailable' }
+  } finally {
+    controller.abort()
+    if (pending?.controller === controller) pending = undefined
+  }
+}
+
 async function releaseWorkspace() {
+  pending?.controller.abort()
+  workspaceKey = undefined
   workspaceOpening?.abort()
   workspaceOpening = undefined
   const lease = workspaceLease
@@ -32,7 +70,15 @@ async function selectTools(key: string | null) {
   if (key === null) return released
   workspaceOpening = new AbortController()
   const opening = acquireAndroidAdb(key, workspaceOpening.signal)
+  workspaceKey = key
+  disconnected = false
   workspaceLease = opening
+  const lost = () => {
+    if (workspaceLease !== opening) return
+    disconnected = true
+    pending?.controller.abort()
+  }
+  void opening.then(({ adb }) => adb?.disconnected?.then(lost, lost), lost)
   await Promise.all([released, opening])
 }
 
@@ -59,7 +105,7 @@ export async function disposeAndroidTools() {
 export function initAndroidTools(contents: WebContents) {
   const mainUrl = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   const handlers = {
-    selectTools, installBundle, getInstallUser: getAndroidInstallUser,
+    selectTools, sampleProcess, installBundle, getInstallUser: getAndroidInstallUser,
     getBundles: (key: string, system?: boolean, scope?: IAppDeviceScope) => androidGetBundleCatalog(key, system, scope?.androidUserId),
     getBundleInfos: (key: string, names: string[], scope?: IAppDeviceScope) => androidGetBundleInfos(key, names, undefined, requireAppUser(scope)),
     startBundle: (key: string, name: string, ability: string, scope?: IAppDeviceScope) => androidStartBundle(key, name, ability, undefined, requireAppUser(scope)),
@@ -67,7 +113,12 @@ export function initAndroidTools(contents: WebContents) {
     cleanBundleCache: (key: string, name: string, scope?: IAppDeviceScope) => androidCleanBundleCache(key, name, undefined, requireAppUser(scope)),
     cleanBundleData: (key: string, name: string, scope?: IAppDeviceScope) => androidCleanBundleData(key, name, undefined, requireAppUser(scope)),
     uninstallBundle: (key: string, name: string, scope?: IAppDeviceScope) => androidUninstallBundle(key, name, undefined, requireAppUser(scope)),
-    getProcesses: (key: string, scope?: IAppDeviceScope) => androidGetProcessCatalog(key, scope?.androidUserId),
+    getProcesses: async (key: string, scope?: IAppDeviceScope) => {
+      // A short reconnect can retain the same list key. Only the catalog may
+      // reopen the workspace. A sampler can never follow it to a new transport.
+      if (key === workspaceKey && disconnected) await selectTools(key)
+      return androidGetProcessCatalog(key, scope?.androidUserId)
+    },
     screencap: androidScreencap, dumpWindowHierarchy: (key: string) => androidDumpLayout(key), getTopBundle: androidGetTopBundle,
     getWebviews: androidGetWebviews, inspectWebview: androidInspectWebview,
     createShell: androidCreateShell, writeShell: androidWriteShell, resizeShell: androidResizeShell, killShell: androidKillShell,

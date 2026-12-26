@@ -10,6 +10,8 @@ import { AndroidAudio } from '../lib/devices/androidAudio'
 import { AndroidRecording } from '../lib/devices/androidRecording'
 import { dialog, ipcMain, screen } from 'electron'
 import { randomUUID } from 'node:crypto'
+import type { Adb } from '@yume-chan/adb'
+import type { MirrorDraws } from 'common/androidPerformance'
 import type { ReportSource } from './problemReport'
 import { createMirrorTarget } from './mirrorTitle'
 import type { ITarget, MirrorTarget, MirrorSession, NativeMirrorInput } from 'common/types'
@@ -35,6 +37,7 @@ interface Session {
   recording?: AndroidRecording
   gate: FrameGate
   iosDisplay?: { revision: symbol; first: number; last: number; painted: boolean }
+  drawRequest?: { token: string; respond: (draws?: MirrorDraws) => void }
   firstVideoSequence?: number
   lastVideoSequence?: number
   firstOpen: PromiseWithResolvers<void>
@@ -84,6 +87,32 @@ class NativeMirrors {
   getSources() { return [...this.sessions.values()].filter(session => !session.stopping && !session.window.isDestroyed())
     .map(session => ({ window: session.window, platform: session.target.platform!, deviceKey: session.info.deviceKey, heading: session.target.mirrorHeading,
       claimGui: () => session.automation?.guiOpened(false) })) }
+  // Query only an existing GUI on the very same ADB transport. A missed reply
+  // is a gap, whereas two replies with an unchanged count mean a static image.
+  async androidDraws(key: string, adb: Adb, signal: AbortSignal): Promise<MirrorDraws | undefined> {
+    const session = [...this.sessions.values()].find(s => s.info.deviceKey === key)
+    if (!session?.ready || session.stopping || session.info.state !== 'running' || signal.aborted ||
+        session.automation?.hasGui?.() === false || session.firstVideoSequence === undefined ||
+        !(session.backend instanceof AndroidMirror)) return
+    try { if (session.backend.playbackAdb() !== adb) return } catch { return }
+    session.drawRequest?.respond()
+    const token = randomUUID()
+    return new Promise(resolve => {
+      const cancel = () => respond()
+      const timer = setTimeout(cancel, 500)
+      function respond(draws?: MirrorDraws) {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', cancel)
+        if (session?.drawRequest?.token === token) session.drawRequest = undefined
+        resolve(draws)
+      }
+      signal.addEventListener('abort', cancel, { once: true })
+      session.drawRequest = { token, respond }
+      try { session.contents.send('androidDrawRequest', token) }
+      catch { cancel() }
+    })
+  }
+
   private trackRecovery(session: Session, work: Promise<void>) {
     const recovery = work.catch(() => {}).finally(() => {
       if (session.recovery === recovery) session.recovery = undefined
@@ -256,6 +285,7 @@ class NativeMirrors {
       void session.audio?.stop(true)
     }
     if (['starting', 'disconnected', 'error', 'video-starting', 'screenshot', 'video-error'].includes(value)) {
+      session.drawRequest?.respond()
       session.firstVideoSequence = undefined
       session.lastVideoSequence = undefined
       session.gate.reset(true)
@@ -420,6 +450,7 @@ class NativeMirrors {
   stop(id: string, reason: 'force' | 'gui' = 'force'): Promise<void> {
     const session = this.sessions.get(id)
     if (!session) return Promise.resolve()
+    session.drawRequest?.respond()
     reportActions.stop(session.contents)
     const saved = session.recording?.stop('closed')
     const audio = session.audio?.stop()
@@ -696,6 +727,15 @@ class NativeMirrors {
       win.setAspectRatio(ratio, { width: insetX, height: insetY })
       win.setBounds({ x: Math.round(Math.max(area.x, Math.min(bounds.x, area.x + area.width - fittedWidth))),
         y: Math.round(Math.max(area.y, Math.min(bounds.y, area.y + area.height - fittedHeight))), width: fittedWidth, height: fittedHeight })
+    })
+    ipcMain.handle('androidDraws', (event, token: string, sequence: number, count: number) => {
+      const session = this.owner(event)
+      const request = session.drawRequest
+      if (!request || token !== request.token) return
+      if (session.info.state !== 'running' || !Number.isSafeInteger(count) || count < 1 ||
+          !Number.isSafeInteger(sequence) || session.firstVideoSequence === undefined ||
+          sequence < session.firstVideoSequence || sequence > session.lastVideoSequence!) return request.respond()
+      request.respond({ stream: session.info.id + '/' + session.firstVideoSequence, count, at: performance.now() })
     })
     ipcMain.handle('nativeMirrorAck', (event, sequence: number, painted?: boolean | 'png') => {
       const session = this.owner(event)

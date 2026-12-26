@@ -113,7 +113,10 @@ async function fixture(
   const desktop = { on: () => () => {}, activateHarmonyShell: async () => {}, ...main }
   if (file === 'process/Process') {
     if (main.getBundles) desktop.getBundles = async (...args) => ({ names: await main.getBundles(...args), scope: args[2] })
-    if (main.getProcesses) desktop.getProcesses = async (...args) => ({ rows: await main.getProcesses(...args), scope: args[1] })
+    if (main.getProcesses) desktop.getProcesses = async (...args) => {
+      const result = await main.getProcesses(...args)
+      return Array.isArray(result) ? { rows: result, scope: args[1] } : result
+    }
   }
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host)
@@ -192,6 +195,46 @@ test('process real Luna rows support keyboard selection, stop confirmation and i
   await act(async () => f.host.querySelector('input[type="checkbox"]').click())
   await delay()
   assert.equal(f.host.querySelectorAll('.luna-data-grid-node').length, 1)
+})
+
+test('Android process sampling cancels stale reads on pause, selection change and page exit', async t => {
+  const store = processStore()
+  store.target = { key: 'android:test', platform: 'android' }
+  const calls = [], stale = deferred()
+  const f = await fixture(t, 'process/Process', {
+    store, globals: { crypto: require('node:crypto') },
+    main: {
+      getProcesses: async () => ({
+        scope: { androidUserId: '0', connectionGeneration: 2 },
+        rows: [1, 2].map(n => ({ pid: String(n), uid: '10100', name: 'app.demo:' + n, bundleName: 'app.demo' })),
+      }),
+      sampleAndroidProcess: async (...args) => {
+        calls.push(args)
+        if (args[2]) return stale.promise
+      },
+    },
+  })
+  await delay()
+  const select = async n => act(async () => f.host.querySelector('[data-process-pid="' + n + '"]').click())
+  const click = async key => act(async () => button(f.host, key).click())
+  assert.ok(button(f.host, 'processSampleStart').disabled)
+  await select(1)
+  await click('processSampleStart')
+  assert.equal(calls[0][2].pid, 1)
+  await click('pause')
+  assert.equal(calls[1][1], calls[0][1])
+  assert.equal(calls[1][2], undefined)
+  await click('resume')
+  await select(2)
+  assert.equal(calls[3][1], calls[2][1])
+  assert.equal(f.host.querySelector('[data-sampling]').dataset.sampling, 'stopped')
+  await click('processSampleStart')
+  assert.equal(calls[4][2].pid, 2)
+  await act(async () => { store.panel = 'devices' })
+  assert.equal(calls[5][1], calls[4][1])
+  await act(async () => stale.resolve({ state: 'ok', start: '1', ticks: 1, rss: 1234 }))
+  assert.equal(f.host.querySelector('[data-sampling]'), null)
+  assert.equal(calls.length, 6)
 })
 
 test('process stop is bound to the originating device and selected PID survives a refresh', async (t) => {
