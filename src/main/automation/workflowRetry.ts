@@ -31,22 +31,35 @@ export class WorkflowRetry {
     this.clear()
     const id = this.sequence
     const identities = new Map<string, string>()
-    const requestFor =
-      (device: string): PhoneRequest =>
-      async (operation, params, context) => {
-        const result = await call(operation, params, context)
-        // Recheck discovery after the lease is acquired, before the first
-        // step. Never prevent release, even after a mismatch or cancellation.
-        if (operation === 'devices.list' || (retryOf !== undefined && operation === 'sessions.wait')) {
+    const requestFor = (device: string): PhoneRequest => {
+      let initial: string | undefined
+      const identify = (inventory: unknown) =>
+        isRecord(inventory) ? workflowIdentity(inventory.devices, device) : undefined
+      const changed = () => {
+        identities.delete(device)
+        throw new AutomationFault('NOT_FOUND', 'Workflow target changed')
+      }
+      return async (operation, params, context) => {
+        // A later step may follow a long wait. Check again immediately
+        // before a retry sends input or launches an app by device key.
+        if (retryOf !== undefined && (operation.startsWith('input.') || operation === 'apps.start')) {
           identities.delete(device)
-          const inventory = operation === 'devices.list' ? result : await call('devices.list', {}, context)
-          const identity = isRecord(inventory) ? workflowIdentity(inventory.devices, device) : undefined
-          if (retryOf !== undefined && identity !== allowed.get(device))
-            throw new AutomationFault('NOT_FOUND', 'Retry target changed')
-          if (identity) identities.set(device, identity)
+          if (!initial || identify(await call('devices.list', {}, context)) !== initial) changed()
+          if (initial) identities.set(device, initial)
+        }
+        const result = await call(operation, params, context)
+        if (operation === 'devices.list') {
+          initial = identify(result)
+          if (retryOf !== undefined && initial !== allowed.get(device)) changed()
+        } else if (operation === 'sessions.wait' && initial) {
+          // Session start performs its own discovery. Bind the first run
+          // and retries to the same target on both sides of acquisition.
+          if (identify(await call('devices.list', {}, context)) !== initial) changed()
+          identities.set(device, initial)
         }
         return result
       }
+    }
     const finish = (report: WorkflowReport, cancelled: boolean): WorkflowRunInfo => {
       const eligible = report.results.flatMap((row) => {
         const identity = identities.get(row.device)

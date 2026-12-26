@@ -38,6 +38,7 @@ function setup() {
   return {
     ...fixtureRun, run, writes,
     changeDuringStart(cb) { onWait = cb },
+    changeAfterWrite(cb) { onWrite = cb },
     cancelDuringWrite() { onWrite = () => void fixtureRun.cancel() },
     loseFrame() { after = true },
     failCleanup() { cleanup = true },
@@ -85,6 +86,33 @@ test('offline, duplicate and replaced devices cannot receive retry input even du
     assert.deepEqual(f.writes, [])
     assert.equal(f.calls.filter(([op]) => op === 'sessions.release').length, scenario === 'replaced' ? 1 : 0)
   }
+})
+
+test('a change at first acquisition cannot bind a later retry to a different phone', async () => {
+  const f = setup()
+  const target = f.devices[1]
+  target.model = 'A'
+  f.changeDuringStart(() => { target.model = 'B' })
+  const { report, runInfo } = await f.run({ devices: [fail] })
+  assert.equal(report.results[0].steps[0].code, 'NOT_FOUND')
+  assert.deepEqual(runInfo.eligible, [])
+  target.model = 'A'
+  assert.equal((await f.run({ devices: [fail], retryOf: runInfo.id })).error, 'INVALID_ARGUMENT')
+  assert.deepEqual(f.writes, [])
+  assert.equal(f.calls.filter(([op]) => op === 'sessions.release').length, 1)
+})
+
+test('a changed target between retry actions gets no second write', async () => {
+  const f = setup()
+  const script = { version: 1, steps: [steps[0], ...steps] }
+  const { runInfo } = await f.run({ devices: [fail], script })
+  f.writes.length = 0
+  f.changeAfterWrite(() => { f.devices[1].model = 'changed' })
+  const next = await f.run({ devices: [fail], script, retryOf: runInfo.id })
+  assert.deepEqual(f.writes, [[fail, 'first value']])
+  assert.deepEqual(next.runInfo.eligible, [])
+  assert.equal(next.report.results[0].steps[1].code, 'NOT_FOUND')
+  assert.equal(f.calls.filter(([op]) => op === 'sessions.release').length, 2)
 })
 
 test('lost post-action frames, cleanup failures, manual interruption and cancellation are excluded', async () => {
