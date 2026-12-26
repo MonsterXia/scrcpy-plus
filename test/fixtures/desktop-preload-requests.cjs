@@ -19,6 +19,7 @@ const args = {
   getDevices: [], getTargets: [], getOverview: [key], getDeviceOverview: [key],
   getHarmonyWebviewBundle: [key], inspectHarmonyWebview: [key, 123, 'page', 1],
   getMirrorSessions: [], arrangeMirrors: [], getMirrorLayout: [], focusMirror: [key],
+  compareMirror: [{ command: 'capture', requestId: 'test', mirrorId: 'mirror', deviceKey: key }],
   applyMirrorLayout: [{ layout: 'side-by-side', deviceKeys: [key] }], showMergedMirrors: [],
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [],
   nativeMirrorInstallUser: [], getAndroidInstallUser: ['android:fixture'],

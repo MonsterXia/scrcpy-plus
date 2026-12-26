@@ -29,6 +29,8 @@ Preconditions:
 - **切换布局**　依次点击 `[data-layout="merged"]` 和 `[data-layout="independent"]`。对应截图和无障碍快照应显示选中按钮切换，`aria-pressed` 为 `true`，`audit.commands` 记录相同的布局请求。
 - **逐台停止**　在 iPhone 和 Pixel 会话行依次点击 `[data-action="stop"]`。`stopped` 中活动会话归零，两个布局按钮和批量按钮禁用。核对报告中的启动、布局和停止请求，没有向待授权设备发出启动请求。
 
+另运行 `npm run verify:desktop -- comparison`。在三台模拟投屏中依次选择 iPhone、鸿蒙和 Android，检查相同订单页的栏序、图像、采集时间与单栏重试。切换合并布局再选两台，检查中英文、深浅色、窄窗口和关闭时的请求清理。该场景模拟投屏 IPC 和 PNG 帧，帧桥由控制器单测覆盖。
+
 ## Gotchas
 
 - 设备有相同操作按钮，用设备键限定行。启动后从 `data-session-row` 定位，停止后回到 `data-device-row`。
