@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
+import type { ITarget } from 'common/types'
 import type { IosAppRow, IosFileRow, IosLogRow, IosProcessRow, IosWorkspaceRequest } from 'common/iosWorkspace'
 import { deviceErrorText } from './deviceErrorText'
 import ConfirmDialog from '../workspace/ConfirmDialog'
@@ -8,7 +9,7 @@ import AppFavorites, { useAppFavorites } from '../application/AppFavorites'
 import Style from './IosDeviceTools.module.scss'
 
 type DevicePanel = 'application' | 'process' | 'shell' | 'hilog'
-interface Props { deviceKey: string; panel: DevicePanel }
+interface Props { deviceKey: string; panel: DevicePanel; targets: ITarget[] }
 
 // Track every request until completion so leaving the page also cancels a file picker or log stream.
 function useDeviceRequests(key: string) {
@@ -145,10 +146,10 @@ const Files = observer(function Files({ deviceKey }: { deviceKey: string }) {
 })
 
 type Mutation = { op: 'install' } | { op: 'launch' | 'uninstall'; bundleId: string } | { op: 'terminate'; bundleId: string; pid: number }
-const Lists = observer(function Lists({ deviceKey, panel }: Props) {
+const Lists = observer(function Lists({ deviceKey, panel, targets }: Props) {
   const run = useDeviceRequests(deviceKey)
   const applications = panel === 'application'
-  const favorites = useAppFavorites('ios', applications ? deviceKey : undefined)
+  const favorites = useAppFavorites('ios', applications ? deviceKey : undefined, targets)
   const [apps, setApps] = useState<IosAppRow[]>([])
   const [processes, setProcesses] = useState<IosProcessRow[]>([])
   const [revision, setRevision] = useState(0)
@@ -177,6 +178,7 @@ const Lists = observer(function Lists({ deviceKey, panel }: Props) {
       if (favorite && request.op === 'launch') {
         // useDeviceRequests cancels this read on disconnect or navigation.
         const current = await run({ op: 'apps' })
+        if (!favorites.stillCurrent()) return
         if (!current.some(row => row.bundleId === request.bundleId)) {
           setApps(current)
           setNotice(t('appFavoriteMissing'))

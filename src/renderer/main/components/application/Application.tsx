@@ -59,7 +59,7 @@ export default observer(function Application() {
   const active = store.panel === 'application'
   const catalog = useApplicationCatalog(device, generation, android, active, dismiss)
   const favorites = useAppFavorites(android ? 'android' : 'harmony',
-    catalog.scope ? device : undefined, catalog.scope?.androidUserId)
+    catalog.scope ? device : undefined, store.targets, catalog.scope?.androidUserId)
   useHapDrop(device, generation, {
     enabled: active && android,
     catalogUserId: catalog.scope?.androidUserId ?? null,
@@ -106,7 +106,7 @@ export default observer(function Application() {
           // catalog user and recheck the visit before dispatching any launch.
           const app = favorite ? (await main.getBundleInfos(device, [pkg], scope))
             .find(row => row.bundleName === pkg) : info
-          if (!request.current()) return
+          if (!request.current() || (favorite && !favorites.stillCurrent())) return
           if (!app?.mainAbility) {
             notify(t(app ? 'appFavoriteNoEntry' : 'appFavoriteMissing'), { icon: 'error' })
             catalog.refresh()

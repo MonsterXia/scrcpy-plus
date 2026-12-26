@@ -7,6 +7,8 @@ import Style from './Devices.module.scss'
 import { DeviceGuidance, DeviceHint } from './DeviceGuidance'
 import DeviceIcon from './DeviceIcon'
 import Diagnostics from './Diagnostics'
+import { deviceLabels, loadProfiles, type Profile } from './deviceProfiles'
+import ProfileEditor from './ProfileEditor'
 import AutomationPanel from './AutomationPanel'
 import CompareScreens from './CompareScreens'
 
@@ -24,10 +26,6 @@ function sessionStatus(state: MirrorSession['state']) {
     default: return t('plusSessionStarting')
   }
 }
-function displayName(device: ITarget) {
-  return device.platform === 'ios' && (device.name === device.connectionId || device.name === device.key)
-    ? t('workspaceUnnamedDevice') : device.name
-}
 function deviceStatus(device: ITarget) {
   switch (device.state) {
     case 'unauthorized': return t('plusAuthorizationRequired')
@@ -41,6 +39,8 @@ export default observer(function Devices() {
   const [editor, setEditor] = useState<{ visible: boolean; initial: string[] }>()
   const automation = !!editor?.visible
   const [workflowBusy, setWorkflowBusy] = useState(false)
+  const [profilesReady, setProfilesReady] = useState(false)
+  const [editing, setEditing] = useState<{ profile: Profile; original: string }>()
   const [sessions, setSessions] = useState<MirrorSession[]>([])
   const [selected, setSelected] = useState<string[]>([])
   const [failures, setFailures] = useState<string[]>([])
@@ -53,14 +53,18 @@ export default observer(function Devices() {
   // A session can outlive its device. Only identify hardware still present and ready.
   const connected = new Map(store.targets.filter(ready).map(device => [device.key, device]))
   const discovered = store.targets.filter(device => device.transport !== 'receiver')
+  const labels = deviceLabels(discovered)
+  const favorite = (key: string) => Number(!!labels.get(key)?.favorite)
   const running = new Set(sessions.filter(session => session.state === 'running').map(session => session.deviceKey))
   const available = discovered.filter(device => !sessions.some(session => session.deviceKey === device.key))
+  available.sort((a, b) => favorite(b.key) - favorite(a.key))
   const selectable = available.filter(ready).map(device => device.key)
   const selection = selected.filter(key => selectable.includes(key))
   const selectionScope = JSON.stringify(selectable)
 
   useEffect(() => {
     alive.current = true
+    void loadProfiles().then(() => { if (alive.current) setProfilesReady(true) }).catch(() => {})
     return () => { alive.current = false; revision.current++ }
   }, [])
   useEffect(() => {
@@ -80,6 +84,18 @@ export default observer(function Devices() {
     void poll()
     return () => { cancelled = true; clearTimeout(timer); revision.current++ }
   }, [activePanel])
+
+  function profileButton(key: string) {
+    const item = labels.get(key)
+    if (!item) return null
+    const { id, alias, favorite, original, detail } = item
+    const title = !profilesReady ? t('profileFailed') : id ? t('profileEdit', { name: detail }) : t('profileUnstable')
+    return <button type="button" className={Style.profileButton} disabled={!profilesReady || !id || !!busy}
+      data-action="edit-profile" data-favorite={favorite} title={title} aria-label={title}
+      onClick={() => id && setEditing({ profile: { id, alias, favorite }, original })}>
+      <span aria-hidden="true">{favorite ? '★' : '☆'}</span>
+    </button>
+  }
 
   async function readSessions() {
     const request = ++revision.current
@@ -163,6 +179,8 @@ export default observer(function Devices() {
         sessions={sessions} setBusy={setWorkflowBusy} />
     </div>}
     {!automation && <>
+    {editing && activePanel && <ProfileEditor initial={editing.profile} original={editing.original}
+      present={[...labels.values()].some(item => item.id === editing.profile.id)} dismiss={() => setEditing(undefined)} />}
     <section aria-labelledby="available-devices-heading" className={Style.section}>
       <div className={Style.sectionHeading}>
         <h2 id="available-devices-heading">{t('plusAvailableDevices')}<span className={Style.count}>{selectable.length}</span></h2>
@@ -175,12 +193,13 @@ export default observer(function Devices() {
         {!available.length && <DeviceGuidance found={discovered.length} allRunning={discovered.every(device => running.has(device.key))} />}
         {available.map(device => <div key={device.key} className={`${Style.deviceRow} ${selection.includes(device.key) ? Style.selected : ''}`} data-device-row={device.key}>
           <input type="checkbox" checked={selection.includes(device.key)} disabled={!!busy || !ready(device)}
-            aria-label={t('plusSelectDevice', { name: displayName(device) })} onChange={() => toggle(device.key)} />
+            aria-label={t('plusSelectDevice', { name: labels.get(device.key)!.detail })} onChange={() => toggle(device.key)} />
           <DeviceIcon device={connected.get(device.key)} />
-          <div className={Style.identity}><strong>{displayName(device)}</strong><small>{platformName(device.platform)}{device.transport ? ` · ${device.transport === 'usb' ? 'USB' : t('plusWireless')}` : ''}</small>
+          <div className={Style.identity}><strong>{labels.get(device.key)!.detail}</strong><small>{platformName(device.platform)}{device.transport ? ` · ${device.transport === 'usb' ? 'USB' : t('plusWireless')}` : ''}</small>
             <DeviceHint device={device} />
             {failures.includes(device.key) && <small className={Style.error} role="alert">{t('plusDeviceStartFailed')}</small>}
           </div>
+          {profileButton(device.key)}
           <span className={`${Style.status} ${ready(device) ? Style.connected : ''}`}><i />{deviceStatus(device)}</span>
           <button type="button" data-action="start-device" disabled={!!busy || !ready(device)} onClick={() => void start([device.key])}>{t('workspaceStartMirroring')}</button>
         </div>)}
@@ -205,11 +224,12 @@ export default observer(function Devices() {
         </div>
       </div>
       {!sessions.length && <p className={Style.empty}>{t('plusNoSessions')}</p>}
-      {sessions.map(session => <div className={Style.sessionRow} key={session.id} data-session-row={session.deviceKey}>
+      {[...sessions].sort((a, b) => favorite(b.deviceKey) - favorite(a.deviceKey)).map(session => <div className={Style.sessionRow} key={session.id} data-session-row={session.deviceKey}>
         <DeviceIcon device={session.state === 'running' ? connected.get(session.deviceKey) : undefined} />
-        <div className={Style.identity}><strong>{session.name}</strong><small>{platformName(session.platform)}</small>
+        <div className={Style.identity}><strong>{labels.get(session.deviceKey)?.detail || session.name}</strong><small>{platformName(session.platform)}</small>
           {failures.includes(session.deviceKey) && <small className={Style.error} role="alert">{t('plusDeviceStartFailed')}</small>}
         </div>
+        {profileButton(session.deviceKey)}
         <span className={`${Style.status} ${session.state === 'running' ? Style.connected : retryable(session) ? Style.error : ''}`}><i />{sessionStatus(session.state)}</span>
         <div className={Style.rowActions}>
           {retryable(session) && <button type="button" data-action="retry" disabled={!!busy || !store.targets.some(device => device.key === session.deviceKey && ready(device))} onClick={() => void start([session.deviceKey])}>{t('plusRetry')}</button>}

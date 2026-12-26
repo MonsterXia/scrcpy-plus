@@ -12,6 +12,7 @@ import { attachAutomationLifecycle } from './automation/lifecycle'
 import { createAutomationRuntime } from './automation/runtime'
 import { startAutomationServer } from './automation/server'
 import * as devices from './lib/devices'
+import { getMainStore } from './lib/store'
 import { disposeAndroidTools, initAndroidTools } from './lib/devices/androidTools'
 import { initDeviceFiles } from './lib/devices/deviceFiles'
 import { initIosWdaTools } from './lib/devices/ios-wda-tools-ipc'
@@ -29,6 +30,7 @@ logger.info('start')
 
 app.on('ready', () => {
   logger.info('app ready')
+  devices.initIdentityHistory(getMainStore())
   initUpdater()
   initTerminal()
   void initHdc().catch(error => logger.error('Failed to initialize HDC', error))

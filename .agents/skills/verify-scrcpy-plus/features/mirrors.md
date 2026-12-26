@@ -35,6 +35,8 @@ Preconditions:
 
 另运行 `npm run verify:desktop -- comparison`。在三台模拟投屏中依次选择 iPhone、鸿蒙和 Android，检查相同订单页的栏序、图像、采集时间与单栏重试。切换合并布局再选两台，检查中英文、深浅色、窄窗口和关闭时的请求清理。检查联动、独立缩放、叠加、别名与拼图预览，取消保存后检查文件不存在，再编辑并确认预览，核对实际写入临时目录的 PNG 与预览字节相同且可解码。该场景模拟投屏 IPC、PNG 帧和文件选择，帧桥由控制器单测覆盖。详见[页面对比](../../../../docs/scrcpy-plus/screen-comparison.md)。
 
+另运行 `npm run verify:desktop -- profiles`，在两台同名 Android 模拟设备上编辑别名和收藏，确认选中目标、自动化与概览选项，替换同型号设备并重启，再取消收藏和清空别名。核对独立配置的 `deviceProfiles`。
+
 ## Gotchas
 
 - 设备有相同操作按钮，用设备键限定行。启动后从 `data-session-row` 定位，停止后回到 `data-device-row`。

@@ -140,7 +140,7 @@ test('device picker keeps device names in platform groups and describes duplicat
   }))
   const selector = f.host.querySelector('select')
   assert.deepEqual([...selector.options].map(option => option.textContent),
-    ['nova 15', 'Mate 80', 'Pixel 9', 'workspaceUnnamedDevice', 'workspaceUnnamedDevice', 'Pixel 9'])
+    ['nova 15', 'Mate 80', 'Pixel 9 · 1', 'workspaceUnnamedDevice · 1', 'workspaceUnnamedDevice · 2', 'Pixel 9 · 2'])
   assert.deepEqual([...selector.querySelectorAll('optgroup')].map(group => group.label), ['HarmonyOS', 'Android'])
   assert.equal(f.host.querySelector(`#${selector.getAttribute('aria-describedby')}`)?.textContent, 'workspaceDeviceNamesAmbiguous')
   await act(async () => {
