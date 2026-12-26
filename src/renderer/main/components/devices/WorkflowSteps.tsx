@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: MIT
+import { useState } from 'react'
+import { t } from 'common/util'
+import { desktopAccess, directions, maxSteps, parseStep, workflowKeys } from 'common/automation/workflow'
+import type { WorkflowStep } from 'common/automation/workflow'
+import Style from './AutomationPanel.module.scss'
+
+export function actionNames(): Record<WorkflowStep['action'], string> {
+  return {
+    assert_text: t('flowHasText'),
+    assert_not_text: t('flowNoText'),
+    assert_app: t('flowTop'),
+    wait: t('flowWait'),
+    tap: t('flowTap'),
+    swipe: t('flowSwipe'),
+    type: t('flowType'),
+    open_app: t('flowOpen'),
+    back: t('back'),
+    home: t('home'),
+    key: t('flowKey'),
+    pause: t('flowPause'),
+    observe: t('flowObserve'),
+    scroll: t('flowScroll'),
+  }
+}
+function keyNames() {
+  return {
+    up: t('flowSwipeUp'),
+    down: t('flowSwipeDown'),
+    left: t('flowSwipeLeft'),
+    right: t('flowSwipeRight'),
+    tab: t('flowTab'),
+    enter: t('flowEnter'),
+    backspace: t('flowBackspace'),
+  }
+}
+function point(x: number, y: number) {
+  return Math.round(x * 1000) / 10 + '%, ' + Math.round(y * 1000) / 10 + '%'
+}
+function summary(step: WorkflowStep) {
+  if ('text' in step) return step.text
+  if ('name' in step) return step.name
+  if ('variable' in step) return step.variable
+  if ('label' in step) return step.role ? step.label + ' · ' + step.role : step.label
+  if ('direction' in step) return keyNames()[step.direction]
+  if ('key' in step) return keyNames()[step.key]
+  if ('ms' in step) return t('flowDelay', { ms: step.ms })
+  if ('x' in step) {
+    const at = point(step.x, step.y)
+    const value =
+      step.action === 'swipe'
+        ? at + ' → ' + point(step.toX, step.toY) + ' · ' + t('flowDuration', { ms: step.durationMs })
+        : step.action === 'scroll'
+        ? at + ' · ' + point(step.dx, step.dy)
+        : at
+    return step.orientation
+      ? t(step.orientation === 'portrait' ? 'flowPortrait' : 'flowLandscape') + ' · ' + value
+      : value
+  }
+  return ''
+}
+
+function AddStep({ add }: { add: (step: WorkflowStep) => void }) {
+  const [action, setAction] = useState<WorkflowStep['action']>('assert_text')
+  const [value, setValue] = useState('')
+  const [invalid, setInvalid] = useState(false)
+  const choices = action === 'swipe' ? directions : action === 'key' ? workflowKeys : undefined
+  const field = {
+    assert_text: 'text',
+    assert_not_text: 'text',
+    wait: 'text',
+    tap: 'label',
+    assert_app: 'name',
+    open_app: 'name',
+    type: 'variable',
+    pause: 'ms',
+    swipe: 'direction',
+    key: 'key',
+    observe: '',
+    home: '',
+    back: '',
+    scroll: '',
+  }[action]
+  const hint =
+    action === 'tap'
+      ? t('flowLabel')
+      : action === 'assert_app'
+      ? t('flowBundle')
+      : action === 'open_app'
+      ? t('flowApp')
+      : action === 'type'
+      ? t('flowVarName')
+      : action === 'pause'
+      ? t('flowPauseHint')
+      : t('flowText')
+  const submit = () => {
+    const input = value.trim() || choices?.[0]
+    try {
+      const params = field ? { [field]: field === 'ms' ? Number(input) : input } : {}
+      add(parseStep({ action, ...params }, desktopAccess))
+      setValue('')
+      setInvalid(false)
+    } catch {
+      setInvalid(true)
+    }
+  }
+  return (
+    <>
+      <form
+        className={Style.add}
+        onSubmit={(e) => {
+          e.preventDefault()
+          submit()
+        }}
+      >
+        <select
+          aria-label={t('flowAction')}
+          data-flow="action"
+          value={action}
+          onChange={(e) => {
+            setAction(e.currentTarget.value as WorkflowStep['action'])
+            setValue('')
+            setInvalid(false)
+          }}
+        >
+          {Object.entries(actionNames())
+            .filter(([name]) => name !== 'scroll')
+            .map(([name, label]) => (
+              <option key={name} value={name}>
+                {label}
+              </option>
+            ))}
+        </select>
+        {choices ? (
+          <select
+            data-flow="value"
+            aria-label={t('flowParam')}
+            value={value || choices[0]}
+            onChange={(e) => setValue(e.currentTarget.value)}
+          >
+            {choices.map((key) => (
+              <option key={key} value={key}>
+                {keyNames()[key]}
+              </option>
+            ))}
+          </select>
+        ) : (
+          field && (
+            <input
+              data-flow="value"
+              aria-label={hint}
+              placeholder={hint}
+              value={value}
+              type={action === 'pause' ? 'number' : 'text'}
+              maxLength={255}
+              autoComplete="off"
+              onChange={(e) => {
+                setInvalid(false)
+                setValue(e.currentTarget.value)
+              }}
+            />
+          )
+        )}
+        <button type="submit" data-action="flow-add" disabled={!!field && !choices && !value.trim()}>
+          <span aria-hidden="true">+</span>
+          {t('flowAdd')}
+        </button>
+      </form>
+      {invalid && <p role="alert">{t('flowInvalidStep')}</p>}
+    </>
+  )
+}
+
+export function WorkflowSteps({
+  steps,
+  change,
+}: {
+  steps: WorkflowStep[]
+  change: (steps: WorkflowStep[]) => void
+}) {
+  const labels = actionNames()
+  const move = (index: number, by: number) => {
+    const next = steps.slice()
+    const [step] = next.splice(index, 1)
+    next.splice(index + by, 0, step)
+    change(next)
+  }
+  return (
+    <>
+      {!steps.length && <p className={Style.empty}>{t('flowEmpty')}</p>}
+      {!!steps.length && (
+        <ol className={Style.steps}>
+          {steps.map((step, index) => (
+            <li key={index} data-step={step.action}>
+              <span className={Style.index}>{index + 1}</span>
+              <strong>{labels[step.action]}</strong>
+              <span className={Style.value}>{summary(step)}</span>
+              {!!step.delayMs && <small>{t('flowDelay', { ms: step.delayMs })}</small>}
+              <div className={Style.order}>
+                <button
+                  type="button"
+                  disabled={!index}
+                  aria-label={t('flowUp')}
+                  title={t('flowUp')}
+                  onClick={() => move(index, -1)}
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  disabled={index === steps.length - 1}
+                  aria-label={t('flowDown')}
+                  title={t('flowDown')}
+                  onClick={() => move(index, 1)}
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('flowRemove')}
+                  title={t('flowRemove')}
+                  onClick={() => change(steps.filter((_, i) => i !== index))}
+                >
+                  ×
+                </button>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+      {steps.length < maxSteps ? (
+        <AddStep add={(step) => change([...steps, step])} />
+      ) : (
+        <p>{t('flowLimit')}</p>
+      )}
+    </>
+  )
+}

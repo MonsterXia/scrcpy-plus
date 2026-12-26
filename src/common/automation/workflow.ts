@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: MIT
+import type { McpAccess } from './mcp'
+import { AutomationFault, invalid, isRecord, validateParameters } from './protocol'
+import type { ErrorCode, Outcome, ParameterSchema } from './protocol'
+
+export const maxDevices = 8
+export const maxSteps = 100
+export const maxParallel = 4
+export const directions = ['up', 'down', 'left', 'right'] as const
+export const workflowKeys = ['enter', 'backspace', 'tab', ...directions] as const
+export type Direction = (typeof directions)[number]
+export type WorkflowKey = (typeof workflowKeys)[number]
+export type Point = {
+  x: number
+  y: number
+  orientation?: 'portrait' | 'landscape'
+}
+export type WorkflowStep = { delayMs?: number } & (
+  | { action: 'observe' | 'home' | 'back' }
+  | { action: 'tap'; label: string; role?: string }
+  | ({ action: 'tap' } & Point)
+  | { action: 'swipe'; direction: Direction }
+  | ({ action: 'swipe'; toX: number; toY: number; durationMs: number } & Point)
+  | ({ action: 'scroll'; dx: number; dy: number } & Point)
+  | { action: 'type'; variable: string }
+  | { action: 'key'; key: WorkflowKey }
+  | { action: 'open_app' | 'assert_app'; name: string }
+  | { action: 'assert_text' | 'assert_not_text'; text: string }
+  | { action: 'wait'; text: string; timeoutMs?: number }
+  | { action: 'pause'; ms: number }
+)
+export interface Workflow {
+  version: 1
+  steps: WorkflowStep[]
+}
+export interface WorkflowRun {
+  devices: string[]
+  script: Workflow
+  variables: Record<string, string>
+  parallelism: number
+  image: boolean
+}
+export interface StepReport {
+  index: number
+  action: WorkflowStep['action']
+  ok: boolean
+  elapsedMs: number
+  code?: ErrorCode | 'ASSERTION_FAILED' | 'AMBIGUOUS_TARGET' | 'SCREEN_CHANGED'
+  outcome?: Outcome
+  message?: string
+}
+export interface DeviceReport {
+  device: string
+  passed: boolean
+  elapsedMs: number
+  steps: StepReport[]
+  skipped: number
+  cleanupFailed?: boolean
+}
+export interface WorkflowReport {
+  passed: boolean
+  total: number
+  succeeded: number
+  elapsedMs: number
+  results: DeviceReport[]
+}
+
+const text: ParameterSchema = { type: 'string', minLength: 1, maxLength: 255 }
+const unit: ParameterSchema = { type: 'number', minimum: 0, maximum: 1 }
+const delta: ParameterSchema = { type: 'number', minimum: -1, maximum: 1 }
+const point = { x: unit, y: unit }
+const orientation: ParameterSchema = {
+  type: 'string',
+  enum: ['portrait', 'landscape'],
+}
+const integer = (maximum: number): ParameterSchema => ({
+  type: 'integer',
+  minimum: 1,
+  maximum,
+})
+const variable: ParameterSchema = {
+  type: 'string',
+  minLength: 1,
+  maxLength: 48,
+}
+type Fields = Record<string, ParameterSchema>
+
+// Use the same closed set of fields to advertise each step and validate nested
+// scripts, including scripts loaded from disk and the last in-memory recording.
+function rule(
+  action: WorkflowStep['action'],
+  access: McpAccess,
+  required: Fields = {},
+  optional: Fields = {},
+) {
+  const parameters: Fields = {
+    action: { type: 'string', enum: [action] },
+    ...required,
+    ...optional,
+    delayMs: { type: 'integer', minimum: 0, maximum: 5000 },
+  }
+  return {
+    action,
+    access,
+    parameters,
+    required: ['action', ...Object.keys(required)],
+  }
+}
+const rules = [
+  rule('observe', 'view'),
+  rule('wait', 'view', { text }, { timeoutMs: integer(60000) }),
+  rule('assert_text', 'view', { text }),
+  rule('assert_not_text', 'view', { text }),
+  rule('assert_app', 'view', { name: text }),
+  rule('pause', 'view', { ms: integer(30000) }),
+  rule('tap', 'input', { label: text }, { role: text }),
+  rule('tap', 'input', point, { orientation }),
+  rule('swipe', 'input', { direction: { type: 'string', enum: directions } }),
+  rule('swipe', 'input', { ...point, toX: unit, toY: unit, durationMs: integer(10000) }, { orientation }),
+  rule('scroll', 'input', { ...point, dx: delta, dy: delta }, { orientation }),
+  rule('type', 'input', { variable }),
+  rule('key', 'input', { key: { type: 'string', enum: workflowKeys } }),
+  rule('back', 'input'),
+  rule('home', 'input'),
+  rule('open_app', 'launch', { name: text }),
+]
+export const variablePattern = '^[A-Za-z][A-Za-z0-9_]{0,47}$'
+const validVariable = new RegExp(variablePattern)
+
+export function stepSchema(allow: readonly McpAccess[]) {
+  return {
+    oneOf: rules
+      .filter((r) => allow.includes(r.access))
+      .map((r) => ({
+        type: 'object',
+        properties: r.parameters,
+        required: r.required,
+        additionalProperties: false,
+      })),
+  }
+}
+
+export function parseStep(value: unknown, allow: readonly McpAccess[]): WorkflowStep {
+  if (!isRecord(value)) invalid('Expected an action object')
+  const selected = rules.find(
+    (r) => r.action === value.action && r.required.every((key) => Object.hasOwn(value, key)),
+  )
+  if (!selected) invalid('Unknown action or missing step parameters')
+  if (!allow.includes(selected.access)) throw new AutomationFault('UNAUTHORIZED', 'Step permission disabled')
+  validateParameters({ ...selected, description: '', readOnly: false }, value)
+  for (const field of Object.values(value))
+    if (typeof field === 'string' && (!field.trim() || field.includes('\0'))) invalid('Invalid step text')
+  if (
+    value.action === 'type' &&
+    (!validVariable.test(String(value.variable)) || value.variable === 'constructor')
+  )
+    invalid('Use a variable name such as input1')
+  if (value.action === 'scroll' && value.dx === 0 && value.dy === 0) invalid('Expected a scroll delta')
+  return { ...value } as WorkflowStep
+}
+export const desktopAccess = ['view', 'input', 'launch'] as const
+
+export function parseWorkflow(value: unknown, allow: readonly McpAccess[] = desktopAccess): Workflow {
+  if (
+    !isRecord(value) ||
+    value.version !== 1 ||
+    !Array.isArray(value.steps) ||
+    value.steps.length === 0 ||
+    value.steps.length > maxSteps ||
+    Object.keys(value).some((k) => k !== 'version' && k !== 'steps')
+  )
+    invalid('Expected a version 1 recording with 1–100 steps')
+  return {
+    version: 1,
+    steps: Array.from(value.steps, (step, index) => {
+      try {
+        return parseStep(step, allow)
+      } catch (e) {
+        if (e instanceof AutomationFault)
+          throw new AutomationFault(e.code, 'Step ' + (index + 1) + ': ' + e.message)
+        throw e
+      }
+    }),
+  }
+}
+export function variableNames(steps: WorkflowStep[]) {
+  return [...new Set(steps.flatMap((s) => (s.action === 'type' ? [s.variable] : [])))]
+}
+export function parseDevices(value: unknown): string[] {
+  if (
+    !Array.isArray(value) ||
+    value.length < 1 ||
+    value.length > maxDevices ||
+    Array.from(value).some(
+      (d) => typeof d !== 'string' || !d.trim() || d !== d.trim() || d.length > 1024 || d.includes('\0'),
+    ) ||
+    new Set(value).size !== value.length
+  )
+    invalid('Choose 1–8 distinct device keys from phone_list')
+  return [...value]
+}
+export function parseRun(
+  script: unknown,
+  params: Record<string, unknown>,
+  allow: readonly McpAccess[] = desktopAccess,
+): WorkflowRun {
+  const parsed = parseWorkflow(script, allow)
+  const devices = parseDevices(params.devices)
+  const { parallelism = maxParallel, image = false, variables = {} } = params
+  const names = variableNames(parsed.steps)
+  if (
+    !isRecord(variables) ||
+    Object.keys(variables).length !== names.length ||
+    names.some((n) => {
+      const s = variables[n]
+      return (
+        !Object.hasOwn(variables, n) ||
+        typeof s !== 'string' ||
+        !s.length ||
+        s.length > 16384 ||
+        s.includes('\0')
+      )
+    })
+  )
+    invalid('Supply exactly the named input variables: ' + names.join(', '))
+  if (
+    typeof parallelism !== 'number' ||
+    !Number.isInteger(parallelism) ||
+    parallelism < 1 ||
+    parallelism > maxParallel ||
+    typeof image !== 'boolean'
+  )
+    invalid('Invalid parallelism or image flag')
+  return {
+    script: parsed,
+    devices,
+    parallelism,
+    image,
+    variables: { ...variables } as Record<string, string>,
+  }
+}

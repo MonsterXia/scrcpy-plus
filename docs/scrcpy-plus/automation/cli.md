@@ -6,6 +6,8 @@
 | --- | --- | --- |
 | `--help` | 无 | 离线帮助 |
 | `schema` | 通用选项 | 离线输出已实现的服务操作 schema |
+| `workflow validate` | `--file <脚本路径或 ->` | 离线校验[自动化脚本](workflows.md)，返回步数及变量名 |
+| `workflow run` | `--file`、可重复的 `--device`、可选 `--parallelism` 和 `--variables-stdin` | 按设备运行同一脚本。使用独立临时身份，不能指定 `--client`。报告未通过时退出码 1 |
 | `service start` | `--app <绝对可执行路径>`、可重复 `--app-arg <单个参数>` | 复用现有服务，或启动应用并等握手；默认 60 秒 |
 | `service status` | 通用选项 | 协议、实例、应用版本和 PID |
 | `doctor` | 通用选项 | 服务是否可达及版本；无服务时返回结构化错误 |
@@ -75,7 +77,7 @@ scrcpy-plus sessions stop --session "$SID" --lease "$LEASE" --client agent-a --j
 | 命令 | 额外参数 | 返回 |
 | --- | --- | --- |
 | `overview get` | 无 | 设备参数、CPU、内存、屏幕等现有概览字段 |
-| `apps list` | 可选 `--user-only` | bundle 名称数组，默认包含系统应用 |
+| `apps list` | 可选 `--user-only`、`--match-label 名称` | 默认返回含系统应用的标识数组。按显示名筛选时忽略首尾空白和大小写，可能有多个匹配。Android 可加 `--with-android-user` 同时返回 `bundles` 和当前 `androidUserId` |
 | `apps info` | `--bundle <名称>` | 单项设备元数据；不查询线上商店 |
 | `apps top` | 无 | 前台应用 name/pid，Harmony 仅返回非系统应用，无匹配时为空/0 |
 | `processes list` | 无 | 进程快照 |
@@ -100,6 +102,8 @@ Android 使用 APK，Harmony 使用 HAP，USB iOS 使用已签名的 IPA，均�
 超时/取消会终止本次创建的 HDC 客户端进程，不停止其他程序或共享 HDC 服务器。设备端可能已经执行，outcome=unknown 时先查询实际状态，不能据此推断回滚。成功结果 `{completed:true}` 表示命令返回已确认的完成标记，不代表安装后的业务流程成功。
 
 ## 日志、布局、端口与 shell
+
+`layout dump --with-display` 在 Android 和鸿蒙的 XML 结果元数据中附加显示宽高，Android 还需结合 XML 中的 rotation。USB iPhone 的 JSON 已有 `screenWidth` 和 `screenHeight`。直接体验编号截图请使用桌面设置中的 [MCP 简化模式](mcp.md)。
 
 Android 支持 Logcat、UI Automator XML 和单次 shell。USB iOS 支持有限设备日志与 WDA XCTest JSON。Android 和 USB iOS 的正向 TCP 映射绑定主机回环地址，端点形如 `tcp:8080`。Android 的反向 TCP 需要 adbd 支持回环监听及禁止覆盖已有规则。Android 和 iOS 的 USB 映射清单仅列出本服务创建的映射，正常退出或检测到断连时清理。共享 ADB 服务下强制终止桌面进程可能留下反向规则。外部 ADB 客户端应避免在删除期间改写同一监听端口。Harmony 的实现和限制见[工具登记](harmony-tools.md)。
 

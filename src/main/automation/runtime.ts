@@ -1,7 +1,7 @@
 import { waitForRead } from './adapters/waitForRead'
 import * as ports from '../lib/hdc/port'
 import { captureHilog } from '../lib/hdc/hilog'
-import { dumpWindowHierarchy } from '../lib/hdc/uitest'
+import { dumpWindowHierarchy, getDisplaySize } from '../lib/hdc/uitest'
 import { runHostCommand, captureHostOutput } from '../lib/hdc/hostCommand'
 import { withInstallationSource } from './adapters/installSource'
 import { androidTools } from './adapters/androidTools'
@@ -23,6 +23,7 @@ import { AutomationFault, checkContext } from '../../common/automation/protocol'
 import type { AutomationContext } from '../../common/automation/protocol'
 import type { InputAction } from './input'
 import { executeInput, UnsafeInputFault } from './input'
+import { isPhoneClient, trackAutomation } from './phoneClients'
 import { createAutomationService } from './service'
 import { nativeMirrors } from '../window/nativeMirror'
 import * as screencast from '../window/screencast'
@@ -38,7 +39,10 @@ export function createAutomationRuntime(instanceId: string, version: string) {
   const controller = new AutomationController({ instanceId, ipc: ipcMain, discover: getDevices,
     open: async (target,gui) => target.platform === 'harmony' ? screencast.showWin(target,gui) : nativeMirrors.start(target,gui),
     perform: async (source,action,geometry,context,checkPresentation) => {
-      if (source.target.platform === 'android') return executeInput(action,geometry,androidInput(nativeMirrors.inputBackend(source.target.key,geometry)),context)
+      if (source.target.platform === 'android') {
+        const send = nativeMirrors.inputBackend(source.target.key, geometry)
+        return executeInput(action, geometry, androidInput(send, isPhoneClient(context.clientId)), context)
+      }
       if (source.target.platform === 'ios' && source.target.transport === 'usb') {
         checkContext(context)
         try { await nativeMirrors.iosInput(source.target.key, action, geometry, context.signal, checkPresentation) }
@@ -76,7 +80,7 @@ export function createAutomationRuntime(instanceId: string, version: string) {
   })
   nativeMirrors.setAutomationHooks(controller.attach)
   screencast.setAutomationHooks(controller.attach)
-  setCaptureInputGate((key,phase,operation) => controller.queue.gui(key,phase,operation))
+  setCaptureInputGate((key,phase,operation) => controller.gui(key,phase,operation))
   const service = createAutomationService({ instanceId,version,discover:getDevices,
     running: key => controller.sessions.list().some(session => session.deviceKey === key && session.state === 'running') })
   registerSessionOperations(service, controller)
@@ -102,7 +106,7 @@ export function createAutomationRuntime(instanceId: string, version: string) {
       if (!Number.isSafeInteger(target.connectionGeneration)) throw new AutomationFault('UNAVAILABLE', 'Device connection is unavailable')
       return bindHdcRoute(target.key, target.connectionGeneration)
     },
-    snapshot: captureDeviceJpeg, layout: dumpWindowHierarchy, logs: captureHilog, captureHost: (key,args,c,d,m,endpoint) => captureHostOutput(endpoint,key,args,c,d,m), ports: {
+    snapshot: captureDeviceJpeg, layout: dumpWindowHierarchy, displaySize: getDisplaySize, logs: captureHilog, captureHost: (key,args,c,d,m,endpoint) => captureHostOutput(endpoint,key,args,c,d,m), ports: {
     list: (key,reverse,c) => reverse ? ports.listReverses(key,c) : ports.listForwards(key,c),
     add: (key,local,remote,reverse,c) => reverse ? ports.reverse(key,remote,local,c) : ports.forward(key,local,remote,c),
     remove: (key,local,remote,reverse,c) => reverse ? ports.removeReverse(key,remote,local,c) : ports.removeForward(key,local,remote,c),
@@ -118,6 +122,10 @@ export function createAutomationRuntime(instanceId: string, version: string) {
     }
   }, overview: getOverview, appsList: getBundles, appsInfo: getBundleInfos, appsTop: getTopBundle, processes: getProcesses },
     { ...androidTools, ...usbPorts.tools }, { ...iosWorkspace.tools, ...usbPorts.tools }, harmonyWebTools)
-  for (const [name, handler] of Object.entries(tools)) service.register(name, handler)
-  return { ...service, controller, usbPorts, iosWorkspace }
+  for (const [name, handler] of Object.entries(tools)) {
+    if (name !== 'apps.start') service.register(name, handler)
+    else service.register(name, (params, context) =>
+      controller.launchApp(params.device as string, context, current => handler(params, current)))
+  }
+  return { ...service, ...trackAutomation(service.dispatch, controller.sessions), controller, usbPorts, iosWorkspace }
 }

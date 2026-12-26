@@ -1,5 +1,7 @@
 # 自动化能力与平台矩阵
 
+[桌面内置 MCP](mcp.md) 默认提供九个简化工具。切换到[多设备自动化模式](workflows.md)后可用 13 个工具，关闭输入和应用启动后保留 7 个。录制回放、等待和断言依赖每台目标设备的相应底层能力。Android 和鸿蒙按 XML 控件编号，USB iPhone 使用运行中的 WDA 和 XCTest 层级，返回操作需点击实际界面按钮。控件或显示尺寸不可用时只能参考原截图。应用显示名依赖可获取的本机元数据，优先使用唯一的包标识。下表覆盖底层接口，实际对 AI 开放的工具由模式和权限决定。
+
 supported 表示当前构建已有实现且平台支持。available 依据发现状态和已运行的投屏会话计算。WDA、开发者服务、应用共享、Web Inspector 和端口占用等前提在实际调用时检查。原因字段可能是 platform-unsupported、not-implemented、session-required 或设备状态。不能用“具备 GUI 能力”推断 CLI 已支持。
 
 | 需求 | 能力 | Android | Harmony | iOS | 实现/验证入口 |

@@ -74,6 +74,7 @@ npm start
 
 | 命令 | 作用 / 前提 |
 | --- | --- |
+| `npm run build:main` / `npm run dev` | 预处理同步生成 `dist/cli/{index,mcp}.cjs`。改动 CLI、MCP 或脚本模块后用 `npm run build:cli` 更新入口并重连。桌面 ASAR 嵌入这两个入口和同目录依赖声明。`npm run verify:desktop -- mcp` 验证配置和子进程，`npm run verify:desktop -- workflows` 验证录制、编辑、脚本持久化和测试结果。 |
 | `npm run build:cli -- --metafile-dir dist/cli-audit` | 导出两个 bin 的 esbuild 输入图。`npm run check:automation-package` 核对 tgz 安装、许可与 stdio。追加 `-- --desktop-profile <已运行桌面的测试配置绝对路径>` 可通过两个安装后的 bin 比对服务状态。独立包构建通过 ESM 重导出替换指定的 Zod 格式，并为仅提供工具的 MCP 服务选择 Node shim，嵌套许可和旧客户端互通见[组件记录](../../../../docs/maintenance/cli-mcp-migration.md)。 |
 | `npm run build:backends` | 从源码构建 Android 设备端服务，刷新资源哈希。无线 AirPlay 已临时停用。CI 的可选 `verify_dev5_upgrade` 检查旧接收器在 NSIS 同目录升级及 DMG 整包替换后的清理。 |
 | `npm run pack:mit -- --no-publish` | 候选命令禁止 `--publish`。它和普通 `pack` 都对 `npm run build` 生成的 dist 检查桌面许可、AirPlay、暂存 iOS 签名器和 USB 流库的根包声明，并从 USB 助手清单与实际暂存文件、目录名识别已知阻断项，通过后才调用封装器。完整验收还须解包同源的两平台成品和 CLI。 |
@@ -81,9 +82,9 @@ npm start
 | `npm test` | 预先编译本地包，执行 `test/*.test.cjs` 应用回归，再运行 Licia 生产和隔离 fallback 两种 Node 测试模式 |
 | `npm run test:licia -- cloneDeep` | 预先编译本地包，再运行指定 Licia 模块测试；省略模块名运行全部可用 Node 测试 |
 | `npm run test:licia -- --fallback cloneDeep` | 在临时目录生成并验证指定模块的兼容实现，不改生产产物 |
-| `npm run verify:desktop` | 构建 main、preload 和 renderer 后，按[桌面验证技能](../../verify-scrcpy-plus/SKILL.md)执行真实 Electron 与模拟设备场景。可加 `-- doctor`、`-- appearance`、`-- overview` 或 `-- mirrors`。 |
+| `npm run verify:desktop` | 构建 main、preload 和 renderer 后，按[桌面验证技能](../../verify-scrcpy-plus/SKILL.md)执行真实 Electron 与模拟设备场景。可加 `-- doctor`、`-- appearance`、`-- mcp`、`-- overview`、`-- mirrors` 或 `-- workflows`。 |
 | `npm run build:test-apps` | 基于 [Android、iOS 和鸿蒙样本](../../../../test/device-apps/)构建 SP Check。用 `-- --unsigned` 只检查编译。按平台选择 SDK，本机签名材料不入库。 |
-| `npm run verify:devices` | 先读[三端测试指南](../../../../test/device-regression/README.md)。`-- --plan` 离线查看。默认预检，显式 `-- --run` 才安装、操作、卸载测试应用。测试桌面以 `SCRCPY_PLUS_WDA_MODE=external` 使用已运行的 WDA，不准备或续签。单独传 `-- --run --platform ios --ios-stability` 验证 24 次旋转、状态事件和转屏后 30 分钟取帧。Android 的应用操作以预检用户为前提。更新后重建桌面、CLI 和样本。 |
+| `npm run verify:devices` | 先读[三端测试指南](../../../../test/device-regression/README.md)。`-- --plan` 离线查看。默认预检，显式 `-- --run` 才安装、操作、卸载测试应用。测试桌面以 `SCRCPY_PLUS_WDA_MODE=external` 使用已运行的 WDA，不准备或续签。单独传 `-- --run --platform ios --ios-stability` 验证 24 次旋转、状态事件和转屏后 30 分钟取帧。Android 的应用操作以预检用户为前提。多机自动化专项使用 `--run --workflows` 并显式指定至少两个不同的 `--platform`，只在 SP Check 内验证并行点击、断言、失败隔离和录制回放。更新后重建桌面、CLI 和样本。 |
 | `npm run lint` | ESLint 检查 `src` 下 ts/tsx；包括内置共享代码 |
 | `npm run build:main` | Vite 将主进程打为 `dist/main/index.js`，预先编译本地依赖并使用内置共享源码 |
 | `npm run build:preload` | Vite 将 preload 打为 `dist/preload/index.js`，预先编译本地依赖并使用内置共享源码 |

@@ -1,3 +1,4 @@
+import { mirrorRecording } from '../../automation/mirrorRecording'
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
 import { checkContext } from '../../../common/automation/protocol'
 import { toHierarchyXml } from './layoutXml'
@@ -51,7 +52,7 @@ export async function dumpWindowHierarchy(connectKey: string, context?: DeviceOp
   return toHierarchyXml(layout)
 }
 
-const getDisplaySize: IpcGetDisplaySize = async connectKey => {
+export const getDisplaySize: IpcGetDisplaySize = async connectKey => {
   const target = drivers.current().bindTarget(connectKey)
   const driver = await target.acquire()
   const release = driver.holdControl()
@@ -70,7 +71,8 @@ export function inputSystemKey(key: string, code: number, generation?: number) {
   const route = generation === undefined ? undefined : bindHdcRoute(key, generation)
   return gateCaptureInput(key, undefined, () => {
     route?.assertCurrent()
-    return sendScreencastSystemKey(key, code, route?.endpoint ?? endpoint, route?.signal)
+    return mirrorRecording.observe(key, () => sendScreencastSystemKey(key, code, route?.endpoint ?? endpoint, route?.signal),
+      (capture, time) => capture.harmonyInput(code, time))
   })
 }
 
@@ -95,16 +97,19 @@ export function init(c: DeviceClient) {
     return valid => target.acquire(false, valid)
   })
   for (const channel of ['touchDown', 'touchMove', 'touchUp'] as const) {
-    ipcMain.handle(channel, (event, key, x, y) => {
+    ipcMain.handle(channel, (event, key, x, y, display) => {
       if (![x, y].every(value => Number.isInteger(value) && value >= 0 && value <= 16384)) {
         throw new Error('Invalid touch coordinates')
       }
-      return withCaptureTouch(event, key, channel, x, y)
+      return mirrorRecording.observe(key, () => withCaptureTouch(event, key, channel, x, y),
+        (capture, time) => capture.harmonyTouch(channel, x, y, time, display))
     })
   }
   // Input contents must not be recorded by the generic handleEvent logger.
   ipcMain.handle('screencastInput', (event, id, action) => {
     validateScreencastInput(action)
-    return withCaptureInput(event, id, (key, signal) => sendScreencastInput(key, action, client.options, signal))
+    return withCaptureInput(event, id, (key, signal) =>
+      mirrorRecording.observe(key, () => sendScreencastInput(key, action, client.options, signal),
+        (capture, time) => capture.harmonyInput(action, time)))
   })
 }

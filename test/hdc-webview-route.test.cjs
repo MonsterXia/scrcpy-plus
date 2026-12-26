@@ -50,7 +50,8 @@ async function fixture() {
         async shell(command) {
           calls.push(['desktop-shell', authority.bin, command])
           await hooks.shell?.(authority, command)
-          return { readAll: async () => Buffer.from(command === 'aa dump -a' ? dump : unix) }
+          return { readAll: async () => Buffer.from(command === 'aa dump -a' ? hooks.abilities ?? dump :
+            command === 'aa dump -r' ? dump : unix) }
         },
         async listForwards() {
           calls.push(['desktop-list', authority.bin])
@@ -274,6 +275,22 @@ test('device removal retires its WebView without interrupting a peer on the same
   assert.notEqual(reconnected.generation, gone.generation)
   assert.equal((await f.desktop(reconnected.generation))[0].id, 'page-43000')
   assert.equal((await f.foreground('healthy-peer')).generation, peer.generation)
+})
+
+test('mission-only Harmony firmware uses the same live route for its process query', async () => {
+  const f = await fixture()
+  f.hooks.abilities = '  AbilityRecord ID #45\n    bundle name [older.app]\n    state #FOREGROUND  start time [10]'
+  const active = await f.foreground()
+  assert.equal(active.name, 'fixture.app')
+  assert.equal(active.pid, pid)
+  assert.deepEqual(f.calls, [
+    ['desktop-shell', 'old-hdc', 'aa dump -a'],
+    ['desktop-shell', 'old-hdc', 'aa dump -r'],
+  ])
+  f.hooks.shell = (_options, command) => {
+    if (command === 'aa dump -r') f.base.invalidateHdcTarget(key)
+  }
+  await assert.rejects(f.foreground(), /HDC device lifetime changed/)
 })
 
 test('switching during inspector discovery cannot open a DevTools window', async () => {

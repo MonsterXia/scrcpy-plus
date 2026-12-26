@@ -148,6 +148,15 @@ public final class MainActivity extends Activity {
     trace = row("Trace 0", 12);
     scroll = row("Scroll 0", 12);
     heart = row("PULSE 0", 14);
+    // Keep the system keyboard out of the test. A tap must focus the field first.
+    page.setFocusableInTouchMode(true);
+    EditText field = new EditText(this);
+    field.setSingleLine(true);
+    field.setHint("Type here");
+    field.setContentDescription("Test input");
+    field.setShowSoftInputOnFocus(false);
+    field.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
+    page.addView(field, new LinearLayout.LayoutParams(-1, dp(48)));
     WebView.setWebContentsDebuggingEnabled(true);
     android.view.View stripe = new android.view.View(this) {
       protected void onDraw(android.graphics.Canvas c) {

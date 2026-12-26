@@ -1,0 +1,434 @@
+// SPDX-License-Identifier: MIT
+import { setTimeout as delay } from 'node:timers/promises'
+import { AutomationFault, checkContext, invalid, isRecord } from '../common/automation/protocol'
+import type { AutomationContext } from '../common/automation/protocol'
+import type { PhonePlatform } from '../common/automation/mcp'
+import type { annotateFrame } from './phoneImage'
+import type { Recording } from '../common/automation/recording'
+import type { WorkflowStep } from '../common/automation/workflow'
+import { assertText, pointerParams, recordedAction, StepFailure } from './phoneSteps'
+import type { StepParams } from './phoneSteps'
+import { elementsFor, layoutMatches, phoneLayout } from './phoneLayout'
+import type { PhoneElement, PhoneLayout } from './phoneLayout'
+import type { PhoneParams } from './phoneTools'
+import { childContext, malformed, PhoneSession, resolveApp } from './phoneSession'
+import type { PhoneLease, PhoneRequest } from './phoneSession'
+
+interface StepOptions {
+  device: string
+  variables: Record<string, string>
+  image: boolean
+  deadline: number
+  signal: AbortSignal
+  pinned: boolean
+  returnScreen: boolean
+}
+
+interface Observation {
+  lease: PhoneLease
+  frame: string
+  width: number
+  height: number
+  expires: number
+  layout?: PhoneLayout
+  elements: PhoneElement[]
+}
+function observeAgain(): never {
+  throw new AutomationFault(
+    'INVALID_ARGUMENT',
+    'The previous screen is missing, expired or changed. Call phone_observe before acting.',
+  )
+}
+async function pause(delayMs: number, c: AutomationContext) {
+  try {
+    await delay(Math.max(1, Math.min(delayMs, c.deadline - Date.now())), undefined, { signal: c.signal })
+  } catch {
+    checkContext(c)
+  }
+  checkContext(c)
+}
+function swipe(width: number, height: number, direction: string) {
+  const dx = direction === 'left' ? -0.27 : direction === 'right' ? 0.27 : 0
+  const dy = direction === 'up' ? -0.27 : direction === 'down' ? 0.27 : 0
+  return {
+    x: Math.floor(width * (0.5 - dx)),
+    y: Math.floor(height * (0.5 - dy)),
+    toX: Math.floor(width * (0.5 + dx)),
+    toY: Math.floor(height * (0.5 + dy)),
+    durationMs: 350,
+  }
+}
+
+export class PhoneController {
+  private session: PhoneSession
+  private ids: { next: number }
+  private latest?: Observation
+  private busy = false
+  private closed = false
+  private idle?: ReturnType<typeof setTimeout>
+  private readonly shutdown = new AbortController()
+  constructor(
+    call: PhoneRequest,
+    platforms: readonly PhonePlatform[],
+    private options: {
+      annotate?: typeof annotateFrame
+      ids?: { next: number }
+      onIdle?: () => void
+      workflow?: boolean
+    } = {},
+  ) {
+    this.session = new PhoneSession(call, platforms, options.workflow)
+    this.ids = options.ids ?? { next: 1 }
+  }
+  async evidence(device: string, deadline: number, signal: AbortSignal) {
+    return this.exclusive(deadline, signal, async (c) => {
+      const lease = await this.session.ensure(device, c, true)
+      return this.observe(lease, { image: true }, c)
+    })
+  }
+  forgetScreen() {
+    this.latest = undefined
+  }
+  private get call() {
+    return this.session.call
+  }
+
+  private async exclusive<T>(
+    deadline: number,
+    signal: AbortSignal,
+    execute: (context: AutomationContext) => Promise<T>,
+  ) {
+    if (this.closed) throw new AutomationFault('CANCELLED', 'Phone connection closed')
+    if (this.busy) throw new AutomationFault('BUSY', 'Wait for the previous phone operation to finish')
+    const context = {
+      clientId: this.session.clientId,
+      deadline,
+      signal: AbortSignal.any([signal, this.shutdown.signal]),
+    }
+    this.busy = true
+    clearTimeout(this.idle)
+    try {
+      checkContext(context)
+      return await execute(context)
+    } finally {
+      this.busy = false
+      if (this.closed) this.cleanup()
+      else {
+        this.idle = setTimeout(() => {
+          this.cleanup()
+          this.options.onIdle?.()
+        }, 90000)
+        this.idle.unref()
+      }
+    }
+  }
+
+  run(name: string, p: PhoneParams, deadline: number, signal: AbortSignal, recorder?: Recording) {
+    const start = Date.now()
+    return this.exclusive(deadline, signal, async (context) => {
+      if (name === 'phone_list')
+        return p.statusOnly ? this.call('doctor', {}, context) : this.session.list(context)
+      const previous = this.latest
+      this.latest = undefined
+      const needsScreen = ['phone_tap', 'phone_swipe', 'phone_type'].includes(name)
+      if (
+        needsScreen &&
+        (!previous ||
+          Date.now() >= previous.expires ||
+          (p.device !== undefined && previous.lease.device !== p.device))
+      )
+        observeAgain()
+      const lease = await this.session.ensure(p.device, context)
+      if (needsScreen && previous?.lease !== lease) observeAgain()
+      if (name === 'phone_observe') return this.observe(lease, p, context)
+      const result =
+        name === 'phone_wait'
+          ? await this.wait(lease, p, context)
+          : await this.act(name, p, lease, previous, context)
+      if (recorder) {
+        const action = recordedAction(name, p, previous)
+        if (action) recorder.add(action, { start, end: Date.now() })
+      }
+      return result
+    })
+  }
+
+  step(step: WorkflowStep, options: StepOptions) {
+    const { device, variables, image, deadline, signal, pinned, returnScreen } = options
+    return this.exclusive(deadline, signal, async (c) => {
+      this.latest = undefined
+      if (step.delayMs) await pause(step.delayMs, c)
+      const lease = await this.session.ensure(device, c, pinned)
+      const p: StepParams = { device, image }
+      switch (step.action) {
+        case 'observe':
+          return this.observe(lease, p, c)
+        case 'wait':
+          return this.wait(lease, { ...p, text: step.text }, childContext(c, step.timeoutMs ?? 15000))
+        case 'pause':
+          await pause(step.ms, c)
+          return returnScreen ? this.observe(lease, p, c) : undefined
+        case 'assert_text':
+        case 'assert_not_text': {
+          const layout = await this.layout(lease, c)
+          assertText(layout, step.text, step.action === 'assert_text')
+          return returnScreen ? this.observe(lease, p, c, undefined, layout) : undefined
+        }
+        case 'assert_app': {
+          const top = await this.call('apps.top', { device }, c)
+          if (!isRecord(top) || typeof top.name !== 'string' || !top.name) malformed()
+          if (top.name !== step.name) throw new StepFailure('ASSERTION_FAILED', 'Unexpected foreground app')
+          return returnScreen ? this.observe(lease, p, c) : undefined
+        }
+        case 'tap':
+        case 'swipe':
+        case 'scroll':
+        case 'type': {
+          // Sample a fresh frame after any delay. Never persist a transient ID or
+          // reuse an earlier run's dimensions, frame or target.
+          await this.observe(lease, { image: false }, c)
+          const previous: Observation = this.latest!
+          this.latest = undefined
+          if (step.action === 'type') p.text = variables[step.variable]
+          else Object.assign(p, pointerParams(step, previous))
+          return this.act('phone_' + step.action, p, lease, previous, c)
+        }
+        case 'key':
+          p.key = step.key
+          break
+        case 'open_app':
+          p.name = step.name
+          break
+      }
+      return this.act('phone_' + step.action, p, lease, undefined, c)
+    })
+  }
+
+  close() {
+    this.closed = true
+    this.shutdown.abort()
+    clearTimeout(this.idle)
+    if (!this.busy) this.cleanup()
+  }
+  async release() {
+    clearTimeout(this.idle)
+    this.latest = undefined
+    await this.session.release()
+  }
+  private cleanup() {
+    void this.release().catch(() => {
+      process.stderr.write('Phone session cleanup unconfirmed. Check the Scrcpy Plus session.\n')
+    })
+  }
+
+  private async layout(lease: PhoneLease, c: AutomationContext) {
+    const data = await this.call('layout.dump', { device: lease.device, withDisplay: true }, c)
+    try {
+      return phoneLayout(lease.platform, data)
+    } catch {
+      throw new AutomationFault(
+        'UNAVAILABLE',
+        'Cannot read a reliable UI hierarchy. Observe the screen again.',
+      )
+    }
+  }
+
+  private async observe(
+    lease: PhoneLease,
+    p: PhoneParams,
+    c: AutomationContext,
+    afterAction?: string,
+    knownLayout?: PhoneLayout,
+  ) {
+    const params = {
+      session: lease.session,
+      ...(afterAction ? { afterAction } : {}),
+    }
+    // Wait for a genuinely newer presentation before sampling the UI tree.
+    if (afterAction) await this.call('screen.capture', params, childContext(c, 4500))
+    let layout = knownLayout,
+      warning: string | undefined
+    if (!layout) {
+      const budget = Math.max(1, Math.min(5500, Math.floor((c.deadline - Date.now()) * 0.6)))
+      try {
+        layout = await this.layout(lease, childContext(c, budget))
+      } catch (error) {
+        checkContext(c)
+        if (
+          !(error instanceof AutomationFault) ||
+          error.outcome === 'unknown' ||
+          !['UNSUPPORTED', 'UNAVAILABLE', 'TIMEOUT', 'NOT_FOUND'].includes(error.code)
+        )
+          throw error
+        warning = 'No UI hierarchy. Use screenshot pixels or observe again.'
+      }
+    }
+    checkContext(c)
+    const issued = Date.now()
+    const capture = await this.call('screen.capture', params, childContext(c, 5000))
+    if (!isRecord(capture) || !isRecord(capture.frame) || !(capture.bytes instanceof Uint8Array)) malformed()
+    const { frameId, width, height, stale, sessionId } = capture.frame
+    if (
+      sessionId !== lease.session ||
+      typeof frameId !== 'string' ||
+      stale !== false ||
+      typeof width !== 'number' ||
+      typeof height !== 'number' ||
+      ![width, height].every((n) => Number.isInteger(n) && n > 0 && n <= 16384)
+    )
+      malformed()
+    let elements: PhoneElement[] = []
+    if (layout) {
+      try {
+        elements = elementsFor(layout, { width, height }, this.ids.next)
+      } catch {
+        if (knownLayout) observeAgain()
+        layout = undefined
+        warning = 'Display geometry changed. Observe again to obtain control IDs.'
+      }
+    }
+    let bytes = capture.bytes,
+      annotated = false
+    if (this.options.annotate && p.image !== false && elements.length) {
+      try {
+        bytes = this.options.annotate(bytes, { width, height }, elements)
+        annotated = true
+      } catch {
+        warning = 'Unmarked image. Use the control IDs in the element list.'
+      }
+    }
+    checkContext(c)
+    this.ids.next += elements.length
+    this.latest = {
+      lease,
+      frame: frameId,
+      width,
+      height,
+      expires: issued + 60000,
+      elements,
+      layout,
+    }
+    const labels = new Set(elements.map((e) => e.label))
+    return {
+      device: lease.device,
+      frame: { width, height, annotated },
+      elements,
+      text: layout?.text.filter((label) => !labels.has(label)) ?? [],
+      ...(layout?.truncated ? { truncated: true } : {}),
+      ...(warning ? { warning } : {}),
+      ...(p.image === false ? {} : { bytes }),
+    }
+  }
+
+  private async wait(lease: PhoneLease, p: PhoneParams, c: AutomationContext) {
+    const needle = p.text!.trim().toLowerCase()
+    for (;;) {
+      checkContext(c)
+      const layout = await this.layout(lease, c)
+      if (
+        layout.text.some((label) => label.toLowerCase().includes(needle)) ||
+        layout.controls.some((node) => node.label.toLowerCase().includes(needle))
+      ) {
+        return this.observe(lease, p, c, undefined, layout)
+      }
+      await pause(400, c)
+    }
+  }
+
+  private async act(
+    name: string,
+    p: StepParams,
+    lease: PhoneLease,
+    previous: Observation | undefined,
+    c: AutomationContext,
+  ) {
+    const session = lease.session
+    let operation: string, params: Record<string, unknown>
+    switch (name) {
+      case 'phone_tap': {
+        if (!previous) observeAgain()
+        let { x, y } = p
+        if (p.id !== undefined) {
+          const target = previous.elements.find((item) => item.id === p.id)
+          if (!target || !previous.layout) observeAgain()
+          const current = await this.layout(lease, c)
+          if (!layoutMatches(previous.layout, current)) observeAgain()
+          const [l, t, r, b] = target.bounds
+          x = Math.floor((l + r) / 2)
+          y = Math.floor((t + b) / 2)
+        }
+        if (x === undefined || y === undefined || x >= previous.width || y >= previous.height)
+          invalid('Tap must be inside the latest screenshot')
+        operation = 'input.tap'
+        params = { session, frame: previous.frame, x, y }
+        break
+      }
+      case 'phone_swipe':
+      case 'phone_scroll':
+        if (!previous) observeAgain()
+        operation = name === 'phone_scroll' ? 'input.scroll' : 'input.swipe'
+        params = {
+          session,
+          frame: previous.frame,
+          ...(p.gesture
+            ? { x: p.x, y: p.y, ...p.gesture }
+            : swipe(previous.width, previous.height, p.direction!)),
+        }
+        break
+      case 'phone_type':
+        // When focus was observable, refuse to type into a different field after
+        // navigation, scrolling or a keyboard transition.
+        if (previous?.layout && previous.elements.some((e) => e.focused)) {
+          const current = await this.layout(lease, c)
+          if (!layoutMatches(previous.layout, current)) observeAgain()
+        }
+        operation = 'input.text'
+        params = { session, text: p.text }
+        break
+      case 'phone_key':
+      case 'phone_home':
+      case 'phone_back':
+        if (name === 'phone_back' && lease.platform === 'ios')
+          throw new AutomationFault(
+            'UNSUPPORTED',
+            'iOS has no system Back key. Tap the visible back control.',
+          )
+        operation = 'input.key'
+        params = {
+          session,
+          key: p.key ?? (name === 'phone_home' ? 'home' : 'back'),
+        }
+        break
+      case 'phone_open_app':
+        operation = 'apps.start'
+        params = await resolveApp(this.call, lease, p.name!, c)
+        break
+      default:
+        invalid('Unknown phone tool')
+    }
+    checkContext(c)
+    if (previous && operation.startsWith('input.') && params.frame && Date.now() >= previous.expires)
+      observeAgain()
+    const result = await this.call(operation, params, c)
+    // Nothing below this boundary may cause a second input. Report an acknowledged
+    // action separately from failure to capture a subsequent screen.
+    try {
+      const token =
+        isRecord(result) && typeof result.observationToken === 'string' ? result.observationToken : undefined
+      if (!token && operation !== 'apps.start') malformed()
+      await pause(operation === 'apps.start' ? 450 : 150, c)
+      return {
+        action: 'completed',
+        ...(await this.observe(lease, p, c, token)),
+      }
+    } catch {
+      return {
+        device: lease.device,
+        action: 'completed',
+        observed: false,
+        warning:
+          'Action acknowledged, new screen unavailable. Call phone_observe to verify. Do not repeat the action.',
+      }
+    }
+  }
+}

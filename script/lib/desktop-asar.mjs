@@ -62,7 +62,8 @@ function checkDependencies(lock, pin, directory, packages) {
 }
 
 async function stagedFiles({ root, stage, target, packages }) {
-  const expected = new Set(['package.json', 'LICENSE', notice, 'main/index.js', 'preload/index.js', 'renderer/index.html'])
+  const expected = new Set(['package.json', 'LICENSE', notice, 'main/index.js', 'preload/index.js', 'renderer/index.html',
+    'cli/index.cjs', 'cli/mcp.cjs', 'cli/THIRD_PARTY_LICENSES.txt'])
   for (const entry of ['main', 'preload', 'renderer']) {
     for (const file of await filesUnder(path.join(stage, entry))) expected.add(entry + '/' + file)
   }

@@ -24,7 +24,7 @@ await verifyIconSet(iconManifest)
 runNpm('run', 'build:ios')
 await validateIosProvisioning('resources/ios-provisioning')
 runNpm('run', 'build:backends')
-for (const entry of ['main', 'preload', 'renderer', 'cli']) {
+for (const entry of ['main', 'preload', 'renderer']) {
   runNpm('run', `build:${entry}`)
 }
 

@@ -3,6 +3,7 @@ import { waitForSetup } from '../lib/ios-provisioning/manager'
 import { WdaAllocationUnknown } from '../lib/devices/ios-ownership'
 import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
 import type { IosSetupAction, IosSetupState } from 'common/iosProvisioning'
+import { mirrorRecording } from '../automation/mirrorRecording'
 import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
 import { ipcMain, screen } from 'electron'
 import { randomUUID } from 'node:crypto'
@@ -246,7 +247,7 @@ class NativeMirrors {
       if (session.backend === backend && session.videoRequested && !session.stopping && !session.usbMissing)
         await backend.setVideo(true)
     }
-    try { await (session.automation ? session.automation.input(undefined, enable) : enable()) }
+    try { await (session.automation ? session.automation.automaticVideo(enable) : enable()) }
     catch (error) {
       // video-error is emitted only after cleanup and a fresh screenshot.
       if (session.info.videoMode !== 'video-error') throw error
@@ -549,7 +550,10 @@ class NativeMirrors {
           throw error
         }
       }
-      return session.automation ? session.automation.input(undefined, run) : run()
+      if (!session.automation) return run()
+      return reason === 'decode-error'
+        ? session.automation.automaticVideo(run)
+        : session.automation.input(undefined, run)
     })
     ipcMain.handle('nativeMirrorFit', (event, width: number, height: number, verticalInset: number, horizontalInset: number) => {
       const win = this.owner(event).window
@@ -601,7 +605,8 @@ class NativeMirrors {
             return
           }
         }
-        await backend.input(normalized, input.display)
+        await mirrorRecording.observe(session.target.key, () => backend.input(normalized, input.display),
+          (capture, time) => capture.native(input, time))
       }
       return session.automation ? session.automation.input(input.type === 'touch' ? input.action === 'cancel' ? 'up' : input.action : undefined, run) : run()
     })

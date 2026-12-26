@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { isBuiltin } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -67,6 +67,24 @@ export function auditCliInputs(directory, notices) {
   const missing = mit.filter(file => !listed.includes(file))
   const stale = listed.filter(file => !mit.includes(file))
   return { local: Object.fromEntries(local), dependencies, mit, missing, stale }
+}
+
+// The desktop ASAR ships the CLI, stdio adapter and notices. Compare
+// against a clean build so an old or modified dist/cli cannot ship unnoticed.
+export function checkEmbeddedMcp(root, stage) {
+  const directory = mkdtempSync(path.join(tmpdir(), 'scrcpy-mcp-audit-'))
+  try {
+    execFileSync(process.execPath, ['script/build-cli.mjs', '--out', directory], { cwd: root })
+    const cli = path.join(stage, 'cli')
+    assert.ok(lstatSync(cli).isDirectory(), 'Expected staged cli directory')
+    for (const name of ['index.cjs', 'mcp.cjs', 'THIRD_PARTY_LICENSES.txt']) {
+      const file = path.join(cli, name)
+      assert.ok(lstatSync(file).isFile() && readFileSync(file).equals(readFileSync(path.join(directory, name))),
+        'Stale embedded MCP file: cli/' + name + '. Run npm run build:cli')
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 }
 
 export async function checkArchive(file) {

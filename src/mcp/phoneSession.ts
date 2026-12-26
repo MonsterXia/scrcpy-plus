@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: MIT
+import { randomUUID } from 'node:crypto'
+import type { PhonePlatform } from '../common/automation/mcp'
+import { AutomationFault, checkContext, invalid, isRecord } from '../common/automation/protocol'
+import type { AutomationContext } from '../common/automation/protocol'
+
+export type PhoneRequest = (
+  operation: string,
+  params: Record<string, unknown>,
+  context: AutomationContext,
+) => Promise<unknown>
+export interface PhoneLease {
+  device: string
+  platform: PhonePlatform
+  session: string
+  lease: string
+}
+export function childContext(c: AutomationContext, duration: number) {
+  return { ...c, deadline: Math.min(c.deadline, Date.now() + duration) }
+}
+export function malformed(): never {
+  throw new AutomationFault('INTERNAL', 'Invalid local automation response')
+}
+
+export class PhoneSession {
+  // Never share the full-mode persisted client or another stdio connection's lease.
+  readonly clientId: string
+  private selected?: string
+  private current?: PhoneLease
+  private pendingRelease?: Promise<void>
+  constructor(readonly call: PhoneRequest, private platforms: readonly PhonePlatform[], workflow = false) {
+    this.clientId = (workflow ? 'phone.workflow.' : 'phone.') + randomUUID()
+  }
+
+  async list(c: AutomationContext) {
+    const result = await this.call('devices.list', {}, c)
+    if (!isRecord(result) || !Array.isArray(result.devices)) malformed()
+    const devices = result.devices.flatMap((item) => {
+      if (!isRecord(item) || typeof item.key !== 'string' || !item.key) malformed()
+      const platform = item.platform as PhonePlatform
+      if (!this.platforms.includes(platform) || (platform === 'ios' && item.transport !== 'usb')) return []
+      return [
+        {
+          device: item.key,
+          name: String(item.name || item.model || item.key),
+          platform,
+          state: String(item.state || 'offline'),
+        },
+      ]
+    })
+    const errors = Array.isArray(result.errors)
+      ? result.errors
+          .filter((e) => isRecord(e) && this.platforms.includes(e.platform as PhonePlatform))
+          .map((e) => e.platform)
+      : []
+    return { devices, ...(errors.length ? { discoveryFailed: errors } : {}) }
+  }
+
+  async ensure(device: string | undefined, c: AutomationContext, pinned = false) {
+    if (this.pendingRelease) await this.pendingRelease
+    const selected = device ?? this.selected
+    if (this.current && selected === this.current.device) {
+      const info = await this.call('sessions.get', { session: this.current.session }, c).catch((error) => {
+        if (error instanceof AutomationFault && error.code === 'NOT_FOUND') return undefined
+        throw error
+      })
+      if (isRecord(info) && info.state === 'running') return this.current
+      await this.release()
+    }
+    if (pinned)
+      throw new AutomationFault(
+        'UNAVAILABLE',
+        'The original mirror session ended. Check the phone before restarting.',
+      )
+    const { devices, discoveryFailed } = await this.list(c)
+    if (!devices.length)
+      throw new AutomationFault(
+        'UNAVAILABLE',
+        'No phone available. Open Scrcpy Plus, connect and authorize a phone.',
+      )
+    if (!selected && (devices.length > 1 || discoveryFailed))
+      invalid('Call phone_list and pass an explicit device key to phone_observe')
+    const target = selected ? devices.find((item) => item.device === selected) : devices[0]
+    if (!target)
+      throw new AutomationFault(
+        'NOT_FOUND',
+        'Selected phone not available. Call phone_list and choose a device.',
+      )
+    if (target.state !== 'ready')
+      throw new AutomationFault('UNAVAILABLE', 'Unlock the selected phone and authorize it in Scrcpy Plus')
+    await this.release()
+    checkContext(c)
+    this.selected = target.device
+    const result = await this.call('sessions.start', { device: target.device }, c)
+    if (!isRecord(result) || typeof result.sessionId !== 'string' || typeof result.leaseId !== 'string')
+      malformed()
+    const lease = {
+      device: target.device,
+      platform: target.platform,
+      session: result.sessionId,
+      lease: result.leaseId,
+    }
+    this.current = lease
+    try {
+      if (result.deviceKey !== target.device || result.platform !== target.platform) malformed()
+      await this.call('sessions.wait', { session: lease.session, state: 'running' }, c)
+      return lease
+    } catch (error) {
+      await this.release()
+      throw error
+    }
+  }
+
+  async release() {
+    if (this.pendingRelease) return this.pendingRelease
+    const previous = this.current
+    if (!previous) return
+    this.current = undefined
+    const context = {
+      clientId: this.clientId,
+      signal: new AbortController().signal,
+      deadline: Date.now() + 17000,
+    }
+    this.pendingRelease = this.call('sessions.release', { lease: previous.lease }, context)
+      .then(() => {})
+      .catch((error) => {
+        if (error instanceof AutomationFault && error.code === 'NOT_FOUND') return
+        throw error
+      })
+      .finally(() => {
+        this.pendingRelease = undefined
+      })
+    return this.pendingRelease
+  }
+}
+
+export async function resolveApp(call: PhoneRequest, lease: PhoneLease, name: string, c: AutomationContext) {
+  const device = lease.device
+  const query = name.trim()
+  // Pin the active Android user from the first inventory read through the
+  // actual launch. A user switch must not open the same package in another profile.
+  const android = lease.platform === 'android'
+  const inventory = await call('apps.list', android ? { device, withAndroidUser: true } : { device }, c)
+  const apps: { device: string; androidUserId?: number } = { device }
+  let bundles = inventory
+  if (android) {
+    if (
+      !isRecord(inventory) ||
+      typeof inventory.androidUserId !== 'number' ||
+      !Number.isInteger(inventory.androidUserId) ||
+      inventory.androidUserId < 0 ||
+      inventory.androidUserId > 2147483647
+    )
+      malformed()
+    apps.androidUserId = inventory.androidUserId
+    bundles = inventory.bundles
+  }
+  if (!Array.isArray(bundles)) malformed()
+  let bundle = query
+  if (!bundles.includes(query)) {
+    const matches = await call('apps.list', { ...apps, matchLabel: query }, c)
+    if (!Array.isArray(matches)) malformed()
+    if (!matches.length)
+      throw new AutomationFault('NOT_FOUND', 'No exact local app name found. Use its bundle identifier.')
+    if (matches.length !== 1) invalid('Several apps match. Use an exact bundle identifier.')
+    bundle = matches[0]
+    if (typeof bundle !== 'string' || !bundles.includes(bundle)) malformed()
+  }
+  if (lease.platform === 'ios') return { device, bundle }
+  const info = await call('apps.info', { ...apps, bundle }, c)
+  if (
+    !isRecord(info) ||
+    info.bundleName !== bundle ||
+    typeof info.mainAbility !== 'string' ||
+    !info.mainAbility
+  )
+    throw new AutomationFault('UNAVAILABLE', 'No launchable activity or ability found for this app')
+  return { ...apps, bundle, ability: info.mainAbility }
+}

@@ -93,6 +93,9 @@ async function fixture(t) {
   // The fixture uses library mode for its synthetic lazy entry. Include the
   // renderer HTML in the deployment, as the desktop ASAR contract requires.
   write('dist/renderer/index.html', 'demo')
+  write('dist/cli/index.cjs', 'CLI')
+  write('dist/cli/mcp.cjs', 'MCP')
+  write('dist/cli/THIRD_PARTY_LICENSES.txt', 'MCP notices')
   const graph = JSON.parse(read('dist/desktop-audit/renderer.json'))
   graph.outputs.push({ name: 'index.html', sources: ['index.html'], sha256: require('node:crypto').createHash('sha256').update('demo').digest('hex') })
   write('dist/desktop-audit/renderer.json', graph)
@@ -104,7 +107,7 @@ async function fixture(t) {
   const text = read('dist/' + notice)
   async function pack(content) {
     const input = path.join(root, 'payload')
-    for (const dir of ['main', 'preload', 'renderer', 'node_modules']) {
+    for (const dir of ['main', 'preload', 'renderer', 'node_modules', 'cli']) {
       fs.cpSync(path.join(stage, dir), path.join(input, dir), { recursive: true })
     }
     for (const file of ['LICENSE', 'package.json']) write('payload/' + file, read('dist/' + file))

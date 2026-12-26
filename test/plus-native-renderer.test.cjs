@@ -187,6 +187,12 @@ test('native Android canvas maps content coordinates and ignores another pointer
   await act(async () => f.outputs[1]({ displayWidth: 800, displayHeight: 480, close() {} }))
   await act(async () => canvas.dispatchEvent(wheel))
   assert.deepEqual({ ...f.inputs.at(-1).display }, { width: 800, height: 480, rotation: 0, geometryEpoch: 6 })
+  await act(async () => pointer(canvas, 'pointerdown', 50, 100))
+  await act(async () => pointer(canvas, 'pointercancel', 50, 100))
+  assert.equal(f.inputs.at(-1).action, 'cancel')
+  await act(async () => pointer(canvas, 'pointerdown', 50, 100))
+  await act(async () => window.dispatchEvent(new window.Event('blur')))
+  assert.equal(f.inputs.at(-1).action, 'cancel')
 })
 test('only owned frames are decoded and acknowledged', async t => {
   const f = await fixture(t)

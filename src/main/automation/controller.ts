@@ -3,6 +3,8 @@ import type { DeviceDiscovery, ITarget } from '../../common/types'
 import type { AutomationContext } from '../../common/automation/protocol'
 import { AutomationFault, checkContext } from '../../common/automation/protocol'
 import { AutomationSessions } from './sessions'
+import { isWorkflowClient } from './phoneClients'
+import { mirrorRecording } from './mirrorRecording'
 import { FrameLedger } from './frames'
 import type { CaptureOptions } from './frames'
 import { AutomationFrameBridge } from './frameBridge'
@@ -54,6 +56,7 @@ export class AutomationController {
       this.presentations.set(id, Symbol())
       this.bridge.invalidate(contents)
       this.frames.invalidate(id)
+      if (['error', 'disconnected', 'stopping'].includes(value) || (origin === 'navigation' && this.sessions.get(id).state === 'running')) mirrorRecording.interrupt(target.key)
       this.sessions.setState(id, value as 'starting' | 'authorizing' | 'waiting' | 'error' | 'disconnected' | 'stopping')
       rendererFailureRevision = fromRenderer && (value === 'error' || value === 'disconnected')
         ? this.sessions.get(id).revision : undefined
@@ -81,24 +84,42 @@ export class AutomationController {
       hasGui: () => gui,
       guiOpened: (show = true) => { this.sessions.claimGui(id, show); gui = true; restoreMain = true },
       closeRequested: () => {
+        mirrorRecording.interrupt(target.key)
         const retained = this.sessions.releaseGui(id)
         restoreMain = gui && !retained; gui = false
         return retained
       },
       closed: () => {
+        mirrorRecording.interrupt(target.key)
         contents.removeListener('render-process-gone', crash)
         contents.removeListener('did-start-navigation', navigation)
         unregister(); this.frames.invalidate(id); this.queue.discard(target.key)
         this.presentations.delete(id); this.sources.delete(id); this.sessions.closed(id)
         return restoreMain
       },
-      input: (phase, operation) => this.queue.gui(target.key, phase, operation),
+      // Startup, reconnect and decoder fallback share the device queue.
+      // Only a user's gesture or explicit switch should interrupt a workflow.
+      automaticVideo: operation => this.queue.gui(target.key, undefined, operation),
+      input: (phase, operation) => this.gui(target.key, phase, operation),
     }
   }
   private perform(source: Parameters<AutomationWindowHooks>[0], action: InputAction,
     geometry: { width: number; height: number; rotation?: number } | undefined, context: AutomationContext, checkPresentation: () => void) {
     return this.options.perform ? this.options.perform(source, action, geometry, context, checkPresentation) :
       executeInput(action, geometry, this.options.input!(source.target, context), context)
+  }
+  gui<T>(key: string, phase: 'down' | 'move' | 'up' | undefined, operation: () => Promise<T>) {
+    // A user's attempt to take over must stop queued actions even if the
+    // current gesture still has to finish before GUI input can be accepted.
+    this.sessions.manualInput(key)
+    return this.queue.gui(key, phase, operation)
+  }
+  async launchApp<T>(key: string, context: AutomationContext, launch: (c: AutomationContext) => Promise<T>) {
+    // App launches use a device key, so they need the workflow lease's
+    // cancellation signal even though the request has no session parameter.
+    const input = this.sessions.assertInputOwner(key, context.clientId)
+    const signal = input ? AbortSignal.any([context.signal, input]) : context.signal
+    return this.queue.automatic(key, { ...context, signal }, launch)
   }
   async start(deviceKey: string, context: AutomationContext) {
     checkContext(context)
@@ -108,6 +129,9 @@ export class AutomationController {
     if (device.state === 'offline' || (device.platform === 'harmony' && device.state !== 'ready') ||
       (device.platform === 'android' && device.state && device.state !== 'ready')) throw new AutomationFault('UNAVAILABLE', 'Device is not ready or needs authorization')
     if (device.platform === 'ios' && device.transport !== 'usb') throw new AutomationFault('UNSUPPORTED', 'iOS requires USB')
+    if (isWorkflowClient(context.clientId) &&
+        (this.queue.busy(device.key) || mirrorRecording.status?.device === device.key))
+      throw new AutomationFault('BUSY', 'Recording or manual input is active')
     return this.sessions.start(device, context, () => this.options.open(device, false))
   }
   private source(id: string) {
@@ -137,6 +161,7 @@ export class AutomationController {
   }
   async input(id: string, action: InputAction, frameId: string | undefined, context: AutomationContext) {
     const info = this.sessions.requireLease(id, context.clientId)
+    this.sessions.assertInputOwner(info.deviceKey, context.clientId)
     const source = this.source(id)
     if (info.state !== 'running') throw new AutomationFault('UNAVAILABLE', 'Session has not presented a frame')
     // This signal belongs to the original lease even if the same client starts again.

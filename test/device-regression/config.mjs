@@ -25,6 +25,8 @@ export function options(args) {
       run: { type: 'boolean' },
       replug: { type: 'boolean' },
       'ios-stability': { type: 'boolean' },
+      'phone-mcp': { type: 'boolean' },
+      workflows: { type: 'boolean' },
       help: { type: 'boolean' },
     },
   })
@@ -36,7 +38,12 @@ export function options(args) {
   const iosStability = values['ios-stability']
   check(!iosStability || ((values.run || values.plan) && selected.length === 1 && selected[0] === 'ios'),
     '--ios-stability requires --platform ios and either --run or --plan')
-  return { ...values, iosStability, selected, config: path.resolve(values.config || path.join(local, 'local.json')) }
+  const phoneMcp = values['phone-mcp']
+  check(!phoneMcp || ((values.run || values.plan) && selected.length === 1 && selected[0] === 'android'),
+    '--phone-mcp requires --platform android and either --run or --plan')
+  check(!values.workflows || ((values.run || values.plan) && !values.replug && !phoneMcp && !iosStability &&
+    values.platform?.length >= 2), '--workflows requires --run or --plan and at least two explicit platforms')
+  return { ...values, iosStability, phoneMcp, selected, config: path.resolve(values.config || path.join(local, 'local.json')) }
 }
 
 export function targets(config, requested) {

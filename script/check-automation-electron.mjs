@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // Runs real Electron with explicitly simulated devices. No real device input.
 import { build } from 'esbuild'
+import asar from '@electron/asar'
+import { Client } from '@modelcontextprotocol/client'
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { createRequire } from 'node:module'
 import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -42,8 +45,80 @@ try{
  assert.equal((await cli(['sessions','leases'],'other')).length,1)
  await cli(['sessions','stop','--session',b.sessionId,'--lease',b.leaseId],'other')
  assert.equal((await command('status')).windows,0)
+ // The packed stdio adapter runs under Electron's own Node runtime. Use
+ // a path containing spaces and deliberately provide no node binary on PATH.
+ const payload=path.join(temporary,'test bundle')
+ await fs.mkdir(path.join(payload,'cli'),{recursive:true})
+ for(const bin of ['index.cjs','mcp.cjs'])
+   await fs.copyFile(path.join(root,'dist/cli',bin),path.join(payload,'cli',bin))
+ const archive=path.join(temporary,'app.asar')
+ await asar.createPackage(payload,archive)
+ const mcp=new Client({name:'desktop-mcp-check',version:'1'})
+ const transport=new StdioClientTransport({command:require('electron'),env:{ELECTRON_RUN_AS_NODE:'1',PATH:''},
+   args:[path.join(archive,'cli','mcp.cjs'),'--mode','simple','--profile',path.join(temporary,'profile')],stderr:'pipe'})
+ try {
+   await mcp.connect(transport)
+   assert.equal((await mcp.listTools()).tools.length,9)
+   async function phone(name,args,file) {
+     const response=await mcp.callTool({name,arguments:args})
+     assert.equal(response.structuredContent.ok,true,JSON.stringify(response.structuredContent))
+     const image=response.content.find(item=>item.type==='image')
+     assert.equal(image.mimeType,'image/png')
+     await fs.writeFile(path.join(evidence,file),Buffer.from(image.data,'base64'))
+     return response.structuredContent.data
+   }
+   const screen=await phone('phone_observe',{device:'simulated:android'},'numbered.png')
+   assert.equal(screen.frame.annotated,true)
+   assert.equal(screen.elements[0].label,'Waiting for input')
+   const result=await phone('phone_tap',{id:screen.elements[0].id},'numbered-after.png')
+   assert.equal(result.action,'completed')
+   assert.equal(result.elements[0].label,'Input received')
+   assert.deepEqual((await command('status')).touches,[[99/240,57/100]])
+ } finally {await mcp.close()}
+ await until(async()=>(await command('status')).windows===0)
+ const suite=new Client({name:'desktop-workflow-check',version:'1'})
+ const environment={ELECTRON_RUN_AS_NODE:'1',PATH:''}
+ const embedded=new StdioClientTransport({command:require('electron'),env:environment,
+   args:[path.join(archive,'cli/mcp.cjs'),'--mode','automation','--profile',path.join(temporary,'profile')],stderr:'pipe'})
+ const devices=['simulated:android','simulated:second']
+ try {
+   await suite.connect(embedded)
+   assert.equal((await suite.listTools()).tools.length,13)
+   async function call(name,args) {
+     const result=await suite.callTool({name,arguments:args})
+     assert.equal(result.structuredContent.ok,true,JSON.stringify(result.structuredContent))
+     return result.structuredContent.data
+   }
+   const view=await call('phone_parallel',{devices,step:{action:'observe'}})
+   assert.equal(view.succeeded,2)
+   assert.deepEqual(view.results.map(r=>r.screen.imageIndex),[1,2])
+   assert.equal((await command('status')).windows,2)
+   const device=devices[0]
+   await call('phone_record',{command:'start',device})
+   await call('phone_tap',{device,id:view.results[0].screen.elements[0].id,image:false})
+   const {recording}=await call('phone_record',{command:'stop'})
+   assert.equal(recording.steps.length,1)
+   const single=await command('status')
+   assert.deepEqual(single.touches,[[99/240,57/100]])
+   assert.deepEqual(single.second,[])
+   const replay=await call('phone_replay',{devices,recording})
+   assert.equal(replay.passed,true,JSON.stringify(replay))
+   const double=await command('status')
+   assert.equal(double.touches.length,2)
+   assert.deepEqual(double.second,[[99/240,57/100]])
+   const steps=[{action:'assert_text',text:'Input received'}]
+   assert.equal((await call('phone_test',{devices,steps})).succeeded,2)
+   const file=path.join(temporary,'simulated workflow.json')
+   await fs.writeFile(file,JSON.stringify({version:1,steps}))
+   const args=[path.join(archive,'cli/index.cjs'),'workflow','run','--file',file,'--json',
+     '--profile',path.join(temporary,'profile'),...devices.flatMap(key=>['--device',key])]
+   const {stdout}=await exec(require('electron'),args,{env:{...process.env,...environment},timeout:20000})
+   assert.equal(JSON.parse(stdout).data.succeeded,2)
+   assert.equal((await command('status')).windows,2)
+ } finally {await suite.close()}
+ await until(async()=>(await command('status')).windows===0)
  await command('quit');await until(()=>child.exitCode===0)
  await assert.rejects(fs.access(path.join(temporary,'profile/automation/discovery.json')))
- const report={deviceMode:'SIMULATED ONLY',realElectron:true,host:process.platform,arch:process.arch,checks:{status:true,sharedBackend:true,independentLeases:true,realCanvasPng:true,inputObservationBarrier:true,guiCloseRetainsRenderer:true,hiddenCapture:true,lastOwnerCleanup:true,discoveryCleanup:true},frame:{width:first.width,height:first.height,beforeSequence:first.sequence,afterSequence:second.sequence}}
+ const report={deviceMode:'SIMULATED ONLY',realElectron:true,host:process.platform,arch:process.arch,checks:{embeddedMcp:true,embeddedCli:true,dualCanvas:true,recordReplay:true,parallelTests:true,numberedTap:true,adapterCleanup:true,status:true,sharedBackend:true,independentLeases:true,realCanvasPng:true,inputObservationBarrier:true,guiCloseRetainsRenderer:true,hiddenCapture:true,lastOwnerCleanup:true,discoveryCleanup:true},frame:{width:first.width,height:first.height,beforeSequence:first.sequence,afterSequence:second.sequence}}
  await fs.writeFile(path.join(evidence,'verification.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report,null,2))
 }finally{if(child&&child.exitCode===null)child.kill('SIGTERM');await log?.close();await fs.rm(temporary,{recursive:true,force:true})}

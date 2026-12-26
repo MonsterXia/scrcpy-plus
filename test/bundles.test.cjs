@@ -91,6 +91,22 @@ test('getTopBundle IPC uses the foreground parser through the existing shell com
   assert.deepEqual(commands, ['aa dump -a'])
 })
 
+test('Harmony mission-only dumps use the process snapshot for both name and PID', async () => {
+  const missions = 'Mission ID #17\r\n  AbilityRecord ID #85\r\n' +
+    '    bundle name [example.old]\r\n    state #FOREGROUND  start time [123]\r\n    app state #FOREGROUND'
+  const { getTop, commands } = await loadBundles({
+    'aa dump -a': missions,
+    'aa dump -r': 'AppRunningRecord ID #7\n  process name [example.active]\n  pid #42 uid #20\n  state #FOREGROUND',
+  })
+  assert.deepEqual(await getTop(), { name: 'example.active', pid: 42 })
+  assert.deepEqual(commands, ['aa dump -a', 'aa dump -r'])
+  const missing = await loadBundles({ 'aa dump -a': missions, 'aa dump -r': 'error: unavailable' })
+  assert.deepEqual(await missing.getTop(), { name: '', pid: 0 })
+  const partial = await loadBundles({ 'aa dump -a': missions + '\nAppRunningRecord ID #8\n  process name [example.partial]' })
+  assert.deepEqual(await partial.getTop(), { name: '', pid: 0 })
+  assert.deepEqual(partial.commands, ['aa dump -a'])
+})
+
 test('valid dump keeps fields and online metadata associated with its bundle', async () => {
   const { getInfos } = await loadBundles({ good: dump('good') })
   assert.deepEqual(await getInfos(['good']), [{ bundleName: 'good', label: 'Label good', icon: 'icon:good', system: false,

@@ -39,6 +39,7 @@ async function releasePack(argv, {
   verifyIos = async () => {},
   verifyAndroid = async () => {},
   verifyNotices = async () => {},
+  verifyMcp = () => {},
   verifyUsb = async () => {},
   prepare = async () => nsisInclude,
   build = async () => {},
@@ -55,6 +56,11 @@ async function releasePack(argv, {
   const source = fs.readFileSync('script/pack.mjs', 'utf8').replace(/^import .*$/gm, '')
   await vm.runInNewContext(`(async () => { ${source} })()`, {
     desktopFiles: (await import('../script/lib/desktop-files.mjs')).desktopFiles,
+    checkEmbeddedMcp(root, directory) {
+      assert.equal(root, process.cwd())
+      assert.equal(directory, stage)
+      verifyMcp()
+    },
     checkDesktopNotices: async options => {
       assert.equal(options.stage, stage)
       assert.equal(options.root, process.cwd())
@@ -132,6 +138,13 @@ async function releasePack(argv, {
   return options
 }
 
+test('pack refuses stale embedded MCP files before launching the packager', async () => {
+  await assert.rejects(releasePack([], {
+    verifyMcp: () => { throw new Error('Stale embedded MCP file') },
+    build: async () => assert.fail('packager ran with a stale adapter'),
+  }), /Stale embedded MCP file/)
+})
+
 test('pack blocks incomplete desktop notices before building', async () => {
   await assert.rejects(releasePack([], {
     verifyNotices: async () => { throw new Error('Missing desktop notice') },
@@ -174,9 +187,9 @@ for (const platform of ['darwin', 'win32']) test(`${platform} includes only desk
   const filters = getMainFileMatchers(...args, { info }, path.dirname(dest), false).map(m => m.createFilter())
   const stat = { isDirectory: () => false }
   const included = file => filters.some(filter => filter(path.join(stage, file), stat))
-  for (const name of ['main/index.js', 'preload/index.js', 'renderer/index.html', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'package.json'])
+  for (const name of ['main/index.js', 'preload/index.js', 'renderer/index.html', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'package.json', 'cli/index.cjs', 'cli/mcp.cjs', 'cli/THIRD_PARTY_LICENSES.txt'])
     assert.ok(included(name), name)
-  for (const name of ['display/renderer/assets/old.css', 'diagnostics/report.json', 'cli/index.cjs', 'old.tgz'])
+  for (const name of ['display/renderer/assets/old.css', 'diagnostics/report.json', 'cli/unlisted.cjs', 'old.tgz'])
     assert.equal(included(name), false, name)
 })
 
@@ -190,6 +203,7 @@ test('pack emits the exact desktop targets, deployment filters and output paths'
     asarUnpack: ['node_modules/**/*.node'],
     files: [
       'main', 'preload', 'renderer', 'LICENSE', 'THIRD_PARTY_NOTICES.txt',
+      'cli/index.cjs', 'cli/mcp.cjs', 'cli/THIRD_PARTY_LICENSES.txt',
       '!node_modules/usb/libusb/examples/{ezusb.c,ezusb.h,fxload.c}',
       '!node_modules/usb/{test,libusb/tests}/**',
       '!node_modules/usb/prebuilds/!(darwin-x64+arm64)/**',

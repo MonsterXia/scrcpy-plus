@@ -15,6 +15,7 @@ const args = {
   listDeviceFileRecoveries: [],
   dismissDeviceFileRecovery: ['request'],
   cancelDeviceFiles: ['request'],
+  mcpSetup: [], testMcp: [], phoneWorkflow: [{ command: 'status' }],
   getDevices: [], getTargets: [], getOverview: [key], getDeviceOverview: [key],
   getHarmonyWebviewBundle: [key], inspectHarmonyWebview: [key, 123, 'page', 1],
   getMirrorSessions: [], arrangeMirrors: [], getMirrorLayout: [], focusMirror: [key],

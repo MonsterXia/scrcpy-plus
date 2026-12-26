@@ -33,17 +33,19 @@ npm run verify:desktop -- doctor
 
 ## Drive
 
-运行 `npm run verify:desktop` 依次检查 doctor、appearance、overview 和 mirrors，也可以只选一项。真机回归另见[测试应用和验证指南](../../../test/device-regression/README.md)。
+运行 `npm run verify:desktop` 依次检查 doctor、appearance、mcp、overview、mirrors 和 workflows，也可以只选一项。真机回归另见[测试应用和验证指南](../../../test/device-regression/README.md)。
 
 ```sh
 npm run verify:desktop -- appearance
+npm run verify:desktop -- mcp
 npm run verify:desktop -- overview
 npm run verify:desktop -- mirrors
+npm run verify:desktop -- workflows
 ```
 
 按[各功能入口](features/README.md)检查操作和断言。用 `playwright-core` 的 `_electron` 和真实控件执行 `click`、`selectOption`、`check`。优先使用可访问名称和 `data-*`。面板访问后会保留，限定 `[aria-hidden="false"]` 并等待新内容。扩展流程时用 `act` 记录动作、`capture` 保存结果，不调用 store、IPC setter 或测试接口代替点击。
 
-沿用 `script/check-luna-grid.mjs` 的启动前设备隔离和 `script/check-plus-ui.mjs` 的会话边界。仅在临时进程中替换设备发现和概览读取，`mirrors` 另模拟启动、停止、会话及布局 IPC。主进程 HDC 跟踪器连接本次监听的 `127.0.0.1` 随机端口，返回空列表。每个进程限时 45 秒，避免到达 60 秒的后台真机发现定时器。超时退出码 124 视为失败。不要延长时限来绕过隔离。
+沿用 `script/check-luna-grid.mjs` 的启动前设备隔离和 `script/check-plus-ui.mjs` 的会话边界。仅在临时进程中替换设备发现和概览读取，`mirrors` 另模拟启动、停止、会话及布局 IPC。`workflows` 使用模拟投屏窗口和设备操作，复用真实的编排、参数校验和脚本库。主进程 HDC 跟踪器连接本次监听的 `127.0.0.1` 随机端口，返回空列表。每个进程限时 45 秒，避免到达 60 秒的后台真机发现定时器。超时退出码 124 视为失败。不要延长时限来绕过隔离。
 
 ## Evidence
 
@@ -61,4 +63,4 @@ npm run verify:desktop -- mirrors
 
 ## Helpers
 
-[verify.cjs](verify.cjs) 是唯一可执行入口，参数为 `doctor`、`appearance`、`overview` 或 `mirrors`。调用方式见上文。它加载仓库自身的 Electron 和 Playwright，无需额外安装浏览器。变更入口时一并更新脚本和[功能索引](features/README.md)，分别用单场景和完整入口复核。
+[verify.cjs](verify.cjs) 是唯一可执行入口，参数为 `doctor`、`appearance`、`mcp`、`overview`、`mirrors` 或 `workflows`。调用方式见上文。它加载仓库自身的 Electron 和 Playwright，无需额外安装浏览器。变更入口时一并更新脚本和[功能索引](features/README.md)，分别用单场景和完整入口复核。

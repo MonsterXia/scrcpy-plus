@@ -134,18 +134,18 @@ export class Device {
     }
   }
 
-  async launch() {
+  async launch({ waitForPrompt = this.platform === 'ios' } = {}) {
     await this.appAction('start')
     await delay(1000)
     let reminded = false
     const top = await until(async () => {
       const value = await this.call('apps.top')
-      if (this.platform === 'ios' && value.name !== this.bundle && !reminded) {
-        console.log('Waiting for SP Check. Unlock the iPhone and check for a system prompt.')
+      if (waitForPrompt && value.name !== this.bundle && !reminded) {
+        console.log('Waiting for SP Check on ' + this.platform + '. Unlock the phone and check for a system prompt.')
         reminded = true
       }
       return value.name === this.bundle && Number(value.pid) > 0 && value
-    }, 'test application foreground', this.platform === 'ios' ? this.promptTimeoutMs : 20000, 750)
+    }, 'test application foreground', waitForPrompt ? this.promptTimeoutMs : 20000, 750)
     this.pid = Number(top.pid)
     if (this.platform === 'android') {
       this.size = (await this.shell('wm size')).match(/(?:Physical|Override) size: \d+x\d+/g)

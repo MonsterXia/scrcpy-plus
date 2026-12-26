@@ -15,6 +15,10 @@ export function parseIosLayout(root: unknown): IosLayoutElement[] {
     const element: IosLayoutElement = { type: type.slice(0, 128), depth }
     if (typeof name === 'string' && name) element.name = name.slice(0, 512)
     if (typeof label === 'string' && label) element.label = label.slice(0, 512)
+    for (const key of ['enabled', 'visible', 'focused'] as const) {
+      const flag = (value as Record<string, unknown>)[key]
+      if (typeof flag === 'boolean') element[key] = flag
+    }
     if (rect && [rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) && rect.width > 0 && rect.height > 0) {
       element.rect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
     }

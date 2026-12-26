@@ -121,6 +121,10 @@ export async function executeInput(action: InputAction, geometry: { width: numbe
 interface InputSlot { tail: Promise<unknown>; pending: number; automatic: number; guiTouch: boolean; unsafe: boolean; abort: AbortController }
 export class DeviceInputQueue {
   private slots = new Map<string, InputSlot>()
+  busy(key: string) {
+    const slot = this.slots.get(key)
+    return !!(slot?.pending || slot?.guiTouch)
+  }
   private slot(key: string) {
     let slot = this.slots.get(key)
     if (!slot) { slot = { tail: Promise.resolve(), pending: 0, automatic: 0, guiTouch: false, unsafe: false, abort: new AbortController() }; this.slots.set(key, slot) }

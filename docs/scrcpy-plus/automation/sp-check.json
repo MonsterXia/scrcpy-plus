@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "steps": [
+    { "action": "wait", "text": "SPProof", "timeoutMs": 10000 },
+    { "action": "assert_text", "text": "SPProof" },
+    { "action": "assert_not_text", "text": "WRITE ERROR" }
+  ]
+}

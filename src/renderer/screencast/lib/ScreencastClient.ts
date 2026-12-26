@@ -425,7 +425,7 @@ export default class ScreencastClient {
       if (event.type === 'pointerup' && (point.pointerX !== previous.pointerX || point.pointerY !== previous.pointerY)) {
         void Promise.resolve(main.touchMove(connectKey, point.pointerX, point.pointerY)).catch(console.error)
       }
-      void Promise.resolve(main.touchUp(connectKey, point.pointerX, point.pointerY)).catch(console.error)
+      void Promise.resolve(main.touchUp(connectKey, point.pointerX, point.pointerY, cancelled ? 'cancel' : this.displaySize ?? undefined)).catch(console.error)
     }
     const handlers = {
       pointerdown: (event: PointerEvent) => {
@@ -435,7 +435,7 @@ export default class ScreencastClient {
         const point = position(event)
         if (!point) return
         run.gesture = { pointerId: event.pointerId, last: point }
-        void Promise.resolve(main.touchDown(connectKey, point.pointerX, point.pointerY)).catch(console.error)
+        void Promise.resolve(main.touchDown(connectKey, point.pointerX, point.pointerY, this.displaySize ?? undefined)).catch(console.error)
       },
       pointermove: (event: PointerEvent) => {
         const gesture = this.run?.gesture

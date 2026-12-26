@@ -59,6 +59,8 @@ GitHub Actions 的[跨作业缓存](../.github/actions/hdc-cache/action.yml)默�
 
 ## 编译、检查与打包
 
+`npm run build:main` 和 `npm run dev` 的预处理会生成 `dist/cli/`。改动 `src/mcp/`、`src/cli/` 或共用脚本模块后运行 `npm run build:cli` 刷新开发目录，重新连接 MCP。安装包将 `cli/index.cjs`、`cli/mcp.cjs` 和 `cli/THIRD_PARTY_LICENSES.txt` 纳入 ASAR，利用 Electron 内置运行环境。打包前在临时目录独立重建并逐字节比对这三个文件。内置命令行调用见[多设备测试与回放](scrcpy-plus/automation/workflows.md)。独立 CLI 的 npm 包仍需 Node.js。开发与打包检查见 [MCP 接入](scrcpy-plus/automation/mcp.md)。
+
 CI 和 Release Build 通过[共享作业](../.github/workflows/ios-wda-artifact.yml)用 Xcode 27.2 构建一次未签名的 `WDA.ipa`，供 Windows 和 macOS 打包使用。该版本的 Xcode 仅用于构建 WDA。新版 Runner 的[最低安装要求为 iOS 17.0](scrcpy-plus/ios-usb-wda.md#系统要求与升级)。
 
 自行编译或通过 `IOS_WDA_IPA` 提供制品时，检查实际 IPA 中 `Payload/WebDriverAgentRunner-Runner.app/Info.plist` 的 `MinimumOSVersion`。本次构建的 WDA 插件和广播扩展仍标记为 15.0，但外层应用要求 17.0，因此整包无法安装在 iOS 15 或 16 上。静态检查命令和新旧制品对照见[构建复验](maintenance/wda-apple-materials.md#xcode-272-构建复验)。
@@ -133,9 +135,9 @@ React 页面使用 preload 注入的全局 `main`，经 Electron IPC 调用主�
 | `npm start` 缺少 main 文件 / 开发页面空白 | 等待 `npm run dev` 首次编译成功，检查 8080 端口、preload 编译和终端错误 |
 | macOS 打包证书路径错误 | 检查是否遗留空 `CSC_LINK`；没有凭据的验证不要填写空证书路径，非空真实签名配置按自身发布流程保留 |
 
-桌面构建完成后可运行 `npm run verify:desktop`，四个场景使用隔离配置与模拟设备。三端测试程序的 SDK、签名和设备预检见[真机回归指南](../test/device-regression/README.md)。`npm run verify:devices -- --plan` 可在没有 SDK 和手机时查看计划。
+桌面构建完成后可运行 `npm run verify:desktop`，五个场景使用隔离配置与模拟设备，其中 `-- mcp` 使用内置命令测试真实 stdio 连接。三端测试程序的 SDK、签名和设备预检见[真机回归指南](../test/device-regression/README.md)。`npm run verify:devices -- --plan` 可在没有 SDK 和手机时查看计划。
 
-`npm test` 无需真机：应用回归替换设备等外部边界，Licia 测试运行本地生成模块并使用临时目录夹具。lint 检查源码，Vite 成功只表示构建通过，均不能替代真机投屏、输入和连接验收；项目没有独立 `typecheck` script。
+`npm test` 无需真机：应用回归替换设备等外部边界，Licia 测试运行本地生成模块并使用临时目录夹具。lint 检查源码，Vite 成功只表示构建通过，均不能替代真机投屏、输入和连接验收；类型检查使用 `npm run check:types`。
 
 PR 和 `master` push 的 CI 会检查整次变更。若只改根目录的项目说明、`docs/` 内的 Markdown 或截图、项目开发 skill 的 Markdown，只运行轻量文档检查（`git diff --check`，允许 Markdown 行尾换行空格）。具体路径见[分类脚本](../script/check-ci-docs.sh)。随 CLI 分发的自动化 skill、原生组件 README 和升级验收使用的 JSON 都走常规验证。
 

@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { inspectAndroidUsbSources } from './lib/android-usb-sources.mjs'
 import { retainElectronNotices } from './lib/electron-runtime-notices.mjs'
+import { checkEmbeddedMcp } from './check-cli-notices.mjs'
 import { checkDesktopNotices } from './lib/desktop-notice-check.mjs'
 import { desktopFiles } from './lib/desktop-files.mjs'
 import { harmonyMembers, verifyStagedHarmonyResources } from './lib/harmony-host-resources.mjs'
@@ -92,6 +93,7 @@ const publishRequested = flags.has('--publish')
 if (candidate && publishRequested) throw new Error('MIT candidate packages cannot be published')
 // An old or incomplete dist must not be able to opt out of the checks.
 await checkInstallerLicense(staged)
+checkEmbeddedMcp(workspace, staged)
 
 const members = await harmonyMembers(workspace)
 await verifyStagedHarmonyResources(path.join(staged, 'resources'), members)

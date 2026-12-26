@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: MIT
+// Temporary desktop verification package only. Use the production workflow
+// engine with synthetic device I/O, never the host's USB or HDC devices.
+import { BrowserWindow, ipcMain } from 'electron'
+import * as path from 'node:path'
+import { DesktopWorkflow } from '../../../src/main/automation/desktopWorkflow'
+import { mirrorRecording } from '../../../src/main/automation/mirrorRecording'
+import type { ITarget, NativeMirrorInput } from '../../../src/common/types'
+
+export function simulate(inventory: ITarget[], audit: { commands: string[][] }, scratch: string) {
+  const devices = inventory.filter((d) => d.state === 'ready')
+  const session = new Map<string, BrowserWindow>()
+  const owner = new Map<number, string>()
+  let frame = 0
+  ipcMain.handle('simulated-mirror', async (e, input: NativeMirrorInput) => {
+    const device = owner.get(e.sender.id)
+    if (!device) throw Error('Invalid simulated sender')
+    await mirrorRecording.observe(
+      device,
+      async () => {},
+      (capture, time) => capture.native(input, time),
+    )
+  })
+  const runner = new DesktopWorkflow({
+    recorder: mirrorRecording,
+    ready: async () => true,
+    canRecord: (key) => session.has(key),
+    store: {
+      get() {
+        throw Error('Use the real library')
+      },
+      set() {
+        throw Error('Use the real library')
+      },
+    },
+    call: async (op, params, c) => {
+      c.signal.throwIfAborted()
+      if (op === 'devices.list') return { devices, errors: [] }
+      const device = devices.find((d) => d.key === (params.device ?? params.session ?? params.lease))
+      if (!device) throw Error('Unexpected device')
+      const { key, platform } = device
+      audit.commands.push([op, key])
+      switch (op) {
+        case 'sessions.start':
+          return { deviceKey: key, platform, sessionId: key, leaseId: key }
+        case 'sessions.wait':
+        case 'sessions.get':
+          return { state: 'running' }
+        case 'sessions.release':
+          return {}
+        case 'screen.capture':
+          return {
+            frame: { frameId: 'f' + ++frame, sessionId: key, width: 240, height: 400, stale: false },
+            bytes: new Uint8Array(),
+          }
+        case 'layout.dump': {
+          const ios = platform === 'ios'
+          const source = ios
+            ? JSON.stringify({
+                screenWidth: 240,
+                screenHeight: 400,
+                elements: [
+                  { type: 'Button', label: 'Ready iOS', rect: { x: 10, y: 20, width: 200, height: 50 } },
+                ],
+              })
+            : '<hierarchy><node class="Button" text="Ready Android" bounds="[10,20][210,70]"/></hierarchy>'
+          return {
+            artifact: { mimeType: ios ? 'application/json' : 'application/xml', width: 240, height: 400 },
+            bytes: Buffer.from(source),
+          }
+        }
+        case 'input.text':
+          if (params.text !== 'demo-binding') throw Error('Wrong variable')
+          return { observationToken: 'text' }
+        case 'input.tap':
+          if (params.x !== 110 || params.y !== 45) throw Error('Wrong coordinates')
+          return { observationToken: 'tap' }
+        default:
+          throw Error('Unexpected device operation')
+      }
+    },
+  })
+  return {
+    getMirrorSessions: () =>
+      devices
+        .filter((d) => session.has(d.key))
+        .map((d) => ({ ...d, deviceKey: d.key, id: d.key, state: 'running' })),
+    focusMirror: (_, key: string) => session.get(key)?.focus(),
+    async showScreencast(_, key: string) {
+      if (!devices.some((d) => d.key === key) || session.has(key)) throw Error('Unexpected mirror')
+      const win = new BrowserWindow({
+        width: 300,
+        height: 465,
+        webPreferences: {
+          preload: path.join(scratch, 'mirror.cjs'),
+          contextIsolation: true,
+          sandbox: true,
+        },
+      })
+      const id = win.webContents.id
+      session.set(key, win)
+      owner.set(id, key)
+      win.on('closed', () => {
+        owner.delete(id)
+        session.delete(key)
+        mirrorRecording.interrupt(key)
+      })
+      await win.loadFile(path.join(scratch, 'mirror.html'))
+    },
+    async deviceRequest(original, event, value) {
+      if (['save', 'list', 'delete'].includes(value.command)) return original(event, value)
+      // Keep the real main-document owner check for every simulated request.
+      await original(event, { command: 'status' })
+      return runner.handle(value)
+    },
+  }
+}

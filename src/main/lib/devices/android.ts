@@ -600,7 +600,13 @@ export class AndroidMirror {
       const controller = this.client!.controller!
       if (message.type === 'text') {
         onDispatch?.()
-        await controller.setClipboard({ sequence: 0n, paste: true, content: message.text })
+        // Scrcpy can inject short ASCII strings without replacing the phone clipboard.
+        // Do not retry as a paste if a direct injection fails partway.
+        if (message.androidDirect && /^[A-Za-z0-9 ]{1,64}$/.test(message.text)) {
+          await controller.injectText(message.text)
+        } else {
+          await controller.setClipboard({ sequence: 0n, paste: true, content: message.text })
+        }
       } else if (message.type === 'key') {
         onDispatch?.()
         try { await controller.injectKeyCode({ action: 0, keyCode: message.keyCode as AndroidKeyCode, repeat: 0, metaState: 0 }) }

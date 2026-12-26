@@ -1,0 +1,1155 @@
+// SPDX-License-Identifier: MIT
+const { test, before, after } = require('node:test')
+const assert = require('node:assert/strict')
+const { execFileSync, execFile } = require('node:child_process')
+const fs = require('node:fs/promises')
+const os = require('node:os')
+const path = require('node:path')
+const { setTimeout: delay } = require('node:timers/promises')
+const { PNG } = require('pngjs')
+const { Client } = require('@modelcontextprotocol/client')
+const { StdioClientTransport } = require('@modelcontextprotocol/client/stdio')
+const load = require('./helpers/load-automation.cjs')
+const { startAutomationServer } = load('src/main/automation/server.ts')
+const { operations } = load('src/common/automation/protocol.ts')
+const { phoneTools } = load('src/mcp/phoneTools.ts')
+const { enabledTools, mcpPlatforms, mcpAccess, defaultMcpPreferences, validPreferences } = load(
+  'src/common/automation/mcp.ts',
+)
+const { mcpLaunch } = load('src/main/automation/mcpConfig.ts')
+const { mcpOptions } = load('src/mcp/options.ts')
+const { trackAutomation } = load('src/main/automation/phoneClients.ts')
+const { phoneLayout, elementsFor } = load('src/mcp/phoneLayout.ts')
+const { PhoneController } = load('src/mcp/phone.ts')
+const tools = Object.keys(phoneTools)
+const signal = new AbortController().signal
+const image = new PNG({ width: 240, height: 400 })
+image.data.fill(255)
+const png = PNG.sync.write(image)
+const android = {
+  key: 'android:a',
+  name: 'Pixel',
+  state: 'ready',
+  platform: 'android',
+  transport: 'usb',
+}
+const harmony = {
+  key: 'h',
+  name: 'HarmonyOS',
+  state: 'ready',
+  platform: 'harmony',
+  transport: 'usb',
+}
+const iphone = {
+  key: 'ios:b',
+  name: 'iPhone',
+  state: 'ready',
+  platform: 'ios',
+  transport: 'usb',
+}
+const xml = (label = 'Wi-Fi', left = 100) =>
+  '<hierarchy rotation="0"><node class="android.view.View" bounds="[0,0][480,800]">' +
+  '<node class="android.widget.LinearLayout" clickable="true" enabled="true" bounds="[' +
+  left +
+  ',100][300,200]">' +
+  '<node class="android.widget.TextView" text="' +
+  label +
+  '" clickable="false" bounds="[125,120][210,170]"/></node>' +
+  '<node class="android.widget.TextView" text="Settings" bounds="[12,15][200,55]"/>' +
+  '<node clickable="true" text="disabled" enabled="false" bounds="[15,325][200,375]"/>' +
+  '<node clickable="true" text="hidden" visible-to-user="false" bounds="[15,380][200,395]"/></node></hierarchy>'
+function layout(text, mimeType = 'application/xml', width = 480, height = 800) {
+  const bytes = Buffer.from(text)
+  return {
+    artifact: {
+      artifactId: 'layout',
+      mimeType,
+      byteLength: bytes.length,
+      width,
+      height,
+    },
+    bytes,
+  }
+}
+function failure(code, outcome = 'not-started') {
+  return {
+    ok: false,
+    error: { code, outcome, retryable: false, message: 'fixture' },
+  }
+}
+let root
+before(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'scrcpy plus mcp 接入-'))
+  execFileSync(process.execPath, ['script/build-cli.mjs', '--out', root])
+})
+after(async () => {
+  if (root) await fs.rm(root, { recursive: true, force: true })
+})
+async function fixture(t, { devices = [android], flags = [], mode = 'simple', custom, legacy = false } = {}) {
+  const calls = []
+  let label = 'Wi-Fi',
+    sequence = 0
+  const profilePath = await fs.mkdtemp(path.join(root, 'user data '))
+  const server = await startAutomationServer({
+    profilePath,
+    instanceId: 'phone-test',
+    dispatch: async (r, c) => {
+      calls.push(r)
+      const done = (data) => ({
+        apiVersion: 1,
+        requestId: r.requestId,
+        ok: true,
+        data,
+      })
+      const override = await custom?.(r, c, done)
+      if (override) return { ...override, requestId: r.requestId, apiVersion: 1 }
+      const p = r.params
+      switch (r.operation) {
+        case 'doctor':
+          return done({
+            ready: true,
+            pid: process.pid,
+            instanceId: 'phone-test',
+          })
+        case 'devices.list':
+          return done({ devices, errors: [] })
+        case 'sessions.start':
+          return done({
+            deviceKey: p.device,
+            platform: devices.find((d) => d.key === p.device).platform,
+            sessionId: 's:' + p.device,
+            leaseId: 'l:' + p.device,
+          })
+        case 'sessions.wait':
+        case 'sessions.get':
+          return done({ state: 'running' })
+        case 'sessions.release':
+          return done({ state: 'stopped' })
+        case 'layout.dump':
+          return done(layout(xml(label)))
+        case 'screen.capture':
+          return done({
+            frame: {
+              frameId: 'f' + ++sequence,
+              sessionId: p.session,
+              width: 240,
+              height: 400,
+              stale: false,
+            },
+            bytes: png,
+          })
+        case 'input.tap':
+        case 'input.swipe':
+        case 'input.key':
+        case 'input.scroll':
+        case 'input.text':
+          label = 'Changed'
+          return done({ observationToken: 'after' + sequence })
+        case 'apps.list': {
+          const bundles = p.matchLabel ? ['com.example.app'] : ['com.example.app', 'com.example.second']
+          return done(p.withAndroidUser ? { androidUserId: 12, bundles } : bundles)
+        }
+        case 'apps.top':
+          return done({ name: 'com.example.app', pid: 42 })
+        case 'apps.info':
+          return done({ bundleName: p.bundle, mainAbility: 'Example' })
+        case 'apps.start':
+          return done({ completed: true })
+        default:
+          throw Error('Unexpected ' + r.operation)
+      }
+    },
+  })
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [path.join(root, 'mcp.cjs'), '--profile', profilePath, '--mode', mode, ...flags],
+    stderr: 'pipe',
+  })
+  let stderr = ''
+  transport.stderr?.on('data', (b) => (stderr += b))
+  const client = new Client(
+    { name: 'phone-test', version: '1' },
+    { versionNegotiation: { mode: legacy ? 'legacy' : { pin: '2026-07-28' } } },
+  )
+  await client.connect(transport)
+  let closed = false
+  const close = async () => {
+    if (!closed) {
+      closed = true
+      await client.close()
+    }
+  }
+  t.after(async () => {
+    await close()
+    await server.close()
+    assert.equal(stderr, '')
+  })
+  return {
+    calls,
+    client,
+    profilePath,
+    close,
+    change(value) {
+      label = value
+    },
+    call: (name, params = {}, opts) => client.callTool({ name, arguments: params }, opts),
+  }
+}
+const data = (result) => {
+  assert.ok(!result.isError, JSON.stringify(result.structuredContent))
+  return result.structuredContent.data
+}
+const error = (result) => {
+  assert.equal(result.isError, true)
+  return result.structuredContent.error
+}
+const only = (f, name) => f.calls.filter((call) => call.operation === name)
+const writes = (f) =>
+  f.calls.filter((call) => call.operation.startsWith('input.') || call.operation === 'apps.start')
+
+test('desktop and adapter policies agree; explicit client configuration preserves paths and has no credentials', () => {
+  const full = enabledTools({
+    mode: 'full',
+    allow: mcpAccess,
+    platforms: mcpPlatforms,
+  })
+  assert.deepEqual(full.sort(), Object.keys(operations).sort())
+  assert.equal(full.length, 44)
+  assert.deepEqual(
+    enabledTools({
+      mode: 'simple',
+      allow: mcpAccess,
+      platforms: mcpPlatforms,
+    }).sort(),
+    tools.sort(),
+  )
+  assert.equal(tools.length, 9)
+  assert.equal(validPreferences({ ...defaultMcpPreferences, platforms: [] }), false)
+  assert.equal(validPreferences({ ...defaultMcpPreferences, input: 'false' }), false)
+  for (const client of ['claude', 'cursor', 'json', 'codex']) {
+    const runtime = {
+      executable: 'C:\\Program Files\\应用\\Scrcpy Plus.exe',
+      script: 'C:\\App\\app.asar\\cli\\mcp.cjs',
+      profile: 'C:\\Users\\A "B"\\Profile',
+      packaged: true,
+    }
+    const { spec, configuration, names } = mcpLaunch(runtime, {
+      ...defaultMcpPreferences,
+      client,
+    })
+    assert.equal(names.length, 9)
+    assert.equal(spec.env.ELECTRON_RUN_AS_NODE, '1')
+    assert.ok(spec.args.includes('--auto-start'))
+    assert.ok(spec.args.includes(runtime.profile))
+    assert.doesNotMatch(configuration, /token|discovery\.json|127\.0\.0\.1/i)
+    if (client === 'codex') {
+      assert.equal(JSON.parse(configuration.match(/command = (.+)/)[1]), spec.command)
+      assert.deepEqual(JSON.parse(configuration.match(/args = (.+)/)[1]), spec.args)
+    } else {
+      const item = JSON.parse(configuration).mcpServers['scrcpy-plus']
+      assert.deepEqual(item.args, spec.args)
+      assert.equal(item.command, spec.command)
+    }
+  }
+  for (const args of [
+    ['--mode', 'x'],
+    ['--platforms', 'android'],
+    ['--auto-start'],
+    ['--allow', 'admin'],
+    ['--mode', 'simple', '--allow', 'view,shell'],
+    ['--mode', 'full', '--mode', 'simple'],
+  ]) {
+    assert.throws(() => mcpOptions(args), { code: 'INVALID_ARGUMENT' })
+  }
+})
+
+test('simple stdio returns numbered PNG, revalidates the selected element and observes a newer frame exactly once', async (t) => {
+  const f = await fixture(t)
+  assert.deepEqual((await f.client.listTools()).tools.map((tool) => tool.name).sort(), tools)
+  assert.equal(data(await f.call('phone_list', { statusOnly: true })).ready, true)
+  assert.deepEqual(
+    f.calls.map((r) => r.operation),
+    ['doctor'],
+  )
+  const first = await f.call('phone_observe')
+  const state = data(first)
+  assert.deepEqual(state.elements, [
+    { id: 1, label: 'Wi-Fi', role: 'LinearLayout', bounds: [50, 50, 150, 100] },
+  ])
+  assert.ok(state.text.includes('Settings'))
+  assert.equal(state.frame.annotated, true)
+  const marked = PNG.sync.read(
+    Buffer.from(first.content.find((block) => block.type === 'image').data, 'base64'),
+  )
+  assert.equal(marked.width, 240)
+  assert.notDeepEqual(marked.data, image.data)
+  assert.equal(marked.data.readUInt32BE((50 * 240 + 50) * 4), 0x00dfd2ff)
+  assert.equal(marked.data.readUInt32BE((75 * 240 + 100) * 4), 0xffffffff)
+  const second = data(await f.call('phone_tap', { id: 1, image: false }))
+  assert.equal(second.action, 'completed')
+  assert.equal(second.elements[0].label, 'Changed')
+  assert.notEqual(second.elements[0].id, 1)
+  assert.deepEqual(
+    writes(f).map((r) => r.params),
+    [{ session: 's:android:a', frame: 'f1', x: 100, y: 75 }],
+  )
+  assert.equal(only(f, 'layout.dump').length, 3)
+  assert.equal(only(f, 'screen.capture').at(-1).params.afterAction, 'after1')
+  assert.equal(error(await f.call('phone_tap', { id: 1 })).outcome, 'not-started')
+  assert.equal(writes(f).length, 1)
+  assert.equal(only(f, 'sessions.start').length, 1)
+  assert.match(only(f, 'sessions.start')[0].clientId, /^phone\./)
+  await f.close()
+  for (let k = 0; k < 40 && !only(f, 'sessions.release').length; k++) await delay(25)
+  assert.deepEqual(
+    only(f, 'sessions.release').map((c) => c.params),
+    [{ lease: 'l:android:a' }],
+  )
+})
+
+test('wrong IDs, XML changes, invalid coordinates and ambiguous actions never reach input', async (t) => {
+  const f = await fixture(t, { legacy: true })
+  for (const params of [
+    {},
+    { id: 0 },
+    { id: 1, x: 1, y: 1 },
+    { x: 1 },
+    { x: 1, y: -1 },
+    { x: '3', y: 1 },
+    { id: 1, frame: 'made-up' },
+  ])
+    assert.equal(error(await f.call('phone_tap', params)).code, 'INVALID_ARGUMENT')
+  assert.equal(f.calls.length, 0)
+  const screen = data(await f.call('phone_observe', { image: false }))
+  f.change('Different')
+  assert.equal(error(await f.call('phone_tap', { id: screen.elements[0].id })).code, 'INVALID_ARGUMENT')
+  data(await f.call('phone_observe', { image: false }))
+  assert.equal(error(await f.call('phone_tap', { x: 240, y: 300 })).code, 'INVALID_ARGUMENT')
+  assert.equal(writes(f).length, 0)
+  const wait = await f.call('phone_wait', { text: 'differ', image: false })
+  assert.equal(wait.content.length, 1)
+  assert.equal(data(wait).elements[0].label, 'Different')
+  assert.equal(error(await f.call('phone_wait', { text: 'never', timeoutMs: 200 })).code, 'TIMEOUT')
+  assert.equal(writes(f).length, 0)
+})
+
+test('multiple devices require a choice, platform limits filter devices and hidden tools cannot be dispatched', async (t) => {
+  const f = await fixture(t, {
+    devices: [android, harmony, iphone],
+    flags: ['--allow', 'view', '--platforms', 'android,harmony'],
+  })
+  assert.deepEqual((await f.client.listTools()).tools.map((t) => t.name).sort(), [
+    'phone_list',
+    'phone_observe',
+    'phone_wait',
+  ])
+  assert.equal(error(await f.call('phone_observe')).code, 'INVALID_ARGUMENT')
+  assert.equal(error(await f.call('phone_observe', { device: iphone.key })).code, 'NOT_FOUND')
+  assert.equal(only(f, 'sessions.start').length, 0)
+  assert.deepEqual(
+    data(await f.call('phone_list')).devices.map((d) => d.device),
+    ['android:a', 'h'],
+  )
+  data(await f.call('phone_observe', { device: harmony.key }))
+  for (const name of [
+    'input_tap',
+    'phone_tap',
+    'phone_home',
+    'phone_open_app',
+    'shell_run',
+    'schema',
+    '__proto__',
+  ])
+    assert.equal(error(await f.call(name)).code, 'INVALID_ARGUMENT')
+  assert.equal(writes(f).length, 0)
+  data(await f.call('phone_observe', { device: android.key }))
+  assert.deepEqual(
+    only(f, 'sessions.release').map((r) => r.params.lease),
+    ['l:h'],
+  )
+  const full = await fixture(t, {
+    mode: 'full',
+    flags: ['--allow', 'view,input,launch'],
+  })
+  for (const name of ['apps_clear_data', 'processes_stop', 'ports_add', 'shell_run', 'apps_uninstall']) {
+    assert.equal(error(await full.call(name)).code, 'INVALID_ARGUMENT')
+  }
+  assert.equal(full.calls.length, 0)
+  const schema = data(await full.call('schema'))
+  assert.equal(schema.operations['shell.run'], undefined)
+  assert.ok(schema.operations['input.tap'])
+})
+
+test('all common actions use the retained session, app names match exactly, and swipe follows the screenshot', async (t) => {
+  const f = await fixture(t)
+  data(await f.call('phone_observe', { image: false }))
+  data(await f.call('phone_tap', { x: 0, y: 399, image: false }))
+  data(await f.call('phone_type', { text: '写入 once!', image: false }))
+  data(await f.call('phone_swipe', { direction: 'up', image: false }))
+  data(await f.call('phone_home', { image: false }))
+  data(await f.call('phone_back', { image: false }))
+  data(await f.call('phone_open_app', { name: 'Example', image: false }))
+  data(await f.call('phone_open_app', { name: 'com.example.app', image: false }))
+  assert.equal(only(f, 'sessions.start').length, 1)
+  assert.deepEqual(
+    writes(f).map((c) => c.operation),
+    ['input.tap', 'input.text', 'input.swipe', 'input.key', 'input.key', 'apps.start', 'apps.start'],
+  )
+  assert.deepEqual(only(f, 'input.text')[0].params, {
+    session: 's:android:a',
+    text: '写入 once!',
+  })
+  const swipe = only(f, 'input.swipe')[0].params
+  assert.ok(swipe.y > swipe.toY && swipe.x === swipe.toX && swipe.durationMs > 0)
+  assert.deepEqual(
+    only(f, 'input.key').map((c) => c.params.key),
+    ['home', 'back'],
+  )
+  assert.equal(only(f, 'apps.list').filter((c) => c.params.matchLabel === 'Example').length, 1)
+  for (const { params } of only(f, 'apps.start'))
+    assert.deepEqual(params, {
+      device: android.key,
+      androidUserId: 12,
+      bundle: 'com.example.app',
+      ability: 'Example',
+    })
+  for (const read of f.calls.filter((r) => r.operation === 'apps.info' || r.params.matchLabel))
+    assert.equal(read.params.androidUserId, 12)
+})
+
+test('iPhone uses screen points, launches by bundle only, and system back is unsupported', async (t) => {
+  const f = await fixture(t, {
+    devices: [iphone],
+    custom(r, c, done) {
+      if (r.operation === 'layout.dump')
+        return done(
+          layout(
+            JSON.stringify({
+              screenWidth: 120,
+              screenHeight: 200,
+              elements: [
+                {
+                  type: 'XCUIElementTypeButton',
+                  label: 'OK',
+                  rect: { x: 10, y: 20, width: 40, height: 30 },
+                  depth: 0,
+                },
+                {
+                  type: 'XCUIElementTypeStaticText',
+                  label: 'OK',
+                  rect: { x: 15, y: 25, width: 30, height: 15 },
+                  depth: 1,
+                },
+              ],
+            }),
+            'application/json',
+          ),
+        )
+    },
+  })
+  const state = data(await f.call('phone_observe'))
+  assert.equal(state.elements.length, 1)
+  assert.deepEqual(state.elements[0].bounds, [20, 40, 100, 100])
+  data(await f.call('phone_tap', { id: 1 }))
+  assert.equal(writes(f)[0].params.x, 60)
+  assert.equal(writes(f)[0].params.y, 70)
+  assert.equal(error(await f.call('phone_back')).code, 'UNSUPPORTED')
+  assert.equal(only(f, 'input.key').length, 0)
+  data(await f.call('phone_open_app', { name: 'com.example.app' }))
+  assert.deepEqual(only(f, 'apps.start')[0].params, {
+    device: iphone.key,
+    bundle: 'com.example.app',
+  })
+})
+
+test('unavailable hierarchy and geometry mismatch leave an unmarked usable image, never invented control IDs', async (t) => {
+  for (const fault of [failure('UNAVAILABLE'), failure('UNSUPPORTED'), null]) {
+    const f = await fixture(t, {
+      custom(r, c, done) {
+        if (r.operation === 'layout.dump') return fault ?? done(layout(xml(), 'application/xml', 800, 480))
+      },
+    })
+    const result = await f.call('phone_observe')
+    assert.deepEqual(data(result).elements, [])
+    assert.match(data(result).warning, /hierarchy|geometry/i)
+    assert.deepEqual(Buffer.from(result.content[1].data, 'base64'), png)
+    assert.equal(error(await f.call('phone_tap', { id: 1 })).code, 'INVALID_ARGUMENT')
+    assert.equal(writes(f).length, 0)
+  }
+})
+
+test('unknown send, post-write capture failure and ambiguous app names cannot cause automatic retries', async (t) => {
+  const f = await fixture(t, {
+    custom(r, c, done) {
+      if (r.operation === 'input.text') return failure('OUTCOME_UNKNOWN', 'unknown')
+      if (r.operation === 'screen.capture' && r.params.afterAction) return failure('TIMEOUT')
+      if (r.operation === 'apps.list' && r.params.matchLabel)
+        return done(['com.example.app', 'com.example.second'])
+    },
+  })
+  data(await f.call('phone_observe'))
+  const failed = error(await f.call('phone_type', { text: 'do not replay' }))
+  assert.equal(failed.outcome, 'unknown')
+  assert.equal(failed.retryable, false)
+  assert.equal(error(await f.call('phone_type', { text: 'do not replay' })).outcome, 'not-started')
+  data(await f.call('phone_observe'))
+  const completed = data(await f.call('phone_tap', { id: 2 }))
+  assert.equal(completed.action, 'completed')
+  assert.equal(completed.observed, false)
+  assert.match(completed.warning, /Do not repeat/)
+  assert.equal(error(await f.call('phone_open_app', { name: 'Ambiguous' })).code, 'INVALID_ARGUMENT')
+  assert.deepEqual(
+    writes(f).map((c) => c.operation),
+    ['input.text', 'input.tap'],
+  )
+})
+
+test('simple mode serializes device work, cancels waiting HTTP reads and can observe again', async (t) => {
+  let ready, withdrawn
+  const fired = new Promise((r) => (ready = r)),
+    cancelled = new Promise((r) => (withdrawn = r))
+  let stall = true
+  const f = await fixture(t, {
+    custom(r, c) {
+      if (r.operation === 'layout.dump' && stall) {
+        c.signal.addEventListener('abort', withdrawn, { once: true })
+        ready()
+        return new Promise(() => {})
+      }
+    },
+  })
+  const abort = new AbortController()
+  const start = f.call('phone_observe', {}, { signal: abort.signal })
+  await fired
+  assert.equal(error(await f.call('phone_home')).code, 'BUSY')
+  abort.abort()
+  await assert.rejects(start)
+  await Promise.race([
+    cancelled,
+    delay(3000, null, { ref: false }).then(() => {
+      throw Error('HTTP read still pending')
+    }),
+  ])
+  stall = false
+  data(await f.call('phone_observe'))
+  assert.equal(writes(f).length, 0)
+})
+
+test('layout conversion rejects dangerous markup, screens with rotated geometry, clipped and invisible controls', () => {
+  const doc =
+    '<hierarchy rotation="1"><node class="android.widget.Button" text="OK" bounds="[240,10][480,90]"/></hierarchy>'
+  const horizontal = phoneLayout('android', layout(doc))
+  assert.deepEqual(elementsFor(horizontal, { width: 400, height: 240 }, 1)[0].bounds, [120, 5, 240, 45])
+  assert.throws(() => elementsFor(horizontal, { width: 240, height: 400 }, 1))
+  assert.throws(() => phoneLayout('android', layout('<!DOCTYPE test><root/>')))
+  assert.throws(() => phoneLayout('android', layout('<root></invalid>')))
+  assert.throws(() => phoneLayout('android', layout(doc, 'application/json')))
+  const root =
+    '<Root bounds="[0,0][480,800]"><Button text="通知" bounds="[10,20][100,80]"/>' +
+    '<Text text="通知" clickable="true" bounds="[10,20][100,80]"/>' +
+    '<Button text="X" bounds="[-1,20][101,200]"/><Container visible="false"><Button text="hidden" bounds="[11,21][40,90]"/></Container></Root>'
+  const result = phoneLayout('harmony', layout(root))
+  assert.deepEqual(
+    result.controls.map((c) => c.label),
+    ['通知'],
+  )
+  assert.ok(!result.text.includes('hidden'))
+})
+
+test('server reaps only the crashed simple client lease, activities contain no device data', async () => {
+  const released = []
+  const owner = 'phone.00000000-0000-4000-8000-000000000000'
+  const sessions = {
+    leases(id) {
+      return [{ leaseId: id, sessionId: 'session' }]
+    },
+    async releaseLease(id, c) {
+      released.push([id, c.clientId])
+    },
+  }
+  const service = trackAutomation(
+    async (r) => ({ ok: true, data: { bytes: Buffer.from('PRIVATE') } }),
+    sessions,
+    20,
+  )
+  for (let i = 0; i < 35; i++) {
+    const clientId = i === 34 ? owner : 'cli:persistent'
+    await service.dispatch({ operation: 'input.text', clientId, params: { text: 'PRIVATE' } }, { clientId })
+  }
+  await delay(80)
+  assert.deepEqual(released, [[owner, owner]])
+  assert.equal(service.activity.length, 30)
+  assert.deepEqual(Object.keys(service.activity[0]).sort(), ['ok', 'operation', 'time'])
+  assert.ok(!JSON.stringify(service.activity).includes('PRIVATE'))
+})
+
+test('expired observations are refused locally even if a fake device would accept an old frame', async () => {
+  const calls = []
+  const controller = new PhoneController(async (op, p) => {
+    calls.push(op)
+    if (op === 'devices.list') return { devices: [android] }
+    if (op === 'sessions.start')
+      return {
+        sessionId: 's',
+        leaseId: 'l',
+        deviceKey: android.key,
+        platform: android.platform,
+      }
+    if (op === 'sessions.wait') return { state: 'running' }
+    if (op === 'layout.dump') return layout(xml())
+    if (op === 'screen.capture')
+      return {
+        frame: {
+          frameId: 'x',
+          sessionId: 's',
+          width: 240,
+          height: 400,
+          stale: false,
+        },
+        bytes: png,
+      }
+    if (op === 'sessions.release') return {}
+    throw Error('Unexpected ' + op)
+  }, mcpPlatforms)
+  try {
+    await controller.run('phone_observe', {}, Date.now() + 60000, signal)
+    controller.latest.expires = 0
+    await assert.rejects(controller.run('phone_tap', { id: 1 }, Date.now() + 60000, signal), {
+      code: 'INVALID_ARGUMENT',
+    })
+    assert.ok(!calls.includes('input.tap'))
+  } finally {
+    controller.close()
+  }
+})
+
+test('an input field which lost focus cannot receive text and a changed Android user cannot launch an app', async (t) => {
+  let focused = true
+  const f = await fixture(t, {
+    custom(r, c, done) {
+      if (r.operation === 'layout.dump')
+        return done(
+          layout(
+            '<hierarchy><node class="android.widget.EditText" text="Input" bounds="[0,0][240,100]" focused="' +
+              focused +
+              '"/></hierarchy>',
+          ),
+        )
+      if (r.operation === 'apps.info') {
+        assert.equal(r.params.androidUserId, 12)
+        return failure('UNAVAILABLE')
+      }
+    },
+  })
+  const state = data(await f.call('phone_observe'))
+  assert.equal(state.elements[0].focused, true)
+  focused = false
+  assert.equal(error(await f.call('phone_type', { text: 'secret' })).code, 'INVALID_ARGUMENT')
+  assert.equal(error(await f.call('phone_open_app', { name: 'Example' })).code, 'UNAVAILABLE')
+  assert.equal(writes(f).length, 0)
+})
+
+test('XCTest conversion carries visibility, focus and enabled state, and conceals secure field values', () => {
+  const { parseIosLayout } = load('src/main/lib/devices/ios-layout.ts')
+  const rect = { x: 10, y: 10, width: 100, height: 25 }
+  const elements = parseIosLayout({
+    type: 'XCUIElementTypeApplication',
+    children: [
+      { type: 'XCUIElementTypeButton', label: 'Hidden', rect, visible: false },
+      { type: 'XCUIElementTypeButton', label: 'Locked', rect, enabled: false },
+      {
+        type: 'XCUIElementTypeSecureTextField',
+        name: 'PRIVATE',
+        label: 'PRIVATE',
+        rect,
+        focused: true,
+        visible: true,
+      },
+    ],
+  })
+  const state = phoneLayout(
+    'ios',
+    layout(JSON.stringify({ screenWidth: 120, screenHeight: 200, elements }), 'application/json'),
+  )
+  const items = elementsFor(state, { width: 240, height: 400 }, 1)
+  assert.equal(items.length, 1)
+  assert.equal(items[0].focused, true)
+  assert.ok(!JSON.stringify({ items, text: state.text }).includes('PRIVATE'))
+  assert.ok(!state.text.includes('Hidden'))
+})
+
+const automation = { mode: 'automation', devices: [android, harmony] }
+const both = [android.key, harmony.key]
+test('automation advertises 13 tools, maintains independent phone IDs and ordered PNGs during parallel execution', async (t) => {
+  const pending = new Set()
+  const bothStarted = Promise.withResolvers()
+  const guard = setTimeout(() => bothStarted.resolve(), 5000)
+  t.after(() => clearTimeout(guard))
+  let overlap = false
+  const f = await fixture(t, {
+    ...automation,
+    async custom(r) {
+      if (r.operation !== 'sessions.start') return
+      pending.add(r.params.device)
+      if (pending.size === 2) {
+        overlap = true
+        bothStarted.resolve()
+      }
+      await bothStarted.promise
+      pending.delete(r.params.device)
+    },
+  })
+  const advertised = (await f.client.listTools()).tools
+  assert.equal(advertised.length, 13)
+  assert.deepEqual(advertised.find((tool) => tool.name === 'phone_observe').inputSchema.required, ['device'])
+  assert.equal(error(await f.call('phone_observe')).code, 'INVALID_ARGUMENT')
+  const result = await f.call('phone_parallel', {
+    devices: both,
+    step: { action: 'observe' },
+  })
+  const report = data(result)
+  assert.equal(overlap, true)
+  assert.equal(report.passed, true)
+  assert.deepEqual(
+    report.results.map((r) => r.device),
+    both,
+  )
+  assert.deepEqual(
+    report.results.map((r) => r.screen.imageIndex),
+    [1, 2],
+  )
+  assert.deepEqual(
+    result.content.map((c) => c.type),
+    ['text', 'image', 'image'],
+  )
+  assert.equal(result.content[0].text.includes('"bytes"'), false)
+  const [a, b] = report.results.map((r) => r.screen.elements[0].id)
+  assert.notEqual(a, b)
+  assert.equal(error(await f.call('phone_tap', { device: harmony.key, id: a })).code, 'INVALID_ARGUMENT')
+  assert.equal(writes(f).length, 0)
+  assert.equal(data(await f.call('phone_tap', { device: android.key, id: a })).action, 'completed')
+  assert.deepEqual(
+    writes(f).map((r) => r.params.session),
+    ['s:' + android.key],
+  )
+  assert.equal(new Set(only(f, 'sessions.start').map((r) => r.clientId)).size, 2)
+})
+
+test('automation rejects malformed scripts, denied nested writes and missing bindings before touching a phone', async (t) => {
+  const f = await fixture(t, {
+    ...automation,
+    flags: ['--allow', 'view', '--platforms', 'android'],
+  })
+  const defs = (await f.client.listTools()).tools
+  assert.ok(!defs.some(({ name }) => name === 'phone_type'))
+  assert.doesNotMatch(
+    JSON.stringify(defs.find(({ name }) => name === 'phone_test').inputSchema),
+    /"tap"|"open_app"/,
+  )
+  const steps = [{ action: 'observe' }]
+  for (const [name, args] of [
+    ['phone_test', { devices: both, steps: [...steps, { action: 'home' }] }],
+    ['phone_parallel', { devices: both, step: { action: 'open_app', name: 'App' } }],
+    [
+      'phone_replay',
+      {
+        devices: both,
+        recording: {
+          version: 1,
+          steps: [{ action: 'type', variable: 'input1' }],
+        },
+      },
+    ],
+  ])
+    assert.equal(error(await f.call(name, args)).code, 'UNAUTHORIZED')
+  for (const arg of [
+    { devices: [] },
+    { devices: [android.key, android.key] },
+    { devices: [' '] },
+    { parallelism: 5 },
+    { steps: [{ action: 'wait', text: '', timeoutMs: 10 }] },
+    { steps: [] },
+    { steps: Array(101).fill(steps[0]) },
+    { steps: [{ action: 'observe', command: 'shell.run' }] },
+    { extra: true },
+    { variables: { extra: 'forbidden' } },
+  ])
+    assert.equal(error(await f.call('phone_test', { devices: both, steps, ...arg })).code, 'INVALID_ARGUMENT')
+  assert.equal(f.calls.length, 0)
+  const v = data(await f.call('phone_test', { devices: both, steps }))
+  assert.equal(v.succeeded, 1)
+  assert.equal(v.results[1].steps[0].code, 'NOT_FOUND')
+  assert.deepEqual(
+    only(f, 'sessions.start').map((r) => r.params.device),
+    [android.key],
+  )
+  const g = await fixture(t, automation)
+  for (const step of [
+    { action: 'tap', x: -1, y: 0 },
+    { action: 'tap', label: 'X', x: 0, y: 0 },
+    { action: 'swipe', direction: 'nw' },
+    { action: 'type', text: 'private' },
+    { action: 'type', variable: 'constructor' },
+    { action: 'type', variable: 'input1' },
+    { action: 'key', key: 'power' },
+    { action: 'pause', ms: 30001 },
+  ])
+    assert.equal(
+      error(
+        await g.call('phone_test', {
+          devices: both,
+          steps: [{ action: 'home' }, step],
+        }),
+      ).code,
+      'INVALID_ARGUMENT',
+    )
+  assert.equal(g.calls.length, 0)
+})
+
+test('tests stop only the failed device, run actions in order on the other and release both leases', async (t) => {
+  const f = await fixture(t, {
+    ...automation,
+    custom(r, c, done) {
+      if (r.operation === 'layout.dump')
+        return done(layout(xml(r.params.device === android.key ? 'Go' : 'Stop')))
+    },
+  })
+  const report = data(
+    await f.call('phone_test', {
+      devices: both,
+      steps: [
+        { action: 'assert_app', name: 'com.example.app' },
+        { action: 'assert_text', text: 'go' },
+        { action: 'assert_not_text', text: 'Wrong' },
+        { action: 'tap', label: 'Go' },
+        { action: 'wait', text: 'Settings' },
+        { action: 'type', variable: 'sample' },
+        { action: 'swipe', x: 0.5, y: 1, toX: 0, toY: 0.25, durationMs: 250 },
+        { action: 'scroll', x: 0, y: 0, dx: -1, dy: 1 },
+        { action: 'key', key: 'enter' },
+      ],
+      variables: { sample: 'SENSITIVE' },
+    }),
+  )
+  assert.equal(report.passed, false)
+  assert.equal(report.succeeded, 1)
+  assert.equal(report.results[0].steps.length, 9)
+  assert.equal(report.results[1].steps[1].code, 'ASSERTION_FAILED')
+  assert.equal(report.results[1].skipped, 7)
+  assert.equal(only(f, 'sessions.release').length, 2)
+  assert.deepEqual(
+    writes(f).map((r) => r.operation),
+    ['input.tap', 'input.text', 'input.swipe', 'input.scroll', 'input.key'],
+  )
+  assert.ok(writes(f).every((r) => r.params.session === 's:' + android.key))
+  assert.equal(writes(f)[0].params.x, 100)
+  assert.equal(writes(f)[1].params.text, 'SENSITIVE')
+  assert.equal(writes(f)[2].params.y, 399)
+  assert.equal(writes(f)[2].params.toY, 100)
+  assert.doesNotMatch(JSON.stringify(report), /SENSITIVE|bytes|frameId/)
+})
+
+test('recording captures only the selected device; portable replay takes fresh bindings and never serializes input', async (t) => {
+  const f = await fixture(t, automation)
+  const device = android.key
+  const record = (command, extra = {}) => f.call('phone_record', { command, ...extra })
+  assert.equal(error(await record('start')).code, 'INVALID_ARGUMENT')
+  assert.equal(data(await record('start', { device })).active, true)
+  assert.equal(
+    error(
+      await f.call('phone_parallel', {
+        devices: both,
+        step: { action: 'observe' },
+      }),
+    ).code,
+    'BUSY',
+  )
+  const view = data(await f.call('phone_observe', { device, image: false }))
+  data(await f.call('phone_tap', { device, id: view.elements[0].id, image: false }))
+  data(await f.call('phone_type', { device, text: 'never save me', image: false }))
+  data(await f.call('phone_home', { device: harmony.key, image: false }))
+  assert.equal(data(await record('status')).count, 2)
+  assert.equal(error(await f.call('phone_tap', { device, id: 99999 })).code, 'INVALID_ARGUMENT')
+  const stopped = data(await record('stop'))
+  assert.equal(stopped.count, 2)
+  assert.deepEqual(stopped.variables, ['input1'])
+  assert.deepEqual(
+    stopped.recording.steps.map((s) => s.action),
+    ['tap', 'type'],
+  )
+  assert.equal(stopped.recording.steps[0].orientation, 'portrait')
+  assert.doesNotMatch(JSON.stringify(stopped), /never save me|android:a|Wi-Fi|Changed/)
+  assert.equal(error(await f.call('phone_replay', { devices: both })).code, 'INVALID_ARGUMENT')
+  const report = data(
+    await f.call('phone_replay', {
+      devices: both,
+      variables: { input1: 'replay' },
+    }),
+  )
+  assert.equal(report.succeeded, 2)
+  assert.deepEqual(
+    only(f, 'input.text').map((r) => r.params.text),
+    ['never save me', 'replay', 'replay'],
+  )
+  assert.deepEqual(
+    only(f, 'input.tap').map(({ params: { x, y } }) => [x, y]),
+    [
+      [100, 75],
+      [100, 75],
+      [100, 75],
+    ],
+  )
+  assert.equal(only(f, 'sessions.release').length, 2)
+  const g = await fixture(t, automation)
+  const replay = { devices: [device], variables: { input1: 'other' } }
+  assert.equal(error(await g.call('phone_replay', replay)).code, 'INVALID_ARGUMENT')
+  assert.equal(data(await g.call('phone_replay', { ...replay, recording: stopped.recording })).passed, true)
+  assert.equal(only(g, 'input.text')[0].params.text, 'other')
+  assert.equal(data(await record('start', { device })).active, true)
+  assert.equal(data(await record('cancel')).cancelled, true)
+})
+
+test('ambiguous controls, changed geometry and incomplete negative assertions fail closed without input', async (t) => {
+  let text =
+    '<hierarchy><node clickable="true" text="Go" bounds="[0,0][20,20]"/><node clickable="true" text="Go" bounds="[20,0][40,20]"/></hierarchy>'
+  const f = await fixture(t, {
+    ...automation,
+    custom(r, c, done) {
+      if (r.operation === 'layout.dump') return done(layout(text))
+    },
+  })
+  async function code(step) {
+    const report = data(
+      await f.call('phone_test', {
+        devices: [android.key],
+        steps: [step, { action: 'home' }],
+      }),
+    )
+    assert.equal(report.results[0].skipped, 1)
+    return report.results[0].steps[0].code
+  }
+  assert.equal(await code({ action: 'tap', label: 'Go' }), 'AMBIGUOUS_TARGET')
+  assert.equal(await code({ action: 'tap', x: 0, y: 1, orientation: 'landscape' }), 'SCREEN_CHANGED')
+  assert.equal(await code({ action: 'assert_app', name: 'com.example.other' }), 'ASSERTION_FAILED')
+  text = '<hierarchy/>'
+  assert.equal(await code({ action: 'assert_not_text', text: 'secret' }), 'UNAVAILABLE')
+  text =
+    '<hierarchy>' +
+    Array.from({ length: 151 }, (_, i) => '<node text="' + i + '" bounds="[0,0][20,20]"/>').join('') +
+    '</hierarchy>'
+  assert.equal(await code({ action: 'assert_not_text', text: '150' }), 'UNAVAILABLE')
+  assert.equal(await code({ action: 'wait', text: 'Timeout', timeoutMs: 20 }), 'TIMEOUT')
+  assert.equal(writes(f).length, 0)
+})
+
+test('unconfirmed inputs, acknowledged actions missing a new frame, and a lost session stop once and are never replayed', async (t) => {
+  for (const outcome of ['unknown', 'completed', 'lost']) {
+    const f = await fixture(t, {
+      ...automation,
+      custom(r) {
+        if (outcome === 'unknown' && r.operation === 'input.key') return failure('OUTCOME_UNKNOWN', 'unknown')
+        if (outcome === 'completed' && r.operation === 'screen.capture' && r.params.afterAction)
+          return failure('TIMEOUT')
+        if (outcome === 'lost' && r.operation === 'sessions.get') return failure('NOT_FOUND')
+      },
+    })
+    const report = data(
+      await f.call('phone_test', {
+        devices: [android.key],
+        steps: [{ action: 'home' }, { action: 'back' }, { action: 'home' }],
+      }),
+    )
+    assert.equal(report.passed, false)
+    const row = report.results[0]
+    assert.equal(row.steps.at(-1).outcome, outcome === 'lost' ? 'not-started' : outcome)
+    assert.equal(row.skipped, outcome === 'lost' ? 1 : 2)
+    assert.equal(only(f, 'sessions.start').length, 1)
+    assert.equal(only(f, 'sessions.release').length, 1)
+    assert.equal(writes(f).length, 1)
+  }
+})
+
+test('a run reserves queued devices too; cancellation cleans owned sessions and skips remaining writes', async (t) => {
+  const f = await fixture(t, automation)
+  const abort = new AbortController()
+  const running = f.call(
+    'phone_test',
+    {
+      devices: both,
+      parallelism: 1,
+      steps: [{ action: 'pause', ms: 15000 }, { action: 'home' }],
+    },
+    { signal: abort.signal },
+  )
+  for (let i = 0; i < 100 && !only(f, 'sessions.wait').length; i++) await delay(10)
+  assert.equal(only(f, 'sessions.wait').length, 1)
+  assert.equal(error(await f.call('phone_home', { device: harmony.key })).code, 'BUSY')
+  assert.equal(error(await f.call('phone_record', { command: 'start', device: android.key })).code, 'BUSY')
+  abort.abort()
+  await assert.rejects(running)
+  for (let i = 0; i < 100 && !only(f, 'sessions.release').length; i++) await delay(10)
+  assert.equal(only(f, 'sessions.release').length, 1)
+  assert.equal(only(f, 'sessions.start').length, 1)
+  assert.equal(writes(f).length, 0)
+  assert.equal(
+    data(
+      await f.call('phone_test', {
+        devices: both,
+        steps: [{ action: 'assert_text', text: 'Settings' }],
+      }),
+    ).passed,
+    true,
+  )
+})
+
+test('CLI validates the portable recording offline, takes variables on stdin and exits nonzero on a failed assertion', async (t) => {
+  const f = await fixture(t, automation)
+  const script = {
+    version: 1,
+    steps: [
+      { action: 'assert_text', text: 'Settings' },
+      { action: 'type', variable: 'input1' },
+    ],
+  }
+  const file = path.join(root, 'Test 脚本.json')
+  await fs.writeFile(file, JSON.stringify(script))
+  const run = (args, stdin = '') =>
+    new Promise((resolve, reject) => {
+      const child = execFile(
+        process.execPath,
+        [path.join(root, 'index.cjs'), 'workflow', ...args, '--profile', f.profilePath, '--json'],
+        { timeout: 8000 },
+        (err, stdout, stderr) => {
+          try {
+            assert.equal(stderr, '')
+            assert.doesNotMatch(stdout, /private-test-value/)
+            resolve({ code: err?.code ?? 0, body: JSON.parse(stdout) })
+          } catch (e) {
+            reject(e)
+          }
+        },
+      )
+      child.stdin.end(stdin)
+    })
+  const checked = await run(['validate', '--file', '-'], JSON.stringify(script))
+  assert.equal(checked.code, 0)
+  assert.deepEqual(checked.body.data, { version: 1, steps: 2, variables: ['input1'] })
+  const command = ['run', '--file', file, '--device', android.key, '--device', harmony.key]
+  assert.equal((await run(command)).code, 2)
+  assert.equal(
+    (await run([...command, '--device', android.key, '--variables-stdin'], '{"input1":"private-test-value"}'))
+      .code,
+    2,
+  )
+  assert.equal(
+    (await run([...command, '--parallelism', '0', '--variables-stdin'], '{"input1":"private-test-value"}'))
+      .code,
+    2,
+  )
+  assert.equal((await run([...command, '--variables-stdin'], '{invalid}')).code, 2)
+  assert.equal(
+    (await run(['validate', '--file', '-'], '{"version":1,"steps":[{"action":"shell.run"}]}')).code,
+    2,
+  )
+  assert.equal(f.calls.length, 0)
+  const pass = await run(
+    [...command, '--variables-stdin', '--parallelism', '1'],
+    '{"input1":"private-test-value"}',
+  )
+  assert.equal(pass.code, 0)
+  assert.equal(pass.body.data.succeeded, 2)
+  assert.deepEqual(
+    only(f, 'input.text').map((r) => r.params.text),
+    ['private-test-value', 'private-test-value'],
+  )
+  assert.deepEqual(
+    f.calls
+      .filter((c) => ['sessions.start', 'sessions.release'].includes(c.operation))
+      .map((c) => c.operation),
+    ['sessions.start', 'sessions.release', 'sessions.start', 'sessions.release'],
+  )
+  script.steps[0].text = 'missing'
+  await fs.writeFile(file, JSON.stringify(script))
+  const fail = await run([...command, '--variables-stdin'], '{"input1":"private-test-value"}')
+  assert.equal(fail.code, 1)
+  assert.equal(fail.body.data.passed, false)
+  assert.equal(fail.body.data.results[0].steps[0].code, 'ASSERTION_FAILED')
+  assert.equal(writes(f).length, 2)
+})
+
+test('test evidence is opt-in and a failed assertion can return a numbered screenshot without a write', async (t) => {
+  const f = await fixture(t, automation)
+  const args = {
+    devices: [android.key],
+    steps: [{ action: 'assert_text', text: 'missing' }, { action: 'home' }],
+  }
+  const dry = await f.call('phone_test', args)
+  assert.deepEqual(
+    dry.content.map((c) => c.type),
+    ['text'],
+  )
+  assert.equal(data(dry).passed, false)
+  const result = await f.call('phone_test', { ...args, image: true })
+  const [failed] = data(result).results
+  assert.equal(failed.steps[0].code, 'ASSERTION_FAILED')
+  assert.equal(failed.skipped, 1)
+  assert.equal(failed.screen.frame.annotated, true)
+  assert.equal(result.content[failed.screen.imageIndex].mimeType, 'image/png')
+  assert.doesNotMatch(result.content[0].text, /"bytes"/)
+  f.change('a'.repeat(120) + 'secret')
+  const clipped = data(
+    await f.call('phone_test', {
+      ...args,
+      steps: [{ action: 'assert_not_text', text: 'secret' }, { action: 'home' }],
+    }),
+  )
+  assert.equal(clipped.results[0].steps[0].code, 'UNAVAILABLE')
+  assert.equal(writes(f).length, 0)
+})
+
+test('eight targets use at most four concurrent leases and keep request order across a failed assertion', async (t) => {
+  const inventory = Array.from({ length: 8 }, (_, i) => ({ ...android, key: 'android:slot-' + i }))
+  const devices = inventory.map((d) => d.key).reverse()
+  const active = new Set()
+  let peak = 0
+  const firstWave = Promise.withResolvers()
+  const guard = setTimeout(() => firstWave.resolve(), 5000)
+  t.after(() => clearTimeout(guard))
+  const f = await fixture(t, {
+    mode: 'automation',
+    devices: inventory,
+    async custom(r, _ctx, done) {
+      if (r.operation === 'sessions.start') {
+        active.add(r.params.device)
+        peak = Math.max(peak, active.size)
+        if (active.size === 4) firstWave.resolve()
+        await firstWave.promise
+      }
+      if (r.operation === 'apps.top' && r.params.device === devices[2])
+        return done({ name: 'com.example.other', pid: 23 })
+      if (r.operation === 'sessions.release') active.delete(r.params.lease.slice(2))
+    },
+  })
+  const report = data(
+    await f.call('phone_test', {
+      devices,
+      steps: [
+        { action: 'assert_app', name: 'com.example.app' },
+        { action: 'assert_text', text: 'Settings' },
+      ],
+    }),
+  )
+  assert.equal(peak, 4)
+  assert.equal(active.size, 0)
+  assert.equal(report.passed, false)
+  assert.equal(report.succeeded, 7)
+  assert.deepEqual(
+    report.results.map((r) => r.device),
+    devices,
+  )
+  assert.equal(report.results[2].steps[0].code, 'ASSERTION_FAILED')
+  assert.equal(report.results[2].skipped, 1)
+  assert.equal(only(f, 'sessions.release').length, 8)
+  assert.equal(new Set(only(f, 'sessions.start').map((r) => r.clientId)).size, 8)
+  assert.equal(writes(f).length, 0)
+})

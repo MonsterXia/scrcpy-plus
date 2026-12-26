@@ -10,6 +10,15 @@ const processPid = /^pid[ \t]+#(\d+)(?:[ \t]|$)/
 const stateField = /^state\b/
 const foreground = /^state[ \t]+#FOREGROUND$/
 
+export async function readForegroundBundle(read: (command: string) => Promise<string>) {
+  const output = await read('aa dump -a')
+  // Some builds return only missions and abilities for -a. An AbilityRecord
+  // ID isn't a PID. Take both identity fields from a single process snapshot.
+  const abilitiesOnly = /^[ \t]*AbilityRecord[ \t]+ID[ \t]+#\d+\b/m.test(output) &&
+    !recordHeader.test(output) && !/^[ \t]*process[ \t]+name\b/m.test(output)
+  return parseForegroundBundle(abilitiesOnly ? await read('aa dump -r') : output)
+}
+
 export function parseForegroundBundle(output: string): {
   name: string
   pid: number

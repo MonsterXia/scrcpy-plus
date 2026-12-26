@@ -35,7 +35,7 @@ export type NativeMirrorInput = (
   | { type: 'touch'; action: 'down' | 'move' | 'up' | 'cancel'; x: number; y: number }
   | { type: 'scroll'; x: number; y: number; dx: number; dy: number }
   | { type: 'key'; keyCode: number }
-  | { type: 'text'; text: string }
+  | { type: 'text'; text: string; androidDirect?: boolean }
 ) & { display?: { width: number; height: number; rotation: number; geometryEpoch?: number } }
 export interface NativeMirrorInfo { id: string; target: MirrorTarget; state: MirrorSession['state']; connectionIssue?: MirrorSession['connectionIssue']; videoMode?: MirrorSession['videoMode'] }
 export interface NativeMirrorFrame {
@@ -190,9 +190,10 @@ export type IpcStartCaptureScreen = (
 export type IpcStopCaptureScreen = (
   sessionId: string,
 ) => Promise<'stopped' | 'released' | 'obsolete'>
-export type IpcTouchDown = (connectKey: string, x: number, y: number) => void
-export type IpcTouchMove = IpcTouchDown
-export type IpcTouchUp = IpcTouchDown
+type TouchDisplay = { width: number; height: number }
+export type IpcTouchDown = (connectKey: string, x: number, y: number, display?: TouchDisplay) => void
+export type IpcTouchMove = (connectKey: string, x: number, y: number) => void
+export type IpcTouchUp = (connectKey: string, x: number, y: number, display?: TouchDisplay | 'cancel') => void
 export type ScreencastInputAction =
   | { type: 'text'; text: string }
   | { type: 'keys'; keys: number[] }

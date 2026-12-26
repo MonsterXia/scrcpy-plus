@@ -12,6 +12,9 @@ export interface IosLayoutElement {
   name?: string
   label?: string
   rect?: IosElementRect
+  enabled?: boolean
+  visible?: boolean
+  focused?: boolean
   depth: number
 }
 

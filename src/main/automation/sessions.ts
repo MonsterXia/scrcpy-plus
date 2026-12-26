@@ -1,3 +1,4 @@
+import { isWorkflowClient } from './phoneClients'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { ITarget } from '../../common/types'
@@ -30,6 +31,28 @@ export class AutomationSessions {
   get(id: string): SessionInfo { return { ...this.entry(id).info } }
   list(): SessionInfo[] { this.prune(); return [...this.entries.values()].map(entry => ({ ...entry.info })) }
   forDevice(key: string): string | undefined { return this.devices.get(key) }
+  private workflow(device: string) {
+    const id = this.devices.get(device)
+    if (!id) return
+    return [...this.entry(id).leases.values()].find(lease => lease.active && isWorkflowClient(lease.clientId))
+  }
+  assertInputOwner(device: string, clientId: string) {
+    const owner = this.workflow(device)
+    if (owner && owner.clientId !== clientId)
+      throw new AutomationFault('BUSY', 'A workflow is using this device')
+    if (isWorkflowClient(clientId) && (!owner || owner.input.signal.aborted))
+      throw new AutomationFault('CANCELLED', 'Workflow interrupted')
+    return owner?.input.signal
+  }
+  manualInput(device: string) {
+    // Retain the lease for cleanup while cancelling pending and future inputs.
+    this.workflow(device)?.input.abort(new AutomationFault('CANCELLED', 'Manual input interrupted workflow'))
+  }
+  canRecord(device: string) {
+    const id = this.devices.get(device)
+    const entry = id && this.entries.get(id)
+    return !!entry && entry.gui && !this.workflow(device) && !['error','disconnected','stopping','stopped'].includes(entry.info.state)
+  }
   register(target: ITarget, controls: SessionControls, gui = true) {
     const existing = this.devices.get(target.key)
     if (existing) throw new AutomationFault('BUSY', 'A session already owns this device')
@@ -108,6 +131,10 @@ export class AutomationSessions {
     const entry = this.entry(id)
     checkContext(context)
     if (['stopping','stopped'].includes(entry.info.state) || entry.stopping || entry.cleanup) throw new AutomationFault('BUSY', 'Session cleanup is in progress')
+    if (isWorkflowClient(context.clientId)) {
+      const owner = this.workflow(target.key)
+      if (owner && owner.clientId !== context.clientId) throw new AutomationFault('BUSY', 'Device already running a workflow')
+    }
     let lease = entry.leases.get(context.clientId)
     if (!lease?.active) {
       lease = { leaseId: randomUUID(), clientId: context.clientId, active: true, input: new AbortController() }

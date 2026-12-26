@@ -169,7 +169,9 @@ const iosTools: TargetTools = {
   'overview.get': operation((_p, call) => getIosOverview(call.target, call.context.signal)),
   'apps.list': operation(async (p, call) => {
     const apps = await rows(call, { op: 'apps' })
-    return jsonRows(apps.filter(app => !p.userOnly || app.user).map(app => app.bundleId).sort())
+    const label = typeof p.matchLabel === 'string' ? p.matchLabel.trim().toLowerCase() : undefined
+    return jsonRows(apps.filter(app => (!p.userOnly || app.user) &&
+      (label === undefined || app.name?.trim().toLowerCase() === label)).map(app => app.bundleId).sort())
   }),
   'apps.info': operation(async (p, call) => {
     const bundleId = iosBundleId(p.bundle)

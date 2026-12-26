@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: MIT
+import { maxSaved } from '../../common/automation/desktopWorkflow'
+import type { RunStatus, SavedWorkflow, WorkflowResponse } from '../../common/automation/desktopWorkflow'
+import { mcpPlatforms } from '../../common/automation/mcp'
+import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
+import { maxSteps, parseDevices, parseRun, parseWorkflow } from '../../common/automation/workflow'
+import { PhoneController } from '../../mcp/phone'
+import type { PhoneRequest } from '../../mcp/phoneSession'
+import { runWorkflow } from '../../mcp/workflowRunner'
+import type { MirrorRecording } from './mirrorRecording'
+
+interface Dependencies {
+  call: PhoneRequest
+  ready(): Promise<boolean>
+  canRecord(device: string): boolean
+  recorder: MirrorRecording
+  store: {
+    get(key: string): unknown
+    set(key: string, value: SavedWorkflow[]): void
+  }
+}
+function scriptName(value: unknown) {
+  if (typeof value !== 'string' || !value.trim() || value.length > 64 || /[\r\n\0]/.test(value))
+    invalid('Invalid name')
+  return value.trim()
+}
+function fields(value: Record<string, unknown>, ...keys: string[]) {
+  if (Object.keys(value).some((key) => key !== 'command' && !keys.includes(key))) invalid()
+}
+
+export class DesktopWorkflow {
+  private running?: { status: RunStatus; abort: AbortController }
+  constructor(private deps: Dependencies) {}
+
+  reset() {
+    this.deps.recorder.finish()
+    this.running?.abort.abort()
+  }
+
+  private list(): SavedWorkflow[] {
+    const saved = this.deps.store.get('scripts') ?? []
+    if (!Array.isArray(saved) || saved.length > maxSaved) invalid()
+    return saved.map((entry) => {
+      if (!isRecord(entry)) invalid()
+      return {
+        name: scriptName(entry.name),
+        script: parseWorkflow(entry.script),
+      }
+    })
+  }
+
+  private edit(value: Record<string, unknown>): WorkflowResponse {
+    const name = scriptName(value.name)
+    const saved = this.list()
+    const index = saved.findIndex((item) => item.name === name)
+    if (value.command === 'save') {
+      fields(value, 'name', 'script', 'replace')
+      const item = { name, script: parseWorkflow(value.script) }
+      if (index >= 0) {
+        if (value.replace !== true) throw new AutomationFault('BUSY', 'Name in use')
+        saved[index] = item
+      } else {
+        if (saved.length >= maxSaved) invalid()
+        saved.push(item)
+      }
+    } else {
+      fields(value, 'name')
+      if (index < 0) throw new AutomationFault('NOT_FOUND', 'Script unavailable')
+      saved.splice(index, 1)
+    }
+    // Never save bindings, device keys or any run-time results.
+    this.deps.store.set('scripts', saved)
+    return { saved }
+  }
+
+  async handle(value: unknown): Promise<WorkflowResponse> {
+    const { recorder } = this.deps
+    try {
+      if (!isRecord(value)) invalid()
+      switch (value.command) {
+        case 'status':
+          fields(value)
+          return { recording: recorder.status, running: this.running?.status }
+        case 'list':
+          fields(value)
+          return { saved: this.list() }
+        case 'save':
+        case 'delete':
+          return this.edit(value)
+        case 'record': {
+          fields(value, 'device', 'capacity')
+          const { capacity = maxSteps } = value
+          if (
+            typeof capacity !== 'number' ||
+            !Number.isInteger(capacity) ||
+            capacity < 1 ||
+            capacity > maxSteps
+          )
+            invalid()
+          if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
+          const [device] = parseDevices([value.device])
+          if (!this.deps.canRecord(device)) throw new AutomationFault('UNAVAILABLE', 'Open a mirror first')
+          recorder.start(device, capacity)
+          return { recording: recorder.status }
+        }
+        case 'finish':
+        case 'discard': {
+          fields(value)
+          const capture = value.command === 'discard' ? recorder.finish() : await recorder.finishConfirmed()
+          if (!capture || value.command === 'discard') return {}
+          return {
+            captured: { skipped: capture.skipped, script: capture.script },
+          }
+        }
+        case 'cancel':
+          fields(value)
+          if (this.running) {
+            this.running.status.cancelling = true
+            this.running.abort.abort()
+          }
+          return { running: this.running?.status }
+        case 'run': {
+          fields(value, 'devices', 'script', 'variables', 'parallelism')
+          if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
+          const run = parseRun(value.script, value)
+          const status = {
+            progress: run.devices.map((device) => ({ device, completed: 0 })),
+            steps: run.script.steps.length,
+            cancelling: false,
+          }
+          const abort = new AbortController()
+          this.running = { status, abort }
+          try {
+            if (!(await this.deps.ready())) throw new AutomationFault('UNAVAILABLE', 'Service offline')
+            const report = await runWorkflow(run, {
+              deadline: Date.now() + 600000,
+              signal: abort.signal,
+              controller: () => new PhoneController(this.deps.call, mcpPlatforms, { workflow: true }),
+              progress: (device, completed) => {
+                status.progress[run.devices.indexOf(device)].completed = completed
+              },
+            })
+            return { report }
+          } finally {
+            this.running = undefined
+          }
+        }
+        default:
+          invalid()
+      }
+    } catch (error) {
+      return {
+        error: error instanceof AutomationFault ? error.code : 'INTERNAL',
+      }
+    }
+  }
+}

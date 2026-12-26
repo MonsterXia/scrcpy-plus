@@ -5,16 +5,18 @@
 ## Baseline preconditions
 
 - 使用当前构建和独立空配置。每次启动都须通过同实例的只读 Doctor 检查。
-- `appearance` 使用空设备列表。`overview` 和 `mirrors` 提供 Pixel fixture、iPhone fixture、Locked fixture，前两台可用，第三台待授权。
-- 无需账号或真机。投屏会话仅在 `mirrors` 进程内模拟。不得将这些结果外推到 USB、视频帧、控制或原生窗口排列。
+- `appearance` 和 `mcp` 使用空设备列表。`overview`、`mirrors` 和 `workflows` 提供 Pixel fixture、iPhone fixture、Locked fixture，前两台可用，第三台待授权。
+- 无需账号或真机。`mirrors` 模拟投屏会话，`workflows` 使用模拟窗口和设备服务，录制与执行逻辑用项目实现。不得将这些结果外推到 USB、视频帧、控制或原生窗口排列。
 
 ## Features
 
 | 功能 | 从哪里进入 | 命令 |
 | --- | --- | --- |
 | [外观和重启恢复](appearance.md) | 侧栏设置、概览空状态的设置按钮 | `npm run verify:desktop -- appearance` |
+| [AI 与自动化](mcp.md) | 侧栏设置、客户端配置、设备与权限、连接测试及预览 | `npm run verify:desktop -- mcp` |
 | [设备概览](overview.md) | 侧栏概览、设备选择器和当前设备刷新 | `npm run verify:desktop -- overview` |
 | [多端投屏](mirrors.md) | 默认页和侧栏多端投屏，单行启动和批量启动 | `npm run verify:desktop -- mirrors` |
+| [多设备自动化](workflows.md) | 多端投屏中的录制、编排、脚本库、回放、断言和停止 | `npm run verify:desktop -- workflows` |
 
 ## Driving conventions
 

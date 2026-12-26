@@ -65,6 +65,14 @@ Android 的 `apps.list`、`apps.info`、`apps.install`、`apps.start`、`apps.st
 
 `apps.install` 成功的 data 为 `{completed:true,cleanupConfirmed:boolean}`。前者确认设备安装，后者独立报告主机暂存清理；false 不表示安装失败，也不是重装依据。安装本身失败时保留原错误，清理异常不覆盖设备结果。
 
+## MCP 适配
+
+`phone_*` 在 [MCP 简化和多设备自动化模式](mcp.md)注册，使用已有 v1 操作管理会话、帧和输入。编号由单个 stdio 进程维护，不能当作 `frameId` 传给服务。`phone.` 前缀加 UUID 是临时客户端身份，服务在空闲超时后回收其租约。现有 CLI 和完整 MCP 的持久身份规则不变。
+
+[自动化测试与回放](workflows.md)由客户端串联已有的 44 个 v1 操作，不新增通用脚本执行接口。每个运行目标使用 `phone.workflow.<uuid>` 临时客户端，独立获取和释放租约。服务拒绝与正在运行的脚本竞争的输入和启动应用操作。用户在投屏窗口接管后，该设备的后续自动操作会被取消。一次运行的设备列表和变量仅在运行期使用。
+
+Android 的 `apps.list` 可传 `withAndroidUser:true` 返回 `{bundles,androidUserId}`，便于从应用枚举到启动固定同一用户。所有平台的 `apps.list` 可传 `matchLabel`，返回显示名去除首尾空白、忽略大小写后完整匹配的标识数组。`layout.dump` 可传 `withDisplay:true`。Android 在 XML 附件元数据中提供当前 `wm size`（优先覆盖尺寸），根据 XML rotation 为 1 或 3 时交换宽高。鸿蒙提供当前显示尺寸。iOS JSON 保留屏幕点尺寸和可获取的 `enabled`、`visible`、`focused` 布尔值。
+
 ## 有限文件结果
 
 screen.snapshot、mirrors.capture、webviews.dom、logs.capture 和 layout.dump 使用 `application/vnd.scrcpy-plus.blob`，同样为 4 字节 envelope 长度 + JSON + 原始字节；data.artifact 包含 artifactId、mimeType、byteLength，日志另含 durationMs/truncated。日志与布局最多 1 MiB，允许空日志。独立截图最多 32 MiB，artifact 的 MIME 类型为 image/png 或 image/jpeg，不携带 frameId。CLI output 不进入服务参数。
