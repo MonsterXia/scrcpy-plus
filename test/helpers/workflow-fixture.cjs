@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: MIT
+const load = require('./load-automation.cjs')
+const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
+
+// Keep the real desktop request parser, parallel runner, leases and actions.
+// Only the boundary with the simulated device service is replaced.
+module.exports = function fixture(keys, simulate) {
+  const calls = []
+  const devices = keys.map((key) => ({
+    key, connectionId: key.slice('android:'.length), platform: 'android', state: 'ready', transport: 'usb',
+  }))
+  const desktop = new DesktopWorkflow({
+    recorder: {},
+    ready: async () => true,
+    call: async (op, params, context) => {
+      const key = params.device ?? params.session ?? params.lease
+      calls.push([op, key])
+      const result = await simulate(op, key, params, context)
+      if (result !== undefined) return result
+      switch (op) {
+        case 'devices.list': return { devices }
+        case 'sessions.start': return { deviceKey: key, platform: 'android', sessionId: key, leaseId: key }
+        case 'sessions.get':
+        case 'sessions.wait': return { state: 'running' }
+        case 'sessions.release': return {}
+        default: throw Error('Unexpected operation ' + op)
+      }
+    },
+  })
+  return {
+    calls, devices,
+    run: (steps, options) => desktop.handle({
+      command: 'run', devices: keys, script: { version: 1, steps }, parallelism: 2, ...options,
+    }),
+    cancel: () => desktop.handle({ command: 'cancel' }),
+  }
+}

@@ -5,6 +5,7 @@ import { t } from 'common/util'
 import type { ITarget, MirrorSession } from 'common/types'
 import type { RecordingStatus, RunStatus, WorkflowResponse } from 'common/automation/desktopWorkflow'
 import { maxDevices, maxParallel, maxSteps, variableNames } from 'common/automation/workflow'
+import { isAssertion } from 'common/automation/workflowVerdict'
 import type { Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
 import { WorkflowSteps } from './WorkflowSteps'
 import { WorkflowJson, WorkflowLibrary } from './WorkflowLibrary'
@@ -355,6 +356,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           </button>
         </div>
         {panel === 'library' && <WorkflowLibrary script={script} change={change} />}
+        {!editing && !!steps.length && !steps.some(isAssertion) && (
+          <p data-flow="unverified">{t('flowNoAssertions')}</p>
+        )}
         {editing ? (
           <WorkflowJson script={script} change={change} close={() => setPanel(undefined)} />
         ) : (
@@ -432,7 +436,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             ))}
           </section>
         )}
-        {report && <WorkflowResults report={report} name={name} />}
+        {report && !editing && <WorkflowResults report={report} steps={steps} name={name} />}
       </div>
     </div>
   )
