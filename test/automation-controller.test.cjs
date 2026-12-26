@@ -2,12 +2,12 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),{EventEmi
 const load=require('./helpers/load-automation.cjs')
 const target={key:'android:a',platform:'android',name:'Test device'}
 const ctx=(clientId='a')=>({clientId,deadline:Date.now()+1000,signal:new AbortController().signal})
-function fixture(device = target, inputRevision){
+function fixture(device = target, inputRevision, recordingEpoch){
  const {AutomationController}=load('src/main/automation/controller.ts');const handlers=new Map(),windows=[],calls=[];let controller
  controller=new AutomationController({instanceId:'instance',ipc:{handle:(n,f)=>handlers.set(n,f)},discover:async()=>({targets:[device],errors:[]}),open:async(t,gui)=>{
    const win=new EventEmitter();win.webContents=Object.assign(new EventEmitter(),{mainFrame:{},isDestroyed:()=>!!win.destroyed,send:(_n,r)=>{if(win.meta)queueMicrotask(()=>handlers.get('automationFrameResult')({sender:win.webContents,senderFrame:win.webContents.mainFrame},r.requestId,{ok:true,metadata:win.meta,...(r.method==='capture'?{png:png(win.meta)}:{})}))}})
    win.hide=()=>{win.hidden=true};win.show=()=>{win.hidden=false};win.focus=()=>{};win.isDestroyed=()=>!!win.destroyed
-   win.hook=controller.attach({target:t,window:win,mirrorId:"test",gui,inputRevision,close:async()=>{win.destroyed=true;win.hook.closed()}});windows.push(win)
+   win.hook=controller.attach({target:t,window:win,mirrorId:"test",gui,inputRevision,recordingEpoch,close:async()=>{win.destroyed=true;win.hook.closed()}});windows.push(win)
  },input:()=>({touch:async phase=>{calls.push(phase)},text:async()=>{},key:async()=>{},scroll:async()=>{}})})
  function present(win,sequence=1,rotation=0){win.meta={sequence,width:2,height:3,capturedAt:Date.now(),rotation,generation:1};handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state:'presented',metadata:win.meta})}
  function report(win,state){handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state})}
@@ -77,6 +77,42 @@ test('comparison cancels individual and outstanding reads and never reuses a lat
   assert.deepEqual(signals.map(s => s.aborted), [false, true, false])
   comparison.reset()
   assert.deepEqual(await Promise.all([first, third]), [{ status: 'cancelled' }, { status: 'cancelled' }])
+})
+
+test('recording layout ownership follows the visible GUI, connection and painted display', async () => {
+  let epoch = 1
+  const f = fixture(target, undefined, () => epoch)
+  const first = await f.controller.start(target.key, ctx())
+  const win = f.windows[0]
+  const source = () => f.controller.recordingDisplay(target.key)
+  assert.equal(source(), undefined)
+  f.present(win)
+  assert.equal(source(), undefined, 'no GUI owner')
+  win.hook.guiOpened()
+  const original = source()
+  assert.equal(original.current(), true)
+  assert.equal(original.geometryEpoch, 1)
+  assert.equal(f.controller.recordingDisplay('android:another'), undefined)
+  epoch++
+  assert.equal(original.current(), false, 'new transport geometry')
+  const beforeTurn = source()
+  f.present(win, 2, 180)
+  f.present(win, 3, 0)
+  assert.equal(beforeTurn.current(), false, 'a turn and return is still a new display')
+  const beforeReset = source()
+  f.report(win, 'starting')
+  assert.equal(source(), undefined)
+  f.present(win, 4)
+  assert.equal(beforeReset.current(), false)
+  const beforeDisconnect = source()
+  win.hook.state('disconnected')
+  assert.equal(beforeDisconnect.current(), false)
+  await f.controller.sessions.terminate(first.sessionId)
+  await f.controller.start(target.key, ctx())
+  f.windows[1].hook.guiOpened()
+  f.present(f.windows[1])
+  assert.equal(source().current(), true)
+  assert.equal(beforeDisconnect.current(), false, 'same key, different session')
 })
 
 const iphone = { key: 'ios:iphone', platform: 'ios', transport: 'usb', name: 'iPhone' }

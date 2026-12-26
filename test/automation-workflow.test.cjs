@@ -9,13 +9,14 @@ const device = 'simulated:a'
 const other = 'simulated:b'
 const display = { width: 240, height: 400, rotation: 0, geometryEpoch: 1 }
 
-function setup() {
+function setup(recordingSource, respond) {
   const recorder = new MirrorRecording()
   const disk = new Map()
   let fail = false
   const calls = []
   const controller = new DesktopWorkflow({
     recorder,
+    recordingSource,
     canRecord: (key) => key === device,
     ready: async () => true,
     call: async (op, p, c) => {
@@ -31,6 +32,7 @@ function setup() {
         }
       if (op === 'sessions.wait' || op === 'sessions.get') return { state: 'running' }
       if (op === 'sessions.release') return {}
+      if (respond) return respond(op, p)
       throw Error('unexpected call')
     },
     store: {
@@ -253,4 +255,249 @@ test('only idle time after releasing a held gesture is used as the delay before 
   assert.equal(captured.script.steps[0].durationMs, 3500)
   assert.equal(captured.script.steps[1].delayMs, undefined)
   assert.equal(captured.script.steps[2].delayMs, 560)
+})
+
+const canvas = { width: 864, height: 1920, rotation: 0, geometryEpoch: 17 }
+function hierarchy(nodes, extra = {}) {
+  return {
+    artifact: { mimeType: 'application/xml', width: 1080, height: 2400, ...extra },
+    bytes: Buffer.from('<hierarchy rotation="0">' + nodes + '</hierarchy>'),
+  }
+}
+const button = (label, y = 1500) =>
+  `<node class="android.widget.Button" text="${label}" bounds="[240,${y - 50}][840,${y + 50}]"/>`
+const source = (read, overrides) => ({
+  ...canvas,
+  platform: 'android',
+  current: () => true,
+  read,
+  ...overrides,
+})
+const touch = (recorder, action, geometry = canvas, send = async () => {}, key = device) =>
+  recorder.observe(key, send, (r, time, layout) =>
+    r.native({ type: 'touch', action, display: geometry, x: 0.5, y: 0.625 }, time, layout),
+  )
+
+test('a suggested tap survives confirmation and reload, then follows the button moved up by 200 pixels', async () => {
+  let page = hierarchy(button('Save') + button('Cancel', 1700))
+  let reads = 0
+  const taps = []
+  const { handle, recorder, disk } = setup(
+    (key) => {
+      assert.equal(key, device)
+      return source(async () => {
+        reads++
+        return page
+      })
+    },
+    (op, params) => {
+      if (op === 'layout.dump') return page
+      if (op === 'screen.capture') {
+        const frame = { frameId: 'f', sessionId: params.session, width: 1080, height: 2400, stale: false }
+        return { frame, bytes: new Uint8Array() }
+      }
+      if (op === 'input.tap') {
+        taps.push([params.x, params.y])
+        return { observationToken: 'done' }
+      }
+      throw Error('unexpected operation')
+    },
+  )
+  await handle('record', { device })
+  await touch(recorder, 'down', canvas, async () => {}, other)
+  await touch(recorder, 'down', canvas, async () => {
+    // The app changes *before* down is acknowledged. No post-click sample
+    // can be used to explain this tap.
+    page = hierarchy(button('Save', 1300) + button('Cancel'))
+  })
+  await handle('status')
+  await touch(recorder, 'up')
+  const { captured } = await handle('finish')
+  assert.equal(reads, 1)
+  assert.deepEqual(captured.suggestions, [{ index: 0, label: 'Save', role: 'Button' }])
+  assert.deepEqual(captured.script.steps, [{ action: 'tap', x: 0.5, y: 0.625, orientation: 'portrait' }])
+  const { index, label, role } = captured.suggestions[0]
+  captured.script.steps[index] = { action: 'tap', label, role }
+  await handle('save', { name: 'demo', script: captured.script })
+  const { script } = (await handle('list')).saved[0]
+  assert.deepEqual(script.steps, [{ action: 'tap', label: 'Save', role: 'Button' }])
+  assert.doesNotMatch(JSON.stringify([...disk]), /suggestions|hierarchy|simulated:|Cancel|bounds/)
+  assert.equal((await handle('run', { script, devices: [other] })).report.passed, true)
+  assert.deepEqual(taps, [[540, 1300]])
+})
+
+test('only a complete, unique and non-sensitive hit on the same display may leave the recorder', async () => {
+  for (const [name, read, input = canvas] of [
+    ['absent', async () => undefined],
+    [
+      'failed',
+      async () => {
+        throw Error('private read failure')
+      },
+    ],
+    ['clipped', async () => hierarchy(button('Private'), { truncated: true })],
+    ['shortened', async () => hierarchy(button('Private') + button('X'.repeat(121), 1700))],
+    ['duplicate', async () => hierarchy(button('Private') + button('Private', 1700))],
+    ['identifier', async () => hierarchy(button(device))],
+    ['same rectangle', async () => hierarchy(button('Private') + button('Overlay'))],
+    ['overlap', async () => hierarchy(button('Private') + button('Overlay', 1520))],
+    ['off target', async () => hierarchy(button('Private', 1700))],
+    ['input', async () => hierarchy(button('Private').replace('Button', 'EditText'))],
+    ['password', async () => hierarchy(button('Private').replace('<node', '<node password="true"'))],
+    ['rotated layout', async () => hierarchy(button('Private'), { width: 2400, height: 1080 })],
+    ['wrong size', async () => hierarchy(button('Private'), { width: 1440 })],
+    ['another canvas', async () => hierarchy(button('Private')), { ...canvas, width: 850 }],
+    ['same-size turn', async () => hierarchy(button('Private')), { ...canvas, rotation: 180 }],
+    ['obsolete epoch', async () => hierarchy(button('Private')), { ...canvas, geometryEpoch: 18 }],
+  ]) {
+    const { handle, recorder } = setup(() => source(read))
+    await handle('record', { device })
+    let sent = 0
+    for (const action of ['down', 'up']) await touch(recorder, action, input, async () => sent++)
+    const { captured } = await handle('finish')
+    assert.equal(sent, 2, name)
+    assert.equal(captured.suggestions, undefined, name)
+    assert.deepEqual(
+      captured.script.steps,
+      [{ action: 'tap', x: 0.5, y: 0.625, orientation: 'portrait' }],
+      name,
+    )
+    assert.doesNotMatch(JSON.stringify(captured), /private|hierarchy|simulated:/i, name)
+  }
+})
+
+test('a stalled layout cannot delay the gesture, be reused on the next page or leak across recordings', async () => {
+  const late = Promise.withResolvers()
+  const signals = []
+  const { handle, recorder } = setup(() =>
+    source((signal) => {
+      signals.push(signal)
+      return late.promise
+    }),
+  )
+  await handle('record', { device })
+  await handle('status')
+  assert.equal(signals.length, 1)
+  const sent = []
+  for (const phase of ['down', 'up']) {
+    const write = touch(recorder, phase, canvas, async () => sent.push(phase))
+    assert.equal(sent.at(-1), phase)
+    await write
+  }
+  assert.equal(signals[0].aborted, true)
+  assert.equal((await handle('finish')).captured.suggestions, undefined)
+  await handle('record', { device })
+  recorder.interrupt(device)
+  assert.equal(signals[1].aborted, true)
+  await handle('finish')
+  await handle('record', { device })
+  await touch(recorder, 'down')
+  late.resolve(hierarchy(button('Wrong page')))
+  await touch(recorder, 'up')
+  assert.equal((await handle('finish')).captured.suggestions, undefined)
+  assert.deepEqual(sent, ['down', 'up'])
+})
+
+test('unconfirmed typing cannot leak through a later suggestion or add a type step', async () => {
+  const { handle, recorder } = setup(() => source(async () => hierarchy(button('Search for TEST-INPUT'))))
+  await handle('record', { device })
+  await assert.rejects(recorder.observe(device, async () => { throw Error('lost ack') }, () => {}, 'Test-Input'))
+  await handle('status')
+  await touch(recorder, 'down')
+  await touch(recorder, 'up')
+  const { captured } = await handle('finish')
+  assert.equal(captured.suggestions, undefined)
+  assert.deepEqual(captured.script.steps.map(({ action }) => action), ['tap'])
+})
+
+test('typing echoed into a button cannot become a recorded suggestion', async () => {
+  for (const platform of ['android', 'harmony']) {
+    const { handle, recorder } = setup(() =>
+      source(async () => hierarchy(button('Search for TEST-INPUT')), { platform }),
+    )
+    await handle('record', { device })
+    await recorder.observe(
+      device,
+      async () => {},
+      (r, time) => {
+        const action = { type: 'text', text: 'Test-Input' }
+        if (platform === 'android') r.native(action, time)
+        else r.harmonyInput(action, time)
+      },
+    )
+    await handle('status')
+    if (platform === 'android') {
+      await touch(recorder, 'down')
+      await touch(recorder, 'up')
+    } else {
+      for (const channel of ['touchDown', 'touchUp']) {
+        await recorder.observe(
+          device,
+          async () => {},
+          (r, time, layout) =>
+            r.harmonyTouch(channel, 540, 1500, time, { width: 1080, height: 2400 }, layout),
+        )
+      }
+    }
+    const { captured } = await handle('finish')
+    assert.equal(captured.suggestions, undefined)
+    assert.equal(captured.script.steps[1].action, 'tap')
+    assert.doesNotMatch(JSON.stringify(captured), /test-input/i)
+  }
+})
+
+test('a turn or connection change between press and release invalidates the candidate', async () => {
+  let active = true
+  const { handle, recorder } = setup(() =>
+    source(async () => hierarchy(button('Save')), { current: () => active }),
+  )
+  await handle('record', { device })
+  await touch(recorder, 'down')
+  active = false
+  await touch(recorder, 'up')
+  const { captured } = await handle('finish')
+  assert.equal(captured.suggestions, undefined)
+  assert.equal(captured.script.steps.length, 1)
+})
+
+test('Harmony uses physical touch dimensions and iOS uses screen points with scaled canvas pixels', async () => {
+  for (const platform of ['harmony', 'ios']) {
+    const data =
+      platform === 'harmony'
+        ? hierarchy(button('Save'))
+        : {
+            artifact: { mimeType: 'application/json' },
+            bytes: Buffer.from(
+              JSON.stringify({
+                screenWidth: 360,
+                screenHeight: 800,
+                elements: [
+                  { type: 'Button', label: 'Save', rect: { x: 80, y: 480, width: 200, height: 40 } },
+                ],
+              }),
+            ),
+          }
+    const { handle, recorder } = setup(() => source(async () => data, { platform }))
+    await handle('record', { device })
+    await recorder.observe(
+      device,
+      async () => {},
+      (r, time) => r.native({ type: 'text', text: 'PRIVATE' }, time),
+    )
+    await handle('status')
+    if (platform === 'harmony') {
+      for (const phase of ['touchDown', 'touchUp'])
+        await recorder.observe(
+          device,
+          async () => {},
+          (r, time, layout) => r.harmonyTouch(phase, 540, 1500, time, { width: 1080, height: 2400 }, layout),
+        )
+    } else {
+      await touch(recorder, 'down')
+      await touch(recorder, 'up')
+    }
+    const { captured } = await handle('finish')
+    assert.deepEqual(captured.suggestions, [{ index: 1, label: 'Save', role: 'Button' }])
+    assert.doesNotMatch(JSON.stringify(captured), /PRIVATE|simulated:|hierarchy/)
+  }
 })

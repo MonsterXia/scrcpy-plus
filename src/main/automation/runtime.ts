@@ -8,7 +8,8 @@ import { androidTools } from './adapters/androidTools'
 import { createIosTools } from './adapters/iosTools'
 import { harmonyWebTools } from './adapters/webTools'
 import { createUsbPorts } from './adapters/usbPorts'
-import { createDeviceToolHandlers } from './adapters/harmonyTools'
+import { createDeviceToolHandlers, harmonyTools } from './adapters/harmonyTools'
+import type { RecordingSource } from './recordingLayout'
 import { automationShell, captureDeviceJpeg, getOverview } from '../lib/hdc'
 import { bindHdcRoute, getProcesses } from '../lib/hdc/base'
 import { getBundles, getBundleInfos, getTopBundle, startBundle, stopBundle, installBundle, uninstallBundle, cleanBundleData, cleanBundleCache } from '../lib/hdc/bundle'
@@ -101,7 +102,7 @@ export function createAutomationRuntime(instanceId: string, version: string) {
   })
   const usbPorts = createUsbPorts()
   const iosWorkspace = createIosTools()
-  const tools = createDeviceToolHandlers({
+  const dependencies: Parameters<typeof createDeviceToolHandlers>[0] = {
     bindRoute(target) {
       if (!Number.isSafeInteger(target.connectionGeneration)) throw new AutomationFault('UNAVAILABLE', 'Device connection is unavailable')
       return bindHdcRoute(target.key, target.connectionGeneration)
@@ -120,12 +121,31 @@ export function createAutomationRuntime(instanceId: string, version: string) {
       case 'install': return withInstallationSource(p.path as string,context,file=>installBundle(key,file,context))
       default: throw new AutomationFault('UNSUPPORTED','Unknown application operation')
     }
-  }, overview: getOverview, appsList: getBundles, appsInfo: getBundleInfos, appsTop: getTopBundle, processes: getProcesses },
+  }, overview: getOverview, appsList: getBundles, appsInfo: getBundleInfos, appsTop: getTopBundle, processes: getProcesses }
+  const tools = createDeviceToolHandlers(dependencies,
     { ...androidTools, ...usbPorts.tools }, { ...iosWorkspace.tools, ...usbPorts.tools }, harmonyWebTools)
   for (const [name, handler] of Object.entries(tools)) {
     if (name !== 'apps.start') service.register(name, handler)
     else service.register(name, (params, context) =>
       controller.launchApp(params.device as string, context, current => handler(params, current)))
   }
-  return { ...service, ...trackAutomation(service.dispatch, controller.sessions), controller, usbPorts, iosWorkspace }
+  // Use the existing mirror's target, never discover or open a new device while
+  // recording. These read-only requests do not enter the manual input queue.
+  const harmony = harmonyTools(dependencies)
+  function recordingSource(key: string): RecordingSource | undefined {
+    const display = controller.recordingDisplay(key)
+    if (!display) return
+    const { target, current, ...geometry } = display
+    const { platform } = target
+    if (!platform || (platform === 'ios' && target.transport !== 'usb')) return
+    const route = platform === 'harmony' ? dependencies.bindRoute(target) : undefined
+    const handlers = platform === 'android' ? androidTools : platform === 'ios' ? iosWorkspace.tools : harmony
+    return {
+      ...geometry, platform,
+      current: () => !route?.signal.aborted && current(),
+      read: signal => handlers['layout.dump']({ device: key, withDisplay: true },
+        { signal, clientId: 'desktop-recording', deadline: Date.now() + 3500 }, target),
+    }
+  }
+  return { ...service, ...trackAutomation(service.dispatch, controller.sessions), controller, usbPorts, iosWorkspace, recordingSource }
 }

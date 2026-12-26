@@ -261,6 +261,16 @@
     font-size: 15px;
   }
 }
+.tapHint {
+  display: block;
+}
+.suggestion {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--workspace-bg);
+}
 .tapEditor {
   display: grid;
   gap: 12px;

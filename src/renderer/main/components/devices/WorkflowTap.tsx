@@ -9,11 +9,12 @@ import Style from './AutomationPanel.module.scss'
 type Tap = Extract<WorkflowStep, { action: 'tap' }>
 interface Props {
   step?: Tap
+  suggestion?: { label: string; role: string }
   save: (value: WorkflowStep) => void
   close: () => void
 }
 
-export const WorkflowTap = observer(function WorkflowTap({ step, save, close }: Props) {
+export const WorkflowTap = observer(function WorkflowTap({ step, suggestion, save, close }: Props) {
   const point = step && 'x' in step ? step : undefined
   const target = step && 'label' in step ? step : undefined
   const [mode, setMode] = useState(point ? 'point' : 'label')
@@ -65,6 +66,35 @@ export const WorkflowTap = observer(function WorkflowTap({ step, save, close }: 
       }
     >
       <div className={Style.tapEditor} onChange={() => setInvalid(false)}>
+        {suggestion && (
+          <section className={Style.suggestion}>
+            <strong>{t('flowSuggestedTarget', suggestion)}</strong>
+            <div className={Style.bar}>
+              <button
+                type="button"
+                data-action="flow-use-target"
+                onClick={() => {
+                  setLabel(suggestion.label)
+                  setRole(suggestion.role)
+                  setMode('label')
+                  setInvalid(false)
+                }}
+              >
+                {t('flowUseTarget')}
+              </button>
+              <button
+                type="button"
+                data-action="flow-keep-point"
+                onClick={() => {
+                  setMode('point')
+                  setInvalid(false)
+                }}
+              >
+                {t('flowKeepPoint')}
+              </button>
+            </div>
+          </section>
+        )}
         <label>
           {t('flowLocate')}
           <select data-flow="locator" value={mode} onChange={(e) => setMode(e.currentTarget.value)}>
