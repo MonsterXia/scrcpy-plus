@@ -10,6 +10,9 @@ import 'luna-logcat/css'
 import 'luna-virtual-list/css'
 
 export async function checkLog({ host, locale, theme, assert, until }) {
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: async text => { window.copied = text } },
+  })
   const listeners = new Map(),
     closed = [],
     resumed = []
@@ -94,6 +97,11 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     ).set.call(input, value)
     input.dispatchEvent(new Event('input', { bubbles: true }))
   }
+  const messageInput = host.querySelectorAll('input[type=search]')[2]
+  assert(
+    messageInput?.getAttribute('aria-label') === t('hilogSearchMessage'),
+    'localized message search',
+  )
   setSearch(0, 'missing')
   await until(
     () => host.innerText.includes(t('hilogNoResults')) && !rows().length,
@@ -105,6 +113,18 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     () => rows().length && !host.innerText.includes(t('hilogNoResults')),
     'combined case-insensitive filters',
   )
+  setSearch(2, 'line-10998')
+  await until(
+    () => host.innerText.includes(t('hilogNoResults')) && !rows().length,
+    'message cannot bypass minimum level or tag',
+  )
+  setSearch(2, ' LINE-2001 ')
+  await until(
+    () => rows().length === 1 && rows()[0].textContent.endsWith('line-2001'),
+    'find a retained message outside the viewport',
+  )
+  setSearch(2, '')
+  await until(() => rows().at(-1)?.textContent.endsWith('line-10999'), 'restore matching rows')
   select(view, 'compact')
   await until(
     () => rows().length && !rows()[0].querySelector('.luna-logcat-tag'),
@@ -157,6 +177,12 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   const traceMessage = () => traceRow()?.querySelector('.luna-logcat-message')
   assert(traceMessage().textContent === '  Stack trace', 'preview retains the first line and its indentation')
   assert(viewport.scrollWidth <= widthBeforeTrace, 'hidden frames do not widen the horizontal scroll range')
+  setSearch(2, 'FRAME-37')
+  await until(
+    () => rows().length === 1 && traceMessage()?.textContent === '    at frame-37',
+    'show the matching frame in a folded preview',
+  )
+  window.copied = undefined
   traceMessage().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
   window.lastMenu.find((item) => item.label === t('copy')).click()
   assert(window.copied === trace, 'copy retains all stack trace whitespace from the preview')
@@ -166,6 +192,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     'soft wrap shows the full stack trace on multiple lines',
   )
   assert(traceMessage().textContent === trace, 'full stack trace retains its original whitespace')
+  setSearch(2, '')
   button('clear').click()
   await until(() => !rows().length, 'clear')
   runInAction(() => {

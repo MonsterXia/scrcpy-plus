@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import dateFormat from 'licia/dateFormat'
-import type { IEntry, IFilter } from 'luna-logcat'
+import type { IEntry } from 'luna-logcat'
 
 export interface DeviceEntry {
   date: Date | string
@@ -23,25 +23,15 @@ function normalize(entry: DeviceEntry): IEntry {
   return { date, pid, tid, message, tag: display, priority: entry.level, package: entry.bundleName ?? '' }
 }
 
-export function matchFilter(filter: IFilter) {
-  const tag = (filter.tag ?? '').trim().toLowerCase()
-  const pkg = (filter.package ?? '').trim().toLowerCase()
-  const minimum = filter.priority ?? 0
-  return (row: IEntry) => row.priority >= minimum && row.package.toLowerCase().includes(pkg) &&
-    row.tag.toLowerCase().includes(tag)
-}
-
 export class LogHistory {
   private rows: IEntry[] = []
 
   append(entry: DeviceEntry) {
     const row = normalize(entry)
     this.rows.push(row)
-    const trimmed = this.rows.length >= limit + eviction
-    if (trimmed) this.rows.splice(0, eviction)
-    return { row, trimmed }
+    if (this.rows.length >= limit + eviction) this.rows.splice(0, eviction)
+    return row
   }
-  hasMatch(matches: (row: IEntry) => boolean) { return this.rows.some(matches) }
   clear() { this.rows = [] }
   text(preserveMessageWhitespace = false) {
     return this.rows.map(row => {

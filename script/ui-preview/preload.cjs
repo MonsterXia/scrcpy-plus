@@ -15,7 +15,9 @@ let sampleLogs = ['Simulated application log — UI verification only\n']
 const main = {
   getLanguage: async () => settings.language, getTheme: async () => ipcRenderer.invoke('fixture-theme'),
   getDevices: async () => ({ targets: process.env.UI_EMPTY ? [] : [target], errors: [] }),
+  listDeviceFileRecoveries: async () => [],
   getMirrorSessions: async () => [],
+  getMirrorLayout: async () => 'independent',
   getTargets: async () => process.env.UI_EMPTY ? [] : [target], getMainStore: async key => values[key],
   setMainStore: async (key, value) => { values[key] = value; emit('changeMainStore', key,value) },
   getSettingsStore: async key => settings[key],

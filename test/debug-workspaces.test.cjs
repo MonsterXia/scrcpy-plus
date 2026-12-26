@@ -783,6 +783,50 @@ test('hilog late open after unmount is closed and failed opens offer retry', asy
   assert.deepEqual(f.closed, ['late'])
 })
 
+async function setLogFilter(host, label, value) {
+  const input = host.querySelector('input[type="search"][aria-label="' + label + '"]')
+  assert.ok(input, 'Missing log filter: ' + label)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value)
+    input.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+}
+
+test('hilog message search combines literal text with metadata for retained and incoming logs', async t => {
+  let widget
+  const f = await logFixture(t, {}, value => { widget = value })
+  await act(async () => f.opens[0].resolve('log'))
+  const emit = (message, tag = 'Network', bundleName = 'com.test') =>
+    f.listeners.get('hilogEntry')('log', {
+      date: new Date(), pid: 1, tid: 1, level: 4, type: 0, domain: '00001', tag, bundleName, message,
+    })
+  const messages = () => widget.displayEntries.map(row => row.message)
+  await act(async () => {
+    emit('连接 [A.B] Timeout')
+    emit('A timeout')
+    emit('metadata only', 'Network [A.B] Timeout')
+    emit('[a.b] timeout', 'Storage')
+    emit('[A.B] timeout', 'Network', 'other.app')
+  })
+  await setLogFilter(f.host, 'bundleName', 'com.test')
+  await setLogFilter(f.host, 'tag', 'net')
+  await setLogFilter(f.host, 'hilogSearchMessage', '  [a.b] tIMEout  ')
+  assert.deepEqual(messages(), ['连接 [A.B] Timeout'])
+  await setLogFilter(f.host, 'hilogSearchMessage', '重试')
+  assert.deepEqual(messages(), [])
+  assert.match(f.host.textContent, /hilogNoResults/)
+  await act(async () => emit('重试', 'Storage'))
+  assert.match(f.host.textContent, /hilogNoResults/)
+  await act(async () => emit('正在重试…'))
+  assert.deepEqual(messages(), ['正在重试…'])
+  assert.doesNotMatch(f.host.textContent, /hilogNoResults/)
+  await act(async () => button(f.host, 'save').click())
+  assert.equal(f.downloads[0][0].split('\n').length, 7)
+  await setLogFilter(f.host, 'hilogSearchMessage', '  ')
+  assert.deepEqual(messages(), ['连接 [A.B] Timeout', 'A timeout', 'metadata only', '正在重试…'])
+  assert.equal(f.opens.length, 1)
+})
+
 test('hilog filtering exposes no results while Save still exports hidden records', async (t) => {
   const f = await logFixture(t)
   await act(async () => f.opens[0].resolve('log'))
@@ -842,9 +886,16 @@ test('hilog export retains the same bounded entries as real Luna, paused events 
       message,
     })
   // Luna removes 1,000 oldest records when the 10,000 limit + batch is reached.
+  await setLogFilter(f.host, 'hilogSearchMessage', 'message-0')
   await act(async () => {
-    for (let i = 0; i < 11000; i++) emit(`message-${i}`)
+    for (let i = 0; i < 10999; i++) emit(`message-${i}`)
   })
+  assert.equal(widget.displayEntries.length, 1)
+  await act(async () => emit('message-10999'))
+  assert.equal(widget.displayEntries.length, 0)
+  assert.match(f.host.textContent, /hilogNoResults/)
+  await setLogFilter(f.host, 'hilogSearchMessage', '')
+  assert.doesNotMatch(f.host.textContent, /hilogNoResults/)
   await act(async () => button(f.host, 'pause').click())
   await act(async () => emit('paused-message'))
   await act(async () => button(f.host, 'save').click())
@@ -928,8 +979,9 @@ test('Android shell binds before draining the first output, forwards binary inpu
   assert.equal(b.instances[0].resized, null)
 })
 
-test('Android logcat exposes PID filtering, exports the unmodified tag and handles EOF', async (t) => {
-  const f = await logFixture(t)
+test('Android logcat searches folded lines alongside PID, exports the original and handles EOF', async (t) => {
+  let widget
+  const f = await logFixture(t, {}, value => { widget = value })
   await act(async () => runInAction(() => {
     f.store.target = { key: 'android:A', platform: 'android', name: 'Phone' }
   }))
@@ -942,8 +994,20 @@ test('Android logcat exposes PID filtering, exports the unmodified tag and handl
   await act(async () => f.listeners.get('hilogEntry')(id, {
     date: new Date(), pid: 42, tid: 43, level: 7, tag: 'CrashTag', bundleName: '42', message,
   }))
+  const preview = () => widget.displayEntries[0].container.querySelector('.luna-logcat-message').textContent
+  assert.equal(preview(), '  first')
+  await setLogFilter(f.host, 'hilogSearchMessage', ' SECOND ')
+  assert.equal(preview(), 'second  ')
+  await setLogFilter(f.host, 'androidLogPid', '99')
+  assert.equal(widget.displayEntries.length, 0)
+  assert.match(f.host.textContent, /hilogNoResults/)
+  await setLogFilter(f.host, 'androidLogPid', '42')
+  assert.equal(preview(), 'second  ')
+  assert.doesNotMatch(f.host.textContent, /hilogNoResults/)
   await act(async () => button(f.host, 'save').click())
   assert.ok(f.downloads[0][0].endsWith(` F CrashTag: ${message}`), 'export preserves the original message and tag')
+  await setLogFilter(f.host, 'hilogSearchMessage', '')
+  assert.equal(preview(), '  first')
   await act(async () => f.listeners.get('hilogEnded')(id))
   assert.ok(f.host.querySelector('[role="alert"]'))
   assert.equal(button(f.host, 'pause').disabled, true)

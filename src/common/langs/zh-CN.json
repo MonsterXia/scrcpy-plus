@@ -452,6 +452,7 @@
   "hilogDescription": "实时查看设备日志、筛选条目并导出保留的记录。",
   "hilogView": "视图",
   "hilogPriority": "最低级别",
+  "hilogSearchMessage": "搜索日志内容",
   "hilogConnecting": "正在连接日志…",
   "hilogInterrupted": "连接中断",
   "hilogPaused": "已暂停",
