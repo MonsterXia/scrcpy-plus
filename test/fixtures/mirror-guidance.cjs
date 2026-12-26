@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+const assert = require('node:assert/strict')
+
+module.exports = async function guidance({ app, page, act, capture }, phone) {
+  const panel = page.locator('#panel-devices[aria-hidden="false"]')
+  const row = panel.locator('[data-device-row]')
+  const start = row.locator('[data-action="start-device"]')
+  const count = panel.locator('#available-devices-heading span')
+  async function refresh(devices) {
+    await app.evaluate((_, next) => globalThis.mirrorInventory.splice(0, Infinity, ...next), devices)
+    await act(panel.locator('[data-action="refresh-devices"]'))
+    await panel.locator('[data-action="refresh-devices"]:enabled').waitFor()
+  }
+  for (const [locale, theme] of [['en-US', 'light'], ['zh-CN', 'dark']]) {
+    const zh = locale === 'zh-CN'
+    await act(page.locator('aside [data-action="settings"]'))
+    const settings = page.locator('#panel-settings[aria-hidden="false"]')
+    await act(settings.getByRole('combobox', { name: /^(Language|语言)$/ }), 'selectOption', locale)
+    await page.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' })
+    await act(settings.getByRole('combobox', { name: /^(Theme|主题)$/ }), 'selectOption', theme)
+    await page.locator('[data-workspace][data-theme="' + theme + '"]').waitFor()
+    await act(page.locator('[data-navigation="devices"]'))
+    await refresh([])
+    await panel.getByText(/Android.*(鸿蒙|HarmonyOS)/).waitFor()
+    await panel.getByText(/USB.*iPhone/).waitFor()
+    await capture(locale + '-empty')
+    await refresh([{ ...phone, state: 'unauthorized' }])
+    await row.getByText(zh ? /解锁 iPhone 并信任此电脑/ : /Unlock iPhone and trust this computer/).waitFor()
+    assert.equal(await count.innerText(), '0')
+    assert.match(await panel.locator('[data-device-counts]').innerText(), /1.*0/)
+    assert.ok(await row.getByRole('checkbox').isDisabled())
+    assert.ok(await start.isDisabled())
+    await capture(locale + '-trust')
+    await refresh([phone])
+    await row.getByText(zh ? /已签名并运行的 WDA/ : /signed, running WDA/).waitFor()
+    assert.equal(await count.innerText(), '1')
+    assert.ok(await start.isEnabled())
+    await capture(locale + '-ready')
+    await act(start)
+    await panel.getByText(zh ? /均在投屏/ : /All discovered devices are mirroring/).waitFor()
+    assert.equal(await count.innerText(), '0')
+    assert.match(await panel.locator('[data-device-counts]').innerText(), /1.*1/)
+    await capture(locale + '-running')
+    await act(panel.locator('[data-action="stop"]'))
+    await start.waitFor()
+  }
+}

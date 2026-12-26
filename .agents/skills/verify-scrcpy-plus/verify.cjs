@@ -44,6 +44,7 @@ function boot() {
   }
   if (feature === 'comparison') Object.assign(handlers, comparison.simulate(audit))
   if (feature === 'mirrors') {
+    globalThis.mirrorInventory = inventory
     const sessions = new Map()
     let layout = 'independent'
     Object.assign(handlers, {
@@ -547,7 +548,8 @@ async function overview({ page, disk, act, capture, audit }) {
   await confirm(targets[0], 'Android 16', 'android-again')
 }
 
-async function mirrors({ page, act, capture, audit }) {
+async function mirrors(context) {
+  const { page, act, capture, audit } = context
   const panel = page.locator('#panel-devices[aria-hidden="false"]')
   const row = key => panel.locator('[data-device-row="' + key + '"]')
   const session = key => panel.locator('[data-session-row="' + key + '"]')
@@ -613,6 +615,7 @@ async function mirrors({ page, act, capture, audit }) {
     ['start', pixel], ['start', phone],
     ['layout', 'merged'], ['layout', 'independent'], ['stop', phone], ['stop', pixel]])
   await capture('stopped')
+  await require('../../../test/fixtures/mirror-guidance.cjs')(context, targets[1])
 }
 
 async function workflows({ page, app, act, capture, disk, audit }) {
