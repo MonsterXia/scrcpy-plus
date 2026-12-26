@@ -5,6 +5,7 @@ import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { IpcAndroidDraws, IpcProcessSample } from 'common/androidPerformance'
 import type { IpcAndroidAudio, IpcAndroidAudioAck } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
+import type { IpcSyncTap } from 'common/automation/tapGroup'
 import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
 import type { IpcMcpSetup, IpcMcpTest } from 'common/automation/mcp'
 import type { CompareMirror, FrameResponse, FrameState } from 'common/automation/frames'
@@ -77,6 +78,8 @@ const named = bindNamed({
   removeReverse: invoke<Desktop.IpcRemoveReverse>,
 
   getMirrorSessions: invoke<Desktop.IpcGetMirrorSessions>,
+  chooseTapPrimary: invoke<() => void>,
+  syncTap: invoke<IpcSyncTap>,
   restoreMirrorGroup: invoke<IpcRestoreGroup>,
   compareMirror: invoke<CompareMirror>,
   getMirrorLayout: invoke<Desktop.IpcGetMirrorLayout>,

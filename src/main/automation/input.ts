@@ -45,7 +45,7 @@ async function writeInput(operation: () => Promise<void>, context: AutomationCon
     if (cancelled) context.signal.removeEventListener('abort', cancelled)
   }
 }
-export async function executeInput(action: InputAction, geometry: { width: number; height: number } | undefined, backend: InputBackend, context: AutomationContext) {
+export async function executeInput(action: InputAction, geometry: { width: number; height: number } | undefined, backend: InputBackend, context: AutomationContext, guard?: () => void) {
   checkContext(context)
   const invalid = () => { throw new AutomationFault('INVALID_ARGUMENT', 'Invalid input action') }
   const point = (x: number, y: number) => {
@@ -58,6 +58,7 @@ export async function executeInput(action: InputAction, geometry: { width: numbe
   let dispatched = !backend.reportsDispatch
   const onDispatch = () => {
     checkContext(context)
+    guard?.()
     dispatched = true
   }
   async function firstWrite(operation: () => Promise<void>) {

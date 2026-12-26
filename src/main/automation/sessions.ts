@@ -8,7 +8,7 @@ import type { AutomationContext } from '../../common/automation/protocol'
 export type SessionState = 'starting' | 'authorizing' | 'waiting' | 'running' | 'disconnected' | 'error' | 'stopping' | 'stopped'
 export interface SessionInfo { sessionId: string; deviceKey: string; platform: string; name: string; state: SessionState; revision: number }
 export interface SessionControls { close(): Promise<void>; hide(): void; show(): void }
-interface Lease { leaseId: string; clientId: string; active: boolean; input: AbortController }
+interface Lease { exclusive?: boolean; leaseId: string; clientId: string; active: boolean; input: AbortController }
 interface Entry { info: SessionInfo; controls: SessionControls; gui: boolean; leases: Map<string, Lease>; released: Map<string, { lease: Lease; at: number }>; stoppedAt?: number; stopping?: Promise<void>; cleanup?: Promise<void> }
 export class AutomationSessions {
   private entries = new Map<string, Entry>()
@@ -81,6 +81,7 @@ export class AutomationSessions {
   }
   releaseGui(id: string) {
     const entry = this.entry(id); entry.gui = false
+    for (const lease of entry.leases.values()) if (lease.exclusive) this.revokeInput(lease)
     if ([...entry.leases.values()].some(lease => lease.active)) { entry.controls.hide(); return true }
     return false
   }
@@ -100,6 +101,16 @@ export class AutomationSessions {
     if (!lease?.active) throw new AutomationFault('UNAUTHORIZED', 'Client does not hold this session')
     if (entry.info.state === 'stopping' || entry.info.state === 'stopped' || entry.cleanup) throw new AutomationFault('UNAVAILABLE', 'Session is not active')
     return { ...entry.info, inputSignal: lease.input.signal }
+  }
+  // A tap group only borrows an existing visible session. Claim synchronously
+  // so another client cannot join between checking occupancy and taking input.
+  claimTap(id: string, clientId: string) {
+    const entry = this.entry(id)
+    if (!isWorkflowClient(clientId) || !entry.gui || entry.info.state !== 'running' ||
+        entry.cleanup || entry.stopping || this.hasLeases(id) || this.claimants.has(entry.info.deviceKey)) return
+    const lease = { clientId, leaseId: randomUUID(), exclusive: true, active: true, input: new AbortController() }
+    entry.leases.set(clientId, lease)
+    return { leaseId: lease.leaseId, signal: lease.input.signal }
   }
   async start(target: ITarget, context: AutomationContext, open: () => Promise<unknown>) {
     this.claimants.set(target.key, (this.claimants.get(target.key) || 0) + 1)
@@ -132,6 +143,7 @@ export class AutomationSessions {
     const entry = this.entry(id)
     checkContext(context)
     if (['stopping','stopped'].includes(entry.info.state) || entry.stopping || entry.cleanup) throw new AutomationFault('BUSY', 'Session cleanup is in progress')
+    if (this.workflow(target.key)?.exclusive) throw new AutomationFault('BUSY', 'Tap group active')
     if (isWorkflowClient(context.clientId)) {
       const owner = this.workflow(target.key)
       if (owner && owner.clientId !== context.clientId) throw new AutomationFault('BUSY', 'Device already running a workflow')

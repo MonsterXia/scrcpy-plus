@@ -947,6 +947,29 @@ test('trusted automation input binds to a registered device lease without impers
  await assert.rejects(h.trustedInput(h.windows[0],'synthetic-target',async()=>{}),/gesture/)
  await h.invoke('touchUp',['synthetic-target',1,1]);await h.stop()
 })
+test('manual takeover is announced before a queued Harmony touch can reach the driver', async () => {
+  const h = screencastMain()
+  h.show()
+  await h.start()
+  const waiting = Promise.withResolvers(), entered = Promise.withResolvers()
+  const manual = []
+  h.inputGate((_key, _phase, operation) => operation(), key => manual.push(key))
+  const blocked = h.trustedInput(h.windows[0], 'synthetic-target', async () => {
+    entered.resolve()
+    await waiting.promise
+  })
+  await entered.promise
+  assert.deepEqual(manual, [])
+  const touch = h.invoke('touchDown', ['synthetic-target', 1, 1])
+  await new Promise(setImmediate)
+  assert.deepEqual(manual, ['synthetic-target'])
+  waiting.resolve()
+  await blocked
+  await touch
+  await h.invoke('touchUp', ['synthetic-target', 1, 1])
+  await h.stop()
+})
+
 test('GUI capture input passes the same arbitration gate while release retains queue priority',async()=>{
  const h=screencastMain();h.show();await h.start();const phases=[]
  h.inputGate(async(key,phase,operation)=>{assert.equal(key,'synthetic-target');phases.push(phase);return operation()})

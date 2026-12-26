@@ -352,7 +352,11 @@ export function readCaptureEvidence(contents: WebContents, key: string) {
 type InputPhase = 'down' | 'move' | 'up' | undefined
 type InputGate = <T>(key: string, phase: InputPhase, operation: () => Promise<T>) => Promise<T>
 let inputGate: InputGate = (_key, _phase, operation) => operation()
-export function setCaptureInputGate(gate: InputGate) { inputGate = gate }
+let takeover: ((key: string) => void) | undefined
+export function setCaptureInputGate(gate: InputGate, manual?: (key: string) => void) {
+  inputGate = gate
+  takeover = manual
+}
 export function gateCaptureInput<T>(key: string, phase: InputPhase, operation: () => Promise<T>) { return inputGate(key, phase, operation) }
 
 // Internal main-process API: bind a real registered document and current lease.
@@ -376,6 +380,8 @@ export function withCaptureInput<T>(event: IpcMainInvokeEvent, id: string,
   if (!session || session.owner !== owner || session.frame !== event.senderFrame) {
     throw new Error('Input requires the active capture session')
   }
+  // Announce manual control before waiting behind an automatic HDC operation.
+  takeover?.(session.connectKey)
   return enqueueInput(session, (key, signal, lease) => gateCaptureInput(key, phase, () => operation(key, signal, lease)), releaseTouch)
 }
 function enqueueInput<T>(session: Session, operation: (connectKey: string, signal: AbortSignal, lease: Lease) => Promise<T>, releaseTouch = false) {

@@ -12,6 +12,7 @@ import { deviceLabels, loadProfiles, type Profile } from './deviceProfiles'
 import ProfileEditor from './ProfileEditor'
 import AutomationPanel from './AutomationPanel'
 import CompareScreens from './CompareScreens'
+import { TapGroupDialog } from './TapGroupDialog'
 
 const retryable = (session: MirrorSession) => ['error', 'disconnected'].includes(session.state)
 const ready = (device: ITarget) => device.transport !== 'receiver' && device.state === 'ready'
@@ -36,7 +37,9 @@ function deviceStatus(device: ITarget) {
   }
 }
 
-export default observer(function Devices() {
+export default observer(function Devices({ primary }: { primary?: { key: string } }) {
+  const [sync, setSync] = useState<{ key: string }>()
+  useEffect(() => { if (primary) setSync(previous => previous || primary) }, [primary])
   const [editor, setEditor] = useState<{ visible: boolean; initial: string[] }>()
   const automation = !!editor?.visible
   const [workflowBusy, setWorkflowBusy] = useState(false)
@@ -73,7 +76,7 @@ export default observer(function Devices() {
     setSelected(previous => previous.filter(key => keys.includes(key)))
   }, [selectionScope])
   useEffect(() => {
-    if (!activePanel) return
+    if (!activePanel) { setSync(undefined); return }
     let cancelled = false, timer: ReturnType<typeof setTimeout>
     const poll = async () => {
       if (!operation.current) {
@@ -175,6 +178,8 @@ export default observer(function Devices() {
     {!!store.discoveryErrors.length && <p className={Style.notice} role="status">{t('plusDiscoveryWarning', { backends: store.discoveryErrors.join(', ') })}</p>}
     {store.targetsError && <p className={Style.notice} role="alert">{t('targetRefreshFailed')}</p>}
     {error && <p className={Style.notice} role="alert">{errorMessages[error]}</p>}
+    {activePanel && sync && layout === 'merged' && <TapGroupDialog sessions={sessions}
+      initial={sync.key} close={() => setSync(undefined)} />}
     {editor && <div hidden={!automation}>
       <AutomationPanel active={automation && activePanel} targets={store.targets} initial={editor.initial}
         sessions={sessions} setBusy={setWorkflowBusy} />
@@ -216,6 +221,8 @@ export default observer(function Devices() {
       <div className={Style.sectionHeading}>
         <h2 id="mirror-sessions-heading">{t('plusSessions')}<span className={Style.count}>{sessions.length}</span></h2>
         <div className={Style.layoutControls}><span>{t('plusLayoutScope', { count: sessions.length })}</span>
+          {layout === 'merged' && <button type="button" data-action="sync-tap" disabled={!!busy || running.size < 2}
+            onClick={() => setSync({ key: '' })}>{t('tapGroupTitle')}</button>}
           {activePanel && <CompareScreens sessions={sessions} disabled={!!busy} />}
           <div className={Style.segmented} role="group" aria-label={t('plusLayoutMode')}>
             {(['independent', 'merged'] as const).map(value => <button type="button" key={value} data-layout={value}

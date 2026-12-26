@@ -36,12 +36,24 @@ function receipt({ width, height, color, name }) {
 function simulate(audit) {
   const sessions = new Map(), pending = new Map()
   let layout = 'independent', retry = false
+  const { TapGroup } = require(require('node:path').join(require('electron').app.getAppPath(), 'tap.cjs'))
+  const taps = require('../../helpers/tap-fixture.cjs')(TapGroup)
+  for (const s of taps.screens) s.pixels = taps.order(s.width, s.height, s.y)
+  audit.taps = taps.writes
+  audit.released = taps.released
   return {
     showSaveDialog(_, { defaultPath }) {
       assert.equal(defaultPath, 'comparison.png')
       const filePath = require('node:path').join(require('electron').app.getAppPath(), defaultPath)
       audit.saves = (audit.saves || 0) + 1
       return { canceled: audit.saves === 1, filePath }
+    },
+    syncTap(_, request) {
+      assert.equal(layout, 'merged')
+      if (request.command === 'choices') return { rows: [], choices: targets.map(t => ({
+        key: t.key, name: t.name + ' · ' + t.platform,
+      })) }
+      return taps.service.handle(request)
     },
     getMirrorSessions: () => [...sessions.values()],
     getMirrorLayout: () => layout,
@@ -256,6 +268,57 @@ async function drive({ app, page, audit, act, capture, scratch }) {
   await page.waitForTimeout(100)
   assert.equal((await audit()).commands.filter(([op]) => op === 'cancel').length, 2)
   await capture('closed')
+
+  const tap = name => dialog.locator('[data-tap="' + name + '"]')
+  const enable = async () => {
+    await act(panel.locator('[data-action="sync-tap"]'))
+    assert.ok(await tap('start').isDisabled())
+    for (const s of [harmony, ios]) await act(dialog.locator('[data-follow="' + s.key + '"]'), 'check')
+    assert.ok(await tap('start').isDisabled())
+    await act(tap('consent'), 'check')
+    await capture('taps-setup')
+    await act(tap('start'))
+  }
+  const pick = async () => {
+    const img = dialog.locator('img[data-enabled="true"]')
+    await img.waitFor()
+    await img.evaluate(el => el.decode())
+    const box = await img.boundingBox()
+    const x = box.x + box.width * .5, y = box.y + box.height * .76
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 26, y + 18, { steps: 4 })
+    await page.mouse.up()
+    await page.mouse.click(x, y, { button: 'right' })
+    assert.equal(await tap('confirm').count(), 0)
+    await page.mouse.click(x, y)
+    await tap('confirm').waitFor()
+  }
+  await enable()
+  await pick()
+  assert.deepEqual((await audit()).taps, [])
+  assert.equal(await dialog.locator('[data-tap-status="ready"]').count(), 3)
+  await capture('taps-preview')
+  await act(tap('pause'))
+  await tap('confirm').waitFor({ state: 'detached' })
+  await capture('taps-paused')
+  await act(tap('refresh'))
+  await pick()
+  await act(dialog.locator('[data-leave="' + harmony.key + '"]'))
+  await dialog.locator('[data-tap-status="left"]').waitFor()
+  assert.deepEqual((await audit()).taps, [])
+  await act(tap('confirm'))
+  await dialog.locator('[data-tap-status="sent"]').nth(1).waitFor()
+  assert.deepEqual((await audit()).taps.map(([key]) => key), [android.key, ios.key])
+  await capture('taps-result')
+  await act(tap('stop'))
+  await dialog.waitFor({ state: 'detached' })
+  assert.deepEqual((await audit()).released.sort(), targets.map(t => t.key).sort())
+  await settings('en-US', 'light')
+  await act(panel.locator('[data-action="sync-tap"]'))
+  assert.ok(await tap('start').isDisabled())
+  await capture('taps-off')
+  await page.keyboard.press('Escape')
 }
 
 module.exports = { targets, simulate, drive }

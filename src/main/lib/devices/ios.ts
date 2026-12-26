@@ -348,7 +348,7 @@ export class IosMirror {
       throw new Error('iOS display changed; capture again')
     }
   }
-  private async write(route: string, body: unknown, signal?: AbortSignal, beforeDispatch?: () => void) {
+  private async write(route: string, body: unknown, signal?: AbortSignal, beforeDispatch?: () => void, generation?: number) {
     this.check(signal)
     const duration = route.startsWith('/mobilerun/actions') && Array.isArray(body) ? body.reduce((sum, action) => sum + (Number(action.duration) || 0), 0) : 0
     let dispatched = false
@@ -359,7 +359,7 @@ export class IosMirror {
           // Once req.end runs, a renderer reset must not discard the reply.
           beforeDispatch?.()
           dispatched = true
-        })
+        }, generation)
     } catch (error) {
       if (!dispatched || error instanceof WdaRejected) throw error
       this.unsafe = true
@@ -448,7 +448,7 @@ export class IosMirror {
     if (expected.rotation !== geometry.rotation || Math.abs(expected.width / expected.height - geometry.width / geometry.height) > .01)
       throw new StaleIosInput()
   }
-  perform(action: InputAction, expected: { width: number; height: number; rotation?: number } | undefined, signal?: AbortSignal, beforeDispatch?: () => void) {
+  perform(action: InputAction, expected: { width: number; height: number; rotation?: number; generationId?: number; touchSize?: {width: number; height: number} } | undefined, signal?: AbortSignal, beforeDispatch?: () => void) {
     const guard = this.inputGuard()
     const dispatch = () => { guard(); beforeDispatch?.() }
     return this.enqueue(async () => {
@@ -462,6 +462,8 @@ export class IosMirror {
       const geometry = this.geometry
       if (!geometry || !expected) throw new Error('iOS display unavailable')
       this.validateDisplay(expected, geometry)
+      if (expected.touchSize && (geometry.width !== expected.touchSize.width || geometry.height !== expected.touchSize.height))
+        throw new StaleIosInput()
       const normalize = (x: number, y: number) => {
         if (![x,y].every(Number.isFinite) || x < 0 || x >= expected.width || y < 0 || y >= expected.height) throw new Error('Invalid iOS position')
         return { x: x / expected.width, y: y / expected.height }
@@ -475,7 +477,7 @@ export class IosMirror {
         points.push({ x: Math.max(0,Math.min(1,points[0].x + action.dx / 2)), y: Math.max(0,Math.min(1,points[0].y + action.dy / 2)), at: 250 })
       } else if (action.type !== 'tap') throw new Error('Unsupported iOS action')
       await this.validateGeometry(geometry, signal, guard)
-      await this.write('/mobilerun/actions?scale=1', this.actions(geometry, points), signal, dispatch)
+      await this.write('/mobilerun/actions?scale=1', this.actions(geometry, points), signal, dispatch, expected.generationId)
     })
   }
   closingSession() {

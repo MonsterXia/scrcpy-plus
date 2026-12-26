@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { app, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
@@ -20,6 +20,8 @@ import { saveWorkflowReport } from './saveWorkflowReport'
 import { mirrorRecording } from './mirrorRecording'
 import { MirrorComparison } from './comparison'
 import type { AutomationController } from './controller'
+import type { TapGroup } from './tapGroup'
+import { getMergedMirrorWindow, mergedDeviceKey, mergedTapChoices } from '../window/mergedMirrors'
 import type { RecordingSource } from './recordingLayout'
 
 export function initMcpDesktop(
@@ -28,6 +30,7 @@ export function initMcpDesktop(
   activity: McpSetup['activity'],
   controller: AutomationController,
   recordingSource: (key: string) => RecordingSource | undefined,
+  taps: TapGroup,
 ) {
   const url = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   function owner(e: IpcMainInvokeEvent) {
@@ -115,7 +118,41 @@ export function initMcpDesktop(
     store: new SettingsStore(getUserDataPath('data/phone-workflows.json')),
   })
   const comparison = new MirrorComparison(controller)
+  const workspace = BrowserWindow.fromWebContents(contents)
+  let host: BrowserWindow | undefined
+  const stopTaps = () => {
+    host?.removeListener('close', stopTaps)
+    host = undefined
+    taps.reset()
+  }
+  workspace?.on('hide', stopTaps)
+  workspace?.on('minimize', stopTaps)
+  ipcMain.handle('chooseTapPrimary', e => {
+    const key = mergedDeviceKey(e.sender)
+    if (!key || e.sender.mainFrame !== e.senderFrame || !workspace || workspace.isDestroyed()) return
+    if (workspace.isMinimized()) workspace.restore()
+    workspace.show()
+    workspace.focus()
+    contents.send('chooseTapPrimary', key)
+  })
+  ipcMain.handle('syncTap', (e, value: unknown) => {
+    owner(e)
+    if (isRecord(value) && value.command === 'choices') return { rows: [], choices: mergedTapChoices() }
+    if (!workspace?.isVisible() || workspace.isMinimized()) stopTaps()
+    const merged = getMergedMirrorWindow()
+    if (host && merged !== host) stopTaps()
+    if (isRecord(value) && value.command === 'start') {
+      if (!merged || !workspace?.isVisible() || workspace.isMinimized())
+        return { rows: [], stopped: true }
+      if (!host) {
+        host = merged
+        host.once('close', stopTaps)
+      }
+    }
+    return taps.handle(value)
+  })
   const reset = () => {
+    stopTaps()
     comparison.reset()
     flows.reset()
   }

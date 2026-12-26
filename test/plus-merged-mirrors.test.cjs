@@ -122,6 +122,9 @@ test('merge moves each original interactive document, preserves separate same-pl
     sources = ['harmony', 'ios', 'android', 'android'].map(f.source)
   f.showMergedMirrors(() => sources)
   assert.equal(f.host.contentView.all.size, 4)
+  assert.deepEqual(f.mergedTapChoices(), [2, 3, 0, 1].map(i => ({
+    key: sources[i].deviceKey, name: sources[i].heading.name + ' · ' + sources[i].heading.detail,
+  })))
   for (const s of sources) {
     assert.equal(s.window.visible, false)
     s.window.show()
@@ -160,6 +163,42 @@ test('merge moves each original interactive document, preserves separate same-pl
     assert.equal(s.window.syncedTitlebar, true)
   }
 })
+
+for (const change of ['reload', 'split', 'replace']) {
+  test('a merged tap preview never transfers on ' + change + ' or closes an unrelated mirror', async t => {
+    t.mock.timers.enable({ apis: ['setInterval'] })
+    const f = fixture()
+    const sources = ['android', 'harmony', 'ios', 'android'].map(f.source)
+    const keys = sources.slice(0, 3).map(s => s.deviceKey)
+    f.showMergedMirrors(() => sources)
+    const { TapGroup } = load('src/main/automation/tapGroup.ts')
+    const setup = require('./helpers/tap-fixture.cjs')(TapGroup, keys, f.pinMergedTile)
+    const { token } = await setup.preview()
+    assert.ok(token)
+    const block = Promise.withResolvers(), started = Promise.withResolvers()
+    setup.screens.forEach(s => { s.before = () => { started.resolve(); return block.promise } })
+    const sending = setup.confirm(token)
+    await started.promise
+    if (change === 'split') f.closeMergedMirrors()
+    else if (change === 'reload') f.showMergedMirrors(() => sources.slice(0, 3))
+    else {
+      const replacement = f.source('android')
+      replacement.deviceKey = sources[0].deviceKey
+      sources[0] = replacement
+      t.mock.timers.tick(250)
+    }
+    block.resolve()
+    await sending
+    await setup.confirm(token)
+    assert.deepEqual(setup.writes, [])
+    setup.service.reset()
+    assert.equal(setup.released.length, 3)
+    assert.equal(sources[3].window.isDestroyed(), false)
+    f.closeMergedMirrors()
+    assert.equal(sources[3].view.parent, sources[3].window.contentView)
+    assert.equal(sources[3].window.visible, true)
+  })
+}
 
 test('aspect changes refit the group and full-screen tools expand only their own view', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] })
