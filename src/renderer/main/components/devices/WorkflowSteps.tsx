@@ -23,6 +23,7 @@ function point(x: number, y: number) {
   return Math.round(x * 1000) / 10 + '%, ' + Math.round(y * 1000) / 10 + '%'
 }
 function summary(step: WorkflowStep) {
+  if ('resourceId' in step) return step.resourceId
   if ('text' in step) return step.text
   if ('name' in step) return step.name
   if ('variable' in step) return step.variable

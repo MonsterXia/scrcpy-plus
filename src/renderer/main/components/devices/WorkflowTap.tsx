@@ -17,7 +17,8 @@ interface Props {
 export const WorkflowTap = observer(function WorkflowTap({ step, suggestion, save, close }: Props) {
   const point = step && 'x' in step ? step : undefined
   const target = step && 'label' in step ? step : undefined
-  const [mode, setMode] = useState(point ? 'point' : 'label')
+  const [resourceId, setResourceId] = useState(step && 'resourceId' in step ? step.resourceId : '')
+  const [mode, setMode] = useState(resourceId ? 'resourceId' : point ? 'point' : 'label')
   const [x, setX] = useState(String(point?.x ?? ''))
   const [y, setY] = useState(String(point?.y ?? ''))
   const [orientation, setOrientation] = useState<string>(point?.orientation ?? '')
@@ -33,6 +34,8 @@ export const WorkflowTap = observer(function WorkflowTap({ step, suggestion, sav
             y: y === '' ? NaN : Number(y),
             ...(orientation && { orientation }),
           }
+        : mode === 'resourceId'
+        ? { resourceId }
         : { label, ...(role && { role }) }
     const delayMs = delay === '' ? NaN : Number(delay)
     try {
@@ -99,6 +102,7 @@ export const WorkflowTap = observer(function WorkflowTap({ step, suggestion, sav
           {t('flowLocate')}
           <select data-flow="locator" value={mode} onChange={(e) => setMode(e.currentTarget.value)}>
             <option value="label">{t('flowByLabel')}</option>
+            <option value="resourceId">{t('flowByResource')}</option>
             <option value="point">{t('flowByPoint')}</option>
           </select>
         </label>
@@ -144,6 +148,21 @@ export const WorkflowTap = observer(function WorkflowTap({ step, suggestion, sav
             </label>
             <p>{t('flowPointRisk')}</p>
           </>
+        ) : mode === 'resourceId' ? (
+          <>
+            <label>
+              {t('flowResourceId')}
+              <input
+                data-flow="resource-id"
+                autoComplete="off"
+                maxLength={255}
+                spellCheck={false}
+                value={resourceId}
+                onChange={(e) => setResourceId(e.currentTarget.value)}
+              />
+            </label>
+            <p>{t('flowResourceHint')}</p>
+          </>
         ) : (
           <>
             <label>
@@ -180,7 +199,7 @@ export const WorkflowTap = observer(function WorkflowTap({ step, suggestion, sav
             onChange={(e) => setDelay(e.currentTarget.value)}
           />
         </label>
-        {invalid && <p role="alert">{t('flowInvalidTap')}</p>}
+        {invalid && <p role="alert">{t(mode === 'resourceId' ? 'flowResourceInvalid' : 'flowInvalidTap')}</p>}
       </div>
     </Dialog>
   )
