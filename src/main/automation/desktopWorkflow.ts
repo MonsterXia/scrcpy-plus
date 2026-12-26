@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
+import { randomUUID } from 'node:crypto'
 import { maxSaved } from '../../common/automation/desktopWorkflow'
 import type {
   FailureImage,
+  ReadCheckpoint,
+  WorkflowCheckpoint,
   RunStatus,
   SavedWorkflow,
   WorkflowResponse,
@@ -16,6 +19,7 @@ import type { MirrorRecording } from './mirrorRecording'
 
 interface Dependencies {
   call: PhoneRequest
+  readCheckpoint?: ReadCheckpoint
   ready(): Promise<boolean>
   canRecord(device: string): boolean
   recorder: MirrorRecording
@@ -125,10 +129,17 @@ export class DesktopWorkflow {
           }
           return { running: this.running?.status }
         case 'run': {
-          fields(value, 'devices', 'script', 'variables', 'parallelism', 'captureFailures')
+          fields(value, 'devices', 'script', 'variables', 'parallelism', 'captureFailures', 'checkpoint')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
+          const index = value.checkpoint
+          if (index !== undefined && (typeof index !== 'number' || !Number.isInteger(index) ||
+              index < 1 || index > run.script.steps.length || !this.deps.readCheckpoint)) invalid()
+          const checkpoint: WorkflowCheckpoint | undefined = index === undefined ? undefined : {
+            runId: randomUUID(), index,
+            frames: run.devices.map(device => ({ device, shot: { status: 'missed' } })),
+          }
           const status = {
             progress: run.devices.map((device) => ({ device, completed: 0 })),
             steps: run.script.steps.length,
@@ -141,6 +152,8 @@ export class DesktopWorkflow {
             const failureImages: FailureImage[] | undefined = value.captureFailures ? [] : undefined
             const report = await runWorkflow(run, {
               failureImages,
+              checkpoint,
+              readCheckpoint: this.deps.readCheckpoint,
               deadline: Date.now() + 600000,
               signal: abort.signal,
               controller: () => new PhoneController(this.deps.call, mcpPlatforms, { workflow: true }),
@@ -148,7 +161,7 @@ export class DesktopWorkflow {
                 status.progress[run.devices.indexOf(device)].completed = completed
               },
             })
-            return failureImages ? { report, failureImages } : { report }
+            return { report, ...(failureImages && { failureImages }), ...(checkpoint && { checkpoint }) }
           } finally {
             this.running = undefined
           }

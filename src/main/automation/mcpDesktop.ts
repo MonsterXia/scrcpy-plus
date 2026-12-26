@@ -106,6 +106,7 @@ export function initMcpDesktop(
     ready,
     call: phoneClient(profile),
     recorder: mirrorRecording,
+    readCheckpoint: (id, context) => controller.checkpoint(id, context),
     canRecord: (device) => controller.sessions.canRecord(device),
     store: new SettingsStore(getUserDataPath('data/phone-workflows.json')),
   })

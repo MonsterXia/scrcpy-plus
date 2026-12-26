@@ -293,6 +293,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 `Devices.tsx` 打开 `AutomationPanel.tsx`，经 preload 同名 `phoneWorkflow` IPC 调用 `desktopWorkflow.ts`。脚本库使用单独的 `data/phone-workflows.json`，参数与运行时绑定不经通用日志。`nativeMirrorInput` 和鸿蒙的 `touchDown`、`touchUp`、`screencastInput`、投屏系统键成功后交给 `mirrorRecording.ts`，鸿蒙触摸额外携带已绘制的物理尺寸或取消标识。只收集已选 GUI 来源的动作，文本转变量，后端自动化输入不进入录制。见[脚本契约](../../../../docs/scrcpy-plus/automation/workflows.md)。
 
+桌面 `phoneWorkflow` 的 `run.checkpoint` 是仅本轮生效的步骤编号。`workflowRunner` 在每台设备该步骤成功后，借原脚本租约调用 `AutomationController.checkpoint` 等待新帧。结果与可复制报告分开，`CheckpointResults` 将静态画面交给对比视图，关闭时清除本轮全部检查点图像。
+
 USB iPhone 的自动化输入从 `automation/controller.ts` 经 `automation/runtime.ts` 和 `window/nativeMirror.ts` 进入 `lib/devices/ios.ts`。WDA 队列等待和 USB 建连后，发送前同步核对原租约、画面代际及显示版本。已派发的输入在转屏后继续等待回执，只有后续观察可以重试。
 
 自动化坐标校验延伸到派发点：AndroidMirror.input 的内部 expectedGeometry 由 nativeMirrors.inputBackend 绑定原截图尺寸，设备队列执行时再核对，释放不受新几何阻断；Harmony adapter 接受缩放但检查图像方向/比例，并在非释放触摸前有界读取实际尺寸。Android GUI 用已呈现帧的尺寸和几何代际防止旋转时的错位，已开始手势的释放仍能送达。自动化不伪造 GUI sender。

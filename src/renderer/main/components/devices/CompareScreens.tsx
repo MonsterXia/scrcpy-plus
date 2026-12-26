@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
-import type { ComparisonFrame } from 'common/automation/frames'
+import type { WorkflowCheckpoint } from 'common/automation/desktopWorkflow'
 import type { MirrorSession } from 'common/types'
 import { t } from 'common/util'
 import { ComparisonViewport, Overlay, type Picture } from './ComparisonViewport'
@@ -10,18 +10,19 @@ import { ComparisonExport } from './ComparisonExport'
 import { whole, type View } from './comparisonGeometry'
 import Style from './CompareScreens.module.scss'
 
-type Shot = { status: 'pending' } | ComparisonFrame
+type Stored = WorkflowCheckpoint['frames'][number]['shot']
+type Shot = { status: 'pending' } | Stored
 export interface Column {
-  session: MirrorSession
+  session: Pick<MirrorSession, 'id' | 'deviceKey' | 'name' | 'platform'>
   shot: Shot
   attempt: number
 }
 
-function platform({ platform }: MirrorSession) {
+function platform({ platform }: Column['session']) {
   return platform === 'android' ? 'Android' : platform === 'ios' ? 'iOS' : 'HarmonyOS'
 }
 
-function Reader({ session, update }: { session: MirrorSession; update: (shot: Shot) => void }) {
+function Reader({ session, update }: { session: Column['session']; update: (shot: Shot) => void }) {
   useEffect(() => {
     let active = true, done = false
     const requestId = crypto.randomUUID()
@@ -39,9 +40,13 @@ function Reader({ session, update }: { session: MirrorSession; update: (shot: Sh
   return null
 }
 
-const Results = observer(function Results({ selected, close }: { selected: MirrorSession[]; close: () => void }) {
-  const [columns, setColumns] = useState<Column[]>(() => selected.map(session =>
-    ({ session, attempt: 0, shot: { status: 'pending' } })))
+export const Results = observer(function Results({ selected, close, checkpoint }: {
+  selected: Column['session'][]
+  close: () => void
+  checkpoint?: { index: number; shots: Stored[] }
+}) {
+  const [columns, setColumns] = useState<Column[]>(() => selected.map((session, i) =>
+    ({ session, attempt: 0, shot: checkpoint ? checkpoint.shots[i] : { status: 'pending' } })))
   const [linked, setLinked] = useState(true)
   const [views, setViews] = useState(() => selected.map(() => whole))
   const [exporting, setExporting] = useState(false)
@@ -56,7 +61,7 @@ const Results = observer(function Results({ selected, close }: { selected: Mirro
   return <Dialog title={t('comparePages')} size="wide" closeLabel={t('close')} onDismiss={close}
     footer={<DialogFooter><button type="button" onClick={close}>{t('close')}</button></DialogFooter>}>
     {exporting && <ComparisonExport columns={columns} close={() => setExporting(false)} />}
-    <p className={Style.hint}>{t('comparePrivacy')}</p>
+    <p className={Style.hint}>{checkpoint ? t('checkpointHint', { index: checkpoint.index }) : t('comparePrivacy')}</p>
     {overlay ? <Overlay pictures={pictures} failed={failed} exit={() => setOverlay(false)} /> : <>
     <div className={Style.tools}>
       <label><input type="checkbox" checked={linked} onChange={e => {
@@ -66,7 +71,7 @@ const Results = observer(function Results({ selected, close }: { selected: Mirro
       <button type="button" onClick={() => setViews(views.map(() => whole))}>{t('compareFit')}</button>
       <button type="button" disabled={pictures.length < 2 || columns.some(c => c.shot.status === 'pending')}
         onClick={() => setOverlay(true)}>{t('compareOverlay')}</button>
-      <button type="button" disabled={columns.some(c => c.shot.status === 'pending') || !pictures.length}
+      <button type="button" disabled={columns.length < 2 || columns.some(c => c.shot.status === 'pending') || !pictures.length}
         onClick={() => setExporting(true)}>{t('sheetTitle')}</button>
     </div>
     <div className={Style.grid}>
@@ -83,8 +88,12 @@ const Results = observer(function Results({ selected, close }: { selected: Mirro
               {t('comparePending')}
             </> : <div>
               <p>{t(shot.status === 'timeout' ? 'compareTimeout' :
-                shot.status === 'disconnected' ? 'compareGone' : 'compareFailed')}</p>
-              <button type="button" onClick={() => change(i, { status: 'pending' })}>{t('plusRetry')}</button>
+                shot.status === 'disconnected' ? 'compareGone' :
+                shot.status === 'failed' ? 'checkpointFailed' :
+                shot.status === 'cancelled' ? 'flowCancelled' :
+                shot.status === 'missed' ? 'checkpointMissed' :
+                checkpoint ? 'checkpointUnavailable' : 'compareFailed')}</p>
+              {!checkpoint && <button type="button" onClick={() => change(i, { status: 'pending' })}>{t('plusRetry')}</button>}
             </div>}
         </div>
         {shot.status === 'captured' && <small>

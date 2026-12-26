@@ -143,12 +143,21 @@ export class AutomationController {
   async compare(key: string, mirrorId: string, context: AutomationContext) {
     const id = this.sessions.forDevice(key)
     if (!id) throw new AutomationFault('NOT_FOUND', 'Mirror closed')
+    return this.readFresh(id, context, mirrorId)
+  }
+  checkpoint(id: string, context: AutomationContext) {
+    const owner = this.sessions.requireLease(id, context.clientId)
+    this.sessions.assertInputOwner(owner.deviceKey, context.clientId)
+    return this.readFresh(id, { ...context, signal: AbortSignal.any([context.signal, owner.inputSignal]) })
+  }
+  private async readFresh(id: string, context: AutomationContext, mirrorId?: string) {
     const epoch = this.presentations.get(id)
     const current = () => {
       checkContext(context)
       const source = this.sources.get(id)
-      if (!source || source.mirrorId !== mirrorId || source.window.isDestroyed() ||
-          !this.sessions.hasGui(id) || this.sessions.get(id).state !== 'running' ||
+      if (!source || source.window.isDestroyed() ||
+          (mirrorId !== undefined && (source.mirrorId !== mirrorId || !this.sessions.hasGui(id))) ||
+          this.sessions.get(id).state !== 'running' ||
           this.presentations.get(id) !== epoch)
         throw new AutomationFault('NOT_FOUND', 'Mirror changed')
       return source.contents ?? source.window.webContents

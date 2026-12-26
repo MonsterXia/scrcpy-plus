@@ -8,11 +8,13 @@ import type {
   RecordingStatus,
   RunStatus,
   WorkflowResponse,
+  WorkflowCheckpoint,
 } from 'common/automation/desktopWorkflow'
 import { maxDevices, maxParallel, maxSteps, variableNames } from 'common/automation/workflow'
 import { isAssertion } from 'common/automation/workflowVerdict'
 import type { Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
-import { WorkflowSteps } from './WorkflowSteps'
+import { CheckpointResults } from './CheckpointResults'
+import { actionNames, WorkflowSteps } from './WorkflowSteps'
 import { WorkflowJson, WorkflowLibrary } from './WorkflowLibrary'
 import { WorkflowResults } from './WorkflowResults'
 import Style from './AutomationPanel.module.scss'
@@ -63,8 +65,20 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const [report, setReport] = useState<WorkflowReport>()
   const [captureFailures, setCaptureFailures] = useState(false)
   const [images, setImages] = useState<FailureImage[]>()
+  const [checkpoint, setCheckpoint] = useState(0)
+  const [captured, setCaptured] = useState<{
+    result: WorkflowCheckpoint
+    targets: Pick<ITarget, 'key' | 'name' | 'platform'>[]
+  }>()
+  const keepCheckpoint = useRef(false)
+  const clearCheckpoint = () => {
+    setCheckpoint(0)
+    setCaptured(undefined)
+    keepCheckpoint.current = false
+  }
   const captureRequested = useRef(false)
   const clearResults = () => {
+    clearCheckpoint()
     setReport(undefined)
     setImages(undefined)
     setCaptureFailures(false)
@@ -155,6 +169,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     reset()
     clearResults()
     captureRequested.current = captureFailures
+    keepCheckpoint.current = !!checkpoint
+    const participants = targets.filter(t => devices.includes(t.key)).map(({ key, platform }) =>
+      ({ key, platform, name: name(key) }))
     setPanel(undefined)
     setRunning({
       steps: steps.length,
@@ -171,10 +188,12 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         variables,
         parallelism,
         captureFailures,
+        ...(checkpoint ? { checkpoint } : {}),
       })
       if (valid(result)) {
         setReport(result.report)
         if (captureRequested.current) setImages(result.failureImages)
+        if (keepCheckpoint.current && result.checkpoint) setCaptured({ result: result.checkpoint, targets: participants })
       }
     } catch {
       setError(t('flowUncertain'))
@@ -201,6 +220,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   }, [scope])
   useEffect(() => {
     if (!active) {
+      clearCheckpoint()
       setValues({})
       setCaptureFailures(false)
       setImages(undefined)
@@ -425,6 +445,16 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
               ))}
             </select>
           </label>
+          {!running && !!steps.length && (
+            <label className={Style.capture}>
+              {t('checkpointAfter')}
+              <select data-flow="checkpoint" disabled={busy || editing} value={checkpoint}
+                onChange={e => setCheckpoint(Number(e.target.value))}>
+                <option value={0}>{t('checkpointOff')}</option>
+                {steps.map((step, i) => <option key={i} value={i + 1}>{i + 1} · {actionNames()[step.action]}</option>)}
+              </select>
+            </label>
+          )}
           {!running && steps.some(isAssertion) && (
             <label className={Style.capture}>
               <input
@@ -472,6 +502,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             ))}
           </section>
         )}
+        {captured && !editing && active && <CheckpointResults key={captured.result.runId} result={captured.result}
+          targets={captured.targets} discard={clearCheckpoint} />}
         {report && !editing && <WorkflowResults report={report} steps={steps} images={images} name={name} />}
       </div>
     </div>
