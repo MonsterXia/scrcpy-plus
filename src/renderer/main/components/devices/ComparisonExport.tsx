@@ -46,7 +46,7 @@ export const ComparisonExport = observer(function ComparisonExport({ columns, cl
           defaultPath: 'comparison.png', filters: [{ name: 'PNG', extensions: ['png'] }],
         })
         if (canceled || !filePath || job.signal.aborted) return
-        await node.writeFile(filePath, bytes, { mode: 0o600, flush: true })
+        await node.writeFileAtomically(filePath, bytes)
         if (!job.signal.aborted) close()
       }
     } catch {
