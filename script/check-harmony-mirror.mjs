@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Build preload and renderer, then run: node script/check-harmony-mirror.mjs
+// Optionally set MIRROR_TEST_EVIDENCE to save the two simulated failure cards.
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -9,11 +10,12 @@ import { createRequire } from 'node:module'
 import { _electron } from 'playwright-core'
 import { Desktop } from '../test/device-regression/desktop.mjs'
 
+const require = createRequire(import.meta.url)
 const profile = await mkdtemp(path.join(tmpdir(), 'plus-mirror-page-'))
 let app
 try {
   app = await _electron.launch({
-    executablePath: process.env.MIRROR_TEST_ELECTRON || createRequire(import.meta.url)('electron'),
+    executablePath: process.env.MIRROR_TEST_ELECTRON || require('electron'),
     args: [path.resolve('test/fixtures/harmony-mirror-window.cjs')],
     env: { ...process.env, MIRROR_TEST_PROFILE: profile,
       MIRROR_TEST_HTML: process.env.MIRROR_TEST_HTML || 'dist/renderer/index.html' },
@@ -29,16 +31,51 @@ try {
     }
     throw Error('Timed out waiting for capture start')
   }
-  async function open(key, language) {
+  async function openWindow(key, language) {
     const [page, id] = await Promise.all([
       app.waitForEvent('window'),
       app.evaluate((_, args) => global.mirrorFixture.open(...args), [key, language]),
     ])
-    await page.waitForFunction(expected => document.title === expected, key)
     await page.waitForFunction(locale => document.documentElement.lang === locale, language)
-    assert.equal(await page.evaluate(() => document.body.classList.contains('-theme-with-dark-background')), language === 'zh-CN')
-    await waitForStart(id)
-    return { page, id, key }
+    const dark = language === 'zh-CN'
+    await page.waitForFunction(dark => document.body.classList.contains('-theme-with-dark-background') === dark, dark)
+    return { page, id, key, language, dark }
+  }
+  async function open(key, language) {
+    const target = await openWindow(key, language)
+    await target.page.waitForFunction(expected => document.title === expected, key)
+    await waitForStart(target.id)
+    return target
+  }
+  async function checkFailure({ page, id, language, dark }) {
+    const card = page.getByRole('alert')
+    await card.waitFor({ timeout: 22000 })
+    await page.setViewportSize({ width: 280, height: 500 })
+    const retry = card.getByRole('button')
+    const icon = card.locator('[data-busy="false"] svg')
+    assert.ok(await icon.isVisible())
+    assert.ok(await retry.locator('svg').isVisible())
+    assert.equal(await retry.evaluate(el => getComputedStyle(el).backgroundColor),
+      await icon.evaluate(el => getComputedStyle(el).color), 'Retry must use the status icon accent')
+    for (const locale of [language, language === 'en-US' ? 'zh-CN' : 'en-US']) {
+      if (locale !== language) {
+        await app.evaluate(({ webContents }, [id, locale]) => webContents.fromId(id).send('updateLanguage', locale), [id, locale])
+      }
+      const dictionary = require(`../src/common/langs/${locale}.json`)
+      await page.getByRole('alert', { name: dictionary.plusConnectionFailed, exact: true }).waitFor({ timeout: 3000 })
+      assert.ok(await card.getByText(dictionary.screencastStartFailed, { exact: true }).isVisible())
+      assert.ok(await card.getByRole('button', { name: dictionary.retry, exact: true }).isVisible())
+      assert.ok(await card.evaluate(el => {
+        const box = el.getBoundingClientRect()
+        return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight &&
+          el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight
+      }), 'The entire failure card must fit a narrow mirror window')
+      if (locale === language && process.env.MIRROR_TEST_EVIDENCE) {
+        const name = `${language}-${dark ? 'dark' : 'light'}.png`
+        await card.screenshot({ path: path.join(process.env.MIRROR_TEST_EVIDENCE, name) })
+      }
+    }
+    return { card, retry, background: await card.evaluate(el => getComputedStyle(el).backgroundColor) }
   }
   async function paint(target, green, lease) {
     // Electron's bitmap input is BGRA. JPEG tolerance accounts for color conversion.
@@ -105,12 +142,11 @@ try {
   await app.evaluate((_, args) => global.mirrorFixture.frame(...args), [reopened.id, [0, 225, 0, 255], starts[0].args[0]])
   await reopened.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   assert.equal(await reopened.page.locator('canvas').count(), 0)
-  const failure = reopened.page.getByRole('alert')
-  await failure.waitFor({ timeout: 22000 })
+  const failure = await checkFailure(reopened)
   const failedGeneration = await app.evaluate((_, id) => global.mirrorFixture.generation(id), reopened.id)
-  await failure.getByRole('button').click()
+  await failure.retry.click()
   await waitForStart(reopened.id, failedGeneration)
-  await failure.waitFor({ state: 'hidden' })
+  await failure.card.waitFor({ state: 'hidden' })
   await paint(reopened, false)
   await touchCenter(reopened)
   await close(reopened)
@@ -121,7 +157,25 @@ try {
   const stops = (await calls()).filter(call => call.channel === 'stopCaptureScreen' && call.args[0] === starts[1].args[0])
   assert.equal(stops.length, 1)
   await close(second)
-  console.log('Passed two mirror windows, both locales/themes, legacy settings, JPEG pixels, native display coordinates, quality restart and close/reopen.')
+
+  // Fail before a capture client exists. The retry falls through to the fixture's normal handler.
+  await app.evaluate(({ app }) => {
+    app.once('web-contents-created', (_, contents) => {
+      contents.ipc.handleOnce('getScreencastTarget', () => { throw Error('Simulated target lookup failure') })
+    })
+  })
+  const unavailable = await openWindow('mirror-c', 'zh-CN')
+  const initialFailure = await checkFailure(unavailable)
+  assert.notEqual(initialFailure.background, failure.background, 'The card must follow the window theme')
+  assert.equal(await app.evaluate((_, id) => global.mirrorFixture.generation(id), unavailable.id), 0)
+  await unavailable.page.keyboard.press('Tab')
+  assert.ok(await initialFailure.retry.evaluate(el => el.matches(':focus-visible')), 'Tab should focus Retry')
+  await unavailable.page.keyboard.press('Enter')
+  await waitForStart(unavailable.id)
+  await initialFailure.card.waitFor({ state: 'hidden' })
+  await paint(unavailable, true)
+  await close(unavailable)
+  console.log('Passed two mirror windows, both locales/themes, legacy settings, JPEG pixels, native display coordinates, quality restart, close/reopen and narrow failure cards with mouse and keyboard retry.')
 } finally {
   try { await app?.close() } finally { await rm(profile, { recursive: true, force: true }) }
 }

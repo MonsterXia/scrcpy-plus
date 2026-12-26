@@ -171,6 +171,10 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 `captureDriver.ts` 在首次 JPEG 派发时记录控制通道。停止回执丢失后，最终关闭只在进程号、启动时间、设备路由、原生投屏占用和控制通道的独占性均可核实时补发一次停止。无法确认时保留原租约。恢复窗口或旧路由、旧通道的清理尚未确认时，`captureSessions.existingControlOnly` 约束 `uitestDriverPool.ts` 的共享初始化与写入，读界面也不能借此重置调试进程。鸿蒙自动化清理默认等待 15 秒。用 `test/echo-uitest-bootstrap.test.cjs` 和 `test/screencast-window-lifecycle.test.cjs` 覆盖相关时序。
 
+掉线时，`CaptureRoutePending` 表示停止动作仍依赖新路由。仅恢复中的原窗口可暂缓核对旧租约。窗口销毁、主动关闭、退出和显式拒绝仍须报告无法确认的清理。重连首帧与旧租约停止分别记录，JPEG 预览早到不能解除启动期间的写保护。
+
+`captureSessions.acquireCapture` 对恢复中的投屏只重试一次只读握手。两次 `UITEST_TRANSPORT` 后才考虑专用恢复。原窗口、原主文档持有者、新路由、独占的旧 JPEG 租约和无未释放触摸必须同时成立。`uitestDriverPool` 阻止并发控制请求。`controlRecovery` 核对开机标识（不可读时核对 `uptime -s` 的有效开机时间，允许秒级取整造成的 1 秒差异）、命令、进程号、启动时刻、控制连接与原生套接字。停止与启动前在设备端再检查，确认原进程消失后释放旧 JPEG 的停止责任。每个旧租约至多尝试一次，替代进程和通道须通过核对才能开始采集。普通查询、预热和后台自动化不能使用此恢复路径。
+
 ```text
 src/renderer/screencast/store.ts 创建 ScreencastClient(connectKey)
   → main.createCaptureSession(connectKey) 核对发送窗口的目标键与 HDC 连接代际，签发绑定该路由的 token
@@ -194,7 +198,7 @@ Canvas pointer 事件
 
 `hdc/controlRecovery.ts` 记录普通控制 daemon 的 PID 和 `/proc` starttime，恢复前先结束本应用原生流和控制连接；拒绝替换后的进程、其他原生捕获或 TCP 8012 活跃连接。只终止仍匹配的单个控制进程，并确认消失后才由 `UiDriver.clearStoppedCapture` 清除私有捕获回调，再重新初始化。每条恢复检查通过 `finiteShell` 限制为 5 秒；ps 及独立 IPv4/IPv6 表要求命令完成标记并校验数据行，部分读取不能证明无其他客户端。后台准备、普通输入、关闭窗口均不主动重置控制服务，未知结果输入不重放。SDK 检查结果必须有明确标记，错误或空输出不能被当作 SDK 缺失。初始 HDC shell/转发仍无统一截止，不能将上述预算外推为完整启动期限。
 
-`ScreencastClient.subscribeState` 提供 loading/ready/failed；连续三次已结算启动仍无首图时停止自动重试，界面显示错误和“重试投屏”。手动重试重新计数，真实画面绘制才进入 ready；只有启动成功结算且已绘图才清零失败次数，预览后的启动拒绝仍计入失败并恢复 loading。组件销毁退订状态；此上限不能处理底层 Promise 永不结算的 HDC 准备阶段。验证见 `docs/maintenance/screencast-control-timeout.md`。
+`ScreencastClient.subscribeState` 提供 loading/ready/failed；连续三次已结算启动仍无首图时停止自动重试，界面显示「暂时无法连接」和「重试」。`screencast/App.tsx` 的目标读取失败和 `components/Screencast.tsx` 的采集失败共用 `ScreencastStatus`，由公共 `MirrorStatus` 渲染标题、提示和操作。运行 `node script/check-harmony-mirror.mjs` 验证双语、双主题和重试。手动重试重新计数，真实画面绘制才进入 ready；只有启动成功结算且已绘图才清零失败次数，预览后的启动拒绝仍计入失败并恢复 loading。组件销毁退订状态；此上限不能处理底层 Promise 永不结算的 HDC 准备阶段。验证见 `docs/maintenance/screencast-control-timeout.md`。
 
 `CaptureUiDriver` 先用只读 `getDisplaySize` 准备控制服务，再启动本会话的实时 JPEG 预览，原生取流成功后才停止该 JPEG。首帧静止沉默继续沿用 JPEG；不会发送无归属的 JPEG stop。JPEG 尝试发出即标记可能活动，stop 失败继续保留状态；原生与 JPEG 的停止独立尝试。`hdckit/UiDriver` 控制 RPC 默认 10 秒、JPEG stop 回复 3 秒、TCP 连接 3 秒、Driver.create 1 秒截止；断开/超时/主动关闭拒绝全部等待、销毁旧 socket，下次调用重新握手。未知结果命令不自动重发，不把超时当作停止确认。HDC shell/SDK 准备尚未全部有限化，不能将 RPC 截止外推为整个启动链路的总时限。证据见 `docs/maintenance/screencast-first-frame-recovery.md` 和 `docs/maintenance/screencast-static-start.md`。
 

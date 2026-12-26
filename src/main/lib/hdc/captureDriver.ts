@@ -5,6 +5,10 @@ import type { CaptureFrameMetadata } from 'common/types'
 import type { BindNativeCleanupRoute, NativeVideo } from './nativeVideo'
 import type { ControlRecovery } from './controlRecovery'
 
+// A detached capture still owns its resources. Only a verified replacement
+// route can complete the pending stop.
+export class CaptureRoutePending extends Error {}
+
 export function isControlRecoveryError(error: unknown) {
   return typeof error === 'object' && error !== null &&
     'code' in error && (error.code === 'UITEST_TRANSPORT' || error.code === 'UITEST_SDK_UPDATE_REQUIRED')
@@ -49,6 +53,7 @@ export class CaptureUiDriver extends UiDriver {
   private nativeActive = false
   private jpegCaptureAttempted = false
   private jpegChannel?: object | null
+  private restartedChannel?: object
   private capture?: { scope: CaptureScope; scale: number; videoReceived: boolean }
   private promotion?: {
     scope: CaptureScope; id: number; active: boolean; task: Promise<boolean>; settled?: Promise<boolean>; finish?: Promise<void>
@@ -85,7 +90,7 @@ export class CaptureUiDriver extends UiDriver {
         return
       }
       checkService()
-      await this.controlRecovery?.remember()
+      await this.controlRecovery?.remember(true)
     } catch (error) {
       // A failed identity read must not orphan a live, uncached connection.
       this.closeControlConnection()
@@ -136,6 +141,12 @@ export class CaptureUiDriver extends UiDriver {
     return this
   }
   async startOwnedCapture(scope: CaptureScope, scale: number, preferVideo = true) {
+    const restarted = this.restartedChannel
+    this.restartedChannel = undefined
+    const checkChannel = () => {
+      if (restarted && restarted !== this.controlConnectionIdentity) throw new Error('Restarted UITest channel changed')
+    }
+    checkChannel()
     const capture: NonNullable<CaptureUiDriver['capture']> = { scope, scale, videoReceived: false }
     this.capture = capture
     const startJpeg = async () => {
@@ -146,6 +157,7 @@ export class CaptureUiDriver extends UiDriver {
           }, { scale }, () => {
             scope.signal.throwIfAborted()
             this.assertCurrentService()
+            checkChannel()
             // Once dispatched, a lost reply still leaves a stop obligation.
             this.jpegCaptureAttempted = true
             this.jpegChannel = this.controlConnectionIdentity
@@ -169,6 +181,7 @@ export class CaptureUiDriver extends UiDriver {
       try { await startJpeg() }
       catch (error) { previewError = error; console.error('JPEG startup preview failed:', error) }
       if (!scope.active) return
+      checkChannel()
       this.assertCurrentService()
       const started = await this.nativeVideo.start(scale,
         ({ data, ...metadata }) => {
@@ -239,6 +252,30 @@ export class CaptureUiDriver extends UiDriver {
     return promotion.finish
   }
   protected canRecoverJpeg() { return false }
+  async confirmRestartedControl(replacement: ControlRecovery) {
+    const channel = this.controlConnectionIdentity
+    if (!channel || !this.controlRecovery || !await this.nativeVideo?.confirmSocketFree()) {
+      throw new Error('Restarted UITest control unavailable')
+    }
+    await this.controlRecovery.verifyCaptureOwner(replacement)
+    this.assertCurrentService()
+    if (channel !== this.controlConnectionIdentity) throw new Error('Restarted UITest channel changed')
+    this.restartedChannel = channel
+  }
+  get retiredJpegOwner() {
+    if (!this.nativeActive && !this.promotion && !this.controlConnectionIdentity &&
+        this.jpegCaptureAttempted && this.lostJpegChannel && this.canRecoverJpeg()) {
+      return this.controlRecovery
+    }
+  }
+  confirmRetiredJpegExit(previous: ControlRecovery) {
+    if (this.retiredJpegOwner !== previous) throw new Error('Retired JPEG lease changed')
+    // The original process was confirmed gone. Never send its stop to
+    // the replacement process, even if it reuses the same device port.
+    this.clearStoppedCapture()
+    this.jpegCaptureAttempted = false
+    this.jpegChannel = undefined
+  }
   protected get controlUsers(): number | undefined { return undefined }
   get lostJpegChannel() {
     return !!this.jpegChannel && this.jpegChannel !== this.controlConnectionIdentity
@@ -252,7 +289,7 @@ export class CaptureUiDriver extends UiDriver {
     if (this.lostJpegChannel) {
       if (!previous) throw new Error('JPEG capture ownership unconfirmed')
       if (this.canRecoverJpeg()) {
-        if (!replacement) throw new Error('Retired JPEG capture stop unconfirmed')
+        if (!replacement) throw new CaptureRoutePending('Retired JPEG capture stop unconfirmed')
         await replacement.confirmJpegStop(previous)
         this.clearStoppedCapture()
       } else {
@@ -264,6 +301,12 @@ export class CaptureUiDriver extends UiDriver {
       try {
         await super.stopCaptureScreen()
       } catch (error) {
+        // USB can disappear between dispatch on the original channel and
+        // receipt of its reply. An explicit device refusal is still a failure.
+        if (!replacement && previous && this.lostJpegChannel && this.canRecoverJpeg() &&
+            typeof error === 'object' && error !== null && 'code' in error && error.code === 'UITEST_TRANSPORT') {
+          throw new CaptureRoutePending('Retired JPEG capture stop unconfirmed', { cause: error })
+        }
         // The stop timed out or the channel closed. Only a final, exclusive
         // close can confirm this once, never a promotion or another start.
         if (!confirmLostReply || !original || !previous || this.controlConnectionIdentity ||
@@ -310,17 +353,19 @@ export class CaptureUiDriver extends UiDriver {
       promotion.active = false
       await (promotion.settled || promotion.task).catch(() => {})
       await promotion.finish?.catch(() => {})
+      this.promotion = undefined
     }
-    let failure: unknown
+    const failures: unknown[] = []
     if (this.nativeActive) {
       try { await this.nativeVideo!.stop(undefined, bindCleanupRoute); this.nativeActive = false }
-      catch (error) { failure = error }
+      catch (error) { failures.push(error) }
     }
     if (!this.nativeVideo || this.jpegCaptureAttempted) {
       try { await this.stopJpegCapture(replacement, confirm) }
-      catch (error) { failure ??= error }
+      catch (error) { failures.push(error) }
     }
-    if (failure) throw failure
-    this.promotion = undefined
+    // Defer only when every outstanding operation needs a new route.
+    for (const error of failures) if (!(error instanceof CaptureRoutePending)) throw error
+    if (failures.length) throw failures[0]
   }
 }

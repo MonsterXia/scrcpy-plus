@@ -13,22 +13,12 @@
   }
 }
 
-.error {
-  position: absolute;
-  z-index: 1;
-  max-width: 80%;
-  padding: 20px;
-  color: white;
-  background: #222;
-  border-radius: 8px;
-  text-align: center;
-  button {
-    padding: 8px 20px;
-    cursor: pointer;
-  }
-}
-
-.container[data-loading='true'] {
+.container[data-loading='true'],
+.container[data-failed='true'] {
   background: color-mix(in srgb, var(--color-bg-container, #f4f6f9) 70%, #080808);
   canvas { opacity: .3; }
+}
+
+.container[data-failed='true'] canvas {
+  pointer-events: none;
 }

@@ -274,7 +274,8 @@ export function showWin(target: ITarget, gui = true) {
   devices.set(details.key, entry)
   try {
     release = registerCaptureWindow(document, () => entry.ready ? entry.target : undefined,
-      () => entry.resuming ? entry.target.key : undefined)
+      () => entry.resuming ? entry.target.key : undefined,
+      () => !closingForUpdate && !win.isDestroyed() && (entry.observer?.hasGui() ?? entry.gui))
     attach()
     restoreScreencastBounds(win)
     loadPage(win, { page: 'screencast' })

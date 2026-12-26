@@ -87,18 +87,23 @@ export default observer(function Screencast({ session }: { session: CaptureSessi
   }, [client])
 
   return (
-    <div ref={surface} className={`${styles.container} ${statusStyles.theme}`} data-loading={state === 'loading'}>
-      {state === 'loading' && (
-        <div className={statusStyles.statusOverlay}>
-          <StatusCard title={t('plusNativeStarting')} description={t('plusConnectionWaiting')} busy setup={false} />
-        </div>
-      )}
-      {state === 'failed' && (
-        <div className={styles.error} role="alert">
-          <p>{t('screencastStartFailed')}</p>
-          <button onClick={() => { void client.start() }}>{t('screencastRetry')}</button>
-        </div>
-      )}
+    <div ref={surface} className={`${styles.container} ${statusStyles.theme}`}
+      data-loading={state === 'loading'} data-failed={state === 'failed'}>
+      {state !== 'ready' && <ScreencastStatus onRetry={state === 'failed' ? () => { void client.start() } : undefined} />}
     </div>
   )
+})
+
+export const ScreencastStatus = observer(function ScreencastStatus({
+  onRetry, disconnected = false,
+}: { onRetry?: () => void; disconnected?: boolean }) {
+  return <div className={statusStyles.statusOverlay}>
+    <StatusCard
+      title={t(onRetry ? 'plusConnectionFailed' : disconnected ? 'plusSessionStopped' : 'plusNativeStarting')}
+      description={t(onRetry ? 'screencastStartFailed' : 'plusConnectionWaiting')}
+      busy={!onRetry}
+      setup={false}
+      onRetry={onRetry}
+    />
+  </div>
 })

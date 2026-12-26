@@ -58,6 +58,32 @@ async function inspect(run: Run): Promise<Candidate | undefined> {
   return { pid, started, name, command, hash, inode: socket[6] }
 }
 
+export const checkIdleControlSocket = `check_tcp() {
+  table=$(cat /proc/net/$1) || return 1
+  first=1
+  while read -r slot local remote st rest; do
+    if [ "$first" = 1 ]; then
+      [ "$slot $local $st" = 'sl local_address st' ] || return 1
+      case "$remote" in rem_address|remote_address) ;; *) return 1;; esac
+      first=0; continue
+    fi
+    [ -n "$slot" ] || continue
+    case "$slot" in *:) ;; *) return 1;; esac
+    case "\${slot%:}" in ''|*[!0-9]*) return 1;; esac
+    case "$st" in 0[1-9]|0[a-cA-C]) ;; *) return 1;; esac
+    [ "\${#st}" = 2 ] || return 1
+    for address in "$local" "$remote"; do
+      ip=\${address%:*}; port=\${address##*:}
+      case "$ip$port" in *[!0-9a-fA-F]*) return 1;; esac
+      [ "\${#ip}" = "$2" ] && [ "\${#port}" = 4 ] || return 1
+      case "$port:$st" in 1[Ff]4[Cc]:01|1[Ff]4[Cc]:02|1[Ff]4[Cc]:03|1[Ff]4[Cc]:0[Cc]) return 1;; esac
+    done
+  done <<RECOVERY_TCP
+$table
+RECOVERY_TCP
+  [ "$first" = 0 ]
+}`
+
 // A foreign capture must still own the observed listener inode. A positively
 // identified local capture can also have closed its listener during onEnd.
 export const checkIdleNativeSocket = `check_unix() {
@@ -77,6 +103,7 @@ export const checkIdleNativeSocket = `check_unix() {
     done
     case "$inode" in ''|*[!0-9]*) return 1;; esac
     if [ "$socket" = '${socketPath}' ]; then
+      [ "\${2-}" != absent ] || return 1
       [ "$((0x$flags))" = 65536 ] && [ "$((0x$type))" = 1 ] && [ "$((0x$st))" = 1 ] || return 1
       [ -z "\${1-}" ] || [ "$inode" = "$1" ] || return 1
       matches=$((matches + 1))
@@ -92,31 +119,7 @@ RECOVERY_UNIX
 function stopCommand(owner: Candidate) {
   return `
 ${checkIdleNativeSocket}
-check_tcp() {
-  table=$(cat /proc/net/$1) || return 1
-  first=1
-  while read -r slot local remote st rest; do
-    if [ "$first" = 1 ]; then
-      [ "$slot $local $st" = 'sl local_address st' ] || return 1
-      case "$remote" in rem_address|remote_address) ;; *) return 1;; esac
-      first=0; continue
-    fi
-    [ -n "$slot" ] || continue
-    case "$slot" in *:) ;; *) return 1;; esac
-    case "\${slot%:}" in ''|*[!0-9]*) return 1;; esac
-    case "$st" in 0[1-9]|0[a-cA-C]) ;; *) return 1;; esac
-    [ "\${#st}" = 2 ] || return 1
-    for address in "$local" "$remote"; do
-      ip=\${address%:*}; port=\${address##*:}
-      case "$ip$port" in *[!0-9a-fA-F]*) return 1;; esac
-      [ "\${#ip}" = "$2" ] && [ "\${#port}" = 4 ] || return 1
-      case "$port:$st" in 1[Ff]4[Cc]:01|1[Ff]4[Cc]:02|1[Ff]4[Cc]:03) return 1;; esac
-    done
-  done <<RECOVERY_TCP
-$table
-RECOVERY_TCP
-  [ "$first" = 0 ]
-}
+${checkIdleControlSocket}
 # All hosts using this recovery share a device-owned advisory lock. Keep the
 # inode in place: unlinking a lock file can create two independently held locks.
 # Harmony shell closes nonstandard fds on exec; stdin survives into flock.

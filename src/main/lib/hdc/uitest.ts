@@ -92,10 +92,7 @@ export function init(c: DeviceClient) {
 
   handleEvent('dumpWindowHierarchy', dumpWindowHierarchy)
   handleEvent('getDisplaySize', getDisplaySize)
-  initCaptureIpc(key => {
-    const target = drivers.current().bindTarget(key)
-    return valid => target.acquire(false, valid)
-  })
+  initCaptureIpc(key => drivers.current().bindTarget(key))
   for (const channel of ['touchDown', 'touchMove', 'touchUp'] as const) {
     ipcMain.handle(channel, (event, key, x, y, display) => {
       if (![x, y].every(value => Number.isInteger(value) && value >= 0 && value <= 16384)) {
