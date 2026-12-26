@@ -6,6 +6,21 @@ setup()
 const phone = (id, extra) => ({
   key: 'android:' + id, connectionId: id, name: 'Twins', platform: 'android', state: 'ready', transport: 'usb', ...extra,
 })
+
+test('generated labels cannot collide with a literal numbered alias or collapsed spaces', async () => {
+  const f = fixture()
+  const devices = ['a', 'b', 'c', 'd'].map(id => phone(id))
+  const aliases = ['Lab', 'Lab', 'Lab · 1', 'Lab   · 1']
+  for (const [i, device] of devices.entries()) {
+    await f.saveProfile({ id: f.deviceId(device, devices), alias: aliases[i], favorite: false })
+  }
+  function labels(list) {
+    return Array.from(f.deviceLabels(list).values(), item => item.detail.replace(/\s+/g, ' '))
+  }
+  assert.equal(new Set(labels(devices.slice(0, 3))).size, 3)
+  assert.equal(new Set(labels(devices)).size, 4)
+  assert.deepEqual(labels([...devices].reverse()), labels(devices))
+})
 function fixture(saved = []) {
   const main = {
     getMainStore: async section => { assert.equal(section, 'deviceProfiles'); return saved },

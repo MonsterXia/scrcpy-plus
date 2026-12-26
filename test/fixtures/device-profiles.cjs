@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const phones = ['one', 'two', 'other'].map(id => ({
   key: 'android:' + id, connectionId: id, platform: 'android', name: 'Twins', transport: 'usb', state: 'ready',
 }))
-function controls({ page, app, act }) {
+function controls({ page, app, act, capture }) {
   const panel = page.locator('#panel-devices[aria-hidden="false"]')
   const row = index => panel.locator('[data-device-row="' + phones[index].key + '"]')
   const refresh = async devices => {
@@ -12,10 +12,21 @@ function controls({ page, app, act }) {
     await panel.locator('[data-action="refresh-devices"]:enabled').waitFor()
     assert.equal(await panel.locator('[data-device-row]').count(), devices.length)
   }
+  let checkedEditor = false
   const edit = async (index, alias, favorite, active = false) => {
     const source = active ? panel.locator('[data-session-row="' + phones[index].key + '"]') : row(index)
-    await act(source.locator('[data-action="edit-profile"]'))
+    const button = source.locator('[data-action="edit-profile"]')
+    await act(button)
     const dialog = page.getByRole('dialog')
+    if (!checkedEditor) {
+      checkedEditor = true
+      await dialog.waitFor()
+      await capture(await page.locator('html').getAttribute('lang') + '-profile-editor')
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden' })
+      assert.ok(await button.evaluate(element => document.activeElement === element))
+      await act(button)
+    }
     const input = dialog.getByRole('textbox')
     await act(input, 'fill', alias)
     assert.equal(await input.inputValue(), alias.slice(0, 40))

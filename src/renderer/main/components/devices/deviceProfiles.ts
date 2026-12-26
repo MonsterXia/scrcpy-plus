@@ -56,12 +56,20 @@ export function deviceLabels(targets: ITarget[]) {
     const alias = profile?.alias || ''
     return { device, id, original, alias, favorite: !!profile?.favorite, name: alias || original }
   })
-  return new Map(items.map(item => {
+  const used = new Set<string>()
+  const visible = (value: string) => value.trim().replace(/\s+/g, ' ')
+  return new Map(items.sort((a, b) => a.device.key < b.device.key ? -1 : a.device.key === b.device.key ? 0 : 1).map(item => {
     const { device, name, alias, original } = item
-    const same = items.filter(i => i.device.platform === device.platform && i.name === name)
-    const position = same.map(i => i.device.key).sort().indexOf(device.key) + 1
-    const label = same.length === 1 ? name : name + ' · ' + position
-    const detail = alias ? label + ' — ' + original : label
-    return [device.key, { ...item, label, detail, duplicate: same.length > 1 }]
+    const same = items.filter(i => i.device.platform === device.platform && visible(i.name) === visible(name))
+    let number = same.length > 1 ? same.indexOf(item) + 1 : 0
+    let label: string, detail: string
+    const scope = device.platform + '/'
+    do {
+      label = number ? name + ' · ' + number : name
+      detail = alias ? label + ' — ' + original : label
+      number++
+    } while (used.has(scope + visible(detail)))
+    used.add(scope + visible(detail))
+    return [device.key, { ...item, label, detail, duplicate: number > 1 }]
   }))
 }

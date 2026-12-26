@@ -231,7 +231,7 @@ export async function discoverAndroid() {
       key: `android:${usbIdentity(device)}`, connectionId: usbIdentity(device), name: device.name || device.serial,
       brand: device.raw.manufacturerName || undefined,
       platform: 'android', transport: 'usb', state: duplicate ? 'unavailable' : 'ready',
-      ambiguousIdentity: duplicate || !device.raw.serialNumber, ohosVersion: '', sdkVersion: '',
+      ambiguousIdentity: duplicate, transientIdentity: !device.raw.serialNumber, ohosVersion: '', sdkVersion: '',
     })
   }
   return {

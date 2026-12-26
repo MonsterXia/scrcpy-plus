@@ -160,7 +160,7 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 ## 状态与面板生命周期
 
-多端投屏、概览选机和桌面自动化由 `devices/deviceProfiles.ts` 生成显示名。偏好经既有主窗口存储写入本机 `deviceProfiles`，仅含平台范围内的设备键、别名和收藏状态。`common/deviceIdentity.ts` 在无序列号的 USB 路径、已知占位、网络和身份冲突时禁止沿用偏好。三端应用收藏也在读写前检查身份，稳定设备沿用原有平台、设备键和 Android 用户分区。收藏排序作用于副本，启动、自动化与授权仍按设备键。换机、重启和清空偏好的模拟流程见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
+多端投屏、概览选机和桌面自动化由 `devices/deviceProfiles.ts` 生成显示名。偏好经既有主窗口存储写入本机 `deviceProfiles`，仅含平台范围内的设备键、别名和收藏状态。`common/deviceIdentity.ts` 在无序列号的 USB 路径、已知占位、网络和身份冲突时禁止沿用偏好。三端应用收藏也在读写前检查身份，稳定设备沿用原有平台、设备键和 Android 用户分区。主进程发现重复身份后在本机 `deviceIdentityConflicts` 记住冲突键，拔掉其中一台或重启后仍禁用关联偏好。收藏排序作用于副本，启动、自动化与授权仍按设备键。换机、重启和清空偏好的模拟流程见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
 - `src/renderer/main/store/index.ts` 是主窗口 MobX store，持有 targets、target、panel，以及 settings/application/process/layout 子 store。
 - `src/main/lib/store.ts` 使用 `SettingsStore` 将工作区、设置与投屏状态保存到用户数据目录的 `data/main.json`、`settings.json` 和 `screencast.json`。共享 `getUserDataPath()` 决定目录路径。

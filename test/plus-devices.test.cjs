@@ -37,6 +37,34 @@ test('video backpressure drops incomplete GOPs and restores configuration with t
   assert.equal(recovered.reset, true)
   assert.ok(recovered.configuration)
 })
+
+test('once observed, duplicate identities cannot regain local preferences when the other phone leaves or after restart', async () => {
+  const settings = new Map()
+  let conflict = false
+  function launch() {
+    const devices = load('src/main/lib/devices/index.ts', {
+      electron: { app: {} }, 'share/main/lib/util': {},
+      '../hdc': harmonyDiscovery(),
+      './android': { discoverAndroid: async () => ({ targets: [
+        { key: 'android:phone', platform: 'android', ambiguousIdentity: conflict },
+        { key: 'android:other', platform: 'android' },
+      ] }) },
+      './ios-usbmux': { discoverIos: async () => Array(conflict ? 2 : 1).fill(null)
+        .map(() => ({ key: 'ios:0123456789abcdef', platform: 'ios' })) },
+      '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
+      '../../window/screencast': { listSessions: () => [] },
+    })
+    devices.initIdentityHistory(settings)
+    return async () => Array.from((await devices.getDevices()).targets, item => !!item.ambiguousIdentity)
+  }
+  const scan = launch()
+  assert.deepEqual(await scan(), [false, false, false])
+  conflict = true
+  assert.deepEqual(await scan(), [true, false, true, true])
+  conflict = false
+  assert.deepEqual(await scan(), [true, false, true])
+  assert.deepEqual(await launch()(), [true, false, true])
+})
 test('codec changes and native queue loss require another keyframe', () => {
   const gate = gateFixture()
   gate.push({ data: config, config: true, timestamp: 0 })

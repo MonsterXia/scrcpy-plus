@@ -5,7 +5,7 @@ import type { ITarget } from './types'
 // phone on the next connection. Scope every durable ID by platform.
 export function deviceId(device: ITarget, targets: ITarget[]) {
   const { key, platform, transport, connectionId } = device
-  if (!platform || !key || key.length > 256 || device.ambiguousIdentity || transport === 'receiver' ||
+  if (!platform || !key || key.length > 256 || device.ambiguousIdentity || device.transientIdentity || transport === 'receiver' ||
       transport === 'network' || targets.filter(item => item.key === key).length !== 1) return
   const raw = platform === 'harmony' ? key : key.slice(platform.length + 1)
   if (connectionId && connectionId !== raw) return

@@ -32,6 +32,7 @@ function load(cleanup = {}, windowAvailable = true) {
     getVersion: () => version,
   }
   const devices = {
+    initIdentityHistory() {},
     getCurrentDevice: () => undefined,
     init(stop, reconcile) {
       shutdown = stop
@@ -76,6 +77,7 @@ function load(cleanup = {}, windowAvailable = true) {
       events.push('create UUID')
       return instanceId
     } }),
+    './lib/store': () => ({ getMainStore: () => ({}) }),
     'share/common/log': () => name => {
       assert.equal(name, 'main')
       return {
