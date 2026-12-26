@@ -37,6 +37,8 @@ Preconditions:
 
 另运行 `npm run verify:desktop -- profiles`，在两台同名 Android 模拟设备上编辑别名和收藏，确认选中目标、自动化与概览选项，替换同型号设备并重启，再取消收藏和清空别名。核对独立配置的 `deviceProfiles`。
 
+另运行 `npm run verify:desktop -- groups`。使用同名模拟手机保存和重命名合并组合，核对本机仅写入名称、标识和布局。重启后保留组外窗口，核对已有、缺席、未授权与冲突成员，在重连时模拟单台启动失败。检查合并和独立布局范围提示、删除确认和会话保留。恢复逻辑用主进程实际实现，设备清单、窗口与布局调用使用模拟。
+
 ## Gotchas
 
 - 设备有相同操作按钮，用设备键限定行。启动后从 `data-session-row` 定位，停止后回到 `data-device-row`。

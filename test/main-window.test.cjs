@@ -5,14 +5,14 @@ const { test } = require('node:test')
 const { setup, load } = require('./helpers/workspace-renderer.cjs')
 setup()
 
-test('workspace routes both mirror backends and keeps its process bindings across window destruction', () => {
+test('workspace routes both mirror backends and keeps its process bindings across window destruction', async () => {
   const ipc = new Map()
   const store = Object.assign(new EventEmitter(), { get: () => ({ key: 'stored' }) })
   const app = Object.assign(new EventEmitter(), { quit() { app.emit('before-quit') } })
   const area = { x: -1000, y: 0, width: 1000, height: 800 }
   const starts = [], arrangements = [], windows = []
   const native = { list: () => ['a'], getWindows: () => ['android'], getSources: () => ['native source'] }
-  const capture = { hasWindows: () => false, getWindows: () => ['harmony'], getSources: () => ['capture source'] }
+  const capture = { listSessions: () => [], hasWindows: () => false, getWindows: () => ['harmony'], getSources: () => ['capture source'] }
   let headerHook
   const updateQuit = load('src/main/lib/updateQuit.ts')
   let recoveringFromUpdate = false
@@ -24,12 +24,15 @@ test('workspace routes both mirror backends and keeps its process bindings acros
     electron: { app, screen: { getDisplayMatching: () => ({ workArea: area }) },
       session: { defaultSession: { webRequest: { onBeforeSendHeaders: (filter, fn) => { headerHook = { filter, fn } } } } } },
     '../lib/store': { getMainStore: () => store, getSettingsStore: () => new EventEmitter() },
-    '../lib/devices': { mirrorSessions: native, startSelected: key => starts.push(key) },
+    '../lib/devices': {
+      mirrorSessions: native, startSelected: key => starts.push(key),
+      getCurrentDevice: key => ({ key, platform: 'android', transport: 'usb', state: 'ready' }),
+    },
     './screencast': capture,
     './arrangeMirrors': { arrangeMirrors: (...args) => arrangements.push(args) },
     './mergedMirrors': { showMergedMirrors: provider => provider() },
     './mirrorLayout': { getMirrorLayout: provider => provider(), focusMirror: (key, provider) => [key, ...provider()],
-      applyMirrorLayout: (request, provider, area) => arrangements.push([request, provider(), area]) },
+      applyMirrorLayout: (request, provider, area) => arrangements.push([request, provider(), area, provider]) },
     'share/main/lib/util': { handleEvent(key, fn) { assert.ok(!ipc.has(key)); ipc.set(key, fn) } },
     'share/main/lib/window': { create() {
       const win = Object.assign(new EventEmitter(), {
@@ -57,6 +60,21 @@ test('workspace routes both mirror backends and keeps its process bindings acros
   assert.deepEqual(Array.from(ipc.get('focusMirror')('k')), ['k', 'capture source', 'native source'])
   ipc.get('applyMirrorLayout')({ layout: 'merged' })
   assert.equal(arrangements[1][2], area)
+  const existing = { id: 'window-1', deviceKey: 'android:a', platform: 'android', state: 'running' }
+  const claimed = []
+  const source = { deviceKey: existing.deviceKey, window: { id: 1 }, claimGui: () => claimed.push('a') }
+  native.list = () => [existing]
+  native.getSources = () => [source, { deviceKey: 'android:b', window: { id: 2 }, claimGui: () => claimed.push('b') }]
+  const result = await ipc.get('restoreMirrorGroup')({
+    layout: 'merged', members: [{ id: 'android/android:a', sessionId: existing.id }],
+  })
+  assert.equal(result.failed.length, 0)
+  assert.deepEqual(starts, ['requested', 'stored'])
+  assert.deepEqual(Array.from(arrangements[2][0].deviceKeys), ['android:a'])
+  assert.deepEqual(claimed, ['a'], 'only selected windows survive the last automation lease')
+  assert.deepEqual(Array.from(arrangements[2][3]()), [source])
+  native.getSources = () => [{ deviceKey: existing.deviceKey, window: { id: 4 } }]
+  assert.deepEqual(Array.from(arrangements[2][3]()), [], 'do not absorb later windows with the same key')
   let prevented = 0
   const event = { preventDefault() { prevented++ } }
   windows[0].emit('close', event)

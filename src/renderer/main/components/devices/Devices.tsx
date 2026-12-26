@@ -7,6 +7,7 @@ import Style from './Devices.module.scss'
 import { DeviceGuidance, DeviceHint } from './DeviceGuidance'
 import DeviceIcon from './DeviceIcon'
 import Diagnostics from './Diagnostics'
+import DeviceGroups from './DeviceGroups'
 import { deviceLabels, loadProfiles, type Profile } from './deviceProfiles'
 import ProfileEditor from './ProfileEditor'
 import AutomationPanel from './AutomationPanel'
@@ -186,6 +187,7 @@ export default observer(function Devices() {
         <h2 id="available-devices-heading">{t('plusAvailableDevices')}<span className={Style.count}>{selectable.length}</span></h2>
         <div className={Style.rowActions}>
           <span data-device-counts className={Style.count}>{t('plusDeviceCounts', { found: discovered.length, running: running.size })}</span>
+          {activePanel && <DeviceGroups sessions={sessions} selection={selection} busy={!!busy} run={run} />}
           <Diagnostics targets={store.targets} sessions={sessions} active={activePanel} />
         </div>
       </div>

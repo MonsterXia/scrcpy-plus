@@ -3,9 +3,9 @@ const assert = require('node:assert/strict')
 const phones = ['one', 'two', 'other'].map(id => ({
   key: 'android:' + id, connectionId: id, platform: 'android', name: 'Twins', transport: 'usb', state: 'ready',
 }))
-function controls({ page, app, act, capture }) {
+function controls({ page, app, act, capture }, inventory = phones) {
   const panel = page.locator('#panel-devices[aria-hidden="false"]')
-  const row = index => panel.locator('[data-device-row="' + phones[index].key + '"]')
+  const row = index => panel.locator('[data-device-row="' + inventory[index].key + '"]')
   const refresh = async devices => {
     await app.evaluate((_, next) => globalThis.mirrorInventory.splice(0, Infinity, ...next), devices)
     await act(panel.locator('[data-action="refresh-devices"]'))
@@ -14,7 +14,7 @@ function controls({ page, app, act, capture }) {
   }
   let checkedEditor = false
   const edit = async (index, alias, favorite, active = false) => {
-    const source = active ? panel.locator('[data-session-row="' + phones[index].key + '"]') : row(index)
+    const source = active ? panel.locator('[data-session-row="' + inventory[index].key + '"]') : row(index)
     const button = source.locator('[data-action="edit-profile"]')
     await act(button)
     const dialog = page.getByRole('dialog')
@@ -46,6 +46,7 @@ function controls({ page, app, act, capture }) {
   }
   return { panel, row, refresh, edit, language }
 }
+exports.controls = controls
 
 exports.drive = async context => {
   const { panel, row, refresh, edit, language } = controls(context)
