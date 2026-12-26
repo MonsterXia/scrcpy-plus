@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from 'react'
-import type { FailureImage } from 'common/automation/desktopWorkflow'
+import type { FailureImage, WorkflowRunInfo } from 'common/automation/desktopWorkflow'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { StepReport, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
@@ -82,18 +82,23 @@ export const WorkflowResults = observer(function WorkflowResults({
   report,
   steps,
   images,
+  runInfo,
   name,
 }: {
   report: WorkflowReport
   steps: WorkflowStep[]
   images?: FailureImage[]
+  runInfo?: WorkflowRunInfo
   name: (device: string) => string
 }) {
   const [copied, setCopied] = useState<boolean>()
   const labels = actionNames()
   const checks = steps.some(isAssertion)
   const rows = report.results.map((row) => ({ row, verdict: workflowVerdict(row, steps) } as const))
-  const copy = async () => setCopied(await copyText(JSON.stringify(report, null, 2)))
+  const copy = async () => {
+    const data = { ...report, runId: runInfo?.id, retryOf: runInfo?.retryOf }
+    setCopied(await copyText(JSON.stringify(data, null, 2)))
+  }
   return (
     <section className={Style.results} data-flow="report">
       <div className={Style.bar}>
@@ -114,6 +119,13 @@ export const WorkflowResults = observer(function WorkflowResults({
           {t('flowExport')}
         </button>
       </div>
+      {runInfo && (
+        <p>
+          {runInfo.retryOf !== undefined
+            ? t('flowRetryResult', { id: runInfo.id, original: runInfo.retryOf })
+            : t('flowRunId', { id: runInfo.id })}
+        </p>
+      )}
       {copied !== undefined && <p role="status">{t(copied ? 'flowReportCopied' : 'flowCopyFailed')}</p>}
       {rows.map(({ row, verdict }) => (
         <details

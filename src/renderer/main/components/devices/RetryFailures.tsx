@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+import { useEffect, useState } from 'react'
+import { observer } from 'mobx-react-lite'
+import { t } from 'common/util'
+import type { ITarget } from 'common/types'
+import type { WorkflowRunInfo } from 'common/automation/desktopWorkflow'
+import type { WorkflowReport } from 'common/automation/workflow'
+import { workflowIdentity } from 'common/automation/workflowRetry'
+import { reason } from './WorkflowResults'
+import Style from './AutomationPanel.module.scss'
+
+interface Props {
+  report: WorkflowReport
+  runInfo: WorkflowRunInfo
+  targets: ITarget[]
+  name: (device: string) => string
+  bindingsReady: boolean
+  values: Record<string, string>
+  retry: (selected: string[]) => void
+}
+
+export const RetryFailures = observer(function RetryFailures({
+  report,
+  runInfo,
+  targets,
+  name,
+  bindingsReady,
+  values,
+  retry,
+}: Props) {
+  const [selected, setSelected] = useState<string[]>([])
+  const [confirmed, setConfirmed] = useState(false)
+  const failed = report.results.filter((row) => !row.passed)
+  const eligible = runInfo.eligible.filter(
+    ({ device, identity }) => workflowIdentity(targets, device) === identity,
+  )
+  const keys = eligible.map(({ device }) => device)
+  const scope = JSON.stringify(keys)
+  useEffect(() => {
+    setSelected([])
+    setConfirmed(false)
+  }, [scope])
+  useEffect(() => setConfirmed(false), [values])
+  const chosen = selected.filter((device) => keys.includes(device))
+  return (
+    <fieldset className={Style.retry}>
+      <h3>{t('flowRetryTitle')}</h3>
+      {eligible.length < failed.length && <p>{t('flowRetryExcluded')}</p>}
+      {eligible.length > 0 && (
+        <>
+          <p>{t('flowRetryHint')}</p>
+          {eligible.map(({ device }) => {
+            const failure = failed.find((row) => row.device === device)!.steps.find((step) => !step.ok)!
+            return (
+              <label key={device}>
+                <input
+                  type="checkbox"
+                  data-retry-device={device}
+                  checked={chosen.includes(device)}
+                  onChange={(e) => {
+                    setConfirmed(false)
+                    setSelected(
+                      e.currentTarget.checked ? [...chosen, device] : chosen.filter((d) => d !== device),
+                    )
+                  }}
+                />
+                {t('flowRetryDevice', { device: name(device), step: failure.index, reason: reason(failure) })}
+              </label>
+            )
+          })}
+          {!bindingsReady && <p>{t('flowRetryVariables')}</p>}
+          <label>
+            <input
+              type="checkbox"
+              data-flow="confirm-retry"
+              checked={confirmed}
+              disabled={!chosen.length || !bindingsReady}
+              onChange={(e) => setConfirmed(e.currentTarget.checked)}
+            />
+            {t('flowRetryConfirmed')}
+          </label>
+          <button
+            type="button"
+            data-action="flow-retry"
+            disabled={!chosen.length || !bindingsReady || !confirmed}
+            onClick={() => retry(chosen)}
+          >
+            {t('flowRetrySelected', { count: chosen.length })}
+          </button>
+        </>
+      )}
+    </fieldset>
+  )
+})
