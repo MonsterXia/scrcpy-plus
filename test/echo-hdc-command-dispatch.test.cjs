@@ -104,7 +104,7 @@ async function fixture(t, pause) {
   const retireHilog = load(hdc + 'hilogSessions.ts', imports).registerHilogSessions(facade)
 
   return {
-    commands, connections, handlers, reached: reached.promise, resume: resume.resolve,
+    matchesHilog: retireHilog.matches, commands, connections, handlers, reached: reached.promise, resume: resume.resolve,
     scope: () => ({ connectionGeneration: base.bindHdcRoute(KEY).generation }),
     retire(replaceService = false) {
       if (replaceService) {
@@ -169,7 +169,12 @@ for (const [pause, expected] of [
     assert.match(error?.message ?? '', /HDC (HiLog connection|device lifetime) changed/)
 
     const id = await open(KEY)
+    const generation = f.scope().connectionGeneration
+    assert.equal(f.matchesHilog(id, KEY, generation), true)
+    assert.equal(f.matchesHilog(id, KEY, generation + 1), false)
+    assert.equal(f.matchesHilog(id, 'other', generation), false)
     await f.handlers.get('closeHilog')(id)
+    assert.equal(f.matchesHilog(id, KEY, generation), false)
     await f.connections.at(-1).closed
     assert.deepEqual(f.commands, [...expected, READY, followLog])
   })

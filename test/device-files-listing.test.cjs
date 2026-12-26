@@ -85,7 +85,7 @@ test('partial directory listings get a specific desktop error and preserve the a
   await assert.rejects(listShellDirectory({ path: '/sdcard' }, shell), { code: 'UNAVAILABLE' })
 })
 
-async function renderFileBrowser(t, store, entries = []) {
+async function renderFileBrowser(t, store, entries = [], overrides = {}) {
   const createRoot = setup()
   const calls = []
   const DeviceFiles = load('src/renderer/main/components/files/DeviceFiles.tsx', {
@@ -102,6 +102,7 @@ async function renderFileBrowser(t, store, entries = []) {
     async listDeviceFileRecoveries() { return [] },
     async dismissDeviceFileRecovery() {},
     on() { return () => {} },
+    ...overrides,
   } }).default
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
@@ -159,6 +160,57 @@ test('unsupported names are displayed without actionable controls', async t => {
     assert.match(row.textContent, /deviceFilesUnsupportedName/)
   }
   assert.equal(calls.length, 1)
+})
+
+test('multiple regular files share a confirmation, progress and results while destructive actions stay single-file', async t => {
+  const target = { key: 'android:one', name: 'Phone', platform: 'android', state: 'ready' }
+  const store = observable({ panel: 'files', ready: true, overviewTarget: target, target })
+  const entries = ['first', 'second'].map(name => ({ name, kind: 'file', isDirectory: false }))
+  const events = new Map()
+  const transfer = Promise.withResolvers()
+  const confirmed = []
+  const cancelled = []
+  let queue
+  const batch = {
+    deviceKey: target.key, deviceLabel: 'Phone', path: '/sdcard', direction: 'download',
+    items: entries.map(({ name }) => ({ name, local: '/local/' + name, status: 'queued' })),
+  }
+  const { host } = await renderFileBrowser(t, store, entries, {
+    on(channel, fn) { events.set(channel, fn); return () => events.delete(channel) },
+    async runDeviceFiles(key, request, id) {
+      if (request.op === 'list') return { status: 'listed', entries }
+      queue = { key, id, request }
+      events.get('deviceFileBatch')(id, { stage: 'confirm', batch })
+      return transfer.promise
+    },
+    async confirmDeviceFileBatch(id) { confirmed.push(id) },
+    async cancelDeviceFiles(id) { cancelled.push(id) },
+  })
+  const click = element => React.act(async () => element.click())
+  const button = key => [...host.querySelectorAll('button')].find(element => element.textContent === key)
+  await click(host.querySelector('input[aria-label=first]'))
+  await click(host.querySelector('input[aria-label=second]'))
+  assert.equal(button('deviceFilesRename').disabled, true)
+  assert.equal(button('delete').disabled, true)
+  await click(button('deviceFilesDownload'))
+  assert.equal(queue.request.op, 'batchDownload')
+  assert.deepEqual(Array.from(queue.request.names), ['first', 'second'])
+  assert.match(host.querySelector('dialog').textContent, /Phone.*android:one.*\/sdcard.*\/local\/first.*\/local\/second/)
+  assert.deepEqual(confirmed, [])
+  await click(button('fileQueueStart'))
+  assert.deepEqual(confirmed, [queue.id])
+  await React.act(async () => events.get('deviceFileBatch')(queue.id, {
+    stage: 'progress', index: 0, item: { ...batch.items[0], status: 'committing' },
+  }))
+  await click(button('fileQueueStopAfter'))
+  assert.deepEqual(cancelled, [queue.id])
+  await React.act(async () => transfer.resolve({ status: 'batch', batch: { ...batch, items: [
+    { ...batch.items[0], status: 'done' }, { ...batch.items[1], status: 'skipped', error: 'cancelled' },
+  ] } }))
+  assert.equal(host.querySelectorAll('[data-file-status=done]').length, 1)
+  assert.match(host.querySelector('[data-file-status=skipped]').textContent, /fileQueueCancelled/)
+  await click(button('fileQueueDismiss'))
+  assert.equal(host.querySelectorAll('details').length, 0)
 })
 
 test('path-bearing errors remain recoverable after device changes and after leaving desktop Files', async t => {

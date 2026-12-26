@@ -3,7 +3,7 @@ import { StringDecoder } from 'node:string_decoder'
 import type { Adb, AdbNoneProtocolProcess } from '@yume-chan/adb'
 import log from 'share/common/log'
 import { sendTo } from 'share/main/lib/window'
-import { acquireAndroidAdb } from './android'
+import { acquireAndroidAdb, type AndroidMirror } from './android'
 
 type ShellProcess = Awaited<ReturnType<Adb['subprocess']['noneProtocol']['pty']>>
 type StreamProcess = Pick<AdbNoneProtocolProcess, 'kill' | 'output'> & {
@@ -77,6 +77,7 @@ class AndroidStream {
     private kind: 'shell' | 'logcat',
     private process: StreamProcess,
     private release: () => Promise<void>,
+    readonly log?: { key: string; adb: Adb },
   ) {
     this.id = 'android:' + kind + ':' + randomUUID()
     this.reader = process.output.getReader()
@@ -176,7 +177,7 @@ async function openStream(key: string, kind: 'shell' | 'logcat', signal: AbortSi
         throw signal.reason
       }
       signal.removeEventListener('abort', cancel!)
-      const session = new AndroidStream(kind, child, release)
+      const session = new AndroidStream(kind, child, release, kind === 'logcat' ? { key, adb } : undefined)
       sessions.set(session.id, session)
       return session.id
     })])
@@ -198,6 +199,11 @@ function open(key: string, kind: 'shell' | 'logcat') {
 export function androidCreateShell(key: string) {
   return open(key, 'shell')
 }
+export function matchesLogcat(id: string, key: string, mirror: AndroidMirror) {
+  const log = sessions.get(id)?.log
+  return !!log && log.key === key && mirror.ownsLogConnection(log.adb)
+}
+
 export function androidOpenHilog(key: string) {
   return open(key, 'logcat')
 }

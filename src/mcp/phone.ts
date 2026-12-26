@@ -34,6 +34,14 @@ interface Observation {
   layout?: PhoneLayout
   elements: PhoneElement[]
 }
+// Older services can reject apps.top or the withDisplay parameter during
+// request validation, before they reach the operation handler.
+function resourceReadFailure(error: unknown): never {
+  if (error instanceof AutomationFault && error.code === 'INVALID_ARGUMENT')
+    throw new AutomationFault('UNSUPPORTED', 'Android resource taps require foreground app and display reads')
+  throw error
+}
+
 function observeAgain(): never {
   throw new AutomationFault(
     'INVALID_ARGUMENT',
@@ -217,7 +225,12 @@ export class PhoneController {
         case 'type': {
           // Sample a fresh frame after any delay. Never persist a transient ID or
           // reuse an earlier run's dimensions, frame or target.
-          await this.observe(lease, { image: false }, c)
+          let layout: PhoneLayout | undefined
+          if ('resourceId' in step) {
+            await this.requireResourceApp(lease, step.resourceId, c)
+            layout = await this.layout(lease, c, step.resourceId)
+          }
+          await this.observe(lease, { image: false }, c, undefined, layout)
           const previous: Observation = this.latest!
           this.latest = undefined
           if (step.action === 'type') p.text = variables[step.variable]
@@ -252,10 +265,27 @@ export class PhoneController {
     })
   }
 
-  private async layout(lease: PhoneLease, c: AutomationContext) {
-    const data = await this.call('layout.dump', { device: lease.device, withDisplay: true }, c)
+  private async requireResourceApp(lease: PhoneLease, id: string, c: AutomationContext) {
+    if (lease.platform !== 'android')
+      throw new AutomationFault('UNSUPPORTED', 'Resource ID taps require Android')
+    const top = await this.call('apps.top', { device: lease.device }, c).catch(resourceReadFailure)
+    if (!isRecord(top) || !top.name || top.name !== id.split(':')[0])
+      throw new StepFailure('ASSERTION_FAILED', 'Unexpected foreground app for Android resource')
+  }
+
+  private async layout(lease: PhoneLease, c: AutomationContext, resourceId?: string) {
+    const read = this.call('layout.dump', { device: lease.device, withDisplay: true }, c)
+    const data = await (resourceId ? read.catch(resourceReadFailure) : read)
+    if (
+      resourceId &&
+      isRecord(data) &&
+      isRecord(data.artifact) &&
+      data.artifact.width === undefined &&
+      data.artifact.height === undefined
+    )
+      throw new AutomationFault('UNSUPPORTED', 'Android resource taps require layout display metadata')
     try {
-      return phoneLayout(lease.platform, data)
+      return phoneLayout(lease.platform, data, resourceId)
     } catch {
       throw new AutomationFault(
         'UNAVAILABLE',
@@ -388,8 +418,15 @@ export class PhoneController {
         if (p.id !== undefined) {
           const target = previous.elements.find((item) => item.id === p.id)
           if (!target || !previous.layout) observeAgain()
-          const current = await this.layout(lease, c)
+          const current = await this.layout(lease, c, p.resourceId)
           if (!layoutMatches(previous.layout, current)) observeAgain()
+          if (p.resourceId) {
+            // The visible control list is bounded and coalesces identical
+            // bounds. Compare the full trees before dispatching a resource tap.
+            if (!current.android || current.android.fingerprint !== previous.layout.android?.fingerprint)
+              observeAgain()
+            await this.requireResourceApp(lease, p.resourceId, c)
+          }
           const [l, t, r, b] = target.bounds
           x = Math.floor((l + r) / 2)
           y = Math.floor((t + b) / 2)

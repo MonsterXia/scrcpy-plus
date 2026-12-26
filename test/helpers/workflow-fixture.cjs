@@ -30,6 +30,7 @@ module.exports = function fixture(keys, simulate, readCheckpoint) {
   })
   return {
     calls, devices,
+    handle: (request, save) => desktop.handle(request, save),
     run: (steps, options) => desktop.handle({
       command: 'run', devices: keys, script: { version: 1, steps }, parallelism: 2, ...options,
     }),

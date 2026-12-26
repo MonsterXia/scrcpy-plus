@@ -78,6 +78,7 @@ test('Android mirror toolbar sends device keys only while connected', async t =>
   await act(async () => toggle.click())
   const buttons = Array.from(panel.querySelectorAll('button[aria-label]'))
   const report = buttons.pop()
+  assert.equal(buttons.pop().getAttribute('aria-label'), 'reportStart')
   assert.equal(report.getAttribute('aria-label'), 'reportTitle')
   assert.equal(report.disabled, false)
   assert.deepEqual(buttons.map(b => b.getAttribute('aria-label')), ['back', 'home', 'volumeUp', 'volumeDown'])

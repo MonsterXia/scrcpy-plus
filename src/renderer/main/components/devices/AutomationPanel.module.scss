@@ -310,6 +310,45 @@
     }
   }
 }
+.preview {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  user-select: text;
+  h3 {
+    flex-wrap: wrap;
+  }
+  section {
+    border-top: 1px solid var(--workspace-line);
+    padding-block: 12px;
+  }
+  section > div {
+    display: flex;
+    flex-wrap: wrap;
+    padding-block: 6px;
+    gap: 8px;
+    span:first-child { flex: 1 1 130px; }
+    span + span { flex: 2 1 160px; }
+  }
+}
+.example {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  label {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  input[type='text'] {
+    flex: 1 1 160px;
+  }
+  input[type='checkbox'] {
+    margin: 0;
+    accent-color: var(--workspace-accent);
+  }
+}
 .panel fieldset.retry {
   display: grid;
   gap: 10px;

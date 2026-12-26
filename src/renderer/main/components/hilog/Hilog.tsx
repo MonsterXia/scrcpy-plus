@@ -40,6 +40,35 @@ export default observer(function Hilog() {
   // The child applies its filters in a layout effect before the parent reads them.
   useLayoutEffect(() => { setMatched(!!viewer.current?.hasMatches()) }, [filter])
   const stream = useLogStream(device, paused, active, { clear, append })
+  useLayoutEffect(() => main.on('requestReportLogs', (request: string, key: string) => {
+    const reply = (data: Parameters<typeof main.replyReportLogs>[1]) => {
+      void main.replyReportLogs(request, data).catch(() => {})
+    }
+    if (key !== device || store.target?.key !== device || !stream.id || stream.phase !== 'ready' || !viewer.current) {
+      reply('unavailable')
+      return
+    }
+    const rows: { text: string; time: number }[] = []
+    let length = 0
+    for (const row of viewer.current.snapshot('filtered')) {
+      const text = formatLog(row)
+      const time = new Date(row.date).getTime()
+      length += text.length + 1
+      if (!Number.isFinite(time) || length > 2 * 1024 * 1024) {
+        reply('tooLarge')
+        return
+      }
+      rows.push({ text, time })
+    }
+    const conditions = [
+      [t('hilogPriority'), priorities[(filter.priority ?? 2) - 2]],
+      [t(android ? 'androidLogPid' : 'bundleName'), filter.package],
+      [t('tag'), filter.tag],
+      [t('hilogSearchMessage'), filter.message],
+    ].filter(([, value]) => value?.trim()).map(([name, value]) => name + ' · ' + value).join(' / ')
+    reply({ stream: stream.id, rows, conditions })
+  }))
+
   function save(scope: 'filtered' | 'all') {
     if (!device || store.target?.key !== device || store.panel !== 'hilog') return
     const rows = viewer.current?.snapshot(scope)

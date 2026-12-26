@@ -5,7 +5,7 @@ import { registerHarmonyToolHandler, type ToolDocument } from './toolDocument'
 import type { DeviceClient } from './serverPort'
 
 type Entry = { pid: number; bundleName?: string }
-type Session = { key: string; owner: ToolDocument; setPaused(paused: boolean): void; close(): void; retire(): void }
+type Session = { key: string; owner: ToolDocument; matches(generation: number): boolean; setPaused(paused: boolean): void; close(): void; retire(): void }
 type Attribution = { waiting?: Entry[]; timer?: ReturnType<typeof setTimeout>; task?: Promise<void> }
 const attributionBudget = 150
 const attributionLimit = 128
@@ -119,6 +119,7 @@ export function registerHilogSessions(client: DeviceClient) {
     sessions.set(id, {
       key,
       owner,
+      matches: generation => generation === route.generation && !signal.aborted && lifetime.isCurrent(),
       setPaused(paused) {
         if (stillCurrent()) {
           active = paused ? undefined : active ?? Symbol()
@@ -146,11 +147,17 @@ export function registerHilogSessions(client: DeviceClient) {
     if (session?.owner === owner) session.close()
   })
 
-  return (key?: string) => {
+  function invalidate(key?: string) {
     // Invalidate pending opens and reads as well as active readers.
     invalidatePidNames(key)
     for (const session of sessions.values()) {
       if (key === undefined || session.key === key) session.retire()
     }
   }
+  return Object.assign(invalidate, {
+    matches(id: string, key: string, generation: number) {
+      const session = sessions.get(id)
+      return session?.key === key && session.matches(generation)
+    },
+  })
 }

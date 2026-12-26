@@ -872,6 +872,32 @@ test('hilog message search combines literal text with metadata for retained and 
   assert.equal(f.opens.length, 1)
 })
 
+test('a hidden device log panel replies with frozen, complete matches for the current device only', async t => {
+  const replies = []
+  const f = await logFixture(t, { replyReportLogs: async (_, data) => replies.push(data) })
+  await act(async () => f.opens[0].resolve('log'))
+  const emit = message => f.listeners.get('hilogEntry')('log', {
+    date: new Date(1000), pid: 1, tid: 2, level: 5, tag: 'Net', message,
+  })
+  await act(async () => { emit('one\n stack'); emit('unrelated') })
+  await setLogFilter(f.host, 'hilogSearchMessage', 'stack')
+  await act(async () => runInAction(() => { f.store.panel = 'devices' }))
+  f.listeners.get('requestReportLogs')('request', 'B')
+  assert.equal(replies.pop(), 'unavailable')
+  f.listeners.get('requestReportLogs')('request', 'A')
+  const frozen = replies.pop()
+  assert.equal(frozen.stream, 'log')
+  assert.match(frozen.conditions, /stack/)
+  assert.equal(frozen.rows[0].time, 1000)
+  assert.match(frozen.rows[0].text, /one\n stack$/)
+  await act(async () => runInAction(() => { f.store.panel = 'hilog' }))
+  await act(async () => emit('another stack'))
+  assert.equal(frozen.rows.length, 1)
+  await act(async () => button(f.host, 'clear').click())
+  f.listeners.get('requestReportLogs')('request', 'A')
+  assert.equal(replies.pop().rows.length, 0)
+})
+
 test('hilog filtering exposes no results while Save still exports hidden records', async (t) => {
   const f = await logFixture(t)
   await act(async () => f.opens[0].resolve('log'))

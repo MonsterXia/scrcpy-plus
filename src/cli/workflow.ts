@@ -31,6 +31,7 @@ export function workflowHelp() {
     '  [--junit <new-file.xml>] [--json]',
     'JUnit writes one anonymized test case per device to a new file in an existing directory.',
     'Use a version 1 recording. Validate works offline. Run requires a running desktop service.',
+    'Tap by exact label, screen fractions or full Android resourceId (com.example.app:id/confirm).',
     'Read variables as a JSON object from stdin. Never place sensitive values in command-line arguments.',
     'Exit 0 if all devices pass, 1 for a failed run or report write, 2 for invalid arguments, 130 for cancellation.',
     '',

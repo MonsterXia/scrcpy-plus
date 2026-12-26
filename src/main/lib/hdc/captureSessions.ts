@@ -327,6 +327,12 @@ function sender(event: IpcMainInvokeEvent) {
   return owner
 }
 
+export function captureInputTarget(event: IpcMainInvokeEvent) {
+  const target = sender(event).getTarget()
+  if (!target) throw Error('No active capture target')
+  return target
+}
+
 function current(session: Session, generation: number) {
   return (
     !session.route.signal.aborted &&
@@ -388,7 +394,7 @@ function enqueueInput<T>(session: Session, operation: (connectKey: string, signa
 }
 
 export function withCaptureTouch(event: IpcMainInvokeEvent, key: string,
-  type: 'touchDown' | 'touchMove' | 'touchUp', x: number, y: number) {
+  type: 'touchDown' | 'touchMove' | 'touchUp', x: number, y: number, confirmed?: () => void) {
   const owner = sender(event)
   const session = [...owner.sessions].find(session => session.connectKey === key)
   if (!session) throw new Error('Touch requires an active capture session')
@@ -399,6 +405,7 @@ export function withCaptureTouch(event: IpcMainInvokeEvent, key: string,
       if (type === 'touchDown' || lease.touch) lease.touch = { x, y }
     })
     if (type === 'touchUp') lease.touch = undefined
+    confirmed?.()
   }, type === 'touchUp', type === 'touchDown' ? 'down' : type === 'touchMove' ? 'move' : 'up')
 }
 

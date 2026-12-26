@@ -15,7 +15,9 @@ import { maxDevices, maxParallel, maxSteps, variableNames } from 'common/automat
 import { isAssertion } from 'common/automation/workflowVerdict'
 import type { Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
 import { CheckpointResults } from './CheckpointResults'
-import { actionNames, WorkflowSteps } from './WorkflowSteps'
+import { actionNames } from 'common/automation/workflowLabels'
+import { WorkflowSteps } from './WorkflowSteps'
+import { WorkflowExample } from './WorkflowExample'
 import { WorkflowJson, WorkflowLibrary } from './WorkflowLibrary'
 import { WorkflowResults } from './WorkflowResults'
 import { RetryFailures } from './RetryFailures'
@@ -62,7 +64,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   // and undo but cannot transfer to an imported or replaced step.
   const suggestions = useRef(new WeakMap<WorkflowStep, { label: string; role: string }>())
   const [undo, setUndo] = useState<WorkflowStep[]>()
-  const [panel, setPanel] = useState<'json' | 'library'>()
+  const [panel, setPanel] = useState<'json' | 'library' | 'example'>()
   const [values, setValues] = useState<Record<string, string>>({})
   const [parallelism, setParallelism] = useState(maxParallel)
   const [recording, setRecording] = useState<RecordingStatus>()
@@ -398,6 +400,15 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           )}
           <button
             type="button"
+            data-action="flow-example"
+            disabled={editing || panel === 'library'}
+            aria-haspopup="dialog"
+            onClick={() => setPanel('example')}
+          >
+            {t('flowExample')}
+          </button>
+          <button
+            type="button"
             data-action="flow-library"
             disabled={editing}
             aria-pressed={panel === 'library'}
@@ -414,6 +425,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             {t('flowRaw')}
           </button>
         </div>
+        {panel === 'example' && (
+          <WorkflowExample steps={steps} load={change} close={() => setPanel(undefined)} />
+        )}
         {panel === 'library' && <WorkflowLibrary script={script} change={change} />}
         {!editing && !!steps.length && !steps.some(isAssertion) && (
           <p data-flow="unverified">{t('flowNoAssertions')}</p>

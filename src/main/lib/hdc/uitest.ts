@@ -1,4 +1,5 @@
 import { mirrorRecording } from '../../automation/mirrorRecording'
+import { reportActions } from '../../automation/reportActions'
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
 import { checkContext } from '../../../common/automation/protocol'
 import { toHierarchyXml } from './layoutXml'
@@ -8,7 +9,7 @@ import type { IpcGetDisplaySize } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
 import { UiTestDriverPool } from './uitestDriverPool'
 import { deviceEvents } from '../hdc'
-import { gateCaptureInput, initCaptureIpc, prepareCapture, retireCaptureSessions, withCaptureInput, withCaptureTouch } from './captureSessions'
+import { captureInputTarget, gateCaptureInput, initCaptureIpc, prepareCapture, retireCaptureSessions, withCaptureInput, withCaptureTouch } from './captureSessions'
 import { sendScreencastInput, sendScreencastSystemKey, validateScreencastInput } from './screencastInput'
 import { bindHdcRoute } from './base'
 export { cancelCapturePreparation, shutdownCaptures } from './captureSessions'
@@ -66,13 +67,13 @@ export const getDisplaySize: IpcGetDisplaySize = async connectKey => {
 }
 
 export function captureInputEndpoint() { return { host: client.options.host, port: client.options.port } }
-export function inputSystemKey(key: string, code: number, generation?: number) {
+export function inputSystemKey(key: string, code: number, generation?: number, confirmed?: () => void) {
   const endpoint = client.options
   const route = generation === undefined ? undefined : bindHdcRoute(key, generation)
   return gateCaptureInput(key, undefined, () => {
     route?.assertCurrent()
     return mirrorRecording.observe(key, () => sendScreencastSystemKey(key, code, route?.endpoint ?? endpoint, route?.signal),
-      (capture, time) => capture.harmonyInput(code, time))
+      (capture, time) => capture.harmonyInput(code, time)).then(() => confirmed?.())
   })
 }
 
@@ -93,20 +94,27 @@ export function init(c: DeviceClient) {
   handleEvent('dumpWindowHierarchy', dumpWindowHierarchy)
   handleEvent('getDisplaySize', getDisplaySize)
   initCaptureIpc(key => drivers.current().bindTarget(key))
+  ipcMain.handle('screencastKey', (event, code: number) => {
+    const target = captureInputTarget(event)
+    return inputSystemKey(target.key, code, target.connectionGeneration, reportActions.harmonyKey(event.sender, code))
+  })
   for (const channel of ['touchDown', 'touchMove', 'touchUp'] as const) {
     ipcMain.handle(channel, (event, key, x, y, display) => {
       if (![x, y].every(value => Number.isInteger(value) && value >= 0 && value <= 16384)) {
         throw new Error('Invalid touch coordinates')
       }
-      return mirrorRecording.observe(key, () => withCaptureTouch(event, key, channel, x, y),
+      const phase = display === 'cancel' ? 'cancel' : channel === 'touchDown' ? 'down' : channel === 'touchUp' ? 'up' : 'move'
+      const confirmed = reportActions.touch(event.sender, phase, (x + .5) / display?.width, (y + .5) / display?.height)
+      return mirrorRecording.observe(key, () => withCaptureTouch(event, key, channel, x, y, confirmed),
         (capture, time, layout) => capture.harmonyTouch(channel, x, y, time, display, layout))
     })
   }
   // Input contents must not be recorded by the generic handleEvent logger.
   ipcMain.handle('screencastInput', (event, id, action) => {
     validateScreencastInput(action)
+    const confirmed = reportActions.harmonyInput(event.sender, action)
     return withCaptureInput(event, id, (key, signal) =>
       mirrorRecording.observe(key, () => sendScreencastInput(key, action, client.options, signal),
-        (capture, time) => capture.harmonyInput(action, time), action.type === 'text' ? action.text : undefined))
+        (capture, time) => capture.harmonyInput(action, time), action.type === 'text' ? action.text : undefined).then(() => confirmed?.()))
   })
 }

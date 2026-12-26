@@ -6,7 +6,7 @@ import type { ITarget } from 'common/types'
 import type { WorkflowRunInfo } from 'common/automation/desktopWorkflow'
 import type { WorkflowReport } from 'common/automation/workflow'
 import { workflowIdentity } from 'common/automation/workflowRetry'
-import { reason } from './WorkflowResults'
+import { reason } from 'common/automation/workflowLabels'
 import Style from './AutomationPanel.module.scss'
 
 interface Props {

@@ -12,7 +12,7 @@ function load(file, mocks) {
   const compiled = { exports: {} }
   vm.runInNewContext(transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' }).code, {
     module: compiled, exports: compiled.exports, require: id => mocks[id] ?? require(id),
-    AbortController, AbortSignal, process,
+    AbortController, AbortSignal, process, TextEncoder,
   }, { filename: file })
   return compiled.exports
 }
@@ -21,34 +21,39 @@ class DeviceFileFailure extends Error {
   constructor(code, recoveryPath) { super(code); this.code = code; this.recoveryPath = recoveryPath }
 }
 
-function fileWorkspace({ choose, find, connection, uploadDeviceFile, profile, operations, transport }) {
+function fileWorkspace({ choose, find, connection, uploadDeviceFile, profile, operations, transport, onEvent }) {
   const root = resolve('workspace')
   const events = []
   const contents = Object.assign(new EventEmitter(), {
     isDestroyed: () => false,
     mainFrame: {
       url: pathToFileURL(resolve(root, 'renderer/index.html')).href,
-      send: (...args) => events.push(args),
+      send: (...args) => { events.push(args); onEvent?.(...args) },
     },
   })
   const handlers = new Map()
   const event = { sender: contents, senderFrame: contents.mainFrame }
+  const common = load('src/common/deviceFiles.ts', {})
+  const fileOperations = operations ?? {
+    DeviceFileFailure,
+    validateDeviceFileRequest: request => request,
+    uploadDeviceFile,
+  }
   const main = load('src/main/lib/devices/deviceFiles.ts', {
     electron: {
       BrowserWindow: { fromWebContents: () => ({}) },
       dialog: { showOpenDialog: choose, showSaveDialog: choose },
       ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
     },
-    'common/deviceFiles': load('src/common/deviceFiles.ts', {}),
+    'common/deviceFiles': common,
     'share/common/util': { isDev: () => false },
     '../SettingsStore': profile ? load('src/main/lib/SettingsStore.ts', {}).default : class { get() { return [] } set() {} },
     'share/main/lib/util': { getUserDataPath: file => resolve(profile || root, file), resolve: file => resolve(root, file) },
     './androidShell': load('src/main/lib/devices/androidShell.ts', {}),
-    './deviceFileOperations': operations ?? {
-      DeviceFileFailure,
-      validateDeviceFileRequest: request => request,
-      uploadDeviceFile,
-    },
+    './deviceFileOperations': fileOperations,
+    './deviceFileBatch': load('src/main/lib/devices/deviceFileBatch.ts', {
+      '../../../common/deviceFiles': common, './deviceFileOperations': fileOperations,
+    }),
     './deviceFileTransport': transport ?? {
       withDeviceFileConnection: (target, _scope, work) => work(connection(target)),
     },
@@ -58,13 +63,295 @@ function fileWorkspace({ choose, find, connection, uploadDeviceFile, profile, op
     events, dispose,
     list: () => handlers.get('listDeviceFileRecoveries')(event),
     dismiss: id => handlers.get('dismissDeviceFileRecovery')(event, id),
-    run: (key, request, id) => handlers.get('runDeviceFiles')(event, key, request, id),
+    run: (key, request, id, generation, drop) => handlers.get('runDeviceFiles')(event, key, request, id, generation, drop),
+    confirm: id => handlers.get('confirmDeviceFileBatch')(event, id),
     upload: (key, id, generation) => handlers.get('runDeviceFiles')(event, key, { op: 'upload', path: '/' }, id, generation),
     cancel: id => handlers.get('cancelDeviceFiles')(event, id),
   }
 }
 
 const fileChoice = { canceled: false, filePaths: ['/test/source'] }
+
+function queueFixture(t, platform, overrides = {}) {
+  const root = fs.mkdtempSync(resolve(require('node:os').tmpdir(), 'scrcpy-file-queue-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const key = platform + ':fixture'
+  const target = { key, connectionGeneration: 8, name: 'Fixture', platform, state: 'ready' }
+  const controller = new AbortController()
+  const plan = Promise.withResolvers()
+  const calls = []
+  const source = name => {
+    const file = resolve(root, name)
+    fs.writeFileSync(file, 'original')
+    return file
+  }
+  const paths = ['first.apk', 'second.hap', 'third.txt'].map(source)
+  let leases = 0
+  const config = {
+    profile: root,
+    find: () => target,
+    connection() {
+      leases++
+      return { signal: controller.signal, backend: ({ signal }) => ({ signal }) }
+    },
+    onEvent(channel, id, event) {
+      if (channel === 'deviceFileBatch' && event.stage === 'confirm') plan.resolve(structuredClone(event.batch))
+    },
+    choose: async () => ({ filePaths: paths }),
+    async uploadDeviceFile(_backend, dir, file, commit) { calls.push([dir, file]); commit() },
+    ...overrides,
+  }
+  const workspace = fileWorkspace(config)
+  t.after(() => workspace.dispose())
+  const upload = dropped => workspace.run(key, { op: 'batchUpload', path: '/docs' }, 'queue', 8, dropped)
+  return { root, key, paths, workspace, upload, plan: plan.promise, target, controller, calls, config,
+    leases: () => leases, confirm: () => workspace.confirm('queue'), cancel: () => workspace.cancel('queue') }
+}
+
+for (const platform of ['android', 'harmony']) {
+  test(platform + ' batch upload previews paths, skips unsafe items and retains each independent result', async t => {
+    const calls = []
+    const f = queueFixture(t, platform, {
+      async choose(_win, options) {
+        assert.deepEqual(Array.from(options.properties), ['openFile', 'multiSelections'])
+        return { filePaths: [...f.paths, f.root, resolve(f.root, 'link'), ''] }
+      },
+      async uploadDeviceFile(_backend, dir, file, commit) {
+        assert.equal(dir, '/docs')
+        calls.push(file)
+        if (file === f.paths[0]) throw new DeviceFileFailure('exists')
+        commit()
+        if (file === f.paths[1]) throw new DeviceFileFailure('publishRecovery', '/docs/staging')
+      },
+    })
+    fs.symlinkSync(f.root, resolve(f.root, 'link'), 'junction')
+    const result = f.upload()
+    const plan = await f.plan
+    assert.equal(plan.deviceKey, f.key)
+    assert.equal(plan.path, '/docs')
+    assert.equal(plan.items[0].local, f.paths[0])
+    assert.deepEqual(plan.items.slice(3).map(row => row.error), ['notFile', 'notFile', 'invalid'])
+    f.workspace.confirm('old-id')
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(calls.length, 0)
+    f.confirm()
+    const { batch } = await result
+    assert.equal(f.leases(), 1)
+    assert.deepEqual(calls, f.paths)
+    assert.deepEqual(Array.from(batch.items, row => row.status), ['failed', 'recovery', 'done', 'skipped', 'skipped', 'skipped'])
+    assert.equal(batch.items[0].error, 'exists')
+    assert.equal(batch.items[1].recoveryPath, '/docs/staging')
+    const restarted = fileWorkspace(f.config)
+    assert.equal(restarted.list()[0].recoveryPath, '/docs/staging')
+    const progress = f.workspace.events.filter(([channel, , event]) => channel === 'deviceFileBatch' && event.stage === 'progress')
+    assert.deepEqual(progress.map(([, , event]) => event.item.status),
+      ['transfer', 'failed', 'transfer', 'committing', 'recovery', 'transfer', 'committing', 'done'])
+  })
+
+  test(platform + ' batch download keeps the local destination, rejects links and never overwrites a conflict', async t => {
+    const ops = require('./helpers/load-automation.cjs')('src/main/lib/devices/deviceFileOperations.ts')
+    const crypto = require('node:crypto')
+    const received = []
+    const bytes = Buffer.from('fixture')
+    const hash = crypto.createHash('sha256').update(bytes).digest('hex')
+    const f = queueFixture(t, platform, {
+      operations: { ...ops, listDeviceFiles: async () => [
+        { name: 'first.apk', kind: 'file' }, { name: 'ok.txt', kind: 'file' },
+        { name: 'folder', kind: 'directory' }, { name: 'alias', kind: 'symlink' },
+      ] },
+      choose: async (_win, options) => {
+        assert.deepEqual(Array.from(options.properties), ['openDirectory'])
+        return { filePaths: [f.root] }
+      },
+      connection: () => ({ signal: new AbortController().signal, backend: ({ signal }) => ({
+        signal, shell: async () => 'SCRCPY_FILES:' + hash,
+        async receive(remote, staged) { received.push(remote); await fs.promises.writeFile(staged, bytes) },
+      }) }),
+    })
+    const names = ['folder', 'alias', '../escape', 'gone', 'first.apk', 'ok.txt']
+    const result = f.workspace.run(f.key, { op: 'batchDownload', path: '/docs', names }, 'queue', 8)
+    const plan = await f.plan
+    assert.deepEqual(plan.items.slice(0, 4).map(row => row.error), ['notFile', 'notFile', 'invalid', 'missing'])
+    assert.equal(plan.items.at(-1).local, resolve(f.root, 'ok.txt'))
+    assert.deepEqual(received, [])
+    f.confirm()
+    const { batch } = await result
+    assert.deepEqual(received, ['/docs/first.apk', '/docs/ok.txt'])
+    assert.equal(batch.items[4].error, 'exists')
+    assert.equal(batch.items[5].status, 'done')
+    assert.equal(fs.readFileSync(f.paths[0], 'utf8'), 'original')
+    assert.deepEqual(fs.readFileSync(resolve(f.root, 'ok.txt')), bytes)
+  })
+}
+
+for (const swap of ['preview', 'remote hash', 'receive', 'staging']) {
+  test('batch never publishes or removes a replacement folder during ' + swap, async t => {
+    const ops = require('./helpers/load-automation.cjs')('src/main/lib/devices/deviceFileOperations.ts')
+    const names = ['one', 'two']
+    const received = []
+    let marker
+    const replace = dir => {
+      fs.renameSync(dir, resolve(f.root, 'old'))
+      fs.mkdirSync(dir)
+    }
+    const hash = require('node:crypto').createHash('sha256').update('fixture').digest('hex')
+    const f = queueFixture(t, 'android', {
+      operations: { ...ops, listDeviceFiles: async () => names.map(name => ({ name, kind: 'file' })) },
+      choose: async () => ({ filePaths: [folder] }),
+      connection: () => ({ signal: new AbortController().signal, backend: ({ signal }) => ({
+        signal,
+        async shell() {
+          if (swap === 'remote hash') replace(folder)
+          return 'SCRCPY_FILES:' + hash
+        },
+        async receive(remote, staged) {
+          received.push(remote)
+          const stage = require('node:path').dirname(staged)
+          fs.writeFileSync(staged, 'fixture')
+          if (remote === '/docs/two') return
+          replace(swap === 'staging' ? stage : folder)
+          fs.mkdirSync(stage, { recursive: true })
+          fs.writeFileSync(staged, 'fixture')
+          marker = resolve(stage, 'unrelated')
+          fs.writeFileSync(marker, 'untouched')
+        },
+      }) }),
+    })
+    const folder = resolve(f.root, 'selected')
+    fs.mkdirSync(folder)
+    const result = f.workspace.run(f.key, { op: 'batchDownload', path: '/docs', names }, 'queue', 8)
+    await f.plan
+    if (swap === 'preview') replace(folder)
+    f.confirm()
+    const { batch } = await result
+    assert.equal(fs.existsSync(resolve(folder, 'one')), false)
+    if (swap === 'preview' || swap === 'remote hash') {
+      assert.deepEqual(Array.from(batch.items, item => item.error), ['localFolderChanged', 'localFolderChanged'])
+      assert.deepEqual(received, [])
+      assert.deepEqual(fs.readdirSync(folder), [])
+    } else {
+      assert.equal(batch.items[0].status, 'recovery')
+      assert.equal(batch.items[0].error, 'downloadRecovery')
+      assert.equal(f.workspace.list()[0].recoveryPath, batch.items[0].recoveryPath)
+      assert.equal(fs.readFileSync(marker, 'utf8'), 'untouched')
+      if (swap === 'receive') assert.equal(batch.items[1].error, 'localFolderChanged')
+      if (swap === 'staging') assert.equal(batch.items[1].status, 'done')
+    }
+  })
+}
+
+test('an ambiguous HDC directory is skipped before either direction can start', async t => {
+  const ops = require('./helpers/load-automation.cjs')('src/main/lib/devices/deviceFileOperations.ts')
+  const f = queueFixture(t, 'harmony', {
+    operations: { ...ops, listDeviceFiles: async () => [{ name: 'one', kind: 'file' }] },
+    choose: async () => ({ filePaths: [f.root] }),
+  })
+  for (const op of ['batchUpload', 'batchDownload']) {
+    const { batch } = await f.workspace.run(f.key, { op, path: '/a"b', names: ['one'] }, 'queue', 8,
+      op === 'batchUpload' ? f.paths : undefined)
+    assert.ok(batch.items.every(item => item.status === 'skipped' && item.error === 'transferPath'))
+  }
+  assert.deepEqual(f.workspace.events, [])
+})
+
+for (const committing of [true, false]) {
+  test('batch cancel ' + (committing ? 'waits for publication' : 'interrupts active transfer') + ' and skips remaining files', async t => {
+    let starts = 0
+    const entered = Promise.withResolvers()
+    const finish = Promise.withResolvers()
+    const f = queueFixture(t, 'android', {
+      async uploadDeviceFile({ signal }, _dir, _file, beginCommit) {
+        starts++
+        if (committing) beginCommit()
+        entered.resolve(signal)
+        await finish.promise
+        signal.throwIfAborted()
+      },
+    })
+    const result = f.upload(f.paths)
+    await f.plan
+    f.confirm()
+    const active = await entered.promise
+    f.cancel()
+    assert.equal(active.aborted, !committing)
+    assert.equal((await f.workspace.run(f.key, { op: 'list', path: '/' }, 'busy', 8)).error, 'busy')
+    finish.resolve()
+    const { batch } = await result
+    assert.equal(starts, 1)
+    assert.equal(batch.items[0].status, committing ? 'done' : 'skipped')
+    assert.deepEqual(Array.from(batch.items.slice(1), item => item.error), ['cancelled', 'cancelled'])
+  })
+}
+
+test('a changed local source and a same-key reconnect cannot redirect queued uploads', async t => {
+  let replaced = false
+  const operations = require('./helpers/load-automation.cjs')('src/main/lib/devices/deviceFileOperations.ts', {
+    'node:fs/promises': { ...fs.promises, async lstat(file, options) {
+      // Swap the source at the single-file boundary, after any queue-side checks.
+      if (file === f.paths[0] && !replaced) {
+        replaced = true
+        fs.renameSync(file, resolve(f.root, 'old'))
+        fs.writeFileSync(file, 'replaced')
+      }
+      return fs.promises.lstat(file, options)
+    } },
+  })
+  const hash = require('node:crypto').createHash('sha256').update('original').digest('hex')
+  const entered = []
+  const f = queueFixture(t, 'harmony', {
+    operations,
+    choose: () => assert.fail('drop must not invoke a file picker'),
+    connection: () => ({ signal: new AbortController().signal, backend: ({ signal }) => ({
+      signal,
+      async shell(command) { return 'SCRCPY_FILES:' + (command.includes('sha256sum') ? hash : 'ok') },
+      async send(file) { entered.push(file) },
+      async moveWithoutReplacing() { f.target.connectionGeneration++ },
+    }) }),
+  })
+  const result = f.upload(f.paths)
+  await f.plan
+  f.confirm()
+  const { batch } = await result
+  assert.equal(replaced, true)
+  assert.deepEqual(entered, [f.paths[1]])
+  assert.equal(batch.items[0].error, 'incomplete')
+  assert.equal(batch.items[1].status, 'done')
+  assert.equal(batch.items[2].error, 'unavailable')
+})
+
+test('a same-length local replacement while preparing remote staging is never sent', async t => {
+  const operations = require('./helpers/load-automation.cjs')('src/main/lib/devices/deviceFileOperations.ts')
+  const sent = []
+  const f = queueFixture(t, 'android', {
+    operations,
+    connection: () => ({ signal: new AbortController().signal, backend: ({ signal }) => ({
+      signal,
+      async shell(command) {
+        if (command.includes('mkdir')) {
+          fs.renameSync(f.paths[0], resolve(f.root, 'old'))
+          fs.writeFileSync(f.paths[0], 'replaced')
+        }
+        return 'SCRCPY_FILES:ok'
+      },
+      async send(file) { sent.push(file) },
+    }) }),
+  })
+  const result = f.upload([f.paths[0]])
+  await f.plan
+  f.confirm()
+  assert.equal((await result).batch.items[0].error, 'incomplete')
+  assert.deepEqual(sent, [])
+})
+
+test('an unplug during confirmation retires the lease even if the user confirms afterwards', async t => {
+  const f = queueFixture(t, 'android')
+  const result = f.upload()
+  await f.plan
+  f.controller.abort()
+  f.confirm()
+  assert.equal((await result).error, 'unavailable')
+  assert.deepEqual(f.calls, [])
+})
 
 test('the workspace rejects an old Harmony generation before binding a connection', async () => {
   const workspace = fileWorkspace({

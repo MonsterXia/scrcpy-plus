@@ -3,49 +3,26 @@ import { useEffect, useState } from 'react'
 import type { FailureImage, WorkflowRunInfo } from 'common/automation/desktopWorkflow'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
-import type { StepReport, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
+import type { DeviceReport, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
 import { isAssertion, skippedAssertions, workflowVerdict } from 'common/automation/workflowVerdict'
 import { copyText } from 'share/renderer/lib/clipboard'
-import { actionNames } from './WorkflowSteps'
+import { exampleText } from 'common/automation/workflowExample'
+import { actionNames, reason, verdictLabel } from 'common/automation/workflowLabels'
+import { WorkflowExport } from './WorkflowExport'
 import Style from './AutomationPanel.module.scss'
 
-export function verdictLabel(verdict: ReturnType<typeof workflowVerdict>) {
-  return {
-    unknown: t('flowUnknown'),
-    completed: t('flowLostScreen'),
-    cancelled: t('flowCancelled'),
-    assertionFailed: t('flowAssertionFailed'),
-    failed: t('flowFailed'),
-    executed: t('flowUnverified'),
-    verified: t('flowVerified'),
-  }[verdict]
-}
-
-export function reason(step: StepReport) {
-  if (step.ok) return t(isAssertion(step) ? 'flowPassed' : 'flowExecuted')
-  if (step.outcome === 'unknown' || step.code === 'OUTCOME_UNKNOWN') return t('flowUncertain')
-  if (step.outcome === 'completed') return t('flowAfterAction')
-  switch (step.code) {
+function exampleAdvice(row: DeviceReport) {
+  if (row.passed) return t('flowExampleFound')
+  const failure = row.steps.find((step) => !step.ok)
+  if (!failure || failure.outcome === 'unknown' || failure.outcome === 'completed') return
+  switch (failure.code) {
     case 'ASSERTION_FAILED':
-      return t('flowAssertion')
-    case 'AMBIGUOUS_TARGET':
-      return t('flowAmbiguous')
-    case 'SCREEN_CHANGED':
-      return t('flowOrientation')
-    case 'NOT_FOUND':
-      return t('flowMissing')
+      return t('flowExampleMissing')
     case 'TIMEOUT':
-      return t('flowTimeout')
-    case 'CANCELLED':
-      return t('flowInterrupted')
-    case 'BUSY':
-      return t('flowBusy')
+      return t('flowExampleTimeout')
     case 'UNSUPPORTED':
-      return t('flowUnsupported')
-    case 'INVALID_ARGUMENT':
-      return t('flowRunError')
-    default:
-      return t('flowUnavailable')
+    case 'UNAVAILABLE':
+      return t('flowExampleUnavailable')
   }
 }
 
@@ -94,7 +71,15 @@ export const WorkflowResults = observer(function WorkflowResults({
   const [copied, setCopied] = useState<boolean>()
   const labels = actionNames()
   const checks = steps.some(isAssertion)
-  const rows = report.results.map((row) => ({ row, verdict: workflowVerdict(row, steps) } as const))
+  const example = !!exampleText(steps)
+  const rows = report.results.map(
+    (row) =>
+      ({
+        row,
+        verdict: workflowVerdict(row, steps),
+        advice: example ? exampleAdvice(row) : undefined,
+      } as const),
+  )
   const copy = async () => {
     const data = { ...report, runId: runInfo?.id, retryOf: runInfo?.retryOf }
     setCopied(await copyText(JSON.stringify(data, null, 2)))
@@ -118,6 +103,7 @@ export const WorkflowResults = observer(function WorkflowResults({
         >
           {t('flowExport')}
         </button>
+        {runInfo && <WorkflowExport runId={runInfo.id} />}
       </div>
       {runInfo && (
         <p>
@@ -127,7 +113,7 @@ export const WorkflowResults = observer(function WorkflowResults({
         </p>
       )}
       {copied !== undefined && <p role="status">{t(copied ? 'flowReportCopied' : 'flowCopyFailed')}</p>}
-      {rows.map(({ row, verdict }) => (
+      {rows.map(({ row, verdict, advice }) => (
         <details
           key={row.device}
           open={!row.passed}
@@ -139,6 +125,7 @@ export const WorkflowResults = observer(function WorkflowResults({
               {verdictLabel(verdict)}
             </span>
             <small>{t('flowTime', { ms: row.elapsedMs })}</small>
+            {row.passed && advice && <small>{advice}</small>}
           </summary>
           {row.steps.map((step) => (
             <div className={Style.detail} key={step.index}>
@@ -160,6 +147,7 @@ export const WorkflowResults = observer(function WorkflowResults({
           ))}
           {!!row.skipped && <p>{t('flowRemaining', { count: row.skipped })}</p>}
           {skippedAssertions(row, steps) && <p>{t('flowUnchecked')}</p>}
+          {!row.passed && advice && <p>{advice}</p>}
           {row.cleanupFailed && <p role="alert">{t('flowCleanup')}</p>}
         </details>
       ))}

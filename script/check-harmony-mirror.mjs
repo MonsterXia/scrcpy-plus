@@ -100,6 +100,25 @@ try {
     const labels = require(`../src/common/langs/${language}.json`)
     const toggle = page.locator('[aria-controls="screencast-tools"]')
     await toggle.click()
+    if (target === first) {
+      await page.getByRole('button', { name: labels.reportStart }).click()
+      await page.getByText(labels.reportRecording, { exact: true }).waitFor()
+      // Simulate the HTML fullscreen top layer without raising a native window.
+      await page.evaluate(() => {
+        const host = document.querySelector('canvas').parentElement
+        Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: host })
+        document.dispatchEvent(new Event('fullscreenchange'))
+      })
+      const status = page.locator('canvas').locator('..').getByText(labels.reportRecording, { exact: true })
+      await status.waitFor({ timeout: 5000 })
+      await page.evaluate(() => {
+        delete document.fullscreenElement
+        document.dispatchEvent(new Event('fullscreenchange'))
+      })
+      await status.waitFor({ state: 'detached', timeout: 5000 })
+      await page.getByText(labels.reportRecording, { exact: true }).waitFor({ timeout: 5000 })
+      await app.evaluate((_, ids) => global.mirrorFixture.actions(...ids), [first.id, second.id])
+    }
     await page.getByRole('button', { name: labels.reportTitle }).click()
     const dialog = page.getByRole('dialog')
     const button = name => dialog.getByRole('button', { name, exact: true })
@@ -107,8 +126,34 @@ try {
     await preview.filter({ hasText: target === first ? 'Alpha' : 'Beta' }).waitFor()
     assert.equal(await dialog.locator('img').count(), 0)
     await dialog.locator('textarea').fill('Step <1> & reproduce')
-    await dialog.locator('summary').click()
+    if (target === first) {
+      assert.match(await preview.textContent(), /Tap 25%, 50%/)
+      await dialog.getByText(labels.reportStepsCount.replace('{{count}}', '4'), { exact: true }).click()
+      await dialog.getByLabel(labels.reportFirst).selectOption('2')
+      await dialog.getByLabel(/s · Back/).uncheck()
+      assert.doesNotMatch(await preview.textContent(), / s · (Home|Back)/)
+    } else {
+      assert.ok((await preview.textContent()).includes(labels.reportNotRecording))
+    }
+    await dialog.getByText(labels.reportFields, { exact: true }).click()
     await dialog.getByLabel(labels.reportApp, { exact: true }).uncheck()
+    await dialog.getByLabel(labels.reportAttachLogs).check()
+    if (target === first) {
+      const logs = dialog.getByLabel(labels.reportEditLogs)
+      await logs.waitFor()
+      const start = dialog.locator('input[type=datetime-local]').first()
+      await start.fill('1970-01-01T00:00:02.501')
+      const end = dialog.locator('input[type=datetime-local]').last()
+      await end.fill('1970-01-01T00:00:02.601')
+      await dialog.getByText(labels.reportLogsEmpty, { exact: true }).waitFor()
+      assert.equal(await logs.count(), 0)
+      await end.fill('1970-01-01T00:00:03')
+      await start.fill('1970-01-01T00:00:02')
+      assert.equal(await logs.inputValue(), 'error\n  at frame-1\n  at frame-2\nprivate fixture path')
+      await logs.fill('error\n  at frame-1\n  at frame-2')
+    } else {
+      await dialog.getByText(labels.reportLogsUnavailable, { exact: true }).waitFor()
+    }
     await button(labels.reportAddImage).click()
     const image = dialog.locator('img')
     await image.waitFor()
@@ -130,16 +175,44 @@ try {
     const html = await readFile(file, 'utf8')
     assert.doesNotMatch(html, /private\.app|mirror-[ab]|<script>/)
     assert.equal(html.includes('data:image/png;base64,'), target === first)
+    assert.equal(html.includes('error\n  at frame-1\n  at frame-2'), target === first)
+    assert.doesNotMatch(html, /before range|private fixture path|fixture-late-log|fixture-private-passcode/)
+    if (target === first) {
+      assert.match(html, /Alpha/)
+      assert.match(html, /\+\d+\.\d\d s · Tap 25%, 50%/)
+      assert.ok(html.includes(labels.reportInput))
+      assert.doesNotMatch(html, / s · (Power|Home|Back)/)
+    } else {
+      assert.ok(html.includes(labels.reportLogsUnavailable))
+      assert.ok(html.includes(labels.reportNotRecording))
+    }
     if (target === first) assert.ok(html.includes(await image.getAttribute('src')))
     const text = await preview.textContent()
     assert.equal(await page.evaluate(html => new DOMParser().parseFromString(html, 'text/html').querySelector('pre').textContent, html), text)
     assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth &&
       el.querySelector('footer').getBoundingClientRect().bottom <= innerHeight), true)
+    if (target === first) {
+      await app.evaluate(() => global.mirrorFixture.retireLogs())
+      await button(labels.reportSave).click()
+      await dialog.getByText(labels.reportExpired).waitFor()
+      assert.equal(await readFile(file, 'utf8'), html)
+      await dialog.getByLabel(labels.reportAttachLogs).uncheck()
+      await dialog.getByLabel(labels.reportAttachSteps).uncheck()
+      await button(labels.reportSave).click()
+      await dialog.getByText(labels.reportSaved).waitFor()
+      assert.doesNotMatch(await readFile(file, 'utf8'), /at frame-1|Tap 25%|Input hidden/)
+    }
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
     assert.ok(await toggle.evaluate(el => document.activeElement === el))
+    if (target === first) {
+      await toggle.click()
+      await page.getByRole('button', { name: labels.reportStop }).click()
+      await page.getByText(labels.reportRecording, { exact: true }).waitFor({ state: 'hidden' })
+      await toggle.click()
+    }
   }
-  console.log('Offline reports match both mirror previews, including cancellation and removal')
+  console.log('Offline reports match both previews with device info, PNG, selected logs and confirmed actions, cancellation and removal')
   const initial = await calls()
   const starts = initial.filter(call => call.channel === 'startCaptureScreen')
   assert.deepEqual(starts.map(call => [call.key, call.args[1]]), [['mirror-a', 0.5], ['mirror-b', 0.5]])

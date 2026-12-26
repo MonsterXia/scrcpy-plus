@@ -62,7 +62,7 @@ interface TransferScope {
   deadline: number
 }
 
-interface DeviceFileConnection {
+export interface DeviceFileConnection {
   signal: AbortSignal
   backend(scope: TransferScope): DeviceFileBackend
 }
