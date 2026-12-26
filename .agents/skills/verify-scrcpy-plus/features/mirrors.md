@@ -6,12 +6,13 @@
 
 - `mirrors-authorization` 待授权设备不能勾选或启动。
 - `mirrors-single` 在一行内启动、查看连接状态并停止。
+- `mirrors-overview` 从概览启动所选的 iPhone，回到多端投屏查看和停止该会话。
 - `mirrors-selected` 勾选两台可用设备，一次启动两台。
 - `mirrors-layout` 在合并和独立窗口间切换，停止所有会话后禁用布局按钮。
 
 ## How to get to it (user POV)
 
-新配置默认打开「多端投屏」。从其他页面可点击侧栏顶部的「多端投屏」返回。可直接点击设备行的「开始投屏」，也可先勾选设备再用列表下方的「启动所选」。
+新配置默认打开「多端投屏」。可直接点击设备行的「开始投屏」，也可先勾选设备再用列表下方的「启动所选」。还可以在「概览」中选择设备，点右上角「开始投屏」，再从侧栏顶部的「多端投屏」返回查看会话。
 
 ## Driving it with Playwright
 
@@ -23,7 +24,8 @@ Preconditions:
 
 - **默认页**　在 `#panel-devices[aria-hidden="false"]` 内检查 `[data-device-row="android:locked"]`，应显示「待授权」，行内复选框与启动按钮禁用。待授权设备即使有厂商信息也保留通用手机图标。Pixel 和 iPhone 行分别显示 Google 和 Apple 的 SVG，移入运行中的会话行后仍显示品牌图标。未勾选时 `[data-action="start-selected"]` 也应禁用。
 - **单台启动和停止**　点击 `[data-device-row="android:pixel"] [data-action="start-device"]`。`single` 应显示 Pixel 从可用列表移到 `[data-session-row="android:pixel"]` 并显示已连接。在该行点击 `[data-action="stop"]`，`single-stopped` 中 Pixel 回到可用列表。
-- **侧栏返回和批量启动**　先点击 `[data-navigation="overview"]`，再点 `[data-navigation="devices"]`。在 `android:pixel` 和 `ios:0123456789abcdef` 两个设备行分别对 checkbox 执行 `check()`。`selected` 应显示选中 2 台。点击 `[data-action="start-selected"]`，`batch` 应只出现这两台已连接的会话。
+- **概览入口**　点击 `[data-navigation="overview"]`，在 `#workspace-device` 选择 `ios:0123456789abcdef`。`overview-selected` 应显示 iPhone。点击当前概览内的 `Start mirroring` 或「开始投屏」，通过 `[data-navigation="devices"]` 返回。`overview-started` 应只有 iPhone 会话，且 `audit.commands` 新增向该设备发出的启动请求。停止它并检查 `overview-stopped`。
+- **批量启动**　在 `android:pixel` 和 `ios:0123456789abcdef` 两个设备行分别对 checkbox 执行 `check()`。`selected` 应显示选中 2 台。点击 `[data-action="start-selected"]`，`batch` 应只出现这两台已连接的会话。
 - **切换布局**　依次点击 `[data-layout="merged"]` 和 `[data-layout="independent"]`。对应截图和无障碍快照应显示选中按钮切换，`aria-pressed` 为 `true`，`audit.commands` 记录相同的布局请求。
 - **逐台停止**　在 iPhone 和 Pixel 会话行依次点击 `[data-action="stop"]`。`stopped` 中活动会话归零，两个布局按钮和批量按钮禁用。核对报告中的启动、布局和停止请求，没有向待授权设备发出启动请求。
 

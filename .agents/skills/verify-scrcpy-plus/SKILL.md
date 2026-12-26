@@ -1,6 +1,6 @@
 ---
 name: verify-scrcpy-plus
-description: "验证 Scrcpy Plus 的 Electron 桌面主窗口。改动设置、设备概览、多端投屏或启动恢复后，用 Playwright 复现用户操作，检查持久化并保留截图和操作记录。"
+description: "验证 Scrcpy Plus 的 Electron 桌面主窗口。改动外观与启动恢复、MCP 客户端配置、设备概览、多端投屏或自动化录制回放后，用 Playwright 复现用户操作，核对持久化并保留证据。"
 ---
 
 # Scrcpy Plus 桌面验证
@@ -9,18 +9,19 @@ description: "验证 Scrcpy Plus 的 Electron 桌面主窗口。改动设置、�
 
 ## Launch
 
-在仓库根目录和有图形桌面的会话中运行。使用 `package.json` 的 Node 版本范围。新检出先执行 `npm ci` 和 `npm run init`，安装与资源准备可能下载依赖。若 `node -p "require('electron')"` 提示缺少运行时，执行 `npm run runtime`。已有准备好的依赖和资源时可直接构建。
+在仓库根目录和有图形桌面的会话中运行。先用 `node --version` 对照 `node -p "require('./package.json').engines.node"`。新检出先执行 `npm ci`、`npm run init` 和 `npm run runtime`。拉取后锁文件有变化时同步依赖。准备依赖、设备资源和 Electron 运行时可能需要联网，已有对应版本时可直接构建。
 
 ```sh
 npm run build:main
 npm run build:preload
 npm run build:renderer
 npm run verify:desktop -- doctor
+npm run verify:desktop -- appearance
 ```
 
 每条命令成功后再继续。修改源码后重建。构建会改写 `dist` 和本地依赖产物，同一检出不要并行运行 dev、build 或会重编译的测试。日常开发使用 `npm run dev` 与 `npm start`（8080、9229），这里直接加载本地 `dist/renderer/index.html`，无需另开这两个进程。
 
-每条验证命令自行启动、检查、操作并关闭窗口。`Doctor OK` 表示当前实例可操作，等到 `PASS … after cleanup` 且退出码为 0 再认定通过。无需登录、数据库或连接手机。临时包加载 `dist/main/index.js`，`SCRCPY_PLUS_PROFILE` 指向新建的空目录。程序自行初始化配置，只有 `appearance` 的第二次启动复用本次配置。
+每条验证命令自行启动、检查、操作并关闭窗口。`Doctor OK` 表示当前实例可操作，等到 `PASS … after cleanup` 且退出码为 0 再认定通过。无需登录、数据库或连接手机。临时包加载 `dist/main/index.js`，`SCRCPY_PLUS_PROFILE` 指向新建的空目录。程序自行初始化配置。上面的 `appearance` 从两个入口修改偏好，再用同一临时配置重启，检查 `restored.png` 和 `report.json`。验证其他功能时将最后一条换成下方对应命令。
 
 ## Doctor
 
@@ -28,7 +29,8 @@ npm run verify:desktop -- doctor
 
 - 对照 `dist/desktop-audit` 清单核对三个构建的输出摘要。摘要只能确认构建产物一致，无法判断后来的源码修改是否已编译。
 - 校验 Playwright 子进程、产品及 Electron 版本、临时包与配置路径、当前进程持有的 HDC 端口、页面 URL 和窗口可见性。
-- 等待首次发现与 HDC 轮询、启用的设置按钮、当前导航、可见标题及 `data/main.json` 的 `panel`。首次打开还核对设备行、零会话和未选择时禁用的批量按钮。重启恢复须进入设置页。
+- 等待首次发现与 HDC 轮询、启用的设置按钮、当前导航、可见标题及 `data/main.json` 的 `panel`。报告中每个实例的 `panel` 必须与 `expectedPanel` 一致。首次打开还核对设备行、零会话和未选择时禁用的批量按钮。
+- 重启恢复须进入设置页并等到本地服务就绪。若首次读到服务尚未就绪，先保留 `service-starting` 快照，等待界面自行刷新。15 秒内仍未就绪则失败。
 - 出错先看该次 `report.json` 的错误和最后动作。构建缺失或摘要不符时重建，窗口身份不符时停止。不要接管已有窗口。
 
 ## Drive
@@ -43,7 +45,7 @@ npm run verify:desktop -- mirrors
 npm run verify:desktop -- workflows
 ```
 
-按[各功能入口](features/README.md)检查操作和断言。用 `playwright-core` 的 `_electron` 和真实控件执行 `click`、`selectOption`、`check`。优先使用可访问名称和 `data-*`。面板访问后会保留，限定 `[aria-hidden="false"]` 并等待新内容。扩展流程时用 `act` 记录动作、`capture` 保存结果，不调用 store、IPC setter 或测试接口代替点击。
+按[各功能入口](features/README.md)检查操作和断言。用 `playwright-core` 的 `_electron` 和真实控件执行 `click`、`selectOption`、`check`、`fill`。优先使用可访问名称和 `data-*`。面板访问后会保留，限定 `[aria-hidden="false"]` 并等待新内容。扩展流程时用 `act` 记录动作、`capture` 保存结果，不调用 store、IPC setter 或测试接口代替点击。复制操作通过 `isolatedCopy` 在渲染进程接收本次点击的新写入，保持系统剪贴板不变。
 
 沿用 `script/check-luna-grid.mjs` 的启动前设备隔离和 `script/check-plus-ui.mjs` 的会话边界。仅在临时进程中替换设备发现和概览读取，`mirrors` 另模拟启动、停止、会话及布局 IPC。`workflows` 使用模拟投屏窗口和设备操作，复用真实的编排、参数校验和脚本库。主进程 HDC 跟踪器连接本次监听的 `127.0.0.1` 随机端口，返回空列表。每个进程限时 45 秒，避免到达 60 秒的后台真机发现定时器。超时退出码 124 视为失败。不要延长时限来绕过隔离。
 
@@ -51,13 +53,13 @@ npm run verify:desktop -- workflows
 
 每次启动打印 `Evidence:` 后的绝对路径。证据位于仓库根目录的 `.device-regression/evidence/` 下，每次独占一个子目录，已在本地忽略。
 
-- 将 `report.json` 的 `feature`、`instances`、`steps`、`exits` 与同名 `.png`、`.aria.txt` 对照。检查操作前、动作、结果及对应入口。截图应能看见应用和目标状态。
-- 设置和概览须核对从磁盘重读的字段。会话须核对 `audit.commands` 与可见行和布局。`hdcPolls` 必须递增，`unexpectedHdcCommands` 必须为零。报告保留必要字段，不复制整个配置、自动化服务凭据或手机内容。
+- 依次查看 `report.json` 的 `instances`、`steps`、`exits`。按 `steps[].capture` 找同名 `.png` 和 `.aria.txt`，核对操作前、动作、结果及对应入口。截图应能看见应用和目标状态。命令行步骤另看 `command`、`stdout`、`stderr` 和 `exitCode`。
+- 外观、MCP、概览和脚本库核对从磁盘重读的字段。会话核对 `audit.commands` 与可见行和布局。`hdcPolls` 必须递增，`unexpectedHdcCommands` 必须为零。只用测试值，操作记录和无障碍快照可能包括输入值，MCP 预览包含本机路径。不要录入真实凭据或公开原始证据。
 - 只在已有外部边界使用模拟数据。区分真实界面、模拟设备和真机结论。遇到其他 dry-run 或测试模式时，通过实际文件、网络或引用变化确认跳过了哪些操作。缺少前提、入口失败或清理失败时记录命令和原因，不降级断言。
 
 ## Cleanup
 
-`verify.cjs` 在退出路径中调用仓库的 `closeOwnedApplication`，只关闭自己启动的实例，等待退出后关闭本次套接字和监听端口，删除打印的 `Scratch:` 临时包与配置。失败同样执行清理，强制关闭算失败。清理后复查临时目录消失、截图和无障碍快照仍非空，最后写报告。确认 `cleaned` 与 `passed` 均为 `true`、每次退出码为 0。
+`verify.cjs` 在退出路径中调用仓库的 `closeOwnedApplication`，只关闭自己启动的实例，等待退出后关闭本次套接字和监听端口，删除打印的 `Scratch:` 临时包与配置。失败同样执行清理，强制关闭算失败。清理后复查临时目录消失、截图和无障碍快照仍非空，最后写报告。确认 `cleaned` 与 `passed` 均为 `true`、每次退出码为 0，且 `exits[].pid` 与 `instances[].childPid` 逐项对应。Windows 的 Playwright 启动进程与窗口进程可能有不同的 PID。
 
 各轮的配置、证据目录和端口独立，始终使用本轮的 Playwright 句柄。若宿主被强行中断，先按本轮临时包绝对路径和 PID 确认归属，仅关闭匹配的子进程，确认退出后仅移除该次临时目录。不得按进程名批量结束或清理证据目录。
 

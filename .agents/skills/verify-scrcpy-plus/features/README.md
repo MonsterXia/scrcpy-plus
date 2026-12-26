@@ -13,9 +13,9 @@
 | 功能 | 从哪里进入 | 命令 |
 | --- | --- | --- |
 | [外观和重启恢复](appearance.md) | 侧栏设置、概览空状态的设置按钮 | `npm run verify:desktop -- appearance` |
-| [AI 与自动化](mcp.md) | 侧栏设置、客户端配置、设备与权限、连接测试及预览 | `npm run verify:desktop -- mcp` |
-| [设备概览](overview.md) | 侧栏概览、设备选择器和当前设备刷新 | `npm run verify:desktop -- overview` |
-| [多端投屏](mirrors.md) | 默认页和侧栏多端投屏，单行启动和批量启动 | `npm run verify:desktop -- mirrors` |
+| [AI 与自动化](mcp.md) | 侧栏和空概览的设置入口、四种客户端、权限、连接测试、最近操作及预览 | `npm run verify:desktop -- mcp` |
+| [设备概览](overview.md) | 设备选择、字段复制、检测设备和刷新当前资料 | `npm run verify:desktop -- overview` |
+| [多端投屏](mirrors.md) | 默认页、概览和侧栏多端投屏，单台启动、批量启动、布局与停止 | `npm run verify:desktop -- mirrors` |
 | [多设备自动化](workflows.md) | 多端投屏中的录制、编排、脚本库、回放、断言和停止 | `npm run verify:desktop -- workflows` |
 
 ## Driving conventions

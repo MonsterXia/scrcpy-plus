@@ -6,20 +6,34 @@
 
 - `mcp-light` 在英文浅色下核对默认的 Codex TOML、简化模式与 9 个工具。
 - `mcp-view` 关闭输入和启动应用，确认配置只启用查看权限，连接测试列出 3 个工具。
-- `mcp-automation` 移除鸿蒙后校验 Claude Code JSON，选择多设备自动化，核对可控制时 13 个工具、仅查看时 7 个工具。
+- `mcp-automation` 和 `mcp-automation-view` 移除鸿蒙后校验 Claude Code JSON，核对多设备自动化可控制时 13 个工具、仅查看时 7 个工具。
 - `mcp-permissions` 在完整模式打开管理和 Shell，核对 44 个工具。
 - `mcp-dark` 切换为中文深色，检查 Cursor JSON 和连接测试。
 - `mcp-activity` 通过 CLI 读取空会话列表，核对设置页最近操作的名称、结果和隐私边界。
 - `mcp-preview` 返回简化模式，确认平台筛选和可复制的预览。
+- `mcp-json` 从空概览再次进入设置，验证「其他客户端（JSON）」和 9 个简化工具。
 
 ## How to get to it (user POV)
 
-从左侧「设置」进入「AI 与自动化」。先选客户端和模式，点「复制配置」或「测试连接」。展开「设备与权限」限制平台和工具，展开「预览配置」查看实际内容。
+从左侧「设置」或没有设备时「概览」里的「设置」进入「AI 与自动化」。先选客户端和模式，点「复制配置」或「测试连接」。展开「设备与权限」限制平台和工具。可在「最近的自动化操作」查看会话读取结果，在「预览配置」核对复制的内容。
 
 ## Driving it with Playwright
 
-先完成 [Launch](../SKILL.md#launch)，包括本次构建生成的两个 CLI 入口。在仓库根目录运行 `npm run verify:desktop -- mcp`。限定 `#panel-settings[aria-hidden="false"] [data-mcp]` 后，按可访问名称切换下拉框和复选框。等 `settings.json` 中 `mcp` 字段写入再执行下一步。点击 `[data-action="mcp-copy"]` 后比较临时剪贴板和 `[data-mcp-config]`，点击 `[data-action="mcp-test"]` 后等待成功状态和工具数量。检查截图、无障碍快照、`report.json` 以及临时目录清理。
+Preconditions:
+
+- 完成 [Launch](../SKILL.md#launch)，`npm run build:main` 已生成同一构建的 `dist/cli/index.cjs` 和 `dist/cli/mcp.cjs`。使用空设备列表，不需要外部 AI 客户端。
+
+运行 `npm run verify:desktop -- mcp`。限定 `#panel-settings[aria-hidden="false"] [data-mcp]`。每次点击 `[data-action="mcp-copy"]` 都要比较本次复制和 `[data-mcp-config]` 的内容。点击 `[data-action="mcp-test"]` 后等 `[data-ready="true"]` 和连接成功状态，精确核对工具数量。
+
+- **侧栏和默认配置**　点击 `aside [data-action="settings"]`，切为英文浅色。默认 `AI client` 为 Codex，`Tool mode` 为 Simple。复制的 TOML 以 `[mcp_servers.scrcpy-plus]` 开头，`mcp-light` 验证 9 个工具。随后脚本在当前配置执行只读的 `sessions list`。核对报告里 `action: cli` 的命令、退出码 0 和空会话数组。
+- **查看权限**　展开 `Devices and permissions`，取消勾选输入和 `Open apps`。`mcp-view` 的配置仅允许 `view`，连接验证 3 个工具。再恢复两项权限，取消勾选 HarmonyOS。
+- **多设备自动化**　选择 Claude Code 和多设备自动化。复制的 JSON 使用 `stdio`，平台只含 `android,ios`。`mcp-automation` 验证 13 个工具。关闭两项权限后，`mcp-automation-view` 只允许查看，验证 7 个工具。
+- **完整模式**　恢复两项权限并切换到 Full，勾选应用管理和 Shell。`mcp-permissions` 验证 44 个工具。切换到中文深色和 Cursor，`mcp-dark` 仍应验证 44 个工具。
+- **最近操作和预览**　折叠「设备与权限」，切回简化模式。展开「最近的自动化操作」，`mcp-activity` 中有成功的 `sessions.list`，不含测试客户端名、设备键或会话标识。收起后展开「预览配置」并复制。`mcp-preview` 只允许 `view,input,launch`，保留 Android 和 iOS。
+- **空概览入口**　点击 `[data-navigation="overview"]`，在 `mcp-overview` 确认没有连接设备。点该面板的「设置」，确认仍为 Cursor 和简化模式。在「AI 客户端」选择「其他客户端（JSON）」。`mcp-json` 的启动参数包含 `mcp-json` 和原平台筛选，连接验证 9 个工具。
 
 ## Gotchas
 
-仅在临时渲染进程替换系统剪贴板的写入边界。握手和服务探测会启动真实的 Electron stdio 子进程，设备发现仍为隔离环境。预览包含本机测试路径，不要公开整张预览。测试不写 AI 客户端配置，不代表安装包自动启动或真机操作已经验证。Android 真机验证另见[专项指南](../../../../test/device-regression/README.md#android-简化-mcp-专项)。
+- 首次打开可沿用内置默认值，`mcp-light` 的 `saved` 允许为 `null`。修改后核对从 `data/settings.json` 重读的 `saved` 字段。完整模式可能保留已勾选项，当前实际授权以复制出的 `--allow` 为准。
+- 连接测试会启动真实的 Electron stdio 子进程。缺少 CLI、服务未就绪或握手失败均记录为失败。切勿改用日常配置或真实手机重试。
+- 临时窗口拦截剪贴板写入。预览包含本机路径，不要公开原始预览。此流程不安装客户端配置，不验证安装包自动启动或真机操作。Android 真机验证另见[专项指南](../../../../test/device-regression/README.md#android-简化-mcp-专项)。
