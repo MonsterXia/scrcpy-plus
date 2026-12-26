@@ -8,6 +8,8 @@ import { isFileDrop, notify } from 'share/renderer/lib/util'
 import { installDroppedApks } from '../lib/util'
 import Style from './App.module.scss'
 import StatusStyle from '../components/MirrorStatus.module.scss'
+import { presetLabel } from './AndroidQuality'
+import type { AndroidQuality } from 'common/androidQuality'
 import Toolbar from './Toolbar'
 import IosSetup from './IosSetup'
 import StatusCard, { StatusIcon } from '../components/MirrorStatus'
@@ -25,6 +27,8 @@ function statusLabel(state: string, issue?: MirrorSession['connectionIssue'], wa
 }
 export default observer(function App() {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const paints = useRef({ count: 0, width: 0, height: 0 })
+  const [quality, setQuality] = useState<AndroidQuality>({ requested: 'default' })
   const toolsToggle = useRef<HTMLButtonElement>(null)
   const presented = useRef(false)
   const [info, setInfo] = useState<NativeMirrorInfo>()
@@ -77,6 +81,11 @@ export default observer(function App() {
     const terminal = () => ['error', 'disconnected', 'stopping'].includes(connectionState)
     const invalidate = (state: 'starting' | 'disconnected' | 'error') => {
       connectionState = state
+      if (androidInput) {
+        touching.current = false; pointer.current = null; touchEpoch.current = undefined
+        paints.current.width = paints.current.height = 0
+        setError('')
+      }
       generation++; display.current = undefined; hasFrame = false; format = ''
       decoder?.destroy(); decoder = undefined; frameTail = Promise.resolve()
       frames.reset(state)
@@ -117,6 +126,11 @@ export default observer(function App() {
         const context = element.getContext('2d')
         if (context) {
           context.drawImage(frame, 0, 0); presented.current = true
+          if (androidInput) {
+            paints.current.count++
+            paints.current.width = element.width
+            paints.current.height = element.height
+          }
           videoPainted = true
           setError(current => current === 'plusNativeDecodeError' ? '' : current)
           display.current = { width: element.width, height: element.height, rotation, ...(geometryEpoch && { geometryEpoch }) }
@@ -203,6 +217,7 @@ export default observer(function App() {
         const videoStarting = session.videoMode === 'video-starting'
         if (videoStarting && !pendingVideoPaint) videoPainted = false
         pendingVideoPaint = videoStarting
+        if (session.quality) setQuality(session.quality)
         setStatus(session.state); setConnectionIssue(session.connectionIssue)
         setVideoMode(session.videoMode || 'screenshot')
       }
@@ -211,6 +226,7 @@ export default observer(function App() {
       try {
         const value = await main.nativeMirrorInfo()
         if (!active) return
+        if (value.quality) setQuality(value.quality)
         connectionState = value.state
         id = value.id; usbInput = value.target.platform === 'ios' && value.target.transport === 'usb'; androidInput = value.target.platform === 'android'; setInfo(value); setStatus(value.state); setConnectionIssue(value.connectionIssue)
         pendingVideoPaint = value.videoMode === 'video-starting'
@@ -265,6 +281,7 @@ export default observer(function App() {
     send({ type: 'touch', action: event.type === 'pointerup' ? 'up' : 'cancel', ...lastPoint.current })
   }
   const failed = status === 'error' || status === 'disconnected'
+  const restore = android && failed && quality.working && quality.working !== quality.requested ? quality.working : undefined
   const setup = status === 'error' && connectionIssue === 'ios-wda' && !presented.current
   const decoding = status === 'running' && error === 'plusNativeDecodeError'
   const statusTitle = setup ? t('plusIosNotReady') : failed ? t(presented.current ? 'plusConnectionInterrupted' : 'plusConnectionFailed') : decoding ? t('plusVideoRecovering') : t('plusNativeStarting')
@@ -283,8 +300,14 @@ export default observer(function App() {
       onClose={() => setSetupDialog(undefined)} onReady={() => { setSetupDialog(undefined); void reconnect() }} />}
     {!setupDialog && (!interactive || status !== 'running' || decoding) && <div className={!interactive && status === 'running' && !decoding ? undefined : StatusStyle.statusOverlay}>
       {interactive || status !== 'running' || decoding ? <StatusCard title={statusTitle}
-        description={decoding ? t('plusNativeDecodeError') : failed || status === 'authorizing' || status === 'waiting' ? statusLabel(status, connectionIssue, presented.current) : t('plusConnectionWaiting')}
-        busy={!failed} setup={setup} onRetry={failed ? () => connectionIssue === 'ios-wda-stalled' ? setSetupDialog('recovery') : void reconnect() : undefined} /> :
+        description={android && failed && quality.failure ?
+          t(quality.failure === 'timeout' ? 'androidQualityTimeout' : 'androidQualityFailed', { name: presetLabel(quality.requested) }) :
+          decoding ? t('plusNativeDecodeError') : failed || status === 'authorizing' || status === 'waiting' ? statusLabel(status, connectionIssue, presented.current) : t('plusConnectionWaiting')}
+        busy={!failed} setup={setup}
+        recovery={restore && <button type="button" className={StatusStyle.retryButton} onClick={() => {
+          void main.androidQuality(restore).catch(() => notify(t('androidQualityBusy'), { icon: 'error' }))
+        }}>{t('androidQualityRestore', { name: presetLabel(restore) })}</button>}
+        onRetry={failed ? () => connectionIssue === 'ios-wda-stalled' ? setSetupDialog('recovery') : void reconnect() : undefined} /> :
         <div className={Style.receiverStatus} role={failed ? 'alert' : 'status'}>
           <strong>{info?.target.name || t('screencast')}</strong>
           <p>{statusLabel(status, connectionIssue, presented.current)}</p>
@@ -296,7 +319,7 @@ export default observer(function App() {
       <span>{t('plusNativeInputError')}</span>
       <button className={StatusStyle.retryButton} type="button" onClick={() => void reconnect(true)}>{t('plusReconnectControl')}</button>
     </div>}
-    {android && <Toolbar toggle={toolsToggle} connected={status === 'running'} onKey={keyCode => send({ type: 'key', keyCode })} />}
+    {android && <Toolbar quality={quality} paints={paints} toggle={toolsToggle} connected={status === 'running'} onKey={keyCode => send({ type: 'key', keyCode })} />}
     {iosUsb && <Toolbar toggle={toolsToggle} mode={videoMode} busy={videoBusy} connected={status === 'running'} onVideo={enabled => {
         setVideoBusy(true)
         void main.nativeMirrorVideo(enabled).catch(() => setVideoMode('video-error')).finally(() => setVideoBusy(false))

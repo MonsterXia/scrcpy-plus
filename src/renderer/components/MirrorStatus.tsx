@@ -8,11 +8,12 @@ export function StatusIcon({ busy = false }: { busy?: boolean }) {
   </span>
 }
 
-export default function StatusCard({ title, description, busy, setup, onRetry }: {
+export default function StatusCard({ title, description, busy, setup, onRetry, recovery }: {
   title: string
   description: string
   busy: boolean
   setup: boolean
+  recovery?: React.ReactNode
   onRetry?: () => void
 }) {
   return <section className={Style.statusCard} role={onRetry ? 'alert' : 'status'} aria-labelledby="mirror-status-title">
@@ -30,6 +31,7 @@ export default function StatusCard({ title, description, busy, setup, onRetry }:
       </ol>
     </details>}
     {onRetry && <div className={Style.statusActions}>
+      {recovery}
       <button className={Style.retryButton} type="button" onClick={onRetry}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 7a6.5 6.5 0 1 0 .4 5M16 3v4h-4" /></svg>
         {t('retry')}

@@ -63,6 +63,7 @@ const named = bindNamed({
   showMergedMirrors: invoke<Desktop.IpcShowMergedMirrors>,
   stopMirrorSession: invoke<Desktop.IpcStopMirrorSession>,
   nativeMirrorInfo: invoke<Desktop.IpcNativeMirrorInfo>,
+  androidQuality: invoke<Desktop.IpcAndroidQuality>,
   nativeMirrorOpen: invoke<Desktop.IpcNativeMirrorOpen>,
   nativeMirrorVideo: invoke<Desktop.IpcNativeMirrorVideo>,
   nativeMirrorInput: invoke<Desktop.IpcNativeMirrorInput>,
