@@ -675,7 +675,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
     act(button('record')),
   ])
   await button('finish').waitFor()
-  await act(mirror.getByRole('button', { name: 'Ready Android' }))
+  await act(mirror.getByRole('button', { name: 'Continue' }))
   await act(mirror.getByRole('textbox'), 'fill', 'typed-demo')
   await flow.getByRole('status').filter({ hasText: /· 2 (steps|步)/ }).waitFor()
   await page.bringToFront()
@@ -683,6 +683,10 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   await act(button('finish'))
   await flow.locator('[data-step="type"]').waitFor()
   await mirror.close()
+  const taps = require('../../../test/fixtures/automation-electron/taps.cjs')({
+    page, flow, field, button, act, capture, audit, device, phone,
+  })
+  await taps.edit()
   await action('assert_text', 'Ready')
   await act(button('library'))
   await act(field('name'), 'fill', 'Smoke test')
@@ -695,6 +699,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   const script = scripts[0].script
   assert.equal(script.version, 1)
   assert.deepEqual(script.steps.map(s => s.action), ['tap','type','assert_text'])
+  assert.deepEqual(script.steps[0], { action: 'tap', label: 'Continue', role: 'Button', delayMs: 25 })
   assert.equal(script.steps[1].variable, 'input1')
   assert.doesNotMatch(JSON.stringify(scripts), /typed-demo|demo-binding|android:|ios:/)
   await field('saved').scrollIntoViewIfNeeded()
@@ -787,6 +792,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   await page.locator('[data-workspace][data-theme="dark"]').waitFor()
   await act(page.locator('[data-navigation="devices"]'))
   for (const target of [pixel, phone]) assert.equal(await device(target).isChecked(), true)
+  await taps.replay(script)
   await act(button('json'))
   const example = await fs.readFile(path.join(root, 'docs/scrcpy-plus/automation/sp-check.json'), 'utf8')
   await act(field('json'), 'fill', example)
@@ -838,7 +844,7 @@ async function verify(feature) {
         })
         await fs.copyFile(path.join(source, 'mirror.cjs'), path.join(scratch, 'mirror.cjs'))
         await fs.writeFile(path.join(scratch, 'mirror.html'),
-          '<meta charset="utf-8"><button style="width:200px;height:50px">Ready Android</button><input aria-label="Demo">')
+          '<meta charset="utf-8"><button style="width:200px;height:50px">Continue</button><input aria-label="Demo">')
       }
       hdc.server.listen(0, '127.0.0.1')
       await once(hdc.server, 'listening')
