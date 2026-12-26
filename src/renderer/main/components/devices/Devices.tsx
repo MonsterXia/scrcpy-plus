@@ -8,6 +8,7 @@ import { DeviceGuidance, DeviceHint } from './DeviceGuidance'
 import DeviceIcon from './DeviceIcon'
 import Diagnostics from './Diagnostics'
 import AutomationPanel from './AutomationPanel'
+import CompareScreens from './CompareScreens'
 
 const retryable = (session: MirrorSession) => ['error', 'disconnected'].includes(session.state)
 const ready = (device: ITarget) => device.transport !== 'receiver' && device.state === 'ready'
@@ -190,6 +191,7 @@ export default observer(function Devices() {
       <div className={Style.sectionHeading}>
         <h2 id="mirror-sessions-heading">{t('plusSessions')}<span className={Style.count}>{sessions.length}</span></h2>
         <div className={Style.layoutControls}><span>{t('plusLayoutScope', { count: sessions.length })}</span>
+          {activePanel && <CompareScreens sessions={sessions} disabled={!!busy} />}
           <div className={Style.segmented} role="group" aria-label={t('plusLayoutMode')}>
             {(['independent', 'merged'] as const).map(value => <button type="button" key={value} data-layout={value}
               aria-pressed={layout === value} disabled={!!busy || !sessions.length} onClick={() => void applyLayout(value)}>

@@ -11,6 +11,7 @@ export interface AutomationWindowObserver {
 }
 export type AutomationWindowHooks = (attachment: {
   target: ITarget
+  mirrorId?: string
   window: BrowserWindow
   contents?: Electron.WebContents
   gui: boolean

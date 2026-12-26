@@ -98,7 +98,7 @@ Version 1.0.4 retries video once when the picture changes after JPEG fallback. Y
 1. Enable developer options and USB debugging on your HarmonyOS device. Connect it to your computer with a USB data cable and authorize the debugging connection on the device. The settings location varies by system version.
 2. Launch Scrcpy Harmony and select your device from the list at the top. If it does not appear, click **Refresh** (刷新) beside the list.
 3. Click **Screencast** (投屏) to open the device screen, then click or drag with your mouse. Focus a phone text field and type or paste from your keyboard.
-4. Switch between the **Apps** (应用), **Terminal** (终端), and **Logs** (日志) panels in the main window. To export HiLog output, click **Save** (保存) in the Logs toolbar.
+4. Switch between the **Apps** (应用), **Terminal** (终端), and **Logs** (日志) panels in the main window. In the HiLog or Logcat toolbar, choose **Save filtered results** (保存筛选结果) or **Save all** (保存全部).
 
 The app uses its bundled HDC by default. To use another version, specify the executable path in **HDC location** (HDC 位置) in settings.
 

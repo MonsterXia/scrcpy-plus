@@ -3,14 +3,14 @@
 const { ipcRenderer } = require('electron')
 window.addEventListener('DOMContentLoaded', () => {
   const surface = document.querySelector('button')
-  const display = { width: 240, height: 400, rotation: 0 }
+  const display = { width: 1080, height: 2400, rotation: 0 }
   for (const action of ['down', 'up']) {
     surface.addEventListener('pointer' + action, (e) => {
       const area = surface.getBoundingClientRect()
       void ipcRenderer.invoke('simulated-mirror', {
         type: 'touch', action,
-        x: (110 + e.clientX - area.left - area.width / 2) / display.width,
-        y: (45 + e.clientY - area.top - area.height / 2) / display.height,
+        x: (540 + e.clientX - area.left - area.width / 2) / display.width,
+        y: (1800 + e.clientY - area.top - area.height / 2) / display.height,
         display,
       })
     })

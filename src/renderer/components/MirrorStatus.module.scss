@@ -37,7 +37,7 @@
   &[data-busy='true'] svg { animation: statusSpin 1.2s linear infinite; }
 }
 .statusDescription { margin: 14px 0 0; color: var(--mirror-secondary); overflow-wrap: anywhere; }
-.statusActions { display: flex; justify-content: flex-end; margin-top: 18px; }
+.statusActions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 18px; }
 .theme .retryButton {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px;
   padding: 6px 14px; border: 1px solid transparent; border-radius: 8px;

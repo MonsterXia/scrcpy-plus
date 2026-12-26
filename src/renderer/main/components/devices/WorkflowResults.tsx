@@ -1,14 +1,28 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react'
+import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
-import type { StepReport, WorkflowReport } from 'common/automation/workflow'
+import type { StepReport, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
+import { isAssertion, skippedAssertions, workflowVerdict } from 'common/automation/workflowVerdict'
 import { copyText } from 'share/renderer/lib/clipboard'
 import { actionNames } from './WorkflowSteps'
 import Style from './AutomationPanel.module.scss'
 
-function reason(step: StepReport) {
-  if (step.ok) return t('flowPassed')
-  if (step.outcome === 'unknown') return t('flowUncertain')
+export function verdictLabel(verdict: ReturnType<typeof workflowVerdict>) {
+  return {
+    unknown: t('flowUnknown'),
+    completed: t('flowLostScreen'),
+    cancelled: t('flowCancelled'),
+    assertionFailed: t('flowAssertionFailed'),
+    failed: t('flowFailed'),
+    executed: t('flowUnverified'),
+    verified: t('flowVerified'),
+  }[verdict]
+}
+
+export function reason(step: StepReport) {
+  if (step.ok) return t(isAssertion(step) ? 'flowPassed' : 'flowExecuted')
+  if (step.outcome === 'unknown' || step.code === 'OUTCOME_UNKNOWN') return t('flowUncertain')
   if (step.outcome === 'completed') return t('flowAfterAction')
   switch (step.code) {
     case 'ASSERTION_FAILED':
@@ -34,23 +48,27 @@ function reason(step: StepReport) {
   }
 }
 
-export function WorkflowResults({
+export const WorkflowResults = observer(function WorkflowResults({
   report,
+  steps,
   name,
 }: {
   report: WorkflowReport
+  steps: WorkflowStep[]
   name: (device: string) => string
 }) {
   const [copied, setCopied] = useState<boolean>()
   const labels = actionNames()
+  const checks = steps.some(isAssertion)
+  const rows = report.results.map((row) => ({ row, verdict: workflowVerdict(row, steps) } as const))
   const copy = async () => setCopied(await copyText(JSON.stringify(report, null, 2)))
   return (
     <section className={Style.results} data-flow="report">
       <div className={Style.bar}>
         <h2>{t('flowResults')}</h2>
-        <span className={report.passed ? Style.success : Style.danger} role="status">
-          {t('flowSummary', {
-            passed: report.succeeded,
+        <span className={!report.passed ? Style.danger : checks ? Style.success : undefined} role="status">
+          {t(checks ? 'flowSummary' : 'flowExecutionSummary', {
+            passed: rows.filter(({ verdict }) => verdict === 'verified' || verdict === 'executed').length,
             total: report.total,
             ms: report.elapsedMs,
           })}
@@ -65,12 +83,16 @@ export function WorkflowResults({
         </button>
       </div>
       {copied !== undefined && <p role="status">{t(copied ? 'flowReportCopied' : 'flowCopyFailed')}</p>}
-      {report.results.map((row) => (
-        <details key={row.device} open={!row.passed} data-result={row.passed ? 'pass' : 'fail'}>
+      {rows.map(({ row, verdict }) => (
+        <details
+          key={row.device}
+          open={!row.passed}
+          data-result={verdict === 'verified' ? 'pass' : verdict === 'executed' ? 'executed' : 'fail'}
+        >
           <summary>
             <strong title={row.device}>{name(row.device)}</strong>
-            <span className={row.passed ? Style.success : Style.danger}>
-              {t(row.passed ? 'flowPassed' : 'flowFailed')}
+            <span className={!row.passed ? Style.danger : checks ? Style.success : undefined}>
+              {verdictLabel(verdict)}
             </span>
             <small>{t('flowTime', { ms: row.elapsedMs })}</small>
           </summary>
@@ -79,14 +101,17 @@ export function WorkflowResults({
               <span>
                 {step.index} · {labels[step.action]}
               </span>
-              <span className={step.ok ? Style.success : Style.danger}>{reason(step)}</span>
+              <span className={!step.ok ? Style.danger : isAssertion(step) ? Style.success : undefined}>
+                {reason(step)}
+              </span>
               <small>{t('flowTime', { ms: step.elapsedMs })}</small>
             </div>
           ))}
           {!!row.skipped && <p>{t('flowRemaining', { count: row.skipped })}</p>}
+          {skippedAssertions(row, steps) && <p>{t('flowUnchecked')}</p>}
           {row.cleanupFailed && <p role="alert">{t('flowCleanup')}</p>}
         </details>
       ))}
     </section>
   )
-}
+})

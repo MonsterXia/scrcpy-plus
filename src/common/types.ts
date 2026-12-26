@@ -1,3 +1,5 @@
+import type { AndroidQuality, AndroidPreset } from './androidQuality'
+
 export interface ITarget {
   key: string
   name: string
@@ -29,6 +31,7 @@ export interface MirrorSession {
   platform: string
   state: 'starting' | 'authorizing' | 'waiting' | 'running' | 'disconnected' | 'error' | 'stopping'
   connectionIssue?: 'usb-access' | 'ios-wda' | 'ios-wda-update' | 'ios-wda-busy' | 'ios-wda-stalled' | 'ios-cleanup-unknown'
+  quality?: AndroidQuality
   videoMode?: 'screenshot' | 'video-starting' | 'video' | 'video-error'
 }
 export type NativeMirrorInput = (
@@ -37,7 +40,7 @@ export type NativeMirrorInput = (
   | { type: 'key'; keyCode: number }
   | { type: 'text'; text: string; androidDirect?: boolean }
 ) & { display?: { width: number; height: number; rotation: number; geometryEpoch?: number } }
-export interface NativeMirrorInfo { id: string; target: MirrorTarget; state: MirrorSession['state']; connectionIssue?: MirrorSession['connectionIssue']; videoMode?: MirrorSession['videoMode'] }
+export interface NativeMirrorInfo { quality?: AndroidQuality; id: string; target: MirrorTarget; state: MirrorSession['state']; connectionIssue?: MirrorSession['connectionIssue']; videoMode?: MirrorSession['videoMode'] }
 export interface NativeMirrorFrame {
   format?: 'png'
   rotation?: number
@@ -52,6 +55,7 @@ export interface NativeMirrorFrame {
   reset?: boolean
 }
 export type IpcNativeMirrorInfo = () => Promise<NativeMirrorInfo>
+export type IpcAndroidQuality = (preset: AndroidPreset) => Promise<void>
 export type IpcNativeMirrorOpen = (restart?: boolean) => Promise<void>
 export type InstallResult = void | 'user-changed'
 export type IpcNativeMirrorInstallApk = (filePath: string, androidUserId: string) => Promise<InstallResult>

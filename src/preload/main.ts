@@ -2,7 +2,7 @@
 import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
 import type { IpcMcpSetup, IpcMcpTest } from 'common/automation/mcp'
-import type { FrameResponse, FrameState } from 'common/automation/frames'
+import type { CompareMirror, FrameResponse, FrameState } from 'common/automation/frames'
 import type { IpcIosSetup } from 'common/iosProvisioning'
 import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot, IpcSaveIosWdaScreenshot } from 'common/iosWdaTools'
 import type { RunIosWorkspace } from 'common/iosWorkspace'
@@ -58,6 +58,7 @@ const named = bindNamed({
   removeReverse: invoke<Desktop.IpcRemoveReverse>,
 
   getMirrorSessions: invoke<Desktop.IpcGetMirrorSessions>,
+  compareMirror: invoke<CompareMirror>,
   getMirrorLayout: invoke<Desktop.IpcGetMirrorLayout>,
   focusMirror: invoke<Desktop.IpcFocusMirror>,
   arrangeMirrors: invoke<Desktop.IpcArrangeMirrors>,
@@ -65,6 +66,7 @@ const named = bindNamed({
   showMergedMirrors: invoke<Desktop.IpcShowMergedMirrors>,
   stopMirrorSession: invoke<Desktop.IpcStopMirrorSession>,
   nativeMirrorInfo: invoke<Desktop.IpcNativeMirrorInfo>,
+  androidQuality: invoke<Desktop.IpcAndroidQuality>,
   nativeMirrorOpen: invoke<Desktop.IpcNativeMirrorOpen>,
   nativeMirrorVideo: invoke<Desktop.IpcNativeMirrorVideo>,
   nativeMirrorInput: invoke<Desktop.IpcNativeMirrorInput>,

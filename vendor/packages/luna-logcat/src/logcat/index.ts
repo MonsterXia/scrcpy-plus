@@ -272,6 +272,14 @@ export default class Logcat extends Component<IOptions> {
     return this.displayEntries.length > 0
   }
 
+  snapshot(scope: 'filtered' | 'all') {
+    const rows = scope === 'all' ? this.entries : this.displayEntries
+    return rows.map(({ container, ...entry }) => ({
+      ...entry,
+      date: new Date(entry.date),
+    }))
+  }
+
   getSelection() {
     const selection = this.container.ownerDocument.getSelection()
     if (

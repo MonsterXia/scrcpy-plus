@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useState } from 'react'
+import { observer } from 'mobx-react-lite'
+import { WorkflowTap } from './WorkflowTap'
 import { t } from 'common/util'
 import { desktopAccess, directions, maxSteps, parseStep, workflowKeys } from 'common/automation/workflow'
 import type { WorkflowStep } from 'common/automation/workflow'
@@ -60,7 +62,13 @@ function summary(step: WorkflowStep) {
   return ''
 }
 
-function AddStep({ add }: { add: (step: WorkflowStep) => void }) {
+const AddStep = observer(function AddStep({
+  add,
+  tap,
+}: {
+  add: (step: WorkflowStep) => void
+  tap: () => void
+}) {
   const [action, setAction] = useState<WorkflowStep['action']>('assert_text')
   const [value, setValue] = useState('')
   const [invalid, setInvalid] = useState(false)
@@ -69,7 +77,7 @@ function AddStep({ add }: { add: (step: WorkflowStep) => void }) {
     assert_text: 'text',
     assert_not_text: 'text',
     wait: 'text',
-    tap: 'label',
+    tap: '',
     assert_app: 'name',
     open_app: 'name',
     type: 'variable',
@@ -82,9 +90,7 @@ function AddStep({ add }: { add: (step: WorkflowStep) => void }) {
     scroll: '',
   }[action]
   const hint =
-    action === 'tap'
-      ? t('flowLabel')
-      : action === 'assert_app'
+    action === 'assert_app'
       ? t('flowBundle')
       : action === 'open_app'
       ? t('flowApp')
@@ -94,6 +100,7 @@ function AddStep({ add }: { add: (step: WorkflowStep) => void }) {
       ? t('flowPauseHint')
       : t('flowText')
   const submit = () => {
+    if (action === 'tap') return tap()
     const input = value.trim() || choices?.[0]
     try {
       const params = field ? { [field]: field === 'ms' ? Number(input) : input } : {}
@@ -169,9 +176,9 @@ function AddStep({ add }: { add: (step: WorkflowStep) => void }) {
       {invalid && <p role="alert">{t('flowInvalidStep')}</p>}
     </>
   )
-}
+})
 
-export function WorkflowSteps({
+export const WorkflowSteps = observer(function WorkflowSteps({
   steps,
   change,
 }: {
@@ -179,6 +186,8 @@ export function WorkflowSteps({
   change: (steps: WorkflowStep[]) => void
 }) {
   const labels = actionNames()
+  const [editing, setEditing] = useState<number>()
+  const selected = editing === undefined ? undefined : steps[editing]
   const move = (index: number, by: number) => {
     const next = steps.slice()
     const [step] = next.splice(index, 1)
@@ -197,6 +206,11 @@ export function WorkflowSteps({
               <span className={Style.value}>{summary(step)}</span>
               {!!step.delayMs && <small>{t('flowDelay', { ms: step.delayMs })}</small>}
               <div className={Style.order}>
+                {step.action === 'tap' && (
+                  <button type="button" data-action="flow-edit-tap" onClick={() => setEditing(index)}>
+                    {t('edit')}
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={!index}
@@ -229,10 +243,22 @@ export function WorkflowSteps({
         </ol>
       )}
       {steps.length < maxSteps ? (
-        <AddStep add={(step) => change([...steps, step])} />
+        <AddStep add={(step) => change([...steps, step])} tap={() => setEditing(steps.length)} />
       ) : (
         <p>{t('flowLimit')}</p>
       )}
+      {editing !== undefined && (
+        <WorkflowTap
+          step={selected?.action === 'tap' ? selected : undefined}
+          close={() => setEditing(undefined)}
+          save={(step) => {
+            const next = steps.slice()
+            next[editing] = step
+            change(next)
+            setEditing(undefined)
+          }}
+        />
+      )}
     </>
   )
-}
+})

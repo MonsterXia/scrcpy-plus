@@ -50,22 +50,30 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
           return {}
         case 'screen.capture':
           return {
-            frame: { frameId: 'f' + ++frame, sessionId: key, width: 240, height: 400, stale: false },
+            frame: { frameId: 'f' + ++frame, sessionId: key, width: 1080, height: 2400, stale: false },
             bytes: new Uint8Array(),
           }
         case 'layout.dump': {
           const ios = platform === 'ios'
+          // Both buttons moved up by 200 px. The recorded point now hits Cancel.
           const source = ios
             ? JSON.stringify({
-                screenWidth: 240,
-                screenHeight: 400,
+                screenWidth: 1080,
+                screenHeight: 2400,
                 elements: [
-                  { type: 'Button', label: 'Ready iOS', rect: { x: 10, y: 20, width: 200, height: 50 } },
+                  { type: 'StaticText', label: 'Ready iOS', rect: { x: 10, y: 20, width: 200, height: 50 } },
+                  { type: 'Button', label: 'Continue', rect: { x: 140, y: 1550, width: 800, height: 100 } },
+                  { type: 'Button', label: 'Cancel', rect: { x: 140, y: 1750, width: 800, height: 100 } },
                 ],
               })
-            : '<hierarchy><node class="Button" text="Ready Android" bounds="[10,20][210,70]"/></hierarchy>'
+            : `<hierarchy>
+                <node class="TextView" text="Ready Android" bounds="[10,20][210,70]"/>
+                <node class="Button" text="Continue" bounds="[140,1550][940,1650]"/>
+                <node class="Button" text="Cancel" bounds="[140,1750][940,1850]"/>
+                <node class="Link" text="Continue" bounds="[140,1950][940,2050]"/>
+              </hierarchy>`
           return {
-            artifact: { mimeType: ios ? 'application/json' : 'application/xml', width: 240, height: 400 },
+            artifact: { mimeType: ios ? 'application/json' : 'application/xml', width: 1080, height: 2400 },
             bytes: Buffer.from(source),
           }
         }
@@ -73,7 +81,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
           if (params.text !== 'demo-binding') throw Error('Wrong variable')
           return { observationToken: 'text' }
         case 'input.tap':
-          if (params.x !== 110 || params.y !== 45) throw Error('Wrong coordinates')
+          if (params.x !== 540 || params.y !== 1600) throw Error('Wrong coordinates')
           return { observationToken: 'tap' }
         default:
           throw Error('Unexpected device operation')

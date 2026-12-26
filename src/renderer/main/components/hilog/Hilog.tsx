@@ -11,7 +11,7 @@ import { t } from 'common/util'
 import contextMenu from 'share/renderer/lib/contextMenu'
 import store from '../../store'
 import { useLogStream } from './useLogStream'
-import { limit, LogHistory, type DeviceEntry } from './logHistory'
+import { limit, normalize, formatLog, type DeviceEntry } from './logHistory'
 import Style from './Hilog.module.scss'
 
 export default observer(function Hilog() {
@@ -19,7 +19,6 @@ export default observer(function Hilog() {
   const android = store.target?.platform === 'android'
   const active = store.panel === 'hilog'
   const viewer = useRef<Logcat>(null)
-  const [history] = useState(() => new LogHistory())
   const [filter, setFilter] = useState<IFilter>({})
   const [view, setView] = useState<'compact' | 'standard'>('standard')
   const [wrap, setWrap] = useState(false)
@@ -28,23 +27,25 @@ export default observer(function Hilog() {
   const [matched, setMatched] = useState(false)
 
   function clear() {
-    history.clear()
     viewer.current?.clear()
     setPopulated(false)
     setMatched(false)
   }
   function append(entry: DeviceEntry) {
     if (!viewer.current) return
-    viewer.current.append(history.append(entry))
+    viewer.current.append(normalize(entry))
     setPopulated(true)
     setMatched(viewer.current.hasMatches())
   }
   // The child applies its filters in a layout effect before the parent reads them.
   useLayoutEffect(() => { setMatched(!!viewer.current?.hasMatches()) }, [filter])
   const stream = useLogStream(device, paused, active, { clear, append })
-  function save() {
+  function save(scope: 'filtered' | 'all') {
+    if (!device || store.target?.key !== device || store.panel !== 'hilog') return
+    const rows = viewer.current?.snapshot(scope)
+    if (!rows?.length) return
     const deviceName = store.target?.name || 'hilog'
-    download(history.text(android), [deviceName, dateFormat('yyyymmddHH'), 'txt'].join('.'), 'text/plain')
+    download(rows.map(formatLog).join('\n'), [deviceName, dateFormat('yyyymmddHHMMss'), scope, 'txt'].join('.'), 'text/plain')
   }
   function menu(event: PointerEvent, entry?: IEntry) {
     event.preventDefault()
@@ -102,7 +103,8 @@ export default observer(function Hilog() {
         <button type="button" disabled={!stream.id || !device} onClick={() => setPaused(value => !value)}>{t(paused ? 'resume' : 'pause')}</button>
         <button type="button" disabled={!device} onClick={stream.restart}>{t('restart')}</button>
         <button type="button" disabled={!populated} onClick={() => viewer.current?.scrollToEnd()}>{t('scrollToEnd')}</button>
-        <button type="button" disabled={!populated} onClick={save}>{t('save')}</button>
+        <button type="button" disabled={!matched} onClick={() => save('filtered')}>{t('hilogSaveFiltered')}</button>
+        <button type="button" disabled={!populated} onClick={() => save('all')}>{t('hilogSaveAll')}</button>
         <button type="button" disabled={!populated} onClick={clear}>{t('clear')}</button>
       </div>
     </div>
@@ -112,6 +114,6 @@ export default observer(function Hilog() {
         onCreate={log => { viewer.current = log }} onContextMenu={menu} />
       {!matched && (populated || !failed) && <div className={Style.empty}>{empty}</div>}
     </div>
-    <footer>{t(android ? 'androidLogcatExportHint' : 'hilogExportHint')}</footer>
+    <footer>{t('hilogExportHint')}</footer>
   </section>
 })

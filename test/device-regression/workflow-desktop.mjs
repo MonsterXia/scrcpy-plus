@@ -104,11 +104,11 @@ export async function desktopWorkflows({ app, page, client, devices, step, teard
     const selection = await targets.evaluateAll(rows => rows.filter(el => el.checked).map(el => el.dataset.flowDevice))
     check(selection.length === keys.length && keys.every(key => selection.includes(key)), 'Unexpected GUI selection')
   }
-  async function run(phones) {
+  async function run(phones, expectedResult = 'pass') {
     await select(phones)
     for (const phone of phones) await verify(phone, expected.get(phone))
     await button('run').click()
-    const passed = flow.locator('[data-result="pass"] summary strong')
+    const passed = flow.locator('[data-result="' + expectedResult + '"] summary strong')
     await flow.locator('[data-flow="report"]').waitFor({ timeout: 120000 })
     const result = await passed.evaluateAll(rows => rows.map(el => el.title))
     check(result.length === phones.length && phones.every(d => result.includes(d.device)),
@@ -172,7 +172,7 @@ export async function desktopWorkflows({ app, page, client, devices, step, teard
         await button('close-json').click()
       })
       await step('desktop ' + phone.platform + ' replay the original click Tap 5 to Tap 6', async () => {
-        await run([phone])
+        await run([phone], 'executed')
         expected.set(phone, 6)
         for (const d of devices) await verify(d, expected.get(d))
       })

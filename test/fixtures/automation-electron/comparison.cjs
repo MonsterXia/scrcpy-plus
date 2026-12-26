@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: MIT
+const assert = require('node:assert/strict')
+const targets = [
+  ['android', 'Pixel', 360, 720, '#076652'],
+  ['harmony', 'Harmony', 640, 360, '#234f95'],
+  ['ios', 'iPhone', 390, 844, '#733c91'],
+].map(([platform, name, width, height, color]) => ({
+  platform, name, width, height, color, key: platform + ':fixture', state: 'ready', transport: 'usb',
+}))
+
+// Produce known device pixels in an isolated canvas. No host or mirror screenshot.
+function receipt({ width, height, color, name }) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const c = canvas.getContext('2d')
+  c.fillStyle = '#f3f5f8'
+  c.fillRect(0, 0, width, height)
+  c.fillStyle = color
+  c.fillRect(0, 0, width, 96)
+  c.font = 'bold 26px sans-serif'
+  c.fillStyle = 'white'
+  c.fillText('Order #126', 22, 46)
+  c.font = '16px sans-serif'
+  c.fillText(name, 22, 75)
+  c.fillRect(14, 112, width - 28, 140)
+  c.fillStyle = '#182031'
+  c.font = 'bold 20px sans-serif'
+  c.fillText('Ready for pickup', 28, 150)
+  c.font = '18px sans-serif'
+  c.fillText('Tea × 2', 28, 194)
+  c.fillText('Total    $8.00', 28, 228)
+  return canvas.toDataURL().split(',')[1]
+}
+
+function simulate(audit) {
+  const sessions = new Map(), pending = new Map()
+  let layout = 'independent', retry = false
+  return {
+    getMirrorSessions: () => [...sessions.values()],
+    getMirrorLayout: () => layout,
+    applyMirrorLayout(_, request) { layout = request.layout },
+    showScreencast(_, key) {
+      const target = targets.find(t => t.key === key)
+      assert.ok(target)
+      sessions.set(key, { ...target, deviceKey: key, id: key, state: 'running' })
+    },
+    async compareMirror(e, { requestId, deviceKey, mirrorId, command }) {
+      if (command === 'cancel') {
+        pending.get(requestId)?.()
+        audit.commands.push(['cancel'])
+        return { status: 'cancelled' }
+      }
+      const target = sessions.get(deviceKey)
+      assert.equal(mirrorId, target.id)
+      audit.commands.push([layout, deviceKey])
+      if (target.platform === 'harmony' && !retry) {
+        retry = true
+        return { status: 'timeout' }
+      }
+      if (audit.commands.length > 6) {
+        await new Promise(resolve => pending.set(requestId, resolve))
+        pending.delete(requestId)
+        return { status: 'cancelled' }
+      }
+      const data = await e.sender.executeJavaScriptInIsolatedWorld(1001, [{
+        code: '(' + receipt + ')(' + JSON.stringify(target) + ')',
+      }])
+      return { status: 'captured', png: Buffer.from(data, 'base64'),
+        metadata: { width: target.width, height: target.height, rotation: 0, capturedAt: Date.now(), generation: 1, sequence: 2 } }
+    },
+  }
+}
+
+async function drive({ app, page, audit, act, capture }) {
+  const panel = page.locator('#panel-devices[aria-hidden="false"]')
+  const compare = panel.locator('[data-action="compare"]')
+  const dialog = page.getByRole('dialog')
+  const [android, harmony, ios] = targets
+  const column = t => dialog.locator('[data-comparison="' + t.key + '"]')
+  async function settings(locale, theme) {
+    await act(page.locator('aside [data-action="settings"]'))
+    const settings = page.locator('#panel-settings[aria-hidden="false"] [data-settings]')
+    await act(settings.getByRole('combobox', { name: /^(Language|语言)$/ }), 'selectOption', locale)
+    await page.locator('html[lang="' + locale + '"]').waitFor({ state: 'attached' })
+    await act(settings.getByRole('combobox', { name: /^(Theme|主题)$/ }), 'selectOption', theme)
+    await page.locator('[data-workspace][data-theme="' + theme + '"]').waitFor()
+    await act(page.locator('[data-navigation="devices"]'))
+  }
+  async function open(order) {
+    await act(compare)
+    const start = dialog.locator('footer [data-tone="primary"]')
+    assert.ok(await start.isDisabled())
+    for (const target of order) await act(dialog.getByRole('checkbox', { name: new RegExp(target.name) }), 'check')
+    await act(start)
+    await column(order[0]).waitFor()
+    assert.deepEqual(await dialog.locator('[data-comparison]').evaluateAll(rows => rows.map(r => r.dataset.comparison)),
+      order.map(t => t.key))
+  }
+  async function check(t) {
+    const img = column(t).getByRole('img', { name: t.name })
+    await img.waitFor()
+    const info = await img.evaluate(async el => {
+      await el.decode()
+      const c = document.createElement('canvas').getContext('2d')
+      c.drawImage(el, 0, 0)
+      return [el.naturalWidth, el.naturalHeight, ...c.getImageData(1, 1, 1, 1).data.slice(0, 3)]
+    })
+    assert.deepEqual(info, [t.width, t.height, ...Buffer.from(t.color.slice(1), 'hex')])
+    assert.match(await column(t).innerText(), /Captured at|采集于/)
+  }
+  async function close() {
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(await panel.locator('[data-session-row]').count(), 3)
+    assert.ok(await compare.evaluate(el => el === document.activeElement))
+  }
+  await settings('en-US', 'light')
+  assert.ok(await compare.isDisabled())
+  for (const target of targets) await act(panel.locator('[data-device-row="' + target.key + '"] input'), 'check')
+  await act(panel.locator('[data-action="start-selected"]'))
+  await open([ios, harmony, android])
+  await check(ios)
+  await check(android)
+  await column(harmony).getByText(/No new frame/).waitFor()
+  await capture('partial')
+  await act(column(harmony).getByRole('button', { name: 'Retry' }))
+  await check(harmony)
+  assert.deepEqual((await audit()).commands, [ios, harmony, android, harmony].map(t => ['independent', t.key]))
+  await capture('three')
+  await close()
+  await settings('zh-CN', 'dark')
+  await (await app.browserWindow(page)).evaluate(win => win.setSize(940, 690))
+  await act(panel.locator('[data-layout="merged"]'))
+  await open([android, ios])
+  await check(android)
+  await check(ios)
+  assert.deepEqual((await audit()).commands.slice(-2), [android, ios].map(t => ['merged', t.key]))
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth))
+  await capture('two')
+  await close()
+  await open([ios, android])
+  await dialog.getByText(/正在等待新画面/).first().waitFor()
+  await close()
+  await page.waitForTimeout(100)
+  assert.equal((await audit()).commands.filter(([op]) => op === 'cancel').length, 2)
+  await capture('closed')
+}
+
+module.exports = { targets, simulate, drive }
