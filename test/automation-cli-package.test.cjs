@@ -106,7 +106,7 @@ test('built CLI package runs outside repository with no application or native de
     'src/common/automation/protocol.ts', 'src/main/automation/discovery.ts', 'src/mcp/index.ts',
     'src/common/automation/mcp.ts', 'src/mcp/options.ts', 'src/mcp/phone.ts', 'src/mcp/phoneImage.ts',
     'src/mcp/phoneLayout.ts', 'src/mcp/phoneSession.ts', 'src/mcp/phoneTools.ts',
-    'src/cli/workflow.ts', 'src/common/automation/recording.ts', 'src/common/automation/workflow.ts',
+    'src/cli/workflow.ts', 'src/cli/junit.ts', 'src/common/automation/recording.ts', 'src/common/automation/workflow.ts',
     'src/mcp/phoneClient.ts', 'src/mcp/phoneSteps.ts', 'src/mcp/workflowRunner.ts', 'src/mcp/workflowTools.ts',
   ].sort())
   assert.deepEqual(report.stale, [])

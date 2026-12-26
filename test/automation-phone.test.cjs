@@ -1070,10 +1070,15 @@ test('CLI validates the portable recording offline, takes variables on stdin and
   )
   script.steps[0].text = 'missing'
   await fs.writeFile(file, JSON.stringify(script))
-  const fail = await run([...command, '--variables-stdin'], '{"input1":"private-test-value"}')
+  const junit = path.join(root, '结果 & report.xml')
+  const fail = await run([...command, '--variables-stdin', '--junit', junit], '{"input1":"private-test-value"}')
   assert.equal(fail.code, 1)
   assert.equal(fail.body.data.passed, false)
   assert.equal(fail.body.data.results[0].steps[0].code, 'ASSERTION_FAILED')
+  const xml = await fs.readFile(junit, 'utf8')
+  assert.match(xml, /failures="2"/)
+  assert.match(xml, /Step 1 \(assert_text\) ASSERTION_FAILED/)
+  assert.doesNotMatch(xml, /android:a|private-test-value|missing/)
   assert.equal(writes(f).length, 2)
 })
 

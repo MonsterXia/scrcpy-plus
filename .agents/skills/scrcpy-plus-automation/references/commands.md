@@ -65,6 +65,7 @@ The desktop app ships `cli/index.cjs` in `resources/app.asar`. On macOS run `ELE
 ```
 
 - Run `scrcpy-plus workflow run --file test.json --device A --device B --parallelism 2 --json`. Use actual device keys. For `{"action":"type","variable":"input1"}` supply a JSON object via `--variables-stdin`. File `-` reads the script from stdin, so it cannot be combined with that flag. Check `data.passed` and `data.results`. Exit 0 means passed, 1 failed, 2 invalid arguments and 130 cancelled.
+- Add `--junit report.xml` to `workflow run` for one anonymized test case per device. Use a new path in an existing directory. JSON on stdout still contains device keys. Only publish the XML. A failed report write returns 1 and preserves the run result. Check it before repeating actions.
 - In automation MCP mode pass `steps` and `devices` to `phone_test` or the complete object as `recording` to `phone_replay`. Bind variables with `variables`. View-only mode supports `observe`, `pause`, `wait`, `assert_app`, `assert_text` and `assert_not_text`. Negative assertions need a reliable, complete layout. Scripted taps use a unique exact `label` or screen fractions `x` and `y` from 0 to 1. Review coordinate steps before replaying across different screens.
 - Use 1–8 distinct authorized devices, parallelism 1–4 and up to 100 steps. The same variable bindings apply to every device. Verify the starting state on each. Stop on manual takeover. A report can include device identifiers. Keep credentials out of scripts and arguments.
 
