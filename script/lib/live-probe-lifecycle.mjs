@@ -1,3 +1,6 @@
+import { execFileSync } from 'node:child_process'
+import { basename, join } from 'node:path'
+
 // Own resources until every acquisition has settled, including acquisitions
 // finishing after the verification deadline. Cleanup failures fail the probe.
 export async function runLiveProbe({ verify, cleanup = async () => {}, timeoutMs = 120000 }) {
@@ -55,6 +58,17 @@ function deadline(task, ms, message) {
   })]).finally(() => clearTimeout(timer))
 }
 
+function forceStop(child) {
+  // Playwright launches Electron through cmd.exe on Windows. Killing only
+  // that wrapper leaves the application using its temporary profile.
+  if (process.platform === 'win32' && basename(child.spawnfile || '').toLowerCase() === 'cmd.exe'
+    && Number.isInteger(child.pid) && child.pid > 0) {
+    execFileSync(join(process.env.SystemRoot, 'System32', 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], {
+      windowsHide: true, stdio: 'ignore', timeout: 10000,
+    })
+  } else child.kill('SIGKILL')
+}
+
 export async function closeOwnedApplication(application, timeoutMs = 10000) {
   const child = application.process()
   let onExit
@@ -67,8 +81,11 @@ export async function closeOwnedApplication(application, timeoutMs = 10000) {
       await deadline(exited, timeoutMs, 'Application exit deadline exceeded')
     } catch (error) {
       if (child.exitCode === null && child.signalCode === null) {
-        child.kill('SIGKILL')
-        await deadline(exited, timeoutMs, 'Killed application did not exit')
+        // A process can disappear before Node delivers its exit event. Even
+        // if taskkill reports it missing, await that event before cleanup.
+        let message = 'Killed application did not exit'
+        try { forceStop(child) } catch (cause) { message += ': ' + cause.message }
+        await deadline(exited, timeoutMs, message)
       }
       // A forced shutdown is a verification failure even when cleanup succeeds.
       throw error
