@@ -64,6 +64,29 @@ function fixture(provisioning = {}, clock = Date, loadPage = contents => { conte
 }
 const target = (id = 'a') => ({ key: `android:${id}`, connectionId: id, name: 'Same model', platform: 'android' })
 
+test('reports follow the originating mirror document across a merge and reject the host and stale frames', async () => {
+  const f = fixture()
+  const host = { webContents: { mainFrame: {} } }
+  const source = sender => f.nativeMirrors.reportSource({ sender, senderFrame: sender.mainFrame })
+  for (const key of ['a', 'b']) {
+    await f.nativeMirrors.start(target(key))
+    const win = f.windows.at(-1)
+    await f.invoke('nativeMirrorOpen', win)
+    const view = win.mirrorView.webContents
+    assert.equal(source(view).target.key, target(key).key)
+    win.mirrorHost = host
+    assert.throws(() => f.nativeMirrors.reportSource({ sender: view, senderFrame: {} }))
+  }
+  assert.throws(() => source(host.webContents))
+  const origins = f.windows.map(win => source(win.mirrorView.webContents))
+  assert.deepEqual(origins.map(origin => origin.target.key), ['android:a', 'android:b'])
+  assert.ok(origins.every(origin => origin.connected()))
+  f.backends[0].state('disconnected')
+  assert.equal(origins[0].connected(), false)
+  assert.equal(origins[1].connected(), true)
+  await f.nativeMirrors.dispose()
+})
+
 for (const cause of ['main frame', 'promise', 'crash']) test(`a failed native mirror load (${cause}) releases the session before reopening`, async () => {
   let first = true
   const f = fixture({}, Date, contents => {

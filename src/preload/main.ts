@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { IpcReportDetails, IpcSaveProblemReport } from 'common/problemReport'
 import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
 import type { IpcMcpSetup, IpcMcpTest } from 'common/automation/mcp'
@@ -62,6 +63,8 @@ const named = bindNamed({
   applyMirrorLayout: invoke<Desktop.IpcApplyMirrorLayout>,
   showMergedMirrors: invoke<Desktop.IpcShowMergedMirrors>,
   stopMirrorSession: invoke<Desktop.IpcStopMirrorSession>,
+  reportDetails: invoke<IpcReportDetails>,
+  saveProblemReport: invoke<IpcSaveProblemReport>,
   nativeMirrorInfo: invoke<Desktop.IpcNativeMirrorInfo>,
   androidQuality: invoke<Desktop.IpcAndroidQuality>,
   nativeMirrorOpen: invoke<Desktop.IpcNativeMirrorOpen>,

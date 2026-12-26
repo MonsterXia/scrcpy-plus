@@ -2,7 +2,7 @@
 // Build preload and renderer, then run: node script/check-harmony-mirror.mjs
 // Optionally set MIRROR_TEST_EVIDENCE to save the two simulated failure cards.
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -95,6 +95,51 @@ try {
   assert.equal(await first.page.locator('[aria-controls="screencast-tools"]').getAttribute('aria-expanded'), 'false')
   const second = await open('mirror-b', 'zh-CN')
   await paint(second, true)
+  for (const target of [first, second]) {
+    const { page, id, language, key } = target
+    const labels = require(`../src/common/langs/${language}.json`)
+    const toggle = page.locator('[aria-controls="screencast-tools"]')
+    await toggle.click()
+    await page.getByRole('button', { name: labels.reportTitle }).click()
+    const dialog = page.getByRole('dialog')
+    const button = name => dialog.getByRole('button', { name, exact: true })
+    const preview = dialog.locator('pre')
+    await preview.filter({ hasText: target === first ? 'Alpha' : 'Beta' }).waitFor()
+    assert.equal(await dialog.locator('img').count(), 0)
+    await dialog.locator('textarea').fill('Step <1> & reproduce')
+    await dialog.locator('summary').click()
+    await dialog.getByLabel(labels.reportApp, { exact: true }).uncheck()
+    await button(labels.reportAddImage).click()
+    const image = dialog.locator('img')
+    await image.waitFor()
+    assert.equal(await image.evaluate(async (node, channel) => {
+      await node.decode()
+      const canvas = document.createElement('canvas')
+      const context = canvas.getContext('2d')
+      context.drawImage(node, 0, 0)
+      return context.getImageData(0, 0, 1, 1).data[channel] > 210
+    }, target === first ? 0 : 1), true)
+    const file = path.join(profile, key + '.html')
+    await button(labels.reportSave).click()
+    await page.waitForFunction(() => !document.querySelector('dialog footer button').disabled)
+    await assert.rejects(readFile(file), { code: 'ENOENT' })
+    await app.evaluate((_, id) => global.mirrorFixture.enableSaving(id), id)
+    if (target === second) await button(labels.reportRemoveImage).click()
+    await button(labels.reportSave).click()
+    await dialog.getByText(labels.reportSaved).waitFor()
+    const html = await readFile(file, 'utf8')
+    assert.doesNotMatch(html, /private\.app|mirror-[ab]|<script>/)
+    assert.equal(html.includes('data:image/png;base64,'), target === first)
+    if (target === first) assert.ok(html.includes(await image.getAttribute('src')))
+    const text = await preview.textContent()
+    assert.equal(await page.evaluate(html => new DOMParser().parseFromString(html, 'text/html').querySelector('pre').textContent, html), text)
+    assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth &&
+      el.querySelector('footer').getBoundingClientRect().bottom <= innerHeight), true)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    assert.ok(await toggle.evaluate(el => document.activeElement === el))
+  }
+  console.log('Offline reports match both mirror previews, including cancellation and removal')
   const initial = await calls()
   const starts = initial.filter(call => call.channel === 'startCaptureScreen')
   assert.deepEqual(starts.map(call => [call.key, call.args[1]]), [['mirror-a', 0.5], ['mirror-b', 0.5]])
@@ -143,6 +188,15 @@ try {
   await reopened.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   assert.equal(await reopened.page.locator('canvas').count(), 0)
   const failure = await checkFailure(reopened)
+  const labels = require('../src/common/langs/zh-CN.json')
+  await reopened.page.locator('[aria-controls="screencast-tools"]').click()
+  await reopened.page.getByRole('button', { name: labels.reportTitle }).click()
+  const noFrame = reopened.page.getByRole('dialog')
+  await noFrame.getByRole('button', { name: labels.reportAddImage }).click()
+  await noFrame.locator('pre').filter({ hasText: labels.reportNoFrame }).waitFor()
+  assert.equal(await noFrame.locator('img').count(), 0)
+  await reopened.page.keyboard.press('Escape')
+  await noFrame.waitFor({ state: 'hidden' })
   const failedGeneration = await app.evaluate((_, id) => global.mirrorFixture.generation(id), reopened.id)
   await failure.retry.click()
   await waitForStart(reopened.id, failedGeneration)

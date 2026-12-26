@@ -7,6 +7,7 @@ import { mirrorRecording } from '../automation/mirrorRecording'
 import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
 import { ipcMain, screen } from 'electron'
 import { randomUUID } from 'node:crypto'
+import type { ReportSource } from './problemReport'
 import { createMirrorTarget } from './mirrorTitle'
 import type { ITarget, MirrorTarget, MirrorSession, NativeMirrorInput } from 'common/types'
 import * as windows from 'share/main/lib/window'
@@ -457,6 +458,16 @@ class NativeMirrors {
     const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
     if (failures.length) throw new AggregateError(failures, 'Native mirror cleanup unconfirmed')
   }
+  reportSource(event: Electron.IpcMainInvokeEvent): ReportSource {
+    const session = this.owner(event)
+    const { backend, target } = session
+    return {
+      connected: () => !!backend && session.backend === backend && session.ready &&
+        !session.stopping && session.info.state === 'running',
+      target, backend,
+    }
+  }
+
   private owner(event: Electron.IpcMainInvokeEvent) {
     const session = [...this.sessions.values()].find(session => session.contents === event.sender)
     if (!session || !session.ready || session.stopping || event.senderFrame !== event.sender.mainFrame) throw new Error('Mirror document unavailable')
