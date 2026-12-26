@@ -6,6 +6,7 @@ import type { ComparisonFrame } from 'common/automation/frames'
 import type { MirrorSession } from 'common/types'
 import { t } from 'common/util'
 import { ComparisonViewport, Overlay, type Picture } from './ComparisonViewport'
+import { ComparisonExport } from './ComparisonExport'
 import { whole, type View } from './comparisonGeometry'
 import Style from './CompareScreens.module.scss'
 
@@ -43,6 +44,7 @@ const Results = observer(function Results({ selected, close }: { selected: Mirro
     ({ session, attempt: 0, shot: { status: 'pending' } })))
   const [linked, setLinked] = useState(true)
   const [views, setViews] = useState(() => selected.map(() => whole))
+  const [exporting, setExporting] = useState(false)
   const [overlay, setOverlay] = useState(false)
   const pictures = columns.filter((c): c is Picture => c.shot.status === 'captured')
   const move = (index: number, view: View) =>
@@ -53,6 +55,7 @@ const Results = observer(function Results({ selected, close }: { selected: Mirro
 
   return <Dialog title={t('comparePages')} size="wide" closeLabel={t('close')} onDismiss={close}
     footer={<DialogFooter><button type="button" onClick={close}>{t('close')}</button></DialogFooter>}>
+    {exporting && <ComparisonExport columns={columns} close={() => setExporting(false)} />}
     <p className={Style.hint}>{t('comparePrivacy')}</p>
     {overlay ? <Overlay pictures={pictures} failed={failed} exit={() => setOverlay(false)} /> : <>
     <div className={Style.tools}>
@@ -63,6 +66,8 @@ const Results = observer(function Results({ selected, close }: { selected: Mirro
       <button type="button" onClick={() => setViews(views.map(() => whole))}>{t('compareFit')}</button>
       <button type="button" disabled={pictures.length < 2 || columns.some(c => c.shot.status === 'pending')}
         onClick={() => setOverlay(true)}>{t('compareOverlay')}</button>
+      <button type="button" disabled={columns.some(c => c.shot.status === 'pending') || !pictures.length}
+        onClick={() => setExporting(true)}>{t('sheetTitle')}</button>
     </div>
     <div className={Style.grid}>
       {columns.map(({ session, shot, attempt }, i) => <section key={session.id} data-comparison={session.deviceKey}

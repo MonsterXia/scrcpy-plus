@@ -37,6 +37,12 @@ function simulate(audit) {
   const sessions = new Map(), pending = new Map()
   let layout = 'independent', retry = false
   return {
+    showSaveDialog(_, { defaultPath }) {
+      assert.equal(defaultPath, 'comparison.png')
+      const filePath = require('node:path').join(require('electron').app.getAppPath(), defaultPath)
+      audit.saves = (audit.saves || 0) + 1
+      return { canceled: audit.saves === 1, filePath }
+    },
     getMirrorSessions: () => [...sessions.values()],
     getMirrorLayout: () => layout,
     applyMirrorLayout(_, request) { layout = request.layout },
@@ -72,7 +78,19 @@ function simulate(audit) {
   }
 }
 
-async function drive({ app, page, audit, act, capture }) {
+async function drive({ app, page, audit, act, capture, scratch }) {
+  const fs = require('node:fs/promises')
+  const file = require('node:path').join(scratch, 'comparison.png')
+  async function preview(sheet, count) {
+    const img = sheet.getByRole('img')
+    await img.waitFor()
+    return img.evaluate(async (el, count) => {
+      await el.decode()
+      if (el.naturalWidth !== count * 832 + 32) throw Error('Unexpected sheet columns')
+      const bytes = await (await fetch(el.src)).arrayBuffer()
+      return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+    }, count)
+  }
   const panel = page.locator('#panel-devices[aria-hidden="false"]')
   const compare = panel.locator('[data-action="compare"]')
   const dialog = page.getByRole('dialog')
@@ -124,6 +142,17 @@ async function drive({ app, page, audit, act, capture }) {
   await check(android)
   await column(harmony).getByText(/No new frame/).waitFor()
   await capture('partial')
+  await act(dialog.getByRole('button', { name: 'Export collage' }))
+  const editor = page.getByRole('dialog', { name: 'Export collage' })
+  await editor.getByText('Image unavailable').waitFor()
+  assert.deepEqual(await editor.getByRole('textbox', { name: 'Display name' }).evaluateAll(els => els.map(e => e.value)),
+    ['iOS', 'HarmonyOS', 'Android'])
+  await act(editor.getByRole('checkbox').nth(1))
+  await act(editor.getByRole('button', { name: 'Preview PNG' }))
+  await preview(editor, 2)
+  await page.keyboard.press('Escape')
+  await editor.waitFor({ state: 'detached' })
+  await fs.access(file).then(() => assert.fail('Unexpected file'), e => assert.equal(e.code, 'ENOENT'))
   const viewport = t => column(t).locator('[data-zoom]')
   await viewport(ios).press('+')
   await viewport(ios).press('ArrowDown')
@@ -169,6 +198,27 @@ async function drive({ app, page, audit, act, capture }) {
   await capture('overlay')
   await act(dialog.getByRole('button', { name: 'Exit overlay' }))
   await check(harmony)
+  await act(dialog.getByRole('button', { name: 'Export collage' }))
+  await act(editor.getByRole('textbox', { name: 'Display name' }).first(), 'fill', '中文长名称与换行演示'.repeat(4))
+  await act(editor.getByRole('textbox', { name: 'Note' }).nth(1), 'fill', 'Mixed orientation · pickup')
+  await act(editor.getByRole('button', { name: 'Preview PNG' }))
+  const original = await preview(editor, 3)
+  await capture('mixed-preview')
+  await act(editor.getByRole('button', { name: 'Save PNG' }))
+  await editor.locator('footer button:enabled').first().waitFor()
+  assert.equal((await audit()).saves, 1)
+  await assert.rejects(fs.stat(file), { code: 'ENOENT' })
+  await act(editor.getByRole('button', { name: 'Back to editing' }))
+  await act(editor.getByRole('textbox', { name: 'Note' }).last(), 'fill', 'Reviewed')
+  await act(editor.getByRole('button', { name: 'Preview PNG' }))
+  const expected = await preview(editor, 3)
+  assert.notDeepEqual(expected, original)
+  await act(editor.getByRole('button', { name: 'Save PNG' }))
+  await editor.waitFor({ state: 'detached' })
+  const bytes = await fs.readFile(file)
+  assert.deepEqual([...require('node:crypto').createHash('sha256').update(bytes).digest()], expected)
+  assert.ok(await app.evaluate(({ nativeImage }, path) => !nativeImage.createFromPath(path).isEmpty(), file))
+  await check(harmony)
   await close()
   await settings('zh-CN', 'dark')
   await (await app.browserWindow(page)).evaluate(win => win.setSize(940, 690))
@@ -183,6 +233,15 @@ async function drive({ app, page, audit, act, capture }) {
   await dialog.getByRole('slider').waitFor()
   await capture('overlay-zh')
   await act(dialog.getByRole('button', { name: '退出叠加' }))
+  await act(dialog.getByRole('button', { name: '导出拼图' }))
+  const sheet = page.getByRole('dialog', { name: '导出拼图' })
+  await act(sheet.getByRole('textbox', { name: '显示名称' }).first(), 'fill', '中文长名称'.repeat(8))
+  await capture('edit-zh')
+  await act(sheet.getByRole('button', { name: '预览 PNG' }))
+  await preview(sheet, 2)
+  await capture('preview-zh')
+  await act(sheet.getByRole('button', { name: '取消' }))
+  await sheet.waitFor({ state: 'detached' })
   await close()
   await open([ios, android])
   await dialog.getByText(/正在等待新画面/).first().waitFor()
