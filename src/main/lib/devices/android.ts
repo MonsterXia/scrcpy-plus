@@ -614,7 +614,7 @@ export class AndroidMirror {
               this.geometryEpoch = ++androidGeometryEpoch
             }
             if (initial) configuration = initial
-            frame({ data: packet.data, timestamp: packet.type === 'data' ? Number(packet.pts ?? 0n) : 0,
+            frame({ width, height, data: packet.data, timestamp: packet.type === 'data' ? Number(packet.pts ?? 0n) : 0,
               config, keyFrame: packet.type === 'data' && packet.keyframe === true, reset: changed, geometryEpoch: this.geometryEpoch })
           }
           if (!this.closed) { this.clearPaintDeadline(); state('disconnected') }

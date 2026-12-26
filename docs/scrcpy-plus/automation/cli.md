@@ -7,7 +7,7 @@
 | `--help` | 无 | 离线帮助 |
 | `schema` | 通用选项 | 离线输出已实现的服务操作 schema |
 | `workflow validate` | `--file <脚本路径或 ->` | 离线校验[自动化脚本](workflows.md)，返回步数及变量名 |
-| `workflow run` | `--file`、可重复的 `--device`、可选 `--parallelism` 和 `--variables-stdin` | 按设备运行同一脚本。使用独立临时身份，不能指定 `--client`。报告未通过时退出码 1 |
+| `workflow run` | `--file`、可重复的 `--device`、可选 `--parallelism`、`--variables-stdin` 和 `--junit <新文件路径>` | 按设备运行同一脚本。使用独立临时身份，不能指定 `--client`。测试未通过或运行后未能保存 [JUnit 报告](workflows.md#在-ci-中发布-junit-报告)时退出码为 1 |
 | `service start` | `--app <绝对可执行路径>`、可重复 `--app-arg <单个参数>` | 复用现有服务，或启动应用并等握手；默认 60 秒 |
 | `service status` | 通用选项 | 协议、实例、应用版本和 PID |
 | `doctor` | 通用选项 | 服务是否可达及版本；无服务时返回结构化错误 |

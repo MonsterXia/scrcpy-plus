@@ -291,6 +291,26 @@
 }
 .execution > .bar {
   justify-content: space-between;
+  .capture {
+    gap: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    input {
+      accent-color: var(--workspace-accent);
+    }
+  }
+}
+.evidence {
+  width: 100%;
+  overflow-wrap: anywhere;
+  user-select: text;
+  img {
+    display: block;
+    max-width: 100%;
+    max-height: 65vh;
+    margin-top: 8px;
+    border-radius: 8px;
+  }
 }
 .progress progress {
   width: 32%;

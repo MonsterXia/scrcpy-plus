@@ -8,7 +8,7 @@ import type { Recording } from '../common/automation/recording'
 import type { WorkflowStep } from '../common/automation/workflow'
 import { assertText, pointerParams, recordedAction, StepFailure } from './phoneSteps'
 import type { StepParams } from './phoneSteps'
-import { elementsFor, layoutMatches, phoneLayout } from './phoneLayout'
+import { elementsFor, layoutMatches, phoneLayout, recordableTarget } from './phoneLayout'
 import type { PhoneElement, PhoneLayout } from './phoneLayout'
 import type { PhoneParams } from './phoneTools'
 import { childContext, malformed, PhoneSession, resolveApp } from './phoneSession'
@@ -86,6 +86,15 @@ export class PhoneController {
       return this.observe(lease, { image: true }, c)
     })
   }
+  async failureImage(device: string, deadline: number, signal: AbortSignal) {
+    return this.exclusive(deadline, signal, async (c) => {
+      const lease = await this.session.ensure(device, c, true)
+      // Reuse only the original session. No second hierarchy or annotation.
+      const { bytes } = await this.capture({ session: lease.session }, c)
+      checkContext(c)
+      return bytes
+    })
+  }
   forgetScreen() {
     this.latest = undefined
   }
@@ -141,13 +150,25 @@ export class PhoneController {
       const lease = await this.session.ensure(p.device, context)
       if (needsScreen && previous?.lease !== lease) observeAgain()
       if (name === 'phone_observe') return this.observe(lease, p, context)
+      // An unconfirmed write might still appear on the next screen.
+      if (name === 'phone_type' && p.text) recorder?.excludeInput(p.text)
       const result =
         name === 'phone_wait'
           ? await this.wait(lease, p, context)
           : await this.act(name, p, lease, previous, context)
       if (recorder) {
         const action = recordedAction(name, p, previous)
-        if (action) recorder.add(action, { start, end: Date.now() })
+        if (action) {
+          const target =
+            name === 'phone_tap' && p.id !== undefined && previous?.layout
+              ? recordableTarget(
+                  previous.layout,
+                  previous.elements.findIndex((item) => item.id === p.id),
+                  lease.device,
+                )
+              : undefined
+          recorder.add(action, { start, end: Date.now(), target })
+        }
       }
       return result
     })
@@ -233,6 +254,22 @@ export class PhoneController {
     }
   }
 
+  private async capture(params: { session: string; afterAction?: string }, c: AutomationContext) {
+    const capture = await this.call('screen.capture', params, childContext(c, 5000))
+    if (!isRecord(capture) || !isRecord(capture.frame) || !(capture.bytes instanceof Uint8Array)) malformed()
+    const { frameId, width, height, stale, sessionId } = capture.frame
+    if (
+      sessionId !== params.session ||
+      typeof frameId !== 'string' ||
+      stale !== false ||
+      typeof width !== 'number' ||
+      typeof height !== 'number' ||
+      ![width, height].every((n) => Number.isInteger(n) && n > 0 && n <= 16384)
+    )
+      malformed()
+    return { frameId, width, height, bytes: capture.bytes }
+  }
+
   private async observe(
     lease: PhoneLease,
     p: PhoneParams,
@@ -265,18 +302,8 @@ export class PhoneController {
     }
     checkContext(c)
     const issued = Date.now()
-    const capture = await this.call('screen.capture', params, childContext(c, 5000))
-    if (!isRecord(capture) || !isRecord(capture.frame) || !(capture.bytes instanceof Uint8Array)) malformed()
-    const { frameId, width, height, stale, sessionId } = capture.frame
-    if (
-      sessionId !== lease.session ||
-      typeof frameId !== 'string' ||
-      stale !== false ||
-      typeof width !== 'number' ||
-      typeof height !== 'number' ||
-      ![width, height].every((n) => Number.isInteger(n) && n > 0 && n <= 16384)
-    )
-      malformed()
+    const capture = await this.capture(params, c)
+    const { frameId, width, height } = capture
     let elements: PhoneElement[] = []
     if (layout) {
       try {
@@ -412,10 +439,15 @@ export class PhoneController {
     const result = await this.call(operation, params, c)
     // Nothing below this boundary may cause a second input. Report an acknowledged
     // action separately from failure to capture a subsequent screen.
+    const token =
+      isRecord(result) && typeof result.observationToken === 'string' ? result.observationToken : undefined
+    if (operation === 'apps.start' ? !isRecord(result) || result.completed !== true : !token)
+      throw new AutomationFault(
+        'OUTCOME_UNKNOWN',
+        'Action unconfirmed. Check the phone before retrying.',
+        'unknown',
+      )
     try {
-      const token =
-        isRecord(result) && typeof result.observationToken === 'string' ? result.observationToken : undefined
-      if (!token && operation !== 'apps.start') malformed()
       await pause(operation === 'apps.start' ? 450 : 150, c)
       return {
         action: 'completed',

@@ -12,7 +12,7 @@ export async function writeArtifact(value: unknown, output: string, overwrite: b
   if (!isRecord(value) || !(value.bytes instanceof Uint8Array) || !validArtifact(value.artifact, value.bytes.byteLength)) throw new AutomationFault('INTERNAL','Invalid artifact result')
   return writeOutput(value.bytes,value.artifact,output,overwrite)
 }
-async function writeOutput(bytes: Uint8Array, metadata: Record<string,unknown>, output: string, overwrite: boolean) {
+export async function writeOutput(bytes: Uint8Array, metadata: Record<string,unknown>, output: string, overwrite: boolean) {
   const destination = path.resolve(output), temporary = path.join(path.dirname(destination), `.scrcpy-${randomUUID()}.tmp`)
   let retain = false
   try {

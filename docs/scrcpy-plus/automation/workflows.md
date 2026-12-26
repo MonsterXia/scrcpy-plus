@@ -15,6 +15,12 @@
 
 投屏文字输入自动替换为 `input1`、`input2` 等变量，连续键入会合并。脚本不存这次的变量值、设备清单、截图或临时控件编号。等待文字、断言、控件文字和应用名属于脚本正文，请勿写入敏感信息。手动点手机软键盘会录到按键坐标，请使用电脑键盘输入测试数据。录制时不要输入真实密码。部分 Android 输入会覆盖手机剪贴板。桌面脚本库位于当前配置的 `data/phone-workflows.json`。
 
+## 查看断言失败时的画面
+
+运行前可勾选「本次断言失败时截图」。默认关闭，每次运行后重置。截图可能包含账号等敏感信息。断言失败后，桌面端尝试从同一设备的原投屏会话读取一帧，画面可能稍晚于断言。展开失败设备查看步骤、断言目标、原因和画面。截图不可用时保留原失败和清理提示。
+
+截图仅供当前结果查看，每张最多 8 MiB，一次运行总计最多 32 MiB。修改步骤、重新运行或离开自动化页面时清除。复制报告不会包含截图、输入值或界面层级。
+
 ## 可直接试用的脚本
 
 将下列内容粘贴到「编辑 JSON」并应用。这个[示例](sp-check.json)只检查当前页面。在已获授权的测试机上打开 [SP Check](../../../test/device-apps/) 首页，或把 `SPProof` 改成你的应用中能从界面层级读取的文字。
@@ -56,6 +62,8 @@
 - `phone_parallel` 传 `{"devices":["A","B"],"step":{"action":"observe"}}`。结果按请求顺序返回，`results[i].screen.imageIndex` 指向 MCP `content` 中的图片，下标 0 是文字报告。换成 `{"action":"tap","label":"Tap 0"}` 就能在两个已授权的测试应用内分别点击同名控件。遇到重名时失败，支持再用 `role` 限定。传 `image:false` 可省略图片。
 - `phone_test` 传 `{"devices":["A","B"],"steps":[{"action":"wait","text":"SPProof"},{"action":"assert_not_text","text":"WRITE ERROR"}]}`。可指定 `parallelism` 和整体 `timeoutMs`。默认不返回画面，`image:true` 会尝试附加最终画面或断言失败后的诊断截图，可能含界面敏感信息。脚本返回的画面用于诊断，后续交互需重新观察。
 - `phone_record` 传 `{"command":"start","device":"A"}`，然后在同一 MCP 连接中观察并执行单机操作。`{"command":"status"}` 查询进度，`{"command":"stop"}` 返回 `recording` 和变量名，`{"command":"cancel"}` 丢弃本次录制。只记录目标设备成功的单机动作和等待，不记录查询、批量操作或其他连接。收到 `full:true` 时先检查截断位置。
+- 例如，`phone_observe` 返回「提交」按钮编号 7，调用 `phone_tap` 并传 `{"device":"A","id":7}`。停止时向 `phone_record` 传 `{"command":"stop","preferLabels":true}`。若点击前的完整层级中按钮的文字和类型组合唯一，脚本保存 `{"action":"tap","label":"提交","role":"Button"}`。回放会重新定位，找不到、匹配多个或层级不完整时终止该台设备的后续步骤。分享前检查控件文字是否适合公开。
+- 默认仍按比例保存点击。即使启用 `preferLabels`，显式坐标点击、输入框、疑似回显本次输入或无法可靠识别的控件也会保留比例坐标。控件没有文字时，观察列表里用作提示的标识符或类型名不能充当可回放的文字。停止结果中的 `coordinateTaps` 列出这些步骤的序号，从 1 开始。布局变化可能导致误点，请先核对这些步骤。跨连接只需转交 `recording` 对象，输入值在回放时另行提供。
 - `phone_replay` 传 `{"devices":["A","B"],"variables":{"input1":"demo"}}` 使用当前连接上次停止的录制。根据脚本提供全部变量，无输入步骤时省略 `variables`。若要跨连接使用，请把返回的 `recording` 对象保存在你控制的地方，或粘贴到桌面编辑器。回放桌面脚本时可直接传 `{"devices":["A"],"recording":{"version":1,"steps":[{"action":"observe"}]}}`。
 
 以上 `A`、`B` 均需替换成实际设备标识。一次选择 1 至 8 台设备，最多同时运行 4 台。每台按步骤顺序独立执行，同一份变量供所有目标共用。MCP 批量请求默认超时 120 秒，最多 600 秒。权限、参数、变量和重复设备会在执行前检查。关闭输入和应用启动后仅能执行查看、等待、暂停和断言。MCP 的配置只约束使用该命令启动的客户端。
@@ -96,6 +104,26 @@ try {
 ```sh
 printf '%s' '{"input1":"demo"}' | scrcpy-plus workflow run --file form.json --device A --variables-stdin --json
 ```
+
+## 在 CI 中发布 JUnit 报告
+
+给 `workflow run` 加上 `--junit <新文件路径>`，可同时使用 `--json`。请先创建父目录，每次运行使用新文件名。目标已存在或路径为 `-` 时，命令在发送设备操作前返回 2。如果运行后写入失败，标准错误会提示检查结果，标准输出仍保留工作流报告，退出码为 1。取消时仍为 130。请先确认设备上的操作结果，避免自动重试。
+
+以下 GitLab CI 示例使用专用 Shell Runner。预先启动同一账户下的桌面服务，在受保护的流水线中提供已授权的设备键 `DEVICE_KEY`，并把含断言的 `sp-check.json` 放在项目根目录。CI 只收集本次的 XML。标准输出的 JSON 含设备键，示例将其丢弃。
+
+```yaml
+device-check:
+  tags: [scrcpy-plus]
+  script:
+    - mkdir -p reports
+    - scrcpy-plus workflow run --file sp-check.json --device "$DEVICE_KEY" --junit "reports/$CI_JOB_ID.xml" --json > /dev/null
+  artifacts:
+    when: always
+    reports:
+      junit: reports/$CI_JOB_ID.xml
+```
+
+每台设备对应一个测试用例，按 `--device` 顺序命名为 `Device 1`、`Device 2` 等。耗时单位为秒。XML 只记录首个失败步骤的序号、动作、错误码和已知执行状态，省略设备键、变量、截图及自由文本。断言未满足计为 `failure`，执行异常、取消（`CANCELLED`）和单独的清理失败（`CLEANUP_FAILED`）计为 `error`。步骤和清理同时失败时，保留步骤分类并在消息中追加清理失败，同一设备只计一次。
 
 ## 如何判断成功
 

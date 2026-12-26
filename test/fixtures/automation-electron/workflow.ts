@@ -3,6 +3,7 @@
 // engine with synthetic device I/O, never the host's USB or HDC devices.
 import { BrowserWindow, ipcMain } from 'electron'
 import * as path from 'node:path'
+import { PNG } from 'pngjs'
 import { DesktopWorkflow } from '../../../src/main/automation/desktopWorkflow'
 import { mirrorRecording } from '../../../src/main/automation/mirrorRecording'
 import type { ITarget, NativeMirrorInput } from '../../../src/common/types'
@@ -12,6 +13,16 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
   const session = new Map<string, BrowserWindow>()
   const owner = new Map<number, string>()
   let frame = 0
+  const size = { width: 1080, height: 2400 }
+  const frameImage = new PNG(size)
+  frameImage.data.fill(255)
+  for (const top of [1550, 1750]) {
+    for (let y = top; y < top + 100; ++y) {
+      for (let x = 140; x < 940; ++x)
+        frameImage.data.writeUInt32BE(top === 1550 ? 0x245acaff : 0xdde5efff, (y * size.width + x) * 4)
+    }
+  }
+  const screenshot = PNG.sync.write(frameImage)
   ipcMain.handle('simulated-mirror', async (e, input: NativeMirrorInput) => {
     const device = owner.get(e.sender.id)
     if (!device) throw Error('Invalid simulated sender')
@@ -50,8 +61,8 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
           return {}
         case 'screen.capture':
           return {
-            frame: { frameId: 'f' + ++frame, sessionId: key, width: 1080, height: 2400, stale: false },
-            bytes: new Uint8Array(),
+            frame: { frameId: 'f' + ++frame, sessionId: key, ...size, stale: false },
+            bytes: screenshot,
           }
         case 'layout.dump': {
           const ios = platform === 'ios'

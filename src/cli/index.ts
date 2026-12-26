@@ -66,6 +66,7 @@ function parseArgs(argv: string[]) {
       allowed.add('device')
       allowed.add('parallelism')
       allowed.add('variables-stdin')
+      allowed.add('junit')
     }
   }
   if (operation === 'service.start') { allowed.add('app'); allowed.add('app-arg') }
@@ -94,6 +95,7 @@ function parseArgs(argv: string[]) {
   if (!path.isAbsolute(profilePath)) throw new AutomationFault('INVALID_ARGUMENT', 'Profile path must be absolute')
   const batch = workflow ? {
     devices, file: String(flags.file ?? ''), bindings: flags['variables-stdin'] === true,
+    junit: typeof flags.junit === 'string' ? flags.junit : undefined,
     parallelism: flags.parallelism === undefined ? undefined : Number(flags.parallelism),
   } : undefined
   return { help: Boolean(flags.help), batch, operation, params, timeoutMs, profilePath, client: String(flags.client ?? 'default'), app: typeof flags.app === 'string' ? flags.app : undefined, appArgs, output: flags.output as string | undefined, overwrite: flags.overwrite === true, textFile: flags[operation === 'shell.run' ? 'command-file' : 'text-file'] as string | undefined, textStdin: flags[operation === 'shell.run' ? 'command-stdin' : 'text-stdin'] === true }
@@ -113,7 +115,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     const deadline = Date.now() + args.timeoutMs!
     if (args.batch) {
       const { result, code } = await workflowCommand(requestId, args.operation === 'workflow.validate', args.batch,
-        { profilePath: args.profilePath!, deadline, signal: io.signal, stdin: io.stdin })
+        { profilePath: args.profilePath!, deadline, signal: io.signal, stdin: io.stdin, warn: text => io.stderr(text) })
       io.stdout(formatResult(result, json))
       return code
     }
