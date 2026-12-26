@@ -18,6 +18,9 @@ export function parseIosLayout(root: unknown): IosLayoutElement[] {
     for (const key of ['enabled', 'visible', 'focused'] as const) {
       const flag = (value as Record<string, unknown>)[key]
       if (typeof flag === 'boolean') element[key] = flag
+      // An omitted attribute and an explicit, malformed availability flag
+      // must not both become the implicit "visible and enabled" default.
+      else if (key !== 'focused' && flag !== undefined) element[key] = false
     }
     if (rect && [rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) && rect.width > 0 && rect.height > 0) {
       element.rect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }

@@ -55,6 +55,96 @@ for (const [reason, patch] of [
   assert.deepEqual(f.writes, [expected[0], expected[2]])
 })
 
+const validButton = '<Button text="Continue" bounds="[24,196][616,260]"/>'
+for (const [reason, xml] of [
+  ['disabled flag', validButton.replace('Button ', 'Button enabled="0" ')],
+  ['visibility flag', validButton.replace('Button ', 'Button visible="0" ')],
+  ['clickable flag', validButton.replace('Button ', 'Button clickable="0" ')],
+  ['ancestor flag', '<Row visible-to-user="unknown">' + validButton + '</Row>'],
+  ['unknown bounds', validButton + '<Button text="Delete" clickable="true"/>'],
+  ['clipped bounds', validButton + '<Button text="Delete" bounds="[0,221][690,250]"/>'],
+]) test('invalid XML cannot authorize a target at preview or confirmation: ' + reason, async () => {
+  for (const stage of ['preview', 'confirm']) {
+    const f = await fixture()
+    const change = () => { f.screens[1].layoutBody = '<Root>' + xml + '</Root>' }
+    if (stage === 'preview') change()
+    const r = await f.controls()
+    if (stage === 'preview') assert.equal(r.rows[1].status, 'unavailable')
+    else change()
+    const after = await f.confirm(r.token)
+    assert.deepEqual(statuses(after), ['sent', 'unavailable', 'sent'])
+    assert.deepEqual(f.writes, [expected[0], expected[2]])
+  }
+})
+
+test('USB iPhone skips an invalid enabled value, and a second visible control with unknown bounds', async () => {
+  for (const invalid of [{ enabled: '0' }, { visible: 0 }, { rect: null }]) {
+    const f = await fixture()
+    const base = { type: 'Button', label: 'Continue', rect: { x: 24, y: 644, width: 342, height: 64 } }
+    f.screens[2].layoutBody = JSON.stringify({
+      screenWidth: 390, screenHeight: 844, elements: [base, { type: 'Button', label: 'Other',
+        rect: { x: 24, y: 140, width: 100, height: 40 }, ...invalid }],
+    })
+    const r = await f.controls()
+    assert.equal(r.rows[2].status, 'unavailable')
+    await f.confirm(r.token)
+    assert.deepEqual(f.writes, expected.slice(0, 2))
+  }
+})
+
+test('malformed WDA flags cannot disappear when the USB snapshot is flattened', async () => {
+  const { parseIosLayout } = require('./helpers/load-automation.cjs')('src/main/lib/devices/ios-layout.ts')
+  for (const invalid of [{ enabled: 0 }, { visible: 'false' }]) {
+    for (const stage of ['preview', 'confirm']) {
+      const f = await fixture()
+      const change = () => {
+        const elements = parseIosLayout({ type: 'Application', children: [{ type: 'Button',
+          label: 'Continue', rect: { x: 24, y: 644, width: 342, height: 64 }, ...invalid }] })
+        f.screens[2].layoutBody = JSON.stringify({ screenWidth: 390, screenHeight: 844, elements })
+      }
+      if (stage === 'preview') change()
+      const r = await f.controls()
+      if (stage === 'preview') assert.notEqual(r.rows[2].status, 'ready')
+      else change()
+      await f.confirm(r.token)
+      assert.deepEqual(f.writes, expected.slice(0, 2))
+    }
+  }
+})
+
+for (const flags of ['password="false" isPassword="true"', 'editable="false" isEditable="true"']) {
+  test('one positive sensitive flag vetoes the other alias: ' + flags, async () => {
+    for (const stage of ['primary', 'preview', 'confirm']) {
+      const f = await fixture()
+      const change = () => {
+        if (stage === 'primary') {
+          f.screens[0].layoutBody = '<hierarchy rotation="0"><Button ' + flags +
+            ' text="Private" bounds="[24,520][336,584]"/></hierarchy>'
+        } else f.screens[1].layoutBody = '<Root>' + validButton.replace('Button ', 'Button ' + flags + ' ') + '</Root>'
+      }
+      if (stage !== 'confirm') change()
+      const r = await f.controls()
+      if (stage === 'primary') {
+        assert.equal(r.token, undefined)
+        assert.ok(!JSON.stringify(r).includes('Private'))
+        continue
+      }
+      if (stage === 'confirm') change()
+      else assert.notEqual(r.rows[1].status, 'ready')
+      await f.confirm(r.token)
+      assert.deepEqual(f.writes, [expected[0], expected[2]])
+    }
+  })
+}
+
+test('non-actionable containers and hidden controls need no bounds', async () => {
+  const f = await fixture()
+  f.screens[1].layoutBody = '<Root><Column>' + validButton + '</Column><Button visible="false"/></Root>'
+  const r = await f.controls()
+  await f.confirm(r.token)
+  assert.deepEqual(f.writes, expected)
+})
+
 test('a primary miss, duplicate, center overlap, synthetic label or sensitive field vetoes the entire group', async () => {
   for (const [reason, nodes] of [
     ['missing', [{ text: 'Continue', y: 100 }]],

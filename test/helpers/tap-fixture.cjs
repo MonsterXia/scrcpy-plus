@@ -41,7 +41,7 @@ module.exports = function fixture(TapGroup, keys = ['android:fixture', 'harmony:
           '<node class="' + (n.role ?? 'Button') + '" text="' + n.text + '" bounds="[24,' + n.y + '][' +
           (width - 24) + ',' + (n.y + 64) + ']" enabled="' + (n.enabled !== false) + '"/>').join('') + '</hierarchy>'
         return { artifact: { width: rotation % 2 ? height : width, height: rotation % 2 ? width : height,
-          truncated: !!s.truncated, mimeType: ios ? 'application/json' : 'application/xml' }, bytes: Buffer.from(body) }
+          truncated: !!s.truncated, mimeType: ios ? 'application/json' : 'application/xml' }, bytes: Buffer.from(s.layoutBody ?? body) }
       },
       async capture() {
         return { frame: {

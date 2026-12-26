@@ -58,11 +58,16 @@ const portableRole =
   /^(?:Button|ImageButton|ToggleButton|CheckBox|Switch|SwitchCompat|RadioButton|MenuItem|Tab|TabItem|Link|Cell|Segment|Toggle|Text|TextView|StaticText|LinearLayout|FrameLayout|RelativeLayout|ConstraintLayout|Row|Column|ListItem)$/
 const xmlRect = /^\[\s*(-?\d+),\s*(-?\d+)\s*\]\[\s*(-?\d+),\s*(-?\d+)\s*\]$/
 
+interface Lookup {
+  resourceId?: string
+  controlTap?: boolean
+}
+
 function xmlLayout(
   source: string,
   artifact: Record<string, unknown>,
   platform: PhonePlatform,
-  resourceId?: string,
+  { resourceId, controlTap }: Lookup,
 ) {
   if (/<!DOCTYPE|<!ENTITY/i.test(source)) unavailable()
   const doc = new DOMParser({ onError: () => unavailable() }).parseFromString(source, 'application/xml')
@@ -90,7 +95,7 @@ function xmlLayout(
   for (const el of elements) {
     const get = (key: string) => el.getAttribute(key) ?? ''
     if (
-      android &&
+      (android || controlTap) &&
       ['visible', 'visible-to-user', 'enabled', 'clickable'].some(
         (name) => el.hasAttribute(name) && !/^(true|false)$/.test(get(name)),
       )
@@ -105,20 +110,17 @@ function xmlLayout(
     const type = get('resource-id') || get('id') || get('key')
     const coords = xmlRect.exec(get('bounds'))
     const clickable = get('clickable')
+    const password = [get('password'), get('isPassword')].some(v => /^(true|1)$/i.test(v))
+    const editable = [get('editable'), get('isEditable')].some(v => /^(true|1)$/i.test(v))
     const node: NodeInfo = {
       parent,
       hidden,
       role,
-      sensitive:
-        parent?.sensitive ||
-        inputRole.test(role) ||
-        /^(true|1)$/i.test(get('password') || get('isPassword')) ||
-        /^(true|1)$/i.test(get('editable') || get('isEditable')),
+      sensitive: parent?.sensitive || inputRole.test(role) || password || editable,
       key: (get('package') || get('bundleName')) + '/' + type,
-      label:
-        get('password') === 'true'
-          ? ''
-          : clean(get('text') || get('description') || get('content-desc') || get('accessibilityText'), 121),
+      label: password
+        ? ''
+        : clean(get('text') || get('description') || get('content-desc') || get('accessibilityText'), 121),
       bounds: coords ? (coords.slice(1).map(Number) as Bounds) : undefined,
       enabled: parent?.enabled !== false && get('enabled') !== 'false',
       actionable:
@@ -148,13 +150,15 @@ function xmlLayout(
   return { width, height, rotation, nodes, android }
 }
 
-function iosLayout(source: string) {
+function iosLayout(source: string, { controlTap }: Lookup) {
   const data = JSON.parse(source)
   if (!isRecord(data) || !Array.isArray(data.elements) || data.elements.length > 10000) unavailable()
   const nodes: NodeInfo[] = []
   const ancestors: NodeInfo[] = []
   for (const item of data.elements) {
     if (!isRecord(item) || typeof item.type !== 'string') unavailable()
+    if (controlTap && ['visible', 'enabled'].some(key => key in item && typeof item[key] !== 'boolean'))
+      unavailable()
     const depth = Number(item.depth ?? 0)
     if (!Number.isInteger(depth) || depth < 0 || depth > 128) unavailable()
     ancestors.length = depth
@@ -198,16 +202,14 @@ function iosLayout(source: string) {
 }
 
 export function phoneLayout(platform: PhonePlatform, result: unknown, resourceId?: string): PhoneLayout {
-  return parseLayout(platform, result, resourceId).layout
+  return parseLayout(platform, result, { resourceId })
 }
 
 export function phoneControlLayout(platform: PhonePlatform, result: unknown): PhoneLayout {
-  const { layout, nodes } = parseLayout(platform, result)
-  layout.regions = nodes.filter(node => node.actionable || actions.test(node.role))
-  return layout
+  return parseLayout(platform, result, { controlTap: true })
 }
 
-function parseLayout(platform: PhonePlatform, result: unknown, resourceId?: string) {
+function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): PhoneLayout {
   if (
     !isRecord(result) ||
     !isRecord(result.artifact) ||
@@ -219,7 +221,7 @@ function parseLayout(platform: PhonePlatform, result: unknown, resourceId?: stri
     unavailable()
   const source = Buffer.from(result.bytes).toString('utf8')
   const { width, height, rotation, nodes, android } =
-    platform === 'ios' ? iosLayout(source) : xmlLayout(source, result.artifact, platform, resourceId)
+    platform === 'ios' ? iosLayout(source, lookup) : xmlLayout(source, result.artifact, platform, lookup)
   if (![width, height].every((v) => Number.isFinite(v) && v > 0 && v <= 16384)) unavailable()
 
   const controls: NodeInfo[] = []
@@ -236,9 +238,9 @@ function parseLayout(platform: PhonePlatform, result: unknown, resourceId?: stri
   for (const node of nodes) {
     if (node.hidden) continue
     // A visible control with missing or clipped bounds might cover the
-    // resource center even if it cannot be included in the numbered list.
+    // proposed center even if excluded from the numbered list.
     if (!node.bounds) {
-      if (android && node.actionable) unavailable()
+      if ((android || lookup.controlTap) && node.actionable) unavailable()
       continue
     }
     const [x, y, right, bottom] = node.bounds
@@ -251,7 +253,7 @@ function parseLayout(platform: PhonePlatform, result: unknown, resourceId?: stri
       right > width ||
       bottom > height
     ) {
-      if (android && node.actionable) unavailable()
+      if ((android || lookup.controlTap) && node.actionable) unavailable()
       continue
     }
     if (node.label) {
@@ -318,7 +320,8 @@ function parseLayout(platform: PhonePlatform, result: unknown, resourceId?: stri
     text: [...labels].slice(0, 150),
     truncated: shortened || controls.length > 80 || labels.size > 150,
   }
-  return { layout, nodes }
+  if (lookup.controlTap) layout.regions = nodes.filter(node => node.actionable || actions.test(node.role))
+  return layout
 }
 
 // A recorded edge hit can be unique while another button covers the center
