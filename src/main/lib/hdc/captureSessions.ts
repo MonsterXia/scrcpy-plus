@@ -21,7 +21,14 @@ interface Owner {
   sessions: Set<Session>
   retiring: Map<Lease, Device>
 }
+interface CaptureEvidence {
+  control?: boolean
+  received?: boolean
+  failed?: boolean
+  video?: { jpegFallback: boolean }
+}
 interface Session {
+  evidence?: CaptureEvidence
   id: string
   connectKey: string
   owner?: Owner
@@ -329,6 +336,13 @@ function current(session: Session, generation: number) {
   )
 }
 
+export function readCaptureEvidence(contents: WebContents, key: string) {
+  const owner = registered.get(contents)
+  if (!owner?.ready || contents.isDestroyed()) return
+  const session = [...owner.sessions].find(item => item.connectKey === key && item.frame === contents.mainFrame)
+  if (session && current(session, session.generation)) return session.evidence
+}
+
 type InputPhase = 'down' | 'move' | 'up' | undefined
 type InputGate = <T>(key: string, phase: InputPhase, operation: () => Promise<T>) => Promise<T>
 let inputGate: InputGate = (_key, _phase, operation) => operation()
@@ -496,6 +510,8 @@ export function initCaptureIpc(bindUiDriver: (key: string) => CaptureTarget) {
       session.inputAbort.abort()
       session.inputAbort = new AbortController()
       session.generation = generation
+      const evidence: CaptureEvidence = {}
+      session.evidence = evidence
       const device = deviceFor(session.connectKey)
       device.lease?.scope.dispose()
       const target = bindUiDriver(session.connectKey)
@@ -503,9 +519,11 @@ export function initCaptureIpc(bindUiDriver: (key: string) => CaptureTarget) {
         const valid = () => current(session, generation)
         if (!valid()) return
         const driver = await acquireCapture(target, device, session, valid).catch(error => {
+          evidence.control = false
           if (valid()) throw error
         })
         if (!driver || !valid()) return
+        evidence.control = true
         const releaseControl = driver.holdControl()
         try {
           await startCapture(device, session, driver, scale, generation, preferVideo, valid)
@@ -513,6 +531,10 @@ export function initCaptureIpc(bindUiDriver: (key: string) => CaptureTarget) {
             session.resuming = false
             session.restartPending = false
           }
+        } catch (error) {
+          if (isControlRecoveryError(error)) evidence.control = false
+          else evidence.failed = true
+          throw error
         } finally {
           releaseControl()
         }
@@ -542,6 +564,7 @@ export function initCaptureIpc(bindUiDriver: (key: string) => CaptureTarget) {
       await recover(error)
     }
     if (!current(session, generation)) return
+    const evidence = session.evidence!
     const scope = new CaptureScope((image, metadata) => {
       const activeOwner = session.owner
       if (
@@ -549,6 +572,8 @@ export function initCaptureIpc(bindUiDriver: (key: string) => CaptureTarget) {
         activeOwner &&
         !activeOwner.contents.isDestroyed()
       ) {
+        if (metadata?.codec === 'error' && !metadata.promotion) evidence.failed = true
+        else if (image.length && !metadata?.config) evidence.received = true
         if (metadata) session.frame?.send('captureScreen', session.id, generation, image, metadata)
         else session.frame?.send('captureScreen', session.id, generation, image)
       }
@@ -566,6 +591,7 @@ export function initCaptureIpc(bindUiDriver: (key: string) => CaptureTarget) {
       // A retired standby still owns its native resources, but never owned input
       // or JPEG capture. Keep its cleanup record and let this lease use JPEG.
       await driver.startOwnedCapture(scope, scale, preferVideo && !device.prepared)
+      evidence.video = scope.video
     } catch (error) {
       scope.dispose()
       try {

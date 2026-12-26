@@ -38,7 +38,7 @@ async function listenerPorts(pid: string) {
 
 // A control socket sends a framed HDC greeting before the client writes.
 // Device forwards can listen under the same PID. Never send them a command.
-function hasServerGreeting(port: number): Promise<boolean> {
+export function hasServerGreeting(port: number): Promise<boolean> {
   return new Promise(resolve => {
     const socket = net.createConnection({ host: '127.0.0.1', port })
     const timeout = setTimeout(() => finish(false), 400)

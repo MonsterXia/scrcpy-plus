@@ -2,7 +2,7 @@ import { renewIos, disposeIosSetup } from '../ios-provisioning'
 import { app } from 'electron'
 import type { DeviceDiscovery, ITarget } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
-import { deviceEvents, getHarmonyTargetSnapshot, getOverview } from '../hdc'
+import { deviceEvents, diagnoseHdc, getHarmonyTargetSnapshot, getOverview } from '../hdc'
 import { diagnoseAndroid, discoverAndroid, getAndroidOverview } from './android'
 import { discoverIos, getIosOverview } from './ios-usbmux'
 import { nativeMirrors } from '../../window/nativeMirror'
@@ -192,6 +192,23 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
   handleEvent('getDevices', getDevices)
   handleEvent('diagnoseDevices', async (platform: string) => {
     if (platform === 'android') return diagnoseAndroid()
+    if (platform === 'harmony') {
+      const targets = [...current.values()].filter(target => target.platform === 'harmony')
+      const steps = await diagnoseHdc(targets)
+      for (const { key, connectionGeneration } of targets) {
+        const latest = current.get(key)
+        if (latest?.platform !== 'harmony' || latest.connectionGeneration !== connectionGeneration) {
+          throw new Error('Device connection changed')
+        }
+        steps.push(...screencast.diagnoseCapture(key, connectionGeneration))
+      }
+      for (const session of screencast.listSessions()) {
+        if (session.state === 'waiting' && !targets.some(d => d.key === session.deviceKey)) {
+          steps.push({ key: session.deviceKey, stage: 'capture', result: 'reconnecting' })
+        }
+      }
+      return steps
+    }
     throw new Error('Unsupported diagnostics platform')
   })
   handleEvent('getDeviceOverview', async (key: string, generation?: number) => {

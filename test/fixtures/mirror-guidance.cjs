@@ -42,6 +42,23 @@ module.exports = async function guidance({ app, page, act, capture }, phone) {
     await act(dialog.locator('[data-action="retest"]'))
     await dialog.getByText(zh ? /已授权调试/ : /Debugging authorized/).waitFor()
     await capture(locale + '-diagnosis-android')
+    await app.evaluate(() => {
+      globalThis.diagnosticFixture.harmony = [
+        { stage: 'hdc', result: 'confirmed' },
+        { stage: 'control', key: 'first', result: 'controlFailed' },
+        { stage: 'capture', key: 'second', result: 'jpegFallback' },
+        { stage: 'paint', key: 'second', result: 'confirmed' },
+      ]
+    })
+    await act(dialog.locator('select'), 'selectOption', 'harmony')
+    await dialog.getByText(zh ? /UITest 连接失败/ : /UITest connection failed/).waitFor()
+    await dialog.getByText(/JPEG/).waitFor()
+    await capture(locale + '-diagnosis-harmony')
+    await app.evaluate(() => { globalThis.diagnosticFixture.harmony[1] = { stage: 'capture', key: 'first', result: 'reconnecting' } })
+    await act(dialog.locator('[data-action="retest"]'))
+    await dialog.getByText(zh ? /正在重连/ : /Reconnecting/).waitFor()
+    await dialog.getByText(/JPEG/).waitFor()
+    await capture(locale + '-diagnosis-reconnect')
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
     assert.ok(await diagnose.evaluate(button => document.activeElement === button))

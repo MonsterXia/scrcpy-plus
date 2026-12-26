@@ -10,6 +10,11 @@ function stageName(stage: DiagnosticStep['stage']) {
     case 'usb': return t('diagUsb')
     case 'adb': return t('diagAdb')
     case 'identity': return t('diagIdentity')
+    case 'hdc': return t('diagHdc')
+    case 'debug': return t('diagDebug')
+    case 'control': return t('diagControl')
+    case 'capture': return t('diagCapture')
+    case 'paint': return t('diagPaint')
   }
 }
 
@@ -28,6 +33,16 @@ function advice({ result, count }: DiagnosticStep) {
     case 'ambiguous': return t('diagAmbiguous')
     case 'noPhone': return t('diagNoPhone')
     case 'unchecked': return t('diagUnchecked')
+    case 'confirmed': return t('diagConfirmed')
+    case 'hdcFailed': return t('diagHdcFailed')
+    case 'noHdcDevice': return t('diagNoHdc')
+    case 'debugFailed': return t('diagDebugFailed')
+    case 'controlFailed': return t('diagControlFailed')
+    case 'captureFailed': return t('diagCaptureFailed')
+    case 'jpegFallback': return t('diagJpegFallback')
+    case 'noPaint': return t('diagNoPaint')
+    case 'awaitingPaint': return t('diagAwaitingPaint')
+    case 'reconnecting': return t('diagReconnecting')
   }
 }
 
@@ -75,6 +90,7 @@ export default observer(function Diagnostics({ targets, sessions, active }: Prop
         <label>{t('diagScope')}
           <select value={platform} onChange={e => setPlatform(e.target.value as MirrorPlatform)}>
             <option value="android">{t('mcpAndroid')}</option>
+            <option value="harmony">{t('mcpHarmony')}</option>
           </select>
         </label>
         <p>{t('diagHint')}</p>

@@ -64,9 +64,11 @@ export type IpcNativeMirrorFit = (width: number, height: number, verticalInset: 
 export type IpcGetDevices = () => Promise<DeviceDiscovery>
 export interface DiagnosticStep {
   key?: string
-  stage: 'usb' | 'adb' | 'identity'
+  stage: 'usb' | 'adb' | 'identity' | 'hdc' | 'debug' | 'control' | 'capture' | 'paint'
   result: 'listed' | 'noServer' | 'busy' | 'denied' | 'timeout' | 'unknown' | 'enumerated' | 'authorized'
     | 'unauthorized' | 'offline' | 'ambiguous' | 'noPhone' | 'unchecked'
+    | 'confirmed' | 'hdcFailed' | 'noHdcDevice' | 'debugFailed' | 'controlFailed' | 'captureFailed'
+    | 'jpegFallback' | 'noPaint' | 'reconnecting' | 'awaitingPaint'
   count?: number
 }
 export type IpcDiagnoseDevices = (platform: MirrorPlatform) => Promise<DiagnosticStep[]>
