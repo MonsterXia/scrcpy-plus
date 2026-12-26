@@ -112,6 +112,20 @@ test('a hung application close forces exit and cannot leave a successful report'
   assert.match(result.errors[0].message, /close deadline/)
 })
 
+test('an exit racing a failed kill still waits for the child and preserves the close error', async () => {
+  const { closeOwnedApplication } = await helpers
+  const child = new EventEmitter()
+  child.exitCode = null; child.signalCode = null
+  child.kill = () => {
+    setImmediate(() => { child.exitCode = 0; child.emit('exit') })
+    throw Error('process already gone')
+  }
+  const application = { process: () => child, close: async () => { throw Error('close failed') } }
+  await assert.rejects(closeOwnedApplication(application, 1000), /close failed/)
+  assert.equal(child.exitCode, 0)
+  assert.equal(child.listenerCount('exit'), 0)
+})
+
 test('failure to confirm a killed process exit is reported', async () => {
   const { closeOwnedApplication } = await helpers
   const child = new EventEmitter()
