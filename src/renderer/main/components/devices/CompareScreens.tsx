@@ -112,7 +112,10 @@ const Picker = observer(function Picker({ sessions, close }: { sessions: MirrorS
 
 export default observer(function CompareScreens({ sessions, disabled }: { sessions: MirrorSession[]; disabled: boolean }) {
   const [open, setOpen] = useState(false)
-  const running = sessions.filter(item => item.state === 'running')
+  const running = sessions.filter(item => item.state === 'running').map(session => {
+    const peers = sessions.filter(item => item.platform === session.platform && item.name === session.name)
+    return peers.length > 1 ? { ...session, name: '#' + (peers.indexOf(session) + 1) + ' · ' + session.name } : session
+  })
   return <>
     <button type="button" data-action="compare" disabled={disabled || running.length < 2}
       onClick={() => setOpen(true)}>{t('comparePages')}</button>
