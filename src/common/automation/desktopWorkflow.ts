@@ -8,6 +8,7 @@ export interface SavedWorkflow {
 }
 export const maxSaved = 30
 export type WorkflowCommand =
+  | { command: 'preview-report' | 'save-report'; runId: number }
   | { command: 'status' | 'list' | 'finish' | 'discard' | 'cancel' }
   | { command: 'record'; device: string; capacity?: number }
   | ({ command: 'save'; replace?: boolean } & SavedWorkflow)
@@ -35,6 +36,8 @@ export interface RunStatus {
   cancelling: boolean
 }
 export interface WorkflowResponse {
+  preview?: ReportPreview
+  exportStatus?: 'saved' | 'cancelled' | 'failed'
   runInfo?: WorkflowRunInfo
   error?: ErrorCode
   recording?: RecordingStatus
@@ -45,6 +48,19 @@ export interface WorkflowResponse {
   // Separate from the copyable report. An empty list means capture was
   // requested but there were no usable failure images.
   failureImages?: FailureImage[]
+}
+export interface ReportPreview {
+  language: string
+  title: string
+  summary: string
+  run: string
+  devices: {
+    name: string
+    verdict: string
+    time: string
+    steps: { action: string; result: string; time: string; ok: boolean }[]
+    notes: string[]
+  }[]
 }
 export interface WorkflowRunInfo {
   id: number

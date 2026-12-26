@@ -16,6 +16,7 @@ import { probeMcp } from './mcpProbe'
 import SettingsStore from '../lib/SettingsStore'
 import { phoneClient } from '../../mcp/phoneClient'
 import { DesktopWorkflow } from './desktopWorkflow'
+import { saveWorkflowReport } from './saveWorkflowReport'
 import { mirrorRecording } from './mirrorRecording'
 import { MirrorComparison } from './comparison'
 import type { AutomationController } from './controller'
@@ -126,7 +127,7 @@ export function initMcpDesktop(
   // Direct IPC keeps script parameters and input bindings out of the general logger.
   ipcMain.handle('phoneWorkflow', (e, value: unknown) => {
     owner(e)
-    return flows.handle(value)
+    return flows.handle(value, (html) => saveWorkflowReport(contents, html, () => owner(e)))
   })
   let testing = false
   ipcMain.handle('testMcp', async (e) => {

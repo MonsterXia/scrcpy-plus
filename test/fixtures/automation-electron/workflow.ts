@@ -5,6 +5,7 @@ import { BrowserWindow, ipcMain } from 'electron'
 import * as path from 'node:path'
 import { PNG } from 'pngjs'
 import { DesktopWorkflow } from '../../../src/main/automation/desktopWorkflow'
+import { saveWorkflowReport } from '../../../src/main/automation/saveWorkflowReport'
 import { mirrorRecording } from '../../../src/main/automation/mirrorRecording'
 import type { ITarget, NativeMirrorInput } from '../../../src/common/types'
 
@@ -131,7 +132,9 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
       if (['save', 'list', 'delete'].includes(value.command)) return original(event, value)
       // Keep the real main-document owner check for every simulated request.
       await original(event, { command: 'status' })
-      return runner.handle(value)
+      return runner.handle(value, (html) => saveWorkflowReport(event.sender, html, () => {
+        if (event.senderFrame !== event.sender.mainFrame) throw Error('Not the main document')
+      }))
     },
   }
 }

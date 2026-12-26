@@ -14,6 +14,7 @@ import type { PhoneRequest } from '../../mcp/phoneSession'
 import { runWorkflow } from '../../mcp/workflowRunner'
 import type { MirrorRecording } from './mirrorRecording'
 import { WorkflowRetry } from './workflowRetry'
+import { WorkflowExport } from './workflowExport'
 
 interface Dependencies {
   call: PhoneRequest
@@ -35,11 +36,13 @@ function fields(value: Record<string, unknown>, ...keys: string[]) {
 }
 
 export class DesktopWorkflow {
+  private exports = new WorkflowExport()
   private retries = new WorkflowRetry()
   private running?: { status: RunStatus; abort: AbortController }
   constructor(private deps: Dependencies) {}
 
   reset() {
+    this.exports = new WorkflowExport()
     this.retries.clear()
     this.deps.recorder.finish()
     this.running?.abort.abort()
@@ -81,11 +84,15 @@ export class DesktopWorkflow {
     return { saved }
   }
 
-  async handle(value: unknown): Promise<WorkflowResponse> {
+  async handle(value: unknown, saveReport?: (html: string) => Promise<boolean>): Promise<WorkflowResponse> {
     const { recorder } = this.deps
     try {
       if (!isRecord(value)) invalid()
       switch (value.command) {
+        case 'preview-report':
+        case 'save-report':
+          fields(value, 'runId')
+          return await this.exports.handle(value.command, value.runId, saveReport)
         case 'status':
           fields(value)
           return { recording: recorder.status, running: this.running?.status }
@@ -109,6 +116,7 @@ export class DesktopWorkflow {
           const [device] = parseDevices([value.device])
           if (!this.deps.canRecord(device)) throw new AutomationFault('UNAVAILABLE', 'Open a mirror first')
           this.retries.clear()
+          this.exports.clear()
           recorder.start(device, capacity)
           return { recording: recorder.status }
         }
@@ -134,6 +142,8 @@ export class DesktopWorkflow {
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
           const attempt = this.retries.begin(run, value.retryOf, this.deps.call)
+          const output = this.exports
+          output.clear()
           const status = {
             progress: run.devices.map((device) => ({ device, completed: 0 })),
             steps: run.script.steps.length,
@@ -154,11 +164,9 @@ export class DesktopWorkflow {
                 status.progress[run.devices.indexOf(device)].completed = completed
               },
             })
-            return {
-              report,
-              runInfo: attempt.finish(report, abort.signal.aborted),
-              ...(failureImages && { failureImages }),
-            }
+            const runInfo = attempt.finish(report, abort.signal.aborted)
+            output.capture(report, run.script.steps, runInfo)
+            return { report, runInfo, ...(failureImages && { failureImages }) }
           } finally {
             this.running = undefined
           }
