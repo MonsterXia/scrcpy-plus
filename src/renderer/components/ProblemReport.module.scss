@@ -22,6 +22,7 @@
     border-radius: 7px;
   }
   textarea { width: 100%; display: block; box-sizing: border-box; resize: vertical; margin-top: 5px; }
+  input[type='datetime-local'] { display: block; max-width: 100%; box-sizing: border-box; }
   pre { white-space: pre-wrap; margin: 0 0 8px; }
   details { margin-block: 10px; }
   summary, button { cursor: pointer; }

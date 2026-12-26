@@ -4,6 +4,7 @@ import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ReportDetails, ReportPreview } from 'common/problemReport'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
+import ReportLogs, { type LogSelection } from './ReportLogs'
 import Style from './ProblemReport.module.scss'
 
 interface Props {
@@ -19,7 +20,8 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
   const [description, setDescription] = useState('')
   const [image, setImage] = useState<string>()
   const [unavailable, setUnavailable] = useState(false)
-  const [status, setStatus] = useState<'idle' | 'saving' | 'failed' | 'saved'>('idle')
+  const [logs, setLogs] = useState<LogSelection>()
+  const [status, setStatus] = useState<'idle' | 'saving' | 'failed' | 'saved' | 'expired'>('idle')
   const saving = status === 'saving'
   useEffect(() => {
     let current = true
@@ -38,13 +40,18 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
   ] as const
   const missing = !details ? t('reportReading') :
     details.disconnected ? t('reportDisconnected') : t('reportMissing')
+  const logStatus = {
+    reportLogsEmpty: t('reportLogsEmpty'), reportLogsLarge: t('reportLogsLarge'),
+    reportLogsUnavailable: t('reportLogsUnavailable'), reportReading: t('reportReading'),
+  }
   const text = [
     t('reportTitle'),
     ...fields.filter(([key]) => !removed.includes(key)).map(([, label, value]) => label + ' · ' + (value || missing)),
     '', t('reportSteps'), description, '',
+    logs?.missing ? logStatus[logs.missing] : logs ? t('reportLogSection') + '\n' + logs.text : t('reportNoLogs'), '',
     image ? t('screenshot') : t(unavailable ? 'reportNoFrame' : 'reportNoImage'),
   ].join('\n')
-  const preview: ReportPreview = image ? { text, screenshot: image } : { text }
+  const preview: ReportPreview = { text, screenshot: image, logToken: logs?.token }
 
   function selectImage() {
     try {
@@ -61,7 +68,8 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
   async function save() {
     setStatus('saving')
     try {
-      setStatus(await main.saveProblemReport(preview) ? 'saved' : 'idle')
+      const result = await main.saveProblemReport(preview)
+      setStatus(result === 'expired' ? 'expired' : result ? 'saved' : 'idle')
     } catch {
       setStatus('failed')
     }
@@ -70,7 +78,7 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
   return <Dialog title={t('reportTitle')} size="compact" onDismiss={saving ? undefined : dismiss}
     restoreFocus={restoreFocus}
     footer={<DialogFooter>
-      <button type="button" data-tone="primary" disabled={!details || saving} onClick={save}>{t('reportSave')}</button>
+      <button type="button" data-tone="primary" disabled={!details || saving || logs?.missing === 'reportReading'} onClick={save}>{t('reportSave')}</button>
       <button type="button" disabled={saving} onClick={dismiss}>{t('close')}</button>
     </DialogFooter>}>
     <fieldset className={Style.report} disabled={saving} onChange={() => setStatus('idle')}>
@@ -91,9 +99,11 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
         if (image) setImage(undefined)
         else selectImage()
       }}>{t(image ? 'reportRemoveImage' : 'reportAddImage')}</button>
+      <ReportLogs device={details?.model || t('reportCurrentPane')} onChange={setLogs} />
       <h3>{t('reportPreview')}</h3>
       <pre>{text}</pre>
       {image && <img src={image} alt={t('screenshot')} />}
+      {status === 'expired' && <p role="alert">{t('reportExpired')}</p>}
       {status === 'failed' && <p role="alert">{t('reportFailed')}</p>}
       {status === 'saved' && <p role="status">{t('reportSaved')}</p>}
     </fieldset>

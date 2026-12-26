@@ -4,6 +4,10 @@ import type { DeviceClient } from './serverPort'
 
 let invalidateSessions: ReturnType<typeof registerHilogSessions> | undefined
 
+export function matchesHilog(id: string, key: string, generation: number) {
+  return invalidateSessions?.matches(id, key, generation) ?? false
+}
+
 export function init(client: DeviceClient) {
   invalidateSessions = registerHilogSessions(client)
 }

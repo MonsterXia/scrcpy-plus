@@ -16,7 +16,14 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   const listeners = new Map(),
     closed = [],
     resumed = []
+  let snapshot
+  function report(key = store.target.key) {
+    snapshot = undefined
+    listeners.get('requestReportLogs')('report', key)
+    return snapshot
+  }
   window.main = {
+    replyReportLogs: async (_, result) => { snapshot = result },
     on(name, fn) {
       listeners.set(name, fn)
       return () => listeners.delete(name)
@@ -51,6 +58,11 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     assert(control && !control.disabled && control.getBoundingClientRect().right <= innerWidth, key)
     const file = window.readLogDownload()
     control.click()
+    if (key === 'hilogSaveFiltered') {
+      const result = report()
+      assert(result.stream === store.target.key && result.rows.map(row => row.text).join('\n') === expected.join('\n'), 'report matches log export')
+      assert(result.conditions.length && report('other') === 'unavailable', 'source and filters')
+    }
     assert(await file === expected.join('\n'), 'unexpected file contents: ' + key)
   }
   const line = (i) => '01-02 03:04:05.123 12    8     ' +
@@ -131,6 +143,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     'message cannot bypass minimum level or tag',
   )
   assert(button('hilogSaveFiltered').disabled, 'no fallback to all')
+  assert(report().rows.length === 0, 'report never falls back to all logs')
   await download('hilogSaveAll', Array.from({ length: 10000 }, (_, i) => line(1000 + i)))
   setSearch(2, ' LINE-2001 ')
   await until(

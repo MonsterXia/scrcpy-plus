@@ -9,6 +9,7 @@ import { IosMirror } from '../lib/devices/ios'
 import type { AndroidMirror } from '../lib/devices/android'
 import type { ITarget } from 'common/types'
 import { androidEnvironment, iosEnvironment, harmonyEnvironment } from '../lib/reportEnvironment'
+import { logsCurrent, registerReportLogs } from './reportLogs'
 import { t } from 'common/util'
 
 export interface ReportSource {
@@ -43,6 +44,7 @@ async function environment({ target, backend }: ReportSource, signal: AbortSigna
 }
 
 export function registerProblemReports() {
+  registerReportLogs(source)
   ipcMain.handle('reportDetails', async (event): Promise<ReportDetails> => {
     const origin = source(event)
     const client = app.getVersion()
@@ -58,6 +60,7 @@ export function registerProblemReports() {
     const owner = mirrorOwner(event.sender)
     const frame = event.senderFrame
     if (!owner || !frame || frame !== event.sender.mainFrame) throw Error('Invalid report sender')
+    if (!logsCurrent(event.sender, preview.logToken)) return 'expired'
     const html = reportDocument(preview)
     const { filePath, canceled } = await dialog.showSaveDialog(owner.mirrorHost ?? owner, {
       defaultPath: 'scrcpy-plus-report.html',
@@ -65,6 +68,7 @@ export function registerProblemReports() {
       properties: ['showOverwriteConfirmation'],
     })
     if (canceled || !filePath || mirrorOwner(event.sender) !== owner || frame !== event.sender.mainFrame) return false
+    if (!logsCurrent(event.sender, preview.logToken)) return 'expired'
     await writeFileAtomically(filePath, html)
     return true
   })

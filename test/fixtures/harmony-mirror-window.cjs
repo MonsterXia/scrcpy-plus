@@ -7,7 +7,40 @@ app.on('window-all-closed', () => {})
 
 const documents = new Map()
 const load = require('../helpers/load-automation.cjs')
+// Simulate the log workspace on the other side of the snapshot request.
+const stream = { key: 'mirror-a', generation: 1 }
+const workspace = {
+  isDestroyed: () => false,
+  mainFrame: {
+    send(channel, request, key) {
+      if (channel !== 'requestReportLogs') throw Error('Unexpected report message')
+      const snapshot = stream.key !== key ? 'unavailable' : {
+        stream: 'log-1',
+        conditions: 'Info / Test',
+        rows: [
+          { time: 1000, text: 'before range' },
+          { time: 2000, text: 'error\n  at frame-1\n  at frame-2' },
+          { time: 3000, text: 'private fixture path' },
+        ],
+      }
+      reply({ sender: workspace, senderFrame: workspace.mainFrame }, request, snapshot)
+      if (typeof snapshot !== 'string') queueMicrotask(() => snapshot.rows.push({ time: 3000, text: 'fixture-late-log' }))
+    },
+  },
+}
+let reply
+const reports = load('src/main/window/reportLogs.ts', {
+  electron: { ipcMain: { handle(channel, fn) {
+    if (channel === 'replyReportLogs') reply = (event, id, data) => fn(event, id, structuredClone(data))
+    else ipcMain.handle(channel, fn)
+  } } },
+  'share/main/lib/window': { getWin: () => ({ webContents: workspace }) },
+  '../lib/devices/android': { AndroidMirror: class {} },
+  '../lib/devices/androidStreams': {},
+  '../lib/hdc/hilog': { matchesHilog: (id, key, generation) => id === 'log-1' && key === stream.key && generation === stream.generation },
+})
 const { registerProblemReports } = load('src/main/window/problemReport.ts', {
+  './reportLogs': reports,
   electron: {
     app, ipcMain,
     dialog: { showSaveDialog: async win => {
@@ -22,7 +55,7 @@ const { registerProblemReports } = load('src/main/window/problemReport.ts', {
     isCaptureDocument: sender => documents.has(sender.id),
     reportSource: event => {
       const doc = documents.get(event.sender.id)
-      return { connected: () => doc.generation > 0, target: { key: doc.key, model: doc.language === 'zh-CN' ? 'Beta' : 'Alpha' } }
+      return { connected: () => doc.generation > 0, target: { key: doc.key, connectionGeneration: 1, model: doc.language === 'zh-CN' ? 'Beta' : 'Alpha' } }
     },
   },
   './nativeMirror': {}, '../lib/devices/ios': { IosMirror: class {} },
@@ -72,6 +105,7 @@ global.mirrorFixture = {
     await win.loadFile(path.resolve(process.env.MIRROR_TEST_HTML), { query: { page: 'screencast' } })
     return id
   },
+  retireLogs() { stream.generation++ },
   enableSaving(id) { documents.get(id).save = true },
   generation(id) { return documents.get(id).generation ?? 0 },
   close(id) { documents.get(id).win.close() },

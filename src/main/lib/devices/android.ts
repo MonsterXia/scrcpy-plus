@@ -534,6 +534,7 @@ export class AndroidMirrorAdb extends Adb {
 let androidGeometryEpoch = 0
 
 export class AndroidMirror {
+  ownsLogConnection(adb: Adb) { return this.lease?.adb === adb && this.lease.current() }
   get reportAdb() { return this.mirrorAdb }
 
   private lease?: AndroidLease
