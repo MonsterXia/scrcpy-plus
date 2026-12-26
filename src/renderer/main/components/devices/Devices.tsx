@@ -6,6 +6,7 @@ import store from '../../store'
 import Style from './Devices.module.scss'
 import { DeviceGuidance, DeviceHint } from './DeviceGuidance'
 import DeviceIcon from './DeviceIcon'
+import Diagnostics from './Diagnostics'
 import AutomationPanel from './AutomationPanel'
 import CompareScreens from './CompareScreens'
 
@@ -22,6 +23,10 @@ function sessionStatus(state: MirrorSession['state']) {
     case 'stopping': return t('plusSessionStopping')
     default: return t('plusSessionStarting')
   }
+}
+function displayName(device: ITarget) {
+  return device.platform === 'ios' && (device.name === device.connectionId || device.name === device.key)
+    ? t('workspaceUnnamedDevice') : device.name
 }
 function deviceStatus(device: ITarget) {
   switch (device.state) {
@@ -161,15 +166,18 @@ export default observer(function Devices() {
     <section aria-labelledby="available-devices-heading" className={Style.section}>
       <div className={Style.sectionHeading}>
         <h2 id="available-devices-heading">{t('plusAvailableDevices')}<span className={Style.count}>{selectable.length}</span></h2>
-        <span data-device-counts className={Style.count}>{t('plusDeviceCounts', { found: discovered.length, running: running.size })}</span>
+        <div className={Style.rowActions}>
+          <span data-device-counts className={Style.count}>{t('plusDeviceCounts', { found: discovered.length, running: running.size })}</span>
+          <Diagnostics targets={store.targets} sessions={sessions} active={activePanel} />
+        </div>
       </div>
       <div className={Style.deviceList}>
         {!available.length && <DeviceGuidance found={discovered.length} allRunning={discovered.every(device => running.has(device.key))} />}
         {available.map(device => <div key={device.key} className={`${Style.deviceRow} ${selection.includes(device.key) ? Style.selected : ''}`} data-device-row={device.key}>
           <input type="checkbox" checked={selection.includes(device.key)} disabled={!!busy || !ready(device)}
-            aria-label={t('plusSelectDevice', { name: device.name })} onChange={() => toggle(device.key)} />
+            aria-label={t('plusSelectDevice', { name: displayName(device) })} onChange={() => toggle(device.key)} />
           <DeviceIcon device={connected.get(device.key)} />
-          <div className={Style.identity}><strong>{device.name}</strong><small>{platformName(device.platform)}{device.transport ? ` · ${device.transport === 'usb' ? 'USB' : t('plusWireless')}` : ''}</small>
+          <div className={Style.identity}><strong>{displayName(device)}</strong><small>{platformName(device.platform)}{device.transport ? ` · ${device.transport === 'usb' ? 'USB' : t('plusWireless')}` : ''}</small>
             <DeviceHint device={device} />
             {failures.includes(device.key) && <small className={Style.error} role="alert">{t('plusDeviceStartFailed')}</small>}
           </div>

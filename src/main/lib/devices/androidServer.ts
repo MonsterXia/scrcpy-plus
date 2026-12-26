@@ -75,16 +75,18 @@ let knownBrands = new Map<string, string>()
 
 // Discovery is read-only and bounded, including when a server accepts sockets
 // but never replies. A missing server is optional; direct USB remains usable.
-export async function discoverLocalAdb(connector = new LocalAdbConnector()) {
-  const timer = setTimeout(() => connector.close(), 3000)
+export async function discoverLocalAdb(connector = new LocalAdbConnector(), readBrands = true) {
+  let timedOut = false
+  const timer = setTimeout(() => { timedOut = true; connector.close() }, 3000)
   const previous = knownBrands
   const current = new Map<string, string>()
-  knownBrands = current
+  if (readBrands) knownBrands = current
   let brandTimer: ReturnType<typeof setTimeout> | undefined
   try {
     const client = new AdbServerClient(connector)
     const devices: LocalDevice[] = (await client.getDevices(['device', 'unauthorized', 'offline']))
       .filter(device => /^[a-zA-Z0-9_.-]{1,128}$/.test(device.serial) && !device.serial.includes('._tcp') && !/^emulator-\d+$/.test(device.serial))
+    if (!readBrands) return devices
     const bySerial = Map.groupBy(devices, device => device.serial)
     const byTransport = Map.groupBy(devices, device => device.transportId)
     // A slow or unsupported shell must not hide an otherwise usable device.
@@ -100,6 +102,9 @@ export async function discoverLocalAdb(connector = new LocalAdbConnector()) {
       }
     }))
     return devices
+  } catch (error) {
+    if (timedOut) throw new Error('Local ADB discovery timed out')
+    throw error
   } finally { clearTimeout(brandTimer); clearTimeout(timer); connector.close() }
 }
 

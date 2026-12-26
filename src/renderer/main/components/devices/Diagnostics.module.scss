@@ -1,0 +1,20 @@
+.report {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  label { display: flex; align-items: center; gap: 12px; }
+  select { padding: 6px 10px; color: inherit; background: var(--workspace-bg); border: 1px solid var(--workspace-line); border-radius: 6px; }
+  p, small { color: var(--workspace-secondary); }
+  p { margin-block: 12px; }
+  small { display: block; font-weight: normal; }
+  dl { margin: 0; }
+  dl > div {
+    display: grid;
+    grid-template-columns: 34% 1fr;
+    gap: 12px;
+    padding-block: 10px;
+    border-top: 1px solid var(--workspace-line);
+  }
+  dt { font-weight: 600; }
+  dd { margin: 0; }
+  dd button { margin-top: 6px; white-space: normal; }
+}

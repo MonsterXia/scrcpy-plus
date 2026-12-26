@@ -125,11 +125,19 @@ class NativeMirrors {
         return
       }
       return this.trackRecovery(session, this.open(session).then(() => {
-        if (!session.usbMissing) session.reconnectPending = false
+        if (!session.usbMissing && !session.stopping) {
+          session.reconnectPending = false
+          session.target.connectionGeneration = targets.find(target => target.key === session.target.key)?.connectionGeneration
+        }
       }))
     }))
   }
-  async start(target: ITarget, gui = true) {
+  iosDiagnosticSession(key: string, generation: number) {
+    const session = [...this.sessions.values()].find(s => s.target.platform === 'ios' && s.target.key === key)
+    if (session && !session.usbMissing && !session.stopping && session.target.connectionGeneration === generation)
+      return { ...session.info }
+  }
+  async start(target: ITarget, gui = true, screenshotsOnly = false) {
     if (this.disposed) throw new Error('Mirrors closed')
     if (target.platform !== 'android' && !(target.platform === 'ios' && target.transport === 'usb')) {
       throw new Error('Unsupported mirror transport')
@@ -137,7 +145,7 @@ class NativeMirrors {
     const key = target.key
     const existing = [...this.sessions.values()].find(session => session.info.deviceKey === key)
     if (existing) {
-      if (existing.stopping || existing.window.isDestroyed()) { await this.stop(existing.info.id); return this.start(target, gui) }
+      if (existing.stopping || existing.window.isDestroyed()) { await this.stop(existing.info.id); return this.start(target, gui, screenshotsOnly) }
       else {
         if (gui) {
           if (existing.window.focusMirrorTile) {
@@ -162,7 +170,8 @@ class NativeMirrors {
       brand: target.brand, platform: target.platform!, state: 'starting' },
       target: createMirrorTarget(target,
         Array.from(this.sessions.values(), session => session.target.mirrorTitle)),
-      window: win, contents, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(), videoRequested: target.platform === 'ios' && target.transport === 'usb' }
+      window: win, contents, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(),
+      videoRequested: !screenshotsOnly && target.platform === 'ios' && target.transport === 'usb' }
     if (target.platform === 'android') {
       session.info.quality = { requested: 'default' }
       session.recording = new AndroidRecording(status => {

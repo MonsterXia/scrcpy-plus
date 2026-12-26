@@ -23,6 +23,7 @@ async function fixture(t, malformed = false, values = { DeviceName: 'iPhone Fixt
         { DeviceID: 10, Properties: { SerialNumber: 'invalid' } },
       ] }
       else if (request.MessageType === 'Connect') { assert.equal(request.PortNumber, 32498); value = { Number: 0 } }
+      else if (values.locked) value = { Error: 'UserDeniedPairing' }
       else { assert.equal(request.Request, 'GetValue'); value = values[request.Key] ? { Value: values[request.Key] } : { Error: 'MissingValue' } }
       const bytes = Buffer.from(plist.build(value)), prefix = Buffer.alloc(header)
       if (mux) { prefix.writeUInt32LE(bytes.length + header); prefix.writeUInt32LE(1,4); prefix.writeUInt32LE(8,8); prefix.writeUInt32LE(malformed ? 99 : 1,12) }
@@ -54,9 +55,48 @@ test('iOS discovery speaks framed usbmux and lockdown directly and keeps the USB
   assert.equal(targets[0].model, 'iPhone14,5')
   assert.deepEqual(f.seen.map(x => x.MessageType || x.Key), ['ListDevices', 'Connect', 'DeviceName', 'ProductType'])
 })
+test('iPhone diagnostics keep trust, metadata, version gates, WDA and video independent', async t => {
+  const values = { locked: true, DeviceName: 'private@example.test', ProductVersion: '16.7' }
+  const f = await fixture(t, false, values)
+  let inspections = 0, session, state = { mode: 'confirmed', wda: 'wdaMissing' }
+  const read = async () => {
+    const steps = await f.diagnoseIos(async () => { inspections++; return state }, () => session)
+    assert.doesNotMatch(JSON.stringify(steps), /private@example/)
+    return Object.fromEntries(steps.map(s => [s.stage, s]))
+  }
+  assert.equal((await read()).trust.result, 'trustRequired')
+  assert.equal(inspections, 0)
+  values.locked = false
+  assert.equal((await read()).install.result, 'tooOld')
+  values.ProductVersion = '17.0'
+  let report = await read()
+  assert.equal(report.install.result, 'versionOk')
+  assert.equal(report.launch.result, 'manual')
+  assert.equal(report.wda.action, undefined)
+  values.ProductVersion = '17.3.1'
+  assert.equal((await read()).launch.result, 'manual')
+  values.ProductVersion = '17.4'
+  report = await read()
+  assert.equal(report.launch.result, 'versionOk')
+  assert.equal(report.wda.action, 'prepare')
+  state = { mode: 'unchecked', wda: 'confirmed' }
+  assert.equal((await read()).wda.action, 'screenshots')
+  state.wda = 'wdaInUse'
+  assert.equal((await read()).wda.action, undefined)
+  session = { state: 'running', videoMode: 'video-error' }
+  report = await read()
+  assert.equal(report.replay.result, 'screenshotFallback')
+  assert.equal(report.wda.action, 'focus')
+  session.videoMode = 'video'
+  assert.equal((await read()).replay.result, 'confirmed')
+  assert.equal(await f.isCurrentIos(report.wda.key, 10), false)
+  assert.ok(f.seen.every(r => r.MessageType || r.Request === 'GetValue'))
+})
+
 test('invalid usbmux tags reject instead of selecting an unrelated reply', async t => {
   const f = await fixture(t, true)
   await assert.rejects(f.discoverIos(), /header/)
+  assert.equal((await f.diagnoseIos())[0].result, 'appleFailed')
 })
 test('device list validates serials and IDs before using them in another protocol request', async t => {
   const f = await fixture(t)

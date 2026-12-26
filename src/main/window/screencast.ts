@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
-import type { ITarget, MirrorSession, MirrorTarget, ScreencastState, ScreencastTarget } from 'common/types'
+import type { DiagnosticStep, ITarget, MirrorSession, MirrorTarget, ScreencastState, ScreencastTarget } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
 import { create, getWin, loadPage, type MirrorWindow } from 'share/main/lib/window'
 import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
-import { closeCaptureWindow, registerCaptureWindow, setCaptureServerPort } from '../lib/hdc/captureSessions'
+import { closeCaptureWindow, readCaptureEvidence, registerCaptureWindow, setCaptureServerPort } from '../lib/hdc/captureSessions'
 import { captureTrace } from '../lib/hdc/captureTrace'
 import { getScreencastStore } from '../lib/store'
 import { closingForUpdate } from '../lib/updateQuit'
@@ -120,6 +120,23 @@ export function getSources() {
     window: entry.window, deviceKey: entry.target.key, heading: entry.target.mirrorHeading,
     platform: 'harmony' as const, claimGui: () => entry.observer?.guiOpened(false),
   }))
+}
+
+export function diagnoseCapture(key: string, generation?: number): DiagnosticStep[] {
+  const entry = devices.get(key)
+  if (entry?.reconnect) return [{ stage: 'capture', key, result: 'reconnecting' }]
+  const evidence = entry && entry.target.connectionGeneration === generation && entry.state !== 'stopping'
+    ? readCaptureEvidence(entry.document, key) : undefined
+  const failed = entry?.state === 'error'
+  return [
+    { stage: 'control', key, result: evidence?.control === undefined ? 'unchecked'
+      : evidence.control ? 'confirmed' : 'controlFailed' },
+    { stage: 'capture', key, result: !evidence?.control ? 'unchecked'
+      : evidence.failed || (failed && !evidence.received) ? 'captureFailed'
+        : !evidence.received ? 'unchecked' : evidence.video?.jpegFallback ? 'jpegFallback' : 'confirmed' },
+    { stage: 'paint', key, result: !evidence?.received ? 'unchecked'
+      : entry?.state === 'running' ? 'confirmed' : failed ? 'noPaint' : 'awaitingPaint' },
+  ]
 }
 
 export function listSessions(): MirrorSession[] {

@@ -37,6 +37,8 @@ const named = bindNamed({
   updateAction: invoke<Desktop.IpcUpdateAction>,
 
   getDevices: invoke<Desktop.IpcGetDevices>,
+  diagnoseDevices: invoke<Desktop.IpcDiagnoseDevices>,
+  openIosMirror: invoke<Desktop.IpcOpenIosMirror>,
   runDeviceFiles: invoke<RunDeviceFiles>,
   listDeviceFileRecoveries: invoke<() => Promise<DeviceFileRecovery[]>>,
   dismissDeviceFileRecovery: invoke<(id: string) => Promise<void>>,

@@ -1,10 +1,10 @@
-import { renewIos, disposeIosSetup } from '../ios-provisioning'
+import { inspectIosServices, renewIos, disposeIosSetup } from '../ios-provisioning'
 import { app } from 'electron'
 import type { DeviceDiscovery, ITarget } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
-import { deviceEvents, getHarmonyTargetSnapshot, getOverview } from '../hdc'
-import { discoverAndroid, getAndroidOverview } from './android'
-import { discoverIos, getIosOverview } from './ios-usbmux'
+import { deviceEvents, diagnoseHdc, getHarmonyTargetSnapshot, getOverview } from '../hdc'
+import { diagnoseAndroid, discoverAndroid, getAndroidOverview } from './android'
+import { diagnoseIos, discoverIos, getIosOverview, isCurrentIos } from './ios-usbmux'
 import { nativeMirrors } from '../../window/nativeMirror'
 import * as screencast from '../../window/screencast'
 
@@ -190,6 +190,39 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
   })
   reconcileTools = onIosDiscovery
   handleEvent('getDevices', getDevices)
+  handleEvent('diagnoseDevices', async (platform: string) => {
+    if (platform === 'android') return diagnoseAndroid()
+    if (platform === 'ios') return diagnoseIos(inspectIosServices, (key, generation) =>
+      mirrorSessions.iosDiagnosticSession(key, generation))
+    if (platform === 'harmony') {
+      const targets = [...current.values()].filter(target => target.platform === 'harmony')
+      const steps = await diagnoseHdc(targets)
+      for (const { key, connectionGeneration } of targets) {
+        const latest = current.get(key)
+        if (latest?.platform !== 'harmony' || latest.connectionGeneration !== connectionGeneration) {
+          throw new Error('Device connection changed')
+        }
+        steps.push(...screencast.diagnoseCapture(key, connectionGeneration))
+      }
+      for (const session of screencast.listSessions()) {
+        if (session.state === 'waiting' && !targets.some(d => d.key === session.deviceKey)) {
+          steps.push({ key: session.deviceKey, stage: 'capture', result: 'reconnecting' })
+        }
+      }
+      return steps
+    }
+    throw new Error('Unsupported diagnostics platform')
+  })
+  handleEvent('openIosMirror', async (key: string, generation: number, mode: string) => {
+    if (typeof key !== 'string' || !Number.isSafeInteger(generation) || !['prepare', 'screenshots'].includes(mode)
+      || !await isCurrentIos(key, generation)) throw new Error('Invalid iPhone connection')
+    const target = current.get(key)
+    if (target?.platform !== 'ios' || target.transport !== 'usb' || target.state !== 'ready' ||
+      target.connectionGeneration !== generation || mirrorSessions.list().some(s => s.deviceKey === key)) {
+      throw new Error('Refresh devices before starting')
+    }
+    await mirrorSessions.start(target, true, mode === 'screenshots')
+  })
   handleEvent('getDeviceOverview', async (key: string, generation?: number) => {
     if (typeof key !== 'string') throw new Error('Invalid device key')
     const target = current.get(key)

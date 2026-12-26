@@ -12,7 +12,7 @@ import type { FileHandle } from 'node:fs/promises'
 import { open, readFile, writeFile, mkdir, link, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { androidPresets, type AndroidPreset } from 'common/androidQuality'
-import type { ITarget, NativeMirrorInput } from 'common/types'
+import type { DiagnosticStep, ITarget, NativeMirrorInput } from 'common/types'
 import { getUserDataPath, resolveResources } from 'share/main/lib/util'
 import type { NativeFrame } from './media'
 import { readAndroidOverview } from './androidOverview'
@@ -135,6 +135,56 @@ async function usbDevices() {
 // in the selectable inventory unless a source actually reports them again.
 let usbKeys = new Set<string>()
 let localKeys = new Set<string>()
+
+type Failure = 'busy' | 'denied' | 'timeout' | 'unknown' | 'noServer'
+
+// Only an actual open/claim error is evidence about a USB interface. Retaining
+// the raw handle weakly prevents reusing a failure after a detach and replug.
+const usbFailures = new WeakMap<USBDevice, Failure>()
+function failure(error: unknown, local = false): Failure {
+  const reason = error as NodeJS.ErrnoException
+  const message = [reason?.code, reason?.name, reason?.message].join(' ')
+  if (local && reason?.code === 'ECONNREFUSED') return 'noServer'
+  if (/ETIMEDOUT|timed?[_ ]?out/i.test(message)) return 'timeout'
+  if (/EACCES|EPERM|LIBUSB_ERROR_ACCESS|access (is )?denied|NotAllowedError/i.test(message)) return 'denied'
+  if (!local && /EBUSY|LIBUSB_ERROR_BUSY|interface.*(busy|in use)|device.*busy|device is already in use/i.test(message)) return 'busy'
+  return 'unknown'
+}
+
+export async function diagnoseAndroid(): Promise<DiagnosticStep[]> {
+  // Skip the ordinary brand reads and never take an ADB lease or reconcile sessions.
+  const [usb, local] = await Promise.allSettled([usbDevices(), discoverLocalAdb(undefined, false)])
+  const direct = usb.status === 'fulfilled' ? usb.value : []
+  const shared = local.status === 'fulfilled' ? local.value : []
+  const steps: DiagnosticStep[] = [
+    { stage: 'usb', result: usb.status === 'fulfilled' ? 'listed' : failure(usb.reason), count: direct.length },
+    { stage: 'adb', result: local.status === 'fulfilled' ? 'listed' : failure(local.reason, true), count: shared.length },
+  ]
+  const byUsb = Map.groupBy(direct, usbIdentity)
+  const byAdb = Map.groupBy(shared, device => device.serial)
+  for (const id of new Set([...byUsb.keys(), ...byAdb.keys()])) {
+    const native = byUsb.get(id) || []
+    const server = byAdb.get(id) || []
+    const key = 'android:' + id
+    const active = connections.get(key)
+    if (native.length > 1 || server.length > 1) {
+      steps.push({ stage: 'identity', key, result: 'ambiguous' })
+      continue
+    }
+    if (native.length) {
+      const result = active?.connected && active.source === 'usb' && active.owns(native[0].raw)
+        ? 'authorized' : usbFailures.get(native[0].raw) || 'enumerated'
+      steps.push({ stage: 'usb', key, result })
+    }
+    if (server.length) {
+      const state = server[0].state
+      steps.push({ stage: 'adb', key, result: state === 'device' ? 'authorized'
+        : state === 'unauthorized' || state === 'offline' ? state : 'unknown' })
+    }
+  }
+  if (!direct.length && !shared.length) steps.push({ stage: 'identity', result: 'noPhone' })
+  return steps
+}
 
 export async function discoverAndroid() {
   const [usb, local] = await Promise.allSettled([usbDevices(), discoverLocalAdb()])
@@ -314,6 +364,7 @@ class AndroidConnection {
   private closing?: Promise<void>
   private installTail = Promise.resolve()
   users = 0
+  owns(raw: USBDevice) { return this.device?.raw === raw }
   get connected() { return !!this.adb && !this.closed }
   get source() { return this.device ? 'usb' : this.adb ? 'local' : undefined }
   closed = false
@@ -342,7 +393,12 @@ class AndroidConnection {
       this.device = matching[0]
       configureAndroidUsb(this.device.raw)
       this.check()
-      const opening = this.device.connect().then(async connection => {
+      const raw = this.device.raw
+      usbFailures.delete(raw)
+      const opening = this.device.connect().catch(error => {
+        if (!this.closed) usbFailures.set(raw, failure(error))
+        throw error
+      }).then(async connection => {
         if (this.closed) { await this.device?.raw.close(); this.check() }
         return connection
       })

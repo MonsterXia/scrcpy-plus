@@ -222,6 +222,51 @@ test('failed automation setup retires the new window and allows the same device 
 
 const phone = { key: 'synthetic-target', platform: 'harmony', name: 'Phone', model: 'Test', connectionGeneration: 1, state: 'ready' }
 
+test('a failed UITest handshake stays isolated from the other active mirror', async () => {
+  const h = screencastMain(undefined, { initialize: async () => { throw Error('failed handshake') } })
+  h.show(phone)
+  await h.start()
+  h.driver.emit('message', 'session', Buffer.from([1]))
+  await h.invoke('reportScreencastState', [1, 'running'])
+  h.show({ ...phone, key: 'bad' })
+  await assert.rejects(h.startSession(await h.create('bad')))
+  assert.equal(h.diagnose('bad', 1)[0].result, 'controlFailed')
+  assert.equal(h.diagnose(phone.key, 1)[2].result, 'confirmed')
+  h.close()
+})
+
+test('diagnosis observes only the current capture and paint without changing either device', async () => {
+  const h = screencastMain()
+  const second = h.addDriver('second')
+  h.show(phone)
+  const first = h.current()
+  h.driver.nativeVideo = { start: async () => false, stop: async () => {}, recoverOrphans: async () => {} }
+  await h.start()
+  h.show({ ...phone, key: 'second' })
+  await h.startSession(await h.create('second'))
+  const results = key => Array.from(h.diagnose(key, 1), s => s.result)
+  h.driver.emit('message', 'session', Buffer.from([1]))
+  second.emit('message', 'session', Buffer.from([2]))
+  await h.invoke('reportScreencastState', [1, 'running'])
+  await h.invoke('reportScreencastState', [1, 'error'], first)
+  const before = h.calls.length
+  assert.deepEqual(results(phone.key), ['confirmed', 'jpegFallback', 'noPaint'])
+  assert.deepEqual(results('second'), ['confirmed', 'confirmed', 'confirmed'])
+  assert.ok(h.diagnose(phone.key, 2).every(step => step.result === 'unchecked'))
+  assert.equal(h.calls.length, before)
+  await h.invoke('startCaptureScreen', [h.session(), 0.5, 2, false, true])
+  second.emit('message', 'session', Buffer.from([3]))
+  assert.equal(results('second')[1], 'jpegFallback')
+  await h.invoke('startCaptureScreen', [h.session(), 0.5, 3, false, false])
+  second.emit('message', 'session', Buffer.from([4]))
+  assert.equal(results('second')[1], 'confirmed')
+  h.trackerEvent('remove', phone.key)
+  h.reconcileConnection(phone.key)
+  assert.deepEqual(results(phone.key), ['reconnecting'])
+  assert.deepEqual(results('second'), ['confirmed', 'confirmed', 'confirmed'])
+  h.close()
+})
+
 test('Harmony USB re-enumeration resumes once on the second ready observation of the same replacement', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const h = screencastMain()
