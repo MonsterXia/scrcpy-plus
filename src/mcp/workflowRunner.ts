@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { AutomationFault, checkContext, isRecord, MAX_IMAGE_BYTES } from '../common/automation/protocol'
 import type { DeviceReport, StepReport, WorkflowReport, WorkflowRun } from '../common/automation/workflow'
+import type { FailureImage } from '../common/automation/desktopWorkflow'
 import type { PhoneController } from './phone'
 import { StepFailure } from './phoneSteps'
 
@@ -9,6 +10,7 @@ interface RunOptions {
   signal: AbortSignal
   controller: (device: string) => PhoneController
   interactive?: boolean
+  failureImages?: FailureImage[]
   progress?: (device: string, completed: number) => void
 }
 interface Result extends DeviceReport {
@@ -98,11 +100,18 @@ export async function runWorkflow(run: WorkflowRun, options: RunOptions): Promis
           Object.assign(entry, failedStep(error))
           // A failed assertion is read-only. Keep its original result even if
           // the optional diagnostic screenshot cannot be captured.
-          if (run.image && phone && entry.code === 'ASSERTION_FAILED' && !signal.aborted) {
-            const screen = await phone
-              .evidence(device, Math.min(deadline, Date.now() + 6000), signal)
-              .catch(() => undefined)
-            if (screen) attachScreen(result, screen)
+          if (phone && entry.code === 'ASSERTION_FAILED' && !signal.aborted) {
+            const until = Math.min(deadline, Date.now() + 6000)
+            if (options.failureImages && bytesLeft > 0) {
+              const bytes = await phone.failureImage(device, until, signal).catch(() => undefined)
+              if (bytes?.length && bytes.length <= Math.min(bytesLeft, 8 * 1024 * 1024)) {
+                bytesLeft -= bytes.length
+                options.failureImages.push({ device, index: entry.index, png: Uint8Array.from(bytes) })
+              }
+            } else if (run.image) {
+              const screen = await phone.evidence(device, until, signal).catch(() => undefined)
+              if (screen) attachScreen(result, screen)
+            }
           }
         }
         entry.elapsedMs = Date.now() - since

@@ -71,6 +71,8 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 鸿蒙 `hdckit.Client.trackTargets` 可在每轮开始时取得发布清单的回调，与手动查询共用 `hdc.ts` 的枚举顺序。手动枚举须先等跟踪通道就绪，单次等待上限为 5 秒。跟踪握手失败、超时或断线均撤销旧路由。自动化工具按发现代际绑定 HDC 路由并重新核对派发。投屏输入把原租约信号合入排队操作，释放时中止未派发的输入，触点清理单独处理。Android 和鸿蒙适配器声明 `reportsDispatch` 后，须在首次设备写入前同步调用 `onDispatch`，回调抛错必须阻止写入。这样在派发前释放租约不会锁住其他所有者，派发后丢失确认仍隔离队列。鸿蒙首帧绘制后才接受同一指针的手势。画面聚焦时 Tab 发给设备，Shift+Tab 返回本机工具按钮。
 
+Android 无声录屏由投屏文档发起 `androidRecording`，`nativeMirror.ts` 在所属会话中选择保存位置并在预览丢帧前交给 `androidRecording.ts`。后者按设备时间戳排队写入 `androidMatroska.ts` 封装的 MKV，几何代次变化或连接结束即收尾。投屏窗口监听 `androidRecordingState`，关窗结果交给主窗口的 `androidRecordingFinished`。
+
 Android 工具栏的 `androidQuality` 只接受 `common/androidQuality.ts` 中的预设名，主进程核对所属文档并在该设备的输入队列内替换投屏后端。新采集使用独立的几何代次，收到绘制确认后才更新可恢复预设。请求参数与画布绘制统计分开显示。
 
 Android 与 USB iOS 原生投屏通过 `nativeMirrorAck(sequence, painted)` 区分已消费的码流包与已绘制画面。省略第二个参数只释放帧槽，`true` 表示视频已经绘制，`'png'` 表示截图已画到画布上。截图回执不能替代视频首帧确认。Android 等待首张绘制帧后进入运行。ReplayKit 等待首张绘制视频后才从 PNG 预览切换。两条路径均为首帧等待设有截止。
@@ -140,6 +142,8 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 `hdc/parameters.ts` 的同步 `parseTargetParameters` 供枚举及概览有限读取共用；旧 `getTargetParameters` reader 导出保留，但这两个处理器不再经其读取。解析前拒绝行首 `[Fail]`、`[E` 加六位数字 `]`、`error:` 等明确命令错误；合法参数值中的同名文本不算错误，缺少可选字段仍交给上层兼容处理。解析层不修改服务生命周期或共享 shell。
 
 概览 `Overview.refresh()` 在读取失败后清空旧概览并提示错误，释放加载状态后允许再次刷新，避免将上次数据呈现为当前结果。设备选择器位于概览内，`overviewTarget` 支持 Android/Harmony/USB iOS（排除 AirPlay）；持久化 `target` 保留上一次鸿蒙选择，渲染端 `store.target` 提供当前工具设备。概览组件不跟随 HDC target key 重挂载，以 key/平台/state 的语义身份管理读取会话，禁止以设备对象引用判断轮询中的同一设备。统一 IPC `getDeviceOverview` 按当前发现记录分派；Android 固定只读命令与有界读取见 `devices/androidOverview.ts`，连接复用/临时连接/停止期归属见 `devices/android.ts`。多端投屏页的勾选启动与已创建窗口排列范围独立，`getMirrorLayout`/`focusMirror` 不创建或重启视频会话。
+
+多端投屏的「对比画面」由 `CompareScreens.tsx` 通过 `compareMirror` 请求与取消。主进程 `mcpDesktop.ts` 核对主文档，`MirrorComparison` 管理各栏截止与取消，`AutomationController.compare` 核对 GUI 会话和镜像文档上的新绘制帧。只读取镜像 PNG，不持有控制租约或保存文件。模拟验证见[多端投屏](../../verify-scrcpy-plus/features/mirrors.md)。
 
 Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFiles.tsx`，设备选择沿用 `overviewTarget`。由 `main/lib/devices/deviceFiles.ts` 验证主窗口来源和设备归属、在本地文件对话框之前固定连接，并按请求发送传输和最终写入阶段。目录沿用自动化目录读取，文件传输由 `deviceFileTransport.ts` 分派到 ADB Sync 或固定端点的 HDC 子进程，`deviceFileOperations.ts` 负责合法路径、暂存和设备端无覆盖发布，`deviceFileSave.ts` 负责桌面端下载的无覆盖发布。文件请求按设备串行，取消在进入最终写入前生效。传输或清理结果无法确认时保留暂存路径，工作区在切换设备后仍可查看恢复提示。USB iPhone 文件仍使用原 AFC 工作区。
 

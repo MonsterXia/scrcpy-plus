@@ -265,7 +265,7 @@ export function showWin(target: ITarget, gui = true) {
 
   function attach() {
     const observer: AutomationWindowObserver | undefined = observe?.({
-      target: { ...entry.target, platform: 'harmony' }, window: win, contents: document, gui: entry.gui,
+      target: { ...entry.target, platform: 'harmony' }, mirrorId: 'harmony:' + win.id, window: win, contents: document, gui: entry.gui,
       async close() {
         // A queued close belongs to the old session even if the same
         // BrowserWindow has since acquired a new USB connection.

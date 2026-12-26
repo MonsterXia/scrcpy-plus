@@ -25,6 +25,7 @@ const recordTool = {
   parameters: {
     command: { type: 'string', enum: ['start', 'status', 'stop', 'cancel'] },
     device: { type: 'string', minLength: 1, maxLength: 1024 },
+    preferLabels: { type: 'boolean' },
   },
   required: ['command'],
 } as const
@@ -134,6 +135,8 @@ export class PhoneAutomation {
 
   private record(params: Record<string, unknown>, timeout: unknown) {
     validateParameters(recordTool, params, timeout)
+    if (params.preferLabels !== undefined && params.command !== 'stop')
+      invalid('Only stop accepts preferLabels')
     if (params.command === 'start') {
       const [device] = parseDevices([params.device])
       if (this.active || this.busy.has(device)) throw new AutomationFault('BUSY', 'Recording or device busy')
@@ -147,9 +150,22 @@ export class PhoneAutomation {
     if (this.busy.has(active.device)) throw new AutomationFault('BUSY', 'Wait for the active action')
     this.active = undefined
     if (params.command === 'cancel') return { active: false, cancelled: true }
-    const recording = active.recorder.snapshot()
+    const recording = active.recorder.snapshot(params.preferLabels === true)
+    const coordinateTaps = recording.steps.flatMap((step, i) =>
+      step.action === 'tap' && 'x' in step ? [i + 1] : [],
+    )
     this.last = recording.steps.length && !active.recorder.status.full ? recording : undefined
-    return { active: false, ...active.recorder.status, recording }
+    return {
+      active: false,
+      ...active.recorder.status,
+      recording,
+      ...(coordinateTaps.length
+        ? {
+            coordinateTaps,
+            warning: 'Review coordinate taps before replay. Layout changes can cause mistaps.',
+          }
+        : {}),
+    }
   }
 
   private async reserve<T>(devices: string[], work: () => Promise<T>) {

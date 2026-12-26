@@ -5,7 +5,7 @@ import type { FrameMetadata, FrameMethod, FrameState } from '../../common/automa
 interface Contents { mainFrame: unknown; isDestroyed(): boolean; send(channel: string, value: unknown): void }
 interface FrameEvent { sender: Contents; senderFrame: unknown }
 interface Ipc { handle(channel: string, callback: (event: FrameEvent, ...args: any[]) => unknown): unknown }
-interface Pending { owner: Contents; method: FrameMethod; finish(error?: Error, result?: FrameResult): void }
+interface Pending { owner: Contents; method: FrameMethod; comparison: boolean; finish(error?: Error, result?: FrameResult): void }
 export interface FrameResult { metadata: FrameMetadata; png?: Uint8Array }
 function metadata(value: unknown): FrameMetadata {
   if (!isRecord(value) || ![value.width,value.height].every(n => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 16384) || typeof value.sequence !== 'number' || !Number.isSafeInteger(value.sequence) || value.sequence < 1 || typeof value.generation !== 'number' || !Number.isSafeInteger(value.generation) || value.generation < 1 || typeof value.capturedAt !== 'number' || !Number.isFinite(value.capturedAt) || value.capturedAt < 0 || ![0,90,180,270].includes(value.rotation as number)) throw new AutomationFault('INVALID_ARGUMENT', 'Invalid frame metadata')
@@ -60,11 +60,11 @@ export class AutomationFrameBridge {
       if (pending.owner === contents) pending.finish(new AutomationFault('UNAVAILABLE', 'Frame presentation changed'))
     }
   }
-  request(contents: Contents, method: FrameMethod, context: AutomationContext): Promise<FrameResult> {
+  request(contents: Contents, method: FrameMethod, context: AutomationContext, comparison = false): Promise<FrameResult> {
     try {
       checkContext(context)
       if (!this.owners.has(contents) || contents.isDestroyed()) throw new AutomationFault('UNAVAILABLE', 'Frame document is unavailable')
-      if ([...this.pending.values()].some(pending => pending.owner === contents && pending.method === method)) {
+      if ([...this.pending.values()].some(pending => pending.owner === contents && pending.method === method && pending.comparison === comparison)) {
         throw new AutomationFault('BUSY', 'A frame request of this type is already in progress', 'not-started', true)
       }
     } catch (error) { return Promise.reject(error) }
@@ -79,10 +79,10 @@ export class AutomationFrameBridge {
       const onAbort = () => finish(context.signal.reason instanceof AutomationFault
         ? context.signal.reason : new AutomationFault('CANCELLED', 'Frame request cancelled'))
       const timer = setTimeout(() => finish(new AutomationFault('TIMEOUT', 'Frame request timed out')), Math.max(1,context.deadline-Date.now()))
-      this.pending.set(requestId, { owner: contents, method, finish })
+      this.pending.set(requestId, { owner: contents, method, comparison, finish })
       context.signal.addEventListener('abort', onAbort, { once: true })
       if (context.signal.aborted) { onAbort(); return }
-      try { contents.send('automationFrameRequest', { requestId, method }) }
+      try { contents.send('automationFrameRequest', { requestId, method, comparison }) }
       catch { finish(new AutomationFault('UNAVAILABLE', 'Could not reach frame document')) }
     })
   }

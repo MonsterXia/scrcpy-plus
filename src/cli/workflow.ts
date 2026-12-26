@@ -6,28 +6,33 @@ import { parseRun, parseWorkflow, variableNames } from '../common/automation/wor
 import { PhoneController } from '../mcp/phone'
 import { phoneClient } from '../mcp/phoneClient'
 import { runWorkflow } from '../mcp/workflowRunner'
-import { readText } from './files'
+import { readText, writeOutput } from './files'
+import { checkJUnitPath, workflowJUnit } from './junit'
 
 interface Options {
   profilePath: string
   deadline: number
   signal: AbortSignal
   stdin?: AsyncIterable<Uint8Array | string>
+  warn: (text: string) => void
 }
 export interface WorkflowArgs {
   file: string
   devices: string[]
   parallelism?: number
   bindings: boolean
+  junit?: string
 }
 export function workflowHelp() {
   return [
     'workflow validate --file <script.json|-> [--json]',
     'workflow run --file <script.json|-> --device <key> [--device <key> ...]',
-    '  [--parallelism <1..4>] [--variables-stdin] [--profile <absolute-path>] [--timeout-ms <1..600000>] [--json]',
+    '  [--parallelism <1..4>] [--variables-stdin] [--profile <absolute-path>] [--timeout-ms <1..600000>]',
+    '  [--junit <new-file.xml>] [--json]',
+    'JUnit writes one anonymized test case per device to a new file in an existing directory.',
     'Use a version 1 recording. Validate works offline. Run requires a running desktop service.',
     'Read variables as a JSON object from stdin. Never place sensitive values in command-line arguments.',
-    'Exit 0 if all devices pass, 1 for a failed run, 130 for cancellation.',
+    'Exit 0 if all devices pass, 1 for a failed run or report write, 2 for invalid arguments, 130 for cancellation.',
     '',
   ].join('\n')
 }
@@ -62,11 +67,22 @@ export async function workflowCommand(
   }
   const variables = args.bindings ? await readJson('-', options) : {}
   const run = parseRun(script, { devices: args.devices, parallelism: args.parallelism, variables })
+  if (args.junit !== undefined) await checkJUnitPath(args.junit)
   const call = phoneClient(options.profilePath)
   const report = await runWorkflow(run, {
     signal: options.signal,
     deadline: options.deadline,
     controller: () => new PhoneController(call, mcpPlatforms, { workflow: true }),
   })
-  return { code: options.signal.aborted ? 130 : report.passed ? 0 : 1, result: success(requestId, report) }
+  let code = report.passed ? 0 : 1
+  if (args.junit !== undefined) {
+    try {
+      await writeOutput(Buffer.from(workflowJUnit(report)), {}, args.junit, false)
+    } catch {
+      // The workflow already ran. Preserve its result even if publication failed.
+      options.warn('Could not save JUnit XML. Check the workflow result before repeating any actions.\n')
+      code = 1
+    }
+  }
+  return { code: options.signal.aborted ? 130 : code, result: success(requestId, report) }
 }
