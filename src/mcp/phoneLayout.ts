@@ -87,6 +87,13 @@ function xmlLayout(
       : undefined
   for (const el of elements) {
     const get = (key: string) => el.getAttribute(key) ?? ''
+    if (
+      android &&
+      ['visible', 'visible-to-user', 'enabled', 'clickable'].some(
+        (name) => el.hasAttribute(name) && !/^(true|false)$/.test(get(name)),
+      )
+    )
+      unavailable()
     const parent = (el.parentNode && parents.get(el.parentNode)) || undefined
     const hidden = parent?.hidden || get('visible') === 'false' || get('visible-to-user') === 'false'
     const role =
@@ -215,7 +222,13 @@ export function phoneLayout(platform: PhonePlatform, result: unknown, resourceId
     if (node.sensitive && node.parent) node.parent.sensitive = true
   }
   for (const node of nodes) {
-    if (node.hidden || !node.bounds) continue
+    if (node.hidden) continue
+    // A visible control with missing or clipped bounds might cover the
+    // resource center even if it cannot be included in the numbered list.
+    if (!node.bounds) {
+      if (android && node.actionable) unavailable()
+      continue
+    }
     const [x, y, right, bottom] = node.bounds
     if (
       ![x, y, right, bottom].every(Number.isFinite) ||
@@ -225,8 +238,10 @@ export function phoneLayout(platform: PhonePlatform, result: unknown, resourceId
       bottom <= y ||
       right > width ||
       bottom > height
-    )
+    ) {
+      if (android && node.actionable) unavailable()
       continue
+    }
     if (node.label) {
       if (node.label.length > 120) {
         shortened = true

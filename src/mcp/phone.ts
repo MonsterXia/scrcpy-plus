@@ -33,6 +33,14 @@ interface Observation {
   layout?: PhoneLayout
   elements: PhoneElement[]
 }
+// Older services can reject apps.top or the withDisplay parameter during
+// request validation, before they reach the operation handler.
+function resourceReadFailure(error: unknown): never {
+  if (error instanceof AutomationFault && error.code === 'INVALID_ARGUMENT')
+    throw new AutomationFault('UNSUPPORTED', 'Android resource taps require foreground app and display reads')
+  throw error
+}
+
 function observeAgain(): never {
   throw new AutomationFault(
     'INVALID_ARGUMENT',
@@ -250,20 +258,22 @@ export class PhoneController {
   private async requireResourceApp(lease: PhoneLease, id: string, c: AutomationContext) {
     if (lease.platform !== 'android')
       throw new AutomationFault('UNSUPPORTED', 'Resource ID taps require Android')
-    const top = await this.call('apps.top', { device: lease.device }, c)
+    const top = await this.call('apps.top', { device: lease.device }, c).catch(resourceReadFailure)
     if (!isRecord(top) || !top.name || top.name !== id.split(':')[0])
       throw new StepFailure('ASSERTION_FAILED', 'Unexpected foreground app for Android resource')
   }
 
   private async layout(lease: PhoneLease, c: AutomationContext, resourceId?: string) {
-    const data = await this.call('layout.dump', { device: lease.device, withDisplay: true }, c).catch(
-      (error) => {
-        // Older services reject the withDisplay parameter at validation time.
-        if (resourceId && error instanceof AutomationFault && error.code === 'INVALID_ARGUMENT')
-          throw new AutomationFault('UNSUPPORTED', 'Android resource taps require layout display metadata')
-        throw error
-      },
+    const read = this.call('layout.dump', { device: lease.device, withDisplay: true }, c)
+    const data = await (resourceId ? read.catch(resourceReadFailure) : read)
+    if (
+      resourceId &&
+      isRecord(data) &&
+      isRecord(data.artifact) &&
+      data.artifact.width === undefined &&
+      data.artifact.height === undefined
     )
+      throw new AutomationFault('UNSUPPORTED', 'Android resource taps require layout display metadata')
     try {
       return phoneLayout(lease.platform, data, resourceId)
     } catch {

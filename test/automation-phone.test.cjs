@@ -1350,6 +1350,7 @@ test('MCP and CLI follow an Android resource ID across languages and layout chan
 
 test('resource taps reject ambiguous, changed, incomplete or foreign hierarchies without any input', async (t) => {
   const target = androidButton('confirm', 'Confirm', 300)
+  const overlay = androidButton('cancel', 'Cancel', 300)
   const row = androidButton('confirm', 'Confirm', 500)
   const good = hierarchy(target)
   const steps = [confirmTap, { action: 'home' }]
@@ -1361,12 +1362,17 @@ test('resource taps reject ambiguous, changed, incomplete or foreign hierarchies
     devices: [android, harmony, iphone],
     custom(r, c, done) {
       if (r.operation === 'apps.top' && scenario.unsupported) return failure('UNSUPPORTED')
+      if (r.operation === 'apps.top' && scenario.noTopSupport) return failure('INVALID_ARGUMENT')
       if (r.operation === 'layout.dump' && scenario.noDisplaySupport) return failure('INVALID_ARGUMENT')
       if (r.operation === 'apps.top' && ++appReads === scenario.foreignAt)
         return done({ name: 'com.example.other', pid: 70 })
       if (r.operation === 'layout.dump') {
         const source = ++layoutReads === 1 ? scenario.first : scenario.second ?? scenario.first
         const result = layout(source ?? good)
+        if (scenario.noDisplayMetadata) {
+          delete result.artifact.width
+          delete result.artifact.height
+        }
         if (scenario.truncated) result.artifact.truncated = true
         return done(result)
       }
@@ -1376,7 +1382,9 @@ test('resource taps reject ambiguous, changed, incomplete or foreign hierarchies
     { foreignAt: 1 },
     { foreignAt: 2 },
     { unsupported: true },
+    { noTopSupport: true },
     { noDisplaySupport: true },
+    { noDisplayMetadata: true },
     { first: hierarchy(androidButton('cancel', 'Confirm', 300)) },
     { first: good.replace('package="' + app + '"', 'package="com.example.other"') },
     { first: good.replace('package="' + app + '"', '') },
@@ -1385,7 +1393,10 @@ test('resource taps reject ambiguous, changed, incomplete or foreign hierarchies
     { first: hierarchy(target + row) },
     { first: hierarchy(target + target) },
     { first: hierarchy(target + row.replace('enabled="true"', 'enabled="false"')) },
-    { first: hierarchy(target + androidButton('cancel', 'Cancel', 300)) },
+    { first: hierarchy(target + overlay) },
+    { first: hierarchy(target + overlay.replace('[40,260][440,340]', '[-10,250][440,350]')) },
+    { first: hierarchy(target + overlay.replace(/ bounds="[^"]*"/, '')) },
+    { first: hierarchy(target + overlay.replace('clickable="true"', 'clickable="1"')) },
     { first: hierarchy(target + androidButton('cancel', 'Cancel', 325)) },
     { first: good.replace('[40,260][440,340]', '[41,260][42,340]') },
     { first: hierarchy('<node enabled="false">' + target + '</node>') },
@@ -1395,6 +1406,7 @@ test('resource taps reject ambiguous, changed, incomplete or foreign hierarchies
     { first: good.replace('clickable="true"', 'clickable="false"') },
     { first: good.replace('clickable="true"', '') },
     { first: good.replace('visible-to-user="true"', 'visible-to-user="false"') },
+    { first: good.replace('visible-to-user="true"', 'visible-to-user="0"') },
     { first: good.replace('[40,260]', '[-1,260]') },
     { first: good.replace(' rotation="0"', '') },
     { first: good.replace('rotation="0"', 'rotation="1"') },
@@ -1412,7 +1424,8 @@ test('resource taps reject ambiguous, changed, incomplete or foreign hierarchies
     const [result] = report.results
     assert.equal(result.passed, false, JSON.stringify(sample))
     assert.equal(result.steps[0].ok, false)
-    if (sample.unsupported || sample.noDisplaySupport) assert.equal(result.steps[0].code, 'UNSUPPORTED')
+    if (sample.unsupported || sample.noTopSupport || sample.noDisplaySupport || sample.noDisplayMetadata)
+      assert.equal(result.steps[0].code, 'UNSUPPORTED')
     assert.equal(result.skipped, 1)
     assert.equal(writes(f).length, 0)
   }
