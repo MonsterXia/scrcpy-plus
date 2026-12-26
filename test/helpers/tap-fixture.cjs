@@ -14,7 +14,7 @@ function order(width, height, y) {
   return PNG.sync.write(png)
 }
 
-module.exports = function fixture(TapGroup, keys = ['android:fixture', 'harmony:fixture', 'ios:fixture']) {
+module.exports = function fixture(TapGroup, keys = ['android:fixture', 'harmony:fixture', 'ios:fixture'], pin) {
   const group = randomUUID(), writes = [], released = []
   const members = keys.map(key => ({ key, id: key }))
   const screens = keys.map((key, index) => ({
@@ -23,9 +23,10 @@ module.exports = function fixture(TapGroup, keys = ['android:fixture', 'harmony:
   }))
   const service = new TapGroup(({ key }) => {
     const s = screens.find(s => s.key === key)
+    const current = pin?.(key)
     return s.blocked || {
       platform: s.platform,
-      invalid: () => s.invalid,
+      invalid: () => pin && !current?.() ? 'disconnected' : s.invalid,
       release: () => released.push(key),
       async layout(context) {
         if (s.onRead) await s.onRead(context)
@@ -36,7 +37,7 @@ module.exports = function fixture(TapGroup, keys = ['android:fixture', 'harmony:
           screenWidth: width, screenHeight: height,
           elements: nodes.map(n => ({ type: n.role ?? 'Button', label: n.text,
             rect: { x: 24, y: n.y, width: width - 48, height: 64 }, enabled: n.enabled })),
-        }) : '<hierarchy rotation="' + rotation + '">' + nodes.map(n =>
+        }) : (s.noRotation ? '<hierarchy>' : '<hierarchy rotation="' + rotation + '">') + nodes.map(n =>
           '<node class="' + (n.role ?? 'Button') + '" text="' + n.text + '" bounds="[24,' + n.y + '][' +
           (width - 24) + ',' + (n.y + 64) + ']" enabled="' + (n.enabled !== false) + '"/>').join('') + '</hierarchy>'
         return { artifact: { width: rotation % 2 ? height : width, height: rotation % 2 ? width : height,
@@ -53,6 +54,7 @@ module.exports = function fixture(TapGroup, keys = ['android:fixture', 'harmony:
         guard.check(s.pixels)
         guard.dispatch()
         writes.push([key, Math.round(point.x * s.width / frame.width), Math.round(point.y * s.height / frame.height)])
+        await s.after?.()
         if (s.unknown) throw Error('No acknowledgment')
       },
     }

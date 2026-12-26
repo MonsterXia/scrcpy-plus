@@ -15,7 +15,7 @@ import { bindHdcRoute, getProcesses } from '../lib/hdc/base'
 import { getBundles, getBundleInfos, getTopBundle, startBundle, stopBundle, installBundle, uninstallBundle, cleanBundleData, cleanBundleCache } from '../lib/hdc/bundle'
 import { TapGroup } from './tapGroup'
 import { isCurrentIos } from '../lib/devices/ios-usbmux'
-import { getMergedMirrorWindow, mergedTile } from '../window/mergedMirrors'
+import { getMergedMirrorWindow, pinMergedTile } from '../window/mergedMirrors'
 import { captureMergedWindow } from './mergedCapture'
 import { currentMirrorLayout, focusWorkspaceMirror, setWorkspaceLayout } from '../window/main'
 import type { MirrorLayout } from '../../common/types'
@@ -153,9 +153,8 @@ export function createAutomationRuntime(instanceId: string, version: string) {
     }
   }
   const taps: TapGroup = new TapGroup((mirror, clientId) => {
-    const host = getMergedMirrorWindow(mirror.key)
-    const tile = mergedTile(mirror.key)
-    if (!host || !tile) return 'disconnected'
+    const currentTile = pinMergedTile(mirror.key)
+    if (!currentTile) return 'disconnected'
     return controller.claimTap(mirror, clientId, target => {
       const route = target.platform === 'harmony' ? dependencies.bindRoute(target) : undefined
       const handlers = target.platform === 'android' ? androidTools :
@@ -163,7 +162,7 @@ export function createAutomationRuntime(instanceId: string, version: string) {
       return {
         current: () => {
           try { route?.assertCurrent() } catch { return false }
-          return getMergedMirrorWindow() === host && mergedTile(mirror.key) === tile && !host.isDestroyed()
+          return currentTile()
         },
         read: async context => {
           if (target.platform === 'ios' && !await isCurrentIos(target.key, target.connectionGeneration!))

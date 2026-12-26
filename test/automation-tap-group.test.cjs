@@ -34,7 +34,7 @@ test('malformed members, non-taps and out of bounds points never dispatch', asyn
 
 for (const [reason, mutate] of [
   ['geometry', s => { s.width *= 2; s.height *= 2 }],
-  ['geometry', s => { s.frameRotation = 180 }],
+  ['geometry', s => { s.width = 720; s.height = 360; s.y = 160 }],
   ['busy', s => { s.blocked = 'busy' }],
   ['disconnected', s => { s.invalid = 'disconnected' }],
   ['taken', s => { s.invalid = 'taken' }],
@@ -49,10 +49,19 @@ for (const [reason, mutate] of [
   assert.deepEqual(f.writes.map(([key]) => key), [f.members[0].key, f.members[2].key])
 })
 
+test('missing Android rotation cannot establish a tap observation', async () => {
+  const f = fixture()
+  f.screens[0].noRotation = true
+  const first = await f.start()
+  assert.equal(first.rows[0].status, 'unavailable')
+  assert.equal(first.observation, undefined)
+  assert.equal(f.writes.length, 0)
+})
+
 test('a landscape Android display uses hierarchy rotation even without a packet angle', async () => {
   const f = fixture()
   f.screens.forEach((s, i) => Object.assign(s, { width: 720, height: 360, y: 180,
-    rotation: i ? 0 : 1, frameRotation: i ? 90 : 0 }))
+    rotation: i ? 0 : 1, frameRotation: i === 2 ? 90 : 0 }))
   const preview = await f.preview({ x: 200, y: 200 })
   assert.deepEqual(statuses(preview), ['ready', 'ready', 'ready'])
   f.screens[0].rotation = 3
@@ -82,6 +91,36 @@ for (const operation of ['pause', 'stop', 'close', 'leave', 'disconnect', 'takeo
       ? [] : [f.members[0].key, f.members[2].key])
   })
 }
+
+test('followers wait for the primary write guard, not its response', async () => {
+  const f = fixture()
+  const { token } = await f.preview()
+  const blocked = Promise.withResolvers(), entered = Promise.withResolvers()
+  f.screens[0].before = async () => {
+    entered.resolve()
+    await blocked.promise
+    f.screens[0].pixels = Buffer.from('changed')
+  }
+  const sending = f.confirm(token)
+  await entered.promise
+  await new Promise(setImmediate)
+  assert.deepEqual(f.writes, [])
+  blocked.resolve()
+  assert.deepEqual(statuses(await sending), ['changed', 'cancelled', 'cancelled'])
+  assert.deepEqual(f.writes, [])
+
+  const second = fixture()
+  const reply = await second.preview()
+  const delayed = Promise.withResolvers(), following = Promise.withResolvers()
+  second.screens[0].after = () => delayed.promise
+  second.screens[1].before = () => following.resolve()
+  const pending = second.confirm(reply.token)
+  await following.promise
+  delayed.resolve()
+  await pending
+  assert.equal(second.writes[0][0], second.members[0].key)
+  assert.deepEqual(second.writes.map(w => w[0]).sort(), second.members.map(m => m.key).sort())
+})
 
 test('an expired preview or confirmation is never dispatched', async t => {
   const f = fixture()

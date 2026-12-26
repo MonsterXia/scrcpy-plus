@@ -50,6 +50,9 @@ function simulate(audit) {
     },
     syncTap(_, request) {
       assert.equal(layout, 'merged')
+      if (request.command === 'choices') return { rows: [], choices: targets.map(t => ({
+        key: t.key, name: t.name + ' · ' + t.platform,
+      })) }
       return taps.service.handle(request)
     },
     getMirrorSessions: () => [...sessions.values()],

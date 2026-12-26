@@ -90,15 +90,17 @@ for (const [page, expectedModule, title] of windowCases) {
   test(`renderer window selects ${page || 'default'} and its title`, async () => {
     const { autorun, observable, runInAction } = require('mobx')
     const locale = observable.box('en-US')
-    const mount = {}
-    const classes = new Set()
+    const { document } = new (require('jsdom').JSDOM)('<div id="app"></div>').window
+    const mount = document.getElementById('app')
+    const classes = document.body.classList
+    let picks = 0
     const titles = []
     let finishLanguage
     const language = new Promise(resolve => { finishLanguage = resolve })
     const { promise: rendered, resolve: render } = Promise.withResolvers()
     execute(path.resolve('src/renderer/main.tsx'), {
       PRODUCT_NAME: 'Scrcpy Plus',
-      document: { getElementById: id => id === 'app' && mount, body: { classList: classes } },
+      document, main: { chooseTapPrimary() { picks++ } },
       preload: { setTitle: value => titles.push(value) },
     }, {
       mobx: { autorun },
@@ -124,5 +126,13 @@ for (const [page, expectedModule, title] of windowCases) {
     assert.deepEqual(titles, [translated ? 'en-US/' + title : title])
     runInAction(() => locale.set('zh-CN'))
     assert.equal(titles.at(-1), translated ? 'zh-CN/' + title : title)
+    const button = document.getElementById('merged-tap-primary')
+    if (page === 'native-mirror' || page === 'screencast') {
+      assert.equal(button.getAttribute('aria-label'), 'zh-CN/tapChoosePrimary')
+      assert.equal(picks, 0)
+      button.click()
+      assert.equal(picks, 1)
+    } else assert.equal(button, null)
+    document.defaultView.close()
   })
 }

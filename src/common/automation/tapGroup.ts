@@ -24,6 +24,7 @@ export interface TapRow {
 }
 export interface TapReply {
   rows: TapRow[]
+  choices?: { key: string; name: string }[]
   busy?: boolean
   paused?: boolean
   stopped?: boolean
@@ -31,4 +32,4 @@ export interface TapReply {
   token?: string
   image?: { png: Uint8Array; width: number; height: number }
 }
-export type IpcSyncTap = (request: TapRequest) => Promise<TapReply>
+export type IpcSyncTap = (request: TapRequest | { command: 'choices' }) => Promise<TapReply>

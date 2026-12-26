@@ -28,7 +28,7 @@ interface Snapshot {
   pixels: string
   signature: string
   platform: PhonePlatform
-  direction: number
+  direction?: number
 }
 interface Member {
   row: TapRow
@@ -70,7 +70,7 @@ function valid(value: unknown): value is TapRequest {
 // page anchors in the same places as well as the platforms' real display sizes.
 function compare(a: Snapshot, b: Snapshot): TapStatus | undefined {
   if (a.layout.width !== b.layout.width || a.layout.height !== b.layout.height ||
-      a.direction !== b.direction) return 'geometry'
+      (a.direction !== undefined && b.direction !== undefined && a.direction !== b.direction)) return 'geometry'
   const anchors = (l: PhoneLayout) => JSON.stringify([l.text, l.controls.map(n =>
     [n.label, n.role, n.bounds, n.checked, n.focused, a.platform === b.platform && n.key])])
   if (anchors(a.layout) !== anchors(b.layout)) return 'changed'
@@ -197,6 +197,7 @@ export class TapGroup {
       const raw = await waitForRead(context, () => link.layout(context))
       if (!active(m)) return
       const layout = phoneLayout(link.platform, raw)
+      if (link.platform === 'android' && layout.rotation === undefined) throw Error('Missing display rotation')
       if (layout.truncated || !layout.controls.length || !layout.text.length ||
           ![layout.width, layout.height].every(Number.isInteger)) throw Error('No reliable page')
       return layout
@@ -214,7 +215,9 @@ export class TapGroup {
       const { frame, png } = await waitForRead(context, () => link.capture(context))
       if (!active(m)) return
       // Android video is already oriented and lacks a rotation field.
-      const direction = link.platform === 'android' ? layout.rotation! * 90 : frame.rotation
+      // Harmony exposes oriented touch dimensions, but no physical angle.
+      const direction = link.platform === 'android' ? layout.rotation! * 90 :
+        link.platform === 'ios' ? frame.rotation : undefined
       elementsFor(layout, frame, 1)
       // Keep the comparison in memory only. Never accept bytes or identifiers from the view.
       const pixels = createHash('sha256').update(png).digest('hex')
@@ -268,7 +271,10 @@ export class TapGroup {
     const layouts = await Promise.all(ready.map(m => this.layout(m, c)))
     await Promise.all(ready.map((m, i) => layouts[i] && this.read(m, c, layouts[i])))
     if (primary.row.status !== 'ready' || !active(primary) || c.signal.aborted) return
-    await Promise.all(ready.map(async m => {
+    // A changed primary may still fail its final queued pixel check. Release
+    // followers only at its actual first write, without waiting for a receipt.
+    const permit = Promise.withResolvers<boolean>()
+    const send = async (m: Member) => {
       if (m.row.status !== 'ready' || !active(m)) return
       const { frame, layout, pixels } = m.snapshot!
       let dispatched = false
@@ -286,7 +292,10 @@ export class TapGroup {
             throw Error('Page changed')
           }
         },
-        dispatch() { dispatched = true },
+        dispatch() {
+          dispatched = true
+          if (m === primary) permit.resolve(true)
+        },
       }
       try {
         guard.check()
@@ -300,6 +309,9 @@ export class TapGroup {
           m.row.status = c.signal.aborted ? 'cancelled' : 'unavailable'
         }
       }
-    }))
+    }
+    const first = send(primary).finally(() => permit.resolve(false))
+    if (await permit.promise) await Promise.all(ready.slice(1).map(send))
+    await first
   }
 }

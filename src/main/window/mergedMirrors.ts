@@ -30,6 +30,7 @@ const toolInset = process.platform === 'darwin' ? 28 : 0
 const gap = 12,
   header = 44
 let host: BrowserWindow | undefined
+let arrangement = Symbol()
 let sources: () => MirrorSource[] = () => []
 let interval: ReturnType<typeof setInterval> | undefined
 let layoutKey = ''
@@ -193,8 +194,23 @@ function sync() {
   position()
 }
 
-export function mergedTile(key: string) {
-  return [...tiles.values()].find(tile => tile.source.deviceKey === key)
+// Reloading a saved combination can reuse the host, the same device keys and
+// even the same views. It never inherits a previously confirmed input.
+export function pinMergedTile(key: string) {
+  const parent = getMergedMirrorWindow(key)
+  const tile = [...tiles.values()].find(t => t.source.deviceKey === key)
+  if (!parent || !tile) return
+  const original = arrangement
+  return () => host === parent && !parent.isDestroyed() && original === arrangement &&
+    tiles.get(tile.id) === tile && !tile.contents.isDestroyed() &&
+    sources().some(s => s.window === tile.source.window && s.deviceKey === key)
+}
+
+export function mergedTapChoices() {
+  if (!getMergedMirrorWindow()) return []
+  sync()
+  return sortedTiles().map(({ source: { deviceKey, heading } }) =>
+    ({ key: deviceKey, name: [heading.name, heading.detail].filter(Boolean).join(' · ') }))
 }
 
 export function mergedDeviceKey(contents: WebContents) {
@@ -228,6 +244,7 @@ export function closeMergedMirrors() {
 }
 
 export function showMergedMirrors(provider: () => MirrorSource[]) {
+  arrangement = Symbol()
   sources = provider
   if (host && !host.isDestroyed()) {
     sync()

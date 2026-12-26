@@ -61,11 +61,22 @@ function PickPoint({ image, enabled, point, preview }: {
 interface Props { sessions: MirrorSession[]; initial: string; close(): void }
 
 export const TapGroupDialog = observer(function TapGroupDialog({ sessions, initial, close }: Props) {
-  const [options] = useState(() => sessions.filter(s => s.state === 'running').map((s, i) => ({
-    key: s.deviceKey, id: s.id, name: (i + 1) + ' · ' + s.name + ' · ' +
-      (s.platform === 'ios' ? 'iOS' : s.platform === 'android' ? 'Android' : 'HarmonyOS'),
-  })))
-  const [primary, setPrimary] = useState(initial || options[0]?.key)
+  const [options, setOptions] = useState<{ id: string; name: string; key: string }[]>([])
+  const [primary, setPrimary] = useState(initial)
+  const [snapshot] = useState(sessions)
+  useEffect(() => {
+    let live = true
+    void main.syncTap({ command: 'choices' }).then(({ choices }) => {
+      if (!live) return
+      const current = (choices ?? []).flatMap(({ name, key }) => {
+        const mirror = snapshot.find(s => s.deviceKey === key && s.state === 'running')
+        return mirror ? [{ id: mirror.id, key, name }] : []
+      })
+      setOptions(current)
+      setPrimary(current.find(s => s.key === initial)?.key ?? current[0]?.key ?? '')
+    }).catch(() => { if (live) setError(true) })
+    return () => { live = false }
+  }, [snapshot, initial])
   const [followers, setFollowers] = useState<string[]>([])
   const [allowed, setAllowed] = useState(false)
   const [group] = useState(() => crypto.randomUUID())
@@ -77,7 +88,7 @@ export const TapGroupDialog = observer(function TapGroupDialog({ sessions, initi
   const revision = useRef(0)
   const running = useRef(false)
   const sending = useRef(false)
-  const members = [primary, ...followers].map(key => options.find(s => s.key === key)!)
+  const members = options.length ? [primary, ...followers].map(key => options.find(s => s.key === key)!) : []
   const enabled = !!state || !!pending || error
   const ready = state?.rows.filter(r => r.status === 'ready').length ?? 0
   const busy = !!pending || !!state?.busy
@@ -182,7 +193,7 @@ export const TapGroupDialog = observer(function TapGroupDialog({ sessions, initi
               {row && <span>{statusLabel(row.status)}{row.point && ' · ' + row.point.x + ', ' + row.point.y}</span>}
             </div>
             {!!i && !row?.disabled && !error && <button type="button" data-leave={member.key}
-              onClick={() => void send({ group, command: 'leave', key: member.key })}>{t('tapGroupLeave')}</button>}
+              disabled={pending === 'start' || pending === 'refresh'} onClick={() => void send({ group, command: 'leave', key: member.key })}>{t('tapGroupLeave')}</button>}
           </div>
         })}
         {!error && <div className={Style.actions}>

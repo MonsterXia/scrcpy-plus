@@ -20,7 +20,7 @@ import { mirrorRecording } from './mirrorRecording'
 import { MirrorComparison } from './comparison'
 import type { AutomationController } from './controller'
 import type { TapGroup } from './tapGroup'
-import { getMergedMirrorWindow, mergedDeviceKey } from '../window/mergedMirrors'
+import { getMergedMirrorWindow, mergedDeviceKey, mergedTapChoices } from '../window/mergedMirrors'
 import type { RecordingSource } from './recordingLayout'
 
 export function initMcpDesktop(
@@ -136,6 +136,7 @@ export function initMcpDesktop(
   })
   ipcMain.handle('syncTap', (e, value: unknown) => {
     owner(e)
+    if (isRecord(value) && value.command === 'choices') return { rows: [], choices: mergedTapChoices() }
     if (!workspace?.isVisible() || workspace.isMinimized()) stopTaps()
     const merged = getMergedMirrorWindow()
     if (host && merged !== host) stopTaps()
