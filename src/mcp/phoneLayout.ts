@@ -15,6 +15,9 @@ interface NodeInfo {
   focused?: boolean
   parent?: NodeInfo
   hidden?: boolean
+  sensitive?: boolean
+  synthetic?: boolean
+  duplicate?: boolean
 }
 export interface PhoneLayout {
   width: number
@@ -40,6 +43,10 @@ function clean(value: unknown, limit = 120) {
 }
 const actions =
   /(?:Button|Switch|CheckBox|Radio|TextInput|EditText|TextField|TextArea|SearchField|SearchBar|Link|Cell|MenuItem|PickerWheel|Segment|Tab|Toggle|Slider|ComboBox)$/i
+const inputRole = /Input|EditText|TextField|TextArea|Search|Password|Secure|Keyboard|AutoComplete/i
+// Do not copy arbitrary accessibility classes into a portable script.
+const portableRole =
+  /^(?:Button|ImageButton|ToggleButton|CheckBox|Switch|SwitchCompat|RadioButton|MenuItem|Tab|TabItem|Link|Cell|Segment|Toggle|Text|TextView|StaticText|LinearLayout|FrameLayout|RelativeLayout|ConstraintLayout|Row|Column|ListItem)$/
 const xmlRect = /^\[\s*(-?\d+),\s*(-?\d+)\s*\]\[\s*(-?\d+),\s*(-?\d+)\s*\]$/
 
 function xmlLayout(source: string, artifact: Record<string, unknown>, platform: PhonePlatform) {
@@ -75,6 +82,11 @@ function xmlLayout(source: string, artifact: Record<string, unknown>, platform: 
       parent,
       hidden,
       role,
+      sensitive:
+        parent?.sensitive ||
+        inputRole.test(role) ||
+        /^(true|1)$/i.test(get('password') || get('isPassword')) ||
+        /^(true|1)$/i.test(get('editable') || get('isEditable')),
       key: (get('package') || get('bundleName')) + '/' + type,
       label:
         get('password') === 'true'
@@ -123,6 +135,8 @@ function iosLayout(source: string) {
       bounds,
       key: clean(item.name),
       label: role === 'SecureTextField' ? role : clean(item.label, 121) || clean(item.name, 121),
+      sensitive: parent?.sensitive || inputRole.test(role) || role === 'TextView',
+      synthetic: !clean(item.label),
       hidden: parent?.hidden || item.visible === false,
       enabled: parent?.enabled !== false && item.enabled !== false,
       actionable: actions.test(role) || role === 'TextView',
@@ -153,6 +167,13 @@ export function phoneLayout(platform: PhonePlatform, result: unknown): PhoneLayo
   let shortened = false
   const labels = new Set<string>()
   const unique = new Map<string, NodeInfo>()
+  const merged: NodeInfo[] = []
+  // Input can also appear on a clickable wrapper or one of its children.
+  // Mark the path back up the tree without marking unrelated siblings.
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const node = nodes[i]
+    if (node.sensitive && node.parent) node.parent.sensitive = true
+  }
   for (const node of nodes) {
     if (node.hidden || !node.bounds) continue
     const [x, y, right, bottom] = node.bounds
@@ -179,7 +200,11 @@ export function phoneLayout(platform: PhonePlatform, result: unknown): PhoneLayo
         ancestor = ancestor.parent, depth++
       ) {
         if (!ancestor.actionable) continue
-        if (!ancestor.label) ancestor.label = node.label
+        if (!ancestor.label) {
+          ancestor.label = node.label
+          ancestor.synthetic = node.synthetic
+          if (!portableRole.test(node.role)) ancestor.sensitive = true
+        }
         break
       }
     }
@@ -187,14 +212,26 @@ export function phoneLayout(platform: PhonePlatform, result: unknown): PhoneLayo
     const key = node.bounds.join(',')
     const duplicate = unique.get(key)
     if (duplicate) {
-      if (!duplicate.label) duplicate.label = node.label
+      duplicate.duplicate = true
+      merged.push(node)
+      if (!duplicate.label) {
+        duplicate.label = node.label
+        duplicate.synthetic = node.synthetic
+      }
       continue
     }
     unique.set(key, node)
     controls.push(node)
   }
+  // A control hidden by bounds de-duplication can still make a label at a
+  // different position ambiguous. Check after child text has been promoted.
+  const mergedLabels = new Set(merged.map((node) => node.label))
   for (const node of controls) {
-    if (!node.label) node.label = clean(node.key.split('/').pop()) || node.role
+    if (mergedLabels.has(node.label)) node.duplicate = true
+    if (!node.label) {
+      node.synthetic = true
+      node.label = clean(node.key.split('/').pop()) || node.role
+    }
   }
   return {
     width,
@@ -206,6 +243,19 @@ export function phoneLayout(platform: PhonePlatform, result: unknown): PhoneLayo
   }
 }
 
+// The index is local to this layout, in the same order as elementsFor().
+// Copy only the two workflow fields. Never retain a node, its key or parents.
+export function recordableTarget(layout: PhoneLayout, index: number, device?: string) {
+  const node = layout.controls[index]
+  if (!node || layout.truncated || node.sensitive || node.synthetic || node.duplicate) return
+  const { label, role } = node
+  if (!label || /\p{C}/u.test(label) || !portableRole.test(role)) return
+  if (device && (label === device || (device.length >= 4 && label.includes(device)))) return
+  if (layout.controls.some((other) => other !== node && other.label === label && other.role === role))
+    return
+  return { label, role }
+}
+
 export function layoutMatches(previous: PhoneLayout, current: PhoneLayout) {
   // Element numbers are local to one observation. Recheck the control set, including
   // identifiers that can distinguish two visually identical screens.
@@ -214,7 +264,18 @@ export function layoutMatches(previous: PhoneLayout, current: PhoneLayout) {
       l.width,
       l.height,
       l.rotation,
-      l.controls.map((n) => [n.key, n.role, n.label, n.bounds, n.checked, n.focused]),
+      l.truncated,
+      l.controls.map((n) => [
+        n.key,
+        n.role,
+        n.label,
+        n.bounds,
+        n.checked,
+        n.focused,
+        n.sensitive,
+        n.synthetic,
+        n.duplicate,
+      ]),
     ])
   return signature(previous) === signature(current)
 }

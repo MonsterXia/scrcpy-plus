@@ -19,7 +19,7 @@ const { enabledTools, mcpPlatforms, mcpAccess, defaultMcpPreferences, validPrefe
 const { mcpLaunch } = load('src/main/automation/mcpConfig.ts')
 const { mcpOptions } = load('src/mcp/options.ts')
 const { trackAutomation } = load('src/main/automation/phoneClients.ts')
-const { phoneLayout, elementsFor } = load('src/mcp/phoneLayout.ts')
+const { phoneLayout, elementsFor, recordableTarget } = load('src/mcp/phoneLayout.ts')
 const { PhoneController } = load('src/mcp/phone.ts')
 const tools = Object.keys(phoneTools)
 const signal = new AbortController().signal
@@ -878,6 +878,7 @@ test('recording captures only the selected device; portable replay takes fresh b
     ['tap', 'type'],
   )
   assert.equal(stopped.recording.steps[0].orientation, 'portrait')
+  assert.deepEqual(stopped.coordinateTaps, [1])
   assert.doesNotMatch(JSON.stringify(stopped), /never save me|android:a|Wi-Fi|Changed/)
   assert.equal(error(await f.call('phone_replay', { devices: both })).code, 'INVALID_ARGUMENT')
   const report = data(
@@ -907,6 +908,213 @@ test('recording captures only the selected device; portable replay takes fresh b
   assert.equal(only(g, 'input.text')[0].params.text, 'other')
   assert.equal(data(await record('start', { device })).active, true)
   assert.equal(data(await record('cancel')).cancelled, true)
+})
+
+test('numbered recording follows a moved button across MCP connections and the desktop script library', async (t) => {
+  const device = android.key
+  const size = { width: 1080, height: 2400 }
+  const bytes = PNG.sync.write(new PNG(size))
+  const button = (text, y) =>
+    `<node class="android.widget.Button" resource-id="example:id/Confirm" text="${text}" bounds="[40,${
+      y - 60
+    }][1040,${y + 60}]"/>`
+  const before = button('Confirm', 1700) + button('Cancel', 1900)
+  // Both buttons move up 200 pixels. The old tap would now press Cancel.
+  const moved = button('Cancel', 1700) + button('Confirm', 1500)
+  const extra = Array.from({ length: 151 }, (_, i) => `<node text="${i}" bounds="[0,0][1,1]"/>`).join('')
+  let page = before,
+    next,
+    sequence = 0
+  const options = {
+    ...automation,
+    custom(r, c, done) {
+      if (r.operation === 'screen.capture')
+        return done({
+          frame: { ...size, frameId: 'm' + ++sequence, sessionId: r.params.session, stale: false },
+          bytes,
+        })
+      if (r.operation === 'layout.dump') {
+        const result = layout(
+          '<hierarchy>' + page + '</hierarchy>',
+          'application/xml',
+          size.width,
+          size.height,
+        )
+        if (next) {
+          page = next
+          next = undefined
+        }
+        return done(result)
+      }
+      if (r.operation === 'input.tap' && page === before) page = button('New screen', 1700)
+    },
+  }
+  const first = await fixture(t, options)
+  const record = (command, extra = {}) => first.call('phone_record', { command, ...extra })
+  const def = (await first.client.listTools()).tools.find((tool) => tool.name === 'phone_record')
+  assert.equal(def.inputSchema.properties.preferLabels.type, 'boolean')
+  assert.equal(error(await record('start', { device, preferLabels: true })).code, 'INVALID_ARGUMENT')
+  data(await record('start', { device }))
+  const view = data(await first.call('phone_observe', { device, image: false }))
+  const id = view.elements[0].id
+  const afterTap = data(await first.call('phone_tap', { device, id, image: false }))
+  assert.equal(afterTap.elements[0].label, 'New screen')
+  data(await first.call('phone_type', { device, text: 'private input', image: false }))
+  assert.equal(error(await record('stop', { preferLabels: 'true' })).code, 'INVALID_ARGUMENT')
+  const stopped = data(await record('stop', { preferLabels: true }))
+  const { recording } = stopped
+  assert.deepEqual(recording.steps[0], { action: 'tap', label: 'Confirm', role: 'Button' })
+  assert.equal(recording.steps[1].variable, 'input1')
+  assert.equal(stopped.coordinateTaps, undefined)
+  assert.doesNotMatch(
+    JSON.stringify(stopped),
+    /private input|android:a|New screen|example:id|bounds|"id"|bytes/,
+  )
+  const args = { devices: [device], variables: { input1: 'rebound' } }
+  page = moved
+  assert.equal(data(await first.call('phone_replay', args)).passed, true)
+  assert.deepEqual(
+    only(first, 'input.tap').map((r) => r.params.y),
+    [1700, 1500],
+  )
+  const second = await fixture(t, options)
+  const changed = data(await second.call('phone_observe', { device, image: false }))
+  assert.notEqual(changed.elements.find((e) => e.label === 'Confirm').id, id)
+  const replay = async () => data(await second.call('phone_replay', { ...args, recording }))
+  assert.equal((await replay()).passed, true)
+
+  const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
+  const { MirrorRecording } = load('src/main/automation/mirrorRecording.ts')
+  const { phoneClient } = load('src/mcp/phoneClient.ts')
+  const desktop = new DesktopWorkflow({
+    store: new Map(),
+    recorder: new MirrorRecording(),
+    ready: async () => true,
+    call: phoneClient(second.profilePath),
+  })
+  await desktop.handle({ command: 'save', name: 'MCP', script: recording })
+  const { saved } = await desktop.handle({ command: 'list' })
+  const { report } = await desktop.handle({ command: 'run', ...args, script: saved[0].script })
+  assert.equal(report.passed, true)
+  assert.deepEqual(
+    only(second, 'input.tap').map((r) => [r.params.x, r.params.y]),
+    [
+      [540, 1500],
+      [540, 1500],
+    ],
+  )
+  assert.deepEqual(
+    only(second, 'input.text').map((r) => r.params.text),
+    ['rebound', 'rebound'],
+  )
+  for (const [initial, code, recheck] of [
+    [button('', 1500), 'NOT_FOUND'],
+    [button('Confirm', 1500) + button('Confirm', 1700), 'AMBIGUOUS_TARGET'],
+    [moved + extra, 'UNAVAILABLE'],
+    [moved, 'INVALID_ARGUMENT', moved + extra],
+  ]) {
+    page = initial
+    next = recheck
+    const row = (await replay()).results[0]
+    assert.equal(row.steps[0].code, code)
+    assert.equal(row.skipped, 1)
+  }
+  assert.equal(writes(second).length, 4)
+})
+
+test('recording keeps explicit pixels, sensitive or ambiguous controls as coordinates and excludes unconfirmed input', async (t) => {
+  const device = android.key
+  let source,
+    fail = false
+  const f = await fixture(t, {
+    ...automation,
+    custom(r, c, done) {
+      if (r.operation === 'layout.dump') return done(layout('<hierarchy>' + source + '</hierarchy>'))
+      if (r.operation === 'input.tap' && fail) return done({})
+      if (r.operation === 'screen.capture' && r.params.afterAction) return failure('TIMEOUT')
+    },
+  })
+  data(await f.call('phone_record', { command: 'start', device }))
+  const tap = async (nodes, coords) => {
+    source = nodes
+    const { elements } = data(await f.call('phone_observe', { device, image: false }))
+    return f.call('phone_tap', { device, image: false, ...(coords || { id: elements[0].id }) })
+  }
+  const button = '<node class="Button" text="Go" bounds="[0,0][100,100]"/>'
+  fail = true
+  assert.equal(error(await tap(button)).outcome, 'unknown')
+  fail = false
+  const cases = [
+    [button, { x: 20, y: 30 }],
+    ['<node class="EditText" text="PRIVATE" bounds="[0,0][100,100]"/>'],
+    ['<node class="Button" editable="true" text="PRIVATE" bounds="[0,0][100,100]"/>'],
+    ['<node class="Button" password="true" resource-id="PRIVATE" bounds="[0,0][100,100]"/>'],
+    ['<node class="PRIVATE" clickable="true" text="Go" bounds="[0,0][100,100]"/>'],
+    ['<node class="Button" text="Device android:a" bounds="[0,0][100,100]"/>'],
+    ['<node class="Button" resource-id="PRIVATE" bounds="[0,0][100,100]"/>'],
+    [
+      '<node class="Button" bounds="[0,0][100,100]"><node class="EditText" text="PRIVATE" bounds="[1,1][90,90]"/></node>',
+    ],
+    [button + '<node class="Button" text="Go" bounds="[100,0][200,100]"/>'],
+    [button + button],
+    [
+      button +
+        '<node class="Button" text="Other" bounds="[100,0][200,100]"/><node class="Button" text="Go" bounds="[100,0][200,100]"/>',
+    ],
+    [button + '<node text="' + 'x'.repeat(121) + '" bounds="[100,0][200,100]"/>'],
+  ]
+  for (const args of cases) assert.equal(data(await tap(...args)).observed, false)
+  assert.equal(data(await tap(button)).observed, false)
+  const stopped = data(await f.call('phone_record', { command: 'stop', preferLabels: true }))
+  assert.equal(stopped.count, cases.length + 1)
+  assert.deepEqual(
+    stopped.coordinateTaps,
+    cases.map((_, i) => i + 1),
+  )
+  assert.match(stopped.warning, /coordinate/i)
+  assert.doesNotMatch(JSON.stringify(stopped), /PRIVATE|android:a|bounds|EditText/)
+  const { steps } = stopped.recording
+  assert.equal(steps[0].x, 20.5 / 240)
+  assert.equal(steps[0].y, 30.5 / 400)
+  assert.equal(steps.at(-1).label, 'Go')
+  assert.equal(only(f, 'input.tap').length, cases.length + 2)
+})
+
+test('portable labels exclude XCTest text inputs and accessibility identifier fallbacks', () => {
+  for (const type of ['TextView', 'TextField', 'SecureTextField', 'SearchField', 'Button']) {
+    const state = phoneLayout(
+      'ios',
+      layout(
+        JSON.stringify({
+          screenWidth: 120,
+          screenHeight: 200,
+          elements: [
+            {
+              type: 'XCUIElementType' + type,
+              name: 'PRIVATE',
+              label: type === 'Button' ? '' : 'PRIVATE',
+              rect: { x: 10, y: 10, width: 100, height: 25 },
+            },
+          ],
+        }),
+        'application/json',
+      ),
+    )
+    assert.equal(state.controls.length, 1)
+    assert.equal(recordableTarget(state, 0), undefined)
+  }
+})
+
+test('safe child labels preserve the control role and recorded delay, without changing legacy snapshots', () => {
+  const { Recording } = load('src/common/automation/recording.ts')
+  const state = phoneLayout('android', layout(xml('Wi-Fi')))
+  const target = recordableTarget(state, 0)
+  assert.deepEqual(target, { label: 'Wi-Fi', role: 'LinearLayout' })
+  const recorder = new Recording()
+  recorder.add('type', { start: 1000 })
+  recorder.add({ action: 'tap', x: 0.2, y: 0.4 }, { start: 1620, target })
+  assert.deepEqual(recorder.snapshot(true).steps[1], { action: 'tap', ...target, delayMs: 620 })
+  assert.deepEqual(recorder.snapshot().steps[1], { action: 'tap', x: 0.2, y: 0.4, delayMs: 620 })
 })
 
 test('ambiguous controls, changed geometry and incomplete negative assertions fail closed without input', async (t) => {

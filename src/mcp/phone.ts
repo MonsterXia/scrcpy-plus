@@ -8,7 +8,7 @@ import type { Recording } from '../common/automation/recording'
 import type { WorkflowStep } from '../common/automation/workflow'
 import { assertText, pointerParams, recordedAction, StepFailure } from './phoneSteps'
 import type { StepParams } from './phoneSteps'
-import { elementsFor, layoutMatches, phoneLayout } from './phoneLayout'
+import { elementsFor, layoutMatches, phoneLayout, recordableTarget } from './phoneLayout'
 import type { PhoneElement, PhoneLayout } from './phoneLayout'
 import type { PhoneParams } from './phoneTools'
 import { childContext, malformed, PhoneSession, resolveApp } from './phoneSession'
@@ -147,7 +147,17 @@ export class PhoneController {
           : await this.act(name, p, lease, previous, context)
       if (recorder) {
         const action = recordedAction(name, p, previous)
-        if (action) recorder.add(action, { start, end: Date.now() })
+        if (action) {
+          const target =
+            name === 'phone_tap' && p.id !== undefined && previous?.layout
+              ? recordableTarget(
+                  previous.layout,
+                  previous.elements.findIndex((item) => item.id === p.id),
+                  lease.device,
+                )
+              : undefined
+          recorder.add(action, { start, end: Date.now(), target })
+        }
       }
       return result
     })
@@ -412,10 +422,15 @@ export class PhoneController {
     const result = await this.call(operation, params, c)
     // Nothing below this boundary may cause a second input. Report an acknowledged
     // action separately from failure to capture a subsequent screen.
+    const token =
+      isRecord(result) && typeof result.observationToken === 'string' ? result.observationToken : undefined
+    if (operation === 'apps.start' ? !isRecord(result) || result.completed !== true : !token)
+      throw new AutomationFault(
+        'OUTCOME_UNKNOWN',
+        'Action unconfirmed. Check the phone before retrying.',
+        'unknown',
+      )
     try {
-      const token =
-        isRecord(result) && typeof result.observationToken === 'string' ? result.observationToken : undefined
-      if (!token && operation !== 'apps.start') malformed()
       await pause(operation === 'apps.start' ? 450 : 150, c)
       return {
         action: 'completed',

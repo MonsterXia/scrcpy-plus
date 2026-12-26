@@ -42,12 +42,15 @@ export function pointerParams(
   if ('label' in step) {
     if (!screen.layout || screen.layout.truncated)
       throw new AutomationFault('UNAVAILABLE', 'Need a complete hierarchy to tap a unique label')
-    const matches = screen.elements.filter(
-      (e) => e.label === step.label && (step.role === undefined || e.role === step.role),
+    const matches = screen.layout.controls.flatMap((node, i) =>
+      !node.synthetic && node.label === step.label && (step.role === undefined || node.role === step.role)
+        ? [i]
+        : [],
     )
     if (!matches.length) throw new AutomationFault('NOT_FOUND', 'No matching control')
-    if (matches.length > 1) throw new StepFailure('AMBIGUOUS_TARGET', 'More than one matching control')
-    return { id: matches[0].id }
+    if (matches.length > 1 || screen.layout.controls[matches[0]].duplicate)
+      throw new StepFailure('AMBIGUOUS_TARGET', 'More than one matching control')
+    return { id: screen.elements[matches[0]].id }
   }
   const { width, height } = screen
   if (step.orientation && step.orientation !== orientationOf(width, height))
