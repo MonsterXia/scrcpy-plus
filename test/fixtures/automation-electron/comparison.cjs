@@ -192,6 +192,13 @@ async function drive({ app, page, audit, act, capture, scratch }) {
     assert.equal(await dialog.locator('img').last().evaluate(el => el.style.opacity), value)
   }
   await opacity.press('End')
+  const front = await dialog.locator('img').last().boundingBox()
+  const back = await dialog.locator('img').first().boundingBox()
+  assert.ok(back.x > front.x)
+  await page.mouse.move((back.x + front.x) / 2, front.y + front.height / 2)
+  await page.mouse.wheel(0, -120)
+  await dialog.locator('[data-zoom="1.25"]').waitFor()
+  await act(dialog.getByRole('button', { name: 'Fit to view' }))
   await opacity.press('PageDown')
   await act(dialog.getByRole('button', { name: 'Swap' }))
   assert.equal(await dialog.locator('img').last().getAttribute('alt'), ios.name)

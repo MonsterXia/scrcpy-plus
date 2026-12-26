@@ -35,9 +35,8 @@ interface Props {
 
 export const ComparisonViewport = observer(function ComparisonViewport({ layers, view, change, failed, opacity = 1 }: Props) {
   const element = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ id: number; x: number; y: number; view: View } | undefined>(undefined)
+  const drag = useRef<{ id: number; x: number; y: number; image: Size; view: View } | undefined>(undefined)
   const [area, setArea] = useState({ width: 0, height: 0 })
-  const image = fitImage(layers[0].shot.metadata, area)
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
       setArea({ width: entry.contentRect.width, height: entry.contentRect.height })
@@ -47,7 +46,11 @@ export const ComparisonViewport = observer(function ComparisonViewport({ layers,
   }, [])
   function point(x: number, y: number) {
     const rect = element.current!.getBoundingClientRect()
-    return imagePoint(view, area, image, x - rect.left, y - rect.top)
+    for (let i = opacity > 0 ? layers.length - 1 : 0; i >= 0; i--) {
+      const image = fitImage(layers[i].shot.metadata, area)
+      const position = imagePoint(view, area, image, x - rect.left, y - rect.top)
+      if (position) return { ...position, image }
+    }
   }
   useEffect(() => {
     const node = element.current!
@@ -64,16 +67,17 @@ export const ComparisonViewport = observer(function ComparisonViewport({ layers,
   return <div ref={element} className={Style.viewport} data-zoom={view.zoom} data-x={view.x} data-y={view.y}
     tabIndex={0} role="group" aria-label={t('compareKeys')} title={t('compareKeys')}
     onPointerDown={e => {
-      if (e.button !== 0 || drag.current || !point(e.clientX, e.clientY)) return
+      const p = point(e.clientX, e.clientY)
+      if (e.button !== 0 || drag.current || !p) return
       e.currentTarget.setPointerCapture(e.pointerId)
-      drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, view }
+      drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, image: p.image, view }
     }}
     onLostPointerCapture={e => { if (drag.current?.id === e.pointerId) drag.current = undefined }}
     onPointerMove={e => {
       const start = drag.current
       if (!start || e.pointerId !== start.id) return
-      change(pan(start.view, (start.x - e.clientX) / image.width / start.view.zoom,
-        (start.y - e.clientY) / image.height / start.view.zoom))
+      change(pan(start.view, (start.x - e.clientX) / start.image.width / start.view.zoom,
+        (start.y - e.clientY) / start.image.height / start.view.zoom))
     }}
     onKeyDown={e => {
       const step = 0.1 / view.zoom
