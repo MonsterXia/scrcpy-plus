@@ -20,7 +20,20 @@ function number(id: string, value: number) {
   return element(id, uint(value, value < 256 ? 1 : 4))
 }
 
-export function videoHeader(width: number, height: number, config: Uint8Array) {
+function pcmTrack() {
+  const rate = Buffer.alloc(8)
+  rate.writeDoubleBE(48000)
+  return element('ae', number('d7', 2), number('73c5', 2), number('83', 2),
+    element('86', Buffer.from('A_PCM/INT/LIT')),
+    element('e1', element('b5', rate), number('9f', 2), number('6264', 16)))
+}
+
+export function audioCluster(ms: number, samples: Uint8Array) {
+  return element('1f43b675', number('e7', ms),
+    element('a3', Buffer.from([0x82, 0, 0, 0x80]), samples))
+}
+
+export function videoHeader(width: number, height: number, config: Uint8Array, deviceAudio = false) {
   const units = h264Units(config)
   const sps = units.find(unit => unit.type === 7)?.data
   const pps = units.find(unit => unit.type === 8)?.data
@@ -42,7 +55,7 @@ export function videoHeader(width: number, height: number, config: Uint8Array) {
     element('1549a966', number('2ad7b1', 1_000_000), element('4d80', app), element('5741', app),
       element('ec', Buffer.alloc(9))), // Replace this Void with Duration at stop.
   ])
-  return { bytes: Buffer.concat([prefix, element('1654ae6b', video)]), durationOffset: prefix.length - 11 }
+  return { bytes: Buffer.concat([prefix, element('1654ae6b', video, deviceAudio ? pcmTrack() : Buffer.alloc(0))]), durationOffset: prefix.length - 11 }
 }
 
 export function durationElement(ms: number) {
