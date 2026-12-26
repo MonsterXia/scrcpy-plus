@@ -152,6 +152,8 @@ test('Harmony recording uses the displayed physical size, only includes acknowle
   const id=await h.create()
   await h.invoke('startCaptureScreen',[id,1,1])
   const key='synthetic-target', size={width:1080,height:2400}
+  const sender = h.current().webContents
+  h.reportActions.start(sender, () => true)
   h.recorder.start(key)
   await h.invoke('touchDown',[key,540,600,size])
   await h.invoke('touchUp',[key,540,600,'cancel'])
@@ -159,7 +161,11 @@ test('Harmony recording uses the displayed physical size, only includes acknowle
   await h.invoke('touchUp',[key,540,600,size])
   await h.invoke('screencastInput',[id,{type:'text',text:'PRIVATE'}])
   await h.invoke('screencastInput',[id,{type:'keys',keys:[2054]}])
-  await h.systemKey(key,2)
+  await h.invoke('screencastKey', [2])
+  const report = h.reportActions.snapshot(sender)
+  assert.deepEqual(Array.from(report.steps, step => step.kind), ['tap', 'input', 'back'])
+  assert.deepEqual(Array.from(report.steps[0].geometry), [50, 25])
+  assert.doesNotMatch(JSON.stringify(report), /PRIVATE|synthetic-target|2054/)
   const {script,skipped}=h.recorder.finish()
   assert.equal(skipped,0)
   assert.deepEqual(Array.from(script.steps,s=>s.action),['tap','type','key','back'])

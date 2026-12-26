@@ -100,6 +100,11 @@ try {
     const labels = require(`../src/common/langs/${language}.json`)
     const toggle = page.locator('[aria-controls="screencast-tools"]')
     await toggle.click()
+    if (target === first) {
+      await page.getByRole('button', { name: labels.reportStart }).click()
+      await page.getByText(labels.reportRecording, { exact: true }).waitFor()
+      await app.evaluate((_, ids) => global.mirrorFixture.actions(...ids), [first.id, second.id])
+    }
     await page.getByRole('button', { name: labels.reportTitle }).click()
     const dialog = page.getByRole('dialog')
     const button = name => dialog.getByRole('button', { name, exact: true })
@@ -107,7 +112,16 @@ try {
     await preview.filter({ hasText: target === first ? 'Alpha' : 'Beta' }).waitFor()
     assert.equal(await dialog.locator('img').count(), 0)
     await dialog.locator('textarea').fill('Step <1> & reproduce')
-    await dialog.locator('summary').click()
+    if (target === first) {
+      assert.match(await preview.textContent(), /Tap 25%, 50%/)
+      await dialog.getByText(labels.reportStepsCount.replace('{{count}}', '4'), { exact: true }).click()
+      await dialog.getByLabel(labels.reportFirst).selectOption('2')
+      await dialog.getByLabel(/s · Back/).uncheck()
+      assert.doesNotMatch(await preview.textContent(), / s · (Home|Back)/)
+    } else {
+      assert.ok((await preview.textContent()).includes(labels.reportNotRecording))
+    }
+    await dialog.getByText(labels.reportFields, { exact: true }).click()
     await dialog.getByLabel(labels.reportApp, { exact: true }).uncheck()
     await dialog.getByLabel(labels.reportAttachLogs).check()
     if (target === first) {
@@ -148,7 +162,16 @@ try {
     assert.doesNotMatch(html, /private\.app|mirror-[ab]|<script>/)
     assert.equal(html.includes('data:image/png;base64,'), target === first)
     assert.equal(html.includes('error\n  at frame-1\n  at frame-2'), target === first)
-    assert.doesNotMatch(html, /before range|private fixture path|fixture-late-log/)
+    assert.doesNotMatch(html, /before range|private fixture path|fixture-late-log|fixture-private-passcode/)
+    if (target === first) {
+      assert.match(html, /Alpha/)
+      assert.match(html, /\+\d+\.\d\d s · Tap 25%, 50%/)
+      assert.ok(html.includes(labels.reportInput))
+      assert.doesNotMatch(html, / s · (Power|Home|Back)/)
+    } else {
+      assert.ok(html.includes(labels.reportLogsUnavailable))
+      assert.ok(html.includes(labels.reportNotRecording))
+    }
     if (target === first) assert.ok(html.includes(await image.getAttribute('src')))
     const text = await preview.textContent()
     assert.equal(await page.evaluate(html => new DOMParser().parseFromString(html, 'text/html').querySelector('pre').textContent, html), text)
@@ -160,15 +183,22 @@ try {
       await dialog.getByText(labels.reportExpired).waitFor()
       assert.equal(await readFile(file, 'utf8'), html)
       await dialog.getByLabel(labels.reportAttachLogs).uncheck()
+      await dialog.getByLabel(labels.reportAttachSteps).uncheck()
       await button(labels.reportSave).click()
       await dialog.getByText(labels.reportSaved).waitFor()
-      assert.ok(!(await readFile(file, 'utf8')).includes('at frame-1'))
+      assert.doesNotMatch(await readFile(file, 'utf8'), /at frame-1|Tap 25%|Input hidden/)
     }
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
     assert.ok(await toggle.evaluate(el => document.activeElement === el))
+    if (target === first) {
+      await toggle.click()
+      await page.getByRole('button', { name: labels.reportStop }).click()
+      await page.getByText(labels.reportRecording, { exact: true }).waitFor({ state: 'hidden' })
+      await toggle.click()
+    }
   }
-  console.log('Offline reports match both mirror previews, including cancellation and removal')
+  console.log('Offline reports match both previews with device info, PNG, selected logs and confirmed actions, cancellation and removal')
   const initial = await calls()
   const starts = initial.filter(call => call.channel === 'startCaptureScreen')
   assert.deepEqual(starts.map(call => [call.key, call.args[1]]), [['mirror-a', 0.5], ['mirror-b', 0.5]])

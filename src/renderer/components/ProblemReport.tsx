@@ -2,8 +2,9 @@
 import { useEffect, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
-import type { ReportDetails, ReportPreview } from 'common/problemReport'
+import type { ReportAction, ReportDetails, ReportPreview } from 'common/problemReport'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
+import ReportSteps, { describeStep } from './ReportSteps'
 import ReportLogs, { type LogSelection } from './ReportLogs'
 import Style from './ProblemReport.module.scss'
 
@@ -20,14 +21,25 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
   const [description, setDescription] = useState('')
   const [image, setImage] = useState<string>()
   const [unavailable, setUnavailable] = useState(false)
+  const [steps, setSteps] = useState<ReportAction[]>([])
   const [logs, setLogs] = useState<LogSelection>()
   const [status, setStatus] = useState<'idle' | 'saving' | 'failed' | 'saved' | 'expired'>('idle')
   const saving = status === 'saving'
   useEffect(() => {
     let current = true
-    main.reportDetails().then(data => { if (current) setDetails(data) },
+    let stopped = false
+    const off = main.on('reportRecordingStopped', () => {
+      stopped = true
+      setDetails(old => old && { ...old, history: undefined })
+      setSteps([])
+    })
+    main.reportDetails().then(data => {
+      if (!current) return
+      setDetails(stopped ? { ...data, history: undefined } : data)
+      if (!stopped && data.history) setSteps(data.history.steps)
+    },
       () => { if (current) setDetails({ client: '', disconnected: true }) })
-    return () => { current = false }
+    return () => { current = false; off() }
   }, [])
 
   const fields = [
@@ -48,10 +60,13 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
     t('reportTitle'),
     ...fields.filter(([key]) => !removed.includes(key)).map(([, label, value]) => label + ' · ' + (value || missing)),
     '', t('reportSteps'), description, '',
+    steps.length ? [t('reportActions'), t('reportStepScope'), ...steps.map(describeStep)].join('\n')
+      : t(details?.history ? 'reportNoActions' : 'reportNotRecording'), '',
     logs?.missing ? logStatus[logs.missing] : logs ? t('reportLogSection') + '\n' + logs.text : t('reportNoLogs'), '',
     image ? t('screenshot') : t(unavailable ? 'reportNoFrame' : 'reportNoImage'),
   ].join('\n')
-  const preview: ReportPreview = { text, screenshot: image, logToken: logs?.token }
+  const preview: ReportPreview = { text, screenshot: image, logToken: logs?.token,
+    actionToken: steps.length ? details?.history?.token : undefined }
 
   function selectImage() {
     try {
@@ -99,6 +114,7 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
         if (image) setImage(undefined)
         else selectImage()
       }}>{t(image ? 'reportRemoveImage' : 'reportAddImage')}</button>
+      {details?.history?.steps.length ? <ReportSteps history={details.history} onChange={setSteps} /> : null}
       <ReportLogs device={details?.model || t('reportCurrentPane')} onChange={setLogs} />
       <h3>{t('reportPreview')}</h3>
       <pre>{text}</pre>

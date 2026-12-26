@@ -391,7 +391,7 @@ export class IosMirror {
     result.push({ type: 'pointerUp' })
     return result
   }
-  input(input: NativeMirrorInput, expected?: { width: number; height: number; rotation?: number }) {
+  input(input: NativeMirrorInput, expected?: { width: number; height: number; rotation?: number }, accepted?: () => void) {
     const receivedAt = Date.now(), signal = this.inputLifetime.signal
     const guard = this.inputGuard()
     return this.enqueue(async () => {
@@ -405,7 +405,7 @@ export class IosMirror {
         if (![input.x,input.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) throw new Error('Invalid iOS input position')
         if (input.action === 'down') {
           if (this.gesture) throw new Error('iOS gesture already active')
-          this.gesture = { geometry: { ...geometry }, points: [{ x: input.x, y: input.y, at: receivedAt }] }; return
+          this.gesture = { geometry: { ...geometry }, points: [{ x: input.x, y: input.y, at: receivedAt }] }; accepted?.(); return
         }
         const gesture = this.gesture
         if (!gesture) return
@@ -424,6 +424,7 @@ export class IosMirror {
         this.refreshAfterGesture(signal)
       } else if (input.type === 'text') await this.text(input.text, signal, guard)
       else await this.key(input.keyCode, signal, guard)
+      accepted?.()
     }).catch(error => {
       // No GUI pointer was sent. Complete the local release so the shared
       // queue stays usable. A lost acknowledgement must still quarantine it.

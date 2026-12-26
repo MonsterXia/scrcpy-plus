@@ -8,6 +8,7 @@ import { closeCaptureWindow, readCaptureEvidence, registerCaptureWindow, setCapt
 import { captureTrace } from '../lib/hdc/captureTrace'
 import { getScreencastStore } from '../lib/store'
 import { closingForUpdate } from '../lib/updateQuit'
+import { reportActions } from '../automation/reportActions'
 import type { ReportSource } from './problemReport'
 import { createMirrorTarget } from './mirrorTitle'
 import { fitScreencast, restoreScreencastBounds } from './screencastBounds'
@@ -75,6 +76,7 @@ export function reportSource(event: IpcMainInvokeEvent): ReportSource {
 }
 
 function retireDocument(entry: Screencast, state: Screencast['state']) {
+  reportActions.stop(entry.document)
   entry.ready = false
   entry.documentGeneration++
   entry.state = state
@@ -92,6 +94,7 @@ function registerIpc() {
     const entry = activeDocument(event)
     if (generation !== entry.documentGeneration) throw new Error('Invalid capture document generation')
     if (state !== 'starting' && state !== 'running' && state !== 'error') throw new Error('Invalid screencast state')
+    if (state !== 'running') reportActions.stop(entry.document)
     entry.state = state
     if (state === 'running' && entry.resuming) {
       entry.resuming = false

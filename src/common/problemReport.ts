@@ -6,9 +6,21 @@ export interface ReportEnvironment {
   version?: string
 }
 
+export type ReportAction = {
+  ms: number
+  kind: 'tap' | 'swipe' | 'scroll' | 'input' | 'home' | 'back' | 'volumeUp' | 'volumeDown' | 'power'
+  geometry?: number[]
+}
+export interface ReportHistory {
+  token: string
+  steps: ReportAction[]
+}
+export type IpcSetReportRecording = (enabled: boolean) => Promise<boolean>
+
 export interface ReportDetails extends ReportEnvironment {
   client: string
   disconnected: boolean
+  history?: ReportHistory
 }
 
 // The renderer sends only the final preview. No target, arbitrary HTML or path.
@@ -16,6 +28,7 @@ export interface ReportPreview {
   text: string
   screenshot?: string
   logToken?: string
+  actionToken?: string
 }
 
 export type IpcReportDetails = () => Promise<ReportDetails>

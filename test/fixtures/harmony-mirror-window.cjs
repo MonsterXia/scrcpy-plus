@@ -39,8 +39,10 @@ const reports = load('src/main/window/reportLogs.ts', {
   '../lib/devices/androidStreams': {},
   '../lib/hdc/hilog': { matchesHilog: (id, key, generation) => id === 'log-1' && key === stream.key && generation === stream.generation },
 })
+const { reportActions } = load('src/main/automation/reportActions.ts')
 const { registerProblemReports } = load('src/main/window/problemReport.ts', {
   './reportLogs': reports,
+  '../automation/reportActions': { reportActions },
   electron: {
     app, ipcMain,
     dialog: { showSaveDialog: async win => {
@@ -90,7 +92,7 @@ handle('startCaptureScreen', (doc, lease, scale, generation) => {
 })
 handle('getDisplaySize', () => ({ width: 960, height: 1600 }))
 for (const channel of ['fitScreencast', 'stopCaptureScreen', 'automationFrameState',
-  'touchDown', 'touchUp', 'touchMove', 'inputKey', 'screencastInput']) handle(channel)
+  'touchDown', 'touchUp', 'touchMove', 'inputKey', 'screencastKey', 'screencastInput']) handle(channel)
 
 global.mirrorFixture = {
   calls,
@@ -104,6 +106,16 @@ global.mirrorFixture = {
     win.once('closed', () => documents.delete(id))
     await win.loadFile(path.resolve(process.env.MIRROR_TEST_HTML), { query: { page: 'screencast' } })
     return id
+  },
+  actions(first, second) {
+    const a = documents.get(first).win.webContents
+    const b = documents.get(second).win.webContents
+    reportActions.harmonyKey(a, 1)?.()
+    reportActions.touch(a, 'down', .25, .5)?.()
+    reportActions.harmonyKey(b, 18)?.()
+    reportActions.touch(a, 'up', .25, .5)?.()
+    reportActions.harmonyKey(a, 2)?.()
+    reportActions.harmonyInput(a, { type: 'text', text: 'fixture-private-passcode' })?.()
   },
   retireLogs() { stream.generation++ },
   enableSaving(id) { documents.get(id).save = true },

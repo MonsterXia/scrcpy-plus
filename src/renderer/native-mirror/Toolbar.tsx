@@ -10,6 +10,7 @@ import AndroidAudio from './AndroidAudio'
 import AndroidRecording from './AndroidRecording'
 import Quality, { type PaintCounter } from './AndroidQuality'
 import type { AndroidQuality } from 'common/androidQuality'
+import ReportRecording from '../components/ReportRecording'
 import ProblemReport from '../components/ProblemReport'
 import ToolbarToggle from '../screencast/components/ToolbarToggle'
 
@@ -98,6 +99,7 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & { to
         <ToolbarIcon icon="volume" title={t('volumeUp')} disabled={!connected} onClick={() => props.onKey(24)} />
         <ToolbarIcon icon="volume-down" title={t('volumeDown')} disabled={!connected} onClick={() => props.onKey(25)} />
       </>}
+      <ReportRecording />
       <ToolbarIcon icon="debug" title={t('reportTitle')} onClick={() => {
         toggle.current?.focus()
         setExpanded(false)

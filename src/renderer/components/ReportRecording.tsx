@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { observer } from 'mobx-react-lite'
+import ToolbarIcon from 'share/renderer/components/ToolbarIcon'
+import { t } from 'common/util'
+import Style from './ProblemReport.module.scss'
+
+export default observer(function ReportRecording() {
+  const [enabled, setEnabled] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => main.on('reportRecordingStopped', () => setEnabled(false)), [])
+  async function toggle() {
+    setBusy(true)
+    try {
+      const result = await main.setReportRecording(!enabled)
+      setFailed(!result && !enabled)
+      setEnabled(result)
+    } catch { setFailed(true) }
+    finally { setBusy(false) }
+  }
+  return <>
+    <ToolbarIcon icon={enabled ? 'pause' : 'list'} title={t(enabled ? 'reportStop' : 'reportStart')}
+      pressed={enabled} disabled={busy} onClick={toggle} />
+    {failed && <span role="alert">{t('reportDisconnected')}</span>}
+    {enabled && createPortal(<span className={Style.recording} role="status">{t('reportRecording')}</span>, document.body)}
+  </>
+})

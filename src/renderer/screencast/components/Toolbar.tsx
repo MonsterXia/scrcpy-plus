@@ -5,6 +5,7 @@ import ToolbarIcon from 'share/renderer/components/ToolbarIcon'
 import MirrorToolsPanel, { MirrorToolsSelect } from './MirrorToolsPanel'
 import { t } from 'common/util'
 import Style from './Toolbar.module.scss'
+import ReportRecording from '../../components/ReportRecording'
 import ProblemReport from '../../components/ProblemReport'
 import ToolbarToggle from './ToolbarToggle'
 import store from '../store'
@@ -174,7 +175,7 @@ export default observer(function Toolbar() {
           <Fragment key={group[0].icon}>
             {group.map(({ icon, title, code }) => (
               <ToolbarIcon key={code} icon={icon} title={title} disabled={!session}
-                onClick={() => { if (session) void main.inputKey(session.target.key, code, session.target.connectionGeneration) }} />
+                onClick={() => { if (session) void main.screencastKey(code) }} />
             ))}
             <LunaToolbarSeparator />
           </Fragment>
@@ -202,6 +203,7 @@ export default observer(function Toolbar() {
           disabled={!session}
           onClick={changeFullscreen}
         />
+        <ReportRecording />
         <ToolbarIcon icon="debug" title={t('reportTitle')} onClick={() => {
           toggle.current?.focus()
           setExpanded(false)

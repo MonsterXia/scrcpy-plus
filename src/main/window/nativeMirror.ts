@@ -4,6 +4,7 @@ import { WdaAllocationUnknown } from '../lib/devices/ios-ownership'
 import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
 import type { IosSetupAction, IosSetupState } from 'common/iosProvisioning'
 import { mirrorRecording } from '../automation/mirrorRecording'
+import { reportActions } from '../automation/reportActions'
 import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
 import { AndroidAudio } from '../lib/devices/androidAudio'
 import { AndroidRecording } from '../lib/devices/androidRecording'
@@ -210,6 +211,7 @@ class NativeMirrors {
         navigation++
         pendingUrl = details.url
         for (const call of session.setupCalls) call.abort(Error('cancelled'))
+        reportActions.stop(contents)
         session.ready = false; session.gate.reset(); session.iosDisplay = undefined
         if (session.backend) closeDocument()
       }
@@ -247,6 +249,7 @@ class NativeMirrors {
   private state(session: Session, value: string) {
     if (session.stopping || this.sessions.get(session.info.id) !== session) return
     if (['starting', 'disconnected', 'error'].includes(value)) {
+      reportActions.stop(session.contents)
       session.iosDisplay = undefined
       void session.audio?.stop(true)
       void session.recording?.stop(value === 'starting' ? 'changed' : 'disconnected')
@@ -424,6 +427,7 @@ class NativeMirrors {
     session.firstOpen.resolve()
     const wasReady = session.ready
     session.automation?.state('stopping')
+    reportActions.stop(session.contents)
     session.info.state = 'stopping'; session.ready = false; session.gate.reset()
     session.stopping = (async () => {
       try {
@@ -710,6 +714,7 @@ class NativeMirrors {
         throw new Error('Android painted frame unavailable')
       }
       const revision = presentedIosRevision(session)
+      const confirmed = reportActions.native(event.sender, input, !(backend instanceof IosMirror))
       const run = async () => {
         if (backend instanceof IosMirror) {
           if (backend !== session.backend || session.stopping) return
@@ -722,8 +727,12 @@ class NativeMirrors {
           }
         }
         if (session.info.quality && (session.info.state !== 'running' || session.stopping || backend !== session.backend)) return
-        await mirrorRecording.observe(session.target.key, () => backend.input(normalized, input.display),
+        let delivered = false
+        await mirrorRecording.observe(session.target.key, () => backend instanceof IosMirror
+          ? backend.input(normalized, input.display, () => { delivered = true })
+          : backend.input(normalized, input.display, undefined, () => { delivered = true }),
           (capture, time, layout) => capture.native(input, time, layout), input.type === 'text' ? input.text : undefined)
+        if (delivered || (input.type === 'touch' && input.action === 'cancel')) confirmed?.()
       }
       return session.automation ? session.automation.input(input.type === 'touch' ? input.action === 'cancel' ? 'up' : input.action : undefined, run) : run()
     })
