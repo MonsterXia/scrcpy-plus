@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { randomUUID, createHash } from 'node:crypto'
 import { checkContext, isRecord, type AutomationContext } from '../../common/automation/protocol'
-import type { TapMirror, TapPoint, TapReply, TapRequest, TapRow, TapStatus } from '../../common/automation/tapGroup'
+import type { TapMode, TapMirror, TapPoint, TapReply, TapRequest, TapRow, TapStatus } from '../../common/automation/tapGroup'
 import type { PhonePlatform } from '../../common/automation/mcp'
-import { elementsFor, phoneLayout, type PhoneLayout } from '../../mcp/phoneLayout'
+import { matchControl } from './tapControl'
+import { elementsFor, phoneControlLayout, phoneLayout, type PhoneLayout } from '../../mcp/phoneLayout'
 import { waitForRead } from './adapters/waitForRead'
 import type { ExportedFrame } from './frames'
 
@@ -40,6 +41,8 @@ interface Group {
   id: string
   client: string
   members: Member[]
+  mode: TapMode
+  pick?: TapPoint
   paused: boolean
   work?: AbortController
   observation?: string
@@ -61,7 +64,9 @@ function valid(value: unknown): value is TapRequest {
         Object.keys(value.point).length === 2 && Number.isSafeInteger(value.point.x) && Number.isSafeInteger(value.point.y)
     case 'confirm': return keys('token') && typeof value.token === 'string'
     case 'leave': return keys('key') && typeof value.key === 'string'
-    case 'pause': case 'stop': case 'refresh': case 'status': return keys()
+    case 'refresh': return keys('mode') &&
+      (value.mode === undefined || value.mode === 'control' || value.mode === 'display')
+    case 'pause': case 'stop': case 'status': return keys()
     default: return false
   }
 }
@@ -94,7 +99,7 @@ function active(m: Member) {
 }
 
 function clear(g: Group) {
-  g.observation = g.token = undefined
+  g.observation = g.token = g.pick = undefined
   for (const m of g.members) {
     m.snapshot = m.position = undefined
     if (m.row.status === 'ready') m.row.status = 'cancelled'
@@ -126,7 +131,8 @@ export class TapGroup {
       clear(g)
     }
     return { rows: g.members.map(m => ({ ...m.row })), paused: g.paused, busy: !!g.work,
-      observation: g.observation, token: g.token }
+      observation: g.observation, token: g.token, mode: g.mode,
+      marker: g.token && g.mode === 'control' ? g.members[0].position : undefined }
   }
 
   async handle(request: unknown): Promise<TapReply> {
@@ -141,7 +147,7 @@ export class TapGroup {
         return typeof link === 'string' ? { row: { key, status: link, disabled: true } } :
           { row: { key, status: 'waiting' as const }, link }
       })
-      this.group = { members, client, id: request.group, paused: false, expires: 0 }
+      this.group = { members, client, id: request.group, paused: false, expires: 0, mode: 'display' }
     }
     const g = this.group
     if (!g || g.id !== request.group) return { rows: [], stopped: true }
@@ -167,9 +173,10 @@ export class TapGroup {
     try {
       if (request.command === 'start' || request.command === 'refresh') {
         clear(g)
+        if (request.command === 'refresh' && request.mode) g.mode = request.mode
         g.paused = false
         for (const m of g.members) if (m.link) m.row = { key: m.row.key, status: 'waiting' }
-        image = await this.read(g.members[0], c)
+        image = await this.read(g.members[0], c, g.mode)
         if (image && !work.signal.aborted) {
           g.observation = randomUUID()
           g.expires = Date.now() + 30000
@@ -189,16 +196,24 @@ export class TapGroup {
     return next
   }
 
-  private async layout(m: Member, c: AutomationContext) {
+  private async layout(m: Member, c: AutomationContext, mode: TapMode) {
     if (!active(m)) return
     const link = m.link!
     const context = { ...c, deadline: Math.min(c.deadline, Date.now() + 4500) }
     try {
       const raw = await waitForRead(context, () => link.layout(context))
       if (!active(m)) return
-      const layout = phoneLayout(link.platform, raw)
+      if (mode === 'control' && isRecord(raw) && isRecord(raw.artifact) && raw.artifact.truncated) {
+        m.row.status = 'truncated'
+        return
+      }
+      const layout = mode === 'control' ? phoneControlLayout(link.platform, raw) : phoneLayout(link.platform, raw)
+      if (mode === 'control' && layout.truncated) {
+        m.row.status = 'truncated'
+        return
+      }
       if (link.platform === 'android' && layout.rotation === undefined) throw Error('Missing display rotation')
-      if (layout.truncated || !layout.controls.length || !layout.text.length ||
+      if ((mode === 'display' && (layout.truncated || !layout.controls.length || !layout.text.length)) ||
           ![layout.width, layout.height].every(Number.isInteger)) throw Error('No reliable page')
       return layout
     } catch {
@@ -206,8 +221,8 @@ export class TapGroup {
     }
   }
 
-  private async read(m: Member, c: AutomationContext, prepared?: PhoneLayout) {
-    const layout = prepared ?? await this.layout(m, c)
+  private async read(m: Member, c: AutomationContext, mode: TapMode, prepared?: PhoneLayout) {
+    const layout = prepared ?? await this.layout(m, c, mode)
     if (!layout || !active(m)) return
     const link = m.link!
     const context = { ...c, deadline: Math.min(c.deadline, Date.now() + (prepared ? 1400 : 3500)) }
@@ -223,7 +238,7 @@ export class TapGroup {
       const pixels = createHash('sha256').update(png).digest('hex')
       const signature = createHash('sha256').update(pixels).update(JSON.stringify([
         layout.width, layout.height, layout.rotation, layout.text, layout.controls.map(n =>
-          [n.key, n.role, n.label, n.bounds, n.checked, n.focused, n.duplicate, n.duplicateLabel]),
+          [n.key, n.role, n.label, n.bounds, n.checked, n.focused, n.duplicate, n.duplicateLabel, n.sensitive, n.synthetic]),
         frame.width, frame.height, frame.rotation, frame.generation, frame.displayRevision,
       ])).digest('hex')
       if (m.snapshot && direction !== m.snapshot.direction) {
@@ -246,8 +261,23 @@ export class TapGroup {
     if (point.x < 0 || point.x >= primary.frame.width || point.y < 0 || point.y >= primary.frame.height)
       throw Error('Invalid tap point')
     const x = point.x / primary.frame.width, y = point.y / primary.frame.height
+    const target = g.mode === 'control' ? matchControl(primary, g.members[0].row.key, point) : undefined
+    if (typeof target === 'string') {
+      g.members[0].row.status = target
+      for (const m of g.members.slice(1)) if (m.link) m.row.status = 'cancelled'
+      clear(g)
+      return
+    }
+    g.pick = point
     await Promise.all(g.members.map(async m => {
-      if (!await this.read(m, c) || !m.snapshot || !active(m)) return
+      if (!await this.read(m, c, g.mode) || !m.snapshot || !active(m) || c.signal.aborted) return
+      if (target) {
+        const match = matchControl(m.snapshot, m.row.key, m === g.members[0] ? point : target.candidate)
+        if (typeof match === 'string') { m.row.status = match; return }
+        m.position = match.position
+        m.row = { key: m.row.key, candidate: match.candidate, point: match.point, status: 'ready' }
+        return
+      }
       const reason = compare(primary, m.snapshot)
       if (reason) { m.row.status = reason; return }
       const { frame, layout } = m.snapshot
@@ -266,10 +296,20 @@ export class TapGroup {
   private async confirm(g: Group, c: AutomationContext) {
     const primary = g.members[0]
     const ready = g.members.filter(m => m.row.status === 'ready')
-    if (ready.length < 2) return
+    const { pick } = g
+    const target = primary.row.candidate
+    if (ready.length < 2 || (g.mode === 'control' && (!pick || !target))) return
     // Resolve slow hierarchy requests first, then take fresh frames together.
-    const layouts = await Promise.all(ready.map(m => this.layout(m, c)))
-    await Promise.all(ready.map((m, i) => layouts[i] && this.read(m, c, layouts[i])))
+    const layouts = await Promise.all(ready.map(m => this.layout(m, c, g.mode)))
+    await Promise.all(ready.map(async (m, i) => {
+      if (!layouts[i] || !await this.read(m, c, g.mode, layouts[i]) || c.signal.aborted) return
+      if (g.mode === 'control' && m.snapshot && active(m) && pick && target) {
+        const match = matchControl(m.snapshot, m.row.key, m === primary ? pick : target)
+        if (typeof match === 'string') m.row.status = match
+        else if (match.candidate.label !== m.row.candidate?.label || match.candidate.role !== m.row.candidate.role ||
+          match.point.x !== m.row.point?.x || match.point.y !== m.row.point.y) m.row.status = 'changed'
+      }
+    }))
     if (primary.row.status !== 'ready' || !active(primary) || c.signal.aborted) return
     // A changed primary may still fail its final queued pixel check. Release
     // followers only at its actual first write, without waiting for a receipt.

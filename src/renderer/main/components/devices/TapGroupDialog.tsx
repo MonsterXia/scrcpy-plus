@@ -9,6 +9,8 @@ import Style from './TapGroupDialog.module.scss'
 
 function statusLabel(status: TapStatus) {
   return {
+    missing: t('tapControlMissing'), ineligible: t('tapControlIneligible'),
+    ambiguous: t('tapControlAmbiguous'), truncated: t('tapControlTruncated'),
     ready: t('tapGroupTarget'), expired: t('tapGroupExpired'), waiting: t('tapGroupWaiting'),
     geometry: t('tapGroupSize'), changed: t('tapGroupChanged'), taken: t('tapGroupTaken'),
     busy: t('tapGroupBusy'), disconnected: t('tapGroupDisconnected'), unavailable: t('tapGroupUnavailable'),
@@ -17,8 +19,8 @@ function statusLabel(status: TapStatus) {
 }
 
 type Picture = NonNullable<TapReply['image']>
-function PickPoint({ image, enabled, point, preview }: {
-  image: Picture; enabled: boolean; point?: TapPoint; preview: (point: TapPoint) => void
+function PickPoint({ image, enabled, point, preview, control }: {
+  image: Picture; control: boolean; enabled: boolean; point?: TapPoint; preview: (point: TapPoint) => void
 }) {
   const [url, setUrl] = useState('')
   useEffect(() => {
@@ -53,7 +55,7 @@ function PickPoint({ image, enabled, point, preview }: {
         preview({ x: Math.floor((s.x - box.left) / box.width * image.width),
           y: Math.floor((s.y - box.top) / box.height * image.height) })
       }} />}
-    {point && <span aria-label={t('tapGroupPin')}
+    {point && <span data-control={control} aria-label={t('tapGroupPin')}
       style={{ left: point.x / image.width * 100 + '%', top: point.y / image.height * 100 + '%' }} />}
   </div>
 }
@@ -92,6 +94,7 @@ export const TapGroupDialog = observer(function TapGroupDialog({ sessions, initi
   const enabled = !!state || !!pending || error
   const ready = state?.rows.filter(r => r.status === 'ready').length ?? 0
   const busy = !!pending || !!state?.busy
+  const control = state?.mode === 'control'
 
   const dismiss = () => {
     revision.current++
@@ -110,6 +113,12 @@ export const TapGroupDialog = observer(function TapGroupDialog({ sessions, initi
     const ticket = ++revision.current
     running.current = true
     if (request.command !== 'status') setPending(request.command)
+    if (request.command === 'refresh' && state) {
+      setState({
+        mode: request.mode ?? state.mode,
+        rows: state.rows.map(row => row.disabled ? row : { key: row.key, status: 'waiting' }),
+      })
+    }
     if (['refresh', 'pause', 'start'].includes(request.command)) {
       setPoint(undefined)
       setImage(undefined)
@@ -175,10 +184,11 @@ export const TapGroupDialog = observer(function TapGroupDialog({ sessions, initi
     </div> : <div className={Style.active}>
       <p role="status">{error ? t('tapGroupError') : state?.paused ? t('tapGroupPaused') :
         busy ? t(pending === 'confirm' ? 'tapGroupDispatch' : 'tapGroupWorking') :
-        state?.observation ? t('tapGroupPick') : state?.token ? t('tapGroupCheck') : t('tapGroupDone')}</p>
+        state?.observation ? t(control ? 'tapControlPick' : 'tapGroupPick') :
+        state?.token ? t(control ? 'tapControlCheck' : 'tapGroupCheck') : t('tapGroupDone')}</p>
       <div className={Style.preview}>
-        {image && !error && <PickPoint image={image} enabled={!busy && !!state?.observation}
-          point={point} preview={p => {
+        {image && !error && <PickPoint image={image} control={control} enabled={!busy && !!state?.observation}
+          point={control ? state?.marker : point} preview={p => {
             if (sending.current || !state?.observation) return
             sending.current = true
             setPoint(p)
@@ -186,10 +196,19 @@ export const TapGroupDialog = observer(function TapGroupDialog({ sessions, initi
           }} />}
       </div>
       <div className={Style.results}>
+        {!error && <div className={Style.modes}>
+          {(['display', 'control'] as const).map(mode => <label key={mode}>
+            <input name="tap-mode" type="radio" data-tap={mode} checked={(state?.mode ?? 'display') === mode}
+              disabled={busy || !!state?.paused || !!state?.rows[0]?.disabled}
+              onChange={() => void send({ group, command: 'refresh', mode })} />
+            {t(mode === 'display' ? 'tapModeDisplay' : 'tapModeControl')}
+          </label>)}
+        </div>}
         {members.map((member, i) => {
           const row = state?.rows[i]
           return <div key={member.id} data-tap-status={row?.status} className={Style.row}>
             <div><small>{t(i ? 'tapGroupFollow' : 'tapGroupLead')}</small><strong>{member.name}</strong>
+              {row?.candidate && <bdi>{row.candidate.label} · {row.candidate.role}</bdi>}
               {row && <span>{statusLabel(row.status)}{row.point && ' · ' + row.point.x + ', ' + row.point.y}</span>}
             </div>
             {!!i && !row?.disabled && !error && <button type="button" data-leave={member.key}

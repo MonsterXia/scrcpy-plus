@@ -33,7 +33,7 @@ Preconditions:
 
 - **连接诊断**　在空列表打开诊断并重试，分别选择三端，验证双语状态、HDC 重连时另一台的 JPEG 降级、iPhone 信任和截图入口，Esc 关闭后焦点回到入口。诊断 IPC 在进程启动前替换，仅展示模拟数据。
 
-同步点击的 `taps-setup`、`taps-preview`、`taps-paused`、`taps-result`、`taps-off` 在下述 comparison 场景里验证。使用真实同步组服务与模拟投屏读写，检查授权、拒绝拖动和右击、暂停、单台退出、逐次确认、停止后释放和再次打开默认关闭。投屏标题入口与实际设备传输另验。
+同步点击的 `taps-setup`、`taps-preview`、`taps-paused`、`taps-result`、`taps-off` 在下述 comparison 场景里验证。使用真实同步组服务与模拟投屏读写，检查授权、拒绝拖动和右击、暂停、单台退出、逐次确认、停止后释放和再次打开默认关闭。`taps-controls` 和 `taps-duplicate` 核对在组内切换到按控件跟随、三种尺寸对应的实际触摸中心、重名跳过和停止后无新输入。投屏标题入口与实际设备传输另验。
 
 另运行 `npm run verify:desktop -- comparison`。在三台模拟投屏中依次选择 iPhone、鸿蒙和 Android，检查相同订单页的栏序、图像、采集时间与单栏重试。切换合并布局再选两台，检查中英文、深浅色、窄窗口和关闭时的请求清理。检查联动、独立缩放、叠加、别名与拼图预览，取消保存后检查文件不存在，再编辑并确认预览，核对实际写入临时目录的 PNG 与预览字节相同且可解码。该场景模拟投屏 IPC、PNG 帧和文件选择，帧桥由控制器单测覆盖。详见[页面对比](../../../../docs/scrcpy-plus/screen-comparison.md)。
 
