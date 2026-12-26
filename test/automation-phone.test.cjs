@@ -1080,6 +1080,45 @@ test('recording keeps explicit pixels, sensitive or ambiguous controls as coordi
   assert.equal(only(f, 'input.tap').length, cases.length + 2)
 })
 
+test('numbered search suggestions cannot persist typed input, including normalized echoes', async (t) => {
+  const device = android.key
+  let label = 'Search'
+  const f = await fixture(t, {
+    ...automation,
+    custom(r, c, done) {
+      if (r.operation === 'layout.dump')
+        return done(layout('<hierarchy><node class="Button" text="' + label + '" bounds="[0,0][100,100]"/></hierarchy>'))
+      if (r.operation === 'input.text') label = 'Search for PRIVATE_SAMPLE'
+    },
+  })
+  data(await f.call('phone_record', { command: 'start', device }))
+  data(await f.call('phone_observe', { device, image: false }))
+  data(await f.call('phone_type', { device, text: 'PRIVATE_SAMPLE', image: false }))
+  for (label of ['Search for PRIVATE_SAMPLE', 'Search for ＰＲＩＶＡＴＥ_sample', 'Confirm']) {
+    const view = data(await f.call('phone_observe', { device, image: false }))
+    data(await f.call('phone_tap', { device, id: view.elements[0].id, image: false }))
+  }
+  const stopped = data(await f.call('phone_record', { command: 'stop', preferLabels: true }))
+  assert.deepEqual(stopped.coordinateTaps, [2, 3])
+  assert.deepEqual(stopped.variables, ['input1'])
+  assert.equal(stopped.recording.steps[3].label, 'Confirm')
+  assert.doesNotMatch(JSON.stringify(stopped).normalize('NFKC'), /private_sample/i)
+})
+
+test('a co-located link elsewhere only makes the unqualified label ambiguous', () => {
+  const { pointerParams } = load('src/mcp/phoneSteps.ts')
+  const state = phoneLayout('android', layout(`<hierarchy>
+    <node class="Button" text="Confirm" bounds="[0,0][100,100]"/>
+    <node class="Cell" text="Details" bounds="[0,100][100,200]"/>
+    <node class="Link" text="Confirm" bounds="[0,100][100,200]"/>
+  </hierarchy>`))
+  const screen = { layout: state, elements: elementsFor(state, state, 1) }
+  const target = { label: 'Confirm', role: 'Button' }
+  assert.deepEqual(recordableTarget(state, 0), target)
+  assert.deepEqual(pointerParams({ action: 'tap', ...target }, screen), { id: 1 })
+  assert.throws(() => pointerParams({ action: 'tap', label: 'Confirm' }, screen), { code: 'AMBIGUOUS_TARGET' })
+})
+
 test('portable labels exclude XCTest text inputs and accessibility identifier fallbacks', () => {
   for (const type of ['TextView', 'TextField', 'SecureTextField', 'SearchField', 'Button']) {
     const state = phoneLayout(

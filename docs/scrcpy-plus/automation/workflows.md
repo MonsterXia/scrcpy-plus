@@ -57,7 +57,7 @@
 - `phone_test` 传 `{"devices":["A","B"],"steps":[{"action":"wait","text":"SPProof"},{"action":"assert_not_text","text":"WRITE ERROR"}]}`。可指定 `parallelism` 和整体 `timeoutMs`。默认不返回画面，`image:true` 会尝试附加最终画面或断言失败后的诊断截图，可能含界面敏感信息。脚本返回的画面用于诊断，后续交互需重新观察。
 - `phone_record` 传 `{"command":"start","device":"A"}`，然后在同一 MCP 连接中观察并执行单机操作。`{"command":"status"}` 查询进度，`{"command":"stop"}` 返回 `recording` 和变量名，`{"command":"cancel"}` 丢弃本次录制。只记录目标设备成功的单机动作和等待，不记录查询、批量操作或其他连接。收到 `full:true` 时先检查截断位置。
 - 例如，`phone_observe` 返回「提交」按钮编号 7，调用 `phone_tap` 并传 `{"device":"A","id":7}`。停止时向 `phone_record` 传 `{"command":"stop","preferLabels":true}`。若点击前的完整层级中按钮的文字和类型组合唯一，脚本保存 `{"action":"tap","label":"提交","role":"Button"}`。回放会重新定位，找不到、匹配多个或层级不完整时终止该台设备的后续步骤。分享前检查控件文字是否适合公开。
-- 默认仍按比例保存点击。即使启用 `preferLabels`，显式坐标点击、输入框、无法可靠识别的控件也会保留比例坐标。停止结果中的 `coordinateTaps` 列出这些步骤的序号，从 1 开始。布局变化可能导致误点，请先核对这些步骤。跨连接只需转交 `recording` 对象，输入值在回放时另行提供。
+- 默认仍按比例保存点击。即使启用 `preferLabels`，显式坐标点击、输入框、疑似回显本次输入或无法可靠识别的控件也会保留比例坐标。控件没有文字时，观察列表里用作提示的标识符或类型名不能充当可回放的文字。停止结果中的 `coordinateTaps` 列出这些步骤的序号，从 1 开始。布局变化可能导致误点，请先核对这些步骤。跨连接只需转交 `recording` 对象，输入值在回放时另行提供。
 - `phone_replay` 传 `{"devices":["A","B"],"variables":{"input1":"demo"}}` 使用当前连接上次停止的录制。根据脚本提供全部变量，无输入步骤时省略 `variables`。若要跨连接使用，请把返回的 `recording` 对象保存在你控制的地方，或粘贴到桌面编辑器。回放桌面脚本时可直接传 `{"devices":["A"],"recording":{"version":1,"steps":[{"action":"observe"}]}}`。
 
 以上 `A`、`B` 均需替换成实际设备标识。一次选择 1 至 8 台设备，最多同时运行 4 台。每台按步骤顺序独立执行，同一份变量供所有目标共用。MCP 批量请求默认超时 120 秒，最多 600 秒。权限、参数、变量和重复设备会在执行前检查。关闭输入和应用启动后仅能执行查看、等待、暂停和断言。MCP 的配置只约束使用该命令启动的客户端。

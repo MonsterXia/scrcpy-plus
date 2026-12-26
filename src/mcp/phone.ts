@@ -141,6 +141,8 @@ export class PhoneController {
       const lease = await this.session.ensure(p.device, context)
       if (needsScreen && previous?.lease !== lease) observeAgain()
       if (name === 'phone_observe') return this.observe(lease, p, context)
+      // An unconfirmed write might still appear on the next screen.
+      if (name === 'phone_type' && p.text) recorder?.excludeInput(p.text)
       const result =
         name === 'phone_wait'
           ? await this.wait(lease, p, context)

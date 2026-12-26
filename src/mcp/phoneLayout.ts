@@ -18,6 +18,7 @@ interface NodeInfo {
   sensitive?: boolean
   synthetic?: boolean
   duplicate?: boolean
+  duplicateLabel?: boolean
 }
 export interface PhoneLayout {
   width: number
@@ -225,9 +226,17 @@ export function phoneLayout(platform: PhonePlatform, result: unknown): PhoneLayo
   }
   // A control hidden by bounds de-duplication can still make a label at a
   // different position ambiguous. Check after child text has been promoted.
-  const mergedLabels = new Set(merged.map((node) => node.label))
+  const mergedLabels = new Map<string, Set<string>>()
+  for (const { label, role } of merged) {
+    if (!label) continue
+    const roles = mergedLabels.get(label) ?? new Set<string>()
+    roles.add(role)
+    mergedLabels.set(label, roles)
+  }
   for (const node of controls) {
-    if (mergedLabels.has(node.label)) node.duplicate = true
+    const roles = mergedLabels.get(node.label)
+    if (roles) node.duplicateLabel = true
+    if (roles?.has(node.role)) node.duplicate = true
     if (!node.label) {
       node.synthetic = true
       node.label = clean(node.key.split('/').pop()) || node.role
@@ -275,6 +284,7 @@ export function layoutMatches(previous: PhoneLayout, current: PhoneLayout) {
         n.sensitive,
         n.synthetic,
         n.duplicate,
+        n.duplicateLabel,
       ]),
     ])
   return signature(previous) === signature(current)

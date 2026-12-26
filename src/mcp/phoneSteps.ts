@@ -48,7 +48,8 @@ export function pointerParams(
         : [],
     )
     if (!matches.length) throw new AutomationFault('NOT_FOUND', 'No matching control')
-    if (matches.length > 1 || screen.layout.controls[matches[0]].duplicate)
+    const node = screen.layout.controls[matches[0]]
+    if (matches.length > 1 || node.duplicate || (!step.role && node.duplicateLabel))
       throw new StepFailure('AMBIGUOUS_TARGET', 'More than one matching control')
     return { id: screen.elements[matches[0]].id }
   }
