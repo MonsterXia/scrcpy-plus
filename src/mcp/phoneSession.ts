@@ -65,7 +65,9 @@ export class PhoneSession {
         throw error
       })
       if (isRecord(info) && info.state === 'running') return this.current
-      await this.release()
+      // Pinned workflows release in finally so a failed diagnostic read
+      // cannot swallow a separate failure to release the original lease.
+      if (!pinned) await this.release()
     }
     if (pinned)
       throw new AutomationFault(

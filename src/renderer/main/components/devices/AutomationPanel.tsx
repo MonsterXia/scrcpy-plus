@@ -3,7 +3,12 @@ import { useEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget, MirrorSession } from 'common/types'
-import type { RecordingStatus, RunStatus, WorkflowResponse } from 'common/automation/desktopWorkflow'
+import type {
+  FailureImage,
+  RecordingStatus,
+  RunStatus,
+  WorkflowResponse,
+} from 'common/automation/desktopWorkflow'
 import { maxDevices, maxParallel, maxSteps, variableNames } from 'common/automation/workflow'
 import { isAssertion } from 'common/automation/workflowVerdict'
 import type { Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
@@ -56,6 +61,15 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const [pending, setPending] = useState(false)
   const [running, setRunning] = useState<RunStatus>()
   const [report, setReport] = useState<WorkflowReport>()
+  const [captureFailures, setCaptureFailures] = useState(false)
+  const [images, setImages] = useState<FailureImage[]>()
+  const captureRequested = useRef(false)
+  const clearResults = () => {
+    setReport(undefined)
+    setImages(undefined)
+    setCaptureFailures(false)
+    captureRequested.current = false
+  }
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const revision = useRef(0)
@@ -75,7 +89,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   }
   const change = (next: WorkflowStep[]) => {
     reset()
-    setReport(undefined)
+    clearResults()
     setUndo(steps)
     setSteps(next)
     setValues({})
@@ -95,7 +109,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     if (devices.length !== 1 || busy) return
     reset()
     setPending(true)
-    setReport(undefined)
+    clearResults()
     setPanel(undefined)
     const device = devices[0]
     try {
@@ -139,7 +153,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   async function run() {
     if (busy || !devices.length || !steps.length) return
     reset()
-    setReport(undefined)
+    clearResults()
+    captureRequested.current = captureFailures
     setPanel(undefined)
     setRunning({
       steps: steps.length,
@@ -155,8 +170,12 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         script,
         variables,
         parallelism,
+        captureFailures,
       })
-      if (valid(result)) setReport(result.report)
+      if (valid(result)) {
+        setReport(result.report)
+        if (captureRequested.current) setImages(result.failureImages)
+      }
     } catch {
       setError(t('flowUncertain'))
     } finally {
@@ -181,7 +200,12 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     setSelected((previous) => previous.filter((key) => current.includes(key)))
   }, [scope])
   useEffect(() => {
-    if (!active) setValues({})
+    if (!active) {
+      setValues({})
+      setCaptureFailures(false)
+      setImages(undefined)
+      captureRequested.current = false
+    }
   }, [active])
   useEffect(() => {
     // Import the device list's selection only on an explicit entry. Visiting
@@ -401,6 +425,18 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
               ))}
             </select>
           </label>
+          {!running && steps.some(isAssertion) && (
+            <label className={Style.capture}>
+              <input
+                type="checkbox"
+                data-flow="capture"
+                disabled={busy || editing}
+                checked={captureFailures}
+                onChange={(e) => setCaptureFailures(e.currentTarget.checked)}
+              />
+              {t('flowCaptureFailure')}
+            </label>
+          )}
           {running ? (
             <button
               type="button"
@@ -436,7 +472,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             ))}
           </section>
         )}
-        {report && !editing && <WorkflowResults report={report} steps={steps} name={name} />}
+        {report && !editing && <WorkflowResults report={report} steps={steps} images={images} name={name} />}
       </div>
     </div>
   )

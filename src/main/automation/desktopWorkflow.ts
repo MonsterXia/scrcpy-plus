@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { maxSaved } from '../../common/automation/desktopWorkflow'
-import type { RunStatus, SavedWorkflow, WorkflowResponse } from '../../common/automation/desktopWorkflow'
+import type {
+  FailureImage,
+  RunStatus,
+  SavedWorkflow,
+  WorkflowResponse,
+} from '../../common/automation/desktopWorkflow'
 import { mcpPlatforms } from '../../common/automation/mcp'
 import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
 import { maxSteps, parseDevices, parseRun, parseWorkflow } from '../../common/automation/workflow'
@@ -120,7 +125,8 @@ export class DesktopWorkflow {
           }
           return { running: this.running?.status }
         case 'run': {
-          fields(value, 'devices', 'script', 'variables', 'parallelism')
+          fields(value, 'devices', 'script', 'variables', 'parallelism', 'captureFailures')
+          if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
           const status = {
@@ -132,7 +138,9 @@ export class DesktopWorkflow {
           this.running = { status, abort }
           try {
             if (!(await this.deps.ready())) throw new AutomationFault('UNAVAILABLE', 'Service offline')
+            const failureImages: FailureImage[] | undefined = value.captureFailures ? [] : undefined
             const report = await runWorkflow(run, {
+              failureImages,
               deadline: Date.now() + 600000,
               signal: abort.signal,
               controller: () => new PhoneController(this.deps.call, mcpPlatforms, { workflow: true }),
@@ -140,7 +148,7 @@ export class DesktopWorkflow {
                 status.progress[run.devices.indexOf(device)].completed = completed
               },
             })
-            return { report }
+            return failureImages ? { report, failureImages } : { report }
           } finally {
             this.running = undefined
           }

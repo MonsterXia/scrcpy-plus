@@ -86,6 +86,15 @@ export class PhoneController {
       return this.observe(lease, { image: true }, c)
     })
   }
+  async failureImage(device: string, deadline: number, signal: AbortSignal) {
+    return this.exclusive(deadline, signal, async (c) => {
+      const lease = await this.session.ensure(device, c, true)
+      // Reuse only the original session. No second hierarchy or annotation.
+      const { bytes } = await this.capture({ session: lease.session }, c)
+      checkContext(c)
+      return bytes
+    })
+  }
   forgetScreen() {
     this.latest = undefined
   }
@@ -233,6 +242,22 @@ export class PhoneController {
     }
   }
 
+  private async capture(params: { session: string; afterAction?: string }, c: AutomationContext) {
+    const capture = await this.call('screen.capture', params, childContext(c, 5000))
+    if (!isRecord(capture) || !isRecord(capture.frame) || !(capture.bytes instanceof Uint8Array)) malformed()
+    const { frameId, width, height, stale, sessionId } = capture.frame
+    if (
+      sessionId !== params.session ||
+      typeof frameId !== 'string' ||
+      stale !== false ||
+      typeof width !== 'number' ||
+      typeof height !== 'number' ||
+      ![width, height].every((n) => Number.isInteger(n) && n > 0 && n <= 16384)
+    )
+      malformed()
+    return { frameId, width, height, bytes: capture.bytes }
+  }
+
   private async observe(
     lease: PhoneLease,
     p: PhoneParams,
@@ -265,18 +290,8 @@ export class PhoneController {
     }
     checkContext(c)
     const issued = Date.now()
-    const capture = await this.call('screen.capture', params, childContext(c, 5000))
-    if (!isRecord(capture) || !isRecord(capture.frame) || !(capture.bytes instanceof Uint8Array)) malformed()
-    const { frameId, width, height, stale, sessionId } = capture.frame
-    if (
-      sessionId !== lease.session ||
-      typeof frameId !== 'string' ||
-      stale !== false ||
-      typeof width !== 'number' ||
-      typeof height !== 'number' ||
-      ![width, height].every((n) => Number.isInteger(n) && n > 0 && n <= 16384)
-    )
-      malformed()
+    const capture = await this.capture(params, c)
+    const { frameId, width, height } = capture
     let elements: PhoneElement[] = []
     if (layout) {
       try {

@@ -17,6 +17,7 @@ export type WorkflowCommand =
       devices: string[]
       script: Workflow
       parallelism: number
+      captureFailures?: boolean
       variables: Record<string, string>
     }
 
@@ -39,5 +40,13 @@ export interface WorkflowResponse {
   running?: RunStatus
   saved?: SavedWorkflow[]
   report?: WorkflowReport
+  // Separate from the copyable report. An empty list means capture was
+  // requested but there were no usable failure images.
+  failureImages?: FailureImage[]
+}
+export interface FailureImage {
+  device: string
+  index: number
+  png: Uint8Array<ArrayBuffer>
 }
 export type IpcPhoneWorkflow = (request: WorkflowCommand) => Promise<WorkflowResponse>
