@@ -506,7 +506,7 @@ type AndroidLease = Awaited<ReturnType<typeof acquireAndroidAdb>>
 
 // Tango creates sync, exec and forward sockets through this Adb instance.
 // Keep its ownership independent of workspace shells and the physical transport.
-class AndroidMirrorAdb extends Adb {
+export class AndroidMirrorAdb extends Adb {
   private sockets = new Set<AdbSocket>()
   get hasOpenSockets() { return this.sockets.size > 0 }
   constructor(shared: Adb, private signal: AbortSignal) { super(shared.transport) }
@@ -555,6 +555,11 @@ export class AndroidMirror {
   private touchGeneration = 0
   private releaseQueuedFor: number | undefined
   constructor(private target: ITarget, private preset: AndroidPreset = 'default') {}
+  playbackAdb() {
+    this.check()
+    if (!this.lease) throw Error('Android session unavailable')
+    return this.lease.adb
+  }
   get busyForQuality() { return !!this.activeTouch || !!this.installs.size || !!this.pendingInput }
   private check() { if (this.closed) throw new Error('Android session closed') }
   private startupStep<T>(work: () => Promise<T>) {
