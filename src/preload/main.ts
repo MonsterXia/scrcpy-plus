@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
+import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
 import type { IpcMcpSetup, IpcMcpTest } from 'common/automation/mcp'
 import type { FrameResponse, FrameState } from 'common/automation/frames'
@@ -63,6 +64,7 @@ const named = bindNamed({
   showMergedMirrors: invoke<Desktop.IpcShowMergedMirrors>,
   stopMirrorSession: invoke<Desktop.IpcStopMirrorSession>,
   nativeMirrorInfo: invoke<Desktop.IpcNativeMirrorInfo>,
+  androidRecording: invoke<IpcAndroidRecording>,
   androidQuality: invoke<Desktop.IpcAndroidQuality>,
   nativeMirrorOpen: invoke<Desktop.IpcNativeMirrorOpen>,
   nativeMirrorVideo: invoke<Desktop.IpcNativeMirrorVideo>,
