@@ -99,6 +99,7 @@ async function screenshotFixture(t) {
           disabled: props.disabled,
           onClick: props.onClick,
         }),
+      '../../../components/ScreenshotEditor': ({ source }) => React.createElement('span', { 'data-editor': source }),
       'luna-image-viewer/react': (props) =>
         React.createElement('img', { 'data-viewer': true, src: props.image }),
       'licia/loadImg': (url, callback) => decodes.push({ url, callback }),
@@ -118,6 +119,22 @@ test('screenshot exposes pending state, consumes read failure and retries', asyn
     f.decodes[0].callback(null, { width: 360, height: 720 }),
   )
   assert.ok(f.host.querySelector('[data-viewer]'))
+})
+test('annotations are scoped to a single captured frame even when the next PNG has identical bytes', async t => {
+  const f = await screenshotFixture(t)
+  const ready = async index => {
+    await act(async () => f.reads[index].resolve('aGVsbG8='))
+    await act(async () => f.decodes[index].callback(null, { width: 360, height: 720 }))
+    assert.equal(f.host.querySelector('[data-editor]'), null)
+    await act(async () => f.host.querySelector('[data-action="annotate"]').click())
+    assert.ok(f.host.querySelector('[data-editor]'))
+  }
+  await ready(0)
+  await act(async () => f.host.querySelector('[data-action="capture"]').click())
+  assert.equal(f.host.querySelector('[data-editor]'), null)
+  await ready(1)
+  await act(async () => runInAction(() => (f.store.target = { key: 'B' })))
+  assert.equal(f.host.querySelector('[data-editor]'), null)
 })
 test('screenshot ignores old device capture and decode replies', async (t) => {
   const f = await screenshotFixture(t)

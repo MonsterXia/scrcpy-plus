@@ -164,6 +164,26 @@ try {
       context.drawImage(node, 0, 0)
       return context.getImageData(0, 0, 1, 1).data[channel] > 210
     }, target === first ? 0 : 1), true)
+    const raw = await image.getAttribute('src')
+    if (target === first) {
+      await button(labels.markTitle).click()
+      const editor = page.getByRole('dialog', { name: labels.markTitle })
+      const canvas = editor.locator('canvas')
+      await canvas.waitFor()
+      await canvas.focus()
+      for (const key of ['Enter', 'ArrowRight', 'ArrowDown', 'Enter']) await page.keyboard.press(key)
+      await editor.getByRole('button', { name: labels.markApply }).click()
+      await editor.waitFor({ state: 'hidden' })
+      await preview.filter({ hasText: labels.markApplied }).waitFor()
+      assert.notEqual(await image.getAttribute('src'), raw)
+      assert.deepEqual(await image.evaluate(async node => {
+        await node.decode()
+        const surface = document.createElement('canvas')
+        const ctx = surface.getContext('2d')
+        ctx.drawImage(node, 0, 0)
+        return [...ctx.getImageData(61, 101, 1, 1).data]
+      }), [0, 0, 0, 255])
+    }
     const file = path.join(profile, key + '.html')
     await button(labels.reportSave).click()
     await page.waitForFunction(() => !document.querySelector('dialog footer button').disabled)
@@ -173,6 +193,7 @@ try {
     await button(labels.reportSave).click()
     await dialog.getByText(labels.reportSaved).waitFor()
     const html = await readFile(file, 'utf8')
+    assert.ok(!html.includes(raw), 'do not include originals after editing or removing')
     assert.doesNotMatch(html, /private\.app|mirror-[ab]|<script>/)
     assert.equal(html.includes('data:image/png;base64,'), target === first)
     assert.equal(html.includes('error\n  at frame-1\n  at frame-2'), target === first)

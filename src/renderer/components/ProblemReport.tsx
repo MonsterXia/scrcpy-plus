@@ -4,6 +4,7 @@ import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ReportAction, ReportDetails, ReportPreview } from 'common/problemReport'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
+import ScreenshotEditor from './ScreenshotEditor'
 import ReportSteps, { describeStep } from './ReportSteps'
 import ReportLogs, { type LogSelection } from './ReportLogs'
 import Style from './ProblemReport.module.scss'
@@ -19,6 +20,8 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
   const [details, setDetails] = useState<ReportDetails>()
   const [removed, setRemoved] = useState<string[]>([])
   const [description, setDescription] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [annotated, setAnnotated] = useState(false)
   const [image, setImage] = useState<string>()
   const [unavailable, setUnavailable] = useState(false)
   const [steps, setSteps] = useState<ReportAction[]>([])
@@ -63,7 +66,7 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
     steps.length ? [t('reportActions'), t('reportStepScope'), ...steps.map(describeStep)].join('\n')
       : t(details?.history ? 'reportNoActions' : 'reportNotRecording'), '',
     logs?.missing ? logStatus[logs.missing] : logs ? t('reportLogSection') + '\n' + logs.text : t('reportNoLogs'), '',
-    image ? t('screenshot') : t(unavailable ? 'reportNoFrame' : 'reportNoImage'),
+    image ? t(annotated ? 'markApplied' : 'screenshot') : t(unavailable ? 'reportNoFrame' : 'reportNoImage'),
   ].join('\n')
   const preview: ReportPreview = { text, screenshot: image, logToken: logs?.token,
     actionToken: steps.length ? details?.history?.token : undefined }
@@ -73,6 +76,7 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
       const canvas = capture()
       const url = canvas?.toDataURL('image/png')
       if (url?.startsWith('data:image/png;base64,')) {
+        setAnnotated(false)
         setImage(url)
         setUnavailable(false)
         return
@@ -90,7 +94,7 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
     }
   }
 
-  return <Dialog title={t('reportTitle')} size="compact" onDismiss={saving ? undefined : dismiss}
+  const report = <Dialog suspended={editing} title={t('reportTitle')} size="compact" onDismiss={saving ? undefined : dismiss}
     restoreFocus={restoreFocus}
     footer={<DialogFooter>
       <button type="button" data-tone="primary" disabled={!details || saving || logs?.missing === 'reportReading'} onClick={save}>{t('reportSave')}</button>
@@ -114,6 +118,7 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
         if (image) setImage(undefined)
         else selectImage()
       }}>{t(image ? 'reportRemoveImage' : 'reportAddImage')}</button>
+      {image && <button type="button" onClick={() => setEditing(true)}>{t('markTitle')}</button>}
       {details?.history?.steps.length ? <ReportSteps history={details.history} onChange={setSteps} /> : null}
       <ReportLogs device={details?.model || t('reportCurrentPane')} onChange={setLogs} />
       <h3>{t('reportPreview')}</h3>
@@ -124,4 +129,14 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
       {status === 'saved' && <p role="status">{t('reportSaved')}</p>}
     </fieldset>
   </Dialog>
+
+  return <>
+    {report}
+    {editing && image && <ScreenshotEditor source={image} dismiss={() => setEditing(false)} apply={png => {
+      setImage(png)
+      setAnnotated(true)
+      setEditing(false)
+      setStatus('idle')
+    }} />}
+  </>
 })

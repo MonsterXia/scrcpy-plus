@@ -52,11 +52,12 @@ test('WDA screenshot saving preserves the existing file on partial write and cho
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j/dkAAAAASUVORK5CYII=', 'base64')
   const sender = Object.assign(new EventEmitter(), { mainFrame: { url: 'http://localhost:8080/' } })
   const handlers = new Map(), window = { webContents: sender }
+  const defaults = []
   let selected = false, fail = false, writes = 0
   const { initIosWdaTools } = load('src/main/lib/devices/ios-wda-tools-ipc.ts', {
     electron: {
       BrowserWindow: { fromWebContents: () => window },
-      dialog: { showSaveDialog: async () => ({ canceled: !selected, filePath }) },
+      dialog: { showSaveDialog: async (_, options) => { defaults.push(options.defaultPath); return { canceled: !selected, filePath } } },
       ipcMain: { handle: (key, fn) => handlers.set(key, fn) },
     },
     'node:fs/promises': { ...fs, async writeFile(...args) {
@@ -74,6 +75,9 @@ test('WDA screenshot saving preserves the existing file on partial write and cho
   initIosWdaTools(() => undefined)
   const event = { sender, senderFrame: sender.mainFrame }, save = handlers.get('ios:saveWdaScreenshot')
   assert.equal(await save(event, png.toString('base64'), randomUUID()), false)
+  assert.equal(await save(event, png.toString('base64'), randomUUID(), 'annotated'), false)
+  assert.deepEqual(defaults, ['screenshot.png', 'screenshot-annotated.png'])
+  await assert.rejects(save(event, png.toString('base64'), randomUUID(), 'other'), /Invalid/)
   assert.equal(writes, 0)
   selected = true; fail = true
   await assert.rejects(save(event, png.toString('base64'), randomUUID()), /synthetic write error/)

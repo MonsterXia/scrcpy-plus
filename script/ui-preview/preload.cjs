@@ -12,6 +12,23 @@ const image = require('node:fs').readFileSync(require('node:path').join(__dirnam
 const guarded = async value => { if(process.env.UI_ERROR) throw new Error('Simulated read failure'); return value }
 let next = 1
 let sampleLogs = ['Simulated application log — UI verification only\n']
+let annotated, confirmed = false
+if (process.env.UI_ANNOTATION) contextBridge.exposeInMainWorld('annotationFixture', {
+  confirm: () => { confirmed = true },
+  result: () => annotated,
+})
+function syntheticScreen() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 360
+  canvas.height = 720
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = 'white'
+  ctx.fillRect(0, 0, 360, 720)
+  ctx.fillStyle = '#14387b'
+  ctx.font = 'bold 24px system-ui'
+  ctx.fillText('Private fixture', 76, 128)
+  return canvas.toDataURL().split(',')[1]
+}
 const main = {
   getLanguage: async () => settings.language, getTheme: async () => ipcRenderer.invoke('fixture-theme'),
   getDevices: async () => ({ targets: process.env.UI_EMPTY ? [] : [target], errors: [] }),
@@ -41,7 +58,14 @@ const main = {
     faviconUrl: '',
   }]),
   listForwards: async()=>guarded([{local:'tcp:8080',remote:'tcp:8080'}]), listReverses:async()=>guarded([]),forward:async()=>{},reverse:async()=>{},removeForward:async()=>{},removeReverse:async()=>{},inputKey:async()=>{},
-  screencap: async()=>guarded(image), dumpLayout:async()=>guarded('<hierarchy><node bounds="[0,0][360,720]" type="Column" id="root"><node bounds="[20,40][340,100]" type="Text" text="Example screen"/><node bounds="[20,130][340,200]" type="Button" text="Continue" clickable="true"/></node></hierarchy>'),
+  saveIosWdaScreenshot: async (png, id, variant) => {
+    if (!process.env.UI_ANNOTATION || variant !== 'annotated' || !id) throw Error('Unexpected screenshot save')
+    if (!confirmed) return false
+    annotated = png
+    return true
+  },
+  cancelIosWdaSnapshot: async () => {},
+  screencap: async()=>guarded(process.env.UI_ANNOTATION ? syntheticScreen() : image), dumpLayout:async()=>guarded('<hierarchy><node bounds="[0,0][360,720]" type="Column" id="root"><node bounds="[20,40][340,100]" type="Text" text="Example screen"/><node bounds="[20,130][340,200]" type="Button" text="Continue" clickable="true"/></node></hierarchy>'),
   createShell: async () => { await guarded(null); return 'shell-' + next++ },
   activateHarmonyShell: async id => emit('shellData', id, 'Simulated device session\r\n$ '),
   writeShell: async (id, text) => emit('shellData', id, text), killShell: async () => {},
