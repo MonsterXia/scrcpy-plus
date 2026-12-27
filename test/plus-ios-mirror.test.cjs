@@ -62,6 +62,30 @@ test('the bundled WDA keyboard endpoint receives desktop and automation text and
     ['窗口', 'A🚀', '\b', '\n', '\t'].map(text => ['POST', '/session/our-session/wda/keys', [...text]]))
 })
 
+test('paste checks focus at WDA dispatch and never retries an unconfirmed multiline write', async t => {
+  let current = true, sent = 0, accepted = 0
+  const options = {
+    serial: true,
+    beforeDispatch(path) { if (path.endsWith('/wda/keys')) current = false },
+    sent(path) {
+      if (path.endsWith('/wda/keys')) { sent++; throw Error('Lost input acknowledgement') }
+    },
+  }
+  const f = fixture(t, options)
+  await f.start()
+  const input = { type: 'text', paste: true, text: 'Clipboard\n粘贴🚀' }
+  const paste = () => f.mirror.input(input, undefined, () => accepted++, () => current)
+  await paste()
+  assert.equal(sent, 0)
+  assert.equal(current, false)
+  current = true
+  delete options.beforeDispatch
+  await assert.rejects(paste(), { code: 'OUTCOME_UNKNOWN' })
+  assert.equal(sent, 1)
+  assert.equal(accepted, 0)
+  assert.deepEqual(Array.from(f.calls.findLast(c => c.path.endsWith('/wda/keys')).body.value), [...input.text])
+})
+
 function orientedPng(rotation) {
   if (rotation % 180 === 0) return png
   const rotated = Buffer.from(png)

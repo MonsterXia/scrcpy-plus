@@ -179,6 +179,7 @@
 }
 .empty,
 .recording,
+.project,
 .panel fieldset.library,
 .steps,
 .progress {
@@ -189,10 +190,24 @@
 .empty {
   text-align: center;
 }
-.panel fieldset.library {
+.panel fieldset.library,
+.project {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+}
+.project label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.projectFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 10px;
+}
+.danger {
+  overflow-wrap: anywhere;
 }
 .library input,
 .saved strong,

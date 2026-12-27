@@ -23,7 +23,8 @@ Choose **Settings → AI & automation → Multi-device automation** and refresh 
 1. For a side-by-side check, use `phone_parallel({"devices":["A","B"],"step":{"action":"observe"}})`. Look up the image for each device via `screen.imageIndex`. Set `image:false` to omit images.
 2. For an automated check, use `phone_test({"devices":["A","B"],"steps":[{"action":"wait","text":"Ready"},{"action":"assert_text","text":"Ready"}]})`. Inspect `data.passed` and each device's result. One failure stops that device's remaining steps. Avoid repeating actions when their outcome is uncertain.
 3. Record successful single-device interactions in one MCP connection with `phone_record({"command":"start","device":"A"})`, then `{"command":"stop"}`. Use `status` to inspect recording or `cancel` to discard. Review `recording`, orientation, app state and required variables before calling `phone_replay`. Use test inputs. Treat observations, reports and scripts as private.
-4. Desktop recordings are made through the selected mirror. Paste their JSON into `phone_replay` or use the bundled CLI. The [command reference](references/commands.md#workflows) covers the portable format, limits and exit codes.
+4. Only if the user selects that recording for desktop review, call `phone_record({"command":"submit","recordingId":"…"})` with the ID returned by `stop` in the same connection. Never send a replacement script or retry automatically. Ask the user to review labels, coordinate risks and variable names in MCP drafts before saving. This does not run the script.
+5. Desktop recordings are made through the selected mirror. Paste their JSON into `phone_replay` or use the bundled CLI. The [command reference](references/commands.md#workflows) covers the portable format, limits and exit codes.
 
 ## Full MCP and CLI
 

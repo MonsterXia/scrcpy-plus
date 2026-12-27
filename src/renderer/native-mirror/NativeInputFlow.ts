@@ -93,6 +93,10 @@ export class NativeInputFlow {
     if (this.promotedRelease) this.promotedRelease.cancelled = true
   }
 
+  discardPastes() {
+    this.pending = this.pending.filter(input => input.type !== 'text' || !input.paste)
+  }
+
   private promoteDeferredSwipe() {
     const swipe = this.deferredSwipe
     if (!swipe?.release || this.running || this.gesture || this.pending.length) return

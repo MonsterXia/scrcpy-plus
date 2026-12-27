@@ -51,8 +51,8 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & { to
   return <div className={FloatingStyle.overlay}
     onMouseEnter={() => { setHovered(true) }}
     onMouseLeave={() => setHovered(false)}
-    onPointerDownCapture={event => { keyboardInteraction.current = false; setFocused((event.target as HTMLElement).matches('select')) }}
-    onFocusCapture={event => setFocused(keyboardInteraction.current || event.target.matches('select'))}
+    onPointerDownCapture={event => { keyboardInteraction.current = false; setFocused((event.target as HTMLElement).matches('select, input')) }}
+    onFocusCapture={event => setFocused(keyboardInteraction.current || event.target.matches('select, input'))}
     onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget) && !toggle.current?.contains(event.relatedTarget)) setFocused(false) }}
     onKeyDown={event => {
       keyboardInteraction.current = true; setFocused(true)

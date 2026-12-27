@@ -491,7 +491,12 @@ export async function captureDeviceJpeg(connectKey: string, context?: DeviceOper
     }
   }
 }
-const screencap: IpcScreencap = async key => (await captureDeviceJpeg(key)).toString('base64')
+const screencap: IpcScreencap = async (key, generation) => {
+  const selected = generation === undefined ? undefined : base.bindHdcRoute(key, generation)
+  const jpeg = await captureDeviceJpeg(key)
+  selected?.assertCurrent()
+  return jpeg.toString('base64')
+}
 
 function configuredBinary() {
   const configured = settingsStore.get('hdcPath')

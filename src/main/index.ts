@@ -25,6 +25,7 @@ import { init as initUpdater } from './lib/updater'
 import { registerProblemReports } from './window/problemReport'
 import { initMirrorPin } from './window/mirrorPin'
 import { registerWorkspaceShortcuts } from './window/workspaceShortcuts'
+import { initMirrorOpacity } from './window/mirrorOpacity'
 import { showWin } from './window/main'
 
 const logger = log('main')
@@ -48,6 +49,7 @@ app.on('ready', () => {
 
   initScreencastPreparation()
   initMirrorPin()
+  initMirrorOpacity()
   showWin()
   const webContents = getWin('main')?.webContents
   if (!webContents) throw new Error('Main window unavailable after startup')
