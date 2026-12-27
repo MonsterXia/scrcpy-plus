@@ -172,7 +172,7 @@ test('Windows packaging is explicitly unsigned except in the dedicated release j
     codeSigningAccountName: 'fixture', certificateProfileName: 'fixture-profile',
     fileDigest: 'SHA256', timestampDigest: 'SHA256', timestampRfc3161: 'http://timestamp.acs.microsoft.com',
   })
-  const { WinPackager } = require('app-builder-lib/out/winPackager')
+  const { WinPackager } = require('app-builder-lib')
   const signs = file => WinPackager.prototype.shouldSignFile.call({ platformSpecificBuildOptions: options }, path.resolve(file), true)
   const stem = manifest.productName + '-' + manifest.version + '-win-x64'
   for (const file of [manifest.productName + '.exe', stem + '.exe', stem + '.__uninstaller.exe']) assert.ok(signs(file))
