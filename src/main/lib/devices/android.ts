@@ -2,7 +2,7 @@ import { Adb, AdbDaemonTransport } from '@yume-chan/adb'
 import type { AdbCredentialStore, AdbPrivateKey, AdbSocket } from '@yume-chan/adb'
 import { AdbDaemonWebUsbDeviceManager } from '@yume-chan/adb-daemon-webusb'
 import type { AdbDaemonWebUsbDevice } from '@yume-chan/adb-daemon-webusb'
-import type { AndroidKeyCode } from '@yume-chan/scrcpy'
+import { h264ParseConfiguration, type AndroidKeyCode } from '@yume-chan/scrcpy'
 import { AdbScrcpyClient, AdbScrcpyOptions3_3_3 } from '@yume-chan/adb-scrcpy'
 import { ReadableStream, WritableStream } from '@yume-chan/stream-extra'
 import { createRequire } from 'node:module'
@@ -718,25 +718,22 @@ export class AndroidMirror {
       }, 10000)
       void (async () => {
         const stream = new H264Stream()
-        let configuration: Buffer | undefined
         try {
           for await (const packet of video.stream) {
             if (this.closed) break
-            const width = video.width || video.metadata.width || 0
-            const height = video.height || video.metadata.height || 0
             const config = packet.type === 'configuration'
             const h264 = stream.inspect(packet.data)
-            const initial = config ? Buffer.from(packet.data) : undefined
-            const changed = width !== this.width || height !== this.height || h264?.changed === true ||
-              (initial !== undefined && !configuration?.equals(initial))
+            if (!h264) throw new Error('Android video packet exceeds the decode limit')
+            const changed = h264.changed || !this.geometryEpoch
             if (changed) {
-              this.width = width
-              this.height = height
+              // Tango updates its dimensions only for explicit configuration
+              // packets. An in-band SPS applies to the following slices too.
+              const size = h264.configuration && h264ParseConfiguration(h264.configuration)
+              this.width = size?.croppedWidth ?? (video.width || video.metadata.width || 0)
+              this.height = size?.croppedHeight ?? (video.height || video.metadata.height || 0)
               this.geometryEpoch = ++androidGeometryEpoch
             }
-            if (initial) configuration = initial
-            else if (h264?.changed && h264.configuration) configuration = Buffer.from(h264.configuration)
-            frame({ width, height, data: packet.data, h264, timestamp: packet.type === 'data' ? Number(packet.pts ?? 0n) : 0,
+            frame({ width: this.width, height: this.height, data: packet.data, h264, timestamp: packet.type === 'data' ? Number(packet.pts ?? 0n) : 0,
               config, keyFrame: packet.type === 'data' && packet.keyframe === true, reset: changed, geometryEpoch: this.geometryEpoch })
           }
           if (!this.closed) { this.clearPaintDeadline(); state('disconnected') }

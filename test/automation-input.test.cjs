@@ -41,6 +41,25 @@ test('active GUI touches reject automation; pending automation rejects interleav
  await assert.rejects(queue.gui('a','down',async()=>{}),{code:'BUSY'})
  await Promise.resolve();release();await automatic
 })
+test('a queued release for a retired GUI press cannot clear a later touch reservation', async () => {
+  const media = load('src/main/lib/devices/media.ts')
+  const { DeviceInputQueue } = load('src/main/automation/input.ts', { '../lib/devices/media': media })
+  const queue = new DeviceInputQueue()
+  const blocked = Promise.withResolvers()
+  const stale = queue.gui('a', 'down', async () => { throw new media.DisplayChangedBeforeInput('retired') })
+  const key = queue.gui('a', undefined, () => blocked.promise)
+  const release = queue.gui('a', 'up', async () => {})
+  await assert.rejects(stale, /retired/)
+  const fresh = queue.gui('a', 'down', async () => {})
+  blocked.resolve()
+  await Promise.all([key, release, fresh])
+  assert.equal(queue.busy('a'), true)
+  await assert.rejects(queue.automatic('a', context(), async () => {}), { code: 'BUSY' })
+  await queue.gui('a', 'up', async () => {})
+  assert.equal(queue.busy('a'), false)
+  await queue.automatic('a', context(), async () => {})
+})
+
 test('unsafe cleanup blocks subsequent input until the old session is discarded',async()=>{
  const {DeviceInputQueue,UnsafeInputFault}=load('src/main/automation/input.ts');const queue=new DeviceInputQueue()
  await assert.rejects(queue.automatic('a',context(),async()=>{throw new UnsafeInputFault()}),{code:'OUTCOME_UNKNOWN'})

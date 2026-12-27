@@ -10,8 +10,8 @@ export type InputAction =
   | { type: 'text'; text: string }
   | { type: 'key'; key: string }
 export interface InputBackend {
-  // Opt in only if every first write calls onDispatch synchronously just
-  // before sending, and a thrown error prevents the write.
+  // Every write except release must call onDispatch synchronously just
+  // before sending. A thrown error prevents that write.
   reportsDispatch?: true
   touch(action: 'down' | 'move' | 'up', x: number, y: number, signal: AbortSignal, onDispatch?: () => void): Promise<void>
   scroll(x: number, y: number, dx: number, dy: number, signal: AbortSignal, onDispatch?: () => void): Promise<void>
@@ -106,8 +106,14 @@ export async function executeInput(action: InputAction, geometry: { width: numbe
         try { await delay(action.durationMs / steps, undefined, { signal: context.signal }) }
         catch { checkContext(context); throw new AutomationFault('CANCELLED', 'Gesture cancelled', 'unknown') }
         checkContext(context)
-        last = { x: start.x + (end.x - start.x) * step / steps, y: start.y + (end.y - start.y) * step / steps }
-        await writeInput(() => backend.touch('move', last.x, last.y, context.signal), context)
+        const next = { x: start.x + (end.x - start.x) * step / steps, y: start.y + (end.y - start.y) * step / steps }
+        // A reset can retire the presentation between moves, even within
+        // one geometry epoch. Release at the last point actually dispatched.
+        if (!backend.reportsDispatch) last = next
+        await writeInput(() => backend.touch('move', next.x, next.y, context.signal, () => {
+          onDispatch()
+          last = next
+        }), context)
       }
     }
   } catch (error) {
@@ -127,7 +133,7 @@ export async function executeInput(action: InputAction, geometry: { width: numbe
   if (failed) throw inputFailure(operationError)
   try { checkContext(context) } catch(error) { throw inputFailure(error) }
 }
-interface InputSlot { tail: Promise<unknown>; pending: number; automatic: number; guiTouch: boolean; unsafe: boolean; abort: AbortController }
+interface InputSlot { tail: Promise<unknown>; pending: number; automatic: number; guiTouch?: symbol; unsafe: boolean; abort: AbortController }
 export class DeviceInputQueue {
   private slots = new Map<string, InputSlot>()
   busy(key: string) {
@@ -136,7 +142,7 @@ export class DeviceInputQueue {
   }
   private slot(key: string) {
     let slot = this.slots.get(key)
-    if (!slot) { slot = { tail: Promise.resolve(), pending: 0, automatic: 0, guiTouch: false, unsafe: false, abort: new AbortController() }; this.slots.set(key, slot) }
+    if (!slot) { slot = { tail: Promise.resolve(), pending: 0, automatic: 0, unsafe: false, abort: new AbortController() }; this.slots.set(key, slot) }
     return slot
   }
   private enqueue<T>(key: string, slot: InputSlot, operation: () => Promise<T>, release = false): Promise<T> {
@@ -165,15 +171,18 @@ export class DeviceInputQueue {
     if (phase === 'down' && slot.guiTouch) return Promise.reject(new AutomationFault('BUSY', 'A GUI gesture is already in progress'))
     if (slot.unsafe && phase !== 'up') return Promise.reject(new AutomationFault('UNAVAILABLE', 'Input state is uncertain; reopen the session'))
     if (slot.pending >= 64 && phase !== 'up') return Promise.reject(new AutomationFault('BUSY', 'Device input queue is full'))
-    if (phase === 'down') slot.guiTouch = true
+    // A rejected press can leave its release in the queue while a new
+    // gesture reserves the slot. Only release the original reservation.
+    if (phase === 'down') slot.guiTouch = Symbol()
+    const gesture = slot.guiTouch
     return this.enqueue(key, slot, async () => {
       try {
         const result = await operation()
-        if (phase === 'up') slot.guiTouch = false
+        if (phase === 'up' && slot.guiTouch === gesture) slot.guiTouch = undefined
         return result
       } catch (error) {
         if (phase !== 'up' && error instanceof DisplayChangedBeforeInput) {
-          if (phase === 'down') slot.guiTouch = false
+          if (phase === 'down' && slot.guiTouch === gesture) slot.guiTouch = undefined
           throw error
         }
         if (phase) { slot.unsafe = true; throw new UnsafeInputFault() }
@@ -185,7 +194,7 @@ export class DeviceInputQueue {
     const slot = this.slots.get(key)
     slot?.abort.abort(new AutomationFault('CANCELLED', 'Session discarded', 'unknown'))
     if (slot) {
-      const replacement: InputSlot = { tail: slot.tail, pending: 0, automatic: 0, guiTouch: false, unsafe: false, abort: new AbortController() }
+      const replacement: InputSlot = { tail: slot.tail, pending: 0, automatic: 0, unsafe: false, abort: new AbortController() }
       this.slots.set(key, replacement)
       void replacement.tail.finally(() => { if (this.slots.get(key) === replacement && !replacement.pending) this.slots.delete(key) })
     }

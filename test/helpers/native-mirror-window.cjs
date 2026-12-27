@@ -3,7 +3,8 @@ const vm = require('node:vm')
 const { EventEmitter } = require('node:events')
 const { transformSync } = require('esbuild')
 const loadAutomation = require('./load-automation.cjs')
-module.exports = function fixture(provisioning = {}, clock = Date, loadPage = contents => { contents.emit('did-navigate') }, android) {
+module.exports = function fixture(provisioning = {}, clock = Date, loadPage = contents => { contents.emit('did-navigate') }, android,
+  media = loadAutomation('src/main/lib/devices/media.ts')) {
   const handlers = new Map(), windows = [], backends = []
   class Android {
     constructor(target, preset) { this.preset = preset; this.target = target; this.closed = false; this.inputs = []; backends.push(this) }
@@ -22,8 +23,7 @@ module.exports = function fixture(provisioning = {}, clock = Date, loadPage = co
         require: id => Object.hasOwn(mocks, id) ? mocks[id] : require(id) })
     return module.exports
   }
-  const media = load('src/main/lib/devices/media.ts', {})
-  const mkv = load('src/main/lib/devices/androidMatroska.ts', { './media': media })
+  const mkv = loadAutomation('src/main/lib/devices/androidMatroska.ts')
   const video = load('src/main/lib/devices/androidRecording.ts', {
     './media': media, './androidMatroska': mkv,
     './recordingSound': load('src/main/lib/devices/recordingSound.ts', { './androidMatroska': mkv }),

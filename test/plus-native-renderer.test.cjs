@@ -4,7 +4,7 @@ const { setup, load, React } = require('./helpers/workspace-renderer.cjs')
 const createRoot = setup(), { act } = React
 async function fixture(t, platform = 'android', transport, extraGlobals = {}, initialSession) {
   const listeners = new Map(), inputs = [], acks = [], decoded = [], outputs = [], fits = []
-  const frameStates = [], decoderErrors = [], videos = [], opens = []
+  const frameStates = [], decoderErrors = [], decoderResets = [], videos = [], opens = []
   const installs = [], notices = []
   const main = {
     nativeMirrorInstallUser: async () => '12',
@@ -28,13 +28,17 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
       default: ({ children }) => React.createElement('div', null, children),
       LunaToolbarSpace: () => null,
     },
-    '../screencast/lib/H264Decoder': class { constructor(output, error) { outputs.push(output); decoderErrors.push(error) } push(...args) { decoded.push(args) } destroy() {} },
+    '../screencast/lib/H264Decoder': class {
+      constructor(output, error, reset) { outputs.push(output); decoderErrors.push(error); decoderResets.push(reset) }
+      push(...args) { decoded.push(args) }
+      destroy() {}
+    },
   }, { main, preload: { setTitle() {}, getPathForFile: file => file.path }, setInterval, clearInterval, ...extraGlobals }).default
   const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
   await act(async () => root.render(React.createElement(App)))
   t.after(async () => { await act(async () => root.unmount()); host.remove() })
   if (!initialSession) await act(async () => listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
-  return { host, installs, notices, listeners, inputs, acks, decoded, outputs, fits, frameStates, decoderErrors, videos, opens, main }
+  return { host, installs, notices, listeners, inputs, acks, decoded, outputs, fits, frameStates, decoderErrors, decoderResets, videos, opens, main }
 }
 test('an unconfirmed stop offers to retry the stop without opening another native backend', async t => {
   const f = await fixture(t, 'ios', 'usb')
@@ -135,7 +139,7 @@ for (const platform of ['android', 'ios']) test(`${platform} canvas forwards Tab
   assert.deepEqual(f.inputs.map(input => input.keyCode), [61])
 })
 
-test('Android resumes automation capture on a new keyframe after same-stream decode failure', async t => {
+for (const reset of ['decode failure', 'backpressure reset']) test('Android resumes automation capture on a new keyframe after same-stream ' + reset, async t => {
   const { EventEmitter } = require('node:events')
   const { AutomationController } = require('./helpers/load-automation.cjs')('src/main/automation/controller.ts')
   const f = await fixture(t, 'android', 'usb', { Uint8Array })
@@ -180,8 +184,13 @@ test('Android resumes automation capture on a new keyframe after same-stream dec
   const first = (await controller.capture(sessionId, {}, ctx())).frame
   assert.equal(first.geometryEpoch, 5)
   await packet(2)
-  await act(async () => f.decoderErrors[0](Error('synthetic decoder failure')))
+  if (reset === 'backpressure reset') {
+    await act(async () => f.decoderResets[0]())
+    assert.doesNotMatch(f.host.textContent, /plusVideoRecovering/)
+    assert.deepEqual(f.videos, [])
+  } else await act(async () => f.decoderErrors[0](Error('synthetic decoder failure')))
   assert.equal(controller.sessions.get(sessionId).state, 'starting')
+  await assert.rejects(controller.input(sessionId, { type: 'tap', x: 1, y: 1 }, first.frameId, ctx()), { code: 'UNAVAILABLE' })
   paintedSequence = 0
   await packet(3)
   await paint(3)

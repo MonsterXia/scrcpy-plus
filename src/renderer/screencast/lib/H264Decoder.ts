@@ -1,24 +1,9 @@
+import { h264Units, nalPayload, sameParameterSet } from '../../../common/h264'
+
 export interface H264Metadata {
   timestamp: number
   config?: boolean
   keyFrame?: boolean
-}
-
-function nalUnits(data: Uint8Array) {
-  const starts: Array<{ start: number; body: number }> = []
-  for (let i = 0; i + 3 < data.length; i++) {
-    if (data[i] || data[i + 1]) continue
-    const prefix = data[i + 2] === 1 ? 3 : data[i + 2] === 0 && data[i + 3] === 1 ? 4 : 0
-    if (prefix) {
-      starts.push({ start: i, body: i + prefix })
-      i += prefix - 1
-    }
-  }
-  return starts.map((entry, i) => ({
-    ...entry,
-    type: data[entry.body] & 31,
-    data: data.subarray(entry.start, starts[i + 1]?.start ?? data.length),
-  }))
 }
 
 export default class H264Decoder {
@@ -31,30 +16,31 @@ export default class H264Decoder {
   constructor(
     private output: (frame: VideoFrame) => void,
     private error: (error: Error) => void,
+    private onReset?: () => void,
   ) {}
   push(data: Uint8Array, metadata: H264Metadata) {
     if (this.destroyed) return
     try {
-      const units = nalUnits(data)
+      const units = h264Units(data)
       // Validate within each NAL before replacing any parameter sets. A later
       // Annex-B start code may belong to a different NAL in the same packet.
-      if (units.some(unit => unit.type === 7 && unit.start + unit.data.length < unit.body + 4)) {
+      if (units.some(unit => unit.type === 7 && nalPayload(unit.data).length < 4)) {
         throw new Error('Truncated H.264 SPS')
       }
       for (const unit of units) {
         if (unit.type !== 7 && unit.type !== 8) continue
         const previous = unit.type === 7 ? this.sps : this.pps
-        if (previous?.length === unit.data.length && previous.every((b, i) => b === unit.data[i])) continue
-        this.reset()
+        if (sameParameterSet(previous, unit.data)) continue
+        this.retire()
         if (unit.type === 7) {
-          this.sps = unit.data.slice()
-          this.codec = 'avc1.' + Array.from(data.subarray(unit.body + 1, unit.body + 4))
+          this.sps = Uint8Array.from(unit.data)
+          this.codec = 'avc1.' + Array.from(nalPayload(unit.data).subarray(1, 4))
             .map((b) => b.toString(16).padStart(2, '0')).join('')
-        } else this.pps = unit.data.slice()
+        } else this.pps = Uint8Array.from(unit.data)
       }
       if (metadata.config || !this.codec || !this.sps || !this.pps) return
       const key = metadata.keyFrame || units.some((unit) => unit.type === 5)
-      if (this.decoder && this.decoder.decodeQueueSize >= 4) this.reset()
+      if (this.decoder && this.decoder.decodeQueueSize >= 4) this.retire()
       if (this.waitingForKey && !key) return
       if (!this.decoder) {
         const decoder = new VideoDecoder({
@@ -86,6 +72,11 @@ export default class H264Decoder {
       this.reset()
       this.error(error as Error)
     }
+  }
+  private retire() {
+    if (!this.decoder) return
+    this.reset()
+    this.onReset?.()
   }
   private reset() {
     if (this.decoder?.state !== 'closed') this.decoder?.close()

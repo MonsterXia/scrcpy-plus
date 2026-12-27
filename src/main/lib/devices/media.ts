@@ -1,3 +1,6 @@
+import { h264Units, sameParameterSet } from '../../../common/h264'
+export { h264Units }
+
 // Only raised before a device write. A stale gesture can be rejected without
 // treating it as a press whose acknowledgement was lost.
 export class DisplayChangedBeforeInput extends Error {}
@@ -15,19 +18,6 @@ export interface NativeFrame {
   reset?: boolean
   // Main process only. The recorder and frame gate reuse the stream parse.
   h264?: H264Packet
-}
-export function h264Units(data: Uint8Array) {
-  const result: Array<{ type: number; data: Uint8Array }> = []
-  let start = -1, body = -1
-  for (let i = 0; i + 3 < data.length; i++) {
-    if (data[i] || data[i + 1]) continue
-    const n = data[i + 2] === 1 ? 3 : data[i + 2] === 0 && data[i + 3] === 1 ? 4 : 0
-    if (!n) continue
-    if (start >= 0) result.push({ type: data[body] & 31, data: new Uint8Array(data.subarray(start, i)) })
-    start = i; body = i + n; i += n - 1
-  }
-  if (start >= 0) result.push({ type: data[body] & 31, data: new Uint8Array(data.subarray(start)) })
-  return result
 }
 interface H264Packet {
   units: ReturnType<typeof h264Units>
@@ -47,10 +37,10 @@ export class H264Stream {
     for (const unit of units) {
       if (unit.type !== 7 && unit.type !== 8) continue
       const previous = unit.type === 7 ? this.sps : this.pps
-      if (previous?.length === unit.data.length && previous.every((byte, i) => byte === unit.data[i])) continue
+      if (sameParameterSet(previous, unit.data)) continue
       changed = true
-      if (unit.type === 7) this.sps = unit.data
-      else this.pps = unit.data
+      if (unit.type === 7) this.sps = Uint8Array.from(unit.data)
+      else this.pps = Uint8Array.from(unit.data)
     }
     if (changed && this.sps && this.pps) {
       this.configuration = new Uint8Array(this.sps.length + this.pps.length)

@@ -108,12 +108,24 @@ export default observer(function App() {
     // Wrapped status text and platform titlebars change the non-video inset.
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(fitCanvas)
     if (canvas.current) observer?.observe(canvas.current)
-    const pausePresentation = () => {
-      // The stream can resume at its next keyframe without a transport reset.
-      // Invalidate old observations, but keep the live source eligible to present.
+    const release = () => {
+      if (usbInput) inputFlow.current?.clearDeferredSwipe()
+      if (touching.current) {
+        touching.current = false; pointer.current = null
+        if (usbInput) inputFlow.current?.send({ type: 'touch', action: 'cancel', ...lastPoint.current })
+        else void main.nativeMirrorInput({ type: 'touch', action: 'cancel', ...lastPoint.current }).catch(() => {})
+      }
+    }
+    const retirePresentation = () => {
+      // A replacement decoder can paint the same dimensions and epoch.
+      // Retire old observations and end the Android gesture at its last point.
       drawSequence = 0
       display.current = undefined
       frames.reset()
+      if (androidInput) release()
+    }
+    const pausePresentation = () => {
+      retirePresentation()
       setError('plusNativeDecodeError')
     }
     const createDecoder = (geometryEpoch?: number) => {
@@ -144,10 +156,6 @@ export default observer(function App() {
             void main.nativeMirrorAck(frame.timestamp, true).catch(() => {})
           }
           frames.presented(display.current)
-          if (androidInput && touching.current && touchEpoch.current !== geometryEpoch) {
-            touching.current = false; pointer.current = null
-            void main.nativeMirrorInput({ type: 'touch', action: 'cancel', ...lastPoint.current }).catch(() => {})
-          }
         }
       } finally { frame.close() }
     }, error => {
@@ -156,6 +164,11 @@ export default observer(function App() {
         painted = false
         pausePresentation()
         if (usbInput) void main.nativeMirrorVideo(false, 'decode-error').catch(() => {})
+      }
+    }, () => {
+      if (androidInput && active && !terminal() && epoch === generation && instance === decoder) {
+        painted = false
+        retirePresentation()
       }
     })
       return instance
@@ -199,7 +212,8 @@ export default observer(function App() {
           } finally { bitmap.close() }
         } else {
           if (packet.reset || !decoder || packet.geometryEpoch !== decoderGeometry) {
-            frames.reset()
+            if (androidInput) retirePresentation()
+            else frames.reset()
             decoder?.destroy()
             decoderGeometry = packet.geometryEpoch
             decoder = createDecoder(decoderGeometry)
@@ -244,14 +258,6 @@ export default observer(function App() {
         await main.nativeMirrorOpen()
       } catch { if (active) setStatus('error') }
     })()
-    const release = () => {
-      if (usbInput) inputFlow.current?.clearDeferredSwipe()
-      if (touching.current) {
-        touching.current = false; pointer.current = null
-        if (usbInput) inputFlow.current?.send({ type: 'touch', action: 'cancel', ...lastPoint.current })
-        else void main.nativeMirrorInput({ type: 'touch', action: 'cancel', ...lastPoint.current }).catch(() => {})
-      }
-    }
     window.addEventListener('blur', release)
     return () => {
       active = false; invalidateFrames.current = null; frames.dispose(); release(); inputFlow.current?.dispose(); decoder?.destroy(); unsubscribeFrame(); unsubscribeState()

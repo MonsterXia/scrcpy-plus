@@ -17,10 +17,12 @@ function load(file, mocks = {}, globals = {}) {
 function harmonyDiscovery(read = async () => []) {
   return { getHarmonyTargetSnapshot: async () => ({ targets: await read(), isCurrent: () => true }) }
 }
-const config = Uint8Array.from([0,0,0,1,0x67,0x42,0,0x1f,0,0,0,1,0x68,0x11])
+// 1008 × 2000 encoded, cropped by eight pixels to the simulated screen width.
+const config = Uint8Array.from(Buffer.from('000000016742001ff407e07df2e8000000016811', 'hex'))
+const ppsStart = config.length - 6
 const key = Uint8Array.from([0,0,0,1,0x65,1])
 const delta = Uint8Array.from([0,0,0,1,0x41,2])
-const media = load('src/main/lib/devices/media.ts')
+const media = require('./helpers/load-automation.cjs')('src/main/lib/devices/media.ts')
 const gateFixture = () => new media.FrameGate()
 test('video backpressure drops incomplete GOPs and restores configuration with the next keyframe', () => {
   const gate = gateFixture()
@@ -812,7 +814,7 @@ async function androidPresentation(t, startPainted = true, device = androidFixtu
   })
   let stream
   device.devices[0].video = new ReadableStream({ start(c) { stream = c } })
-  const f = require('./helpers/native-mirror-window.cjs')({}, Date, undefined, device.android)
+  const f = require('./helpers/native-mirror-window.cjs')({}, Date, undefined, device.android, media)
   t.after(async () => { stream.close(); await f.nativeMirrors.dispose() })
   const target = device.scan ? await device.scan() : { key: 'android:a', connectionId: 'a', platform: 'android', name: 'Phone' }
   const ctx = () => ({ clientId: 'test', deadline: Date.now() + 2000, signal: new AbortController().signal })
@@ -853,6 +855,10 @@ async function androidPresentation(t, startPainted = true, device = androidFixtu
     return current
   }
   const paint = async frame => {
+    canvas.width = frame.width
+    canvas.height = frame.height
+    png.writeUInt32BE(canvas.width, 16)
+    png.writeUInt32BE(canvas.height, 20)
     const display = { width: canvas.width, height: canvas.height, rotation: 0, geometryEpoch: frame.geometryEpoch }
     await ack(frame.sequence, true)
     frames.presented(display)
@@ -862,7 +868,7 @@ async function androidPresentation(t, startPainted = true, device = androidFixtu
   const first = await keyframe()
   const display = startPainted ? await paint(first) : undefined
   return {
-    first, display, configure, keyframe, paint, video, ack, frames, packet,
+    first, display, configure, keyframe, paint, video, ack, frames, packet, recorder: f.recorder,
     state: () => controller.sessions.get(sessionId).state,
     running: () => controller.sessions.wait(sessionId, 'running', ctx()),
     nativeState: () => f.nativeMirrors.list()[0].state,
@@ -870,7 +876,7 @@ async function androidPresentation(t, startPainted = true, device = androidFixtu
     client: device.clients[0],
     capture: options => controller.capture(sessionId, options ?? {}, ctx()),
     input: (frame, action = { type: 'tap', x: 50, y: 100 }) => controller.input(sessionId, action, frame.frameId, ctx()),
-    manual: (display, action = 'down') => f.invoke('nativeMirrorInput', win, { type: 'touch', action, x: .1, y: .5, display }),
+    manual: (display, action = 'down', x = .1) => f.invoke('nativeMirrorInput', win, { type: 'touch', action, x, y: .5, display }),
   }
 }
 
@@ -936,12 +942,62 @@ test('a late Android first draw cannot make the automation session ready after a
   assert.equal((await f.capture()).frame.geometryEpoch, next.geometryEpoch)
 })
 
-for (const [name, index] of [['SPS', 7], ['PPS', 13]]) test('inline Android ' + name + ' changes retire the painted frame until the next keyframe is drawn', async t => {
+test('a rejected Android move cannot record a swipe when the old press is released', async t => {
+  const f = await androidPresentation(t)
+  f.recorder.start('android:a')
+  await f.manual(f.display)
+  await f.configure(1)
+  await assert.rejects(f.manual(f.display, 'move', .9), /painted frame|geometry changed/)
+  await f.manual(f.display, 'up', .9)
+  const recorded = f.recorder.finish()
+  assert.deepEqual(f.client.calls.map(c => [c.action, c.pointerX]), [[0, 100], [1, 100]])
+  assert.equal(recorded.script.steps.length, 0)
+  assert.equal(recorded.skipped, 1)
+})
+
+test('Android keeps the in-band SPS dimensions until a new explicit configuration', async t => {
+  const f = await androidPresentation(t)
+  const headers = Buffer.from('000000016764001facd9405005bb011000000300100000030320f18319600000000168ebecb22c', 'hex')
+  await f.packet({ type: 'data', data: Buffer.concat([headers, key]), keyframe: true })
+  const changed = f.video().at(-1)
+  assert.deepEqual([changed.width, changed.height], [1280, 720])
+  f.frames.reset()
+  const display = await f.paint(changed)
+  assert.equal(f.state(), 'running')
+  await f.packet({ type: 'data', data: delta })
+  const next = f.video().at(-1)
+  assert.deepEqual([next.width, next.height, next.geometryEpoch], [1280, 720, changed.geometryEpoch])
+  await f.manual(display)
+  await f.manual(display, 'up')
+  await f.input((await f.capture()).frame, { type: 'tap', x: 640, y: 360 })
+  assert.deepEqual(f.client.calls.map(c => [c.pointerX, c.pointerY]), [[128, 360], [128, 360], [640, 360], [640, 360]])
+  await f.configure(1)
+  const restored = await f.keyframe()
+  assert.deepEqual([restored.width, restored.height], [1000, 2000])
+})
+
+test('Android ignores Annex B prefix changes in both inline and explicit parameter sets', async t => {
+  const f = await androidPresentation(t)
+  const short = Buffer.concat([config.subarray(1, ppsStart), config.subarray(ppsStart + 1)])
+  await f.packet({ type: 'data', data: Buffer.concat([short, key]), keyframe: true })
+  const repeated = f.video().at(-1)
+  assert.equal(repeated.geometryEpoch, f.display.geometryEpoch)
+  assert.equal(repeated.reset, false)
+  await f.ack(repeated.sequence)
+  await f.packet({ type: 'configuration', data: short })
+  const after = await f.keyframe()
+  assert.equal(after.geometryEpoch, f.display.geometryEpoch)
+  assert.equal(after.reset, false)
+  await f.manual(f.display)
+  await f.manual(f.display, 'up')
+})
+
+for (const [name, index] of [['SPS', 7], ['PPS', config.length - 1]]) test('inline Android ' + name + ' changes retire the painted frame until the next keyframe is drawn', async t => {
   const f = await androidPresentation(t)
   const { frame } = await f.capture()
   const headers = config.slice()
   headers[index]++
-  const inline = { type: 'data', data: Buffer.concat([name === 'SPS' ? headers : headers.subarray(8), delta]), keyframe: false }
+  const inline = { type: 'data', data: Buffer.concat([name === 'SPS' ? headers : headers.subarray(ppsStart), delta]), keyframe: false }
   await f.packet(inline)
   assert.equal(f.video().length, 1)
   await assert.rejects(f.input(frame), { code: 'UNAVAILABLE', outcome: 'not-started' })
@@ -1057,6 +1113,28 @@ test('an Android decoder reset still drains the queued release for a dispatched 
   assert.deepEqual(f.client.calls.map(c => c.action), [0, 1])
   await f.manual(fresh)
   await f.manual(fresh, 'up')
+  assert.deepEqual(f.client.calls.map(c => c.action), [0, 1, 0, 1])
+})
+
+for (const repaint of [false, true]) test('Android retires an automated swipe after a decoder reset ' +
+  (repaint ? 'even after a same-epoch redraw' : 'while waiting for a redraw'), async t => {
+  const f = await androidPresentation(t)
+  const { frame } = await f.capture()
+  const next = await f.keyframe()
+  assert.equal(next.geometryEpoch, f.display.geometryEpoch)
+  f.client.controller.injectTouch = async value => {
+    f.client.calls.push(value)
+    if (value.action === 0) {
+      f.frames.reset()
+      if (repaint) await f.paint(next)
+    }
+    if (value.action === 1 && !repaint) await f.paint(next)
+  }
+  const swipe = { type: 'swipe', x: 50, y: 100, toX: 150, toY: 200, durationMs: 32 }
+  await assert.rejects(f.input(frame, swipe), { outcome: 'unknown', retryable: false })
+  assert.deepEqual(f.client.calls.map(c => [c.action, c.pointerX, c.pointerY]), [[0, 50, 100], [1, 50, 100]])
+  assert.equal(f.state(), 'running')
+  await f.input((await f.capture()).frame)
   assert.deepEqual(f.client.calls.map(c => c.action), [0, 1, 0, 1])
 })
 
