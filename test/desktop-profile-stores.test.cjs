@@ -68,9 +68,9 @@ test('import creates an empty data directory and accessors preserve store identi
 
   fs.writeFileSync(path.join(data, 'settings.json'), '{"theme":"dark"}')
   const settings = stores.getSettingsStore()
-  assert.deepEqual(settings.get([
+  assert.deepEqual(structuredClone(settings.get([
     'language', 'theme', 'hdcPath', 'killHdcWhenExit', 'betaUpdate',
-  ]), { language: 'system', theme: 'dark', hdcPath: '', killHdcWhenExit: false, betaUpdate: false })
+  ])), { language: 'system', theme: 'dark', hdcPath: '', killHdcWhenExit: false, betaUpdate: false })
 
   const screencast = stores.getScreencastStore()
   assert.equal(screencast.get('scale'), 1)

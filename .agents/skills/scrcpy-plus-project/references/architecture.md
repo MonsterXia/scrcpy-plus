@@ -182,7 +182,7 @@ Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备
 多端投屏、概览选机和桌面自动化由 `devices/deviceProfiles.ts` 生成显示名。偏好经既有主窗口存储写入本机 `deviceProfiles`，仅含平台范围内的设备键、别名和收藏状态。`common/deviceIdentity.ts` 在无序列号的 USB 路径、已知占位、网络和身份冲突时禁止沿用偏好。三端应用收藏也在读写前检查身份，稳定设备沿用原有平台、设备键和 Android 用户分区。主进程发现重复身份后在本机 `deviceIdentityConflicts` 记住冲突键，拔掉其中一台或重启后仍禁用关联偏好。收藏排序作用于副本，启动、自动化与授权仍按设备键。换机、重启和清空偏好的模拟流程见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
 - `src/renderer/main/store/index.ts` 是主窗口 MobX store，持有 targets、target、panel，以及 settings/application/process/layout 子 store。
-- `src/main/lib/store.ts` 使用 `SettingsStore` 将工作区、设置与投屏状态保存到用户数据目录的 `data/main.json`、`settings.json` 和 `screencast.json`。共享 `getUserDataPath()` 决定目录路径。
+- `src/main/lib/store.ts` 使用 `JsonFileStore` 将工作区、设置与投屏状态保存到用户数据目录的 `data/main.json`、`settings.json` 和 `screencast.json`。共享 `getUserDataPath()` 决定目录路径。
 - `src/renderer/lib/util.ts` 的 `setMainStore()` 将 MobX observable 转为普通 JS 值后传过 IPC。
 - `src/renderer/main/App.tsx` 使用 `components/workspace/Workspace.tsx` 提供分组侧栏、设备选择和公共页头；`workspace/Panel.tsx` 首次访问后保留子组件，隐藏时通过 visibility、inert 和 aria-hidden 隔离布局显示、焦点与辅助技术访问。隐藏不等于卸载；轮询仍需根据活动 panel 管理。应用级 settings 面板位于设备 key 边界外，设备变化不重建表单；设备初始化等待期间也可访问。
 - store 保留八个既有设备 panel ID，并增加 settings；初始化和选择时将未知 ID 归一为 devices。`overview/Overview.tsx` 保留刷新代次隔离，已有详情刷新时仍显示，失败后清空并提供重试；字段复制按钮在未知值时禁用。概览与布局的文本复制共用顺序控制，过期设备或离开的面板不再执行迟到的剪贴板回退。
@@ -267,7 +267,7 @@ HDC 跟踪或设备代次失效后，原生会话通过旧 gRPC 连接尝试停�
 - 使用 React 函数组件、`mobx-react-lite` 的 `observer`、Luna React 封装和局部 `.module.scss`；CSS Modules 配置为 `camelCaseOnly`。
 - 主窗口门户反馈使用普通 `workspace/MainFeedback.scss`，由 `html[data-workspace-window='true']` 限定样式与主题；不要改成未消费导出的 CSS Module 副作用导入，生产构建可能移除这些规则。`script/check-main-feedback.cjs` 验证构建后的实际通知样式与作用域隔离。
 - `src/common/util.ts` 注册独立 `en-US` / `zh-CN` 业务词典，与 `src/share/common/langs` 合并；`t()` 在缺词时兜底英文，未知 key 原样显示。主进程启动解析已保存/系统语言；renderer 在页面懒加载前同步 i18n、HTML lang 和 LunaModal。设置页语言保存后，主进程广播有效语言，菜单与已打开窗口立即更新。开发步骤与检查器边界见[国际化开发流程](internationalization.md)。
-- `src/main/lib/SettingsStore.ts` 保留 Store 的 get/set/change 接口。配置写入使用同步临时文件替换，变更事件和 IPC 回执均在提交后发布。窗口移动和缩放暂存最近的几何数据，平时合并写入，关闭或销毁时提交最后一份快照。回归见 `test/settings-persistence.test.cjs`、`test/desktop-profile-stores.test.cjs` 和 `test/shared-window-lifecycle.test.cjs`。
+- 主进程通过 `src/main/lib/JsonFileStore.ts` 保存工作区、设置、投屏、窗口布局、自动化脚本和文件恢复记录。`get`、`each` 和每个 `change` 订阅者都获得独立的对象副本。`set` 同步替换 JSON 文件后才更新内存并发布变更，IPC 处理器随后返回成功回执。写入失败时保留原值，不发通知。窗口移动和缩放暂存最近的几何数据，平时合并写入，关闭或销毁时提交最后一份快照。回归见 `test/settings-persistence.test.cjs`、`test/desktop-profile-stores.test.cjs` 和 `test/shared-window-lifecycle.test.cjs`。
 - 1.0.5 主窗口语义 token 集中在 `workspace/Workspace.module.scss`，由 workspace 根的 data-theme 选择；主窗口拥有的反馈由 `useMainFeedback` 加显式作用域。关于、应用日志和 Electron 进程管理器使用 `share/renderer/tool-window/` 局部 token；不向独立投屏/升级窗口或共享全局主题扩散。旧主 Toolbar/Tabs/Target/SettingsModal 已由工作台、DeviceSwitcher 与独立设置页替代。主窗口原生选择框统一使用 `workspace/SelectControl` 的 SVG 箭头与留白，设备摘要复用同一箭头；保留原生键盘和下拉行为。
 - 本地 Luna DataGrid 的可选 `rowHeight` 同步 CSS 与虚拟滚动位置；默认 20px 保持兼容，应用列表显式用 32px，调试列表和独立进程工具用 28px。不能只改行 CSS 高度。
 - 独立进程工具的 store 由窗口组件显式启动/停止轮询，图表忽略卸载后的采样；应用日志卸载时取消订阅及待渲染帧，忽略迟到的快照。

@@ -9,7 +9,7 @@ import {
 import type { ITarget } from 'common/types'
 import { isDev } from 'share/common/util'
 import { getUserDataPath, resolve } from 'share/main/lib/util'
-import SettingsStore from '../SettingsStore'
+import JsonFileStore from '../JsonFileStore'
 import { waitForAndroidOperation } from './androidShell'
 import {
   DeviceFileFailure, downloadDeviceFile, listDeviceFiles, mutateDeviceFile, uploadDeviceFile, validateDeviceFileRequest,
@@ -27,7 +27,7 @@ interface ActiveRequest {
 
 export function initDeviceFiles(contents: WebContents, find: (key: string) => ITarget | undefined,
   refreshAndroidWorkspace?: (key: string) => Promise<void>) {
-  const recoveryStore = new SettingsStore(getUserDataPath('data/device-file-recoveries.json'))
+  const recoveryStore = new JsonFileStore(getUserDataPath('data/device-file-recoveries.json'))
   const saved = recoveryStore.get<DeviceFileRecovery[]>('records')
   const recoveries = new Map<string, DeviceFileRecovery>()
   if (Array.isArray(saved)) {
