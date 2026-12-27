@@ -250,7 +250,7 @@ async function androidWorkspace(t, withFiles = false) {
   }
   for (const name of [
     'devices/Devices', 'overview/Overview', 'process/Process', 'shell/Shell', 'layout/Layout',
-    'screenshot/Screenshot', 'webview/Webview', 'hilog/Hilog', 'settings/SettingsContent',
+    'screenshot/Screenshot', 'webview/Webview', 'deviceLogs/DeviceLogs', 'settings/SettingsContent',
     'ios/IosDeviceTools', 'ios/IosWdaTools', 'ios/IosWebTools',
   ]) mocks['./components/' + name] = empty
   if (withFiles) delete mocks['./components/files/DeviceFiles']

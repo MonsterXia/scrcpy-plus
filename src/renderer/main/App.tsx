@@ -12,10 +12,10 @@ import Process from './components/process/Process'
 import Shell from './components/shell/Shell'
 import Layout from './components/layout/Layout'
 import Webview from './components/webview/Webview'
-import Hilog from './components/hilog/Hilog'
+import DeviceLogs from './components/deviceLogs/DeviceLogs'
 import SettingsContent from './components/settings/SettingsContent'
 import Workspace from './components/workspace/Workspace'
-import { hasIosTools, isToolPage, type ToolPage } from './workspace'
+import { deviceLogsPage, hasIosTools, isToolPage, type ToolPage } from './workspace'
 import IosDeviceTools from './components/ios/IosDeviceTools'
 import IosWdaTools from './components/ios/IosWdaTools'
 import IosWebTools from './components/ios/IosWebTools'
@@ -32,7 +32,7 @@ const desktopTools: Record<ToolPage, ComponentType> = {
   shell: Shell,
   layout: Layout,
   screenshot: Screenshot,
-  hilog: Hilog,
+  [deviceLogsPage]: DeviceLogs,
   webview: Webview,
 }
 

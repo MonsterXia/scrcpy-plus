@@ -3,6 +3,7 @@ import { observer } from 'mobx-react-lite'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import { t } from 'common/util'
+import type { ShellSessionId } from 'common/types'
 import store from '../../store'
 import WorkspaceDialog from '../workspace/WorkspaceDialog'
 import Term from './Term'
@@ -10,7 +11,7 @@ import Style from './Shell.module.scss'
 
 interface Tab {
   number: number
-  session?: string
+  session?: ShellSessionId | ''
   term?: Terminal
 }
 

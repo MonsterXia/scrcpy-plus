@@ -10,7 +10,6 @@ const args = {
   cancelIosWdaSnapshot: ['request'], runIosWorkspace: ['ios:fixture', { op: 'files', path: '/' }, 'request'],
   cancelIosWorkspace: ['request'], selectAndroidTools: [null],
   inspectAndroidWebview: ['android:fixture', 123, 'page'], resizeAndroidShell: ['android:session', 24, 80],
-  activateHarmonyShell: [session],
   runDeviceFiles: ['android:fixture', { op: 'list', path: '/sdcard' }, 'request'],
   confirmDeviceFileBatch: ['request'],
   listDeviceFileRecoveries: [],

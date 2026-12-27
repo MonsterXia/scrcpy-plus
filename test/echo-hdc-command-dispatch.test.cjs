@@ -158,7 +158,7 @@ for (const [pause, expected] of [
 ]) {
   test('HiLog fences a retired device while awaiting ' + pause, { timeout: 5000 }, async t => {
     const f = await fixture(t, pause)
-    const open = f.handlers.get('openHilog')
+    const open = f.handlers.get('openDeviceLogs')
     const result = outcome(open(KEY))
     await f.reached
     f.retire()
@@ -173,7 +173,7 @@ for (const [pause, expected] of [
     assert.equal(f.matchesHilog(id, KEY, generation), true)
     assert.equal(f.matchesHilog(id, KEY, generation + 1), false)
     assert.equal(f.matchesHilog(id, 'other', generation), false)
-    await f.handlers.get('closeHilog')(id)
+    await f.handlers.get('closeDeviceLogs')(id)
     assert.equal(f.matchesHilog(id, KEY, generation), false)
     await f.connections.at(-1).closed
     assert.deepEqual(f.commands, [...expected, READY, followLog])

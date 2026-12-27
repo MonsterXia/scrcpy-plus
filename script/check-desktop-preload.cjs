@@ -52,7 +52,7 @@ async function check() {
     assert.deepEqual(keys[0], ['getPathForFile', 'setTitle'])
     assert.ok(keys[1].includes('on') && keys[1].includes('getDevices'))
     assert.deepEqual(keys[2], ['createServer', 'existsSync', 'isDir', 'isEmptyDir',
-      'mkdir', 'readFile', 'rmdir', 'tmpdir', 'writeFile'])
+      'mkdir', 'readFile', 'rmdir', 'tmpdir', 'writeFile', 'writeFileAtomically'])
     if (surface) assert.deepEqual(keys, surface)
     surface = keys
     assert.deepEqual(await evaluate('nodeAccess'), Array(3).fill('undefined'))
@@ -105,8 +105,8 @@ async function check() {
     startBundle: ['fixture.app', 'Ability'], stopBundle: ['fixture.app'],
     cleanBundleData: ['fixture.app'], cleanBundleCache: ['fixture.app'], uninstallBundle: ['fixture.app'],
     getTopBundle: [], getProcesses: [], getWebviews: [123], dumpLayout: [], screencap: [],
-    createShell: [], writeShell: ['fixture'], killShell: [],
-    openHilog: [], pauseHilog: [], resumeHilog: [], closeHilog: [],
+    createShell: [], activateShell: [], writeShell: ['fixture'], killShell: [],
+    openDeviceLogs: [], pauseDeviceLogs: [], resumeDeviceLogs: [], closeDeviceLogs: [],
   }
   for (const [name, args] of Object.entries(deviceCalls)) {
     for (const namespace of ['', 'android:']) {

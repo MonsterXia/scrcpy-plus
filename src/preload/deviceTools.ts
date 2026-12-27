@@ -3,7 +3,10 @@ import { ipcRenderer } from 'electron'
 import type * as Device from 'common/types'
 
 // The first argument is either a target key or a handle returned for that target.
-function route<Operation extends (key: string, ...payload: any[]) => unknown>(channel: string) {
+type Request<Key extends string> = (key: Key, ...payload: any[]) => unknown
+type RoutedRequest = Request<string> | Request<Device.ShellSessionId> | Request<Device.DeviceLogStreamId>
+
+function route<Operation extends RoutedRequest>(channel: string) {
   return (...args: Parameters<Operation>): Promise<Awaited<ReturnType<Operation>>> => {
     const [key] = args
     const destination = key.startsWith('android:') ? `android:${channel}` : channel
@@ -26,10 +29,11 @@ export const deviceTools = {
   dumpLayout: route<Device.IpcDumpWindowHierarchy>('dumpWindowHierarchy'),
   screencap: route<Device.IpcScreencap>('screencap'),
   createShell: route<Device.IpcCreateShell>('createShell'),
+  activateShell: route<Device.IpcActivateShell>('activateShell'),
   writeShell: route<Device.IpcWriteShell>('writeShell'),
   killShell: route<Device.IpcKillShell>('killShell'),
-  openHilog: route<Device.IpcOpenHilog>('openHilog'),
-  pauseHilog: route<Device.IpcPauseHilog>('pauseHilog'),
-  resumeHilog: route<Device.IpcResumeHilog>('resumeHilog'),
-  closeHilog: route<Device.IpcCloseHilog>('closeHilog'),
+  openDeviceLogs: route<Device.IpcOpenDeviceLogs>('openDeviceLogs'),
+  pauseDeviceLogs: route<Device.IpcControlDeviceLogs>('pauseDeviceLogs'),
+  resumeDeviceLogs: route<Device.IpcControlDeviceLogs>('resumeDeviceLogs'),
+  closeDeviceLogs: route<Device.IpcControlDeviceLogs>('closeDeviceLogs'),
 }

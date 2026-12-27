@@ -115,7 +115,7 @@ export function init(devices: DeviceClient) {
     return id
   })
 
-  registerHarmonyToolHandler('activateHarmonyShell', (owner, id: string) => {
+  registerHarmonyToolHandler('activateShell', (owner, id: string) => {
     const session = active.get(id)
     if (session?.owner !== owner) throw new Error('HDC shell session is closed')
     if (!session.unclaimed) return
