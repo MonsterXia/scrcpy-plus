@@ -2,7 +2,7 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { runInAction } from 'mobx'
-import Hilog from '../../../src/renderer/main/components/hilog/Hilog'
+import DeviceLogs from '../../../src/renderer/main/components/deviceLogs/DeviceLogs'
 import { i18n, t } from '../../../src/common/util'
 import store from './store'
 import Logcat from 'luna-logcat'
@@ -28,10 +28,10 @@ export async function checkLog({ host, locale, theme, assert, until }) {
       listeners.set(name, fn)
       return () => listeners.delete(name)
     },
-    openHilog: async (key) => key,
-    closeHilog: async (key) => closed.push(key),
-    pauseHilog: async () => {},
-    resumeHilog: async (key) => resumed.push(key),
+    openDeviceLogs: async (key) => key,
+    closeDeviceLogs: async (key) => closed.push(key),
+    pauseDeviceLogs: async () => {},
+    resumeDeviceLogs: async (key) => resumed.push(key),
   }
   i18n.locale(locale)
   runInAction(() => {
@@ -39,7 +39,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   })
   host.style.height = '530px'
   const root = createRoot(host)
-  root.render(createElement(Hilog))
+  root.render(createElement(DeviceLogs))
   await until(() => resumed.includes('fixture'), 'open Android session')
   const logs = host.querySelector('.luna-logcat')
   assert(logs.classList.contains('luna-logcat-theme-' + theme), 'log theme')
@@ -58,7 +58,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     assert(control && !control.disabled && control.getBoundingClientRect().right <= innerWidth, key)
     const file = window.readLogDownload()
     control.click()
-    if (key === 'hilogSaveFiltered') {
+    if (key === 'deviceLogSaveFiltered') {
       const result = report()
       assert(result.stream === store.target.key && result.rows.map(row => row.text).join('\n') === expected.join('\n'), 'report matches log export')
       assert(result.conditions.length && report('other') === 'unavailable', 'source and filters')
@@ -68,12 +68,11 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   const line = (i) => '01-02 03:04:05.123 12    8     ' +
     (i % 2 ? 'F FatalTag' : 'D DebugTag') + ': line-' + i
   const emit = (i, data = {}) =>
-    listeners.get('hilogEntry')(store.target.key, {
+    listeners.get('deviceLogEntry')(store.target.key, {
       date: '2026-01-02T03:04:05.123',
       pid: 12,
       tid: 8,
       level: i % 2 ? 7 : 3,
-      bundleName: 'PID12',
       tag: i % 2 ? 'FatalTag' : 'DebugTag',
       message: 'line-' + i,
       ...data,
@@ -122,29 +121,29 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   }
   const messageInput = host.querySelectorAll('input[type=search]')[2]
   assert(
-    messageInput?.getAttribute('aria-label') === t('hilogSearchMessage'),
+    messageInput?.getAttribute('aria-label') === t('deviceLogSearchMessage'),
     'localized message search',
   )
   setSearch(0, 'missing')
   await until(
-    () => host.innerText.includes(t('hilogNoResults')) && !rows().length,
+    () => host.innerText.includes(t('deviceLogNoResults')) && !rows().length,
     'no results',
   )
-  setSearch(0, ' pID12 ')
+  setSearch(0, ' 12 ')
   await until(() => rows().length, 'PID match')
   setSearch(1, ' faTal ')
   await until(
-    () => rows().length && !host.innerText.includes(t('hilogNoResults')),
+    () => rows().length && !host.innerText.includes(t('deviceLogNoResults')),
     'combined case-insensitive filters',
   )
   setSearch(2, 'line-10998')
   await until(
-    () => host.innerText.includes(t('hilogNoResults')) && !rows().length,
+    () => host.innerText.includes(t('deviceLogNoResults')) && !rows().length,
     'message cannot bypass minimum level or tag',
   )
-  assert(button('hilogSaveFiltered').disabled, 'no fallback to all')
+  assert(button('deviceLogSaveFiltered').disabled, 'no fallback to all')
   assert(report().rows.length === 0, 'report never falls back to all logs')
-  await download('hilogSaveAll', Array.from({ length: 10000 }, (_, i) => line(1000 + i)))
+  await download('deviceLogSaveAll', Array.from({ length: 10000 }, (_, i) => line(1000 + i)))
   setSearch(2, ' LINE-2001 ')
   await until(
     () => rows().length === 1 && rows()[0].textContent.endsWith('line-2001'),
@@ -152,7 +151,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   )
   setSearch(2, '')
   await until(() => rows().at(-1)?.textContent.endsWith('line-10999'), 'restore matching rows')
-  await download('hilogSaveFiltered', Array.from({ length: 5000 }, (_, i) => line(1001 + 2 * i)))
+  await download('deviceLogSaveFiltered', Array.from({ length: 5000 }, (_, i) => line(1001 + 2 * i)))
   select(view, 'compact')
   await until(
     () => rows().length && !rows()[0].querySelector('.luna-logcat-tag'),
@@ -212,7 +211,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   traceMessage().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
   window.lastMenu.find((item) => item.label === t('copy')).click()
   assert(window.copied === trace, 'copy retains all stack trace whitespace from the preview')
-  await download('hilogSaveFiltered', [line(11001).replace('line-11001', trace)])
+  await download('deviceLogSaveFiltered', [line(11001).replace('line-11001', trace)])
   host.querySelector('input[type=checkbox]').click()
   await until(
     () => traceRow()?.getBoundingClientRect().height > viewport.clientHeight,
@@ -228,7 +227,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   await until(() => resumed.includes('harmony'), 'open Hilog')
   select(priority, '2')
   select(view, 'standard')
-  setSearch(0, '')
+  assert(host.querySelector('input[type=search]').value === '', 'Android PID is not a HiLog bundle filter')
   setSearch(1, '')
   const literal = '<example> ' + '日志 message '.repeat(80)
   emit(1, { type: 0, domain: '00001', tag: 'Ui', level: 4, message: literal })
@@ -244,7 +243,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     rows()[0].getBoundingClientRect().height > 42,
     'long line uses multiple lines',
   )
-  assert(host.querySelector('h1').innerText === t('hilog'), 'Hilog heading')
+  assert(host.querySelector('h1').innerText === t('deviceLogs'), 'Hilog heading')
   const hilog = { type: 0, domain: '00001', tag: 'Ui', level: 4, bundleName: 'app.demo' }
   const prefix = '01-02 03:04:05.123 12    8     I A00001/Ui: '
   emit(2, { ...hilog, message: 'first\n  Trace  \n' })
@@ -254,8 +253,8 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   await until(() => rows().length === 1 && rows()[0].textContent.includes('first'), 'HiLog filtered')
   emit(3, { ...hilog, message: 'second trace' })
   emit(4, { ...hilog, message: 'other' })
-  await download('hilogSaveFiltered', [prefix + 'first\n  Trace  \n', prefix + 'second trace'])
-  await download('hilogSaveAll', [literal, 'first\n  Trace  \n', 'second trace', 'other'].map(m => prefix + m))
+  await download('deviceLogSaveFiltered', [prefix + 'first\n  Trace  \n', prefix + 'second trace'])
+  await download('deviceLogSaveAll', [literal, 'first\n  Trace  \n', 'second trace', 'other'].map(m => prefix + m))
   root.unmount()
   assert(
     listeners.size === 0 &&

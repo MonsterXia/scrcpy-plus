@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
+import { deviceLogsPage } from '../../workspace'
 import type { ITarget } from 'common/types'
 import type { IosAppRow, IosFileRow, IosLogRow, IosProcessRow, IosWorkspaceRequest } from 'common/iosWorkspace'
 import { deviceErrorText } from './deviceErrorText'
@@ -8,7 +9,7 @@ import ConfirmDialog from '../workspace/ConfirmDialog'
 import AppFavorites, { useAppFavorites } from '../application/AppFavorites'
 import Style from './IosDeviceTools.module.scss'
 
-type DevicePanel = 'application' | 'process' | 'shell' | 'hilog'
+type DevicePanel = 'application' | 'process' | 'shell' | typeof deviceLogsPage
 interface Props { deviceKey: string; panel: DevicePanel; targets: ITarget[] }
 
 // Track every request until completion so leaving the page also cancels a file picker or log stream.
@@ -66,7 +67,7 @@ const Logs = observer(function Logs({ deviceKey }: { deviceKey: string }) {
   const match = query.trim().toLowerCase()
   const lines = rows.map(row => [row.timestamp, row.process, row.pid, row.level, row.message].join('  '))
     .filter(line => line.toLowerCase().includes(match))
-  return <section className={Style.page} data-ios-tool="hilog">
+  return <section className={Style.page} data-ios-tool={deviceLogsPage}>
     <h1>{t('iosDeviceLogs')}</h1>
     <div className={Style.toolbar}>
       <Filter value={query} change={setQuery} />
@@ -233,7 +234,7 @@ const Lists = observer(function Lists({ deviceKey, panel, targets }: Props) {
 })
 
 export default function IosDeviceTools(props: Props) {
-  if (props.panel === 'hilog') return <Logs deviceKey={props.deviceKey} />
+  if (props.panel === deviceLogsPage) return <Logs deviceKey={props.deviceKey} />
   if (props.panel === 'shell') return <Files deviceKey={props.deviceKey} />
   return <Lists {...props} />
 }

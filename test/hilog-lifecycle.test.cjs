@@ -93,10 +93,10 @@ async function harness() {
       opening = gate
       return { started: gate.started.promise, resolve: gate.ready.resolve }
     },
-    open: (key = 'synthetic-target') => handlers.get('openHilog')(key),
-    pause: id => handlers.get('pauseHilog')(id),
-    resume: id => handlers.get('resumeHilog')(id),
-    close: id => handlers.get('closeHilog')(id),
+    open: (key = 'synthetic-target') => handlers.get('openDeviceLogs')(key),
+    pause: id => handlers.get('pauseDeviceLogs')(id),
+    resume: id => handlers.get('resumeDeviceLogs')(id),
+    close: id => handlers.get('closeDeviceLogs')(id),
     cache: (key = 'synthetic-target') => base.getTargetStore(key, 'pidNames'),
     lookup(key = 'synthetic-target') {
       const lookup = { key, started: deferred(), result: deferred() }
@@ -131,7 +131,7 @@ function entry(message, pid = 42) {
     type: 0, domain: '00000', tag: 'synthetic', message }
 }
 
-test('active HiLog preserves IPC payload, cached PID names and PID zero fallback', async () => {
+test('active HiLog preserves cached names and leaves unknown bundles unset', async () => {
   const h = await harness(), id = await h.open(), reader = h.readers[0]
   const query = h.lookup(), first = entry('first')
   const pending = reader.entry(first)
@@ -142,9 +142,9 @@ test('active HiLog preserves IPC payload, cached PID names and PID zero fallback
   await reader.entry(entry('system', 0))
   assert.deepEqual(h.sent.map(([win, channel, stream, data]) =>
     [win, channel, stream, data.message, data.bundleName]), [
-    ['main', 'hilogEntry', id, 'first', 'synthetic.app'],
-    ['main', 'hilogEntry', id, 'cached', 'synthetic.app'],
-    ['main', 'hilogEntry', id, 'system', 'pid-0'],
+    ['main', 'deviceLogEntry', id, 'first', 'synthetic.app'],
+    ['main', 'deviceLogEntry', id, 'cached', 'synthetic.app'],
+    ['main', 'deviceLogEntry', id, 'system', undefined],
   ])
   assert.equal(h.sent[0][3], first)
   await h.close(id)
@@ -162,7 +162,7 @@ test('a remote end publishes complete pending records in order and drops late PI
   await h.close(id)
   assert.equal(reader.endCalls, 0)
   assert.deepEqual(h.sent.map(([, channel, stream, data]) => [channel, stream, data?.message, data?.bundleName]), [
-    ['hilogEntry', id, 'in flight', 'pid-42'], ['hilogEntry', id, 'known after', 'pid-0'], ['hilogEnded', id, undefined, undefined],
+    ['deviceLogEntry', id, 'in flight', undefined], ['deviceLogEntry', id, 'known after', undefined], ['deviceLogsEnded', id, undefined, undefined],
   ])
   assert.equal(reader._events.entry.length, 0)
 })
@@ -216,21 +216,21 @@ test('close suppresses pending output, detaches the listener and tolerates late 
   assert.equal(reader.endCalls, 1)
 })
 
-test('PID lookup rejection falls back for the current entry and a later lookup recovers', async () => {
+test('a failed PID lookup leaves no fake bundle name and a later lookup recovers', async () => {
   const h = await harness(), id = await h.open(), reader = h.readers[0]
   const query = h.lookup(), pending = reader.entry(entry('fallback'))
   await query.started
   query.reject(new Error('synthetic PID lookup failure'))
   await assert.doesNotReject(pending)
   assert.equal(h.cache(), undefined)
-  assert.equal(h.sent[0][3].bundleName, 'pid-42')
+  assert.equal(h.sent[0][3].bundleName, undefined)
   assert.ok(h.logs.some(({ level }) => level === 'warn'))
   const next = h.lookup(), recovered = reader.entry(entry('recovered'))
   await next.started
   next.resolve('recovered.app')
   await recovered
   assert.deepEqual(h.sent.map(args => [args[3].message, args[3].bundleName]), [
-    ['fallback', 'pid-42'], ['recovered', 'recovered.app'],
+    ['fallback', undefined], ['recovered', 'recovered.app'],
   ])
   await h.close(id)
 })
@@ -321,7 +321,7 @@ test('a successful PID snapshot can miss the entry; later records still look it 
     await lookup.started
     lookup.resolve(name)
     await pending
-    assert.equal(h.sent.at(-1)[3].bundleName, 'pid-7')
+    assert.equal(h.sent.at(-1)[3].bundleName, undefined)
     assert.equal(h.cache()[42], name)
   }
   await h.close(id)
@@ -341,8 +341,8 @@ test('an obsolete reader cannot use the replacement service cache for the same d
   await h.readers[0].entry(entry('obsolete'))
   await h.readers[0].entry(entry('another obsolete entry'))
   assert.deepEqual(h.sent.map(([, channel, id, data]) => [channel, id, data?.bundleName]), [
-    ['hilogEntry', current, 'replacement.app'],
-    ['hilogEnded', old, undefined],
+    ['deviceLogEntry', current, 'replacement.app'],
+    ['deviceLogsEnded', old, undefined],
   ])
   assert.equal(h.readers[0].endCalls, 1)
   assert.equal(h.cache()[42], 'replacement.app')
@@ -365,9 +365,9 @@ test('remote reader end clears PID attribution before reopening on the same serv
   refreshed.resolve('reopened.app')
   await pending
   assert.deepEqual(h.sent.map(([, channel, id, data]) => [channel, id, data?.bundleName]), [
-    ['hilogEntry', previous, 'old.app'],
-    ['hilogEnded', previous, undefined],
-    ['hilogEntry', current, 'reopened.app'],
+    ['deviceLogEntry', previous, 'old.app'],
+    ['deviceLogsEnded', previous, undefined],
+    ['deviceLogEntry', current, 'reopened.app'],
   ])
 })
 
@@ -390,9 +390,9 @@ test('lifecycle invalidation retires only the disconnected reader and drops its 
   fresh.resolve('reconnected.app')
   await delivery
   assert.deepEqual(h.sent.map(([, channel, id, data]) => [channel, id, data?.bundleName]), [
-    ['hilogEnded', old, undefined],
-    ['hilogEntry', other, 'pid-0'],
-    ['hilogEntry', current, 'reconnected.app'],
+    ['deviceLogsEnded', old, undefined],
+    ['deviceLogEntry', other, undefined],
+    ['deviceLogEntry', current, 'reconnected.app'],
   ])
   assert.equal(h.readers[0].endCalls, 1)
   assert.equal(h.readers[1].endCalls, 0)
@@ -431,9 +431,9 @@ test('one reader ending naturally refreshes PID names while another live reader 
   next.resolve('fresh.app')
   await current
   assert.deepEqual(h.sent.map(([, channel, id, data]) => [channel, id, data?.bundleName]), [
-    ['hilogEntry', surviving, 'old.app'],
-    ['hilogEnded', ended, undefined],
-    ['hilogEntry', surviving, 'fresh.app'],
+    ['deviceLogEntry', surviving, 'old.app'],
+    ['deviceLogsEnded', ended, undefined],
+    ['deviceLogEntry', surviving, 'fresh.app'],
   ])
   assert.equal(h.readers[1].endCalls, 0)
 })

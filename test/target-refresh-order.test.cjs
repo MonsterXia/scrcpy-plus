@@ -586,7 +586,7 @@ async function mountDeviceToolsApp(t, f) {
   }
   for (const name of [
     'devices/Devices', 'application/Application',
-    'process/Process', 'layout/Layout', 'webview/Webview', 'hilog/Hilog',
+    'process/Process', 'layout/Layout', 'webview/Webview', 'deviceLogs/DeviceLogs',
     'screenshot/Screenshot', 'settings/SettingsContent', 'ios/IosWdaTools', 'ios/IosWebTools',
   ]) mocks['./components/' + name] = () => null
 

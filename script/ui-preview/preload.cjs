@@ -67,9 +67,9 @@ const main = {
   cancelIosWdaSnapshot: async () => {},
   screencap: async()=>guarded(process.env.UI_ANNOTATION ? syntheticScreen() : image), dumpLayout:async()=>guarded('<hierarchy><node bounds="[0,0][360,720]" type="Column" id="root"><node bounds="[20,40][340,100]" type="Text" text="Example screen"/><node bounds="[20,130][340,200]" type="Button" text="Continue" clickable="true"/></node></hierarchy>'),
   createShell: async () => { await guarded(null); return 'shell-' + next++ },
-  activateHarmonyShell: async id => emit('shellData', id, 'Simulated device session\r\n$ '),
+  activateShell: async id => emit('shellData', id, 'Simulated device session\r\n$ '),
   writeShell: async (id, text) => emit('shellData', id, text), killShell: async () => {},
-  openHilog:async()=>{await guarded(null);const id='hilog-'+next++;setTimeout(()=>emit('hilogEntry',id,{date:new Date(),pid:1234,tid:1234,level:4,type:0,domain:'0001',tag:'Sample',bundleName:'com.example.notes',message:'Simulated log entry: renderer preview ready.'}),150);return id},closeHilog:async()=>{},pauseHilog:async()=>{},resumeHilog:async()=>{},
+  openDeviceLogs:async()=>{await guarded(null);const id='hilog-'+next++;setTimeout(()=>emit('deviceLogEntry',id,{date:new Date(),pid:1234,tid:1234,level:4,type:0,domain:'0001',tag:'Sample',bundleName:'com.example.notes',message:'Simulated log entry: renderer preview ready.'}),150);return id},closeDeviceLogs:async()=>{},pauseDeviceLogs:async()=>{},resumeDeviceLogs:async()=>{},
   getLogs: async requestId => {
     const snapshot = sampleLogs.slice()
     if (typeof requestId === 'string') emit('terminalLogBoundary', requestId)

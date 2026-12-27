@@ -160,7 +160,7 @@ test('App keeps application settings mounted across device changes and no-device
     ['shell', 'Shell'],
     ['layout', 'Layout'],
     ['screenshot', 'Screenshot'],
-    ['hilog', 'Hilog'],
+    ['deviceLogs', 'DeviceLogs'],
     ['webview', 'Webview'],
   ])
     mocks[`./components/${dir}/${name}`] = () => null

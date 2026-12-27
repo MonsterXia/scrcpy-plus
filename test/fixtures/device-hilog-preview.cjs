@@ -17,7 +17,7 @@ async function exercise(labels) {
   set.call(filter, 'absent.package')
   filter.dispatchEvent(new Event('input', { bubbles: true }))
   await pause(40)
-  const filtered = host().textContent.includes(labels.hilogNoResults) && button(labels.hilogSaveFiltered).disabled && !button(labels.hilogSaveAll).disabled
+  const filtered = host().textContent.includes(labels.deviceLogNoResults) && button(labels.deviceLogSaveFiltered).disabled && !button(labels.deviceLogSaveAll).disabled
   button(labels.pause).click()
   find('input[type=checkbox]').click()
   await pause(40)
@@ -32,11 +32,11 @@ async function exercise(labels) {
     message, tag, filtered, kept, height: Math.round(rect.height), fits: footer.bottom <= innerHeight && rect.bottom <= footer.top + 1 }
 }
 void preview('hilog', async (contents, labels, theme) => {
-  const text = Object.fromEntries(['hilogNoResults','hilogSaveFiltered','hilogSaveAll','pause','resume'].map(key => [key, labels[key]]))
+  const text = Object.fromEntries(['deviceLogNoResults','deviceLogSaveFiltered','deviceLogSaveAll','pause','resume'].map(key => [key, labels[key]]))
   const result = await contents.executeJavaScript('(' + exercise.toString() + ')(' + JSON.stringify(text) + ')')
   console.log(result)
   assert.ok(result.height > 100)
-  assert.deepEqual({ ...result, height: undefined }, { title: labels.hilog, dark: theme === 'dark',
+  assert.deepEqual({ ...result, height: undefined }, { title: labels.deviceLogs, dark: theme === 'dark',
     message: 'Simulated log entry: renderer preview ready.', tag: 'A0001/Sample', filtered: true, kept: true,
     height: undefined, fits: true })
 })

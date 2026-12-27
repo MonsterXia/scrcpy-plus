@@ -70,6 +70,18 @@ desktop.sendToWindow('main', 'change', 'name', 1, { visible: false })
 const stored: Promise<void> = desktop.setSettingsStore('scale', 0.5)
 desktop.setMemStore('paths', ['a', 'b'])
 desktop.getMainStore('layout')
+
+async function streamRequests() {
+  const shell = await desktop.createShell('fixture')
+  const logs = await desktop.openDeviceLogs('fixture')
+  await desktop.activateShell(shell)
+  await desktop.resumeDeviceLogs(logs)
+  // @ts-expect-error log handles cannot be used as interactive shells
+  await desktop.writeShell(logs, 'example')
+  // @ts-expect-error shell handles cannot be used to close logs
+  await desktop.closeDeviceLogs(shell)
+}
+
 // @ts-expect-error dimensions use numeric values
 desktop.openWindow('https://example.org', undefined, { width: '640' })
 // @ts-expect-error a channel is required before the variable payload

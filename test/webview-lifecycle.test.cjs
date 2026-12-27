@@ -174,7 +174,7 @@ async function fixture(
     for (const panel of [
       'devices/Devices', 'overview/Overview', 'screenshot/Screenshot',
       'application/Application', 'process/Process', 'shell/Shell', 'layout/Layout',
-      'hilog/Hilog', 'settings/SettingsContent', 'ios/IosDeviceTools',
+      'deviceLogs/DeviceLogs', 'settings/SettingsContent', 'ios/IosDeviceTools',
       'ios/IosWdaTools', 'ios/IosWebTools',
     ]) appMocks[`./components/${panel}`] = Empty
     Entry = load('src/renderer/main/App.tsx', appMocks, { main }).default

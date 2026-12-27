@@ -121,7 +121,8 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 | `captureScreen` | 直发原 WebFrameMain 的 sessionId、generation、图像字节；H.264 附 codec/timestamp/config/keyFrame 元数据，运行错误用 codec=error |
 | `shellData` | 发给主窗口的 sessionId 与终端文本 |
 | `shellEnded` | 发给主窗口的 sessionId；后端释放对应终端会话 |
-| `hilogEntry` | 发给主窗口的 hilogId 与日志条目 |
+| `deviceLogEntry` | 向主窗口发送设备日志流 ID 和 `DeviceLogEntry`，保留数值 PID，包名仅在已知时填写 |
+| `deviceLogsEnded` | 所属日志流已结束，窗口停止实时接收 |
 
 增加事件时检查订阅者按设备或会话 ID 过滤，以及退出/切换时的取消订阅。`share` 的 IPC 和窗口内部机制直接查看本仓源码，不能仅凭调用点推断。
 
@@ -134,14 +135,14 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 | 设备选择、概览、按键、截图 | `workspace/DeviceSwitcher.tsx`、`overview/`、`screenshot/` | `hdc.ts` |
 | 应用安装、启停、卸载、信息 | `application/`，安装公共方法在 `src/renderer/lib/util.ts` | `hdc/bundle.ts` |
 | 进程列表 | `process/Process.tsx` | `hdc/base.ts` 的 `getProcesses` 绑定设备传输，`hdc/processList.ts` 读取并解析进程快照 |
-| 交互 shell | `shell/Shell.tsx`、`shell/Term.tsx` | `hdc/shell.ts` 的独占 transport、HDC 分帧与不透明 sessionId。渲染器接管句柄后通过 `activateHarmonyShell` 启动转发。15 秒未认领的 transport 自动关闭。 |
+| 交互 shell | `shell/Shell.tsx`、`shell/Term.tsx` | `hdc/shell.ts` 的独占 transport、HDC 分帧与不透明 sessionId。渲染器接管句柄后通过 `activateShell` 启动转发。15 秒未认领的 transport 自动关闭。 |
 | 布局树、属性与截图 | `layout/`，XML 工具在 `src/renderer/main/lib/util.ts` | `hdc/uitest.ts` 的 `captureLayout` 与 XML 转换 |
 | 端口转发 | `overview/PortMappingModal.tsx` | `hdc/port.ts`，通用 `forwardTcp` 在 `hdc/base.ts` |
 | WebView 调试 | `webview/Webview.tsx` | `hdc/webview.ts` 查 unix socket、建立转发并取 `/json` |
-| HiLog | `hilog/Hilog.tsx` | `hdc/hilog.ts` 导出交互会话注册入口（`hdc/hilogSessions.ts`）及自动化限时采集函数，PID 名称缓存由 `hdc/base.ts` 提供 |
+| 设备日志 | `deviceLogs/DeviceLogs.tsx`、`deviceLogs/useLogStream.ts` | `openDeviceLogs`、`pauseDeviceLogs`、`resumeDeviceLogs`、`closeDeviceLogs` 共用于 Android Logcat 和鸿蒙 HiLog。Android 由 `devices/androidStreams.ts` 处理。鸿蒙由 `hdc/hilogSessions.ts` 处理，PID 名称缓存由 `hdc/base.ts` 提供。自动化限时采集仍使用独立 reader。 |
 | 设置 | `settings/SettingsContent.tsx`、`src/renderer/main/store/settings.ts` | `src/main/lib/store.ts` 和 `src/main/window/main.ts` |
 
-`hdc/hilogSessions.ts` 在暂停或关闭时使当前流的在途 PID 名称补全失效；恢复只接受恢复后的记录。主动关闭会解除订阅并结束 reader。hdckit 读到远端结束或读取错误时也会通知会话解除订阅，丢弃在途补全并经 hilogEnded 通知窗口退出实时状态并显示中断。迟到的暂停/恢复/关闭 IPC 为无操作。PID 查询失败时保留活动记录，以 `pid-<数字>` 回退并记警告；已失效回调不更新缓存或发送记录。此边界不取消共享 PID 查询，也不撤回已发送 IPC；renderer 的“清除”仅清空本地记录。
+`hdc/hilogSessions.ts` 在暂停或关闭时使当前流的在途 PID 名称补全失效；恢复只接受恢复后的记录。主动关闭会解除订阅并结束 reader。hdckit 读到远端结束或读取错误时也会通知会话解除订阅，丢弃在途补全并经 `deviceLogsEnded` 通知窗口退出实时状态并显示中断。迟到的暂停/恢复/关闭 IPC 为无操作。PID 查询失败时保留活动记录并记警告，显示层以 `pid-<数字>` 回退；已失效回调不更新缓存或发送记录。此边界不取消共享 PID 查询，也不撤回已发送 IPC；renderer 的“清除”仅清空本地记录。
 
 设备参数统一使用 `connectKey`（来自 `ITarget.key`）。`hdc/base.ts` 提供 shell、端口与按设备分组的运行时缓存；不要误认为它是持久化 store。
 
@@ -190,7 +191,7 @@ Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备
 - 应用内弹窗、确认框和详情侧栏的实现入口与组件选用见[通用 UI 样式规范](ui-style.md)。
 - `overview/PortMappingModal.tsx` 只在弹窗可见且有目标时读取映射；关闭/目标变更使旧读取失效，同一会话仅接受最后发起的当前方向结果。读取失败清空列表和选择并提示，恢复依赖手动刷新或重开；写入成功后的读取绑定原可见期，不取消已发送 IPC。
 - `process/Process.tsx` 仅活动页轮询，按设备/请求序号隔离结果；停止确认绑定原设备/进程，刷新保留有效选择。`shell/Shell.tsx` 使用语义标签和命令弹窗，最后一个标签关闭后可新建；`Term.tsx` 用代次清理迟到的 create/reset 会话、释放输入订阅和尺寸观察，隐藏仅暂停显示而保留会话。
-- `hilog/Hilog.tsx` 的打开/重启绑定代次，迟到会话关闭；暂停/恢复在 effect 中执行，隐藏页不接收记录。Luna Logcat 对保留记录和新日志按级别、包名或 PID、标签及完整正文组合筛选。面板通过 `hasMatches()` 判断空结果，Android 单行预览在搜索时显示首个命中行。`logHistory.ts` 负责归一化与单条格式化。Luna Logcat 是唯一保留缓存（达到 11,000 条时移除最早 1,000 条），`snapshot` 按所选范围复制当前命中或所有完整消息。清除清空保留记录，重启重新连接并清空桌面缓冲，不清除设备日志。主文档重载、崩溃或 HDC 路由失效将撤销旧 Shell/HiLog 与正在打开的连接。右键复制取实际触发行的字面消息，避免淘汰后旧行索引错位。
+- `deviceLogs/DeviceLogs.tsx` 通过 `workspace.ts` 的 `deviceLogsPage` 保留旧偏好与自动化选择器使用的 `hilog` 值。打开和重启绑定代次，迟到会话关闭；暂停/恢复在 effect 中执行，隐藏页不接收记录。Luna Logcat 对保留记录和新日志按级别、包名或 PID、标签及完整正文组合筛选。面板通过 `hasMatches()` 判断空结果，Android 单行预览在搜索时显示首个命中行。`logHistory.ts` 仅在传给查看器时把 Android 的 PID 或鸿蒙的包名与对应筛选条件转为 `package` 列，并负责单条格式化。Luna Logcat 是唯一保留缓存（达到 11,000 条时移除最早 1,000 条），`snapshot` 按所选范围复制当前命中或所有完整消息。清除清空保留记录，重启重新连接并清空桌面缓冲，不清除设备日志。主文档重载、崩溃或 HDC 路由失效将撤销旧 Shell/HiLog 与正在打开的连接。右键复制取实际触发行的字面消息，避免淘汰后旧行索引错位。
 - `layout/Layout.tsx` 根据页面可用宽度（1000px阈值）在三栏与树/预览双栏之间切换；紧凑属性抽屉只有一个 Detail 实例，紧凑 resize 不覆盖三项已保存 weights。刷新串行完成截图解码与 XML 解析，按设备会话丢弃迟到结果；LunaSplitPane 子元素先过滤空节点。xmldom0.9 已提供只读 children，不再写入该属性；节点变换只遍历元素。
 - 布局预览在图片解码并设定 canvas 尺寸后挂载 image viewer，卸载清除 pointer/image 回调；树支持键盘选择，属性切换保留选中。WebView 保持活动页/目标双重检查、PID变更清选择，区分错误/无目标/无匹配，动作使用当前查询结果。
 - 新增主面板通常需要同时修改 `App.tsx`、`workspace.ts` 的页面或分组定义、语言字典，状态逻辑按需要放入 `store/`。
@@ -339,7 +340,7 @@ Android 进程采样从 `process/AndroidPerformance.tsx` 发起 `sampleAndroidPr
 
 主窗口按 `overviewTarget` 路由安卓七项工具。Preload 按设备 key 或流 ID 的 `android:` 前缀选用对应 IPC，`devices/androidTools.ts` 校验主窗口文档，注册应用/进程、截图/布局、终端/日志及 WebView 处理器。`devices/android.ts` 按 USB 设备共享连接，工作区、投屏和各操作独立持有并释放。应用元数据由内置 scrcpy JAR 中的 `WorkspaceApps` 分批读取；更新 Java 源码后运行 `npm run build:backends -- --android`。若设备限制该入口，应用面板回退为 shell 元数据与默认图标。布局导出保留 UI Automator XML；前台应用的可调试 WebView 通过窗口专用的本地回环 WebSocket 中继接入 DevTools。
 
-Android Shell 绑定会话后通过 `android:resizeShell` 同步 xterm 的行列数，窗口变化时继续更新 shell-v2 PTY。旧协议 PTY 继续支持读写。主窗口重载、崩溃或退出时，`androidStreams.ts` 取消仍在认证或打开的 Shell 和 Logcat，清理迟到的子进程，并释放各会话持有的 ADB 连接份额。
+设备终端的 `createShell` 返回 `ShellSessionId`，不与日志的 `DeviceLogStreamId` 混用。两端在渲染器绑定接收方并调用 `activateShell` 后才开始转发提示和 EOF。`writeShell` 只写入输入。Android 在激活前通过 `android:resizeShell` 同步 xterm 的行列数，窗口变化时继续更新 shell-v2 PTY。旧协议 PTY 继续支持读写。主窗口重载、崩溃或退出时，`androidStreams.ts` 取消仍在认证或打开的 Shell 和 Logcat，清理迟到的子进程，并释放各会话持有的 ADB 连接份额。
 
 USB iOS 的 WDA 截图保存由主窗口调用 `ios:saveWdaScreenshot`。主进程拥有保存对话框和目的路径，主文档更换或同一请求取消时停止尚未提交的保存。该通道与应用日志窗口的导出共用 `src/share/main/lib/writeFileAtomically.ts`，在同卷暂存载荷后用重命名提交，从而在写入失败时保留旧文件。
 

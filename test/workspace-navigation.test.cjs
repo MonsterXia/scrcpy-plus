@@ -217,7 +217,7 @@ test('Workspace retains the captured screenshot and its viewer when switching ta
   for (const path of [
     'devices/Devices', 'overview/Overview', 'application/Application',
     'process/Process', 'shell/Shell', 'layout/Layout', 'webview/Webview',
-    'hilog/Hilog', 'settings/SettingsContent', 'ios/IosDeviceTools',
+    'deviceLogs/DeviceLogs', 'settings/SettingsContent', 'ios/IosDeviceTools',
     'ios/IosWdaTools', 'ios/IosWebTools',
   ]) mocks[`./components/${path}`] = () => null
 
@@ -286,7 +286,7 @@ test('App routes iPhone tools and releases Android tools only when leaving their
   for (const name of [
     'devices/Devices', 'overview/Overview', 'application/Application',
     'process/Process', 'shell/Shell', 'layout/Layout', 'webview/Webview',
-    'screenshot/Screenshot', 'hilog/Hilog', 'settings/SettingsContent',
+    'screenshot/Screenshot', 'deviceLogs/DeviceLogs', 'settings/SettingsContent',
   ]) mocks['./components/' + name] = () => null
 
   const App = load('src/renderer/main/App.tsx', mocks, {
