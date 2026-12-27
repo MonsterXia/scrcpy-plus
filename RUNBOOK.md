@@ -2,7 +2,7 @@
 
 ## 设备目标、投屏与自动化（2026-12-27）
 
-截至主干 [`e969f4d0`](https://github.com/MonsterXia/scrcpy-plus/commit/e969f4d0bacb0b4819a302169a8025f9257838f9)，[36 张桌面功能工单](docs/maintenance/SOURCES.md#桌面功能工单)中已完成 34 张，包括三端界面对比和一键 Bug 采集。[七项重构](docs/maintenance/SOURCES.md#设备与自动化重构)也已合入。执行文件操作和重跑工作流前会重新核对设备。视频配置变化后，必须等新画面绘制完成才能发起触摸。桌面、CLI 和 MCP 现已共用工作流执行逻辑。
+截至主干 [`e969f4d0`](https://github.com/MonsterXia/scrcpy-plus/commit/e969f4d0bacb0b4819a302169a8025f9257838f9)，[36 张桌面功能工单](docs/maintenance/SOURCES.md#桌面功能工单)中已完成 34 张，包括三端界面对比和一键 Bug 采集。[七项重构](docs/maintenance/SOURCES.md#设备与自动化重构)也已合入。执行文件操作和重跑工作流前会重新核对设备。Android 视频配置变化后，必须等新画面绘制完成才能发起触摸。桌面、CLI 和 MCP 现已共用工作流执行逻辑。
 
 Windows x64 的 `npm test` 通过 3,611 项、跳过 20 项、失败 0 项。九个桌面场景均通过，12 个 Electron 实例正常退出，129 对截图和无障碍快照完整。设备、连接变化和视频源均为模拟。本次本地复测未覆盖安装包和真机，也未进行签名、发布或上传原始证据。
 
