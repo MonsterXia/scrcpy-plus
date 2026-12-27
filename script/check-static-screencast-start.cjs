@@ -8,7 +8,7 @@ const { spawn, execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const { createHash } = require('node:crypto')
 const { setTimeout: delay } = require('node:timers/promises')
-const { selectScreencastTarget } = require('./lib/harmony-target-probe.cjs')
+const { mainWindowReady, selectScreencastTarget } = require('./lib/harmony-target-probe.cjs')
 const root = path.resolve(__dirname, '..')
 const orphanCrash = process.argv.includes('--orphan-crash')
 const orphanRecover = process.argv.includes('--orphan-recover')
@@ -65,11 +65,9 @@ async function launch(executablePath, args, env) {
   child.stderr.on('data', chunk => { diagnostics += chunk })
   child.stdout.on('data', chunk => { diagnostics += chunk })
   const until = Date.now() + 30000
-  // The inspector can listen during Node bootstrap, before Electron's module
-  // exists. Also wait for the main document before injecting observations.
-  while (!diagnostics.includes('main ready and show') || !/Debugger listening on (ws:\/\/[^\s]+)/.test(diagnostics)) {
+  while (!/Debugger listening on (ws:\/\/[^\s]+)/.test(diagnostics)) {
     if (launchError) throw launchError
-    if (Date.now() > until || child.exitCode !== null) throw new Error('App debugging endpoints unavailable')
+    if (Date.now() > until || child.exitCode !== null || child.signalCode !== null) throw new Error('App debugging endpoints unavailable')
     await delay(100)
   }
   const socket = new WebSocket(diagnostics.match(/Debugger listening on (ws:\/\/[^\s]+)/)[1])
@@ -90,16 +88,15 @@ async function launch(executablePath, args, env) {
   }
   socket.onclose = disconnected
   socket.onerror = disconnected
-  const evaluate = async (fn, arg) => {
+  const inspect = async expression => {
     const requestId = ++id
     const reply = new Promise((resolve, reject) => {
       const finish = callback => value => { clearTimeout(timer); pending.delete(requestId); callback(value) }
       const timer = setTimeout(() => pending.get(requestId)?.reject(new Error('Inspector request timed out')), 15000)
       pending.set(requestId, { resolve: finish(resolve), reject: finish(reject) })
     })
-    const electron = "process.getBuiltinModule('module').createRequire(process.cwd()+'/package.json')('electron')"
     try { socket.send(JSON.stringify({ id: requestId, method: 'Runtime.evaluate', params: {
-      expression: `(${fn.toString()})(${electron}, ${JSON.stringify(arg) || 'undefined'})`, returnByValue: true, awaitPromise: true,
+      expression, returnByValue: true, awaitPromise: true,
     } })) } catch (error) { pending.get(requestId)?.reject(error) }
     const message = await reply
     if (message.error || message.result.exceptionDetails) {
@@ -108,6 +105,9 @@ async function launch(executablePath, args, env) {
     }
     return message.result.result.value
   }
+  await waitFor(() => inspect(`(${mainWindowReady})()`), 30_000)
+  const electron = "process.getBuiltinModule('module').createRequire(process.cwd()+'/package.json')('electron')"
+  const evaluate = (fn, arg) => inspect(`(${fn})(${electron}, ${JSON.stringify(arg) || 'undefined'})`)
   return { evaluate, process: () => child, diagnostics: () => diagnostics,
     close: async () => {
       await evaluate(({ app }) => { setTimeout(() => app.quit(), 0) })
@@ -176,8 +176,7 @@ async function run() {
   app.process().stdout?.on('data', observe)
   app.process().stderr?.on('data', observe)
   if (!installed) report.mainAssetSha256 = createHash('sha256').update(fs.readFileSync(path.join(root, 'dist/main/index.js'))).digest('hex')
-  await waitFor(() => renderer(() => Boolean(document.querySelector('#app [data-panel="overview"], #app .panel-with-toolbar'))))
-  await renderer(selectScreencastTarget, false, Boolean(installed))
+  await waitFor(() => renderer(selectScreencastTarget, false, Boolean(installed)), 30_000)
   if (controlledMotion) await app.evaluate(({ ipcMain }) => {
     const original = ipcMain._invokeHandlers.get('startCaptureScreen')
     if (!original) throw new Error('Capture handler unavailable')

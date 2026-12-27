@@ -2,7 +2,8 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 const vm = require('node:vm')
 const {
-  selectScreencastTarget, openDevicePicker, verifyHealthyRefresh, readSelection, waitForSelection, isReady, isDisconnected, isReconnected, assertConnected, assertFault, createTargetEvidence,
+  mainWindowReady, selectScreencastTarget, openDevicePicker, verifyHealthyRefresh, readSelection,
+  waitForSelection, isReady, isDisconnected, isReconnected, assertConnected, assertFault, createTargetEvidence,
 } = require('../script/lib/harmony-target-probe.cjs')
 
 // Probe callbacks run as standalone functions in the renderer, without Node globals.
@@ -13,21 +14,80 @@ const raw = {
 }
 const ready = { ...raw, platform: 'harmony', state: 'ready', connectionId: raw.key }
 
+test('bootstrap waits for Electron and a visible, loaded main document without any log markers', async () => {
+  const check = context => vm.runInNewContext('(' + mainWindowReady + ')()', context)
+  assert.equal(await check({}), false)
+  let loaded = false
+  const page = { getURL: () => 'file:///app/renderer/index.html', isLoadingMainFrame: () => !loaded }
+  const win = { isVisible: () => true, webContents: page }
+  const electron = { app: { isReady: () => true }, BrowserWindow: { getAllWindows: () => [win] } }
+  const context = { setImmediate, process: {
+    type: 'browser', cwd: () => '/fixture',
+    getBuiltinModule: () => ({ createRequire: () => () => electron }),
+  } }
+  assert.equal(await check(context), false)
+  loaded = true
+  assert.equal(await check(context), true)
+  win.mirrorView = { webContents: { ...page, getURL: () => 'file:///index.html?page=screencast' } }
+  assert.equal(await check(context), false)
+  win.mirrorView.webContents = page
+  assert.equal(await check(context), true)
+  win.isVisible = () => false
+  assert.equal(await check(context), false)
+})
+
+test('only a ready bridge and completed combined discovery can select the capture target', async () => {
+  assert.equal(await render(selectScreencastTarget, undefined, false), false)
+  const saved = []
+  const discovery = Promise.withResolvers()
+  const main = {
+    getHarmonyTargets: async () => [raw], getDevices: () => discovery.promise,
+    showScreencast() {}, setMainStore: (...args) => saved.push(args),
+  }
+  const pending = render(selectScreencastTarget, main, false)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(saved, [])
+  discovery.resolve({ targets: [ready], errors: ['android'] })
+  assert.equal(await pending, true)
+  assert.deepEqual(saved, [['target', ready]])
+})
+
+test('a stale, failed or ambiguous discovery cannot silently start capture', async () => {
+  const main = {
+    getHarmonyTargets: async () => [raw], getTargets: () => assert.fail('legacy fallback'),
+    showScreencast() {}, setMainStore: () => assert.fail('unexpected write'),
+  }
+  for (const discovery of [
+    { targets: [], errors: [] }, { targets: [ready], errors: ['harmony'] },
+    { targets: [ready, ready], errors: [] },
+    { targets: [{ ...ready, state: 'unavailable' }], errors: [] },
+    { targets: [{ ...ready, connectionGeneration: 3 }], errors: [] },
+    { targets: [{ ...ready, platform: 'android' }], errors: [] },
+  ]) {
+    main.getDevices = async () => discovery
+    await assert.rejects(render(selectScreencastTarget, main, true), /current Harmony/)
+  }
+  main.getDevices = async () => { throw new Error('inventory rejected') }
+  await assert.rejects(render(selectScreencastTarget, main, true), /inventory rejected/)
+})
+
 test('screencast selects the named method even on an installed build with both methods', async () => {
   const saved = []
   const main = {
     getHarmonyTargets: async () => [raw],
+    getDevices: async () => ({ targets: [ready], errors: [] }),
+    showScreencast() {},
     getTargets: () => assert.fail('used legacy bridge'),
     setMainStore: (...args) => saved.push(args),
   }
   await render(selectScreencastTarget, main, true)
   await render(selectScreencastTarget, main, false)
-  assert.deepEqual(saved, [['target', raw], ['target', raw]])
+  assert.deepEqual(saved, [['target', ready], ['target', ready]])
 })
 
 test('only installed builds missing the named method can use the old HDC method', async () => {
   const saved = []
-  const main = { getTargets: async () => [raw], setMainStore: (...args) => saved.push(args) }
+  const main = { showScreencast() {}, getTargets: async () => [raw], setMainStore: (...args) => saved.push(args) }
   await render(selectScreencastTarget, main, true)
   await assert.rejects(render(selectScreencastTarget, main, false), /getHarmonyTargets/)
   await assert.rejects(render(selectScreencastTarget, { ...main, getHarmonyTargets: null }, true), /getHarmonyTargets/)
@@ -37,7 +97,7 @@ test('only installed builds missing the named method can use the old HDC method'
 test('a failing or invalid current enumeration cannot trigger fallback or change the selection', async () => {
   const failure = new Error('discovery failed')
   const main = {
-    getHarmonyTargets: async () => { throw failure },
+    showScreencast() {}, getHarmonyTargets: async () => { throw failure },
     getTargets: () => assert.fail('masked discovery failure'),
     setMainStore: () => assert.fail('changed selection'),
   }

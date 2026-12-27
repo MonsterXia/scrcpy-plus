@@ -1,18 +1,54 @@
 const assert = require('node:assert/strict')
 const { setTimeout: delay } = require('node:timers/promises')
 
+// Serialized into the owned main process. The inspector can listen before
+// Electron has installed its modules. Let bootstrap return to the event loop
+// before loading Electron, then check the actual window, including older builds.
+async function mainWindowReady() {
+  if (typeof process === 'undefined' || process.type !== 'browser' ||
+    typeof process.getBuiltinModule !== 'function' || typeof setImmediate !== 'function') return false
+  await new Promise(resolve => setImmediate(resolve))
+  const load = process.getBuiltinModule('module').createRequire(process.cwd() + '/package.json')
+  const { app, BrowserWindow } = load('electron')
+  return app.isReady() && BrowserWindow.getAllWindows().some(win => {
+    const page = win.mirrorView?.webContents ?? win.webContents
+    const url = page.getURL()
+    return win.isVisible() && !page.isLoadingMainFrame() && url.includes('index.html') && !url.includes('page=')
+  })
+}
+
 // Serialized into the renderer. Only an older installation can lack the named
 // bridge. Never retry a failed enumeration through its deprecated alias.
 async function selectScreencastTarget(installed) {
   const main = window.main
-  const targets = installed && main.getHarmonyTargets === undefined
+  if (!main) return false
+  if (typeof main.showScreencast !== 'function' || typeof main.setMainStore !== 'function') {
+    throw new Error('Screencast bridge unavailable')
+  }
+  const legacy = installed && main.getHarmonyTargets === undefined
+  const targets = legacy
     ? await main.getTargets()
     : await main.getHarmonyTargets()
   const target = Array.isArray(targets) && targets.length === 1 ? targets[0] : undefined
   if (typeof target?.key !== 'string' || !target.key.trim() || (target.state && target.state !== 'ready')) {
     throw new Error('Exactly one authorized device required')
   }
-  await main.setMainStore('target', target)
+  // showScreencast resolves the selected key against the combined inventory.
+  // Await that discovery itself, not a panel shell or a persisted preference.
+  let selected = target
+  if (!legacy || main.getDevices !== undefined) {
+    const { targets: devices, errors } = await main.getDevices()
+    const matches = devices.filter(device => device.key === target.key)
+    selected = matches[0]
+    if (errors.includes('harmony') || matches.length !== 1 ||
+      selected.platform !== 'harmony' || selected.state !== 'ready' ||
+      !Number.isSafeInteger(target.connectionGeneration) || target.connectionGeneration <= 0 ||
+      selected.connectionGeneration !== target.connectionGeneration) {
+      throw new Error('No matching current Harmony connection')
+    }
+  }
+  await main.setMainStore('target', selected)
+  return true
 }
 
 async function openDevicePicker(page) {
@@ -197,6 +233,6 @@ function createTargetEvidence() {
 }
 
 module.exports = {
-  createTargetEvidence, selectScreencastTarget, openDevicePicker, verifyHealthyRefresh, readSelection, waitForSelection,
+  createTargetEvidence, mainWindowReady, selectScreencastTarget, openDevicePicker, verifyHealthyRefresh, readSelection, waitForSelection,
   isReady, isDisconnected, isReconnected, assertConnected, assertFault,
 }
