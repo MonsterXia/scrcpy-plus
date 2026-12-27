@@ -17,6 +17,7 @@
     "script/lib/desktop-vite.ts",
     "script/lib/desktop-output.mjs",
     "script/lib/vendor-vite.mjs",
+    "script/lib/local-packages.mjs",
     "package.json"
   ]
 }

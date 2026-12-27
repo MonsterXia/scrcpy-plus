@@ -12,6 +12,21 @@ global.window = dom.window
 global.document = dom.window.document
 after(() => dom.window.close())
 
+test('renderer inventory reports each bundled widget stylesheet once, including CSS-only packages', async () => {
+  const { localPackage } = await import('../script/lib/local-packages.mjs')
+  const widgets = require('../vendor/manifest.json').packages.map(localPackage).filter(pkg => pkg.folder.startsWith('ui-'))
+  const report = JSON.parse(execFileSync(process.execPath, ['script/check-ui-inputs.mjs'], {
+    cwd: path.resolve(__dirname, '..'), encoding: 'utf8',
+  }))
+  for (const { name, folder } of widgets) {
+    // The native desktop menu uses the JavaScript bridge without the browser menu styles.
+    const expected = folder === 'ui-menu' ? [] : [path.basename(require.resolve(name + '/css'))]
+    assert.deepEqual(report[folder].rendererCssInputs, expected, name)
+  }
+  assert.ok(report['ui-menu'].rendererJs.length)
+  assert.deepEqual(report['ui-tab'].rendererJs, [])
+})
+
 test('Setting React entry supports standalone server rendering without a document', () => {
   const program = `
     const assert = require('node:assert/strict')
