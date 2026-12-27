@@ -307,7 +307,8 @@ export class TapGroup {
         const match = matchControl(m.snapshot, m.row.key, m === primary ? pick : target)
         if (typeof match === 'string') m.row.status = match
         else if (match.candidate.label !== m.row.candidate?.label || match.candidate.role !== m.row.candidate.role ||
-          match.point.x !== m.row.point?.x || match.point.y !== m.row.point.y) m.row.status = 'changed'
+          match.point.x !== m.row.point?.x || match.point.y !== m.row.point.y ||
+          match.position.x !== m.position?.x || match.position.y !== m.position.y) m.row.status = 'changed'
       }
     }))
     if (primary.row.status !== 'ready' || !active(primary) || c.signal.aborted) return
