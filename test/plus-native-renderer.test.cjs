@@ -264,6 +264,33 @@ test('context menu reads only on command and discards a late clipboard result af
   assert.equal(other.inputs.length, 0)
 })
 
+for (const format of ['png', 'h264']) test(`iPhone ${format} replacement at the same size expires a pending clipboard read`, async t => {
+  const f = await fixture(t, 'ios', 'usb', {
+    Blob, createImageBitmap: async () => ({ width: 390, height: 844, close() {} }),
+  })
+  const canvas = f.host.querySelector('canvas')
+  canvas.getContext = () => ({ drawImage() {} })
+  const frame = async geometryEpoch => {
+    await act(async () => f.listeners.get('nativeMirrorFrame')({
+      sessionId: 'owned-session', sequence: geometryEpoch, timestamp: geometryEpoch, geometryEpoch, format, data: Uint8Array.of(1),
+    }))
+    if (format === 'h264') await act(async () => f.outputs.at(-1)({ displayWidth: 390, displayHeight: 844, close() {} }))
+  }
+  const read = Promise.withResolvers()
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { readText: () => read.promise } })
+  t.after(() => { delete window.navigator.clipboard })
+  await frame(1)
+  canvas.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  const pending = f.menus.at(-1).items[0].click()
+  await frame(2)
+  read.resolve(multiline)
+  await pending
+  assert.deepEqual(f.acks, [1, 2])
+  assert.equal(f.inputs.length, 0)
+  await act(async () => paste(keyboard(f).area, multiline))
+  assert.deepEqual(f.inputs.map(i => i.display.geometryEpoch), [2])
+})
+
 test('iPhone blur drops queued pastes and cancels only pending writes in the main process', async t => {
   const f = await fixture(t, 'ios', 'usb')
   const { area } = keyboard(f)

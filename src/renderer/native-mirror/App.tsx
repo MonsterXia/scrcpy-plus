@@ -97,6 +97,14 @@ export default observer(function App() {
     let drawSequence = 0
     let hasFrame = false, lastFit = '', format = '', rotation = 0
     let frameTail = Promise.resolve(), generation = 0
+    // A right-click read can outlive the displayed frame even if the session
+    // stays running and the replacement frame has the same dimensions.
+    const present = (next: NonNullable<NativeMirrorInput['display']>) => {
+      if (!display.current || next.geometryEpoch !== display.current.geometryEpoch)
+        keyboard.current?.cancel()
+      display.current = next
+      return next
+    }
     const terminal = () => ['error', 'disconnected', 'stopping'].includes(connectionState)
     const invalidate = (state: 'starting' | 'disconnected' | 'error') => {
       keyboard.current?.cancel()
@@ -169,12 +177,12 @@ export default observer(function App() {
           }
           videoPainted = true
           setError(current => current === 'plusNativeDecodeError' ? '' : current)
-          display.current = { width: element.width, height: element.height, rotation, ...(geometryEpoch && { geometryEpoch }) }
+          const displayed = present({ width: element.width, height: element.height, rotation, ...(geometryEpoch && { geometryEpoch }) })
           if (!painted && Number.isSafeInteger(frame.timestamp)) {
             painted = true
             void main.nativeMirrorAck(frame.timestamp, true).catch(() => {})
           }
-          frames.presented(display.current)
+          frames.presented(displayed)
         }
       } finally { frame.close() }
     }, error => {
@@ -207,6 +215,7 @@ export default observer(function App() {
         if (format !== nextFormat) {
           format = nextFormat
           if (!pendingVideoPaint) {
+            keyboard.current?.cancel()
             display.current = undefined; frames.reset(); decoder?.destroy(); decoder = undefined
           }
         }
@@ -224,9 +233,9 @@ export default observer(function App() {
               presented.current = true; setError(current => current === 'plusNativeDecodeError' ? '' : current)
               const geometryEpoch = packet.geometryEpoch
               if (usbInput && display.current && geometryEpoch !== display.current.geometryEpoch) frames.reset()
-              display.current = { width: bitmap.width, height: bitmap.height, rotation, ...(geometryEpoch && { geometryEpoch }) }
+              const displayed = present({ width: bitmap.width, height: bitmap.height, rotation, ...(geometryEpoch && { geometryEpoch }) })
               paintedPng = true
-              frames.presented(display.current, png)
+              frames.presented(displayed, png)
             }
           } finally { bitmap.close() }
         } else {
