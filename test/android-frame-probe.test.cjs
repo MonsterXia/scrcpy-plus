@@ -91,6 +91,24 @@ test('maps raw normal, long and mirror-only intervals without repeating cached f
   assert.equal(independent.frames.rows[0].duration, '32.000001')
 })
 
+test('a later window cannot hide a long frame from an earlier window in the same dump', () => {
+  const history = new PerformanceHistory()
+  const { parseFrameStats } = load('src/main/lib/devices/androidFrameStats.ts')
+  const windowB = '0,10079000000,10079000000,10090000000,'
+  const step = (time, ...rows) => {
+    const dump = raw(time, ...rows).replace('SCRCPY_GFX_END', [
+      'Window: B', '---PROFILEDATA---', 'Flags,IntendedVsync,Vsync,FrameCompleted,', windowB, '---PROFILEDATA---',
+    ].join('\n'))
+    history.append(time, { ...baseline, frames: parseFrameStats(dump, target) })
+  }
+  step(10000, '0,9980000000,9980000000,9990000000,')
+  step(12000, '0,9990000000,9990000000,10080000000,', windowB)
+  assert.deepEqual(history.points[0].frames, { state: 'ok', slow: 1, rows: [
+    { start: '9990.0', end: '10080.0', duration: '90.0', slow: true },
+    { start: '10079.0', end: '10090.0', duration: '11.0', slow: false },
+  ] })
+})
+
 test('a stale frame from a previous dump, pauses, missing access and gaps cannot carry jank across intervals', () => {
   const history = new PerformanceHistory()
   const rows = [{ start: '9900000000', end: '10100000000' }]

@@ -26,16 +26,25 @@ export function frameWindow(previous: FrameSnapshot | undefined, current: FrameS
   if (current.uptime <= previous.uptime || current.uptime - previous.uptime > 5000) return { state: 'gap' }
 
   // gfxinfo is a rolling buffer, not a delta. Its header predates the window dumps.
-  // Exclude frames already present, including those finished after the last header.
-  let cutoff = BigInt(previous.uptime) * 1000000n
+  // Windows dump sequentially. A later window's completion cannot be used
+  // as the start of the next interval for all the other windows.
+  const cutoff = BigInt(previous.uptime) * 1000000n
+  const seen = new Map<string, number>()
   for (const row of previous.rows) {
-    const end = BigInt(row.end)
-    if (end > cutoff) cutoff = end
+    if (BigInt(row.end) <= cutoff) continue
+    const key = row.start + '/' + row.end
+    seen.set(key, (seen.get(key) ?? 0) + 1)
   }
   const rows: Frame[] = []
   for (const row of current.rows) {
     const end = BigInt(row.end)
     if (end <= cutoff) continue
+    const key = row.start + '/' + row.end
+    const count = seen.get(key)
+    if (count) {
+      seen.set(key, count - 1)
+      continue
+    }
     const start = BigInt(row.start)
     const duration = end - start
     rows.push({ start: milliseconds(start), end: milliseconds(end), duration: milliseconds(duration),
