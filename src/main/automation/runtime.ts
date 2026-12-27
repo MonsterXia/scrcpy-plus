@@ -30,7 +30,7 @@ import { isPhoneClient, trackAutomation } from './phoneClients'
 import { createAutomationService } from './service'
 import { nativeMirrors } from '../window/nativeMirror'
 import * as screencast from '../window/screencast'
-import { getDevices } from '../lib/devices'
+import { getCurrentDevice, getDevices } from '../lib/devices'
 import { withTrustedCaptureInput, setCaptureInputGate } from '../lib/hdc/captureSessions'
 import { captureInputEndpoint } from '../lib/hdc/uitest'
 import { sendScreencastInput, sendScreencastSystemKey } from '../lib/hdc/screencastInput'
@@ -39,7 +39,7 @@ import { harmonyInput } from './adapters/harmony'
 const systemKeys: Record<string, number> = { home: 1, back: 2, power: 18, 'volume-up': 16, 'volume-down': 17 }
 const typingKeys: Record<string, number> = { enter: 2054, backspace: 2055, tab: 2049, up: 2012, down: 2013, left: 2014, right: 2015 }
 export function createAutomationRuntime(instanceId: string, version: string) {
-  const controller = new AutomationController({ instanceId, ipc: ipcMain, discover: getDevices,
+  const controller = new AutomationController({ instanceId, ipc: ipcMain, discover: getDevices, current: getCurrentDevice,
     open: async (target,gui) => target.platform === 'harmony' ? screencast.showWin(target,gui) : nativeMirrors.start(target,gui),
     perform: async (source,action,geometry,context,checkPresentation) => {
       if (source.target.platform === 'android') {

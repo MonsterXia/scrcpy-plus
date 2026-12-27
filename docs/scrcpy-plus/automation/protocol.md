@@ -65,6 +65,8 @@ Harmony 关闭时会取消该捕获 scope 的原生启动/升档首帧等待，�
 
 Android 的 `apps.list`、`apps.info`、`apps.install`、`apps.start`、`apps.stop`、`apps.uninstall`、`apps.clear-data` 和 `apps.clear-cache` 可传 `androidUserId`（CLI 为 `--android-user-id`，整数 0 到 2147483647）。传入预期的当前用户 ID 后，后端核对用户再执行，不会切换账号。省略时沿用原有当前用户行为。非 Android 目标传入该参数会返回 `INVALID_ARGUMENT`。
 
+Android 设备发现结果可含 `androidAttachment`，用于本次桌面进程内判断 USB 连接是否连续。不要保存此值或把它传入命令。工作流租约在主进程固定操作目标，输入与启动应用在出队后复核。确认目标已变化且尚未发出命令时，返回 `NOT_FOUND` 和 `not-started`。
+
 `apps.install` 成功的 data 为 `{completed:true,cleanupConfirmed:boolean}`。前者确认设备安装，后者独立报告主机暂存清理；false 不表示安装失败，也不是重装依据。安装本身失败时保留原错误，清理异常不覆盖设备结果。
 
 ## MCP 适配

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget } from 'common/types'
@@ -41,16 +41,28 @@ function openSettings() {
 }
 
 function useAndroidTools(deviceKey: string | undefined) {
-  useEffect(() => {
+  const previous = useRef<{ key: string; generation: number }>(undefined)
+  const [revision, setRevision] = useState(0)
+  useLayoutEffect(() => {
     if (!deviceKey) return
+    let active = true
     // Keep the shared transport open while moving between Android tools.
-    void main.selectAndroidTools(deviceKey).catch((error) => {
+    void main.selectAndroidTools(deviceKey).then(generation => {
+      if (!active || generation === undefined) return
+      // Returning from Overview may open a different transport under the
+      // same key. Discard cached selections only when the connection changed.
+      if (previous.current?.key === deviceKey && previous.current.generation !== generation)
+        setRevision(generation)
+      previous.current = { key: deviceKey, generation }
+    }).catch((error) => {
       console.warn('Android tools connection unavailable', error)
     })
     return () => {
+      active = false
       void main.selectAndroidTools(null).catch(() => {})
     }
   }, [deviceKey])
+  return revision
 }
 
 const IosTool = observer(function IosTool({ device, page }: { device: ITarget; page: ToolPage }) {
@@ -70,7 +82,7 @@ const IosTool = observer(function IosTool({ device, page }: { device: ITarget; p
   }
 })
 
-const DeviceArea = observer(function DeviceArea() {
+const DeviceArea = observer(function DeviceArea({ revision }: { revision: number }) {
   const { panel, ready, overviewTarget, target } = store
   if (!ready) {
     return panel === 'overview' || panel === 'settings' ? null : <PannelLoading />
@@ -97,7 +109,7 @@ const DeviceArea = observer(function DeviceArea() {
   return (
     <div key={JSON.stringify([target?.key, target?.connectionGeneration])}>
       {Object.entries(desktopTools).map(([id, Tool]) => (
-        <Panel key={id} id={id} active={panel === id}>
+        <Panel key={id === 'application' || id === 'files' ? id + revision : id} id={id} active={panel === id}>
           <Tool />
         </Panel>
       ))}
@@ -117,7 +129,7 @@ export default observer(function App() {
     enabled: !ready || panel !== 'application' || target?.platform !== 'android',
     blockInstall: panel === 'files',
   })
-  useAndroidTools(ready && isToolPage(panel) && target?.platform === 'android' ? target.key : undefined)
+  const revision = useAndroidTools(ready && isToolPage(panel) && target?.platform === 'android' ? target.key : undefined)
 
   return (
     <Workspace onOpenSettings={openSettings} feedback={<><DeviceFileRecoveryNotices /><ClosedRecordingResults /></>}>
@@ -130,7 +142,7 @@ export default observer(function App() {
       <Panel id="overview" active={panel === 'overview'}>
         {ready ? <Overview onOpenSettings={openSettings} /> : <PannelLoading />}
       </Panel>
-      <DeviceArea />
+      <DeviceArea revision={revision} />
     </Workspace>
   )
 })

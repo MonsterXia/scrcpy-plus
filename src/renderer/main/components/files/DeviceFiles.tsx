@@ -99,6 +99,7 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
   const [notice, setNotice] = useState(false)
   const [prompt, setPrompt] = useState<'mkdir' | 'rename' | 'delete'>()
   const [name, setName] = useState('')
+  const listedGeneration = useRef(generation)
   const pending = useRef<string | undefined>(undefined)
   const selection = isDeviceFileName(selected) ? entries.find(entry => entry.name === selected) : undefined
 
@@ -114,6 +115,7 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
     setError(undefined)
     setNotice(false)
     if (request.op === 'list') {
+      listedGeneration.current = generation
       setListed(false)
       setEntries([])
       setChecked([])
@@ -122,7 +124,7 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
     }
     let refresh = false
     try {
-      const result = await main.runDeviceFiles(deviceKey, request, id, generation, dropped)
+      const result = await main.runDeviceFiles(deviceKey, request, id, listedGeneration.current, dropped)
       if (result.status === 'batch') {
         runInAction(() => completedBatches.set(id, result.batch))
         if (id === pending.current) {
@@ -140,9 +142,15 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
       if (id !== pending.current) return
       switch (result.status) {
         case 'error':
+          if (result.error === 'unavailable') {
+            setListed(false)
+            setChecked([])
+            setEntries([])
+          }
           setError(result)
           break
         case 'listed':
+          listedGeneration.current = result.connectionGeneration
           setEntries(result.entries.slice().sort((a, b) =>
             Number(b.isDirectory) - Number(a.isDirectory) || a.name.localeCompare(b.name)))
           setListed(true)
@@ -180,7 +188,6 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
           index === update.index ? update.item : item) })
       }
     })
-    void run({ op: 'list', path: home })
     return () => {
       off()
       offBatch()
@@ -188,7 +195,10 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
       pending.current = undefined
       if (id) void main.cancelDeviceFiles(id).catch(() => {})
     }
-  }, [home, run])
+  }, [run])
+
+  // The workspace selects its ADB connection during layout, before reads.
+  useEffect(() => { void run({ op: 'list', path: home }) }, [home, run])
 
   function navigate(path: string) {
     void run({ op: 'list', path })

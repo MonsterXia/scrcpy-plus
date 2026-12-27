@@ -7,6 +7,87 @@ const vm = require('node:vm')
 const { EventEmitter } = require('node:events')
 const { transformSync } = require('esbuild')
 
+function connectedWorkspace(t) {
+  const f = require('./helpers/android-selection.cjs')()
+  const load = require('./helpers/load-automation.cjs')
+  const handlers = new Map()
+  const sender = Object.assign(new EventEmitter(), { mainFrame: { url: 'http://localhost:8080/' } })
+  const tools = load('src/main/lib/devices/androidTools.ts', {
+    electron: { ipcMain: { handle: (name, fn) => handlers.set(name, fn) } },
+    'share/common/util': { isDev: () => true }, 'share/main/lib/util': {}, 'share/main/lib/window': {},
+    './android': f.android, './androidShell': f.shell, './androidAppMetadata': {},
+    './androidInspection': {}, './androidWebviews': {}, './androidStreams': { closeAndroidStreams: async () => {} },
+    '../../window/nativeMirror': {}, './androidPerformance': {},
+  })
+  tools.initAndroidTools(sender)
+  t.after(() => tools.disposeAndroidTools())
+  const call = (name, ...args) => handlers.get('android:' + name)({ sender, senderFrame: sender.mainFrame }, ...args)
+  return { ...f, sender, call, tool: (name, ...args) => call(name, f.key, ...args) }
+}
+
+test('catalog and process actions cannot follow the same key and user onto a replacement transport', async t => {
+  const f = connectedWorkspace(t)
+  const selected = await f.tool('selectTools')
+  const { rows, scope } = await f.tool('getProcesses')
+  const catalog = await f.tool('getBundles')
+  assert.equal(selected, scope.connectionGeneration)
+  assert.equal(selected, catalog.scope.connectionGeneration)
+  const app = catalog.names[0]
+  assert.equal(rows[0].bundleName, app)
+  await f.replace()
+  await assert.rejects(f.tool('stopBundle', app, scope), /connection changed/)
+  assert.deepEqual(f.opens, ['A'], 'a stale action cannot open the new connection')
+  const fresh = await f.tool('getBundles')
+  assert.notEqual(fresh.scope.connectionGeneration, catalog.scope.connectionGeneration)
+  for (const [op, ...args] of [
+    ['startBundle', app, app + '/.Main'], ['cleanBundleData', app], ['cleanBundleCache', app],
+    ['uninstallBundle', app], ['getBundleInfos', [app]], ['stopBundle', app],
+  ]) await assert.rejects(f.tool(op, ...args, catalog.scope), /connection changed/)
+  assert.deepEqual(f.writes, [])
+  await f.tool('cleanBundleData', app, fresh.scope)
+  f.switchUser('12')
+  await assert.rejects(f.tool('stopBundle', app, fresh.scope), /user changed/)
+  assert.deepEqual(f.writes, [['B', 'clear']])
+})
+
+test('a chooser pins its transport until completion and cannot rebind the same key after loss', async t => {
+  const f = connectedWorkspace(t)
+  const first = await f.tool('beginInstall')
+  assert.equal(first.androidUserId, '0')
+  assert.deepEqual(f.closes, [])
+  await f.replace()
+  assert.equal(await f.tool('installBundle', 'one.apk', first), 'connection-changed')
+  assert.deepEqual(f.opens, ['A'])
+  const next = await f.tool('beginInstall')
+  assert.notEqual(next.connectionGeneration, first.connectionGeneration)
+  assert.equal(await f.tool('installBundle', 'two.apk', first), 'connection-changed')
+  await assert.rejects(f.tool('installBundle', 'two.apk', { androidUserId: '0' }), /scope/)
+  await f.call('endInstall', first.batch)
+  assert.deepEqual(f.closes, ['A'])
+  await f.call('endInstall', next.batch)
+  await f.call('endInstall', next.batch)
+  assert.deepEqual(f.closes, ['A', 'B'])
+  assert.deepEqual(f.writes, [])
+})
+
+test('a failed Android user read or renderer reload releases pending APK batches', async t => {
+  const f = connectedWorkspace(t)
+  f.switchUser('invalid')
+  await assert.rejects(f.tool('beginInstall'), /determine active Android user/)
+  assert.deepEqual(f.closes, ['A'])
+  f.switchUser('12')
+  const first = await f.tool('beginInstall')
+  const second = await f.tool('beginInstall')
+  assert.equal(first.connectionGeneration, second.connectionGeneration)
+  await f.call('endInstall', first.batch)
+  assert.deepEqual(f.closes, ['A'])
+  f.sender.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  await new Promise(setImmediate)
+  assert.deepEqual(f.closes, ['A', 'A'])
+  assert.equal(await f.tool('installBundle', 'two.apk', second), 'connection-changed')
+  assert.deepEqual(f.writes, [])
+})
+
 test('Android workspace IPC is restricted to the main workspace document and retires a pending lease on reload', async () => {
   const workspace = path.resolve('workspace')
   const url = pathToFileURL(path.join(workspace, 'renderer/index.html')).href
@@ -57,10 +138,9 @@ test('Android workspace IPC is restricted to the main workspace document and ret
   assert.throws(() => sample({ ...ev, sender: {} }, 'android:a', 'request', target), /unavailable/)
   const lost = Promise.withResolvers()
   const old = { disconnected: lost.promise, generation: 1 }
-  mocks['./androidApps'].androidProcessGeneration = adb => adb.generation
   mocks['./androidApps'].androidGetProcessCatalog = async () => ({ rows: [] })
   const next = select('android:a')
-  finish({ adb: old, release: async () => released.push('old') })
+  finish({ adb: old, generation: 1, release: async () => released.push('old') })
   await next
   assert.equal((await sample(ev, 'android:b', 'other', target)).state, 'changed')
   assert.equal((await sample(ev, 'android:a', 'first', target)).state, 'ok')
@@ -78,7 +158,7 @@ test('Android workspace IPC is restricted to the main workspace document and ret
   assert.equal((await duringLoss).state, 'changed')
   assert.equal((await sample(ev, 'android:a', 'lost', target)).state, 'changed')
   const refresh = handlers['android:getProcesses'](ev, 'android:a')
-  finish({ adb: { generation: 2 }, release: async () => released.push('new') })
+  finish({ adb: {}, generation: 2, release: async () => released.push('new') })
   await refresh
   assert.equal((await sample(ev, 'android:a', 'old', target)).state, 'changed')
   assert.equal((await sample(ev, 'android:a', 'new', { generation: 2 })).state, 'ok')

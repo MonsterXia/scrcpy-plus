@@ -31,7 +31,8 @@ function fixture(overrides = {}) {
     },
     main: {
       installBundle: async (...args) => { installs.push(structuredClone(args)) },
-      getAndroidInstallUser: async () => '12',
+      beginAndroidInstall: async () => ({ batch: 1, androidUserId: '12', connectionGeneration: 7 }),
+      endAndroidInstall: async () => {},
       showOpenDialog: async options => {
         dialogs.push(structuredClone(options))
         return { canceled: true, filePaths: [] }
@@ -63,7 +64,7 @@ test('unreadable files do not prevent a later APK from installing', async () => 
   const files = [{ unreadable: true }, { nativePath: '/tmp/ignore.hap' }, { nativePath: '/tmp/good.APK' }, { unreadable: true }]
   assert.equal(await util.installDroppedBundles('android:usb', files), true)
   assert.deepEqual(resolvedFiles, files)
-  assert.deepEqual(installs, [['android:usb', '/tmp/good.APK', { androidUserId: '12' }]])
+  assert.deepEqual(installs, [['android:usb', '/tmp/good.APK', { androidUserId: '12', connectionGeneration: 7 }]])
   assert.deepEqual(notifications, [
     ['installDropReadFailed', { icon: 'error' }],
     ['bundleInstalling/tmp/good.APK', { icon: 'info' }],
@@ -140,7 +141,7 @@ test('explicit paths skip the chooser and a wholly failed batch returns false', 
   const paths = ['/tmp/first.apk', '/tmp/second.apk']
   assert.equal(await util.installBundles('android:usb', paths), false)
   assert.deepEqual(dialogs, [])
-  assert.deepEqual(structuredClone(attempted), paths.map(path => ['android:usb', path, { androidUserId: '12' }]))
+  assert.deepEqual(structuredClone(attempted), paths.map(path => ['android:usb', path, { androidUserId: '12', connectionGeneration: 7 }]))
   assert.deepEqual(notifications.map(([message]) => message), [
     'bundleInstalling/tmp/first.apk', 'apkInstallFailed/tmp/first.apk',
     'bundleInstalling/tmp/second.apk', 'apkInstallFailed/tmp/second.apk',
@@ -153,7 +154,7 @@ for (const source of ['drop', 'chooser', 'catalog']) {
     const sent = [], attempts = []
     let user = '12', reads = 0
     const { util, notifications } = fixture({
-      getAndroidInstallUser: async () => { reads++; return user },
+      beginAndroidInstall: async () => { reads++; return { batch: 1, androidUserId: user, connectionGeneration: 7 } },
       showOpenDialog: async () => {
         if (source === 'chooser') user = '24'
         return { filePaths: paths }
@@ -176,8 +177,26 @@ for (const source of ['drop', 'chooser', 'catalog']) {
   })
 }
 
+test('chooser cancellation, failure and a stale transport all end the Android batch', async () => {
+  for (const result of ['cancel', 'failure', 'replaced']) {
+    const ended = [], attempted = []
+    const f = fixture({
+      async showOpenDialog() {
+        if (result === 'failure') throw Error('chooser failed')
+        return { filePaths: result === 'cancel' ? [] : ['one.apk', 'two.apk'] }
+      },
+      async installBundle(_, path) { attempted.push(path); return 'connection-changed' },
+      async endAndroidInstall(batch) { ended.push(batch) },
+    })
+    assert.equal(await f.util.installBundles('android:usb'), false)
+    assert.deepEqual(ended, [1])
+    assert.deepEqual(attempted, result === 'replaced' ? ['one.apk'] : [])
+    if (result === 'replaced') assert.equal(f.notifications.at(-1)[0], 'targetNotConnected')
+  }
+})
+
 test('an unavailable APK user prevents opening the chooser or installing', async () => {
-  const f = fixture({ getAndroidInstallUser: async () => { throw Error('unavailable') } })
+  const f = fixture({ beginAndroidInstall: async () => { throw Error('unavailable') } })
   assert.equal(await f.util.installBundles('android:usb'), false)
   assert.deepEqual(f.dialogs, [])
   assert.deepEqual(f.installs, [])
@@ -194,11 +213,11 @@ async function androidWorkspace(t, withFiles = false) {
   })
   const lists = [], reads = [], attempts = [], sent = [], notices = []
   const fileCalls = []
-  let user = '12'
+  let user = '12', workspaceGeneration = 82
   const main = {
-    selectAndroidTools: async () => {},
+    selectAndroidTools: async key => key ? workspaceGeneration : undefined,
     async runDeviceFiles(key, request, _id, generation, files) {
-      if (request.op === 'list') return { status: 'listed', entries: [] }
+      if (request.op === 'list') return { status: 'listed', entries: [], connectionGeneration: 81 }
       fileCalls.push({ key, request, generation, files })
       return { status: 'cancelled' }
     },
@@ -209,7 +228,8 @@ async function androidWorkspace(t, withFiles = false) {
       return pending.promise
     },
     getBundleInfos: async (_, names) => names.map(bundleName => ({ bundleName, label: bundleName })),
-    getAndroidInstallUser: async key => { reads.push(key); return user },
+    beginAndroidInstall: async key => { reads.push(key); return { batch: 1, androidUserId: user, connectionGeneration: 7 } },
+    endAndroidInstall: async () => {},
     installBundle: async (key, path, scope) => {
       attempts.push([key, path, scope.androidUserId, scope.connectionGeneration])
       if (scope.androidUserId !== user) return 'user-changed'
@@ -243,9 +263,10 @@ async function androidWorkspace(t, withFiles = false) {
   await act(async () => root.render(React.createElement(App)))
   return {
     host, attempts, sent, reads, notices, fileCalls,
+    replace: () => { workspaceGeneration++ },
     switchUser: id => { user = id },
-    catalog: (index, androidUserId, names = []) => act(async () => {
-      lists[index].resolve({ names, scope: { androidUserId } })
+    catalog: (index, androidUserId, names = [], connectionGeneration = store.target.connectionGeneration) => act(async () => {
+      lists[index].resolve({ names, scope: { androidUserId, connectionGeneration } })
     }),
     go: panel => act(async () => host.querySelector('[data-navigation="' + panel + '"]').click()),
     select: (key, connectionGeneration) => act(async () => runInAction(() => {
@@ -270,7 +291,7 @@ test('dropping APKs in Files only requests a transfer and leaving Files removes 
   assert.equal(f.fileCalls.length, 1)
   assert.equal(f.fileCalls[0].request.op, 'batchUpload')
   assert.equal(f.fileCalls[0].request.path, '/sdcard')
-  assert.equal(f.fileCalls[0].generation, 1)
+  assert.equal(f.fileCalls[0].generation, 81)
   assert.deepEqual(Array.from(f.fileCalls[0].files, file => file.name), ['one.apk', 'two.apk'])
   await f.go('overview')
   await f.drop()
@@ -280,12 +301,12 @@ test('dropping APKs in Files only requests a transfer and leaving Files removes 
 
 test('window drops use the visible Android catalog user, even outside its panel, until navigation', async t => {
   const f = await androidWorkspace(t)
-  await f.catalog(0, '12', ['example.app'])
+  await f.catalog(0, '12', ['example.app'], 82)
   assert.match(f.host.querySelector('[data-application]').textContent, /example\.app/)
   f.switchUser('24')
   await f.drop()
   assert.deepEqual(f.sent, [])
-  assert.deepEqual(f.attempts, [['android:a', 'one.apk', '12', 1]])
+  assert.deepEqual(f.attempts, [['android:a', 'one.apk', '12', 82]])
   assert.equal(f.notices.at(-1), 'apkUserChanged')
   assert.deepEqual(f.reads, [])
 
@@ -298,6 +319,19 @@ test('window drops use the visible Android catalog user, even outside its panel,
   assert.deepEqual(f.reads, ['android:a'])
   assert.deepEqual(f.sent, ['24', '24'])
   assert.equal(f.attempts.at(-1)[2], '12')
+})
+
+test('returning to a workspace with a different ADB connection requires a new app list', async t => {
+  const f = await androidWorkspace(t)
+  await f.catalog(0, '12', ['old.app'], 82)
+  await f.go('overview')
+  f.replace()
+  await f.go('application')
+  await f.drop()
+  assert.deepEqual(f.attempts, [])
+  await f.catalog(1, '12', ['new.app'], 83)
+  await f.drop()
+  assert.deepEqual(f.attempts, [['android:a', 'one.apk', '12', 83], ['android:a', 'two.apk', '12', 83]])
 })
 
 test('APK drops require a matching catalog across device changes, reconnection and empty lists', async t => {

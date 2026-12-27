@@ -95,6 +95,10 @@ try {
       }))
       ipcMain.removeHandler('runDeviceFiles')
       ipcMain.removeHandler('cancelDeviceFiles')
+      ipcMain.removeHandler('android:selectTools')
+      let generation = 80
+      globalThis.__androidFileLists = []
+      ipcMain.handle('android:selectTools', (_, key) => key ? ++generation : undefined)
       ipcMain.handle('cancelDeviceFiles', () => {})
       ipcMain.handle('runDeviceFiles', (_event, key, request) => {
         const home = key === 'android:a' ? '/sdcard' : ['harmony:a', 'harmony:running'].includes(key) ? '/data/local/tmp' : null
@@ -104,7 +108,8 @@ try {
             { name: 'fixture.txt', isDirectory: false, kind: 'file' },
             { name: 'second.txt', isDirectory: false, kind: 'file' }]
           : []
-        return { status: 'listed', entries }
+        if (key === 'android:a') globalThis.__androidFileLists.push(generation)
+        return { status: 'listed', entries, connectionGeneration: key === 'android:a' ? generation : undefined }
       })
       ipcMain.handle('getDevices', () => { globalThis.__plusDiscoveryReads++; return { targets, errors: [] } })
       ipcMain.handle('showScreencast', (_, key) => {
@@ -273,6 +278,14 @@ try {
     assert.equal(await download.isDisabled(), false)
     assert.equal(await renameFile.isDisabled(), true)
     assert.equal(await deleteFile.isDisabled(), true)
+    // Leaving the tools releases this ADB transport. Returning opens a
+    // different connection with the very same key, paths and filenames.
+    await page.locator('[data-navigation="overview"]').click()
+    await page.locator('[data-navigation="files"]').click()
+    await filePanel.locator('input[aria-label="fixture.txt"]:not(:checked)').waitFor()
+    assert.equal(await secondFile.isChecked(), false)
+    assert.equal(await download.isDisabled(), true)
+    assert.deepEqual(await application.evaluate(() => globalThis.__androidFileLists), [81, 82])
     await fixtureFolder.click()
     await filePanel.getByText(chineseFiles ? '此文件夹为空。' : 'This folder is empty.').waitFor()
     assert.equal(await filePath.inputValue(), '/sdcard/Fixture Folder')
@@ -428,7 +441,7 @@ try {
     assert.deepEqual(errors, [])
     report.cases.push({ language, liveLanguageCases, sidebarCases, remoteCases,
       batchSelection: true, distinctDeviceLabels: true, fileMultiSelection: true, focusWithoutRestart: true, layoutScopeAllSessions: true, stopIsolation: true,
-      filePanels: ['android', 'harmony'], iosReceiverAbsent: true, overviewPlatforms: ['android', 'harmony', 'ios-usb'], iosToolPanels: ['application','process','shell','hilog','webview','screenshot','layout'], repeatedDiscoveryPreservesOverview: true,
+      filePanels: ['android', 'harmony'], androidReconnectClearsSelection: true, iosReceiverAbsent: true, overviewPlatforms: ['android', 'harmony', 'ios-usb'], iosToolPanels: ['application','process','shell','hilog','webview','screenshot','layout'], repeatedDiscoveryPreservesOverview: true,
       sameGeometryInBothThemes: true, runtime: await application.evaluate(() => process.versions.electron), passed: true })
     await application.close(); application = undefined
   }
