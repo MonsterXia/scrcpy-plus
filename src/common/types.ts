@@ -10,6 +10,8 @@ export interface ITarget {
   platform?: MirrorPlatform
   connectionId?: string
   connectionGeneration?: number
+  // Continuous Android discovery, independent of short-lived tool leases.
+  androidAttachment?: number
   ambiguousIdentity?: boolean
   transientIdentity?: boolean
   transport?: 'usb' | 'network' | 'receiver'

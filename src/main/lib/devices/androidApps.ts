@@ -163,6 +163,11 @@ export function androidStartBundle(key: AndroidTarget, name: string, activity: s
   if (!isActivity(name, activity)) throw new Error('Invalid Android activity')
   return withAndroidAdb(key, async (adb, lease) => {
     const user = await currentUser(adb, undefined, expectedUser)
+    if (lease.verifyAttachment) {
+      await lease.verifyAttachment()
+      // Enumeration can take time. Recheck the user on the pinned transport.
+      await currentUser(adb, undefined, user)
+    }
     lease.assertCurrent()
     beforeWrite?.()
     const output = await shell(adb, `am start --user ${user} -n '${activity}'`)
