@@ -32,10 +32,8 @@ export function getWindowStore(): JsonFileStore {
   const directory = getUserDataPath('data')
   try {
     mkdirSync(directory, { recursive: true })
-  } catch (error) {
-    // A legacy profile can have a file at this path. Leave it intact and
-    // allow the store to provide empty settings for this session.
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+  } catch {
+    // Allow startup on a read-only or occupied path. JsonFileStore retries on write.
   }
   windows = new JsonFileStore(join(directory, 'window.json'))
   return windows

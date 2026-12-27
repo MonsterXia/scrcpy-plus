@@ -8,9 +8,8 @@ import JsonFileStore from './JsonFileStore'
 const dataDirectory = getUserDataPath('data')
 try {
   mkdirSync(dataDirectory, { recursive: true })
-} catch (error) {
-  // An occupied data path still permits reads with the storage defaults.
-  if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+} catch {
+  // Allow startup on a read-only or occupied path. JsonFileStore retries on write.
 }
 
 let mainStore: JsonFileStore | undefined

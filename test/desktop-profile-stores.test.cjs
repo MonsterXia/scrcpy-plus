@@ -182,3 +182,75 @@ test('an occupied data path preserves the file and permits reads with defaults',
   assert.deepEqual(events, [])
   assert.equal(fs.readFileSync(data, 'utf8'), 'existing profile file')
 })
+
+function unreadableProfile(t, code) {
+  const profile = profiles(t)
+  const extra = require('fs-extra')
+  const error = Object.assign(new Error('temporarily unreadable'), { code })
+  let blocked = true
+  const stores = load(entry, {
+    'share/main/lib/util': { getUserDataPath: suffix => path.join(profile, suffix) },
+    'fs-extra': {
+      ...extra,
+      readJsonSync(file) {
+        if (blocked) throw error
+        return extra.readJsonSync(file)
+      },
+    },
+  })
+  return { profile, stores, error, recover() { blocked = false } }
+}
+
+test('a profile read error blocks writes until the original document can be merged', t => {
+  const { profile, stores, error, recover } = unreadableProfile(t, 'EACCES')
+  const file = path.join(profile, 'data/settings.json')
+  const original = { language: 'zh-CN', futureOption: { nested: [42] }, betaUpdate: true }
+  fs.writeFileSync(file, JSON.stringify(original))
+  const settings = stores.getSettingsStore()
+  const events = []
+  settings.on('change', (...args) => events.push(args))
+  assert.equal(settings.get('language'), 'system')
+  assert.throws(() => settings.set('language', 'en-US'), caught => caught === error)
+  assert.deepEqual(events, [])
+  assert.deepEqual(readJson(file), original)
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), ['settings.json'])
+
+  recover()
+  settings.set('language', 'en-US')
+  assert.deepEqual(events, [['language', 'en-US', 'zh-CN']])
+  assert.equal(settings.get('betaUpdate'), true)
+  assert.deepEqual(readJson(file), { ...original, language: 'en-US', theme: 'system', hdcPath: '', killHdcWhenExit: false })
+  assert.deepEqual(structuredClone(openProfile(profile).getSettingsStore().get('futureOption')), original.futureOption)
+})
+
+test('reads and iteration recover on the same store after a temporary I/O error', t => {
+  const { profile, stores, recover } = unreadableProfile(t, 'EIO')
+  fs.writeFileSync(path.join(profile, 'data/main.json'), '{"panel":"files"}')
+  fs.writeFileSync(path.join(profile, 'data/screencast.json'), '{"scale":0.5}')
+  const main = stores.getMainStore()
+  const screencast = stores.getScreencastStore()
+  assert.equal(main.get('panel'), undefined)
+  assert.equal(screencast.get('scale'), 1)
+  recover()
+  const values = []
+  main.each((value, key) => values.push([key, value]))
+  assert.deepEqual(values, [['panel', 'files']])
+  assert.deepEqual(structuredClone(screencast.get(['scale', 'alwaysOnTop'])), { scale: 0.5, alwaysOnTop: false })
+})
+
+test('temporary directory permission failures allow startup and retry on write', t => {
+  const profile = profiles(t)
+  const util = { getUserDataPath: suffix => path.join(profile, suffix) }
+  const mocks = {
+    'share/main/lib/util': util, './util': util,
+    'node:fs': { mkdirSync() { throw Object.assign(new Error('denied'), { code: 'EACCES' }) } },
+  }
+  const settings = load(entry, mocks).getSettingsStore()
+  const windows = load(path.resolve(__dirname, '../src/share/main/lib/store.ts'), mocks).getWindowStore()
+  assert.equal(settings.get('theme'), 'system')
+  assert.equal(windows.get('main'), undefined)
+  settings.set('theme', 'dark')
+  windows.set('main', { maximized: true })
+  assert.equal(readJson(path.join(profile, 'data/settings.json')).theme, 'dark')
+  assert.equal(readJson(path.join(profile, 'data/window.json')).main.maximized, true)
+})
