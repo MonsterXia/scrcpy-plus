@@ -27,7 +27,7 @@ export const WorkflowRepair = observer(function WorkflowRepair(props: Props) {
       .then(result => result.repair, () => undefined))
   }
   return <>
-    <button type="button" data-action="flow-repair" data-repair-row={row} onClick={open}>
+    <button type="button" data-action="flow-repair" data-repair-row={row} aria-haspopup="dialog" onClick={open}>
       {t('repairOpen')}
     </button>
     {request && <RepairDialog {...props} request={request} close={() => setRequest(undefined)} />}
@@ -47,6 +47,7 @@ const RepairDialog = observer(function RepairDialog({
   const [local, setLocal] = useState<Choice>()
   const [copy, setCopy] = useState<'pending' | 'copied' | 'failed'>()
   const [reply, setReply] = useState('')
+  const replyField = useRef<HTMLTextAreaElement>(null)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [expired, setExpired] = useState(false)
@@ -60,6 +61,10 @@ const RepairDialog = observer(function RepairDialog({
     })
     return () => { active.current = false }
   }, [request])
+
+  useEffect(() => {
+    if (copy === 'copied') replyField.current?.focus()
+  }, [copy])
 
   useEffect(() => {
     if (!preview) return
@@ -158,9 +163,21 @@ const RepairDialog = observer(function RepairDialog({
                       </li>
                     })}
                   </ul>
+                  {copy === 'copied' && <>
+                    <p role="status">{t('repairCopied')}</p>
+                    <label>{t('repairReply')}
+                      <textarea ref={replyField} data-repair-reply="" spellCheck={false} rows={3} maxLength={1025}
+                        value={reply} onChange={e => {
+                          setReply(e.currentTarget.value)
+                          setName('')
+                          setError(undefined)
+                        }} />
+                    </label>
+                    {!!reply && !suggestion && <p role="alert">{t('repairInvalidReply')}</p>}
+                  </>}
                 </section>
                 <section className={Style.column}>
-                  {payload && <>
+                  {payload && copy !== 'copied' && <>
                     <strong>{t('repairRequest')}</strong>
                     <p>{t('repairPrivacy')}</p>
                     <pre tabIndex={0} data-repair-request="">{payload}</pre>
@@ -168,18 +185,6 @@ const RepairDialog = observer(function RepairDialog({
                       {t('repairCopy')}
                     </button>
                     {copy === 'failed' && <p role="alert">{t('repairCopyFailed')}</p>}
-                    {copy === 'copied' && <>
-                      <p role="status">{t('repairCopied')}</p>
-                      <label>{t('repairReply')}
-                        <textarea data-repair-reply="" spellCheck={false} rows={3} maxLength={1025}
-                          value={reply} onChange={e => {
-                            setReply(e.currentTarget.value)
-                            setName('')
-                            setError(undefined)
-                          }} />
-                      </label>
-                      {!!reply && !suggestion && <p role="alert">{t('repairInvalidReply')}</p>}
-                    </>}
                   </>}
                   {!payload && !choice && <p>{t('repairLocalHint')}</p>}
                   {choice && <section className={Style.column} data-repair-diff="" aria-live="polite">
