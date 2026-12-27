@@ -48,6 +48,7 @@ function labReads() {
       if (handle.stopped || handle.key !== key || handle.attachment !== attachment) return unexpected('stale read')
       const n = ++handle.count
       const bundle = 'org.example.' + key.split(':')[1]
+      if (globalThis.labDenied === key) return { bundle, sample: { state: 'unavailable' } }
       return {
         bundle, target: { name: bundle, pid: 71, uid: '10100', user: '0', generation: attachment + 100 },
         sample: sample(2 * n, 50 * n * attachment, 128 / (2 ** (attachment - 1)), 20 * n * attachment),
@@ -263,6 +264,12 @@ async function lab({ app, page, report, capture, t }) {
   await continuing()
   await audit([2, 3])
   await capture('reconnected', dialog)
+  await app.evaluate((_, key) => { globalThis.labDenied = key }, one.key)
+  await column(one, 'error').waitFor()
+  assert.ok((await column(one).innerText()).includes('org.example.one'))
+  assert.deepEqual(await column(one).locator('[data-reading]').allTextContents(), ['—', '—', '—'])
+  await continuing()
+  await capture('permission', dialog)
   await column(one).locator('[data-action="lab-stop"]').click()
   await column(one, 'stopped').waitFor()
   await continuing()

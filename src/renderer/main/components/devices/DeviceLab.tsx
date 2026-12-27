@@ -93,6 +93,7 @@ const Column = observer(function Column({ choice, state, attachment, toggle }: {
     <strong>{name}</strong>
     <small>{platform(choice)} · {status(mode)}</small>
     {app && <span>{t('labForeground', { name: last.bundle, pid: app.pid })}</span>}
+    {last?.sample.state === 'unavailable' && last.bundle && <span>{t('labAppName', { name: last.bundle })}</span>}
     {!!points.length && <Trends points={points} clock={clock} />}
     <button type="button" data-action="lab-stop" onClick={toggle}>
       {t(state === 'stopped' ? 'labRestart' : 'labStop')}

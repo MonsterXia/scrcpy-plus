@@ -647,6 +647,7 @@
   "processSampleTime": "本地时间",
   "processSamplePeak": "峰值 {{value}}",
   "processSampleCursor": "查看采样点",
+  "labAppName": "前台应用 {{name}}",
   "labTitle": "设备实验室",
   "labHint": "勾选 2 至 8 台本机设备。Android 显示前台应用及其 CPU、RSS。投屏 FPS 仅统计桌面绘制，其他平台只显示连接状态。",
   "labPrivacy": "监控不会启动投屏或控制设备。关闭此窗口会停止监控。",
