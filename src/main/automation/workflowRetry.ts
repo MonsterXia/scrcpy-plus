@@ -41,6 +41,7 @@ export class WorkflowRetry {
       }
       const confirm = (inventory: unknown) => {
         logTargets.delete(device)
+        identities.delete(device)
         if (!initial) return changed()
         initial.check(devices(inventory))
         if (initial.logTarget) logTargets.set(device, initial.logTarget)
@@ -64,7 +65,12 @@ export class WorkflowRetry {
           throw error
         })
         if (operation === 'devices.list') {
-          logTargets.delete(device)
+          // Project preflight checks discovery again after sessions.wait.
+          // Recheck an acquired lease instead of rebinding it to a new target.
+          if (logTargets.has(device)) {
+            confirm(result)
+            return result
+          }
           initial = bindWorkflowTarget(devices(result), device)
           if (retryOf !== undefined && (initial?.status !== 'stable' || initial.connection !== allowed.get(device)))
             changed()

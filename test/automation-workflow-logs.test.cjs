@@ -82,6 +82,37 @@ test('the failed row owns a transient connection and window, never other rows or
   assert.equal((await handle(request)).error, 'INVALID_ARGUMENT')
 })
 
+test('a project alias confirms the same attachment after lease acquisition and rejects a replacement', async () => {
+  for (const replaced of [false, true]) {
+    const device = 'android:two'
+    const calls = []
+    let confirmed = false
+    let checks = 0
+    const state = fixture([device], async op => {
+      if (op === 'sessions.wait') confirmed = true
+      if (op === 'devices.list' && confirmed && ++checks === 2 && replaced)
+        state.devices[0].androidAttachment++
+      if (op === 'apps.top') return { name: 'app.other' }
+    }, undefined, undefined, {
+      read: async target => {
+        calls.push(target.generation)
+        return { token: 'bound', source: 'Logcat', conditions: '', rows: [] }
+      },
+      current: () => true,
+    })
+    const available = { supported: true, available: true }
+    state.devices[0].capabilities = { 'sessions.start': available, 'apps.top': available }
+    const { runInfo, report } = await state.run([], { script: {
+      version: 1, project: { apps: { app: { android: 'app.example' } } },
+      steps: [{ action: 'assert_app', app: 'app' }],
+    } })
+    assert.equal(report.results[0].steps[0].code, replaced ? 'NOT_FOUND' : 'ASSERTION_FAILED')
+    const { issueLogs } = await state.handle({ command: 'issue-logs', row: 0, runId: runInfo.id })
+    assert.equal(replaced ? issueLogs : issueLogs.source, replaced ? 'unavailable' : 'Logcat')
+    assert.deepEqual(calls, replaced ? [] : [1])
+  }
+})
+
 test('the draft applies a UTC window to complete records, preserves edits and supports an empty selection', async t => {
   const { React, setup, load: render } = require('./helpers/workspace-renderer.cjs')
   const createRoot = setup()
