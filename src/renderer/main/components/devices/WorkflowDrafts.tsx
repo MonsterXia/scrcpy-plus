@@ -6,7 +6,7 @@ import {
   inspectDraft,
   type WorkflowDraft,
 } from 'common/automation/workflowDraft'
-import { parseWorkflow } from 'common/automation/workflow'
+import { parseWorkflow, type WorkflowStep } from 'common/automation/workflow'
 import { actionNames } from 'common/automation/workflowLabels'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
@@ -72,6 +72,9 @@ export const WorkflowDrafts = observer(function WorkflowDrafts({
               key={draft.id}
               onClick={() => setSelected(draft)}
             >
+              {draft.source === 'recording' && (
+                <strong className={Style.source}>{t('draftRecording')}</strong>
+              )}
               {t('draftSummary', {
                 id: draft.id.slice(0, 8),
                 count: draft.script.steps.length,
@@ -83,6 +86,68 @@ export const WorkflowDrafts = observer(function WorkflowDrafts({
     </Dialog>
   )
 })
+
+function stepDetails(step: WorkflowStep) {
+  if ('label' in step)
+    return (
+      <dl>
+        <dt>{t('flowByLabel')}</dt>
+        <dd data-draft-locator="label">
+          <bdi>{step.label}</bdi>
+        </dd>
+        {step.role && (
+          <>
+            <dt>{t('draftRole')}</dt>
+            <dd data-draft-role="">
+              <bdi>{step.role}</bdi>
+            </dd>
+          </>
+        )}
+      </dl>
+    )
+  if ('resourceId' in step)
+    return (
+      <dl>
+        <dt>{t('flowByResource')}</dt>
+        <dd data-draft-locator="resourceId">{step.resourceId}</dd>
+      </dl>
+    )
+  if ('variable' in step)
+    return (
+      <dl>
+        <dt>{t('draftVariableName')}</dt>
+        <dd data-draft-variable="">{step.variable}</dd>
+      </dl>
+    )
+  if ('x' in step)
+    return (
+      <>
+        <dl>
+          <dt>{t('flowByPoint')}</dt>
+          <dd data-draft-locator="point">
+            {step.x + ', ' + step.y}
+            {step.action === 'swipe' && ' → ' + step.toX + ', ' + step.toY}
+          </dd>
+          {step.orientation && (
+            <>
+              <dt>{t('flowDirectionLock')}</dt>
+              <dd>
+                {t(
+                  step.orientation === 'portrait'
+                    ? 'flowPortrait'
+                    : 'flowLandscape'
+                )}
+              </dd>
+            </>
+          )}
+        </dl>
+        <b data-draft-risk="">
+          {t(step.action === 'tap' ? 'flowPointRisk' : 'flowReviewPoint')}
+        </b>
+      </>
+    )
+  return null
+}
 
 const Review = observer(function Review({
   draft,
@@ -178,6 +243,11 @@ const Review = observer(function Review({
       }
     >
       <div className={Style.list} data-draft="">
+        {draft.source === 'recording' && (
+          <strong data-draft-source="recording">
+            {t('draftRecordingHint')}
+          </strong>
+        )}
         <p>{t('draftHint')}</p>
         <label>
           {t('flowName')}
@@ -216,10 +286,11 @@ const Review = observer(function Review({
                 ))}
                 <ol>
                   {review.steps.map((step) => (
-                    <li key={step.index}>
+                    <li key={step.index} data-draft-step={step.index}>
                       {step.action && <strong>{labels[step.action]}</strong>}
                       {step.access === 'input' && <b>{t('draftInput')}</b>}
                       {step.access === 'launch' && <b>{t('draftLaunch')}</b>}
+                      {step.parsed && stepDetails(step.parsed)}
                       {step.errors.map((key) => (
                         <p key={key} role="alert">
                           {messages[key]}

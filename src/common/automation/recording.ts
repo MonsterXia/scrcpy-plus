@@ -59,6 +59,14 @@ export class Recording {
   get suggestions() {
     return Array.from(this.targets, ([index, target]) => ({ index, ...target }))
   }
+  // Explicit waits and app names can repeat input too. Silently removing
+  // those steps would change the recorded test, so block handoff as a whole.
+  get hasInputEcho() {
+    return this.steps.some((step) =>
+      ('text' in step && this.echoesInput(step.text)) ||
+      ('name' in step && this.echoesInput(step.name)),
+    )
+  }
   get status() {
     return {
       count: this.steps.length,
