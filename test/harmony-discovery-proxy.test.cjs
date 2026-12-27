@@ -14,7 +14,7 @@ function frame(value) {
 }
 
 // Local fixture only. Nothing is sent to a system HDC service.
-async function fixture(t) {
+async function fixture(t, options) {
   const commands = []
   const parameters = {
     'const.product.name': 'Phone', 'const.product.model': 'Model',
@@ -42,15 +42,21 @@ async function fixture(t) {
         else if (command === 'shell param get') {
           socket.end(frame(Object.entries(parameters).map(pair => pair.join(' = ')).join('\n')))
         } else if (command === 'list targets') socket.end(frame('phone\n'))
+        else if (['shell SP_daemon -deviceinfo', 'shell uname -a', 'shell cat /proc/meminfo',
+          'shell hidumper -s RenderService -a screen'].includes(command)) socket.end(frame('ok'))
         else socket.destroy()
       }
     })
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
+  const savedProfile = process.env.SCRCPY_PLUS_PROFILE
+  process.env.SCRCPY_PLUS_PROFILE = 'inherited-profile-must-be-ignored'
   const savedPort = process.env.OHOS_HDC_SERVER_PORT
   process.env.OHOS_HDC_SERVER_PORT = String(server.address().port)
   t.after(async () => {
+    if (savedProfile === undefined) delete process.env.SCRCPY_PLUS_PROFILE
+    else process.env.SCRCPY_PLUS_PROFILE = savedProfile
     if (savedPort === undefined) delete process.env.OHOS_HDC_SERVER_PORT
     else process.env.OHOS_HDC_SERVER_PORT = savedPort
     await new Promise(resolve => server.close(resolve))
@@ -83,7 +89,7 @@ async function fixture(t) {
         }
       },
     }
-  }, verify, 5000)
+  }, verify, 5000, options)
   return { run, report, commands, parameters, removed: () => !fs.existsSync(profile) }
 }
 
@@ -131,5 +137,79 @@ test('a non-allowlisted command during shutdown never reaches the server and fai
   }), assert.AssertionError)
   assert.equal(f.report.blockedCommandCount, 1)
   assert.deepEqual(f.commands, [])
+  assert.ok(f.removed())
+})
+
+test('overview routing isolates parameter faults from simultaneous discovery on the same endpoint', async t => {
+  const f = await fixture(t, { overview: true })
+  await f.run(async ({ client }, proxy) => {
+    assert.ok(Number.isSafeInteger(proxy.overviewPort))
+    const detail = Hdc.createClient({ host: '127.0.0.1', port: proxy.overviewPort, bin: client.options.bin })
+    const fault = { command: 'shell param get', mode: 'error', hits: 0, closed: 0 }
+    proxy.inject(fault)
+    const [discovery, failure] = await Promise.all([client, detail].map(async client => {
+      const channel = await client.getTarget('phone').shell('param get')
+      return (await channel.readAll()).toString()
+    }))
+    assert.match(discovery, /const.product.name/)
+    assert.match(failure, /^\[Fail\]/)
+    assert.equal(fault.hits, 1)
+    assert.deepEqual(proxy.overviewRequests, [fault.command])
+    proxy.inject()
+    assert.equal((await detail.getTarget('phone').getParameters())['const.product.name'], 'Phone')
+    assert.equal(fault.closed, 1)
+  })
+  assert.equal(f.report.commands['shell param get'], 3)
+  assert.equal(f.commands.filter(c => c === 'shell param get').length, 2)
+  assert.ok(f.removed())
+})
+
+test('overview stalls close on cancellation, and unapproved requests fail without forwarding', async t => {
+  const f = await fixture(t, { overview: true })
+  await assert.rejects(f.run(async ({ client }, proxy) => {
+    assert.ok(Number.isSafeInteger(proxy.overviewPort))
+    const detail = Hdc.createClient({ host: '127.0.0.1', port: proxy.overviewPort, bin: client.options.bin })
+    const fault = { command: 'shell uname -a', mode: 'stall', hits: 0, closed: 0 }
+    proxy.inject(fault)
+    const channel = await detail.getTarget('phone').shell('uname -a')
+    const until = Date.now() + 1500
+    while (!fault.hits && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 10))
+    assert.equal(fault.hits, 1)
+    assert.equal(fault.closed, 0)
+    channel.socket.destroy()
+    const denied = await detail.connection('phone')
+    const closed = once(denied.socket, 'close')
+    await denied.send(Buffer.from('shell uname -a\nparam set private 1'))
+    await closed
+    assert.equal(fault.closed, 1)
+  }), assert.AssertionError)
+  assert.equal(f.report.blockedCommandCount, 1)
+  assert.deepEqual(f.commands, ['shell echo ready\n'])
+  assert.ok(!JSON.stringify(f.report).includes('private'))
+  assert.ok(f.removed())
+})
+
+test('each of the five overview stages can fail once and then reach the same fixture on retry', async t => {
+  const f = await fixture(t, { overview: true })
+  const { overviewCommands } = await import('../script/lib/harmony-discovery-proxy.mjs')
+  assert.equal(overviewCommands.length, 5)
+  await f.run(async ({ client }, proxy) => {
+    const detail = Hdc.createClient({ host: '127.0.0.1', port: proxy.overviewPort, bin: client.options.bin })
+    for (const command of overviewCommands) {
+      const read = async () => {
+        const channel = await detail.getTarget('phone').shell(command.slice(6))
+        return (await channel.readAll()).toString()
+      }
+      const fault = { command, mode: 'error', hits: 0, closed: 0 }
+      proxy.inject(fault)
+      assert.match(await read(), /^\[Fail\]/)
+      proxy.inject()
+      assert.match(await read(), /const.product.name|^ok$/)
+      assert.equal(fault.hits, 1)
+      assert.equal(fault.closed, 1)
+    }
+    assert.deepEqual(proxy.overviewRequests, overviewCommands.flatMap(command => [command, command]))
+  })
+  assert.deepEqual(f.commands.filter(command => command !== 'shell echo ready\n'), overviewCommands)
   assert.ok(f.removed())
 })
