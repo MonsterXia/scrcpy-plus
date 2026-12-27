@@ -17,7 +17,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     closed = [],
     resumed = []
   let snapshot
-  function report(key = store.target.key) {
+  function report(key = store.toolDevice.key) {
     snapshot = undefined
     listeners.get('requestReportLogs')('report', key)
     return snapshot
@@ -60,7 +60,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     control.click()
     if (key === 'deviceLogSaveFiltered') {
       const result = report()
-      assert(result.stream === store.target.key && result.rows.map(row => row.text).join('\n') === expected.join('\n'), 'report matches log export')
+      assert(result.stream === store.toolDevice.key && result.rows.map(row => row.text).join('\n') === expected.join('\n'), 'report matches log export')
       assert(result.conditions.length && report('other') === 'unavailable', 'source and filters')
     }
     assert(await file === expected.join('\n'), 'unexpected file contents: ' + key)
@@ -68,7 +68,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   const line = (i) => '01-02 03:04:05.123 12    8     ' +
     (i % 2 ? 'F FatalTag' : 'D DebugTag') + ': line-' + i
   const emit = (i, data = {}) =>
-    listeners.get('deviceLogEntry')(store.target.key, {
+    listeners.get('deviceLogEntry')(store.toolDevice.key, {
       date: '2026-01-02T03:04:05.123',
       pid: 12,
       tid: 8,
@@ -222,7 +222,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   button('clear').click()
   await until(() => !rows().length, 'clear')
   runInAction(() => {
-    store.target = { platform: 'harmony', key: 'harmony', name: 'Test device' }
+    store.toolDevice = { platform: 'harmony', key: 'harmony', name: 'Test device' }
   })
   await until(() => resumed.includes('harmony'), 'open Hilog')
   select(priority, '2')

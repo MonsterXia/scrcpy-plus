@@ -24,7 +24,7 @@ export function useLogStream(device: string | undefined, paused: boolean, active
   useEffect(() => {
     const version: { handle: StreamHandle } = { handle: '' }
     lifetime.current = version
-    const current = () => lifetime.current === version && store.target?.key === device
+    const current = () => lifetime.current === version && store.toolDevice?.key === device
     live.current.sink.clear()
     setId('')
     setPhase(device ? 'loading' : 'idle')
@@ -72,7 +72,7 @@ export function useLogStream(device: string | undefined, paused: boolean, active
         if (paused || !active) await main.pauseDeviceLogs(streamId)
         else await main.resumeDeviceLogs(streamId)
       } catch {
-        if (pending && owner === lifetime.current && owner.handle === streamId && store.target?.key === device)
+        if (pending && owner === lifetime.current && owner.handle === streamId && store.toolDevice?.key === device)
           setPhase('error')
       }
     }
@@ -82,7 +82,7 @@ export function useLogStream(device: string | undefined, paused: boolean, active
 
   function capture() {
     const version = lifetime.current
-    return () => !!version && lifetime.current === version && store.target?.key === device && store.panel === deviceLogsPage
+    return () => !!version && lifetime.current === version && store.toolDevice?.key === device && store.panel === deviceLogsPage
   }
   return { phase, id, capture, restart: () => retry(n => n + 1) }
 }

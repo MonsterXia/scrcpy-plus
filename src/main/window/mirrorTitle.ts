@@ -2,8 +2,8 @@ import type { ITarget, MirrorTarget } from 'common/types'
 
 const platforms = { android: 'Android', harmony: 'HarmonyOS', ios: 'iOS' }
 
-export function createMirrorTarget(target: ITarget, openTitles: string[]): MirrorTarget {
-  const platform = platforms[target.platform ?? 'harmony']
+export function createMirrorTarget<T extends ITarget>(target: T, openTitles: string[]): MirrorTarget<T> {
+  const platform = platforms[target.platform]
   const [name, model] = [target.name, target.model].map(value => {
     const text = value?.trim()
     return text === target.key || text === target.connectionId ? undefined : text

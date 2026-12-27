@@ -19,7 +19,7 @@ export default observer(function DeviceSwitcher({
   selectId = 'workspace-device',
 }: { selectId?: string } = {}) {
   const targets = store.targets.filter(isOverviewDevice)
-  const groups = Map.groupBy(targets, target => target.platform ?? 'harmony')
+  const groups = Map.groupBy(targets, target => target.platform)
   useEffect(() => { void loadProfiles().catch(() => {}) }, [])
   const labels = deviceLabels(targets)
   const ambiguous = [...labels.values()].some(item => item.duplicate)

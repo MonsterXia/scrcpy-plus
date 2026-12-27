@@ -77,15 +77,15 @@ const page = (id = 'page', port = 1234) => ({
 // callbacks and explicitly settle promises, without copying polling logic.
 async function fixture(
   t,
-  { strict = false, target = { key: 'device-a' }, workspace = false, delayedInspection = false } = {},
+  { strict = false, toolDevice = { key: 'device-a', platform: 'harmony' }, workspace = false, delayedInspection = false } = {},
 ) {
   const calls = { top: [], pages: [], opened: [], inspection: [] }
   const timers = new Map()
   let nextTimer = 0,
     grid
   const store = observable({
-    target,
-    overviewTarget: target,
+    toolDevice,
+    overviewTarget: toolDevice,
     panel: workspace ? 'overview' : 'webview',
     ready: true,
     theme: 'light',
@@ -160,7 +160,7 @@ async function fixture(
   vm.runInContext(source, context, { filename })
   const Webview = context.module.exports.default
   // Same device-key remount boundary as App.tsx; panel changes keep it mounted.
-  const Panels = observer(() => h(Webview, { key: store.target?.key || '' }))
+  const Panels = observer(() => h(Webview, { key: store.toolDevice?.key || '' }))
   let Entry = Panels
   if (workspace) {
     const appMocks = {
@@ -273,7 +273,7 @@ test('unmount during WebView query never schedules another pass', async (t) => {
 
 test('device-key remount prevents old-device IPC continuation', async (t) => {
   const f = await fixture(t)
-  await f.change({ target: { key: 'device-b' } })
+  await f.change({ toolDevice: { key: 'device-b', platform: 'harmony' } })
   await complete(f, 1, [page('current')])
   await f.settle(f.calls.top[0], bundle)
   assert.equal(f.calls.pages.length, 1)
@@ -282,11 +282,11 @@ test('device-key remount prevents old-device IPC continuation', async (t) => {
 })
 
 test('a platform change with the same key invalidates WebView rows and their actions', async (t) => {
-  const f = await fixture(t, { target: { key: 'same-key', platform: 'harmony' } })
+  const f = await fixture(t, { toolDevice: { key: 'same-key', platform: 'harmony' } })
   await complete(f, 0, [page('old-page')])
   await f.select()
   assert.equal(f.disabled('debug'), false)
-  await f.change({ target: { key: 'same-key', platform: 'android', state: 'ready' } })
+  await f.change({ toolDevice: { key: 'same-key', platform: 'android', state: 'ready' } })
   assert.equal(f.disabled('debug'), true)
   assert.deepEqual(f.rows(), [])
   assert.equal(f.calls.top.length, 2)
@@ -299,23 +299,23 @@ test('a platform change with the same key invalidates WebView rows and their act
 })
 
 test('an unavailable device cannot inspect stale rows or continue polling with the same key', async (t) => {
-  const f = await fixture(t, { target: { key: 'same-key', state: 'ready' } })
+  const f = await fixture(t, { toolDevice: { key: 'same-key', platform: 'harmony', state: 'ready' } })
   await complete(f, 0)
   await f.select()
-  await f.change({ target: { key: 'same-key', state: 'unavailable' } })
+  await f.change({ toolDevice: { key: 'same-key', platform: 'harmony', state: 'unavailable' } })
   assert.deepEqual(f.rows(), [])
   assert.equal(f.timers.size, 0)
   assert.equal(f.disabled('refresh'), true)
   assert.equal(f.disabled('browser'), true)
   await f.click('browser')
   assert.deepEqual(f.calls.opened, [])
-  await f.change({ target: { key: 'same-key', state: 'ready' } })
+  await f.change({ toolDevice: { key: 'same-key', platform: 'harmony', state: 'ready' } })
   await complete(f, 1, [page('reconnected')])
   assert.deepEqual(f.rows(), ['reconnected'])
 })
 
 test('Harmony only offers to open HTTP and HTTPS pages in the browser', async t => {
-  const f = await fixture(t, { target: { key: 'same-key', platform: 'harmony' } })
+  const f = await fixture(t, { toolDevice: { key: 'same-key', platform: 'harmony' } })
   await complete(f, 0, [{ ...page('local'), url: 'file:///device/index.html' }])
   await f.select()
   assert.equal(f.disabled('browser'), true)
@@ -325,7 +325,7 @@ test('Harmony only offers to open HTTP and HTTPS pages in the browser', async t 
 })
 
 test('a fresh Harmony generation never inherits selection from a reused PID and page ID', async (t) => {
-  const f = await fixture(t, { target: { key: 'same-key', platform: 'harmony' } })
+  const f = await fixture(t, { toolDevice: { key: 'same-key', platform: 'harmony' } })
   await complete(f, 0, [page('same-page')])
   await f.select()
   assert.equal(f.disabled('debug'), false)
@@ -343,7 +343,7 @@ test('a fresh Harmony generation never inherits selection from a reused PID and 
 for (const transition of ['panel', 'availability']) {
   test(`late Android inspection errors cannot change the new ${transition} session`, async (t) => {
     const ready = { key: 'android:fixture', platform: 'android', state: 'ready' }
-    const f = await fixture(t, { target: ready, delayedInspection: true })
+    const f = await fixture(t, { toolDevice: ready, delayedInspection: true })
     await complete(f, 0, [page('prior')])
     await f.select()
     await f.click('debug')
@@ -352,8 +352,8 @@ for (const transition of ['panel', 'availability']) {
       await f.change({ panel: 'overview' })
       await f.change({ panel: 'webview' })
     } else {
-      await f.change({ target: { ...ready, state: 'unavailable' } })
-      await f.change({ target: ready })
+      await f.change({ toolDevice: { ...ready, state: 'unavailable' } })
+      await f.change({ toolDevice: ready })
     }
     await complete(f, 1, [page('new')])
     await f.settle(f.calls.inspection[0], new Error('old inspector failed'), true)
@@ -435,7 +435,7 @@ for (const empty of ['no-pid', 'no-pages']) {
 }
 
 test('no target does not schedule polling or IPC', async (t) => {
-  const f = await fixture(t, { target: null })
+  const f = await fixture(t, { toolDevice: null })
   assert.equal(f.calls.top.length, 0)
   assert.equal(f.timers.size, 0)
 })
@@ -457,7 +457,7 @@ test('a selected target uses refreshed URLs for the same id', async (t) => {
 })
 
 test('Workspace shows ID-less rows without selecting them or enabling either action', async (t) => {
-  const f = await fixture(t, { workspace: true, target: { key: 'device-a', platform: 'harmony' } })
+  const f = await fixture(t, { workspace: true, toolDevice: { key: 'device-a', platform: 'harmony' } })
   const idless = { ...page('unidentified'), id: undefined }
   await complete(f, 0, [idless, { ...idless, title: 'Second unidentified page' }, page()])
   const assertNoSelection = () => {
@@ -493,7 +493,7 @@ for (const platform of ['harmony', 'android']) {
   test(`Workspace disables ambiguous ${platform} rows until an unambiguous page is selected`, async (t) => {
     const key = platform === 'android' ? 'android:fixture' : 'device-a'
     const id = platform === 'android' ? '123:page' : 'page'
-    const f = await fixture(t, { workspace: true, target: { key, platform } })
+    const f = await fixture(t, { workspace: true, toolDevice: { key, platform } })
     const rows = () => Array.from(f.container.querySelectorAll('#panel-webview .luna-data-grid-node'))
     const highlighted = () => f.container.querySelector('.luna-data-grid-selected')
     const assertNoSelection = () => {
@@ -556,7 +556,7 @@ for (const platform of ['harmony', 'android']) {
 }
 
 test('Workspace inspector consumes the bound desktop IPC endpoint for portless and mismatched advertisements', async (t) => {
-  const f = await fixture(t, { workspace: true, target: { key: 'device-a', platform: 'harmony' } })
+  const f = await fixture(t, { workspace: true, toolDevice: { key: 'device-a', platform: 'harmony' } })
   const port = 45123
   const raw = [
     { ...page('portless'), webSocketDebuggerUrl: 'ws://localhost/devtools/page/portless' },
@@ -606,7 +606,7 @@ test('Workspace inspector consumes the bound desktop IPC endpoint for portless a
 })
 
 test('Harmony inspection accepts only a local page socket without extra inspector parameters', async (t) => {
-  const f = await fixture(t, { target: { key: 'device-a', platform: 'harmony' } })
+  const f = await fixture(t, { toolDevice: { key: 'device-a', platform: 'harmony' } })
   const endpoints = [
     undefined,
     'ws://example.test:1234/devtools/page/page',
@@ -720,7 +720,7 @@ test('real WebView grid rows are keyboard reachable and keep focus on selection 
 })
 
 test('Android inspection opens only the selected enumerated page and disables external device URLs', async (t) => {
-  const f = await fixture(t, { target: { key: 'android:fixture', platform: 'android' } })
+  const f = await fixture(t, { toolDevice: { key: 'android:fixture', platform: 'android' } })
   await complete(f, 0, [{ id: '123:abcd', type: 'page', title: 'Fixture', url: 'file:///android_asset/view.html' }])
   assert.deepEqual(f.calls.opened, [])
   await f.select()

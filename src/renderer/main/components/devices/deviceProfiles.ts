@@ -14,7 +14,7 @@ export interface Profile {
 }
 
 export function originalName(device: ITarget) {
-  const platform = (device.platform || 'harmony').toLowerCase()
+  const platform = device.platform
   const fallback = device.platform === 'android'
     ? /^usb:(.+):[^:]+:[^:]+$/.exec(device.connectionId ?? '')?.[1] : undefined
   for (const value of [device.name, device.model]) {

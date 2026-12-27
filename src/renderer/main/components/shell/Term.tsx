@@ -34,8 +34,8 @@ export default observer(function Term(props: TermProps) {
   const live = useRef(props)
   live.current = props
   const [status, setStatus] = useState<SessionStatus>('idle')
-  const device = store.target?.key
-  const android = store.target?.platform === 'android'
+  const device = store.toolDevice?.key
+  const android = store.toolDevice?.platform === 'android'
   const dark = store.theme === 'dark'
 
   useEffect(() => {
@@ -62,7 +62,7 @@ export default observer(function Term(props: TermProps) {
     observer.observe(container)
     window.addEventListener('resize', fitViewport)
     const session = bindDeviceSession(terminal, { device, android, fit, status: setStatus,
-      current: () => store.target?.key === device, publish: id => live.current.onSessionIdChange(id) })
+      current: () => store.toolDevice?.key === device, publish: id => live.current.onSessionIdChange(id) })
     view.current = { terminal, fit: fitViewport, session }
     live.current.onCreate(terminal)
     setStatus('idle')
@@ -96,7 +96,7 @@ export default observer(function Term(props: TermProps) {
     if (!device || !current) return
     const { session, terminal } = current
     const id = session.id
-    const available = () => view.current === current && store.target?.key === device && live.current.visible
+    const available = () => view.current === current && store.toolDevice?.key === device && live.current.visible
     contextMenu(event, [
       { label: t('copy'), click: async () => {
         if (!available() || !terminal.hasSelection()) return

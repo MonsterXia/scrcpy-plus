@@ -1393,7 +1393,7 @@ test('overview IPC routes a USB iPhone to its metadata reader without invoking H
  const phone={key:'ios:01234567',connectionId:'01234567',platform:'ios',transport:'usb',state:'ready'}
  const api=load('src/main/lib/devices/index.ts',{
    electron:{app:{on(){}}},'share/main/lib/util':{handleEvent:(name,fn)=>handlers.set(name,fn)},
-   '../hdc':{...harmonyDiscovery(),deviceEvents:new (require('node:events').EventEmitter)(),getOverview:async()=>{throw Error('must not use HDC')}},
+   '../hdc':{...harmonyDiscovery(),deviceEvents:new (require('node:events').EventEmitter)(),getHarmonyOverview:async()=>{throw Error('must not use HDC')}},
    './android':{discoverAndroid:async()=>({targets:[]})},'./ios-usbmux':{discoverIos:async()=>[phone],getIosOverview:async target=>{calls.push(target);return {osVersion:'iOS fixture'}}},
    '../../window/nativeMirror':{nativeMirrors:{list:()=>[],reconcileIos:async()=>{}}},
    '../../window/screencast':{listSessions:()=>[]}
@@ -1715,6 +1715,10 @@ test('Android discovers and connects server devices missing from direct USB, ded
   f.devices[0].raw.manufacturerName = 'HUAWEI'
   const targets = await f.discoverAndroid()
   assert.deepEqual(Array.from(targets, t => t.key), ['android:a', 'android:windows', 'android:b'])
+  for (const device of targets) {
+    assert.equal(device.platform, 'android')
+    assert.equal('ohosVersion' in device || 'sdkVersion' in device, false)
+  }
   assert.equal(targets[0].brand, 'HUAWEI')
   assert.equal(targets[0].model, 'Phone')
   assert.equal(targets[1].brand, undefined)
@@ -1917,7 +1921,7 @@ test('switching HDC servers invalidates a live capture even if the new server li
   })
   api.init()
   await api.getDevices()
-  capture.show(target)
+  capture.show(api.getCurrentDevice(target.key))
   const oldWindow = capture.current()
   await capture.start(target.key)
   await capture.trustedInput(oldWindow, target.key, async () => {})
@@ -1931,7 +1935,7 @@ test('switching HDC servers invalidates a live capture even if the new server li
     assert.fail('input from the retired session ran')
   }), /registered capture document|session/)
   capture.addDriver(target.key)
-  capture.show(target)
+  capture.show(api.getCurrentDevice(target.key))
   await capture.start(target.key)
   await capture.trustedInput(capture.current(), target.key, async () => {})
   assert.equal(capture.listSessions().length, 1)

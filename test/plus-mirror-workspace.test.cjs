@@ -198,7 +198,7 @@ test('device selection, partial failure, focus, retry and layout have independen
     { key: 'iphone', name: 'iPhone', platform: 'ios', state: 'ready', transport: 'usb' },
     { key: 'ios:airplay-receiver', name: 'AirPlay', platform: 'ios', transport: 'receiver', state: 'waiting' },
   ]
-  const store = observable({ targets, target: { key: 'h' }, discoveryErrors: [], panel: 'devices', refreshTargets: async () => {} })
+  const store = observable({ targets, toolDevice: { key: 'h' }, discoveryErrors: [], panel: 'devices', refreshTargets: async () => {} })
   let sessions = [], failure = true, layout = 'side-by-side'
   const started = [], focused = [], layouts = []
   const main = {
@@ -257,7 +257,7 @@ test('device selection, partial failure, focus, retry and layout have independen
     }
     await click('[data-action="start-selected"]')
     assert.deepEqual(started, ['a', 'h'])
-    assert.equal(store.target.key, 'h')
+    assert.equal(store.toolDevice.key, 'h')
     checkIdentity('[data-session-row="a"]', 'Mi 10 Ultra', 'Android')
     assert.equal(query('[data-session-row="a"] [data-brand]').getAttribute('aria-label'), 'Xiaomi')
     assert.ok(query('[data-device-row="h"] [role="alert"]'))
@@ -288,4 +288,32 @@ test('device selection, partial failure, focus, retry and layout have independen
     await act(async () => { runInAction(() => { store.targets.push(targets[0]) }); await tick() })
     assert.equal(query('[data-device-row="a"] input').checked, false)
   } finally { await act(async () => root.unmount()); container.remove() }
+})
+
+async function checkpointPlatforms(t, keys) {
+  let columns
+  const { CheckpointResults } = load('src/renderer/main/components/devices/CheckpointResults.tsx', {
+    'common/util': { t: key => key },
+    './CompareScreens': { Results: ({ selected }) => { columns = selected; return null } },
+  })
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  t.after(async () => { await act(async () => root.unmount()) })
+  const frames = keys.map(device => ({ device, shot: { status: 'missed' } }))
+  await act(async () => root.render(React.createElement(CheckpointResults, {
+    result: { runId: 1, index: 1, frames }, targets: [], discard() {},
+  })))
+  await act(async () => container.querySelector('[data-action="flow-compare"]').click())
+  assert.deepEqual(Array.from(columns, column => column.deviceKey), keys)
+  return Array.from(columns, column => column.platform)
+}
+
+test('checkpoint comparisons retain platform labels when the devices leave discovery', async t => {
+  const platforms = await checkpointPlatforms(t, ['android:phone', 'ios:01234567', '192.0.2.1:5555'])
+  assert.deepEqual(platforms, ['android', 'ios', 'harmony'])
+})
+
+test('checkpoint comparisons treat bare android and ios keys as HarmonyOS devices', async t => {
+  const platforms = await checkpointPlatforms(t, ['android', 'ios'])
+  assert.deepEqual(platforms, ['harmony', 'harmony'])
 })

@@ -10,7 +10,7 @@ import { harmonyWebTools } from './adapters/webTools'
 import { createUsbPorts } from './adapters/usbPorts'
 import { createDeviceToolHandlers, harmonyTools } from './adapters/harmonyTools'
 import type { RecordingSource } from './recordingLayout'
-import { automationShell, captureDeviceJpeg, getOverview } from '../lib/hdc'
+import { automationShell, captureDeviceJpeg, getHarmonyOverview } from '../lib/hdc'
 import { bindHdcRoute, getProcesses } from '../lib/hdc/base'
 import { getBundles, getBundleInfos, getTopBundle, startBundle, stopBundle, installBundle, uninstallBundle, cleanBundleData, cleanBundleCache } from '../lib/hdc/bundle'
 import { TapGroup } from './tapGroup'
@@ -127,7 +127,7 @@ export function createAutomationRuntime(instanceId: string, version: string) {
       case 'install': return withInstallationSource(p.path as string,context,file=>installBundle(key,file,context))
       default: throw new AutomationFault('UNSUPPORTED','Unknown application operation')
     }
-  }, overview: getOverview, appsList: getBundles, appsInfo: getBundleInfos, appsTop: getTopBundle, processes: getProcesses }
+  }, overview: getHarmonyOverview, appsList: getBundles, appsInfo: getBundleInfos, appsTop: getTopBundle, processes: getProcesses }
   const tools = createDeviceToolHandlers(dependencies,
     { ...androidTools, ...usbPorts.tools }, { ...iosWorkspace.tools, ...usbPorts.tools }, harmonyWebTools)
   for (const [name, handler] of Object.entries(tools)) {

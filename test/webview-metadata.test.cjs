@@ -37,7 +37,7 @@ const source = transformSync(readFileSync(filename, 'utf8'), {
 // resize hook are presentation adapters so CI needs no src/share checkout.
 async function fixture(t, metadata) {
   const opened = []
-  const store = observable({ target: { key: 'synthetic-target' }, panel: 'webview' })
+  const store = observable({ toolDevice: { key: 'synthetic-target', platform: 'harmony' }, panel: 'webview' })
   const page = {
     id: 'synthetic-page', title: 'Synthetic title', type: 'page',
     url: 'https://example.test/page?x=1&y=2',

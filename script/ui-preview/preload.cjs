@@ -36,7 +36,7 @@ const main = {
   listDeviceFileRecoveries: async () => [],
   getMirrorSessions: async () => [],
   getMirrorLayout: async () => 'independent',
-  getTargets: async () => process.env.UI_EMPTY ? [] : [target], getMainStore: async key => values[key],
+  getHarmonyTargets: async () => process.env.UI_EMPTY ? [] : [target], getMainStore: async key => values[key],
   setMainStore: async (key, value) => { values[key] = value; emit('changeMainStore', key,value) },
   getSettingsStore: async key => settings[key],
   setSettingsStore: async (key,value) => { settings[key]=value; emit('changeSettingsStore',key,value); if(key==='theme') { const resolved=await ipcRenderer.invoke('fixture-theme',value);document.body.classList.toggle('-theme-with-dark-background',resolved==='dark');emit('updateTheme') } },

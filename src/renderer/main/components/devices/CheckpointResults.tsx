@@ -7,6 +7,13 @@ import { t } from 'common/util'
 import { Results, type Column } from './CompareScreens'
 import Style from './AutomationPanel.module.scss'
 
+// A checkpoint may outlive its device. Bare keys and network addresses belong to HDC.
+function checkpointPlatform(key: string): ITarget['platform'] {
+  if (key.startsWith('android:')) return 'android'
+  if (key.startsWith('ios:')) return 'ios'
+  return 'harmony'
+}
+
 export const CheckpointResults = observer(function CheckpointResults({ result, targets, discard }: {
   result: WorkflowCheckpoint
   targets: Pick<ITarget, 'key' | 'name' | 'platform'>[]
@@ -17,8 +24,8 @@ export const CheckpointResults = observer(function CheckpointResults({ result, t
   const frames = result.frames.filter(row => selected.includes(row.device))
   const sessions: Column['session'][] = frames.map(({ device }) => {
     const target = targets.find(item => item.key === device)
-    return { id: device, deviceKey: device, name: target?.name ?? device,
-      platform: target?.platform ?? device.split(':')[0] }
+    const platform = target?.platform ?? checkpointPlatform(device)
+    return { id: device, deviceKey: device, name: target?.name ?? device, platform }
   })
   return <section data-flow="checkpoint-result" className={Style.results}>
     <div className={Style.bar}>

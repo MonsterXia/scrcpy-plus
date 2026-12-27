@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
-import type { DiagnosticStep, ITarget, MirrorSession, MirrorTarget, ScreencastState, ScreencastTarget } from 'common/types'
+import type { DiagnosticStep, HarmonyTarget, ITarget, MirrorSession, MirrorTarget, ScreencastState, ScreencastTarget } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
 import { create, getWin, loadPage, type MirrorWindow } from 'share/main/lib/window'
 import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
@@ -16,7 +16,7 @@ import { fitScreencast, restoreScreencastBounds } from './screencastBounds'
 interface Screencast {
   window: MirrorWindow
   document: WebContents
-  target: MirrorTarget
+  target: MirrorTarget<HarmonyTarget>
   documentGeneration: number
   ready: boolean
   state: ScreencastState | 'stopping'
@@ -154,7 +154,7 @@ export function listSessions(): MirrorSession[] {
   }))
 }
 
-function reload(entry: Screencast, target: ITarget) {
+function reload(entry: Screencast, target: HarmonyTarget) {
   const { mirrorTitle, mirrorHeading } = entry.target
   retireDocument(entry, 'starting')
   entry.target = { ...target, mirrorTitle, mirrorHeading }
@@ -247,7 +247,7 @@ function focus({ window, observer }: Screencast) {
   else window.focus()
 }
 
-export function showWin(target: ITarget, gui = true) {
+export function showWin(target: HarmonyTarget, gui = true) {
   const current = devices.get(target.key)
   if (current) {
     if (!gui) return

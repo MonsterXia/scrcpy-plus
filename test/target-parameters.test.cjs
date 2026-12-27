@@ -147,9 +147,9 @@ async function fixture(t) {
   imports['./hdc/base'].invalidateHdcTarget = () => {}
   imports['./hdc/hilog'].invalidateHilog = () => {}
   await loadSource('src/main/lib/hdc.ts', imports).init()
-  const getTargets = handlers.get('getTargets')
+  const getHarmonyTargets = handlers.get('getHarmonyTargets')
   const events = new Map()
-  const main = { getDevices: async () => ({ targets: await getTargets(), errors: [] }), getMainStore: async () => null,
+  const main = { getDevices: async () => ({ targets: (await getHarmonyTargets()).map(row => ({ ...row, platform: 'harmony' })), errors: [] }), getMainStore: async () => null,
     on: (name, handler) => events.set(name, handler) }
   const store = loadSource('src/renderer/main/store/index.ts', {
     '../../lib/util': { setMainStore() {} },
@@ -170,7 +170,7 @@ async function fixture(t) {
     const notifications = []
     return require('./helpers/target-picker.cjs')((file, imports) => loadSource(file, imports, { main }), store, notifications)
   }
-  return { state, logs, getTargets, store, toolbar, events, server }
+  return { state, logs, getHarmonyTargets, store, toolbar, events, server }
 }
 
 test('fixture cleanup closes a peer whose accept event arrives after teardown starts', { timeout: 3000 }, async (t) => {
@@ -211,12 +211,12 @@ test('fixture cleanup closes a peer whose accept event arrives after teardown st
   assert.equal(f.state.requests.length, requestCount)
 })
 
-test('network keys survive real hdckit, getTargets, selection and toolbar options', { timeout: 5000 }, async (t) => {
+test('network keys survive real hdckit, getHarmonyTargets, selection and toolbar options', { timeout: 5000 }, async (t) => {
   const { state, store, toolbar } = await fixture(t)
   state.keys = [KEY, OTHER]
   await store.refreshTargets()
   store.selectOverviewTarget(OTHER)
-  assert.equal(store.target.key, OTHER)
+  assert.equal(store.toolDevice.key, OTHER)
   assert.deepEqual(Array.from(store.targets, (target) => target.key), [KEY, OTHER])
   assert.equal(toolbar().select.value, OTHER)
   assert.deepEqual(toolbar().select.options, [['Synthetic network target · 1', KEY], ['Synthetic network target · 2', OTHER]])
@@ -227,11 +227,11 @@ test('empty network list clears selection; a new port can be selected after reco
   const { state, store, toolbar, events } = await fixture(t)
   state.keys = []
   await events.get('changeTarget')()
-  assert.equal(store.target, null)
+  assert.equal(store.toolDevice, null)
   assert.equal(toolbar().select.disabled, true)
   state.keys = [OTHER]
   await store.refreshTargets()
-  assert.equal(store.target.key, OTHER)
+  assert.equal(store.toolDevice.key, OTHER)
   assert.equal(toolbar().select.disabled, false)
 })
 
@@ -239,11 +239,11 @@ test('host handshake failure is diagnosed and manual refresh recovers', { timeou
   const { state, logs, store } = await fixture(t)
   state.badHello = true
   await store.refreshTargets()
-  assert.equal(store.target, null)
+  assert.equal(store.toolDevice, null)
   assert.ok(logs.some(({ level, args }) => level === 'error' && args[0] === 'Failed to list HDC targets'))
   state.badHello = false
   await store.refreshTargets()
-  assert.equal(store.target.key, KEY)
+  assert.equal(store.toolDevice.key, KEY)
 })
 
 test('parameter error text cannot create a selectable target and recovery works', { timeout: 5000 }, async (t) => {
@@ -251,10 +251,10 @@ test('parameter error text cannot create a selectable target and recovery works'
   state.parameters.set(KEY, '[Fail]Failed to communicate with daemon.\n')
   await store.refreshTargets()
   assert.equal(store.targets.length, 0)
-  assert.equal(store.target, null)
+  assert.equal(store.toolDevice, null)
   state.parameters.delete(KEY)
   await store.refreshTargets()
-  assert.equal(store.target.key, KEY)
+  assert.equal(store.toolDevice.key, KEY)
 })
 
 test('parameter failure is isolated from a healthy peer', { timeout: 5000 }, async (t) => {

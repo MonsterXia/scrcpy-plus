@@ -117,7 +117,7 @@ test('Harmony cancels a queued refresh on window close and isolates a second act
   await h.start()
   const first = h.current()
   h.addDriver('second')
-  h.show({ key: 'second', name: 'Second', ohosVersion: '', sdkVersion: '' })
+  h.show({ key: 'second', name: 'Second', platform: 'harmony', ohosVersion: '', sdkVersion: '' })
   await h.start('second')
   first.close()
   ready.resolve()
@@ -751,7 +751,7 @@ test('an unsettled stop blocks only its device and cannot be bypassed by a new o
   const starting = h.startSession(replacement).then(() => {
     settled = true
   })
-  h.show({ key: 'second-target', name: 'Second', ohosVersion: '', sdkVersion: '' })
+  h.show({ key: 'second-target', name: 'Second', platform: 'harmony', ohosVersion: '', sdkVersion: '' })
   const other = await h.create('second-target')
   await h.startSession(other)
   await flush()

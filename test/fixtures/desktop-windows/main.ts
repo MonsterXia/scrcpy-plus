@@ -32,7 +32,7 @@ async function check() {
   await evaluate(`window.changes = []; main.on('changeMainStore', (key, value) => changes.push([key,value]));
     main.on('changeSettingsStore', (key, value) => changes.push([key,value])); void 0`)
   for (let i = 0; i < 2; i++) {
-    screencast.showWin({ key: 'window-fixture', name: 'Fixture', ohosVersion: '', sdkVersion: '' })
+    screencast.showWin({ key: 'window-fixture', name: 'Fixture', platform: 'harmony' as const, ohosVersion: '', sdkVersion: '' })
     const [mirror] = screencast.getWindows()
     await until(() => mirror.isVisible())
     mirror.focus()

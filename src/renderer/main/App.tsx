@@ -83,7 +83,7 @@ const IosTool = observer(function IosTool({ device, page }: { device: ITarget; p
 })
 
 const DeviceArea = observer(function DeviceArea({ revision }: { revision: number }) {
-  const { panel, ready, overviewTarget, target } = store
+  const { panel, ready, overviewTarget, toolDevice } = store
   if (!ready) {
     return panel === 'overview' || panel === 'settings' ? null : <PanelLoading />
   }
@@ -107,7 +107,7 @@ const DeviceArea = observer(function DeviceArea({ revision }: { revision: number
   }
 
   return (
-    <div key={JSON.stringify([target?.key, target?.connectionGeneration])}>
+    <div key={JSON.stringify([toolDevice?.key, toolDevice?.connectionGeneration])}>
       {Object.entries(desktopTools).map(([id, Tool]) => (
         <Panel key={id === 'application' || id === 'files' ? id + revision : id} id={id} active={panel === id}>
           <Tool />
@@ -118,18 +118,18 @@ const DeviceArea = observer(function DeviceArea({ revision }: { revision: number
 })
 
 export default observer(function App() {
-  const { panel, ready, target } = store
+  const { panel, ready, toolDevice } = store
   const [primary, setPrimary] = useState<{ key: string }>()
   useEffect(() => main.on('chooseTapPrimary', (key: string) => {
     store.selectPanel('devices')
     setPrimary({ key })
   }), [])
   // The visible Android Applications panel owns window drops for its catalog user.
-  usePackageDrop(target, {
-    enabled: !ready || panel !== 'application' || target?.platform !== 'android',
+  usePackageDrop(toolDevice, {
+    enabled: !ready || panel !== 'application' || toolDevice?.platform !== 'android',
     blockInstall: panel === 'files',
   })
-  const revision = useAndroidTools(ready && isToolPage(panel) && target?.platform === 'android' ? target.key : undefined)
+  const revision = useAndroidTools(ready && isToolPage(panel) && toolDevice?.platform === 'android' ? toolDevice.key : undefined)
 
   return (
     <Workspace onOpenSettings={openSettings} feedback={<><DeviceFileRecoveryNotices /><ClosedRecordingResults /></>}>

@@ -215,8 +215,8 @@ test('an unavailable APK user prevents opening the chooser or installing', async
 async function androidWorkspace(t, withFiles = false) {
   const target = { key: 'android:a', platform: 'android', connectionGeneration: 1 }
   const store = observable({
-    get targets() { return [this.target] },
-    target, overviewTarget: target, ready: true, panel: 'application', application: { sysBundle: false },
+    get targets() { return [this.toolDevice] },
+    toolDevice: target, overviewTarget: target, ready: true, panel: 'application', application: { sysBundle: false },
     selectPanel(id) { this.panel = id },
   })
   const lists = [], reads = [], attempts = [], sent = [], notices = []
@@ -273,12 +273,12 @@ async function androidWorkspace(t, withFiles = false) {
     host, attempts, sent, reads, notices, fileCalls,
     replace: () => { workspaceGeneration++ },
     switchUser: id => { user = id },
-    catalog: (index, androidUserId, names = [], connectionGeneration = store.target.connectionGeneration) => act(async () => {
+    catalog: (index, androidUserId, names = [], connectionGeneration = store.toolDevice.connectionGeneration) => act(async () => {
       lists[index].resolve({ names, scope: { platform: 'android', androidUserId, connectionGeneration } })
     }),
     go: panel => act(async () => host.querySelector('[data-navigation="' + panel + '"]').click()),
     select: (key, connectionGeneration) => act(async () => runInAction(() => {
-      store.target = store.overviewTarget = { ...target, key, connectionGeneration }
+      store.toolDevice = store.overviewTarget = { ...target, key, connectionGeneration }
     })),
     drop: (selector = 'main > header') => act(async () => {
       const event = new window.Event('drop', { bubbles: true, cancelable: true })

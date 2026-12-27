@@ -25,7 +25,7 @@ vm.runInContext(buildSync({
   external: ['react', 'react/jsx-runtime'],
 }).outputFiles[0].text, widgetContext)
 const widgets = widgetContext.Widgets
-const target = key => ({ key, ohosVersion: '6.0', sdkVersion: '20' })
+const target = key => ({ key, platform: 'harmony', ohosVersion: '6.0', sdkVersion: '20' })
 const details = name => ({
   name, brand: `${name}-brand`, model: `${name}-model`, serialNum: `${name}-serial`,
   kernelVersion: `${name}-kernel`, processor: `${name}-processor`, abi: 'arm64',
@@ -36,7 +36,7 @@ const details = name => ({
 // IPC/notifications and unrelated modals are controlled. ToolbarIcon's thin
 // presentation adapter keeps this runnable in CI without src/share.
 async function fixture(t, { strict = false } = {}) {
-  const store = observable({ panel: 'overview', overviewTarget: target('synthetic-a'), target: target('other-workspace-device') })
+  const store = observable({ panel: 'overview', overviewTarget: target('synthetic-a'), toolDevice: target('other-workspace-device') })
   const panelClipboard = load('src/renderer/main/lib/util.ts')
   const requests = [], notifications = []
   const toolVisibility = []

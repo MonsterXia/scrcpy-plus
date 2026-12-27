@@ -30,8 +30,8 @@ export function useProcessSnapshot(device: string | undefined, generation: numbe
     let installed: Set<string> | undefined
     let packageExpiry = 0
     let packageRevision = 0
-    const current = () => attached && store.target?.key === device &&
-      store.target.connectionGeneration === generation && store.panel === 'process'
+    const current = () => attached && store.toolDevice?.key === device &&
+      store.toolDevice.connectionGeneration === generation && store.panel === 'process'
     const expectedScope = { connectionGeneration: generation }
     async function read(manual = false) {
       if (inFlight || !current()) return

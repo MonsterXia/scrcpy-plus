@@ -61,9 +61,9 @@ const named = bindNamed({
   listDeviceFileRecoveries: invoke<() => Promise<DeviceFileRecovery[]>>,
   dismissDeviceFileRecovery: invoke<(id: string) => Promise<void>>,
   cancelDeviceFiles: invoke<(id: string) => Promise<void>>,
-  getTargets: invoke<Desktop.IpcGetTargets>,
+  getHarmonyTargets: invoke<Desktop.IpcGetHarmonyTargets>,
   getDeviceOverview: invoke<Desktop.IpcGetDeviceOverview>,
-  getOverview: invoke<Desktop.IpcGetOverview>,
+  getHarmonyOverview: invoke<Desktop.IpcGetHarmonyOverview>,
   iosSetup: invoke<IpcIosSetup>,
   openHdcCli: invoke<Command>,
   getHarmonyWebviewBundle: invoke<Desktop.IpcGetHarmonyWebviewBundle>,
@@ -131,6 +131,11 @@ export default {
   ...shared,
   ...deviceTools,
   ...named,
+  // Earlier desktop probes called these HDC-only methods by their unqualified names.
+  /** @deprecated Use getHarmonyTargets for HDC or getDevices for the combined list. */
+  getTargets: named.getHarmonyTargets,
+  /** @deprecated Use getHarmonyOverview for HDC or getDeviceOverview for a discovered device. */
+  getOverview: named.getHarmonyOverview,
   runIosWorkspace: invoke<RunIosWorkspace>('ios:workspace'),
   cancelIosWorkspace: invoke<(id: string) => Promise<void>>('ios:cancelWorkspace'),
   iosWdaSnapshot: invoke<IpcIosWdaSnapshot>('ios:wdaSnapshot'),

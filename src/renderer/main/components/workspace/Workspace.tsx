@@ -86,15 +86,15 @@ export default observer(function Workspace({
   feedback,
   onOpenSettings,
 }: PropsWithChildren<{ feedback?: ReactNode; onOpenSettings: () => void }>) {
-  const { theme, panel, overviewTarget, target, ready } = store
+  const { theme, panel, overviewTarget, toolDevice, ready } = store
   useMainFeedback(theme)
 
   const ios = overviewTarget?.platform === 'ios' ? overviewTarget : null
   const needsTrust = ios !== null && !hasIosTools(ios)
-  const mirrorDevice = needsTrust ? null : ios ?? target
+  const mirrorDevice = needsTrust ? null : ios ?? toolDevice
   const visiblePage = ios && panel === 'files' ? 'shell' : panel
   const group = navigationGroups.find(({ pages }) => pages.some((page) => page === visiblePage))
-  const label = (page: WorkspacePage) => pageLabel(page, !!ios, target?.platform === 'android')
+  const label = (page: WorkspacePage) => pageLabel(page, !!ios, toolDevice?.platform === 'android')
 
   return (
     <div className={Style.workspace} data-theme={theme} data-workspace>
