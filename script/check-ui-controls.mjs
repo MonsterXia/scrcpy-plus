@@ -48,6 +48,8 @@ const electron = createRequire(import.meta.url)('electron')
 const app = await _electron.launch({ executablePath: electron, args: [path.join(out, 'main.cjs')], env })
 try {
   const page = await app.firstWindow()
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
   page.setDefaultTimeout(8000)
   await page.waitForFunction(() => window.controls)
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN')
@@ -68,7 +70,7 @@ try {
     await page.keyboard.press('Tab')
     assert.equal(await page.evaluate(() => document.activeElement.title), labels.power)
     await page.keyboard.press('Space')
-    assert.deepEqual(await page.evaluate(() => window.controls.inputs.at(-1)), ['fixture', 18])
+    assert.deepEqual(await page.evaluate(() => window.controls.inputs.at(-1)), ['screencastKey', 18])
     assert.equal(await panel.locator('.ui-toolbar-item-separator').count(), 3)
     assert.equal(await panel.locator('.ui-toolbar-item-space').count(), 1)
     assert.equal(await panel.locator('.ui-toolbar').evaluate(el => getComputedStyle(el).display), 'flex')
@@ -80,15 +82,27 @@ try {
       await page.evaluate(p => window.controls.render(false, '', p), platform)
       const id = platform + '-mirror-tools'
       const nativeToggle = page.locator('[aria-controls="' + id + '"]')
+      const nativePanel = page.locator('#' + id)
       await nativeToggle.focus()
       await page.keyboard.press('Enter')
       await page.keyboard.press('Tab')
       assert.equal(await page.evaluate(() => document.activeElement.title), platform === 'ios' ? labels.plusIosHome : labels.back)
       await page.keyboard.press('Space')
       assert.deepEqual(await page.evaluate(() => window.controls.inputs.at(-1)), platform === 'ios' ? ['ios', 'home'] : ['android', 4])
-      assert.equal(await page.locator('#' + id + ' .ui-toolbar-item-space').count(), platform === 'ios' ? 1 : 0)
+      assert.equal(await nativePanel.locator('.ui-toolbar-item-space').count(), 1)
+      if (platform === 'android') {
+        assert.ok(await nativePanel.getByRole('button', { name: labels.androidSoundEnable, exact: true }).isEnabled())
+        assert.equal(await nativePanel.getByRole('combobox', { name: labels.androidQuality }).inputValue(), 'default')
+      }
+      const record = nativePanel.getByRole('button', { name: labels.reportStart, exact: true })
+      await record.press('Space')
+      await page.getByText(labels.reportRecording, { exact: true }).waitFor()
+      assert.equal(await nativePanel.getByRole('button', { name: labels.reportStop, exact: true }).getAttribute('aria-pressed'), 'true')
+      await page.evaluate(() => window.controls.stopReport())
+      assert.equal(await record.getAttribute('aria-pressed'), 'false')
       await page.keyboard.press('Escape')
       assert.ok(await nativeToggle.evaluate(el => el === document.activeElement))
+      assert.equal(await nativePanel.getAttribute('inert'), '')
     }
     await page.evaluate(() => window.controls.render(false))
 
@@ -149,6 +163,7 @@ try {
   assert.equal(await page.evaluate(() => window.controls.closes()), 4)
   await page.evaluate(() => window.controls.unmount())
   assert.equal(await page.locator('.ui-toolbar, [aria-controls="screencast-tools"]').count(), 0)
+  assert.deepEqual(errors, [])
   console.log(await app.evaluate(() => process.versions.electron), 'Electron, all four cases passed')
 } finally {
   await app.close()
