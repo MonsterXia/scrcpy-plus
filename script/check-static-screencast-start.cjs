@@ -8,6 +8,7 @@ const { spawn, execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const { createHash } = require('node:crypto')
 const { setTimeout: delay } = require('node:timers/promises')
+const { selectScreencastTarget } = require('./lib/harmony-target-probe.cjs')
 const root = path.resolve(__dirname, '..')
 const orphanCrash = process.argv.includes('--orphan-crash')
 const orphanRecover = process.argv.includes('--orphan-recover')
@@ -119,14 +120,14 @@ async function launch(executablePath, args, env) {
     },
   }
 }
-async function renderer(fn, cast = false) {
-  return app.evaluate(({ BrowserWindow }, { source, cast }) => {
+async function renderer(fn, cast = false, ...args) {
+  return app.evaluate(({ BrowserWindow }, { source, cast, args }) => {
     const contents = BrowserWindow.getAllWindows().map(win => win.mirrorView?.webContents ?? win.webContents).find(page => {
       const url = page.getURL()
       return cast ? url.includes('page=screencast') : url.includes('index.html') && !url.includes('page=')
     })
-    return contents?.executeJavaScript(`(${source})()`)
-  }, { source: fn.toString(), cast })
+    return contents?.executeJavaScript(`(${source})(...${JSON.stringify(args)})`)
+  }, { source: fn.toString(), cast, args })
 }
 async function waitFor(check, timeout = 60000) {
   const until = Date.now() + timeout
@@ -158,7 +159,7 @@ async function verifyActiveCrossHostProtection() {
   report.crossHostRecovery.activeNativeProcessPreserved = true
 }
 async function run() {
-  const env = { ...process.env }
+  const env = { ...process.env, SCRCPY_PLUS_PROFILE: profile }
   delete env.ELECTRON_RUN_AS_NODE
   if (crossHostRecover) report.crossHostRecovery = { initialLocalRecords: 0 }
   app = await launch(installed || require('electron'),
@@ -176,11 +177,7 @@ async function run() {
   app.process().stderr?.on('data', observe)
   if (!installed) report.mainAssetSha256 = createHash('sha256').update(fs.readFileSync(path.join(root, 'dist/main/index.js'))).digest('hex')
   await waitFor(() => renderer(() => Boolean(document.querySelector('#app [data-panel="overview"], #app .panel-with-toolbar'))))
-  await renderer(async () => {
-    const targets = await window.main.getHarmonyTargets()
-    if (targets.length !== 1) throw new Error('Exactly one authorized device required')
-    await window.main.setMainStore('target', targets[0])
-  })
+  await renderer(selectScreencastTarget, false, Boolean(installed))
   if (controlledMotion) await app.evaluate(({ ipcMain }) => {
     const original = ipcMain._invokeHandlers.get('startCaptureScreen')
     if (!original) throw new Error('Capture handler unavailable')

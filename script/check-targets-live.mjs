@@ -7,8 +7,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
 import { _electron as electron } from 'playwright-core'
+import { openDevicePicker, readSelection, waitForSelection, isReady, assertConnected } from './lib/harmony-target-probe.cjs'
 
 assert.ok(process.argv[2], 'Pass an evidence directory')
 const outputDir = path.resolve(process.argv[2])
@@ -25,19 +25,10 @@ const report = { startedAt: new Date().toISOString(), platform: process.platform
 let application
 let output = ''
 let snapshot
-async function waitFor(check, timeout = 20_000) {
-  const deadline = Date.now() + timeout
-  do {
-    // IPC predicates are asynchronous. Await the result before deciding to retry.
-    if (await check()) return
-    await delay(250)
-  } while (Date.now() < deadline)
-  throw new Error('Timed out waiting for the requested device connection state')
-}
 try {
   application = await electron.launch({ executablePath: require('electron'),
     args: [path.resolve('dist'), `--user-data-dir=${profile}`, '--enable-logging'],
-    chromiumSandbox: true, timeout: 30_000 })
+    env: { ...process.env, SCRCPY_PLUS_PROFILE: profile }, chromiumSandbox: true, timeout: 30_000 })
   const child = application.process()
   const append = (chunk) => { output = (output + chunk.toString()).slice(-64_000) }
   child.stdout?.on('data', append)
@@ -52,27 +43,19 @@ try {
     window.targetChangeCount = 0
     main.on('changeTarget', () => window.targetChangeCount++)
   })
+  const { picker } = await openDevicePicker(page)
   snapshot = async (phase) => {
-    const state = await page.evaluate(async () => {
-      const select = document.querySelector('#app select')
-      return { ipcTargets: await main.getHarmonyTargets(), rendererTargets: await main.getMemStore('targets'),
-        selected: await main.getMainStore('target'), events: window.targetChangeCount,
-        select: { disabled: select.disabled,
-          nativeDisabled: select.disabled, value: select.value,
-          labels: [...select.options].map((option) => option.text) } }
-    })
+    const state = await picker.evaluate(readSelection)
+    state.ipcTargets = await page.evaluate(() => main.getHarmonyTargets())
     report.states.push({ phase, at: new Date().toISOString(), ...state })
     return state
   }
   console.log('WAITING: connect and authorize a Harmony device')
-  await waitFor(() => page.evaluate(async () => (await main.getMemStore('targets'))?.length > 0),
-    report.reconnect ? 240_000 : 20_000)
+  await waitForSelection(picker, isReady, report.reconnect ? 240_000 : 20_000)
   const initial = await snapshot('connected')
   keys.push(...initial.ipcTargets.map((target) => target.key))
   assert.ok(keys.length > 0, 'Connect and authorize a Harmony device first')
-  assert.deepEqual(initial.rendererTargets, initial.ipcTargets)
-  assert.equal(initial.select.value, initial.selected.key)
-  assert.equal(initial.select.disabled, false)
+  assertConnected(initial)
   const hdc = await page.evaluate(() => main.resolveResources(
     navigator.platform.startsWith('Win') ? 'hdc/hdc.exe' : 'hdc/hdc'))
   const param = (name) => execFileSync(hdc, ['-t', keys[0], 'shell', 'param', 'get', name],
@@ -86,26 +69,22 @@ try {
   console.log('Connected device verified:', redact(JSON.stringify(initial)))
   if (report.reconnect) {
     assert.equal(keys.length, 1, 'Disconnect/reconnect check expects one device')
+    assert.equal(initial.select.deviceCount, 1, 'Disconnect other selectable devices before checking reconnect')
     console.log('READY: unplug USB and leave it disconnected until DISCONNECTED is printed')
-    await waitFor(() => page.evaluate(async () => {
-      const targets = await main.getMemStore('targets')
-      return Array.isArray(targets) && targets.length === 0 &&
-        (await main.getMainStore('target')) === null &&
-        document.querySelector('#workspace-device').disabled
-    }), 240_000)
+    // A periodic discovery can update the picker before the tracker notifies the window.
+    await waitForSelection(picker, ({ rendererTargets, selected, overview, select, events }) =>
+      events > initial.events && rendererTargets.length === 0 && selected === null &&
+      overview === null && select.disabled, 240_000)
     const disconnected = await snapshot('disconnected')
     assert.deepEqual(disconnected.ipcTargets, [])
+    assert.deepEqual(disconnected.rendererTargets, [])
+    assert.equal(disconnected.select.deviceCount, 0)
+    assert.equal(disconnected.select.value, '')
     assert.ok(disconnected.events > initial.events)
     console.log('DISCONNECTED verified: reconnect USB now')
-    await waitFor(() => page.evaluate(async (key) => {
-      const targets = await main.getMemStore('targets')
-      return targets?.some((target) => target.key === key) &&
-        (await main.getMainStore('target'))?.key === key && document.querySelector('#app select').value === key
-    }, keys[0]), 240_000)
+    await waitForSelection(picker, state => state.events > disconnected.events && isReady(state, keys[0]), 240_000)
     const reconnected = await snapshot('reconnected')
-    assert.deepEqual(reconnected.ipcTargets, initial.ipcTargets)
-    assert.deepEqual(reconnected.rendererTargets, initial.rendererTargets)
-    assert.equal(reconnected.select.disabled, false)
+    assertConnected(reconnected, initial)
     assert.ok(reconnected.events > disconnected.events)
   }
   assert.deepEqual((await page.pageErrors()).map((error) => error.message), [])
