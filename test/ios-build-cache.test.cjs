@@ -24,7 +24,8 @@ function writeAppleInputs(write) {
 }
 
 function fixture(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ios-build-cache-'))
+  // Match the canonical project path used by Node's module loader on macOS.
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ios-build-cache-')))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const write = (file, value) => {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
@@ -106,7 +107,7 @@ test('WDA patch upgrades use a new source cache and preserve legacy or edited so
 })
 
 const usbInputs = [
-  'script/build-ios-usb-stream.mjs', 'script/ios-usb-stream-notices.mjs',
+  'script/build-ios-usb-stream.mjs', 'script/lib/ios-cargo.mjs', 'script/ios-usb-stream-notices.mjs',
   'native/ios-usb-stream/Cargo.toml', 'native/ios-usb-stream/Cargo.lock', 'native/ios-usb-stream/ios_usb_stream.h',
   'native/ios-usb-stream/src/lib.rs', 'native/ios-usb-stream/src/ffi.rs', 'native/ios-usb-stream/src/frames.rs',
 ]
@@ -125,6 +126,11 @@ function writeUsbInputs(root, write) {
   write('native/ios-device/usb_stream.py', 'fixture')
   for (const file of usbInputs) write(file, fs.readFileSync(file))
   fs.cpSync('vendor/ios-usb-stream', path.join(root, 'vendor/ios-usb-stream'), { recursive: true })
+}
+
+function cargoReport(...messages) {
+  return [...messages, { reason: 'build-finished', success: true }]
+    .map(message => JSON.stringify(message)).join('\r\n') + '\r\n'
 }
 
 test('provisioning refreshes an existing default unsigned app before packaging it', t => {
@@ -152,7 +158,8 @@ test('provisioning refreshes an existing default unsigned app before packaging i
   `)
   write('preload.cjs', `const cp = require('node:child_process'); const real = cp.spawnSync;
     cp.spawnSync = (file, args, options) => file === 'cargo' ? {status: 23} : real(file, args, options);
-    require('node:module').syncBuiltinESMExports(); Object.defineProperty(process, 'platform', {value:'darwin'});`)
+    require('node:module').syncBuiltinESMExports(); Object.defineProperty(process, 'platform', {value:'darwin'});
+    Object.defineProperty(process, 'arch', {value:'arm64'});`)
   const env = { ...process.env, IOS_PYTHON: process.execPath }
   delete env.IOS_WDA_APP; delete env.IOS_WDA_IPA; delete env.IOS_SIGN_RELEASE_DIR
   const result = spawnSync(process.execPath, ['--require', './preload.cjs', 'script/build-ios-provisioning.mjs'], { cwd: root, env, encoding: 'utf8' })
@@ -180,16 +187,10 @@ function mockProvisioningTools(windows) {
     const manifest = args[args.indexOf('--manifest-path') + 1]
     assert.equal(manifest, 'native/ios-usb-stream/Cargo.toml')
     console.log('USB cargo', args[0], target)
-    if (args[0] === 'tree') {
-      const pins = JSON.parse(fs.readFileSync('vendor/ios-usb-stream/manifest.json'))
-      const rows = Object.entries(pins).map(([name, pin]) => name + ' v' + pin.version + '|' + pin.license + '|' + pin.repository)
-      return ['scrcpy-plus-ios-usb-stream v0.1.0 (' + options.cwd + ')|MIT|', ...rows].join('\n')
-    }
-    assert.equal(args[0], 'build')
-    assert.ok(args.includes('--release'))
-    library = path.join(options.env.CARGO_TARGET_DIR, target, 'release', filename)
-    return JSON.stringify({ reason: 'compiler-artifact', manifest_path: path.join(options.cwd, manifest),
-      target: { name: 'ios_usb_stream', crate_types: ['cdylib'] }, filenames: [library] })
+    assert.equal(args[0], 'tree')
+    const pins = JSON.parse(fs.readFileSync('vendor/ios-usb-stream/manifest.json'))
+    const rows = Object.entries(pins).map(([name, pin]) => name + ' v' + pin.version + '|' + pin.license + '|' + pin.repository)
+    return ['scrcpy-plus-ios-usb-stream v0.1.0 (' + options.cwd + ')|MIT|', ...rows].join('\n')
   }
   cp.spawnSync = (file, args, options) => {
     if (args[0] === 'native/ios-device/validate_ipa.py') {
@@ -201,6 +202,27 @@ function mockProvisioningTools(windows) {
       assert.deepEqual(args, ['rev-parse', '--verify', 'HEAD'])
       const head = process.env.FIXTURE_GIT_HEAD
       return { status: head ? 0 : 128, stdout: (head || '') + '\r\n' }
+    }
+    if (file === 'cargo' && args[0] === 'build') {
+      const target = args[args.indexOf('--target') + 1]
+      const manifest = args[args.indexOf('--manifest-path') + 1]
+      assert.equal(target, windows ? 'x86_64-pc-windows-msvc' : 'aarch64-apple-darwin')
+      for (const flag of ['--locked', '--release', '--message-format=json-render-diagnostics']) assert.ok(args.includes(flag))
+      const usb = args.includes('--lib')
+      if (usb) {
+        assert.equal(manifest, 'native/ios-usb-stream/Cargo.toml')
+        const flags = options.env.CARGO_ENCODED_RUSTFLAGS.split('\x1f')
+        assert.ok(flags.includes('-Cprefer-dynamic=no'))
+        assert.ok(flags.includes(windows ? '-Ctarget-feature=+crt-static' : '-Clink-arg=-Wl,-install_name,@rpath/' + filename))
+        library = path.join(options.env.CARGO_TARGET_DIR, target, 'release', filename)
+      } else {
+        assert.equal(manifest, 'native/ios-sign/Cargo.toml')
+        assert.equal(args[args.indexOf('--bin') + 1], 'scrcpy-plus-ios-sign')
+        assert.equal(options.env.CARGO_ENCODED_RUSTFLAGS, process.env.CARGO_ENCODED_RUSTFLAGS)
+      }
+      console.log(usb ? 'USB cargo build' : 'cargo invoked build', target)
+      const stdout = fs.readFileSync(usb ? 'cdylib.jsonl' : 'bin.jsonl', 'utf8')
+      return { status: 0, stdout }
     }
     if (file === 'cargo') console.log('cargo invoked', args[0])
     if (args[1] === 'PyInstaller') {
@@ -234,7 +256,24 @@ function provisioningBuild(t, windows = process.platform === 'win32') {
   const filename = windows ? 'ios_usb_stream.dll' : 'libios_usb_stream.dylib'
   const library = `cargo output/${target}/release/${filename}`
   write(library, 'stream library')
-  write('native/ios-sign/target/release/scrcpy-plus-ios-sign' + (windows ? '.exe' : ''), 'signer')
+  const signerName = 'scrcpy-plus-ios-sign' + (windows ? '.exe' : '')
+  const executable = `cargo output/${target}/release/${signerName}`
+  write(executable, 'current signer')
+  write('native/ios-sign/target/release/' + signerName, 'obsolete signer')
+  const artifacts = {}
+  for (const [kind, name, crate, file] of [
+    ['bin', 'scrcpy-plus-ios-sign', 'ios-sign', executable],
+    ['cdylib', 'ios_usb_stream', 'ios-usb-stream', library],
+  ]) {
+    const absolute = path.join(root, file)
+    const artifact = {
+      reason: 'compiler-artifact', manifest_path: path.join(root, 'native', crate, 'Cargo.toml'),
+      target: { name, kind: [kind], crate_types: [kind] }, fresh: true,
+      filenames: [absolute + '.pdb', absolute], executable: kind === 'bin' ? absolute : null,
+    }
+    artifacts[kind] = artifact
+    write(kind + '.jsonl', cargoReport({ ...artifact, manifest_path: path.join(root, 'dependency/Cargo.toml') }, artifact))
+  }
   write('build/ios-provisioning/venv/' + (windows ? 'Scripts/python.exe' : 'bin/python'), 'python')
   const frozen = 'build/ios-provisioning/frozen/ios-device'
   write(frozen + (windows ? '/ios-device.exe' : '/ios-device'), 'helper')
@@ -247,7 +286,92 @@ function provisioningBuild(t, windows = process.platform === 'win32') {
   const env = { ...process.env, FIXTURE_GIT_HEAD: fixtureHead, IOS_WDA_IPA: path.join(root, 'input.ipa'), CARGO_TARGET_DIR: path.join(root, 'cargo output') }
   delete env.IOS_SIGN_RELEASE_DIR
   const build = (extraEnv = {}) => spawnSync(process.execPath, ['--require', './preload.cjs', 'script/build-ios-provisioning.mjs'], { cwd: root, env: { ...env, ...extraEnv }, encoding: 'utf8' })
-  return { root, write, signer, frozen, build, library, target, filename, output: path.join(root, 'resources/ios-provisioning') }
+  return { root, write, signer, frozen, build, library, target, filename, artifacts, output: path.join(root, 'resources/ios-provisioning') }
+}
+
+for (const windows of [true, false]) {
+  test(`provisioning stages the ${windows ? 'Windows' : 'macOS'} signer reported by Cargo with a custom target directory`, t => {
+    const { build, output } = provisioningBuild(t, windows)
+    const name = windows ? 'ios-sign.exe' : 'ios-sign'
+    const result = build()
+    assert.equal(result.status, 0, result.stderr)
+    const cached = build()
+    assert.equal(cached.status, 0, cached.stderr)
+    assert.match(cached.stdout, /already current/)
+    assert.doesNotMatch(cached.stdout, /cargo/)
+    assert.equal(fs.readFileSync(path.join(output, name), 'utf8'), 'current signer')
+    const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json')))
+    assert.equal(manifest.files.find(entry => entry.file === name)?.sha256, hash('current signer'))
+  })
+}
+
+test('provisioning keeps the reported signer bytes when a later tool reuses the output path', t => {
+  const { root, write, build, artifacts, output } = provisioningBuild(t)
+  const { bin } = artifacts
+  const custom = 'configured output/' + path.basename(bin.executable)
+  const executable = path.join(root, custom)
+  write(custom, 'configured signer')
+  write('bin.jsonl', cargoReport({ ...bin, executable, filenames: [executable], fresh: false }))
+  fs.appendFileSync(path.join(root, 'preload.cjs'), `
+    const cp = require('node:child_process')
+    const spawn = cp.spawnSync
+    cp.spawnSync = (file, args, options) => {
+      if (file === 'cargo' && args[0] === 'metadata') require('node:fs').writeFileSync(${JSON.stringify(custom)}, 'later build')
+      return spawn(file, args, options)
+    }
+    require('node:module').syncBuiltinESMExports()`)
+  const result = build()
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(fs.readFileSync(executable, 'utf8'), 'later build')
+  const name = process.platform === 'win32' ? 'ios-sign.exe' : 'ios-sign'
+  assert.equal(fs.readFileSync(path.join(output, name), 'utf8'), 'configured signer')
+})
+
+for (const kind of ['bin', 'cdylib']) {
+  test(`provisioning rejects unverified Cargo ${kind} output and retains the complete previous build`, t => {
+    const { root, write, build, artifacts, output } = provisioningBuild(t)
+    const initial = build()
+    assert.equal(initial.status, 0, initial.stderr)
+    const manifest = path.join(output, 'manifest.json')
+    const previous = fs.readFileSync(manifest)
+    write('input.ipa', 'updated Runner')
+    const record = artifacts[kind]
+    const file = record.filenames.at(-1)
+    const relative = path.relative(root, file)
+    const invalid = (report, error = /Cargo artifact/) => {
+      write(kind + '.jsonl', report)
+      assertNoticeFailure(build(), error)
+      assert.deepEqual(fs.readFileSync(manifest), previous)
+    }
+    invalid(cargoReport())
+    invalid(cargoReport(record, record))
+    invalid(JSON.stringify(record))
+    invalid(cargoReport(record, { reason: 'build-finished', success: false }), /Invalid Cargo result/)
+    for (const change of [
+      { manifest_path: path.join(root, 'another/Cargo.toml') },
+      { manifest_path: path.relative(root, record.manifest_path) },
+      { target: { ...record.target, name: 'other' } },
+      { target: { ...record.target, kind: ['example'] } },
+      { target: { ...record.target, crate_types: ['rlib'] } },
+      { profile: { test: true } },
+      { filenames: [file, file] },
+      { filenames: [relative], executable: kind === 'bin' ? relative : null },
+      { executable: kind === 'bin' ? null : file },
+      { executable: path.join(root, path.basename(file)) },
+    ]) invalid(cargoReport({ ...record, ...change }))
+    const valid = cargoReport(record)
+    fs.unlinkSync(file)
+    invalid(valid, /ENOENT/)
+    if (process.platform !== 'win32') {
+      fs.symlinkSync(path.join(root, 'input.ipa'), file)
+      invalid(valid, /Invalid (iOS signer|USB stream library)/)
+      fs.unlinkSync(file)
+    }
+    write(relative, '')
+    invalid(valid, /Invalid (iOS signer|USB stream library)/)
+    write('input.ipa', 'unsigned Runner')
+    assert.match(build().stdout, /already current/)
+  })
 }
 
 test('Apple CA files match the reviewed Root and WWDR G3 chain in both forks', () => {
