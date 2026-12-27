@@ -20,7 +20,6 @@ class MirrorPage {
   failed = false
   disconnected = false
   scale = 1
-  alwaysOnTop = false
 
   constructor() {
     makeAutoObservable(this, { session: observable.ref })
@@ -50,12 +49,7 @@ class MirrorPage {
       }
       documentGeneration = target.documentGeneration
       report('starting')
-      const [pin, scale] = await Promise.all([
-        main.getScreencastStore('alwaysOnTop'),
-        main.getScreencastStore('scale'),
-      ])
-      if (signal.aborted) return
-      if (pin) await main.setScreencastAlwaysOnTop(true)
+      const scale = await main.getScreencastStore('scale')
       if (signal.aborted) return
 
       let client: ScreencastClient
@@ -63,7 +57,6 @@ class MirrorPage {
       try {
         client = runInAction(() => {
           this.scale = quality(scale)
-          this.alwaysOnTop = Boolean(pin)
           const capture = new ScreencastClient(target.key, frames)
           this.session = { target, client: capture }
           return capture
@@ -94,13 +87,6 @@ class MirrorPage {
     this.scale = scale
     void this.session.client.start()
     void main.setScreencastStore('scale', scale)
-  }
-
-  setAlwaysOnTop(pinned: boolean) {
-    if (!this.session) return
-    this.alwaysOnTop = pinned
-    void main.setScreencastStore('alwaysOnTop', pinned)
-    void main.setScreencastAlwaysOnTop(pinned)
   }
 }
 
