@@ -168,7 +168,7 @@ async function fixture(
       './store': store,
       'share/renderer/lib/util': { notify() {} },
       '../lib/useHapDrop': Empty,
-      './components/common/loading': { PannelLoading: Empty },
+      './components/common/loading': { PanelLoading: Empty },
       './components/webview/Webview': Webview,
     }
     for (const panel of [

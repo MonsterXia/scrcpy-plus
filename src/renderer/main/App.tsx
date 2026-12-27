@@ -21,7 +21,7 @@ import IosWdaTools from './components/ios/IosWdaTools'
 import IosWebTools from './components/ios/IosWebTools'
 import Panel from './components/workspace/Panel'
 import DeviceSwitcher from './components/workspace/DeviceSwitcher'
-import { PannelLoading } from './components/common/loading'
+import { PanelLoading } from './components/common/loading'
 import { ClosedRecordingResults } from '../components/RecordingResult'
 import useHapDrop from '../lib/useHapDrop'
 
@@ -85,7 +85,7 @@ const IosTool = observer(function IosTool({ device, page }: { device: ITarget; p
 const DeviceArea = observer(function DeviceArea({ revision }: { revision: number }) {
   const { panel, ready, overviewTarget, target } = store
   if (!ready) {
-    return panel === 'overview' || panel === 'settings' ? null : <PannelLoading />
+    return panel === 'overview' || panel === 'settings' ? null : <PanelLoading />
   }
 
   if (store.iosToolsInterrupted) {
@@ -140,7 +140,7 @@ export default observer(function App() {
         <Devices primary={primary} />
       </Panel>
       <Panel id="overview" active={panel === 'overview'}>
-        {ready ? <Overview onOpenSettings={openSettings} /> : <PannelLoading />}
+        {ready ? <Overview onOpenSettings={openSettings} /> : <PanelLoading />}
       </Panel>
       <DeviceArea revision={revision} />
     </Workspace>

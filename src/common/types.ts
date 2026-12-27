@@ -120,7 +120,7 @@ export interface IBundleInfo {
   mainAbility?: string
 }
 
-export interface IProcess {
+export interface DeviceProcess {
   name: string
   uid?: string
   pid?: string
@@ -179,7 +179,7 @@ export type IpcStopBundle = DeviceRequest<void, [bundleName: string, scope?: IAp
 export type IpcCleanBundleData = IpcStopBundle
 export type IpcCleanBundleCache = IpcStopBundle
 export type IpcUninstallBundle = IpcStopBundle
-export type IpcGetProcesses = DeviceRequest<{ rows: IProcess[]; scope: IAppDeviceScope }, [scope?: IAppDeviceScope]>
+export type IpcGetProcesses = DeviceRequest<{ rows: DeviceProcess[]; scope: IAppDeviceScope }, [scope?: IAppDeviceScope]>
 
 // IDs are opaque to the renderer. Only preload interprets the transport prefix.
 export type ShellSessionId = string & { readonly stream: 'shell' }

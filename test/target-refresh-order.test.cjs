@@ -577,7 +577,7 @@ async function mountDeviceToolsApp(t, f) {
     '../lib/useHapDrop': () => {},
     'common/util': { t: key => key },
     'share/renderer/lib/util': { notify() {} },
-    './components/common/loading': { PannelLoading: () => null },
+    './components/common/loading': { PanelLoading: () => null },
     './components/ios/IosDeviceTools': ({ deviceKey }) => React.createElement('div', { 'data-ios-tools': deviceKey }),
     './components/shell/Shell': () => {
       React.useEffect(() => { desktopMounts.push(f.store.target?.key) }, [])
