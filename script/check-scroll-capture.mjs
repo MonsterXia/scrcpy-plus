@@ -214,8 +214,9 @@ async function verify(run) {
   } finally {
     try {
       if (app) {
+        const child = app.process()
         await closeOwnedApplication(app)
-        run.exitCode = app.process().exitCode
+        run.exitCode = child.exitCode
         assert.equal(run.exitCode, 0)
         if (process.platform === 'win32' && run.pid !== run.childPid) {
           await waitUntil(() => {
