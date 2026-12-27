@@ -103,8 +103,9 @@ const named = bindNamed({
   nativeMirrorInput: invoke<Desktop.IpcNativeMirrorInput>,
   nativeMirrorAck: invoke<Desktop.IpcNativeMirrorAck>,
   nativeMirrorFit: invoke<Desktop.IpcNativeMirrorFit>,
-  nativeMirrorInstallUser: invoke<() => Promise<string>>,
-  nativeMirrorInstallApk: invoke<Desktop.IpcNativeMirrorInstallApk>,
+  beginMirrorApkBatch: invoke<Desktop.IpcBeginMirrorApkBatch>,
+  installMirrorApk: invoke<Desktop.IpcInstallMirrorApk>,
+  endMirrorApkBatch: invoke<Desktop.IpcEndMirrorApkBatch>,
 
   showScreencast: invoke<Command>,
   closeScreencast: invoke<Command>,

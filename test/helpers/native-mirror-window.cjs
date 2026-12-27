@@ -5,10 +5,12 @@ const { transformSync } = require('esbuild')
 const loadAutomation = require('./load-automation.cjs')
 module.exports = function fixture(provisioning = {}, clock = Date, loadPage = contents => { contents.emit('did-navigate') }, android,
   media = loadAutomation('src/main/lib/devices/media.ts')) {
-  const handlers = new Map(), windows = [], backends = []
+  const handlers = new Map(), windows = [], backends = [], notifications = []
+  class AndroidUserChanged extends Error {}
   class Android {
     constructor(target, preset) { this.preset = preset; this.target = target; this.closed = false; this.inputs = []; backends.push(this) }
     async start(frame, state) { this.frame = frame; this.state = state; state('connected') }
+    get canInstallApks() { return !this.closed }
     hasPaintedDisplay(display) { return display?.geometryEpoch === 1 }
     closingSession() { return undefined }
     async close() { this.closed = true; this.finish?.() }
@@ -41,7 +43,7 @@ module.exports = function fixture(provisioning = {}, clock = Date, loadPage = co
     electron: { dialog: provisioning.dialog, ipcMain: { handle: (key, handler) => handlers.set(key, handler) },
       screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1440, height: 900 } }) } },
     'share/main/lib/window': {
-      sendTo() {},
+      sendTo(...args) { notifications.push(args) },
       create(options) {
         const window = new EventEmitter()
         window.options = options
@@ -57,7 +59,7 @@ module.exports = function fixture(provisioning = {}, clock = Date, loadPage = co
       async loadPage(window) { return loadPage(window.mirrorView.webContents) }, getWin() {},
     },
     '../lib/devices/ios-ownership': load('src/main/lib/devices/ios-ownership.ts', {}),
-    '../lib/devices/android': android ?? { AndroidMirror: Android },
+    '../lib/devices/android': android ?? { AndroidMirror: Android, AndroidUserChanged },
     '../lib/devices/ios': { IosMirror: Ios },
     '../lib/devices/media': media,
     '../lib/devices/androidRecording': video,
@@ -69,5 +71,5 @@ module.exports = function fixture(provisioning = {}, clock = Date, loadPage = co
     const sender = window.mirrorView.webContents
     return handlers.get(name)({ sender, senderFrame: sender.mainFrame }, ...args)
   })
-  return { ...api, handlers, windows, backends, invoke, Android, reportActions, recorder: recording.mirrorRecording }
+  return { ...api, handlers, windows, backends, invoke, Android, AndroidUserChanged, notifications, reportActions, recorder: recording.mirrorRecording }
 }

@@ -133,3 +133,12 @@ const hdcOnly: ReturnType<typeof desktop.getHarmonyTargets> = desktop.getDevices
 
 const screencastPlatform: Promise<'harmony'> = desktop.getScreencastTarget().then(target => target.platform)
 const nativePlatform: Promise<'android' | 'ios'> = desktop.nativeMirrorInfo().then(info => info.target.platform)
+desktop.beginMirrorApkBatch().then(batch => {
+  if (batch === 'connection-changed') return
+  desktop.installMirrorApk(batch, '/tmp/demo.apk')
+  desktop.endMirrorApkBatch(batch)
+})
+// @ts-expect-error a raw Android user cannot identify a mirror batch
+desktop.installMirrorApk('12', '/tmp/demo.apk')
+// @ts-expect-error the desktop lease and a mirror drop have different owners
+desktop.endMirrorApkBatch(1)

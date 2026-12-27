@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { t } from 'common/util'
-import type { AppOperationScope, InstallResult } from 'common/types'
+import type { AppOperationScope, MirrorApkBatchId, MirrorApkInstallResult } from 'common/types'
 import { isObservable, toJS } from 'mobx'
 import { notify } from 'share/renderer/lib/util'
 
@@ -83,7 +83,7 @@ export async function installBundles(connectKey: string, packagePaths?: string[]
     if (!installScope || installScope.platform !== (android ? 'android' : 'harmony')) throw Error('Missing app installation scope')
     const paths = packagePaths ?? (await choosePackageFiles(connectKey)).filePaths
     if (!paths?.length) return false
-    return await installPackages(paths, android, path => main.installBundle(connectKey, path, installScope))
+    return await installPackages(paths, android ? 'android' : 'harmony', path => main.installBundle(connectKey, path, installScope))
   } catch {
     notify(t('installBundleErr'), { icon: 'error' })
     return false
@@ -93,21 +93,33 @@ export async function installBundles(connectKey: string, packagePaths?: string[]
 }
 
 export async function installDroppedApks(files: File[]) {
-  let user: string
+  let batch: MirrorApkBatchId | 'connection-changed'
   try {
-    user = await main.nativeMirrorInstallUser()
+    batch = await main.beginMirrorApkBatch()
   } catch {
     notify(t('installBundleErr'), { icon: 'error' })
     return false
   }
-  return installPackages(files, true, file => {
-    const path = preload.getPathForFile(file)
-    if (!path) throw Error('Missing local file')
-    return main.nativeMirrorInstallApk(path, user)
-  })
+  if (batch === 'connection-changed') {
+    notify(t('apkMirrorChanged'), { icon: 'error' })
+    return false
+  }
+  const id = batch
+  try {
+    return await installPackages(files, 'android-mirror', file => {
+      const path = preload.getPathForFile(file)
+      if (!path) throw Error('Missing local file')
+      return main.installMirrorApk(id, path)
+    })
+  } finally {
+    // A closed mirror document has already retired its batches.
+    await main.endMirrorApkBatch(id).catch(() => {})
+  }
 }
 
-async function installPackages<T extends string | File>(files: T[], android: boolean, install: (file: T) => Promise<InstallResult>) {
+async function installPackages<T extends string | File>(
+  files: T[], destination: 'android' | 'harmony' | 'android-mirror', install: (file: T) => Promise<MirrorApkInstallResult>,
+) {
   const name = (file: T) => typeof file === 'string' ? file : file.name
   let installed = 0
   for (const [index, file] of files.entries()) {
@@ -116,7 +128,11 @@ async function installPackages<T extends string | File>(files: T[], android: boo
     try {
       const result = await install(file)
       if (result === 'connection-changed') {
-        notify(t('targetNotConnected'), { icon: 'error' })
+        notify(t(destination === 'android-mirror' ? 'apkMirrorChanged' : 'targetNotConnected'), { icon: 'error' })
+        break
+      }
+      if (result === 'unconfirmed-after-disconnect') {
+        notify(escapeNotification(t('apkInstallUnconfirmed', { name: path })), { icon: 'error' })
         break
       }
       if (result === 'user-changed') {
@@ -126,8 +142,12 @@ async function installPackages<T extends string | File>(files: T[], android: boo
       }
       installed++
       notify(escapeNotification(t('bundleInstalled', { path })), { icon: 'success' })
+      if (result === 'installed-before-disconnect') {
+        if (index + 1 < files.length) notify(t('apkMirrorChanged'), { icon: 'error' })
+        break
+      }
     } catch {
-      notify(android ? escapeNotification(t('apkInstallFailed', { name: path })) : t('installBundleErr'), { icon: 'error' })
+      notify(destination === 'harmony' ? t('installBundleErr') : escapeNotification(t('apkInstallFailed', { name: path })), { icon: 'error' })
     }
   }
 
