@@ -94,6 +94,7 @@ function load(cleanup = {}, windowAvailable = true) {
       assert.equal(id, instanceId)
       assert.equal(activity, runtime.activity)
       assert.equal(controller, runtime.controller)
+      return () => {}
     } }),
     './automation/runtime': () => ({ createAutomationRuntime(id, appVersion) {
       assert.equal(id, instanceId)

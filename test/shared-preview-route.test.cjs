@@ -94,13 +94,18 @@ for (const [page, expectedModule, title] of windowCases) {
     const mount = document.getElementById('app')
     const classes = document.body.classList
     let picks = 0
+    let stops = 0
+    const events = new Map()
     const titles = []
     let finishLanguage
     const language = new Promise(resolve => { finishLanguage = resolve })
     const { promise: rendered, resolve: render } = Promise.withResolvers()
     execute(path.resolve('src/renderer/main.tsx'), {
       PRODUCT_NAME: 'Scrcpy Plus',
-      document, main: { chooseTapPrimary() { picks++ } },
+      document, main: {
+        chooseTapPrimary() { picks++ }, stopMergedVideo() { stops++ },
+        on(name, listener) { events.set(name, listener) },
+      },
       preload: { setTitle: value => titles.push(value) },
     }, {
       mobx: { autorun },
@@ -132,7 +137,19 @@ for (const [page, expectedModule, title] of windowCases) {
       assert.equal(picks, 0)
       button.click()
       assert.equal(picks, 1)
-    } else assert.equal(button, null)
+      const stop = document.getElementById('merged-video-stop')
+      assert.equal(stop.hidden, true)
+      events.get('mergedVideoActive')(true)
+      assert.equal(stop.hidden, false)
+      assert.equal(stop.textContent, 'zh-CN/mergedVideoStop')
+      stop.click()
+      assert.equal(stops, 1)
+      events.get('mergedVideoActive')(false)
+      assert.equal(stop.hidden, true)
+    } else {
+      assert.equal(button, null)
+      assert.equal(document.getElementById('merged-video-stop'), null)
+    }
     document.defaultView.close()
   })
 }

@@ -13,6 +13,7 @@ import { deviceLabels, loadProfiles, type Profile } from './deviceProfiles'
 import ProfileEditor from './ProfileEditor'
 import AutomationPanel from './AutomationPanel'
 import CompareScreens from './CompareScreens'
+import MergedVideoDialog from './MergedVideoDialog'
 import { TapGroupDialog } from './TapGroupDialog'
 
 type StartFailure = 'blocked' | 'failed'
@@ -41,6 +42,7 @@ function deviceStatus(device: ITarget) {
 
 export default observer(function Devices({ primary }: { primary?: { key: string } }) {
   const [sync, setSync] = useState<{ key: string }>()
+  const [video, setVideo] = useState(false)
   useEffect(() => { if (primary) setSync(previous => previous || primary) }, [primary])
   const [editor, setEditor] = useState<{ visible: boolean; initial: string[] }>()
   const automation = !!editor?.visible
@@ -197,6 +199,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
     {!!store.discoveryErrors.length && <p className={Style.notice} role="status">{t('plusDiscoveryWarning', { backends: store.discoveryErrors.join(', ') })}</p>}
     {store.targetsError && <p className={Style.notice} role="alert">{t('targetRefreshFailed')}</p>}
     {error && <p className={Style.notice} role="alert">{errorMessages[error]}</p>}
+    {video && <MergedVideoDialog sessions={sessions} close={() => setVideo(false)} />}
     {activePanel && sync && layout === 'merged' && <TapGroupDialog sessions={sessions}
       initial={sync.key} close={() => setSync(undefined)} />}
     {editor && <div hidden={!automation}>
@@ -240,6 +243,8 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
       <div className={Style.sectionHeading}>
         <h2 id="mirror-sessions-heading">{t('plusSessions')}<span className={Style.count}>{sessions.length}</span></h2>
         <div className={Style.layoutControls}><span>{t('plusLayoutScope', { count: layoutCount })}</span>
+          {layout === 'merged' && <button type="button" data-action="merged-video" disabled={!!busy || running.size < 2}
+            onClick={() => setVideo(true)}>{t('mergedVideoTitle')}</button>}
           {layout === 'merged' && <button type="button" data-action="sync-tap" disabled={!!busy || running.size < 2}
             onClick={() => setSync({ key: '' })}>{t('tapGroupTitle')}</button>}
           {activePanel && <CompareScreens sessions={sessions} disabled={!!busy} />}
