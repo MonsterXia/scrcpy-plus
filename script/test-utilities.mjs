@@ -11,7 +11,8 @@ const packageDir = path.join(root, 'vendor/packages/utilities')
 const temporaryRoot = fs.realpathSync(os.tmpdir())
 const temporary = fs.mkdtempSync(path.join(temporaryRoot, 'scrcpy-utilities-tests-'))
 const originalCwd = process.cwd()
-const outputDir = path.join(temporary, '.utilities/test')
+// The retained Trace and Tracing fixtures write to this relative directory.
+const outputDir = path.join(temporary, '.licia/test')
 const mocha = new Mocha({ reporter: 'dot', timeout: 5000 })
 // These original tests install additional fixtures at run time. Keep them in
 // the source snapshot, but never execute their scripts or silently fetch tools.
