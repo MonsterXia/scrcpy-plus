@@ -15,4 +15,6 @@
 3. 分别访问两台设备的应用页，各加载同名、包名互为前缀的两个应用。按名称和包名搜索，选择第二台的短包名，检查应用页只展示这一项。
 4. 搜索进程工具并选择第一台。再选中第二台设备，模拟断开并换入同名设备，按回车应提示失效，不能跳到新设备。
 
-Windows x64、Node 22.22.2 执行 `node --test test/workspace-search.test.cjs`，6 项通过。该组测试使用模拟设备和真实 React 组件。
+Windows x64、Node 22.22.2 上单独运行搜索测试 6 项通过。合并运行 `workspace-search`、`workspace-navigation`、`application-refresh`、`application-keyboard` 和 `device-profiles` 五个测试文件，共 79 项通过，无跳过。应用和 Vite 类型、lint、词条以及主进程、预加载与渲染器构建均通过。
+
+[PR #560](https://github.com/MonsterXia/scrcpy-plus/pull/560) 的隔离验收使用 Electron 45 和模拟 USB iPhone，在 960 × 640 的英文浅色与简体中文深色窗口执行上述步骤。两次均通过，四个同名结果可区分，短包名只命中一项，换机后停留在搜索框。两次各留下 14 对截图和无障碍快照，HDC 非预期命令为零。两个实例退出码均为 0，临时配置均已清理。未连接手机，未测试 macOS 和安装包。全量测试和独立审查记录见 PR。
