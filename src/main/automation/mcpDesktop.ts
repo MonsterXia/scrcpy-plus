@@ -18,6 +18,7 @@ import JsonFileStore from '../lib/JsonFileStore'
 import { phoneClient } from '../../automation/phoneClient'
 import { DesktopWorkflow } from './desktopWorkflow'
 import { saveWorkflowReport } from './saveWorkflowReport'
+import { workflowLogSource } from '../window/reportLogs'
 import { workflowFiles } from './workflowFiles'
 import { mirrorRecording } from './mirrorRecording'
 import { MirrorComparison } from './comparison'
@@ -113,6 +114,7 @@ export function initMcpDesktop(
   })
   const flows = new DesktopWorkflow({
     ready,
+    logs: workflowLogSource(contents),
     draftAccess: () => {
       const preferences = current()
       return preferences.mode === 'automation' ? policyFor(preferences).allow : []
@@ -185,7 +187,10 @@ export function initMcpDesktop(
     const checkOwner = () => owner(e)
     return flows.handle(
       value,
-      (html) => saveWorkflowReport(contents, html, checkOwner),
+      (html, checkLogs) => saveWorkflowReport(contents, html, () => {
+        checkOwner()
+        checkLogs?.()
+      }),
       workflowFiles(contents, checkOwner),
     )
   })
