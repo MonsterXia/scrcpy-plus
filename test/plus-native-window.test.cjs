@@ -544,6 +544,60 @@ test('actual draw counts require the owning view, live transport and current vid
   assert.equal(backend.closed, false)
 })
 
+test('concurrent draw requests route replies and cancellation independently on one mirror', async t => {
+  const { getEventListeners } = require('node:events')
+  const f = fixture()
+  t.after(() => f.nativeMirrors.dispose())
+  await f.nativeMirrors.start(target())
+  const [win] = f.windows
+  await f.invoke('nativeMirrorOpen', win)
+  const adb = {}, [backend] = f.backends
+  backend.playbackAdb = () => adb
+  backend.frame({ data: config, config: true })
+  backend.frame({ data: key, timestamp: 1 })
+  function read() {
+    const controller = new AbortController()
+    const result = f.nativeMirrors.androidDraws('android:a', adb, controller.signal)
+    const [type, token] = win.frames.at(-1)
+    assert.equal(type, 'androidDrawRequest')
+    return { controller, result, token, listeners: () => getEventListeners(controller.signal, 'abort').length }
+  }
+  const reply = (request, count) => f.invoke('androidDraws', win, request.token, 1, count)
+  const first = read(), second = read()
+  assert.notEqual(first.token, second.token)
+  await reply(second, 22)
+  await reply(second, 99)
+  await reply(first, 11)
+  assert.equal((await first.result)?.count, 11)
+  assert.equal((await second.result)?.count, 22)
+  assert.equal(first.listeners() + second.listeners(), 0)
+
+  const live = read(), cancelled = read(), invalid = read()
+  cancelled.controller.abort()
+  await reply(cancelled, 88)
+  await reply(invalid, -1)
+  assert.equal(live.listeners(), 1)
+  await reply(live, 33)
+  assert.equal(await cancelled.result, undefined)
+  assert.equal(await invalid.result, undefined)
+  assert.equal((await live.result)?.count, 33)
+
+  const lost = [read(), read()]
+  backend.state('disconnected')
+  for (const request of lost) {
+    assert.equal(request.listeners(), 0)
+    assert.equal(await request.result, undefined)
+  }
+  backend.state('connected')
+  backend.frame({ data: config, config: true })
+  backend.frame({ data: key, timestamp: 2 })
+  const closing = [read(), read()]
+  assert.deepEqual(closing.map(request => request.listeners()), [1, 1])
+  await f.nativeMirrors.stop(f.nativeMirrors.list()[0].id)
+  assert.deepEqual(closing.map(request => request.listeners()), [0, 0])
+  assert.deepEqual(await Promise.all(closing.map(request => request.result)), [undefined, undefined])
+})
+
 test('quality is owned by one Android view and only a new paint commits the preset', async t => {
   const f = fixture()
   t.after(() => f.nativeMirrors.dispose())

@@ -2,7 +2,7 @@
 import { webUtils } from 'electron'
 import type { IpcSetReportRecording, IpcReplyReportLogs, IpcReportLogs, IpcReportDetails, IpcSaveProblemReport } from 'common/problemReport'
 import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
-import type { IpcAndroidDraws, IpcProcessSample } from 'common/androidPerformance'
+import type { IpcAndroidDraws, IpcAndroidLab, IpcProcessSample } from 'common/androidPerformance'
 import type { IpcAndroidAudio, IpcAndroidAudioAck } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcSyncTap } from 'common/automation/tapGroup'
@@ -143,6 +143,7 @@ export default {
   saveIosWdaScreenshot: invoke<IpcSaveIosWdaScreenshot>('ios:saveWdaScreenshot'),
   cancelIosWdaSnapshot: invoke<IpcCancelIosWdaSnapshot>('ios:cancelWdaSnapshot'),
   sampleAndroidProcess: invoke<IpcProcessSample>('android:sampleProcess'),
+  androidLab: invoke<IpcAndroidLab>('android:lab'),
   selectAndroidTools: invoke<(key: string | null) => Promise<number | undefined>>('android:selectTools'),
   beginAndroidInstall: invoke<(key: string) => Promise<Desktop.AndroidInstallBatch>>('android:beginInstall'),
   endAndroidInstall: invoke<(batch: number) => Promise<void>>('android:endInstall'),

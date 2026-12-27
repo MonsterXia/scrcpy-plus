@@ -3,10 +3,11 @@ import { pathToFileURL } from 'node:url'
 import { isDev } from 'share/common/util'
 import { resolve } from 'share/main/lib/util'
 import { sendAll } from 'share/main/lib/window'
-import type { AndroidProcessSample, AndroidProcessTarget } from 'common/androidPerformance'
+import type { AndroidProcessSample, AndroidProcessTarget, LabRequest } from 'common/androidPerformance'
+import { AndroidLab } from './androidLab'
 import { nativeMirrors } from '../../window/nativeMirror'
 import { readProcessSample } from './androidPerformance'
-import type { AndroidAppScope, AppCatalogQuery } from 'common/types'
+import type { AndroidAppScope, AppCatalogQuery, ITarget } from 'common/types'
 import { acquireAndroidAdb, AndroidConnectionChanged, AndroidUserChanged, installAndroidApk } from './android'
 import {
   androidCleanBundleCache, androidCleanBundleData, androidGetBundleInfos, androidGetBundleCatalog,
@@ -136,14 +137,19 @@ async function installBundle(key: string, filePath: string, scope: AndroidAppSco
   sendAll('applicationListChanged', key)
 }
 
+let monitor: AndroidLab | undefined
+
 export async function disposeAndroidTools() {
-  await Promise.all([releaseWorkspace(), closeAndroidStreams(), ...Array.from(installs.keys(), endInstall)])
+  await Promise.all([monitor?.close(), releaseWorkspace(), closeAndroidStreams(), ...Array.from(installs.keys(), endInstall)])
 }
 
-export function initAndroidTools(contents: WebContents) {
+export function initAndroidTools(contents: WebContents, current: (key: string) => ITarget | undefined) {
+  const lab = new AndroidLab(current, (key, adb, signal) => nativeMirrors.androidDraws(key, adb, signal))
+  monitor = lab
   const mainUrl = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   const handlers = {
     selectTools, sampleProcess, installBundle, beginInstall, endInstall,
+    lab: (request: LabRequest) => lab.request(request),
     getBundles: async (key: string, system?: boolean, query?: AppCatalogQuery) => {
       await refreshAndroidWorkspace(key)
       return androidGetBundleCatalog(key, system, query?.androidUserId)

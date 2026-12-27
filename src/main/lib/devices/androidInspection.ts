@@ -35,21 +35,21 @@ export function androidDumpLayout(key: string, maxBytes = 16 * 1024 * 1024, sign
   })
 }
 
-export async function foregroundProcesses(adb: Adb, signal?: AbortSignal) {
+async function foregroundActivity(adb: Adb, signal?: AbortSignal) {
+  const processes: { pid: number; uid: string; user: string; name: string; priority: number }[] = []
   const activities = (await readAndroidShellOutput(adb,
     "dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity|ResumedActivity:'", 1024 * 1024, 8000, signal)).toString()
   const records = activities.split('\n')
   const record = records.find(line => /topResumedActivity=ActivityRecord/.test(line))
     ?? records.find(line => /ResumedActivity[:=]\s*ActivityRecord/.test(line))
   const activity = record?.match(/ActivityRecord\{(\w+)\s+u(\d+)\s+([\w.]+)\//)
-  if (!activity) return { name: '', pids: [] as number[] }
+  if (!activity) return { name: '', processes }
   const [, token, user, name] = activity
   // ActivityManager filters by the packages actually hosted in each process,
   // including custom process names and apps that share a UID. Filter the user
   // separately because this dump spans all profiles.
   const command = `dumpsys activity processes ${name} | grep -E '^[[:space:]]*[*](APP|PERS)[*] UID |^[[:space:]]*- ActivityRecord'`
   const list = (await readAndroidShellOutput(adb, command, 1024 * 1024, 8000, signal)).toString()
-  const processes: { pid: number; priority: number }[] = []
   let current: typeof processes[number] | undefined
   for (const line of list.trim().split(/\r?\n/)) {
     const header = /^\s*\*(?:APP|PERS)\* UID (\d+) ProcessRecord\{\w+ (\d+):([^/\s]+)\//.exec(line)
@@ -57,7 +57,7 @@ export async function foregroundProcesses(adb: Adb, signal?: AbortSignal) {
       const [, uid, pid, processName] = header
       current = undefined
       if (Number(pid) > 0 && Math.floor(Number(uid) / 100000) === Number(user)) {
-        current = { pid: Number(pid), priority: processName === name ? 1 : 0 }
+        current = { pid: Number(pid), uid, user, name: processName, priority: processName === name ? 1 : 0 }
         processes.push(current)
       }
     } else if (current && line.trimStart().startsWith(`- ActivityRecord{${token} `) && line.trimEnd().endsWith('}')) {
@@ -67,7 +67,22 @@ export async function foregroundProcesses(adb: Adb, signal?: AbortSignal) {
     }
   }
   processes.sort((a, b) => b.priority - a.priority || a.pid - b.pid)
+  return { name, processes }
+}
+
+export async function foregroundProcesses(adb: Adb, signal?: AbortSignal) {
+  const { name, processes } = await foregroundActivity(adb, signal)
   return { name, pids: processes.map(process => process.pid) }
+}
+
+export async function foregroundSampleTarget(adb: Adb, generation: number, signal: AbortSignal) {
+  const { name: bundle, processes } = await foregroundActivity(adb, signal)
+  // A package can own several processes. Do not sample an arbitrary worker
+  // if neither the activity owner nor a unique main process is identifiable.
+  const [first, second] = processes
+  if (!first?.priority || first.priority === second?.priority) return { bundle: bundle || undefined }
+  const { pid, uid, user, name } = first
+  return { bundle, target: { generation, pid, uid, user, name } }
 }
 
 export function androidGetTopBundle(key: string, signal?: AbortSignal) {

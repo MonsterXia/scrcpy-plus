@@ -22,8 +22,17 @@
 
 历史在本机配置中最多保存 20 份显式选择的摘要，不保存原始采样点、设备键或 PID。选择要移除的记录作为基准，再点「删除基准摘要」并确认。删除不会影响当前曲线。
 
+## 本地设备实验室
+
+进入「多端投屏 → 设备实验室」，勾选 2 至 8 台本机设备并点击「开始监控」。这里的选择独立于批量启动投屏。Android 栏显示当前前台应用、PID 和可用曲线。没有现成投屏时，投屏 FPS 显示「—」。鸿蒙和 iOS 栏只显示连接与就绪状态。
+
+设备缺席、标识冲突或未授权时，受影响的栏会单独提示。可点击「刷新」重新发现设备。已勾选的同一设备重新就绪后使用新连接建立基线。进程或系统用户变化也会重置对应曲线。用栏内的「停止监控」单独停止，重新监控会开始一条新曲线。关闭窗口或离开多端投屏会释放本次监控的所有读取，不会停止已有投屏。
+
+监控只读取本机设备，不启动投屏、发送输入、安装应用或提供远程接口。主窗口通过 `androidLab`（`android:lab`）按列发送 `read` 和 `stop`。主进程分别核对设备发现时的 `androidAttachment`、ADB 连接代次及进程身份，按列保留独立的连接引用。并发查询同一投屏时，绘制计数按请求标识分别回应。
+
 ## 无设备复验
 
 - `node --test test/android-performance.test.cjs` 用固定计数和时间戳检查单位、非等距时间、断线、零值、过期峰值、PID 复用和重启采样。
+- `node --test test/android-lab.test.cjs test/plus-native-window.test.cjs` 检查模拟传输、单列取消和并发投屏绘制计数。完成构建和 Doctor 后，运行 `node script/check-android-trends.cjs --lab`，以两台模拟 Android 和一台模拟 iPhone 核对断连、重连、单列停止、其余曲线连续和退出清理。
 - `node --test test/performance-summary.test.cjs` 检查分布、正负差值、零分母、可比条件、缺测和历史校验。完成下述构建和 Doctor 后，使用 `node script/check-android-trends.cjs --compare` 保存两个样例版本、检查删除确认与取消，并用原临时配置重启验证只保留选定摘要。
 - 依次运行 `npm run build:main`、`npm run build:preload`、`npm run build:renderer` 和 `npm run verify:desktop -- doctor`。然后用 `node script/check-android-trends.cjs` 验收中英文界面。测试中设备、进程与投屏计数来自模拟数据，无法据此判断 USB 采样开销或真机帧率。
