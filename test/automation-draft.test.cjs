@@ -18,6 +18,7 @@ function setup(t) {
   let access = all
   const desktop = new DesktopWorkflow({
     draftAccess: () => access,
+    historyStore: { getForUpdate: device, set: device },
     recorder: { refresh: device, finish() {} },
     ready: device,
     call: device,

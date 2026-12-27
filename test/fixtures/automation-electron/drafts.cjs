@@ -87,6 +87,7 @@ module.exports = async function drafts({ page, app, act, disk, profile, capture 
     await panel.locator('[data-flow="saved"]').filter({ hasText: 'Home check' }).waitFor()
     await panel.locator('[data-action="flow-library"]:focus').waitFor()
     assert.deepEqual((await disk('phone-workflows')).scripts, [{ name: 'Home check', script: edited }])
+    assert.deepEqual(await disk('phone-workflow-history'), {})
     assert.equal(await panel.locator('[data-step]').count(), 0)
     await capture('draft-saved')
   } finally {
