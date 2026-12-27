@@ -17,8 +17,10 @@ import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
 import { WorkflowExport } from './workflowExport'
+import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workflowHistory'
 
 interface Dependencies {
+  historyStore?: HistoryStore
   call: PhoneRequest
   readCheckpoint?: ReadCheckpoint
   ready(): Promise<boolean>
@@ -43,7 +45,10 @@ export class DesktopWorkflow {
   private exports = new WorkflowExport()
   private retries = new WorkflowRetry()
   private running?: { status: RunStatus; abort: AbortController }
-  constructor(private deps: Dependencies) {}
+  private history?: LocalWorkflowHistory
+  constructor(private deps: Dependencies) {
+    if (deps.historyStore) this.history = new LocalWorkflowHistory(deps.historyStore)
+  }
 
   reset() {
     this.exports = new WorkflowExport()
@@ -97,6 +102,21 @@ export class DesktopWorkflow {
         case 'save-issue':
           fields(value, 'runId', 'row', 'description', 'screenshot', 'omitted')
           return await this.exports.issue(value, saveReport)
+        case 'history': {
+          fields(value, 'script')
+          if (!this.history) throw new AutomationFault('UNAVAILABLE', 'History unavailable')
+          const currentVersion = value.script === undefined ? undefined : scriptVersion(parseWorkflow(value.script))
+          return { history: this.history.read(), currentVersion }
+        }
+        case 'set-history-limit':
+        case 'clear-history': {
+          const clear = value.command === 'clear-history'
+          if (clear) fields(value)
+          else fields(value, 'limit')
+          if (this.running) throw new AutomationFault('BUSY', 'Busy')
+          if (!this.history) throw new AutomationFault('UNAVAILABLE', 'History unavailable')
+          return { history: clear ? this.history.clear() : this.history.configure(value.limit) }
+        }
         case 'preview-report':
         case 'save-report':
           fields(value, 'runId')
@@ -177,6 +197,8 @@ export class DesktopWorkflow {
             if (!(await this.deps.ready())) throw new AutomationFault('UNAVAILABLE', 'Service offline')
             const failureImages: FailureImage[] | undefined = value.captureFailures ? [] : undefined
             const missingImages: Record<number, MissingImage> = {}
+            const startedAt = Date.now()
+            const started = new Set<string>()
             const report = await runWorkflow(run, {
               failureImages,
               missingImages,
@@ -184,7 +206,10 @@ export class DesktopWorkflow {
                 { index: checkpoint.index, frames: checkpoint.frames, read: this.deps.readCheckpoint },
               deadline: Date.now() + 600000,
               signal: abort.signal,
-              requestFor: attempt.requestFor,
+              requestFor: device => {
+                started.add(device)
+                return attempt.requestFor(device)
+              },
               progress: (deviceIndex, completed) => {
                 status.progress[deviceIndex].completed = completed
               },
@@ -194,7 +219,15 @@ export class DesktopWorkflow {
               ...(failureImages && { missingImages }),
             }
             output.capture(report, run.script.steps, runInfo, failureImages)
+            let historyFailed = false
+            try {
+              this.history?.record(run.script, report, runInfo, startedAt, started)
+            } catch {
+              // A profile write failure must not turn a completed run into an uncertain one.
+              historyFailed = true
+            }
             return {
+              ...(historyFailed && { historyFailed }),
               report,
               runInfo,
               ...(failureImages && { failureImages }),

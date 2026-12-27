@@ -2,6 +2,7 @@
 import type { AutomationContext, ErrorCode } from './protocol'
 import type { ComparisonFrame, FrameMetadata } from './frames'
 import type { Workflow, WorkflowReport } from './workflow'
+import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 
 export interface SavedWorkflow {
   name: string
@@ -17,6 +18,9 @@ export type WorkflowCommand =
       screenshot?: string
       omitted?: 'released' | 'broken'
     }
+  | { command: 'history'; script?: Workflow }
+  | { command: 'set-history-limit'; limit: HistoryLimit }
+  | { command: 'clear-history' }
   | { command: 'preview-report' | 'save-report'; runId: number }
   | { command: 'status' | 'list' | 'finish' | 'discard' | 'cancel' }
   | { command: 'record'; device: string; capacity?: number }
@@ -54,6 +58,9 @@ export interface TapSuggestion {
 }
 export interface WorkflowResponse {
   issueText?: string
+  history?: WorkflowHistory
+  currentVersion?: string
+  historyFailed?: boolean
   preview?: ReportPreview
   exportStatus?: 'saved' | 'cancelled' | 'failed'
   runInfo?: WorkflowRunInfo
