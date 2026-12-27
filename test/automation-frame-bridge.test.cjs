@@ -39,6 +39,16 @@ test('registered state notifications are bounded and never accepted from another
  assert.throws(()=>report({sender:a,senderFrame:{}},{state:'presented',metadata:meta}),{code:'UNAUTHORIZED'})
  assert.throws(()=>report({sender:a,senderFrame:a.mainFrame},{state:'arbitrary'}),{code:'INVALID_ARGUMENT'})
 })
+test('the frame bridge preserves a painted epoch and rejects malformed epochs', () => {
+  const { bridge, handlers } = fixture(), a = contents(1), events = []
+  bridge.register(a, value => events.push(value))
+  const report = geometryEpoch => handlers.get('automationFrameState')({ sender: a, senderFrame: a.mainFrame },
+    { state: 'presented', metadata: { ...meta, geometryEpoch } })
+  for (const value of [0, -1, 1.5, null, '7', Number.MAX_SAFE_INTEGER + 1])
+    assert.throws(() => report(value), { code: 'INVALID_ARGUMENT' })
+  report(7)
+  assert.equal(events[0].metadata.geometryEpoch, 7)
+})
 test('capture rejects data beyond 32 MiB before resolving the consumer',async()=>{
  const {bridge,handlers}=fixture(),a=contents(1);bridge.register(a,()=>{});let request;a.send=(_name,value)=>{request=value}
  const pending=bridge.request(a,'capture',context())

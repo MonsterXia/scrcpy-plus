@@ -8,7 +8,7 @@ const config = new Uint8Array([0, 0, 0, 1, 0x67, 0x64, 0, 0x28, 0, 0, 0, 1, 0x68
 const key = new Uint8Array([0, 0, 0, 1, 0x65, 1])
 const delta = new Uint8Array([0, 0, 1, 0x41, 1])
 function fixture() {
-  const decoders = [], outputs = [], errors = []
+  const decoders = [], outputs = [], errors = [], resets = []
   class VideoDecoder {
     state = 'unconfigured'
     decodeQueueSize = 0
@@ -19,12 +19,16 @@ function fixture() {
     close() { this.state = 'closed' }
   }
   const context = vm.createContext({ module: { exports: {} }, exports: {}, VideoDecoder, Uint8Array,
+    require: id => {
+      assert.equal(id, '../../../common/h264')
+      return require('./helpers/load-automation.cjs')('src/common/h264.ts')
+    },
     EncodedVideoChunk: class { constructor(options) { Object.assign(this, options) } },
   })
   const file = path.resolve(__dirname, '../src/renderer/screencast/lib/H264Decoder.ts')
   vm.runInContext(transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' }).code, context)
-  const decoder = new context.module.exports.default((frame) => outputs.push(frame), (error) => errors.push(error))
-  return { decoder, decoders, outputs, errors }
+  const decoder = new context.module.exports.default(frame => outputs.push(frame), error => errors.push(error), () => resets.push(true))
+  return { decoder, decoders, outputs, errors, resets }
 }
 test('H264 waits for configuration and a keyframe then prepends SPS/PPS', () => {
   const f = fixture()
@@ -46,9 +50,21 @@ test('H264 overload drops reference chain until next keyframe with bounded decod
   f.decoder.push(delta, { timestamp: 2 })
   f.decoder.push(delta, { timestamp: 3 })
   assert.equal(f.decoders[0].state, 'closed')
+  assert.deepEqual(f.resets, [true])
+  assert.deepEqual(f.errors, [])
   f.decoder.push(key, { timestamp: 4 })
   assert.equal(f.decoders.at(-1).chunks.length, 1)
   assert.equal(f.decoders.at(-1).chunks[0].type, 'key')
+})
+test('equivalent Annex B parameter sets never discard the active decoder', () => {
+  const f = fixture()
+  f.decoder.push(config, { config: true, timestamp: 0 })
+  f.decoder.push(key, { timestamp: 1 })
+  const short = new Uint8Array([...config.subarray(1, 8), ...config.subarray(9), ...delta])
+  f.decoder.push(short, { timestamp: 2 })
+  assert.equal(f.decoders[0].state, 'configured')
+  assert.equal(f.decoders[0].chunks.length, 2)
+  assert.equal(f.resets.length, 0)
 })
 test('H264 disposal closes late video frames and cannot restart decoding', () => {
   const f = fixture()

@@ -2,7 +2,7 @@ import { Adb, AdbDaemonTransport } from '@yume-chan/adb'
 import type { AdbCredentialStore, AdbPrivateKey, AdbSocket } from '@yume-chan/adb'
 import { AdbDaemonWebUsbDeviceManager } from '@yume-chan/adb-daemon-webusb'
 import type { AdbDaemonWebUsbDevice } from '@yume-chan/adb-daemon-webusb'
-import type { AndroidKeyCode } from '@yume-chan/scrcpy'
+import { h264ParseConfiguration, type AndroidKeyCode } from '@yume-chan/scrcpy'
 import { AdbScrcpyClient, AdbScrcpyOptions3_3_3 } from '@yume-chan/adb-scrcpy'
 import { ReadableStream, WritableStream } from '@yume-chan/stream-extra'
 import { createRequire } from 'node:module'
@@ -12,9 +12,9 @@ import type { FileHandle } from 'node:fs/promises'
 import { open, readFile, writeFile, mkdir, link, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { androidPresets, type AndroidPreset } from 'common/androidQuality'
-import type { DiagnosticStep, ITarget, NativeMirrorInput } from 'common/types'
+import type { DiagnosticStep, ITarget, MirrorDisplay, NativeMirrorInput } from 'common/types'
 import { getUserDataPath, resolveResources } from 'share/main/lib/util'
-import type { NativeFrame } from './media'
+import { DisplayChangedBeforeInput, H264Stream, type NativeFrame } from './media'
 import { readAndroidOverview } from './androidOverview'
 import { closeAndroidChannel, readAndroidShellOutput, waitForAndroidOperation } from './androidShell'
 import { connectLocalAdb, discoverLocalAdb } from './androidServer'
@@ -341,8 +341,11 @@ export async function acquireAndroidAdb(target: AndroidTarget, signal?: AbortSig
   }
   try {
     const adb = signal ? await waitForAndroidOperation(signal, () => owner.connect()) : await owner.connect()
-    const current = () => !released && owner.connected && connections.get(key) === owner &&
-      (!attachment || (attachments.get(key) === attachment && owner.matchesAttachment(attachment)))
+    // Losing discovery evidence revokes an automated selection. It does not
+    // move a user's live mirror to another transport or invalidate its pixels.
+    const live = () => !released && owner.connected && connections.get(key) === owner &&
+      (!attachment || owner.matchesAttachment(attachment))
+    const current = () => live() && (!attachment || attachments.get(key) === attachment)
     const assertCurrent = () => { if (!current()) throw new AndroidConnectionChanged() }
     const verifyAttachment = attachment && (async () => {
       assertCurrent()
@@ -356,7 +359,7 @@ export async function acquireAndroidAdb(target: AndroidTarget, signal?: AbortSig
       if (signal) await waitForAndroidOperation(signal, verifyAttachment)
       else await verifyAttachment()
     }
-    return { adb, release, current, assertCurrent, verifyAttachment, generation: owner.generation,
+    return { adb, release, live, current, assertCurrent, verifyAttachment, generation: owner.generation,
       installUser: (signal: AbortSignal) => apkUser(adb, signal),
       installApk: (filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string) =>
         owner.installApk(filePath, beforeInstall, signal, expectedUser) }
@@ -648,6 +651,7 @@ export class AndroidMirror {
   private width = 0
   private height = 0
   private geometryEpoch = 0
+  private lastPainted?: number
   private firstFrameTimer?: ReturnType<typeof setTimeout>
   private waitingForPaint?: () => void
   private activeTouch?: { epoch: number; x: number; y: number }
@@ -662,8 +666,10 @@ export class AndroidMirror {
     return this.lease.adb
   }
   get busyForQuality() { return !!this.activeTouch || !!this.installs.size || !!this.pendingInput }
-  get recordingEpoch() {
-    if (!this.closed && this.lease?.current() && this.geometryEpoch) return this.geometryEpoch
+  hasPaintedDisplay(display: MirrorDisplay | undefined) {
+    return !!display?.geometryEpoch && display.geometryEpoch === this.lastPainted &&
+      this.lastPainted === this.geometryEpoch && display.width === this.width && display.height === this.height &&
+      !this.closed && this.lease?.live() === true
   }
   private check() { if (this.closed) throw new Error('Android session closed') }
   private startupStep<T>(work: () => Promise<T>) {
@@ -711,23 +717,23 @@ export class AndroidMirror {
         void this.close().catch(error => console.warn('Android first-frame cleanup failed', error))
       }, 10000)
       void (async () => {
-        let configuration: Buffer | undefined
+        const stream = new H264Stream()
         try {
           for await (const packet of video.stream) {
             if (this.closed) break
-            const width = video.width || video.metadata.width || 0
-            const height = video.height || video.metadata.height || 0
             const config = packet.type === 'configuration'
-            const initial = config ? Buffer.from(packet.data) : undefined
-            const changed = width !== this.width || height !== this.height ||
-              (initial !== undefined && !configuration?.equals(initial))
+            const h264 = stream.inspect(packet.data)
+            if (!h264) throw new Error('Android video packet exceeds the decode limit')
+            const changed = h264.changed || !this.geometryEpoch
             if (changed) {
-              this.width = width
-              this.height = height
+              // Tango updates its dimensions only for explicit configuration
+              // packets. An in-band SPS applies to the following slices too.
+              const size = h264.configuration && h264ParseConfiguration(h264.configuration)
+              this.width = size?.croppedWidth ?? (video.width || video.metadata.width || 0)
+              this.height = size?.croppedHeight ?? (video.height || video.metadata.height || 0)
               this.geometryEpoch = ++androidGeometryEpoch
             }
-            if (initial) configuration = initial
-            frame({ width, height, data: packet.data, timestamp: packet.type === 'data' ? Number(packet.pts ?? 0n) : 0,
+            frame({ width: this.width, height: this.height, data: packet.data, h264, timestamp: packet.type === 'data' ? Number(packet.pts ?? 0n) : 0,
               config, keyFrame: packet.type === 'data' && packet.keyframe === true, reset: changed, geometryEpoch: this.geometryEpoch })
           }
           if (!this.closed) { this.clearPaintDeadline(); state('disconnected') }
@@ -739,10 +745,12 @@ export class AndroidMirror {
     clearTimeout(this.firstFrameTimer)
     this.waitingForPaint = undefined
   }
-  framePainted() {
+  framePainted(epoch: number) {
+    if (this.closed || !epoch || epoch !== this.geometryEpoch) return
+    this.lastPainted = epoch
     const connected = this.waitingForPaint
     this.clearPaintDeadline()
-    if (!this.closed) connected?.()
+    connected?.()
   }
   getInstallUser() {
     if (this.closed || !this.lease) throw new Error('Android session unavailable')
@@ -754,7 +762,7 @@ export class AndroidMirror {
     this.installs.add(install)
     return install.finally(() => this.installs.delete(install))
   }
-  input(message: NativeMirrorInput, expectedGeometry?: { width: number; height: number; geometryEpoch?: number },
+  input(message: NativeMirrorInput, expectedGeometry: MirrorDisplay | undefined,
     signal?: AbortSignal, onDispatch?: () => void) {
     if (this.closed || !this.client?.controller) return Promise.reject(new Error('Android control unavailable'))
     if (this.pendingInput >= 64 && message.type === 'touch' && message.action === 'move') return Promise.resolve()
@@ -771,6 +779,11 @@ export class AndroidMirror {
       // Automation supplies a cancellation signal. GUI input stays on its
       // original live video channel even when a discovery probe failed.
       if (signal && !release) this.lease!.assertCurrent()
+      // Recheck after the backend queue. The new configuration can arrive
+      // long before its first keyframe is drawn, even at the same dimensions.
+      // A release still belongs to the original press.
+      if (!release && !this.hasPaintedDisplay(expectedGeometry))
+        throw new DisplayChangedBeforeInput('Android display geometry changed; capture a new frame')
       const controller = this.client!.controller!
       if (message.type === 'text') {
         onDispatch?.()
@@ -790,13 +803,7 @@ export class AndroidMirror {
         const touch = message.type === 'touch'
         if (touch && message.action !== 'down' && !this.activeTouch) return
         if (touch && message.action === 'move' && this.activeTouch!.epoch !== this.geometryEpoch)
-          throw new Error('Android display geometry changed during touch')
-        // Check at dispatch, after the backend queue: a new SPS can arrive
-        // before its keyframe is presented by the renderer. Always allow up.
-        if (!release && expectedGeometry && (this.width !== expectedGeometry.width || this.height !== expectedGeometry.height ||
-            (expectedGeometry.geometryEpoch !== undefined && this.geometryEpoch !== expectedGeometry.geometryEpoch))) {
-          throw new Error('Android display geometry changed; capture a new frame')
-        }
+          throw new DisplayChangedBeforeInput('Android display geometry changed during touch')
         const { x, y } = release ? this.activeTouch! : message
         const point = { pointerX: Math.min(this.width - 1, Math.round(x * this.width)),
           pointerY: Math.min(this.height - 1, Math.round(y * this.height)), videoWidth: this.width, videoHeight: this.height }

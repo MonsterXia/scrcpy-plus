@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { AutomationFault } from '../../common/automation/protocol'
+import { AutomationFault, isRecord } from '../../common/automation/protocol'
 import type { FrameMetadata } from '../../common/automation/frames'
 export type { FrameMetadata } from '../../common/automation/frames'
 export interface ExportedFrame extends FrameMetadata { sessionId: string; frameId: string; displayRevision: number; stale: boolean; clock: 'host'; mimeType: 'image/png' }
@@ -7,6 +7,20 @@ export interface CaptureOptions { maxAgeMs?: number; allowStale?: boolean; after
 interface Geometry extends FrameMetadata { revision: number }
 interface Reference { frame: ExportedFrame; issuedAt: number }
 interface Barrier { sessionId: string; sequence: number; revision: number; issuedAt: number }
+function positiveInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+export function frameMetadata(value: unknown): FrameMetadata {
+  if (!isRecord(value)) throw new AutomationFault('INVALID_ARGUMENT', 'Invalid frame metadata')
+  const { sequence, generation, capturedAt, width, height, rotation, geometryEpoch } = value
+  if (!positiveInteger(sequence) || !positiveInteger(generation) ||
+      !positiveInteger(width) || width > 16384 || !positiveInteger(height) || height > 16384 ||
+      typeof rotation !== 'number' || ![0,90,180,270].includes(rotation) ||
+      typeof capturedAt !== 'number' || !Number.isFinite(capturedAt) || capturedAt < 0 ||
+      (geometryEpoch !== undefined && !positiveInteger(geometryEpoch)))
+    throw new AutomationFault('INVALID_ARGUMENT', 'Invalid frame metadata')
+  return { sequence, generation, capturedAt, width, height, rotation, ...(geometryEpoch !== undefined && { geometryEpoch }) }
+}
 export class FrameLedger {
   private latest = new Map<string, Geometry>()
   private references = new Map<string, Reference[]>()
@@ -18,15 +32,19 @@ export class FrameLedger {
   display(sessionId: string) {
     const latest = this.latest.get(sessionId)
     if (!latest) return
-    const { width, height, rotation, revision } = latest
-    return { width, height, rotation, revision }
+    const { width, height, rotation, geometryEpoch, revision } = latest
+    return { width, height, rotation, geometryEpoch, revision }
   }
   observe(sessionId: string, meta: FrameMetadata) {
     if (!Number.isSafeInteger(meta.sequence) || meta.sequence < 1) throw new AutomationFault('UNAVAILABLE', 'No presented frame')
-    if (![meta.width, meta.height].every(value => Number.isInteger(value) && value > 0 && value <= 16384) || !Number.isSafeInteger(meta.generation) || meta.generation < 1 || ![0,90,180,270].includes(meta.rotation) || !Number.isFinite(meta.capturedAt) || meta.capturedAt < 0 || meta.capturedAt > this.now() + 1000) throw new AutomationFault('INVALID_ARGUMENT', 'Invalid frame metadata')
+    frameMetadata(meta)
+    if (meta.capturedAt > this.now() + 1000) throw new AutomationFault('INVALID_ARGUMENT', 'Invalid frame metadata')
     const previous = this.latest.get(sessionId)
-    if (previous && (meta.generation < previous.generation || (meta.generation === previous.generation && meta.sequence < previous.sequence))) throw new AutomationFault('UNAVAILABLE', 'Frame belongs to an obsolete presentation')
-    const changed = previous && (previous.width !== meta.width || previous.height !== meta.height || previous.rotation !== meta.rotation || previous.generation !== meta.generation)
+    if (previous && (meta.generation < previous.generation || (meta.generation === previous.generation &&
+        (meta.sequence < previous.sequence || (meta.geometryEpoch ?? 0) < (previous.geometryEpoch ?? 0)))))
+      throw new AutomationFault('UNAVAILABLE', 'Frame belongs to an obsolete presentation')
+    const changed = previous && (previous.width !== meta.width || previous.height !== meta.height ||
+      previous.rotation !== meta.rotation || previous.generation !== meta.generation || previous.geometryEpoch !== meta.geometryEpoch)
     const geometry = { ...meta, revision: previous ? previous.revision + (changed ? 1 : 0) : 1 }
     this.latest.set(sessionId, geometry)
     return geometry

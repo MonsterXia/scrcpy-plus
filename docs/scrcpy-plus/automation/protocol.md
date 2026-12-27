@@ -49,6 +49,10 @@ POSIX 目录使用 0700，凭据文件使用 0600，并拒绝符号链接目录�
 
 `data.frame` 包含 sessionId、frameId、sequence、generation、capturedAt、clock=host、width、height、displayRevision、rotation、mimeType=image/png 和 stale。capturedAt 为画布呈现时间。位图已按显示方向导出，点按、滑动直接使用位图像素坐标，无需再旋转。USB iPhone 的 rotation 记录 WDA 界面方向，即使宽高未变，方向改变也会使旧引用失效。最后 16 份已导出引用最多保留 60 秒。
 
+原生投屏可附带 `geometryEpoch`，表示画布上这幅图所属的显示代次。客户端仍用 `frameId` 指定点按、滑动和滚动的参考图。Android 视频配置改变后，即使宽高相同，也要等新画面绘制完成。等待期间，`screen.capture` 会等待当前代次的画面，`allowStale` 只放宽画面年龄限制。新画面显示后，旧截图引用和旧观察令牌均失效。
+
+Android 首帧须经后端确认属于当前视频配置，会话才进入 `running`。输入排队后会再次检查画面，即使视频配置不变，解码器重置也会使排队中的旧操作失效。若输入因画面变化在派发前被拒绝（`outcome=not-started`），请重新截图并核对操作目标。滑动途中画面失效时，后续移动会停止，已按下的触点会尝试在最后派发的位置释放。此时 `outcome=unknown`，应先核对操作结果。若操作已完成但无法建立观察令牌，服务返回 `OUTCOME_UNKNOWN`，请先核对设备状态，避免重复操作。
+
 USB iPhone 旋转时，ReplayKit 可能切回 WDA 截图。已发送的输入继续等待设备确认，尚未发送的旧画面操作会被拒绝。若画面在签发 `observationToken` 后切换，`--after-action` 可能返回 `INVALID_ARGUMENT`。等待会话进入 `running`，不带旧令牌重新取帧并核对操作结果。不要据此重发输入。
 
 会话入口：`runtime.ts` / `sessionOperations.ts` / `controller.ts`；租约：`sessions.ts`；帧验证和引用：`frameBridge.ts` / `frames.ts`；平台输入：`adapters/{android,harmony}.ts`。专用 preload 的 automationFrameRequest/Result/State 只接受已注册窗口、当前 mainFrame 和匹配请求 ID，不开放任意 renderer 执行。
@@ -65,7 +69,7 @@ Harmony 关闭时会取消该捕获 scope 的原生启动/升档首帧等待，�
 
 Android 的 `apps.list`、`apps.info`、`apps.install`、`apps.start`、`apps.stop`、`apps.uninstall`、`apps.clear-data` 和 `apps.clear-cache` 可传 `androidUserId`（CLI 为 `--android-user-id`，整数 0 到 2147483647）。传入预期的当前用户 ID 后，后端核对用户再执行，不会切换账号。省略时沿用原有当前用户行为。非 Android 目标传入该参数会返回 `INVALID_ARGUMENT`。
 
-Android 设备发现结果可含 `androidAttachment`，用于本次桌面进程内判断 USB 连接是否连续。不要保存此值或把它传入命令。工作流租约在主进程固定操作目标，输入与启动应用在出队后复核。确认目标已变化且尚未发出命令时，返回 `NOT_FOUND` 和 `not-started`。
+Android 设备发现结果可含 `androidAttachment`，用于本次桌面进程内判断 USB 连接是否连续。不要保存此值或把它传入命令。工作流租约在主进程固定操作目标，输入与启动应用在出队后复核。目标已变化或发现中断导致连接标记失效，且尚未发出命令时，返回 `NOT_FOUND` 和 `not-started`。原投屏通道仍连接且当前画面已绘制时，可以继续手动控制。
 
 `apps.install` 成功的 data 为 `{completed:true,cleanupConfirmed:boolean}`。前者确认设备安装，后者独立报告主机暂存清理；false 不表示安装失败，也不是重装依据。安装本身失败时保留原错误，清理异常不覆盖设备结果。
 

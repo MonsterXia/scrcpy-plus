@@ -2,15 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { AutomationFault, checkContext, isRecord, MAX_IMAGE_BYTES } from '../../common/automation/protocol'
 import type { AutomationContext } from '../../common/automation/protocol'
 import type { FrameMetadata, FrameMethod, FrameState } from '../../common/automation/frames'
+import { frameMetadata } from './frames'
 interface Contents { mainFrame: unknown; isDestroyed(): boolean; send(channel: string, value: unknown): void }
 interface FrameEvent { sender: Contents; senderFrame: unknown }
 interface Ipc { handle(channel: string, callback: (event: FrameEvent, ...args: any[]) => unknown): unknown }
 interface Pending { owner: Contents; method: FrameMethod; comparison: boolean; finish(error?: Error, result?: FrameResult): void }
 export interface FrameResult { metadata: FrameMetadata; png?: Uint8Array }
-function metadata(value: unknown): FrameMetadata {
-  if (!isRecord(value) || ![value.width,value.height].every(n => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 16384) || typeof value.sequence !== 'number' || !Number.isSafeInteger(value.sequence) || value.sequence < 1 || typeof value.generation !== 'number' || !Number.isSafeInteger(value.generation) || value.generation < 1 || typeof value.capturedAt !== 'number' || !Number.isFinite(value.capturedAt) || value.capturedAt < 0 || ![0,90,180,270].includes(value.rotation as number)) throw new AutomationFault('INVALID_ARGUMENT', 'Invalid frame metadata')
-  return { sequence: value.sequence, generation: value.generation, capturedAt: value.capturedAt, width: value.width as number, height: value.height as number, rotation: value.rotation as number }
-}
 export class AutomationFrameBridge {
   private owners = new Map<Contents, (state: FrameState) => void>()
   private pending = new Map<string, Pending>()
@@ -23,7 +20,7 @@ export class AutomationFrameBridge {
       if (pending.owner !== event.sender) throw new AutomationFault('UNAUTHORIZED', 'Frame request belongs to another window')
       try {
         if (!isRecord(result) || result.ok !== true) throw new AutomationFault('UNAVAILABLE', 'Frame source is not ready')
-        const meta = metadata(result.metadata)
+        const meta = frameMetadata(result.metadata)
         let png: Uint8Array | undefined
         if (pending.method === 'capture') {
           if (!(result.png instanceof Uint8Array) || result.png.byteLength > MAX_IMAGE_BYTES || result.png.byteLength < 24) throw new AutomationFault('INTERNAL', 'Invalid screenshot payload')
@@ -37,7 +34,7 @@ export class AutomationFrameBridge {
     ipc.handle('automationFrameState', (event, value: unknown) => {
       const report = this.owner(event)
       if (!isRecord(value)) throw new AutomationFault('INVALID_ARGUMENT', 'Invalid frame state')
-      if (value.state === 'presented') report({ state: 'presented', metadata: metadata(value.metadata) })
+      if (value.state === 'presented') report({ state: 'presented', metadata: frameMetadata(value.metadata) })
       else if (value.state === 'starting' || value.state === 'error' || value.state === 'disconnected') report({ state: value.state })
       else throw new AutomationFault('INVALID_ARGUMENT', 'Invalid frame state')
     })

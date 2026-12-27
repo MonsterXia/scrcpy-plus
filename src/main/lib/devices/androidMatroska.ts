@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Matroska v4, millisecond timebase. Each completed cluster is independently
 // sized, so the stream remains readable without a closing index or trailer.
-import { h264Units } from './media'
+import { h264Units, nalPayload } from '../../../common/h264'
 
 function uint(value: number, bytes = 4) {
   const buffer = Buffer.alloc(bytes)
@@ -38,8 +38,8 @@ export function videoHeader(width: number, height: number, config: Uint8Array, d
   const sps = units.find(unit => unit.type === 7)?.data
   const pps = units.find(unit => unit.type === 8)?.data
   if (!sps || !pps || !width || !height) throw Error('Missing AVC configuration')
-  const sequence = sps.subarray(sps[2] === 1 ? 3 : 4)
-  const picture = pps.subarray(pps[2] === 1 ? 3 : 4)
+  const sequence = nalPayload(sps)
+  const picture = nalPayload(pps)
   if (sequence.length < 4 || picture.length < 2) throw Error('Incomplete AVC configuration')
   // AVCDecoderConfigurationRecord with four-byte lengths for all samples.
   const avc = element('63a2', Buffer.from([1, sequence[1], sequence[2], sequence[3], 255, 225]),
@@ -70,13 +70,12 @@ export function blockDuration(ms: number) {
   return element('9b', uint(ms))
 }
 
-export function videoCluster(ms: number, data: Uint8Array, previous: number) {
-  const units = h264Units(data)
+export function videoCluster(ms: number, units: ReturnType<typeof h264Units>, previous: number) {
   const key = units.some(unit => unit.type === 5)
   if (!units.some(unit => unit.type === 1 || unit.type === 5)) throw Error('Missing AVC slice')
   const payload: Uint8Array[] = []
   for (const { data } of units) {
-    const nal = data.subarray(data[2] === 1 ? 3 : 4)
+    const nal = nalPayload(data)
     payload.push(uint(nal.length), nal)
   }
   const reference = Buffer.alloc(8)

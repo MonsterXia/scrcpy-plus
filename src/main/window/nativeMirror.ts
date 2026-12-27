@@ -14,13 +14,13 @@ import type { Adb } from '@yume-chan/adb'
 import type { MirrorDraws } from 'common/androidPerformance'
 import type { ReportSource } from './problemReport'
 import { createMirrorTarget } from './mirrorTitle'
-import type { ITarget, MirrorTarget, MirrorSession, NativeMirrorInput } from 'common/types'
+import type { ITarget, MirrorDisplay, MirrorTarget, MirrorSession, NativeMirrorInput } from 'common/types'
 import * as windows from 'share/main/lib/window'
 import { androidPresets, type AndroidPreset } from 'common/androidQuality'
 import { AndroidMirror, AndroidUserChanged } from '../lib/devices/android'
 import { IosMirror } from '../lib/devices/ios'
 import type { InputAction } from '../automation/input'
-import { FrameGate } from '../lib/devices/media'
+import { DisplayChangedBeforeInput, FrameGate } from '../lib/devices/media'
 import { closingForUpdate } from '../lib/updateQuit'
 
 const manualSetupCancelled = new Error('cancelled')
@@ -240,7 +240,7 @@ class NativeMirrors {
         if (cleanupFrame && cleanupFrame === contents.mainFrame) contents.send('nativeMirrorState', { ...session.info })
       },
       inputRevision: target.platform === 'ios' ? () => presentedIosRevision(session) : undefined,
-      recordingEpoch: () => session.backend instanceof AndroidMirror ? session.backend.recordingEpoch : undefined,
+      hasPaintedDisplay: display => session.backend instanceof AndroidMirror && session.backend.hasPaintedDisplay(display),
     })
     win.on('close', event => {
       // After dispose() the final app.quit() must be able to close the
@@ -510,7 +510,7 @@ class NativeMirrors {
     })
     return session.stopping
   }
-  inputBackend(key: string, geometry?: { width: number; height: number }) {
+  inputBackend(key: string, geometry: MirrorDisplay | undefined) {
     const session = [...this.sessions.values()].find(session => session.info.deviceKey === key)
     if (!session || !session.ready || !inUse(session) || session.info.state !== 'running' || !(session.backend instanceof AndroidMirror)) throw new Error('Control unavailable')
     const backend = session.backend
@@ -770,26 +770,28 @@ class NativeMirrors {
     ipcMain.handle('nativeMirrorAck', (event, sequence: number, painted?: boolean | 'png') => {
       const session = this.owner(event)
       if (!Number.isSafeInteger(sequence) || sequence < 1) throw new Error('Invalid frame acknowledgement')
-      session.gate.ack(sequence)
+      const geometryEpoch = session.gate.ack(sequence)
       const display = session.iosDisplay
       if (display && (painted === true || painted === 'png') && sequence >= display.first && sequence <= display.last)
         display.painted = true
       if (painted === true && session.firstVideoSequence !== undefined && sequence >= session.firstVideoSequence &&
-          sequence <= session.lastVideoSequence!) session.backend?.framePainted?.()
+          sequence <= session.lastVideoSequence!) {
+        if (session.backend instanceof IosMirror) session.backend.framePainted?.()
+        else if (geometryEpoch !== undefined) session.backend?.framePainted(geometryEpoch)
+      }
     })
     ipcMain.handle('nativeMirrorInput', (event, input: NativeMirrorInput) => {
       const session = this.owner(event); validateNativeInput(input)
       const backend = session.backend
       if (!(backend instanceof AndroidMirror) && !(backend instanceof IosMirror)) throw new Error('Control unsupported')
       if (session.info.quality && session.info.state !== 'running') throw Error('Android painted frame unavailable')
-      const confirmed = reportActions.native(event.sender, input, !(backend instanceof IosMirror))
-      const normalized = input.type === 'touch' && input.action === 'cancel' && backend instanceof AndroidMirror && !(backend instanceof IosMirror) ? { ...input, action: 'up' as const } : input
-      if (!(backend instanceof IosMirror) && (normalized.type === 'scroll' ||
-          (normalized.type === 'touch' && normalized.action !== 'up')) && !input.display?.geometryEpoch) {
-        throw new Error('Android painted frame unavailable')
-      }
+      const android = !(backend instanceof IosMirror)
+      const confirmed = reportActions.native(event.sender, input, android)
+      const normalized = android && input.type === 'touch' && input.action === 'cancel' ? { ...input, action: 'up' as const } : input
+      const release = normalized.type === 'touch' && normalized.action === 'up'
+      const displayed = backend instanceof IosMirror || release || backend.hasPaintedDisplay(input.display)
       const revision = presentedIosRevision(session)
-      const run = async () => {
+      const run = async (checkPresentation?: () => void) => {
         if (backend instanceof IosMirror) {
           if (backend !== session.backend || !inUse(session)) return
           if (!revision || revision !== presentedIosRevision(session) || input.display?.geometryEpoch !== session.iosDisplay?.first) {
@@ -802,10 +804,19 @@ class NativeMirrors {
         }
         if (session.info.quality && (session.info.state !== 'running' || !inUse(session) || backend !== session.backend)) return
         let delivered = false
-        await mirrorRecording.observe(session.target.key, () => backend instanceof IosMirror
-          ? backend.input(normalized, input.display, () => { delivered = true })
-          : backend.input(normalized, input.display, undefined, () => { delivered = true }),
-          (capture, time, layout) => capture.native(input, time, layout), input.type === 'text' ? input.text : undefined)
+        await mirrorRecording.observe(session.target.key, async () => {
+          // A rejected move must retire the recorded press in queue order.
+          // Its cleanup release still goes to the device.
+          if (!displayed) throw new DisplayChangedBeforeInput('Android painted frame unavailable')
+          if (backend instanceof IosMirror) return backend.input(normalized, input.display, () => { delivered = true })
+          return backend.input(normalized, input.display, undefined, () => {
+            if (!release) checkPresentation?.()
+            delivered = true
+          })
+        }, (capture, time, layout) => {
+          if (!android || delivered) capture.native(input, time, layout, android)
+          else capture.drop()
+        }, input.type === 'text' ? input.text : undefined)
         if (delivered || (input.type === 'touch' && input.action === 'cancel')) confirmed?.()
       }
       return session.automation ? session.automation.input(input.type === 'touch' ? input.action === 'cancel' ? 'up' : input.action : undefined, run) : run()

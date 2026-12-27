@@ -2,14 +2,15 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),{EventEmi
 const load=require('./helpers/load-automation.cjs')
 const target={key:'android:a',platform:'android',name:'Test device'}
 const ctx=(clientId='a')=>({clientId,deadline:Date.now()+1000,signal:new AbortController().signal})
-function fixture(device = target, inputRevision, recordingEpoch, mocks){
+function fixture(device = target, inputRevision, paintedEpoch = device.platform === 'android' ? () => 1 : undefined, mocks){
  const {AutomationController}=load('src/main/automation/controller.ts', mocks);const handlers=new Map(),windows=[],calls=[];let controller
  controller=new AutomationController({instanceId:'instance',ipc:{handle:(n,f)=>handlers.set(n,f)},discover:async()=>({targets:[device],errors:[]}),open:async(t,gui)=>{
    const win=new EventEmitter();win.webContents=Object.assign(new EventEmitter(),{mainFrame:{},isDestroyed:()=>!!win.destroyed,send:(_n,r)=>{if(win.meta)queueMicrotask(()=>handlers.get('automationFrameResult')({sender:win.webContents,senderFrame:win.webContents.mainFrame},r.requestId,{ok:true,metadata:win.meta,...(r.method==='capture'?{png:png(win.meta)}:{})}))}})
    win.hide=()=>{win.hidden=true};win.show=()=>{win.hidden=false};win.focus=()=>{};win.isDestroyed=()=>!!win.destroyed
-   win.hook=controller.attach({target:t,window:win,mirrorId:"test",gui,inputRevision,recordingEpoch,close:async()=>{win.destroyed=true;win.hook.closed()}});windows.push(win)
+   const hasPaintedDisplay = display => !!display.geometryEpoch && display.geometryEpoch === paintedEpoch?.()
+   win.hook=controller.attach({target:t,window:win,mirrorId:"test",gui,inputRevision,hasPaintedDisplay,close:async()=>{win.destroyed=true;win.hook.closed()}});windows.push(win)
  },input:()=>({touch:async phase=>{calls.push(phase)},text:async()=>{},key:async()=>{},scroll:async()=>{}})})
- function present(win,sequence=1,rotation=0){win.meta={sequence,width:2,height:3,capturedAt:Date.now(),rotation,generation:1};handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state:'presented',metadata:win.meta})}
+ function present(win,sequence=1,rotation=0){win.meta={sequence,width:2,height:3,capturedAt:Date.now(),rotation,generation:1,geometryEpoch:paintedEpoch?.()};handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state:'presented',metadata:win.meta})}
  function report(win,state){handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state})}
  return {controller,windows,present,calls,report}
 }
@@ -30,6 +31,27 @@ test('capture uses rendered bytes and input needs a lease and a current frame re
  const action=await f.controller.input(a.sessionId,{type:'tap',x:1,y:1},capture.frame.frameId,ctx());assert.deepEqual(f.calls,['down','up'])
  await assert.rejects(f.controller.capture(a.sessionId,{afterAction:action.observationToken},{...ctx(),deadline:Date.now()+30}),{code:'TIMEOUT'})
  f.present(f.windows[0],2);const next=await f.controller.capture(a.sessionId,{afterAction:action.observationToken},ctx());assert.equal(next.frame.sequence,2)
+})
+test('a queued Android action cannot inherit a replacement canvas at the same size', async () => {
+  let epoch = 1
+  const f = fixture(target, undefined, () => epoch)
+  const { sessionId } = await f.controller.start(target.key, ctx())
+  const win = f.windows[0], blocked = Promise.withResolvers()
+  f.present(win)
+  const { frame } = await f.controller.capture(sessionId, {}, ctx())
+  const ahead = f.controller.queue.automatic(target.key, ctx(), () => blocked.promise)
+  const press = f.controller.input(sessionId, { type: 'tap', x: 1, y: 1 }, frame.frameId, ctx())
+  epoch++
+  const capture = f.controller.capture(sessionId, { allowStale: true }, ctx())
+  f.present(win, 2)
+  blocked.resolve()
+  await ahead
+  await assert.rejects(press, { code: 'UNAVAILABLE', outcome: 'not-started' })
+  assert.deepEqual(f.calls, [])
+  const { frame: current } = await capture
+  assert.equal(current.geometryEpoch, epoch)
+  await f.controller.input(sessionId, { type: 'tap', x: 1, y: 1 }, current.frameId, ctx())
+  assert.deepEqual(f.calls, ['down', 'up'])
 })
 test('comparison waits for a newer presentation on the selected GUI document without acquiring input', async () => {
   const f = fixture()
@@ -156,14 +178,16 @@ test('recording layout ownership follows the visible GUI, connection and painted
   assert.equal(f.controller.recordingDisplay('android:another'), undefined)
   epoch++
   assert.equal(original.current(), false, 'new transport geometry')
+  assert.equal(source(), undefined, 'the old canvas must not inherit the new epoch')
+  f.present(win, 2)
   const beforeTurn = source()
-  f.present(win, 2, 180)
-  f.present(win, 3, 0)
+  f.present(win, 3, 180)
+  f.present(win, 4, 0)
   assert.equal(beforeTurn.current(), false, 'a turn and return is still a new display')
   const beforeReset = source()
   f.report(win, 'starting')
   assert.equal(source(), undefined)
-  f.present(win, 4)
+  f.present(win, 5)
   assert.equal(beforeReset.current(), false)
   const beforeDisconnect = source()
   win.hook.state('disconnected')

@@ -58,10 +58,11 @@ test('a displayed WDA PNG can be captured without scheduling another canvas enco
   let encoded = 0
   f.canvas.toBlob = cb => { encoded++; cb(new Blob(['video'])) }
   const png = new Blob(['phone'], { type: 'image/png' })
-  f.source.presented(270, png)
+  const display = { width: 2, height: 3, rotation: 270 }
+  f.source.presented(display, png)
   const first = f.request({ requestId: 'phone', method: 'capture' })
   f.tick()
-  f.source.presented(270)
+  f.source.presented(display)
   await first
   const frame = f.replies[0][1]
   assert.equal(encoded, 0)
@@ -76,7 +77,7 @@ test('a displayed WDA PNG can be captured without scheduling another canvas enco
 
 test('reset discards an in-flight WDA PNG and its cached bytes', async () => {
   const f = fixture()
-  f.source.presented(90, new Blob(['previous'], { type: 'image/png' }))
+  f.source.presented({ width: 2, height: 3, rotation: 90 }, new Blob(['previous'], { type: 'image/png' }))
   const pending = f.request({ requestId: 'old', method: 'capture' })
   f.source.reset()
   await pending
@@ -85,4 +86,17 @@ test('reset discards an in-flight WDA PNG and its cached bytes', async () => {
   await f.request({ requestId: 'new', method: 'capture' })
   assert.equal(Buffer.from(f.replies[1][1].png).toString(), 'png')
   assert.equal(f.replies[1][1].metadata.generation, 2)
+})
+
+test('a same-size native geometry change is published and cancels an older PNG still encoding', async () => {
+  const f = fixture(), display = { width: 2, height: 3, rotation: 0, geometryEpoch: 5 }
+  f.source.presented(display)
+  let encode
+  f.canvas.toBlob = done => { encode = done }
+  const pending = f.request({ requestId: 'old', method: 'capture' })
+  f.source.presented({ ...display, geometryEpoch: 6 })
+  encode(new Blob(['old']))
+  await pending
+  assert.equal(f.replies[0][1].ok, false)
+  assert.deepEqual(f.states.map(s => s.metadata.geometryEpoch), [5, 6])
 })

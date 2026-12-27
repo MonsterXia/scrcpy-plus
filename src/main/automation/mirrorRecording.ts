@@ -34,6 +34,7 @@ class Capture {
   readonly recording = new Recording()
   private gesture?: {
     from: Point
+    last: { x: number; y: number }
     time: number
     size: Size
     layout?: RecordingLayout
@@ -95,6 +96,7 @@ class Capture {
     }
     if (action === 'move') {
       const gesture = this.gesture
+      if (gesture) gesture.last = { x, y }
       if (gesture?.layout && gesture.layout.target(x, y, size) !== gesture.target) gesture.layout = undefined
       return
     }
@@ -103,6 +105,7 @@ class Capture {
         return this.drop()
       this.gesture = {
         from: { x, y, orientation: orientationOf(size.width, size.height) },
+        last: { x, y },
         size,
         time: now,
         layout,
@@ -124,10 +127,14 @@ class Capture {
       this.recording.add({ action: 'swipe', ...from, toX: x, toY: y, durationMs }, { start: time, end: now })
     }
   }
-  native(input: NativeMirrorInput, now: number, layout?: RecordingLayout) {
+  native(input: NativeMirrorInput, now: number, layout?: RecordingLayout, releaseLast = false) {
     switch (input.type) {
-      case 'touch':
-        return this.touch(input.action, input.x, input.y, now, input.display, layout)
+      case 'touch': {
+        // Android releases the last confirmed point. The pointer-up event
+        // can include a final move that never entered the device queue.
+        const point = releaseLast && input.action === 'up' && this.gesture ? this.gesture.last : input
+        return this.touch(input.action, point.x, point.y, now, input.display, layout)
+      }
       case 'key':
         return this.key(nativeKeys[input.keyCode], now)
       case 'text':

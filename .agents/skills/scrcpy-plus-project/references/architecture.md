@@ -73,7 +73,7 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 同批 APK 共用一个 Android 用户。Android 应用页激活时由该页接管窗口拖放，拖放与文件选择沿用清单的 `connectionGeneration` 和 `androidUserId`。其他主窗口入口通过 `android:beginInstall` 在文件选择前固定连接和用户，用 `android:endInstall` 在结束、取消或失败时释放，窗口重载也会回收。投屏页面用 `nativeMirrorInstallUser` 读取所属后端用户。向 `installBundle` 或 `nativeMirrorInstallApk` 传入固定用户，遇到 `user-changed` 或 `connection-changed` 停止剩余批次。`discoverAndroid()` 返回 `targets`、`partial` 与 `canConfirmAbsence`，仅凭部分来源的枚举结果不能断定另一个来源的投屏已经离线。
 
-鸿蒙 `hdckit.Client.trackTargets` 可在每轮开始时取得发布清单的回调，与手动查询共用 `hdc.ts` 的枚举顺序。手动枚举须先等跟踪通道就绪，单次等待上限为 5 秒。跟踪握手失败、超时或断线均撤销旧路由。自动化工具按发现代际绑定 HDC 路由并重新核对派发。投屏输入把原租约信号合入排队操作，释放时中止未派发的输入，触点清理单独处理。Android 和鸿蒙适配器声明 `reportsDispatch` 后，须在首次设备写入前同步调用 `onDispatch`，回调抛错必须阻止写入。这样在派发前释放租约不会锁住其他所有者，派发后丢失确认仍隔离队列。鸿蒙首帧绘制后才接受同一指针的手势。画面聚焦时 Tab 发给设备，Shift+Tab 返回本机工具按钮。
+鸿蒙 `hdckit.Client.trackTargets` 可在每轮开始时取得发布清单的回调，与手动查询共用 `hdc.ts` 的枚举顺序。手动枚举须先等跟踪通道就绪，单次等待上限为 5 秒。跟踪握手失败、超时或断线均撤销旧路由。自动化工具按发现代际绑定 HDC 路由并重新核对派发。投屏输入把原租约信号合入排队操作，释放时中止未派发的输入，触点清理单独处理。Android 和鸿蒙适配器声明 `reportsDispatch` 后，除释放触点外，须在每次输入派发前同步调用 `onDispatch`，回调抛错必须阻止写入。这样在派发前释放租约不会锁住其他所有者，派发后丢失确认仍隔离队列。鸿蒙首帧绘制后才接受同一指针的手势。画面聚焦时 Tab 发给设备，Shift+Tab 返回本机工具按钮。
 
 Android 设备声音通过拥有投屏文档的 `androidAudio` 开关，在视频后端持有的 ADB 连接上创建独立 SCID 和套接字。`androidPlayback.ts` 只在 SDK 33 起请求 playback、audioDup 和原始立体声，`androidAudio.ts` 用 `androidAudioState` 报告状态，`androidAudioData` 与 `androidAudioAck` 限制在途 PCM。分栏内 `DevicePlayer` 独立调度和静音，重连不会自动开启。
 
@@ -82,6 +82,10 @@ Android 录屏由投屏文档发起 `androidRecording`，可选 `deviceAudio` �
 Android 工具栏的 `androidQuality` 只接受 `common/androidQuality.ts` 中的预设名，主进程核对所属文档并在该设备的输入队列内替换投屏后端。新采集使用独立的几何代次，收到绘制确认后才更新可恢复预设。请求参数与画布绘制统计分开显示。
 
 Android 与 USB iOS 原生投屏通过 `nativeMirrorAck(sequence, painted)` 区分已消费的码流包与已绘制画面。省略第二个参数只释放帧槽，`true` 表示视频已经绘制，`'png'` 表示截图已画到画布上。截图回执不能替代视频首帧确认。Android 等待首张绘制帧后进入运行。ReplayKit 等待首张绘制视频后才从 PNG 预览切换。两条路径均为首帧等待设有截止。
+
+Android 视频尺寸或编码配置改变时，`AndroidMirror` 分配新的 `geometryEpoch`。`common/h264.ts` 供主进程、解码器和录屏复用，按参数内容判断变化，忽略 Annex B 起始码长度和参数集后的零填充。`H264Stream` 在丢帧判断前解析配置包和视频数据内嵌的 SPS、PPS。尺寸以当前参数集的裁剪结果为准。`FrameGate` 与录制器复用解析结果，原始分包信息只留在主进程。`FrameGate` 只用实际转发的序号关联代次。渲染器绘制后先发 `nativeMirrorAck`，再把同一份 `MirrorDisplay` 用于手动输入和 `AutomationFrameSource`。控制器确认后端已接受当前代次的绘制回执，才登记画面并将会话置为 `running`。
+
+手动输入和自动化输入都通过 `AndroidMirror.hasPaintedDisplay` 核对已绘制画面，后端输入队列在写入前再次核对。即使编码配置不变，渲染器重置也会使排队中的旧操作失效。自动化的 `generation` 标记渲染器重置，`displayRevision` 同时跟踪宽高、方向和显示代次。旧截图和动作后观察令牌随显示变化失效。解码器过载后需重新确认绘制。自动滑动在每次移动前复核画面，失效后只释放已按下的触点。队列按手势区分触点，旧释放不会清掉新手势。录制器丢弃派发时已失效的手势。队列满时未能入队的移动不改变录制终点，Android 以最后确认的位置为准。首次派发前确认过期的操作不触发输入隔离。丢失释放回执时仍隔离队列。USB iPhone 继续核对 WDA 方向和绘制回执，鸿蒙按采集会话及设备实际触摸尺寸校验。见[截图与会话契约](../../../../docs/scrcpy-plus/automation/protocol.md#截图与会话契约)。
 
 原生右键菜单由 `src/share/main/lib/contextMenu.ts` 接收 `showContextMenu`。普通窗口就地弹出菜单，镜像视图使用当前宿主和视图偏移。选中项的 `clickContextMenu` 只发给原发起页面。调用点、分发范围和 Windows 验收见[桌面菜单 IPC 记录](../../../../docs/maintenance/desktop-context-menu-migration.md)。
 
@@ -171,7 +175,9 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 `common/mirrorSession.ts` 的 `mirrorStartAction` 供设备页、录制入口和组合匹配共用。仅启动中、授权中和运行中的窗口可以复用。失败或断连的在用窗口可由用户重试连接，组合恢复跳过这类窗口。等待设备、正在停止和只待清理的窗口都阻止启动。批量启动时，设备页保留仍在线且就绪的受阻设备的勾选，等旧窗口消失后允许再次点击启动。
 
-工作流通过 `common/deviceIdentity.ts` 的 `deviceIdentityStatus` 检查重跑资格，`workflowRetry.ts` 在会话获取后及重跑写入前核对连接和身份。`bindWorkflowTarget` 固定租约获取时的身份与连接，控制器在输入出队和派发前核对投屏与设备清单，应用启动还要核对适配器内部发现结果。Android 发现的 `androidAttachment` 跟踪 WebUSB 对象和本机 ADB 传输编号，独立于应用工具的短期 ADB 租约代次。更换、缺席或无法确认连续性会使旧标记失效，原通道仍可释放已按下的触点。`androidTarget.ts` 定义可借用的目标，Android 自动化适配器将连接失效映射为 `NOT_FOUND` 并撤销重跑资格。发现历史冲突的设备不能沿用旧报告重跑。
+工作流通过 `common/deviceIdentity.ts` 的 `deviceIdentityStatus` 检查重跑资格，`workflowRetry.ts` 在会话获取后及重跑写入前核对连接和身份。`bindWorkflowTarget` 固定租约获取时的身份与连接，控制器在输入出队和派发前核对投屏与设备清单，应用启动还要核对适配器内部发现结果。Android 发现的 `androidAttachment` 跟踪 WebUSB 对象和本机 ADB 传输编号，独立于应用工具的短期 ADB 租约代次。更换、缺席或无法确认连续性会使旧标记失效。`androidTarget.ts` 定义可借用的目标，Android 自动化适配器将连接失效映射为 `NOT_FOUND` 并撤销重跑资格。发现历史冲突的设备不能沿用旧报告重跑。
+
+Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备发现暂时失败时，只要原通道仍连接且当前画面已绘制，就能继续手动控制。自动化在写入前还通过 `lease.assertCurrent()` 核对发现时的连接标记。标记失效或画面切换后，原通道仍可释放已按下的触点。
 
 多端投屏、概览选机和桌面自动化由 `devices/deviceProfiles.ts` 生成显示名。偏好经既有主窗口存储写入本机 `deviceProfiles`，仅含平台范围内的设备键、别名和收藏状态。`common/deviceIdentity.ts` 在无序列号的 USB 路径、已知占位、网络和身份冲突时禁止沿用偏好。三端应用收藏也在读写前检查身份，稳定设备沿用原有平台、设备键和 Android 用户分区。主进程发现重复身份后在本机 `deviceIdentityConflicts` 记住冲突键，拔掉其中一台或重启后仍禁用关联偏好。收藏排序作用于副本，启动、自动化与授权仍按设备键。换机、重启和清空偏好的模拟流程见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 

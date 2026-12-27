@@ -1,9 +1,10 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import type { TapConnection, TapGuard } from './tapGroup'
 import type { TapMirror, TapStatus } from '../../common/automation/tapGroup'
-import type { DeviceDiscovery, ITarget } from '../../common/types'
+import type { DeviceDiscovery, ITarget, MirrorDisplay } from '../../common/types'
 import type { AutomationContext } from '../../common/automation/protocol'
 import { AutomationFault, checkContext } from '../../common/automation/protocol'
+import { DisplayChangedBeforeInput } from '../lib/devices/media'
 import { AutomationSessions } from './sessions'
 import { clientRole, type ClientIdentity } from '../../automation/clientIdentity'
 import { mirrorRecording } from './mirrorRecording'
@@ -13,10 +14,11 @@ import { AutomationFrameBridge } from './frameBridge'
 import { DeviceInputQueue, executeInput } from './input'
 import type { InputAction, InputBackend } from './input'
 import type { AutomationWindowHooks } from './windowHooks'
-interface InputGeometry {
-  width: number
-  height: number
-  rotation?: number
+type MirrorSource = Parameters<AutomationWindowHooks>[0]
+function currentDisplay(source: MirrorSource, display: MirrorDisplay) {
+  return source.target.platform !== 'android' || source.hasPaintedDisplay?.(display) === true
+}
+interface InputGeometry extends MirrorDisplay {
   touchSize?: TapGuard['touchSize']
   generationId?: number
 }
@@ -27,7 +29,7 @@ interface ControllerOptions {
   current?(key: string): ITarget | undefined
   open(target: ITarget, gui: boolean): Promise<unknown>
   input?: (target: ITarget, context: AutomationContext) => InputBackend
-  perform?: (source: Parameters<AutomationWindowHooks>[0], action: InputAction, geometry: InputGeometry | undefined, context: AutomationContext, checkPresentation: () => void) => Promise<void>
+  perform?: (source: MirrorSource, action: InputAction, geometry: InputGeometry | undefined, context: AutomationContext, checkPresentation: () => void) => Promise<void>
 }
 export class AutomationController {
   readonly sessions: AutomationSessions
@@ -35,7 +37,7 @@ export class AutomationController {
   private frames = new FrameLedger()
   private bridge: AutomationFrameBridge
   private presentations = new Map<string, symbol>()
-  private sources = new Map<string, Parameters<AutomationWindowHooks>[0]>()
+  private sources = new Map<string, MirrorSource>()
   constructor(private options: ControllerOptions) {
     this.sessions = new AutomationSessions(options.instanceId)
     this.bridge = new AutomationFrameBridge(options.ipc)
@@ -73,14 +75,18 @@ export class AutomationController {
       this.sessions.setState(id, value as 'starting' | 'authorizing' | 'waiting' | 'error' | 'disconnected' | 'stopping')
       rendererFailureRevision = fromRenderer && (value === 'error' || value === 'disconnected')
         ? this.sessions.get(id).revision : undefined
-      // A rotation can replace ReplayKit with a PNG while XCTest is still
-      // acknowledging the tap. Retire the frame, not the in-flight WDA write.
-      if (origin === 'renderer' && value === 'starting' && target.platform === 'ios' && target.transport === 'usb') return
+      // A decoder reset retires references while the same native backend
+      // still owes an Android touch release or an in-flight WDA response.
+      if (origin === 'renderer' && value === 'starting' &&
+          (target.platform === 'android' || (target.platform === 'ios' && target.transport === 'usb'))) return
       this.queue.discard(target.key)
     }
     const unregister = this.bridge.register(contents, report => {
       if (report.state === 'presented') {
         if (['error','disconnected','stopping','stopped'].includes(this.sessions.get(id).state)) return
+        // The renderer acknowledges a draw first. The backend may reject
+        // that acknowledgement if this decoder has already been replaced.
+        if (!currentDisplay(source, report.metadata)) return
         this.frames.observe(id, report.metadata)
         this.sessions.setState(id, 'running')
       } else state(report.state, 'renderer')
@@ -116,10 +122,18 @@ export class AutomationController {
       // Startup, reconnect and decoder fallback share the device queue.
       // Only a user's gesture or explicit switch should interrupt a workflow.
       automaticVideo: operation => this.queue.gui(target.key, undefined, operation),
-      input: (phase, operation) => this.gui(target.key, phase, operation),
+      input: (phase, operation) => {
+        // A decoder reset can retire the canvas without changing the codec
+        // or dimensions. Carry its identity through both device queues.
+        const presentation = this.sessions.get(id).state === 'running' ? this.presentations.get(id) : undefined
+        return this.gui(target.key, phase, () => operation(() => {
+          if (!presentation || presentation !== this.presentations.get(id))
+            throw new DisplayChangedBeforeInput('Frame presentation changed before input')
+        }))
+      },
     }
   }
-  private perform(source: Parameters<AutomationWindowHooks>[0], action: InputAction,
+  private perform(source: MirrorSource, action: InputAction,
     geometry: InputGeometry | undefined, context: AutomationContext, checkPresentation: () => void) {
     return this.options.perform ? this.options.perform(source, action, geometry, context, checkPresentation) :
       executeInput(action, geometry, this.options.input!(source.target, context), context, checkPresentation)
@@ -184,10 +198,9 @@ export class AutomationController {
       return 'disconnected'
     if (this.queue.busy(key) || mirrorRecording.status?.device === key) return 'busy'
     const presentation = this.presentations.get(id)
-    const revision = this.frames.displayRevision(id)
-    const epoch = source.recordingEpoch?.()
+    const display = this.frames.display(id)
     const input = source.inputRevision?.()
-    if (!revision || (platform === 'android' && !epoch) || (platform === 'ios' && !input)) return 'unavailable'
+    if (!display || !currentDisplay(source, display) || (platform === 'ios' && !input)) return 'unavailable'
     const generationId = target.connectionGeneration
     const route = bind({ ...target })
     if (!route.current()) return 'disconnected'
@@ -200,8 +213,8 @@ export class AutomationController {
         if (target.connectionGeneration !== generationId || this.sessions.forDevice(key) !== id || !this.sessions.hasGui(id) || source.window.isDestroyed() ||
             this.sessions.get(id).state !== 'running' || !route.current()) return 'disconnected'
         if (lease.signal.aborted) return 'taken'
-        if (this.presentations.get(id) !== presentation || this.frames.displayRevision(id) !== revision ||
-            source.recordingEpoch?.() !== epoch || source.inputRevision?.() !== input) return 'geometry'
+        if (this.presentations.get(id) !== presentation || this.frames.displayRevision(id) !== display.revision ||
+            !currentDisplay(source, display) || source.inputRevision?.() !== input) return 'geometry'
       },
       layout: c => route.read(context(c)),
       capture: async c => {
@@ -255,7 +268,7 @@ export class AutomationController {
       if (next.sequence <= first.sequence || next.capturedAt < start) continue
       const { metadata, png } = await read('capture')
       const now = Date.now()
-      if (metadata.generation !== first.generation || metadata.sequence < next.sequence ||
+      if (!currentDisplay(this.source(id), metadata) || metadata.generation !== first.generation || metadata.sequence < next.sequence ||
           metadata.capturedAt < start || metadata.capturedAt > now || now - metadata.capturedAt > 2000)
         throw new AutomationFault('UNAVAILABLE', 'No fresh frame')
       return { metadata, png: png! }
@@ -270,15 +283,14 @@ export class AutomationController {
     const display = this.frames.display(id)
     if (!source || !display || this.sessions.get(id).state !== 'running') return
     const presentation = this.presentations.get(id)
-    const geometryEpoch = source.recordingEpoch?.()
-    if (source.target.platform !== 'harmony' && !geometryEpoch) return
+    if ((source.target.platform !== 'harmony' && source.target.platform !== 'android') || !currentDisplay(source, display)) return
     return {
       target: source.target,
-      width: display.width, height: display.height, rotation: display.rotation, geometryEpoch,
+      width: display.width, height: display.height, rotation: display.rotation, geometryEpoch: display.geometryEpoch,
       current: () => this.sessions.forDevice(key) === id && this.sessions.canRecord(key) &&
         this.sessions.get(id).state === 'running' && !source.window.isDestroyed() &&
         this.presentations.get(id) === presentation && this.frames.displayRevision(id) === display.revision &&
-        source.recordingEpoch?.() === geometryEpoch,
+        currentDisplay(source, display),
     }
   }
   async capture(id: string, options: CaptureOptions, context: AutomationContext) {
@@ -287,10 +299,13 @@ export class AutomationController {
       const presentation = this.presentations.get(id)
       try {
         const source = this.source(id)
-        if (this.sessions.get(id).state !== 'running') throw new AutomationFault('UNAVAILABLE', 'Waiting for a new presentation')
+        const display = this.frames.display(id)
+        if (this.sessions.get(id).state !== 'running' || !display || !currentDisplay(source, display))
+          throw new AutomationFault('UNAVAILABLE', 'Waiting for a new presentation')
         const result = await this.bridge.request(source.contents ?? source.window.webContents, 'capture', context)
         checkContext(context)
         if (this.presentations.get(id) !== presentation) continue
+        if (!currentDisplay(source, result.metadata)) throw new AutomationFault('UNAVAILABLE', 'Waiting for a current frame')
         const frame = this.frames.issue(id, result.metadata, options)
         return { frame, bytes: result.png! }
       } catch (error) {
@@ -312,7 +327,8 @@ export class AutomationController {
     const signal = AbortSignal.any([context.signal, info.inputSignal])
     const presentation = this.presentations.get(id)
     // PNG rotation can publish new geometry without an intervening reset.
-    const display = this.frames.displayRevision(id)
+    const display = this.frames.display(id)
+    if (!display || !currentDisplay(source, display)) throw new AutomationFault('UNAVAILABLE', 'Waiting for a current frame')
     // A mixed PNG is never published. The backend may have seen a turn
     // and returned to the original orientation while this input was queued.
     const revision = source.inputRevision?.()
@@ -322,7 +338,8 @@ export class AutomationController {
         checkContext(current)
         checkTarget?.()
         guard?.check()
-        if (presentation !== this.presentations.get(id) || display !== this.frames.displayRevision(id) ||
+        if (presentation !== this.presentations.get(id) || display.revision !== this.frames.displayRevision(id) ||
+          !currentDisplay(source, display) ||
           (source.inputRevision && (!revision || revision !== source.inputRevision())))
           throw new AutomationFault('UNAVAILABLE', 'Frame presentation changed before input')
       }
@@ -330,7 +347,9 @@ export class AutomationController {
       const latest = await this.bridge.request(source.contents ?? source.window.webContents, guard ? 'capture' : 'metadata', current)
       checkPresentation()
       this.frames.observe(id, latest.metadata)
-      const geometry = ['tap','swipe','scroll'].includes(action.type) ? this.frames.geometry(id, frameId || '') : undefined
+      checkPresentation()
+      const geometry = ['tap','swipe','scroll'].includes(action.type) ? this.frames.geometry(id, frameId || '')
+        : source.target.platform === 'android' ? latest.metadata : undefined
       if (guard && geometry) {
         guard.check(latest.png!)
         Object.assign(geometry, { touchSize: guard.touchSize, generationId: source.target.connectionGeneration })
@@ -348,7 +367,9 @@ export class AutomationController {
           try {
             const after = await this.bridge.request(source.contents ?? source.window.webContents, 'metadata', current)
             checkContext(current)
-            if (epoch === this.presentations.get(id)) return { observationToken: this.frames.barrier(id, after.metadata) }
+            if (epoch !== this.presentations.get(id)) continue
+            if (currentDisplay(source, after.metadata)) return { observationToken: this.frames.barrier(id, after.metadata) }
+            await delay(Math.min(50, current.deadline - Date.now()), undefined, { signal: current.signal })
           } catch (error) {
             if (epoch === this.presentations.get(id)) throw error
           }

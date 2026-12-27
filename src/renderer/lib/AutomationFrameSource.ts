@@ -1,4 +1,5 @@
 import type { FrameMetadata, FrameMethod, FrameResponse, FrameState } from '../../common/automation/frames'
+import type { MirrorDisplay } from '../../common/types'
 interface FrameRequest { requestId: string; method: FrameMethod; comparison?: boolean }
 interface FramePort {
   on(channel: string, listener: (value: FrameRequest) => void): () => void
@@ -20,15 +21,19 @@ export class AutomationFrameSource {
   constructor(private port: FramePort, private canvas: () => HTMLCanvasElement | null, private now = Date.now) {
     this.unsubscribe = port.on('automationFrameRequest', request => this.respond(request))
   }
-  presented(rotation = 0, png?: Blob) {
+  presented(display?: MirrorDisplay, png?: Blob) {
     const canvas = this.canvas()
     if (this.disposed || !canvas || !canvas.width || !canvas.height) return
+    const { rotation = 0, geometryEpoch } = display ?? {}
     const previous = this.latest
     this.presentedPng = png
     // Bitmap is already oriented. Device rotation also invalidates old input
     // references when an iPhone turns 180 degrees without changing dimensions.
-    this.latest = { sequence: ++this.sequence, capturedAt: this.now(), width: canvas.width, height: canvas.height, rotation, generation: this.generation }
-    if (!previous || previous.width !== canvas.width || previous.height !== canvas.height || previous.rotation !== rotation) this.report({ state: 'presented', metadata: this.latest })
+    this.latest = { sequence: ++this.sequence, capturedAt: this.now(), width: canvas.width, height: canvas.height,
+      rotation, generation: this.generation, ...(geometryEpoch !== undefined && { geometryEpoch }) }
+    if (!previous || previous.width !== canvas.width || previous.height !== canvas.height ||
+        previous.rotation !== rotation || previous.geometryEpoch !== geometryEpoch)
+      this.report({ state: 'presented', metadata: this.latest })
   }
   reset(state: 'starting' | 'error' | 'disconnected' = 'starting') {
     this.generation++; this.latest = undefined; this.presentedPng = undefined
@@ -51,7 +56,8 @@ export class AutomationFrameSource {
         const blob = this.presentedPng ?? await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Encoding failed')), 'image/png'))
         if (blob.size > 32 * 1024 * 1024) throw new Error('Image too large')
         result.png = new Uint8Array(await blob.arrayBuffer())
-        if (this.generation !== meta.generation) result = { ok: false, code: 'UNAVAILABLE' }
+        if (this.generation !== meta.generation || this.latest?.geometryEpoch !== meta.geometryEpoch)
+          result = { ok: false, code: 'UNAVAILABLE' }
       } catch { result = { ok: false, code: 'INTERNAL' } }
       finally { this.encoding.delete(comparison) }
     }

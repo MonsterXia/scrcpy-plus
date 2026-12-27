@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import type { ITarget } from '../../common/types'
+import type { ITarget, MirrorDisplay } from '../../common/types'
 export interface AutomationWindowObserver {
   hasGui(): boolean
   inUse(): boolean
@@ -9,7 +9,7 @@ export interface AutomationWindowObserver {
   closed(): boolean
   guiOpened(show?: boolean): void
   automaticVideo<T>(operation: () => Promise<T>): Promise<T>
-  input<T>(phase: 'down' | 'move' | 'up' | undefined, operation: () => Promise<T>): Promise<T>
+  input<T>(phase: 'down' | 'move' | 'up' | undefined, operation: (checkPresentation: () => void) => Promise<T>): Promise<T>
 }
 export type AutomationWindowHooks = (attachment: {
   target: ITarget
@@ -18,7 +18,7 @@ export type AutomationWindowHooks = (attachment: {
   contents?: Electron.WebContents
   gui: boolean
   inputRevision?(): symbol | undefined
-  recordingEpoch?(): number | undefined
+  hasPaintedDisplay?(display: MirrorDisplay): boolean
   cleanupState?(state: 'stopping' | 'error'): void
   close(): Promise<void>
 }) => AutomationWindowObserver

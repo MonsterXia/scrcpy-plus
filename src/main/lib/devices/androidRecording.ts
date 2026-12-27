@@ -68,9 +68,10 @@ class Take {
     try {
       if (frame.data.length > 8 * 1024 * 1024 || !Number.isSafeInteger(frame.timestamp) || frame.timestamp < 0)
         throw Error('Invalid video packet')
+      const units = frame.h264?.units ?? h264Units(frame.data)
       let header: Buffer | undefined
       if (this.origin === undefined) {
-        if (!h264Units(frame.data).some(unit => unit.type === 5)) return
+        if (!units.some(unit => unit.type === 5)) return
         const init = videoHeader(frame.width!, frame.height!, config ?? frame.data, !!this.sound)
         header = init.bytes
         this.durationOffset = init.durationOffset
@@ -82,7 +83,7 @@ class Take {
       }
       const ms = Math.round((frame.timestamp - this.origin) / 1000)
       if (ms < this.last) throw Error('Video clock reset')
-      const cluster = videoCluster(ms, frame.data, this.last)
+      const cluster = videoCluster(ms, units, this.last)
       const duration = ms + Math.max(1, Math.min(1000, ms - this.last))
       this.last = ms
       this.enqueue(header ? Buffer.concat([header, cluster]) : cluster, duration)
@@ -200,7 +201,10 @@ export class AndroidRecording {
       this.epoch = frame.geometryEpoch
       this.config = undefined
     }
-    if (frame.config && frame.data.length <= 256 * 1024) this.config = frame.data.slice()
+    if (frame.config || frame.h264?.changed) {
+      const configuration = frame.h264?.configuration ?? (frame.config ? frame.data : undefined)
+      if (configuration && configuration.length <= 256 * 1024) this.config = configuration.slice()
+    }
     this.take?.push(frame, this.config)
   }
 
