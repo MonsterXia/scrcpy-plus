@@ -337,7 +337,11 @@ export default class DataGrid<T extends RowData = RowData> {
   private refresh() {
     const focused = this.options.rowAccessibility && this.body.contains(document.activeElement)
       ? this.rowNode(document.activeElement) : undefined
-    const previousIndex = focused && this.view.indexOf(focused)
+    // Overscan keeps rows mounted after the user scrolls them out of view.
+    const previousIndex = focused ? this.view.indexOf(focused) : -1
+    const pixels = this.options.rowHeight!
+    const wasVisible = previousIndex >= 0 && (previousIndex + 1) * pixels > this.viewport.scrollTop &&
+      previousIndex * pixels < this.viewport.scrollTop + this.viewportHeight()
     const option = this.options.filter
     const filter = typeof option === 'string' ? option.trim().toLowerCase() : option
     this.view = this.nodes.filter(node => {
@@ -357,8 +361,7 @@ export default class DataGrid<T extends RowData = RowData> {
       const visible = new Set(this.view)
       this.changeSelection(this.selected.filter(node => node.selectable && visible.has(node)))
     }
-    // Follow a keyed row that moved in the sorted data, but never undo a user's scroll.
-    const index = focused?.selectable ? this.view.indexOf(focused) : -1
+    const index = wasVisible && focused?.selectable ? this.view.indexOf(focused) : -1
     this.measure(index !== previousIndex ? index : -1)
   }
   fit() { this.fitted = true; this.measure() }

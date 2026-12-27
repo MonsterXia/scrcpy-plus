@@ -101,6 +101,60 @@ test('keyboard traversal skips disabled records beyond the virtual window and us
   assert.ok(grid.container.querySelectorAll('tbody tr').length < 20)
 })
 
+test('prepending data leaves the scroll position alone when the focused row is only in overscan', t => {
+  const rows = Array.from({ length: 100 }, (_, n) => ({ n }))
+  for (const [index, scrollTop] of [[0, 80], [3, 0]]) {
+    const grid = makeGrid(t, { height: 80, rowAccessibility: row => ({ label: String(row.n) }) })
+    grid.setData(rows, 'n')
+    const viewport = grid.container.querySelector('.ui-data-grid-data-container')
+    viewport.scrollTop = index * 20
+    const focused = grid.nodes[index].container
+    focused.focus()
+    viewport.scrollTop = scrollTop
+    viewport.dispatchEvent(new window.Event('scroll'))
+    assert.equal(document.activeElement, focused)
+    grid.setData([{ n: -1 }, ...rows], 'n')
+    assert.equal(viewport.scrollTop, scrollTop)
+    assert.equal(document.activeElement, focused)
+  }
+})
+
+test('a CPU sample moving an offscreen process out of overscan transfers focus without selecting another process', t => {
+  const grid = makeGrid(t, { height: 180, rowHeight: 28, selectOnNavigate: true,
+    columns: [{ id: 'cpu', title: 'CPU', sortable: true, comparator: (a, b) => a - b }],
+    rowAccessibility: row => ({ label: String(row.id) }) })
+  const rows = Array.from({ length: 100 }, (_, id) => ({ id, cpu: id }))
+  grid.setData(rows, 'id')
+  grid.container.querySelector('th').click()
+  const first = grid.nodes[0]
+  grid.selectSingle(first)
+  first.container.focus()
+  const viewport = grid.container.querySelector('.ui-data-grid-data-container')
+  viewport.scrollTop = 84
+  viewport.dispatchEvent(new window.Event('scroll'))
+  assert.equal(document.activeElement, first.container)
+  grid.setData([{ id: 0, cpu: 999 }, ...rows.slice(1)], 'id')
+  assert.equal(viewport.scrollTop, 84)
+  assert.equal(first.container.isConnected, false)
+  // After ID 0 moves to the end, IDs 4 through 9 intersect the 160px viewport.
+  assert.ok(grid.nodes.slice(4, 10).some(node => node.container === document.activeElement))
+  assert.equal(grid.getActiveNode(), first)
+})
+
+test('refresh follows a partially visible focused row when its key moves beyond the window', t => {
+  const grid = makeGrid(t, { height: 80, rowAccessibility: row => ({ label: String(row.n) }) })
+  const rows = Array.from({ length: 100 }, (_, n) => ({ n }))
+  grid.setData(rows, 'n')
+  const first = grid.nodes[0].container
+  first.focus()
+  const viewport = grid.container.querySelector('.ui-data-grid-data-container')
+  viewport.scrollTop = 19
+  viewport.dispatchEvent(new window.Event('scroll'))
+  grid.setData([...rows.slice(1), rows[0]], 'n')
+  assert.equal(viewport.scrollTop, rows.length * 20 - 60)
+  assert.equal(document.activeElement, first)
+})
+
 test('scrolling into a window of disabled rows retains keyboard access without making them selectable', t => {
   const grid = makeGrid(t, { height: 80, rowAccessibility: row => ({ label: row.name }) })
   grid.setData(Array.from({ length: 100 }, (_, n) => [{ n, name: 'Row ' + n }, { selectable: n === 0 || n === 99 }]))
