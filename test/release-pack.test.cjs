@@ -99,6 +99,7 @@ async function releasePack(argv, {
     ...(await hostUsb),
     ...(await runtimeNotices),
     macReleaseConfig: (await import('../script/lib/macos-release.mjs')).macReleaseConfig,
+    windowsReleaseConfig: (await import('../script/lib/windows-release.mjs')).windowsReleaseConfig,
     buildNsisExtractor: directory => { assert.equal(directory, nsisDirectory) },
     verifyNsisInstaller: async (file, directory) => {
       assert.equal(directory, nsisDirectory)
@@ -143,6 +144,52 @@ test('pack refuses stale embedded MCP files before launching the packager', asyn
     verifyMcp: () => { throw new Error('Stale embedded MCP file') },
     build: async () => assert.fail('packager ran with a stale adapter'),
   }), /Stale embedded MCP file/)
+})
+
+test('Windows packaging is explicitly unsigned except in the dedicated release job', async () => {
+  const env = { WIN_CSC_LINK: 'fixture', CSC_LINK: 'fixture', WIN_CSC_KEY_PASSWORD: 'fixture', CSC_KEY_PASSWORD: 'fixture' }
+  const target = { platform: 'win32', arch: 'x64', env }
+  const { config } = await releasePack(['--no-publish'], target)
+  assert.equal(config.win.signExecutable, false)
+  assert.equal(config.win.azureSignOptions, undefined)
+  assert.deepEqual(env, {})
+  Object.assign(env, {
+    WINDOWS_SIGNING: 'required', GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted',
+    GITHUB_REPOSITORY: 'MonsterXia/scrcpy-plus', GITHUB_REF: 'refs/heads/master', GITHUB_REF_PROTECTED: 'true',
+    GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_JOB: 'windows-signed-release',
+    WINDOWS_PUBLISHER: 'CN=Fixture, O=Example', WINDOWS_SIGNING_ACCOUNT: 'fixture',
+    WINDOWS_SIGNING_PROFILE: 'fixture-profile', WINDOWS_SIGNING_ENDPOINT: 'https://eus.codesigning.azure.net',
+    AZURE_CLIENT_ID: 'fictional-client', AZURE_TENANT_ID: 'fictional-tenant', AZURE_CLIENT_SECRET: 'fictional-secret',
+  })
+  const flags = ['--no-publish', '--windows-release']
+  const signed = await releasePack(flags, target)
+  assert.equal(signed.publish, 'never')
+  assert.equal(signed.config.forceCodeSigning, true)
+  const options = signed.config.win
+  assert.doesNotMatch(JSON.stringify(signed), /fictional/)
+  assert.deepEqual(options.azureSignOptions, {
+    publisherName: env.WINDOWS_PUBLISHER, endpoint: env.WINDOWS_SIGNING_ENDPOINT,
+    codeSigningAccountName: 'fixture', certificateProfileName: 'fixture-profile',
+    fileDigest: 'SHA256', timestampDigest: 'SHA256', timestampRfc3161: 'http://timestamp.acs.microsoft.com',
+  })
+  const { WinPackager } = require('app-builder-lib/out/winPackager')
+  const signs = file => WinPackager.prototype.shouldSignFile.call({ platformSpecificBuildOptions: options }, path.resolve(file), true)
+  const stem = manifest.productName + '-' + manifest.version + '-win-x64'
+  for (const file of [manifest.productName + '.exe', stem + '.exe', stem + '.__uninstaller.exe']) assert.ok(signs(file))
+  for (const file of ['hdc.exe', 'ios-device.exe', 'ios-sign.exe', 'Other ' + manifest.productName + '.exe']) assert.ok(!signs(file))
+  for (const key of Object.keys(env)) {
+    await assert.rejects(releasePack(flags, { ...target, env: { ...env, [key]: '' } }), error => {
+      assert.doesNotMatch(error.message, /fictional/)
+      return /Windows|signing/.test(error.message)
+    }, key)
+  }
+  for (const argv of [[], ['--windows-release'], [...flags, '--mit-candidate'], [...flags, '--publish'], [...flags, '--adhoc-sign']]) {
+    await assert.rejects(releasePack(argv, target), /Windows signing/)
+  }
+  for (const change of [{ GITHUB_REF: 'refs/heads/other' }, { GITHUB_EVENT_NAME: 'pull_request' },
+    { WINDOWS_SIGNING_ENDPOINT: 'https://eus.codesigning.azure.net.invalid' }, { WINDOWS_PUBLISHER: ' ' }]) {
+    await assert.rejects(releasePack(flags, { ...target, env: { ...env, ...change } }), /signing/)
+  }
 })
 
 test('pack blocks incomplete desktop notices before building', async () => {
