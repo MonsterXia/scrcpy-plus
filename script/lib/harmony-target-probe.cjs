@@ -58,6 +58,20 @@ function isReady({ rendererTargets, selected, overview, select }, key = selected
     rendererTargets.some(device => device.key === key && device.state === 'ready')
 }
 
+// A periodic discovery may publish before the tracker sees the same change.
+// Notification counts are diagnostic only.
+function isDisconnected({ rendererTargets, selected, overview, select }) {
+  return rendererTargets.length === 0 && selected === null && overview === null &&
+    select.disabled && select.deviceCount === 0 && select.value === ''
+}
+
+function isReconnected(state, previous) {
+  const [before] = previous.ipcTargets
+  const [current] = state.rendererTargets
+  return state.rendererTargets.length === 1 && isReady(state, before.key) &&
+    Number.isSafeInteger(current.connectionGeneration) && current.connectionGeneration > before.connectionGeneration
+}
+
 function stableFields({ key, name, brand, model, ohosVersion, sdkVersion }) {
   return { key, name, brand, model, ohosVersion, sdkVersion }
 }
@@ -69,7 +83,10 @@ function assertConnected(state, previous) {
   assert.equal(overview.platform, 'harmony')
   assert.deepEqual(select.keys, ipcTargets.map(device => device.key))
   assert.deepEqual(rendererTargets.map(stableFields), ipcTargets.map(stableFields))
-  if (previous) assert.deepEqual(ipcTargets.map(stableFields), previous.ipcTargets.map(stableFields))
+  if (previous) {
+    assert.ok(isReconnected(state, previous), 'Expected the original device on a new connection')
+    assert.deepEqual(ipcTargets.map(stableFields), previous.ipcTargets.map(stableFields))
+  }
   for (const [index, target] of ipcTargets.entries()) {
     const current = rendererTargets[index]
     assert.equal(current.platform, 'harmony')
@@ -79,7 +96,6 @@ function assertConnected(state, previous) {
     const generation = target.connectionGeneration
     assert.ok(Number.isSafeInteger(generation) && generation > 0)
     assert.equal(current.connectionGeneration, generation)
-    if (previous) assert.ok(generation > previous.ipcTargets[index].connectionGeneration, 'Expected a new connection')
   }
 }
 
@@ -165,6 +181,6 @@ function createTargetEvidence() {
 }
 
 module.exports = {
-  createTargetEvidence,
-  selectScreencastTarget, openDevicePicker, readSelection, waitForSelection, isReady, assertConnected, assertFault,
+  createTargetEvidence, selectScreencastTarget, openDevicePicker, readSelection, waitForSelection,
+  isReady, isDisconnected, isReconnected, assertConnected, assertFault,
 }

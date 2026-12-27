@@ -2,7 +2,7 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 const vm = require('node:vm')
 const {
-  selectScreencastTarget, openDevicePicker, readSelection, waitForSelection, isReady, assertConnected, assertFault, createTargetEvidence,
+  selectScreencastTarget, openDevicePicker, readSelection, waitForSelection, isReady, isDisconnected, isReconnected, assertConnected, assertFault, createTargetEvidence,
 } = require('../script/lib/harmony-target-probe.cjs')
 
 // Probe callbacks run as standalone functions in the renderer, without Node globals.
@@ -93,11 +93,37 @@ test('picker reads Harmony rows separately from other platforms and checks the s
   }
 })
 
-test('picker waits for the matching event and propagates a failed IPC read', async () => {
-  const states = [{ ...connected(), events: 0 }, { ...connected(), events: 1 }]
+test('polling can observe a complete reconnect without any target notifications', async () => {
+  const before = { ...connected(), events: 0 }
+  const absent = {
+    rendererTargets: [], selected: null, overview: null, events: 0,
+    select: { value: '', disabled: true, deviceCount: 0 },
+  }
+  const states = [before, absent, { ...connected(5), events: 0 }]
   const picker = { evaluate: async () => states.shift() }
-  const current = await waitForSelection(picker, state => isReady(state) && state.events > 0)
-  assert.equal(current.events, 1)
+  assert.equal(await waitForSelection(picker, isDisconnected), absent)
+  const current = await waitForSelection(picker, state => isReconnected(state, before))
+  assert.equal(current.events, before.events)
+  assertConnected(current, before)
+})
+
+test('even a new event cannot prove disconnection, a new generation or the selected device', () => {
+  const before = connected()
+  const stale = { ...connected(), events: 1 }
+  assert.equal(isDisconnected(stale), false)
+  assert.equal(isReconnected(stale, before), false)
+  assert.throws(() => assertConnected(stale, before), assert.AssertionError)
+  const other = { ...connected(5), events: 2 }
+  other.selected.key = other.ipcTargets[0].key = other.select.value = 'another'
+  other.selected.connectionId = 'another'
+  other.select.keys = ['another']
+  assert.ok(isReady(other))
+  assert.equal(isReconnected(other, before), false)
+  assert.throws(() => assertConnected(other, before), assert.AssertionError)
+})
+
+test('picker waiting propagates a failed IPC read', async () => {
+  const picker = {}
   const error = new Error('selection unavailable')
   picker.evaluate = async () => { throw error }
   await assert.rejects(waitForSelection(picker, isReady), cause => cause === error)

@@ -8,7 +8,9 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron } from 'playwright-core'
-import { openDevicePicker, createTargetEvidence, waitForSelection, isReady, assertConnected } from './lib/harmony-target-probe.cjs'
+import {
+  openDevicePicker, createTargetEvidence, waitForSelection, isReady, isDisconnected, isReconnected, assertConnected,
+} from './lib/harmony-target-probe.cjs'
 
 assert.ok(process.argv[2], 'Pass an evidence directory')
 const outputDir = path.resolve(process.argv[2])
@@ -68,21 +70,14 @@ try {
     assert.equal(keys.length, 1, 'Disconnect/reconnect check expects one device')
     assert.equal(initial.select.deviceCount, 1, 'Disconnect other selectable devices before checking reconnect')
     console.log('READY: unplug USB and leave it disconnected until DISCONNECTED is printed')
-    // A periodic discovery can update the picker before the tracker notifies the window.
-    await waitFor(({ rendererTargets, selected, overview, select, events }) =>
-      events > initial.events && rendererTargets.length === 0 && selected === null &&
-      overview === null && select.disabled, 240_000)
+    await waitFor(isDisconnected, 240_000)
     const disconnected = await snapshot('disconnected')
     assert.deepEqual(disconnected.ipcTargets, [])
-    assert.deepEqual(disconnected.rendererTargets, [])
-    assert.equal(disconnected.select.deviceCount, 0)
-    assert.equal(disconnected.select.value, '')
-    assert.ok(disconnected.events > initial.events)
+    assert.ok(isDisconnected(disconnected))
     console.log('DISCONNECTED verified: reconnect USB now')
-    await waitFor(state => state.events > disconnected.events && isReady(state, keys[0]), 240_000)
+    await waitFor(state => isReconnected(state, initial), 240_000)
     const reconnected = await snapshot('reconnected')
     assertConnected(reconnected, initial)
-    assert.ok(reconnected.events > disconnected.events)
   }
   assert.deepEqual((await page.pageErrors()).map((error) => error.message), [])
   await application.close()
