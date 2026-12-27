@@ -102,7 +102,7 @@ function registerIpc() {
     }
   })
   ipcMain.handle('fitScreencast', (event, width, height, inset) => fitScreencast(sender(event).window, width, height, inset))
-  ipcMain.handle('closeScreencast', event => sender(event).window.close())
+  ipcMain.handle('closeScreencast', event => requestClose(sender(event)))
   ipcMain.handle('setScreencastAlwaysOnTop', (event, enabled) => {
     if (typeof enabled !== 'boolean') throw new Error('Invalid always-on-top value')
     sender(event).window.setAlwaysOnTop(enabled)
@@ -114,12 +114,16 @@ function liveWindows() {
   return Array.from(devices.values()).filter(entry => !entry.window.isDestroyed())
 }
 
+function inUse(entry: Screencast) {
+  return entry.state !== 'stopping' && entry.observer?.inUse?.() !== false
+}
+
 export function getWindows() {
-  return liveWindows().map(entry => entry.window)
+  return liveWindows().filter(inUse).map(entry => entry.window)
 }
 
 export function getSources() {
-  return liveWindows().map(entry => ({
+  return liveWindows().filter(inUse).map(entry => ({
     window: entry.window, deviceKey: entry.target.key, heading: entry.target.mirrorHeading,
     platform: 'harmony' as const, claimGui: () => entry.observer?.guiOpened(false),
   }))
@@ -143,9 +147,10 @@ export function diagnoseCapture(key: string, generation?: number): DiagnosticSte
 }
 
 export function listSessions(): MirrorSession[] {
-  return liveWindows().map(({ window, target, state, reconnect }) => ({
-    id: 'harmony:' + window.id, deviceKey: target.key, platform: 'harmony',
-    name: target.name, brand: target.brand, state: reconnect ? 'waiting' : state,
+  return liveWindows().map(entry => ({
+    id: 'harmony:' + entry.window.id, deviceKey: entry.target.key, platform: 'harmony',
+    name: entry.target.name, brand: entry.target.brand, state: entry.reconnect ? 'waiting' : entry.state,
+    ...(!inUse(entry) && { cleanupOnly: true as const }),
   }))
 }
 
@@ -163,7 +168,7 @@ function reload(entry: Screencast, target: ITarget) {
 // lifetimes. Keep only the user's window, never the document or its leases.
 export function reconcileConnection(key: string, target?: ITarget) {
   const entry = devices.get(key)
-  if (!entry || entry.window.isDestroyed() || entry.state === 'stopping') return
+  if (!entry || entry.window.isDestroyed() || !inUse(entry)) return
   const old = entry.target
   const generation = target?.connectionGeneration
   if (generation !== undefined && old.connectionGeneration !== undefined && generation < old.connectionGeneration) return
@@ -210,11 +215,24 @@ export function reconcileConnection(key: string, target?: ITarget) {
   reload(entry, target)
 }
 
-export function closeSession(id: string, force = false) {
+// Let the owner hide a still-borrowed window or confirm backend cleanup
+// before destroying the last GUI. A failed close keeps the original ID.
+function closeObserved(entry: Screencast) {
+  if (closingForUpdate || !entry.observer) return
+  reportActions.stop(entry.document)
+  if (inUse(entry) && entry.observer.closeRequested()) return Promise.resolve()
+  return entry.observer.closeBackend()
+}
+
+function requestClose(entry: Screencast) {
+  return closeObserved(entry) ?? entry.window.close()
+}
+
+export async function closeSession(id: string, force = false) {
   for (const entry of devices.values()) {
     if (id !== 'harmony:' + entry.window.id) continue
     if (force) entry.window.destroy()
-    else entry.window.close()
+    else await requestClose(entry)
     return true
   }
   return false
@@ -234,7 +252,7 @@ export function showWin(target: ITarget, gui = true) {
   if (current) {
     if (!gui) return
     if (current.reconnect) return focus(current)
-    if (current.state === 'stopping') throw new Error('Screencast is stopping')
+    if (!inUse(current)) throw new Error('Screencast is stopping')
     if (current.state === 'error') {
       current.resuming = false
       reload(current, target)
@@ -251,10 +269,10 @@ export function showWin(target: ITarget, gui = true) {
   const document = win.mirrorView?.webContents ?? win.webContents
   const entry: Screencast = { window: win, document, target: details, documentGeneration: 1, ready: false, state: 'starting', gui }
   document.on('did-start-navigation', navigation => {
-    if (entry.state !== 'stopping' && navigation.isMainFrame && !navigation.isSameDocument) retireDocument(entry, 'starting')
+    if (inUse(entry) && navigation.isMainFrame && !navigation.isSameDocument) retireDocument(entry, 'starting')
   })
   document.on('did-navigate', () => {
-    entry.ready = !entry.reconnect && entry.state !== 'stopping'
+    entry.ready = !entry.reconnect && inUse(entry)
     if (entry.ready && !entry.observer && devices.get(details.key) === entry) attach()
   })
   document.on('render-process-gone', () => {
@@ -269,11 +287,13 @@ export function showWin(target: ITarget, gui = true) {
     release = undefined
   }
   win.on('close', event => {
-    reportActions.stop(document)
-    if (!closingForUpdate && entry.observer?.closeRequested()) {
+    const closing = closeObserved(entry)
+    if (closing) {
       event.preventDefault()
+      void closing.catch(() => console.error('Screencast cleanup unconfirmed'))
       return
     }
+    reportActions.stop(document)
     detach(!closingForUpdate)
     win.destroy()
   })
@@ -288,6 +308,9 @@ export function showWin(target: ITarget, gui = true) {
   function attach() {
     const observer: AutomationWindowObserver | undefined = observe?.({
       target: { ...entry.target, platform: 'harmony' }, mirrorId: 'harmony:' + win.id, window: win, contents: document, gui: entry.gui,
+      cleanupState(state) {
+        if (entry.observer === observer && !win.isDestroyed()) entry.state = state
+      },
       async close() {
         // A queued close belongs to the old session even if the same
         // BrowserWindow has since acquired a new USB connection.

@@ -36,6 +36,19 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
   if (!initialSession) await act(async () => listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
   return { host, installs, notices, listeners, inputs, acks, decoded, outputs, fits, frameStates, decoderErrors, videos, opens, main }
 }
+test('an unconfirmed stop offers to retry the stop without opening another native backend', async t => {
+  const f = await fixture(t, 'ios', 'usb')
+  const stops = []
+  f.main.stopMirrorSession = async id => { stops.push(id) }
+  await act(async () => f.listeners.get('nativeMirrorState')({
+    id: 'owned-session', state: 'error', cleanupOnly: true, connectionIssue: 'ios-wda',
+  }))
+  const notice = f.host.querySelector('[role="alert"]')
+  assert.match(notice?.textContent || '', /plusStopFailed/)
+  await act(async () => notice.querySelector('button').click())
+  assert.deepEqual(stops, ['owned-session'])
+  assert.equal(f.opens.length, 1)
+})
 test('decoded dimensions fit the window once and again on screen rotation', async t => {
   const f = await fixture(t), canvas = f.host.querySelector('canvas')
   canvas.getBoundingClientRect = () => ({ width: window.innerWidth - 16, height: window.innerHeight - 180 })

@@ -28,6 +28,7 @@ test('matching never substitutes the same model or treats incomplete or occupied
   for (const state of ['error', 'waiting', 'disconnected', 'stopping']) {
     assert.equal(match([phone('a')], [session('a', state)]).status, 'occupied')
   }
+  assert.equal(match([phone('a')], [{ ...session('a'), cleanupOnly: true }]).status, 'occupied')
   assert.equal(match([phone('a')], [session('a', 'running')]).status, 'running')
   assert.equal(match([phone('a')], [session('a', 'authorizing')]).status, 'starting')
   assert.deepEqual(match([phone('a')]).member.id, id('a'))
@@ -57,6 +58,19 @@ test('partial failure preserves successful windows, never relaunches existing me
   assert.deepEqual(await restoreGroup(f.request, f.ops), { failed: [id('c')], layoutFailed: false })
   assert.deepEqual(f.calls, [['start', 'android:b'], ['start', 'android:c'], ['layout', ['android:a', 'android:b']]])
   assert.deepEqual(f.sessions.map(item => item.id), ['window-a', 'window-other', 'window-b'])
+})
+
+test('group restoration skips members that start closing after the preview or during startup', async () => {
+  const f = fixture()
+  f.request.members.pop()
+  f.sessions[0].state = 'stopping'
+  const start = f.ops.start
+  f.ops.start = async key => {
+    await start(key)
+    f.sessions.at(-1).state = 'stopping'
+  }
+  assert.deepEqual(await restoreGroup(f.request, f.ops), { failed: [id('a'), id('b')], layoutFailed: false })
+  assert.deepEqual(f.calls, [['start', 'android:b']])
 })
 
 test('new window, changed generation or authorization after preview cannot start or trigger a global layout', async () => {

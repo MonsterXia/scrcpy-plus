@@ -676,6 +676,197 @@ test('explicit reconnect replaces a running backend after cleanup and validates 
 })
 
 const usbIphone = id => ({key:`ios:${id}`,connectionId:id,name:'iPhone',platform:'ios',transport:'usb',state:'ready'})
+function managedMirror(t, phone) {
+  const f = fixture()
+  const { AutomationController } = loadAutomation('src/main/automation/controller.ts')
+  const controller = new AutomationController({
+    instanceId: 'mirror-ownership', ipc: { handle: (name, handler) => f.handlers.set(name, handler) },
+    discover: async () => ({ targets: [phone], errors: [] }),
+    open: (device, gui) => f.nativeMirrors.start(device, gui),
+  })
+  f.nativeMirrors.setAutomationHooks(controller.attach)
+  t.after(() => f.nativeMirrors.dispose())
+  const client = (clientId = 'cli') => ({ clientId, signal: new AbortController().signal, deadline: Date.now() + 5000 })
+  const present = () => f.invoke('automationFrameState', f.windows[0], { state: 'presented',
+    metadata: { width: 390, height: 844, rotation: 0, generation: 1, sequence: 1, capturedAt: Date.now() } })
+  return { ...f, controller, client, present }
+}
+
+test('failed last iPhone release cannot revive its backend, GUI or lease through discovery', async t => {
+  const phone = usbIphone('01234567')
+  const f = managedMirror(t, phone)
+  const { controller, nativeMirrors, client } = f
+  const { sessionId, leaseId } = await controller.start(phone.key, client())
+  await f.invoke('nativeMirrorOpen', f.windows[0])
+  await f.present()
+  assert.equal(controller.sessions.get(sessionId).state, 'running')
+  let closes = 0
+  f.backends[0].close = async () => { if (++closes === 1) throw Error('cleanup failed') }
+  await assert.rejects(controller.sessions.releaseLease(leaseId, client()), { code: 'OUTCOME_UNKNOWN' })
+  await nativeMirrors.reconcileIos([phone])
+  await nativeMirrors.reconcileIos([])
+  await nativeMirrors.reconcileIos([phone])
+  assert.equal(f.backends.length, 1)
+  assert.equal(closes, 1)
+  f.backends[0].state('connected')
+  await f.present()
+  assert.equal(controller.sessions.get(sessionId).state, 'error')
+  assert.equal(nativeMirrors.list()[0].state, 'error')
+  assert.equal(nativeMirrors.getSources().length, 0)
+  await assert.rejects(f.invoke('nativeMirrorOpen', f.windows[0], true))
+  await assert.rejects(nativeMirrors.start(phone))
+  await assert.rejects(controller.start(phone.key, client()), { code: 'BUSY' })
+  await assert.rejects(controller.start(phone.key, client('other')), { code: 'BUSY' })
+  assert.equal(f.backends.length, 1)
+  await controller.sessions.releaseLease(leaseId, client())
+  assert.equal(controller.sessions.get(sessionId).state, 'stopped')
+  assert.equal(nativeMirrors.list().length, 0)
+  const next = await controller.start(phone.key, client())
+  assert.notEqual(next.leaseId, leaseId)
+  assert.notEqual(next.sessionId, sessionId)
+})
+
+test('an iPhone kept by a client or a GUI still reconnects and awaits a fresh presentation', async t => {
+  const phone = usbIphone('01234567')
+  const f = managedMirror(t, phone)
+  const { controller, nativeMirrors, client } = f
+  const { sessionId, leaseId } = await controller.start(phone.key, client())
+  await f.invoke('nativeMirrorOpen', f.windows[0])
+  await f.present()
+  for (const owner of ['client', 'gui']) {
+    if (owner === 'gui') {
+      nativeMirrors.getSources()[0].claimGui()
+      await controller.sessions.releaseLease(leaseId, client())
+    }
+    await nativeMirrors.reconcileIos([])
+    await nativeMirrors.reconcileIos([phone])
+    assert.equal(controller.sessions.get(sessionId).state, 'starting')
+    await f.present()
+    assert.equal(controller.sessions.get(sessionId).state, 'running')
+  }
+  assert.equal(f.backends.length, 3)
+  assert.equal(f.windows.length, 1)
+})
+
+test('title-bar close keeps the original native session until backend cleanup is confirmed', async t => {
+  const phone = { ...target(), state: 'ready' }
+  const f = managedMirror(t, phone)
+  const { controller, nativeMirrors, client } = f
+  await nativeMirrors.start(phone)
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  const id = nativeMirrors.list()[0].id
+  const original = controller.sessions.forDevice(phone.key)
+  let closes = 0
+  f.backends[0].close = async () => { if (++closes === 1) throw Error('lost response') }
+  let prevented = false
+  win.emit('close', { preventDefault() { prevented = true } })
+  if (!prevented) win.destroy()
+  await new Promise(setImmediate)
+  assert.equal(win.isDestroyed(), false)
+  assert.equal(controller.sessions.forDevice(phone.key), original)
+  assert.equal(controller.sessions.get(original).state, 'error')
+  assert.equal(nativeMirrors.list()[0].cleanupOnly, true)
+  await assert.rejects(controller.start(phone.key, client()), { code: 'BUSY' })
+  await nativeMirrors.stop(id, 'gui')
+  assert.equal(win.isDestroyed(), true)
+  assert.equal(controller.sessions.get(original).state, 'stopped')
+})
+
+test('app quit can close a native window after best-effort shutdown reports persistent backend failure', async t => {
+  const phone = usbIphone('01234567')
+  const f = managedMirror(t, phone)
+  await f.nativeMirrors.start(phone)
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  const backend = f.backends[0], close = backend.close
+  backend.close = async () => { throw Error('offline during shutdown') }
+  try {
+    await assert.rejects(f.nativeMirrors.dispose(), { name: 'AggregateError' })
+    assert.equal(win.isDestroyed(), false)
+    let prevented = false
+    win.emit('close', { preventDefault() { prevented = true } })
+    if (!prevented) win.destroy()
+    assert.equal(win.isDestroyed(), true)
+    await new Promise(setImmediate)
+  } finally {
+    backend.close = close
+  }
+})
+
+test('GUI starts are not queued behind a slow stop, and timed-out cleanup can be joined', async t => {
+  const phone = { ...target(), state: 'ready' }
+  const f = managedMirror(t, phone)
+  const { controller, nativeMirrors, client } = f
+  await nativeMirrors.start(phone)
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  const id = nativeMirrors.list()[0].id
+  const original = controller.sessions.forDevice(phone.key)
+  const pending = Promise.withResolvers()
+  let closes = 0
+  f.backends[0].close = async () => { if (++closes === 1) await pending.promise }
+  controller.sessions.cleanupTimeoutMs = 25
+  const stop = nativeMirrors.stop(id, 'gui')
+  const rejected = assert.rejects(stop, { code: 'OUTCOME_UNKNOWN' })
+  const start = nativeMirrors.start(phone).then(() => 'started', () => 'blocked')
+  try {
+    assert.equal(await Promise.race([start, new Promise(resolve => setImmediate(() => resolve('queued')))]), 'blocked')
+    await rejected
+    assert.equal(controller.sessions.get(original).state, 'error')
+    assert.equal(nativeMirrors.list()[0].state, 'error')
+    const reports = win.frames.filter(([channel]) => channel === 'nativeMirrorState')
+    assert.equal(reports.at(-1)[1].cleanupOnly, true)
+    assert.equal(reports.at(-1)[1].state, 'error')
+    await assert.rejects(controller.start(phone.key, client()), { code: 'BUSY' })
+    const retry = nativeMirrors.stop(id, 'gui')
+    assert.equal(closes, 1)
+    pending.resolve()
+    await retry
+    assert.equal(controller.sessions.get(original).state, 'stopped')
+    assert.equal(f.windows.length, 1)
+  } finally {
+    pending.resolve()
+    await Promise.allSettled([start, rejected])
+  }
+})
+
+test('a failed Android stop accepts an explicit GUI stop retry without granting control', async t => {
+  const phone = { ...target(), state: 'ready' }
+  const f = managedMirror(t, phone)
+  const { controller, nativeMirrors, client } = f
+  const { sessionId, leaseId } = await controller.start(phone.key, client())
+  await f.invoke('nativeMirrorOpen', f.windows[0])
+  const id = nativeMirrors.list()[0].id
+  let closes = 0
+  f.backends[0].close = async () => { if (++closes === 1) throw Error('cleanup failed') }
+  await assert.rejects(controller.sessions.releaseLease(leaseId, client()), { code: 'OUTCOME_UNKNOWN' })
+  await assert.rejects(f.invoke('nativeMirrorOpen', f.windows[0], true))
+  await nativeMirrors.stop(id, 'gui')
+  assert.equal(nativeMirrors.list().length, 0)
+  assert.equal(controller.sessions.get(sessionId).state, 'stopped')
+  await controller.sessions.releaseLease(leaseId, client())
+})
+
+test('a destroyed window with rejected cleanup must finish stopping before another start', async t => {
+  const f = fixture()
+  t.after(() => f.nativeMirrors.dispose())
+  await f.nativeMirrors.start(target())
+  await f.invoke('nativeMirrorOpen', f.windows[0])
+  const id = f.nativeMirrors.list()[0].id
+  let closes = 0
+  f.backends[0].close = async () => { if (++closes === 1) throw Error('cleanup failed') }
+  f.windows[0].destroy()
+  await new Promise(setImmediate)
+  assert.equal(f.nativeMirrors.list()[0].state, 'error')
+  await assert.rejects(f.nativeMirrors.start(target()), /cleanup/)
+  assert.equal(f.windows.length, 1)
+  assert.equal(closes, 1)
+  await f.nativeMirrors.stop(id, 'gui')
+  await f.nativeMirrors.start(target())
+  assert.equal(f.windows.length, 2)
+})
+
 test('only a painted iPhone frame enables keyboard input after rotation even if the first PNG is dropped', async t => {
   const f = fixture(), phone = usbIphone('01234567')
   const { AutomationController } = loadAutomation('src/main/automation/controller.ts')

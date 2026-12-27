@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget, MirrorSession } from 'common/types'
+import { mirrorStartAction } from 'common/mirrorSession'
 import type {
   FailureImage,
   RecordingStatus,
@@ -30,6 +31,15 @@ interface Props {
   initial: string[]
   sessions: MirrorSession[]
   setBusy: (busy: boolean) => void
+}
+
+const errorMessages = {
+  busy: () => t('flowBusy'),
+  invalid: () => t('flowRunError'),
+  unavailable: () => t('flowUnavailable'),
+  blocked: () => t('plusDeviceStartBlocked'),
+  record: () => t('flowRecordFail'),
+  uncertain: () => t('flowUncertain'),
 }
 
 function appendRecording(steps: WorkflowStep[], captured: WorkflowStep[]) {
@@ -96,7 +106,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     captureRequested.current = false
   }
   const [notice, setNotice] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<keyof typeof errorMessages | { skipped: number }>()
   const revision = useRef(0)
   const runArea = useRef<HTMLDivElement>(null)
   const script: Workflow = { version: 1, steps }
@@ -112,7 +122,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   }
   const reset = () => {
     setNotice('')
-    setError('')
+    setError(undefined)
   }
   const change = (next: WorkflowStep[]) => {
     reset()
@@ -123,13 +133,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   }
   function valid(result: WorkflowResponse) {
     if (!result.error) return true
-    setError(
-      result.error === 'BUSY'
-        ? t('flowBusy')
-        : result.error === 'INVALID_ARGUMENT'
-        ? t('flowRunError')
-        : t('flowUnavailable'),
-    )
+    setError(result.error === 'BUSY' ? 'busy' : result.error === 'INVALID_ARGUMENT' ? 'invalid' : 'unavailable')
     return false
   }
   async function record() {
@@ -141,7 +145,12 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     const device = devices[0]
     try {
       const session = sessions.find((s) => s.deviceKey === device)
-      if (!session || ['error', 'disconnected'].includes(session.state)) await main.showScreencast(device)
+      const action = mirrorStartAction(session)
+      if (action === 'blocked') {
+        setError('blocked')
+        return
+      }
+      if (action !== 'reuse') await main.showScreencast(device)
       const result = await main.phoneWorkflow({
         command: 'record',
         device,
@@ -151,7 +160,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       setRecording(result.recording)
       if (session) void main.focusMirror(device).catch(() => {})
     } catch {
-      setError(t('flowRecordFail'))
+      setError('record')
     } finally {
       setPending(false)
     }
@@ -174,9 +183,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       }
       if (captured.script.steps.length) change(appendRecording(steps, captured.script.steps))
       else setNotice(t('flowNoSteps'))
-      if (captured.skipped) setError(t('flowSkipped', { count: captured.skipped }))
+      if (captured.skipped) setError({ skipped: captured.skipped })
     } catch {
-      setError(t('flowUnavailable'))
+      setError('unavailable')
     } finally {
       setPending(false)
     }
@@ -216,7 +225,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         if (keepCheckpoint.current && result.checkpoint) setCaptured({ result: result.checkpoint, targets: participants })
       }
     } catch {
-      setError(t('flowUncertain'))
+      setError('uncertain')
     } finally {
       revision.current++
       setRunning(undefined)
@@ -228,7 +237,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       try {
         valid(await main.phoneWorkflow({ command: 'cancel' }))
       } catch {
-        setError(t('flowUnavailable'))
+        setError('unavailable')
         setRunning((s) => s && { ...s, cancelling: false })
       }
     }
@@ -272,7 +281,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         if (state.recording) setRecording(state.recording)
         if (state.running) setRunning(state.running)
       } catch {
-        if (revision.current === id) setError(t('flowUnavailable'))
+        if (revision.current === id) setError('unavailable')
       }
       if (revision.current === id) timer = setTimeout(refresh, 500)
     }
@@ -382,7 +391,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         )}
       </section>
       {!!notice && <p role="status">{notice}</p>}
-      {!!error && <p role="alert">{error}</p>}
+      {!!error && <p role="alert">{typeof error === 'string' ? errorMessages[error]() : t('flowSkipped', { count: error.skipped })}</p>}
       <fieldset disabled={busy} className={Style.editor}>
         <div className={Style.bar}>
           <h2>
