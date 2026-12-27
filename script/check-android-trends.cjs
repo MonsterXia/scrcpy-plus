@@ -139,9 +139,12 @@ async function drive(app, page, language, evidence, report) {
   await cursor.press('End')
   await feed([sample(20, 400, 32, 300)])
   await button('resume').click()
-  await panel.locator('[data-point="baseline"]').nth(1).waitFor({ state: 'attached' })
+  // A pause longer than 5 s makes the new baseline a gap. Neither may
+  // bridge the pause when computing CPU or mirror FPS.
+  await panel.locator('tbody > tr:first-child:is([data-point="baseline"], [data-point="gap"])').waitFor({ state: 'attached' })
   await button('processSampleStop').click()
   assert.equal(await panel.getAttribute('data-sampling'), 'stopped')
+  await values('reading', [undefined, 32, undefined])
   await values('peak', [125, 64, 60])
   await capture('stopped')
   // Same PID and UID, different process start times. Discard the new process's RSS.
@@ -177,6 +180,8 @@ async function verify(language, theme, evidence) {
     app = await _electron.launch(desktopProbeOptions(profile, {
       executablePath: require('electron'), args: [scratch], cwd: root, env, timeout: 20000,
     }))
+    const child = app.process()
+    report.childPid = child.pid
     try {
       const page = await app.firstWindow({ timeout: 15000 })
       page.setDefaultTimeout(8000)
@@ -186,7 +191,7 @@ async function verify(language, theme, evidence) {
       assert.equal(info.port, env.OHOS_HDC_SERVER_PORT)
       assert.equal(info.version, pkg.devDependencies.electron)
       report.pid = info.pid
-      assert.ok(app.process().pid === info.pid || app.process().pid === info.parent)
+      assert.ok(child.pid === info.pid || child.pid === info.parent)
       await page.waitForURL(pathToFileURL(path.join(root, 'dist/renderer/index.html')).href)
       await waitForWindowVisible(await app.browserWindow(page))
       await page.locator('html[lang="' + language + '"] [data-workspace][data-theme="' + theme + '"]').waitFor()
@@ -196,9 +201,9 @@ async function verify(language, theme, evidence) {
       assert.equal(report.unexpectedHdcCommands, 0)
     } finally {
       await closeOwnedApplication(app)
-      report.exitCode = app.process().exitCode
+      report.exitCode = child.exitCode
       assert.equal(report.exitCode, 0)
-      if (report.pid !== app.process().pid) assert.throws(() => process.kill(report.pid, 0), { code: 'ESRCH' })
+      if (report.pid && report.pid !== child.pid) assert.throws(() => process.kill(report.pid, 0), { code: 'ESRCH' })
       report.confirmed = true
     }
   } catch (error) {
