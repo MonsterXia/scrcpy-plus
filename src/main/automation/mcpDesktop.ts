@@ -116,6 +116,7 @@ export function initMcpDesktop(
     recordingSource,
     canRecord: (device) => controller.sessions.canRecord(device),
     store: new JsonFileStore(getUserDataPath('data/phone-workflows.json')),
+    historyStore: new JsonFileStore(getUserDataPath('data/phone-workflow-history.json')),
   })
   const comparison = new MirrorComparison(controller)
   const workspace = BrowserWindow.fromWebContents(contents)
