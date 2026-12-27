@@ -122,9 +122,21 @@ test('after leaving automation the draft and preview agree that the failure imag
   const note = () => document.querySelector('[data-flow="issue"]').textContent
   assert.match(note(), /cleared when you left/)
   assert.equal(button('-attach'), null)
+  assert.equal(document.querySelector('[data-issue-templates]'), null)
   await React.act(async () => button('-preview').click())
   assert.ok(button('-save'))
   assert.match(note(), /cleared when you left/)
   assert.doesNotMatch(note(), /private|android:/)
+  const templates = document.querySelector('[data-issue-templates]')
+  await React.act(async () => {
+    templates.open = true
+    templates.dispatchEvent(new window.Event('toggle'))
+  })
+  const template = templates.querySelector('[data-issue-preview]').textContent
+  assert.ok(template.includes('Run ' + runInfo.id))
+  assert.match(template, /Failed step 2/)
+  assert.match(template, /ASSERTION_FAILED/)
+  assert.match(template, /No attachments selected/)
+  assert.doesNotMatch(template, /private|android:|org.other|Device [13]|data:image/)
   assert.equal(calls.length, before)
 })

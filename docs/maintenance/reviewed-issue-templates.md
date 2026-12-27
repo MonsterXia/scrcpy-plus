@@ -4,6 +4,8 @@
 
 在投屏窗口选择「记录问题」，填写复现步骤，核对报告字段和已选操作，必要时编辑截图和日志。检查导出预览后，展开「复制工单模板」。选择 GitHub、Jira 或禅道，填写标题、预期结果和实际结果，再检查下方文本并点「复制模板」。如有缺失项，预览会标出「待补充」。切换格式或收起模板会保留输入，关闭报告后清除。
 
+在工作流的失败设备行选择「记录问题」，填写问题描述，再点「导出预览」。预览中的同一入口会把说明放在复现步骤里，在实际结果中附上该行的[脱敏摘要](../../src/common/automation/workflowIssue.ts)。附件清单只标记已遮挡并附加的截图副本。其他行、原图和脚本参数不会传给模板。
+
 GitHub 版以 Markdown 标题分节，用可容纳输入中反引号的围栏保留字面内容。Jira 版使用 `h2.` 分节，禅道版使用方括号标题。复制结果供用户粘贴到适用的字段，按目标系统编辑器调整格式。应用不连接工单系统，不自动创建问题。
 
 ## 内容边界
@@ -19,7 +21,7 @@ GitHub 版以 Markdown 标题分节，用可容纳输入中反引号的围栏保
 在已安装依赖和 Electron 运行时的工作树中执行以下命令。
 
 ```sh
-node --test test/issue-templates.test.cjs test/problem-report.test.cjs test/plus-native-renderer.test.cjs
+node --test test/issue-templates.test.cjs test/problem-report.test.cjs test/plus-native-renderer.test.cjs test/automation-workflow-issue.test.cjs
 npm run build:preload
 npm run build:renderer
 node script/check-harmony-mirror.mjs
@@ -27,4 +29,4 @@ node script/check-harmony-mirror.mjs
 
 [隔离脚本](../../script/check-harmony-mirror.mjs)在临时配置里模拟投屏和日志，拦截测试页的复制操作并拒绝模板操作期间的 HTTP 请求。核对中英文下三种模板的预览和复制内容、字段取舍、换行、窄窗口、键盘操作及原报告保存。
 
-Windows x64、Node 22.22.2 上，定向用例通过 41 项。应用和 Vite 类型、lint、词条检查以及 preload 和 renderer 构建通过。首轮 Electron 验收在第二次截取隐藏窗口时超时，改为按窗口编号读取 Electron 的画面，保留 30 秒截止。未接入真机或外部工单系统。
+Windows x64、Node 22.22.2 上，定向用例通过 51 项，覆盖三台模拟设备中仅一台失败、切页后丢弃截图及预览前隐藏模板。应用和 Vite 类型、lint、词条检查以及 preload 和 renderer 构建通过。首轮 Electron 验收在第二次截取隐藏窗口时超时，改为按窗口编号读取 Electron 的画面，保留 30 秒截止。复测通过英文浅色和中文深色的六份模板，核对了 280 × 500 窗口内的键盘复制、文本与预览逐字相同、未勾选字段和原图未带入、撤销选择后清单更新、原报告仍可保存。未接入真机或外部工单系统。
