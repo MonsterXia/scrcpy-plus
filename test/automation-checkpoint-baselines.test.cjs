@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: MIT
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs/promises')
+const os = require('node:os')
+const path = require('node:path')
+const { PNG } = require('pngjs')
+const load = require('./helpers/load-automation.cjs')
+const fixture = require('./helpers/workflow-fixture.cjs')
+const { baselineMatch, noteLimit } = load('src/common/automation/checkpointBaseline.ts')
+const { parseWorkflow } = load('src/common/automation/workflow.ts')
+const { checkpointIdentity } = load('src/main/automation/checkpointBaselines.ts')
+const keys = ['ios:private-first', 'android:private-second']
+const name = 'org.private.demo'
+const step = { action: 'assert_app', name }
+const steps = [step, step]
+const note = 'Build A · 本地版本'
+
+async function storage(t) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'checkpoint-test-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  return path.join(root, 'baselines')
+}
+
+function setup(directory, app = name) {
+  const display = { width: 2, height: 4, rotation: 0 }
+  const desk = fixture(keys, async (op, key) => {
+    if (op === 'apps.top') return { name: app }
+    if (op === 'layout.dump') return {}
+    if (op === 'screen.capture') return {
+      frame: { sessionId: key, frameId: 'fixture', ...display, stale: false }, bytes: new Uint8Array([1]),
+    }
+    if (op === 'input.text') return { observationToken: 'typed' }
+  }, async key => {
+    const image = new PNG({ ...display })
+    image.data.fill(keys.indexOf(key) + 1)
+    return {
+      metadata: { ...display, sequence: 5, generation: 7, capturedAt: Date.now() },
+      png: PNG.sync.write(image),
+    }
+  }, undefined, directory)
+  const capture = async (script = steps, checkpoint = 1) => (await desk.run(script, { checkpoint })).checkpoint
+  const save = (runId, fields = {}) => desk.handle({ command: 'baseline-save', runId, frame: 1, note, ...fields })
+  const read = id => desk.handle({ command: 'baseline-read', id })
+  const list = () => desk.handle({ command: 'baseline-list' })
+  const remove = id => desk.handle({ command: 'baseline-delete', id })
+  return { ...desk, display, capture, save, read, list, remove }
+}
+
+test('only the selected checkpoint and note survive restart, replacement and deletion need explicit IDs', async t => {
+  const directory = await storage(t)
+  const initial = setup(directory)
+  const previous = await initial.capture()
+  const first = await initial.capture()
+  // A delayed close of the preceding dialog must not release the new run.
+  await initial.handle({ command: 'checkpoint-discard', runId: previous.runId })
+  assert.deepEqual(await initial.list(), { baselines: [] })
+  await assert.rejects(fs.stat(directory), { code: 'ENOENT' })
+  const { baseline } = await initial.save(first.runId, { note: '  ' + note + '  ' })
+  const { id, info } = baseline
+  assert.deepEqual(info, {
+    identity: first.identity, index: 1, platform: 'android', note, ...initial.display,
+    capturedAt: first.frames[1].shot.metadata.capturedAt,
+  })
+  assert.deepEqual(Buffer.from(baseline.png), Buffer.from(first.frames[1].shot.png))
+  assert.equal(PNG.sync.read(Buffer.from(baseline.png)).data[0], 2)
+  const restarted = setup(directory)
+  assert.deepEqual(await restarted.list(), { baselines: [{ id, info }] })
+  assert.deepEqual((await restarted.read(id)).baseline, baseline)
+  assert.deepEqual(restarted.calls, [])
+  assert.equal((await restarted.save(first.runId)).error, 'INVALID_ARGUMENT')
+  const next = await restarted.capture()
+  assert.equal(baselineMatch(info, next, 1), 'compatible')
+  assert.equal(baselineMatch(info, next, 0), 'platform')
+  const updated = await restarted.save(next.runId, { replace: id, frame: 0, note: 'Build B' })
+  assert.equal(updated.baseline.id, id)
+  assert.equal(updated.baseline.info.note, 'Build B')
+  assert.equal(updated.baseline.info.platform, 'ios')
+  assert.equal(PNG.sync.read(Buffer.from(updated.baseline.png)).data[0], 1)
+  assert.deepEqual((await setup(directory).read(id)).baseline, updated.baseline)
+  assert.deepEqual(await fs.readdir(directory), [id + '.spb'])
+  assert.deepEqual(await restarted.remove(id), {})
+  assert.deepEqual(await restarted.list(), { baselines: [] })
+  assert.equal((await restarted.save(next.runId, { replace: id })).error, 'INVALID_ARGUMENT')
+  assert.deepEqual(await fs.readdir(directory), [])
+})
+
+test('comparison matches script parameters and step position independently of imported field order', async t => {
+  // Exercise identity separately from the set of fields accepted by the script parser.
+  const projectIdentity = check => checkpointIdentity({
+    version: 1, project: { apps: { check } }, steps: [{ action: 'assert_app', app: 'check' }],
+  }, 1)
+  const project = projectIdentity({ android: name, ios: 'org.demo.ios' })
+  assert.equal(project, projectIdentity({ ios: 'org.demo.ios', android: name }))
+  assert.notEqual(project, projectIdentity({ android: 'org.another', ios: 'org.demo.ios' }))
+  const directory = await storage(t)
+  const { display, capture, save } = setup(directory)
+  const first = await capture()
+  const { baseline: { info } } = await save(first.runId)
+  const reordered = await capture([{ name, action: 'assert_app' }, step])
+  assert.equal(baselineMatch(info, reordered, 1), 'compatible')
+  const moved = await capture(steps, 2)
+  assert.notEqual(moved.identity, first.identity)
+  assert.equal(baselineMatch(info, moved, 1), 'checkpoint')
+  const other = setup(directory, 'org.another')
+  const changed = await other.capture([{ ...step, name: 'org.another' }, { ...step, name: 'org.another' }])
+  assert.equal(baselineMatch(info, changed, 1), 'checkpoint')
+  const failed = await other.capture()
+  assert.equal(baselineMatch(info, failed, 1), 'missing')
+  assert.equal((await other.save(failed.runId)).error, 'INVALID_ARGUMENT')
+  for (const [width, height, rotation, expected] of [
+    [2, 4, 180, 'orientation'], [4, 2, 0, 'orientation'], [3, 5, 0, 'size'],
+  ]) {
+    Object.assign(display, { width, height, rotation })
+    assert.equal(baselineMatch(info, await capture(), 1), expected)
+  }
+})
+
+test('baseline files omit bindings, script contents and device keys, reports and scripts omit baselines', async t => {
+  const directory = await storage(t)
+  const { run, handle, save } = setup(directory)
+  const script = { version: 1, steps: [{ action: 'type', variable: 'localInput' }, step] }
+  const original = structuredClone(script)
+  const { report, checkpoint } = await run(script.steps, { checkpoint: 2, variables: { localInput: 'demo-binding' } })
+  assert.equal(report.passed, true)
+  const { runId } = checkpoint
+  const { baseline } = await save(runId)
+  const bytes = await fs.readFile(path.join(directory, baseline.id + '.spb'))
+  for (const value of [...keys, name, 'demo-binding', 'localInput', 'assert_app', 'sequence', 'generation'])
+    assert.ok(!bytes.includes(value), value)
+  const { preview } = await handle({ command: 'preview-report', runId })
+  assert.ok(preview)
+  let html
+  const output = await handle({ command: 'save-report', runId }, async text => {
+    html = text
+    return true
+  })
+  assert.equal(output.exportStatus, 'saved')
+  assert.deepEqual(parseWorkflow(script), original)
+  assert.throws(() => parseWorkflow({ ...script, baseline }))
+  for (const value of [JSON.stringify(report), JSON.stringify(preview), html, JSON.stringify(script)]) {
+    assert.doesNotMatch(value, /demo-binding|baseline|checkpoint|capturedAt|data:image|<img/i)
+    for (const item of [note, baseline.id, checkpoint.identity]) assert.ok(!value.includes(item))
+  }
+})
+
+test('a baseline never supplies an assertion failure attachment', async t => {
+  const directory = await storage(t)
+  const { run, save, handle } = setup(directory)
+  const { checkpoint, runInfo } = await run([step, { action: 'assert_app', name: 'missing.example' }], { checkpoint: 1 })
+  const { baseline } = await save(checkpoint.runId)
+  const request = { command: 'preview-issue', row: 1, runId: runInfo.id, description: '' }
+  const { issueText } = await handle(request)
+  assert.match(issueText, /ASSERTION_FAILED/)
+  assert.doesNotMatch(issueText, /Build A|baseline|data:image/i)
+  const screenshot = 'data:image/png;base64,' + Buffer.from(baseline.png).toString('base64')
+  assert.equal((await handle({ ...request, screenshot })).error, 'INVALID_ARGUMENT')
+})
+
+test('IPC refuses injected images, paths, forged run IDs, invalid fields and expired or discarded captures', async t => {
+  const directory = await storage(t)
+  const { run, capture, handle, save, remove, read } = setup(directory)
+  const { runId } = await capture()
+  for (const fields of [
+    { runId: runId + 1 }, { runId: String(runId) }, { png: [1] }, { platform: 'ios' }, { identity: 'other' },
+    { path: directory }, { replace: '../other' }, { replace: null }, { frame: -1 }, { frame: 2 },
+    { frame: '0' }, { frame: 0.5 }, { note: '  ' }, { note: 'bad\nvalue' }, { note: 'a'.repeat(noteLimit + 1) },
+  ]) assert.equal((await save(runId, fields)).error, 'INVALID_ARGUMENT')
+  assert.equal((await read('../other')).error, 'INVALID_ARGUMENT')
+  assert.equal((await remove('../other')).error, 'INVALID_ARGUMENT')
+  const latest = await capture()
+  assert.equal((await save(runId)).error, 'INVALID_ARGUMENT')
+  assert.deepEqual(await handle({ command: 'checkpoint-discard', runId: latest.runId }), {})
+  assert.equal((await save(latest.runId)).error, 'INVALID_ARGUMENT')
+  const before = await capture()
+  await run(steps)
+  assert.equal((await save(before.runId)).error, 'INVALID_ARGUMENT')
+  const unavailable = setup(undefined)
+  assert.equal((await unavailable.save((await unavailable.capture()).runId)).error, 'INVALID_ARGUMENT')
+  await assert.rejects(fs.stat(directory), { code: 'ENOENT' })
+})
+
+test('damaged or missing history cannot silently use current pixels and stays removable', async t => {
+  const directory = await storage(t)
+  const { capture, save, read, list, remove } = setup(directory)
+  const { baseline: { id } } = await save((await capture()).runId)
+  const file = path.join(directory, id + '.spb')
+  const bytes = await fs.readFile(file)
+  bytes[bytes.length - 1] ^= 1
+  await fs.writeFile(file, bytes)
+  await capture()
+  assert.deepEqual(await read(id), { error: 'INVALID_ARGUMENT' })
+  await fs.writeFile(file, 'broken')
+  assert.deepEqual(await list(), { baselines: [{ id }] })
+  assert.deepEqual(await read(id), { error: 'INVALID_ARGUMENT' })
+  assert.deepEqual(await remove(id), {})
+  assert.deepEqual(await read(id), { error: 'INVALID_ARGUMENT' })
+  assert.deepEqual(await fs.readdir(directory), [])
+})

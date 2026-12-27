@@ -114,6 +114,7 @@ export function initMcpDesktop(
     }
   })
   const flows = new DesktopWorkflow({
+    baselineDirectory: getUserDataPath('data/checkpoint-baselines'),
     ready,
     draftAccess: () => {
       const preferences = current()
