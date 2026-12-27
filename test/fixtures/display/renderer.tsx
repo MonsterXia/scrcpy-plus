@@ -19,6 +19,7 @@ Object.assign(window, {
     stopCaptureScreen: async () => {},
     startCaptureScreen: async () => {},
     fitScreencast: async () => {},
+    mirrorPin: async () => events.get('mirrorPinChanged')({ windowId: 1, pinned: false }),
     retryCaptureVideo: async () => false,
     finishCaptureVideo: async () => {},
     getDisplaySize: async () => displaySize,
@@ -40,7 +41,6 @@ state.scale = 1
 state.setScale = (value) => {
   state.scale = value
 }
-state.setAlwaysOnTop = () => {}
 state.screencastClient = new ScreencastClient('synthetic')
 state.session = { target: state.target, client: state.screencastClient }
 state.open = (signal: AbortSignal) => signal.addEventListener('abort', () => state.screencastClient.destroy(), { once: true })
