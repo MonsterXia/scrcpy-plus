@@ -71,7 +71,7 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 应用工具通过 `getBundles` 返回包名及设备作用域，设备进程工具通过 `getProcesses` 返回 `src/common/types.ts` 定义的 `DeviceProcess` 列表及同类型作用域。首次查询使用 `AppCatalogQuery`。应用详情和设备写入必须传入带平台的 `AppOperationScope`，沿用发起操作时的连接代次，Android 还必须提供用户 ID。HarmonyOS 使用 HDC 连接代际，并在 Shell 就绪或 HAP 暂存后、实际派发前验证。Android 使用返回清单的 ADB 连接代次与 Package Manager 用户 ID。`acquireAndroidAdb` 允许新的读取按键借用连接，已选操作仅能借用原来的活动连接，写入前再次核对。`android:selectTools` 返回工作区连接代次，回到同一设备键却换了连接时重新读取应用与文件。桌面 HarmonyOS 应用枚举和 Shell 写入以设备退出状态作为完成证据。
 
-同批 APK 共用一个 Android 用户。Android 应用页激活时由该页接管窗口拖放，拖放与文件选择沿用清单的 `connectionGeneration` 和 `androidUserId`。其他主窗口入口通过 `android:beginInstall` 在文件选择前固定连接和用户，用 `android:endInstall` 在结束、取消或失败时释放，窗口重载也会回收。投屏页面用 `nativeMirrorInstallUser` 读取所属后端用户。向 `installBundle` 或 `nativeMirrorInstallApk` 传入固定用户，遇到 `user-changed` 或 `connection-changed` 停止剩余批次。`discoverAndroid()` 返回 `targets`、`partial` 与 `canConfirmAbsence`，仅凭部分来源的枚举结果不能断定另一个来源的投屏已经离线。
+同批 APK 共用一个 Android 用户。Android 应用页激活时由该页接管窗口拖放，拖放与文件选择沿用清单的 `connectionGeneration` 和 `androidUserId`。其他主窗口入口通过 `android:beginInstall` 在文件选择前固定连接和用户，用 `android:endInstall` 在结束、取消或失败时释放，窗口重载也会回收。投屏拖入通过 `beginMirrorApkBatch`、`installMirrorApk` 和 `endMirrorApkBatch` 管理一批文件。主进程固定发送文档、投屏后端和 Android 用户，渲染进程只持有批次标识。两种入口遇到 `user-changed` 或 `connection-changed` 时均停止剩余文件。`discoverAndroid()` 返回 `targets`、`partial` 与 `canConfirmAbsence`，仅凭部分来源的枚举结果不能断定另一个来源的投屏已经离线。
 
 鸿蒙 HDC 客户端的 `Client.trackTargets` 可在每轮开始时取得发布清单的回调，与手动查询共用 `hdc.ts` 的枚举顺序。手动枚举须先等跟踪通道就绪，单次等待上限为 5 秒。跟踪握手失败、超时或断线均撤销旧路由。自动化工具按发现代际绑定 HDC 路由并重新核对派发。投屏输入把原租约信号合入排队操作，释放时中止未派发的输入，触点清理单独处理。Android 和鸿蒙适配器声明 `reportsDispatch` 后，除释放触点外，须在每次输入派发前同步调用 `onDispatch`，回调抛错必须阻止写入。这样在派发前释放租约不会锁住其他所有者，派发后丢失确认仍隔离队列。鸿蒙首帧绘制后才接受同一指针的手势。画面聚焦时 Tab 发给设备，Shift+Tab 返回本机工具按钮。
 
@@ -102,7 +102,7 @@ React 组件 / MobX store
   → 鸿蒙设备
 ```
 
-主窗口和投屏根组件通过 `src/renderer/lib/usePackageDrop.ts` 在窗口客户区接收安装包，Android 应用面板打开时由该面板接管主窗口的拖入并沿用清单作用域。面板局部 drop 只清理高亮，避免重复安装。`installDroppedBundles` 提取文件、识别大小写扩展名并处理无设备/不支持/读路径失败，调用共用 `installBundles`。Android 的 APK 批次通过 `beginAndroidInstall` 固定连接和用户。HarmonyOS 在派发前检测到连接失效会返回 `connection-changed` 并终止整批。单包错误和派发后结果不确定的异常按单包报告，逐包通知中的文件路径按文本转义。共享通知容器随 `fullscreenchange` 移入/移出全屏元素，长路径可在窄窗口内换行。`installBundle` IPC → `hdc/bundle.ts` → 本地 HDC 客户端 `InstallCommand` 使用 `hdc install -r` 显式覆盖，不先卸载；大写 `.HAP` 复制为临时小写扩展名以兼容原生 HDC，成功/失败均清理，不改原件。
+主窗口和投屏根组件通过 `src/renderer/lib/usePackageDrop.ts` 在窗口客户区接收安装包，Android 应用面板打开时由该面板接管主窗口的拖入并沿用清单作用域。面板局部 drop 只清理高亮，避免重复安装。`installDroppedBundles` 提取文件、识别大小写扩展名并处理无设备/不支持/读路径失败，调用共用 `installBundles`。Android 主窗口在应用页以外通过 `beginAndroidInstall` 固定连接和用户。HarmonyOS 在派发前检测到连接失效会返回 `connection-changed` 并终止整批。单包错误和派发后结果不确定的异常按单包报告，逐包通知中的文件路径按文本转义。共享通知容器随 `fullscreenchange` 移入/移出全屏元素，长路径可在窄窗口内换行。`installBundle` IPC → `hdc/bundle.ts` → 本地 HDC 客户端 `InstallCommand` 使用 `hdc install -r` 显式覆盖，不先卸载；大写 `.HAP` 复制为临时小写扩展名以兼容原生 HDC，成功/失败均清理，不改原件。
 
 请求类型集中在 `src/common/types.ts`。主进程设备处理器集中在 `src/main/lib/hdc/`，注册由 `src/main/lib/hdc.ts` 的 `init()` 串起；窗口类处理器在 `src/main/window/`。
 
@@ -332,7 +332,7 @@ USB iPhone 的自动化输入从 `automation/controller.ts` 经 `automation/runt
 
 自动化坐标校验延伸到派发点：AndroidMirror.input 的内部 expectedGeometry 由 nativeMirrors.inputBackend 绑定原截图尺寸，设备队列执行时再核对，释放不受新几何阻断；Harmony adapter 接受缩放但检查图像方向/比例，并在非释放触摸前有界读取实际尺寸。Android GUI 用已呈现帧的尺寸和几何代际防止旋转时的错位，已开始手势的释放仍能送达。自动化不伪造 GUI sender。
 
-Android 投屏画面拖入 APK 时通过 `nativeMirrorInstallApk` IPC 安装。主进程按发送窗口和主文档绑定正在运行的 AndroidMirror；每个后端串行复用自己的 ADB 连接，通过 sync 上传独立临时文件、执行 `pm install -r` 并清理。合并分栏沿用同一 WebContents。
+Android 投屏拖入 APK 时，`nativeMirror.ts` 以发送窗口、主文档和当前 `AndroidMirror` 实例校验批次。每个后端串行复用自己的 ADB 连接，通过 sync 上传独立临时文件，执行 `pm install --user … -r` 前再次核验批次，结束后清理临时文件。重连或切换画质会使旧批次失效，即使设备键和 ADB 连接未变也不例外。派发前失效返回 `connection-changed`，派发后断连且结果不明返回 `unconfirmed-after-disconnect`，已确认成功则返回 `installed-before-disconnect` 并刷新应用列表。三种情况均停止剩余文件。合并分栏沿用同一 WebContents。
 
 多端投屏的设备行、运行中的会话行和概览卡片共用 `devices/DeviceIcon.tsx`，按当前就绪设备识别品牌。规则在 `devices/deviceBrands.ts`，iOS 按平台匹配 Apple，其余根据品牌、型号和名称判断。Android 在本机 ADB 已授权且序列号与 transport ID 均唯一时只读查询 `ro.product.brand`，与唯一匹配的 USB 厂商信息合并。鸿蒙从已有 `param get` 读取品牌或制造商。概览优先使用当前连接的详情。品牌图形静态导入自 `simple-icons`，未收录的品牌显示预设文字，无法识别时保留手机图标。增减图形时同步检查 `script/audit-echo-assets.mjs` 与[逐图说明](../../../../docs/maintenance/echo-asset-provenance.md#设备列表的第三方图案)。
 
@@ -394,4 +394,4 @@ iPhone 设置将设备端投屏会话占用显示为 occupied。已绑定的专�
 
 WDA 使用固定源码加 `vendor/ios-wda/session-ownership.patch`：串行 session 创建入口原子拒绝已有会话，status 返回协议版本及进程 UUID，创建请求绑定该 UUID。`ios-ownership.WdaAllocation` 在分配请求发送前记录未知结果；响应丢失时 close 保留归属，只有 ready 的新 Runner UUID 可证明原资源已消失，不通过猜测 ID 删除资源。旧 Runner 被明确拒绝。`IosMirror.report` 在 disconnected/error 统一取消本代 GUI 输入，包括视频关闭和截图回退失败；每个 GUI 操作入队时捕获取消信号。
 
-文件工作区在主进程维护每个传输 ID 对应的恢复记录。可信主窗口通过 `listDeviceFileRecoveries` 读取、`deviceFileRecovery` 接收新增记录、`dismissDeviceFileRecovery` 确认已读。上传与下载在发布前比对本地与设备暂存或源文件的 SHA-256。
+文件工作区在主进程维护每个传输 ID 对应的恢复记录。写入 `device-file-recoveries.json` 前，`deviceFiles.ts` 用 `JsonFileStore.getForUpdate('records')` 确认旧列表可读，再合并会话内的新记录。读取失败时仍可查看待保存记录，下次新增或确认时重试。确认操作只在写入成功后移除对应的提示。可信主窗口通过 `listDeviceFileRecoveries` 读取、`deviceFileRecovery` 接收新增记录、`dismissDeviceFileRecovery` 确认已读。上传与下载在发布前比对本地与设备暂存或源文件的 SHA-256。

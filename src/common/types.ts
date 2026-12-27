@@ -87,7 +87,12 @@ export type IpcNativeMirrorInfo = () => Promise<NativeMirrorInfo>
 export type IpcAndroidQuality = (preset: AndroidPreset) => Promise<void>
 export type IpcNativeMirrorOpen = (restart?: boolean) => Promise<void>
 export type InstallResult = void | 'user-changed' | 'connection-changed'
-export type IpcNativeMirrorInstallApk = (filePath: string, androidUserId: string) => Promise<InstallResult>
+// Only the main process knows the Android user and mirror that own a drop.
+export type MirrorApkBatchId = string & { readonly mirrorApkBatch: unique symbol }
+export type MirrorApkInstallResult = InstallResult | 'installed-before-disconnect' | 'unconfirmed-after-disconnect'
+export type IpcBeginMirrorApkBatch = () => Promise<MirrorApkBatchId | 'connection-changed'>
+export type IpcInstallMirrorApk = (batch: MirrorApkBatchId, filePath: string) => Promise<MirrorApkInstallResult>
+export type IpcEndMirrorApkBatch = (batch: MirrorApkBatchId) => Promise<void>
 export type IpcNativeMirrorVideo = (enabled: boolean, reason?: 'decode-error') => Promise<void>
 export type IpcNativeMirrorInput = (input: NativeMirrorInput) => Promise<void>
 // A normal acknowledgement releases the frame slot. True confirms decoded

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Compare the installed ASAR with the renderer and notices from the same build.
+import { desktopCliFiles } from './lib/desktop-files.mjs'
 import { localPackage } from './lib/local-packages.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -48,25 +49,34 @@ async function filesUnder(directory, rejectLinks = false) {
     path.relative(directory, path.join(entry.parentPath, entry.name)).split(path.sep).join('/')).sort()
 }
 const installedRenderer = new Map()
+const installedCli = new Set()
 const entries = asar.listPackage(archive)
 // Old display fixtures and local diagnostics must never accompany the renderer.
 const roots = new Set(entries.map(entry => entry.slice(1).split(path.sep)[0]))
 assert.deepEqual(roots, new Set([
-  'main', 'preload', 'renderer', 'node_modules', 'package.json', 'LICENSE', 'THIRD_PARTY_NOTICES.txt',
+  'main', 'preload', 'renderer', 'cli', 'node_modules', 'package.json', 'LICENSE', 'THIRD_PARTY_NOTICES.txt',
 ]), 'Unexpected desktop ASAR contents')
 for (const entry of entries) {
   const file = entry.slice(1).split(path.sep).join('/')
   const stat = asar.statFile(archive, entry.slice(1), false)
-  if (file.startsWith('renderer/')) assert.ok(!('link' in stat), 'Unexpected renderer link: ' + file)
+  if (file.startsWith('cli/')) assert.ok(desktopCliFiles.includes(file), 'Unexpected CLI file: ' + file)
+  if (file.startsWith('renderer/') || file.startsWith('cli/')) {
+    assert.ok(!('link' in stat), 'Unexpected application link: ' + file)
+  }
   if (!('size' in stat)) continue
   if (stat.unpacked && !file.startsWith('renderer/')) continue // Read the physical tree below.
   const bytes = asar.extractFile(archive, entry.slice(1))
   inspect('app.asar/' + file, bytes)
+  if (file.startsWith('cli/')) {
+    assert.ok(bytes.equals(await readFile(path.join(stage, file))), 'Installed CLI differs: ' + file)
+    installedCli.add(file)
+  }
   if (file.startsWith('renderer/')) {
     assert.ok(bytes.equals(await readFile(path.join(stage, file))), 'Installed renderer differs: ' + file)
     installedRenderer.set(file, sha256(bytes))
   }
 }
+assert.deepEqual(installedCli, new Set(desktopCliFiles), 'Incomplete CLI in desktop archive')
 const rendererPaths = [...installedRenderer.keys()].sort()
 const expectedRenderer = await filesUnder(path.join(stage, 'renderer'), true)
 assert.ok(expectedRenderer.includes('index.html') && expectedRenderer.some(file => file.endsWith('.css')))

@@ -66,6 +66,12 @@ export default class JsonFileStore {
     return Array.isArray(key) ? Object.fromEntries(key.map(name => [name, select(name)])) : select(key)
   }
 
+  // A read-modify-write must not build a replacement value from startup defaults.
+  getForUpdate(key: string): unknown {
+    const data = this.#snapshot('write')
+    return Object.hasOwn(data, key) ? copy(data[key]) : undefined
+  }
+
   each(visit: (value: unknown, key: string) => void) {
     for (const [key, value] of Object.entries(this.#snapshot('read'))) visit(copy(value), key)
   }

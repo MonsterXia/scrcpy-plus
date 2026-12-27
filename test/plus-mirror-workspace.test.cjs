@@ -290,7 +290,7 @@ test('device selection, partial failure, focus, retry and layout have independen
   } finally { await act(async () => root.unmount()); container.remove() }
 })
 
-test('checkpoint comparisons retain platform labels when the devices leave discovery', async t => {
+async function checkpointPlatforms(t, keys) {
   let columns
   const { CheckpointResults } = load('src/renderer/main/components/devices/CheckpointResults.tsx', {
     'common/util': { t: key => key },
@@ -299,12 +299,21 @@ test('checkpoint comparisons retain platform labels when the devices leave disco
   const container = document.createElement('div')
   const root = createRoot(container)
   t.after(async () => { await act(async () => root.unmount()) })
-  const keys = ['android:phone', 'ios:01234567', '192.0.2.1:5555']
   const frames = keys.map(device => ({ device, shot: { status: 'missed' } }))
   await act(async () => root.render(React.createElement(CheckpointResults, {
     result: { runId: 1, index: 1, frames }, targets: [], discard() {},
   })))
   await act(async () => container.querySelector('[data-action="flow-compare"]').click())
   assert.deepEqual(Array.from(columns, column => column.deviceKey), keys)
-  assert.deepEqual(Array.from(columns, column => column.platform), ['android', 'ios', 'harmony'])
+  return Array.from(columns, column => column.platform)
+}
+
+test('checkpoint comparisons retain platform labels when the devices leave discovery', async t => {
+  const platforms = await checkpointPlatforms(t, ['android:phone', 'ios:01234567', '192.0.2.1:5555'])
+  assert.deepEqual(platforms, ['android', 'ios', 'harmony'])
+})
+
+test('checkpoint comparisons treat bare android and ios keys as HarmonyOS devices', async t => {
+  const platforms = await checkpointPlatforms(t, ['android', 'ios'])
+  assert.deepEqual(platforms, ['harmony', 'harmony'])
 })

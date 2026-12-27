@@ -21,7 +21,7 @@ class DeviceFileFailure extends Error {
   constructor(code, recoveryPath) { super(code); this.code = code; this.recoveryPath = recoveryPath }
 }
 
-function fileWorkspace({ choose, find, connection, uploadDeviceFile, profile, operations, transport, onEvent }) {
+function fileWorkspace({ choose, find, connection, uploadDeviceFile, profile, recoveryFs, operations, transport, onEvent }) {
   const root = resolve('workspace')
   const events = []
   const contents = Object.assign(new EventEmitter(), {
@@ -47,7 +47,7 @@ function fileWorkspace({ choose, find, connection, uploadDeviceFile, profile, op
     },
     'common/deviceFiles': common,
     'share/common/util': { isDev: () => false },
-    '../JsonFileStore': profile ? load('src/main/lib/JsonFileStore.ts', {}).default : class { get() { return [] } set() {} },
+    '../JsonFileStore': profile ? load('src/main/lib/JsonFileStore.ts', { 'fs-extra': recoveryFs }).default : class { getForUpdate() { return [] } set() {} },
     'share/main/lib/util': { getUserDataPath: file => resolve(profile || root, file), resolve: file => resolve(root, file) },
     './androidShell': load('src/main/lib/devices/androidShell.ts', {}),
     './deviceFileOperations': fileOperations,
@@ -611,6 +611,113 @@ test('an acknowledged Android sync failure keeps its original transfer error', a
   }), async close => close())
   await assert.rejects(result, expected)
   assert.equal(disposal, 1)
+})
+
+function recoveryFixture(t) {
+  const profile = fs.mkdtempSync(resolve(require('node:os').tmpdir(), 'scrcpy-recovery-'))
+  t.after(() => fs.rmSync(profile, { recursive: true, force: true }))
+  const file = resolve(profile, 'data/device-file-recoveries.json')
+  const old = {
+    id: 'old', deviceKey: 'android:B', deviceLabel: 'Other', status: 'error',
+    error: 'publishRecovery', recoveryPath: '/docs/original', future: true,
+  }
+  fs.mkdirSync(resolve(profile, 'data'))
+  fs.writeFileSync(file, JSON.stringify({ records: [old], extra: 42 }))
+  const extra = require('fs-extra')
+  const denied = Object.assign(new Error('temporarily denied'), { code: 'EACCES' })
+  const access = { read: false, write: true }
+  const config = {
+    profile,
+    recoveryFs: {
+      ...extra,
+      readJsonSync(file) {
+        if (!access.read) throw denied
+        return extra.readJsonSync(file)
+      },
+      renameSync(from, to) {
+        if (!access.write) throw denied
+        extra.renameSync(from, to)
+      },
+    },
+    choose: async () => fileChoice,
+    find: key => ({ key, name: 'Phone', platform: 'android' }),
+    connection: () => ({ signal: new AbortController().signal, backend: () => ({}) }),
+    async uploadDeviceFile() { throw new DeviceFileFailure('publishRecovery', '/docs/staging') },
+  }
+  const open = () => {
+    const workspace = fileWorkspace(config)
+    t.after(() => workspace.dispose())
+    return workspace
+  }
+  const read = () => JSON.parse(fs.readFileSync(file, 'utf8'))
+  return { open, access, old, read, denied }
+}
+
+function recoveryIds(workspace) {
+  return Array.from(workspace.list(), item => item.id)
+}
+
+test('an initially unreadable recovery list preserves old records on the first new transfer', async t => {
+  const { open, access, old, read } = recoveryFixture(t)
+  const workspace = open()
+  assert.deepEqual(recoveryIds(workspace), [])
+  access.read = true
+  await workspace.upload('android:A', 'new', 1)
+  assert.deepEqual(recoveryIds(workspace), ['old', 'new'])
+  assert.deepEqual(read().records[0], old)
+  assert.equal(read().extra, 42)
+  assert.deepEqual(recoveryIds(open()), ['old', 'new'])
+  assert.equal((await workspace.upload('android:A', 'old', 1)).error, 'invalid')
+  workspace.dismiss('old')
+  assert.deepEqual(recoveryIds(open()), ['new'])
+})
+
+test('unwritten recoveries stay visible and a retried acknowledgement only deletes its own record', async t => {
+  const { open, access, old, read, denied } = recoveryFixture(t)
+  const workspace = open()
+  await workspace.upload('android:A', 'pending', 1)
+  await workspace.upload('android:A', 'keep', 1)
+  assert.deepEqual(recoveryIds(workspace), ['pending', 'keep'])
+  assert.deepEqual(workspace.events.filter(([channel]) => channel === 'deviceFileRecovery').map(([, item]) => item.id),
+    ['pending', 'keep'])
+  assert.throws(() => workspace.dismiss('pending'), error => error === denied)
+  assert.deepEqual(recoveryIds(workspace), ['pending', 'keep'])
+  assert.deepEqual(read(), { records: [old], extra: 42 })
+
+  access.read = true
+  workspace.dismiss('pending')
+  assert.deepEqual(read().records[0], old)
+  assert.deepEqual(recoveryIds(workspace), ['old', 'keep'])
+  assert.deepEqual(recoveryIds(open()), ['old', 'keep'])
+})
+
+test('an in-flight transfer cannot replace a recovery with an initially unreadable ID', async t => {
+  const { open, access, old, read } = recoveryFixture(t)
+  const workspace = open()
+  const transfer = workspace.upload('android:A', old.id, 1)
+  access.read = true
+  const [restored] = workspace.list()
+  assert.equal(restored.recoveryPath, old.recoveryPath)
+  assert.notEqual(restored.id, old.id)
+  await transfer
+  assert.deepEqual(recoveryIds(workspace), [restored.id, old.id])
+  workspace.dismiss(old.id)
+  assert.deepEqual(read().records, [{ ...old, id: restored.id }])
+  assert.deepEqual(recoveryIds(open()), [restored.id])
+})
+
+test('a failed recovery file replacement keeps both disk and pending entries until a successful write', async t => {
+  const { open, access, old, read, denied } = recoveryFixture(t)
+  access.read = true
+  access.write = false
+  const workspace = open()
+  await workspace.upload('android:A', 'pending', 1)
+  assert.throws(() => workspace.dismiss('old'), error => error === denied)
+  assert.deepEqual(read(), { records: [old], extra: 42 })
+  assert.deepEqual(recoveryIds(workspace), ['old', 'pending'])
+  access.write = true
+  await workspace.upload('android:A', 'new', 1)
+  assert.deepEqual(recoveryIds(open()), ['old', 'pending', 'new'])
 })
 
 test('file recovery survives a new workspace and clears durably on acknowledgement', async t => {

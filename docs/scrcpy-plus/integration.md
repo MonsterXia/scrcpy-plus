@@ -170,7 +170,7 @@ Android 投屏工具栏的「画质预设」仅作用于当前分栏和会话。
 
 应用、进程和文件清单记住读取时的 ADB 连接。断开后即使另一台设备使用相同标识和用户，旧清单也不能在新连接上停止应用、清理数据、卸载或改动文件。请重新读取清单并确认操作。
 
-每批 APK 固定同一连接和 Android 用户。应用页拖放和选择文件都沿用当前清单的 `connectionGeneration` 和 `androidUserId`。其他主窗口入口在选择文件前调用 `android:beginInstall`，结束时调用 `android:endInstall`。投屏拖入通过所属文档的 `nativeMirrorInstallUser` 读取用户。安装时将原选择传给 `installBundle` 或 `nativeMirrorInstallApk`。发现用户切换时返回 `user-changed` 并列出跳过的文件，主窗口发现连接变化时返回 `connection-changed`，两种情况均停止本批。
+每批 APK 固定同一连接和 Android 用户。应用页拖放和选择文件都沿用当前清单的 `connectionGeneration` 和 `androidUserId`。其他主窗口入口在选择文件前调用 `android:beginInstall`，结束时调用 `android:endInstall`。投屏拖入调用 `beginMirrorApkBatch`，由主进程将当前投屏后端和 Android 用户绑定到发送文档。渲染进程按顺序调用 `installMirrorApk`，结束时调用 `endMirrorApkBatch`。用户切换、重连或切换画质导致后端重开时，剩余文件停止安装。若连接在安装命令发出后中断且结果不明，先检查应用列表再决定是否重试。
 
 投屏画面取得键盘焦点后，Tab 发给设备，Shift+Tab 将焦点移到本机工具栏按钮。鸿蒙全屏时先退出全屏。鸿蒙只在本轮首帧绘制后接受触控，手势归发起按下的指针所有。
 

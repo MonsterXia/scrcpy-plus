@@ -112,10 +112,18 @@ async function fixture(
 ) {
   const desktop = { on: () => () => {}, activateShell: async () => {}, ...main }
   if (file === 'process/Process') {
-    if (main.getBundles) desktop.getBundles = async (...args) => ({ names: await main.getBundles(...args), scope: args[2] })
+    const responseScope = (key, { connectionGeneration }) => {
+      assert.ok(Number.isSafeInteger(connectionGeneration) && connectionGeneration > 0)
+      return key.startsWith('android:')
+        ? { platform: 'android', connectionGeneration, androidUserId: '12' }
+        : { platform: 'harmony', connectionGeneration }
+    }
+    if (main.getBundles) desktop.getBundles = async (...args) => ({
+      names: await main.getBundles(...args), scope: responseScope(args[0], args[2]),
+    })
     if (main.getProcesses) desktop.getProcesses = async (...args) => {
       const result = await main.getProcesses(...args)
-      return Array.isArray(result) ? { rows: result, scope: args[1] } : result
+      return Array.isArray(result) ? { rows: result, scope: responseScope(args[0], args[1]) } : result
     }
   }
   const host = document.body.appendChild(document.createElement('div')),
@@ -153,7 +161,7 @@ async function fixture(
 
 function processStore() {
   return observable({
-    toolDevice: { key: 'A' },
+    toolDevice: { key: 'A', platform: 'harmony', connectionGeneration: 7 },
     panel: 'process',
     process: {
       onlyBundle: false,
@@ -191,7 +199,7 @@ test('process real UI rows support keyboard selection, stop confirmation and imm
   assert.ok(f.host.querySelector('[role="alertdialog"]'))
   assert.ok(f.host.querySelector('[inert]'))
   await act(async () => f.host.querySelector('[data-confirm-accept]').click())
-  assert.deepEqual(JSON.parse(JSON.stringify(stopped)), [['A', 'com.example.app', {}]])
+  assert.deepEqual(structuredClone(stopped), [['A', 'com.example.app', { platform: 'harmony', connectionGeneration: 7 }]])
   await act(async () => f.host.querySelector('input[type="checkbox"]').click())
   await delay()
   assert.equal(f.host.querySelectorAll('.ui-data-grid-node').length, 1)
@@ -199,13 +207,13 @@ test('process real UI rows support keyboard selection, stop confirmation and imm
 
 test('Android process sampling cancels stale reads on pause, selection change and page exit', async t => {
   const store = processStore()
-  store.toolDevice = { key: 'android:test', platform: 'android' }
+  store.toolDevice = { key: 'android:test', platform: 'android', connectionGeneration: 2 }
   const calls = [], stale = deferred()
   const f = await fixture(t, 'process/Process', {
     store, globals: { crypto: require('node:crypto') },
     main: {
       getProcesses: async () => ({
-        scope: { androidUserId: '0', connectionGeneration: 2 },
+        scope: { platform: 'android', androidUserId: '0', connectionGeneration: 2 },
         rows: [1, 2].map(n => ({ pid: String(n), uid: '10100', name: 'app.demo:' + n, bundleName: 'app.demo' })),
       }),
       sampleAndroidProcess: async (...args) => {
@@ -260,7 +268,7 @@ test('process stop is bound to the originating device and selected PID survives 
   await act(async () => button(f.host, 'stop').click())
   await act(async () =>
     runInAction(() => {
-      f.store.toolDevice = { key: 'B' }
+      f.store.toolDevice = { key: 'B', platform: 'harmony', connectionGeneration: 8 }
     }),
   )
   const accept = f.host.querySelector('[data-confirm-accept]')
@@ -379,7 +387,7 @@ test('process late old-device results cannot overwrite the new device', async (t
     })
   await act(async () =>
     runInAction(() => {
-      f.store.toolDevice = { key: 'B' }
+      f.store.toolDevice = { key: 'B', platform: 'harmony', connectionGeneration: 8 }
     }),
   )
   await act(async () => old.resolve(processes))
@@ -468,10 +476,11 @@ test('process polls only on the active page and a rejected poll schedules recove
 test('process Android uses backend package identity and existing applications-only preference', async (t) => {
   const store = processStore()
   runInAction(() => {
-    store.toolDevice = { key: 'android:fixture', platform: 'android' }
+    store.toolDevice = { key: 'android:fixture', platform: 'android', connectionGeneration: 2 }
     store.process.onlyBundle = true
   })
   let enumerations = 0
+  const stopped = []
   const f = await fixture(t, 'process/Process', {
     store,
     main: {
@@ -480,6 +489,7 @@ test('process Android uses backend package identity and existing applications-on
         { pid: 18, name: 'com.example.unowned' },
       ],
       getBundles: async () => { enumerations++; return [] },
+      stopBundle: async (...args) => stopped.push(args),
     },
   })
   await delay()
@@ -487,6 +497,11 @@ test('process Android uses backend package identity and existing applications-on
   assert.ok(f.host.querySelector('[data-process-pid="17"]'))
   assert.equal(f.host.querySelector('[data-process-pid="18"]'), null)
   assert.equal(f.host.querySelector('input[type="checkbox"]').checked, true)
+  await act(async () => f.host.querySelector('[data-process-pid="17"]').click())
+  await act(async () => button(f.host, 'stop').click())
+  await act(async () => f.host.querySelector('[data-confirm-accept]').click())
+  assert.deepEqual(structuredClone(stopped), [['android:fixture', 'com.example.worker',
+    { platform: 'android', connectionGeneration: 2, androidUserId: '12' }]])
 })
 
 test('process disconnect, loading, empty and filtered states stay distinct', async (t) => {
@@ -498,7 +513,7 @@ test('process disconnect, loading, empty and filtered states stay distinct', asy
   })
   const status = () => f.host.querySelector('[role="status"]').textContent
   assert.equal(status(), 'targetNotConnected')
-  await act(async () => runInAction(() => { store.toolDevice = { key: 'A' } }))
+  await act(async () => runInAction(() => { store.toolDevice = { key: 'A', platform: 'harmony', connectionGeneration: 7 } }))
   assert.equal(status(), 'processLoading')
   await act(async () => read.resolve([]))
   assert.equal(status(), 'processEmpty')

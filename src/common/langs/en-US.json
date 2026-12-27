@@ -145,6 +145,8 @@
   "androidWebviewEmpty": "No debug-enabled WebViews found in the foreground app.",
   "plusDeviceToolsPlatforms": "Select an Android or HarmonyOS device in Overview to use this tool.",
   "apkInstallFailed": "Failed to install {{name}}.",
+  "apkMirrorChanged": "The Android mirror connection changed. Installation stopped. Drop the remaining APKs again.",
+  "apkInstallUnconfirmed": "The mirror connection changed while installing {{name}}. Check the app list before retrying.",
   "apkUserChanged": "The active Android user changed. Installation stopped. Skipped {{path}}.",
   "apkDropUnsupported": "Drop an .apk file to install it.",
   "apkDropNotConnected": "Wait until the Android device is connected, then drop the APK again.",

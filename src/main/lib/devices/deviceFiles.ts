@@ -30,15 +30,38 @@ type FileTarget = ITarget | (HdcTarget & { platform?: undefined })
 
 export function initDeviceFiles(contents: WebContents, find: (key: string) => FileTarget | undefined,
   refreshAndroidWorkspace?: (key: string) => Promise<void>) {
-  const recoveryStore = new JsonFileStore(getUserDataPath('data/device-file-recoveries.json'))
-  const saved = recoveryStore.get<DeviceFileRecovery[]>('records')
-  const recoveries = new Map<string, DeviceFileRecovery>()
-  if (Array.isArray(saved)) {
-    for (const item of saved) {
-      if (item && typeof item.id === 'string' && typeof item.recoveryPath === 'string') recoveries.set(item.id, item)
-    }
-  }
   const requests = new Map<string, ActiveRequest>()
+  const recoveryStore = new JsonFileStore(getUserDataPath('data/device-file-recoveries.json'))
+  // Until the first successful read this map contains only unsaved notices.
+  let recoveries = new Map<string, DeviceFileRecovery>()
+  let loaded = false
+  function loadRecoveries() {
+    if (loaded) return
+    const saved = recoveryStore.getForUpdate('records')
+    const merged = new Map<string, DeviceFileRecovery>()
+    if (Array.isArray(saved)) {
+      for (const item of saved) {
+        if (!item || typeof item.id !== 'string' || typeof item.recoveryPath !== 'string') continue
+        // Reserve the ID of an admitted transfer, even if its notice is still pending.
+        if (recoveries.has(item.id) || requests.has(item.id)) item.id = randomUUID()
+        merged.set(item.id, item)
+      }
+    }
+    for (const [id, item] of recoveries) merged.set(id, item)
+    recoveries = merged
+    loaded = true
+  }
+  function visibleRecoveries() {
+    try { loadRecoveries() } catch { /* Pending notices remain visible while the file is unreadable. */ }
+    return recoveries
+  }
+  function saveRecoveries(dismiss?: string) {
+    loadRecoveries()
+    if (dismiss !== undefined && !recoveries.has(dismiss)) return
+    recoveryStore.set('records', [...recoveries.values()].filter(item => item.id !== dismiss))
+    if (dismiss !== undefined) recoveries.delete(dismiss)
+  }
+
   const activeDevices = new Set<string>()
   const url = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   let disposed = false
@@ -57,7 +80,7 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => Fi
     if (!result.recoveryPath) return
     const recovery = { ...result, id, deviceLabel: target.name || target.key, deviceKey: target.key, recoveryPath: result.recoveryPath }
     recoveries.set(id, recovery)
-    try { recoveryStore.set('records', [...recoveries.values()]) }
+    try { saveRecoveries() }
     catch (error) { console.error('Could not persist device file recovery', error) }
     try {
       if (!contents.isDestroyed() && contents.mainFrame.url === url) contents.mainFrame.send('deviceFileRecovery', recovery)
@@ -77,13 +100,11 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => Fi
 
   ipcMain.handle('listDeviceFileRecoveries', event => {
     authorize(event)
-    return [...recoveries.values()]
+    return [...visibleRecoveries().values()]
   })
   ipcMain.handle('dismissDeviceFileRecovery', (event, id: unknown) => {
     authorize(event)
-    if (typeof id !== 'string' || !recoveries.has(id)) return
-    recoveryStore.set('records', [...recoveries.values()].filter(item => item.id !== id))
-    recoveries.delete(id)
+    if (typeof id === 'string') saveRecoveries(id)
   })
   ipcMain.handle('cancelDeviceFiles', (event, id: unknown) => {
     authorize(event)
@@ -95,7 +116,7 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => Fi
   })
   ipcMain.handle('runDeviceFiles', async (event, key: unknown, input: unknown, id: unknown, generation: unknown, dropped?: unknown): Promise<DeviceFileResult> => {
     authorize(event)
-    if (typeof key !== 'string' || typeof id !== 'string' || !/^[\w-]{1,100}$/.test(id) || requests.has(id) || recoveries.has(id)) {
+    if (typeof key !== 'string' || typeof id !== 'string' || !/^[\w-]{1,100}$/.test(id) || requests.has(id) || visibleRecoveries().has(id)) {
       return { status: 'error', error: 'invalid' }
     }
     const selected = find(key)
