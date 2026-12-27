@@ -43,7 +43,17 @@ export default observer(function App() {
   const [setupDialog, setSetupDialog] = useState<'recovery' | 'settings'>()
   const inputFlow = useRef<NativeInputFlow | null>(null)
   const invalidateFrames = useRef<((state: 'starting' | 'disconnected' | 'error') => void) | null>(null)
-  const createInputFlow = () => new NativeInputFlow(input => main.nativeMirrorInput(input), () => setError('plusNativeInputError'))
+  const pendingPastes = useRef(0)
+  const invokeInput = (input: NativeMirrorInput) => {
+    if (input.type !== 'text' || !input.paste) return main.nativeMirrorInput(input)
+    pendingPastes.current++
+    return main.nativeMirrorInput(input).finally(() => { pendingPastes.current-- })
+  }
+  const cancelPaste = () => {
+    inputFlow.current?.discardPastes()
+    if (pendingPastes.current) void main.nativeMirrorInput({ type: 'cancelPaste' }).catch(() => {})
+  }
+  const createInputFlow = () => new NativeInputFlow(invokeInput, () => setError('plusNativeInputError'))
   const touching = useRef(false)
   const pointer = useRef<number | null>(null)
   const touchEpoch = useRef<number | undefined>(undefined)
@@ -73,7 +83,7 @@ export default observer(function App() {
     if (iosUsb) {
       return inputFlow.current!.send(message)
     }
-    void main.nativeMirrorInput(message).catch(() => setError('plusNativeInputError'))
+    void invokeInput(message).catch(() => setError('plusNativeInputError'))
     return true
   }
   useEffect(() => {
@@ -87,6 +97,14 @@ export default observer(function App() {
     let drawSequence = 0
     let hasFrame = false, lastFit = '', format = '', rotation = 0
     let frameTail = Promise.resolve(), generation = 0
+    // A right-click read can outlive the displayed frame even if the session
+    // stays running and the replacement frame has the same dimensions.
+    const present = (next: NonNullable<NativeMirrorInput['display']>) => {
+      if (!display.current || next.geometryEpoch !== display.current.geometryEpoch)
+        keyboard.current?.cancel()
+      display.current = next
+      return next
+    }
     const terminal = () => ['error', 'disconnected', 'stopping'].includes(connectionState)
     const invalidate = (state: 'starting' | 'disconnected' | 'error') => {
       keyboard.current?.cancel()
@@ -159,12 +177,12 @@ export default observer(function App() {
           }
           videoPainted = true
           setError(current => current === 'plusNativeDecodeError' ? '' : current)
-          display.current = { width: element.width, height: element.height, rotation, ...(geometryEpoch && { geometryEpoch }) }
+          const displayed = present({ width: element.width, height: element.height, rotation, ...(geometryEpoch && { geometryEpoch }) })
           if (!painted && Number.isSafeInteger(frame.timestamp)) {
             painted = true
             void main.nativeMirrorAck(frame.timestamp, true).catch(() => {})
           }
-          frames.presented(display.current)
+          frames.presented(displayed)
         }
       } finally { frame.close() }
     }, error => {
@@ -197,6 +215,7 @@ export default observer(function App() {
         if (format !== nextFormat) {
           format = nextFormat
           if (!pendingVideoPaint) {
+            keyboard.current?.cancel()
             display.current = undefined; frames.reset(); decoder?.destroy(); decoder = undefined
           }
         }
@@ -214,9 +233,9 @@ export default observer(function App() {
               presented.current = true; setError(current => current === 'plusNativeDecodeError' ? '' : current)
               const geometryEpoch = packet.geometryEpoch
               if (usbInput && display.current && geometryEpoch !== display.current.geometryEpoch) frames.reset()
-              display.current = { width: bitmap.width, height: bitmap.height, rotation, ...(geometryEpoch && { geometryEpoch }) }
+              const displayed = present({ width: bitmap.width, height: bitmap.height, rotation, ...(geometryEpoch && { geometryEpoch }) })
               paintedPng = true
-              frames.presented(display.current, png)
+              frames.presented(displayed, png)
             }
           } finally { bitmap.close() }
         } else {
@@ -369,13 +388,23 @@ export default observer(function App() {
         void main.nativeMirrorVideo(enabled).catch(() => setVideoMode('video-error')).finally(() => setVideoBusy(false))
       }} onHome={() => send({ type: 'key', keyCode: 3 })} onSetup={() => setSetupDialog(status === 'running' ? 'settings' : 'recovery')} />}
     {canType &&
-      <NativeKeyboard ref={keyboard} ios={!!iosUsb} send={send} focusTools={() => toolsToggle.current?.focus()} />}
+      <NativeKeyboard ref={keyboard} ios={!!iosUsb} send={send} cancelPaste={cancelPaste} focusTools={() => toolsToggle.current?.focus()} />}
     <canvas ref={canvas} width={480} height={800} className={Style.canvas} data-unavailable={status !== 'running'} tabIndex={interactive ? 0 : -1}
       onFocus={() => keyboard.current?.focus()}
       aria-label={t(interactive ? 'plusInteractiveScreen' : 'plusViewOnly')}
       aria-description={interactive ? t('mirrorToolbarShortcut') : undefined}
-      title={interactive ? t('mirrorToolbarShortcut') : undefined}
+      title={interactive ? [t('mirrorToolbarShortcut'), t(android ? 'nativePasteAndroid' : 'screencastPasteHost')].join(' ') : undefined}
+      onContextMenu={event => {
+        if (!keyboard.current) return
+        event.preventDefault()
+        keyboard.current.menu(event.nativeEvent)
+      }}
       onPointerDown={event => {
+        if (keyboard.current && event.button === 2) {
+          event.preventDefault()
+          keyboard.current.focus()
+          return
+        }
         if (!interactive || status !== 'running' || !event.isPrimary || event.button !== 0) return
         const p = point(event); if (!p) return
         event.preventDefault()

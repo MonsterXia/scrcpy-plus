@@ -3,6 +3,7 @@ import type { McpAccess } from './mcp'
 import { AutomationFault, invalid, isRecord, validateParameters } from './protocol'
 import type { ErrorCode, Outcome, ParameterSchema } from './protocol'
 import { variableBindings } from './workflowVariables'
+import { checkProjectKey, parseProject, projectKey, type ProjectIssue, type WorkflowProject } from './workflowProject'
 
 export const maxDevices = 8
 export const maxSteps = 100
@@ -27,12 +28,14 @@ export type WorkflowStep = { delayMs?: number } & (
   | { action: 'type'; variable: string }
   | { action: 'key'; key: WorkflowKey }
   | { action: 'open_app' | 'assert_app'; name: string }
+  | { action: 'open_app' | 'assert_app'; app: string }
   | { action: 'assert_text' | 'assert_not_text'; text: string }
   | { action: 'wait'; text: string; timeoutMs?: number }
   | { action: 'pause'; ms: number }
 )
 export interface Workflow {
   version: 1
+  project?: WorkflowProject
   steps: WorkflowStep[]
 }
 export interface WorkflowRun {
@@ -61,6 +64,7 @@ export interface DeviceReport {
   cleanupFailed?: boolean
 }
 export interface WorkflowReport {
+  preflight?: ProjectIssue[]
   passed: boolean
   total: number
   succeeded: number
@@ -117,6 +121,7 @@ const rules = [
   rule('assert_text', 'view', { text }),
   rule('assert_not_text', 'view', { text }),
   rule('assert_app', 'view', { name: text }),
+  rule('assert_app', 'view', { app: projectKey }),
   rule('pause', 'view', { ms: integer(30000) }),
   rule('tap', 'input', { label: text }, { role: text }),
   rule('tap', 'input', { resourceId }),
@@ -129,6 +134,7 @@ const rules = [
   rule('back', 'input'),
   rule('home', 'input'),
   rule('open_app', 'launch', { name: text }),
+  rule('open_app', 'launch', { app: projectKey }),
 ]
 export const variablePattern = '^[A-Za-z][A-Za-z0-9_]{0,47}$'
 const validVariable = new RegExp(variablePattern)
@@ -142,10 +148,10 @@ export function stepPermission(action: unknown) {
   return rule && { action: rule.action, access: rule.access }
 }
 
-export function stepSchema(allow: readonly McpAccess[]) {
+export function stepSchema(allow: readonly McpAccess[], project = true) {
   return {
     oneOf: rules
-      .filter((r) => allow.includes(r.access))
+      .filter((r) => allow.includes(r.access) && (project || !r.parameters.app))
       .map((r) => ({
         type: 'object',
         properties: r.parameters,
@@ -163,6 +169,7 @@ export function parseStep(value: unknown, allow: readonly McpAccess[]): Workflow
   if (!selected) invalid('Unknown action or missing step parameters')
   if (!allow.includes(selected.access)) throw new AutomationFault('UNAUTHORIZED', 'Step permission disabled')
   validateParameters({ ...selected, description: '', readOnly: false }, value)
+  if (Object.hasOwn(value, 'app')) checkProjectKey(value.app)
   for (const field of Object.values(value))
     if (typeof field === 'string' && (!field.trim() || field.includes('\0'))) invalid('Invalid step text')
   if (value.action === 'type' && !isVariableName(value.variable))
@@ -175,20 +182,31 @@ export function parseStep(value: unknown, allow: readonly McpAccess[]): Workflow
 export const desktopAccess = ['view', 'input', 'launch'] as const
 
 export function workflowShape(value: unknown) {
-  const errors: ('version' | 'steps' | 'fields')[] = []
+  const errors: ('version' | 'steps' | 'fields' | 'project')[] = []
   const record: Record<string, unknown> = isRecord(value) ? value : {}
   const steps: unknown[] = Array.isArray(record.steps) ? record.steps : []
   if (record.version !== 1) errors.push('version')
   if (!steps.length || steps.length > maxSteps) errors.push('steps')
-  if (Object.keys(record).some((k) => k !== 'version' && k !== 'steps')) errors.push('fields')
-  return { errors, steps }
+  if (Object.keys(record).some((k) => k !== 'version' && k !== 'steps' && k !== 'project')) errors.push('fields')
+  let project: WorkflowProject | undefined
+  if (Object.hasOwn(record, 'project')) {
+    try {
+      project = parseProject(record.project)
+    } catch (error) {
+      if (!(error instanceof AutomationFault)) throw error
+      errors.push('project')
+    }
+  }
+  return { errors, steps, project }
 }
 
 export function parseWorkflow(value: unknown, allow: readonly McpAccess[] = desktopAccess): Workflow {
-  const { errors, steps } = workflowShape(value)
+  const { errors, steps, project } = workflowShape(value)
+  if (errors.includes('project')) invalid('Invalid test project')
   if (errors.length) invalid('Expected a version 1 recording with 1–100 steps')
   return {
     version: 1,
+    ...(project && { project }),
     steps: Array.from(steps, (step, index) => {
       try {
         return parseStep(step, allow)

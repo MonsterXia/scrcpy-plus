@@ -115,6 +115,24 @@ test('parallel input follows device keys, merges defaults once and retains no ro
   assert.doesNotMatch(JSON.stringify([next, f.history()]), privateData)
 })
 
+test('per-device rows preserve the full workflow when checking a project app alias', async () => {
+  const f = setup()
+  for (const device of f.devices)
+    device.capabilities = Object.fromEntries(['sessions.start', 'input.text', 'screen.capture', 'apps.top']
+      .map(op => [op, { supported: true, available: true }]))
+  const mapped = {
+    version: 1, project: { apps: { check: { android: 'org.example' } } },
+    steps: [{ action: 'type', variable: 'account' }, { action: 'assert_app', app: 'check' }],
+  }
+  const result = await f.handle({
+    ...request, script: mapped, variables: {}, variableTargets: f.fingerprints(keys),
+    variableRows: [a, { ...b, values: { account: b.values.account } }],
+  })
+  assert.equal(result.report.passed, true)
+  assert.deepEqual(f.writes.sort(), [[alpha, 'test-alpha'], [beta, 'test-beta']])
+  assert.doesNotMatch(JSON.stringify([mapped, result, f.history()]), privateData)
+})
+
 test('cancellation clears eligibility and the next single-group run cannot inherit queued or active data', async () => {
   const hooks = { write: async () => f.cancel() }
   const f = setup(hooks)
