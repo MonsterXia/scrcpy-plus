@@ -367,7 +367,7 @@
   "flowProjectIos": "iOS bundle ID",
   "flowProjectSteps": "Steps to append",
   "flowProjectMap": "None, update mapping only",
-  "flowProjectBoth": "Open app and assert foreground app",
+  "flowProjectBoth": "Open and verify active app",
   "flowProjectApply": "Apply to script",
   "flowProjectDuplicate": "This alias is already in use. Select it above to edit the mapping.",
   "flowProjectInvalid": "Enter at least one valid app ID. Start the alias with a letter and use only English letters, digits and underscores. A project holds up to 30 apps.",
