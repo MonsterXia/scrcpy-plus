@@ -1293,7 +1293,8 @@ test('cancelled Tango mirror startup closes only its sockets and permits a fresh
     const workspace = await f.acquireAndroidAdb(target.key)
     const shell = await workspace.adb.createSocket('shell:')
     const mirror = new f.AndroidMirror(target)
-    const stopped = assert.rejects(mirror.start(() => {}, () => {}), phase === 'upload-timeout' ? /timeout/i : /closed/)
+    const stopped = assert.rejects(mirror.start(() => {}, () => {}),
+      uploadTimeout ? error => uploadTimeout.signal.aborted && error === uploadTimeout.signal.reason : /closed/)
     await Promise.race([
       entered.promise,
       stopped.then(() => assert.fail('Mirror startup ended before ' + phase)),
