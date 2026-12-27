@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { randomUUID } from 'node:crypto'
-import { callAutomation } from '../cli/client'
+import { callAutomation } from './client'
 import { AutomationFault, checkContext } from '../common/automation/protocol'
 import type { PhoneRequest } from './phoneSession'
 

@@ -8,12 +8,10 @@ import type {
   SavedWorkflow,
   WorkflowResponse,
 } from '../../common/automation/desktopWorkflow'
-import { mcpPlatforms } from '../../common/automation/mcp'
 import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
 import { maxSteps, parseDevices, parseRun, parseWorkflow } from '../../common/automation/workflow'
-import { PhoneController } from '../../mcp/phone'
-import type { PhoneRequest } from '../../mcp/phoneSession'
-import { runWorkflow } from '../../mcp/workflowRunner'
+import type { PhoneRequest } from '../../automation/phoneSession'
+import { runWorkflow } from '../../automation/workflowRunner'
 import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
@@ -175,14 +173,13 @@ export class DesktopWorkflow {
             const failureImages: FailureImage[] | undefined = value.captureFailures ? [] : undefined
             const report = await runWorkflow(run, {
               failureImages,
-              checkpoint,
-              readCheckpoint: this.deps.readCheckpoint,
+              checkpoint: checkpoint && this.deps.readCheckpoint &&
+                { index: checkpoint.index, frames: checkpoint.frames, read: this.deps.readCheckpoint },
               deadline: Date.now() + 600000,
               signal: abort.signal,
-              controller: (device) =>
-                new PhoneController(attempt.requestFor(device), mcpPlatforms, { workflow: true }),
-              progress: (device, completed) => {
-                status.progress[run.devices.indexOf(device)].completed = completed
+              requestFor: attempt.requestFor,
+              progress: (deviceIndex, completed) => {
+                status.progress[deviceIndex].completed = completed
               },
             })
             const runInfo = attempt.finish(report, abort.signal.aborted)

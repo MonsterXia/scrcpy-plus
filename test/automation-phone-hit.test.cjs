@@ -2,9 +2,9 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const load = require('./helpers/load-automation.cjs')
-const { phoneLayout, elementsFor, recordableTarget } = load('src/mcp/phoneLayout.ts')
-const { projectedTap } = load('src/mcp/phoneHit.ts')
-const { pointerParams } = load('src/mcp/phoneSteps.ts')
+const { phoneLayout, elementsFor, recordableTarget } = load('src/automation/phoneLayout.ts')
+const { projectedTap } = load('src/automation/phoneHit.ts')
+const { pointerParams } = load('src/automation/phoneSteps.ts')
 
 const step = { action: 'tap', label: 'Next', role: 'Button' }
 const half = { width: 240, height: 400 }
@@ -93,7 +93,7 @@ test('iOS keeps fractional points but rejects a clamped digitizer point outside 
 
 test('a malformed WDA flag cannot hide a possible obstruction behind a valid target', () => {
   const { parseIosLayout } = load('src/main/lib/devices/ios-layout.ts')
-  const { phoneControlLayout } = load('src/mcp/phoneLayout.ts')
+  const { phoneControlLayout } = load('src/automation/phoneLayout.ts')
   const frame = { width: 780, height: 1688 }
   for (const visible of ['unknown', false]) {
     const elements = parseIosLayout({

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import * as path from 'node:path'
-import { defaultProfile } from '../cli/profile'
+import { defaultProfile } from '../automation/profile'
 import { mcpAccess, mcpPlatforms } from '../common/automation/mcp'
 import type { McpPolicy } from '../common/automation/mcp'
 import { invalid } from '../common/automation/protocol'

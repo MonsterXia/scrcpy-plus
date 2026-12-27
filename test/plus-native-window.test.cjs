@@ -1025,7 +1025,7 @@ test('iPhone automatic video startup and decoder fallback keep a workflow active
   const context = { clientId, signal: new AbortController().signal, deadline: Date.now() + 5000 }
   const { leaseId } = await controller.start(phone.key, context)
   const win = f.windows[0]
-  const requireOwner = () => controller.sessions.assertInputOwner(phone.key, clientId)
+  const requireOwner = () => controller.sessions.assertInputOwner(phone.key, context)
   await f.invoke('nativeMirrorOpen', win)
   assert.equal(f.backends[0].videoEnabled, true)
   assert.equal(requireOwner().aborted, false)

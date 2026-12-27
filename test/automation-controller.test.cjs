@@ -107,7 +107,7 @@ test('sync taps claim only an existing GUI and stop on manual input or a new dis
   const owner = await f.controller.start(target.key, ctx())
   const win = f.windows[0]
   const client = 'phone.workflow.' + require('node:crypto').randomUUID()
-  const claim = () => f.controller.claimTap({ key: target.key, id: 'test' }, client, () => ({
+  const claim = () => f.controller.claimTap({ key: target.key, id: 'test' }, { clientId: client }, () => ({
     current: () => true, read: async () => ({}),
   }))
   f.present(win)
@@ -726,6 +726,42 @@ test('a workflow checks the original mirror and latest discovery before queued i
     { code: 'NOT_FOUND' })
   assert.equal(sent, false)
   await f.controller.sessions.releaseLease(leaseId, script)
+})
+
+test('a local workflow role pins its attachment until release while an interactive lease stays open', async () => {
+  const { createPhoneIdentity } = load('src/automation/clientIdentity.ts')
+  const phone = { ...target, connectionId: 'a', state: 'ready', transport: 'usb', androidAttachment: 73 }
+  const f = fixture(phone)
+  const manual = { ...ctx(), ...createPhoneIdentity('interactive') }
+  // The main process already resolved this role. A consumer must not guess it from the ID.
+  const script = { ...ctx('local-runner'), clientRole: 'workflow' }
+  const { sessions } = f.controller
+  const { sessionId, leaseId: interactive } = await f.controller.start(phone.key, manual)
+  f.present(f.windows[0])
+  assert.equal(sessions.workflowTarget(phone.key), undefined)
+  const { leaseId } = await f.controller.start(phone.key, script)
+  const launch = client => f.controller.launchApp(phone.key, client, async c => {
+    c.checkWorkflowTarget?.([phone])
+    f.calls.push(c.clientRole)
+  })
+  await assert.rejects(launch(manual), { code: 'BUSY' })
+  phone.androidAttachment++
+  assert.equal((await f.controller.start(phone.key, script)).leaseId, leaseId)
+  await assert.rejects(launch(script), { code: 'NOT_FOUND', outcome: 'not-started' })
+  await assert.rejects(f.controller.input(sessionId, { type: 'key', key: 'home' }, undefined, script),
+    { code: 'NOT_FOUND', outcome: 'not-started' })
+  await sessions.releaseLease(leaseId, script)
+  assert.equal(sessions.workflowTarget(phone.key), undefined)
+  await assert.rejects(launch(script), { code: 'CANCELLED' })
+  await launch(manual)
+  const next = await f.controller.start(phone.key, script)
+  assert.notEqual(next.leaseId, leaseId)
+  await launch(script)
+  await sessions.releaseLease(next.leaseId, script)
+  assert.deepEqual(f.calls, ['interactive', 'workflow'])
+  assert.equal(f.windows[0].isDestroyed(), false)
+  await sessions.releaseLease(interactive, manual)
+  assert.equal(f.windows[0].isDestroyed(), true)
 })
 
 test('a guard rejecting a key before dispatch does not quarantine the shared GUI', async () => {

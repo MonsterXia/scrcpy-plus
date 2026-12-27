@@ -107,6 +107,32 @@ test('manual takeover does not return the interrupted workflow lease to a later 
   await f.registry.releaseLease(first.leaseId, workflow)
   assert.notEqual((await f.registry.start(target, workflow, f.open)).leaseId, first.leaseId)
 })
+test('pending workflow cleanup keeps the original release authority without reserving input', async () => {
+  const { createPhoneIdentity } = load('src/automation/clientIdentity.ts')
+  const f = fixture()
+  let closes = 0
+  f.controls.close = async () => { if (++closes === 1) throw Error('cleanup failed') }
+  const workflow = { ...context(''), ...createPhoneIdentity('workflow') }
+  const interactive = { ...context(''), ...createPhoneIdentity('interactive') }
+  const { sessionId, leaseId } = await f.registry.start(target, workflow, f.open)
+  const signal = f.registry.assertInputOwner(target.key, workflow)
+  assert.throws(() => f.registry.assertInputOwner(target.key, interactive), { code: 'BUSY' })
+  await assert.rejects(f.registry.releaseLease(leaseId, workflow), { code: 'OUTCOME_UNKNOWN' })
+  assert.equal(signal.aborted, true)
+  assert.equal(f.registry.inUse(sessionId), false)
+  assert.equal(f.registry.hasLeases(sessionId), false)
+  assert.deepEqual(f.registry.leases(workflow.clientId), [{ deviceKey: target.key, sessionId, leaseId }])
+  assert.throws(() => f.registry.assertInputOwner(target.key, workflow), { code: 'CANCELLED' })
+  assert.equal(f.registry.assertInputOwner(target.key, interactive), undefined)
+  assert.throws(() => f.registry.requireLease(sessionId, workflow.clientId), { code: 'UNAVAILABLE' })
+  await assert.rejects(f.registry.start(target, interactive, f.open), { code: 'BUSY' })
+  await assert.rejects(f.registry.releaseLease(leaseId, interactive), { code: 'NOT_FOUND' })
+  // The idle reaper retries with the original client ID and a fresh deadline.
+  await f.registry.releaseLease(leaseId, context(workflow.clientId))
+  assert.equal(closes, 2)
+  assert.equal(f.registry.get(sessionId).state, 'stopped')
+  assert.deepEqual(f.registry.leases(workflow.clientId), [])
+})
 test('old-instance sessions and unowned actions fail; cancelled start cleans an unclaimed window',async()=>{
  const f=fixture();assert.throws(()=>f.registry.get('old-instance:session'),{code:'NOT_FOUND'})
  const abort=new AbortController();const ctx={...context('a'),signal:abort.signal}

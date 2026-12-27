@@ -263,7 +263,7 @@ test('an empty coordinate never becomes a tap at zero', async () => {
 test('service start never spawns after the deadline expired during executable lookup', async () => {
   const protocol = load('src/common/automation/protocol.ts')
   const options = { profilePath: process.cwd(), deadline: Date.now() + 5000, signal: new AbortController().signal }
-  const { startService } = load('src/cli/start.ts', {
+  const { startService } = load('src/automation/start.ts', {
     '../common/automation/protocol': protocol,
     './client': { async callAutomation() { throw new protocol.AutomationFault('UNAVAILABLE', 'offline') } },
     'node:fs/promises': { async access() { options.deadline = Date.now() - 1 } },

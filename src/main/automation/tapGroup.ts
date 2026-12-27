@@ -2,9 +2,10 @@
 import { randomUUID, createHash } from 'node:crypto'
 import { checkContext, isRecord, type AutomationContext } from '../../common/automation/protocol'
 import type { TapMode, TapMirror, TapPoint, TapReply, TapRequest, TapRow, TapStatus } from '../../common/automation/tapGroup'
-import type { PhonePlatform } from '../../common/automation/mcp'
+import type { PhonePlatform } from '../../common/automation/phone'
+import { createPhoneIdentity, type ClientIdentity } from '../../automation/clientIdentity'
 import { matchControl } from './tapControl'
-import { elementsFor, phoneControlLayout, phoneLayout, type PhoneLayout } from '../../mcp/phoneLayout'
+import { elementsFor, phoneControlLayout, phoneLayout, type PhoneLayout } from '../../automation/phoneLayout'
 import { waitForRead } from './adapters/waitForRead'
 import type { ExportedFrame } from './frames'
 
@@ -22,7 +23,7 @@ export interface TapConnection {
   tap(point: TapPoint, frame: ExportedFrame, context: AutomationContext, guard: TapGuard): Promise<unknown>
   release(): void
 }
-type Claim = (mirror: TapMirror, client: string) => TapConnection | TapStatus
+type Claim = (mirror: TapMirror, client: ClientIdentity) => TapConnection | TapStatus
 interface Snapshot {
   frame: ExportedFrame
   layout: PhoneLayout
@@ -39,7 +40,7 @@ interface Member {
 }
 interface Group {
   id: string
-  client: string
+  client: ClientIdentity
   members: Member[]
   mode: TapMode
   pick?: TapPoint
@@ -139,7 +140,7 @@ export class TapGroup {
     if (!valid(request)) throw Error('Invalid tap group request')
     if (request.command === 'start') {
       if (this.group) throw Error('Tap group already active')
-      const client = 'phone.workflow.' + randomUUID()
+      const client = createPhoneIdentity('workflow')
       const members = request.members.map(mirror => {
         const key = mirror.key
         let link: ReturnType<Claim>
@@ -168,7 +169,7 @@ export class TapGroup {
     }
     if (g.work || !g.members[0].link) return state
     const work = g.work = new AbortController()
-    const c = { clientId: g.client, signal: work.signal, deadline: Date.now() + 9000 }
+    const c = { ...g.client, signal: work.signal, deadline: Date.now() + 9000 }
     let image: TapReply['image']
     try {
       if (request.command === 'start' || request.command === 'refresh') {

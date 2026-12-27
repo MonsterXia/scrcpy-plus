@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-export const mcpPlatforms = ['android', 'harmony', 'ios'] as const
-export type PhonePlatform = (typeof mcpPlatforms)[number]
+import { phonePlatforms as mcpPlatforms, type PhonePlatform } from './phone'
+export { mcpPlatforms, type PhonePlatform }
 export const mcpClients = ['codex', 'claude', 'cursor', 'json'] as const
 export type McpClient = (typeof mcpClients)[number]
 export const mcpAccess = ['view', 'input', 'launch', 'manage', 'shell'] as const

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-import type { PhonePlatform } from '../../common/automation/mcp'
-import { phoneLayout, recordableTarget, type Bounds } from '../../mcp/phoneLayout'
-import { androidTouch, compatibleFrame, contains } from '../../mcp/phoneHit'
+import type { PhonePlatform } from '../../common/automation/phone'
+import { phoneLayout, recordableTarget, type Bounds } from '../../automation/phoneLayout'
+import { androidTouch, compatibleFrame, contains } from '../../automation/phoneHit'
 
 interface Display {
   width: number

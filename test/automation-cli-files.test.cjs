@@ -20,7 +20,7 @@ test('unsupported no-overwrite publication keeps the downloaded bytes and report
  t.after(() => fs.rm(directory, { recursive: true, force: true }))
  class HostFilePublishError extends Error { constructor(code) { super(code); this.code = code } }
  const {writeScreenshot} = load('src/cli/files.ts', {
-  '../main/lib/devices/deviceFileSave': {
+  '../common/hostFilePublish': {
    HostFilePublishError,
    async publishDownloadedFile() { throw new HostFilePublishError('publishUnsupported') }
   }

@@ -2,18 +2,23 @@
 import { AutomationFault, checkContext, isRecord, MAX_IMAGE_BYTES } from '../common/automation/protocol'
 import type { DeviceReport, StepReport, WorkflowReport, WorkflowRun } from '../common/automation/workflow'
 import type { FailureImage, ReadCheckpoint, WorkflowCheckpoint } from '../common/automation/desktopWorkflow'
-import type { PhoneController } from './phone'
+import { phonePlatforms, type PhonePlatform } from '../common/automation/phone'
+import { PhoneController, type PhonePresentation } from './phone'
+import type { PhoneRequest } from './phoneSession'
 import { StepFailure } from './phoneSteps'
 
-interface RunOptions {
+interface RunContext {
   deadline: number
   signal: AbortSignal
-  controller: (device: string) => PhoneController
-  interactive?: boolean
+}
+interface BatchOptions extends RunContext {
   failureImages?: FailureImage[]
-  checkpoint?: WorkflowCheckpoint
-  readCheckpoint?: ReadCheckpoint
-  progress?: (device: string, completed: number) => void
+  checkpoint?: { frames: WorkflowCheckpoint['frames']; index: number; read: ReadCheckpoint }
+  progress?: (deviceIndex: number, completed: number) => void
+}
+interface ScriptOptions extends BatchOptions, PhonePresentation {
+  requestFor: (device: string) => PhoneRequest
+  platforms?: readonly PhonePlatform[]
 }
 interface Result extends DeviceReport {
   screen?: Record<string, unknown>
@@ -36,9 +41,31 @@ function failedStep(error: unknown): Pick<StepReport, 'code' | 'message' | 'outc
   return { code: 'INTERNAL', outcome: 'unknown', message }
 }
 
-// Parallelism is across devices only. A worker owns its controller for the
-// whole script, including waits and cleanup. No failed action is retried.
-export async function runWorkflow(run: WorkflowRun, options: RunOptions): Promise<WorkflowReport> {
+// Each device owns one temporary client and lease from the first step
+// through diagnostics and cleanup. Nothing from a previous run is reused.
+export function runWorkflow(run: WorkflowRun, options: ScriptOptions) {
+  const { requestFor, platforms = phonePlatforms, annotate, ids } = options
+  return executeBatch(run, options, (device) =>
+    new PhoneController(requestFor(device), platforms, { role: 'workflow', annotate, ids }),
+  )
+}
+
+// A parallel interactive action borrows the connection's controllers. Its
+// observations and leases remain usable by subsequent manual phone tools.
+export function runParallelStep(
+  run: WorkflowRun,
+  context: RunContext,
+  interactive: (device: string) => PhoneController,
+) {
+  return executeBatch(run, context, interactive, true)
+}
+
+async function executeBatch(
+  run: WorkflowRun,
+  options: BatchOptions,
+  controller: (device: string) => PhoneController,
+  interactive = false,
+): Promise<WorkflowReport> {
   const started = Date.now()
   const {
     devices,
@@ -46,32 +73,34 @@ export async function runWorkflow(run: WorkflowRun, options: RunOptions): Promis
     parallelism,
     variables,
   } = run
-  const { deadline, signal, interactive = false } = options
+  const { deadline, signal, checkpoint } = options
   const results: Result[] = new Array(devices.length)
   let next = 0
   let bytesLeft = MAX_IMAGE_BYTES
+  function reserveImage(bytes: Uint8Array, limit = MAX_IMAGE_BYTES) {
+    if (bytes.byteLength === 0 || bytes.byteLength > Math.min(limit, bytesLeft)) return false
+    bytesLeft -= bytes.byteLength
+    return true
+  }
 
   function attachScreen(result: Result, screen: Record<string, unknown>) {
-    if (screen.bytes instanceof Uint8Array) {
-      if (screen.bytes.byteLength > bytesLeft) {
-        delete screen.bytes
-        screen.imageOmitted = true
-      } else bytesLeft -= screen.bytes.byteLength
+    if (screen.bytes instanceof Uint8Array && !reserveImage(screen.bytes)) {
+      delete screen.bytes
+      screen.imageOmitted = true
     }
     result.screen = screen
   }
 
   // Wait only on the device that just completed this step. Never retry a
   // user action or let image collection change the step's verdict.
-  async function capture(phone: PhoneController, row: WorkflowCheckpoint['frames'][number]) {
+  async function capture(phone: PhoneController, row: WorkflowCheckpoint['frames'][number], read: ReadCheckpoint) {
     try {
       const until = Math.min(deadline, Date.now() + 5000)
-      const { metadata, png } = await phone.checkpoint(row.device, until, signal, options.readCheckpoint!)
-      if (!png.length || png.length > bytesLeft) {
+      const { metadata, png } = await phone.checkpoint(row.device, until, signal, read)
+      if (!reserveImage(png)) {
         row.shot = { status: 'unavailable' }
         return
       }
-      bytesLeft -= png.length
       row.shot = { status: 'captured', metadata, png: Uint8Array.from(png) }
     } catch (error) {
       const code = error instanceof AutomationFault ? error.code : undefined
@@ -80,7 +109,8 @@ export async function runWorkflow(run: WorkflowRun, options: RunOptions): Promis
     }
   }
 
-  async function execute(device: string): Promise<Result> {
+  async function execute(index: number): Promise<Result> {
+    const device = devices[index]
     const start = Date.now()
     const result: Result = {
       device,
@@ -91,7 +121,7 @@ export async function runWorkflow(run: WorkflowRun, options: RunOptions): Promis
     }
     let phone: PhoneController | undefined
     try {
-      options.progress?.(device, 0)
+      options.progress?.(index, 0)
       for (const [i, step] of steps.entries()) {
         const since = Date.now()
         const entry: StepReport = {
@@ -102,7 +132,7 @@ export async function runWorkflow(run: WorkflowRun, options: RunOptions): Promis
         }
         try {
           checkContext({ clientId: '', deadline, signal })
-          phone ??= options.controller(device)
+          phone ??= controller(device)
           const image = run.image && i === steps.length - 1
           const screen: Record<string, unknown> | undefined = await phone.step(step, {
             device,
@@ -125,8 +155,7 @@ export async function runWorkflow(run: WorkflowRun, options: RunOptions): Promis
             const until = Math.min(deadline, Date.now() + 6000)
             if (options.failureImages && bytesLeft > 0) {
               const bytes = await phone.failureImage(device, until, signal).catch(() => undefined)
-              if (bytes?.length && bytes.length <= Math.min(bytesLeft, 8 * 1024 * 1024)) {
-                bytesLeft -= bytes.length
+              if (bytes && reserveImage(bytes, 8 * 1024 * 1024)) {
                 options.failureImages.push({ device, index: entry.index, png: Uint8Array.from(bytes) })
               }
             } else if (run.image) {
@@ -135,19 +164,18 @@ export async function runWorkflow(run: WorkflowRun, options: RunOptions): Promis
             }
           }
         }
-        const checkpoint = options.checkpoint
         if (checkpoint && entry.index <= checkpoint.index) {
-          const row = checkpoint.frames[devices.indexOf(device)]
+          const row = checkpoint.frames[index]
           if (entry.code === 'CANCELLED' || (entry.ok && signal.aborted)) row.shot = { status: 'cancelled' }
           else if (entry.index === checkpoint.index) {
-            if (entry.ok && phone) await capture(phone, row)
+            if (entry.ok && phone) await capture(phone, row, checkpoint.read)
             else row.shot = { status: 'failed' }
           }
         }
         entry.elapsedMs = Date.now() - since
         result.steps.push(entry)
         result.skipped--
-        options.progress?.(device, result.steps.length)
+        options.progress?.(index, result.steps.length)
         if (!entry.ok) return result
       }
       result.passed = true
@@ -167,7 +195,7 @@ export async function runWorkflow(run: WorkflowRun, options: RunOptions): Promis
   async function worker() {
     while (next < devices.length) {
       const i = next++
-      results[i] = await execute(devices[i])
+      results[i] = await execute(i)
     }
   }
   await Promise.all(Array.from({ length: Math.min(parallelism, devices.length) }, worker))

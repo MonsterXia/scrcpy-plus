@@ -10,6 +10,9 @@
 scrcpy-plus/
 ├─ src/
 │  ├─ main/                 Electron 主进程、窗口、HDC 与持久化
+│  ├─ automation/           桌面、CLI、MCP 共用的本地连接、手机控制与脚本执行
+│  ├─ cli/                  命令行参数、文件输入输出和 JUnit 报告
+│  ├─ mcp/                  MCP stdio、工具权限、交互与录制
 │  ├─ preload/              renderer 到主进程的 IPC 桥接
 │  ├─ renderer/
 │  │  ├─ main/              主窗口与设备管理面板
@@ -38,6 +41,7 @@ scrcpy-plus/
 | 修改入口 | 生成结果 |
 | --- | --- |
 | `src/main/` | `dist/main/index.js` |
+| `src/automation/`、`src/cli/`、`src/mcp/` | `npm run build:cli` 生成 `dist/cli/{index,mcp}.cjs`，桌面主进程也编译所用的 `src/automation/` 模块 |
 | `src/preload/` | `dist/preload/index.js` |
 | `src/renderer/`、`src/common/`、`src/share/` | 对应 main/preload/renderer 产物；共享源码保留原路径别名 |
 | `vendor/packages/hdckit/src/` | 该包的 `dist/`，保留公共与应用使用的内部导入路径 |

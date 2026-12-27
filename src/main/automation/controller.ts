@@ -6,7 +6,7 @@ import type { AutomationContext } from '../../common/automation/protocol'
 import { AutomationFault, checkContext } from '../../common/automation/protocol'
 import { DisplayChangedBeforeInput } from '../lib/devices/media'
 import { AutomationSessions } from './sessions'
-import { isWorkflowClient } from './phoneClients'
+import { clientRole, type ClientIdentity } from '../../automation/clientIdentity'
 import { mirrorRecording } from './mirrorRecording'
 import { FrameLedger } from './frames'
 import type { CaptureOptions } from './frames'
@@ -157,7 +157,7 @@ export class AutomationController {
   async launchApp<T>(key: string, context: AutomationContext, launch: (c: AutomationContext) => Promise<T>) {
     // App launches use a device key, so they need the workflow lease's
     // cancellation signal even though the request has no session parameter.
-    const input = this.sessions.assertInputOwner(key, context.clientId)
+    const input = this.sessions.assertInputOwner(key, context)
     mirrorRecording.invalidate(key)
     const signal = input ? AbortSignal.any([context.signal, input]) : context.signal
     const checkWorkflowTarget = this.workflowCheck(key)
@@ -174,7 +174,7 @@ export class AutomationController {
     if (device.state === 'offline' || (device.platform === 'harmony' && device.state !== 'ready') ||
       (device.platform === 'android' && device.state && device.state !== 'ready')) throw new AutomationFault('UNAVAILABLE', 'Device is not ready or needs authorization')
     if (device.platform === 'ios' && device.transport !== 'usb') throw new AutomationFault('UNSUPPORTED', 'iOS requires USB')
-    if (isWorkflowClient(context.clientId) &&
+    if (clientRole(context) === 'workflow' &&
         (this.queue.busy(device.key) || mirrorRecording.status?.device === device.key))
       throw new AutomationFault('BUSY', 'Recording or manual input is active')
     return this.sessions.start(device, context, () => this.options.open(device, false))
@@ -184,7 +184,7 @@ export class AutomationController {
     if (!source || source.window.isDestroyed() || ['error','disconnected','stopping','stopped'].includes(info.state)) throw new AutomationFault('UNAVAILABLE', 'Session is not available')
     return source
   }
-  claimTap(mirror: TapMirror, clientId: string, bind: (target: ITarget) => {
+  claimTap(mirror: TapMirror, client: ClientIdentity, bind: (target: ITarget) => {
     current(): boolean
     read(c: AutomationContext): Promise<unknown>
   }): TapConnection | TapStatus {
@@ -204,7 +204,7 @@ export class AutomationController {
     const generationId = target.connectionGeneration
     const route = bind({ ...target })
     if (!route.current()) return 'disconnected'
-    const lease = this.sessions.claimTap(id, clientId)
+    const lease = this.sessions.claimTap(id, client)
     if (!lease) return 'busy'
     const context = (c: AutomationContext) => ({ ...c, signal: AbortSignal.any([c.signal, lease.signal]) })
     return {
@@ -223,7 +223,7 @@ export class AutomationController {
       },
       tap: (point, frame, c, guard) => this.input(id, { type: 'tap', ...point }, frame.frameId, context(c), guard),
       release: () => {
-        const cleanup = { clientId, signal: new AbortController().signal, deadline: Date.now() + 17000 }
+        const cleanup = { ...client, signal: new AbortController().signal, deadline: Date.now() + 17000 }
         void this.sessions.release(id, lease.leaseId, cleanup).catch(() => {})
       },
     }
@@ -236,7 +236,7 @@ export class AutomationController {
   }
   checkpoint(id: string, context: AutomationContext) {
     const owner = this.sessions.requireLease(id, context.clientId)
-    this.sessions.assertInputOwner(owner.deviceKey, context.clientId)
+    this.sessions.assertInputOwner(owner.deviceKey, context)
     return this.readFresh(id, { ...context, signal: AbortSignal.any([context.signal, owner.inputSignal]) })
   }
   private async readFresh(id: string, context: AutomationContext, mirrorId?: string) {
@@ -318,7 +318,7 @@ export class AutomationController {
   }
   async input(id: string, action: InputAction, frameId: string | undefined, context: AutomationContext, guard?: TapGuard) {
     const info = this.sessions.requireLease(id, context.clientId)
-    this.sessions.assertInputOwner(info.deviceKey, context.clientId)
+    this.sessions.assertInputOwner(info.deviceKey, context)
     const checkTarget = this.workflowCheck(info.deviceKey)
     mirrorRecording.invalidate(info.deviceKey, action.type === 'text' ? action.text : undefined)
     const source = this.source(id)
