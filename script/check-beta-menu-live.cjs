@@ -6,6 +6,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
 const { _electron } = require('playwright-core')
+const { desktopProbeOptions } = require('./lib/desktop-probe-profile.cjs')
 
 assert.equal(process.platform, 'win32', 'This probe targets the Windows custom titlebar')
 assert.ok(process.argv[2], 'Pass an evidence output directory')
@@ -28,11 +29,11 @@ async function poll(read, expected) {
 }
 
 async function session(profile, language, theme, initial, toggle) {
-  const application = await _electron.launch({
+  const application = await _electron.launch(desktopProbeOptions(profile, {
     executablePath: require('electron'),
-    args: [path.resolve('dist/main/index.js'), `--user-data-dir=${profile}`],
+    args: [path.resolve('dist/main/index.js')],
     timeout: 30000,
-  })
+  }))
   const deadline = setTimeout(() => application.process().kill(), 60000)
   try {
     const page = await application.firstWindow()

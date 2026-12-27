@@ -10,6 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { _electron } from 'playwright-core'
+import { desktopProbeOptions } from './lib/desktop-probe-profile.cjs'
 import widgets from './lib/installed-widget-selectors.cjs'
 import { finishInstallReport, parseTestBundleDump } from './lib/hap-report.cjs'
 
@@ -58,8 +59,8 @@ try {
     await mkdir(path.join(profile, 'data'))
     await writeFile(path.join(profile, 'data/main.json'), JSON.stringify({ panel: 'application', application: { sysBundle: false, listView: true } }))
     await writeFile(path.join(profile, 'data/settings.json'), JSON.stringify({ language, killHdcWhenExit: false }))
-    app = await _electron.launch({ executablePath: createRequire(import.meta.url)('electron'),
-      args: [path.resolve('dist'), `--user-data-dir=${profile}`] })
+    app = await _electron.launch(desktopProbeOptions(profile, { executablePath: createRequire(import.meta.url)('electron'),
+      args: [path.resolve('dist')] }))
     const page = await app.firstWindow()
     page.setDefaultTimeout(20_000)
     const errors = []; page.on('pageerror', error => errors.push(error.message))
