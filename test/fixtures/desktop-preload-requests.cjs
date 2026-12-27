@@ -29,6 +29,11 @@ const args = {
   reportDetails: [], saveProblemReport: [{ text: 'Sample report' }],
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [], androidQuality: ['smooth'], androidRecording: ['start', true],
   sampleAndroidProcess: ['android:fixture', 'request'], androidDraws: ['request', 10, 3],
+  measureAndroidLaunch: ['android:fixture', 'request', {
+    name: 'org.example.notes', activity: 'org.example.notes/.Main', field: 'text', value: 'Home',
+    scope: { platform: 'android', androidUserId: '12', connectionGeneration: 7 },
+  }],
+  cancelAndroidLaunch: ['request'],
   androidAudio: [true], androidAudioAck: [1],
   beginMirrorApkBatch: [], installMirrorApk: ['batch-1', '/tmp/sample.apk'], endMirrorApkBatch: ['batch-1'],
   beginAndroidInstall: ['android:fixture'], endAndroidInstall: [1], nativeMirrorVideo: [false, 'decode-error'],
@@ -52,6 +57,7 @@ const aliases = {
   saveIosWdaScreenshot: 'ios:saveWdaScreenshot',
   runIosWorkspace: 'ios:workspace', cancelIosWorkspace: 'ios:cancelWorkspace',
   sampleAndroidProcess: 'android:sampleProcess',
+  measureAndroidLaunch: 'android:measureApplication', cancelAndroidLaunch: 'android:cancelLaunch',
   selectAndroidTools: 'android:selectTools', inspectAndroidWebview: 'android:inspectWebview',
   resizeAndroidShell: 'android:resizeShell', beginAndroidInstall: 'android:beginInstall', endAndroidInstall: 'android:endInstall',
 }

@@ -256,6 +256,8 @@ export default observer(function Application() {
       <footer className={Style.footer}>{t(android ? 'androidApplicationDropHint' : 'applicationDropHint')}</footer>
     </div>
     {detail && <BundleInfoModal visible android={android} bundleInfo={detail} busy={!!pending || acting}
+      launchTarget={active && device && catalog.scope?.platform === 'android'
+        ? { device, scope: catalog.scope, current: catalog.capture() } : undefined}
       favorite={{ active: favorites.ids.includes(detail.bundleName), disabled: !favorites.ready,
         toggle: () => toggleFavorite(detail.bundleName) }}
       restoreFocus={restoreFocus} suspended={!!pending} onAction={action => choose(action, detail)}
