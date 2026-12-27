@@ -198,7 +198,7 @@ export interface DeviceLogEntry {
   type?: number
   domain?: string
   tag: string
-  bundleName?: string
+  processName?: string
   message: string
 }
 export type IpcOpenDeviceLogs = DeviceRequest<DeviceLogStreamId>

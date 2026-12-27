@@ -227,7 +227,9 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   await until(() => resumed.includes('harmony'), 'open Hilog')
   select(priority, '2')
   select(view, 'standard')
-  assert(host.querySelector('input[type=search]').value === '', 'Android PID is not a HiLog bundle filter')
+  const processFilter = host.querySelector('input[type=search]')
+  assert(processFilter.value === '', 'Android PID is not a HiLog process filter')
+  assert(processFilter.getAttribute('aria-label') === t('processName'), 'localized HiLog process search')
   setSearch(1, '')
   const literal = '<example> ' + '日志 message '.repeat(80)
   emit(1, { type: 0, domain: '00001', tag: 'Ui', level: 4, message: literal })
@@ -244,15 +246,16 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     'long line uses multiple lines',
   )
   assert(host.querySelector('h1').innerText === t('deviceLogs'), 'Hilog heading')
-  const hilog = { type: 0, domain: '00001', tag: 'Ui', level: 4, bundleName: 'app.demo' }
+  const hilog = { type: 0, domain: '00001', tag: 'Ui', level: 4, processName: 'app.demo:worker' }
   const prefix = '01-02 03:04:05.123 12    8     I A00001/Ui: '
   emit(2, { ...hilog, message: 'first\n  Trace  \n' })
-  setSearch(0, 'app.demo')
+  setSearch(0, ':worker')
   setSearch(1, 'Ui')
   setSearch(2, 'trace')
   await until(() => rows().length === 1 && rows()[0].textContent.includes('first'), 'HiLog filtered')
   emit(3, { ...hilog, message: 'second trace' })
   emit(4, { ...hilog, message: 'other' })
+  assert(report().conditions.includes(t('processName') + ' · :worker'), 'report lists the process filter')
   await download('deviceLogSaveFiltered', [prefix + 'first\n  Trace  \n', prefix + 'second trace'])
   await download('deviceLogSaveAll', [literal, 'first\n  Trace  \n', 'second trace', 'other'].map(m => prefix + m))
   root.unmount()

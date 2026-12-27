@@ -69,7 +69,7 @@ const main = {
   createShell: async () => { await guarded(null); return 'shell-' + next++ },
   activateShell: async id => emit('shellData', id, 'Simulated device session\r\n$ '),
   writeShell: async (id, text) => emit('shellData', id, text), killShell: async () => {},
-  openDeviceLogs:async()=>{await guarded(null);const id='hilog-'+next++;setTimeout(()=>emit('deviceLogEntry',id,{date:new Date(),pid:1234,tid:1234,level:4,type:0,domain:'0001',tag:'Sample',bundleName:'com.example.notes',message:'Simulated log entry: renderer preview ready.'}),150);return id},closeDeviceLogs:async()=>{},pauseDeviceLogs:async()=>{},resumeDeviceLogs:async()=>{},
+  openDeviceLogs:async()=>{await guarded(null);const id='hilog-'+next++;setTimeout(()=>emit('deviceLogEntry',id,{date:new Date(),pid:1234,tid:1234,level:4,type:0,domain:'0001',tag:'Sample',processName:'com.example.notes:worker',message:'Simulated log entry: renderer preview ready.'}),150);return id},closeDeviceLogs:async()=>{},pauseDeviceLogs:async()=>{},resumeDeviceLogs:async()=>{},
   getLogs: async requestId => {
     const snapshot = sampleLogs.slice()
     if (typeof requestId === 'string') emit('terminalLogBoundary', requestId)

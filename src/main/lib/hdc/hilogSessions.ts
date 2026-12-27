@@ -42,8 +42,8 @@ export function registerHilogSessions(client: DeviceClient) {
     }
 
     function send(entry: DeviceLogEntry) {
-      const name = entry.pid && getTargetStore(key, 'pidNames')?.[entry.pid]
-      if (name) entry.bundleName = name
+      const processName = entry.pid && getTargetStore(key, 'pidNames')?.[entry.pid]
+      if (processName) entry.processName = processName
       owner.send('deviceLogEntry', id, entry)
     }
 

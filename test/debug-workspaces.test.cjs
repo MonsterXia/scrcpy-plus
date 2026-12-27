@@ -839,9 +839,9 @@ test('device logs: message search combines literal text with metadata for retain
   let widget
   const f = await logFixture(t, {}, value => { widget = value })
   await act(async () => f.opens[0].resolve('log'))
-  const emit = (message, tag = 'Network', bundleName = 'com.test') =>
+  const emit = (message, tag = 'Network', processName = 'com.test') =>
     f.listeners.get('deviceLogEntry')('log', {
-      date: new Date(), pid: 1, tid: 1, level: 4, type: 0, domain: '00001', tag, bundleName, message,
+      date: new Date(), pid: 1, tid: 1, level: 4, type: 0, domain: '00001', tag, processName, message,
     })
   const messages = () => widget.displayEntries.map(row => row.message)
   await act(async () => {
@@ -851,7 +851,7 @@ test('device logs: message search combines literal text with metadata for retain
     emit('[a.b] timeout', 'Storage')
     emit('[A.B] timeout', 'Network', 'other.app')
   })
-  await setLogFilter(f.host, 'bundleName', 'com.test')
+  await setLogFilter(f.host, 'processName', 'com.test')
   await setLogFilter(f.host, 'tag', 'net')
   await setLogFilter(f.host, 'deviceLogSearchMessage', '  [a.b] tIMEout  ')
   assert.deepEqual(messages(), ['连接 [A.B] Timeout'])
@@ -877,9 +877,10 @@ test('a hidden device log panel replies with frozen, complete matches for the cu
   const f = await logFixture(t, { replyReportLogs: async (_, data) => replies.push(data) })
   await act(async () => f.opens[0].resolve('log'))
   const emit = message => f.listeners.get('deviceLogEntry')('log', {
-    date: new Date(1000), pid: 1, tid: 2, level: 5, tag: 'Net', message,
+    date: new Date(1000), pid: 1, tid: 2, level: 5, tag: 'Net', processName: 'com.example.app:worker', message,
   })
   await act(async () => { emit('one\n stack'); emit('unrelated') })
+  await setLogFilter(f.host, 'processName', ':worker')
   await setLogFilter(f.host, 'deviceLogSearchMessage', 'stack')
   await act(async () => runInAction(() => { f.store.panel = 'devices' }))
   f.listeners.get('requestReportLogs')('request', 'B')
@@ -887,6 +888,8 @@ test('a hidden device log panel replies with frozen, complete matches for the cu
   f.listeners.get('requestReportLogs')('request', 'A')
   const frozen = replies.pop()
   assert.equal(frozen.stream, 'log')
+  assert.match(frozen.conditions, /processName · :worker/)
+  assert.doesNotMatch(frozen.conditions, /bundleName/)
   assert.match(frozen.conditions, /stack/)
   assert.equal(frozen.rows[0].time, 1000)
   assert.match(frozen.rows[0].text, /one\n stack$/)
@@ -910,7 +913,7 @@ test('device logs: filtering exposes no results while Save still exports hidden 
       type: 0,
       domain: '00000',
       tag: 'test',
-      bundleName: 'com.example.app',
+      processName: 'com.example.app',
       message: 'retained-message',
     }),
   )
@@ -1059,16 +1062,16 @@ test('Android shell binds before draining the first output, forwards binary inpu
   assert.equal(b.instances[0].resized, null)
 })
 
-test('the log viewer alone supplies a searchable PID label for unresolved HiLog bundles', async t => {
+test('the log viewer alone supplies a searchable PID label for unresolved HiLog process names', async t => {
   const f = await logFixture(t)
   await act(async () => f.opens[0].resolve('stream'))
   const entry = { date: new Date(), pid: 42, tid: 43, level: 4, type: 0, domain: '00001', tag: 'Ui', message: 'line' }
   await act(async () => f.listeners.get('deviceLogEntry')('stream', entry))
-  await setLogFilter(f.host, 'bundleName', 'pid-99')
+  await setLogFilter(f.host, 'processName', 'pid-99')
   assert.equal(button(f.host, 'deviceLogSaveFiltered').disabled, true)
-  await setLogFilter(f.host, 'bundleName', 'pid-42')
+  await setLogFilter(f.host, 'processName', 'pid-42')
   assert.equal(button(f.host, 'deviceLogSaveFiltered').disabled, false)
-  assert.equal(entry.bundleName, undefined)
+  assert.equal(entry.processName, undefined)
 })
 
 test('Android logcat searches folded lines alongside PID, exports the original and handles EOF', async (t) => {
@@ -1249,7 +1252,7 @@ test('device logs: expired row menu cannot clear records from a restarted stream
 test('device logs: switching panels retains filters and export, drops hidden output, and cleans up on device switch', async t => {
   const f = await logFixture(t)
   const entry = { date: new Date(), level: 5, type: 1, domain: '123', tag: 'sample',
-    pid: 12, tid: 34, bundleName: 'pkg', message: 'multi\nline' }
+    pid: 12, tid: 34, processName: 'pkg', message: 'multi\nline' }
   await act(async () => f.opens[0].resolve('first'))
   const receive = f.listeners.get('deviceLogEntry')
   await act(async () => receive('first', entry))

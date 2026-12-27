@@ -121,7 +121,7 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 | `captureScreen` | 直发原 WebFrameMain 的 sessionId、generation、图像字节；H.264 附 codec/timestamp/config/keyFrame 元数据，运行错误用 codec=error |
 | `shellData` | 发给主窗口的 sessionId 与终端文本 |
 | `shellEnded` | 发给主窗口的 sessionId；后端释放对应终端会话 |
-| `deviceLogEntry` | 向主窗口发送设备日志流 ID 和 `DeviceLogEntry`，保留数值 PID，包名仅在已知时填写 |
+| `deviceLogEntry` | 向主窗口发送设备日志流 ID 和 `DeviceLogEntry`，保留数值 PID。鸿蒙按 PID 从 `top` 的 `name` 列补充 `processName`，例如 `init` 或 `com.example.notes:worker`。未知时省略该字段 |
 | `deviceLogsEnded` | 所属日志流已结束，窗口停止实时接收 |
 
 增加事件时检查订阅者按设备或会话 ID 过滤，以及退出/切换时的取消订阅。`share` 的 IPC 和窗口内部机制直接查看本仓源码，不能仅凭调用点推断。
@@ -191,7 +191,7 @@ Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备
 - 应用内弹窗、确认框和详情侧栏的实现入口与组件选用见[通用 UI 样式规范](ui-style.md)。
 - `overview/PortMappingModal.tsx` 只在弹窗可见且有目标时读取映射；关闭/目标变更使旧读取失效，同一会话仅接受最后发起的当前方向结果。读取失败清空列表和选择并提示，恢复依赖手动刷新或重开；写入成功后的读取绑定原可见期，不取消已发送 IPC。
 - `process/Process.tsx` 仅活动页轮询，按设备/请求序号隔离结果；停止确认绑定原设备/进程，刷新保留有效选择。`shell/Shell.tsx` 使用语义标签和命令弹窗，最后一个标签关闭后可新建；`Term.tsx` 用代次清理迟到的 create/reset 会话、释放输入订阅和尺寸观察，隐藏仅暂停显示而保留会话。
-- `deviceLogs/DeviceLogs.tsx` 通过 `workspace.ts` 的 `deviceLogsPage` 保留旧偏好与自动化选择器使用的 `hilog` 值。打开和重启绑定代次，迟到会话关闭；暂停/恢复在 effect 中执行，隐藏页不接收记录。Luna Logcat 对保留记录和新日志按级别、包名或 PID、标签及完整正文组合筛选。面板通过 `hasMatches()` 判断空结果，Android 单行预览在搜索时显示首个命中行。`logHistory.ts` 仅在传给查看器时把 Android 的 PID 或鸿蒙的包名与对应筛选条件转为 `package` 列，并负责单条格式化。Luna Logcat 是唯一保留缓存（达到 11,000 条时移除最早 1,000 条），`snapshot` 按所选范围复制当前命中或所有完整消息。清除清空保留记录，重启重新连接并清空桌面缓冲，不清除设备日志。主文档重载、崩溃或 HDC 路由失效将撤销旧 Shell/HiLog 与正在打开的连接。右键复制取实际触发行的字面消息，避免淘汰后旧行索引错位。
+- `deviceLogs/DeviceLogs.tsx` 通过 `workspace.ts` 的 `deviceLogsPage` 保留旧偏好与自动化选择器使用的 `hilog` 值。打开和重启绑定代次，迟到会话关闭；暂停/恢复在 effect 中执行，隐藏页不接收记录。Luna Logcat 对保留记录和新日志按级别、进程名称或 PID、标签及完整正文组合筛选。面板通过 `hasMatches()` 判断空结果，Android 单行预览在搜索时显示首个命中行。`logHistory.ts` 仅在传给查看器时把 Android 的 PID 或鸿蒙的进程名称与对应筛选条件转为 `package` 列，并负责单条格式化。Luna Logcat 是唯一保留缓存（达到 11,000 条时移除最早 1,000 条），`snapshot` 按所选范围复制当前命中或所有完整消息。清除清空保留记录，重启重新连接并清空桌面缓冲，不清除设备日志。主文档重载、崩溃或 HDC 路由失效将撤销旧 Shell/HiLog 与正在打开的连接。右键复制取实际触发行的字面消息，避免淘汰后旧行索引错位。
 - `layout/Layout.tsx` 根据页面可用宽度（1000px阈值）在三栏与树/预览双栏之间切换；紧凑属性抽屉只有一个 Detail 实例，紧凑 resize 不覆盖三项已保存 weights。刷新串行完成截图解码与 XML 解析，按设备会话丢弃迟到结果；LunaSplitPane 子元素先过滤空节点。xmldom0.9 已提供只读 children，不再写入该属性；节点变换只遍历元素。
 - 布局预览在图片解码并设定 canvas 尺寸后挂载 image viewer，卸载清除 pointer/image 回调；树支持键盘选择，属性切换保留选中。WebView 保持活动页/目标双重检查、PID变更清选择，区分错误/无目标/无匹配，动作使用当前查询结果。
 - 新增主面板通常需要同时修改 `App.tsx`、`workspace.ts` 的页面或分组定义、语言字典，状态逻辑按需要放入 `store/`。

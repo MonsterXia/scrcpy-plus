@@ -22,7 +22,8 @@ export default observer(function DeviceLogs() {
   const active = store.panel === deviceLogsPage
   const viewer = useRef<Logcat>(null)
   const [filter, setFilter] = useState<LogFilter>({})
-  const identityField = android ? 'pid' : 'bundleName'
+  const identityField = android ? 'pid' : 'processName'
+  const identityLabel = t(android ? 'androidLogPid' : 'processName')
   const displayFilter = useMemo(() => viewerFilter(filter, android), [filter, android])
   const [view, setView] = useState<'compact' | 'standard'>('standard')
   const [wrap, setWrap] = useState(false)
@@ -66,7 +67,7 @@ export default observer(function DeviceLogs() {
     }
     const conditions = [
       [t('deviceLogPriority'), priorities[(filter.priority ?? 2) - 2]],
-      [t(android ? 'androidLogPid' : 'bundleName'), filter[identityField]],
+      [identityLabel, filter[identityField]],
       [t('tag'), filter.tag],
       [t('deviceLogSearchMessage'), filter.message],
     ].filter(([, value]) => value?.trim()).map(([name, value]) => name + ' · ' + value).join(' / ')
@@ -107,7 +108,7 @@ export default observer(function DeviceLogs() {
     : loading ? t('deviceLogConnecting') : paused ? t('deviceLogPaused') : t('deviceLogWaiting')
   const priorities = [t('deviceLogLevelVerbose'), t('deviceLogLevelDebug'), t('deviceLogLevelInfo'), t('deviceLogLevelWarning'), t('deviceLogLevelError')]
   if (android) priorities.push(t('androidLogFatal'))
-  function search(field: 'pid' | 'bundleName' | 'tag' | 'message', label: string) {
+  function search(field: 'pid' | 'processName' | 'tag' | 'message', label: string) {
     return <input type="search" className={field === 'message' ? Style.messageSearch : undefined}
       value={filter[field] ?? ''} placeholder={label} aria-label={label}
       onChange={event => setFilter({ ...filter, [field]: event.currentTarget.value })} />
@@ -125,7 +126,7 @@ export default observer(function DeviceLogs() {
           {priorities.map((label, i) => <option key={i} value={i + 2}>{label}</option>)}
         </select>
       </label>
-      {search(identityField, t(android ? 'androidLogPid' : 'bundleName'))}
+      {search(identityField, identityLabel)}
       {search('tag', t('tag'))}
       {search('message', t('deviceLogSearchMessage'))}
     </div>
