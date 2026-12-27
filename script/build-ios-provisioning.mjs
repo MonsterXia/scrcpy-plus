@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { readIosProvisioningMembers, validateIosProvisioning } from './ios-provisioning-resources.mjs'
 import { buildUsbStream, usbStreamBuildInputs } from './build-ios-usb-stream.mjs'
+import { buildIosCargoArtifact, iosCargoTarget as target } from './lib/ios-cargo.mjs'
 import { iosUsbStreamNotices } from './ios-usb-stream-notices.mjs'
 import { iosWdaNotices } from './ios-wda-notices.mjs'
 const root=process.cwd(), cache=path.join(root,'build/ios-provisioning'), destination=path.join(root,'resources/ios-provisioning')
@@ -148,16 +149,12 @@ async function registryNotice(pkg, dir) {
 }
 
 const signerName = 'ios-sign' + (process.platform === 'win32' ? '.exe' : '')
+const rootCrate = 'scrcpy-plus-ios-sign'
 const host = `${process.platform}-${process.arch}`
-const target = {
-  'darwin-arm64': 'aarch64-apple-darwin',
-  'win32-x64': 'x86_64-pc-windows-msvc',
-}[host]
 const releaseDir = process.env.IOS_SIGN_RELEASE_DIR
-const signerPath = releaseDir ? path.join(releaseDir, signerName) : path.join(root, 'native/ios-sign/target/release', 'scrcpy-plus-' + signerName)
 // The release helper is compiled separately by script/ios-sign/kit.py.
 // Do not attach the new dependency notices to a previously prepared binary.
-const prepared = releaseDir ? await fs.readFile(signerPath) : null
+const prepared = releaseDir ? await fs.readFile(path.join(releaseDir, signerName)) : null
 if (prepared) {
   const info = JSON.parse(await fs.readFile(path.join(releaseDir, 'source/build-info.json'), 'utf8'))
   // Source and path dependency changes can leave Cargo.lock unchanged.
@@ -181,12 +178,15 @@ if (old?.stamp === stamp) {
   console.log('iOS provisioning resources already current')
   process.exit(0)
 }
-if (!releaseDir) run('cargo',['build','--release','--locked','--manifest-path','native/ios-sign/Cargo.toml'])
+// Snapshot the reported executable before running metadata, USB and Python
+// tools. Another Cargo invocation can reuse the same target directory.
+const signer = prepared ?? await fs.readFile(buildIosCargoArtifact({
+  manifest: 'native/ios-sign/Cargo.toml', name: rootCrate, kind: 'bin', filename: 'scrcpy-plus-' + signerName,
+}))
 // Check all signer inputs before replacing any previously validated output.
 const metadata=spawnSync('cargo',['metadata','--locked','--format-version','1','--manifest-path','native/ios-sign/Cargo.toml'],{encoding:'utf8',maxBuffer:16*1024*1024})
 if(metadata.status!==0)throw Error('Cannot collect Rust dependency licenses')
 let signerNotices = '\nRust signing component dependencies\n'
-const rootCrate = 'scrcpy-plus-ios-sign'
 const localSigners = new Map([
   [rootCrate, ['0.1.0', 'MIT']],
   ['apple-codesign-quick', ['0.1.0', 'LGPL-2.1-or-later']],
@@ -230,26 +230,28 @@ for(const pkg of JSON.parse(metadata.stdout).packages) {
 }
 if (pending.size) throw Error('Missing Cargo packages for signer notices: ' + [...pending].join(', '))
 
-// The prepared release directory supplies only the signer. The device helper
-// always needs its own library and notices for the same build target.
-const usbStreamLibrary = buildUsbStream()
-const usbStreamNotices = await iosUsbStreamNotices(target)
-const venv=path.join(cache,'venv'), vpy=path.join(venv,process.platform==='win32'?'Scripts/python.exe':'bin/python')
-if(!await exists(vpy))run(python,['-m','venv',venv])
-run(vpy,['-m','pip','install','--disable-pip-version-check','-r','native/ios-device/requirements.lock'])
-run(vpy, ['-m', 'PyInstaller', '--noconfirm', '--clean', '--distpath', path.join(cache, 'frozen'),
-  '--workpath', path.join(cache, 'pyinstaller'), 'native/ios-device/ios-device.spec'],
-  { ...process.env, IOS_USB_STREAM_LIBRARY: usbStreamLibrary })
-
 const stage = await fs.mkdtemp(path.join(cache, 'publish-'))
 const output = path.join(stage, 'next')
 const previous = path.join(stage, 'previous')
 let displaced = false
 try {
+  // Another checkout can reuse Cargo's target directory while notices and
+  // Python dependencies are prepared. Freeze a private copy with the ABI name.
+  const cargoLibrary = buildUsbStream()
+  const usbStreamLibrary = path.join(stage, path.basename(cargoLibrary))
+  await fs.copyFile(cargoLibrary, usbStreamLibrary)
+  const usbStreamNotices = await iosUsbStreamNotices(target)
+  const venv = path.join(cache, 'venv')
+  const vpy = path.join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
+  if (!await exists(vpy)) run(python, ['-m', 'venv', venv])
+  run(vpy, ['-m', 'pip', 'install', '--disable-pip-version-check', '-r', 'native/ios-device/requirements.lock'])
+  run(vpy, ['-m', 'PyInstaller', '--noconfirm', '--clean', '--distpath', path.join(cache, 'frozen'),
+    '--workpath', path.join(cache, 'pyinstaller'), 'native/ios-device/ios-device.spec'],
+    { ...process.env, IOS_USB_STREAM_LIBRARY: usbStreamLibrary })
+
   await fs.mkdir(output)
   await fs.cp(path.join(cache,'frozen/ios-device'),path.join(output,'device'),{recursive:true,verbatimSymlinks:true})
-  if (prepared) await fs.writeFile(path.join(output, signerName), prepared, { mode: 0o755 })
-  else await fs.copyFile(signerPath,path.join(output,signerName))
+  await fs.writeFile(path.join(output, signerName), signer, { mode: 0o755 })
   await fs.copyFile(ipa,path.join(output,'WDA.ipa'))
   run(vpy,['native/ios-device/notices.py',path.join(output,'THIRD_PARTY_NOTICES.txt')])
   let notices='\nScrcpy Plus USB services (usb_services.py, usb_rsd.py, usb_stream.py, developer_lockdown.py, rsd_session.py, xpc_values.py, xpc_transport.py, ddi_mount.py, ddi_images.py, image_service.py, ddi_ticket.py, cryptex_service.py, trace_record.py, web_inspection.py, instruments.py, core_launch.py, dtx_connection.py, dtx_archive.py, dtx_wire.py)\n'+await fs.readFile('LICENSES/MIT.txt','utf8')
