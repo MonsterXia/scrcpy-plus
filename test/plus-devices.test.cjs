@@ -83,6 +83,7 @@ function androidFixture(directory, filesystem = fs.promises, localAdb = async ()
   }))
   const clients = [], authentications = []
   const api = load('src/main/lib/devices/android.ts', {
+    './androidTarget': load('src/main/lib/devices/androidTarget.ts'),
     'common/androidQuality': load('src/common/androidQuality.ts'),
     './androidShell': load('src/main/lib/devices/androidShell.ts'),
     './androidServer': { connectLocalAdb: localAdb, discoverLocalAdb: async () => [] },

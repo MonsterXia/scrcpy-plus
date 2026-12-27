@@ -1,5 +1,7 @@
 import { listShellDirectory } from './directoryListing'
-import { AndroidConnectionChanged, withAndroidAdb, getAndroidOverview, installAndroidApk } from '../../lib/devices/android'
+import { withAndroidAdb, getAndroidOverview, installAndroidApk } from '../../lib/devices/android'
+import { androidAttachmentTarget } from '../../lib/devices/androidTarget'
+import { androidTargetError } from './android'
 import {
   androidGetBundles, androidGetBundleCatalog, androidGetBundleInfos, androidGetProcesses, androidStartBundle, androidStopBundle,
   androidUninstallBundle, androidCleanBundleData, androidCleanBundleCache, AndroidCacheUnsupportedError, packageArgument, isActivity,
@@ -31,8 +33,7 @@ async function write<T>(context: AutomationContext, operation: (dispatch: () => 
   } catch (error) {
     if (!sent) {
       if (error instanceof AndroidCacheUnsupportedError) throw new AutomationFault('UNSUPPORTED', error.message)
-      if (error instanceof AndroidConnectionChanged) throw new AutomationFault('NOT_FOUND', 'Android connection changed')
-      throw error
+      throw androidTargetError(error)
     }
     const code = error instanceof AutomationFault ? error.code : 'OUTCOME_UNKNOWN'
     throw new AutomationFault(code, 'Android operation completion is unconfirmed', 'unknown')
@@ -90,9 +91,7 @@ export const androidTools: TargetTools = {
     const name = packageName(p.bundle)
     const activity = p.ability as string
     if (!isActivity(name, activity)) throw new AutomationFault('INVALID_ARGUMENT', 'Use the package/activity component from apps.info')
-    const { key, androidAttachment } = target
-    const selected = androidAttachment === undefined ? key : { key, androidAttachment }
-    await write(c, dispatch => androidStartBundle(selected, name, activity, dispatch, expectedUser(p)))
+    await write(c, dispatch => androidStartBundle(androidAttachmentTarget(target), name, activity, dispatch, expectedUser(p)))
     return { completed: true }
   },
   'apps.stop': appAction(androidStopBundle),

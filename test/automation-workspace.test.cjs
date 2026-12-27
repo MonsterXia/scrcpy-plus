@@ -7,12 +7,12 @@ const target = { key: 'android:test', platform: 'android', state: 'ready', trans
 
 function androidHandlers(overrides = {}) {
   const { androidTools } = load('src/main/automation/adapters/androidTools.ts', {
+    '../../lib/devices/android': {},
     '../../lib/devices/androidApps': { packageArgument: value => value },
     '../../lib/devices/androidInspection': {},
     '../../lib/devices/androidWebviews': {},
     '../../lib/hdc/webviewInspection': {},
     ...overrides,
-    '../../lib/devices/android': { AndroidConnectionChanged: class extends Error {}, ...overrides['../../lib/devices/android'] },
   })
   return androidTools
 }
@@ -90,17 +90,17 @@ test('Android app operations pin the user from preflight through the actual pack
 })
 
 test('Android app launch passes the selected attachment to ADB and checks the workflow before writing', async () => {
-  class AndroidConnectionChanged extends Error {}
+  const targets = load('src/main/lib/devices/androidTarget.ts')
   const selected = { ...target, androidAttachment: 73 }
   const writes = []
   let connected = true
   const tools = androidHandlers({
-    '../../lib/devices/android': { AndroidConnectionChanged },
+    '../../lib/devices/androidTarget': targets,
     '../../lib/devices/androidApps': {
       packageArgument: value => value, isActivity: () => true, AndroidCacheUnsupportedError: class extends Error {},
       async androidStartBundle(device, app, _activity, beforeWrite, user) {
         assert.deepEqual(device, { key: selected.key, androidAttachment: 73 })
-        if (!connected) throw new AndroidConnectionChanged()
+        if (!connected) throw new targets.AndroidConnectionChanged()
         beforeWrite()
         writes.push([app, user])
       },

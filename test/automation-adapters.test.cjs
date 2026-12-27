@@ -4,6 +4,20 @@ test('Android adapter retains the selected backend and translates named keys',as
  await b.touch('down',0.25,0.5,signal);await b.key('home',signal)
  assert.deepEqual(sent,[{type:'touch',action:'down',x:0.25,y:0.5},{type:'key',keyCode:3}])
 })
+test('lost Android attachments stop input before dispatch and revoke retry eligibility', async () => {
+  const targets = load('src/main/lib/devices/androidTarget.ts')
+  const { androidInput } = load('src/main/automation/adapters/android.ts', {
+    '../../lib/devices/androidTarget': targets,
+  })
+  const signal = new AbortController().signal
+  const input = androidInput(async () => { throw new targets.AndroidConnectionChanged() })
+  for (const action of [
+    () => input.text('test', signal), () => input.key('home', signal),
+    () => input.touch('down', .25, .5, signal), () => input.scroll(.25, .5, 0, 1, signal),
+  ]) await assert.rejects(action(), { code: 'NOT_FOUND', outcome: 'not-started' })
+  const transient = Error('read unavailable')
+  await assert.rejects(androidInput(async () => { throw transient }).key('home', signal), error => error === transient)
+})
 test('Harmony adapter maps normalized canvas coordinates to queried display pixels and retains release obligations',async()=>{
  const {harmonyInput}=load('src/main/automation/adapters/harmony.ts');const calls=[];const lease={driver:{touchDown:async(x,y,dispatch)=>{dispatch();calls.push(['down',x,y])},touchMove:async()=>{},touchUp:async(x,y)=>calls.push(['up',x,y])}}
  const b=harmonyInput(lease,{width:1000,height:2000},{text:async()=>{},key:async()=>{}});const signal=new AbortController().signal

@@ -147,7 +147,8 @@ test('a replacement Android attachment with the same identifier, user and model 
   assert.deepEqual(next.runInfo.eligible, [])
 })
 
-test('a late target rejection from the launch queue invalidates the report', async () => {
+for (const [operation, code] of [['apps.start', 'NOT_FOUND'], ['input.text', 'NOT_FOUND'], ['input.key', 'UNAVAILABLE']])
+test(`late ${operation} failure ${code} revokes eligibility only when the target was lost`, async () => {
   const { WorkflowRetry } = load('src/main/automation/workflowRetry.ts')
   const target = { key: fail, connectionId: 'fail', platform: 'android', transport: 'usb', state: 'ready', androidAttachment: 1 }
   const run = { devices: [fail], script: { version: 1, steps: [{ action: 'open_app', name: 'org.example' }] } }
@@ -155,7 +156,7 @@ test('a late target rejection from the launch queue invalidates the report', asy
   const report = code => ({ results: [{ device: fail, passed: false, steps: [{ ok: false, outcome: 'not-started', code }] }] })
   const call = async op => {
     if (op === 'devices.list') return { devices: [target] }
-    if (op === 'apps.start') throw Object.assign(Error('Target changed'), { code: 'NOT_FOUND' })
+    if (op === operation) throw Object.assign(Error('Write rejected'), { code })
   }
   const acquire = async attempt => {
     const request = attempt.requestFor(fail)
@@ -167,9 +168,9 @@ test('a late target rejection from the launch queue invalidates the report', asy
   await acquire(first)
   const original = first.finish(report('ASSERTION_FAILED'), false)
   const next = retries.begin(run, original.id, call)
-  const launch = await acquire(next)
-  await assert.rejects(launch('apps.start', { device: fail }), { code: 'NOT_FOUND' })
-  assert.deepEqual(next.finish(report('NOT_FOUND'), false).eligible, [])
+  const write = await acquire(next)
+  await assert.rejects(write(operation, { device: fail }), { code })
+  assert.deepEqual(next.finish(report(code), false).eligible, code === 'NOT_FOUND' ? [] : original.eligible)
 })
 
 test('explicit runs on ready devices with temporary or conflicted IDs do not authorize retries', async () => {

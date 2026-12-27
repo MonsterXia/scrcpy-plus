@@ -18,6 +18,8 @@ import type { NativeFrame } from './media'
 import { readAndroidOverview } from './androidOverview'
 import { closeAndroidChannel, readAndroidShellOutput, waitForAndroidOperation } from './androidShell'
 import { connectLocalAdb, discoverLocalAdb } from './androidServer'
+import { AndroidConnectionChanged, androidAttachmentTarget, type AndroidTarget } from './androidTarget'
+export { AndroidConnectionChanged, type AndroidTarget } from './androidTarget'
 
 export class FileAdbCredentials implements AdbCredentialStore {
   constructor(private file: string) {}
@@ -301,12 +303,6 @@ async function deadline<T>(promise: Promise<T>, cancel: () => void, milliseconds
 const connections = new Map<string, AndroidConnection>()
 const overviewReads = new Map<string, Promise<Awaited<ReturnType<typeof readAndroidOverview>>>>()
 
-// A tool catalog requires the exact live lease. A workflow can reopen the
-// transport after a short lease ends, but only on the same attachment.
-export type AndroidTarget = string | { key: string; connectionGeneration: number } | { key: string; androidAttachment: number }
-export class AndroidConnectionChanged extends Error {
-  constructor() { super('Android connection changed') }
-}
 let nextConnection = 0
 
 export async function acquireAndroidAdb(target: AndroidTarget, signal?: AbortSignal) {
@@ -677,8 +673,7 @@ export class AndroidMirror {
   async start(frame: (frame: NativeFrame) => void, state: (state: string, failure?: 'timeout') => void) {
     try {
       this.check(); state('authorizing')
-      const { key, androidAttachment } = this.target
-      this.acquiring = acquireAndroidAdb(androidAttachment === undefined ? key : { key, androidAttachment }, this.lifetime.signal)
+      this.acquiring = acquireAndroidAdb(androidAttachmentTarget(this.target), this.lifetime.signal)
       this.lease = await this.acquiring
       this.check(); state('starting')
       const server = await this.startupStep(() => readFile(resolveResources('android/scrcpy-server')))
