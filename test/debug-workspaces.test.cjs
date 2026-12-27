@@ -245,6 +245,36 @@ test('Android process sampling cancels stale reads on pause, selection change an
   assert.equal(calls.length, 6)
 })
 
+test('Android trend resets on a user change and on losing the tool connection', async t => {
+  const store = processStore()
+  store.toolDevice = { key: 'android:test', platform: 'android', connectionGeneration: 2 }
+  let user = '0'
+  const f = await fixture(t, 'process/Process', {
+    store, globals: { crypto: require('node:crypto') },
+    main: {
+      getProcesses: async () => ({
+        scope: { platform: 'android', androidUserId: user, connectionGeneration: 2 },
+        rows: [{ pid: '1', uid: user === '0' ? '10100' : '1010100', name: 'app.demo', bundleName: 'app.demo' }],
+      }),
+      sampleAndroidProcess: async () => ({ state: 'ok', start: '55', ticks: 10, rss: 2048 }),
+    },
+  })
+  async function start() {
+    await delay()
+    await act(async () => f.host.querySelector('[data-process-pid="1"]').click())
+    await act(async () => button(f.host, 'processSampleStart').click())
+    assert.equal(f.host.querySelector('[data-reading="memory"]').textContent, '2.0')
+  }
+  await start()
+  user = '10'
+  await act(async () => button(f.host, 'refresh').click())
+  assert.equal(f.host.querySelector('[data-trends]'), null)
+  assert.equal(f.host.querySelector('[data-sampling]').dataset.sampling, 'stopped')
+  await start()
+  await act(async () => runInAction(() => { store.toolDevice = undefined }))
+  assert.equal(f.host.querySelector('[data-sampling]'), null)
+})
+
 test('process stop is bound to the originating device and selected PID survives a refresh', async (t) => {
   const stopped = [],
     f = await fixture(t, 'process/Process', {
