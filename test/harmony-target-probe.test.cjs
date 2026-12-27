@@ -2,7 +2,7 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 const vm = require('node:vm')
 const {
-  selectScreencastTarget, openDevicePicker, readSelection, waitForSelection, isReady, isDisconnected, isReconnected, assertConnected, assertFault, createTargetEvidence,
+  selectScreencastTarget, openDevicePicker, verifyHealthyRefresh, readSelection, waitForSelection, isReady, isDisconnected, isReconnected, assertConnected, assertFault, createTargetEvidence,
 } = require('../script/lib/harmony-target-probe.cjs')
 
 // Probe callbacks run as standalone functions in the renderer, without Node globals.
@@ -225,4 +225,22 @@ test('a successful log redacts overlapping keys and escaped forms observed only 
   assert.match(long, /^DEVICE_\d+$/)
   assert.notEqual(short, long)
   assert.equal(quoted, JSON.stringify(long))
+})
+
+test('only a missing fresh healthy notification permits a bounded retry', async () => {
+  const actions = []
+  const timeout = Object.assign(new Error('superseded'), { name: 'TimeoutError' })
+  let seen = 0
+  const page = { getByText: () => ({ waitFor: async ({ state }) => {
+    actions.push(state)
+    if (state === 'visible' && ++seen !== 2) throw timeout
+  } }) }
+  const refresh = { click: async () => actions.push('click') }
+  await verifyHealthyRefresh(page, refresh, 'updated')
+  assert.deepEqual(actions, ['hidden', 'click', 'visible', 'hidden', 'click', 'visible'])
+  await assert.rejects(verifyHealthyRefresh(page, refresh, 'updated'), error => error === timeout)
+  assert.equal(seen, 4)
+  const failed = { click: async () => { throw new Error('click failed') } }
+  await assert.rejects(verifyHealthyRefresh(page, failed, 'updated'), /click failed/)
+  assert.equal(actions.length, 13)
 })

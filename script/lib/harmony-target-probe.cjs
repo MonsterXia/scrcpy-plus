@@ -23,6 +23,22 @@ async function openDevicePicker(page) {
   return { overview, picker, refresh: overview.locator('[data-action="refresh-devices"]') }
 }
 
+// A background scan can supersede this request and suppress its notification.
+// Retry only a missing healthy-refresh toast, never a failed click or fault check.
+async function verifyHealthyRefresh(page, refresh, message) {
+  const success = page.getByText(message, { exact: true })
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await success.waitFor({ state: 'hidden' })
+    await refresh.click()
+    try {
+      await success.waitFor({ state: 'visible', timeout: 4000 })
+      return
+    } catch (error) {
+      if (attempt || error.name !== 'TimeoutError') throw error
+    }
+  }
+}
+
 // Serialized by Playwright. Keep other platforms' identifiers out of the report.
 async function readSelection(select) {
   const main = window.main
@@ -181,6 +197,6 @@ function createTargetEvidence() {
 }
 
 module.exports = {
-  createTargetEvidence, selectScreencastTarget, openDevicePicker, readSelection, waitForSelection,
+  createTargetEvidence, selectScreencastTarget, openDevicePicker, verifyHealthyRefresh, readSelection, waitForSelection,
   isReady, isDisconnected, isReconnected, assertConnected, assertFault,
 }
