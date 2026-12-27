@@ -16,8 +16,10 @@ import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
 import { WorkflowExport } from './workflowExport'
+import { checkpointIdentity, CheckpointBaselines } from './checkpointBaselines'
 
 interface Dependencies {
+  baselineDirectory?: string
   call: PhoneRequest
   readCheckpoint?: ReadCheckpoint
   ready(): Promise<boolean>
@@ -39,12 +41,17 @@ function fields(value: Record<string, unknown>, ...keys: string[]) {
 }
 
 export class DesktopWorkflow {
+  private baselines?: CheckpointBaselines
+  private checkpoint?: WorkflowCheckpoint
   private exports = new WorkflowExport()
   private retries = new WorkflowRetry()
   private running?: { status: RunStatus; abort: AbortController }
-  constructor(private deps: Dependencies) {}
+  constructor(private deps: Dependencies) {
+    if (deps.baselineDirectory) this.baselines = new CheckpointBaselines(deps.baselineDirectory)
+  }
 
   reset() {
+    this.checkpoint = undefined
     this.exports = new WorkflowExport()
     this.retries.clear()
     this.deps.recorder.finish()
@@ -92,6 +99,28 @@ export class DesktopWorkflow {
     try {
       if (!isRecord(value)) invalid()
       switch (value.command) {
+        case 'checkpoint-discard':
+          fields(value, 'runId')
+          if (!Number.isSafeInteger(value.runId)) invalid()
+          if (value.runId === this.checkpoint?.runId) this.checkpoint = undefined
+          return {}
+        case 'baseline-list':
+          fields(value)
+          if (!this.baselines) invalid()
+          return { baselines: await this.baselines.list() }
+        case 'baseline-read':
+          fields(value, 'id')
+          if (!this.baselines) invalid()
+          return { baseline: await this.baselines.read(value.id) }
+        case 'baseline-delete':
+          fields(value, 'id')
+          if (!this.baselines) invalid()
+          await this.baselines.delete(value.id)
+          return {}
+        case 'baseline-save':
+          fields(value, 'runId', 'frame', 'note', 'replace')
+          if (!this.baselines || !this.checkpoint || value.runId !== this.checkpoint.runId) invalid()
+          return { baseline: await this.baselines.save(this.checkpoint, value.frame, value.note, value.replace) }
         case 'preview-report':
         case 'save-report':
           fields(value, 'runId')
@@ -120,6 +149,7 @@ export class DesktopWorkflow {
           const [device] = parseDevices([value.device])
           if (!this.deps.canRecord(device)) throw new AutomationFault('UNAVAILABLE', 'Open a mirror first')
           this.retries.clear()
+          this.checkpoint = undefined
           this.exports.clear()
           const source = this.deps.recordingSource
           const layouts = source && new RecordingLayouts(device, source)
@@ -156,9 +186,10 @@ export class DesktopWorkflow {
               index < 1 || index > run.script.steps.length || !this.deps.readCheckpoint)) invalid()
           const attempt = this.retries.begin(run, value.retryOf, this.deps.call)
           const output = this.exports
+          this.checkpoint = undefined
           output.clear()
           const checkpoint: WorkflowCheckpoint | undefined = index === undefined ? undefined : {
-            runId: attempt.id, index,
+            runId: attempt.id, index, identity: checkpointIdentity(run.script, index),
             frames: run.devices.map(device => ({ device, shot: { status: 'missed' } })),
           }
           const status = {
@@ -184,6 +215,7 @@ export class DesktopWorkflow {
             })
             const runInfo = attempt.finish(report, abort.signal.aborted)
             output.capture(report, run.script.steps, runInfo)
+            if (this.baselines && output === this.exports) this.checkpoint = checkpoint
             return {
               report,
               runInfo,

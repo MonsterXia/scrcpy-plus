@@ -109,6 +109,7 @@ export function initMcpDesktop(
     }
   })
   const flows = new DesktopWorkflow({
+    baselineDirectory: getUserDataPath('data/checkpoint-baselines'),
     ready,
     call: phoneClient(profile),
     recorder: mirrorRecording,

@@ -339,6 +339,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 桌面 `phoneWorkflow` 的 `run.checkpoint` 是仅本轮生效的步骤编号。`workflowRunner` 在每台设备该步骤成功后，借原脚本租约调用 `AutomationController.checkpoint` 等待新帧。结果与可复制报告分开，`CheckpointResults` 将静态画面交给对比视图，关闭时清除本轮全部检查点图像。
 
+`checkpointBaselines.ts` 在主进程按脚本内容和步骤编号计算检查点身份，平台来自取图租约。`baseline-save` 只按运行编号和帧序号选取本轮已采集图像，配合 `baseline-list`、`baseline-read`、`baseline-delete` 管理当前配置下的 `data/checkpoint-baselines/`。`checkpoint-discard` 按运行编号释放临时图，重置窗口或开始下一次运行也会清除引用。
+
 USB iPhone 的自动化输入从 `automation/controller.ts` 经 `automation/runtime.ts` 和 `window/nativeMirror.ts` 进入 `lib/devices/ios.ts`。WDA 队列等待和 USB 建连后，发送前同步核对原租约、画面代际及显示版本。已派发的输入在转屏后继续等待回执，只有后续观察可以重试。
 
 自动化坐标校验延伸到派发点：AndroidMirror.input 的内部 expectedGeometry 由 nativeMirrors.inputBackend 绑定原截图尺寸，设备队列执行时再核对，释放不受新几何阻断；Harmony adapter 接受缩放但检查图像方向/比例，并在非释放触摸前有界读取实际尺寸。Android GUI 用已呈现帧的尺寸和几何代际防止旋转时的错位，已开始手势的释放仍能送达。自动化不伪造 GUI sender。

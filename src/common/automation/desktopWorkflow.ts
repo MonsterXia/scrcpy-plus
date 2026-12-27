@@ -2,6 +2,8 @@
 import type { AutomationContext, ErrorCode } from './protocol'
 import type { ComparisonFrame, FrameMetadata } from './frames'
 import type { Workflow, WorkflowReport } from './workflow'
+import type { PhonePlatform } from './phone'
+import type { BaselineCommand, BaselineEntry, BaselineImage } from './checkpointBaseline'
 
 export interface SavedWorkflow {
   name: string
@@ -9,6 +11,7 @@ export interface SavedWorkflow {
 }
 export const maxSaved = 30
 export type WorkflowCommand =
+  | BaselineCommand
   | { command: 'preview-report' | 'save-report'; runId: number }
   | { command: 'status' | 'list' | 'finish' | 'discard' | 'cancel' }
   | { command: 'record'; device: string; capacity?: number }
@@ -45,6 +48,8 @@ export interface TapSuggestion {
   role: string
 }
 export interface WorkflowResponse {
+  baselines?: BaselineEntry[]
+  baseline?: BaselineImage
   preview?: ReportPreview
   exportStatus?: 'saved' | 'cancelled' | 'failed'
   runInfo?: WorkflowRunInfo
@@ -62,9 +67,10 @@ export interface WorkflowResponse {
 export type ReadCheckpoint = (id: string, context: AutomationContext) =>
   Promise<{ metadata: FrameMetadata; png: Uint8Array }>
 export interface WorkflowCheckpoint {
+  identity: string
   runId: number
   index: number
-  frames: { device: string; shot: ComparisonFrame | { status: 'missed' | 'failed' } }[]
+  frames: { device: string; platform?: PhonePlatform; shot: ComparisonFrame | { status: 'missed' | 'failed' } }[]
 }
 export interface ReportPreview {
   language: string

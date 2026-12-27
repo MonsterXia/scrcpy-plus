@@ -16,6 +16,7 @@ import { maxDevices, maxParallel, maxSteps, variableNames } from 'common/automat
 import { isAssertion } from 'common/automation/workflowVerdict'
 import type { Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
 import { CheckpointResults } from './CheckpointResults'
+import { CheckpointBaselines } from './CheckpointBaselines'
 import { actionNames } from 'common/automation/workflowLabels'
 import { WorkflowSteps } from './WorkflowSteps'
 import { WorkflowExample } from './WorkflowExample'
@@ -91,6 +92,13 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     targets: Pick<ITarget, 'key' | 'name' | 'platform'>[]
   }>()
   const keepCheckpoint = useRef(false)
+  const [showBaselines, setShowBaselines] = useState(false)
+  useEffect(() => {
+    const runId = captured?.result.runId
+    return () => {
+      if (runId !== undefined) releaseCheckpoint(runId)
+    }
+  }, [captured])
   const clearCheckpoint = () => {
     setCheckpoint(0)
     setCaptured(undefined)
@@ -223,6 +231,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         setRunInfo(result.runInfo)
         if (captureRequested.current) setImages(result.failureImages)
         if (keepCheckpoint.current && result.checkpoint) setCaptured({ result: result.checkpoint, targets: participants })
+        else if (result.checkpoint) releaseCheckpoint(result.checkpoint.runId)
       }
     } catch {
       setError('uncertain')
@@ -249,6 +258,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   }, [scope])
   useEffect(() => {
     if (!active) {
+      setShowBaselines(false)
       clearCheckpoint()
       setValues({})
       setCaptureFailures(false)
@@ -540,8 +550,14 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             ))}
           </section>
         )}
-        {captured && !editing && active && <CheckpointResults key={captured.result.runId} result={captured.result}
-          targets={captured.targets} discard={() => setCaptured(undefined)} />}
+        {active && !editing && !busy && <div className={Style.bar}>
+          {captured && <CheckpointResults key={captured.result.runId} result={captured.result}
+            targets={captured.targets} discard={() => setCaptured(undefined)} />}
+          <button type="button" data-action="flow-baselines" aria-haspopup="dialog"
+            onClick={() => setShowBaselines(true)}>{t('baselineTitle')}</button>
+        </div>}
+        {active && showBaselines && <CheckpointBaselines checkpoint={captured?.result} names={runNames}
+          close={() => { setShowBaselines(false); setCaptured(undefined) }} />}
         {report && !editing && (
           <>
             <WorkflowResults report={report} steps={steps} images={images} name={runName} runInfo={runInfo} />
@@ -562,3 +578,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     </div>
   )
 })
+
+function releaseCheckpoint(runId: number) {
+  void main.phoneWorkflow({ command: 'checkpoint-discard', runId }).catch(() => {})
+}

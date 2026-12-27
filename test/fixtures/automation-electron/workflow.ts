@@ -43,6 +43,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
     )
   })
   const runner = new DesktopWorkflow({
+    baselineDirectory: path.join(scratch, 'profile', 'data', 'checkpoint-baselines'),
     recorder: mirrorRecording,
     readCheckpoint: async (id, c) => {
       c.signal.throwIfAborted()
