@@ -66,9 +66,12 @@ export async function executeInput(action: InputAction, geometry: { width: numbe
     try { await writeInput(operation, context) }
     catch (error) {
       if (!dispatched) {
+        // A transport or target check rejected the very first write. No key
+        // or pointer is down, so other owners can still use the same queue.
         checkContext(context)
         if (error instanceof DisplayChangedBeforeInput) throw new AutomationFault('UNAVAILABLE', error.message)
         if (error instanceof AutomationFault) throw error
+        throw new AutomationFault('UNAVAILABLE', 'Input rejected before dispatch')
       }
       if (action.type === 'key') throw new UnsafeInputFault()
       throw inputFailure(error)

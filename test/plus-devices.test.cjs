@@ -85,6 +85,7 @@ function androidFixture(directory, filesystem = fs.promises, localAdb = async ()
   const clients = [], authentications = []
   const api = load('src/main/lib/devices/android.ts', {
     './media': media,
+    './androidTarget': load('src/main/lib/devices/androidTarget.ts'),
     'common/androidQuality': load('src/common/androidQuality.ts'),
     './androidShell': load('src/main/lib/devices/androidShell.ts'),
     './androidServer': { connectLocalAdb: localAdb, discoverLocalAdb: async () => [] },
@@ -165,6 +166,15 @@ test('direct USB discovery distinguishes identical models without authenticating
   assert.equal(devices[0].name, devices[1].name)
   assert.ok(f.devices.every(d => d.connects === 0))
 })
+test('a merged local ADB row cannot turn a temporary USB identity into a reusable serial', async t => {
+  const f = androidFixture(directory(t), undefined, undefined, {}, {
+    './androidServer': { discoverLocalAdb: async () => ['a', 'b'].map(serial => ({ serial, state: 'device' })) },
+  })
+  f.devices[1].raw.serialNumber = 'b'
+  const [temporary, stable] = await f.discoverAndroid()
+  assert.equal(temporary.transientIdentity, true)
+  assert.ok(!stable.transientIdentity)
+})
 test('USB devices without a serial use separate physical port identities', async t => {
   const f = androidFixture(directory(t))
   f.devices[0].serial = f.devices[1].serial = '1234x5678'
@@ -172,6 +182,246 @@ test('USB devices without a serial use separate physical port identities', async
   Object.assign(f.devices[1].raw, { bus: 'one', ports: [2] })
   const devices = await f.discoverAndroid()
   assert.notEqual(devices[0].key, devices[1].key)
+})
+
+function attachmentFixture(t, withUsb = false) {
+  const commands = [], opens = []
+  const local = { serial: 'a', transportId: 73n, state: 'device', model: 'Phone', brand: 'Brand' }
+  const state = { local: [local], user: '12' }
+  const f = androidFixture(directory(t), undefined, undefined, { console: { ...console, warn() {} } }, {
+    './androidServer': {
+      async discoverLocalAdb(_connector, readBrands) {
+        if (state.failed) throw Error('interrupted')
+        const devices = state.local
+        await state.onList?.(readBrands)
+        return devices
+      },
+      async connectLocalAdb(serial, _connector, selected) {
+        opens.push(selected)
+        if (state.openError) throw Error('lost local transport')
+        const transportId = state.openTransport ?? state.local[0]?.transportId
+        const gone = Promise.withResolvers()
+        state.disconnect = gone.resolve
+        return { serial, transport: { serial, transportId }, disconnected: gone.promise, close: async () => gone.resolve() }
+      },
+    },
+  })
+  if (withUsb) {
+    f.devices.length = 1
+    f.devices[0].raw.serialNumber = 'a'
+  } else f.devices.length = 0
+  const apps = load('src/main/lib/devices/androidApps.ts', {
+    './android': f, './androidAppMetadata': {},
+    './androidShell': { async readAndroidShell(_adb, command) {
+      commands.push(command)
+      if (command.startsWith('am get-current-user')) {
+        const user = state.user
+        await state.afterUser?.()
+        return user + '\nSCRCPY_EXIT:0\n'
+      }
+      return 'Starting: Intent\nSCRCPY_EXIT:0\n'
+    } },
+  })
+  const scan = async () => (await f.discoverAndroid())[0]
+  const start = target => apps.androidStartBundle(target, 'org.example', 'org.example/.Main', undefined, '12')
+  return { ...f, local, state, scan, start, commands, opens }
+}
+
+test('Android attachments survive ordinary lease release but not a same-serial replacement or an observation gap', async t => {
+  const f = attachmentFixture(t)
+  const original = await f.scan()
+  const first = original.androidAttachment
+  assert.ok(Number.isSafeInteger(first) && first > 0)
+  assert.doesNotMatch(JSON.stringify(original), /transportId|raw/)
+  const lease = await f.acquireAndroidAdb(original)
+  await lease.release()
+  assert.equal((await f.scan()).androidAttachment, first)
+  await f.start(original)
+  assert.deepEqual(f.opens, [73n, 73n])
+  assert.equal(f.commands.filter(command => command.startsWith('am start')).length, 1)
+  assert.equal((await f.scan()).androidAttachment, first)
+  f.state.local = []
+  assert.equal(await f.scan(), undefined)
+  f.state.local = [{ ...f.local, transportId: 89n }]
+  const replacement = await f.scan()
+  assert.notEqual(replacement.androidAttachment, first)
+  assert.equal(original.androidAttachment, first)
+  await assert.rejects(f.start(original), f.AndroidConnectionChanged)
+  assert.deepEqual(f.opens, [73n, 73n])
+  await f.start(replacement)
+  assert.equal(f.opens.at(-1), 89n)
+  assert.equal(f.commands.filter(command => command.startsWith('am start')).length, 2)
+})
+
+test('Android attachment continuity ends on a changed transport, duplicate, outage or real disconnect', async t => {
+  for (const change of ['transport', 'missing', 'offline', 'duplicate', 'interrupted', 'disconnect']) {
+    const f = attachmentFixture(t)
+    const target = await f.scan()
+    if (change === 'transport') f.state.local = [{ ...f.local, transportId: 89n }]
+    if (change === 'missing') f.state.local = []
+    if (change === 'offline') f.state.local = [{ ...f.local, state: 'offline' }]
+    if (change === 'duplicate') f.state.local = [f.local, { ...f.local, transportId: 89n }]
+    if (change === 'interrupted') f.state.failed = true
+    if (change === 'disconnect') {
+      const lease = await f.acquireAndroidAdb(target)
+      f.state.disconnect()
+      await new Promise(setImmediate)
+      await lease.release()
+    } else {
+      const during = await f.scan()
+      if (change === 'transport') assert.notEqual(during.androidAttachment, target.androidAttachment)
+      else assert.equal(during?.androidAttachment, undefined, change)
+    }
+    f.state.failed = false
+    f.state.local = [f.local]
+    const current = await f.scan()
+    assert.ok(Number.isSafeInteger(current.androidAttachment), change)
+    assert.notEqual(current.androidAttachment, target.androidAttachment, change)
+    await assert.rejects(f.start(target), f.AndroidConnectionChanged)
+    assert.deepEqual(f.commands, [])
+  }
+})
+
+test('Android attachment guard checks the actual ADB transport and never falls back to USB', async t => {
+  for (const mode of ['mismatch', 'failed', 'borrowed', 'borrowed-fallback']) {
+    const f = attachmentFixture(t, true)
+    const target = await f.scan()
+    assert.ok(target.androidAttachment)
+    if (mode === 'failed' || mode === 'borrowed-fallback') f.state.openError = true
+    else f.state.openTransport = 89n
+    const borrowed = mode.startsWith('borrowed') ? await f.acquireAndroidAdb(target.key) : undefined
+    try {
+      await assert.rejects(f.start(target), f.AndroidConnectionChanged)
+      assert.deepEqual(f.commands, [])
+      assert.equal(f.devices[0].connects, mode === 'borrowed-fallback' ? 1 : 0)
+      assert.deepEqual(f.opens, [borrowed ? undefined : 73n])
+      assert.notEqual((await f.scan()).androidAttachment, target.androidAttachment)
+      if (borrowed) assert.equal(borrowed.current(), true)
+    } finally { await borrowed?.release() }
+  }
+})
+
+test('a late read of a previous Android attachment cannot displace the fresh selection', async t => {
+  const f = attachmentFixture(t)
+  const stale = await f.scan()
+  const started = Promise.withResolvers(), resume = Promise.withResolvers()
+  f.state.onList = async () => {
+    f.state.onList = undefined
+    started.resolve()
+    await resume.promise
+  }
+  const pending = f.scan()
+  await started.promise
+  f.state.local = [{ ...f.local, transportId: 89n }]
+  const current = await f.scan()
+  assert.notEqual(current.androidAttachment, stale.androidAttachment)
+  resume.resolve()
+  const late = await pending
+  assert.notEqual(late?.androidAttachment, current.androidAttachment)
+  assert.equal((await f.scan()).androidAttachment, current.androidAttachment)
+  await f.start(current)
+  assert.deepEqual(f.opens, [89n])
+})
+
+test('an Android mirror may reopen on the same attachment after close but not after disconnect', async t => {
+  const f = attachmentFixture(t)
+  const original = await f.scan()
+  const first = new f.AndroidMirror(original)
+  await first.start(() => {}, () => {})
+  await first.close()
+  const changedQuality = new f.AndroidMirror(original, 'default')
+  await changedQuality.start(() => {}, () => {})
+  f.state.disconnect()
+  await new Promise(setImmediate)
+  await changedQuality.close()
+  const old = new f.AndroidMirror(original)
+  await assert.rejects(old.start(() => {}, () => {}), f.AndroidConnectionChanged)
+  const fresh = new f.AndroidMirror(await f.scan())
+  await fresh.start(() => {}, () => {})
+  await fresh.close()
+  assert.deepEqual(f.opens, [73n, 73n, 73n])
+})
+
+test('an interrupted scan blocks automated mirror input but preserves touch cleanup and manual control', async t => {
+  const f = attachmentFixture(t)
+  const original = await f.scan()
+  const mirror = new f.AndroidMirror(original)
+  const painted = await startPainted(mirror)
+  const signal = new AbortController().signal
+  const event = action => ({ type: 'touch', action, x: .5, y: .5 })
+  await mirror.input(event('down'), painted, signal, () => {})
+  f.state.failed = true
+  await f.scan()
+  const text = { type: 'text', text: 'manual' }
+  await assert.rejects(mirror.input(event('move'), painted, signal), f.AndroidConnectionChanged)
+  await mirror.input(event('up'), undefined, signal)
+  await assert.rejects(mirror.input(text, painted, signal, assert.fail), f.AndroidConnectionChanged)
+  await mirror.input(text, painted, undefined, () => {})
+  assert.deepEqual(f.clients[0].calls.map(call => call.content ?? call.action), [0, 1, 'manual'])
+  await mirror.close()
+  f.state.failed = false
+  const fresh = await f.scan()
+  assert.notEqual(fresh.androidAttachment, original.androidAttachment)
+  const resumed = new f.AndroidMirror(fresh)
+  const next = await startPainted(resumed)
+  await resumed.input({ type: 'text', text: 'resumed' }, next, signal, () => {})
+  assert.equal(f.clients[1].calls[0].content, 'resumed')
+  await resumed.close()
+})
+
+test('an attachment or active user change while checking the app user stops the launch', async t => {
+  for (const mode of ['transport', 'rescan', 'final-read', 'user']) {
+    const f = attachmentFixture(t)
+    const target = await f.scan()
+    let reads = 0
+    f.state.afterUser = async () => {
+      if (mode === 'final-read' && ++reads < 2) return
+      if (mode === 'user') f.state.user = '20'
+      else f.state.local = [{ ...f.local, transportId: 89n }]
+      if (mode === 'rescan' || mode === 'final-read') await f.scan()
+    }
+    await assert.rejects(f.start(target), mode === 'user' ? /user changed/ : f.AndroidConnectionChanged)
+    assert.ok(f.commands.some(command => command.startsWith('am get-current-user')))
+    assert.ok(!f.commands.some(command => command.startsWith('am start')))
+  }
+})
+
+test('the same server transport cannot hide a changed or duplicate WebUSB peer', async t => {
+  const f = attachmentFixture(t, true)
+  const original = await f.scan()
+  f.devices[0].raw = { ...f.devices[0].raw }
+  await assert.rejects(f.start(original), f.AndroidConnectionChanged)
+  const current = await f.scan()
+  assert.notEqual(current.androidAttachment, original.androidAttachment)
+  f.devices.push({ ...f.devices[0], raw: { ...f.devices[0].raw } })
+  await assert.rejects(f.start(current), f.AndroidConnectionChanged)
+  assert.equal((await f.scan()).androidAttachment, undefined)
+  assert.deepEqual(f.commands, [])
+})
+
+test('WebUSB attachment follows the raw device and a selected mirror cannot start on its replacement', async t => {
+  const f = attachmentFixture(t, true)
+  f.state.local = []
+  const original = await f.scan()
+  const first = original.androidAttachment
+  assert.ok(Number.isSafeInteger(first))
+  const replacementRaw = { ...f.devices[0].raw }
+  f.devices[0] = { ...f.devices[0] }
+  assert.equal((await f.scan()).androidAttachment, first)
+  const lease = await f.acquireAndroidAdb(original)
+  await lease.release()
+  assert.equal((await f.scan()).androidAttachment, first)
+  f.devices[0].raw = replacementRaw
+  const mirror = new f.AndroidMirror(original)
+  await assert.rejects(mirror.start(() => {}, () => {}), f.AndroidConnectionChanged)
+  assert.equal(f.devices[0].connects, 1)
+  const next = await f.scan()
+  assert.notEqual(next.androidAttachment, first)
+  const replacement = new f.AndroidMirror(next)
+  await replacement.start(() => {}, () => {})
+  await replacement.close()
+  assert.equal(f.devices[0].connects, 2)
+  assert.deepEqual(f.opens, [])
 })
 test('device playback uses one isolated raw audio socket and parses fragmented Tango packets', async t => {
   const { Adb } = await import('@yume-chan/adb')
@@ -419,7 +669,8 @@ for (const delayNotification of [false, true]) test(`unplugged Android mirror re
   links[0].input.error(detached)
   try { await mirror.close() } finally { notification.resolve() }
   assert.equal(f.devices[0].closes, 1)
-  const replacement = new f.AndroidMirror(target)
+  const [reconnected] = await f.discoverAndroid()
+  const replacement = new f.AndroidMirror(reconnected)
   await replacement.start(() => {}, () => {})
   await replacement.close()
   assert.equal(links.length, 2)
@@ -548,19 +799,22 @@ test('Android rejects a stale painted epoch even when dimensions are unchanged',
 })
 // Drive the actual video pump, window gate, frame IPC and both input queues.
 // Only the phone, Electron window and the canvas pixels are simulated.
-async function androidPresentation(t, startPainted = true) {
+async function androidPresentation(t, startPainted = true, device = androidFixture(directory(t))) {
   const loadAutomation = require('./helpers/load-automation.cjs')
-  const shared = { '../lib/devices/media': media }
+  // Keep the real typed target and pre-dispatch errors across the test bundles.
+  const protocol = loadAutomation('src/common/automation/protocol.ts')
+  const shared = { '../lib/devices/media': media, '../../common/automation/protocol': protocol }
   const { AutomationController } = loadAutomation('src/main/automation/controller.ts', shared)
   const { AutomationFrameSource } = loadAutomation('src/renderer/lib/AutomationFrameSource.ts')
   const { executeInput } = loadAutomation('src/main/automation/input.ts', shared)
-  const { androidInput } = loadAutomation('src/main/automation/adapters/android.ts')
-  const device = androidFixture(directory(t))
+  const { androidInput } = loadAutomation('src/main/automation/adapters/android.ts', {
+    '../../lib/devices/androidTarget': device.android, '../../../common/automation/protocol': protocol,
+  })
   let stream
   device.devices[0].video = new ReadableStream({ start(c) { stream = c } })
   const f = require('./helpers/native-mirror-window.cjs')({}, Date, undefined, device.android)
   t.after(async () => { stream.close(); await f.nativeMirrors.dispose() })
-  const target = { key: 'android:a', connectionId: 'a', platform: 'android', name: 'Phone' }
+  const target = device.scan ? await device.scan() : { key: 'android:a', connectionId: 'a', platform: 'android', name: 'Phone' }
   const ctx = () => ({ clientId: 'test', deadline: Date.now() + 2000, signal: new AbortController().signal })
   const controller = new AutomationController({
     instanceId: 'test', ipc: { handle: (name, fn) => f.handlers.set(name, fn) },
@@ -619,6 +873,49 @@ async function androidPresentation(t, startPainted = true) {
     manual: (display, action = 'down') => f.invoke('nativeMirrorInput', win, { type: 'touch', action, x: .1, y: .5, display }),
   }
 }
+
+test('a revoked Android attachment rejects queued automation but preserves manual control on its live painted channel', async t => {
+  const device = attachmentFixture(t, true)
+  const f = await androidPresentation(t, true, device)
+  const { frame } = await f.capture()
+  const blocked = Promise.withResolvers()
+  f.mirror.inputTail = blocked.promise
+  const pending = f.input(frame, { type: 'key', key: 'home' })
+  await new Promise(setImmediate)
+  assert.equal(f.mirror.pendingInput, 1)
+  device.state.failed = true
+  await device.scan()
+  blocked.resolve()
+  const lost = { code: 'NOT_FOUND', outcome: 'not-started', retryable: false }
+  await assert.rejects(pending, lost)
+  await assert.rejects(f.input(frame), lost)
+  assert.deepEqual(f.client.calls, [])
+  await f.manual(f.display)
+  await f.configure(1)
+  await f.manual(f.display, 'up')
+  await assert.rejects(f.manual(f.display), /painted frame/)
+  const fresh = await f.paint(await f.keyframe())
+  await f.manual(fresh)
+  await f.manual(fresh, 'up')
+  await assert.rejects(f.input((await f.capture()).frame), lost)
+  assert.deepEqual(f.client.calls.map(c => c.action), [0, 1, 0, 1])
+})
+
+test('an Android disconnect retires queued manual input even if the painted geometry still matches', async t => {
+  const device = attachmentFixture(t, true)
+  const f = await androidPresentation(t, true, device)
+  const blocked = Promise.withResolvers()
+  f.mirror.inputTail = blocked.promise
+  const pending = f.manual(f.display)
+  await new Promise(setImmediate)
+  assert.equal(f.mirror.pendingInput, 1)
+  device.state.disconnect()
+  await new Promise(setImmediate)
+  blocked.resolve()
+  await assert.rejects(pending, /geometry changed|painted frame/)
+  await assert.rejects(f.manual(f.display), /painted frame/)
+  assert.deepEqual(f.client.calls, [])
+})
 
 test('a late Android first draw cannot make the automation session ready after a configuration change', async t => {
   const f = await androidPresentation(t, false)
@@ -1153,7 +1450,10 @@ test('desktop drop through Android IPC never installs the next APK for a replace
     '../../window/nativeMirror': {}, './androidPerformance': {},
   }).initAndroidTools(sender)
   const invoke = name => (...args) => handlers['android:' + name]({ sender, senderFrame: sender.mainFrame }, ...args)
-  const main = { getAndroidInstallUser: invoke('getInstallUser'), installBundle: invoke('installBundle') }
+  const main = {
+    beginAndroidInstall: invoke('beginInstall'), endAndroidInstall: invoke('endInstall'),
+    installBundle: invoke('installBundle'),
+  }
   const util = load('src/renderer/lib/util.ts', {
     'common/util': { t: key => key }, 'share/renderer/lib/util': { notify: key => notices.push(key) },
   }, { main, preload: { getPathForFile: file => file.path } })

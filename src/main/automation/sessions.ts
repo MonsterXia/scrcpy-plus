@@ -1,4 +1,5 @@
 import { isWorkflowClient } from './phoneClients'
+import { bindWorkflowTarget } from '../../common/automation/workflowRetry'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { ITarget } from '../../common/types'
@@ -13,7 +14,13 @@ export interface SessionControls {
   show(): void
   cleanupState?(state: 'stopping' | 'error'): void
 }
-interface Lease { exclusive?: boolean; leaseId: string; clientId: string; input: AbortController }
+interface Lease {
+  exclusive?: boolean
+  leaseId: string
+  clientId: string
+  input: AbortController
+  target?: ReturnType<typeof bindWorkflowTarget>
+}
 // Cleanup outlives both a caller's deadline and a rejected backend close.
 // Its lease IDs identify who can retry release, never who can use the mirror.
 interface Cleanup { pending?: Promise<void>; waiter?: Promise<void> }
@@ -60,6 +67,7 @@ export class AutomationSessions {
     const entry = this.entry(id)
     if (!entry.cleanup) return [...entry.leases.values()].find(lease => isWorkflowClient(lease.clientId))
   }
+  workflowTarget(device: string) { return this.workflow(device)?.target }
   assertInputOwner(device: string, clientId: string) {
     const owner = this.workflow(device)
     if (owner && owner.clientId !== clientId)
@@ -189,6 +197,7 @@ export class AutomationSessions {
     lease?.input.signal.throwIfAborted()
     if (!lease) {
       lease = { leaseId: randomUUID(), clientId: context.clientId, input: new AbortController() }
+      if (isWorkflowClient(context.clientId)) lease.target = bindWorkflowTarget([target], target.key)
       entry.leases.set(context.clientId, lease)
     }
     return { ...entry.info, leaseId: lease.leaseId, created }

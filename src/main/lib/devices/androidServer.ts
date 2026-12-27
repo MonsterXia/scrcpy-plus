@@ -108,15 +108,23 @@ export async function discoverLocalAdb(connector = new LocalAdbConnector(), read
   } finally { clearTimeout(brandTimer); clearTimeout(timer); connector.close() }
 }
 
-export async function connectLocalAdb(serial: string, connector = new LocalAdbConnector()) {
+export async function connectLocalAdb(serial: string, connector = new LocalAdbConnector(), expectedTransportId?: bigint) {
   if (!/^[a-zA-Z0-9_.-]{1,128}$/.test(serial)) { connector.close(); throw new Error('Invalid local ADB USB serial') }
   const client = new AdbServerClient(connector)
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([(async () => {
-      const matches = (await client.getDevices()).filter(device => device.serial === serial)
-      if (matches.length !== 1 || matches[0].state !== 'device') throw new Error('Selected USB device is unavailable in local ADB')
-      const adb = await client.createAdb({ transportId: matches[0].transportId })
+      const devices = await client.getDevices(['device', 'unauthorized', 'offline'])
+      const matches = devices.filter(device => device.serial === serial)
+      if (matches.length !== 1 || matches[0].state !== 'device')
+        throw new Error('Selected USB device is unavailable in local ADB')
+      const { transportId } = matches[0]
+      // Never retarget an earlier selection by serial, even when the outer
+      // discovery found the same model and a single authorized device.
+      if ((expectedTransportId !== undefined && transportId !== expectedTransportId) ||
+          devices.filter(device => device.transportId === transportId).length !== 1)
+        throw new Error('Local ADB transport changed')
+      const adb = await client.createAdb({ transportId })
       if (adb.serial !== serial) { await adb.close(); throw new Error('Local ADB device identity changed') }
       const close = adb.close.bind(adb)
       adb.close = async () => { connector.close(); await close() }

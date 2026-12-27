@@ -89,6 +89,32 @@ test('Android app operations pin the user from preflight through the actual pack
     { code: 'INVALID_ARGUMENT' })
 })
 
+test('Android app launch passes the selected attachment to ADB and checks the workflow before writing', async () => {
+  const targets = load('src/main/lib/devices/androidTarget.ts')
+  const selected = { ...target, androidAttachment: 73 }
+  const writes = []
+  let connected = true
+  const tools = androidHandlers({
+    '../../lib/devices/androidTarget': targets,
+    '../../lib/devices/androidApps': {
+      packageArgument: value => value, isActivity: () => true, AndroidCacheUnsupportedError: class extends Error {},
+      async androidStartBundle(device, app, _activity, beforeWrite, user) {
+        assert.deepEqual(device, { key: selected.key, androidAttachment: 73 })
+        if (!connected) throw new targets.AndroidConnectionChanged()
+        beforeWrite()
+        writes.push([app, user])
+      },
+    },
+  })
+  const app = { bundle: 'org.example', ability: 'org.example/.Main', androidUserId: 11 }
+  const launch = checkWorkflowTarget => tools['apps.start'](app, { ...context(), checkWorkflowTarget }, selected)
+  await launch(() => {})
+  await assert.rejects(launch(() => { throw Error('late conflict') }), /late conflict/)
+  connected = false
+  await assert.rejects(launch(() => {}), { code: 'NOT_FOUND', outcome: 'not-started' })
+  assert.deepEqual(writes, [['org.example', '11']])
+})
+
 test('Android app writes recheck cancellation immediately before device dispatch', async () => {
   let unblock, ready, writes = 0
   const started = new Promise(resolve => { ready = resolve })

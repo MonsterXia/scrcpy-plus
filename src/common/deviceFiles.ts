@@ -39,7 +39,7 @@ export type DeviceFileError =
   | 'downloadRecovery' | 'downloadSaveUnsupported' | 'cleanupFailed'
 
 export type DeviceFileResult =
-  | { status: 'listed'; entries: DeviceFileEntry[] }
+  | { status: 'listed'; entries: DeviceFileEntry[]; connectionGeneration?: number }
   | { status: 'done' | 'cancelled' }
   | { status: 'error'; error: DeviceFileError; recoveryPath?: string }
   | { status: 'batch'; batch: DeviceFileBatch }

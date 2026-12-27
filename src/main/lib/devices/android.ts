@@ -18,6 +18,8 @@ import { DisplayChangedBeforeInput, H264Stream, type NativeFrame } from './media
 import { readAndroidOverview } from './androidOverview'
 import { closeAndroidChannel, readAndroidShellOutput, waitForAndroidOperation } from './androidShell'
 import { connectLocalAdb, discoverLocalAdb } from './androidServer'
+import { AndroidConnectionChanged, androidAttachmentTarget, type AndroidTarget } from './androidTarget'
+export { AndroidConnectionChanged, type AndroidTarget } from './androidTarget'
 
 export class FileAdbCredentials implements AdbCredentialStore {
   constructor(private file: string) {}
@@ -136,6 +138,52 @@ async function usbDevices() {
 let usbKeys = new Set<string>()
 let localKeys = new Set<string>()
 
+// Only the opaque number leaves the main process. A new Adb instance or
+// Tango wrapper can refer to the same continuous USB attachment.
+interface AndroidAttachment {
+  id: number
+  raw?: USBDevice
+  transportId?: bigint
+}
+let nextAttachment = 0
+let latestDiscovery = 0
+const attachments = new Map<string, AndroidAttachment>()
+
+function revokeAttachment(key: string, observed?: AndroidAttachment) {
+  if (observed && attachments.get(key) === observed) attachments.delete(key)
+}
+
+async function androidSources(readBrands: boolean) {
+  const observed = new Map(attachments)
+  const [usb, local] = await Promise.allSettled([usbDevices(), discoverLocalAdb(undefined, readBrands)])
+  const direct = usb.status === 'fulfilled' ? usb.value : []
+  const shared = local.status === 'fulfilled' ? local.value : []
+  const byUsb = Map.groupBy(direct, usbIdentity)
+  const byAdb = Map.groupBy(shared, device => device.serial)
+  const byTransport = Map.groupBy(shared, device => device.transportId)
+  const incomplete = usb.status === 'rejected' ||
+    (local.status === 'rejected' && (local.reason as NodeJS.ErrnoException)?.code !== 'ECONNREFUSED')
+  const evidence = (serial: string) => {
+    const native = byUsb.get(serial)
+    const server = byAdb.get(serial)
+    if (incomplete || (native && native.length > 1) || (server && server.length > 1)) return
+    const raw = native?.[0].raw
+    const device = server?.[0]
+    if (device?.state !== 'device') return raw ? { raw, transportId: undefined } : undefined
+    const { transportId } = device
+    if (typeof transportId !== 'bigint' || transportId <= 0n || byTransport.get(transportId)?.length !== 1) return
+    return { raw, transportId }
+  }
+  // An observation can revoke old selections, but only full discovery may
+  // issue a new attachment. No identity is inferred from a later reappearance.
+  for (const [key, previous] of observed) {
+    const current = evidence(key.slice(8))
+    if (!current || current.raw !== previous.raw || current.transportId !== previous.transportId)
+      revokeAttachment(key, previous)
+  }
+  return { usb, local, direct, shared, byUsb, byAdb, evidence }
+}
+
 type Failure = 'busy' | 'denied' | 'timeout' | 'unknown' | 'noServer'
 
 // Only an actual open/claim error is evidence about a USB interface. Retaining
@@ -153,15 +201,11 @@ function failure(error: unknown, local = false): Failure {
 
 export async function diagnoseAndroid(): Promise<DiagnosticStep[]> {
   // Skip the ordinary brand reads and never take an ADB lease or reconcile sessions.
-  const [usb, local] = await Promise.allSettled([usbDevices(), discoverLocalAdb(undefined, false)])
-  const direct = usb.status === 'fulfilled' ? usb.value : []
-  const shared = local.status === 'fulfilled' ? local.value : []
+  const { usb, local, direct, shared, byUsb, byAdb } = await androidSources(false)
   const steps: DiagnosticStep[] = [
     { stage: 'usb', result: usb.status === 'fulfilled' ? 'listed' : failure(usb.reason), count: direct.length },
     { stage: 'adb', result: local.status === 'fulfilled' ? 'listed' : failure(local.reason, true), count: shared.length },
   ]
-  const byUsb = Map.groupBy(direct, usbIdentity)
-  const byAdb = Map.groupBy(shared, device => device.serial)
   for (const id of new Set([...byUsb.keys(), ...byAdb.keys()])) {
     const native = byUsb.get(id) || []
     const server = byAdb.get(id) || []
@@ -187,45 +231,41 @@ export async function diagnoseAndroid(): Promise<DiagnosticStep[]> {
 }
 
 export async function discoverAndroid() {
-  const [usb, local] = await Promise.allSettled([usbDevices(), discoverLocalAdb()])
+  const scan = ++latestDiscovery
+  const { usb, local, byUsb: usbByIdentity, byAdb, evidence } = await androidSources(true)
+  if (scan !== latestDiscovery) return { targets: [], partial: true, canConfirmAbsence: () => false }
   if (local.status === 'rejected' && (local.reason as NodeJS.ErrnoException)?.code !== 'ECONNREFUSED') {
     console.warn('Local ADB discovery failed', local.reason)
   }
-  const bySerial = new Map<string, Awaited<ReturnType<typeof discoverLocalAdb>>[number]>()
-  const ambiguous = new Set<string>()
-  for (const device of local.status === 'fulfilled' ? local.value : []) {
-    if (bySerial.has(device.serial)) ambiguous.add(device.serial)
-    else bySerial.set(device.serial, device)
-  }
-  const shared = Array.from(bySerial.values())
-  const native = usb.status === 'fulfilled' ? usb.value : []
-  const usbByIdentity = Map.groupBy(native, usbIdentity)
-  if (usb.status === 'fulfilled') usbKeys = new Set(native.map(item => 'android:' + usbIdentity(item)))
-  if (local.status === 'fulfilled') localKeys = new Set(shared.map(item => 'android:' + item.serial))
+  if (usb.status === 'fulfilled') usbKeys = new Set(Array.from(usbByIdentity.keys(), id => 'android:' + id))
+  if (local.status === 'fulfilled') localKeys = new Set(Array.from(byAdb.keys(), id => 'android:' + id))
   const usbFailed = usb.status === 'rejected'
   // A local server is optional until it has reported devices.
   const localFailed = local.status === 'rejected' &&
     (localKeys.size > 0 || (local.reason as NodeJS.ErrnoException)?.code !== 'ECONNREFUSED')
   const unconfirmed = new Set([...(usbFailed ? usbKeys : []), ...(localFailed ? localKeys : [])])
-  const targets: ITarget[] = shared.map(device => {
+  const targets: ITarget[] = Array.from(byAdb.values(), devices => {
+    const device = devices[0]
+    const duplicate = devices.length > 1
     const matches = usbByIdentity.get(device.serial)
-    const peer = matches?.length === 1 && !ambiguous.has(device.serial) ? matches[0] : undefined
+    const peer = matches?.length === 1 && !duplicate ? matches[0] : undefined
     return {
       key: `android:${device.serial}`, connectionId: device.serial,
-      ambiguousIdentity: ambiguous.has(device.serial) || (matches?.length || 0) > 1,
+      ambiguousIdentity: duplicate || (matches?.length || 0) > 1,
+      transientIdentity: !!peer && !peer.raw.serialNumber,
       name: device.model || peer?.name || device.serial, model: device.model,
       brand: device.brand || peer?.raw.manufacturerName || undefined,
       platform: 'android', transport: 'usb',
       // An external server can report offline because our direct transport owns USB.
       state: connections.get(`android:${device.serial}`)?.connected ? 'ready'
-        : ambiguous.has(device.serial) ? 'unavailable'
+        : duplicate ? 'unavailable'
           : device.state === 'device' || matches ? 'ready' : device.state,
       ohosVersion: '', sdkVersion: '',
     }
   })
   for (const peers of usbByIdentity.values()) {
     const device = peers[0]
-    if (bySerial.has(device.serial)) continue
+    if (byAdb.has(device.serial)) continue
     const duplicate = peers.length !== 1
     targets.push({
       key: `android:${usbIdentity(device)}`, connectionId: usbIdentity(device), name: device.name || device.serial,
@@ -233,6 +273,13 @@ export async function discoverAndroid() {
       platform: 'android', transport: 'usb', state: duplicate ? 'unavailable' : 'ready',
       ambiguousIdentity: duplicate, transientIdentity: !device.raw.serialNumber, ohosVersion: '', sdkVersion: '',
     })
+  }
+  for (const target of targets) {
+    const source = evidence(target.key.slice(8))
+    if (!source || target.state !== 'ready' || target.ambiguousIdentity) continue
+    const current = attachments.get(target.key) ?? { ...source, id: ++nextAttachment }
+    attachments.set(target.key, current)
+    target.androidAttachment = current.id
   }
   return {
     targets,
@@ -256,10 +303,22 @@ async function deadline<T>(promise: Promise<T>, cancel: () => void, milliseconds
 const connections = new Map<string, AndroidConnection>()
 const overviewReads = new Map<string, Promise<Awaited<ReturnType<typeof readAndroidOverview>>>>()
 
-export async function acquireAndroidAdb(key: string, signal?: AbortSignal) {
+let nextConnection = 0
+
+export async function acquireAndroidAdb(target: AndroidTarget, signal?: AbortSignal) {
   signal?.throwIfAborted()
+  const key = typeof target === 'string' ? target : target?.key
   if (typeof key !== 'string' || !key.startsWith('android:') || key.length <= 8) throw Error('Invalid Android device')
   let connection = connections.get(key)
+  let attachment: AndroidAttachment | undefined
+  if (typeof target !== 'string') {
+    if ('androidAttachment' in target) {
+      attachment = attachments.get(key)
+      if (!attachment || attachment.id !== target.androidAttachment) throw new AndroidConnectionChanged()
+    } else if (!connection?.connected || connection.generation !== target.connectionGeneration) {
+      throw new AndroidConnectionChanged()
+    }
+  }
   while (connection?.closed) {
     const timeout = AbortSignal.timeout(30000)
     const wait = signal ? AbortSignal.any([signal, timeout]) : timeout
@@ -268,8 +327,9 @@ export async function acquireAndroidAdb(key: string, signal?: AbortSignal) {
     signal?.throwIfAborted()
     connection = connections.get(key)
   }
+  if (attachment && attachments.get(key) !== attachment) throw new AndroidConnectionChanged()
   if (!connection) {
-    connection = new AndroidConnection(key)
+    connection = new AndroidConnection(key, attachment)
     connections.set(key, connection)
   }
   const owner = connection
@@ -281,20 +341,40 @@ export async function acquireAndroidAdb(key: string, signal?: AbortSignal) {
   }
   try {
     const adb = signal ? await waitForAndroidOperation(signal, () => owner.connect()) : await owner.connect()
-    return { adb, release, current: () => !released && owner.connected && connections.get(key) === owner,
+    // Losing discovery evidence revokes an automated selection. It does not
+    // move a user's live mirror to another transport or invalidate its pixels.
+    const live = () => !released && owner.connected && connections.get(key) === owner &&
+      (!attachment || owner.matchesAttachment(attachment))
+    const current = () => live() && (!attachment || attachments.get(key) === attachment)
+    const assertCurrent = () => { if (!current()) throw new AndroidConnectionChanged() }
+    const verifyAttachment = attachment && (async () => {
+      assertCurrent()
+      // Include all sources, so a newly duplicated serial cannot authorize a
+      // write merely because the original ADB transport is still connected.
+      await androidSources(false)
+      assertCurrent()
+    })
+    if (typeof target !== 'string') assertCurrent()
+    if (verifyAttachment) {
+      if (signal) await waitForAndroidOperation(signal, verifyAttachment)
+      else await verifyAttachment()
+    }
+    return { adb, release, live, current, assertCurrent, verifyAttachment, generation: owner.generation,
+      installUser: (signal: AbortSignal) => apkUser(adb, signal),
       installApk: (filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string) =>
-      owner.installApk(filePath, beforeInstall, signal, expectedUser) }
+        owner.installApk(filePath, beforeInstall, signal, expectedUser) }
   } catch (error) {
+    if (error instanceof AndroidConnectionChanged) revokeAttachment(key, attachment)
     await release()
     throw error
   }
 }
 
 export async function withAndroidAdb<T>(
-  key: string, operation: (adb: Adb) => Promise<T>, signal?: AbortSignal, onCleanupError?: (error: unknown) => void,
+  target: AndroidTarget, operation: (adb: Adb, lease: AndroidLease) => Promise<T>, signal?: AbortSignal, onCleanupError?: (error: unknown) => void,
 ) {
-  const lease = await acquireAndroidAdb(key, signal)
-  try { signal?.throwIfAborted(); return await operation(lease.adb) }
+  const lease = await acquireAndroidAdb(target, signal)
+  try { signal?.throwIfAborted(); return await operation(lease.adb, lease) }
   finally {
     // close() retains the connection for retirement before the next lease.
     // File operations must report their own outcome even if that close fails.
@@ -302,8 +382,8 @@ export async function withAndroidAdb<T>(
   }
 }
 
-export async function installAndroidApk(key: string, filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string) {
-  const lease = await acquireAndroidAdb(key, signal)
+export async function installAndroidApk(target: AndroidTarget, filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string) {
+  const lease = await acquireAndroidAdb(target, signal)
   try { await lease.installApk(filePath, beforeInstall, signal, expectedUser) }
   finally {
     // A failed close is retried before the next lease. It must not mask a
@@ -324,11 +404,6 @@ const MAX_INSTALL_DURATION_MS = 600000
 const APK_CLEANUP_TIMEOUT_MS = 5000
 
 export class AndroidUserChanged extends Error {}
-
-export function getAndroidInstallUser(key: string) {
-  const signal = AbortSignal.timeout(30000)
-  return withAndroidAdb(key, adb => apkUser(adb, signal), signal)
-}
 
 async function apkUser(adb: Adb, signal: AbortSignal, expected?: string) {
   const user = (await readAndroidShellOutput(adb, 'am get-current-user', 4096, 15000, signal)).toString('utf8').trim()
@@ -360,6 +435,7 @@ async function pushApk(adb: Adb, file: FileHandle, remote: string, signal: Abort
 }
 
 class AndroidConnection {
+  readonly generation = ++nextConnection
   private device?: AdbDaemonWebUsbDevice
   private adb?: Adb
   private transportDisconnected = false
@@ -368,12 +444,22 @@ class AndroidConnection {
   private drained?: Promise<void>
   private closing?: Promise<void>
   private installTail = Promise.resolve()
+  private readonly originalAttachment?: AndroidAttachment
   users = 0
   owns(raw: USBDevice) { return this.device?.raw === raw }
+  matchesAttachment(attachment: AndroidAttachment) {
+    if (this.originalAttachment !== attachment) return false
+    if (this.device) return attachment.transportId === undefined && this.device.raw === attachment.raw
+    const transport = this.adb?.transport
+    return !!transport && 'transportId' in transport && attachment.transportId !== undefined &&
+      transport.transportId === attachment.transportId
+  }
   get connected() { return !!this.adb && !this.closed }
   get source() { return this.device ? 'usb' : this.adb ? 'local' : undefined }
   closed = false
-  constructor(private key: string) {}
+  constructor(private key: string, private selected?: AndroidAttachment) {
+    this.originalAttachment = attachments.get(key)
+  }
   private check() { if (this.closed) throw new Error('Android connection closed') }
   connect(): Promise<Adb> {
     this.check()
@@ -383,17 +469,24 @@ class AndroidConnection {
       // Use a stable serial identity regardless of who owns the USB transport.
       // Probe the existing server before opening or claiming any native handle.
       const serial = this.key.slice(8)
-      if (/^[a-zA-Z0-9_.-]{1,128}$/.test(serial)) {
-        try { this.adb = await connectLocalAdb(serial) }
-        catch { this.check() }
+      if ((!this.selected || this.selected.transportId !== undefined) && /^[a-zA-Z0-9_.-]{1,128}$/.test(serial)) {
+        try { this.adb = await connectLocalAdb(serial, undefined, this.selected?.transportId) }
+        catch {
+          this.check()
+          // A stale local selection must not fall back to a different USB peer.
+          if (this.selected) throw new AndroidConnectionChanged()
+        }
         if (this.adb) {
           if (this.closed) { await this.adb.close(); this.check() }
           return this.adb
         }
       }
+      if (this.selected?.transportId !== undefined) throw new AndroidConnectionChanged()
       const devices = await usbDevices()
       this.check()
       const matching = devices.filter(device => usbIdentity(device) === serial)
+      if (this.selected && (matching.length !== 1 || matching[0].raw !== this.selected.raw ||
+          attachments.get(this.key) !== this.selected)) throw new AndroidConnectionChanged()
       if (matching.length !== 1) throw new Error('Android device disconnected or ambiguous')
       this.device = matching[0]
       configureAndroidUsb(this.device.raw)
@@ -424,6 +517,9 @@ class AndroidConnection {
 
     })().then(adb => {
       const disconnected = () => {
+        // Deliberate close also resolves adb.disconnected. Only a loss on an
+        // open connection breaks continuity, never a late signal from an old one.
+        if (!this.closed) revokeAttachment(this.key, this.originalAttachment)
         this.transportDisconnected = true
         void this.close().catch(error => console.warn('Android disconnect cleanup failed', error))
       }
@@ -452,12 +548,14 @@ class AndroidConnection {
       const file = await open(filePath, constants.O_RDONLY | constants.O_NONBLOCK)
       try {
         if (!(await file.stat()).isFile()) throw new Error('Expected a regular APK file')
+        this.check()
         const remote = `/data/local/tmp/scrcpy-plus-${randomUUID()}.apk`
         try {
           await pushApk(adb, file, remote, signal)
           signal.throwIfAborted()
           this.check()
           await apkUser(adb, signal, user)
+          this.check()
           beforeInstall?.()
           const result = (await readAndroidShellOutput(adb,
             `pm install --user ${user} -r ${remote}`, 64 * 1024, MAX_INSTALL_DURATION_MS, signal)).toString('utf8')
@@ -571,7 +669,7 @@ export class AndroidMirror {
   hasPaintedDisplay(display: MirrorDisplay | undefined) {
     return !!display?.geometryEpoch && display.geometryEpoch === this.lastPainted &&
       this.lastPainted === this.geometryEpoch && display.width === this.width && display.height === this.height &&
-      !this.closed && this.lease?.current() === true
+      !this.closed && this.lease?.live() === true
   }
   private check() { if (this.closed) throw new Error('Android session closed') }
   private startupStep<T>(work: () => Promise<T>) {
@@ -581,11 +679,12 @@ export class AndroidMirror {
   async start(frame: (frame: NativeFrame) => void, state: (state: string, failure?: 'timeout') => void) {
     try {
       this.check(); state('authorizing')
-      this.acquiring = acquireAndroidAdb(this.target.key, this.lifetime.signal)
+      this.acquiring = acquireAndroidAdb(androidAttachmentTarget(this.target), this.lifetime.signal)
       this.lease = await this.acquiring
       this.check(); state('starting')
       const server = await this.startupStep(() => readFile(resolveResources('android/scrcpy-server')))
       this.check()
+      this.lease.assertCurrent()
       const adb = this.mirrorAdb = new AndroidMirrorAdb(this.lease.adb, this.lifetime.signal)
       const scid = randomInt(0x80000000).toString(16)
       const serverPath = this.pendingServerPath = `/data/local/tmp/scrcpy-plus-server-${scid}.jar`
@@ -593,6 +692,7 @@ export class AndroidMirror {
         start(controller) { controller.enqueue(server); controller.close() },
       }), serverPath))
       this.check()
+      this.lease.assertCurrent()
       this.client = await this.startupStep(() => AdbScrcpyClient.start(adb, serverPath,
         new AdbScrcpyOptions3_3_3({ scid, video: true, audio: false, control: true,
           // The device-side cleanup process restores the previous charging policy on disconnect.
@@ -679,6 +779,9 @@ export class AndroidMirror {
     const task = this.inputTail.catch(() => {}).then(async () => {
       signal?.throwIfAborted()
       this.check()
+      // Automation supplies a cancellation signal. GUI input stays on its
+      // original live video channel even when a discovery probe failed.
+      if (signal && !release) this.lease!.assertCurrent()
       // Recheck after the backend queue. The new configuration can arrive
       // long before its first keyframe is drawn, even at the same dimensions.
       // A release still belongs to the original press.

@@ -10,6 +10,8 @@ export interface ITarget {
   platform?: MirrorPlatform
   connectionId?: string
   connectionGeneration?: number
+  // Continuous Android discovery, independent of short-lived tool leases.
+  androidAttachment?: number
   ambiguousIdentity?: boolean
   transientIdentity?: boolean
   transport?: 'usb' | 'network' | 'receiver'
@@ -68,7 +70,7 @@ export interface NativeMirrorFrame {
 export type IpcNativeMirrorInfo = () => Promise<NativeMirrorInfo>
 export type IpcAndroidQuality = (preset: AndroidPreset) => Promise<void>
 export type IpcNativeMirrorOpen = (restart?: boolean) => Promise<void>
-export type InstallResult = void | 'user-changed'
+export type InstallResult = void | 'user-changed' | 'connection-changed'
 export type IpcNativeMirrorInstallApk = (filePath: string, androidUserId: string) => Promise<InstallResult>
 export type IpcNativeMirrorVideo = (enabled: boolean, reason?: 'decode-error') => Promise<void>
 export type IpcNativeMirrorInput = (input: NativeMirrorInput) => Promise<void>
@@ -168,6 +170,7 @@ export interface IAppDeviceScope {
   connectionGeneration?: number
   androidUserId?: string
 }
+export type AndroidInstallBatch = Required<IAppDeviceScope> & { batch: number }
 export type IpcGetBundles = DeviceRequest<{ names: string[]; scope: IAppDeviceScope }, [system?: boolean, scope?: IAppDeviceScope]>
 export type IpcInstallBundle = DeviceRequest<InstallResult, [filePath: string, scope?: IAppDeviceScope]>
 export type IpcGetBundleInfos = DeviceRequest<IBundleInfo[], [bundleNames: string[], scope?: IAppDeviceScope]>

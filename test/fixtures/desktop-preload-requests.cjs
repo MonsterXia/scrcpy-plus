@@ -30,7 +30,7 @@ const args = {
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [], androidQuality: ['smooth'], androidRecording: ['start', true],
   sampleAndroidProcess: ['android:fixture', 'request'], androidDraws: ['request', 10, 3],
   androidAudio: [true], androidAudioAck: [1],
-  nativeMirrorInstallUser: [], getAndroidInstallUser: ['android:fixture'],
+  nativeMirrorInstallUser: [], beginAndroidInstall: ['android:fixture'], endAndroidInstall: [1],
   nativeMirrorInstallApk: ['/tmp/sample.apk', '12'], nativeMirrorVideo: [false, 'decode-error'],
   nativeMirrorInput: [{ type: 'touch', action: 'down', x: 4, y: 9 }], nativeMirrorAck: [3],
   nativeMirrorFit: [320, 640, 12, 8], showScreencast: [key], closeScreencast: [],
@@ -51,6 +51,6 @@ const aliases = {
   runIosWorkspace: 'ios:workspace', cancelIosWorkspace: 'ios:cancelWorkspace',
   sampleAndroidProcess: 'android:sampleProcess',
   selectAndroidTools: 'android:selectTools', inspectAndroidWebview: 'android:inspectWebview',
-  resizeAndroidShell: 'android:resizeShell', getAndroidInstallUser: 'android:getInstallUser',
+  resizeAndroidShell: 'android:resizeShell', beginAndroidInstall: 'android:beginInstall', endAndroidInstall: 'android:endInstall',
 }
 module.exports = Object.entries(args).map(([name, args]) => ({ name, args, channel: aliases[name] ?? name }))
