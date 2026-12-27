@@ -7,6 +7,7 @@ import type {
   WorkflowResponse,
 } from '../../common/automation/desktopWorkflow'
 import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
+import type { McpAccess } from '../../common/automation/mcp'
 import { maxSteps, parseDevices, parseRun, parseWorkflow } from '../../common/automation/workflow'
 import type { PhoneRequest } from '../../automation/phoneSession'
 import { runWorkflow } from '../../automation/workflowRunner'
@@ -14,11 +15,13 @@ import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
 import { WorkflowExport } from './workflowExport'
+import { WorkflowDrafts } from './workflowDraft'
 import type { workflowFiles } from './workflowFiles'
 import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workflowHistory'
 import { workflowLibrary, type LibraryStore } from './workflowLibrary'
 
 interface Dependencies {
+  draftAccess?: () => readonly McpAccess[]
   historyStore?: HistoryStore
   call: PhoneRequest
   readCheckpoint?: ReadCheckpoint
@@ -33,15 +36,22 @@ function fields(value: Record<string, unknown>, ...keys: string[]) {
 }
 
 export class DesktopWorkflow {
+  private drafts: WorkflowDrafts
   private exports = new WorkflowExport()
   private retries = new WorkflowRetry()
   private running?: { status: RunStatus; abort: AbortController }
   private history?: LocalWorkflowHistory
   constructor(private deps: Dependencies) {
     if (deps.historyStore) this.history = new LocalWorkflowHistory(deps.historyStore)
+    this.drafts = new WorkflowDrafts(deps.draftAccess)
+  }
+
+  submitDraft(params: Record<string, unknown>, clientId: string) {
+    return this.drafts.submit(params, clientId)
   }
 
   reset() {
+    this.drafts.clear()
     this.exports = new WorkflowExport()
     this.retries.clear()
     this.deps.recorder.finish()
@@ -57,6 +67,23 @@ export class DesktopWorkflow {
     try {
       if (!isRecord(value)) invalid()
       switch (value.command) {
+        case 'drafts':
+          fields(value)
+          return { drafts: this.drafts.list() }
+        case 'reject-draft': {
+          fields(value, 'id')
+          const draft = this.drafts.get(value.id)
+          this.drafts.remove(draft.id)
+          return { drafts: this.drafts.list() }
+        }
+        case 'save-draft': {
+          fields(value, 'id', 'name', 'script')
+          const draft = this.drafts.get(value.id)
+          const script = parseWorkflow(value.script, draft.allow)
+          const { saved } = workflowLibrary(this.deps.store, { command: 'save', name: value.name, script })
+          this.drafts.remove(draft.id)
+          return { saved, drafts: this.drafts.list() }
+        }
         case 'import-file':
           fields(value)
           if (!files) invalid()

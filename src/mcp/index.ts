@@ -34,6 +34,7 @@ const nonDestructive = new Set([
   'phone_observe',
   'phone_wait',
   'phone_record',
+  'phone_draft',
 ])
 const legacy: McpPolicy = {
   mode: 'full',
@@ -103,7 +104,7 @@ export function createMcpServer(
           readOnlyHint: definition.readOnly,
           destructiveHint: !definition.readOnly && !nonDestructive.has(operation),
           idempotentHint: definition.readOnly,
-          openWorldHint: true,
+          openWorldHint: operation !== 'phone_draft',
         },
       }
     }),
