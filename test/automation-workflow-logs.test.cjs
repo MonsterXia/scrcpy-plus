@@ -12,13 +12,16 @@ const redacted = message.replace('secret line\n', '')
 function simulation() {
   const reads = []
   let token = 0
-  const state = fixture(devices, async op => {
-    if (op === 'apps.top') return { name: 'app.other' }
+  let now
+  const state = fixture(devices, async (op, key) => {
+    if (op === 'apps.top') {
+      if (key === devices[1]) now = Date.now()
+      return { name: 'app.other' }
+    }
   }, undefined, undefined, {
     read: async target => {
       reads.push(target)
       if (target.device !== devices[1] || target.generation !== 13) return 'unavailable'
-      const now = Date.now()
       return { token: String(++token), source: 'Logcat', conditions: 'private filter', rows: [
         { time: now - 60000, text: 'outside' },
         { time: now, text: message },
