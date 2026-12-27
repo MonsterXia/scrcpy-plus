@@ -8,6 +8,7 @@ import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import Style from './AutomationPanel.module.scss'
 
 interface Props {
+  active: boolean
   script: Workflow
   change: (steps: WorkflowStep[]) => void
   close: () => void
@@ -26,7 +27,7 @@ const messages = {
 
 type Preview = { mode: 'import' | 'export'; script: Workflow }
 
-export const WorkflowJson = observer(function WorkflowJson({ script, change, close }: Props) {
+export const WorkflowJson = observer(function WorkflowJson({ active, script, change, close }: Props) {
   const [value, setValue] = useState(() => JSON.stringify(script, null, 2))
   const [message, setMessage] = useState<keyof typeof messages>()
   const [preview, setPreview] = useState<Preview>()
@@ -110,7 +111,8 @@ export const WorkflowJson = observer(function WorkflowJson({ script, change, clo
         </button>
       </div>
       {message && <p role={message === 'copied' || message === 'saved' ? 'status' : 'alert'}>{messages[message]()}</p>}
-      {preview && (
+      {/* File reads may finish after the user leaves this mounted panel. */}
+      {active && preview && (
         <Dialog
           title={t(importing ? 'flowImportFile' : 'flowExportFile')}
           restoreFocus={importing ? () => importButton.current?.focus() : undefined}

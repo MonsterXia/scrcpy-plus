@@ -443,7 +443,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           <p data-flow="unverified">{t('flowNoAssertions')}</p>
         )}
         {editing ? (
-          <WorkflowJson script={script} change={change} close={() => setPanel(undefined)} />
+          <WorkflowJson active={active} script={script} change={change} close={() => setPanel(undefined)} />
         ) : (
           <WorkflowSteps steps={steps} change={change} suggestions={suggestions.current} />
         )}
